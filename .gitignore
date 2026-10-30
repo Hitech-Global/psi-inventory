@@ -22,5 +22,9 @@ logs/
 .DS_Store
 .workbuddy/
 
+# 嵌入式 PostgreSQL 测试运行时（.pgtest/pg16.bin、pg16.jar 及 data_* 数据目录；
+# 体积数百 MB 且为可再生成的下载产物，禁止入库）
+.pgtest/
+
 # P1 数据清理：完整生产数据备份仅本地受控留存，禁止入库（脱敏记录与脚本入库）
 release-backups/**/delete-export.json

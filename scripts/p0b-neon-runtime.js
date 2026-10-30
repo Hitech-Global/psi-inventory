@@ -17,7 +17,7 @@
  *   3. require('./db') -> instrument query/queryOne/run/transaction -> require('./server')
  *      (server.js destructures at require-time, so wrapping BEFORE require works)
  *
- * Usage: /Users/a1-6/.workbuddy/binaries/node/versions/22.22.2/bin/node scripts/p0b-neon-runtime.js
+ * Usage: node scripts/p0b-neon-runtime.js   (需 node 22，见 .node-version)
  */
 
 const { Pool } = require('pg');

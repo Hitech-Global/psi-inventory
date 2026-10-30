@@ -7,9 +7,13 @@
 
 ## 1. 项目目录
 
+仓库根目录即本项目目录（下文以 `<项目根目录>` 表示）：
+
 ```
-/Users/a1-6/Workbuddy/2026-07-04-17-45-01/inventory-app
+<项目根目录>
 ```
+
+本文所有命令都假设当前已在仓库根目录下；若不在，先 `cd <项目根目录>`。
 
 关键文件：
 
@@ -31,7 +35,7 @@
 ### 方式一（推荐）：用启动脚本
 
 ```bash
-cd /Users/a1-6/Workbuddy/2026-07-04-17-45-01/inventory-app
+cd <项目根目录>
 ./start.sh
 ```
 
@@ -41,7 +45,7 @@ cd /Users/a1-6/Workbuddy/2026-07-04-17-45-01/inventory-app
 ### 方式二：直接运行
 
 ```bash
-cd /Users/a1-6/Workbuddy/2026-07-04-17-45-01/inventory-app
+cd <项目根目录>
 PORT=3001 node server.js
 ```
 
@@ -153,7 +157,7 @@ lsof -ti tcp:3001 | xargs kill -9
    ```
 2. 重新启动：
    ```bash
-   cd /Users/a1-6/Workbuddy/2026-07-04-17-45-01/inventory-app
+   cd <项目根目录>
    ./start.sh
    ```
 3. 验证：

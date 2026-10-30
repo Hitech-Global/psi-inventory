@@ -2,6 +2,12 @@
 // 纯逻辑：用 mock fetch/localStorage 在 node 下驱动 AppStore，不涉及真实 DOM / 后端。
 const test = require('node:test');
 const assert = require('node:assert');
+const path = require('node:path');
+
+// 仓库根目录（app-perf.js / app.js），用 __dirname 相对定位，避免依赖开发机绝对路径
+const REPO_ROOT = path.resolve(__dirname, '..');
+const APP_PERF_JS = path.join(REPO_ROOT, 'app-perf.js');
+const APP_JS = path.join(REPO_ROOT, 'app.js');
 
 // ---- 构造隔离的全局环境（每次 test 前重置）----
 function setupGlobals() {
@@ -36,8 +42,8 @@ function setupGlobals() {
   globalThis.window = globalThis;
   globalThis.doLogout = globalThis.__doLogoutMock || (() => {});
   // 重新加载 app-perf.js 以得到干净 AppStore
-  delete require.cache[require.resolve('/Users/a1-6/Workbuddy/2026-07-04-17-45-01/inventory-app/app-perf.js')];
-  require('/Users/a1-6/Workbuddy/2026-07-04-17-45-01/inventory-app/app-perf.js');
+  delete require.cache[require.resolve(APP_PERF_JS)];
+  require(APP_PERF_JS);
   return globalThis.AppStore;
 }
 
@@ -410,7 +416,6 @@ test('LOG-6: 端到端 — notify mutation 不打脏已缓存页面', async () =
 // ============================================================================
 const fs = require('node:fs');
 const vm = require('node:vm');
-const APP_JS = '/Users/a1-6/Workbuddy/2026-07-04-17-45-01/inventory-app/app.js';
 
 function extractFunction(src, sig) {
   const i = src.indexOf(sig);

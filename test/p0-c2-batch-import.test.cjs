@@ -600,8 +600,13 @@ describe('P0-C2 structural guards', () => {
     const b = routeBlock("app.post('/api/inventory-imports/bulk-import'");
     assert.ok(/transaction\(\(\)\s*=>\s*{\s*run\(pgBatchImportInsertSql\(\)/.test(b), '事务内必须先做批量 INSERT');
     assert.ok(/run\(pgBatchTombstoneLiftSql\(\)/.test(b), '事务内必须做批量 tombstone lift');
-    // catch 直接 res.status(500)，不得有 try/catch 包住逐行慢路径
-    assert.ok(/catch \(e\)\s*{\s*return res\.status\(500\)/.test(b), 'PG 失败必须直接 500（无 fallback 到旧路径）');
+    // catch 内必须直接 res.status(500)；catch 体首句允许是进度上报（finishInventoryImportProgress），
+    // 但不得有 try/catch 包住逐行慢路径 —— 用「catch 块内出现 500 且不含 fallback 引用」表达该意图。
+    const catchIdx = b.indexOf('catch (e) {');
+    assert.ok(catchIdx >= 0, 'PG 分支必须存在 catch (e)');
+    const catchBlock = b.slice(catchIdx, catchIdx + 800);
+    assert.ok(/res\.status\(500\)/.test(catchBlock), 'PG 失败必须直接 500（无 fallback 到旧路径）');
+    assert.ok(!/applyInventoryBatchSetRowByRow|runOriginalInventoryTotalsLoop/.test(catchBlock), 'PG 失败分支不得 fallback 到旧逐行路径');
     assert.ok(/applyInventoryBatchSetRowByRow|runOriginalInventoryTotalsLoop/.test(b) === false, 'handler 内不得出现旧逐行 fallback 引用');
   });
   test('PG 批量 SQL 使用单一 jsonb 参数（$1::jsonb），不拼接数千个占位符', () => {

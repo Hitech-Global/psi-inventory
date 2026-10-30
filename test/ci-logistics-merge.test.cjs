@@ -42,7 +42,9 @@ const FNS = [
   'ciAccHead', 'renderCIItemsShell', 'renderCIItemsRows', 'renderCIPLShell', 'renderPLSubShell',
   'toggleCISection', 'togglePLSection', 'renderPLItemsRows', 'renderCILogisticsShell',
   'renderCILogisticsTable', 'buildPLPriceLookup', 'validatePLExport', 'sanitizeSheetName',
-  'buildPLSheetRows', 'exportBlockReason', '__ciCtx', 'invalidateCILogistics'
+  'buildPLSheetRows', 'exportBlockReason', '__ciCtx', 'invalidateCILogistics',
+  // renderCILogisticsTable 依赖的物流状态展示映射（app.js 定义，需一并抽取到沙箱）
+  'logisticsStatusLabelByKey'
 ];
 let fnSrc = '';
 FNS.forEach(n => { fnSrc += extractFn(APP, n) + '\n'; });
