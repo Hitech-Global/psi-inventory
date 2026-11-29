@@ -151,7 +151,7 @@ test('uses the latest CI date per SKU across all countries and preserves the CI 
   assert.equal(db.syncCalls.length, 1);
   assert.equal(db.syncCalls[0].keys.length, 4, 'the removed stale CI SKU is also rechecked in price-system sync');
   assert.equal(result.price_system_sync.sku_updated, 4);
-  assert.ok(db.queries.filter(sql => sql.includes('FROM commercial_invoices ci') || sql.includes('FROM historical_commercial_invoices h')).every(sql => sql.includes('sm.color_spec AS spec') && !/\\bsm\\.spec\\b/.test(sql)));
+  assert.ok(db.queries.filter(sql => sql.includes('FROM commercial_invoices ci') || sql.includes('FROM historical_commercial_invoices h')).every(sql => sql.includes('sm.color_spec AS spec') && !sql.includes('sm.spec')));
 });
 
 test('re-running the CI refresh is idempotent', () => {
