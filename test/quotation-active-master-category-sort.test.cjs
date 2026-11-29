@@ -18,7 +18,7 @@ db.exec(`
   CREATE TABLE quotation_prices (
     sku_code TEXT,brand TEXT,product_type TEXT,quote_price REAL,currency TEXT,quote_date TEXT,
     created_at TEXT,psi_sku_code TEXT,match_status TEXT,supplier_part_no TEXT,supplier_id TEXT,
-    model TEXT,spec TEXT
+    model TEXT,spec TEXT,updated_at TEXT
   );
   CREATE TABLE brand_settings (brand TEXT,default_quote_currency TEXT);
   CREATE TABLE currencies (code TEXT,symbol TEXT,status TEXT);
@@ -33,8 +33,8 @@ sku.run('N-SD','Netac','','normal','stable');
 sku.run('N-STOP','Netac','SSD','stopped','stable');
 sku.run('N-EOL','Netac','SSD','normal','discontinued');
 sku.run('R-MOUSE','Redragon','Mouse','normal','stable');
-const quote=db.prepare('INSERT INTO quotation_prices VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)');
-const add=(code,brand,type,price,date,mapped=code)=>quote.run(code,brand,type,price,brand==='Netac'?'USD':'RMB',date,date,mapped,mapped?'matched':'unlinked',code,'','','');
+const quote=db.prepare('INSERT INTO quotation_prices VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+const add=(code,brand,type,price,date,mapped=code)=>quote.run(code,brand,type,price,brand==='Netac'?'USD':'RMB',date,date,mapped,mapped?'matched':'unlinked',code,'','','',date);
 add('N-UP','Netac','External SSD',10,'2026-10-01');
 add('N-UP','Netac','External SSD',12,'2026-11-11');
 add('N-DOWN','Netac','SO-DIMM',20,'2026-10-01');

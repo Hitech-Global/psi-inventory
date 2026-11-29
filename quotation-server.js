@@ -2,10 +2,12 @@
 
 const { primaryQuotationCategory } = require('./quotation-category');
 const { createPriceSystemQuotationSync } = require('./price-system-quotation-sync');
+const { createRedragonCiQuotationSync } = require('./redragon-ci-quotation-sync');
 
 module.exports = function installQuotationManagement(deps) {
   const { app, query, queryOne, run, transaction, genId, asyncHandler, requireApiPermission } = deps;
   const syncPriceSystemQuotationForKeys = createPriceSystemQuotationSync({ query, queryOne, run, genId });
+  const refreshRedragonCiQuotationData = createRedragonCiQuotationSync({ query, run, genId, syncPriceSystemQuotationForKeys });
   run("CREATE TABLE IF NOT EXISTS quotation_prices (id TEXT PRIMARY KEY, sku_code TEXT NOT NULL, brand TEXT NOT NULL, product_type TEXT NOT NULL, quote_price NUMERIC NOT NULL, currency TEXT NOT NULL, quote_date TEXT NOT NULL, remark TEXT DEFAULT '', import_batch_id TEXT, created_at TEXT, updated_at TEXT, supplier_id TEXT NOT NULL DEFAULT '', supplier_part_no TEXT NOT NULL DEFAULT '', supplier_part_no_key TEXT NOT NULL DEFAULT '', psi_sku_code TEXT NOT NULL DEFAULT '', match_status TEXT NOT NULL DEFAULT 'matched', model TEXT NOT NULL DEFAULT '', spec TEXT NOT NULL DEFAULT '', source_sheet TEXT NOT NULL DEFAULT '', source_row INTEGER NOT NULL DEFAULT 0)");
   const quotationIsPg = String(process.env.DB_DRIVER || 'sqlite').toLowerCase() === 'pg';
   const quotationColumnRows = quotationIsPg
@@ -41,7 +43,7 @@ module.exports = function installQuotationManagement(deps) {
   run("UPDATE quotation_prices SET supplier_part_no_key=UPPER(TRIM(supplier_part_no)) WHERE supplier_part_no_key=''");
   // Keep legacy backfills portable: SQLite cannot resolve the target table name/alias
   // from these correlated UPDATE subqueries, so select candidate rows and update by id.
-  const quotationRowsForSupplier = query("SELECT id, brand FROM quotation_prices WHERE supplier_id = ''").rows || [];
+  const quotationRowsForSupplier = query("SELECT id, brand FROM quotation_prices WHERE supplier_id = '' AND COALESCE(source_sheet, '') <> 'CI'").rows || [];
   for (const row of quotationRowsForSupplier) {
     const brand = String(row.brand || '').trim();
     if (!brand) continue;
@@ -96,7 +98,7 @@ module.exports = function installQuotationManagement(deps) {
     if (kw) { sql += ` AND (LOWER(q.sku_code) LIKE ? OR LOWER(q.product_type) LIKE ? OR LOWER(q.brand) LIKE ? OR LOWER(sm.sku_code) LIKE ? OR LOWER(sm.category) LIKE ?)`; const q = '%' + kw + '%'; ps.push(q, q, q, q, q); }
     if (from) { sql += ' AND q.quote_date>=?'; ps.push(from); }
     if (to) { sql += ' AND q.quote_date<=?'; ps.push(to); }
-    sql += ' ORDER BY q.brand,q.sku_code,q.quote_date DESC,q.created_at DESC';
+    sql += ' ORDER BY q.brand,q.sku_code,q.quote_date DESC,COALESCE(q.updated_at,q.created_at) DESC,q.created_at DESC';
 
     const allHistory = query(sql, ps).rows, grouped = new Map();
     for (const r of allHistory) { const k = pairKey(r.brand, r.sku_code); if (!grouped.has(k)) grouped.set(k, []); grouped.get(k).push(r); }
@@ -153,14 +155,31 @@ module.exports = function installQuotationManagement(deps) {
   }
 
   app.get('/api/quotation-management/summary', requireApiPermission('quotation_view'), asyncHandler((req, res) => {
-    try { res.json(buildSummary(req)); } catch (e) { res.status(500).json({ error: e.message }); }
+    try {
+      const requestedBrand = String(req.query.brand || '').trim();
+      if (!requestedBrand || requestedBrand.toLowerCase() === 'redragon') {
+        try {
+          refreshRedragonCiQuotationData({ id: 'system', name: 'System' }, 'Quotation management refresh');
+        } catch (syncError) {
+          console.error('[quotation-management] Redragon CI FOB refresh failed', syncError && syncError.message || syncError);
+        }
+      }
+      res.json(buildSummary(req));
+    } catch (e) { res.status(500).json({ error: e.message }); }
   }));
 
   app.get('/api/quotation-management/sku/:sku', requireApiPermission('quotation_view'), asyncHandler((req, res) => {
     try {
       const sku = String(req.params.sku || '').trim(), brand = String(req.query.brand || '').trim();
       if (!sku || !brand) return res.status(400).json({ error: '缺少 SKU 或品牌' });
-      const h = query('SELECT * FROM quotation_prices WHERE sku_code=? AND brand=? ORDER BY quote_date DESC,created_at DESC', [sku, brand]).rows;
+      if (brand.toLowerCase() === 'redragon') {
+        try {
+          refreshRedragonCiQuotationData({ id: 'system', name: 'System' }, 'Quotation SKU detail refresh');
+        } catch (syncError) {
+          console.error('[quotation-management] Redragon CI FOB detail refresh failed', syncError && syncError.message || syncError);
+        }
+      }
+      const h = query('SELECT * FROM quotation_prices WHERE sku_code=? AND brand=? ORDER BY quote_date DESC,COALESCE(updated_at,created_at) DESC,created_at DESC', [sku, brand]).rows;
       const isUnlinked = !!(h[0] && h[0].match_status === 'unlinked');
       res.json({
         sku_code: sku, brand, match_status: isUnlinked ? 'unlinked' : 'matched',

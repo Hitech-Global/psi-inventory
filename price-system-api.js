@@ -1,6 +1,7 @@
 'use strict';
 
 const { createPriceSystemQuotationSync } = require('./price-system-quotation-sync');
+const { createRedragonCiQuotationSync } = require('./redragon-ci-quotation-sync');
 
 const {
   BUILTIN_PRICE_VARIABLES,
@@ -575,6 +576,7 @@ function registerPriceSystemRoutes(app, deps) {
   const canViewWac = requireApiPermission('inbound_view');
   const syncPriceSystemLandingCostsForWacKeys = createPriceSystemWacSync(deps);
   const syncPriceSystemQuotationForKeys = createPriceSystemQuotationSync(deps);
+  const refreshRedragonCiQuotationData = createRedragonCiQuotationSync(Object.assign({}, deps, { syncPriceSystemQuotationForKeys }));
   function schemeAccess(req, res, scheme) {
     if (!scheme) {
       res.status(404).json({ error: '价格方案不存在' });
@@ -1014,6 +1016,14 @@ function registerPriceSystemRoutes(app, deps) {
 
   async function getSchemeData(req, res, scheme) {
     if (!schemeAccess(req, res, scheme)) return;
+    const canViewQuotation = (req.currentUserPermissions || []).includes('*') || (req.currentUserPermissions || []).includes('quotation_view');
+    if (canViewQuotation && String(scheme.brand || '').trim().toLowerCase() === 'redragon') {
+      try {
+        refreshRedragonCiQuotationData({ id: 'system', name: 'System' }, 'Redragon price system refresh');
+      } catch (syncError) {
+        console.error('[price-system] Redragon CI FOB refresh failed', syncError && syncError.message || syncError);
+      }
+    }
     const rawFields = query(
       'SELECT * FROM price_system_fields WHERE scheme_id = ? AND is_active = 1 ORDER BY sort_order, field_name',
       [scheme.id]
