@@ -30,8 +30,8 @@ test('formula editor groups base data, fee fields and SRP separately without dup
   assert.ok(ui.includes("psInsertFormulaToken('srp')"), 'SRP should be available as a separate price variable');
   assert.ok(ui.includes("operators=['+','-','*','/','(',')','%']"), 'percent operator must be available');
   assert.match(ui, /window\.psInsertFormulaToken=function\(token\)/);
-  assert.ok(ui.includes('oninput="psFormulaRuleChanged(\'+index+\',this)"'));
-  assert.match(ui, /onfocus="window\.__psFormulaTargetInput=this"/);
+  assert.ok(ui.includes('oninput="psFormulaRuleChanged(\'+index+\',this);psCaptureFormulaRange(this)"'));
+  assert.match(ui, /onfocus="psCaptureFormulaRange\(this\)"/);
 });
 
 test('formula rules support multiple formulas with multi-category selection and quick actions', () => {
@@ -277,4 +277,18 @@ test('formula builder exposes inventory-synced live exchange rate and compact co
   assert.ok(ui.includes('state.formulaFx=data.formula_fx||{}'));
   assert.ok(ui.includes('ps-formula-fx-info'));
   assert.ok(api.includes("exchange_rate: ['实时汇率', 'Live Exchange Rate'"));
+});
+
+
+test('formula field references are atomic, removable chips backed by stable field keys', () => {
+  assert.ok(ui.includes('contenteditable="true"'));
+  assert.ok(ui.includes('class="ps-formula-field-token"'));
+  assert.ok(ui.includes('contenteditable="false" data-formula-token='));
+  assert.ok(ui.includes('psRemoveFormulaToken(this,event)'));
+  assert.ok(ui.includes('function formulaNormalizeToKeys(expression,excludeKey)'));
+  assert.ok(ui.includes('function formulaEditorSerialize(editor)'));
+  assert.ok(ui.includes("rule.formula=input.isContentEditable?formulaEditorSerialize(input):String(input.value||'')"));
+  assert.ok(ui.includes('formulaNormalizeToKeys(rule.formula,f&&f.field_key)'));
+  assert.ok(ui.includes('window.psFormulaEditorKeydown=function(event,editor)'));
+  assert.ok(!ui.includes('<textarea class="ps-formula-rule-input"'));
 });
