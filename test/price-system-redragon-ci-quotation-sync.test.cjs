@@ -148,8 +148,8 @@ test('uses the latest CI date per SKU across all countries and preserves the CI 
   assert.equal(db.quotes.some(row => row.id === 'old-ci-row'), false, 'stale CI-derived quote rows are removed');
   assert.equal(db.quotes.some(row => row.id === 'existing-ci-mouse'), true, 'an existing CI row is updated in place');
   assert.equal(db.syncCalls.length, 1);
-  assert.equal(db.syncCalls[0].keys.length, 3);
-  assert.equal(result.price_system_sync.sku_updated, 3);
+  assert.equal(db.syncCalls[0].keys.length, 4, 'the removed stale CI SKU is also rechecked in price-system sync');
+  assert.equal(result.price_system_sync.sku_updated, 4);
 });
 
 test('re-running the CI refresh is idempotent', () => {
