@@ -43,9 +43,9 @@ function createRedragonCiQuotationSync(deps) {
 
   function loadCurrentCiRows() {
     return query(
-      "SELECT ci.id AS source_ci_id, ci.ci_no, ci.ci_date, ci.brand, ci.country, ci.currency, ci.created_at, ci.updated_at, " +
+      "SELECT ci.id AS source_ci_id, ci.ci_no, ci.ci_date, ci.brand, ci.country, ci.currency, ci.supplier_id, ci.created_at, ci.updated_at, " +
       "i.id AS source_item_id, i.sku_code, i.unit_price, i.net_unit_price, " +
-      "sm.sku_code AS master_sku_code, sm.category AS product_type, sm.model, sm.spec " +
+      "sm.sku_code AS master_sku_code, sm.category AS product_type, sm.model, sm.color_spec AS spec " +
       "FROM commercial_invoices ci " +
       "INNER JOIN commercial_invoice_items i ON i.ci_id = ci.id " +
       "INNER JOIN skus sm ON UPPER(TRIM(sm.sku_code)) = UPPER(TRIM(i.sku_code)) AND LOWER(TRIM(sm.brand)) = 'redragon' " +
@@ -60,7 +60,7 @@ function createRedragonCiQuotationSync(deps) {
 
   function loadHistoricalCiRows() {
     return query(
-      "SELECT h.id AS source_ci_id, h.historical_ci_no AS ci_no, h.ci_date, h.brand_name AS brand, h.country, h.currency, h.created_at, h.updated_at, " +
+      "SELECT h.id AS source_ci_id, h.historical_ci_no AS ci_no, h.ci_date, h.brand_name AS brand, h.country, h.currency, h.supplier_id, h.created_at, h.updated_at, " +
       "i.id AS source_item_id, i.sku_code, i.unit_price, i.net_unit_price, " +
       "sm.sku_code AS master_sku_code, sm.category AS product_type, sm.model, sm.spec " +
       "FROM historical_commercial_invoices h " +
@@ -97,6 +97,7 @@ function createRedragonCiQuotationSync(deps) {
         currency,
         quote_date: quoteDate,
         remark: 'CI自动同步：' + clean(row.ci_no) + (clean(row.country) ? ' / ' + clean(row.country) : ''),
+        supplier_id: clean(row.supplier_id),
         supplier_part_no: skuCode,
         supplier_part_no_key: skuCode.toUpperCase(),
         psi_sku_code: skuCode,
@@ -135,10 +136,10 @@ function createRedragonCiQuotationSync(deps) {
       if (key && !existingCiBySku.has(key)) existingCiBySku.set(key, row);
     });
 
-    const sameDateBlankSupplier = new Map();
-    existingRows.filter(row => !clean(row.supplier_id)).forEach(row => {
-      const key = clean(row.sku_code).toUpperCase() + '|' + clean(row.quote_date);
-      if (!sameDateBlankSupplier.has(key)) sameDateBlankSupplier.set(key, row);
+    const sameDateSupplier = new Map();
+    existingRows.forEach(row => {
+      const key = clean(row.supplier_id) + '|' + clean(row.sku_code).toUpperCase() + '|' + clean(row.quote_date);
+      if (clean(row.supplier_id) && !sameDateSupplier.has(key)) sameDateSupplier.set(key, row);
     });
 
     const now = new Date().toISOString();
@@ -150,7 +151,7 @@ function createRedragonCiQuotationSync(deps) {
     let deleted = 0;
 
     latestBySku.forEach((candidate, skuKey) => {
-      const sameDate = sameDateBlankSupplier.get(skuKey + '|' + candidate.quote_date) || null;
+      const sameDate = sameDateSupplier.get(candidate.supplier_id + '|' + skuKey + '|' + candidate.quote_date) || null;
       const existingCi = existingCiBySku.get(skuKey) || null;
       const target = sameDate || existingCi;
       const values = [
@@ -163,7 +164,7 @@ function createRedragonCiQuotationSync(deps) {
         candidate.remark,
         'ci-auto-redragon',
         now,
-        '',
+        candidate.supplier_id,
         candidate.supplier_part_no,
         candidate.supplier_part_no_key,
         candidate.psi_sku_code,
@@ -183,7 +184,7 @@ function createRedragonCiQuotationSync(deps) {
           normalizeCurrency(target.currency) === candidate.currency &&
           normalizeDate(target.quote_date) === candidate.quote_date &&
           clean(target.remark) === candidate.remark &&
-          !clean(target.supplier_id) &&
+          clean(target.supplier_id) === candidate.supplier_id &&
           clean(target.supplier_part_no) === candidate.supplier_part_no &&
           clean(target.supplier_part_no_key) === candidate.supplier_part_no_key &&
           clean(target.psi_sku_code) === candidate.psi_sku_code &&
