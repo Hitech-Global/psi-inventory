@@ -9,19 +9,19 @@ const { createRedragonCiQuotationSync, normalizeRedragonCiDate } = require('../r
 function createHarness() {
   const currentRows = [
     {
-      source_ci_id: 'ci-id', ci_no: 'CI-ID', ci_date: '2026-11-20', country: '印度尼西亚',
+      source_ci_id: 'ci-id', ci_no: 'CI-ID', ci_date: '2026-11-20', country: '印度尼西亚', supplier_id: 'supplier-redragon',
       currency: 'RMB', created_at: '2026-11-20T01:00:00Z', updated_at: '2026-11-20T01:00:00Z',
       source_item_id: 'item-id', sku_code: 'RDGS515', master_sku_code: 'RDGS515',
       unit_price: '71', net_unit_price: '69.58', product_type: '音箱', model: 'Speaker', spec: ''
     },
     {
-      source_ci_id: 'ci-my', ci_no: 'CI-MY', ci_date: '2026-11-20', country: '马来西亚',
+      source_ci_id: 'ci-my', ci_no: 'CI-MY', ci_date: '2026-11-20', country: '马来西亚', supplier_id: 'supplier-redragon',
       currency: 'RMB', created_at: '2026-11-20T02:00:00Z', updated_at: '2026-11-21T02:00:00Z',
       source_item_id: 'item-my', sku_code: 'RDGS515', master_sku_code: 'RDGS515',
       unit_price: '72', net_unit_price: '70.56', product_type: '音箱', model: 'Speaker', spec: ''
     },
     {
-      source_ci_id: 'ci-mouse', ci_no: 'CI-MOUSE', ci_date: '2026-10-16', country: '泰国',
+      source_ci_id: 'ci-mouse', ci_no: 'CI-MOUSE', ci_date: '2026-10-16', country: '泰国', supplier_id: 'supplier-redragon',
       currency: 'RMB', created_at: '2026-10-16T01:00:00Z', updated_at: '2026-10-16T01:00:00Z',
       source_item_id: 'item-mouse', sku_code: 'RDM724W', master_sku_code: 'RDM724W',
       unit_price: '41.9', net_unit_price: '41.062', product_type: '游戏鼠标', model: 'M724', spec: ''
@@ -29,13 +29,13 @@ function createHarness() {
   ];
   const historicalRows = [
     {
-      source_ci_id: 'hci-old', ci_no: 'HIST-RDGS515', ci_date: '2026-05-25', country: 'TH',
+      source_ci_id: 'hci-old', ci_no: 'HIST-RDGS515', ci_date: '2026-05-25', country: 'TH', supplier_id: 'supplier-redragon',
       currency: 'RMB', created_at: '2026-05-25T01:00:00Z', updated_at: '2026-05-25T01:00:00Z',
       source_item_id: 'hitem-old', sku_code: 'RDGS515', master_sku_code: 'RDGS515',
       unit_price: '60', net_unit_price: '58.8', product_type: '音箱', model: 'Speaker', spec: ''
     },
     {
-      source_ci_id: 'hci-keyboard', ci_no: 'HIST-RDBM2995', ci_date: '2026-05-15', country: 'ID',
+      source_ci_id: 'hci-keyboard', ci_no: 'HIST-RDBM2995', ci_date: '2026-05-15', country: 'ID', supplier_id: 'supplier-redragon',
       currency: 'RMB', created_at: '2026-05-15T01:00:00Z', updated_at: '2026-05-15T01:00:00Z',
       source_item_id: 'hitem-keyboard', sku_code: 'RDBM2995', master_sku_code: 'RDBM2995',
       unit_price: '41.9', net_unit_price: '41.9', product_type: '办公鼠标', model: '', spec: ''
@@ -141,6 +141,7 @@ test('uses the latest CI date per SKU across all countries and preserves the CI 
   assert.equal(rdgs.quote_date, '2026-11-20');
   assert.equal(rdgs.quote_price, 72, 'FOB uses CI unit_price, not the discounted net_unit_price');
   assert.equal(rdgs.currency, 'RMB');
+  assert.equal(rdgs.supplier_id, 'supplier-redragon');
   assert.match(rdgs.remark, /CI-MY/);
   assert.equal(mouse.quote_date, '2026-10-16');
   assert.equal(keyboard.quote_date, '2026-05-15');
@@ -150,6 +151,7 @@ test('uses the latest CI date per SKU across all countries and preserves the CI 
   assert.equal(db.syncCalls.length, 1);
   assert.equal(db.syncCalls[0].keys.length, 4, 'the removed stale CI SKU is also rechecked in price-system sync');
   assert.equal(result.price_system_sync.sku_updated, 4);
+  assert.ok(db.queries.filter(sql => sql.includes('FROM commercial_invoices ci') || sql.includes('FROM historical_commercial_invoices h')).every(sql => sql.includes('sm.color_spec AS spec') && !sql.includes('sm.spec')));
 });
 
 test('re-running the CI refresh is idempotent', () => {
