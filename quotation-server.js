@@ -158,7 +158,11 @@ module.exports = function installQuotationManagement(deps) {
     try {
       const requestedBrand = String(req.query.brand || '').trim();
       if (!requestedBrand || requestedBrand.toLowerCase() === 'redragon') {
-        refreshRedragonCiQuotationData({ id: 'system', name: 'System' }, 'Quotation management refresh');
+        try {
+          refreshRedragonCiQuotationData({ id: 'system', name: 'System' }, 'Quotation management refresh');
+        } catch (syncError) {
+          console.error('[quotation-management] Redragon CI FOB refresh failed', syncError && syncError.message || syncError);
+        }
       }
       res.json(buildSummary(req));
     } catch (e) { res.status(500).json({ error: e.message }); }
@@ -169,7 +173,11 @@ module.exports = function installQuotationManagement(deps) {
       const sku = String(req.params.sku || '').trim(), brand = String(req.query.brand || '').trim();
       if (!sku || !brand) return res.status(400).json({ error: '缺少 SKU 或品牌' });
       if (brand.toLowerCase() === 'redragon') {
-        refreshRedragonCiQuotationData({ id: 'system', name: 'System' }, 'Quotation SKU detail refresh');
+        try {
+          refreshRedragonCiQuotationData({ id: 'system', name: 'System' }, 'Quotation SKU detail refresh');
+        } catch (syncError) {
+          console.error('[quotation-management] Redragon CI FOB detail refresh failed', syncError && syncError.message || syncError);
+        }
       }
       const h = query('SELECT * FROM quotation_prices WHERE sku_code=? AND brand=? ORDER BY quote_date DESC,COALESCE(updated_at,created_at) DESC,created_at DESC', [sku, brand]).rows;
       const isUnlinked = !!(h[0] && h[0].match_status === 'unlinked');
