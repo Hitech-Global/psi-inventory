@@ -159,6 +159,50 @@ function calculateLiveExchangeRate(fromCurrency, toCurrency, inventoryRates) {
   };
 }
 
+function summarizeFormulaExchangeRates(fields, rows) {
+  const summary = {};
+  (Array.isArray(fields) ? fields : []).forEach(field => {
+    const fieldKey = String(field && field.field_key || '').trim();
+    if (!fieldKey) return;
+    const metas = (Array.isArray(rows) ? rows : [])
+      .map(row => row && row.formula_exchange_rates && row.formula_exchange_rates[fieldKey])
+      .filter(meta => meta && typeof meta === 'object');
+    if (!metas.length) return;
+
+    // A formula can legitimately use different source currencies for different SKUs.
+    // Keep every distinct pair/rate so the table header can explain all conversions.
+    const uniqueRates = new Map();
+    metas.forEach(meta => {
+      const from = normalizePriceCurrencyCode(meta.from_currency);
+      const to = normalizePriceCurrencyCode(meta.to_currency);
+      const rate = Number(meta.rate);
+      if (!from || !to || !Number.isFinite(rate) || rate <= 0) return;
+      const normalizedRate = Math.round(rate * 1e8) / 1e8;
+      const key = from + '/' + to + '|' + normalizedRate.toFixed(8);
+      if (!uniqueRates.has(key)) {
+        uniqueRates.set(key, Object.assign({}, meta, {
+          from_currency: from,
+          to_currency: to,
+          rate: normalizedRate
+        }));
+      }
+    });
+
+    const rates = Array.from(uniqueRates.values()).sort((a, b) => {
+      const pairA = a.from_currency + '/' + a.to_currency;
+      const pairB = b.from_currency + '/' + b.to_currency;
+      return pairA.localeCompare(pairB) || Number(a.rate) - Number(b.rate);
+    });
+    if (!rates.length) return;
+    summary[fieldKey] = Object.assign({}, rates[0], {
+      mixed: rates.length > 1,
+      rates,
+      used_fallback: metas.some(meta => !!meta.used_fallback)
+    });
+  });
+  return summary;
+}
+
 function formulaForCategory(field, category) {
   const rules = parseFormulaRules(field && field.formula_rules);
   if (Object.keys(rules).length) {
@@ -1287,17 +1331,7 @@ function registerPriceSystemRoutes(app, deps) {
       };
     });
 
-    const formulaFx = {};
-    fields.forEach(field => {
-      const metas = rows.map(row => row.formula_exchange_rates && row.formula_exchange_rates[field.field_key]).filter(Boolean);
-      if (!metas.length) return;
-      const pairs = new Set(metas.map(meta => String(meta.from_currency || '') + '/' + String(meta.to_currency || '')));
-      const values = metas.map(meta => Number(meta.rate)).filter(Number.isFinite);
-      const sameRate = values.length === metas.length && values.every(value => Math.abs(value - values[0]) < 1e-7);
-      formulaFx[field.field_key] = pairs.size === 1 && sameRate
-        ? metas[0]
-        : { mixed: true, from_currency: '', to_currency: '', rate: null, used_fallback: metas.some(meta => meta.used_fallback) };
-    });
+    const formulaFx = summarizeFormulaExchangeRates(fields, rows);
     const result = { scheme, fields, rows, forecast_stats_days: forecastStatsDays, formula_fx: formulaFx };
     cache.set(String(scheme.id), result);
     return result;
@@ -2164,4 +2198,4 @@ function registerPriceSystemRoutes(app, deps) {
   }));
 }
 
-module.exports = { registerPriceSystemRoutes, createPriceSystemWacSync, parseCategories, isCategoryApplicable, primaryCategoryMapForSkus, remapFieldCategorySettings, buildCopiedFieldRows, buildPriceSystemReferenceLookup, deletePriceSystemSchemeRecords, buildForecastMetricMap, buildPriceSystemVersionDiff, calculateLiveExchangeRate };
+module.exports = { registerPriceSystemRoutes, createPriceSystemWacSync, parseCategories, isCategoryApplicable, primaryCategoryMapForSkus, remapFieldCategorySettings, buildCopiedFieldRows, buildPriceSystemReferenceLookup, deletePriceSystemSchemeRecords, buildForecastMetricMap, buildPriceSystemVersionDiff, calculateLiveExchangeRate, summarizeFormulaExchangeRates };

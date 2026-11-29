@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { calculateLiveExchangeRate } = require('../price-system-api');
+const { calculateLiveExchangeRate, summarizeFormulaExchangeRates } = require('../price-system-api');
 const { BUILTIN_PRICE_VARIABLES, evaluateFormula } = require('../price-system-formula');
 
 test('derives USD to IDR from the inventory summary RMB-base rates', () => {
@@ -37,6 +37,37 @@ test('live exchange rate is available to formula validation and evaluation', () 
   assert.throws(() => evaluateFormula('fob * exchange_rate', { fob: 4.38 }), /实时汇率暂不可用/);
 });
 
+test('summarizes every distinct source/target currency pair and rate for a formula column', () => {
+  const summary = summarizeFormulaExchangeRates(
+    [{ field_key: 'fob_thb' }],
+    [
+      { formula_exchange_rates: { fob_thb: { from_currency: 'RMB', to_currency: 'THB', rate: 4.56, used_fallback: false } } },
+      { formula_exchange_rates: { fob_thb: { from_currency: 'USD', to_currency: 'THB', rate: 32.71, used_fallback: false } } },
+      { formula_exchange_rates: { fob_thb: { from_currency: 'CNY', to_currency: 'THB', rate: 4.56, used_fallback: false } } }
+    ]
+  );
+  assert.equal(summary.fob_thb.mixed, true);
+  assert.deepEqual(
+    summary.fob_thb.rates.map(meta => [meta.from_currency, meta.to_currency, meta.rate]),
+    [['RMB', 'THB', 4.56], ['USD', 'THB', 32.71]]
+  );
+});
+
+test('keeps a single currency pair compact when all SKUs use the same live rate', () => {
+  const summary = summarizeFormulaExchangeRates(
+    [{ field_key: 'fob_thb' }],
+    [
+      { formula_exchange_rates: { fob_thb: { from_currency: 'RMB', to_currency: 'THB', rate: 4.56 } } },
+      { formula_exchange_rates: { fob_thb: { from_currency: 'RMB', to_currency: 'THB', rate: 4.56 } } }
+    ]
+  );
+  assert.equal(summary.fob_thb.mixed, false);
+  assert.equal(summary.fob_thb.rates.length, 1);
+  assert.equal(summary.fob_thb.from_currency, 'RMB');
+  assert.equal(summary.fob_thb.to_currency, 'THB');
+  assert.equal(summary.fob_thb.rate, 4.56);
+});
+
 test('price system reuses the inventory currency resolver and exposes the compact pair in the column header', () => {
   const root = path.resolve(__dirname, '..');
   const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
@@ -47,5 +78,7 @@ test('price system reuses the inventory currency resolver and exposes the compac
   assert.match(api, /formula_exchange_rates/);
   assert.match(ui, /\{key:'exchange_rate',label:'liveExchangeRate'\}/);
   assert.match(ui, /formulaExchangeRateLabel/);
+  assert.match(ui, /Array\.isArray\(meta\.rates\)/);
   assert.match(ui, /ps-fx-unit/);
+  assert.match(api, /summarizeFormulaExchangeRates\(fields, rows\)/);
 });
