@@ -62,7 +62,7 @@ function createRedragonCiQuotationSync(deps) {
     return query(
       "SELECT h.id AS source_ci_id, h.historical_ci_no AS ci_no, h.ci_date, h.brand_name AS brand, h.country, h.currency, h.supplier_id, h.created_at, h.updated_at, " +
       "i.id AS source_item_id, i.sku_code, i.unit_price, i.net_unit_price, " +
-      "sm.sku_code AS master_sku_code, sm.category AS product_type, sm.model, sm.spec " +
+      "sm.sku_code AS master_sku_code, sm.category AS product_type, sm.model, sm.color_spec AS spec " +
       "FROM historical_commercial_invoices h " +
       "INNER JOIN historical_commercial_invoice_items i ON i.hci_id = h.id " +
       "INNER JOIN skus sm ON UPPER(TRIM(sm.sku_code)) = UPPER(TRIM(i.sku_code)) AND LOWER(TRIM(sm.brand)) = 'redragon' " +
