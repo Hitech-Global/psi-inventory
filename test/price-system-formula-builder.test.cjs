@@ -282,7 +282,7 @@ test('formula builder exposes inventory-synced live exchange rate and compact co
 
 test('formula field references are atomic, removable chips backed by stable field keys', () => {
   assert.ok(ui.includes('contenteditable="true"'));
-  assert.ok(ui.includes('class="ps-formula-field-token"'));
+  assert.ok(ui.includes("class=\"ps-formula-field-token'+missingClass+'\""));
   assert.ok(ui.includes('contenteditable="false" data-formula-token='));
   assert.ok(ui.includes('psRemoveFormulaToken(this,event)'));
   assert.ok(ui.includes('function formulaNormalizeToKeys(expression,excludeKey)'));
