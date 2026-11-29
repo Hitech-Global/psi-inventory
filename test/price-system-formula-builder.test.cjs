@@ -206,7 +206,7 @@ test('formula editor displays readable field names instead of internal field key
   assert.ok(ui.includes('function priceFieldDisplayName(field)'));
   assert.ok(ui.includes('esc(priceFieldDisplayName(x))+"</button>"'));
   assert.ok(!ui.includes('esc(x.field_key)+"</code></button>'));
-  assert.ok(ui.includes('rule.formula=String(input.value||\'\')'));
+  assert.ok(ui.includes("rule.formula=input.isContentEditable?formulaEditorSerialize(input):String(input.value||'')"));
   assert.ok(ui.includes('const displayToken='));
 });
 
