@@ -292,3 +292,16 @@ test('formula field references are atomic, removable chips backed by stable fiel
   assert.ok(ui.includes('window.psFormulaEditorKeydown=function(event,editor)'));
   assert.ok(!ui.includes('<textarea class="ps-formula-rule-input"'));
 });
+
+
+test('unavailable multi-word formula fields stay atomic and block save until removed or replaced', () => {
+  assert.ok(ui.includes('function formulaMissingReferences(expression,excludeKey)'));
+  assert.ok(ui.includes('data-formula-missing="true"'));
+  assert.ok(ui.includes('data-formula-raw="\'+esc(label)+\'"'));
+  assert.ok(ui.includes("node.getAttribute('data-formula-missing')==='true'"));
+  assert.ok(ui.includes("formulaMissingReferences(expression,fieldKey)"));
+  assert.ok(ui.includes("formulaMissingReferences(rule.formula,field_key)"));
+  assert.ok(ui.includes("throw new Error(tr('formulaMissingField')"));
+  assert.ok(ui.includes('.ps-formula-field-token.is-missing{'));
+  assert.ok(ui.includes('Red chips are missing from this scheme'));
+});
