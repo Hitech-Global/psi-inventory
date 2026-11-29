@@ -1016,7 +1016,8 @@ function registerPriceSystemRoutes(app, deps) {
 
   async function getSchemeData(req, res, scheme) {
     if (!schemeAccess(req, res, scheme)) return;
-    if (String(scheme.brand || '').trim().toLowerCase() === 'redragon') {
+    const canViewQuotation = (req.currentUserPermissions || []).includes('*') || (req.currentUserPermissions || []).includes('quotation_view');
+    if (canViewQuotation && String(scheme.brand || '').trim().toLowerCase() === 'redragon') {
       try {
         refreshRedragonCiQuotationData({ id: 'system', name: 'System' }, 'Redragon price system refresh');
       } catch (syncError) {
