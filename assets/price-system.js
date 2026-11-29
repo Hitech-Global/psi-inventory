@@ -456,7 +456,9 @@ function initPriceSystemTableSort(container){
   indicator.className='ps-sort-indicator';
   indicator.textContent='↕';
   indicator.style.cssText='margin-left:4px;font-size:10px;color:#a0a7b0;vertical-align:1px;user-select:none';
-  th.appendChild(indicator);
+  const fxSub=th.querySelector('.ps-fx-unit');
+  if(fxSub)th.insertBefore(indicator,fxSub);
+  else th.appendChild(indicator);
   th.setAttribute('aria-sort','none');
   th.addEventListener('click',function(event){
    if(event.target.closest&&event.target.closest('input,button,select'))return;
@@ -551,7 +553,7 @@ function main(){
   const head='<th>'+tr('category')+'</th><th>'+tr('sku')+'</th><th>'+esc(forecastAverageLabel())+'</th><th>'+tr('stock')+'</th><th>'+tr('availableTurnover')+'</th>'+state.fields.map(f=>{
    const fx=state.formulaFx&&state.formulaFx[f.field_key];
    const fxLabel=fx?formulaExchangeRateLabel(fx):'';
-   const fxSub=fx?'<span class="ps-unit ps-fx-unit" title="'+esc(fxLabel)+'" style="display:block;font-size:10px;color:#969da7;font-weight:400;line-height:1.25;margin-top:2px;max-width:180px;white-space:normal;overflow-wrap:anywhere;margin-left:auto;margin-right:auto">'+esc(fxLabel)+'</span>':'';
+   const fxSub=fx&&fxLabel?'<span class="ps-unit ps-fx-unit" title="'+esc(fxLabel)+'" style="display:block;font-size:10px;color:#969da7;font-weight:400;line-height:1.25;margin-top:3px;max-width:180px;white-space:normal;overflow-wrap:anywhere;margin-left:auto;margin-right:auto">'+esc(fxLabel)+'</span>':'';
    const unitSub=Number(f.sync_quotation||0)===1?'<span class="ps-unit">'+tr('quoteCurrency')+'</span>':(f.display_format==='percent'?'<span class="ps-unit">%</span>':(f.field_type==='reference'&&f.reference_value_type==='percent'?'<span class="ps-unit">%</span>':((f.display_format==='amount'||(f.display_format!=='number'&&f.display_format!=='percent'&&(f.unit||f.field_type==='amount')))?'<span class="ps-unit">'+esc(f.unit||scheme.currency||'')+'</span>':'')));
    return '<th title="'+esc(f.formula||'')+'">'+esc(f.field_name)+(fxSub||unitSub)+'</th>';
   }).join('');
@@ -889,16 +891,19 @@ function formatExchangeRate(value){
  const n=Number(value);return Number.isFinite(n)?n.toLocaleString('en-US',{maximumFractionDigits:2}):'—';
 }
 function formulaExchangeRateLabel(meta){
- if(!meta)return '—';
+ if(!meta)return '';
  if(meta.mixed&&(!Array.isArray(meta.rates)||!meta.rates.length))return tr('multipleFxRates');
  const rates=Array.isArray(meta.rates)&&meta.rates.length?meta.rates:[meta];
  const labels=rates.map(item=>{
-  const pair=[item.from_currency,item.to_currency].filter(Boolean).join('/');
+  const from=String(item.from_currency||'').trim().toUpperCase().replace(/^CNY$/,'RMB');
+  const to=String(item.to_currency||'').trim().toUpperCase().replace(/^CNY$/,'RMB');
+  if(from&&to&&from===to)return '';
+  const pair=[from,to].filter(Boolean).join(' → ');
   const value=Number(item.rate);
   if(!Number.isFinite(value))return '';
   return pair?pair+' '+formatExchangeRate(value):formatExchangeRate(value);
  }).filter(Boolean);
- return labels.join(' · ')||(meta.mixed?tr('multipleFxRates'):'—');
+ return labels.join(' · ')||(meta.mixed?tr('multipleFxRates'):'');
 }
 function psUpdateFormulaFxPanel(fieldKey,meta,showEmpty){
  if(!meta&&!showEmpty)return;
