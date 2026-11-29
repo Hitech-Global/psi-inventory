@@ -43,7 +43,8 @@ test('summarizes every distinct source/target currency pair and rate for a formu
     [
       { formula_exchange_rates: { fob_thb: { from_currency: 'RMB', to_currency: 'THB', rate: 4.56, used_fallback: false } } },
       { formula_exchange_rates: { fob_thb: { from_currency: 'USD', to_currency: 'THB', rate: 32.71, used_fallback: false } } },
-      { formula_exchange_rates: { fob_thb: { from_currency: 'CNY', to_currency: 'THB', rate: 4.56, used_fallback: false } } }
+      { formula_exchange_rates: { fob_thb: { from_currency: 'CNY', to_currency: 'THB', rate: 4.56, used_fallback: false } } },
+      { formula_exchange_rates: { fob_thb: { from_currency: 'THB', to_currency: 'THB', rate: 1, used_fallback: false } } }
     ]
   );
   assert.equal(summary.fob_thb.mixed, true);
@@ -51,6 +52,17 @@ test('summarizes every distinct source/target currency pair and rate for a formu
     summary.fob_thb.rates.map(meta => [meta.from_currency, meta.to_currency, meta.rate]),
     [['RMB', 'THB', 4.56], ['USD', 'THB', 32.71]]
   );
+});
+
+test('omits same-currency identity conversions from formula header summaries', () => {
+  const summary = summarizeFormulaExchangeRates(
+    [{ field_key: 'fob_thb' }],
+    [
+      { formula_exchange_rates: { fob_thb: { from_currency: 'THB', to_currency: 'THB', rate: 1 } } },
+      { formula_exchange_rates: { fob_thb: { from_currency: 'THB', to_currency: 'THB', rate: 1 } } }
+    ]
+  );
+  assert.equal(Object.prototype.hasOwnProperty.call(summary, 'fob_thb'), false);
 });
 
 test('keeps a single currency pair compact when all SKUs use the same live rate', () => {
@@ -78,7 +90,11 @@ test('price system reuses the inventory currency resolver and exposes the compac
   assert.match(api, /formula_exchange_rates/);
   assert.match(ui, /\{key:'exchange_rate',label:'liveExchangeRate'\}/);
   assert.match(ui, /formulaExchangeRateLabel/);
+  assert.match(ui, /from&&to&&from===to/);
+  assert.match(ui, /join\(' → '\)/);
+  assert.match(ui, /insertBefore\(indicator,fxSub\)/);
   assert.match(ui, /Array\.isArray\(meta\.rates\)/);
   assert.match(ui, /ps-fx-unit/);
+  assert.match(api, /from === to/);
   assert.match(api, /summarizeFormulaExchangeRates\(fields, rows\)/);
 });
