@@ -176,7 +176,8 @@ function summarizeFormulaExchangeRates(fields, rows) {
       const from = normalizePriceCurrencyCode(meta.from_currency);
       const to = normalizePriceCurrencyCode(meta.to_currency);
       const rate = Number(meta.rate);
-      if (!from || !to || !Number.isFinite(rate) || rate <= 0) return;
+      // Same-currency values are identity conversions, not FX rates to show in the header.
+      if (!from || !to || from === to || !Number.isFinite(rate) || rate <= 0) return;
       const normalizedRate = Math.round(rate * 1e8) / 1e8;
       const key = from + '/' + to + '|' + normalizedRate.toFixed(8);
       if (!uniqueRates.has(key)) {
