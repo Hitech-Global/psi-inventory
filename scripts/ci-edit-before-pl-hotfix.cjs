@@ -62,30 +62,33 @@ function patchServerSource(src) {
     );
     if (generatedPl) {
       const requestedKeys = Object.keys(d).filter(key => d[key] !== undefined);
-      if (requestedKeys.length !== 1 || requestedKeys[0] !== 'ci_no') {
+      if (requestedKeys.length !== 1 || !['ci_no', 'clearance_type'].includes(requestedKeys[0])) {
         return res.status(409).json({
-          error: '该 CI 已生成 PL，仅允许修改 CI 编号',
+          error: '该 CI 已生成 PL，仅允许单独修改 CI 编号或清关方式',
           locked: true,
-          lock_reason: 'pl_generated_ci_no_only',
+          lock_reason: 'pl_generated_restricted_fields',
           pl_no: generatedPl.pl_no || '',
-          allowed_fields: ['ci_no']
+          allowed_fields: ['ci_no', 'clearance_type']
         });
       }
-      const newCiNo = String(d.ci_no || '').trim();
-      if (!newCiNo) return res.status(400).json({ error: 'CI号不能为空' });
-      if (newCiNo !== ci.ci_no) {
-        const dup = queryOne('SELECT id FROM commercial_invoices WHERE ci_no = ? AND id != ?', [newCiNo, id]);
-        if (dup) return res.status(409).json({ error: '该 CI 编号已存在，请检查后重试', dup: true, field: 'ci_no' });
-        transaction(() => {
-          run("UPDATE commercial_invoices SET ci_no = ?, updated_at = datetime('now') WHERE id = ?", [newCiNo, id]);
-          run('UPDATE commercial_invoice_items SET ci_no = ? WHERE ci_id = ?', [newCiNo, id]);
-          run("UPDATE packing_list_items SET ci_no = ? WHERE pl_id IN (SELECT id FROM packing_lists WHERE related_ci_id = ? OR (COALESCE(related_ci_id, '') = '' AND related_ci_no = ?))", [newCiNo, id, ci.ci_no]);
-          run("UPDATE packing_lists SET related_ci_no = ?, updated_at = datetime('now') WHERE related_ci_id = ? OR (COALESCE(related_ci_id, '') = '' AND related_ci_no = ?)", [newCiNo, id, ci.ci_no]);
-          run("UPDATE logistics_batches SET related_ci_no = ? WHERE related_ci_id = ? OR (COALESCE(related_ci_id, '') = '' AND related_ci_no = ?)", [newCiNo, id, ci.ci_no]);
-        });
+      if (requestedKeys[0] === 'ci_no') {
+        const newCiNo = String(d.ci_no || '').trim();
+        if (!newCiNo) return res.status(400).json({ error: 'CI号不能为空' });
+        if (newCiNo !== ci.ci_no) {
+          const dup = queryOne('SELECT id FROM commercial_invoices WHERE ci_no = ? AND id != ?', [newCiNo, id]);
+          if (dup) return res.status(409).json({ error: '该 CI 编号已存在，请检查后重试', dup: true, field: 'ci_no' });
+          transaction(() => {
+            run("UPDATE commercial_invoices SET ci_no = ?, updated_at = datetime('now') WHERE id = ?", [newCiNo, id]);
+            run('UPDATE commercial_invoice_items SET ci_no = ? WHERE ci_id = ?', [newCiNo, id]);
+            run("UPDATE packing_list_items SET ci_no = ? WHERE pl_id IN (SELECT id FROM packing_lists WHERE related_ci_id = ? OR (COALESCE(related_ci_id, '') = '' AND related_ci_no = ?))", [newCiNo, id, ci.ci_no]);
+            run("UPDATE packing_lists SET related_ci_no = ?, updated_at = datetime('now') WHERE related_ci_id = ? OR (COALESCE(related_ci_id, '') = '' AND related_ci_no = ?)", [newCiNo, id, ci.ci_no]);
+            run("UPDATE logistics_batches SET related_ci_no = ? WHERE related_ci_id = ? OR (COALESCE(related_ci_id, '') = '' AND related_ci_no = ?)", [newCiNo, id, ci.ci_no]);
+          });
+        }
+        const updated = queryOne('SELECT * FROM commercial_invoices WHERE id = ?', [id]);
+        return res.json({ success: true, id: updated.id, ci_no: updated.ci_no, ci_no_only: true });
       }
-      const updated = queryOne('SELECT * FROM commercial_invoices WHERE id = ?', [id]);
-      return res.json({ success: true, id: updated.id, ci_no: updated.ci_no, ci_no_only: true });
+      // clearance_type-only edits intentionally continue through the existing validation and update path below.
     }`;
   out = replaceOnce(out, guardOld, guardNew, 'generated PL CI-number-only guard');
 

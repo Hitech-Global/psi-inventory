@@ -35,7 +35,7 @@ const lockedStart = editRoute.indexOf('if (generatedPl) {');
 const lockedEnd = editRoute.indexOf('const fields', lockedStart);
 assert.ok(lockedStart >= 0 && lockedEnd > lockedStart, 'generated-PL lock branch must exist');
 const lockedBranch = editRoute.slice(lockedStart, lockedEnd);
-assert.match(lockedBranch, /requestedKeys\.length !== 1 \|\| requestedKeys\[0\] !== 'ci_no'/, 'generated PL must reject all non-CI-number edits');
+assert.match(lockedBranch, /requestedKeys\.length !== 1 \|\| !\['ci_no', 'clearance_type'\]\.includes\(requestedKeys\[0\]\)/, 'generated PL must allow only a standalone CI-number or clearance-type edit');
 assert.match(lockedBranch, /UPDATE packing_lists SET related_ci_no = \?/, 'rename must sync PL header CI number');
 assert.match(lockedBranch, /UPDATE packing_list_items SET ci_no = \?/, 'rename must sync PL item CI number');
 assert.match(lockedBranch, /UPDATE logistics_batches SET related_ci_no = \?/, 'rename must sync logistics batch CI number');
@@ -54,7 +54,7 @@ new Function(patchedServer);
 
 function makeHarness(options) {
   options = options || {};
-  const ciRow = { id: 'ci-test', ci_no: 'OLD-CI', trade_mode: 'international', ci_status: 'ci_pl_uploaded' };
+  const ciRow = { id: 'ci-test', ci_no: 'OLD-CI', trade_mode: 'international', ci_status: 'ci_pl_uploaded', clearance_type: '' };
   const writes = [];
   let handler = null;
   const app = { put: (route, middleware, fn) => { if (route === '/api/commercial-invoices/:id') handler = fn; } };
@@ -67,6 +67,7 @@ function makeHarness(options) {
   const run = (sql, params) => {
     writes.push({ sql, params });
     if (sql.startsWith('UPDATE commercial_invoices SET ci_no')) ciRow.ci_no = params[0];
+    if (sql.startsWith('UPDATE commercial_invoices SET clearance_type')) ciRow.clearance_type = params[0];
   };
   new Function(
     'app', 'requireApiPermission', 'asyncHandler', 'queryOne', 'run', 'transaction',
@@ -92,6 +93,18 @@ function makeHarness(options) {
   assert.ok(valid.writes.some(x => /UPDATE packing_list_items/.test(x.sql)));
   assert.ok(valid.writes.some(x => /UPDATE logistics_batches/.test(x.sql)));
   assert.doesNotMatch(valid.writes.map(x => x.sql).join('\n'), /wac_history|inbound_records|payment_requests|payable_items/i);
+
+  const clearance = makeHarness();
+  await clearance.handler({ params: { id: 'ci-test' }, body: { clearance_type: 'formal' } }, clearance.res);
+  assert.equal(clearance.res.statusCode, 200, 'generated PL must retain the existing clearance-only edit');
+  assert.equal(clearance.ciRow.clearance_type, 'formal');
+  assert.equal(clearance.writes.length, 1);
+  assert.match(clearance.writes[0].sql, /clearance_type = \\?/);
+
+  const mixed = makeHarness();
+  await mixed.handler({ params: { id: 'ci-test' }, body: { ci_no: 'NEW-CI', clearance_type: 'formal' } }, mixed.res);
+  assert.equal(mixed.res.statusCode, 409, 'CI number and clearance type cannot be changed together after PL generation');
+  assert.equal(mixed.writes.length, 0);
 
   const blocked = makeHarness();
   await blocked.handler({ params: { id: 'ci-test' }, body: { ci_no: 'NEW-CI', remark: 'blocked' } }, blocked.res);
