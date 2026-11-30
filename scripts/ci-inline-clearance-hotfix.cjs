@@ -100,6 +100,15 @@ return src.replace(/\s*$/,'')+uiPatch();
 }
 function patchServerSource(src){
 if(src.includes(SERVER_MARKER))return src;
+const ciEditMarker='// CI-EDIT-PL-CI-NO-ONLY-V1';
+if(src.includes(ciEditMarker)){
+  const start=src.indexOf("app.put('/api/commercial-invoices/:id'");
+  const end=src.indexOf('// CI-SHIP-DATE-01',start);
+  const route=start>=0&&end>start?src.slice(start,end):'';
+  const compatible=route.includes("requestedKeys.length !== 1 || !['ci_no', 'clearance_type'].includes(requestedKeys[0])");
+  if(!compatible)throw new Error('[CI-INLINE-CLEARANCE] CI editor guard must preserve standalone clearance-type edits');
+  return src;
+}
 const anchor="    if (generatedPl) return res.status(409).json({ error: '该CI已生成PL，不能编辑', locked: true, lock_reason: 'pl_generated', pl_no: generatedPl.pl_no || '' });";
 if(!src.includes(anchor))throw new Error('[CI-INLINE-CLEARANCE] generated PL guard anchor missing');
 const replacement="    // 已生成 PL 的 CI 只允许修改清关方式；其余字段继续锁定，避免影响 PL / 付款 / 物流链路。\n    const clearanceOnlyEdit = d.clearance_type !== undefined && Object.keys(d).every(k => k === 'clearance_type');\n    if (generatedPl && !clearanceOnlyEdit) return res.status(409).json({ error: '该CI已生成PL，仅允许修改清关方式', locked: true, lock_reason: 'pl_generated', pl_no: generatedPl.pl_no || '' });";
