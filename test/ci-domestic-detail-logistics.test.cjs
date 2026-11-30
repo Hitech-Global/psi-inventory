@@ -56,7 +56,7 @@ test('PG, SQLite, and production sync migrations include CI logistics fields',()
 test('CI editor footer actions are rebound safely after modal creation',async()=>{
   const index=read('index.html');
   const fix=read('assets/ci-edit-save-handler-fix.js');
-  assert.match(index, /assets\\/ci-edit-save-handler-fix\\.js\\?v=\\d{8}-\\d+/);
+  assert.match(index, /assets\/ci-edit-save-handler-fix\.js\?v=\d{8}-\d+/);
   assert.ok(index.lastIndexOf('app.js') < index.lastIndexOf('ci-edit-save-handler-fix.js'));
   assert.ok(fix.includes("save.removeAttribute('onclick')"));
   assert.ok(fix.includes('save.onclick = function (event)'));
