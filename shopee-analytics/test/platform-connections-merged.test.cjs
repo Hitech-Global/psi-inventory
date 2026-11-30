@@ -48,6 +48,17 @@ const test = () => {
   // ── 主应用的入口指向同一个地方 ────────────────────────────────
   assert(appSource.includes('function goToPlatformConnections'), 'the way to the platform page is missing');
   assert(appSource.includes('/connections.html'), 'the platform page is not where the reader is sent');
+  // It opens over the application rather than sending the reader away.
+  assert(
+    appSource.includes('window.ShopeePlatformConnections?.open'),
+    'the window does not open over the application',
+  );
+  // And where the window is not there, the page still holds everything,
+  // so the reader is sent there rather than being left with nothing.
+  assert(
+    appSource.includes("location.href = '/connections.html'"),
+    'there is no way through when the window is not there',
+  );
   assert(
     appSource.includes('platformConnectionsReturn'),
     'the way back is not remembered',

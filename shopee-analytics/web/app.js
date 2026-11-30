@@ -2179,13 +2179,20 @@ function showOauthCallbackNotice() {
 /**
  * Where every platform is connected.
  *
- * The shop connections used to open in a panel over the application.
- * They now live on the page where the platforms are connected, so that
- * there is one place to go rather than two that each hold half of it.
- * The way back is remembered, so the reader returns to where they came
- * from rather than to the front door.
+ * It opens over the application rather than sending the reader away:
+ * the point of it is to connect something and then carry on working,
+ * and a page they have to come back from breaks that.
  */
 function goToPlatformConnections() {
+  const opener = window.ShopeePlatformConnections?.open;
+  if (opener) {
+    opener();
+    return;
+  }
+  // The window is not there (an older build, or the script did not
+  // load). The page still holds everything, so send them there rather
+  // than doing nothing at all — and remember the way back, because
+  // that page sends the reader back where they came from.
   try {
     sessionStorage.setItem('platformConnectionsReturn', window.location.pathname + window.location.search);
   } catch (error) { /* a browser that will not remember still gets there */ }

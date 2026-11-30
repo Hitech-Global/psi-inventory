@@ -53,6 +53,8 @@ const TEXT = {
       tiktokNote: 'TikTok 的 auth_code 30 分钟内有效且只能用一次，兑换后会自动建立「店铺 ID + cipher」台账 —— cipher 是调用店铺级接口的必要凭据。',
       empty: '暂无店铺',
       close: '关闭',
+      shopConnTitle: '店铺连接',
+      shopConnSub: 'Brand Portal / ERP / 视频与直播按店铺单独授权。',
       appsTitle: '其它应用',
       appsSub: '每个应用是独立的合作伙伴，需要按店铺单独授权。',
       colCountry: '国家',
@@ -91,6 +93,8 @@ const TEXT = {
       tiktokNote: "TikTok's auth_code is good for thirty minutes and can be used once; redeeming it establishes the shop and cipher ledger — the cipher is what the shop-level calls need.",
       empty: 'No shops',
       close: 'Close',
+      shopConnTitle: 'Shop connections',
+      shopConnSub: 'Brand Portal / ERP / the videos are authorized shop by shop.',
       appsTitle: 'Other applications',
       colCountry: 'Country',
       colShop: 'Shop',
@@ -186,6 +190,15 @@ const TEXT = {
               </div>
             </section>
 
+          <div class="apps" id="platformShopeeShopConnections">
+            <div class="apps-head">
+              <h3>${esc(t('shopConnTitle'))}</h3>
+              <p>${esc(t('shopConnSub'))}</p>
+            </div>
+            <div id="platformShopConnBody" class="connections-list-wrap">
+              <p class="apps-empty">${esc(t('checking'))}</p>
+            </div>
+          </div>
           <div class="apps" id="platformShopeeApps"></div>
           </div>
 
@@ -376,6 +389,25 @@ const TEXT = {
    * The columns are the country, the shop, the application, what it
    * covers, whether it is authorized, and the door to make it so.
    */
+  /**
+   * The shop connections of the Shopee side.
+   *
+   * Brand Portal, ERP, the videos and the livestreams are each
+   * authorized shop by shop. The reading comes from the same place the
+   * panel over the application uses, so the two cannot drift apart.
+   */
+  async function loadShopeeShopConnections() {
+    const host = document.querySelector('#platformShopConnBody');
+    if (!host) return;
+    try {
+      const payload = await request('/api/shopee-analytics/shop-connections');
+      const render = window.ShopeeShopConnections?.renderBody;
+      host.innerHTML = render ? render(payload) : `<p class="apps-empty">${esc(t('checking'))}</p>`;
+    } catch (error) {
+      host.innerHTML = `<p class="apps-empty">${esc(String(error.message || error))}</p>`;
+    }
+  }
+
   function renderShopeeApps(statuses, shops) {
     const host = document.querySelector('#platformAppsTable');
     if (!host) return;
@@ -518,6 +550,7 @@ const TEXT = {
     else {
       loadShopee();
       loadShopeeApps();
+      loadShopeeShopConnections();
     }
   }
 
@@ -603,5 +636,5 @@ const TEXT = {
     }
   });
 
-  window.ShopeePlatformConnections = { open, close, showTab, currentTab, loadShopee, loadTiktok };
+  window.ShopeePlatformConnections = { open, close, showTab, currentTab, loadShopee, loadShopeeShopConnections, loadTiktok };
 })();
