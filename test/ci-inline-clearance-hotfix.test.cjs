@@ -22,6 +22,13 @@ assert.ok(ui.includes("global.updateCIClearanceInline(select,select.getAttribute
 assert.ok(ui.includes("v&&v!=='formal'&&v!=='non_formal'"),'legacy clearance values must not silently render as unset');
 assert.ok(ui.includes('原值待核对：'),'legacy clearance values must be shown explicitly until corrected');
 assert.ok(ui.includes("doc.addEventListener('click'"),'selector clicks must be intercepted before CI row navigation');
+const { patchServerSource: patchCiEditServerSource } = require('../scripts/ci-edit-before-pl-hotfix.cjs');
+const liveServerSource = fs.readFileSync(path.join(__dirname, '../server.js'), 'utf8');
+const ciNumberAndClearanceServer = patchCiEditServerSource(liveServerSource);
+const combinedServer = patchServerSource(ciNumberAndClearanceServer);
+assert.equal(combinedServer, ciNumberAndClearanceServer, 'inline clearance patch must recognize the CI-number editor guard without breaking it');
+assert.match(combinedServer, /requestedKeys\.length !== 1 \|\| !\['ci_no', 'clearance_type'\]\.includes\(requestedKeys\[0\]\)/);
+
 const server=[
 "app.put('/api/commercial-invoices/:id', handler);",
 "    const generatedPl = queryOne('SELECT id, pl_no FROM packing_lists WHERE related_ci_id = ? LIMIT 1', [id]);",
