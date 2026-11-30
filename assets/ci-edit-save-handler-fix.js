@@ -32,9 +32,14 @@
     try {
       var ctx = global.__ciDetailCtx;
       var ci = ctx && String(ctx.ciId) === String(id) && ctx.ci ? ctx.ci : null;
+      if (!ci && typeof global.api !== 'function') {
+        var fallbackResult = await originalEditCI.apply(this, arguments);
+        bindFooterActions(id, backPay, backMode);
+        return fallbackResult;
+      }
       if (!ci) ci = await global.api('/api/commercial-invoices/' + id);
       if (ci.ci_status === 'cancelled' || ci.ci_status === 'reversed') {
-        global.showToast('已作废或冲销的 CI 不能编辑', 'danger');
+        if (typeof global.showToast === 'function') global.showToast('已作废或冲销的 CI 不能编辑', 'danger');
         return;
       }
       global.__ciDetailCtx = { ciId: id, ci: ci };
@@ -54,7 +59,7 @@
       bindFooterActions(id, backPay, backMode);
       return result;
     } catch (e) {
-      global.showToast(e.message || String(e), 'danger');
+      if (typeof global.showToast === 'function') global.showToast(e.message || String(e), 'danger');
     }
   }
 
@@ -66,19 +71,19 @@
       if (btn && btn.disabled) return;
       var ciNo = (global.document.getElementById('eci-ci-no') || {}).value || '';
       if (!ciNo.trim()) {
-        global.showToast('CI号不能为空', 'danger');
+        if (typeof global.showToast === 'function') global.showToast('CI号不能为空', 'danger');
         return;
       }
       try {
         if (btn) { btn.disabled = true; btn.textContent = '保存中…'; }
         await global.api('/api/commercial-invoices/' + id, 'PUT', { ci_no: ciNo.trim() });
-        global.showToast('CI 编号已更新', 'success');
+        if (typeof global.showToast === 'function') global.showToast('CI 编号已更新', 'success');
         await global.viewCI(id, backPay, backMode);
         try {
           if (global.document.getElementById('ci-table') && typeof global.loadCI === 'function') await global.loadCI();
         } catch (e) {}
       } catch (e) {
-        global.showToast(e.message || String(e), 'danger');
+        if (typeof global.showToast === 'function') global.showToast(e.message || String(e), 'danger');
         if (btn) { btn.disabled = false; btn.textContent = '保存修改'; }
       }
       return;
