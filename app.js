@@ -11526,31 +11526,57 @@ async function rpSheetModel(tab){
   }else if(tab!=='total'&&tab!=='online'&&tab!=='offline'){
     throw new Error('无效的订单预测导出维度');
   }
+  var periodData=data.length?await rpFetchSalesPeriodData(tab):{};
+  var periodMetrics=rpBuildSalesPeriodMetrics(data,periodData);
   var cfg=getRpColConfig(tab);   // 与页面当前 Tab 完全一致的列顺序 + 显隐
   var headers=[], keys=[];
   cfg.forEach(function(c){
     if(c.key==='check'||c.key==='spacer'||c.key==='actions'||c.key==='review') return; // 非数据列（选择/占位/操作/复盘）
     if(c.visible || c.fixed){
-      headers.push(c.label);
+      var headerLabel=c.label;
+      if(c.key==='sales_period'){var selectedRange=rpGetSalesPeriodRange();headerLabel+=' ('+selectedRange.from+'-'+selectedRange.to+')';}
+      headers.push(headerLabel);
       keys.push(c.key);
     }
   });
   var rows=data.map(function(r){
     var c = tab==='total' ? r._totalC : (r._channelC?r._channelC[tab]:null);
-    return keys.map(function(k){ return rpCellText(tab,k,r,c); });
+    return keys.map(function(k){ return rpCellText(tab,k,r,c,periodMetrics); });
   });
   var name = tab==='total' ? t('gen.L3578.1','总预测') : (tab==='online'?t('gen.L3578.2','线上预测'):t('gen.L3578.3','线下预测'));
   return {name:name, headers:headers, rows:rows};
 }
 // 展示层转换：把页面现有列渲染器的显示值映射为纯文本。
 // 不重新计算业务值，只读页面已生成的视图模型 c / 原始行 r，并复用现有显示辅助函数。
-function rpCellText(tab, key, r, c){
+function rpSalesPeriodExportCellText(columnKey,r,periodMetrics){
+  if(!periodMetrics||!periodMetrics.available) return '-';
+  var key=String(r&&r.sku_code||'')+'|'+String(r&&r.country||'');
+  var metric=periodMetrics.byKey[key];
+  if(!metric) return '-';
+  if(columnKey==='sales_period'){
+    var current=Number(metric.current)||0,previous=Number(metric.previous)||0;
+    var changeText='—';
+    if(previous<=0) changeText=current>0?'↑ '+rpSalesPeriodText('new'):'—';
+    else{
+      var pct=Math.round(((current-previous)/previous)*1000)/10;
+      changeText=pct>0?'↑ '+pct.toFixed(1)+'%':pct<0?'↓ '+Math.abs(pct).toFixed(1)+'%':'→ 0.0%';
+    }
+    return formatQuantityDisplay(current)+' ('+changeText+')';
+  }
+  if(columnKey==='sales_contribution'){
+    if(metric.contribution==null) return '-';
+    return (metric.direction==='down'?'↓ ':'↑ ')+Number(metric.contribution).toFixed(1)+'%';
+  }
+  return '-';
+}
+function rpCellText(tab, key, r, c, periodMetrics){
   if(!r) return '';
   c = c || {};
   if(tab==='total'){
     if(key==='sku') return r.sku_code||'';
     if(key==='model') return r.model||'';
     if(key.indexOf('ms_')===0){ var ym=key.replace('ms_','').replace(/_/g,'-'); return formatQuantityDisplay(Number((c.monthly&&c.monthly[ym])||0)); }
+    if(key==='sales_period'||key==='sales_contribution') return rpSalesPeriodExportCellText(key,r,periodMetrics);
     if(key==='online_avg') return formatQuantityDisplay(c.oaPeriod||0);
     if(key==='offline_avg') return formatQuantityDisplay(c.ofaPeriod||0);
     if(key==='total_avg') return formatQuantityDisplay(c.taPeriod||0);
@@ -11587,6 +11613,7 @@ function rpCellText(tab, key, r, c){
   if(key==='sales_m3') return formatQuantityDisplay(c.salesM3||0);
   if(key==='sales_m2') return formatQuantityDisplay(c.salesM2||0);
   if(key==='sales_m1') return formatQuantityDisplay(c.salesM1||0);
+  if(key==='sales_period'||key==='sales_contribution') return rpSalesPeriodExportCellText(key,r,periodMetrics);
   if(key==='channel_avg') return formatQuantityDisplay(c.avgSalesPeriod||0);
   if(key==='channel_pct'){
     if(c.channelAllocationStatus==='allocated'){
