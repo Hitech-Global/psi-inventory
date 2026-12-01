@@ -56,3 +56,13 @@ test('supplier PI import blocks unresolved EAN rows and exposes manual SKU corre
   assert.ok(submit.includes('不会静默跳过商品'));
   assert.ok(submit.includes('同一内部SKU在供应商IN/CI中出现多行'));
 });
+
+test('keeps the existing standard supplier PI template import path intact',()=>{
+  const handlerStart=app.indexOf('async function handleSupplierPIFile(file){');
+  const handlerEnd=app.indexOf('\nfunction updateSupplierPIManualSku',handlerStart);
+  const handler=app.slice(handlerStart,handlerEnd);
+  assert.ok(handler.includes("window._supplierPiImportSource='template'"));
+  assert.ok(handler.includes('XLSX.utils.sheet_to_json'));
+  assert.ok(handler.includes('SUPPLIER_PI_IMPORT_COLUMNS.forEach'));
+  assert.ok(handler.includes('records.push(validateSupplierPIImportRecord(record))'));
+});
