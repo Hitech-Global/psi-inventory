@@ -89,10 +89,10 @@ test('price system maps online marketplace schemes and offline schemes to their 
 test('sales period arrows keep red and green colors in monthly forecast and price system tables', () => {
   const ui = fs.readFileSync(path.join(__dirname, '..', 'assets', 'price-system.js'), 'utf8');
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-  assert.match(html, /\\.rp-monthly-table \\.rp-daily-change-up\\{color:#16834a!important\\}/);
-  assert.match(html, /\\.rp-monthly-table \\.rp-daily-change-down\\{color:#e5484d!important\\}/);
-  assert.match(html, /app\\.js\\?v=20261201-sales-period-colors-1/);
-  assert.match(html, /price-system\\.js\\?v=20261201-sales-period-colors-1/);
-  assert.match(ui, /ps-sales-period-change\\.up,#ps-root \\.ps-sales-contribution\\.up\\{color:#16834a!important\\}/);
-  assert.match(ui, /ps-sales-period-change\\.down,#ps-root \\.ps-sales-contribution\\.down\\{color:#e5484d!important\\}/);
+  assert.ok(html.includes('.rp-monthly-table .rp-daily-change-up{color:#16834a!important}'));
+  assert.ok(html.includes('.rp-monthly-table .rp-daily-change-down{color:#e5484d!important}'));
+  assert.ok(html.includes('app.js?v=20261201-sales-period-colors-1'));
+  assert.ok(html.includes('price-system.js?v=20261201-sales-period-colors-1'));
+  assert.ok(ui.includes('#ps-root .ps-sales-period-change.up,#ps-root .ps-sales-contribution.up{color:#16834a!important}'));
+  assert.ok(ui.includes('#ps-root .ps-sales-period-change.down,#ps-root .ps-sales-contribution.down{color:#e5484d!important}'));
 });
