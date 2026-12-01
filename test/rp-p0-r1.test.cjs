@@ -255,5 +255,3 @@ test('R. contract guard: deny-list = 30 字段且与 KEPT 互斥', () => {
   const overlap = KEPT_FIELDS.filter(f => UNUSED.includes(f));
   assert.deepStrictEqual(overlap, [], `KEPT 与 UNUSED 重叠（设计错误）: ${overlap.join(',')}`);
 });
-
-[executed on device: 192.168.1.44 (f352262c-52f5-430e-ad4c-451d6bb5fe3a)]
