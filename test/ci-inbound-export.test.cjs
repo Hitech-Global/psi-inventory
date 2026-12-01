@@ -59,6 +59,9 @@ async function main() {
   assert.equal(detail.getCell('D3').value, 45);
   assert.equal(detail.getCell('I3').value, 10);
   assert.equal(detail.getCell('A1').fill.fgColor.argb, 'FFFFFF00');
+  assert.equal(detail.getRow(2).height, 17.25);
+  assert.ok(detail.getCell('A1').note);
+  assert.ok(workbook.getWorksheet('说明').getCell('B1').note);
   assert.equal(workbook.getWorksheet('说明').getCell('A6').value, '注意：黄色单元格必填');
 
   const buffer = await workbook.xlsx.writeBuffer();
