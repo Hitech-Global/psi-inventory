@@ -134,7 +134,7 @@ module.exports = function registerCiInboundExportApi(deps) {
       }
       if (invalidQty.length) {
         return res.status(422).json({
-          error: '以下SKU的箱数或每箱数量不完整，无法准确生成入库单：' +
+          error: 'PL明细缺少SKU级箱数或每箱数量，无法准确生成入库单。请先补齐每个SKU的箱数和每箱数量：' +
             Array.from(new Set(invalidQty)).join('、'),
           invalid_skus: Array.from(new Set(invalidQty))
         });
