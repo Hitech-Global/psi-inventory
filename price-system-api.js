@@ -1527,6 +1527,9 @@ function registerPriceSystemRoutes(app, deps) {
 
     const salesDate = salesOrderDateExpr('sr.order_date');
     const channelFilter = buildPriceSystemSalesChannelFilter(scheme.sales_channel || scheme.platform);
+    const shopName = String(scheme.shop_name || '').trim();
+    const shopFilterSql = shopName ? " AND lower(COALESCE(sr.remark, '')) LIKE ?" : '';
+    const shopFilterParams = shopName ? ['%店铺=' + shopName.toLowerCase() + '%'] : [];
     const salesScopeFilter = buildSalesDataScopeFilter(req, 'sr');
     for (let offset = 0; offset < skuCodes.length; offset += 400) {
       const chunk = skuCodes.slice(offset, offset + 400);
@@ -1539,11 +1542,11 @@ function registerPriceSystemRoutes(app, deps) {
          WHERE sr.sku_code IN (${chunk.map(() => '?').join(',')})
            AND ${salesDate} >= ? AND ${salesDate} <= ?
            AND sr.is_valid_order = 1
-           AND COALESCE(sr.country, '') = ?${channelFilter.sql}${salesScopeFilter.sql}
+           AND COALESCE(sr.country, '') = ?${channelFilter.sql}${shopFilterSql}${salesScopeFilter.sql}
          GROUP BY sr.sku_code, COALESCE(sr.country, '')`,
         [start, end, previous.start, previous.end]
           .concat(chunk, [previous.start, end, scheme.country])
-          .concat(channelFilter.params, salesScopeFilter.params)
+          .concat(channelFilter.params, shopFilterParams, salesScopeFilter.params)
       ).rows;
       salesRows.forEach(row => {
         const key = String(row.sku_code || '').trim() + '|' + String(row.country || '');
