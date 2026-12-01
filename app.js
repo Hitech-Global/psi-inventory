@@ -12231,7 +12231,7 @@ async function createPI(){
   const countryOpts='<option value="">（请选择国家）</option>'+countries.filter(c=>c.status==='active').map(c=>'<option value="'+esc(c.name)+'"'+(c.default_currency?' data-cur="'+esc(c.default_currency)+'"':'')+'>'+esc(c.name)+(c.flag?(' '+c.flag):'')+'</option>').join('');
   const whOpts='<option value="">（请选择仓库）</option>';
   const brandOpts='<option value="">（请选择品牌）</option>'+(brands||[]).map(b=>'<option value="'+esc(b)+'">'+esc(b)+'</option>').join('');
-  openModal(t('gen.L5520.1','新建PI'),t('modal.body.createPI', `<div class="form-card" style="box-shadow:none;padding:0"><div class="form-grid"><div class="form-group"><label>PI号（可选，留空自动生成）</label><input type="text" id="npi-no" placeholder="留空则系统自动生成"></div><div class="form-group"><label>关联PO</label><select id="npi-po" onchange="loadPOForPI()"><option value="">无关联</option>{v1}</select></div><div class="form-group"><label>供应商 <span class="required">*</span></label><select id="npi-sup" onchange="onPISupplierChange()">{v2}</select></div><div class="form-group"><label>国家 <span class="required">*</span></label><select id="npi-country" onchange="onPICountryChange()"></select></div><div class="form-group"><label>仓库 <span class="required">*</span></label><select id="npi-wh"></select></div><div class="form-group"><label>品牌 <span class="required">*</span></label><select id="npi-brand"></select></div><div class="form-group"><label>PI日期</label><input type="date" id="npi-date" value="{v3}"></div><div class="form-group"><label>币种</label><select id="npi-cur" onchange="recomputeCmpFooter()"><option>USD</option><option>RMB</option><option>IDR</option><option>MYR</option><option>THB</option></select></div><div class="form-group"><label>贸易模式</label><select id="npi-trade-mode" onchange="onPITradeModeChange()"><option value="international" selected>国际贸易</option><option value="domestic">国内贸易</option></select></div><div class="form-group" id="npi-vat-group" style="display:none"><label>VAT费用</label><input type="number" min="0" step="0.01" id="npi-vat-amount" value="0" oninput="recomputeCmpFooter()"></div><div class="form-group"><label>是否需要定金</label><select id="npi-need-dep" onchange="togglePIDeposit()"><option value="1">${t('term.yes','是')}</option><option value="0">${t('term.no','否')}</option></select></div><div class="form-group"><label>定金比例(%)</label><input type="number" id="npi-dep" value="30"></div><div class="form-group"><label>预计交期</label><input type="date" id="npi-del"></div><div class="form-group"><label>付款条件</label><select id="npi-terms"><option value="">（未选择）</option></select></div></div><h4 style="margin:16px 0 8px">PO vs PI 合并对比 <button class="btn btn-secondary btn-sm" onclick="addPIRow()">➕ 添加行</button> <button class="btn btn-secondary btn-sm" onclick="openSupplierPIImport()">📥 导入供应商PI</button> <button class="btn btn-secondary btn-sm" onclick="downloadDocTemplate('supplierPI')">📄 模板</button></h4><div class="pi-table-scroll" style="max-height:52vh;overflow:auto;box-shadow:none;margin-bottom:8px"><table class="data-table pi-cmp-table" id="pi-items-table"><thead><tr><th>SKU</th><th>PO数量</th><th>PI确认数量</th><th>PO单价</th><th>PI确认单价</th><th>PI折扣</th><th>PI金额</th><th>数量差异</th><th>单价差异</th><th>操作</th></tr></thead><tbody id="pi-items"></tbody><tfoot id="pi-cmp-foot"></tfoot></table></div><div id="pi-vat-total-preview" style="display:none;margin:8px 0 12px;padding:10px 12px;background:#f6f8fb;border-radius:6px;font-size:12px;color:#444"></div></div>`, {v1: pos.map(p=>'<option value="'+p.id+'" data-no="'+p.po_no+'">'+esc(p.po_no)+' - '+esc(p.supplier_name)+'</option>').join(''), v2: suppliers.map(s=>'<option value="'+s.id+'" data-name="'+esc(s.name)+'" data-last="'+esc(s.last_used_payment_term_id||'')+'">'+esc(s.name)+'</option>').join(''), v3: todayStr()}),t('gen.L5520.2','<button class="btn btn-secondary" onclick="closeModal()">取消</button><button class="btn btn-primary" onclick="saveNewPI()">创建</button>'),'modal-pi');
+  openModal(t('gen.L5520.1','新建PI'),t('modal.body.createPI', `<div class="form-card" style="box-shadow:none;padding:0"><div class="form-grid"><div class="form-group"><label>PI号（可选，留空自动生成）</label><input type="text" id="npi-no" placeholder="留空则系统自动生成"></div><div class="form-group"><label>关联PO</label><select id="npi-po" onchange="loadPOForPI()"><option value="">无关联</option>{v1}</select></div><div class="form-group"><label>供应商 <span class="required">*</span></label><select id="npi-sup" onchange="onPISupplierChange()">{v2}</select></div><div class="form-group"><label>国家 <span class="required">*</span></label><select id="npi-country" onchange="onPICountryChange()"></select></div><div class="form-group"><label>仓库 <span class="required">*</span></label><select id="npi-wh"></select></div><div class="form-group"><label>品牌 <span class="required">*</span></label><select id="npi-brand"></select></div><div class="form-group"><label>PI日期</label><input type="date" id="npi-date" value="{v3}"></div><div class="form-group"><label>币种</label><select id="npi-cur" onchange="recomputeCmpFooter();refreshSupplierPICurrencyValidation()"><option>USD</option><option>RMB</option><option>IDR</option><option>MYR</option><option>THB</option></select></div><div class="form-group"><label>贸易模式</label><select id="npi-trade-mode" onchange="onPITradeModeChange()"><option value="international" selected>国际贸易</option><option value="domestic">国内贸易</option></select></div><div class="form-group" id="npi-vat-group" style="display:none"><label>VAT费用</label><input type="number" min="0" step="0.01" id="npi-vat-amount" value="0" oninput="recomputeCmpFooter()"></div><div class="form-group"><label>是否需要定金</label><select id="npi-need-dep" onchange="togglePIDeposit()"><option value="1">${t('term.yes','是')}</option><option value="0">${t('term.no','否')}</option></select></div><div class="form-group"><label>定金比例(%)</label><input type="number" id="npi-dep" value="30"></div><div class="form-group"><label>预计交期</label><input type="date" id="npi-del"></div><div class="form-group"><label>付款条件</label><select id="npi-terms"><option value="">（未选择）</option></select></div></div><h4 style="margin:16px 0 8px">PO vs PI 合并对比 <button class="btn btn-secondary btn-sm" onclick="addPIRow()">➕ 添加行</button> <button class="btn btn-secondary btn-sm" onclick="openSupplierPIImport()">📥 导入供应商PI</button> <button class="btn btn-secondary btn-sm" onclick="downloadDocTemplate('supplierPI')">📄 模板</button></h4><div class="pi-table-scroll" style="max-height:52vh;overflow:auto;box-shadow:none;margin-bottom:8px"><table class="data-table pi-cmp-table" id="pi-items-table"><thead><tr><th>SKU</th><th>PO数量</th><th>PI确认数量</th><th>PO单价</th><th>PI确认单价</th><th>PI折扣</th><th>PI金额</th><th>数量差异</th><th>单价差异</th><th>操作</th></tr></thead><tbody id="pi-items"></tbody><tfoot id="pi-cmp-foot"></tfoot></table></div><div id="pi-vat-total-preview" style="display:none;margin:8px 0 12px;padding:10px 12px;background:#f6f8fb;border-radius:6px;font-size:12px;color:#444"></div></div>`, {v1: pos.map(p=>'<option value="'+p.id+'" data-no="'+p.po_no+'">'+esc(p.po_no)+' - '+esc(p.supplier_name)+'</option>').join(''), v2: suppliers.map(s=>'<option value="'+s.id+'" data-name="'+esc(s.name)+'" data-last="'+esc(s.last_used_payment_term_id||'')+'">'+esc(s.name)+'</option>').join(''), v3: todayStr()}),t('gen.L5520.2','<button class="btn btn-secondary" onclick="closeModal()">取消</button><button class="btn btn-primary" onclick="saveNewPI()">创建</button>'),'modal-pi');
   window._piRows=[];renderCmpTable();
   onPITradeModeChange();
   if(window.PIMultiPO)window.PIMultiPO.install();
@@ -12399,7 +12399,7 @@ async function loadPOForPI(){
     let sid=po.supplier_id;if(sid&&![...supSel.options].some(o=>o.value===sid)){const byName=[...supSel.options].find(o=>o.dataset.name===po.supplier_name);if(byName)sid=byName.value;}supSel.value=sid||'';onPISupplierChange();if(curSel){curSel.value=po.currency;curSel.disabled=true;}// PO 关联：国家+仓库自动带出（只读，用户不可改）；切回无关联时恢复可编辑（见上分支）
   if(cSel){cSel.value=po.country||'';cSel.disabled=true;}
   if(wSel){await populatePIWarehouse(po.country||'');if(seq!==_piPOSelectSeq||document.getElementById('npi-po')?.value!==poId)return;wSel.value=po.target_warehouse||'';wSel.disabled=true;}var _bSelPI=document.getElementById('npi-brand');if(_bSelPI){if(po.brand){if(![..._bSelPI.options].some(o=>o.value===po.brand)){_bSelPI.insertAdjacentHTML('beforeend','<option value="'+esc(po.brand)+'">'+esc(po.brand)+'</option>');}_bSelPI.value=po.brand;}_bSelPI.disabled=true;}
-  window._poRef=po.items||[];const extra=(window._piRows||[]).filter(r=>!r.fromPO);window._piRows=(po.items||[]).map(it=>({poId:po.id,poNo:po.po_no,sku:it.sku_code||'',poQty:it.po_qty||0,poPrice:it.unit_price||0,piQty:0,piPrice:0,piDisc:0,fromPO:true})).concat(extra);renderCmpTable();}catch(e){showToast(e.message,'danger')}}
+  window._poRef=po.items||[];const extra=(window._piRows||[]).filter(r=>!r.fromPO);window._piRows=(po.items||[]).map(it=>({poId:po.id,poNo:po.po_no,sku:it.sku_code||'',poQty:it.po_qty||0,poPrice:it.unit_price||0,piQty:0,piPrice:0,piDisc:0,fromPO:true})).concat(extra);renderCmpTable();refreshSupplierPICurrencyValidation();}catch(e){showToast(e.message,'danger')}}
 function computePODiff(poRef,piItems){const map={};const rows=[];const norm=s=>String(s||'').trim().toLowerCase();(poRef||[]).forEach(p=>{const sku=p.sku_code||'';const r={poId:p.po_id||'',poNo:p.po_no||'',sku,poQty:p.po_qty||0,poPrice:p.unit_price||0,piQty:0,piPrice:0,piDisc:0,fromPO:true};rows.push(r);map[norm(sku)]=r;});(piItems||[]).forEach(p=>{const sku=p.sku_code||'';const ex=map[norm(sku)];if(ex){ex.piQty=p.pi_confirmed_qty||0;ex.piPrice=p.unit_price||0;ex.piDisc=p.discount||0;}else{const r={sku,poQty:0,poPrice:0,piQty:p.pi_confirmed_qty||0,piPrice:p.unit_price||0,piDisc:p.discount||0,fromPO:false};rows.push(r);map[norm(sku)]=r;}});return rows;}
 function renderCmpReadonly(rows){const body=rows.map(r=>{const d=cmpDerived(r);return '<tr><td class="cell-id">'+esc(r.sku)+'</td><td>'+r.poQty+'</td><td>'+r.piQty+'</td><td>'+fmtMoney(r.poPrice)+'</td><td>'+fmtMoney(r.piPrice)+'</td><td>'+((r.piDisc||0)*100).toFixed(0)+'%</td><td>'+fmtMoney(d.piAmt)+'</td><td>'+d.qtyDiff+'</td><td>'+d.priceDiff.toFixed(2)+'</td><td>'+d.status+'</td></tr>';}).join('');let poQty=0,piQty=0,piAmt=0,qtyD=0,amtD=0;rows.forEach(r=>{const d=cmpDerived(r);poQty+=r.poQty;piQty+=r.piQty;piAmt+=d.piAmt;qtyD+=d.qtyDiff;amtD+=d.amtDiff;});const foot=t('gen.L5551.1','<tr style="font-weight:700;background:#e8edf3"><td>汇总</td><td>')+poQty+'</td><td>'+piQty+'</td><td></td><td></td><td></td><td>'+fmtMoney(piAmt)+'</td><td>'+qtyD+t('gen.L5551.2','</td><td colspan="2">金额差异：')+fmtMoney(amtD)+'</td></tr>';return t('gen.L5551.3','<div class="table-container" style="max-height:50vh;overflow:auto;box-shadow:none"><table class="data-table pi-cmp-table pi-cmp-readonly"><colgroup><col style="width:220px"><col style="width:120px"><col style="width:145px"><col style="width:135px"><col style="width:180px"><col style="width:120px"><col style="width:125px"><col style="width:120px"><col style="width:135px"><col style="width:210px"></colgroup><thead><tr><th>SKU</th><th>PO数量</th><th>PI确认数量</th><th>PO单价</th><th>PI确认单价</th><th>PI折扣</th><th>PI金额</th><th>数量差异</th><th>单价差异</th><th>状态</th></tr></thead><tbody>')+body+'</tbody><tfoot>'+foot+'</tfoot></table></div>';}
 const SUPPLIER_PI_IMPORT_COLUMNS=[
@@ -12431,7 +12431,7 @@ function openSupplierPIImport(){
         '<div style="margin-top:12px;padding:12px 14px;background:#f0f5ff;border:1px solid #adc6ff;border-radius:6px;font-size:12px;color:#333">'+
           t('gen.L5579.1','<div style="font-weight:600;margin-bottom:6px">导入说明</div>')+
           '<div style="line-height:1.8">'+
-            t('gen.L5581.1','• 列：<b>SKU、PI确认数量、PI确认单价、PI折扣</b>（折扣填 0~1，如 0.1 表示 10%）<br>')+
+            '• 支持标准模板（SKU、PI确认数量、PI确认单价、PI折扣），也支持供应商CI/IN文件（Model No.、EAN CODE、Total Qty、Unit Price）；导入CI/IN前请先选择PI品牌<br>'+
             t('gen.L5582.1','• 系统按 <b>SKU</b> 与下方「PO vs PI 合并对比」表匹配：已存在的 SKU 直接回填 PI 列，未匹配的 SKU 作为新增行加入<br>')+
             t('gen.L5583.1','• 导入仅在当前新建 PI 弹窗内填充，不会单独入库；点「创建」后才落库<br>')+
             t('gen.L5584.1','• 与 PO 的差异将自动重算')+
@@ -12448,94 +12448,267 @@ function openSupplierPIImport(){
     '</div>';
   document.body.appendChild(overlay);
   window._supplierPiImportData=[];
+  window._supplierPiSkuMaster=[];
+  window._supplierPiImportSource='';
+  window._supplierPiImportCurrency='';
 }
-function closeSupplierPIImport(){const o=document.getElementById('supplier-pi-import-overlay');if(o)o.remove();window._supplierPiImportData=[];}
-function handleSupplierPIFile(file){
+function closeSupplierPIImport(){
+  const overlay=document.getElementById('supplier-pi-import-overlay');
+  if(overlay)overlay.remove();
+  window._supplierPiImportData=[];
+  window._supplierPiSkuMaster=[];
+  window._supplierPiImportSource='';
+  window._supplierPiImportCurrency='';
+}
+function refreshSupplierPICurrencyValidation(){
+  if(window._supplierPiImportSource!=='supplier_invoice')return;
+  const detected=String(window._supplierPiImportCurrency||'').toUpperCase();
+  const currencySelect=document.getElementById('npi-cur');
+  const current=String(currencySelect?.value||'').toUpperCase();
+  const supported=!detected||Array.from(currencySelect?.options||[]).some(option=>String(option.value||option.textContent||'').toUpperCase()===detected);
+  const mismatch=!!detected&&(!supported||!current||detected!==current);
+  (window._supplierPiImportData||[]).forEach(record=>{
+    record._currencyError=!supported
+      ?'系统PI币种列表暂不支持供应商文件币种 '+detected+'，请先核对币种后再导入'
+      :mismatch
+        ?'来源单价币种为'+detected+'，当前PI币种为'+(current||'未设置')+'，请先统一币种'
+        :'';
+    validateSupplierPIImportRecord(record);
+  });
+  renderSupplierPIPreview(window._supplierPiImportData||[]);
+  const button=document.getElementById('sup-pi-import-btn');
+  if(button)button.disabled=!(window._supplierPiImportData||[]).length||
+    (window._supplierPiImportData||[]).some(record=>record._errors.length>0);
+}
+function validateSupplierPIImportRecord(record){
+  const errors=[];
+  if(!record.sku_code||!String(record.sku_code).trim()){
+    errors.push(record._mappingError||t('gen.L5623.1','SKU不能为空'));
+  }
+  if(record.pi_confirmed_qty===undefined||record.pi_confirmed_qty===null||isNaN(record.pi_confirmed_qty)||record.pi_confirmed_qty<=0){
+    errors.push(t("app.934", "PI确认数量必须为正数"));
+  }
+  if(record.discount!==undefined&&!isNaN(record.discount)&&(record.discount<0||record.discount>1)){
+    errors.push(t("app.935", "PI折扣需在 0~1 之间"));
+  }
+  if(window._supplierPiImportSource==='supplier_invoice'&&record._hasUnitPrice===false){
+    errors.push('供应商IN/CI单价为空，请核对原始文件');
+  }
+  if(record._currencyError)errors.push(record._currencyError);
+  record._errors=errors;
+  return record;
+}
+async function handleSupplierPIFile(file){
   if(!file)return;
+  window._supplierPiImportData=[];
+  window._supplierPiSkuMaster=[];
+  window._supplierPiImportSource='';
+  window._supplierPiImportCurrency='';
+  const oldPreview=document.getElementById('sup-pi-preview');
+  if(oldPreview)oldPreview.innerHTML='';
+  const importButton=document.getElementById('sup-pi-import-btn');
+  if(importButton)importButton.disabled=true;
   const ext=file.name.split('.').pop().toLowerCase();
   if(!['xlsx','xls','csv'].includes(ext)){showToast(t('gen.L5603.1','仅支持 .xlsx / .xls / .csv 格式'),'danger');return;}
   const reader=new FileReader();
-  reader.onload=function(e){
+  reader.onload=async function(e){
     try{
       let wb;
       if(ext==='csv'){wb=XLSX.read(e.target.result,{type:'string',codepage:65001});}
       else{wb=XLSX.read(new Uint8Array(e.target.result),{type:'array',cellDates:true});}
-      const ws=wb.Sheets[wb.SheetNames[0]];
-      const rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:'',raw:false,dateNF:'yyyy-mm-dd'});
-      if(rows.length<2){showToast(t('gen.L5612.1','文件为空或缺少数据行'),'danger');return;}
-      const headers=rows[0].map(h=>String(h||'').trim());
-      const records=[];
-      for(let i=1;i<rows.length;i++){
-        const row=rows[i];
-        if(!row||row.every(c=>!c||String(c).trim()===''))continue;
-        const rec={_rowNum:i+1,_errors:[]};
-        SUPPLIER_PI_IMPORT_COLUMNS.forEach(col=>{
-          const idx=headers.findIndex(h=>h===col.label||h===col.key);
-          if(idx>=0&&row[idx]!==undefined&&row[idx]!==''){let val=row[idx];if(typeof val==='string')val=val.trim();if(col.format)val=col.format(val);rec[col.key]=val;}
+      const parser=window.SupplierDocImportParser;
+      const invoice=parser&&parser.parseSupplierInvoiceWorkbook(wb,XLSX);
+      let records=[];
+      if(invoice){
+        const selectedBrand=String(document.getElementById('npi-brand')?.value||'').trim();
+        if(!selectedBrand)throw new Error('请先选择PI品牌，再导入供应商IN/CI文件');
+        const allSkuRows=await api('/api/skus');
+        const skuRows=(Array.isArray(allSkuRows)?allSkuRows:[]).filter(row=>String(row.brand||'').trim().toLowerCase()===selectedBrand.toLowerCase());
+        if(!skuRows.length)throw new Error('当前PI品牌在SKU主数据中没有可匹配记录');
+        window._supplierPiSkuMaster=skuRows;
+        window._supplierPiImportSource='supplier_invoice';
+        window._supplierPiImportCurrency=invoice.currency||'';
+        const currencySelect=document.getElementById('npi-cur');
+        let currencyError='';
+        if(invoice.currency&&currencySelect){
+          const current=String(currencySelect.value||'').toUpperCase();
+          const supported=Array.from(currencySelect.options||[]).some(option=>String(option.value||option.textContent||'').toUpperCase()===invoice.currency);
+          if(!supported)currencyError='系统PI币种列表暂不支持供应商文件币种 '+invoice.currency+'，请先核对币种后再导入';
+          else if(currencySelect.disabled){
+            if(current!==invoice.currency)currencyError='来源单价币种为'+invoice.currency+'，但关联PO锁定的PI币种为'+(current||'未设置')+'，请先核对币种后再导入';
+          }else{
+            currencySelect.value=invoice.currency;
+            recomputeCmpFooter();
+          }
+        }
+        const mapped=parser.mapSupplierInvoiceItemsToSkus(invoice.items,window._supplierPiSkuMaster);
+        records=mapped.map(item=>{
+          const record={
+            _rowNum:item.source_row||0,
+            _sourceModel:item.model||'',
+            _eanCode:item.ean_code||'',
+            _matchMethod:item.match_method||'',
+            _needsManualSku:item.match_status!=='matched',
+            _mappingError:item.match_status==='ambiguous_ean'
+              ?'该EAN对应多个系统SKU，请人工选择'
+              :item.match_status==='ean_not_found'
+                ?'EAN未匹配到SKU主数据，请人工选择'
+                :'供应商型号未能直接匹配系统SKU，请人工选择',
+            _currencyError:currencyError,
+            sku_code:item.sku_code||'',
+            pi_confirmed_qty:Number(item.total_qty)||0,
+            unit_price:Number(item.unit_price)||0,
+            _hasUnitPrice:item.has_unit_price!==false,
+            discount:0,
+            _errors:[]
+          };
+          return validateSupplierPIImportRecord(record);
         });
-        if(!rec.sku_code||!String(rec.sku_code).trim())rec._errors.push(t('gen.L5623.1','SKU不能为空'));
-        if(rec.pi_confirmed_qty===undefined||rec.pi_confirmed_qty===null||isNaN(rec.pi_confirmed_qty)||rec.pi_confirmed_qty<=0)rec._errors.push(t("app.934", "PI\u786e\u8ba4\u6570\u91cf\u5fc5\u987b\u4e3a\u6b63\u6570"));
-        if(rec.discount!==undefined&&!isNaN(rec.discount)&&(rec.discount<0||rec.discount>1))rec._errors.push(t("app.935", "PI\u6298\u6263\u9700\u5728 0~1 \u4e4b\u95f4"));
-        records.push(rec);
+      }else{
+        window._supplierPiImportSource='template';
+        window._supplierPiImportCurrency='';
+        const firstName=wb.SheetNames&&wb.SheetNames[0];
+        const ws=firstName&&wb.Sheets[firstName];
+        if(!ws)throw new Error('文件中没有可读取的工作表');
+        const rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:'',raw:false,dateNF:'yyyy-mm-dd'});
+        if(rows.length<2){showToast(t('gen.L5612.1','文件为空或缺少数据行'),'danger');return;}
+        const headers=rows[0].map(h=>String(h||'').trim());
+        for(let i=1;i<rows.length;i++){
+          const row=rows[i];
+          if(!row||row.every(c=>!c||String(c).trim()===''))continue;
+          const record={_rowNum:i+1,_sourceModel:'',_eanCode:'',_matchMethod:'文件内SKU',_needsManualSku:false,_mappingError:'',_currencyError:'',_errors:[]};
+          SUPPLIER_PI_IMPORT_COLUMNS.forEach(col=>{
+            const index=headers.findIndex(h=>h===col.label||h===col.key);
+            if(index>=0&&row[index]!==undefined&&row[index]!==''){
+              let value=row[index];
+              if(typeof value==='string')value=value.trim();
+              if(col.format)value=col.format(value);
+              record[col.key]=value;
+            }
+          });
+          records.push(validateSupplierPIImportRecord(record));
+        }
       }
+      if(!records.length)throw new Error('未识别到有效商品明细，请检查文件表头');
       window._supplierPiImportData=records;
       renderSupplierPIPreview(records);
-      const btn=document.getElementById('sup-pi-import-btn');
-      if(btn)btn.disabled=records.filter(r=>r._errors.length===0).length===0;
+      const button=document.getElementById('sup-pi-import-btn');
+      if(button){
+        const canImport=window._supplierPiImportSource==='supplier_invoice'
+          ?records.every(record=>record._errors.length===0)
+          :records.some(record=>record._errors.length===0);
+        button.disabled=!canImport;
+      }
     }catch(err){showToast(t('toast.handleSupplierPIFile', '文件解析失败：{v1}', {v1: err.message}),'danger');}
   };
   if(ext==='csv')reader.readAsText(file,'UTF-8');else reader.readAsArrayBuffer(file);
 }
-function renderSupplierPIPreview(records){
-  const valid=records.filter(r=>r._errors.length===0).length;
-  const invalid=records.length-valid;
-  let html=t('gen.L5639.1','<div style="background:#f0f8ff;padding:10px 14px;border-radius:6px;margin-bottom:10px;font-size:13px"><b>共 ')+records.length+t('gen.L5639.2',' 条数据</b>，<span style="color:#52c41a">有效 ')+valid+t('gen.L5639.3',' 条</span>')+(invalid>0?t('gen.L5639.4','，<span style="color:#ff4d4f">无效 ')+invalid+t('gen.L5639.5',' 条</span>'):'')+'</div>';
-  html+='<style id="supplier-pi-preview-align-style">#sup-pi-preview .supplier-pi-preview-table th,#sup-pi-preview .supplier-pi-preview-table td{text-align:left!important}</style>'+t('gen.L5640.1','<div class="table-container" style="max-height:300px;overflow:auto;box-shadow:none;border:1px solid #f0f0f0"><table class="data-table supplier-pi-preview-table"><thead><tr><th>行</th><th>SKU</th><th>PI确认数量</th><th>PI确认单价</th><th>PI折扣</th><th>校验</th></tr></thead><tbody>');
-  records.slice(0,20).forEach(r=>{
-    const ok=r._errors.length===0;
-    html+='<tr style="'+(ok?'':'background:#fff1f0')+'"><td>'+r._rowNum+'</td><td class="cell-id">'+esc(r.sku_code||'-')+'</td><td>'+(r.pi_confirmed_qty!==undefined?r.pi_confirmed_qty:'-')+'</td><td>'+(r.unit_price!==undefined?r.unit_price:'-')+'</td><td>'+(r.discount!==undefined?r.discount:'-')+'</td><td>'+(ok?'<span class="status-badge status-completed">✓</span>':'<span class="status-badge status-danger" title="'+esc(r._errors.join('; '))+'">✗ '+r._errors.length+'</span>')+'</td></tr>';
-  });
-  if(records.length>20)html+=t('gen.L5645.1','<tr><td colspan="6" style="text-align:center;color:#999;padding:8px">... 还有 ')+(records.length-20)+t('gen.L5645.2',' 条</td></tr>');
-  html+='</tbody></table></div>';
-  if(invalid>0){
-    html+=t('gen.L5648.1','<div style="margin-top:10px;padding:10px;background:#fffbe6;border-radius:4px;font-size:12px;color:#666"><b>无效行明细：</b><br>')+
-      records.filter(r=>r._errors.length>0).slice(0,10).map(r=>t('gen.L5649.1','第 ')+r._rowNum+t('gen.L5649.2',' 行：')+r._errors.join('、')).join('<br>')+(invalid>10?'<br>...':'')+'</div>';
+function updateSupplierPIManualSku(index,value){
+  const records=window._supplierPiImportData||[];
+  const record=records[index];
+  if(!record)return;
+  const requested=String(value||'').trim();
+  const skuRows=window._supplierPiSkuMaster||[];
+  const found=skuRows.find(row=>String(row.sku_code||'').trim().toLowerCase()===requested.toLowerCase());
+  if(found){
+    record.sku_code=found.sku_code;
+    record._mappingError='';
+    record._needsManualSku=false;
+    record._matchMethod='人工匹配';
+  }else{
+    record.sku_code=requested;
+    record._mappingError=requested?'系统SKU主数据中不存在该SKU':'请从SKU主数据中选择或填写内部SKU';
+    record._needsManualSku=true;
+    record._matchMethod='待人工匹配';
   }
-  const el=document.getElementById('sup-pi-preview');
-  if(el)el.innerHTML=html;
+  validateSupplierPIImportRecord(record);
+  renderSupplierPIPreview(records);
+  const button=document.getElementById('sup-pi-import-btn');
+  if(button){
+    const canImport=window._supplierPiImportSource==='supplier_invoice'
+      ?records.every(item=>item._errors.length===0)
+      :records.some(item=>item._errors.length===0);
+    button.disabled=!canImport;
+  }
+}
+function renderSupplierPIPreview(records){
+  const valid=records.filter(record=>record._errors.length===0).length;
+  const invalid=records.length-valid;
+  const manual=records.filter(record=>record._needsManualSku).length;
+  const currency=window._supplierPiImportCurrency||'';
+  let html='<div style="background:#f0f8ff;padding:10px 14px;border-radius:6px;margin-bottom:10px;font-size:13px"><b>共 '+records.length+' 条数据</b>，<span style="color:#52c41a">有效 '+valid+' 条</span>'+(invalid>0?'，<span style="color:#ff4d4f">待处理 '+invalid+' 条</span>':'')+(manual?'，<span style="color:#d48806">待人工匹配 '+manual+' 条</span>':'')+(currency?'；来源单价币种：<b>'+esc(currency)+'</b>':'')+'</div>';
+  html+='<style id="supplier-pi-preview-align-style">#sup-pi-preview .supplier-pi-preview-table th,#sup-pi-preview .supplier-pi-preview-table td{text-align:left!important}</style><div class="table-container" style="max-height:300px;overflow:auto;box-shadow:none;border:1px solid #f0f0f0"><table class="data-table supplier-pi-preview-table"><thead><tr><th>行</th><th>供应商型号</th><th>EAN</th><th>系统SKU</th><th>PI确认数量</th><th>PI确认单价</th><th>PI折扣</th><th>匹配/校验</th></tr></thead><tbody>';
+  records.forEach((record,index)=>{
+    const ok=record._errors.length===0;
+    const skuCell=record._needsManualSku
+      ?'<input type="text" list="supplier-pi-sku-options" value="'+esc(record.sku_code||'')+'" placeholder="输入系统SKU" style="width:150px;min-width:120px" onchange="updateSupplierPIManualSku('+index+',this.value)">'
+      :'<span class="cell-id">'+esc(record.sku_code||'-')+'</span>';
+    const status=ok
+      ?'<span class="status-badge status-completed">'+esc(record._matchMethod||'✓')+'</span>'
+      :'<span class="status-badge status-danger" title="'+esc(record._errors.join('; '))+'">待处理 '+record._errors.length+'</span>';
+    html+='<tr style="'+(ok?'':'background:#fff1f0')+'"><td>'+record._rowNum+'</td><td>'+esc(record._sourceModel||'-')+'</td><td class="cell-id">'+esc(record._eanCode||'-')+'</td><td>'+skuCell+'</td><td>'+(record.pi_confirmed_qty!==undefined?record.pi_confirmed_qty:'-')+'</td><td>'+(record.unit_price!==undefined?record.unit_price:'-')+'</td><td>'+(record.discount!==undefined?record.discount:'-')+'</td><td>'+status+'</td></tr>';
+  });
+  html+='</tbody></table></div>';
+  if(window._supplierPiImportSource==='supplier_invoice'&&window._supplierPiSkuMaster&&window._supplierPiSkuMaster.length){
+    html+='<datalist id="supplier-pi-sku-options">'+window._supplierPiSkuMaster.map(row=>'<option value="'+esc(row.sku_code||'')+'">'+esc(row.product_name||'')+'</option>').join('')+'</datalist>';
+  }
+  if(invalid>0){
+    html+='<div style="margin-top:10px;padding:10px;background:#fffbe6;border-radius:4px;font-size:12px;color:#666"><b>待处理明细：</b><br>'+
+      records.filter(record=>record._errors.length>0).map(record=>'第 '+record._rowNum+' 行：'+esc(record._errors.join('、'))).join('<br>')+'</div>';
+  }
+  const element=document.getElementById('sup-pi-preview');
+  if(element)element.innerHTML=html;
 }
 async function submitSupplierPIImport(){
   const records=window._supplierPiImportData||[];
-  const valid=records.filter(r=>r._errors.length===0);
+  const valid=records.filter(record=>record._errors.length===0);
   if(!valid.length){showToast(t('gen.L5657.1','没有可导入的有效数据'),'danger');return;}
+  if(window._supplierPiImportSource==='supplier_invoice'){
+    if(records.some(record=>record._errors.length)){
+      showToast('供应商IN/CI文件仍有未匹配或异常行，请先完成全部SKU匹配；系统不会静默跳过商品','warning');
+      return;
+    }
+    const seen=new Set();
+    const duplicate=valid.find(record=>{
+      const key=String(record.sku_code||'').trim().toLowerCase();
+      if(seen.has(key))return true;
+      seen.add(key);
+      return false;
+    });
+    if(duplicate){
+      showToast('同一内部SKU在供应商IN/CI中出现多行，请先核对并合并后再导入：'+duplicate.sku_code,'warning');
+      return;
+    }
+  }
   // A SKU-only file cannot identify which of several source POs is meant.
-  const ambiguous=new Set((window._piRows||[]).filter(r=>r.fromPO).map(r=>r.sku)
-    .filter((sku,_,all)=>all.filter(v=>v===sku).length>1));
-  if(valid.some(r=>ambiguous.has(String(r.sku_code||'').trim()))){
+  const ambiguous=new Set((window._piRows||[]).filter(row=>row.fromPO).map(row=>row.sku)
+    .filter((sku,_,all)=>all.filter(value=>value===sku).length>1));
+  if(valid.some(record=>ambiguous.has(String(record.sku_code||'').trim()))){
     showToast('相同SKU来自多张PO，SKU导入文件无法区分来源。请在PI表格按PO逐行录入数量和单价。','warning');
     return;
   }
-  const btn=document.getElementById('sup-pi-import-btn');
-  if(btn){btn.disabled=true;btn.textContent=t("app.613", "\u5bfc\u5165\u4e2d...");}
+  const button=document.getElementById('sup-pi-import-btn');
+  if(button){button.disabled=true;button.textContent=t("app.613", "导入中...");}
   try{
     let matched=0,added=0,skipped=records.length-valid.length;
-    valid.forEach(r=>{
-      const sku=String(r.sku_code).trim();
-      const ex=(window._piRows||[]).find(x=>x.sku&&x.sku.toLowerCase()===sku.toLowerCase());
-      if(ex){ex.piQty=r.pi_confirmed_qty||0;ex.piPrice=r.unit_price||0;ex.piDisc=r.discount||0;matched++;}
-      else{window._piRows.push({sku,poQty:0,poPrice:0,piQty:r.pi_confirmed_qty||0,piPrice:r.unit_price||0,piDisc:r.discount||0,fromPO:false});added++;}
+    valid.forEach(record=>{
+      const sku=String(record.sku_code).trim();
+      const existing=(window._piRows||[]).find(row=>row.sku&&row.sku.toLowerCase()===sku.toLowerCase());
+      if(existing){existing.piQty=record.pi_confirmed_qty||0;existing.piPrice=record.unit_price||0;existing.piDisc=record.discount||0;matched++;}
+      else{window._piRows.push({sku,poQty:0,poPrice:0,piQty:record.pi_confirmed_qty||0,piPrice:record.unit_price||0,piDisc:record.discount||0,fromPO:false});added++;}
     });
     renderCmpTable();
-    window._lastSupplierPiImportErrors=records.filter(r=>r._errors.length>0).map(r=>({row:r._rowNum,reason:r._errors.join('、')}));
-    let html=t('gen.L5670.1','<div style="background:#f6ffed;border:1px solid #b7eb8f;border-radius:8px;padding:14px 16px;font-size:13px"><div style="font-weight:600;margin-bottom:8px">导入完成报告</div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"><span>总行数：')+records.length+t('gen.L5670.2',' 条</span><span style="color:#1890ff">匹配回填：')+matched+t('gen.L5670.3',' 条</span><span style="color:#52c41a">新增行：')+added+t('gen.L5670.4',' 条</span><span style="color:#ff3b30">跳过（无效）：')+skipped+t('gen.L5670.5',' 条</span></div>');
+    window._lastSupplierPiImportErrors=records.filter(record=>record._errors.length>0).map(record=>({row:record._rowNum,reason:record._errors.join('、')}));
+    let html='<div style="background:#f6ffed;border:1px solid #b7eb8f;border-radius:8px;padding:14px 16px;font-size:13px"><div style="font-weight:600;margin-bottom:8px">导入完成报告</div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"><span>总行数：'+records.length+' 条</span><span style="color:#1890ff">匹配回填：'+matched+' 条</span><span style="color:#52c41a">新增行：'+added+' 条</span><span style="color:#ff3b30">跳过（无效）：'+skipped+' 条</span></div>';
     if(window._lastSupplierPiImportErrors.length){
-      html+=t('gen.L5672.1','<div style="margin-top:10px"><div style="font-weight:600;color:#ff3b30;margin-bottom:6px">无效明细</div>')+window._lastSupplierPiImportErrors.slice(0,20).map(e=>t('gen.L5672.2','<div style="color:#666">第 ')+e.row+t('gen.L5672.3',' 行：')+esc(e.reason)+'</div>').join('')+(window._lastSupplierPiImportErrors.length>20?t('gen.L5672.4','<div style="color:#999">还有 ')+(window._lastSupplierPiImportErrors.length-20)+t('gen.L5672.5',' 条...</div>'):'')+t('gen.L5672.6','<button type="button" class="btn btn-secondary" style="margin-top:10px" onclick="downloadSupplierPIImportErrors()">下载无效明细</button></div>');
+      html+='<div style="margin-top:10px"><div style="font-weight:600;color:#ff3b30;margin-bottom:6px">无效明细</div>'+window._lastSupplierPiImportErrors.slice(0,20).map(error=>'<div style="color:#666">第 '+error.row+' 行：'+esc(error.reason)+'</div>').join('')+(window._lastSupplierPiImportErrors.length>20?'<div style="color:#999">还有 '+(window._lastSupplierPiImportErrors.length-20)+' 条...</div>':'')+'<button type="button" class="btn btn-secondary" style="margin-top:10px" onclick="downloadSupplierPIImportErrors()">下载无效明细</button></div>';
     }
     html+='</div>';
-    const resEl=document.getElementById('sup-pi-result');if(resEl)resEl.innerHTML=html;
-    showToast(t('toast.importMatch3','导入完成：匹配{m}，新增{a}，跳过{s}',{m:matched, a:added, s:skipped}),'success');
-  }catch(e){showToast(e.message||t('gen.L5677.1','导入失败'),'danger');}
-  finally{if(btn){btn.disabled=false;btn.textContent=t("app.067", "\u5f00\u59cb\u5bfc\u5165");}}
+    const resultElement=document.getElementById('sup-pi-result');
+    if(resultElement)resultElement.innerHTML=html;
+    showToast(t('toast.importMatch3','导入完成：匹配{m}，新增{a}，跳过{s}',{m:matched,a:added,s:skipped}),'success');
+  }catch(error){showToast(error.message||t('gen.L5677.1','导入失败'),'danger');}
+  finally{if(button){button.disabled=false;button.textContent=t("app.067", "开始导入");}}
 }
 function downloadSupplierPIImportErrors(){
   if(!window._lastSupplierPiImportErrors||!window._lastSupplierPiImportErrors.length)return;
@@ -15218,7 +15391,7 @@ async function selectCIForPL(ciId){
     const skuMap={};skus.forEach(s=>skuMap[s.sku_code]=s);
     const users=await api('/api/users');
     window._plCI=ci;window._plCostSummary=costSummary;window._plSkuMap=skuMap;window._plUsers=users;
-    window._plDraft=[];window._otherFees=[];window._plCartonTotalBase=0;window._plCartonRowsBaseSum=0;window._plImportTotalCartons=null;window._plImportSourceSheet='';window._plImportReferenceCiNo='';
+    window._plDraft=[];window._otherFees=[];window._plCartonTotalBase=0;window._plCartonRowsBaseSum=0;window._plImportTotalCartons=null;window._plImportSourceSheet='';window._plImportReferenceCiNo='';window._plImportPreview=null;
     const plCheck=ci.pl_check||[];
     // 聚合 CI items 中相同 SKU 的多行（CI 可能包含同 SKU 多行）
     const ciAgg={};
@@ -15263,10 +15436,10 @@ async function selectCIForPL(ciId){
         'ondrop="event.preventDefault();this.style.borderColor=\'#d9d9d9\';this.style.background=\'#fafafa\';handlePLFile(event.dataTransfer.files[0])">'+
         '<div style="font-size:28px;color:#1890ff;margin-bottom:4px">📤</div>'+
         '<div style="font-size:13px;color:#333;margin-bottom:2px">点击上传或拖拽文件到此处</div>'+
-        '<div style="font-size:11px;color:#999">支持供应商原始PL文件（自动识别PL工作表）及标准模板，格式：.xlsx / .xls / .csv</div>'+
+        '<div style="font-size:11px;color:#999">支持PL含EAN直接匹配；如PL暂无EAN，系统会读取同一文件IN/CI页的Model No.与EAN建立对应；也支持标准模板</div>'+
       '</div>'+
       '<input type="file" id="pl-file-input" accept=".xlsx,.xls,.csv" style="display:none" onchange="handlePLFile(this.files[0])">'+
-      '<div id="pl-draft-table"></div></div>'+
+      '<div id="pl-import-preview" style="margin-bottom:10px"></div><div id="pl-draft-table"></div></div>'+
       '<div class="detail-section"><h3>费用信息</h3><div class="form-grid">'+
       '<div class="form-group"><label>运费币种</label><select id="npl-cur"><option>USD</option><option>RMB</option><option>IDR</option><option>MYR</option><option>THB</option></select></div>'+
       '<div class="form-group"><label>运费</label><input type="number" step="0.01" id="npl-freight" value="0" oninput="calcTotalFreight()"></div>'+
@@ -15332,148 +15505,244 @@ function downloadPLTemplate(){
   XLSX.utils.book_append_sheet(wb,ws,'PL汇总');
   XLSX.writeFile(wb,'PL装箱明细_导入模板.xlsx');
 }
+function buildPLImportPreviewValidation(preview){
+  const items=preview&&Array.isArray(preview.items)?preview.items:[];
+  const unresolved=items.filter(item=>item.match_status!=='matched'||!item.sku_code);
+  const invalidQty=items.filter(item=>!(Number(item.total_qty)>0));
+  const importMap=new Map();
+  items.forEach(item=>{
+    const sku=String(item.sku_code||'').trim();
+    const qty=Number(item.total_qty);
+    if(!sku||!Number.isFinite(qty)||qty<=0)return;
+    const key=sku.toLowerCase();
+    if(!importMap.has(key)){
+      importMap.set(key,{sku_code:sku,total_qty:0,gross_weight:0,net_weight:0,cbm:0,cartons:0});
+    }
+    const aggregate=importMap.get(key);
+    aggregate.total_qty+=qty;
+    aggregate.gross_weight+=Number(item.gross_weight)||0;
+    aggregate.net_weight+=Number(item.net_weight)||0;
+    aggregate.cbm+=Number(item.cbm)||0;
+    aggregate.cartons+=Number(item.cartons)||0;
+  });
+  const importedItems=Array.from(importMap.values());
+  const ci=window._plCI||{};
+  const validation=window.PLImportParser&&window.PLImportParser.validateImportAgainstCI
+    ?window.PLImportParser.validateImportAgainstCI(importedItems,ci.items||[],ci.pl_check||[])
+    :{matched:0,unmatched:importedItems.map(item=>item.sku_code),overages:[]};
+  return {
+    items,unresolved,invalidQty,importMap,importedItems,validation,
+    canApply:items.length>0&&!unresolved.length&&!invalidQty.length&&
+      !validation.unmatched.length&&!validation.overages.length
+  };
+}
+function renderPLImportPreview(){
+  const element=document.getElementById('pl-import-preview');
+  if(!element)return;
+  const preview=window._plImportPreview;
+  if(!preview){element.innerHTML='';return;}
+  const state=buildPLImportPreviewValidation(preview);
+  const ciItems=window._plCI&&window._plCI.items||[];
+  const skuOptions=[];
+  const seen=new Set();
+  ciItems.forEach(item=>{
+    const sku=String(item.sku_code||'').trim();
+    const key=sku.toLowerCase();
+    if(!sku||seen.has(key))return;
+    seen.add(key);
+    skuOptions.push(sku);
+  });
+  const overageBySku=new Map((state.validation.overages||[]).map(item=>[String(item.sku_code||'').toLowerCase(),item]));
+  let html='<div style="border:1px solid #d9e2ef;border-radius:8px;padding:12px;background:#f8fbff;margin-bottom:10px">'+
+    '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px">'+
+    '<div><b>PL导入预览</b><span style="font-size:12px;color:#777;margin-left:8px">'+esc(preview.sourceSheet||preview.fileName||'供应商PL')+'</span></div>'+
+    '<div style="font-size:12px;color:#555">共 '+state.items.length+' 行 · 匹配 '+(state.items.length-state.unresolved.length)+' · 待匹配 '+state.unresolved.length+' · 数量异常 '+(state.invalidQty.length+state.validation.overages.length)+'</div></div>';
+  if(preview.referenceCiNo&&window._plCI&&window._plCI.ci_no&&String(preview.referenceCiNo).trim().toLowerCase()!==String(window._plCI.ci_no).trim().toLowerCase()){
+    html+='<div style="padding:7px 9px;margin-bottom:8px;border-radius:5px;background:#fff7e6;color:#ad6800;font-size:12px">PL单据引用CI '+esc(preview.referenceCiNo)+' 与当前选择的CI '+esc(window._plCI.ci_no)+' 不一致，请核对</div>';
+  }
+  html+='<div class="table-container" style="max-height:260px;overflow:auto;box-shadow:none;background:#fff"><table class="data-table" style="font-size:12px;min-width:760px"><thead><tr><th>供应商型号</th><th>EAN</th><th>系统SKU</th><th>PL数量</th><th>匹配方式</th><th>校验</th></tr></thead><tbody>';
+  state.items.forEach((item,index)=>{
+    const sku=String(item.sku_code||'').trim();
+    const isMatched=item.match_status==='matched'&&!!sku;
+    const overage=overageBySku.get(sku.toLowerCase());
+    const qtyInvalid=!(Number(item.total_qty)>0);
+    const skuCell=isMatched
+      ?'<span class="cell-id">'+esc(sku)+'</span>'
+      :'<select style="min-width:170px;max-width:220px" onchange="updatePLImportManualSku('+index+',this.value)"><option value="">选择当前CI中的SKU</option>'+skuOptions.map(value=>'<option value="'+esc(value)+'">'+esc(value)+'</option>').join('')+'</select>';
+    let status=isMatched?'<span class="status-badge status-completed">匹配成功</span>':'<span class="status-badge status-danger">待人工匹配</span>';
+    if(qtyInvalid)status+='<div style="color:#cf1322;margin-top:3px">数量必须大于0</div>';
+    if(overage)status+='<div style="color:#cf1322;margin-top:3px">超出剩余 '+overage.remaining_qty+'</div>';
+    html+='<tr style="'+(isMatched&&!qtyInvalid&&!overage?'':'background:#fff8f6')+'"><td>'+esc(item.source_model||item.sku_code||'-')+'</td><td class="cell-id">'+esc(item.ean_code||'-')+'</td><td>'+skuCell+'</td>'+
+      '<td><input type="number" min="0" value="'+(Number(item.total_qty)||0)+'" style="width:88px" onchange="updatePLImportPreviewValue('+index+',this.value)"></td>'+
+      '<td>'+esc(item.match_method||'—')+'</td><td>'+status+'</td></tr>';
+  });
+  html+='</tbody></table></div>';
+  const totalCartons=Number(preview.totalCartons)||0;
+  html+='<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:9px;font-size:12px;color:#666"><span>总CTN：'+totalCartons+' · 总CBM：'+(Number(preview.totalCbm)||0).toFixed(4)+'</span>'+
+    '<span><button type="button" class="btn btn-secondary btn-sm" onclick="cancelPLImportPreview()">取消本次导入</button> <button type="button" class="btn btn-primary btn-sm" '+(state.canApply?'':'disabled')+' onclick="applyPLImportPreview()">应用到PL草稿</button></span></div>';
+  if(!state.canApply){
+    const reasons=[];
+    if(state.unresolved.length)reasons.push('还有 '+state.unresolved.length+' 行未匹配到当前CI SKU');
+    if(state.invalidQty.length)reasons.push('有 '+state.invalidQty.length+' 行数量无效');
+    if(state.validation.unmatched.length)reasons.push('有 '+state.validation.unmatched.length+' 个SKU不属于当前CI');
+    if(state.validation.overages.length)reasons.push('有 '+state.validation.overages.length+' 个SKU超过CI剩余数量');
+    html+='<div style="margin-top:7px;font-size:12px;color:#cf1322">'+reasons.join('；')+'。完成处理后才能应用。</div>';
+  }
+  html+='</div>';
+  element.innerHTML=html;
+}
+function updatePLImportManualSku(index,value){
+  const preview=window._plImportPreview;
+  const item=preview&&preview.items&&preview.items[index];
+  if(!item)return;
+  const sku=String(value||'').trim();
+  item.sku_code=sku;
+  item.suggested_sku_code=sku;
+  item.match_status=sku?'matched':'unmatched';
+  item.match_method=sku?'人工匹配':'待人工匹配';
+  renderPLImportPreview();
+}
+function updatePLImportPreviewValue(index,value){
+  const preview=window._plImportPreview;
+  const item=preview&&preview.items&&preview.items[index];
+  if(!item)return;
+  item.total_qty=parseFloat(value)||0;
+  renderPLImportPreview();
+}
+function cancelPLImportPreview(){
+  window._plImportPreview=null;
+  renderPLImportPreview();
+}
+function applyPLImportPreview(){
+  const preview=window._plImportPreview;
+  if(!preview){showToast('没有待应用的PL导入预览','warning');return;}
+  const state=buildPLImportPreviewValidation(preview);
+  if(!state.canApply){
+    showToast('PL导入仍有未匹配或数量异常，请处理后再应用','warning');
+    return;
+  }
+  const ci=window._plCI||{};
+  const ciItemsRaw=ci.items||[];
+  const plCheck=ci.pl_check||[];
+  const importMap=state.importMap;
+  const ciAgg={};
+  ciItemsRaw.forEach(item=>{
+    const key=String(item.sku_code||'').trim().toLowerCase();
+    if(!key)return;
+    if(!ciAgg[key])ciAgg[key]={sku_code:item.sku_code,shipped_qty:0};
+    ciAgg[key].shipped_qty+=(Number(item.shipped_qty)||0);
+  });
+  const nextDraft=(window._plDraft||[]).map(d=>{
+    const key=String(d.sku_code||'').trim().toLowerCase();
+    const imported=importMap.get(key);
+    if(!imported)return {...d,total_qty:0,gross_weight:0,net_weight:0,cbm:0,cartons:0};
+    return {...d,total_qty:imported.total_qty,gross_weight:imported.gross_weight,net_weight:imported.net_weight,cbm:imported.cbm,cartons:imported.cartons};
+  });
+  importMap.forEach((imported,key)=>{
+    const exists=nextDraft.some(item=>String(item.sku_code||'').trim().toLowerCase()===key);
+    if(exists)return;
+    const ciItem=ciAgg[key];
+    if(!ciItem)return;
+    const plRow=plCheck.find(item=>String(item.sku_code||'').trim().toLowerCase()===key)||{pl_qty:0};
+    const remaining=Math.max(0,ciItem.shipped_qty-(Number(plRow.pl_qty)||0));
+    nextDraft.push({
+      sku_code:ciItem.sku_code,cartons:imported.cartons,qty_per_carton:0,total_qty:imported.total_qty,
+      gross_weight_per_carton:0,net_weight_per_carton:0,cbm_per_carton:0,length:0,width:0,height:0,
+      gross_weight:imported.gross_weight,net_weight:imported.net_weight,cbm:imported.cbm,
+      ci_shipped_qty:ciItem.shipped_qty,pl_qty:Number(plRow.pl_qty)||0,remaining
+    });
+  });
+  window._plDraft=nextDraft;
+  window._plImportTotalCartons=preview.totalCartons;
+  window._plImportSourceSheet=preview.sourceSheet||'';
+  window._plImportReferenceCiNo=preview.referenceCiNo||'';
+  window._plCartonRowsBaseSum=plDraftCartonSum(nextDraft);
+  window._plCartonTotalBase=Number.isFinite(Number(preview.totalCartons))&&Number(preview.totalCartons)>0
+    ?Number(preview.totalCartons):window._plCartonRowsBaseSum;
+  window._plImportPreview=null;
+  renderPLImportPreview();
+  renderPLDraftTable();
+  const refMismatch=preview.referenceCiNo&&ci.ci_no&&String(preview.referenceCiNo).trim().toLowerCase()!==String(ci.ci_no).trim().toLowerCase();
+  showToast('PL已应用：'+state.validation.matched+'个SKU'+(refMismatch?'；请再次核对文件引用CI号':'') ,refMismatch?'warning':'success');
+}
 function handlePLFile(file){
   if(!file)return;
-  const r=new FileReader();r.onload=ev=>{try{
-    const wb=XLSX.read(ev.target.result,{type:'array'});
-    const ci=window._plCI;
-    if(!ci)throw new Error('请先选择关联CI，再导入PL');
-    let mapped=[];
-    let parsed=null;
-    let totalCartons=null;
-    let sourceSheet='';
-    let referenceCiNo='';
-
-    // 优先识别供应商原始PL：自动遍历工作簿，并兼容单层/双层表头。
-    const plSheet=window.PLImportParser&&window.PLImportParser.findPackingListSheet(wb,XLSX);
-    if(plSheet){
-      parsed=window.PLImportParser.parsePackingListRows(plSheet.rows,plSheet.headerIndex);
-      mapped=parsed.items.map(item=>({
-        sku_code:item.sku_code,
-        total_qty:item.total_qty,
-        cartons:item.cartons,
-        gross_weight:item.gross_weight,
-        net_weight:item.net_weight,
-        cbm:item.cbm
-      }));
-      totalCartons=parsed.total_cartons;
-      sourceSheet=plSheet.sheetName;
-      referenceCiNo=parsed.reference_ci_no||'';
-    }else{
-      // 兼容现有标准导入模板，但不再把任意首个工作表当成有效PL。
-      const firstName=wb.SheetNames&&wb.SheetNames[0];
-      const ws=firstName&&wb.Sheets[firstName];
-      if(!ws)throw new Error('文件中没有可读取的工作表，原有PL草稿未改变');
-      const rows=XLSX.utils.sheet_to_json(ws,{defval:''});
-      const aliasMap={
-        sku_code:['SKU','SKU编码','料号','sku_code'],
-        total_qty:['数量','总数量','Total QTY','total_qty'],
-        cartons:['CTN数量','箱数','CTN','Total CTN','cartons'],
-        gross_weight:['总毛重','GW','gross_weight'],
-        net_weight:['总净重','NW','net_weight'],
-        cbm:['总体积','CBM','cbm']
-      };
-      mapped=rows.map(row=>{
-        const item={};
-        for(const [key,aliases] of Object.entries(aliasMap)){
-          for(const alias of aliases){
-            if(row[alias]!==undefined){
-              item[key]=isNaN(row[alias])?row[alias]:parseFloat(row[alias]);
-              break;
+  window._plImportPreview=null;
+  renderPLImportPreview();
+  const reader=new FileReader();
+  reader.onload=event=>{
+    try{
+      const workbook=XLSX.read(event.target.result,{type:'array'});
+      const ci=window._plCI;
+      if(!ci)throw new Error('请先选择关联CI，再导入PL');
+      const plParser=window.PLImportParser;
+      const supplierParser=window.SupplierDocImportParser;
+      if(!plParser)throw new Error('PL解析模块尚未加载，请刷新页面后重试');
+      let mapped=[];
+      let totalCartons=null;
+      let totalCbm=0;
+      let sourceSheet='';
+      let referenceCiNo='';
+      const skuRowsForMapping=Object.values(window._plSkuMap||{}).concat(ci.items||[]);
+      const plSheet=plParser.findPackingListSheet(workbook,XLSX);
+      if(plSheet){
+        const parsed=plParser.parsePackingListRows(plSheet.rows,plSheet.headerIndex);
+        const invoice=supplierParser&&supplierParser.parseSupplierInvoiceWorkbook(workbook,XLSX);
+        mapped=supplierParser
+          ?supplierParser.mapPackingListItemsToSkus(parsed.items,invoice&&invoice.items||[],skuRowsForMapping,ci.items||[])
+          :parsed.items.map(item=>({...item,match_status:'unmatched',match_method:'EAN匹配模块不可用',sku_code:''}));
+        totalCartons=parsed.total_cartons;
+        totalCbm=parsed.total_cbm||0;
+        sourceSheet=plSheet.sheetName;
+        referenceCiNo=parsed.reference_ci_no||'';
+      }else{
+        const firstName=workbook.SheetNames&&workbook.SheetNames[0];
+        const sheet=firstName&&workbook.Sheets[firstName];
+        if(!sheet)throw new Error('文件中没有可读取的工作表，原有PL草稿未改变');
+        const rows=XLSX.utils.sheet_to_json(sheet,{defval:''});
+        const aliasMap={
+          sku_code:['SKU','SKU编码','料号','sku_code'],
+          total_qty:['数量','总数量','Total QTY','total_qty'],
+          cartons:['CTN数量','箱数','CTN','Total CTN','cartons'],
+          gross_weight:['总毛重','GW','gross_weight'],
+          net_weight:['总净重','NW','net_weight'],
+          cbm:['总体积','CBM','cbm']
+        };
+        const rawItems=rows.map(row=>{
+          const item={};
+          Object.entries(aliasMap).forEach(([key,aliases])=>{
+            for(const alias of aliases){
+              if(row[alias]!==undefined){
+                item[key]=isNaN(row[alias])?row[alias]:parseFloat(row[alias]);
+                break;
+              }
             }
-          }
-        }
-        return item;
-      });
-    }
-
-    // 先构建完整导入映射并验证，验证通过前绝不改动现有草稿。
-    const importMap=new Map();
-    mapped.forEach(item=>{
-      const sku=String(item.sku_code||'').trim();
-      const qty=Number(item.total_qty);
-      if(!sku||!Number.isFinite(qty)||qty<=0)return;
-      const key=sku.toLowerCase();
-      if(!importMap.has(key)){
-        importMap.set(key,{sku_code:sku,total_qty:0,gross_weight:0,net_weight:0,cbm:0,cartons:0});
+          });
+          item.source_model=String(item.sku_code||'').trim();
+          return item;
+        }).filter(item=>item.sku_code||Number(item.total_qty)>0);
+        mapped=supplierParser
+          ?supplierParser.mapPackingListItemsToSkus(rawItems,[],skuRowsForMapping,ci.items||[])
+          :rawItems.map(item=>({...item,match_status:'unmatched',match_method:'SKU匹配模块不可用',sku_code:''}));
+        totalCartons=rawItems.reduce((sum,item)=>sum+(Number(item.cartons)||0),0);
+        totalCbm=rawItems.reduce((sum,item)=>sum+(Number(item.cbm)||0),0);
+        sourceSheet=firstName||'';
       }
-      const agg=importMap.get(key);
-      agg.total_qty+=qty;
-      agg.gross_weight+=Number(item.gross_weight)||0;
-      agg.net_weight+=Number(item.net_weight)||0;
-      agg.cbm+=Number(item.cbm)||0;
-      agg.cartons+=Number(item.cartons)||0;
-    });
-    if(!importMap.size){
-      throw new Error('未识别到有效PL明细（需要SKU/Model No.和数量字段）。文件格式不匹配，原有PL草稿未改变。');
-    }
-
-    const ciItemsRaw=ci.items||[];
-    const plCheck=ci.pl_check||[];
-    const importedItems=Array.from(importMap.values());
-    const validation=window.PLImportParser&&window.PLImportParser.validateImportAgainstCI
-      ?window.PLImportParser.validateImportAgainstCI(importedItems,ciItemsRaw,plCheck)
-      :{matched:0,unmatched:importedItems.map(item=>item.sku_code),overages:[]};
-    if(validation.overages.length){
-      const detail=validation.overages.slice(0,3).map(item=>
-        item.sku_code+'：导入 '+item.imported_qty+'，剩余 '+item.remaining_qty
-      ).join('；');
-      throw new Error('PL数量超过CI剩余数量：'+detail+'。本次导入未应用，原有草稿已保留。');
-    }
-    if(validation.matched<=0){
-      throw new Error('文件中的SKU没有匹配当前CI明细，本次未导入，原有PL草稿已保留。');
-    }
-
-    const ciAgg={};
-    ciItemsRaw.forEach(item=>{
-      const key=String(item.sku_code||'').trim().toLowerCase();
-      if(!key)return;
-      if(!ciAgg[key])ciAgg[key]={sku_code:item.sku_code,shipped_qty:0};
-      ciAgg[key].shipped_qty+=(Number(item.shipped_qty)||0);
-    });
-    const nextDraft=(window._plDraft||[]).map(d=>{
-      const key=String(d.sku_code||'').trim().toLowerCase();
-      const imp=importMap.get(key);
-      if(!imp)return {...d,total_qty:0,gross_weight:0,net_weight:0,cbm:0,cartons:0};
-      return {...d,total_qty:imp.total_qty,gross_weight:imp.gross_weight,net_weight:imp.net_weight,cbm:imp.cbm,cartons:imp.cartons};
-    });
-    importMap.forEach((imp,key)=>{
-      const exist=nextDraft.some(d=>String(d.sku_code||'').trim().toLowerCase()===key);
-      if(exist)return;
-      const ciItem=ciAgg[key];
-      if(!ciItem)return;
-      const pc=plCheck.find(item=>String(item.sku_code||'').trim().toLowerCase()===key)||{pl_qty:0};
-      const remaining=Math.max(0,ciItem.shipped_qty-(Number(pc.pl_qty)||0));
-      nextDraft.push({
-        sku_code:ciItem.sku_code,cartons:imp.cartons,qty_per_carton:0,total_qty:imp.total_qty,
-        gross_weight_per_carton:0,net_weight_per_carton:0,cbm_per_carton:0,length:0,width:0,height:0,
-        gross_weight:imp.gross_weight,net_weight:imp.net_weight,cbm:imp.cbm,
-        ci_shipped_qty:ciItem.shipped_qty,pl_qty:Number(pc.pl_qty)||0,remaining:remaining
-      });
-    });
-
-    // 通过校验后才一次性替换草稿和导入来源元数据。
-    window._plDraft=nextDraft;
-    window._plImportTotalCartons=totalCartons;
-    window._plImportSourceSheet=sourceSheet;
-    window._plImportReferenceCiNo=referenceCiNo;
-    window._plCartonRowsBaseSum=plDraftCartonSum(nextDraft);
-    window._plCartonTotalBase=Number.isFinite(Number(totalCartons))&&Number(totalCartons)>0
-      ? Number(totalCartons)
-      : window._plCartonRowsBaseSum;
-    renderPLDraftTable();
-
-    const refMismatch=referenceCiNo&&ci.ci_no&&referenceCiNo.trim().toLowerCase()!==String(ci.ci_no).trim().toLowerCase();
-    const sourceHint=sourceSheet?'已识别「'+sourceSheet+'」工作表；':'';
-    let message=sourceHint+'导入完成：匹配'+validation.matched+'个SKU，未匹配'+validation.unmatched.length+'个SKU';
-    if(validation.unmatched.length){
-      message+='（'+validation.unmatched.slice(0,3).join('、')+(validation.unmatched.length>3?'等':'')+'）';
-    }
-    if(refMismatch){
-      message+='；注意：PL单据号 '+referenceCiNo+' 与当前CI '+ci.ci_no+' 不一致，请核对';
-    }
-    showToast(message,validation.unmatched.length||refMismatch?'warning':'success');
-  }catch(err){showToast(err.message,'danger')}};r.readAsArrayBuffer(file);
+      if(!mapped.length)throw new Error('未识别到有效PL明细，文件格式不匹配，原有PL草稿未改变');
+      window._plImportPreview={
+        fileName:file.name||'',
+        items:mapped,
+        totalCartons,
+        totalCbm,
+        sourceSheet,
+        referenceCiNo
+      };
+      renderPLImportPreview();
+      const state=buildPLImportPreviewValidation(window._plImportPreview);
+      showToast('文件识别完成：匹配 '+(state.items.length-state.unresolved.length)+' 行，待人工匹配 '+state.unresolved.length+' 行，请检查预览后应用',state.canApply?'success':'warning');
+    }catch(error){showToast(error.message,'danger');}
+  };
+  reader.readAsArrayBuffer(file);
 }
 function renderOtherFees(){
   const fees=window._otherFees||[];

@@ -7,6 +7,18 @@ function normalizeHeader(value){
 function normalizeSku(value){
   return String(value==null?'':value).trim().toLowerCase();
 }
+function normalizeEan(value){
+  if(value==null)return '';
+  let text=String(value).trim();
+  if(!text)return '';
+  if(/^[+-]?\d+(?:\.\d+)?e[+-]?\d+$/i.test(text)){
+    const numeric=Number(text);
+    if(!Number.isSafeInteger(numeric)||numeric<0)return '';
+    text=String(numeric);
+  }
+  text=text.replace(/\.0+$/,'');
+  return text.replace(/\D/g,'');
+}
 function parseNumber(value){
   if(typeof value==='number'&&Number.isFinite(value))return value;
   const s=String(value==null?'':value).replace(/,/g,'').trim();
@@ -67,6 +79,7 @@ function buildHeaderCandidate(rows,index,span){
   }
   const columns={
     sku:findColumn(headers,['item','modelno','modelnumber','sku','skucode','partno','productmodel','model']),
+    ean:(()=>{const exact=findColumn(headers,['eancode','ean','ean13','barcode','gtin','gtin13']);return exact>=0?exact:headers.findIndex(value=>value.includes('ean')||value.includes('barcode')||value.includes('gtin'));})(),
     qty:findColumn(headers,['totalqty','totalqtypcs','qtypcs','quantitypcs','totalquantity','quantity','qty']),
     net:findColumn(headers,['totalnw','totalnwkg','totalnwkgs','totalnetweight','totalnetweightkg','nwkg','nwkgs','netweightkg','netweight','nw']),
     gross:findColumn(headers,['totalgw','totalgwkg','totalgwkgs','totalgrossweight','totalgrossweightkg','gwkg','gwkgs','grossweightkg','grossweight','gw']),
@@ -106,7 +119,7 @@ function findPackingListSheet(workbook,XLSX){
   for(const sheetName of names){
     const sheet=workbook.Sheets[sheetName];
     if(!sheet)continue;
-    const rows=XLSX.utils.sheet_to_json(sheet,{header:1,defval:'',raw:true});
+    const rows=XLSX.utils.sheet_to_json(sheet,{header:1,defval:'',raw:false});
     const header=findPackingListHeader(rows);
     if(header)return {sheetName,rows,headerIndex:header.headerIndex,headerRowSpan:header.headerRowSpan,columns:header.columns};
   }
@@ -145,14 +158,22 @@ function parsePackingListRows(rows,headerIndex){
     }
     const sku=String(row[columns.sku]==null?'':row[columns.sku]).trim();
     if(!sku)continue;
-    const key=sku.toUpperCase();
+    const rowQty=parseNumber(row[columns.qty]);
+    const rowNet=parseNumber(row[columns.net]);
+    const rowGross=parseNumber(row[columns.gross]);
+    const rowCartons=columns.cartonCount>=0?parseNumber(row[columns.cartonCount]):parseCartonIds(row[columns.cartonIds]).size;
+    // Ignore signature/footer rows that happen to contain text in the Model No. column.
+    if(!(rowQty>0)&&!(rowNet>0)&&!(rowGross>0)&&!(rowCartons>0))continue;
+    const eanCode=columns.ean>=0?normalizeEan(row[columns.ean]):'';
+    const key=eanCode?'EAN:'+eanCode:'MODEL:'+sku.toUpperCase().replace(/\s+/g,'');
     if(!grouped.has(key)){
-      grouped.set(key,{sku_code:sku,total_qty:0,gross_weight:0,net_weight:0,cartons:0,cartonIds:new Set(),cbm:0,hasDirectCbm:false});
+      grouped.set(key,{sku_code:sku,source_model:sku,source_models:[],ean_code:eanCode,total_qty:0,gross_weight:0,net_weight:0,cartons:0,cartonIds:new Set(),cbm:0,hasDirectCbm:false});
     }
     const item=grouped.get(key);
-    item.total_qty+=parseNumber(row[columns.qty]);
-    item.gross_weight+=parseNumber(row[columns.gross]);
-    item.net_weight+=parseNumber(row[columns.net]);
+    if(sku&&!item.source_models.includes(sku))item.source_models.push(sku);
+    item.total_qty+=rowQty;
+    item.gross_weight+=rowGross;
+    item.net_weight+=rowNet;
     if(columns.cartonCount>=0){
       item.cartons+=parseNumber(row[columns.cartonCount]);
     }else{
@@ -168,6 +189,9 @@ function parsePackingListRows(rows,headerIndex){
   }
   const items=Array.from(grouped.values()).map(item=>({
     sku_code:item.sku_code,
+    source_model:item.source_model,
+    source_models:item.source_models,
+    ean_code:item.ean_code,
     total_qty:item.total_qty,
     cartons:columns.cartonCount>=0?item.cartons:item.cartonIds.size,
     gross_weight:item.gross_weight,
@@ -268,7 +292,7 @@ function parseWorkbook(workbook,XLSX){
   return parsed;
 }
 const api={
-  normalizeHeader,parseNumber,parseCartonIds,parseMeasureToCbm,
+  normalizeHeader,normalizeEan,parseNumber,parseCartonIds,parseMeasureToCbm,
   findPackingListHeader,findPackingListSheet,parsePackingListRows,
   validateImportAgainstCI,extractReferenceCiNo,parseWorkbook
 };

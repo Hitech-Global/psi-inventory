@@ -90,7 +90,10 @@ on:
       - 'test/zhisu-sales-import.test.cjs'
       - 'sales-import-service.js'
       - 'assets/pl-import-parser.js'
+      - 'assets/supplier-doc-import-parser.js'
       - 'test/pl-smart-import.test.cjs'
+      - 'test/supplier-doc-import-parser.test.cjs'
+      - '.github/workflows/psi-regression-ci.yml'
       - 'assets/zhisu-inventory-import.js'
       - 'test/zhisu-inventory-import.test.cjs'
       - 'test/inventory-import-precheck.test.cjs'
@@ -241,7 +244,9 @@ jobs:
           node --check test/zhisu-sales-import.test.cjs
           node --check sales-import-service.js
           node --check assets/pl-import-parser.js
+          node --check assets/supplier-doc-import-parser.js
           node --check test/pl-smart-import.test.cjs
+          node --check test/supplier-doc-import-parser.test.cjs
           node --check assets/zhisu-inventory-import.js
           node --check test/zhisu-inventory-import.test.cjs
           node --check test/inventory-import-precheck.test.cjs
@@ -384,8 +389,8 @@ jobs:
         run: node --test test/bigseller-sales-import.test.cjs test/sales-brand-import-preview-ui.test.cjs test/sales-import-pg-candidate-query.test.cjs test/sales-brand-integration.test.cjs test/sales-brand-master-validation.test.cjs
       - name: Test Zhisu sales import payment / status / country / warehouse rules
         run: node --test test/zhisu-sales-import.test.cjs
-      - name: Test supplier original PL workbook import and CBM allocation
-        run: node --test test/pl-smart-import.test.cjs
+      - name: Test supplier PI and PL EAN matching and original PL workbook import
+        run: node --test test/pl-smart-import.test.cjs test/supplier-doc-import-parser.test.cjs
       - name: Test Zhisu inventory import adapter and warehouse / duplicate safeguards
         run: node --test test/zhisu-inventory-import.test.cjs
       - name: Test inventory financial value aggregation
