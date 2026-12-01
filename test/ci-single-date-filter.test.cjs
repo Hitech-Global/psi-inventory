@@ -40,7 +40,7 @@ function makeContext() {
 }
 
 test('CI list uses a compact dual-month WAC-style range calendar', () => {
-  assert.ok(index.includes('assets/ci-single-date-filter.js?v=20261201-4'));
+  assert.ok(index.includes('assets/ci-single-date-filter.js?v=20261201-5'));
   assert.ok(script.includes('ci-date-filter-panel'));
   assert.ok(script.includes('ci-date-calendar-months'));
   assert.ok(script.includes('ci-date-calendar-selection'));
@@ -56,6 +56,37 @@ test('CI list uses a compact dual-month WAC-style range calendar', () => {
   assert.equal(script.includes('showPicker'), false);
   assert.equal(script.includes('.filter-form {'), false);
   assert.equal(script.includes('.filter-group {'), false);
+});
+
+test('forecast date picker exposes localized quick ranges with inclusive and calendar-based dates', () => {
+  const { context } = makeContext();
+  const actual = JSON.parse(JSON.stringify(
+    context.__ciDateRangeFilterV2.buildQuickRanges('2026-12-01', 'zh')
+  ));
+  assert.deepEqual(actual, [
+    { key: 'today', label: '今天', from: '2026-12-01', to: '2026-12-01' },
+    { key: 'yesterday', label: '昨天', from: '2026-11-30', to: '2026-11-30' },
+    { key: 'last7', label: '最近7天', from: '2026-11-25', to: '2026-12-01' },
+    { key: 'last14', label: '最近14天', from: '2026-11-18', to: '2026-12-01' },
+    { key: 'last30', label: '最近30天', from: '2026-11-02', to: '2026-12-01' },
+    { key: 'thisMonth', label: '本月', from: '2026-12-01', to: '2026-12-01' },
+    { key: 'lastMonth', label: '上月', from: '2026-11-01', to: '2026-11-30' },
+    { key: 'last6Months', label: '最近半年', from: '2026-06-01', to: '2026-12-01' },
+    { key: 'lastYear', label: '最近1年', from: '2025-12-01', to: '2026-12-01' }
+  ]);
+
+  const monthEnd = JSON.parse(JSON.stringify(
+    context.__ciDateRangeFilterV2.buildQuickRanges('2026-08-31', 'en')
+  ));
+  assert.equal(monthEnd.find(item => item.key === 'last6Months').from, '2026-02-28');
+  assert.equal(monthEnd.find(item => item.key === 'lastYear').from, '2025-08-31');
+  assert.equal(monthEnd[0].label, 'Today');
+
+  const indonesian = JSON.parse(JSON.stringify(
+    context.__ciDateRangeFilterV2.buildQuickRanges('2026-12-01', 'id')
+  ));
+  assert.equal(indonesian[0].label, 'Hari ini');
+  assert.equal(indonesian[8].label, '1 tahun terakhir');
 });
 
 test('date range filters operational and historical CI rows inclusively and syncs totals', () => {
