@@ -40,6 +40,10 @@ test('price system places forecast average before stock and available turnover a
   assert.match(ui, /data-ps-sales-contribution/);
   assert.match(ui, /mountCIDateRangePicker/);
   assert.match(ui, /psApplySalesPeriodRange/);
+  assert.match(ui, /PS_SALES_PERIOD_STORAGE_KEY='ps_sales_period_range'/);
+  assert.doesNotMatch(ui, /_rpSalesPeriodRange/);
+  assert.match(ui, /__sales_period/);
+  assert.match(ui, /__sales_contribution/);
   assert.match(ui, /class="ps-stock-meta"/);
   assert.match(ui, /r\.forecast_avg_sales/);
   assert.match(ui, /r\.available_turnover/);
@@ -62,6 +66,7 @@ test('price system sales period is scoped to the selected scheme and compares eq
   assert.ok(api.includes("buildSalesDataScopeFilter(req, 'sr')"));
   assert.ok(api.includes('sr.is_valid_order = 1'));
   assert.ok(api.includes("COALESCE(sr.country, '') = ?"));
+  assert.ok(api.includes('const shopFilterSql = shopName ?'));
   assert.ok(server.includes('buildSalesDataScopeFilter, salesOrderDateExpr'));
 });
 
