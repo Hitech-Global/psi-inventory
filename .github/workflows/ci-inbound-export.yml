@@ -1,0 +1,51 @@
+name: CI inbound export
+
+on:
+  pull_request:
+    paths:
+      - "assets/ci-inbound-export.js"
+      - "ci-inbound-export-api.js"
+      - "scripts/ci-inbound-export-bootstrap.cjs"
+      - "test/ci-inbound-export*.test.cjs"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/ci-inbound-export.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  inbound-export:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Rebuild native SQLite dependency
+        run: npm rebuild better-sqlite3
+
+      - name: Apply bootstrap and check syntax
+        run: |
+          node scripts/ci-inbound-export-bootstrap.cjs
+          node --check server.js
+          node --check i18n.js
+          node --check ci-inbound-export-api.js
+          node --check assets/ci-inbound-export.js
+
+      - name: Test bootstrap idempotence
+        run: node test/ci-inbound-export-bootstrap.test.cjs
+
+      - name: Test API validation and SKU master EAN mapping
+        run: node test/ci-inbound-export-api.test.cjs
+
+      - name: Test Excel template workbook
+        run: node test/ci-inbound-export.test.cjs
