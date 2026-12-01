@@ -5892,6 +5892,9 @@ function rpColWidthDefs(){
     sales_m3:{min:65,default:72,max:120},
     sales_m2:{min:65,default:72,max:120},
     sales_m1:{min:70,default:90,max:120},
+    // 可选周期销量分析
+    sales_period:{min:110,default:130,max:170},
+    sales_contribution:{min:115,default:135,max:180},
     // 月均销量
     online_avg:{min:90,default:115,max:160},
     offline_avg:{min:90,default:115,max:160},
@@ -6138,6 +6141,8 @@ function rpTotalColMeta(){
     {key:'sku',label:'SKU',fixed:true},
     {key:'model',label:'Model'}
   ].concat(rpMonthColDefs()).concat([
+    {key:'sales_period',label:rpSalesPeriodText('sales')},
+    {key:'sales_contribution',label:rpSalesPeriodText('contribution')},
     {key:'online_avg',label:t('gen.L3367.1','线上')+rpSalesStatsDays+t('gen.L3367.2','天月均销量')},
     {key:'offline_avg',label:t('gen.L3368.1','线下')+rpSalesStatsDays+t('gen.L3368.2','天月均销量')},
     {key:'total_avg',label:rpSalesStatsDays+t('gen.L3369.1','天月均销量')},
@@ -6319,6 +6324,8 @@ function rpChannelColMeta(){
     {key:'sales_m3',label:monthLabels.sales_m3},
     {key:'sales_m2',label:monthLabels.sales_m2},
     {key:'sales_m1',label:monthLabels.sales_m1},
+    {key:'sales_period',label:rpSalesPeriodText('sales')},
+    {key:'sales_contribution',label:rpSalesPeriodText('contribution')},
     {key:'channel_avg',label:t('gen.L3457.1','渠道')+rpSalesStatsDays+t('gen.L3457.2','天月均销量')},
     {key:'channel_pct',label:t("app.766", "\u6e20\u9053\u5360\u6bd4")},
     // --- 库存判断字段（按用户指定顺序）---
@@ -6525,6 +6532,42 @@ function getRpColConfig(tabKey){
       }
       localStorage.setItem(migKey9,'1');
     }
+  }
+  // v10 migration (all monthly forecast tabs): add the selected-period sales columns
+  // immediately before the monthly-average columns, preserving every existing user order/visibility.
+  var migKey10='rp_col_config_v10_sales_period_'+tabKey;
+  if(localStorage.getItem(migKey10)!=='1'){
+    if(Array.isArray(saved)&&saved.length){
+      var hasSalesPeriod10=saved.some(function(item){return item.key==='sales_period';});
+      var hasSalesContribution10=saved.some(function(item){return item.key==='sales_contribution';});
+      var insertItems10=[];
+      if(!hasSalesPeriod10) insertItems10.push({key:'sales_period',visible:true});
+      if(!hasSalesContribution10) insertItems10.push({key:'sales_contribution',visible:true});
+      if(insertItems10.length){
+        var salesIndex10=saved.findIndex(function(item){return item.key==='sales_period';});
+        var contributionIndex10=saved.findIndex(function(item){return item.key==='sales_contribution';});
+        var insertAt10=-1;
+        if(salesIndex10>=0) insertAt10=salesIndex10+1;
+        else if(contributionIndex10>=0) insertAt10=contributionIndex10;
+        else{
+          var anchorKey10=tabKey==='total'?'online_avg':'channel_avg';
+          insertAt10=saved.findIndex(function(item){return item.key===anchorKey10;});
+          if(insertAt10<0&&tabKey==='total') insertAt10=saved.findIndex(function(item){return item.key==='total_avg';});
+          if(insertAt10<0) insertAt10=saved.findIndex(function(item){return item.key==='avail';});
+          if(insertAt10<0){
+            for(var i10=saved.length-1;i10>=0;i10--){
+              if(isRpMonthColKey(saved[i10].key)||(tabKey!=='total'&&/^sales_m[1-4]$/.test(saved[i10].key))){
+                insertAt10=i10+1;break;
+              }
+            }
+          }
+          if(insertAt10<0) insertAt10=saved.length;
+        }
+        saved.splice.apply(saved,[insertAt10,0].concat(insertItems10));
+        localStorage.setItem(storageKey,JSON.stringify(saved));
+      }
+    }
+    localStorage.setItem(migKey10,'1');
   }
   if(Array.isArray(saved)&&saved.length){
     var result=[]; var used={};
@@ -7444,6 +7487,152 @@ function rpFilterBody(){
     brand:document.getElementById('rp-b')?.value||''
   };
 }
+// ==================== 按月预测：可选日期销量分析 ====================
+function rpSalesPeriodText(key){
+  var lang=(typeof getLang==='function')?getLang():'zh';
+  var text={
+    sales:{zh:'销量',en:'Sales',id:'Penjualan'},
+    contribution:{zh:'销量变化贡献占比',en:'Sales change contribution',id:'Kontribusi perubahan penjualan'},
+    contributionHelp:{
+      zh:'当前周期与上一等长周期比较。下滑占比 = 该 SKU 减少销量 ÷ 所有下滑 SKU 减少销量总和；增长占比按所有增长 SKU 单独计算。升序看下滑贡献最大，降序看增长贡献最大。',
+      en:'Compares the selected period with the immediately preceding period of equal length. Decline share = this SKU\'s lost units ÷ total lost units across declining SKUs; growth is calculated separately. Sort ascending for the largest decline contributor and descending for the largest growth contributor.',
+      id:'Membandingkan periode terpilih dengan periode sebelumnya yang berdurasi sama. Kontribusi penurunan = unit yang hilang dari SKU ini ÷ total unit yang hilang dari semua SKU yang turun; pertumbuhan dihitung terpisah. Urutkan naik untuk kontributor penurunan terbesar dan turun untuk kontributor pertumbuhan terbesar.'
+    },
+    new:{zh:'新增',en:'New',id:'Baru'},
+    clear:{zh:'恢复近30天',en:'Reset to last 30 days',id:'Kembali ke 30 hari terakhir'},
+    done:{zh:'完成',en:'Done',id:'Selesai'},
+    start:{zh:'开始日期',en:'Start date',id:'Tanggal mulai'},
+    end:{zh:'结束日期',en:'End date',id:'Tanggal akhir'},
+    empty:{zh:'未选择',en:'Not selected',id:'Belum dipilih'},
+    startPlaceholder:{zh:'选择开始日期',en:'Select start date',id:'Pilih tanggal mulai'},
+    endPlaceholder:{zh:'选择结束日期',en:'Select end date',id:'Pilih tanggal akhir'},
+    dialog:{zh:'选择销量统计日期',en:'Select sales date range',id:'Pilih rentang tanggal penjualan'}
+  };
+  var item=text[key];
+  return item?(item[lang]||item.zh||key):key;
+}
+function rpSalesPeriodDefaultRange(){
+  var today=new Date();
+  var end=new Date(today.getFullYear(),today.getMonth(),today.getDate());
+  var start=new Date(end.getFullYear(),end.getMonth(),end.getDate()-29);
+  function fmt(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+  return {from:fmt(start),to:fmt(end)};
+}
+function rpGetSalesPeriodRange(){
+  if(window._rpSalesPeriodRange&&window._rpSalesPeriodRange.from&&window._rpSalesPeriodRange.to){
+    return {from:window._rpSalesPeriodRange.from,to:window._rpSalesPeriodRange.to};
+  }
+  var saved=null;
+  try{saved=JSON.parse(localStorage.getItem('rp_sales_period_range')||'null');}catch(e){}
+  var valid=!!(saved&&window.RPSalesPeriod&&window.RPSalesPeriod.parseYmd(saved.from)&&window.RPSalesPeriod.parseYmd(saved.to)&&saved.from<=saved.to);
+  window._rpSalesPeriodRange=valid?{from:saved.from,to:saved.to}:rpSalesPeriodDefaultRange();
+  return {from:window._rpSalesPeriodRange.from,to:window._rpSalesPeriodRange.to};
+}
+function rpSalesPeriodRangeLabel(range){
+  range=range||rpGetSalesPeriodRange();
+  function shortDate(value){
+    var parts=String(value||'').split('-');
+    return parts.length===3?parts[1]+'/'+parts[2]:String(value||'');
+  }
+  var from=String(range.from||''),to=String(range.to||'');
+  if(from.slice(0,4)!==to.slice(0,4)) return from.slice(2)+'-'+to.slice(2);
+  return shortDate(from)+'-'+shortDate(to);
+}
+function rpSalesPeriodHeaderHtml(){
+  var range=rpGetSalesPeriodRange();
+  var full=range.from+' 至 '+range.to;
+  return '<th class="text-center rp-sales-period-th" style="min-width:130px">' +
+    '<button type="button" class="ci-date-filter-trigger rp-sales-period-trigger" aria-haspopup="dialog" aria-expanded="false" aria-label="'+esc(rpSalesPeriodText('dialog'))+'" title="'+esc(full)+'" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;width:100%;height:auto;min-height:32px;box-sizing:border-box;padding:0 16px 0 2px;border:0;background:transparent;box-shadow:none;white-space:normal;overflow:visible;position:relative;text-align:center">' +
+      '<span class="rp-sales-period-title" style="font-weight:600">'+esc(rpSalesPeriodText('sales'))+'</span>' +
+      '<span class="rp-sales-period-range" data-rp-sales-period-range style="font-size:10px;font-weight:400;color:var(--text-secondary,#8a8a8a)">'+esc(rpSalesPeriodRangeLabel(range))+'</span>' +
+      '<span aria-hidden="true" style="position:absolute;right:2px;top:1px;color:var(--text-secondary,#8a8a8a)">⌄</span>' +
+    '</button></th>';
+}
+function rpSalesPeriodChangeHtml(current,previous){
+  var currentQty=Number(current)||0,previousQty=Number(previous)||0;
+  if(previousQty<=0){
+    return currentQty>0
+      ? '<div class="rp-daily-change rp-daily-change-up">↑ '+esc(rpSalesPeriodText('new'))+'</div>'
+      : '<div class="rp-daily-change rp-daily-change-flat">—</div>';
+  }
+  var pct=Math.round(((currentQty-previousQty)/previousQty)*1000)/10;
+  if(pct>0) return '<div class="rp-daily-change rp-daily-change-up">↑ '+pct.toFixed(1)+'%</div>';
+  if(pct<0) return '<div class="rp-daily-change rp-daily-change-down">↓ '+Math.abs(pct).toFixed(1)+'%</div>';
+  return '<div class="rp-daily-change rp-daily-change-flat">→ 0.0%</div>';
+}
+function rpSalesPeriodCellInner(metric,available){
+  if(!available) return '<span class="text-muted">—</span>';
+  metric=metric||{current:0,previous:0};
+  return '<div class="rp-daily-period-value">'+formatQuantityDisplay(metric.current||0)+'</div>'+
+    rpSalesPeriodChangeHtml(metric.current||0,metric.previous||0);
+}
+function rpSalesContributionCellInner(metric,available){
+  if(!available||!metric||metric.contribution==null) return '<span class="rp-daily-change rp-daily-change-flat">—</span>';
+  var down=metric.direction==='down';
+  var cls=down?'rp-daily-change-down':'rp-daily-change-up';
+  return '<span class="rp-daily-change '+cls+'">'+(down?'↓':'↑')+' '+Number(metric.contribution).toFixed(1)+'%</span>';
+}
+function rpBuildSalesPeriodMetrics(rows,salesMap){
+  var metrics=window.RPSalesPeriod.buildMetrics(rows,salesMap||{});
+  metrics.available=!!salesMap;
+  return metrics;
+}
+function rpSalesPeriodUrl(tab){
+  var range=rpGetSalesPeriodRange();
+  return '/api/replenishment-suggestions/sales-period?start='+encodeURIComponent(range.from)+
+    '&end='+encodeURIComponent(range.to)+'&tab='+encodeURIComponent(tab||rpTab||'total')+'&'+rpQuery();
+}
+async function rpFetchSalesPeriodData(tab){
+  try{
+    var response=await rpFetchCached(rpSalesPeriodUrl(tab));
+    return response&&response.success&&response.data?response.data:null;
+  }catch(error){
+    if(typeof console!=='undefined'&&console.warn) console.warn('[rp] sales period data unavailable',error);
+    return null;
+  }
+}
+async function rpApplySalesPeriodRange(range){
+  if(!range||!window.RPSalesPeriod) return;
+  var from=String(range.from||''),to=String(range.to||'');
+  if(!window.RPSalesPeriod.parseYmd(from)||!window.RPSalesPeriod.parseYmd(to)) return;
+  if(from>to){var swap=from;from=to;to=swap;}
+  var current=rpGetSalesPeriodRange();
+  if(current.from===from&&current.to===to) return;
+  window._rpSalesPeriodRange={from:from,to:to};
+  try{localStorage.setItem('rp_sales_period_range',JSON.stringify(window._rpSalesPeriodRange));}catch(e){}
+  if(rpMode==='monthly') await rpShowCachedViewOrLoad();
+}
+function rpDestroySalesPeriodPicker(){
+  if(window._rpSalesPeriodPicker&&typeof window._rpSalesPeriodPicker.destroy==='function'){
+    window._rpSalesPeriodPicker.destroy();
+  }
+  window._rpSalesPeriodPicker=null;
+}
+function rpMountSalesPeriodPicker(container){
+  rpDestroySalesPeriodPicker();
+  if(rpMode!=='monthly'||!container||typeof window.mountCIDateRangePicker!=='function') return;
+  var trigger=container.querySelector('.rp-sales-period-trigger');
+  if(!trigger) return;
+  window._rpSalesPeriodPicker=window.mountCIDateRangePicker(trigger,{
+    initialRange:rpGetSalesPeriodRange(),
+    defaultRange:rpSalesPeriodDefaultRange,
+    dialogLabel:rpSalesPeriodText('dialog'),
+    startLabel:rpSalesPeriodText('start'),
+    endLabel:rpSalesPeriodText('end'),
+    emptyPlaceholder:rpSalesPeriodText('empty'),
+    startPlaceholder:rpSalesPeriodText('startPlaceholder'),
+    endPlaceholder:rpSalesPeriodText('endPlaceholder'),
+    clearLabel:rpSalesPeriodText('clear'),
+    doneLabel:rpSalesPeriodText('done'),
+    renderTrigger:function(button,range){
+      var label=button.querySelector('[data-rp-sales-period-range]');
+      if(label) label.textContent=rpSalesPeriodRangeLabel(range);
+      button.title=range.from+' 至 '+range.to;
+    },
+    onChange:rpApplySalesPeriodRange
+  });
+}
+
 // ==================== 订单预测：缓存基础设施 ====================
 var RP_MAX_DOM_VIEWS=6;
 var RP_MAX_DATA_ENTRIES=20;
@@ -7495,6 +7684,11 @@ function rpCanonicalFilterKey(){
   if(window._rpHistoricalSalesConfig&&window._rpHistoricalSalesConfig.start&&window._rpHistoricalSalesConfig.end){
     hist='h:'+norm(window._rpHistoricalSalesConfig.start)+'-'+norm(window._rpHistoricalSalesConfig.end);
   }
+  var salesPeriod='0';
+  if(rpMode==='monthly'){
+    var periodRange=rpGetSalesPeriodRange();
+    salesPeriod=periodRange.from+'-'+periodRange.to;
+  }
   return [
     't='+e(rpTab),
     'm='+e(rpMode),
@@ -7504,13 +7698,14 @@ function rpCanonicalFilterKey(){
     'k='+e(document.getElementById('rp-s')?document.getElementById('rp-s').value:''),
     'ss='+e(document.getElementById('rp-status')?document.getElementById('rp-status').value:''),
     'ls='+e(document.getElementById('rp-lifecycle')?document.getElementById('rp-lifecycle').value:''),
-    'h='+e(hist)
+    'h='+e(hist),
+    'sp='+e(salesPeriod)
   ].join('|');
 }
 function rpCurrentViewKey(){ return rpTab+'-'+rpMode+'-'+rpCanonicalFilterKey(); }
 function rpSignature(viewKey){
   // 自包含：signature 直接等于 viewKey 本身（viewKey 已编码全部数据决定维度：
-  // tab/mode + country/warehouse/brand/keyword/sales_status/lifecycle_status/historical），
+  // tab/mode + country/warehouse/brand/keyword/sales_status/lifecycle_status/historical/salesPeriod），
   // 绝不读取当前全局筛选状态。
   // 这样「传入旧 key、而当前全局处于其它筛选」时也不会误判：
   // 例：rpGetViewNode(MalaysiaKey) 在当前全局为 Indonesia 时，rpSignature(MalaysiaKey)===MalaysiaKey，
@@ -7528,7 +7723,8 @@ async function rpFetchCached(url){
     var resp=await p;
     if(RP_PERF&&window._rpPerfP){
       var _dt=Math.round((performance.now()-_ts)*100)/100;
-      if(url.indexOf('monthly-sales')>=0) rpPerfSet(window._rpPerfP,'get_monthly_ms',_dt);
+      if(url.indexOf('sales-period')>=0) rpPerfSet(window._rpPerfP,'get_sales_period_ms',_dt);
+      else if(url.indexOf('monthly-sales')>=0) rpPerfSet(window._rpPerfP,'get_monthly_ms',_dt);
       else rpPerfSet(window._rpPerfP,'get_suggestions_ms',_dt);
     }
     window._rpCache.data.set(url,resp);
@@ -7570,6 +7766,8 @@ function rpShowView(viewKey){
   });
   var target=document.getElementById('rp-view-'+viewKey);
   if(target)target.style.display='block';
+  if(rpMode==='monthly') rpMountSalesPeriodPicker(target);
+  else rpDestroySalesPeriodPicker();
   rpCaptureSessionState(viewKey);
 }
 function rpStoreViewNode(viewKey,container){
@@ -8603,6 +8801,8 @@ async function loadRp(){
     var _snapOk=await rpEnsureSnapshotReady();
     if(!_snapOk) return;   // error 态：错误卡片已展示，等待用户「重新加载」
     var data=rpLocalSnapshotRows();
+    var periodSales=modelOnly?null:await rpFetchSalesPeriodData('total');
+    var periodMetrics=modelOnly?{available:false,byKey:{},summary:{current:0,previous:0,delta:0}}:rpBuildSalesPeriodMetrics(data,periodSales);
     var monthlySales=(window._rpSnapshot&&window._rpSnapshot.monthlySales)||{};
     var turnColor=function(v){return v<2?'text-danger':v>=2&&v<4?'text-success':v>=4&&v<6?'text-primary':'text-secondary';};
     var ADJ=[t('gen.L4014.1','MOQ限制'),t("app.786", "\u6574\u7bb1\u53d6\u6574"),t("app.787", "\u5de5\u5382\u6392\u4ea7"),t("app.788", "\u4f9b\u5e94\u5546\u4ea7\u80fd"),t("app.789", "\u51d1\u67dc"),t("app.790", "\u9884\u7b97\u63a7\u5236"),t("app.791", "\u8001\u677f\u786e\u8ba4"),t("app.792", "\u6e20\u9053\u7b56\u7565"),t('gen.L4014.2','其他')];
@@ -8749,6 +8949,21 @@ async function loadRp(){
         sum:function(t){return '<td class="text-right">'+formatQuantityDisplay(Number((t._monthly||{})[md.key]||0))+'</td>';}
       };
     });
+    Cols.sales_period={
+      th:rpSalesPeriodHeaderHtml(),
+      td:function(r,c){var key=String(r.sku_code||'')+'|'+String(r.country||'');return '<td class="text-center rp-sales-period-cell">'+rpSalesPeriodCellInner(periodMetrics.byKey[key],periodMetrics.available)+'</td>';},
+      sum:function(t){return '<td class="text-center rp-sales-period-cell">'+rpSalesPeriodCellInner(periodMetrics.summary,periodMetrics.available)+'</td>';}
+    };
+    Cols.sales_contribution={
+      th:rpTh(rpSalesPeriodText('contribution'),rpSalesPeriodText('contributionHelp'),'text-center'),
+      td:function(r,c){
+        var key=String(r.sku_code||'')+'|'+String(r.country||'');
+        var metric=periodMetrics.byKey[key];
+        var sortValue=periodMetrics.available&&metric&&metric.sortValue!=null?metric.sortValue:'';
+        return '<td class="text-center rp-sales-contribution-cell" data-sort-value="'+sortValue+'">'+rpSalesContributionCellInner(metric,periodMetrics.available)+'</td>';
+      },
+      sum:function(t){return '<td class="text-center text-muted">—</td>';}
+    };
     // 按配置过滤+排序（不追加隐藏字段，避免列错位）
     var config=getRpColConfig('total');
     var activeKeys=[];
@@ -8782,7 +8997,7 @@ async function loadRp(){
     // 渲染
     var salesOnlyView=data.length>0&&data.every(function(r){return r._sales_only===true;});
     if(salesOnlyView){
-      var salesVisible={sku:true,model:true};
+      var salesVisible={sku:true,model:true,sales_period:true,sales_contribution:true};
       rpMonthDefs.forEach(function(md){salesVisible[md.key]=true;});
       activeKeys=activeKeys.filter(function(k){return !!salesVisible[k];});
       if(activeKeys.indexOf('sku')<0) activeKeys.unshift('sku');
@@ -8795,6 +9010,7 @@ async function loadRp(){
         if(k==='sku') return '<td class="cell-id rp-sku-cell" style="min-width:120px;max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="'+esc(r.sku_code||'')+'">'+esc(r.sku_code||'')+'<div style="font-size:10px;color:#888;font-weight:400">仅销售数据</div></td>';
         if(k==='model') return Cols[k].td(r,rowCtx);
         if(k.indexOf('ms_')===0) return Cols[k].td(r,rowCtx);
+        if(k==='sales_period'||k==='sales_contribution') return Cols[k].td(r,rowCtx);
         return '<td class="text-muted text-center">-</td>';
       }).join('') + '</tr>';
     }).join('');
@@ -9520,6 +9736,8 @@ async function loadRpChannelMonthly(channel){
     var _snapOk=await rpEnsureSnapshotReady();
     if(!_snapOk) return;   // error 态：错误卡片已展示，等待用户「重新加载」
     var data=rpLocalSnapshotRows();
+    var periodSales=modelOnly?null:await rpFetchSalesPeriodData(channel);
+    var periodMetrics=modelOnly?{available:false,byKey:{},summary:{current:0,previous:0,delta:0}}:rpBuildSalesPeriodMetrics(data,periodSales);
     // 预处理
     // 月份字段语义统一约定：m1=本月，m2=上月，m3=上上月，m4=当前四个月窗口中的最早自然月。
     // 表头从左到右：真实年月(m4) → 真实年月(m3) → 真实年月(m2) → 真实年月本月(m1)。
@@ -9724,6 +9942,21 @@ async function loadRpChannelMonthly(channel){
     Cols.sales_m1={th:rpThCompact(ml[3],'','text-right','',true),
       td:function(r,c){return '<td class="text-right font-bold">'+formatQuantityDisplay(c.salesM1)+'</td>';},
       sum:function(t){return '<td class="text-right">'+formatQuantityDisplay(t.salesM1)+'</td>';}};
+    Cols.sales_period={
+      th:rpSalesPeriodHeaderHtml(),
+      td:function(r,c){var key=String(r.sku_code||'')+'|'+String(r.country||'');return '<td class="text-center rp-sales-period-cell">'+rpSalesPeriodCellInner(periodMetrics.byKey[key],periodMetrics.available)+'</td>';},
+      sum:function(t){return '<td class="text-center rp-sales-period-cell">'+rpSalesPeriodCellInner(periodMetrics.summary,periodMetrics.available)+'</td>';}
+    };
+    Cols.sales_contribution={
+      th:rpTh(rpSalesPeriodText('contribution'),rpSalesPeriodText('contributionHelp'),'text-center'),
+      td:function(r,c){
+        var key=String(r.sku_code||'')+'|'+String(r.country||'');
+        var metric=periodMetrics.byKey[key];
+        var sortValue=periodMetrics.available&&metric&&metric.sortValue!=null?metric.sortValue:'';
+        return '<td class="text-center rp-sales-contribution-cell" data-sort-value="'+sortValue+'">'+rpSalesContributionCellInner(metric,periodMetrics.available)+'</td>';
+      },
+      sum:function(t){return '<td class="text-center text-muted">—</td>';}
+    };
     Cols.channel_avg={th:rpThCompact(rpSalesStatsDays+t('gen.L3457.2','天月均销量'),'',t('forecast.help.channel_avg_sales','按"预测参数设置"中的销量统计周期计算：近{days}天有效销量 ÷ 周期月数；60/90/120天分别除以2/3/4。',{days:rpSalesStatsDays}),'text-right','',true),
       td:function(r,c){return '<td class="text-right font-bold">'+formatQuantityDisplay(c.avgSalesPeriod)+'</td>';},
       sum:function(t){return '<td class="text-right">'+formatQuantityDisplay(t.avgSalesPeriod)+'</td>';}};
@@ -11294,30 +11527,57 @@ async function rpSheetModel(tab){
     throw new Error('无效的订单预测导出维度');
   }
   var cfg=getRpColConfig(tab);   // 与页面当前 Tab 完全一致的列顺序 + 显隐
+  var wantsPeriodSales=cfg.some(function(column){return column.visible&&(column.key==='sales_period'||column.key==='sales_contribution');});
+  var periodData=wantsPeriodSales&&data.length?await rpFetchSalesPeriodData(tab):(wantsPeriodSales?{}:null);
+  var periodMetrics=wantsPeriodSales?rpBuildSalesPeriodMetrics(data,periodData):{available:false,byKey:{},summary:{current:0,previous:0,delta:0}};
   var headers=[], keys=[];
   cfg.forEach(function(c){
     if(c.key==='check'||c.key==='spacer'||c.key==='actions'||c.key==='review') return; // 非数据列（选择/占位/操作/复盘）
     if(c.visible || c.fixed){
-      headers.push(c.label);
+      var headerLabel=c.label;
+      if(c.key==='sales_period'){var selectedRange=rpGetSalesPeriodRange();headerLabel+=' ('+selectedRange.from+'-'+selectedRange.to+')';}
+      headers.push(headerLabel);
       keys.push(c.key);
     }
   });
   var rows=data.map(function(r){
     var c = tab==='total' ? r._totalC : (r._channelC?r._channelC[tab]:null);
-    return keys.map(function(k){ return rpCellText(tab,k,r,c); });
+    return keys.map(function(k){ return rpCellText(tab,k,r,c,periodMetrics); });
   });
   var name = tab==='total' ? t('gen.L3578.1','总预测') : (tab==='online'?t('gen.L3578.2','线上预测'):t('gen.L3578.3','线下预测'));
   return {name:name, headers:headers, rows:rows};
 }
 // 展示层转换：把页面现有列渲染器的显示值映射为纯文本。
 // 不重新计算业务值，只读页面已生成的视图模型 c / 原始行 r，并复用现有显示辅助函数。
-function rpCellText(tab, key, r, c){
+function rpSalesPeriodExportCellText(columnKey,r,periodMetrics){
+  if(!periodMetrics||!periodMetrics.available) return '-';
+  var key=String(r&&r.sku_code||'')+'|'+String(r&&r.country||'');
+  var metric=periodMetrics.byKey[key];
+  if(!metric) return '-';
+  if(columnKey==='sales_period'){
+    var current=Number(metric.current)||0,previous=Number(metric.previous)||0;
+    var changeText='—';
+    if(previous<=0) changeText=current>0?'↑ '+rpSalesPeriodText('new'):'—';
+    else{
+      var pct=Math.round(((current-previous)/previous)*1000)/10;
+      changeText=pct>0?'↑ '+pct.toFixed(1)+'%':pct<0?'↓ '+Math.abs(pct).toFixed(1)+'%':'→ 0.0%';
+    }
+    return formatQuantityDisplay(current)+' ('+changeText+')';
+  }
+  if(columnKey==='sales_contribution'){
+    if(metric.contribution==null) return '-';
+    return (metric.direction==='down'?'↓ ':'↑ ')+Number(metric.contribution).toFixed(1)+'%';
+  }
+  return '-';
+}
+function rpCellText(tab, key, r, c, periodMetrics){
   if(!r) return '';
   c = c || {};
   if(tab==='total'){
     if(key==='sku') return r.sku_code||'';
     if(key==='model') return r.model||'';
     if(key.indexOf('ms_')===0){ var ym=key.replace('ms_','').replace(/_/g,'-'); return formatQuantityDisplay(Number((c.monthly&&c.monthly[ym])||0)); }
+    if(key==='sales_period'||key==='sales_contribution') return rpSalesPeriodExportCellText(key,r,periodMetrics);
     if(key==='online_avg') return formatQuantityDisplay(c.oaPeriod||0);
     if(key==='offline_avg') return formatQuantityDisplay(c.ofaPeriod||0);
     if(key==='total_avg') return formatQuantityDisplay(c.taPeriod||0);
@@ -11354,6 +11614,7 @@ function rpCellText(tab, key, r, c){
   if(key==='sales_m3') return formatQuantityDisplay(c.salesM3||0);
   if(key==='sales_m2') return formatQuantityDisplay(c.salesM2||0);
   if(key==='sales_m1') return formatQuantityDisplay(c.salesM1||0);
+  if(key==='sales_period'||key==='sales_contribution') return rpSalesPeriodExportCellText(key,r,periodMetrics);
   if(key==='channel_avg') return formatQuantityDisplay(c.avgSalesPeriod||0);
   if(key==='channel_pct'){
     if(c.channelAllocationStatus==='allocated'){

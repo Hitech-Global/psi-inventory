@@ -389,6 +389,237 @@
     doc.head.appendChild(style);
   }
 
+  // Shared range-picker factory: forecast tables reuse the exact same two-month calendar
+  // and visual treatment as the CI list without coupling forecast filtering to CI rows.
+  function mountCIDateRangePicker(trigger, options) {
+    if (!doc || !doc.body || !trigger) return null;
+    options = options || {};
+    ensureStyle();
+
+    function normalizeRange(value) {
+      value = value || {};
+      var from = String(value.from || '').trim();
+      var to = String(value.to || '').trim();
+      if (!parseDate(from)) from = '';
+      if (!parseDate(to)) to = '';
+      if (from && to && from > to) {
+        var swap = from; from = to; to = swap;
+      }
+      return { from: from, to: to };
+    }
+
+    function defaultRange() {
+      var value = typeof options.defaultRange === 'function' ? options.defaultRange() : options.defaultRange;
+      var range = normalizeRange(value);
+      if (range.from && !range.to) range.to = range.from;
+      if (!range.from && range.to) range.from = range.to;
+      if (!range.from || !range.to) {
+        var today = dateString(new Date());
+        range = { from: today, to: today };
+      }
+      return range;
+    }
+
+    var state = normalizeRange(options.initialRange);
+    if (!state.from && !state.to) state = defaultRange();
+    var calendarMonth = monthStart(parseDate(state.from) || new Date());
+    var panel = doc.createElement('div');
+    panel.className = 'ci-date-filter-panel rp-shared-date-range-panel';
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-label', options.dialogLabel || '日期范围');
+    panel.style.cssText = 'display:none;position:fixed;left:12px;right:auto;top:12px;z-index:12000;';
+    panel.innerHTML = '<div id="rp-shared-date-range-calendar"></div>' +
+      '<div class="ci-date-calendar-footer">' +
+        '<button type="button" class="btn btn-secondary btn-sm" data-rp-range-clear>' +
+          escapeHtml(options.clearLabel || '恢复默认周期') +
+        '</button>' +
+        '<button type="button" class="btn btn-primary btn-sm" data-rp-range-done>' +
+          escapeHtml(options.doneLabel || '完成') +
+        '</button>' +
+      '</div>';
+    doc.body.appendChild(panel);
+
+    var alive = true;
+    var calendar = panel.querySelector('#rp-shared-date-range-calendar');
+
+    function updateTrigger() {
+      if (typeof options.renderTrigger === 'function') {
+        options.renderTrigger(trigger, { from: state.from, to: state.to });
+      } else {
+        var label = state.from && state.to ? state.from + ' 至 ' + state.to : (state.from || state.to || '');
+        trigger.title = label;
+      }
+    }
+
+    function renderCalendar() {
+      if (!calendar) return;
+      var range = state;
+      var firstMonth = monthStart(calendarMonth || parseDate(range.from) || new Date());
+      var secondMonth = new Date(firstMonth.getFullYear(), firstMonth.getMonth() + 1, 1);
+      var startLabel = range.from || options.startPlaceholder || '选择开始日期';
+      var endLabel = range.to || (range.from
+        ? (options.endPlaceholder || '选择结束日期')
+        : (options.emptyPlaceholder || '未选择'));
+      calendar.innerHTML =
+        '<div class="ci-date-calendar-selection">' +
+          '<div class="ci-date-calendar-selection-item"><span>' + escapeHtml(options.startLabel || '开始日期') +
+            '</span><strong>' + escapeHtml(startLabel) + '</strong></div>' +
+          '<div class="ci-date-calendar-selection-item"><span>' + escapeHtml(options.endLabel || '结束日期') +
+            '</span><strong>' + escapeHtml(endLabel) + '</strong></div>' +
+        '</div>' +
+        '<div class="ci-date-calendar-months">' +
+          calendarMonthMarkup(firstMonth, 'left', range.from, range.to) +
+          calendarMonthMarkup(secondMonth, 'right', range.from, range.to) +
+        '</div>';
+    }
+
+    function updatePosition() {
+      if (panel.style.display !== 'block') return;
+      var rect = trigger.getBoundingClientRect();
+      var viewportWidth = Number(global.innerWidth || 1024);
+      var viewportHeight = Number(global.innerHeight || 768);
+      var panelWidth = panel.getBoundingClientRect().width || 640;
+      var panelHeight = panel.getBoundingClientRect().height || 460;
+      var left = Math.max(12, Math.min(rect.left, viewportWidth - panelWidth - 12));
+      var top = rect.bottom + 6;
+      if (top + panelHeight > viewportHeight - 12) top = Math.max(12, rect.top - panelHeight - 6);
+      panel.style.left = left + 'px';
+      panel.style.top = top + 'px';
+    }
+
+    function close() {
+      if (!alive) return;
+      panel.style.display = 'none';
+      trigger.setAttribute('aria-expanded', 'false');
+    }
+
+    function open() {
+      if (!alive) return;
+      calendarMonth = monthStart(parseDate(state.from) || new Date());
+      renderCalendar();
+      panel.style.display = 'block';
+      trigger.setAttribute('aria-expanded', 'true');
+      updatePosition();
+    }
+
+    function toggle(event) {
+      if (event) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      if (panel.style.display === 'block') close();
+      else open();
+    }
+
+    function move(monthDelta) {
+      calendarMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + Number(monthDelta || 0), 1);
+      renderCalendar();
+      updatePosition();
+    }
+
+    function select(value) {
+      var selected = parseDate(value);
+      if (!selected) return;
+      if (!state.from || state.to) {
+        state.from = value;
+        state.to = '';
+      } else if (value < state.from) {
+        state.to = state.from;
+        state.from = value;
+      } else {
+        state.to = value;
+      }
+      var selectedMonth = monthStart(selected);
+      var currentIndex = calendarMonth.getFullYear() * 12 + calendarMonth.getMonth();
+      var selectedIndex = selectedMonth.getFullYear() * 12 + selectedMonth.getMonth();
+      if (selectedIndex < currentIndex || selectedIndex > currentIndex + 1) calendarMonth = selectedMonth;
+      renderCalendar();
+      updatePosition();
+    }
+
+    function apply() {
+      var next = normalizeRange(state);
+      if (next.from && !next.to) next.to = next.from;
+      if (!next.from && next.to) next.from = next.to;
+      if (!next.from || !next.to) next = defaultRange();
+      state = next;
+      updateTrigger();
+      close();
+      if (typeof options.onChange === 'function') options.onChange({ from: state.from, to: state.to });
+    }
+
+    function clear() {
+      state = defaultRange();
+      calendarMonth = monthStart(parseDate(state.from) || new Date());
+      renderCalendar();
+      updateTrigger();
+      close();
+      if (typeof options.onChange === 'function') options.onChange({ from: state.from, to: state.to });
+    }
+
+    function onPanelClick(event) {
+      event.stopPropagation();
+      var nav = event.target && event.target.closest ? event.target.closest('[data-ci-month-delta]') : null;
+      if (nav) {
+        move(Number(nav.getAttribute('data-ci-month-delta')));
+        return;
+      }
+      var day = event.target && event.target.closest ? event.target.closest('[data-ci-date]') : null;
+      if (day) {
+        select(day.getAttribute('data-ci-date'));
+        return;
+      }
+      if (event.target && event.target.closest && event.target.closest('[data-rp-range-clear]')) {
+        clear();
+        return;
+      }
+      if (event.target && event.target.closest && event.target.closest('[data-rp-range-done]')) apply();
+    }
+
+    function onDocumentClick(event) {
+      if (!panel.contains(event.target) && !trigger.contains(event.target)) close();
+    }
+    function onKeydown(event) {
+      if (event && event.key === 'Escape') close();
+    }
+    function onScroll() {
+      if (panel.style.display === 'block') close();
+    }
+
+    trigger.addEventListener('click', toggle);
+    panel.addEventListener('click', onPanelClick);
+    doc.addEventListener('click', onDocumentClick);
+    doc.addEventListener('keydown', onKeydown);
+    global.addEventListener('scroll', onScroll, true);
+    updateTrigger();
+
+    return {
+      open: open,
+      close: close,
+      getRange: function () { return { from: state.from, to: state.to }; },
+      setRange: function (value) {
+        state = normalizeRange(value);
+        if (!state.from && !state.to) state = defaultRange();
+        if (state.from && !state.to) state.to = state.from;
+        if (!state.from && state.to) state.from = state.to;
+        calendarMonth = monthStart(parseDate(state.from) || new Date());
+        renderCalendar();
+        updateTrigger();
+      },
+      destroy: function () {
+        if (!alive) return;
+        alive = false;
+        trigger.removeEventListener('click', toggle);
+        panel.removeEventListener('click', onPanelClick);
+        doc.removeEventListener('click', onDocumentClick);
+        doc.removeEventListener('keydown', onKeydown);
+        global.removeEventListener('scroll', onScroll, true);
+        if (panel.parentNode) panel.parentNode.removeChild(panel);
+        trigger.setAttribute('aria-expanded', 'false');
+      }
+    };
+  }
+
   function mount() {
     if (!doc || !doc.body) return;
     var mode = doc.getElementById('ci-source-mode');
@@ -451,6 +682,8 @@
     if (doneButton) doneButton.addEventListener('click', closeDateRange);
     updateDateRangeLabel();
   }
+
+  global.mountCIDateRangePicker = mountCIDateRangePicker;
 
   global.__ciDateRangeFilterV2 = {
     filterRows: filterRows,

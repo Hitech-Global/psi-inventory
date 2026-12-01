@@ -8377,6 +8377,122 @@ app.get('/api/replenishment-suggestions/historical-sales', requireApiPermission(
 // 同一事实表 sales_records、同一日期归一化 salesOrderDateExpr、同一 is_valid_order = 1、
 // 同一 SUM(quantity)、同一 sku_code + country 分组维度。仅把 4 个月的窗口拉长为任意月份区间。
 // 纯查询接口，不参与也不改变任何预测计算。
+// 可选日期范围销量：当前周期 + 紧邻的上一等长周期，仅用于按月预测页展示，不参与采购预测公式。
+const { previousEqualRange: rpPreviousEqualRange } = require('./assets/rp-sales-period');
+app.get('/api/replenishment-suggestions/sales-period', requireApiPermission('replenishment_view'), asyncHandler((req, res) => {
+  const { start, end, country, warehouse, brand, keyword, sales_status, lifecycle_status } = req.query;
+  const tab = ['online', 'offline'].indexOf(String(req.query.tab || 'total')) >= 0
+    ? String(req.query.tab)
+    : 'total';
+  const previous = rpPreviousEqualRange(start, end);
+  if (!previous) {
+    return res.status(400).json({ error: 'start and end must be valid YYYY-MM-DD dates with start <= end' });
+  }
+
+  // 先按当前预测筛选条件确定 SKU 范围，保持国家/仓库/品牌/动销/生命周期和数据权限口径。
+  let skuSql = `SELECT DISTINCT rs.sku_code
+    FROM replenishment_suggestions rs
+    LEFT JOIN skus s ON rs.sku_code = s.sku_code
+    WHERE 1=1`;
+  const skuParams = [];
+  if (country) { skuSql += ' AND rs.country = ?'; skuParams.push(country); }
+  if (warehouse) { skuSql += ' AND rs.target_warehouse = ?'; skuParams.push(warehouse); }
+  if (brand) { skuSql += ' AND s.brand = ?'; skuParams.push(brand); }
+  if (keyword) {
+    skuSql += ' AND (rs.sku_code LIKE ? OR s.product_name LIKE ?)';
+    skuParams.push(`%${keyword}%`, `%${keyword}%`);
+  }
+  if (sales_status) { skuSql += ' AND rs.sales_status = ?'; skuParams.push(sales_status); }
+  if (lifecycle_status) { skuSql += ' AND rs.lifecycle_status = ?'; skuParams.push(lifecycle_status); }
+  const rsScopeFilter = buildReplenishmentDataScopeFilter(req);
+  if (rsScopeFilter.sql) { skuSql += rsScopeFilter.sql; skuParams.push(...rsScopeFilter.params); }
+  const forecastSkuCodes = query(skuSql, skuParams).rows.map(row => row.sku_code);
+
+  let channelFilter = '';
+  if (tab === 'online') {
+    channelFilter = " AND (sr.shop_platform LIKE '%线上%' OR lower(COALESCE(sr.shop_platform, '')) = 'online')";
+  } else if (tab === 'offline') {
+    channelFilter = " AND (sr.shop_platform LIKE '%线下%' OR lower(COALESCE(sr.shop_platform, '')) = 'offline')";
+  }
+
+  // 总预测页在选择国家且没有仓库/状态筛选时，会展示没有独立库存预测行的销售 SKU；
+  // 这里同步纳入当前+上一周期内有销量的这些 SKU，避免贡献占比漏算。
+  let salesOnlySkuCodes = [];
+  if (tab === 'total' && country && !warehouse && !sales_status && !lifecycle_status) {
+    const salesDate = salesOrderDateExpr('sr.order_date');
+    const salesScopeFilter = buildSalesDataScopeFilter(req, 'sr');
+    let salesSkuSql = `SELECT DISTINCT sr.sku_code
+      FROM sales_records sr
+      LEFT JOIN skus s ON sr.sku_code = s.sku_code
+      WHERE sr.sku_code IS NOT NULL AND sr.sku_code != ''
+        AND sr.is_valid_order = 1
+        AND ${salesDate} >= ? AND ${salesDate} <= ?
+        AND COALESCE(sr.country, '') = ?
+        AND NOT EXISTS (
+          SELECT 1 FROM replenishment_suggestions rs
+          WHERE rs.sku_code = sr.sku_code
+            AND COALESCE(rs.country, '') = COALESCE(sr.country, '')
+        )${channelFilter}`;
+    const salesSkuParams = [previous.start, end, country];
+    if (brand) {
+      salesSkuSql += " AND COALESCE(NULLIF(TRIM(s.brand), ''), NULLIF(TRIM(sr.brand), ''), '') = ?";
+      salesSkuParams.push(brand);
+    }
+    if (keyword) {
+      salesSkuSql += ' AND (sr.sku_code LIKE ? OR s.product_name LIKE ?)';
+      salesSkuParams.push(`%${keyword}%`, `%${keyword}%`);
+    }
+    salesSkuSql += salesScopeFilter.sql;
+    salesOnlySkuCodes = query(salesSkuSql, salesSkuParams.concat(salesScopeFilter.params)).rows.map(row => row.sku_code);
+  }
+
+  const skuCodes = Array.from(new Set(forecastSkuCodes.concat(salesOnlySkuCodes).filter(Boolean)));
+  if (!skuCodes.length) {
+    res.set('Cache-Control', 'private, no-store');
+    return res.json({
+      success: true,
+      range: { start, end, previous_start: previous.start, previous_end: previous.end, days: previous.days },
+      data: {}
+    });
+  }
+
+  const placeholders = skuCodes.map(() => '?').join(',');
+  const salesDate = salesOrderDateExpr('sr.order_date');
+  const countryFilter = country ? " AND COALESCE(sr.country, '') = ?" : '';
+  const salesScopeFilter = buildSalesDataScopeFilter(req, 'sr');
+  const salesRows = query(
+    `SELECT sr.sku_code,
+            COALESCE(sr.country, '') AS country,
+            COALESCE(SUM(CASE WHEN ${salesDate} >= ? AND ${salesDate} <= ? THEN sr.quantity ELSE 0 END), 0) AS current_qty,
+            COALESCE(SUM(CASE WHEN ${salesDate} >= ? AND ${salesDate} <= ? THEN sr.quantity ELSE 0 END), 0) AS previous_qty
+     FROM sales_records sr
+     WHERE sr.sku_code IN (${placeholders})
+       AND ${salesDate} >= ? AND ${salesDate} <= ?
+       AND sr.is_valid_order = 1${channelFilter}${countryFilter}${salesScopeFilter.sql}
+     GROUP BY sr.sku_code, COALESCE(sr.country, '')`,
+    [start, end, previous.start, previous.end]
+      .concat(skuCodes, [previous.start, end])
+      .concat(country ? [country] : [])
+      .concat(salesScopeFilter.params)
+  ).rows;
+
+  const data = {};
+  salesRows.forEach(row => {
+    const key = `${row.sku_code}|${row.country || ''}`;
+    data[key] = {
+      current_qty: Number(row.current_qty) || 0,
+      previous_qty: Number(row.previous_qty) || 0
+    };
+  });
+
+  res.set('Cache-Control', 'private, no-store');
+  res.json({
+    success: true,
+    range: { start, end, previous_start: previous.start, previous_end: previous.end, days: previous.days },
+    data
+  });
+}));
+
 app.get('/api/replenishment-suggestions/monthly-sales', requireApiPermission('replenishment_view'), asyncHandler((req, res) => {
   const { start, end, country, warehouse, brand, keyword, sales_status, lifecycle_status } = req.query;
   if (!start || !end) {
