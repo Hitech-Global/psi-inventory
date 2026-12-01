@@ -24,17 +24,26 @@ const app = read('web/app.js');
 const importer = read('web/ad-group-import-async.js');
 
 const test = () => {
-  // ── 侧栏上有这个入口，且在 Shopee 区块里 ──────────────────────
-  assert(html.includes('data-side-action="ad-group-import"'), 'the import entry is not in the navigation');
-  const shopeeGroup = html.slice(
-    html.indexOf('<div class="side-group-title">Shopee</div>'),
-    html.indexOf('<div class="side-group-title">TikTok</div>'),
-  );
-  assert(shopeeGroup.includes('data-side-action="ad-group-import"'), 'the import entry is not in the Shopee group');
-  assert(shopeeGroup.includes('导入数据'), 'the import entry has no name the reader recognises');
+  // ── 入口在「数据状态」页里 ────────────────────────────────────
+  // 读者查完同步状态，最可能想到的就是补一份数据 —— 所以入口在那儿。
+  const statusView = html.slice(html.indexOf('id="view-status"'));
+  assert(statusView.includes('id="openStatusImportBtn"'), 'the import entry is not on the data status page');
+  assert(statusView.includes('导入数据'), 'the import entry has no name the reader recognises');
+  assert(app.includes("$('#openStatusImportBtn')"), 'the import entry is not wired');
 
-  // ── 它打开的是已经存在的那个对话框 ────────────────────────────
+  // ── 对话框必须能独立打开 ──────────────────────────────────────
+  // 它原来被包在广告诊断页那个 section 里，而切换页面时那些 section
+  // 会被藏起来 —— 于是在别的页打开它，弹窗自己显示出来了，父级却还藏着，
+  // 读者看到的就是「点了没反应」。
   assert(html.includes('id="adGroupImportModal"'), 'the import dialog is not there');
+  const dialogPos = html.indexOf('id="adGroupImportModal"');
+  const before = html.slice(0, dialogPos);
+  assert(!before.includes('id="view-ads"') || before.lastIndexOf('id="view-ads"') < before.lastIndexOf('id="view-status"'),
+    'the dialog is still inside a view section, so it cannot open from another page');
+  // 它的祖先里不能有 data-view。
+  const ancestors = before.slice(before.lastIndexOf('<section id="view-'), before.lastIndexOf('</section>'));
+  assert(!/id="adGroupImportModal"/.test(before.slice(before.lastIndexOf('<section id="view-'))),
+    'the dialog sits inside a view section');
   assert(app.includes("document.getElementById('adGroupImportModal')"), 'the entry does not open the dialog');
   assert(app.includes("modal.classList.remove('hidden')"), 'the entry does not show the dialog');
 

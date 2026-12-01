@@ -24,9 +24,6 @@
       <button class="side-item" data-view="health" type="button">店铺健康</button>
       <button class="side-item" data-view="content" type="button">视频与直播</button>
           <button class="side-item" data-view="status" type="button">数据状态</button>
-          <!-- 导入是个工具，不是一个页面：它盖在当前页面之上，
-               读者导完数据就回到原来在看的东西。 -->
-          <button class="side-item" data-side-action="ad-group-import" type="button">导入数据</button>
         </div>
 
         <div class="side-group">
@@ -379,15 +376,7 @@
         <div class="table-wrap"><table><thead><tr><th>日期</th><th>广告组</th><th>状态</th><th>商品数</th><th data-shopee-metric="impressions">展示次数</th><th data-shopee-metric="clicks">点击数</th><th data-shopee-metric="ctr">点击率</th><th data-shopee-metric="conversions">转化</th><th data-shopee-metric="gmv">销售金额</th><th data-shopee-metric="expense">花费</th><th data-shopee-metric="roas">广告支出回报率</th><th data-shopee-metric="directGmv">直接销售金额</th><th data-shopee-metric="directRoas">直接广告支出回报率</th><th>数据质量</th></tr></thead><tbody id="adGroupRows"><tr><td colspan="14" class="empty">选择店铺后读取广告组数据。</td></tr></tbody></table></div>
         <div id="adGroupEmptyState" class="product-ad-detail empty-inline hidden">当前周期暂无广告组数据。可以通过右上角【批量导入】上传 Shopee Seller Centre 报表。</div>
       </section>
-      <div id="adGroupImportModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="批量导入广告组">
-        <section class="ad-group-modal"><div class="panel-head"><div><h2>批量导入广告组</h2><p>支持广告组 Performance 报表和 Operation Log 操作记录（中/英文），可混合选择；先 Preview，全部通过范围校验后再确认。</p></div><button id="closeAdGroupImportBtn" class="ghost" type="button">关闭</button></div>
-          <label id="adGroupDropzone" class="ad-group-dropzone">拖拽或选择 Performance / Operation Log CSV / XLSX 文件<input id="adGroupFile" type="file" multiple accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
-          <div class="ad-group-import-controls"><button id="adGroupPreviewBtn" class="ghost" type="button">Preview 全部文件</button><button id="adGroupImportBtn" class="primary" type="button" disabled>确认批量导入</button><button id="adGroupResumeBtn" class="ghost hidden" type="button">继续导入未完成文件</button></div>
-          <div id="adGroupBatchRows" class="ad-group-batch-list empty-inline">尚未选择文件。Preview 不会写入数据。</div>
-          <div id="adGroupOnboarding" class="ad-group-scope-gate hidden"><strong>注册新店铺 · Manual Import Only</strong><p id="adGroupScopeNotice"></p><div class="ad-group-scope-controls"><input id="adGroupCountry" placeholder="国家 *（例如 MY）"><input id="adGroupBrand" placeholder="品牌 *"><input id="adGroupOperatorLabel" placeholder="内部显示名称（可选）"><button id="adGroupRegisterImportOnlyBtn" class="ghost" type="button">注册店铺并继续</button></div></div>
-          <div id="adGroupImportResult" class="product-ad-detail empty-inline"></div>
-        </section>
-      </div>
+      
     </section>
 
     <section id="view-funnel" class="view-section hidden">
@@ -578,7 +567,6 @@
       </section>
     </section>
 
-
     <section id="view-tiktok-store" class="view-section hidden">
       <section class="panel">
         <div class="panel-head">
@@ -693,7 +681,12 @@
             <h2>全部店铺数据状态</h2>
             <p>先看哪个国家 / 品牌 / 店铺出现同步或 Token 异常，再下钻单店详情。</p>
           </div>
-          <button id="refreshStatusPortfolioBtn" class="ghost" type="button">刷新全部</button>
+          <div class="panel-head-actions">
+            <!-- 导入是一件事，不是一个页面：它盖在数据状态之上，
+                 读者导完就回到这份状态表继续看。 -->
+            <button id="openStatusImportBtn" class="primary" type="button">导入数据</button>
+            <button id="refreshStatusPortfolioBtn" class="ghost" type="button">刷新全部</button>
+          </div>
         </div>
         <div class="table-wrap status-table-wrap">
           <table>
@@ -833,5 +826,15 @@
   <script src="/platform-connections-ui-v1.js" defer></script>
   <script src="/tiktok-ui-v1.js" defer></script>
   <script src="/ad-group-import-async.js" defer></script>
+  <div id="adGroupImportModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="批量导入广告组">
+        <section class="ad-group-modal"><div class="panel-head"><div><h2>批量导入广告组</h2><p>支持广告组 Performance 报表和 Operation Log 操作记录（中/英文），可混合选择；先 Preview，全部通过范围校验后再确认。</p></div><button id="closeAdGroupImportBtn" class="ghost" type="button">关闭</button></div>
+          <label id="adGroupDropzone" class="ad-group-dropzone">拖拽或选择 Performance / Operation Log CSV / XLSX 文件<input id="adGroupFile" type="file" multiple accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
+          <div class="ad-group-import-controls"><button id="adGroupPreviewBtn" class="ghost" type="button">Preview 全部文件</button><button id="adGroupImportBtn" class="primary" type="button" disabled>确认批量导入</button><button id="adGroupResumeBtn" class="ghost hidden" type="button">继续导入未完成文件</button></div>
+          <div id="adGroupBatchRows" class="ad-group-batch-list empty-inline">尚未选择文件。Preview 不会写入数据。</div>
+          <div id="adGroupOnboarding" class="ad-group-scope-gate hidden"><strong>注册新店铺 · Manual Import Only</strong><p id="adGroupScopeNotice"></p><div class="ad-group-scope-controls"><input id="adGroupCountry" placeholder="国家 *（例如 MY）"><input id="adGroupBrand" placeholder="品牌 *"><input id="adGroupOperatorLabel" placeholder="内部显示名称（可选）"><button id="adGroupRegisterImportOnlyBtn" class="ghost" type="button">注册店铺并继续</button></div></div>
+          <div id="adGroupImportResult" class="product-ad-detail empty-inline"></div>
+        </section>
+      </div>
+
 </body>
 </html>
