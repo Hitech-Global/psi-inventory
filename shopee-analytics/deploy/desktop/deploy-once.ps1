@@ -24,12 +24,16 @@ Set-Location $RepoRoot
 
 # ---- 1. 工作区必须干净 -------------------------------------------------------------
 Write-Step '检查工作区状态…'
-$Dirty = @(git status --porcelain)
-if ($Dirty.Count -gt 0) {
-  Write-Err "工作区有 $($Dirty.Count) 处未提交改动 —— 已停下，不覆盖。"
+# ★ 只看**已跟踪文件**的改动。
+#   未跟踪的文件不影响 reset --hard（它只动已跟踪的），
+#   而这个脚本自己也是未跟踪的 —— 把它算进去，它永远跑不起来。
+$TrackedDirty = @(git status --porcelain | Where-Object { $_ -notmatch '^\?\?' })
+$Untracked = @(git status --porcelain | Where-Object { $_ -match '^\?\?' })
+if ($TrackedDirty.Count -gt 0) {
+  Write-Err "已跟踪文件有 $($TrackedDirty.Count) 处未提交改动 —— 已停下，不覆盖。"
   Write-Host ''
   Write-Host '  以下内容不会被这次部署动到：'
-  $Dirty | ForEach-Object { Write-Host "    $_" }
+  $TrackedDirty | ForEach-Object { Write-Host "    $_" }
   Write-Host ''
   Write-Host '  处理办法（按情况选一个）：'
   Write-Host '    · 这些是别人的活儿  → 先联系作者，或用 git stash 暂存：'
@@ -38,7 +42,11 @@ if ($Dirty.Count -gt 0) {
   Write-Host '    · 确认可以丢弃      → git reset --hard && git clean -fd，再跑本脚本'
   exit 1
 }
-Write-Ok '工作区干净'
+if ($Untracked.Count -gt 0) {
+  Write-Ok "已跟踪文件干净（另有 $($Untracked.Count) 个未跟踪文件，不影响部署，保持原样）"
+} else {
+  Write-Ok '工作区干净'
+}
 
 # ---- 2. 拉代码 ----------------------------------------------------------------------
 Write-Step "拉取 $Branch ..."
