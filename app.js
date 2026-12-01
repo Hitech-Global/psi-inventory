@@ -7535,6 +7535,13 @@ function rpSalesPeriodRangeLabel(range){
     return parts.length===3?parts[1]+'/'+parts[2]:String(value||'');
   }
   var from=String(range.from||''),to=String(range.to||'');
+  var quickRangeApi=window.__ciDateRangeFilterV2;
+  if(quickRangeApi&&typeof quickRangeApi.buildQuickRanges==='function'){
+    var quickRanges=quickRangeApi.buildQuickRanges(new Date());
+    for(var i=0;i<quickRanges.length;i++){
+      if(quickRanges[i].from===from&&quickRanges[i].to===to) return quickRanges[i].label;
+    }
+  }
   if(from.slice(0,4)!==to.slice(0,4)) return from.slice(2)+'-'+to.slice(2);
   return shortDate(from)+'-'+shortDate(to);
 }
