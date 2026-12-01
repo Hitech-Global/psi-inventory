@@ -63,6 +63,7 @@ assert.ok(app.includes("key:'sales_period'"), 'monthly forecast must define the 
 assert.ok(app.includes("key:'sales_contribution'"), 'monthly forecast must define the sales contribution column');
 assert.ok(app.includes('rpSalesPeriodRange'), 'monthly forecast cache key must include the selected period');
 assert.ok(ciFilter.includes('mountCIDateRangePicker'), 'forecast date picker must reuse the CI range-picker implementation');
-assert.ok(html.indexOf('assets/rp-sales-period.js') < html.indexOf('app.js'), 'sales period helper must load before app.js');
+assert.ok(html.indexOf('assets/rp-sales-period.js') < html.indexOf('<script src="app.js">'), 'sales period helper must load before app.js');
+assert.ok(app.includes('rpSalesPeriodExportCellText'), 'forecast Excel export must include period sales analysis');
 
 console.log('rp-sales-period: PASS');
