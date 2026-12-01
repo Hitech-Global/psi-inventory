@@ -69,7 +69,7 @@
   }
 
   function styleDataRow(row) {
-    row.height = 24;
+    row.height = 17.25;
     row.eachCell({ includeEmpty: true }, cell => {
       cell.font = { name: '微软雅黑', size: 12, color: { argb: 'FF000000' } };
       cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
@@ -92,7 +92,8 @@
     detail.columns = [
       { width: 20.98 }, { width: 15.92 }, { width: 23.21 },
       { width: 21.13 }, { width: 20.68 }, { width: 22.02 },
-      { width: 19.78 }, { width: 20.63 }, { width: 20.53 }
+      { width: 19.78 }, { width: 20.63 }, { width: 20.53 },
+      { width: 23.22 }, { width: 24.40 }, { width: 30.21 }, { width: 36.32 }, { width: 9.14 }
     ];
 
     const detailHeaders = [
@@ -111,6 +112,7 @@
     headerRow.eachCell({ includeEmpty: true }, (cell, colNumber) => {
       styleHeaderCell(cell, [1, 2, 8, 9].includes(colNumber) ? 'FFFFFF00' : 'FFE7E6E6');
     });
+    detail.getCell('A1').note = '标识号：用于区分箱子的类型，不同类型箱子的标识号应当不同，标识号相同会视为同一个箱子';
 
     const rows = buildDataRows(items);
     rows.forEach(values => {
@@ -129,7 +131,8 @@
     notes.columns = [
       { width: 45.83 }, { width: 20.98 }, { width: 15.92 },
       { width: 21.13 }, { width: 20.68 }, { width: 22.02 },
-      { width: 19.78 }, { width: 21.50 }, { width: 20.53 }
+      { width: 19.78 }, { width: 21.50 }, { width: 20.53 },
+      { width: 23.22 }, { width: 24.40 }, { width: 30.21 }, { width: 36.32 }, { width: 9.14 }
     ];
     const noteHeaders = [
       '说明',
@@ -149,6 +152,7 @@
         ([2, 3, 8, 9].includes(colNumber) ? 'FFFFFF00' : 'FFE7E6E6');
       styleHeaderCell(cell, fill);
     });
+    notes.getCell('B1').note = '标识号：用于区分箱子的类型，不同类型箱子的标识号应当不同，标识号相同会视为同一个箱子';
 
     const examples = [
       [
