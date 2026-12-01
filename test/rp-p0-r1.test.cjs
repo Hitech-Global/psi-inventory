@@ -12,7 +12,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 
-const { RP_UNUSED_RESPONSE_FIELDS, slimReplenishmentRow, projectDailySalesRow } = require('../rp-projection');
+const { RP_UNUSED_RESPONSE_FIELDS, slimReplenishmentRow, projectDailySalesRow, shiftYmdDate, sumDailySalesWindow } = require('../rp-projection');
 
 // 唯一真相源：production serializer 的 deny-list（30 死字段，FIELD USAGE MATRIX 审计）。
 const UNUSED = RP_UNUSED_RESPONSE_FIELDS;
@@ -47,7 +47,7 @@ const KEPT_FIELDS = [
 ];
 
 const REQUIRED = KEPT_FIELDS;
-const DAILY_REQUIRED = ['id', 'sku_code', 'sales_group', 'lifecycle_status', 'model', 'daily_sales', 'last_7_days', 'last_14_days', 'last_30_days', 'avg_daily_sales', 'trend'];
+const DAILY_REQUIRED = ['id', 'sku_code', 'sales_group', 'lifecycle_status', 'model', 'daily_sales', 'last_7_days', 'last_14_days', 'last_30_days', 'previous_7_days', 'previous_14_days', 'previous_30_days', 'avg_daily_sales', 'trend'];
 
 // 合成 fixture：KEPT 字段 + 30 deny-list 字段 + 未来 schema 扩展字段。
 // 全部使用可辨识哨兵值，便于 parity 断言“值未被改写”。
@@ -140,7 +140,7 @@ test('H. 主 endpoint：row count 不变（slim 不丢行）', () => {
   assert.strictEqual(slimmed[0].sku_code, 'KEEP-sku_code');
 });
 
-test('I. daily endpoint：不再 ...sku 全字段 spread（仅 11 字段白名单）', () => {
+test('I. daily endpoint：不再 ...sku 全字段 spread（仅显式白名单字段）', () => {
   const sku = buildSyntheticFull(); // 含全部字段 + extra
   const out = projectDailySalesRow(sku, [1, 2, 3], 6, 6, 6, 0.2, 'up');
   const keys = Object.keys(out).sort();
@@ -150,7 +150,9 @@ test('I. daily endpoint：不再 ...sku 全字段 spread（仅 11 字段白名�
 
 test('J. daily endpoint：必需字段存在且值正确', () => {
   const sku = buildSyntheticFull();
-  const out = projectDailySalesRow(sku, [1, 2, 3], 6, 12, 18, 0.5, 'down');
+  const out = projectDailySalesRow(sku, [1, 2, 3], 6, 12, 18, 0.5, 'down', {
+    previous_7_days: 4, previous_14_days: 8, previous_30_days: 16
+  });
   assert.strictEqual(out.id, 'KEEP-id');
   assert.strictEqual(out.sku_code, 'KEEP-sku_code');
   assert.strictEqual(out.sales_group, 'KEEP-sales_group');
@@ -160,6 +162,9 @@ test('J. daily endpoint：必需字段存在且值正确', () => {
   assert.strictEqual(out.last_7_days, 6);
   assert.strictEqual(out.last_14_days, 12);
   assert.strictEqual(out.last_30_days, 18);
+  assert.strictEqual(out.previous_7_days, 4);
+  assert.strictEqual(out.previous_14_days, 8);
+  assert.strictEqual(out.previous_30_days, 16);
   assert.strictEqual(out.avg_daily_sales, 0.5);
   assert.strictEqual(out.trend, 'down');
 });
@@ -218,7 +223,9 @@ test('P. non-mutation: unknown future field preserved (deny-list schema-extensio
 test('Q. daily serializer: input sku unchanged (projectDailySalesRow is pure) + no leak', () => {
   const sku = buildSyntheticFull();
   const before = structuredClone(sku);
-  const out = projectDailySalesRow(sku, [1, 2, 3], 6, 12, 18, 0.5, 'down');
+  const out = projectDailySalesRow(sku, [1, 2, 3], 6, 12, 18, 0.5, 'down', {
+    previous_7_days: 4, previous_14_days: 8, previous_30_days: 16
+  });
   assert.deepStrictEqual(sku, before, 'projectDailySalesRow 修改了输入 sku 对象（应为 pure）');
   assert.notStrictEqual(out, sku, 'projectDailySalesRow 应返回新对象');
   assert.deepStrictEqual(Object.keys(out).sort(), DAILY_REQUIRED.slice().sort(), 'daily 响应字段越界（含泄漏）');
@@ -229,8 +236,24 @@ test('Q. daily serializer: input sku unchanged (projectDailySalesRow is pure) + 
   assert.strictEqual('future_new_field' in out, false, 'daily 投影泄漏 future_new_field');
 });
 
+test('S. daily comparison date windows: UTC day shifts and equal-length previous periods', () => {
+  assert.strictEqual(shiftYmdDate('2026-01-01', -1), '2025-12-31');
+  assert.strictEqual(shiftYmdDate('2024-03-01', -1), '2024-02-29');
+  const dailyMap = {
+    '2026-11-18': 1, '2026-11-19': 2, '2026-11-20': 3, '2026-11-21': 4,
+    '2026-11-22': 5, '2026-11-23': 6, '2026-11-24': 7,
+    '2026-11-25': 10, '2026-11-26': 10, '2026-11-27': 10, '2026-11-28': 10,
+    '2026-11-29': 10, '2026-11-30': 10, '2026-12-01': 10
+  };
+  assert.strictEqual(sumDailySalesWindow(dailyMap, '2026-12-01', 7, 7), 28);
+  assert.strictEqual(sumDailySalesWindow(dailyMap, '2026-12-01', 7, 0), 70);
+  assert.strictEqual(sumDailySalesWindow(dailyMap, '2026-12-01', 3, 3), 30);
+});
+
 test('R. contract guard: deny-list = 30 字段且与 KEPT 互斥', () => {
   assert.strictEqual(UNUSED.length, 30, 'production deny-list 必须为 30 个死字段（FIELD USAGE MATRIX 审计）');
   const overlap = KEPT_FIELDS.filter(f => UNUSED.includes(f));
   assert.deepStrictEqual(overlap, [], `KEPT 与 UNUSED 重叠（设计错误）: ${overlap.join(',')}`);
 });
+
+[executed on device: 192.168.1.44 (f352262c-52f5-430e-ad4c-451d6bb5fe3a)]
