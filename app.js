@@ -7705,7 +7705,7 @@ function rpCanonicalFilterKey(){
 function rpCurrentViewKey(){ return rpTab+'-'+rpMode+'-'+rpCanonicalFilterKey(); }
 function rpSignature(viewKey){
   // 自包含：signature 直接等于 viewKey 本身（viewKey 已编码全部数据决定维度：
-  // tab/mode + country/warehouse/brand/keyword/sales_status/lifecycle_status/historical），
+  // tab/mode + country/warehouse/brand/keyword/sales_status/lifecycle_status/historical/salesPeriod），
   // 绝不读取当前全局筛选状态。
   // 这样「传入旧 key、而当前全局处于其它筛选」时也不会误判：
   // 例：rpGetViewNode(MalaysiaKey) 在当前全局为 Indonesia 时，rpSignature(MalaysiaKey)===MalaysiaKey，
