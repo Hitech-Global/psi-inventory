@@ -2266,6 +2266,7 @@ I18N.dict.en["toast.doBreakGlassLogin"] = "Break-glass login failed: {v1}"; I18N
   I18N.dict.en["forecast.daily.col.last_30_days"] = "Last 30 days"; I18N.dict.id["forecast.daily.col.last_30_days"] = "30 hari terakhir";
   I18N.dict.en["forecast.daily.col.avg_daily_sales"] = "Daily Avg"; I18N.dict.id["forecast.daily.col.avg_daily_sales"] = "Rata-rata Harian";
   I18N.dict.en["forecast.daily.col.trend"] = "Trend"; I18N.dict.id["forecast.daily.col.trend"] = "Tren";
+  I18N.dict.en["forecast.daily.change.new"] = "New"; I18N.dict.id["forecast.daily.change.new"] = "Baru";
   I18N.dict.en["modal.title.openRpDailyFieldConfig"] = "Freeze Column - {v1}"; I18N.dict.id["modal.title.openRpDailyFieldConfig"] = "Kolom Beku - {v1}";
   I18N.dict.en["modal.footer.openRpDailyFieldConfig"] = "<button class=\"btn btn-secondary\" onclick=\"closeModal()\">Cancel</button><button class=\"btn btn-default\" onclick=\"resetRpDailyFieldConfig('{v1}')\">Restore Defaults</button><button class=\"btn btn-primary\" onclick=\"saveRpDailyFieldConfig('{v2}')\">Save</button>"; I18N.dict.id["modal.footer.openRpDailyFieldConfig"] = "<button class=\"btn btn-secondary\" onclick=\"closeModal()\">Batal</button><button class=\"btn btn-default\" onclick=\"resetRpDailyFieldConfig('{v1}')\">Kembalikan Default</button><button class=\"btn btn-primary\" onclick=\"saveRpDailyFieldConfig('{v2}')\">Simpan</button>";
   I18N.dict.en["forecast.daily.cfg.tip"] = "<div style=\"margin-top:8px;font-size:12px;color:var(--text-secondary)\">Daily view only supports freeze column configuration; field hide/sort/column-width editing is not provided. Dynamic date columns are not eligible as freeze boundaries.</div>"; I18N.dict.id["forecast.daily.cfg.tip"] = "<div style=\"margin-top:8px;font-size:12px;color:var(--text-secondary)\">Tampilan harian hanya mendukung konfigurasi kolom beku; sembunyai/urutkan/lebar kolom tidak disediakan. Kolom tanggal dinamis tidak dapat dijadikan batas pembekuan.</div>";
@@ -5531,3 +5532,5 @@ I18N.dict.zh["user.external.pending"]="您的外部账号已注册，等待管�
   I18N.dict.zh["ci.domestic.full"]="整单"; I18N.dict.en["ci.domestic.full"]="Full"; I18N.dict.id["ci.domestic.full"]="Penuh";
 
 })();
+
+[executed on device: 192.168.1.44 (f352262c-52f5-430e-ad4c-451d6bb5fe3a)]
