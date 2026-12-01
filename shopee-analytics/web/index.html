@@ -818,6 +818,7 @@
   <script src="/i18n-v1.js" defer></script>
   <script src="/shopee-metric-labels.js" defer></script>
   <script src="/currency-format-v1.js" defer></script>
+  <script src="/country-names-v1.js" defer></script>
   <script src="/app.js" defer></script>
   <script src="/funnel-ui-v1.js" defer></script>
   <script src="/shop-health-ui-v1.js" defer></script>
@@ -828,6 +829,16 @@
   <script src="/ad-group-import-async.js" defer></script>
   <div id="adGroupImportModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="批量导入广告组">
         <section class="ad-group-modal"><div class="panel-head"><div><h2>批量导入广告组</h2><p>支持广告组 Performance 报表和 Operation Log 操作记录（中/英文），可混合选择；先 Preview，全部通过范围校验后再确认。</p></div><button id="closeAdGroupImportBtn" class="ghost" type="button">关闭</button></div>
+          <!-- 导入必须落到一个具体的店铺上。
+               原来这里没有选择，脚本读页面上的店铺下拉；读不到就退化成
+               shop_id=1 —— 数据会悄悄进到别的店里。 -->
+          <div class="ad-group-target">
+            <label for="adGroupTargetShop">导入到哪个店铺</label>
+            <select id="adGroupTargetShop">
+              <option value="">请选择店铺…</option>
+            </select>
+            <p class="ad-group-target-note" id="adGroupTargetNote">选中的店铺决定这份数据记在谁的名下。</p>
+          </div>
           <label id="adGroupDropzone" class="ad-group-dropzone">拖拽或选择 Performance / Operation Log CSV / XLSX 文件<input id="adGroupFile" type="file" multiple accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
           <div class="ad-group-import-controls"><button id="adGroupPreviewBtn" class="ghost" type="button">Preview 全部文件</button><button id="adGroupImportBtn" class="primary" type="button" disabled>确认批量导入</button><button id="adGroupResumeBtn" class="ghost hidden" type="button">继续导入未完成文件</button></div>
           <div id="adGroupBatchRows" class="ad-group-batch-list empty-inline">尚未选择文件。Preview 不会写入数据。</div>

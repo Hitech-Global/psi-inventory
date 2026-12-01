@@ -1,5 +1,6 @@
 'use strict';
 
+const { countryName } = require('./country-names');
 const { resolveShopTimezone } = require('./shop-timezone');
 
 /**
@@ -46,9 +47,12 @@ class ShopeeShopProfileRepository {
        ON CONFLICT (shop_id) DO UPDATE SET
         display_name=EXCLUDED.display_name,
         country_code=EXCLUDED.country_code,
-        country_name=EXCLUDED.country_name,
+        -- ★ 空的不要覆盖已有的：同步时有时带国家名、有时不带，
+        --   「以新值为准」会把已经填好的名字清成空，页面再回落到代码，
+        --   同一个国家于是出现两种写法。
+        country_name=COALESCE(NULLIF(EXCLUDED.country_name,''),shopee_shop_profiles.country_name),
         brand_code=EXCLUDED.brand_code,
-        brand_name=EXCLUDED.brand_name,
+        brand_name=COALESCE(NULLIF(EXCLUDED.brand_name,''),shopee_shop_profiles.brand_name),
         currency=EXCLUDED.currency,
         timezone=EXCLUDED.timezone,
         brand_portal_timezone=EXCLUDED.brand_portal_timezone,
@@ -190,7 +194,7 @@ class ShopeeShopProfileRepository {
       importSourceShopName: row.import_source_shop_name,
       dataSourceCapability: row.data_source_capability,
       countryCode: row.country_code,
-      countryName: row.country_name,
+      countryName: countryName(row.country_code, row.country_name),
       brandCode: row.brand_code,
       brandName: row.brand_name,
       currency: row.currency,

@@ -92,6 +92,45 @@
   async function loadScopes() {
     const payload = await api('/api/shopee-analytics/shop-scopes');
     batch.scopes = payload.shopScopes || [];
+    renderTargetShops();
+  }
+
+  /**
+   * 列出可以导入的店铺。
+   *
+   * ★ 导入要落到一个具体的店铺上，所以这里给的是一张「选哪个店」的表，
+   *   而不是让读者自己去别处找。默认选中页面上正在看的那一家 ——
+   *   读者从哪一页点进来的，数据多半就该进那一家。
+   */
+  function renderTargetShops() {
+    const select = $('#adGroupTargetShop');
+    if (!select) return;
+    const current = Number($('#shopSelect')?.value || 0);
+    const previous = select.value || (current > 0 ? String(current) : '');
+    select.innerHTML = '<option value="">请选择店铺…</option>'
+      + batch.scopes.map(scope => {
+        const id = Number(scope.shopId);
+        const label = [scope.countryName || scope.countryCode, scope.brandName || scope.brandCode,
+          scope.displayName || scope.shopId].filter(Boolean).join(' · ');
+        return `<option value="${id}">${esc(label)}</option>`;
+      }).join('');
+    if (previous && batch.scopes.some(scope => Number(scope.shopId) === Number(previous))) {
+      select.value = previous;
+    }
+  }
+
+  /**
+   * 这次导入要落到哪家店。
+   *
+   * ★ 没有选择就停下，不猜。
+   *   原来这里读不到就退化成 shop_id=1 —— 数据会悄悄进到别的店里，
+   *   而且要等到看报表的时候才发现。
+   */
+  function targetShopId() {
+    const select = $('#adGroupTargetShop');
+    const value = Number(select?.value || 0);
+    if (!value) throw new Error('先选择要导入到哪个店铺。');
+    return value;
   }
 
   async function pollJob(id, { timeoutMs = 10 * 60 * 1000 } = {}) {
@@ -231,8 +270,7 @@
         entry.status = 'PREVIEWING';
         render();
         try {
-          const selected = Number($('#shopSelect')?.value || 0);
-          const firstTarget = selected > 0 ? selected : 1;
+          const firstTarget = targetShopId();
           let job = await queuePreview(entry.file, firstTarget);
           let preview = job.result || {};
           const sourceShopId = Number(preview.sourceShopId ?? preview.shopId);

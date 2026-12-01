@@ -433,7 +433,7 @@ function renderPortfolio(data) {
         const salesChange = diagnosis && diagnosis.changes && diagnosis.changes.sales;
         const signal = diagnosis && diagnosis.primarySignal;
         return `<tr data-business-country="${escapeHtml(group.countryCode)}" data-business-brand="${escapeHtml(group.brandCode)}">
-          <td>${escapeHtml(group.countryName || group.countryCode)}</td>
+          <td>${escapeHtml(countryLabel(group.countryCode, group.countryName))}</td>
           <td>${escapeHtml(group.brandName || group.brandCode)}</td>
           <td>${num(group.shopCount)}</td>
           <td>${escapeHtml(group.currency)}</td>
@@ -462,7 +462,7 @@ function renderPortfolio(data) {
 
   $('#portfolioRows').innerHTML = shops.length
     ? shops.map(shop => `<tr data-portfolio-shop="${shop.shopId}">
-        <td>${escapeHtml(shop.countryName || shop.countryCode)}</td>
+        <td>${escapeHtml(countryLabel(shop.countryCode, shop.countryName))}</td>
         <td>${escapeHtml(shop.brandName || shop.brandCode)}</td>
         <td><div class="shop-cell"><strong>${escapeHtml(shop.displayName)}</strong><small>#${shop.shopId}</small></div></td>
         <td>${escapeHtml(shop.currency)}</td>
@@ -544,7 +544,7 @@ function renderStoreDetail(data) {
   const availability = data.dataAvailability || {};
   const primarySignal = diagnosis.primarySignal || null;
 
-  $('#storeTitle').textContent = `${shop.countryName || shop.countryCode} · ${shop.brandName || shop.brandCode} · ${shop.displayName}`;
+  $('#storeTitle').textContent = `${countryLabel(shop.countryCode, shop.countryName)} · ${shop.brandName || shop.brandCode} · ${shop.displayName}`;
   const storeContext = data.comparisonContext || {};
   $('#storeCompareSubtitle').textContent =
     `当前 ${data.startDate} → ${data.endDate}，对比上一等长周期 ${data.previousStartDate} → ${data.previousEndDate}。` +
@@ -700,7 +700,7 @@ function renderCampaigns(data, shop) {
   const rows = data.campaigns || [];
   $('#campaignCount').textContent = rows.length;
   $('#campaignSubtitle').textContent =
-    `${shop.countryName || shop.countryCode} · ${shop.brandName || shop.brandCode} · ${shop.displayName}`;
+    `${countryLabel(shop.countryCode, shop.countryName)} · ${shop.brandName || shop.brandCode} · ${shop.displayName}`;
   renderCampaignSummary(rows, shop);
 
   if (!rows.length) {
@@ -1708,7 +1708,7 @@ function renderStatusPortfolio(data) {
 
   $('#statusPortfolioRows').innerHTML = statuses.length
     ? statuses.map(row => `<tr data-status-shop="${row.shop.shopId}">
-        <td>${escapeHtml(row.shop.countryName || row.shop.countryCode)}</td>
+        <td>${escapeHtml(countryLabel(row.shop.countryCode, row.shop.countryName))}</td>
         <td>${escapeHtml(row.shop.brandName || row.shop.brandCode)}</td>
         <td><div class="shop-cell"><strong>${escapeHtml(row.shop.displayName)}</strong><small>#${row.shop.shopId}</small></div></td>
         <td><span class="pill ${row.ok ? 'good' : 'bad'}">${row.ok ? '正常' : '需处理'}</span></td>

@@ -426,7 +426,7 @@ const TEXT = {
           ? `<button type="button" class="primary" data-connect-app="${esc(app.role)}" data-shop-id="${esc(shop.shopId)}">${esc(t('connect'))}</button>`
           : '';
         rows.push(`<tr>
-          <td class="apps-country">${esc(shop.countryName || shop.countryCode || '')}</td>
+          <td class="apps-country">${esc(window.CountryNames ? window.CountryNames.countryLabel(shop.countryCode, shop.countryName) : (shop.countryName || shop.countryCode || ''))}</td>
           <td class="apps-shop">${esc(shop.displayName || shop.shopId)}</td>
           <td class="apps-app">${esc(locale() === 'en' ? app.nameEn : app.name)}
             <small>${esc(app.role)}</small></td>

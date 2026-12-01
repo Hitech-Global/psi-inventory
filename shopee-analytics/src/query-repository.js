@@ -1,5 +1,6 @@
 'use strict';
 
+const { countryName } = require('./country-names');
 const { normalizePerformance } = require('./metrics');
 const { sumSourceAwarePerformance } = require('./source-aware-metrics');
 
@@ -40,7 +41,7 @@ class ShopeeQueryRepository {
       importSourceShopName: row.import_source_shop_name,
       dataSourceCapability: row.data_source_capability,
       countryCode: row.country_code,
-      countryName: row.country_name,
+      countryName: countryName(row.country_code, row.country_name),
       brandCode: row.brand_code,
       brandName: row.brand_name,
       currency: row.currency,
@@ -243,7 +244,7 @@ class ShopeeQueryRepository {
         shopId: Number(row.shop_id),
         displayName: row.display_name,
         countryCode: row.country_code,
-        countryName: row.country_name,
+        countryName: countryName(row.country_code, row.country_name),
         brandCode: row.brand_code,
         brandName: row.brand_name,
         currency: row.currency,
