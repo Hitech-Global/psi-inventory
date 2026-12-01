@@ -179,7 +179,7 @@ function tr(k){const l=typeof getLang==='function'?getLang():'zh';return (TXT[l]
 function esc(v){return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
 function fmt(v){const n=Number(v);return v==null||v===''||!Number.isFinite(n)?'—':n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}
 function forecastAverageLabel(){return tr('forecastAvg').replace('{days}',String(state.forecastStatsDays||90));}
-const PS_SALES_PERIOD_STORAGE_KEY='rp_sales_period_range';
+const PS_SALES_PERIOD_STORAGE_KEY='ps_sales_period_range';
 function psSalesPeriodDefaultRange(){
  const today=new Date();
  const end=new Date(today.getFullYear(),today.getMonth(),today.getDate());
@@ -191,13 +191,13 @@ function psSalesPeriodRangeValid(range){
  return !!(range&&window.RPSalesPeriod&&window.RPSalesPeriod.parseYmd(range.from)&&window.RPSalesPeriod.parseYmd(range.to)&&String(range.from)<=String(range.to));
 }
 function psGetSalesPeriodRange(){
- const shared=window._rpSalesPeriodRange;
+ const shared=window._psSalesPeriodRange;
  if(psSalesPeriodRangeValid(shared))return {from:String(shared.from),to:String(shared.to)};
  let saved=null;
  try{saved=JSON.parse(localStorage.getItem(PS_SALES_PERIOD_STORAGE_KEY)||'null');}catch(e){}
  const valid=psSalesPeriodRangeValid(saved);
- window._rpSalesPeriodRange=valid?{from:String(saved.from),to:String(saved.to)}:psSalesPeriodDefaultRange();
- return {from:window._rpSalesPeriodRange.from,to:window._rpSalesPeriodRange.to};
+ window._psSalesPeriodRange=valid?{from:String(saved.from),to:String(saved.to)}:psSalesPeriodDefaultRange();
+ return {from:window._psSalesPeriodRange.from,to:window._psSalesPeriodRange.to};
 }
 function psSalesPeriodRangeLabel(range){
  range=range||psGetSalesPeriodRange();
@@ -354,8 +354,8 @@ async function psApplySalesPeriodRange(range){
  if(from>to){const swap=from;from=to;to=swap;}
  const current=psGetSalesPeriodRange();
  if(current.from===from&&current.to===to)return;
- window._rpSalesPeriodRange={from,to};
- try{localStorage.setItem(PS_SALES_PERIOD_STORAGE_KEY,JSON.stringify(window._rpSalesPeriodRange));}catch(e){}
+ window._psSalesPeriodRange={from,to};
+ try{localStorage.setItem(PS_SALES_PERIOD_STORAGE_KEY,JSON.stringify(window._psSalesPeriodRange));}catch(e){}
  state.salesPeriodMetrics=null;state.salesPeriodAvailable=false;
  const root=document.querySelector('#ps-main .ps-scheme-view[data-scheme-id="'+String(state.schemeId||'').replace(/"/g,'')+'"]');
  psUpdateSalesPeriodCells(root,null,false);
