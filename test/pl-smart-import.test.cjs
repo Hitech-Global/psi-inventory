@@ -210,19 +210,65 @@ test('validates imported SKU quantities against CI remaining quantities',()=>{
   assert.deepEqual(result.overages,[{sku_code:'RDM724W',imported_qty:101,remaining_qty:90}]);
 });
 
-test('PL import applies only after format and quantity validation and warns when document CI number differs',()=>{
+test('PL import resolves EAN from PL first and falls back to the same workbook IN sheet',()=>{
   const start=appSource.indexOf('function handlePLFile(file){');
   const end=appSource.indexOf('\nfunction renderOtherFees()',start);
   const handler=appSource.slice(start,end);
   assert.ok(start>=0&&end>start);
-  assert.ok(handler.includes('validateImportAgainstCI'));
-  assert.ok(handler.indexOf('validation.overages.length')<handler.indexOf('window._plDraft=nextDraft'));
-  assert.ok(handler.includes('原有PL草稿未改变'));
+  assert.ok(handler.includes('parseSupplierInvoiceWorkbook'));
+  assert.ok(handler.includes('mapPackingListItemsToSkus'));
+  assert.ok(handler.includes('window._plSkuMap'));
+  assert.ok(handler.includes('renderPLImportPreview'));
   assert.ok(handler.includes('referenceCiNo'));
-  assert.ok(handler.includes('与当前CI'));
+});
+
+test('PL import requires a reviewable preview and applies only after SKU and quantity validation',()=>{
+  const validationStart=appSource.indexOf('function buildPLImportPreviewValidation(preview){');
+  const validationEnd=appSource.indexOf('\nfunction renderPLImportPreview()',validationStart);
+  const validation=appSource.slice(validationStart,validationEnd);
+  assert.ok(validation.includes('validateImportAgainstCI'));
+  assert.ok(validation.includes('validation.overages.length'));
+  assert.ok(validation.includes('unresolved.length'));
+  const applyStart=appSource.indexOf('function applyPLImportPreview(){');
+  const applyEnd=appSource.indexOf('\nfunction handlePLFile(file){',applyStart);
+  const apply=appSource.slice(applyStart,applyEnd);
+  assert.ok(applyStart>=0&&applyEnd>applyStart);
+  assert.ok(apply.indexOf('if(!state.canApply)')<apply.indexOf('window._plDraft=nextDraft'));
+  assert.ok(apply.includes('window._plImportReferenceCiNo=preview.referenceCiNo'));
+  assert.ok(apply.includes('原有PL草稿')===false);
+  assert.ok(appSource.includes('function updatePLImportManualSku(index,value)'));
+  assert.ok(appSource.includes('function cancelPLImportPreview()'));
+  const previewStart=appSource.indexOf('function renderPLImportPreview(){');
+  const previewEnd=appSource.indexOf('\nfunction updatePLImportManualSku',previewStart);
+  const preview=appSource.slice(previewStart,previewEnd);
+  assert.ok(preview.includes('与当前选择的CI'));
   const saveStart=appSource.indexOf('async function saveLogWithPL(){');
   const saveEnd=appSource.indexOf('\nasync ',saveStart+20);
   const save=appSource.slice(saveStart,saveEnd);
   assert.ok(save.includes('超过CI剩余数量'));
   assert.ok(save.includes('total_cartons:getPLDraftTotalCartons(items)'),'saved total CTN must use the same live recalculation as the UI');
+});
+
+test('PL parser extracts optional EAN without requiring it for older supplier files',()=>{
+  const rows=[
+    ['Model No.','Description','Total CTN','Total QTY','Total N.W.','Total G.W.','EAN CODE'],
+    ['MODEL-A','Keyboard',2,20,4,5,'06950376735508'],
+    ['MODEL-B','Mouse',1,10,1,1.2,'']
+  ];
+  const parsed=parser.parsePackingListRows(rows,0);
+  assert.equal(parsed.items.length,2);
+  assert.equal(parsed.items[0].ean_code,'06950376735508');
+  assert.equal(parsed.items[1].ean_code,'');
+});
+
+test('ignores supplier signature/footer text rows with no packing quantities or weights',()=>{
+  const rows=[
+    ['Model No.','Description','Total CTN','Total QTY','Total N.W.','Total G.W.','EAN CODE'],
+    ['MODEL-A','Keyboard',2,20,4,5,'06950376735508'],
+    ['PT HITECH NUSANTARA MAKMUR','','','','','',''],
+    ['Authorized Signature','','','','','','']
+  ];
+  const parsed=parser.parsePackingListRows(rows,0);
+  assert.equal(parsed.items.length,1);
+  assert.equal(parsed.items[0].sku_code,'MODEL-A');
 });
