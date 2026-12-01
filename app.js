@@ -6003,6 +6003,12 @@ function rpTh(label, help, cls, extra){
 var _rpTableSort=new WeakMap();
 function rpSortCellValue(td){
   if(!td)return '';
+  // 按天销量格下方新增环比文案后，优先读取显式数值，保持点击表头仍按销量数量排序。
+  var explicitSort=td.getAttribute('data-sort-value');
+  if(explicitSort!==null && explicitSort!==''){
+    var explicitNumber=Number(explicitSort);
+    if(Number.isFinite(explicitNumber))return explicitNumber;
+  }
   // Editable numeric cells (e.g. channel suggested purchase / target turnover) have no textContent.
   // Read the live input value so pending manual edits and explicit zero sort correctly.
   var numInput=td.querySelector&&td.querySelector('input[type="number"]');
@@ -6944,7 +6950,6 @@ function rpDailyColMeta(){
     {key:'selection',        label:t('forecast.daily.col.selection','选择')},
     {key:'sales_group',      label:t('forecast.daily.col.sales_group','动销')},
     {key:'lifecycle_status', label:t('forecast.daily.col.lifecycle_status','生命周期')},
-    {key:'model',            label:t('forecast.daily.col.model','Model')},
     {key:'sku',              label:t('forecast.daily.col.sku','SKU')},
     {key:'last_7_days',      label:t('forecast.daily.col.last_7_days','近7天')},
     {key:'last_14_days',     label:t('forecast.daily.col.last_14_days','近14天')},
@@ -6956,8 +6961,10 @@ function rpDailyColMeta(){
 function openRpDailyFieldConfig(tabKey){
   var tabLabel = tabKey==='total'?t('gen.L3578.1','总预测'):tabKey==='online'?t('gen.L3578.2','线上预测'):t('gen.L3578.3','线下预测');
   var freezeKey = getDailyFreezeColKey(tabKey);
-  var freezeNoneChecked = !freezeKey ? 'checked' : '';
   var cols = rpDailyColMeta();
+  // 旧版曾允许冻结到 Model；该列移除后将旧配置平滑映射到默认 Trend。
+  if(freezeKey && !cols.some(function(c){return c.key===freezeKey;})) freezeKey='trend';
+  var freezeNoneChecked = !freezeKey ? 'checked' : '';
   var items = cols.map(function(c){
     var checked = (freezeKey === c.key) ? 'checked' : '';
     return '<div class="rp-cfg-item">'
@@ -10623,7 +10630,6 @@ async function loadRpDaily(){
       {key:'selection',        width:36},
       {key:'sales_group',      width:88},
       {key:'lifecycle_status', width:120},
-      {key:'model',            width:124},
       {key:'sku',              width:170},
       {key:'last_7_days',      width:80},
       {key:'last_14_days',     width:80},
@@ -10638,7 +10644,7 @@ async function loadRpDaily(){
     var summaryH=30; // 汇总行高
 
     // 读取按天冻结配置（独立于按月保存）
-    // null=未配置→默认 trend（保持 checkpoint f7d95df 硬编码 10 列行为）
+    // null=未配置→默认 trend；移除 Model 后固定信息列为 9 列
     // 空字符串=用户选择"不冻结"
     var freezeKey=getDailyFreezeColKey(rpTab);
     var freezeIdx=-1;
@@ -10686,38 +10692,53 @@ async function loadRpDaily(){
       +'<th style="'+sHead(0)+'"><input type="checkbox" class="rp-all" onchange="(function(el){el.closest(\'.rp-view-container\').querySelectorAll(\'.rp-ck\').forEach(function(c){c.checked=el.checked})})(this)"></th>'
       +'<th class="rp-daily-th" style="'+sHead(1)+'">'+t('forecast.daily.col.sales_group','动销')+'</th>'
       +'<th class="rp-daily-th" style="'+sHead(2)+'">'+t('forecast.daily.col.lifecycle_status','生命周期')+'</th>'
-      +'<th class="rp-daily-th" style="'+sHead(3)+'">Model</th>'
-      +'<th class="rp-daily-th" style="'+sHead(4)+'">SKU</th>'
-      +'<th class="text-right rp-daily-th" style="'+sHead(5)+'">'+t('forecast.daily.col.last_7_days','近7天')+'</th>'
-      +'<th class="text-right rp-daily-th" style="'+sHead(6)+'">'+t('forecast.daily.col.last_14_days','近14天')+'</th>'
-      +'<th class="text-right rp-daily-th" style="'+sHead(7)+'">'+t('forecast.daily.col.last_30_days','近30天')+'</th>'
-      +'<th class="text-right rp-daily-th" style="'+sHead(8)+'">'+t('forecast.daily.col.avg_daily_sales','日均')+'</th>'
-      +'<th class="text-center rp-daily-th" style="'+sHead(9)+'">'+t('forecast.daily.col.trend','趋势')+'</th>'
+      +'<th class="rp-daily-th" style="'+sHead(3)+'">SKU</th>'
+      +'<th class="rp-daily-th" style="'+sHead(4)+'">'+t('forecast.daily.col.last_7_days','近7天')+'</th>'
+      +'<th class="rp-daily-th" style="'+sHead(5)+'">'+t('forecast.daily.col.last_14_days','近14天')+'</th>'
+      +'<th class="rp-daily-th" style="'+sHead(6)+'">'+t('forecast.daily.col.last_30_days','近30天')+'</th>'
+      +'<th class="rp-daily-th" style="'+sHead(7)+'">'+t('forecast.daily.col.avg_daily_sales','日均')+'</th>'
+      +'<th class="rp-daily-th" style="'+sHead(8)+'">'+t('forecast.daily.col.trend','趋势')+'</th>'
       +dateHeaders
       +'</tr>';
 
     // === 汇总行（冻结在表头下方） ===
-    var sum7=0,sum14=0,sum30=0,sumAvg=0;
+    var sum7=0,sum14=0,sum30=0,sumAvg=0,sumPrev7=0,sumPrev14=0,sumPrev30=0;
     var dateSums=dates.map(function(){return 0;});
     data.forEach(function(r){
       sum7+=(r.last_7_days||0); sum14+=(r.last_14_days||0); sum30+=(r.last_30_days||0);
+      sumPrev7+=(r.previous_7_days||0); sumPrev14+=(r.previous_14_days||0); sumPrev30+=(r.previous_30_days||0);
       sumAvg+=(r.avg_daily_sales||0);
       (r.daily_sales||[]).forEach(function(q,idx){dateSums[idx]+=q;});
     });
+    function rpDailyChangeHtml(current, previous){
+      var currentQty=Number(current)||0;
+      var previousQty=Number(previous)||0;
+      if(previousQty<=0){
+        return currentQty>0
+          ? '<div class="rp-daily-change rp-daily-change-up">↑ '+esc(t('forecast.daily.change.new','新增'))+'</div>'
+          : '<div class="rp-daily-change rp-daily-change-flat">—</div>';
+      }
+      var pct=Math.round(((currentQty-previousQty)/previousQty)*1000)/10;
+      if(pct>0) return '<div class="rp-daily-change rp-daily-change-up">↑ '+pct.toFixed(1)+'%</div>';
+      if(pct<0) return '<div class="rp-daily-change rp-daily-change-down">↓ '+Math.abs(pct).toFixed(1)+'%</div>';
+      return '<div class="rp-daily-change rp-daily-change-flat">→ 0.0%</div>';
+    }
+    function rpDailyPeriodCell(current, previous){
+      return '<div class="rp-daily-period-value">'+formatQuantityDisplay(current||0)+'</div>'+rpDailyChangeHtml(current,previous);
+    }
     var summaryDateCells=dates.map(function(d,i){
-      return '<td class="text-right rp-daily-sum-date" style="position:sticky;top:'+headerH+'px;z-index:2;background:#e8edf3;font-weight:700;font-size:11px;min-width:44px">'+(dateSums[i]>0?formatQuantityDisplay(dateSums[i]):'<span style="color:#aaa">-</span>')+'</td>';
+      return '<td class="text-center rp-daily-sum-date" style="position:sticky;top:'+headerH+'px;z-index:2;background:#e8edf3;font-weight:700;font-size:11px;min-width:44px">'+(dateSums[i]>0?formatQuantityDisplay(dateSums[i]):'<span style="color:#aaa">-</span>')+'</td>';
     }).join('');
     var summaryRow='<tr class="rp-daily-summary-row" style="background:#e8edf3">'
       +'<td style="'+sSum(0)+'" class="text-center" colspan="1"><span style="font-size:11px;font-weight:700">'+t('forecast.daily.summary.total','合计')+'</span></td>'
       +'<td style="'+sSum(1)+'"></td>'
       +'<td style="'+sSum(2)+'"></td>'
-      +'<td style="'+sSum(3)+'"></td>'
-      +'<td style="'+sSum(4)+'"><span style="font-size:10px;color:#888">'+data.length+' '+t('forecast.daily.summary.sku_unit','个SKU')+'</span></td>'
-      +'<td class="text-right" style="'+sSum(5)+'">'+formatQuantityDisplay(sum7)+'</td>'
-      +'<td class="text-right" style="'+sSum(6)+'">'+formatQuantityDisplay(sum14)+'</td>'
-      +'<td class="text-right" style="'+sSum(7)+'">'+formatQuantityDisplay(sum30)+'</td>'
-      +'<td class="text-right" style="'+sSum(8)+'">'+formatQuantityDisplay(sumAvg)+'</td>'
-      +'<td class="text-center" style="'+sSum(9)+'"></td>'
+      +'<td style="'+sSum(3)+'"><span style="font-size:10px;color:#888">'+data.length+' '+t('forecast.daily.summary.sku_unit','个SKU')+'</span></td>'
+      +'<td class="text-center" style="'+sSum(4)+'">'+rpDailyPeriodCell(sum7,sumPrev7)+'</td>'
+      +'<td class="text-center" style="'+sSum(5)+'">'+rpDailyPeriodCell(sum14,sumPrev14)+'</td>'
+      +'<td class="text-center" style="'+sSum(6)+'">'+rpDailyPeriodCell(sum30,sumPrev30)+'</td>'
+      +'<td class="text-center" style="'+sSum(7)+'">'+formatQuantityDisplay(sumAvg)+'</td>'
+      +'<td class="text-center" style="'+sSum(8)+'"></td>'
       +summaryDateCells
       +'</tr>';
 
@@ -10732,19 +10753,18 @@ async function loadRpDaily(){
         +'<td style="'+sBody(0)+'"><input type="checkbox" class="rp-ck" value="'+r.id+'" data-sku="'+esc(r.sku_code)+'"></td>'
         +'<td style="'+sBody(1)+'"><span class="badge badge-sm">'+formatSalesGroupLabel(r.sales_group)+'</span></td>'
         +'<td style="'+sBody(2)+';white-space:normal"><span class="lifecycle-tag lc-'+(r.lifecycle_status||'stable')+'">'+fmtLifecycleDyn(r.lifecycle_status)+'</span></td>'
-        +'<td class="rp-daily-cell-wrap" style="'+sBody(3)+';white-space:normal;overflow-wrap:anywhere">'+esc(r.model||'')+'</td>'
-        +'<td class="rp-daily-cell-wrap" style="'+sBody(4)+';max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:monospace;font-size:12px" title="'+esc(r.sku_code||'')+'">'+esc(r.sku_code)+'</td>'
-        +'<td class="text-right font-bold" style="'+sBody(5)+'">'+formatQuantityDisplay(r.last_7_days||0)+'</td>'
-        +'<td class="text-right" style="'+sBody(6)+'">'+formatQuantityDisplay(r.last_14_days||0)+'</td>'
-        +'<td class="text-right" style="'+sBody(7)+'">'+formatQuantityDisplay(r.last_30_days||0)+'</td>'
-        +'<td class="text-right font-bold" style="'+sBody(8)+'">'+formatQuantityDisplay(r.avg_daily_sales||0)+'</td>'
-        +'<td class="text-center" style="'+sBody(9)+'">'+trendIcon+'</td>'
+        +'<td class="rp-daily-cell-wrap" style="'+sBody(3)+';max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:monospace;font-size:12px" title="'+esc(r.sku_code||'')+'">'+esc(r.sku_code)+'</td>'
+        +'<td data-sort-value="'+(Number(r.last_7_days)||0)+'" style="'+sBody(4)+'">'+rpDailyPeriodCell(r.last_7_days,r.previous_7_days)+'</td>'
+        +'<td data-sort-value="'+(Number(r.last_14_days)||0)+'" style="'+sBody(5)+'">'+rpDailyPeriodCell(r.last_14_days,r.previous_14_days)+'</td>'
+        +'<td data-sort-value="'+(Number(r.last_30_days)||0)+'" style="'+sBody(6)+'">'+rpDailyPeriodCell(r.last_30_days,r.previous_30_days)+'</td>'
+        +'<td class="font-bold" style="'+sBody(7)+'">'+formatQuantityDisplay(r.avg_daily_sales||0)+'</td>'
+        +'<td style="'+sBody(8)+'">'+trendIcon+'</td>'
         +dailyCells
         +'</tr>';
     });
 
     var emptyFoot=!data.length
-      ? '<tr><td colspan="'+(10+dates.length)+'" style="text-align:center;padding:40px 20px;color:#999;background:#fafbfc">'+t('forecast.daily.empty','📈 当前筛选条件下暂无销量数据，请调整国家/仓库/品牌或点击"重新计算"')+'</td></tr>'
+      ? '<tr><td colspan="'+(9+dates.length)+'" style="text-align:center;padding:40px 20px;color:#999;background:#fafbfc">'+t('forecast.daily.empty','📈 当前筛选条件下暂无销量数据，请调整国家/仓库/品牌或点击"重新计算"')+'</td></tr>'
       : '';
     var html='<div class="daily-table-wrap" style="overflow:auto;max-height:70vh;position:relative">'
       +'<table class="data-table" style="white-space:nowrap;border-collapse:separate;border-spacing:0">'
@@ -21057,3 +21077,5 @@ async function bootFromSession(){
     }catch(e){showToast(e.message||String(e),'danger');if(btn){btn.disabled=false;btn.textContent='保存修改';}}
   };
 })(typeof window!=='undefined'?window:this);
+
+[executed on device: 192.168.1.44 (f352262c-52f5-430e-ad4c-451d6bb5fe3a)]
