@@ -73,7 +73,11 @@ test('date range filters operational and historical CI rows inclusively and sync
   ];
 
   context.renderUnifiedCITable(operational, historical);
-  context.renderPurchaseAmountSummary({ operational: {}, historical: {}, total: {} });
+  context.renderPurchaseAmountSummary({
+    operationalRows: operational,
+    historicalRows: historical,
+    rmb_note: 'test note'
+  });
 
   fields['ci-date-filter-from'].value = '2026-11-05';
   fields['ci-date-filter-to'].value = '2026-11-06';
@@ -83,6 +87,9 @@ test('date range filters operational and historical CI rows inclusively and sync
   assert.deepEqual(Array.from(context.lastTableArgs.historical, row => row.id), ['hist-1', 'hist-2']);
   assert.equal(context.lastSummary.operational.count, 3);
   assert.equal(context.lastSummary.historical.count, 2);
+  assert.deepEqual(Array.from(context.lastSummary.operationalRows, row => row.id), ['op-1', 'op-2', 'op-3']);
+  assert.deepEqual(Array.from(context.lastSummary.historicalRows, row => row.id), ['hist-1', 'hist-2']);
+  assert.equal(context.lastSummary.rmb_note, 'test note');
   assert.equal(context.lastSummary.total.count, 5);
   assert.deepEqual(
     Array.from(context.lastSummary.total.by_currency, item => [item.currency, item.amount]),
@@ -95,6 +102,8 @@ test('date range filters operational and historical CI rows inclusively and sync
   assert.deepEqual(Array.from(context.lastTableArgs.historical, row => row.id), ['hist-1']);
   assert.equal(context.lastSummary.operational.count, 2);
   assert.equal(context.lastSummary.total.count, 3);
+  assert.deepEqual(Array.from(context.lastSummary.operationalRows, row => row.id), ['op-1', 'op-3']);
+  assert.deepEqual(Array.from(context.lastSummary.historicalRows, row => row.id), ['hist-1']);
   assert.deepEqual(
     Array.from(context.lastSummary.total.by_currency, item => [item.currency, item.amount]),
     [['RMB', 100], ['USD', 60]]
@@ -144,7 +153,11 @@ test('clearing the range restores all currently loaded CI rows and totals', () =
     { id: 'hist-1', ci_date: '2026-11-05', currency: 'USD', gross_goods_amount: 40 }
   ];
   context.renderUnifiedCITable(operational, historical);
-  context.renderPurchaseAmountSummary({ operational: {}, historical: {}, total: {} });
+  context.renderPurchaseAmountSummary({
+    operationalRows: operational,
+    historicalRows: historical,
+    rmb_note: 'test note'
+  });
 
   fields['ci-date-filter-from'].value = '2026-11-05';
   fields['ci-date-filter-to'].value = '2026-11-05';
@@ -157,6 +170,8 @@ test('clearing the range restores all currently loaded CI rows and totals', () =
   assert.deepEqual(Array.from(context.lastTableArgs.operational, row => row.id), ['op-1', 'op-2']);
   assert.deepEqual(Array.from(context.lastTableArgs.historical, row => row.id), ['hist-1']);
   assert.equal(context.lastSummary.total.count, 3);
+  assert.deepEqual(Array.from(context.lastSummary.operationalRows, row => row.id), ['op-1', 'op-2']);
+  assert.deepEqual(Array.from(context.lastSummary.historicalRows, row => row.id), ['hist-1']);
   assert.deepEqual(
     Array.from(context.lastSummary.total.by_currency, item => [item.currency, item.amount]),
     [['RMB', 400], ['USD', 40]]

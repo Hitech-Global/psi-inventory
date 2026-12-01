@@ -149,7 +149,17 @@
         lastServerSummary = null;
         return '';
       }
-      if (summary && summary.operational && summary.historical && summary.total) {
+      // The live CI summary renderer receives raw rows in operationalRows /
+      // historicalRows. Recognize that production payload before falling back to
+      // the older pre-aggregated operational / historical / total shape.
+      if (summary && Array.isArray(summary.operationalRows) && Array.isArray(summary.historicalRows)) {
+        amountPermission = true;
+        lastServerSummary = summary;
+        latestRows = {
+          operational: summary.operationalRows.slice(),
+          historical: summary.historicalRows.slice()
+        };
+      } else if (summary && summary.operational && summary.historical && summary.total) {
         amountPermission = true;
         lastServerSummary = summary;
       }
