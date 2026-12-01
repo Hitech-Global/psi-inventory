@@ -40,7 +40,7 @@ function makeContext() {
 }
 
 test('CI list uses a compact dual-month WAC-style range calendar', () => {
-  assert.ok(index.includes('assets/ci-single-date-filter.js?v=20261201-1'));
+  assert.ok(index.includes('assets/ci-single-date-filter.js?v=20261201-2'));
   assert.ok(script.includes('ci-date-filter-panel'));
   assert.ok(script.includes('ci-date-calendar-months'));
   assert.ok(script.includes('ci-date-calendar-selection'));
@@ -48,6 +48,8 @@ test('CI list uses a compact dual-month WAC-style range calendar', () => {
   assert.ok(script.includes('data-ci-date'));
   assert.ok(script.includes('width:min(640px'));
   assert.ok(script.includes('grid-template-columns:repeat(2,minmax(0,1fr))'));
+  assert.ok(script.includes("].join('\\n')"));
+  assert.equal(script.includes("].join('\\\\n')"), false);
   assert.ok(script.includes('function selectDate(value)'));
   assert.ok(script.includes('function clearDateRange()'));
   assert.equal(script.includes('type="date"'), false);

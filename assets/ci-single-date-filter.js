@@ -375,7 +375,7 @@
       '.ci-date-calendar-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid #e5e5ea;margin-top:8px;padding-top:8px;}',
       '.ci-date-calendar-footer button{height:26px;padding:0 9px;border-radius:6px;font-size:11px;}',
       '@media(max-width:640px){.ci-date-filter-panel{left:0;right:auto;width:calc(100vw - 24px);max-height:78vh}.ci-date-calendar-months{grid-template-columns:1fr;gap:8px}.ci-date-calendar-month+.ci-date-calendar-month{border-left:0;border-top:1px solid #e5e5ea;padding:10px 5px 0}}'
-    ].join('\\n');
+    ].join('\n');
     doc.head.appendChild(style);
   }
 
