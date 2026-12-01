@@ -28,7 +28,7 @@ test('price system data reads forecast average sales and latest inventory inboun
   const api = fs.readFileSync(path.join(__dirname, '..', 'price-system-api.js'), 'utf8');
   assert.match(api, /MAX\(last_inbound_date\) AS last_inbound_date/);
   assert.match(api, /FROM replenishment_suggestions rs LEFT JOIN inventory i ON/);
-  assert.match(api, /rs\.avg_sales_period/);
+  assert.ok(api.includes("'SELECT rs.sku_code, rs.' + buildPriceSystemForecastAverageColumn(scheme.sales_channel || scheme.platform) + ' AS avg_sales_period"));
   assert.match(api, /days_since_last_inbound/);
   assert.match(api, /forecast_stats_days/);
 });
@@ -75,7 +75,7 @@ test('price system maps every online marketplace to online sales and offline sch
   for (const channel of ['Shopee', 'TikTok Shop', 'Tokopedia', 'Online', '线上渠道']) {
     const filter = buildPriceSystemSalesChannelFilter(channel);
     assert.match(filter.sql, /shop_platform LIKE '%线上%'/);
-    assert.doesNotMatch(filter.sql, /sr\\.remark/);
+    assert.ok(!filter.sql.includes('sr.remark'));
     assert.deepEqual(filter.params, []);
     assert.equal(buildPriceSystemForecastAverageColumn(channel), 'online_avg_sales_period');
     assert.equal(isOfflinePriceSystemChannel(channel), false);
