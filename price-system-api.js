@@ -2,6 +2,7 @@
 
 const { createPriceSystemQuotationSync } = require('./price-system-quotation-sync');
 const { createRedragonCiQuotationSync } = require('./redragon-ci-quotation-sync');
+const { previousEqualRange: priceSalesPreviousEqualRange } = require('./assets/rp-sales-period');
 
 const {
   BUILTIN_PRICE_VARIABLES,
@@ -125,6 +126,31 @@ function buildForecastMetricMap(rows) {
       : null;
   });
   return metrics;
+}
+
+function buildPriceSystemSalesChannelFilter(value) {
+  const raw = String(value || '').trim().toLowerCase();
+  const compact = raw.replace(/[\s_-]+/g, '');
+  if (/(offline|线下|dealer|distributor|reseller|经销|寄售)/i.test(raw)) {
+    return {
+      sql: " AND (sr.shop_platform LIKE '%线下%' OR lower(COALESCE(sr.shop_platform, '')) = 'offline')",
+      params: []
+    };
+  }
+  const onlineBase = " AND (sr.shop_platform LIKE '%线上%' OR lower(COALESCE(sr.shop_platform, '')) = 'online')";
+  if (!compact || /^(online|线上|线上渠道)$/.test(compact)) {
+    return { sql: onlineBase, params: [] };
+  }
+  let token = '';
+  if (compact.includes('shopee')) token = 'shopee';
+  else if (compact.includes('tiktok')) token = 'tiktok';
+  else if (compact.includes('tokopedia')) token = 'tokopedia';
+  else if (/^[a-z0-9]{3,}$/.test(compact)) token = compact;
+  if (!token) return { sql: onlineBase, params: [] };
+  return {
+    sql: onlineBase + " AND lower(COALESCE(sr.remark, '')) LIKE ?",
+    params: ['%' + token + '%']
+  };
 }
 
 function normalizePriceCurrencyCode(value) {
@@ -604,7 +630,8 @@ function createPriceSystemWacSync(deps) {
 function registerPriceSystemRoutes(app, deps) {
   const {
     query, queryOne, run, transaction, genId,
-    requireApiPermission, asyncHandler, needsDataScopeFilter, resolveInventoryCurrencyRates, fetchImpl
+    requireApiPermission, asyncHandler, needsDataScopeFilter, resolveInventoryCurrencyRates, fetchImpl,
+    buildSalesDataScopeFilter, salesOrderDateExpr
   } = deps;
   function requirePricePermissions(write) {
     return (req, res, next) => {
@@ -1470,6 +1497,74 @@ function registerPriceSystemRoutes(app, deps) {
     catch (e) { res.status(500).json({ error: e.message || '读取价格数据失败' }); }
   }));
 
+  // Selected-period sales for the current country/brand/channel scheme.
+  // The comparison window is the immediately preceding equal-length period.
+  // This is read-only display data and does not affect pricing or replenishment formulas.
+  app.get('/api/price-system/schemes/:id/sales-period', canRead, asyncHandler((req, res) => {
+    const scheme = getSchemeOrNull(req.params.id);
+    if (!schemeAccess(req, res, scheme)) return;
+    const start = String(req.query.start || '');
+    const end = String(req.query.end || '');
+    const previous = priceSalesPreviousEqualRange(start, end);
+    if (!previous) {
+      return res.status(400).json({ error: 'start and end must be valid YYYY-MM-DD dates with start <= end' });
+    }
+    if (typeof buildSalesDataScopeFilter !== 'function' || typeof salesOrderDateExpr !== 'function') {
+      return res.status(500).json({ error: '价格体系销量统计依赖不可用' });
+    }
+
+    const skuCodes = query('SELECT sku_code FROM skus WHERE brand = ? ORDER BY sku_code', [scheme.brand]).rows
+      .map(row => String(row.sku_code || '').trim()).filter(Boolean);
+    const data = {};
+    if (!skuCodes.length) {
+      res.set('Cache-Control', 'private, no-store');
+      return res.json({
+        success: true,
+        range: { start, end, previous_start: previous.start, previous_end: previous.end, days: previous.days },
+        data
+      });
+    }
+
+    const salesDate = salesOrderDateExpr('sr.order_date');
+    const channelFilter = buildPriceSystemSalesChannelFilter(scheme.sales_channel || scheme.platform);
+    const shopName = String(scheme.shop_name || '').trim();
+    const shopFilterSql = shopName ? " AND lower(COALESCE(sr.remark, '')) LIKE ?" : '';
+    const shopFilterParams = shopName ? ['%店铺=' + shopName.toLowerCase() + '%'] : [];
+    const salesScopeFilter = buildSalesDataScopeFilter(req, 'sr');
+    for (let offset = 0; offset < skuCodes.length; offset += 400) {
+      const chunk = skuCodes.slice(offset, offset + 400);
+      const salesRows = query(
+        `SELECT sr.sku_code,
+                COALESCE(sr.country, '') AS country,
+                COALESCE(SUM(CASE WHEN ${salesDate} >= ? AND ${salesDate} <= ? THEN sr.quantity ELSE 0 END), 0) AS current_qty,
+                COALESCE(SUM(CASE WHEN ${salesDate} >= ? AND ${salesDate} <= ? THEN sr.quantity ELSE 0 END), 0) AS previous_qty
+         FROM sales_records sr
+         WHERE sr.sku_code IN (${chunk.map(() => '?').join(',')})
+           AND ${salesDate} >= ? AND ${salesDate} <= ?
+           AND sr.is_valid_order = 1
+           AND COALESCE(sr.country, '') = ?${channelFilter.sql}${shopFilterSql}${salesScopeFilter.sql}
+         GROUP BY sr.sku_code, COALESCE(sr.country, '')`,
+        [start, end, previous.start, previous.end]
+          .concat(chunk, [previous.start, end, scheme.country])
+          .concat(channelFilter.params, shopFilterParams, salesScopeFilter.params)
+      ).rows;
+      salesRows.forEach(row => {
+        const key = String(row.sku_code || '').trim() + '|' + String(row.country || '');
+        data[key] = {
+          current_qty: Number(row.current_qty) || 0,
+          previous_qty: Number(row.previous_qty) || 0
+        };
+      });
+    }
+
+    res.set('Cache-Control', 'private, no-store');
+    return res.json({
+      success: true,
+      range: { start, end, previous_start: previous.start, previous_end: previous.end, days: previous.days },
+      data
+    });
+  }));
+
   app.post('/api/price-system/schemes/:id/landing-cost/sync-wac', canWrite, canViewWac, asyncHandler((req, res) => {
     const scheme = getSchemeOrNull(req.params.id);
     if (!schemeAccess(req, res, scheme)) return;
@@ -1548,7 +1643,7 @@ function registerPriceSystemRoutes(app, deps) {
     let freezeFieldKey = String(scheme.freeze_field_key || '__sku').trim() || '__sku';
     if (Object.prototype.hasOwnProperty.call(body, 'freeze_field_key')) {
       freezeFieldKey = String(body.freeze_field_key == null ? '' : body.freeze_field_key).trim();
-      const builtInKeys = new Set(['none', '__category', '__sku', '__forecast_avg_sales', '__stock_qty', '__available_turnover']);
+      const builtInKeys = new Set(['none', '__category', '__sku', '__sales_period', '__sales_contribution', '__forecast_avg_sales', '__stock_qty', '__available_turnover']);
       if (!builtInKeys.has(freezeFieldKey)) {
         const field = queryOne('SELECT id FROM price_system_fields WHERE scheme_id = ? AND field_key = ? AND is_active = 1', [scheme.id, freezeFieldKey]);
         if (!field) return res.status(400).json({ error: '冻结列字段不存在或已停用' });
@@ -2199,4 +2294,4 @@ function registerPriceSystemRoutes(app, deps) {
   }));
 }
 
-module.exports = { registerPriceSystemRoutes, createPriceSystemWacSync, parseCategories, isCategoryApplicable, primaryCategoryMapForSkus, remapFieldCategorySettings, buildCopiedFieldRows, buildPriceSystemReferenceLookup, deletePriceSystemSchemeRecords, buildForecastMetricMap, buildPriceSystemVersionDiff, calculateLiveExchangeRate, summarizeFormulaExchangeRates };
+module.exports = { registerPriceSystemRoutes, createPriceSystemWacSync, parseCategories, isCategoryApplicable, primaryCategoryMapForSkus, remapFieldCategorySettings, buildCopiedFieldRows, buildPriceSystemReferenceLookup, deletePriceSystemSchemeRecords, buildForecastMetricMap, buildPriceSystemSalesChannelFilter, buildPriceSystemVersionDiff, calculateLiveExchangeRate, summarizeFormulaExchangeRates };

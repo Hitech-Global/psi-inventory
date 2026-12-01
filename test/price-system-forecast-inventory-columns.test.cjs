@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { buildForecastMetricMap } = require('../price-system-api');
+const { buildForecastMetricMap, buildPriceSystemSalesChannelFilter } = require('../price-system-api');
 
 test('total forecast metrics aggregate live available stock and keep the monthly average per SKU', () => {
   const metrics = buildForecastMetricMap([
@@ -35,7 +35,15 @@ test('price system data reads forecast average sales and latest inventory inboun
 
 test('price system places forecast average before stock and available turnover after stock', () => {
   const ui = fs.readFileSync(path.join(__dirname, '..', 'assets', 'price-system.js'), 'utf8');
-  assert.match(ui, /tr\('category'\).*tr\('sku'\).*forecastAverageLabel\(\).*tr\('stock'\).*tr\('availableTurnover'\)/s);
+  assert.match(ui, /tr\('category'\).*tr\('sku'\).*psSalesPeriodHeaderHtml\(\).*tr\('salesContribution'\).*forecastAverageLabel\(\).*tr\('stock'\).*tr\('availableTurnover'\)/s);
+  assert.match(ui, /data-ps-sales-period/);
+  assert.match(ui, /data-ps-sales-contribution/);
+  assert.match(ui, /mountCIDateRangePicker/);
+  assert.match(ui, /psApplySalesPeriodRange/);
+  assert.match(ui, /PS_SALES_PERIOD_STORAGE_KEY='ps_sales_period_range'/);
+  assert.doesNotMatch(ui, /_rpSalesPeriodRange/);
+  assert.match(ui, /__sales_period/);
+  assert.match(ui, /__sales_contribution/);
   assert.match(ui, /class="ps-stock-meta"/);
   assert.match(ui, /r\.forecast_avg_sales/);
   assert.match(ui, /r\.available_turnover/);
@@ -45,6 +53,33 @@ test('price system places forecast average before stock and available turnover a
 
 test('Excel export includes the new forecast and stock-age columns', () => {
   const ui = fs.readFileSync(path.join(__dirname, '..', 'assets', 'price-system.js'), 'utf8');
-  assert.match(ui, /forecastAverageLabel\(\),tr\('daysSinceInboundHeader'\),tr\('availableTurnover'\)/);
-  assert.match(ui, /c:6\+index/);
+  assert.match(ui, /tr\('salesPeriod'\).*tr\('salesContribution'\).*forecastAverageLabel\(\).*tr\('daysSinceInboundHeader'\)/);
+  assert.match(ui, /c:8\+index/);
+});
+
+
+test('price system sales period is scoped to the selected scheme and compares equal-length periods', () => {
+  const api = fs.readFileSync(path.join(__dirname, '..', 'price-system-api.js'), 'utf8');
+  const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  assert.ok(api.includes("app.get('/api/price-system/schemes/:id/sales-period'"));
+  assert.ok(api.includes('priceSalesPreviousEqualRange(start, end)'));
+  assert.ok(api.includes("buildSalesDataScopeFilter(req, 'sr')"));
+  assert.ok(api.includes('sr.is_valid_order = 1'));
+  assert.ok(api.includes("COALESCE(sr.country, '') = ?"));
+  assert.ok(api.includes('const shopFilterSql = shopName ?'));
+  assert.ok(server.includes('buildSalesDataScopeFilter, salesOrderDateExpr'));
+});
+
+test('price system maps online marketplace schemes and offline schemes to their sales records', () => {
+  const shopee = buildPriceSystemSalesChannelFilter('Shopee');
+  assert.match(shopee.sql, /shop_platform LIKE '%线上%'/);
+  assert.ok(shopee.sql.includes('sr.remark'));
+  assert.deepEqual(shopee.params, ['%shopee%']);
+
+  const tiktok = buildPriceSystemSalesChannelFilter('TikTok Shop');
+  assert.deepEqual(tiktok.params, ['%tiktok%']);
+
+  const offline = buildPriceSystemSalesChannelFilter('Offline Dealer');
+  assert.match(offline.sql, /shop_platform LIKE '%线下%'/);
+  assert.deepEqual(offline.params, []);
 });
