@@ -98,7 +98,22 @@ const { FeishuAuthRepository, hashToken } = require('../src/feishu-auth');
     ]) {
       assert(tiktokNames.has(expected), `missing table ${expected}`);
     }
-    assert.strictEqual(tiktokNames.size, 9, 'TikTok schema must expose exactly 9 tiktok_* tables');
+    // 同样从 schema 里数，不写死。
+    const declaredTiktok = new Set();
+    for (const name of schemaFiles) {
+      const text = fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
+      for (const match of text.matchAll(/CREATE TABLE IF NOT EXISTS (tiktok_\w+)/g)) {
+        declaredTiktok.add(match[1]);
+      }
+    }
+    assert.strictEqual(
+      tiktokNames.size, declaredTiktok.size,
+      `TikTok schema must expose every tiktok_* table the schema declares: `
+      + `declared ${declaredTiktok.size}, built ${tiktokNames.size}`,
+    );
+    for (const name of declaredTiktok) {
+      assert(tiktokNames.has(name), `TikTok table declared in schema but not built: ${name}`);
+    }
 
     // TikTok 凭据表的列约束：cipher 与 shop_id 成对存在，且分区键完整
     const tiktokTokenColumns = await pool.query(
