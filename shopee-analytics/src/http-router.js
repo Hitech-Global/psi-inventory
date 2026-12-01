@@ -1,5 +1,6 @@
 'use strict';
 
+const { countryName } = require('./country-names');
 const express = require('express');
 const { analyzeCampaignWindow } = require('./analysis-service');
 const { buildShopeeSeaEventCalendar, toEventDateSet } = require('./event-calendar');
@@ -351,7 +352,7 @@ function createShopeeAnalyticsRouter({
       }
       const countries = Array.from(new Map(shops.map(shop => [
         shop.countryCode,
-        { code: shop.countryCode, name: shop.countryName || shop.countryCode },
+        { code: shop.countryCode, name: countryName(shop.countryCode, shop.countryName) },
       ])).values()).sort((a, b) => String(a.code || '').localeCompare(String(b.code || '')));
       const brands = Array.from(new Map(shops.map(shop => [
         shop.brandCode,

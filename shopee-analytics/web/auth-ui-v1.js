@@ -110,7 +110,8 @@
     const selectedSet = new Set((selected || []).map(Number));
     const groups = new Map();
     for (const shop of state.shops) {
-      const key = `${shop.countryName || shop.countryCode || 'Other'} · ${shop.brandName || shop.brandCode || 'Other'}`;
+      const country = window.CountryNames ? window.CountryNames.countryLabel(shop.countryCode, shop.countryName) : (shop.countryName || shop.countryCode || 'Other');
+      const key = `${country} · ${shop.brandName || shop.brandCode || 'Other'}`;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(shop);
     }
