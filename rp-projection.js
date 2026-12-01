@@ -61,6 +61,28 @@ function slimReplenishmentRow(row) {
   return out;
 }
 
+// 日期运算统一按 UTC 的 YYYY-MM-DD 处理，避免服务器时区/DST 影响环比边界。
+function shiftYmdDate(dateValue, offsetDays) {
+  const date = new Date(String(dateValue || '') + 'T00:00:00Z');
+  if (!Number.isFinite(date.getTime())) return null;
+  date.setUTCDate(date.getUTCDate() + (Number(offsetDays) || 0));
+  return date.toISOString().slice(0, 10);
+}
+
+// 从 endDate 向前汇总 days 天；offsetDays=0 为当前周期，offsetDays=days 为前一等长周期。
+function sumDailySalesWindow(dailyMap, endDate, days, offsetDays = 0) {
+  const count = Math.max(0, Math.floor(Number(days) || 0));
+  const offset = Math.max(0, Math.floor(Number(offsetDays) || 0));
+  let total = 0;
+  for (let i = 0; i < count; i++) {
+    const date = shiftYmdDate(endDate, -(offset + i));
+    if (!date) return 0;
+    const qty = Number(dailyMap && dailyMap[date]);
+    if (Number.isFinite(qty)) total += qty;
+  }
+  return total;
+}
+
 /**
  * daily-sales 接口行投影：显式白名单，仅返回 daily 视图真实需要的字段。
  * 彻底替代原 `return { ...sku, daily_sales, ... }` 全字段 spread。
@@ -71,9 +93,10 @@ function slimReplenishmentRow(row) {
  * @param {number} last30 近30天合计
  * @param {number} avg 日均销量
  * @param {string} trend 趋势 'up'|'down'|'flat'
+ * @param {Object} previousPeriods 前一等长周期销量（仅用于展示环比）
  * @returns {Object}
  */
-function projectDailySalesRow(sku, daily, last7, last14, last30, avg, trend) {
+function projectDailySalesRow(sku, daily, last7, last14, last30, avg, trend, previousPeriods = {}) {
   return {
     id: sku.id,
     sku_code: sku.sku_code,
@@ -84,9 +107,20 @@ function projectDailySalesRow(sku, daily, last7, last14, last30, avg, trend) {
     last_7_days: last7,
     last_14_days: last14,
     last_30_days: last30,
+    previous_7_days: Number(previousPeriods.previous_7_days) || 0,
+    previous_14_days: Number(previousPeriods.previous_14_days) || 0,
+    previous_30_days: Number(previousPeriods.previous_30_days) || 0,
     avg_daily_sales: avg,
     trend
   };
 }
 
-module.exports = { RP_UNUSED_RESPONSE_FIELDS, slimReplenishmentRow, projectDailySalesRow };
+module.exports = {
+  RP_UNUSED_RESPONSE_FIELDS,
+  slimReplenishmentRow,
+  projectDailySalesRow,
+  shiftYmdDate,
+  sumDailySalesWindow
+};
+
+[executed on device: 192.168.1.44 (f352262c-52f5-430e-ad4c-451d6bb5fe3a)]
