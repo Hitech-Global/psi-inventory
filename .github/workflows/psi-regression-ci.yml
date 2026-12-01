@@ -93,6 +93,7 @@ on:
       - 'assets/supplier-doc-import-parser.js'
       - 'test/pl-smart-import.test.cjs'
       - 'test/supplier-doc-import-parser.test.cjs'
+      - '.github/workflows/psi-regression-ci.yml'
       - 'assets/zhisu-inventory-import.js'
       - 'test/zhisu-inventory-import.test.cjs'
       - 'test/inventory-import-precheck.test.cjs'
@@ -434,5 +435,7 @@ jobs:
         run: node test/ci-logistics-quotation-permissions.test.cjs
       - name: Test CI amount permission and shared freight display
         run: node test/ci-amount-permission.test.cjs
+
+[executed on device: 192.168.1.44 (f352262c-52f5-430e-ad4c-451d6bb5fe3a)]
 
 [executed on device: 192.168.1.44 (f352262c-52f5-430e-ad4c-451d6bb5fe3a)]
