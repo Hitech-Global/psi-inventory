@@ -227,7 +227,7 @@
       if (!actionCell || actionCell.querySelector('[data-ci-inbound-export]')) return;
       const button = '<button type="button" class="action-btn ci-inbound-export-btn" ' +
         'data-ci-inbound-export="' + escapeAttribute(ci.id) + '" ' +
-        'title="导出至速仓入库单">导出入库单</button>';
+        'title="导出前请确保关联PL已填写每个SKU的箱数和每箱数量">导出入库单</button>';
       const editButton = Array.from(actionCell.querySelectorAll('button'))
         .find(node => String(node.getAttribute('onclick') || '').includes('editCI('));
       const anchorButton = editButton || actionCell.querySelector('button');
@@ -252,7 +252,7 @@
     if (excelJsPromise) return excelJsPromise;
     excelJsPromise = new Promise((resolve, reject) => {
       const script = root.document.createElement('script');
-      script.src = '/node_modules/exceljs/dist/exceljs.min.js';
+      script.src = '/node_modules/exceljs/dist/exceljs.min.js?v=4.4.0';
       script.onload = () => root.ExcelJS && root.ExcelJS.Workbook
         ? resolve(root.ExcelJS)
         : reject(new Error('ExcelJS加载失败'));
