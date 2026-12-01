@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { buildForecastMetricMap, buildPriceSystemSalesChannelFilter } = require('../price-system-api');
+const { buildForecastMetricMap, isOfflinePriceSystemChannel, buildPriceSystemForecastAverageColumn, buildPriceSystemSalesChannelFilter } = require('../price-system-api');
 
 test('total forecast metrics aggregate live available stock and keep the monthly average per SKU', () => {
   const metrics = buildForecastMetricMap([
@@ -28,7 +28,7 @@ test('price system data reads forecast average sales and latest inventory inboun
   const api = fs.readFileSync(path.join(__dirname, '..', 'price-system-api.js'), 'utf8');
   assert.match(api, /MAX\(last_inbound_date\) AS last_inbound_date/);
   assert.match(api, /FROM replenishment_suggestions rs LEFT JOIN inventory i ON/);
-  assert.match(api, /rs\.avg_sales_period/);
+  assert.ok(api.includes("'SELECT rs.sku_code, rs.' + buildPriceSystemForecastAverageColumn(scheme.sales_channel || scheme.platform) + ' AS avg_sales_period"));
   assert.match(api, /days_since_last_inbound/);
   assert.match(api, /forecast_stats_days/);
 });
@@ -71,18 +71,23 @@ test('price system sales period is scoped to the selected scheme and compares eq
   assert.ok(server.includes('buildSalesDataScopeFilter, salesOrderDateExpr'));
 });
 
-test('price system maps online marketplace schemes and offline schemes to their sales records', () => {
-  const shopee = buildPriceSystemSalesChannelFilter('Shopee');
-  assert.match(shopee.sql, /shop_platform LIKE '%线上%'/);
-  assert.ok(shopee.sql.includes('sr.remark'));
-  assert.deepEqual(shopee.params, ['%shopee%']);
+test('price system maps every online marketplace to online sales and offline schemes to offline sales', () => {
+  for (const channel of ['Shopee', 'TikTok Shop', 'Tokopedia', 'Online', '线上渠道']) {
+    const filter = buildPriceSystemSalesChannelFilter(channel);
+    assert.match(filter.sql, /shop_platform LIKE '%线上%'/);
+    assert.ok(!filter.sql.includes('sr.remark'));
+    assert.deepEqual(filter.params, []);
+    assert.equal(buildPriceSystemForecastAverageColumn(channel), 'online_avg_sales_period');
+    assert.equal(isOfflinePriceSystemChannel(channel), false);
+  }
 
-  const tiktok = buildPriceSystemSalesChannelFilter('TikTok Shop');
-  assert.deepEqual(tiktok.params, ['%tiktok%']);
-
-  const offline = buildPriceSystemSalesChannelFilter('Offline Dealer');
-  assert.match(offline.sql, /shop_platform LIKE '%线下%'/);
-  assert.deepEqual(offline.params, []);
+  for (const channel of ['Offline', 'Offline Dealer', '线下经销', 'Distributor']) {
+    const filter = buildPriceSystemSalesChannelFilter(channel);
+    assert.match(filter.sql, /shop_platform LIKE '%线下%'/);
+    assert.deepEqual(filter.params, []);
+    assert.equal(buildPriceSystemForecastAverageColumn(channel), 'offline_avg_sales_period');
+    assert.equal(isOfflinePriceSystemChannel(channel), true);
+  }
 });
 
 
