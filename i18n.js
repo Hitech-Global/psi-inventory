@@ -5532,5 +5532,3 @@ I18N.dict.zh["user.external.pending"]="您的外部账号已注册，等待管�
   I18N.dict.zh["ci.domestic.full"]="整单"; I18N.dict.en["ci.domestic.full"]="Full"; I18N.dict.id["ci.domestic.full"]="Penuh";
 
 })();
-
-[executed on device: 192.168.1.44 (f352262c-52f5-430e-ad4c-451d6bb5fe3a)]
