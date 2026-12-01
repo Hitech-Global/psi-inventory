@@ -57,18 +57,18 @@ test('Excel export includes the new forecast and stock-age columns', () => {
 test('price system sales period is scoped to the selected scheme and compares equal-length periods', () => {
   const api = fs.readFileSync(path.join(__dirname, '..', 'price-system-api.js'), 'utf8');
   const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
-  assert.match(api, /app\\.get\\('\\/api\\/price-system\\/schemes\\/:id\\/sales-period'/);
-  assert.match(api, /priceSalesPreviousEqualRange\\(start, end\\)/);
-  assert.match(api, /buildSalesDataScopeFilter\\(req, 'sr'\\)/);
-  assert.match(api, /sr\\.is_valid_order = 1/);
-  assert.match(api, /COALESCE\\(sr\\.country, ''\\) = \\?/);
-  assert.match(server, /buildSalesDataScopeFilter, salesOrderDateExpr/);
+  assert.ok(api.includes("app.get('/api/price-system/schemes/:id/sales-period'"));
+  assert.ok(api.includes('priceSalesPreviousEqualRange(start, end)'));
+  assert.ok(api.includes("buildSalesDataScopeFilter(req, 'sr')"));
+  assert.ok(api.includes('sr.is_valid_order = 1'));
+  assert.ok(api.includes("COALESCE(sr.country, '') = ?"));
+  assert.ok(server.includes('buildSalesDataScopeFilter, salesOrderDateExpr'));
 });
 
 test('price system maps online marketplace schemes and offline schemes to their sales records', () => {
   const shopee = buildPriceSystemSalesChannelFilter('Shopee');
   assert.match(shopee.sql, /shop_platform LIKE '%线上%'/);
-  assert.match(shopee.sql, /sr\\.remark/);
+  assert.ok(shopee.sql.includes('sr.remark'));
   assert.deepEqual(shopee.params, ['%shopee%']);
 
   const tiktok = buildPriceSystemSalesChannelFilter('TikTok Shop');
