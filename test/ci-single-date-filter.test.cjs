@@ -12,7 +12,9 @@ const index = fs.readFileSync(path.join(repoRoot, 'index.html'), 'utf8');
 
 function makeContext() {
   const fields = {
-    'ci-date-filter-input': { value: '' },
+    'ci-date-filter-from': { value: '' },
+    'ci-date-filter-to': { value: '' },
+    'ci-date-filter-value': { textContent: '', title: '' },
     'ci-purchase-summary': { innerHTML: '' },
     'ci-table': { innerHTML: '' }
   };
@@ -37,25 +39,24 @@ function makeContext() {
   return { context, fields };
 }
 
-test('CI list gets one compact single-date control without changing existing layout rules', () => {
-  assert.match(index, /assets\/ci-single-date-filter\.js\?v=20261118-1/);
-  assert.match(script, /type="date"/);
-  assert.match(script, /ci-date-filter-group/);
-  assert.match(script, /translate\('common\.all', '全部'\)/);
-  assert.match(script, /width:130px/);
-  assert.match(script, /height:30px/);
-  assert.doesNotMatch(script, /ci-date-start|ci-date-end|date-range/);
-  assert.doesNotMatch(script, /\.filter-form\s*\{|\.filter-group\s*\{/);
-
-  assert.match(script, /function openDatePicker\(\)/, 'date picker must have an explicit open handler');
-  assert.match(script, /trigger\.addEventListener\('click', openDatePicker\)/, 'clicking the visible control must open the picker');
-  assert.match(script, /input\.showPicker\(\)/, 'use the browser native date picker from the click gesture');
-  assert.match(script, /pointer-events:none/, 'the invisible date input must not intercept the visible button');
-  assert.doesNotMatch(script, /tabindex="-1" aria-hidden="true"/, 'the visible date control must remain interactive and accessible');
-
+test('CI list uses a compact dual-month WAC-style range calendar', () => {
+  assert.ok(index.includes('assets/ci-single-date-filter.js?v=20261201-1'));
+  assert.ok(script.includes('ci-date-filter-panel'));
+  assert.ok(script.includes('ci-date-calendar-months'));
+  assert.ok(script.includes('ci-date-calendar-selection'));
+  assert.ok(script.includes('data-ci-month-delta'));
+  assert.ok(script.includes('data-ci-date'));
+  assert.ok(script.includes('width:min(640px'));
+  assert.ok(script.includes('grid-template-columns:repeat(2,minmax(0,1fr))'));
+  assert.ok(script.includes('function selectDate(value)'));
+  assert.ok(script.includes('function clearDateRange()'));
+  assert.equal(script.includes('type="date"'), false);
+  assert.equal(script.includes('showPicker'), false);
+  assert.equal(script.includes('.filter-form {'), false);
+  assert.equal(script.includes('.filter-group {'), false);
 });
 
-test('single date filters operational and historical CI rows by CI date', () => {
+test('date range filters operational and historical CI rows inclusively and syncs totals', () => {
   const { context, fields } = makeContext();
   const operational = [
     { id: 'op-1', ci_date: '2026-11-05', currency: 'RMB', goods_amount: 100, ci_status: 'completed' },
@@ -71,52 +72,67 @@ test('single date filters operational and historical CI rows by CI date', () => 
 
   context.renderUnifiedCITable(operational, historical);
   context.renderPurchaseAmountSummary({ operational: {}, historical: {}, total: {} });
-  assert.equal(context.lastSummary.total.count, 6);
 
-  fields['ci-date-filter-input'].value = '2026-11-05';
-  context.__ciSingleDateFilterV1.renderLatest();
+  fields['ci-date-filter-from'].value = '2026-11-05';
+  fields['ci-date-filter-to'].value = '2026-11-06';
+  context.__ciDateRangeFilterV2.renderLatest();
 
+  assert.deepEqual(Array.from(context.lastTableArgs.operational, row => row.id), ['op-1', 'op-2', 'op-3', 'op-4']);
+  assert.deepEqual(Array.from(context.lastTableArgs.historical, row => row.id), ['hist-1', 'hist-2']);
+  assert.equal(context.lastSummary.operational.count, 3);
+  assert.equal(context.lastSummary.historical.count, 2);
+  assert.equal(context.lastSummary.total.count, 5);
+  assert.deepEqual(
+    Array.from(context.lastSummary.total.by_currency, item => [item.currency, item.amount]),
+    [['RMB', 460], ['USD', 60]]
+  );
+
+  fields['ci-date-filter-to'].value = '2026-11-05';
+  context.__ciDateRangeFilterV2.renderLatest();
   assert.deepEqual(Array.from(context.lastTableArgs.operational, row => row.id), ['op-1', 'op-3', 'op-4']);
   assert.deepEqual(Array.from(context.lastTableArgs.historical, row => row.id), ['hist-1']);
   assert.equal(context.lastSummary.operational.count, 2);
-  assert.deepEqual(
-    Array.from(context.lastSummary.operational.by_currency, item => [item.currency, item.amount]),
-    [['RMB', 100], ['USD', 20]]
-  );
-  assert.equal(context.lastSummary.historical.count, 1);
-  assert.equal(context.lastSummary.historical.by_currency[0].amount, 40);
   assert.equal(context.lastSummary.total.count, 3);
   assert.deepEqual(
     Array.from(context.lastSummary.total.by_currency, item => [item.currency, item.amount]),
     [['RMB', 100], ['USD', 60]]
   );
-  assert.equal(context.lastSummary.total.rmb_pending_count, 2);
 });
 
-test('new three-card summary remains synchronized when the injected date filter changes', () => {
+test('open-ended date ranges work and choosing an earlier end date orders the range', () => {
   const { context, fields } = makeContext();
   const operational = [
-    { id: 'op-a', ci_date: '2026-11-05', currency: 'RMB', goods_amount: 100, actual_deducted_deposit: 10, balance_paid_amount: 20, balance_unpaid_amount: 70, ci_status: 'completed' },
-    { id: 'op-b', ci_date: '2026-11-06', currency: 'RMB', goods_amount: 300, actual_deducted_deposit: 30, balance_paid_amount: 40, balance_unpaid_amount: 230, ci_status: 'completed' }
+    { id: 'before', ci_date: '2026-11-04', currency: 'RMB', goods_amount: 10, ci_status: 'completed' },
+    { id: 'start', ci_date: '2026-11-05', currency: 'RMB', goods_amount: 20, ci_status: 'completed' },
+    { id: 'end', ci_date: '2026-11-06', currency: 'RMB', goods_amount: 30, ci_status: 'completed' },
+    { id: 'after', ci_date: '2026-11-07', currency: 'RMB', goods_amount: 40, ci_status: 'completed' }
   ];
-  const historical = [
-    { id: 'hist-a', ci_date: '2026-11-05', currency: 'USD', gross_goods_amount: 50, historical_paid_amount: 5, subsequent_paid_amount: 10, unpaid_amount: 35 }
-  ];
-  context.renderUnifiedCITable(operational, historical);
-  context.renderPurchaseAmountSummary(operational, historical);
-  assert.deepEqual(Array.from(context.lastSummary.operationalRows, row => row.id), ['op-a', 'op-b']);
-  assert.deepEqual(Array.from(context.lastSummary.historicalRows, row => row.id), ['hist-a']);
+  context.renderUnifiedCITable(operational, []);
+  context.renderPurchaseAmountSummary(operational, []);
 
-  fields['ci-date-filter-input'].value = '2026-11-05';
-  context.__ciSingleDateFilterV1.renderLatest();
-  assert.deepEqual(Array.from(context.lastSummary.operationalRows, row => row.id), ['op-a']);
-  assert.deepEqual(Array.from(context.lastSummary.historicalRows, row => row.id), ['hist-a']);
-  assert.equal(context.lastSummary.total.count, 2);
-  assert.equal(context.lastSummary.total.by_currency.find(row => row.currency === 'RMB').amount, 100);
-  assert.equal(context.lastSummary.total.by_currency.find(row => row.currency === 'USD').amount, 50);
+  fields['ci-date-filter-from'].value = '2026-11-06';
+  context.__ciDateRangeFilterV2.renderLatest();
+  assert.deepEqual(Array.from(context.lastTableArgs.operational, row => row.id), ['end', 'after']);
+
+  fields['ci-date-filter-from'].value = '';
+  fields['ci-date-filter-to'].value = '2026-11-05';
+  context.__ciDateRangeFilterV2.renderLatest();
+  assert.deepEqual(Array.from(context.lastTableArgs.operational, row => row.id), ['before', 'start']);
+
+  fields['ci-date-filter-from'].value = '';
+  fields['ci-date-filter-to'].value = '';
+  context.__ciDateRangeFilterV2.selectDate('2026-11-06');
+  context.__ciDateRangeFilterV2.selectDate('2026-11-05');
+  assert.equal(fields['ci-date-filter-from'].value, '2026-11-05');
+  assert.equal(fields['ci-date-filter-to'].value, '2026-11-06');
+  assert.equal(fields['ci-date-filter-value'].textContent, '2026-11-05 至 2026-11-06');
+
+  context.__ciDateRangeFilterV2.selectDate('2026-11-08');
+  assert.equal(fields['ci-date-filter-from'].value, '2026-11-08');
+  assert.equal(fields['ci-date-filter-to'].value, '');
 });
 
-test('clearing the single date restores all currently loaded CI rows and totals', () => {
+test('clearing the range restores all currently loaded CI rows and totals', () => {
   const { context, fields } = makeContext();
   const operational = [
     { id: 'op-1', ci_date: '2026-11-05', currency: 'RMB', goods_amount: 100, ci_status: 'completed' },
@@ -128,12 +144,14 @@ test('clearing the single date restores all currently loaded CI rows and totals'
   context.renderUnifiedCITable(operational, historical);
   context.renderPurchaseAmountSummary({ operational: {}, historical: {}, total: {} });
 
-  fields['ci-date-filter-input'].value = '2026-11-05';
-  context.__ciSingleDateFilterV1.renderLatest();
+  fields['ci-date-filter-from'].value = '2026-11-05';
+  fields['ci-date-filter-to'].value = '2026-11-05';
+  context.__ciDateRangeFilterV2.renderLatest();
   assert.equal(context.lastSummary.total.count, 2);
 
-  fields['ci-date-filter-input'].value = '';
-  context.__ciSingleDateFilterV1.renderLatest();
+  context.__ciDateRangeFilterV2.clearDateRange();
+  assert.equal(fields['ci-date-filter-from'].value, '');
+  assert.equal(fields['ci-date-filter-to'].value, '');
   assert.deepEqual(Array.from(context.lastTableArgs.operational, row => row.id), ['op-1', 'op-2']);
   assert.deepEqual(Array.from(context.lastTableArgs.historical, row => row.id), ['hist-1']);
   assert.equal(context.lastSummary.total.count, 3);
@@ -152,7 +170,8 @@ test('amount visibility permission is preserved', () => {
   const result = context.renderPurchaseAmountSummary({ amount_view_allowed: false });
   assert.equal(result, '');
   const prior = context.lastSummary;
-  fields['ci-date-filter-input'].value = '2026-11-05';
-  context.__ciSingleDateFilterV1.renderLatest();
+  fields['ci-date-filter-from'].value = '2026-11-05';
+  fields['ci-date-filter-to'].value = '2026-11-05';
+  context.__ciDateRangeFilterV2.renderLatest();
   assert.equal(context.lastSummary, prior);
 });

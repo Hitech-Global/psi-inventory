@@ -6,7 +6,7 @@
 (function (global) {
   'use strict';
 
-  if (!global || global.__ciSingleDateFilterV1) return;
+  if (!global || global.__ciDateRangeFilterV2) return;
 
   var doc = global.document;
   var originalTableRenderer = global.renderUnifiedCITable;
@@ -16,11 +16,15 @@
   var amountPermission = null;
   var lastServerSummary = null;
   var currentForm = null;
-  var STYLE_ID = 'ci-single-date-filter-style';
+  var STYLE_ID = 'ci-date-range-filter-style';
 
-  function selectedDate() {
-    var input = doc && doc.getElementById('ci-date-filter-input');
-    return input ? String(input.value || '').trim() : '';
+  function selectedRange() {
+    var fromInput = doc && doc.getElementById('ci-date-filter-from');
+    var toInput = doc && doc.getElementById('ci-date-filter-to');
+    return {
+      from: fromInput ? String(fromInput.value || '').trim() : '',
+      to: toInput ? String(toInput.value || '').trim() : ''
+    };
   }
 
   function rowDate(row) {
@@ -30,11 +34,15 @@
   }
 
   function filterRows(rows) {
-    var date = selectedDate();
+    var range = selectedRange();
     var source = Array.isArray(rows) ? rows : [];
-    if (!date) return source.slice();
+    if (!range.from && !range.to) return source.slice();
     return source.filter(function (row) {
-      return rowDate(row) === date;
+      var date = rowDate(row);
+      if (!date) return false;
+      if (range.from && date < range.from) return false;
+      if (range.to && date > range.to) return false;
+      return true;
     });
   }
 
@@ -159,19 +167,215 @@
     }
   }
 
+  function dateString(date) {
+    if (!(date instanceof Date) || isNaN(date.getTime())) return '';
+    return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
+  }
+
+  function monthStart(date) {
+    return new Date(date.getFullYear(), date.getMonth(), 1);
+  }
+
+  function monthLabel(date) {
+    return date.getFullYear() + ' 年 ' + (date.getMonth() + 1) + ' 月';
+  }
+
+  function parseDate(value) {
+    var match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!match) return null;
+    var date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+    return dateString(date) === value ? date : null;
+  }
+
+  function escapeHtml(value) {
+    return String(value || '').replace(/[&<>"']/g, function (char) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char];
+    });
+  }
+
+  function calendarMonthMarkup(monthDate, side, from, to) {
+    var first = new Date(monthDate.getFullYear(), monthDate.getMonth(), 1);
+    var firstCell = new Date(first.getFullYear(), first.getMonth(), 1 - first.getDay());
+    var today = dateString(new Date());
+    var nav = side === 'left'
+      ? '<div class="ci-date-calendar-nav">' +
+          '<button type="button" class="ci-date-calendar-nav-btn" data-ci-month-delta="-12" title="上一年">«</button>' +
+          '<button type="button" class="ci-date-calendar-nav-btn" data-ci-month-delta="-1" title="上个月">‹</button>' +
+        '</div>'
+      : '<div class="ci-date-calendar-nav">' +
+          '<button type="button" class="ci-date-calendar-nav-btn" data-ci-month-delta="1" title="下个月">›</button>' +
+          '<button type="button" class="ci-date-calendar-nav-btn" data-ci-month-delta="12" title="下一年">»</button>' +
+        '</div>';
+    var weekdays = ['日','一','二','三','四','五','六'].map(function (day) {
+      return '<div class="ci-date-calendar-weekday">' + day + '</div>';
+    }).join('');
+    var days = '';
+    for (var i = 0; i < 42; i++) {
+      var date = new Date(firstCell.getFullYear(), firstCell.getMonth(), firstCell.getDate() + i);
+      var value = dateString(date);
+      var inMonth = date.getFullYear() === monthDate.getFullYear() && date.getMonth() === monthDate.getMonth();
+      var isStart = !!from && value === from;
+      var isEnd = !!to && value === to;
+      var isRange = !!from && !!to && value > from && value < to;
+      var classes = [
+        'ci-date-calendar-day',
+        inMonth ? '' : 'is-outside',
+        isRange ? 'is-range' : '',
+        isStart || isEnd ? 'is-selected' : '',
+        value === today ? 'is-today' : ''
+      ].filter(Boolean).join(' ');
+      days += '<button type="button" class="' + classes + '" data-ci-date="' + value + '" aria-pressed="' +
+        (isStart || isEnd ? 'true' : 'false') + '" aria-label="' + value + '">' + date.getDate() + '</button>';
+    }
+    var header = side === 'left'
+      ? nav + '<strong>' + monthLabel(monthDate) + '</strong><span class="ci-date-calendar-nav-spacer"></span>'
+      : '<span class="ci-date-calendar-nav-spacer"></span><strong>' + monthLabel(monthDate) + '</strong>' + nav;
+    return '<section class="ci-date-calendar-month">' +
+      '<div class="ci-date-calendar-month-header">' + header + '</div>' +
+      '<div class="ci-date-calendar-weekdays">' + weekdays + '</div>' +
+      '<div class="ci-date-calendar-days">' + days + '</div>' +
+    '</section>';
+  }
+
+  function renderCalendar() {
+    var calendar = doc && doc.getElementById('ci-date-filter-calendar');
+    if (!calendar) return;
+    var range = selectedRange();
+    if (!(global._ciDateCalendarMonth instanceof Date)) {
+      global._ciDateCalendarMonth = monthStart(parseDate(range.from) || new Date());
+    }
+    var firstMonth = monthStart(global._ciDateCalendarMonth);
+    var secondMonth = new Date(firstMonth.getFullYear(), firstMonth.getMonth() + 1, 1);
+    var startLabel = range.from || '选择开始日期';
+    var endLabel = range.to || (range.from ? '选择结束日期' : '未选择');
+    calendar.innerHTML =
+      '<div class="ci-date-calendar-selection">' +
+        '<div class="ci-date-calendar-selection-item"><span>开始日期</span><strong>' + escapeHtml(startLabel) + '</strong></div>' +
+        '<div class="ci-date-calendar-selection-item"><span>结束日期</span><strong>' + escapeHtml(endLabel) + '</strong></div>' +
+      '</div>' +
+      '<div class="ci-date-calendar-months">' +
+        calendarMonthMarkup(firstMonth, 'left', range.from, range.to) +
+        calendarMonthMarkup(secondMonth, 'right', range.from, range.to) +
+      '</div>';
+  }
+
+  function moveCalendar(monthDelta) {
+    var current = global._ciDateCalendarMonth instanceof Date ? global._ciDateCalendarMonth : monthStart(new Date());
+    global._ciDateCalendarMonth = new Date(current.getFullYear(), current.getMonth() + Number(monthDelta || 0), 1);
+    renderCalendar();
+  }
+
+  function updateDateRangeLabel() {
+    var range = selectedRange();
+    var label = '全部';
+    if (range.from && range.to) label = range.from + ' 至 ' + range.to;
+    else if (range.from) label = range.from + ' 起';
+    else if (range.to) label = '截至 ' + range.to;
+    var value = doc && doc.getElementById('ci-date-filter-value');
+    if (value) {
+      value.textContent = label;
+      value.title = label;
+    }
+  }
+
+  function selectDate(value) {
+    var fromInput = doc && doc.getElementById('ci-date-filter-from');
+    var toInput = doc && doc.getElementById('ci-date-filter-to');
+    var selected = parseDate(value);
+    if (!fromInput || !toInput || !selected) return;
+    if (!fromInput.value || toInput.value) {
+      fromInput.value = value;
+      toInput.value = '';
+    } else if (value < fromInput.value) {
+      toInput.value = fromInput.value;
+      fromInput.value = value;
+    } else {
+      toInput.value = value;
+    }
+    var selectedMonth = monthStart(selected);
+    var currentMonth = monthStart(global._ciDateCalendarMonth || new Date());
+    var selectedIndex = selectedMonth.getFullYear() * 12 + selectedMonth.getMonth();
+    var firstIndex = currentMonth.getFullYear() * 12 + currentMonth.getMonth();
+    if (selectedIndex < firstIndex || selectedIndex > firstIndex + 1) global._ciDateCalendarMonth = selectedMonth;
+    updateDateRangeLabel();
+    renderCalendar();
+    renderLatest();
+  }
+
+  function clearDateRange() {
+    var fromInput = doc && doc.getElementById('ci-date-filter-from');
+    var toInput = doc && doc.getElementById('ci-date-filter-to');
+    if (fromInput) fromInput.value = '';
+    if (toInput) toInput.value = '';
+    updateDateRangeLabel();
+    renderCalendar();
+    renderLatest();
+  }
+
+  function closeDateRange() {
+    var panel = doc && doc.getElementById('ci-date-filter-panel');
+    var trigger = doc && doc.getElementById('ci-date-filter-trigger');
+    if (panel) panel.style.display = 'none';
+    if (trigger) trigger.setAttribute('aria-expanded', 'false');
+  }
+
+  function toggleDateRange() {
+    var panel = doc && doc.getElementById('ci-date-filter-panel');
+    var trigger = doc && doc.getElementById('ci-date-filter-trigger');
+    if (!panel) return;
+    var shouldOpen = panel.style.display !== 'block';
+    closeDateRange();
+    if (shouldOpen) {
+      var range = selectedRange();
+      if (!(global._ciDateCalendarMonth instanceof Date)) {
+        global._ciDateCalendarMonth = monthStart(parseDate(range.from) || new Date());
+      }
+      renderCalendar();
+      panel.style.display = 'block';
+      if (trigger) trigger.setAttribute('aria-expanded', 'true');
+    }
+    updateDateRangeLabel();
+  }
+
   function ensureStyle() {
     if (!doc || doc.getElementById(STYLE_ID)) return;
     var style = doc.createElement('style');
     style.id = STYLE_ID;
     style.textContent = [
-      '.ci-date-filter-group{width:130px;min-width:118px;max-width:130px;flex:0 0 auto;}',
-      '.ci-date-filter-control{position:relative;width:100%;height:30px;}',
-      '.ci-date-filter-trigger{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;height:30px;box-sizing:border-box;padding:4px 8px;border:1px solid var(--border);border-radius:6px;background:var(--card-bg);color:var(--text,#1d1d1f);font-family:inherit;font-size:12px;font-weight:400;line-height:20px;text-align:left;white-space:nowrap;overflow:hidden;box-shadow:none;cursor:pointer;}',
+      '.ci-date-filter-group{position:relative;width:142px;min-width:132px;max-width:150px;flex:0 0 auto;z-index:20;}',
+      '.ci-date-filter-control{position:relative;width:100%;height:30px;overflow:visible;}',
+      '.ci-date-filter-trigger{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;height:30px;box-sizing:border-box;padding:4px 9px;border:1px solid var(--border);border-radius:6px;background:var(--card-bg);color:var(--text,#1d1d1f);font-family:inherit;font-size:12px;font-weight:400;line-height:20px;text-align:left;white-space:nowrap;overflow:hidden;box-shadow:none;cursor:pointer;}',
+      '.ci-date-filter-trigger:hover{border-color:#b8b8bd;background:var(--bg-hover,#f5f5f7);}',
       '.ci-date-filter-trigger:focus-visible{outline:2px solid rgba(0,122,255,.35);outline-offset:1px;}',
-      '.ci-date-filter-value{overflow:hidden;text-overflow:ellipsis;}',
-      '.ci-date-filter-icon{display:block;flex:0 0 14px;width:14px;height:14px;color:var(--text-secondary,#86868b);}',
-      '.ci-date-filter-input{position:absolute!important;left:0!important;bottom:0!important;width:1px!important;height:1px!important;margin:0!important;padding:0!important;border:0!important;opacity:0!important;pointer-events:none!important;z-index:-1!important;}'
-    ].join('\n');
+      '.ci-date-filter-value{min-width:0;overflow:hidden;text-overflow:ellipsis;}',
+      '.ci-date-filter-chevron{flex:0 0 auto;color:var(--text-secondary,#86868b);font-size:14px;line-height:1;}',
+      '.ci-date-filter-panel{position:absolute;top:calc(100% + 6px);right:0;z-index:1100;width:min(640px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);box-sizing:border-box;padding:12px;background:rgba(255,255,255,.99);border:1px solid #d2d2d7;border-radius:11px;box-shadow:0 12px 32px rgba(0,0,0,.16);color:#1d1d1f;overflow:auto;}',
+      '.ci-date-calendar-selection{display:flex;align-items:center;gap:18px;padding:1px 5px 9px;border-bottom:1px solid #e5e5ea;}',
+      '.ci-date-calendar-selection-item{display:flex;align-items:center;gap:7px;font-size:11px;color:#6e6e73;white-space:nowrap;}',
+      '.ci-date-calendar-selection-item strong{font-size:12px;font-weight:600;color:#1d1d1f;}',
+      '.ci-date-calendar-months{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:8px 0 2px;}',
+      '.ci-date-calendar-month{min-width:0;padding:0 5px;}',
+      '.ci-date-calendar-month+.ci-date-calendar-month{border-left:1px solid #e5e5ea;padding-left:15px;}',
+      '.ci-date-calendar-month-header{height:30px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;margin-bottom:3px;}',
+      '.ci-date-calendar-month-header strong{font-size:15px;font-weight:600;color:#1d1d1f;white-space:nowrap;text-align:center;}',
+      '.ci-date-calendar-nav{display:flex;align-items:center;gap:3px;}',
+      '.ci-date-calendar-nav-btn{width:22px;height:22px;border:0;border-radius:5px;background:transparent;color:#4b5563;font-size:18px;line-height:1;cursor:pointer;padding:0;}',
+      '.ci-date-calendar-nav-btn:hover{background:#f0f2f5;color:#007aff;}',
+      '.ci-date-calendar-nav-spacer{width:1px;}',
+      '.ci-date-calendar-weekdays,.ci-date-calendar-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));text-align:center;}',
+      '.ci-date-calendar-weekdays{height:24px;align-items:center;border-bottom:1px solid #e5eaf1;margin-bottom:4px;}',
+      '.ci-date-calendar-weekday{font-size:10px;color:#6e6e73;}',
+      '.ci-date-calendar-days{grid-template-rows:repeat(6,28px);gap:1px 0;}',
+      '.ci-date-calendar-day{align-self:center;justify-self:center;width:27px;height:26px;border:0;border-radius:6px;background:transparent;color:#1d1d1f;font:inherit;font-size:11px;cursor:pointer;padding:0;}',
+      '.ci-date-calendar-day:hover{background:#eaf2ff;color:#0066d6;}',
+      '.ci-date-calendar-day.is-outside{color:#c1c7d0;}',
+      '.ci-date-calendar-day.is-range{width:100%;border-radius:0;background:#f0f4fa;}',
+      '.ci-date-calendar-day.is-selected{width:27px;background:#007aff;color:#fff;border-radius:6px;font-weight:600;}',
+      '.ci-date-calendar-day.is-today:not(.is-selected){outline:1px solid #007aff;outline-offset:-1px;}',
+      '.ci-date-calendar-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid #e5e5ea;margin-top:8px;padding-top:8px;}',
+      '.ci-date-calendar-footer button{height:26px;padding:0 9px;border-radius:6px;font-size:11px;}',
+      '@media(max-width:640px){.ci-date-filter-panel{left:0;right:auto;width:calc(100vw - 24px);max-height:78vh}.ci-date-calendar-months{grid-template-columns:1fr;gap:8px}.ci-date-calendar-month+.ci-date-calendar-month{border-left:0;border-top:1px solid #e5e5ea;padding:10px 5px 0}}'
+    ].join('\\n');
     doc.head.appendChild(style);
   }
 
@@ -183,9 +387,7 @@
       currentForm = null;
       return;
     }
-    if (form !== currentForm) {
-      currentForm = form;
-    }
+    if (form !== currentForm) currentForm = form;
     if (form.querySelector('#ci-date-filter-group')) return;
 
     ensureStyle();
@@ -193,78 +395,76 @@
     group.className = 'filter-group ci-date-filter-group';
     group.id = 'ci-date-filter-group';
     group.innerHTML =
-      '<label for="ci-date-filter-input">' + translate('field.ci_date', 'CI日期') + '</label>' +
+      '<label for="ci-date-filter-trigger">' + translate('field.ci_date', 'CI日期') + '</label>' +
       '<div class="ci-date-filter-control">' +
-        '<button class="ci-date-filter-trigger" id="ci-date-filter-trigger" type="button" aria-label="' + translate('field.ci_date', 'CI日期') + '" title="选择日期；按 Backspace 或 Delete 清除">' +
+        '<button class="ci-date-filter-trigger" id="ci-date-filter-trigger" type="button" aria-label="' + translate('field.ci_date', 'CI日期') + '" aria-haspopup="dialog" aria-expanded="false">' +
           '<span class="ci-date-filter-value" id="ci-date-filter-value">' + translate('common.all', '全部') + '</span>' +
-          '<svg class="ci-date-filter-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">' +
-            '<rect x="2.5" y="3.5" width="11" height="10" rx="1.5" stroke="currentColor" stroke-width="1.2"/>' +
-            '<path d="M5 2.5v3M11 2.5v3M2.5 6.5h11" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>' +
-          '</svg>' +
+          '<span class="ci-date-filter-chevron" aria-hidden="true">⌄</span>' +
         '</button>' +
-        '<input class="ci-date-filter-input" id="ci-date-filter-input" type="date" aria-label="' + translate('field.ci_date', 'CI日期') + '" title="选择日期；按 Backspace 或 Delete 清除">' +
+        '<div class="ci-date-filter-panel" id="ci-date-filter-panel" style="display:none" role="dialog" aria-label="CI日期范围">' +
+          '<input id="ci-date-filter-from" type="hidden" value="">' +
+          '<input id="ci-date-filter-to" type="hidden" value="">' +
+          '<div id="ci-date-filter-calendar"></div>' +
+          '<div class="ci-date-calendar-footer">' +
+            '<button type="button" class="btn btn-secondary btn-sm" id="ci-date-filter-clear">' + translate('common.clear_date', '清空日期') + '</button>' +
+            '<button type="button" class="btn btn-primary btn-sm" id="ci-date-filter-done">' + translate('common.done', '完成') + '</button>' +
+          '</div>' +
+        '</div>' +
       '</div>';
 
     var actions = form.querySelector('.filter-actions');
     if (actions) form.insertBefore(group, actions);
     else form.appendChild(group);
 
-    var input = group.querySelector('#ci-date-filter-input');
     var trigger = group.querySelector('#ci-date-filter-trigger');
-    var value = group.querySelector('#ci-date-filter-value');
-    function syncLabel() {
-      if (value) value.textContent = input && input.value ? input.value : translate('common.all', '全部');
-    }
-    function onDateChanged() {
-      syncLabel();
-      renderLatest();
-    }
-    function openDatePicker() {
-      if (!input) return;
-      try {
-        if (typeof input.showPicker === 'function') {
-          input.showPicker();
-          return;
-        }
-      } catch (error) {}
-      try {
-        input.focus();
-        input.click();
-      } catch (error) {}
-    }
-    if (trigger) {
-      trigger.addEventListener('click', openDatePicker);
-      trigger.addEventListener('keydown', function (event) {
-        if ((event.key === 'Backspace' || event.key === 'Delete') && input && input.value) {
-          event.preventDefault();
-          input.value = '';
-          onDateChanged();
-        }
-      });
-    }
-    if (input) {
-      input.addEventListener('change', onDateChanged);
-      input.addEventListener('keydown', function (event) {
-        if ((event.key === 'Backspace' || event.key === 'Delete') && input.value) {
-          event.preventDefault();
-          input.value = '';
-          onDateChanged();
-        }
-      });
-    }
-    syncLabel();
+    var panel = group.querySelector('#ci-date-filter-panel');
+    var calendar = group.querySelector('#ci-date-filter-calendar');
+    var clearButton = group.querySelector('#ci-date-filter-clear');
+    var doneButton = group.querySelector('#ci-date-filter-done');
+
+    if (trigger) trigger.addEventListener('click', function (event) {
+      event.preventDefault();
+      event.stopPropagation();
+      toggleDateRange();
+    });
+    if (panel) panel.addEventListener('click', function (event) { event.stopPropagation(); });
+    if (calendar) calendar.addEventListener('click', function (event) {
+      var nav = event.target && event.target.closest ? event.target.closest('[data-ci-month-delta]') : null;
+      if (nav) {
+        moveCalendar(Number(nav.getAttribute('data-ci-month-delta')));
+        return;
+      }
+      var day = event.target && event.target.closest ? event.target.closest('[data-ci-date]') : null;
+      if (day) selectDate(day.getAttribute('data-ci-date'));
+    });
+    if (clearButton) clearButton.addEventListener('click', clearDateRange);
+    if (doneButton) doneButton.addEventListener('click', closeDateRange);
+    updateDateRangeLabel();
   }
 
-  global.__ciSingleDateFilterV1 = {
+  global.__ciDateRangeFilterV2 = {
     filterRows: filterRows,
     amountScope: amountScope,
     buildSummary: buildSummary,
-    renderLatest: renderLatest
+    renderLatest: renderLatest,
+    selectDate: selectDate,
+    clearDateRange: clearDateRange,
+    moveCalendar: moveCalendar,
+    renderCalendar: renderCalendar
   };
 
   function start() {
     if (!doc || !doc.body) return;
     mount();
+    if (doc.addEventListener) {
+      doc.addEventListener('click', function (event) {
+        var group = doc.getElementById('ci-date-filter-group');
+        if (group && !group.contains(event.target)) closeDateRange();
+      });
+      doc.addEventListener('keydown', function (event) {
+        if (event && event.key === 'Escape') closeDateRange();
+      });
+    }
     if (typeof global.MutationObserver === 'function') {
       var observer = new global.MutationObserver(function () { mount(); });
       observer.observe(doc.body, { childList: true, subtree: true });
