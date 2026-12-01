@@ -59,13 +59,6 @@ CREATE TABLE IF NOT EXISTS shopee_video_item (
   PRIMARY KEY (shop_id, video_id, event_date)
 );
 
--- 主播与店铺的对应：视频与直播的令牌是按主播（user_id）管的，
--- 而我们要看的是店铺，所以要记住谁是谁。
-ALTER TABLE shopee_shop_profiles
-  ADD COLUMN IF NOT EXISTS video_user_id BIGINT;
-ALTER TABLE shopee_shop_profiles
-  ADD COLUMN IF NOT EXISTS livestream_user_id BIGINT;
-
 -- 每一场直播一行。
 --
 -- 一场直播不是一天，所以按它开始的那天记。当天的合计是从这些场次
@@ -232,6 +225,27 @@ CREATE TABLE IF NOT EXISTS shopee_shop_profiles (
   note TEXT,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- 主播与店铺的对应：视频与直播的令牌是按主播（user_id）管的，
+-- 而我们要看的是店铺，所以要记住谁是谁。
+--
+-- ★ 这两条必须放在建表之后，而且要包在 DO 块里：
+--   在一张还不存在的表上做 ALTER 会报错（42P01），而整份 schema 是
+--   一次执行过去的 —— 一处出错，后面所有的建表都不会再跑。
+--   生产库上这张表早就有了，所以这个错只在**全新的库**上现形：
+--   建库跑一次就撞上（CI 的集成测试就是这么红的）。
+--   包在 DO 块里，这段就与先后无关了。
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_tables
+             WHERE schemaname = 'public' AND tablename = 'shopee_shop_profiles') THEN
+    ALTER TABLE shopee_shop_profiles
+      ADD COLUMN IF NOT EXISTS video_user_id BIGINT;
+    ALTER TABLE shopee_shop_profiles
+      ADD COLUMN IF NOT EXISTS livestream_user_id BIGINT;
+  END IF;
+END $$;
+
 
 -- A profile is also the canonical shop-scope registry.  Import-only shops may
 -- legitimately have no API-reported country, currency, or timezone yet; those
