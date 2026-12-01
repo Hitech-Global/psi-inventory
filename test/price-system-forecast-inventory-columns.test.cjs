@@ -35,6 +35,7 @@ test('price system data reads forecast average sales and latest inventory inboun
 
 test('price system places forecast average before stock and available turnover after stock', () => {
   const ui = fs.readFileSync(path.join(__dirname, '..', 'assets', 'price-system.js'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   assert.match(ui, /tr\('category'\).*tr\('sku'\).*psSalesPeriodHeaderHtml\(\).*tr\('salesContribution'\).*forecastAverageLabel\(\).*tr\('stock'\).*tr\('availableTurnover'\)/s);
   assert.match(ui, /data-ps-sales-period/);
   assert.match(ui, /data-ps-sales-contribution/);
@@ -82,4 +83,16 @@ test('price system maps online marketplace schemes and offline schemes to their 
   const offline = buildPriceSystemSalesChannelFilter('Offline Dealer');
   assert.match(offline.sql, /shop_platform LIKE '%线下%'/);
   assert.deepEqual(offline.params, []);
+});
+
+
+test('sales period arrows keep red and green colors in monthly forecast and price system tables', () => {
+  const ui = fs.readFileSync(path.join(__dirname, '..', 'assets', 'price-system.js'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.ok(html.includes('.rp-monthly-table .rp-daily-change-up{color:#16834a!important}'));
+  assert.ok(html.includes('.rp-monthly-table .rp-daily-change-down{color:#e5484d!important}'));
+  assert.ok(html.includes('<script src="app.js"></script>'));
+  assert.ok(html.includes('price-system.js?v=20261201-sales-period-colors-1'));
+  assert.ok(ui.includes('#ps-root .ps-sales-period-change.up,#ps-root .ps-sales-contribution.up{color:#16834a!important}'));
+  assert.ok(ui.includes('#ps-root .ps-sales-period-change.down,#ps-root .ps-sales-contribution.down{color:#e5484d!important}'));
 });
