@@ -617,6 +617,12 @@ input[type="number"]{-moz-appearance:textfield;appearance:textfield}
 .daily-table-wrap thead tr:nth-child(2){box-shadow:0 2px 4px rgba(0,0,0,.08)}
 /* 按天表头允许自动换行（英文/印尼文较长文案不被截断）；优先在空格处断行 */
 .daily-table-wrap .rp-daily-th{white-space:normal;line-height:1.3;overflow-wrap:normal;word-break:normal;hyphens:none;vertical-align:middle;padding:6px 4px;height:auto}
+.daily-table-wrap table th,.daily-table-wrap table td{text-align:center!important;vertical-align:middle}
+.daily-table-wrap .rp-daily-period-value{font-size:13px;font-weight:700;line-height:1.15}
+.daily-table-wrap .rp-daily-change{font-size:10px;font-weight:600;line-height:1.2;margin-top:2px;white-space:nowrap}
+.daily-table-wrap .rp-daily-change-up{color:var(--success,#16a34a)}
+.daily-table-wrap .rp-daily-change-down{color:var(--danger,#dc2626)}
+.daily-table-wrap .rp-daily-change-flat{color:var(--text-tertiary,#9ca3af)}
 .daily-table-wrap thead th{vertical-align:middle}
 /* 按月模式冻结表头+汇总行 */
 .rp-monthly-table{border-collapse:separate!important;border-spacing:0!important;table-layout:fixed}
