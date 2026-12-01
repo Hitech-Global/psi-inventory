@@ -64,7 +64,25 @@ const { FeishuAuthRepository, hashToken } = require('../src/feishu-auth');
     ]) {
       assert(names.has(expected), `missing table ${expected}`);
     }
-    assert.strictEqual(names.size, 48, 'full schema bootstrap must expose exactly 48 shopee_* tables');
+    // 表的总数从 schema 文件里数出来，不写死。
+    // 写死过一次（48），结果漏算了另外两个 schema 文件里的表，
+    // 每加一张表都要改一次这个数字 —— 改了会忘，忘了 CI 就红，
+    // 而红的原因跟真正的问题毫无关系。
+    const declared = new Set();
+    for (const name of schemaFiles) {
+      const text = fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
+      for (const match of text.matchAll(/CREATE TABLE IF NOT EXISTS (shopee_\w+)/g)) {
+        declared.add(match[1]);
+      }
+    }
+    assert.strictEqual(
+      names.size, declared.size,
+      `full schema bootstrap must expose every shopee_* table the schema declares: `
+      + `declared ${declared.size}, built ${names.size}`,
+    );
+    for (const name of declared) {
+      assert(names.has(name), `table declared in schema but not built: ${name}`);
+    }
 
     // TikTok 表是独立命名空间（tiktok_*），不计入 shopee_* 的数量。
     const tiktokTables = await pool.query(
