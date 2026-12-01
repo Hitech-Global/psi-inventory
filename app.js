@@ -7494,9 +7494,9 @@ function rpSalesPeriodText(key){
     sales:{zh:'销量',en:'Sales',id:'Penjualan'},
     contribution:{zh:'销量变化贡献占比',en:'Sales change contribution',id:'Kontribusi perubahan penjualan'},
     contributionHelp:{
-      zh:'当前周期与上一等长周期比较。下滑占比 = 该 SKU 减少销量 ÷ 所有下滑 SKU 减少销量总和；增长占比按所有增长 SKU 单独计算。',
-      en:'Compares the selected period with the immediately preceding period of equal length. Decline share = this SKU\'s lost units ÷ total lost units across declining SKUs; growth is calculated separately.',
-      id:'Membandingkan periode terpilih dengan periode sebelumnya yang berdurasi sama. Kontribusi penurunan = unit yang hilang dari SKU ini ÷ total unit yang hilang dari semua SKU yang turun; pertumbuhan dihitung terpisah.'
+      zh:'当前周期与上一等长周期比较。下滑占比 = 该 SKU 减少销量 ÷ 所有下滑 SKU 减少销量总和；增长占比按所有增长 SKU 单独计算。升序看下滑贡献最大，降序看增长贡献最大。',
+      en:'Compares the selected period with the immediately preceding period of equal length. Decline share = this SKU\'s lost units ÷ total lost units across declining SKUs; growth is calculated separately. Sort ascending for the largest decline contributor and descending for the largest growth contributor.',
+      id:'Membandingkan periode terpilih dengan periode sebelumnya yang berdurasi sama. Kontribusi penurunan = unit yang hilang dari SKU ini ÷ total unit yang hilang dari semua SKU yang turun; pertumbuhan dihitung terpisah. Urutkan naik untuk kontributor penurunan terbesar dan turun untuk kontributor pertumbuhan terbesar.'
     },
     new:{zh:'新增',en:'New',id:'Baru'},
     clear:{zh:'恢复近30天',en:'Reset to last 30 days',id:'Kembali ke 30 hari terakhir'},
@@ -9736,7 +9736,7 @@ async function loadRpChannelMonthly(channel){
     var _snapOk=await rpEnsureSnapshotReady();
     if(!_snapOk) return;   // error 态：错误卡片已展示，等待用户「重新加载」
     var data=rpLocalSnapshotRows();
-    var periodSales=await rpFetchSalesPeriodData(channel);
+    var periodSales=modelOnly?null:await rpFetchSalesPeriodData(channel);
     var periodMetrics=rpBuildSalesPeriodMetrics(data,periodSales);
     // 预处理
     // 月份字段语义统一约定：m1=本月，m2=上月，m3=上上月，m4=当前四个月窗口中的最早自然月。
