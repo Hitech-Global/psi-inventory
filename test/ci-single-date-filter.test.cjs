@@ -84,7 +84,7 @@ test('date range filters operational and historical CI rows inclusively and sync
   assert.equal(context.lastSummary.total.count, 5);
   assert.deepEqual(
     Array.from(context.lastSummary.total.by_currency, item => [item.currency, item.amount]),
-    [['RMB', 400], ['USD', 60]]
+    [['RMB', 460], ['USD', 60]]
   );
 
   fields['ci-date-filter-to'].value = '2026-11-05';
