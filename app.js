@@ -8802,7 +8802,7 @@ async function loadRp(){
     if(!_snapOk) return;   // error 态：错误卡片已展示，等待用户「重新加载」
     var data=rpLocalSnapshotRows();
     var periodSales=modelOnly?null:await rpFetchSalesPeriodData('total');
-    var periodMetrics=rpBuildSalesPeriodMetrics(data,periodSales);
+    var periodMetrics=modelOnly?{available:false,byKey:{},summary:{current:0,previous:0,delta:0}}:rpBuildSalesPeriodMetrics(data,periodSales);
     var monthlySales=(window._rpSnapshot&&window._rpSnapshot.monthlySales)||{};
     var turnColor=function(v){return v<2?'text-danger':v>=2&&v<4?'text-success':v>=4&&v<6?'text-primary':'text-secondary';};
     var ADJ=[t('gen.L4014.1','MOQ限制'),t("app.786", "\u6574\u7bb1\u53d6\u6574"),t("app.787", "\u5de5\u5382\u6392\u4ea7"),t("app.788", "\u4f9b\u5e94\u5546\u4ea7\u80fd"),t("app.789", "\u51d1\u67dc"),t("app.790", "\u9884\u7b97\u63a7\u5236"),t("app.791", "\u8001\u677f\u786e\u8ba4"),t("app.792", "\u6e20\u9053\u7b56\u7565"),t('gen.L4014.2','其他')];
@@ -9737,7 +9737,7 @@ async function loadRpChannelMonthly(channel){
     if(!_snapOk) return;   // error 态：错误卡片已展示，等待用户「重新加载」
     var data=rpLocalSnapshotRows();
     var periodSales=modelOnly?null:await rpFetchSalesPeriodData(channel);
-    var periodMetrics=rpBuildSalesPeriodMetrics(data,periodSales);
+    var periodMetrics=modelOnly?{available:false,byKey:{},summary:{current:0,previous:0,delta:0}}:rpBuildSalesPeriodMetrics(data,periodSales);
     // 预处理
     // 月份字段语义统一约定：m1=本月，m2=上月，m3=上上月，m4=当前四个月窗口中的最早自然月。
     // 表头从左到右：真实年月(m4) → 真实年月(m3) → 真实年月(m2) → 真实年月本月(m1)。
@@ -11526,9 +11526,10 @@ async function rpSheetModel(tab){
   }else if(tab!=='total'&&tab!=='online'&&tab!=='offline'){
     throw new Error('无效的订单预测导出维度');
   }
-  var periodData=data.length?await rpFetchSalesPeriodData(tab):{};
-  var periodMetrics=rpBuildSalesPeriodMetrics(data,periodData);
   var cfg=getRpColConfig(tab);   // 与页面当前 Tab 完全一致的列顺序 + 显隐
+  var wantsPeriodSales=cfg.some(function(column){return column.visible&&(column.key==='sales_period'||column.key==='sales_contribution');});
+  var periodData=wantsPeriodSales&&data.length?await rpFetchSalesPeriodData(tab):(wantsPeriodSales?{}:null);
+  var periodMetrics=wantsPeriodSales?rpBuildSalesPeriodMetrics(data,periodData):{available:false,byKey:{},summary:{current:0,previous:0,delta:0}};
   var headers=[], keys=[];
   cfg.forEach(function(c){
     if(c.key==='check'||c.key==='spacer'||c.key==='actions'||c.key==='review') return; // 非数据列（选择/占位/操作/复盘）
