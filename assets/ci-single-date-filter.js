@@ -197,6 +197,68 @@
     return dateString(date) === value ? date : null;
   }
 
+  function buildCIDateQuickRanges(referenceDate, language) {
+    var today;
+    if (typeof referenceDate === 'string') today = parseDate(referenceDate);
+    else if (referenceDate && typeof referenceDate.getFullYear === 'function') {
+      today = new Date(referenceDate.getFullYear(), referenceDate.getMonth(), referenceDate.getDate());
+    } else today = new Date();
+    if (!today) today = new Date();
+    today = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+
+    var lang = String(language || (typeof global.getLang === 'function' ? global.getLang() : 'zh')).toLowerCase();
+    lang = lang.indexOf('en') === 0 ? 'en' : (lang.indexOf('id') === 0 ? 'id' : 'zh');
+    var labels = {
+      zh: {
+        today: '今天', yesterday: '昨天', last7: '最近7天', last14: '最近14天',
+        last30: '最近30天', thisMonth: '本月', lastMonth: '上月',
+        last6Months: '最近半年', lastYear: '最近1年'
+      },
+      en: {
+        today: 'Today', yesterday: 'Yesterday', last7: 'Last 7 days', last14: 'Last 14 days',
+        last30: 'Last 30 days', thisMonth: 'This month', lastMonth: 'Last month',
+        last6Months: 'Last 6 months', lastYear: 'Last year'
+      },
+      id: {
+        today: 'Hari ini', yesterday: 'Kemarin', last7: '7 hari terakhir', last14: '14 hari terakhir',
+        last30: '30 hari terakhir', thisMonth: 'Bulan ini', lastMonth: 'Bulan lalu',
+        last6Months: '6 bulan terakhir', lastYear: '1 tahun terakhir'
+      }
+    }[lang];
+
+    function format(date) {
+      return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' +
+        String(date.getDate()).padStart(2, '0');
+    }
+    function daysAgo(days) {
+      var date = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+      date.setDate(date.getDate() - Number(days || 0));
+      return date;
+    }
+    function monthsAgo(months) {
+      var first = new Date(today.getFullYear(), today.getMonth() - Number(months || 0), 1);
+      var lastDay = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+      return new Date(first.getFullYear(), first.getMonth(), Math.min(today.getDate(), lastDay));
+    }
+    function item(key, from, to) {
+      return { key: key, label: labels[key], from: format(from), to: format(to) };
+    }
+
+    var previousMonthStart = new Date(today.getFullYear(), today.getMonth() - 1, 1);
+    var previousMonthEnd = new Date(today.getFullYear(), today.getMonth(), 0);
+    return [
+      item('today', today, today),
+      item('yesterday', daysAgo(1), daysAgo(1)),
+      item('last7', daysAgo(6), today),
+      item('last14', daysAgo(13), today),
+      item('last30', daysAgo(29), today),
+      item('thisMonth', new Date(today.getFullYear(), today.getMonth(), 1), today),
+      item('lastMonth', previousMonthStart, previousMonthEnd),
+      item('last6Months', monthsAgo(6), today),
+      item('lastYear', monthsAgo(12), today)
+    ];
+  }
+
   function escapeHtml(value) {
     return String(value || '').replace(/[&<>"']/g, function (char) {
       return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char];
@@ -384,7 +446,15 @@
       '.ci-date-calendar-day.is-today:not(.is-selected){outline:1px solid #007aff;outline-offset:-1px;}',
       '.ci-date-calendar-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid #e5e5ea;margin-top:8px;padding-top:8px;}',
       '.ci-date-calendar-footer button{height:26px;padding:0 9px;border-radius:6px;font-size:11px;}',
-      '@media(max-width:640px){.ci-date-filter-panel{left:0;right:auto;width:calc(100vw - 24px);max-height:78vh}.ci-date-calendar-months{grid-template-columns:1fr;gap:8px}.ci-date-calendar-month+.ci-date-calendar-month{border-left:0;border-top:1px solid #e5e5ea;padding:10px 5px 0}}'
+      '.ci-date-filter-panel.rp-shared-date-range-panel{width:min(790px,calc(100vw - 24px));max-width:calc(100vw - 24px);}',
+      '.rp-shared-date-range-body{display:grid;grid-template-columns:126px minmax(0,1fr);gap:12px;align-items:start;}',
+      '.rp-shared-date-range-quick{display:flex;flex-direction:column;gap:3px;padding-right:10px;border-right:1px solid #e5e5ea;}',
+      '.rp-shared-date-range-quick-btn{display:block;width:100%;min-height:28px;border:0;border-radius:6px;background:transparent;color:#4b5563;text-align:left;padding:4px 8px;font:inherit;font-size:12px;white-space:nowrap;cursor:pointer;}',
+      '.rp-shared-date-range-quick-btn:hover{background:#f0f4fa;color:#007aff;}',
+      '.rp-shared-date-range-quick-btn.is-active{background:#eef4ff;color:#007aff;font-weight:600;}',
+      '.rp-shared-date-range-calendar-wrap{min-width:0;}',
+      '.rp-shared-date-range-panel .ci-date-calendar-months{gap:8px;}',
+      '@media(max-width:640px){.ci-date-filter-panel{left:0;right:auto;width:calc(100vw - 24px);max-height:78vh}.ci-date-calendar-months{grid-template-columns:1fr;gap:8px}.ci-date-calendar-month+.ci-date-calendar-month{border-left:0;border-top:1px solid #e5e5ea;padding:10px 5px 0}.rp-shared-date-range-body{grid-template-columns:1fr;gap:8px}.rp-shared-date-range-quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-right:0;border-bottom:1px solid #e5e5ea;padding-right:0;padding-bottom:8px}.rp-shared-date-range-quick-btn{text-align:center;white-space:normal}}'
     ].join('\n');
     doc.head.appendChild(style);
   }
@@ -428,7 +498,10 @@
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-label', options.dialogLabel || '日期范围');
     panel.style.cssText = 'display:none;position:fixed;left:12px;right:auto;top:12px;z-index:12000;';
-    panel.innerHTML = '<div id="rp-shared-date-range-calendar"></div>' +
+    panel.innerHTML = '<div class="rp-shared-date-range-body">' +
+      '<nav class="rp-shared-date-range-quick" aria-label="快速日期范围"></nav>' +
+      '<div class="rp-shared-date-range-calendar-wrap"><div id="rp-shared-date-range-calendar"></div></div>' +
+      '</div>' +
       '<div class="ci-date-calendar-footer">' +
         '<button type="button" class="btn btn-secondary btn-sm" data-rp-range-clear>' +
           escapeHtml(options.clearLabel || '恢复默认周期') +
@@ -441,6 +514,7 @@
 
     var alive = true;
     var calendar = panel.querySelector('#rp-shared-date-range-calendar');
+    var quickNav = panel.querySelector('.rp-shared-date-range-quick');
 
     function updateTrigger() {
       if (typeof options.renderTrigger === 'function') {
@@ -454,6 +528,15 @@
     function renderCalendar() {
       if (!calendar) return;
       var range = state;
+      var presets = buildCIDateQuickRanges(new Date());
+      if (quickNav) {
+        quickNav.innerHTML = presets.map(function (preset) {
+          var active = preset.from === range.from && preset.to === range.to;
+          return '<button type="button" class="rp-shared-date-range-quick-btn' +
+            (active ? ' is-active' : '') + '" data-rp-quick-range="' + preset.key +
+            '" aria-pressed="' + (active ? 'true' : 'false') + '">' + escapeHtml(preset.label) + '</button>';
+        }).join('');
+      }
       var firstMonth = monthStart(calendarMonth || parseDate(range.from) || new Date());
       var secondMonth = new Date(firstMonth.getFullYear(), firstMonth.getMonth() + 1, 1);
       var startLabel = range.from || options.startPlaceholder || '选择开始日期';
@@ -559,6 +642,18 @@
 
     function onPanelClick(event) {
       event.stopPropagation();
+      var quick = event.target && event.target.closest ? event.target.closest('[data-rp-quick-range]') : null;
+      if (quick) {
+        var quickKey = quick.getAttribute('data-rp-quick-range');
+        var preset = buildCIDateQuickRanges(new Date()).filter(function (item) { return item.key === quickKey; })[0];
+        if (preset) {
+          state = { from: preset.from, to: preset.to };
+          calendarMonth = monthStart(parseDate(state.from) || new Date());
+          renderCalendar();
+          updatePosition();
+        }
+        return;
+      }
       var nav = event.target && event.target.closest ? event.target.closest('[data-ci-month-delta]') : null;
       if (nav) {
         move(Number(nav.getAttribute('data-ci-month-delta')));
@@ -689,6 +784,7 @@
     filterRows: filterRows,
     amountScope: amountScope,
     buildSummary: buildSummary,
+    buildQuickRanges: buildCIDateQuickRanges,
     renderLatest: renderLatest,
     selectDate: selectDate,
     clearDateRange: clearDateRange,
