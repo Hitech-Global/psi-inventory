@@ -128,28 +128,27 @@ function buildForecastMetricMap(rows) {
   return metrics;
 }
 
+function isOfflinePriceSystemChannel(value) {
+  return /(offline|线下|dealer|distributor|reseller|经销|寄售)/i.test(String(value || '').trim().toLowerCase());
+}
+
+function buildPriceSystemForecastAverageColumn(value) {
+  return isOfflinePriceSystemChannel(value) ? 'offline_avg_sales_period' : 'online_avg_sales_period';
+}
+
 function buildPriceSystemSalesChannelFilter(value) {
-  const raw = String(value || '').trim().toLowerCase();
-  const compact = raw.replace(/[\s_-]+/g, '');
-  if (/(offline|线下|dealer|distributor|reseller|经销|寄售)/i.test(raw)) {
+  // Price-system schemes use the two replenishment forecast channels:
+  // Offline schemes read offline sales; every other sales channel reads online sales.
+  // Do not narrow online schemes to a single marketplace (Shopee/TikTok/etc.).
+  if (isOfflinePriceSystemChannel(value)) {
     return {
       sql: " AND (sr.shop_platform LIKE '%线下%' OR lower(COALESCE(sr.shop_platform, '')) = 'offline')",
       params: []
     };
   }
-  const onlineBase = " AND (sr.shop_platform LIKE '%线上%' OR lower(COALESCE(sr.shop_platform, '')) = 'online')";
-  if (!compact || /^(online|线上|线上渠道)$/.test(compact)) {
-    return { sql: onlineBase, params: [] };
-  }
-  let token = '';
-  if (compact.includes('shopee')) token = 'shopee';
-  else if (compact.includes('tiktok')) token = 'tiktok';
-  else if (compact.includes('tokopedia')) token = 'tokopedia';
-  else if (/^[a-z0-9]{3,}$/.test(compact)) token = compact;
-  if (!token) return { sql: onlineBase, params: [] };
   return {
-    sql: onlineBase + " AND lower(COALESCE(sr.remark, '')) LIKE ?",
-    params: ['%' + token + '%']
+    sql: " AND (sr.shop_platform LIKE '%线上%' OR lower(COALESCE(sr.shop_platform, '')) = 'online')",
+    params: []
   };
 }
 
@@ -1161,7 +1160,7 @@ function registerPriceSystemRoutes(app, deps) {
         }
       }
       const forecastRows = query(
-        'SELECT rs.sku_code, rs.avg_sales_period, COALESCE(i.available_qty, 0) AS available_qty ' +
+        'SELECT rs.sku_code, rs.' + buildPriceSystemForecastAverageColumn(scheme.sales_channel || scheme.platform) + ' AS avg_sales_period, COALESCE(i.available_qty, 0) AS available_qty ' +
         'FROM replenishment_suggestions rs LEFT JOIN inventory i ON rs.sku_code = i.sku_code AND rs.country = i.country AND rs.target_warehouse = i.warehouse ' +
         'WHERE rs.country = ? AND rs.sku_code IN (' + chunk.map(() => '?').join(',') + ')' +
         forecastWarehouseFilter +
@@ -2294,4 +2293,4 @@ function registerPriceSystemRoutes(app, deps) {
   }));
 }
 
-module.exports = { registerPriceSystemRoutes, createPriceSystemWacSync, parseCategories, isCategoryApplicable, primaryCategoryMapForSkus, remapFieldCategorySettings, buildCopiedFieldRows, buildPriceSystemReferenceLookup, deletePriceSystemSchemeRecords, buildForecastMetricMap, buildPriceSystemSalesChannelFilter, buildPriceSystemVersionDiff, calculateLiveExchangeRate, summarizeFormulaExchangeRates };
+module.exports = { registerPriceSystemRoutes, createPriceSystemWacSync, parseCategories, isCategoryApplicable, primaryCategoryMapForSkus, remapFieldCategorySettings, buildCopiedFieldRows, buildPriceSystemReferenceLookup, deletePriceSystemSchemeRecords, buildForecastMetricMap, isOfflinePriceSystemChannel, buildPriceSystemForecastAverageColumn, buildPriceSystemSalesChannelFilter, buildPriceSystemVersionDiff, calculateLiveExchangeRate, summarizeFormulaExchangeRates };
