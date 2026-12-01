@@ -130,7 +130,7 @@ function buildForecastMetricMap(rows) {
 
 function buildPriceSystemSalesChannelFilter(value) {
   const raw = String(value || '').trim().toLowerCase();
-  const compact = raw.replace(/[\\s_-]+/g, '');
+  const compact = raw.replace(/[\s_-]+/g, '');
   if (/(offline|线下|dealer|distributor|reseller|经销|寄售)/i.test(raw)) {
     return {
       sql: " AND (sr.shop_platform LIKE '%线下%' OR lower(COALESCE(sr.shop_platform, '')) = 'offline')",
