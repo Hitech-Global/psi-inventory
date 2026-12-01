@@ -1,4 +1,4 @@
-# ============================================================================================
+﻿# ============================================================================================
 # 在生产机上一次性完成「拉代码 → 重建容器 → 验证」。
 #
 # 用法（在 D:\电商数据分析系统\psi-inventory-feishu-auth 下）：
@@ -39,7 +39,7 @@ if ($TrackedDirty.Count -gt 0) {
   Write-Host '    · 这些是别人的活儿  → 先联系作者，或用 git stash 暂存：'
   Write-Host '        git stash push -u -m "before-deploy-$(Get-Date -Format yyyyMMdd-HHmmss)"'
   Write-Host '    · 这些是本机临时文件 → 自行移走后再跑本脚本'
-  Write-Host '    · 确认可以丢弃      → git reset --hard && git clean -fd，再跑本脚本'
+  Write-Host '    · 确认可以丢弃      → 先 git reset --hard，再 git clean -fd，再跑本脚本'
   exit 1
 }
 if ($Untracked.Count -gt 0) {
