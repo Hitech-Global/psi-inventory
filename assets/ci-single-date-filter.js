@@ -181,7 +181,7 @@
   }
 
   function parseDate(value) {
-    var match = String(value || '').match(/^(\\d{4})-(\\d{2})-(\\d{2})$/);
+    var match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
     if (!match) return null;
     var date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
     return dateString(date) === value ? date : null;
