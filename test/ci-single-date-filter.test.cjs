@@ -40,7 +40,7 @@ function makeContext() {
 }
 
 test('CI list uses a compact dual-month WAC-style range calendar', () => {
-  assert.ok(index.includes('assets/ci-single-date-filter.js?v=20261201-3'));
+  assert.ok(index.includes('assets/ci-single-date-filter.js?v=20261201-4'));
   assert.ok(script.includes('ci-date-filter-panel'));
   assert.ok(script.includes('ci-date-calendar-months'));
   assert.ok(script.includes('ci-date-calendar-selection'));
