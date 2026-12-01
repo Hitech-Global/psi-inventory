@@ -623,6 +623,11 @@ input[type="number"]{-moz-appearance:textfield;appearance:textfield}
 .daily-table-wrap .rp-daily-change-up{color:var(--success,#16a34a)}
 .daily-table-wrap .rp-daily-change-down{color:var(--danger,#dc2626)}
 .daily-table-wrap .rp-daily-change-flat{color:var(--text-tertiary,#9ca3af)}
+/* 按月模式不在 .daily-table-wrap 内，单独补齐销量变化颜色，避免箭头继承表格默认文字色 */
+.rp-monthly-table .rp-daily-change{font-size:10px;font-weight:600;line-height:1.2;margin-top:2px;white-space:nowrap}
+.rp-monthly-table .rp-daily-change-up{color:#16834a!important}
+.rp-monthly-table .rp-daily-change-down{color:#e5484d!important}
+.rp-monthly-table .rp-daily-change-flat{color:#9ca3af!important}
 .daily-table-wrap thead th{vertical-align:middle}
 /* 按月模式冻结表头+汇总行 */
 .rp-monthly-table{border-collapse:separate!important;border-spacing:0!important;table-layout:fixed}
@@ -1169,8 +1174,8 @@ body:has(.sidebar.collapsed) .drawer-overlay{left:var(--sidebar-collapsed-width)
 <script src="assets/finance-payment-calendar.js"></script>
 <script src="assets/pi-multi-po-ui.js"></script>
 <script src="assets/rp-sales-period.js?v=20261201-1"></script>
-<script src="app.js"></script>
-<script src="assets/price-system.js?v=20261201-sales-period-1"></script>
+<script src="app.js?v=20261201-sales-period-colors-1"></script>
+<script src="assets/price-system.js?v=20261201-sales-period-colors-1"></script>
 <script src="assets/pl-import-parser.js?v=20261125-2"></script>
 <script src="assets/supplier-doc-import-parser.js?v=20261201-1"></script>
 <script src="assets/bigseller-sales-import.js?v=20261116-6"></script>
