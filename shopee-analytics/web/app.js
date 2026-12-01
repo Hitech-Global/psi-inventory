@@ -2235,20 +2235,16 @@ $$('.side-item[data-view]').forEach(button => {
 $$('.side-item[data-side-action="shop-connections"]').forEach(button => {
   button.addEventListener('click', () => goToPlatformConnections());
 });
-// 「导入数据」盖在当前页面之上 —— 导完就能接着看原来的东西，
-// 不必先走到广告诊断页去找那个按钮。
-$$('.side-item[data-side-action="ad-group-import"]').forEach(button => {
-  button.addEventListener('click', () => {
-    const modal = document.getElementById('adGroupImportModal');
-    if (!modal) {
-      // 弹窗不在（老版本）：回到广告诊断页，那里有那个按钮。
-      switchView('ads');
-      return;
-    }
-    modal.classList.remove('hidden');
-    document.getElementById('adGroupFile')?.focus();
-  });
-});
+// 「导入数据」在数据状态页里 —— 那是读者查完同步状态后，
+// 最可能想到要补一份数据的地方。对话框盖在状态表之上，
+// 导完就能接着看这张表。
+const openImportDialog = () => {
+  const modal = document.getElementById('adGroupImportModal');
+  if (!modal) return;
+  modal.classList.remove('hidden');
+  document.getElementById('adGroupFile')?.focus();
+};
+$('#openStatusImportBtn')?.addEventListener('click', openImportDialog);
 $$('.ads-type-tab').forEach(button => {
   button.addEventListener('click', () => switchAdsType(button.dataset.adsType));
 });
