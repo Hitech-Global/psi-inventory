@@ -973,6 +973,54 @@ function registerPriceSystemRoutes(app, deps) {
         params
       ).rows || [];
 
+      const unbatchedParams = chunk.concat(countryAliases);
+      let unbatchedWarehouseSql = '';
+      if (scopeWarehouseNames !== null) {
+        if (!scopeWarehouseNames.length) unbatchedWarehouseSql += ' AND 1 = 0';
+        else {
+          unbatchedWarehouseSql += ' AND ci.target_warehouse IN (' + scopeWarehouseNames.map(() => '?').join(',') + ')';
+          unbatchedParams.push(...scopeWarehouseNames);
+        }
+      }
+      const unbatchedRows = query(
+        'WITH ci_skus AS (' +
+          'SELECT ci_id, sku_code, SUM(COALESCE(shipped_qty, 0)) AS shipped_qty ' +
+          'FROM commercial_invoice_items WHERE sku_code IN (' + chunk.map(() => '?').join(',') + ') GROUP BY ci_id, sku_code' +
+        '), arrived AS (' +
+          'SELECT lb.related_ci_id AS ci_id, pli.sku_code, SUM(COALESCE(pli.total_qty, 0)) AS arrived_qty ' +
+          'FROM logistics_batches lb JOIN packing_lists pl ON pl.logistics_batch_id = lb.id ' +
+          'JOIN packing_list_items pli ON pli.pl_id = pl.id ' +
+          'WHERE lb.logistics_status = \'completed\' AND lb.related_ci_id IS NOT NULL ' +
+          'GROUP BY lb.related_ci_id, pli.sku_code' +
+        ') ' +
+        'SELECT ci.id AS ci_id, ci.ci_no, ci.target_warehouse AS warehouse, cs.sku_code, cs.shipped_qty, COALESCE(a.arrived_qty, 0) AS arrived_qty ' +
+        'FROM commercial_invoices ci JOIN ci_skus cs ON cs.ci_id = ci.id ' +
+        'LEFT JOIN arrived a ON a.ci_id = ci.id AND a.sku_code = cs.sku_code ' +
+        'WHERE COALESCE(ci.ci_status, \'\') NOT IN (\'cancelled\', \'void\', \'reversed\', \'作废\') ' +
+          'AND LOWER(COALESCE(ci.trade_mode, \'international\')) <> \'domestic\' ' +
+          'AND COALESCE(ci.country, \'\') <> \'\' AND COALESCE(ci.target_warehouse, \'\') <> \'\' ' +
+          'AND LOWER(COALESCE(ci.country, \'\')) IN (' + countryAliases.map(() => '?').join(',') + ') ' +
+          'AND cs.shipped_qty > COALESCE(a.arrived_qty, 0) ' +
+          'AND NOT EXISTS (SELECT 1 FROM logistics_batches lb WHERE lb.related_ci_id = ci.id AND COALESCE(lb.logistics_status, \'\') NOT IN (\'completed\', \'cancelled\', \'void\', \'作废\'))' +
+          unbatchedWarehouseSql +
+        ' ORDER BY ci.ci_no, cs.sku_code',
+        unbatchedParams
+      ).rows || [];
+      unbatchedRows.forEach(row => {
+        const quantity = Math.max(0, (Number(row.shipped_qty) || 0) - (Number(row.arrived_qty) || 0));
+        if (quantity <= 0) return;
+        const skuCode = String(row.sku_code || '').trim();
+        if (!batchesBySku.has(skuCode)) batchesBySku.set(skuCode, []);
+        batchesBySku.get(skuCode).push({
+          batch_id: 'unbatched:' + String(row.ci_id || '') + ':' + skuCode,
+          batch_no: String(row.ci_no || 'CI') + ' (unassigned transit)',
+          ci_no: String(row.ci_no || ''),
+          warehouse: String(row.warehouse || ''),
+          eta_date: '',
+          quantity
+        });
+      });
+
       const domesticParams = chunk.concat(countryAliases);
       let domesticWarehouseSql = '';
       if (scopeWarehouseNames !== null) {
