@@ -23,12 +23,15 @@ function psSaveHiddenFieldIds(schemeId,ids){
 function psGetHiddenFieldIds(schemeId,fields){
  const source=Array.isArray(fields)?fields:[];
  if(!schemeId)return new Set();
- const valid=new Set(source.map(field=>String(field&&field.id||'')).filter(Boolean));
  let saved=[];
  try{
   const parsed=JSON.parse(localStorage.getItem(psHiddenFieldsStorageKey(schemeId))||'[]');
   if(Array.isArray(parsed))saved=parsed.map(String);
  }catch(e){}
+ // During an uncached scheme load the field list is temporarily empty.
+ // Keep saved IDs until the actual field definitions arrive, rather than clearing preferences.
+ if(!source.length)return new Set(saved.filter(Boolean));
+ const valid=new Set(source.map(field=>String(field&&field.id||'')).filter(Boolean));
  const cleaned=Array.from(new Set(saved.filter(id=>valid.has(id))));
  if(cleaned.length!==saved.length||cleaned.some((id,index)=>id!==saved[index]))psSaveHiddenFieldIds(schemeId,cleaned);
  return new Set(cleaned);
