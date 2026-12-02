@@ -2241,12 +2241,13 @@ function goToPlatformConnections() {
   }
   // The window is not there (an older build, or the script did not
   // load). The page still holds everything, so send them there rather
-  // than doing nothing at all — and remember the way back, because
-  // that page sends the reader back where they came from.
+  // than doing nothing at all.
+  // ★ 带 legacy —— 那个地址会把人送回首页并打开这个窗口，
+  //   而这里正是「窗口不在」的时候，回去只会绕圈。
   try {
     sessionStorage.setItem('platformConnectionsReturn', window.location.pathname + window.location.search);
   } catch (error) { /* a browser that will not remember still gets there */ }
-  location.href = '/connections.html';
+  location.href = '/connections.html?legacy=1';
 }
 
 function reopenConnectionsAfterAuthorization() {
@@ -2281,10 +2282,22 @@ async function init() {
 $$('.side-item[data-view]').forEach(button => {
   button.addEventListener('click', () => switchView(button.dataset.view));
 });
-// 「店铺接口」面板由设置面板的脚本负责打开，这里只负责把点击送过去。
+// 「店铺接口」与「平台接入」开的是同一个窗口 —— Shopee 与 TikTok 各占一页签。
 $$('.side-item[data-side-action="shop-connections"]').forEach(button => {
   button.addEventListener('click', () => goToPlatformConnections());
 });
+
+// 从 /connections 过来的人 —— 那个地址现在把人送回首页并打开这个窗口。
+// 打开之后就把地址改回干净的那个，免得再刷新一次又弹一遍。
+(function openConnectionsPanelFromUrl() {
+  if (!new URLSearchParams(location.search).get('panel')) return;
+  const opener = window.ShopeePlatformConnections?.open;
+  if (!opener) return;
+  opener();
+  const url = new URL(location.href);
+  url.searchParams.delete('panel');
+  history.replaceState({}, '', url.pathname + url.search + url.hash);
+})();
 // 「导入数据」在数据状态页里 —— 那是读者查完同步状态后，
 // 最可能想到要补一份数据的地方。对话框盖在状态表之上，
 // 导完就能接着看这张表。

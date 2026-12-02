@@ -39,7 +39,7 @@ const test = () => {
   // ── 入口打开窗口，而不是跳走 ──────────────────────────────────
   assert(app.includes('window.ShopeePlatformConnections?.open'), 'the entry does not open the window');
   // And there is still a way through if the window is not there.
-  assert(app.includes("location.href = '/connections.html'"), 'there is no way through when the window is not there');
+  assert(app.includes("location.href = '/connections.html?legacy=1'"), 'there is no way through when the window is not there');
 
   console.log('Platform connections modal tests: ok');
 };

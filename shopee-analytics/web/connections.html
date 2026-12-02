@@ -61,6 +61,20 @@
     .back-link{display:inline-block;margin-bottom:14px;color:#6e6e73;font-size:13px;text-decoration:none}
     .back-link:hover{color:#111827}
   </style>
+  <!-- 这个页面已经并进首页的那个窗口了。
+       留一份在这里只为接住老链接 —— 来了就把人送回去，并打开那个窗口。 -->
+  <script>
+    location.replace('/?panel=connections');
+  </script>
+  <!-- 这个页面已经并进首页的那个窗口了。
+       留一份在这里只为接住老链接 —— 来了就把人送回去，并打开那个窗口。
+       ★ 带 legacy 来的，是首页那个窗口根本不在时的兜底 ——
+       那时再送回首页只会绕圈，所以这一趟就留在这里。 -->
+  <script>
+    if (!new URLSearchParams(location.search).get('legacy')) {
+      location.replace('/?panel=connections');
+    }
+  </script>
 </head>
 <body>
   <div class="connect-shell">

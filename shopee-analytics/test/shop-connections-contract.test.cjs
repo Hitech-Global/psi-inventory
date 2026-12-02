@@ -44,10 +44,18 @@ test('the connections state is served for every shop in one request', () => {
 test('the settings menu carries both entries', () => {
   const auth = fs.readFileSync(path.join(webDir, 'auth-ui-v1.js'), 'utf8');
   const index = fs.readFileSync(path.join(webDir, 'index.html'), 'utf8');
-  assert.ok(index.includes('data-side-action="shop-connections"'), 'the shop connections entry must exist');
-  // The platform connections are one entry now: the window it opens
-  // shows both platforms, so a second entry would open the same window.
+  // ★ 一个入口就够了。
+  //   以前有两个：「店铺接口」与「平台接入」—— 开的是同一个窗口，
+  //   两个名字指同一件事，读者得猜哪个才是那个。
   assert.ok(index.includes('data-open-platform-connections'), 'the platform connections entry must exist');
+  assert.ok(!index.includes('data-side-action="shop-connections"'), 'the duplicate entry is still there');
+  // 那个窗口里 Shopee 与 TikTok Shop 各占一页签。
+  const platform = fs.readFileSync(path.join(webDir, 'platform-connections-ui-v1.js'), 'utf8');
+  assert.ok(platform.includes('data-platform-tab="shopee"'), 'the Shopee tab must exist');
+  assert.ok(platform.includes('data-platform-tab="tiktok"'), 'the TikTok tab must exist');
+  // 独立页面已经并进那个窗口了 —— 那个地址把人送回首页并打开它。
+  const server = fs.readFileSync(path.join(webDir, '..', 'src', 'standalone-server.js'), 'utf8');
+  assert.ok(server.includes('/?panel=connections'), 'the old address does not open the window');
   assert.ok(auth.includes('side-item[data-admin-action]'), 'the administrative entries must be reachable');
   // The reader's own menu went to the top right, beside the language and
   // the state of the data sources.

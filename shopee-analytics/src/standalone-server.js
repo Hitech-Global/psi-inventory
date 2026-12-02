@@ -212,11 +212,23 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
   app.get('/auth/feishu/login', feishuAuth.handleLogin);
   app.get('/auth/feishu/callback', feishuAuth.handleCallback);
 
-  // 平台接入页：Shopee 与 TikTok 的开放平台授权入口。
-  // 与首页一样要求已登录，否则无法知道谁在操作授权。
+  // 平台接入：Shopee 与 TikTok 的开放平台授权入口。
+  //
+  // ★ 曾经这里是一整个独立页面 —— 读者要看授权状态，得离开正在看的东西，
+  //   走一个来回，回来时又是另一个页面。
+  // ★ 现在授权是在首页的一个窗口里做的：两个平台各占一页签，
+  //   看完关掉，人还在原来那页上。
+  //   这个地址仍然留着 —— 别人给过它一个链接 —— 但它把人送回首页，
+  //   顺便把那个窗口打开。
   app.get('/connections', feishuAuth.requireWebSession, (req, res) => {
     res.set('Cache-Control', 'no-store');
-    res.type('html').send(connectionsHtml);
+    // ★ 带 legacy 来的，是首页那个窗口根本不在时的兜底 ——
+    //   那时再把人送回首页只会绕圈，所以这一趟给回原来那个页面。
+    if (req.query.legacy) {
+      res.type('html').send(connectionsHtml);
+      return;
+    }
+    res.redirect(302, '/?panel=connections');
   });
 
   app.get(['/', '/index.html'], feishuAuth.requireWebSession, (req, res) => {
