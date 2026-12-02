@@ -53,6 +53,8 @@ const TEXT = {
       tiktokNote: 'TikTok 的 auth_code 30 分钟内有效且只能用一次，兑换后会自动建立「店铺 ID + cipher」台账 —— cipher 是调用店铺级接口的必要凭据。',
       empty: '暂无店铺',
       close: '关闭',
+      platformName: 'Shopee',
+      colPlatform: '平台',
       boundShopsTitle: '已绑定的店铺',
       boundShopsSub: '系统里记着的每一家店：它在哪个国家哪个品牌、用什么币种和时区、数据是从 API 来的还是只能手工导入、授权有没有建起来。点一行，下面那张应用表就跳到这家店。',
       colShopId: '店铺号',
@@ -106,6 +108,8 @@ const TEXT = {
       tiktokNote: "TikTok's auth_code is good for thirty minutes and can be used once; redeeming it establishes the shop and cipher ledger — the cipher is what the shop-level calls need.",
       empty: 'No shops',
       close: 'Close',
+      platformName: 'Shopee',
+      colPlatform: 'Platform',
       boundShopsTitle: 'Bound shops',
       boundShopsSub: 'Every shop on file: the country and brand, the currency and timezone, whether the figures come from the API or can only be imported, and whether it is authorized. Click a row and the table below jumps to that shop.',
       colShopId: 'Shop ID',
@@ -223,18 +227,6 @@ const TEXT = {
             </div>
             <div id="platformShopConnBody" class="connections-list-wrap">
               <p class="apps-empty">${esc(t('checking'))}</p>
-            </div>
-          </div>
-          <div class="apps" id="platformShopeeShops">
-            <div class="apps-head">
-              <h3>${esc(t('boundShopsTitle'))}</h3>
-              <p>${esc(t('boundShopsSub'))}</p>
-            </div>
-            <div class="apps-table-wrap">
-              <table class="apps-table bound-shops">
-                <thead id="platformBoundShopsHead"></thead>
-                <tbody id="platformBoundShopsBody"></tbody>
-              </table>
             </div>
           </div>
           <div class="apps" id="platformShopeeApps"></div>
@@ -425,64 +417,6 @@ const TEXT = {
    * ★ 点一行，下面那张应用表就跳到这家店的行上 —— 两张表说的是
    *   同一批店，一上一下，不必自己对着 shop_id 找。
    */
-  async function loadBoundShops() {
-    const body = document.querySelector('#platformBoundShopsBody');
-    if (!body) return;
-    let scopes = [];
-    try {
-      const payload = await request('/api/shopee-analytics/shop-scopes');
-      scopes = (payload && payload.shopScopes) || [];
-    } catch (error) {
-      body.innerHTML = `<tr><td class="empty" colspan="9">${esc(String(error.message || error))}</td></tr>`;
-      return;
-    }
-    const head = document.querySelector('#platformBoundShopsHead');
-    if (head) {
-      head.innerHTML = `<tr>
-        <th scope="col">${esc(t('colShop'))}</th>
-        <th scope="col">${esc(t('colShopId'))}</th>
-        <th scope="col">${esc(t('colCountry'))}</th>
-        <th scope="col">${esc(t('colBrand'))}</th>
-        <th scope="col">${esc(t('colCurrency'))}</th>
-        <th scope="col">${esc(t('colTimezone'))}</th>
-        <th scope="col">${esc(t('colSource'))}</th>
-        <th scope="col">${esc(t('colOauth'))}</th>
-        <th scope="col">${esc(t('colApiShop'))}</th>
-      </tr>`;
-    }
-    body.innerHTML = scopes.map(scope => {
-      const name = scope.operatorLabel || scope.displayName || scope.shopId;
-      const country = window.CountryNames
-        ? window.CountryNames.countryLabel(scope.countryCode, scope.countryName)
-        : (scope.countryName || scope.countryCode || '');
-      const manual = scope.dataSourceCapability === 'MANUAL_IMPORT';
-      const source = manual ? t('sourceManual') : t('sourceApi');
-      const oauth = scope.oauthAuthorized ? t('oauthYes') : t('oauthNo');
-      const apiName = scope.apiShopName ? `${scope.apiShopName}${scope.apiRegion ? ' · ' + scope.apiRegion : ''}` : '—';
-      return `<tr data-bound-shop="${esc(scope.shopId)}" class="${manual ? 'is-manual' : ''}">
-        <td class="bound-shop-name">${esc(name)}</td>
-        <td class="bound-shop-id">${esc(scope.shopId)}</td>
-        <td>${esc(country)}</td>
-        <td>${esc(scope.brandName || scope.brandCode || '—')}</td>
-        <td>${esc(scope.currency || '—')}</td>
-        <td>${esc(scope.timezone || '—')}</td>
-        <td><span class="bound-tag ${manual ? 'manual' : 'api'}">${esc(source)}</span></td>
-        <td><span class="bound-tag ${scope.oauthAuthorized ? 'api' : 'manual'}">${esc(oauth)}</span></td>
-        <td>${esc(apiName)}</td>
-      </tr>`;
-    }).join('') || `<tr><td class="empty" colspan="9">${esc(t('empty'))}</td></tr>`;
-
-    body.querySelectorAll('tr[data-bound-shop]').forEach(row => {
-      row.addEventListener('click', () => {
-        const shopId = Number(row.dataset.boundShop);
-        body.querySelectorAll('tr[data-bound-shop]').forEach(other => {
-          other.classList.toggle('is-picked', other === row);
-        });
-        highlightShop(shopId);
-      });
-    });
-  }
-
   /**
    * Every application, for every shop, in one table.
    *
@@ -531,8 +465,14 @@ const TEXT = {
           ? `<button type="button" class="primary" data-connect-app="${esc(app.role)}" data-shop-id="${esc(shop.shopId)}">${esc(t('connect'))}</button>`
           : '';
         rows.push(`<tr data-shop-id="${esc(shop.shopId)}">
+          <td class="apps-platform">${esc(t('platformName'))}</td>
           <td class="apps-country">${esc(window.CountryNames ? window.CountryNames.countryLabel(shop.countryCode, shop.countryName) : (shop.countryName || shop.countryCode || ''))}</td>
-          <td class="apps-shop">${esc(shop.displayName || shop.shopId)}</td>
+          <td class="apps-brand">${esc(shop.brandName || shop.brandCode || '—')}</td>
+          <td class="apps-shop">${esc(shop.operatorLabel || shop.displayName || shop.shopId)}</td>
+          <td class="apps-shop-id">${esc(shop.shopId)}</td>
+          <td class="apps-currency">${esc(shop.currency || '—')}</td>
+          <td class="apps-timezone">${esc(shop.timezone || '—')}</td>
+          <td class="apps-api-shop">${esc(shop.apiShopName || '—')}</td>
           <td class="apps-app">${esc(locale() === 'en' ? app.nameEn : app.name)}
             <small>${esc(app.role)}</small></td>
           <td class="apps-note">${esc(app.category)}</td>
@@ -544,8 +484,14 @@ const TEXT = {
     const head = document.querySelector('#platformAppsHead');
     if (head) {
       head.innerHTML = `<tr>
+        <th scope="col">${esc(t('colPlatform'))}</th>
         <th scope="col">${esc(t('colCountry'))}</th>
+        <th scope="col">${esc(t('colBrand'))}</th>
         <th scope="col">${esc(t('colShop'))}</th>
+        <th scope="col">${esc(t('colShopId'))}</th>
+        <th scope="col">${esc(t('colCurrency'))}</th>
+        <th scope="col">${esc(t('colTimezone'))}</th>
+        <th scope="col">${esc(t('colApiShop'))}</th>
         <th scope="col">${esc(t('colApp'))}</th>
         <th scope="col">${esc(t('colScope'))}</th>
         <th scope="col">${esc(t('colState'))}</th>
@@ -553,7 +499,7 @@ const TEXT = {
       </tr>`;
     }
     host.innerHTML = rows.join('')
-      || `<tr><td class="empty" colspan="6">${esc(t('empty'))}</td></tr>`;
+      || `<tr><td class="empty" colspan="12">${esc(t('empty'))}</td></tr>`;
   }
 
   /**
@@ -657,7 +603,6 @@ const TEXT = {
       loadShopee();
       loadShopeeApps();
       loadShopeeShopConnections();
-      loadBoundShops();
     }
   }
 
@@ -777,5 +722,5 @@ const TEXT = {
     }
   });
 
-  window.ShopeePlatformConnections = { open, close, showTab, currentTab, loadShopee, loadShopeeShopConnections, loadBoundShops, highlightShop, loadTiktok };
+  window.ShopeePlatformConnections = { open, close, showTab, currentTab, loadShopee, loadShopeeShopConnections, highlightShop, loadTiktok };
 })();
