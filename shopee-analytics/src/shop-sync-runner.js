@@ -53,6 +53,11 @@ async function runShopSyncCycle({
   const today = localIsoDate(now, profile.timezone);
   const yesterday = addDays(today, -1);
 
+  // ★ 每一个落库的仓库都要传进来 ——
+  //   少了任何一个，那一步就只是「调通了」而没有「存下来」：
+  //   端点回了 200，快照也记了，可读数一行没进库，
+  //   页面上看着就像这家店从来没接过。
+  //   （ERP 的店铺评分就踩过这个坑：调通了，健康读数却停在 11-03。）
   const service = new ShopeeSyncService({
     shopId,
     roleClients: runtime.roleClients,
@@ -63,6 +68,10 @@ async function runShopSyncCycle({
     orderRepository: runtime.orderRepository,
     returnRepository: runtime.returnRepository,
     shopBiRepository: runtime.shopBiRepository,
+    shopLivestreamRepository: runtime.shopLivestreamRepository,
+    shopHealthRepository: runtime.shopHealthRepository,
+    videoRepository: runtime.videoRepository,
+    livestreamRepository: runtime.livestreamRepository,
     shopRepository: runtime.shopRepository,
   });
 
@@ -78,7 +87,35 @@ async function runShopSyncCycle({
     steps: [],
   };
 
-  const run = async (name, fn, { required = true, redactResult = false } = {}) => {
+  // ★ 每个应用有没有给这家店留令牌，各问各的 ——
+  //   一家店可能接了 ERP 却没接广告（或者反过来）。
+  //   以前整店只有一道门（有没有广告令牌），于是只接了 ERP 的店
+  //   要么被挡在门外（数据一天也没来），
+  //   要么进来后每一步都因为「没有广告令牌」而失败，
+  //   把一次本来正常的同步报成失败。
+  //
+  //   令牌只有「没有」才跳过 —— 「过期」该跑（它会自己续），
+  //   「有效」直接跑。跟 ERP 那三步一个道理。
+  const roleTokenStates = new Map();
+  const roleAuthorized = async role => {
+    if (!roleTokenStates.has(role)) {
+      const state = runtime.tokenRepository && typeof runtime.tokenRepository.state === 'function'
+        ? await runtime.tokenRepository.state({ appRole: role, shopId })
+        : { state: 'valid' };
+      roleTokenStates.set(role, state);
+    }
+    return roleTokenStates.get(role).state !== 'none';
+  };
+
+  const run = async (name, fn, { required = true, redactResult = false, role = null } = {}) => {
+    // 这一步要用某个应用，而这家店没接那个应用 ——
+    //   跳过是对的，不是失败：这家店本来就没有那个应用的数据。
+    if (role && !(await roleAuthorized(role))) {
+      summary.steps.push({
+        name, ok: true, required: false, skipped: `NO_${role}_TOKEN`,
+      });
+      return null;
+    }
     const startedAt = Date.now();
     try {
       const result = await fn();
@@ -88,6 +125,30 @@ async function runShopSyncCycle({
       });
       return result;
     } catch (error) {
+      // ★ 权限没开，不是我们的错 ——
+      //   平台说这个应用不许调这个端点，改代码改不掉。
+      //   要是把它算作同步失败，每日同步就天天是红的，
+      //   真的失败反而被淹在这里面。
+      //   所以它单独记一条：不是失败，是「有件事得去后台办」。
+      if (error && error.code === 'SHOPEE_PERMISSION_NOT_GRANTED') {
+        summary.steps.push({
+          name,
+          ok: true,
+          required: false,
+          ms: Date.now() - startedAt,
+          blocked: 'PERMISSION_NOT_GRANTED',
+          permissionPool: error.permissionPool || null,
+          endpointPath: error.endpointPath || null,
+          error: error.message,
+        });
+        summary.blockedByPermission = summary.blockedByPermission || [];
+        summary.blockedByPermission.push({
+          name,
+          permissionPool: error.permissionPool || null,
+          endpointPath: error.endpointPath || null,
+        });
+        return null;
+      }
       summary.steps.push({
         name,
         ok: false,
@@ -101,14 +162,14 @@ async function runShopSyncCycle({
   };
 
   if (mode === 'daily' && !pilot) {
-    await run('shop-info', () => service.syncShopInfo());
+    await run('shop-info', () => service.syncShopInfo(), { role: 'ADS' });
   }
 
   if (!pilot) {
     await run('campaign-settings', () => service.syncCampaignSettings({
       eventDate: today,
       campaignIds: null,
-    }));
+    }), { role: 'ADS' });
   }
 
   const knownGms = await runtime.queryRepository.listKnownGmsCampaignIds({ shopId });
@@ -122,9 +183,9 @@ async function runShopSyncCycle({
   let adsToken = null;
 
   if (gmsCampaignIds.length) {
-    adsToken = await run('ads-token', () => ads.getAccessToken(shopId), { redactResult: true });
+    adsToken = await run('ads-token', () => ads.getAccessToken(shopId), { redactResult: true, role: 'ADS' });
   } else if (!pilot && apiCapable) {
-    adsToken = await run('ads-token-gms-discovery', () => ads.getAccessToken(shopId), { required: false, redactResult: true });
+    adsToken = await run('ads-token-gms-discovery', () => ads.getAccessToken(shopId), { required: false, redactResult: true, role: 'ADS' });
   }
 
   if (!pilot && apiCapable && adsToken && !gmsCampaignIds.length) {
@@ -210,17 +271,17 @@ async function runShopSyncCycle({
     await run('orders-recent', () => service.syncOrders({
       timeFrom: nowEpoch - 3 * 86400,
       timeTo: nowEpoch,
-    }));
+    }), { role: 'ADS' });
   }
 
   if (mode === 'daily' && !pilot) {
     await run('products', () => service.syncProducts({
       updateTimeFrom: nowEpoch - 3 * 86400,
       updateTimeTo: nowEpoch,
-    }));
+    }), { role: 'ADS' });
 
     if (runtime.roleClients.STORE_OPS) {
-      await run('promotions', () => service.syncPromotions(), { required: false });
+      await run('promotions', () => service.syncPromotions(), { required: false, role: 'STORE_OPS' });
     } else {
       summary.steps.push({ name: 'promotions', ok: true, required: false, skipped: 'NO_STORE_OPS_CLIENT' });
     }
@@ -249,6 +310,8 @@ async function runShopSyncCycle({
         await run('shop-health', () => service.syncShopHealth({ eventDate: today }), { required: true });
         // 店铺自然流量：访客、浏览、点击、加购、订单与转化率。
         // 昨天到今天 —— 平台的流量数据比订单晚一天落库。
+        // ★ 这一步要 Business Insights 权限包，没有就是没有 ——
+        //   它自己会报「权限没开」，那一类不算同步失败（上面处理了）。
         await run('shop-traffic', () => service.syncShopTraffic({
           startDate: yesterday,
           endDate: today,

@@ -37,6 +37,41 @@
     unconnected: { label: '未连接', className: 'health-pill unconnected' },
   };
 
+  /**
+   * 没有读数，是因为哪一件事没成。
+   *
+   * ★ 这三件事要分开 ——
+   *   没授权     —— 这家店没接 ERP。要去授权。
+   *   授权过期   —— 接过，但授权到期了。要重新授权。
+   *   授权正常   —— 授权是好的，只是数还没取回来。要看同步。
+   *
+   * ★ 以前这里一律写「缺少 ERP 连接」——
+   *   于是五家明明早就授权好的店，被说成「没连接」。
+   *   数字和现实对不上，读者就只能怀疑自己的眼睛。
+   */
+  const NO_READING_REASON = {
+    NOT_AUTHORIZED: {
+      label: '未连接 ERP',
+      note: '这家店还没有授权 ERP 应用',
+      action: '去「平台接入」完成 ERP 授权',
+    },
+    AUTHORIZATION_LAPSED: {
+      label: '授权已过期',
+      note: 'ERP 授权已过期，需要重新授权',
+      action: '去「平台接入」重新授权 ERP',
+    },
+    NOT_SYNCED_YET: {
+      label: '已授权，待同步',
+      note: 'ERP 授权是好的，健康读数还没有取回来',
+      action: '检查同步是否跑过这家店',
+    },
+    UNKNOWN: {
+      label: '状态未知',
+      note: '这家店有没有授权 ERP，目前看不出来',
+      action: '去「平台接入」确认 ERP 授权',
+    },
+  };
+
   function escapeHtml(value) {
     return String(value ?? '')
       .replaceAll('&', '&amp;')
@@ -91,12 +126,19 @@
     const rows = data.rows || [];
     const missing = data.missing || [];
     const count = status => rows.filter(row => row.status === status).length;
+    // ★ 「已授权但还没数」不算「没连接」——
+    //   它是同步的事，不是授权的事。两个数摆在一起，读者才知道该查哪一头。
+    const authorized = missing.filter(row => row.reason === 'NOT_SYNCED_YET').length;
+    const lapsed = missing.filter(row => row.reason === 'AUTHORIZATION_LAPSED').length;
+    const notAuthorized = missing.filter(row => row.reason === 'NOT_AUTHORIZED').length;
     const cards = [
       { label: '店铺总数', value: rows.length, hint: '当前筛选下的店铺' },
       { label: '良好', value: count('good'), hint: '全部指标达标' },
       { label: '需关注', value: count('watch'), hint: '有指标未达标' },
       { label: '需改进', value: count('poor'), hint: '店铺评分未达标' },
-      { label: '未连接', value: missing.length, hint: '缺少 ERP 连接' },
+      { label: '已授权待同步', value: authorized, hint: 'ERP 授权是好的，还没取回读数' },
+      { label: '授权已过期', value: lapsed, hint: '需要重新授权' },
+      { label: '未连接 ERP', value: notAuthorized, hint: '这家店还没授权 ERP' },
     ];
     host.innerHTML = cards.map(card => `
       <div class="kpi-card health-kpi">
@@ -132,8 +174,11 @@
     // A shop that has not been read yet is shown in the table with its
     // number, so the table is a list of the shops rather than a list of
     // the shops that happened to have figures.
+    // ★ 为什么没有读数，要按各自的实情说 ——
+    //   没授权、授权过期、授权正常只是没同步，是三件事。
+    const reason = NO_READING_REASON[row.reason] || NO_READING_REASON.UNKNOWN;
     const note = row.status === 'unconnected'
-      ? '<span class="health-breach-count">尚未连接 ERP</span>'
+      ? `<span class="health-breach-count">${escapeHtml(reason.label)}</span>`
       : row.breachCount
         ? `<span class="health-breach-count">${escapeHtml(String(row.breachCount))} 项未达标</span>`
         : '';
@@ -151,16 +196,23 @@
 
   function renderMissing(missing) {
     if (!missing.length) return '';
-    const items = missing.map(row => `
+    // ★ 每家店按自己的实情写 ——
+    //   「没授权」和「授权好了只是没同步」不是一回事，
+    //   混成一句「缺少 ERP 连接」，读者就不知道该做什么。
+    const items = missing.map(row => {
+      const reason = NO_READING_REASON[row.reason] || NO_READING_REASON.UNKNOWN;
+      return `
       <li>
         <span class="health-shop-name">${escapeHtml(row.displayName || `Shop ${row.shopId}`)}</span>
         <span class="health-shop-id">${escapeHtml(String(row.shopId))}</span>
-        <span class="health-missing-note">缺少 ERP 连接，取不到健康读数</span>
-      </li>`).join('');
+        <span class="health-missing-note">${escapeHtml(reason.note)}</span>
+        <span class="health-missing-action">${escapeHtml(reason.action)}</span>
+      </li>`;
+    }).join('');
     return `
       <section class="health-missing">
         <h3>还没有读数的店铺（${missing.length}）</h3>
-        <p>这些店铺尚未建立 ERP 连接，因此取不到健康读数。这与「读了但不达标」不同。</p>
+        <p>这些店铺还没有健康读数。这与「读了但不达标」不同 —— 它们是还没被读到，而没被读到各有各的原因，下边逐家写着。</p>
         <ul>${items}</ul>
       </section>`;
   }

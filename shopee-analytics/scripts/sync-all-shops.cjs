@@ -32,13 +32,30 @@ function selectPilotShop(shops, pilotConfig) {
   return matches;
 }
 
+/**
+ * 哪些店该进这一轮同步。
+ *
+ * ★ 一家店接了哪个应用，就该同步哪个应用给得出的数 ——
+ *   以前这道门只看 ADS（广告）授权：没有广告令牌的店，整家跳过。
+ *   于是七家店里接了 ERP 的五家从没进来过 ——
+ *   退货、店铺评分、店铺流量一天也没取过，
+ *   页面上却写着「缺少 ERP 连接」，而 ERP 授权明明是好的。
+ *
+ * ★ 所以现在分两层：
+ *   进不进来 —— 有任何一个应用的授权就进来；
+ *   进来之后 —— 每一步各自看自己那个应用的令牌，没有就跳过那一步。
+ */
 function selectProductionApiShops(shops) {
   const skippedShops = [];
   const eligible = [];
   for (const shop of shops || []) {
-    if (!shop.oauthAuthorized) skippedShops.push({ shopId: shop.shopId, reason: 'NO_ADS_TOKEN' });
-    else if (!shop.timezone) skippedShops.push({ shopId: shop.shopId, reason: 'NO_TIMEZONE' });
-    else eligible.push(shop);
+    if (!shop.oauthAuthorized && !shop.erpAuthorized) {
+      skippedShops.push({ shopId: shop.shopId, reason: 'NO_API_TOKEN' });
+    } else if (!shop.timezone) {
+      skippedShops.push({ shopId: shop.shopId, reason: 'NO_TIMEZONE' });
+    } else {
+      eligible.push(shop);
+    }
   }
   return { shops: eligible, skippedShops };
 }

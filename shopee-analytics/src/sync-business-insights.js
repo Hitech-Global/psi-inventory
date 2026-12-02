@@ -1,6 +1,7 @@
 'use strict';
 
 const { ENDPOINTS } = require('./catalog');
+const { isPermissionRefusal } = require('./shopee-permission');
 
 /**
  * The traffic a shop brought in on its own, and what became of it.
@@ -196,14 +197,31 @@ function normalizeProductTraffic(payload, fallbackDate) {
  */
 async function fetchShopTraffic({ client, shopId, accessToken, startDate, endDate }) {
   const endpoint = ENDPOINTS.marketingOverview;
-  const payload = await client.shopRequest({
-    path: endpoint.path,
-    shopId,
-    accessToken,
-    method: endpoint.method,
-    query: {},
-    body: { date_start: startDate, date_end: endDate },
-  });
+  let payload;
+  try {
+    payload = await client.shopRequest({
+      path: endpoint.path,
+      shopId,
+      accessToken,
+      method: endpoint.method,
+      query: {},
+      body: { date_start: startDate, date_end: endDate },
+    });
+  } catch (error) {
+    // ★ 这个应用没开 Business Insights 权限包 ——
+    //   这是平台那边的事实，不是我们的错，也不是路径写错了。
+    //   说出来，读者才知道该去后台开权限，而不是等它自己好。
+    if (isPermissionRefusal(endpoint, error)) {
+      const refusal = new Error(
+        `ERP application has no ${endpoint.permissionPool} permission for ${endpoint.path}`,
+      );
+      refusal.code = 'SHOPEE_PERMISSION_NOT_GRANTED';
+      refusal.permissionPool = endpoint.permissionPool;
+      refusal.endpointPath = endpoint.path;
+      throw refusal;
+    }
+    throw error;
+  }
   return { ...normalizeShopTraffic(payload, endDate), payload };
 }
 

@@ -882,16 +882,27 @@ function renderErpCapability(data) {
   // ── 各店现在有的数 ────────────────────────────────────────
   const shopRows = document.querySelector('#erpShopRows');
   if (shopRows) {
+    // ★ 授权状态单独一列 ——
+    //   不然「全是横杠」这一眼看去像是没接上，
+    //   而其实多数是接好了、只是数还没取回来。
+    const ERP_STATE_TEXT = {
+      valid: { label: '已授权', tag: 'api' },
+      expired: { label: '授权过期', tag: 'manual' },
+      none: { label: '未授权', tag: 'manual' },
+      unknown: { label: '未知', tag: 'manual' },
+    };
     shopRows.innerHTML = shops.map(shop => {
       const bi = shop.bi || null;
       const health = shop.health || null;
       const name = shop.operatorLabel || shop.displayName || shop.shopId;
       const date = (bi && bi.eventDate) || (health && health.eventDate) || null;
+      const state = ERP_STATE_TEXT[shop.erpState] || ERP_STATE_TEXT.unknown;
       return `<tr data-erp-shop="${escapeHtml(shop.shopId)}">
         <td>${escapeHtml(shop.countryCode || '')}</td>
         <td>${escapeHtml(shop.brandName || shop.brandCode || '—')}</td>
         <td class="apps-app">${escapeHtml(name)}
           <small>#${escapeHtml(shop.shopId)}</small></td>
+        <td><span class="bound-tag ${state.tag}">${escapeHtml(state.label)}</span></td>
         <td>${bi && bi.sales !== null ? escapeHtml(String(bi.sales)) : '—'}</td>
         <td>${bi ? numOrDash(bi.uniqueVisitors) : '—'}</td>
         <td>${bi ? pctOrDash(bi.orderConversionRate) : '—'}</td>
@@ -900,7 +911,7 @@ function renderErpCapability(data) {
         <td>${shop.returns ? num(shop.returns.returnCount) : '—'}</td>
         <td>${date ? escapeHtml(String(date).slice(0, 10)) : '—'}</td>
       </tr>`;
-    }).join('') || '<tr><td class="empty" colspan="10">当前筛选没有店铺。</td></tr>';
+    }).join('') || '<tr><td class="empty" colspan="11">当前筛选没有店铺。</td></tr>';
   }
 
   // ── 绩效与违规事件 ────────────────────────────────────────

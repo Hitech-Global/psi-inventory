@@ -36,8 +36,22 @@ const ENDPOINTS = Object.freeze({
   // An application that has not had the permission pool turned on answers
   // "error_not_found" for them, which is why they are kept apart from the
   // endpoints that every application may call.
-  marketingOverview: { app: 'ERP', method: 'POST', path: '/api/v2/business_insights/get_marketing_overview' },
-  marketingHotListing: { app: 'ERP', method: 'POST', path: '/api/v2/business_insights/get_marketing_hot_listing' },
+  //
+  // ★ permissionPool 记的是「这个端点要哪个权限包」——
+  //   有了它，被拒的时候才分得清：
+  //   是路径写错了（该修），还是这个应用压根没这个权限（改代码改不掉）。
+  marketingOverview: {
+    app: 'ERP',
+    method: 'POST',
+    path: '/api/v2/business_insights/get_marketing_overview',
+    permissionPool: 'BUSINESS_INSIGHTS',
+  },
+  marketingHotListing: {
+    app: 'ERP',
+    method: 'POST',
+    path: '/api/v2/business_insights/get_marketing_hot_listing',
+    permissionPool: 'BUSINESS_INSIGHTS',
+  },
   // The videos a shop published, and how they performed.
   //
   // These belong to the person behind the shop rather than to the shop

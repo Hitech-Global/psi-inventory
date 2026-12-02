@@ -271,6 +271,7 @@ function createShopeeAnalyticsRouter({
   shopHealthRepository = null,
   shopBiRepository = null,
   returnRepository = null,
+  shopeeTokenRepository = null,
   tiktokQueryRepository = null,
   tiktokMarketingOAuthService = null,
   tiktokMarketingTokenRepository = null,
@@ -1850,6 +1851,19 @@ function createShopeeAnalyticsRouter({
         return { ...capability, shopsWithData: 0, totalDays: 0, lastDate: null };
       });
 
+      // ★ 每家店接没接 ERP，要问令牌表 ——
+      //   表格里「还没有数」的那几列，看不出是没授权还是没同步。
+      //   这一列说清楚，读者才知道该去授权还是该去看同步。
+      const erpStates = new Map();
+      await Promise.all(filtered.map(async row => {
+        let state = 'unknown';
+        if (shopeeTokenRepository && typeof shopeeTokenRepository.state === 'function') {
+          const token = await shopeeTokenRepository.state({ appRole: 'ERP', shopId: row.shopId });
+          state = token.state;
+        }
+        erpStates.set(row.shopId, state);
+      }));
+
       const shopRows = filtered.map(row => {
         const bi = biByShop.get(row.shopId) || null;
         const health = healthByShop.get(row.shopId) || null;
@@ -1864,6 +1878,7 @@ function createShopeeAnalyticsRouter({
           brandCode: row.brandCode,
           brandName: row.brandName,
           currency: row.currency,
+          erpState: erpStates.get(row.shopId) || 'unknown',
           bi,
           biDays: coverage ? coverage.days : 0,
           biFirstDate: coverage ? String(coverage.firstDate).slice(0, 10) : null,
@@ -1915,6 +1930,22 @@ function createShopeeAnalyticsRouter({
       if (!shopHealthRepository) throw scopeError('SHOP_HEALTH_UNAVAILABLE', 'Shop health registry is unavailable', 503);
       const readings = await shopHealthRepository.listWithShops({ shopIds: allowed });
 
+      // ★ 每家店到底接没接 ERP，要去令牌表里问，不能拿「有没有读数」当答案。
+      //   「没有读数」可能是三件不同的事：
+      //     没授权     —— 那家店压根没接这个应用；
+      //     接了没跑   —— 授权是好的，但同步没把它取回来；
+      //     跑了没数   —— 平台那边今天没有这个数。
+      //   三件事要办的事完全不同，所以要分开说。
+      const erpStates = new Map();
+      for (const shopId of allowed) {
+        let state = 'unknown';
+        if (shopeeTokenRepository && typeof shopeeTokenRepository.state === 'function') {
+          const token = await shopeeTokenRepository.state({ appRole: 'ERP', shopId });
+          state = token.state;
+        }
+        erpStates.set(shopId, state);
+      }
+
       const rows = readings.map(reading => {
         const measures = evaluateMeasures(reading, reading.targets);
         const standing = overallStatus(measures);
@@ -1943,28 +1974,49 @@ function createShopeeAnalyticsRouter({
         return (a.shopRating ?? 99) - (b.shopRating ?? 99);
       });
 
-      // The shops that have no reading yet: they are not healthy, they are
-      // unconnected, and the page has to be able to say which is which.
+      // The shops that have no reading yet. They are not unhealthy — they
+      // have not been read. And the reason they have not been read is not
+      // always the same, so the reason is carried with them:
       //
-      // They are kept out of the table itself — a row of nothing but gaps
-      // reads as a shop that was measured and found wanting, which is the
-      // opposite of what happened.
+      //   'none'      — this shop never authorized ERP. Nothing is broken;
+      //                  it simply is not connected.
+      //   'expired'   — it authorized ERP and the authorization lapsed.
+      //                  That is a real thing to fix.
+      //   'valid'     — authorized and current, so the figures are simply
+      //                  not there yet. The synchronization is what to look
+      //                  at, not the authorization.
+      //
+      // Before this was asked of the token table, every one of them was
+      // called "missing an ERP connection" — which was false for five of
+      // the seven shops: they were authorized all along.
       const missing = filtered
         .filter(row => visible.has(row.shopId))
         .filter(row => !rows.some(reading => reading.shopId === row.shopId))
-        .map(row => ({
-          shopId: row.shopId,
-          displayName: row.displayName || row.operatorLabel || `Shop ${row.shopId}`,
-          countryCode: row.countryCode,
-          brandCode: row.brandCode,
-          status: 'unconnected',
-        }));
+        .map(row => {
+          const erpState = erpStates.get(row.shopId) || 'unknown';
+          return {
+            shopId: row.shopId,
+            displayName: row.displayName || row.operatorLabel || `Shop ${row.shopId}`,
+            countryCode: row.countryCode,
+            brandCode: row.brandCode,
+            status: 'unconnected',
+            erpState,
+            // Why there is no reading, said the way a reader can act on it.
+            reason: erpState === 'none'
+              ? 'NOT_AUTHORIZED'
+              : erpState === 'expired'
+                ? 'AUTHORIZATION_LAPSED'
+                : erpState === 'valid'
+                  ? 'NOT_SYNCED_YET'
+                  : 'UNKNOWN',
+          };
+        });
 
       // Every shop the reader may see, in one list, whether or not it has
       // been read yet. The page is about the shops; a shop that has not been
       // read yet is part of the answer, not an omission from it.
       const allShops = [
-        ...rows.map(row => ({ ...row, connected: true })),
+        ...rows.map(row => ({ ...row, connected: true, erpState: erpStates.get(row.shopId) || 'unknown' })),
         ...missing.map(row => ({
           shopId: row.shopId,
           displayName: row.displayName,
@@ -1977,6 +2029,8 @@ function createShopeeAnalyticsRouter({
           violationTotal: null,
           measures: [],
           connected: false,
+          erpState: row.erpState,
+          reason: row.reason,
         })),
       ];
 
@@ -1986,6 +2040,15 @@ function createShopeeAnalyticsRouter({
         rows: allShops,
         missing,
         events,
+        // How many shops are authorized for ERP, and how many of those have
+        // a reading yet. The two numbers together say whether the problem
+        // is the authorization or the synchronization.
+        erpSummary: {
+          authorized: [...erpStates.values()].filter(state => state === 'valid' || state === 'expired').length,
+          lapsed: [...erpStates.values()].filter(state => state === 'expired').length,
+          notAuthorized: [...erpStates.values()].filter(state => state === 'none').length,
+          withReading: rows.length,
+        },
         measures: MEASURES.map(spec => ({
           key: spec.key, label: spec.label, labelEn: spec.labelEn, kind: spec.kind, better: spec.better,
         })),

@@ -18,6 +18,7 @@ const { ShopeeShopScopeRepository } = require('./shop-scope-repository');
 const { ShopeeShopHealthRepository } = require('./shop-health-repository');
 const { ShopeeShopBiRepository } = require('./shop-bi-repository');
 const { ShopeeReturnRepository } = require('./return-repository');
+const { ShopeeTokenRepository } = require('./token-repository');
 const { TikTokQueryRepository } = require('./tiktok-query-repository');
 const { createFeishuAuth } = require('./feishu-auth');
 const { BrandPortalOAuthService } = require('./brand-portal-oauth-service');
@@ -71,6 +72,12 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
   // ERP 那一套的读：店铺经营数据与退货。
   const shopBiRepository = new ShopeeShopBiRepository({ pool });
   const returnRepository = new ShopeeReturnRepository({ pool });
+  // 令牌表 —— 页面要能说出「这家店到底接没接这个应用」，
+  // 就得去问令牌本身，而不是拿「有没有读数」当答案。
+  const shopeeTokenRepository = new ShopeeTokenRepository({
+    pool,
+    masterKey: loadMasterKey(process.env),
+  });
   // TikTok 数据查询：落库层只管写，查询要单独一个 repository。
   const tiktokQueryRepository = new TikTokQueryRepository({ pool });
   const backupStatusProvider = createBackupStatusProvider();
@@ -166,6 +173,7 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
     shopHealthRepository,
     shopBiRepository,
     returnRepository,
+    shopeeTokenRepository,
     tiktokQueryRepository,
     tiktokMarketingOAuthService,
     tiktokMarketingTokenRepository,

@@ -16,6 +16,8 @@ const {
 const { isPilotGmvMax } = require('./deployment-mode');
 
 function serviceFor(runtime, shopId) {
+  // ★ 与每日同步一样，每一个落库的仓库都要传进来 ——
+  //   少了任何一个，回填就只是把数取出来又丢掉。
   return new ShopeeSyncService({
     shopId,
     roleClients: runtime.roleClients,
@@ -26,6 +28,10 @@ function serviceFor(runtime, shopId) {
     orderRepository: runtime.orderRepository,
     returnRepository: runtime.returnRepository,
     shopBiRepository: runtime.shopBiRepository,
+    shopLivestreamRepository: runtime.shopLivestreamRepository,
+    shopHealthRepository: runtime.shopHealthRepository,
+    videoRepository: runtime.videoRepository,
+    livestreamRepository: runtime.livestreamRepository,
     shopRepository: runtime.shopRepository,
   });
 }
