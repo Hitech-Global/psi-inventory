@@ -37,4 +37,9 @@
   }
 
   window.CountryNames = { COUNTRY_NAMES, countryLabel };
+  // ★ 也挂一个全局的。
+  //   app.js 里是直接写 countryLabel(...) 调的 —— 只挂在 CountryNames
+  //   下面的话，那个名字并不存在，一跑就是 "countryLabel is not defined"，
+  //   渲染整个中断，表格就停在「读取中」。
+  window.countryLabel = countryLabel;
 })();
