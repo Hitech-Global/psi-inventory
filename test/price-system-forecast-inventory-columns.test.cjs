@@ -118,3 +118,12 @@ test('sales period arrows keep red and green colors in monthly forecast and pric
   assert.ok(ui.includes('#ps-root .ps-sales-period-change.up,#ps-root .ps-sales-contribution.up{color:#16834a!important}'));
   assert.ok(ui.includes('#ps-root .ps-sales-period-change.down,#ps-root .ps-sales-contribution.down{color:#e5484d!important}'));
 });
+
+test('projected WAC uses the new Landing Cost field and never the confirmed WAC source', () => {
+  const field = findProjectedWacCostField([
+    { field_key: 'landing_cost', field_name: 'Landing Cost', field_type: 'amount', sync_wac: 1 },
+    { field_key: 'new_landing_cost', field_name: 'New Landing Cost IDR', field_type: 'formula', sync_wac: 0 },
+    { field_key: 'landing_cost_vs_wac', field_name: 'Landing Cost vs WAC %', field_type: 'formula', sync_wac: 0 }
+  ]);
+  assert.equal(field.field_key, 'new_landing_cost');
+});
