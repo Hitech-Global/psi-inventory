@@ -199,9 +199,19 @@ const TEXT = {
     return saved === 'en' ? 'en' : 'zh';
   }
 
-  function t(key) {
+  /**
+   * 一句文案。
+   *
+   * ★ 有些话里要带数字（「7 种连接」）—— 那样的文案在表里是一个函数，
+   *   不是一段文字。直接取值会把函数本身显示出来：
+   *   「({ count }) => `${count} 种连接`」就这么印在表格里了。
+   * ★ 所以这里认得函数：给它变量，把它算成一句话再交出去。
+   */
+  function t(key, vars) {
     const pack = TEXT[locale()];
-    return pack[key] || TEXT.zh[key] || key;
+    const value = pack[key] !== undefined ? pack[key] : TEXT.zh[key];
+    if (value === undefined) return key;
+    return typeof value === 'function' ? value(vars || {}) : value;
   }
 
   function esc(value) {
