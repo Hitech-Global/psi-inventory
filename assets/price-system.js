@@ -1092,6 +1092,159 @@ window.psOpenFieldsModal=function(){
  const modal=document.getElementById('modal-content');if(modal)modal.classList.add('modal-price-fields');
  psUpdateFieldVisibilityUI();
 };
+function psFieldCopyParseRules(value){
+  if(value&&typeof value==='object'&&!Array.isArray(value))return value;
+  try{const parsed=JSON.parse(value||'{}');return parsed&&typeof parsed==='object'&&!Array.isArray(parsed)?parsed:{};}catch(_e){return {};}
+}
+function psFieldCopyTargetSrpConfigured(){
+  const scheme=state.scheme||{};
+  return !!((String(scheme.srp_source_scheme_id||'').trim()&&String(scheme.srp_source_field_key||'').trim())||String(scheme.srp_formula||'').trim()||Object.keys(psFieldCopyParseRules(scheme.srp_formula_rules)).length);
+}
+function psFieldCopyType(field){
+  if(field&&field.field_type==='reference')return tr('referenceType');
+  if(field&&field.field_type==='formula')return tr('calc');
+  if(field&&field.field_type==='percent')return tr('percent');
+  if(field&&field.field_type==='number')return tr('number');
+  return tr('amount');
+}
+function psFieldCopyCategoryText(field){
+  if(field&&field.is_builtin_srp)return tr('systemField');
+  const rules=field&&field.field_type==='formula'?Object.keys(psFieldCopyParseRules(field.formula_rules)):[];
+  const categories=rules.length?rules:cats(field||{});
+  return categories.length?categories.join('、'):tr('allCategories');
+}
+function psFieldCopySourceSchemes(){
+  return state.schemes.filter(item=>String(item.id)!==String(state.schemeId)).slice().sort((a,b)=>{
+    const sameA=String(a.country||'')===String(state.scheme&&state.scheme.country||'')&&String(a.brand||'')===String(state.scheme&&state.scheme.brand||'');
+    const sameB=String(b.country||'')===String(state.scheme&&state.scheme.country||'')&&String(b.brand||'')===String(state.scheme&&state.scheme.brand||'');
+    if(sameA!==sameB)return sameA?-1:1;
+    return schemeLabel(a).localeCompare(schemeLabel(b));
+  });
+}
+function psRenderFieldCopyModal(){
+  const sources=psFieldCopySourceSchemes();
+  const sourceOptions=sources.map(item=>'<option value="'+esc(item.id)+'" '+(String(item.id)===String(state.fieldCopySourceId)?'selected':'')+'>'+esc(schemeLabel(item))+'</option>').join('');
+  const sourceControl=sources.length
+    ?'<div class="ps-field-copy-source"><label for="ps-field-copy-source">'+tr('copyFieldsSource')+'</label><select id="ps-field-copy-source" onchange="psFieldCopySourceChanged(this.value)" '+(state.fieldCopyBusy?'disabled':'')+'><option value="">'+tr('copyFieldsSourcePlaceholder')+'</option>'+sourceOptions+'</select></div>'
+    :'<div class="ps-field-copy-empty">'+tr('copyFieldsNoOtherSchemes')+'</div>';
+  const targetKeys=new Set(state.fields.filter(field=>!field.is_builtin_srp&&field.field_key!=='srp').map(field=>String(field.field_key||'')));
+  const targetSrpConfigured=psFieldCopyTargetSrpConfigured();
+  const rows=state.fieldCopyFields.map(field=>{
+    const key=String(field.field_key||'');
+    const isSrp=key==='srp'||!!field.is_builtin_srp;
+    const exists=isSrp?targetSrpConfigured:targetKeys.has(key);
+    const checked=state.fieldCopySelection.includes(key);
+    const typeClass=field.field_type==='reference'?'type-reference':(field.field_type==='amount'?'type-amount':(field.field_type==='percent'?'type-percent':(field.field_type==='formula'?'type-formula':'')));
+    const badges='<span class="ps-field-copy-badge '+typeClass+'">'+esc(psFieldCopyType(field))+'</span>'
+      +(field.is_builtin_srp?'<span class="ps-field-copy-badge is-system">'+tr('systemField')+'</span>':'')
+      +(Number(field.sync_wac||0)===1?'<span class="ps-field-copy-badge is-wac">'+tr('wacSource')+'</span>':'')
+      +(Number(field.sync_quotation||0)===1?'<span class="ps-field-copy-badge is-quote">'+tr('quoteSource')+'</span>':'')
+      +(exists?'<span class="ps-field-copy-badge is-existing">'+tr('copyFieldsAlreadyExists')+'</span>':'');
+    const sourceScheme=state.schemes.find(item=>String(item.id)===String(field.source_scheme_id||''));
+    const referenceMeta=field.field_type==='reference'?' · '+tr('referenceSourceScheme')+': '+(sourceScheme?schemeLabel(sourceScheme):String(field.source_scheme_id||''))+' / '+String(field.source_field_key||''):'';
+    return '<label class="ps-field-copy-row"><input type="checkbox" value="'+esc(key)+'" '+(checked?'checked':'')+' '+(state.fieldCopyBusy?'disabled':'')+' onchange="psToggleFieldCopySelection(\\''+esc(key)+'\\',this.checked)"><span class="ps-field-copy-main"><span class="ps-field-copy-top"><span class="ps-field-copy-name">'+esc(priceFieldDisplayName(field))+'</span><span class="ps-field-copy-badges">'+badges+'</span></span><code class="ps-field-copy-key">'+esc(key)+'</code><span class="ps-field-copy-meta">'+esc(psFieldCopyCategoryText(field)+referenceMeta)+'</span></span></label>';
+  }).join('');
+  const list=state.fieldCopyLoading
+    ?'<div class="ps-field-copy-empty">'+tr('copyFieldsLoading')+'</div>'
+    :(state.fieldCopyError?'<div class="ps-field-copy-empty">'+esc(state.fieldCopyError)+'</div>':(rows||'<div class="ps-field-copy-empty">'+tr('copyFieldsEmpty')+'</div>'));
+  const selectedCount=state.fieldCopySelection.length;
+  const body='<div class="ps-field-copy">'+sourceControl+'<div class="ps-field-copy-help">'+tr('copyFieldsHint')+'</div><div class="ps-field-copy-toolbar"><span id="ps-field-copy-count">'+tr('copyFieldsSelected').replace('{count}',String(selectedCount))+'</span><button type="button" onclick="psToggleAllFieldCopySelection()" '+(!state.fieldCopyFields.length||state.fieldCopyLoading||state.fieldCopyBusy?'disabled':'')+'>'+((state.fieldCopyFields.length&&selectedCount===state.fieldCopyFields.length)?tr('copyFieldsDeselectAll'):tr('copyFieldsSelectAll'))+'</button></div><div class="ps-field-copy-list">'+list+'</div></div>';
+  const footer='<button type="button" class="ps-field-modal-btn" onclick="closeModal()">'+tr('cancel')+'</button><button type="button" id="ps-field-copy-confirm" class="ps-field-modal-btn primary" onclick="psConfirmCopyFields()" '+(!selectedCount||state.fieldCopyLoading||state.fieldCopyBusy||!state.fieldCopySourceId?'disabled':'')+'>'+(state.fieldCopyBusy?tr('loading'):tr('copyFieldsConfirm'))+'</button>';
+  state.modalLanguageRenderer=function(){psRenderFieldCopyModal();};
+  openModal(tr('copyFieldsTitle'),body,footer,'modal-lg');
+  const modal=document.getElementById('modal-content');if(modal)modal.classList.add('modal-price-field-copy');
+}
+window.psOpenFieldCopyModal=function(){
+  if(!state.scheme||!allowDiscardDirty())return;
+  const sources=psFieldCopySourceSchemes();
+  if(!sources.length){if(typeof showToast==='function')showToast(tr('copyFieldsNoOtherSchemes'),'warning');return;}
+  state.fieldCopySourceId=sources[0].id;
+  state.fieldCopyFields=[];
+  state.fieldCopySelection=[];
+  state.fieldCopyLoading=true;
+  state.fieldCopyBusy=false;
+  state.fieldCopyError='';
+  psRenderFieldCopyModal();
+  window.psLoadFieldCopySource(state.fieldCopySourceId);
+};
+window.psLoadFieldCopySource=async function(sourceId){
+  const id=String(sourceId||'');
+  if(!id)return;
+  state.fieldCopyLoading=true;
+  state.fieldCopyError='';
+  psRenderFieldCopyModal();
+  try{
+    const data=await api('/api/price-system/schemes/'+encodeURIComponent(id)+'/fields');
+    if(state.fieldCopySourceId!==id)return;
+    state.fieldCopyFields=Array.isArray(data.fields)?data.fields:[];
+    state.fieldCopySelection=state.fieldCopyFields.map(field=>String(field.field_key||'')).filter(Boolean);
+    state.fieldCopyLoading=false;
+    psRenderFieldCopyModal();
+  }catch(error){
+    if(state.fieldCopySourceId!==id)return;
+    state.fieldCopyLoading=false;
+    state.fieldCopyError=String(error&&error.message||error);
+    psRenderFieldCopyModal();
+  }
+};
+window.psFieldCopySourceChanged=function(sourceId){
+  if(state.fieldCopyBusy)return;
+  state.fieldCopySourceId=String(sourceId||'');
+  state.fieldCopyFields=[];
+  state.fieldCopySelection=[];
+  state.fieldCopyError='';
+  if(!state.fieldCopySourceId){state.fieldCopyLoading=false;psRenderFieldCopyModal();return;}
+  window.psLoadFieldCopySource(state.fieldCopySourceId);
+};
+window.psToggleFieldCopySelection=function(key,checked){
+  if(state.fieldCopyBusy)return;
+  const selected=new Set(state.fieldCopySelection);
+  if(checked)selected.add(String(key));else selected.delete(String(key));
+  state.fieldCopySelection=Array.from(selected);
+  psUpdateFieldCopySelectionUI();
+};
+window.psToggleAllFieldCopySelection=function(){
+  if(state.fieldCopyBusy||state.fieldCopyLoading)return;
+  const all=state.fieldCopyFields.map(field=>String(field.field_key||'')).filter(Boolean);
+  state.fieldCopySelection=state.fieldCopySelection.length===all.length?[]:all;
+  psUpdateFieldCopySelectionUI();
+};
+function psUpdateFieldCopySelectionUI(){
+  const selected=new Set(state.fieldCopySelection);
+  document.querySelectorAll('#modal-content.modal-price-field-copy .ps-field-copy-row input[type="checkbox"]').forEach(input=>{input.checked=selected.has(String(input.value||''));});
+  const count=document.getElementById('ps-field-copy-count');
+  if(count)count.textContent=tr('copyFieldsSelected').replace('{count}',String(selected.size));
+  const allButton=document.querySelector('#modal-content.modal-price-field-copy .ps-field-copy-toolbar button');
+  if(allButton)allButton.textContent=state.fieldCopyFields.length&&selected.size===state.fieldCopyFields.length?tr('copyFieldsDeselectAll'):tr('copyFieldsSelectAll');
+  const confirm=document.getElementById('ps-field-copy-confirm');
+  if(confirm)confirm.disabled=!selected.size||state.fieldCopyLoading||state.fieldCopyBusy||!state.fieldCopySourceId;
+}
+window.psConfirmCopyFields=async function(){
+  const targetId=String(state.schemeId||''),sourceId=String(state.fieldCopySourceId||'');
+  const fieldKeys=state.fieldCopySelection.slice();
+  if(!targetId||!sourceId||!fieldKeys.length||state.fieldCopyBusy)return;
+  state.fieldCopyBusy=true;
+  psRenderFieldCopyModal();
+  try{
+    const result=await api('/api/price-system/schemes/'+encodeURIComponent(targetId)+'/fields/copy','POST',{source_scheme_id:sourceId,field_keys:fieldKeys});
+    psInvalidateAllSchemeCaches();
+    await loadData(targetId,{useCache:false});
+    state.fieldCopyBusy=false;
+    closeModal();
+    window.psOpenFieldsModal();
+    const copied=Number(result.copied_count||0)+(result.srp_copied?1:0);
+    const messages=[tr('copyFieldsResult').replace('{count}',String(copied))];
+    const autoCount=(result.auto_included_fields||[]).length;
+    if(autoCount)messages.push(tr('copyFieldsAutoIncluded').replace('{count}',String(autoCount)));
+    const skippedCount=(result.skipped_fields||[]).length;
+    if(skippedCount)messages.push(tr('copyFieldsSkipped').replace('{count}',String(skippedCount)));
+    if(typeof showToast==='function')showToast(messages.join('；'),copied?'success':'warning');
+  }catch(error){
+    state.fieldCopyBusy=false;
+    psRenderFieldCopyModal();
+    err(error);
+  }
+};
 window.psSetFieldVisibility=function(id,visible){
  const field=state.fields.find(item=>String(item.id)===String(id));
  if(!field||!state.schemeId)return;
