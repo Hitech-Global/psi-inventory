@@ -138,7 +138,7 @@ function buildPriceSystemFieldCopyPlan(options) {
     const expressions = [field.formula].concat(Object.values(parseFormulaRules(field.formula_rules)));
     expressions.forEach(expression => {
       if (!String(expression || '').trim()) return;
-      getFormulaVariables(expression).forEach(variable => {
+      getFormulaVariables(normalizeFormulaExpression(expression, sourceFields)).forEach(variable => {
         const key = String(variable || '').trim();
         if (!key || key === String(field.field_key || '').trim()) return;
         if (key === 'srp') {
@@ -174,7 +174,7 @@ function buildPriceSystemFieldCopyPlan(options) {
         const expressions = [sourceScheme.srp_formula].concat(Object.values(parseFormulaRules(sourceScheme.srp_formula_rules)));
         expressions.forEach(expression => {
           if (!String(expression || '').trim()) return;
-          getFormulaVariables(expression).forEach(variable => {
+          getFormulaVariables(normalizeFormulaExpression(expression, sourceFields)).forEach(variable => {
             const key = String(variable || '').trim();
             if (!key || key === 'srp') return;
             if (BUILTIN_PRICE_VARIABLES.includes(key)) return;
