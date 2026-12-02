@@ -1142,7 +1142,7 @@ function psRenderFieldCopyModal(){
       +(exists?'<span class="ps-field-copy-badge is-existing">'+tr('copyFieldsAlreadyExists')+'</span>':'');
     const sourceScheme=state.schemes.find(item=>String(item.id)===String(field.source_scheme_id||''));
     const referenceMeta=field.field_type==='reference'?' · '+tr('referenceSourceScheme')+': '+(sourceScheme?schemeLabel(sourceScheme):String(field.source_scheme_id||''))+' / '+String(field.source_field_key||''):'';
-    return '<label class="ps-field-copy-row"><input type="checkbox" value="'+esc(key)+'" '+(checked?'checked':'')+' '+(state.fieldCopyBusy?'disabled':'')+' onchange="psToggleFieldCopySelection(\\''+esc(key)+'\\',this.checked)"><span class="ps-field-copy-main"><span class="ps-field-copy-top"><span class="ps-field-copy-name">'+esc(priceFieldDisplayName(field))+'</span><span class="ps-field-copy-badges">'+badges+'</span></span><code class="ps-field-copy-key">'+esc(key)+'</code><span class="ps-field-copy-meta">'+esc(psFieldCopyCategoryText(field)+referenceMeta)+'</span></span></label>';
+    return '<label class="ps-field-copy-row"><input type="checkbox" value="'+esc(key)+'" '+(checked?'checked':'')+' '+(state.fieldCopyBusy?'disabled':'')+' onchange="psToggleFieldCopySelection(this.value,this.checked)"><span class="ps-field-copy-main"><span class="ps-field-copy-top"><span class="ps-field-copy-name">'+esc(priceFieldDisplayName(field))+'</span><span class="ps-field-copy-badges">'+badges+'</span></span><code class="ps-field-copy-key">'+esc(key)+'</code><span class="ps-field-copy-meta">'+esc(psFieldCopyCategoryText(field)+referenceMeta)+'</span></span></label>';
   }).join('');
   const list=state.fieldCopyLoading
     ?'<div class="ps-field-copy-empty">'+tr('copyFieldsLoading')+'</div>'
