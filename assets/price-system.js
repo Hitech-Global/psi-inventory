@@ -1173,7 +1173,7 @@ function main(){
   }).join('');
  const dirtyCount=Object.keys(state.dirty).reduce((n,k)=>n+Object.keys(state.dirty[k]||{}).length,0);
  html+='<div class="ps-card"><div class="ps-table-wrap"><table><thead><tr>'+head+'</tr></thead><tbody>'+rows+'</tbody></table></div><div class="ps-bottom"><span>'+tr('importHint')+'</span><span class="'+(dirtyCount?'ps-dirty':'')+'">'+(dirtyCount?dirtyCount+' unsaved':'')+'</span></div></div></div></div>';
- el.innerHTML=html;const viewNode=el.querySelector('#ps-scheme-view-host .ps-scheme-view');psStoreSchemeView(scheme.id,viewNode);initPriceSystemTableSort(viewNode);psApplyFrozenColumns(viewNode);psMountSalesPeriodPicker(viewNode);psRefreshSalesPeriodMetrics(scheme.id,psGetSalesPeriodRange(),viewNode);updateSave();
+ el.innerHTML=html;psBindProjectedWacPopover();const viewNode=el.querySelector('#ps-scheme-view-host .ps-scheme-view');psStoreSchemeView(scheme.id,viewNode);initPriceSystemTableSort(viewNode);psApplyFrozenColumns(viewNode);psMountSalesPeriodPicker(viewNode);psRefreshSalesPeriodMetrics(scheme.id,psGetSalesPeriodRange(),viewNode);updateSave();
 }
 function updateSave(){const b=document.getElementById('ps-save-btn');if(!b)return;const n=Object.keys(state.dirty).reduce((x,k)=>x+Object.keys(state.dirty[k]||{}).length,0);b.disabled=!n;b.innerHTML='<span class="ps-menu-icon">✓</span>'+tr('save')+(n?' ('+n+')':'');}
 window.psSelectScheme=async function(id){
