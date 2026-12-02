@@ -21,7 +21,53 @@
  * Each is a partner of its own, so each has its own line: whether its
  * credentials are set, and whether a shop has been authorized for it.
  */
-const SHOPEE_APPS = [
+const /**
+ * Every connection a shop can have.
+ *
+ * ★ 以前这里有两套：一套是五个「应用角色」，另一套在下面那张卡片里
+ *   （ERP、Brand Portal、视频、直播）。两套各说各的，同一家店出现两遍，
+ *   视频与直播更是两边都有 —— 读者得自己在心里把它们对上。
+ * ★ 现在是一套。每一行都是「一家店 × 一种连接」，
+ *   说清楚它是什么、授权建起来没有、以及怎么把它连上。
+ *
+ * ★ 授权是怎么记的（两种粒度）：
+ *   · 店铺级 —— 按 (app_role, shop_id) 记在 shopee_app_tokens。
+ *     ERP、ADS、以及五个应用角色都是这一种。
+ *   · 主体级 —— Brand Portal 授权给的是「品牌主体」而不是某一家店，
+ *     记在 (BRAND_PORTAL, brand_portal_principal_id) 上。
+ *     所以它的连接是给整个品牌用的，不是给单店。
+ */
+SHOPEE_CONNECTIONS = [
+  { role: 'ERP', name: '店铺经营与退货', nameEn: 'Shop report & returns',
+    category: '店铺营业额·访客·转化率、退货退款', kind: 'erp' },
+  { role: 'BRAND_PORTAL', name: '品牌大盘', nameEn: 'Brand portal',
+    category: '品牌主体级：直播表现与品牌大盘', kind: 'portal' },
+  { role: 'MARKETING', name: '联盟营销', nameEn: 'Affiliate Marketing',
+    category: '联盟活动、绩效与对账', kind: 'app' },
+  { role: 'VIDEO', name: '视频与直播', nameEn: 'Video & Livestream',
+    category: '视频与直播表现', kind: 'app' },
+  { role: 'ONLINE', name: '短视频', nameEn: 'Short Video',
+    category: '短视频数据', kind: 'app' },
+  { role: 'STORE_OPS_BRAIN', name: '运营大脑', nameEn: 'Store Operations Brain',
+    category: '店铺运营与履约质量', kind: 'app' },
+  { role: 'ORDER_ANALYSIS', name: '订单分析', nameEn: 'Order Analysis',
+    category: '订单表现与分析', kind: 'app' },
+];
+
+/**
+ * Where to send the reader to make the connection.
+ *
+ * 每种连接各有各的入口 —— ERP 与 Brand Portal 走各自的，
+ * 五个应用角色走应用授权那条。
+ */
+function connectUrl(connection, shopId) {
+  const id = encodeURIComponent(shopId);
+  if (connection.kind === 'erp') return `/api/shopee-analytics/erp/oauth/start?shop_id=${id}`;
+  if (connection.kind === 'portal') return `/api/shopee-analytics/brand-portal/oauth/start?shop_id=${id}`;
+  return `/api/shopee-analytics/app/oauth/start?app=${encodeURIComponent(connection.role)}&shop_id=${id}`;
+}
+
+SHOPEE_APPS = [
   { role: 'MARKETING', name: '联盟营销', nameEn: 'Affiliate Marketing', category: '联盟活动、绩效与对账' },
   { role: 'VIDEO', name: '视频与直播', nameEn: 'Video & Livestream', category: '视频与直播表现' },
   { role: 'ONLINE', name: '短视频', nameEn: 'Short Video', category: '短视频数据' },
@@ -54,6 +100,9 @@ const TEXT = {
       empty: '暂无店铺',
       close: '关闭',
       platformName: 'Shopee',
+      filterAll: '全部',
+      filterPending: '只看未授权',
+      connectionsCount: ({ count }) => `${count} 种连接`,
       colPlatform: '平台',
       boundShopsTitle: '已绑定的店铺',
       boundShopsSub: '系统里记着的每一家店：它在哪个国家哪个品牌、用什么币种和时区、数据是从 API 来的还是只能手工导入、授权有没有建起来。点一行，下面那张应用表就跳到这家店。',
@@ -109,6 +158,9 @@ const TEXT = {
       empty: 'No shops',
       close: 'Close',
       platformName: 'Shopee',
+      filterAll: 'All',
+      filterPending: 'Not authorized yet',
+      connectionsCount: ({ count }) => `${count} connections`,
       colPlatform: 'Platform',
       boundShopsTitle: 'Bound shops',
       boundShopsSub: 'Every shop on file: the country and brand, the currency and timezone, whether the figures come from the API or can only be imported, and whether it is authorized. Click a row and the table below jumps to that shop.',
@@ -220,16 +272,22 @@ const TEXT = {
               </div>
             </section>
 
-          <div class="apps" id="platformShopeeShopConnections">
+          <div class="apps" id="platformShopeeApps">
             <div class="apps-head">
-              <h3>${esc(t('shopConnTitle'))}</h3>
-              <p>${esc(t('shopConnSub'))}</p>
+              <h3>${esc(t('appsTitle'))}</h3>
+              <p>${esc(t('appsSub'))}</p>
+              <div class="apps-filter" id="platformAppsFilter" data-mode="all">
+                <button type="button" class="ghost is-on" data-apps-filter="all">${esc(t('filterAll'))}</button>
+                <button type="button" class="ghost" data-apps-filter="pending">${esc(t('filterPending'))}</button>
+              </div>
             </div>
-            <div id="platformShopConnBody" class="connections-list-wrap">
-              <p class="apps-empty">${esc(t('checking'))}</p>
+            <div class="apps-table-wrap">
+              <table class="apps-table">
+                <thead id="platformAppsHead"></thead>
+                <tbody id="platformAppsTable"></tbody>
+              </table>
             </div>
           </div>
-          <div class="apps" id="platformShopeeApps"></div>
           </div>
 
           <div class="platform-panel hidden" role="tabpanel" id="platformPanelTiktok" data-platform-panel="tiktok">
@@ -435,52 +493,66 @@ const TEXT = {
    * authorized shop by shop. The reading comes from the same place the
    * panel over the application uses, so the two cannot drift apart.
    */
-  async function loadShopeeShopConnections() {
-    const host = document.querySelector('#platformShopConnBody');
-    if (!host) return;
-    try {
-      const payload = await request('/api/shopee-analytics/shop-connections');
-      const render = window.ShopeeShopConnections?.renderBody;
-      host.innerHTML = render ? render(payload) : `<p class="apps-empty">${esc(t('checking'))}</p>`;
-    } catch (error) {
-      host.innerHTML = `<p class="apps-empty">${esc(String(error.message || error))}</p>`;
-    }
-  }
+  /**
+   * 那张卡片区不再单独渲染。
+   *
+   * ★ 它说的内容（ERP、Brand Portal、视频、直播）现在都在下面那张表里 ——
+   *   同一批店铺、两套展示，读的人得自己在心里把它们对上。
+   * ★ 状态本身还在读（loadShopeeApps 会读那个接口），只是不再画一遍。
+   */
 
-  function renderShopeeApps(statuses, shops) {
+  function renderShopeeApps(statuses, shops, connections) {
     const host = document.querySelector('#platformAppsTable');
     if (!host) return;
     const shopList = shops || [];
     const byShopRole = new Map((statuses || []).map(entry => [`${entry.shopId}:${entry.role}`, entry]));
-    const rows = [];
+    // 卡片区那套连接的状态 —— ERP、Brand Portal、视频、直播。
+    const byShopConnection = new Map();
+    for (const row of connections || []) {
+      for (const key of ['erp', 'brandPortal', 'video', 'online']) {
+        if (row[key]) byShopConnection.set(`${row.shopId}:${key}`, row[key]);
+      }
+    }
+    const countryOf = shop => (window.CountryNames
+      ? window.CountryNames.countryLabel(shop.countryCode, shop.countryName)
+      : (shop.countryName || shop.countryCode || ''));
+
+    // ★ 一家店一块。
+    //   以前这家店的七行平铺在表里，读者要自己看哪几行是一家的 ——
+    //   店铺那几列于是每行都重复一遍，又宽又难读。
+    //   现在店铺的信息写在分组标题上，只出现一次。
+    const groups = [];
     for (const shop of shopList) {
-      for (const app of SHOPEE_APPS) {
-        const status = byShopRole.get(`${shop.shopId}:${app.role}`) || {};
+      const rows = [];
+      for (const connection of SHOPEE_CONNECTIONS) {
+        let status = {};
+        if (connection.kind === 'erp') status = byShopConnection.get(`${shop.shopId}:erp`) || {};
+        else if (connection.kind === 'portal') status = byShopConnection.get(`${shop.shopId}:brandPortal`) || {};
+        else status = byShopRole.get(`${shop.shopId}:${connection.role}`) || {};
         const configured = status.credentialConfigured !== false;
         const authorized = Boolean(status.tokenPresent);
         let state = stateBadge(t('notAuthorized'), 'off');
         if (!configured) state = stateBadge(t('notConfigured'), 'error');
         else if (authorized) state = stateBadge(t('authorized'), 'ready');
-        const action = configured && !authorized
-          ? `<button type="button" class="primary" data-connect-app="${esc(app.role)}" data-shop-id="${esc(shop.shopId)}">${esc(t('connect'))}</button>`
+        const pending = configured && !authorized;
+        const action = pending
+          ? `<a class="apps-connect" href="${esc(connectUrl(connection, shop.shopId))}">${esc(t('connect'))}</a>`
           : '';
-        rows.push(`<tr data-shop-id="${esc(shop.shopId)}">
-          <td class="apps-platform">${esc(t('platformName'))}</td>
-          <td class="apps-country">${esc(window.CountryNames ? window.CountryNames.countryLabel(shop.countryCode, shop.countryName) : (shop.countryName || shop.countryCode || ''))}</td>
-          <td class="apps-brand">${esc(shop.brandName || shop.brandCode || '—')}</td>
-          <td class="apps-shop">${esc(shop.operatorLabel || shop.displayName || shop.shopId)}</td>
-          <td class="apps-shop-id">${esc(shop.shopId)}</td>
-          <td class="apps-currency">${esc(shop.currency || '—')}</td>
-          <td class="apps-timezone">${esc(shop.timezone || '—')}</td>
-          <td class="apps-api-shop">${esc(shop.apiShopName || '—')}</td>
-          <td class="apps-app">${esc(locale() === 'en' ? app.nameEn : app.name)}
-            <small>${esc(app.role)}</small></td>
-          <td class="apps-note">${esc(app.category)}</td>
-          <td class="apps-state">${state}</td>
-          <td class="apps-action">${action}</td>
-        </tr>`);
+        const detail = status.tokenExpiresAt
+          ? `${esc(t('expires'))} ${esc(formatDay(status.tokenExpiresAt))}`
+          : (status.tokenRefreshError ? esc(String(status.tokenRefreshError).slice(0, 60)) : '');
+        rows.push({ connection, state, action, detail, pending, authorized, configured });
       }
+      groups.push({ shop, rows });
     }
+
+    // ★ 只看还没连上的 —— 读者十有八九是为这个来的。
+    const pendingOnly = document.querySelector('#platformAppsFilter')?.dataset.mode === 'pending';
+    const visible = pendingOnly
+      ? groups.map(group => ({ ...group, rows: group.rows.filter(row => row.pending) }))
+             .filter(group => group.rows.length)
+      : groups;
+
     const head = document.querySelector('#platformAppsHead');
     if (head) {
       head.innerHTML = `<tr>
@@ -498,8 +570,51 @@ const TEXT = {
         <th scope="col">${esc(t('colAction'))}</th>
       </tr>`;
     }
-    host.innerHTML = rows.join('')
+
+    const body = [];
+    for (const group of visible) {
+      const shop = group.shop;
+      // 分组标题：店铺的信息只在这里出现一次。
+      body.push(`<tr class="apps-group-row">
+        <td class="apps-platform">${esc(t('platformName'))}</td>
+        <td class="apps-country">${esc(countryOf(shop))}</td>
+        <td class="apps-brand">${esc(shop.brandName || shop.brandCode || '—')}</td>
+        <td class="apps-shop">${esc(shop.operatorLabel || shop.displayName || shop.shopId)}</td>
+        <td class="apps-shop-id">${esc(shop.shopId)}</td>
+        <td class="apps-currency">${esc(shop.currency || '—')}</td>
+        <td class="apps-timezone">${esc(shop.timezone || '—')}</td>
+        <td class="apps-api-shop">${esc(shop.apiShopName || '—')}</td>
+        <td class="apps-group-count">${esc(t('connectionsCount', { count: group.rows.length }))}</td>
+        <td class="apps-group-count"></td>
+        <td class="apps-group-count"></td>
+        <td class="apps-group-count"></td>
+      </tr>`);
+      for (const row of group.rows) {
+        body.push(`<tr data-shop-id="${esc(shop.shopId)}" data-role="${esc(row.connection.role)}" class="apps-conn-row${row.pending ? ' is-pending' : ''}">
+          <td class="apps-platform"></td>
+          <td class="apps-country"></td>
+          <td class="apps-brand"></td>
+          <td class="apps-shop"></td>
+          <td class="apps-shop-id"></td>
+          <td class="apps-currency"></td>
+          <td class="apps-timezone"></td>
+          <td class="apps-api-shop"></td>
+          <td class="apps-app">${esc(locale() === 'en' ? row.connection.nameEn : row.connection.name)}
+            <small>${esc(row.connection.role)}</small></td>
+          <td class="apps-note">${esc(row.connection.category)}${row.detail ? `<span class="apps-note-detail">${row.detail}</span>` : ''}</td>
+          <td class="apps-state">${row.state}</td>
+          <td class="apps-action">${row.action}</td>
+        </tr>`);
+      }
+    }
+    host.innerHTML = body.join('')
       || `<tr><td class="empty" colspan="12">${esc(t('empty'))}</td></tr>`;
+  }
+
+  function formatDay(value) {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return String(value || '');
+    return date.toISOString().slice(0, 10);
   }
 
   /**
@@ -510,12 +625,21 @@ const TEXT = {
     const host = document.querySelector('#platformShopeeApps');
     if (!host) return;
     let shops = [];
+    let connections = [];
     try {
       const payload = await request('/api/shopee-analytics/shops');
       shops = Array.isArray(payload && payload.shops) ? payload.shops : [];
     } catch (error) {
       host.innerHTML = `<p class="apps-empty">${esc(String(error.message || error))}</p>`;
       return;
+    }
+    // ★ ERP、Brand Portal、视频、直播这四种连接的状态在另一个接口里 ——
+    //   现在和五种应用角色合成一张表，那个接口也得读。
+    try {
+      const payload = await request('/api/shopee-analytics/shop-connections');
+      connections = Array.isArray(payload && payload.shops) ? payload.shops : [];
+    } catch (error) {
+      connections = [];
     }
     if (!shops.length) {
       host.innerHTML = `<p class="apps-empty">${esc(t('empty'))}</p>`;
@@ -540,7 +664,7 @@ const TEXT = {
     } catch (error) {
       statuses = [];
     }
-    renderShopeeApps(statuses, shops);
+    renderShopeeApps(statuses, shops, connections);
     if (pendingHighlight) highlightShop(pendingHighlight);
   }
 
@@ -602,7 +726,6 @@ const TEXT = {
     else {
       loadShopee();
       loadShopeeApps();
-      loadShopeeShopConnections();
     }
   }
 
@@ -680,13 +803,18 @@ const TEXT = {
       loadCurrentTab();
       return;
     }
-    const connectApp = event.target.closest('[data-connect-app]');
-    if (connectApp) {
+    // 筛选：全部 / 只看还没连上的
+    const filterBtn = event.target.closest('[data-apps-filter]');
+    if (filterBtn) {
       event.preventDefault();
-      const role = connectApp.dataset.connectApp;
-      const shopId = connectApp.dataset.shopId;
-      location.href = `/api/shopee-analytics/app/oauth/start?app=${encodeURIComponent(role)}`
-        + `&shop_id=${encodeURIComponent(shopId)}`;
+      const box = document.querySelector('#platformAppsFilter');
+      if (box) {
+        box.dataset.mode = filterBtn.dataset.appsFilter;
+        box.querySelectorAll('[data-apps-filter]').forEach(item => {
+          item.classList.toggle('is-on', item === filterBtn);
+        });
+      }
+      loadShopeeApps();
       return;
     }
     if (event.target.closest('#platformTiktokConnect')) {

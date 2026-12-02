@@ -900,6 +900,19 @@ tbody td{font-weight:400}
 .status-actions{white-space:nowrap}
 .status-authorize{margin-left:8px;padding:3px 9px;font-size:10px;border:1px solid #d0d5dd;border-radius:7px;background:#fff;color:#344054;cursor:pointer}
 .status-authorize:hover{background:#f9fafb}
+.apps-filter{display:flex;gap:6px;margin-left:auto}
+.apps-filter .ghost{padding:4px 10px;font-size:11px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;color:#475467;cursor:pointer}
+.apps-filter .ghost.is-on{background:#101828;color:#fff;border-color:#101828}
+.apps-table tbody tr.apps-group-row{background:#f7f8fa;font-weight:600}
+.apps-table tbody tr.apps-group-row:hover{background:#f2f4f7}
+.apps-table tbody tr.apps-group-row td{border-bottom:1px solid #e4e7ec;color:#101828}
+.apps-table tbody tr.apps-conn-row td{color:#475467}
+.apps-table tbody tr.apps-conn-row.is-pending td.apps-app{color:#101828}
+.apps-table tbody tr.apps-conn-row:hover{background:#fafbfc}
+.apps-note-detail{display:block;margin-top:3px;font-size:10px;color:#98a2b3}
+.apps-connect{display:inline-block;padding:4px 10px;border-radius:8px;background:#101828;color:#fff;font-size:11px;text-decoration:none;white-space:nowrap}
+.apps-connect:hover{background:#344054}
+.apps-group-count{font-size:11px;color:#667085;font-weight:500}
 .apps-platform{width:74px;color:#6e6e73;white-space:nowrap}
 .apps-brand{width:96px;color:#101828;white-space:nowrap}
 .apps-shop-id{width:104px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;color:#6e6e73;white-space:nowrap}

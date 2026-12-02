@@ -21,15 +21,13 @@ const index = read('web/index.html');
 const app = read('web/app.js');
 
 const test = () => {
-  // ── 窗口里有店铺连接这一段 ────────────────────────────────────
-  assert(source.includes('id="platformShopConnBody"'), 'the window has no place for the shop connections');
-  assert(source.includes('function loadShopeeShopConnections()'), 'the shop connections are never read');
+  // ── 店铺连接就在这张表里 ──────────────────────────────────────
+  // ★ 以前它们画在窗口里的另一张卡片上，与下面那张表说的是同一批店 ——
+  //   读者得自己在心里把两处对上。现在合成一张表，只有一种说法。
+  assert(!source.includes('id="platformShopConnBody"'), 'the old separate panel is still there');
   assert(source.includes("request('/api/shopee-analytics/shop-connections')"), 'the shop connections are not read');
-  // Read with the same rendering the page uses.
-  assert(source.includes('window.ShopeeShopConnections?.renderBody'), 'the shop connections are read with a different rendering');
-
-  // ── Shopee 那页读它，TikTok 那页不读 ──────────────────────────
-  assert(source.includes('loadShopeeShopConnections();'), 'the Shopee page does not read the shop connections');
+  // 状态读进来了，并进同一张表。
+  assert(source.includes('renderShopeeApps(statuses, shops, connections)'), 'the connections are not in the table');
 
   // ── 共享的渲染脚本要在窗口脚本之前加载 ────────────────────────
   assert(index.includes('/shop-connections-ui-v1.js'), 'the shared rendering is not loaded');

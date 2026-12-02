@@ -34,7 +34,8 @@ const test = () => {
 
   // ── 一行一个「店铺 × 应用」 ────────────────────────────────────
   assert(source.includes('for (const shop of shopList)'), 'the table does not go shop by shop');
-  assert(source.includes('for (const app of SHOPEE_APPS)'), 'the table does not go application by application');
+  // ★ 现在按「连接」逐个走 —— ERP、Brand Portal 与五种应用角色在一张表里。
+  assert(source.includes('for (const connection of SHOPEE_CONNECTIONS)'), 'the table does not go connection by connection');
   assert(source.includes('`${entry.shopId}:${entry.role}`'), 'the state of a shop and an application is not matched up');
   // The shop is named on the row, so there is no picker any more.
   assert(!source.includes('platformAppsShop'), 'the shop picker is still there');
