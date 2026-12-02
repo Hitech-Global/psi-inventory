@@ -1031,15 +1031,18 @@ function registerPriceSystemRoutes(app, deps) {
           .sort((a, b) => String(a.eta_date || '').localeCompare(String(b.eta_date || '')) || String(a.batch_no || '').localeCompare(String(b.batch_no || '')));
         const missingRows = groupRows.filter(row => !(Number(row.packing_qty) > 0));
         const quantities = new Map();
+        const overAllocatedBatchIds = new Set();
         knownRows.forEach(row => {
-          const quantity = Math.min(remainingTransitQty, Math.max(0, Number(row.packing_qty) || 0));
+          const requestedQty = Math.max(0, Number(row.packing_qty) || 0);
+          const quantity = Math.min(remainingTransitQty, requestedQty);
           if (quantity > 0) quantities.set(String(row.batch_id), quantity);
+          if (requestedQty > quantity) overAllocatedBatchIds.add(String(row.batch_id));
           remainingTransitQty = Math.max(0, remainingTransitQty - quantity);
         });
         if (missingRows.length === 1 && remainingTransitQty > 0) {
           quantities.set(String(missingRows[0].batch_id), remainingTransitQty);
         }
-        const unknownBatchIds = new Set();
+        const unknownBatchIds = new Set(overAllocatedBatchIds);
         if (missingRows.length > 1 && remainingTransitQty > 0) missingRows.forEach(row => unknownBatchIds.add(String(row.batch_id)));
         if (missingRows.length === 0 && remainingTransitQty > 0) {
           const first = groupRows[0];
