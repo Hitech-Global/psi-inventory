@@ -1711,7 +1711,9 @@ function renderStatusPortfolio(data) {
         <td>${escapeHtml(countryLabel(row.shop.countryCode, row.shop.countryName))}</td>
         <td>${escapeHtml(row.shop.brandName || row.shop.brandCode)}</td>
         <td><div class="shop-cell"><strong>${escapeHtml(row.shop.displayName)}</strong><small>#${row.shop.shopId}</small></div></td>
-        <td><span class="pill ${row.ok ? 'good' : 'bad'}">${row.ok ? '正常' : '需处理'}</span></td>
+        <td><span class="pill ${row.ok ? 'good' : 'bad'}">${row.ok ? '正常' : '需处理'}</span>${
+          row.ok ? '' : `<button type="button" class="ghost status-authorize" data-authorize-shop="${row.shop.shopId}">去授权</button>`
+        }</td>
         <td>${escapeHtml(formatDateTime(row.lastAnySyncAt))}</td>
         <td class="${row.errorCount ? 'negative' : ''}">${num(row.errorCount)}</td>
         <td>${num(row.warningCount)}</td>
@@ -1719,10 +1721,21 @@ function renderStatusPortfolio(data) {
     : '<tr><td colspan="7" class="empty">当前筛选没有店铺。</td></tr>';
 
   $$('[data-status-shop]').forEach(row => {
-    row.addEventListener('click', () => {
+    row.addEventListener('click', event => {
+      // 「去授权」这一下不是下钻，是去把授权补上 —— 别让它顺带改了筛选。
+      if (event.target.closest('[data-authorize-shop]')) return;
       $('#shopSelect').value = row.dataset.statusShop;
       updateSingleShopPrompts();
       loadSystemStatus();
+    });
+  });
+  // 「去授权」：打开平台接入的窗口，并指着那一家 —— 读者不必自己在一张
+  // 几十行的表里找是哪几行。
+  $$('[data-authorize-shop]').forEach(button => {
+    button.addEventListener('click', event => {
+      event.stopPropagation();
+      const opener = window.ShopeePlatformConnections?.open;
+      if (opener) opener(Number(button.dataset.authorizeShop));
     });
   });
 }

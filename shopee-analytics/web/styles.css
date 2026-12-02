@@ -893,6 +893,10 @@ tbody td{font-weight:400}
 .apps-table tbody td{border-bottom:1px solid #f2f4f7;padding:9px 12px;vertical-align:middle}
 .apps-table tbody tr:last-child td{border-bottom:0}
 .apps-table tbody tr:hover{background:#fafbfc}
+.apps-table tbody tr.is-highlighted{background:#fff8e6;box-shadow:inset 3px 0 0 #d97706}
+.apps-table tbody tr.is-highlighted:hover{background:#fff3d6}
+.status-authorize{margin-left:8px;padding:3px 9px;font-size:10px;border:1px solid #d0d5dd;border-radius:7px;background:#fff;color:#344054;cursor:pointer}
+.status-authorize:hover{background:#f9fafb}
 .apps-country{width:110px;color:#6e6e73;white-space:nowrap}
 .apps-shop{width:220px;color:#101828}
 .apps-app{width:200px;color:#101828}
