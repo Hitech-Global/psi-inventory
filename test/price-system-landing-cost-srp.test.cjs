@@ -42,7 +42,8 @@ test('manual SRP import overrides formula output and is included in version hist
 });
 
 test('Excel export includes Landing Cost and SRP without a Product Name column', () => {
-  assert.match(ui, /const exportFields=state\.fields\.filter/);
+  assert.match(ui, /const visibleFields=psGetVisibleFields\(state\.fields\)/);
+  assert.match(ui, /const exportFields=visibleFields\.filter/);
   assert.match(ui, /r\.values\?r\.values\[f\.field_key\]/);
   assert.match(ui, /Number\(f\.sync_wac\|\|0\)===1/);
   assert.match(ui, /field_key!=='srp'/);
