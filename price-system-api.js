@@ -141,10 +141,10 @@ function buildPriceSystemFieldCopyPlan(options) {
       getFormulaVariables(normalizeFormulaExpression(expression, sourceFields)).forEach(variable => {
         const key = String(variable || '').trim();
         if (!key || key === String(field.field_key || '').trim()) return;
-        if (key === 'srp') {
-          ensureSrp(false);
-          return;
-        }
+        // SRP is a built-in per-SKU input in the destination scheme. When a
+        // copied fee formula references SRP, keep that dependency bound to the
+        // destination scheme's own SRP (manual, formula, or reference) rather
+        // than importing or requiring the source scheme's SRP configuration.
         if (BUILTIN_PRICE_VARIABLES.includes(key)) return;
         if (targetKeys.has(key) || selectedByKey.has(key)) return;
         const dependency = sourceByKey.get(key);
@@ -2014,11 +2014,13 @@ function registerPriceSystemRoutes(app, deps) {
         const isFormulaDependency = plan.fields.some(other => {
           if (String(other.field_key || '') === fieldKey || String(other.field_type || '') !== 'formula') return false;
           const expressions = [other.formula].concat(Object.values(parseFormulaRules(other.formula_rules)));
-          return expressions.some(expression => String(expression || '').trim() && getFormulaVariables(expression).includes(fieldKey));
+          return expressions.some(expression => String(expression || '').trim() &&
+            getFormulaVariables(normalizeFormulaExpression(expression, sourceFields)).includes(fieldKey));
         });
         const isSrpDependency = !!(plan.includeSrp && !String(source.srp_source_scheme_id || '').trim() &&
           [source.srp_formula].concat(Object.values(parseFormulaRules(source.srp_formula_rules)))
-            .some(expression => String(expression || '').trim() && getFormulaVariables(expression).includes(fieldKey)));
+            .some(expression => String(expression || '').trim() &&
+              getFormulaVariables(normalizeFormulaExpression(expression, sourceFields)).includes(fieldKey)));
         if (autoIncluded.has(fieldKey) || isFormulaDependency || isSrpDependency) {
           return res.status(409).json({ error: '公式依赖字段 ' + String(field.field_name || field.field_key) + ' 与目标方案现有的自动同步字段设置冲突，请先调整目标方案后再复制' });
         }
