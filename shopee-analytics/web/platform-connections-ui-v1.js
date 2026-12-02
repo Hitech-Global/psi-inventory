@@ -64,6 +64,12 @@ function connectUrl(connection, shopId) {
   const id = encodeURIComponent(shopId);
   if (connection.kind === 'erp') return `/api/shopee-analytics/erp/oauth/start?shop_id=${id}`;
   if (connection.kind === 'portal') return `/api/shopee-analytics/brand-portal/oauth/start?shop_id=${id}`;
+  // ★ 视频与直播、短视频走它们自己的那条路。
+  //   这两种连接在别处也是由那套服务管的（状态是那边读的），
+  //   授权却指向了另一套 —— 读者点下去，进的不是那条路。
+  if (connection.role === 'VIDEO' || connection.role === 'ONLINE') {
+    return `/api/shopee-analytics/shop/oauth/start?app=${encodeURIComponent(connection.role)}&shop_id=${id}`;
+  }
   return `/api/shopee-analytics/app/oauth/start?app=${encodeURIComponent(connection.role)}&shop_id=${id}`;
 }
 
@@ -100,7 +106,8 @@ const TEXT = {
       empty: '暂无店铺',
       close: '关闭',
       platformName: 'Shopee',
-      neverAuthorized: '还没有成功授权过 —— Shopee 可能还不认可这个应用',
+      neverAuthorized: 'partner id 待确认',
+      neverAuthorizedNote: '这个应用还没有成功授权过 —— 多半是它在 Shopee 开放平台上的 partner id 还没对上（配置里那个号要填正式的那个）。',
       filterAll: '全部',
       filterPending: '只看未授权',
       connectionsCount: ({ count }) => `${count} 种连接`,
@@ -159,7 +166,8 @@ const TEXT = {
       empty: 'No shops',
       close: 'Close',
       platformName: 'Shopee',
-      neverAuthorized: 'never authorized — Shopee may not know this application yet',
+      neverAuthorized: 'partner id to confirm',
+      neverAuthorizedNote: 'This application has never been authorized — most likely its partner id in the Shopee console does not match the one on file.',
       filterAll: 'All',
       filterPending: 'Not authorized yet',
       connectionsCount: ({ count }) => `${count} connections`,
@@ -302,6 +310,7 @@ const TEXT = {
                 <tbody id="platformAppsTable"></tbody>
               </table>
             </div>
+            <p class="apps-note-line hidden" id="platformAppsNote"></p>
           </div>
           </div>
 
@@ -641,6 +650,16 @@ const TEXT = {
     }
     host.innerHTML = body.join('')
       || `<tr><td class="empty" colspan="12">${esc(t('empty'))}</td></tr>`;
+
+    // ★ 「partner id 待确认」这个标记是什么意思、该怎么做 ——
+    //   在表格上说一次，而不是每行都写一遍。
+    const note = document.querySelector('#platformAppsNote');
+    if (note) {
+      const needsCheck = visible.some(group => group.rows.some(row =>
+        !row.authorized && !everAuthorized.has(row.connection.role)));
+      note.classList.toggle('hidden', !needsCheck);
+      note.textContent = needsCheck ? t('neverAuthorizedNote') : '';
+    }
   }
 
   function formatDay(value) {

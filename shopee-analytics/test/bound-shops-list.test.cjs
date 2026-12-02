@@ -34,6 +34,20 @@ const test = () => {
   }
   assert(head.split('scope="col"').length - 1 === 12, 'the table does not have twelve columns');
 
+  // ── 每种连接去它自己的那条路 ──────────────────────────────────
+  // ★ 视频与直播、短视频在别处是由另一套服务管的（状态是那边读的），
+  //   授权却指向了另一套 —— 读者点下去，进的不是那条路。
+  const urlFn = source.slice(source.indexOf('function connectUrl('));
+  assert(urlFn.includes("kind === 'erp'") && urlFn.includes('erp/oauth/start'), 'ERP goes to the wrong place');
+  assert(urlFn.includes("kind === 'portal'") && urlFn.includes('brand-portal/oauth/start'), 'Brand portal goes to the wrong place');
+  assert(urlFn.includes("connection.role === 'VIDEO'") && urlFn.includes('shop/oauth/start'),
+    'video and livestream must go through their own route');
+  assert(urlFn.includes('app/oauth/start'), 'the application roles have no route');
+
+  // ── 「partner id 待确认」这个标记要说得清怎么办 ─────────────────
+  assert(source.includes('neverAuthorizedNote'), 'there is no explanation of what to do about it');
+  assert(source.includes('platformAppsNote'), 'the explanation is never shown');
+
   // ── 每一行都带店铺的那些信息 ──────────────────────────────────
   // ★ 整段渲染都要看 —— 「连接」那个按钮是在上面拼出来的，
   //   不在 rows.push 里面。

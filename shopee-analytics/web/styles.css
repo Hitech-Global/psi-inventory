@@ -924,6 +924,8 @@ tbody td{font-weight:400}
 .apps-table tbody tr.apps-conn-row.is-pending td.apps-app{color:#101828}
 .apps-table tbody tr.apps-conn-row:hover{background:#fafbfc}
 .apps-app-warn{display:block;margin-top:3px;font-size:10px;color:#b54708;line-height:1.5;font-weight:500}
+.apps-note-line{margin:10px 0 0;font-size:11px;color:#8a5200;line-height:1.6}
+.apps-app-warn{display:block;margin-top:2px;font-size:10px;color:#b54708;line-height:1.4;font-weight:600}
 .apps-note-detail{display:block;margin-top:3px;font-size:10px;color:#98a2b3}
 .apps-connect{display:inline-block;padding:4px 10px;border-radius:8px;background:#101828;color:#fff;font-size:11px;text-decoration:none;white-space:nowrap}
 .apps-connect:hover{background:#344054}
