@@ -503,19 +503,23 @@ function projectedWacTitle(row){
  if(meta.reason){
   lines.push(tr('projectedWacUnavailable')+': '+tr(reasonKeys[meta.reason]||'projectedWacMissingCost'));
  }else{
-  (Array.isArray(meta.batches)?meta.batches:[]).forEach(batch=>{
+  const detailBatches = Array.isArray(meta.batches) && meta.batches.length
+   ? meta.batches
+   : (Array.isArray(meta.inbound_batches) ? meta.inbound_batches : (Array.isArray(meta.unestimated_batches) ? meta.unestimated_batches : []));
+  detailBatches.forEach(batch=>{
    const label=batch.batch_no||batch.ci_no||batch.batch_id||'Inbound';
-   lines.push(label+' / '+String(batch.eta_date||'—')+': '+tr('projectedWacDemandLabel')+' '+Number(batch.forecast_demand_before_arrival||0).toLocaleString('en-US',{maximumFractionDigits:1})+', '+tr('projectedWacRemainingLabel')+' '+Number(batch.remaining_stock_before_arrival||0).toLocaleString('en-US',{maximumFractionDigits:1})+', '+tr('projectedWacIncomingLabel')+' '+Number(batch.quantity||0).toLocaleString('en-US')+', '+tr('projectedWacAfterLabel')+' '+amount(batch.projected_wac_after_arrival));
+   if(batch.forecast_demand_before_arrival!=null){
+    lines.push(label+' / '+String(batch.eta_date||'—')+': '+tr('projectedWacDemandLabel')+' '+Number(batch.forecast_demand_before_arrival||0).toLocaleString('en-US',{maximumFractionDigits:1})+', '+tr('projectedWacRemainingLabel')+' '+Number(batch.remaining_stock_before_arrival||0).toLocaleString('en-US',{maximumFractionDigits:1})+', '+tr('projectedWacIncomingLabel')+' '+Number(batch.quantity||0).toLocaleString('en-US')+', '+tr('projectedWacAfterLabel')+' '+amount(batch.projected_wac_after_arrival));
+   }else{
+    lines.push(label+' / '+String(batch.eta_date||'ETA missing')+': '+tr('projectedWacIncomingLabel')+' '+(batch.quantity_unknown?'unknown':Number(batch.quantity||0).toLocaleString('en-US')));
+   }
   });
   if(row&&row.projected_wac!=null)lines.push(tr('projectedWacFinalLabel')+': '+amount(row.projected_wac));
   if(meta.remaining_stock_qty!=null)lines.push(tr('projectedWacFinalStockLabel')+': '+Number(meta.remaining_stock_qty).toLocaleString('en-US',{maximumFractionDigits:1}));
   if(Number(meta.unmet_demand_total||0)>0)lines.push(tr('projectedWacUnmetLabel')+': '+Number(meta.unmet_demand_total).toLocaleString('en-US',{maximumFractionDigits:1}));
  }
  if(Number(meta.unestimated_batch_count||0)>0)lines.push(tr('projectedWacUnestimatedLabel')+': '+Number(meta.unestimated_batch_count));
- (Array.isArray(meta.unestimated_batches)?meta.unestimated_batches:[]).forEach(batch=>{
-  const label=batch.batch_no||batch.ci_no||batch.batch_id||'Inbound';
-  lines.push(label+': '+(batch.eta_date||'ETA missing')+', qty '+(batch.quantity_unknown?'unknown':Number(batch.quantity||0).toLocaleString('en-US')));
- });
+
  if(meta.cost_field_name)lines.push('Cost field: '+String(meta.cost_field_name));
  return lines.join('\n');
 }
@@ -906,8 +910,9 @@ function main(){
    const projectedWacMeta = r.projected_wac_meta || {};
    const projectedWacCurrency = projectedWacMeta.currency || scheme.currency || '';
    const projectedWacText = projectedWacValue == null ? '—' : (projectedWacCurrency ? esc(projectedWacCurrency)+' ' : '')+fmt(projectedWacValue);
-   const projectedWacSub = Array.isArray(projectedWacMeta.batches) && projectedWacMeta.batches.length
-    ? '<div class="ps-stock-meta">'+esc(tr('projectedWacBatchCount').replace('{count}',String(projectedWacMeta.batches.length)))+'</div>'
+   const projectedWacBatchCount = Number(projectedWacMeta.inbound_batch_count || (Array.isArray(projectedWacMeta.batches) ? projectedWacMeta.batches.length : 0));
+   const projectedWacSub = projectedWacBatchCount > 0
+    ? '<div class="ps-stock-meta">'+esc(tr('projectedWacBatchCount').replace('{count}',String(projectedWacBatchCount)))+'</div>'
     : '';
    const projectedWacCell = '<td class="ps-value ps-projected-wac"'+psSortValueAttr(projectedWacValue)+' title="'+esc(projectedWacTitle(r))+'"><div>'+projectedWacText+'</div>'+projectedWacSub+'</td>';
    const daysSinceInbound = r.days_since_last_inbound;
