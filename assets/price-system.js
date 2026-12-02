@@ -503,9 +503,18 @@ function projectedWacTitle(row){
  if(meta.history_start_date||meta.history_end_date)lines.push(tr('projectedWacHistoryLabel')+': '+String(meta.history_start_date||'—')+' ~ '+String(meta.history_end_date||'—'));
  if(meta.reason)lines.push(tr('projectedWacUnavailable')+': '+tr(reasonKeys[meta.reason]||'projectedWacMissingCost'));
  else{
+  const arrivalGroups=new Map();
   (Array.isArray(meta.batches)?meta.batches:[]).forEach(batch=>{
-   const label=batch.batch_no||batch.ci_no||batch.batch_id||'Inbound';
-   lines.push(label+' / '+String(batch.eta_date||'—')+': '+tr('projectedWacDemandLabel')+' '+Number(batch.forecast_demand_before_arrival||0).toLocaleString('en-US',{maximumFractionDigits:1})+', '+tr('projectedWacRemainingLabel')+' '+Number(batch.remaining_stock_before_arrival||0).toLocaleString('en-US',{maximumFractionDigits:1})+', '+tr('projectedWacIncomingLabel')+' '+Number(batch.quantity||0).toLocaleString('en-US')+', '+tr('projectedWacAfterLabel')+' '+amount(batch.projected_wac_after_arrival));
+   const arrivalDate=String(batch.effective_eta_date||batch.eta_date||'—');
+   if(!arrivalGroups.has(arrivalDate))arrivalGroups.set(arrivalDate,{demand:batch.forecast_demand_before_arrival,remaining:batch.remaining_stock_before_arrival,batches:[]});
+   arrivalGroups.get(arrivalDate).batches.push(batch);
+  });
+  arrivalGroups.forEach((group,arrivalDate)=>{
+   lines.push(arrivalDate+': '+tr('projectedWacDemandLabel')+' '+Number(group.demand||0).toLocaleString('en-US',{maximumFractionDigits:1})+', '+tr('projectedWacRemainingLabel')+' '+Number(group.remaining||0).toLocaleString('en-US',{maximumFractionDigits:1}));
+   group.batches.forEach(batch=>{
+    const label=batch.batch_no||batch.ci_no||batch.batch_id||'Inbound';
+    lines.push('  '+label+' / '+String(batch.eta_date||'—')+': '+tr('projectedWacIncomingLabel')+' '+Number(batch.quantity||0).toLocaleString('en-US')+', '+tr('projectedWacAfterLabel')+' '+amount(batch.projected_wac_after_arrival));
+   });
   });
   if(row&&row.projected_wac!=null)lines.push(tr('projectedWacFinalLabel')+': '+amount(row.projected_wac));
   if(meta.remaining_stock_qty!=null)lines.push(tr('projectedWacFinalStockLabel')+': '+Number(meta.remaining_stock_qty).toLocaleString('en-US',{maximumFractionDigits:1}));
