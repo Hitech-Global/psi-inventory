@@ -3,22 +3,24 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { buildForecastMetricMap, isOfflinePriceSystemChannel, buildPriceSystemForecastAverageColumn, buildPriceSystemSalesChannelFilter } = require('../price-system-api');
+const { buildForecastMetricMap, findProjectedWacCostField, isOfflinePriceSystemChannel, buildPriceSystemForecastAverageColumn, buildPriceSystemSalesChannelFilter } = require('../price-system-api');
 
 test('total forecast metrics aggregate live available stock and keep the monthly average per SKU', () => {
   const metrics = buildForecastMetricMap([
-    { sku_code: 'SKU-A', avg_sales_period: 20, available_qty: 10 },
-    { sku_code: 'SKU-A', avg_sales_period: 20, available_qty: 20 },
-    { sku_code: 'SKU-B', avg_sales_period: 0, available_qty: 7 }
+    { sku_code: 'SKU-A', avg_sales_period: 20, total_avg_sales_period: 32, available_qty: 10 },
+    { sku_code: 'SKU-A', avg_sales_period: 20, total_avg_sales_period: 32, available_qty: 20 },
+    { sku_code: 'SKU-B', avg_sales_period: 0, total_avg_sales_period: 0, available_qty: 7 }
   ]);
 
   assert.deepEqual(metrics.get('SKU-A'), {
     avg_sales_period: 20,
+    total_avg_sales_period: 32,
     available_qty: 30,
     available_turnover: 1.5
   });
   assert.deepEqual(metrics.get('SKU-B'), {
     avg_sales_period: 0,
+    total_avg_sales_period: 0,
     available_qty: 7,
     available_turnover: null
   });
@@ -29,6 +31,14 @@ test('price system data reads forecast average sales and latest inventory inboun
   assert.match(api, /MAX\(last_inbound_date\) AS last_inbound_date/);
   assert.match(api, /FROM replenishment_suggestions rs LEFT JOIN inventory i ON/);
   assert.ok(api.includes("'SELECT rs.sku_code, rs.' + buildPriceSystemForecastAverageColumn(scheme.sales_channel || scheme.platform) + ' AS avg_sales_period"));
+  assert.match(api, /rs\.avg_sales_period AS total_avg_sales_period/);
+  assert.match(api, /projectedInboundBatchesBySku/);
+  assert.match(api, /domesticRows/);
+  assert.match(api, /unallocated transit/);
+  assert.match(api, /buildWeekdaySalesWeights/);
+  assert.match(api, /quantity_unknown/);
+  assert.match(api, /incomplete_inbound_batch_data/);
+  assert.match(api, /projected_wac_meta/);
   assert.match(api, /days_since_last_inbound/);
   assert.match(api, /forecast_stats_days/);
 });
@@ -36,7 +46,7 @@ test('price system data reads forecast average sales and latest inventory inboun
 test('price system places forecast average before stock and available turnover after stock', () => {
   const ui = fs.readFileSync(path.join(__dirname, '..', 'assets', 'price-system.js'), 'utf8');
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-  assert.match(ui, /tr\('category'\).*tr\('sku'\).*psSalesPeriodHeaderHtml\(\).*tr\('salesContribution'\).*forecastAverageLabel\(\).*tr\('stock'\).*tr\('availableTurnover'\)/s);
+  assert.match(ui, /tr\('category'\).*tr\('sku'\).*psSalesPeriodHeaderHtml\(\).*tr\('salesContribution'\).*forecastAverageLabel\(\).*tr\('stock'\).*tr\('availableTurnover'\).*tr\('projectedWac'\)/s);
   assert.match(ui, /data-ps-sales-period/);
   assert.match(ui, /data-ps-sales-contribution/);
   assert.match(ui, /mountCIDateRangePicker/);
@@ -48,6 +58,11 @@ test('price system places forecast average before stock and available turnover a
   assert.match(ui, /class="ps-stock-meta"/);
   assert.match(ui, /r\.forecast_avg_sales/);
   assert.match(ui, /r\.available_turnover/);
+  assert.match(ui, /r\.projected_wac/);
+  assert.match(ui, /projectedWacTitle/);
+  assert.match(ui, /projectedWacIncompleteBatch/);
+  assert.match(ui, /__projected_wac/);
+  assert.match(ui, /key:'projected_wac',label:'projectedWac'/);
   assert.match(ui, /r\.days_since_last_inbound/);
   assert.match(ui, /tr\('daysSinceInboundUnknown'\)/);
 });
@@ -55,7 +70,8 @@ test('price system places forecast average before stock and available turnover a
 test('Excel export includes the new forecast and stock-age columns', () => {
   const ui = fs.readFileSync(path.join(__dirname, '..', 'assets', 'price-system.js'), 'utf8');
   assert.match(ui, /tr\('salesPeriod'\).*tr\('salesContribution'\).*forecastAverageLabel\(\).*tr\('daysSinceInboundHeader'\)/);
-  assert.match(ui, /c:8\+index/);
+  assert.match(ui, /c:9\+index/);
+  assert.match(ui, /tr\('projectedWac'\)/);
 });
 
 
@@ -97,7 +113,7 @@ test('sales period arrows keep red and green colors in monthly forecast and pric
   assert.ok(html.includes('.rp-monthly-table .rp-daily-change-up{color:#16834a!important}'));
   assert.ok(html.includes('.rp-monthly-table .rp-daily-change-down{color:#e5484d!important}'));
   assert.ok(html.includes('<script src="app.js"></script>'));
-  assert.ok(html.includes('price-system.js?v=20261202-field-visibility-1'));
+  assert.ok(html.includes('price-system.js?v=20261202-projected-wac-1'));
   assert.ok(ui.includes('#ps-root .ps-sales-period-change.up,#ps-root .ps-sales-contribution.up{color:#16834a!important}'));
   assert.ok(ui.includes('#ps-root .ps-sales-period-change.down,#ps-root .ps-sales-contribution.down{color:#e5484d!important}'));
 });
