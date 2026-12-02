@@ -59,6 +59,8 @@ test('price system places forecast average before stock and available turnover a
   assert.match(api, /buildWeekdaySalesWeights/);
   assert.match(api, /projected_wac_meta/);
   assert.match(api, /rs\.avg_sales_period AS total_avg_sales_period/);
+  assert.match(api, /dep === 'projected_wac' && vars\[dep\] == null/);
+  assert.match(api, /dependency === 'projected_wac' && variables\[dependency\] == null/);
   assert.match(api, /quantity_unknown/);
   assert.match(api, /incomplete_inbound_batch_data/);
   assert.match(api, /unassigned transit/);
