@@ -56,7 +56,7 @@ const test = () => {
   // And where the window is not there, the page still holds everything,
   // so the reader is sent there rather than being left with nothing.
   assert(
-    appSource.includes("location.href = '/connections.html'"),
+    appSource.includes("location.href = '/connections.html?legacy=1'"),
     'there is no way through when the window is not there',
   );
   assert(
