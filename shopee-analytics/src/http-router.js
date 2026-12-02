@@ -269,6 +269,8 @@ function createShopeeAnalyticsRouter({
   shopOAuthService = null,
   tiktokOAuthService = null,
   shopHealthRepository = null,
+  shopBiRepository = null,
+  returnRepository = null,
   tiktokQueryRepository = null,
   tiktokMarketingOAuthService = null,
   tiktokMarketingTokenRepository = null,
@@ -1672,6 +1674,222 @@ function createShopeeAnalyticsRouter({
         videos: withShop(videos),
         videoDaily: withShop(videoDaily),
         sessions: withShop(sessions),
+      });
+    } catch (error) { next(error); }
+  });
+
+  /**
+   * What the ERP application can give us, and how much of it we have.
+   *
+   * ★ ERP 那一套是店铺经营数据的来源 ——
+   *   营业额、访客、转化率、评分、履约质量、罚分、退货。
+   *   这些数散在好几张表里，读者要自己拼。
+   * ★ 所以这里给两样东西：
+   *   ① 能力清单 —— 每项能力对应 Shopee 的哪个端点、给我们哪些字段、
+   *      我们实际拿到了多少天、覆盖到哪天。
+   *   ② 每家店现在有的数 —— 最新一天的值，和它是哪天的。
+   * ★ 「拿到了多少」和「拿得到多少」是两回事 ——
+   *   分开放，读者才知道缺的是授权还是同步。
+   */
+  router.get('/erp-capability', async (req, res, next) => {
+    try {
+      if (!shopBiRepository) throw scopeError('ERP_CAPABILITY_UNAVAILABLE', 'Shop business information registry is unavailable', 503);
+      const shops = await queryRepository.listShops({ activeOnly: false });
+      const filtered = shops.filter(row => {
+        if (req.query.country && row.countryCode !== req.query.country) return false;
+        if (req.query.brand && row.brandCode !== req.query.brand) return false;
+        if (req.query.shop_id && Number(row.shopId) !== Number(req.query.shop_id)) return false;
+        return true;
+      });
+      const visible = !req.auth || !req.auth.enabled || req.auth.role === ROLE_SUPER_ADMIN
+        ? new Set(filtered.map(row => row.shopId))
+        : new Set(req.auth.shopIds);
+      const allowed = filtered.filter(row => visible.has(row.shopId)).map(row => row.shopId);
+
+      const [biLatest, biCoverage, healthReadings, returnSummary, events, recentReturns] = await Promise.all([
+        shopBiRepository.listLatest({ shopIds: allowed }),
+        shopBiRepository.coverage({ shopIds: allowed }),
+        shopHealthRepository ? shopHealthRepository.listWithShops({ shopIds: allowed }) : [],
+        returnRepository ? returnRepository.summarise({ shopIds: allowed }) : [],
+        shopHealthRepository ? shopHealthRepository.listEvents({ shopIds: allowed, limit: 200 }) : [],
+        returnRepository ? returnRepository.listRecent({ shopIds: allowed, limit: 60 }) : [],
+      ]);
+
+      const biByShop = new Map(biLatest.map(row => [row.shopId, row]));
+      const coverageByShop = new Map(biCoverage.map(row => [row.shopId, row]));
+      const healthByShop = new Map(healthReadings.map(row => [row.shopId, row]));
+      const returnsByShop = new Map(returnSummary.map(row => [row.shopId, row]));
+      const eventKinds = new Map();
+      for (const event of events) {
+        const key = event.kind;
+        if (!eventKinds.has(key)) eventKinds.set(key, { count: 0, lastDate: null, shops: new Set() });
+        const entry = eventKinds.get(key);
+        entry.count += 1;
+        entry.shops.add(event.shopId);
+        const date = String(event.eventDate).slice(0, 10);
+        if (!entry.lastDate || date > entry.lastDate) entry.lastDate = date;
+      }
+
+      // ★ 能力清单：每一项都是 Shopee 的一个端点。
+      const capabilities = [
+        {
+          key: 'shop-traffic',
+          name: '店铺营业额·访客·转化率',
+          endpoint: '/api/v2/business_insights/get_marketing_overview',
+          source: 'shopee_shop_bi_daily',
+          fields: ['营业额', '订单数', '销量', '商品点击', '商品浏览', '访客数', '商品转化率', '下单转化率',
+            '优惠券销售额', '用券买家数', '用券率', '券折扣率', '券成本'],
+        },
+        {
+          key: 'account-health',
+          name: '店铺评分与履约质量',
+          endpoint: '/api/v2/account_health/get_shop_performance',
+          source: 'shopee_shop_health_daily',
+          fields: ['店铺评分', '客服满意率', '回复率', '迟发率', '未履约率', '备货时长', '取消率',
+            '退货退款率', '预订单违规率', '预订单违规金额', '严重商品违规', '其他商品违规', '违禁商品',
+            '假货与侵权', '垃圾商品', '履约失败', '商品下架', '客服失败'],
+        },
+        {
+          key: 'returns',
+          name: '退货退款明细',
+          endpoint: '/api/v2/returns/get_return_list',
+          source: 'shopee_returns',
+          fields: ['退货单号', '订单号', '状态', '原因', '币种', '退款金额', '申请时间', '更新时间'],
+        },
+        {
+          key: 'penalty',
+          name: '罚分记录',
+          endpoint: '/api/v2/account_health/get_penalty_point_history',
+          source: 'shopee_shop_health_events',
+          eventKind: 'penalty_point',
+          fields: ['扣分项', '原因码', '严重程度', '发生日期'],
+        },
+        {
+          key: 'punishment',
+          name: '处罚记录',
+          endpoint: '/api/v2/account_health/get_punishment_history',
+          source: 'shopee_shop_health_events',
+          eventKind: 'punishment',
+          fields: ['处罚项', '原因码', '严重程度', '发生日期'],
+        },
+        {
+          key: 'listings-with-issues',
+          name: '有问题的商品',
+          endpoint: '/api/v2/account_health/get_listings_with_issues',
+          source: 'shopee_shop_health_events',
+          eventKind: 'listing_issue',
+          fields: ['商品编号', '标题', '问题类型', '严重程度', '发生日期'],
+        },
+        {
+          key: 'late-orders',
+          name: '迟发订单',
+          endpoint: '/api/v2/account_health/get_late_orders',
+          source: 'shopee_shop_health_events',
+          eventKind: 'late_order',
+          fields: ['订单号', '原因码', '严重程度', '发生日期'],
+        },
+        {
+          key: 'metric-source',
+          name: '指标来源明细',
+          endpoint: '/api/v2/account_health/get_metric_source_detail',
+          source: 'shopee_shop_health_events',
+          eventKind: 'metric_source',
+          fields: ['指标名', '原因码', '订单明细'],
+        },
+        {
+          key: 'product-traffic',
+          name: '商品流量明细',
+          endpoint: '/api/v2/business_insights/get_marketing_overview',
+          source: 'shopee_product_traffic_daily',
+          fields: ['商品编号', '曝光', '点击', '访客', '加购', '下单'],
+        },
+      ];
+
+      // ★ 每项能力：拿得到多少、实际拿到了多少。
+      const withCoverage = capabilities.map(capability => {
+        if (capability.key === 'shop-traffic') {
+          const days = biCoverage.reduce((sum, row) => sum + row.days, 0);
+          const dates = biCoverage.map(row => String(row.lastDate).slice(0, 10)).sort();
+          return {
+            ...capability,
+            shopsWithData: biCoverage.length,
+            totalDays: days,
+            lastDate: dates.length ? dates[dates.length - 1] : null,
+          };
+        }
+        if (capability.key === 'account-health') {
+          const dates = healthReadings.map(row => String(row.eventDate).slice(0, 10)).sort();
+          return {
+            ...capability,
+            shopsWithData: new Set(healthReadings.map(row => row.shopId)).size,
+            totalDays: new Set(healthReadings.map(row => String(row.eventDate).slice(0, 10))).size,
+            lastDate: dates.length ? dates[dates.length - 1] : null,
+          };
+        }
+        if (capability.key === 'returns') {
+          const dates = recentReturns.map(row => row.createTime).filter(Boolean).map(value =>
+            new Date(Number(value) * 1000).toISOString().slice(0, 10)).sort();
+          return {
+            ...capability,
+            shopsWithData: returnsByShop.size,
+            totalDays: returnSummary.reduce((sum, row) => sum + row.returnCount, 0),
+            lastDate: dates.length ? dates[dates.length - 1] : null,
+          };
+        }
+        if (capability.source === 'shopee_shop_health_events') {
+          // ★ 事件按 kind 分开存 —— 罚分、处罚、有问题的商品、迟发订单各是一种。
+          //   库里实际有哪几种也一并报出来，免得清单上写的和库里对不上。
+          const entry = eventKinds.get(capability.eventKind);
+          return {
+            ...capability,
+            shopsWithData: entry ? entry.shops.size : 0,
+            totalDays: entry ? entry.count : 0,
+            lastDate: entry ? entry.lastDate : null,
+          };
+        }
+        return { ...capability, shopsWithData: 0, totalDays: 0, lastDate: null };
+      });
+
+      const shopRows = filtered.map(row => {
+        const bi = biByShop.get(row.shopId) || null;
+        const health = healthByShop.get(row.shopId) || null;
+        const returns = returnsByShop.get(row.shopId) || null;
+        const coverage = coverageByShop.get(row.shopId) || null;
+        return {
+          shopId: row.shopId,
+          displayName: row.displayName,
+          operatorLabel: row.operatorLabel || row.displayName,
+          countryCode: row.countryCode,
+          countryName: row.countryName,
+          brandCode: row.brandCode,
+          brandName: row.brandName,
+          currency: row.currency,
+          bi,
+          biDays: coverage ? coverage.days : 0,
+          biFirstDate: coverage ? String(coverage.firstDate).slice(0, 10) : null,
+          health,
+          returns: returns
+            ? { returnCount: returns.returnCount, refundTotal: returns.refundTotal, lastUpdate: returns.lastUpdate }
+            : null,
+        };
+      });
+
+      res.json({
+        capabilities: withCoverage,
+        shops: shopRows,
+        returns: recentReturns,
+        events,
+        // 库里实际有哪几种事件 —— 清单上写的那几种之外，还有的也报出来。
+        eventKinds: Array.from(eventKinds.entries()).map(([kind, entry]) => ({
+          kind, count: entry.count, shops: entry.shops.size, lastDate: entry.lastDate,
+        })),
+        totals: {
+          shops: shopRows.length,
+          shopsWithBi: biLatest.length,
+          shopsWithHealth: healthReadings.length,
+          returnCount: returnSummary.reduce((sum, row) => sum + row.returnCount, 0),
+          eventCount: events.length,
+        },
       });
     } catch (error) { next(error); }
   });

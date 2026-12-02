@@ -21,6 +21,7 @@
           <button class="side-item" data-view="store" type="button">店铺诊断</button>
           <button class="side-item" data-view="ads" type="button">广告诊断</button>
           <button class="side-item" data-view="funnel" type="button">流量漏斗</button>
+          <button class="side-item" data-view="erp" type="button">ERP 数据</button>
       <button class="side-item" data-view="health" type="button">店铺健康</button>
       <button class="side-item" data-view="content" type="button">视频与直播</button>
           <button class="side-item" data-view="status" type="button">数据状态</button>
@@ -460,6 +461,90 @@
           <table class="content-table">
             <thead id="contentSessionHead"></thead>
             <tbody id="contentSessionBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+
+    <section id="view-erp" class="view-section hidden">
+      <div class="panel-head">
+        <div>
+          <h2>ERP 数据</h2>
+          <p>Shopee 的 ERP 应用能拿到什么，我们实际拿到了多少 —— 分开放，才能看出缺的是授权还是同步。</p>
+        </div>
+        <div class="panel-head-actions">
+          <button class="ghost" id="erpRefreshBtn" type="button">刷新</button>
+        </div>
+      </div>
+
+      <section id="erpSummary" class="kpi-grid health-summary hidden"></section>
+
+      <section class="panel">
+        <div class="apps-head">
+          <h3>能获取的信息</h3>
+          <p>每一项对应 Shopee 的一个接口。「已拿到」是实际落库的量，「最近」是最后一条数据的日期 —— 两栏之间差得多，说明该补的是同步。</p>
+        </div>
+        <div class="apps-table-wrap">
+          <table class="apps-table">
+            <thead>
+              <tr>
+                <th scope="col">能力</th>
+                <th scope="col">Shopee 接口</th>
+                <th scope="col">给出的字段</th>
+                <th scope="col">已拿到</th>
+                <th scope="col">最近</th>
+              </tr>
+            </thead>
+            <tbody id="erpCapabilityRows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="apps-head">
+          <h3>各店现在有的数</h3>
+          <p>每家店最新一天的值，以及它是哪一天的 —— 停更的店一眼看得出。</p>
+        </div>
+        <div class="apps-table-wrap">
+          <table class="apps-table">
+            <thead>
+              <tr>
+                <th scope="col">国家</th>
+                <th scope="col">品牌</th>
+                <th scope="col">店铺</th>
+                <th scope="col">营业额</th>
+                <th scope="col">访客</th>
+                <th scope="col">下单转化率</th>
+                <th scope="col">店铺评分</th>
+                <th scope="col">迟发率</th>
+                <th scope="col">退货单</th>
+                <th scope="col">数据日期</th>
+              </tr>
+            </thead>
+            <tbody id="erpShopRows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="apps-head">
+          <h3>绩效与违规事件</h3>
+          <p>罚分、处罚、有问题的商品、迟发订单 —— 平台记下来的每一件事。</p>
+        </div>
+        <div class="apps-table-wrap">
+          <table class="apps-table">
+            <thead>
+              <tr>
+                <th scope="col">店铺</th>
+                <th scope="col">日期</th>
+                <th scope="col">类型</th>
+                <th scope="col">指标</th>
+                <th scope="col">原因</th>
+                <th scope="col">订单 / 商品</th>
+                <th scope="col">严重程度</th>
+              </tr>
+            </thead>
+            <tbody id="erpEventRows"></tbody>
           </table>
         </div>
       </section>
