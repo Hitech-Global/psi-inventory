@@ -1706,19 +1706,30 @@ function renderStatusPortfolio(data) {
   ].join('');
   $('#statusPortfolioSummary').classList.remove('hidden');
 
+  // ★ 一行一家店，说清楚它是谁、数据从哪来、授权建起来没有，
+  //   以及要补数据时按哪个键。
   $('#statusPortfolioRows').innerHTML = statuses.length
-    ? statuses.map(row => `<tr data-status-shop="${row.shop.shopId}">
-        <td>${escapeHtml(countryLabel(row.shop.countryCode, row.shop.countryName))}</td>
-        <td>${escapeHtml(row.shop.brandName || row.shop.brandCode)}</td>
-        <td><div class="shop-cell"><strong>${escapeHtml(row.shop.displayName)}</strong><small>#${row.shop.shopId}</small></div></td>
-        <td><span class="pill ${row.ok ? 'good' : 'bad'}">${row.ok ? '正常' : '需处理'}</span>${
-          row.ok ? '' : `<button type="button" class="ghost status-authorize" data-authorize-shop="${row.shop.shopId}">去授权</button>`
+    ? statuses.map(row => {
+      const shop = row.shop || {};
+      const shopId = shop.shopId;
+      const name = shop.operatorLabel || shop.displayName || shopId;
+      const manual = shop.dataSourceCapability === 'MANUAL_IMPORT';
+      const type = manual ? '只能手工导入' : 'API + 手工导入';
+      const authorized = shop.oauthAuthorized !== false;
+      return `<tr data-status-shop="${escapeHtml(shopId)}">
+        <td>${escapeHtml(countryLabel(shop.countryCode, shop.countryName))}</td>
+        <td>${escapeHtml(shop.brandName || shop.brandCode || '—')}</td>
+        <td><div class="shop-cell"><strong>${escapeHtml(name)}</strong><small>#${escapeHtml(shopId)}</small></div></td>
+        <td><span class="bound-tag ${manual ? 'manual' : 'api'}">${escapeHtml(type)}</span></td>
+        <td><span class="bound-tag ${authorized ? 'api' : 'manual'}">${escapeHtml(authorized ? '已授权' : '未授权')}</span>${
+          authorized ? '' : `<button type="button" class="ghost status-authorize" data-authorize-shop="${escapeHtml(shopId)}">去授权</button>`
         }</td>
-        <td>${escapeHtml(formatDateTime(row.lastAnySyncAt))}</td>
-        <td class="${row.errorCount ? 'negative' : ''}">${num(row.errorCount)}</td>
-        <td>${num(row.warningCount)}</td>
-      </tr>`).join('')
-    : '<tr><td colspan="7" class="empty">当前筛选没有店铺。</td></tr>';
+        <td class="status-actions">
+          <button type="button" class="ghost status-import" data-import-shop="${escapeHtml(shopId)}" data-import-shop-name="${escapeHtml(name)}">数据导入</button>
+        </td>
+      </tr>`;
+    }).join('')
+    : '<tr><td colspan="6" class="empty">当前筛选没有店铺。</td></tr>';
 
   $$('[data-status-shop]').forEach(row => {
     row.addEventListener('click', event => {
@@ -1736,6 +1747,17 @@ function renderStatusPortfolio(data) {
       event.stopPropagation();
       const opener = window.ShopeePlatformConnections?.open;
       if (opener) opener(Number(button.dataset.authorizeShop));
+    });
+  });
+  // 「数据导入」：打开导入的窗口，并把这家店预选上。
+  // ★ 从这家店的行上点进来，导的就是这家店 —— 不用再在窗口里选一遍。
+  $$('[data-import-shop]').forEach(button => {
+    button.addEventListener('click', event => {
+      event.stopPropagation();
+      window.ShopeeAdGroupImport?.openForShop?.(
+        Number(button.dataset.importShop),
+        button.dataset.importShopName || '',
+      );
     });
   });
 }

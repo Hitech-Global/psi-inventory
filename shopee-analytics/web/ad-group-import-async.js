@@ -651,6 +651,38 @@
     });
   }, true);
 
+  /**
+   * 打开这个窗口，并把要导入到哪家店预选上。
+   *
+   * ★ 从状态表某一家店的那一行点进来时，导的就是那一家 ——
+   *   不用再在窗口里挑一遍，也就不会挑错。
+   */
+  async function openForShop(shopId, shopName) {
+    const modal = $('#adGroupImportModal');
+    if (!modal) return;
+    modal.classList.remove('hidden');
+    try {
+      await loadScopes();
+    } catch (error) {
+      setMessage(`读取店铺失败：${error.message}`, true);
+      return;
+    }
+    const select = $('#adGroupTargetShop');
+    if (select) {
+      const wanted = String(shopId || '');
+      const option = Array.from(select.options).find(item => item.value === wanted);
+      if (option) {
+        select.value = wanted;
+      } else if (shopName) {
+        // 那家店还不在可导入的名单里 —— 说清楚是哪一家。
+        setMessage(`${shopName} 还没有可导入的店铺记录，请先完成授权。`, true);
+      }
+    }
+    $('#adGroupFile')?.focus();
+  }
+
+  window.ShopeeAdGroupImport = { openForShop };
+
   // Date range UI is owned exclusively by date-range-picker-v2.js.
   // Keeping a second implementation here caused duplicate listeners/race conditions.
   restoreBatch();

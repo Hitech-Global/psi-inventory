@@ -28,7 +28,10 @@ const test = () => {
   assert(app.includes('data-authorize-shop'), 'the status table offers no way to authorize');
   assert(app.includes('去授权'), 'the way has no name a reader recognises');
   // Only the shops that need it get the button.
-  assert(app.includes("row.ok ? '' :"), 'the button is not limited to the shops that need it');
+  // ★ 判断的依据是「授权建起来没有」，不是「有没有报错」——
+  //   一个店可能一切正常却还没授权，而另一个报了错但授权是好的。
+  assert(app.includes("shop.oauthAuthorized !== false"), 'the button does not follow the authorization');
+  assert(app.includes("authorized ? '' :"), 'the button is not limited to the shops that need it');
 
   // ── 点了它去窗口，并且指到那一家 ──────────────────────────────
   assert(app.includes('window.ShopeePlatformConnections?.open'), 'the button does not open the window');
