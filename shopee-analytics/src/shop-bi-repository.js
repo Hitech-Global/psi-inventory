@@ -38,6 +38,85 @@ class ShopeeShopBiRepository {
       ],
     );
   }
+
+  /**
+   * 每家店最新的一天的店铺经营数据。
+   *
+   * 「最新」是每家店自己最新的一天 —— 有的店昨天没同步，
+   * 那它最新的一天就停在前天。把它写出来，读者才知道拿到的数是哪天的。
+   */
+  async listLatest({ shopIds = null } = {}) {
+    const result = await this.pool.query(
+      `SELECT DISTINCT ON (shop_id) *
+       FROM shopee_shop_bi_daily
+       WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))
+       ORDER BY shop_id, event_date DESC`,
+      [shopIds],
+    );
+    return result.rows.map(row => ({
+      shopId: Number(row.shop_id),
+      eventDate: row.event_date,
+      sales: row.sales === null ? null : Number(row.sales),
+      orders: row.orders === null ? null : Number(row.orders),
+      unitsSold: row.units_sold === null ? null : Number(row.units_sold),
+      productClicks: row.product_clicks === null ? null : Number(row.product_clicks),
+      productViews: row.product_views === null ? null : Number(row.product_views),
+      uniqueVisitors: row.unique_visitors === null ? null : Number(row.unique_visitors),
+      itemConversionRate: row.item_conversion_rate === null ? null : Number(row.item_conversion_rate),
+      orderConversionRate: row.order_conversion_rate === null ? null : Number(row.order_conversion_rate),
+      voucherSales: row.voucher_sales === null ? null : Number(row.voucher_sales),
+      voucherBuyers: row.voucher_buyers === null ? null : Number(row.voucher_buyers),
+      voucherUsageRate: row.voucher_usage_rate === null ? null : Number(row.voucher_usage_rate),
+      voucherCir: row.voucher_cir === null ? null : Number(row.voucher_cir),
+      voucherCost: row.voucher_cost === null ? null : Number(row.voucher_cost),
+    }));
+  }
+
+  /**
+   * 某一家店最近若干天的每日数据 —— 从新到旧。
+   */
+  async listDaily({ shopId, limit = 30 } = {}) {
+    const result = await this.pool.query(
+      `SELECT * FROM shopee_shop_bi_daily
+       WHERE shop_id = $1
+       ORDER BY event_date DESC
+       LIMIT $2`,
+      [shopId, limit],
+    );
+    return result.rows.map(row => ({
+      shopId: Number(row.shop_id),
+      eventDate: row.event_date,
+      sales: row.sales === null ? null : Number(row.sales),
+      orders: row.orders === null ? null : Number(row.orders),
+      unitsSold: row.units_sold === null ? null : Number(row.units_sold),
+      productClicks: row.product_clicks === null ? null : Number(row.product_clicks),
+      productViews: row.product_views === null ? null : Number(row.product_views),
+      uniqueVisitors: row.unique_visitors === null ? null : Number(row.unique_visitors),
+      itemConversionRate: row.item_conversion_rate === null ? null : Number(row.item_conversion_rate),
+      orderConversionRate: row.order_conversion_rate === null ? null : Number(row.order_conversion_rate),
+      voucherSales: row.voucher_sales === null ? null : Number(row.voucher_sales),
+      voucherUsageRate: row.voucher_usage_rate === null ? null : Number(row.voucher_usage_rate),
+    }));
+  }
+
+  /**
+   * 有多少天数据、覆盖到哪天 —— 用来说明「这项能力我们拿到了多少」。
+   */
+  async coverage({ shopIds = null } = {}) {
+    const result = await this.pool.query(
+      `SELECT shop_id, count(*)::int AS days, min(event_date) AS first_date, max(event_date) AS last_date
+       FROM shopee_shop_bi_daily
+       WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))
+       GROUP BY shop_id`,
+      [shopIds],
+    );
+    return result.rows.map(row => ({
+      shopId: Number(row.shop_id),
+      days: row.days,
+      firstDate: row.first_date,
+      lastDate: row.last_date,
+    }));
+  }
 }
 
 module.exports = { ShopeeShopBiRepository };

@@ -16,6 +16,8 @@ const { createConfiguredSkillProvider } = require('./skill-provider');
 const { createSkillRuntime } = require('./skill-runtime');
 const { ShopeeShopScopeRepository } = require('./shop-scope-repository');
 const { ShopeeShopHealthRepository } = require('./shop-health-repository');
+const { ShopeeShopBiRepository } = require('./shop-bi-repository');
+const { ShopeeReturnRepository } = require('./return-repository');
 const { TikTokQueryRepository } = require('./tiktok-query-repository');
 const { createFeishuAuth } = require('./feishu-auth');
 const { BrandPortalOAuthService } = require('./brand-portal-oauth-service');
@@ -66,6 +68,9 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
   } = createSkillRuntime({ pool, skillProvider });
   const shopScopeRepository = new ShopeeShopScopeRepository({ pool });
   const shopHealthRepository = new ShopeeShopHealthRepository({ pool });
+  // ERP 那一套的读：店铺经营数据与退货。
+  const shopBiRepository = new ShopeeShopBiRepository({ pool });
+  const returnRepository = new ShopeeReturnRepository({ pool });
   // TikTok 数据查询：落库层只管写，查询要单独一个 repository。
   const tiktokQueryRepository = new TikTokQueryRepository({ pool });
   const backupStatusProvider = createBackupStatusProvider();
@@ -159,6 +164,8 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
     shopOAuthService,
     tiktokOAuthService,
     shopHealthRepository,
+    shopBiRepository,
+    returnRepository,
     tiktokQueryRepository,
     tiktokMarketingOAuthService,
     tiktokMarketingTokenRepository,

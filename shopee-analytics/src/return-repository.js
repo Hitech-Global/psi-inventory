@@ -59,6 +59,56 @@ class ShopeeReturnRepository {
       client.release();
     }
   }
+
+  /**
+   * 每家店的退货情况：多少单、退了多少钱、最后一次是什么时候。
+   *
+   * ★ 退货是 ERP 那一套里唯一「一单一单」的明细 ——
+   *   别的都是每天一个数。所以这里给的是账，不是流水。
+   */
+  async summarise({ shopIds = null } = {}) {
+    const result = await this.pool.query(
+      `SELECT shop_id,
+              count(*)::int AS return_count,
+              COALESCE(sum(refund_amount), 0) AS refund_total,
+              max(update_time) AS last_update,
+              max(create_time) AS last_create
+       FROM shopee_returns
+       WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))
+       GROUP BY shop_id`,
+      [shopIds],
+    );
+    return result.rows.map(row => ({
+      shopId: Number(row.shop_id),
+      returnCount: row.return_count,
+      refundTotal: Number(row.refund_total),
+      lastUpdate: row.last_update === null ? null : Number(row.last_update),
+      lastCreate: row.last_create === null ? null : Number(row.last_create),
+    }));
+  }
+
+  /** 最近若干条退货明细 —— 拿来看「都是些什么理由退的」。 */
+  async listRecent({ shopIds = null, limit = 60 } = {}) {
+    const result = await this.pool.query(
+      `SELECT shop_id, return_sn, order_sn, status, reason, currency, refund_amount, create_time, update_time
+       FROM shopee_returns
+       WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))
+       ORDER BY shop_id, create_time DESC
+       LIMIT $2`,
+      [shopIds, limit],
+    );
+    return result.rows.map(row => ({
+      shopId: Number(row.shop_id),
+      returnSn: row.return_sn,
+      orderSn: row.order_sn,
+      status: row.status,
+      reason: row.reason,
+      currency: row.currency,
+      refundAmount: row.refund_amount === null ? null : Number(row.refund_amount),
+      createTime: row.create_time === null ? null : Number(row.create_time),
+      updateTime: row.update_time === null ? null : Number(row.update_time),
+    }));
+  }
 }
 
 module.exports = { ShopeeReturnRepository };

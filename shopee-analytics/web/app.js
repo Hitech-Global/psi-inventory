@@ -816,6 +816,111 @@ async function loadShopHealth() {
 }
 
 /**
+ * 读 ERP 那一套能拿到的数据。
+ *
+ * ★ 读的是「能力清单 + 各店现在有的数」两样 ——
+ *   前者说 Shopee 给得出什么，后者说我们实际拿到了多少。
+ *   两者分开摆着，缺的是授权还是同步才看得出来。
+ */
+async function loadErpCapability() {
+  const filters = currentFilters();
+  const params = new URLSearchParams();
+  if (filters.country) params.set('country', filters.country);
+  if (filters.brand) params.set('brand', filters.brand);
+  const query = params.toString();
+  const data = await json(`/api/shopee-analytics/erp-capability${query ? `?${query}` : ''}`);
+  renderErpCapability(data);
+}
+
+const ERP_EVENT_LABELS = {
+  metric_source: '指标来源',
+  penalty_point: '罚分',
+  punishment: '处罚',
+  listing_issue: '商品问题',
+  late_order: '迟发订单',
+};
+
+function renderErpCapability(data) {
+  const capabilities = data.capabilities || [];
+  const shops = data.shops || [];
+  const totals = data.totals || {};
+
+  // ── 概览 ──────────────────────────────────────────────────
+  const summary = document.querySelector('#erpSummary');
+  if (summary) {
+    const got = capabilities.filter(item => Number(item.totalDays) > 0).length;
+    summary.innerHTML = [
+      portfolioKpi('店铺', num(totals.shops)),
+      portfolioKpi('有经营数据', num(totals.shopsWithBi)),
+      portfolioKpi('能力项', `${got} / ${capabilities.length}`, '已拿到 / 能拿到'),
+      portfolioKpi('退货单', num(totals.returnCount)),
+      portfolioKpi('绩效事件', num(totals.eventCount)),
+    ].join('');
+    summary.classList.remove('hidden');
+  }
+
+  // ── 能力清单 ──────────────────────────────────────────────
+  const capabilityRows = document.querySelector('#erpCapabilityRows');
+  if (capabilityRows) {
+    capabilityRows.innerHTML = capabilities.map(item => {
+      const has = Number(item.totalDays) > 0;
+      const amount = item.key === 'shop-traffic' ? `${item.shopsWithData} 家 · ${item.totalDays} 天`
+        : item.key === 'account-health' ? `${item.shopsWithData} 家 · ${item.totalDays} 天`
+        : item.key === 'returns' ? `${item.shopsWithData} 家 · ${item.totalDays} 单`
+        : `${item.shopsWithData} 家 · ${item.totalDays} 条`;
+      return `<tr>
+        <td class="apps-app">${escapeHtml(item.name)}
+          <small>${escapeHtml(item.source)}</small></td>
+        <td class="apps-note"><code>${escapeHtml(item.endpoint)}</code></td>
+        <td class="apps-note">${escapeHtml((item.fields || []).join('、'))}</td>
+        <td>${has ? `<span class="bound-tag api">${escapeHtml(amount)}</span>` : '<span class="bound-tag manual">还没有</span>'}</td>
+        <td>${item.lastDate ? escapeHtml(item.lastDate) : '—'}</td>
+      </tr>`;
+    }).join('') || '<tr><td class="empty" colspan="5">没有可显示的能力项。</td></tr>';
+  }
+
+  // ── 各店现在有的数 ────────────────────────────────────────
+  const shopRows = document.querySelector('#erpShopRows');
+  if (shopRows) {
+    shopRows.innerHTML = shops.map(shop => {
+      const bi = shop.bi || null;
+      const health = shop.health || null;
+      const name = shop.operatorLabel || shop.displayName || shop.shopId;
+      const date = (bi && bi.eventDate) || (health && health.eventDate) || null;
+      return `<tr data-erp-shop="${escapeHtml(shop.shopId)}">
+        <td>${escapeHtml(shop.countryCode || '')}</td>
+        <td>${escapeHtml(shop.brandName || shop.brandCode || '—')}</td>
+        <td class="apps-app">${escapeHtml(name)}
+          <small>#${escapeHtml(shop.shopId)}</small></td>
+        <td>${bi && bi.sales !== null ? escapeHtml(String(bi.sales)) : '—'}</td>
+        <td>${bi ? numOrDash(bi.uniqueVisitors) : '—'}</td>
+        <td>${bi ? pctOrDash(bi.orderConversionRate) : '—'}</td>
+        <td>${health ? numOrDash(health.shopRating) : '—'}</td>
+        <td>${health ? pctOrDash(health.lateShipmentRate) : '—'}</td>
+        <td>${shop.returns ? num(shop.returns.returnCount) : '—'}</td>
+        <td>${date ? escapeHtml(String(date).slice(0, 10)) : '—'}</td>
+      </tr>`;
+    }).join('') || '<tr><td class="empty" colspan="10">当前筛选没有店铺。</td></tr>';
+  }
+
+  // ── 绩效与违规事件 ────────────────────────────────────────
+  const eventRows = document.querySelector('#erpEventRows');
+  if (eventRows) {
+    const shopName = new Map(shops.map(shop => [Number(shop.shopId), shop.operatorLabel || shop.displayName]));
+    const events = data.events || [];
+    eventRows.innerHTML = events.map(event => `<tr>
+      <td>${escapeHtml(shopName.get(Number(event.shopId)) || event.shopId)}</td>
+      <td>${escapeHtml(String(event.eventDate).slice(0, 10))}</td>
+      <td>${escapeHtml(ERP_EVENT_LABELS[event.kind] || event.kind)}</td>
+      <td>${escapeHtml(event.metricKey || '—')}</td>
+      <td>${escapeHtml(event.reasonCode || event.detail || '—')}</td>
+      <td>${escapeHtml(event.orderSn || (event.itemId ? `#${event.itemId}` : event.title || '—'))}</td>
+      <td>${escapeHtml(event.severity || '—')}</td>
+    </tr>`).join('') || '<tr><td class="empty" colspan="7">还没有记下绩效或违规事件。</td></tr>';
+  }
+}
+
+/**
  * 加载 TikTok 经营数据。
  *
  * 与 Shopee 侧不同：TikTok 的店铺是**另一批店铺**，有自己的 ID 体系
@@ -2005,6 +2110,9 @@ async function loadCurrentView({ manageButton = true } = {}) {
     else if (state.view === 'health') {
       await loadShopHealth();
     }
+    else if (state.view === 'erp') {
+      await loadErpCapability();
+    }
     else if (state.view === 'content') {
       await loadShopContent();
     }
@@ -2153,7 +2261,7 @@ function restoreLocaleUiState() {
   if (saved.endDate) $('#endDate').value = saved.endDate;
   window.dispatchEvent(new CustomEvent('shopee-date-range-sync'));
 
-  const view = ['overview', 'store', 'ads', 'funnel', 'health', 'status', 'tiktok', 'tiktok-store', 'tiktok-ads', 'tiktok-health', 'tiktok-creators'].includes(saved.view) ? saved.view : 'overview';
+  const view = ['overview', 'store', 'ads', 'funnel', 'erp', 'health', 'status', 'tiktok', 'tiktok-store', 'tiktok-ads', 'tiktok-health', 'tiktok-creators'].includes(saved.view) ? saved.view : 'overview';
   const adsType = ['manual', 'auto', 'groups'].includes(saved.adsType) ? saved.adsType : 'manual';
   const adStatus = ['all', 'ongoing', 'paused', 'ended', 'deleted'].includes(saved.adStatus) ? saved.adStatus : 'all';
   state.view = view;
@@ -2323,6 +2431,7 @@ $('#funnelProductsGroupToggle')?.addEventListener('click', () => {
 });
   $('#healthExportBtn')?.addEventListener('click', () => window.ShopeeShopHealth?.exportCsv());
   $('#healthRefreshBtn')?.addEventListener('click', () => loadShopHealth());
+  $('#erpRefreshBtn')?.addEventListener('click', () => loadErpCapability());
   $('#contentRefreshBtn')?.addEventListener('click', () => loadShopContent());
   $('#contentExportBtn')?.addEventListener('click', () => window.ShopeeShopContent?.exportCsv());
   $('#tiktokExportBtn')?.addEventListener('click', () => window.TikTokUI?.exportCsv());
