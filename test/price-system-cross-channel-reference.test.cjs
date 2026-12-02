@@ -220,3 +220,11 @@ test('selective field copy endpoint preserves existing target fields and does no
   assert.match(api, /从其他价格方案复制费用字段配置/);
   assert.doesNotMatch(api.slice(api.indexOf("app.post('/api/price-system/schemes/:id/fields/copy'"), api.indexOf("app.get('/api/price-system/schemes/:id/data'")), /INSERT INTO price_system_values/);
 });
+
+
+test('copied fields carry the source scheme field visibility preferences without copying SKU values', () => {
+  assert.match(ui, /psGetHiddenFieldIds\(sourceId,state\.fieldCopyFields\)/);
+  assert.match(ui, /psSaveHiddenFieldIds\(targetId/);
+  assert.match(ui, /copiedKeys\.has\(key\)/);
+  assert.match(ui, /sourceHiddenKeys\.includes\(key\)/);
+});
