@@ -1751,6 +1751,12 @@ async function loadStatusPortfolio() {
   try {
     const data = await json(`/api/shopee-analytics/status/portfolio?${params}`);
     renderStatusPortfolio(data);
+  } catch (error) {
+    // ★ 出错要把话说出来。
+    //   原来这里只有 finally —— 异常往外一冒，表格就永远停在
+    //   「读取店铺状态中…」，读者看到的是一直读不完，而不是读错了。
+    $('#statusPortfolioRows').innerHTML =
+      `<tr><td colspan="7" class="empty negative">读取店铺状态失败：${escapeHtml(error.message)}</td></tr>`;
   } finally {
     if (button) button.disabled = false;
   }
@@ -1954,7 +1960,9 @@ async function waitForDataSyncJob(jobId, button) {
 
 async function loadCurrentView({ manageButton = true } = {}) {
   updateSingleShopPrompts();
-  if (!$('#startDate').value || !$('#endDate').value) return;
+  // ★ 数据状态查的是「现在怎么样」，不查某个时间段 ——
+  //   日期还没填好的时候，别把它一起挡在门外，表格会一直空着。
+  if (state.view !== 'status' && (!$('#startDate').value || !$('#endDate').value)) return;
 
   const button = $('#loadBtn');
   if (manageButton) {
@@ -2007,6 +2015,13 @@ async function loadCurrentView({ manageButton = true } = {}) {
     } else if (state.view === 'ads' && state.adsType !== 'groups') {
       const target = state.adsType === 'manual' ? '#manualAdRows' : '#autoAdRows';
       $(target).innerHTML = `<tr><td colspan="11" class="empty">${escapeHtml(error.message)}</td></tr>`;
+    } else if (state.view === 'status') {
+      // 同样：失败要说出来，否则表格一直停在「读取店铺状态中…」，
+      // 读者只看到一片空白。
+      const rows = $('#statusPortfolioRows');
+      if (rows) {
+        rows.innerHTML = `<tr><td colspan="7" class="empty negative">读取店铺状态失败：${escapeHtml(error.message)}</td></tr>`;
+      }
     } else if (state.view === 'health') {
       // The page must say what went wrong here: otherwise the table keeps
       // saying it is waiting for data, and the reader is left with a blank
