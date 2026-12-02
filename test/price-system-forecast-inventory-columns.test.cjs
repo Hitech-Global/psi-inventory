@@ -36,6 +36,7 @@ test('price system data reads forecast average sales and latest inventory inboun
 });
 
 test('price system places forecast average before stock and available turnover after stock', () => {
+  const api = fs.readFileSync(path.join(__dirname, '..', 'price-system-api.js'), 'utf8');
   const ui = fs.readFileSync(path.join(__dirname, '..', 'assets', 'price-system.js'), 'utf8');
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   assert.match(ui, /tr\('category'\).*tr\('sku'\).*psSalesPeriodHeaderHtml\(\).*tr\('salesContribution'\).*forecastAverageLabel\(\).*tr\('stock'\).*tr\('availableTurnover'\).*tr\('projectedWac'\)/s);
