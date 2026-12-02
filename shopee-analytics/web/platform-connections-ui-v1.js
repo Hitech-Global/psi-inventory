@@ -21,7 +21,7 @@
  * Each is a partner of its own, so each has its own line: whether its
  * credentials are set, and whether a shop has been authorized for it.
  */
-const /**
+  /**
  * Every connection a shop can have.
  *
  * ★ 以前这里有两套：一套是五个「应用角色」，另一套在下面那张卡片里
@@ -37,7 +37,7 @@ const /**
  *     记在 (BRAND_PORTAL, brand_portal_principal_id) 上。
  *     所以它的连接是给整个品牌用的，不是给单店。
  */
-SHOPEE_CONNECTIONS = [
+  const SHOPEE_CONNECTIONS = [
   { role: 'ERP', name: '店铺经营与退货', nameEn: 'Shop report & returns',
     category: '店铺营业额·访客·转化率、退货退款', kind: 'erp' },
   { role: 'BRAND_PORTAL', name: '品牌大盘', nameEn: 'Brand portal',
@@ -67,7 +67,7 @@ function connectUrl(connection, shopId) {
   return `/api/shopee-analytics/app/oauth/start?app=${encodeURIComponent(connection.role)}&shop_id=${id}`;
 }
 
-SHOPEE_APPS = [
+  const SHOPEE_APPS = [
   { role: 'MARKETING', name: '联盟营销', nameEn: 'Affiliate Marketing', category: '联盟活动、绩效与对账' },
   { role: 'VIDEO', name: '视频与直播', nameEn: 'Video & Livestream', category: '视频与直播表现' },
   { role: 'ONLINE', name: '短视频', nameEn: 'Short Video', category: '短视频数据' },
@@ -850,5 +850,9 @@ const TEXT = {
     }
   });
 
-  window.ShopeePlatformConnections = { open, close, showTab, currentTab, loadShopee, loadShopeeShopConnections, highlightShop, loadTiktok };
+  // ★ 名单上每一个都得真的存在。
+  //   写一个没有定义的名字，整个文件在读到这一行时就抛错，
+  //   window.ShopeePlatformConnections 从来没有被赋值 ——
+  //   点「平台接入」毫无反应，而且看不出哪里不对。
+  window.ShopeePlatformConnections = { open, close, showTab, currentTab, loadShopee, highlightShop, loadTiktok };
 })();
