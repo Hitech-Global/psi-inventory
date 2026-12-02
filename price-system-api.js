@@ -1683,7 +1683,15 @@ function registerPriceSystemRoutes(app, deps) {
         stored[projectedWacCostField.field_key] == null);
       if (incomingCostFormulaError || incomingCostManualMissing) incomingUnitCost = null;
       const currentWacCurrency = normalizePriceCurrencyCode(landingCost && landingCost.currency || scheme.currency);
-      const incomingCostCurrency = normalizePriceCurrencyCode(projectedWacCostField && projectedWacCostField.unit || scheme.currency);
+      const skuCodeForCostCurrency = String(sku.sku_code || '').trim();
+      const incomingReferenceCurrencyMap = projectedWacCostField && referenceCurrenciesByField.get(projectedWacCostField.field_key);
+      const incomingStoredCurrencies = storedCurrencyBySku.get(sku.sku_code) || {};
+      const incomingCostCurrency = normalizePriceCurrencyCode(
+        (incomingReferenceCurrencyMap && incomingReferenceCurrencyMap.get(skuCodeForCostCurrency)) ||
+        incomingStoredCurrencies[projectedWacCostField && projectedWacCostField.field_key] ||
+        (projectedWacCostField && projectedWacCostField.unit) ||
+        scheme.currency
+      );
       const skuInboundBatches = inboundBatchesBySku.get(String(sku.sku_code || '').trim()) || [];
       const unestimatedBatchCount = skuInboundBatches.filter(batch => batch.quantity_unknown || !(Number(batch.quantity) > 0) || !String(batch.eta_date || '').trim()).length;
       const currencyMismatch = !!(currentWacCurrency && incomingCostCurrency && currentWacCurrency !== incomingCostCurrency);
