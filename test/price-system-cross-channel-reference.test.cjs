@@ -200,3 +200,23 @@ test('builtin SRP reference keeps inline manual override while displaying the re
   assert.ok(ui.includes("f.reference_sync_quotation&&quoteCode"));
   assert.ok(ui.includes("tr('srpReferenceManualHint')"));
 });
+
+
+test('field manager supports selective copying from another active pricing scheme', () => {
+  assert.match(ui, /psOpenFieldCopyModal/);
+  assert.match(ui, /psFieldCopySourceChanged/);
+  assert.match(ui, /psToggleFieldCopySelection/);
+  assert.match(ui, /psConfirmCopyFields/);
+  assert.match(ui, /copyFieldsHint/);
+  assert.match(ui, /\/api\/price-system\/schemes\/.*\/fields\/copy/);
+  assert.match(api, /app\.post\('\/api\/price-system\/schemes\/:id\/fields\/copy'/);
+  assert.match(api, /buildPriceSystemFieldCopyPlan/);
+  assert.match(api, /autoIncludedKeys/);
+});
+
+test('selective field copy endpoint preserves existing target fields and does not copy SKU-specific values', () => {
+  assert.match(api, /already_exists/);
+  assert.match(api, /price_system_fields \(id, scheme_id, field_key, field_name, field_type, unit, applicable_categories, formula, formula_rules, display_format, decimal_places, sync_wac, sync_quotation, source_scheme_id, source_field_key, sort_order, is_active\)/);
+  assert.match(api, /从其他价格方案复制费用字段配置/);
+  assert.doesNotMatch(api.slice(api.indexOf("app.post('/api/price-system/schemes/:id/fields/copy'"), api.indexOf("app.get('/api/price-system/schemes/:id/data'")), /INSERT INTO price_system_values/);
+});
