@@ -1,6 +1,5 @@
 'use strict';
 
-const DAY_MS = 86400000;
 const WEEKDAY_COUNT = 7;
 
 function normalizeYmd(value) {
@@ -56,7 +55,9 @@ function listWeekdayCounts(startDate, endDate) {
  * only determine how that total is distributed across weekdays.
  */
 function buildWeekdaySalesWeights(rows, startDate, endDate, smoothingRatio = 0.05) {
-  const dayCounts = listWeekdayCounts(startDate, endDate);
+  const start = normalizeYmd(startDate);
+  const end = normalizeYmd(endDate);
+  const dayCounts = listWeekdayCounts(start, end);
   const periodDays = dayCounts.reduce((sum, count) => sum + count, 0);
   const totalsBySku = new Map();
 
@@ -65,7 +66,7 @@ function buildWeekdaySalesWeights(rows, startDate, endDate, smoothingRatio = 0.0
     const date = normalizeYmd(row && (row.sale_date || row.normalized_order_date || row.order_date));
     const qty = Number(row && row.qty);
     const weekday = weekdayIndex(date);
-    if (!skuCode || !date || date < startDate || date > endDate || weekday < 0 || !Number.isFinite(qty) || qty <= 0) return;
+    if (!skuCode || !date || !start || !end || date < start || date > end || weekday < 0 || !Number.isFinite(qty) || qty <= 0) return;
     let totals = totalsBySku.get(skuCode);
     if (!totals) {
       totals = Array(WEEKDAY_COUNT).fill(0);
