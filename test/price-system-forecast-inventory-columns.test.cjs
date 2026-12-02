@@ -61,6 +61,8 @@ test('price system places forecast average before stock and available turnover a
   assert.match(api, /rs\.avg_sales_period AS total_avg_sales_period/);
   assert.match(api, /quantity_unknown/);
   assert.match(api, /incomplete_inbound_batch_data/);
+  assert.match(api, /unassigned transit/);
+  assert.match(api, /unbatchedRows/);
   assert.match(ui, /tr\('daysSinceInboundUnknown'\)/);
 });
 
