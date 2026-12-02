@@ -3,6 +3,7 @@
 const { createPriceSystemQuotationSync } = require('./price-system-quotation-sync');
 const { createRedragonCiQuotationSync } = require('./redragon-ci-quotation-sync');
 const { previousEqualRange: priceSalesPreviousEqualRange } = require('./assets/rp-sales-period');
+const { buildWeekdaySalesWeights, formatLocalYmd, shiftYmd, simulateProjectedWac } = require('./projected-wac');
 
 const {
   BUILTIN_PRICE_VARIABLES,
@@ -248,9 +249,11 @@ function buildForecastMetricMap(rows) {
     const skuCode = String(row && row.sku_code || '').trim();
     if (!skuCode) return;
     let metric = metrics.get(skuCode);
-    if (!metric) { metric = { avg_sales_period: 0, available_qty: 0 }; metrics.set(skuCode, metric); }
+    if (!metric) { metric = { avg_sales_period: 0, total_avg_sales_period: 0, available_qty: 0 }; metrics.set(skuCode, metric); }
     const average = Number(row.avg_sales_period);
     if (Number.isFinite(average)) metric.avg_sales_period = Math.max(metric.avg_sales_period, average);
+    const totalAverage = Number(row.total_avg_sales_period);
+    if (Number.isFinite(totalAverage)) metric.total_avg_sales_period = Math.max(metric.total_avg_sales_period, totalAverage);
     const available = Number(row.available_qty);
     if (Number.isFinite(available)) metric.available_qty += available;
   });
@@ -260,6 +263,32 @@ function buildForecastMetricMap(rows) {
       : null;
   });
   return metrics;
+}
+
+function findProjectedWacCostField(fields) {
+  const candidates = (Array.isArray(fields) ? fields : []).filter(field => {
+    if (!field || Number(field.sync_wac || 0) === 1) return false;
+    const key = String(field.field_key || '').trim().toLowerCase();
+    if (!key || key === 'landing_cost' || key === 'projected_wac') return false;
+    const name = String(field.field_name || '').trim().toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ');
+    return /^(?:new\s+)?landing\s+cost(?:\s+(?:idr|myr|thb|sgd|rmb|usd))?(?:\s*\([^)]*\))?$/.test(name) ||
+      /^(?:新货|预计|预估)\s*landing\s*cost$/.test(name) ||
+      /^(?:新货|预计|预估)到岸成本$/.test(name) ||
+      /(?:^|_)new_landing_cost(?:_|$)/.test(key);
+  });
+  if (!candidates.length) return null;
+  const preferred = candidates.filter(field => {
+    const name = String(field.field_name || '').trim().toLowerCase();
+    const key = String(field.field_key || '').trim().toLowerCase();
+    return /^(?:new\s+|新货|预计|预估)/.test(name) || /(?:^|_)new_landing_cost(?:_|$)/.test(key);
+  });
+  const pool = preferred.length ? preferred : candidates;
+  if (pool.length === 1) return pool[0];
+  const formulas = pool.filter(field => field.field_type === 'formula');
+  if (formulas.length === 1) return formulas[0];
+  const references = pool.filter(field => field.field_type === 'reference');
+  if (references.length === 1) return references[0];
+  return null;
 }
 
 function isOfflinePriceSystemChannel(value) {
@@ -898,6 +927,164 @@ function registerPriceSystemRoutes(app, deps) {
     return query('SELECT name FROM warehouses WHERE id IN (' + scope.warehouses.map(() => '?').join(',') + ')', scope.warehouses).rows.map(row => row.name).filter(Boolean);
   }
 
+  function projectedInboundBatchesBySku(scheme, skuCodes, scopeWarehouseNames) {
+    const batchesBySku = new Map();
+    const countryAliases = wacCountryAliases(scheme);
+    for (let offset = 0; offset < skuCodes.length; offset += 400) {
+      const chunk = skuCodes.slice(offset, offset + 400);
+      let warehouseFilter = '';
+      const params = chunk.concat(chunk, countryAliases);
+      if (scopeWarehouseNames !== null) {
+        if (!scopeWarehouseNames.length) warehouseFilter += ' AND 1 = 0';
+        else {
+          warehouseFilter += ' AND lb.target_warehouse IN (' + scopeWarehouseNames.map(() => '?').join(',') + ')';
+          params.push(...scopeWarehouseNames);
+        }
+      }
+      const rows = query(
+        'WITH ci_skus AS (' +
+          'SELECT ci_id, sku_code, SUM(COALESCE(shipped_qty, 0)) AS shipped_qty ' +
+          'FROM commercial_invoice_items WHERE sku_code IN (' + chunk.map(() => '?').join(',') + ') GROUP BY ci_id, sku_code' +
+        '), arrived AS (' +
+          'SELECT lb2.related_ci_id AS ci_id, pli2.sku_code, SUM(COALESCE(pli2.total_qty, 0)) AS arrived_qty ' +
+          'FROM logistics_batches lb2 JOIN packing_lists pl2 ON pl2.logistics_batch_id = lb2.id ' +
+          'JOIN packing_list_items pli2 ON pli2.pl_id = pl2.id ' +
+          'WHERE lb2.logistics_status = \'completed\' AND lb2.related_ci_id IS NOT NULL ' +
+          'AND pli2.sku_code IN (' + chunk.map(() => '?').join(',') + ') ' +
+          'GROUP BY lb2.related_ci_id, pli2.sku_code' +
+        ') ' +
+        'SELECT lb.id AS batch_id, lb.batch_no, COALESCE(NULLIF(CAST(lb.actual_arrival_date AS TEXT), \'\'), NULLIF(CAST(lb.eta_date AS TEXT), \'\'), \'\') AS eta_date, lb.target_warehouse AS warehouse, ' +
+          'lb.related_ci_id AS ci_id, ci.ci_no, cs.sku_code, cs.shipped_qty, COALESCE(a.arrived_qty, 0) AS arrived_qty, ' +
+          'COALESCE(SUM(pli.total_qty), 0) AS packing_qty ' +
+        'FROM logistics_batches lb ' +
+        'JOIN commercial_invoices ci ON ci.id = lb.related_ci_id ' +
+        'JOIN ci_skus cs ON cs.ci_id = ci.id ' +
+        'LEFT JOIN arrived a ON a.ci_id = ci.id AND a.sku_code = cs.sku_code ' +
+        'LEFT JOIN packing_lists pl ON pl.logistics_batch_id = lb.id ' +
+        'LEFT JOIN packing_list_items pli ON pli.pl_id = pl.id AND pli.sku_code = cs.sku_code ' +
+        'WHERE COALESCE(lb.related_ci_id, \'\') <> \'\' ' +
+          'AND COALESCE(ci.ci_status, \'\') NOT IN (\'cancelled\', \'void\', \'reversed\', \'作废\') ' +
+          'AND COALESCE(lb.logistics_status, \'\') NOT IN (\'completed\', \'cancelled\', \'void\', \'作废\') ' +
+          'AND LOWER(COALESCE(lb.target_country, \'\')) IN (' + countryAliases.map(() => '?').join(',') + ')' +
+          warehouseFilter +
+        ' GROUP BY lb.id, lb.batch_no, COALESCE(NULLIF(CAST(lb.actual_arrival_date AS TEXT), \'\'), NULLIF(CAST(lb.eta_date AS TEXT), \'\'), \'\'), lb.target_warehouse, lb.related_ci_id, ci.ci_no, cs.sku_code, cs.shipped_qty, a.arrived_qty ' +
+        'ORDER BY lb.eta_date, lb.batch_no',
+        params
+      ).rows || [];
+
+      const domesticParams = chunk.concat(countryAliases);
+      let domesticWarehouseSql = '';
+      if (scopeWarehouseNames !== null) {
+        if (!scopeWarehouseNames.length) domesticWarehouseSql += ' AND 1 = 0';
+        else {
+          domesticWarehouseSql += ' AND ci.target_warehouse IN (' + scopeWarehouseNames.map(() => '?').join(',') + ')';
+          domesticParams.push(...scopeWarehouseNames);
+        }
+      }
+      const domesticRows = query(
+        'WITH ci_skus AS (' +
+          'SELECT ci_id, sku_code, SUM(COALESCE(shipped_qty, 0)) AS shipped_qty ' +
+          'FROM commercial_invoice_items WHERE sku_code IN (' + chunk.map(() => '?').join(',') + ') GROUP BY ci_id, sku_code' +
+        ') ' +
+        'SELECT (\'domestic:\' || ci.id) AS batch_id, ci.ci_no AS batch_no, ' +
+          'CAST(ci.actual_arrival_date AS TEXT) AS eta_date, ci.target_warehouse AS warehouse, ' +
+          'ci.id AS ci_id, ci.ci_no, cs.sku_code, cs.shipped_qty ' +
+        'FROM commercial_invoices ci JOIN ci_skus cs ON cs.ci_id = ci.id ' +
+        'WHERE LOWER(COALESCE(ci.trade_mode, \'international\')) = \'domestic\' ' +
+          'AND COALESCE(ci.ci_status, \'\') NOT IN (\'cancelled\', \'void\', \'reversed\', \'作废\') ' +
+          'AND LOWER(COALESCE(ci.ci_logistics_status, \'\')) <> \'completed\' ' +
+          'AND COALESCE(ci.country, \'\') <> \'\' AND COALESCE(ci.target_warehouse, \'\') <> \'\' ' +
+          'AND LOWER(COALESCE(ci.country, \'\')) IN (' + countryAliases.map(() => '?').join(',') + ') ' +
+          'AND NOT EXISTS (SELECT 1 FROM logistics_batches lb WHERE lb.related_ci_id = ci.id)' +
+          domesticWarehouseSql +
+        ' ORDER BY ci.actual_arrival_date, ci.ci_no',
+        domesticParams
+      ).rows || [];
+      domesticRows.forEach(row => {
+        const quantity = Math.max(0, Number(row.shipped_qty) || 0);
+        if (quantity <= 0) return;
+        const skuCode = String(row.sku_code || '').trim();
+        if (!batchesBySku.has(skuCode)) batchesBySku.set(skuCode, []);
+        batchesBySku.get(skuCode).push({
+          batch_id: String(row.batch_id || ''),
+          batch_no: String(row.batch_no || ''),
+          ci_no: String(row.ci_no || ''),
+          warehouse: String(row.warehouse || ''),
+          eta_date: String(row.eta_date || '').slice(0, 10),
+          quantity,
+          domestic: true
+        });
+      });
+
+      const groups = new Map();
+      rows.forEach(row => {
+        const identity = JSON.stringify([String(row.ci_id || ''), String(row.sku_code || '')]);
+        if (!groups.has(identity)) groups.set(identity, []);
+        groups.get(identity).push(row);
+      });
+      groups.forEach(groupRows => {
+        const shippedQty = Math.max(0, ...groupRows.map(row => Number(row.shipped_qty) || 0));
+        const arrivedQty = Math.max(0, ...groupRows.map(row => Number(row.arrived_qty) || 0));
+        let remainingTransitQty = Math.max(0, shippedQty - arrivedQty);
+        const knownRows = groupRows
+          .filter(row => Number(row.packing_qty) > 0)
+          .sort((a, b) => String(a.eta_date || '').localeCompare(String(b.eta_date || '')) || String(a.batch_no || '').localeCompare(String(b.batch_no || '')));
+        const missingRows = groupRows.filter(row => !(Number(row.packing_qty) > 0));
+        const quantities = new Map();
+        const overAllocatedBatchIds = new Set();
+        knownRows.forEach(row => {
+          const requestedQty = Math.max(0, Number(row.packing_qty) || 0);
+          const quantity = Math.min(remainingTransitQty, requestedQty);
+          if (quantity > 0) quantities.set(String(row.batch_id), quantity);
+          if (requestedQty > quantity) overAllocatedBatchIds.add(String(row.batch_id));
+          remainingTransitQty = Math.max(0, remainingTransitQty - quantity);
+        });
+        if (missingRows.length === 1 && remainingTransitQty > 0) {
+          quantities.set(String(missingRows[0].batch_id), remainingTransitQty);
+        }
+        const unknownBatchIds = new Set(overAllocatedBatchIds);
+        if (missingRows.length > 1 && remainingTransitQty > 0) missingRows.forEach(row => unknownBatchIds.add(String(row.batch_id)));
+        if (missingRows.length === 0 && remainingTransitQty > 0) {
+          const first = groupRows[0];
+          const skuCode = String(first.sku_code || '').trim();
+          if (skuCode) {
+            if (!batchesBySku.has(skuCode)) batchesBySku.set(skuCode, []);
+            batchesBySku.get(skuCode).push({
+              batch_id: 'unallocated:' + String(first.ci_id || '') + ':' + skuCode,
+              batch_no: String(first.ci_no || 'CI') + ' (unallocated transit)',
+              ci_no: String(first.ci_no || ''),
+              warehouse: String(first.warehouse || ''),
+              eta_date: '',
+              quantity: 0,
+              quantity_unknown: true
+            });
+          }
+        }
+        groupRows.forEach(row => {
+          const quantity = Number(quantities.get(String(row.batch_id)) || 0);
+          const quantityUnknown = unknownBatchIds.has(String(row.batch_id));
+          if (quantity <= 0 && !quantityUnknown) return;
+          const skuCode = String(row.sku_code || '').trim();
+          if (!batchesBySku.has(skuCode)) batchesBySku.set(skuCode, []);
+          batchesBySku.get(skuCode).push({
+            batch_id: String(row.batch_id || ''),
+            batch_no: String(row.batch_no || ''),
+            ci_no: String(row.ci_no || ''),
+            warehouse: String(row.warehouse || ''),
+            eta_date: String(row.eta_date || '').slice(0, 10),
+            quantity,
+            quantity_unknown: quantityUnknown
+          });
+        });
+      });
+    }
+    batchesBySku.forEach(rows => rows.sort((a, b) =>
+      String(a.eta_date || '').localeCompare(String(b.eta_date || '')) ||
+      String(a.batch_no || '').localeCompare(String(b.batch_no || ''))
+    ));
+    return batchesBySku;
+  }
+
   function wacCountryAliases(scheme) {
     const row = queryOne('SELECT code FROM countries WHERE name = ?', [scheme.country]);
     const code = String(row && row.code || '').trim().toUpperCase();
@@ -1294,7 +1481,7 @@ function registerPriceSystemRoutes(app, deps) {
         }
       }
       const forecastRows = query(
-        'SELECT rs.sku_code, rs.' + buildPriceSystemForecastAverageColumn(scheme.sales_channel || scheme.platform) + ' AS avg_sales_period, COALESCE(i.available_qty, 0) AS available_qty ' +
+        'SELECT rs.sku_code, rs.' + buildPriceSystemForecastAverageColumn(scheme.sales_channel || scheme.platform) + ' AS avg_sales_period, rs.avg_sales_period AS total_avg_sales_period, COALESCE(i.available_qty, 0) AS available_qty ' +
         'FROM replenishment_suggestions rs LEFT JOIN inventory i ON rs.sku_code = i.sku_code AND rs.country = i.country AND rs.target_warehouse = i.warehouse ' +
         'WHERE rs.country = ? AND rs.sku_code IN (' + chunk.map(() => '?').join(',') + ')' +
         forecastWarehouseFilter +
@@ -1305,6 +1492,30 @@ function registerPriceSystemRoutes(app, deps) {
       forecastMetricRows.push(...forecastRows);
     }
     const forecastMetricBySku = buildForecastMetricMap(forecastMetricRows);
+    const projectionToday = formatLocalYmd(new Date());
+    const projectionHistoryEnd = shiftYmd(projectionToday, -1);
+    const projectionHistoryStart = shiftYmd(projectionHistoryEnd, -89);
+    const weekdaySalesRows = [];
+    if (projectionHistoryStart && projectionHistoryEnd && typeof salesOrderDateExpr === 'function' && typeof buildSalesDataScopeFilter === 'function') {
+      const salesDate = salesOrderDateExpr('sr.order_date');
+      const salesScopeFilter = buildSalesDataScopeFilter(req, 'sr');
+      for (let offset = 0; offset < skuCodes.length; offset += 400) {
+        const chunk = skuCodes.slice(offset, offset + 400);
+        const historyRows = query(
+          `SELECT sr.sku_code, ${salesDate} AS sale_date, SUM(sr.quantity) AS qty
+           FROM sales_records sr
+           WHERE sr.sku_code IN (${chunk.map(() => '?').join(',')})
+             AND COALESCE(sr.country, '') = ?
+             AND sr.is_valid_order = 1
+             AND ${salesDate} >= ? AND ${salesDate} <= ?${salesScopeFilter.sql}
+           GROUP BY sr.sku_code, ${salesDate}`,
+          chunk.concat([scheme.country, projectionHistoryStart, projectionHistoryEnd], salesScopeFilter.params)
+        ).rows || [];
+        weekdaySalesRows.push(...historyRows);
+      }
+    }
+    const weekdaySalesWeightsBySku = buildWeekdaySalesWeights(weekdaySalesRows, projectionHistoryStart, projectionHistoryEnd);
+    const inboundBatchesBySku = projectedInboundBatchesBySku(scheme, skuCodes, scopeWarehouseNames);
     const salesStatsDaysRow = queryOne("SELECT value FROM system_config WHERE key = 'sales_stats_days'");
     const forecastStatsDays = Math.max(1, parseInt(salesStatsDaysRow && salesStatsDaysRow.value || '90', 10) || 90);
     const currentCategories = Array.from(new Set(primaryCategoryMapForSkus(skuRows, scheme.brand).values()));
@@ -1340,6 +1551,7 @@ function registerPriceSystemRoutes(app, deps) {
       storedCurrencyBySku.get(v.sku_code)[v.field_key] = String(v.currency || '').trim().toUpperCase();
     });
     const fieldMap = new Map(fields.map(f => [f.field_key, f]));
+    const projectedWacCostField = findProjectedWacCostField(fields);
     const referenceValuesByField = new Map();
     const referenceCurrenciesByField = new Map();
     fields.filter(field => field.field_type === 'reference').forEach(field => {
@@ -1381,6 +1593,7 @@ function registerPriceSystemRoutes(app, deps) {
         standard_purchase_price: Number(sku.standard_purchase_price || 0),
         reference_customs_rate: Number(sku.reference_customs_rate || 0),
         landing_cost: landingCost && landingCost.value != null && Number.isFinite(Number(landingCost.value)) ? Number(landingCost.value) : null,
+        projected_wac: null,
         stock_qty: Number(sku.stock_qty || 0),
         inventory_qty: Number(sku.stock_qty || 0)
       };
@@ -1462,6 +1675,49 @@ function registerPriceSystemRoutes(app, deps) {
         return resolved[key];
       }
 
+      const costFieldApplies = projectedWacCostField && isCategoryApplicable(projectedWacCostField, skuCategory);
+      let incomingUnitCost = costFieldApplies ? resolveField(projectedWacCostField.field_key) : null;
+      const incomingCostFormulaError = !!(projectedWacCostField && errors[projectedWacCostField.field_key]);
+      const incomingCostManualMissing = !!(projectedWacCostField && costFieldApplies &&
+        projectedWacCostField.field_type !== 'formula' &&
+        projectedWacCostField.field_type !== 'reference' &&
+        Number(projectedWacCostField.sync_quotation || 0) !== 1 &&
+        stored[projectedWacCostField.field_key] == null);
+      if (incomingCostFormulaError || incomingCostManualMissing) incomingUnitCost = null;
+      const currentWacCurrency = normalizePriceCurrencyCode(landingCost && landingCost.currency || scheme.currency);
+      const incomingCostCurrency = normalizePriceCurrencyCode(projectedWacCostField && projectedWacCostField.unit || scheme.currency);
+      const skuInboundBatches = inboundBatchesBySku.get(String(sku.sku_code || '').trim()) || [];
+      const unestimatedBatchCount = skuInboundBatches.filter(batch => batch.quantity_unknown || !(Number(batch.quantity) > 0) || !String(batch.eta_date || '').trim()).length;
+      const currencyMismatch = !!(currentWacCurrency && incomingCostCurrency && currentWacCurrency !== incomingCostCurrency);
+      const projection = simulateProjectedWac({
+        startDate: projectionToday,
+        currentStockQty: Number(sku.stock_qty || 0),
+        currentWac: landingCost && landingCost.value != null ? Number(landingCost.value) : null,
+        monthlyForecast: forecastMetric ? Number(forecastMetric.total_avg_sales_period || 0) : null,
+        incomingUnitCost: currencyMismatch ? null : incomingUnitCost,
+        weekdayWeights: weekdaySalesWeightsBySku.get(String(sku.sku_code || '').trim()),
+        batches: skuInboundBatches
+      });
+      if (currencyMismatch) projection.reason = 'currency_mismatch';
+      else if (!projectedWacCostField) projection.reason = 'missing_incoming_cost_field';
+      else if (!costFieldApplies) projection.reason = 'cost_field_not_applicable';
+      else if (incomingCostFormulaError) projection.reason = 'incoming_cost_formula_error';
+      if (unestimatedBatchCount > 0) {
+        projection.reason = 'incomplete_inbound_batch_data';
+        projection.projected_wac = null;
+        projection.next_projected_wac = null;
+      }
+      projection.currency = currentWacCurrency || incomingCostCurrency || scheme.currency || '';
+      projection.cost_field_key = projectedWacCostField ? projectedWacCostField.field_key : '';
+      projection.cost_field_name = projectedWacCostField ? projectedWacCostField.field_name : '';
+      projection.history_start_date = projectionHistoryStart;
+      projection.history_end_date = projectionHistoryEnd;
+      projection.history_days = 90;
+      projection.unestimated_batch_count = unestimatedBatchCount;
+      projection.inbound_batches = skuInboundBatches;
+      projection.inbound_batch_count = skuInboundBatches.length;
+      base.projected_wac = projection.projected_wac;
+
       const values = {};
       fields.forEach(field => {
         if (!isCategoryApplicable(field, skuCategory)) values[field.field_key] = null;
@@ -1488,6 +1744,8 @@ function registerPriceSystemRoutes(app, deps) {
         last_inbound_date: inboundDate,
         purchase_currency: sku.purchase_currency || '',
         landing_cost: landingCost ? { wac_history_id:landingCost.wac_history_id, value:Number(landingCost.value), currency:landingCost.currency||scheme.currency||'', warehouse:landingCost.warehouse||'', ci_no:landingCost.ci_no||'', version_no:Number(landingCost.version_no||0), confirmed_at:landingCost.confirmed_at||'', last_inbound_date:landingCost.last_inbound_date||'' } : null,
+        projected_wac: projection.projected_wac,
+        projected_wac_meta: projection,
         values, value_currencies: Object.fromEntries(fields.filter(field => Number(field.sync_quotation || 0) === 1 || field.reference_sync_quotation === true).map(field => [field.field_key, field.reference_sync_quotation === true ? ((referenceCurrenciesByField.get(field.field_key) || new Map()).get(String(sku.sku_code || '').trim()) || '') : ((storedCurrencyBySku.get(sku.sku_code) || {})[field.field_key] || '')])), formula_context: Object.assign({}, base, values), formula_exchange_rates: formulaExchangeRates, srp, srp_source:srpSource, formula_errors:errors
       };
     });
@@ -1993,7 +2251,7 @@ function registerPriceSystemRoutes(app, deps) {
     let freezeFieldKey = String(scheme.freeze_field_key || '__sku').trim() || '__sku';
     if (Object.prototype.hasOwnProperty.call(body, 'freeze_field_key')) {
       freezeFieldKey = String(body.freeze_field_key == null ? '' : body.freeze_field_key).trim();
-      const builtInKeys = new Set(['none', '__category', '__sku', '__sales_period', '__sales_contribution', '__forecast_avg_sales', '__stock_qty', '__available_turnover']);
+      const builtInKeys = new Set(['none', '__category', '__sku', '__sales_period', '__sales_contribution', '__forecast_avg_sales', '__stock_qty', '__available_turnover', '__projected_wac']);
       if (!builtInKeys.has(freezeFieldKey)) {
         const field = queryOne('SELECT id FROM price_system_fields WHERE scheme_id = ? AND field_key = ? AND is_active = 1', [scheme.id, freezeFieldKey]);
         if (!field) return res.status(400).json({ error: '冻结列字段不存在或已停用' });
@@ -2050,6 +2308,7 @@ function registerPriceSystemRoutes(app, deps) {
         const raw = Object.prototype.hasOwnProperty.call(supplied, key) ? supplied[key] : 0;
         const sourceField = previewFieldMap.get(key);
         if (body.sku_code && key === 'landing_cost' && (raw == null || raw === '')) throw new Error('当前 SKU 缺少有效的已确认 WAC，无法预览公式');
+        if (body.sku_code && key === 'projected_wac' && (raw == null || raw === '')) throw new Error('当前 SKU 缺少有效的预估 WAC，无法预览公式');
         if (sourceField && Number(sourceField.sync_wac || 0) === 1 && (raw == null || raw === '')) throw new Error('当前 SKU 缺少有效的已确认 WAC：' + (sourceField.field_name || key));
         if (sourceField && Number(sourceField.sync_quotation || 0) === 1 && (raw == null || raw === '')) throw new Error('当前 SKU 没有匹配到有效报价：' + (sourceField.field_name || key));
         if ((sourceField && (sourceField.field_type === 'reference' || sourceField.field_type === 'formula')) && (raw == null || raw === '')) throw new Error('当前 SKU 缺少引用字段数值：' + key);
@@ -2093,7 +2352,7 @@ function registerPriceSystemRoutes(app, deps) {
         const raw = Object.prototype.hasOwnProperty.call(supplied, key) ? supplied[key] : null;
         const sourceField = fieldMap.get(key);
         const missingComputedValue = raw == null || raw === '';
-        const value = missingComputedValue ? (key === 'landing_cost' || (sourceField && (sourceField.field_type === 'reference' || sourceField.field_type === 'formula' || Number(sourceField.sync_quotation || 0) === 1 || Number(sourceField.sync_wac || 0) === 1)) ? null : 0) : Number(raw);
+        const value = missingComputedValue ? (key === 'landing_cost' || key === 'projected_wac' || (sourceField && (sourceField.field_type === 'reference' || sourceField.field_type === 'formula' || Number(sourceField.sync_quotation || 0) === 1 || Number(sourceField.sync_wac || 0) === 1)) ? null : 0) : Number(raw);
         if (value !== null && !Number.isFinite(value)) throw new Error('字段不是有效数字：' + key);
         context[key] = value;
       });
@@ -2644,4 +2903,4 @@ function registerPriceSystemRoutes(app, deps) {
   }));
 }
 
-module.exports = { registerPriceSystemRoutes, createPriceSystemWacSync, parseCategories, isCategoryApplicable, primaryCategoryMapForSkus, remapFieldCategorySettings, buildCopiedFieldRows, isPriceSystemSrpConfigured, buildPriceSystemFieldCopyPlan, buildPriceSystemReferenceLookup, deletePriceSystemSchemeRecords, buildForecastMetricMap, isOfflinePriceSystemChannel, buildPriceSystemForecastAverageColumn, buildPriceSystemSalesChannelFilter, buildPriceSystemVersionDiff, calculateLiveExchangeRate, summarizeFormulaExchangeRates };
+module.exports = { registerPriceSystemRoutes, createPriceSystemWacSync, parseCategories, isCategoryApplicable, primaryCategoryMapForSkus, remapFieldCategorySettings, buildCopiedFieldRows, isPriceSystemSrpConfigured, buildPriceSystemFieldCopyPlan, buildPriceSystemReferenceLookup, deletePriceSystemSchemeRecords, buildForecastMetricMap, findProjectedWacCostField, isOfflinePriceSystemChannel, buildPriceSystemForecastAverageColumn, buildPriceSystemSalesChannelFilter, buildPriceSystemVersionDiff, calculateLiveExchangeRate, summarizeFormulaExchangeRates };
