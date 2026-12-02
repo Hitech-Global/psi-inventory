@@ -1714,6 +1714,8 @@ function registerPriceSystemRoutes(app, deps) {
       projection.history_end_date = projectionHistoryEnd;
       projection.history_days = 90;
       projection.unestimated_batch_count = unestimatedBatchCount;
+      projection.inbound_batches = skuInboundBatches;
+      projection.inbound_batch_count = skuInboundBatches.length;
       base.projected_wac = projection.projected_wac;
 
       const values = {};
