@@ -1723,13 +1723,13 @@ function registerPriceSystemRoutes(app, deps) {
 
       const costFieldApplies = projectedWacCostField && isCategoryApplicable(projectedWacCostField, skuCategory);
       let incomingUnitCost = costFieldApplies ? resolveField(projectedWacCostField.field_key) : null;
-      const incomingCostFormulaError = !!(projectedWacCostField && errors[projectedWacCostField.field_key]);
+      const incomingCostResolutionError = !!(projectedWacCostField && errors[projectedWacCostField.field_key]);
       const incomingCostManualMissing = !!(projectedWacCostField && costFieldApplies &&
         projectedWacCostField.field_type !== 'formula' &&
         projectedWacCostField.field_type !== 'reference' &&
         Number(projectedWacCostField.sync_quotation || 0) !== 1 &&
         stored[projectedWacCostField.field_key] == null);
-      if (incomingCostFormulaError || incomingCostManualMissing) incomingUnitCost = null;
+      if (incomingCostResolutionError || incomingCostManualMissing) incomingUnitCost = null;
       const currentWacCurrency = normalizePriceCurrencyCode(landingCost && landingCost.currency || scheme.currency);
       const skuCodeForCostCurrency = String(sku.sku_code || '').trim();
       const incomingReferenceCurrencyMap = projectedWacCostField && referenceCurrenciesByField.get(projectedWacCostField.field_key);
@@ -1755,7 +1755,7 @@ function registerPriceSystemRoutes(app, deps) {
       if (currencyMismatch) projection.reason = 'currency_mismatch';
       else if (!projectedWacCostField) projection.reason = 'missing_incoming_cost_field';
       else if (!costFieldApplies) projection.reason = 'cost_field_not_applicable';
-      else if (incomingCostFormulaError) projection.reason = 'incoming_cost_formula_error';
+      else if (incomingCostResolutionError) projection.reason = 'incoming_cost_unavailable';
       if (unestimatedBatchCount > 0) {
         projection.reason = 'incomplete_inbound_batch_data';
         projection.projected_wac = null;
