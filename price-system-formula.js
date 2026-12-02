@@ -7,6 +7,7 @@ const BUILTIN_PRICE_VARIABLES = Object.freeze([
   'standard_purchase_price',
   'reference_customs_rate',
   'landing_cost',
+  'projected_wac',
   'srp',
   'stock_qty',
   'inventory_qty'
