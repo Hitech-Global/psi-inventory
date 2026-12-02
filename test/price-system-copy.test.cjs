@@ -259,7 +259,7 @@ test('selective field copy reports missing formula dependencies instead of creat
     fieldKeys: ['profit']
   });
 
-  assert.deepEqual(plan.missingDependencies, ['srp', 'unknown_fee']);
+  assert.deepEqual(plan.missingDependencies, ['unknown_fee']);
   assert.deepEqual(plan.fields.map(field => field.field_key), ['profit']);
 });
 
@@ -332,5 +332,54 @@ test('selective SRP copy normalizes Chinese built-in and field labels before res
   assert.equal(plan.includeSrp, true);
   assert.deepEqual(plan.fields.map(field => field.field_key), ['platform_fee']);
   assert.deepEqual(plan.autoIncludedKeys, ['platform_fee']);
+  assert.deepEqual(plan.missingDependencies, []);
+});
+
+
+test('formula SRP dependency uses destination SRP without requiring source SRP configuration', () => {
+  const plan = buildPriceSystemFieldCopyPlan({
+    sourceFields: [
+      { field_key: 'platform_fee', field_name: 'Platform Fee', field_type: 'formula', formula: 'srp*8%', formula_rules: '{}', is_active: 1 }
+    ],
+    targetFields: [],
+    sourceScheme: {},
+    targetScheme: {},
+    fieldKeys: ['platform_fee']
+  });
+
+  assert.equal(plan.includeSrp, false);
+  assert.deepEqual(plan.fields.map(field => field.field_key), ['platform_fee']);
+  assert.deepEqual(plan.autoIncludedKeys, []);
+  assert.deepEqual(plan.missingDependencies, []);
+});
+
+test('formula SRP dependency does not import source SRP formula into a destination scheme', () => {
+  const plan = buildPriceSystemFieldCopyPlan({
+    sourceFields: [
+      { field_key: 'platform_fee', field_name: 'Platform Fee', field_type: 'formula', formula: 'srp*8%', formula_rules: '{}', is_active: 1 }
+    ],
+    targetFields: [],
+    sourceScheme: { srp_formula: 'landing_cost*1.2', srp_formula_rules: '{}' },
+    targetScheme: {},
+    fieldKeys: ['platform_fee']
+  });
+
+  assert.equal(plan.includeSrp, false);
+  assert.deepEqual(plan.fields.map(field => field.field_key), ['platform_fee']);
+  assert.deepEqual(plan.missingDependencies, []);
+});
+
+test('category formulas may use destination SRP without copying source SRP settings', () => {
+  const plan = buildPriceSystemFieldCopyPlan({
+    sourceFields: [
+      { field_key: 'platform_fee', field_name: 'Platform Fee', field_type: 'formula', formula: '', formula_rules: JSON.stringify({ 'Accessories': 'srp*8%' }), is_active: 1 }
+    ],
+    targetFields: [],
+    sourceScheme: {},
+    targetScheme: {},
+    fieldKeys: ['platform_fee']
+  });
+
+  assert.equal(plan.includeSrp, false);
   assert.deepEqual(plan.missingDependencies, []);
 });
