@@ -40,6 +40,22 @@ const test = () => {
   // 每个角色都要一个 SHOPEE_<ROLE>_REDIRECT_URL。
   assert(service.includes('${prefix}_REDIRECT_URL'), 'the redirect address is not read per role');
 
+  // ── ★ 读者得知道要去后台登记什么 ──────────────────────────────
+  //   Shopee 只把授权结果送回「登记过的那个地址」——
+  //   没登记就点「连接」，只会走到一句
+  //   「回调地址的域名与后台声明的不一致」。
+  assert(ui.includes('registerRedirect'), 'the window does not say what to register');
+  assert(ui.includes('function redirectPathFor('), 'the window does not know which address each one needs');
+  // 每种连接登记的地址不一样 —— 告诉读者哪一个，是有用的。
+  for (const path of [
+    '/api/shopee-analytics/erp/oauth/callback',
+    '/api/shopee-analytics/brand-portal/oauth/callback',
+    '/api/shopee-analytics/shop-oauth/callback',
+    '/api/shopee-analytics/app/oauth/callback',
+  ]) {
+    assert(ui.includes(path), `the callback address ${path} is not spelled out`);
+  }
+
   console.log('Ads has a way in tests: ok');
 };
 

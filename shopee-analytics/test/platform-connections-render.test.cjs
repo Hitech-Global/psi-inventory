@@ -79,6 +79,11 @@ const test = () => {
   vm.runInContext(textConst, sandbox);
   vm.runInContext(connConst, sandbox);
   vm.runInContext(appsConst, sandbox);
+  // 回调地址的映射也是渲染要用到的 —— 一块儿加载进来。
+  const redirectStart = source.indexOf('const ERP_REDIRECT_PATH');
+  const redirectEnd = source.indexOf('function connectUrl(', redirectStart);
+  assert(redirectStart > 0 && redirectEnd > redirectStart, 'the redirect address mapping is gone');
+  vm.runInContext(source.slice(redirectStart, redirectEnd), sandbox);
   vm.runInContext(fnSource, sandbox);
 
   // ★ t() 也要真的能用（它在别的文件里，这里照搬那一份行为）
