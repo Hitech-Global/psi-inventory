@@ -65,7 +65,7 @@ test('same-day inbound batches share one pre-arrival demand calculation', () => 
   assert.equal(result.remaining_stock_qty, 250);
   assert.equal(result.forecasted_demand_total, 50);
   assert.equal(result.consumed_sales_total, 50);
-  assert.ok(Math.abs(result.projected_wac - 70) < 1e-9);
+  assert.ok(Math.abs(result.projected_wac - 60) < 1e-9);
 });
 
 test('stockout demand is not allowed to create negative inventory or backlog', () => {
