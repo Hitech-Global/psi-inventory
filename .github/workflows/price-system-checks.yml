@@ -5,10 +5,12 @@ on:
     branches: [main]
     paths:
       - 'price-system-*.js'
+      - 'projected-wac.js'
       - 'redragon-ci-quotation-sync.js'
       - 'migrations/price-system.js'
       - 'assets/price-system.js'
       - 'test/price-system-*.test.cjs'
+      - 'test/projected-wac.test.cjs'
       - 'server.js'
       - 'app.js'
       - 'quotation-management.js'
@@ -36,6 +38,7 @@ jobs:
           node --check quotation-import-fast.js
           node --check quotation-server.js
           node --check price-system-api.js
+          node --check projected-wac.js
           node --check price-system-quotation-sync.js
           node --check redragon-ci-quotation-sync.js
           node --check migrations/price-system.js
@@ -52,4 +55,4 @@ jobs:
       - name: Domestic PI VAT and one-CI full-shipment regression test
         run: node --test test/domestic-trade-pi-vat.test.cjs
       - name: Price system unit tests
-        run: node --test test/price-system-formula.test.cjs test/price-system-category.test.cjs test/sku-category.test.cjs test/price-system-schema.test.cjs test/price-system-sidebar-order.test.cjs test/price-system-landing-cost-srp.test.cjs test/price-system-auto-wac-sync.test.cjs test/price-system-field-order.test.cjs test/price-system-wac-date-display.test.cjs test/price-system-content-fit-columns.test.cjs test/price-system-all-fields-left-aligned.test.cjs test/price-system-formula-builder.test.cjs test/price-system-copy.test.cjs test/price-system-auto-quotation-sync.test.cjs test/price-system-delete.test.cjs test/price-system-field-insert.test.cjs test/price-system-forecast-inventory-columns.test.cjs test/price-system-table-sort.test.cjs test/price-system-live-recalculation.test.cjs test/price-system-version-diff.test.cjs test/price-system-live-exchange-rate.test.cjs test/price-system-redragon-ci-quotation-sync.test.cjs test/price-system-field-visibility.test.cjs
+        run: node --test test/price-system-formula.test.cjs test/price-system-category.test.cjs test/sku-category.test.cjs test/price-system-schema.test.cjs test/price-system-sidebar-order.test.cjs test/price-system-landing-cost-srp.test.cjs test/price-system-auto-wac-sync.test.cjs test/price-system-field-order.test.cjs test/price-system-wac-date-display.test.cjs test/price-system-content-fit-columns.test.cjs test/price-system-all-fields-left-aligned.test.cjs test/price-system-formula-builder.test.cjs test/price-system-copy.test.cjs test/price-system-auto-quotation-sync.test.cjs test/price-system-delete.test.cjs test/price-system-field-insert.test.cjs test/price-system-forecast-inventory-columns.test.cjs test/projected-wac.test.cjs test/price-system-table-sort.test.cjs test/price-system-live-recalculation.test.cjs test/price-system-version-diff.test.cjs test/price-system-live-exchange-rate.test.cjs test/price-system-redragon-ci-quotation-sync.test.cjs test/price-system-field-visibility.test.cjs
