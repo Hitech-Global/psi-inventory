@@ -500,12 +500,10 @@ function projectedWacTitle(row){
  if(meta.incoming_unit_cost!=null)lines.push(tr('projectedWacIncomingCostLabel')+': '+amount(meta.incoming_unit_cost));
  if(meta.monthly_forecast!=null)lines.push(tr('projectedWacForecastLabel')+': '+Number(meta.monthly_forecast).toLocaleString('en-US',{maximumFractionDigits:2}));
  if(meta.history_start_date||meta.history_end_date)lines.push(tr('projectedWacHistoryLabel')+': '+String(meta.history_start_date||'—')+' ~ '+String(meta.history_end_date||'—'));
- if(meta.reason){
-  lines.push(tr('projectedWacUnavailable')+': '+tr(reasonKeys[meta.reason]||'projectedWacMissingCost'));
- }else{
-  const detailBatches = Array.isArray(meta.batches) && meta.batches.length
-   ? meta.batches
-   : (Array.isArray(meta.inbound_batches) ? meta.inbound_batches : (Array.isArray(meta.unestimated_batches) ? meta.unestimated_batches : []));
+ if(meta.reason)lines.push(tr('projectedWacUnavailable')+': '+tr(reasonKeys[meta.reason]||'projectedWacMissingCost'));
+ const detailBatches = Array.isArray(meta.batches) && meta.batches.length
+  ? meta.batches
+  : (Array.isArray(meta.inbound_batches) ? meta.inbound_batches : (Array.isArray(meta.unestimated_batches) ? meta.unestimated_batches : []));
   detailBatches.forEach(batch=>{
    const label=batch.batch_no||batch.ci_no||batch.batch_id||'Inbound';
    if(batch.forecast_demand_before_arrival!=null){
@@ -514,6 +512,7 @@ function projectedWacTitle(row){
     lines.push(label+' / '+String(batch.eta_date||'ETA missing')+': '+tr('projectedWacIncomingLabel')+' '+(batch.quantity_unknown?'unknown':Number(batch.quantity||0).toLocaleString('en-US')));
    }
   });
+ if(!meta.reason){
   if(row&&row.projected_wac!=null)lines.push(tr('projectedWacFinalLabel')+': '+amount(row.projected_wac));
   if(meta.remaining_stock_qty!=null)lines.push(tr('projectedWacFinalStockLabel')+': '+Number(meta.remaining_stock_qty).toLocaleString('en-US',{maximumFractionDigits:1}));
   if(Number(meta.unmet_demand_total||0)>0)lines.push(tr('projectedWacUnmetLabel')+': '+Number(meta.unmet_demand_total).toLocaleString('en-US',{maximumFractionDigits:1}));
