@@ -30,7 +30,22 @@ assert(app.includes("/api/shopee-analytics/data/sync-jobs/${encodeURIComponent(j
 assert(app.includes('正在读取数据 ${percent}%'));
 assert(app.includes('失败日期：'));
 assert(app.includes('影响：仅 Shop+ Ads / 全店推'));
-assert(app.includes("sources: ['product-ads', 'gms']"));
+// ★ 在哪一页取哪一页的数 ——
+//   ERP 页面取店铺自己的 ERP 数据，不取广告，也不需要广告授权。
+assert(app.includes('function dataSourcesForView()'));
+assert(app.includes("return ['returns', 'shop-health', 'shop-bi'];"),
+  'the ERP page must ask for the ERP figures, not the advertising ones');
+assert(app.includes("return ['product-ads', 'gms'];"),
+  'the other pages keep asking for the advertising figures');
+assert(app.includes('sources,'), 'the sources must be chosen by the page, not written in one place');
+// 授权也按来源查：一家只接了 ERP 的店，在 ERP 页面上要能读到数据。
+assert(app.includes('shop.erpAuthorized'), 'the ERP authorization must be read for the ERP page');
+assert(app.includes('shop.marketingAuthorized'), 'the Marketing authorization must be read for the business figures');
+assert(router.includes('SOURCE_APPLICATIONS'), 'the server must check each source against its own application');
+assert(router.includes("'shop-health': 'ERP'"), 'the shop score comes from the ERP application');
+assert(router.includes("'shop-bi': 'MARKETING'"), 'the business figures come from the Marketing application');
+assert(!router.includes("error.code = 'ADS_TOKEN_REQUIRED'"),
+  'a shop without the advertising authorization must still be able to read its ERP figures');
 assert(app.includes("$('#loadBtn').addEventListener('click', readSelectedData)"));
 assert(coverage.includes('缺失日期：'));
 assert(coverage.includes('【读取数据】'));

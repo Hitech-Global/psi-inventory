@@ -308,14 +308,23 @@ async function runShopSyncCycle({
         // 店铺评分与履约质量：端点给的是"本期/上期"两个值，
         // 所以每天记一行快照，天数多了就是趋势。
         await run('shop-health', () => service.syncShopHealth({ eventDate: today }), { required: true });
-        // 店铺自然流量：访客、浏览、点击、加购、订单与转化率。
-        // 昨天到今天 —— 平台的流量数据比订单晚一天落库。
-        // ★ 这一步要 Business Insights 权限包，没有就是没有 ——
-        //   它自己会报「权限没开」，那一类不算同步失败（上面处理了）。
+      }
+      // 店铺自然流量：访客、浏览、点击、加购、订单与转化率。
+      // 昨天到今天 —— 平台的流量数据比订单晚一天落库。
+      //
+      // ★ 这一步归 **Marketing** 类，不归 ERP ——
+      //   官方 App Category 能力表：ERP System 拿不到 Business Insights，
+      //   Marketing 才拿得到。所以它看的是 MARKETING 的令牌，
+      //   没接这个应用就跳过 —— 不是失败，是这家店没接这个应用。
+      if (runtime.roleClients.MARKETING) {
         await run('shop-traffic', () => service.syncShopTraffic({
           startDate: yesterday,
           endDate: today,
-        }), { required: true });
+        }), { required: true, role: 'MARKETING' });
+      } else {
+        summary.steps.push({
+          name: 'shop-traffic', ok: true, required: false, skipped: 'NO_MARKETING_CLIENT',
+        });
       }
       // 视频表现：视频属于主播（user），所以要用主播的编号去调。
       if (profile.videoUserId && runtime.roleClients.VIDEO) {

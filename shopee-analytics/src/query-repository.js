@@ -27,7 +27,9 @@ class ShopeeQueryRepository {
          to_char(p.analytics_start_date,'YYYY-MM-DD') AS analytics_start_date,
          p.active,p.sort_order,p.note,p.updated_at,p.operator_label,p.import_source_shop_name,p.data_source_capability,
          s.shop_name AS api_shop_name,s.region AS api_region,s.status AS api_status,s.synced_at AS api_synced_at,
-         EXISTS (SELECT 1 FROM shopee_app_tokens t WHERE t.app_role='ADS' AND t.shop_id=p.shop_id) AS oauth_authorized
+         EXISTS (SELECT 1 FROM shopee_app_tokens t WHERE t.app_role='ADS' AND t.shop_id=p.shop_id) AS oauth_authorized,
+         EXISTS (SELECT 1 FROM shopee_app_tokens t WHERE t.app_role='ERP' AND t.shop_id=p.shop_id) AS erp_authorized,
+         EXISTS (SELECT 1 FROM shopee_app_tokens t WHERE t.app_role='MARKETING' AND t.shop_id=p.shop_id) AS marketing_authorized
        FROM shopee_shop_profiles p
        LEFT JOIN shopee_shops s ON s.shop_id=p.shop_id
        WHERE ($1::boolean=false OR p.active=true)
@@ -63,6 +65,11 @@ class ShopeeQueryRepository {
       apiStatus: row.api_status,
       apiSyncedAt: row.api_synced_at,
       oauthAuthorized: Boolean(row.oauth_authorized),
+      // 每个应用各自有没有接上 ——
+      //   广告、退货与评分、经营数据分属不同的应用类别，
+      //   一家的店可能只接了其中一两个。
+      erpAuthorized: Boolean(row.erp_authorized),
+      marketingAuthorized: Boolean(row.marketing_authorized),
     }));
   }
 

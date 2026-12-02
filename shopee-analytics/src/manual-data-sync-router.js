@@ -10,7 +10,35 @@ const { assertOnlineOperationAllowed } = require('./deployment-mode');
 const { assertShopAccess, ROLE_SUPER_ADMIN } = require('./feishu-auth');
 const { TikTokSyncRunner, DEFAULT_ENDPOINTS } = require('./tiktok-sync-runner');
 
-const ALLOWED_SOURCES = new Set(['product-ads', 'gms']);
+// Shopee 手动同步允许的数据源。
+//
+// ★ 每个来源要用哪个应用的令牌，是不一样的 ——
+//   product-ads / gms  读广告，用 ADS 应用；
+//   returns / shop-health / shop-bi 读店铺自己的数，各有各的应用。
+//   所以授权是**按来源**查的，不是整店一刀切 ——
+//   否则一家只接了 ERP 的店，在 ERP 页面上连「读取数据」都点不动。
+const ALLOWED_SOURCES = new Set([
+  'product-ads',
+  'gms',
+  'returns',
+  'shop-health',
+  'shop-bi',
+]);
+
+// 每个来源要哪个应用接上了。
+//
+// ★ 依据是 Shopee 官方的 App Category 能力表：
+//   广告        → Ads Service
+//   退货        → ERP System
+//   店铺评分    → ERP System
+//   店铺经营数据 → Marketing（Business Insights 那一类）
+const SOURCE_APPLICATIONS = Object.freeze({
+  'product-ads': 'ADS',
+  gms: 'ADS',
+  returns: 'ERP',
+  'shop-health': 'ERP',
+  'shop-bi': 'MARKETING',
+});
 
 /**
  * TikTok 手动同步允许的数据源。
@@ -106,9 +134,35 @@ function createManualDataSyncRouter({
       const error = new Error(`Shop ${shopId} is not configured`);
       error.code = 'SHOP_NOT_CONFIGURED'; error.status = 404; throw error;
     }
-    if (!shop.oauthAuthorized || shop.dataSourceCapability === 'MANUAL_IMPORT_ONLY') {
-      const error = new Error(`Shop ${shopId} does not have an authorized Shopee ADS API connection`);
-      error.code = 'ADS_TOKEN_REQUIRED'; error.status = 422; throw error;
+    if (shop.dataSourceCapability === 'MANUAL_IMPORT_ONLY') {
+      const error = new Error(`Shop ${shopId} is configured for manual import only`);
+      error.code = 'MANUAL_IMPORT_ONLY'; error.status = 422; throw error;
+    }
+    // ★ 授权按来源查 ——
+    //   每家店接的应用不一样：有的接了广告没接 ERP，有的反过来。
+    //   一刀切地说「没有 ADS 授权就不许同步」，
+    //   于是 ERP 页面上的「读取数据」对五家已接 ERP 的店按不动 ——
+    //   而它们要取的正是 ERP 的数。
+    const missing = [];
+    for (const source of sources) {
+      const application = SOURCE_APPLICATIONS[source];
+      if (!application) continue;
+      const authorized = application === 'ADS'
+        ? shop.oauthAuthorized
+        : application === 'ERP'
+          ? shop.erpAuthorized
+          : shop.marketingAuthorized;
+      if (!authorized) missing.push({ source, application });
+    }
+    if (missing.length) {
+      const names = [...new Set(missing.map(item => item.application))].join('、');
+      const error = new Error(
+        `Shop ${shopId} has no ${names} authorization for: ${missing.map(item => item.source).join(', ')}`,
+      );
+      error.code = 'APPLICATION_TOKEN_REQUIRED';
+      error.status = 422;
+      error.missing = missing;
+      throw error;
     }
     return { shopId, startDate, endDate, days, sources, shop };
   };

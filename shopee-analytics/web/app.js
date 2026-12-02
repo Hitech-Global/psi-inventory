@@ -2201,6 +2201,37 @@ async function loadCurrentView({ manageButton = true } = {}) {
   }
 }
 
+// ★ 这一页要取哪些数据 ——
+//   依据是 Shopee 官方的 App Category 能力表：
+//   广告归 Ads Service，退货与店铺评分归 ERP System，
+//   店铺经营数据（Business Insights）归 Marketing。
+const APPLICATION_NAMES = Object.freeze({
+  ADS: 'ADS API',
+  ERP: 'ERP API',
+  MARKETING: 'Marketing API',
+});
+
+const APPLICATION_FOR_SOURCES = Object.freeze({
+  'product-ads': 'ADS',
+  gms: 'ADS',
+  returns: 'ERP',
+  'shop-health': 'ERP',
+  'shop-bi': 'MARKETING',
+});
+
+/**
+ * 在哪一页，就取那一页的数据。
+ *
+ * ERP 页面只刷新店铺自己的 ERP 数据 —— 退货、店铺评分、经营数据。
+ * 广告那些不归它管，也不需要广告授权。
+ */
+function dataSourcesForView() {
+  if (state.view === 'erp' || state.view === 'health') {
+    return ['returns', 'shop-health', 'shop-bi'];
+  }
+  return ['product-ads', 'gms'];
+}
+
 async function readSelectedData() {
   const filters = currentFilters();
   const shop = selectedShop();
@@ -2212,8 +2243,25 @@ async function readSelectedData() {
     await loadCurrentView();
     return;
   }
-  if (!shop.oauthAuthorized || shop.dataSourceCapability === 'MANUAL_IMPORT_ONLY') {
-    showDataSyncNotice('这个店铺没有可用的 Shopee ADS API 授权；当前只读取数据库中已有数据。', 'warn');
+
+  // ★ 在哪一页，就取那一页的数据 ——
+  //   ERP 页面要的是店铺自己的数（退货、评分、经营数据），
+  //   这些归 ERP 与 Marketing 应用，跟广告授权没关系。
+  //   以前一刀切地要 ADS 授权，于是 ERP 页面上的「读取数据」
+  //   对五家只接了 ERP 的店按不动 —— 它们要取的正是 ERP 的数。
+  const sources = dataSourcesForView();
+  const application = APPLICATION_FOR_SOURCES[sources[0]];
+  const authorized = application === 'ADS'
+    ? shop.oauthAuthorized
+    : application === 'ERP'
+      ? shop.erpAuthorized
+      : shop.marketingAuthorized;
+  if (!authorized || shop.dataSourceCapability === 'MANUAL_IMPORT_ONLY') {
+    const name = APPLICATION_NAMES[application] || '所需的 Shopee 应用';
+    showDataSyncNotice(
+      `这个店铺没有可用的 Shopee ${name} 授权；当前只读取数据库中已有数据。`,
+      'warn',
+    );
     await loadCurrentView();
     return;
   }
@@ -2226,7 +2274,7 @@ async function readSelectedData() {
       shop_id: shop.shopId,
       start_date: filters.startDate,
       end_date: filters.endDate,
-      sources: ['product-ads', 'gms'],
+      sources,
     });
     const job = await waitForDataSyncJob(started.jobId, button);
     await loadCurrentView({ manageButton: false });

@@ -439,8 +439,17 @@ class ShopeeSyncService {
    * Each day is kept as it was reported, so that a series of days becomes
    * a trend rather than a single number.
    */
+  /**
+   * The traffic a shop brought in on its own.
+   *
+   * ★ Business Insights 归 Marketing 类，不归 ERP 类 ——
+   *   官方 App Category 能力表写得很清楚：
+   *   ERP System「不能获取」BI 流量，Marketing 才拿得到。
+   *   拿 ERP 的令牌去调它，平台只会答 error_not_found，
+   *   而路径本身是对的 —— 换了应用才通。
+   */
   async syncShopTraffic({ startDate, endDate }) {
-    const { client, accessToken } = await resolveRole(this.roleClients, 'ERP', this.shopId);
+    const { client, accessToken } = await resolveRole(this.roleClients, 'MARKETING', this.shopId);
     const result = await fetchShopTraffic({
       client,
       shopId: this.shopId,
@@ -450,7 +459,7 @@ class ShopeeSyncService {
     });
     await recordSnapshot({
       repository: this.rawRepository,
-      appRole: 'ERP',
+      appRole: 'MARKETING',
       endpointKey: 'shopTraffic',
       shopId: this.shopId,
       eventDateFrom: startDate,

@@ -28,10 +28,14 @@ const ENDPOINTS = Object.freeze({
   // 店铺自然流量与转化：访客、浏览、点击、加购、订单、转化率。
   //
   // These two are the Business Insights endpoints, and they are the only
-  // ones that carry a single shop's own traffic. They belong to the
-  // Business Insights permission pool of an ERP System application — an
-  // advertising application is refused, and a Brand Portal application
-  // reads the brand's dashboard rather than a shop's own figures.
+  // ones that carry a single shop's own traffic.
+  //
+  // ★ 官方 App Category 能力表说得很清楚：
+  //   Business Insights（店铺自然流量）属于 **Marketing** 类，
+  //   而 **ERP System** 类「不能获取」这一项。
+  //   所以这两个端点归 MARKETING，不归 ERP ——
+  //   归错了，拿 ERP 的令牌去调它，平台只会答「error_not_found」。
+  //   （这正是实测到的：ERP 应用调它被拒，而路径本身是对的。）
   //
   // An application that has not had the permission pool turned on answers
   // "error_not_found" for them, which is why they are kept apart from the
@@ -41,13 +45,13 @@ const ENDPOINTS = Object.freeze({
   //   有了它，被拒的时候才分得清：
   //   是路径写错了（该修），还是这个应用压根没这个权限（改代码改不掉）。
   marketingOverview: {
-    app: 'ERP',
+    app: 'MARKETING',
     method: 'POST',
     path: '/api/v2/business_insights/get_marketing_overview',
     permissionPool: 'BUSINESS_INSIGHTS',
   },
   marketingHotListing: {
-    app: 'ERP',
+    app: 'MARKETING',
     method: 'POST',
     path: '/api/v2/business_insights/get_marketing_hot_listing',
     permissionPool: 'BUSINESS_INSIGHTS',
@@ -92,8 +96,11 @@ const ENDPOINTS = Object.freeze({
   amsOpenCampaignAddedProduct: { app: 'MARKETING', method: 'GET', path: '/api/v2/ams/get_open_campaign_added_product' },
 
   // ── 视频与直播──────────────────────────────────────────────────────
-  videoList: { app: 'VIDEO', method: 'GET', path: '/api/v2/video/get_video_list' },
-  liveSessionList: { app: 'VIDEO', method: 'GET', path: '/api/v2/live/get_live_session_list' },
+  // ★ 短视频归 Shopee Video Management 类，直播归 Livestream Management 类 ——
+  //   两者是不同的应用类别，所以是两个 partner、两把钥匙、两个令牌。
+  //   （这里以前写了两个同名的键，后写的把前写的盖掉了 ——
+  //     于是直播的端点悄悄变成了短视频的。）
+  shopLiveSessionList: { app: 'ONLINE', method: 'GET', path: '/api/v2/live/get_live_session_list' },
 
   // ── 线上店铺────────────────────────────────────────────────────────
   onlineShopList: { app: 'ONLINE', method: 'GET', path: '/api/v2/online/get_online_shop_list' },
