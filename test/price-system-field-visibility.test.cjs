@@ -17,7 +17,7 @@ test('fee field visibility is stored independently for each price scheme', () =>
 
 test('fee field settings provides a visibility switch, visible count, and show-all action', () => {
   assert.match(ui, /class="ps-field-visibility-input"/);
-  assert.match(ui, /onchange="psSetFieldVisibility\\\('/);
+  assert.match(ui, /onchange="psSetFieldVisibility\(\\'/);
   assert.match(ui, /id="ps-fields-count"/);
   assert.match(ui, /id="ps-fields-show-all"/);
   assert.match(ui, /window\.psSetFieldVisibility=function/);
