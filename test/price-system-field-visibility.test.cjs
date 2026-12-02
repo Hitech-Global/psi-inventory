@@ -10,6 +10,7 @@ test('fee field visibility is stored independently for each price scheme', () =>
   assert.match(ui, /PS_HIDDEN_FIELDS_STORAGE_PREFIX='ps_hidden_fields_v1_'/);
   assert.match(ui, /function psHiddenFieldsStorageKey\(schemeId\)[\s\S]*encodeURIComponent\(String\(schemeId\|\|''\)\)/);
   assert.match(ui, /function psGetHiddenFieldIds\(schemeId,fields\)/);
+  assert.match(ui, /if\(!source\.length\)return new Set\(saved\.filter\(Boolean\)\)/);
   assert.match(ui, /function psGetVisibleFields\(fields\)/);
   assert.match(ui, /return source\.filter\(field=>!hidden\.has/);
   assert.match(ui, /function psSaveHiddenFieldIds\(schemeId,ids\)/);
