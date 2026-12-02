@@ -37,6 +37,7 @@ test('price system data reads forecast average sales and latest inventory inboun
   assert.match(api, /unallocated transit/);
   assert.match(api, /buildWeekdaySalesWeights/);
   assert.match(api, /quantity_unknown/);
+  assert.match(api, /overAllocatedBatchIds/);
   assert.match(api, /incomplete_inbound_batch_data/);
   assert.match(api, /projected_wac_meta/);
   assert.match(api, /days_since_last_inbound/);
