@@ -279,3 +279,58 @@ test('selective field copy skips fields whose keys already exist in the target s
   assert.deepEqual(plan.fields, []);
   assert.deepEqual(plan.skippedFields, [{ field_key: 'commission', reason: 'already_exists' }]);
 });
+
+
+test('selective field copy normalizes Chinese built-in formula labels before resolving dependencies', () => {
+  const sourceFields = [
+    { field_key: 'platform_fee', field_name: '平台服务费', field_type: 'percent', formula: '', formula_rules: '{}', sort_order: 10, is_active: 1 },
+    { field_key: 'profit', field_name: 'Profit', field_type: 'formula', formula: '最新确认 WAC+平台服务费', formula_rules: '{}', sort_order: 20, is_active: 1 }
+  ];
+  const plan = buildPriceSystemFieldCopyPlan({
+    sourceFields,
+    targetFields: [],
+    sourceScheme: {},
+    targetScheme: {},
+    fieldKeys: ['profit']
+  });
+
+  assert.deepEqual(plan.fields.map(field => field.field_key), ['platform_fee', 'profit']);
+  assert.deepEqual(plan.autoIncludedKeys, ['platform_fee']);
+  assert.deepEqual(plan.missingDependencies, []);
+});
+
+test('selective field copy normalizes Chinese field labels inside category formula rules', () => {
+  const sourceFields = [
+    { field_key: 'service_fee', field_name: '平台服务费', field_type: 'amount', formula: '', formula_rules: '{}', sort_order: 10, is_active: 1 },
+    { field_key: 'profit', field_name: 'Profit', field_type: 'formula', formula: '', formula_rules: JSON.stringify({ 'Accessories': '实时汇率*平台服务费' }), sort_order: 20, is_active: 1 }
+  ];
+  const plan = buildPriceSystemFieldCopyPlan({
+    sourceFields,
+    targetFields: [],
+    sourceScheme: {},
+    targetScheme: {},
+    fieldKeys: ['profit']
+  });
+
+  assert.deepEqual(plan.fields.map(field => field.field_key), ['service_fee', 'profit']);
+  assert.deepEqual(plan.autoIncludedKeys, ['service_fee']);
+  assert.deepEqual(plan.missingDependencies, []);
+});
+
+test('selective SRP copy normalizes Chinese built-in and field labels before resolving dependencies', () => {
+  const sourceFields = [
+    { field_key: 'platform_fee', field_name: '平台服务费', field_type: 'percent', formula: '', formula_rules: '{}', sort_order: 10, is_active: 1 }
+  ];
+  const plan = buildPriceSystemFieldCopyPlan({
+    sourceFields,
+    targetFields: [],
+    sourceScheme: { srp_formula: '最新确认 WAC+平台服务费', srp_formula_rules: '{}' },
+    targetScheme: {},
+    fieldKeys: ['srp']
+  });
+
+  assert.equal(plan.includeSrp, true);
+  assert.deepEqual(plan.fields.map(field => field.field_key), ['platform_fee']);
+  assert.deepEqual(plan.autoIncludedKeys, ['platform_fee']);
+  assert.deepEqual(plan.missingDependencies, []);
+});
