@@ -54,7 +54,11 @@ test('price system places forecast average before stock and available turnover a
   assert.match(ui, /r\.days_since_last_inbound/);
   assert.match(ui, /r\.projected_wac/);
   assert.match(ui, /__projected_wac/);
-  assert.match(ui, /projectedWacTitle/);
+  assert.match(ui, /function projectedWacPopoverHtml/);
+  assert.match(ui, /function psBindProjectedWacPopover/);
+  assert.match(ui, /data-ps-projected-wac="1"/);
+  assert.match(ui, /ps-wac-result-highlight/);
+  assert.doesNotMatch(ui, /projectedWacTitle/);
   assert.match(api, /projectedInboundBatchesBySku/);
   assert.match(api, /buildWeekdaySalesWeights/);
   assert.match(api, /projected_wac_meta/);
@@ -118,7 +122,7 @@ test('sales period arrows keep red and green colors in monthly forecast and pric
   assert.ok(html.includes('.rp-monthly-table .rp-daily-change-up{color:#16834a!important}'));
   assert.ok(html.includes('.rp-monthly-table .rp-daily-change-down{color:#e5484d!important}'));
   assert.ok(html.includes('<script src="app.js"></script>'));
-  assert.ok(html.includes('price-system.js?v=20261202-projected-wac-1'));
+  assert.ok(html.includes('price-system.js?v=20261202-macos-wac-popover-1'));
   assert.ok(ui.includes('#ps-root .ps-sales-period-change.up,#ps-root .ps-sales-contribution.up{color:#16834a!important}'));
   assert.ok(ui.includes('#ps-root .ps-sales-period-change.down,#ps-root .ps-sales-contribution.down{color:#e5484d!important}'));
 });
