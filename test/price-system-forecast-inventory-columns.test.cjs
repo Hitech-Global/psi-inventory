@@ -31,20 +31,12 @@ test('price system data reads forecast average sales and latest inventory inboun
   assert.match(api, /MAX\(last_inbound_date\) AS last_inbound_date/);
   assert.match(api, /FROM replenishment_suggestions rs LEFT JOIN inventory i ON/);
   assert.ok(api.includes("'SELECT rs.sku_code, rs.' + buildPriceSystemForecastAverageColumn(scheme.sales_channel || scheme.platform) + ' AS avg_sales_period"));
-  assert.match(api, /rs\.avg_sales_period AS total_avg_sales_period/);
-  assert.match(api, /projectedInboundBatchesBySku/);
-  assert.match(api, /domesticRows/);
-  assert.match(api, /unallocated transit/);
-  assert.match(api, /buildWeekdaySalesWeights/);
-  assert.match(api, /quantity_unknown/);
-  assert.match(api, /overAllocatedBatchIds/);
-  assert.match(api, /incomplete_inbound_batch_data/);
-  assert.match(api, /projected_wac_meta/);
   assert.match(api, /days_since_last_inbound/);
   assert.match(api, /forecast_stats_days/);
 });
 
 test('price system places forecast average before stock and available turnover after stock', () => {
+  const api = fs.readFileSync(path.join(__dirname, '..', 'price-system-api.js'), 'utf8');
   const ui = fs.readFileSync(path.join(__dirname, '..', 'assets', 'price-system.js'), 'utf8');
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   assert.match(ui, /tr\('category'\).*tr\('sku'\).*psSalesPeriodHeaderHtml\(\).*tr\('salesContribution'\).*forecastAverageLabel\(\).*tr\('stock'\).*tr\('availableTurnover'\).*tr\('projectedWac'\)/s);
@@ -59,20 +51,32 @@ test('price system places forecast average before stock and available turnover a
   assert.match(ui, /class="ps-stock-meta"/);
   assert.match(ui, /r\.forecast_avg_sales/);
   assert.match(ui, /r\.available_turnover/);
-  assert.match(ui, /r\.projected_wac/);
-  assert.match(ui, /projectedWacTitle/);
-  assert.match(ui, /projectedWacIncompleteBatch/);
-  assert.match(ui, /__projected_wac/);
-  assert.match(ui, /key:'projected_wac',label:'projectedWac'/);
   assert.match(ui, /r\.days_since_last_inbound/);
+  assert.match(ui, /r\.projected_wac/);
+  assert.match(ui, /__projected_wac/);
+  assert.match(ui, /projectedWacTitle/);
+  assert.match(api, /projectedInboundBatchesBySku/);
+  assert.match(api, /buildWeekdaySalesWeights/);
+  assert.match(api, /projected_wac_meta/);
+  assert.match(api, /rs\.avg_sales_period AS total_avg_sales_period/);
+  assert.match(api, /dep === 'projected_wac' && vars\[dep\] == null/);
+  assert.match(api, /dependency === 'projected_wac' && variables\[dependency\] == null/);
+  assert.match(api, /quantity_unknown/);
+  assert.match(api, /incomplete_inbound_batch_data/);
+  assert.match(api, /unassigned transit/);
+  assert.match(api, /unbatchedRows/);
+  assert.match(api, /domesticRows/);
+  assert.match(api, /ci_logistics_status/);
+  assert.match(api, /overAllocatedBatchIds/);
+  assert.match(api, /projection\.inbound_batches/);
+  assert.match(api, /projection\.inbound_batch_count/);
   assert.match(ui, /tr\('daysSinceInboundUnknown'\)/);
 });
 
 test('Excel export includes the new forecast and stock-age columns', () => {
   const ui = fs.readFileSync(path.join(__dirname, '..', 'assets', 'price-system.js'), 'utf8');
-  assert.match(ui, /tr\('salesPeriod'\).*tr\('salesContribution'\).*forecastAverageLabel\(\).*tr\('daysSinceInboundHeader'\)/);
+  assert.match(ui, /tr\('salesPeriod'\).*tr\('salesContribution'\).*forecastAverageLabel\(\).*tr\('daysSinceInboundHeader'\).*tr\('projectedWac'\)/);
   assert.match(ui, /c:9\+index/);
-  assert.match(ui, /tr\('projectedWac'\)/);
 });
 
 
@@ -119,11 +123,19 @@ test('sales period arrows keep red and green colors in monthly forecast and pric
   assert.ok(ui.includes('#ps-root .ps-sales-period-change.down,#ps-root .ps-sales-contribution.down{color:#e5484d!important}'));
 });
 
-test('projected WAC uses the new Landing Cost field and never the confirmed WAC source', () => {
+test('new Landing Cost is detected without confusing the current WAC sync field', () => {
   const field = findProjectedWacCostField([
     { field_key: 'landing_cost', field_name: 'Landing Cost', field_type: 'amount', sync_wac: 1 },
-    { field_key: 'new_landing_cost', field_name: 'New Landing Cost IDR', field_type: 'formula', sync_wac: 0 },
-    { field_key: 'landing_cost_vs_wac', field_name: 'Landing Cost vs WAC %', field_type: 'formula', sync_wac: 0 }
+    { field_key: 'landing_cost_vs_wac', field_name: 'Landing Cost vs WAC %', field_type: 'formula', sync_wac: 0 },
+    { field_key: 'new_landing_cost', field_name: 'New Landing Cost IDR', field_type: 'formula', sync_wac: 0 }
   ]);
   assert.equal(field.field_key, 'new_landing_cost');
+});
+
+test('ambiguous incoming Landing Cost fields fail closed', () => {
+  const field = findProjectedWacCostField([
+    { field_key: 'new_landing_cost_idr', field_name: 'New Landing Cost IDR', field_type: 'amount', sync_wac: 0 },
+    { field_key: 'new_landing_cost_usd', field_name: 'New Landing Cost USD', field_type: 'amount', sync_wac: 0 }
+  ]);
+  assert.equal(field, null);
 });

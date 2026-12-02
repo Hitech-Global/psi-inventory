@@ -937,7 +937,7 @@ function registerPriceSystemRoutes(app, deps) {
       if (scopeWarehouseNames !== null) {
         if (!scopeWarehouseNames.length) warehouseFilter += ' AND 1 = 0';
         else {
-          warehouseFilter += ' AND lb.target_warehouse IN (' + scopeWarehouseNames.map(() => '?').join(',') + ')';
+          warehouseFilter += ' AND COALESCE(NULLIF(lb.target_warehouse, \'\'), ci.target_warehouse) IN (' + scopeWarehouseNames.map(() => '?').join(',') + ')';
           params.push(...scopeWarehouseNames);
         }
       }
@@ -949,11 +949,10 @@ function registerPriceSystemRoutes(app, deps) {
           'SELECT lb2.related_ci_id AS ci_id, pli2.sku_code, SUM(COALESCE(pli2.total_qty, 0)) AS arrived_qty ' +
           'FROM logistics_batches lb2 JOIN packing_lists pl2 ON pl2.logistics_batch_id = lb2.id ' +
           'JOIN packing_list_items pli2 ON pli2.pl_id = pl2.id ' +
-          'WHERE lb2.logistics_status = \'completed\' AND lb2.related_ci_id IS NOT NULL ' +
-          'AND pli2.sku_code IN (' + chunk.map(() => '?').join(',') + ') ' +
+          'WHERE lb2.logistics_status = \'completed\' AND lb2.related_ci_id IS NOT NULL AND pli2.sku_code IN (' + chunk.map(() => '?').join(',') + ') ' +
           'GROUP BY lb2.related_ci_id, pli2.sku_code' +
         ') ' +
-        'SELECT lb.id AS batch_id, lb.batch_no, COALESCE(NULLIF(CAST(lb.actual_arrival_date AS TEXT), \'\'), NULLIF(CAST(lb.eta_date AS TEXT), \'\'), \'\') AS eta_date, lb.target_warehouse AS warehouse, ' +
+        'SELECT lb.id AS batch_id, lb.batch_no, COALESCE(NULLIF(CAST(lb.actual_arrival_date AS TEXT), \'\'), NULLIF(CAST(lb.eta_date AS TEXT), \'\'), \'\') AS eta_date, COALESCE(NULLIF(lb.target_warehouse, \'\'), ci.target_warehouse) AS warehouse, ' +
           'lb.related_ci_id AS ci_id, ci.ci_no, cs.sku_code, cs.shipped_qty, COALESCE(a.arrived_qty, 0) AS arrived_qty, ' +
           'COALESCE(SUM(pli.total_qty), 0) AS packing_qty ' +
         'FROM logistics_batches lb ' +
@@ -964,13 +963,63 @@ function registerPriceSystemRoutes(app, deps) {
         'LEFT JOIN packing_list_items pli ON pli.pl_id = pl.id AND pli.sku_code = cs.sku_code ' +
         'WHERE COALESCE(lb.related_ci_id, \'\') <> \'\' ' +
           'AND COALESCE(ci.ci_status, \'\') NOT IN (\'cancelled\', \'void\', \'reversed\', \'作废\') ' +
+          'AND LOWER(COALESCE(ci.trade_mode, \'international\')) <> \'domestic\' ' +
           'AND COALESCE(lb.logistics_status, \'\') NOT IN (\'completed\', \'cancelled\', \'void\', \'作废\') ' +
-          'AND LOWER(COALESCE(lb.target_country, \'\')) IN (' + countryAliases.map(() => '?').join(',') + ')' +
+          'AND LOWER(COALESCE(NULLIF(lb.target_country, \'\'), ci.country, \'\')) IN (' + countryAliases.map(() => '?').join(',') + ') ' +
+          '' +
           warehouseFilter +
-        ' GROUP BY lb.id, lb.batch_no, COALESCE(NULLIF(CAST(lb.actual_arrival_date AS TEXT), \'\'), NULLIF(CAST(lb.eta_date AS TEXT), \'\'), \'\'), lb.target_warehouse, lb.related_ci_id, ci.ci_no, cs.sku_code, cs.shipped_qty, a.arrived_qty ' +
+        ' GROUP BY lb.id, lb.batch_no, COALESCE(NULLIF(CAST(lb.actual_arrival_date AS TEXT), \'\'), NULLIF(CAST(lb.eta_date AS TEXT), \'\'), \'\'), COALESCE(NULLIF(lb.target_warehouse, \'\'), ci.target_warehouse), lb.related_ci_id, ci.ci_no, cs.sku_code, cs.shipped_qty, a.arrived_qty ' +
         'ORDER BY lb.eta_date, lb.batch_no',
         params
       ).rows || [];
+
+      const unbatchedParams = chunk.concat(chunk, countryAliases);
+      let unbatchedWarehouseSql = '';
+      if (scopeWarehouseNames !== null) {
+        if (!scopeWarehouseNames.length) unbatchedWarehouseSql += ' AND 1 = 0';
+        else {
+          unbatchedWarehouseSql += ' AND ci.target_warehouse IN (' + scopeWarehouseNames.map(() => '?').join(',') + ')';
+          unbatchedParams.push(...scopeWarehouseNames);
+        }
+      }
+      const unbatchedRows = query(
+        'WITH ci_skus AS (' +
+          'SELECT ci_id, sku_code, SUM(COALESCE(shipped_qty, 0)) AS shipped_qty ' +
+          'FROM commercial_invoice_items WHERE sku_code IN (' + chunk.map(() => '?').join(',') + ') GROUP BY ci_id, sku_code' +
+        '), arrived AS (' +
+          'SELECT lb.related_ci_id AS ci_id, pli.sku_code, SUM(COALESCE(pli.total_qty, 0)) AS arrived_qty ' +
+          'FROM logistics_batches lb JOIN packing_lists pl ON pl.logistics_batch_id = lb.id ' +
+          'JOIN packing_list_items pli ON pli.pl_id = pl.id ' +
+          'WHERE lb.logistics_status = \'completed\' AND lb.related_ci_id IS NOT NULL AND pli.sku_code IN (' + chunk.map(() => '?').join(',') + ') ' +
+          'GROUP BY lb.related_ci_id, pli.sku_code' +
+        ') ' +
+        'SELECT ci.id AS ci_id, ci.ci_no, ci.target_warehouse AS warehouse, cs.sku_code, cs.shipped_qty, COALESCE(a.arrived_qty, 0) AS arrived_qty ' +
+        'FROM commercial_invoices ci JOIN ci_skus cs ON cs.ci_id = ci.id ' +
+        'LEFT JOIN arrived a ON a.ci_id = ci.id AND a.sku_code = cs.sku_code ' +
+        'WHERE COALESCE(ci.ci_status, \'\') NOT IN (\'cancelled\', \'void\', \'reversed\', \'作废\') ' +
+          'AND LOWER(COALESCE(ci.trade_mode, \'international\')) <> \'domestic\' ' +
+          'AND COALESCE(ci.country, \'\') <> \'\' AND COALESCE(ci.target_warehouse, \'\') <> \'\' ' +
+          'AND LOWER(COALESCE(ci.country, \'\')) IN (' + countryAliases.map(() => '?').join(',') + ') ' +
+          'AND cs.shipped_qty > COALESCE(a.arrived_qty, 0) ' +
+          'AND NOT EXISTS (SELECT 1 FROM logistics_batches lb WHERE lb.related_ci_id = ci.id AND COALESCE(lb.logistics_status, \'\') NOT IN (\'completed\', \'cancelled\', \'void\', \'作废\'))' +
+          unbatchedWarehouseSql +
+        ' ORDER BY ci.ci_no, cs.sku_code',
+        unbatchedParams
+      ).rows || [];
+      unbatchedRows.forEach(row => {
+        const quantity = Math.max(0, (Number(row.shipped_qty) || 0) - (Number(row.arrived_qty) || 0));
+        if (quantity <= 0) return;
+        const skuCode = String(row.sku_code || '').trim();
+        if (!batchesBySku.has(skuCode)) batchesBySku.set(skuCode, []);
+        batchesBySku.get(skuCode).push({
+          batch_id: 'unbatched:' + String(row.ci_id || '') + ':' + skuCode,
+          batch_no: String(row.ci_no || 'CI') + ' (unassigned transit)',
+          ci_no: String(row.ci_no || ''),
+          warehouse: String(row.warehouse || ''),
+          eta_date: '',
+          quantity
+        });
+      });
 
       const domesticParams = chunk.concat(countryAliases);
       let domesticWarehouseSql = '';
@@ -995,7 +1044,7 @@ function registerPriceSystemRoutes(app, deps) {
           'AND LOWER(COALESCE(ci.ci_logistics_status, \'\')) <> \'completed\' ' +
           'AND COALESCE(ci.country, \'\') <> \'\' AND COALESCE(ci.target_warehouse, \'\') <> \'\' ' +
           'AND LOWER(COALESCE(ci.country, \'\')) IN (' + countryAliases.map(() => '?').join(',') + ') ' +
-          'AND NOT EXISTS (SELECT 1 FROM logistics_batches lb WHERE lb.related_ci_id = ci.id)' +
+          '' +
           domesticWarehouseSql +
         ' ORDER BY ci.actual_arrival_date, ci.ci_no',
         domesticParams
@@ -1663,6 +1712,8 @@ function registerPriceSystemRoutes(app, deps) {
               }
             } else if (dep === 'landing_cost' && vars[dep] == null) {
               missingDependencies.push('最新确认 WAC');
+            } else if (dep === 'projected_wac' && vars[dep] == null) {
+              missingDependencies.push('预估 WAC');
             }
           });
           resolved[key] = missingDependencies.length ? null : (expression ? evaluateFormula(expression, vars, formulaOptions) : 0);
@@ -1677,15 +1728,23 @@ function registerPriceSystemRoutes(app, deps) {
 
       const costFieldApplies = projectedWacCostField && isCategoryApplicable(projectedWacCostField, skuCategory);
       let incomingUnitCost = costFieldApplies ? resolveField(projectedWacCostField.field_key) : null;
-      const incomingCostFormulaError = !!(projectedWacCostField && errors[projectedWacCostField.field_key]);
+      const incomingCostResolutionError = !!(projectedWacCostField && errors[projectedWacCostField.field_key]);
       const incomingCostManualMissing = !!(projectedWacCostField && costFieldApplies &&
         projectedWacCostField.field_type !== 'formula' &&
         projectedWacCostField.field_type !== 'reference' &&
         Number(projectedWacCostField.sync_quotation || 0) !== 1 &&
         stored[projectedWacCostField.field_key] == null);
-      if (incomingCostFormulaError || incomingCostManualMissing) incomingUnitCost = null;
+      if (incomingCostResolutionError || incomingCostManualMissing) incomingUnitCost = null;
       const currentWacCurrency = normalizePriceCurrencyCode(landingCost && landingCost.currency || scheme.currency);
-      const incomingCostCurrency = normalizePriceCurrencyCode(projectedWacCostField && projectedWacCostField.unit || scheme.currency);
+      const skuCodeForCostCurrency = String(sku.sku_code || '').trim();
+      const incomingReferenceCurrencyMap = projectedWacCostField && referenceCurrenciesByField.get(projectedWacCostField.field_key);
+      const incomingStoredCurrencies = storedCurrencyBySku.get(sku.sku_code) || {};
+      const incomingCostCurrency = normalizePriceCurrencyCode(
+        (incomingReferenceCurrencyMap && incomingReferenceCurrencyMap.get(skuCodeForCostCurrency)) ||
+        incomingStoredCurrencies[projectedWacCostField && projectedWacCostField.field_key] ||
+        (projectedWacCostField && projectedWacCostField.unit) ||
+        scheme.currency
+      );
       const skuInboundBatches = inboundBatchesBySku.get(String(sku.sku_code || '').trim()) || [];
       const unestimatedBatchCount = skuInboundBatches.filter(batch => batch.quantity_unknown || !(Number(batch.quantity) > 0) || !String(batch.eta_date || '').trim()).length;
       const currencyMismatch = !!(currentWacCurrency && incomingCostCurrency && currentWacCurrency !== incomingCostCurrency);
@@ -1701,7 +1760,7 @@ function registerPriceSystemRoutes(app, deps) {
       if (currencyMismatch) projection.reason = 'currency_mismatch';
       else if (!projectedWacCostField) projection.reason = 'missing_incoming_cost_field';
       else if (!costFieldApplies) projection.reason = 'cost_field_not_applicable';
-      else if (incomingCostFormulaError) projection.reason = 'incoming_cost_formula_error';
+      else if (incomingCostResolutionError) projection.reason = 'incoming_cost_unavailable';
       if (unestimatedBatchCount > 0) {
         projection.reason = 'incomplete_inbound_batch_data';
         projection.projected_wac = null;
@@ -2426,6 +2485,8 @@ function registerPriceSystemRoutes(app, deps) {
               }
             } else if (dependency === 'landing_cost' && variables[dependency] == null) {
               missingComputedDependencies.push('最新确认 WAC');
+            } else if (dependency === 'projected_wac' && variables[dependency] == null) {
+              missingComputedDependencies.push('预估 WAC');
             }
           });
           resolved[key] = missingComputedDependencies.length ? null : evaluateFormula(expression, variables, formulaOptions);
