@@ -52,9 +52,17 @@ const test = () => {
   assert(row.includes("t('platformName')"), 'the row does not say which platform it is');
 
   // ── 应用的三样也在同一行 ──────────────────────────────────────
-  assert(row.includes('app.nameEn') || row.includes('app.name'), 'the application is missing');
-  assert(row.includes('app.category'), 'what the application is for is missing');
-  assert(row.includes('data-connect-app='), 'the way to connect is missing');
+  assert(row.includes('row.connection.nameEn') || row.includes('connection.name'), 'the connection is missing');
+  assert(row.includes('row.connection.category'), 'what the connection is for is missing');
+  // ★ 七种连接都在这张表里 —— 以前 ERP 与 Brand Portal 画在另一张卡片上。
+  assert(source.includes('SHOPEE_CONNECTIONS = ['), 'the list of connections is gone');
+  for (const role of ['ERP', 'BRAND_PORTAL', 'MARKETING', 'VIDEO', 'ONLINE', 'STORE_OPS_BRAIN', 'ORDER_ANALYSIS']) {
+    assert(source.includes(`role: '${role}'`), `the ${role} connection is not in the list`);
+  }
+  // ★ 连接是真正的链接 —— 可以右键另开一个窗口，不必离开这一页。
+  assert(row.includes('apps-connect'), 'the way to connect is missing');
+  assert(row.includes('connectUrl(connection, shop.shopId)'), 'the way to connect does not say where');
+  assert(source.includes('function connectUrl('), 'there is no way to work out where to send the reader');
 
   // ── 数据源 ────────────────────────────────────────────────────
   assert(source.includes("request('/api/shopee-analytics/shops')"), 'the table is not read from the shops');
