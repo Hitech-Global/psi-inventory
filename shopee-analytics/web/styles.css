@@ -380,6 +380,20 @@ tbody td{font-weight:400}
   background:#fff;border-radius:18px;border:1px solid rgba(15,23,42,.10);
   box-shadow:0 24px 60px rgba(15,23,42,.22);overflow:hidden;
 }
+/* 放大：让这个窗口占满整个屏幕。
+   不是浏览器的全屏 —— 浏览器那些按钮留着，读者切回别的标签页方便。
+   表格有十二列，挤在小窗口里要横着拖才看得全；放大就都露出来了。 */
+.connections-backdrop.is-expanded{padding:0}
+.connections-backdrop.is-expanded .connections-modal{
+  width:100%;max-width:none;max-height:none;height:100%;border-radius:0;border:none;
+}
+.connections-backdrop.is-expanded .connections-body{padding:16px 26px}
+.connections-expand{
+  display:inline-flex;align-items:center;justify-content:center;
+  width:34px;height:34px;padding:0;border:1px solid #d8d8dc;border-radius:10px;
+  background:#fff;color:#344054;font-size:16px;line-height:1;cursor:pointer;
+}
+.connections-expand:hover{background:#f6f7f9}
 .connections-head{
   display:flex;align-items:flex-start;justify-content:space-between;gap:16px;
   padding:20px 22px 14px;border-bottom:1px solid #eceef1;

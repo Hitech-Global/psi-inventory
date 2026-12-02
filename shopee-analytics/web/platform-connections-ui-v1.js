@@ -251,6 +251,9 @@ const TEXT = {
           </div>
           <div class="connections-head-actions">
             <button type="button" class="connections-refresh" id="platformConnectionsRefresh"></button>
+            <!-- 放大：表格有十二列，小窗口里要横着拖才看得全。 -->
+            <button type="button" class="connections-expand" id="platformConnectionsExpand"
+                    aria-label="放大显示" title="放大显示">⛶</button>
             <button type="button" class="connections-close" id="platformConnectionsClose" aria-label="关闭">✕</button>
           </div>
         </div>
@@ -815,6 +818,18 @@ const TEXT = {
     if (trigger) {
       event.preventDefault();
       open();
+      return;
+    }
+    // 放大 / 还原
+    const expandBtn = event.target.closest('#platformConnectionsExpand');
+    if (expandBtn) {
+      event.preventDefault();
+      const backdrop = document.getElementById('platformConnectionsModal');
+      if (!backdrop) return;
+      const expanded = backdrop.classList.toggle('is-expanded');
+      expandBtn.textContent = expanded ? '⤡' : '⛶';
+      expandBtn.setAttribute('aria-label', expanded ? '还原显示' : '放大显示');
+      expandBtn.title = expanded ? '还原显示' : '放大显示';
       return;
     }
     if (event.target.closest('#platformConnectionsClose')) {
