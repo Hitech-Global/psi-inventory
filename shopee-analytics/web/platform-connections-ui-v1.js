@@ -100,6 +100,7 @@ const TEXT = {
       empty: '暂无店铺',
       close: '关闭',
       platformName: 'Shopee',
+      neverAuthorized: '还没有成功授权过 —— Shopee 可能还不认可这个应用',
       filterAll: '全部',
       filterPending: '只看未授权',
       connectionsCount: ({ count }) => `${count} 种连接`,
@@ -158,6 +159,7 @@ const TEXT = {
       empty: 'No shops',
       close: 'Close',
       platformName: 'Shopee',
+      neverAuthorized: 'never authorized — Shopee may not know this application yet',
       filterAll: 'All',
       filterPending: 'Not authorized yet',
       connectionsCount: ({ count }) => `${count} connections`,
@@ -527,6 +529,20 @@ const TEXT = {
       ? window.CountryNames.countryLabel(shop.countryCode, shop.countryName)
       : (shop.countryName || shop.countryCode || ''));
 
+    // ★ 有没有哪一种连接成功授权过。
+    //   Shopee 会按 partner_id 认应用 —— 有一个还没成功授权过的应用，
+    //   多半是它的 partner id 还只是测试号，或者还没在开放平台里开通。
+    //   读者点下去只会撞见 Shopee 的一句英文，所以这里先说一声。
+    const everAuthorized = new Set();
+    for (const entry of statuses || []) {
+      if (entry && entry.tokenPresent) everAuthorized.add(entry.role);
+    }
+    for (const row of connections || []) {
+      for (const key of ['erp', 'brandPortal', 'video', 'online']) {
+        if (row[key] && row[key].tokenPresent) everAuthorized.add(key);
+      }
+    }
+
     // ★ 一家店一块。
     //   以前这家店的七行平铺在表里，读者要自己看哪几行是一家的 ——
     //   店铺那几列于是每行都重复一遍，又宽又难读。
@@ -610,7 +626,10 @@ const TEXT = {
           <td class="apps-timezone"></td>
           <td class="apps-api-shop"></td>
           <td class="apps-app">${esc(locale() === 'en' ? row.connection.nameEn : row.connection.name)}
-            <small>${esc(row.connection.role)}</small></td>
+            <small>${esc(row.connection.role)}</small>${
+              row.authorized ? '' : (everAuthorized.has(row.connection.role)
+                ? '' : `<small class="apps-app-warn">${esc(t('neverAuthorized'))}</small>`)
+            }</td>
           <td class="apps-note">${esc(row.connection.category)}${row.detail ? `<span class="apps-note-detail">${row.detail}</span>` : ''}</td>
           <td class="apps-state">${row.state}</td>
           <td class="apps-action">${row.action}</td>

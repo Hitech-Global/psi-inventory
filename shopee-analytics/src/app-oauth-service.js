@@ -19,7 +19,7 @@ const { ShopeeAuthClient } = require('./auth-client');
 const { ShopeeOAuthStateRepository } = require('./oauth-state-repository');
 const { ShopeeTokenRepository } = require('./token-repository');
 const { loadMasterKey } = require('./token-crypto');
-const { loadAppCredential } = require('./config');
+const { loadAppCredential, loadAppCredentials } = require('./config');
 const {
   generateState,
   hashState,
@@ -108,8 +108,29 @@ class AppOAuthService {
       Boolean(String(this.env[`${prefix}_PARTNER_KEY`] || '').trim());
   }
 
+  /**
+   * 拿这个应用去跟 Shopee 说话用的凭据。
+   *
+   * ★ 授权链接里只能有一个 partner_id。
+   *   有的应用配了不止一个 —— 那是给接口调用轮换用的，
+   *   谁先谁后不确定。授权只用第一个，而且要拿它自己那把 key：
+   *   key 是按位置配的，取错了就签不出签名。
+   * ★ 之前这里把整个 env 值原样拿了出来 —— VIDEO 配的是
+   *   「1241916,2042665」，于是链接里就带着一个逗号，
+   *   Shopee 回一句 invalid_partner_id，读者只看到一句英文。
+   */
   authClient(role) {
-    const credential = loadAppCredential(role, { requireToken: false, env: this.env });
+    const credentials = loadAppCredentials(role, { requireToken: false, env: this.env });
+    // ★ 有的应用配了两个：一个是测试的，一个是正式的 ——
+    //   正式的那个号更大（跟 /shop-connections 里挑 partner id 是同一个规矩）。
+    //   授权要用正式的那个，而且要拿它自己那把 key。
+    //   之前这里取的是第一个，于是链接里带上了测试的那个号，
+    //   Shopee 回一句 invalid_partner_id。
+    const live = credentials.slice().sort((a, b) => Number(b.partnerId) - Number(a.partnerId))[0];
+    const credential = (live && live.partnerKey) ? live : (credentials.find(item => item.partnerKey) || credentials[0]);
+    if (!credential || !credential.partnerId) {
+      throw oauthError('APP_CREDENTIAL_MISSING', 400, `这个应用还没有配置 partner id。`);
+    }
     return new ShopeeAuthClient({
       partnerId: credential.partnerId,
       partnerKey: credential.partnerKey,
