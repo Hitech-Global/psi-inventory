@@ -57,6 +57,27 @@
 ];
 
 /**
+ * 每种连接在 Shopee 开放平台上登记的回调地址。
+ *
+ * ★ Shopee 只把授权结果送回「登记过的那个地址」——
+ *   登记的域名和路径都得一模一样，差一个斜杠也不行。
+ *   没登记就点「连接」，会走到 Shopee 的一句
+ *   「回调地址的域名与后台声明的不一致」，看的人一头雾水。
+ * ★ 所以在「连接」之前就告诉读者要去后台登记哪一个。
+ */
+const ERP_REDIRECT_PATH = '/api/shopee-analytics/erp/oauth/callback';
+const PORTAL_REDIRECT_PATH = '/api/shopee-analytics/brand-portal/oauth/callback';
+const SHOP_REDIRECT_PATH = '/api/shopee-analytics/shop-oauth/callback';
+const APP_REDIRECT_PATH = '/api/shopee-analytics/app/oauth/callback';
+
+function redirectPathFor(connection) {
+  if (connection.kind === 'erp') return ERP_REDIRECT_PATH;
+  if (connection.kind === 'portal') return PORTAL_REDIRECT_PATH;
+  if (connection.role === 'VIDEO' || connection.role === 'ONLINE') return SHOP_REDIRECT_PATH;
+  return APP_REDIRECT_PATH;
+}
+
+/**
  * Where to send the reader to make the connection.
  *
  * 每种连接各有各的入口 —— ERP 与 Brand Portal 走各自的，
@@ -109,6 +130,7 @@ const TEXT = {
       close: '关闭',
       platformName: 'Shopee',
       neverAuthorized: 'partner id 待确认',
+      registerRedirect: '要在 Shopee 开放平台登记回调地址',
       neverAuthorizedNote: '这个应用还没有成功授权过 —— 多半是配置里填的是开放平台上的测试号（124xxxx），要换成正式号（204xxxx），partner key 也要换成对应的那个。',
       filterAll: '全部',
       filterPending: '只看未授权',
@@ -169,6 +191,7 @@ const TEXT = {
       close: 'Close',
       platformName: 'Shopee',
       neverAuthorized: 'partner id to confirm',
+      registerRedirect: 'register this callback address in the Shopee console',
       neverAuthorizedNote: 'This application has never been authorized — most likely the partner id on file is the test one (124xxxx) from the Shopee console rather than the live one (204xxxx). The partner key has to change with it.',
       filterAll: 'All',
       filterPending: 'Not authorized yet',
@@ -644,7 +667,9 @@ const TEXT = {
               row.authorized ? '' : (everAuthorized.has(row.connection.role)
                 ? '' : `<small class="apps-app-warn">${esc(t('neverAuthorized'))}</small>`)
             }</td>
-          <td class="apps-note">${esc(row.connection.category)}${row.detail ? `<span class="apps-note-detail">${row.detail}</span>` : ''}</td>
+          <td class="apps-note">${esc(row.connection.category)}${row.detail ? `<span class="apps-note-detail">${row.detail}</span>` : ''}${
+            row.authorized ? '' : `<span class="apps-note-detail apps-note-warn">${esc(t('registerRedirect'))} ${esc(redirectPathFor(row.connection))}</span>`
+          }</td>
           <td class="apps-state">${row.state}</td>
           <td class="apps-action">${row.action}</td>
         </tr>`);

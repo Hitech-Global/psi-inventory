@@ -34,6 +34,11 @@ assert(
   'app_role 约束必须覆盖全部应用角色',
 );
 assert(runner.includes("skipped: 'NO_ERP_TOKEN'"));
-assert(runner.includes("tokenRepository.exists({ appRole: 'ERP', shopId })"));
+// ★ 同步前要问的是令牌的状态，不只是「有没有这一行」。
+//   一条过期了的记录照样在表里 —— 拿它当成「有令牌」，
+//   就会带着一个过期的令牌去调，失败又被可选步骤吞掉：
+//   数据停了一天，同步却报「成功」。
+assert(runner.includes("tokenRepository.state({ appRole: 'ERP', shopId })"));
+assert(!runner.includes("tokenRepository.exists({ appRole: 'ERP', shopId })"));
 assert(example.includes('SHOPEE_ERP_REDIRECT_URL='));
 console.log('ERP UI/OAuth route contract: ok');

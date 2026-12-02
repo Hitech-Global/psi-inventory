@@ -71,6 +71,36 @@ class ShopeeTokenRepository {
     return result.rows.length > 0;
   }
 
+  /**
+   * 令牌现在是什么状态。
+   *
+   * ★ 「有没有这一行」和「能不能用」是两回事 ——
+   *   一条过期了的记录照样在表里。拿 exists 当成「有令牌」，
+   *   就会拿着一个过期的令牌去调，Shopee 拒了，
+   *   而这一步本来是可选的，失败就被吞掉：
+   *   数据停了一天，同步却报「成功」。
+   *
+   * ★ 所以这里分三种：
+   *   没有      —— 这家店压根没授权，跳过是对的，不是错。
+   *   过期      —— 该跑。过期了它会自己续，续不上才是真问题。
+   *   有效      —— 直接跑。
+   *
+   * 只看到期时间，不解密令牌 —— 每次同步都要问，不必每次都解一遍。
+   */
+  async state({ appRole, shopId, now = new Date() }) {
+    const result = await this.pool.query(
+      `SELECT expires_at FROM shopee_app_tokens
+       WHERE app_role=$1 AND shop_id=$2 LIMIT 1`,
+      [appRole, shopId],
+    );
+    if (!result.rows.length) return { state: 'none', expiresAt: null };
+    const expiresAt = result.rows[0].expires_at ? new Date(result.rows[0].expires_at) : null;
+    if (!expiresAt || expiresAt.getTime() <= now.getTime()) {
+      return { state: 'expired', expiresAt };
+    }
+    return { state: 'valid', expiresAt };
+  }
+
   async markRefreshError({ appRole, shopId, error }) {
     await this.pool.query(
       `UPDATE shopee_app_tokens

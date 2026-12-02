@@ -226,25 +226,33 @@ async function runShopSyncCycle({
     }
 
     if (runtime.roleClients.ERP) {
-      const hasErpToken = runtime.tokenRepository && typeof runtime.tokenRepository.exists === 'function'
-        ? await runtime.tokenRepository.exists({ appRole: 'ERP', shopId })
-        : true;
-      if (hasErpToken) {
+      // ★ 令牌分三种，不是一种。
+      //   没有   —— 这家店压根没授权 ERP。跳过是对的，不是错。
+      //   过期   —— 该跑。过期了它会自己续；续不上才是真问题，要报出来。
+      //   有效   —— 直接跑。
+      // ★ 以前只问「有没有这一行」——
+      //   于是拿着一个过期一个月的令牌去调，Shopee 拒了，
+      //   而这三步本来是可选的，失败被吞掉：数据停了一天，同步报「成功」。
+      const erpToken = runtime.tokenRepository && typeof runtime.tokenRepository.state === 'function'
+        ? await runtime.tokenRepository.state({ appRole: 'ERP', shopId })
+        : { state: 'valid' };
+      if (erpToken.state === 'none') {
+        summary.steps.push({ name: 'returns', ok: true, required: false, skipped: 'NO_ERP_TOKEN' });
+      } else {
+        // ★ 必填 —— 令牌在，就该拿到数。拿不到要说出来，不能静静地跳过。
         await run('returns', () => service.syncReturns({
           updateTimeFrom: nowEpoch - 14 * 86400,
           updateTimeTo: nowEpoch,
-        }), { required: false });
+        }), { required: true });
         // 店铺评分与履约质量：端点给的是"本期/上期"两个值，
         // 所以每天记一行快照，天数多了就是趋势。
-        await run('shop-health', () => service.syncShopHealth({ eventDate: today }), { required: false });
+        await run('shop-health', () => service.syncShopHealth({ eventDate: today }), { required: true });
         // 店铺自然流量：访客、浏览、点击、加购、订单与转化率。
         // 昨天到今天 —— 平台的流量数据比订单晚一天落库。
         await run('shop-traffic', () => service.syncShopTraffic({
           startDate: yesterday,
           endDate: today,
-        }), { required: false });
-      } else {
-        summary.steps.push({ name: 'returns', ok: true, required: false, skipped: 'NO_ERP_TOKEN' });
+        }), { required: true });
       }
       // 视频表现：视频属于主播（user），所以要用主播的编号去调。
       if (profile.videoUserId && runtime.roleClients.VIDEO) {
