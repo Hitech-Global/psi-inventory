@@ -1234,7 +1234,7 @@ window.psConfirmCopyFields=async function(){
     await loadData(targetId,{useCache:false});
     const copiedKeys=new Set([...(result.copied_fields||[]).map(String),...(result.srp_copied?['srp']:[])]);
     const targetHiddenIds=psGetHiddenFieldIds(targetId,state.fields);
-    state.fields.forEach(field=>{if(copiedKeys.has(String(field.field_key||''))&&sourceHiddenKeys.includes(String(field.field_key||'')))targetHiddenIds.add(String(field.id||''));});
+    state.fields.forEach(field=>{const key=String(field.field_key||''),id=String(field.id||'');if(!copiedKeys.has(key)||!id)return;if(sourceHiddenKeys.includes(key))targetHiddenIds.add(id);else targetHiddenIds.delete(id);});
     psSaveHiddenFieldIds(targetId,Array.from(targetHiddenIds));
     main();
     state.fieldCopyBusy=false;
