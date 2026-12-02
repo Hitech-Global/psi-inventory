@@ -904,6 +904,15 @@ tbody td{font-weight:400}
 .apps-note{color:#6e6e73;white-space:normal;word-break:break-word;min-width:240px;line-height:1.55}
 .apps-state{width:130px}
 .apps-action{width:100px;text-align:right}
+.bound-shops td{white-space:nowrap}
+.bound-shop-name{font-weight:600;color:#101828}
+.bound-shop-id{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;color:#6e6e73}
+.bound-tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:600;line-height:1.6}
+.bound-tag.api{background:#e7f6ec;color:#0f6b3c}
+.bound-tag.manual{background:#fff4e5;color:#8a5200}
+.apps-table tbody tr[data-bound-shop]{cursor:pointer}
+.apps-table tbody tr[data-bound-shop].is-picked{background:#eef4ff;box-shadow:inset 3px 0 0 #2563eb}
+.apps-table tbody tr[data-bound-shop].is-picked:hover{background:#e6efff}
 .apps-table .empty{text-align:center!important;color:#98a2b3;padding:28px!important}
 @media (max-width:720px){
   .app-row{flex-wrap:wrap}
