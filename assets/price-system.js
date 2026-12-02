@@ -905,7 +905,7 @@ function main(){
    const projectedWacValue = r.projected_wac;
    const projectedWacMeta = r.projected_wac_meta || {};
    const projectedWacCurrency = projectedWacMeta.currency || state.scheme.currency || '';
-   const projectedWacText = projectedWacValue == null ? '—' : (projectedWacCurrency ? esc(projectedWacCurrency)+' ' : '')+formatAmountInput(projectedWacValue,2);
+   const projectedWacText = projectedWacValue == null ? '—' : (projectedWacCurrency ? esc(projectedWacCurrency)+' ' : '')+Number(projectedWacValue).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
    const projectedWacSub = Array.isArray(projectedWacMeta.batches) && projectedWacMeta.batches.length
     ? '<div class="ps-stock-meta">'+esc(tr('projectedWacBatchCount').replace('{count}',String(projectedWacMeta.batches.length)))+'</div>'
     : '';
