@@ -1,17 +1,18 @@
 'use strict';
 
 /**
- * Every shop on file is listed, with the way it is bound.
+ * One table says everything about a shop and the applications on it.
  *
- * The application table below it says, for each shop, which applications
- * it has authorized. It does not say which country the shop trades in,
- * what currency its figures are in, whether it can be read from the API
- * at all, or which of the two names on file is the one a reader knows it
- * by.
+ * There were two tables: one said which shops were on file and how they
+ * were bound, the other said which applications each shop had
+ * authorized. The reader had to hold both in their head and match the
+ * shop ids themselves.
  *
- * The list above it says all of that, and clicking a row points the
- * application table at that shop — so the two tables talk to each other
- * instead of leaving the reader to match shop ids by eye.
+ * There is one table now. Each row is a shop and one of its
+ * applications, and the row carries everything known about the shop —
+ * platform, country, brand, name, id, currency, timezone, the name the
+ * API knows it by — alongside the application, what it is for, whether
+ * it is authorized, and the way to connect it.
  */
 
 const assert = require('assert');
@@ -25,38 +26,48 @@ const source = read('web/platform-connections-ui-v1.js');
 const styles = read('web/styles.css');
 
 const test = () => {
-  // ── 有这张表 ──────────────────────────────────────────────────
-  assert(source.includes('id="platformBoundShopsHead"'), 'the bound shops table has no head');
-  assert(source.includes('id="platformBoundShopsBody"'), 'the bound shops table has no body');
-  assert(source.includes('loadBoundShops'), 'the bound shops are never read');
-  // 数据来自已经在用的那个接口
-  assert(source.includes("request('/api/shopee-analytics/shop-scopes')"), 'the bound shops come from somewhere else');
-
-  // ── 列 ────────────────────────────────────────────────────────
-  for (const key of ['colShopId', 'colBrand', 'colCurrency', 'colTimezone', 'colSource', 'colOauth', 'colApiShop']) {
-    assert(source.includes(key), `the list is missing the column ${key}`);
+  // ── 十二列 ────────────────────────────────────────────────────
+  const head = source.slice(source.indexOf('head.innerHTML = `<tr>'), source.indexOf('</tr>`;', source.indexOf('head.innerHTML = `<tr>')));
+  for (const key of ['colPlatform', 'colCountry', 'colBrand', 'colShop', 'colShopId',
+    'colCurrency', 'colTimezone', 'colApiShop', 'colApp', 'colScope', 'colState', 'colAction']) {
+    assert(head.includes(key), `the table has no ${key} column`);
   }
+  assert(head.split('scope="col"').length - 1 === 12, 'the table does not have twelve columns');
 
-  // ── 显示名用运营名 ────────────────────────────────────────────
-  // 有几家店的 display_name 只是「Shop 1326456001」这样的占位，
-  // 读者认识的是运营名。
-  assert(source.includes('scope.operatorLabel || scope.displayName'), 'the operator label is not preferred');
+  // ── 每一行都带店铺的那些信息 ──────────────────────────────────
+  // ★ 整段渲染都要看 —— 「连接」那个按钮是在上面拼出来的，
+  //   不在 rows.push 里面。
+  const row = source.slice(source.indexOf('function renderShopeeApps'));
+  for (const piece of [
+    'shop.brandName || shop.brandCode',
+    'shop.operatorLabel || shop.displayName',
+    'shop.shopId',
+    'shop.currency',
+    'shop.timezone',
+    'shop.apiShopName',
+  ]) {
+    assert(row.includes(piece), `the row does not carry ${piece}`);
+  }
+  // 平台
+  assert(row.includes("t('platformName')"), 'the row does not say which platform it is');
 
-  // ── 数据来源与授权要分得清 ────────────────────────────────────
-  assert(source.includes("scope.dataSourceCapability === 'MANUAL_IMPORT'"), 'the source of the figures is not read');
-  assert(source.includes('scope.oauthAuthorized'), 'the authorization is not read');
+  // ── 应用的三样也在同一行 ──────────────────────────────────────
+  assert(row.includes('app.nameEn') || row.includes('app.name'), 'the application is missing');
+  assert(row.includes('app.category'), 'what the application is for is missing');
+  assert(row.includes('data-connect-app='), 'the way to connect is missing');
 
-  // ── 两张表联动 ────────────────────────────────────────────────
-  assert(source.includes('tr[data-bound-shop]'), 'the rows cannot be pointed at');
-  assert(source.includes('highlightShop(shopId)'), 'clicking a row does not point the application table');
+  // ── 数据源 ────────────────────────────────────────────────────
+  assert(source.includes("request('/api/shopee-analytics/shops')"), 'the table is not read from the shops');
 
-  // ── 读得到 ────────────────────────────────────────────────────
-  assert(source.includes('loadBoundShops();'), 'the list is not read with the Shopee page');
+  // ── 那张单独的表已经撤了 ──────────────────────────────────────
+  assert(!source.includes('platformBoundShopsBody'), 'the separate bound-shops table is still there');
+  assert(!source.includes('loadBoundShops'), 'the separate bound-shops table is still being read');
 
-  // ── 看得见 ────────────────────────────────────────────────────
-  assert(styles.includes('.bound-tag.api'), 'the source tags look the same');
-  assert(styles.includes('.bound-tag.manual'), 'the source tags look the same');
-  assert(styles.includes('.is-picked'), 'the picked row looks like the rest');
+  // ── 十二列要放得下 ────────────────────────────────────────────
+  assert(styles.includes('.apps-table-wrap{overflow:auto'), 'the table cannot be scrolled sideways');
+  for (const cls of ['apps-platform', 'apps-brand', 'apps-shop-id', 'apps-currency', 'apps-timezone', 'apps-api-shop']) {
+    assert(styles.includes(`.${cls}{`), `${cls} has no width`);
+  }
 
   console.log('Bound shops list tests: ok');
 };
