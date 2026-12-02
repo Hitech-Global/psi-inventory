@@ -425,7 +425,7 @@ const TEXT = {
         const action = configured && !authorized
           ? `<button type="button" class="primary" data-connect-app="${esc(app.role)}" data-shop-id="${esc(shop.shopId)}">${esc(t('connect'))}</button>`
           : '';
-        rows.push(`<tr>
+        rows.push(`<tr data-shop-id="${esc(shop.shopId)}">
           <td class="apps-country">${esc(window.CountryNames ? window.CountryNames.countryLabel(shop.countryCode, shop.countryName) : (shop.countryName || shop.countryCode || ''))}</td>
           <td class="apps-shop">${esc(shop.displayName || shop.shopId)}</td>
           <td class="apps-app">${esc(locale() === 'en' ? app.nameEn : app.name)}
@@ -490,6 +490,7 @@ const TEXT = {
       statuses = [];
     }
     renderShopeeApps(statuses, shops);
+    if (pendingHighlight) highlightShop(pendingHighlight);
   }
 
   function label() {
@@ -554,15 +555,49 @@ const TEXT = {
     }
   }
 
-  function open() {
+  /**
+   * 打开这个窗口。
+   *
+   * ★ 给一个店铺号，就把那一家的那几行指出来 ——
+   *   读者是从「这家店需要授权」走到这里的，一上来就该看见要连的是哪一家，
+   *   而不是自己在一张几十行的表里找。
+   */
+  function open(shopId) {
     const modal = ensureModal();
     label();
     modal.classList.remove('hidden');
-    // 回到上次看的那一页。
+    // 回到上次看的那一页；但带着店铺来的时候看的是 Shopee 那一页 ——
+    // TikTok 页上没有这家店的行。
     let remembered = '';
     try { remembered = sessionStorage.getItem('platformConnectionsTab') || ''; } catch (error) { remembered = ''; }
-    showTab(remembered === 'tiktok' ? 'tiktok' : 'shopee');
+    showTab(shopId ? 'shopee' : (remembered === 'tiktok' ? 'tiktok' : 'shopee'));
     loadCurrentTab();
+    if (shopId) {
+      pendingHighlight = Number(shopId);
+      // 表格是异步读出来的，读完再指。
+      setTimeout(() => highlightShop(pendingHighlight), 400);
+    }
+  }
+
+  /** 要指出来的那家店，等表格读出来再用。 */
+  let pendingHighlight = 0;
+
+  /**
+   * 把某一家店的那些行指出来。
+   *
+   * 不用滚动 —— 表格可能还没读完；行先染上颜色，读完再滚过去。
+   */
+  function highlightShop(shopId) {
+    const id = Number(shopId);
+    if (!id) return;
+    const rows = document.querySelectorAll('#platformAppsTable tr[data-shop-id]');
+    let found = false;
+    rows.forEach(row => {
+      const match = Number(row.dataset.shopId) === id;
+      row.classList.toggle('is-highlighted', match);
+      if (match && !found) { found = true; row.scrollIntoView({ block: 'center' }); }
+    });
+    if (found) pendingHighlight = 0;
   }
 
   function close() {
@@ -636,5 +671,5 @@ const TEXT = {
     }
   });
 
-  window.ShopeePlatformConnections = { open, close, showTab, currentTab, loadShopee, loadShopeeShopConnections, loadTiktok };
+  window.ShopeePlatformConnections = { open, close, showTab, currentTab, loadShopee, loadShopeeShopConnections, highlightShop, loadTiktok };
 })();
