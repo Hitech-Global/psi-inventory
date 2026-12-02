@@ -578,7 +578,7 @@ function projectedWacPopoverHtml(row) {
  const resultHtml = '<div class="ps-wac-result-highlight' + (hasResult ? '' : ' is-unavailable') + '">' +
   '<span>' + esc(tr('projectedWacFinalLabel')) + '</span><strong>' + esc(resultValue) + '</strong>' +
  '</div>' +
- psWacMetricRow(tr('projectedWacFinalStockLabel'), psWacNumber(meta.remaining_stock_qty, 1), 'ps-wac-final-stock');
+ psWacMetricRow(tr('projectedWacFinalStockLabel'), hasResult ? psWacNumber(meta.remaining_stock_qty, 1) : '—', 'ps-wac-final-stock');
 
  const unmetHtml = Number(meta.unmet_demand_total || 0) > 0
   ? '<div class="ps-wac-unmet">' + esc(tr('projectedWacUnmetLabel')) + ': <strong>' + esc(psWacNumber(meta.unmet_demand_total, 1)) + '</strong></div>'
