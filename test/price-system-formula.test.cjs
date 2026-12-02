@@ -21,8 +21,11 @@ test('rejects unsupported characters, malformed syntax and division by zero', ()
   assert.throws(() => evaluateFormula('10 / 0', {}), /除以 0/);
 });
 
-test('latest confirmed WAC is the only built-in WAC formula source', () => {
+test('current and projected WAC are explicit built-in formula sources', () => {
   assert.ok(BUILTIN_PRICE_VARIABLES.includes('landing_cost'));
+  assert.ok(BUILTIN_PRICE_VARIABLES.includes('projected_wac'));
+  assert.ok(Math.abs(evaluateFormula('projected_wac * 1.1', { projected_wac: 80 }) - 88) < 1e-9);
+  assert.equal(validateFormula('projected_wac + platform_fee', ['projected_wac', 'platform_fee']).valid, true);
   assert.equal(BUILTIN_PRICE_VARIABLES.includes('inventory_wac'), false);
   assert.equal(BUILTIN_PRICE_VARIABLES.includes('weighted_avg_cost'), false);
   assert.throws(() => validateFormula('weighted_avg_cost', BUILTIN_PRICE_VARIABLES), /未知字段/);
