@@ -132,7 +132,7 @@ const test = () => {
   assert(!html.includes('count }'), 'the source of a phrase leaked into the table');
 
   // ★ 要显示成一句话 ★
-  assert(html.includes('7 种连接'), 'the phrase with the number is missing');
+  assert(html.includes('8 种连接'), 'the phrase with the number is missing');
 
   // ★ 店铺的信息只出现一次（在分组标题上）★★
   assert(html.includes('Netac Indonesia Official'), 'the shop name is missing');

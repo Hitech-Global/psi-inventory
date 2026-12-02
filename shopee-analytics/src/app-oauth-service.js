@@ -38,7 +38,11 @@ const APP_STATE_COOKIE = 'shopee_app_oauth_state';
  * own, and an authorization that went through the wrong one would store
  * its token against the wrong application.
  */
-const SUPPORTED_ROLES = Object.freeze(['MARKETING', 'VIDEO', 'ONLINE', 'STORE_OPS_BRAIN', 'ORDER_ANALYSIS']);
+// ★ ADS 也在里面。
+//   以前广告这个应用没有授权入口 —— 令牌是别的路子灌进来的，
+//   过期了没人能重新连上。而它没有失效期长的那一种可用：
+//   订单和广告读的是同一个 partner，广告的令牌一过期，订单也跟着停了。
+const SUPPORTED_ROLES = Object.freeze(['ADS', 'MARKETING', 'VIDEO', 'ONLINE', 'STORE_OPS_BRAIN', 'ORDER_ANALYSIS']);
 
 function rolePrefix(role) {
   return `SHOPEE_${String(role || '').trim().toUpperCase()}`;

@@ -52,6 +52,8 @@
     category: '店铺运营与履约质量', kind: 'app' },
   { role: 'ORDER_ANALYSIS', name: '订单分析', nameEn: 'Order Analysis',
     category: '订单表现与分析', kind: 'app' },
+  { role: 'ADS', name: '广告投放', nameEn: 'Ads Service',
+    category: '广告投放、系列与效果', kind: 'app' },
 ];
 
 /**
