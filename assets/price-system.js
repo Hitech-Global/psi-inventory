@@ -523,8 +523,10 @@ function projectedWacPopoverHtml(row) {
   psWacMetricRow(tr('projectedWacHistoryLabel'), String(meta.history_start_date || '—') + ' ~ ' + String(meta.history_end_date || '—'))
  ].join('');
 
+ const calculatedBatches = Array.isArray(meta.batches) ? meta.batches : [];
+ const sourceBatches = calculatedBatches.length ? calculatedBatches : (Array.isArray(meta.inbound_batches) ? meta.inbound_batches : []);
  const groups = new Map();
- (Array.isArray(meta.batches) ? meta.batches : []).forEach(batch => {
+ sourceBatches.forEach(batch => {
   const arrivalDate = String(batch.effective_eta_date || batch.eta_date || '—');
   if (!groups.has(arrivalDate)) groups.set(arrivalDate, {
    demand: batch.forecast_demand_before_arrival,
