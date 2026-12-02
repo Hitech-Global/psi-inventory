@@ -1709,6 +1709,8 @@ function registerPriceSystemRoutes(app, deps) {
               }
             } else if (dep === 'landing_cost' && vars[dep] == null) {
               missingDependencies.push('最新确认 WAC');
+            } else if (dep === 'projected_wac' && vars[dep] == null) {
+              missingDependencies.push('预估 WAC');
             }
           });
           resolved[key] = missingDependencies.length ? null : (expression ? evaluateFormula(expression, vars, formulaOptions) : 0);
@@ -2478,6 +2480,8 @@ function registerPriceSystemRoutes(app, deps) {
               }
             } else if (dependency === 'landing_cost' && variables[dependency] == null) {
               missingComputedDependencies.push('最新确认 WAC');
+            } else if (dependency === 'projected_wac' && variables[dependency] == null) {
+              missingComputedDependencies.push('预估 WAC');
             }
           });
           resolved[key] = missingComputedDependencies.length ? null : evaluateFormula(expression, variables, formulaOptions);
