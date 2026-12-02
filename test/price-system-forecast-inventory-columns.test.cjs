@@ -3,22 +3,24 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { buildForecastMetricMap, isOfflinePriceSystemChannel, buildPriceSystemForecastAverageColumn, buildPriceSystemSalesChannelFilter } = require('../price-system-api');
+const { buildForecastMetricMap, findProjectedWacCostField, isOfflinePriceSystemChannel, buildPriceSystemForecastAverageColumn, buildPriceSystemSalesChannelFilter } = require('../price-system-api');
 
 test('total forecast metrics aggregate live available stock and keep the monthly average per SKU', () => {
   const metrics = buildForecastMetricMap([
-    { sku_code: 'SKU-A', avg_sales_period: 20, available_qty: 10 },
-    { sku_code: 'SKU-A', avg_sales_period: 20, available_qty: 20 },
-    { sku_code: 'SKU-B', avg_sales_period: 0, available_qty: 7 }
+    { sku_code: 'SKU-A', avg_sales_period: 20, total_avg_sales_period: 32, available_qty: 10 },
+    { sku_code: 'SKU-A', avg_sales_period: 20, total_avg_sales_period: 32, available_qty: 20 },
+    { sku_code: 'SKU-B', avg_sales_period: 0, total_avg_sales_period: 0, available_qty: 7 }
   ]);
 
   assert.deepEqual(metrics.get('SKU-A'), {
     avg_sales_period: 20,
+    total_avg_sales_period: 32,
     available_qty: 30,
     available_turnover: 1.5
   });
   assert.deepEqual(metrics.get('SKU-B'), {
     avg_sales_period: 0,
+    total_avg_sales_period: 0,
     available_qty: 7,
     available_turnover: null
   });
@@ -36,7 +38,7 @@ test('price system data reads forecast average sales and latest inventory inboun
 test('price system places forecast average before stock and available turnover after stock', () => {
   const ui = fs.readFileSync(path.join(__dirname, '..', 'assets', 'price-system.js'), 'utf8');
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-  assert.match(ui, /tr\('category'\).*tr\('sku'\).*psSalesPeriodHeaderHtml\(\).*tr\('salesContribution'\).*forecastAverageLabel\(\).*tr\('stock'\).*tr\('availableTurnover'\)/s);
+  assert.match(ui, /tr\('category'\).*tr\('sku'\).*psSalesPeriodHeaderHtml\(\).*tr\('salesContribution'\).*forecastAverageLabel\(\).*tr\('stock'\).*tr\('availableTurnover'\).*tr\('projectedWac'\)/s);
   assert.match(ui, /data-ps-sales-period/);
   assert.match(ui, /data-ps-sales-contribution/);
   assert.match(ui, /mountCIDateRangePicker/);
@@ -49,13 +51,22 @@ test('price system places forecast average before stock and available turnover a
   assert.match(ui, /r\.forecast_avg_sales/);
   assert.match(ui, /r\.available_turnover/);
   assert.match(ui, /r\.days_since_last_inbound/);
+  assert.match(ui, /r\.projected_wac/);
+  assert.match(ui, /__projected_wac/);
+  assert.match(ui, /projectedWacTitle/);
+  assert.match(api, /projectedInboundBatchesBySku/);
+  assert.match(api, /buildWeekdaySalesWeights/);
+  assert.match(api, /projected_wac_meta/);
+  assert.match(api, /rs\.avg_sales_period AS total_avg_sales_period/);
+  assert.match(api, /quantity_unknown/);
+  assert.match(api, /incomplete_inbound_batch_data/);
   assert.match(ui, /tr\('daysSinceInboundUnknown'\)/);
 });
 
 test('Excel export includes the new forecast and stock-age columns', () => {
   const ui = fs.readFileSync(path.join(__dirname, '..', 'assets', 'price-system.js'), 'utf8');
-  assert.match(ui, /tr\('salesPeriod'\).*tr\('salesContribution'\).*forecastAverageLabel\(\).*tr\('daysSinceInboundHeader'\)/);
-  assert.match(ui, /c:8\+index/);
+  assert.match(ui, /tr\('salesPeriod'\).*tr\('salesContribution'\).*forecastAverageLabel\(\).*tr\('daysSinceInboundHeader'\).*tr\('projectedWac'\)/);
+  assert.match(ui, /c:9\+index/);
 });
 
 
@@ -97,7 +108,24 @@ test('sales period arrows keep red and green colors in monthly forecast and pric
   assert.ok(html.includes('.rp-monthly-table .rp-daily-change-up{color:#16834a!important}'));
   assert.ok(html.includes('.rp-monthly-table .rp-daily-change-down{color:#e5484d!important}'));
   assert.ok(html.includes('<script src="app.js"></script>'));
-  assert.ok(html.includes('price-system.js?v=20261202-field-visibility-1'));
+  assert.ok(html.includes('price-system.js?v=20261202-projected-wac-1'));
   assert.ok(ui.includes('#ps-root .ps-sales-period-change.up,#ps-root .ps-sales-contribution.up{color:#16834a!important}'));
   assert.ok(ui.includes('#ps-root .ps-sales-period-change.down,#ps-root .ps-sales-contribution.down{color:#e5484d!important}'));
+});
+
+test('new Landing Cost is detected without confusing the current WAC sync field', () => {
+  const field = findProjectedWacCostField([
+    { field_key: 'landing_cost', field_name: 'Landing Cost', field_type: 'amount', sync_wac: 1 },
+    { field_key: 'landing_cost_vs_wac', field_name: 'Landing Cost vs WAC %', field_type: 'formula', sync_wac: 0 },
+    { field_key: 'new_landing_cost', field_name: 'New Landing Cost IDR', field_type: 'formula', sync_wac: 0 }
+  ]);
+  assert.equal(field.field_key, 'new_landing_cost');
+});
+
+test('ambiguous incoming Landing Cost fields fail closed', () => {
+  const field = findProjectedWacCostField([
+    { field_key: 'new_landing_cost_idr', field_name: 'New Landing Cost IDR', field_type: 'amount', sync_wac: 0 },
+    { field_key: 'new_landing_cost_usd', field_name: 'New Landing Cost USD', field_type: 'amount', sync_wac: 0 }
+  ]);
+  assert.equal(field, null);
 });
