@@ -937,7 +937,7 @@ function registerPriceSystemRoutes(app, deps) {
       if (scopeWarehouseNames !== null) {
         if (!scopeWarehouseNames.length) warehouseFilter += ' AND 1 = 0';
         else {
-          warehouseFilter += ' AND lb.target_warehouse IN (' + scopeWarehouseNames.map(() => '?').join(',') + ')';
+          warehouseFilter += ' AND ci.target_warehouse IN (' + scopeWarehouseNames.map(() => '?').join(',') + ')';
           params.push(...scopeWarehouseNames);
         }
       }
@@ -952,7 +952,7 @@ function registerPriceSystemRoutes(app, deps) {
           'WHERE lb2.logistics_status = \'completed\' AND lb2.related_ci_id IS NOT NULL ' +
           'GROUP BY lb2.related_ci_id, pli2.sku_code' +
         ') ' +
-        'SELECT lb.id AS batch_id, lb.batch_no, COALESCE(NULLIF(CAST(lb.actual_arrival_date AS TEXT), \'\'), NULLIF(CAST(lb.eta_date AS TEXT), \'\'), \'\') AS eta_date, lb.target_warehouse AS warehouse, ' +
+        'SELECT lb.id AS batch_id, lb.batch_no, COALESCE(NULLIF(CAST(lb.actual_arrival_date AS TEXT), \'\'), NULLIF(CAST(lb.eta_date AS TEXT), \'\'), \'\') AS eta_date, COALESCE(NULLIF(lb.target_warehouse, \'\'), ci.target_warehouse) AS warehouse, ' +
           'lb.related_ci_id AS ci_id, ci.ci_no, cs.sku_code, cs.shipped_qty, COALESCE(a.arrived_qty, 0) AS arrived_qty, ' +
           'COALESCE(SUM(pli.total_qty), 0) AS packing_qty ' +
         'FROM logistics_batches lb ' +
@@ -963,11 +963,12 @@ function registerPriceSystemRoutes(app, deps) {
         'LEFT JOIN packing_list_items pli ON pli.pl_id = pl.id AND pli.sku_code = cs.sku_code ' +
         'WHERE COALESCE(lb.related_ci_id, \'\') <> \'\' ' +
           'AND COALESCE(ci.ci_status, \'\') NOT IN (\'cancelled\', \'void\', \'reversed\', \'作废\') ' +
+          'AND LOWER(COALESCE(ci.trade_mode, \'international\')) <> \'domestic\' ' +
           'AND COALESCE(lb.logistics_status, \'\') NOT IN (\'completed\', \'cancelled\', \'void\', \'作废\') ' +
-          'AND LOWER(COALESCE(lb.target_country, \'\')) IN (' + countryAliases.map(() => '?').join(',') + ') ' +
+          'AND LOWER(COALESCE(ci.country, \'\')) IN (' + countryAliases.map(() => '?').join(',') + ') ' +
           'AND cs.sku_code IN (' + chunk.map(() => '?').join(',') + ')' +
           warehouseFilter +
-        ' GROUP BY lb.id, lb.batch_no, COALESCE(NULLIF(CAST(lb.actual_arrival_date AS TEXT), \'\'), NULLIF(CAST(lb.eta_date AS TEXT), \'\'), \'\'), lb.target_warehouse, lb.related_ci_id, ci.ci_no, cs.sku_code, cs.shipped_qty, a.arrived_qty ' +
+        ' GROUP BY lb.id, lb.batch_no, COALESCE(NULLIF(CAST(lb.actual_arrival_date AS TEXT), \'\'), NULLIF(CAST(lb.eta_date AS TEXT), \'\'), \'\'), COALESCE(NULLIF(lb.target_warehouse, \'\'), ci.target_warehouse), lb.related_ci_id, ci.ci_no, cs.sku_code, cs.shipped_qty, a.arrived_qty ' +
         'ORDER BY lb.eta_date, lb.batch_no',
         params
       ).rows || [];
@@ -995,7 +996,7 @@ function registerPriceSystemRoutes(app, deps) {
           'AND LOWER(COALESCE(ci.ci_logistics_status, \'\')) <> \'completed\' ' +
           'AND COALESCE(ci.country, \'\') <> \'\' AND COALESCE(ci.target_warehouse, \'\') <> \'\' ' +
           'AND LOWER(COALESCE(ci.country, \'\')) IN (' + countryAliases.map(() => '?').join(',') + ') ' +
-          'AND NOT EXISTS (SELECT 1 FROM logistics_batches lb WHERE lb.related_ci_id = ci.id)' +
+          '' +
           domesticWarehouseSql +
         ' ORDER BY ci.actual_arrival_date, ci.ci_no',
         domesticParams
