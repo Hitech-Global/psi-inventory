@@ -1651,13 +1651,18 @@ function registerPriceSystemRoutes(app, deps) {
         'SELECT * FROM price_system_fields WHERE scheme_id = ? AND is_active = 1 ORDER BY sort_order, field_name, id',
         [target.id]
       ).rows;
-      const plan = buildPriceSystemFieldCopyPlan({
-        sourceFields,
-        targetFields,
-        sourceScheme: source,
-        targetScheme: target,
-        fieldKeys: requestedKeys
-      });
+      let plan;
+      try {
+        plan = buildPriceSystemFieldCopyPlan({
+          sourceFields,
+          targetFields,
+          sourceScheme: source,
+          targetScheme: target,
+          fieldKeys: requestedKeys
+        });
+      } catch (error) {
+        return res.status(400).json({ error: error.message || '来源方案字段公式无法解析' });
+      }
       if (plan.unknownFieldKeys.length) return res.status(400).json({ error: '来源方案中找不到字段：' + plan.unknownFieldKeys.join('、') });
       if (plan.missingDependencies.length) {
         return res.status(409).json({
@@ -1680,19 +1685,28 @@ function registerPriceSystemRoutes(app, deps) {
       const autoIncluded = new Set(plan.autoIncludedKeys);
       const skippedFields = plan.skippedFields.slice();
       const copiedSourceFields = [];
-      plan.fields.forEach(field => {
+      for (const field of plan.fields) {
         let reason = '';
         if (Number(field.sync_wac || 0) === 1 && targetHasWac) reason = 'wac_field_exists';
         else if (Number(field.sync_quotation || 0) === 1 && targetHasQuotation) reason = 'quotation_field_exists';
         if (!reason) {
           copiedSourceFields.push(field);
-          return;
+          continue;
         }
-        if (autoIncluded.has(String(field.field_key || ''))) {
-          throw new Error('公式依赖字段 ' + String(field.field_name || field.field_key) + ' 与目标方案现有的自动同步字段设置冲突，请先调整目标方案后再复制');
+        const fieldKey = String(field.field_key || '');
+        const isFormulaDependency = plan.fields.some(other => {
+          if (String(other.field_key || '') === fieldKey || String(other.field_type || '') !== 'formula') return false;
+          const expressions = [other.formula].concat(Object.values(parseFormulaRules(other.formula_rules)));
+          return expressions.some(expression => String(expression || '').trim() && getFormulaVariables(expression).includes(fieldKey));
+        });
+        const isSrpDependency = !!(plan.includeSrp && !String(source.srp_source_scheme_id || '').trim() &&
+          [source.srp_formula].concat(Object.values(parseFormulaRules(source.srp_formula_rules)))
+            .some(expression => String(expression || '').trim() && getFormulaVariables(expression).includes(fieldKey)));
+        if (autoIncluded.has(fieldKey) || isFormulaDependency || isSrpDependency) {
+          return res.status(409).json({ error: '公式依赖字段 ' + String(field.field_name || field.field_key) + ' 与目标方案现有的自动同步字段设置冲突，请先调整目标方案后再复制' });
         }
         skippedFields.push({ field_key: field.field_key, reason });
-      });
+      }
 
       const targetSkuRows = query('SELECT sku_code, brand, category FROM skus WHERE brand = ?', [target.brand]).rows;
       if (!targetSkuRows.length) return res.status(400).json({ error: '目标品牌下没有 SKU 主数据' });
@@ -1707,21 +1721,25 @@ function registerPriceSystemRoutes(app, deps) {
         : null;
       const formulaFields = targetFields.concat(copiedRows);
       const formulaOptions = formulaEvaluationOptions(formulaFields);
-      copiedRows.filter(field => field.field_type === 'formula').forEach(field => {
-        const rules = parseFormulaRules(field.formula_rules);
-        const expressions = Object.values(rules).length ? Object.values(rules) : [field.formula];
-        expressions.forEach(expression => {
-          if (!String(expression || '').trim()) return;
-          validateFormula(normalizeFormulaExpression(expression, formulaFields), allowedFormulaVariables(formulaFields, field.field_key), formulaOptions);
+      try {
+        copiedRows.filter(field => field.field_type === 'formula').forEach(field => {
+          const rules = parseFormulaRules(field.formula_rules);
+          const expressions = Object.values(rules).length ? Object.values(rules) : [field.formula];
+          expressions.forEach(expression => {
+            if (!String(expression || '').trim()) return;
+            validateFormula(normalizeFormulaExpression(expression, formulaFields), allowedFormulaVariables(formulaFields, field.field_key), formulaOptions);
+          });
         });
-      });
-      if (copySrp && !String(source.srp_source_scheme_id || '').trim()) {
-        const srpRules = srpSettings && srpSettings.formula_rules || {};
-        const expressions = Object.values(srpRules).length ? Object.values(srpRules) : [source.srp_formula];
-        expressions.forEach(expression => {
-          if (!String(expression || '').trim()) return;
-          validateFormula(normalizeFormulaExpression(expression, formulaFields), allowedFormulaVariables(formulaFields, 'srp'), formulaOptions);
-        });
+        if (copySrp && !String(source.srp_source_scheme_id || '').trim()) {
+          const srpRules = srpSettings && srpSettings.formula_rules || {};
+          const expressions = Object.values(srpRules).length ? Object.values(srpRules) : [source.srp_formula];
+          expressions.forEach(expression => {
+            if (!String(expression || '').trim()) return;
+            validateFormula(normalizeFormulaExpression(expression, formulaFields), allowedFormulaVariables(formulaFields, 'srp'), formulaOptions);
+          });
+        }
+      } catch (error) {
+        return res.status(400).json({ error: error.message || '复制的公式与目标方案字段不匹配' });
       }
 
       const referenceConfigs = copiedRows
@@ -1819,7 +1837,8 @@ function registerPriceSystemRoutes(app, deps) {
         version_no: versionNo
       });
     } catch (e) {
-      res.status(500).json({ error: e.message || '复制费用字段失败' });
+      const status = Number(e && e.statusCode);
+      res.status(status >= 400 && status < 600 ? status : 500).json({ error: e.message || '复制费用字段失败' });
     }
   }));
 
