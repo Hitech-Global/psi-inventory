@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { buildCopiedFieldRows, remapFieldCategorySettings } = require('../price-system-api');
+const { buildCopiedFieldRows, remapFieldCategorySettings, buildPriceSystemFieldCopyPlan } = require('../price-system-api');
 
 test('copies reusable field configuration with new field IDs and target scheme ID', () => {
   const sourceFields = [
@@ -187,4 +187,95 @@ test('filters stale categories from already-copied scheme data using current SKU
 
   assert.deepEqual(settings.applicable_categories, []);
   assert.deepEqual(settings.formula_rules, { '未分类': 'srp*10%' });
+});
+
+
+test('selective field copy automatically includes missing formula dependencies and reuses target fields', () => {
+  const sourceFields = [
+    { field_key: 'commission', field_name: 'Commission', field_type: 'percent', formula: '', formula_rules: '{}', sort_order: 10, is_active: 1 },
+    { field_key: 'shipping_fee', field_name: 'Shipping Fee', field_type: 'amount', formula: '', formula_rules: '{}', sort_order: 20, is_active: 1 },
+    { field_key: 'profit', field_name: 'Profit', field_type: 'formula', formula: 'commission+shipping_fee', formula_rules: '{}', sort_order: 30, is_active: 1 }
+  ];
+  const targetFields = [
+    { field_key: 'commission', field_name: 'Existing Commission', field_type: 'percent', is_active: 1 }
+  ];
+  const plan = buildPriceSystemFieldCopyPlan({
+    sourceFields,
+    targetFields,
+    sourceScheme: {},
+    targetScheme: {},
+    fieldKeys: ['profit']
+  });
+
+  assert.deepEqual(plan.fields.map(field => field.field_key), ['shipping_fee', 'profit']);
+  assert.deepEqual(plan.autoIncludedKeys, ['shipping_fee']);
+  assert.deepEqual(plan.missingDependencies, []);
+  assert.deepEqual(plan.skippedFields, []);
+});
+
+test('selective field copy includes SRP and its formula dependencies when SRP is selected', () => {
+  const sourceFields = [
+    { field_key: 'service_fee', field_name: 'Service Fee', field_type: 'amount', formula: '', formula_rules: '{}', sort_order: 10, is_active: 1 },
+    { field_key: 'platform_fee', field_name: 'Platform Fee', field_type: 'percent', formula: '', formula_rules: '{}', sort_order: 20, is_active: 1 }
+  ];
+  const plan = buildPriceSystemFieldCopyPlan({
+    sourceFields,
+    targetFields: [],
+    sourceScheme: { srp_formula: 'service_fee+platform_fee', srp_formula_rules: '{}' },
+    targetScheme: { srp_formula: '', srp_formula_rules: '{}' },
+    fieldKeys: ['srp']
+  });
+
+  assert.equal(plan.includeSrp, true);
+  assert.deepEqual(plan.fields.map(field => field.field_key), ['service_fee', 'platform_fee']);
+  assert.deepEqual(plan.autoIncludedKeys, ['service_fee', 'platform_fee']);
+  assert.deepEqual(plan.missingDependencies, []);
+});
+
+test('selective field copy reuses an already configured target SRP instead of overwriting it', () => {
+  const plan = buildPriceSystemFieldCopyPlan({
+    sourceFields: [
+      { field_key: 'profit', field_name: 'Profit', field_type: 'formula', formula: 'srp*8%', formula_rules: '{}', is_active: 1 }
+    ],
+    targetFields: [],
+    sourceScheme: { srp_formula: 'landing_cost*1.2', srp_formula_rules: '{}' },
+    targetScheme: { srp_formula: 'existing_formula', srp_formula_rules: '{}' },
+    fieldKeys: ['profit']
+  });
+
+  assert.equal(plan.includeSrp, false);
+  assert.deepEqual(plan.fields.map(field => field.field_key), ['profit']);
+  assert.deepEqual(plan.missingDependencies, []);
+});
+
+test('selective field copy reports missing formula dependencies instead of creating broken formulas', () => {
+  const plan = buildPriceSystemFieldCopyPlan({
+    sourceFields: [
+      { field_key: 'profit', field_name: 'Profit', field_type: 'formula', formula: 'unknown_fee+srp', formula_rules: '{}', is_active: 1 }
+    ],
+    targetFields: [],
+    sourceScheme: {},
+    targetScheme: {},
+    fieldKeys: ['profit']
+  });
+
+  assert.deepEqual(plan.missingDependencies, ['srp', 'unknown_fee']);
+  assert.deepEqual(plan.fields.map(field => field.field_key), ['profit']);
+});
+
+test('selective field copy skips fields whose keys already exist in the target scheme', () => {
+  const plan = buildPriceSystemFieldCopyPlan({
+    sourceFields: [
+      { field_key: 'commission', field_name: 'Commission', field_type: 'percent', is_active: 1 }
+    ],
+    targetFields: [
+      { field_key: 'commission', field_name: 'Commission (existing)', field_type: 'percent', is_active: 1 }
+    ],
+    sourceScheme: {},
+    targetScheme: {},
+    fieldKeys: ['commission']
+  });
+
+  assert.deepEqual(plan.fields, []);
+  assert.deepEqual(plan.skippedFields, [{ field_key: 'commission', reason: 'already_exists' }]);
 });
