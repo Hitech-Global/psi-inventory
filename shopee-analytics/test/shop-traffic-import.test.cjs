@@ -56,6 +56,16 @@ assert(
 // ★ 文件名认出的店名，只是提示 —— 是不是那家店还得人来定。
 assert.equal(parsed.username, 'netacofficialstore', 'the shop is read from the file name');
 
+// ★ 一行是「某天、某个状态」 ——
+//   库里就是这么存的（主键含 order_status），
+//   而一天有三个状态，三行。
+//   ★ 之前写成一天一行，写进去时平台答
+//   「没有哪个唯一约束配得上这个 ON CONFLICT」。
+const statuses = [...new Set(parsed.days.map(day => day.orderStatus))];
+assert.equal(statuses.length, 1, 'one sheet means one status');
+assert.equal(parsed.days[0].orderStatus, 'PAID', 'and it is named');
+assert.equal(parsed.days.length, 3, 'three days in that status');
+
 // ── 覆盖要先说 ──
 // ★ 导入是覆盖那几天的 ——
 //   读者得知道自己盖掉了什么。
@@ -63,7 +73,7 @@ assert.equal(parsed.username, 'netacofficialstore', 'the shop is read from the f
   const written = [];
   const pool = {
     async query(text, params) {
-      if (text.includes('SELECT event_date FROM shopee_shop_bi_daily')) {
+      if (text.includes('FROM shopee_shop_bi_daily') && text.includes('SELECT')) {
         const dates = params[1] || [];
         const existing = dates.filter(date => written.includes(date));
         return { rows: existing.map(date => ({ event_date: date })) };
@@ -75,6 +85,35 @@ assert.equal(parsed.username, 'netacofficialstore', 'the shop is read from the f
       throw new Error(`unexpected statement: ${text.slice(0, 60)}`);
     },
   };
+
+  // ★ 冲突目标是三列 ——
+  //   少了 order_status，平台会答
+  //   「没有哪个唯一约束配得上这个 ON CONFLICT」。
+  const insertText = [];
+  const recorded = [];
+  const recordingPool = {
+    async query(text, params) {
+      if (text.includes('INSERT INTO shopee_shop_bi_daily')) {
+        insertText.push(text);
+        recorded.push(String(params[1]));
+        return { rows: [] };
+      }
+      if (text.includes('FROM shopee_shop_bi_daily') && text.includes('SELECT')) {
+        const dates = params[1] || [];
+        return { rows: dates.filter(d => recorded.includes(d)).map(d => ({ event_date: d })) };
+      }
+      throw new Error(`unexpected statement: ${text.slice(0, 60)}`);
+    },
+  };
+  await writeTrafficReport({
+    pool: recordingPool, shopId: 1326456001,
+    days: [{ eventDate: '2026-11-01', orderStatus: 'PAID', visitors: 10 }],
+  });
+  assert(insertText.length === 1, 'the insert must happen');
+  assert(
+    insertText[0].includes('ON CONFLICT (shop_id, event_date, order_status)'),
+    'the conflict target must be the three columns the key is made of',
+  );
 
   const first2 = await previewTrafficReport({
     pool, shopId: 1326456001, buffer, fileName: 'x.shop-stats.20261101-20261103.xlsx',

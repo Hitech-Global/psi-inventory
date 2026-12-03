@@ -83,47 +83,40 @@ function readTrafficReport(buffer, fileName) {
     throw failure;
   }
 
-  // ★ 把三张表按天合起来 ——
-  //   访客数三张表里都有，取第一张有的；
-  //   销售额要已付款的那张，因为只有那张是真正收到的钱。
+  // ★ 三张表按天各写一行 ——
+  //   表里一行对应一个订单状态（已下单 / 已确认 / 已付款），
+  //   而库里也是这么存的：一行是「某天、某个状态」。
+  //   访客数三张表里是一样的 —— 那是店的事，不跟订单状态走 ——
+  //   所以每行都带上它。
   const byDate = new Map();
   for (const sheet of sheets) {
     for (const day of sheet.days || []) {
-      const key = day.eventDate;
-      if (!key) continue;
-      const existing = byDate.get(key) || { eventDate: key };
-      // 访客与点击：谁有算谁的（三张表里一样，取一份就够）
-      if (existing.visitors === null || existing.visitors === undefined) {
-        if (day.visitors !== null && day.visitors !== undefined) existing.visitors = day.visitors;
-      }
-      if (existing.productClicks === null || existing.productClicks === undefined) {
-        if (day.productClicks !== null && day.productClicks !== undefined) {
-          existing.productClicks = day.productClicks;
-        }
-      }
-      if (existing.orders === null || existing.orders === undefined) {
-        if (day.orders !== null && day.orders !== undefined) existing.orders = day.orders;
-      }
-      // 转化率与客单价：跟销售额同一张表才对得上
-      if (sheet.orderStatus === ORDER_STATUS_FOR_SALES) {
-        existing.sales = day.sales;
-        existing.salesPerOrder = day.salesPerOrder;
-        existing.orderConversionRate = day.orderConversionRate;
-        existing.cancelledOrders = day.cancelledOrders;
-        existing.cancelledSales = day.cancelledSales;
-        existing.returnedOrders = day.returnedOrders;
-        existing.returnedSales = day.returnedSales;
-        existing.buyers = day.buyers;
-        existing.newBuyers = day.newBuyers;
-        existing.existingBuyers = day.existingBuyers;
-        existing.potentialBuyers = day.potentialBuyers;
-        existing.repeatPurchaseRate = day.repeatPurchaseRate;
-      }
+      const key = `${day.eventDate}|${sheet.orderStatus}`;
+      const existing = byDate.get(key) || { eventDate: day.eventDate, orderStatus: sheet.orderStatus };
+      existing.visitors = day.visitors;
+      existing.productClicks = day.productClicks;
+      existing.orders = day.orders;
+      existing.sales = day.sales;
+      existing.salesPerOrder = day.salesPerOrder;
+      existing.orderConversionRate = day.orderConversionRate;
+      existing.cancelledOrders = day.cancelledOrders;
+      existing.cancelledSales = day.cancelledSales;
+      existing.returnedOrders = day.returnedOrders;
+      existing.returnedSales = day.returnedSales;
+      existing.buyers = day.buyers;
+      existing.newBuyers = day.newBuyers;
+      existing.existingBuyers = day.existingBuyers;
+      existing.potentialBuyers = day.potentialBuyers;
+      existing.repeatPurchaseRate = day.repeatPurchaseRate;
       byDate.set(key, existing);
     }
   }
 
-  const days = [...byDate.values()].sort((a, b) => a.eventDate.localeCompare(b.eventDate));
+  const days = [...byDate.values()].sort((a, b) => {
+    const byDateOrder = a.eventDate.localeCompare(b.eventDate);
+    if (byDateOrder) return byDateOrder;
+    return String(a.orderStatus).localeCompare(String(b.orderStatus));
+  });
   return {
     days,
     username: identified.username,
@@ -146,7 +139,7 @@ function readTrafficReport(buffer, fileName) {
 async function existingCoverage({ pool, shopId, dates }) {
   if (!dates.length) return { existing: [], newDates: [] };
   const result = await pool.query(
-    `SELECT event_date FROM shopee_shop_bi_daily
+    `SELECT DISTINCT event_date FROM shopee_shop_bi_daily
      WHERE shop_id=$1 AND event_date = ANY($2::date[])`,
     [shopId, dates],
   );
@@ -178,8 +171,7 @@ async function writeTrafficReport({ pool, shopId, days, orderStatus = ORDER_STAT
         existing_buyers, potential_buyers, repeat_purchase_rate,
         raw_json, synced_at)
        VALUES ($1,$2,$3,$4,$5,NULL,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19::jsonb,now())
-       ON CONFLICT (shop_id, event_date) DO UPDATE SET
-        order_status=EXCLUDED.order_status,
+       ON CONFLICT (shop_id, event_date, order_status) DO UPDATE SET
         sales=COALESCE(EXCLUDED.sales, shopee_shop_bi_daily.sales),
         orders=COALESCE(EXCLUDED.orders, shopee_shop_bi_daily.orders),
         product_clicks=COALESCE(EXCLUDED.product_clicks, shopee_shop_bi_daily.product_clicks),
@@ -200,7 +192,10 @@ async function writeTrafficReport({ pool, shopId, days, orderStatus = ORDER_STAT
       [
         shopId,
         day.eventDate,
-        orderStatus,
+        // ★ 每行用它自己那个状态 ——
+        //   表里一行是「某天、某个状态」，
+        //   库里也是这么存的。
+        day.orderStatus || orderStatus,
         day.sales ?? null,
         day.orders ?? null,
         day.productClicks ?? null,
@@ -229,14 +224,18 @@ async function writeTrafficReport({ pool, shopId, days, orderStatus = ORDER_STAT
  */
 async function previewTrafficReport({ pool, shopId, buffer, fileName }) {
   const parsed = readTrafficReport(buffer, fileName);
-  const dates = parsed.days.map(day => day.eventDate).filter(Boolean);
+  // ★ 天数按**日子**算，不是按行 ——
+  //   一天有三种状态，三行，但那是一天。
+  const dates = [...new Set(parsed.days.map(day => day.eventDate).filter(Boolean))].sort();
   const coverage = await existingCoverage({ pool, shopId, dates });
 
-  // 这份报表里有多少天带访客数 —— 没有访客数的报表是导错了。
-  const withVisitors = parsed.days.filter(day =>
-    day.visitors !== null && day.visitors !== undefined).length;
-  const withClicks = parsed.days.filter(day =>
-    day.productClicks !== null && day.productClicks !== undefined).length;
+  // ★ 这份报表里有多少天带访客数 —— 没有访客数的报表是导错了。
+  //   也按日子算。
+  const daysWith = field => [...new Set(parsed.days
+    .filter(day => day[field] !== null && day[field] !== undefined)
+    .map(day => day.eventDate))].length;
+  const withVisitors = daysWith('visitors');
+  const withClicks = daysWith('productClicks');
 
   return {
     shopId,
@@ -256,7 +255,12 @@ async function previewTrafficReport({ pool, shopId, buffer, fileName }) {
     willAdd: coverage.newDates,
     // ★ 访客数一个都没有 → 这不是访客报表，导错了。
     looksLikeTraffic: withVisitors > 0 || withClicks > 0,
-    sample: parsed.days.slice(0, 5),
+    // ★ 样例取一个日子的一份 ——
+    //   三个状态各有各的销售额，
+    //   给读者看已付款的那份（真正收到的钱）。
+    sample: parsed.days
+      .filter(day => (day.orderStatus || ORDER_STATUS_FOR_SALES) === ORDER_STATUS_FOR_SALES)
+      .slice(0, 5),
     days: parsed.days,
   };
 }
