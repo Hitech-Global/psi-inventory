@@ -951,6 +951,21 @@ function fieldText(v,f){
  if(valueType==='amount')return (f.unit?esc(f.unit):currency())+' '+n;
  return f.unit?n+' '+esc(f.unit):n;
 }
+window.psOpenColumnFieldSettings=function(event){
+ if(!event)return;
+ const target=event.target&&event.target.closest?event.target.closest('[data-ps-field-settings]'):null;
+ if(!target)return;
+ if(event.type==='keydown'){
+  if(event.key!=='Enter'&&event.key!==' ')return;
+  event.preventDefault();
+ }
+ event.stopPropagation();
+ const fieldId=String(target.getAttribute('data-ps-field-settings')||'').trim();
+ if(!fieldId||!allowDiscardDirty())return;
+ const field=state.fields.find(item=>String(item.id)===fieldId);
+ if(!field)return;
+ window.psOpenFieldEditor(field.id);
+};
 var _psTableSort=new WeakMap();
 function psSortValueAttr(value){return ' data-sort-value="'+esc(value==null?'':value)+'"';}
 function psSortCellValue(td){
@@ -1016,7 +1031,8 @@ function initPriceSystemTableSort(container){
   const indicator=document.createElement('span');
   indicator.className='ps-sort-indicator';
   indicator.textContent='↕';
-  indicator.style.cssText='margin-left:4px;font-size:10px;color:#a0a7b0;vertical-align:1px;user-select:none';
+  indicator.style.cssText='margin-left:4px;font-size:10px;color:#a0a7b0;vertical-align:1px;user-select:none;cursor:pointer';
+  indicator.title=tr('sortHint');
   const fxSub=th.querySelector('.ps-fx-unit');
   if(fxSub)th.insertBefore(indicator,fxSub);
   else th.appendChild(indicator);
@@ -1123,7 +1139,9 @@ function main(){
    const fxLabel=fx?formulaExchangeRateLabel(fx):'';
    const fxSub=fx&&fxLabel?'<span class="ps-unit ps-fx-unit" title="'+esc(fxLabel)+'" style="display:block;font-size:10px;color:#969da7;font-weight:400;line-height:1.25;margin-top:3px;max-width:180px;white-space:normal;overflow-wrap:anywhere;margin-left:auto;margin-right:auto">'+esc(fxLabel)+'</span>':'';
    const unitSub=Number(f.sync_quotation||0)===1?'<span class="ps-unit">'+tr('quoteCurrency')+'</span>':(f.display_format==='percent'?'<span class="ps-unit">%</span>':(f.field_type==='reference'&&f.reference_value_type==='percent'?'<span class="ps-unit">%</span>':((f.display_format==='amount'||(f.display_format!=='number'&&f.display_format!=='percent'&&(f.unit||f.field_type==='amount')))?'<span class="ps-unit">'+esc(f.unit||scheme.currency||'')+'</span>':'')));
-   return '<th title="'+esc(f.formula||'')+'">'+esc(f.field_name)+(fxSub||unitSub)+'</th>';
+   const fieldSettingsTitle=tr('edit')+' · '+f.field_name;
+   const fieldHeader='<span class="ps-column-field-settings" role="button" tabindex="0" data-ps-field-settings="'+esc(f.id)+'" onclick="psOpenColumnFieldSettings(event)" onkeydown="psOpenColumnFieldSettings(event)" title="'+esc(fieldSettingsTitle)+'" style="cursor:pointer;text-decoration:underline;text-decoration-style:dotted;text-decoration-color:#b9c2ce;text-underline-offset:4px">'+esc(f.field_name)+'</span>';
+   return '<th title="'+esc(f.formula||'')+'">'+fieldHeader+(fxSub||unitSub)+'</th>';
   }).join('');
   const rows=state.rows.map(r=>{
    const cells=visibleFields.map(f=>{
