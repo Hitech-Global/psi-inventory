@@ -870,6 +870,7 @@ function styles(){
  '.ps-field-copy{display:flex;flex-direction:column;gap:12px;color:#20242b;font-size:13px;line-height:1.5}.ps-field-copy-source{display:flex;align-items:center;gap:12px}.ps-field-copy-source label{flex:0 0 auto;color:#657080;font-size:12px;font-weight:600}.ps-field-copy-source select{flex:1;min-width:0;height:38px;padding:0 10px;border:1px solid #dfe3e9;border-radius:8px;background:#fff;color:#303743;font:inherit}.ps-field-copy-help{padding:10px 12px;border:1px solid #e5e9ef;border-radius:8px;background:#f8fafc;color:#737e8c;font-size:11px;line-height:1.6}.ps-field-copy-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#7a8492;font-size:11px}.ps-field-copy-toolbar button{height:29px;padding:0 9px;border:1px solid #dfe3e9;border-radius:7px;background:#fff;color:#3f4854;font:inherit;cursor:pointer}.ps-field-copy-list{display:flex;flex-direction:column;gap:7px;max-height:46vh;overflow:auto;padding:1px}.ps-field-copy-row{display:grid;grid-template-columns:18px minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px 12px;border:1px solid #e8eaef;border-radius:9px;background:#fff;cursor:pointer}.ps-field-copy-row:hover{border-color:#d5dce6;background:#fcfdff}.ps-field-copy-row>input{margin:0;accent-color:#0071e3}.ps-field-copy-main{min-width:0}.ps-field-copy-top{display:flex;align-items:center;justify-content:space-between;gap:10px}.ps-field-copy-name{font-size:12px;font-weight:650;color:#252a33}.ps-field-copy-key{display:block;margin-top:2px;color:#8a919c;font:10px ui-monospace,SFMono-Regular,Menlo,monospace}.ps-field-copy-meta{margin-top:5px;color:#858d98;font-size:10px}.ps-field-copy-badges{display:flex;align-items:center;justify-content:flex-end;gap:5px;flex-wrap:wrap}.ps-field-copy-badge{display:inline-flex;align-items:center;min-height:20px;padding:2px 7px;border-radius:999px;background:#f1f3f5;color:#626b78;font-size:10px;font-weight:600;white-space:nowrap}.ps-field-copy-badge.type-amount{background:#edf4ff;color:#3769a8}.ps-field-copy-badge.type-percent{background:#f3efff;color:#7554a5}.ps-field-copy-badge.type-formula{background:#f1f2f4;color:#5e6672}.ps-field-copy-badge.type-reference{background:#edf4ff;color:#2769b2}.ps-field-copy-badge.is-wac{background:#edf7f0;color:#267344}.ps-field-copy-badge.is-quote{background:#eef5ff;color:#3569a5}.ps-field-copy-badge.is-system{background:#fff5e7;color:#946200}.ps-field-copy-badge.is-existing{background:#fff5e7;color:#946200}.ps-field-copy-empty{padding:28px 14px;border:1px dashed #dfe3e9;border-radius:9px;text-align:center;color:#858d98;background:#fafbfc}',
 
  '.ps-field-list{display:flex;flex-direction:column;gap:8px}',
+ '.ps-fields-section{margin-top:15px}.ps-fields-section:first-of-type{margin-top:0}.ps-fields-section-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin:0 1px 8px}.ps-fields-section-heading strong{color:#3f4752;font-size:12px;font-weight:700}.ps-fields-section-heading span{color:#8a929d;font-size:11px;line-height:1.45;text-align:right}.ps-system-column-row{background:#fbfcfe}.ps-system-column-mark{cursor:default!important;color:#8a929d;font-size:15px!important}.ps-system-column-row .ps-field-key{color:#9299a4}',
  '.ps-field-row{display:grid;grid-template-columns:34px minmax(0,1fr) auto;align-items:center;gap:12px;padding:12px 13px;border:1px solid #e8eaef;border-radius:11px;background:#fff;transition:border-color .15s,background .15s,box-shadow .15s}',
  '.ps-field-row:hover{border-color:#d8dce3;background:#fcfcfd}.ps-field-row.is-dragging{opacity:.45}.ps-field-row.is-drag-over{border-color:#0071e3;background:#f3f8ff;box-shadow:inset 0 0 0 1px rgba(0,113,227,.12)}',
  '.ps-drag-handle{display:flex;align-items:center;justify-content:center;width:30px;height:36px;border:0;border-radius:7px;background:transparent;color:#a1a7b0;font-size:21px;line-height:1;cursor:grab;touch-action:none}.ps-drag-handle:hover{background:#f0f2f5;color:#626b78}.ps-drag-handle:active{cursor:grabbing}',
@@ -1440,7 +1441,13 @@ window.psSaveScheme=async function(){
 window.psOpenFieldsModal=function(){
  if(!state.scheme||!allowDiscardDirty())return;
  const hiddenFieldIds=psGetHiddenFieldIds(state.schemeId,state.fields);
- const rows=state.fields.map(f=>{
+ const systemRows=PS_SYSTEM_COLUMNS.map(column=>{
+  const id=column.key,visible=!hiddenFieldIds.has(id),name=psSystemColumnLabel(column);
+  const visibility='<label class="ps-field-visibility" title="'+esc(tr(visible?'hideField':'showField'))+'"><input type="checkbox" class="ps-field-visibility-input" data-field-id="'+esc(id)+'" '+(visible?'checked':'')+' '+(state.orderSaving?'disabled':'')+' onchange="psSetFieldVisibility(\''+esc(id)+'\',this.checked)" aria-label="'+esc(tr(visible?'hideField':'showField'))+'"><span class="ps-field-visibility-slider"></span></label>';
+  const meta=column.key==='__sales_period'?psSalesPeriodRangeLabel(psGetSalesPeriodRange()):(column.key==='__stock_qty'?tr('daysSinceInboundHeader'):tr('systemColumnsHint'));
+  return '<div class="ps-field-row ps-system-column-row'+(visible?'':' is-hidden')+'" data-field-id="'+esc(id)+'"><span class="ps-drag-handle ps-system-column-mark" aria-hidden="true">⌘</span><div class="ps-field-main"><div class="ps-field-top"><div><div class="ps-field-name">'+esc(name)+'</div><code class="ps-field-key">'+esc(id)+'</code></div><div class="ps-field-badges"><span class="ps-field-badge is-system">'+tr('systemField')+'</span></div></div><div class="ps-field-meta">'+esc(meta)+'</div></div><div class="ps-field-actions">'+visibility+'</div></div>';
+ }).join('');
+ const feeRows=state.fields.map(f=>{
   const typeKey=f.field_type==='reference'?'referenceType':(f.field_type==='amount'?'amount':(f.field_type==='percent'?'percent':(f.field_type==='formula'?'calc':'number')));
   const typeClass=f.field_type==='reference'?'type-reference':(f.field_type==='amount'?'type-amount':(f.field_type==='percent'?'type-percent':(f.field_type==='formula'?'type-formula':'')));
   const ruleCategories=f.field_type==='formula'&&f.formula_rules?Object.keys(typeof f.formula_rules==='string'?JSON.parse(f.formula_rules||'{}'):f.formula_rules||{}):[];
@@ -1453,13 +1460,12 @@ window.psOpenFieldsModal=function(){
   const visibility='<label class="ps-field-visibility" title="'+tr(visible?'hideField':'showField')+'"><input type="checkbox" class="ps-field-visibility-input" data-field-id="'+esc(f.id)+'" '+(visible?'checked':'')+' '+(state.orderSaving?'disabled':'')+' onchange="psSetFieldVisibility(\''+esc(f.id)+'\',this.checked)" aria-label="'+esc(tr(visible?'hideField':'showField'))+'"><span class="ps-field-visibility-slider"></span></label>';
   return '<div class="ps-field-row'+hiddenClass+'" data-field-id="'+esc(f.id)+'" ondragover="psFieldDragOver(event,this)" ondragleave="psFieldDragLeave(event,this)" ondrop="psFieldDrop(event,this)"><button type="button" class="ps-drag-handle" draggable="'+(state.orderSaving?'false':'true')+'" title="'+tr('fieldOrderHint')+'" aria-label="'+tr('fieldOrderHint')+'" ondragstart="psFieldDragStart(event,\''+esc(f.id)+'\')" ondragend="psFieldDragEnd(event)">⠿</button><div class="ps-field-main"><div class="ps-field-top"><div><div class="ps-field-name">'+esc(priceFieldDisplayName(f))+'</div><code class="ps-field-key">'+esc(f.field_key)+'</code></div><div class="ps-field-badges">'+badges+'</div></div><div class="ps-field-meta">'+categoryTags+'</div></div><div class="ps-field-actions">'+visibility+'<button type="button" class="ps-field-action" onclick="psOpenFieldEditor(\''+esc(f.id)+'\')">'+tr('edit')+'</button>'+remove+'</div></div>';
  }).join('');
- const list=rows||'<div class="ps-fields-empty">'+tr('noFields')+'</div>';
- const visibleCount=state.fields.length-hiddenFieldIds.size;
- const countText=tr('fieldVisibilityCount').replace('{visible}',String(visibleCount)).replace('{total}',String(state.fields.length));
+ const visibleCount=state.fields.length+PS_SYSTEM_COLUMNS.length-hiddenFieldIds.size;
+ const countText=tr('fieldVisibilityCount').replace('{visible}',String(visibleCount)).replace('{total}',String(state.fields.length+PS_SYSTEM_COLUMNS.length));
  const freezeValue=psCurrentFreezeFieldKey();
  const freezeOptions=psFreezeColumnOptions().map(option=>'<option value="'+esc(option.key)+'" '+(option.key===freezeValue?'selected':'')+' '+(option.hidden?'disabled':'')+'>'+esc(option.label)+'</option>').join('');
  const freezeControl='<label class="ps-freeze-control" title="'+esc(tr('freezeHint'))+'"><span>'+tr('freezeTo')+'</span><select id="ps-freeze-field" class="ps-freeze-select" onchange="psSetFreezeField(this.value)" '+(state.freezeSaving?'disabled':'')+'>'+freezeOptions+'</select></label>';
- const body='<div class="ps-fields-manager"><div class="ps-fields-toolbar"><div><div class="ps-fields-title">'+tr('fieldOrderTitle')+'</div><div class="ps-fields-hint">'+(state.orderSaving?tr('savingOrder'):tr('fieldOrderHint'))+'</div></div><div class="ps-fields-toolbar-actions">'+freezeControl+'<span class="ps-fields-count" id="ps-fields-count">'+countText+'</span><button type="button" class="ps-fields-show-all" id="ps-fields-show-all" onclick="psShowAllFields()" '+(hiddenFieldIds.size&&!state.orderSaving?'':'disabled')+'>'+tr('showAllFields')+'</button><button type="button" class="ps-fields-copy" onclick="psOpenFieldCopyModal()" '+(state.schemes.some(item=>String(item.id)!==String(state.schemeId))&&!state.orderSaving?'':'disabled')+'>'+tr('copyFields')+'</button><button type="button" class="ps-fields-add" onclick="psOpenFieldEditor()" '+(state.orderSaving?'disabled':'')+'>＋ '+tr('add')+'</button></div></div><div class="ps-field-list">'+list+'</div><div class="ps-fields-footnote">'+tr('fieldVisibilityHint')+'</div></div>';
+ const body='<div class="ps-fields-manager"><div class="ps-fields-toolbar"><div><div class="ps-fields-title">'+tr('fieldOrderTitle')+'</div><div class="ps-fields-hint">'+(state.orderSaving?tr('savingOrder'):tr('fieldOrderHint'))+'</div></div><div class="ps-fields-toolbar-actions">'+freezeControl+'<span class="ps-fields-count" id="ps-fields-count">'+countText+'</span><button type="button" class="ps-fields-show-all" id="ps-fields-show-all" onclick="psShowAllFields()" '+(hiddenFieldIds.size&&!state.orderSaving?'':'disabled')+'>'+tr('showAllFields')+'</button><button type="button" class="ps-fields-copy" onclick="psOpenFieldCopyModal()" '+(state.schemes.some(item=>String(item.id)!==String(state.schemeId))&&!state.orderSaving?'':'disabled')+'>'+tr('copyFields')+'</button><button type="button" class="ps-fields-add" onclick="psOpenFieldEditor()" '+(state.orderSaving?'disabled':'')+'>＋ '+tr('add')+'</button></div></div><div class="ps-fields-section"><div class="ps-fields-section-heading"><strong>'+tr('systemColumns')+'</strong><span>'+tr('systemColumnsHint')+'</span></div><div class="ps-field-list">'+systemRows+'</div></div><div class="ps-fields-section"><div class="ps-fields-section-heading"><strong>'+tr('feeFields')+'</strong></div><div class="ps-field-list">'+(feeRows||'<div class="ps-fields-empty">'+tr('noFields')+'</div>')+'</div></div><div class="ps-fields-footnote">'+tr('fieldVisibilityHint')+'</div></div>';
  const footer='<button type="button" class="ps-field-modal-btn" onclick="closeModal()">'+tr('close')+'</button>';
  state.modalLanguageRenderer=function(){window.psOpenFieldsModal();};
  openModal(tr('fields'),body,footer,'modal-lg');
@@ -1637,8 +1643,10 @@ window.psConfirmCopyFields=async function(){
   }
 };
 window.psSetFieldVisibility=function(id,visible){
- const field=state.fields.find(item=>String(item.id)===String(id));
- if(!field||!state.schemeId)return;
+ const key=String(id||'');
+ const field=state.fields.find(item=>String(item.id)===key);
+ const systemColumn=PS_SYSTEM_COLUMNS.find(item=>item.key===key);
+ if((!field&&!systemColumn)||!state.schemeId)return;
  const hidden=psGetHiddenFieldIds(state.schemeId,state.fields);
  if(visible)hidden.delete(String(id));else hidden.add(String(id));
  psSaveHiddenFieldIds(state.schemeId,Array.from(hidden));
@@ -2405,26 +2413,54 @@ window.psHandleImport=async function(input){
 window.psExportExcel=async function(){
  if(!allowDiscardDirty())return;if(typeof XLSX==='undefined'||!state.rows.length||!state.scheme)return;
  await psRefreshSalesPeriodMetrics(state.schemeId,psGetSalesPeriodRange());
+ const visibleSystemColumns=psGetVisibleSystemColumns();
  const visibleFields=psGetVisibleFields(state.fields);
  const exportFields=visibleFields.filter(f=>f.field_key!=='srp');
  const includeSrp=visibleFields.some(f=>f.field_key==='srp');
  const rangeLabel=psSalesPeriodRangeLabel(psGetSalesPeriodRange());
- const headers=[tr('category'),'SKU',tr('salesPeriod')+' ('+rangeLabel+')',tr('salesContribution'),forecastAverageLabel(),tr('stock'),tr('daysSinceInboundHeader'),tr('availableTurnover'),tr('projectedWac')].concat(exportFields.map(f=>f.field_name+' ['+f.field_key+']'),includeSrp?[tr('srp')]:[]);
+ const systemExportColumns=visibleSystemColumns.flatMap(column=>{
+  switch(column.key){
+   case '__category':return [{key:'category',label:tr('category')}];
+   case '__sku':return [{key:'sku',label:tr('sku')}];
+   case '__sales_period':return [{key:'sales_period',label:tr('salesPeriod')+' ('+rangeLabel+')'}];
+   case '__sales_contribution':return [{key:'sales_contribution',label:tr('salesContribution')}];
+   case '__forecast_avg_sales':return [{key:'forecast_avg_sales',label:forecastAverageLabel()}];
+   case '__stock_qty':return [{key:'stock_qty',label:tr('stock')},{key:'days_since_last_inbound',label:tr('daysSinceInboundHeader')}];
+   case '__available_turnover':return [{key:'available_turnover',label:tr('availableTurnover')}];
+   case '__projected_wac':return [{key:'projected_wac',label:tr('projectedWac')}];
+   default:return [];
+  }
+ });
+ const headers=systemExportColumns.map(column=>column.label).concat(exportFields.map(f=>f.field_name+' ['+f.field_key+']'),includeSrp?[tr('srp')]:[]);
  const rows=state.rows.map(r=>{
   const metric=psSalesPeriodMetricForRow(r);
   const contribution=metric&&metric.contribution!=null?(metric.direction==='down'?'↓ ':'↑ ')+Number(metric.contribution).toFixed(1)+'%':'';
-  return [r.category||'',r.sku_code,state.salesPeriodAvailable?(metric?Number(metric.current)||0:0):'',contribution,r.forecast_avg_sales==null?'':Math.round(Number(r.forecast_avg_sales)||0),Number(r.stock_qty||0),r.days_since_last_inbound==null?'':Number(r.days_since_last_inbound),r.available_turnover==null?'':Number(r.available_turnover),r.projected_wac==null?'':Number(r.projected_wac)]
-   .concat(exportFields.map(f=>r.values?r.values[f.field_key]:null),includeSrp?[r.srp==null?'':r.srp]:[]);
+  const systemValues=systemExportColumns.map(column=>{
+   switch(column.key){
+    case 'category':return r.category||'';
+    case 'sku':return r.sku_code;
+    case 'sales_period':return state.salesPeriodAvailable?(metric?Number(metric.current)||0:0):'';
+    case 'sales_contribution':return contribution;
+    case 'forecast_avg_sales':return r.forecast_avg_sales==null?'':Math.round(Number(r.forecast_avg_sales)||0);
+    case 'stock_qty':return Number(r.stock_qty||0);
+    case 'days_since_last_inbound':return r.days_since_last_inbound==null?'':Number(r.days_since_last_inbound);
+    case 'available_turnover':return r.available_turnover==null?'':Number(r.available_turnover);
+    case 'projected_wac':return r.projected_wac==null?'':Number(r.projected_wac);
+    default:return '';
+   }
+  });
+  return systemValues.concat(exportFields.map(f=>r.values?r.values[f.field_key]:null),includeSrp?[r.srp==null?'':r.srp]:[]);
  });
  const sh=XLSX.utils.aoa_to_sheet([headers].concat(rows));
  exportFields.forEach((f,index)=>{
+  const columnIndex=systemExportColumns.length+index;
   if(f.display_format==='percent'&&f.field_type==='formula'){
-   for(let rowIndex=1;rowIndex<=rows.length;rowIndex++){const cell=sh[XLSX.utils.encode_cell({r:rowIndex,c:9+index})];if(cell)cell.z='0.00%';}
+   for(let rowIndex=1;rowIndex<=rows.length;rowIndex++){const cell=sh[XLSX.utils.encode_cell({r:rowIndex,c:columnIndex})];if(cell)cell.z='0.00%';}
   }else if(f.display_format==='percent'||(f.display_format==='auto'&&f.field_type==='percent')){
-   for(let rowIndex=1;rowIndex<=rows.length;rowIndex++){const cell=sh[XLSX.utils.encode_cell({r:rowIndex,c:9+index})];if(cell)cell.z='0.00"%"';}
+   for(let rowIndex=1;rowIndex<=rows.length;rowIndex++){const cell=sh[XLSX.utils.encode_cell({r:rowIndex,c:columnIndex})];if(cell)cell.z='0.00"%"';}
   }
  });
- sh['!cols']=headers.map((h,i)=>({wch:i===1?28:(i<4?18:18)}));
+ sh['!cols']=headers.map((h,i)=>({wch:i===1?28:18}));
  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,sh,'Price System');
  const name=['Price',state.scheme.country,state.scheme.brand,state.scheme.platform].join('_').replace(/[\\/:*?"<>|]/g,'_');
  XLSX.writeFile(wb,name+'.xlsx');if(typeof showToast==='function')showToast(tr('exportDone'),'success');
