@@ -259,6 +259,7 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
   const LOCAL_ASSETS = [
     '/styles.css', '/i18n-v1.js', '/currency-format-v1.js',
     '/shopee-metric-labels.js', '/app.js', '/ad-group-import-async.js',
+    '/shop-traffic-import-ui.js',
     '/funnel-ui-v1.js', '/shop-health-ui-v1.js', '/shop-connections-ui-v1.js',
     '/platform-connections-ui-v1.js', '/tiktok-ui-v1.js',
   ];

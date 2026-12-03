@@ -2785,6 +2785,12 @@ const openImportDialog = () => {
   document.getElementById('adGroupFile')?.focus();
 };
 $('#openStatusImportBtn')?.addEventListener('click', openImportDialog);
+// ★ 访客数据的导入 ——
+//   平台的接口取不到它（实测过两个应用类别），
+//   所以只能从卖家中心的导出进来。
+$('#openShopTrafficImportBtn')?.addEventListener('click', () => {
+  window.ShopeeTrafficImport?.open(state.shops);
+});
 $$('.ads-type-tab').forEach(button => {
   button.addEventListener('click', () => switchAdsType(button.dataset.adsType));
 });

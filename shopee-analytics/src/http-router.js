@@ -14,6 +14,11 @@ const {
   biIsImported,
 } = require('./metric-sources');
 const {
+  previewTrafficReport,
+  writeTrafficReport,
+  readTrafficReport,
+} = require('./shop-traffic-import');
+const {
   BACKEND_APPLICATIONS,
   ROLE_TO_BACKEND,
   backendNameForRole,
@@ -2602,6 +2607,91 @@ function createShopeeAnalyticsRouter({
       const saved = await adPromotionRepository.saveWithItems(row, items);
       res.status(201).json({ ok: true, ...saved, itemCount: items.length, dataQualityStatus: row.dataQualityStatus, qualityFlags: row.qualityFlags });
     } catch (error) { next(error); }
+  });
+
+  /**
+   * 把卖家中心导出的访客数据读进来。
+   *
+   * ★ 平台的开放接口取不到访客数据 ——
+   *   实测过两个应用类别（2026-12-03）：
+   *   后台的 Marketing 类答「这个应用类别没有这个接口的权限」，
+   *   ERP System 类答 404（这个接口的适用范围是巴西，
+   *   我们的店在印尼与马来西亚）。
+   *   而那个本该给店铺营业额与访客的端点，平台上压根不存在。
+   *   → 访客数据只存在于卖家中心的导出里，那就从那里读。
+   *
+   * ★ 导入是**覆盖**那几天的 ——
+   *   盖掉的是上一次导进来的数，
+   *   所以先预览，把「哪几天会变、哪几天是新的」摆出来，
+   *   他确认了才写。
+   */
+  router.post('/shop-traffic/import', express.raw({
+    type: [
+      'text/csv',
+      'application/csv',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'application/octet-stream',
+    ],
+    limit: '16mb',
+  }), async (req, res, next) => {
+    try {
+      if (!req.body || !Buffer.isBuffer(req.body) || !req.body.length) {
+        throw scopeError('REPORT_REQUIRED', '要上传卖家中心导出的店铺数据报表', 400);
+      }
+      if (req.query.target_shop_id === undefined || req.query.target_shop_id === '') {
+        throw scopeError('TARGET_SHOP_REQUIRED', '要先选导入到哪个店铺', 400);
+      }
+      const targetShopId = positiveInt(req.query.target_shop_id, 'target_shop_id');
+      assertShopAccess(req, targetShopId);
+      const filename = String(req.query.filename || req.headers['x-filename'] || 'shop-stats.xlsx');
+
+      // ★ 读不出东西的文件要说清楚，不能安静地返回「零天」。
+      let parsed;
+      try {
+        parsed = readTrafficReport(req.body, filename);
+      } catch (error) {
+        if (error.code === 'REPORT_NOT_READABLE' || error.code === 'REPORT_HAS_NO_TRAFFIC_SHEET') {
+          throw scopeError(error.code, error.message, 422);
+        }
+        throw error;
+      }
+
+      const preview = await previewTrafficReport({
+        pool, shopId: targetShopId, buffer: req.body, fileName: filename,
+      });
+
+      // ★ 一份访客都没有的报表 —— 多半是导错了表。
+      if (!preview.looksLikeTraffic) {
+        throw scopeError(
+          'REPORT_HAS_NO_TRAFFIC',
+          '这份报表里没有访客数与商品点击 —— 访客数据在卖家中心的「店铺数据（Shop Statistics）」报表里，'
+          + '不是广告报表',
+          422,
+        );
+      }
+
+      const persist = req.query.confirm === 'YES';
+      if (!persist) {
+        res.json({ ok: true, persisted: false, targetShopId, ...preview });
+        return;
+      }
+
+      const written = await writeTrafficReport({
+        pool, shopId: targetShopId, days: preview.days,
+      });
+      res.json({
+        ok: true,
+        persisted: true,
+        targetShopId,
+        writtenDays: written.length,
+        written: written.slice(0, 40),
+        firstDate: preview.firstDate,
+        lastDate: preview.lastDate,
+        willOverwrite: preview.willOverwrite,
+      });
+    } catch (error) {
+      next(error);
+    }
   });
 
   router.post('/ad-groups/import', express.raw({ type: ['text/csv', 'application/csv', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'], limit: '16mb' }), async (req, res, next) => {
