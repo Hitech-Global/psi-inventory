@@ -80,4 +80,24 @@ assert(
 
 assert(styles.includes('#platformRedirectNote'), 'the note must be styled');
 
+// ── 每个应用登记的域名，页面上记的那份要跟后台一致 ──
+// ★ Ads 原来登记的是 auth.hitechanalysis.top ——
+//   那是旧架构时代的回调地址，那套服务已经停用
+//   （/oauth/shopee/callback 答 OAUTH_DISABLED）。
+//   2026-12-03 改成 analytics，与它的业务地址和其余应用一致。
+// ★ 页面上这份表要是跟后台不一致，
+//   就会把读者指到错的域名上去。
+const domains = ui.match(/const BACKEND_REDIRECT_DOMAINS = \{([\s\S]*?)\n\};/);
+assert(domains, 'the domains each application declared must be on file');
+assert(
+  !/ADS:\s*'auth\.hitechanalysis\.top'/.test(domains[1]),
+  'the advertising application declared analytics after all — '
+    + 'auth was the callback of the service that has been switched off',
+);
+assert(
+  /ADS:\s*'analytics\.hitechanalysis\.top'/.test(domains[1]),
+  'the advertising application must point at analytics',
+);
+
 console.log('The redirect domain is checked before the reader is sent: ok');
+

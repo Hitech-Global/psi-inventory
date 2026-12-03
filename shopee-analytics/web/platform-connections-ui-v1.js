@@ -108,7 +108,10 @@ const APPLICATION_DISPLAY_NAMES = {
  * *   所以有的应用认，有的不认。
  */
 const BACKEND_REDIRECT_DOMAINS = {
-  ADS: 'auth.hitechanalysis.top',
+  // ★ Ads 原来登记的是 auth.hitechanalysis.top ——
+  //   那是旧架构时代的回调地址，那套服务已经停用。
+  //   2026-12-03 改成 analytics，与它的业务地址和其余应用一致。
+  ADS: 'analytics.hitechanalysis.top',
   MARKETING: 'analytics.hitechanalysis.top',
   STORE_OPS_BRAIN: 'analytics.hitechanalysis.top',
   VIDEO: 'analytics.hitechanalysis.top',
