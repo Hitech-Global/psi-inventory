@@ -801,10 +801,27 @@ function createShopeeAnalyticsRouter({
       }
       const result = await appOAuthService.completeAuthorization({ state: stateValue, code, providerError });
       res.setHeader('Set-Cookie', clearAppStateCookie());
-      res.json({ ok: true, role: result.role, shopId: result.shopId, shopIds: result.shopIds });
+      // ★ 跳回页面，而不是把一段 JSON 摆在那里 ——
+      //   读者是从系统里点「连接」过来的，
+      //   授权完最该看见的是自己回到了哪里、连上了几家店。
+      //   别的三个回调（ERP / Brand Portal / 视频直播）都是这么做的，
+      //   只有这一个返回 JSON，于是它成了唯一一个
+      //   「授权完了但读者不知道自己在哪」的入口。
+      const connected = (result.shopIds || [result.shopId]).length;
+      const params = new URLSearchParams({
+        app: String(result.role || '').toLowerCase(),
+        app_connected: '1',
+        shop_id: String(result.shopId),
+        shops: String(connected),
+        // ★ 回到「平台接入」那个面板 ——
+        //   授权就是从那里发起的，回调后理应回到那里，
+        //   读者一眼就能看见刚连上的那一个显示「已连接」。
+        panel: 'connections',
+      });
+      res.redirect(302, `/?${params.toString()}`);
     } catch (error) {
       res.setHeader('Set-Cookie', clearAppStateCookie());
-      next(error);
+      respondWithOAuthOutcome(res, error, '应用授权');
     }
   });
 

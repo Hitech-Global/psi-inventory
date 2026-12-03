@@ -2498,6 +2498,17 @@ function restoreLocaleUiState() {
   return true;
 }
 
+// 各应用在界面上叫什么 —— 授权回调用它说「谁连上了」，
+// 与「平台接入」页上的名字保持一致，免得两处叫法不一样。
+const APPLICATION_DISPLAY_NAMES = {
+  MARKETING: '营销与流量',
+  VIDEO: '视频与直播',
+  ONLINE: '短视频',
+  STORE_OPS_BRAIN: '运营大脑',
+  ORDER_ANALYSIS: '订单分析',
+  ADS: '广告投放',
+};
+
 /**
  * 展示 OAuth 回调结果。
  *
@@ -2519,6 +2530,15 @@ function showOauthCallbackNotice() {
   }
   if (params.get('brand_portal') === 'connected') {
     notices.push({ tone: 'good', text: 'Brand Portal 已连接' });
+  }
+  // ★ 应用授权（营销与流量 / 视频与直播 / 短视频 / 运营大脑 / 订单分析）——
+  //   照应用的名字说，读者才知道自己刚连上了哪一个。
+  if (params.get('app_connected')) {
+    const role = String(params.get('app') || '').toUpperCase();
+    const label = APPLICATION_DISPLAY_NAMES[role] || role || '应用';
+    notices.push({ tone: 'good', text: `${label} 已连接` });
+    const shops = params.get('shops');
+    if (shops) notices.push({ tone: 'good', text: `已授权店铺数 ${shops}` });
   }
   if (params.get('tiktok') === 'connected') {
     // 店铺数单独一行：i18n 的翻译表是整串精确匹配，
@@ -2546,7 +2566,14 @@ function showOauthCallbackNotice() {
     .join('');
 
   // 参数消费掉后从地址栏移除，避免刷新时重复提示。
-  window.history.replaceState({}, '', window.location.pathname + window.location.hash);
+  // ★ 但「平台接入」那个参数要留着 ——
+  //   面板是靠它在 URL 里开的，去了它，读者就被送回首页，
+  //   刚授权完却看不见自己刚连上了哪一个。
+  const cleanUrl = new URL(window.location.href);
+  for (const key of ['erp', 'brand_portal', 'tiktok', 'app', 'app_connected', 'shop', 'shop_id', 'shops', 'reason', 'expected']) {
+    cleanUrl.searchParams.delete(key);
+  }
+  window.history.replaceState({}, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
 }
 
 /**
