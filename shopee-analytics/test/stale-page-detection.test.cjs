@@ -97,4 +97,33 @@ assert(
   assert(app, 'the app must be built without throwing');
 }
 
+// ── 页面上的标记真的会被换掉 ──
+//
+// 上线时发现标记没被换掉：正则要求 name 在 content 之前，
+// 而文件里正是那个顺序 —— 但也可能是别的顺序，
+// 所以这里两个都试，并且真的跑一遍替换。
+{
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const { writeScriptRevision } = require('../src/standalone-server');
+  const html = fs.readFileSync(path.join(root, 'web', 'index.html'), 'utf8');
+
+  // The very function the server runs — so the test cannot pass while
+  // the server does something else.
+  assert(writeScriptRevision(html, 'TESTREVISION').includes('TESTREVISION'),
+    'the mark in the page must be replaced');
+  // And the other order of the two attributes must work too — no single
+  // pattern covers both, which is exactly what went wrong before.
+  const reversed = html.replace(
+    /<meta name="app-script-revision" content="[^"]*">/i,
+    '<meta content="OLDMARK" name="app-script-revision">',
+  );
+  assert(writeScriptRevision(reversed, 'TESTREVISION').includes('TESTREVISION'),
+    'the mark must be replaced whichever order the attributes are in');
+  // And a page with no mark at all must be given one.
+  const without = html.replace(/<meta[^>]*app-script-revision[^>]*>/i, '');
+  assert(writeScriptRevision(without, 'TESTREVISION').includes('TESTREVISION'),
+    'a page without the mark must be given one');
+}
+
 console.log('Stale page detection contract: ok');

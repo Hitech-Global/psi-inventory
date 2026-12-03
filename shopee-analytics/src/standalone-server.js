@@ -54,6 +54,38 @@ function resolvePort(env = process.env) {
   return value;
 }
 
+/**
+ * Write the revision into the page.
+ *
+ * The page carries a mark saying which revision of the script it is for,
+ * and the script compares that with what the server reports. When they
+ * differ, the browser is holding a cached copy and the page says so.
+ *
+ * The two attributes of the tag may be written in either order, and no
+ * single pattern covers both — so the tag is found by name and its
+ * content is rewritten wherever it sits. That is not fussiness: it was
+ * written one way here and the other way in the file, and the mark
+ * silently stayed as it was.
+ *
+ * @param {string} html the page
+ * @param {string} revision the revision this server is running
+ * @returns {string} the page with the mark written in
+ */
+function writeScriptRevision(html, revision) {
+  let out = String(html || '').replace(
+    /<meta\b[^>]*\bname="app-script-revision"[^>]*>/i,
+    tag => tag.replace(/(\bcontent=")[^"]*(")/i, `$1${revision}$2`),
+  );
+  // A page without the mark cannot be compared with anything.
+  if (!/name="app-script-revision"/i.test(out)) {
+    out = out.replace(
+      /(<body[^>]*>)/i,
+      `$1<meta name="app-script-revision" content="${revision}">`,
+    );
+  }
+  return out;
+}
+
 function createApp({ pool, skillProvider = null, importJobPool = null }) {
   const app = express();
   app.disable('x-powered-by');
@@ -144,7 +176,15 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
   // Docker/host health checks must remain available before auth middleware.
   // This endpoint exposes no shop, user, or business data.
   app.get('/api/shopee-analytics/health', (req, res) => {
-    res.json({ ok: true, module: 'shopee-analytics', mode: 'read-only' });
+    // The revision this server is running. The page compares it with the
+    // mark in the page to tell whether the script the browser has is the
+    // current one — a cached script cannot tell that by itself.
+    res.json({
+      ok: true,
+      module: 'shopee-analytics',
+      mode: 'read-only',
+      scriptRevision,
+    });
   });
   app.get('/review', reviewerAuth.handleEntry);
   app.use('/api/shopee-review', reviewerAuth.router);
@@ -208,10 +248,7 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
   const connectionsHtml = fs.readFileSync(connectionsPath, 'utf8');
   // Put this version into the page, so the script can compare it with the
   // one the server reports and say when the copy in the browser is old.
-  indexHtml = indexHtml.replace(
-    /(<meta\s+name="app-script-revision"\s+content=")[^"]*(")/i,
-    `$1${scriptRevision}$2`,
-  );
+  indexHtml = writeScriptRevision(indexHtml, scriptRevision);
   // Every local script and stylesheet carries the version, so that a
   // change to one of them is picked up rather than served from a
   // browser's cache.
@@ -330,4 +367,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { createApp, resolveBindAddress, resolvePort };
+module.exports = { createApp, resolveBindAddress, resolvePort, writeScriptRevision };
