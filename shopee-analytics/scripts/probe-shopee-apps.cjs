@@ -52,6 +52,12 @@ const ENDPOINTS_BY_APP = {
   ERP: ['returns', 'accountHealth', 'penaltyPointHistory', 'orders'],
   BRAND_PORTAL: ['shopSalesPerformance', 'shopLivestreamPerformance', 'marketingHotListing'],
   MARKETING: [
+    // ★ Business Insights（店铺自然流量）也归 Marketing 类 ——
+    //   官方 App Category 表：ERP System 拿不到，Marketing 才拿得到。
+    //   ★ 之前这张清单里没有它们，于是问出来的是「不知道」，
+    //     而不是因为「试过了，拿不到」。
+    'marketingOverview',
+    'marketingHotListing',
     'amsShopPerformance',
     'amsProductPerformance',
     'amsAffiliatePerformance',
