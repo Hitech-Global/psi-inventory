@@ -1551,6 +1551,33 @@ function createShopeeAnalyticsRouter({
       ]);
       const comparison = diagnosePortfolio(overview, previousOverview);
 
+      // ★ 每家店的数是从哪来的 ——
+      //   这一张表把不同来源的数字并排放着：
+      //   销售额与访客来自店铺报表，
+      //   广告费与 ROAS 来自广告接口，
+      //   退货来自 ERP。
+      //   读者比较两行的时候，
+      //   要能知道这两行的「有数」是不是同一个意思。
+      const biImportByShop = new Map();
+      if (shopBiRepository && typeof shopBiRepository.importFacts === 'function') {
+        for (const shop of overview.shops || []) {
+          const facts = await shopBiRepository.importFacts({
+            shopId: shop.shopId, startDate, endDate,
+          });
+          biImportByShop.set(shop.shopId, biIsImported(facts));
+        }
+      }
+      for (const shop of overview.shops || []) {
+        const imported = biImportByShop.get(shop.shopId);
+        const sources = metricSources(
+          { shopBiAvailable: shop.shopBiAvailable, sales: shop.sales },
+          { biIsImported: imported },
+        );
+        shop.metricSources = sources;
+        shop.biImported = Boolean(imported);
+        shop.metricSourceSummary = sourceSummary(sources);
+      }
+
       res.json({
         startDate,
         endDate,
@@ -2336,6 +2363,32 @@ function createShopeeAnalyticsRouter({
       });
       const { dates, rows } = buildFunnelRows(days, sources);
 
+      // ★ 店铺访客与流量那一组，是同步来的还是导进来的 ——
+      //   表里不写来源，只能从写入痕迹看：
+      //   一次导入把一批行在同一瞬间写进去。
+      //   ★ 多店模式下每一家的痕迹不一样 ——
+      //   有的店同步，有的店导入，所以要一家一家看。
+      const biImportByShop = new Map();
+      if (shopBiRepository && typeof shopBiRepository.importFacts === 'function') {
+        for (const target of targets) {
+          const facts = await shopBiRepository.importFacts({
+            shopId: target.shopId, startDate, endDate,
+          });
+          biImportByShop.set(target.shopId, biIsImported(facts));
+        }
+      }
+      // 单店模式或只有一家时，用那一家；多店时看有没有一家是导进来的。
+      const anyImported = targets.some(target => biImportByShop.get(target.shopId));
+      const allImported = targets.length > 0
+        && targets.every(target => biImportByShop.get(target.shopId));
+      for (const row of rows) {
+        if (!row.fetch) continue;
+        // 只有访客与流量那一组会因导入而改变 ——
+        // 别的一直是接口同步来的。
+        if (!/Business Insights|营业额报表/.test(row.source || '')) continue;
+        if (anyImported) row.fetch = allImported ? 'import' : 'mixed';
+      }
+
       // Money cannot be added across currencies: rupiah and ringgit are
       // not the same number twice over. When the shops do not share one
       // currency the money is left out rather than totalled wrongly, and
@@ -2376,6 +2429,15 @@ function createShopeeAnalyticsRouter({
         dates,
         rows,
         missingSources: missingSources(rows),
+        // ★ 这一组的数是导进来的吗 ——
+        //   页面要说出数据到哪天为止。
+        biImport: {
+          imported: allImported,
+          mixed: anyImported && !allImported,
+          shops: targets
+            .filter(target => biImportByShop.get(target.shopId))
+            .map(target => ({ shopId: target.shopId, displayName: target.displayName })),
+        },
       });
     } catch (error) {
       next(error);

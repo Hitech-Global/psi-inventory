@@ -51,6 +51,10 @@
 .metric-source.import{background:#fff4d9;color:#966300}
 .metric-source.mixed{background:#eef6ff;color:#0567c5}
 .metric-source.none{background:#f0f0f2;color:#86868b}
+
+/* 漏斗行上的来源标记 —— 在指标名下面 */
+.funnel-source-tag{display:block;margin-top:4px}
+.funnel-metric-row th{vertical-align:top}
 .view-section{min-width:0}
 @media(max-width:1250px){.multi-filter{grid-template-columns:1fr 1fr 1.4fr 1fr 1fr}.multi-filter .primary{grid-column:1/-1}.currency-grid{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:800px){.view-tabs{width:100%;overflow:auto}.multi-filter{grid-template-columns:1fr 1fr}.multi-filter label:nth-child(3){grid-column:1/-1}.currency-grid{grid-template-columns:1fr}.shop-cell{min-width:150px}}

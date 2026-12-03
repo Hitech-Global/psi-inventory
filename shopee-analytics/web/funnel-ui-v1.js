@@ -88,12 +88,39 @@
     return `<tr><th class="funnel-metric-head">指标 / Metric</th>${cells}</tr>`;
   }
 
+  /**
+   * 一组数是同步来的还是导进来的。
+   *
+   * ★ 「来自后台的 Marketing 应用」只说了是哪个报表，
+   *   没说这个报表是应用同步来的，还是从卖家中心导出后导入的 ——
+   *   而两者的覆盖面差得很远：
+   *   同步的每天都有，导入的只到导入那天为止。
+   *   拿导入的数字跟同步的数字比大小，
+   *   比的是两个长度不一样的窗口。
+   */
+  function fetchTag(fetchKind) {
+    if (!fetchKind) return '';
+    const label = fetchKind === 'api' ? 'API 同步'
+      : fetchKind === 'import' ? '导出导入'
+      : fetchKind === 'mixed' ? '部分导出'
+      : '';
+    if (!label) return '';
+    const hint = fetchKind === 'api' ? '由应用同步取得，会自己更新'
+      : fetchKind === 'import' ? '由卖家中心导出后导入，只到导入那天为止'
+      : '一部分来自导出，一部分来自同步';
+    return `<span class="metric-source ${escapeHtml(fetchKind)}" title="${escapeHtml(hint)}">${escapeHtml(label)}</span>`;
+  }
+
   function renderRow(row, dates, currency) {
     const cells = row.values
       .map(value => `<td class="${isMissing(value) ? 'funnel-empty' : ''}">${escapeHtml(formatCell(row, value, currency))}</td>`)
       .join('');
     const rowClass = row.kind === 'change' ? 'funnel-change-row' : 'funnel-metric-row';
-    return `<tr class="${rowClass}" data-metric="${escapeHtml(row.key)}"><th scope="row">${escapeHtml(row.label)}</th>${cells}</tr>`;
+    const tag = fetchTag(row.fetch);
+    const label = tag
+      ? `${escapeHtml(row.label)}<span class="funnel-source-tag">${tag}</span>`
+      : escapeHtml(row.label);
+    return `<tr class="${rowClass}" data-metric="${escapeHtml(row.key)}"><th scope="row">${label}</th>${cells}</tr>`;
   }
 
   function renderGroupRow(group, rows) {
@@ -141,6 +168,30 @@
     }
 
     renderMissingSources(data.missingSources || []);
+    renderSourceNote(data.biImport || null, data.shops || []);
+  }
+
+  /**
+   * 数据是导进来的，要说清楚覆盖到哪天。
+   *
+   * ★ 读者拿它跟昨天比，比的是两个不同长度的窗口 ——
+   *   而差出来的那个差额，会被读成增长。
+   */
+  function renderSourceNote(biImport, shops) {
+    const host = document.querySelector('#funnelSourceNote');
+    if (!host) return;
+    if (!biImport || (!biImport.imported && !biImport.mixed)) {
+      host.classList.add('hidden');
+      host.innerHTML = '';
+      return;
+    }
+    const names = (biImport.shops || []).map(shop => shop.displayName || shop.shopId).join('、');
+    const which = biImport.imported ? '这些数是导进来的' : '其中一部分是导进来的';
+    const who = names ? `（${escapeHtml(names)}）` : '';
+    host.innerHTML = `<strong>${which}${who}</strong> —— 导进来的数只到导入那天为止，之后没有新的。`
+      + `拿它跟同步来的数字比大小，比的是两个长度不一样的窗口，差出来的会被读成增长。`;
+    host.className = 'store-data-note';
+    host.classList.remove('hidden');
   }
 
   /**

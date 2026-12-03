@@ -291,7 +291,7 @@ async function loadShopDirectory() {
 
   if (!state.shops.length) {
     $('#portfolioRows').innerHTML =
-      '<tr><td colspan="14" class="empty">尚未配置店铺档案。先配置国家 / 品牌 / 店铺后即可使用多店总览。</td></tr>';
+      '<tr><td colspan="15" class="empty">尚未配置店铺档案。先配置国家 / 品牌 / 店铺后即可使用多店总览。</td></tr>';
   }
 }
 
@@ -343,6 +343,38 @@ function metricSourceTag(kind = 'none', labels = {}) {
 function portfolioKpi(label, value, sub = '', source = null, labels = {}) {
   const tag = source ? metricSourceTag(source, labels) : '';
   return `<div class="kpi"><div class="label">${label}</div><div class="value">${value}</div>${sub ? `<div class="kpi-sub">${escapeHtml(sub)}</div>` : ''}${tag ? `<div class="kpi-source">${tag}</div>` : ''}</div>`;
+}
+
+/**
+ * 一家店的数是从哪来的。
+ *
+ * ★ 这张表把不同来源的数字并排放着 ——
+ *   销售额与访客来自店铺报表，
+ *   广告费与 ROAS 来自广告接口，
+ *   退货来自 ERP。
+ *   ★ 而店铺报表那几列，
+ *   有些店是应用同步来的，有些店是导出导入的 ——
+ *   导出导入的只到导入那天为止，
+ *   拿它跟同步来的数字比大小，比的是两个长度不一样的窗口。
+ */
+function portfolioSourceCell(shop) {
+  const sources = shop.metricSources || {};
+  const summary = shop.metricSourceSummary || null;
+  const label = (kind) => ({
+    api: 'API 同步',
+    import: '导出导入',
+    mixed: '部分导出',
+    none: '没有数据',
+  }[kind] || kind);
+  const hint = (kind) => ({
+    api: '由应用同步取得，会自己更新',
+    import: '由卖家中心导出后导入，只到导入那天为止',
+    mixed: '一部分来自导出，一部分来自同步',
+    none: '这一项现在没有数',
+  }[kind] || '');
+  const kind = summary ? summary.kind : (sources.sales || 'none');
+  return `<span class="metric-source ${escapeHtml(kind)}" title="${escapeHtml(hint(kind))}">`
+    + `${escapeHtml(label(kind))}</span>`;
 }
 
 function renderPortfolio(data) {
@@ -493,8 +525,9 @@ function renderPortfolio(data) {
         <td>${num(shop.directOrders)}</td>
         <td>${formatMoney(shop.refundAmount, shop.currency)}</td>
         <td>${num(shop.returnCount)}</td>
+        <td>${portfolioSourceCell(shop)}</td>
       </tr>`).join('')
-    : '<tr><td colspan="14" class="empty">当前筛选没有店铺数据。</td></tr>';
+    : '<tr><td colspan="15" class="empty">当前筛选没有店铺数据。</td></tr>';
 
   $$('[data-portfolio-shop]').forEach(row => {
     row.addEventListener('click', () => {
@@ -2373,7 +2406,7 @@ async function loadCurrentView({ manageButton = true } = {}) {
   } catch (error) {
     if (state.view === 'overview') {
       $('#portfolioRows').innerHTML =
-        `<tr><td colspan="14" class="empty">${escapeHtml(error.message)}</td></tr>`;
+        `<tr><td colspan="15" class="empty">${escapeHtml(error.message)}</td></tr>`;
     } else if (state.view === 'ads' && state.adsType !== 'groups') {
       const target = state.adsType === 'manual' ? '#manualAdRows' : '#autoAdRows';
       $(target).innerHTML = `<tr><td colspan="11" class="empty">${escapeHtml(error.message)}</td></tr>`;
@@ -2719,7 +2752,7 @@ async function init() {
     await loadCurrentView();
   } catch (error) {
     $('#portfolioRows').innerHTML =
-      `<tr><td colspan="14" class="empty">${escapeHtml(error.message)}</td></tr>`;
+      `<tr><td colspan="15" class="empty">${escapeHtml(error.message)}</td></tr>`;
   }
 }
 

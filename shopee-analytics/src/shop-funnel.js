@@ -122,6 +122,70 @@ const METRIC_GROUPS = [
  * data is missing because it was never fetched or because it was fetched
  * and came back empty.
  */
+/**
+ * 每一组数是怎么来的。
+ *
+ * ★ 「来自后台的 Marketing 应用」这句话只说了**哪个报表**，
+ *   没说这个报表是应用同步来的，还是从卖家中心导出后导入的 ——
+ *   而这两者的覆盖面差得很远：
+ *   同步的每天都有，导入的只到导入那天为止。
+ *
+ * ★ 所以每一组数还要标出取数方式：
+ *   'api'    —— 应用同步取得，会自己更新
+ *   'import' —— 卖家中心导出后导入，只到导入那天
+ *
+ * ★ 而实际是哪种，**不能写死** ——
+ *   同一个报表，这家店是同步来的，那家是导入的，
+ *   甚至同一家店过一阵子就从同步变成了导入。
+ *   所以这里写的是「默认是什么」，
+ *   实际的那一家由调用方按写入痕迹判定后覆盖。
+ */
+const SOURCE_FETCH = {
+  // 店铺访客与流量 —— 平台没有取它的接口，
+  // 所以一直是导入来的（除非哪天平台放出来）。
+  visitor: 'import',
+  productViews: 'import',
+  productClicks: 'import',
+  ctr: 'import',
+  conversionRate: 'import',
+  gmv: 'import',
+  cancelledSales: 'import',
+  // 广告 —— 广告接口按天取，会自己更新。
+  adsExpense: 'api',
+  adsImpressions: 'api',
+  adsClicks: 'api',
+  adsCtr: 'api',
+  adsCpc: 'api',
+  adsOrders: 'api',
+  adsGmv: 'api',
+  adsRoas: 'api',
+  adsOrderShare: 'api',
+  // 联盟 —— 卖家中心导出。
+  affiliateGmv: 'import',
+  affiliateOrders: 'import',
+  affiliateCommission: 'import',
+  affiliateRoas: 'import',
+  affiliateFreeSamples: 'import',
+  affiliateContentViews: 'import',
+  affiliateContentViewers: 'import',
+  affiliateProductClicks: 'import',
+  // 退货与店铺健康 —— ERP 应用同步。
+  refundOrder: 'api',
+  refundGmv: 'api',
+  shopRating: 'api',
+  returnRefundRate: 'api',
+  cancellationRate: 'api',
+  lateShipmentRate: 'api',
+  csatRate: 'api',
+  // 直播与视频 —— 各自的应用同步。
+  liveSessions: 'api',
+  liveHours: 'api',
+  liveViews: 'api',
+  liveViewers: 'api',
+  liveConfirmedOrders: 'api',
+  liveConfirmedSales: 'api',
+};
+
 const SOURCE_LABELS = {
   visitor: '店铺访客数据（Business Insights，来自后台的 Marketing 应用）',
   productViews: '店铺访客数据（Business Insights，来自后台的 Marketing 应用）',
@@ -344,6 +408,10 @@ function buildFunnelRows(dailyRows = [], sources = {}) {
         format: definition.format,
         values,
         source: SOURCE_LABELS[definition.key] || null,
+        // ★ 这一组数是同步来的还是导进来的 ——
+        //   默认按来源写的那一种，
+        //   调用方按写入痕迹判定后可以覆盖它。
+        fetch: SOURCE_FETCH[definition.key] || null,
       });
     }
   }
@@ -372,6 +440,7 @@ function missingSources(rows = []) {
 module.exports = {
   METRIC_GROUPS,
   SOURCE_LABELS,
+  SOURCE_FETCH,
   SOURCE_ACTIONS,
   buildDayMetrics,
   buildFunnelRows,
