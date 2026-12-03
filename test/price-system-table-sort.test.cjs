@@ -30,9 +30,9 @@ test('numeric columns and editable inputs expose raw values for accurate sorting
   assert.match(ui, /function psSortValueAttr\(value\)/);
   assert.match(ui, /querySelector&&td\.querySelector\('input\.ps-input'\)/);
   assert.match(ui, /data-sort-value/);
-  assert.match(ui, /psSortValueAttr\(forecastAvg\)/);
+  assert.match(ui, /psSortValueAttr\(context\.forecastAvg\)/);
   assert.match(ui, /psSortValueAttr\(Number\(r\.stock_qty\|\|0\)\)/);
-  assert.match(ui, /psSortValueAttr\(availableTurnover\)/);
+  assert.match(ui, /psSortValueAttr\(context\.availableTurnover\)/);
   assert.match(ui, /psSortValueAttr\(v\)/);
   assert.match(ui, /psSortValueAttr\(shown\)/);
 });
