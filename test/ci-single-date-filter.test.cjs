@@ -131,9 +131,28 @@ test('CI date picker calendar and trigger labels follow Chinese, English, and In
   const { context, fields } = makeContext();
   vm.runInNewContext('window._ciDateCalendarMonth = new Date(2026, 11, 1);', context);
 
+  const groupNodes = {
+    'label[for="ci-date-filter-trigger"]': { textContent: '' },
+    '#ci-date-filter-trigger': { setAttribute(name, value) { this[name] = value; } },
+    '#ci-date-filter-panel': {
+      style: { display: 'block' },
+      setAttribute(name, value) { this[name] = value; }
+    },
+    '#ci-date-filter-clear': { textContent: '' },
+    '#ci-date-filter-done': { textContent: '' }
+  };
+  fields['ci-date-filter-group'] = {
+    querySelector(selector) { return groupNodes[selector] || null; }
+  };
+
   context.lang = 'en';
-  context.__ciDateRangeFilterV2.renderCalendar();
+  context.__ciDateRangeFilterV2.refreshLocale();
   let html = fields['ci-date-filter-calendar'].innerHTML;
+  assert.equal(groupNodes['label[for="ci-date-filter-trigger"]'].textContent, 'CI Date');
+  assert.equal(groupNodes['#ci-date-filter-trigger']['aria-label'], 'CI Date');
+  assert.equal(groupNodes['#ci-date-filter-panel']['aria-label'], 'CI date range');
+  assert.equal(groupNodes['#ci-date-filter-clear'].textContent, 'Clear dates');
+  assert.equal(groupNodes['#ci-date-filter-done'].textContent, 'Done');
   for (const label of ['Start date', 'End date', 'Select start date', 'Not selected', 'December 2026', 'January 2027', 'Sun', 'Mon', 'Previous year', 'Next year']) {
     assert.ok(html.includes(label), 'English calendar should include ' + label);
   }
@@ -144,8 +163,10 @@ test('CI date picker calendar and trigger labels follow Chinese, English, and In
   assert.equal(fields['ci-date-filter-value'].textContent, 'From 2026-12-03');
 
   context.lang = 'id';
-  context.__ciDateRangeFilterV2.renderCalendar();
+  context.__ciDateRangeFilterV2.refreshLocale();
   html = fields['ci-date-filter-calendar'].innerHTML;
+  assert.equal(groupNodes['#ci-date-filter-clear'].textContent, 'Hapus tanggal');
+  assert.equal(groupNodes['#ci-date-filter-done'].textContent, 'Selesai');
   for (const label of ['Tanggal mulai', 'Tanggal akhir', 'Pilih tanggal mulai', 'Belum dipilih', 'Desember 2026', 'Januari 2027', 'Min', 'Sen', 'Tahun sebelumnya', 'Bulan berikutnya']) {
     assert.ok(html.includes(label), 'Indonesian calendar should include ' + label);
   }
