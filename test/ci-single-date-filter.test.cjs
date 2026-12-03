@@ -174,15 +174,18 @@ test('CI date picker calendar and trigger labels follow Chinese, English, and In
   for (const label of ['Tanggal mulai', 'Tanggal akhir', 'Pilih tanggal mulai', 'Belum dipilih', 'Desember 2026', 'Januari 2027', 'Min', 'Sen', 'Tahun sebelumnya', 'Bulan berikutnya']) {
     assert.ok(html.includes(label), 'Indonesian calendar should include ' + label);
   }
+  fields['ci-date-filter-from'].value = '2026-12-03';
   context.__ciDateRangeFilterV2.updateDateRangeLabel();
   assert.equal(fields['ci-date-filter-value'].textContent, 'Mulai 2026-12-03');
 
+  fields['ci-date-filter-from'].value = '';
   context.lang = 'zh';
   context.__ciDateRangeFilterV2.renderCalendar();
   html = fields['ci-date-filter-calendar'].innerHTML;
   for (const label of ['开始日期', '结束日期', '选择开始日期', '未选择', '2026 年 12 月', '2027 年 1 月', '日', '一', '上一年', '下个月']) {
     assert.ok(html.includes(label), 'Chinese calendar should include ' + label);
   }
+  fields['ci-date-filter-from'].value = '2026-12-03';
   context.__ciDateRangeFilterV2.updateDateRangeLabel();
   assert.equal(fields['ci-date-filter-value'].textContent, '2026-12-03 起');
 });
