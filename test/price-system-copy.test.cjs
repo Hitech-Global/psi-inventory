@@ -383,3 +383,52 @@ test('category formulas may use destination SRP without copying source SRP setti
   assert.equal(plan.includeSrp, false);
   assert.deepEqual(plan.missingDependencies, []);
 });
+
+
+test('cross-scope scheme copy detaches reference fields into editable fields while preserving the resolved numeric type', () => {
+  const rows = buildCopiedFieldRows([{
+    id: 'reference-field',
+    field_key: 'commission',
+    field_name: 'Commission',
+    field_type: 'reference',
+    unit: '%',
+    display_format: 'percent',
+    source_scheme_id: 'source-channel-scheme',
+    source_field_key: 'commission',
+    applicable_categories: '[]',
+    formula_rules: '{}'
+  }], 'target-scheme', () => 'new-reference-field', ['Mouse'], {
+    detachReferences: true,
+    resolveReferenceType: () => 'percent'
+  });
+
+  assert.equal(rows[0].field_type, 'percent');
+  assert.equal(rows[0].source_scheme_id, '');
+  assert.equal(rows[0].source_field_key, '');
+  assert.equal(rows[0].unit, '%');
+  assert.equal(rows[0].display_format, 'percent');
+  assert.equal(rows[0].formula, '');
+  assert.deepEqual(JSON.parse(rows[0].formula_rules), {});
+});
+
+test('cross-scope copied references fall back to the destination-safe display type when source metadata is unavailable', () => {
+  const rows = buildCopiedFieldRows([{
+    id: 'reference-field',
+    field_key: 'service_fee',
+    field_name: 'Service Fee',
+    field_type: 'reference',
+    unit: 'IDR',
+    display_format: 'amount',
+    source_scheme_id: 'source-channel-scheme',
+    source_field_key: 'service_fee',
+    applicable_categories: '[]',
+    formula_rules: '{}'
+  }], 'target-scheme', () => 'new-service-fee', ['Mouse'], {
+    detachReferences: true,
+    resolveReferenceType: () => ''
+  });
+
+  assert.equal(rows[0].field_type, 'amount');
+  assert.equal(rows[0].source_scheme_id, '');
+  assert.equal(rows[0].source_field_key, '');
+});

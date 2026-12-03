@@ -51,13 +51,24 @@ test('reference field configuration stays inside the existing fee-field editor',
   assert.match(ui, /field_type==='formula'\|\|f\.field_type==='reference'/);
 });
 
-test('reference source is restricted to the same country and brand and cycles are rejected', () => {
+test('reference setup stays within the same country and brand and cycles are rejected, while cross-scope copy detaches references safely', () => {
   assert.match(api, /只能引用同一国家、同一品牌下其他销售渠道方案的字段/);
   assert.match(api, /referenceChainReachesScheme\(sourceScheme\.id, scheme\.id\)/);
   assert.match(api, /价格方案之间存在循环引用/);
   assert.match(api, /source_scheme_id = \?/);
   assert.match(migration, /source_scheme_id TEXT NOT NULL DEFAULT ''/);
   assert.match(migration, /source_field_key TEXT NOT NULL DEFAULT ''/);
+  const schemeCopyStart = api.indexOf("app.post('/api/price-system/schemes/:id/copy'");
+  const schemeCopyEnd = api.indexOf("app.get('/api/price-system/schemes/:id/fields'", schemeCopyStart);
+  const schemeCopy = api.slice(schemeCopyStart, schemeCopyEnd);
+  assert.doesNotMatch(schemeCopy, /方案包含跨渠道引用字段，复制时必须保持相同国家和品牌/);
+  assert.match(schemeCopy, /detachReferences: !sameReferenceScope/);
+  assert.match(schemeCopy, /srp_reference_detached/);
+  const fieldCopyStart = api.indexOf("app.post('/api/price-system/schemes/:id/fields/copy'");
+  const fieldCopyEnd = api.indexOf("app.get('/api/price-system/schemes/:id/data'", fieldCopyStart);
+  const fieldCopy = api.slice(fieldCopyStart, fieldCopyEnd);
+  assert.match(fieldCopy, /detachReferences: !sameReferenceScope/);
+  assert.match(fieldCopy, /cross_scope_reference_detached/);
 });
 
 
