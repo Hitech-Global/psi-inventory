@@ -822,7 +822,7 @@
       [t('rp.review.health.clearance', '清仓期 SKU 数'), report.health.clearanceCount],
       [t('rp.review.health.lifecycle_stale', '生命周期待重算 SKU 数'), report.health.lifecycleStaleCount],
       [t('rp.review.health.overstock', '高库存 SKU 数'), report.health.overstockCount],
-      [t('rp.review.stockout.pending', '历史断货待复核 SKU 数'), report.health.stockoutReviewCount],
+      [t('rp.review.health.stockout_pending', '历史断货待复核 SKU 数'), report.health.stockoutReviewCount],
       [t('rp.review.health.blocked', 'Blocked / 慢销 SKU 数'), report.health.blockedCount],
       [t('rp.review.health.no_sales', '无销量 SKU 数'), report.health.noSalesCount],
       [t('rp.review.health.normal', '正常 SKU 数'), report.health.normalCount],

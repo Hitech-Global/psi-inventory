@@ -7144,10 +7144,16 @@ async function renderReplenishment(){
   // 此路径不清 data/view cache、不等 preferences GET、不重渲染表格，直接恢复上一次 view。
   var _rpRevisionPromise=api('/api/replenishment-suggestions/revision').catch(function(){return null;});
   var _warmT0=RP_PERF?performance.now():0;
-  var _warm=rpWarmEntryState();
-  rpPerfLog({warm_entry:_warm?'HIT':'MISS'});
+  // A language change invalidates localized DOM views, not the underlying numeric data cache.
+  var _rpLanguageChange=window.__rpLanguageChange===true;
+  window.__rpLanguageChange=false;
+  var _warm=_rpLanguageChange?null:rpWarmEntryState();
+  rpPerfLog({warm_entry:_warm?'HIT':'MISS',language_rebuild:_rpLanguageChange});
   rpTab = 'total';
-  if(!_warm){ rpClearDataCache(); rpClearAllViews(); }
+  if(!_warm){
+    if(!_rpLanguageChange) rpClearDataCache();
+    rpClearAllViews();
+  }
   document.getElementById('content-inner').innerHTML=t('html.renderReplenishment', `<div id="flash-container"></div><div id="rp-collapsible"><div class="filter-bar"><div class="filter-form"><div class="filter-group"><label>国家</label><select id="rp-c" onchange="onRpCountryChange()"><option value="">全部</option></select></div><div class="filter-group"><label>仓库</label><select id="rp-w" onchange="onRpWarehouseChange()"><option value="">全部</option></select></div><div class="filter-group"><label>品牌</label><select id="rp-b" onchange="onRpBrandChange()"><option value="">全部</option></select></div><div class="filter-actions">{v1}<button class="btn btn-default btn-sm" onclick="exportRpExcel()">⬇ 导出Excel</button><button class="btn btn-default btn-sm" onclick="openRpParams()">⚙ 预测参数设置</button></div></div></div></div><div class="tab-bar" style="margin:12px 20px 0;display:flex;justify-content:space-between;align-items:center"><div style="display:flex"><div class="tab-item active" onclick="switchRpTab('total')">📊 总预测</div><div class="tab-item" onclick="switchRpTab('online')">🛒 线上预测</div><div class="tab-item" onclick="switchRpTab('offline')">🏪 线下预测</div></div><div style="display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text-secondary)"><span>显示方式：</span><div class="rp-mode-switch"><button class="rp-mode-btn active" onclick="switchRpMode('monthly')">按月</button><button class="rp-mode-btn" onclick="switchRpMode('daily')">按天</button></div><button class="btn btn-default btn-sm rp-collapse-btn" id="rp-collapse-btn" onclick="toggleRpCollapse()" title="收起/展开 顶部筛选区与指标卡片">▾ 收起</button></div></div><div class="table-section"><div class="table-section-title"><div class="table-section-title-left" id="rp-tab-title">📊 SKU动销与订单预测（总预测）</div><div class="table-section-actions"><input type="text" id="rp-s" placeholder="SKU搜索" onkeypress="if(event.key==='Enter')onRpSearchSubmit()" style="width:140px;height:28px;padding:4px 8px;border:1px solid #d0d7de;border-radius:4px;font-size:13px;margin-right:8px">{v2}{v3}<button class="btn btn-default btn-sm" id="rp-field-config-btn" onclick="openRpFieldConfig(rpTab)" title="字段显示与排序" style="margin-left:8px">⚙ 字段配置</button></div></div><div id="rp-table"></div></div>`, {v1: hasPermission('replenishment_edit')?t('gen.L3813.1','<button class="btn btn-success btn-sm rp-gen-btn" onclick="genRp()">🔄 重新计算</button>'):'', v2: hasPermission('replenishment_edit')?t('gen.L3813.2','<button class="btn btn-success btn-sm rp-gen-btn" onclick="genRp()" style="margin-right:8px">🔄 重新计算</button>'):'', v3: hasPermission('po_create')?t('gen.L3813.3','<button class="btn btn-primary btn-sm" id="rp-po-btn" onclick="genPOModal()">🛒 生成PO</button>'):''});
   var rpFilterActions=document.querySelector('#rp-collapsible .filter-actions');
   if(rpFilterActions){
@@ -7260,7 +7266,7 @@ async function loadRpFilterOptions(){
     const cSel=document.getElementById('rp-c');
     if(!cSel) return;
     const prevCountry=cSel.value||'';
-    cSel.innerHTML=t('html.loadRpFilterOptions', '<option value="">全部</option>{v1}', {v1: (countries||[]).map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('')});
+    cSel.innerHTML=t('html.loadRpFilterOptions', '<option value="">全部</option>{v1}', {v1: (countries||[]).map(c=>'<option value="'+esc(c)+'">'+esc(countryLabel(c))+'</option>').join('')});
     // RC-FILTER-PRESERVE：语言切换后从保存的状态恢复 country（在 onRpCountryChange 之前设置）
     // 这样仓库和品牌选项会针对正确的 country 加载
     var savedState=window.__rpFilterState;
@@ -11274,7 +11280,7 @@ function rpReviewRenderModal(rep){
         ...(h.clearanceCount>0?[[t('rp.review.health.clearance','清仓期 SKU'),h.clearanceCount]]:[]),
         ...(h.lifecycleStaleCount>0?[[t('rp.review.health.lifecycle_stale','生命周期待重算'),h.lifecycleStaleCount]]:[]),
         [t('rp.review.health.overstock','高库存 SKU'), h.overstockCount],
-        ...(h.stockoutReviewCount>0?[[t('rp.review.stockout.pending','断货影响待复核'),h.stockoutReviewCount]]:[]),
+        ...(h.stockoutReviewCount>0?[[t('rp.review.health.stockout_pending','断货影响待复核'),h.stockoutReviewCount]]:[]),
         [t('rp.review.health.blocked','Blocked / 慢销'), h.blockedCount],
         [t('rp.review.health.no_sales','无销量 SKU'), h.noSalesCount]
       ].map(function(p){ return '<div class="rp-rv-kpi"><div class="k">'+p[0]+'</div><div class="v">'+p[1]+'</div></div>'; }).join('')
