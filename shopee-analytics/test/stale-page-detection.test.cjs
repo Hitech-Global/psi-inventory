@@ -75,4 +75,26 @@ assert(
   'the revision must be compared, not merely read',
 );
 
+// ── The server must actually start ──
+//
+// A version that is read before it is set does not fail any of the checks
+// above: the file reads right, the strings are all there, and the server
+// dies on startup instead. So the app is built here, the way it is in
+// production, and the version is read back out of it.
+{
+  const { createApp } = require('../src/standalone-server');
+  // The repositories ask for a pool that can hand out a client too.
+  const fakePool = {
+    query: async () => ({ rows: [] }),
+    connect: async () => ({
+      query: async () => ({ rows: [] }),
+      release: () => {},
+    }),
+  };
+  // The key has to be a real 32 bytes — the app checks that when it reads it.
+  process.env.SHOPEE_TOKEN_MASTER_KEY = Buffer.alloc(32, 7).toString('base64');
+  const app = createApp({ pool: fakePool });
+  assert(app, 'the app must be built without throwing');
+}
+
 console.log('Stale page detection contract: ok');

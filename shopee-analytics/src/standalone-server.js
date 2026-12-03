@@ -127,6 +127,20 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
     tokenRepository: tiktokTokenRepository,
   });
 
+  // The version this server is running.
+  //
+  // It has to be settled before the routes are mounted, because the
+  // health endpoint answers with it — and the page compares that answer
+  // against the mark in the page to tell whether the script the browser
+  // has is the current one.
+  //
+  // A browser caches the script, and the page has no way of telling that
+  // it is looking at yesterday's copy. Without this it would show a
+  // message that was changed days ago and leave the reader to guess
+  // whether anything had been done at all.
+  const assetVersion = Date.now().toString(36);
+  const scriptRevision = assetVersion;
+
   // Docker/host health checks must remain available before auth middleware.
   // This endpoint exposes no shop, user, or business data.
   app.get('/api/shopee-analytics/health', (req, res) => {
@@ -189,22 +203,11 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
   const indexPath = path.join(webDir, 'index.html');
   const loginPath = path.join(webDir, 'login.html');
   const connectionsPath = path.join(webDir, 'connections.html');
-  const assetVersion = Date.now().toString(36);
   let indexHtml = fs.readFileSync(indexPath, 'utf8');
   const loginHtml = fs.readFileSync(loginPath, 'utf8');
   const connectionsHtml = fs.readFileSync(connectionsPath, 'utf8');
-  // The page tells the script which version it is meant to be.
-  //
-  // A browser caches the script, and the page has no way of telling that
-  // it is looking at yesterday's copy. So the server writes its own
-  // version into the page, and the script compares: if they differ, the
-  // script is stale and says so instead of showing a message that was
-  // changed days ago and leaving the reader to guess.
-  //
-  // The mark comes from the server rather than from the file, because the
-  // server is what knows when it was last started — and a page that was
-  // served after that is by definition the current one.
-  const scriptRevision = assetVersion;
+  // Put this version into the page, so the script can compare it with the
+  // one the server reports and say when the copy in the browser is old.
   indexHtml = indexHtml.replace(
     /(<meta\s+name="app-script-revision"\s+content=")[^"]*(")/i,
     `$1${scriptRevision}$2`,
