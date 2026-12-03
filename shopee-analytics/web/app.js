@@ -835,6 +835,17 @@ async function loadErpCapability() {
   renderErpCapability(data);
 }
 
+// Shopee 官方的应用类别名 —— 页面上照平台的说法写，
+// 读者才能在自己的后台里对上号。
+const APPLICATION_CATEGORY_LABELS = {
+  ERP: 'ERP System',
+  MARKETING: 'Marketing',
+  ADS: 'Ads Service',
+  BRAND_PORTAL: 'Brand Portal',
+  VIDEO: 'Shopee Video',
+  ONLINE: 'Livestream',
+};
+
 const ERP_EVENT_LABELS = {
   metric_source: '指标来源',
   penalty_point: '罚分',
@@ -863,6 +874,12 @@ function renderErpCapability(data) {
   }
 
   // ── 能力清单 ──────────────────────────────────────────────
+  // ★ 每一项都要说清「归哪个应用」——
+  //   Shopee 的授权是按应用类别给的。
+  //   「这一项归 Marketing 类，ERP System 类拿不到」是平台的事实，
+  //   与有没有授权无关；「实际拿到了多少」才是我们的同步状况。
+  //   以前这两件事混在一起，读者只看到满屏横杠，
+  //   分不清缺的是授权、缺的是同步，还是这个类别本来就没有。
   const capabilityRows = document.querySelector('#erpCapabilityRows');
   if (capabilityRows) {
     capabilityRows.innerHTML = capabilities.map(item => {
@@ -871,15 +888,52 @@ function renderErpCapability(data) {
         : item.key === 'account-health' ? `${item.shopsWithData} 家 · ${item.totalDays} 天`
         : item.key === 'returns' ? `${item.shopsWithData} 家 · ${item.totalDays} 单`
         : `${item.shopsWithData} 家 · ${item.totalDays} 条`;
+      const application = item.application || null;
+      const label = application
+        ? (APPLICATION_CATEGORY_LABELS[application] || item.applicationCategory || application)
+        : '';
       return `<tr>
         <td class="apps-app">${escapeHtml(item.name)}
           <small>${escapeHtml(item.source)}</small></td>
+        <td class="apps-note">${label
+          ? `<span class="bound-tag api">${escapeHtml(label)} 类</span>`
+          : '<span class="apps-note-detail">—</span>'}</td>
         <td class="apps-note"><code>${escapeHtml(item.endpoint)}</code></td>
         <td class="apps-note">${escapeHtml((item.fields || []).join('、'))}</td>
         <td>${has ? `<span class="bound-tag api">${escapeHtml(amount)}</span>` : '<span class="bound-tag manual">还没有</span>'}</td>
         <td>${item.lastDate ? escapeHtml(item.lastDate) : '—'}</td>
       </tr>`;
-    }).join('') || '<tr><td class="empty" colspan="5">没有可显示的能力项。</td></tr>';
+    }).join('') || '<tr><td class="empty" colspan="6">没有可显示的能力项。</td></tr>';
+  }
+
+  // ── 应用类别的能力边界 ────────────────────────────────────
+  // ★ 写出来，是为了让人知道「这一栏拿不到」是平台定的事 ——
+  //   ERP System 类就是拿不到 Business Insights 流量，
+  //   Marketing 类就是拿不到 AMS 联盟佣金。
+  //   不写出来，读者只看到横杠，会以为是自己哪里没配好。
+  const limitsHost = document.querySelector('#erpApplicationLimits');
+  if (limitsHost) {
+    const limits = data.applicationLimits || {};
+    const entries = Object.entries(limits);
+    limitsHost.innerHTML = entries.length
+      ? `<table class="apps-table">
+          <thead><tr>
+            <th scope="col">应用类别</th>
+            <th scope="col">本系统用它取</th>
+            <th scope="col">这个类别拿不到</th>
+          </tr></thead>
+          <tbody>${entries.map(([application, info]) => {
+            const label = APPLICATION_CATEGORY_LABELS[application] || info.category || application;
+            const used = capabilities.filter(item => item.application === application).map(item => item.name);
+            return `<tr>
+              <td class="apps-app">${escapeHtml(label)}
+                <small>${escapeHtml(application)}</small></td>
+              <td class="apps-note">${escapeHtml(used.join('、') || '—')}</td>
+              <td class="apps-note">${escapeHtml((info.cannotGet || []).join('、') || '—')}</td>
+            </tr>`;
+          }).join('')}</tbody>
+        </table>`
+      : '<div class="apps-note">没有可显示的应用类别。</div>';
   }
 
   // ── 各店现在有的数 ────────────────────────────────────────
@@ -894,27 +948,73 @@ function renderErpCapability(data) {
       none: { label: '未授权', tag: 'manual' },
       unknown: { label: '未知', tag: 'manual' },
     };
+    // ★ 列按这家店接了哪些应用来决定 ——
+    //   营业额与访客归 Marketing 类应用，店铺评分与退货归 ERP System 类。
+    //   两类授权是分开的：接了 ERP 的店未必接了 Marketing。
+    //   所以一栏一栏地看这家店有没有那个应用 ——
+    //   没有就不显示那一栏，而不是显示一个永远的空格子。
+    //   （横杠的意思本来该是「没数」，不该是「这个类别拿不到」。）
+    const hasMarketing = shops.some(shop => {
+      const apps = shop.applications || {};
+      return apps.MARKETING && apps.MARKETING !== 'none';
+    });
+    const hasErp = shops.some(shop => {
+      const apps = shop.applications || {};
+      return apps.ERP && apps.ERP !== 'none';
+    });
+    const columns = [
+      { key: 'country', label: '国家' },
+      { key: 'brand', label: '品牌' },
+      { key: 'shop', label: '店铺' },
+      { key: 'apps', label: '已接应用' },
+      ...(hasMarketing ? [
+        { key: 'sales', label: '营业额' },
+        { key: 'visitors', label: '访客' },
+        { key: 'conversion', label: '下单转化率' },
+      ] : []),
+      ...(hasErp ? [
+        { key: 'rating', label: '店铺评分' },
+        { key: 'late', label: '迟发率' },
+        { key: 'returns', label: '退货单' },
+      ] : []),
+      { key: 'date', label: '数据日期' },
+    ];
+
     shopRows.innerHTML = shops.map(shop => {
       const bi = shop.bi || null;
       const health = shop.health || null;
       const name = shop.operatorLabel || shop.displayName || shop.shopId;
       const date = (bi && bi.eventDate) || (health && health.eventDate) || null;
-      const state = ERP_STATE_TEXT[shop.erpState] || ERP_STATE_TEXT.unknown;
-      return `<tr data-erp-shop="${escapeHtml(shop.shopId)}">
-        <td>${escapeHtml(shop.countryCode || '')}</td>
-        <td>${escapeHtml(shop.brandName || shop.brandCode || '—')}</td>
-        <td class="apps-app">${escapeHtml(name)}
-          <small>#${escapeHtml(shop.shopId)}</small></td>
-        <td><span class="bound-tag ${state.tag}">${escapeHtml(state.label)}</span></td>
-        <td>${bi && bi.sales !== null ? escapeHtml(String(bi.sales)) : '—'}</td>
-        <td>${bi ? numOrDash(bi.uniqueVisitors) : '—'}</td>
-        <td>${bi ? pctOrDash(bi.orderConversionRate) : '—'}</td>
-        <td>${health ? numOrDash(health.shopRating) : '—'}</td>
-        <td>${health ? pctOrDash(health.lateShipmentRate) : '—'}</td>
-        <td>${shop.returns ? num(shop.returns.returnCount) : '—'}</td>
-        <td>${date ? escapeHtml(String(date).slice(0, 10)) : '—'}</td>
-      </tr>`;
-    }).join('') || '<tr><td class="empty" colspan="11">当前筛选没有店铺。</td></tr>';
+      const apps = shop.applications || {};
+      const connected = Object.entries(apps)
+        .filter(([, state]) => state === 'valid' || state === 'expired')
+        .map(([role]) => role);
+      const cells = {
+        country: escapeHtml(shop.countryCode || ''),
+        brand: escapeHtml(shop.brandName || shop.brandCode || '—'),
+        shop: `<span class="apps-app">${escapeHtml(name)}<small>#${escapeHtml(shop.shopId)}</small></span>`,
+        apps: connected.length
+          ? connected.map(role => `<span class="bound-tag api">${escapeHtml(role)}</span>`).join(' ')
+          : '<span class="bound-tag manual">未接</span>',
+        sales: bi && bi.sales !== null ? escapeHtml(String(bi.sales)) : '—',
+        visitors: bi ? numOrDash(bi.uniqueVisitors) : '—',
+        conversion: bi ? pctOrDash(bi.orderConversionRate) : '—',
+        rating: health ? numOrDash(health.shopRating) : '—',
+        late: health ? pctOrDash(health.lateShipmentRate) : '—',
+        returns: shop.returns ? num(shop.returns.returnCount) : '—',
+        date: date ? escapeHtml(String(date).slice(0, 10)) : '—',
+      };
+      return `<tr data-erp-shop="${escapeHtml(shop.shopId)}">${
+        columns.map(column => `<td>${cells[column.key]}</td>`).join('')
+      }</tr>`;
+    }).join('') || `<tr><td class="empty" colspan="${columns.length}">当前筛选没有店铺。</td></tr>`;
+
+    // 表头跟着列走 —— 少了哪一栏，标题也少一栏。
+    const head = document.querySelector('#erpShopHead');
+    if (head) {
+      head.innerHTML = `<tr>${columns.map(column =>
+        `<th scope="col">${escapeHtml(column.label)}</th>`).join('')}</tr>`;
+    }
   }
 
   // ── 绩效与违规事件 ────────────────────────────────────────

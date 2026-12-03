@@ -151,8 +151,17 @@ test('a missing source says what to do about it', () => {
     assert.ok(entry.action, `${entry.source} must say what to do`);
     assert.ok(entry.action.length > 10, 'the remedy must actually say something');
   }
-  const brandPortal = missing.find(entry => entry.source.includes('Brand Portal'));
-  assert.ok(brandPortal.action.includes('Brand Portal'), 'the remedy must name the connection to make');
+  // ★ Business Insights 归 Marketing 类，不归 Brand Portal ——
+  //   官方 App Category 能力表写得很清楚：Brand Portal Service 类
+  //   「不能获取」普通卖家的订单广告流量数据，它是品牌维度的大盘。
+  //   以前这里写的是「去连接 Brand Portal」，读者照着做完，
+  //   访客与转化率照样不会来 —— 而提示看着又很像那么回事。
+  const businessInsights = missing.find(entry => entry.source.includes('Business Insights'));
+  assert.ok(businessInsights, 'the business insights gap must be named');
+  assert.ok(businessInsights.action.includes('Marketing'),
+    'the remedy must name the application that can actually provide it');
+  assert.ok(!businessInsights.source.includes('Brand Portal'),
+    'the source must not claim Brand Portal provides it');
 });
 
 test('a source that has never been filled in reads as missing, not as zero', () => {

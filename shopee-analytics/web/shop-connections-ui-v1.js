@@ -59,7 +59,8 @@
     + '主账号格式为「账号名:main」（页面可切换）；密码忘了点「Forgot Password」重置。'
     + '若用主账号登录后提示「principals 不可用」，说明品牌主体尚未在 Brand Portal 开通，'
     + '需联系 Shopee 的 Key Account Manager 申请。'
-    + '访客与转化率也可改从卖家中心 Business Insights 导出。';
+    + '注意：访客与转化率（Business Insights）归 Marketing 类应用，Brand Portal 拿不到，'
+    + '要它得去「平台接入」连「营销与流量」那个应用。';
 
   /**
    * Why a returns connection may not reach the shop it was asked for.
@@ -302,7 +303,8 @@
           <span>${esc(partner('brandPortal'))}</span>
         </div>
         <p class="connections-source-scope">
-          覆盖：店铺营业额 · 访客与转化率 · 销售明细 · 直播表现 · 联盟营销 · 商品级广告表现
+          覆盖：品牌旗舰店权限 · 品牌物料 · 品牌活动 · 品牌专属后台数据
+          <br />拿不到：普通卖家的订单、广告与店铺流量 —— 访客与转化率归 Marketing 类应用，联盟归 Affiliate 类，广告归 Ads Service 类
         </p>
         <p class="connections-hint warn">${esc(BRAND_PORTAL_HINT)}</p>
       </div>

@@ -123,11 +123,11 @@ const METRIC_GROUPS = [
  * and came back empty.
  */
 const SOURCE_LABELS = {
-  visitor: '店铺访客数据（Business Insights，来自 Brand Portal）',
-  productViews: '店铺访客数据（Business Insights，来自 Brand Portal）',
-  productClicks: '店铺访客数据（Business Insights，来自 Brand Portal）',
-  ctr: '店铺访客数据（Business Insights，来自 Brand Portal）',
-  conversionRate: '店铺访客数据（Business Insights，来自 Brand Portal）',
+  visitor: '店铺访客数据（Business Insights，来自 Marketing 类应用）',
+  productViews: '店铺访客数据（Business Insights，来自 Marketing 类应用）',
+  productClicks: '店铺访客数据（Business Insights，来自 Marketing 类应用）',
+  ctr: '店铺访客数据（Business Insights，来自 Marketing 类应用）',
+  conversionRate: '店铺访客数据（Business Insights，来自 Marketing 类应用）',
   adsExpense: '广告数据（Shopee 广告接口，按天）',
   adsImpressions: '广告数据（Shopee 广告接口，按天）',
   adsClicks: '广告数据（Shopee 广告接口，按天）',
@@ -152,14 +152,14 @@ const SOURCE_LABELS = {
   cancellationRate: '店铺健康（ERP 店铺表现接口）',
   lateShipmentRate: '店铺健康（ERP 店铺表现接口）',
   csatRate: '店铺健康（ERP 店铺表现接口）',
-  gmv: '销售额（店铺营业额报表，来自 Brand Portal）',
-  cancelledSales: '销售额（店铺营业额报表，来自 Brand Portal）',
-  liveSessions: '直播表现（Brand Portal 直播接口）',
-  liveHours: '直播表现（Brand Portal 直播接口）',
-  liveViews: '直播表现（Brand Portal 直播接口）',
-  liveViewers: '直播表现（Brand Portal 直播接口）',
-  liveConfirmedOrders: '直播表现（Brand Portal 直播接口）',
-  liveConfirmedSales: '直播表现（Brand Portal 直播接口）',
+  gmv: '销售额（店铺营业额报表，来自 Marketing 类应用）',
+  cancelledSales: '销售额（店铺营业额报表，来自 Marketing 类应用）',
+  liveSessions: '直播表现（Livestream 类应用）',
+  liveHours: '直播表现（Livestream 类应用）',
+  liveViews: '直播表现（Livestream 类应用）',
+  liveViewers: '直播表现（Livestream 类应用）',
+  liveConfirmedOrders: '直播表现（Livestream 类应用）',
+  liveConfirmedSales: '直播表现（Livestream 类应用）',
 };
 
 /**
@@ -167,14 +167,14 @@ const SOURCE_LABELS = {
  * different remedies, and the page says which is which.
  */
 const SOURCE_ACTIONS = {
-  '店铺访客数据（Business Insights，来自 Brand Portal）':
-    '在「店铺诊断」页点击「连接 Brand Portal」完成授权后，同步与回填会自动带出访客、点击与转化率。',
-  '销售额（店铺营业额报表，来自 Brand Portal）':
-    '在「店铺诊断」页点击「连接 Brand Portal」完成授权后，同步与回填会自动带出销售额。',
+  '店铺访客数据（Business Insights，来自 Marketing 类应用）':
+    '在「平台接入」页点击「连接」完成 Marketing 类应用（营销与流量）的授权后，同步与回填会自动带出访客、点击与转化率。注意：Brand Portal 类应用拿不到这一项，它是品牌维度的大盘。',
+  '销售额（店铺营业额报表，来自 Marketing 类应用）':
+    '在「平台接入」页点击「连接」完成 Marketing 类应用（营销与流量）的授权后，同步与回填会自动带出销售额。',
   '退货数据（ERP 退货接口）':
     '在「店铺诊断」页点击「连接 ERP」完成授权后，同步与回填会自动带出退货数据。',
-  '直播表现（Brand Portal 直播接口）':
-    '在「店铺诊断」页点击「连接 Brand Portal」完成授权后，同步与回填会自动带出直播时长、观看与直播成交额。',
+  '直播表现（Livestream 类应用）':
+    '在「平台接入」页点击「连接」完成 Livestream 类应用的授权后，同步与回填会自动带出直播时长、观看与直播成交额。',
   '店铺健康（ERP 店铺表现接口）':
     '在「店铺接口」页点击「连接 ERP」完成授权后，同步会带出店铺评分与履约质量（发货时效、取消率、退货退款率、客服满意率）。',
   '广告数据（Shopee 广告接口，按天）':

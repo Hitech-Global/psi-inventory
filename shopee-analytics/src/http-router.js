@@ -1,6 +1,11 @@
 'use strict';
 
 const { countryName } = require('./country-names');
+const {
+  APPLICATION_CATEGORIES,
+  capabilityApplication,
+  limitsForApplication,
+} = require('./app-capabilities');
 const express = require('express');
 const { analyzeCampaignWindow } = require('./analysis-service');
 const { buildShopeeSeaEventCalendar, toEventDateSet } = require('./event-calendar');
@@ -1817,8 +1822,13 @@ function createShopeeAnalyticsRouter({
         },
       ];
 
-      // ★ 每项能力：拿得到多少、实际拿到了多少。
+      // ★ 每项能力：它归哪个应用、拿得到多少、实际拿到了多少。
+      //   「归哪个应用」是平台定的事实 —— 拿不到就是拿不到，
+      //   与有没有授权无关；「实际拿到了多少」才是我们的同步状况。
+      //   以前这两件事混在一起，读者只看到满屏横杠，
+      //   分不清缺的是授权、缺的是同步，还是这个类别本来就没有。
       const withCoverage = capabilities.map(capability => {
+        const application = capabilityApplication(capability.key);
         if (capability.key === 'shop-traffic') {
           const days = biCoverage.reduce((sum, row) => sum + row.days, 0);
           const dates = biCoverage.map(row => String(row.lastDate).slice(0, 10)).sort();
@@ -1859,21 +1869,37 @@ function createShopeeAnalyticsRouter({
             lastDate: entry ? entry.lastDate : null,
           };
         }
-        return { ...capability, shopsWithData: 0, totalDays: 0, lastDate: null };
+        return {
+          ...capability,
+          application,
+          applicationCategory: APPLICATION_CATEGORIES[application] || null,
+          shopsWithData: 0, totalDays: 0, lastDate: null,
+        };
       });
 
-      // ★ 每家店接没接 ERP，要问令牌表 ——
+      // ★ 每家店接了哪些应用，要问令牌表 ——
       //   表格里「还没有数」的那几列，看不出是没授权还是没同步。
       //   这一列说清楚，读者才知道该去授权还是该去看同步。
-      const erpStates = new Map();
+      //
+      // ★ 不只问 ERP ——
+      //   营业额与访客归 Marketing，退货与评分归 ERP。
+      //   两者的授权是分开的：接了 ERP 的店未必接了 Marketing，
+      //   所以一次问全，才分得出「这家店根本没有这个应用」。
+      const APPLICATION_ROLES = ['ERP', 'MARKETING', 'ADS', 'BRAND_PORTAL', 'VIDEO', 'ONLINE'];
+      const applicationStates = new Map();
       await Promise.all(filtered.map(async row => {
-        let state = 'unknown';
-        if (shopeeTokenRepository && typeof shopeeTokenRepository.state === 'function') {
-          const token = await shopeeTokenRepository.state({ appRole: 'ERP', shopId: row.shopId });
-          state = token.state;
+        const states = {};
+        for (const role of APPLICATION_ROLES) {
+          if (!shopeeTokenRepository || typeof shopeeTokenRepository.state !== 'function') {
+            states[role] = 'unknown';
+            continue;
+          }
+          const token = await shopeeTokenRepository.state({ appRole: role, shopId: row.shopId });
+          states[role] = token.state;
         }
-        erpStates.set(row.shopId, state);
+        applicationStates.set(row.shopId, states);
       }));
+      const erpStates = new Map([...applicationStates].map(([shopId, states]) => [shopId, states.ERP]));
 
       const shopRows = filtered.map(row => {
         const bi = biByShop.get(row.shopId) || null;
@@ -1890,6 +1916,8 @@ function createShopeeAnalyticsRouter({
           brandName: row.brandName,
           currency: row.currency,
           erpState: erpStates.get(row.shopId) || 'unknown',
+          // 这家店接了哪些应用 —— 前端按这个决定显示哪些板块。
+          applications: applicationStates.get(row.shopId) || {},
           bi,
           biDays: coverage ? coverage.days : 0,
           biFirstDate: coverage ? String(coverage.firstDate).slice(0, 10) : null,
@@ -1903,6 +1931,17 @@ function createShopeeAnalyticsRouter({
       res.json({
         capabilities: withCoverage,
         shops: shopRows,
+        // ★ 每个应用类别的能力边界 ——
+        //   「这一项归 Marketing 类」和「ERP System 类拿不到 BI 流量」
+        //   都要写在页面上，否则读者看到横杠时，
+        //   不知道是缺授权、缺同步，还是这个类别本来就没有这一项。
+        applicationLimits: Object.fromEntries(
+          [...new Set(withCoverage.map(capability => capability.application).filter(Boolean))]
+            .map(application => [application, {
+              category: APPLICATION_CATEGORIES[application] || null,
+              cannotGet: limitsForApplication(application),
+            }]),
+        ),
         returns: recentReturns,
         events,
         // 库里实际有哪几种事件 —— 清单上写的那几种之外，还有的也报出来。
@@ -2112,6 +2151,17 @@ function createShopeeAnalyticsRouter({
         });
       // The totals are the shop's own figures for the period, which is
       // what the figures below are parts of.
+      // ★ 这些店接没接 Marketing（Business Insights 归它）——
+      //   漏斗的数据取不到时，要能说清是没授权还是这个类别拿不到。
+      const marketingStates = {};
+      for (const id of allowed) {
+        if (!shopeeTokenRepository || typeof shopeeTokenRepository.state !== 'function') {
+          marketingStates[id] = 'unknown';
+          continue;
+        }
+        const token = await shopeeTokenRepository.state({ appRole: 'MARKETING', shopId: id });
+        marketingStates[id] = token.state;
+      }
       const totals = rows.reduce((sum, row) => ({
         productImpression: sum.productImpression + (row.productImpression || 0),
         productClicks: sum.productClicks + (row.productClicks || 0),
@@ -2144,6 +2194,11 @@ function createShopeeAnalyticsRouter({
         },
         dropoffs,
         rules: ADD_TO_CART_RULES,
+        // ★ 这些店接没接能取自然流量的那个应用 ——
+        //   Business Insights 归 Marketing 类，ERP System 类拿不到。
+        //   取不到时要能说清是缺授权，还是这个类别本来就没有这一项。
+        applications: marketingStates,
+        applicationCategory: APPLICATION_CATEGORIES.MARKETING,
       });
     } catch (error) {
       next(error);

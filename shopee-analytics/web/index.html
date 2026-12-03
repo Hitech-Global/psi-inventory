@@ -495,6 +495,7 @@
             <thead>
               <tr>
                 <th scope="col">能力</th>
+                <th scope="col">应用类别</th>
                 <th scope="col">Shopee 接口</th>
                 <th scope="col">给出的字段</th>
                 <th scope="col">已拿到</th>
@@ -513,13 +514,17 @@
         </div>
         <div class="apps-table-wrap">
           <table class="apps-table">
-            <thead>
+            <!-- ★ 表头由脚本按「这些店接了哪些应用」生成 ——
+                 营业额与访客归 Marketing 类，评分与退货归 ERP System 类，
+                 两类授权分开接。没有那个应用的栏不出现，
+                 而不是出现一个永远空着的格子。 -->
+            <thead id="erpShopHead">
               <tr>
-            <th scope="col">国家</th>
-            <th scope="col">品牌</th>
-            <th scope="col">店铺</th>
-            <th scope="col">ERP 授权</th>
-            <th scope="col">营业额</th>
+                <th scope="col">国家</th>
+                <th scope="col">品牌</th>
+                <th scope="col">店铺</th>
+                <th scope="col">已接应用</th>
+                <th scope="col">营业额</th>
                 <th scope="col">访客</th>
                 <th scope="col">下单转化率</th>
                 <th scope="col">店铺评分</th>
@@ -531,6 +536,14 @@
             <tbody id="erpShopRows"></tbody>
           </table>
         </div>
+      </section>
+
+      <section class="panel">
+        <div class="apps-head">
+          <h3>应用类别的能力边界</h3>
+          <p>Shopee 的授权是按应用类别给的，不是按接口给的。表格里的横杠分三种：没授权、没同步、以及这个类别本来就拿不到 —— 下面写着哪些是第三种。</p>
+        </div>
+        <div id="erpApplicationLimits" class="apps-table-wrap"></div>
       </section>
 
       <section class="panel">

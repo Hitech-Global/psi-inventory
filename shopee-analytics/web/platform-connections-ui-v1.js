@@ -38,12 +38,20 @@
  *     所以它的连接是给整个品牌用的，不是给单店。
  */
   const SHOPEE_CONNECTIONS = [
+  // ★ 每一行写的都要是「这个类别真的拿得到的东西」——
+  //   ERP System 类拿得到退货与绩效，但**拿不到** Business Insights 流量
+  //   （官方 App Category 能力表如此写）。所以访客与转化率不在这一行里，
+  //   它们在 MARKETING 那一行。以前两行都写了「访客与转化率」，
+  //   读者照着任何一行去授权，都以为该拿到访客 —— 而拿不到。
   { role: 'ERP', name: '店铺经营与退货', nameEn: 'Shop report & returns',
-    category: '店铺营业额·访客·转化率、退货退款', kind: 'erp' },
+    category: '店铺评分与履约质量、退货退款、罚分与违规', kind: 'erp' },
   { role: 'BRAND_PORTAL', name: '品牌大盘', nameEn: 'Brand portal',
-    category: '品牌主体级：直播表现与品牌大盘', kind: 'portal' },
-  { role: 'MARKETING', name: '联盟营销', nameEn: 'Affiliate Marketing',
-    category: '联盟活动、绩效与对账', kind: 'app' },
+    category: '品牌主体级：品牌活动与品牌后台数据', kind: 'portal' },
+  // ★ 这一行做的是店铺自然流量（Business Insights），归 Marketing 类 ——
+  //   叫「联盟营销」会让人以为它管 AMS，而 AMS 是 Affiliate 类，
+  //   这个应用拿不到。
+  { role: 'MARKETING', name: '营销与流量', nameEn: 'Marketing & Traffic',
+    category: '店铺营业额·访客·转化率（Business Insights）', kind: 'app' },
   { role: 'VIDEO', name: '视频与直播', nameEn: 'Video & Livestream',
     category: '视频与直播表现', kind: 'app' },
   { role: 'ONLINE', name: '短视频', nameEn: 'Short Video',
@@ -97,7 +105,11 @@ function connectUrl(connection, shopId) {
 }
 
   const SHOPEE_APPS = [
-  { role: 'MARKETING', name: '联盟营销', nameEn: 'Affiliate Marketing', category: '联盟活动、绩效与对账' },
+  // ★ 名字要跟它真正在做的事对上 ——
+  //   这个角色现在做的是店铺自然流量（Business Insights），
+  //   那属于 Marketing 类。叫「联盟营销」会让人以为它管 AMS ——
+  //   而 AMS 是另一个类别（Affiliate），这个应用拿不到。
+  { role: 'MARKETING', name: '营销与流量', nameEn: 'Marketing & Traffic', category: '店铺流量、访客与转化（Business Insights）' },
   { role: 'VIDEO', name: '视频与直播', nameEn: 'Video & Livestream', category: '视频与直播表现' },
   { role: 'ONLINE', name: '短视频', nameEn: 'Short Video', category: '短视频数据' },
   { role: 'STORE_OPS_BRAIN', name: '运营大脑', nameEn: 'Store Operations Brain', category: '店铺运营与履约质量' },
