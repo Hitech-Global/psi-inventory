@@ -38,6 +38,7 @@ function makeContext() {
     t(key, fallback) {
       const translations = {
         en: {
+          'field.ci_date': 'CI Date',
           'common.all': 'All',
           'common.clear_date': 'Clear dates',
           'common.done': 'Done',
@@ -53,6 +54,7 @@ function makeContext() {
           'ci.date_range.dialog': 'CI date range'
         },
         id: {
+          'field.ci_date': 'Tanggal CI',
           'common.all': 'Semua',
           'common.clear_date': 'Hapus tanggal',
           'common.done': 'Selesai',
