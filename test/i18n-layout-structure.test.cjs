@@ -155,8 +155,8 @@ const piListStart = app.indexOf('async function loadPI(){');
 const piListEnd = app.indexOf('\nlet _piKeyword', piListStart);
 assert.ok(piListStart >= 0 && piListEnd > piListStart, 'PI list renderer must exist');
 const piListSource = app.slice(piListStart, piListEnd);
-assert.match(piListSource, /countryLabel\\(p\\.country\\)/, 'PI list country must use the shared localized country label');
-assert.doesNotMatch(piListSource, /esc\\(p\\.country\\)/, 'PI list must not render the raw stored country name');
+assert.match(piListSource, /countryLabel\(p\.country\)/, 'PI list country must use the shared localized country label');
+assert.doesNotMatch(piListSource, /esc\(p\.country\)/, 'PI list must not render the raw stored country name');
 
 const countryLabelStart = app.indexOf('function countryLabel(rawCountry) {');
 const countryLabelEnd = app.indexOf('\n}', countryLabelStart) + 2;
