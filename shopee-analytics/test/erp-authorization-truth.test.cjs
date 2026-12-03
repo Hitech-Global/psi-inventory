@@ -165,4 +165,30 @@ assert(
   'the page must still say when a shop really is not connected',
 );
 
+
+// ── 6. The timezone is worked out once, and only once ──
+//
+// The same key written twice is a quiet error: the later one wins, and the
+// one that was meant to stand is gone without a word. That is exactly what
+// happened — the timezone was worked out from the country, and then the
+// empty column was written over it, so five shops looked like they had no
+// timezone and were skipped every time.
+const profileRepository = read('src/shop-profile-repository.js');
+const timezoneAssignments = [...profileRepository.matchAll(/^\s{6}timezone: (.+),$/gm)].map(match => match[1]);
+assert(
+  timezoneAssignments.length === 1,
+  `the timezone must be assigned once — it is assigned ${timezoneAssignments.length} times`,
+);
+assert(
+  timezoneAssignments[0] === 'resolveShopTimezone(row)',
+  'the timezone must be the one worked out from the country, not the raw column',
+);
+
+// And the shop must be counted by that timezone, not by the raw column.
+const selectionGate = read('scripts/sync-all-shops.cjs');
+assert(
+  selectionGate.includes('!shop.timezone'),
+  'the gate must use the timezone the repository worked out',
+);
+
 console.log('ERP authorization and readings contract: ok');

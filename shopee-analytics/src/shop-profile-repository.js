@@ -187,10 +187,6 @@ class ShopeeShopProfileRepository {
     );
     return result.rows.map(row => ({
       shopId: Number(row.shop_id),
-      // A shop that has not had its timezone filled in still has one that
-      // its country fixes. Fill it in here rather than refusing to work
-      // with the shop at all.
-      timezone: resolveShopTimezone(row),
       displayName: row.operator_label || row.display_name,
       operatorLabel: row.operator_label,
       importSourceShopName: row.import_source_shop_name,
@@ -200,7 +196,11 @@ class ShopeeShopProfileRepository {
       brandCode: row.brand_code,
       brandName: row.brand_name,
       currency: row.currency,
-      timezone: row.timezone,
+      // ★ 时区只写一次 ——
+      //   上面已经按国家推导过了，这里再写一遍原始字段，
+      //   就把推导出来的那个盖掉了：五家店于是又变成「没有时区」。
+      //   （同一个 key 写两遍，后面的赢 —— 这是个安静的错误。）
+      timezone: resolveShopTimezone(row),
       brandPortalTimezone: row.brand_portal_timezone,
       brandPortalPrincipalId: row.brand_portal_principal_id == null ? null : Number(row.brand_portal_principal_id),
       marketplaceRegion: row.marketplace_region,
