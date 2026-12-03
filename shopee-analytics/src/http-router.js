@@ -733,6 +733,37 @@ function createShopeeAnalyticsRouter({
   });
 
   // ── 其它应用的店铺授权（联盟营销 / 视频 / 线上店铺 / 运营大脑 / 订单分析）──
+  /**
+   * 每个应用在后台登记的回调域名，我们发的是不是同一个。
+   *
+   * ★ 后台给每个应用**各自**登记了一个 Redirect URL Domain，
+   *   而我们发给平台的回调地址只有一个 ——
+   *   有的应用认，有的不认。
+   *
+   * ★ 不认的时候，平台是在登录页上回一句英文的 JSON。
+   *   读者看到一屏英文，不知道该去后台改哪个应用。
+   *   所以这里把这件事查出来摆在他面前：
+   *   哪个应用对不上、它要的是哪个域名、我们现在发的是哪个。
+   */
+  router.get('/app/redirect-domains', async (req, res, next) => {
+    try {
+      if (!appOAuthService) throw Object.assign(new Error('App OAuth service is unavailable'), { status: 503 });
+      const roles = ['ADS', 'MARKETING', 'STORE_OPS_BRAIN', 'VIDEO', 'ONLINE', 'ORDER_ANALYSIS'];
+      const checks = [];
+      for (const role of roles) {
+        try {
+          const result = await appOAuthService.checkRedirectDomain(role);
+          checks.push({ role, ...result });
+        } catch (error) {
+          checks.push({ role, ok: true, declaredDomain: null, ourDomain: null, unknown: true });
+        }
+      }
+      res.json({ checks });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   router.get('/app/status', async (req, res, next) => {
     try {
       const role = String(req.query.app || '').trim().toUpperCase();

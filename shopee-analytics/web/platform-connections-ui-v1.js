@@ -84,6 +84,38 @@
  *   「回调地址的域名与后台声明的不一致」，看的人一头雾水。
  * ★ 所以在「连接」之前就告诉读者要去后台登记哪一个。
  */
+/**
+ * 系统角色 → 界面上显示的名字。
+ *
+ * ★ 名字照后台 App List 写 —— 读者要能在自己的后台里对上号。
+ *   系统里的 MARKETING 用的是后台的 Affiliate Marketing（2045585）；
+ *   STORE_OPS_BRAIN 用的才是后台的 Marketing（2041936）。
+ */
+const APPLICATION_DISPLAY_NAMES = {
+  ADS: 'Shopee Ads',
+  MARKETING: 'Affiliate Marketing',
+  STORE_OPS_BRAIN: 'Marketing',
+  VIDEO: 'Video',
+  ONLINE: 'Livestream',
+  ORDER_ANALYSIS: 'Order Analysis',
+};
+
+/**
+ * 系统角色 → 后台 App List 上登记的 Redirect URL Domain。
+ *
+ * ★ 每个应用在后台**各自**登记一个域名 ——
+ *   而我们发给平台的回调地址只有一个，
+ * *   所以有的应用认，有的不认。
+ */
+const BACKEND_REDIRECT_DOMAINS = {
+  ADS: 'auth.hitechanalysis.top',
+  MARKETING: 'analytics.hitechanalysis.top',
+  STORE_OPS_BRAIN: 'analytics.hitechanalysis.top',
+  VIDEO: 'analytics.hitechanalysis.top',
+  ONLINE: 'analytics.hitechanalysis.top',
+  ORDER_ANALYSIS: 'analytics.hitechanalysis.top',
+};
+
 const ERP_REDIRECT_PATH = '/api/shopee-analytics/erp/oauth/callback';
 const PORTAL_REDIRECT_PATH = '/api/shopee-analytics/brand-portal/oauth/callback';
 const SHOP_REDIRECT_PATH = '/api/shopee-analytics/shop-oauth/callback';
@@ -360,6 +392,7 @@ const TEXT = {
               </table>
             </div>
             <p class="apps-note-line hidden" id="platformAppsNote"></p>
+            <p class="apps-note-line hidden" id="platformRedirectNote"></p>
           </div>
           </div>
 
@@ -711,6 +744,62 @@ const TEXT = {
       note.classList.toggle('hidden', !needsCheck);
       note.textContent = needsCheck ? t('neverAuthorizedNote') : '';
     }
+
+    // ★ 回调域名对不上的应用，要在他点「连接」之前就摆出来 ——
+    //   不然他点了，只看到平台一屏英文的 JSON，
+    //   不知道该去后台改哪个应用。
+    // ★ 查不出来不算失败 —— 这一段是提示，不是主表，
+    //   它挂了就让它安静待着，别把整张表拖垮。
+    if (typeof checkRedirectDomains === 'function') checkRedirectDomains();
+  }
+
+  /**
+   * 每个应用在后台登记的回调域名，跟我们发的是不是同一个。
+   *
+   * ★ 后台给每个应用**各自**登记了一个 Redirect URL Domain，
+   *   而我们发给平台的回调地址只有一个 ——
+   *   有的应用认，有的不认。
+   *
+   * ★ 不认的时候，平台是在登录页上回一句英文的 JSON：
+   *   「The domain of redirect is not consistent with the Redirect URL
+   *   Domain declared in console.」
+   *   读者看到一屏英文，不知道该去后台改哪个应用、改成什么。
+   *   所以这件事要在点「连接」之前就摆出来。
+   */
+  async function checkRedirectDomains() {
+    const note = document.querySelector('#platformRedirectNote');
+    if (!note) return;
+    let checks = [];
+    try {
+      const payload = await request('/api/shopee-analytics/app/redirect-domains');
+      checks = (payload && payload.checks) || [];
+    } catch (error) {
+      note.classList.add('hidden');
+      return;
+    }
+    const wrong = checks.filter(item => item.ok === false);
+    if (!wrong.length) {
+      note.classList.add('hidden');
+      note.innerHTML = '';
+      return;
+    }
+    // ★ 说清是哪个应用、它要哪个域名、我们现在发的是哪个 ——
+    //   这三样齐了，读者去后台改一次就好。
+    const items = wrong.map(item => {
+      const name = APPLICATION_DISPLAY_NAMES[item.role] || item.role;
+      const backendDomain = BACKEND_REDIRECT_DOMAINS[item.role] || null;
+      return `<li><strong>${esc(name)}</strong>`
+        + ` —— 后台登记的回调域名是 <code>${esc(backendDomain || '(未知)')}</code>，`
+        + `而我们发的是 <code>${esc(item.ourDomain || '(未配置)')}</code>，`
+        + `点「连接」会被平台拦下。`
+        + `去开放平台 → App Management → App List → 点开这个应用 → `
+        + `把 <strong>Redirect URL Domain</strong> 改成 <code>${esc(item.ourDomain || '')}</code>。`
+        + `</li>`;
+    });
+    note.innerHTML = `<strong>这几个应用的回调域名对不上</strong> —— `
+      + `点「连接」会被平台拦下，页面只回一句英文的 JSON。`
+      + `<ul class="redirect-domain-list">${items.join('')}</ul>`;
+    note.classList.remove('hidden');
   }
 
   function formatDay(value) {

@@ -162,6 +162,53 @@ class AppOAuthService {
     };
   }
 
+  /**
+   * 平台认不认这个回调地址。
+   *
+   * ★ 每个应用在后台**各自**登记了一个 Redirect URL Domain，
+   *   而我们发给平台的回调地址只有一个 ——
+   *   于是有的应用认，有的不认。
+   *
+   * ★ 不认的时候，平台是在**登录页上**回一句 JSON：
+   *   「The domain of redirect is not consistent with the Redirect URL Domain
+   *   declared in console.」
+   *   读者看到的是一屏英文，
+   *   而他刚点的明明是「连接」——
+   *   不知道该去后台改什么，更不知道改哪个应用。
+   *
+   * ★ 所以在把人送过去之前先问一句 ——
+   *   平台在跳转到登录页之前就会答，
+   *   答了「一致」才把人送去。
+   *   不一致就��话说明白：哪个应用、它要的是哪个域名、我们现在发的是哪个。
+   *
+   * @returns {Promise<{ok: boolean, declaredDomain: string|null, ourDomain: string}>}
+   */
+  async checkRedirectDomain(role) {
+    const appRole = String(role || '').trim().toUpperCase();
+    const redirectUri = resolveAppRedirectUrl(appRole, this.env);
+    const ourDomain = new URL(redirectUri).host;
+    const authClient = this.authClient(appRole);
+    const url = authClient.buildAuthorizationUrl({ redirectUri });
+    try {
+      const response = await this.fetchImpl(url, { redirect: 'manual' });
+      // 平台一致时会跳到登录页（302）；不一致时留在原地答一句 JSON。
+      if (response.status >= 300 && response.status < 400) {
+        return { ok: true, declaredDomain: ourDomain, ourDomain };
+      }
+      let body = '';
+      try { body = await response.text(); } catch { /* the answer may be empty */ }
+      let declared = null;
+      try {
+        const parsed = JSON.parse(body);
+        declared = parsed.declared_domain || parsed.domain || null;
+      } catch { /* the answer was not JSON */ }
+      return { ok: false, declaredDomain: declared, ourDomain };
+    } catch (error) {
+      // 问不出来不是拒绝 —— 别因为网络问题把人拦住。
+      return { ok: true, declaredDomain: null, ourDomain };
+    }
+  }
+
   async beginAuthorization({ role, shopId }) {
     const appRole = String(role || '').trim().toUpperCase();
     if (!SUPPORTED_ROLES.includes(appRole)) throw oauthError('UNSUPPORTED_APP_ROLE', 400);
@@ -172,6 +219,22 @@ class AppOAuthService {
     const redirectUri = resolveAppRedirectUrl(appRole, this.env);
     const ttlSeconds = validateOAuthStateTtl(this.env);
     const authClient = this.authClient(appRole);
+
+    // ★ 送过去之前先问一句平台认不认 ——
+    //   不认的话，读者会看到一屏英文，
+    //   而他刚点的明明是「连接」。
+    const domainCheck = await this.checkRedirectDomain(appRole);
+    if (!domainCheck.ok) {
+      throw oauthError(
+        'APP_REDIRECT_DOMAIN_MISMATCH',
+        400,
+        `这个应用在后台登记的回调域名不是 ${domainCheck.ourDomain} —— `
+        + '去开放平台把这个应用的 Redirect URL Domain 改成它，'
+        + '或者把系统的回调地址改成它登记的那个。'
+        + `（现在系统发的是 ${domainCheck.ourDomain}）`,
+      );
+    }
+
     const state = generateState(this.randomBytes);
     const now = this.now();
     await this.stateRepository.create({
