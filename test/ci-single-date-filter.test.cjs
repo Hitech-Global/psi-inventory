@@ -164,6 +164,8 @@ test('CI date picker calendar and trigger labels follow Chinese, English, and In
   context.__ciDateRangeFilterV2.updateDateRangeLabel();
   assert.equal(fields['ci-date-filter-value'].textContent, 'From 2026-12-03');
 
+  fields['ci-date-filter-from'].value = '';
+  fields['ci-date-filter-to'].value = '';
   context.lang = 'id';
   context.__ciDateRangeFilterV2.refreshLocale();
   html = fields['ci-date-filter-calendar'].innerHTML;
