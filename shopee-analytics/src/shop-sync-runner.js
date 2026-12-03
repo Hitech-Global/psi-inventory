@@ -312,15 +312,19 @@ async function runShopSyncCycle({
       // 店铺自然流量：访客、浏览、点击、加购、订单与转化率。
       // 昨天到今天 —— 平台的流量数据比订单晚一天落库。
       //
-      // ★ 这一步归 **Marketing** 类，不归 ERP ——
+      // ★ 这一步归后台的 **Marketing** 类应用，不归 ERP ——
       //   官方 App Category 能力表：ERP System 拿不到 Business Insights，
-      //   Marketing 才拿得到。所以它看的是 MARKETING 的令牌，
+      //   Marketing 才拿得到。
+      //   ★ 而后台那个 Marketing 应用，在系统里叫 STORE_OPS_BRAIN
+      //     （后台 App List：Live 2041936 / App Category: Marketing）。
+      //     系统里的 MARKETING 是 2045585，那是 Affiliate 类，**拿不到**。
+      //   所以它看的是 STORE_OPS_BRAIN 的令牌；
       //   没接这个应用就跳过 —— 不是失败，是这家店没接这个应用。
-      if (runtime.roleClients.MARKETING) {
+      if (runtime.roleClients.STORE_OPS_BRAIN) {
         await run('shop-traffic', () => service.syncShopTraffic({
           startDate: yesterday,
           endDate: today,
-        }), { required: true, role: 'MARKETING' });
+        }), { required: true, role: 'STORE_OPS_BRAIN' });
       } else {
         summary.steps.push({
           name: 'shop-traffic', ok: true, required: false, skipped: 'NO_MARKETING_CLIENT',

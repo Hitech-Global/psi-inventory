@@ -37,7 +37,10 @@ const SOURCE_APPLICATIONS = Object.freeze({
   gms: 'ADS',
   returns: 'ERP',
   'shop-health': 'ERP',
-  'shop-bi': 'MARKETING',
+  // ★ 店铺流量归后台的 Marketing 类应用 ——
+  //   系统里那个角色叫 STORE_OPS_BRAIN（后台 Live 2041936）。
+  //   系统的 MARKETING 是 Affiliate 类（2045585），拿不到 BI。
+  'shop-bi': 'STORE_OPS_BRAIN',
 });
 
 /**

@@ -64,9 +64,17 @@ assert(
   'the page must name the application that was connected',
 );
 // 名字要与「平台接入」页上的一致。
+// ★ 名字照后台 App List 写 ——
+//   后台那个叫 Marketing 的应用（Live 2041936）在系统里叫 STORE_OPS_BRAIN；
+//   系统里的 MARKETING 是后台的 Affiliate Marketing（Live 2045585）。
+//   名字写错，读者在自己的后台里就找不到对应的那个应用。
 assert(
-  app.includes("MARKETING: '营销与流量'"),
-  'the marketing application must be named the same way as on the connections panel',
+  app.includes("STORE_OPS_BRAIN: 'Marketing'"),
+  'the application that provides the shop traffic must be named the way the backend names it',
+);
+assert(
+  app.includes("MARKETING: 'Affiliate Marketing'"),
+  'the affiliate application must be named the way the backend names it',
 );
 
 // ── 清理参数时不能把面板参数一起清了 ──

@@ -46,10 +46,15 @@ assert(app.includes('function availableSourcesFor(sources, shop)'),
 assert(app.includes('if (!available.length)'),
   'the reading must only be refused when no source at all is available');
 assert(app.includes('shop.erpAuthorized'), 'the ERP authorization must be read for the ERP page');
-assert(app.includes('shop.marketingAuthorized'), 'the Marketing authorization must be read for the business figures');
+assert(app.includes('shop.storeOpsBrainAuthorized'),
+  'the authorization of the application that provides the business figures must be read');
 assert(router.includes('SOURCE_APPLICATIONS'), 'the server must check each source against its own application');
 assert(router.includes("'shop-health': 'ERP'"), 'the shop score comes from the ERP application');
-assert(router.includes("'shop-bi': 'MARKETING'"), 'the business figures come from the Marketing application');
+// ★ 店铺流量归后台的 Marketing 应用 ——
+//   系统里那个角色叫 STORE_OPS_BRAIN（后台 Live 2041936）。
+//   系统的 MARKETING 是 Affiliate 类（2045585），拿不到 BI。
+assert(router.includes("'shop-bi': 'STORE_OPS_BRAIN'"),
+  'the business figures come from the application that can actually provide them');
 assert(router.includes('if (!available.length)'),
   'the server must only refuse when no source at all is available');
 assert(!router.includes("error.code = 'ADS_TOKEN_REQUIRED'"),

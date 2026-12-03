@@ -837,13 +837,36 @@ async function loadErpCapability() {
 
 // Shopee 官方的应用类别名 —— 页面上照平台的说法写，
 // 读者才能在自己的后台里对上号。
+//
+// ★ 这里是按**后台类别**写的，不是按系统角色 ——
+//   系统角色 MARKETING 用的是后台的 Affiliate 应用（联盟类），
+//   STORE_OPS_BRAIN 用的才是后台的 Marketing（营销类）。
+//   两边的名字挨着像，读的人很容易搞反。
+// ★ 名字照后台 App List 写 ——
+//   读者要能在自己的后台里对上号。
+//   后台 App List 上：
+//     Marketing            Live 2041936  App Category: Marketing
+//     Affiliate Marketing  Live 2045585  App Category: Affiliate Marketing Solution Management
+//   系统里的 MARKETING 用的是 2045585（Affiliate），
+//   STORE_OPS_BRAIN 用的是 2041936（Marketing，能拿店铺流量）。
+const APPLICATION_DISPLAY_NAMES = {
+  MARKETING: 'Affiliate Marketing',
+  STORE_OPS_BRAIN: 'Marketing',
+  VIDEO: 'Video',
+  ONLINE: 'Livestream',
+  ORDER_ANALYSIS: 'Order Analysis',
+  ADS: 'Shopee Ads',
+};
+
 const APPLICATION_CATEGORY_LABELS = {
   ERP: 'ERP System',
-  MARKETING: 'Marketing',
+  MARKETING: 'Affiliate Marketing Solution Management',
+  STORE_OPS_BRAIN: 'Marketing',
   ADS: 'Ads Service',
-  BRAND_PORTAL: 'Brand Portal',
-  VIDEO: 'Shopee Video',
-  ONLINE: 'Livestream',
+  BRAND_PORTAL: 'Brand Portal Service',
+  VIDEO: 'Shopee Video Management',
+  ONLINE: 'Livestream Management',
+  ORDER_ANALYSIS: 'Order Management',
 };
 
 const ERP_EVENT_LABELS = {
@@ -949,14 +972,21 @@ function renderErpCapability(data) {
       unknown: { label: '未知', tag: 'manual' },
     };
     // ★ 列按这家店接了哪些应用来决定 ——
-    //   营业额与访客归 Marketing 类应用，店铺评分与退货归 ERP System 类。
+    //   营业额与访客归后台的 Marketing 类应用，店铺评分与退货归 ERP System 类。
     //   两类授权是分开的：接了 ERP 的店未必接了 Marketing。
     //   所以一栏一栏地看这家店有没有那个应用 ——
     //   没有就不显示那一栏，而不是显示一个永远的空格子。
     //   （横杠的意思本来该是「没数」，不该是「这个类别拿不到」。）
+    //
+    // ★ 看的是 STORE_OPS_BRAIN，不是 MARKETING ——
+    //   后台 App List 上：
+    //     Marketing            Live 2041936  ← 能拿店铺流量
+    //     Affiliate Marketing  Live 2045585  ← 联盟类，拿不到
+    //   系统里的 MARKETING 用的是 2045585，
+    //   STORE_OPS_BRAIN 用的才是 2041936。
     const hasMarketing = shops.some(shop => {
       const apps = shop.applications || {};
-      return apps.MARKETING && apps.MARKETING !== 'none';
+      return apps.STORE_OPS_BRAIN && apps.STORE_OPS_BRAIN !== 'none';
     });
     const hasErp = shops.some(shop => {
       const apps = shop.applications || {};
@@ -986,9 +1016,10 @@ function renderErpCapability(data) {
       const name = shop.operatorLabel || shop.displayName || shop.shopId;
       const date = (bi && bi.eventDate) || (health && health.eventDate) || null;
       const apps = shop.applications || {};
+      // 显示后台的应用名 —— 读者要能在自己的后台里对上号。
       const connected = Object.entries(apps)
         .filter(([, state]) => state === 'valid' || state === 'expired')
-        .map(([role]) => role);
+        .map(([role]) => APPLICATION_DISPLAY_NAMES[role] || role);
       const cells = {
         country: escapeHtml(shop.countryCode || ''),
         brand: escapeHtml(shop.brandName || shop.brandCode || '—'),
@@ -2348,7 +2379,10 @@ const APPLICATION_FOR_SOURCES = Object.freeze({
   gms: 'ADS',
   returns: 'ERP',
   'shop-health': 'ERP',
-  'shop-bi': 'MARKETING',
+  // ★ 店铺流量归后台的 Marketing 应用 ——
+  //   系统里那个角色叫 STORE_OPS_BRAIN（后台 Live 2041936）。
+  //   系统的 MARKETING 是 Affiliate 类（2045585），拿不到 BI。
+  'shop-bi': 'STORE_OPS_BRAIN',
 });
 
 /**
@@ -2373,10 +2407,18 @@ function dataSourcesForView() {
  * 不该把整次读取挡在门外。
  */
 function availableSourcesFor(sources, shop) {
+  // ★ 按角色查，不能靠兜底 ——
+  //   shop.marketingAuthorized 查的是 app_role='MARKETING' 的令牌，
+  //   那是后台的 Affiliate Marketing（联盟类）。
+  //   能拿店铺流量的是后台的 Marketing 应用，
+  //   系统里叫 STORE_OPS_BRAIN —— 两者是不同的令牌。
+  //   兜底会把联盟的令牌当成流量的令牌，于是「有授权」是假的。
   const authorizedFor = application => {
     if (application === 'ADS') return shop.oauthAuthorized;
     if (application === 'ERP') return shop.erpAuthorized;
-    return shop.marketingAuthorized;
+    if (application === 'STORE_OPS_BRAIN') return shop.storeOpsBrainAuthorized;
+    if (application === 'MARKETING') return shop.marketingAuthorized;
+    return false;
   };
   const available = [];
   const missing = [];
@@ -2500,15 +2542,6 @@ function restoreLocaleUiState() {
 
 // 各应用在界面上叫什么 —— 授权回调用它说「谁连上了」，
 // 与「平台接入」页上的名字保持一致，免得两处叫法不一样。
-const APPLICATION_DISPLAY_NAMES = {
-  MARKETING: '营销与流量',
-  VIDEO: '视频与直播',
-  ONLINE: '短视频',
-  STORE_OPS_BRAIN: '运营大脑',
-  ORDER_ANALYSIS: '订单分析',
-  ADS: '广告投放',
-};
-
 /**
  * 展示 OAuth 回调结果。
  *
@@ -2531,7 +2564,7 @@ function showOauthCallbackNotice() {
   if (params.get('brand_portal') === 'connected') {
     notices.push({ tone: 'good', text: 'Brand Portal 已连接' });
   }
-  // ★ 应用授权（营销与流量 / 视频与直播 / 短视频 / 运营大脑 / 订单分析）——
+  // ★ 应用授权（Affiliate Marketing / Marketing / Video / Livestream / Order Analysis）——
   //   照应用的名字说，读者才知道自己刚连上了哪一个。
   if (params.get('app_connected')) {
     const role = String(params.get('app') || '').toUpperCase();

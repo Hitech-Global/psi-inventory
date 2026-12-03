@@ -43,15 +43,15 @@ const { ENDPOINTS } = require('../src/catalog');
 
 // ── Business Insights 归 Marketing，不归 ERP ──
 assert(
-  ENDPOINTS.marketingOverview.app === 'MARKETING',
+  ENDPOINTS.marketingOverview.app === 'STORE_OPS_BRAIN',
   'the shop traffic endpoint belongs to the Marketing application, not the ERP one',
 );
 assert(
-  ENDPOINTS.marketingHotListing.app === 'MARKETING',
+  ENDPOINTS.marketingHotListing.app === 'STORE_OPS_BRAIN',
   'the per-product traffic endpoint belongs to the Marketing application',
 );
 assert(
-  syncService.includes("resolveRole(this.roleClients, 'MARKETING', this.shopId)"),
+  syncService.includes("resolveRole(this.roleClients, 'STORE_OPS_BRAIN', this.shopId)"),
   'the shop traffic must be read with the Marketing token',
 );
 assert(
@@ -110,7 +110,7 @@ assert(
 // ── 同步时按应用分别把关 ──
 // 一步要用哪个应用，就看哪个应用的令牌；没接就跳过，不是失败。
 assert(
-  runner.includes("role: 'MARKETING'"),
+  runner.includes("role: 'STORE_OPS_BRAIN'"),
   'the shop traffic step must ask about the Marketing token',
 );
 assert(
@@ -120,7 +120,7 @@ assert(
 
 // ── 手动同步按来源分别校验授权 ──
 assert(
-  syncRouter.includes("'shop-bi': 'MARKETING'"),
+  syncRouter.includes("'shop-bi': 'STORE_OPS_BRAIN'"),
   'the business figures must be checked against the Marketing authorization',
 );
 assert(
@@ -128,7 +128,7 @@ assert(
   'the shop score must be checked against the ERP authorization',
 );
 assert(
-  app.includes("'shop-bi': 'MARKETING'"),
+  app.includes("'shop-bi': 'STORE_OPS_BRAIN'"),
   'the page must know which application each source needs',
 );
 

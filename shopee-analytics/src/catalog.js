@@ -44,14 +44,19 @@ const ENDPOINTS = Object.freeze({
   // ★ permissionPool 记的是「这个端点要哪个权限包」——
   //   有了它，被拒的时候才分得清：
   //   是路径写错了（该修），还是这个应用压根没这个权限（改代码改不掉）。
+  // ★ Business Insights（店铺自然流量）归后台的 Marketing 类应用 ——
+  //   官方 App Category 能力表：ERP System「不能获取」BI 流量，
+  //   Marketing 才拿得到。系统里这个角色叫 STORE_OPS_BRAIN ——
+  //   后台 App List 上它是 Live 2041936 / App Category: Marketing。
+  //   （系统的 MARKETING 用的是 2045585，那是 Affiliate 类，拿不到。）
   marketingOverview: {
-    app: 'MARKETING',
+    app: 'STORE_OPS_BRAIN',
     method: 'POST',
     path: '/api/v2/business_insights/get_marketing_overview',
     permissionPool: 'BUSINESS_INSIGHTS',
   },
   marketingHotListing: {
-    app: 'MARKETING',
+    app: 'STORE_OPS_BRAIN',
     method: 'POST',
     path: '/api/v2/business_insights/get_marketing_hot_listing',
     permissionPool: 'BUSINESS_INSIGHTS',

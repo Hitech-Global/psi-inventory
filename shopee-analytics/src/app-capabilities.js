@@ -15,6 +15,9 @@
  *   不知道缺的是授权还是同步 —— 有的甚至两者都不是，
  *   而是这个类别的应用本来就拿不到。
  *
+ * ★ 类别与应用名的对应，见 backend-applications.js ——
+ *   那里照 Shopee 后台 App List 抄了一份，是唯一权威。
+ *
  * ★ 官方能力表（依据 App Category 能力对照）：
  *
  *   ERP System                        订单、商品 SKU、库存、物流面单、退款退货、
@@ -46,91 +49,53 @@
  *   而报错只说「找不到」，看不出是选错了类别。
  */
 
+const {
+  backendNameForRole,
+  appCategoryForRole,
+  displayNameForRole,
+  limitsForRole,
+  roleForCapability,
+} = require('./backend-applications');
+
 /**
- * 每个 Shopee 应用角色属于哪个类别。
+ * 这个能力项归哪个应用角色。
  *
- * role 是系统里的角色名，category 是平台上的应用类别。
- */
-const APPLICATION_CATEGORIES = Object.freeze({
-  ADS: 'Ads Service',
-  ERP: 'ERP System',
-  MARKETING: 'Marketing',
-  // ★ AMS 是另一个类别，与 Marketing 分开 ——
-  //   BI 流量归 Marketing，AMS 联盟归 Affiliate，二者不能一个应用通吃。
-  //   系统里的 MARKETING 角色只做 BI 流量；AMS 的接口登记在目录里，
-  //   但还没有同步代码，所以暂时不列成能力项。
-  AMS: 'Affiliate Marketing Solution Management',
-  BRAND_PORTAL: 'Brand Portal Service',
-  VIDEO: 'Shopee Video Management',
-  ONLINE: 'Livestream Management',
-  STORE_OPS: 'Store Operations',
-  STORE_OPS_BRAIN: 'Store Operations Brain',
-  ORDER_ANALYSIS: 'Order Management',
-});
-
-/**
- * 一项能力归哪个应用角色。
- *
- * key 是能力项的名字，与接口返回的清单对得上。
- */
-const CAPABILITY_APPLICATIONS = Object.freeze({
-  'shop-traffic': 'MARKETING',
-  'product-traffic': 'MARKETING',
-  'account-health': 'ERP',
-  returns: 'ERP',
-  penalty: 'ERP',
-  punishment: 'ERP',
-  'listings-with-issues': 'ERP',
-  'late-orders': 'ERP',
-  'metric-source': 'ERP',
-  'ads-performance': 'ADS',
-  'video-performance': 'VIDEO',
-  'livestream-performance': 'ONLINE',
-  'brand-performance': 'BRAND_PORTAL',
-});
-
-/**
- * 这个角色拿不到的东西 —— 写下来，是为了有人问起时有个凭据，
- * 而不是让人再去后台试一遍。
- */
-const APPLICATION_LIMITS = Object.freeze({
-  ERP: ['Business Insights 流量', '广告数据', 'AMS 联盟', '直播专属绩效'],
-  MARKETING: ['付费广告明细', 'AMS 联盟佣金达人数据', '直播单独绩效'],
-  AMS: ['店铺 BI 自然流量', '付费广告', '普通订单大盘'],
-  ADS: ['自然流量 BI 大盘', '联盟达人数据', '普通订单库存'],
-  ONLINE: ['店铺自然流量', 'CPC 广告', 'AMS 联盟佣金'],
-  VIDEO: ['广告', '联盟', '订单', '店铺流量大盘'],
-  BRAND_PORTAL: ['普通卖家订单广告流量数据'],
-});
-
-/**
- * 这个能力项归哪个应用，以及它要哪个角色接上了才可能有数。
+ * ★ 店铺流量归**能拿它的那个角色** ——
+ *   后台的 Marketing 类应用（在系统里叫 STORE_OPS_BRAIN）拿得到，
+ *   联盟应用（系统里的 MARKETING）按官方能力表拿不到。
  */
 function capabilityApplication(capabilityKey) {
-  return CAPABILITY_APPLICATIONS[capabilityKey] || null;
+  return roleForCapability(capabilityKey);
+}
+
+/**
+ * 这个能力项归哪个后台类别 —— 页面上要照后台的说法写。
+ */
+function capabilityCategory(capabilityKey) {
+  return appCategoryForRole(roleForCapability(capabilityKey));
 }
 
 /**
  * 某个角色接上了之后，哪些能力项才可能有数。
  */
 function capabilitiesForApplication(role) {
-  return Object.entries(CAPABILITY_APPLICATIONS)
-    .filter(([, application]) => application === role)
-    .map(([key]) => key);
+  const { ROLE_CAPABILITIES } = require('./backend-applications');
+  return (ROLE_CAPABILITIES[role] || []).slice();
 }
 
 /**
  * 这个角色拿不到什么 —— 照官方能力表。
  */
 function limitsForApplication(role) {
-  return (APPLICATION_LIMITS[role] || []).slice();
+  return limitsForRole(role);
 }
 
 module.exports = {
-  APPLICATION_CATEGORIES,
-  CAPABILITY_APPLICATIONS,
-  APPLICATION_LIMITS,
   capabilityApplication,
+  capabilityCategory,
   capabilitiesForApplication,
   limitsForApplication,
+  backendNameForRole,
+  appCategoryForRole,
+  displayNameForRole,
 };

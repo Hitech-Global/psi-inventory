@@ -442,14 +442,23 @@ class ShopeeSyncService {
   /**
    * The traffic a shop brought in on its own.
    *
-   * ★ Business Insights 归 Marketing 类，不归 ERP 类 ——
+   * ★ Business Insights 归后台的 Marketing 类应用 ——
    *   官方 App Category 能力表写得很清楚：
    *   ERP System「不能获取」BI 流量，Marketing 才拿得到。
-   *   拿 ERP 的令牌去调它，平台只会答 error_not_found，
-   *   而路径本身是对的 —— 换了应用才通。
+   *   拿 ERP 的令牌去调它，平台只会答 error_not_found。
+   *
+   * ★ ★ 而后台的 Marketing 应用，在系统里叫 STORE_OPS_BRAIN ——
+   *   系统的角色名是按「我们想用它做什么」起的，
+   *   后台的应用名是按「Shopee 把它归在哪一类」起的，两边对不上。
+   *   后台 App List 上：
+   *     Marketing        Live 2041936  ← 能拿店铺流量
+   *     Affiliate Marketing  Live 2045585  ← 联盟类，拿不到
+   *   而系统的 MARKETING 用的正是 2045585 ——
+   *   **拿错了应用**，于是怎么授权都调不通。
+   *   用户说「运营大脑就是 marketing」，指的正是这个。
    */
   async syncShopTraffic({ startDate, endDate }) {
-    const { client, accessToken } = await resolveRole(this.roleClients, 'MARKETING', this.shopId);
+    const { client, accessToken } = await resolveRole(this.roleClients, 'STORE_OPS_BRAIN', this.shopId);
     const result = await fetchShopTraffic({
       client,
       shopId: this.shopId,
@@ -459,7 +468,7 @@ class ShopeeSyncService {
     });
     await recordSnapshot({
       repository: this.rawRepository,
-      appRole: 'MARKETING',
+      appRole: 'STORE_OPS_BRAIN',
       endpointKey: 'shopTraffic',
       shopId: this.shopId,
       eventDateFrom: startDate,

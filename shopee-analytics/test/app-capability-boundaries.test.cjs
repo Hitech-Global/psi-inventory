@@ -32,13 +32,17 @@ const funnel = read('src/shop-funnel.js');
 const connections = read('web/platform-connections-ui-v1.js');
 
 // ── 能力项归哪个应用 ──
+// ★ 店铺流量归**能拿它的那个应用** ——
+//   后台 App List 上那个应用叫 Marketing（Live 2041936 / App Category: Marketing），
+//   系统里的角色名是 STORE_OPS_BRAIN。
+//   系统里的 MARKETING 用的是 2045585，那是 Affiliate 类，**拿不到** BI。
 assert(
-  capabilities.capabilityApplication('shop-traffic') === 'MARKETING',
-  'the shop traffic belongs to the Marketing application',
+  capabilities.capabilityApplication('shop-traffic') === 'STORE_OPS_BRAIN',
+  'the shop traffic belongs to the application that can actually provide it',
 );
 assert(
-  capabilities.capabilityApplication('product-traffic') === 'MARKETING',
-  'the product traffic belongs to the Marketing application',
+  capabilities.capabilityApplication('product-traffic') === 'STORE_OPS_BRAIN',
+  'the product traffic belongs to the same application',
 );
 assert(
   capabilities.capabilityApplication('account-health') === 'ERP',
@@ -52,11 +56,15 @@ assert(
 // ── 类别名照平台的说法写 ──
 // 读者要在自己的后台里对上号，所以不能自己另起一个名字。
 assert(
-  capabilities.APPLICATION_CATEGORIES.MARKETING === 'Marketing',
-  'the Marketing application must be named the way the platform names it',
+  capabilities.appCategoryForRole('STORE_OPS_BRAIN') === 'Marketing',
+  'the application that provides the shop traffic must be in the Marketing category',
 );
 assert(
-  capabilities.APPLICATION_CATEGORIES.ERP === 'ERP System',
+  capabilities.appCategoryForRole('MARKETING') === 'Affiliate Marketing Solution Management',
+  'the affiliate application must be in the affiliate category — it cannot provide the shop traffic',
+);
+assert(
+  capabilities.appCategoryForRole('ERP') === 'ERP System',
   'the ERP application must be named the way the platform names it',
 );
 
@@ -68,7 +76,11 @@ assert(
 );
 assert(
   capabilities.limitsForApplication('MARKETING').includes('AMS 联盟佣金达人数据'),
-  'a Marketing application cannot get the affiliate figures — that must be written down',
+  'the affiliate application cannot get the affiliate figures of the marketing category — that must be written down',
+);
+assert(
+  capabilities.limitsForApplication('STORE_OPS_BRAIN').includes('付费广告明细'),
+  'the marketing application cannot get the paid advertising figures — that must be written down',
 );
 
 // ── AMS 联盟归 Affiliate 类，与 Marketing 分开 ──
@@ -78,9 +90,16 @@ assert(
 const amsEndpoints = Object.entries(require('../src/catalog').ENDPOINTS)
   .filter(([, endpoint]) => String(endpoint.path).startsWith('/api/v2/ams/'));
 assert(amsEndpoints.length > 0, 'the affiliate endpoints are registered');
+const { ROLE_CAPABILITIES } = require('../src/backend-applications');
 assert(
-  !Object.keys(capabilities.CAPABILITY_APPLICATIONS).some(key => key.startsWith('ams-')),
+  !Object.values(ROLE_CAPABILITIES).some(keys => keys.some(key => key.startsWith('ams-'))),
   'the affiliate figures are not a capability yet — they have no synchronization, so claiming them would be a lie',
+);
+// ★ 而联盟应用（系统的 MARKETING）确实归 Affiliate 类，
+//   按官方能力表拿不到店铺自然流量 —— 它名下不该有流量那一项。
+assert(
+  !(ROLE_CAPABILITIES.MARKETING || []).includes('shop-traffic'),
+  'the affiliate application must not claim the shop traffic — the platform refuses it',
 );
 
 // ── 接口要报出每项能力归哪个应用 ──
@@ -89,8 +108,12 @@ assert(
   'the endpoint must say which application each capability belongs to',
 );
 assert(
-  router.includes('applicationCategory: APPLICATION_CATEGORIES[application]'),
+  router.includes('applicationCategory: appCategoryForRole(application)'),
   'the endpoint must say the platform name of that application',
+);
+assert(
+  router.includes('backendName: backendNameForRole(application)'),
+  'the endpoint must say the name the backend gives that application',
 );
 assert(
   router.includes('applicationLimits'),
@@ -98,7 +121,7 @@ assert(
 );
 // And the shops must say which applications they have connected.
 assert(
-  router.includes("const APPLICATION_ROLES = ['ERP', 'MARKETING', 'ADS', 'BRAND_PORTAL', 'VIDEO', 'ONLINE']"),
+  router.includes("'ERP', 'MARKETING', 'STORE_OPS_BRAIN', 'ADS', 'BRAND_PORTAL', 'VIDEO', 'ONLINE'"),
   'the endpoint must report every application a shop may have connected',
 );
 assert(
@@ -117,7 +140,11 @@ assert(
 );
 assert(
   app.includes("...(hasMarketing ? ["),
-  'the columns for what only Marketing can provide must appear only when it is connected',
+  'the columns for what only the marketing application can provide must appear only when it is connected',
+);
+assert(
+  app.includes('apps.STORE_OPS_BRAIN'),
+  'the column decision must look at the application that can actually provide the figures',
 );
 assert(
   app.includes("...(hasErp ? ["),
@@ -139,13 +166,21 @@ assert(
 // ── 弹窗里的名字要跟它真正在做的事对上 ──
 // 它做的是店铺自然流量（Business Insights），那是 Marketing 类。
 // 叫「联盟营销」会让人以为它管 AMS —— 而 AMS 是另一个类别。
+// ★ 名字照后台 App List 写 ——
+//   后台那个能拿店铺流量的应用就叫 Marketing（Live 2041936），
+//   系统里的角色名是 STORE_OPS_BRAIN。
+//   系统里的 MARKETING 是后台的 Affiliate Marketing（Live 2045585）。
 assert(
-  connections.includes("name: '营销与流量'"),
-  'the Marketing application must be named for what it does, not for the affiliate figures it cannot get',
+  connections.includes("role: 'STORE_OPS_BRAIN', name: 'Marketing'"),
+  'the application that provides the shop traffic must be named the way the backend names it',
 );
 assert(
-  !connections.includes("name: '联盟营销'"),
-  'the old name must go — it pointed at a category this application is not in',
+  connections.includes("role: 'MARKETING', name: 'Affiliate Marketing'"),
+  'the affiliate application must be named the way the backend names it',
+);
+assert(
+  !connections.includes("name: '运营大脑'"),
+  'the old name must go — there is no such application in the backend',
 );
 
 // ── 数据来源的标注不许再错 ──
@@ -155,8 +190,8 @@ assert(
   'the business insights figures must not be attributed to Brand Portal',
 );
 assert(
-  funnel.includes('Business Insights，来自 Marketing 类应用'),
-  'they must be attributed to the Marketing application',
+  funnel.includes('Business Insights，来自后台的 Marketing 应用'),
+  'they must be attributed to the application that provides them',
 );
 
 // ── Brand Portal 那一块也不能说它拿得到访客 ──

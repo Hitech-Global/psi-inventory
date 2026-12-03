@@ -60,7 +60,7 @@
     + '若用主账号登录后提示「principals 不可用」，说明品牌主体尚未在 Brand Portal 开通，'
     + '需联系 Shopee 的 Key Account Manager 申请。'
     + '注意：访客与转化率（Business Insights）归 Marketing 类应用，Brand Portal 拿不到，'
-    + '要它得去「平台接入」连「营销与流量」那个应用。';
+    + '要它得去「平台接入」连后台那个叫「Marketing」的应用。';
 
   /**
    * Why a returns connection may not reach the shop it was asked for.

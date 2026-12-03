@@ -40,24 +40,35 @@
   const SHOPEE_CONNECTIONS = [
   // ★ 每一行写的都要是「这个类别真的拿得到的东西」——
   //   ERP System 类拿得到退货与绩效，但**拿不到** Business Insights 流量
-  //   （官方 App Category 能力表如此写）。所以访客与转化率不在这一行里，
-  //   它们在 MARKETING 那一行。以前两行都写了「访客与转化率」，
-  //   读者照着任何一行去授权，都以为该拿到访客 —— 而拿不到。
-  { role: 'ERP', name: '店铺经营与退货', nameEn: 'Shop report & returns',
+  //   （官方 App Category 能力表如此写）。所以访客与转化率不在这一行里。
+  // ★ ★ 而且名字一律照后台 App List 写 ——
+  //   读者要能在自己的后台里对上号。
+  //   后台 App List 上：
+  //     Shopee ERP              Live 2045604  ERP System
+  //     Shopee Brand Portal     Live 2045597  Brand Portal Service
+  //     Affiliate Marketing    Live 2045585  Affiliate Marketing Solution Management
+  //     Shopee Ads              Live 2045578  Ads Service
+  //     Video                   Live 2042665  Shopee Video Management
+  //     Livestream              Live 2042602  Livestream Management
+  //     Marketing               Live 2041936  Marketing
+  //     Order Analysis          Live 2041187  Order Management
+  { role: 'ERP', name: 'Shopee ERP', nameEn: 'Shopee ERP',
     category: '店铺评分与履约质量、退货退款、罚分与违规', kind: 'erp' },
-  { role: 'BRAND_PORTAL', name: '品牌大盘', nameEn: 'Brand portal',
+  { role: 'BRAND_PORTAL', name: 'Shopee Brand Portal', nameEn: 'Brand Portal',
     category: '品牌主体级：品牌活动与品牌后台数据', kind: 'portal' },
-  // ★ 这一行做的是店铺自然流量（Business Insights），归 Marketing 类 ——
-  //   叫「联盟营销」会让人以为它管 AMS，而 AMS 是 Affiliate 类，
-  //   这个应用拿不到。
-  { role: 'MARKETING', name: '营销与流量', nameEn: 'Marketing & Traffic',
-    category: '店铺营业额·访客·转化率（Business Insights）', kind: 'app' },
+  // ★ 后台叫 Affiliate Marketing，是联盟类 ——
+  //   它管联盟活动、达人、佣金，**拿不到**店铺自然流量。
+  { role: 'MARKETING', name: 'Affiliate Marketing', nameEn: 'Affiliate Marketing',
+    category: '联盟活动、达人列表、联盟渠道成交、联盟佣金与报表', kind: 'app' },
+  // ★ 后台叫 Marketing，是营销类 ——
+  //   **它才是能拿店铺流量（Business Insights）的那个应用。**
+  //   系统里的角色名是 STORE_OPS_BRAIN，但显示名照后台写。
+  { role: 'STORE_OPS_BRAIN', name: 'Marketing', nameEn: 'Marketing',
+    category: '店铺营业额·访客·转化率·流量来源（Business Insights）', kind: 'app' },
   { role: 'VIDEO', name: '视频与直播', nameEn: 'Video & Livestream',
     category: '视频与直播表现', kind: 'app' },
   { role: 'ONLINE', name: '短视频', nameEn: 'Short Video',
     category: '短视频数据', kind: 'app' },
-  { role: 'STORE_OPS_BRAIN', name: '运营大脑', nameEn: 'Store Operations Brain',
-    category: '店铺运营与履约质量', kind: 'app' },
   { role: 'ORDER_ANALYSIS', name: '订单分析', nameEn: 'Order Analysis',
     category: '订单表现与分析', kind: 'app' },
   { role: 'ADS', name: '广告投放', nameEn: 'Ads Service',
@@ -105,14 +116,15 @@ function connectUrl(connection, shopId) {
 }
 
   const SHOPEE_APPS = [
-  // ★ 名字要跟它真正在做的事对上 ——
-  //   这个角色现在做的是店铺自然流量（Business Insights），
-  //   那属于 Marketing 类。叫「联盟营销」会让人以为它管 AMS ——
-  //   而 AMS 是另一个类别（Affiliate），这个应用拿不到。
-  { role: 'MARKETING', name: '营销与流量', nameEn: 'Marketing & Traffic', category: '店铺流量、访客与转化（Business Insights）' },
+  // ★ 名字照后台 App List 写 ——
+  //   读者要能在自己的后台里对上号。
+  //   MARKETING 用的是 2045585，那是后台的 Affiliate Marketing（联盟类）；
+  //   STORE_OPS_BRAIN 用的是 2041936，那才是后台的 Marketing（营销类），
+  //   **能拿店铺流量**。
+  { role: 'MARKETING', name: 'Affiliate Marketing', nameEn: 'Affiliate Marketing', category: '联盟活动、达人列表、联盟渠道成交、联盟佣金与报表' },
+  { role: 'STORE_OPS_BRAIN', name: 'Marketing', nameEn: 'Marketing', category: '店铺流量、访客与转化（Business Insights）' },
   { role: 'VIDEO', name: '视频与直播', nameEn: 'Video & Livestream', category: '视频与直播表现' },
   { role: 'ONLINE', name: '短视频', nameEn: 'Short Video', category: '短视频数据' },
-  { role: 'STORE_OPS_BRAIN', name: '运营大脑', nameEn: 'Store Operations Brain', category: '店铺运营与履约质量' },
   { role: 'ORDER_ANALYSIS', name: '订单分析', nameEn: 'Order Analysis', category: '订单表现与分析' },
 ];
 

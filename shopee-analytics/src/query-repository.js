@@ -30,6 +30,10 @@ class ShopeeQueryRepository {
          EXISTS (SELECT 1 FROM shopee_app_tokens t WHERE t.app_role='ADS' AND t.shop_id=p.shop_id) AS oauth_authorized,
          EXISTS (SELECT 1 FROM shopee_app_tokens t WHERE t.app_role='ERP' AND t.shop_id=p.shop_id) AS erp_authorized,
          EXISTS (SELECT 1 FROM shopee_app_tokens t WHERE t.app_role='MARKETING' AND t.shop_id=p.shop_id) AS marketing_authorized
+         -- ★ 后台的 Marketing 应用（Live 2041936），系统里叫 STORE_OPS_BRAIN ——
+         --   它才是能拿店铺流量（Business Insights）的那个；
+         --   上面那个 MARKETING 是后台的 Affiliate Marketing（联盟类），拿不到。
+         EXISTS (SELECT 1 FROM shopee_app_tokens t WHERE t.app_role='STORE_OPS_BRAIN' AND t.shop_id=p.shop_id) AS store_ops_brain_authorized
        FROM shopee_shop_profiles p
        LEFT JOIN shopee_shops s ON s.shop_id=p.shop_id
        WHERE ($1::boolean=false OR p.active=true)
@@ -70,6 +74,7 @@ class ShopeeQueryRepository {
       //   一家的店可能只接了其中一两个。
       erpAuthorized: Boolean(row.erp_authorized),
       marketingAuthorized: Boolean(row.marketing_authorized),
+      storeOpsBrainAuthorized: Boolean(row.store_ops_brain_authorized),
     }));
   }
 

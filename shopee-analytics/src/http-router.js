@@ -2,10 +2,16 @@
 
 const { countryName } = require('./country-names');
 const {
-  APPLICATION_CATEGORIES,
   capabilityApplication,
+  capabilityCategory,
   limitsForApplication,
 } = require('./app-capabilities');
+const {
+  BACKEND_APPLICATIONS,
+  ROLE_TO_BACKEND,
+  backendNameForRole,
+  appCategoryForRole,
+} = require('./backend-applications');
 const express = require('express');
 const { analyzeCampaignWindow } = require('./analysis-service');
 const { buildShopeeSeaEventCalendar, toEventDateSet } = require('./event-calendar');
@@ -1889,7 +1895,7 @@ function createShopeeAnalyticsRouter({
         return {
           ...capability,
           application,
-          applicationCategory: APPLICATION_CATEGORIES[application] || null,
+          applicationCategory: appCategoryForRole(application) || null,
           shopsWithData: 0, totalDays: 0, lastDate: null,
         };
       });
@@ -1902,7 +1908,12 @@ function createShopeeAnalyticsRouter({
       //   营业额与访客归 Marketing，退货与评分归 ERP。
       //   两者的授权是分开的：接了 ERP 的店未必接了 Marketing，
       //   所以一次问全，才分得出「这家店根本没有这个应用」。
-      const APPLICATION_ROLES = ['ERP', 'MARKETING', 'ADS', 'BRAND_PORTAL', 'VIDEO', 'ONLINE'];
+      // ★ 每一个后台的应用都要问一遍 ——
+      //   读者看到「营业额是空的」时，要能分得出
+      //   是这家店没接那个应用，还是别的。
+      const APPLICATION_ROLES = [
+        'ERP', 'MARKETING', 'STORE_OPS_BRAIN', 'ADS', 'BRAND_PORTAL', 'VIDEO', 'ONLINE',
+      ];
       const applicationStates = new Map();
       await Promise.all(filtered.map(async row => {
         const states = {};
@@ -1955,7 +1966,8 @@ function createShopeeAnalyticsRouter({
         applicationLimits: Object.fromEntries(
           [...new Set(withCoverage.map(capability => capability.application).filter(Boolean))]
             .map(application => [application, {
-              category: APPLICATION_CATEGORIES[application] || null,
+              backendName: backendNameForRole(application),
+              category: appCategoryForRole(application) || null,
               cannotGet: limitsForApplication(application),
             }]),
         ),
