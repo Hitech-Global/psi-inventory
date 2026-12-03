@@ -65,13 +65,13 @@
   //   系统里的角色名是 STORE_OPS_BRAIN，但显示名照后台写。
   { role: 'STORE_OPS_BRAIN', name: 'Marketing', nameEn: 'Marketing',
     category: '店铺营业额·访客·转化率·流量来源（Business Insights）', kind: 'app' },
-  { role: 'VIDEO', name: '视频与直播', nameEn: 'Video & Livestream',
+  { role: 'VIDEO', name: 'Video', nameEn: 'Video',
     category: '视频与直播表现', kind: 'app' },
-  { role: 'ONLINE', name: '短视频', nameEn: 'Short Video',
-    category: '短视频数据', kind: 'app' },
-  { role: 'ORDER_ANALYSIS', name: '订单分析', nameEn: 'Order Analysis',
+  { role: 'ONLINE', name: 'Livestream', nameEn: 'Livestream',
+    category: '直播表现', kind: 'app' },
+  { role: 'ORDER_ANALYSIS', name: 'Order Analysis', nameEn: 'Order Analysis',
     category: '订单表现与分析', kind: 'app' },
-  { role: 'ADS', name: '广告投放', nameEn: 'Ads Service',
+  { role: 'ADS', name: 'Shopee Ads', nameEn: 'Shopee Ads',
     category: '广告投放、系列与效果', kind: 'app' },
 ];
 
@@ -123,8 +123,8 @@ function connectUrl(connection, shopId) {
   //   **能拿店铺流量**。
   { role: 'MARKETING', name: 'Affiliate Marketing', nameEn: 'Affiliate Marketing', category: '联盟活动、达人列表、联盟渠道成交、联盟佣金与报表' },
   { role: 'STORE_OPS_BRAIN', name: 'Marketing', nameEn: 'Marketing', category: '店铺流量、访客与转化（Business Insights）' },
-  { role: 'VIDEO', name: '视频与直播', nameEn: 'Video & Livestream', category: '视频与直播表现' },
-  { role: 'ONLINE', name: '短视频', nameEn: 'Short Video', category: '短视频数据' },
+  { role: 'VIDEO', name: 'Video', nameEn: 'Video', category: '视频与直播表现' },
+  { role: 'ONLINE', name: 'Livestream', nameEn: 'Livestream', category: '直播表现' },
   { role: 'ORDER_ANALYSIS', name: '订单分析', nameEn: 'Order Analysis', category: '订单表现与分析' },
 ];
 
