@@ -934,6 +934,18 @@ tbody td{font-weight:400}
 .apps-app-warn{display:block;margin-top:2px;font-size:10px;color:#b54708;line-height:1.4;font-weight:600}
 .apps-note-warn{color:#b54708}
 .apps-note-detail{display:block;margin-top:3px;font-size:10px;color:#98a2b3}
+
+/* 缺了数怎么办 —— 那几步怎么走 */
+.how-to-list{margin:0;padding-left:22px;font-size:12px;color:#6e6e73;line-height:1.75}
+.how-to-list li{margin-bottom:8px}
+.how-to-list strong{color:#1d1d1f}
+.how-to-list em{font-style:normal;font-weight:600;color:#0b5fff}
+.how-to-list code{
+  display:inline-block;padding:1px 5px;border-radius:5px;
+  background:#f2f2f7;color:#1d1d1f;font-size:11px;
+}
+.how-to-list a{color:#0b5fff;text-decoration:none}
+.how-to-list a:hover{text-decoration:underline}
 .apps-connect{display:inline-block;padding:4px 10px;border-radius:8px;background:#101828;color:#fff;font-size:11px;text-decoration:none;white-space:nowrap}
 .apps-connect:hover{background:#344054}
 .apps-group-count{font-size:11px;color:#667085;font-weight:500}

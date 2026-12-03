@@ -201,12 +201,93 @@ function roleForCapability(capabilityKey) {
   return CAPABILITY_ROLES[capabilityKey] || null;
 }
 
+
+/**
+ * 每个能力项要勾哪个接口。
+ *
+ * ★ 平台的授权分两层 ——
+ *   第一层是**应用类别**（App Category）决定这个应用能碰哪一类数据；
+ *   第二层是**接口权限**（API Permissions）决定具体能调哪几个端点。
+ *   类别对了但接口没勾，平台会答 error_api_permission ——
+ *   「端点在，你这个应用没勾它」。
+ *
+ * ★ 所以「这一项是空的」有两种可能 ——
+ *   没勾接口权限（去后台勾上就有），
+ *   或者平台上压根没有这个端点（勾了也没有）。
+ *   这两种要分开写出来。
+ */
+const CAPABILITY_ENDPOINTS = Object.freeze({
+  'shop-traffic': {
+    path: '/api/v2/business_insights/get_marketing_overview',
+    // ★ 平台上没有这个路径。逐个候选路径问过去，
+    //   只有 get_marketing_hot_listing 答「端点存在」，
+    //   其余全是 error_not_found（路径没有）而不是 error_api_permission。
+    //   官方公告（2026-09-24）里 Business Insights 只新增了 Buybox 那一项。
+    //   → 所以「店铺营业额·访客·转化率」目前没有能取它的接口，
+    //     只能靠卖家中心导出后导入。
+    unavailable: true,
+    note: '平台上没有这个端点 —— 这一项只能从卖家中心导出后导入',
+  },
+  'product-traffic': {
+    path: '/api/v2/business_insights/get_marketing_hot_listing',
+    // ★ 这个端点存在（2026-09-24 新增的 Buybox / Hot Listing）。
+    //   但实测答 error_api_permission ——
+    //   「端点在，但这个应用类别的接口权限里没勾它」。
+    //   → 去后台把 business_insights 勾上就有了。
+    permissionPool: 'BUSINESS_INSIGHTS',
+    note: '需要在后台给这个应用勾上 business_insights 接口权限',
+  },
+  'account-health': {
+    path: '/api/v2/account_health/get_shop_performance',
+    permissionPool: 'ACCOUNT_HEALTH',
+  },
+  returns: {
+    path: '/api/v2/returns/get_return_list',
+    permissionPool: 'RETURNS',
+  },
+  penalty: {
+    path: '/api/v2/account_health/get_penalty_point_history',
+    permissionPool: 'ACCOUNT_HEALTH',
+  },
+  punishment: {
+    path: '/api/v2/account_health/get_punishment_history',
+    permissionPool: 'ACCOUNT_HEALTH',
+  },
+  'listings-with-issues': {
+    path: '/api/v2/account_health/get_listings_with_issues',
+    permissionPool: 'ACCOUNT_HEALTH',
+  },
+  'late-orders': {
+    path: '/api/v2/account_health/get_late_orders',
+    permissionPool: 'ACCOUNT_HEALTH',
+  },
+  'metric-source': {
+    path: '/api/v2/account_health/get_metric_source_detail',
+    permissionPool: 'ACCOUNT_HEALTH',
+  },
+});
+
+/**
+ * 这个能力项要勾哪个接口。
+ */
+function endpointForCapability(capabilityKey) {
+  const entry = CAPABILITY_ENDPOINTS[capabilityKey];
+  if (!entry) return null;
+  return {
+    ...entry,
+    // 权限包的名字就是后台里要勾的那一项。
+    whatToCheck: entry.permissionPool ? entry.permissionPool.toLowerCase() : null,
+  };
+}
+
 module.exports = {
   BACKEND_APPLICATIONS,
   ROLE_TO_BACKEND,
   BACKEND_TO_ROLE,
   ROLE_CAPABILITIES,
   APPLICATION_LIMITS,
+  CAPABILITY_ENDPOINTS,
+  endpointForCapability,
   backendNameForRole,
   appCategoryForRole,
   displayNameForRole,

@@ -11,6 +11,7 @@ const {
   ROLE_TO_BACKEND,
   backendNameForRole,
   appCategoryForRole,
+  endpointForCapability,
 } = require('./backend-applications');
 const express = require('express');
 const { analyzeCampaignWindow } = require('./analysis-service');
@@ -1852,6 +1853,11 @@ function createShopeeAnalyticsRouter({
       //   分不清缺的是授权、缺的是同步，还是这个类别本来就没有。
       const withCoverage = capabilities.map(capability => {
         const application = capabilityApplication(capability.key);
+        // ★ 这一项要勾哪个接口、缺了怎么办 ——
+        //   「端点存在但没勾权限」要去后台勾，
+        //   「平台上没这个端点」勾了也没有。
+        //   这两件事要分开写，读者才知道该不该去后台。
+        const endpoint = endpointForCapability(capability.key);
         if (capability.key === 'shop-traffic') {
           const days = biCoverage.reduce((sum, row) => sum + row.days, 0);
           const dates = biCoverage.map(row => String(row.lastDate).slice(0, 10)).sort();
@@ -1928,6 +1934,12 @@ function createShopeeAnalyticsRouter({
         applicationStates.set(row.shopId, states);
       }));
       const erpStates = new Map([...applicationStates].map(([shopId, states]) => [shopId, states.ERP]));
+
+      // ★ 把端点信息挂到每一项上 ——
+      //   页面要说得出「这一项要勾哪个接口」。
+      for (const capability of withCoverage) {
+        capability.endpointInfo = endpointForCapability(capability.key);
+      }
 
       const shopRows = filtered.map(row => {
         const bi = biByShop.get(row.shopId) || null;

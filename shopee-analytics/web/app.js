@@ -915,6 +915,20 @@ function renderErpCapability(data) {
       const label = application
         ? (APPLICATION_CATEGORY_LABELS[application] || item.applicationCategory || application)
         : '';
+      // ★ 「还没有数」的时候，读者要能分得出三种 ——
+      //   缺接口权限（去后台勾上就有）、
+      //   平台上压根没这个端点（勾了也没有）、
+      //   或者只是还没同步（等一天就好）。
+      //   不分清楚，读者只能一次次去后台试。
+      const info = item.endpointInfo || null;
+      let remedy = '—';
+      if (info && info.unavailable) {
+        remedy = `<span class="bound-tag manual">平台上没有这个端点</span>`
+          + `<br /><span class="apps-note-detail">${escapeHtml(info.note || '')}</span>`;
+      } else if (info && info.permissionPool) {
+        remedy = `<span class="bound-tag manual">要勾接口权限</span>`
+          + `<br /><span class="apps-note-detail">后台勾上 <code>${escapeHtml(info.permissionPool.toLowerCase())}</code></span>`;
+      }
       return `<tr>
         <td class="apps-app">${escapeHtml(item.name)}
           <small>${escapeHtml(item.source)}</small></td>
@@ -925,8 +939,9 @@ function renderErpCapability(data) {
         <td class="apps-note">${escapeHtml((item.fields || []).join('、'))}</td>
         <td>${has ? `<span class="bound-tag api">${escapeHtml(amount)}</span>` : '<span class="bound-tag manual">还没有</span>'}</td>
         <td>${item.lastDate ? escapeHtml(item.lastDate) : '—'}</td>
+        <td class="apps-note">${remedy}</td>
       </tr>`;
-    }).join('') || '<tr><td class="empty" colspan="6">没有可显示的能力项。</td></tr>';
+    }).join('') || '<tr><td class="empty" colspan="7">没有可显示的能力项。</td></tr>';
   }
 
   // ── 应用类别的能力边界 ────────────────────────────────────

@@ -500,6 +500,7 @@
                 <th scope="col">给出的字段</th>
                 <th scope="col">已拿到</th>
                 <th scope="col">最近</th>
+                <th scope="col">缺了怎么办</th>
               </tr>
             </thead>
             <tbody id="erpCapabilityRows"></tbody>
@@ -544,6 +545,39 @@
           <p>Shopee 的授权是按应用类别给的，不是按接口给的。表格里的横杠分三种：没授权、没同步、以及这个类别本来就拿不到 —— 下面写着哪些是第三种。</p>
         </div>
         <div id="erpApplicationLimits" class="apps-table-wrap"></div>
+      </section>
+
+      <section class="panel">
+        <div class="apps-head">
+          <h3>缺了数怎么办</h3>
+          <p>授权分两层：应用类别决定这个应用能碰哪一类数据，接口权限决定具体能调哪几个端点。类别对了而接口没勾，平台会答「端点在，你没勾它」—— 这时要自己去后台勾。下面是具体怎么走。</p>
+        </div>
+        <ol class="how-to-list">
+          <li>
+            <strong>登录开放平台</strong>
+            —— <a href="https://open.shopee.com/app-management" target="_blank" rel="noopener">open.shopee.com</a>
+            → 左侧 <strong>App Management → App List</strong>
+          </li>
+          <li>
+            <strong>点开要改的那个应用的名字</strong>
+            —— 按下面表里的 Partner ID 认，别按名字认：
+            系统里叫「运营大脑」的那个，后台叫 <strong>Marketing</strong>，Live Partner ID <strong>2041936</strong>
+          </li>
+          <li>
+            <strong>应用详情页往下找到 <em>API Permissions</em></strong>
+            每一类接口前面都有勾选框。勾上表格里写着的那一项（下面第三张表里的权限包名），保存
+          </li>
+          <li>
+            <strong>可能要重新提交审核</strong> —— 改接口权限后要再走一次 Go Live 审核，24 小时左右通过。通过后回到本页点「刷新状态」
+          </li>
+          <li>
+            <strong>店铺还要重新授权</strong> —— 接口权限变了之后，之前拿到的令牌可能已经不带新权限，要回到「平台接入」重新连一次
+          </li>
+        </ol>
+        <p class="apps-note">
+          ★ 官方公告（2026-09-24）里，Business Insights 只新增了 Buybox / Hot Listing 那一项接口。
+          <strong>「店铺营业额·访客·转化率」这一项，平台上没有对应的端点</strong> —— 勾权限也没有，它只能从卖家中心导出后导入。
+        </p>
       </section>
 
       <section class="panel">
