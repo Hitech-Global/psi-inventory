@@ -80,8 +80,12 @@ test('price system places forecast average before stock and available turnover a
 
 test('Excel export includes the new forecast and stock-age columns', () => {
   const ui = fs.readFileSync(path.join(__dirname, '..', 'assets', 'price-system.js'), 'utf8');
-  assert.match(ui, /tr\('salesPeriod'\).*tr\('salesContribution'\).*forecastAverageLabel\(\).*tr\('daysSinceInboundHeader'\).*tr\('projectedWac'\)/);
-  assert.match(ui, /const columnIndex=systemExportColumns\.length\+index/);
+  const exportStart = ui.indexOf('window.psExportExcel=async function(){');
+  const exportEnd = ui.indexOf('window.psDeactivateScheme', exportStart);
+  const exportCode = ui.slice(exportStart, exportEnd);
+  assert.match(exportCode, /case '__sales_period'[\s\S]*case '__sales_contribution'[\s\S]*case '__forecast_avg_sales'[\s\S]*case '__stock_qty'[\s\S]*daysSinceLastInbound|days_since_last_inbound/);
+  assert.match(exportCode, /case '__projected_wac'/);
+  assert.match(exportCode, /const columnIndex=systemExportColumns\.length\+index/);
 });
 
 
