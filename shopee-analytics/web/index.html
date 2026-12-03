@@ -7,6 +7,12 @@
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
+  <!-- ★ 页面自己带一个版本号，脚本拿来比对自己 ——
+       浏览器会缓存 app.js，页面却不知道自己拿的是哪一份。
+       于是出过这样的事：服务端早就改好，页面还在用旧的那份，
+       读者按按钮看到的是几天前的提示，还以为没改好。
+       HTML 通常不被这样缓存，所以这个标记多半是最新的那一份。 -->
+  <meta name="app-script-revision" content="2026-12-03-erp-page-sources">
   <div class="shell app-layout">
     <aside class="sidebar" aria-label="主导航">
       <div class="sidebar-brand">

@@ -159,6 +159,7 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
     repository,
     strategyRepository,
     queryRepository,
+    scriptRevision,
     adPromotionRepository,
     shopScopeRepository,
     backupStatusProvider,
@@ -192,6 +193,22 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
   let indexHtml = fs.readFileSync(indexPath, 'utf8');
   const loginHtml = fs.readFileSync(loginPath, 'utf8');
   const connectionsHtml = fs.readFileSync(connectionsPath, 'utf8');
+  // The page tells the script which version it is meant to be.
+  //
+  // A browser caches the script, and the page has no way of telling that
+  // it is looking at yesterday's copy. So the server writes its own
+  // version into the page, and the script compares: if they differ, the
+  // script is stale and says so instead of showing a message that was
+  // changed days ago and leaving the reader to guess.
+  //
+  // The mark comes from the server rather than from the file, because the
+  // server is what knows when it was last started — and a page that was
+  // served after that is by definition the current one.
+  const scriptRevision = assetVersion;
+  indexHtml = indexHtml.replace(
+    /(<meta\s+name="app-script-revision"\s+content=")[^"]*(")/i,
+    `$1${scriptRevision}$2`,
+  );
   // Every local script and stylesheet carries the version, so that a
   // change to one of them is picked up rather than served from a
   // browser's cache.

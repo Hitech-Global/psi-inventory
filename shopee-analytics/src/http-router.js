@@ -256,6 +256,9 @@ function createShopeeAnalyticsRouter({
   repository,
   strategyRepository,
   queryRepository,
+  // ★ 服务器这一版是哪一版 ——
+  //   页面拿它跟自己比，对不上就知道自己用的是缓存里的旧脚本。
+  scriptRevision = null,
   adPromotionRepository = null,
   operationHistoryRepository = null,
   shopScopeRepository = null,
@@ -1502,7 +1505,15 @@ function createShopeeAnalyticsRouter({
   });
 
   router.get('/health', (req, res) => {
-    res.json({ ok: true, module: 'shopee-analytics', mode: 'read-only' });
+    // The revision the server is running. The page compares this with the
+    // revision it was given, and says so when they differ — that is how a
+    // stale cached script is told apart from a working one.
+    res.json({
+      ok: true,
+      module: 'shopee-analytics',
+      mode: 'read-only',
+      scriptRevision: typeof scriptRevision === 'string' ? scriptRevision : null,
+    });
   });
 
   router.get('/status/portfolio', async (req, res, next) => {

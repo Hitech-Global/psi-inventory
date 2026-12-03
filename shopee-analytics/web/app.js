@@ -200,9 +200,12 @@ async function postJson(url, body) {
 async function checkHealth() {
   const badge = $('#healthBadge');
   try {
-    await json('/api/shopee-analytics/health');
+    const health = await json('/api/shopee-analytics/health');
     badge.textContent = '只读分析服务正常';
     badge.className = 'health ok';
+    // 服务器说了它这一版是哪一版，页面拿它跟自己比 ——
+    // 对不上就说明浏览器给的是缓存里的旧脚本。
+    warnIfPageIsStale(health && health.scriptRevision);
   } catch {
     badge.textContent = '分析服务不可用';
     badge.className = 'health bad';
@@ -2033,6 +2036,35 @@ function showDataSyncNotice(message, tone = 'warn') {
   notice.className = `data-sync-notice ${tone}${message ? '' : ' hidden'}`;
 }
 
+/**
+ * 这个页面是不是最新的一份。
+ *
+ * ★ 为什么要有这个 ——
+ *   浏览器会缓存 app.js，而页面自己没法知道自己拿的是哪一份。
+ *   于是出过这样的事：服务端早就修好了，页面却还在用旧的那份，
+ *   读者按按钮看到的是几天前的提示，还以为没改好。
+ *
+ * ★ 怎么认 ——
+ *   服务器在两个地方说了自己这一版是哪一版：
+ *   页面里那个标记，和 health 接口。
+ *   脚本拿到 health 里的版本，跟页面里的标记比 ——
+ *   对不上，就是缓存里的旧脚本，于是直接说「请强制刷新」。
+ */
+function pageScriptIsCurrent(serverRevision) {
+  const meta = document.querySelector('meta[name="app-script-revision"]');
+  const pageRevision = meta ? String(meta.getAttribute('content') || '') : '';
+  if (!pageRevision || !serverRevision) return true;   // 没有标记就不判断，不拦着读者
+  return pageRevision === String(serverRevision);
+}
+
+function warnIfPageIsStale(serverRevision) {
+  if (pageScriptIsCurrent(serverRevision)) return;
+  const notice = $('#dataSyncNotice');
+  if (!notice) return;
+  notice.textContent = '这个页面用的是浏览器缓存里的旧版本，功能与服务器不一致。请按 Ctrl+Shift+R（Mac 上是 Command+Shift+R）强制刷新。';
+  notice.className = 'data-sync-notice warn';
+}
+
 function humanizeSyncError(raw) {
   const text = String(raw || '').trim();
   if (!text) return 'Shopee API 没有返回具体失败原因。';
@@ -2455,6 +2487,9 @@ function reopenConnectionsAfterAuthorization() {
 async function init() {
   initDates();
   showOauthCallbackNotice();
+  // checkHealth 顺带核对页面是不是最新的一份 ——
+  // 浏览器可能给的是缓存里的旧脚本，那时要说的是「请刷新」，
+  // 而不是让人对着几句早已改掉的提示猜是不是没改好。
   await checkHealth();
   // 授权是从 Shopee 的页面跳回来的，读者看到的是首页而不是他刚才离开的面板。
   // 把面板重新打开并重新读取，读者才会看到刚建立的那条连接，而不是
