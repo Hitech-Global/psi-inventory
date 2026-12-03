@@ -49,11 +49,25 @@ const ENDPOINTS = Object.freeze({
   //   Marketing 才拿得到。系统里这个角色叫 STORE_OPS_BRAIN ——
   //   后台 App List 上它是 Live 2041936 / App Category: Marketing。
   //   （系统的 MARKETING 用的是 2045585，那是 Affiliate 类，拿不到。）
+  // ★ 这个路径在平台上**不存在** ——
+  //   逐个候选路径问过去，只有 get_marketing_hot_listing 答「端点存在」，
+  //   其余全是 error_not_found（路径没有），而不是 error_api_permission
+  //   （端点有、这个应用没权限）。
+  //   ★ 官方公告（2026-09-24）里 Business Insights 只新增了
+  //     v2.business_insights.get_marketing_hot_listing（Buybox / Hot Listing）。
+  //   ★ 所以「店铺营业额·访客·转化率」这一项，
+  //     **目前没有能取它的接口** ——
+  //     库里那 93 天是卖家中心导出后导入的，不是 API 取的。
+  //   ★ 保留这个定义，是为了让「这一项没有数」这件事有个明确的名字，
+  //     而不是笼统地显示成「没同步」。
   marketingOverview: {
     app: 'STORE_OPS_BRAIN',
     method: 'POST',
     path: '/api/v2/business_insights/get_marketing_overview',
     permissionPool: 'BUSINESS_INSIGHTS',
+    // ★ 平台上没有这个路径 —— 留着是为了把「没有这个接口」
+    //   与「没有授权」「没同步」分开。
+    unavailable: 'NO_SUCH_ENDPOINT',
   },
   marketingHotListing: {
     app: 'STORE_OPS_BRAIN',

@@ -34,7 +34,16 @@ function isPermissionRefusal(endpoint, error) {
   if (!endpoint.permissionPool) return false;
   const code = error.code ? String(error.code) : '';
   const message = error.message ? String(error.message) : '';
-  return code === 'error_not_found' || /not\s*found/i.test(message);
+  // ★ error_not_found 说的是「没有这个接口」，不是「没权限」——
+  //   两者要办的事完全不同：前者改代码也没用，
+  //   后者去后台把权限勾上就有了。
+  //   以前一律当成权限被拒，于是「这个路径压根不存在」
+  //   被说成「去后台开权限」—— 读者照着做，做了也没用。
+  if (code === 'error_not_found') return false;
+  // 平台明确的权限拒绝。
+  if (code === 'error_api_permission' || /permission/i.test(code)) return true;
+  // 有些版本用别的话说，用词一并认。
+  return /not\s*found/i.test(message) && !/endpoint|path|api\s+not/i.test(message);
 }
 
 module.exports = { isPermissionRefusal };

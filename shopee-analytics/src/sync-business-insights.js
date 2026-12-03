@@ -208,6 +208,17 @@ async function fetchShopTraffic({ client, shopId, accessToken, startDate, endDat
       body: { date_start: startDate, date_end: endDate },
     });
   } catch (error) {
+    // ★ 平台上没有这个路径 ——
+    //   error_not_found 说的是「没有这个接口」，不是「没权限」。
+    //   两者要分开说：前者改代码也没用，后者去后台勾权限就有用。
+    if (error && error.code === 'error_not_found') {
+      const refusal = new Error(
+        `Shopee has no endpoint at ${endpoint.path} — the shop's own traffic figures are not available through the API`,
+      );
+      refusal.code = 'SHOPEE_ENDPOINT_NOT_FOUND';
+      refusal.endpointPath = endpoint.path;
+      throw refusal;
+    }
     // ★ 这个应用没开 Business Insights 权限包 ——
     //   这是平台那边的事实，不是我们的错，也不是路径写错了。
     //   说出来，读者才知道该去后台开权限，而不是等它自己好。
