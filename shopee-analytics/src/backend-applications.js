@@ -225,17 +225,33 @@ const CAPABILITY_ENDPOINTS = Object.freeze({
     //   官方公告（2026-09-24）里 Business Insights 只新增了 Buybox 那一项。
     //   → 所以「店铺营业额·访客·转化率」目前没有能取它的接口，
     //     只能靠卖家中心导出后导入。
+    //
+    // ★★★ 2026-12-03 用真令牌实测过两个应用类别 ——
+    //   Marketing 类（2041936）：hot_listing 答
+    //     「This app type has no permission to this API.」，
+    //     overview 答 error_not_found。
+    //   ERP System 类（2045604）：hot_listing 答 404（该区域没有这个端点），
+    //     overview 答 error_not_found。
+    //   ★ 官方公告写明 hot_listing 的适用范围是 BR（巴西），
+    //     我们的店在印尼与马来西亚。
+    //   ★ 结论：**访客数据没有任何能取它的接口**，
+    //     哪个应用类别都不行 —— 这不是勾权限能解决的。
     unavailable: true,
     note: '平台上没有这个端点 —— 这一项只能从卖家中心导出后导入',
+    testedWith: '2026-12-03 用 2041936 与 2045604 的真令牌实测过，两个类别都取不到',
   },
   'product-traffic': {
     path: '/api/v2/business_insights/get_marketing_hot_listing',
-    // ★ 这个端点存在（2026-09-24 新增的 Buybox / Hot Listing）。
-    //   但实测答 error_api_permission ——
-    //   「端点在，但这个应用类别的接口权限里没勾它」。
-    //   → 去后台把 business_insights 勾上就有了。
+    // ★ 这个端点存在（2026-09-24 新增的 Buybox / Hot Listing），
+    //   但它给的是**商品**的曝光与点击，不是店的访客。
+    // ★ 实测（2026-12-03，用真令牌）：
+    //   Marketing 类（2041936）→ "This app type has no permission to this API."
+    //   ERP System 类（2045604）→ 404（适用范围是 BR，我们的店在 ID 与 MY）
+    //   → 两个类别都取不到，勾权限也没用。
+    unavailable: true,
     permissionPool: 'BUSINESS_INSIGHTS',
-    note: '需要在后台给这个应用勾上 business_insights 接口权限',
+    note: '这个端点给的是 Buybox 商品数据，不是访客；且适用范围是 BR，我们在印尼与马来西亚',
+    testedWith: '2026-12-03 用 2041936 与 2045604 的真令牌实测过，两个类别都取不到',
   },
   'account-health': {
     path: '/api/v2/account_health/get_shop_performance',

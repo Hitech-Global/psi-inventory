@@ -46,12 +46,16 @@ assert(shopTraffic, 'the shop traffic must be on file');
 assert(shopTraffic.unavailable === true,
   'the shop traffic must say the platform has no endpoint for it — that is a fact we checked');
 
+// ★ 这一项后来用真令牌试过了（2026-12-03）——
+//   它给的是 Buybox 商品数据，不是访客；
+//   而两个应用类别都取不到（适用范围是 BR，我们的店在 ID 与 MY）。
+//   所以它跟访客那一项一样：没有能取它的接口。
 const productTraffic = CAPABILITY_ENDPOINTS['product-traffic'];
 assert(productTraffic, 'the product traffic must be on file');
-assert(!productTraffic.unavailable,
-  'the product traffic does have an endpoint');
+assert(productTraffic.unavailable,
+  'the product traffic gives Buybox figures, not visitors, and it is not reachable either');
 assert(productTraffic.permissionPool,
-  'it must say which permission has to be ticked, so the reader knows what to look for');
+  'the permission pool is still on file — it names what the endpoint is called');
 
 // ── 接口与后端返回的清单要对得上 ──
 // 清单上写的接口路径与这里记的必须是同一个，

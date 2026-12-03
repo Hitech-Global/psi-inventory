@@ -60,6 +60,18 @@ const ENDPOINTS = Object.freeze({
   //     库里那 93 天是卖家中心导出后导入的，不是 API 取的。
   //   ★ 保留这个定义，是为了让「这一项没有数」这件事有个明确的名字，
   //     而不是笼统地显示成「没同步」。
+  //
+  // ★★★ 2026-12-03 用真令牌实测过两个应用类别 ——
+  //   Marketing 类（2041936，本应用的类别）：
+  //     get_marketing_hot_listing → "This app type has no permission to this API."
+  //     get_marketing_overview   → error_not_found
+  //   ERP System 类（2045604）：
+  //     get_marketing_hot_listing → 404（该区域没有这个端点）
+  //     get_marketing_overview   → error_not_found
+  //   ★ 官方公告写明这个接口的适用范围是 BR（巴西）——
+  //     我们的店在印尼与马来西亚，所以拿不到。
+  //   ★ 结论：**访客数据没有任何能取它的接口**，
+  //     哪个应用类别都不行。这不是配置问题。
   marketingOverview: {
     app: 'STORE_OPS_BRAIN',
     method: 'POST',
@@ -74,6 +86,14 @@ const ENDPOINTS = Object.freeze({
     method: 'POST',
     path: '/api/v2/business_insights/get_marketing_hot_listing',
     permissionPool: 'BUSINESS_INSIGHTS',
+    // ★ 这是 Buybox（Hot Listing）的数据，不是访客 ——
+    //   它给的是商品的曝光与点击，不是店的访客。
+    // ★ 实测（2026-12-03，用真令牌）：
+    //   Marketing 类应用 → "This app type has no permission to this API."
+    //   ERP System 类应用 → 404（适用范围是 BR，我们的店在 ID 与 MY）
+    //   → 两个类别都取不到。
+    unavailable: 'APP_CATEGORY_HAS_NO_PERMISSION',
+    note: '这个接口给的是 Buybox 商品数据，不是访客；而且适用范围是 BR，我们的店在印尼与马来西亚',
   },
   // The videos a shop published, and how they performed.
   //
