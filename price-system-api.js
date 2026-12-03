@@ -68,27 +68,47 @@ function buildPriceSystemReferenceLookup(sourceRows, sourceFieldKey, fallbackCur
   return { valuesBySku, currenciesBySku };
 }
 
-function buildCopiedFieldRows(sourceFields, targetSchemeId, genId, targetCategories) {
+function detachedReferenceFieldType(field, resolvedType) {
+  const resolved = String(resolvedType || '').trim().toLowerCase();
+  if (['amount', 'percent', 'number'].includes(resolved)) return resolved;
+  const displayFormat = String(field && field.display_format || '').trim().toLowerCase();
+  if (displayFormat === 'percent' || String(field && field.unit || '').trim() === '%') return 'percent';
+  if (displayFormat === 'number') return 'number';
+  return 'amount';
+}
+
+function buildCopiedFieldRows(sourceFields, targetSchemeId, genId, targetCategories, copyOptions) {
+  const options = copyOptions || {};
   return (Array.isArray(sourceFields) ? sourceFields : []).map(field => {
     const decimalPlaces = Number(field.decimal_places == null ? 2 : field.decimal_places);
     const sortOrder = Number(field.sort_order == null ? 0 : field.sort_order);
     const categorySettings = remapFieldCategorySettings(field, targetCategories);
+    let fieldType = String(field.field_type || 'amount');
+    let sourceSchemeId = String(field.source_scheme_id || '');
+    let sourceFieldKey = String(field.source_field_key || '');
+    const detachedReference = !!options.detachReferences && fieldType === 'reference';
+    if (detachedReference) {
+      const resolvedType = typeof options.resolveReferenceType === 'function' ? options.resolveReferenceType(field) : '';
+      fieldType = detachedReferenceFieldType(field, resolvedType);
+      sourceSchemeId = '';
+      sourceFieldKey = '';
+    }
     return {
       id: genId('psf'),
       scheme_id: targetSchemeId,
       field_key: String(field.field_key || '').trim(),
       field_name: String(field.field_name || '').trim(),
-      field_type: String(field.field_type || 'amount'),
+      field_type: fieldType,
       unit: String(field.unit || ''),
       applicable_categories: JSON.stringify(categorySettings.applicable_categories),
-      formula: String(field.formula || ''),
-      formula_rules: JSON.stringify(categorySettings.formula_rules),
+      formula: detachedReference ? '' : String(field.formula || ''),
+      formula_rules: JSON.stringify(detachedReference ? {} : categorySettings.formula_rules),
       display_format: String(field.display_format || 'auto'),
       decimal_places: Number.isFinite(decimalPlaces) ? decimalPlaces : 2,
-      sync_wac: Number(field.sync_wac || 0) === 1 ? 1 : 0,
-      sync_quotation: Number(field.sync_quotation || 0) === 1 ? 1 : 0,
-      source_scheme_id: String(field.source_scheme_id || ''),
-      source_field_key: String(field.source_field_key || ''),
+      sync_wac: !detachedReference && Number(field.sync_wac || 0) === 1 ? 1 : 0,
+      sync_quotation: !detachedReference && Number(field.sync_quotation || 0) === 1 ? 1 : 0,
+      source_scheme_id: sourceSchemeId,
+      source_field_key: sourceFieldKey,
       sort_order: Number.isFinite(sortOrder) ? sortOrder : 0,
       is_active: Number(field.is_active == null ? 1 : field.is_active) === 1 ? 1 : 0
     };
@@ -1254,6 +1274,21 @@ function registerPriceSystemRoutes(app, deps) {
     return { field_type: 'formula', source_scheme_id: '', source_field_key: '' };
   }
 
+  function resolvePriceSystemReferenceFieldType(schemeId, fieldKey, visited) {
+    const schemeKey = String(schemeId || '').trim();
+    const key = String(fieldKey || '').trim();
+    if (!schemeKey || !key) return '';
+    const seen = visited || new Set();
+    const visitKey = schemeKey + '|' + key;
+    if (seen.has(visitKey)) return '';
+    seen.add(visitKey);
+    const definition = getFormulaFieldDefinition(schemeKey, key);
+    if (!definition) return '';
+    const fieldType = String(definition.field_type || '').trim().toLowerCase();
+    if (fieldType !== 'reference') return fieldType;
+    return resolvePriceSystemReferenceFieldType(definition.source_scheme_id, definition.source_field_key, seen);
+  }
+
   function formulaEvaluationOptions(fields) {
     const sourceTypeCache = new Map();
 
@@ -1896,13 +1931,23 @@ function registerPriceSystemRoutes(app, deps) {
         [source.id]
       ).rows;
       if (sourceFields.some(field => Number(field.sync_quotation || 0) === 1) && !(req.currentUserPermissions || []).includes('*') && !(req.currentUserPermissions || []).includes('quotation_view')) return res.status(403).json({ error: '复制包含自动同步报价字段的方案需要报价管理查看权限' });
+      const sameReferenceScope = String(source.country || '') === country && String(source.brand || '') === brand;
       const sourceHasSrpReference = !!(String(source.srp_source_scheme_id || '').trim() && String(source.srp_source_field_key || '').trim());
-      if ((sourceHasSrpReference || sourceFields.some(field => field.field_type === 'reference')) && (String(source.country || '') !== country || String(source.brand || '') !== brand)) return res.status(400).json({ error: '方案包含跨渠道引用字段，复制时必须保持相同国家和品牌；如需跨品牌复制，请先解除引用' });
-      const copiedFields = buildCopiedFieldRows(sourceFields, id, genId, targetCategories);
+      const srpReferenceDetached = sourceHasSrpReference && !sameReferenceScope;
+      const detachedReferenceFields = sameReferenceScope ? [] : sourceFields
+        .filter(field => field.field_type === 'reference')
+        .map(field => String(field.field_key || field.field_name || '').trim())
+        .filter(Boolean);
+      const copiedFields = buildCopiedFieldRows(sourceFields, id, genId, targetCategories, {
+        detachReferences: !sameReferenceScope,
+        resolveReferenceType: field => resolvePriceSystemReferenceFieldType(source.id, field.field_key)
+      });
+      const copiedSrpFormula = srpReferenceDetached ? '' : String(source.srp_formula || '');
+      const copiedSrpFormulaRules = srpReferenceDetached ? '{}' : String(source.srp_formula_rules || '{}');
       transaction(() => {
         run(
           'INSERT INTO price_system_schemes (id, country, brand, platform, shop_name, currency, status, srp_formula, srp_formula_rules, srp_source_scheme_id, srp_source_field_key, srp_sort_order, freeze_field_key, notes, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-          [id, country, brand, platform, shopName, String(req.body.currency || countryRow.default_currency || '').trim().toUpperCase(), 'active', String(source.srp_formula || ''), String(source.srp_formula_rules || '{}'), String(source.srp_source_scheme_id || ''), String(source.srp_source_field_key || ''), Number(source.srp_sort_order == null ? 999999 : source.srp_sort_order), String(source.freeze_field_key || '__sku'), String(req.body.notes || ''), req.currentUserId || '']
+          [id, country, brand, platform, shopName, String(req.body.currency || countryRow.default_currency || '').trim().toUpperCase(), 'active', copiedSrpFormula, copiedSrpFormulaRules, sameReferenceScope ? String(source.srp_source_scheme_id || '') : '', sameReferenceScope ? String(source.srp_source_field_key || '') : '', Number(source.srp_sort_order == null ? 999999 : source.srp_sort_order), String(source.freeze_field_key || '__sku'), String(req.body.notes || ''), req.currentUserId || '']
         );
         copiedFields.forEach(field => {
           run(
@@ -1919,7 +1964,10 @@ function registerPriceSystemRoutes(app, deps) {
         .map(row => ({ sku_code: row.sku_code, brand: row.brand || brand, country }));
       syncPriceSystemLandingCostsForWacKeys(schemeSkuKeys, userStamp(req), 'Copied price scheme initial WAC sync');
       syncPriceSystemQuotationForKeys(schemeSkuKeys, userStamp(req), 'Copied price scheme initial quotation sync');
-      res.status(201).json(getSchemeOrNull(id));
+      res.status(201).json(Object.assign({}, getSchemeOrNull(id), {
+        detached_reference_fields: detachedReferenceFields,
+        srp_reference_detached: srpReferenceDetached
+      }));
     } catch (e) {
       res.status(500).json({ error: e.message || '复制价格方案失败' });
     }
@@ -1954,6 +2002,7 @@ function registerPriceSystemRoutes(app, deps) {
       const source = getSchemeOrNull(sourceId);
       if (!schemeAccess(req, res, source)) return;
       if (String(source.status || '').toLowerCase() !== 'active') return res.status(400).json({ error: '只能从启用中的价格方案复制字段' });
+      const sameReferenceScope = String(source.country || '') === String(target.country || '') && String(source.brand || '') === String(target.brand || '');
 
       const requestedKeys = Array.isArray(req.body && req.body.field_keys)
         ? Array.from(new Set(req.body.field_keys.map(value => String(value || '').trim()).filter(Boolean)))
@@ -1990,7 +2039,8 @@ function registerPriceSystemRoutes(app, deps) {
 
       const permissions = req.currentUserPermissions || [];
       const canViewQuotation = permissions.includes('*') || permissions.includes('quotation_view');
-      if (!canViewQuotation && plan.fields.some(field => fieldRequiresQuotationPermission(source.id, field.field_key))) {
+      const quoteSensitiveFields = plan.fields.filter(field => sameReferenceScope || field.field_type !== 'reference');
+      if (!canViewQuotation && quoteSensitiveFields.some(field => fieldRequiresQuotationPermission(source.id, field.field_key))) {
         return res.status(403).json({ error: '复制包含自动同步报价或引用报价的字段需要报价管理查看权限' });
       }
       if (!permissions.includes('*') && !permissions.includes('inbound_view') && plan.fields.some(field => Number(field.sync_wac || 0) === 1)) {
@@ -2030,11 +2080,21 @@ function registerPriceSystemRoutes(app, deps) {
       const targetSkuRows = query('SELECT sku_code, brand, category FROM skus WHERE brand = ?', [target.brand]).rows;
       if (!targetSkuRows.length) return res.status(400).json({ error: '目标品牌下没有 SKU 主数据' });
       const targetCategories = Array.from(new Set(primaryCategoryMapForSkus(targetSkuRows).values())).sort((a, b) => a.localeCompare(b));
-      const copiedRows = buildCopiedFieldRows(copiedSourceFields, target.id, genId, targetCategories);
+      const detachedReferenceFields = sameReferenceScope ? [] : copiedSourceFields
+        .filter(field => field.field_type === 'reference')
+        .map(field => String(field.field_key || field.field_name || '').trim())
+        .filter(Boolean);
+      const copiedRows = buildCopiedFieldRows(copiedSourceFields, target.id, genId, targetCategories, {
+        detachReferences: !sameReferenceScope,
+        resolveReferenceType: field => resolvePriceSystemReferenceFieldType(source.id, field.field_key)
+      });
       const maxSortOrder = targetFields.reduce((max, field) => Math.max(max, Number(field.sort_order || 0)), Number(target.srp_sort_order == null ? 999999 : target.srp_sort_order));
       copiedRows.forEach((field, index) => { field.sort_order = maxSortOrder + (index + 1) * 10; });
 
-      const copySrp = !!plan.includeSrp;
+      const sourceSrpIsReference = !!(String(source.srp_source_scheme_id || '').trim() && String(source.srp_source_field_key || '').trim());
+      const srpReferenceDetached = !!(plan.includeSrp && sourceSrpIsReference && !sameReferenceScope);
+      const copySrp = !!plan.includeSrp && !srpReferenceDetached;
+      if (srpReferenceDetached) skippedFields.push({ field_key: 'srp', reason: 'cross_scope_reference_detached' });
       const srpSettings = copySrp
         ? remapFieldCategorySettings({ applicable_categories: '[]', formula_rules: source.srp_formula_rules || '{}' }, targetCategories)
         : null;
@@ -2101,6 +2161,8 @@ function registerPriceSystemRoutes(app, deps) {
           auto_included_fields: [],
           srp_copied: false,
           skipped_fields: skippedFields,
+          detached_reference_fields: detachedReferenceFields,
+          srp_reference_detached: srpReferenceDetached,
           version_no: null
         });
       }
@@ -2153,6 +2215,8 @@ function registerPriceSystemRoutes(app, deps) {
         auto_included_fields: plan.autoIncludedKeys,
         srp_copied: copySrp,
         skipped_fields: skippedFields,
+        detached_reference_fields: detachedReferenceFields,
+        srp_reference_detached: srpReferenceDetached,
         version_no: versionNo
       });
     } catch (e) {
