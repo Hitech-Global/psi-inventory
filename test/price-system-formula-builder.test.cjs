@@ -305,3 +305,13 @@ test('unavailable multi-word formula fields stay atomic and block save until rem
   assert.ok(ui.includes('.ps-formula-field-token.is-missing{'));
   assert.ok(ui.includes('Red chips are missing from this scheme'));
 });
+
+test('field editor refreshes the active scheme field catalog before marking formula references missing', () => {
+  assert.match(ui, /function psUpdateCachedSchemeFieldCatalog\\(id,fields,scheme\\)/);
+  assert.match(ui, /window\\.psOpenFieldEditor=async function\\(id,percentDefault\\)/);
+  assert.match(ui, /const catalog=await api\\('\\/api\\/price-system\\/schemes\\/'\\+encodeURIComponent\\(schemeId\\)\\+'\\/fields'\\)/);
+  assert.match(ui, /const latestFields=catalog\\.fields/);
+  assert.match(ui, /state\\.fields=latestFields\\.map\\(field=>Object\\.assign\\(\\{\\},previousByKey\\.get/);
+  assert.match(ui, /psUpdateCachedSchemeFieldCatalog\\(schemeId,state\\.fields,state\\.scheme\\)/);
+  assert.match(ui, /formulaMissingReferences\\(formula,f&&f\\.field_key\\)/);
+});
