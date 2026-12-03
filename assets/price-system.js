@@ -114,6 +114,16 @@ function psUpdateFieldVisibilityUI(){
   }
   return entry;
  }
+ function psUpdateCachedSchemeFieldCatalog(id,fields,scheme){
+  const key=String(id||''),cache=window._psSchemeCache;
+  const entry=cache&&cache.data&&cache.data.get(key);
+  if(!key||!Array.isArray(fields)||!entry||!entry.data)return;
+  const nextData=Object.assign({},entry.data,{fields});
+  if(scheme&&String(scheme.id||'')===key)nextData.scheme=scheme;
+  entry.data=nextData;
+  // Invalidate any cached table view without resetting the full-data freshness timer.
+  entry.version=++cache.sequence;
+ }
  function psFetchSchemeData(id,force){
   psEnsureCacheScope();
   const cache=window._psSchemeCache,key=String(id||'');
@@ -2081,7 +2091,26 @@ window.psPreviewFormulaRule=async function(index){
  try{const result=await api('/api/price-system/schemes/'+encodeURIComponent(state.schemeId)+'/formula/preview','POST',{formula:expression,exclude_key:fieldKey,variables,sku_code:row&&row.sku_code||'',value_currencies:row&&row.value_currencies||{}});if(result.exchange_rate_meta)psUpdateFormulaFxPanel(fieldKey,result.exchange_rate_meta,true);if(preview)preview.textContent=tr('formulaValidPreview')+' · '+(state.scheme.currency||'')+' '+fmt(result.result)+(row?' · '+row.sku_code:'')+(result.exchange_rate_meta?' · '+tr('currentExchangeRate')+' '+formulaExchangeRateLabel(result.exchange_rate_meta):'');}
  catch(e){if(preview)preview.textContent=tr('formulaValidationFailed')+'：'+String(e&&e.message||e);}
 };
-window.psOpenFieldEditor=function(id,percentDefault){
+window.psOpenFieldEditor=async function(id,percentDefault){
+ const schemeId=String(state.schemeId||'');
+ const requestId=(Number(window.__psFieldEditorOpenRequest)||0)+1;
+ window.__psFieldEditorOpenRequest=requestId;
+ if(schemeId){
+  try{
+   const catalog=await api('/api/price-system/schemes/'+encodeURIComponent(schemeId)+'/fields');
+   if(requestId!==window.__psFieldEditorOpenRequest||String(state.schemeId||'')!==schemeId)return;
+   if(!catalog||catalog.error||!Array.isArray(catalog.fields))throw new Error(catalog&&catalog.error||tr('saveFailed'));
+   const previousByKey=new Map((state.fields||[]).map(field=>[String(field.field_key||''),field]));
+   const latestFields=catalog.fields;
+   // Keep calculated reference metadata, but let the server's current field definition win.
+   state.fields=latestFields.map(field=>Object.assign({},previousByKey.get(String(field.field_key||''))||{},field));
+   if(catalog.scheme&&String(catalog.scheme.id||'')===schemeId)state.scheme=catalog.scheme;
+   psUpdateCachedSchemeFieldCatalog(schemeId,state.fields,state.scheme);
+  }catch(error){
+   if(requestId===window.__psFieldEditorOpenRequest)err(error);
+   return;
+  }
+ }
  const f=state.fields.find(x=>x.id===id)||null,selected=new Set(f?cats(f):[]);
  const categoryList=Array.from(new Set(state.rows.map(x=>String(x.category||'').trim()).filter(Boolean).concat(Array.from(selected)))).sort();
  let formulaRules={};if(f&&f.formula_rules){try{formulaRules=typeof f.formula_rules==='string'?JSON.parse(f.formula_rules):f.formula_rules;}catch(e){formulaRules={};}}
