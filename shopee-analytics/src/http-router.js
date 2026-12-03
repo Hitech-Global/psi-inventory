@@ -7,6 +7,13 @@ const {
   limitsForApplication,
 } = require('./app-capabilities');
 const {
+  metricSources,
+  sourceSummary,
+  sourceLabel,
+  sourceHint,
+  biIsImported,
+} = require('./metric-sources');
+const {
   BACKEND_APPLICATIONS,
   ROLE_TO_BACKEND,
   backendNameForRole,
@@ -1405,6 +1412,16 @@ function createShopeeAnalyticsRouter({
       ]);
 
       const current = storeDetailMetrics(currentOverview.shops[0] || null);
+
+      // ★ 这家店的 BI 报表是同步来的，还是导进来的 ——
+      //   页面上要标出来：导进来的只到导入那天，
+      //   拿它跟同步来的数字比大小，结论会站不住。
+      const biFacts = shopBiRepository && typeof shopBiRepository.importFacts === 'function'
+        ? await shopBiRepository.importFacts({ shopId, startDate, endDate })
+        : null;
+      const biImported = biFacts ? biIsImported(biFacts) : false;
+      const sources = metricSources(current || {}, { biIsImported: biImported });
+      const summary = sourceSummary(sources);
       const prior = storeDetailMetrics(previousOverview.shops[0] || null);
 
       // What the products say — the visits, the basket, what was saved for
@@ -1475,6 +1492,30 @@ function createShopeeAnalyticsRouter({
           adDays: Number(current && current.adDays || 0),
           productCard: skus.some(row => row.hasProductCard),
           previousProductCard: previousSkus.some(row => row.hasProductCard),
+        },
+        // ★ 每个数是从哪来的 ——
+        //   读者看着一个数，要能知道它是实时取的还是某天导进来的。
+        //   不然「这周比上周涨了 20%」可能只是因为
+        //   两边覆盖的天数不一样。
+        metricSources: sources,
+        metricSourceSummary: summary,
+        biImportFacts: biFacts ? {
+          imported: biImported,
+          rows: biFacts.rowCount,
+          lastDataDate: biFacts.lastDataDate ? String(biFacts.lastDataDate).slice(0, 10) : null,
+          latestWriteAt: biFacts.latestWriteAt ? String(biFacts.latestWriteAt) : null,
+        } : null,
+        metricSourceLabels: {
+          api: sourceLabel('api'),
+          import: sourceLabel('import'),
+          mixed: sourceLabel('mixed'),
+          none: sourceLabel('none'),
+        },
+        metricSourceHints: {
+          api: sourceHint('api'),
+          import: sourceHint('import'),
+          mixed: sourceHint('mixed'),
+          none: sourceHint('none'),
         },
       });
     } catch (error) {

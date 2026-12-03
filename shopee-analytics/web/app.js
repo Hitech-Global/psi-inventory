@@ -327,8 +327,22 @@ function updateSingleShopPrompts() {
   }
 }
 
-function portfolioKpi(label, value, sub = '') {
-  return `<div class="kpi"><div class="label">${label}</div><div class="value">${value}</div>${sub ? `<div class="kpi-sub">${escapeHtml(sub)}</div>` : ''}</div>`;
+/**
+ * 一个数从哪来的，标在它旁边。
+ *
+ * ★ 读者看着一个数，要能知道它是实时取的还是某天导进来的 ——
+ *   不然「这周比上周涨了 20%」可能只是因为
+ *   两边覆盖的天数不一样，或者其中一边是导入的。
+ */
+function metricSourceTag(kind = 'none', labels = {}) {
+  const text = labels[kind] || kind;
+  const hint = labels[`${kind}_hint`] || '';
+  return `<span class="metric-source ${kind}" title="${escapeHtml(hint)}">${escapeHtml(text)}</span>`;
+}
+
+function portfolioKpi(label, value, sub = '', source = null, labels = {}) {
+  const tag = source ? metricSourceTag(source, labels) : '';
+  return `<div class="kpi"><div class="label">${label}</div><div class="value">${value}</div>${sub ? `<div class="kpi-sub">${escapeHtml(sub)}</div>` : ''}${tag ? `<div class="kpi-source">${tag}</div>` : ''}</div>`;
 }
 
 function renderPortfolio(data) {
@@ -575,12 +589,41 @@ function renderStoreDetail(data) {
   $('#storePrimarySignal').textContent = primarySignal ? primarySignal.title : '等待诊断';
   $('#storePrimarySignal').className = `pill ${signalClass(primarySignal)}`;
 
+  // ★ 数据是导进来的，要说清楚覆盖到哪天 ——
+  //   读者拿它跟昨天比，比的是两个不同长度的窗口。
+  const biFacts = data.biImportFacts || null;
+  const sourceNote = document.querySelector('#storeSourceNote');
+  if (sourceNote) {
+    if (biFacts && biFacts.imported) {
+      const until = biFacts.lastDataDate || '—';
+      sourceNote.innerHTML = `<strong>这些数是导进来的</strong> —— 数据到 <strong>${escapeHtml(until)}</strong> 为止，`
+        + `之后没有新的。导进来的数不会自己更新，`
+        + `拿它跟同步来的数字比大小，结论会站不住。`
+        + (biFacts.rows ? `（共 ${escapeHtml(String(biFacts.rows))} 行）` : '');
+      sourceNote.className = 'store-data-note';
+      sourceNote.classList.remove('hidden');
+    } else {
+      sourceNote.classList.add('hidden');
+      sourceNote.innerHTML = '';
+    }
+  }
+
+  // ★ 每个数标出来源 ——
+  //   「API 同步」与「导出导入」的覆盖面不一样，
+  //   拿它们比大小，结论会站不住。
+  const srcLabels = data.metricSourceLabels || {};
+  const srcHints = data.metricSourceHints || {};
+  const labelWithHint = { ...srcLabels };
+  for (const key of Object.keys(srcLabels)) labelWithHint[`${key}_hint`] = srcHints[key];
+  const metricSrc = data.metricSources || {};
+  const src = key => metricSrc[key] || 'none';
+
   $('#storeSummary').innerHTML = [
-    portfolioKpi('销售额', moneyOrDash(metrics.sales, shop.currency), `较上期 ${changePct(changes.sales)}`),
-    portfolioKpi('订单', numOrDash(metrics.orders), `较上期 ${changePct(changes.orders)}`),
-    portfolioKpi('流量 · 商品点击', numOrDash(metrics.productClicks), `较上期 ${changePct(changes.productClicks)}`),
-    portfolioKpi('点击→订单', pctOrDash(metrics.clickToOrder), `较上期 ${changePct(changes.clickToOrder)}`),
-    portfolioKpi('客单价', moneyOrDash(metrics.aov, shop.currency), `较上期 ${changePct(changes.aov)}`),
+    portfolioKpi('销售额', moneyOrDash(metrics.sales, shop.currency), `较上期 ${changePct(changes.sales)}`, src('sales'), labelWithHint),
+    portfolioKpi('订单', numOrDash(metrics.orders), `较上期 ${changePct(changes.orders)}`, src('orders'), labelWithHint),
+    portfolioKpi('流量 · 商品点击', numOrDash(metrics.productClicks), `较上期 ${changePct(changes.productClicks)}`, src('productClicks'), labelWithHint),
+    portfolioKpi('点击→订单', pctOrDash(metrics.clickToOrder), `较上期 ${changePct(changes.clickToOrder)}`, src('clickToOrder'), labelWithHint),
+    portfolioKpi('客单价', moneyOrDash(metrics.aov, shop.currency), `较上期 ${changePct(changes.aov)}`, src('aov'), labelWithHint),
   ].join('');
 
   const driverRows = [

@@ -39,6 +39,18 @@
 .portfolio-table-wrap{max-height:650px}.portfolio-table-wrap tbody tr[data-portfolio-shop]{cursor:pointer}.portfolio-table-wrap tbody tr[data-portfolio-shop]:hover{background:#f8fbff}
 .shop-cell{display:flex;flex-direction:column;gap:2px;min-width:180px}.shop-cell small{color:#86868b}
 .kpi-sub{font-size:9px;color:#86868b;margin-top:4px}
+
+/* 一个数是从哪来的 —— 标在它下面 */
+.kpi-source{margin-top:7px}
+.metric-source{
+  display:inline-flex;align-items:center;border-radius:999px;
+  padding:3px 8px;font-size:9px;font-weight:700;
+  background:#f0f0f2;color:#5f5f64;cursor:help;
+}
+.metric-source.api{background:#e7f7ec;color:#16843c}
+.metric-source.import{background:#fff4d9;color:#966300}
+.metric-source.mixed{background:#eef6ff;color:#0567c5}
+.metric-source.none{background:#f0f0f2;color:#86868b}
 .view-section{min-width:0}
 @media(max-width:1250px){.multi-filter{grid-template-columns:1fr 1fr 1.4fr 1fr 1fr}.multi-filter .primary{grid-column:1/-1}.currency-grid{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:800px){.view-tabs{width:100%;overflow:auto}.multi-filter{grid-template-columns:1fr 1fr}.multi-filter label:nth-child(3){grid-column:1/-1}.currency-grid{grid-template-columns:1fr}.shop-cell{min-width:150px}}

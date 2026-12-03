@@ -6,6 +6,38 @@ class ShopeeShopBiRepository {
     this.pool = pool;
   }
 
+  /**
+   * 这些数是同步来的，还是一次导入进来的。
+   *
+   * ★ 页面上要标出「这个数是导进来的，只到某一天」——
+   *   而表里没有写来源，得从写入的痕迹上看：
+   *   一次导入把一批行在**同一瞬间**写进去，
+   *   所以写入时刻挨得极近；同步是每天一次，时刻各不相干。
+   */
+  async importFacts({ shopId, startDate, endDate } = {}) {
+    const result = await this.pool.query(
+      `SELECT
+         count(*)::int AS row_count,
+         count(DISTINCT date_trunc('second', synced_at))::int AS distinct_writes,
+         COALESCE(EXTRACT(EPOCH FROM (max(synced_at) - min(synced_at))), 0)::float AS write_span_seconds,
+         max(synced_at) AS latest_write_at,
+         max(event_date) AS last_data_date
+       FROM shopee_shop_bi_daily
+       WHERE ($1::bigint IS NULL OR shop_id=$1)
+         AND ($2::date IS NULL OR event_date >= $2::date)
+         AND ($3::date IS NULL OR event_date <= $3::date)`,
+      [shopId || null, startDate || null, endDate || null],
+    );
+    const row = result.rows[0] || {};
+    return {
+      rowCount: Number(row.row_count || 0),
+      distinctWrites: Number(row.distinct_writes || 0),
+      writeSpanSeconds: Number(row.write_span_seconds || 0),
+      latestWriteAt: row.latest_write_at || null,
+      lastDataDate: row.last_data_date || null,
+    };
+  }
+
   async upsertDaily({ eventDate, detail }) {
     await this.pool.query(
       `INSERT INTO shopee_shop_bi_daily
