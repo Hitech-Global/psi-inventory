@@ -28,7 +28,12 @@ const read = file => fs.readFileSync(path.join(root, file), 'utf8');
  */
 function extractStatement(file) {
   const source = read(file);
-  const match = source.match(/`SELECT[\s\S]*?ORDER BY[^`]*`/);
+  // ★ 只取那一条「列出店铺」的语句 ——
+  //   文件里还有别的语句（检查一家店接没接某个应用的那种），
+  //   按 SELECT 去找会找到那一条，再一路拉到下一个 ORDER BY，
+  //   于是两个语句被拼在一起，拿去执行当然不成立。
+  //   主查询是反引号后紧跟换行的那种，只有它是多行的。
+  const match = source.match(/`SELECT\n[\s\S]*?ORDER BY[^`]*`/);
   assert(match, `${file} must have a statement to check`);
   return match[0]
     .slice(1, -1)
