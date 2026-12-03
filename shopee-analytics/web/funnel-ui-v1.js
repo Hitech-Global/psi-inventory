@@ -350,8 +350,15 @@
     const subtitle = document.querySelector('#funnelProductsSubtitle');
     if (subtitle) {
       const period = totals && totals.eventDate ? String(totals.eventDate).slice(0, 10) : '';
-      subtitle.textContent = `访客、浏览、收藏与加购 —— 这些数只有卖家中心的导出里有。`
-        + (period ? ` 统计区间自 ${period} 起，为整段期间合计，不是逐日数据。` : ' 为整段期间合计，不是逐日数据。');
+      // ★ 导出来的数只到导入那天为止 ——
+      //   不说清楚，读者会以为这是实时的。
+      const source = payload.source || null;
+      const until = source && source.lastDataDate ? source.lastDataDate : null;
+      const tag = fetchTag(source ? source.fetch : null);
+      subtitle.innerHTML = `访客、浏览、收藏与加购 —— 这些数只有卖家中心的导出里有。`
+        + (period ? ` 统计区间自 ${escapeHtml(period)} 起，为整段期间合计，不是逐日数据。` : ' 为整段期间合计，不是逐日数据。')
+        + (until ? ` 数据到 <strong>${escapeHtml(until)}</strong> 为止，之后没有新的。` : '')
+        + (tag ? `<span class="funnel-source-inline">${tag}</span>` : '');
     }
   }
 

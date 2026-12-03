@@ -55,6 +55,18 @@
 /* 漏斗行上的来源标记 —— 在指标名下面 */
 .funnel-source-tag{display:block;margin-top:4px}
 .funnel-metric-row th{vertical-align:top}
+
+/* 漏斗里的商品明细副标题上的标签 */
+.funnel-source-inline{display:inline-block;margin-left:8px;vertical-align:middle}
+
+/* 健康页 —— 两种来源的数摆在一起，要说清楚 */
+.health-source-tag{display:block;margin-top:4px}
+.health-source-cell{white-space:nowrap}
+.health-source-note{
+  margin:8px 0 0;padding:9px 11px;border-radius:10px;
+  background:#fff8e8;border:1px solid #f0d9a1;color:#805b12;
+  font-size:11px;line-height:1.6;
+}
 .view-section{min-width:0}
 @media(max-width:1250px){.multi-filter{grid-template-columns:1fr 1fr 1.4fr 1fr 1fr}.multi-filter .primary{grid-column:1/-1}.currency-grid{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:800px){.view-tabs{width:100%;overflow:auto}.multi-filter{grid-template-columns:1fr 1fr}.multi-filter label:nth-child(3){grid-column:1/-1}.currency-grid{grid-template-columns:1fr}.shop-cell{min-width:150px}}

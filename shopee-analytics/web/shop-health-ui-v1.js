@@ -149,18 +149,52 @@
     host.classList.remove('hidden');
   }
 
-  function renderHead(measures) {
+  /**
+   * 一组数是从哪来的。
+   *
+   * ★ 这一页摆着两种来源的数 ——
+   *   那八个度量是 ERP 接口同步来的，
+   *   商品流量明细是卖家中心导出来的，
+   *   两者在同一个抽屉里并排出现。
+   *   读者看到「转化率」会以为是实时的，
+   *   而导出来的数只到导入那天为止。
+   */
+  function sourceTag(kind, labels) {
+    if (!kind) return '';
+    const label = (labels && labels[kind]) || {
+      api: 'API 同步',
+      import: '导出导入',
+      mixed: '部分导出',
+      none: '没有数据',
+    }[kind] || kind;
+    const hint = (labels && labels[`${kind}_hint`]) || {
+      api: '由应用同步取得，会自己更新',
+      import: '由卖家中心导出后导入，只到导入那天为止',
+      mixed: '一部分来自导出，一部分来自同步',
+      none: '这一项现在没有数',
+    }[kind] || '';
+    return `<span class="metric-source ${escapeHtml(kind)}" title="${escapeHtml(hint)}">${escapeHtml(label)}</span>`;
+  }
+
+  function renderHead(measures, sources) {
     const heads = measures.map(measure => `<th scope="col">${escapeHtml(measure.label)}</th>`).join('');
+    // ★ 每个度量都要说清是同步来的还是导进来的 ——
+    //   它们全都来自 ERP 接口，而商品流量明细不是，
+    //   两者在同一个抽屉里，读者分不清就容易当成一样。
+    const measureTag = sources && sources.measures
+      ? `<span class="health-source-tag">${sourceTag(sources.measures.fetch)}</span>`
+      : '';
     return `<tr>
       <th scope="col">店铺</th>
       <th scope="col">状态</th>
       ${heads}
       <th scope="col">违规</th>
       <th scope="col">数据日期</th>
+      <th scope="col">数从哪来${measureTag}</th>
     </tr>`;
   }
 
-  function renderRow(row, measures, detailCounts) {
+  function renderRow(row, measures, detailCounts, sources) {
     const cells = measures.map(measure => {
       const found = (row.measures || []).find(item => item.key === measure.key);
       const shown = found ? formatMeasure(found) : '<span class="health-empty">—</span>';
@@ -191,6 +225,7 @@
       ${cells}
       <td>${isMissing(row.violationTotal) ? '<span class="health-empty">—</span>' : escapeHtml(String(row.violationTotal))}</td>
       <td class="health-date">${row.eventDate ? escapeHtml(String(row.eventDate).slice(0, 10)) : '<span class="health-empty">—</span>'}</td>
+      <td class="health-source-cell">${sourceTag(sources && sources.measures ? sources.measures.fetch : null)}</td>
     </tr>`;
   }
 
@@ -292,7 +327,7 @@
     const missing = data.missing || [];
 
     renderSummary(data);
-    head.innerHTML = renderHead(measures);
+    head.innerHTML = renderHead(measures, data.sources || null);
 
     // The detail is held against the figure it belongs to, and shown only
     // when that figure is clicked.
@@ -300,17 +335,39 @@
     detailCounts = new Map([...detailGroups].map(([key, list]) => [key, list.length]));
 
     if (!rows.length) {
-      body.innerHTML = `<tr><td colspan="${measures.length + 4}" class="empty">
+      body.innerHTML = `<tr><td colspan="${measures.length + 5}" class="empty">
         当前筛选下没有店铺。先在「店铺接口」页为店铺连接 ERP，健康读数会自动开始收集。
       </td></tr>`;
     } else {
-      body.innerHTML = rows.map(row => renderRow(row, measures, detailCounts)).join('');
+      body.innerHTML = rows.map(row => renderRow(row, measures, detailCounts, data.sources || null)).join('');
     }
 
     const notice = document.querySelector('#healthNotice');
     if (notice) {
       const parts = [];
       if (missing.length) parts.push(renderMissing(missing));
+      // ★ 这一页有两种来源的数 ——
+      //   度量是 ERP 接口同步来的，商品流量明细是导出来的，
+      //   而商品明细在漏斗页跟度量并排出现。
+      //   不说清楚，读者看到「转化率」会以为是实时的。
+      const sources = data.sources || null;
+      if (sources) {
+        const measures = sources.measures || {};
+        const product = sources.productTraffic || {};
+        const bits = [];
+        if (measures.fetch) {
+          bits.push(`那八个度量是<strong>${escapeHtml(sourceLabel(measures.fetch))}</strong>`
+            + (measures.lastDataDate ? `，数据到 ${escapeHtml(measures.lastDataDate)} 为止` : ''));
+        }
+        if (product.fetch) {
+          bits.push(`商品流量明细是<strong>${escapeHtml(sourceLabel(product.fetch))}</strong>`
+            + (product.lastDataDate ? `，数据到 ${escapeHtml(product.lastDataDate)} 为止` : ''));
+        }
+        if (bits.length) {
+          parts.push(`<div class="health-source-note">${bits.join('；')}。`
+            + `导进来的数不会自己更新 —— 拿它跟同步来的数字比大小，比的是两个长度不一样的窗口。</div>`);
+        }
+      }
       if (parts.length) {
         notice.classList.remove('hidden');
         notice.innerHTML = parts.join('');
@@ -319,6 +376,15 @@
         notice.innerHTML = '';
       }
     }
+  }
+
+  function sourceLabel(kind) {
+    return {
+      api: 'API 同步',
+      import: '导出导入',
+      mixed: '部分导出',
+      none: '没有数据',
+    }[kind] || kind;
   }
 
   /**

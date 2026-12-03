@@ -2195,10 +2195,45 @@ function createShopeeAnalyticsRouter({
 
       const events = await shopHealthRepository.listEvents({ shopIds: allowed, limit: 300 });
 
+      // ★ 这一页摆着两种来源的数 ——
+      //   那八个度量是 ERP 接口同步来的，
+      //   商品流量明细是卖家中心导出来的，
+      //   两者在同一个抽屉里并排出现。
+      //   读者看到「转化率」会以为是实时的，
+      //   而导出来的数只到导入那天为止。
+      const healthFacts = shopHealthRepository && typeof shopHealthRepository.importFacts === 'function'
+        ? await shopHealthRepository.importFacts({ table: 'shopee_shop_health_daily', shopIds: allowed })
+        : null;
+      const productFacts = shopHealthRepository && typeof shopHealthRepository.importFacts === 'function'
+        ? await shopHealthRepository.importFacts({ table: 'shopee_product_traffic_daily', shopIds: allowed })
+        : null;
+      const healthImported = healthFacts ? biIsImported(healthFacts) : false;
+      const productImported = productFacts ? biIsImported(productFacts) : false;
+
       res.json({
         rows: allShops,
         missing,
         events,
+        // ★ 每组数是从哪来的 ——
+        //   度量是接口同步的，商品明细是导出来的。
+        sources: {
+          measures: {
+            fetch: healthImported ? 'import' : 'api',
+            rows: healthFacts ? healthFacts.rowCount : 0,
+            firstDataDate: healthFacts && healthFacts.firstDataDate
+              ? String(healthFacts.firstDataDate).slice(0, 10) : null,
+            lastDataDate: healthFacts && healthFacts.lastDataDate
+              ? String(healthFacts.lastDataDate).slice(0, 10) : null,
+          },
+          productTraffic: {
+            fetch: productImported ? 'import' : 'api',
+            rows: productFacts ? productFacts.rowCount : 0,
+            firstDataDate: productFacts && productFacts.firstDataDate
+              ? String(productFacts.firstDataDate).slice(0, 10) : null,
+            lastDataDate: productFacts && productFacts.lastDataDate
+              ? String(productFacts.lastDataDate).slice(0, 10) : null,
+          },
+        },
         // How many shops are authorized for ERP, and how many of those have
         // a reading yet. The two numbers together say whether the problem
         // is the authorization or the synchronization.
@@ -2262,13 +2297,24 @@ function createShopeeAnalyticsRouter({
       // what the figures below are parts of.
       // ★ 这些店接没接 Marketing（Business Insights 归它）——
       //   漏斗的数据取不到时，要能说清是没授权还是这个类别拿不到。
+      // ★ 这些数是导进来的吗 ——
+      //   平台没有取商品流量的接口，
+      //   它只能从卖家中心导出后导入。
+      const productFacts = shopHealthRepository && typeof shopHealthRepository.importFacts === 'function'
+        ? await shopHealthRepository.importFacts({ table: 'shopee_product_traffic_daily', shopIds: allowed })
+        : null;
+      const productImported = productFacts ? biIsImported(productFacts) : false;
+
       const marketingStates = {};
       for (const id of allowed) {
         if (!shopeeTokenRepository || typeof shopeeTokenRepository.state !== 'function') {
           marketingStates[id] = 'unknown';
           continue;
         }
-        const token = await shopeeTokenRepository.state({ appRole: 'MARKETING', shopId: id });
+        // ★ 查的是能取店铺流量的那个应用 ——
+        //   后台的 Marketing（2041936），系统里叫 STORE_OPS_BRAIN。
+        //   MARKETING 用的是 Affiliate 类，拿不到流量。
+        const token = await shopeeTokenRepository.state({ appRole: 'STORE_OPS_BRAIN', shopId: id });
         marketingStates[id] = token.state;
       }
       const totals = rows.reduce((sum, row) => ({
@@ -2307,7 +2353,24 @@ function createShopeeAnalyticsRouter({
         //   Business Insights 归 Marketing 类，ERP System 类拿不到。
         //   取不到时要能说清是缺授权，还是这个类别本来就没有这一项。
         applications: marketingStates,
-        applicationCategory: APPLICATION_CATEGORIES.MARKETING,
+        // ★ 这些数是导进来的 ———
+        //   平台没有取商品流量的接口，
+        //   它只能从卖家中心导出后导入，
+        //   所以只到导入那天为止。
+        source: {
+          fetch: productImported ? 'import' : 'api',
+          rows: productFacts ? productFacts.rowCount : 0,
+          firstDataDate: productFacts && productFacts.firstDataDate
+            ? String(productFacts.firstDataDate).slice(0, 10) : null,
+          lastDataDate: productFacts && productFacts.lastDataDate
+            ? String(productFacts.lastDataDate).slice(0, 10) : null,
+        },
+        // ★ 后台的类别名 —— 照后台 App List 写，
+        //   读者要能在自己的后台里对上号。
+        //   而能取店铺流量的是后台的 Marketing 应用，
+        //   系统里叫 STORE_OPS_BRAIN；
+        //   MARKETING 用的是 Affiliate 类，拿不到。
+        applicationCategory: appCategoryForRole('STORE_OPS_BRAIN'),
       });
     } catch (error) {
       next(error);

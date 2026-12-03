@@ -9,6 +9,48 @@ class ShopeeShopHealthRepository {
     this.pool = pool;
   }
 
+  /**
+   * 这些数是同步来的，还是导进来的。
+   *
+   * ★ 表里不写来源，得从写入的痕迹上看：
+   *   一次导入把一批行在**同一瞬间**写进去，
+   *   于是写入时刻挨得极近；
+   *   应用同步是每天一次，��刻各不相干。
+   *
+   * ★ 商品流量明细是卖家中心导出来的 ——
+   *   而它跟度量摆在同一个抽屉里，
+   *   读者看到「转化率」会以为是实时的。
+   */
+  async importFacts({ table, shopIds = null, startDate = null, endDate = null } = {}) {
+    // ★ 表名不能由外面随便给 ——
+    //   它要拼进 SQL，所以只认这张表里写着的。
+    const allowed = new Set(['shopee_shop_health_daily', 'shopee_product_traffic_daily']);
+    if (!allowed.has(table)) throw new Error(`unknown table for the source facts: ${table}`);
+    const result = await this.pool.query(
+      `SELECT
+         count(*)::int AS row_count,
+         count(DISTINCT date_trunc('second', synced_at))::int AS distinct_writes,
+         COALESCE(EXTRACT(EPOCH FROM (max(synced_at) - min(synced_at))), 0)::float AS write_span_seconds,
+         max(synced_at) AS latest_write_at,
+         max(event_date) AS last_data_date,
+         min(event_date) AS first_data_date
+       FROM ${table}
+       WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))
+         AND ($2::date IS NULL OR event_date >= $2::date)
+         AND ($3::date IS NULL OR event_date <= $3::date)`,
+      [shopIds && shopIds.length ? shopIds : null, startDate || null, endDate || null],
+    );
+    const row = result.rows[0] || {};
+    return {
+      rowCount: Number(row.row_count || 0),
+      distinctWrites: Number(row.distinct_writes || 0),
+      writeSpanSeconds: Number(row.write_span_seconds || 0),
+      latestWriteAt: row.latest_write_at || null,
+      lastDataDate: row.last_data_date || null,
+      firstDataDate: row.first_data_date || null,
+    };
+  }
+
   async upsertDaily({ eventDate, health }) {
     await this.pool.query(
       `INSERT INTO shopee_shop_health_daily
