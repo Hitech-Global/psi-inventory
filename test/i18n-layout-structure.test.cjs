@@ -150,4 +150,29 @@ assert.match(index, /#content-inner \.filter-form:has\(#ci-source-mode\)\{flex-w
 assert.match(index, /filter-actions \.btn\{padding:5px 7px;font-size:11px/);
 assert.match(index, /@media\(max-width:1540px\)/);
 
+
+const piListStart = app.indexOf('async function loadPI(){');
+const piListEnd = app.indexOf('\nlet _piKeyword', piListStart);
+assert.ok(piListStart >= 0 && piListEnd > piListStart, 'PI list renderer must exist');
+const piListSource = app.slice(piListStart, piListEnd);
+assert.match(piListSource, /countryLabel\(p\.country\)/, 'PI list country must use the shared localized country label');
+assert.doesNotMatch(piListSource, /esc\(p\.country\)/, 'PI list must not render the raw stored country name');
+
+const countryLabelStart = app.indexOf('function countryLabel(rawCountry) {');
+const countryLabelEnd = app.indexOf('\n}', countryLabelStart) + 2;
+assert.ok(countryLabelStart >= 0 && countryLabelEnd > countryLabelStart, 'shared country label helper must exist');
+const countryLabelSource = app.slice(countryLabelStart, countryLabelEnd);
+const expectedCountryLabels = {
+  zh: ['马来西亚', '印度尼西亚', '泰国'],
+  en: ['Malaysia', 'Indonesia', 'Thailand'],
+  id: ['Malaysia', 'Indonesia', 'Thailand']
+};
+for (const language of ['zh', 'en', 'id']) {
+  const context = {
+    t: (key, fallback) => dictionaries[language][key] != null ? dictionaries[language][key] : fallback
+  };
+  vm.runInNewContext(countryLabelSource + '\nresult = ["马来西亚", "印度尼西亚", "泰国"].map(countryLabel);', context);
+  assert.deepEqual(Array.from(context.result), expectedCountryLabels[language], language + ' PI country labels must follow the active language');
+}
+
 console.log('i18n HTML structure audit and compact CI/PL layout: PASS');
