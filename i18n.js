@@ -4718,6 +4718,20 @@ I18N.dict.en["term.sys.user"] = "User"; I18N.dict.id["term.sys.user"] = "Penggun
   // ===================== 物流管理页面 i18n（P2 新增） =====================
   // 缺失的通用键
   I18N.dict.zh["common.all"]="全部"; I18N.dict.en["common.all"]="All"; I18N.dict.id["common.all"]="Semua";
+  I18N.dict.zh["common.clear_date"]="清空日期"; I18N.dict.en["common.clear_date"]="Clear dates"; I18N.dict.id["common.clear_date"]="Hapus tanggal";
+  I18N.dict.zh["common.done"]="完成"; I18N.dict.en["common.done"]="Done"; I18N.dict.id["common.done"]="Selesai";
+  I18N.dict.zh["common.reset_period"]="恢复默认周期"; I18N.dict.en["common.reset_period"]="Reset period"; I18N.dict.id["common.reset_period"]="Atur ulang periode";
+  I18N.dict.zh["ci.date_range.dialog"]="CI日期范围"; I18N.dict.en["ci.date_range.dialog"]="CI date range"; I18N.dict.id["ci.date_range.dialog"]="Rentang tanggal CI";
+  I18N.dict.zh["ci.date_range.quick"]="快速日期范围"; I18N.dict.en["ci.date_range.quick"]="Quick date range"; I18N.dict.id["ci.date_range.quick"]="Rentang tanggal cepat";
+  I18N.dict.zh["ci.date_range.start"]="开始日期"; I18N.dict.en["ci.date_range.start"]="Start date"; I18N.dict.id["ci.date_range.start"]="Tanggal mulai";
+  I18N.dict.zh["ci.date_range.end"]="结束日期"; I18N.dict.en["ci.date_range.end"]="End date"; I18N.dict.id["ci.date_range.end"]="Tanggal akhir";
+  I18N.dict.zh["ci.date_range.start_placeholder"]="选择开始日期"; I18N.dict.en["ci.date_range.start_placeholder"]="Select start date"; I18N.dict.id["ci.date_range.start_placeholder"]="Pilih tanggal mulai";
+  I18N.dict.zh["ci.date_range.end_placeholder"]="选择结束日期"; I18N.dict.en["ci.date_range.end_placeholder"]="Select end date"; I18N.dict.id["ci.date_range.end_placeholder"]="Pilih tanggal akhir";
+  I18N.dict.zh["ci.date_range.not_selected"]="未选择"; I18N.dict.en["ci.date_range.not_selected"]="Not selected"; I18N.dict.id["ci.date_range.not_selected"]="Belum dipilih";
+  I18N.dict.zh["ci.date_range.previous_year"]="上一年"; I18N.dict.en["ci.date_range.previous_year"]="Previous year"; I18N.dict.id["ci.date_range.previous_year"]="Tahun sebelumnya";
+  I18N.dict.zh["ci.date_range.previous_month"]="上个月"; I18N.dict.en["ci.date_range.previous_month"]="Previous month"; I18N.dict.id["ci.date_range.previous_month"]="Bulan sebelumnya";
+  I18N.dict.zh["ci.date_range.next_month"]="下个月"; I18N.dict.en["ci.date_range.next_month"]="Next month"; I18N.dict.id["ci.date_range.next_month"]="Bulan berikutnya";
+  I18N.dict.zh["ci.date_range.next_year"]="下一年"; I18N.dict.en["ci.date_range.next_year"]="Next year"; I18N.dict.id["ci.date_range.next_year"]="Tahun berikutnya";
   I18N.dict.zh["common.status"]="状态"; I18N.dict.en["common.status"]="Status"; I18N.dict.id["common.status"]="Status";
   I18N.dict.zh["common.view"]="查看"; I18N.dict.en["common.view"]="View"; I18N.dict.id["common.view"]="Lihat";
 

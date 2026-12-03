@@ -186,8 +186,31 @@
     return new Date(date.getFullYear(), date.getMonth(), 1);
   }
 
+  function currentLanguage() {
+    var lang = typeof global.getLang === 'function' ? global.getLang() : '';
+    if (!lang && doc && doc.documentElement) lang = doc.documentElement.lang || '';
+    lang = String(lang || 'zh').toLowerCase();
+    return lang.indexOf('en') === 0 ? 'en' : (lang.indexOf('id') === 0 ? 'id' : 'zh');
+  }
+
   function monthLabel(date) {
-    return date.getFullYear() + ' 年 ' + (date.getMonth() + 1) + ' 月';
+    var month = date.getMonth();
+    var year = date.getFullYear();
+    var lang = currentLanguage();
+    if (lang === 'en') {
+      return ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][month] + ' ' + year;
+    }
+    if (lang === 'id') {
+      return ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'][month] + ' ' + year;
+    }
+    return year + ' 年 ' + (month + 1) + ' 月';
+  }
+
+  function weekdayLabels() {
+    var lang = currentLanguage();
+    if (lang === 'en') return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    if (lang === 'id') return ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+    return ['日', '一', '二', '三', '四', '五', '六'];
   }
 
   function parseDate(value) {
@@ -271,14 +294,14 @@
     var today = dateString(new Date());
     var nav = side === 'left'
       ? '<div class="ci-date-calendar-nav">' +
-          '<button type="button" class="ci-date-calendar-nav-btn" data-ci-month-delta="-12" title="上一年">«</button>' +
-          '<button type="button" class="ci-date-calendar-nav-btn" data-ci-month-delta="-1" title="上个月">‹</button>' +
+          '<button type="button" class="ci-date-calendar-nav-btn" data-ci-month-delta="-12" title="' + escapeHtml(translate('ci.date_range.previous_year', '上一年')) + '">«</button>' +
+          '<button type="button" class="ci-date-calendar-nav-btn" data-ci-month-delta="-1" title="' + escapeHtml(translate('ci.date_range.previous_month', '上个月')) + '">‹</button>' +
         '</div>'
       : '<div class="ci-date-calendar-nav">' +
-          '<button type="button" class="ci-date-calendar-nav-btn" data-ci-month-delta="1" title="下个月">›</button>' +
-          '<button type="button" class="ci-date-calendar-nav-btn" data-ci-month-delta="12" title="下一年">»</button>' +
+          '<button type="button" class="ci-date-calendar-nav-btn" data-ci-month-delta="1" title="' + escapeHtml(translate('ci.date_range.next_month', '下个月')) + '">›</button>' +
+          '<button type="button" class="ci-date-calendar-nav-btn" data-ci-month-delta="12" title="' + escapeHtml(translate('ci.date_range.next_year', '下一年')) + '">»</button>' +
         '</div>';
-    var weekdays = ['日','一','二','三','四','五','六'].map(function (day) {
+    var weekdays = weekdayLabels().map(function (day) {
       return '<div class="ci-date-calendar-weekday">' + day + '</div>';
     }).join('');
     var days = '';
@@ -318,12 +341,14 @@
     }
     var firstMonth = monthStart(global._ciDateCalendarMonth);
     var secondMonth = new Date(firstMonth.getFullYear(), firstMonth.getMonth() + 1, 1);
-    var startLabel = range.from || '选择开始日期';
-    var endLabel = range.to || (range.from ? '选择结束日期' : '未选择');
+    var startLabel = range.from || translate('ci.date_range.start_placeholder', '选择开始日期');
+    var endLabel = range.to || (range.from
+      ? translate('ci.date_range.end_placeholder', '选择结束日期')
+      : translate('ci.date_range.not_selected', '未选择'));
     calendar.innerHTML =
       '<div class="ci-date-calendar-selection">' +
-        '<div class="ci-date-calendar-selection-item"><span>开始日期</span><strong>' + escapeHtml(startLabel) + '</strong></div>' +
-        '<div class="ci-date-calendar-selection-item"><span>结束日期</span><strong>' + escapeHtml(endLabel) + '</strong></div>' +
+        '<div class="ci-date-calendar-selection-item"><span>' + escapeHtml(translate('ci.date_range.start', '开始日期')) + '</span><strong>' + escapeHtml(startLabel) + '</strong></div>' +
+        '<div class="ci-date-calendar-selection-item"><span>' + escapeHtml(translate('ci.date_range.end', '结束日期')) + '</span><strong>' + escapeHtml(endLabel) + '</strong></div>' +
       '</div>' +
       '<div class="ci-date-calendar-months">' +
         calendarMonthMarkup(firstMonth, 'left', range.from, range.to) +
@@ -339,15 +364,34 @@
 
   function updateDateRangeLabel() {
     var range = selectedRange();
-    var label = '全部';
-    if (range.from && range.to) label = range.from + ' 至 ' + range.to;
-    else if (range.from) label = range.from + ' 起';
-    else if (range.to) label = '截至 ' + range.to;
+    var lang = currentLanguage();
+    var label = translate('common.all', '全部');
+    if (range.from && range.to) label = range.from + (lang === 'zh' ? ' 至 ' : ' – ') + range.to;
+    else if (range.from) label = lang === 'zh' ? range.from + ' 起' : (lang === 'en' ? 'From ' : 'Mulai ') + range.from;
+    else if (range.to) label = lang === 'zh' ? '截至 ' + range.to : (lang === 'en' ? 'Through ' : 'Sampai ') + range.to;
     var value = doc && doc.getElementById('ci-date-filter-value');
     if (value) {
       value.textContent = label;
       value.title = label;
     }
+  }
+
+  function refreshLocale() {
+    var group = doc && doc.getElementById('ci-date-filter-group');
+    if (!group) return;
+    var label = group.querySelector('label[for="ci-date-filter-trigger"]');
+    var trigger = group.querySelector('#ci-date-filter-trigger');
+    var panel = group.querySelector('#ci-date-filter-panel');
+    var clearButton = group.querySelector('#ci-date-filter-clear');
+    var doneButton = group.querySelector('#ci-date-filter-done');
+    var dateLabel = translate('field.ci_date', 'CI日期');
+    if (label) label.textContent = dateLabel;
+    if (trigger) trigger.setAttribute('aria-label', dateLabel);
+    if (panel) panel.setAttribute('aria-label', translate('ci.date_range.dialog', 'CI日期范围'));
+    if (clearButton) clearButton.textContent = translate('common.clear_date', '清空日期');
+    if (doneButton) doneButton.textContent = translate('common.done', '完成');
+    updateDateRangeLabel();
+    if (panel && panel.style.display === 'block') renderCalendar();
   }
 
   function selectDate(value) {
@@ -496,18 +540,18 @@
     var panel = doc.createElement('div');
     panel.className = 'ci-date-filter-panel rp-shared-date-range-panel';
     panel.setAttribute('role', 'dialog');
-    panel.setAttribute('aria-label', options.dialogLabel || '日期范围');
+    panel.setAttribute('aria-label', options.dialogLabel || translate('ci.date_range.dialog', '日期范围'));
     panel.style.cssText = 'display:none;position:fixed;left:12px;right:auto;top:12px;z-index:12000;';
     panel.innerHTML = '<div class="rp-shared-date-range-body">' +
-      '<nav class="rp-shared-date-range-quick" aria-label="快速日期范围"></nav>' +
+      '<nav class="rp-shared-date-range-quick" aria-label="' + escapeHtml(translate('ci.date_range.quick', '快速日期范围')) + '"></nav>' +
       '<div class="rp-shared-date-range-calendar-wrap"><div id="rp-shared-date-range-calendar"></div></div>' +
       '</div>' +
       '<div class="ci-date-calendar-footer">' +
         '<button type="button" class="btn btn-secondary btn-sm" data-rp-range-clear>' +
-          escapeHtml(options.clearLabel || '恢复默认周期') +
+          escapeHtml(options.clearLabel || translate('common.reset_period', '恢复默认周期')) +
         '</button>' +
         '<button type="button" class="btn btn-primary btn-sm" data-rp-range-done>' +
-          escapeHtml(options.doneLabel || '完成') +
+          escapeHtml(options.doneLabel || translate('common.done', '完成')) +
         '</button>' +
       '</div>';
     doc.body.appendChild(panel);
@@ -539,15 +583,15 @@
       }
       var firstMonth = monthStart(calendarMonth || parseDate(range.from) || new Date());
       var secondMonth = new Date(firstMonth.getFullYear(), firstMonth.getMonth() + 1, 1);
-      var startLabel = range.from || options.startPlaceholder || '选择开始日期';
+      var startLabel = range.from || options.startPlaceholder || translate('ci.date_range.start_placeholder', '选择开始日期');
       var endLabel = range.to || (range.from
-        ? (options.endPlaceholder || '选择结束日期')
-        : (options.emptyPlaceholder || '未选择'));
+        ? (options.endPlaceholder || translate('ci.date_range.end_placeholder', '选择结束日期'))
+        : (options.emptyPlaceholder || translate('ci.date_range.not_selected', '未选择')));
       calendar.innerHTML =
         '<div class="ci-date-calendar-selection">' +
-          '<div class="ci-date-calendar-selection-item"><span>' + escapeHtml(options.startLabel || '开始日期') +
+          '<div class="ci-date-calendar-selection-item"><span>' + escapeHtml(options.startLabel || translate('ci.date_range.start', '开始日期')) +
             '</span><strong>' + escapeHtml(startLabel) + '</strong></div>' +
-          '<div class="ci-date-calendar-selection-item"><span>' + escapeHtml(options.endLabel || '结束日期') +
+          '<div class="ci-date-calendar-selection-item"><span>' + escapeHtml(options.endLabel || translate('ci.date_range.end', '结束日期')) +
             '</span><strong>' + escapeHtml(endLabel) + '</strong></div>' +
         '</div>' +
         '<div class="ci-date-calendar-months">' +
@@ -724,7 +768,10 @@
       return;
     }
     if (form !== currentForm) currentForm = form;
-    if (form.querySelector('#ci-date-filter-group')) return;
+    if (form.querySelector('#ci-date-filter-group')) {
+      refreshLocale();
+      return;
+    }
 
     ensureStyle();
     var group = doc.createElement('div');
@@ -737,7 +784,7 @@
           '<span class="ci-date-filter-value" id="ci-date-filter-value">' + translate('common.all', '全部') + '</span>' +
           '<span class="ci-date-filter-chevron" aria-hidden="true">⌄</span>' +
         '</button>' +
-        '<div class="ci-date-filter-panel" id="ci-date-filter-panel" style="display:none" role="dialog" aria-label="CI日期范围">' +
+        '<div class="ci-date-filter-panel" id="ci-date-filter-panel" style="display:none" role="dialog" aria-label="' + translate('ci.date_range.dialog', 'CI日期范围') + '">' +
           '<input id="ci-date-filter-from" type="hidden" value="">' +
           '<input id="ci-date-filter-to" type="hidden" value="">' +
           '<div id="ci-date-filter-calendar"></div>' +
@@ -789,7 +836,11 @@
     selectDate: selectDate,
     clearDateRange: clearDateRange,
     moveCalendar: moveCalendar,
-    renderCalendar: renderCalendar
+    renderCalendar: renderCalendar,
+    refreshLocale: refreshLocale,
+    updateDateRangeLabel: updateDateRangeLabel,
+    monthLabel: monthLabel,
+    weekdayLabels: weekdayLabels
   };
 
   function start() {
@@ -807,6 +858,10 @@
     if (typeof global.MutationObserver === 'function') {
       var observer = new global.MutationObserver(function () { mount(); });
       observer.observe(doc.body, { childList: true, subtree: true });
+      if (doc.documentElement) {
+        var localeObserver = new global.MutationObserver(function () { refreshLocale(); });
+        localeObserver.observe(doc.documentElement, { attributes: true, attributeFilter: ['lang'] });
+      }
     }
   }
 

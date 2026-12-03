@@ -14,6 +14,7 @@ function makeContext() {
   const fields = {
     'ci-date-filter-from': { value: '' },
     'ci-date-filter-to': { value: '' },
+    'ci-date-filter-calendar': { innerHTML: '' },
     'ci-date-filter-value': { textContent: '', title: '' },
     'ci-purchase-summary': { innerHTML: '' },
     'ci-table': { innerHTML: '' }
@@ -32,6 +33,45 @@ function makeContext() {
       context.lastSummary = summary;
       return 'summary';
     },
+    lang: 'zh',
+    getLang() { return this.lang; },
+    t(key, fallback) {
+      const translations = {
+        en: {
+          'field.ci_date': 'CI Date',
+          'common.all': 'All',
+          'common.clear_date': 'Clear dates',
+          'common.done': 'Done',
+          'ci.date_range.start': 'Start date',
+          'ci.date_range.end': 'End date',
+          'ci.date_range.start_placeholder': 'Select start date',
+          'ci.date_range.end_placeholder': 'Select end date',
+          'ci.date_range.not_selected': 'Not selected',
+          'ci.date_range.previous_year': 'Previous year',
+          'ci.date_range.previous_month': 'Previous month',
+          'ci.date_range.next_month': 'Next month',
+          'ci.date_range.next_year': 'Next year',
+          'ci.date_range.dialog': 'CI date range'
+        },
+        id: {
+          'field.ci_date': 'Tanggal CI',
+          'common.all': 'Semua',
+          'common.clear_date': 'Hapus tanggal',
+          'common.done': 'Selesai',
+          'ci.date_range.start': 'Tanggal mulai',
+          'ci.date_range.end': 'Tanggal akhir',
+          'ci.date_range.start_placeholder': 'Pilih tanggal mulai',
+          'ci.date_range.end_placeholder': 'Pilih tanggal akhir',
+          'ci.date_range.not_selected': 'Belum dipilih',
+          'ci.date_range.previous_year': 'Tahun sebelumnya',
+          'ci.date_range.previous_month': 'Bulan sebelumnya',
+          'ci.date_range.next_month': 'Bulan berikutnya',
+          'ci.date_range.next_year': 'Tahun berikutnya',
+          'ci.date_range.dialog': 'Rentang tanggal CI'
+        }
+      };
+      return (translations[this.lang] && translations[this.lang][key]) || fallback;
+    },
     loadCI() {}
   };
   context.window = context;
@@ -40,7 +80,7 @@ function makeContext() {
 }
 
 test('CI list uses a compact dual-month WAC-style range calendar', () => {
-  assert.ok(index.includes('assets/ci-single-date-filter.js?v=20261201-5'));
+  assert.ok(index.includes('assets/ci-single-date-filter.js?v=20261203-1'));
   assert.ok(script.includes('ci-date-filter-panel'));
   assert.ok(script.includes('ci-date-calendar-months'));
   assert.ok(script.includes('ci-date-calendar-selection'));
@@ -87,6 +127,67 @@ test('forecast date picker exposes localized quick ranges with inclusive and cal
   ));
   assert.equal(indonesian[0].label, 'Hari ini');
   assert.equal(indonesian[8].label, '1 tahun terakhir');
+});
+
+test('CI date picker calendar and trigger labels follow Chinese, English, and Indonesian', () => {
+  const { context, fields } = makeContext();
+  vm.runInNewContext('window._ciDateCalendarMonth = new Date(2026, 11, 1);', context);
+
+  const groupNodes = {
+    'label[for="ci-date-filter-trigger"]': { textContent: '' },
+    '#ci-date-filter-trigger': { setAttribute(name, value) { this[name] = value; } },
+    '#ci-date-filter-panel': {
+      style: { display: 'block' },
+      setAttribute(name, value) { this[name] = value; }
+    },
+    '#ci-date-filter-clear': { textContent: '' },
+    '#ci-date-filter-done': { textContent: '' }
+  };
+  fields['ci-date-filter-group'] = {
+    querySelector(selector) { return groupNodes[selector] || null; }
+  };
+
+  context.lang = 'en';
+  context.__ciDateRangeFilterV2.refreshLocale();
+  let html = fields['ci-date-filter-calendar'].innerHTML;
+  assert.equal(groupNodes['label[for="ci-date-filter-trigger"]'].textContent, 'CI Date');
+  assert.equal(groupNodes['#ci-date-filter-trigger']['aria-label'], 'CI Date');
+  assert.equal(groupNodes['#ci-date-filter-panel']['aria-label'], 'CI date range');
+  assert.equal(groupNodes['#ci-date-filter-clear'].textContent, 'Clear dates');
+  assert.equal(groupNodes['#ci-date-filter-done'].textContent, 'Done');
+  for (const label of ['Start date', 'End date', 'Select start date', 'Not selected', 'December 2026', 'January 2027', 'Sun', 'Mon', 'Previous year', 'Next year']) {
+    assert.ok(html.includes(label), 'English calendar should include ' + label);
+  }
+  context.__ciDateRangeFilterV2.updateDateRangeLabel();
+  assert.equal(fields['ci-date-filter-value'].textContent, 'All');
+  fields['ci-date-filter-from'].value = '2026-12-03';
+  context.__ciDateRangeFilterV2.updateDateRangeLabel();
+  assert.equal(fields['ci-date-filter-value'].textContent, 'From 2026-12-03');
+
+  fields['ci-date-filter-from'].value = '';
+  fields['ci-date-filter-to'].value = '';
+  context.lang = 'id';
+  context.__ciDateRangeFilterV2.refreshLocale();
+  html = fields['ci-date-filter-calendar'].innerHTML;
+  assert.equal(groupNodes['#ci-date-filter-clear'].textContent, 'Hapus tanggal');
+  assert.equal(groupNodes['#ci-date-filter-done'].textContent, 'Selesai');
+  for (const label of ['Tanggal mulai', 'Tanggal akhir', 'Pilih tanggal mulai', 'Belum dipilih', 'Desember 2026', 'Januari 2027', 'Min', 'Sen', 'Tahun sebelumnya', 'Bulan berikutnya']) {
+    assert.ok(html.includes(label), 'Indonesian calendar should include ' + label);
+  }
+  fields['ci-date-filter-from'].value = '2026-12-03';
+  context.__ciDateRangeFilterV2.updateDateRangeLabel();
+  assert.equal(fields['ci-date-filter-value'].textContent, 'Mulai 2026-12-03');
+
+  fields['ci-date-filter-from'].value = '';
+  context.lang = 'zh';
+  context.__ciDateRangeFilterV2.renderCalendar();
+  html = fields['ci-date-filter-calendar'].innerHTML;
+  for (const label of ['开始日期', '结束日期', '选择开始日期', '未选择', '2026 年 12 月', '2027 年 1 月', '日', '一', '上一年', '下个月']) {
+    assert.ok(html.includes(label), 'Chinese calendar should include ' + label);
+  }
+  fields['ci-date-filter-from'].value = '2026-12-03';
+  context.__ciDateRangeFilterV2.updateDateRangeLabel();
+  assert.equal(fields['ci-date-filter-value'].textContent, '2026-12-03 起');
 });
 
 test('date range filters operational and historical CI rows inclusively and syncs totals', () => {
