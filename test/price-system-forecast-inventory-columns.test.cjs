@@ -81,7 +81,7 @@ test('price system places forecast average before stock and available turnover a
 test('Excel export includes the new forecast and stock-age columns', () => {
   const ui = fs.readFileSync(path.join(__dirname, '..', 'assets', 'price-system.js'), 'utf8');
   assert.match(ui, /tr\('salesPeriod'\).*tr\('salesContribution'\).*forecastAverageLabel\(\).*tr\('daysSinceInboundHeader'\).*tr\('projectedWac'\)/);
-  assert.match(ui, /c:9\+index/);
+  assert.match(ui, /const columnIndex=systemExportColumns\.length\+index/);
 });
 
 
@@ -123,7 +123,7 @@ test('sales period arrows keep red and green colors in monthly forecast and pric
   assert.ok(html.includes('.rp-monthly-table .rp-daily-change-up{color:#16834a!important}'));
   assert.ok(html.includes('.rp-monthly-table .rp-daily-change-down{color:#e5484d!important}'));
   assert.ok(html.includes('<script src="app.js"></script>'));
-  assert.ok(html.includes('price-system.js?v=20261202-macos-wac-popover-1'));
+  assert.ok(html.includes('price-system.js?v=20261203-system-column-visibility-1'));
   assert.ok(ui.includes('#ps-root .ps-sales-period-change.up,#ps-root .ps-sales-contribution.up{color:#16834a!important}'));
   assert.ok(ui.includes('#ps-root .ps-sales-period-change.down,#ps-root .ps-sales-contribution.down{color:#e5484d!important}'));
 });
