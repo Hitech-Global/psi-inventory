@@ -747,7 +747,7 @@ function createPriceSystemWacSync(deps) {
     const skuCodes = Array.from(new Set(keys.map(key => key.sku_code)));
     for (let i = 0; i < skuCodes.length; i += 400) {
       const part = skuCodes.slice(i, i + 400);
-      query('SELECT sku_code, brand FROM skus WHERE sku_code IN (' + part.map(() => '?').join(',') + ')', part).rows.forEach(row => brandBySku.set(String(row.sku_code || '').trim(), String(row.brand || '').trim()));
+      query('SELECT sku_code, brand FROM skus WHERE COALESCE(status, \'normal\') NOT IN (\'stopped\', \'discontinued\') AND sku_code IN (' + part.map(() => '?').join(',') + ')', part).rows.forEach(row => brandBySku.set(String(row.sku_code || '').trim(), String(row.brand || '').trim()));
     }
     const keysByScheme = new Map();
     keys.forEach(key => {
@@ -1547,7 +1547,7 @@ function registerPriceSystemRoutes(app, deps) {
       'FROM skus s LEFT JOIN (' +
       'SELECT sku_code, SUM(COALESCE(available_qty, 0)) AS stock_qty, MAX(last_inbound_date) AS last_inbound_date ' +
       'FROM inventory WHERE country = ?' + warehouseFilter + ' GROUP BY sku_code' +
-      ') i ON i.sku_code = s.sku_code WHERE s.brand = ? ' +
+      ') i ON i.sku_code = s.sku_code WHERE s.brand = ? AND COALESCE(s.status, \'normal\') NOT IN (\'stopped\', \'discontinued\') ' +
       'ORDER BY CASE WHEN COALESCE(s.category, \'\') = \'\' THEN 1 ELSE 0 END, s.category, s.sku_code',
       params.concat([scheme.brand])
     ).rows;
@@ -1872,7 +1872,7 @@ function registerPriceSystemRoutes(app, deps) {
           return res.status(403).json({ error: '没有在该品牌创建价格方案的权限' });
         }
       }
-      const brandRow = queryOne('SELECT COUNT(*) AS count FROM skus WHERE brand = ?', [brand]);
+      const brandRow = queryOne('SELECT COUNT(*) AS count FROM skus WHERE brand = ? AND COALESCE(status, \'normal\') NOT IN (\'stopped\', \'discontinued\')', [brand]);
       if (!brandRow || Number(brandRow.count || 0) === 0) return res.status(400).json({ error: '品牌下没有 SKU 主数据' });
       const duplicate = queryOne(
         'SELECT id FROM price_system_schemes WHERE country = ? AND brand = ? AND platform = ? AND shop_name = ?',
@@ -1885,7 +1885,7 @@ function registerPriceSystemRoutes(app, deps) {
         [id, country, brand, platform, shopName, String(req.body.currency || countryRow.default_currency || '').trim().toUpperCase(), 'active', String(req.body.notes || ''), req.currentUserId || '']
       );
       createVersion(id, userStamp(req), '创建价格方案');
-      const schemeSkuKeys = query('SELECT sku_code, brand FROM skus WHERE brand = ?', [brand]).rows.map(row => ({ sku_code: row.sku_code, brand: row.brand || brand, country }));
+      const schemeSkuKeys = query('SELECT sku_code, brand FROM skus WHERE brand = ? AND COALESCE(status, \'normal\') NOT IN (\'stopped\', \'discontinued\')', [brand]).rows.map(row => ({ sku_code: row.sku_code, brand: row.brand || brand, country }));
       syncPriceSystemLandingCostsForWacKeys(schemeSkuKeys, userStamp(req), 'New price scheme initial WAC sync');
       res.json(getSchemeOrNull(id));
     } catch (e) {
@@ -1916,7 +1916,7 @@ function registerPriceSystemRoutes(app, deps) {
           return res.status(403).json({ error: '没有在该品牌创建价格方案的权限' });
         }
       }
-      const targetSkuRows = query('SELECT sku_code, brand, category FROM skus WHERE brand = ?', [brand]).rows;
+      const targetSkuRows = query('SELECT sku_code, brand, category FROM skus WHERE brand = ? AND COALESCE(status, \'normal\') NOT IN (\'stopped\', \'discontinued\')', [brand]).rows;
       if (!targetSkuRows.length) return res.status(400).json({ error: '品牌下没有 SKU 主数据' });
       const targetCategories = Array.from(new Set(primaryCategoryMapForSkus(targetSkuRows).values())).sort((a, b) => a.localeCompare(b));
       const duplicate = queryOne(
@@ -2077,7 +2077,7 @@ function registerPriceSystemRoutes(app, deps) {
         skippedFields.push({ field_key: field.field_key, reason });
       }
 
-      const targetSkuRows = query('SELECT sku_code, brand, category FROM skus WHERE brand = ?', [target.brand]).rows;
+      const targetSkuRows = query('SELECT sku_code, brand, category FROM skus WHERE brand = ? AND COALESCE(status, \'normal\') NOT IN (\'stopped\', \'discontinued\')', [target.brand]).rows;
       if (!targetSkuRows.length) return res.status(400).json({ error: '目标品牌下没有 SKU 主数据' });
       const targetCategories = Array.from(new Set(primaryCategoryMapForSkus(targetSkuRows).values())).sort((a, b) => a.localeCompare(b));
       const detachedReferenceFields = sameReferenceScope ? [] : copiedSourceFields
@@ -2246,7 +2246,7 @@ function registerPriceSystemRoutes(app, deps) {
       return res.status(500).json({ error: '价格体系销量统计依赖不可用' });
     }
 
-    const skuCodes = query('SELECT sku_code FROM skus WHERE brand = ? ORDER BY sku_code', [scheme.brand]).rows
+    const skuCodes = query('SELECT sku_code FROM skus WHERE brand = ? AND COALESCE(status, \'normal\') NOT IN (\'stopped\', \'discontinued\') ORDER BY sku_code', [scheme.brand]).rows
       .map(row => String(row.sku_code || '').trim()).filter(Boolean);
     const data = {};
     if (!skuCodes.length) {
@@ -2301,7 +2301,7 @@ function registerPriceSystemRoutes(app, deps) {
   app.post('/api/price-system/schemes/:id/landing-cost/sync-wac', canWrite, canViewWac, asyncHandler((req, res) => {
     const scheme = getSchemeOrNull(req.params.id);
     if (!schemeAccess(req, res, scheme)) return;
-    const skuCodes = query('SELECT sku_code FROM skus WHERE brand = ? ORDER BY sku_code', [scheme.brand]).rows
+    const skuCodes = query('SELECT sku_code FROM skus WHERE brand = ? AND COALESCE(status, \'normal\') NOT IN (\'stopped\', \'discontinued\') ORDER BY sku_code', [scheme.brand]).rows
       .map(row => String(row.sku_code || '').trim()).filter(Boolean);
     if (!skuCodes.length) return res.json({ success: true, matched_count: 0, unmatched_count: 0, changed_count: 0, unchanged_count: 0, unmatched_skus: [], version_no: null });
     const latest = latestWacRowsForSkus(req, scheme, skuCodes);
@@ -2326,7 +2326,7 @@ function registerPriceSystemRoutes(app, deps) {
     const scheme = getSchemeOrNull(req.params.id);
     if (!schemeAccess(req, res, scheme)) return;
     const skuCode = String(req.params.skuCode || '').trim();
-    if (!queryOne('SELECT sku_code FROM skus WHERE sku_code = ? AND brand = ?', [skuCode, scheme.brand])) return res.status(404).json({ error: 'SKU \u4e0d\u5b58\u5728\u6216\u4e0d\u5c5e\u4e8e\u5f53\u524d\u54c1\u724c' });
+    if (!queryOne('SELECT sku_code FROM skus WHERE sku_code = ? AND brand = ? AND COALESCE(status, \'normal\') NOT IN (\'stopped\', \'discontinued\')', [skuCode, scheme.brand])) return res.status(404).json({ error: 'SKU \u4e0d\u5b58\u5728\u6216\u4e0d\u5c5e\u4e8e\u5f53\u524d\u54c1\u724c' });
     const countryAliases = wacCountryAliases(scheme);
     let sql = "SELECT wh.id, wh.sku_code, wh.brand, wh.country, wh.warehouse, wh.new_avg_cost, wh.local_currency, wh.ci_no, wh.version_no, wh.confirmed_at, wh.last_inbound_date FROM wac_history wh WHERE wh.sku_code = ? AND LOWER(wh.country) IN (" + countryAliases.map(() => '?').join(',') + ") AND (COALESCE(wh.brand, '') = '' OR LOWER(wh.brand) = LOWER(?)) AND COALESCE(wh.is_locked, 0) = 1 AND LOWER(COALESCE(wh.confirmation_status, 'confirmed')) NOT IN ('reversed', 'void', 'cancelled') AND wh.confirmed_at IS NOT NULL AND wh.confirmed_at <> ''";
     const params = [skuCode].concat(countryAliases, [scheme.brand]);
@@ -2343,7 +2343,7 @@ function registerPriceSystemRoutes(app, deps) {
     const skuCode = String(req.body && req.body.sku_code || '').trim();
     const historyId = String(req.body && req.body.wac_history_id || '').trim();
     if (!skuCode) return res.status(400).json({ error: '\u8bf7\u586b\u5199 SKU \u7f16\u7801' });
-    if (!queryOne('SELECT sku_code FROM skus WHERE sku_code = ? AND brand = ?', [skuCode, scheme.brand])) return res.status(404).json({ error: 'SKU \u4e0d\u5b58\u5728\u6216\u4e0d\u5c5e\u4e8e\u5f53\u524d\u54c1\u724c' });
+    if (!queryOne('SELECT sku_code FROM skus WHERE sku_code = ? AND brand = ? AND COALESCE(status, \'normal\') NOT IN (\'stopped\', \'discontinued\')', [skuCode, scheme.brand])) return res.status(404).json({ error: 'SKU \u4e0d\u5b58\u5728\u6216\u4e0d\u5c5e\u4e8e\u5f53\u524d\u54c1\u724c' });
     if (!historyId) {
       run('DELETE FROM price_system_landing_costs WHERE scheme_id = ? AND sku_code = ?', [scheme.id, skuCode]);
       const versionNo = createVersion(scheme.id, userStamp(req), 'Clear Landing Cost: ' + skuCode);
@@ -2408,7 +2408,7 @@ function registerPriceSystemRoutes(app, deps) {
         const skuCode = String(body.sku_code || '').trim();
         if (!skuCode) throw new Error('实时汇率预览需要选择一个 SKU');
         const sku = queryOne(
-          'SELECT sku_code, brand, category FROM skus WHERE brand = ? AND sku_code = ?',
+          'SELECT sku_code, brand, category FROM skus WHERE brand = ? AND sku_code = ? AND COALESCE(status, \'normal\') NOT IN (\'stopped\', \'discontinued\')',
           [scheme.brand, skuCode]
         );
         if (!sku) throw new Error('找不到用于汇率预览的 SKU：' + skuCode);
@@ -2455,7 +2455,7 @@ function registerPriceSystemRoutes(app, deps) {
     const skuCode = String(body.sku_code || '').trim();
     if (!skuCode) return res.status(400).json({ error: 'SKU 编码不能为空' });
     const sku = queryOne(
-      'SELECT sku_code, brand, category FROM skus WHERE brand = ? AND sku_code = ?',
+      'SELECT sku_code, brand, category FROM skus WHERE brand = ? AND sku_code = ? AND COALESCE(status, \'normal\') NOT IN (\'stopped\', \'discontinued\')',
       [scheme.brand, skuCode]
     );
     if (!sku) return res.status(404).json({ error: 'SKU 不存在或不属于当前品牌' });
@@ -2747,7 +2747,7 @@ function registerPriceSystemRoutes(app, deps) {
       try {
         const allowedVariables = allowedFormulaVariables(existingFields, fieldKey);
         if (hasFormulaRules) {
-          const categoryRows = query('SELECT sku_code, category FROM skus WHERE brand = ?', [scheme.brand]).rows;
+          const categoryRows = query('SELECT sku_code, category FROM skus WHERE brand = ? AND COALESCE(status, \'normal\') NOT IN (\'stopped\', \'discontinued\')', [scheme.brand]).rows;
           const validCategories = new Set(Array.from(primaryCategoryMapForSkus(categoryRows, scheme.brand).values()).filter(Boolean));
           Object.keys(formulaRules).forEach(category => {
             const expression = String(formulaRules[category] || '').trim();
@@ -2781,12 +2781,12 @@ function registerPriceSystemRoutes(app, deps) {
       );
     }
     if (syncWac) {
-      const skuKeys = query('SELECT sku_code, brand FROM skus WHERE brand = ?', [scheme.brand]).rows.map(row => ({ sku_code: row.sku_code, brand: row.brand || scheme.brand, country: scheme.country }));
+      const skuKeys = query('SELECT sku_code, brand FROM skus WHERE brand = ? AND COALESCE(status, \'normal\') NOT IN (\'stopped\', \'discontinued\')', [scheme.brand]).rows.map(row => ({ sku_code: row.sku_code, brand: row.brand || scheme.brand, country: scheme.country }));
       const sync = syncPriceSystemLandingCostsForWacKeys(skuKeys, userStamp(req), 'Enable field WAC auto sync');
       const currentSchemeVersioned = sync && Array.isArray(sync.versions) && sync.versions.some(item => item.scheme_id === scheme.id);
       if (!currentSchemeVersioned) createVersion(scheme.id, userStamp(req), existing ? '\u4fee\u6539\u8d39\u7528\u5b57\u6bb5\uff1a' + fieldName : '\u65b0\u589e\u8d39\u7528\u5b57\u6bb5\uff1a' + fieldName);
     } else if (syncQuotation) {
-      const skuKeys = query('SELECT sku_code, brand FROM skus WHERE brand = ?', [scheme.brand]).rows.map(row => ({ sku_code: row.sku_code, brand: row.brand || scheme.brand }));
+      const skuKeys = query('SELECT sku_code, brand FROM skus WHERE brand = ? AND COALESCE(status, \'normal\') NOT IN (\'stopped\', \'discontinued\')', [scheme.brand]).rows.map(row => ({ sku_code: row.sku_code, brand: row.brand || scheme.brand }));
       const sync = syncPriceSystemQuotationForKeys(skuKeys, userStamp(req), 'Enable field quotation auto sync');
       const currentSchemeVersioned = sync && Array.isArray(sync.versions) && sync.versions.some(item => item.scheme_id === scheme.id);
       if (!currentSchemeVersioned) createVersion(scheme.id, userStamp(req), existing ? '\u4fee\u6539\u8d39\u7528\u5b57\u6bb5\uff1a' + fieldName : '\u65b0\u589e\u8d39\u7528\u5b57\u6bb5\uff1a' + fieldName);
@@ -2824,7 +2824,7 @@ function registerPriceSystemRoutes(app, deps) {
     const skuMap = new Map();
     for (let i = 0; i < skuCodes.length; i += 400) {
       const part = skuCodes.slice(i, i + 400);
-      query('SELECT sku_code, brand, category FROM skus WHERE brand = ? AND sku_code IN (' + part.map(() => '?').join(',') + ')', [scheme.brand].concat(part))
+      query('SELECT sku_code, brand, category FROM skus WHERE brand = ? AND COALESCE(status, \'normal\') NOT IN (\'stopped\', \'discontinued\') AND sku_code IN (' + part.map(() => '?').join(',') + ')', [scheme.brand].concat(part))
         .rows.forEach(s => skuMap.set(s.sku_code, s));
     }
     const categoryBySku = primaryCategoryMapForSkus(Array.from(skuMap.values()), scheme.brand);
@@ -2990,7 +2990,7 @@ function registerPriceSystemRoutes(app, deps) {
       snapshotSrpValues.forEach(value => run('INSERT INTO price_system_srp_values (id, scheme_id, sku_code, value, updated_by) VALUES (?, ?, ?, ?, ?)', [genId('pssrp'), scheme.id, value.sku_code, Number(value.value), req.currentUserId || '']));
     });
     let nextVersion = createVersion(scheme.id, userStamp(req), '恢复历史版本 #' + version.version_no);
-    const skuKeys = query('SELECT sku_code, brand FROM skus WHERE brand = ?', [scheme.brand]).rows.map(row => ({ sku_code: row.sku_code, brand: row.brand || scheme.brand, country: scheme.country }));
+    const skuKeys = query('SELECT sku_code, brand FROM skus WHERE brand = ? AND COALESCE(status, \'normal\') NOT IN (\'stopped\', \'discontinued\')', [scheme.brand]).rows.map(row => ({ sku_code: row.sku_code, brand: row.brand || scheme.brand, country: scheme.country }));
     if (snapshotFields.some(field => Number(field.sync_wac || 0) === 1)) {
       const sync = syncPriceSystemLandingCostsForWacKeys(skuKeys, userStamp(req), 'Reconcile WAC after version restore');
       const restoredWacVersion = sync && Array.isArray(sync.versions) ? sync.versions.find(item => item.scheme_id === scheme.id) : null;
