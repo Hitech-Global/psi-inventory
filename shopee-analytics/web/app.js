@@ -2222,14 +2222,38 @@ const APPLICATION_FOR_SOURCES = Object.freeze({
 /**
  * 在哪一页，就取那一页的数据。
  *
- * ERP 页面只刷新店铺自己的 ERP 数据 —— 退货、店铺评分、经营数据。
- * 广告那些不归它管，也不需要广告授权。
+ * ★ ERP 页面只取 **ERP 数据** —— 退货与店铺评分。
+ *   经营数据（Business Insights）归 Marketing 类应用，
+ *   它在 ERP 页面上是另一列，不是这一列。
+ *   ★ 而且不能因为一家店没接 Marketing 就整个不让读 ——
+ *   没接的那个来源单独跳过，其余照取。
  */
 function dataSourcesForView() {
-  if (state.view === 'erp' || state.view === 'health') {
-    return ['returns', 'shop-health', 'shop-bi'];
-  }
+  if (state.view === 'erp') return ['returns', 'shop-health'];
+  if (state.view === 'health') return ['shop-health'];
   return ['product-ads', 'gms'];
+}
+
+/**
+ * 这些来源里，哪些这家店接得上。
+ *
+ * 接不上的那些不是错，是这家店没有那个应用 —— 跳过就好，
+ * 不该把整次读取挡在门外。
+ */
+function availableSourcesFor(sources, shop) {
+  const authorizedFor = application => {
+    if (application === 'ADS') return shop.oauthAuthorized;
+    if (application === 'ERP') return shop.erpAuthorized;
+    return shop.marketingAuthorized;
+  };
+  const available = [];
+  const missing = [];
+  for (const source of sources) {
+    const application = APPLICATION_FOR_SOURCES[source];
+    if (!application || authorizedFor(application)) available.push(source);
+    else missing.push({ source, application });
+  }
+  return { available, missing };
 }
 
 async function readSelectedData() {
@@ -2245,26 +2269,26 @@ async function readSelectedData() {
   }
 
   // ★ 在哪一页，就取那一页的数据 ——
-  //   ERP 页面要的是店铺自己的数（退货、评分、经营数据），
-  //   这些归 ERP 与 Marketing 应用，跟广告授权没关系。
+  //   ERP 页面要的是店铺自己的数（退货、评分），
+  //   这些归 ERP 应用，跟广告授权没关系。
   //   以前一刀切地要 ADS 授权，于是 ERP 页面上的「读取数据」
   //   对五家只接了 ERP 的店按不动 —— 它们要取的正是 ERP 的数。
-  const sources = dataSourcesForView();
-  const application = APPLICATION_FOR_SOURCES[sources[0]];
-  const authorized = application === 'ADS'
-    ? shop.oauthAuthorized
-    : application === 'ERP'
-      ? shop.erpAuthorized
-      : shop.marketingAuthorized;
-  if (!authorized || shop.dataSourceCapability === 'MANUAL_IMPORT_ONLY') {
-    const name = APPLICATION_NAMES[application] || '所需的 Shopee 应用';
+  //
+  // ★ 而且是逐个来源看 ——
+  //   这家店接了哪个应用，就能取那个应用的数；
+  //   没接的那个来源跳过就是，不该把整次读取挡在门外。
+  const wanted = dataSourcesForView();
+  const { available, missing } = availableSourcesFor(wanted, shop);
+  if (!available.length) {
+    const names = [...new Set(missing.map(item => item.application))].join('、');
     showDataSyncNotice(
-      `这个店铺没有可用的 Shopee ${name} 授权；当前只读取数据库中已有数据。`,
+      `这个店铺没有可用的 Shopee ${names} 授权；当前只读取数据库中已有数据。`,
       'warn',
     );
     await loadCurrentView();
     return;
   }
+  const sources = available;
 
   button.disabled = true;
   button.textContent = '读取中 0%';

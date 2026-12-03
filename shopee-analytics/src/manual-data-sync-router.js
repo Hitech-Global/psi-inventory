@@ -143,18 +143,27 @@ function createManualDataSyncRouter({
     //   一刀切地说「没有 ADS 授权就不许同步」，
     //   于是 ERP 页面上的「读取数据」对五家已接 ERP 的店按不动 ——
     //   而它们要取的正是 ERP 的数。
+    //
+    // ★ 没接的那个来源是跳过，不是错 ——
+    //   这家店没接 Marketing，就不取经营数据，
+    //   但它的退货与店铺评分照样取 —— 整次读取不该因为一项被挡在门外。
     const missing = [];
+    const available = [];
     for (const source of sources) {
       const application = SOURCE_APPLICATIONS[source];
-      if (!application) continue;
+      if (!application) {
+        available.push(source);
+        continue;
+      }
       const authorized = application === 'ADS'
         ? shop.oauthAuthorized
         : application === 'ERP'
           ? shop.erpAuthorized
           : shop.marketingAuthorized;
-      if (!authorized) missing.push({ source, application });
+      if (authorized) available.push(source);
+      else missing.push({ source, application });
     }
-    if (missing.length) {
+    if (!available.length) {
       const names = [...new Set(missing.map(item => item.application))].join('、');
       const error = new Error(
         `Shop ${shopId} has no ${names} authorization for: ${missing.map(item => item.source).join(', ')}`,
@@ -164,7 +173,7 @@ function createManualDataSyncRouter({
       error.missing = missing;
       throw error;
     }
-    return { shopId, startDate, endDate, days, sources, shop };
+    return { shopId, startDate, endDate, days, sources: available, shop };
   };
 
   const progressStepEnd = name => {
