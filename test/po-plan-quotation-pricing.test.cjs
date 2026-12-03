@@ -219,5 +219,5 @@ test('PO creation UI exports one PO in the original factory Excel format',()=>{
   assert.match(exportFn,/json_to_sheet\(detailRows\),'SKU明细'/);
   assert.match(exportFn,/XLSX\.writeFile\(wb,'PO_'\+po\.po_no\+'\.xlsx'\)/);
   assert.doesNotMatch(exportFn,/报价FOB|最终FOB|po_amount|换算汇率/);
-  assert.match(boot,/ASSET_VERSION='20261126c'/);
+  assert.match(boot,/ASSET_VERSION='20261203a'/);
 });
