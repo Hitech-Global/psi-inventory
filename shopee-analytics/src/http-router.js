@@ -2646,21 +2646,45 @@ function createShopeeAnalyticsRouter({
       //   那是把话说在哪当成了判断依据：
       //   改一次文案，判定就失灵了 ——
       //   页面会把导入的数说成接口同步来的。
-      //   ★ 而且多店时要看的是**每一天**：
-      //   有的店同步、有的店导入，混在一起的时候是 mixed。
+      //
+      // ★ 这里分两件事，别混 ——
+      //   · 每一行（那一组数）是从哪儿来的 → 按**天**看
+      //   · 这几**家店**整体是导入的还是同步的 → 按**店**看
+      //   两者的答案不一定一样。
       const sourceOfDay = day => (day && day.dataSource) || 'UNKNOWN';
       const daysWithSource = days.filter(day => sourceOfDay(day) !== 'UNKNOWN');
       const importedDays = daysWithSource.filter(day => sourceOfDay(day) === 'SELLER_CENTRE_EXPORT');
       const apiDays = daysWithSource.filter(day => sourceOfDay(day) === 'PLATFORM_API');
       const mixedSource = importedDays.length > 0 && apiDays.length > 0;
-      const allImported = daysWithSource.length > 0 && importedDays.length === daysWithSource.length;
+      const allImportedDays = daysWithSource.length > 0
+        && importedDays.length === daysWithSource.length;
+
+      // ★ 按**店**看 —— 每一家自己的来源 ——
+      //   靠来源列判定，不是靠写入痕迹：
+      //   一次同步碰上网络中断也会写两批，
+      //   那种情况痕迹会误判，来源不会。
+      const biImportByShop = new Map();
+      if (shopBiRepository && typeof shopBiRepository.importFacts === 'function') {
+        for (const target of targets) {
+          const facts = await shopBiRepository.importFacts({
+            shopId: target.shopId, startDate, endDate,
+          });
+          const imported = Number(facts.rowCount || 0) > 0
+            && Number(facts.apiRows || 0) === 0
+            && Number(facts.exportedRows || 0) > 0;
+          biImportByShop.set(target.shopId, imported);
+        }
+      }
+      const anyImported = targets.some(target => biImportByShop.get(target.shopId));
+      const allImported = targets.length > 0
+        && targets.every(target => biImportByShop.get(target.shopId));
       for (const row of rows) {
         if (!row.fetch) continue;
         // 只有访客与流量那一组会因导入而改变 ——
         // 别的一直是接口同步来的。
         if (!/店铺访客数据|店铺数据报表/.test(row.source || '')) continue;
         if (mixedSource) row.fetch = 'mixed';
-        else if (allImported) row.fetch = 'import';
+        else if (allImportedDays) row.fetch = 'import';
       }
 
       // Money cannot be added across currencies: rupiah and ringgit are
