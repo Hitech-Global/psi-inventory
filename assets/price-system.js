@@ -2443,7 +2443,7 @@ window.psHandleImport=async function(input){
  try{const wb=XLSX.read(await file.arrayBuffer(),{type:'array'}),ws=wb.Sheets[wb.SheetNames[0]],data=XLSX.utils.sheet_to_json(ws,{header:1,defval:''});if(!data.length)return;
    const headers=data[0].map(x=>String(x||'').trim());const skuIdx=headers.findIndex(x=>/^(SKU|SKU \u7f16\u7801|SKU\u7f16\u7801|SKU Code)$/i.test(x));if(skuIdx<0){err(new Error(tr('skuRequired')));return;}
    const srpIdx=headers.findIndex(x=>/^(SRP|\u5efa\u8bae\u96f6\u552e\u4ef7)$/i.test(x));const col={};headers.forEach((h,i)=>{const m=h.match(/\[([a-z][a-z0-9_]{1,39})\]\s*$/i);if(m)col[m[1].toLowerCase()]=i;});
-  const manual=state.fields.filter(f=>f.field_type!=='formula'&&f.field_type!=='reference'&&Number(f.sync_wac||0)!==1&&Number(f.sync_quotation||0)!==1&&Object.prototype.hasOwnProperty.call(col,f.field_key));const rows=[];
+  const manual=state.fields.filter(f=>f.field_type!=='formula'&&f.field_type!=='reference'&&Number(f.sync_wac||0)!==1&&Number(f.sync_quotation||0)!==1).filter(f=>{if(Object.prototype.hasOwnProperty.call(col,f.field_key))return true;const idx=headers.findIndex(h=>h===f.field_name);if(idx>=0){col[f.field_key]=idx;return true;}return false;});const rows=[];
   data.slice(1).forEach(r=>{const sku_code=String(r[skuIdx]||'').trim();if(!sku_code)return;const values={};manual.forEach(f=>{const v=r[col[f.field_key]];if(v!==''&&v!=null)values[f.field_key]=Number(v);});const row={sku_code,values};if(srpIdx>=0&&r[srpIdx]!==''&&r[srpIdx]!=null){const srp=Number(r[srpIdx]);if(!Number.isFinite(srp)||srp<0)throw new Error('SKU '+sku_code+' SRP must be a valid non-negative number');row.srp=srp;}if(Object.keys(values).length||Object.prototype.hasOwnProperty.call(row,'srp'))rows.push(row);});
   if(!rows.length){err(new Error('No valid SKU values found'));return;}const result=await api('/api/price-system/schemes/'+encodeURIComponent(state.schemeId)+'/values','POST',{rows});await loadData(state.schemeId);if(typeof showToast==='function')showToast(tr('importDone')+' / '+(result.saved_cells||0),'success');
  }catch(e){err(e);}finally{if(input)input.value='';}
@@ -2469,7 +2469,7 @@ window.psExportExcel=async function(){
    default:return [];
   }
  });
- const headers=systemExportColumns.map(column=>column.label).concat(exportFields.map(f=>f.field_name+' ['+f.field_key+']'),includeSrp?[tr('srp')]:[]);
+ const headers=systemExportColumns.map(column=>column.label).concat(exportFields.map(f=>f.field_name),includeSrp?[tr('srp')]:[]);
  const rows=state.rows.map(r=>{
   const metric=psSalesPeriodMetricForRow(r);
   const contribution=metric&&metric.contribution!=null?(metric.direction==='down'?'↓ ':'↑ ')+Number(metric.contribution).toFixed(1)+'%':'';
