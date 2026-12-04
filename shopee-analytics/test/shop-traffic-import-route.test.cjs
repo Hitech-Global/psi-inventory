@@ -86,11 +86,15 @@ assert(
   ui.includes('confirm') && ui.includes('target_shop_id'),
   'the import must be scoped to the shop the reader chose',
 );
-// ★ 换店之后之前那份预览就作数了 ——
-//   那是给另一家店的数。
+// ★ 换店之后要重读 ——
+//   之前读的那些是给另一家店的数
+//   （或者是按别的店名认出来的）。
+//   ★ 早先的版本是「作废」，
+//   现在是「都导到这一家」，
+//   所以重读一遍才对。
 assert(
-  ui.includes('previewed = null') && ui.includes("targetSelect.addEventListener('change'"),
-  'changing the shop must void the preview',
+  ui.includes("targetSelect.addEventListener('change'") && ui.includes('runPreview()'),
+  'changing the shop must read the reports again',
 );
 
 // ── 解析器要说清「读不出来」而不是安静地返回零天 ──

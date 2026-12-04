@@ -18,6 +18,7 @@ const {
   writeTrafficReport,
   readTrafficReport,
 } = require('./shop-traffic-import');
+const { identifyShopFromFileName } = require('./shop-name-identification');
 const {
   BACKEND_APPLICATIONS,
   ROLE_TO_BACKEND,
@@ -312,6 +313,27 @@ function createShopeeAnalyticsRouter({
   const skillJobManager = new SkillJobManager();
   const operationRepo = operationHistoryRepository ||
     (adPromotionRepository && adPromotionRepository.pool ? new ShopeeOperationHistoryRepository({ pool: adPromotionRepository.pool }) : null);
+
+  /**
+   * 拿来认店的那些店。
+   *
+   * ★ 认店要三个名字 ——
+   *   import_source_shop_name：注册店铺时填的那个，
+   *   那就是卖家中心里的店名，**最准**。
+   *   display_name：给人看的名字，通常也带店名。
+   *   operator_label：内部显示名。
+   * ★ 读者能看的店跟他能写的店是一回事 ——
+   *   他看不见的店，就不用拿它的报表来认。
+   */
+  async function listShopsForIdentification(req) {
+    if (!queryRepository || typeof queryRepository.listShops !== 'function') return [];
+    let shops = await queryRepository.listShops({ activeOnly: true });
+    if (req.auth?.enabled && req.auth.role !== ROLE_SUPER_ADMIN) {
+      const allowed = new Set(req.auth.shopIds || []);
+      shops = shops.filter(shop => allowed.has(shop.shopId));
+    }
+    return shops;
+  }
 
   function scopeError(code, message, status = 422) {
     const error = new Error(message);
@@ -2665,12 +2687,36 @@ function createShopeeAnalyticsRouter({
       if (!req.body || !Buffer.isBuffer(req.body) || !req.body.length) {
         throw scopeError('REPORT_REQUIRED', '要上传卖家中心导出的店铺数据报表', 400);
       }
-      if (req.query.target_shop_id === undefined || req.query.target_shop_id === '') {
-        throw scopeError('TARGET_SHOP_REQUIRED', '要先选导入到哪个店铺', 400);
-      }
-      const targetShopId = positiveInt(req.query.target_shop_id, 'target_shop_id');
-      assertShopAccess(req, targetShopId);
       const filename = String(req.query.filename || req.headers['x-filename'] || 'shop-stats.xlsx');
+
+      // ★ 店可以由文件名认出来 ——
+      //   卖家中心的店铺数据报表里没有店铺 ID，
+      //   店名只在文件名里（而它是小写无空格的样子）。
+      //   所以先按名字认；认不出再让他选。
+      // ★ 显式指定了店就照他说的走 ——
+      //   文件名认错了的时候，他还能自己定。
+      const shopList = await listShopsForIdentification(req);
+      let targetShopId = null;
+      let identified = null;
+      if (req.query.target_shop_id !== undefined && req.query.target_shop_id !== '') {
+        targetShopId = positiveInt(req.query.target_shop_id, 'target_shop_id');
+        assertShopAccess(req, targetShopId);
+      } else {
+        identified = identifyShopFromFileName(filename, shopList);
+        if (!identified.shopId) {
+          // ★ 认不出就把候选摆出来 ——
+          //   猜错了比不猜更坏：
+          //   不猜他还会看一眼，猜错他根本不知道。
+          throw scopeError(
+            'SHOP_NOT_RECOGNISED',
+            `认不出这份报表是哪家店的（文件名说的是「${identified.token || '没说'}」）`
+            + '—— 请在下拉里选一家',
+            422,
+          );
+        }
+        targetShopId = identified.shopId;
+        assertShopAccess(req, targetShopId);
+      }
 
       // ★ 读不出东西的文件要说清楚，不能安静地返回「零天」。
       let parsed;
@@ -2698,8 +2744,16 @@ function createShopeeAnalyticsRouter({
       }
 
       const persist = req.query.confirm === 'YES';
+      // ★ 认到的店要说清楚 ——
+      //   「这是按文件名认的」跟「这是他自己选的」不是一回事，
+      //   页面上要让他知道这一份是哪来的判断。
+      const recognition = identified
+        ? { byFileName: true, confidence: identified.confidence, matchedBy: identified.matchedBy }
+        : { byFileName: false, confidence: null, matchedBy: null };
       if (!persist) {
-        res.json({ ok: true, persisted: false, targetShopId, ...preview });
+        res.json({
+          ok: true, persisted: false, targetShopId, recognition, ...preview,
+        });
         return;
       }
 

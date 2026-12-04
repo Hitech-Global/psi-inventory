@@ -11,10 +11,19 @@
  *   而那个本该给店铺营业额与访客的端点，平台上压根不存在。
  *   → 访客数据只存在于卖家中心的导出里，那就从那里读。
  *
+ * ★ 一次可以传好几份 ——
+ *   卖家中心一次能导出好几家店的报表，
+ *   一家一家传太慢。
+ *   所以先逐份读一遍，按文件名认出是哪家店，
+ *   摆成一张表让他核对，确认了再一起写。
+ *
+ * ★ 认不出的让他选 ——
+ *   猜错了比不猜更坏：
+ *   不猜他还会看一眼，猜错他根本不知道。
+ *
  * ★ 导入是**覆盖**那几天的 ——
  *   盖掉的是上一次导进来的数，
- *   所以先预览：哪几天是新的、哪几天会被盖掉，
- *   摆出来让他确认了才写。
+ *   所以预览要把「哪几天会变、哪几天是新的」摆出来。
  */
 (function () {
   const fileInput = document.querySelector('#shopTrafficFile');
@@ -28,11 +37,11 @@
   const dropzone = document.querySelector('#shopTrafficDropzone');
   if (!fileInput || !targetSelect || !previewHost || !previewButton || !importButton) return;
 
-  // ★ 上一次预览的结果 ——
-  //   确认导入时要用它，
-  //   而不能重新读一遍文件（中间文件可能换了，
-  //   而他要确认的是他看过的那一份）。
-  let previewed = null;
+  // ★ 每一份文件各自的状态 ——
+  //   shopId 是他选定的店（认出来的也是），
+  //   payload 是读出来的内容。
+  let entries = [];
+  let shopOptions = [];
 
   function escapeHtml(value) {
     return String(value ?? '')
@@ -50,13 +59,14 @@
 
   function fillShops(shops) {
     const current = targetSelect.value;
+    shopOptions = shops || [];
     const groups = new Map();
-    for (const shop of shops || []) {
+    for (const shop of shopOptions) {
       const key = `${shop.countryCode || ''} · ${shop.brandName || shop.brandCode || ''}`;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(shop);
     }
-    let html = '<option value="">请选择店铺…</option>';
+    let html = '<option value="">按文件名自动认店</option>';
     for (const [label, group] of groups.entries()) {
       html += `<optgroup label="${escapeHtml(label)}">`;
       html += group.map(shop =>
@@ -68,16 +78,21 @@
     if (current && groups.size) targetSelect.value = current;
   }
 
+  function shopLabel(shopId) {
+    const shop = shopOptions.find(entry => Number(entry.shopId) === Number(shopId));
+    if (!shop) return shopId ? `#${shopId}` : '—';
+    return `${shop.displayName} (#${shop.shopId})`;
+  }
+
   /**
    * 把文件送到后端。
+   *
+   * ★ 不传 shopId 时，后端按文件名认 ——
+   *   认得出就自己认，认不出会答「认不出」并带上候选。
    */
-  async function send(file, { confirm }) {
-    const shopId = targetSelect.value;
-    if (!shopId) throw new Error('先选导入到哪个店铺');
-    const params = new URLSearchParams({
-      target_shop_id: String(shopId),
-      filename: file.name || 'shop-stats.xlsx',
-    });
+  async function send(file, { confirm, shopId }) {
+    const params = new URLSearchParams({ filename: file.name || 'shop-stats.xlsx' });
+    if (shopId) params.set('target_shop_id', String(shopId));
     if (confirm) params.set('confirm', 'YES');
     const response = await fetch(`/api/shopee-analytics/shop-traffic/import?${params}`, {
       method: 'POST',
@@ -93,96 +108,160 @@
       location.href = `/login?return=${encodeURIComponent(location.pathname + location.search)}`;
       throw new Error('请先登录');
     }
-    if (!response.ok) throw new Error(payload.message || payload.error || `HTTP ${response.status}`);
+    if (!response.ok) {
+      const error = new Error(payload.message || payload.error || `HTTP ${response.status}`);
+      error.code = payload.error;
+      error.candidates = payload.candidates || null;
+      throw error;
+    }
     return payload;
   }
 
   /**
-   * 预览：这份报表会带来什么，会盖掉什么。
+   * 预览：每一份读一遍，认出是哪家店。
    */
   async function runPreview() {
-    const file = fileInput.files && fileInput.files[0];
-    previewHost.textContent = file ? '正在读这份报表…' : '先选一个文件。';
+    const files = Array.from(fileInput.files || []);
+    previewHost.textContent = files.length ? '正在读这些报表…' : '先选文件。';
     importButton.disabled = true;
-    previewed = null;
-    if (!file) return;
-    try {
-      const payload = await send(file, { confirm: false });
-      previewed = { file, payload };
-      renderPreview(payload);
-      importButton.disabled = false;
-    } catch (error) {
-      previewHost.innerHTML = `<span class="negative">${escapeHtml(error.message)}</span>`;
+    entries = [];
+    if (!files.length) return;
+
+    // ★ 手动选定的店 ——
+    //   选了就是「都导到这一家」，
+    //   没选就是各认各的。
+    const forced = targetSelect.value ? Number(targetSelect.value) : null;
+
+    for (const file of files) {
+      const entry = { file, shopId: forced, payload: null, error: null, candidates: [] };
+      entries.push(entry);
+      try {
+        const payload = await send(file, { confirm: false, shopId: forced });
+        entry.payload = payload;
+        entry.shopId = forced || payload.targetShopId;
+        entry.recognized = !forced && payload.recognition && payload.recognition.byFileName;
+      } catch (error) {
+        entry.error = error;
+        // ★ 认不出时把候选留着 —— 让他自己选。
+        entry.candidates = error.candidates || [];
+      }
+      renderPreview();
     }
+    importButton.disabled = !entries.some(entry => entry.payload);
   }
 
-  function renderPreview(payload) {
-    const overwrite = payload.willOverwrite || [];
-    const added = payload.willAdd || [];
-    const sample = (payload.sample || [])[0] || null;
-    const parts = [];
-
-    parts.push(`<div><strong>${escapeHtml(payload.fileName || '这份报表')}</strong>`
-      + ` —— ${num(payload.dayCount)} 天，${escapeHtml(payload.firstDate || '?')} 至 ${escapeHtml(payload.lastDate || '?')}</div>`);
-
-    // ★ 文件名里认出的店铺 —— 它常常就是那家店，
-    //   但不一定，所以只是提示。
-    if (payload.username) {
-      parts.push(`<div class="apps-note-detail">文件名里认出的店铺是 `
-        + `<strong>${escapeHtml(payload.username)}</strong> ——`
-        + `导入到的是你选的那一家，请核对。</div>`);
+  function renderPreview() {
+    if (!entries.length) {
+      previewHost.textContent = '尚未选择文件。预览不会写入数据。';
+      previewHost.classList.add('empty-inline');
+      return;
     }
+    const rows = entries.map((entry, index) => {
+      if (entry.error) {
+        return `<div class="ad-group-batch-row" style="grid-template-columns:1.6fr 1fr .8fr">`
+          + `<span>${escapeHtml(entry.file.name)}</span>`
+          + `<span class="negative">${escapeHtml(entry.error.message)}</span>`
+          + `<span class="negative">读不出来</span></div>`;
+      }
+      const payload = entry.payload;
+      const overwrite = (payload.willOverwrite || []).length;
+      const added = (payload.willAdd || []).length;
+      const recognized = entry.recognized;
+      return `<div class="ad-group-batch-row" style="grid-template-columns:1.6fr 1.1fr .7fr .9fr">`
+        + `<span>${escapeHtml(entry.file.name)}</span>`
+        + `<span>${recognized ? escapeHtml(shopLabel(entry.shopId))
+          + ` <small>（按文件名认的）</small>` : escapeHtml(shopLabel(entry.shopId))}</span>`
+        + `<span>${num(payload.dayCount)} 天</span>`
+        + `<span>${overwrite ? `会盖掉 ${num(overwrite)} 天` : `新增 ${num(added)} 天`}</span>`
+        + `</div>`;
+    });
 
-    // ★ 覆盖与新增要分开说 ——
-    //   导入是覆盖那几天的。
-    if (overwrite.length) {
-      parts.push(`<div class="apps-note-warn">会盖掉已���的 ${overwrite.length} 天：`
-        + `${escapeHtml(overwrite.slice(0, 6).join('、'))}${overwrite.length > 6 ? ' …' : ''}`
-        + ` —— 导进来的数不会自己更新，重复导入同一份就会用新的一份盖掉旧的。</div>`);
-    }
-    if (added.length) {
-      parts.push(`<div>新增 ${added.length} 天：`
-        + `${escapeHtml(added.slice(0, 6).join('、'))}${added.length > 6 ? ' …' : ''}</div>`);
-    }
+    // ★ 认不出的 —— 让他选。
+    const unresolved = entries.filter(entry => entry.error);
+    const pickers = unresolved.map((entry, index) => {
+      const options = entry.candidates.length
+        ? entry.candidates.map(candidate =>
+          `<option value="${candidate.shopId}">${escapeHtml(candidate.displayName)} (#${candidate.shopId})</option>`
+        ).join('')
+        : shopOptions.map(shop =>
+          `<option value="${shop.shopId}">${escapeHtml(shop.displayName)} (#${shop.shopId})</option>`
+        ).join('');
+      return `<div class="ad-group-batch-row" style="grid-template-columns:1.6fr 1.1fr">`
+        + `<span>${escapeHtml(entry.file.name)}</span>`
+        + `<select data-pick="${index}"><option value="">选一家店…</option>${options}</select></div>`;
+    });
 
-    // ★ 这份报表带什么数 —— 让读者知道读到了什么。
-    parts.push(`<div class="apps-note-detail">`
-      + `带访客数的有 ${num(payload.daysWithVisitors)} 天，`
-      + `带商品点击的有 ${num(payload.daysWithClicks)} 天`
-      + `${sample ? `。例如 ${escapeHtml(sample.eventDate)}：访客 ${num(sample.visitors)}，`
-        + `商品点击 ${num(sample.productClicks)}，订单 ${num(sample.orders)}` : ''}`
-      + `</div>`);
+    const totals = entries.filter(entry => entry.payload);
+    const summary = totals.length
+      ? `<div class="apps-note-detail">共 ${totals.length} 份报表`
+      + `${unresolved.length ? `，另有 ${unresolved.length} 份认不出、要你选` : ''}`
+      + `。导入是覆盖那几天的。</div>`
+      : '';
 
-    previewHost.innerHTML = parts.join('');
+    previewHost.innerHTML = summary + rows.join('') + pickers.join('');
     previewHost.classList.remove('empty-inline');
+
+    // ★ 认不出的那份 —— 选完就重新读一遍（要读到内容才知道天数与覆盖）。
+    previewHost.querySelectorAll('select[data-pick]').forEach(select => {
+      select.addEventListener('change', async () => {
+        const index = Number(select.dataset.pick);
+        const entry = entries[index];
+        const shopId = select.value ? Number(select.value) : null;
+        if (!shopId) return;
+        entry.shopId = shopId;
+        try {
+          const payload = await send(entry.file, { confirm: false, shopId });
+          entry.payload = payload;
+          entry.error = null;
+          entry.recognized = false;
+        } catch (error) {
+          entry.error = error;
+          entry.payload = null;
+        }
+        renderPreview();
+        importButton.disabled = !entries.some(item => item.payload);
+      });
+    });
   }
 
   /**
-   * 确认导入。
+   * 确认导入 —— 每一份各写各的。
    */
   async function runImport() {
-    if (!previewed) return;
-    const { file, payload } = previewed;
+    const ready = entries.filter(entry => entry.payload && entry.shopId);
+    if (!ready.length) return;
     importButton.disabled = true;
-    resultHost.textContent = '正在写入…';
-    try {
-      const done = await send(file, { confirm: true });
-      const overwritten = (done.willOverwrite || []).length;
-      resultHost.innerHTML = `<div class="positive">`
-        + `已写入 ${num(done.writtenDays)} 天（${escapeHtml(done.firstDate || '')} 至 ${escapeHtml(done.lastDate || '')}）`
-        + `${overwritten ? `，其中 ${num(overwritten)} 天覆盖了原来的数` : ''}。`
-        + `</div>`;
-      resultHost.classList.remove('empty-inline');
-      previewed = null;
-      importButton.disabled = true;
-      previewHost.innerHTML = '已导入。再导一份请重新选文件。';
-      previewHost.classList.add('empty-inline');
-      // ★ 数据变了，页面上那些数也得跟着变。
-      if (typeof window.loadCurrentView === 'function') window.loadCurrentView();
-    } catch (error) {
-      resultHost.innerHTML = `<span class="negative">${escapeHtml(error.message)}</span>`;
-      importButton.disabled = false;
+    resultHost.textContent = `正在写入 ${ready.length} 份…`;
+    const done = [];
+    const failed = [];
+    for (const entry of ready) {
+      try {
+        const result = await send(entry.file, { confirm: true, shopId: entry.shopId });
+        done.push({ file: entry.file.name, shopId: entry.shopId, ...result });
+      } catch (error) {
+        failed.push({ file: entry.file.name, message: error.message });
+      }
     }
+    const parts = [];
+    if (done.length) {
+      parts.push(`<div class="positive">已写入 ${done.length} 份：`
+        + done.map(item =>
+          `${escapeHtml(shopLabel(item.shopId))}（${num(item.writtenDays)} 天）`).join('、')
+        + `</div>`);
+    }
+    if (failed.length) {
+      parts.push(`<div class="negative">${failed.length} 份没写成：`
+        + failed.map(item => `${escapeHtml(item.file)} —— ${escapeHtml(item.message)}`).join('；')
+        + `</div>`);
+    }
+    resultHost.innerHTML = parts.join('');
+    resultHost.classList.remove('empty-inline');
+    entries = [];
+    importButton.disabled = true;
+    previewHost.innerHTML = '已导入。再导一批请重新选文件。';
+    previewHost.classList.add('empty-inline');
+    // ★ 数据变了，页面上那些数也得跟着变。
+    if (typeof window.loadCurrentView === 'function') window.loadCurrentView();
   }
 
   previewButton.addEventListener('click', () => runPreview());
@@ -191,7 +270,7 @@
   if (closeButton && modal) {
     closeButton.addEventListener('click', () => {
       modal.classList.add('hidden');
-      previewed = null;
+      entries = [];
       importButton.disabled = true;
     });
   }
@@ -213,22 +292,19 @@
       // ★ 不能直接给 input.files 赋值（只读）——
       //   用 DataTransfer 换一个新的。
       const transfer = new DataTransfer();
-      transfer.items.add(files[0]);
+      for (const file of Array.from(files)) transfer.items.add(file);
       fileInput.files = transfer.files;
       runPreview();
     });
   }
 
   fileInput.addEventListener('change', () => runPreview());
+
+  // ★ 换了店，之前读的那些就不作数了 ——
+  //   那是给另一家店的数（或者是按别的店名认出来的）。
+  //   所以重读一遍。
   targetSelect.addEventListener('change', () => {
-    // ★ 换了店，之前那份预览就不作数了 ——
-    //   它是给另一家店的数。
-    previewed = null;
-    importButton.disabled = true;
-    previewHost.textContent = fileInput.files && fileInput.files[0]
-      ? '换了店铺，请重新预览。'
-      : '尚未选择文件。预览不会写入数据。';
-    previewHost.classList.add('empty-inline');
+    if (fileInput.files && fileInput.files.length) runPreview();
   });
 
   // ★ 打开的时候把店铺填上 ——

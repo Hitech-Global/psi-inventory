@@ -1009,18 +1009,20 @@
       <div class="panel-head">
         <div>
           <h2>导入访客数据</h2>
-          <p>上传卖家中心的「店铺数据（Shop Statistics）」报表 —— 访客数、商品点击、转化率在里面。先预览，确认了才写入。</p>
+          <p>上传卖家中心的「店铺数据（Shop Statistics）」报表 —— 访客数、商品点击、转化率在里面。可以一次选好几份，先逐份预览、认店，确认了才写入。</p>
         </div>
         <button id="closeShopTrafficImportBtn" class="ghost" type="button">关闭</button>
       </div>
       <div class="ad-group-target">
         <label for="shopTrafficTargetShop">导入到哪个店铺</label>
         <select id="shopTrafficTargetShop">
-          <option value="">请选择店铺…</option>
+          <option value="">按文件名自动认店</option>
         </select>
-        <p class="ad-group-target-note">选中的店铺决定这份数据记在谁的名下。文件名里认出的店铺只是提示，不是结论。</p>
+        <p class="ad-group-target-note">★ 卖家中心的店铺数据报表里没有店铺 ID，店名只在文件名里 ——
+          <strong>所以默认按文件名认</strong>，认得出就自己认，认不出会让你选。
+          在这里选了店就是「都导到这一家」。</p>
       </div>
-      <label id="shopTrafficDropzone" class="ad-group-dropzone">拖拽或选择店铺数据报表（XLSX / CSV）<input id="shopTrafficFile" type="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
+      <label id="shopTrafficDropzone" class="ad-group-dropzone">拖拽或选择店铺数据报表（XLSX / CSV）——<strong>可以一次选好几份</strong><input id="shopTrafficFile" type="file" multiple accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
       <div class="ad-group-import-controls">
         <button id="shopTrafficPreviewBtn" class="ghost" type="button">预览</button>
         <button id="shopTrafficImportBtn" class="primary" type="button" disabled>确认导入</button>
