@@ -2012,9 +2012,6 @@ function formulaPreviewRow(expression,excludeKey,category){
  // Use a real SKU that has every required input; the first row may be missing SRP or a referenced formula value.
  const usable=candidates.find(row=>requiredVariables.every(key=>{
   if(key==='exchange_rate')return true; // The preview endpoint resolves the live rate itself.
-  const sourceField=(state.fields||[]).find(field=>String(field.field_key||'')===key);
-  // Formula fields are resolved by formula/recalculate-preview; only raw/reference inputs must exist on the row.
-  if(sourceField&&sourceField.field_type==='formula'&&Number(sourceField.sync_wac||0)!==1)return true;
   if(row&&row.formula_errors&&row.formula_errors[key])return false;
   const value=formulaPreviewRowValue(row,key);
   return value!==null&&value!==undefined&&value!==''&&Number.isFinite(Number(value));
@@ -2034,26 +2031,15 @@ async function formulaPreviewRequest(url,body){
   return await api(url,'POST',body);
  }
 }
-async function formulaPreviewResolvedVariables(row){
- const base=Object.assign({},row&&row.formula_context||{},row&&row.values||{});
- if(row&&row.srp!=null)base.srp=Number(row.srp);
- if(!row||!row.sku_code)return base;
- const resolved=await formulaPreviewRequest('/api/price-system/schemes/'+encodeURIComponent(state.schemeId)+'/formula/recalculate-preview',{
-  sku_code:row.sku_code,
-  context:base,
-  value_currencies:row.value_currencies||{}
- });
- // formula_context contains recursively calculated formula dependencies and must override raw/stale row values.
- return Object.assign({},base,resolved&&resolved.values||{},resolved&&resolved.formula_context||{});
-}
 window.psRunFormulaPreview=async function(seq){
  const input=document.getElementById('ps-field-formula'),preview=document.getElementById('ps-formula-preview');
  if(!input||!preview||!input.value.trim()||seq!==window.__psFormulaPreviewSeq)return;
  const fieldKey=document.getElementById('ps-field-key')?.value.trim().toLowerCase()||'';
  const row=formulaPreviewRow(input.value.trim(),fieldKey)||null;
+ const variables=Object.assign({},row&&row.formula_context||{},row&&row.values||{});
+ if(row&&row.srp!=null)variables.srp=Number(row.srp);
+ if(fieldKey)delete variables[fieldKey];
  try{
-  const variables=await formulaPreviewResolvedVariables(row);
-  if(fieldKey)delete variables[fieldKey];
   const result=await formulaPreviewRequest('/api/price-system/schemes/'+encodeURIComponent(state.schemeId)+'/formula/preview',{
    formula:input.value.trim(),exclude_key:fieldKey,variables,sku_code:row&&row.sku_code||'',value_currencies:row&&row.value_currencies||{}
   });
@@ -2179,8 +2165,10 @@ window.psPreviewFormulaRule=async function(index){
  if(!expression){if(preview)preview.textContent=tr('formulaRequired');return;}
  const category=(rule.categories||[])[0],fieldKey=document.getElementById('ps-field-key')?.value.trim().toLowerCase()||'';
  const row=formulaPreviewRow(expression,fieldKey,category)||null;
+ const variables=Object.assign({},row&&row.formula_context||{},row&&row.values||{});if(row&&row.srp!=null)variables.srp=Number(row.srp);
+ if(fieldKey)delete variables[fieldKey];
  if(preview)preview.textContent=tr('formulaValidating');
- try{const variables=await formulaPreviewResolvedVariables(row);if(fieldKey)delete variables[fieldKey];const result=await formulaPreviewRequest('/api/price-system/schemes/'+encodeURIComponent(state.schemeId)+'/formula/preview',{formula:expression,exclude_key:fieldKey,variables,sku_code:row&&row.sku_code||'',value_currencies:row&&row.value_currencies||{}});if(result.exchange_rate_meta)psUpdateFormulaFxPanel(fieldKey,result.exchange_rate_meta,true);if(preview)preview.textContent=tr('formulaValidPreview')+' · '+(state.scheme.currency||'')+' '+fmt(result.result)+(row?' · '+row.sku_code:'')+(result.exchange_rate_meta?' · '+tr('currentExchangeRate')+' '+formulaExchangeRateLabel(result.exchange_rate_meta):'');}
+ try{const result=await formulaPreviewRequest('/api/price-system/schemes/'+encodeURIComponent(state.schemeId)+'/formula/preview',{formula:expression,exclude_key:fieldKey,variables,sku_code:row&&row.sku_code||'',value_currencies:row&&row.value_currencies||{}});if(result.exchange_rate_meta)psUpdateFormulaFxPanel(fieldKey,result.exchange_rate_meta,true);if(preview)preview.textContent=tr('formulaValidPreview')+' · '+(state.scheme.currency||'')+' '+fmt(result.result)+(row?' · '+row.sku_code:'')+(result.exchange_rate_meta?' · '+tr('currentExchangeRate')+' '+formulaExchangeRateLabel(result.exchange_rate_meta):'');}
  catch(e){if(preview)preview.textContent=tr('formulaValidationFailed')+'：'+String(e&&e.message||e);}
 };
 window.psOpenFieldEditor=async function(id,percentDefault){
