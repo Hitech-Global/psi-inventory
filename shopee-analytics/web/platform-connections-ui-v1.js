@@ -159,7 +159,7 @@ const BACKEND_REDIRECT_DOMAINS = {
 
 const ERP_REDIRECT_PATH = '/api/shopee-analytics/erp/oauth/callback';
 const PORTAL_REDIRECT_PATH = '/api/shopee-analytics/brand-portal/oauth/callback';
-const SHOP_REDIRECT_PATH = '/api/shopee-analytics/shop-oauth/callback';
+const SHOP_REDIRECT_PATH = '/api/shopee-analytics/shop/oauth/callback';
 const APP_REDIRECT_PATH = '/api/shopee-analytics/app/oauth/callback';
 
 function redirectPathFor(connection) {

@@ -15,7 +15,13 @@ const {
 } = require('./oauth-security');
 
 const SHOP_OAUTH_COOKIE = 'shopee_shop_oauth_state';
-const SHOP_OAUTH_CALLBACK_PATH = '/api/shopee-analytics/shop-oauth/callback';
+// ★ 路径与后端注册的路由必须一致 ——
+//   后端注册的是 /shop/oauth/callback，
+//   这里原来写成 shop-oauth，差一个斜杠。
+//   ★ 而发给 Shopee 的 redirect_uri 就是这个路径 ——
+//   两者不一致的话，卖家被送回来时是 404，
+//   授权断链，令牌拿不到。
+const SHOP_OAUTH_CALLBACK_PATH = '/api/shopee-analytics/shop/oauth/callback';
 
 /**
  * The applications a shop may be connected to, and how each is named.
@@ -77,11 +83,11 @@ function resolveShopOAuthRedirectUrl(env = process.env, role = null) {
 }
 
 function stateCookie(state, ttlSeconds) {
-  return `${SHOP_OAUTH_COOKIE}=${encodeURIComponent(state)}; Max-Age=${ttlSeconds}; Path=/api/shopee-analytics/shop-oauth; HttpOnly; Secure; SameSite=Lax`;
+  return `${SHOP_OAUTH_COOKIE}=${encodeURIComponent(state)}; Max-Age=${ttlSeconds}; Path=/api/shopee-analytics/shop/oauth; HttpOnly; Secure; SameSite=Lax`;
 }
 
 function clearStateCookie() {
-  return `${SHOP_OAUTH_COOKIE}=; Max-Age=0; Path=/api/shopee-analytics/shop-oauth; HttpOnly; Secure; SameSite=Lax`;
+  return `${SHOP_OAUTH_COOKIE}=; Max-Age=0; Path=/api/shopee-analytics/shop/oauth; HttpOnly; Secure; SameSite=Lax`;
 }
 
 function parseCookie(header, name) {

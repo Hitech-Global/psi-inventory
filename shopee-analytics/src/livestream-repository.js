@@ -55,7 +55,7 @@ class ShopeeLivestreamRepository {
    */
   async upsertDaily({ shopId, eventDate, detail }) {
     await this.pool.query(
-      `INSERT INTO shopee_livestream_daily
+      `INSERT INTO shopee_shop_livestream_daily
        (shop_id, event_date, live_sessions, live_hours, live_views, live_viewers,
         confirmed_orders, confirmed_sales, raw_json, synced_at)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,now())

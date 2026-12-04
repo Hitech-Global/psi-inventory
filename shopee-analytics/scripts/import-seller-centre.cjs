@@ -111,9 +111,10 @@ async function importShopOrderSheets(pool, { filePath, shopId, orderStatus, days
          (shop_id, event_date, order_status, sales, orders, product_clicks, unique_visitors,
           order_conversion_rate, sales_per_order, cancelled_orders, cancelled_sales,
           returned_orders, returned_sales, buyers, new_buyers, existing_buyers,
-          potential_buyers, repeat_purchase_rate, raw_json, synced_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19::jsonb,now())
+          potential_buyers, repeat_purchase_rate, data_source, raw_json, synced_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,'SELLER_CENTRE_EXPORT',$19::jsonb,now())
          ON CONFLICT (shop_id, event_date, order_status) DO UPDATE SET
+          data_source=EXCLUDED.data_source,
           sales=EXCLUDED.sales, orders=EXCLUDED.orders,
           product_clicks=EXCLUDED.product_clicks, unique_visitors=EXCLUDED.unique_visitors,
           order_conversion_rate=EXCLUDED.order_conversion_rate,

@@ -50,7 +50,7 @@ const test = () => {
   for (const path of [
     '/api/shopee-analytics/erp/oauth/callback',
     '/api/shopee-analytics/brand-portal/oauth/callback',
-    '/api/shopee-analytics/shop-oauth/callback',
+    '/api/shopee-analytics/shop/oauth/callback',
     '/api/shopee-analytics/app/oauth/callback',
   ]) {
     assert(ui.includes(path), `the callback address ${path} is not spelled out`);

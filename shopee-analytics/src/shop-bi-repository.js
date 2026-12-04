@@ -54,7 +54,7 @@ class ShopeeShopBiRepository {
         voucher_buyers, voucher_usage_rate, voucher_cir, voucher_cost,
         data_source, raw_json, synced_at)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,'PLATFORM_API',$16::jsonb,now())
-       ON CONFLICT (shop_id, event_date) DO UPDATE SET
+       ON CONFLICT (shop_id, event_date, order_status) DO UPDATE SET
         sales=EXCLUDED.sales,
         orders=EXCLUDED.orders,
         units_sold=EXCLUDED.units_sold,
@@ -67,8 +67,8 @@ class ShopeeShopBiRepository {
         voucher_buyers=EXCLUDED.voucher_buyers,
         voucher_usage_rate=EXCLUDED.voucher_usage_rate,
         voucher_cir=EXCLUDED.voucher_cir,
-        data_source=EXCLUDED.data_source,
         voucher_cost=EXCLUDED.voucher_cost,
+        data_source=EXCLUDED.data_source,
         raw_json=EXCLUDED.raw_json,
         synced_at=now()`,
       [
@@ -76,7 +76,7 @@ class ShopeeShopBiRepository {
         detail.productClicks, detail.productViews, detail.uniqueVisitors,
         detail.itemConversionRate, detail.orderConversionRate, detail.voucherSales,
         detail.voucherBuyers, detail.voucherUsageRate, detail.voucherCir,
-        detail.voucherCost, 'PLATFORM_API', JSON.stringify(detail.raw || {}),
+        detail.voucherCost, JSON.stringify(detail.raw || {}),
       ],
     );
   }

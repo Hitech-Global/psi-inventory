@@ -408,6 +408,13 @@ const PUBLIC_API_PATHS = new Set([
   '/app/oauth/callback',
   '/erp/oauth/callback',
   '/brand-portal/oauth/callback',
+  // ★ 视频与直播的回调也得在这儿 ——
+  //   它跟别的一样是平台送回来的，
+  //   而卖家这时候在 Shopee 的页面上，不在我们这里，
+  //   他手上没有我们的会话。
+  //   ★ 漏了它，授权最后一步会撞上 401 ——
+  //   跟路径写错一样是断链，只是断在另一处。
+  '/shop/oauth/callback',
   '/oauth/shopee/callback',
 ]);
 
