@@ -2023,7 +2023,7 @@ function formulaPreviewRow(expression,excludeKey,category){
 }
 function formulaPreviewIsGatewayError(error){
  const status=Number(error&&error.status||0),message=String(error&&error.message||error||'');
- return [502,503,504].includes(status)||/HTTP\\s+(502|503|504)\\b/.test(message);
+ return [502,503,504].includes(status)||/HTTP\s+(502|503|504)\b/.test(message);
 }
 async function formulaPreviewRequest(url,body){
  try{return await api(url,'POST',body);}
