@@ -1996,17 +1996,27 @@ window.psFormulaInputChanged=function(){
  preview.innerHTML='<div class="ps-formula-preview-meta">'+tr('formulaPreviewHint')+'</div>';
  window.__psFormulaPreviewTimer=setTimeout(function(){window.psRunFormulaPreview(seq);},300);
 };
+function formulaPreviewRowValue(row,key){
+ const context=row&&row.formula_context||{},values=row&&row.values||{};
+ if(key==='srp')return row&&row.srp!=null?row.srp:(context.srp!=null?context.srp:values.srp);
+ if(key==='landing_cost')return Object.prototype.hasOwnProperty.call(context,'landing_cost')?context.landing_cost:(row&&row.landing_cost?row.landing_cost.value:null);
+ if(key==='projected_wac')return Object.prototype.hasOwnProperty.call(context,'projected_wac')?context.projected_wac:(row?row.projected_wac:null);
+ if(Object.prototype.hasOwnProperty.call(context,key))return context[key];
+ return values[key];
+}
 function formulaPreviewRow(expression,excludeKey,category){
- const source=String(expression||'');
- const quoteFields=state.fields.filter(field=>Number(field.sync_quotation||0)===1&&field.field_key!==excludeKey&&[field.field_name,field.field_key].some(token=>token&&source.includes(String(token))));
+ const source=formulaNormalizeToKeys(String(expression||''),excludeKey);
+ const requiredVariables=Array.from(new Set((source.match(/[A-Za-z_][A-Za-z0-9_]*/g)||[])
+  .filter(key=>!['MIN','MAX','ROUND'].includes(key.toUpperCase())&&key!==excludeKey)));
  const candidates=state.rows.filter(row=>!category||String(row.category||'').trim()===String(category).trim());
- if(!quoteFields.length)return candidates[0]||null;
- const withQuotes=candidates.find(row=>quoteFields.every(field=>{
-  const context=row&&row.formula_context||{},values=row&&row.values||{};
-  const value=Object.prototype.hasOwnProperty.call(context,field.field_key)?context[field.field_key]:values[field.field_key];
-  return value!==null&&value!==undefined&&value!=='';
+ // Use a real SKU that has every required input; the first row may be missing SRP or a referenced formula value.
+ const usable=candidates.find(row=>requiredVariables.every(key=>{
+  if(key==='exchange_rate')return true; // The preview endpoint resolves the live rate itself.
+  if(row&&row.formula_errors&&row.formula_errors[key])return false;
+  const value=formulaPreviewRowValue(row,key);
+  return value!==null&&value!==undefined&&value!==''&&Number.isFinite(Number(value));
  }));
- return withQuotes||candidates[0]||null;
+ return usable||candidates[0]||null;
 }
 window.psRunFormulaPreview=async function(seq){
  const input=document.getElementById('ps-field-formula'),preview=document.getElementById('ps-formula-preview');
