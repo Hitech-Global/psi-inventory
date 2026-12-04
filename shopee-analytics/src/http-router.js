@@ -282,6 +282,11 @@ function createShopeeAnalyticsRouter({
   repository,
   strategyRepository,
   queryRepository,
+  // ★ 数据库 ——
+  //   有些写入不走 repository，直接落表（访客数据的导入就是）。
+  //   没传就从 queryRepository 拿 ——
+  //   它本来就是从 pool 建出来的。
+  pool = null,
   // ★ 服务器这一版是哪一版 ——
   //   页面拿它跟自己比，对不上就知道自己用的是缓存里的旧脚本。
   scriptRevision = null,
@@ -312,6 +317,12 @@ function createShopeeAnalyticsRouter({
 }) {
   const router = express.Router();
   const skillJobManager = new SkillJobManager();
+  // ★ 兜底 ——
+  //   没显式传就从 queryRepository 拿。
+  //   ★ 不兜底的话，访客数据的导入在生产上就是 500 ——
+  //   而生产装配里并没有传 pool。
+  const db = pool || (queryRepository && queryRepository.pool) || null;
+
   const operationRepo = operationHistoryRepository ||
     (adPromotionRepository && adPromotionRepository.pool ? new ShopeeOperationHistoryRepository({ pool: adPromotionRepository.pool }) : null);
 
@@ -2689,7 +2700,7 @@ function createShopeeAnalyticsRouter({
         : positiveInt(req.query.shop_id, 'shop_id');
       if (shopId) assertShopAccess(req, shopId);
       const limit = req.query.limit === undefined ? 40 : positiveInt(req.query.limit, 'limit');
-      const entries = await readImportHistory({ pool, shopId, limit });
+      const entries = await readImportHistory({ db, shopId, limit });
       res.json({ ok: true, entries });
     } catch (error) {
       next(error);
@@ -2717,6 +2728,7 @@ function createShopeeAnalyticsRouter({
       //   所以先按名字认；认不出再让他选。
       // ★ 显式指定了店就照他说的走 ——
       //   文件名认错了的时候，他还能自己定。
+      if (!db) throw new Error('the database is not available for the traffic import');
       const shopList = await listShopsForIdentification(req);
       let targetShopId = null;
       let identified = null;
@@ -2752,7 +2764,7 @@ function createShopeeAnalyticsRouter({
       }
 
       const preview = await previewTrafficReport({
-        pool, shopId: targetShopId, buffer: req.body, fileName: filename,
+        db, shopId: targetShopId, buffer: req.body, fileName: filename,
       });
 
       // ★ 一份访客都没有的报表 —— 多半是导错了表。
@@ -2780,7 +2792,7 @@ function createShopeeAnalyticsRouter({
       }
 
       const written = await writeTrafficReport({
-        pool, shopId: targetShopId, days: preview.days,
+        db, shopId: targetShopId, days: preview.days,
       });
 
       // ★ 记一笔 ——
@@ -2791,7 +2803,7 @@ function createShopeeAnalyticsRouter({
       let historyEntry = null;
       try {
         historyEntry = await recordImport({
-          pool,
+          db,
           entry: {
             shopId: targetShopId,
             filename,

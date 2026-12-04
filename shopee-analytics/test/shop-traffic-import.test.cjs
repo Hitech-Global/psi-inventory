@@ -106,7 +106,7 @@ assert.equal(parsed.days.length, 3, 'three days in that status');
     },
   };
   await writeTrafficReport({
-    pool: recordingPool, shopId: 1326456001,
+    db: recordingPool, shopId: 1326456001,
     days: [{ eventDate: '2026-11-01', orderStatus: 'PAID', visitors: 10 }],
   });
   assert(insertText.length === 1, 'the insert must happen');
@@ -116,7 +116,7 @@ assert.equal(parsed.days.length, 3, 'three days in that status');
   );
 
   const first2 = await previewTrafficReport({
-    pool, shopId: 1326456001, buffer, fileName: 'x.shop-stats.20261101-20261103.xlsx',
+    db: pool, shopId: 1326456001, buffer, fileName: 'x.shop-stats.20261101-20261103.xlsx',
   });
   assert.equal(first2.dayCount, 3, 'the preview must count the days');
   assert.equal(first2.firstDate, '2026-11-01', 'the preview must say where it starts');
@@ -126,9 +126,9 @@ assert.equal(parsed.days.length, 3, 'three days in that status');
   assert.equal(first2.looksLikeTraffic, true, 'it has visitors, so it is a traffic report');
 
   // ★ 再导一次 —— 这次三天都在了，要说清楚会盖掉什么。
-  await writeTrafficReport({ pool, shopId: 1326456001, days: first2.days });
+  await writeTrafficReport({ db: pool, shopId: 1326456001, days: first2.days });
   const second = await previewTrafficReport({
-    pool, shopId: 1326456001, buffer, fileName: 'x.shop-stats.20261101-20261103.xlsx',
+    db: pool, shopId: 1326456001, buffer, fileName: 'x.shop-stats.20261101-20261103.xlsx',
   });
   assert.equal(second.willOverwrite.length, 3, 'it must say it will overwrite the three days');
   assert.equal(second.willAdd.length, 0, 'nothing new');
@@ -155,7 +155,7 @@ assert.equal(parsed.days.length, 3, 'three days in that status');
   );
   // ★ 而预览要说得出「这份不像访客报表」。
   const previewEmpty = await previewTrafficReport({
-    pool, shopId: 1326456001,
+    db: pool, shopId: 1326456001,
     buffer: XLSX.write(noVisitors, { type: 'buffer', bookType: 'xlsx' }),
     fileName: 'x.shop-stats.20261104.xlsx',
   });

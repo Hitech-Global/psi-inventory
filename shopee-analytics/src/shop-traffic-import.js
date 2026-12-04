@@ -136,9 +136,9 @@ function readTrafficReport(buffer, fileName) {
  *   读者要知道自己盖掉了什么，
  *   所以先问一遍，再让他确认。
  */
-async function existingCoverage({ pool, shopId, dates }) {
+async function existingCoverage({ db, shopId, dates }) {
   if (!dates.length) return { existing: [], newDates: [] };
-  const result = await pool.query(
+  const result = await db.query(
     `SELECT DISTINCT event_date FROM shopee_shop_bi_daily
      WHERE shop_id=$1 AND event_date = ANY($2::date[])`,
     [shopId, dates],
@@ -158,11 +158,11 @@ async function existingCoverage({ pool, shopId, dates }) {
  *   报表没给的不填，留着空，
  *   别拿零去盖住原来的数。
  */
-async function writeTrafficReport({ pool, shopId, days, orderStatus = ORDER_STATUS_FOR_SALES }) {
+async function writeTrafficReport({ db, shopId, days, orderStatus = ORDER_STATUS_FOR_SALES }) {
   const written = [];
   for (const day of days) {
     if (!day.eventDate) continue;
-    await pool.query(
+    await db.query(
       `INSERT INTO shopee_shop_bi_daily
        (shop_id, event_date, order_status, sales, orders, units_sold,
         product_clicks, unique_visitors, order_conversion_rate,
@@ -222,12 +222,12 @@ async function writeTrafficReport({ pool, shopId, days, orderStatus = ORDER_STAT
 /**
  * 预览：这份报表会带来什么，会盖掉什么。
  */
-async function previewTrafficReport({ pool, shopId, buffer, fileName }) {
+async function previewTrafficReport({ db, shopId, buffer, fileName }) {
   const parsed = readTrafficReport(buffer, fileName);
   // ★ 天数按**日子**算，不是按行 ——
   //   一天有三种状态，三行，但那是一天。
   const dates = [...new Set(parsed.days.map(day => day.eventDate).filter(Boolean))].sort();
-  const coverage = await existingCoverage({ pool, shopId, dates });
+  const coverage = await existingCoverage({ db, shopId, dates });
 
   // ★ 这份报表里有多少天带访客数 —— 没有访客数的报表是导错了。
   //   也按日子算。
@@ -280,8 +280,8 @@ async function previewTrafficReport({ pool, shopId, buffer, fileName }) {
  * ★ 记的是读出来的数，不是文件本身 ——
  *   文件不进库。
  */
-async function recordImport({ pool, entry }) {
-  const result = await pool.query(
+async function recordImport({ db, entry }) {
+  const result = await db.query(
     `INSERT INTO shopee_traffic_import_history
      (shop_id, filename, source_shop_name, recognised_by_filename,
       recognition_confidence, period_start, period_end, day_count,
@@ -313,9 +313,9 @@ async function recordImport({ pool, entry }) {
  * @param {number|null} options.shopId 只看某一家（不给就是全部）
  * @param {number} options.limit 最多几条
  */
-async function readImportHistory({ pool, shopId = null, limit = 40 }) {
+async function readImportHistory({ db, shopId = null, limit = 40 }) {
   const capped = Math.max(1, Math.min(Number(limit) || 40, 200));
-  const result = await pool.query(
+  const result = await db.query(
     `SELECT h.id, h.shop_id, h.filename, h.source_shop_name,
             h.recognised_by_filename, h.recognition_confidence,
             h.period_start, h.period_end, h.day_count,
