@@ -66,23 +66,32 @@ assert(ui.includes('function roleTitleOf(connection)'), 'the role must explain i
 assert(ui.includes('title="${esc(roleTitleOf(row.connection))}"'), 'and the title must be there');
 assert(ui.includes('Shopee 后台里没有它'), 'and it must say the console has no such name');
 
-// ── 回调地址给完整的一串 ──
-assert(ui.includes('function redirectUrlFor(connection)'), 'the full address must be built');
+// ── 回调域名 ──
+// ★ ★ 那个框叫「Redirect URL Domain」——
+//   **要的是域名**，
+//   填带路径的会答
+//   「Invalid redirect url domain, please fill in a valid domain」。
+//   ★ 这是一次真实的填错 ——
+//     照着「域名 + 路径」去填，平台不认。
+assert(ui.includes('function redirectDomain()'), 'the domain must be built');
 assert(ui.includes('location.origin'), 'from where the reader is looking');
-assert(ui.includes('redirectUrlFor(row.connection)'), 'and that is what is shown');
-// ★ 光给路径填不进去 ——
-//   渲染的时候必须用完整地址，
-//   路径只能在构造完整地址的时候用。
-assert(ui.includes('<code>${esc(redirectUrlFor(row.connection))}</code>'),
-  'the whole address must be what is shown');
-const shown = ui.split('\n').filter(line => line.includes('redirectPathFor(') && !line.includes('function redirectPathFor'));
+// ★ 页面上不能出现带路径的那一串 ——
 assert(
-  shown.every(line => !line.includes('row.connection')),
-  'the bare path must not be shown to the reader',
+  !ui.includes('redirectUrlFor'),
+  'the address with the path must not be offered to the reader',
 );
-// ★ 文案要说清填到哪个框
-assert(ui.includes('回调地址 / Redirect URL'), 'and which box it goes in');
-assert(ui.includes('域名 + 路径'), 'and that it is the whole thing');
+const rendered = ui.split('\n').filter(line => line.includes('redirectDomain()'));
+assert(rendered.length > 0, 'the domain must be used');
+// ★ 文案要说清：只填域名，路径不填
+assert(ui.includes('callbackDomainTitle'), 'the domain must have a heading');
+assert(ui.includes('Test Redirect URL Domain'), 'and say which boxes it goes in');
+assert(ui.includes('Live Redirect URL Domain'), 'both of them');
+assert(ui.includes('框里只有域名，路径不填'), 'and that the path is not part of it');
+assert(ui.includes('Invalid redirect url domain'), 'and what happens if the path is in it');
+// ★ 八个框都是同一个域名 ——
+//   每行都写一遍是八份噪音。
+assert(ui.includes('function renderCallbackDomain()'), 'it is written once');
+assert(ui.includes('id="platformAppsCallbackDomain"'), 'and shown once');
 
 // ── 说明不能跟旁边打架 ──
 const code = ui.split('\n').filter(line => !/^\s*(\/\/|\*)/.test(line)).join('\n');

@@ -164,24 +164,27 @@ function redirectPathFor(connection) {
 }
 
 /**
- * 回调地址 —— **完整的一串**，不是路径。
+ * 回调**域名** —— 开放平台里那个框要的就是这个。
  *
- * ★ 读者要去 Shopee 开放平台的应用设置里填它 ——
- *   那个框要的是「域名 + 路径」，
- *   只给路径他填不进去，
- *   而「填不进去」看起来就像我们这边地址不对。
+ * ★ ★ 别给完整的一串 ——
+ *   那个框叫「Redirect URL **Domain**」，
+ *   填带路径的会答
+ *   「Invalid redirect url domain, please fill in a valid domain」。
+ *   ★ 那是**一次真实的填错** ——
+ *     照着「域名 + 路径」去填，平台不认。
+ *   ★ Test 与 Live 两个框都填**这一个**。
  *
- * ★ 域名从哪来 ——
- *   就用他正在看的这个站点的地址：
- *   他访问的是哪个地址，回调就该回到哪个地址。
- *   这跟我们在后台登记的是同一个（那是同一次部署）。
+ * ★ 路径不是不填，是**填在别处** ——
+ *   我们发给 Shopee 的 redirect_uri 是完整的一串（域名 + 路径），
+ *   而它只要**域名部分**跟这个框一致。
+ *   ★ 那串我们自己在配置里就是同一个域名 ✅
+ *   → 域���对了，路径自然就对得上。
  */
-function redirectUrlFor(connection) {
-  const path = redirectPathFor(connection);
+function redirectDomain() {
   const origin = typeof location !== 'undefined' && location.origin
     ? String(location.origin).replace(/\/$/, '')
     : '';
-  return origin ? `${origin}${path}` : path;
+  return origin;
 }
 
 /**
@@ -237,7 +240,10 @@ const TEXT = {
       empty: '暂无店铺',
       close: '关闭',
       platformName: 'Shopee',
-      registerRedirect: '要在 Shopee 开放平台这个应用的「回调地址 / Redirect URL」里登记这一串（域名 + 路径，缺一不可）：',
+      registerRedirect: '要在 Shopee 开放平台这个应用的回调域名框里登记（域名见上方，路径不用填）',
+      callbackDomainTitle: '回调域名 —— 每个应用都是这一个',
+      callbackDomainNote: '在 Shopee 开放平台这个应用的「Test Redirect URL Domain」与「Live Redirect URL Domain」两个框里，都填上面这个域名。框里只有域名，路径不填 —— 填了带路径的，平台会答「Invalid redirect url domain」。',
+      callbackDomainNoteEn: 'Put the domain above into both the "Test Redirect URL Domain" and "Live Redirect URL Domain" boxes of this application in the Shopee console. The box takes the domain only — a path in it is refused with "Invalid redirect url domain".',
       neverAuthorizedNote: '每个应用名下面写着它在后台的 partner id —— 去后台的 App List 上核对这一个号。'
         + '（正式号是 204xxxx；测试号 124xxxx 在正式环境不能用，partner key 也要跟着换。）',
       filterAll: '全部',
@@ -311,7 +317,9 @@ const TEXT = {
       empty: 'No shops',
       close: 'Close',
       platformName: 'Shopee',
-      registerRedirect: 'Put this whole string (host and path) into the app\'s callback address / Redirect URL in the Shopee console:',
+      registerRedirect: 'Put the domain (above) into this app\'s redirect url domain box in the Shopee console — the path is not part of it',
+      callbackDomainTitle: 'Redirect domain — the same one for every application',
+      callbackDomainNoteEn: 'Put the domain above into both the "Test Redirect URL Domain" and "Live Redirect URL Domain" boxes of this application in the Shopee console. The box takes the domain only — a path in it is refused with "Invalid redirect url domain".',
       neverAuthorizedNote: 'Each application name carries the partner id it is on — check that one against the App List in the console. '
         + '(The live ones are 204xxxx; the test ones, 124xxxx, do not work in production, and the partner key has to change with it.)',
       filterAll: 'All',
@@ -464,6 +472,7 @@ const TEXT = {
               </div>
             </div>
             <div class="apps-groups" id="platformAppsGroups"></div>
+            <div class="apps-callback-domain hidden" id="platformAppsCallbackDomain"></div>
             <div class="apps-table-wrap">
               <table class="apps-table">
                 <thead id="platformAppsHead"></thead>
@@ -815,7 +824,7 @@ const TEXT = {
               unavailableMarkup(row.connection)
             }</td>
           <td class="apps-note">${esc(row.connection.category)}${row.detail ? `<span class="apps-note-detail">${row.detail}</span>` : ''}${
-            row.authorized ? '' : `<span class="apps-note-detail apps-note-warn">${esc(t('registerRedirect'))} <code>${esc(redirectUrlFor(row.connection))}</code></span>`
+            row.authorized ? '' : `<span class="apps-note-detail apps-note-warn">${esc(t('registerRedirect'))}</span>`
           }</td>
           <td class="apps-state">${row.state}</td>
           <td class="apps-action">${row.action}</td>
@@ -826,6 +835,7 @@ const TEXT = {
       || `<tr><td class="empty" colspan="12">${esc(t('empty'))}</td></tr>`;
 
     renderAvailabilityGroups(groups);
+    renderCallbackDomain();
 
     // ★ 「partner id 待确认」这个标记是什么意思、该怎么做 ——
     //   在表格上说一次，而不是每行都写一遍。
@@ -1098,6 +1108,35 @@ const TEXT = {
     }
     host.innerHTML = parts.join('');
     host.classList.toggle('hidden', parts.length <= 1);
+  }
+
+  /**
+   * 回调域名 —— 一个，所有应用都是这一个。
+   *
+   * ★ 开放平台里每个应用都有两个框：
+   *   Test Redirect URL Domain 与 Live Redirect URL Domain，
+   *   ★ 两个都填**这一个域名**。
+   *   ★ **框里只有域名，路径不填** ——
+   *     填带路径的，平台答
+   *     「Invalid redirect url domain, please fill in a valid domain」。
+   *   ★ 而我们发给 Shopee 的 redirect_uri 是完整的一串，
+   *     它只要域名部分跟这里一致 ——
+   *     而那串就在配置里，域名本来就是同一个。
+   *
+   * ★ 为什么值得单独写一块 ——
+   *   八个应用八个框，全是同一个域名。
+   *   每行都写一遍是八份噪音，
+   *   而读者真正需要的只有一份：填哪个。
+   */
+  function renderCallbackDomain() {
+    const host = document.querySelector('#platformAppsCallbackDomain');
+    if (!host) return;
+    const domain = redirectDomain();
+    if (!domain) { host.classList.add('hidden'); return; }
+    host.classList.remove('hidden');
+    host.innerHTML = `<div class="apps-callback-domain-title">${esc(t('callbackDomainTitle'))}</div>
+      <div class="apps-callback-domain-value"><code>${esc(domain)}</code></div>
+      <div class="apps-callback-domain-note">${esc(t('callbackDomainNote'))}</div>`;
   }
 
   function formatDay(value) {

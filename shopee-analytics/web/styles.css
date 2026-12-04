@@ -1097,3 +1097,12 @@ tbody td{font-weight:400}
 .apps-group-card-count{font-size:10px;font-weight:800;color:#5f5f64;background:#fff;border:1px solid #ececef;border-radius:999px;padding:2px 7px}
 .apps-group-card-names{font-size:11px;font-weight:600;color:#344054;margin-top:6px;line-height:1.5}
 .apps-group-card-note{font-size:10px;color:#6e6e73;margin-top:5px;line-height:1.55}
+
+/* ★ 回调域名 ——
+   八个应用八个框，全是同一个域名。
+   读者真正需要的只有一份：填哪个。 */
+.apps-callback-domain{border:1px solid #d8e8fb;background:#f4f9ff;border-radius:14px;padding:11px 13px;margin:0 0 12px}
+.apps-callback-domain-title{font-size:11px;font-weight:800;letter-spacing:.05em;color:#3a5c7a}
+.apps-callback-domain-value{margin-top:6px}
+.apps-callback-domain-value code{font-size:12px;font-weight:700;color:#0567c5;word-break:break-all}
+.apps-callback-domain-note{font-size:10px;color:#3a5c7a;margin-top:6px;line-height:1.6}
