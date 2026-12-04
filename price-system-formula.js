@@ -13,9 +13,26 @@ const BUILTIN_PRICE_VARIABLES = Object.freeze([
   'inventory_qty'
 ]);
 
+function roundFormulaValue(value, digits) {
+  if (!Number.isInteger(digits)) throw new Error('ROUND 函数第二个参数必须是整数');
+  if (Math.abs(digits) > 12) throw new Error('ROUND 函数保留位数必须在 -12 到 12 之间');
+  const factor = 10 ** Math.abs(digits);
+  const absoluteValue = Math.abs(value);
+  const scaled = digits >= 0 ? absoluteValue * factor : absoluteValue / factor;
+  if (!Number.isFinite(scaled)) throw new Error('ROUND 计算结果不是有效数字');
+  // Round half away from zero and compensate for common binary floating-point
+  // representations such as 1.005 * 100 === 100.49999999999999.
+  const tolerance = Number.EPSILON * Math.max(1, scaled) * 2;
+  const rounded = Math.floor(scaled + 0.5 + tolerance);
+  const result = (value < 0 ? -1 : 1) * (digits >= 0 ? rounded / factor : rounded * factor);
+  if (!Number.isFinite(result)) throw new Error('ROUND 计算结果不是有效数字');
+  return result;
+}
+
 const SUPPORTED_FORMULA_FUNCTIONS = Object.freeze({
   MIN: (...values) => Math.min(...values),
-  MAX: (...values) => Math.max(...values)
+  MAX: (...values) => Math.max(...values),
+  ROUND: roundFormulaValue
 });
 
 function normalizeExpression(expression) {
@@ -107,6 +124,7 @@ function evaluateFormula(expression, variables, options) {
           if (cursor >= tokens.length) throw new Error('公式括号不匹配');
           throw new Error('函数参数之间请使用逗号');
         }
+        if (functionName === 'ROUND' && args.length !== 2) throw new Error('ROUND 函数需要两个参数：ROUND(数值, 保留位数)');
         const result = formulaFunction(...args);
         if (!Number.isFinite(result)) throw new Error('公式计算结果不是有效数字');
         return result;

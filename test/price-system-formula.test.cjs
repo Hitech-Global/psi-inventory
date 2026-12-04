@@ -51,6 +51,25 @@ test('supports Excel-style optional equals and MIN/MAX functions', () => {
   assert.equal(validateFormula(formula, ['srp']).valid, true);
 });
 
+test('supports Excel-style ROUND with integer, decimal and negative precision', () => {
+  assert.equal(evaluateFormula('ROUND(0.97 * srp, 0)', { srp: 147098 }), 142685);
+  assert.equal(evaluateFormula('ROUND(1.005, 2)', {}), 1.01);
+  assert.equal(evaluateFormula('ROUND(12.3456, 2)', {}), 12.35);
+  assert.equal(evaluateFormula('ROUND(149, -2)', {}), 100);
+  assert.equal(evaluateFormula('ROUND(150, -2)', {}), 200);
+  assert.equal(evaluateFormula('ROUND(-1.5, 0)', {}), -2);
+  assert.equal(evaluateFormula('round(srp * 0.97, 0)', { srp: 147098 }), 142685);
+  assert.deepEqual(getFormulaVariables('ROUND(srp * 0.97, 0)'), ['srp']);
+  assert.equal(validateFormula('ROUND(srp * 0.97, 0)', ['srp']).valid, true);
+});
+
+test('rejects invalid ROUND argument counts and precision values', () => {
+  assert.throws(() => evaluateFormula('ROUND(1)', {}), /需要两个参数/);
+  assert.throws(() => evaluateFormula('ROUND(1, 2, 3)', {}), /需要两个参数/);
+  assert.throws(() => evaluateFormula('ROUND(1, 1.5)', {}), /必须是整数/);
+  assert.throws(() => evaluateFormula('ROUND(1, 13)', {}), /-12 到 12/);
+});
+
 test('rejects unsupported functions, malformed function arguments and repeated equals', () => {
   assert.throws(() => evaluateFormula('SUM(1, 2)', {}), /不支持的公式函数/);
   assert.throws(() => evaluateFormula('constructor(1)', {}), /不支持的公式函数/);

@@ -140,9 +140,12 @@ test('category scope editor provides a reversible select-all action and keeps em
 });
 
 
-test('formula rules expose MIN/MAX and a server-validated preview for the selected category', () => {
-  assert.ok(ui.includes("const functions=['MIN','MAX']"));
-  assert.ok(ui.includes("const isFunction=['MIN','MAX'].includes(token)"));
+test('formula rules expose MIN/MAX/ROUND and a server-validated preview for the selected category', () => {
+  assert.ok(ui.includes("const functions=['MIN','MAX','ROUND']"));
+  assert.ok(ui.includes('ROUND()'), 'Chinese formula help should document ROUND');
+  assert.ok(ui.includes('rounds to a whole number'), 'English formula help should document integer rounding');
+  assert.ok(ui.includes('membulatkan hasil ke bilangan bulat'), 'Indonesian formula help should document integer rounding');
+  assert.ok(ui.includes("const isFunction=['MIN','MAX','ROUND'].includes(token)"));
   assert.match(ui, /window\.psPreviewFormulaRule=async function\(index\)/);
   assert.match(ui, /formula\/preview','POST'/);
   assert.match(api, /app\.post\('\/api\/price-system\/schemes\/:id\/formula\/preview'/);
