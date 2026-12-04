@@ -381,7 +381,7 @@ test('formula preview skips SKUs missing required SRP or calculated field values
 });
 
 test('formula preview uses calculated formula values already included in each price row and retries gateway errors once', () => {
-  assert.match(api, /formula_context: Object\\.assign\\(\\{\\}, base, values\\)/);
+  assert.match(api, /formula_context: Object\.assign\(\{\}, base, values\)/);
   assert.ok(ui.includes("const variables=Object.assign({},row&&row.formula_context||{},row&&row.values||{})"));
   assert.ok(ui.includes('async function formulaPreviewRequest(url,body)'));
   assert.ok(ui.includes('/HTTP\\s+(502|503|504)\\b/'), 'gateway errors should be retried once');
@@ -390,7 +390,7 @@ test('formula preview uses calculated formula values already included in each pr
 
 test('formula preview sample selection skips SKUs missing calculated formula dependencies', () => {
   const start = ui.indexOf('function formulaPreviewRowValue(row,key){');
-  const end = ui.indexOf('\\nwindow.psRunFormulaPreview=', start);
+  const end = ui.indexOf('\nwindow.psRunFormulaPreview=', start);
   assert.ok(start >= 0 && end > start);
   const sandbox = {
     state: {
@@ -418,7 +418,7 @@ test('formula preview sample selection skips SKUs missing calculated formula dep
     formulaNormalizeToKeys: expression => expression
   };
   vm.runInNewContext(
-    ui.slice(start, end) + '\\nglobalThis.previewSku = formulaPreviewRow("srp - fee_mx7cjtgm + fee_mx7e2noi", "", "未分类");',
+    ui.slice(start, end) + '\nglobalThis.previewSku = formulaPreviewRow("srp - fee_mx7cjtgm + fee_mx7e2noi", "", "未分类");',
     sandbox
   );
   assert.equal(sandbox.previewSku.sku_code, 'NAGA M730-RGB');
