@@ -12,6 +12,7 @@ const SCHEMA_FILES = [
   'schema-product-ad-source-metrics.sql',
   'schema-brand-portal-principal.sql',
   'schema-traffic-import-history.sql',
+  'schema-review-grants.sql',
 ];
 
 /**

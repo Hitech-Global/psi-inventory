@@ -49,21 +49,43 @@ function signPayload(payloadB64, secretB64) {
   return crypto.createHmac('sha256', Buffer.from(secretB64, 'base64')).update(payloadB64).digest('base64url');
 }
 
-function makeSession(config, now = Date.now()) {
-  const payload = Buffer.from(JSON.stringify({ u: config.username, exp: now + config.sessionHours * 3600000 }), 'utf8').toString('base64url');
+/**
+ * 会话令牌。
+ *
+ * ★ 店铺**写在令牌里** ——
+ *   通行证可能只准看一家店，
+ *   而这要一路带到权限判断那儿。
+ *   ★ 不写进令牌，就得另找地方存 ——
+ *     那样这个令牌就不是「拿着就能用」的了，
+ *     而审阅的会话本来就是短命的，没必要复杂。
+ */
+function makeSession(config, now = Date.now(), shopIds = null) {
+  const shops = Array.isArray(shopIds) && shopIds.length ? shopIds : [...config.shopIds];
+  const payload = Buffer.from(JSON.stringify({
+    u: config.username,
+    exp: now + config.sessionHours * 3600000,
+    // ★ 没有这一项的旧令牌（比如密码登进来的）→ 用默认那几家。
+    s: shops,
+  }), 'utf8').toString('base64url');
   return payload + '.' + signPayload(payload, config.sessionSecret);
 }
 
 function verifySession(value, config, now = Date.now()) {
+  const parsed = readSession(value, config);
+  if (!parsed) return false;
+  return parsed.u === config.username && Number(parsed.exp) > now;
+}
+
+/** 把令牌解出来 —— 解不出就 null */
+function readSession(value, config) {
   const [payload, signature] = String(value || '').split('.');
-  if (!payload || !signature) return false;
+  if (!payload || !signature) return null;
   const expected = signPayload(payload, config.sessionSecret);
   const a = Buffer.from(signature); const b = Buffer.from(expected);
-  if (a.length !== b.length || !crypto.timingSafeEqual(a,b)) return false;
+  if (a.length !== b.length || !crypto.timingSafeEqual(a,b)) return null;
   try {
-    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
-    return parsed.u === config.username && Number(parsed.exp) > now;
-  } catch { return false; }
+    return JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+  } catch { return null; }
 }
 
 function reviewCookie(value, maxAgeSeconds) {
@@ -92,7 +114,7 @@ function readAboutPage() {
   }
 }
 
-function createReviewerAuth({ env = process.env, now = () => Date.now() } = {}) {
+function createReviewerAuth({ env = process.env, now = () => Date.now(), pool = null } = {}) {
   const config = loadReviewerConfig(env);
   const failures = new Map();
   const router = express.Router();
@@ -132,6 +154,13 @@ function createReviewerAuth({ env = process.env, now = () => Date.now() } = {}) 
 
   function handleEntry(req, res) {
     if (!config.enabled) { res.status(404).send('Review access is disabled.'); return; }
+    // ★ 通行证优先 ——
+    //   它是一次性的、限时的，比密码适合发给别人。
+    const grant = String(req.query.grant || '').trim();
+    if (grant) {
+      consumeGrant(req, res, grant);
+      return;
+    }
     const raw = String(req.headers.authorization || '');
     // ★ 没有凭据的访问者，先看介绍页 ——
     //   原来这里直接答 401 + Basic Auth 弹窗。
@@ -159,11 +188,66 @@ function createReviewerAuth({ env = process.env, now = () => Date.now() } = {}) 
     res.redirect(302, '/');
   }
 
+  /**
+   * 用通行证换会话。
+   *
+   * ★ 一次性的 ——
+   *   用掉就把 used_at 记上，
+   *   同一个链接再点就是 401。
+   *   ★ 会话本身还能用几天（config.sessionHours），
+   *   所以审阅的人不用在里头反复点。
+   *
+   * ★ 只认哈希 ——
+   *   库里存的是哈希，
+   *   所以这里比的是哈希跟哈希。
+   */
+  async function consumeGrant(req, res, token) {
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    let row = null;
+    try {
+      const result = await pool.query(
+        `UPDATE shopee_review_grants
+            SET used_at = now()
+          WHERE token_hash = $1
+            AND used_at IS NULL
+            AND expires_at > now()
+          RETURNING id, shop_ids`,
+        [tokenHash],
+      );
+      row = result.rows[0] || null;
+    } catch (error) {
+      console.error('[Shopee Review] the grant could not be checked:', error.message);
+    }
+    if (!row) {
+      res.status(401).type('html').send(
+        '<!doctype html><meta charset="utf-8"><title>Review link</title>'
+        + '<body style="font-family:system-ui;margin:48px;max-width:520px;color:#1d1d1f">'
+        + '<h1 style="font-size:20px;margin:0 0 10px">这个审阅链接已经不能用了</h1>'
+        + '<p style="color:#6e6e73;line-height:1.6">它要么已经被用过，要么已经过期。'
+        + '请向对方再要一个。</p></body>',
+      );
+      return;
+    }
+    // ★ 这一张通行证能用哪几家店 ——
+    //   没写就用默认的那几家，
+    //   写了就只有写的那几家 —— 不多不少。
+    const granted = parseCsvIds(row.shop_ids);
+    const shops = granted.length ? granted : config.shopIds;
+    const session = makeSession(config, now(), shops);
+    res.setHeader('Set-Cookie', reviewCookie(session, config.sessionHours * 3600));
+    res.redirect(302, '/');
+  }
+
   function resolveSession(req) {
     if (!config.enabled) return null;
     const value = parseCookies(req.headers?.cookie)[REVIEW_COOKIE];
-    if (!verifySession(value, config, now())) return null;
-    return { tokenHash:null, user:{ id:null, name:'Shopee Reviewer', email:null, avatarUrl:null, role:ROLE_REVIEWER, status:'ACTIVE', shopIds:[...config.shopIds] } };
+    const parsed = readSession(value, config);
+    if (!parsed) return null;
+    if (parsed.u !== config.username || Number(parsed.exp) <= now()) return null;
+    // ★ 令牌里写了哪几家，就只能看哪几家 ——
+    //   通行证说是一家，就是一家。
+    const shops = Array.isArray(parsed.s) && parsed.s.length ? parsed.s : [...config.shopIds];
+    return { tokenHash:null, user:{ id:null, name:'Shopee Reviewer', email:null, avatarUrl:null, role:ROLE_REVIEWER, status:'ACTIVE', shopIds:shops } };
   }
   return { config, router, resolveSession, handleEntry, verifyCredentials, clearCookie: clearReviewCookie };
 }

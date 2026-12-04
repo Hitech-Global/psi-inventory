@@ -113,7 +113,9 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
   // TikTok 数据查询：落库层只管写，查询要单独一个 repository。
   const tiktokQueryRepository = new TikTokQueryRepository({ pool });
   const backupStatusProvider = createBackupStatusProvider();
-  const reviewerAuth = createReviewerAuth();
+  // ★ 通行证要在库里查 ——
+  //   所以这个得拿到 pool。
+  const reviewerAuth = createReviewerAuth({ pool });
   const feishuAuth = createFeishuAuth({ pool, reviewerAuth });
   const brandPortalOAuthService = new BrandPortalOAuthService({ pool });
   // The applications that came after the shop side and the ERP: the
