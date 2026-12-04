@@ -237,6 +237,13 @@ const CAPABILITY_ENDPOINTS = Object.freeze({
     //   ★ 结论：**访客数据没有任何能取它的接口**，
     //     哪个应用类别都不行 —— 这不是勾权限能解决的。
     unavailable: true,
+    // ★ 为什么拿不到，要分得清 ——
+    //   「平台上没有这个端点」跟「这个类别没权限」不是一回事，
+    //   读者该知道的也不同。
+    unavailableReason: 'NO_SUCH_ENDPOINT',
+    //   「平台上没有这个端点」跟「这个类别没权限」不是一回事，
+    //   读者该知道的也不同。
+    unavailableReason: 'NO_SUCH_ENDPOINT',
     note: '平台上没有这个端点 —— 这一项只能从卖家中心导出后导入',
     testedWith: '2026-12-03 用 2041936 与 2045604 的真令牌实测过，两个类别都取不到',
   },
@@ -249,6 +256,9 @@ const CAPABILITY_ENDPOINTS = Object.freeze({
     //   ERP System 类（2045604）→ 404（适用范围是 BR，我们的店在 ID 与 MY）
     //   → 两个类别都取不到，勾权限也没用。
     unavailable: true,
+    // ★ 端点是有的，但这个应用类别没有它的权限 ——
+    //   与上面那个「压根没有这个端点」不是一回事。
+    unavailableReason: 'APP_CATEGORY_HAS_NO_PERMISSION',
     permissionPool: 'BUSINESS_INSIGHTS',
     note: '这个端点给的是 Buybox 商品数据，不是访客；且适用范围是 BR，我们在印尼与马来西亚',
     testedWith: '2026-12-03 用 2041936 与 2045604 的真令牌实测过，两个类别都取不到',

@@ -32,6 +32,25 @@ for (const key of brainCaps) {
   assert(endpoint && endpoint.unavailable,
     `${key} is not available on the platform — that is why its token makes no difference`);
 }
+// ── 两种原因要分得清 ──
+// ★ 「平台上没有这个端点」跟「这个类别没权限」不是一回事。
+assert.equal(
+  backend.CAPABILITY_ENDPOINTS['shop-traffic'].unavailableReason,
+  'NO_SUCH_ENDPOINT',
+  'there is no such endpoint on the platform',
+);
+assert.equal(
+  backend.CAPABILITY_ENDPOINTS['product-traffic'].unavailableReason,
+  'APP_CATEGORY_HAS_NO_PERMISSION',
+  'that one exists, but this category of application has no permission for it',
+);
+// ★ 不能只是 true ——
+//   页面要靠它分两种情况。
+assert(
+  backend.CAPABILITY_ENDPOINTS['shop-traffic'].unavailableReason !== true,
+  'the reason must be more than a yes',
+);
+
 // ★ 别的角色是有真东西的 ——
 //   不然这个提示会挂得到处都是。
 const erpCaps = backend.ROLE_CAPABILITIES.ERP || [];

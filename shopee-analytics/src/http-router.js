@@ -361,7 +361,10 @@ function createShopeeAnalyticsRouter({
           const endpoint = CAPABILITY_ENDPOINTS[key] || {};
           return {
             key,
-            reason: endpoint.unavailable,
+            // ★ 原因要分清 ——
+            //   「平台上没有这个端点」与「这个类别没权限」
+            //   不是一回事，读者该知道的也不同。
+            reason: endpoint.unavailableReason || endpoint.unavailable || null,
             note: endpoint.note || null,
             endpointPath: endpoint.path || null,
           };
