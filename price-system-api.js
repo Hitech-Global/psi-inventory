@@ -2455,9 +2455,6 @@ function registerPriceSystemRoutes(app, deps) {
   }));
 
   app.post('/api/price-system/schemes/:id/formula/recalculate-preview', canRead, asyncHandler(async (req, res) => {
-    const previewStartedAt = Date.now();
-    const previewTraceId = genId('psrecalc');
-    console.info('[PRICE-FORMULA-RECALC] ' + previewTraceId + ' start scheme=' + String(req.params.id || '') + ' sku=' + String(req.body && req.body.sku_code || ''));
     const scheme = getSchemeOrNull(req.params.id);
     if (!schemeAccess(req, res, scheme)) return;
     const body = req.body || {};
@@ -2475,7 +2472,6 @@ function registerPriceSystemRoutes(app, deps) {
       [scheme.id]
     ).rows.filter(field => canViewQuotation || Number(field.sync_quotation || 0) !== 1).slice();
     if (!fields.some(field => field.field_key === 'srp')) fields.push(buildBuiltinSrpField(scheme));
-    console.info('[PRICE-FORMULA-RECALC] ' + previewTraceId + ' fields=' + fields.length + ' elapsedMs=' + (Date.now() - previewStartedAt));
     const fieldMap = new Map(fields.map(field => [field.field_key, field]));
     const formulaOptions = formulaEvaluationOptions(fields);
     const supplied = body.context && typeof body.context === 'object' && !Array.isArray(body.context)
@@ -2587,7 +2583,6 @@ function registerPriceSystemRoutes(app, deps) {
         : (fieldMap.has('srp') ? resolveField('srp') : null);
       values.srp = srp;
       const formulaContext = Object.assign({}, context, resolved, { srp });
-      console.info('[PRICE-FORMULA-RECALC] ' + previewTraceId + ' success elapsedMs=' + (Date.now() - previewStartedAt) + ' formulaErrors=' + Object.keys(errors).length);
       res.json({
         sku_code: skuCode,
         category,
@@ -2600,7 +2595,6 @@ function registerPriceSystemRoutes(app, deps) {
         formula_fx: formulaExchangeRates
       });
     } catch (error) {
-      console.warn('[PRICE-FORMULA-RECALC] ' + previewTraceId + ' validationError elapsedMs=' + (Date.now() - previewStartedAt) + ' message=' + String(error && error.message || error));
       res.status(400).json({ error: error.message || '公式重算失败' });
     }
   }));
