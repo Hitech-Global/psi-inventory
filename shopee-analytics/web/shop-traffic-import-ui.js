@@ -261,7 +261,15 @@
       const how = entry.recognisedByFilename
         ? `按文件名认的<span class="apps-note-detail">（像 ${Math.round(Number(entry.recognitionConfidence || 0) * 100)}%）</span>`
         : '手动选的';
-      const when = entry.createdAt ? String(entry.createdAt).slice(0, 16).replace('T', ' ') : '—';
+      // ★ 时间按本地时区显示 ——
+      //   后端给的是 ISO（UTC），
+      //   直接切一刀出来的是 UTC 时间，跟他看到的不一样。
+      const when = entry.createdAt
+        ? new Date(entry.createdAt).toLocaleString('zh-CN', {
+          year: 'numeric', month: '2-digit', day: '2-digit',
+          hour: '2-digit', minute: '2-digit', hour12: false,
+        }).replace(/\//g, '-')
+        : '—';
       const cover = entry.overwrittenDays
         ? `盖掉 ${num(entry.overwrittenDays)} 天`
         : `新增 ${num(entry.addedDays)} 天`;

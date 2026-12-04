@@ -346,7 +346,13 @@ async function readImportHistory({ pool, shopId = null, limit = 40 }) {
     overwrittenDays: Number(row.overwritten_days || 0),
     addedDays: Number(row.added_days || 0),
     importedBy: row.imported_by || null,
-    createdAt: row.created_at,
+    // ★ 时间要给成 ISO 字符串 ——
+    //   pg 把 timestamptz 变成 Date 对象，
+    //   直接传出去会变成「Fri Dec 04 2026 11:41:54 GMT+0800」，
+    //   页面切一下就只剩日期，时间没了。
+    createdAt: row.created_at instanceof Date
+      ? row.created_at.toISOString()
+      : String(row.created_at || ''),
   }));
 }
 
