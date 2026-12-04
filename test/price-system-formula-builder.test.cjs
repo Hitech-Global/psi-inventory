@@ -149,7 +149,7 @@ test('formula rules expose MIN/MAX/ROUND and a server-validated preview for the 
   assert.ok(ui.includes("const isFunction=['MIN','MAX','ROUND'].includes(token)"));
   assert.match(ui, /window\.psPreviewFormulaRule=async function\(index\)/);
   assert.ok(ui.includes("'/api/price-system/schemes/'+encodeURIComponent(state.schemeId)+'/formula/preview'"));
-  assert.ok(ui.includes('formulaPreviewResolvedVariables(row)'));
+  assert.ok(ui.includes('formulaPreviewRequest('));
   assert.match(api, /app\.post\('\/api\/price-system\/schemes\/:id\/formula\/preview'/);
   assert.match(api, /formula_context: Object\.assign\(\{\}, base, values\)/);
   assert.match(ui, /function formulaPreviewRow\(expression,excludeKey,category\)/);
@@ -174,7 +174,7 @@ test('formula editor removes invisible contenteditable characters and uses backe
   assert.ok(previewStart >= 0 && previewEnd > previewStart);
   assert.ok(!previewBody.includes('formulaMissingReferences('), 'preview should rely on backend formula validation');
   assert.ok(previewBody.includes('formulaPreviewRequest('));
-  assert.ok(previewBody.includes('formulaPreviewResolvedVariables(row)'));
+  assert.ok(previewBody.includes('formulaPreviewRow(expression,fieldKey,category)'));
   assert.ok(api.includes('validateFormula(normalizeFormulaExpression(expression, existingFields), allowedVariables, formulaOptions)'));
 });
 
@@ -380,18 +380,17 @@ test('formula preview skips SKUs missing required SRP or calculated field values
   assert.equal(sandbox.previewSku.sku_code, 'NAGA M730-RGB');
 });
 
-test('formula preview resolves calculated dependencies before validating an edited formula', () => {
-  assert.ok(ui.includes('async function formulaPreviewResolvedVariables(row)'));
-  assert.ok(ui.includes("'/formula/recalculate-preview'") || ui.includes("'/api/price-system/schemes/'+encodeURIComponent(state.schemeId)+'/formula/recalculate-preview'"));
-  assert.ok(ui.includes('resolved&&resolved.formula_context||{}'), 'resolved formula context must override stale row values');
-  assert.ok(ui.includes('const variables=await formulaPreviewResolvedVariables(row)'));
+test('formula preview uses calculated formula values already included in each price row and retries gateway errors once', () => {
+  assert.match(api, /formula_context: Object\\.assign\\(\\{\\}, base, values\\)/);
+  assert.ok(ui.includes("const variables=Object.assign({},row&&row.formula_context||{},row&&row.values||{})"));
   assert.ok(ui.includes('async function formulaPreviewRequest(url,body)'));
   assert.ok(ui.includes('/HTTP\\s+(502|503|504)\\b/'), 'gateway errors should be retried once');
+  assert.ok(ui.includes("'/api/price-system/schemes/'+encodeURIComponent(state.schemeId)+'/formula/preview'"));
 });
 
-test('formula preview sample selection does not reject formula fields that are resolved on the server', () => {
+test('formula preview sample selection skips SKUs missing calculated formula dependencies', () => {
   const start = ui.indexOf('function formulaPreviewRowValue(row,key){');
-  const end = ui.indexOf('\nwindow.psRunFormulaPreview=', start);
+  const end = ui.indexOf('\\nwindow.psRunFormulaPreview=', start);
   assert.ok(start >= 0 && end > start);
   const sandbox = {
     state: {
@@ -399,18 +398,27 @@ test('formula preview sample selection does not reject formula fields that are r
         { field_key: 'fee_mx7cjtgm', field_type: 'formula', sync_wac: 0 },
         { field_key: 'fee_mx7e2noi', field_type: 'formula', sync_wac: 0 }
       ],
-      rows: [{
-        sku_code: 'NAGA M730-RGB',
-        category: '未分类',
-        srp: 150200,
-        formula_context: { srp: 150200 },
-        values: { fee_mx7cjtgm: null, fee_mx7e2noi: null }
-      }]
+      rows: [
+        {
+          sku_code: 'BAT M731',
+          category: '未分类',
+          srp: 150200,
+          formula_context: { srp: 150200 },
+          values: { fee_mx7cjtgm: null, fee_mx7e2noi: null }
+        },
+        {
+          sku_code: 'NAGA M730-RGB',
+          category: '未分类',
+          srp: 150200,
+          formula_context: { srp: 150200, fee_mx7cjtgm: 145694, fee_mx7e2noi: 138409 },
+          values: { fee_mx7cjtgm: 145694, fee_mx7e2noi: 138409 }
+        }
+      ]
     },
     formulaNormalizeToKeys: expression => expression
   };
   vm.runInNewContext(
-    ui.slice(start, end) + '\nglobalThis.previewSku = formulaPreviewRow("srp - fee_mx7cjtgm + fee_mx7e2noi", "", "未分类");',
+    ui.slice(start, end) + '\\nglobalThis.previewSku = formulaPreviewRow("srp - fee_mx7cjtgm + fee_mx7e2noi", "", "未分类");',
     sandbox
   );
   assert.equal(sandbox.previewSku.sku_code, 'NAGA M730-RGB');
