@@ -2038,7 +2038,7 @@ async function formulaPreviewResolvedVariables(row){
  const base=Object.assign({},row&&row.formula_context||{},row&&row.values||{});
  if(row&&row.srp!=null)base.srp=Number(row.srp);
  if(!row||!row.sku_code)return base;
- const resolved=await formulaPreviewRequest('/api/price-system/schemes/'+encodeURIComponent(state.schemeId)+'/formula/recalculate-preview','POST',{
+ const resolved=await formulaPreviewRequest('/api/price-system/schemes/'+encodeURIComponent(state.schemeId)+'/formula/recalculate-preview',{
   sku_code:row.sku_code,
   context:base,
   value_currencies:row.value_currencies||{}
