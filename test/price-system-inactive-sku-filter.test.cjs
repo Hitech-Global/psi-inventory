@@ -6,8 +6,8 @@ const path = require('node:path');
 
 const api = fs.readFileSync(path.join(__dirname, '..', 'price-system-api.js'), 'utf8');
 
-test('price system excludes stopped and discontinued legacy SKU master records from current scheme rows', () => {
-  assert.ok(api.includes("COALESCE(s.status, \\'normal\\') NOT IN (\\'stopped\\', \\'discontinued\\')"));
+test('price system includes stopped and discontinued SKUs when they still have inventory', () => {
+  assert.ok(api.includes("COALESCE(s.status, \\'normal\\') NOT IN (\\'stopped\\', \\'discontinued\\') OR COALESCE(i.stock_qty, 0) > 0"));
   assert.ok(api.includes("SELECT COUNT(*) AS count FROM skus WHERE brand = ? AND COALESCE(status, \\'normal\\') NOT IN (\\'stopped\\', \\'discontinued\\')"));
   assert.ok(api.includes("SELECT sku_code, brand, category FROM skus WHERE brand = ? AND COALESCE(status, \\'normal\\') NOT IN (\\'stopped\\', \\'discontinued\\')"));
 });
