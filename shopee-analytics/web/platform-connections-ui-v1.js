@@ -731,11 +731,13 @@ const TEXT = {
           <td class="apps-currency"></td>
           <td class="apps-timezone"></td>
           <td class="apps-api-shop"></td>
-          <td class="apps-app">${esc(applicationName(row.connection))}
+          <td class="apps-app"><span class="apps-app-name">${esc(applicationName(row.connection))}</span>
             <small>${esc(row.connection.role)}</small>${
-              unavailableMarkup(row.connection)
+              partnerIdMarkup(row.connection)
             }${
-              partnerIdMarkup(row.connection, row.authorized)
+              applicationCategoryMarkup(row.connection)
+            }${
+              unavailableMarkup(row.connection)
             }</td>
           <td class="apps-note">${esc(row.connection.category)}${row.detail ? `<span class="apps-note-detail">${row.detail}</span>` : ''}${
             row.authorized ? '' : `<span class="apps-note-detail apps-note-warn">${esc(t('registerRedirect'))} ${esc(redirectPathFor(row.connection))}</span>`
@@ -876,11 +878,34 @@ const TEXT = {
    * ★ 授权了的不用再显示 ——
    *   授权过了就说明这个号是对的。
    */
-  function partnerIdMarkup(connection, authorized) {
-    if (authorized) return '';
+  function partnerIdMarkup(connection) {
+    // ★ 不管授权了没有都要显示 ——
+    //   ★ partner id 是**这个应用的属性**，
+    //   不是授权状态的一部分。
+    //   ★ 早先「授权了就不显示」——
+    //   于是已授权的那几行（Shopee Ads、ERP）partner id 是空的，
+    //   而那恰恰是最该核对的地方。
     const partnerId = applicationPartnerId(connection);
     if (!partnerId) return '';
-    return `<small>partner id ${esc(partnerId)}</small>`;
+    // ★ 说清是**正式号** ——
+    //   后台上有两个号：测试号（124xxxx）与正式号（204xxxx）。
+    //   生产上用的是正式号。
+    return `<small>live partner id ${esc(partnerId)}</small>`;
+  }
+
+  /**
+   * 这个应用在后台的类别（App Category）。
+   *
+   * ★ 后台的 App List 上写着这一项 ——
+   *   它决定这个应用能拿到什么：
+   *   ERP System 那一类拿得到退货与绩效，
+   *   而 Marketing 那一类**没有**店铺访客的接口。
+   */
+  function applicationCategoryMarkup(connection) {
+    const backend = connection && connection.backend;
+    const category = backend && applicationCategoriesByBackend[backend];
+    if (!category) return '';
+    return `<small>App Category: ${esc(category)}</small>`;
   }
 
   /**

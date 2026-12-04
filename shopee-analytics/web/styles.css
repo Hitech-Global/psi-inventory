@@ -998,8 +998,13 @@ tbody td{font-weight:400}
 .apps-api-shop{width:170px;color:#101828;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:170px}
 .apps-country{width:110px;color:#6e6e73;white-space:nowrap}
 .apps-shop{width:220px;color:#101828}
-.apps-app{width:200px;color:#101828}
-.apps-app small{display:block;font-size:10px;color:#98a2b3;letter-spacing:.04em;margin-top:1px}
+/* ★ 应用名这一列要能显示全名 ——
+   ★ 表里的单元格默认是 white-space:nowrap，
+   「Order Analysis」这样的名字就会被挤成「Order Analy…」。
+   → 这一列允许换行，并给它一个下限宽度。 */
+.apps-app{width:200px;min-width:200px;color:#101828;white-space:normal}
+.apps-app-name{display:block;font-weight:600}
+.apps-app small{display:block;font-size:10px;color:#98a2b3;letter-spacing:.04em;margin-top:1px;white-space:normal}
 .apps-note{color:#6e6e73;white-space:normal;word-break:break-word;min-width:240px;line-height:1.55}
 .apps-state{width:130px}
 .apps-action{width:100px;text-align:right}
