@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title data-zh="电商运营系统 · 产品介绍" data-en="E-Commerce Operations System · About">E-Commerce Operations System · About</title>
+  <meta name="description" content="Seller-side analytics for Shopee and TikTok stores.">
+  <style>
+    :root{
+      --bg:#f5f5f7;--surface:#fff;--line:#e5e5e7;--line-soft:#f0f0f2;
+      --ink:#1d1d1f;--ink-2:#6e6e73;--ink-3:#86868b;--accent:#0071e3;
+      --radius:12px;--radius-sm:8px;
+      font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC",sans-serif;
+      color:var(--ink);background:var(--bg);
+    }
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--ink);
+      -webkit-font-smoothing:antialiased;line-height:1.55}
+    .wrap{max-width:860px;margin:0 auto;padding:40px 24px 64px}
+
+    /* ── 顶栏 ── */
+    .bar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:36px}
+    .brand{font-size:11px;font-weight:700;letter-spacing:.14em;color:var(--ink-3)}
+    .lang{display:flex;gap:4px}
+    .lang button{border:0;background:transparent;color:var(--ink-3);cursor:pointer;
+      padding:5px 9px;border-radius:6px;font:inherit;font-size:12px}
+    .lang button:hover{background:#ececef}
+    .lang button.active{color:var(--ink);font-weight:600;background:#e8e8ed}
+
+    /* ── 标题 ── */
+    h1{font-size:34px;line-height:1.15;letter-spacing:-.02em;margin:0 0 12px;font-weight:600}
+    .lead{font-size:16px;line-height:1.6;color:var(--ink-2);margin:0 0 36px;max-width:62ch}
+
+    /* ── 卡片 ── */
+    .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+      padding:20px 22px;margin-bottom:12px}
+    h2{font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
+      color:var(--ink-3);margin:0 0 12px}
+    p{margin:0 0 10px}
+    p:last-child{margin-bottom:0}
+    .muted{color:var(--ink-2);font-size:13.5px}
+
+    /* ── 能力清单 ── */
+    ul{list-style:none;margin:0;padding:0;display:grid;
+      grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px 20px}
+    li{display:flex;gap:9px;align-items:baseline;font-size:13.5px;color:var(--ink)}
+    li::before{content:"";flex:none;width:5px;height:5px;border-radius:50%;
+      background:var(--ink-3);transform:translateY(-2px)}
+
+    /* ── 数据来源表 ── */
+    table{width:100%;border-collapse:collapse;font-size:13.5px}
+    th{text-align:left;font-weight:600;color:var(--ink-3);font-size:11px;
+      letter-spacing:.05em;text-transform:uppercase;padding:0 12px 8px 0;
+      border-bottom:1px solid var(--line)}
+    td{padding:10px 12px 10px 0;border-bottom:1px solid var(--line-soft);vertical-align:top}
+    tr:last-child td{border-bottom:0}
+    .tag{display:inline-block;font-size:11px;font-weight:600;padding:2px 7px;
+      border-radius:999px;background:#eef6ff;color:#0567c5;white-space:nowrap}
+    .tag.import{background:#f0f0f2;color:var(--ink-2)}
+
+    .foot{margin-top:28px;font-size:12.5px;color:var(--ink-3);line-height:1.7}
+    .foot a{color:var(--accent)}
+    code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;
+      background:#f0f0f2;padding:1px 5px;border-radius:4px}
+
+    @media(max-width:600px){
+      .wrap{padding:28px 18px 48px}
+      h1{font-size:27px}
+      .lead{font-size:15px}
+      .card{padding:16px}
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="bar">
+      <div class="brand">E-COMMERCE · MULTI-STORE OPERATIONS</div>
+      <div class="lang">
+        <button type="button" data-lang="zh">中文</button>
+        <button type="button" data-lang="en" class="active">EN</button>
+      </div>
+    </div>
+
+    <h1 data-zh="电商运营系统" data-en="E-Commerce Operations System">E-Commerce Operations System</h1>
+    <p class="lead"
+       data-zh="一套卖家侧的运营分析系统：把多家店铺的经营、广告、流量与健康状况放在一处看，异常能下钻到具体的广告组与商品。它同时支持 Shopee 与 TikTok 店铺。"
+       data-en="A seller-side operations analytics system. It puts the trading, advertising, traffic and health of several stores in one place, and lets an unusual figure be traced down to the campaign and the item behind it. It serves Shopee and TikTok stores.">A seller-side operations analytics system.</p>
+
+    <div class="card">
+      <h2 data-zh="这个应用用来做什么" data-en="What the affiliate application is used for">What the affiliate application is used for</h2>
+      <p class="muted"
+         data-zh="联盟营销（AMS）这一块：达人合作、联盟渠道的成交、佣金与推广活动的效果，都在这里汇总，跟广告和店铺的整体经营放在一起看。审阅者可以从 /review 进入只读视图 —— 需要凭据。"
+         data-en="Affiliate marketing (AMS): creator partnerships, sales through affiliate channels, commissions and the performance of promotion campaigns, summarised here and read next to advertising and the store's trading as a whole. A reviewer can open the read-only view at /review — it asks for credentials.">Affiliate marketing (AMS).</p>
+    </div>
+
+    <div class="card">
+      <h2 data-zh="能看什么" data-en="What it covers">What it covers</h2>
+      <ul>
+        <li data-zh="经营总览（营业额、订单、买家）" data-en="Trading overview — sales, orders, buyers">Trading overview</li>
+        <li data-zh="广告诊断（曝光、点击、花费、投产）" data-en="Advertising diagnosis — impressions, clicks, spend, return">Advertising diagnosis</li>
+        <li data-zh="流量漏斗（访客 → 点击 → 加购 → 成交）" data-en="Traffic funnel — visitors → clicks → carts → orders">Traffic funnel</li>
+        <li data-zh="联盟营销（达人、佣金、渠道成交）" data-en="Affiliate marketing — creators, commissions, channel sales">Affiliate marketing</li>
+        <li data-zh="ERP 数据（退货、绩效、处罚）" data-en="ERP figures — returns, performance, penalties">ERP figures</li>
+        <li data-zh="店铺健康（评分、迟发、违规）" data-en="Store health — rating, late dispatch, violations">Store health</li>
+        <li data-zh="视频与直播表现" data-en="Video and livestream performance">Video and livestream performance</li>
+        <li data-zh="TikTok 店铺与达人概览" data-en="TikTok stores and creators">TikTok stores and creators</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2 data-zh="数据从哪儿来" data-en="Where the data comes from">Where the data comes from</h2>
+      <p class="muted"
+         data-zh="两种来源分开记，每一行数据都带着它的来源。页面上凡是导入的数，都标明是导入的，不会跟接口取来的数混在一起说。"
+         data-en="Two sources, recorded separately, and every row carries the one it came from. Figures that were imported are labelled as imported on the page — they are never presented as though the interface had fetched them.">Two sources, recorded separately.</p>
+      <table>
+        <thead>
+          <tr>
+            <th data-zh="来源" data-en="Source">Source</th>
+            <th data-zh="取什么" data-en="What it covers">What it covers</th>
+            <th data-zh="怎么拿到的" data-en="How">How</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="tag">API</span></td>
+            <td data-zh="广告表现、订单、店铺健康、退货、联盟绩效、视频与直播绩效" data-en="Advertising performance, orders, store health, returns, affiliate performance, video and livestream performance">Advertising, orders, health, returns, affiliate, video</td>
+            <td data-zh="卖家在开放平台授权后，按店铺调用" data-en="Fetched per store once the seller authorises the application">Per store, after authorisation</td>
+          </tr>
+          <tr>
+            <td><span class="tag import">IMPORT</span></td>
+            <td data-zh="店铺访客与营业额（平台没有开放这些接口）" data-en="Shop visitors and turnover (the platform has no interface for these)">Shop visitors and turnover</td>
+            <td data-zh="卖家从卖家中心导出，导入本系统" data-en="Exported by the seller from Seller Centre and imported">Exported from Seller Centre, then imported</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2 data-zh="怎么访问" data-en="How access works">How access works</h2>
+      <p class="muted"
+         data-zh="按店铺授权：一家店一家店地授权，本系统只读它拿到的数，不会改动店铺里的任何东西。审阅用的入口是 /review，只读、限一家店，需要凭据。"
+         data-en="Authorisation is per store. The system only reads what it is given and changes nothing in the store. The reviewer's entrance is /review — read-only, limited to one store, and it asks for credentials.">Per store, read-only.</p>
+    </div>
+
+    <p class="foot"
+       data-zh="本系统由内部运营团队使用。若审阅需要访问权限，请通过本应用的后台联系人获取审阅凭据。"
+       data-en="This system is used by an internal operations team. A reviewer who needs access should ask the contact listed for this application in the Shopee console for the review credentials.">Used by an internal operations team.</p>
+  </div>
+
+  <script>
+    // ★ 中英切换 —— 跟系统里其他地方一样，
+    //   选哪个语言就记下来，刷新还在。
+    const params = new URLSearchParams(location.search);
+    const stored = (() => { try { return localStorage.getItem('shopee-analytics-locale'); } catch { return null; } })();
+    let lang = params.get('lang') || stored || 'en';
+    function apply(value) {
+      lang = value === 'zh' ? 'zh' : 'en';
+      document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
+      document.querySelectorAll('[data-lang]').forEach(x => x.classList.toggle('active', x.dataset.lang === lang));
+      document.querySelectorAll('[data-zh]').forEach(el => {
+        const text = el.dataset[lang] || el.dataset.zh;
+        if (text) el.textContent = text;
+      });
+      try { localStorage.setItem('shopee-analytics-locale', lang); } catch {}
+    }
+    document.querySelectorAll('[data-lang]').forEach(btn => btn.addEventListener('click', () => apply(btn.dataset.lang)));
+    apply(lang);
+  </script>
+</body>
+</html>

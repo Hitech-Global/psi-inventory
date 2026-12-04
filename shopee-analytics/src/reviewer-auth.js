@@ -2,6 +2,8 @@
 
 const crypto = require('crypto');
 const express = require('express');
+const fs = require('fs');
+const path = require('path');
 
 const REVIEW_COOKIE = 'shopee_review_session';
 const ROLE_REVIEWER = 'REVIEWER';
@@ -69,6 +71,27 @@ function reviewCookie(value, maxAgeSeconds) {
 }
 function clearReviewCookie() { return REVIEW_COOKIE + '=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Lax'; }
 
+/**
+ * 公开的那一页 —— 审阅的人没有凭据时先给他看这个。
+ *
+ * ★ 它要说明三件事 ——
+ *   这个系统是什么、能看什么、数据从哪儿来。
+ *   ★ 尤其第三件 ——
+ *     把「接口取的」和「导入的」分开写清楚，
+ *     审阅的人才看得出数据是合规来的，
+ *     而不是把两者混在一起说。
+ */
+function readAboutPage() {
+  try {
+    const file = path.join(__dirname, '..', 'web', 'about.html');
+    return fs.readFileSync(file, 'utf8');
+  } catch {
+    return '<!doctype html><meta charset="utf-8"><title>About</title>'
+      + '<p style="font-family:system-ui;margin:40px">This system analyses seller-side operations data. '
+      + 'Review access requires credentials.</p>';
+  }
+}
+
 function createReviewerAuth({ env = process.env, now = () => Date.now() } = {}) {
   const config = loadReviewerConfig(env);
   const failures = new Map();
@@ -110,7 +133,21 @@ function createReviewerAuth({ env = process.env, now = () => Date.now() } = {}) 
   function handleEntry(req, res) {
     if (!config.enabled) { res.status(404).send('Review access is disabled.'); return; }
     const raw = String(req.headers.authorization || '');
-    if (!raw.startsWith('Basic ')) { res.setHeader('WWW-Authenticate','Basic realm="Shopee Review"'); res.status(401).send('Authentication required.'); return; }
+    // ★ 没有凭据的访问者，先看介绍页 ——
+    //   原来这里直接答 401 + Basic Auth 弹窗。
+    //   ★ 而这个地址是登记在 Shopee 后台的
+    //     「Live Version of Your Business Product's URL」里的 ——
+    //     审阅的人会自己去点它。
+    //   ★ 他手上没有凭据，点开只看到一个
+    //     「Authentication required」——
+    //     那看起来像是这个应用背后没有东西。
+    //   → 所以先给他一页介绍：这个系统是什么、
+    //     数据从哪儿来、怎么授权。
+    //   → 要看数据的人，照旧走凭据那一步。
+    if (!raw.startsWith('Basic ')) {
+      res.status(200).type('html').send(readAboutPage());
+      return;
+    }
     let username = '', password = '';
     try {
       const decoded = Buffer.from(raw.slice(6), 'base64').toString('utf8');

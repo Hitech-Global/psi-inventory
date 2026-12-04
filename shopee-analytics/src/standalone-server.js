@@ -186,6 +186,14 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
       scriptRevision,
     });
   });
+  // ★ 介绍页的短地址 ——
+  //   后台那个框里登记「产品网址」时，
+  //   一个不带 .html 的地址比带后缀的更像产品网址。
+  app.get('/about', (req, res) => {
+    res.set('Cache-Control', 'no-cache');
+    res.redirect(301, '/about.html');
+  });
+
   app.get('/review', reviewerAuth.handleEntry);
   app.use('/api/shopee-review', reviewerAuth.router);
   app.use('/api/shopee-auth', feishuAuth.router);
