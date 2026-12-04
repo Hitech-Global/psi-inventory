@@ -373,6 +373,40 @@ test('built-in latest confirmed WAC dependency stays blank when no WAC is availa
   assert.match(response.body.formula_errors.srp, /WAC/);
 });
 
+
+test('WAC profit and ROAS remain calculable from confirmed WAC when FOB-derived incoming cost is missing', async () => {
+  const harness = createHarness([
+    { id: 'fob', scheme_id: 'scheme-1', field_key: 'fob', field_name: 'FOB', field_type: 'amount', formula: '', formula_rules: '{}', applicable_categories: '[]', is_active: 1, sync_wac: 0, sync_quotation: 1 },
+    { id: 'incoming-cost', scheme_id: 'scheme-1', field_key: 'incoming_cost', field_name: 'Landing Cost', field_type: 'formula', formula: 'fob * 1.04', formula_rules: '{}', applicable_categories: '[]', is_active: 1, sync_wac: 0, sync_quotation: 0 },
+    { id: 'commission', scheme_id: 'scheme-1', field_key: 'commission', field_name: 'Commission', field_type: 'formula', formula: 'srp * 7.2%', formula_rules: '{}', applicable_categories: '[]', is_active: 1, sync_wac: 0, sync_quotation: 0 },
+    { id: 'wac-profit', scheme_id: 'scheme-1', field_key: 'wac_profit', field_name: 'WAC Final Profit', field_type: 'formula', formula: 'srp - commission - landing_cost', formula_rules: '{}', applicable_categories: '[]', is_active: 1, sync_wac: 0, sync_quotation: 0 },
+    { id: 'wac-profit-rate', scheme_id: 'scheme-1', field_key: 'wac_profit_rate', field_name: 'WAC Final Profit Rate', field_type: 'formula', formula: 'wac_profit / srp', formula_rules: '{}', applicable_categories: '[]', is_active: 1, sync_wac: 0, sync_quotation: 0 },
+    { id: 'ads-budget', scheme_id: 'scheme-1', field_key: 'ads_budget', field_name: 'Ads Budget', field_type: 'percent', formula: '', formula_rules: '{}', applicable_categories: '[]', is_active: 1, sync_wac: 0, sync_quotation: 0 },
+    { id: 'wac-breakeven', scheme_id: 'scheme-1', field_key: 'wac_breakeven', field_name: 'WAC Breakeven ROAS', field_type: 'formula', formula: '1 / (wac_profit_rate + ads_budget)', formula_rules: '{}', applicable_categories: '[]', is_active: 1, sync_wac: 0, sync_quotation: 0 }
+  ]);
+  const response = await harness.invoke({
+    sku_code: 'SKU-1',
+    manual_srp: 479900,
+    context: { landing_cost: 240800, fob: null, incoming_cost: null, commission: 0, wac_profit: 0, wac_profit_rate: 0, ads_budget: 5, wac_breakeven: 0 }
+  });
+  assert.equal(response.statusCode, 200);
+  assert.ok(Math.abs(response.body.values.wac_profit - (479900 - 479900 * 0.072 - 240800)) < 1e-8);
+  assert.ok(Math.abs(response.body.values.wac_profit_rate - response.body.values.wac_profit / 479900) < 1e-12);
+  assert.ok(Math.abs(response.body.values.wac_breakeven - 1 / (response.body.values.wac_profit_rate + 0.05)) < 1e-12);
+  assert.match(response.body.formula_errors.incoming_cost, /没有匹配到有效报价：FOB/);
+  assert.equal(response.body.formula_errors.wac_profit, undefined);
+  assert.equal(response.body.formula_errors.wac_profit_rate, undefined);
+  assert.equal(response.body.formula_errors.wac_breakeven, undefined);
+});
+
+test('formula cells only show the missing-WAC label for an explicit confirmed-WAC error', () => {
+  const ui = fs.readFileSync(path.join(__dirname, '..', 'assets', 'price-system.js'), 'utf8');
+  assert.match(ui, /function isMissingConfirmedWacError\(error\)/);
+  assert.equal((ui.match(/isMissingConfirmedWacError\(formulaError\)/g) || []).length, 2);
+  assert.doesNotMatch(ui, /\/WAC\/i\.test\(formulaError\)/);
+  assert.match(ui, /有效的已确认/);
+});
+
 test('price system marks missing WAC clearly and keeps the base WAC null', () => {
   const api = fs.readFileSync(path.join(__dirname, '..', 'price-system-api.js'), 'utf8');
   const ui = fs.readFileSync(path.join(__dirname, '..', 'assets', 'price-system.js'), 'utf8');

@@ -1684,6 +1684,7 @@ function registerPriceSystemRoutes(app, deps) {
       const resolved = {};
       const resolving = new Set();
       const errors = {};
+      const missingInputMessages = {};
       const formulaExchangeRates = {};
 
       function resolveField(key) {
@@ -1697,20 +1698,32 @@ function registerPriceSystemRoutes(app, deps) {
           const sourceValues = referenceValuesByField.get(field.field_key);
           const raw = sourceValues && sourceValues.has(String(sku.sku_code || '').trim()) ? sourceValues.get(String(sku.sku_code || '').trim()) : null;
           resolved[key] = raw == null || !Number.isFinite(Number(raw)) ? null : Number(raw);
-          if (resolved[key] == null) errors[key] = '来源方案中未找到该 SKU 的对应字段值';
+          if (resolved[key] == null) {
+            const message = '来源方案中未找到该 SKU 的对应字段值：' + (field.field_name || key);
+            errors[key] = message;
+            missingInputMessages[key] = [message];
+          }
           return resolved[key];
         }
         if (field.field_key === 'srp' && manualSrpBySku.has(sku.sku_code)) { resolved[key] = manualSrpBySku.get(sku.sku_code); return resolved[key]; }
         if (Number(field.sync_wac || 0) === 1) {
           const rawWac = landingCost && landingCost.value != null ? Number(landingCost.value) : null;
           resolved[key] = rawWac !== null && Number.isFinite(rawWac) ? rawWac : null;
-          if (resolved[key] == null) errors[key] = '未找到有效的已确认 WAC，请先补齐成本';
+          if (resolved[key] == null) {
+            const message = '未找到有效的已确认 WAC，请先补齐成本';
+            errors[key] = message;
+            missingInputMessages[key] = [message];
+          }
           return resolved[key];
         }
         if (Number(field.sync_quotation || 0) === 1) {
           const raw = stored[key];
           resolved[key] = raw == null || raw === '' || !Number.isFinite(Number(raw)) ? null : Number(raw);
-          if (resolved[key] == null) errors[key] = '该 SKU 没有匹配到有效报价';
+          if (resolved[key] == null) {
+            const message = '该 SKU 没有匹配到有效报价：' + (field.field_name || key);
+            errors[key] = message;
+            missingInputMessages[key] = [message];
+          }
           return resolved[key];
         }
         if (field.field_type !== 'formula') {
@@ -1738,21 +1751,32 @@ function registerPriceSystemRoutes(app, deps) {
             vars.exchange_rate = exchangeRateMeta.rate;
           }
           const missingDependencies = [];
+          const missingInputCauses = [];
           expressionVariables.forEach(dep => {
             if (fieldMap.has(dep)) {
               vars[dep] = resolveField(dep);
               const dependencyField = fieldMap.get(dep);
               if (vars[dep] == null && (dependencyField.field_type === 'reference' || dependencyField.field_type === 'formula' || Number(dependencyField.sync_quotation || 0) === 1 || Number(dependencyField.sync_wac || 0) === 1)) {
                 missingDependencies.push(dependencyField.field_name || dep);
+                const causes = missingInputMessages[dep];
+                if (Array.isArray(causes) && causes.length) missingInputCauses.push(...causes);
+                else if (errors[dep]) missingInputCauses.push(errors[dep]);
               }
             } else if (dep === 'landing_cost' && vars[dep] == null) {
               missingDependencies.push('最新确认 WAC');
+              missingInputCauses.push('未找到有效的已确认 WAC，请先补齐成本');
             } else if (dep === 'projected_wac' && vars[dep] == null) {
               missingDependencies.push('预估 WAC');
+              missingInputCauses.push('未找到有效的预估 WAC，请先检查预估成本');
             }
           });
+          const uniqueCauses = Array.from(new Set(missingInputCauses.filter(Boolean)));
           resolved[key] = missingDependencies.length ? null : (expression ? evaluateFormula(expression, vars, formulaOptions) : 0);
-          if (missingDependencies.length) errors[key] = '公式依赖的引用字段缺少对应 SKU 数值、自动同步报价或 WAC：' + missingDependencies.join('、');
+          if (missingDependencies.length) {
+            errors[key] = '公式依赖的引用字段缺少对应 SKU 数值、自动同步报价或 WAC：' + missingDependencies.join('、') +
+              (uniqueCauses.length ? '；具体原因：' + uniqueCauses.join('；') : '');
+            missingInputMessages[key] = uniqueCauses.length ? uniqueCauses : ['公式依赖缺失：' + missingDependencies.join('、')];
+          }
         } catch (e) {
           errors[key] = e.message;
           resolved[key] = usesLiveExchangeRate ? null : 0;
@@ -2505,6 +2529,7 @@ function registerPriceSystemRoutes(app, deps) {
       const resolved = {};
       const resolving = new Set();
       const errors = {};
+      const missingInputMessages = {};
       const formulaExchangeRates = {};
       function resolveField(key) {
         if (key === 'srp' && manualSrp !== null) {
@@ -2520,6 +2545,16 @@ function registerPriceSystemRoutes(app, deps) {
         }
         if (field.field_type !== 'formula' || Number(field.sync_wac || 0) === 1) {
           resolved[key] = Object.prototype.hasOwnProperty.call(context, key) ? context[key] : 0;
+          if (resolved[key] == null) {
+            let message = '';
+            if (Number(field.sync_wac || 0) === 1) message = '未找到有效的已确认 WAC，请先补齐成本';
+            else if (Number(field.sync_quotation || 0) === 1) message = '该 SKU 没有匹配到有效报价：' + (field.field_name || key);
+            else if (field.field_type === 'reference') message = '来源方案中未找到该 SKU 的对应字段值：' + (field.field_name || key);
+            if (message) {
+              errors[key] = message;
+              missingInputMessages[key] = [message];
+            }
+          }
           return resolved[key];
         }
         const categoryFormula = formulaForCategory(field, category);
@@ -2548,21 +2583,32 @@ function registerPriceSystemRoutes(app, deps) {
             variables.exchange_rate = exchangeRateMeta.rate;
           }
           const missingComputedDependencies = [];
+          const missingInputCauses = [];
           expressionVariables.forEach(dependency => {
             if (fieldMap.has(dependency)) {
               variables[dependency] = resolveField(dependency);
               const dependencyField = fieldMap.get(dependency);
               if (variables[dependency] == null && dependencyField && (dependencyField.field_type === 'reference' || dependencyField.field_type === 'formula' || Number(dependencyField.sync_quotation || 0) === 1 || Number(dependencyField.sync_wac || 0) === 1)) {
                 missingComputedDependencies.push(dependencyField.field_name || dependency);
+                const causes = missingInputMessages[dependency];
+                if (Array.isArray(causes) && causes.length) missingInputCauses.push(...causes);
+                else if (errors[dependency]) missingInputCauses.push(errors[dependency]);
               }
             } else if (dependency === 'landing_cost' && variables[dependency] == null) {
               missingComputedDependencies.push('最新确认 WAC');
+              missingInputCauses.push('未找到有效的已确认 WAC，请先补齐成本');
             } else if (dependency === 'projected_wac' && variables[dependency] == null) {
               missingComputedDependencies.push('预估 WAC');
+              missingInputCauses.push('未找到有效的预估 WAC，请先检查预估成本');
             }
           });
+          const uniqueCauses = Array.from(new Set(missingInputCauses.filter(Boolean)));
           resolved[key] = missingComputedDependencies.length ? null : evaluateFormula(expression, variables, formulaOptions);
-          if (missingComputedDependencies.length) errors[key] = '公式依赖的引用字段缺少对应 SKU 数值、自动同步报价或 WAC：' + missingComputedDependencies.join('、');
+          if (missingComputedDependencies.length) {
+            errors[key] = '公式依赖的引用字段缺少对应 SKU 数值、自动同步报价或 WAC：' + missingComputedDependencies.join('、') +
+              (uniqueCauses.length ? '；具体原因：' + uniqueCauses.join('；') : '');
+            missingInputMessages[key] = uniqueCauses.length ? uniqueCauses : ['公式依赖缺失：' + missingComputedDependencies.join('、')];
+          }
         } catch (error) {
           errors[key] = error.message;
           resolved[key] = usesLiveExchangeRate ? null : 0;
@@ -2572,7 +2618,7 @@ function registerPriceSystemRoutes(app, deps) {
       }
       const values = {};
       fields.forEach(field => {
-        if (field.field_type === 'reference') { values[field.field_key] = context[field.field_key] == null ? null : Number(context[field.field_key]); return; }
+        if (field.field_type === 'reference') { values[field.field_key] = resolveField(field.field_key); return; }
         if (field.field_type !== 'formula') return;
         values[field.field_key] = isCategoryApplicable(field, category) && formulaForCategory(field, category)
           ? resolveField(field.field_key)

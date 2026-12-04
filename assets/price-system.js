@@ -984,6 +984,10 @@ async function refreshDataPreservingDirty(id){
 }
 function schemeLabel(s){return [s.country,s.brand,s.sales_channel||s.platform,s.shop_name].filter(Boolean).join(' / ');}
 function allowDiscardDirty(){const n=Object.keys(state.dirty).reduce((x,k)=>x+Object.keys(state.dirty[k]||{}).length,0);if(!n)return true;if(!confirm(tr('discardChanges')))return false;state.dirty={};main();return true;}
+function isMissingConfirmedWacError(error){
+ const message=String(error||'');
+ return /(?:未找到|缺少)有效的已确认\s*WAC|(?:最新确认|已确认)\s*WAC|latest confirmed WAC|confirmed WAC/i.test(message);
+}
 function fieldText(v,f){
  if(v==null||v==='')return '—';
  const format=String(f.display_format||'auto'),places=Math.max(0,Math.min(6,Number.isFinite(Number(f.decimal_places))?Number(f.decimal_places):2));
@@ -1211,7 +1215,7 @@ function main(){
     }
     if(Number(f.sync_wac||0)===1){const lc=r.landing_cost||null,unit=(lc&&lc.currency)||f.unit||scheme.currency||'';const rawDate=lc&&(lc.last_inbound_date||lc.confirmed_at)||'',wacDate=String(rawDate).slice(0,10),meta=wacDate?esc(wacDate):'',missingWac=v==null,wacError=r.formula_errors&&r.formula_errors[f.field_key]||'',title=missingWac?(wacError||tr('wacMissingStatus')):meta,valueHtml=missingWac?'<span style="color:#d97706;font-size:12px">'+esc(tr('wacMissingStatus'))+'</span>':esc(unit)+' '+fmt(v);return '<td class="ps-value"'+psSortValueAttr(v)+' title="'+esc(title)+'"><div class="ps-landing-value">'+valueHtml+'</div>'+(!missingWac&&meta?'<div class="ps-landing-meta">'+meta+'</div>':'')+'</td>';}
     if(Number(f.sync_quotation||0)===1||(f.field_type==='reference'&&f.reference_sync_quotation===true)){const code=String(r.value_currencies&&r.value_currencies[f.field_key]||'').trim().toUpperCase(),symbol=currencySymbol(code);return '<td class="ps-value"'+psSortValueAttr(v)+' title="'+esc(code)+'">'+(v==null?'&mdash;':(symbol?esc(symbol)+' ':'')+fmt(v))+'</td>';}
-    if(f.field_type==='formula'||f.field_type==='reference'){const formulaError=r.formula_errors&&r.formula_errors[f.field_key]||'',missingWac=v==null&&/WAC/i.test(formulaError),shown=missingWac?esc(tr('wacMissingStatus')):(f.field_key==='srp'&&f.field_type!=='reference'?(v==null?'&mdash;':esc(scheme.currency||'')+' '+fmt(v)):fieldText(v,f));return '<td class="ps-value" data-field-key="'+esc(f.field_key)+'"'+psSortValueAttr(v)+' title="'+esc(formulaError||f.formula||'')+'">'+(formulaError?'<span style="color:#d97706">!</span> ':'')+shown+'</td>';}
+    if(f.field_type==='formula'||f.field_type==='reference'){const formulaError=r.formula_errors&&r.formula_errors[f.field_key]||'',missingWac=v==null&&isMissingConfirmedWacError(formulaError),shown=missingWac?esc(tr('wacMissingStatus')):(f.field_key==='srp'&&f.field_type!=='reference'?(v==null?'&mdash;':esc(scheme.currency||'')+' '+fmt(v)):fieldText(v,f));return '<td class="ps-value" data-field-key="'+esc(f.field_key)+'"'+psSortValueAttr(v)+' title="'+esc(formulaError||f.formula||'')+'">'+(formulaError?'<span style="color:#d97706">!</span> ':'')+shown+'</td>';}
     const dirty=state.dirty[r.sku_code]&&Object.prototype.hasOwnProperty.call(state.dirty[r.sku_code],f.field_key);const shown=dirty?state.dirty[r.sku_code][f.field_key]:v;const isAmountInput=f.field_type==='amount'||(f.field_type!=='percent'&&f.display_format==='amount');const inputPlaces=f.decimal_places==null?2:Number(f.decimal_places);const inputAttrs=isAmountInput?' inputmode="decimal" data-decimal-places="'+(Number.isFinite(inputPlaces)?Math.max(0,Math.min(6,inputPlaces)):2)+'" onfocus="psPrepareAmountInput(this)" onblur="psFormatAmountInput(this)"':'';const inputValue=shown==null?'':(isAmountInput?formatAmountInput(shown,inputPlaces):String(shown));return '<td class="ps-value"><input class="ps-input '+(dirty?'dirty':'')+'" type="'+(isAmountInput?'text':'number')+'" '+(isAmountInput?'':'step="0.01" ')+inputAttrs+' value="'+esc(inputValue)+'" data-sku="'+esc(r.sku_code)+'" data-field="'+esc(f.field_key)+'" oninput="psMarkDirty(this)" title="'+esc(f.unit||scheme.currency||'')+'">'+(f.field_type==='percent'?'<span class="ps-unit">%</span>':(f.field_type==='amount'?'<span class="ps-unit">'+esc(f.unit||scheme.currency||'')+'</span>':(f.unit?'<span class="ps-unit">'+esc(f.unit)+'</span>':'')))+'</td>';
    }).join('');
    const forecastAvg = r.forecast_avg_sales;
@@ -1283,7 +1287,7 @@ function updatePriceSystemFormulaPreview(skuCode,preview){
    ?preview.values[field.field_key]
    :(row.values||{})[field.field_key];
   const formulaError=(preview.formula_errors||{})[field.field_key]||'';
-  const missingWac=value==null&&/WAC/i.test(formulaError);
+  const missingWac=value==null&&isMissingConfirmedWacError(formulaError);
   const shown=missingWac?esc(tr('wacMissingStatus')):fieldText(value,field);
   cell.innerHTML=(formulaError?'<span style="color:#d97706">!</span> ':'')+shown;
   cell.title=formulaError||field.formula||'';
