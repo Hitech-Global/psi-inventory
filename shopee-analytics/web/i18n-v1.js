@@ -18,6 +18,18 @@
     ['经营总览', 'Business Overview'],
     ['店铺诊断', 'Shop Diagnosis'],
     ['广告诊断', 'Ads Diagnosis'],
+    // ★ 下面这几条以前没在表里 ——
+    //   所以切成英文时它们还是中文，
+    //   一个英文的侧栏里夹着几个中文项，
+    //   看着像是没做完。
+    ['流量漏斗', 'Traffic Funnel'],
+    ['ERP 数据', 'ERP Data'],
+    ['店铺健康', 'Store Health'],
+    ['视频与直播', 'Video & Livestream'],
+    ['经营数据', 'Business Data'],
+    ['达人概览', 'Creator Overview'],
+    ['用户管理', 'User Management'],
+    ['角色管理', 'Role Management'],
     ['数据状态', 'Data Health'],
     ['平台接入', 'Platform Connections'],
     ['店铺接口', 'Shop Connections'],
