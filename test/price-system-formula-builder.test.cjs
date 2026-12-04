@@ -154,6 +154,27 @@ test('formula rules expose MIN/MAX/ROUND and a server-validated preview for the 
   assert.match(ui, /Number\(field\.sync_quotation\|\|0\)===1/);
 });
 
+test('formula editor removes invisible contenteditable characters and uses backend as the validation source of truth', () => {
+  assert.match(ui, /function formulaCleanText\\(value\\)/);
+  assert.ok(ui.includes(".replace(/[\\u200B-\\u200F\\u2060\\uFEFF]/g,'')"));
+  assert.ok(ui.includes(".replace(/[，]/g,',')"));
+  assert.ok(ui.includes("return formulaCleanText(Array.from(editor.childNodes||[]).map(read).join(''));" ));
+
+  const collectStart = ui.indexOf('function collectFieldEditorValues(){');
+  const collectEnd = ui.indexOf('\\nwindow.psSelectAllCategories=', collectStart);
+  const collectBody = ui.slice(collectStart, collectEnd);
+  assert.ok(collectStart >= 0 && collectEnd > collectStart);
+  assert.ok(!collectBody.includes('formulaMissingReferences('), 'save should rely on backend formula validation');
+
+  const previewStart = ui.indexOf('window.psPreviewFormulaRule=async function(index){');
+  const previewEnd = ui.indexOf('\\nwindow.psOpenFieldEditor=', previewStart);
+  const previewBody = ui.slice(previewStart, previewEnd);
+  assert.ok(previewStart >= 0 && previewEnd > previewStart);
+  assert.ok(!previewBody.includes('formulaMissingReferences('), 'preview should rely on backend formula validation');
+  assert.ok(previewBody.includes("formula/preview','POST'"));
+  assert.match(api, /validateFormula\\(normalizeFormulaExpression\\(expression, existingFields\\), allowedVariables, formulaOptions\\)/);
+});
+
 test('all price-system table fields, including dynamically added fields, are center aligned', () => {
   assert.ok(ui.includes('#ps-root th{position:sticky;top:0;z-index:2;background:#f7f7f9;color:#666;font-weight:600;text-align:center;'));
   assert.ok(ui.includes('#ps-root .ps-category{color:#666;text-align:center}'));

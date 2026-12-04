@@ -1783,8 +1783,14 @@ function formulaDisplayExpression(expression){
  });
  return result;
 }
+function formulaCleanText(value){
+ return String(value==null?'':value)
+  .replace(/\u00a0/g,' ')
+  .replace(/[\u200B-\u200F\u2060\uFEFF]/g,'')
+  .replace(/[，]/g,',');
+}
 function formulaNormalizeToKeys(expression,excludeKey){
- let result=String(expression||'');
+ let result=formulaCleanText(expression);
  const aliases=[
   ['SKU主数据采购价 RMB','purchase_price_rmb'],['SKU Master Purchase Price RMB','purchase_price_rmb'],['Harga Beli Master SKU RMB','purchase_price_rmb'],['采购价 RMB','purchase_price_rmb'],['Purchase Price RMB','purchase_price_rmb'],['Harga Beli RMB','purchase_price_rmb'],
   ['SKU主数据采购价 USD','purchase_price_usd'],['SKU Master Purchase Price USD','purchase_price_usd'],['Harga Beli Master SKU USD','purchase_price_usd'],['采购价 USD','purchase_price_usd'],['Purchase Price USD','purchase_price_usd'],['Harga Beli USD','purchase_price_usd'],
@@ -1865,7 +1871,7 @@ function formulaEditorSerialize(editor){
   if(node.tagName==='BR')return '\n';
   return Array.from(node.childNodes||[]).map(read).join('');
  }
- return Array.from(editor.childNodes||[]).map(read).join('').replace(/\u00a0/g,' ');
+ return formulaCleanText(Array.from(editor.childNodes||[]).map(read).join(''));
 }
 window.psCaptureFormulaRange=function(editor){
  if(!editor)return;
@@ -2043,8 +2049,6 @@ function collectFieldEditorValues(){
  let field_type=document.getElementById('ps-field-type')?.value||'amount';
  const formula_rules={};
  if(field_type==='formula'){
-  const missingFields=Array.from(new Set((window.__psFormulaRulesDraft||[]).flatMap(rule=>formulaMissingReferences(rule.formula,field_key))));
-  if(missingFields.length)throw new Error(tr('formulaMissingField')+'：'+missingFields.join('、'));
   const used=new Map();
   (window.__psFormulaRulesDraft||[]).forEach((rule,index)=>{
    const expression=String(rule.formula||'').trim(),categories=Array.isArray(rule.categories)?rule.categories:[];
@@ -2137,8 +2141,6 @@ window.psPreviewFormulaRule=async function(index){
  const rule=(window.__psFormulaRulesDraft||[])[index];if(!rule)return;const expression=String(rule.formula||'').trim(),preview=document.getElementById('ps-formula-rule-preview-'+index);
  if(!expression){if(preview)preview.textContent=tr('formulaRequired');return;}
  const category=(rule.categories||[])[0],fieldKey=document.getElementById('ps-field-key')?.value.trim().toLowerCase()||'';
- const missingFields=formulaMissingReferences(expression,fieldKey);
- if(missingFields.length){if(preview)preview.textContent=tr('formulaMissingField')+'：'+missingFields.join('、');return;}
  const row=formulaPreviewRow(expression,fieldKey,category)||null;
  const variables=Object.assign({},row&&row.formula_context||{},row&&row.values||{});if(row&&row.srp!=null)variables.srp=Number(row.srp);
  if(fieldKey)delete variables[fieldKey];
