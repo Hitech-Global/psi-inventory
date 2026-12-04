@@ -637,7 +637,20 @@ class ShopeeQueryRepository {
                 -- together is their orders over their visitors, and the
                 -- funnel works that out from the totals.
                 CASE WHEN $6::int = 1 THEN MAX(order_conversion_rate) ELSE NULL END
-                  AS order_conversion_rate
+                  AS order_conversion_rate,
+                -- ★ 这一天的数是从哪儿来的 ——
+                --   访客、点击、转化率与销售额平台取不到，
+                --   只能从卖家中心导出的报表里带进来。
+                --   ★ 页面要告诉读者这个 ——
+                --   导入的只到导入那天为止，同步的每天都有。
+                --   多店时有的店导入、有的店同步，
+                --   所以两样都要：来源是什么、有几个来源。
+                COALESCE(
+                  (array_agg(DISTINCT data_source)
+                     FILTER (WHERE data_source <> 'UNKNOWN'))[1],
+                  'UNKNOWN') AS bi_data_source,
+                count(DISTINCT data_source)
+                  FILTER (WHERE data_source <> 'UNKNOWN')::int AS bi_source_count
          FROM shopee_shop_bi_daily
          WHERE shop_id = ANY($1::bigint[]) AND event_date BETWEEN $2 AND $3
            AND order_status=$5
@@ -727,6 +740,7 @@ class ShopeeQueryRepository {
        SELECT d.event_date,
               bi.sales, bi.orders, bi.product_clicks, bi.product_views,
               bi.unique_visitors, bi.order_conversion_rate,
+              bi.bi_data_source, bi.bi_source_count,
               COALESCE(a.expense,0) AS ads_expense,
               COALESCE(a.ad_impressions,0) AS ad_impressions,
               COALESCE(a.ad_clicks,0) AS ad_clicks,
@@ -807,6 +821,11 @@ class ShopeeQueryRepository {
       productViews: row.product_views === null ? null : Number(row.product_views),
       uniqueVisitors: row.unique_visitors === null ? null : Number(row.unique_visitors),
       orderConversionRate: row.order_conversion_rate === null ? null : Number(row.order_conversion_rate),
+      // ★ 这一天的数是从哪儿来的 ——
+      //   'SELLER_CENTRE_EXPORT' 是从卖家中心导出的报表带进来的，
+      //   'PLATFORM_API' 是平台同步来的（访客这一组从来没有过）。
+      dataSource: row.bi_data_source || 'UNKNOWN',
+      dataSourceCount: Number(row.bi_source_count || 0),
       adsExpense: Number(row.ads_expense || 0),
       // The names here are the ones the common table expressions gave
       // their columns: a name given inside them is the name that comes

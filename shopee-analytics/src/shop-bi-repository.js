@@ -21,7 +21,13 @@ class ShopeeShopBiRepository {
          count(DISTINCT date_trunc('second', synced_at))::int AS distinct_writes,
          COALESCE(EXTRACT(EPOCH FROM (max(synced_at) - min(synced_at))), 0)::float AS write_span_seconds,
          max(synced_at) AS latest_write_at,
-         max(event_date) AS last_data_date
+         max(event_date) AS last_data_date,
+         -- ★ 这一批数是从哪儿来的 ——
+         --   表里写着来源，比从写入痕迹猜要准：
+         --   写入痕迹只能看出「是一次性写完的」，
+         --   而一次同步也可能碰上网络中断写了两批。
+         count(*) FILTER (WHERE data_source='SELLER_CENTRE_EXPORT')::int AS exported_rows,
+         count(*) FILTER (WHERE data_source='PLATFORM_API')::int AS api_rows
        FROM shopee_shop_bi_daily
        WHERE ($1::bigint IS NULL OR shop_id=$1)
          AND ($2::date IS NULL OR event_date >= $2::date)
@@ -35,6 +41,8 @@ class ShopeeShopBiRepository {
       writeSpanSeconds: Number(row.write_span_seconds || 0),
       latestWriteAt: row.latest_write_at || null,
       lastDataDate: row.last_data_date || null,
+      exportedRows: Number(row.exported_rows || 0),
+      apiRows: Number(row.api_rows || 0),
     };
   }
 
@@ -43,8 +51,9 @@ class ShopeeShopBiRepository {
       `INSERT INTO shopee_shop_bi_daily
        (shop_id, event_date, sales, orders, units_sold, product_clicks, product_views,
         unique_visitors, item_conversion_rate, order_conversion_rate, voucher_sales,
-        voucher_buyers, voucher_usage_rate, voucher_cir, voucher_cost, raw_json, synced_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16::jsonb,now())
+        voucher_buyers, voucher_usage_rate, voucher_cir, voucher_cost,
+        data_source, raw_json, synced_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,'PLATFORM_API',$16::jsonb,now())
        ON CONFLICT (shop_id, event_date) DO UPDATE SET
         sales=EXCLUDED.sales,
         orders=EXCLUDED.orders,
@@ -58,6 +67,7 @@ class ShopeeShopBiRepository {
         voucher_buyers=EXCLUDED.voucher_buyers,
         voucher_usage_rate=EXCLUDED.voucher_usage_rate,
         voucher_cir=EXCLUDED.voucher_cir,
+        data_source=EXCLUDED.data_source,
         voucher_cost=EXCLUDED.voucher_cost,
         raw_json=EXCLUDED.raw_json,
         synced_at=now()`,
@@ -66,7 +76,7 @@ class ShopeeShopBiRepository {
         detail.productClicks, detail.productViews, detail.uniqueVisitors,
         detail.itemConversionRate, detail.orderConversionRate, detail.voucherSales,
         detail.voucherBuyers, detail.voucherUsageRate, detail.voucherCir,
-        detail.voucherCost, JSON.stringify(detail.raw || {}),
+        detail.voucherCost, 'PLATFORM_API', JSON.stringify(detail.raw || {}),
       ],
     );
   }

@@ -65,13 +65,16 @@ for (const row of rows) {
 
 // ── 接口要按写入痕迹覆盖它 ──
 // 不能写死 —— 同一份报表，这家店同步、那家店导入。
+// ★ 来源是**表里写着**的 ——
+//   不用再一家一家问「你是不是一次写完的」，
+//   也不用拿正则去匹配文案的来源。
 assert(
-  router.includes('biImportByShop'),
-  'the endpoint must ask each shop separately',
+  router.includes('dataSource') && router.includes('SELLER_CENTRE_EXPORT'),
+  'the endpoint must read the source recorded with the figures',
 );
 assert(
-  router.includes("row.fetch = allImported ? 'import' : 'mixed'"),
-  'the endpoint must say when it was imported',
+  router.includes("row.fetch = 'mixed'") && router.includes("row.fetch = 'import'"),
+  'and it must say when the figures were imported',
 );
 assert(
   router.includes('shop.metricSources = sources'),

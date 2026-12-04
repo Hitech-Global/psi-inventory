@@ -574,6 +574,29 @@ ALTER TABLE shopee_shop_bi_daily
   ADD COLUMN IF NOT EXISTS potential_buyers BIGINT,
   ADD COLUMN IF NOT EXISTS repeat_purchase_rate NUMERIC(20,8);
 
+-- 这一行的数是从哪儿来的。
+--
+-- ★ 为什么要有这一列 ——
+--   访客、点击、转化率与销售额**平台取不到**
+--   （那个端点平台上不存在，答 error_not_found），
+--   它们只能从卖家中心导出的报表里带进来。
+--   ★ 而这张表早就有 —— 没有这一列的话，
+--   读的人分不清这一行是导入的还是同步来的，
+--   而这两者的覆盖面差得很远：
+--   导入的只到导入那天为止，同步的每天都有。
+ALTER TABLE shopee_shop_bi_daily
+  ADD COLUMN IF NOT EXISTS data_source TEXT NOT NULL DEFAULT 'UNKNOWN';
+
+-- ★ 已经写进去的那些行 ——
+--   2026-12-04 之前写进去的，全是从卖家中心导入的
+--   （平台的同步从来没成功过）。
+--   留成 UNKNOWN 只会让读的人以为「不知道」，
+--   而其实知道 —— 那就是导入的。
+UPDATE shopee_shop_bi_daily
+   SET data_source = 'SELLER_CENTRE_EXPORT'
+ WHERE data_source = 'UNKNOWN'
+   AND raw_json ? 'visitors';
+
 -- 口径进了键里，所以同一天的三个口径各占一行。
 ALTER TABLE shopee_shop_bi_daily
   DROP CONSTRAINT IF EXISTS shopee_shop_bi_daily_pkey;

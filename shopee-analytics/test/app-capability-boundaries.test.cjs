@@ -189,9 +189,13 @@ assert(
   !/Business Insights，来自 Brand Portal/.test(funnel),
   'the business insights figures must not be attributed to Brand Portal',
 );
+// ★ 访客这一组**没有**能提供它的应用 ——
+//   平台上那个端点压根不存在（error_not_found）。
+//   ★ 所以它只能标成卖家中心导出 ——
+//   标成来自某个应用，会把人引去授权一个拿不到数的应用。
 assert(
-  funnel.includes('Business Insights，来自后台的 Marketing 应用'),
-  'they must be attributed to the application that provides them',
+  funnel.includes('店铺访客数据（卖家中心的 Business Insights 店铺数据报表，导入）'),
+  'the visitors must be attributed to the seller centre export, which is the only way in',
 );
 
 // ── Brand Portal 那一块也不能说它拿得到访客 ──

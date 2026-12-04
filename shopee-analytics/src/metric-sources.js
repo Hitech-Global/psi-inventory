@@ -104,8 +104,22 @@ function biIsImported(facts = {}) {
     writeSpanSeconds = 0,
     latestWriteAt = null,
     lastDataDate = null,
+    // ★ 表里写着来源 ——
+    //   有它就用它，别去猜。
+    exportedRows = 0,
+    apiRows = 0,
   } = facts;
   if (!rowCount) return false;
+
+  // ★ 来源是明写的，就用它 ——
+  //   全是导进来的，那就是导进来的；
+  //   有接口来的，那就不算全是导入。
+  //   ★ 写入痕迹只能看出「是一次性写完的」，
+  //   而一次同步碰上网络中断也会写两批 ——
+  //   那种情况痕迹会误判，来源不会。
+  if (exportedRows > 0 || apiRows > 0) {
+    return apiRows === 0;
+  }
 
   // ★ 一次写入 —— 所有行在几秒内写完。
   if (distinctWrites <= 1 && writeSpanSeconds <= 60) return true;

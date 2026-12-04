@@ -187,11 +187,25 @@ const SOURCE_FETCH = {
 };
 
 const SOURCE_LABELS = {
-  visitor: '店铺访客数据（Business Insights，来自后台的 Marketing 应用）',
-  productViews: '店铺访客数据（Business Insights，来自后台的 Marketing 应用）',
-  productClicks: '店铺访客数据（Business Insights，来自后台的 Marketing 应用）',
-  ctr: '店铺访客数据（Business Insights，来自后台的 Marketing 应用）',
-  conversionRate: '店铺访客数据（Business Insights，来自后台的 Marketing 应用）',
+  // ★ 访客这一组是**卖家中心导出后导入**的 ——
+  //   平台没有取它的接口。
+  //   ★ 以前这里写的是「来自后台的 Marketing 应用」，
+  //   那是**错的**：
+  //   那个应用调不通（平台答 error_not_found ——
+  //   「没有这个接口」，不是「没权限」），
+  //   照着这句话去授权，授权了也拿不到数。
+  //   → 而 SOURCE_FETCH 里写的是 'import'，
+  //   两处自相矛盾，读者看到的是「既是导入的又来自应用」。
+  // ★ 「Business Insights」是卖家中心里那张表的真名 ——
+  //   读者在卖家中心里找得到它，所以留着。
+  //   ★ 去掉的只是「来自后台的 Marketing 应用」那半句 ——
+  //   平台没有这个接口，应用拿不到，
+  //   留着会让人去授权一个拿不到数的应用。
+  visitor: '店铺访客数据（卖家中心的 Business Insights 店铺数据报表，导入）',
+  productViews: '店铺访客数据（卖家中心的 Business Insights 店铺数据报表，导入）',
+  productClicks: '店铺访客数据（卖家中心的 Business Insights 店铺数据报表，导入）',
+  ctr: '店铺访客数据（卖家中心的 Business Insights 店铺数据报表，导入）',
+  conversionRate: '店铺访客数据（卖家中心的 Business Insights 店铺数据报表，导入）',
   adsExpense: '广告数据（Shopee 广告接口，按天）',
   adsImpressions: '广告数据（Shopee 广告接口，按天）',
   adsClicks: '广告数据（Shopee 广告接口，按天）',
@@ -216,8 +230,10 @@ const SOURCE_LABELS = {
   cancellationRate: '店铺健康（ERP 店铺表现接口）',
   lateShipmentRate: '店铺健康（ERP 店铺表现接口）',
   csatRate: '店铺健康（ERP 店铺表现接口）',
-  gmv: '销售额（店铺营业额报表，来自后台的 Marketing 应用）',
-  cancelledSales: '销售额（店铺营业额报表，来自后台的 Marketing 应用）',
+  // ★ 销售额跟访客在**同一个**端点里 ——
+  //   那个端点平台上不存在，所以销售额同样只能导入。
+  gmv: '销售额（卖家中心的 Business Insights 店铺数据报表，导入）',
+  cancelledSales: '销售额（卖家中心的 Business Insights 店铺数据报表，导入）',
   liveSessions: '直播表现（Livestream 类应用）',
   liveHours: '直播表现（Livestream 类应用）',
   liveViews: '直播表现（Livestream 类应用）',
@@ -231,10 +247,18 @@ const SOURCE_LABELS = {
  * different remedies, and the page says which is which.
  */
 const SOURCE_ACTIONS = {
-  '店铺访客数据（Business Insights，来自后台的 Marketing 应用）':
-    '在「平台接入」页点击「连接」，授权后台那个叫 Marketing 的应用（系统里的 STORE_OPS_BRAIN，Live 2041936）后，同步与回填会自动带出访客、点击与转化率。注意：后台那个 Affiliate Marketing（Live 2045585）是联盟类，拿不到这一项；Brand Portal 也拿不到，它是品牌维度的大盘。',
-  '销售额（店铺营业额报表，来自后台的 Marketing 应用）':
-    '在「平台接入」页点击「连接」，授权后台那个叫 Marketing 的应用（Live 2041936）后，同步与回填会自动带出销售额。',
+  // ★ 访客：平台**没有**取它的接口。
+  //   ★ 以前这里写的是「授权后台那个叫 Marketing 的应用后，同步会自动带出访客」——
+  //   那是**错的**，会把人引去授权一个拿不到数的应用
+  //   （实测：那个端点平台上不存在，答 error_not_found）。
+  '店铺访客数据（卖家中心的 Business Insights 店铺数据报表，导入）':
+    '平台没有取店铺访客的接口 —— 后台的 Marketing 应用（Live 2041936）调不通，'
+    + '平台答的是「没有这个接口」，不是「没权限」，所以授权了也拿不到。'
+    + '访客、点击与转化率只能从卖家中心导出「店铺数据（Shop Statistics）」报表后带进来：'
+    + '在「数据状态」页点「导入访客数据」，可以一次选好几份，文件会按文件名自动认店。',
+  '销售额（卖家中心的 Business Insights 店铺数据报表，导入）':
+    '销售额跟访客在**同一个**端点里，那个端点平台上不存在，所以它同样只能从卖家中心'
+    + '导出的店铺数据报表里带进来。',
   '退货数据（ERP 退货接口）':
     '在「店铺诊断」页点击「连接 ERP」完成授权后，同步与回填会自动带出退货数据。',
   '直播表现（Livestream 类应用）':

@@ -169,8 +169,8 @@ async function writeTrafficReport({ db, shopId, days, orderStatus = ORDER_STATUS
         sales_per_order, cancelled_orders, cancelled_sales,
         returned_orders, returned_sales, buyers, new_buyers,
         existing_buyers, potential_buyers, repeat_purchase_rate,
-        raw_json, synced_at)
-       VALUES ($1,$2,$3,$4,$5,NULL,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19::jsonb,now())
+        data_source, raw_json, synced_at)
+       VALUES ($1,$2,$3,$4,$5,NULL,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,'SELLER_CENTRE_EXPORT',$19::jsonb,now())
        ON CONFLICT (shop_id, event_date, order_status) DO UPDATE SET
         sales=COALESCE(EXCLUDED.sales, shopee_shop_bi_daily.sales),
         orders=COALESCE(EXCLUDED.orders, shopee_shop_bi_daily.orders),
