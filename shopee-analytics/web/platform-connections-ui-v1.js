@@ -15,6 +15,15 @@
 (() => {
   const API = '/api/shopee-analytics';
 
+  // ★ 后台 App List 的原样 —— 名字、类别、partner id。
+  //   接口带来的，**按后台的应用**作键。
+  //   ★ 跟 APPLICATION_DISPLAY_NAMES 不是一回事 ——
+  //   那份是按**系统的角色**写的。
+  //   ★ 两者混起来，就会把两个不同的应用显示成同一个名字。
+  let applicationNamesByBackend = {};
+  let applicationCategoriesByBackend = {};
+  let applicationPartnerIds = {};
+
   /**
  * The applications the shop holds beyond the shop side and the ERP.
  *
@@ -189,9 +198,9 @@ const TEXT = {
       empty: '暂无店铺',
       close: '关闭',
       platformName: 'Shopee',
-      neverAuthorized: 'partner id 待确认',
       registerRedirect: '要在 Shopee 开放平台登记回调地址',
-      neverAuthorizedNote: '这个应用还没有成功授权过 —— 多半是配置里填的是开放平台上的测试号（124xxxx），要换成正式号（204xxxx），partner key 也要换成对应的那个。',
+      neverAuthorizedNote: '每个应用名下面写着它在后台的 partner id —— 去后台的 App List 上核对这一个号。'
+        + '（正式号是 204xxxx；测试号 124xxxx 在正式环境不能用，partner key 也要跟着换。）',
       filterAll: '全部',
       filterPending: '只看未授权',
       connectionsCount: ({ count }) => `${count} 种连接`,
@@ -250,9 +259,9 @@ const TEXT = {
       empty: 'No shops',
       close: 'Close',
       platformName: 'Shopee',
-      neverAuthorized: 'partner id to confirm',
       registerRedirect: 'register this callback address in the Shopee console',
-      neverAuthorizedNote: 'This application has never been authorized — most likely the partner id on file is the test one (124xxxx) from the Shopee console rather than the live one (204xxxx). The partner key has to change with it.',
+      neverAuthorizedNote: 'Each application name carries the partner id it is on — check that one against the App List in the console. '
+        + '(The live ones are 204xxxx; the test ones, 124xxxx, do not work in production, and the partner key has to change with it.)',
       filterAll: 'All',
       filterPending: 'Not authorized yet',
       connectionsCount: ({ count }) => `${count} connections`,
@@ -627,19 +636,14 @@ const TEXT = {
       ? window.CountryNames.countryLabel(shop.countryCode, shop.countryName)
       : (shop.countryName || shop.countryCode || ''));
 
-    // ★ 有没有哪一种连接成功授权过。
-    //   Shopee 会按 partner_id 认应用 —— 有一个还没成功授权过的应用，
-    //   多半是它的 partner id 还只是测试号，或者还没在开放平台里开通。
-    //   读者点下去只会撞见 Shopee 的一句英文，所以这里先说一声。
-    const everAuthorized = new Set();
-    for (const entry of statuses || []) {
-      if (entry && entry.tokenPresent) everAuthorized.add(entry.role);
-    }
-    for (const row of connections || []) {
-      for (const key of ['erp', 'brandPortal', 'video', 'online']) {
-        if (row[key] && row[key].tokenPresent) everAuthorized.add(key);
-      }
-    }
+    // ★ 早先这里收集「有没有哪一种连接成功授权过」，
+    //   用来推断「partner id 还只是测试号」。
+    //   ★ 推断的依据不成立 ——
+    //   配的号本来就是正式号（204xxxx），
+    //   没授权只是因为**还没点「连接」**。
+    //   → 现在号直接显示在每个应用名下面，
+    //   读者拿着它去后台 App List 上核对，
+    //   那是能核对的事，不是猜。
 
     // ★ 一家店一块。
     //   以前这家店的七行平铺在表里，读者要自己看哪几行是一家的 ——
@@ -725,8 +729,7 @@ const TEXT = {
           <td class="apps-api-shop"></td>
           <td class="apps-app">${esc(applicationName(row.connection))}
             <small>${esc(row.connection.role)}</small>${
-              row.authorized ? '' : (everAuthorized.has(row.connection.role)
-                ? '' : `<small class="apps-app-warn">${esc(t('neverAuthorized'))}</small>`)
+              partnerIdMarkup(row.connection, row.authorized)
             }</td>
           <td class="apps-note">${esc(row.connection.category)}${row.detail ? `<span class="apps-note-detail">${row.detail}</span>` : ''}${
             row.authorized ? '' : `<span class="apps-note-detail apps-note-warn">${esc(t('registerRedirect'))} ${esc(redirectPathFor(row.connection))}</span>`
@@ -743,8 +746,14 @@ const TEXT = {
     //   在表格上说一次，而不是每行都写一遍。
     const note = document.querySelector('#platformAppsNote');
     if (note) {
+      // ★ 那个标记早先说的是「partner id 待确认」，
+      //   靠「有没有授权过」去推断「partner id 填错了」。
+      //   ★ 推断的依据不成立 ——
+      //   配的号本来就是正式号，没授权只是因为还没点「连接」。
+      //   → 现在号直接显示在应用名下面，
+      //   说明也改成实话：**去后台 App List 上核对这一个号**。
       const needsCheck = visible.some(group => group.rows.some(row =>
-        !row.authorized && !everAuthorized.has(row.connection.role)));
+        !row.authorized && applicationPartnerId(row.connection)));
       note.classList.toggle('hidden', !needsCheck);
       note.textContent = needsCheck ? t('neverAuthorizedNote') : '';
     }
@@ -818,11 +827,54 @@ const TEXT = {
    */
   function applicationName(connection) {
     const backend = connection && connection.backend;
-    const fromBackend = backend && APPLICATION_DISPLAY_NAMES[backend];
+    // ★ 名字从接口来 ——
+    //   接口那份是**按后台的应用**给的（BACKEND_APPLICATIONS 的键）。
+    //   ★ 不能用 APPLICATION_DISPLAY_NAMES ——
+    //   那份是按**系统的角色**写的：
+    //   系统的 MARKETING 角色对应后台的 Affiliate Marketing，
+    //   而 STORE_OPS_BRAIN 角色对应后台的 Marketing。
+    //   ★ 拿错就变成两个「Affiliate Marketing」——
+    //   而它们在后台里是两个不同的应用。
+    const fromBackend = backend && applicationNamesByBackend[backend];
     if (locale() === 'en') {
       return (fromBackend && connection.nameEn) || connection.nameEn || connection.name;
     }
     return fromBackend || connection.name;
+  }
+
+  /**
+   * 这个应用在后台的 partner id 是多少。
+   *
+   * ★ 早先这里写的是「partner id 待确认」——
+   *   那是靠「有没有授权过」去推断「partner id 填错了」。
+   *   ★ 推断的依据不成立：
+   *   配的号本来就是正式号（204xxxx），
+   *   没授权只是因为**还没点「连接」**。
+   *   ★ 而且那个标记出现在**每一行** ——
+   *   包括那些压根还没授权的。
+   *   → 现在直接把号显示出来：
+   *   读者拿着它去后台 App List 上一眼能对上。
+   */
+  function applicationPartnerId(connection) {
+    const backend = connection && connection.backend;
+    const ids = backend && applicationPartnerIds[backend];
+    return ids ? ids.live : null;
+  }
+
+  /**
+   * 应用名下面那行小字：它在后台的 partner id。
+   *
+   * ★ 显示号而不是「待确认」——
+   *   「待确认」是猜的，而号是可以核对的：
+   *   拿着它去后台 App List 上一眼能对上。
+   * ★ 授权了的不用再显示 ——
+   *   授权过了就说明这个号是对的。
+   */
+  function partnerIdMarkup(connection, authorized) {
+    if (authorized) return '';
+    const partnerId = applicationPartnerId(connection);
+    if (!partnerId) return '';
+    return `<small>partner id ${esc(partnerId)}</small>`;
   }
 
   function formatDay(value) {
@@ -857,7 +909,13 @@ const TEXT = {
       //   后台改了名这里就跟着变。
       const named = connections.find(row => row && row.applicationNames);
       if (named) {
-        APPLICATION_DISPLAY_NAMES = { ...APPLICATION_DISPLAY_NAMES, ...named.applicationNames };
+        // ★ 按**后台的应用**作键 ——
+        //   这跟 APPLICATION_DISPLAY_NAMES（按系统角色）不是一回事。
+        applicationNamesByBackend = { ...applicationNamesByBackend, ...named.applicationNames };
+        applicationCategoriesByBackend = {
+          ...applicationCategoriesByBackend, ...(named.applicationCategories || {}),
+        };
+        applicationPartnerIds = { ...applicationPartnerIds, ...(named.applicationPartnerIds || {}) };
       }
     } catch (error) {
       connections = [];

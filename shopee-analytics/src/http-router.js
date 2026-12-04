@@ -317,6 +317,24 @@ function createShopeeAnalyticsRouter({
 }) {
   const router = express.Router();
   const skillJobManager = new SkillJobManager();
+  // ★ 后台 App List 的原样 ——
+  //   名字、类别、partner id 都在这儿算一次。
+  //   ★ **按后台的应用**给，不是按系统的角色 ——
+  //   系统里的 MARKETING 角色对应后台的 Affiliate Marketing，
+  //   STORE_OPS_BRAIN 角色对应后台的 Marketing。
+  const APPLICATION_CATALOGUE_NAMES = Object.fromEntries(
+    Object.entries(BACKEND_APPLICATIONS).map(([backend, application]) => [backend, application.backendName]),
+  );
+  const APPLICATION_CATALOGUE_CATEGORIES = Object.fromEntries(
+    Object.entries(BACKEND_APPLICATIONS).map(([backend, application]) => [backend, application.appCategory]),
+  );
+  const APPLICATION_CATALOGUE_PARTNER_IDS = Object.fromEntries(
+    Object.entries(BACKEND_APPLICATIONS).map(([backend, application]) => [backend, {
+      live: application.livePartnerId,
+      test: application.testPartnerId,
+    }]),
+  );
+
   // ★ 兜底 ——
   //   没显式传就从 queryRepository 拿。
   //   ★ 不兜底的话，访客数据的导入在生产上就是 500 ——
@@ -469,6 +487,17 @@ function createShopeeAnalyticsRouter({
           displayName: shop.displayName,
           countryName: shop.countryName,
           brandName: shop.brandName,
+          // ★ 应用的名字与 partner id ——
+          //   从权威源（后台 App List 的原样）来，
+          //   页面不用自己再写一遍。
+          //   ★ 名字**按后台的应用**给，不是按系统的角色 ——
+          //   系统里的 MARKETING 角色用的是后台的 Affiliate Marketing，
+          //   而 STORE_OPS_BRAIN 角色用的是后台的 Marketing。
+          //   ★ 早先这里没带，页面只能退回自己那份按角色写的，
+          //   于是两个角色都显示成了「Affiliate Marketing」。
+          applicationNames: APPLICATION_CATALOGUE_NAMES,
+          applicationCategories: APPLICATION_CATALOGUE_CATEGORIES,
+          applicationPartnerIds: APPLICATION_CATALOGUE_PARTNER_IDS,
           // Two shops can be registered from the same store under different
           // names, and the name they were registered under is often the only
           // thing that tells them apart.

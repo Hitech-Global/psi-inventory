@@ -46,6 +46,15 @@ const test = () => {
   //   页面上那份是兜底，接口回来就换掉它。
   // ★ 那份没被用过的清单（SHOPEE_APPS）已经删了 ——
   //   它里面 ORDER_ANALYSIS 还写着「订单分析」，那是旧称。
+  // ★ 应用名与 partner id —— 按后台的应用作键。
+  //   ★ 名字现在从接口来（applicationNamesByBackend），
+  //   这一份是接口还没回来时的兜底。
+  const catalogueStart = source.indexOf('let applicationNamesByBackend = {};');
+  // ★ 只取那三行声明 ——
+  //   再往下就是 SHOPEE_CONNECTIONS，那一段另有加载。
+  const catalogueEnd = source.indexOf('\n', source.indexOf('let applicationPartnerIds', catalogueStart));
+  assert(catalogueStart > 0 && catalogueEnd > catalogueStart, 'the catalogue the names come from is gone');
+  const catalogueConst = source.slice(catalogueStart, catalogueEnd + 1);
   const namesStart = source.indexOf('let APPLICATION_DISPLAY_NAMES = {');
   const namesEnd = source.indexOf('const TEXT = {', namesStart);
   assert(namesStart > 0 && namesEnd > namesStart, 'the application names are gone');
@@ -81,6 +90,7 @@ const test = () => {
   };
   sandbox.window.document = sandbox.document;
   vm.createContext(sandbox);
+  vm.runInContext(catalogueConst, sandbox);
   vm.runInContext(textConst, sandbox);
   vm.runInContext(connConst, sandbox);
   vm.runInContext(namesConst, sandbox);
