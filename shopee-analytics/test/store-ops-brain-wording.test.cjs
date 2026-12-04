@@ -33,7 +33,15 @@ const backend = require('../src/backend-applications');
 
 // ── 角色中文名 ──
 assert(backend.ROLE_LABELS, 'the roles must have names a reader can act on');
-assert.strictEqual(backend.ROLE_LABELS.STORE_OPS_BRAIN, '运营大脑（后台现在叫 Marketing）');
+// ★ 不再用旧名「运营大脑」——
+//   后台 2026-12-03 已经改叫 Marketing 了，
+//   页面再写旧名，读者会以为自己看错了。
+assert.notStrictEqual(
+  backend.ROLE_LABELS.STORE_OPS_BRAIN.includes('运营大脑'),
+  true,
+  'the old name must not be on the page',
+);
+assert.strictEqual(backend.ROLE_LABELS.STORE_OPS_BRAIN, '营销类应用');
 assert(backend.ROLE_LABELS.ERP);
 assert(backend.ROLE_LABELS.BRAND_PORTAL);
 assert(backend.ROLE_LABELS.MARKETING);
@@ -51,6 +59,12 @@ assert(ui.includes('function roleLabelOf(connection)'), 'and use them');
 //   中文名说清它是什么，
 //   系统角色名说清是哪一条（排查时日志与令牌表里都是它）。
 assert(ui.includes('${label} · ${role}'), 'both the name and the role must be shown');
+// ★ 悬停提示 ——
+//   「STORE_OPS_BRAIN 是啥」那个问题，
+//   答案挂在悬停上，不占地方。
+assert(ui.includes('function roleTitleOf(connection)'), 'the role must explain itself on hover');
+assert(ui.includes('title="${esc(roleTitleOf(row.connection))}"'), 'and the title must be there');
+assert(ui.includes('Shopee 后台里没有它'), 'and it must say the console has no such name');
 
 // ── 回调地址给完整的一串 ──
 assert(ui.includes('function redirectUrlFor(connection)'), 'the full address must be built');

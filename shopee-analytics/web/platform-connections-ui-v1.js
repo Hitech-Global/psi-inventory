@@ -807,7 +807,7 @@ const TEXT = {
           <td class="apps-timezone"></td>
           <td class="apps-api-shop"></td>
           <td class="apps-app"><span class="apps-app-name">${esc(applicationName(row.connection))}</span>
-            <small>${esc(roleLabelOf(row.connection))}</small>${
+            <small title="${esc(roleTitleOf(row.connection))}">${esc(roleLabelOf(row.connection))}</small>${
               partnerIdMarkup(row.connection)
             }${
               applicationCategoryMarkup(row.connection)
@@ -931,14 +931,41 @@ const TEXT = {
    * 这个角色在界面上叫什么。
    *
    * ★ 两个都给出 ——
-   *   中文名说清它是什么（运营大脑），
+   *   中文名说清它是什么（营销类应用），
    *   系统角色名说清是哪一条（排查时日志与令牌表里都是它）。
+   *   ★ 中文名**不写「运营大脑」** ——
+   *     后台 2026-12-03 已经改叫 Marketing 了，
+   *     页面再写旧名，读者会以为自己看错了。
    */
   function roleLabelOf(connection) {
     const role = connection && connection.role;
     if (!role) return '';
     const label = roleLabels[role];
     return label ? `${label} · ${role}` : role;
+  }
+
+  /**
+   * 角色名的悬停提示。
+   *
+   * ★ 页面上不写长句子 ——
+   *   那八行下面已经有很多字了。
+   *   ★ 但读者看到「STORE_OPS_BRAIN」会问那是什么 ——
+   *   所以把答案挂在悬停上：
+   *   要问的时候鼠标停一下就有，
+   *   不用问人的时候不占地方。
+   */
+  function roleTitleOf(connection) {
+    const role = connection && connection.role;
+    if (!role) return '';
+    const label = roleLabels[role];
+    const application = connection && connection.backend
+      ? applicationNamesByBackend[connection.backend]
+      : null;
+    const parts = [];
+    if (label) parts.push(label);
+    if (application) parts.push(`后台那个应用叫「${application}」`);
+    parts.push('这一行是系统内部的标识，Shopee 后台里没有它 —— 排查时要用');
+    return parts.join(' · ');
   }
 
   /**

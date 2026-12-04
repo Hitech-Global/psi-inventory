@@ -196,14 +196,20 @@ const APPLICATION_LIMITS = Object.freeze({
  * ★ STORE_OPS_BRAIN 特别提一句 ——
  *   它在后台 2026-12-03 从「运营大脑」改成了 Marketing，
  *   而系统里的角色名没跟着改。
- *   所以中文名用「运营大脑」，
- *   括号里说明后台现在叫它什么。
+ *   ★ 所以中文名不用旧名 ——
+ *     后台已经改叫 Marketing 了，
+ *     页面再写「运营大脑」，读者会以为自己看错了。
+ *   中文名说的跟 App Category 对得上：「营销类应用」。
  */
 const ROLE_LABELS = Object.freeze({
   ERP: 'ERP 应用',
   BRAND_PORTAL: '品牌主体',
   MARKETING: '联盟营销',
-  STORE_OPS_BRAIN: '运营大脑（后台现在叫 Marketing）',
+  // ★ 不再叫「运营大脑」——
+  //   后台 2026-12-03 已经把它改叫 Marketing 了，
+  //   页面再写旧名，读者会以为自己看错了。
+  //   这里说的跟 App Category 对得上。
+  STORE_OPS_BRAIN: '营销类应用',
   ADS: '广告应用',
   VIDEO: '视频应用',
   ONLINE: '直播应用',
