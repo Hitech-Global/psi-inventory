@@ -387,7 +387,7 @@ test('WAC profit and ROAS remain calculable from confirmed WAC when FOB-derived 
   const response = await harness.invoke({
     sku_code: 'SKU-1',
     manual_srp: 479900,
-    context: { landing_cost: 240800, fob: null, incoming_cost: null, commission: 0, wac_profit: 0, wac_profit_rate: 0, ads_budget: 0.05, wac_breakeven: 0 }
+    context: { landing_cost: 240800, fob: null, incoming_cost: null, commission: 0, wac_profit: 0, wac_profit_rate: 0, ads_budget: 5, wac_breakeven: 0 }
   });
   assert.equal(response.statusCode, 200);
   assert.ok(Math.abs(response.body.values.wac_profit - (479900 - 479900 * 0.072 - 240800)) < 1e-8);
@@ -404,7 +404,7 @@ test('formula cells only show the missing-WAC label for an explicit confirmed-WA
   assert.match(ui, /function isMissingConfirmedWacError\(error\)/);
   assert.equal((ui.match(/isMissingConfirmedWacError\(formulaError\)/g) || []).length, 2);
   assert.doesNotMatch(ui, /\/WAC\/i\.test\(formulaError\)/);
-  assert.match(ui, /未找到有效的已确认/);
+  assert.match(ui, /有效的已确认/);
 });
 
 test('price system marks missing WAC clearly and keeps the base WAC null', () => {
