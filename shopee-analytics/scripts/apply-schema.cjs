@@ -11,6 +11,7 @@ const SCHEMA_FILES = [
   'schema-product-ads-overview.sql',
   'schema-product-ad-source-metrics.sql',
   'schema-brand-portal-principal.sql',
+  'schema-traffic-import-history.sql',
 ];
 
 /**

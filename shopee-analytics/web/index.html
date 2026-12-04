@@ -859,6 +859,38 @@
             </tbody>
           </table>
         </div>
+
+        <!-- 访客数据的导入历史 ——
+             数一旦看着不对，第一个要问的是「是哪一次导入把它放进去的」。
+             这一块答的就是那个。 -->
+        <div class="panel-head">
+          <div>
+            <h2>访客数据导入历史</h2>
+            <p>访客数据只能从卖家中心的导���进来 —— 平台��接口取不到。这里记着每一次导入：哪个文件、哪一家店、盖掉了多少天。</p>
+          </div>
+          <div class="panel-head-actions">
+            <button id="refreshTrafficImportHistoryBtn" class="ghost" type="button">刷新</button>
+          </div>
+        </div>
+        <div class="table-wrap status-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>时间</th>
+                <th>店铺</th>
+                <th>文件</th>
+                <th>认店方式</th>
+                <th>覆盖区间</th>
+                <th>天数</th>
+                <th>覆盖 / 新增</th>
+                <th>导入人</th>
+              </tr>
+            </thead>
+            <tbody id="trafficImportHistoryRows">
+              <tr><td colspan="8" class="empty">还没有导入记录。</td></tr>
+            </tbody>
+          </table>
+        </div>
       </section>
 
       <section id="systemStatus" class="status-panel hidden">

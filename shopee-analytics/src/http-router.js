@@ -19,6 +19,7 @@ const {
   readTrafficReport,
 } = require('./shop-traffic-import');
 const { identifyShopFromFileName } = require('./shop-name-identification');
+const { recordImport, readImportHistory } = require('./shop-traffic-import');
 const {
   BACKEND_APPLICATIONS,
   ROLE_TO_BACKEND,
@@ -2674,6 +2675,27 @@ function createShopeeAnalyticsRouter({
    *   所以先预览，把「哪几天会变、哪几天是新的」摆出来，
    *   他确认了才写。
    */
+  /**
+   * 访客数据的导入历史。
+   *
+   * ★ 数一旦看着不对，第一个要问的是
+   *   「是哪一次导入把它放进去的」——
+   *   这一条答的就是那个。
+   */
+  router.get('/shop-traffic/imports', async (req, res, next) => {
+    try {
+      const shopId = req.query.shop_id === undefined || req.query.shop_id === ''
+        ? null
+        : positiveInt(req.query.shop_id, 'shop_id');
+      if (shopId) assertShopAccess(req, shopId);
+      const limit = req.query.limit === undefined ? 40 : positiveInt(req.query.limit, 'limit');
+      const entries = await readImportHistory({ pool, shopId, limit });
+      res.json({ ok: true, entries });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   router.post('/shop-traffic/import', express.raw({
     type: [
       'text/csv',
@@ -2760,6 +2782,39 @@ function createShopeeAnalyticsRouter({
       const written = await writeTrafficReport({
         pool, shopId: targetShopId, days: preview.days,
       });
+
+      // ★ 记一笔 ——
+      //   数一旦看着不对，第一个要问的是
+      //   「是哪一次导入把它放进去的」。
+      //   这一笔记下了是哪个文件、这家店是按文件名认的还是人手动选的、
+      //   盖掉了多少天 —— 那正是他确认之前看到的东西。
+      let historyEntry = null;
+      try {
+        historyEntry = await recordImport({
+          pool,
+          entry: {
+            shopId: targetShopId,
+            filename,
+            sourceShopName: preview.username || null,
+            recognisedByFilename: Boolean(identified),
+            recognitionConfidence: identified ? identified.confidence : null,
+            firstDate: preview.firstDate,
+            lastDate: preview.lastDate,
+            dayCount: preview.dayCount,
+            overwrittenDays: (preview.willOverwrite || []).length,
+            addedDays: (preview.willAdd || []).length,
+            // ★ 谁导的 ——
+            //   数看着不对的时候，得知道是谁导的。
+            importedBy: req.auth?.user?.name || req.auth?.user?.email || null,
+          },
+        });
+      } catch (error) {
+        // ★ 记历史失败**不能**让导入失败 ——
+        //   数已经写进去了，为一个记不下来的记录把它说成失败，
+        //   他会以为没导，再导一遍 —— 那就盖了两次。
+        console.error('traffic import history could not be written:', error.message);
+      }
+
       res.json({
         ok: true,
         persisted: true,
@@ -2769,6 +2824,7 @@ function createShopeeAnalyticsRouter({
         firstDate: preview.firstDate,
         lastDate: preview.lastDate,
         willOverwrite: preview.willOverwrite,
+        historyEntry,
       });
     } catch (error) {
       next(error);

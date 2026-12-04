@@ -224,6 +224,60 @@
     });
   }
 
+
+  /**
+   * 读导入历史。
+   *
+   * ★ 数一旦看着不对，第一个要问的是
+   *   「是哪一次导入把它放进去的」——
+   *   这一块答的就是那个。
+   */
+  async function loadImportHistory() {
+    const rows = document.querySelector('#trafficImportHistoryRows');
+    if (!rows) return;
+    try {
+      const response = await fetch('/api/shopee-analytics/shop-traffic/imports?limit=40', {
+        headers: { accept: 'application/json' },
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.message || `HTTP ${response.status}`);
+      renderImportHistory(payload.entries || []);
+    } catch (error) {
+      rows.innerHTML = `<tr><td colspan="8" class="empty">读不到导入历史：${escapeHtml(error.message)}</td></tr>`;
+    }
+  }
+
+  function renderImportHistory(entries) {
+    const rows = document.querySelector('#trafficImportHistoryRows');
+    if (!rows) return;
+    if (!entries.length) {
+      rows.innerHTML = '<tr><td colspan="8" class="empty">还没有导入记录。</td></tr>';
+      return;
+    }
+    rows.innerHTML = entries.map(entry => {
+      // ★ 认店方式要说清 ——
+      //   「按文件名认的」跟「人手动选的」不是一回事：
+      //   认错了的那种，他回头查时得看得出来。
+      const how = entry.recognisedByFilename
+        ? `按文件名认的<span class="apps-note-detail">（像 ${Math.round(Number(entry.recognitionConfidence || 0) * 100)}%）</span>`
+        : '手动选的';
+      const when = entry.createdAt ? String(entry.createdAt).slice(0, 16).replace('T', ' ') : '—';
+      const cover = entry.overwrittenDays
+        ? `盖掉 ${num(entry.overwrittenDays)} 天`
+        : `新增 ${num(entry.addedDays)} 天`;
+      return `<tr>
+        <td>${escapeHtml(when)}</td>
+        <td>${escapeHtml(entry.shopName || entry.shopId)}</td>
+        <td>${escapeHtml(entry.filename || '')}</td>
+        <td>${how}</td>
+        <td>${escapeHtml(entry.firstDate || '?')} → ${escapeHtml(entry.lastDate || '?')}</td>
+        <td>${num(entry.dayCount)}</td>
+        <td>${escapeHtml(cover)}</td>
+        <td>${escapeHtml(entry.importedBy || '—')}</td>
+      </tr>`;
+    }).join('');
+  }
+
   /**
    * 确认导入 —— 每一份各写各的。
    */
@@ -260,8 +314,10 @@
     importButton.disabled = true;
     previewHost.innerHTML = '已导入。再导一批请重新选文件。';
     previewHost.classList.add('empty-inline');
-    // ★ 数据变了，页面上那些数也得跟着变。
-    if (typeof window.loadCurrentView === 'function') window.loadCurrentView();
+    // ★ 数据变了，页面上那些数也得跟着变 ——
+    //   不然他导完了还要自己刷新才知道有没有进去。
+    if (typeof window.loadCurrentView === 'function') await window.loadCurrentView();
+    await loadImportHistory();
   }
 
   previewButton.addEventListener('click', () => runPreview());
@@ -299,6 +355,19 @@
   }
 
   fileInput.addEventListener('change', () => runPreview());
+
+  // ★ 历史 ——
+  document.querySelector('#refreshTrafficImportHistoryBtn')
+    ?.addEventListener('click', () => loadImportHistory());
+  // ★ 页面一进来就读一次 ——
+  if (document.querySelector('#trafficImportHistoryRows')) loadImportHistory();
+  // ★ 切到「数据状态」页时也读一次 ——
+  //   那张表在那一页里，
+  //   页面一进来的时候它还藏着，读到的也是旧的。
+  //   这里挂一个钩子，切过去时再读。
+  window.addEventListener('shopee:view-changed', event => {
+    if (event.detail && event.detail.view === 'status') loadImportHistory();
+  });
 
   // ★ 换了店，之前读的那些就不作数了 ——
   //   那是给另一家店的数（或者是按别的店名认出来的）。

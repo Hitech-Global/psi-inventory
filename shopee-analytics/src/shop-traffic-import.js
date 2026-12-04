@@ -265,8 +265,95 @@ async function previewTrafficReport({ pool, shopId, buffer, fileName }) {
   };
 }
 
+
+/**
+ * 记一笔：这次导入做了什么。
+ *
+ * ★ 为什么要有这张表 ——
+ *   `shopee_shop_bi_daily.synced_at` 说得出「这行最后一次是什么时候写的」，
+ *   但说不出**它是从哪个文件来的**，
+ *   也说不出**这家店是按文件名认的，还是人手动选的**。
+ *   ★ 而数一旦看着不对，第一个要问的就是
+ *   「是哪一次导入把它放进去的」——
+ *   这就是这张表答的。
+ *
+ * ★ 记的是读出来的数，不是文件本身 ——
+ *   文件不进库。
+ */
+async function recordImport({ pool, entry }) {
+  const result = await pool.query(
+    `INSERT INTO shopee_traffic_import_history
+     (shop_id, filename, source_shop_name, recognised_by_filename,
+      recognition_confidence, period_start, period_end, day_count,
+      overwritten_days, added_days, imported_by)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+     RETURNING id, created_at`,
+    [
+      entry.shopId,
+      String(entry.filename || 'shop-stats.xlsx'),
+      entry.sourceShopName || null,
+      Boolean(entry.recognisedByFilename),
+      entry.recognitionConfidence ?? null,
+      entry.firstDate || null,
+      entry.lastDate || null,
+      Number(entry.dayCount || 0),
+      Number(entry.overwrittenDays || 0),
+      Number(entry.addedDays || 0),
+      entry.importedBy || null,
+    ],
+  );
+  const row = result.rows[0] || null;
+  return row ? { id: row.id, createdAt: row.created_at } : null;
+}
+
+/**
+ * 导入历史 —— 谁在什么时候导了什么。
+ *
+ * @param {object} options
+ * @param {number|null} options.shopId 只看某一家（不给就是全部）
+ * @param {number} options.limit 最多几条
+ */
+async function readImportHistory({ pool, shopId = null, limit = 40 }) {
+  const capped = Math.max(1, Math.min(Number(limit) || 40, 200));
+  const result = await pool.query(
+    `SELECT h.id, h.shop_id, h.filename, h.source_shop_name,
+            h.recognised_by_filename, h.recognition_confidence,
+            h.period_start, h.period_end, h.day_count,
+            h.overwritten_days, h.added_days, h.imported_by, h.created_at,
+            p.display_name, p.country_code, p.brand_name
+     FROM shopee_traffic_import_history h
+     LEFT JOIN shopee_shop_profiles p ON p.shop_id = h.shop_id
+     WHERE ($1::bigint IS NULL OR h.shop_id = $1)
+     ORDER BY h.created_at DESC, h.id DESC
+     LIMIT $2`,
+    [shopId, capped],
+  );
+  return result.rows.map(row => ({
+    id: Number(row.id),
+    shopId: Number(row.shop_id),
+    shopName: row.display_name || String(row.shop_id),
+    countryCode: row.country_code || null,
+    brandName: row.brand_name || null,
+    filename: row.filename,
+    sourceShopName: row.source_shop_name || null,
+    recognisedByFilename: Boolean(row.recognised_by_filename),
+    recognitionConfidence: row.recognition_confidence === null
+      ? null
+      : Number(row.recognition_confidence),
+    firstDate: row.period_start ? String(row.period_start).slice(0, 10) : null,
+    lastDate: row.period_end ? String(row.period_end).slice(0, 10) : null,
+    dayCount: Number(row.day_count || 0),
+    overwrittenDays: Number(row.overwritten_days || 0),
+    addedDays: Number(row.added_days || 0),
+    importedBy: row.imported_by || null,
+    createdAt: row.created_at,
+  }));
+}
+
 module.exports = {
   ORDER_STATUS_FOR_SALES,
+  recordImport,
+  readImportHistory,
   readTrafficReport,
   existingCoverage,
   writeTrafficReport,

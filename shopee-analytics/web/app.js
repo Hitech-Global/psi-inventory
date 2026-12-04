@@ -304,6 +304,10 @@ function switchView(view) {
   $(`#view-${view}`).classList.remove('hidden');
   updateSingleShopPrompts();
   loadCurrentView();
+  // ★ 告诉别的模块「切页了」——
+  //   有些表是按页读的（访客数据的导入历史就在数据状态页里），
+  //   它们自己决定要不要跟着读一次。
+  window.dispatchEvent(new CustomEvent('shopee:view-changed', { detail: { view } }));
 }
 
 function updateSingleShopPrompts() {
