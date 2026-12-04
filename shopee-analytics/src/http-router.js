@@ -355,6 +355,26 @@ function createShopeeAnalyticsRouter({
     Object.keys(BACKEND_APPLICATIONS).map(backend => [backend, applicationDataAvailability(backend)]),
   );
 
+  // ★ 回调**域名** —— 开放平台里那个框要的就是这个。
+  //   ★ 从**配置**里取，不是从「他正在访问的地址」取 ——
+  //     他可能通过 IP 或别名访问，
+  //     那时候照着显示的填，后台登记的跟实际发出去的就不一致了。
+  //   ★ 而这里算出来的，跟我们真正发给 Shopee 的 redirect_uri
+  //     是同一个来源 —— 所以它们必然一致。
+  const APPLICATION_CATALOGUE_CALLBACK_DOMAIN = (() => {
+    const result = {};
+    for (const [backend, role] of Object.entries(BACKEND_TO_ROLE)) {
+      try {
+        const url = new URL(resolveAppRedirectUrl(role));
+        result[backend] = url.origin;
+      } catch {
+        // ★ 没有配就说明这个角色还没准备好 ——
+        //   那就不显示，别拿一个猜的地址让人去填。
+      }
+    }
+    return result;
+  })();
+
   const APPLICATION_CATALOGUE_UNAVAILABLE = (() => {
     const result = {};
     for (const [backend, role] of Object.entries(BACKEND_TO_ROLE)) {
@@ -556,6 +576,9 @@ function createShopeeAnalyticsRouter({
           //   'platform_unavailable' 平台上实测取不到
           //   'not_integrated' 端点在，我们还没接
           applicationAvailability: APPLICATION_CATALOGUE_AVAILABILITY,
+          // ★ 回调域名 ——
+          //   从配置里算出来的，跟真正发给平台的那一串同一个来源。
+          callbackDomains: APPLICATION_CATALOGUE_CALLBACK_DOMAIN,
           // ★ 角色在界面上的中文名 ——
           //   系统里的角色名是英文缩写，
           //   读者看到一串缩写既不知道那是什么，

@@ -36,6 +36,12 @@
   //   系统里的角色名是英文缩写（STORE_OPS_BRAIN），
   //   读者看到一串缩写不知道那是什么。
   let roleLabels = {};
+  // ★ 回调域名 ——
+  //   **从后端的配置里来**，
+  //   不是从「他正在访问的地址」来 ——
+  //   他可能通过 IP 或别名访问，
+  //   照着显示的填就跟后台登记的对不上了。
+  let callbackDomains = {};
 
   /**
  * The applications the shop holds beyond the shop side and the ERP.
@@ -181,6 +187,18 @@ function redirectPathFor(connection) {
  *   → 域���对了，路径自然就对得上。
  */
 function redirectDomain() {
+  // ★ 从配置里来的那一份 ——
+  //   它跟真正发给 Shopee 的 redirect_uri 同一个来源，
+  //   所以域名必然一致。
+  //   ★ 拿不到就退回他正在看的地址 ——
+  //     总比什么都不给强。
+  const known = Object.values(callbackDomains || {});
+  if (known.length) {
+    // ★ 八个应用一般是同一个域名 ——
+    //   不一样的话就不在这里给一个笼统的了。
+    const first = known[0];
+    if (known.every(value => value === first)) return first;
+  }
   const origin = typeof location !== 'undefined' && location.origin
     ? String(location.origin).replace(/\/$/, '')
     : '';
@@ -1181,6 +1199,7 @@ const TEXT = {
         applicationUnavailable = { ...applicationUnavailable, ...(named.applicationUnavailable || {}) };
         applicationAvailability = { ...applicationAvailability, ...(named.applicationAvailability || {}) };
         roleLabels = { ...roleLabels, ...(named.roleLabels || {}) };
+        callbackDomains = { ...callbackDomains, ...(named.callbackDomains || {}) };
       }
     } catch (error) {
       connections = [];

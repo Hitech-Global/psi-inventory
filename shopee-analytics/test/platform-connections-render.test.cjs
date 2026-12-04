@@ -55,7 +55,7 @@ const test = () => {
   // ★ 变量有好几个 ——
   //   要取到**最后**一个声明的结尾，
   //   不然会漏掉后面声明的那个。
-  const catalogueEnd = source.indexOf('\n', source.lastIndexOf('let roleLabels'));
+  const catalogueEnd = source.indexOf('\n', source.lastIndexOf('let callbackDomains'));
   assert(catalogueStart > 0 && catalogueEnd > catalogueStart, 'the catalogue the names come from is gone');
   const catalogueConst = source.slice(catalogueStart, catalogueEnd + 1);
   const namesStart = source.indexOf('let APPLICATION_DISPLAY_NAMES = {');

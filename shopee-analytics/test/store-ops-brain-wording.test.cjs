@@ -74,7 +74,12 @@ assert(ui.includes('Shopee 后台里没有它'), 'and it must say the console ha
 //   ★ 这是一次真实的填错 ——
 //     照着「域名 + 路径」去填，平台不认。
 assert(ui.includes('function redirectDomain()'), 'the domain must be built');
-assert(ui.includes('location.origin'), 'from where the reader is looking');
+// ★ 从**配置**里来，不是从「他正在访问的地址」来 ——
+//   他可能通过 IP 或别名访问，
+//   照着显示的填就跟后台登记的对不上了。
+assert(ui.includes('callbackDomains'), 'the domain comes with the endpoint');
+assert(router.includes('resolveAppRedirectUrl'), 'and it is worked out from the configuration');
+assert(router.includes('callbackDomains: APPLICATION_CATALOGUE_CALLBACK_DOMAIN'), 'and handed on');
 // ★ 页面上不能出现带路径的那一串 ——
 assert(
   !ui.includes('redirectUrlFor'),
