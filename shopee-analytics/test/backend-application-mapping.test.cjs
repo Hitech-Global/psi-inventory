@@ -94,15 +94,22 @@ assert(
 
 // ── 页面上显示的名字要照后台写 ──
 assert(
-  connections.includes("role: 'STORE_OPS_BRAIN', name: 'Marketing'"),
+  connections.includes("role: 'STORE_OPS_BRAIN', backend: 'MARKETING', name: 'Marketing'"),
   'the connections panel must call the marketing application what the backend calls it',
 );
 assert(
-  connections.includes("role: 'MARKETING', name: 'Affiliate Marketing'"),
+  connections.includes("role: 'MARKETING', backend: 'AFFILIATE', name: 'Affiliate Marketing'"),
   'the connections panel must call the affiliate application what the backend calls it',
 );
+// ★ 注释里可以提它（说明为什么改），
+//   代码里不行 ——
+//   那才是会被显示出来的东西。
+const connectionsCode = connections
+  .split('\n')
+  .filter(line => !/^\s*(\/\/|\*|\/\*)/.test(line))
+  .join('\n');
 assert(
-  !connections.includes('运营大脑'),
+  !connectionsCode.includes('运营大脑'),
   'the old name must go — there is no such application in the backend',
 );
 assert(

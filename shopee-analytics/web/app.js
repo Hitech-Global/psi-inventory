@@ -381,6 +381,11 @@ function renderPortfolio(data) {
   const totals = data.totals || {};
   const dimensions = data.dimensions || {};
   const shops = data.shops || [];
+  // ★ 后台的应用名到了 —— 用它换掉兜底的那份。
+  const portfolioFirst = shops[0] || null;
+  if (portfolioFirst) {
+    applyApplicationNames(portfolioFirst.applicationNames, portfolioFirst.applicationCategories);
+  }
   const comparison = data.comparison || { shops: [], businessGroups: [] };
   const shopDiagnosisMap = new Map(
     (comparison.shops || []).map(row => [String(row.shopId), row.diagnosis])
@@ -925,16 +930,32 @@ async function loadErpCapability() {
 //     Affiliate Marketing  Live 2045585  App Category: Affiliate Marketing Solution Management
 //   系统里的 MARKETING 用的是 2045585（Affiliate），
 //   STORE_OPS_BRAIN 用的是 2041936（Marketing，能拿店铺流量）。
-const APPLICATION_DISPLAY_NAMES = {
+/**
+ * 应用的名字只有一处 —— 后端 `src/backend-applications.js`。
+ *
+ * ★ 以前名字在三个地方各写一遍 ——
+ *   改一处就漏一处，
+ *   而读者要在自己的后台里对上号，
+ *   名字对不上他就去错的应用里改了。
+ *   后台把应用改了名（2026-12-03 那个「运营大脑」改成了 Marketing），
+ *   这里就跟着变，不用改三处。
+ *
+ * ★ 这两份是**兜底** ——
+ *   接口回来之前页面先渲染一次，用的是这份；
+ *   回来之后就被接口里的替换掉。
+ */
+let APPLICATION_DISPLAY_NAMES = {
   MARKETING: 'Affiliate Marketing',
   STORE_OPS_BRAIN: 'Marketing',
   VIDEO: 'Video',
   ONLINE: 'Livestream',
   ORDER_ANALYSIS: 'Order Analysis',
   ADS: 'Shopee Ads',
+  ERP: 'Shopee ERP',
+  BRAND_PORTAL: 'Shopee Brand Portal',
 };
 
-const APPLICATION_CATEGORY_LABELS = {
+let APPLICATION_CATEGORY_LABELS = {
   ERP: 'ERP System',
   MARKETING: 'Affiliate Marketing Solution Management',
   STORE_OPS_BRAIN: 'Marketing',
@@ -944,6 +965,18 @@ const APPLICATION_CATEGORY_LABELS = {
   ONLINE: 'Livestream Management',
   ORDER_ANALYSIS: 'Order Management',
 };
+
+/**
+ * 接口把后台的名字带回来了 —— 用它换掉兜底的那份。
+ */
+function applyApplicationNames(names, categories) {
+  if (names && typeof names === 'object') {
+    APPLICATION_DISPLAY_NAMES = { ...APPLICATION_DISPLAY_NAMES, ...names };
+  }
+  if (categories && typeof categories === 'object') {
+    APPLICATION_CATEGORY_LABELS = { ...APPLICATION_CATEGORY_LABELS, ...categories };
+  }
+}
 
 const ERP_EVENT_LABELS = {
   metric_source: '指标来源',
@@ -957,6 +990,12 @@ function renderErpCapability(data) {
   const capabilities = data.capabilities || [];
   const shops = data.shops || [];
   const totals = data.totals || {};
+  // ★ 后台的应用名到了 —— 用它换掉兜底的那份。
+  //   名字只有一处，后台改了名这里就跟着变。
+  const firstShop = shops[0] || null;
+  if (firstShop) {
+    applyApplicationNames(firstShop.applicationNames, firstShop.applicationCategories);
+  }
 
   // ── 概览 ──────────────────────────────────────────────────
   const summary = document.querySelector('#erpSummary');

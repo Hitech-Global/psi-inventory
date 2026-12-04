@@ -42,9 +42,14 @@ const test = () => {
   const connStart = source.indexOf('  const SHOPEE_CONNECTIONS = [');
   const connEnd = source.indexOf('];', connStart) + 3;
   const connConst = source.slice(connStart, connEnd);
-  const appsStart = source.indexOf('  const SHOPEE_APPS = [');
-  const appsEnd = source.indexOf('];', appsStart) + 3;
-  const appsConst = source.slice(appsStart, appsEnd);
+  // ★ 应用的名字只有一处 —— 后端带的。
+  //   页面上那份是兜底，接口回来就换掉它。
+  // ★ 那份没被用过的清单（SHOPEE_APPS）已经删了 ——
+  //   它里面 ORDER_ANALYSIS 还写着「订单分析」，那是旧称。
+  const namesStart = source.indexOf('let APPLICATION_DISPLAY_NAMES = {');
+  const namesEnd = source.indexOf('const TEXT = {', namesStart);
+  assert(namesStart > 0 && namesEnd > namesStart, 'the application names are gone');
+  const namesConst = source.slice(namesStart, namesEnd);
   // 文案表也是 —— t() 从里面取句子。
   const textStart = source.indexOf('const TEXT = {');
   const textEnd = source.indexOf('\n  };', textStart) + 4;
@@ -78,13 +83,15 @@ const test = () => {
   vm.createContext(sandbox);
   vm.runInContext(textConst, sandbox);
   vm.runInContext(connConst, sandbox);
-  vm.runInContext(appsConst, sandbox);
-  // 回调地址的映射也是渲染要用到的 —— 一块儿加载进来。
-  const redirectStart = source.indexOf('const ERP_REDIRECT_PATH');
-  const redirectEnd = source.indexOf('function connectUrl(', redirectStart);
-  assert(redirectStart > 0 && redirectEnd > redirectStart, 'the redirect address mapping is gone');
-  vm.runInContext(source.slice(redirectStart, redirectEnd), sandbox);
+  vm.runInContext(namesConst, sandbox);
+  // ★ 回调地址的映射跟应用的名字在同���段里（97 行往后）——
+  //   namesConst 已经把它带进来了，不要再加载一遍。
   vm.runInContext(fnSource, sandbox);
+  // 名字从哪来 —— 渲染要用它。
+  const nameFnStart = source.indexOf('  function applicationName(connection) {');
+  const nameFnEnd = source.indexOf('  function formatDay(value) {', nameFnStart);
+  assert(nameFnStart > 0 && nameFnEnd > nameFnStart, 'the name lookup is gone');
+  vm.runInContext(source.slice(nameFnStart, nameFnEnd), sandbox);
 
   // ★ t() 也要真的能用（它在别的文件里，这里照搬那一份行为）
   vm.runInContext(`

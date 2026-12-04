@@ -171,11 +171,11 @@ assert(
 //   系统里的角色名是 STORE_OPS_BRAIN。
 //   系统里的 MARKETING 是后台的 Affiliate Marketing（Live 2045585）。
 assert(
-  connections.includes("role: 'STORE_OPS_BRAIN', name: 'Marketing'"),
+  connections.includes("role: 'STORE_OPS_BRAIN', backend: 'MARKETING', name: 'Marketing'"),
   'the application that provides the shop traffic must be named the way the backend names it',
 );
 assert(
-  connections.includes("role: 'MARKETING', name: 'Affiliate Marketing'"),
+  connections.includes("role: 'MARKETING', backend: 'AFFILIATE', name: 'Affiliate Marketing'"),
   'the affiliate application must be named the way the backend names it',
 );
 assert(

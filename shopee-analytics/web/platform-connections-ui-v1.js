@@ -52,26 +52,26 @@
   //     Livestream              Live 2042602  Livestream Management
   //     Marketing               Live 2041936  Marketing
   //     Order Analysis          Live 2041187  Order Management
-  { role: 'ERP', name: 'Shopee ERP', nameEn: 'Shopee ERP',
+  { role: 'ERP', backend: 'ERP', name: 'Shopee ERP', nameEn: 'Shopee ERP',
     category: '店铺评分与履约质量、退货退款、罚分与违规', kind: 'erp' },
-  { role: 'BRAND_PORTAL', name: 'Shopee Brand Portal', nameEn: 'Brand Portal',
+  { role: 'BRAND_PORTAL', backend: 'BRAND_PORTAL', name: 'Shopee Brand Portal', nameEn: 'Brand Portal',
     category: '品牌主体级：品牌活动与品牌后台数据', kind: 'portal' },
   // ★ 后台叫 Affiliate Marketing，是联盟类 ——
   //   它管联盟活动、达人、佣金，**拿不到**店铺自然流量。
-  { role: 'MARKETING', name: 'Affiliate Marketing', nameEn: 'Affiliate Marketing',
+  { role: 'MARKETING', backend: 'AFFILIATE', name: 'Affiliate Marketing', nameEn: 'Affiliate Marketing',
     category: '联盟活动、达人列表、联盟渠道成交、联盟佣金与报表', kind: 'app' },
   // ★ 后台叫 Marketing，是营销类 ——
   //   **它才是能拿店铺流量（Business Insights）的那个应用。**
   //   系统里的角色名是 STORE_OPS_BRAIN，但显示名照后台写。
-  { role: 'STORE_OPS_BRAIN', name: 'Marketing', nameEn: 'Marketing',
+  { role: 'STORE_OPS_BRAIN', backend: 'MARKETING', name: 'Marketing', nameEn: 'Marketing',
     category: '店铺营业额·访客·转化率·流量来源（Business Insights）', kind: 'app' },
-  { role: 'VIDEO', name: 'Video', nameEn: 'Video',
+  { role: 'VIDEO', backend: 'VIDEO', name: 'Video', nameEn: 'Video',
     category: '视频与直播表现', kind: 'app' },
-  { role: 'ONLINE', name: 'Livestream', nameEn: 'Livestream',
+  { role: 'ONLINE', backend: 'ONLINE', name: 'Livestream', nameEn: 'Livestream',
     category: '直播表现', kind: 'app' },
-  { role: 'ORDER_ANALYSIS', name: 'Order Analysis', nameEn: 'Order Analysis',
+  { role: 'ORDER_ANALYSIS', backend: 'ORDER_ANALYSIS', name: 'Order Analysis', nameEn: 'Order Analysis',
     category: '订单表现与分析', kind: 'app' },
-  { role: 'ADS', name: 'Shopee Ads', nameEn: 'Shopee Ads',
+  { role: 'ADS', backend: 'ADS', name: 'Shopee Ads', nameEn: 'Shopee Ads',
     category: '广告投放、系列与效果', kind: 'app' },
 ];
 
@@ -90,14 +90,19 @@
  * ★ 名字照后台 App List 写 —— 读者要能在自己的后台里对上号。
  *   系统里的 MARKETING 用的是后台的 Affiliate Marketing（2045585）；
  *   STORE_OPS_BRAIN 用的才是后台的 Marketing（2041936）。
+ *
+ * ★ 这是**兜底** —— 接口回来之前页面先渲染一次；
+ *   回来之后就被接口里的替换掉（后台改了名，这里跟着变）。
  */
-const APPLICATION_DISPLAY_NAMES = {
+let APPLICATION_DISPLAY_NAMES = {
   ADS: 'Shopee Ads',
   MARKETING: 'Affiliate Marketing',
   STORE_OPS_BRAIN: 'Marketing',
   VIDEO: 'Video',
   ONLINE: 'Livestream',
   ORDER_ANALYSIS: 'Order Analysis',
+  ERP: 'Shopee ERP',
+  BRAND_PORTAL: 'Shopee Brand Portal',
 };
 
 /**
@@ -150,18 +155,14 @@ function connectUrl(connection, shopId) {
   return `/api/shopee-analytics/app/oauth/start?app=${encodeURIComponent(connection.role)}&shop_id=${id}`;
 }
 
-  const SHOPEE_APPS = [
-  // ★ 名字照后台 App List 写 ——
-  //   读者要能在自己的后台里对上号。
-  //   MARKETING 用的是 2045585，那是后台的 Affiliate Marketing（联盟类）；
-  //   STORE_OPS_BRAIN 用的是 2041936，那才是后台的 Marketing（营销类），
-  //   **能拿店铺流量**。
-  { role: 'MARKETING', name: 'Affiliate Marketing', nameEn: 'Affiliate Marketing', category: '联盟活动、达人列表、联盟渠道成交、联盟佣金与报表' },
-  { role: 'STORE_OPS_BRAIN', name: 'Marketing', nameEn: 'Marketing', category: '店铺流量、访客与转化（Business Insights）' },
-  { role: 'VIDEO', name: 'Video', nameEn: 'Video', category: '视频与直播表现' },
-  { role: 'ONLINE', name: 'Livestream', nameEn: 'Livestream', category: '直播表现' },
-  { role: 'ORDER_ANALYSIS', name: '订单分析', nameEn: 'Order Analysis', category: '订单表现与分析' },
-];
+// ★ 这里原来还有一份应用清单（SHOPEE_APPS）——
+//   定义了却从未被用过，而它里面的 ORDER_ANALYSIS 还写着「订单分析」，
+//   那是后台改名前的旧称。后台叫 Order Analysis。
+//   留着它，哪天有人用了它，
+//   页面上的名字就跟后台对不上了 ——
+//   读者要去错的应用里改。
+//   ★ 应用的名字只有一处：后端 src/backend-applications.js，
+//   接口把它带过来。
 
 const TEXT = {
     zh: {
@@ -722,7 +723,7 @@ const TEXT = {
           <td class="apps-currency"></td>
           <td class="apps-timezone"></td>
           <td class="apps-api-shop"></td>
-          <td class="apps-app">${esc(locale() === 'en' ? row.connection.nameEn : row.connection.name)}
+          <td class="apps-app">${esc(applicationName(row.connection))}
             <small>${esc(row.connection.role)}</small>${
               row.authorized ? '' : (everAuthorized.has(row.connection.role)
                 ? '' : `<small class="apps-app-warn">${esc(t('neverAuthorized'))}</small>`)
@@ -805,6 +806,25 @@ const TEXT = {
     note.classList.remove('hidden');
   }
 
+  /**
+   * 一个应用叫什么。
+   *
+   * ★ 名字从接口来 —— 接口那份是从后端 src/backend-applications.js 拿的，
+   *   那里记着后台 App List 的原样。
+   *   后台把应用改了名（2026-12-03 那个「运营大脑」改成了 Marketing），
+   *   这里就跟着变，不用改三处。
+   * ★ 接口还没回来时用兜底的那份 —— 页面先渲染出来，
+   *   名字回来再换掉。
+   */
+  function applicationName(connection) {
+    const backend = connection && connection.backend;
+    const fromBackend = backend && APPLICATION_DISPLAY_NAMES[backend];
+    if (locale() === 'en') {
+      return (fromBackend && connection.nameEn) || connection.nameEn || connection.name;
+    }
+    return fromBackend || connection.name;
+  }
+
   function formatDay(value) {
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return String(value || '');
@@ -832,6 +852,13 @@ const TEXT = {
     try {
       const payload = await request('/api/shopee-analytics/shop-connections');
       connections = Array.isArray(payload && payload.shops) ? payload.shops : [];
+      // ★ 后台的应用名到了 ——
+      //   名字只有一处（后端 src/backend-applications.js），
+      //   后台改了名这里就跟着变。
+      const named = connections.find(row => row && row.applicationNames);
+      if (named) {
+        APPLICATION_DISPLAY_NAMES = { ...APPLICATION_DISPLAY_NAMES, ...named.applicationNames };
+      }
     } catch (error) {
       connections = [];
     }

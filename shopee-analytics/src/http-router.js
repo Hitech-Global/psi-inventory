@@ -2025,6 +2025,22 @@ function createShopeeAnalyticsRouter({
         'ERP', 'MARKETING', 'STORE_OPS_BRAIN', 'ADS', 'BRAND_PORTAL', 'VIDEO', 'ONLINE',
       ];
       const applicationStates = new Map();
+      // ★ 应用的名字只有一处 ——
+      //   `src/backend-applications.js` 记着后台 App List 的原样，
+      //   页面上的名字从那里来。
+      //   以前名字在三个地方各写一遍，
+      //   改一处就漏一处 —— 而读者要在后台对上号，
+      //   名字对不上他就去错的应用里改了。
+      const applicationCatalogue = {};
+      for (const [backend, application] of Object.entries(BACKEND_APPLICATIONS)) {
+        applicationCatalogue[backend] = {
+          backend,
+          name: application.backendName,
+          category: application.appCategory,
+          livePartnerId: application.livePartnerId,
+          testPartnerId: application.testPartnerId,
+        };
+      }
       await Promise.all(filtered.map(async row => {
         const states = {};
         for (const role of APPLICATION_ROLES) {
@@ -2062,6 +2078,17 @@ function createShopeeAnalyticsRouter({
           erpState: erpStates.get(row.shopId) || 'unknown',
           // 这家店接了哪些应用 —— 前端按这个决定显示哪些板块。
           applications: applicationStates.get(row.shopId) || {},
+          // ★ 这一行的名字从权威源来 —— 前端不再自己写一遍。
+          applicationNames: Object.fromEntries(
+            Object.entries(applicationCatalogue).map(([backend, application]) => [
+              backend, application.name,
+            ]),
+          ),
+          applicationCategories: Object.fromEntries(
+            Object.entries(applicationCatalogue).map(([backend, application]) => [
+              backend, application.category,
+            ]),
+          ),
           bi,
           biDays: coverage ? coverage.days : 0,
           biFirstDate: coverage ? String(coverage.firstDate).slice(0, 10) : null,
