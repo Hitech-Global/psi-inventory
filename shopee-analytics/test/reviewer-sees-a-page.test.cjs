@@ -47,23 +47,48 @@ assert(
   !/if \(!raw\.startsWith\('Basic '\)\) \{ res\.setHeader\('WWW-Authenticate'/.test(reviewerAuth),
   'the bare 401 must go — the reviewer has no credentials to type',
 );
-// ★ 有凭据的那一步还在 ——
-assert(reviewerAuth.includes("res.setHeader('WWW-Authenticate'"), 'the credential step stays');
-assert(reviewerAuth.includes('verifyCredentials(username,password)'), 'and it still checks them');
+// ── 密码这条路默认关着 ──
+// ★ 密码明文已经没了，只剩一个哈希 ——
+//   谁都不知道当初是什么，而它还开着。
+//   → 现在进来的是一次性链接。
+assert(/SHOPEE_REVIEW_PASSWORD_ENABLE/.test(reviewerAuth), 'the password route must be a switch');
+assert(/passwordEnabled/.test(reviewerAuth), 'and it must be read from it');
+assert(reviewerAuth.includes('if (!config.passwordEnabled)'), 'and it must actually be checked');
+// ★ 但开关留着 ——
+//   线上出急事时能临时打开，不用改代码也不用发版。
+assert(/SHOPEE_REVIEW_PASSWORD_ENABLE=NO/.test(read('deploy/desktop/runtime.env.example')),
+  'the example must have it off');
+assert(reviewerAuth.includes('verifyCredentials(username,password)'), 'the check itself stays');
 
 // ── 短地址 ──
 assert(server.includes("app.get('/about'"), 'there must be a short address');
 assert(server.includes("app.get('/review', reviewerAuth.handleEntry)"), 'and the review entry stays');
 
 // ── 真的跑一遍 ──
-function request(port, path, headers = {}) {
+/** 一个会记住「用掉了」的假库 */
+function fakePool(rows) {
+  return {
+    async query(sql, params) {
+      if (/UPDATE shopee_review_grants/.test(sql)) {
+        const found = rows.find(row => row.token_hash === params[0] && !row.used_at && row.expires_at > Date.now());
+        if (!found) return { rows: [] };
+        found.used_at = new Date();
+        return { rows: [{ id: found.id, shop_ids: found.shop_ids }] };
+      }
+      return { rows: [] };
+    },
+  };
+}
+
+function request(port, path, headers = {}, method = 'GET', body = null) {
   return new Promise((resolve, reject) => {
-    const req = http.request({ host: '127.0.0.1', port, path, headers }, res => {
+    const req = http.request({ host: '127.0.0.1', port, path, headers, method }, res => {
       let body = '';
       res.on('data', chunk => { body += chunk; });
       res.on('end', () => resolve({ status: res.statusCode, body, headers: res.headers }));
     });
     req.on('error', reject);
+    if (body) req.write(body);
     req.end();
   });
 }
@@ -83,31 +108,75 @@ function request(port, path, headers = {}) {
 
   const app = require('express')();
   app.get('/review', auth.handleEntry);
+  app.use('/api/shopee-review', auth.router);
   const serverInstance = await new Promise(resolve => {
     const value = app.listen(0, '127.0.0.1', () => resolve(value));
   });
   const port = serverInstance.address().port;
   try {
+    // ★ 登录接口也不受理 ——
+    //   留着它只会让人以为「有账号就能登」。
+    const login = await request(port, '/api/shopee-review/login', {
+      'content-type': 'application/json',
+    }, 'POST', JSON.stringify({ username: 'shopee_review', password: 'anything' }));
+    assert.strictEqual(login.status, 404, 'the login endpoint must be shut too');
+    assert(/REVIEW_PASSWORD_DISABLED/.test(login.body), 'and it must say why');
+
     // ★ 没有凭据 ——
     const anonymous = await request(port, '/review');
     assert.strictEqual(anonymous.status, 200, 'the reviewer must get a page, not a 401');
     assert(anonymous.body.includes('E-Commerce Operations System'), 'and it must be the about page');
     assert(!/Authentication required/.test(anonymous.body), 'no password prompt in the body');
 
-    // ★ 凭据不对 ——
+    // ★ 走 Basic Auth 进来的 ——
+    //   密码这条路已经关了，
+    //   所以他不该再看到密码框，而该被告知走邀请链接。
     const wrong = await request(port, '/review', {
       authorization: `Basic ${Buffer.from('shopee_review:wrong').toString('base64')}`,
     });
-    assert.strictEqual(wrong.status, 401, 'wrong credentials must still be refused');
-    assert(/Invalid review credentials/.test(wrong.body), 'and it must say why');
-
-    // ★ 凭据不对也不该给数据 ——
-    assert(!/E-Commerce Operations System/.test(wrong.body), 'no page on a bad password');
+    assert.strictEqual(wrong.status, 401, 'the password route must be shut');
+    assert(/邀请链接/.test(wrong.body), 'and it must point at the invitation link');
+    assert(
+      !/E-Commerce Operations System/.test(wrong.body),
+      'and it must not hand out the page to someone using the old route',
+    );
+    assert(
+      !/www-authenticate/i.test(String(wrong.headers['www-authenticate'] || '')),
+      'no password prompt may come back — there is no password to type',
+    );
   } finally {
     await new Promise(resolve => serverInstance.close(resolve));
   }
 
-  console.log('A reviewer without credentials gets a page, and a wrong password still gets nothing: ok');
+  // ★ 开关打开时，密码这条路仍然能用 ——
+  //   ★ 它是留着应急的，
+  //     所以要确认它没被改坏 ——
+  //   ★ 不然真出事的时候才发现它不能用，就晚了。
+  const { hashReviewPassword } = require('../src/reviewer-auth');
+  const salt = 'EGJ1aEEmT7SSvZuJtK6zPQ==';
+  const password = 'the-one-that-works';
+  const opened = createReviewerAuth({
+    env: {
+      SHOPEE_REVIEW_ENABLE: 'YES',
+      SHOPEE_REVIEW_USERNAME: 'shopee_review',
+      SHOPEE_REVIEW_PASSWORD_SALT: salt,
+      SHOPEE_REVIEW_PASSWORD_HASH: hashReviewPassword(password, salt),
+      SHOPEE_REVIEW_PASSWORD_ENABLE: 'YES',
+      SHOPEE_REVIEW_SESSION_SECRET: 'ljNwxlrfmMGqlIyjgC6XRZAeardcjucb9CjrRB4TAWE=',
+      SHOPEE_REVIEW_SHOP_IDS: '1326456001',
+    },
+    pool: fakePool([]),
+  });
+  assert(
+    opened.verifyCredentials('shopee_review', password),
+    'the password route must still work when the switch is on',
+  );
+  assert(
+    !opened.verifyCredentials('shopee_review', 'wrong'),
+    'and it must still check the password',
+  );
+
+  console.log('A reviewer without credentials gets a page, a wrong password gets nothing, and the emergency switch still works: ok');
 })().catch(error => {
   console.error(error.message || error);
   process.exit(1);

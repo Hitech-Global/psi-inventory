@@ -28,10 +28,25 @@ function loadReviewerConfig(env = process.env) {
     sessionSecret: String(env.SHOPEE_REVIEW_SESSION_SECRET || '').trim(),
     shopIds: parseCsvIds(env.SHOPEE_REVIEW_SHOP_IDS),
     sessionHours: Math.min(336, Math.max(1, Number(env.SHOPEE_REVIEW_SESSION_HOURS || 72))),
+    // ★ 密码这条路默认是关的 ——
+    //   ★ 密码明文已经没了，只剩一个哈希 ——
+    //     谁都不知道当初是什么，
+    //     而它还开着，就等于一扇谁也开不了、
+    //     但也没人知道该不该关的门。
+    //   ★ 现在进来的方式是**一次性链接**：
+    //     限时、用掉即废、事后能撤销、有记录。
+    //   → 要临时把密码这条路打开（比如线上出急事），
+    //     把这个设成 YES 就行，
+    //     不用改代码，也不用发版。
+    passwordEnabled: String(env.SHOPEE_REVIEW_PASSWORD_ENABLE || '').trim().toUpperCase() === 'YES',
   };
   if (!enabled) return config;
   if (!config.username) throw new Error('SHOPEE_REVIEW_USERNAME is required when review access is enabled');
-  if (!config.passwordSalt || !config.passwordHash) throw new Error('Reviewer password hash configuration is required');
+  // ★ 密码不在必需之列 ——
+  //   它现在是可选的一条路，默认关着。
+  if (config.passwordEnabled && (!config.passwordSalt || !config.passwordHash)) {
+    throw new Error('Reviewer password hash configuration is required when the password route is enabled');
+  }
   if (Buffer.from(config.sessionSecret, 'base64').length < 32) throw new Error('SHOPEE_REVIEW_SESSION_SECRET must be at least 32 random bytes in base64');
   if (!config.shopIds.length) throw new Error('SHOPEE_REVIEW_SHOP_IDS requires at least one shop');
   return config;
@@ -123,6 +138,12 @@ function createReviewerAuth({ env = process.env, now = () => Date.now(), pool = 
   router.post('/login', (req,res) => {
     res.set('Cache-Control','no-store');
     if (!config.enabled) { res.status(404).json({ error:'REVIEW_ACCESS_DISABLED' }); return; }
+    // ★ 密码这条路关着的时候，登录接口也不受理 ——
+    //   留着它只会让人以为「有账号就能登」。
+    if (!config.passwordEnabled) {
+      res.status(404).json({ error:'REVIEW_PASSWORD_DISABLED', message:'Review access is by invitation link.' });
+      return;
+    }
     const key = String(req.ip || req.socket?.remoteAddress || 'unknown');
     const entry = failures.get(key) || { count:0, resetAt:0 };
     const ts = now();
@@ -146,6 +167,9 @@ function createReviewerAuth({ env = process.env, now = () => Date.now(), pool = 
 
   function verifyCredentials(username, password) {
     if (!config.enabled) return false;
+    // ★ 密码这条路关着 ——
+    //   不是「密码错了」，是「没有这条路」。
+    if (!config.passwordEnabled) return false;
     let supplied = '';
     try { supplied = hashReviewPassword(String(password || ''), config.passwordSalt); } catch {}
     const a = Buffer.from(supplied); const b = Buffer.from(config.passwordHash);
@@ -175,6 +199,22 @@ function createReviewerAuth({ env = process.env, now = () => Date.now(), pool = 
     //   → 要看数据的人，照旧走凭据那一步。
     if (!raw.startsWith('Basic ')) {
       res.status(200).type('html').send(readAboutPage());
+      return;
+    }
+    // ★ 有人还在用 Basic Auth 进来 ——
+    //   ★ 密码这条路已经关了 ——
+    //     所以这里不再弹密码框，
+    //     而是告诉他该走哪条路：
+    //     有一张邀请链接。
+    if (!config.passwordEnabled) {
+      res.status(401).type('html').send(
+        '<!doctype html><meta charset="utf-8"><title>Review access</title>'
+        + '<body style="font-family:system-ui;margin:48px;max-width:520px;color:#1d1d1f">'
+        + '<h1 style="font-size:20px;margin:0 0 10px">审阅访问现在走邀请链接</h1>'
+        + '<p style="color:#6e6e73;line-height:1.6">密码这条路已经关了。'
+        + '请向对方要一条带 <code>grant</code> 的链接 —— 它是限时的，而且只能用一次。</p>'
+        + '</body>',
+      );
       return;
     }
     let username = '', password = '';
