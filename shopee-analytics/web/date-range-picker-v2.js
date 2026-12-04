@@ -73,7 +73,7 @@
       .date-range-apply{height:34px;border:0;border-radius:9px;padding:0 14px;background:#0071e3;color:#fff;font-weight:700;cursor:pointer}
       #dateRangeField .date-range-tools{display:block!important;white-space:normal!important}
       #dateRangeField .date-range-button{width:100%;min-width:250px}
-      #dateRangeField .date-range-popover{left:auto!important;right:0!important;width:740px!important;padding:0!important;border-radius:14px!important;overflow:hidden!important}
+      #dateRangeField .date-range-popover{left:auto!important;right:0!important;width:740px!important;padding:0!important;border-radius:var(--radius);x!important;overflow:hidden!important}
       .date-picker-shell{display:grid;grid-template-columns:124px 1fr;min-height:338px}
       .date-picker-presets{padding:10px 8px;border-right:1px solid #ececf0;display:flex;flex-direction:column;gap:2px;background:#fbfbfc}
       .date-picker-presets .date-preset{height:36px;border:0!important;border-radius:7px!important;background:transparent!important;text-align:left;padding:0 12px!important;font-size:12px!important}

@@ -248,7 +248,7 @@
       .product-card-daily-average{margin-top:5px;color:#6e6e73;font-size:11px;font-weight:550;font-variant-numeric:tabular-nums}
       .product-card-summary-delta{min-height:14px;margin-top:8px}
       .summary-change{font-size:10px;line-height:1.15;font-weight:650}.summary-change.up{color:#2db55d}.summary-change.down{color:#ff4d36}.summary-change.neutral{color:#a1a1a6}
-      .product-card-daily-panel{background:#fff;border:1px solid #e6e6e8;border-radius:18px;overflow:hidden;box-shadow:0 8px 28px rgba(0,0,0,.035)}
+      .product-card-daily-panel{background:#fff;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;box-shadow:none,.035)}
       .product-card-daily-panel .panel-head{border-bottom:1px solid #ececef}
       .metric-exact{font-variant-numeric:tabular-nums}
       .metric-cell{display:flex;flex-direction:column;gap:3px;align-items:flex-start;min-height:36px}.metric-cell>span{font-variant-numeric:tabular-nums}.metric-change{font-size:10px;line-height:1.15;font-weight:650}.metric-change.up{color:#2db55d}.metric-change.down{color:#ff4d36}.metric-change.neutral{color:#a1a1a6}
@@ -258,7 +258,7 @@
       #adGroupRows tr.selected{background:#eef6ff}
       .product-card-detail-modal-backdrop{position:fixed;inset:0;z-index:1500;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(15,15,18,.34);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
       .product-card-detail-modal-backdrop.hidden{display:none!important}
-      .product-card-detail-modal{width:min(820px,calc(100vw - 48px));max-height:min(78vh,760px);display:flex;flex-direction:column;overflow:hidden;background:rgba(255,255,255,.98);border:1px solid rgba(255,255,255,.9);border-radius:20px;box-shadow:0 24px 70px rgba(0,0,0,.22)}
+      .product-card-detail-modal{width:min(820px,calc(100vw - 48px));max-height:min(78vh,760px);display:flex;flex-direction:column;overflow:hidden;background:rgba(255,255,255,.98);border:1px solid rgba(255,255,255,.9);border-radius:16px;box-shadow:0 24px 60px rgba(0,0,0,.14),0 2px 8px rgba(0,0,0,.06)}
       .product-card-detail-modal[data-detail-variant="group"]{width:min(980px,calc(100vw - 48px))}
       .product-card-detail-modal-head{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;padding:16px 18px 14px;border-bottom:1px solid #ececef;flex:0 0 auto}
       .product-card-detail-modal-head h2{margin:2px 0 4px;font-size:18px}.product-card-detail-modal-head p{margin:0;color:#6e6e73;font-size:11px;line-height:1.5}

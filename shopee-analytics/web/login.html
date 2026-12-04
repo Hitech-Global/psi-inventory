@@ -5,13 +5,30 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>电商运营系统 · 飞书登录</title>
   <style>
-    :root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif;color:#172033;background:#f5f7fb}
-    *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(circle at 20% 10%,#fff 0,#f5f7fb 44%,#eef2f7 100%)}
-    .card{width:min(440px,100%);background:rgba(255,255,255,.94);border:1px solid rgba(15,23,42,.08);border-radius:24px;box-shadow:0 24px 60px rgba(15,23,42,.10);padding:36px}
-    .brand{font-size:12px;letter-spacing:.14em;color:#7c8799;font-weight:700}.title{font-size:28px;margin:10px 0 8px}.sub{color:#667085;line-height:1.6;margin:0 0 28px}
-    .login{width:100%;border:0;border-radius:14px;padding:13px 18px;font-size:15px;font-weight:700;background:#111827;color:#fff;cursor:pointer}.login:hover{background:#202938}
-    .note{font-size:12px;color:#8a94a6;line-height:1.6;margin:18px 0 0}.error{display:none;margin:0 0 18px;padding:11px 13px;border-radius:12px;background:#fff4f3;color:#b42318;font-size:13px}
-    .lang{display:flex;justify-content:flex-end;gap:6px;margin-bottom:18px}.lang button{border:0;background:transparent;color:#7c8799;cursor:pointer;padding:4px 6px}.lang button.active{color:#111827;font-weight:700}
+    /* ★ 跟系统里其他地方同一套令牌 ——
+       这一页以前是自成一套的（24px 圆角、一层很重的阴影、
+       还有个径向渐变的底），于是从主界面跳到这里像跳到另一个网站。 */
+    :root{
+      --bg:#f5f5f7;--surface:#fff;--line:#e5e5e7;--line-soft:#f0f0f2;
+      --ink:#1d1d1f;--ink-2:#6e6e73;--ink-3:#86868b;--accent:#0071e3;
+      --radius:12px;--radius-sm:8px;
+      font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC",sans-serif;
+      color:var(--ink);background:var(--bg);
+    }
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:var(--bg);-webkit-font-smoothing:antialiased}
+    .card{width:min(400px,100%);background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:28px}
+    .brand{font-size:11px;letter-spacing:.12em;color:var(--ink-3);font-weight:700}
+    .title{font-size:24px;font-weight:600;letter-spacing:-.02em;margin:10px 0 7px}
+    .sub{color:var(--ink-2);line-height:1.6;margin:0 0 22px;font-size:13.5px}
+    .login{width:100%;border:0;border-radius:var(--radius-sm);padding:11px 16px;font-size:14px;font-weight:600;background:var(--accent);color:#fff;cursor:pointer;transition:background .12s ease}
+    .login:hover{background:#0077ed}
+    .note{font-size:12px;color:var(--ink-3);line-height:1.65;margin:16px 0 0}
+    .error{display:none;margin:0 0 16px;padding:10px 12px;border-radius:var(--radius-sm);background:#fff0ed;color:#b9361d;font-size:12.5px}
+    .lang{display:flex;justify-content:flex-end;gap:4px;margin-bottom:16px}
+    .lang button{border:0;background:transparent;color:var(--ink-3);cursor:pointer;padding:4px 7px;font-size:12.5px;border-radius:6px}
+    .lang button:hover{background:#ececef}
+    .lang button.active{color:var(--ink);font-weight:600;background:#e8e8ed}
   </style>
 </head>
 <body>

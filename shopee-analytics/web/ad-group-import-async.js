@@ -495,7 +495,7 @@
       .date-range-icon{font-size:15px;color:#6e6e73}
       .date-preset{height:34px;padding:0 9px;border:1px solid #dedee2;border-radius:9px;background:#fff;color:#515154;font-size:11px;font-weight:650;cursor:pointer}
       .date-preset:hover{background:#f5f5f7}.date-preset.active{border-color:#0071e3;background:#eef6ff;color:#0567c5}
-      .date-range-popover{position:absolute;z-index:40;top:calc(100% + 8px);left:0;width:330px;padding:14px;background:#fff;border:1px solid #dedee2;border-radius:14px;box-shadow:0 14px 42px rgba(0,0,0,.14)}
+      .date-range-popover{position:absolute;z-index:40;top:calc(100% + 8px);left:0;width:330px;padding:14px;background:#fff;border:1px solid #dedee2;border-radius:var(--radius);box-shadow:0 8px 28px rgba(0,0,0,.10),0 1px 2px rgba(0,0,0,.04)}
       .date-range-popover.hidden{display:none!important}
       .date-range-popover-title{font-size:12px;font-weight:750;margin-bottom:10px;color:#1d1d1f}
       .date-range-popover-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}

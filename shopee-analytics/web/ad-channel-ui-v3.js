@@ -21,12 +21,12 @@
       .ad-channel-tabs{display:flex;gap:6px;padding:4px;margin:0 0 12px;background:#eaeaed;border-radius:12px;width:max-content;max-width:100%;overflow:auto}
       .ad-channel-tab{height:36px;padding:0 15px;border:0;border-radius:9px;background:transparent;color:#6e6e73;font-weight:750;cursor:pointer;white-space:nowrap}
       .ad-channel-tab.active{background:#fff;color:#1d1d1f;box-shadow:0 1px 4px rgba(0,0,0,.08)}
-      .ad-channel-placeholder{background:#fff;border:1px solid #e6e6e8;border-radius:18px;box-shadow:0 8px 28px rgba(0,0,0,.035);overflow:hidden}
+      .ad-channel-placeholder{background:#fff;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
       .ad-channel-placeholder-head{padding:20px;border-bottom:1px solid #ececef;display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
       .ad-channel-placeholder-head h2{margin:3px 0 6px;font-size:20px}.ad-channel-placeholder-head p{margin:0;color:#6e6e73;font-size:12px;line-height:1.6}
       .ad-channel-placeholder-body{padding:18px 20px 22px;display:grid;gap:12px}
       .ad-channel-placeholder-grid{display:grid;grid-template-columns:repeat(4,minmax(140px,1fr));gap:10px}
-      .ad-channel-placeholder-card{border:1px solid #ececef;border-radius:14px;padding:14px;background:#fbfbfc;min-height:92px}
+      .ad-channel-placeholder-card{border:1px solid var(--line-soft);border-radius:var(--radius);padding:13px;background:var(--surface-sunk);min-height:92px}
       .ad-channel-placeholder-card span{display:block;font-size:10px;color:#86868b;margin-bottom:6px}.ad-channel-placeholder-card strong{font-size:15px}.ad-channel-placeholder-card p{font-size:10px;line-height:1.55;color:#86868b;margin:7px 0 0}
       .ad-channel-interface-note{border:1px dashed #c9c9ce;border-radius:12px;padding:13px 14px;color:#6e6e73;font-size:11px;line-height:1.65;background:#fafafa}
       @media(max-width:900px){.ad-channel-placeholder-grid{grid-template-columns:repeat(2,1fr)}}

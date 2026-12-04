@@ -1261,3 +1261,75 @@ tbody td{font-weight:400}
 .side-item:focus-visible{
   outline:2px solid rgba(0,113,227,.5);outline-offset:1px;
 }
+
+
+/* ══════════════════════════════════════════════════════════════════
+   收敛层 · 补
+
+   ★ 上一段收敛覆盖的是页面骨架与常用组件，
+     这一段补的是**各个页面自己带进来的**那些 ——
+     状态卡、货币卡、诊断卡、导入进度、弹窗、管理页的表格…���
+   ★ 它们的共同点是：
+     边框 + 大圆角 + 阴影，三样都上。
+   ★ 阴影留给**真正浮起来的东西** ——
+     弹窗、浮层。卡片不需要浮。
+   ══════════════════════════════════════════════════════════════════ */
+
+/* ── 卡片：一条线就够 ── */
+.status-panel,
+.currency-card,
+.selection-prompt,
+.skill-report-card,
+.skill-language-option,
+.skill-progress-card,
+.skill-sku-card,
+.operation-history-empty,
+.connections-shop,
+.apps-group-card{
+  border-radius:var(--radius);
+  box-shadow:none;
+  border-color:var(--line);
+}
+.status-panel,
+.currency-card{padding:13px 14px}
+.selection-prompt{padding:24px}
+.skill-report-card{background:var(--surface);border-color:var(--line-soft)}
+.skill-language-option{padding:14px}
+.skill-progress-card{background:var(--surface);border-color:var(--line-soft)}
+.skill-sku-card{background:var(--surface-sunk)}
+.operation-history-empty{background:var(--surface-sunk);padding:16px}
+.apps-group-card{background:var(--surface-sunk);padding:10px 11px}
+
+/* ── 表格的外框 ── */
+.funnel-table-wrap,
+.health-table-wrap,
+.funnel-products-table-wrap,
+.admin-table-wrap,
+.item-table-wrap,
+.apps-table-wrap{border-radius:var(--radius);border-color:var(--line)}
+
+/* ── 平台接入那张卡（媒体查询里还有一份旧的）── */
+.platform-card{border-radius:var(--radius);box-shadow:none;border-color:var(--line);padding:16px 18px;gap:12px}
+
+/* ── 那个回调域名块 ── */
+.apps-callback-domain{border-radius:var(--radius);border-color:#d8e8fb;padding:11px 13px}
+
+/* ── 浮起来的东西：留阴影，但轻得多 ──
+   原来 0 24px 60px rgba(15,23,42,.22) ——
+   那是一层很重的黑雾，
+   苹果的做法是**影子很淡、范围很大**，
+   看起来是浮起来，不是被压了个洞。 */
+.connections-modal{
+  border-radius:16px;
+  box-shadow:0 24px 60px rgba(0,0,0,.14),0 2px 8px rgba(0,0,0,.06);
+  border-color:var(--line);
+}
+.admin-modal{border-radius:16px}
+.modal-backdrop{background:rgba(0,0,0,.28)}
+.admin-modal-backdrop{background:rgba(0,0,0,.24)}
+.settings-popover,
+.auth-user-popover{
+  border-radius:var(--radius);
+  box-shadow:0 8px 28px rgba(0,0,0,.10);
+  border-color:var(--line);
+}
