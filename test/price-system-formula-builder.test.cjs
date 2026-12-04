@@ -1,6 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const vm = require('node:vm');
 const fs = require('node:fs');
 const path = require('node:path');
 const { BUILTIN_PRICE_VARIABLES, evaluateFormula } = require('../price-system-formula');
@@ -340,4 +341,39 @@ test('field editor refreshes the active scheme field catalog before marking form
   assert.ok(ui.includes('state.fields=latestFields.map(field=>Object.assign({},previousByKey.get'));
   assert.ok(ui.includes('psUpdateCachedSchemeFieldCatalog(schemeId,state.fields,state.scheme)'));
   assert.ok(ui.includes('formulaMissingReferences(formula,f&&f.field_key)'));
+});
+
+test('formula preview skips SKUs missing required SRP or calculated field values', () => {
+  const start = ui.indexOf('function formulaPreviewRowValue(row,key){');
+  const end = ui.indexOf('\nwindow.psRunFormulaPreview=', start);
+  assert.ok(start >= 0 && end > start, 'formula preview sample selector helpers must exist');
+  const helperSource = ui.slice(start, end);
+  const sandbox = {
+    state: {
+      rows: [
+        {
+          sku_code: 'BAT M731',
+          category: '未分类',
+          srp: null,
+          formula_context: { srp: null },
+          values: { fee_mx7cjtgm: null, fee_mx7e2noi: null },
+          formula_errors: { fee_mx7cjtgm: 'missing SRP' }
+        },
+        {
+          sku_code: 'NAGA M730-RGB',
+          category: '未分类',
+          srp: 150200,
+          formula_context: { srp: 150200 },
+          values: { fee_mx7cjtgm: 145694, fee_mx7e2noi: 138409 },
+          formula_errors: {}
+        }
+      ]
+    },
+    formulaNormalizeToKeys: expression => expression
+  };
+  vm.runInNewContext(
+    helperSource + '\nglobalThis.previewSku = formulaPreviewRow("srp - fee_mx7cjtgm + fee_mx7e2noi", "", "未分类");',
+    sandbox
+  );
+  assert.equal(sandbox.previewSku.sku_code, 'NAGA M730-RGB');
 });
