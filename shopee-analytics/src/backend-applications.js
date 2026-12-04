@@ -1,5 +1,7 @@
 'use strict';
 
+const { ENDPOINTS } = require('./catalog');
+
 /**
  * 后台的应用与系统的角色，怎么对得上。
  *
@@ -296,6 +298,44 @@ const CAPABILITY_ENDPOINTS = Object.freeze({
 /**
  * 这个能力项要勾哪个接口。
  */
+/**
+ * 这个应用的数据从哪来。
+ *
+ * ★ 四种情况要分开 ——
+ *   'usable'
+ *       —— 授权后就能拿到数。端点在，这个应用类别也有它的权限。
+ *   'platform_unavailable'
+ *       —— 平台上实测取不到。授权了也没用 —— 勾权限也没用，
+ *          因为那个端点压根不存在，或者这个类别没有它的权限。
+ *   'not_integrated'
+ *       —— 端点在 catalog 里，我们**还没接**。
+ *          ★ 这跟上面那个不一样 ——
+ *            上面那个是平台不给，这个是我们没写。
+ *            所以它值得试。
+ *   'no_data'
+ *       —— 这个应用不提供数据。
+ *
+ * ★ 为什么分得这么细 ——
+ *   读者要决定「值不值得去授权它」：
+ *   拿到数的值得去授权，平台不给的不用去，
+ *   ★ 而我们没接的，**那是我们的活**，不是他的 ——
+ *   让他知道差在哪，比让他白跑一趟强。
+ */
+function applicationDataAvailability(backend) {
+  const role = BACKEND_TO_ROLE[backend];
+  if (!role) return 'no_data';
+  const capabilities = ROLE_CAPABILITIES[role] || [];
+  const usable = capabilities.filter(key => !(CAPABILITY_ENDPOINTS[key] || {}).unavailable);
+  if (usable.length) return 'usable';
+  const unusable = capabilities.filter(key => (CAPABILITY_ENDPOINTS[key] || {}).unavailable);
+  if (unusable.length) return 'platform_unavailable';
+  // ★ catalog 里有这个角色的端点，
+  //   但能力清单里没有登记它 ——
+  //   那就是**我们还没接**。
+  const inCatalogue = Object.values(ENDPOINTS).filter(entry => entry.app === role).length;
+  return inCatalogue > 0 ? 'not_integrated' : 'no_data';
+}
+
 function endpointForCapability(capabilityKey) {
   const entry = CAPABILITY_ENDPOINTS[capabilityKey];
   if (!entry) return null;
@@ -314,6 +354,7 @@ module.exports = {
   APPLICATION_LIMITS,
   CAPABILITY_ENDPOINTS,
   endpointForCapability,
+  applicationDataAvailability,
   backendNameForRole,
   appCategoryForRole,
   displayNameForRole,

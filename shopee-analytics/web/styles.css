@@ -1081,3 +1081,19 @@ tbody td{font-weight:400}
 .platform-config-label{font-size:12px;color:#633806}
 .platform-config-where{grid-column:2;font-size:11px;color:#b54708}
 .platform-config-note{grid-column:2;font-size:11px;color:#854f0b;opacity:.8;line-height:1.5}
+
+/* ★ 这些应用的数据从哪来 ——
+   三张卡片：拿到数的、平台上取不到的、我们还没接的。
+   ★ 读者要决定的是「值不值得去授权」，
+   所以每张卡都要说清是哪一组、为什么。 */
+.apps-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:0 0 14px}
+.apps-groups-title{grid-column:1/-1;font-size:11px;font-weight:800;letter-spacing:.05em;color:#86868b}
+.apps-group-card{border:1px solid #ececef;border-radius:14px;padding:11px 12px;background:#fafafa}
+.apps-group-card.good{border-color:#dcefe2;background:#f7fcf8}
+.apps-group-card.warn{border-color:#f2dfaa;background:#fffdf7}
+.apps-group-card.pending{border-color:#d8e8fb;background:#f4f9ff}
+.apps-group-card-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.apps-group-card-title{font-size:12px;font-weight:700;color:#101828}
+.apps-group-card-count{font-size:10px;font-weight:800;color:#5f5f64;background:#fff;border:1px solid #ececef;border-radius:999px;padding:2px 7px}
+.apps-group-card-names{font-size:11px;font-weight:600;color:#344054;margin-top:6px;line-height:1.5}
+.apps-group-card-note{font-size:10px;color:#6e6e73;margin-top:5px;line-height:1.55}

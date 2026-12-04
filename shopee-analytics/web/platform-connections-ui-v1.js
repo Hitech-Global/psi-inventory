@@ -27,6 +27,11 @@
   //   它的能力在平台上压根没有端点，
   //   或者这个应用类别没有那个权限。
   let applicationUnavailable = {};
+  // ★ 每个应用的数据从哪来 ——
+  //   'usable' 授权后就能拿到数
+  //   'platform_unavailable' 平台上实测取不到
+  //   'not_integrated' 端点在，我们还没接
+  let applicationAvailability = {};
 
   /**
  * The applications the shop holds beyond the shop side and the ERP.
@@ -207,6 +212,19 @@ const TEXT = {
         + '（正式号是 204xxxx；测试号 124xxxx 在正式环境不能用，partner key 也要跟着换。）',
       filterAll: '全部',
       filterPending: '只看未授权',
+      // ★ 按「数据从哪来」分三组 ——
+      //   读者要决定的是「值不值得去授权」，
+      //   而不是「授权了没有」。
+      filterUsable: '能拿到数',
+      filterPlatformUnavailable: '平台上取不到',
+      filterNotIntegrated: '我们还没接',
+      groupsTitle: '这些应用的数据从哪来',
+      groupsUsable: '授权后就能拿到数',
+      groupsUsableNote: '端点在，这个应用类别也有它的权限。值得去授权。',
+      groupsPlatformUnavailable: '平台上实测取不到',
+      groupsPlatformUnavailableNote: '端点压根不存在，或者这个应用类别没有它的权限 —— 勾权限也没用，不用去授权。',
+      groupsNotIntegrated: '我们还没接',
+      groupsNotIntegratedNote: '端点在 catalog 里，但我们还没写同步器 —— 这是我们的活，不是你的。授权之后可以试。',
       connectionsCount: ({ count }) => `${count} 种连接`,
       colPlatform: '平台',
       boundShopsTitle: '已绑定的店铺',
@@ -268,6 +286,16 @@ const TEXT = {
         + '(The live ones are 204xxxx; the test ones, 124xxxx, do not work in production, and the partner key has to change with it.)',
       filterAll: 'All',
       filterPending: 'Not authorized yet',
+      filterUsable: 'Fetches data',
+      filterPlatformUnavailable: 'Not on the platform',
+      filterNotIntegrated: 'Not integrated yet',
+      groupsTitle: 'Where the data comes from',
+      groupsUsable: 'Fetches data once authorised',
+      groupsUsableNote: 'The endpoint is there and this category of application may use it. Worth authorising.',
+      groupsPlatformUnavailable: 'Not on the platform',
+      groupsPlatformUnavailableNote: 'There is no such endpoint, or this category of application has no permission for it — granting it changes nothing.',
+      groupsNotIntegrated: 'Not integrated yet',
+      groupsNotIntegratedNote: 'The endpoint is in the catalogue but we have not written the synchronisation for it — that is our work, not yours.',
       connectionsCount: ({ count }) => `${count} connections`,
       colPlatform: 'Platform',
       boundShopsTitle: 'Bound shops',
@@ -400,8 +428,12 @@ const TEXT = {
               <div class="apps-filter" id="platformAppsFilter" data-mode="all">
                 <button type="button" class="ghost is-on" data-apps-filter="all">${esc(t('filterAll'))}</button>
                 <button type="button" class="ghost" data-apps-filter="pending">${esc(t('filterPending'))}</button>
+                <button type="button" class="ghost" data-apps-filter="usable">${esc(t('filterUsable'))}</button>
+                <button type="button" class="ghost" data-apps-filter="platform_unavailable">${esc(t('filterPlatformUnavailable'))}</button>
+                <button type="button" class="ghost" data-apps-filter="not_integrated">${esc(t('filterNotIntegrated'))}</button>
               </div>
             </div>
+            <div class="apps-groups" id="platformAppsGroups"></div>
             <div class="apps-table-wrap">
               <table class="apps-table">
                 <thead id="platformAppsHead"></thead>
@@ -679,11 +711,24 @@ const TEXT = {
     }
 
     // ★ 只看还没连上的 —— 读者十有八九是为这个来的。
-    const pendingOnly = document.querySelector('#platformAppsFilter')?.dataset.mode === 'pending';
-    const visible = pendingOnly
-      ? groups.map(group => ({ ...group, rows: group.rows.filter(row => row.pending) }))
-             .filter(group => group.rows.length)
-      : groups;
+    const filterMode = document.querySelector('#platformAppsFilter')?.dataset.mode || 'all';
+    const pendingOnly = filterMode === 'pending';
+    // ★ 按「数据从哪来」筛 ——
+    //   读者要决定的是**值不值得去授权**，
+    //   不是「授权了没有」。
+    const availabilityOf = connection =>
+      applicationAvailability[connection && connection.backend] || 'no_data';
+    const wantedAvailability = ['usable', 'platform_unavailable', 'not_integrated']
+      .includes(filterMode) ? filterMode : null;
+    const visible = groups
+      .map(group => ({
+        ...group,
+        rows: group.rows.filter(row => (
+          (!pendingOnly || row.pending)
+          && (!wantedAvailability || availabilityOf(row.connection) === wantedAvailability)
+        )),
+      }))
+      .filter(group => group.rows.length);
 
     const head = document.querySelector('#platformAppsHead');
     if (head) {
@@ -749,6 +794,8 @@ const TEXT = {
     }
     host.innerHTML = body.join('')
       || `<tr><td class="empty" colspan="12">${esc(t('empty'))}</td></tr>`;
+
+    renderAvailabilityGroups(groups);
 
     // ★ 「partner id 待确认」这个标记是什么意思、该怎么做 ——
     //   在表格上说一次，而不是每行都写一遍。
@@ -937,6 +984,51 @@ const TEXT = {
       + ` —— 授权它也拿不到这 ${entry.count} 项</small>`;
   }
 
+  /**
+   * 这些应用的数据从哪来 —— 三组。
+   *
+   * ★ 读者要决定的是**值不值得去授权**：
+   *   拿到数的值得去，平台给的不用去，
+   *   ★ 而我们还没接的，**那是我们的活** ——
+   *   让他知道差在哪，比让他白跑一趟强。
+   */
+  function renderAvailabilityGroups(groups) {
+    const host = document.querySelector('#platformAppsGroups');
+    if (!host) return;
+    const availabilityOf = connection =>
+      applicationAvailability[connection && connection.backend] || 'no_data';
+    // ★ 每个应用只列一次 —— 一个应用在几家店里都是同一件事。
+    const byBackend = new Map();
+    for (const group of groups) {
+      for (const row of group.rows) {
+        const backend = row.connection && row.connection.backend;
+        if (!backend || byBackend.has(backend)) continue;
+        byBackend.set(backend, { connection: row.connection, availability: availabilityOf(row.connection) });
+      }
+    }
+    const GROUPS = [
+      { key: 'usable', title: 'groupsUsable', note: 'groupsUsableNote', cls: 'good' },
+      { key: 'platform_unavailable', title: 'groupsPlatformUnavailable', note: 'groupsPlatformUnavailableNote', cls: 'warn' },
+      { key: 'not_integrated', title: 'groupsNotIntegrated', note: 'groupsNotIntegratedNote', cls: 'pending' },
+    ];
+    const parts = [`<div class="apps-groups-title">${esc(t('groupsTitle'))}</div>`];
+    for (const group of GROUPS) {
+      const members = [...byBackend.values()].filter(entry => entry.availability === group.key);
+      if (!members.length) continue;
+      const names = members.map(entry => applicationName(entry.connection)).join('、');
+      parts.push(`<div class="apps-group-card ${group.cls}">
+        <div class="apps-group-card-head">
+          <span class="apps-group-card-title">${esc(t(group.title))}</span>
+          <span class="apps-group-card-count">${members.length}</span>
+        </div>
+        <div class="apps-group-card-names">${esc(names)}</div>
+        <div class="apps-group-card-note">${esc(t(group.note))}</div>
+      </div>`);
+    }
+    host.innerHTML = parts.join('');
+    host.classList.toggle('hidden', parts.length <= 1);
+  }
+
   function formatDay(value) {
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return String(value || '');
@@ -977,6 +1069,7 @@ const TEXT = {
         };
         applicationPartnerIds = { ...applicationPartnerIds, ...(named.applicationPartnerIds || {}) };
         applicationUnavailable = { ...applicationUnavailable, ...(named.applicationUnavailable || {}) };
+        applicationAvailability = { ...applicationAvailability, ...(named.applicationAvailability || {}) };
       }
     } catch (error) {
       connections = [];

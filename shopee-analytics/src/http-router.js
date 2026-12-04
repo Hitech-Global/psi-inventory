@@ -29,6 +29,7 @@ const {
   backendNameForRole,
   appCategoryForRole,
   endpointForCapability,
+  applicationDataAvailability,
 } = require('./backend-applications');
 const express = require('express');
 const { analyzeCampaignWindow } = require('./analysis-service');
@@ -345,6 +346,14 @@ function createShopeeAnalyticsRouter({
   //   读者以为是自己哪里配错了，
   //   而实际上授权与不授权拿到的东西一样。
   //   → 所以把这个说清楚。
+  // ★ 每个应用的数据从哪来 ——
+  //   读者要决定「值不值得去授权它」：
+  //   拿到数的值得，平台给的不用去，
+  //   而我们还没接的，**那是我们的活**。
+  const APPLICATION_CATALOGUE_AVAILABILITY = Object.fromEntries(
+    Object.keys(BACKEND_APPLICATIONS).map(backend => [backend, applicationDataAvailability(backend)]),
+  );
+
   const APPLICATION_CATALOGUE_UNAVAILABLE = (() => {
     const result = {};
     for (const [backend, role] of Object.entries(BACKEND_TO_ROLE)) {
@@ -541,6 +550,11 @@ function createShopeeAnalyticsRouter({
           //   页面要标出来，
           //   否则「已授权」会让人以为是自己配错了。
           applicationUnavailable: APPLICATION_CATALOGUE_UNAVAILABLE,
+          // ★ 这个应用的数据从哪来 ——
+          //   'usable' 授权后就能拿到数
+          //   'platform_unavailable' 平台上实测取不到
+          //   'not_integrated' 端点在，我们还没接
+          applicationAvailability: APPLICATION_CATALOGUE_AVAILABILITY,
           // Two shops can be registered from the same store under different
           // names, and the name they were registered under is often the only
           // thing that tells them apart.

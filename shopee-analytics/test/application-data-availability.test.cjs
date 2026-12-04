@@ -1,0 +1,88 @@
+'use strict';
+
+/**
+ * 这些应用的数据从哪来 —— 分三组。
+ *
+ * ★ 读者要决定的是**值不值得去授权** ——
+ *   拿到数的值得去，平台给的不用去，
+ *   ★ 而我们还没接的，**那是我们的活** ——
+ *   让他知道差在哪，比让他白跑一趟强。
+ *
+ * ★ 三组要分得清 ——
+ *   'platform_unavailable' 是**平台不给**（实测过），
+ *   'not_integrated' 是**我们没写同步器**。
+ *   ★ 这两个混在一起，他就不知道该找谁了。
+ */
+
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+
+const root = path.join(__dirname, '..');
+const read = file => fs.readFileSync(path.join(root, file), 'utf8');
+
+const ui = read('web/platform-connections-ui-v1.js');
+const router = read('src/http-router.js');
+const styles = read('web/styles.css');
+const backend = require('../src/backend-applications');
+const { ENDPOINTS } = require('../src/catalog');
+
+// ── 判定 ──
+assert(typeof backend.applicationDataAvailability === 'function',
+  'there must be a way to say where the data comes from');
+
+const byBackend = {};
+for (const key of Object.keys(backend.BACKEND_APPLICATIONS)) {
+  byBackend[key] = backend.applicationDataAvailability(key);
+}
+
+// ★ 拿到数的：端点在、类别对
+for (const key of ['ERP', 'ADS', 'VIDEO', 'ONLINE', 'BRAND_PORTAL', 'ORDER_ANALYSIS']) {
+  assert.strictEqual(byBackend[key], 'usable', `${key} fetches data once authorised`);
+}
+
+// ★ 平台上实测取不到的：那个后台的 Marketing
+assert.strictEqual(byBackend.MARKETING, 'platform_unavailable',
+  'the Marketing application cannot fetch anything — that was measured');
+assert.strictEqual(byBackend.AFFILIATE, 'not_integrated',
+  'the affiliate one has the endpoints but we have not written the synchronisation');
+
+// ★ 「我们还没接」要有依据 ——
+//   catalog 里确实有那个角色的端点，
+//   而能力清单里没有登记它。
+// ★ ★ 注意方向 ——
+//   ROLE_TO_BACKEND 是「角色 → 后台应用」，
+//   BACKEND_TO_ROLE 才是「后台应用 → 角色」。
+const affiliateRole = backend.BACKEND_TO_ROLE.AFFILIATE;
+assert.strictEqual(affiliateRole, 'MARKETING', 'the affiliate application is the MARKETING role');
+assert(
+  Object.values(ENDPOINTS).filter(entry => entry.app === affiliateRole).length > 0,
+  'there really are endpoints for it in the catalogue',
+);
+
+// ── 接口要带出来 ──
+assert(router.includes('APPLICATION_CATALOGUE_AVAILABILITY'), 'the endpoint must say it');
+assert(router.includes('applicationAvailability: APPLICATION_CATALOGUE_AVAILABILITY'),
+  'and the connections page must receive it');
+assert(ui.includes('named.applicationAvailability'), 'and the page must keep it');
+
+// ── 页面要分组 ──
+assert(ui.includes('function renderAvailabilityGroups(groups)'), 'the groups must be drawn');
+assert(ui.includes('groupsUsable'), 'the first group');
+assert(ui.includes('groupsPlatformUnavailable'), 'the second group');
+assert(ui.includes('groupsNotIntegrated'), 'the third group');
+// ★ 每组都要说清楚 ——
+//   只说「哪些能拿到」而不说「为什么」，读者还是不知道该做什么。
+assert(ui.includes('groupsUsableNote'), 'and each group must say why');
+assert(ui.includes('groupsPlatformUnavailableNote'), 'all three');
+assert(ui.includes('groupsNotIntegratedNote'), 'all three');
+// ★ 「我们还没接」那句要说清那是我们的活 ——
+assert(ui.includes('这是我们的活'), 'and that one is our work, not his');
+
+// ── 筛选 ──
+assert(ui.includes("data-apps-filter=\"usable\""), 'the groups must be filterable');
+assert(ui.includes("data-apps-filter=\"platform_unavailable\""), 'all three');
+assert(ui.includes("data-apps-filter=\"not_integrated\""), 'all three');
+assert(styles.includes('.apps-groups'), 'and the groups must look like something');
+
+console.log('The applications are grouped by where their data comes from: ok');
