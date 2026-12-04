@@ -23,6 +23,9 @@ const { recordImport, readImportHistory } = require('./shop-traffic-import');
 const {
   BACKEND_APPLICATIONS,
   ROLE_TO_BACKEND,
+  BACKEND_TO_ROLE,
+  ROLE_CAPABILITIES,
+  CAPABILITY_ENDPOINTS,
   backendNameForRole,
   appCategoryForRole,
   endpointForCapability,
@@ -335,6 +338,39 @@ function createShopeeAnalyticsRouter({
     }]),
   );
 
+  // ★ 哪些应用授权了也拿不到数 ——
+  //   有些能力在平台上压根没有这个端点，
+  //   或者这个应用类别没有它的权限。
+  //   ★ 那种情况下「已授权」会误导 ——
+  //   读者以为是自己哪里配错了，
+  //   而实际上授权与不授权拿到的东西一样。
+  //   → 所以把这个说清楚。
+  const APPLICATION_CATALOGUE_UNAVAILABLE = (() => {
+    const result = {};
+    for (const [backend, role] of Object.entries(BACKEND_TO_ROLE)) {
+      const capabilities = ROLE_CAPABILITIES[role] || [];
+      const unusable = capabilities.filter(key => {
+        const endpoint = CAPABILITY_ENDPOINTS[key];
+        return endpoint && endpoint.unavailable;
+      });
+      if (!unusable.length) continue;
+      result[backend] = {
+        count: unusable.length,
+        total: capabilities.length,
+        capabilities: unusable.map(key => {
+          const endpoint = CAPABILITY_ENDPOINTS[key] || {};
+          return {
+            key,
+            reason: endpoint.unavailable,
+            note: endpoint.note || null,
+            endpointPath: endpoint.path || null,
+          };
+        }),
+      };
+    }
+    return result;
+  })();
+
   // ★ 兜底 ——
   //   没显式传就从 queryRepository 拿。
   //   ★ 不兜底的话，访客数据的导入在生产上就是 500 ——
@@ -498,6 +534,10 @@ function createShopeeAnalyticsRouter({
           applicationNames: APPLICATION_CATALOGUE_NAMES,
           applicationCategories: APPLICATION_CATALOGUE_CATEGORIES,
           applicationPartnerIds: APPLICATION_CATALOGUE_PARTNER_IDS,
+          // ★ 授权了也拿不到数的那几个 ——
+          //   页面要标出来，
+          //   否则「已授权」会让人以为是自己配错了。
+          applicationUnavailable: APPLICATION_CATALOGUE_UNAVAILABLE,
           // Two shops can be registered from the same store under different
           // names, and the name they were registered under is often the only
           // thing that tells them apart.

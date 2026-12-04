@@ -52,7 +52,7 @@ const test = () => {
   const catalogueStart = source.indexOf('let applicationNamesByBackend = {};');
   // ★ 只取那三行声明 ——
   //   再往下就是 SHOPEE_CONNECTIONS，那一段另有加载。
-  const catalogueEnd = source.indexOf('\n', source.indexOf('let applicationPartnerIds', catalogueStart));
+  const catalogueEnd = source.indexOf('\n', source.indexOf('let applicationUnavailable', catalogueStart));
   assert(catalogueStart > 0 && catalogueEnd > catalogueStart, 'the catalogue the names come from is gone');
   const catalogueConst = source.slice(catalogueStart, catalogueEnd + 1);
   const namesStart = source.indexOf('let APPLICATION_DISPLAY_NAMES = {');

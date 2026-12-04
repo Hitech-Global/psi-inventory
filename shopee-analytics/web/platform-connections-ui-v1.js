@@ -23,6 +23,10 @@
   let applicationNamesByBackend = {};
   let applicationCategoriesByBackend = {};
   let applicationPartnerIds = {};
+  // ★ 哪些应用授权了也拿不到数 ——
+  //   它的能力在平台上压根没有端点，
+  //   或者这个应用类别没有那个权限。
+  let applicationUnavailable = {};
 
   /**
  * The applications the shop holds beyond the shop side and the ERP.
@@ -729,6 +733,8 @@ const TEXT = {
           <td class="apps-api-shop"></td>
           <td class="apps-app">${esc(applicationName(row.connection))}
             <small>${esc(row.connection.role)}</small>${
+              unavailableMarkup(row.connection)
+            }${
               partnerIdMarkup(row.connection, row.authorized)
             }</td>
           <td class="apps-note">${esc(row.connection.category)}${row.detail ? `<span class="apps-note-detail">${row.detail}</span>` : ''}${
@@ -877,6 +883,35 @@ const TEXT = {
     return `<small>partner id ${esc(partnerId)}</small>`;
   }
 
+  /**
+   * 这个应用授权了也拿不到数 —— 说清楚。
+   *
+   * ★ 有些能力在平台上压根没有那个端点，
+   *   或者这个应用类别没有它的权限。
+   *   ★ 那时候「已授权」会误导 ——
+   *   读者以为是自己哪里配错了，
+   *   而实际上授权与不授权拿到的东西**一样**。
+   */
+  function unavailableMarkup(connection) {
+    const backend = connection && connection.backend;
+    const entry = backend && applicationUnavailable[backend];
+    if (!entry || !entry.count) return '';
+    const parts = entry.capabilities.map(capability => {
+      // ★ 两种原因要分开说 ——
+      //   「平台上没有这个端点」与「这个类别没权限」
+      //   不是一回事，读者该知道的也不同。
+      if (capability.reason === 'NO_SUCH_ENDPOINT') {
+        return '平台上没有这个端点';
+      }
+      if (capability.reason === 'APP_CATEGORY_HAS_NO_PERMISSION') {
+        return '这个应用类别没有它的权限';
+      }
+      return capability.note || '平台上取不到';
+    });
+    return `<small class="apps-app-warn">${esc(parts.join('、'))}`
+      + ` —— 授权它也拿不到这 ${entry.count} 项</small>`;
+  }
+
   function formatDay(value) {
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return String(value || '');
@@ -916,6 +951,7 @@ const TEXT = {
           ...applicationCategoriesByBackend, ...(named.applicationCategories || {}),
         };
         applicationPartnerIds = { ...applicationPartnerIds, ...(named.applicationPartnerIds || {}) };
+        applicationUnavailable = { ...applicationUnavailable, ...(named.applicationUnavailable || {}) };
       }
     } catch (error) {
       connections = [];
