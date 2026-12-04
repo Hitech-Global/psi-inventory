@@ -148,7 +148,8 @@ test('formula rules expose MIN/MAX/ROUND and a server-validated preview for the 
   assert.ok(ui.includes('membulatkan hasil ke bilangan bulat'), 'Indonesian formula help should document integer rounding');
   assert.ok(ui.includes("const isFunction=['MIN','MAX','ROUND'].includes(token)"));
   assert.match(ui, /window\.psPreviewFormulaRule=async function\(index\)/);
-  assert.match(ui, /formula\/preview','POST'/);
+  assert.ok(ui.includes("'/api/price-system/schemes/'+encodeURIComponent(state.schemeId)+'/formula/preview'"));
+  assert.ok(ui.includes('formulaPreviewResolvedVariables(row)'));
   assert.match(api, /app\.post\('\/api\/price-system\/schemes\/:id\/formula\/preview'/);
   assert.match(api, /formula_context: Object\.assign\(\{\}, base, values\)/);
   assert.match(ui, /function formulaPreviewRow\(expression,excludeKey,category\)/);
@@ -172,7 +173,8 @@ test('formula editor removes invisible contenteditable characters and uses backe
   const previewBody = ui.slice(previewStart, previewEnd);
   assert.ok(previewStart >= 0 && previewEnd > previewStart);
   assert.ok(!previewBody.includes('formulaMissingReferences('), 'preview should rely on backend formula validation');
-  assert.ok(previewBody.includes("formula/preview','POST'"));
+  assert.ok(previewBody.includes('formulaPreviewRequest('));
+  assert.ok(previewBody.includes('formulaPreviewResolvedVariables(row)'));
   assert.ok(api.includes('validateFormula(normalizeFormulaExpression(expression, existingFields), allowedVariables, formulaOptions)'));
 });
 
