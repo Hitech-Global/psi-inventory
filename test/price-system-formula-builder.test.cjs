@@ -78,7 +78,7 @@ test('SRP can be edited inline and is saved through the dedicated SRP payload fi
 test('SRP is allowed as a dependency for fee formulas but cannot reference itself', () => {
   assert.match(api, /BUILTIN_PRICE_VARIABLES\.filter\(key => key !== excludeKey\)/);
   assert.match(api, /field\.field_key !== excludeKey\) allowed\.add\(field\.field_key\)/);
-  assert.match(api, /validateFormula\(normalizeFormulaExpression\(formula, existingFieldsForSrp\), allowedFormulaVariables\(existingFieldsForSrp, 'srp'\), formulaOptions\)/);
+  assert.ok(api.includes('validateFormula(normalizeFormulaExpression(expression, existingFields), allowedVariables, formulaOptions)'));
   assert.ok(BUILTIN_PRICE_VARIABLES.includes('srp'));
 });
 
@@ -152,6 +152,27 @@ test('formula rules expose MIN/MAX/ROUND and a server-validated preview for the 
   assert.match(api, /formula_context: Object\.assign\(\{\}, base, values\)/);
   assert.match(ui, /function formulaPreviewRow\(expression,excludeKey,category\)/);
   assert.match(ui, /Number\(field\.sync_quotation\|\|0\)===1/);
+});
+
+test('formula editor removes invisible contenteditable characters and uses backend as the validation source of truth', () => {
+  assert.ok(ui.includes('function formulaCleanText(value)'));
+  assert.ok(ui.includes(".replace(/[\\u200B-\\u200F\\u2060\\uFEFF]/g,'')"));
+  assert.ok(ui.includes(".replace(/[，]/g,',')"));
+  assert.ok(ui.includes("return formulaCleanText(Array.from(editor.childNodes||[]).map(read).join(''));" ));
+
+  const collectStart = ui.indexOf('function collectFieldEditorValues(){');
+  const collectEnd = ui.indexOf('\nwindow.psSelectAllCategories=', collectStart);
+  const collectBody = ui.slice(collectStart, collectEnd);
+  assert.ok(collectStart >= 0 && collectEnd > collectStart);
+  assert.ok(!collectBody.includes('formulaMissingReferences('), 'save should rely on backend formula validation');
+
+  const previewStart = ui.indexOf('window.psPreviewFormulaRule=async function(index){');
+  const previewEnd = ui.indexOf('\nwindow.psOpenFieldEditor=', previewStart);
+  const previewBody = ui.slice(previewStart, previewEnd);
+  assert.ok(previewStart >= 0 && previewEnd > previewStart);
+  assert.ok(!previewBody.includes('formulaMissingReferences('), 'preview should rely on backend formula validation');
+  assert.ok(previewBody.includes("formula/preview','POST'"));
+  assert.ok(api.includes('validateFormula(normalizeFormulaExpression(expression, existingFields), allowedVariables, formulaOptions)'));
 });
 
 test('all price-system table fields, including dynamically added fields, are center aligned', () => {
@@ -297,14 +318,16 @@ test('formula field references are atomic, removable chips backed by stable fiel
 });
 
 
-test('unavailable multi-word formula fields stay atomic and block save until removed or replaced', () => {
+test('unavailable multi-word formula fields stay atomic and backend blocks unknown references', () => {
   assert.ok(ui.includes('function formulaMissingReferences(expression,excludeKey)'));
   assert.ok(ui.includes('data-formula-missing="true"'));
   assert.ok(ui.includes('data-formula-raw="\'+esc(label)+\'"'));
   assert.ok(ui.includes("node.getAttribute('data-formula-missing')==='true'"));
-  assert.ok(ui.includes("formulaMissingReferences(expression,fieldKey)"));
-  assert.ok(ui.includes("formulaMissingReferences(rule.formula,field_key)"));
-  assert.ok(ui.includes("throw new Error(tr('formulaMissingField')"));
+  assert.ok(ui.includes("formulaMissingReferences(rule.formula,currentFieldKey)"));
+  assert.ok(ui.includes("formulaMissingReferences(formula,f&&f.field_key)"));
+  assert.ok(!ui.includes("formulaMissingReferences(expression,fieldKey)"));
+  assert.ok(!ui.includes("formulaMissingReferences(rule.formula,field_key)"));
+  assert.ok(api.includes("validateFormula(normalizeFormulaExpression(expression, existingFields), allowedVariables, formulaOptions)"));
   assert.ok(ui.includes('.ps-formula-field-token.is-missing{'));
   assert.ok(ui.includes('Red chips are missing from this scheme'));
 });
