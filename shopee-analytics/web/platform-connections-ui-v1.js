@@ -32,6 +32,10 @@
   //   'platform_unavailable' 平台上实测取不到
   //   'not_integrated' 端点在，我们还没接
   let applicationAvailability = {};
+  // ★ 角色在界面上的中文名 ——
+  //   系统里的角色名是英文缩写（STORE_OPS_BRAIN），
+  //   读者看到一串缩写不知道那是什么。
+  let roleLabels = {};
 
   /**
  * The applications the shop holds beyond the shop side and the ERP.
@@ -79,10 +83,15 @@
   { role: 'MARKETING', backend: 'AFFILIATE', name: 'Affiliate Marketing', nameEn: 'Affiliate Marketing',
     category: '联盟活动、达人列表、联盟渠道成交、联盟佣金与报表', kind: 'app' },
   // ★ 后台叫 Marketing，是营销类 ——
-  //   **它才是能拿店铺流量（Business Insights）的那个应用。**
-  //   系统里的角色名是 STORE_OPS_BRAIN，但显示名照后台写。
+  //   它**原本**是能拿店铺流量（Business Insights）的那个应用，
+  //   ★ 但实测（2026-12-03，真令牌）平台上取不到：
+  //   一个端点压根不存在，另一个这个应用类别没有它的权限。
+  //   → 所以说明不能写成「它能给你访客」，
+  //     旁边已经标了「平台上没有这个端点」，
+  //     这里再说一遍能拿，就是自己跟自己打架。
   { role: 'STORE_OPS_BRAIN', backend: 'MARKETING', name: 'Marketing', nameEn: 'Marketing',
-    category: '店铺营业额·访客·转化率·流量来源（Business Insights）', kind: 'app' },
+    category: '原本是拿店铺流量（访客·转化率）的那个应用，但平台上取不到 —— 访客数据请从卖家中心导出后导入',
+    kind: 'app' },
   { role: 'VIDEO', backend: 'VIDEO', name: 'Video', nameEn: 'Video',
     category: '视频与直播表现', kind: 'app' },
   { role: 'ONLINE', backend: 'ONLINE', name: 'Livestream', nameEn: 'Livestream',
@@ -155,6 +164,27 @@ function redirectPathFor(connection) {
 }
 
 /**
+ * 回调地址 —— **完整的一串**，不是路径。
+ *
+ * ★ 读者要去 Shopee 开放平台的应用设置里填它 ——
+ *   那个框要的是「域名 + 路径」，
+ *   只给路径他填不进去，
+ *   而「填不进去」看起来就像我们这边地址不对。
+ *
+ * ★ 域名从哪来 ——
+ *   就用他正在看的这个站点的地址：
+ *   他访问的是哪个地址，回调就该回到哪个地址。
+ *   这跟我们在后台登记的是同一个（那是同一次部署）。
+ */
+function redirectUrlFor(connection) {
+  const path = redirectPathFor(connection);
+  const origin = typeof location !== 'undefined' && location.origin
+    ? String(location.origin).replace(/\/$/, '')
+    : '';
+  return origin ? `${origin}${path}` : path;
+}
+
+/**
  * Where to send the reader to make the connection.
  *
  * 每种连接各有各的入口 —— ERP 与 Brand Portal 走各自的，
@@ -207,7 +237,7 @@ const TEXT = {
       empty: '暂无店铺',
       close: '关闭',
       platformName: 'Shopee',
-      registerRedirect: '要在 Shopee 开放平台登记回调地址',
+      registerRedirect: '要在 Shopee 开放平台这个应用的「回调地址 / Redirect URL」里登记这一串（域名 + 路径，缺一不可）：',
       neverAuthorizedNote: '每个应用名下面写着它在后台的 partner id —— 去后台的 App List 上核对这一个号。'
         + '（正式号是 204xxxx；测试号 124xxxx 在正式环境不能用，partner key 也要跟着换。）',
       filterAll: '全部',
@@ -281,7 +311,7 @@ const TEXT = {
       empty: 'No shops',
       close: 'Close',
       platformName: 'Shopee',
-      registerRedirect: 'register this callback address in the Shopee console',
+      registerRedirect: 'Put this whole string (host and path) into the app\'s callback address / Redirect URL in the Shopee console:',
       neverAuthorizedNote: 'Each application name carries the partner id it is on — check that one against the App List in the console. '
         + '(The live ones are 204xxxx; the test ones, 124xxxx, do not work in production, and the partner key has to change with it.)',
       filterAll: 'All',
@@ -777,7 +807,7 @@ const TEXT = {
           <td class="apps-timezone"></td>
           <td class="apps-api-shop"></td>
           <td class="apps-app"><span class="apps-app-name">${esc(applicationName(row.connection))}</span>
-            <small>${esc(row.connection.role)}</small>${
+            <small>${esc(roleLabelOf(row.connection))}</small>${
               partnerIdMarkup(row.connection)
             }${
               applicationCategoryMarkup(row.connection)
@@ -785,7 +815,7 @@ const TEXT = {
               unavailableMarkup(row.connection)
             }</td>
           <td class="apps-note">${esc(row.connection.category)}${row.detail ? `<span class="apps-note-detail">${row.detail}</span>` : ''}${
-            row.authorized ? '' : `<span class="apps-note-detail apps-note-warn">${esc(t('registerRedirect'))} ${esc(redirectPathFor(row.connection))}</span>`
+            row.authorized ? '' : `<span class="apps-note-detail apps-note-warn">${esc(t('registerRedirect'))} <code>${esc(redirectUrlFor(row.connection))}</code></span>`
           }</td>
           <td class="apps-state">${row.state}</td>
           <td class="apps-action">${row.action}</td>
@@ -895,6 +925,20 @@ const TEXT = {
       return (fromBackend && connection.nameEn) || connection.nameEn || connection.name;
     }
     return fromBackend || connection.name;
+  }
+
+  /**
+   * 这个角色在界面上叫什么。
+   *
+   * ★ 两个都给出 ——
+   *   中文名说清它是什么（运营大脑），
+   *   系统角色名说清是哪一条（排查时日志与令牌表里都是它）。
+   */
+  function roleLabelOf(connection) {
+    const role = connection && connection.role;
+    if (!role) return '';
+    const label = roleLabels[role];
+    return label ? `${label} · ${role}` : role;
   }
 
   /**
@@ -1070,6 +1114,7 @@ const TEXT = {
         applicationPartnerIds = { ...applicationPartnerIds, ...(named.applicationPartnerIds || {}) };
         applicationUnavailable = { ...applicationUnavailable, ...(named.applicationUnavailable || {}) };
         applicationAvailability = { ...applicationAvailability, ...(named.applicationAvailability || {}) };
+        roleLabels = { ...roleLabels, ...(named.roleLabels || {}) };
       }
     } catch (error) {
       connections = [];

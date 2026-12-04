@@ -30,6 +30,7 @@ const {
   appCategoryForRole,
   endpointForCapability,
   applicationDataAvailability,
+  ROLE_LABELS,
 } = require('./backend-applications');
 const express = require('express');
 const { analyzeCampaignWindow } = require('./analysis-service');
@@ -555,6 +556,11 @@ function createShopeeAnalyticsRouter({
           //   'platform_unavailable' 平台上实测取不到
           //   'not_integrated' 端点在，我们还没接
           applicationAvailability: APPLICATION_CATALOGUE_AVAILABILITY,
+          // ★ 角色在界面上的中文名 ——
+          //   系统里的角色名是英文缩写，
+          //   读者看到一串缩写既不知道那是什么，
+          //   也对不上自己在后台看到的东西。
+          roleLabels: ROLE_LABELS,
           // Two shops can be registered from the same store under different
           // names, and the name they were registered under is often the only
           // thing that tells them apart.

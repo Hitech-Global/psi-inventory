@@ -1,0 +1,84 @@
+'use strict';
+
+/**
+ * STORE_OPS_BRAIN 是什么，回调地址要怎么填。
+ *
+ * ★ 「STORE_OPS_BRAIN」是系统里的角色名 ——
+ *   读者在页面上看到一串英文缩写，
+ *   既不知道那是什么，也对不上自己在后台看到的东西。
+ *   → 要给中文名（运营大脑），
+ *     也要说清后台现在把它叫 Marketing（2026-12-03 改的名）。
+ *
+ * ★ 回调地址要给**完整的一串** ——
+ *   读者要去 Shopee 开放平台的应用设置里填它，
+ *   那个框要的是「域名 + 路径」。
+ *   ★ 只给路径他填不进去，
+ *     而「填不进去」看起来就像我们这边地址不对。
+ *
+ * ★ 说明不能跟旁边打架 ——
+ *   旁边标着「平台上没有这个端点」，
+ *   说明再说「它能给你访客」，就是自己跟自己矛盾。
+ */
+
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+
+const root = path.join(__dirname, '..');
+const read = file => fs.readFileSync(path.join(root, file), 'utf8');
+
+const ui = read('web/platform-connections-ui-v1.js');
+const router = read('src/http-router.js');
+const backend = require('../src/backend-applications');
+
+// ── 角色中文名 ──
+assert(backend.ROLE_LABELS, 'the roles must have names a reader can act on');
+assert.strictEqual(backend.ROLE_LABELS.STORE_OPS_BRAIN, '运营大脑（后台现在叫 Marketing）');
+assert(backend.ROLE_LABELS.ERP);
+assert(backend.ROLE_LABELS.BRAND_PORTAL);
+assert(backend.ROLE_LABELS.MARKETING);
+assert(backend.ROLE_LABELS.ORDER_ANALYSIS);
+// ★ 每个角色都要有 ——
+for (const role of Object.keys(backend.ROLE_TO_BACKEND)) {
+  assert(backend.ROLE_LABELS[role], `${role} must have a name`);
+}
+
+// ── 接口要带出来 ──
+assert(router.includes('roleLabels: ROLE_LABELS'), 'the endpoint must hand the names on');
+assert(ui.includes('named.roleLabels'), 'and the page must keep them');
+assert(ui.includes('function roleLabelOf(connection)'), 'and use them');
+// ★ 两个都要 ——
+//   中文名说清它是什么，
+//   系统角色名说清是哪一条（排查时日志与令牌表里都是它）。
+assert(ui.includes('${label} · ${role}'), 'both the name and the role must be shown');
+
+// ── 回调地址给完整的一串 ──
+assert(ui.includes('function redirectUrlFor(connection)'), 'the full address must be built');
+assert(ui.includes('location.origin'), 'from where the reader is looking');
+assert(ui.includes('redirectUrlFor(row.connection)'), 'and that is what is shown');
+// ★ 光给路径填不进去 ——
+//   渲染的时候必须用完整地址，
+//   路径只能在构造完整地址的时候用。
+assert(ui.includes('<code>${esc(redirectUrlFor(row.connection))}</code>'),
+  'the whole address must be what is shown');
+const shown = ui.split('\n').filter(line => line.includes('redirectPathFor(') && !line.includes('function redirectPathFor'));
+assert(
+  shown.every(line => !line.includes('row.connection')),
+  'the bare path must not be shown to the reader',
+);
+// ★ 文案要说清填到哪个框
+assert(ui.includes('回调地址 / Redirect URL'), 'and which box it goes in');
+assert(ui.includes('域名 + 路径'), 'and that it is the whole thing');
+
+// ── 说明不能跟旁边打架 ──
+const code = ui.split('\n').filter(line => !/^\s*(\/\/|\*)/.test(line)).join('\n');
+assert(
+  !/category: '店铺营业额·访客·转化率/.test(code),
+  'it must not claim the application brings the visitors when it cannot',
+);
+assert(
+  code.includes('原本是拿店铺流量'),
+  'and it must say what it was, and that it is not available',
+);
+
+console.log('The role has a name, the callback address is whole, the wording agrees: ok');

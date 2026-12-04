@@ -183,6 +183,34 @@ const APPLICATION_LIMITS = Object.freeze({
 });
 
 /**
+ * 系统角色在界面上的中文名。
+ *
+ * ★ 为什么要它 ——
+ *   系统里的角色名是英文缩写（STORE_OPS_BRAIN、ORDER_ANALYSIS），
+ *   读者在页面上看到的是一串缩写，
+ *   既不知道那是什么，也对不上自己在后台看到的东西。
+ *   ★ 后台的名字（Marketing）读者能对上，
+ *   ★ 但系统里的角色名在排查问题时要用（日志、代码、令牌表里都是它），
+ *   → 两个都显示：中文名说清是什么，角色名说清是哪一条。
+ *
+ * ★ STORE_OPS_BRAIN 特别提一句 ——
+ *   它在后台 2026-12-03 从「运营大脑」改成了 Marketing，
+ *   而系统里的角色名没跟着改。
+ *   所以中文名用「运营大脑」，
+ *   括号里说明后台现在叫它什么。
+ */
+const ROLE_LABELS = Object.freeze({
+  ERP: 'ERP 应用',
+  BRAND_PORTAL: '品牌主体',
+  MARKETING: '联盟营销',
+  STORE_OPS_BRAIN: '运营大脑（后台现在叫 Marketing）',
+  ADS: '广告应用',
+  VIDEO: '视频应用',
+  ONLINE: '直播应用',
+  ORDER_ANALYSIS: '订单分析',
+});
+
+/**
  * 这个角色拿不到什么。
  */
 function limitsForRole(role) {
@@ -355,6 +383,7 @@ module.exports = {
   CAPABILITY_ENDPOINTS,
   endpointForCapability,
   applicationDataAvailability,
+  ROLE_LABELS,
   backendNameForRole,
   appCategoryForRole,
   displayNameForRole,
