@@ -1219,3 +1219,44 @@ tbody td{font-weight:400}
 .health.ok{background:#f0f0f2;color:var(--ink-2)}
 .health.ok::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:#34c759;margin-right:6px;vertical-align:1px}
 .health.bad{background:#fff0ed;color:#b9361d}
+
+
+/* ── KPI 卡：按自己的内容高，不被旁边那张撑高 ──
+   原来五张卡等高，
+   于是「店铺数 7」那张下面空出一大片。 */
+.kpi-grid{align-items:start}
+.kpi .label{font-size:11px;letter-spacing:.01em}
+.kpi .value{line-height:1.15}
+
+/* ── 空状态：内容居中，而不是贴在左上角 ──
+   页面空的时候，一小块提示贴在顶上，
+   下面全是空白 —— 看着像没加载完。 */
+.view-section > .empty-state,
+.view-section > .panel > .empty{
+  margin:6vh auto 0;max-width:520px;
+}
+.apps-empty{
+  margin:8vh auto 0;max-width:520px;text-align:center;
+  border:1px dashed var(--line);border-radius:var(--radius);
+  padding:26px 24px;color:var(--ink-2);font-size:12.5px;line-height:1.6;
+}
+
+/* ── 顶栏：那句说明不该跟右边一样重 ── */
+.app-intro{font-size:12.5px;color:var(--ink-3);line-height:1.55;margin:0 0 12px}
+
+/* ── 表格里的次要文字：颜色区分而不是更小 ── */
+.campaign-name small,
+.item-name small{color:var(--ink-3);font-size:11px}
+.mini-metrics div span{color:var(--ink-3)}
+
+/* ── 药丸标签：别那么满 ── */
+.pill{padding:4px 8px;font-weight:600}
+.state{padding:3px 7px;font-weight:600}
+
+/* ── 焦点圈：看得见，但不刺眼 ── */
+.filter-card input:focus,
+.primary:focus-visible,
+.ghost:focus-visible,
+.side-item:focus-visible{
+  outline:2px solid rgba(0,113,227,.5);outline-offset:1px;
+}
