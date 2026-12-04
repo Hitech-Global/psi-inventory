@@ -377,3 +377,39 @@ test('formula preview skips SKUs missing required SRP or calculated field values
   );
   assert.equal(sandbox.previewSku.sku_code, 'NAGA M730-RGB');
 });
+
+test('formula preview resolves calculated dependencies before validating an edited formula', () => {
+  assert.ok(ui.includes('async function formulaPreviewResolvedVariables(row)'));
+  assert.ok(ui.includes("'/formula/recalculate-preview'") || ui.includes("'/api/price-system/schemes/'+encodeURIComponent(state.schemeId)+'/formula/recalculate-preview'"));
+  assert.ok(ui.includes('resolved&&resolved.formula_context||{}'), 'resolved formula context must override stale row values');
+  assert.ok(ui.includes('const variables=await formulaPreviewResolvedVariables(row)'));
+  assert.ok(ui.includes('async function formulaPreviewRequest(url,body)'));
+  assert.ok(ui.includes('/HTTP\\s+(502|503|504)\\b/'), 'gateway errors should be retried once');
+});
+
+test('formula preview sample selection does not reject formula fields that are resolved on the server', () => {
+  const start = ui.indexOf('function formulaPreviewRowValue(row,key){');
+  const end = ui.indexOf('\nwindow.psRunFormulaPreview=', start);
+  assert.ok(start >= 0 && end > start);
+  const sandbox = {
+    state: {
+      fields: [
+        { field_key: 'fee_mx7cjtgm', field_type: 'formula', sync_wac: 0 },
+        { field_key: 'fee_mx7e2noi', field_type: 'formula', sync_wac: 0 }
+      ],
+      rows: [{
+        sku_code: 'NAGA M730-RGB',
+        category: '未分类',
+        srp: 150200,
+        formula_context: { srp: 150200 },
+        values: { fee_mx7cjtgm: null, fee_mx7e2noi: null }
+      }]
+    },
+    formulaNormalizeToKeys: expression => expression
+  };
+  vm.runInNewContext(
+    ui.slice(start, end) + '\nglobalThis.previewSku = formulaPreviewRow("srp - fee_mx7cjtgm + fee_mx7e2noi", "", "未分类");',
+    sandbox
+  );
+  assert.equal(sandbox.previewSku.sku_code, 'NAGA M730-RGB');
+});
