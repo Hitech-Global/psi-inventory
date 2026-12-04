@@ -410,6 +410,9 @@ test('formula cells only show the missing-WAC label for an explicit confirmed-WA
   assert.match(ui, /quoteMissingStatus:'缺少报价'/);
   assert.match(ui, /quoteMissingStatus:'Quotation missing'/);
   assert.match(ui, /quoteMissingStatus:'Penawaran tidak tersedia'/);
+  assert.ok(ui.includes("quoteMissingFieldStatus:'缺少 {field} 报价'"));
+  assert.ok(ui.includes("quoteMissingFieldStatus:'Missing {field} quotation'"));
+  assert.ok(ui.includes("quoteMissingFieldStatus:'Penawaran {field} tidak tersedia'"));
 });
 
 test('price system marks missing WAC clearly and keeps the base WAC null', () => {
