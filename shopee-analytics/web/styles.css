@@ -1,4 +1,37 @@
-*{box-sizing:border-box}html{background:#f5f5f7;color:#1d1d1f;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",Arial,sans-serif}body{margin:0}.shell{max-width:1520px;margin:0 auto;padding:24px}.topbar{display:flex;align-items:flex-start;justify-content:space-between;gap:24px;margin-bottom:22px}.eyebrow{font-size:12px;font-weight:700;letter-spacing:.12em;color:#ff5b35}.topbar h1{font-size:34px;line-height:1.1;margin:7px 0 8px}.subtitle,.panel-head p,.section-head p{margin:0;color:#6e6e73;font-size:13px}.health{border-radius:999px;padding:8px 12px;background:#e8e8ed;color:#6e6e73;font-size:12px;font-weight:600}.topbar-link{display:inline-block;text-decoration:none}.topbar-link:hover{background:#e0e0e6;color:#1d1d1f}.health.ok{background:#e7f7ec;color:#16843c}.health.bad{background:#fff0ed;color:#b9361d}.filter-card{display:grid;grid-template-columns:minmax(180px,1fr) 180px 180px auto;gap:12px;align-items:end;background:#fff;border:1px solid #e6e6e8;border-radius:18px;padding:16px;box-shadow:0 8px 28px rgba(0,0,0,.035);margin-bottom:16px}.filter-card label{font-size:12px;font-weight:600;color:#6e6e73;display:flex;flex-direction:column;gap:7px}.filter-card input{height:40px;border:1px solid #d8d8dc;border-radius:10px;padding:0 11px;font:inherit;color:#1d1d1f;background:#fff}.filter-card input:focus{outline:2px solid rgba(0,113,227,.18);border-color:#0071e3}.primary{height:40px;border:0;border-radius:10px;padding:0 18px;background:#0071e3;color:#fff;font-weight:700;cursor:pointer}.primary:disabled{opacity:.5;cursor:wait}.data-sync-notice{margin:-4px 0 16px;padding:10px 12px;border:1px solid #d8e8fb;border-radius:12px;background:#f4f9ff;color:#3a5c7a;font-size:11px;line-height:1.55}.data-sync-notice.good{border-color:#dcefe2;background:#f7fcf8;color:#16843c}.data-sync-notice.warn{border-color:#f2dfaa;background:#fffdf7;color:#966300}.data-sync-notice.bad{border-color:#f2c8bf;background:#fff9f7;color:#b9361d}.kpi-grid{display:grid;grid-template-columns:repeat(5,minmax(130px,1fr));gap:12px;margin-bottom:16px}.kpi{background:#fff;border:1px solid #e6e6e8;border-radius:16px;padding:15px}.kpi .label{font-size:11px;color:#86868b}.kpi .value{font-size:24px;font-weight:700;margin-top:6px;letter-spacing:-.02em}.grid{display:grid;grid-template-columns:minmax(480px,.82fr) minmax(650px,1.35fr);gap:16px}.panel{background:#fff;border:1px solid #e6e6e8;border-radius:18px;box-shadow:0 8px 28px rgba(0,0,0,.035);min-width:0;overflow:hidden}.panel-head{padding:18px 20px;border-bottom:1px solid #ececef;display:flex;justify-content:space-between;align-items:center;gap:12px}.panel h2,.panel h3{margin:0 0 5px;font-size:18px}.pill{display:inline-flex;align-items:center;border-radius:999px;padding:5px 9px;font-size:11px;font-weight:700;background:#f0f0f2;color:#5f5f64;white-space:nowrap}.pill.good{background:#e7f7ec;color:#16843c}.pill.warn{background:#fff4d9;color:#966300}.pill.bad{background:#fff0ed;color:#b9361d}.pill.neutral{background:#f0f0f2;color:#6e6e73}.table-wrap{overflow:auto;max-height:620px}table{width:100%;border-collapse:separate;border-spacing:0;font-size:12px}thead th{position:sticky;top:0;z-index:2;background:#fafafa;border-bottom:1px solid #e8e8eb;color:#6e6e73;font-weight:600;text-align:right;padding:11px 10px;white-space:nowrap}thead th:first-child{text-align:left}tbody td{border-bottom:1px solid #f0f0f2;padding:11px 10px;text-align:right;white-space:nowrap}tbody td:first-child{text-align:left}tbody tr[data-campaign]{cursor:pointer}tbody tr[data-campaign]:hover{background:#f8fbff}tbody tr.selected{background:#eef6ff}.campaign-name{display:flex;flex-direction:column;gap:3px}.campaign-name strong{font-size:12px}.campaign-name small{color:#86868b}.empty{text-align:center!important;color:#86868b;padding:34px!important}.empty-state{min-height:460px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#86868b;gap:7px}.empty-icon{font-size:42px;color:#c7c7cc}.diagnosis-content{padding:16px}.stepbar{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:14px}.stepbar span{font-size:11px;font-weight:700;background:#f5f5f7;border-radius:9px;padding:8px;text-align:center;color:#646469}.metric-grid{display:grid;grid-template-columns:repeat(4,minmax(120px,1fr));gap:9px}.metric{border:1px solid #ececef;border-radius:12px;padding:11px}.metric .label{font-size:10px;color:#86868b}.metric .value{font-size:18px;font-weight:700;margin-top:5px}.metric .sub{font-size:10px;color:#86868b;margin-top:4px}.compare-card{margin:14px 0;border:1px solid #ececef;border-radius:14px;padding:13px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px}.section-label{font-size:10px;font-weight:800;letter-spacing:.05em;color:#86868b;margin-bottom:8px}.mini-metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.mini-metrics div strong{display:block;font-size:15px}.mini-metrics div span{font-size:9px;color:#86868b}.vs{font-size:10px;font-weight:800;color:#aeaeb2}.section-head{margin:18px 2px 10px}.item-table-wrap{max-height:430px;border:1px solid #ececef;border-radius:12px}.item-name{display:flex;flex-direction:column;gap:2px}.item-name small{color:#86868b}.state{font-size:10px;font-weight:700;border-radius:999px;padding:4px 7px;background:#f0f0f2}.state.core{background:#e7f7ec;color:#16843c}.state.explore{background:#eef6ff;color:#0567c5}.state.risk{background:#fff0ed;color:#b9361d}.state.optimize{background:#fff4d9;color:#966300}.notes{margin-top:14px;border-radius:12px;background:#fafafa;padding:12px 14px;color:#6e6e73;font-size:11px;line-height:1.65}.hidden{display:none!important}.muted{color:#86868b}.positive{color:#16843c}.negative{color:#b9361d}@media(max-width:1100px){.grid{grid-template-columns:1fr}.filter-card{grid-template-columns:1fr 1fr}.kpi-grid{grid-template-columns:repeat(3,1fr)}}@media(max-width:680px){.shell{padding:18px}.topbar{flex-direction:column}.filter-card{grid-template-columns:1fr}.kpi-grid,.metric-grid{grid-template-columns:repeat(2,1fr)}.compare-card{grid-template-columns:1fr}.vs{display:none}.stepbar{grid-template-columns:1fr 1fr}.table-wrap{max-height:none}}
+
+/* ══════════════════════════════════════════════════════════════════
+   设计令牌 —— 颜色、圆角、字号的唯一出处。
+
+   ★ 为什么要有这个 ——
+   原来圆角有八种（8/9/10/11/12/14/16/18），
+   字号有十种（9 到 24），
+   每加一个组件就多一种，
+   于是整页看上去是拼起来的，不是长出来的。
+   ★ 现在收敛成一套：
+     圆角 —— 控件 8、卡片 12、药丸 999
+     字号 —— 11 辅助、13 正文、17 区块标题、26 数字
+   ★ 颜色也是：中性灰白 + 一处强调，
+     状态色留着，但只在真的出问题时出现。
+   ══════════════════════════════════════════════════════════════════ */
+:root{
+  --bg:#f5f5f7;
+  --surface:#fff;
+  --surface-sunk:#fafafa;
+  --line:#e5e5e7;
+  --line-soft:#f0f0f2;
+  --ink:#1d1d1f;
+  --ink-2:#6e6e73;
+  --ink-3:#86868b;
+  --accent:#0071e3;
+  --radius:12px;
+  --radius-sm:8px;
+  --gap:12px;
+}
+*{box-sizing:border-box}html{background:#f5f5f7;color:#1d1d1f;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",Arial,sans-serif}body{margin:0}.shell{max-width:1520px;margin:0 auto;padding:20px 24px}.topbar{display:flex;align-items:flex-start;justify-content:space-between;gap:24px;margin-bottom:22px}.eyebrow{font-size:12px;font-weight:700;letter-spacing:.12em;color:#ff5b35}.topbar h1{font-size:34px;line-height:1.1;margin:7px 0 8px}.subtitle,.panel-head p,.section-head p{margin:0;color:#6e6e73;font-size:13px}.health{border-radius:999px;padding:8px 12px;background:#e8e8ed;color:#6e6e73;font-size:12px;font-weight:600}.topbar-link{display:inline-block;text-decoration:none}.topbar-link:hover{background:#e0e0e6;color:#1d1d1f}.health.ok{background:#e7f7ec;color:#16843c}.health.bad{background:#fff0ed;color:#b9361d}.filter-card{display:grid;grid-template-columns:minmax(180px,1fr) 180px 180px auto;gap:10px;align-items:end;background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;margin-bottom:14px}.filter-card label{font-size:12px;font-weight:600;color:#6e6e73;display:flex;flex-direction:column;gap:7px}.filter-card input{height:40px;border:1px solid #d8d8dc;border-radius:10px;padding:0 11px;font:inherit;color:#1d1d1f;background:#fff}.filter-card input:focus{outline:2px solid rgba(0,113,227,.18);border-color:#0071e3}.primary{height:40px;border:0;border-radius:10px;padding:0 18px;background:#0071e3;color:#fff;font-weight:700;cursor:pointer}.primary:disabled{opacity:.5;cursor:wait}.data-sync-notice{margin:-4px 0 16px;padding:10px 12px;border:1px solid #d8e8fb;border-radius:12px;background:#f4f9ff;color:#3a5c7a;font-size:11px;line-height:1.55}.data-sync-notice.good{border-color:#dcefe2;background:#f7fcf8;color:#16843c}.data-sync-notice.warn{border-color:#f2dfaa;background:#fffdf7;color:#966300}.data-sync-notice.bad{border-color:#f2c8bf;background:#fff9f7;color:#b9361d}.kpi-grid{display:grid;grid-template-columns:repeat(5,minmax(130px,1fr));gap:10px;margin-bottom:14px}.kpi{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:13px 14px}.kpi .label{font-size:11px;color:#86868b}.kpi .value{font-size:26px;font-weight:600;margin-top:5px;letter-spacing:-.022em}.grid{display:grid;grid-template-columns:minmax(480px,.82fr) minmax(650px,1.35fr);gap:16px}/* ★ 面板不浮起来 ——
+   原来三层叠加（边框 + 18px 圆角 + 阴影），
+   一屏七八个这样的框，看上去是拼起来的。
+   → 现在只留一条极淡的线，层次交给留白与字重。 */
+.panel{background:#fff;border:1px solid var(--line);border-radius:var(--radius);min-width:0;overflow:hidden}.panel-head{padding:14px 16px;border-bottom:1px solid var(--line-soft);display:flex;justify-content:space-between;align-items:center;gap:12px}.panel h2,.panel h3{margin:0 0 4px;font-size:17px;font-weight:600;letter-spacing:-.01em}.pill{display:inline-flex;align-items:center;border-radius:999px;padding:5px 9px;font-size:11px;font-weight:700;background:#f0f0f2;color:#5f5f64;white-space:nowrap}.pill.good{background:#e7f7ec;color:#16843c}.pill.warn{background:#fff4d9;color:#966300}.pill.bad{background:#fff0ed;color:#b9361d}.pill.neutral{background:#f0f0f2;color:#6e6e73}.table-wrap{overflow:auto;max-height:620px}table{width:100%;border-collapse:separate;border-spacing:0;font-size:12.5px}thead th{position:sticky;top:0;z-index:2;background:var(--surface-sunk);border-bottom:1px solid var(--line);color:var(--ink-2);font-weight:500;text-align:right;padding:8px 10px;white-space:nowrap}thead th:first-child{text-align:left}tbody td{border-bottom:1px solid var(--line-soft);padding:9px 10px;text-align:right;white-space:nowrap}tbody td:first-child{text-align:left}tbody tr[data-campaign]{cursor:pointer}tbody tr[data-campaign]:hover{background:#f8fbff}tbody tr.selected{background:#eef6ff}.campaign-name{display:flex;flex-direction:column;gap:3px}.campaign-name strong{font-size:12px}.campaign-name small{color:#86868b}.empty{text-align:center!important;color:#86868b;padding:34px!important}.empty-state{min-height:460px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#86868b;gap:7px}.empty-icon{font-size:42px;color:#c7c7cc}.diagnosis-content{padding:16px}.stepbar{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:14px}.stepbar span{font-size:11px;font-weight:700;background:#f5f5f7;border-radius:9px;padding:8px;text-align:center;color:#646469}.metric-grid{display:grid;grid-template-columns:repeat(4,minmax(120px,1fr));gap:9px}.metric{border:1px solid #ececef;border-radius:12px;padding:11px}.metric .label{font-size:10px;color:#86868b}.metric .value{font-size:18px;font-weight:700;margin-top:5px}.metric .sub{font-size:10px;color:#86868b;margin-top:4px}.compare-card{margin:14px 0;border:1px solid #ececef;border-radius:14px;padding:13px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px}.section-label{font-size:10px;font-weight:800;letter-spacing:.05em;color:#86868b;margin-bottom:8px}.mini-metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.mini-metrics div strong{display:block;font-size:15px}.mini-metrics div span{font-size:9px;color:#86868b}.vs{font-size:10px;font-weight:800;color:#aeaeb2}.section-head{margin:18px 2px 10px}.item-table-wrap{max-height:430px;border:1px solid #ececef;border-radius:12px}.item-name{display:flex;flex-direction:column;gap:2px}.item-name small{color:#86868b}.state{font-size:10px;font-weight:700;border-radius:999px;padding:4px 7px;background:#f0f0f2}.state.core{background:#e7f7ec;color:#16843c}.state.explore{background:#eef6ff;color:#0567c5}.state.risk{background:#fff0ed;color:#b9361d}.state.optimize{background:#fff4d9;color:#966300}.notes{margin-top:14px;border-radius:12px;background:#fafafa;padding:12px 14px;color:#6e6e73;font-size:11px;line-height:1.65}.hidden{display:none!important}.muted{color:#86868b}.positive{color:#16843c}.negative{color:#b9361d}@media(max-width:1100px){.grid{grid-template-columns:1fr}.filter-card{grid-template-columns:1fr 1fr}.kpi-grid{grid-template-columns:repeat(3,1fr)}}@media(max-width:680px){.shell{padding:18px}.topbar{flex-direction:column}.filter-card{grid-template-columns:1fr}.kpi-grid,.metric-grid{grid-template-columns:repeat(2,1fr)}.compare-card{grid-template-columns:1fr}.vs{display:none}.stepbar{grid-template-columns:1fr 1fr}.table-wrap{max-height:none}}
 .action-head{margin-top:18px}.action-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-bottom:14px}.action-card{border:1px solid #ececef;border-radius:12px;padding:12px;background:#fbfbfc}.action-card strong{display:block;font-size:13px;margin:3px 0 5px}.action-card p{margin:0;color:#86868b;font-size:10px;line-height:1.45}.action-code{font-size:9px;font-weight:800;letter-spacing:.05em;color:#0071e3}.action-do{margin-top:8px;font-size:11px;line-height:1.55;color:#3a3a3c}.empty-inline{border:1px dashed #d8d8dc;border-radius:12px;padding:14px;color:#86868b;font-size:11px}@media(max-width:680px){.action-list{grid-template-columns:1fr}}.item-table-wrap tbody tr[data-item]{cursor:pointer}.item-table-wrap tbody tr[data-item]:hover{background:#f8fbff}.item-table-wrap tbody tr.selected{background:#eef6ff}.timeline{border:1px solid #ececef;border-radius:12px;padding:6px 14px;max-height:320px;overflow:auto}.timeline-event{display:grid;grid-template-columns:14px 1fr;gap:9px;padding:10px 0;border-bottom:1px solid #f0f0f2}.timeline-event:last-child{border-bottom:0}.timeline-dot{width:8px;height:8px;border-radius:50%;background:#0071e3;margin-top:5px}.timeline-meta{display:flex;gap:8px;align-items:center;margin-bottom:3px;font-size:9px;color:#86868b}.timeline-meta b{font-size:8px;color:#0071e3;letter-spacing:.04em}.timeline-main strong{font-size:12px}.timeline-main p{margin:4px 0 0;color:#6e6e73;font-size:10px;line-height:1.45}
 .status-panel{background:#fff;border:1px solid #e6e6e8;border-radius:18px;padding:16px;margin-bottom:16px;box-shadow:0 8px 28px rgba(0,0,0,.035)}
 .status-panel-head{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-bottom:12px}
@@ -495,25 +528,24 @@ tbody td{font-weight:400}
 
    The sidebar holds still while the page scrolls, so the reader keeps their
    place in the system without having to scroll back up. */
-.app-layout{display:grid;grid-template-columns:238px minmax(0,1fr);gap:24px;align-items:start}
+.app-layout{display:grid;grid-template-columns:212px minmax(0,1fr);gap:20px;align-items:start}
 .app-main{min-width:0}
 .app-intro{margin:0 0 14px;font-size:12px;color:#6e6e73;line-height:1.6}
 .sidebar{
   position:sticky;top:24px;
   display:flex;flex-direction:column;gap:12px;
   max-height:calc(100vh - 48px);
-  background:#fff;border:1px solid #e6e6e8;border-radius:18px;
-  padding:18px 14px 14px;
-  box-shadow:0 1px 3px rgba(0,0,0,.04);
+  background:#fff;border:1px solid var(--line);border-radius:var(--radius);
+  padding:14px 12px 12px;
   overflow:hidden;
 }
-.sidebar-brand{padding:0 6px 10px;border-bottom:1px solid #f0f0f2;flex:none}
+.sidebar-brand{padding:0 6px 9px;border-bottom:1px solid var(--line-soft);flex:none}
 .sidebar-brand .eyebrow{font-size:10px;letter-spacing:.1em;line-height:1.5}
 .sidebar-brand h1{font-size:19px;margin:5px 0 4px}
 .sidebar-brand .subtitle{font-size:10.5px;line-height:1.5;color:#6e6e73;margin:0}
 /* 只有中间这段会滚动：品牌与读者自己的菜单始终留在视野里，
    导航项再多也不会把它们顶出去。 */
-.side-nav{display:flex;flex-direction:column;gap:8px;flex:1 1 auto;min-height:0;overflow:auto}
+.side-nav{display:flex;flex-direction:column;gap:4px;flex:1 1 auto;min-height:0;overflow:auto}
 .side-group{display:flex;flex-direction:column;gap:1px}
 .side-group-title{
   font-size:10px;font-weight:700;letter-spacing:.1em;color:#a1a1a6;
@@ -522,11 +554,11 @@ tbody td{font-weight:400}
 .side-item{
   display:block;width:100%;text-align:left;
   border:0;background:transparent;color:#3a3a3c;
-  padding:4px 10px;border-radius:9px;font-size:12.5px;line-height:1.5;
+  padding:5px 9px;border-radius:var(--radius-sm);font-size:12.5px;line-height:1.45;
   cursor:pointer;text-decoration:none;transition:background .12s ease,color .12s ease;
 }
 .side-item:hover{background:#f5f5f7;color:#1d1d1f}
-.side-item.active{background:#eef1f5;color:#1d1d1f;font-weight:650}
+.side-item.active{background:#f0f0f2;color:var(--ink);font-weight:600}
 /* 侧边栏底部原来放语言切换、数据源状态和用户菜单，
    都搬到了页面右上角（.app-topbar-tools）。 */
 
@@ -1106,3 +1138,84 @@ tbody td{font-weight:400}
 .apps-callback-domain-value{margin-top:6px}
 .apps-callback-domain-value code{font-size:12px;font-weight:700;color:#0567c5;word-break:break-all}
 .apps-callback-domain-note{font-size:10px;color:#3a5c7a;margin-top:6px;line-height:1.6}
+
+
+/* ══════════════════════════════════════════════════════════════════
+   收敛层 —— 把散落的取值收成一套。
+
+   ★ 为什么放在最后而不是逐条改 ——
+   这一千多行里，圆角有八种、字号有十种，
+   逐条改要动上百处，
+   而每一处都是别人的组件 ——
+   改错了不会报错，只会在某个页面悄悄变形。
+   ★ 放在最后收敛，风险小得多：
+     改错了删掉这一段就回到原样。
+   ══════════════════════════════════════════════════════════════════ */
+
+/* ── 阴影：只留真正浮起来的那几处 ──
+   卡片与面板靠边线区分就够了，
+   每一张都带阴影，页面就糊成一片。 */
+.panel,
+.kpi,
+.filter-card,
+.status-panel,
+.apps-table-wrap{box-shadow:none}
+
+/* ── 圆角：控件 8、卡片 12、药丸 999 ── */
+.stepbar span,
+.metric,
+.compare-card,
+.item-table-wrap,
+.timeline,
+.action-card,
+.empty-inline,
+.data-sync-notice,
+.notes{border-radius:var(--radius)}
+.apps-table-wrap,
+.apps-group-card,
+.apps-callback-domain,
+.apps-callback-domain code{border-radius:var(--radius)}
+.filter-card input,
+.primary,
+.ghost,
+.side-item,
+.connections-hint{border-radius:var(--radius-sm)}
+
+/* ── 小字：9px 与 10px 太小了 ──
+   那是正文，不是脚注。
+   ★ 脚注用 11px，要更弱就用颜色而不是更小。 */
+.section-label,
+.metric .label,
+.metric .sub,
+.mini-metrics div span,
+.vs,
+.state,
+.action-card p,
+.action-code,
+.timeline-meta,
+.timeline-meta b,
+.timeline-main p{font-size:11px}
+
+/* ── 间距：卡片之间收一点 ── */
+.grid{gap:12px}
+.diagnosis-content{padding:14px}
+.section-head{margin:16px 2px 8px}
+.compare-card{margin:12px 0}
+.metric-grid{gap:8px}
+.action-list{gap:8px}
+.mini-metrics{gap:6px}
+
+/* ── 顶栏那个橙色的品牌字 ──
+   它是全页唯一的暖色，而它不承担任何意思。 */
+.eyebrow{color:var(--ink-3);font-weight:600;letter-spacing:.1em}
+
+/* ── 主按钮：降低重量 ──
+   满宽的时候尤其扎眼 —— 它把整张筛选卡压住了。
+   ★ 字重降一档，高度收一点。 */
+.primary{font-weight:600}
+.multi-filter .primary{height:36px}
+
+/* ── 状态色：真的出问题时才亮 ── */
+.health.ok{background:#f0f0f2;color:var(--ink-2)}
+.health.ok::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:#34c759;margin-right:6px;vertical-align:1px}
+.health.bad{background:#fff0ed;color:#b9361d}
