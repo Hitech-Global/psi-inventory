@@ -80,7 +80,7 @@ function makeContext() {
 }
 
 test('CI list uses a compact dual-month WAC-style range calendar', () => {
-  assert.ok(index.includes('assets/ci-single-date-filter.js?v=20261203-1'));
+  assert.ok(index.includes('assets/ci-single-date-filter.js?v=20261204-1'));
   assert.ok(script.includes('ci-date-filter-panel'));
   assert.ok(script.includes('ci-date-calendar-months'));
   assert.ok(script.includes('ci-date-calendar-selection'));
@@ -96,6 +96,65 @@ test('CI list uses a compact dual-month WAC-style range calendar', () => {
   assert.equal(script.includes('showPicker'), false);
   assert.equal(script.includes('.filter-form {'), false);
   assert.equal(script.includes('.filter-group {'), false);
+});
+
+
+test('CI date filter observer only mounts for a new CI form and ignores mutations inside the mounted picker', () => {
+  assert.ok(index.includes('assets/ci-single-date-filter.js?v=20261204-1'));
+  assert.ok(script.includes('new global.MutationObserver(function (records) {'));
+  assert.ok(script.includes("if (form.querySelector('#ci-date-filter-group')) {"));
+  assert.ok(script.includes("node.id === 'ci-date-filter-group'"));
+  assert.ok(script.includes('record.removedNodes'));
+  assert.doesNotMatch(script, /new global\\.MutationObserver\\(function \\(\\) \\{ mount\\(\\); \\}\\)/);
+});
+
+test('CI date filter locale refresh does not rewrite unchanged DOM labels', () => {
+  const { context, fields } = makeContext();
+  function trackedText(initial) {
+    let value = initial;
+    let writes = 0;
+    return {
+      get textContent() { return value; },
+      set textContent(next) { writes++; value = String(next); },
+      get writes() { return writes; }
+    };
+  }
+  const label = trackedText('CI Date');
+  const clear = trackedText('Clear dates');
+  const done = trackedText('Done');
+  const attrs = { 'aria-label': 'CI Date' };
+  const trigger = {
+    getAttribute(name) { return attrs[name] || null; },
+    setAttribute(name, value) { attrs[name] = String(value); }
+  };
+  const panelAttrs = { 'aria-label': 'CI date range' };
+  const panel = {
+    style: { display: 'none' },
+    getAttribute(name) { return panelAttrs[name] || null; },
+    setAttribute(name, value) { panelAttrs[name] = String(value); }
+  };
+  fields['ci-date-filter-value'].textContent = 'All';
+  fields['ci-date-filter-value'].title = 'All';
+  fields['ci-date-filter-group'] = {
+    querySelector(selector) {
+      return {
+        'label[for="ci-date-filter-trigger"]': label,
+        '#ci-date-filter-trigger': trigger,
+        '#ci-date-filter-panel': panel,
+        '#ci-date-filter-clear': clear,
+        '#ci-date-filter-done': done
+      }[selector] || null;
+    }
+  };
+
+  context.lang = 'en';
+  context.__ciDateRangeFilterV2.refreshLocale();
+  context.__ciDateRangeFilterV2.refreshLocale();
+
+  assert.equal(label.writes, 0);
+  assert.equal(clear.writes, 0);
+  assert.equal(done.writes, 0);
+  assert.equal(fields['ci-date-filter-calendar'].innerHTML, '');
 });
 
 test('forecast date picker exposes localized quick ranges with inclusive and calendar-based dates', () => {

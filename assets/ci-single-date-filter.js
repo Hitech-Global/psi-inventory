@@ -362,6 +362,24 @@
     renderCalendar();
   }
 
+  function setTextIfChanged(element, value) {
+    if (!element) return false;
+    var next = String(value == null ? '' : value);
+    if (element.textContent === next) return false;
+    element.textContent = next;
+    return true;
+  }
+
+  function setAttributeIfChanged(element, name, value) {
+    if (!element) return false;
+    var next = String(value == null ? '' : value);
+    var current = typeof element.getAttribute === 'function' ? element.getAttribute(name) : element[name];
+    if (current === next) return false;
+    if (typeof element.setAttribute === 'function') element.setAttribute(name, next);
+    else element[name] = next;
+    return true;
+  }
+
   function updateDateRangeLabel() {
     var range = selectedRange();
     var lang = currentLanguage();
@@ -370,10 +388,12 @@
     else if (range.from) label = lang === 'zh' ? range.from + ' 起' : (lang === 'en' ? 'From ' : 'Mulai ') + range.from;
     else if (range.to) label = lang === 'zh' ? '截至 ' + range.to : (lang === 'en' ? 'Through ' : 'Sampai ') + range.to;
     var value = doc && doc.getElementById('ci-date-filter-value');
-    if (value) {
-      value.textContent = label;
+    var changed = setTextIfChanged(value, label);
+    if (value && value.title !== label) {
       value.title = label;
+      changed = true;
     }
+    return changed;
   }
 
   function refreshLocale() {
@@ -385,13 +405,14 @@
     var clearButton = group.querySelector('#ci-date-filter-clear');
     var doneButton = group.querySelector('#ci-date-filter-done');
     var dateLabel = translate('field.ci_date', 'CI日期');
-    if (label) label.textContent = dateLabel;
-    if (trigger) trigger.setAttribute('aria-label', dateLabel);
-    if (panel) panel.setAttribute('aria-label', translate('ci.date_range.dialog', 'CI日期范围'));
-    if (clearButton) clearButton.textContent = translate('common.clear_date', '清空日期');
-    if (doneButton) doneButton.textContent = translate('common.done', '完成');
-    updateDateRangeLabel();
-    if (panel && panel.style.display === 'block') renderCalendar();
+    var changed = false;
+    changed = setTextIfChanged(label, dateLabel) || changed;
+    changed = setAttributeIfChanged(trigger, 'aria-label', dateLabel) || changed;
+    changed = setAttributeIfChanged(panel, 'aria-label', translate('ci.date_range.dialog', 'CI日期范围')) || changed;
+    changed = setTextIfChanged(clearButton, translate('common.clear_date', '清空日期')) || changed;
+    changed = setTextIfChanged(doneButton, translate('common.done', '完成')) || changed;
+    changed = updateDateRangeLabel() || changed;
+    if (panel && panel.style.display === 'block' && changed) renderCalendar();
   }
 
   function selectDate(value) {
@@ -768,10 +789,7 @@
       return;
     }
     if (form !== currentForm) currentForm = form;
-    if (form.querySelector('#ci-date-filter-group')) {
-      refreshLocale();
-      return;
-    }
+    if (form.querySelector('#ci-date-filter-group')) return;
 
     ensureStyle();
     var group = doc.createElement('div');
@@ -856,7 +874,39 @@
       });
     }
     if (typeof global.MutationObserver === 'function') {
-      var observer = new global.MutationObserver(function () { mount(); });
+      // Only mount when the CI filter form is newly inserted/replaced, or when
+      // its date-filter group is removed. Mutations inside the mounted picker
+      // (calendar rendering, table updates, labels) must never re-enter mount().
+      var observer = new global.MutationObserver(function (records) {
+        var mode = doc.getElementById('ci-source-mode');
+        var form = mode && mode.closest
+          ? mode.closest('.filter-form')
+          : doc.querySelector('#content-inner .filter-form');
+        if (!form || !mode) {
+          currentForm = null;
+          return;
+        }
+        if (form.querySelector('#ci-date-filter-group')) {
+          currentForm = form;
+          return;
+        }
+        var shouldMount = form !== currentForm;
+        if (!shouldMount) {
+          (records || []).some(function (record) {
+            var nodes = Array.prototype.slice.call(record.addedNodes || [])
+              .concat(Array.prototype.slice.call(record.removedNodes || []));
+            var relevant = nodes.some(function (node) {
+              return !!node && (
+                node.id === 'ci-date-filter-group' ||
+                (typeof node.contains === 'function' && node.contains(form))
+              );
+            });
+            if (relevant) shouldMount = true;
+            return relevant;
+          });
+        }
+        if (shouldMount) mount();
+      });
       observer.observe(doc.body, { childList: true, subtree: true });
       if (doc.documentElement) {
         var localeObserver = new global.MutationObserver(function () { refreshLocale(); });
