@@ -405,6 +405,11 @@ test('formula cells only show the missing-WAC label for an explicit confirmed-WA
   assert.equal((ui.match(/isMissingConfirmedWacError\(formulaError\)/g) || []).length, 2);
   assert.doesNotMatch(ui, /\/WAC\/i\.test\(formulaError\)/);
   assert.match(ui, /有效的已确认/);
+  assert.match(ui, /function formulaErrorStatusText\\(error\\)/);
+  assert.equal((ui.match(/formulaErrorStatusText\\(formulaError\\)/g) || []).length, 2);
+  assert.match(ui, /quoteMissingStatus:'缺少报价'/);
+  assert.match(ui, /quoteMissingStatus:'Quotation missing'/);
+  assert.match(ui, /quoteMissingStatus:'Penawaran tidak tersedia'/);
 });
 
 test('price system marks missing WAC clearly and keeps the base WAC null', () => {
