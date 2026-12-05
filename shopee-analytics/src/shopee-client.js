@@ -124,7 +124,15 @@ class ShopeeClient {
           access_token: accessToken,
         });
         for (const [key, value] of Object.entries(query || {})) appendQueryParam(params, key, value);
-        return { method, path, params, body };
+        // ★ 这里返回的键必须是 'query' ——
+        //   request() 读的是 params.query.toString()，
+        //   而这一行原来写的是 'params'，
+        //   于是**所有用户级请求**（视频、直播）
+        //   在真正发出去之前就炸了：
+        //   "Cannot read properties of undefined (reading 'toString')"。
+        //   ★ 视频与直播的令牌授权成功也没有用 ——
+        //   请求从来没离开过这个进程。
+        return { path, query: params, method, body };
       },
     });
   }

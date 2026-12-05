@@ -160,15 +160,23 @@ const SOURCE_FETCH = {
   adsGmv: 'api',
   adsRoas: 'api',
   adsOrderShare: 'api',
-  // 联盟 —— 卖家中心导出。
-  affiliateGmv: 'import',
-  affiliateOrders: 'import',
-  affiliateCommission: 'import',
-  affiliateRoas: 'import',
-  affiliateFreeSamples: 'import',
-  affiliateContentViews: 'import',
-  affiliateContentViewers: 'import',
-  affiliateProductClicks: 'import',
+  // 联盟 —— AMS 应用接口同步。
+  //
+  // ★ 2026-12-05 改了：以前写的是 'import'（卖家中心导出），
+  //   因为那时 AMS 应用没授权。
+  //   ★ 授权之后实测：AMS 模块的端点全部可用
+  //     （get_shop_performance / get_affiliate_performance /
+  //      get_content_performance / get_conversion_report），
+  //     答的是「参数不对」而不是「这个应用类别没权限」。
+  //   → 所以现在是从接口同步的，会自己更新。
+  affiliateGmv: 'api',
+  affiliateOrders: 'api',
+  affiliateCommission: 'api',
+  affiliateRoas: 'api',
+  affiliateFreeSamples: 'api',
+  affiliateContentViews: 'api',
+  affiliateContentViewers: 'api',
+  affiliateProductClicks: 'api',
   // 退货与店铺健康 —— ERP 应用同步。
   refundOrder: 'api',
   refundGmv: 'api',
@@ -215,14 +223,14 @@ const SOURCE_LABELS = {
   adsGmv: '广告数据（Shopee 广告接口，按天）',
   adsRoas: '广告数据（Shopee 广告接口，按天）',
   adsOrderShare: '广告数据（Shopee 广告接口，按天）',
-  affiliateGmv: '联盟营销数据（卖家中心导出）',
-  affiliateOrders: '联盟营销数据（卖家中心导出）',
-  affiliateCommission: '联盟营销数据（卖家中心导出）',
-  affiliateRoas: '联盟营销数据（卖家中心导出）',
-  affiliateFreeSamples: '联盟营销数据（卖家中心导出）',
-  affiliateContentViews: '联盟营销数据（卖家中心导出）',
-  affiliateContentViewers: '联盟营销数据（卖家中心导出）',
-  affiliateProductClicks: '联盟营销数据（卖家中心导出）',
+  affiliateGmv: '联盟营销数据（AMS 应用接口，按天）',
+  affiliateOrders: '联盟营销数据（AMS 应用接口，按天）',
+  affiliateCommission: '联盟营销数据（AMS 应用接口，按天）',
+  affiliateRoas: '联盟营销数据（AMS 应用接口，按天）',
+  affiliateFreeSamples: '联盟营销数据（AMS 应用接口，按天）',
+  affiliateContentViews: '联盟营销数据（AMS 应用接口，按天）',
+  affiliateContentViewers: '联盟营销数据（AMS 应用接口，按天）',
+  affiliateProductClicks: '联盟营销数据（AMS 应用接口，按天）',
   refundOrder: '退货数据（ERP 退货接口）',
   refundGmv: '退货数据（ERP 退货接口）',
   shopRating: '店铺健康（ERP 店铺表现接口）',
@@ -234,12 +242,12 @@ const SOURCE_LABELS = {
   //   那个端点平台上不存在，所以销售额同样只能导入。
   gmv: '销售额（卖家中心的 Business Insights 店铺数据报表，导入）',
   cancelledSales: '销售额（卖家中心的 Business Insights 店铺数据报表，导入）',
-  liveSessions: '直播表现（Livestream 类应用）',
-  liveHours: '直播表现（Livestream 类应用）',
-  liveViews: '直播表现（Livestream 类应用）',
-  liveViewers: '直播表现（Livestream 类应用）',
-  liveConfirmedOrders: '直播表现（Livestream 类应用）',
-  liveConfirmedSales: '直播表现（Livestream 类应用）',
+  liveSessions: '直播表现（Brand Portal 店铺直播表现接口）',
+  liveHours: '直播表现（Brand Portal 店铺直播表现接口）',
+  liveViews: '直播表现（Brand Portal 店铺直播表现接口）',
+  liveViewers: '直播表现（Brand Portal 店铺直播表现接口）',
+  liveConfirmedOrders: '直播表现（Brand Portal 店铺直播表现接口）',
+  liveConfirmedSales: '直播表现（Brand Portal 店铺直播表现接口）',
 };
 
 /**
@@ -261,14 +269,19 @@ const SOURCE_ACTIONS = {
     + '导出的店铺数据报表里带进来。',
   '退货数据（ERP 退货接口）':
     '在「店铺诊断」页点击「连接 ERP」完成授权后，同步与回填会自动带出退货数据。',
-  '直播表现（Livestream 类应用）':
-    '在「平台接入」页点击「连接」完成 Livestream 类应用的授权后，同步与回填会自动带出直播时长、观看与直播成交额。',
+  '直播表现（Brand Portal 店铺直播表现接口）':
+    '在「平台接入」页给「Shopee Brand Portal」点一次「连接」完成授权后，'
+    + '同步与回填会自动带出直播场次、直播时长、观看人数与直播成交额。'
+    + '（后台的 Livestream 应用管的是**自己的直播间**——开播、挂商品、看实时点赞；'
+    + '它没有「列出所有直播场次」的接口，所以店铺层面的直播表现取自 Brand Portal。）',
   '店铺健康（ERP 店铺表现接口）':
     '在「店铺接口」页点击「连接 ERP」完成授权后，同步会带出店铺评分与履约质量（发货时效、取消率、退货退款率、客服满意率）。',
   '广告数据（Shopee 广告接口，按天）':
     '在「广告诊断」页同步广告数据后，这里会带出曝光、点击、花费、成交与投产比。',
-  '联盟营销数据（卖家中心导出）':
-    '在卖家中心导出联盟营销（Ads & Affiliate）报表并导入，这里会带出联盟带来的曝光、成交、佣金与投产比。',
+  '联盟营销数据（AMS 应用接口，按天）':
+    '在「平台接入」页给「联盟营销（Affiliate）」点一次「连接」完成授权后，'
+    + '同步会带出达人带来的销售、订单、佣金、投产比，以及内容播放与商品点击。'
+    + '（这一组以前只能从卖家中心导出后导入 —— 那是**没授权**，不是平台没有这个接口。）',
 };
 
 function toNumber(value) {
@@ -436,8 +449,7 @@ function buildFunnelRows(dailyRows = [], sources = {}) {
         //   默认按来源写的那一种，
         //   调用方按写入痕迹判定后可以覆盖它。
         fetch: SOURCE_FETCH[definition.key] || null,
-      });
-    }
+      });    }
   }
 
   return { dates: days.map(day => day.eventDate), rows };

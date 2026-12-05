@@ -23,6 +23,11 @@ const ALLOWED_SOURCES = new Set([
   'returns',
   'shop-health',
   'shop-bi',
+  // ★ 联盟营销（AMS）——
+  //   2026-12-05 实测：后台的 Affiliate Marketing 类应用授权之后，
+  //   AMS 模块的端点全部可用（答的是「参数不对」，不是「没权限」）。
+  //   ★ 这一组以前只能从卖家中心导出后导入。
+  'affiliate',
 ]);
 
 // 每个来源要哪个应用接上了。
@@ -41,6 +46,11 @@ const SOURCE_APPLICATIONS = Object.freeze({
   //   系统里那个角色叫 STORE_OPS_BRAIN（后台 Live 2041936）。
   //   系统的 MARKETING 是 Affiliate 类（2045585），拿不到 BI。
   'shop-bi': 'STORE_OPS_BRAIN',
+  // ★ 联盟营销归后台的 Affiliate Marketing 类应用 ——
+  //   系统里这个角色叫 MARKETING（Live 2045585）。
+  //   ★ 别跟 STORE_OPS_BRAIN 弄混：那是 Marketing 类，能取店铺自然流量，
+  //     而 AMS 模块只有 Affiliate 类能调。
+  affiliate: 'MARKETING',
 });
 
 /**
@@ -64,6 +74,10 @@ const STEP_LABELS = Object.freeze({
   'ads-token-for-gms': '全店推授权',
   'gms-discovery-history-window': '全店推 Campaign 自动发现',
   'coverage-check': '数据完整度检查',
+  // ★ 联盟营销（AMS）——
+  //   2026-12-05 起这一组从 AMS 应用接口同步，不再只靠卖家中心导出。
+  'affiliate-history': '联盟营销历史数据（AMS）',
+  affiliate: '联盟营销数据（AMS）',
 });
 
 function stepLabel(name) {

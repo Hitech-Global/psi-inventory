@@ -13,6 +13,7 @@ const { fetchShopHealth } = require('./sync-account-health');
 const { fetchShopTraffic, fetchProductTraffic } = require('./sync-business-insights');
 const { fetchVideoOverview, fetchVideoList } = require('./sync-video');
 const { fetchLiveSessions } = require('./sync-livestream');
+const { fetchAmsDay } = require('./sync-ams');
 const { fetchHealthEvents } = require('./sync-account-health-events');
 const { fetchShopLivestreamDay } = require('./sync-shop-livestream');
 const { fetchShopInfo } = require('./sync-shop');
@@ -48,6 +49,7 @@ class ShopeeSyncService {
     shopHealthRepository,
     videoRepository,
     livestreamRepository,
+    affiliateRepository,
     shopRepository,
   }) {
     this.shopId = shopId;
@@ -63,6 +65,7 @@ class ShopeeSyncService {
     this.shopHealthRepository = shopHealthRepository;
     this.videoRepository = videoRepository;
     this.livestreamRepository = livestreamRepository;
+    this.affiliateRepository = affiliateRepository;
     this.shopRepository = shopRepository;
   }
 
@@ -698,6 +701,45 @@ class ShopeeSyncService {
       }
     }
     return { detailCount: result.details.length };
+  }
+
+  /**
+   * 联盟营销的一天。
+   *
+   * ★ 这一组以前只有卖家中心导出的数据 ——
+   *   现在 AMS 应用授权后由接口同步，导入的那份还在，
+   *   两者写进同一张表，来源在 raw_json 里分得清。
+   *
+   * ★ AMS 模块只有 Affiliate Marketing 类的应用能调 ——
+   *   用错应用类别，平台答的是「这个应用类别没有这个接口的权限」。
+   */
+  async syncAffiliateDay({ eventDate }) {
+    const { client, accessToken } = await resolveRole(this.roleClients, 'MARKETING', this.shopId);
+    const result = await fetchAmsDay({ client, shopId: this.shopId, accessToken, date: eventDate });
+    await recordSnapshot({
+      repository: this.rawRepository,
+      appRole: 'MARKETING',
+      endpointKey: 'amsShopPerformance',
+      shopId: this.shopId,
+      requestJson: { date: eventDate },
+      responseJson: result.raw.shop,
+    });
+    if (this.affiliateRepository) {
+      await this.affiliateRepository.upsertDaily({
+        shopId: this.shopId,
+        eventDate,
+        shop: result.shop,
+        content: result.content,
+        affiliate: result.affiliate,
+      });
+    }
+    return {
+      gmv: result.shop.gmv,
+      orders: result.shop.orders,
+      commission: result.shop.commission,
+      contentViews: result.content.contentViews,
+      productClicks: result.shop.productClicks,
+    };
   }
 
   /**

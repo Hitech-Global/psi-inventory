@@ -32,6 +32,7 @@ function serviceFor(runtime, shopId) {
     shopHealthRepository: runtime.shopHealthRepository,
     videoRepository: runtime.videoRepository,
     livestreamRepository: runtime.livestreamRepository,
+    affiliateRepository: runtime.affiliateRepository,
     shopRepository: runtime.shopRepository,
   });
 }
@@ -371,6 +372,25 @@ async function runBackfillShop({
     // 店铺评分只有"当前"这一读数可取，不能回填历史 ——
     // 端点不会告诉我们昨天是多少。记下今天这一笔，往后每天续。
     await run('shop-health', () => service.syncShopHealth({ eventDate: endDate }), { required: false });
+  }
+
+  if (sourceSet.has('affiliate')) {
+    // 联盟营销：一天一行，所以按天分块回填。
+    //
+    // ★ AMS 的「Day」这一档要求 start_date 与 end_date 同一天，
+    //   所以 chunkDays 必须是 1。
+    // ★ 平台的数据比订单晚一天落库，
+    //   所以最后一天是 endDate 而不是 endDate 减一天 —— 这里取的是平台有的那天。
+    await run('affiliate-history', () => runChunk({
+      runtime,
+      shopId,
+      appRole: 'MARKETING',
+      endpointKey: 'BACKFILL_AMS',
+      requestedStartDate: startDate,
+      requestedEndDate: endDate,
+      chunkDays: 1,
+      runner: chunk => service.syncAffiliateDay({ eventDate: chunk.startDate }),
+    }));
   }
 
   if (sourceSet.has('shop-bi')) {

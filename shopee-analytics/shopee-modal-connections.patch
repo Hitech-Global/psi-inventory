@@ -1,0 +1,256 @@
+From 7ff60e249b9649308be4d94c4006a22ebd5bf425 Mon Sep 17 00:00:00 2001
+From: martin0000118-dev <martin0000118-dev@users.noreply.github.com>
+Date: Mon, 30 Nov 2026 16:33:01 +0800
+Subject: [PATCH] feat(shopee): the platform window carries the shop
+ connections
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+They lived on a page of their own that the reader was sent away to,
+which broke the thing the window is for: connect something and carry on
+working. The window carries them now, read with the same rendering the
+page uses, so the two cannot drift apart.
+
+Where the window is not there — an older build, or the script did not
+load — the reader is still sent to the page, and the way back is
+remembered so that they return to where they came from.
+---
+ .../test/platform-connections-merged.test.cjs | 11 +++++
+ .../test/platform-connections-modal.test.cjs  | 49 +++++++++++++++++++
+ .../test/shop-connections-contract.test.cjs   | 10 ++--
+ shopee-analytics/web/app.js                   | 17 +++++--
+ shopee-analytics/web/index.html               |  1 +
+ .../web/platform-connections-ui-v1.js         | 35 ++++++++++++-
+ 6 files changed, 112 insertions(+), 11 deletions(-)
+ create mode 100644 shopee-analytics/test/platform-connections-modal.test.cjs
+
+diff --git a/shopee-analytics/test/platform-connections-merged.test.cjs b/shopee-analytics/test/platform-connections-merged.test.cjs
+index 85fb23c..56edb45 100644
+--- a/shopee-analytics/test/platform-connections-merged.test.cjs
++++ b/shopee-analytics/test/platform-connections-merged.test.cjs
+@@ -48,6 +48,17 @@ const test = () => {
+   // ── 主应用的入口指向同一个地方 ────────────────────────────────
+   assert(appSource.includes('function goToPlatformConnections'), 'the way to the platform page is missing');
+   assert(appSource.includes('/connections.html'), 'the platform page is not where the reader is sent');
++  // It opens over the application rather than sending the reader away.
++  assert(
++    appSource.includes('window.ShopeePlatformConnections?.open'),
++    'the window does not open over the application',
++  );
++  // And where the window is not there, the page still holds everything,
++  // so the reader is sent there rather than being left with nothing.
++  assert(
++    appSource.includes("location.href = '/connections.html'"),
++    'there is no way through when the window is not there',
++  );
+   assert(
+     appSource.includes('platformConnectionsReturn'),
+     'the way back is not remembered',
+diff --git a/shopee-analytics/test/platform-connections-modal.test.cjs b/shopee-analytics/test/platform-connections-modal.test.cjs
+new file mode 100644
+index 0000000..0b2f626
+--- /dev/null
++++ b/shopee-analytics/test/platform-connections-modal.test.cjs
+@@ -0,0 +1,49 @@
++'use strict';
++
++/**
++ * The window over the application holds the shop connections too.
++ *
++ * They used to live on a page of their own that the reader was sent
++ * away to. That broke the thing the window is for: connect something
++ * and carry on working. So the window carries them, read with the same
++ * rendering the page uses, so that the two cannot drift apart.
++ */
++
++const assert = require('assert');
++const fs = require('fs');
++const path = require('path');
++
++const root = path.join(__dirname, '..');
++const read = file => fs.readFileSync(path.join(root, file), 'utf8');
++
++const source = read('web/platform-connections-ui-v1.js');
++const index = read('web/index.html');
++const app = read('web/app.js');
++
++const test = () => {
++  // ── 窗口里有店铺连接这一段 ────────────────────────────────────
++  assert(source.includes('id="platformShopConnBody"'), 'the window has no place for the shop connections');
++  assert(source.includes('function loadShopeeShopConnections()'), 'the shop connections are never read');
++  assert(source.includes("request('/api/shopee-analytics/shop-connections')"), 'the shop connections are not read');
++  // Read with the same rendering the page uses.
++  assert(source.includes('window.ShopeeShopConnections?.renderBody'), 'the shop connections are read with a different rendering');
++
++  // ── Shopee 那页读它，TikTok 那页不读 ──────────────────────────
++  assert(source.includes('loadShopeeShopConnections();'), 'the Shopee page does not read the shop connections');
++
++  // ── 共享的渲染脚本要在窗口脚本之前加载 ────────────────────────
++  assert(index.includes('/shop-connections-ui-v1.js'), 'the shared rendering is not loaded');
++  assert(
++    index.indexOf('/shop-connections-ui-v1.js') < index.indexOf('/platform-connections-ui-v1.js'),
++    'the shared rendering must be loaded before the window that uses it',
++  );
++
++  // ── 入口打开窗口，而不是跳走 ──────────────────────────────────
++  assert(app.includes('window.ShopeePlatformConnections?.open'), 'the entry does not open the window');
++  // And there is still a way through if the window is not there.
++  assert(app.includes("location.href = '/connections.html'"), 'there is no way through when the window is not there');
++
++  console.log('Platform connections modal tests: ok');
++};
++
++test();
+diff --git a/shopee-analytics/test/shop-connections-contract.test.cjs b/shopee-analytics/test/shop-connections-contract.test.cjs
+index fb50c42..582291e 100644
+--- a/shopee-analytics/test/shop-connections-contract.test.cjs
++++ b/shopee-analytics/test/shop-connections-contract.test.cjs
+@@ -58,10 +58,10 @@ test('the toolbar link to the connections page is gone', () => {
+   const index = fs.readFileSync(path.join(webDir, 'index.html'), 'utf8');
+   const platformPage = fs.readFileSync(path.join(webDir, 'connections.html'), 'utf8');
+   assert.ok(!index.includes('id="connectionsLink"'), 'the toolbar link must be removed');
+-  // The panel's script no longer sits in the application: the shop
+-  // connections live on the platform page now, and the script goes with
+-  // them.
+-  assert.ok(!index.includes('shop-connections-ui-v1.js'), 'the application must not load the panel script');
++  // The panel's script is loaded by both: the window over the
++  // application reads the shop connections with it, so that the two
++  // cannot drift apart.
++  assert.ok(index.includes('shop-connections-ui-v1.js'), 'the application must load the panel script');
+   assert.ok(platformPage.includes('shop-connections-ui-v1.js'), 'the platform page must load the panel script');
+ });
+ 
+@@ -79,7 +79,7 @@ test('the shop page still says when its figures are incomplete, and that label l
+   const app = fs.readFileSync(path.join(webDir, 'app.js'), 'utf8');
+   assert.ok(index.includes('id="storeBiStatus"'), 'the label must stay on the shop page');
+   assert.ok(app.includes('goToPlatformConnections'), 'the label must lead to where the platforms are connected');
+-  assert.ok(app.includes('/connections.html'), 'that place must be the page where the platforms are connected');
++  assert.ok(app.includes('ShopeePlatformConnections'), 'that place must be the window over the application');
+ });
+ 
+ test('the panel escapes what it renders', () => {
+diff --git a/shopee-analytics/web/app.js b/shopee-analytics/web/app.js
+index 4402b40..5c89eab 100644
+--- a/shopee-analytics/web/app.js
++++ b/shopee-analytics/web/app.js
+@@ -2179,13 +2179,20 @@ function showOauthCallbackNotice() {
+ /**
+  * Where every platform is connected.
+  *
+- * The shop connections used to open in a panel over the application.
+- * They now live on the page where the platforms are connected, so that
+- * there is one place to go rather than two that each hold half of it.
+- * The way back is remembered, so the reader returns to where they came
+- * from rather than to the front door.
++ * It opens over the application rather than sending the reader away:
++ * the point of it is to connect something and then carry on working,
++ * and a page they have to come back from breaks that.
+  */
+ function goToPlatformConnections() {
++  const opener = window.ShopeePlatformConnections?.open;
++  if (opener) {
++    opener();
++    return;
++  }
++  // The window is not there (an older build, or the script did not
++  // load). The page still holds everything, so send them there rather
++  // than doing nothing at all — and remember the way back, because
++  // that page sends the reader back where they came from.
+   try {
+     sessionStorage.setItem('platformConnectionsReturn', window.location.pathname + window.location.search);
+   } catch (error) { /* a browser that will not remember still gets there */ }
+diff --git a/shopee-analytics/web/index.html b/shopee-analytics/web/index.html
+index 77a7c20..cc60910 100644
+--- a/shopee-analytics/web/index.html
++++ b/shopee-analytics/web/index.html
+@@ -826,6 +826,7 @@
+   <script src="/funnel-ui-v1.js" defer></script>
+   <script src="/shop-health-ui-v1.js" defer></script>
+   <script src="/shop-content-ui-v1.js" defer></script>
++  <script src="/shop-connections-ui-v1.js" defer></script>
+   <script src="/platform-connections-ui-v1.js" defer></script>
+   <script src="/tiktok-ui-v1.js" defer></script>
+   <script src="/ad-group-import-async.js" defer></script>
+diff --git a/shopee-analytics/web/platform-connections-ui-v1.js b/shopee-analytics/web/platform-connections-ui-v1.js
+index d8f357f..d09a870 100644
+--- a/shopee-analytics/web/platform-connections-ui-v1.js
++++ b/shopee-analytics/web/platform-connections-ui-v1.js
+@@ -53,6 +53,8 @@ const TEXT = {
+       tiktokNote: 'TikTok 的 auth_code 30 分钟内有效且只能用一次，兑换后会自动建立「店铺 ID + cipher」台账 —— cipher 是调用店铺级接口的必要凭据。',
+       empty: '暂无店铺',
+       close: '关闭',
++      shopConnTitle: '店铺连接',
++      shopConnSub: 'Brand Portal / ERP / 视频与直播按店铺单独授权。',
+       appsTitle: '其它应用',
+       appsSub: '每个应用是独立的合作伙伴，需要按店铺单独授权。',
+       colCountry: '国家',
+@@ -91,6 +93,8 @@ const TEXT = {
+       tiktokNote: "TikTok's auth_code is good for thirty minutes and can be used once; redeeming it establishes the shop and cipher ledger — the cipher is what the shop-level calls need.",
+       empty: 'No shops',
+       close: 'Close',
++      shopConnTitle: 'Shop connections',
++      shopConnSub: 'Brand Portal / ERP / the videos are authorized shop by shop.',
+       appsTitle: 'Other applications',
+       colCountry: 'Country',
+       colShop: 'Shop',
+@@ -186,6 +190,15 @@ const TEXT = {
+               </div>
+             </section>
+ 
++          <div class="apps" id="platformShopeeShopConnections">
++            <div class="apps-head">
++              <h3>${esc(t('shopConnTitle'))}</h3>
++              <p>${esc(t('shopConnSub'))}</p>
++            </div>
++            <div id="platformShopConnBody" class="connections-list-wrap">
++              <p class="apps-empty">${esc(t('checking'))}</p>
++            </div>
++          </div>
+           <div class="apps" id="platformShopeeApps"></div>
+           </div>
+ 
+@@ -376,6 +389,25 @@ const TEXT = {
+    * The columns are the country, the shop, the application, what it
+    * covers, whether it is authorized, and the door to make it so.
+    */
++  /**
++   * The shop connections of the Shopee side.
++   *
++   * Brand Portal, ERP, the videos and the livestreams are each
++   * authorized shop by shop. The reading comes from the same place the
++   * panel over the application uses, so the two cannot drift apart.
++   */
++  async function loadShopeeShopConnections() {
++    const host = document.querySelector('#platformShopConnBody');
++    if (!host) return;
++    try {
++      const payload = await request('/api/shopee-analytics/shop-connections');
++      const render = window.ShopeeShopConnections?.renderBody;
++      host.innerHTML = render ? render(payload) : `<p class="apps-empty">${esc(t('checking'))}</p>`;
++    } catch (error) {
++      host.innerHTML = `<p class="apps-empty">${esc(String(error.message || error))}</p>`;
++    }
++  }
++
+   function renderShopeeApps(statuses, shops) {
+     const host = document.querySelector('#platformAppsTable');
+     if (!host) return;
+@@ -518,6 +550,7 @@ const TEXT = {
+     else {
+       loadShopee();
+       loadShopeeApps();
++      loadShopeeShopConnections();
+     }
+   }
+ 
+@@ -603,5 +636,5 @@ const TEXT = {
+     }
+   });
+ 
+-  window.ShopeePlatformConnections = { open, close, showTab, currentTab, loadShopee, loadTiktok };
++  window.ShopeePlatformConnections = { open, close, showTab, currentTab, loadShopee, loadShopeeShopConnections, loadTiktok };
+ })();
+-- 
+2.54.0 (Apple Git-157)
+

@@ -2587,6 +2587,10 @@ const APPLICATION_FOR_SOURCES = Object.freeze({
 function dataSourcesForView() {
   if (state.view === 'erp') return ['returns', 'shop-health'];
   if (state.view === 'health') return ['shop-health'];
+  // ★ 漏斗这一页有「联盟营销」那一组 ——
+  //   它现在是从 AMS 应用接口同步的，
+  //   所以这一页要能触发它的同步。
+  if (state.view === 'funnel') return ['affiliate'];
   return ['product-ads', 'gms'];
 }
 

@@ -3191,6 +3191,23 @@ function createShopeeAnalyticsRouter({
         else if (allImportedDays) row.fetch = 'import';
       }
 
+      // ★ 联盟营销这一组现在也有两个来源 ——
+      //   AMS 应用接口同步来的，和卖家中心导出后导入的。
+      //   同一张表里都有，所以按行分清：
+      //   全是接口同步的 → 「API 同步」，
+      //   全是导进来的   → 「导出导入」，
+      //   两边都有       → 「部分导出」。
+      if (sources.affiliateExported || sources.affiliateApi) {
+        const affiliateFetch = sources.affiliateExported && sources.affiliateApi
+          ? 'mixed'
+          : sources.affiliateExported ? 'import' : 'api';
+        for (const row of rows) {
+          if (!row.fetch) continue;
+          if (!/联盟营销数据/.test(row.source || '')) continue;
+          row.fetch = affiliateFetch;
+        }
+      }
+
       // Money cannot be added across currencies: rupiah and ringgit are
       // not the same number twice over. When the shops do not share one
       // currency the money is left out rather than totalled wrongly, and

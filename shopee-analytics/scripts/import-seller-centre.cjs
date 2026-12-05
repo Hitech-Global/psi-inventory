@@ -224,7 +224,10 @@ async function importAffiliate(pool, { shopId, days: given }) {
         shopId, day.date, day.gmv, day.orders, day.units,
         day.commission || null, day.freeSamples || null,
         day.contentViews, day.contentViewers, day.productClicks,
-        JSON.stringify(day),
+        // ★ 写明这一行是导进来的 ——
+        //   同一张表里还有接口同步来的行（AMS 应用），
+        //   页面要按行分清哪一行是哪来的。
+        JSON.stringify({ ...day, data_source: 'SELLER_CENTRE_EXPORT' }),
       ],
     );
     written += 1;

@@ -55,6 +55,36 @@ for (const key of ['adsExpense', 'adsGmv', 'refundOrder', 'shopRating']) {
   assert.equal(SOURCE_FETCH[key], 'api', `${key} is fetched by the application`);
 }
 
+// ── 联盟营销现在是接口同步的 ──
+//
+// ★ 2026-12-05：后台的 Affiliate Marketing 应用授权之后实测，
+//   AMS 模块的端点全部可用（答的是「参数不对」，不是「没权限」）。
+//   以前写的是 'import'，那是**没授权**造成的，不是平台没有这个接口。
+for (const key of [
+  'affiliateGmv', 'affiliateOrders', 'affiliateCommission', 'affiliateRoas',
+  'affiliateFreeSamples', 'affiliateContentViews', 'affiliateContentViewers',
+  'affiliateProductClicks',
+]) {
+  assert.equal(SOURCE_FETCH[key], 'api', `${key} is fetched by the AMS application`);
+  assert(
+    /AMS 应用接口/.test(SOURCE_LABELS[key] || ''),
+    `${key} must say it comes from the AMS application`,
+  );
+}
+
+// ── 直播表现走的是 Brand Portal，不是 Livestream 应用 ──
+//
+// ★ 后台的 Livestream 应用管的是**自己的直播间**（开播、挂商品、实时点赞），
+//   它没有「列出所有直播场次」的接口 ——
+//   官方端点清单里只有 get_session_detail 与 get_session_metric，都是按场次查的。
+//   所以店铺层面的直播表现取自 Brand Portal 的 get_shop_livestream_performance。
+for (const key of ['liveSessions', 'liveHours', 'liveViews', 'liveViewers']) {
+  assert(
+    /Brand Portal/.test(SOURCE_LABELS[key] || ''),
+    `${key} must say it comes from Brand Portal`,
+  );
+}
+
 // ── 行要带上它 ──
 const { rows } = buildFunnelRows([], {});
 for (const row of rows) {

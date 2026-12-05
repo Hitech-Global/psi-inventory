@@ -20,6 +20,7 @@ const { ShopeeShopRepository } = require('./shop-repository');
 const { ShopeeQueryRepository } = require('./query-repository');
 const { ShopeeAdPromotionRepository } = require('./ad-promotion-repository');
 const { ShopeeProductAdsShopRepository } = require('./product-ads-shop-repository');
+const { ShopeeAffiliateRepository } = require('./affiliate-repository');
 const { rolesForDeploymentMode } = require('./deployment-mode');
 
 function selectConfiguredRuntimeRoles({ env = process.env, allowedRoles = rolesForDeploymentMode(env) } = {}) {
@@ -80,6 +81,7 @@ function createSyncRuntime({
     queryRepository: new ShopeeQueryRepository({ pool }),
     adPromotionRepository: new ShopeeAdPromotionRepository({ pool }),
     productAdsShopRepository: new ShopeeProductAdsShopRepository({ pool }),
+    affiliateRepository: new ShopeeAffiliateRepository({ pool }),
   };
 }
 

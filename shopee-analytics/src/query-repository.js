@@ -874,7 +874,16 @@ class ShopeeQueryRepository {
               (SELECT COUNT(*) FROM shopee_shop_health_daily
                 WHERE shop_id = ANY($1::bigint[]) AND event_date BETWEEN $2 AND $3) AS shop_health_rows,
               (SELECT COUNT(*) FROM shopee_affiliate_daily
-                WHERE shop_id = ANY($1::bigint[]) AND event_date BETWEEN $2 AND $3) AS affiliate_rows
+                WHERE shop_id = ANY($1::bigint[]) AND event_date BETWEEN $2 AND $3) AS affiliate_rows,
+              -- ★ 联盟营销这一组现在有两个来源：
+              --   AMS 应用接口同步来的，和卖家中心导出后导入的。
+              --   同一张表里都有，所以按行分清。
+              (SELECT count(*) FILTER (WHERE raw_json->>'data_source'='SELLER_CENTRE_EXPORT')::int
+                 FROM shopee_affiliate_daily
+                WHERE shop_id = ANY($1::bigint[]) AND event_date BETWEEN $2 AND $3) AS affiliate_export_rows,
+              (SELECT count(*) FILTER (WHERE raw_json->>'data_source'='PLATFORM_API')::int
+                 FROM shopee_affiliate_daily
+                WHERE shop_id = ANY($1::bigint[]) AND event_date BETWEEN $2 AND $3) AS affiliate_api_rows
        FROM dates d
        LEFT JOIN bi ON bi.event_date=d.event_date
        LEFT JOIN ads a ON a.event_date=d.event_date
@@ -898,6 +907,11 @@ class ShopeeQueryRepository {
       livestream: Number(first.livestream_rows || 0) > 0,
       shopHealth: Number(first.shop_health_rows || 0) > 0,
       affiliate: Number(first.affiliate_rows || 0) > 0,
+      // ★ 联盟营销这一组现在有两个来源 ——
+      //   同步来的（AMS 应用）与导进来的（卖家中心报表）。
+      //   页面要按行标出来，不能笼统地说一个。
+      affiliateExported: Number(first.affiliate_export_rows || 0) > 0,
+      affiliateApi: Number(first.affiliate_api_rows || 0) > 0,
     };
 
     const days = result.rows.map(row => ({

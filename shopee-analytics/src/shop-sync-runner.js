@@ -72,6 +72,7 @@ async function runShopSyncCycle({
     shopHealthRepository: runtime.shopHealthRepository,
     videoRepository: runtime.videoRepository,
     livestreamRepository: runtime.livestreamRepository,
+    affiliateRepository: runtime.affiliateRepository,
     shopRepository: runtime.shopRepository,
   });
 
@@ -348,6 +349,25 @@ async function runShopSyncCycle({
       }
     } else {
       summary.steps.push({ name: 'returns', ok: true, required: false, skipped: 'NO_ERP_CLIENT' });
+    }
+
+    // ★ 联盟营销（AMS）：达人带来的销售、佣金与内容表现。
+    //   ★ 走的是**后台的 Affiliate Marketing 类应用**，
+    //     系统里这个角色叫 MARKETING（Live 2045585）——
+    //     别跟 STORE_OPS_BRAIN 弄混，那才是能取店铺自然流量的那个。
+    //   ★ 平台的数据比订单晚一天落库，所以取昨天。
+    //   ★ 这一步是可选的：没接这个应用的店，跳过不是错。
+    if (runtime.roleClients.MARKETING) {
+      const marketingToken = runtime.tokenRepository && typeof runtime.tokenRepository.state === 'function'
+        ? await runtime.tokenRepository.state({ appRole: 'MARKETING', shopId })
+        : { state: 'valid' };
+      if (marketingToken.state === 'none') {
+        summary.steps.push({ name: 'affiliate', ok: true, required: false, skipped: 'NO_MARKETING_TOKEN' });
+      } else {
+        await run('affiliate', () => service.syncAffiliateDay({ eventDate: yesterday }), { required: false });
+      }
+    } else {
+      summary.steps.push({ name: 'affiliate', ok: true, required: false, skipped: 'NO_MARKETING_CLIENT' });
     }
 
     if (profile.brandPortalTimezone && profile.brandPortalPrincipalId && runtime.roleClients.BRAND_PORTAL) {
