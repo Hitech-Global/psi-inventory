@@ -12,6 +12,7 @@ const {
   toRate,
   pick,
   rowDate,
+  toIsoTimestamp,
   pickFields,
   normalizeOverview,
   normalizeVideoItem,
@@ -126,6 +127,7 @@ const test = () => {
   assert.strictEqual(items.items[0].videoId, 'dcLWUUBoCgBtwadaAAAAAA==');
   assert.strictEqual(items.items[0].title, '产品开箱');
   assert.strictEqual(items.items[0].status, '300');
+  assert.strictEqual(items.items[0].publishedAt, '2026-09-21T14:13:20.000Z');
   assert.strictEqual(items.items[0].detail.views, 1200);
   assert.strictEqual(items.items[0].detail.likes, 40);
   assert.strictEqual(items.items[0].detail.shares, 3);
@@ -133,6 +135,15 @@ const test = () => {
   assert.strictEqual(items.items[0].detail.watchDurationSeconds, 6031);
   assert.strictEqual(items.items[0].detail.orders, 6);
   assert.strictEqual(items.items[0].detail.sales, 1500000);
+
+  // ── 时间戳：平台给的是毫秒 ────────────────────────────────────
+  //   2026-12-05 实测 post_time=1793958916884（13 位 = 毫秒），
+  //   直接塞进 TIMESTAMPTZ 会答「date/time field value out of range」。
+  assert.strictEqual(toIsoTimestamp('1793958916884'), '2026-11-06T09:55:16.884Z');
+  assert.strictEqual(toIsoTimestamp('1793958916'), '2026-11-06T09:55:16.000Z', '10 位是秒，不能当毫秒除');
+  assert.strictEqual(toIsoTimestamp(null), null);
+  assert.strictEqual(toIsoTimestamp(''), null);
+  assert.strictEqual(toIsoTimestamp('2026-11-05T07:41:56Z'), '2026-11-05T07:41:56.000Z');
 
   // ── 边角 ──────────────────────────────────────────────────────
   assert.strictEqual(rowDate({}, '2026-10-09'), '2026-10-09');

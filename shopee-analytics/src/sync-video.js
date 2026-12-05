@@ -107,10 +107,32 @@ function pickFields(row, spec) {
  * The day a row belongs to.
  */
 function rowDate(row, fallback) {
-  const raw = row && (row.date || row.stat_date || row.event_date || row.day);
+  const raw = row && (row.date || row.stat_date || row.event_date || row.day || row.fetched_date_range);
   if (!raw) return fallback;
   const text = String(raw).slice(0, 10);
   return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : fallback;
+}
+
+/**
+ * 平台给的时间戳，换成数据库认得的写法。
+ *
+ * ★ post_time 是**毫秒**（2026-12-05 实测：1793958916884）——
+ *   直接塞进 TIMESTAMPTZ，数据库答
+ *   「date/time field value out of range」。
+ * ★ 有的地方给的是秒（10 位），有的给的是毫秒（13 位）——
+ *   按位数分，别一律除以 1000 —— 秒会被除成 1970 年。
+ */
+function toIsoTimestamp(value) {
+  if (value === undefined || value === null || value === '') return null;
+  const text = String(value).trim();
+  if (!/^\d+$/.test(text)) {
+    const parsed = new Date(text);
+    return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+  }
+  const number = Number(text);
+  const millis = number > 1e11 ? number : number * 1000;
+  const date = new Date(millis);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
 /**
@@ -203,7 +225,7 @@ function normalizeVideoItem(payload, fallbackDate) {
       eventDate: rowDate(row, fallbackDate),
       title: title === null ? null : String(title),
       status: status === null ? null : String(status),
-      publishedAt: publishedAt === null ? null : String(publishedAt),
+      publishedAt: toIsoTimestamp(publishedAt),
       detail: pickFields(row, ITEM_FIELDS),
     });
   }
@@ -269,6 +291,7 @@ module.exports = {
   toRate,
   pick,
   rowDate,
+  toIsoTimestamp,
   pickFields,
   normalizeOverview,
   normalizeVideoItem,
