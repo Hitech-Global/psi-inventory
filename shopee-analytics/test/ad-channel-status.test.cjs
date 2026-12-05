@@ -43,12 +43,18 @@ assert.equal(productCard.availability, 'available', '商品广告是有接口的
 assert.equal(productCard.owner, 'ADS', '商品广告的数据在 ADS 应用里');
 assert.match(productCard.source, /get_product_level_campaign_id_list/, '商品广告要写明用哪个端点');
 
-// ---- 店铺级广告：平台根本没有这个端点 ----
+// ---- 店铺级广告：接口是有的，而且已经在同步 ----
+// ★ 这一条是核实的结果，也是纠正：
+//   「店铺级 CPC 广告」这个端点给的���这家店的广告合计 ——
+//   花费、曝光、点击、订单、GMV、ROAS 按天一行。
+// ★ 缺的不是数据，是**按广告格式拆分**的那一维：
+//   平台的 campaign_type 只有 PRODUCT_AD 与 GMS。
 const shopPlus = AD_CHANNELS.find(row => row.key === 'shop-plus');
-assert.equal(shopPlus.availability, 'no_endpoint', '店铺级广告在平台上没有端点');
-assert.equal(shopPlus.owner, null, '它不属于任何一个应用 —— 没有端点就没有持有者');
-assert.match(shopPlus.detail, /error_not_found/, '要写明平台是怎么答的');
-assert.match(shopPlus.detail, /导出/, '要告诉读者下一步怎么办');
+assert.equal(shopPlus.availability, 'available', '店铺级的广告合计是有的');
+assert.equal(shopPlus.owner, 'ADS', '它就在 ADS 应用里');
+assert.match(shopPlus.source, /get_all_cpc_ads_daily_performance/, '要写明用哪个端点');
+assert.match(shopPlus.caveat, /不按广告格式拆分/, '口径必须写清楚 —— 平台不按格式拆');
+assert.match(shopPlus.caveat, /PRODUCT_AD/, '要说清平台的类型只有哪两种');
 
 // ---- 品牌与直播：广告数据没有端点，表现数据在另一个应用里 ----
 for (const key of ['brand', 'live']) {
@@ -62,9 +68,17 @@ for (const key of ['brand', 'live']) {
 const brand = AD_CHANNELS.find(row => row.key === 'brand');
 assert.equal(describeAdChannel(brand, new Set()).badge, '需先授权 Shopee Brand Portal');
 assert.equal(describeAdChannel(brand, new Set(['BRAND_PORTAL'])).badge, '已授权 · 可接入');
-assert.equal(describeAdChannel(shopPlus, new Set()).badge, '平台无此接口');
+assert.equal(describeAdChannel(shopPlus, new Set(['ADS'])).badge, '接口可用');
 assert.equal(describeAdChannel(productCard, new Set(['ADS'])).badge, '接口可用');
 assert.equal(describeAdChannel(productCard, new Set()).tone, 'good', '商品广告一直可用');
+
+// ---- 「平台上压根没有这个端点」这种状态也要有说法 ----
+const noEndpoint = {
+  key: 'x', label: 'X', availability: 'no_endpoint', owner: null, source: null,
+  confirmedAt: '2026-12-05', detail: '没有端点',
+};
+assert.equal(describeAdChannel(noEndpoint, new Set()).badge, '平台无此接口');
+assert.match(describeAdChannel(noEndpoint, new Set()).nextStep, /导出/, '没有端点时说清下一步');
 
 // ---- 「下一步」也跟着授权状态变 ----
 // ★ 授权是**当下**的事（读者可能刚刚授权完），
@@ -86,7 +100,26 @@ assert.match(
   /已经授权/,
   '授权了以后那一句要跟着变',
 );
-assert.match(describeAdChannel(shopPlus, new Set()).nextStep, /导出/, '平台没有端点时说清下一步');
+assert.match(describeAdChannel(shopPlus, new Set()).nextStep, /同步/, '店铺级广告已在同步，下一步那句要说这个');
+
+// ---- 页面上的 Shop+ Ads 必须是真数据，不是占位 ----
+// ★ 店铺级广告合计早就在同步（415 天 × 3 店），
+//   这一页没有理由再挂着「—」。
+assert.match(
+  channelUi,
+  /async function loadShopPlus\(\)/,
+  'the Shop+ Ads page must have a loader of its own',
+);
+assert.match(
+  channelUi,
+  /product-ads\/overview/,
+  'and it must read the shop-level aggregate that is already synced',
+);
+assert.match(
+  channelUi,
+  /channel === 'shop-plus'\) \{\s*loadShopPlus\(\);/,
+  'and switching to that channel must load it',
+);
 
 // ---- 接口 ----
 assert.match(

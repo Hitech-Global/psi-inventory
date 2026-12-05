@@ -56,32 +56,32 @@
   function placeholderMeta(channel) {
     if (channel === 'shop-plus') return {
       title: 'Shop+ Ads',
-      description: '店铺级广告分析入口。平台 Ads 模块没有店铺级广告端点（2026-12-05 用真令牌逐个问过），数据只能从卖家中心导出后导入。',
+      description: '店铺级广告分析入口。平台给的是这家店的广告合计：花费、曝光、点击、订单、GMV、ROAS 按天一行 —— 数据已经在同步。',
       cards: [
-        ['花费', '—', '平台无此接口，只能卖家中心导出'],
-        ['转化 / 销售金额', '—', '不使用其他广告类型数据代填'],
-        ['广告支出回报率', '—', '保持与 Seller Centre 口径一致'],
-        ['趋势', '—', '导入后按日期范围展示'],
+        ['花费', '—', 'get_all_cpc_ads_daily_performance'],
+        ['转化 / 销售金额', '—', '直接订单与直接 GMV（另有宽口径）'],
+        ['广告支出回报率', '—', '直接 ROAS 与宽口径 ROAS'],
+        ['趋势', '—', '按天，415 天 × 3 店已在库里'],
       ],
     };
     if (channel === 'brand') return {
       title: 'Brand Ads',
-      description: '品牌广告分析入口。广告投放数据平台同样没有端点；品牌级**表现**在 Brand Portal 应用里取得。',
+      description: '品牌广告分析入口。品牌广告的**投放**数据平台没有端点；品牌级**表现**（销售、联盟、直播、视频）在 Brand Portal 应用里。',
       cards: [
-        ['花费', '—', '平台无此接口，只能卖家中心导出'],
+        ['花费', '—', '投放数据没有端点，只能卖家中心导出'],
         ['展示次数 / 点击数', '—', '不从 Product Card 推算'],
         ['销售金额 / 转化', '—', '授权 Brand Portal 后可接品牌级表现'],
-        ['广告支出回报率', '—', '接入后保留 Shopee 原始精度'],
+        ['广告支出回报率', '—', '投放数据没有端点'],
       ],
     };
     return {
       title: 'Live Ads',
-      description: '直播广告分析入口。与 Product Card、Shop+ Ads、Brand Ads 分开管理，避免把直播投流结果混入商品广告。直播表现数据在 Livestream 应用里。',
+      description: '直播广告分析入口。与 Product Card、Shop+ Ads、Brand Ads 分开管理，避免把直播投流结果混入商品广告。直播**表现**在 Livestream 应用里（已授权）。',
       cards: [
-        ['花费', '—', '平台无此接口，只能卖家中心导出'],
+        ['花费', '—', '投放数据没有端点，只能卖家中心导出'],
         ['直播观看', '—', '授权 Livestream 后可接直播表现'],
         ['转化 / 销售金额', '—', '仅展示直播广告归因数据'],
-        ['广告支出回报率', '—', '接入后与后台精度对齐'],
+        ['广告支出回报率', '—', '投放数据没有端点'],
       ],
     };
   }
@@ -119,11 +119,147 @@
       adsView.insertBefore(placeholder, anchor);
     }
 
+    // ★ Shop+ Ads 这一页不是占位 ——
+    //   店铺级的广告合计平台是给了的
+    //   （get_all_cpc_ads_daily_performance），而且早就在同步。
+    if (!$('#adChannelShopPlusV3')) {
+      const panel = document.createElement('section');
+      panel.id = 'adChannelShopPlusV3';
+      panel.className = 'ad-channel-placeholder hidden';
+      const anchor = $('#adChannelPlaceholderV3')?.nextSibling
+        || overviewPanel?.nextSibling || channelTabs?.nextSibling || productCardParent;
+      adsView.insertBefore(panel, anchor);
+    }
+
     $$('[data-ad-channel]').forEach(button => {
       if (button.dataset.bound === '1') return;
       button.dataset.bound = '1';
       button.addEventListener('click', () => selectChannel(button.dataset.adChannel));
     });
+  }
+
+  /**
+   * Shop+ Ads —— 店铺级的广告合计。
+   *
+   * ★ 这一页不是占位：平台给了店铺级的广告合计
+   *   （/api/v2/ads/get_all_cpc_ads_daily_performance），
+   *   而它早就在同步 —— 所以这里直接读，不用再等一轮同步。
+   * ★ 口径要写清楚：这是**这家店所有商品广告的合计**，
+   *   平台不按广告格式拆分（活动的类型只有 PRODUCT_AD 与 GMS）。
+   */
+  async function loadShopPlus() {
+    const box = $('#adChannelShopPlusV3');
+    if (!box) return;
+    const shopId = Number($('#shopSelect')?.value || 0);
+    const startDate = $('#startDate')?.value || '';
+    const endDate = $('#endDate')?.value || '';
+    const status = channelStatus.get('shop-plus');
+    const badge = status
+      ? `<span class="pill ${status.tone === 'good' ? 'good' : 'warn'}">${status.badge}</span>`
+      : '<span class="pill warn">读取状态中</span>';
+    if (!shopId || !startDate || !endDate) {
+      box.innerHTML = `
+        <div class="ad-channel-placeholder-head">
+          <div><div class="section-label">AD CHANNEL</div><h2>Shop+ Ads</h2>
+          <p>店铺级广告分析入口。平台给的是这家店的广告合计 —— 花费、曝光、点击、订单、GMV、ROAS 按天一行。</p></div>
+          ${badge}
+        </div>
+        <div class="ad-channel-placeholder-body">
+          <div class="ad-channel-placeholder-grid">
+            <div class="ad-channel-placeholder-card"><span>花费</span><strong>—</strong><p>请选择单个店铺与日期范围</p></div>
+            <div class="ad-channel-placeholder-card"><span>转化 / 销售金额</span><strong>—</strong><p>请选择单个店铺与日期范围</p></div>
+            <div class="ad-channel-placeholder-card"><span>广告支出回报率</span><strong>—</strong><p>请选择单个店铺与日期范围</p></div>
+            <div class="ad-channel-placeholder-card"><span>曝光 / 点击</span><strong>—</strong><p>请选择单个店铺与日期范围</p></div>
+          </div>
+        </div>`;
+      return;
+    }
+    const params = new URLSearchParams({
+      shop_id: String(shopId), start_date: startDate, end_date: endDate,
+    });
+    let payload = null;
+    let failed = false;
+    try {
+      const response = await fetch(`/api/shopee-analytics/product-ads/overview?${params}`, {
+        headers: { accept: 'application/json' },
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      payload = await response.json();
+    } catch (error) {
+      failed = true;
+    }
+    if (failed || !payload) {
+      box.innerHTML = `
+        <div class="ad-channel-placeholder-head">
+          <div><div class="section-label">AD CHANNEL</div><h2>Shop+ Ads</h2>
+          <p>店铺级广告分析入口。</p></div>
+          ${badge}
+        </div>
+        <div class="ad-channel-placeholder-body">
+          <div class="ad-channel-placeholder-note">这一段数据读取失败 —— 稍后重试。</div>
+        </div>`;
+      return;
+    }
+    const summary = payload.summary || {};
+    const daily = payload.daily || [];
+    const shop = { shopId };
+    const money = value => (value === null || value === undefined)
+      ? '—'
+      : (window.ShopeeCurrency?.format(value, shop) || Number(value).toLocaleString('zh-CN'));
+    const int = value => (value === null || value === undefined)
+      ? '—'
+      : Number(value).toLocaleString('zh-CN');
+    const pct = value => (value === null || value === undefined) ? '—' : `${(Number(value) * 100).toFixed(2)}%`;
+    const ratio = value => (value === null || value === undefined) ? '—' : Number(value).toFixed(2);
+    const cards = [
+      ['花费', money(summary.expense), `点击 ${int(summary.clicks)} 次 · 每次 ${money(summary.cpc)}`],
+      ['转化 / 销售金额', money(summary.directGmv), `直接订单 ${int(summary.directOrders)} 笔 · 宽口径 ${int(summary.broadOrders)} 笔`],
+      ['广告支出回报率', ratio(summary.directRoas), `直接 ROAS · 宽口径 ${ratio(summary.broadRoas)}`],
+      ['曝光 / 点击', int(summary.impressions), `点击率 ${pct(summary.ctr)}`],
+    ];
+    const rows = [...daily].reverse().map(row => `
+      <tr>
+        <td class="mono">${row.eventDate || ''}</td>
+        <td class="num">${int(row.impressions)}</td>
+        <td class="num">${int(row.clicks)}</td>
+        <td class="num">${pct(row.ctr)}</td>
+        <td class="num">${money(row.expense)}</td>
+        <td class="num">${int(row.directOrders)}</td>
+        <td class="num">${money(row.directGmv)}</td>
+        <td class="num">${ratio(row.directRoas)}</td>
+      </tr>`).join('');
+    box.innerHTML = `
+      <div class="ad-channel-placeholder-head">
+        <div>
+          <div class="section-label">AD CHANNEL</div>
+          <h2>Shop+ Ads</h2>
+          <p>店铺级广告分析入口 —— 平台给的是这家店的广告合计：花费、曝光、点击、订单、GMV、ROAS 按天一行。</p>
+        </div>
+        ${badge}
+      </div>
+      <div class="ad-channel-placeholder-body">
+        <div class="ad-channel-placeholder-grid">
+          ${cards.map(([label, value, sub]) => `
+            <div class="ad-channel-placeholder-card">
+              <span>${label}</span><strong>${value}</strong><p>${sub}</p>
+            </div>`).join('')}
+        </div>
+        <div class="ad-channel-interface-note">
+          口径：<code>${payload.sourceEndpoint || ''}</code>（${payload.sourceScope || 'SHOP_LEVEL_CPC_ADS'}）——
+          这是这家店**所有商品广告的合计**，平台不按广告格式拆分（活动的类型只有 PRODUCT_AD 与 GMS）。
+          Live Ads 与品牌广告作为独立格式没有端点。
+          ${payload.dataAvailable ? '' : '<br>这个区间还没有数据 —— 可能是这一段还没同步。'}
+        </div>
+        <div class="apps-table-wrap">
+          <table class="apps-table">
+            <thead><tr>
+              <th scope="col">日期</th><th scope="col">曝光</th><th scope="col">点击</th><th scope="col">点击率</th>
+              <th scope="col">花费</th><th scope="col">直接订单</th><th scope="col">直接 GMV</th><th scope="col">直接 ROAS</th>
+            </tr></thead>
+            <tbody>${rows || '<tr><td class="empty" colspan="8">这个区间没有数据。</td></tr>'}</tbody>
+          </table>
+        </div>
+      </div>`;
   }
 
   function renderPlaceholder(channel) {
@@ -140,6 +276,7 @@
       ? `<div class="ad-channel-interface-note">
            <strong>接口状态已确认（${status.confirmedAt}）</strong> —— ${status.detail}
            ${status.source ? `<br>数据来源：<code>${status.source}</code>` : ''}
+           ${status.caveat ? `<br>口径说明：${status.caveat}` : ''}
            ${status.nextStep ? `<br>下一步：${status.nextStep}` : ''}
          </div>`
       : '';
@@ -183,7 +320,8 @@
       const next = new Map();
       for (const row of (payload && payload.channels) || []) next.set(row.key, row);
       channelStatus = next;
-      if (activeChannel && activeChannel !== 'product-card') renderPlaceholder(activeChannel);
+      if (activeChannel === 'shop-plus') loadShopPlus();
+      else if (activeChannel && activeChannel !== 'product-card') renderPlaceholder(activeChannel);
     } catch (error) {
       // 状态读不到不是这一页的错 —— 徽章会说明正在读。
     }
@@ -206,11 +344,16 @@
     });
 
     const placeholder = $('#adChannelPlaceholderV3');
-    if (placeholder) placeholder.classList.toggle('hidden', showProductCard);
+    if (placeholder) placeholder.classList.toggle('hidden', showProductCard || channel === 'shop-plus');
+    // ★ Shop+ Ads 有真数据 —— 它不是占位。
+    const shopPlus = $('#adChannelShopPlusV3');
+    if (shopPlus) shopPlus.classList.toggle('hidden', channel !== 'shop-plus');
 
     if (showProductCard) {
       const activeSub = $('.ads-type-tab.active');
       if (activeSub) activeSub.click();
+    } else if (channel === 'shop-plus') {
+      loadShopPlus();
     } else {
       renderPlaceholder(channel);
     }
