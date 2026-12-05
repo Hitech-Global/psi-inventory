@@ -127,7 +127,7 @@ test('sales period arrows keep red and green colors in monthly forecast and pric
   assert.ok(html.includes('.rp-monthly-table .rp-daily-change-up{color:#16834a!important}'));
   assert.ok(html.includes('.rp-monthly-table .rp-daily-change-down{color:#e5484d!important}'));
   assert.ok(html.includes('<script src="app.js"></script>'));
-  assert.ok(html.includes('price-system.js?v=20261205-calc-breakdown-1'));
+  assert.ok(html.includes('price-system.js?v=20261205-calc-breakdown-2'));
   assert.ok(ui.includes('#ps-root .ps-sales-period-change.up,#ps-root .ps-sales-contribution.up{color:#16834a!important}'));
   assert.ok(ui.includes('#ps-root .ps-sales-period-change.down,#ps-root .ps-sales-contribution.down{color:#e5484d!important}'));
 });
