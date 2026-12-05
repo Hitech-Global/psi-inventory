@@ -1057,7 +1057,16 @@ tbody td{font-weight:400}
 .apps-timezone{width:118px;color:#6e6e73;white-space:nowrap}
 .apps-api-shop{width:170px;color:#101828;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:170px}
 .apps-country{width:110px;color:#6e6e73;white-space:nowrap}
-.apps-shop{width:220px;color:#101828}
+/* ★ 表里的「店铺」这一列是**单元格** ——
+   而同一个类名在上面那个工具条里是个 flex 容器（店铺选择器）。
+   两条规则叠在一起，表格里的单元格被当成 flex，
+   文字就贴到了顶上，而旁边的列是居中的 ——
+   同一组行里两套对齐，看着就像错位。
+   → 表里的这一列明确按单元格渲染。 */
+.apps-table td.apps-shop{display:table-cell;margin-left:0;align-items:normal;font-size:inherit;width:220px;color:#101828}
+/* ★ 跨行的那几格，整组都用同一层浅底 ——
+   一眼就知道下面这些行说的是同一家店。 */
+.apps-table tbody tr.apps-group-row td[rowspan]{background:#f7f8fa}
 /* ★ 应用名这一列要能显示全名 ——
    ★ 表里的单元格默认是 white-space:nowrap，
    「Order Analysis」这样的名字就会被挤成「Order Analy…」。
