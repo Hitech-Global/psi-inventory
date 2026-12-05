@@ -270,18 +270,31 @@ const CAPABILITY_ENDPOINTS = Object.freeze({
     //     overview 答 error_not_found。
     //   ★ 官方公告写明 hot_listing 的适用范围是 BR（巴西），
     //     我们的店在印尼与马来西亚。
-    //   ★ 结论：**访客数据没有任何能取它的接口**，
+    //   ★ 结论：**访客数据没有任何面向单店的接口能取它**，
     //     哪个应用类别都不行 —— 这不是勾权限能解决的。
+    // ★★★ 2026-12-05 补测（真令牌，ERP 类 2045604）：
+    //   hot_listing 带上 country=ID 之后，
+    //   14 种 period 取值 × 2 个日期窗口都是同一句
+    //   「invalid parameter, period does not exist」——
+    //   说明**印尼没有这个功能，也就没有对应的 period**；
+    //   带上 country=BR 则答 ERROR_NOT_FOUND。
+    //   又把 15 个候选「店铺流量」路径逐个问过去，
+    //   全部 error_not_found —— 平台上真的没有单店流量端点。
+    // ★ 而访客/浏览/点击/转化率**是可以拿到的** ——
+    //   走**品牌主体**那条路：
+    //   /api/v2/principal/get_shop_sales_performance_detail
+    //   （字段：unique_visitors / product_views / product_clicks /
+    //    item_conversion_rate / order_conversion_rate）。
+    //   用普通店铺令牌去问，平台答的是
+    //   「There is no principal_id in query.」—— 端点是在的，
+    //   只是缺了 Brand Portal 那一层授权。
     unavailable: true,
     // ★ 为什么拿不到，要分得清 ——
     //   「平台上没有这个端点」跟「这个类别没权限」不是一回事，
     //   读者该知道的也不同。
     unavailableReason: 'NO_SUCH_ENDPOINT',
-    //   「平台上没有这个端点」跟「这个类别没权限」不是一回事，
-    //   读者该知道的也不同。
-    unavailableReason: 'NO_SUCH_ENDPOINT',
-    note: '平台上没有这个端点 —— 这一项只能从卖家中心导出后导入',
-    testedWith: '2026-12-03 用 2041936 与 2045604 的真令牌实测过，两个类别都取不到',
+    note: '平台上没有面向单店的访客接口；这一项由品牌主体（Brand Portal）的 get_shop_sales_performance_detail 提供，拿到品牌授权后自动取，不用手工导入',
+    testedWith: '2026-12-03/05 用 2041936 与 2045604 的真令牌实测过，两个类别都取不到；15 个候选路径全是 error_not_found',
   },
   'product-traffic': {
     path: '/api/v2/business_insights/get_marketing_hot_listing',
@@ -291,17 +304,59 @@ const CAPABILITY_ENDPOINTS = Object.freeze({
     //   Marketing 类（2041936）→ "This app type has no permission to this API."
     //   ERP System 类（2045604）→ 404（适用范围是 BR，我们的店在 ID 与 MY）
     //   → 两个类别都取不到，勾权限也没用。
+    // ★ 2026-12-05 补测：ERP 类令牌带 country=ID 时，
+    //   平台答「invalid parameter, period does not exist」——
+    //   印尼没有 Buybox，也就没有对应的 period；
+    //   带 country=BR 答 ERROR_NOT_FOUND。
+    //   同族的两条 buybox 路径，ERP 类答 ERROR_SP_SERVICE_ROUTE_NOT_FOUND，
+    //   Marketing 类答「This app type has no permission to this API.」
+    //   → Buybox 这一族在印尼取不到，在巴西还要单独的权限包。
     unavailable: true,
     // ★ 端点是有的，但这个应用类别没有它的权限 ——
     //   与上面那个「压根没有这个端点」不是一回事。
     unavailableReason: 'APP_CATEGORY_HAS_NO_PERMISSION',
     permissionPool: 'BUSINESS_INSIGHTS',
     note: '这个端点给的是 Buybox 商品数据，不是访客；且适用范围是 BR，我们在印尼与马来西亚',
-    testedWith: '2026-12-03 用 2041936 与 2045604 的真令牌实测过，两个类别都取不到',
+    testedWith: '2026-12-03/05 用 2041936 与 2045604 的真令牌实测过，两个类别都取不到',
   },
   'account-health': {
     path: '/api/v2/account_health/get_shop_performance',
     permissionPool: 'ACCOUNT_HEALTH',
+  },
+  // ★ 直播表现（ONLINE 这一类应用）——
+  //   平台上**没有**「列出这家店播过哪几场」的端点。
+  //   2026-12-05 用真令牌把候选路径逐个问过去：
+  //   /api/v2/livestream/get_session_list          → error_not_found
+  //   /api/v2/livestream/get_live_session_list      → error_not_found
+  //   /api/v2/livestream/get_shop_live_session_list → error_not_found
+  //   /api/v2/live/get_session_list                 → error_not_found
+  //   /api/v2/video/get_live_session_list           → error_not_found
+  //   而 get_session_detail / get_session_metric 答的是
+  //   「Partner_id is invalid」—— 那是签名参数不对，
+  //   **说明端点是在的**（单场可以查，列表查不到）。
+  // ★ 店铺的直播总览要走品牌主体那条路：
+  //   /api/v2/principal/get_shop_livestream_performance。
+  'livestream-performance': {
+    path: '/api/v2/livestream/get_session_list',
+    unavailable: true,
+    unavailableReason: 'NO_SUCH_ENDPOINT',
+    note: '平台上没有列出直播会话的端点，直播应用只能按 session_id 查单场；店铺直播总览要走 Brand Portal 的 get_shop_livestream_performance',
+    testedWith: '2026-12-05 用真令牌把 5 个候选路径都问过，全部 error_not_found',
+  },
+  // ★ 品牌主体（Brand Portal）这一类应用是**唯一**能给到
+  //   「店铺访客 / 商品浏览 / 商品点击 / 转化率」与「店铺直播总览」的路径 ——
+  //   它们是 principal 级的（要用 principal_id 签名）。
+  //   ★ 用普通店铺令牌去问，平台答的是
+  //     「There is no principal_id in query.」——
+  //     那说明**端点是在的**，只是缺了品牌主体那一层。
+  'brand-performance': {
+    path: '/api/v2/principal/get_shop_sales_performance_detail',
+    additionalPaths: [
+      '/api/v2/principal/get_shop_livestream_performance',
+    ],
+    permissionPool: 'BRAND_PORTAL',
+    note: '访客、浏览、点击、转化率与直播总览都来自这一类应用的两个 principal 级接口',
+    testedWith: '2026-12-05 用 ERP 与 Marketing 两类店铺令牌实测：都答「There is no principal_id in query.」，端点存在',
   },
   returns: {
     path: '/api/v2/returns/get_return_list',

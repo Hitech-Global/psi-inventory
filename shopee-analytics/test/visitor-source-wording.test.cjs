@@ -3,12 +3,22 @@
 /**
  * 访客与销售额的来源，必须说实话。
  *
- * ★ 访客、点击、转化率与销售额**平台取不到** ——
- *   那个端点平台上压根不存在（答 error_not_found，
- *   「没有这个接口」，不是「没权限」）。
- *   它们只能从卖家中心导出的店铺数据报表里带进来。
+ * ★ 访客、点击、转化率**平台没有面向单店的接口** ——
+ *   2026-12-05 用真令牌把 15 个候选路径都问过，
+ *   全部 error_not_found（「没有这个接口」，不是「没权限」）。
  *
- * ★ 所以页面上**不能**说它们来自后台的 Marketing 应用 ——
+ * ★ 但它**不是只能手工导入** ——
+ *   官方《Brand Portal Service OpenAPI Now Available》（2026-07-10）写明：
+ *   支持站点里**有 Indonesia (ID)**，
+ *   `v2.principal.get_shop_sales_performance_detail`
+ *   「Get shop-level sales performance data for one or more shops」，
+ *   返回字段里有 unique_visitors / product_views / product_clicks /
+ *   item_conversion_rate / order_conversion_rate ——
+ *   正是漏斗里那几行「等待导入」。
+ *   ★ 所以访客这一组的正确来路是**品牌主体**那条路，
+ *     在接上 Brand Portal 之前才退回卖家中心导出。
+ *
+ * ★ 页面**不能**说它们来自后台的 Marketing 应用 ——
  *   照着这句话去授权，授权了也拿不到数，
  *   而这正是「授权了还是调不通」那种坑的来源。
  *
@@ -42,19 +52,20 @@ assert(
   'the wording must not say the figures come from the Marketing application',
 );
 
-// ── 访客与销售额要标成导入的 ──
+// ── 访客要标成品牌主体那条路（未接品牌应用时才是导入）──
 assert(
-  code.includes('visitor:') && /店铺访客数据（卖家中心的 Business Insights/.test(code),
-  'the visitors must be marked as coming from the seller centre export',
+  code.includes('visitor:') && /店铺访客数据（品牌主体的销售表现明细接口/.test(code),
+  'the visitors must be marked as coming from the brand portal sales performance endpoint',
 );
+// ★ 销售额来自订单接口 —— 漏斗里 gmv 拿不到品牌 sales 时会退回订单金额。
 assert(
-  /gmv: '销售额（卖家中心的 Business Insights/.test(code),
+  /gmv: '销售额（订单接口/.test(code),
   'and so must the sales',
 );
 
-// ── 取数方式就是 import ──
-assert(/visitor: 'import'/.test(funnel), 'the visitors are imported, not fetched');
-assert(/gmv: 'import'/.test(funnel), 'and so are the sales');
+// ── 取数方式：访客默认 import（没接品牌应用时），销售额是 api ──
+assert(/visitor: 'import'/.test(funnel), 'the visitors are imported until the brand app is connected');
+assert(/gmv: 'api'/.test(funnel), 'and the sales are fetched from the orders');
 
 // ── 行动说明不能让人去授权一个拿不到数的应用 ──
 assert(
@@ -62,8 +73,15 @@ assert(
   'it must not send the reader to authorise an application that cannot fetch it',
 );
 assert(
-  /平台没有取店铺访客的接口/.test(code),
+  /平台没有面向单店的访客接口/.test(code),
   'it must say plainly that the platform has no such endpoint',
+);
+// ★ 但也要说清楚**真正**能拿到它的是哪一类应用 ——
+//   官方公告写明 Indonesia 在支持站点内，
+//   所以品牌主体这一类应用是能拿到的。
+assert(
+  /Brand Portal/.test(code) && /get_shop_sales_performance_detail/.test(code),
+  'it must name the application and the endpoint that can actually fetch them',
 );
 
 // ── 判定来源不能靠文案 ──

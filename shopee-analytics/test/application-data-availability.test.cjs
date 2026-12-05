@@ -37,9 +37,23 @@ for (const key of Object.keys(backend.BACKEND_APPLICATIONS)) {
 }
 
 // ★ 拿到数的：端点在、类别对
-for (const key of ['ERP', 'ADS', 'VIDEO', 'ONLINE', 'BRAND_PORTAL', 'ORDER_ANALYSIS']) {
+for (const key of ['ERP', 'ADS', 'VIDEO', 'BRAND_PORTAL', 'ORDER_ANALYSIS']) {
   assert.strictEqual(byBackend[key], 'usable', `${key} fetches data once authorised`);
 }
+
+// ★ 直播（ONLINE）—— 平台上**没有**「列出直播会话」的端点。
+//   2026-12-05 用真令牌把 5 个候选路径都问过：
+//   /api/v2/livestream/get_session_list、get_live_session_list、
+//   get_shop_live_session_list、/api/v2/live/get_session_list、
+//   /api/v2/video/get_live_session_list —— 全部 error_not_found。
+//   （get_session_detail / get_session_metric 答的是
+//     「Partner_id is invalid」，那是签名参数不对 —— 说明端点存在，
+//     能按 session_id 查**单场**，但列不出「这家店播过哪几场」。）
+// ★ 所以这一类应用拿不到店铺的直播总览 ——
+//   直播总览要走品牌主体（Brand Portal）的
+//   /api/v2/principal/get_shop_livestream_performance。
+assert.strictEqual(byBackend.ONLINE, 'platform_unavailable',
+  'the livestream application cannot give the shop its live overview — there is no session-list endpoint');
 
 // ★ 平台上实测取不到的：那个后台的 Marketing
 assert.strictEqual(byBackend.MARKETING, 'platform_unavailable',

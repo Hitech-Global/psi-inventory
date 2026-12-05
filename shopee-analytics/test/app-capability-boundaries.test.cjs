@@ -184,39 +184,67 @@ assert(
 );
 
 // ── 数据来源的标注不许再错 ──
-// 访客与转化率归 Marketing，不归 Brand Portal。
+// ★ 访客与转化率**不是**来自后台的 Marketing 应用 ——
+//   那个端点平台上压根不存在（error_not_found）。
+// ★ 它们来自**品牌主体**那条路：
+//   v2.principal.get_shop_sales_performance_detail
+//   官方公告写明支持站点里有 Indonesia (ID)，
+//   返回 unique_visitors / product_views / product_clicks /
+//   item_conversion_rate / order_conversion_rate ——
+//   正是漏斗里那几行「等待导入」。
+//   ★ 所以标注里必须写出这条来路，
+//   否则读者会去找那个拿不到数的 Marketing 应用。
 assert(
   !/Business Insights，来自 Brand Portal/.test(funnel),
   'the business insights figures must not be attributed to Brand Portal',
 );
-// ★ 访客这一组**没有**能提供它的应用 ——
-//   平台上那个端点压根不存在（error_not_found）。
-//   ★ 所以它只能标成卖家中心导出 ——
-//   标成来自某个应用，会把人引去授权一个拿不到数的应用。
 assert(
-  funnel.includes('店铺访客数据（卖家中心的 Business Insights 店铺数据报表，导入）'),
-  'the visitors must be attributed to the seller centre export, which is the only way in',
+  funnel.includes('店铺访客数据（品牌主体的销售表现明细接口'),
+  'the visitors must be attributed to the brand portal sales performance endpoint',
+);
+assert(
+  funnel.includes('get_shop_sales_performance_detail'),
+  'and the page must name the endpoint that fetches them',
 );
 
-// ── Brand Portal 那一块也不能说它拿得到访客 ──
+// ── Brand Portal 那一块要说清它能拿什么、拿不到什么 ──
 //
-// 官方能力表：Brand Portal Service 类「不能获取」普通卖家的
-// 订单广告流量数据。它给的是品牌维度的大盘。
-// 以前「店铺接口」页写着它覆盖「访客与转化率 · 联盟营销 ·
-// 商品级广告表现」—— 照着做的人连上了 Brand Portal，
-// 访客与转化率照样不会来。
+// ★ 官方公告《Brand Portal Service OpenAPI Now Available》（2026-07-10）：
+//   支持站点里有 Indonesia (ID)，
+//   v2.principal.get_shop_sales_performance_detail
+//   「Get shop-level sales performance data for one or more shops」——
+//   **店铺级**，不是品牌大盘。
+//   官方 App Category 能力表写的是「拿不到普通卖家的订单与广告数据」——
+//   那是说它替代不了 ERP 那个应用，不是说它给不了自己品牌的店铺流量。
+// ★ 所以旧文案里那句「访客与转化率归 Marketing 类应用」是**错的** ——
+//   那个应用实测调不通（平台答 error_api_permission / error_not_found），
+//   照着这句话去授权，授权了也拿不到数。
 const shopConnections = read('web/shop-connections-ui-v1.js');
 assert(
-  !/覆盖：店铺营业额 · 访客与转化率/.test(shopConnections),
-  'Brand Portal must not be described as providing the visitors and the conversion',
+  !/访客与转化率归 Marketing 类应用/.test(shopConnections),
+  'the visitors must not be attributed to the Marketing application — it cannot fetch them',
 );
 assert(
-  shopConnections.includes('拿不到：普通卖家的订单、广告与店铺流量'),
+  shopConnections.includes('访客与转化率由 Brand Portal 提供'),
+  'the page must say which application does fetch them',
+);
+assert(
+  shopConnections.includes('拿不到：普通卖家的订单与广告数据'),
   'the page must say what Brand Portal cannot get',
 );
 assert(
   !shopConnections.includes('访客与转化率也可改从卖家中心 Business Insights 导出'),
   'the old claim — that Brand Portal can be a substitute for the business insights figures — must go',
+);
+// ★ 直播：平台上没有「列出直播场次」的端点 ——
+//   所以直播总览不归 Online 那个应用，归品牌主体。
+assert(
+  !/Online[\s\S]{0,400}覆盖：店铺直播与直播表现/.test(shopConnections),
+  'the livestream application must not be described as providing the shop live overview',
+);
+assert(
+  shopConnections.includes('平台上没有「列出直播场次」的端点'),
+  'the page must say why',
 );
 
 console.log('Application capability boundaries contract: ok');

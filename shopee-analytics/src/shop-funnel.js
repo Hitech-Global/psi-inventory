@@ -141,15 +141,26 @@ const METRIC_GROUPS = [
  *   实际的那一家由调用方按写入痕迹判定后覆盖。
  */
 const SOURCE_FETCH = {
-  // 店铺访客与流量 —— 平台没有取它的接口，
-  // 所以一直是导入来的（除非哪天平台放出来）。
+  // ★ 访客这一组 —— 平台**没有面向单店的接口**能取它
+  //   （2026-12-05 用真令牌把 15 个候选路径都问过，全是 error_not_found）。
+  // ★ 但它**不是只能手工导入** ——
+  //   它来自**品牌主体**那条路：
+  //   /api/v2/principal/get_shop_sales_performance_detail
+  //   （unique_visitors / product_views / product_clicks /
+  //    item_conversion_rate / order_conversion_rate）。
+  // ★ 所以默认值仍是 'import'：Brand Portal 还没授权之前，
+  //   这一组确实只有导入的数据。授权之后由调用方按写入痕迹覆盖成 'api'。
   visitor: 'import',
   productViews: 'import',
   productClicks: 'import',
   ctr: 'import',
   conversionRate: 'import',
-  gmv: 'import',
-  cancelledSales: 'import',
+  // ★ 销售额与取消金额是**订单接口**给的（漏斗里 gmv 优先用
+  //   品牌主体的 sales，没有品牌数据时退回订单金额）。
+  //   以前这里写的是「导入」，那是把「访客那一组」的来路
+  //   顺手带到了销售额上 —— 实际上订单接口一直在给数。
+  gmv: 'api',
+  cancelledSales: 'api',
   // 广告 —— 广告接口按天取，会自己更新。
   adsExpense: 'api',
   adsImpressions: 'api',
@@ -195,25 +206,20 @@ const SOURCE_FETCH = {
 };
 
 const SOURCE_LABELS = {
-  // ★ 访客这一组是**卖家中心导出后导入**的 ——
-  //   平台没有取它的接口。
-  //   ★ 以前这里写的是「来自后台的 Marketing 应用」，
-  //   那是**错的**：
-  //   那个应用调不通（平台答 error_not_found ——
-  //   「没有这个接口」，不是「没权限」），
-  //   照着这句话去授权，授权了也拿不到数。
-  //   → 而 SOURCE_FETCH 里写的是 'import'，
-  //   两处自相矛盾，读者看到的是「既是导入的又来自应用」。
+  // ★ 访客这一组 —— 平台上没有面向单店的接口，
+  //   但**品牌主体（Brand Portal）那一类应用有**：
+  //   /api/v2/principal/get_shop_sales_performance_detail
+  //   → unique_visitors / product_views / product_clicks /
+  //     item_conversion_rate / order_conversion_rate
+  //   ★ 在 Brand Portal 授权之前，这一组只有卖家中心导入的数据；
+  //     授权之后就不用再导了。
   // ★ 「Business Insights」是卖家中心里那张表的真名 ——
   //   读者在卖家中心里找得到它，所以留着。
-  //   ★ 去掉的只是「来自后台的 Marketing 应用」那半句 ——
-  //   平台没有这个接口，应用拿不到，
-  //   留着会让人去授权一个拿不到数的应用。
-  visitor: '店铺访客数据（卖家中心的 Business Insights 店铺数据报表，导入）',
-  productViews: '店铺访客数据（卖家中心的 Business Insights 店铺数据报表，导入）',
-  productClicks: '店铺访客数据（卖家中心的 Business Insights 店铺数据报表，导入）',
-  ctr: '店铺访客数据（卖家中心的 Business Insights 店铺数据报表，导入）',
-  conversionRate: '店铺访客数据（卖家中心的 Business Insights 店铺数据报表，导入）',
+  visitor: '店铺访客数据（品牌主体的销售表现明细接口；未接品牌应用时为卖家中心 Business Insights 报表导入）',
+  productViews: '店铺访客数据（品牌主体的销售表现明细接口；未接品牌应用时为卖家中心 Business Insights 报表导入）',
+  productClicks: '店铺访客数据（品牌主体的销售表现明细接口；未接品牌应用时为卖家中心 Business Insights 报表导入）',
+  ctr: '店铺访客数据（品牌主体的销售表现明细接口；未接品牌应用时为卖家中心 Business Insights 报表导入）',
+  conversionRate: '店铺访客数据（品牌主体的销售表现明细接口；未接品牌应用时为卖家中心 Business Insights 报表导入）',
   adsExpense: '广告数据（Shopee 广告接口，按天）',
   adsImpressions: '广告数据（Shopee 广告接口，按天）',
   adsClicks: '广告数据（Shopee 广告接口，按天）',
@@ -238,10 +244,10 @@ const SOURCE_LABELS = {
   cancellationRate: '店铺健康（ERP 店铺表现接口）',
   lateShipmentRate: '店铺健康（ERP 店铺表现接口）',
   csatRate: '店铺健康（ERP 店铺表现接口）',
-  // ★ 销售额跟访客在**同一个**端点里 ——
-  //   那个端点平台上不存在，所以销售额同样只能导入。
-  gmv: '销售额（卖家中心的 Business Insights 店铺数据报表，导入）',
-  cancelledSales: '销售额（卖家中心的 Business Insights 店铺数据报表，导入）',
+  // ★ 销售额与取消金额来自**订单接口**（按天同步）；
+  //   接入品牌主体之后，销售额会以品牌口径（sales）为准。
+  gmv: '销售额（订单接口，按天；接入品牌主体后以品牌口径为准）',
+  cancelledSales: '销售额（订单接口，按天）',
   liveSessions: '直播表现（Brand Portal 店铺直播表现接口）',
   liveHours: '直播表现（Brand Portal 店铺直播表现接口）',
   liveViews: '直播表现（Brand Portal 店铺直播表现接口）',
@@ -255,18 +261,24 @@ const SOURCE_LABELS = {
  * different remedies, and the page says which is which.
  */
 const SOURCE_ACTIONS = {
-  // ★ 访客：平台**没有**取它的接口。
-  //   ★ 以前这里写的是「授权后台那个叫 Marketing 的应用后，同步会自动带出访客」——
-  //   那是**错的**，会把人引去授权一个拿不到数的应用
-  //   （实测：那个端点平台上不存在，答 error_not_found）。
-  '店铺访客数据（卖家中心的 Business Insights 店铺数据报表，导入）':
-    '平台没有取店铺访客的接口 —— 后台的 Marketing 应用（Live 2041936）调不通，'
-    + '平台答的是「没有这个接口」，不是「没权限」，所以授权了也拿不到。'
-    + '访客、点击与转化率只能从卖家中心导出「店铺数据（Shop Statistics）」报表后带进来：'
-    + '在「数据状态」页点「导入访客数据」，可以一次选好几份，文件会按文件名自动认店。',
-  '销售额（卖家中心的 Business Insights 店铺数据报表，导入）':
-    '销售额跟访客在**同一个**端点里，那个端点平台上不存在，所以它同样只能从卖家中心'
-    + '导出的店铺数据报表里带进来。',
+  // ★ 访客这一组：平台上**没有面向单店的接口**能取它
+  //   （2026-12-05 用真令牌把 15 个候选路径都问过，全是 error_not_found）。
+  // ★ 但它**不是只能手工导入** —— 品牌主体（Brand Portal）那一类应用有：
+  //   /api/v2/principal/get_shop_sales_performance_detail
+  //   → unique_visitors / product_views / product_clicks /
+  //     item_conversion_rate / order_conversion_rate
+  '店铺访客数据（品牌主体的销售表现明细接口；未接品牌应用时为卖家中心 Business Insights 报表导入）':
+    '访客、浏览、点击与转化率来自**品牌主体（Brand Portal）**那一类应用的销售表现明细接口 '
+    + '（v2.principal.get_shop_sales_performance_detail，官方公告写明 Indonesia 在支持站点内）—— '
+    + '在「平台接入」页给「Shopee Brand Portal」点一次「连接」完成授权后，'
+    + '同步与回填会自动带出这一组，不用再手工导入。'
+    + '（平台没有面向单店的访客接口：15 个候选路径实测全是「没有这个接口」。'
+    + '在这家店接品牌应用之前，只能从卖家中心导出「店铺数据（Shop Statistics）」报表后带进来 —— '
+    + '在「数据状态」页点「导入访客数据」，可以一次选好几份，文件会按文件名自动认店。）',
+  '销售额（订单接口，按天；接入品牌主体后以品牌口径为准）':
+    '销售额与取消金额由订单接口按天给出。接入品牌主体之后，销售额会改用品牌口径（sales）。',
+  '销售额（订单接口，按天）':
+    '取消金额由订单接口按天给出 —— 订单被取消时的那部分金额。',
   '退货数据（ERP 退货接口）':
     '在「店铺诊断」页点击「连接 ERP」完成授权后，同步与回填会自动带出退货数据。',
   '直播表现（Brand Portal 店铺直播表现接口）':

@@ -111,11 +111,28 @@ function appSpec(role) {
 
 function loadAppCredential(role, { requireToken = false, env = process.env } = {}) {
   const spec = appSpec(role);
+  const credentials = loadAppCredentials(role, { requireToken: false, env });
+  if (!credentials.length) {
+    if (requireToken) readEnv(spec.partnerId, { env });
+    return { role, partnerId: '', partnerKey: '', accessToken: '' };
+  }
+  // ★ 一个角色可能配了不止一个 partner ——
+  //   有的是测试号，有的是正式号（VIDEO 是 1241916,2042665，
+  //   ONLINE 是 1241853,2042602）。
+  // ★ 之前这里把 env 的**整个值**原样拿了出来 ——
+  //   于是 partner_id 变成「1241916,2042665」，
+  //   平台回一句「Partner_id is invalid, should be an integer」，
+  //   于是视频与直播的每一个调用都死在发出去的那一步。
+  // ★ 授权那条路（app-oauth-service.js 的 authClient）早就是按
+  //   「取号最大的那个（正式号）」来选的 —— 这里用同一个规矩，
+  //   key 与 token 按位置配对，一起拿。
+  const live = credentials.slice().sort((a, b) => Number(b.partnerId) - Number(a.partnerId))[0];
+  const credential = (live && live.partnerKey) ? live : (credentials.find(item => item.partnerKey) || credentials[0]);
   return {
     role,
-    partnerId: readEnv(spec.partnerId, { env }),
-    partnerKey: readEnv(spec.partnerKey, { env }),
-    accessToken: readEnv(spec.accessToken, { required: requireToken, env }),
+    partnerId: credential.partnerId,
+    partnerKey: credential.partnerKey,
+    accessToken: credential.accessToken || '',
   };
 }
 

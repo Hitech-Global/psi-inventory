@@ -79,6 +79,21 @@ const ENDPOINTS = Object.freeze({
     permissionPool: 'BUSINESS_INSIGHTS',
     // ★ 平台上没有这个路径 —— 留着是为了把「没有这个接口」
     //   与「没有授权」「没同步」分开。
+    //
+    // ★ 2026-12-03/05 用真令牌实测：
+    //   Marketing 类（2041936）→ error_not_found
+    //   ERP System 类（2045604）→ error_not_found
+    //   另 13 个候选「店铺流量」路径（get_shop_traffic / get_shop_analytics /
+    //   get_shop_insights / get_traffic / get_shop_sales_performance /
+    //   shop/get_shop_traffic / shop_analytics/* / insights/* …）
+    //   —— 全部 error_not_found。
+    //   → 平台上**真的没有面向单店的流量端点**。
+    // ★ 而访客、浏览、点击、转化率**是拿得到的** ——
+    //   走品牌主体那条路：
+    //   /api/v2/principal/get_shop_sales_performance_detail
+    //   用普通店铺令牌去问，平台答
+    //   「There is no principal_id in query.」——
+    //   端点是在的，只是缺了 Brand Portal 那一层授权。
     unavailable: 'NO_SUCH_ENDPOINT',
   },
   marketingHotListing: {
@@ -88,9 +103,14 @@ const ENDPOINTS = Object.freeze({
     permissionPool: 'BUSINESS_INSIGHTS',
     // ★ 这是 Buybox（Hot Listing）的数据，不是访客 ——
     //   它给的是商品的曝光与点击，不是店的访客。
-    // ★ 实测（2026-12-03，用真令牌）：
+    // ★ 实测（2026-12-03/05，用真令牌）：
     //   Marketing 类应用 → "This app type has no permission to this API."
-    //   ERP System 类应用 → 404（适用范围是 BR，我们的店在 ID 与 MY）
+    //   ERP System 类应用 → 带 country=ID 时
+    //     "invalid parameter, period does not exist"
+    //     （14 种 period 取值 × 2 个日期窗口，全是这一句 —— 说明印尼没有 Buybox）
+    //     带 country=BR 时 → ERROR_NOT_FOUND
+    //   同族的两条 buybox 路径：ERP 类答 ERROR_SP_SERVICE_ROUTE_NOT_FOUND，
+    //     Marketing 类答「This app type has no permission to this API.」
     //   → 两个类别都取不到。
     unavailable: 'APP_CATEGORY_HAS_NO_PERMISSION',
     note: '这个接口给的是 Buybox 商品数据，不是访客；而且适用范围是 BR，我们的店在印尼与马来西亚',
@@ -106,7 +126,30 @@ const ENDPOINTS = Object.freeze({
   videoPerformanceList: { app: 'VIDEO', method: 'GET', path: '/api/v2/video/get_video_performance_list', identity: 'user' },
   videoProdcutPerformanceList: { app: 'VIDEO', method: 'GET', path: '/api/v2/video/get_prodcut_performance_list', identity: 'user' },
   // The livestreams: the sessions themselves, and what came of them.
-  liveSessionList: { app: 'ONLINE', method: 'GET', path: '/api/v2/livestream/get_session_list', identity: 'user' },
+  //
+  // ★ 平台上**没有**「列出这家店播过哪几场」的端点 ——
+  //   2026-12-05 用真令牌把候选路径逐个问过去：
+  //   /api/v2/livestream/get_session_list         → 404 error_not_found
+  //   /api/v2/livestream/get_live_session_list     → 404 error_not_found
+  //   /api/v2/livestream/get_shop_live_session_list→ 404 error_not_found
+  //   /api/v2/live/get_session_list                → 404 error_not_found
+  //   /api/v2/video/get_live_session_list          → 404 error_not_found
+  //   而 get_session_detail / get_session_metric / get_video_list
+  //   答的是「Partner_id is invalid」——
+  //   那是签名参数不对，不是路径不存在，**说明端点是在的**。
+  // ★ 所以直播应用只能按 session_id 查单场，
+  //   拿不到「这家店播过哪几场」这个列表。
+  //   店铺的直播总览要走 Brand Portal 的
+  //   /api/v2/principal/get_shop_livestream_performance。
+  liveSessionList: {
+    app: 'ONLINE',
+    method: 'GET',
+    path: '/api/v2/livestream/get_session_list',
+    identity: 'user',
+    unavailable: 'NO_SUCH_ENDPOINT',
+    unavailableReason: 'NO_SUCH_ENDPOINT',
+    note: '平台上没有列出直播会话的端点；直播应用只能按 session_id 查单场。店铺直播总览要走 Brand Portal 的 get_shop_livestream_performance',
+  },
   liveSessionMetric: { app: 'ONLINE', method: 'GET', path: '/api/v2/livestream/get_session_metric', identity: 'user' },
   // 店铺评分与履约质量。ERP System 类应用才有这个权限 —— 广告类应用调它会被拒。
   accountHealth: { app: 'ERP', method: 'GET', path: '/api/v2/account_health/get_shop_performance' },

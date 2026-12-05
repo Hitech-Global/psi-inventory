@@ -73,6 +73,13 @@ const ENDPOINT_KEYS = {
   'listings-with-issues': 'listingsWithIssues',
   'late-orders': 'lateOrders',
   'metric-source': 'metricSourceDetail',
+  // ★ 直播：平台上没有「列出直播会话」的端点 ——
+  //   2026-12-05 用真令牌把 5 个候选路径都问过，全是 error_not_found。
+  //   这一项被标成「平台上没有这个端点」，而它指向的正是那个不存在的路径。
+  'livestream-performance': 'liveSessionList',
+  // ★ 品牌主体：访客、浏览、点击、转化率与直播总览都来自它 ——
+  //   官方公告写明 Indonesia 在支持站点内。
+  'brand-performance': 'shopSalesPerformance',
 };
 for (const [key, info] of Object.entries(CAPABILITY_ENDPOINTS)) {
   const endpointKey = ENDPOINT_KEYS[key];

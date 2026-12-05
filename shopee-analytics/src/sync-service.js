@@ -18,6 +18,7 @@ const { fetchHealthEvents } = require('./sync-account-health-events');
 const { fetchShopLivestreamDay } = require('./sync-shop-livestream');
 const { fetchShopInfo } = require('./sync-shop');
 const { recordPages, recordSnapshot } = require('./raw-snapshot');
+const { ENDPOINTS } = require('./catalog');
 
 /**
  * 往前推几天。
@@ -584,6 +585,21 @@ class ShopeeSyncService {
     const person = Number(userId);
     if (!Number.isSafeInteger(person) || person <= 0) {
       throw new Error('A user number is required to read the livestreams');
+    }
+    // ★ 平台上没有「列出直播会话」的端点（catalog.js 里记着实测结果）——
+    //   直播应用只能按 session_id 查单场，
+    //   拿不到「这家店播过哪几场」这个列表。
+    // ★ 所以这里不再去调一个必然 404 的路径，
+    //   而是把「取不到」这件事本身报回去：
+    //   店铺的直播总览要走 Brand Portal 的
+    //   /api/v2/principal/get_shop_livestream_performance。
+    if ((ENDPOINTS.liveSessionList || {}).unavailable) {
+      return {
+        sessionCount: 0,
+        unavailable: ENDPOINTS.liveSessionList.unavailable,
+        unavailableReason: ENDPOINTS.liveSessionList.unavailableReason || ENDPOINTS.liveSessionList.unavailable,
+        note: ENDPOINTS.liveSessionList.note || null,
+      };
     }
     const { client, accessToken } = await resolveRole(this.roleClients, 'ONLINE', person);
     const result = await fetchLiveSessions({

@@ -303,8 +303,8 @@
           <span>${esc(partner('brandPortal'))}</span>
         </div>
         <p class="connections-source-scope">
-          覆盖：品牌旗舰店权限 · 品牌物料 · 品牌活动 · 品牌专属后台数据
-          <br />拿不到：普通卖家的订单、广告与店铺流量 —— 访客与转化率归 Marketing 类应用，联盟归 Affiliate 类，广告归 Ads Service 类
+          覆盖：品牌旗舰店权限 · 品牌物料 · 品牌活动 · 品牌主体的店铺表现（访客、浏览、点击、转化率、直播与联盟表现）
+          <br />拿不到：普通卖家的订单与广告数据 —— 访客与转化率由 Brand Portal 提供（后台的 Marketing 类应用实测调不通，平台答「没有这个接口」），联盟归 Affiliate 类，广告归 Ads Service 类
         </p>
         <p class="connections-hint warn">${esc(BRAND_PORTAL_HINT)}</p>
       </div>
@@ -329,8 +329,8 @@
           <strong>Online</strong>
           <span>${esc(partner('online'))}</span>
         </div>
-        <p class="connections-source-scope">覆盖：店铺直播与直播表现</p>
-        <p class="connections-hint info">按店铺独立授权：卖家在授权页勾选店铺后，令牌只覆盖勾选的那些。</p>
+        <p class="connections-source-scope">覆盖：自己直播间的开播与实时数据</p>
+        <p class="connections-hint info">平台上没有「列出直播场次」的端点，所以店铺的直播总览（场次、时长、观看、成交）来自 Brand Portal。按店铺独立授权：卖家在授权页勾选店铺后，令牌只覆盖勾选的那些。</p>
       </div>
     </section>`;
   }

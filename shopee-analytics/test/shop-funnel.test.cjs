@@ -151,17 +151,24 @@ test('a missing source says what to do about it', () => {
     assert.ok(entry.action, `${entry.source} must say what to do`);
     assert.ok(entry.action.length > 10, 'the remedy must actually say something');
   }
-  // ★ Business Insights 归 Marketing 类，不归 Brand Portal ——
-  //   官方 App Category 能力表写得很清楚：Brand Portal Service 类
-  //   「不能获取」普通卖家的订单广告流量数据，它是品牌维度的大盘。
-  //   以前这里写的是「去连接 Brand Portal」，读者照着做完，
-  //   访客与转化率照样不会来 —— 而提示看着又很像那么回事。
+  // ★ 访客与转化率来自**品牌主体**那条路 ——
+  //   官方公告（2026-07-10）写明 Indonesia 在支持站点内，
+  //   v2.principal.get_shop_sales_performance_detail
+  //   返回 unique_visitors / product_views / product_clicks /
+  //   item_conversion_rate / order_conversion_rate。
+  // ★ 而**不是**后台那个 Marketing 类应用 ——
+  //   那个应用实测调不通（error_api_permission / error_not_found），
+  //   照着它去授权，授权了也拿不到数。
   const businessInsights = missing.find(entry => entry.source.includes('Business Insights'));
   assert.ok(businessInsights, 'the business insights gap must be named');
-  assert.ok(businessInsights.action.includes('Marketing'),
+  assert.ok(businessInsights.action.includes('Brand Portal'),
     'the remedy must name the application that can actually provide it');
-  assert.ok(!businessInsights.source.includes('Brand Portal'),
-    'the source must not claim Brand Portal provides it');
+  assert.ok(businessInsights.action.includes('get_shop_sales_performance_detail'),
+    'and the endpoint that provides it');
+  assert.ok(!businessInsights.action.includes('授权后台那个叫 Marketing 的应用'),
+    'it must not send the reader to authorise an application that cannot fetch it');
+  assert.ok(businessInsights.source.includes('品牌主体'),
+    'the source must say where the figures come from');
 });
 
 test('a source that has never been filled in reads as missing, not as zero', () => {
