@@ -791,6 +791,104 @@ function psBindProjectedWacPopover() {
   if (psProjectedWacActiveCell) psHideProjectedWacPopover();
  });
 }
+
+let psCalculationPopoverActiveCell = null;
+let psCalculationPopoverHideTimer = null;
+function psCalcText(key) {
+ const lang = typeof getLang === 'function' ? String(getLang() || 'zh').toLowerCase() : 'zh';
+ const dict = {
+  zh:{title:'计算详情',formula:'计算公式',inputs:'代入数值',process:'计算过程',result:'计算结果',automatic:'自动计算',reference:'引用字段',sync:'自动同步',manual:'手动录入',source:'数据来源',sourceScheme:'来源方案',sourceField:'来源字段',sku:'匹配 SKU',error:'计算异常',date:'记录日期',ci:'关联 CI'},
+  en:{title:'Calculation details',formula:'Formula',inputs:'Input values',process:'Calculation',result:'Result',automatic:'Auto calculated',reference:'Referenced field',sync:'Auto synced',manual:'Manual entry',source:'Data source',sourceScheme:'Source scheme',sourceField:'Source field',sku:'Matched SKU',error:'Calculation error',date:'Record date',ci:'Related CI'},
+  id:{title:'Detail perhitungan',formula:'Rumus',inputs:'Nilai input',process:'Proses perhitungan',result:'Hasil',automatic:'Dihitung otomatis',reference:'Kolom referensi',sync:'Sinkron otomatis',manual:'Input manual',source:'Sumber data',sourceScheme:'Skema sumber',sourceField:'Kolom sumber',sku:'SKU yang cocok',error:'Kesalahan perhitungan',date:'Tanggal catatan',ci:'CI terkait'},
+  th:{title:'รายละเอียดการคำนวณ',formula:'สูตรคำนวณ',inputs:'ค่าที่ใช้คำนวณ',process:'ขั้นตอนการคำนวณ',result:'ผลลัพธ์',automatic:'คำนวณอัตโนมัติ',reference:'ฟิลด์อ้างอิง',sync:'ซิงค์อัตโนมัติ',manual:'กรอกด้วยตนเอง',source:'แหล่งข้อมูล',sourceScheme:'แผนต้นทาง',sourceField:'ฟิลด์ต้นทาง',sku:'SKU ที่จับคู่',error:'ข้อผิดพลาดในการคำนวณ',date:'วันที่บันทึก',ci:'CI ที่เกี่ยวข้อง'}
+ };
+ return (dict[lang] || dict.zh)[key] || dict.zh[key] || key;
+}
+function psCalcNumber(value, places) {
+ const n = Number(value);
+ return Number.isFinite(n) ? n.toLocaleString('en-US',{minimumFractionDigits:0,maximumFractionDigits:places == null ? 4 : places}) : '—';
+}
+function psCalculationPopoverHtml(detail, field, row, kind) {
+ const d = detail || {};
+ const actualKind = d.kind || kind || 'manual';
+ const badge = actualKind === 'formula' ? psCalcText('automatic') : actualKind === 'reference' ? psCalcText('reference') : (actualKind === 'sync_wac' || actualKind === 'sync_quotation') ? psCalcText('sync') : psCalcText('manual');
+ const title = d.field_name || field && field.field_name || field && field.field_key || psCalcText('title');
+ const currencyCode = d.currency || field && field.unit || state.scheme && state.scheme.currency || '';
+ const resultValue = d.result != null ? d.result : row && row.values && field ? row.values[field.field_key] : null;
+ const resultText = resultValue == null ? '—' : (currencyCode ? esc(currencyCode)+' ' : '') + psCalcNumber(resultValue, field && field.decimal_places);
+ let body = '';
+ if (actualKind === 'formula') {
+  const inputs = Array.isArray(d.inputs) ? d.inputs : [];
+  body += '<div class="ps-calc-section"><div class="ps-calc-label">'+psCalcText('formula')+'</div><div class="ps-calc-formula">'+esc(d.readable_formula || d.formula || '—')+'</div></div>';
+  if (inputs.length) {
+   body += '<div class="ps-calc-section"><div class="ps-calc-label">'+psCalcText('inputs')+'</div><div class="ps-calc-inputs">';
+   body += inputs.map(input => {
+    const value = input.value == null ? '—' : psCalcNumber(input.value, 4) + (input.is_percent ? '%' : (input.unit ? ' '+esc(input.unit) : ''));
+    const nested = input.nested && input.nested.kind === 'formula' ? '<div class="ps-calc-nested">'+esc(input.nested.readable_formula || input.nested.formula || '')+'</div>' : '';
+    return '<div class="ps-calc-input-row"><span>'+esc(input.name || input.key || '')+'</span><strong>'+value+'</strong></div>'+nested;
+   }).join('');
+   body += '</div></div>';
+  }
+  body += '<div class="ps-calc-section"><div class="ps-calc-label">'+psCalcText('process')+'</div><div class="ps-calc-process">'+esc(d.substituted_formula || d.readable_formula || d.formula || '—')+'</div></div>';
+  if (d.exchange_rate && d.exchange_rate.rate) body += '<div class="ps-calc-foot">'+psCalcText('source')+'：'+esc(d.exchange_rate.source || '库存总表')+' · '+esc(psCalcNumber(d.exchange_rate.rate, 6))+'</div>';
+ } else if (actualKind === 'reference') {
+  body += '<div class="ps-calc-section"><div class="ps-calc-input-row"><span>'+psCalcText('sourceScheme')+'</span><strong>'+esc(d.source_scheme || '—')+'</strong></div><div class="ps-calc-input-row"><span>'+psCalcText('sourceField')+'</span><strong>'+esc(d.source_field || '—')+'</strong></div><div class="ps-calc-input-row"><span>'+psCalcText('sku')+'</span><strong>'+esc(d.source_sku || row && row.sku_code || '—')+'</strong></div></div>';
+ } else if (actualKind === 'sync_wac' || actualKind === 'sync_quotation') {
+  body += '<div class="ps-calc-section"><div class="ps-calc-input-row"><span>'+psCalcText('source')+'</span><strong>'+esc(d.source || (actualKind === 'sync_wac' ? 'WAC 历史记录' : '报价管理'))+'</strong></div>';
+  if (d.source_date) body += '<div class="ps-calc-input-row"><span>'+psCalcText('date')+'</span><strong>'+esc(String(d.source_date).slice(0,10))+'</strong></div>';
+  if (d.source_ci) body += '<div class="ps-calc-input-row"><span>'+psCalcText('ci')+'</span><strong>'+esc(d.source_ci)+'</strong></div>';
+  body += '</div>';
+ } else body += '<div class="ps-calc-section"><div class="ps-calc-manual">'+psCalcText('manual')+'</div></div>';
+ if (d.error) body += '<div class="ps-calc-error">'+psCalcText('error')+'：'+esc(d.error)+'</div>';
+ body += '<div class="ps-calc-result"><span>'+psCalcText('result')+'</span><strong>'+resultText+'</strong></div>';
+ return '<div class="ps-calc-popover-head"><div class="ps-calc-icon">ƒx</div><div class="ps-calc-head-copy"><strong>'+esc(title)+' · '+psCalcText('title')+'</strong><span>'+esc(row && row.sku_code || '')+'</span></div><span class="ps-calc-badge">'+badge+'</span></div>'+body;
+}
+function psEnsureCalculationPopover() {
+ let popover = document.getElementById('ps-calculation-popover');
+ if (!popover) { popover=document.createElement('div');popover.id='ps-calculation-popover';popover.setAttribute('role','tooltip');popover.setAttribute('aria-hidden','true');document.body.appendChild(popover); }
+ return popover;
+}
+function psHideCalculationPopover() {
+ if (psCalculationPopoverHideTimer) clearTimeout(psCalculationPopoverHideTimer);
+ psCalculationPopoverHideTimer=null;
+ const popover=document.getElementById('ps-calculation-popover');
+ if(popover){popover.classList.remove('visible','is-above');popover.setAttribute('aria-hidden','true');}
+ if(psCalculationPopoverActiveCell)psCalculationPopoverActiveCell.setAttribute('aria-expanded','false');
+ psCalculationPopoverActiveCell=null;
+}
+function psScheduleCalculationPopoverHide() {
+ if(psCalculationPopoverHideTimer)clearTimeout(psCalculationPopoverHideTimer);
+ psCalculationPopoverHideTimer=setTimeout(psHideCalculationPopover,180);
+}
+function psShowCalculationPopover(cell) {
+ if(!cell)return;
+ if(psCalculationPopoverHideTimer)clearTimeout(psCalculationPopoverHideTimer);
+ psCalculationPopoverHideTimer=null;
+ const sku=String(cell.getAttribute('data-sku')||''),key=String(cell.getAttribute('data-field-key')||'');
+ const row=(Array.isArray(state.rows)?state.rows:[]).find(item=>String(item&&item.sku_code||'')===sku);
+ const field=(Array.isArray(state.fields)?state.fields:[]).find(item=>String(item&&item.field_key||'')===key);
+ if(!row||!field)return;
+ const detail=row.calculation_details&&row.calculation_details[key]||null;
+ const error=row.formula_errors&&row.formula_errors[key]||'';
+ const popover=psEnsureCalculationPopover();
+ popover.innerHTML='<div class="ps-calc-popover-scroll">'+psCalculationPopoverHtml(detail,field,row,cell.getAttribute('data-calc-kind'))+'</div>';
+ if(error){const node=document.createElement('div');node.className='ps-calc-error';node.textContent=error;popover.querySelector('.ps-calc-popover-scroll').appendChild(node);}
+ popover.classList.remove('is-above');popover.classList.add('visible');popover.setAttribute('aria-hidden','false');cell.setAttribute('aria-expanded','true');psCalculationPopoverActiveCell=cell;
+ const rect=cell.getBoundingClientRect(),popRect=popover.getBoundingClientRect(),vw=document.documentElement.clientWidth||window.innerWidth,vh=document.documentElement.clientHeight||window.innerHeight;
+ let left=rect.left+rect.width/2-popRect.width/2;left=Math.max(12,Math.min(left,vw-popRect.width-12));
+ let top=rect.bottom+10,above=false;if(top+popRect.height>vh-12){top=rect.top-popRect.height-10;above=true;}if(top<12){top=12;above=false;}if(top+popRect.height>vh-12)top=Math.max(12,vh-popRect.height-12);
+ popover.classList.toggle('is-above',above);popover.style.setProperty('--ps-calc-arrow-x',Math.max(20,Math.min(rect.left+rect.width/2-left,popRect.width-20))+'px');popover.style.left=Math.round(left)+'px';popover.style.top=Math.round(top)+'px';
+}
+function psBindCalculationPopover() {
+ if(window.__psCalculationPopoverBound)return;
+ window.__psCalculationPopoverBound=true;psEnsureCalculationPopover();
+ document.addEventListener('pointerover',function(event){const cell=event.target&&event.target.closest?event.target.closest('[data-calc-hover="1"]'):null;if(!cell||event.relatedTarget&&cell.contains(event.relatedTarget))return;psShowCalculationPopover(cell);});
+ document.addEventListener('pointerout',function(event){const cell=event.target&&event.target.closest?event.target.closest('[data-calc-hover="1"]'):null;if(!cell)return;const next=event.relatedTarget;if(next&&cell.contains(next))return;psScheduleCalculationPopoverHide();});
+ document.addEventListener('focusin',function(event){const cell=event.target&&event.target.closest?event.target.closest('[data-calc-hover="1"]'):null;if(cell)psShowCalculationPopover(cell);});
+ document.addEventListener('focusout',function(event){const cell=event.target&&event.target.closest?event.target.closest('[data-calc-hover="1"]'):null;if(cell)psScheduleCalculationPopoverHide();});
+ document.addEventListener('scroll',function(){if(psCalculationPopoverActiveCell)psHideCalculationPopover();},true);
+ window.addEventListener('resize',function(){if(psCalculationPopoverActiveCell)psHideCalculationPopover();});
+}
 function currencySymbol(code){const raw=String(code||'').trim().toUpperCase();if(!raw)return '';const dollar=String.fromCharCode(36),overrides={RMB:'¥',SGD:'S'+dollar,AUD:'A'+dollar,HKD:'HK'+dollar,CAD:'CA'+dollar,NZD:'NZ'+dollar,TWD:'NT'+dollar};if(overrides[raw])return overrides[raw];const normalized=raw==='RMB'?'CNY':raw;try{const part=new Intl.NumberFormat('en-US',{style:'currency',currency:normalized,currencyDisplay:'narrowSymbol',minimumFractionDigits:0,maximumFractionDigits:0}).formatToParts(0).find(x=>x.type==='currency');return part&&part.value||raw;}catch(_e){return raw;}}
 function formatAmountInput(value,decimalPlaces){const n=Number(value);if(value==null||value===''||!Number.isFinite(n))return '';const p=Number.isFinite(Number(decimalPlaces))?Math.max(0,Math.min(6,Number(decimalPlaces))):2;return n.toLocaleString('en-US',{maximumFractionDigits:p});}
 function cats(f){if(Array.isArray(f.applicable_categories))return f.applicable_categories;try{const x=JSON.parse(f.applicable_categories||'[]');return Array.isArray(x)?x:[];}catch(e){return [];}}
@@ -907,6 +1005,23 @@ function styles(){
  '.ps-version{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #eee}.ps-version-meta{color:#888;font-size:11px;margin-top:4px}.ps-version-actions{display:flex;align-items:center;gap:7px;flex:0 0 auto}.ps-version-diff-summary{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 13px}.ps-version-diff-pill{padding:5px 9px;border:1px solid #e4e8ee;border-radius:7px;background:#f8fafc;color:#4b5563;font-size:11px}.ps-version-diff-section{margin:14px 0 8px;color:#303743;font-size:13px;font-weight:650}.ps-version-diff-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12px}.ps-version-diff-table th{position:sticky;top:0;background:#f6f8fa;color:#657080;font-weight:600;text-align:left}.ps-version-diff-table th,.ps-version-diff-table td{padding:8px 9px;border-bottom:1px solid #edf0f3;vertical-align:top;overflow-wrap:anywhere}.ps-version-diff-table td:nth-last-child(2){background:#fff8f7;color:#9b3434}.ps-version-diff-table td:last-child{background:#f4fbf6;color:#17683a}.ps-version-diff-muted{color:#9299a3}.ps-version-diff-pagination{display:flex;align-items:center;justify-content:center;gap:12px;padding:12px 0;color:#687385;font-size:12px}.ps-version-diff-empty{padding:18px;text-align:center;color:#858d98;border:1px dashed #dfe4eb;border-radius:8px}.ps-version-diff-table-wrap{max-height:48vh;overflow:auto;border:1px solid #e8ecf1;border-radius:8px}@media(max-width:640px){.ps-version{align-items:flex-start;flex-direction:column}.ps-version-actions{width:100%;justify-content:flex-end}.ps-version-diff-table{min-width:620px}}',
  '@media(max-width:900px){#ps-root .ps-head{flex-direction:column}#ps-root .ps-table-wrap{max-height:none}#ps-root .ps-select{min-width:180px}}',
  '#ps-root .ps-projected-wac{cursor:help;transition:color .12s ease}#ps-root .ps-projected-wac:hover{color:#1769c2}#ps-root .ps-projected-wac:focus-visible{outline:2px solid rgba(0,113,227,.35);outline-offset:-2px}',
+ '#ps-root .ps-calc-hover{cursor:help}#ps-root .ps-calc-hover:hover{background:rgba(0,113,227,.055)}#ps-root .ps-calc-hover:focus-within{outline:2px solid rgba(0,113,227,.25);outline-offset:-2px}',
+ '#ps-calculation-popover{position:fixed;z-index:10070;display:block;box-sizing:border-box;width:min(350px,calc(100vw - 24px));max-height:calc(100vh - 24px);padding:0;background:rgba(255,255,255,.96);-webkit-backdrop-filter:blur(22px) saturate(180%);backdrop-filter:blur(22px) saturate(180%);border:1px solid rgba(255,255,255,.92);border-radius:16px;box-shadow:0 16px 46px rgba(15,23,42,.18),0 2px 8px rgba(15,23,42,.06);color:#1d1d1f;font-size:12px;line-height:1.45;opacity:0;visibility:hidden;transform:translateY(4px);transition:opacity .13s ease,transform .13s ease,visibility .13s ease;pointer-events:none}',
+ '#ps-calculation-popover.visible{opacity:1;visibility:visible;transform:translateY(0)}#ps-calculation-popover::before{content:"";position:absolute;top:-6px;left:var(--ps-calc-arrow-x,50%);width:11px;height:11px;transform:translateX(-50%) rotate(45deg);background:#fff;border-top:1px solid rgba(255,255,255,.95);border-left:1px solid rgba(255,255,255,.95)}#ps-calculation-popover.is-above::before{top:auto;bottom:-6px;transform:translateX(-50%) rotate(225deg)}',
+ '#ps-calculation-popover .ps-calc-popover-scroll{max-height:calc(100vh - 54px);overflow:auto;padding:15px 16px 14px;box-sizing:border-box}',
+ '#ps-calculation-popover .ps-calc-popover-head{display:flex;align-items:center;gap:9px;padding:0 0 11px;margin-bottom:11px;border-bottom:1px solid #eceef2}',
+ '#ps-calculation-popover .ps-calc-icon{width:30px;height:30px;border-radius:9px;background:#e8f6ed;color:#16834b;display:flex;align-items:center;justify-content:center;font-weight:750;font-size:12px}',
+ '#ps-calculation-popover .ps-calc-head-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:2px}#ps-calculation-popover .ps-calc-head-copy strong{font-size:14px;font-weight:700}#ps-calculation-popover .ps-calc-head-copy span{font-size:11px;color:#858d98}',
+ '#ps-calculation-popover .ps-calc-badge{flex:none;border-radius:20px;padding:4px 8px;background:#eaf7ef;color:#16834b;font-size:10px;font-weight:650}',
+ '#ps-calculation-popover .ps-calc-section{margin:10px 0 0}#ps-calculation-popover .ps-calc-label{font-size:11px;font-weight:700;color:#626b78;margin-bottom:6px}',
+ '#ps-calculation-popover .ps-calc-formula,#ps-calculation-popover .ps-calc-process{padding:10px 11px;border-radius:9px;background:#f4f6fa;color:#263448;font-size:12px;font-weight:650;overflow-wrap:anywhere}',
+ '#ps-calculation-popover .ps-calc-inputs{border:1px solid #edf0f4;border-radius:9px;padding:4px 10px}',
+ '#ps-calculation-popover .ps-calc-input-row{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid #f0f1f4}#ps-calculation-popover .ps-calc-input-row:last-child{border-bottom:0}',
+ '#ps-calculation-popover .ps-calc-input-row span{color:#7b8491;min-width:0}#ps-calculation-popover .ps-calc-input-row strong{color:#242a33;text-align:right;overflow-wrap:anywhere}',
+ '#ps-calculation-popover .ps-calc-nested{margin:0 0 5px;padding:4px 7px;background:#f8f9fb;border-radius:6px;color:#89919c;font-size:10px}',
+ '#ps-calculation-popover .ps-calc-result{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:13px;padding:10px 11px;border-radius:10px;background:#e8f6ed;color:#176b3b}#ps-calculation-popover .ps-calc-result strong{font-size:16px;font-weight:750;text-align:right;overflow-wrap:anywhere}',
+ '#ps-calculation-popover .ps-calc-manual{padding:10px;border-radius:9px;background:#f5f6f8;color:#687384}#ps-calculation-popover .ps-calc-error{margin-top:9px;padding:8px 10px;border-radius:8px;background:#fff4e5;color:#a15c00;font-size:11px}#ps-calculation-popover .ps-calc-foot{margin-top:8px;color:#8b929d;font-size:10px}',
+ '@media(max-width:480px){#ps-calculation-popover{width:min(330px,calc(100vw - 16px))}#ps-calculation-popover .ps-calc-popover-scroll{padding:13px}}',
  '#ps-projected-wac-popover{position:fixed;z-index:10060;display:block;box-sizing:border-box;width:min(360px,calc(100vw - 24px));max-height:calc(100vh - 24px);padding:0;background:rgba(255,255,255,.92);-webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);border:1px solid rgba(255,255,255,.88);border-radius:17px;box-shadow:0 18px 52px rgba(15,23,42,.20),0 2px 8px rgba(15,23,42,.06);color:#1d1d1f;font-size:12px;line-height:1.45;opacity:0;visibility:hidden;transform:translateY(4px);transition:opacity .14s ease,transform .14s ease,visibility .14s ease;pointer-events:none}',
  '#ps-projected-wac-popover.visible{opacity:1;visibility:visible;transform:translateY(0);pointer-events:auto}',
  '#ps-projected-wac-popover::before{content:"";position:absolute;top:-6px;left:var(--ps-wac-arrow-x,50%);width:11px;height:11px;transform:translateX(-50%) rotate(45deg);background:rgba(255,255,255,.96);border-top:1px solid rgba(255,255,255,.92);border-left:1px solid rgba(255,255,255,.92)}#ps-projected-wac-popover.is-above::before{top:auto;bottom:-6px;transform:translateX(-50%) rotate(225deg)}',
