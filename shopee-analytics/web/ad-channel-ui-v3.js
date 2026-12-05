@@ -40,6 +40,13 @@
       .ad-channel-placeholder-card{border:1px solid var(--line-soft);border-radius:var(--radius);padding:13px;background:var(--surface-sunk);min-height:92px}
       .ad-channel-placeholder-card span{display:block;font-size:10px;color:#86868b;margin-bottom:6px}.ad-channel-placeholder-card strong{font-size:15px}.ad-channel-placeholder-card p{font-size:10px;line-height:1.55;color:#86868b;margin:7px 0 0}
       .ad-channel-interface-note{border:1px dashed #c9c9ce;border-radius:12px;padding:13px 14px;color:#6e6e73;font-size:11px;line-height:1.65;background:#fafafa}
+      .ad-channel-split{display:grid;gap:6px}
+      .ad-channel-split-row{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:baseline;padding:9px 12px;border:1px solid var(--line-soft);border-radius:10px;background:var(--surface-sunk)}
+      .ad-channel-split-label{font-size:12px;color:#101828}
+      .ad-channel-split-value{font-size:13px;font-weight:600;color:#101828}
+      .ad-channel-split-sub{font-size:11px;color:#86868b}
+      .ad-channel-split-row.is-unattributed{border-color:#e0c48c;background:#fffaf0}
+      .ad-channel-split-row.is-unattributed .ad-channel-split-value{color:#8a5a00}
       @media(max-width:900px){.ad-channel-placeholder-grid{grid-template-columns:repeat(2,1fr)}}
       @media(max-width:620px){.ad-channel-tabs{width:100%}.ad-channel-placeholder-grid{grid-template-columns:1fr}.ad-channel-placeholder-head{flex-direction:column}}
     `;
@@ -206,6 +213,7 @@
     }
     const summary = payload.summary || {};
     const daily = payload.daily || [];
+    const attribution = payload.attribution || null;
     const shop = shopDirectory.find(row => Number(row.shopId) === shopId) || { shopId };
     const money = value => (value === null || value === undefined)
       ? '—'
@@ -221,6 +229,31 @@
       ['广告支出回报率', ratio(summary.directRoas), `直接 ROAS · 宽口径 ${ratio(summary.broadRoas)}`],
       ['曝光 / 点击', int(summary.impressions), `点击率 ${pct(summary.ctr)}`],
     ];
+    // ★ 这笔钱去了哪里 ——
+    //   店铺级那一行是这家店广告的**总账**，
+    //   而能一份份列出来的只有商品级活动与 GMV Max；
+    //   剩下的就是店里其它格式的广告（店铺广告、直播广告、品牌广告…），
+    //   平台把它们算进总账，却不给格式维度。
+    // ★ 把这一块单独摆出来，读者才知道有多少是「看不见明细的」。
+    const split = attribution
+      ? `<div class="ad-channel-split">
+           <div class="ad-channel-split-row">
+             <span class="ad-channel-split-label">商品级活动</span>
+             <span class="ad-channel-split-value">${money(attribution.productAds.expense)}</span>
+             <span class="ad-channel-split-sub">曝光 ${int(attribution.productAds.impressions)}</span>
+           </div>
+           <div class="ad-channel-split-row">
+             <span class="ad-channel-split-label">GMV Max（GMS）</span>
+             <span class="ad-channel-split-value">${money(attribution.gms.expense)}</span>
+             <span class="ad-channel-split-sub">曝光 ${int(attribution.gms.impressions)}</span>
+           </div>
+           <div class="ad-channel-split-row is-unattributed">
+             <span class="ad-channel-split-label">归不了因的店内广告</span>
+             <span class="ad-channel-split-value">${money(attribution.unattributed.expense)}</span>
+             <span class="ad-channel-split-sub">曝光 ${int(attribution.unattributed.impressions)} · 平台没有格式维度</span>
+           </div>
+         </div>`
+      : '';
     const rows = [...daily].reverse().map(row => `
       <tr>
         <td class="mono">${row.eventDate || ''}</td>
@@ -250,10 +283,12 @@
         </div>
         <div class="ad-channel-interface-note">
           口径：<code>${payload.sourceEndpoint || ''}</code>（${payload.sourceScope || 'SHOP_LEVEL_CPC_ADS'}）——
-          这是这家店<strong>所有商品广告的合计</strong>，平台不按广告格式拆分（活动的类型只有 PRODUCT_AD 与 GMS）。
-          Live Ads 与品牌广告作为独立格式没有端点。
+          这是这家店的广告<strong>总账</strong>：商品广告、GMV Max，还有店里其它格式的广告（店铺广告、直播广告、品牌广告…）
+          平台把它们<strong>算在一起</strong>，却<strong>不给格式维度</strong> ——
+          所以下面第三块是「看得见总额、看不见明细」的那部分。
           ${payload.dataAvailable ? '' : '<br>这个区间还没有数据 —— 可能是这一段还没同步。'}
         </div>
+        ${split}
         <div class="apps-table-wrap">
           <table class="apps-table">
             <thead><tr>

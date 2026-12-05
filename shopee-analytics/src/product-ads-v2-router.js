@@ -207,10 +207,11 @@ function createProductAdsV2Router({ pool }) {
       const startDate = requireIsoDate(req.query.start_date, 'start_date');
       const endDate = requireIsoDate(req.query.end_date, 'end_date');
       if (startDate > endDate) throw new Error('start_date must be <= end_date');
-      const [dbRows, evidenceRows, exactEvidence] = await Promise.all([
+      const [dbRows, evidenceRows, exactEvidence, attribution] = await Promise.all([
         repository.list({ shopId, startDate, endDate }),
         evidenceRepository.list({ shopId, startDate, endDate }),
         evidenceRepository.findExact({ shopId, startDate, endDate }),
+        repository.attribution({ shopId, startDate, endDate }),
       ]);
       const priority = { SHOPEE_PRODUCT_ADS_OVERVIEW_EXPORT: 1, USER_VERIFIED_SCREENSHOT: 2 };
       const dailyEvidence = new Map();
@@ -224,6 +225,21 @@ function createProductAdsV2Router({ pool }) {
       const supplementalCoverage = evidenceCoverage(rows, coverage.expectedDays, exactEvidence);
       const evidenceSummary = exactEvidence ? applyOverviewEvidence(baseSummary, exactEvidence) : baseSummary;
       const summary = maskIncompleteSupplementalSummary(evidenceSummary, supplementalCoverage);
+      // ★ 店铺的广告花费拆成三块 ——
+      //   能一份份列出来的：商品级活动、GMV Max；
+      //   归不了因的：店里其它格式的广告（店铺广告、直播广告、品牌广告…），
+      //   平台把它们算进店铺总账，却不给格式维度。
+      // ★ 这不是我们漏了 —— 差额的多少就是平台不告诉我们的那部分有多少。
+      const shopExpense = Number(summary.expense || 0);
+      const shopImpressions = Number(summary.impressions || 0);
+      const attributed = {
+        productAds: attribution.productAds,
+        gms: attribution.gms,
+      };
+      const unattributed = {
+        expense: Math.max(0, shopExpense - attributed.productAds.expense - attributed.gms.expense),
+        impressions: Math.max(0, shopImpressions - attributed.productAds.impressions - attributed.gms.impressions),
+      };
       res.json({
         shopId,
         startDate,
@@ -236,6 +252,7 @@ function createProductAdsV2Router({ pool }) {
         coverage,
         supplementalCoverage,
         exactEvidence: exactEvidence ? { sourceFormat: exactEvidence.source_format, sourceRef: exactEvidence.source_ref, importedAt: exactEvidence.imported_at } : null,
+        attribution: { ...attributed, unattributed },
         daily: rows,
         summary,
       });

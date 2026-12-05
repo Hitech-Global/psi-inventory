@@ -106,6 +106,43 @@ class ShopeeProductAdsShopRepository {
     );
     return result.rows;
   }
+
+  /**
+   * 店铺的广告花费，拆成「能归因的」与「归不了因的」。
+   *
+   * ★ 店铺级那一行（get_all_cpc_ads_daily_performance）是**这家店广告的总账**：
+   *   商品广告、GMV Max，还有店里其它格式的广告（店铺广告、直播广告、品牌广告…），
+   *   平台把它们**算在一起**。
+   * ★ 而能一份份列出来的只有商品级活动与 GMS ——
+   *   其它格式没有端点，也没有格式维度。
+   * ★ 所以差额就是「归不了因的那部分」。
+   *   这不是我们漏了 —— 是平台没有给这一维。
+   *
+   * @returns {Promise<{productAds: object, gms: object, unattributed: object}>}
+   */
+  async attribution({ shopId, startDate, endDate }) {
+    const result = await this.pool.query(
+      `SELECT c.campaign_type_normalized AS campaign_type,
+              COALESCE(SUM(d.expense), 0) AS expense,
+              COALESCE(SUM(d.impressions), 0) AS impressions,
+              COALESCE(SUM(d.clicks), 0) AS clicks
+         FROM shopee_ad_campaign_daily d
+         JOIN shopee_ad_campaigns c
+           ON c.shop_id = d.shop_id AND c.campaign_id = d.campaign_id
+        WHERE d.shop_id=$1 AND d.event_date BETWEEN $2 AND $3
+        GROUP BY 1`,
+      [shopId, startDate, endDate],
+    );
+    const productAds = { expense: 0, impressions: 0, clicks: 0 };
+    const gms = { expense: 0, impressions: 0, clicks: 0 };
+    for (const row of result.rows) {
+      const bucket = String(row.campaign_type || '').toUpperCase() === 'GMS' ? gms : productAds;
+      bucket.expense += Number(row.expense || 0);
+      bucket.impressions += Number(row.impressions || 0);
+      bucket.clicks += Number(row.clicks || 0);
+    }
+    return { productAds, gms };
+  }
 }
 
 function ratio(numerator, denominator) {

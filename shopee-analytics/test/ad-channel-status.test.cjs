@@ -121,6 +121,30 @@ assert.match(
   'and switching to that channel must load it',
 );
 
+// ---- 店铺的广告总账要能拆开 ----
+// ★ 店铺级那一行是这家店广告的**总账** ——
+//   商品广告、GMV Max，还有店里其它格式的广告都在里面，
+//   平台把它们算在一起，却不给格式维度。
+// ★ 所以要把「归得了因的」与「归不了因的」分开摆出来，
+//   读者才知道有多少是看得见总额、看不见明细的。
+const adsRepoSrc = fs.readFileSync(path.join(ROOT, 'src', 'product-ads-shop-repository.js'), 'utf8');
+const adsRouterSrc = fs.readFileSync(path.join(ROOT, 'src', 'product-ads-v2-router.js'), 'utf8');
+assert.match(
+  adsRepoSrc,
+  /async attribution\(\{ shopId, startDate, endDate \}\)/,
+  'the shop-level ad spend must be splittable',
+);
+assert.match(
+  adsRouterSrc,
+  /attribution: \{ \.\.\.attributed, unattributed \}/,
+  'and the endpoint must hand that split to the page',
+);
+assert.match(
+  channelUi,
+  /归不了因的店内广告/,
+  'and the page must show it — the reader has to see how much is unattributable',
+);
+
 // ---- 接口 ----
 assert.match(
   router,
