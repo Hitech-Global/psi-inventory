@@ -106,9 +106,9 @@ const ROLE_TO_BACKEND = Object.freeze({
   VIDEO: 'VIDEO',
   ONLINE: 'ONLINE',
   ORDER_ANALYSIS: 'ORDER_ANALYSIS',
-  // ★ 系统里的 MARKETING 用的��� 2045585 —— 后台那是 Affiliate Marketing。
+  // ★ 系统里的 MARKETING 用的是 2045585 —— 后台那是 Affiliate Marketing。
   MARKETING: 'AFFILIATE',
-  // ★ 系统里的 STORE_OPS_BRAIN 用的�� 2041936 —— 后台那是 Marketing，
+  // ★ 系统里的 STORE_OPS_BRAIN 用的是 2041936 —— 后台那是 Marketing，
   //   也就是**能拿店铺流量**的那个。用户说「运营大脑就是 marketing」，正是这个。
   STORE_OPS_BRAIN: 'MARKETING',
 });

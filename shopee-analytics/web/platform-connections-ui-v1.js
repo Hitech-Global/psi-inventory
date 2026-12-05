@@ -184,7 +184,7 @@ function redirectPathFor(connection) {
  *   我们发给 Shopee 的 redirect_uri 是完整的一串（域名 + 路径），
  *   而它只要**域名部分**跟这个框一致。
  *   ★ 那串我们自己在配置里就是同一个域名 ✅
- *   → 域���对了，路径自然就对得上。
+ *   → 域名对了，路径自然就对得上。
  */
 function redirectDomain() {
   // ★ 从配置里来的那一份 ——

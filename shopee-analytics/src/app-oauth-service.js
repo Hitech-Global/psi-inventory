@@ -179,7 +179,7 @@ class AppOAuthService {
    * ★ 所以在把人送过去之前先问一句 ——
    *   平台在跳转到登录页之前就会答，
    *   答了「一致」才把人送去。
-   *   不一致就��话说明白：哪个应用、它要的是哪个域名、我们现在发的是哪个。
+   *   不一致就把话说明白：哪个应用、它要的是哪个域名、我们现在发的是哪个。
    *
    * @returns {Promise<{ok: boolean, declaredDomain: string|null, ourDomain: string}>}
    */

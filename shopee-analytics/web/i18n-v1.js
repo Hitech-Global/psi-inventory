@@ -63,7 +63,7 @@
     ['没有拿到金额', 'No amount was reported'],
     ['平台上给到的订单 —— 多少单、多少钱、取消了多少，按天和按状态分开看。', 'The orders the platform reported — how many, how much, how many cancelled, by day and by status.'],
     ['按状态', 'By status'],
-    ['点一个状态，下面��订单明细就只看它。', 'Click a status and the orders below show only that one.'],
+    ['点一个状态，下面的订单明细就只看它。', 'Click a status and the orders below show only that one.'],
     ['按天', 'By day'],
     ['取消掉的订单不算营业额，所以金额那一列只算没取消的。', 'Cancelled orders are not sales, so the amount column counts only the ones that were not cancelled.'],
     ['订单明细', 'Order details'],
