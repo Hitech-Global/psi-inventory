@@ -28,5 +28,9 @@ test('formula and synchronized value cells expose hover targets with SKU and fie
   assert.ok(ui.includes('data-calc-kind="sync_wac"'));
   assert.ok(ui.includes('data-calc-kind="sync_quotation"'));
   assert.ok(ui.includes('psBindCalculationPopover();'));
+  assert.ok(ui.includes('psScheduleCalculationPopoverShow(cell)'));
+  assert.ok(ui.includes('setTimeout(function(){'));
+  assert.ok(ui.includes('},650);'));
+  assert.ok(ui.includes('#ps-root .ps-calc-hover{cursor:default}'));
   assert.ok(ui.includes('#ps-calculation-popover{'));
 });
