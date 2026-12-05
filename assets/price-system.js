@@ -811,16 +811,33 @@ function psCalcNumber(value, places) {
  return Number.isFinite(n) ? n.toLocaleString('en-US',{minimumFractionDigits:0,maximumFractionDigits:places == null ? 4 : places}) : '—';
 }
 function psCalcNestedFormulaHtml(detail, depth) {
- if (!detail || detail.kind !== 'formula' || depth > 3) return '';
- const inputs = Array.isArray(detail.inputs) ? detail.inputs : [];
- let html = '<div class="ps-calc-nested-tree"><div class="ps-calc-nested-formula">'+esc(detail.readable_formula || detail.formula || '—')+'</div>';
- if (inputs.length) {
-  html += '<div class="ps-calc-nested-inputs">'+inputs.map(input => {
-   const value = input.value == null ? '—' : psCalcNumber(input.value, 4) + (input.is_percent ? '%' : (input.unit ? ' '+esc(input.unit) : ''));
-   return '<div class="ps-calc-nested-row"><span>'+esc(input.name || input.key || '')+'</span><strong>'+value+'</strong></div>'+psCalcNestedFormulaHtml(input.nested, depth + 1);
-  }).join('')+'</div>';
+ if (!detail || depth > 3) return '';
+ const kind = detail.kind || 'source';
+ let html = '<div class="ps-calc-nested-tree">';
+ if (kind === 'formula') {
+  const inputs = Array.isArray(detail.inputs) ? detail.inputs : [];
+  html += '<div class="ps-calc-nested-formula">'+esc(detail.readable_formula || detail.formula || '—')+'</div>';
+  if (inputs.length) {
+   html += '<div class="ps-calc-nested-inputs">'+inputs.map(input => {
+    const value = input.value == null ? '—' : psCalcNumber(input.value, 4) + (input.is_percent ? '%' : (input.unit ? ' '+esc(input.unit) : ''));
+    return '<div class="ps-calc-nested-row"><span>'+esc(input.name || input.key || '')+'</span><strong>'+value+'</strong></div>'+psCalcNestedFormulaHtml(input.nested, depth + 1);
+   }).join('')+'</div>';
+  }
+  if (detail.substituted_formula) html += '<div class="ps-calc-nested-process">'+esc(detail.substituted_formula)+'</div>';
+ } else {
+  if (detail.field_name) html += '<div class="ps-calc-nested-formula">'+esc(detail.field_name)+'</div>';
+  const rows = [];
+  if (detail.source) rows.push([psCalcText('source'), detail.source]);
+  if (detail.source_scheme) rows.push([psCalcText('sourceScheme'), detail.source_scheme]);
+  if (detail.source_field) rows.push([psCalcText('sourceField'), detail.source_field]);
+  if (detail.source_date) rows.push([psCalcText('date'), String(detail.source_date).slice(0,10)]);
+  if (detail.source_ci) rows.push([psCalcText('ci'), detail.source_ci]);
+  if (detail.source_warehouse) rows.push([psCalcText('warehouse'), detail.source_warehouse]);
+  if (detail.source_version != null) rows.push([psCalcText('version'), String(detail.source_version)]);
+  if (detail.rate != null) rows.push([psCalcText('rate'), psCalcNumber(detail.rate, 6)]);
+  if (rows.length) html += '<div class="ps-calc-nested-inputs">'+rows.map(item => '<div class="ps-calc-nested-row"><span>'+esc(item[0])+'</span><strong>'+esc(item[1])+'</strong></div>').join('')+'</div>';
  }
- if (detail.substituted_formula) html += '<div class="ps-calc-nested-process">'+esc(detail.substituted_formula)+'</div>';
+ if (detail.error) html += '<div class="ps-calc-error">'+esc(detail.error)+'</div>';
  return html+'</div>';
 }
 function psCalculationPopoverHtml(detail, field, row, kind) {
