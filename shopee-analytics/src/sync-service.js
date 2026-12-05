@@ -6,7 +6,7 @@ const { fetchItemList, fetchItemBaseInfo, fetchModelList } = require('./sync-pro
 const { fetchRecommendedRoi } = require('./sync-roi');
 const { fetchAllVoucherDetails } = require('./sync-voucher');
 const { fetchAllDiscountDetails } = require('./sync-discount');
-const { fetchOrderList, fetchOrderDetails } = require('./sync-orders');
+const { fetchOrderList, fetchOrderDetails, normalizeOrder } = require('./sync-orders');
 const { fetchAllReturnDetails } = require('./sync-returns');
 const { fetchShopBiDay } = require('./sync-shop-bi');
 const { fetchShopHealth } = require('./sync-account-health');
@@ -406,12 +406,21 @@ class ShopeeSyncService {
       pages: list.rawPages,
     });
 
-    const details = await fetchOrderDetails({
-      client,
-      shopId: this.shopId,
-      accessToken,
-      orderSns: list.rows.map(row => row.order_sn),
-    });
+    // ★ list 已经带了明细，就别再逐个订单问一遍 ——
+    //   那是九千多次调用换同一份数据，
+    //   而且平台要限流，慢了反而更容易断。
+    // ★ 只有 list 没给明细的那些，才真的去问。
+    const withoutDetail = list.rows.filter(row => (
+      !Array.isArray(row.item_info) && !Array.isArray(row.item_list)
+    ));
+    const details = withoutDetail.length
+      ? await fetchOrderDetails({
+        client,
+        shopId: this.shopId,
+        accessToken,
+        orderSns: withoutDetail.map(row => row.order_sn),
+      })
+      : { orders: list.rows.map(normalizeOrder), rawPages: [] };
     await recordPages({
       repository: this.rawRepository,
       appRole: 'ADS',
