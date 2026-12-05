@@ -1727,6 +1727,8 @@ function registerPriceSystemRoutes(app, deps) {
             source: 'WAC 历史记录',
             source_date: landingCost && (landingCost.last_inbound_date || landingCost.confirmed_at) || '',
             source_ci: landingCost && landingCost.ci_no || '',
+            source_warehouse: landingCost && landingCost.warehouse || '',
+            source_version: landingCost && landingCost.version_no != null ? Number(landingCost.version_no) : null,
             result: resolved[key],
             currency: landingCost && landingCost.currency || scheme.currency || ''
           };
