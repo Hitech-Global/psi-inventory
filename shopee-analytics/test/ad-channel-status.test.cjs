@@ -75,6 +75,11 @@ assert.doesNotMatch(
   /尚未授权/,
   'the authorization state is a fact of the moment — it must not be written into the description',
 );
+assert.doesNotMatch(
+  channelUi,
+  /尚未授权/,
+  'and the page must not write it into its own copy either',
+);
 assert.match(describeAdChannel(brand, new Set()).nextStep, /Brand Portal/, '没授权时要说清授权哪一个');
 assert.match(
   describeAdChannel(brand, new Set(['BRAND_PORTAL'])).nextStep,

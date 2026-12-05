@@ -66,7 +66,7 @@
     };
     if (channel === 'brand') return {
       title: 'Brand Ads',
-      description: '品牌广告分析入口。广告投放数据平台同样没有端点；品牌级**表现**在 Brand Portal 应用里，尚未授权。',
+      description: '品牌广告分析入口。广告投放数据平台同样没有端点；品牌级**表现**在 Brand Portal 应用里取得。',
       cards: [
         ['花费', '—', '平台无此接口，只能卖家中心导出'],
         ['展示次数 / 点击数', '—', '不从 Product Card 推算'],
@@ -76,7 +76,7 @@
     };
     return {
       title: 'Live Ads',
-      description: '直播广告分析入口。与 Product Card、Shop+ Ads、Brand Ads 分开管理，避免把直播投流结果混入商品广告。直播表现数据在 Livestream 应用里，尚未授权。',
+      description: '直播广告分析入口。与 Product Card、Shop+ Ads、Brand Ads 分开管理，避免把直播投流结果混入商品广告。直播表现数据在 Livestream 应用里。',
       cards: [
         ['花费', '—', '平台无此接口，只能卖家中心导出'],
         ['直播观看', '—', '授权 Livestream 后可接直播表现'],
