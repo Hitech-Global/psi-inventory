@@ -338,6 +338,82 @@ assert.doesNotMatch(
   'the callback must not be in the start list',
 );
 
+// ---- 视频与直播的授权链接要用新版 ----
+// ★ 老的 /api/v2/shop/auth_partner 会把我们传的 redirect **丢掉** ——
+//   它把读者停在平台自己的一个中间回调上，
+//   那边只答一行 JSON（error_expire），
+//   而授权链接一次也回不到我们这边。
+// ★ 新版的固定地址直接收 redirect_uri，
+//   授权完就跳我们给的那个地址，带 code 和 shop_id / main_account_id。
+// 官方公告：open.shopee.com/announcements/902
+const shopOAuthSrc = fs.readFileSync(path.join(ROOT, 'src', 'shop-oauth-service.js'), 'utf8');
+assert.match(
+  shopOAuthSrc,
+  /buildOpenPlatformAuthorizationUrl\(\{/,
+  'there must be a way to build the new authorization link',
+);
+assert.match(
+  shopOAuthSrc,
+  /buildOpenPlatformAuthorizationUrl\(\{[\s\S]{0,300}state,/,
+  'and the state must travel with it',
+);
+assert.match(
+  shopOAuthSrc,
+  /buildOpenPlatformAuthorizationUrl\(\{[\s\S]{0,300}authType: spec\.authType \|\| 'seller'/,
+  'and the role of who is being authorized',
+);
+// ★ 只有视频与直播换 ——
+//   别的应用走老链接是通的（它们授权成功过），
+//   把能通的路换掉是拿已经好的东西冒险。
+assert.doesNotMatch(
+  shopOAuthSrc,
+  /buildAuthorizationUrl\(/,
+  'the video and livestream link must not be the old one',
+);
+
+// ★ 新版链接本身：地址与参数
+const authClientSrc = fs.readFileSync(path.join(ROOT, 'src', 'auth-client.js'), 'utf8');
+assert.match(
+  authClientSrc,
+  /buildOpenPlatformAuthorizationUrl\(\{/,
+  'the link builder must exist',
+);
+assert.match(
+  authClientSrc,
+  /https:\/\/open\.shopee\.com/,
+  'the fixed address is open.shopee.com',
+);
+assert.match(
+  authClientSrc,
+  /response_type: 'code'/,
+  'the response type is code',
+);
+assert.match(
+  authClientSrc,
+  /redirect_uri: String\(redirectUri\)/,
+  'and the callback address travels with it',
+);
+assert.match(
+  authClientSrc,
+  /auth_type: String\(authType \|\| 'seller'\)/,
+  'and who is being authorized',
+);
+// ★ 新版**不签名** —— 它是一条链接，不是一次 API 调用。
+assert.doesNotMatch(
+  authClientSrc,
+  /buildOpenPlatformAuthorizationUrl[\s\S]{0,900}signPublicRequest\(/,
+  'the new link must not be signed',
+);
+
+// ---- state 也要能从回调参数里取 ----
+// ★ 平台会把它原样带回来，
+//   而跨站跳转时 cookie 未必还在。
+assert.match(
+  router,
+  /parseShopCookie\(req\.headers\.cookie, SHOP_OAUTH_COOKIE\)[\s\S]{0,120}req\.query\.state/,
+  'the state must also be readable from the callback',
+);
+
 // ---- 回调提示函数存在且被调用 ----
 
 assert.match(indexJs, /function showOauthCallbackNotice\(\)/, '首页缺少回调提示函数');

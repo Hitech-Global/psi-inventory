@@ -852,7 +852,11 @@ function createShopeeAnalyticsRouter({
         return;
       }
       if (!shopOAuthService) throw Object.assign(new Error('Shop OAuth service is unavailable'), { status: 503 });
-      const state = parseShopCookie(req.headers.cookie, SHOP_OAUTH_COOKIE);
+      // ★ state 从 cookie 或回调参数里取 ——
+      //   新版授权链接会把它原样带回来，
+      //   而跨站跳转时 cookie 未必还在。
+      const state = parseShopCookie(req.headers.cookie, SHOP_OAUTH_COOKIE)
+        || (typeof req.query.state === 'string' ? req.query.state : '');
       const result = await shopOAuthService.completeAuthorization({
         state,
         code: authorizationCodeFrom(req),

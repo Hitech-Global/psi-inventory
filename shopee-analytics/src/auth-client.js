@@ -82,6 +82,49 @@ class ShopeeAuthClient {
     return `${this.baseUrl}${path}?${params.toString()}`;
   }
 
+  /**
+   * 开放平台的新版授权链接。
+   *
+   * ★ 老的 `/api/v2/shop/auth_partner` 会把我们传的 `redirect` **丢掉** ——
+   *   它把读者转到开放平台自己的一个中间回调，
+   *   那个回调再跳到后台登记的地址。
+   *   而后台登记的地址如果没填对，
+   *   它就停在那个中间回调上，读者看到的是一行 JSON
+   *   （`{"error":"error_expire"}`），
+   *   而授权链接一次也没能回到我们这边。
+   *
+   * ★ 新版的固定地址直接收 `redirect_uri` ——
+   *   授权完成后它就跳我们给的那个地址，
+   *   带上 `code`（以及 `shop_id` 或 `main_account_id`）。
+   *   官方公告：open.shopee.com/announcements/902
+   *
+   * ★ 新版**不签名** —— 它不是一次 API 调用，就是一条链接。
+   *
+   * @param {object} options
+   * @param {string} options.redirectUri  收 code 的完整地址。
+   * @param {string} options.authType     seller 或 supplier。
+   * @param {string} [options.state]       原样带回来的随机串。
+   * @param {string} [options.baseUrl]
+   */
+  buildOpenPlatformAuthorizationUrl({
+    redirectUri,
+    authType = 'seller',
+    state = null,
+    baseUrl = 'https://open.shopee.com',
+  }) {
+    if (!redirectUri) throw new Error('OAuth redirect URI is required');
+    const partnerId = Number(this.partnerId);
+    if (!Number.isSafeInteger(partnerId) || partnerId <= 0) throw new Error('Shopee partner_id is required');
+    const params = new URLSearchParams({
+      partner_id: String(partnerId),
+      auth_type: String(authType || 'seller'),
+      redirect_uri: String(redirectUri),
+      response_type: 'code',
+    });
+    if (state) params.set('state', String(state));
+    return `${String(baseUrl).replace(/\/$/, '')}/auth?${params.toString()}`;
+  }
+
   async exchangeAuthorizationCode({ code, shopId, mainAccountId }) {
     const normalizedCode = String(code || '').trim();
     const partnerId = Number(this.partnerId);

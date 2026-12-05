@@ -258,9 +258,19 @@ class ShopOAuthService {
       state,
       ttlSeconds,
       appRole: spec.role,
-      authorizationUrl: this.authClient(spec.role).buildAuthorizationUrl({
+      // ★ 用开放平台的新版授权链接 ——
+      //   老的那条（/api/v2/shop/auth_partner）会把 redirect 丢掉，
+      //   把读者停在平台自己的中间回调上，
+      //   那边只答一行 JSON，授权链接一次也回不到我们。
+      // ★ 新版直接收 redirect_uri，授权完就跳我们这儿，
+      //   带上 code 和 shop_id / main_account_id。
+      // ★ state 也一起带过去 ——
+      //   平台会原样带回来，
+      //   这样回调认的不只是 cookie（跨站跳转时它未必在）。
+      authorizationUrl: this.authClient(spec.role).buildOpenPlatformAuthorizationUrl({
         redirectUri,
-        authType: spec.authType || null,
+        authType: spec.authType || 'seller',
+        state,
       }),
       shopId: id,
     };
