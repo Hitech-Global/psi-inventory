@@ -227,8 +227,37 @@ function createManualDataSyncRouter({
     job.updatedAt = new Date().toISOString();
   };
 
+  /**
+   * 把这个店**所有**应用的令牌都换一遍。
+   *
+   * ★ 在开放平台那边给一个应用重新授权，
+   *   同一个店**其它**应用的旧 refresh_token 会一起作废 ——
+   *   而我们只有等到某个令牌刷不动时才会发现，
+   *   那时候数据已经断了一阵了。
+   * ★ 所以在读数据之前先全部换一遍：
+   *   读者刚在开放平台授权完，点一次「读取数据」，
+   *   所有应用就都拿到新的令牌了 ——
+   *   而不是每授权一个就作废上一个。
+   *
+   * ★ 刷不动的就让它刷不动 ——
+   *   错误会记在令牌上，接入页会显示「授权已失效」，
+   *   读者在那里点「重新授权」就行。
+   */
+  const refreshEveryToken = async (runtime, shopId) => {
+    const roles = Object.keys(runtime.roleClients || {});
+    for (const role of roles) {
+      try {
+        await runtime.tokenManager.refresh({ appRole: role, shopId });
+      } catch (error) {
+        // 刷不动不是这里要处理的事 —— 令牌上记着了，页面上会说话。
+      }
+    }
+  };
+
   const runSync = async ({ shopId, startDate, endDate, sources, shop }, onProgress = null) => {
     const runtime = runtimeFactory();
+    // ★ 先把令牌都换一遍（见上面的说明）
+    await refreshEveryToken(runtime, shopId);
     const summary = await runBackfillShop({
       runtime,
       shop,

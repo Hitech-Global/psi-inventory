@@ -488,6 +488,36 @@ assert.match(
   'while a missing permission must point at the console',
 );
 
+// ---- 读数据之前，先把这个店所有应用的令牌换一遍 ----
+// ★ 在开放平台给一个应用重新授权，
+//   同一个店其它应用的旧 refresh_token 会一起作废。
+// ★ 所以读者刚授权完、点一次「读取数据」时，
+//   所有应用都应该换成新的 ——
+//   而不是每授权一个就作废上一个。
+const syncRouterSrc = fs.readFileSync(path.join(ROOT, 'src', 'manual-data-sync-router.js'), 'utf8');
+assert.match(
+  syncRouterSrc,
+  /const refreshEveryToken = async \(runtime, shopId\)/,
+  'there must be a way to refresh every token of a shop',
+);
+assert.match(
+  syncRouterSrc,
+  /await refreshEveryToken\(runtime, shopId\);/,
+  'and it must happen before the data is read',
+);
+assert.match(
+  syncRouterSrc,
+  /for \(const role of roles\) \{[\s\S]{0,200}tokenManager\.refresh\(\{ appRole: role, shopId \}\)/,
+  'every application must be refreshed',
+);
+// ★ 刷不动的不能挡住读数据 ——
+//   令牌上记着错误，页面上会说话。
+assert.match(
+  syncRouterSrc,
+  /catch \(error\) \{\s*\/\/ 刷不动不是这里要处理的事/,
+  'a token that will not refresh must not stop the read',
+);
+
 // ---- 回调提示函数存在且被调用 ----
 
 assert.match(indexJs, /function showOauthCallbackNotice\(\)/, '首页缺少回调提示函数');
