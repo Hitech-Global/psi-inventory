@@ -1686,6 +1686,7 @@ function registerPriceSystemRoutes(app, deps) {
       const errors = {};
       const missingInputMessages = {};
       const formulaExchangeRates = {};
+      const calculationDetails = {};
 
       function resolveField(key) {
         if (Object.prototype.hasOwnProperty.call(resolved, key)) return resolved[key];
@@ -1698,6 +1699,17 @@ function registerPriceSystemRoutes(app, deps) {
           const sourceValues = referenceValuesByField.get(field.field_key);
           const raw = sourceValues && sourceValues.has(String(sku.sku_code || '').trim()) ? sourceValues.get(String(sku.sku_code || '').trim()) : null;
           resolved[key] = raw == null || !Number.isFinite(Number(raw)) ? null : Number(raw);
+          const sourceScheme = getSchemeOrNull(field.source_scheme_id);
+          const sourceField = getFormulaFieldDefinition(field.source_scheme_id, field.source_field_key);
+          calculationDetails[key] = {
+            kind: 'reference',
+            field_name: field.field_name || key,
+            source_scheme: sourceScheme ? [sourceScheme.country, sourceScheme.brand, sourceScheme.sales_channel || sourceScheme.platform].filter(Boolean).join(' / ') : '',
+            source_field: sourceField && sourceField.field_name || field.source_field_key || '',
+            source_sku: String(sku.sku_code || ''),
+            result: resolved[key],
+            currency: field.unit || scheme.currency || ''
+          };
           if (resolved[key] == null) {
             const message = '来源方案中未找到该 SKU 的对应字段值：' + (field.field_name || key);
             errors[key] = message;
@@ -1709,6 +1721,15 @@ function registerPriceSystemRoutes(app, deps) {
         if (Number(field.sync_wac || 0) === 1) {
           const rawWac = landingCost && landingCost.value != null ? Number(landingCost.value) : null;
           resolved[key] = rawWac !== null && Number.isFinite(rawWac) ? rawWac : null;
+          calculationDetails[key] = {
+            kind: 'sync_wac',
+            field_name: field.field_name || key,
+            source: 'WAC 历史记录',
+            source_date: landingCost && (landingCost.last_inbound_date || landingCost.confirmed_at) || '',
+            source_ci: landingCost && landingCost.ci_no || '',
+            result: resolved[key],
+            currency: landingCost && landingCost.currency || scheme.currency || ''
+          };
           if (resolved[key] == null) {
             const message = '未找到有效的已确认 WAC，请先补齐成本';
             errors[key] = message;
@@ -1719,6 +1740,13 @@ function registerPriceSystemRoutes(app, deps) {
         if (Number(field.sync_quotation || 0) === 1) {
           const raw = stored[key];
           resolved[key] = raw == null || raw === '' || !Number.isFinite(Number(raw)) ? null : Number(raw);
+          calculationDetails[key] = {
+            kind: 'sync_quotation',
+            field_name: field.field_name || key,
+            source: '报价管理',
+            result: resolved[key],
+            currency: (storedCurrencyBySku.get(sku.sku_code) || {})[key] || field.unit || scheme.currency || ''
+          };
           if (resolved[key] == null) {
             const message = '该 SKU 没有匹配到有效报价：' + (field.field_name || key);
             errors[key] = message;
@@ -1729,6 +1757,12 @@ function registerPriceSystemRoutes(app, deps) {
         if (field.field_type !== 'formula') {
           const raw = stored[key];
           resolved[key] = raw == null ? 0 : Number(raw);
+          calculationDetails[key] = {
+            kind: 'manual',
+            field_name: field.field_name || key,
+            result: resolved[key],
+            currency: field.unit || scheme.currency || ''
+          };
           return resolved[key];
         }
         if (resolving.has(key)) {
@@ -1772,6 +1806,49 @@ function registerPriceSystemRoutes(app, deps) {
           });
           const uniqueCauses = Array.from(new Set(missingInputCauses.filter(Boolean)));
           resolved[key] = missingDependencies.length ? null : (expression ? evaluateFormula(expression, vars, formulaOptions) : 0);
+          if (!missingDependencies.length && expression) {
+            const builtinNames = {
+              purchase_price_rmb: 'SKU 主数据采购价 RMB',
+              purchase_price_usd: 'SKU 主数据采购价 USD',
+              standard_purchase_price: '标准采购价',
+              reference_customs_rate: '参考关税税率',
+              landing_cost: 'Landing Cost / 最新确认 WAC',
+              projected_wac: '预估 WAC',
+              srp: 'SRP',
+              stock_qty: '库存数量',
+              inventory_qty: '库存数量',
+              exchange_rate: '实时汇率'
+            };
+            const percentSet = new Set(formulaOptions.percentVariables || []);
+            const inputs = expressionVariables.map(dep => {
+              const dependencyField = fieldMap.get(dep);
+              const rawValue = vars[dep] == null ? null : Number(vars[dep]);
+              return {
+                key: dep,
+                name: dependencyField && dependencyField.field_name || builtinNames[dep] || dep,
+                value: rawValue,
+                is_percent: percentSet.has(dep),
+                display_value: rawValue == null ? null : (percentSet.has(dep) ? rawValue : rawValue),
+                unit: dependencyField && dependencyField.unit || (percentSet.has(dep) ? '%' : (dep === 'exchange_rate' ? '' : scheme.currency || '')),
+                nested: calculationDetails[dep] || null
+              };
+            });
+            const readableFormula = expression.replace(/\\b[A-Za-z_][A-Za-z0-9_]*\\b/g, token => {
+              if (['MIN', 'MAX', 'ROUND'].includes(token.toUpperCase())) return token.toUpperCase();
+              const dependencyField = fieldMap.get(token);
+              return dependencyField && dependencyField.field_name || builtinNames[token] || token;
+            });
+            calculationDetails[key] = {
+              kind: 'formula',
+              field_name: field.field_name || key,
+              formula: expression,
+              readable_formula: readableFormula,
+              inputs,
+              result: resolved[key],
+              currency: field.unit || scheme.currency || '',
+              exchange_rate: formulaExchangeRates[key] || null
+            };
+          }
           if (missingDependencies.length) {
             errors[key] = '公式依赖的引用字段缺少对应 SKU 数值、自动同步报价或 WAC：' + missingDependencies.join('、') +
               (uniqueCauses.length ? '；具体原因：' + uniqueCauses.join('；') : '');
@@ -1864,7 +1941,7 @@ function registerPriceSystemRoutes(app, deps) {
         landing_cost: landingCost ? { wac_history_id:landingCost.wac_history_id, value:Number(landingCost.value), currency:landingCost.currency||scheme.currency||'', warehouse:landingCost.warehouse||'', ci_no:landingCost.ci_no||'', version_no:Number(landingCost.version_no||0), confirmed_at:landingCost.confirmed_at||'', last_inbound_date:landingCost.last_inbound_date||'' } : null,
         projected_wac: projection.projected_wac,
         projected_wac_meta: projection,
-        values, value_currencies: Object.fromEntries(fields.filter(field => Number(field.sync_quotation || 0) === 1 || field.reference_sync_quotation === true).map(field => [field.field_key, field.reference_sync_quotation === true ? ((referenceCurrenciesByField.get(field.field_key) || new Map()).get(String(sku.sku_code || '').trim()) || '') : ((storedCurrencyBySku.get(sku.sku_code) || {})[field.field_key] || '')])), formula_context: Object.assign({}, base, values), formula_exchange_rates: formulaExchangeRates, srp, srp_source:srpSource, formula_errors:errors
+        values, value_currencies: Object.fromEntries(fields.filter(field => Number(field.sync_quotation || 0) === 1 || field.reference_sync_quotation === true).map(field => [field.field_key, field.reference_sync_quotation === true ? ((referenceCurrenciesByField.get(field.field_key) || new Map()).get(String(sku.sku_code || '').trim()) || '') : ((storedCurrencyBySku.get(sku.sku_code) || {})[field.field_key] || '')])), formula_context: Object.assign({}, base, values), formula_exchange_rates: formulaExchangeRates, calculation_details: calculationDetails, srp, srp_source:srpSource, formula_errors:errors
       };
     });
 
