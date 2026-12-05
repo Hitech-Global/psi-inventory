@@ -274,8 +274,56 @@ test('the page can be exported as a sheet', () => {
   assert.ok(funnelUi.includes('text/csv'), 'the export must be a csv');
 });
 
-test('every reading the funnel takes is carried over from the query', () => {
+test('the platform figures it does not give stay empty rather than becoming zero', () => {
   const fs = require('node:fs');
+  const path = require('node:path');
+  const query = fs.readFileSync(path.join(__dirname, '..', 'src', 'query-repository.js'), 'utf8');
+
+  // ★ AMS 的样品数与「内容观看人数」平台都没给。
+  //   查询里要是给它们套上 COALESCE(...)，空值就变成 0 ——
+  //   而 0 会被读成「那天没有样品 / 没有人看」，
+  //   真相是「这一项平台根本没有」。
+  //   ★ 从漏斗那个查询里找 —— 文件里还有别处提到这几个表。
+  const funnelQuery = query.slice(query.indexOf('async getShopFunnelDaily'));
+  const affiliateStart = funnelQuery.indexOf('affiliate AS (');
+  const affiliateBlock = funnelQuery.slice(
+    affiliateStart,
+    funnelQuery.indexOf('orders_agg AS ('),
+  );
+  for (const column of ['content_viewers', 'commission', 'free_samples']) {
+    assert.ok(
+      !new RegExp(`COALESCE\\(SUM\\(${column}\\)`).test(affiliateBlock),
+      `${column} must not be turned into zero when the platform did not report it`,
+    );
+    assert.ok(
+      new RegExp(`SUM\\(${column}\\)`).test(affiliateBlock),
+      `${column} must be summed without a zero fallback`,
+    );
+  }
+  // ★ 而平台**给了**的那些（销售、订单、点击、播放量）照旧按 0 起步 ——
+  //   它们要么有值，要么那一天的联盟确实什么也没带来。
+  for (const column of ['gmv', 'orders', 'product_clicks', 'content_views']) {
+    assert.ok(
+      new RegExp(`COALESCE\\(SUM\\(${column}\\)`).test(affiliateBlock),
+      `${column} is reported by the platform and keeps its zero fallback`,
+    );
+  }
+
+  // ★ 外层那一句也一样 ——
+  //   子查询已经算好了，外层再套一次 COALESCE 就把「没数」变成 0。
+  const outerBlock = funnelQuery.slice(
+    funnelQuery.indexOf('SELECT d.event_date,'),
+    funnelQuery.indexOf('FROM dates d'),
+  );
+  for (const column of ['affiliate_content_viewers', 'affiliate_commission', 'affiliate_free_samples']) {
+    assert.ok(
+      !new RegExp(`COALESCE\\(af\\.${column}`).test(outerBlock),
+      `${column} must stay empty when the platform did not report it`,
+    );
+  }
+});
+
+test('every reading the funnel takes is carried over from the query', () => {  const fs = require('node:fs');
   const path = require('node:path');
   const query = fs.readFileSync(path.join(__dirname, '..', 'src', 'query-repository.js'), 'utf8');
   const funnel = fs.readFileSync(path.join(__dirname, '..', 'src', 'shop-funnel.js'), 'utf8');

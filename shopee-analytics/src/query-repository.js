@@ -762,10 +762,16 @@ class ShopeeQueryRepository {
                 COALESCE(SUM(orders),0) AS affiliate_orders,
                 COALESCE(SUM(units),0) AS affiliate_units,
                 COALESCE(SUM(content_views),0) AS affiliate_content_views,
-                COALESCE(SUM(content_viewers),0) AS affiliate_content_viewers,
+                -- ★ 这三项**不**加 COALESCE ——
+                --   SUM 遇到全是 NULL 的一组，返回的就是 NULL，
+                --   那正是我们要的：「这一项平台（或那份报表）没给」。
+                --   ★ 加了 COALESCE 就变成 0，
+                --   而 0 会被读成「那天没有样品 / 没有人看 / 没有佣金」——
+                --   真相是「这一项根本没有」。
+                SUM(content_viewers) AS affiliate_content_viewers,
                 COALESCE(SUM(product_clicks),0) AS affiliate_product_clicks,
-                COALESCE(SUM(commission),0) AS affiliate_commission,
-                COALESCE(SUM(free_samples),0) AS affiliate_free_samples
+                SUM(commission) AS affiliate_commission,
+                SUM(free_samples) AS affiliate_free_samples
          FROM shopee_affiliate_daily
          WHERE shop_id = ANY($1::bigint[]) AND event_date BETWEEN $2 AND $3
          GROUP BY event_date
@@ -835,15 +841,19 @@ class ShopeeQueryRepository {
               COALESCE(a.ad_orders,0) AS ad_orders,
               COALESCE(a.ad_direct_gmv,0) AS ad_direct_gmv,
               COALESCE(a.ad_direct_orders,0) AS ad_direct_orders,
-              COALESCE(af.affiliate_gmv,0) AS affiliate_gmv,
-              COALESCE(af.affiliate_orders,0) AS affiliate_orders,
-              COALESCE(af.affiliate_units,0) AS affiliate_units,
-              COALESCE(af.affiliate_content_views,0) AS affiliate_content_views,
-              COALESCE(af.affiliate_content_viewers,0) AS affiliate_content_viewers,
-              COALESCE(af.affiliate_product_clicks,0) AS affiliate_product_clicks,
-              -- The commission and the samples are left as they are: a
-              -- report that does not carry them is not saying they were
-              -- zero.
+              -- ★ 联盟营销这一组**不加 COALESCE** ——
+              --   那一天没有这一组的数，就该显示「—」，
+              --   而不是 0 ——
+              --   0 会被读成「那天联盟没带来任何东西」，
+              --   而真相是「那天没有这一组的记录」。
+              --   ★ 平台没给的那两项（样品数、内容观看人数）也保持 NULL：
+              --     SUM 遇到全是 NULL 的一组，返回的就是 NULL。
+              af.affiliate_gmv AS affiliate_gmv,
+              af.affiliate_orders AS affiliate_orders,
+              af.affiliate_units AS affiliate_units,
+              af.affiliate_content_views AS affiliate_content_views,
+              af.affiliate_content_viewers AS affiliate_content_viewers,
+              af.affiliate_product_cllicks AS affiliate_product_clicks,
               af.affiliate_commission AS affiliate_commission,
               af.affiliate_free_samples AS affiliate_free_samples,
               COALESCE(o.paid_orders,0) AS paid_orders,
