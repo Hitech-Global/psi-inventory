@@ -1638,14 +1638,26 @@ function registerPriceSystemRoutes(app, deps) {
     const projectedWacCostField = findProjectedWacCostField(fields);
     const referenceValuesByField = new Map();
     const referenceCurrenciesByField = new Map();
+    // Resolve reference metadata once per configured field, not once per SKU.
+    // Keeping these lookups outside skuRows.map avoids an N+1 query pattern
+    // (getSchemeOrNull + getFormulaFieldDefinition for every referenced cell).
+    const referenceMetadataByField = new Map();
     fields.filter(field => field.field_type === 'reference').forEach(field => {
       const sourceScheme = getSchemeOrNull(field.source_scheme_id);
-      if (!sourceScheme) { referenceValuesByField.set(field.field_key, new Map()); return; }
+      if (!sourceScheme) {
+        referenceValuesByField.set(field.field_key, new Map());
+        referenceMetadataByField.set(field.field_key, { sourceScheme: null, sourceField: null });
+        return;
+      }
       if (String(sourceScheme.country || '') !== String(scheme.country || '') || String(sourceScheme.brand || '') !== String(scheme.brand || '')) throw new Error('引用来源必须与当前方案属于同一国家和品牌：' + field.field_name);
       if (!schemeAccess(req, res, sourceScheme)) throw new Error('没有权限读取引用来源价格方案：' + sourceScheme.id);
       const sourceData = buildSchemeData(req, res, sourceScheme, referenceStack.concat(String(scheme.id)), cache, fxRates);
       const sourceFieldKey = String(field.source_field_key || '').trim();
       const sourceField = sourceData.fields.find(item => item.field_key === sourceFieldKey);
+      // This helper may query the source field (or its scheme-level SRP config).
+      // Fetch it once here and reuse it for every SKU row below.
+      const sourceFieldMetadata = getFormulaFieldDefinition(field.source_scheme_id, sourceFieldKey);
+      referenceMetadataByField.set(field.field_key, { sourceScheme, sourceField: sourceFieldMetadata });
       if (!sourceField) { referenceValuesByField.set(field.field_key, new Map()); return; }
       const sourceValueType = sourceField.reference_value_type || sourceField.field_type;
       field.reference_value_type = sourceValueType;
@@ -1699,8 +1711,9 @@ function registerPriceSystemRoutes(app, deps) {
           const sourceValues = referenceValuesByField.get(field.field_key);
           const raw = sourceValues && sourceValues.has(String(sku.sku_code || '').trim()) ? sourceValues.get(String(sku.sku_code || '').trim()) : null;
           resolved[key] = raw == null || !Number.isFinite(Number(raw)) ? null : Number(raw);
-          const sourceScheme = getSchemeOrNull(field.source_scheme_id);
-          const sourceField = getFormulaFieldDefinition(field.source_scheme_id, field.source_field_key);
+          const referenceMetadata = referenceMetadataByField.get(field.field_key) || {};
+          const sourceScheme = referenceMetadata.sourceScheme || null;
+          const sourceField = referenceMetadata.sourceField || null;
           calculationDetails[key] = {
             kind: 'reference',
             field_name: field.field_name || key,
