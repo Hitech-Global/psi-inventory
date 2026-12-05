@@ -2724,6 +2724,190 @@ function createShopeeAnalyticsRouter({
     }
   });
 
+  /**
+   * 订单的概览。
+   *
+   * ★ 金额**按币种分开** ——
+   *   几家店的货币不同，加在一起的那个数什么都不是。
+   * ★ 「有多少笔有金额」也报出来 ——
+   *   平台只在明确要求时才给金额，
+   *   所以「金额 0」有两种可能：
+   *   没有订单，或者有订单但没拿到金额。
+   *   这两个不能混成一句话。
+   */
+  router.get('/orders/summary', async (req, res, next) => {
+    try {
+      const startDate = isoDate(req.query.start_date, 'start_date');
+      const endDate = isoDate(req.query.end_date, 'end_date');
+      if (startDate > endDate) throw new Error('start_date must be <= end_date');
+
+      const shops = await queryRepository.listShops({ activeOnly: false });
+      const wanted = String(req.query.shop_ids || '').trim();
+      let targets;
+      if (wanted) {
+        const ids = wanted.split(',').map(value => Number(value.trim())).filter(Boolean);
+        targets = shops.filter(row => ids.includes(row.shopId));
+        if (targets.length !== ids.length) {
+          res.status(404).json({ error: 'SHOP_NOT_CONFIGURED', message: '有店铺未配置' });
+          return;
+        }
+      } else if (req.query.shop_id) {
+        const shopId = positiveInt(req.query.shop_id, 'shop_id');
+        targets = shops.filter(row => row.shopId === shopId);
+        if (!targets.length) {
+          res.status(404).json({ error: 'SHOP_NOT_CONFIGURED', message: `Shop ${shopId} is not configured` });
+          return;
+        }
+      } else {
+        const country = String(req.query.country || '');
+        const brand = String(req.query.brand || '');
+        targets = shops.filter(row =>
+          (!country || row.countryCode === country)
+          && (!brand || row.brandCode === brand));
+      }
+      if (!targets.length) {
+        res.status(404).json({ error: 'NO_SHOP_MATCHES', message: '没有符合筛选条件的店铺' });
+        return;
+      }
+      for (const target of targets) assertShopAccess(req, target.shopId);
+
+      const timezone = targets[0].timezone || 'UTC';
+      const rows = await queryRepository.getOrderSummary({
+        shopIds: targets.map(row => row.shopId), startDate, endDate, timezone,
+      });
+
+      // 合计
+      let orders = 0, cancelled = 0, withAmount = 0;
+      const byStatus = new Map();
+      const byCurrency = new Map();
+      const byDay = new Map();
+      for (const row of rows) {
+        const count = Number(row.orders) || 0;
+        const amount = Number(row.amount) || 0;
+        orders += count;
+        if (row.order_status === 'CANCELLED') cancelled += count;
+        withAmount += Number(row.with_amount) || 0;
+
+        const status = byStatus.get(row.order_status) || { status: row.order_status, orders: 0, amount: 0 };
+        status.orders += count;
+        status.amount += amount;
+        byStatus.set(row.order_status, status);
+
+        const currency = byCurrency.get(row.currency) || { currency: row.currency, amount: 0, orders: 0, paidOrders: 0 };
+        currency.orders += count;
+        currency.amount += amount;
+        if (row.order_status !== 'CANCELLED') currency.paidOrders += count;
+        byCurrency.set(row.currency, currency);
+
+        const day = byDay.get(row.event_date) || { date: row.event_date, orders: 0, paidOrders: 0, cancelledOrders: 0, gmv: 0 };
+        day.orders += count;
+        if (row.order_status === 'CANCELLED') day.cancelledOrders += count;
+        else day.paidOrders += count;
+        day.gmv += amount;
+        byDay.set(row.event_date, day);
+      }
+
+      const paidOrders = orders - cancelled;
+      res.json({
+        shops: targets.map(row => ({
+          shopId: row.shopId, displayName: row.displayName,
+          countryCode: row.countryCode, brandCode: row.brandCode, timezone: row.timezone,
+        })),
+        timezone,
+        startDate,
+        endDate,
+        summary: {
+          orders,
+          paidOrders,
+          cancelledOrders: cancelled,
+          cancelRate: orders ? Number(((cancelled / orders) * 100).toFixed(2)) : 0,
+          // ★ 有多少笔真的拿到了金额 ——
+          //   没有金额的那些不参与金额的合计。
+          ordersWithAmount: withAmount,
+          ordersWithoutAmount: orders - withAmount,
+        },
+        // ★ 金额按币种分开 —— 加起来没有意义。
+        byCurrency: [...byCurrency.values()].map(row => ({
+          currency: row.currency,
+          amount: row.amount,
+          orders: row.orders,
+          paidOrders: row.paidOrders,
+          averageOrderValue: row.paidOrders ? Number((row.amount / row.paidOrders).toFixed(2)) : 0,
+        })),
+        byStatus: [...byStatus.values()].sort((a, b) => b.orders - a.orders),
+        byDay: [...byDay.values()].sort((a, b) => String(a.date).localeCompare(String(b.date))),
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  /** 一行一笔订单。 */
+  router.get('/orders/list', async (req, res, next) => {
+    try {
+      const startDate = isoDate(req.query.start_date, 'start_date');
+      const endDate = isoDate(req.query.end_date, 'end_date');
+      if (startDate > endDate) throw new Error('start_date must be <= end_date');
+
+      const shops = await queryRepository.listShops({ activeOnly: false });
+      const wanted = String(req.query.shop_ids || '').trim();
+      let targets;
+      if (wanted) {
+        const ids = wanted.split(',').map(value => Number(value.trim())).filter(Boolean);
+        targets = shops.filter(row => ids.includes(row.shopId));
+      } else if (req.query.shop_id) {
+        const shopId = positiveInt(req.query.shop_id, 'shop_id');
+        targets = shops.filter(row => row.shopId === shopId);
+      } else {
+        const country = String(req.query.country || '');
+        const brand = String(req.query.brand || '');
+        targets = shops.filter(row =>
+          (!country || row.countryCode === country)
+          && (!brand || row.brandCode === brand));
+      }
+      if (!targets.length) {
+        res.status(404).json({ error: 'NO_SHOP_MATCHES', message: '没有符合筛选条件的店铺' });
+        return;
+      }
+      for (const target of targets) assertShopAccess(req, target.shopId);
+
+      const pageSize = Math.min(200, Math.max(1, Number(req.query.page_size) || 50));
+      const page = Math.max(1, Number(req.query.page) || 1);
+      const status = String(req.query.status || '').trim().toUpperCase() || null;
+
+      const result = await queryRepository.listOrders({
+        shopIds: targets.map(row => row.shopId), startDate, endDate,
+        timezone: targets[0].timezone || 'UTC',
+        status,
+        limit: pageSize,
+        offset: (page - 1) * pageSize,
+      });
+      const names = new Map(targets.map(row => [row.shopId, row.displayName]));
+      res.json({
+        shops: targets.map(row => ({
+          shopId: row.shopId, displayName: row.displayName,
+          countryCode: row.countryCode, brandCode: row.brandCode, timezone: row.timezone,
+        })),
+        startDate, endDate, status, page, pageSize,
+        total: result.total,
+        rows: result.rows.map(row => ({
+          shopId: row.shop_id,
+          shopName: names.get(row.shop_id) || row.shop_id,
+          orderSn: row.order_sn,
+          orderStatus: row.order_status,
+          currency: row.currency,
+          totalAmount: row.total_amount === null ? null : Number(row.total_amount),
+          createdAt: row.created_at,
+          updatedAt: row.updated_at,
+          itemCount: row.item_count,
+          skuCount: row.skus,
+        })),
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   router.get('/funnel', async (req, res, next) => {
     try {
       const startDate = isoDate(req.query.start_date, 'start_date');

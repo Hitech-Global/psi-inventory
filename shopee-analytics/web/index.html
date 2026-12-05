@@ -27,6 +27,7 @@
           <button class="side-item" data-view="store" type="button">店铺诊断</button>
           <button class="side-item" data-view="ads" type="button">广告诊断</button>
           <button class="side-item" data-view="funnel" type="button">流量漏斗</button>
+          <button class="side-item" data-view="orders" type="button">订单</button>
           <button class="side-item" data-view="erp" type="button">ERP 数据</button>
       <button class="side-item" data-view="health" type="button">店铺健康</button>
       <button class="side-item" data-view="content" type="button">视频与直播</button>
@@ -481,6 +482,86 @@
             <thead id="contentSessionHead"></thead>
             <tbody id="contentSessionBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
           </table>
+        </div>
+      </section>
+    </section>
+
+    <section id="view-orders" class="view-section hidden">
+      <div class="panel-head">
+        <div>
+          <h2>订单</h2>
+          <p>平台上给到的订单 —— 多少单、多少钱、取消了多少，按天和按状态分开看。</p>
+        </div>
+      </div>
+
+      <div id="ordersNotice" class="data-sync-notice hidden" role="status"></div>
+      <section id="ordersSummary" class="kpi-grid health-summary hidden"></section>
+
+      <section class="panel">
+        <div class="apps-head">
+          <h3>按状态</h3>
+          <p>点一个状态，下面���订单明细就只看它。</p>
+        </div>
+        <div class="apps-table-wrap">
+          <table class="apps-table">
+            <thead>
+              <tr>
+                <th scope="col">状态</th>
+                <th scope="col">订单数</th>
+                <th scope="col">金额</th>
+                <th scope="col">占比</th>
+              </tr>
+            </thead>
+            <tbody id="ordersStatusTable"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="apps-head">
+          <h3>按天</h3>
+          <p>取消掉的订单不算营业额，所以金额那一列只算没取消的。</p>
+        </div>
+        <div class="apps-table-wrap">
+          <table class="apps-table">
+            <thead>
+              <tr>
+                <th scope="col">日期</th>
+                <th scope="col">订单数</th>
+                <th scope="col">已付款</th>
+                <th scope="col">已取消</th>
+                <th scope="col">金额</th>
+                <th scope="col">量</th>
+              </tr>
+            </thead>
+            <tbody id="ordersDayTable"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="apps-head">
+          <h3>订单明细</h3>
+          <p id="ordersListInfo">等待加载数据。</p>
+        </div>
+        <div class="apps-table-wrap">
+          <table class="apps-table">
+            <thead>
+              <tr>
+                <th scope="col">订单号</th>
+                <th scope="col">店铺</th>
+                <th scope="col">状态</th>
+                <th scope="col">下单时间</th>
+                <th scope="col">金额</th>
+                <th scope="col">商品数</th>
+              </tr>
+            </thead>
+            <tbody id="ordersListTable"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+          </table>
+        </div>
+        <div class="panel-actions">
+          <button id="ordersPrevPage" class="ghost" type="button">上一页</button>
+          <button id="ordersNextPage" class="ghost" type="button">下一页</button>
         </div>
       </section>
     </section>
@@ -1018,6 +1099,7 @@
   <script src="/funnel-ui-v1.js" defer></script>
   <script src="/shop-health-ui-v1.js" defer></script>
   <script src="/shop-content-ui-v1.js" defer></script>
+  <script src="/shop-orders-ui-v1.js" defer></script>
   <script src="/shop-connections-ui-v1.js" defer></script>
   <script src="/platform-connections-ui-v1.js" defer></script>
   <script src="/tiktok-ui-v1.js" defer></script>

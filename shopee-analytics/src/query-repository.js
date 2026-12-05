@@ -619,6 +619,93 @@ class ShopeeQueryRepository {
    * figures for one: what can be added is added, and what is a rate is
    * worked out from the totals rather than added.
    */
+  /**
+   * 订单的概览：多少单、多少钱、取消了多少、按天怎么走。
+   *
+   * ★ 金额**按币种分开** ——
+   *   几家店的货币不同，把它们加在一起得到的那个数
+   *   什么都不是。
+   * ★ 已付款与已取消分开算 ——
+   *   取消率是其中一个除以总数，
+   *   而金额呢？取消掉的那些不该算进营业额。
+   * ★ 「有多少笔有金额」也报出来 ——
+   *   平台只在明确要求时才给金额，
+   *   而以前没有要求，于是每一笔的金额都是空的。
+   *   读者看见「金额 0」时，
+   *   得知道这是「没有金额」而不是「没有订单」。
+   */
+  async getOrderSummary({ shopIds, startDate, endDate, timezone }) {
+    const shops = (Array.isArray(shopIds) ? shopIds : [shopIds]).filter(Boolean).map(Number);
+    if (!shops.length) throw new Error('至少要有一个店铺');
+    const result = await this.pool.query(
+      `SELECT
+         (to_timestamp(create_time) AT TIME ZONE $4)::date AS event_date,
+         order_status,
+         currency,
+         COUNT(*)::int AS orders,
+         COUNT(*) FILTER (WHERE total_amount IS NOT NULL)::int AS with_amount,
+         COALESCE(SUM(total_amount), 0) AS amount
+       FROM shopee_orders
+       WHERE shop_id = ANY($1::bigint[])
+         AND (to_timestamp(create_time) AT TIME ZONE $4)::date BETWEEN $2 AND $3
+       GROUP BY 1, 2, 3
+       ORDER BY 1`,
+      [shops, startDate, endDate, timezone || 'UTC'],
+    );
+    return result.rows;
+  }
+
+  /**
+   * 订单明细。
+   *
+   * ★ 一行一笔订单，带它自己的货币 ——
+   *   不同店的货币不同，
+   *   所以「金额」那一列不能在没有货币的情况下相加。
+   */
+  async listOrders({
+    shopIds, startDate, endDate, timezone,
+    status = null, limit = 50, offset = 0,
+  }) {
+    const shops = (Array.isArray(shopIds) ? shopIds : [shopIds]).filter(Boolean).map(Number);
+    if (!shops.length) throw new Error('至少要有一个店铺');
+    const params = [shops, startDate, endDate, timezone || 'UTC'];
+    let statusClause = '';
+    if (status) {
+      params.push(status);
+      statusClause = ` AND order_status = $${params.length}`;
+    }
+    params.push(limit, offset);
+    const limitPos = params.length - 1;
+    const offsetPos = params.length;
+
+    const rows = await this.pool.query(
+      `SELECT o.shop_id, o.order_sn, o.order_status, o.currency, o.total_amount,
+              to_timestamp(o.create_time) AT TIME ZONE $4 AS created_at,
+              to_timestamp(o.update_time) AT TIME ZONE $4 AS updated_at,
+              (SELECT COUNT(*)::int FROM shopee_order_items i
+                WHERE i.shop_id=o.shop_id AND i.order_sn=o.order_sn) AS item_count,
+              (SELECT COUNT(*)::int FROM shopee_order_items i
+                WHERE i.shop_id=o.shop_id AND i.order_sn=o.order_sn
+                  AND i.model_sku <> '' AND i.model_sku IS NOT NULL) AS skus
+         FROM shopee_orders o
+        WHERE o.shop_id = ANY($1::bigint[])
+          AND (to_timestamp(o.create_time) AT TIME ZONE $4)::date BETWEEN $2 AND $3
+          ${statusClause}
+        ORDER BY o.create_time DESC
+        LIMIT $${limitPos} OFFSET $${offsetPos}`,
+      params,
+    );
+    const total = await this.pool.query(
+      `SELECT COUNT(*)::int AS n
+         FROM shopee_orders o
+        WHERE o.shop_id = ANY($1::bigint[])
+          AND (to_timestamp(o.create_time) AT TIME ZONE $4)::date BETWEEN $2 AND $3
+          ${statusClause}`,
+      params.slice(0, status ? params.length - 2 : params.length - 2),
+    );
+    return { rows: rows.rows, total: Number((total.rows[0] || {}).n) || 0 };
+  }
+
   async getShopFunnelDaily({ shopIds, startDate, endDate, timezone, orderStatus = 'PAID' }) {
     const shops = (Array.isArray(shopIds) ? shopIds : [shopIds]).filter(Boolean).map(Number);
     if (!shops.length) throw new Error('至少要有一个店铺');

@@ -883,6 +883,32 @@ async function loadFunnel() {
 /**
  * The videos and the livestreams of the shops.
  */
+/**
+ * 订单。
+ *
+ * ★ 概览与明细分开问 ——
+ *   明细有自己的筛选（按状态）和翻页，
+ *   而概览每次都要重算。
+ * ★ 没选店时读筛选出来的那些店 ——
+ *   跟漏斗一样：读者留下空店就是想问这些店。
+ */
+async function loadOrders() {
+  const shop = selectedShop();
+  const filters = currentFilters();
+  const params = new URLSearchParams({
+    start_date: filters.startDate,
+    end_date: filters.endDate,
+  });
+  if (shop) params.set('shop_id', String(shop.shopId));
+  else {
+    if (filters.country) params.set('country', filters.country);
+    if (filters.brand) params.set('brand', filters.brand);
+  }
+  const data = await json(`/api/shopee-analytics/orders/summary?${params}`);
+  window.ShopeeOrders?.render(data);
+  await window.ShopeeOrders?.loadList();
+}
+
 async function loadShopContent() {
   const filters = currentFilters();
   const params = new URLSearchParams();
@@ -2441,6 +2467,9 @@ async function loadCurrentView({ manageButton = true } = {}) {
     }
     else if (state.view === 'funnel' && selectedShop()) {
       await loadFunnel();
+    }
+    else if (state.view === 'orders') {
+      await loadOrders();
     }
     else if (state.view === 'health') {
       await loadShopHealth();

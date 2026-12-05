@@ -1387,3 +1387,19 @@ tbody td{font-weight:400}
 .ghost.subtle{height:26px;padding:0 9px;font-size:11.5px;font-weight:500;
   border-color:var(--line);color:var(--ink-2);border-radius:6px}
 .ghost.subtle:hover{background:var(--surface-sunk);border-color:#d0d0d5;color:var(--ink)}
+
+
+/* ── 订单页 ──────────────────────────────────────────
+   ★ 三样东西：状态可以点（点了下面就只看它）、
+     每天的量用一条小条表示、
+     订单号用等宽字体（等宽才看得出哪几位不一样）。 */
+.orders-status-filter{
+  border:0;background:transparent;padding:0;cursor:pointer;
+  color:var(--accent);font:inherit;font-size:12.5px;text-align:left;
+}
+.orders-status-filter:hover{text-decoration:underline}
+.orders-day-bar{min-width:90px}
+.orders-day-bar span{
+  display:block;height:6px;border-radius:3px;background:var(--accent);opacity:.7;
+}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px}
