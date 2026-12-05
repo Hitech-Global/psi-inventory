@@ -815,7 +815,8 @@ function psCalculationPopoverHtml(detail, field, row, kind) {
  const title = d.field_name || field && field.field_name || field && field.field_key || psCalcText('title');
  const currencyCode = d.currency || field && field.unit || state.scheme && state.scheme.currency || '';
  const resultValue = d.result != null ? d.result : row && row.values && field ? row.values[field.field_key] : null;
- const resultText = resultValue == null ? '—' : (currencyCode ? esc(currencyCode)+' ' : '') + psCalcNumber(resultValue, field && field.decimal_places);
+ const isPercentResult = !!(field && (field.field_type === 'percent' || field.display_format === 'percent' || String(field.unit || '').trim() === '%'));
+ const resultText = resultValue == null ? '—' : (isPercentResult ? psCalcNumber(resultValue, field && field.decimal_places)+'%' : (currencyCode ? esc(currencyCode)+' ' : '') + psCalcNumber(resultValue, field && field.decimal_places));
  let body = '';
  if (actualKind === 'formula') {
   const inputs = Array.isArray(d.inputs) ? d.inputs : [];
