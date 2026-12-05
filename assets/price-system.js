@@ -1,23 +1,912 @@
- '#ps-root .ps-calc-hover{cursor:help}#ps-root .ps-calc-hover:hover{background:rgba(0,113,227,.055)}#ps-root .ps-calc-hover:focus-within{outline:2px solid rgba(0,113,227,.25);outline-offset:-2px}',
- '#ps-calculation-popover{position:fixed;z-index:10070;display:block;box-sizing:border-box;width:min(350px,calc(100vw - 24px));max-height:calc(100vh - 24px);padding:0;background:rgba(255,255,255,.96);-webkit-backdrop-filter:blur(22px) saturate(180%);backdrop-filter:blur(22px) saturate(180%);border:1px solid rgba(255,255,255,.92);border-radius:16px;box-shadow:0 16px 46px rgba(15,23,42,.18),0 2px 8px rgba(15,23,42,.06);color:#1d1d1f;font-size:12px;line-height:1.45;opacity:0;visibility:hidden;transform:translateY(4px);transition:opacity .13s ease,transform .13s ease,visibility .13s ease;pointer-events:none}',
- '#ps-calculation-popover.visible{opacity:1;visibility:visible;transform:translateY(0)}#ps-calculation-popover::before{content:"";position:absolute;top:-6px;left:var(--ps-calc-arrow-x,50%);width:11px;height:11px;transform:translateX(-50%) rotate(45deg);background:#fff;border-top:1px solid rgba(255,255,255,.95);border-left:1px solid rgba(255,255,255,.95)}#ps-calculation-popover.is-above::before{top:auto;bottom:-6px;transform:translateX(-50%) rotate(225deg)}',
- '#ps-calculation-popover .ps-calc-popover-scroll{max-height:calc(100vh - 54px);overflow:auto;padding:15px 16px 14px;box-sizing:border-box}',
- '#ps-calculation-popover .ps-calc-popover-head{display:flex;align-items:center;gap:9px;padding:0 0 11px;margin-bottom:11px;border-bottom:1px solid #eceef2}',
- '#ps-calculation-popover .ps-calc-icon{width:30px;height:30px;border-radius:9px;background:#e8f6ed;color:#16834b;display:flex;align-items:center;justify-content:center;font-weight:750;font-size:12px}',
- '#ps-calculation-popover .ps-calc-head-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:2px}#ps-calculation-popover .ps-calc-head-copy strong{font-size:14px;font-weight:700}#ps-calculation-popover .ps-calc-head-copy span{font-size:11px;color:#858d98}',
- '#ps-calculation-popover .ps-calc-badge{flex:none;border-radius:20px;padding:4px 8px;background:#eaf7ef;color:#16834b;font-size:10px;font-weight:650}',
- '#ps-calculation-popover .ps-calc-section{margin:10px 0 0}#ps-calculation-popover .ps-calc-label{font-size:11px;font-weight:700;color:#626b78;margin-bottom:6px}',
- '#ps-calculation-popover .ps-calc-formula,#ps-calculation-popover .ps-calc-process{padding:10px 11px;border-radius:9px;background:#f4f6fa;color:#263448;font-size:12px;font-weight:650;overflow-wrap:anywhere}',
- '#ps-calculation-popover .ps-calc-inputs{border:1px solid #edf0f4;border-radius:9px;padding:4px 10px}',
- '#ps-calculation-popover .ps-calc-input-row{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid #f0f1f4}',
- '#ps-calculation-popover .ps-calc-input-row:last-child{border-bottom:0}#ps-calculation-popover .ps-calc-input-row span{color:#7b8491;min-width:0}#ps-calculation-popover .ps-calc-input-row strong{color:#242a33;text-align:right;overflow-wrap:anywhere}',
- '#ps-calculation-popover .ps-calc-nested{margin:0 0 5px;padding:4px 7px;background:#f8f9fb;border-radius:6px;color:#89919c;font-size:10px}',
- '#ps-calculation-popover .ps-calc-result{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:13px;padding:10px 11px;border-radius:10px;background:#e8f6ed;color:#176b3b}',
- '#ps-calculation-popover .ps-calc-result strong{font-size:16px;font-weight:750;text-align:right;overflow-wrap:anywhere}',
- '#ps-calculation-popover .ps-calc-manual{padding:10px;border-radius:9px;background:#f5f6f8;color:#687384}',
- '#ps-calculation-popover .ps-calc-error{margin-top:9px;padding:8px 10px;border-radius:8px;background:#fff4e5;color:#a15c00;font-size:11px}',
- '#ps-calculation-popover .ps-calc-foot{margin-top:8px;color:#8b929d;font-size:10px}',
- '@media(max-width:480px){#ps-calculation-popover{width:min(330px,calc(100vw - 16px))}#ps-calculation-popover .ps-calc-popover-scroll{padding:13px}}',
+(function () {
+'use strict';
+const TXT={
+zh:{title:'价格体系',subtitle:'按国家、品牌和销售渠道维护独立价格方案',scheme:'价格方案',newScheme:'新增价格方案',blankScheme:'新建空白方案',copyScheme:'复制已有方案',copySource:'选择要复制的方案',copySourcePlaceholder:'请选择已有价格方案',copySchemeHelp:'复制费用字段、类目适用范围、字段顺序、冻结列和 SRP 公式设置；同国家、品牌复制时保留跨渠道引用。跨国家或品牌复制时，引用字段会转为可手动维护字段，SRP 引用会清空，需要在新方案重新配置；不复制 SKU 手工价格、费用值和 WAC 数据。',copyAndCreate:'复制并新建',copySchemeEmpty:'暂无可复制的价格方案',copySourceRequired:'请选择要复制的价格方案',copySchemeCreated:'价格方案复制成功',copySchemeReferenceWarning:'{count} 个跨渠道引用字段已转为手动维护字段，请在新方案重新配置。',copySchemeSrpReferenceWarning:'来源方案的 SRP 引用已清空，请在新方案重新配置 SRP。',copyFieldsReferenceWarning:'{count} 个引用字段已转为手动维护字段，请在目标方案重新配置。',copyFieldsSrpReferenceWarning:'来源 SRP 引用未复制，请在目标方案重新配置 SRP。',fields:'费用字段设置',fieldOrderTitle:'字段顺序',fieldOrderHint:'按住左侧手柄拖动，调整字段在价格表中的列顺序。',fieldVisibilityCount:'显示 {visible} / {total} 列',systemColumns:'系统字段',feeFields:'费用字段',systemColumnsHint:'系统自动生成或同步的指标列，可单独隐藏，不影响底层数据。',showAllFields:'全部显示',hideField:'隐藏字段',showField:'显示字段',fieldVisibilityHint:'系统指标和费用字段都可以单独隐藏；自定义费用字段支持拖动排序。隐藏只影响当前方案的列表和 Excel 导出，不影响公式计算。',copyFields:'从其他方案复制',copyFieldsTitle:'从其他方案复制字段',copyFieldsSource:'来源价格方案',copyFieldsSourcePlaceholder:'请选择来源方案',copyFieldsLoading:'正在读取来源字段…',copyFieldsEmpty:'该方案暂无可复制字段',copyFieldsNoOtherSchemes:'没有其他可用价格方案',copyFieldsHint:'选择要复制的字段。公式依赖的费用字段会自动一并复制；公式引用 SRP 时使用目标方案自己的 SRP，不会覆盖目标方案的 SRP 设置。目标方案已有同编码字段会跳过，不会覆盖。SKU 手动费用值和来源方案的 WAC 数值不会复制；自动同步字段会按目标方案重新同步系统数据，显示/隐藏状态会沿用来源方案。同国家、品牌复制时保留引用；跨国家或品牌复制时，引用字段转为可手动维护字段，SRP 引用不会带入，需在目标方案重新配置。',copyFieldsSelectAll:'全选',copyFieldsDeselectAll:'取消全选',copyFieldsSelected:'已选择 {count} 个字段',copyFieldsAlreadyExists:'目标方案已有',copyFieldsConfirm:'确认复制',copyFieldsResult:'复制完成：新增 {count} 个字段',copyFieldsAutoIncluded:'自动补齐依赖字段 {count} 个',copyFieldsSkipped:'跳过 {count} 个已存在或不兼容字段',copyFieldsSkippedNames:'跳过字段：{names}',freezeTo:'冻结至',freezeNone:'不冻结',freezeSaved:'冻结列设置已保存',freezeHint:'冻结所选字段及其左侧所有列。',fieldEditorHint:'设置字段名称、类型及适用范围。保存后将应用于当前价格方案。',basicInfo:'基础信息',scopeInfo:'适用范围',calculationInfo:'计算设置',systemField:'系统字段',savingOrder:'正在保存顺序…',orderSaved:'字段顺序已保存',fieldCount:'个字段',formula:'SRP 计算公式',history:'历史版本',viewChanges:'查看修改',changeDetails:'变更详情',changeSummary:'变更汇总',settingsChanges:'设置变更',skuDataChanges:'SKU 数据变更',changeType:'变更类型',changeTarget:'对象',beforeValue:'修改前',afterValue:'修改后',noChanges:'该版本未检测到实际数据变化。',initialVersion:'初始版本（无前一版本）',compareWith:'对比版本',previousPage:'上一页',nextPage:'下一页',page:'页',totalItems:'共 {count} 项',fieldAdded:'新增字段',fieldRemoved:'删除字段',fieldUpdated:'修改字段',fieldChanges:'字段变更',schemeUpdated:'方案设置',status:'状态',manualValue:'手动费用',srpValue:'SRP',landingCost:'Landing Cost',added:'新增',removed:'删除',updated:'修改',import:'导入 Excel',export:'导出 Excel',save:'保存修改',saved:'保存成功',loading:'正在加载价格数据…',emptyTitle:'还没有价格方案',emptyHint:'先建立国家、品牌和销售渠道对应的价格方案，再维护 SKU 价格。',country:'国家',brand:'品牌',platform:'销售渠道',shop:'店铺',currency:'价格币种',category:'类目',sku:'SKU 编码',stock:'库存数量',forecastAvg:'{days}天月均销量',salesPeriod:'销量',salesContribution:'销量变化贡献占比',salesPeriodDialog:'选择销量统计日期',salesPeriodStart:'开始日期',salesPeriodEnd:'结束日期',salesPeriodEmpty:'未选择',salesPeriodStartPlaceholder:'选择开始日期',salesPeriodEndPlaceholder:'选择结束日期',salesPeriodClear:'清空日期',salesPeriodDone:'完成',salesPeriodNew:'新增',availableTurnover:'当前可用周转',projectedWac:'预估 WAC',projectedWacCardTitle:'预估 WAC 详情',projectedWacSectionCurrent:'当前状态',projectedWacSectionArrival:'到货预测',projectedWacSectionResult:'结果',projectedWacBatchLabel:'批次',projectedWacArrivalDateLabel:'到货日',projectedWacNoBatchDetails:'暂无可展示的到货批次',projectedWacCostSourceLabel:'成本字段',projectedWacUnavailable:'暂不可估',projectedWacNoBatch:'没有可用的在途批次及预计到货日期',projectedWacMissingForecast:'缺少订单预测总预测',projectedWacMissingCost:'未找到新货 Landing Cost 计算字段',projectedWacMissingCurrentWac:'现有库存缺少已确认 WAC',projectedWacCurrencyMismatch:'新货 Landing Cost 与当前 WAC 币种不一致',projectedWacCostNotApplicable:'新货 Landing Cost 字段不适用于该 SKU 类目',projectedWacCostFormulaError:'新货 Landing Cost 公式计算失败',projectedWacCostError:'新货 Landing Cost 无法读取或计算',projectedWacBatchCount:'{count} 批在途',projectedWacForecastLabel:'订单预测总月均',projectedWacHistoryLabel:'90 天日销量分布',projectedWacDemandLabel:'到货前预测销量',projectedWacRemainingLabel:'到货前剩余库存',projectedWacIncomingLabel:'本批到货数量',projectedWacAfterLabel:'本批到货后 WAC',projectedWacCurrentStockLabel:'当前库存',projectedWacCurrentCostLabel:'当前 WAC',projectedWacIncomingCostLabel:'新货 Landing Cost',projectedWacFinalLabel:'全部批次到货后预估 WAC',projectedWacFinalStockLabel:'全部批次到货后预计库存',projectedWacUnmetLabel:'断货期间未满足预测销量',projectedWacIncompleteBatch:'在途批次缺少预计到货日期或可确认数量',projectedWacUnestimatedLabel:'未纳入批次（缺少预计到货日期或数量）',daysSinceInbound:'距上次入库 {days} 天',daysSinceInboundUnknown:'距上次入库 未知',daysSinceInboundHeader:'距上次入库天数',sortHint:'点击排序：降序 / 升序 / 默认',srp:'SRP',noData:'当前品牌暂无 SKU 主数据',noFields:'尚未设置费用字段，可先添加需要维护的价格项目。',add:'新增',edit:'编辑',delete:'删除',cancel:'取消',confirm:'确认',close:'关闭',fieldName:'字段名称',fieldKey:'字段编码',fieldType:'字段类型',unit:'显示单位',displayFormat:'单元格格式',decimalPlaces:'小数位数',formatAuto:'自动',formatAmount:'金额',formatNumber:'数字',formatPercent:'百分比',amount:'金额',percent:'百分比',number:'数值',calc:'公式计算',reference:'引用其他方案字段',referenceType:'引用字段',referenceSourceScheme:'来源方案',referenceSourceField:'引用字段',referenceHelp:'系统按相同 SKU 自动匹配来源方案的对应字段；当前方案重新加载时自动读取最新值。引用保留来源币种，不自动换汇。',referencePreview:'引用预览',referenceLoading:'正在加载来源字段…',referenceNoFields:'来源方案没有可引用字段。',referenceNoSchemes:'当前国家和品牌下没有其他销售渠道方案。',switchChannel:'切换销售渠道',addChannel:'新增销售渠道方案',syncWacField:'\u81ea\u52a8\u540c\u6b65 WAC',syncWacFieldHelp:'\u5f00\u542f\u540e\uff0c\u7cfb\u7edf\u6309 SKU\u3001\u56fd\u5bb6\u548c\u54c1\u724c\u81ea\u52a8\u5339\u914d\u6700\u65b0\u6709\u6548\u4e14\u5df2\u786e\u8ba4\u7684 WAC\uff1b\u8be5\u5b57\u6bb5\u81ea\u52a8\u66f4\u65b0\uff0c\u4e0d\u9700\u8981\u624b\u52a8\u7ef4\u62a4\u3002',syncQuotationField:'自动同步报价',syncQuotationFieldHelp:'开启后，系统按品牌和 SKU 自动匹配报价管理中最新的报价；保留每个 SKU 的原始币种，不进行汇率换算，并按币种符号显示。',quoteSource:'报价自动同步',quoteCurrency:'报价币种',wacSource:'WAC\u81ea\u52a8\u540c\u6b65',allCategoriesHelp:'\u4e0d\u9009\u62e9\u5177\u4f53\u7c7b\u76ee\u65f6\uff0c\u9ed8\u8ba4\u5168\u90e8\u9002\u7528\u3002',selectAllCategories:'全选',percentSettings:'百分比设置',defaultPercent:'默认百分比',batchApplyPercent:'批量应用到已匹配 SKU',percentBatchHint:'批量应用后，将为当前适用范围内的 SKU 填入该百分比；之后仍可在价格列表中按 SKU 单独修改。',percentRequired:'请输入有效的非负百分比。',percentApplied:'百分比已批量应用到适用 SKU',noPercentSkus:'当前适用范围内没有可更新的 SKU。',formulaText:'计算公式',categoryFormulaRules:'按类目配置计算公式',addCategoryRule:'新增类目规则',previewCategoryFormula:'校验并预览',categoryFormulaEmpty:'当前品牌没有可配置的产品类目，请先维护 SKU 主数据类目。',categoryFormulaPreviewEmpty:'填写公式后点击校验并预览。',categoryFormulaPreviewOk:'公式校验通过',allCategories:'适用全部类目',categoryScope:'适用类目',formulaHelp:'支持 +、-、*、/、括号、百分号及 MIN()/MAX()/ROUND()；公式开头可选写 =。例如 ROUND(srp*0.97,0) 可将结果四舍五入为整数；ROUND(srp,2) 保留两位小数。百分比字段按 8 录入 8%，公式引用时系统自动换算为 0.08，无需手动 /100。',formulaFields:'可用字段',formulaRulesTitle:'公式规则',addFormulaRule:'新增公式',copyFormulaRule:'复制',formulaRuleLabel:'公式',formulaText:'计算公式',formulaApplyCategories:'适用类目',formulaApplyCategoriesHint:'选择该计算公式要应用的产品类目，可多选。',searchCategories:'搜索类目',clearCategories:'清空',selectedCount:'已选',selectedCategories:'已选类目',formulaAppliedToCategories:'该公式将应用于以上',chooseFormulaCategories:'请选择该公式的适用类目',formulaEnterHint:'填写公式后点击校验并预览。',formulaValidating:'正在校验并预览…',formulaValidPreview:'校验通过',formulaValidationFailed:'公式校验失败',formulaRequired:'请先填写计算公式。',formulaRuleIncomplete:'每条公式规则都需要填写公式并至少选择一个适用类目。',formulaCategoryDuplicate:'类目被多个公式规则重复选择，请调整适用类目。',formulaCategoryAssigned:'该类目已分配给其他公式规则。',noFormulaRules:'尚未添加公式规则，请点击「新增公式」。',noProductCategories:'暂无产品类目。',formulaBaseFields:'基础数据字段',formulaFeeFields:'其他费用字段',formulaPriceFields:'价格字段',formulaNoFeeFields:'当前没有其他费用字段',formulaOperators:'运算符',formulaFunctions:'函数',formulaPreviewHint:'输入公式后自动校验；预览使用当前价格方案首个 SKU 的实际数据。',formulaPreviewValid:'公式校验通过',formulaPreviewResult:'预览结果',formulaPreviewSample:'预览 SKU',formulaPreviewEmpty:'请输入公式，系统会自动校验并预览。',formulaPreviewNoSku:'当前没有 SKU 数据，按 0 值预览。',formulaPreviewError:'公式错误',formulaBuilderHint:'点击字段、函数或运算符即可插入公式。字段以不可拆分标签显示，点击标签上的 × 删除；红色标签表示当前方案不存在该字段，需要删除或替换。数字和运算符可直接编辑。',formulaMissingField:'当前价格方案不存在这些字段，请删除红色标签或使用当前方案中的字段替换。',systemLandingCost:'系统 Landing Cost',srpManualHint:'可直接在列表修改 SRP。手动填写会覆盖公式计算；清空后恢复公式值。',srpReferenceManualHint:'手动填写会覆盖引用值；清空后恢复来源字段的引用结果。',skuMasterPurchasePriceRmb:'SKU主数据采购价 RMB',skuMasterPurchasePriceUsd:'SKU主数据采购价 USD',standardPurchasePrice:'标准采购价',latestConfirmedWac:'最新确认 WAC',wacMissingStatus:'待补成本',quoteMissingStatus:'缺少报价',quoteMissingFieldStatus:'缺少 {field} 报价',referenceMissingStatus:'引用字段缺失',customsRate:'参考关税税率',inventoryQty:'库存数量',liveExchangeRate:'实时汇率',currentExchangeRate:'当前汇率',formulaFxNote:'公式包含“实时汇率”时，系统会从库存总表同步汇率，并在对应列表表头下显示币种对和汇率。',multipleFxRates:'多币种',formulaEmpty:'留空表示暂不计算 SRP。',version:'版本',restore:'恢复此版本',importHint:'Excel \u6a21\u677f\u5305\u542b SKU\u3001SRP \u548c\u624b\u52a8\u8d39\u7528\u5b57\u6bb5\uff1bWAC \u6765\u6e90\u5b57\u6bb5\u7531\u7cfb\u7edf\u81ea\u52a8\u66f4\u65b0\uff0c\u5e93\u5b58\u6570\u91cf\u81ea\u52a8\u540c\u6b65\u3002',importDone:'Excel 导入完成',exportDone:'Excel 已导出',unsaved:'有未保存的修改，确定切换方案吗？',discardChanges:'有未保存修改，继续操作会丢弃这些修改。是否继续？',schemeCreated:'价格方案创建成功',fieldSaved:'费用字段已保存',formulaSaved:'SRP 公式已保存',restored:'历史版本已恢复',noHistory:'暂无历史版本',stop:'停用方案',stopConfirm:'确定停用该价格方案？停用后不会出现在方案列表中。',actions:'操作',deleteScheme:'删除方案',deleteSchemeTitle:'删除价格方案',deleteSchemeConfirm:'确定要永久删除这个价格方案吗？',deleteSchemeWarning:'该方案关联的 SKU 价格、费用字段、WAC 成本关联及历史版本都会被删除；原始 WAC 历史记录不会受影响。此操作不可恢复。',schemeDeleted:'价格方案已删除',selectCountry:'请选择国家',selectBrand:'请选择品牌',enterPlatform:'请输入销售渠道名称',fieldKeyHint:'仅英文小写字母、数字和下划线，例如 platform_fee',saveFailed:'保存失败',skuRequired:'Excel 中找不到 SKU 编码列',missingCategories:'个 SKU 尚未在 SKU 主数据维护类目，按类目匹配费用时请先补齐类目',landingCost:'Landing Cost',selectWac:'\u9009\u62e9 WAC',wacHistory:'WAC \u5386\u53f2\u8bb0\u5f55',noWacHistory:'\u8be5 SKU \u6ca1\u6709\u53ef\u7528\u7684\u5df2\u786e\u8ba4 WAC \u5386\u53f2\u8bb0\u5f55',latest:'\u6700\u65b0',choose:'\u4f7f\u7528\u6b64 WAC',current:'\u5f53\u524d\u4f7f\u7528',clearLandingCost:'\u6e05\u9664 Landing Cost',warehouse:'\u4ed3\u5e93',ciNo:'CI \u7f16\u53f7',confirmedAt:'\u786e\u8ba4\u65f6\u95f4',inboundDate:'\u5165\u5e93\u65e5\u671f',manualSrp:'\u624b\u52a8\u5bfc\u5165',formulaSrp:'\u516c\u5f0f\u8ba1\u7b97',syncWac:'WAC \u6279\u91cf\u540c\u6b65',syncWacTitle:'Landing Cost \u6279\u91cf\u540c\u6b65',syncWacDesc:'\u6309\u5f53\u524d\u4ef7\u683c\u65b9\u6848\u7684\u56fd\u5bb6\u548c\u54c1\u724c\uff0c\u6309 SKU \u5339\u914d WAC \u5386\u53f2\u8bb0\u5f55\uff0c\u5e76\u4f7f\u7528\u6bcf\u4e2a SKU \u6700\u65b0\u7684\u6709\u6548 WAC\u3002\u672a\u5339\u914d\u7684 SKU \u4fdd\u7559\u539f\u503c\u3002',matched:'\u5339\u914d\u6210\u529f',unmatched:'\u672a\u5339\u914d',willUpdate:'\u5c06\u66f4\u65b0',unchanged:'\u65e0\u9700\u66f4\u65b0',unmatchedSamples:'\u672a\u5339\u914d SKU',noWacMatch:'\u6ca1\u6709\u627e\u5230\u53ef\u7528 WAC\uff0c\u4e0d\u4f1a\u4fee\u6539\u73b0\u6709 Landing Cost\u3002',syncWacDone:'WAC \u6279\u91cf\u540c\u6b65\u5b8c\u6210',downloadTemplate:'\u4e0b\u8f7d\u5bfc\u5165\u6a21\u677f',templateInstructions:'\u586b\u5199\u8bf4\u660e',templateSku:'SKU \u7f16\u7801\u7531\u7cfb\u7edf\u63d0\u4f9b\uff0c\u8bf7\u52ff\u4fee\u6539\u3002',templateSrp:'\u586b\u5199 SRP \u548c\u9002\u7528\u7c7b\u76ee\u7684\u8d39\u7528\u5b57\u6bb5\uff1b\u7559\u7a7a\u8868\u793a\u4e0d\u4fee\u6539\u3002',templateLanding:'Landing Cost \u4e0d\u901a\u8fc7 Excel \u5bfc\u5165\uff1b\u52fe\u9009\u4e86 WAC \u81ea\u52a8\u540c\u6b65\u7684\u5b57\u6bb5\u7531\u7cfb\u7edf\u66f4\u65b0\u3002',templateStock:'\u7c7b\u76ee\u4ec5\u4f9b\u53c2\u8003\uff1b\u5e93\u5b58\u81ea\u52a8\u540c\u6b65\uff0c\u4e0d\u9700\u8981\u586b\u5199\u3002'},
+en:{title:'Price System',subtitle:'Maintain separate pricing schemes by country, brand and sales channel',scheme:'Pricing Scheme',newScheme:'New Scheme',blankScheme:'Create Blank Scheme',copyScheme:'Copy Existing Scheme',copySource:'Choose a scheme to copy',copySourcePlaceholder:'Select an existing pricing scheme',copySchemeHelp:'Copies fee fields, category scopes, field order, frozen-column settings and SRP formulas. Cross-channel references are kept only when country and brand match; otherwise reference fields become editable manual fields and an SRP reference is cleared for reconfiguration. SKU-specific prices, fee values and WAC data are not copied.',copyAndCreate:'Copy & Create',copySchemeEmpty:'No pricing schemes available to copy',copySourceRequired:'Select a pricing scheme to copy',copySchemeCreated:'Pricing scheme copied',copySchemeReferenceWarning:'{count} cross-channel reference fields were converted to editable manual fields. Reconfigure them in the new scheme.',copySchemeSrpReferenceWarning:'The source SRP reference was cleared. Configure SRP again in the new scheme.',copyFieldsReferenceWarning:'{count} reference fields were converted to editable manual fields. Reconfigure them in the target scheme.',copyFieldsSrpReferenceWarning:'The source SRP reference was not copied. Configure SRP again in the target scheme.',fields:'Fee Fields',fieldOrderTitle:'Field Order',fieldOrderHint:'Drag the handle on the left to change the column order in the price table.',fieldVisibilityCount:'Showing {visible} / {total} columns',systemColumns:'System Columns',feeFields:'Fee Fields',systemColumnsHint:'System-generated or synced metrics. Hiding them does not affect the underlying data.',showAllFields:'Show all',hideField:'Hide field',showField:'Show field',fieldVisibilityHint:'System metrics and fee fields can be hidden individually. Custom fee fields can be reordered by dragging. Hiding affects this scheme’s table and Excel export only; formulas remain unchanged.',copyFields:'Copy Fields from Another Scheme',copyFieldsTitle:'Copy Fields from Another Scheme',copyFieldsSource:'Source Pricing Scheme',copyFieldsSourcePlaceholder:'Select a source scheme',copyFieldsLoading:'Loading source fields…',copyFieldsEmpty:'This scheme has no fields to copy',copyFieldsNoOtherSchemes:'No other pricing schemes are available',copyFieldsHint:'Select the fields to copy. Missing fee-field dependencies are added automatically. Formulas that reference SRP use the destination scheme SRP; source SRP settings are not imported or overwritten. Fields with keys already in the target scheme are skipped and never overwritten. SKU-specific manual fee values and source-scheme WAC values are not copied; auto-sync fields are refreshed from their system sources for the target scheme, and visibility settings are carried over. References are kept only when country and brand match; otherwise reference fields become editable manual fields and an SRP reference is not imported.',copyFieldsSelectAll:'Select all',copyFieldsDeselectAll:'Deselect all',copyFieldsSelected:'{count} fields selected',copyFieldsAlreadyExists:'Already in target',copyFieldsConfirm:'Copy Fields',copyFieldsResult:'Copy complete: {count} fields added',copyFieldsAutoIncluded:'{count} formula dependency fields added automatically',copyFieldsSkipped:'{count} existing or incompatible fields skipped',copyFieldsSkippedNames:'Skipped fields: {names}',freezeTo:'Freeze through',freezeNone:'None',freezeSaved:'Frozen columns saved',freezeHint:'Freeze the selected column and all columns to its left.',fieldEditorHint:'Set the field name, type and applicable categories. Changes apply to this pricing scheme.',basicInfo:'Basic Information',scopeInfo:'Applicable Scope',calculationInfo:'Calculation Settings',systemField:'System Field',savingOrder:'Saving order…',orderSaved:'Field order saved',fieldCount:'fields',formula:'SRP Formula',history:'Version History',viewChanges:'View Changes',changeDetails:'Change Details',changeSummary:'Change Summary',settingsChanges:'Settings Changes',skuDataChanges:'SKU Data Changes',changeType:'Change Type',changeTarget:'Item',beforeValue:'Before',afterValue:'After',noChanges:'No actual data changes were detected in this version.',initialVersion:'Initial version (no previous version)',compareWith:'Compared with version',previousPage:'Previous',nextPage:'Next',page:'Page',totalItems:'{count} items',fieldAdded:'Field added',fieldRemoved:'Field removed',fieldUpdated:'Field updated',fieldChanges:'Field changes',schemeUpdated:'Scheme settings',status:'Status',manualValue:'Manual Fee',srpValue:'SRP',landingCost:'Landing Cost',added:'Added',removed:'Removed',updated:'Updated',import:'Import Excel',export:'Export Excel',save:'Save Changes',saved:'Saved successfully',loading:'Loading price data…',emptyTitle:'No pricing scheme yet',emptyHint:'Create a scheme for a country, brand and sales channel before maintaining SKU prices.',country:'Country',brand:'Brand',platform:'Sales Channel',shop:'Shop',currency:'Currency',category:'Category',sku:'SKU',stock:'Stock Qty',forecastAvg:'{days}-Day Avg Monthly Sales',salesPeriod:'Sales',salesContribution:'Sales Change Contribution',salesPeriodDialog:'Select sales date range',salesPeriodStart:'Start date',salesPeriodEnd:'End date',salesPeriodEmpty:'Not selected',salesPeriodStartPlaceholder:'Select start date',salesPeriodEndPlaceholder:'Select end date',salesPeriodClear:'Clear dates',salesPeriodDone:'Done',salesPeriodNew:'New',availableTurnover:'Current Available Turnover',projectedWac:'Projected WAC',projectedWacCardTitle:'Projected WAC Details',projectedWacSectionCurrent:'Current Status',projectedWacSectionArrival:'Arrival Forecast',projectedWacSectionResult:'Result',projectedWacBatchLabel:'Batch',projectedWacArrivalDateLabel:'Arrival Date',projectedWacNoBatchDetails:'No arrival batch details to display',projectedWacCostSourceLabel:'Cost field',projectedWacUnavailable:'Not available',projectedWacNoBatch:'No inbound batches with an ETA',projectedWacMissingForecast:'Total order forecast is missing',projectedWacMissingCost:'New Landing Cost field not found',projectedWacMissingCurrentWac:'Current stock has no confirmed WAC',projectedWacCurrencyMismatch:'New Landing Cost currency differs from current WAC',projectedWacCostNotApplicable:'New Landing Cost field does not apply to this SKU category',projectedWacCostFormulaError:'New Landing Cost formula failed',projectedWacCostError:'New Landing Cost could not be resolved',projectedWacBatchCount:'{count} inbound batches',projectedWacForecastLabel:'Total order forecast monthly average',projectedWacHistoryLabel:'90-day daily sales distribution',projectedWacDemandLabel:'Forecast demand before arrival',projectedWacRemainingLabel:'Remaining stock before arrival',projectedWacIncomingLabel:'Incoming quantity',projectedWacAfterLabel:'WAC after this arrival',projectedWacCurrentStockLabel:'Current stock',projectedWacCurrentCostLabel:'Current WAC',projectedWacIncomingCostLabel:'New Landing Cost',projectedWacFinalLabel:'Projected WAC after all arrivals',projectedWacFinalStockLabel:'Projected stock after all arrivals',projectedWacUnmetLabel:'Unfulfilled demand during stockout',projectedWacIncompleteBatch:'An inbound batch is missing an ETA or confirmed quantity',projectedWacUnestimatedLabel:'Excluded batch (missing ETA or quantity)',daysSinceInbound:'Last inbound {days} days ago',daysSinceInboundUnknown:'Last inbound date unknown',daysSinceInboundHeader:'Days Since Last Inbound',sortHint:'Click to sort: descending / ascending / default',srp:'SRP',noData:'No SKU master data for this brand',noFields:'No fee fields configured. Add the price items you need to maintain.',add:'Add',edit:'Edit',delete:'Delete',cancel:'Cancel',confirm:'Confirm',close:'Close',fieldName:'Field Name',fieldKey:'Field Key',fieldType:'Field Type',unit:'Display Unit',displayFormat:'Cell Format',decimalPlaces:'Decimal Places',formatAuto:'Auto',formatAmount:'Amount',formatNumber:'Number',formatPercent:'Percentage',amount:'Amount',percent:'Percentage',number:'Number',calc:'Formula',reference:'Reference Another Scheme Field',referenceType:'Reference',referenceSourceScheme:'Source Scheme',referenceSourceField:'Referenced Field',referenceHelp:'The system matches the source field by the same SKU and reads the latest value whenever this scheme is loaded. The source currency is preserved; no FX conversion is applied.',referencePreview:'Reference Preview',referenceLoading:'Loading source fields…',referenceNoFields:'No fields are available in the source scheme.',referenceNoSchemes:'No other sales-channel schemes exist for this country and brand.',switchChannel:'Switch Sales Channel',addChannel:'Add Sales Channel Scheme',syncWacField:'Sync WAC automatically',syncWacFieldHelp:'When enabled, the system matches the latest valid confirmed WAC by SKU, country and brand. This field updates automatically and does not need manual maintenance.',syncQuotationField:'Sync Latest Quotation Automatically',syncQuotationFieldHelp:'When enabled, the latest quote in Quotation Management is matched by brand and SKU. The original currency is retained and shown with its currency symbol; no FX conversion is applied.',quoteSource:'Quotation auto-sync',quoteCurrency:'Quote currency',wacSource:'WAC auto sync',formulaText:'Formula',categoryFormulaRules:'Formula Rules by Category',addCategoryRule:'Add Category Rule',previewCategoryFormula:'Validate & Preview',categoryFormulaEmpty:'No product categories are available. Maintain categories in SKU master first.',categoryFormulaPreviewEmpty:'Enter a formula, then validate and preview it.',categoryFormulaPreviewOk:'Formula validated',allCategories:'Apply to all categories',categoryScope:'Applicable Categories',allCategoriesHelp:'Leave blank to apply to all categories.',selectAllCategories:'Select all',percentSettings:'Percentage Settings',defaultPercent:'Default Percentage',batchApplyPercent:'Apply to matched SKUs',percentBatchHint:'Apply this percentage to SKUs in the current scope. You can still edit each SKU separately in the price list.',percentRequired:'Enter a valid non-negative percentage.',percentApplied:'Percentage applied to applicable SKUs',noPercentSkus:'No SKUs match the current scope.',formulaHelp:'Supports +, -, *, /, parentheses, %, MIN(), MAX() and ROUND(). A leading = is optional. Example: ROUND(srp*0.97,0) rounds to a whole number; ROUND(srp,2) keeps two decimal places. Percentage fields store 8 for 8%; the formula engine automatically converts them to 0.08 when referenced. Do not divide by 100 manually.',formulaFields:'Available Fields',formulaRulesTitle:'Formula Rules',addFormulaRule:'Add Formula',copyFormulaRule:'Copy',formulaRuleLabel:'Formula',formulaText:'Formula',formulaApplyCategories:'Applicable Categories',formulaApplyCategoriesHint:'Choose the product categories this formula applies to. Multiple selections are allowed.',searchCategories:'Search categories',clearCategories:'Clear',selectedCount:'Selected',selectedCategories:'Selected Categories',formulaAppliedToCategories:'This formula applies to',chooseFormulaCategories:'Select the categories for this formula.',formulaEnterHint:'Enter a formula, then validate and preview.',formulaValidating:'Validating and previewing…',formulaValidPreview:'Validation passed',formulaValidationFailed:'Formula validation failed',formulaRequired:'Enter a formula first.',formulaRuleIncomplete:'Each formula rule needs an expression and at least one category.',formulaCategoryDuplicate:'A category is selected in multiple formula rules. Please resolve the overlap.',formulaCategoryAssigned:'This category is already assigned to another formula rule.',noFormulaRules:'No formula rules yet. Click “Add Formula”.',noProductCategories:'No product categories.',formulaBaseFields:'Base Data',formulaFeeFields:'Other Fee Fields',formulaPriceFields:'Price Fields',formulaNoFeeFields:'No other fee fields configured',formulaOperators:'Operators',formulaFunctions:'Functions',formulaPreviewHint:'The formula is validated automatically. Preview uses the first SKU in this pricing scheme.',formulaPreviewValid:'Formula is valid',formulaPreviewResult:'Preview result',formulaPreviewSample:'Preview SKU',formulaPreviewEmpty:'Enter a formula to validate and preview it.',formulaPreviewNoSku:'No SKU data; preview uses zero values.',formulaPreviewError:'Formula error',formulaBuilderHint:'Click a field, function, or operator to insert it. Field references appear as indivisible chips; click × to remove one. Red chips are missing from this scheme and must be removed or replaced. Numbers and operators remain editable.',formulaMissingField:'These fields are not available in the current price scheme. Remove the red chips or replace them with fields from this scheme.',systemLandingCost:'System Landing Cost',srpManualHint:'Edit SRP directly in the list. A manual value overrides the formula; clear it to restore the formula result.',srpReferenceManualHint:'A manual value overrides the referenced value; clear it to return to the source field value.',skuMasterPurchasePriceRmb:'SKU Master Purchase Price RMB',skuMasterPurchasePriceUsd:'SKU Master Purchase Price USD',standardPurchasePrice:'Standard Purchase Price',latestConfirmedWac:'Latest Confirmed WAC',wacMissingStatus:'WAC missing',quoteMissingStatus:'Quotation missing',quoteMissingFieldStatus:'Missing {field} quotation',referenceMissingStatus:'Reference missing',customsRate:'Reference Customs Rate',inventoryQty:'Inventory Quantity',liveExchangeRate:'Live Exchange Rate',currentExchangeRate:'Current Exchange Rate',formulaFxNote:'When a formula uses Live Exchange Rate, the rate is synced from Inventory Summary and shown below the corresponding column header.',multipleFxRates:'Multiple currencies',formulaEmpty:'Leave blank to keep SRP calculation disabled.',version:'Version',restore:'Restore this version',importHint:'Use the template for SRP and manual fee fields. WAC-enabled fields are updated automatically from confirmed WAC; stock is synced automatically.',importDone:'Excel import completed',exportDone:'Excel exported',unsaved:'You have unsaved changes. Switch scheme anyway?',discardChanges:'You have unsaved changes. Continuing will discard them. Continue?',schemeCreated:'Pricing scheme created',fieldSaved:'Fee field saved',formulaSaved:'SRP formula saved',restored:'Historical version restored',noHistory:'No version history',stop:'Deactivate Scheme',stopConfirm:'Deactivate this pricing scheme? It will no longer appear in the scheme list.',actions:'Actions',deleteScheme:'Delete Scheme',deleteSchemeTitle:'Delete Pricing Scheme',deleteSchemeConfirm:'Are you sure you want to permanently delete this pricing scheme?',deleteSchemeWarning:'All SKU prices, fee fields, WAC cost links and version history for this scheme will be deleted. Original WAC history will not be affected. This action cannot be undone.',schemeDeleted:'Pricing scheme deleted',selectCountry:'Select a country',selectBrand:'Select a brand',enterPlatform:'Enter sales channel name',fieldKeyHint:'Lowercase letters, numbers and underscores only, e.g. platform_fee',saveFailed:'Save failed',skuRequired:'SKU column was not found in Excel',missingCategories:' SKUs have no category in SKU master. Maintain categories before applying category-specific fees.',landingCost:'Landing Cost',selectWac:'Select WAC',wacHistory:'WAC History',noWacHistory:'No confirmed WAC history is available for this SKU',latest:'Latest',choose:'Use this WAC',current:'Current',clearLandingCost:'Clear Landing Cost',warehouse:'Warehouse',ciNo:'CI No.',confirmedAt:'Confirmed At',inboundDate:'Inbound Date',manualSrp:'Manual Import',formulaSrp:'Formula',syncWac:'Sync WAC in Bulk',syncWacTitle:'Bulk Sync Landing Cost',syncWacDesc:'Match WAC history by SKU within this pricing scheme country and brand. The latest valid WAC is used for each SKU. Unmatched SKUs keep their existing values.',matched:'Matched',unmatched:'Unmatched',willUpdate:'To update',unchanged:'Unchanged',unmatchedSamples:'Unmatched SKUs',noWacMatch:'No valid WAC found. Existing Landing Cost values will not be changed.',syncWacDone:'Bulk WAC sync completed',downloadTemplate:'Download Import Template',templateInstructions:'Instructions',templateSku:'SKU codes are generated by the system. Do not edit them.',templateSrp:'Fill in SRP and fee fields applicable to each SKU category. Blank cells are not changed.',templateLanding:'Landing Cost is not imported from Excel. Fields configured for WAC auto sync are updated by the system.',templateStock:'Category is for reference. Stock is synced automatically.'},
+id:{title:'Sistem Harga',subtitle:'Kelola skema harga berdasarkan negara, merek, dan saluran penjualan',scheme:'Skema Harga',newScheme:'Skema Baru',blankScheme:'Buat Skema Kosong',copyScheme:'Salin Skema yang Ada',copySource:'Pilih skema untuk disalin',copySourcePlaceholder:'Pilih skema harga yang ada',copySchemeHelp:'Menyalin kolom biaya, cakupan kategori, urutan kolom, pengaturan kolom beku, dan rumus SRP. Referensi antar saluran dipertahankan hanya jika negara dan merek sama; jika berbeda, kolom referensi menjadi kolom manual yang dapat diedit dan referensi SRP dikosongkan untuk diatur ulang. Harga dan nilai biaya per SKU serta data WAC tidak disalin.',copyAndCreate:'Salin & Buat',copySchemeEmpty:'Tidak ada skema harga untuk disalin',copySourceRequired:'Pilih skema harga yang akan disalin',copySchemeCreated:'Skema harga berhasil disalin',copySchemeReferenceWarning:'{count} kolom referensi antar saluran diubah menjadi kolom manual yang dapat diedit. Atur ulang di skema baru.',copySchemeSrpReferenceWarning:'Referensi SRP dari skema sumber dikosongkan. Atur ulang SRP di skema baru.',copyFieldsReferenceWarning:'{count} kolom referensi diubah menjadi kolom manual yang dapat diedit. Atur ulang di skema tujuan.',copyFieldsSrpReferenceWarning:'Referensi SRP dari sumber tidak disalin. Atur ulang SRP di skema tujuan.',fields:'Kolom Biaya',fieldOrderTitle:'Urutan Kolom',fieldOrderHint:'Tarik pegangan di kiri untuk mengubah urutan kolom pada tabel harga.',fieldVisibilityCount:'Menampilkan {visible} / {total} kolom',systemColumns:'Kolom Sistem',feeFields:'Kolom Biaya',systemColumnsHint:'Metrik yang dibuat atau disinkronkan oleh sistem. Menyembunyikannya tidak memengaruhi data sumber.',showAllFields:'Tampilkan semua',hideField:'Sembunyikan kolom',showField:'Tampilkan kolom',fieldVisibilityHint:'Metrik sistem dan kolom biaya dapat disembunyikan satu per satu. Kolom biaya khusus dapat diurutkan dengan menyeret. Penyembunyian hanya memengaruhi tabel dan ekspor Excel skema ini; rumus tetap dihitung.',copyFields:'Salin Kolom dari Skema Lain',copyFieldsTitle:'Salin Kolom dari Skema Lain',copyFieldsSource:'Skema Harga Sumber',copyFieldsSourcePlaceholder:'Pilih skema sumber',copyFieldsLoading:'Memuat kolom sumber…',copyFieldsEmpty:'Tidak ada kolom yang dapat disalin',copyFieldsNoOtherSchemes:'Tidak ada skema harga lain yang tersedia',copyFieldsHint:'Pilih kolom yang ingin disalin. Dependensi kolom biaya pada rumus akan ditambahkan otomatis jika belum ada. Rumus yang menggunakan SRP akan memakai SRP milik skema tujuan; pengaturan SRP dari skema sumber tidak akan disalin atau ditimpa. Kolom dengan kode yang sudah ada di skema tujuan akan dilewati dan tidak ditimpa. Nilai biaya manual per SKU dan nilai WAC dari skema sumber tidak disalin; kolom sinkronisasi otomatis akan diperbarui dari sumber sistem untuk skema tujuan, dan pengaturan tampil/sembunyi mengikuti skema sumber. Referensi dipertahankan hanya jika negara dan merek sama; jika berbeda, kolom referensi menjadi kolom manual dan referensi SRP tidak disalin.',copyFieldsSelectAll:'Pilih semua',copyFieldsDeselectAll:'Batalkan semua',copyFieldsSelected:'{count} kolom dipilih',copyFieldsAlreadyExists:'Sudah ada di tujuan',copyFieldsConfirm:'Salin Kolom',copyFieldsResult:'Penyalinan selesai: {count} kolom ditambahkan',copyFieldsAutoIncluded:'{count} kolom dependensi rumus ditambahkan otomatis',copyFieldsSkipped:'{count} kolom yang sudah ada atau tidak kompatibel dilewati',copyFieldsSkippedNames:'Kolom yang dilewati: {names}',freezeTo:'Bekukan hingga',freezeNone:'Tidak dibekukan',freezeSaved:'Pengaturan kolom beku disimpan',freezeHint:'Bekukan kolom yang dipilih dan semua kolom di sebelah kirinya.',fieldEditorHint:'Atur nama, jenis, dan kategori yang berlaku. Perubahan diterapkan pada skema harga ini.',basicInfo:'Informasi Dasar',scopeInfo:'Cakupan Kategori',calculationInfo:'Pengaturan Perhitungan',systemField:'Kolom Sistem',savingOrder:'Menyimpan urutan…',orderSaved:'Urutan kolom disimpan',fieldCount:'kolom',formula:'Rumus SRP',history:'Riwayat Versi',viewChanges:'Lihat Perubahan',changeDetails:'Detail Perubahan',changeSummary:'Ringkasan Perubahan',settingsChanges:'Perubahan Pengaturan',skuDataChanges:'Perubahan Data SKU',changeType:'Jenis Perubahan',changeTarget:'Objek',beforeValue:'Sebelum',afterValue:'Sesudah',noChanges:'Tidak ada perubahan data aktual pada versi ini.',initialVersion:'Versi awal (tanpa versi sebelumnya)',compareWith:'Dibandingkan dengan versi',previousPage:'Sebelumnya',nextPage:'Berikutnya',page:'Halaman',totalItems:'{count} item',fieldAdded:'Kolom ditambahkan',fieldRemoved:'Kolom dihapus',fieldUpdated:'Kolom diubah',fieldChanges:'Perubahan kolom',schemeUpdated:'Pengaturan skema',status:'Status',manualValue:'Biaya Manual',srpValue:'SRP',landingCost:'Landing Cost',added:'Ditambahkan',removed:'Dihapus',updated:'Diubah',import:'Impor Excel',export:'Ekspor Excel',save:'Simpan Perubahan',saved:'Berhasil disimpan',loading:'Memuat data harga…',emptyTitle:'Belum ada skema harga',emptyHint:'Buat skema berdasarkan negara, merek, platform, dan toko terlebih dahulu.',country:'Negara',brand:'Merek',platform:'Saluran Penjualan',shop:'Toko',currency:'Mata Uang',category:'Kategori',sku:'SKU',stock:'Jumlah Stok',forecastAvg:'Rata-rata penjualan bulanan {days} hari',salesPeriod:'Penjualan',salesContribution:'Kontribusi Perubahan Penjualan',salesPeriodDialog:'Pilih rentang tanggal penjualan',salesPeriodStart:'Tanggal mulai',salesPeriodEnd:'Tanggal akhir',salesPeriodEmpty:'Belum dipilih',salesPeriodStartPlaceholder:'Pilih tanggal mulai',salesPeriodEndPlaceholder:'Pilih tanggal akhir',salesPeriodClear:'Hapus tanggal',salesPeriodDone:'Selesai',salesPeriodNew:'Baru',availableTurnover:'Perputaran Stok Tersedia',projectedWac:'Estimasi WAC',projectedWacCardTitle:'Detail Estimasi WAC',projectedWacSectionCurrent:'Status Saat Ini',projectedWacSectionArrival:'Prediksi Kedatangan',projectedWacSectionResult:'Hasil',projectedWacBatchLabel:'Batch',projectedWacArrivalDateLabel:'Tanggal Kedatangan',projectedWacNoBatchDetails:'Tidak ada detail batch kedatangan untuk ditampilkan',projectedWacCostSourceLabel:'Field biaya',projectedWacUnavailable:'Tidak tersedia',projectedWacNoBatch:'Tidak ada batch dalam perjalanan dengan ETA',projectedWacMissingForecast:'Total prediksi pesanan tidak tersedia',projectedWacMissingCost:'Field New Landing Cost tidak ditemukan',projectedWacMissingCurrentWac:'Stok saat ini belum memiliki WAC terkonfirmasi',projectedWacCurrencyMismatch:'Mata uang New Landing Cost berbeda dari WAC saat ini',projectedWacCostNotApplicable:'Field New Landing Cost tidak berlaku untuk kategori SKU ini',projectedWacCostFormulaError:'Formula New Landing Cost gagal dihitung',projectedWacCostError:'New Landing Cost tidak dapat dibaca atau dihitung',projectedWacBatchCount:'{count} batch dalam perjalanan',projectedWacForecastLabel:'Rata-rata bulanan total prediksi pesanan',projectedWacHistoryLabel:'Distribusi penjualan harian 90 hari',projectedWacDemandLabel:'Prediksi penjualan sebelum kedatangan',projectedWacRemainingLabel:'Sisa stok sebelum kedatangan',projectedWacIncomingLabel:'Jumlah barang masuk',projectedWacAfterLabel:'WAC setelah kedatangan',projectedWacCurrentStockLabel:'Stok saat ini',projectedWacCurrentCostLabel:'WAC saat ini',projectedWacIncomingCostLabel:'New Landing Cost',projectedWacFinalLabel:'Estimasi WAC setelah semua batch tiba',projectedWacFinalStockLabel:'Estimasi stok setelah semua batch tiba',projectedWacUnmetLabel:'Permintaan tidak terpenuhi saat stok kosong',projectedWacIncompleteBatch:'Batch dalam perjalanan tidak memiliki ETA atau jumlah yang terkonfirmasi',projectedWacUnestimatedLabel:'Batch tidak dihitung (ETA atau jumlah belum diisi)',daysSinceInbound:'Terakhir masuk {days} hari lalu',daysSinceInboundUnknown:'Tanggal masuk terakhir tidak diketahui',daysSinceInboundHeader:'Hari Sejak Masuk Terakhir',sortHint:'Klik untuk mengurutkan: menurun / menaik / default',srp:'SRP',noData:'Belum ada data SKU untuk merek ini',noFields:'Belum ada kolom biaya. Tambahkan item harga yang perlu dikelola.',add:'Tambah',edit:'Edit',delete:'Hapus',cancel:'Batal',confirm:'Konfirmasi',close:'Tutup',fieldName:'Nama Kolom',fieldKey:'Kode Kolom',fieldType:'Jenis Kolom',unit:'Satuan Tampilan',displayFormat:'Format Sel',decimalPlaces:'Jumlah Desimal',formatAuto:'Otomatis',formatAmount:'Jumlah',formatNumber:'Angka',formatPercent:'Persentase',amount:'Jumlah',percent:'Persentase',number:'Angka',calc:'Rumus',reference:'Referensi Kolom Skema Lain',referenceType:'Referensi',referenceSourceScheme:'Skema Sumber',referenceSourceField:'Kolom Referensi',referenceHelp:'Sistem mencocokkan kolom sumber berdasarkan SKU yang sama dan membaca nilai terbaru saat skema ini dimuat ulang. Mata uang sumber dipertahankan; tidak ada konversi kurs otomatis.',referencePreview:'Pratinjau Referensi',referenceLoading:'Memuat kolom sumber…',referenceNoFields:'Tidak ada kolom yang dapat dirujuk pada skema sumber.',referenceNoSchemes:'Tidak ada skema saluran penjualan lain untuk negara dan merek ini.',switchChannel:'Ganti Saluran Penjualan',addChannel:'Tambah Skema Saluran Penjualan',syncWacField:'Sinkronkan WAC otomatis',syncWacFieldHelp:'Jika diaktifkan, sistem mencocokkan WAC terkonfirmasi terbaru berdasarkan SKU, negara, dan merek. Kolom ini diperbarui otomatis.',syncQuotationField:'Sinkronkan Penawaran Terbaru Otomatis',syncQuotationFieldHelp:'Jika diaktifkan, penawaran terbaru di Manajemen Penawaran dicocokkan berdasarkan merek dan SKU. Mata uang asli dipertahankan dan ditampilkan dengan simbolnya; tanpa konversi kurs.',quoteSource:'Sinkronisasi penawaran otomatis',quoteCurrency:'Mata uang penawaran',wacSource:'Sinkronisasi WAC otomatis',formulaText:'Rumus',categoryFormulaRules:'Aturan Rumus per Kategori',addCategoryRule:'Tambah Aturan Kategori',previewCategoryFormula:'Validasi & Pratinjau',categoryFormulaEmpty:'Tidak ada kategori produk. Atur kategori di master SKU terlebih dahulu.',categoryFormulaPreviewEmpty:'Masukkan rumus, lalu validasi dan pratinjau.',categoryFormulaPreviewOk:'Rumus valid',allCategories:'Semua kategori',categoryScope:'Kategori yang Berlaku',allCategoriesHelp:'Kosongkan untuk menerapkan ke semua kategori.',selectAllCategories:'Pilih semua',percentSettings:'Pengaturan Persentase',defaultPercent:'Persentase Default',batchApplyPercent:'Terapkan ke SKU yang cocok',percentBatchHint:'Terapkan persentase ini ke SKU dalam cakupan saat ini. Setiap SKU tetap dapat diedit secara terpisah di daftar harga.',percentRequired:'Masukkan persentase non-negatif yang valid.',percentApplied:'Persentase berhasil diterapkan ke SKU terkait',noPercentSkus:'Tidak ada SKU yang cocok dengan cakupan ini.',formulaHelp:'Mendukung +, -, *, /, tanda kurung, %, MIN(), MAX(), dan ROUND(). Awalan = opsional. Contoh: ROUND(srp*0.97,0) membulatkan hasil ke bilangan bulat; ROUND(srp,2) mempertahankan dua angka desimal. Nilai kolom persentase 8 berarti 8%; mesin rumus otomatis mengubahnya menjadi 0,08 saat dirujuk. Tidak perlu membaginya dengan 100 secara manual.',formulaFields:'Kolom yang Tersedia',formulaRulesTitle:'Aturan Rumus',addFormulaRule:'Tambah Rumus',copyFormulaRule:'Salin',formulaRuleLabel:'Rumus',formulaText:'Rumus',formulaApplyCategories:'Kategori Berlaku',formulaApplyCategoriesHint:'Pilih kategori produk untuk rumus ini. Anda dapat memilih beberapa kategori.',searchCategories:'Cari kategori',clearCategories:'Hapus Pilihan',selectedCount:'Dipilih',selectedCategories:'Kategori Terpilih',formulaAppliedToCategories:'Rumus ini berlaku untuk',chooseFormulaCategories:'Pilih kategori untuk rumus ini.',formulaEnterHint:'Masukkan rumus, lalu validasi dan pratinjau.',formulaValidating:'Memvalidasi dan melihat pratinjau…',formulaValidPreview:'Validasi berhasil',formulaValidationFailed:'Validasi rumus gagal',formulaRequired:'Masukkan rumus terlebih dahulu.',formulaRuleIncomplete:'Setiap aturan rumus harus memiliki rumus dan minimal satu kategori.',formulaCategoryDuplicate:'Satu kategori dipilih pada beberapa aturan rumus. Periksa kembali pilihan kategori.',formulaCategoryAssigned:'Kategori ini sudah ditetapkan ke aturan rumus lain.',noFormulaRules:'Belum ada aturan rumus. Klik “Tambah Rumus”.',noProductCategories:'Tidak ada kategori produk.',formulaBaseFields:'Data Dasar',formulaFeeFields:'Kolom Biaya Lain',formulaPriceFields:'Kolom Harga',formulaNoFeeFields:'Belum ada kolom biaya lain',formulaOperators:'Operator',formulaFunctions:'Fungsi',formulaPreviewHint:'Rumus divalidasi otomatis. Pratinjau menggunakan SKU pertama pada skema harga ini.',formulaPreviewValid:'Rumus valid',formulaPreviewResult:'Hasil pratinjau',formulaPreviewSample:'SKU pratinjau',formulaPreviewEmpty:'Masukkan rumus untuk validasi dan pratinjau.',formulaPreviewNoSku:'Tidak ada data SKU; pratinjau menggunakan nilai nol.',formulaPreviewError:'Kesalahan rumus',formulaBuilderHint:'Klik kolom, fungsi, atau operator untuk menyisipkannya. Referensi kolom ditampilkan sebagai chip utuh; klik × untuk menghapusnya. Chip merah tidak tersedia di skema ini dan harus dihapus atau diganti. Angka dan operator tetap dapat diedit.',formulaMissingField:'Kolom ini tidak tersedia dalam skema harga saat ini. Hapus chip merah atau ganti dengan kolom dari skema ini.',systemLandingCost:'Landing Cost Sistem',srpManualHint:'SRP dapat diedit langsung di daftar. Nilai manual menggantikan hasil rumus; kosongkan untuk kembali ke hasil rumus.',srpReferenceManualHint:'Nilai manual menggantikan nilai referensi; kosongkan untuk kembali ke nilai dari kolom sumber.',skuMasterPurchasePriceRmb:'Harga Beli Master SKU RMB',skuMasterPurchasePriceUsd:'Harga Beli Master SKU USD',standardPurchasePrice:'Harga Beli Standar',latestConfirmedWac:'WAC Terkonfirmasi Terbaru',wacMissingStatus:'WAC belum tersedia',quoteMissingStatus:'Penawaran tidak tersedia',quoteMissingFieldStatus:'Penawaran {field} tidak tersedia',referenceMissingStatus:'Referensi tidak tersedia',customsRate:'Tarif Bea Cukai Referensi',inventoryQty:'Jumlah Persediaan',liveExchangeRate:'Kurs Real-Time',currentExchangeRate:'Kurs Saat Ini',formulaFxNote:'Saat rumus menggunakan kurs real-time, kurs disinkronkan dari Ringkasan Inventaris dan ditampilkan di bawah judul kolom terkait.',multipleFxRates:'Multi-mata uang',formulaEmpty:'Kosongkan jika SRP belum dihitung.',version:'Versi',restore:'Pulihkan versi ini',importHint:'Gunakan template untuk SRP dan kolom biaya manual. Kolom dengan sinkronisasi WAC aktif diperbarui otomatis dari WAC terkonfirmasi; stok juga disinkronkan otomatis.',importDone:'Impor Excel selesai',exportDone:'Excel diekspor',unsaved:'Ada perubahan yang belum disimpan. Tetap ganti skema?',discardChanges:'Ada perubahan yang belum disimpan. Melanjutkan akan membuang perubahan tersebut. Lanjutkan?',schemeCreated:'Skema harga dibuat',fieldSaved:'Kolom biaya disimpan',formulaSaved:'Rumus SRP disimpan',restored:'Versi sebelumnya dipulihkan',noHistory:'Belum ada riwayat versi',stop:'Nonaktifkan Skema',stopConfirm:'Nonaktifkan skema harga ini? Skema tidak akan muncul lagi di daftar.',actions:'Tindakan',deleteScheme:'Hapus Skema',deleteSchemeTitle:'Hapus Skema Harga',deleteSchemeConfirm:'Yakin ingin menghapus skema harga ini secara permanen?',deleteSchemeWarning:'Harga SKU, kolom biaya, tautan biaya WAC, dan riwayat versi untuk skema ini akan dihapus. Riwayat WAC asli tidak akan terpengaruh. Tindakan ini tidak dapat dibatalkan.',schemeDeleted:'Skema harga dihapus',selectCountry:'Pilih negara',selectBrand:'Pilih merek',enterPlatform:'Masukkan nama saluran penjualan',fieldKeyHint:'Gunakan huruf kecil, angka, dan garis bawah, contoh platform_fee',saveFailed:'Gagal menyimpan',skuRequired:'Kolom SKU tidak ditemukan di Excel',missingCategories:' SKU belum memiliki kategori pada data master. Lengkapi kategori sebelum menerapkan biaya per kategori.',landingCost:'Landing Cost',selectWac:'Pilih WAC',wacHistory:'Riwayat WAC',noWacHistory:'Tidak ada riwayat WAC terkonfirmasi untuk SKU ini',latest:'Terbaru',choose:'Gunakan WAC ini',current:'Digunakan',clearLandingCost:'Hapus Landing Cost',warehouse:'Gudang',ciNo:'No. CI',confirmedAt:'Waktu Konfirmasi',inboundDate:'Tanggal Masuk',manualSrp:'Impor Manual',formulaSrp:'Rumus',syncWac:'Sinkronkan WAC Massal',syncWacTitle:'Sinkronisasi Landing Cost Massal',syncWacDesc:'Cocokkan riwayat WAC berdasarkan SKU, negara, dan merek pada skema ini. Gunakan WAC valid terbaru untuk setiap SKU. SKU tanpa kecocokan mempertahankan nilai lama.',matched:'Cocok',unmatched:'Tidak cocok',willUpdate:'Akan diperbarui',unchanged:'Tidak berubah',unmatchedSamples:'SKU tidak cocok',noWacMatch:'WAC valid tidak ditemukan. Landing Cost yang ada tidak akan diubah.',syncWacDone:'Sinkronisasi WAC massal selesai',downloadTemplate:'Unduh Template Impor',templateInstructions:'Petunjuk',templateSku:'Kode SKU dibuat oleh sistem. Jangan diubah.',templateSrp:'Isi SRP dan kolom biaya yang berlaku untuk kategori SKU. Sel kosong tidak akan mengubah data.',templateLanding:'Landing Cost tidak diimpor dari Excel. Kolom dengan sinkronisasi WAC aktif diperbarui otomatis oleh sistem.',templateStock:'Kategori hanya referensi. Stok disinkronkan otomatis.'},sourceLabel:"来源",defaultCurrencyHelp:"根据所选国家自动带入默认币种，也可以手动调整",optionalStore:"店铺名称（选填）",enabled:"开启",disabled:"关闭",sourceLabel:"Source",defaultCurrencyHelp:"The default currency is filled based on the selected country. You can also change it manually.",optionalStore:"Store name (optional)",enabled:"Enabled",disabled:"Disabled",sourceLabel:"Sumber",defaultCurrencyHelp:"Mata uang default akan diisi berdasarkan negara yang dipilih. Anda juga dapat mengubahnya secara manual.",optionalStore:"Nama toko (opsional)",enabled:"Aktif",disabled:"Nonaktif"
+};
+const state={countries:[],skus:[],brands:[],schemes:[],schemeId:'',scheme:null,fields:[],rows:[],formulaFx:{},forecastStatsDays:90,dirty:{},orderSaving:false,freezeSaving:false,draggingFieldId:'',schemeCreateMode:'blank',schemeCopySourceId:'',fieldCopySourceId:'',fieldCopyFields:[],fieldCopySelection:[],fieldCopyLoading:false,fieldCopyBusy:false,fieldCopyError:'',referenceDataCache:{},salesPeriodMetrics:null,salesPeriodAvailable:false,_psUseCachedView:false};
+const PS_SYSTEM_COLUMNS=[
+ {key:'__category',label:'category'},
+ {key:'__sku',label:'sku'},
+ {key:'__sales_period',label:'salesPeriod'},
+ {key:'__sales_contribution',label:'salesContribution'},
+ {key:'__forecast_avg_sales',label:'forecastAvg'},
+ {key:'__stock_qty',label:'stock'},
+ {key:'__available_turnover',label:'availableTurnover'},
+ {key:'__projected_wac',label:'projectedWac'}
+];
+
+ const PS_HIDDEN_FIELDS_STORAGE_PREFIX='ps_hidden_fields_v1_';
+function psHiddenFieldsStorageKey(schemeId){
+ return PS_HIDDEN_FIELDS_STORAGE_PREFIX+encodeURIComponent(String(schemeId||''));
+}
+function psSaveHiddenFieldIds(schemeId,ids){
+ if(!schemeId)return;
+ const values=Array.from(new Set((Array.isArray(ids)?ids:Array.from(ids||[])).map(String).filter(Boolean)));
+ try{
+  const key=psHiddenFieldsStorageKey(schemeId);
+  if(values.length)localStorage.setItem(key,JSON.stringify(values));
+  else localStorage.removeItem(key);
+ }catch(e){}
+}
+function psGetHiddenFieldIds(schemeId,fields){
+ const source=Array.isArray(fields)?fields:[];
+ if(!schemeId)return new Set();
+ let saved=[];
+ try{
+  const parsed=JSON.parse(localStorage.getItem(psHiddenFieldsStorageKey(schemeId))||'[]');
+  if(Array.isArray(parsed))saved=parsed.map(String);
+ }catch(e){}
+ // During an uncached scheme load the field list is temporarily empty.
+ // Keep saved IDs until the actual field definitions arrive, rather than clearing preferences.
+ if(!source.length)return new Set(saved.filter(Boolean));
+ const valid=new Set(source.map(field=>String(field&&field.id||'')).filter(Boolean).concat(PS_SYSTEM_COLUMNS.map(column=>column.key)));
+ const cleaned=Array.from(new Set(saved.filter(id=>valid.has(id))));
+ if(cleaned.length!==saved.length||cleaned.some((id,index)=>id!==saved[index]))psSaveHiddenFieldIds(schemeId,cleaned);
+ return new Set(cleaned);
+}
+function psGetVisibleFields(fields){
+ const source=Array.isArray(fields)?fields:state.fields;
+ const hidden=psGetHiddenFieldIds(state.schemeId,source);
+ return source.filter(field=>!hidden.has(String(field&&field.id||'')));
+}
+function psSystemColumnLabel(column){
+ return column&&column.key==='__forecast_avg_sales'?forecastAverageLabel():tr(column&&column.label||'');
+}
+function psGetVisibleSystemColumns(){
+ const hidden=psGetHiddenFieldIds(state.schemeId,state.fields);
+ return PS_SYSTEM_COLUMNS.filter(column=>!hidden.has(column.key));
+}
+function psSystemColumnHeaderHtml(column){
+ switch(String(column&&column.key||'')){
+  case '__category':return '<th>'+tr('category')+'</th>';
+  case '__sku':return '<th>'+tr('sku')+'</th>';
+  case '__sales_period':return psSalesPeriodHeaderHtml();
+  case '__sales_contribution':return '<th class="ps-sales-contribution-th">'+tr('salesContribution')+'</th>';
+  case '__forecast_avg_sales':return '<th>'+esc(forecastAverageLabel())+'</th>';
+  case '__stock_qty':return '<th>'+tr('stock')+'</th>';
+  case '__available_turnover':return '<th>'+tr('availableTurnover')+'</th>';
+  case '__projected_wac':return '<th>'+tr('projectedWac')+'</th>';
+  default:return '';
+ }
+}
+function psSystemColumnCellHtml(column,context){
+ const r=context.row||{};
+ switch(String(column&&column.key||'')){
+  case '__category':return '<td class="ps-category">'+(r.category?esc(r.category):'&mdash;')+'</td>';
+  case '__sku':return '<td class="ps-sku">'+esc(r.sku_code)+'</td>';
+  case '__sales_period':return '<td class="ps-value ps-sales-period" data-ps-sales-period="1"'+psSortValueAttr(context.salesSortValue)+'>'+psSalesPeriodCellInner(context.salesMetric,state.salesPeriodAvailable)+'</td>';
+  case '__sales_contribution':return '<td class="ps-value ps-sales-contribution" data-ps-sales-contribution="1"'+psSortValueAttr(context.contributionSortValue)+'>'+psSalesContributionCellInner(context.salesMetric,state.salesPeriodAvailable)+'</td>';
+  case '__forecast_avg_sales':return '<td class="ps-value"'+psSortValueAttr(context.forecastAvg)+'>'+context.forecastAvgText+'</td>';
+  case '__stock_qty':return '<td class="ps-stock '+(Number(r.stock_qty)===0?'zero':'')+'"'+psSortValueAttr(Number(r.stock_qty||0))+'>'+Number(r.stock_qty||0).toLocaleString('en-US')+'<div class="ps-stock-meta">'+esc(context.inboundMeta)+'</div></td>';
+  case '__available_turnover':return '<td class="ps-value"'+psSortValueAttr(context.availableTurnover)+'>'+context.availableTurnoverText+'</td>';
+  case '__projected_wac':return context.projectedWacCell;
+  default:return '';
+ }
+}
+function psUpdateFieldVisibilityUI(){
+ const hidden=psGetHiddenFieldIds(state.schemeId,state.fields);
+ const total=state.fields.length+PS_SYSTEM_COLUMNS.length;
+ const count=document.getElementById('ps-fields-count');
+ if(count)count.textContent=tr('fieldVisibilityCount').replace('{visible}',String(total-hidden.size)).replace('{total}',String(total));
+ const showAll=document.getElementById('ps-fields-show-all');
+ if(showAll)showAll.disabled=hidden.size===0||state.orderSaving;
+ document.querySelectorAll('#modal-content.modal-price-fields .ps-field-row').forEach(row=>{
+  const id=String(row.getAttribute('data-field-id')||'');
+  const visible=!hidden.has(id);
+  row.classList.toggle('is-hidden',!visible);
+  const toggle=row.querySelector('.ps-field-visibility-input');
+  if(toggle){
+   toggle.checked=visible;
+   toggle.title=tr(visible?'hideField':'showField');
+   toggle.setAttribute('aria-label',tr(visible?'hideField':'showField'));
+  }
+ });
+}
+// ==================== 价格方案瞬时切换缓存 ====================
+ // 对齐订单预测：保留最近 6 个真实 DOM 视图，并缓存每个方案的数据快照。
+ // 切换时优先恢复原 DOM（含排序、横向/纵向滚动与冻结列）；未访问方案使用后台预取数据。
+ const PS_SCHEME_DATA_TTL=45000;
+ const PS_MAX_SCHEME_DATA=12;
+ const PS_MAX_SCHEME_VIEWS=6;
+ const PS_MAX_SCHEME_PREFETCH=8;
+ window._psSchemeCache=window._psSchemeCache||{data:new Map(),pending:new Map(),views:new Map(),viewOrder:[],sequence:0,generation:0,prefetchGeneration:0,scope:''};
+ window._psSalesPeriodCache=window._psSalesPeriodCache||new Map();
+ window._psSalesPeriodPending=window._psSalesPeriodPending||new Map();
+ function psCurrentCacheScope(){
+  const user=(typeof currentUser!=='undefined'&&currentUser)||window.currentUser||{};
+  const permissions=Array.isArray(user.permissions)?user.permissions.slice().sort().join(','):'';
+  let dataScope='';try{dataScope=JSON.stringify(user.data_scope||user.dataScope||{});}catch(e){}
+  return [user.id||user.user_id||user.username||'',user.role||'',permissions,dataScope].join('|');
+ }
+ function psRemoveSchemeView(id){
+  const cache=window._psSchemeCache,key=String(id||''),view=cache.views.get(key);
+  if(view&&view.node&&!view.node.isConnected)view.node.remove();
+  cache.views.delete(key);
+  const index=cache.viewOrder.indexOf(key);if(index>=0)cache.viewOrder.splice(index,1);
+ }
+ function psInvalidateAllSchemeCaches(){
+  const cache=window._psSchemeCache;
+  cache.generation++;cache.prefetchGeneration++;
+  cache.data.clear();cache.pending.clear();
+  if(window._psSalesPeriodCache)window._psSalesPeriodCache.clear();
+  if(window._psSalesPeriodPending)window._psSalesPeriodPending.clear();
+  cache.views.forEach(view=>{if(view&&view.node&&!view.node.isConnected)view.node.remove();});
+  cache.views.clear();cache.viewOrder=[];
+ }
+ function psEnsureCacheScope(){
+  const cache=window._psSchemeCache,scope=psCurrentCacheScope();
+  if(cache.scope!==scope){psInvalidateAllSchemeCaches();cache.scope=scope;}
+ }
+ function psTouchSchemeData(id){
+  const cache=window._psSchemeCache,key=String(id||''),entry=cache.data.get(key);
+  if(!entry)return null;
+  cache.data.delete(key);cache.data.set(key,entry);return entry;
+ }
+ function psGetSchemeData(id){
+  psEnsureCacheScope();
+  return psTouchSchemeData(id);
+ }
+ function psSetSchemeData(id,data,generation){
+  const cache=window._psSchemeCache,key=String(id||'');
+  if(!key||generation!==cache.generation)return null;
+  const entry={data,fetchedAt:Date.now(),version:++cache.sequence,scope:cache.scope};
+  cache.data.delete(key);cache.data.set(key,entry);
+  while(cache.data.size>PS_MAX_SCHEME_DATA){
+   const oldest=cache.data.keys().next().value;
+   cache.data.delete(oldest);psRemoveSchemeView(oldest);
+  }
+  return entry;
+ }
+ function psUpdateCachedSchemeFieldCatalog(id,fields,scheme){
+  const key=String(id||''),cache=window._psSchemeCache;
+  const entry=cache&&cache.data&&cache.data.get(key);
+  if(!key||!Array.isArray(fields)||!entry||!entry.data)return;
+  const nextData=Object.assign({},entry.data,{fields});
+  if(scheme&&String(scheme.id||'')===key)nextData.scheme=scheme;
+  entry.data=nextData;
+  // Invalidate any cached table view without resetting the full-data freshness timer.
+  entry.version=++cache.sequence;
+ }
+ function psFetchSchemeData(id,force){
+  psEnsureCacheScope();
+  const cache=window._psSchemeCache,key=String(id||'');
+  if(!key)return Promise.reject(new Error('Missing price scheme ID'));
+  const cached=psGetSchemeData(key);
+  if(!force&&cached&&Date.now()-cached.fetchedAt<PS_SCHEME_DATA_TTL)return Promise.resolve(cached.data);
+  if(cache.pending.has(key))return cache.pending.get(key);
+  const generation=cache.generation;
+  let promise;
+  promise=api('/api/price-system/schemes/'+encodeURIComponent(key)+'/data')
+   .then(data=>{
+    if(!data||data.error)throw new Error(data&&data.error||tr('saveFailed'));
+    if(generation!==cache.generation)return psFetchSchemeData(key,true);
+    psSetSchemeData(key,data,generation);
+    return data;
+   })
+   .finally(()=>{if(cache.pending.get(key)===promise)cache.pending.delete(key);});
+  cache.pending.set(key,promise);
+  return promise;
+ }
+ function psSchemeViewLanguage(){return typeof getLang==='function'?getLang():'zh';}
+ function psGetSchemeView(id){
+  psEnsureCacheScope();
+  const cache=window._psSchemeCache,key=String(id||''),view=cache.views.get(key),data=cache.data.get(key);
+  if(!view||!data||view.version!==data.version||view.scope!==cache.scope||view.language!==psSchemeViewLanguage()){
+   if(view)psRemoveSchemeView(key);
+   return null;
+  }
+  return view;
+ }
+ function psTouchSchemeView(id){
+  const cache=window._psSchemeCache,key=String(id||''),index=cache.viewOrder.indexOf(key);
+  if(index>=0)cache.viewOrder.splice(index,1);
+  if(cache.views.has(key))cache.viewOrder.push(key);
+ }
+ function psCaptureSchemeView(id){
+  const cache=window._psSchemeCache,key=String(id||''),view=cache.views.get(key);
+  if(!view||!view.node)return;
+  const scroller=view.node.querySelector('.ps-table-wrap');
+  if(scroller){view.scrollTop=scroller.scrollTop;view.scrollLeft=scroller.scrollLeft;}
+ }
+ function psStoreSchemeView(id,node){
+  if(!id||!node)return;
+  const cache=window._psSchemeCache,key=String(id);
+  const previous=cache.views.get(key);
+  let scrollTop=previous?Number(previous.scrollTop||0):0,scrollLeft=previous?Number(previous.scrollLeft||0):0;
+  if(previous&&previous.node){
+   const oldScroller=previous.node.querySelector('.ps-table-wrap');
+   if(oldScroller){scrollTop=oldScroller.scrollTop;scrollLeft=oldScroller.scrollLeft;}
+   if(previous.node!==node&&!previous.node.isConnected)previous.node.remove();
+  }
+  let data=cache.data.get(key);
+  if(!data)data=psSetSchemeData(key,{scheme:state.scheme,fields:state.fields,rows:state.rows,forecast_stats_days:state.forecastStatsDays},cache.generation);
+  const scroller=node.querySelector('.ps-table-wrap');
+  if(scroller){scroller.scrollTop=scrollTop;scroller.scrollLeft=scrollLeft;}
+  cache.views.set(key,{node,version:data?data.version:0,scope:cache.scope,language:psSchemeViewLanguage(),scrollTop,scrollLeft});
+  const index=cache.viewOrder.indexOf(key);if(index>=0)cache.viewOrder.splice(index,1);
+  cache.viewOrder.push(key);
+  while(cache.viewOrder.length>PS_MAX_SCHEME_VIEWS){
+   const oldest=cache.viewOrder.shift(),view=cache.views.get(oldest);
+   if(view&&view.node&&view.node.parentNode)view.node.remove();
+   cache.views.delete(oldest);
+  }
+ }
+ function psApplySchemeData(data){
+  state.scheme=data.scheme;state.fields=data.fields||[];state.rows=data.rows||[];state.formulaFx=data.formula_fx||{};
+  state.forecastStatsDays=Number(data.forecast_stats_days)||90;
+ }
+ function psScheduleSchemePrefetch(currentId){
+  psEnsureCacheScope();
+  const current=state.schemes.find(item=>String(item.id)===String(currentId));
+  if(!current)return;
+  const related=state.schemes.filter(item=>String(item.id)!==String(currentId)&&String(item.country||'')===String(current.country||'')&&String(item.brand||'')===String(current.brand||''));
+  const others=state.schemes.filter(item=>String(item.id)!==String(currentId)&&!related.some(match=>String(match.id)===String(item.id)));
+  const ids=related.concat(others).slice(0,PS_MAX_SCHEME_PREFETCH).map(item=>String(item.id));
+  const cache=window._psSchemeCache,generation=++cache.prefetchGeneration;
+  const run=async()=>{
+   for(const id of ids){
+    if(generation!==cache.prefetchGeneration)return;
+    const cached=psGetSchemeData(id);
+    if(cached&&Date.now()-cached.fetchedAt<PS_SCHEME_DATA_TTL)continue;
+    try{await psFetchSchemeData(id,false);}catch(e){}
+   }
+   psTouchSchemeData(currentId);
+  };
+  if(typeof window.requestIdleCallback==='function')window.requestIdleCallback(()=>run(),{timeout:900});
+  else setTimeout(()=>run(),120);
+ }
+ function psPriceSystemMutationAffectsCache(url){
+  const path=String(url||'').split('?')[0];
+  if(path.indexOf('/api/price-system/schemes')===0){
+   if(path.indexOf('/formula/preview')>=0||path.indexOf('/formula/recalculate-preview')>=0)return false;
+   return true;
+  }
+  return ['/api/inventory','/api/inventory-imports','/api/replenishment-suggestions','/api/sales','/api/quotations','/api/quotation-management','/api/wac','/api/wac-history','/api/skus','/api/sku-master','/api/exchange-rates']
+   .some(prefix=>path===prefix||path.indexOf(prefix+'/')===0);
+ }
+ function psInstallApiMutationInvalidation(){
+  if(window.__psSchemeApiWrapped||typeof window.api!=='function')return;
+  const originalApi=window.api;
+  const wrappedApi=async function(url,method,body,options){
+   const result=await originalApi.call(this,url,method,body,options);
+   const verb=String(method||'GET').toUpperCase();
+   const inventoryRateRead=verb==='GET'&&String(url||'').split('?')[0]==='/api/inventory/currency-rates';
+   if((verb!=='GET'||inventoryRateRead)&&psPriceSystemMutationAffectsCache(url))psInvalidateAllSchemeCaches();
+   return result;
+  };
+  wrappedApi.__psSchemeApiWrapped=true;
+  window.api=wrappedApi;
+  window.__psSchemeApiWrapped=true;
+ }
+ psInstallApiMutationInvalidation();
+
+function tr(k){const l=typeof getLang==='function'?getLang():'zh';return (TXT[l]&&TXT[l][k])||TXT.zh[k]||k;}
+function esc(v){return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
+function fmt(v){const n=Number(v);return v==null||v===''||!Number.isFinite(n)?'—':n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}
+function forecastAverageLabel(){return tr('forecastAvg').replace('{days}',String(state.forecastStatsDays||90));}
+const PS_SALES_PERIOD_STORAGE_KEY='ps_sales_period_range';
+function psSalesPeriodDefaultRange(){
+ const today=new Date();
+ const end=new Date(today.getFullYear(),today.getMonth(),today.getDate());
+ const start=new Date(end.getFullYear(),end.getMonth(),end.getDate()-29);
+ function fmtDate(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+ return {from:fmtDate(start),to:fmtDate(end)};
+}
+function psSalesPeriodRangeValid(range){
+ return !!(range&&window.RPSalesPeriod&&window.RPSalesPeriod.parseYmd(range.from)&&window.RPSalesPeriod.parseYmd(range.to)&&String(range.from)<=String(range.to));
+}
+function psGetSalesPeriodRange(){
+ const shared=window._psSalesPeriodRange;
+ if(psSalesPeriodRangeValid(shared))return {from:String(shared.from),to:String(shared.to)};
+ let saved=null;
+ try{saved=JSON.parse(localStorage.getItem(PS_SALES_PERIOD_STORAGE_KEY)||'null');}catch(e){}
+ const valid=psSalesPeriodRangeValid(saved);
+ window._psSalesPeriodRange=valid?{from:String(saved.from),to:String(saved.to)}:psSalesPeriodDefaultRange();
+ return {from:window._psSalesPeriodRange.from,to:window._psSalesPeriodRange.to};
+}
+function psSalesPeriodRangeLabel(range){
+ range=range||psGetSalesPeriodRange();
+ const from=String(range.from||''),to=String(range.to||'');
+ const quickApi=window.__ciDateRangeFilterV2;
+ if(quickApi&&typeof quickApi.buildQuickRanges==='function'){
+  const quickRanges=quickApi.buildQuickRanges(new Date());
+  for(let i=0;i<quickRanges.length;i++){
+   if(quickRanges[i].from===from&&quickRanges[i].to===to)return quickRanges[i].label;
+  }
+ }
+ function shortDate(value){const parts=value.split('-');return parts.length===3?parts[1]+'/'+parts[2]:value;}
+ if(from.slice(0,4)!==to.slice(0,4))return from.slice(2)+'-'+to.slice(2);
+ return shortDate(from)+'-'+shortDate(to);
+}
+function psSalesPeriodHeaderHtml(){
+ const range=psGetSalesPeriodRange();
+ const full=range.from+' 至 '+range.to;
+ return '<th class="ps-sales-period-th"><button type="button" class="ci-date-filter-trigger ps-sales-period-trigger" aria-haspopup="dialog" aria-expanded="false" aria-label="'+esc(tr('salesPeriodDialog'))+'" title="'+esc(full)+'">' +
+  '<span class="ps-sales-period-title">'+esc(tr('salesPeriod'))+'</span>' +
+  '<span class="ps-sales-period-range" data-ps-sales-period-range>'+esc(psSalesPeriodRangeLabel(range))+'</span>' +
+  '<span class="ps-sales-period-chevron" aria-hidden="true">⌄</span>' +
+ '</button></th>';
+}
+function psSalesPeriodChangeHtml(current,previous){
+ const currentQty=Number(current)||0,previousQty=Number(previous)||0;
+ if(previousQty<=0)return currentQty>0
+  ?'<div class="ps-sales-period-change up">↑ '+esc(tr('salesPeriodNew'))+'</div>'
+  :'<div class="ps-sales-period-change flat">—</div>';
+ const pct=Math.round(((currentQty-previousQty)/previousQty)*1000)/10;
+ if(pct>0)return '<div class="ps-sales-period-change up">↑ '+pct.toFixed(1)+'%</div>';
+ if(pct<0)return '<div class="ps-sales-period-change down">↓ '+Math.abs(pct).toFixed(1)+'%</div>';
+ return '<div class="ps-sales-period-change flat">→ 0.0%</div>';
+}
+function psSalesPeriodCellInner(metric,available){
+ if(!available)return '<span class="ps-muted">—</span>';
+ metric=metric||{current:0,previous:0};
+ return '<div class="ps-sales-period-current">'+(Number(metric.current)||0).toLocaleString('en-US')+'</div>'+
+  psSalesPeriodChangeHtml(metric.current||0,metric.previous||0);
+}
+function psSalesContributionCellInner(metric,available){
+ if(!available||!metric||metric.contribution==null)return '<span class="ps-sales-contribution flat">—</span>';
+ const down=metric.direction==='down';
+ return '<span class="ps-sales-contribution '+(down?'down':'up')+'">'+(down?'↓':'↑')+' '+Number(metric.contribution).toFixed(1)+'%</span>';
+}
+function psSalesPeriodMetricForRow(row){
+ const metrics=state.salesPeriodMetrics;
+ if(!metrics||!metrics.byKey||!state.scheme||!row)return null;
+ return metrics.byKey[String(row.sku_code||'')+'|'+String(state.scheme.country||'')]||null;
+}
+function psUpdateSalesPeriodCells(root,metrics,available){
+ if(!root)return;
+ const activeMetrics=metrics||state.salesPeriodMetrics;
+ const isAvailable=available==null?!!state.salesPeriodAvailable:!!available;
+ root.querySelectorAll('tbody tr[data-sku]').forEach(tr=>{
+  const sku=String(tr.getAttribute('data-sku')||'');
+  const key=sku+'|'+String(state.scheme&&state.scheme.country||'');
+  const metric=isAvailable&&activeMetrics&&activeMetrics.byKey?activeMetrics.byKey[key]||null:null;
+  const salesCell=tr.querySelector('[data-ps-sales-period]');
+  const contributionCell=tr.querySelector('[data-ps-sales-contribution]');
+  if(salesCell){
+   salesCell.innerHTML=psSalesPeriodCellInner(metric,isAvailable);
+   salesCell.setAttribute('data-sort-value',isAvailable?String(Number(metric&&metric.current)||0):'');
+  }
+  if(contributionCell){
+   contributionCell.innerHTML=psSalesContributionCellInner(metric,isAvailable);
+   contributionCell.setAttribute('data-sort-value',isAvailable&&metric&&metric.sortValue!=null?String(metric.sortValue):'');
+  }
+ });
+ const table=root.querySelector('.ps-table-wrap table');
+ const sort=table&&_psTableSort.get(table);
+ if(sort&&sort.dir!=='none'&&sort.col===3)psApplyTableSort(table,sort.col,sort.dir);
+}
+function psDestroySalesPeriodPicker(){
+ if(window._psSalesPeriodPicker&&typeof window._psSalesPeriodPicker.destroy==='function')window._psSalesPeriodPicker.destroy();
+ window._psSalesPeriodPicker=null;
+}
+function psMountSalesPeriodPicker(root){
+ if(!root||typeof window.mountCIDateRangePicker!=='function')return;
+ const trigger=root.querySelector('.ps-sales-period-trigger');
+ if(!trigger)return;
+ const range=psGetSalesPeriodRange();
+ window._psSalesPeriodPicker=window.mountCIDateRangePicker(trigger,{
+  initialRange:range,
+  defaultRange:psSalesPeriodDefaultRange,
+  dialogLabel:tr('salesPeriodDialog'),
+  startLabel:tr('salesPeriodStart'),
+  endLabel:tr('salesPeriodEnd'),
+  emptyPlaceholder:tr('salesPeriodEmpty'),
+  startPlaceholder:tr('salesPeriodStartPlaceholder'),
+  endPlaceholder:tr('salesPeriodEndPlaceholder'),
+  clearLabel:tr('salesPeriodClear'),
+  doneLabel:tr('salesPeriodDone'),
+  renderTrigger:function(button,nextRange){
+   const label=button.querySelector('[data-ps-sales-period-range]');
+   if(label)label.textContent=psSalesPeriodRangeLabel(nextRange);
+   button.title=String(nextRange.from||'')+' 至 '+String(nextRange.to||'');
+  },
+  onChange:psApplySalesPeriodRange
+ });
+}
+function psSalesPeriodCacheKey(schemeId,range){
+ return String(schemeId||'')+'|'+String(range&&range.from||'')+'|'+String(range&&range.to||'');
+}
+function psApplySalesPeriodMetrics(schemeId,range,data,root){
+ if(String(state.schemeId||'')!==String(schemeId||''))return;
+ const currentRange=psGetSalesPeriodRange();
+ if(currentRange.from!==range.from||currentRange.to!==range.to)return;
+ const rows=state.rows.map(row=>({sku_code:row.sku_code,country:state.scheme&&state.scheme.country||''}));
+ state.salesPeriodMetrics=window.RPSalesPeriod.buildMetrics(rows,data||{});
+ state.salesPeriodAvailable=true;
+ const target=root&&root.isConnected?root:document.querySelector('#ps-main .ps-scheme-view[data-scheme-id="'+String(schemeId).replace(/"/g,'')+'"]');
+ psUpdateSalesPeriodCells(target,state.salesPeriodMetrics,true);
+}
+async function psRefreshSalesPeriodMetrics(schemeId,range,root){
+ const id=String(schemeId||'');
+ const selected=range||psGetSalesPeriodRange();
+ if(!id||!psSalesPeriodRangeValid(selected)||!window.RPSalesPeriod)return;
+ const key=psSalesPeriodCacheKey(id,selected);
+ const cached=window._psSalesPeriodCache&&window._psSalesPeriodCache.get(key);
+ if(cached&&Date.now()-cached.fetchedAt<45000){
+  psApplySalesPeriodMetrics(id,selected,cached.data,root);
+  return;
+ }
+ let pending=window._psSalesPeriodPending&&window._psSalesPeriodPending.get(key);
+ if(!pending){
+  const url='/api/price-system/schemes/'+encodeURIComponent(id)+'/sales-period?start='+encodeURIComponent(selected.from)+'&end='+encodeURIComponent(selected.to);
+  pending=api(url).then(response=>{
+   if(!response||response.success===false)throw new Error(response&&response.error||tr('saveFailed'));
+   const data=response.data&&typeof response.data==='object'?response.data:{};
+   window._psSalesPeriodCache.set(key,{data,fetchedAt:Date.now()});
+   return data;
+  }).finally(()=>{window._psSalesPeriodPending.delete(key);});
+  window._psSalesPeriodPending.set(key,pending);
+ }
+ try{
+  const data=await pending;
+  psApplySalesPeriodMetrics(id,selected,data,root);
+ }catch(error){
+  if(String(state.schemeId||'')===id){
+   const current=psGetSalesPeriodRange();
+   if(current.from===selected.from&&current.to===selected.to){
+    state.salesPeriodMetrics=null;state.salesPeriodAvailable=false;
+    const target=root&&root.isConnected?root:document.querySelector('#ps-main .ps-scheme-view[data-scheme-id="'+id.replace(/"/g,'')+'"]');
+    psUpdateSalesPeriodCells(target,null,false);
+   }
+  }
+  if(typeof console!=='undefined'&&console.warn)console.warn('[price-system] sales period data unavailable',error);
+ }
+}
+async function psApplySalesPeriodRange(range){
+ if(!psSalesPeriodRangeValid(range))return;
+ let from=String(range.from),to=String(range.to);
+ if(from>to){const swap=from;from=to;to=swap;}
+ const current=psGetSalesPeriodRange();
+ if(current.from===from&&current.to===to)return;
+ window._psSalesPeriodRange={from,to};
+ try{localStorage.setItem(PS_SALES_PERIOD_STORAGE_KEY,JSON.stringify(window._psSalesPeriodRange));}catch(e){}
+ state.salesPeriodMetrics=null;state.salesPeriodAvailable=false;
+ const root=document.querySelector('#ps-main .ps-scheme-view[data-scheme-id="'+String(state.schemeId||'').replace(/"/g,'')+'"]');
+ psUpdateSalesPeriodCells(root,null,false);
+ const label=root&&root.querySelector('[data-ps-sales-period-range]');
+ if(label)label.textContent=psSalesPeriodRangeLabel({from,to});
+ await psRefreshSalesPeriodMetrics(state.schemeId,{from,to},root);
+}
+function psFreezeColumnOptions(){
+ const hidden=psGetHiddenFieldIds(state.schemeId,state.fields);
+ const base=PS_SYSTEM_COLUMNS.map(column=>({key:column.key,label:psSystemColumnLabel(column),hidden:hidden.has(column.key)}));
+ const seen=new Set(base.map(item=>item.key));
+ state.fields.forEach(field=>{
+  const key=String(field&&field.field_key||'').trim();
+  if(key&&!seen.has(key)){
+   seen.add(key);
+   base.push({key,label:String(field.field_name||key),hidden:hidden.has(String(field.id||''))});
+  }
+ });
+ return [{key:'none',label:tr('freezeNone'),hidden:false}].concat(base);
+}
+function psCurrentFreezeFieldKey(){
+ const raw=state.scheme&&state.scheme.freeze_field_key;
+ const key=raw==null||String(raw)===''?'__sku':String(raw);
+ return psFreezeColumnOptions().some(option=>option.key===key)?key:'__sku';
+}
+function psApplyFrozenColumns(root){
+ const table=root&&root.querySelector?root.querySelector('.ps-table-wrap table'):null;
+ if(!table||!table.tHead||!table.tHead.rows.length)return;
+ const allOptions=psFreezeColumnOptions().filter(option=>option.key!=='none');
+ const options=allOptions.filter(option=>!option.hidden);
+ const selected=psCurrentFreezeFieldKey();
+ let targetIndex=selected==='none'?-1:options.findIndex(option=>option.key===selected);
+ // If the saved freeze boundary is hidden, freeze through the nearest visible column to its left.
+ // Keep the saved boundary unchanged so unhiding that field restores the original freeze point.
+ if(targetIndex<0&&selected!=='none'){
+  const savedIndex=allOptions.findIndex(option=>option.key===selected);
+  for(let index=savedIndex-1;index>=0;index--){
+   const fallbackIndex=options.findIndex(option=>option.key===allOptions[index].key);
+   if(fallbackIndex>=0){targetIndex=fallbackIndex;break;}
+  }
+ }
+ const freezeCount=targetIndex<0?0:targetIndex+1;
+ const tableRows=Array.from(table.rows);
+ table.querySelectorAll('.ps-frozen-cell').forEach(cell=>{
+  cell.classList.remove('ps-frozen-cell','ps-frozen-last');
+  cell.style.left='';
+ });
+ let left=0;
+ for(let column=0;column<freezeCount;column++){
+  const header=table.tHead.rows[0].cells[column];
+  if(!header)continue;
+  const width=header.getBoundingClientRect().width||header.offsetWidth||0;
+  tableRows.forEach(row=>{
+   const cell=row.cells[column];
+   if(!cell)return;
+   cell.classList.add('ps-frozen-cell');
+   cell.style.left=left+'px';
+   if(column===freezeCount-1)cell.classList.add('ps-frozen-last');
+  });
+  left+=width;
+ }
+}
+let psProjectedWacHideTimer = null;
+let psProjectedWacActiveCell = null;
+
+function psWacNumber(value, maxFractionDigits) {
+ if (value == null || value === '') return '—';
+ const n = Number(value);
+ return Number.isFinite(n) ? n.toLocaleString('en-US', { maximumFractionDigits: maxFractionDigits == null ? 1 : maxFractionDigits }) : '—';
+}
+function psWacAmount(value, currency) {
+ if (value == null || value === '') return '—';
+ const n = Number(value);
+ if (!Number.isFinite(n)) return '—';
+ return (currency ? currency + ' ' : '') + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+function psWacMetricRow(label, value, extraClass) {
+ return '<div class="ps-wac-metric ' + (extraClass || '') + '"><span>' + esc(label) + '</span><strong>' + esc(value == null ? '—' : value) + '</strong></div>';
+}
+function psWacSectionHeader(symbol, label, kind) {
+ return '<div class="ps-wac-section-head"><span class="ps-wac-section-icon ' + esc(kind || '') + '">' + esc(symbol) + '</span><strong>' + esc(label) + '</strong></div>';
+}
+function projectedWacPopoverHtml(row) {
+ const meta = row && row.projected_wac_meta || {};
+ const currency = String(meta.currency || (state.scheme && state.scheme.currency) || '').trim();
+ const amount = value => psWacAmount(value, currency);
+ const reasonKeys = {
+  no_eta_batch: 'projectedWacNoBatch',
+  missing_forecast: 'projectedWacMissingForecast',
+  missing_incoming_cost: 'projectedWacMissingCost',
+  missing_incoming_cost_field: 'projectedWacMissingCost',
+  missing_current_wac: 'projectedWacMissingCurrentWac',
+  currency_mismatch: 'projectedWacCurrencyMismatch',
+  cost_field_not_applicable: 'projectedWacCostNotApplicable',
+  incoming_cost_formula_error: 'projectedWacCostFormulaError',
+  incoming_cost_unavailable: 'projectedWacCostError',
+  incomplete_inbound_batch_data: 'projectedWacIncompleteBatch'
+ };
+ const currentRows = [
+  psWacMetricRow(tr('projectedWacCurrentStockLabel'), psWacNumber(meta.current_stock_qty, 1)),
+  psWacMetricRow(tr('projectedWacCurrentCostLabel'), amount(meta.current_wac), 'is-emphasis'),
+  psWacMetricRow(tr('projectedWacIncomingCostLabel'), amount(meta.incoming_unit_cost)),
+  psWacMetricRow(tr('projectedWacForecastLabel'), psWacNumber(meta.monthly_forecast, 2)),
+  psWacMetricRow(tr('projectedWacHistoryLabel'), String(meta.history_start_date || '—') + ' ~ ' + String(meta.history_end_date || '—'))
+ ].join('');
+
+ const calculatedBatches = Array.isArray(meta.batches) ? meta.batches : [];
+ const sourceBatches = calculatedBatches.length ? calculatedBatches : (Array.isArray(meta.inbound_batches) ? meta.inbound_batches : []);
+ const groups = new Map();
+ sourceBatches.forEach(batch => {
+  const arrivalDate = String(batch.effective_eta_date || batch.eta_date || '—');
+  if (!groups.has(arrivalDate)) groups.set(arrivalDate, {
+   demand: batch.forecast_demand_before_arrival,
+   remaining: batch.remaining_stock_before_arrival,
+   batches: []
+  });
+  groups.get(arrivalDate).batches.push(batch);
+ });
+ const arrivalHtml = Array.from(groups.entries()).map(entry => {
+  const arrivalDate = entry[0];
+  const group = entry[1];
+  const batchHtml = group.batches.map(batch => {
+   const batchLabel = batch.batch_no || batch.ci_no || batch.batch_id || 'Inbound';
+   return '<div class="ps-wac-batch-card">' +
+    '<div class="ps-wac-batch-head"><span>' + esc(tr('projectedWacBatchLabel')) + '</span><span class="ps-wac-batch-tag">' + esc(batchLabel) + '</span></div>' +
+    '<div class="ps-wac-batch-metrics">' +
+     psWacMetricRow(tr('projectedWacIncomingLabel'), psWacNumber(batch.quantity, 1)) +
+     psWacMetricRow(tr('projectedWacAfterLabel'), amount(batch.projected_wac_after_arrival), 'is-emphasis') +
+    '</div>' +
+   '</div>';
+  }).join('');
+  return '<div class="ps-wac-arrival-group">' +
+   '<div class="ps-wac-arrival-date"><span>' + esc(tr('projectedWacArrivalDateLabel')) + '</span><strong>' + esc(arrivalDate) + '</strong></div>' +
+   '<div class="ps-wac-arrival-summary">' +
+    '<div><span>' + esc(tr('projectedWacDemandLabel')) + '</span><strong>' + esc(psWacNumber(group.demand, 1)) + '</strong></div>' +
+    '<div><span>' + esc(tr('projectedWacRemainingLabel')) + '</span><strong>' + esc(psWacNumber(group.remaining, 1)) + '</strong></div>' +
+   '</div>' + batchHtml +
+  '</div>';
+ }).join('');
+ const arrivalContent = arrivalHtml || '<div class="ps-wac-empty">' + esc(tr('projectedWacNoBatchDetails')) + '</div>';
+
+ const reasonText = meta.reason ? tr(reasonKeys[meta.reason] || 'projectedWacMissingCost') : '';
+ const warningHtml = reasonText
+  ? '<div class="ps-wac-warning"><strong>' + esc(tr('projectedWacUnavailable')) + '</strong><span>' + esc(reasonText) + '</span></div>'
+  : '';
+
+ const unestimated = Array.isArray(meta.unestimated_batches) ? meta.unestimated_batches : [];
+ const unestimatedHtml = unestimated.length
+  ? '<div class="ps-wac-warning-list"><strong>' + esc(tr('projectedWacUnestimatedLabel')) + ' (' + unestimated.length + ')</strong>' +
+    unestimated.map(batch => {
+     const label = batch.batch_no || batch.ci_no || batch.batch_id || 'Inbound';
+     const date = batch.eta_date || '—';
+     const qty = batch.quantity_unknown ? '—' : psWacNumber(batch.quantity, 1);
+     return '<div><span>' + esc(label) + '</span><span>' + esc(date) + ' · ' + esc(qty) + '</span></div>';
+    }).join('') +
+   '</div>'
+  : '';
+
+ const hasResult = row && row.projected_wac != null && !meta.reason;
+ const resultValue = hasResult ? amount(row.projected_wac) : '—';
+ const resultHtml = '<div class="ps-wac-result-highlight' + (hasResult ? '' : ' is-unavailable') + '">' +
+  '<span>' + esc(tr('projectedWacFinalLabel')) + '</span><strong>' + esc(resultValue) + '</strong>' +
+ '</div>' +
+ psWacMetricRow(tr('projectedWacFinalStockLabel'), hasResult ? psWacNumber(meta.remaining_stock_qty, 1) : '—', 'ps-wac-final-stock');
+
+ const unmetHtml = Number(meta.unmet_demand_total || 0) > 0
+  ? '<div class="ps-wac-unmet">' + esc(tr('projectedWacUnmetLabel')) + ': <strong>' + esc(psWacNumber(meta.unmet_demand_total, 1)) + '</strong></div>'
+  : '';
+ const costSourceHtml = meta.cost_field_name
+  ? '<div class="ps-wac-cost-source">' + esc(tr('projectedWacCostSourceLabel')) + ': ' + esc(meta.cost_field_name) + '</div>'
+  : '';
+
+ return '<div class="ps-wac-popover-head">' +
+   '<span class="ps-wac-title-mark' + (meta.reason ? ' is-warning' : '') + '">●</span>' +
+   '<div class="ps-wac-title-copy"><strong>' + esc(tr('projectedWacCardTitle')) + '</strong><span>' + esc(String(row && row.sku_code || '')) + '</span></div>' +
+  '</div>' +
+  warningHtml +
+  '<section class="ps-wac-section">' +
+   psWacSectionHeader('▥', tr('projectedWacSectionCurrent'), 'is-green') +
+   '<div class="ps-wac-metrics">' + currentRows + '</div>' +
+  '</section>' +
+  '<section class="ps-wac-section">' +
+   psWacSectionHeader('↘', tr('projectedWacSectionArrival'), 'is-blue') +
+   arrivalContent + unestimatedHtml +
+  '</section>' +
+  '<section class="ps-wac-section ps-wac-result-section">' +
+   psWacSectionHeader('◎', tr('projectedWacSectionResult'), 'is-result') +
+   resultHtml + unmetHtml +
+  '</section>' +
+  costSourceHtml;
+}
+function psEnsureProjectedWacPopover() {
+ let popover = document.getElementById('ps-projected-wac-popover');
+ if (!popover) {
+  popover = document.createElement('div');
+  popover.id = 'ps-projected-wac-popover';
+  popover.setAttribute('role', 'tooltip');
+  popover.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(popover);
+  popover.addEventListener('pointerenter', function() {
+   if (psProjectedWacHideTimer) clearTimeout(psProjectedWacHideTimer);
+   psProjectedWacHideTimer = null;
+  });
+  popover.addEventListener('pointerleave', function() {
+   psScheduleProjectedWacHide();
+  });
+ }
+ return popover;
+}
+function psScheduleProjectedWacHide() {
+ if (psProjectedWacHideTimer) clearTimeout(psProjectedWacHideTimer);
+ psProjectedWacHideTimer = setTimeout(function() {
+  psHideProjectedWacPopover();
+ }, 220);
+}
+function psHideProjectedWacPopover() {
+ if (psProjectedWacHideTimer) clearTimeout(psProjectedWacHideTimer);
+ psProjectedWacHideTimer = null;
+ const popover = document.getElementById('ps-projected-wac-popover');
+ if (popover) {
+  popover.classList.remove('visible', 'is-above');
+  popover.setAttribute('aria-hidden', 'true');
+ }
+ if (psProjectedWacActiveCell) psProjectedWacActiveCell.setAttribute('aria-expanded', 'false');
+ psProjectedWacActiveCell = null;
+}
+function psShowProjectedWacPopover(cell) {
+ if (!cell) return;
+ if (psProjectedWacHideTimer) clearTimeout(psProjectedWacHideTimer);
+ psProjectedWacHideTimer = null;
+ if (psProjectedWacActiveCell === cell) {
+  const currentPopover = document.getElementById('ps-projected-wac-popover');
+  if (currentPopover && currentPopover.classList.contains('visible')) return;
+ }
+ if (psProjectedWacActiveCell && psProjectedWacActiveCell !== cell) psProjectedWacActiveCell.setAttribute('aria-expanded', 'false');
+ const rowElement = cell.closest('tr');
+ const sku = rowElement && rowElement.getAttribute('data-sku') || '';
+ const row = (Array.isArray(state.rows) ? state.rows : []).find(item => String(item && item.sku_code || '') === String(sku));
+ if (!row) return;
+ const popover = psEnsureProjectedWacPopover();
+ popover.innerHTML = '<div class="ps-wac-popover-scroll">' + projectedWacPopoverHtml(row) + '</div>';
+ popover.classList.remove('is-above');
+ popover.classList.add('visible');
+ popover.setAttribute('aria-hidden', 'false');
+ cell.setAttribute('aria-expanded', 'true');
+ psProjectedWacActiveCell = cell;
+
+ const rect = cell.getBoundingClientRect();
+ const popRect = popover.getBoundingClientRect();
+ const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
+ const viewportHeight = document.documentElement.clientHeight || window.innerHeight;
+ let left = rect.left + rect.width / 2 - popRect.width / 2;
+ left = Math.max(12, Math.min(left, viewportWidth - popRect.width - 12));
+ let top = rect.bottom + 11;
+ let above = false;
+ if (top + popRect.height > viewportHeight - 12) {
+  top = rect.top - popRect.height - 11;
+  above = true;
+ }
+ if (top < 12) {
+  top = 12;
+  above = false;
+ }
+ if (top + popRect.height > viewportHeight - 12) top = Math.max(12, viewportHeight - popRect.height - 12);
+ popover.classList.toggle('is-above', above);
+ const arrowX = Math.max(20, Math.min(rect.left + rect.width / 2 - left, popRect.width - 20));
+ popover.style.setProperty('--ps-wac-arrow-x', arrowX + 'px');
+ popover.style.left = Math.round(left) + 'px';
+ popover.style.top = Math.round(top) + 'px';
+}
+function psBindProjectedWacPopover() {
+ if (window.__psProjectedWacPopoverBound) return;
+ window.__psProjectedWacPopoverBound = true;
+ psEnsureProjectedWacPopover();
+ document.addEventListener('pointerover', function(event) {
+  const target = event.target;
+  const cell = target && target.closest ? target.closest('.ps-projected-wac') : null;
+  if (cell) {
+   if (event.relatedTarget && cell.contains(event.relatedTarget)) return;
+   psShowProjectedWacPopover(cell);
+   return;
+  }
+  const popover = target && target.closest ? target.closest('#ps-projected-wac-popover') : null;
+  if (popover && psProjectedWacHideTimer) {
+   clearTimeout(psProjectedWacHideTimer);
+   psProjectedWacHideTimer = null;
+  }
+ });
+ document.addEventListener('pointerout', function(event) {
+  const target = event.target;
+  const cell = target && target.closest ? target.closest('.ps-projected-wac') : null;
+  const popover = target && target.closest ? target.closest('#ps-projected-wac-popover') : null;
+  if (!cell && !popover) return;
+  const next = event.relatedTarget;
+  if (next && (
+   (cell && cell.contains(next)) ||
+   (popover && popover.contains(next)) ||
+   (next.closest && (next.closest('.ps-projected-wac') || next.closest('#ps-projected-wac-popover')))
+  )) return;
+  psScheduleProjectedWacHide();
+ });
+ document.addEventListener('focusin', function(event) {
+  const cell = event.target && event.target.closest ? event.target.closest('.ps-projected-wac') : null;
+  if (cell) psShowProjectedWacPopover(cell);
+ });
+ document.addEventListener('focusout', function(event) {
+  const cell = event.target && event.target.closest ? event.target.closest('.ps-projected-wac') : null;
+  if (cell) psScheduleProjectedWacHide();
+ });
+ document.addEventListener('click', function(event) {
+  const cell = event.target && event.target.closest ? event.target.closest('.ps-projected-wac') : null;
+  const popover = document.getElementById('ps-projected-wac-popover');
+  if (cell) {
+   psShowProjectedWacPopover(cell);
+   return;
+  }
+  if (popover && popover.contains(event.target)) return;
+  psHideProjectedWacPopover();
+ });
+ document.addEventListener('scroll', function(event) {
+  const popover = document.getElementById('ps-projected-wac-popover');
+  if (popover && popover.contains(event.target)) return;
+  if (psProjectedWacActiveCell) psHideProjectedWacPopover();
+ }, true);
+ window.addEventListener('resize', function() {
+  if (psProjectedWacActiveCell) psHideProjectedWacPopover();
+ });
+}
+function currencySymbol(code){const raw=String(code||'').trim().toUpperCase();if(!raw)return '';const dollar=String.fromCharCode(36),overrides={RMB:'¥',SGD:'S'+dollar,AUD:'A'+dollar,HKD:'HK'+dollar,CAD:'CA'+dollar,NZD:'NZ'+dollar,TWD:'NT'+dollar};if(overrides[raw])return overrides[raw];const normalized=raw==='RMB'?'CNY':raw;try{const part=new Intl.NumberFormat('en-US',{style:'currency',currency:normalized,currencyDisplay:'narrowSymbol',minimumFractionDigits:0,maximumFractionDigits:0}).formatToParts(0).find(x=>x.type==='currency');return part&&part.value||raw;}catch(_e){return raw;}}
+function formatAmountInput(value,decimalPlaces){const n=Number(value);if(value==null||value===''||!Number.isFinite(n))return '';const p=Number.isFinite(Number(decimalPlaces))?Math.max(0,Math.min(6,Number(decimalPlaces))):2;return n.toLocaleString('en-US',{maximumFractionDigits:p});}
+function cats(f){if(Array.isArray(f.applicable_categories))return f.applicable_categories;try{const x=JSON.parse(f.applicable_categories||'[]');return Array.isArray(x)?x:[];}catch(e){return [];}}
+function applies(f,r){const a=cats(f);return !a.length||a.includes(String(r.category||'').trim());}
+function currency(){return esc(state.scheme&&state.scheme.currency||'');}
+function err(e){if(typeof showToast==='function')showToast(e&&e.message||String(e),'danger');else if(typeof showFlash==='function')showFlash(e&&e.message||String(e),'danger');}
+function styles(){
+ if(document.getElementById('price-system-styles'))return;
+ const s=document.createElement('style');s.id='price-system-styles';
+ s.textContent=[
+ '#ps-root{color:#1d1d1f;font-size:13px}',
+ '#ps-root .ps-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin:4px 2px 14px}',
+ '#ps-root .ps-title{font-size:22px;font-weight:650;letter-spacing:-.02em}',
+ '#ps-root .ps-subtitle{font-size:12px;color:#86868b;margin-top:3px}',
+ '#ps-root .ps-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}',
+ '#ps-root .ps-btn{border:1px solid #d2d2d7;background:#fff;color:#333;border-radius:7px;padding:7px 11px;font:inherit;cursor:pointer;white-space:nowrap}',
+ '#ps-root .ps-btn:hover{background:#f5f5f7}#ps-root .ps-btn.primary{background:#0071e3;border-color:#0071e3;color:#fff}',
+ '#ps-root .ps-btn:disabled{opacity:.4;cursor:not-allowed}',
+ '#ps-root .ps-toolbar{display:flex;align-items:center;gap:clamp(10px,1vw,16px);flex-wrap:nowrap;background:#fff;border:1px solid #e8e8ed;border-radius:10px;padding:9px 12px;margin-bottom:10px;min-height:54px;box-sizing:border-box}#ps-root .ps-toolbar-primary{display:flex;align-items:center;gap:9px;flex:0 0 auto;min-width:0}',
+ '#ps-root .ps-toolbar label{font-size:12px;color:#777}#ps-root .ps-select{height:32px;border:1px solid #d2d2d7;border-radius:6px;background:#fff;padding:0 9px;color:#222;min-width:230px;font:inherit}',
+ '#ps-root .ps-actions-menu-wrap{position:relative;display:inline-flex}#ps-root .ps-actions-toggle{display:inline-flex;align-items:center;gap:10px}#ps-root .ps-actions-caret{font-size:11px;color:inherit;transition:transform .15s}#ps-root .ps-actions-toggle[aria-expanded="true"] .ps-actions-caret{transform:rotate(180deg)}#ps-root .ps-actions-menu{position:absolute;top:calc(100% + 7px);right:0;z-index:40;min-width:205px;max-height:min(70vh,560px);overflow-y:auto;padding:5px;background:#fff;border:1px solid #e5e7eb;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.12)}#ps-root .ps-actions-menu[hidden]{display:none}#ps-root .ps-actions-menu button{display:flex;align-items:center;gap:10px;width:100%;height:36px;padding:0 10px;border:0;border-radius:7px;background:#fff;color:#30343b;text-align:left;font:inherit;cursor:pointer}#ps-root .ps-actions-menu button:hover{background:#f2f6fb}#ps-root .ps-actions-menu button:disabled{opacity:.4;cursor:not-allowed}#ps-root .ps-actions-menu button.danger{color:#d93025}#ps-root .ps-actions-menu button.danger:hover{background:#fff2f0}#ps-root .ps-actions-menu .ps-menu-divider{height:1px;margin:5px 4px;background:#ececf0}#ps-root .ps-actions-menu .ps-menu-icon{width:16px;color:#727b87;text-align:center}#ps-root .ps-actions-menu button.danger .ps-menu-icon{color:#d93025}',
+ '#ps-root .ps-meta{display:flex;align-items:center;gap:clamp(8px,1vw,14px);flex:1 1 auto;min-width:0;flex-wrap:nowrap;margin:0;overflow:hidden}#ps-root .ps-pill{background:transparent;color:#555;border-radius:0;padding:0;font-size:12px;white-space:nowrap}',
+ '#ps-root .ps-channel-switcher{display:flex;align-items:center;gap:8px;flex:0 0 auto;flex-wrap:nowrap;margin:0 0 0 auto;padding:0;border:0;background:transparent}.ps-channel-switch-label{color:#707987;font-size:12px;white-space:nowrap}.ps-channel-buttons{display:flex;align-items:center;gap:6px;flex-wrap:nowrap}.ps-channel-button{height:30px;padding:0 13px;border:1px solid #dfe3e9;border-radius:999px;background:#fff;color:#4b5563;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}.ps-channel-button:hover{background:#f6f8fb}.ps-channel-button.active{border-color:#8bb7f2;background:#eef5ff;color:#1769c2;font-weight:650}.ps-channel-add{height:30px;margin-left:6px;padding:0 10px;border:0;border-radius:7px;background:transparent;color:#1769c2;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}.ps-channel-add:hover{background:#f2f7ff}@media(max-width:1380px){#ps-root .ps-toolbar{flex-wrap:wrap}#ps-root .ps-meta{order:3;flex:1 1 100%;min-width:100%;padding-top:4px}#ps-root .ps-channel-switcher{margin-left:auto}}@media(max-width:760px){#ps-root .ps-toolbar-primary{flex-wrap:wrap;width:100%}#ps-root .ps-meta{flex-wrap:wrap;overflow:visible;min-width:0}#ps-root .ps-channel-switcher{margin-left:0;flex-wrap:wrap}}',
+ '#ps-root .ps-card{background:#fff;border:1px solid #e8e8ed;border-radius:10px;overflow:hidden}#ps-root .ps-table-wrap{overflow:auto;max-height:calc(100vh - 270px);min-height:180px}',
+ '#ps-root table{border-collapse:separate;border-spacing:0;width:max-content;min-width:0;table-layout:auto;font-size:12px}',
+ '#ps-root th{position:sticky;top:0;z-index:2;background:#f7f7f9;color:#666;font-weight:600;text-align:center;padding:10px 9px;border-bottom:1px solid #e8e8ed;white-space:nowrap}',
+ '#ps-root td{padding:7px 9px;border-bottom:1px solid #f0f0f2;white-space:nowrap;vertical-align:middle;text-align:center}#ps-root tbody tr:hover{background:#fafafa}',
+ '#ps-root th:nth-child(1),#ps-root td:nth-child(1){width:120px;min-width:120px;max-width:120px}',
+ '#ps-root th:nth-child(2),#ps-root td:nth-child(2){width:170px;min-width:170px;max-width:170px}',
+ '#ps-root th.ps-frozen-cell{position:sticky;top:0;background:#f7f7f9;z-index:6}',
+ '#ps-root td.ps-frozen-cell{position:sticky;background:#fff;z-index:4}',
+ '#ps-root .ps-frozen-last{box-shadow:2px 0 5px rgba(0,0,0,.07)}',
+ '#ps-root tbody tr:hover td.ps-frozen-cell{background:#fafafa}',
+ '#ps-root .ps-category{color:#666;text-align:center}#ps-root .ps-sku{font-weight:600;color:#252525;text-align:center}#ps-root .ps-name{color:#555;max-width:220px;overflow:hidden;text-overflow:ellipsis}',
+ '#ps-root .ps-stock{text-align:center;font-variant-numeric:tabular-nums}#ps-root .ps-stock.zero{color:#ff3b30;font-weight:700}#ps-root .ps-stock-meta{font-size:9px;line-height:1.3;color:#a1a1a6;font-weight:400;margin-top:1px;white-space:nowrap}',
+ '#ps-root th.ps-sales-period-th{min-width:125px;padding:6px 8px}#ps-root .ps-sales-period-trigger{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;width:100%;min-height:34px;padding:0 14px 0 2px;border:0;background:transparent;color:inherit;font:inherit;cursor:pointer;white-space:normal;text-align:center}#ps-root .ps-sales-period-title{font-weight:600}#ps-root .ps-sales-period-range{font-size:10px;line-height:1.25;font-weight:400;color:#969da7;margin-top:2px}#ps-root .ps-sales-period-chevron{position:absolute;right:1px;top:0;color:#8b929c;font-size:12px}#ps-root .ps-sales-period-trigger:hover .ps-sales-period-title{color:#0071e3}#ps-root th.ps-sales-contribution-th{min-width:135px}#ps-root td.ps-sales-period,#ps-root td.ps-sales-contribution{min-width:110px}#ps-root .ps-sales-period-current{font-variant-numeric:tabular-nums}#ps-root .ps-sales-period-change{font-size:10px;line-height:1.3;margin-top:2px;font-weight:400}#ps-root .ps-sales-period-change.up,#ps-root .ps-sales-contribution.up{color:#16834a!important}#ps-root .ps-sales-period-change.down,#ps-root .ps-sales-contribution.down{color:#e5484d!important}#ps-root .ps-sales-period-change.flat,#ps-root .ps-sales-contribution.flat{color:#a1a1a6!important}#ps-root .ps-sales-contribution{font-variant-numeric:tabular-nums;white-space:nowrap}',
+ '#ps-root .ps-landing{min-width:0;display:flex;align-items:center;justify-content:center;gap:8px;text-align:center}#ps-root .ps-landing-value{font-weight:650;color:#222;text-align:center}#ps-root .ps-landing-meta{font-size:9px;line-height:1.3;color:#a1a1a6;margin-top:1px}#ps-root .ps-btn.ps-mini{padding:4px 7px;font-size:11px}',
+ '#ps-root .ps-value{text-align:center;font-variant-numeric:tabular-nums}#ps-root .ps-input{width:112px;height:29px;border:1px solid #dedee3;border-radius:5px;padding:3px 7px;text-align:center;font:inherit;background:#fff}',
+ '#ps-root .ps-input:focus{outline:2px solid rgba(0,113,227,.18);border-color:#0071e3}#ps-root .ps-input.dirty{background:#fff8e7;border-color:#e5a000}',
+ '#ps-root .ps-unit{color:#999;font-size:10px;margin-left:4px}#ps-root .ps-srp{font-weight:700;color:#1d1d1f;text-align:center}#ps-root .ps-muted{color:#aaa}#ps-root .ps-warning{margin:8px 0 12px;padding:8px 11px;border:1px solid #f3d28a;background:#fff9e8;color:#8a6500;border-radius:7px;font-size:12px}',
+ '#ps-root .ps-empty{padding:42px 18px;text-align:center;color:#86868b}#ps-root .ps-empty strong{display:block;color:#444;font-size:15px;margin-bottom:6px}',
+ '#ps-root .ps-bottom{display:flex;justify-content:space-between;align-items:center;padding:9px 12px;color:#888;font-size:11px;border-top:1px solid #eee}#ps-root .ps-dirty{color:#a66b00}',
+ '#ps-root .ps-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}#ps-root .ps-form-group{display:flex;flex-direction:column;gap:5px;margin-bottom:10px}#ps-root .ps-form-group.full{grid-column:1/-1}',
+ '#ps-root .ps-form-group label{font-size:12px;color:#666}#ps-root .ps-form-group input,#ps-root .ps-form-group select,#ps-root .ps-form-group textarea{width:100%;border:1px solid #d2d2d7;border-radius:6px;padding:8px 9px;font:inherit;background:#fff;color:#222}',
+ '#ps-root .ps-form-group textarea{min-height:84px;resize:vertical}#ps-root .ps-help{font-size:11px;color:#999;line-height:1.6}',
+ '.ps-scheme-create{width:min(100%,760px);margin:0 auto;padding:8px 12px 12px;box-sizing:border-box;color:#252a31;font-size:14px}',
+ '.ps-scheme-create .ps-scheme-intro{margin:0 0 20px;color:#7b8491;font-size:13px;line-height:1.6}',
+ '.ps-scheme-create .ps-scheme-mode-switch{display:flex;gap:8px;margin:0 0 16px;flex-wrap:wrap}',
+ '.ps-scheme-create .ps-scheme-mode-switch .ps-btn{min-width:142px}',
+ '.ps-scheme-create .ps-scheme-copy-help{margin:0 0 16px;padding:11px 13px;border:1px solid #e5e9ef;border-radius:8px;background:#f8fafc;color:#697586;font-size:12px;line-height:1.6}',
+ '.ps-scheme-create .ps-scheme-section{padding:20px 22px 10px;border:1px solid #e5e9ef;border-radius:12px;background:#fff}',
+ '.ps-scheme-create .ps-scheme-section-title{margin:0 0 18px;font-size:15px;font-weight:650;color:#252a31}',
+ '.ps-scheme-create .ps-scheme-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:18px;row-gap:2px}',
+ '.ps-scheme-create .ps-scheme-field{display:flex;min-width:0;flex-direction:column;gap:7px;margin:0 0 15px}',
+ '.ps-scheme-create .ps-scheme-field label{font-size:12px;font-weight:600;color:#596273;line-height:1.4}',
+ '.ps-scheme-create .ps-scheme-field input,.ps-scheme-create .ps-scheme-field select{box-sizing:border-box;width:100%;height:40px;min-width:0;padding:0 12px;border:1px solid #d9dfe8;border-radius:8px;background:#fff;color:#252a31;font:inherit;font-size:14px;outline:none;transition:border-color .15s,box-shadow .15s}',
+ '.ps-scheme-create .ps-scheme-field input::placeholder{color:#a0a8b4}',
+ '.ps-scheme-create .ps-scheme-field input:focus,.ps-scheme-create .ps-scheme-field select:focus{border-color:#3478e5;box-shadow:0 0 0 3px rgba(52,120,229,.12)}',
+ '.ps-scheme-create .ps-scheme-field .ps-scheme-help{font-size:11px;color:#929baa;line-height:1.5}',
+ '.ps-scheme-create .ps-scheme-field.full{grid-column:1/-1}',
+ '@media(max-width:640px){.ps-scheme-create{padding:4px 0}.ps-scheme-create .ps-scheme-section{padding:16px 14px 6px}.ps-scheme-create .ps-scheme-grid{grid-template-columns:1fr;column-gap:0}.ps-scheme-create .ps-scheme-field.full{grid-column:auto}}',
+ '#ps-root .ps-form-group input[type=checkbox]{width:auto;padding:0;accent-color:#27833b}#ps-root .ps-form-group input.ps-wac-switch{appearance:none;width:38px;height:22px;border:0;border-radius:99px;background-color:#b8bec8;background-image:radial-gradient(circle,#fff 0 8px,transparent 8.5px);background-repeat:no-repeat;background-size:16px 16px;background-position:3px center;position:relative;padding:0;flex:0 0 auto;cursor:pointer;transition:background-color .15s,background-position .15s}#ps-root .ps-form-group input.ps-wac-switch:checked{background-color:#27833b;background-position:19px center}',
+ '#ps-root .ps-cat-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;max-height:130px;overflow:auto;border:1px solid #eee;border-radius:6px;padding:8px}#ps-root .ps-cat-list label{display:flex;align-items:center;gap:6px;color:#555;font-size:12px}',
+ '#ps-root .ps-field-list{width:100%;border-collapse:collapse;min-width:0}#ps-root .ps-field-list th,#ps-root .ps-field-list td{position:static;padding:8px;border-bottom:1px solid #eee}',
+ '#modal-content.modal-price-fields{width:min(900px,calc(100vw - 32px));max-width:900px;max-height:calc(100vh - 28px);border-radius:14px;overflow:hidden}#modal-content.modal-price-field-editor{width:min(760px,calc(100vw - 32px));max-width:760px;max-height:calc(100vh - 28px);border-radius:14px;overflow:hidden}',
+ '#modal-content.modal-price-fields .modal-body,#modal-content.modal-price-field-editor .modal-body{max-height:calc(100vh - 130px);overflow-y:auto;padding:18px 22px 22px}',
+ '#modal-content.modal-price-fields .modal-header,#modal-content.modal-price-field-editor .modal-header{padding:17px 22px;border-bottom:1px solid #e8e8ed}',
+ '#modal-content.modal-price-fields .modal-footer,#modal-content.modal-price-field-editor .modal-footer{padding:12px 22px;border-top:1px solid #e8e8ed}',
+ '.ps-fields-manager{color:#20242b;font-size:13px;line-height:1.5}',
+ '.ps-fields-toolbar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:14px}',
+ '.ps-fields-title{font-size:14px;font-weight:650;color:#252a33}.ps-fields-hint{margin-top:3px;color:#858d98;font-size:11px}',
+ '.ps-fields-toolbar-actions{display:flex;align-items:center;gap:9px;flex-shrink:0}.ps-fields-count{color:#858d98;font-size:11px}',
+ '.ps-freeze-control{display:inline-flex;align-items:center;gap:6px;color:#687385;font-size:11px;white-space:nowrap}.ps-freeze-select{height:32px;min-width:112px;max-width:180px;padding:0 8px;border:1px solid #dfe3e9;border-radius:8px;background:#fff;color:#303743;font:inherit;cursor:pointer}.ps-freeze-select:focus{outline:2px solid rgba(0,113,227,.14);border-color:#0071e3}.ps-freeze-select:disabled{opacity:.6;cursor:wait}',
+ '.ps-fields-add{height:34px;padding:0 13px;border:1px solid #0071e3;border-radius:8px;background:#0071e3;color:#fff;font:inherit;font-weight:600;cursor:pointer}.ps-fields-add:hover{background:#0066cc}',
+ '.ps-fields-copy{height:32px;padding:0 10px;border:1px solid #b9d2ef;border-radius:8px;background:#f5f9ff;color:#1769b2;font:inherit;font-size:11px;cursor:pointer;white-space:nowrap}.ps-fields-copy:hover:not(:disabled){background:#eaf3ff}.ps-fields-copy:disabled{opacity:.4;cursor:not-allowed}',
+ '#modal-content.modal-price-field-copy{width:min(780px,calc(100vw - 32px));max-width:780px;max-height:calc(100vh - 28px);border-radius:14px;overflow:hidden}#modal-content.modal-price-field-copy .modal-body{max-height:calc(100vh - 130px);overflow-y:auto;padding:18px 22px 22px}#modal-content.modal-price-field-copy .modal-header{padding:17px 22px;border-bottom:1px solid #e8e8ed}#modal-content.modal-price-field-copy .modal-footer{padding:12px 22px;border-top:1px solid #e8e8ed}',
+ '.ps-field-copy{display:flex;flex-direction:column;gap:12px;color:#20242b;font-size:13px;line-height:1.5}.ps-field-copy-source{display:flex;align-items:center;gap:12px}.ps-field-copy-source label{flex:0 0 auto;color:#657080;font-size:12px;font-weight:600}.ps-field-copy-source select{flex:1;min-width:0;height:38px;padding:0 10px;border:1px solid #dfe3e9;border-radius:8px;background:#fff;color:#303743;font:inherit}.ps-field-copy-help{padding:10px 12px;border:1px solid #e5e9ef;border-radius:8px;background:#f8fafc;color:#737e8c;font-size:11px;line-height:1.6}.ps-field-copy-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#7a8492;font-size:11px}.ps-field-copy-toolbar button{height:29px;padding:0 9px;border:1px solid #dfe3e9;border-radius:7px;background:#fff;color:#3f4854;font:inherit;cursor:pointer}.ps-field-copy-list{display:flex;flex-direction:column;gap:7px;max-height:46vh;overflow:auto;padding:1px}.ps-field-copy-row{display:grid;grid-template-columns:18px minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px 12px;border:1px solid #e8eaef;border-radius:9px;background:#fff;cursor:pointer}.ps-field-copy-row:hover{border-color:#d5dce6;background:#fcfdff}.ps-field-copy-row>input{margin:0;accent-color:#0071e3}.ps-field-copy-main{min-width:0}.ps-field-copy-top{display:flex;align-items:center;justify-content:space-between;gap:10px}.ps-field-copy-name{font-size:12px;font-weight:650;color:#252a33}.ps-field-copy-key{display:block;margin-top:2px;color:#8a919c;font:10px ui-monospace,SFMono-Regular,Menlo,monospace}.ps-field-copy-meta{margin-top:5px;color:#858d98;font-size:10px}.ps-field-copy-badges{display:flex;align-items:center;justify-content:flex-end;gap:5px;flex-wrap:wrap}.ps-field-copy-badge{display:inline-flex;align-items:center;min-height:20px;padding:2px 7px;border-radius:999px;background:#f1f3f5;color:#626b78;font-size:10px;font-weight:600;white-space:nowrap}.ps-field-copy-badge.type-amount{background:#edf4ff;color:#3769a8}.ps-field-copy-badge.type-percent{background:#f3efff;color:#7554a5}.ps-field-copy-badge.type-formula{background:#f1f2f4;color:#5e6672}.ps-field-copy-badge.type-reference{background:#edf4ff;color:#2769b2}.ps-field-copy-badge.is-wac{background:#edf7f0;color:#267344}.ps-field-copy-badge.is-quote{background:#eef5ff;color:#3569a5}.ps-field-copy-badge.is-system{background:#fff5e7;color:#946200}.ps-field-copy-badge.is-existing{background:#fff5e7;color:#946200}.ps-field-copy-empty{padding:28px 14px;border:1px dashed #dfe3e9;border-radius:9px;text-align:center;color:#858d98;background:#fafbfc}',
+
+ '.ps-field-list{display:flex;flex-direction:column;gap:8px}',
+ '.ps-fields-section{margin-top:15px}.ps-fields-section:first-of-type{margin-top:0}.ps-fields-section-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin:0 1px 8px}.ps-fields-section-heading strong{color:#3f4752;font-size:12px;font-weight:700}.ps-fields-section-heading span{color:#8a929d;font-size:11px;line-height:1.45;text-align:right}.ps-system-column-row{background:#fbfcfe}.ps-system-column-mark{cursor:default!important;color:#8a929d;font-size:15px!important}.ps-system-column-row .ps-field-key{color:#9299a4}',
+ '.ps-field-row{display:grid;grid-template-columns:34px minmax(0,1fr) auto;align-items:center;gap:12px;padding:12px 13px;border:1px solid #e8eaef;border-radius:11px;background:#fff;transition:border-color .15s,background .15s,box-shadow .15s}',
+ '.ps-field-row:hover{border-color:#d8dce3;background:#fcfcfd}.ps-field-row.is-dragging{opacity:.45}.ps-field-row.is-drag-over{border-color:#0071e3;background:#f3f8ff;box-shadow:inset 0 0 0 1px rgba(0,113,227,.12)}',
+ '.ps-drag-handle{display:flex;align-items:center;justify-content:center;width:30px;height:36px;border:0;border-radius:7px;background:transparent;color:#a1a7b0;font-size:21px;line-height:1;cursor:grab;touch-action:none}.ps-drag-handle:hover{background:#f0f2f5;color:#626b78}.ps-drag-handle:active{cursor:grabbing}',
+ '.ps-field-main{min-width:0}.ps-field-top{display:flex;align-items:center;justify-content:space-between;gap:12px}.ps-field-name{min-width:0;font-size:13px;font-weight:650;color:#252a33}.ps-field-key{display:block;margin-top:2px;color:#8a919c;font-size:11px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}',
+ '.ps-field-badges{display:flex;align-items:center;justify-content:flex-end;gap:5px;flex-wrap:wrap}.ps-field-badge{display:inline-flex;align-items:center;min-height:22px;padding:2px 8px;border-radius:999px;background:#f1f3f5;color:#626b78;font-size:10px;font-weight:600;white-space:nowrap}.ps-field-badge.type-amount{background:#edf4ff;color:#3769a8}.ps-field-badge.type-percent{background:#f3efff;color:#7554a5}.ps-field-badge.type-formula{background:#f1f2f4;color:#5e6672}.ps-field-badge.is-wac{background:#edf7f0;color:#267344}.ps-field-badge.is-quote{background:#eef5ff;color:#3569a5}.ps-field-badge.is-system{background:#fff5e7;color:#946200}',
+ '.ps-field-badge.type-reference{background:#edf4ff;color:#2769b2}.ps-reference-preview{margin-top:10px;padding:10px;border:1px solid #e7edf5;border-radius:9px;background:#fafcff}.ps-reference-preview-title{font-size:12px;font-weight:650;color:#344256}.ps-reference-preview-note{margin:5px 0 8px;color:#7c8796;font-size:11px}.ps-reference-preview-table{overflow:auto}.ps-reference-preview-table table{width:100%;border-collapse:collapse;font-size:11px}.ps-reference-preview-table th,.ps-reference-preview-table td{padding:6px 8px;border-bottom:1px solid #edf0f4;text-align:left;white-space:nowrap}.ps-reference-preview-table th{background:#f2f5fa;color:#667085;font-weight:600}',
+ '.ps-field-meta{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:8px}.ps-field-category{display:inline-flex;padding:3px 7px;border:1px solid #eceef2;border-radius:6px;background:#fafbfc;color:#737b87;font-size:10px}.ps-field-category.all{background:#f5f5f7;border-color:#f5f5f7}',
+ '.ps-field-actions{display:flex;align-items:center;gap:6px}.ps-field-action{height:30px;padding:0 10px;border:1px solid #dfe3e9;border-radius:7px;background:#fff;color:#3f4752;font:inherit;font-size:12px;cursor:pointer}.ps-field-action:hover{background:#f5f7f9}.ps-field-action.danger{color:#c33;border-color:#f0d7d7}.ps-field-action.danger:hover{background:#fff5f5}',
+ '.ps-field-row.is-hidden{background:#fafbfc;opacity:.62}.ps-field-row.is-hidden .ps-field-name,.ps-field-row.is-hidden .ps-field-key{color:#9299a4}',
+ '.ps-field-visibility{position:relative;display:inline-flex;align-items:center;flex:0 0 auto;width:34px;height:20px;cursor:pointer}',
+ '.ps-field-visibility input{position:absolute;width:0;height:0;opacity:0}',
+ '.ps-field-visibility-slider{position:absolute;inset:0;border-radius:999px;background:#cfd4dc;transition:background .15s}',
+ '.ps-field-visibility-slider:before{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.16);transition:transform .15s}',
+ '.ps-field-visibility input:checked+.ps-field-visibility-slider{background:#16834a}',
+ '.ps-field-visibility input:checked+.ps-field-visibility-slider:before{transform:translateX(14px)}',
+ '.ps-field-visibility input:focus-visible+.ps-field-visibility-slider{outline:2px solid rgba(0,113,227,.35);outline-offset:2px}',
+ '.ps-field-visibility input:disabled+.ps-field-visibility-slider{opacity:.5;cursor:not-allowed}',
+ '.ps-fields-show-all{height:32px;padding:0 9px;border:1px solid #dfe3e9;border-radius:8px;background:#fff;color:#3f4752;font:inherit;font-size:11px;cursor:pointer;white-space:nowrap}.ps-fields-show-all:hover:not(:disabled){background:#f5f7f9}.ps-fields-show-all:disabled{opacity:.4;cursor:not-allowed}',
+ '.ps-fields-empty{padding:30px 16px;border:1px dashed #dfe3e9;border-radius:10px;text-align:center;color:#858d98;background:#fafbfc}.ps-fields-footnote{margin-top:12px;padding:0 2px;color:#858d98;font-size:11px}',
+ '.ps-field-editor{display:flex;flex-direction:column;gap:13px;color:#20242b;font-size:13px;line-height:1.5}.ps-editor-intro{color:#858d98;font-size:12px;margin:0 1px 1px}',
+ '.ps-editor-section{padding:14px 15px;border:1px solid #e8eaef;border-radius:11px;background:#fff}.ps-editor-section-title{margin-bottom:12px;color:#252a33;font-size:13px;font-weight:650}',
+ '.ps-editor-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px}.ps-editor-control{display:flex;flex-direction:column;gap:6px;min-width:0}.ps-editor-control label{color:#6e7682;font-size:11px;font-weight:600}',
+ '.ps-editor-control input,.ps-editor-control select,.ps-editor-control textarea{width:100%;min-height:36px;border:1px solid #dfe3e9;border-radius:8px;padding:7px 10px;background:#fff;color:#252a33;font:inherit;box-shadow:none}.ps-editor-control input:focus,.ps-editor-control select:focus,.ps-editor-control textarea:focus{outline:0;border-color:#7db4ed;box-shadow:0 0 0 3px rgba(0,113,227,.10)}.ps-editor-control input:disabled{background:#f6f7f9;color:#858d98}.ps-editor-control textarea{min-height:92px;resize:vertical}',
+ '.ps-editor-help{color:#858d98;font-size:11px;line-height:1.55}.ps-category-chips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;max-height:190px;overflow:auto}',
+ '.ps-category-chip{display:flex;align-items:center;gap:7px;min-width:0;padding:8px 9px;border:1px solid #eceef2;border-radius:8px;background:#fafbfc;color:#525b67;font-size:11px;cursor:pointer}.ps-category-chip:has(input:checked){border-color:#a9c9eb;background:#f2f8ff;color:#245e99}.ps-category-chip input{margin:0;accent-color:#0071e3}',
+ '.ps-category-toolbar{display:flex;align-items:center;justify-content:flex-end;margin-bottom:7px}.ps-category-select-all{display:inline-flex;align-items:center;gap:6px;padding:5px 9px;border:1px solid #dfe3e9;border-radius:7px;background:#fff;color:#3f4854;font:inherit;font-size:11px;cursor:pointer}.ps-category-select-all:hover{background:#f4f8fc;border-color:#b9cde3}.ps-category-select-all .ps-checkmark{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border:1px solid #b9c1cc;border-radius:4px;color:#fff;font-size:10px}.ps-category-select-all.is-all .ps-checkmark{background:#0071e3;border-color:#0071e3}',
+ '.ps-percent-setting{padding:12px;border:1px solid #e8eaef;border-radius:9px;background:#fafbfc}.ps-percent-row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.ps-percent-label{min-width:92px;color:#586170;font-size:12px;font-weight:600}.ps-percent-input-wrap{display:inline-flex;align-items:center;gap:0}.ps-percent-input{width:140px!important;min-height:36px;border:1px solid #dfe3e9;border-right:0;border-radius:8px 0 0 8px;padding:7px 10px;background:#fff;color:#252a33;font:inherit}.ps-percent-suffix{display:inline-flex;align-items:center;justify-content:center;min-width:34px;height:36px;border:1px solid #dfe3e9;border-radius:0 8px 8px 0;background:#f3f5f8;color:#687385}.ps-percent-apply{height:36px;padding:0 12px;border:1px solid #cfd6e0;border-radius:8px;background:#fff;color:#354052;font:inherit;font-size:12px;cursor:pointer}.ps-percent-apply:hover{border-color:#8bb9e8;background:#f3f8ff}.ps-percent-hint{margin-top:8px;color:#858d98;font-size:11px;line-height:1.55}', '.ps-editor-switch-line{display:flex;align-items:center;justify-content:space-between;gap:14px}.ps-editor-switch-copy{min-width:0}.ps-editor-switch-copy strong{display:block;color:#303743;font-size:12px}.ps-editor-switch-copy p{margin:4px 0 0;color:#858d98;font-size:11px;line-height:1.55}',
+ '.ps-editor-switch-line input.ps-wac-switch{appearance:none;width:40px;height:23px;border:0;border-radius:99px;background-color:#b8bec8;background-image:radial-gradient(circle,#fff 0 8px,transparent 8.5px);background-repeat:no-repeat;background-size:16px 16px;background-position:3px center;position:relative;padding:0;flex:0 0 auto;cursor:pointer;transition:background-color .15s,background-position .15s}.ps-editor-switch-line input.ps-wac-switch:checked{background-color:#27833b;background-position:21px center}',
+ '.ps-editor-formula-help{margin-top:8px;color:#858d98;font-size:11px;line-height:1.6}.ps-formula-preview{margin-top:10px;padding:10px 12px;border:1px solid #e6eaf0;border-radius:8px;background:#fafbfc;font-size:12px;line-height:1.6}.ps-formula-preview-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.ps-formula-preview-ok{color:#16803c;font-weight:650}.ps-formula-preview-result{color:#273444;font-weight:650}.ps-formula-preview-meta{margin-top:3px;color:#818a96;font-size:11px}.ps-formula-preview-error{color:#c43c3c;font-size:12px}.ps-field-modal-btn{height:34px;padding:0 14px;border:1px solid #dfe3e9;border-radius:8px;background:#fff;color:#4b5563;font:inherit;font-size:12px;cursor:pointer}.ps-field-modal-btn.primary{background:#0071e3;border-color:#0071e3;color:#fff;font-weight:600}.ps-field-modal-btn:hover{filter:brightness(.98)}',
+ '.ps-formula-palette{display:flex;flex-direction:column;gap:10px;margin-bottom:10px}.ps-formula-palette-title{margin-bottom:6px;color:#6e7682;font-size:11px;font-weight:650}.ps-formula-chips{display:flex;flex-wrap:wrap;gap:6px;max-height:118px;overflow:auto;padding:1px}.ps-formula-token{display:inline-flex;align-items:center;gap:5px;min-height:28px;padding:4px 8px;border:1px solid #e3e7ed;border-radius:7px;background:#f8fafc;color:#3e4855;font:inherit;font-size:11px;cursor:pointer}.ps-formula-token:hover{border-color:#8bb9e8;background:#f0f7ff;color:#145c9e}.ps-formula-token code{color:#7d8794;font-size:10px}.ps-formula-operators .ps-formula-token{min-width:31px;justify-content:center;font-size:14px;font-weight:650}.ps-formula-empty{color:#9aa1aa;font-size:11px;padding:5px 0}',
+ '.ps-category-formula-list{display:flex;flex-direction:column;gap:10px}.ps-category-formula-row{border:1px solid #e5e9ef;border-radius:9px;padding:10px;background:#fff}.ps-category-formula-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:7px;color:#303743;font-size:12px}.ps-category-formula-input{width:100%;min-height:64px;resize:vertical;border:1px solid #dfe3e9;border-radius:7px;padding:8px 10px;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:#263445;background:#fbfcfe}.ps-category-formula-input:focus{outline:none;border-color:#6aa5e8;box-shadow:0 0 0 2px rgba(0,113,227,.1)}.ps-category-formula-preview{margin-top:6px;color:#818a96;font-size:11px;min-height:16px}',
+ '.ps-formula-rules-title{display:flex;align-items:center;justify-content:space-between;gap:12px}.ps-formula-rules-title .ps-btn{font-size:12px;padding:6px 10px}.ps-formula-rules-list{display:flex;flex-direction:column;gap:12px}.ps-formula-rule-card{border:1px solid #dfe5ee;border-radius:10px;padding:11px;background:#fff}.ps-formula-rule-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:9px;color:#303743}.ps-formula-rule-top>div{display:flex;gap:8px}.ps-formula-rule-grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(300px,1fr);gap:10px}.ps-formula-rule-editor,.ps-formula-rule-categories{border:1px solid #e3e8f0;border-radius:9px;padding:10px;min-width:0}.ps-formula-rule-section-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}.ps-formula-rule-input{width:100%;min-height:112px;resize:vertical;border:1px solid #d9e0ea;border-radius:8px;padding:10px;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:#263445;background:#fbfcfe}.ps-formula-rule-input[contenteditable="true"]{white-space:pre-wrap;overflow-wrap:anywhere;cursor:text;outline:none;overflow:auto}.ps-formula-rule-input[contenteditable="true"]:empty:before{content:attr(data-placeholder);color:#9aa3af;pointer-events:none}.ps-formula-field-token{display:inline-flex;align-items:center;gap:4px;margin:0 2px;padding:1px 4px 1px 7px;border:1px solid #cfe0f3;border-radius:6px;background:#edf5ff;color:#315a7d;white-space:nowrap;vertical-align:baseline;user-select:all}.ps-formula-field-token-label{pointer-events:none}.ps-formula-field-token.is-missing{border-color:#efb3aa;background:#fff2ef;color:#a33b30}.ps-formula-field-token.is-missing .ps-formula-field-token-remove{color:#a33b30}.ps-formula-field-token-remove{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;border:0;border-radius:4px;background:transparent;color:#70839a;font:inherit;line-height:1;cursor:pointer;padding:0}.ps-formula-field-token-remove:hover{background:#dceafa;color:#1c5c99}.ps-formula-rule-input:focus,.ps-rule-category-search:focus{outline:none;border-color:#6aa5e8;box-shadow:0 0 0 2px rgba(0,113,227,.1)}.ps-formula-rule-preview{margin-top:7px;min-height:16px;color:#818a96;font-size:11px}.ps-rule-category-search{width:100%;height:31px;margin-top:8px;border:1px solid #dfe3e9;border-radius:7px;padding:5px 9px;font:inherit;font-size:12px}.ps-rule-category-toolbar{display:flex;align-items:center;gap:12px;margin:7px 0;color:#1671c9;font-size:12px}.ps-rule-category-toolbar button{border:0;background:none;padding:0;color:#1671c9;cursor:pointer}.ps-rule-category-toolbar span{margin-left:auto;color:#818a96}.ps-rule-category-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 10px;border:1px solid #e5e9ef;border-radius:8px;padding:8px;max-height:125px;overflow:auto}.ps-rule-category-option{display:flex;align-items:center;gap:7px;min-width:0;font-size:12px;cursor:pointer}.ps-rule-category-option.is-disabled{opacity:.4;cursor:not-allowed}.ps-rule-category-option input{accent-color:#1677df}.ps-formula-rule-summary{display:flex;align-items:center;gap:10px;margin-top:8px;padding:8px 10px;border:1px solid #e5e9ef;border-radius:8px;background:#f8fafc;min-width:0}.ps-formula-rule-summary>strong{white-space:nowrap;font-size:11px}.ps-formula-rule-chips{display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0}.ps-rule-category-chip{border:1px solid #d4e3f4;background:#eef6ff;color:#34516e;border-radius:6px;padding:3px 7px;font:inherit;font-size:11px;cursor:pointer}.ps-rule-category-chip span{margin-left:4px;color:#6f8195}.ps-formula-rule-summary-note{margin-left:auto;color:#818a96;font-size:11px;white-space:nowrap}.ps-formula-rule-card .ps-field-action.danger{color:#c43b36}.ps-formula-fx-info{margin-top:10px;padding:10px 12px;border:1px solid #dce7f3;border-radius:8px;background:#f4f8fc;color:#40566f;font-size:12px;line-height:1.5}.ps-formula-fx-info .ps-editor-help{margin-top:3px}@media(max-width:760px){.ps-formula-rule-grid{grid-template-columns:1fr}.ps-formula-rule-summary{align-items:flex-start;flex-wrap:wrap}.ps-formula-rule-summary-note{width:100%;margin-left:0}.ps-rule-category-list{grid-template-columns:1fr}}',
+ '@media(max-width:640px){#modal-content.modal-price-fields .modal-body,#modal-content.modal-price-field-editor .modal-body,#modal-content.modal-price-field-copy .modal-body{padding:13px}.ps-fields-toolbar{align-items:flex-start;flex-direction:column}.ps-fields-toolbar-actions{flex-wrap:wrap}.ps-field-row{grid-template-columns:30px minmax(0,1fr);gap:8px}.ps-field-actions{grid-column:2;justify-content:flex-end}.ps-field-top{align-items:flex-start;flex-direction:column}.ps-field-badges{justify-content:flex-start}.ps-editor-grid,.ps-category-chips{grid-template-columns:1fr}.ps-editor-switch-line{align-items:flex-start}.ps-field-copy-source{align-items:flex-start;flex-direction:column}.ps-field-copy-source select{width:100%}.ps-field-copy-row{grid-template-columns:18px minmax(0,1fr)}.ps-field-copy-badges{grid-column:2;justify-content:flex-start}}',
+ '.ps-version{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #eee}.ps-version-meta{color:#888;font-size:11px;margin-top:4px}.ps-version-actions{display:flex;align-items:center;gap:7px;flex:0 0 auto}.ps-version-diff-summary{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 13px}.ps-version-diff-pill{padding:5px 9px;border:1px solid #e4e8ee;border-radius:7px;background:#f8fafc;color:#4b5563;font-size:11px}.ps-version-diff-section{margin:14px 0 8px;color:#303743;font-size:13px;font-weight:650}.ps-version-diff-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12px}.ps-version-diff-table th{position:sticky;top:0;background:#f6f8fa;color:#657080;font-weight:600;text-align:left}.ps-version-diff-table th,.ps-version-diff-table td{padding:8px 9px;border-bottom:1px solid #edf0f3;vertical-align:top;overflow-wrap:anywhere}.ps-version-diff-table td:nth-last-child(2){background:#fff8f7;color:#9b3434}.ps-version-diff-table td:last-child{background:#f4fbf6;color:#17683a}.ps-version-diff-muted{color:#9299a3}.ps-version-diff-pagination{display:flex;align-items:center;justify-content:center;gap:12px;padding:12px 0;color:#687385;font-size:12px}.ps-version-diff-empty{padding:18px;text-align:center;color:#858d98;border:1px dashed #dfe4eb;border-radius:8px}.ps-version-diff-table-wrap{max-height:48vh;overflow:auto;border:1px solid #e8ecf1;border-radius:8px}@media(max-width:640px){.ps-version{align-items:flex-start;flex-direction:column}.ps-version-actions{width:100%;justify-content:flex-end}.ps-version-diff-table{min-width:620px}}',
+ '@media(max-width:900px){#ps-root .ps-head{flex-direction:column}#ps-root .ps-table-wrap{max-height:none}#ps-root .ps-select{min-width:180px}}',
+ '#ps-root .ps-projected-wac{cursor:help;transition:color .12s ease}#ps-root .ps-projected-wac:hover{color:#1769c2}#ps-root .ps-projected-wac:focus-visible{outline:2px solid rgba(0,113,227,.35);outline-offset:-2px}',
  '#ps-projected-wac-popover{position:fixed;z-index:10060;display:block;box-sizing:border-box;width:min(360px,calc(100vw - 24px));max-height:calc(100vh - 24px);padding:0;background:rgba(255,255,255,.92);-webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);border:1px solid rgba(255,255,255,.88);border-radius:17px;box-shadow:0 18px 52px rgba(15,23,42,.20),0 2px 8px rgba(15,23,42,.06);color:#1d1d1f;font-size:12px;line-height:1.45;opacity:0;visibility:hidden;transform:translateY(4px);transition:opacity .14s ease,transform .14s ease,visibility .14s ease;pointer-events:none}',
  '#ps-projected-wac-popover.visible{opacity:1;visibility:visible;transform:translateY(0);pointer-events:auto}',
  '#ps-projected-wac-popover::before{content:"";position:absolute;top:-6px;left:var(--ps-wac-arrow-x,50%);width:11px;height:11px;transform:translateX(-50%) rotate(45deg);background:rgba(255,255,255,.96);border-top:1px solid rgba(255,255,255,.92);border-left:1px solid rgba(255,255,255,.92)}#ps-projected-wac-popover.is-above::before{top:auto;bottom:-6px;transform:translateX(-50%) rotate(225deg)}',
