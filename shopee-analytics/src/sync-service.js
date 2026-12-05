@@ -483,6 +483,22 @@ class ShopeeSyncService {
    *   用户说「运营大脑就是 marketing」，指的正是这个。
    */
   async syncShopTraffic({ startDate, endDate }) {
+    // ★ 平台上没有面向单店的流量端点（catalog.js 里记着实测结果）——
+    //   后台那个 Marketing 类应用调不通（error_api_permission / error_not_found）。
+    //   ★ 店铺的访客/浏览/点击/转化率走**品牌主体**那条路
+    //   （syncShopBiDay → v2.principal.get_shop_sales_performance_detail）。
+    //   ★ 所以这里不再去调一个必然失败的路径，
+    //   而是把「取不到」连同原因报回去。
+    const trafficEndpoint = ENDPOINTS.marketingOverview || {};
+    if (trafficEndpoint.unavailable) {
+      return {
+        dayCount: 0,
+        unavailable: trafficEndpoint.unavailable,
+        unavailableReason: trafficEndpoint.unavailableReason || trafficEndpoint.unavailable,
+        note: trafficEndpoint.note
+          || '店铺访客数据由品牌主体（Brand Portal）的销售表现明细接口提供',
+      };
+    }
     const { client, accessToken } = await resolveRole(this.roleClients, 'STORE_OPS_BRAIN', this.shopId);
     const result = await fetchShopTraffic({
       client,

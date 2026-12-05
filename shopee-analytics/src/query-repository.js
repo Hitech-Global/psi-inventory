@@ -31,7 +31,16 @@ class ShopeeQueryRepository {
          EXISTS (SELECT 1 FROM shopee_app_tokens t WHERE t.app_role='ERP' AND t.shop_id=p.shop_id) AS erp_authorized,
          EXISTS (SELECT 1 FROM shopee_app_tokens t WHERE t.app_role='MARKETING' AND t.shop_id=p.shop_id) AS marketing_authorized,
          -- The backend's Marketing app (Live 2041936) is the one that may read the shop's own traffic; the MARKETING role is the affiliate app (Live 2045585), which may not.
-         EXISTS (SELECT 1 FROM shopee_app_tokens t WHERE t.app_role='STORE_OPS_BRAIN' AND t.shop_id=p.shop_id) AS store_ops_brain_authorized
+         EXISTS (SELECT 1 FROM shopee_app_tokens t WHERE t.app_role='STORE_OPS_BRAIN' AND t.shop_id=p.shop_id) AS store_ops_brain_authorized,
+         -- ★ Brand Portal 的令牌记在**品牌主体**上，不是记在店铺上 ——
+         --   所以这里比的是 principal_id，不是 shop_id。
+         -- ★ 而店铺的访客/浏览/点击/转化率就来自这一类应用
+         --   （v2.principal.get_shop_sales_performance_detail），
+         --   不是来自后台那个 Marketing 应用（它实测调不通）。
+         EXISTS (SELECT 1 FROM shopee_app_tokens t
+                  WHERE t.app_role='BRAND_PORTAL'
+                    AND p.brand_portal_principal_id IS NOT NULL
+                    AND t.shop_id = p.brand_portal_principal_id) AS brand_portal_authorized
        FROM shopee_shop_profiles p
        LEFT JOIN shopee_shops s ON s.shop_id=p.shop_id
        WHERE ($1::boolean=false OR p.active=true)
@@ -73,6 +82,7 @@ class ShopeeQueryRepository {
       erpAuthorized: Boolean(row.erp_authorized),
       marketingAuthorized: Boolean(row.marketing_authorized),
       storeOpsBrainAuthorized: Boolean(row.store_ops_brain_authorized),
+      brandPortalAuthorized: Boolean(row.brand_portal_authorized),
     }));
   }
 

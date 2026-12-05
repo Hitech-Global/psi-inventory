@@ -53,14 +53,24 @@
    * Shopee itself sets out: an account that used the older marketing
    * portal, one that has never used it, and one whose password has been
    * forgotten.
+   *
+   * ★ 这条授权的链接是 `auth_type=principal`（品牌主体授权），
+   *   平台要认的是**品牌的所有者**，不是某一家店的店长 ——
+   *   所以要用**品牌主账号**登录（账号名:main），子账号通常拿不到品牌主体。
+   * ★ 授权成功时平台回一个 `principal_id_list`，这个账号下面必须**只有一个**
+   *   品牌主体 —— 多于一个，系统会明确报错，不会悄悄取一个。
    */
   const BRAND_PORTAL_HINT = 'Brand Portal 仅对官方店 / Mall 卖家开放。'
-    + '授权页要填「能访问本店铺」的 Shopee 账号 —— 与卖家中心同一套账号密码，'
-    + '主账号格式为「账号名:main」（页面可切换）；密码忘了点「Forgot Password」重置。'
+    + '授权页要填**品牌主账号**（与卖家中心同一套账号密码，主账号格式为「账号名:main」，页面可切换）—— '
+    + '这条授权是「品牌主体」授权，要认的是品牌所有者，子账号通常拿不到品牌主体。'
+    + '密码忘了点「Forgot Password」重置。'
     + '若用主账号登录后提示「principals 不可用」，说明品牌主体尚未在 Brand Portal 开通，'
     + '需联系 Shopee 的 Key Account Manager 申请。'
-    + '注意：访客与转化率（Business Insights）归 Marketing 类应用，Brand Portal 拿不到，'
-    + '要它得去「平台接入」连后台那个叫「Marketing」的应用。';
+    + '★ 授权一次，同一品牌下的所有店铺会一起生效；'
+    + '但每家店仍要单独填一次「品牌时区」，否则那一家的同步与回填会被跳过。'
+    + '★ 这一类应用能给出访客、浏览、点击与转化率'
+    + '（v2.principal.get_shop_sales_performance_detail，官方公告写明 Indonesia 在支持站点内）'
+    + '—— 后台那个叫「Marketing」的应用实测调不通，别去那儿找。';
 
   /**
    * Why a returns connection may not reach the shop it was asked for.

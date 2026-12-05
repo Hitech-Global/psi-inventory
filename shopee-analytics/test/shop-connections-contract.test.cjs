@@ -203,7 +203,14 @@ test('the panel says why the Brand Portal connection may be refused', () => {
   // principals are inactive" and wondering what they did wrong.
   assert.ok(rendered.includes('Brand Portal'), 'the hint must name the connection');
   assert.ok(rendered.includes('官方店'), 'the hint must name who can use it');
-  assert.ok(rendered.includes('Business Insights'), 'the hint must say where to read the figures instead');
+  // ★ 2026-12-05 官方公告（Brand Portal Service OpenAPI）写明
+  //   Indonesia 在支持站点内，
+  //   v2.principal.get_shop_sales_performance_detail 返回
+  //   unique_visitors / product_views / product_clicks / 转化率 ——
+  //   正是访客那一组。★ 所以提示**不能**再把人支去别处。
+  assert.ok(rendered.includes('访客'), 'the hint must say that this connection gives the visitors');
+  assert.ok(rendered.includes('get_shop_sales_performance_detail'),
+    'and it must name the endpoint that gives them');
   // The sign-in page asks for credentials differently from every other
   // Shopee sign-in, so the hint has to say which ones.
   assert.ok(rendered.includes('Forgot Password'), 'the hint must say how to reset the password');

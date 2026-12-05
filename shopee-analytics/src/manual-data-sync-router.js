@@ -36,16 +36,21 @@ const ALLOWED_SOURCES = new Set([
 //   广告        → Ads Service
 //   退货        → ERP System
 //   店铺评分    → ERP System
-//   店铺经营数据 → Marketing（Business Insights 那一类）
+//   店铺经营数据 → Brand Portal Service（品牌主体级）
 const SOURCE_APPLICATIONS = Object.freeze({
   'product-ads': 'ADS',
   gms: 'ADS',
   returns: 'ERP',
   'shop-health': 'ERP',
-  // ★ 店铺流量归后台的 Marketing 类应用 ——
-  //   系统里那个角色叫 STORE_OPS_BRAIN（后台 Live 2041936）。
-  //   系统的 MARKETING 是 Affiliate 类（2045585），拿不到 BI。
-  'shop-bi': 'STORE_OPS_BRAIN',
+  // ★ 店铺的访客/浏览/点击/转化率来自**品牌主体**那一类应用 ——
+  //   v2.principal.get_shop_sales_performance_detail
+  //   （官方公告写明 Indonesia 在支持站点内）。
+  //   ★ 后台那个叫 Marketing 的应用（系统里 STORE_OPS_BRAIN，Live 2041936）
+  //     **拿不到** —— 实测 15 个候选路径全是 error_not_found，
+  //     而那个端点对它答的是「这个应用类别没有这个接口」。
+  //   ★ 所以这里问的是 Brand Portal 有没有授权 ——
+  //     问错应用，就等于「授权了也读不到」或者「没授权却显示有」。
+  'shop-bi': 'BRAND_PORTAL',
   // ★ 联盟营销归后台的 Affiliate Marketing 类应用 ——
   //   系统里这个角色叫 MARKETING（Live 2045585）。
   //   ★ 别跟 STORE_OPS_BRAIN 弄混：那是 Marketing 类，能取店铺自然流量，
@@ -172,11 +177,16 @@ function createManualDataSyncRouter({
         available.push(source);
         continue;
       }
+      // ★ 按应用各问各的，别兜底 ——
+      //   Brand Portal 的令牌记在**品牌主体**上（principal_id），
+      //   不是记在店铺上，所以它有自己的标志位。
       const authorized = application === 'ADS'
         ? shop.oauthAuthorized
         : application === 'ERP'
           ? shop.erpAuthorized
-          : shop.marketingAuthorized;
+          : application === 'BRAND_PORTAL'
+            ? shop.brandPortalAuthorized
+            : shop.marketingAuthorized;
       if (authorized) available.push(source);
       else missing.push({ source, application });
     }

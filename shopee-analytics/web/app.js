@@ -2562,6 +2562,7 @@ const APPLICATION_NAMES = Object.freeze({
   ADS: 'ADS API',
   ERP: 'ERP API',
   MARKETING: 'Marketing API',
+  BRAND_PORTAL: 'Brand Portal',
 });
 
 const APPLICATION_FOR_SOURCES = Object.freeze({
@@ -2569,10 +2570,11 @@ const APPLICATION_FOR_SOURCES = Object.freeze({
   gms: 'ADS',
   returns: 'ERP',
   'shop-health': 'ERP',
-  // ★ 店铺流量归后台的 Marketing 应用 ——
-  //   系统里那个角色叫 STORE_OPS_BRAIN（后台 Live 2041936）。
-  //   系统的 MARKETING 是 Affiliate 类（2045585），拿不到 BI。
-  'shop-bi': 'STORE_OPS_BRAIN',
+  // ★ 店铺的访客/浏览/点击/转化率来自**品牌主体**那一类应用 ——
+  //   v2.principal.get_shop_sales_performance_detail。
+  //   ★ 后台那个叫 Marketing 的应用（STORE_OPS_BRAIN，Live 2041936）
+  //     实测取不到 —— 别再把这一组指向它。
+  'shop-bi': 'BRAND_PORTAL',
 });
 
 /**
@@ -2587,10 +2589,11 @@ const APPLICATION_FOR_SOURCES = Object.freeze({
 function dataSourcesForView() {
   if (state.view === 'erp') return ['returns', 'shop-health'];
   if (state.view === 'health') return ['shop-health'];
-  // ★ 漏斗这一页有「联盟营销」那一组 ——
-  //   它现在是从 AMS 应用接口同步的，
-  //   所以这一页要能触发它的同步。
-  if (state.view === 'funnel') return ['affiliate'];
+  // ★ 漏斗这一页有两组要接口同步 ——
+  //   「联盟营销」来自 AMS 应用接口；
+  //   「访客/浏览/点击/转化率」来自品牌主体（Brand Portal）。
+  //   ★ 所以这一页要能触发**两者的**同步。
+  if (state.view === 'funnel') return ['affiliate', 'shop-bi'];
   return ['product-ads', 'gms'];
 }
 
@@ -2612,6 +2615,9 @@ function availableSourcesFor(sources, shop) {
     if (application === 'ERP') return shop.erpAuthorized;
     if (application === 'STORE_OPS_BRAIN') return shop.storeOpsBrainAuthorized;
     if (application === 'MARKETING') return shop.marketingAuthorized;
+    // ★ Brand Portal 的令牌记在**品牌主体**上（principal_id）——
+    //   所以它有自己的标志位，不能拿店铺的任何一个令牌顶替。
+    if (application === 'BRAND_PORTAL') return shop.brandPortalAuthorized;
     return false;
   };
   const available = [];

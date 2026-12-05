@@ -38,6 +38,8 @@ const syncService = read('src/sync-service.js');
 const runner = read('src/shop-sync-runner.js');
 const syncRouter = read('src/manual-data-sync-router.js');
 const app = read('web/app.js');
+const queryRepository = read('src/query-repository.js');
+const profileRepository = read('src/shop-profile-repository.js');
 
 const { ENDPOINTS } = require('../src/catalog');
 
@@ -119,17 +121,38 @@ assert(
 );
 
 // ── 手动同步按来源分别校验授权 ──
+//
+// ★ 店铺的访客/浏览/点击/转化率来自**品牌主体**那一类应用
+//   （v2.principal.get_shop_sales_performance_detail，
+//   官方公告写明 Indonesia 在支持站点内）——
+//   不是后台那个 Marketing 应用：实测 15 个候选路径全是 error_not_found。
 assert(
-  syncRouter.includes("'shop-bi': 'STORE_OPS_BRAIN'"),
-  'the business figures must be checked against the Marketing authorization',
+  syncRouter.includes("'shop-bi': 'BRAND_PORTAL'"),
+  'the business figures must be checked against the Brand Portal authorization',
 );
 assert(
   syncRouter.includes("'shop-health': 'ERP'"),
   'the shop score must be checked against the ERP authorization',
 );
 assert(
-  app.includes("'shop-bi': 'STORE_OPS_BRAIN'"),
+  app.includes("'shop-bi': 'BRAND_PORTAL'"),
   'the page must know which application each source needs',
 );
+// ★ Brand Portal 的令牌记在**品牌主体**上 ——
+//   所以它有自己的标志位，不能拿店铺的任何一个令牌顶替。
+assert(
+  syncRouter.includes('shop.brandPortalAuthorized') && app.includes('shop.brandPortalAuthorized'),
+  'the Brand Portal authorization must be read from its own flag',
+);
+// ★ 而且这个标志必须按 **principal_id** 去比令牌 ——
+//   Brand Portal 的令牌是按品牌主体存的（shopee_app_tokens.shop_id 那一列
+//   装的是 principal_id），按店铺号去比永远比不到。
+for (const [name, source] of [['query-repository', queryRepository], ['shop-profile-repository', profileRepository]]) {
+  assert(
+    /brand_portal_authorized[\s\S]{0,400}brand_portal_principal_id/.test(source)
+      || /brand_portal_principal_id[\s\S]{0,400}brand_portal_authorized/.test(source),
+    `${name} must compare the Brand Portal token against the principal id`,
+  );
+}
 
 console.log('Shopee application categories and endpoint ownership: ok');

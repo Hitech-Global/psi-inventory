@@ -96,7 +96,7 @@
   //     旁边已经标了「平台上没有这个端点」，
   //     这里再说一遍能拿，就是自己跟自己打架。
   { role: 'STORE_OPS_BRAIN', backend: 'MARKETING', name: 'Marketing', nameEn: 'Marketing',
-    category: '原本是拿店铺流量（访客·转化率）的那个应用，但平台上取不到 —— 访客数据请从卖家中心导出后导入',
+    category: '原本是拿店铺流量（访客·转化率）的那个应用，但平台上取不到 —— 访客数据请连 Brand Portal',
     kind: 'app' },
   { role: 'VIDEO', backend: 'VIDEO', name: 'Video', nameEn: 'Video',
     category: '视频与直播表现', kind: 'app' },

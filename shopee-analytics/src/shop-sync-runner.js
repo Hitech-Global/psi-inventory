@@ -321,6 +321,13 @@ async function runShopSyncCycle({
       //     系统里的 MARKETING 是 2045585，那是 Affiliate 类，**拿不到**。
       //   所以它看的是 STORE_OPS_BRAIN 的令牌；
       //   没接这个应用就跳过 —— 不是失败，是这家店没接这个应用。
+      // ★ ★ 2026-12-05 实测：平台上**没有**面向单店的流量端点 ——
+      //   15 个候选路径全是 error_not_found，
+      //   而 Business Insights 那个端点对这个应用类别答
+      //   「This app type has no permission to this API.」
+      //   → 这一步拿不到数，会把原因报回去（syncShopTraffic 里判）。
+      //   ★ 真正能给访客的是**品牌主体**（Brand Portal）——
+      //     下面那个 shop-bi-yesterday 步骤才是。
       if (runtime.roleClients.STORE_OPS_BRAIN) {
         await run('shop-traffic', () => service.syncShopTraffic({
           startDate: yesterday,
