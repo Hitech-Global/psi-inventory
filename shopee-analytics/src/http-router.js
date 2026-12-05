@@ -2788,10 +2788,17 @@ function createShopeeAnalyticsRouter({
         if (row.order_status === 'CANCELLED') cancelled += count;
         withAmount += Number(row.with_amount) || 0;
 
-        const status = byStatus.get(row.order_status) || { status: row.order_status, orders: 0, amount: 0 };
+        // ★ 按「状态 + 币种」分 ——
+        //   金额**不能跨币种相加**：
+        //   一家店的 IDR 加上另一家店的 MYR，
+        //   得到的那个数什么都不是。
+        const statusKey = `${row.order_status}|${row.currency}`;
+        const status = byStatus.get(statusKey) || {
+          status: row.order_status, currency: row.currency, orders: 0, amount: 0,
+        };
         status.orders += count;
         status.amount += amount;
-        byStatus.set(row.order_status, status);
+        byStatus.set(statusKey, status);
 
         const currency = byCurrency.get(row.currency) || { currency: row.currency, amount: 0, orders: 0, paidOrders: 0 };
         currency.orders += count;
@@ -2799,12 +2806,17 @@ function createShopeeAnalyticsRouter({
         if (row.order_status !== 'CANCELLED') currency.paidOrders += count;
         byCurrency.set(row.currency, currency);
 
-        const day = byDay.get(row.event_date) || { date: row.event_date, orders: 0, paidOrders: 0, cancelledOrders: 0, gmv: 0 };
+        // ★ 按天也一样 —— 每行带自己的币种。
+        const dayKey = `${row.event_date}|${row.currency}`;
+        const day = byDay.get(dayKey) || {
+          date: row.event_date, currency: row.currency,
+          orders: 0, paidOrders: 0, cancelledOrders: 0, gmv: 0,
+        };
         day.orders += count;
         if (row.order_status === 'CANCELLED') day.cancelledOrders += count;
         else day.paidOrders += count;
         day.gmv += amount;
-        byDay.set(row.event_date, day);
+        byDay.set(dayKey, day);
       }
 
       const paidOrders = orders - cancelled;
@@ -2834,8 +2846,12 @@ function createShopeeAnalyticsRouter({
           paidOrders: row.paidOrders,
           averageOrderValue: row.paidOrders ? Number((row.amount / row.paidOrders).toFixed(2)) : 0,
         })),
-        byStatus: [...byStatus.values()].sort((a, b) => b.orders - a.orders),
-        byDay: [...byDay.values()].sort((a, b) => String(a.date).localeCompare(String(b.date))),
+        byStatus: [...byStatus.values()].sort((a, b) => (
+          b.orders - a.orders || String(a.currency).localeCompare(String(b.currency))
+        )),
+        byDay: [...byDay.values()].sort((a, b) => (
+          String(a.date).localeCompare(String(b.date)) || String(a.currency).localeCompare(String(b.currency))
+        )),
       });
     } catch (error) {
       next(error);

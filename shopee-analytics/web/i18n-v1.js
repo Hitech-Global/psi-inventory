@@ -72,6 +72,7 @@
     ['商品数', 'Items'],
     ['状态', 'Status'],
     ['金额', 'Amount'],
+    ['币种', 'Currency'],
     ['占比', 'Share'],
     ['上一页', 'Previous page'],
     ['下一页', 'Next page'],

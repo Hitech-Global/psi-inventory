@@ -145,12 +145,18 @@
       host.innerHTML = '<tr><td class="empty" colspan="4">这个区间没有订单。</td></tr>';
       return;
     }
+    // ★ 每一行带自己的币种 ——
+    //   金额不能跨币种加在一起，
+    //   而状态与币种的组合可能不止一种，
+    //   所以同一状态会出现好几行。
+    const totalOrders = rows.reduce((sum, r) => sum + (Number(r.orders) || 0), 0);
     host.innerHTML = rows.map(row => (
       `<tr>
          <td><button type="button" class="orders-status-filter" data-status="${esc(row.status)}">${esc(statusText(row.status))}</button></td>
+         <td>${esc(row.currency || '')}</td>
          <td class="num">${esc(formatNumber(row.orders))}</td>
          <td class="num">${esc(formatMoney(row.amount))}</td>
-         <td class="num">${esc(row.orders ? `${((row.orders / rows.reduce((sum, r) => sum + r.orders, 0)) * 100).toFixed(1)}%` : '—')}</td>
+         <td class="num">${esc(row.orders && totalOrders ? `${((row.orders / totalOrders) * 100).toFixed(1)}%` : '—')}</td>
        </tr>`
     )).join('');
     host.querySelectorAll('.orders-status-filter').forEach(button => {
@@ -177,6 +183,7 @@
       return (
         `<tr>
            <td>${esc(row.date)}</td>
+           <td>${esc(row.currency || '')}</td>
            <td class="num">${esc(formatNumber(orders))}</td>
            <td class="num">${esc(formatNumber(row.paidOrders))}</td>
            <td class="num">${esc(formatNumber(row.cancelledOrders))}</td>
