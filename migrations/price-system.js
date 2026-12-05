@@ -69,19 +69,42 @@ function ensurePriceSystemSchema(run, isPg) {
     UNIQUE (scheme_id, version_no)
   )`);
   // Idempotent upgrade for existing price-system installations.
-  try { run('ALTER TABLE price_system_fields ADD COLUMN sync_wac INTEGER NOT NULL DEFAULT 0'); } catch (e) { if (!/duplicate column|already exists/i.test(String(e && e.message || e))) throw e; }
-  try { run('ALTER TABLE price_system_fields ADD COLUMN sync_quotation INTEGER NOT NULL DEFAULT 0'); } catch (e) { if (!/duplicate column|already exists/i.test(String(e && e.message || e))) throw e; }
-  try { run("ALTER TABLE price_system_values ADD COLUMN currency TEXT NOT NULL DEFAULT ''"); } catch (e) { if (!/duplicate column|already exists/i.test(String(e && e.message || e))) throw e; }
-  try { run("ALTER TABLE price_system_fields ADD COLUMN formula_rules TEXT NOT NULL DEFAULT '{}'"); } catch (e) { if (!/duplicate column|already exists/i.test(String(e && e.message || e))) throw e; }
-  try { run("ALTER TABLE price_system_fields ADD COLUMN display_format TEXT NOT NULL DEFAULT 'auto'"); } catch (e) { if (!/duplicate column|already exists/i.test(String(e && e.message || e))) throw e; }
-  try { run('ALTER TABLE price_system_fields ADD COLUMN decimal_places INTEGER NOT NULL DEFAULT 2'); } catch (e) { if (!/duplicate column|already exists/i.test(String(e && e.message || e))) throw e; }
-  try { run("ALTER TABLE price_system_fields ADD COLUMN source_scheme_id TEXT NOT NULL DEFAULT ''"); } catch (e) { if (!/duplicate column|already exists/i.test(String(e && e.message || e))) throw e; }
-  try { run("ALTER TABLE price_system_fields ADD COLUMN source_field_key TEXT NOT NULL DEFAULT ''"); } catch (e) { if (!/duplicate column|already exists/i.test(String(e && e.message || e))) throw e; }
-  try { run("ALTER TABLE price_system_schemes ADD COLUMN srp_formula_rules TEXT NOT NULL DEFAULT '{}'"); } catch (e) { if (!/duplicate column|already exists/i.test(String(e && e.message || e))) throw e; }
-  try { run("ALTER TABLE price_system_schemes ADD COLUMN srp_source_scheme_id TEXT NOT NULL DEFAULT ''"); } catch (e) { if (!/duplicate column|already exists/i.test(String(e && e.message || e))) throw e; }
-  try { run("ALTER TABLE price_system_schemes ADD COLUMN srp_source_field_key TEXT NOT NULL DEFAULT ''"); } catch (e) { if (!/duplicate column|already exists/i.test(String(e && e.message || e))) throw e; }
-  try { run('ALTER TABLE price_system_schemes ADD COLUMN srp_sort_order INTEGER NOT NULL DEFAULT 999999'); } catch (e) { if (!/duplicate column|already exists/i.test(String(e && e.message || e))) throw e; }
-  try { run("ALTER TABLE price_system_schemes ADD COLUMN freeze_field_key TEXT NOT NULL DEFAULT '__sku'"); } catch (e) { if (!/duplicate column|already exists/i.test(String(e && e.message || e))) throw e; }
+  // PostgreSQL: batch column additions per table. The old one-ALTER-per-column
+  // approach caused many sequential pooler round-trips (~0.5s each) on every
+  // startup, delaying the health check and producing intermittent HTTP 502s.
+  if (isPg) {
+    run(`ALTER TABLE price_system_fields
+      ADD COLUMN IF NOT EXISTS sync_wac INTEGER NOT NULL DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS sync_quotation INTEGER NOT NULL DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS formula_rules TEXT NOT NULL DEFAULT '{}',
+      ADD COLUMN IF NOT EXISTS display_format TEXT NOT NULL DEFAULT 'auto',
+      ADD COLUMN IF NOT EXISTS decimal_places INTEGER NOT NULL DEFAULT 2,
+      ADD COLUMN IF NOT EXISTS source_scheme_id TEXT NOT NULL DEFAULT '',
+      ADD COLUMN IF NOT EXISTS source_field_key TEXT NOT NULL DEFAULT ''`);
+    run(`ALTER TABLE price_system_values
+      ADD COLUMN IF NOT EXISTS currency TEXT NOT NULL DEFAULT ''`);
+    run(`ALTER TABLE price_system_schemes
+      ADD COLUMN IF NOT EXISTS srp_formula_rules TEXT NOT NULL DEFAULT '{}',
+      ADD COLUMN IF NOT EXISTS srp_source_scheme_id TEXT NOT NULL DEFAULT '',
+      ADD COLUMN IF NOT EXISTS srp_source_field_key TEXT NOT NULL DEFAULT '',
+      ADD COLUMN IF NOT EXISTS srp_sort_order INTEGER NOT NULL DEFAULT 999999,
+      ADD COLUMN IF NOT EXISTS freeze_field_key TEXT NOT NULL DEFAULT '__sku'`);
+  } else {
+    // SQLite compatibility: retain duplicate-column handling for older files.
+    try { run('ALTER TABLE price_system_fields ADD COLUMN sync_wac INTEGER NOT NULL DEFAULT 0'); } catch (e) { if (!/duplicate column|already exists/i.test(String(e && e.message || e))) throw e; }
+    try { run('ALTER TABLE price_system_fields ADD COLUMN sync_quotation INTEGER NOT NULL DEFAULT 0'); } catch (e) { if (!/duplicate column|already exists/i.test(String(e && e.message || e))) throw e; }
+    try { run("ALTER TABLE price_system_values ADD COLUMN currency TEXT NOT NULL DEFAULT ''"); } catch (e) { if (!/duplicate column|already exists/i.test(String(e && e.message || e))) throw e; }
+    try { run("ALTER TABLE price_system_fields ADD COLUMN formula_rules TEXT NOT NULL DEFAULT '{}'"); } catch (e) { if (!/duplicate column|already exists/i.test(String(e && e.message || e))) throw e; }
+    try { run("ALTER TABLE price_system_fields ADD COLUMN display_format TEXT NOT NULL DEFAULT 'auto'"); } catch (e) { if (!/duplicate column|already exists/i.test(String(e && e.message || e))) throw e; }
+    try { run('ALTER TABLE price_system_fields ADD COLUMN decimal_places INTEGER NOT NULL DEFAULT 2'); } catch (e) { if (!/duplicate column|already exists/i.test(String(e && e.message || e))) throw e; }
+    try { run("ALTER TABLE price_system_fields ADD COLUMN source_scheme_id TEXT NOT NULL DEFAULT ''"); } catch (e) { if (!/duplicate column|already exists/i.test(String(e && e.message || e))) throw e; }
+    try { run("ALTER TABLE price_system_fields ADD COLUMN source_field_key TEXT NOT NULL DEFAULT ''"); } catch (e) { if (!/duplicate column|already exists/i.test(String(e && e.message || e))) throw e; }
+    try { run("ALTER TABLE price_system_schemes ADD COLUMN srp_formula_rules TEXT NOT NULL DEFAULT '{}'"); } catch (e) { if (!/duplicate column|already exists/i.test(String(e && e.message || e))) throw e; }
+    try { run("ALTER TABLE price_system_schemes ADD COLUMN srp_source_scheme_id TEXT NOT NULL DEFAULT ''"); } catch (e) { if (!/duplicate column|already exists/i.test(String(e && e.message || e))) throw e; }
+    try { run("ALTER TABLE price_system_schemes ADD COLUMN srp_source_field_key TEXT NOT NULL DEFAULT ''"); } catch (e) { if (!/duplicate column|already exists/i.test(String(e && e.message || e))) throw e; }
+    try { run('ALTER TABLE price_system_schemes ADD COLUMN srp_sort_order INTEGER NOT NULL DEFAULT 999999'); } catch (e) { if (!/duplicate column|already exists/i.test(String(e && e.message || e))) throw e; }
+    try { run("ALTER TABLE price_system_schemes ADD COLUMN freeze_field_key TEXT NOT NULL DEFAULT '__sku'"); } catch (e) { if (!/duplicate column|already exists/i.test(String(e && e.message || e))) throw e; }
+  }
   run('CREATE INDEX IF NOT EXISTS idx_price_system_schemes_scope ON price_system_schemes(country, brand, status)');
   run('CREATE INDEX IF NOT EXISTS idx_price_system_fields_scheme ON price_system_fields(scheme_id, sort_order)');
   run('CREATE INDEX IF NOT EXISTS idx_price_system_values_scheme_sku ON price_system_values(scheme_id, sku_code)');
