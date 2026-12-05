@@ -1838,11 +1838,18 @@ function registerPriceSystemRoutes(app, deps) {
               const dependencyField = fieldMap.get(token);
               return dependencyField && dependencyField.field_name || builtinNames[token] || token;
             });
+            const substitutedFormula = expression.replace(/\b[A-Za-z_][A-Za-z0-9_]*\b/g, token => {
+              if (['MIN', 'MAX', 'ROUND'].includes(token.toUpperCase())) return token.toUpperCase();
+              if (!Object.prototype.hasOwnProperty.call(vars, token) || vars[token] == null) return token;
+              const rawValue = Number(vars[token]);
+              return percentSet.has(token) ? String(rawValue) + '%' : String(rawValue);
+            });
             calculationDetails[key] = {
               kind: 'formula',
               field_name: field.field_name || key,
               formula: expression,
               readable_formula: readableFormula,
+              substituted_formula: substitutedFormula,
               inputs,
               result: resolved[key],
               currency: field.unit || scheme.currency || '',
