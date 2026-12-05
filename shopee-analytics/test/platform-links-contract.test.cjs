@@ -159,16 +159,54 @@ assert.match(
   /colspan="\$\{secondaryMetricsVisible\(\) \? 8 : 5\}"/,
   'the empty row must span the right number of columns',
 );
+// ★ 隐藏次要列用的是**列位置**，不是 class ——
+//   表头和数据行必须成对地一起隐藏。
+// ★ 两边各写一遍 class，就总有一个人会忘；
+//   忘的那一次，数字会落到别的标题底下，
+//   读起来像是算错了 —— 那比列多还糟。
 assert.match(
   stylesCss,
-  /\.metric-secondary\{display:none\}/,
-  'the extra columns must be hidden by default',
+  /#portfolioDiagnosisTable:not\(\.show-secondary\) th:nth-child\(3\)/,
+  'the header of the first extra column must be hidden',
 );
 assert.match(
   stylesCss,
-  /#portfolioDiagnosisTable\.show-secondary \.metric-secondary\{display:table-cell\}/,
-  'and must come back',
+  /#portfolioDiagnosisTable:not\(\.show-secondary\) td:nth-child\(3\)/,
+  'and so must its cell — the two must never be able to drift apart',
 );
+assert.match(
+  stylesCss,
+  /#portfolioDiagnosisTable:not\(\.show-secondary\) th:nth-child\(5\)[\s\S]*?td:nth-child\(5\)/,
+  'the second extra column must be hidden in both rows',
+);
+assert.match(
+  stylesCss,
+  /#portfolioDiagnosisTable:not\(\.show-secondary\) th:nth-child\(6\)[\s\S]*?td:nth-child\(6\)/,
+  'and the third',
+);
+// ★ 表头与数据行的列必须**对位** ——
+//   一样的列数不等于一样的位置。
+// ★ 收起来的那三列，
+//   在表头里是第 3、5、6 个，
+//   在数据行里也必须是第 3、5、6 个，
+//   否则数字会落到别的标题底下。
+const diagHeadStart = indexHtml.indexOf('<table id="portfolioDiagnosisTable"');
+assert.ok(diagHeadStart > 0, 'the diagnosis table must exist');
+const diagHead = indexHtml.slice(diagHeadStart, indexHtml.indexOf('</thead>', diagHeadStart));
+const headAttrs = [...diagHead.matchAll(/<th(\s[^>]*)?>/g)].map(m => m[1] || '');
+assert.strictEqual(headAttrs.length, 8, 'the header must keep its eight columns');
+for (const pos of [2, 4, 5]) {
+  assert.match(headAttrs[pos], /metric-secondary/, `header column ${pos + 1} must be marked as extra`);
+}
+
+const rowStart = indexJs.indexOf('<td><div class="shop-cell"');
+assert.ok(rowStart > 0, 'the diagnosis row must be rendered');
+const rowBlock = indexJs.slice(rowStart, indexJs.indexOf('</tr>', rowStart));
+const cellAttrs = [...rowBlock.matchAll(/<td(\s[^>]*)?>/g)].map(m => m[1] || '');
+assert.strictEqual(cellAttrs.length, 8, 'the row must have a cell for every column');
+for (const pos of [2, 4, 5]) {
+  assert.match(cellAttrs[pos], /metric-secondary/, `cell column ${pos + 1} must be marked as extra too`);
+}
 
 // ---- 回调提示函数存在且被调用 ----
 

@@ -1338,9 +1338,22 @@ tbody td{font-weight:400}
 /* ── 诊断表：次要列收起来 ──
    八列在常见宽度下放不下。
    ★ 收起来的那三列没有丢 ——
-     点一下「显示全部指标」就出来。 */
-.metric-secondary{display:none}
-#portfolioDiagnosisTable.show-secondary .metric-secondary{display:table-cell}
+     点一下「显示全部指标」就出来。
+
+   ★ 这里用**列位置**控制，而不是 class ——
+     表头和数据行必须成对地一起隐藏，
+     而两边各写一遍 class，就总有一个人会忘 ——
+     忘的那一次，表头和数据会错位，
+     数字落到别的标题底下，读起来像是算错了。
+
+   ★ nth-child 一条规则管两行，天然配对。
+   ★ 列位置：3=商品点击变化，5=客单价变化，6=估算非广告归因销售变化 */
+#portfolioDiagnosisTable:not(.show-secondary) th:nth-child(3),
+#portfolioDiagnosisTable:not(.show-secondary) td:nth-child(3),
+#portfolioDiagnosisTable:not(.show-secondary) th:nth-child(5),
+#portfolioDiagnosisTable:not(.show-secondary) td:nth-child(5),
+#portfolioDiagnosisTable:not(.show-secondary) th:nth-child(6),
+#portfolioDiagnosisTable:not(.show-secondary) td:nth-child(6){display:none}
 
 /* ── 面板标题右边那排东西 ── */
 .portfolio-head-tools{display:inline-flex;align-items:center;gap:8px;flex:none}
