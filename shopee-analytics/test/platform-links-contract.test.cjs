@@ -496,6 +496,7 @@ assert.match(
 //   而不是每授权一个就作废上一个。
 const syncRouterSrc = fs.readFileSync(path.join(ROOT, 'src', 'manual-data-sync-router.js'), 'utf8');
 const syncOrdersSrc = fs.readFileSync(path.join(ROOT, 'src', 'sync-orders.js'), 'utf8');
+const ordersUi = fs.readFileSync(path.join(webDir, 'shop-orders-ui-v1.js'), 'utf8');
 assert.match(
   syncRouterSrc,
   /const refreshEveryToken = async \(runtime, shopId\)/,
@@ -557,6 +558,26 @@ assert.match(
   router,
   /byCurrency: \[\.\.\.byCurrency\.values\(\)\]/,
   'the amounts must be kept apart per currency',
+);
+// ★ 状态表和按天表也一样 ——
+//   它们原来各自有一个「金额」列，
+//   而那个列是把不同货币的数加在一起的。
+//   一家店的 IDR 加上另一家店的 MYR，
+//   得到的那个数什么都不是。
+assert.match(
+  router,
+  /const statusKey = `\$\{row\.order_status\}\|\$\{row\.currency\}`/,
+  'a status row must be a status and a currency',
+);
+assert.match(
+  router,
+  /const dayKey = `\$\{row\.event_date\}\|\$\{row\.currency\}`/,
+  'and so must a day',
+);
+assert.match(
+  ordersUi,
+  /<td>\$\{esc\(row\.currency \|\| ''\)\}<\/td>/,
+  'and the page must show which currency each row is in',
 );
 assert.match(
   router,
