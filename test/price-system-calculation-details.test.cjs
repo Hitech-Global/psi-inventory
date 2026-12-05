@@ -12,6 +12,8 @@ test('price system API exposes actual formula, input values and substituted expr
   assert.ok(api.includes('readable_formula: readableFormula'));
   assert.ok(api.includes('substituted_formula: substitutedFormula'));
   assert.ok(api.includes('is_percent: percentSet.has(dep)'));
+  assert.ok(api.includes('source_warehouse: landingCost && landingCost.warehouse || \'\''));
+  assert.ok(api.includes('source_version: landingCost && landingCost.version_no != null'));
 });
 
 test('price system calculation popover supports formula, reference, synced and manual fields', () => {
@@ -21,6 +23,10 @@ test('price system calculation popover supports formula, reference, synced and m
   assert.ok(ui.includes("actualKind === 'sync_wac'"));
   assert.ok(ui.includes("actualKind === 'sync_quotation'"));
   assert.ok(ui.includes("psCalcText('manual')"));
+  assert.ok(ui.includes('function psCalcNestedFormulaHtml(detail, depth)'));
+  assert.ok(ui.includes('psCalcNestedFormulaHtml(input.nested, 1)'));
+  assert.ok(ui.includes("psCalcText('warehouse')"));
+  assert.ok(ui.includes("psCalcText('version')"));
 });
 
 test('formula and synchronized value cells expose hover targets with SKU and field identity', () => {
