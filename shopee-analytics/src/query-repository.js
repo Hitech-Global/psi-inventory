@@ -947,12 +947,25 @@ class ShopeeQueryRepository {
       adsOrders: Number(row.ad_orders || 0),
       adsDirectGmv: Number(row.ad_direct_gmv || 0),
       adsDirectOrders: Number(row.ad_direct_orders || 0),
-      affiliateGmv: Number(row.affiliate_gmv || 0),
-      affiliateOrders: Number(row.affiliate_orders || 0),
-      affiliateUnits: Number(row.affiliate_units || 0),
-      affiliateContentViews: Number(row.affiliate_content_views || 0),
-      affiliateContentViewers: Number(row.affiliate_content_viewers || 0),
-      affiliateProductClicks: Number(row.affiliate_product_clicks || 0),
+      // ★ 联盟营销这一组：**那天没有记录**与**那天真的是 0**是两件事。
+      //   || 0 会把前者变成后者 ——
+      //   而「那天没有记录」的意思是「平台还没算到那一天」。
+      //   → 所以这里保留 null，让页面显示「—」。
+      affiliateGmv: row.affiliate_gmv === null ? null : Number(row.affiliate_gmv),
+      affiliateOrders: row.affiliate_orders === null ? null : Number(row.affiliate_orders),
+      affiliateUnits: row.affiliate_units === null ? null : Number(row.affiliate_units),
+      affiliateContentViews: row.affiliate_content_views === null
+        ? null
+        : Number(row.affiliate_content_views),
+      // ★ 平台没给「内容观看人数」——它给的是播放量。
+      //   0 会被读成「那天没有人看」，
+      //   而真相是「这一项平台根本没有」。
+      affiliateContentViewers: row.affiliate_content_viewers === null
+        ? null
+        : Number(row.affiliate_content_viewers),
+      affiliateProductClicks: row.affiliate_product_clicks === null
+        ? null
+        : Number(row.affiliate_product_clicks),
       affiliateCommission: row.affiliate_commission === null ? null : Number(row.affiliate_commission),
       affiliateFreeSamples: row.affiliate_free_samples === null ? null : Number(row.affiliate_free_samples),
       paidOrders: Number(row.paid_orders || 0),
