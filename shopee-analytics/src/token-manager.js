@@ -2,6 +2,7 @@
 
 const { ShopeeAuthClient } = require('./auth-client');
 const { sanitizeForPersistence, safeError } = require('./oauth-security');
+const { isUserIdentityRole } = require('./config');
 
 class ShopeeTokenManager {
   constructor({
@@ -60,7 +61,14 @@ class ShopeeTokenManager {
     try {
       const payload = appRole === 'BRAND_PORTAL'
         ? await auth.refreshPrincipalAccessToken({ principalId: shopId, refreshToken: token.refreshToken })
-        : await auth.refreshAccessToken({ shopId, refreshToken: token.refreshToken });
+        : isUserIdentityRole(appRole)
+          // ★ 视频与直播的令牌是**那个人的** ——
+          //   刷新时必须用 user_id 换。
+          //   拿 shop_id 去换，平台答「Partner and shop has no linked.」
+          //   —— 令牌一到点就再也换不回来，
+          //   于是视频与直播的每一个调用都停在刷新这一步。
+          ? await auth.refreshUserAccessToken({ userId: shopId, refreshToken: token.refreshToken })
+          : await auth.refreshAccessToken({ shopId, refreshToken: token.refreshToken });
       const expireIn = Number(payload.expire_in);
       if (!payload.access_token || !payload.refresh_token || !Number.isFinite(expireIn) || expireIn <= 0) {
         throw new Error('Shopee refresh response missing access_token/refresh_token/expire_in');

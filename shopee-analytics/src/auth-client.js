@@ -63,6 +63,23 @@ class ShopeeAuthClient {
     return this.publicPost({ path, body: { refresh_token: refreshToken, partner_id: Number(this.partnerId), shop_id: Number(shopId) } });
   }
 
+  /**
+   * 刷新一个**属于人**的令牌。
+   *
+   * ★ 视频与直播的应用发的令牌绑的是那个人（主播）的编号，
+   *   不是店铺编号。平台要求 shop_id / merchant_id / supplier_id /
+   *   user_id 四个里**只能传一个** ——
+   *   传错了一个，它答的是
+   *   「shop_id or merchant_id or supplier_id or user_id is required」。
+   * ★ 而拿 shop_id 去换真人令牌，平台答的是
+   *   「Partner and shop has no linked.」——
+   *   因为这个应用跟那家店根本没有关联，它跟**那个人**有关联。
+   */
+  async refreshUserAccessToken({ userId, refreshToken }) {
+    const path = '/api/v2/auth/access_token/get';
+    return this.publicPost({ path, body: { refresh_token: refreshToken, partner_id: Number(this.partnerId), user_id: Number(userId) } });
+  }
+
   async refreshPrincipalAccessToken({ principalId, refreshToken }) {
     const path = '/api/v2/auth/access_token/get';
     return this.publicPost({ path, body: { refresh_token: refreshToken, partner_id: Number(this.partnerId), principal_id: Number(principalId) } });

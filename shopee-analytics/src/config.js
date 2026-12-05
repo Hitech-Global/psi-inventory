@@ -137,6 +137,24 @@ function loadAppCredential(role, { requireToken = false, env = process.env } = {
 }
 
 /**
+ * The applications whose token belongs to a **person**, not to a shop.
+ *
+ * ★ 视频与直播是店主本人的东西 —— 平台给这类应用发的令牌，
+ *   绑的是那个人的编号（user_id），不是店铺编号。
+ * ★ 这一点在**刷新**时是硬性的：
+ *   拿 shop_id 去换，平台答「Partner and shop has no linked.」——
+ *   因为这个应用跟这家店根本没有关联，它跟**那个人**有关联。
+ *   换用 user_id 才换得回来。
+ * ★ 仓库里这类令牌记在 shop_id 这一列上，
+ *   但那一列里装的是人的编号（1520943469 那样）。
+ */
+const USER_IDENTITY_ROLES = Object.freeze(['VIDEO', 'ONLINE']);
+
+function isUserIdentityRole(role) {
+  return USER_IDENTITY_ROLES.includes(String(role || '').toUpperCase());
+}
+
+/**
  * Every credential a role holds, in the order they should be tried.
  *
  * The first one that works is the one used; the others are there for the
@@ -214,6 +232,8 @@ function loadRateLimitRetryOptions(env = process.env) {
 module.exports = {
   APP_ENV,
   APP_ROLES,
+  USER_IDENTITY_ROLES,
+  isUserIdentityRole,
   readEnv,
   appSpec,
   splitList,
