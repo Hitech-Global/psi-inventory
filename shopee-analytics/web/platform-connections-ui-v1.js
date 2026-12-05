@@ -316,6 +316,9 @@ const TEXT = {
       notConfigured: '未配置凭据',
       notAuthorized: '未授权',
       authorized: '已授权',
+      // ★ 令牌在，但平台不认它了 —— 要重新授权，不是「已授权」。
+      authorizationExpired: '授权已失效',
+      reconnect: '重新授权',
       needToken: '需先在开放平台上线该应用',
     },
     en: {
@@ -393,6 +396,10 @@ const TEXT = {
       notConfigured: 'Credentials not set',
       notAuthorized: 'Not authorized',
       authorized: 'Authorized',
+      // ★ The token is there, but the platform no longer honours it —
+      //   that needs another authorization, not a green dot.
+      authorizationExpired: 'Authorization expired',
+      reconnect: 'Authorize again',
       needToken: 'The application must be live on the platform first',
     },
   };
@@ -763,14 +770,26 @@ const TEXT = {
         else status = byShopRole.get(`${shop.shopId}:${connection.role}`) || {};
         const configured = status.credentialConfigured !== false;
         const authorized = Boolean(status.tokenPresent);
+        // ★ 令牌刷不动，就不能说「已授权」——
+        //   那颗绿点会让人以为一切正常，
+        //   直到抓数据失败才看见一句含糊的「权限不足」。
+        // ★ 而且它不是「权限不够」：
+        //   那是令牌本身废了 —— 平台不认它了。
+        //   这两件事的处理完全不同：
+        //   权限不够要去找平台开，令牌废了要重新授权。
+        const refreshBroken = Boolean(status.tokenRefreshError);
         let state = stateBadge(t('notAuthorized'), 'off');
         if (!configured) state = stateBadge(t('notConfigured'), 'error');
+        else if (refreshBroken) state = stateBadge(t('authorizationExpired'), 'error');
         else if (authorized) state = stateBadge(t('authorized'), 'ready');
-        const pending = configured && !authorized;
+        // ★ 令牌废了的话，「连接」按钮要留着 ——
+        //   读者要能就地重新授权，
+        //   而不是先在别处找到那个应用、点授权、再回来。
+        const pending = configured && (!authorized || refreshBroken);
         const action = pending
-          ? `<a class="apps-connect" href="${esc(connectUrl(connection, shop.shopId))}">${esc(t('connect'))}</a>`
+          ? `<a class="apps-connect" href="${esc(connectUrl(connection, shop.shopId))}">${esc(refreshBroken ? t('reconnect') : t('connect'))}</a>`
           : '';
-        const detail = status.tokenExpiresAt
+        const detail = status.tokenExpiresAt && !refreshBroken
           ? `${esc(t('expires'))} ${esc(formatDay(status.tokenExpiresAt))}`
           : (status.tokenRefreshError ? esc(String(status.tokenRefreshError).slice(0, 60)) : '');
         // ★ 「授权发起了，平台却没把人送回来」——

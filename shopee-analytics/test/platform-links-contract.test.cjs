@@ -444,6 +444,50 @@ assert.match(
   "and the platform's own words must come back",
 );
 
+// ---- 令牌刷不动，就不能说「已授权」 ----
+// ★ 「已授权」那颗绿点会让人以为一切正常，
+//   直到抓数据失败才看见一句含糊的「权限不足」。
+// ★ 而令牌废了和权限没有，处理方式完全相反：
+//   前者要重新授权（在接入页点一下），
+//   后者要去开放平台申请那个接口。
+assert.match(
+  connectionsUi,
+  /const refreshBroken = Boolean\(status\.tokenRefreshError\)/,
+  'the page must notice a token the platform no longer honours',
+);
+assert.match(
+  connectionsUi,
+  /refreshBroken\) state = stateBadge\(t\('authorizationExpired'\), 'error'\)/,
+  'and it must not say "authorized" in that case',
+);
+assert.match(
+  connectionsUi,
+  /const pending = configured && \(!authorized \|\| refreshBroken\)/,
+  'the reader must be able to authorize again from there',
+);
+assert.match(
+  connectionsUi,
+  /refreshBroken \? t\('reconnect'\) : t\('connect'\)/,
+  'and the button must say what it will do',
+);
+
+// ---- 报错的话要说清楚是哪一种 ----
+assert.match(
+  indexJs,
+  /refresh token or shop_id is wrong\|invalid access_\?token|token expired/,
+  'a dead token must be told apart from a missing permission',
+);
+assert.match(
+  indexJs,
+  /需要重新授权一次/,
+  'and the reader must be told to authorize again',
+);
+assert.match(
+  indexJs,
+  /没有该接口的权限，需要去开放平台/,
+  'while a missing permission must point at the console',
+);
+
 // ---- 回调提示函数存在且被调用 ----
 
 assert.match(indexJs, /function showOauthCallbackNotice\(\)/, '首页缺少回调提示函数');

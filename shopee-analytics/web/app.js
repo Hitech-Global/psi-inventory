@@ -2330,12 +2330,39 @@ function warnIfPageIsStale(serverRevision) {
   notice.className = 'data-sync-notice warn';
 }
 
+/**
+ * 把平台那句原文说成一句人话。
+ *
+ * ★ 「授权」和「权限」是两件事 ——
+ *   授权失效了要重新授权（在接入页点一下），
+ *   而权限没有是要去找平台开那个接口的权限。
+ * ★ 以前它们被合成了同一句「授权失效或接口权限不足」，
+ *   读者看完不知道该做什么 ——
+ *   而这两个的处理方式完全相反。
+ */
 function humanizeSyncError(raw) {
   const text = String(raw || '').trim();
   if (!text) return 'Shopee API 没有返回具体失败原因。';
   if (/429|too many|rate.?limit|frequency/i.test(text)) return 'Shopee API 请求频率受限，请稍后再试。';
   if (/timeout|timed out|ETIMEDOUT|AbortError/i.test(text)) return 'Shopee API 请求超时，请稍后重试。';
-  if (/401|403|unauthor|token|permission|access denied/i.test(text)) return 'Shopee 授权失效或接口权限不足，请检查店铺授权。';
+  // ★ 令牌本身废了 ——
+  //   平台不认它了：要么过期，要么被一次新的授权顶掉了。
+  //   「重新授权」这个词在平台那边有个说法：
+  //   同一个店重新授权一个应用，会让其它应用的旧令牌一起作废。
+  if (/refresh token or shop_id is wrong|invalid access_?token|token expired|invalid_grant/i.test(text)) {
+    return '这个应用的授权已失效，需要重新授权一次。';
+  }
+  // ★ 平台说这个应用跟这个店没有关联 ——
+  //   那是授权关系没有了，重新授权能解决。
+  if (/shop_no_linked|no linked|not linked|partner and shop has no/i.test(text)) {
+    return '这个应用与该店铺的授权关系已经断开，需要重新授权一次。';
+  }
+  // ★ 平台说这个应用没有这个接口的权限 ——
+  //   重新授权没有用，得去开放平台申请那个接口。
+  if (/permission|access denied|not authorized|error_not_authorized|no permission|not supported/i.test(text)) {
+    return '这个应用没有该接口的权限，需要去开放平台为它申请。';
+  }
+  if (/401|403/i.test(text)) return 'Shopee 拒绝了这次调用，请检查该店铺的授权状态。';
   if (/invalid.*date|date.*range|period/i.test(text)) return 'Shopee API 不接受当前日期范围，请缩短日期范围后重试。';
   return text;
 }
