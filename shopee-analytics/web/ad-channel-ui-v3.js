@@ -17,6 +17,10 @@
   // ★ 徽章上以前写的是一句「待确认」——
   //   「待确认」是最没用的三个字：读者不知道下一步该做什么。
   let channelStatus = new Map();
+  // ★ 店铺目录 —— 金额要带上币种，
+  //   而币种是按店铺的国家定的，
+  //   下拉框里没有这个信息。
+  let shopDirectory = [];
 
   let activeChannel = 'product-card';
 
@@ -202,7 +206,7 @@
     }
     const summary = payload.summary || {};
     const daily = payload.daily || [];
-    const shop = { shopId };
+    const shop = shopDirectory.find(row => Number(row.shopId) === shopId) || { shopId };
     const money = value => (value === null || value === undefined)
       ? '—'
       : (window.ShopeeCurrency?.format(value, shop) || Number(value).toLocaleString('zh-CN'));
@@ -327,6 +331,19 @@
     }
   }
 
+  /** 读店铺目录 —— 为了金额带上币种。 */
+  async function loadShopDirectory() {
+    try {
+      const response = await fetch('/api/shopee-analytics/shops', { headers: { accept: 'application/json' } });
+      if (!response.ok) return;
+      const payload = await response.json();
+      shopDirectory = payload.shops || [];
+    } catch (error) {
+      // 没有币种也不影响显示数字 —— 只是少了符号。
+      shopDirectory = [];
+    }
+  }
+
   function selectChannel(channel) {
     if (!CHANNELS.some(row => row.key === channel)) return;
     activeChannel = channel;
@@ -364,6 +381,7 @@
     ensureShell();
     selectChannel('product-card');
     loadChannelStatus();
+    loadShopDirectory();
 
     // V2 builds Product Card after DOMContentLoaded. If scripts execute in the
     // same tick and its container is not ready yet, retry briefly without
