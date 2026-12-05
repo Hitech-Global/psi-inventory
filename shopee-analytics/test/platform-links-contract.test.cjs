@@ -620,6 +620,16 @@ assert.match(
   /取消掉的、还没付的、要退的都不算营业额/,
   'and the page must say so',
 );
+// ★ 订单明细里的店铺要显示名字，不是编号 ——
+//   postgres 把 bigint 当字符串送回来，
+//   而名字那张表是按数字建的，
+//   不转一下就查不到，
+//   页面上那一列就是一串数字。
+assert.match(
+  router,
+  /shopName: names\.get\(Number\(row\.shop_id\)\) \|\| row\.shop_id/,
+  'an order row must carry the name of its shop',
+);
 // ★ 抓取时要**明说**要哪些字段 ——
 //   不说，平台只给二十个基础字段，金额和商品都不在里面。
 assert.match(

@@ -2938,8 +2938,12 @@ function createShopeeAnalyticsRouter({
         startDate, endDate, status, page, pageSize,
         total: result.total,
         rows: result.rows.map(row => ({
-          shopId: row.shop_id,
-          shopName: names.get(row.shop_id) || row.shop_id,
+          // ★ postgres 把 bigint 当字符串送回来 ——
+          //   而这张表是按数字建好的，
+          //   不转一下就查不到名字，
+          //   页面上那一列就变成一串数字。
+          shopId: Number(row.shop_id),
+          shopName: names.get(Number(row.shop_id)) || row.shop_id,
           orderSn: row.order_sn,
           orderStatus: row.order_status,
           currency: row.currency,
