@@ -75,6 +75,18 @@ async function runChunked({
   for (const chunk of chunks) {
     try {
       const result = await runner(chunk);
+      // ★ 平台还没算到的那一天 ——
+      //   那一块**没有数**，所以不能算作完成：
+      //   把它记成成功会让续传的游标跳过这段，
+      //   以后就再也不会回头去取它了。
+      if (result && result.notReadyYet) {
+        results.push({ ...chunk, ok: true, skipped: 'NOT_READY_YET', result });
+        if (onProgress) onProgress({
+          type: 'chunk-complete', endpointKey, totalChunks: chunks.length,
+          completedChunks: results.length, chunk, skipped: 'NOT_READY_YET',
+        });
+        continue;
+      }
       await runtime.rawRepository.markSyncSuccess({
         appRole,
         endpointKey,
@@ -103,11 +115,19 @@ async function runChunked({
     }
   }
 
+  // ★ 走到哪儿了 ——
+  //   「平台还没算到的那一天」不算完成，
+  //   所以游标停在最后一个真正取到数的那天。
+  const completedChunks = results.filter(row => row.ok && row.skipped !== 'NOT_READY_YET');
+  const lastCompletedDate = completedChunks.length
+    ? completedChunks[completedChunks.length - 1].endDate
+    : null;
+
   return {
     endpointKey,
     resumed: Boolean(resumeThrough),
     resumedFrom: resumeThrough,
-    completedThrough: requestedEndDate,
+    completedThrough: lastCompletedDate || requestedEndDate,
     chunks: results.length,
     results,
   };

@@ -185,6 +185,20 @@ function normalizeAffiliatePerformance(list) {
 }
 
 /**
+ * 平台的数据比今天晚两天才落库。
+ *
+ * ★ 2026-12-05 实测：当天问 12-04，平台答
+ *   "invalid time range, detail:start_date cannot be later than latest data date"，
+ *   而 12-03 的数据已经能取到。
+ * ★ 所以「这一天还没有数」是**正常状态**，不是故障 ——
+ *   报成失败会让每天的同步都挂一次，而那只是平台还没算完。
+ */
+function isDataNotReadyYet(error) {
+  const message = String((error && error.message) || '');
+  return /cannot be later than latest data date|latest data date/i.test(message);
+}
+
+/**
  * 一天的联盟营销数据。
  *
  * 三个来源合起来：
@@ -200,13 +214,22 @@ async function fetchAmsDay({ client, shopId, accessToken, date }) {
   const day = compactDate(date);
   const base = performanceQuery({ periodType: 'Day', startDate: date, endDate: date });
 
-  const shopPayload = await client.shopRequest({
-    path: ENDPOINTS.amsShopPerformance.path,
-    shopId,
-    accessToken,
-    method: ENDPOINTS.amsShopPerformance.method,
-    query: base,
-  });
+  let shopPayload;
+  try {
+    shopPayload = await client.shopRequest({
+      path: ENDPOINTS.amsShopPerformance.path,
+      shopId,
+      accessToken,
+      method: ENDPOINTS.amsShopPerformance.method,
+      query: base,
+    });
+  } catch (error) {
+    // ★ 平台还没算到这一天 —— 这不是错，是还没到。
+    if (isDataNotReadyYet(error)) {
+      return { date, notReadyYet: true, shop: null, content: null, affiliate: null, raw: null };
+    }
+    throw error;
+  }
   const shopResponse = unwrap(shopPayload);
 
   const contentPayload = await client.shopRequest({
@@ -282,6 +305,7 @@ module.exports = {
   normalizeShopPerformance,
   normalizeContentPerformance,
   normalizeAffiliatePerformance,
+  isDataNotReadyYet,
   fetchAmsDay,
   fetchAmsConversion,
 };

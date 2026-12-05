@@ -19,6 +19,18 @@ const { fetchShopLivestreamDay } = require('./sync-shop-livestream');
 const { fetchShopInfo } = require('./sync-shop');
 const { recordPages, recordSnapshot } = require('./raw-snapshot');
 
+/**
+ * 往前推几天。
+ *
+ * ★ 平台的 AMS 数据比今天晚两天才落库 ——
+ *   所以那天取不到时要往前找，而不是当成失败。
+ */
+function addDaysIso(isoDate, days) {
+  const date = new Date(`${isoDate}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + Number(days));
+  return date.toISOString().slice(0, 10);
+}
+
 function requireRole(roleClients, role) {
   const entry = roleClients && roleClients[role];
   if (!entry || !entry.client) throw new Error(`Missing configured Shopee role client: ${role}`);
@@ -712,34 +724,50 @@ class ShopeeSyncService {
    *
    * ★ AMS 模块只有 Affiliate Marketing 类的应用能调 ——
    *   用错应用类别，平台答的是「这个应用类别没有这个接口的权限」。
+   *
+   * ★ 平台的数据比今天晚两天才落库 ——
+   *   所以往前试几天，直到有一天平台有为止。
+   *   「还没有这一天」不是错，是还没算完，不该让同步挂掉。
    */
-  async syncAffiliateDay({ eventDate }) {
+  async syncAffiliateDay({ eventDate, lookbackDays = 3 }) {
     const { client, accessToken } = await resolveRole(this.roleClients, 'MARKETING', this.shopId);
-    const result = await fetchAmsDay({ client, shopId: this.shopId, accessToken, date: eventDate });
-    await recordSnapshot({
-      repository: this.rawRepository,
-      appRole: 'MARKETING',
-      endpointKey: 'amsShopPerformance',
-      shopId: this.shopId,
-      requestJson: { date: eventDate },
-      responseJson: result.raw.shop,
-    });
-    if (this.affiliateRepository) {
-      await this.affiliateRepository.upsertDaily({
+    let lastNotReady = eventDate;
+    for (let offset = 0; offset < Math.max(1, lookbackDays); offset += 1) {
+      const day = offset === 0 ? eventDate : addDaysIso(eventDate, -offset);
+      const result = await fetchAmsDay({ client, shopId: this.shopId, accessToken, date: day });
+      // ★ 平台还没算到这一天 —— 这不是错，是还没到。
+      if (result.notReadyYet) {
+        lastNotReady = day;
+        continue;
+      }
+      await recordSnapshot({
+        repository: this.rawRepository,
+        appRole: 'MARKETING',
+        endpointKey: 'amsShopPerformance',
         shopId: this.shopId,
-        eventDate,
-        shop: result.shop,
-        content: result.content,
-        affiliate: result.affiliate,
+        requestJson: { date: day },
+        responseJson: result.raw.shop,
       });
+      if (this.affiliateRepository) {
+        await this.affiliateRepository.upsertDaily({
+          shopId: this.shopId,
+          eventDate: day,
+          shop: result.shop,
+          content: result.content,
+          affiliate: result.affiliate,
+        });
+      }
+      return {
+        eventDate: day,
+        gmv: result.shop.gmv,
+        orders: result.shop.orders,
+        commission: result.shop.commission,
+        contentViews: result.content.contentViews,
+        productClicks: result.shop.productClicks,
+      };
     }
-    return {
-      gmv: result.shop.gmv,
-      orders: result.shop.orders,
-      commission: result.shop.commission,
-      contentViews: result.content.contentViews,
-      productClicks: result.shop.productClicks,
-    };
+    // ★ 这几天平台都还没数 —— 不算失败，只是暂时没有新的。
+    return { notReadyYet: true, eventDate: lastNotReady };
   }
 
   /**

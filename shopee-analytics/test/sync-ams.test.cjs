@@ -10,6 +10,7 @@ const {
   normalizeShopPerformance,
   normalizeContentPerformance,
   normalizeAffiliatePerformance,
+  isDataNotReadyYet,
   fetchAmsDay,
   fetchAmsConversion,
 } = require('../src/sync-ams');
@@ -101,6 +102,15 @@ const fakeClient = {
   },
 };
 
+// ---- 平台还没算到的那一天 ----
+// ★ 2026-12-05 实测：当天问 12-04，平台答
+//   "invalid time range, detail:start_date cannot be later than latest data date"。
+// ★ 那是**还没到**，不是故障 —— 报成失败会让每天的同步都挂一次。
+const notReadyError = new Error('ERR Error: invalid time range, detail:start_date cannot be later than latest data date');
+assert.strictEqual(isDataNotReadyYet(notReadyError), true);
+assert.strictEqual(isDataNotReadyYet(new Error('error_api_permission')), false);
+assert.strictEqual(isDataNotReadyYet(new Error('Some other failure')), false);
+
 (async () => {
   const result = await fetchAmsDay({
     client: fakeClient, shopId: 1520133690, accessToken: 'token', date: '2026-12-03',
@@ -117,6 +127,16 @@ const fakeClient = {
     assert.strictEqual(call.query.order_type, 'ConfirmedOrder');
     assert.strictEqual(call.query.channel, 'AllChannel');
   }
+
+  // ---- 平台还没算到的那一天：不炸，返回「还没到」 ----
+  const notReadyClient = {
+    shopRequest: async () => { throw notReadyError; },
+  };
+  const notReady = await fetchAmsDay({
+    client: notReadyClient, shopId: 1520133690, accessToken: 'token', date: '2026-12-04',
+  });
+  assert.strictEqual(notReady.notReadyYet, true);
+  assert.strictEqual(notReady.shop, null);
 
   // ---- 转化报告：时间范围用 unix 时间戳 ----
   const convCalls = [];

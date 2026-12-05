@@ -355,7 +355,9 @@ async function runShopSyncCycle({
     //   ★ 走的是**后台的 Affiliate Marketing 类应用**，
     //     系统里这个角色叫 MARKETING（Live 2045585）——
     //     别跟 STORE_OPS_BRAIN 弄混，那才是能取店铺自然流量的那个。
-    //   ★ 平台的数据比订单晚一天落库，所以取昨天。
+    //   ★ 平台的数据比今天晚两天才落库，
+    //     所以从两天前开始试 —— 试到平台有为止。
+    //     （平台答「还没有这一天」不是错，是还没算完。）
     //   ★ 这一步是可选的：没接这个应用的店，跳过不是错。
     if (runtime.roleClients.MARKETING) {
       const marketingToken = runtime.tokenRepository && typeof runtime.tokenRepository.state === 'function'
