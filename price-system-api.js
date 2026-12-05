@@ -1833,7 +1833,7 @@ function registerPriceSystemRoutes(app, deps) {
                 nested: calculationDetails[dep] || null
               };
             });
-            const readableFormula = expression.replace(/\\b[A-Za-z_][A-Za-z0-9_]*\\b/g, token => {
+            const readableFormula = expression.replace(/\b[A-Za-z_][A-Za-z0-9_]*\b/g, token => {
               if (['MIN', 'MAX', 'ROUND'].includes(token.toUpperCase())) return token.toUpperCase();
               const dependencyField = fieldMap.get(token);
               return dependencyField && dependencyField.field_name || builtinNames[token] || token;
