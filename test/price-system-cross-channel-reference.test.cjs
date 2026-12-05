@@ -239,3 +239,14 @@ test('copied fields carry the source scheme field visibility preferences without
   assert.match(ui, /copiedKeys\.has\(key\)/);
   assert.match(ui, /sourceHiddenKeys\.includes\(key\)/);
 });
+test('reference scheme and field metadata are prefetched once per reference field, not queried per SKU', () => {
+  const preload = api.indexOf('const referenceMetadataByField = new Map();');
+  const rowStart = api.indexOf('const rows = skuRows.map(sku => {');
+  const rowEnd = api.indexOf('const formulaFx = summarizeFormulaExchangeRates(fields, rows);', rowStart);
+  assert.ok(preload >= 0 && rowStart > preload && rowEnd > rowStart);
+  assert.match(api.slice(preload, rowStart), /referenceMetadataByField\.set\(field\.field_key, \{ sourceScheme, sourceField: sourceFieldMetadata \}\)/);
+  const rowBuilder = api.slice(rowStart, rowEnd);
+  assert.match(rowBuilder, /referenceMetadataByField\.get\(field\.field_key\)/);
+  assert.doesNotMatch(rowBuilder, /getSchemeOrNull\(field\.source_scheme_id\)/);
+  assert.doesNotMatch(rowBuilder, /getFormulaFieldDefinition\(field\.source_scheme_id/);
+});
