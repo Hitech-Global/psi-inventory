@@ -35,6 +35,26 @@
     //   这两句是收起与展开时按钮上写的。
     ['显示全部指标', 'Show all metrics'],
     ['收起次要指标', 'Hide extra metrics'],
+    // ★ 授权出错时说的那几句话 ——
+    //   每句单独一行，i18n 的对照表是整串精确匹配，
+    //   拼在同一个文本节点里的后缀不会被翻译。
+    ['授权未完成', 'The authorization did not finish'],
+    ['你的登录状态已过期，请重新登录后再授权', 'Your sign-in has expired — sign in again before authorizing'],
+    ['授权链接已过期，请重新点一次「连接」', 'The authorization link has expired — click Connect again'],
+    ['这个授权链接已经用过了，请重新点一次「连接」', 'This authorization link has already been used — click Connect again'],
+    ['这个授权链接对不上，请重新点一次「连接」', 'This authorization link does not match — click Connect again'],
+    ['平台没有把授权码送回来', 'The platform did not send an authorization code back'],
+    ['Shopee 拒绝了这次授权', 'Shopee refused this authorization'],
+    ['Shopee 返回的授权结果无法识别', 'The authorization result from Shopee could not be read'],
+    ['用授权码换取令牌时失败', 'Exchanging the authorization code for a token failed'],
+    ['授权的店铺与本系统已配置的店铺不一致', 'The authorized shop is not one of the shops configured here'],
+    ['这个应用还没有配置 partner id / partner key', 'This application has no partner id / partner key configured'],
+    ['不知道这个应用', 'Unknown application'],
+    ['这个应用在后台登记的回调域名不是我们的', 'The redirect domain registered for this application is not ours'],
+    ['这个应用的授权被停用了', 'Authorization for this application is turned off'],
+    ['授权没有走完 —— 浏览器没有回到这个系统', 'The authorization did not finish — the browser never came back'],
+    ['每一次浏览器都停在别处，没有回到我们的回调地址。如果它停在开放平台的页面上，说明那个应用在后台登记的「Redirect URL」不是我们的地址，它没地方可回。请把这个应用的「Redirect URL」登记成：', 'Each time the browser ended somewhere else instead of at our callback. If it ended on the platform\'s own page, the "Redirect URL" registered for this application is not our address, so it had nowhere to send you. Register this in the application\'s "Redirect URL" box:'],
+    ['（这里填完整地址，不是上面那个只填域名的框；域名在上方那个「回调域名」里。）', '(The full address goes here — not in the domain-only box above; the domain is the one shown further up.)'],
     ['平台接入', 'Platform Connections'],
     ['店铺接口', 'Shop Connections'],
     ['Shopee', 'Shopee'],
@@ -193,6 +213,7 @@
   const PATTERNS = [
     [/^已授权店铺数 (\d+)$/, 'Authorized $1 shops'],
     [/^已连接店铺数 (\d+)$/, 'Connected $1 shops'],
+    [/^尝试授权次数：(\d+)$/, 'Authorization attempts: $1'],
     [/^(\d+) 需关注$/, '$1 need attention'],
     [/^(\d+) 组$/, '$1 groups'], [/^(\d+) 店$/, '$1 shops'], [/^(\d+) 商品$/, '$1 products'], [/^(\d+) 天$/, '$1 days'],
     [/^(\d+) 个$/, '$1'], [/^(\d+) SKU$/, '$1 SKU'],

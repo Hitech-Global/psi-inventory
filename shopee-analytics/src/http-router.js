@@ -283,6 +283,88 @@ function livePartnerId(value) {
   return Number.isFinite(Number(live)) ? live : ids[ids.length - 1];
 }
 
+/**
+ * 授权发起了，但平台没把浏览器送回来。
+ *
+ * ★ 读者点完「连接」会被送到开放平台，
+ *   平台授权完再把他送回我们的回调地址 ——
+ *   **送回哪里，是开放平台后台登记的那个地址说了算**，
+ *   不是我们发出去的链接上写的那个说了算。
+ * ★ 如果那个应用在后台登记的不是我们的地址，
+ *   平台就把他留在自己的页面上，
+ *   而我们这边只看到「没有令牌」——
+ *   读者于是以为自己没点到，或者以为自己弄错了。
+ * ★ 这里把「发起了、但没回来」这件事说出来，
+ *   并且把他该去后台填的那一串地址一起给出去。
+ *
+ * @returns {Promise<Map<string, {attempts: number, lastAttemptAt: string, redirectUri: string}>>}
+ *   键是 `${shopId}:${appRole}`。
+ */
+async function unreturnedAuthorizations(pool) {
+  const result = await pool.query(
+    `SELECT expected_shop_id, app_role,
+            count(*)::int AS attempts,
+            max(created_at) AS last_attempt_at,
+            max(redirect_uri) AS redirect_uri
+       FROM shopee_oauth_states
+      WHERE consumed_at IS NULL AND expires_at < now()
+      GROUP BY expected_shop_id, app_role`,
+  );
+  const map = new Map();
+  for (const row of result.rows) {
+    map.set(`${row.expected_shop_id}:${row.app_role}`, {
+      attempts: Number(row.attempts) || 0,
+      lastAttemptAt: row.last_attempt_at,
+      redirectUri: row.redirect_uri || null,
+    });
+  }
+  return map;
+}
+
+/**
+ * 授权这一步出错了 —— 回系统里去说，别把 JSON 摆在那里。
+ *
+ * ★ 读者是从系统里点「连接」过来的，
+ *   授权出问题之后最该看见的是**自己回到了哪里、出了什么事**。
+ * ★ 而一坨 JSON 只会让人以为系统坏了 ——
+ *   实际上没坏，只是这一步没走通。
+ * ★ 错误**码**带回去，不带原文 ——
+ *   原文里有英文，页面上要给人看的那句话得由页面自己说。
+ *
+ * @param {object} options
+ * @param {import('express').Response} options.res
+ * @param {string} [options.app]  出问题的是哪个应用（video / online / marketing…）。
+ * @param {Error & {code?: string}} [options.error]
+ */
+function redirectOAuthFailure(res, { app = null, error = null } = {}) {
+  const code = String((error && error.code) || 'OAUTH_FAILED').slice(0, 60);
+  const params = new URLSearchParams({ panel: 'connections', oauth_error: code });
+  if (app) params.set('app', String(app).toLowerCase());
+  res.redirect(302, `/?${params.toString()}`);
+}
+
+/**
+ * 平台把授权码送回来时叫的名字，有两个。
+ *
+ * ★ 老的店铺授权流程回 `code`，
+ *   而开放平台后来那套 OAuth2 回的是 `auth_code` ——
+ *   两个都收，是因为只收一个的时候，
+ *   收到另一个名字的那一半请求会被当成「平台没给码」，
+ *   授权链接被消耗不掉，读者在页面上只看到「未授权」，
+ *   而真正的理由（参数名对不上）谁也看不见。
+ *
+ * @param {import('express').Request} req
+ * @returns {string}
+ */
+function authorizationCodeFrom(req) {
+  const query = (req && req.query) || {};
+  for (const name of ['code', 'auth_code']) {
+    const value = query[name];
+    if (typeof value === 'string' && value.trim()) return value.trim();
+  }
+  return '';
+}
+
 function createShopeeAnalyticsRouter({
   repository,
   strategyRepository,
@@ -533,6 +615,13 @@ function createShopeeAnalyticsRouter({
       }
       const coverage = await queryRepository.getShopConnectionCoverage();
       const coverageByShop = new Map(coverage.map(row => [row.shopId, row]));
+      // ★ 授权发起了却没有回来的那些 ——
+      //   它们在页面上要单独说一句话，
+      //   因为「没有令牌」这件事本身不会告诉读者原因。
+      const unreturnedPool = pool || queryRepository.pool || null;
+      const unreturned = unreturnedPool
+        ? await unreturnedAuthorizations(unreturnedPool)
+        : new Map();
 
       const rows = [];
       for (const shop of shops) {
@@ -610,6 +699,11 @@ function createShopeeAnalyticsRouter({
               tokenExpiresAt: erp.tokenExpiresAt || null,
               tokenRefreshError: erp.tokenRefreshError || null,
               redirectUrl: erp.redirectUrl || null,
+              // ★ 授权发起了却没回来 ——
+              //   读者停在平台自己的页面上，
+              //   页面这边得告诉他该去后台改哪一条。
+              authorizationUnreturned:
+                unreturned.get(`${shop.shopId}:ERP`) || null,
             }
             : null,
           video: video
@@ -620,6 +714,8 @@ function createShopeeAnalyticsRouter({
               tokenExpiresAt: video.tokenExpiresAt || null,
               tokenRefreshError: video.tokenRefreshError || null,
               redirectUrl: video.redirectUrl || null,
+              authorizationUnreturned:
+                unreturned.get(`${shop.shopId}:VIDEO`) || null,
             }
             : null,
           online: online
@@ -630,6 +726,8 @@ function createShopeeAnalyticsRouter({
               tokenExpiresAt: online.tokenExpiresAt || null,
               tokenRefreshError: online.tokenRefreshError || null,
               redirectUrl: online.redirectUrl || null,
+              authorizationUnreturned:
+                unreturned.get(`${shop.shopId}:ONLINE`) || null,
             }
             : null,
           brandPortal: brandPortal
@@ -703,7 +801,7 @@ function createShopeeAnalyticsRouter({
   router.get('/erp/oauth/start', async (req, res, next) => {
     try {
       if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) {
-        res.status(403).json({ error: 'SUPER_ADMIN_REQUIRED', message: 'Only super admins can connect ERP.' });
+        redirectOAuthFailure(res, { app: 'erp', error: { code: 'SUPER_ADMIN_REQUIRED' } });
         return;
       }
       if (!erpOAuthService) throw Object.assign(new Error('ERP OAuth service is unavailable'), { status: 503 });
@@ -730,7 +828,10 @@ function createShopeeAnalyticsRouter({
   router.get('/shop/oauth/start', async (req, res, next) => {
     try {
       if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) {
-        res.status(403).json({ error: 'SUPER_ADMIN_REQUIRED', message: 'Only super admins can connect a shop.' });
+        // ★ 回系统里去说 —— 这一步是页面上的链接直接进来的，
+        //   答一坨 JSON 的话，读者看到的是一屏英文，
+        //   而他刚才点的明明是「连接」。
+        redirectOAuthFailure(res, { app: req.query.app, error: { code: 'SUPER_ADMIN_REQUIRED' } });
         return;
       }
       if (!shopOAuthService) throw Object.assign(new Error('Shop OAuth service is unavailable'), { status: 503 });
@@ -739,20 +840,22 @@ function createShopeeAnalyticsRouter({
       const result = await shopOAuthService.beginAuthorization({ role: app, shopId });
       res.setHeader('Set-Cookie', shopStateCookie(result.state, result.ttlSeconds));
       res.redirect(302, result.authorizationUrl);
-    } catch (error) { next(error); }
+    } catch (error) {
+      redirectOAuthFailure(res, { app: req.query.app, error });
+    }
   });
 
   router.get('/shop/oauth/callback', async (req, res, next) => {
     try {
       if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) {
-        res.status(403).json({ error: 'SUPER_ADMIN_REQUIRED', message: 'Only super admins can connect a shop.' });
+        redirectOAuthFailure(res, { app: req.query.app, error: { code: 'SUPER_ADMIN_REQUIRED' } });
         return;
       }
       if (!shopOAuthService) throw Object.assign(new Error('Shop OAuth service is unavailable'), { status: 503 });
       const state = parseShopCookie(req.headers.cookie, SHOP_OAUTH_COOKIE);
       const result = await shopOAuthService.completeAuthorization({
         state,
-        code: typeof req.query.code === 'string' ? req.query.code : '',
+        code: authorizationCodeFrom(req),
         providerError: req.query.error || null,
       });
       res.setHeader('Set-Cookie', clearShopStateCookie());
@@ -767,7 +870,12 @@ function createShopeeAnalyticsRouter({
         params.set('expected', 'not_connected');
       }
       res.redirect(302, `/?${params.toString()}`);
-    } catch (error) { next(error); }
+    } catch (error) {
+      // ★ 视频与直播的回调以前是回一坨 JSON ——
+      //   而 ERP、Brand Portal、应用授权三个都是回一个能读的页面，
+      //   于是它成了四个里唯一一个「授权完了但读者只看到一屏代码」的。
+      respondWithOAuthOutcome(res, error, '视频与直播');
+    }
   });
 
   router.get('/brand-portal/status', async (req, res, next) => {
@@ -782,7 +890,7 @@ function createShopeeAnalyticsRouter({
   router.get('/brand-portal/oauth/start', async (req, res, next) => {
     try {
       if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) {
-        res.status(403).json({ error: 'SUPER_ADMIN_REQUIRED', message: 'Only super admins can connect Brand Portal.' });
+        redirectOAuthFailure(res, { app: 'brand_portal', error: { code: 'SUPER_ADMIN_REQUIRED' } });
         return;
       }
       if (!brandPortalOAuthService) throw Object.assign(new Error('Brand Portal OAuth service is unavailable'), { status: 503 });
@@ -818,12 +926,23 @@ function createShopeeAnalyticsRouter({
       BRAND_PORTAL_OAUTH_INVALID_OR_REPLAYED_STATE: '授权请求已过期或已被使用，请重新发起',
       BRAND_PORTAL_OAUTH_PROVIDER_ERROR: 'Shopee 拒绝了这次授权',
       BRAND_PORTAL_OAUTH_TOKEN_EXCHANGE_FAILED: '用 code 换取令牌时失败',
+      SHOP_OAUTH_INVALID_OR_EXPIRED_STATE: '授权请求已过期，请重新发起',
+      SHOP_OAUTH_INVALID_OR_REPLAYED_STATE: '授权请求已过期或已被使用，请重新发起',
+      SHOP_OAUTH_MISSING_CODE: '授权回调缺少 code',
+      SHOP_OAUTH_PROVIDER_ERROR: 'Shopee 拒绝了这次授权',
+      SHOP_OAUTH_INVALID_TOKEN_RESPONSE: 'Shopee 返回的授权结果无法识别',
+      SHOP_OAUTH_CREDENTIALS_NOT_CONFIGURED: '这个应用还没有配置 partner id / partner key',
+      SHOP_OAUTH_UNKNOWN_APPLICATION: '不知道这个应用',
+      SUPER_ADMIN_REQUIRED: '你的登录状态已过期，请重新登录后再授权',
     };
     const title = known[code] || `${label} 授权未完成`;
     const steps = {
       ERP_OAUTH_SHOP_NOT_ALLOWED: '请回到「店铺接口」页面重新发起连接，在授权页勾选本系统已配置的店铺后确认。',
       BRAND_PORTAL_OAUTH_MULTIPLE_PRINCIPALS: '请在开放平台确认该 App 只关联一个品牌主体后重试。',
       BRAND_PORTAL_OAUTH_INVALID_PRINCIPAL_RESPONSE: 'Brand Portal 仅对官方店 / Mall 卖家开放；普通店铺请改用卖家中心导出的数据。',
+      // ★ 视频与直播授权的是「人」而不是店铺 ——
+      //   平台要求的是卖家本人，所以选错账号会直接被拒。
+      SHOP_OAUTH_PROVIDER_ERROR: '请回到「平台接入」重新发起，并在授权页选择卖家本人的账号。',
     };
     const action = steps[code] || '请回到「店铺接口」页面重新发起连接。';
     res.status(error && error.status ? error.status : 400).send(
@@ -855,14 +974,14 @@ function createShopeeAnalyticsRouter({
   router.get('/erp/oauth/callback', async (req, res, next) => {
     try {
       if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) {
-        res.status(403).json({ error: 'SUPER_ADMIN_REQUIRED', message: 'Only super admins can connect ERP.' });
+        redirectOAuthFailure(res, { app: 'erp', error: { code: 'SUPER_ADMIN_REQUIRED' } });
         return;
       }
       if (!erpOAuthService) throw Object.assign(new Error('ERP OAuth service is unavailable'), { status: 503 });
       const state = parseErpCookie(req.headers.cookie, ERP_COOKIE);
       const result = await erpOAuthService.completeAuthorization({
         state,
-        code: typeof req.query.code === 'string' ? req.query.code : '',
+        code: authorizationCodeFrom(req),
         providerError: req.query.error || null,
       });
       res.setHeader('Set-Cookie', clearErpStateCookie());
@@ -952,14 +1071,26 @@ function createShopeeAnalyticsRouter({
         for (const shop of visible) shopIds.push(shop.shopId);
       }
       const apps = [];
+      // ★ 授权发起了却没有回来的那些 ——
+      //   「没有令牌」本身不会告诉读者原因，
+      //   所以要单独说一句他该去后台改哪一条。
+      const unreturnedPool = pool || queryRepository.pool || null;
+      const unreturned = unreturnedPool
+        ? await unreturnedAuthorizations(unreturnedPool)
+        : new Map();
       for (const shopId of shopIds) {
         for (const role of SUPPORTED_ROLES) {
           try {
-            apps.push(await appOAuthService.status({ role, shopId }));
+            const status = await appOAuthService.status({ role, shopId });
+            apps.push({
+              ...status,
+              authorizationUnreturned: unreturned.get(`${shopId}:${role}`) || null,
+            });
           } catch (error) {
             apps.push({
               role, shopId, credentialConfigured: false, tokenPresent: false,
               error: String((error && error.message) || error).slice(0, 200),
+              authorizationUnreturned: unreturned.get(`${shopId}:${role}`) || null,
             });
           }
         }
@@ -973,7 +1104,7 @@ function createShopeeAnalyticsRouter({
   router.get('/app/oauth/start', async (req, res, next) => {
     try {
       if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) {
-        res.status(403).json({ error: 'SUPER_ADMIN_REQUIRED', message: 'Only super admins can connect an application.' });
+        redirectOAuthFailure(res, { app: req.query.app, error: { code: 'SUPER_ADMIN_REQUIRED' } });
         return;
       }
       if (!appOAuthService) throw Object.assign(new Error('App OAuth service is unavailable'), { status: 503 });
@@ -991,7 +1122,7 @@ function createShopeeAnalyticsRouter({
     try {
       if (!appOAuthService) throw Object.assign(new Error('App OAuth service is unavailable'), { status: 503 });
       const state = String(req.query.state || '');
-      const code = String(req.query.code || '');
+      const code = authorizationCodeFrom(req);
       const providerError = req.query.error ? String(req.query.error) : null;
       const stateValue = parseAppCookie(req.headers.cookie, APP_STATE_COOKIE) || state;
       if (!stateValue) {
@@ -1027,14 +1158,14 @@ function createShopeeAnalyticsRouter({
   router.get('/brand-portal/oauth/callback', async (req, res, next) => {
     try {
       if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) {
-        res.status(403).json({ error: 'SUPER_ADMIN_REQUIRED', message: 'Only super admins can connect Brand Portal.' });
+        redirectOAuthFailure(res, { app: 'brand_portal', error: { code: 'SUPER_ADMIN_REQUIRED' } });
         return;
       }
       if (!brandPortalOAuthService) throw Object.assign(new Error('Brand Portal OAuth service is unavailable'), { status: 503 });
       const state = parseCookie(req.headers.cookie, BRAND_PORTAL_COOKIE);
       const result = await brandPortalOAuthService.completeAuthorization({
         state,
-        code: typeof req.query.code === 'string' ? req.query.code : '',
+        code: authorizationCodeFrom(req),
         providerError: req.query.error || null,
       });
       res.setHeader('Set-Cookie', clearStateCookie());
@@ -1141,7 +1272,7 @@ function createShopeeAnalyticsRouter({
   router.get('/tiktok/oauth/start', async (req, res, next) => {
     try {
       if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) {
-        res.status(403).json({ error: 'SUPER_ADMIN_REQUIRED', message: 'Only super admins can connect TikTok Shop.' });
+        redirectOAuthFailure(res, { app: 'tiktok', error: { code: 'SUPER_ADMIN_REQUIRED' } });
         return;
       }
       if (!tiktokOAuthService) throw Object.assign(new Error('TikTok OAuth service is unavailable'), { status: 503 });
@@ -1174,7 +1305,7 @@ function createShopeeAnalyticsRouter({
       const state = parseTikTokCookie(req.headers.cookie, TIKTOK_COOKIE);
       const result = await tiktokOAuthService.completeAuthorization({
         state,
-        code: typeof req.query.code === 'string' ? req.query.code : '',
+        code: authorizationCodeFrom(req),
         providerError: req.query.error || null,
       });
       res.setHeader('Set-Cookie', clearTikTokStateCookie());

@@ -27,6 +27,7 @@ const indexJs = fs.readFileSync(path.join(webDir, 'app.js'), 'utf8');
 const indexHtml = fs.readFileSync(path.join(webDir, 'index.html'), 'utf8');
 const stylesCss = fs.readFileSync(path.join(webDir, 'styles.css'), 'utf8');
 const connectionsHtml = fs.readFileSync(path.join(webDir, 'connections.html'), 'utf8');
+const connectionsUi = fs.readFileSync(path.join(webDir, 'platform-connections-ui-v1.js'), 'utf8');
 
 /**
  * 取某个路由的完整实现块。
@@ -207,6 +208,89 @@ assert.strictEqual(cellAttrs.length, 8, 'the row must have a cell for every colu
 for (const pos of [2, 4, 5]) {
   assert.match(cellAttrs[pos], /metric-secondary/, `cell column ${pos + 1} must be marked as extra too`);
 }
+
+// ---- 授权没走完：读者得知道，而不是只看见「未授权」 ----
+// ★ 有些授权发起了，浏览器却没回到我们的回调地址 ——
+//   平台把它停在了它自己的页面上，
+//   而我们这边只看到「没有令牌」。
+// ★ 读者于是以为自己没点到，或者以为自己弄错了，
+//   于是再点一次，再停在同一个地方。
+// ★ 所以要把「发起了、没回来」这件事说出来，
+//   并且把他该去后台填的那一串地址一起给出去。
+
+assert.match(
+  router,
+  /async function unreturnedAuthorizations\(pool\)/,
+  'there must be a way to tell that an authorization never came back',
+);
+assert.match(
+  router,
+  /FROM shopee_oauth_states[\s\S]{0,200}consumed_at IS NULL AND expires_at < now\(\)/,
+  'an unconsumed, expired state means the browser never came back',
+);
+assert.match(
+  router,
+  /authorizationUnreturned:\s*unreturned\.get\(`\$\{shop\.shopId\}:VIDEO`\)/,
+  'the video connection must carry that answer',
+);
+assert.match(
+  router,
+  /authorizationUnreturned:\s*unreturned\.get\(`\$\{shop\.shopId\}:ONLINE`\)/,
+  'and so must the livestream connection',
+);
+assert.match(
+  router,
+  /authorizationUnreturned:\s*unreturned\.get\(`\$\{shopId\}:\$\{role\}`\)/,
+  'and so must every application role',
+);
+
+// ★ 那块提示必须带着「该登记什么地址」——
+//   光说「没回来」，读者还是不知道要改哪一条。
+assert.match(
+  connectionsUi,
+  /apps-unreturned-url/,
+  'the notice must show the address to register',
+);
+assert.match(
+  connectionsUi,
+  /unreturned\.redirectUri|status\.redirectUrl/,
+  'and it must come from the configuration, not be written out by hand',
+);
+
+// ---- 出错的时候别答一坨 JSON ----
+// ★ 读者是从系统里点「连接」过来的，
+//   出错之后最该看见的是自己回到了哪里、出了什么事。
+assert.match(
+  router,
+  /function redirectOAuthFailure\(res/,
+  'there must be a way to send the reader back to the system',
+);
+assert.match(
+  router,
+  /redirectOAuthFailure\(res, \{ app: req\.query\.app, error: \{ code: 'SUPER_ADMIN_REQUIRED' \} \}\)/,
+  'a signed-out reader must be sent back, not answered with JSON',
+);
+// ★ 视频与直播的回调以前是回 JSON 的 ——
+//   而另外三个回调都是回一个能读的页面。
+assert.match(
+  router,
+  /router\.get\('\/shop\/oauth\/callback'[\s\S]{0,3000}respondWithOAuthOutcome\(res, error, '视频与直播'\)/,
+  'the video and livestream callback must answer with the readable page',
+);
+
+// ---- 平台回授权码时叫的名字有两个 ----
+// ★ 老的流程回 code，开放平台后来那套回 auth_code ——
+//   只认一个的话，收到另一个名字的那一半请求会被当成「平台没给码」。
+assert.match(
+  router,
+  /function authorizationCodeFrom\(req\)/,
+  'there must be a way to read the authorization code',
+);
+assert.match(
+  router,
+  /for \(const name of \['code', 'auth_code'\]\)/,
+  'and it must accept both names',
+);
 
 // ---- 回调提示函数存在且被调用 ----
 

@@ -2683,6 +2683,43 @@ function restoreLocaleUiState() {
  * 在此之前这些参数从未被读取，回调后的成功或失败提示会直接丢失，
  * 用户只能靠观察数据是否刷新来猜测授权有没有生效。
  */
+/**
+ * 把一个授权错误码说成一句人话。
+ *
+ * ★ 码的形状是 `{前缀}_OAUTH_{原因}`，
+ *   所以认**原因**就够了 ——
+ *   视频直播、ERP、品牌门户、应用授权用的是同几个原因，
+ *   而每个前缀各写一遍的话，
+ *   哪天多了一种应用，那句话就没人写了。
+ *
+ * @param {string} code
+ * @returns {string} 空字符串表示「这种错误我们没准备过一句话」。
+ */
+function oauthErrorSpoken(code) {
+  // ★ 先按整码找 —— 有些错误只属于一个应用，说法不一样。
+  const exact = {
+    SUPER_ADMIN_REQUIRED: '你的登录状态已过期，请重新登录后再授权',
+    SHOP_OAUTH_CREDENTIALS_NOT_CONFIGURED: '这个应用还没有配置 partner id / partner key',
+    SHOP_OAUTH_UNKNOWN_APPLICATION: '不知道这个应用',
+    APP_REDIRECT_DOMAIN_MISMATCH: '这个应用在后台登记的回调域名不是我们的',
+    OAUTH_DISABLED: '这个应用的授权被停用了',
+  };
+  if (exact[code]) return exact[code];
+  // ★ 再按原因找 ——
+  const reasons = {
+    INVALID_OR_EXPIRED_STATE: '授权链接已过期，请重新点一次「连接」',
+    INVALID_OR_REPLAYED_STATE: '这个授权链接已经用过了，请重新点一次「连接」',
+    INVALID_STATE: '这个授权链接对不上，请重新点一次「连接」',
+    MISSING_CODE: '平台没有把授权码送回来',
+    PROVIDER_ERROR: 'Shopee 拒绝了这次授权',
+    INVALID_TOKEN_RESPONSE: 'Shopee 返回的授权结果无法识别',
+    TOKEN_EXCHANGE_FAILED: '用授权码换取令牌时失败',
+    SHOP_NOT_ALLOWED: '授权的店铺与本系统已配置的店铺不一致',
+  };
+  const reason = String(code).split('_').slice(-3).join('_');
+  return reasons[reason] || reasons[String(code).split('_').pop()] || '';
+}
+
 function showOauthCallbackNotice() {
   const params = new URLSearchParams(window.location.search);
   if (![...params.keys()].length) return;
@@ -2719,6 +2756,19 @@ function showOauthCallbackNotice() {
     notices.push({ tone: 'bad', text: '授权未完成' });
     notices.push({ tone: 'bad', text: reason });
   }
+  // ★ 授权这一步出错了 ——
+  //   后端把**错误码**带回来，不带原文：
+  //   原文是英文的，而这句话是要给读者看的，
+  //   说给他听的那一句得由我们自己说。
+  // ★ 每一条单独一行 ——
+  //   i18n 的对照表是整串精确匹配，
+  //   拼在同一个文本节点里的后缀不会被翻译。
+  const oauthError = params.get('oauth_error');
+  if (oauthError) {
+    notices.push({ tone: 'bad', text: '授权未完成' });
+    const spoken = oauthErrorSpoken(String(oauthError).toUpperCase());
+    if (spoken) notices.push({ tone: 'bad', text: spoken });
+  }
   if (!notices.length) return;
 
   const notice = $('#dataSyncNotice');
@@ -2737,7 +2787,7 @@ function showOauthCallbackNotice() {
   //   面板是靠它在 URL 里开的，去了它，读者就被送回首页，
   //   刚授权完却看不见自己刚连上了哪一个。
   const cleanUrl = new URL(window.location.href);
-  for (const key of ['erp', 'brand_portal', 'tiktok', 'app', 'app_connected', 'shop', 'shop_id', 'shops', 'reason', 'expected']) {
+  for (const key of ['erp', 'brand_portal', 'tiktok', 'app', 'app_connected', 'shop', 'shop_id', 'shops', 'reason', 'expected', 'oauth_error']) {
     cleanUrl.searchParams.delete(key);
   }
   window.history.replaceState({}, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);

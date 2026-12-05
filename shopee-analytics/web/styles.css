@@ -1009,6 +1009,33 @@ tbody td{font-weight:400}
 .apps-note-warn{color:#b54708}
 .apps-note-detail{display:block;margin-top:3px;font-size:10px;color:#98a2b3}
 
+/* 授权发起了，平台却没把人送回来 ——
+   这不是「还没授权」，是「试过了，回不来」。
+   ★ 所以它要占一块地方说清楚，
+     而不是塞进那行小字里 ——
+     读者要照着做一件事：去后台登记一个地址。 */
+.apps-unreturned{
+  margin-top:6px;padding:8px 10px;border-radius:8px;
+  background:#fff8ec;border:1px solid #f3d9a8;
+  font-size:11px;line-height:1.6;color:#7a4a06;
+}
+.apps-unreturned strong{display:block;font-size:11.5px;font-weight:600;color:#8a5200;margin-bottom:2px}
+.apps-unreturned span{display:block}
+.apps-unreturned-url{
+  display:block;margin:5px 0 3px;padding:4px 6px;border-radius:5px;
+  background:#fff;border:1px solid #ecd9b4;
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+  font-size:10px;color:#7a4a06;line-height:1.55;
+  /* ★ 这一列只有 240px 宽，地址比它长得多。
+     ★ 用 break-all 的话它会在词中间断 ——
+       「shopee-analytic / s/shop」这种断法，
+       读的人得自己拼起来才知道那是什么。
+     ★ anywhere 会先找能断的地方（斜杠），
+       实在断不了才在词中间断。 */
+  word-break:normal;overflow-wrap:anywhere;
+}
+.apps-unreturned-note{font-size:10px;color:#a1732f}
+
 /* 缺了数怎么办 —— 那几步怎么走 */
 .how-to-list{margin:0;padding-left:22px;font-size:12px;color:#6e6e73;line-height:1.75}
 .how-to-list li{margin-bottom:8px}
