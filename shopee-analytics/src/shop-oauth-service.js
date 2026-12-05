@@ -108,7 +108,14 @@ function parseCookie(header, name) {
  */
 function authorizedShopIdsFrom(response) {
   const ids = [];
-  if (response && Array.isArray(response.shop_id_list)) ids.push(...response.shop_id_list);
+  // ★ 平台在不同版本里用过不同的名字 ——
+  //   单店授权给 shop_id，
+  //   主账号一次授权多家给一个列表，
+  //   而那个列表的名字不止一个。
+  // ★ 认全了，别因为名字对不上而把一次成功的授权当成没有。
+  for (const name of ['shop_id_list', 'authorized_shop_ids', 'authorized_shops']) {
+    if (response && Array.isArray(response[name])) ids.push(...response[name]);
+  }
   if (response && response.shop_id !== undefined && response.shop_id !== null) ids.push(response.shop_id);
   const normalized = ids
     .map(entry => Number(entry))
@@ -125,7 +132,9 @@ function authorizedShopIdsFrom(response) {
  */
 function authorizedUserIdsFrom(response) {
   const ids = [];
-  if (response && Array.isArray(response.user_id_list)) ids.push(...response.user_id_list);
+  for (const name of ['user_id_list', 'authorized_user_ids']) {
+    if (response && Array.isArray(response[name])) ids.push(...response[name]);
+  }
   if (response && response.user_id !== undefined && response.user_id !== null) ids.push(response.user_id);
   const normalized = ids
     .map(entry => Number(entry))
@@ -205,12 +214,21 @@ class ShopOAuthService {
   async status({ role, shopId }) {
     const spec = shopRoleSpec(role);
     const id = Number(shopId);
+    // ★ 视频与直播的令牌记在**人**身上 ——
+    //   那两个应用替的是店主本人，不是店。
+    // ★ 所以问「这家店授权了没有」，
+    //   得先看这家店背后那个人有没有令牌；
+    //   按店号去问，答案永远是「没有」——
+    //   读者于是刚授权完就被告知「还是需要重新授权」。
+    const tokenJoin = spec.userColumn
+      ? `LEFT JOIN shopee_app_tokens t ON t.app_role=$2 AND t.shop_id=p.${spec.userColumn}`
+      : `LEFT JOIN shopee_app_tokens t ON t.app_role=$2 AND t.shop_id=p.shop_id`;
     const result = await this.pool.query(
       `SELECT p.shop_id,
               t.expires_at AS token_expires_at,
               t.refresh_error AS token_refresh_error
        FROM shopee_shop_profiles p
-       LEFT JOIN shopee_app_tokens t ON t.app_role=$2 AND t.shop_id=p.shop_id
+       ${tokenJoin}
        WHERE p.shop_id=$1`,
       [id, spec.role],
     );
@@ -280,7 +298,13 @@ class ShopOAuthService {
     const stateHash = hashState(state);
     const now = this.now();
     const active = await this.stateRepository.findActive({ stateHash, now });
-    if (!active || !SHOP_ROLES[active.app_role]) throw oauthError('SHOP_OAUTH_INVALID_OR_EXPIRED_STATE', 400);
+    if (!active || !SHOP_ROLES[active.app_role]) {
+      // ★ 回调是回来了的，只是这个链接对不上或者过期了 ——
+      //   记下来，页面才能说清是哪一种，
+      //   而不是笼统说一句「浏览器没回来」。
+      await this.stateRepository.markFailed({ stateHash, code: 'SHOP_OAUTH_INVALID_OR_EXPIRED_STATE' }).catch(() => {});
+      throw oauthError('SHOP_OAUTH_INVALID_OR_EXPIRED_STATE', 400);
+    }
     const spec = SHOP_ROLES[active.app_role];
     if (providerError) throw oauthError('SHOP_OAUTH_PROVIDER_ERROR', 400);
     if (!code || typeof code !== 'string') throw oauthError('SHOP_OAUTH_MISSING_CODE', 400);
@@ -365,7 +389,11 @@ class ShopOAuthService {
         expectedShopConnected: connectedExpected,
       };
     } catch (error) {
-      throw safeError(error, 'SHOP_OAUTH_TOKEN_EXCHANGE_FAILED');
+      const failure = safeError(error, 'SHOP_OAUTH_TOKEN_EXCHANGE_FAILED');
+      // ★ 记下败在哪一步 ——
+      //   页面要说得清是「没回来」还是「回来了没成」。
+      await this.stateRepository.markFailed({ stateHash, code: failure.code }).catch(() => {});
+      throw failure;
     }
   }
 }

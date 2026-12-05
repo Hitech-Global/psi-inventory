@@ -970,6 +970,16 @@ ALTER TABLE shopee_oauth_states
 ALTER TABLE shopee_oauth_states
   ADD COLUMN IF NOT EXISTS register_display_name TEXT;
 
+-- 授权回来了，但是败了。
+--
+-- ★ 「没走完」有两种，读者要分开看：
+--   浏览器根本没回来（这一行是空的），
+--   回来了但被挡了或者令牌没换到（这一行写着败在哪一步）。
+-- ★ 不记下来，页面就只能笼统说一句「没有走完」，
+--   读者第二次点「连接」还是会撞同一堵墙。
+ALTER TABLE shopee_oauth_states
+  ADD COLUMN IF NOT EXISTS failure_code TEXT;
+
 -- 装的是旧库的，约束里只有最早的那几个应用 —— 放开它，让每个应用
 -- 都能记下自己的授权。写法是幂等的，反复执行没有影响。
 ALTER TABLE shopee_oauth_states

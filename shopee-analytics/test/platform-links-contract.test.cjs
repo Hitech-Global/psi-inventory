@@ -281,6 +281,57 @@ assert.match(
   'the video and livestream callback must answer with the readable page',
 );
 
+// ---- 回调不能拿会话当门槛 ----
+// ★ 这三条路径都在 PUBLIC_API_PATHS 里 ——
+//   卖家被平台送回来的时候人在 Shopee 的页面上，不在我们这里，
+//   中间件对它们不解析会话，req.auth 永远是空的。
+// ★ 所以回调里再要求「超级管理员」，
+//   等于每一次回调都被自己挡回去：
+//   授权在平台上走完了，令牌没落地，
+//   页面上只剩一句「授权没有走完」，读者再点一次还是被挡。
+// ★ 认人的东西是 state：随机、一次性、十分钟过期。
+for (const [route, label] of [
+  ['/shop/oauth/callback', 'video and livestream'],
+  ['/erp/oauth/callback', 'ERP'],
+  ['/brand-portal/oauth/callback', 'brand portal'],
+]) {
+  const block = routeBlock(route);
+  assert.ok(
+    !/SUPER_ADMIN_REQUIRED/.test(block),
+    `the ${label} callback must not demand a signed-in session — it can never have one`,
+  );
+  assert.match(
+    block,
+    /logOAuthCallback\(/,
+    `the ${label} callback must leave a line behind — otherwise nobody can tell what happened`,
+  );
+}
+assert.match(
+  router,
+  /function logOAuthCallback\(kind/,
+  'there must be a way to write that line down',
+);
+// ★ 回调也要能拿回 state ——
+//   跨站跳转时 cookie 未必还在，
+//   而新版链接把 state 放在地址里一起带回来。
+assert.match(
+  routeBlock('/shop/oauth/callback'),
+  /req\.query\.state/,
+  'the video callback must be able to read the state from the address',
+);
+// ★ 败在哪一步要记下来 ——
+//   「没走完」有两种，读者要分开看。
+assert.match(
+  fs.readFileSync(path.join(ROOT, 'src', 'oauth-state-repository.js'), 'utf8'),
+  /async markFailed\(\{ stateHash, code \}\)/,
+  'the state must remember how the authorization failed',
+);
+assert.match(
+  fs.readFileSync(path.join(ROOT, 'schema.sql'), 'utf8'),
+  /ADD COLUMN IF NOT EXISTS failure_code TEXT/,
+  'and there must be a column to keep it in',
+);
+
 // ---- 平台回授权码时叫的名字有两个 ----
 // ★ 老的流程回 code，开放平台后来那套回 auth_code ——
 //   只认一个的话，收到另一个名字的那一半请求会被当成「平台没给码」。
@@ -682,4 +733,36 @@ const sideNav = indexHtml.slice(indexHtml.indexOf('<nav class="side-nav"'), inde
 assert.match(sideNav, /data-open-platform-connections/, '接入页入口必须在侧边栏内');
 assert.doesNotMatch(indexHtml.slice(0, indexHtml.indexOf('<aside')), /href="\/connections"/, '侧边栏之外不应再有接入页链接');
 
+// ---- 视频与直播的令牌记在「人」身上，状态要按人去找 ----
+// ★ 授权成功后，令牌是按店主本人的编号存的，
+//   而店本身有另一个编号。
+// ★ 按店号去问「授权了没有」，
+//   答案永远是「没有」——
+//   读者于是刚授权完就被告知「还是需要重新授权」。
+const shopOauthSrc = fs.readFileSync(path.join(ROOT, 'src', 'shop-oauth-service.js'), 'utf8');
+const appOauthSrc = fs.readFileSync(path.join(ROOT, 'src', 'app-oauth-service.js'), 'utf8');
+assert.match(
+  shopOauthSrc,
+  /LEFT JOIN shopee_app_tokens t ON t\.app_role=\$2 AND t\.shop_id=p\.\$\{spec\.userColumn\}/,
+  'the video and livestream status must look for the token of the person behind the shop',
+);
+assert.match(
+  appOauthSrc,
+  /JOIN shopee_shop_profiles p ON p\.\$\{personColumn\}=t\.shop_id/,
+  'and so must the application status',
+);
+// ★ 平台在不同版本里用过不同的名字 ——
+//   认全了，别因为名字对不上而把一次成功的授权当成没有。
+assert.match(
+  shopOauthSrc,
+  /'shop_id_list', 'authorized_shop_ids', 'authorized_shops'/,
+  'the authorized shops must be read under every name the platform uses',
+);
+assert.match(
+  shopOauthSrc,
+  /'user_id_list', 'authorized_user_ids'/,
+  'and so must the authorized people',
+);
+
 console.log('Shopee analytics platform connection links contract: ok');
+

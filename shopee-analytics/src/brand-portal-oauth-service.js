@@ -137,7 +137,12 @@ class BrandPortalOAuthService {
     const stateHash = hashState(state);
     const now = this.now();
     const active = await this.stateRepository.findActive({ stateHash, now });
-    if (!active || active.app_role !== 'BRAND_PORTAL') throw oauthError('BRAND_PORTAL_OAUTH_INVALID_OR_EXPIRED_STATE', 400);
+    if (!active || active.app_role !== 'BRAND_PORTAL') {
+      // ★ 回调是回来了的，只是这个链接对不上或者过期了 ——
+      //   记下来，页面才能说清是哪一种。
+      await this.stateRepository.markFailed({ stateHash, code: 'BRAND_PORTAL_OAUTH_INVALID_OR_EXPIRED_STATE' }).catch(() => {});
+      throw oauthError('BRAND_PORTAL_OAUTH_INVALID_OR_EXPIRED_STATE', 400);
+    }
     if (providerError) throw oauthError('BRAND_PORTAL_OAUTH_PROVIDER_ERROR', 400);
     if (!code || typeof code !== 'string') throw oauthError('BRAND_PORTAL_OAUTH_MISSING_CODE', 400);
     const consumed = await this.stateRepository.consume({ stateHash, now });
@@ -206,7 +211,11 @@ class BrandPortalOAuthService {
         alsoAuthorized: sameBrand.rows.map(row => Number(row.shop_id)),
       };
     } catch (error) {
-      throw safeError(error, 'BRAND_PORTAL_OAUTH_TOKEN_EXCHANGE_FAILED');
+      const failure = safeError(error, 'BRAND_PORTAL_OAUTH_TOKEN_EXCHANGE_FAILED');
+      // ★ 记下败在哪一步 ——
+      //   页面要说得清是「没回来」还是「回来了没成」。
+      await this.stateRepository.markFailed({ stateHash, code: failure.code }).catch(() => {});
+      throw failure;
     }
   }
 }

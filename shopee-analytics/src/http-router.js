@@ -320,22 +320,74 @@ function livePartnerId(value) {
  *   键是 `${shopId}:${appRole}`。
  */
 async function unreturnedAuthorizations(pool) {
-  const result = await pool.query(
-    `SELECT expected_shop_id, app_role,
-            count(*)::int AS attempts,
-            max(created_at) AS last_attempt_at,
-            max(redirect_uri) AS redirect_uri
-       FROM shopee_oauth_states
-      WHERE consumed_at IS NULL AND expires_at < now()
-      GROUP BY expected_shop_id, app_role`,
-  );
   const map = new Map();
+  // ★ 老库上还没有 failure_code 那一列 ——
+  //   查不动就按老样子查，
+  //   别因为一个提示字段把整张表拖垮。
+  const where = 'consumed_at IS NULL AND expires_at < now() AND failure_code IS NULL';
+  let result;
+  try {
+    result = await pool.query(
+      `SELECT expected_shop_id, app_role,
+              count(*)::int AS attempts,
+              max(created_at) AS last_attempt_at,
+              max(redirect_uri) AS redirect_uri
+         FROM shopee_oauth_states
+        WHERE ${where}
+        GROUP BY expected_shop_id, app_role`,
+    );
+  } catch (error) {
+    result = await pool.query(
+      `SELECT expected_shop_id, app_role,
+              count(*)::int AS attempts,
+              max(created_at) AS last_attempt_at,
+              max(redirect_uri) AS redirect_uri
+         FROM shopee_oauth_states
+        WHERE consumed_at IS NULL AND expires_at < now()
+        GROUP BY expected_shop_id, app_role`,
+    );
+  }
   for (const row of result.rows) {
     map.set(`${row.expected_shop_id}:${row.app_role}`, {
       attempts: Number(row.attempts) || 0,
       lastAttemptAt: row.last_attempt_at,
       redirectUri: row.redirect_uri || null,
     });
+  }
+  return map;
+}
+
+/**
+ * 回调回来了，但是败了。
+ *
+ * ★ 这一类和上面那一类必须分开说 ——
+ *   上面是「浏览器没回来」，
+ *   这一类是「回来了，我们没接住」，
+ *   而后者页面能说出败在哪一步。
+ * @returns {Promise<Map<string, {code: string, at: string, role: string}>>}
+ */
+async function failedAuthorizations(pool) {
+  const map = new Map();
+  try {
+    const result = await pool.query(
+      `SELECT DISTINCT ON (expected_shop_id, app_role)
+              expected_shop_id, app_role, failure_code, created_at
+         FROM shopee_oauth_states
+        WHERE failure_code IS NOT NULL
+        ORDER BY expected_shop_id, app_role, created_at DESC`,
+    );
+    for (const row of result.rows) {
+      map.set(`${row.expected_shop_id}:${row.app_role}`, {
+        role: row.app_role,
+        code: row.failure_code,
+        at: row.created_at,
+      });
+    }
+  } catch (error) {
+    // ★ 这一段是提示，不是主表 ——
+    //   老库上还没有那一列，它挂了就让它安静待着，
+    //   别把整张表拖垮。
+    return map;
   }
   return map;
 }
@@ -382,6 +434,22 @@ function authorizationCodeFrom(req) {
     if (typeof value === 'string' && value.trim()) return value.trim();
   }
   return '';
+}
+
+/**
+ * 授权回调留一行日志。
+ *
+ * ★ 这一条链路以前完全没有记录，
+ *   于是「授权在平台上走完了，我们这儿却没有令牌」只能靠猜：
+ *   是平台没把浏览器送回来，还是我们把它挡回去了？
+ * ★ 现在每次回调都留下一行：
+ *   有没有 state、有没有 code、最后成了还是败了。
+ * ★ 只写有没有，不写值 ——
+ *   授权码是一次性的凭据，不该进日志。
+ */
+function logOAuthCallback(kind, { state = null, code = null, result = 'ok' } = {}) {
+  const flag = value => (value ? 'yes' : 'no');
+  console.log(`[oauth-callback] ${kind} state=${flag(state)} code=${flag(code)} result=${String(result || 'ok').slice(0, 80)}`);
 }
 
 function createShopeeAnalyticsRouter({
@@ -865,22 +933,30 @@ function createShopeeAnalyticsRouter({
   });
 
   router.get('/shop/oauth/callback', async (req, res, next) => {
+    let state = '';
+    let code = '';
     try {
-      if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) {
-        redirectOAuthFailure(res, { app: req.query.app, error: { code: 'SUPER_ADMIN_REQUIRED' } });
-        return;
-      }
       if (!shopOAuthService) throw Object.assign(new Error('Shop OAuth service is unavailable'), { status: 503 });
-      // ★ state 从 cookie 或回调参数里取 ——
-      //   新版授权链接会把它原样带回来，
-      //   而跨站跳转时 cookie 未必还在。
-      const state = parseShopCookie(req.headers.cookie, SHOP_OAUTH_COOKIE)
+      // ★ 这条路径在 PUBLIC_API_PATHS 里 ——
+      //   卖家被平台送回来的时候，人在 Shopee 的页面上，不在我们这里，
+      //   所以中间件对它不解析会话，req.auth 永远是空的。
+      // ★ 以前这里还要求「超级管理员」——
+      //   于是每一次回调都被自己挡了回去：
+      //   授权在平台上走完了，令牌没落地，
+      //   我们这边只看见「没走完」，读者只能再点一次，
+      //   然后再被挡一次。
+      // ★ 现在以 **state** 为准：
+      //   它随机、一次性、十分钟就过期 ——
+      //   那正是 OAuth 用来防伪造的那一样东西。
+      state = parseShopCookie(req.headers.cookie, SHOP_OAUTH_COOKIE)
         || (typeof req.query.state === 'string' ? req.query.state : '');
+      code = authorizationCodeFrom(req);
       const result = await shopOAuthService.completeAuthorization({
         state,
-        code: authorizationCodeFrom(req),
+        code,
         providerError: req.query.error || null,
       });
+      logOAuthCallback('shop', { state, code, result: 'ok' });
       res.setHeader('Set-Cookie', clearShopStateCookie());
       const connected = (result.connectedShopIds || [result.shopId]).length;
       const params = new URLSearchParams({
@@ -897,6 +973,9 @@ function createShopeeAnalyticsRouter({
       // ★ 视频与直播的回调以前是回一坨 JSON ——
       //   而 ERP、Brand Portal、应用授权三个都是回一个能读的页面，
       //   于是它成了四个里唯一一个「授权完了但读者只看到一屏代码」的。
+      logOAuthCallback('shop', {
+        state, code, result: String((error && error.code) || 'error').slice(0, 80),
+      });
       respondWithOAuthOutcome(res, error, '视频与直播');
     }
   });
@@ -995,18 +1074,23 @@ function createShopeeAnalyticsRouter({
   }
 
   router.get('/erp/oauth/callback', async (req, res, next) => {
+    let state = '';
+    let code = '';
     try {
-      if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) {
-        redirectOAuthFailure(res, { app: 'erp', error: { code: 'SUPER_ADMIN_REQUIRED' } });
-        return;
-      }
       if (!erpOAuthService) throw Object.assign(new Error('ERP OAuth service is unavailable'), { status: 503 });
-      const state = parseErpCookie(req.headers.cookie, ERP_COOKIE);
+      // ★ 跟视频直播一样：这条路径不解析会话，
+      //   所以不能拿会话当门槛 ——
+      //   卖家这时候在 Shopee 的页面上，不在我们这里。
+      // ★ 凭 state 认人：随机、一次性、十分钟过期。
+      state = parseErpCookie(req.headers.cookie, ERP_COOKIE)
+        || (typeof req.query.state === 'string' ? req.query.state : '');
+      code = authorizationCodeFrom(req);
       const result = await erpOAuthService.completeAuthorization({
         state,
-        code: authorizationCodeFrom(req),
+        code,
         providerError: req.query.error || null,
       });
+      logOAuthCallback('erp', { state, code, result: 'ok' });
       res.setHeader('Set-Cookie', clearErpStateCookie());
       const connected = (result.connectedShopIds || [result.shopId]).length;
       const params = new URLSearchParams({
@@ -1023,6 +1107,9 @@ function createShopeeAnalyticsRouter({
       }
       res.redirect(302, '/?' + params.toString());
     } catch (error) {
+      logOAuthCallback('erp', {
+        state, code, result: String((error && error.code) || 'error').slice(0, 80),
+      });
       res.setHeader('Set-Cookie', clearErpStateCookie());
       respondWithOAuthOutcome(res, error, 'ERP');
     }
@@ -1101,6 +1188,12 @@ function createShopeeAnalyticsRouter({
       const unreturned = unreturnedPool
         ? await unreturnedAuthorizations(unreturnedPool)
         : new Map();
+      // ★ 回来了却没接住的那一些 ——
+      //   跟上面那一类不同：上面是浏览器没回来，
+      //   这一类是回来了，我们自己没接住。
+      const failed = unreturnedPool
+        ? await failedAuthorizations(unreturnedPool)
+        : new Map();
       for (const shopId of shopIds) {
         for (const role of SUPPORTED_ROLES) {
           try {
@@ -1108,12 +1201,14 @@ function createShopeeAnalyticsRouter({
             apps.push({
               ...status,
               authorizationUnreturned: unreturned.get(`${shopId}:${role}`) || null,
+              authorizationFailed: failed.get(`${shopId}:${role}`) || null,
             });
           } catch (error) {
             apps.push({
               role, shopId, credentialConfigured: false, tokenPresent: false,
               error: String((error && error.message) || error).slice(0, 200),
               authorizationUnreturned: unreturned.get(`${shopId}:${role}`) || null,
+              authorizationFailed: failed.get(`${shopId}:${role}`) || null,
             });
           }
         }
@@ -1179,21 +1274,29 @@ function createShopeeAnalyticsRouter({
   });
 
   router.get('/brand-portal/oauth/callback', async (req, res, next) => {
+    let state = '';
+    let code = '';
     try {
-      if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) {
-        redirectOAuthFailure(res, { app: 'brand_portal', error: { code: 'SUPER_ADMIN_REQUIRED' } });
-        return;
-      }
       if (!brandPortalOAuthService) throw Object.assign(new Error('Brand Portal OAuth service is unavailable'), { status: 503 });
-      const state = parseCookie(req.headers.cookie, BRAND_PORTAL_COOKIE);
+      // ★ 跟视频直播、ERP 一样：这条路径不解析会话，
+      //   所以不能拿会话当门槛 ——
+      //   卖家这时候在 Shopee 的页面上，不在我们这里。
+      // ★ 凭 state 认人：随机、一次性、十分钟过期。
+      state = parseCookie(req.headers.cookie, BRAND_PORTAL_COOKIE)
+        || (typeof req.query.state === 'string' ? req.query.state : '');
+      code = authorizationCodeFrom(req);
       const result = await brandPortalOAuthService.completeAuthorization({
         state,
-        code: authorizationCodeFrom(req),
+        code,
         providerError: req.query.error || null,
       });
+      logOAuthCallback('brand-portal', { state, code, result: 'ok' });
       res.setHeader('Set-Cookie', clearStateCookie());
       res.redirect(302, '/?brand_portal=connected&shop_id=' + encodeURIComponent(result.shopId));
     } catch (error) {
+      logOAuthCallback('brand-portal', {
+        state, code, result: String((error && error.code) || 'error').slice(0, 80),
+      });
       res.setHeader('Set-Cookie', clearStateCookie());
       respondWithOAuthOutcome(res, error, 'Brand Portal');
     }

@@ -266,6 +266,12 @@ const TEXT = {
       unreturnedCount: '尝试授权次数：{count}',
       unreturnedBody: '每一次浏览器都停在别处，没有回到我们的回调地址。如果它停在开放平台的页面上，说明那个应用在后台登记的「Redirect URL」不是我们的地址，它没地方可回。请把这个应用的「Redirect URL」登记成：',
       unreturnedNote: '（这里填完整地址，不是上面那个只填域名的框；域名在上方那个「回调域名」里。）',
+      // ★ 回调回来了，我们自己没接住 ——
+      //   跟上面那一类要分开说：上面是浏览器没回来，
+      //   这一类是回来了而我们没接住，
+      //   而它败在哪一步，后台记下来了。
+      failedTitle: '授权回来了，但没有接住',
+      failedBody: '浏览器回到了我们的回调地址，是我们这边没接住 —— 失败的环节：{code}。点「连接」重走一次。',
       callbackDomainTitle: '回调域名 —— 每个应用都是这一个',
       callbackDomainNote: '在 Shopee 开放平台这个应用的「Test Redirect URL Domain」与「Live Redirect URL Domain」两个框里，都填上面这个域名。框里只有域名，路径不填 —— 填了带路径的，平台会答「Invalid redirect url domain」。',
       callbackDomainNoteEn: 'Put the domain above into both the "Test Redirect URL Domain" and "Live Redirect URL Domain" boxes of this application in the Shopee console. The box takes the domain only — a path in it is refused with "Invalid redirect url domain".',
@@ -350,6 +356,8 @@ const TEXT = {
       unreturnedCount: 'Authorization attempts: {count}',
       unreturnedBody: 'Each time the browser ended somewhere else instead of at our callback. If it ended on the platform\'s own page, the "Redirect URL" registered for this application is not our address, so it had nowhere to send you. Register this in the application\'s "Redirect URL" box:',
       unreturnedNote: '(The full address goes here — not in the domain-only box above; the domain is the one shown further up.)',
+      failedTitle: 'The authorization came back, but it was not accepted',
+      failedBody: 'The browser did reach our callback — we did not take it. The step that failed: {code}. Click "Connect" once more.',
       callbackDomainTitle: 'Redirect domain — the same one for every application',
       callbackDomainNoteEn: 'Put the domain above into both the "Test Redirect URL Domain" and "Live Redirect URL Domain" boxes of this application in the Shopee console. The box takes the domain only — a path in it is refused with "Invalid redirect url domain".',
       neverAuthorizedNote: 'Each application name carries the partner id it is on — check that one against the App List in the console. '
@@ -809,7 +817,22 @@ const TEXT = {
                <span class="apps-unreturned-note">${esc(t('unreturnedNote'))}</span>
              </div>`
           : '';
-        rows.push({ connection, state, action, detail, pending, authorized, configured, unreturnedNotice });
+        // ★ 「回调回来了，我们没接住」——
+        //   跟上面那一类不是一回事：
+        //   上面是浏览器根本没回到我们这儿，
+        //   这一类是回到了，是我们自己没接住 ——
+        //   哪一个步骤败了，后台记下来了。
+        const failed = status.authorizationFailed;
+        const failedNotice = (!authorized && failed && failed.code)
+          ? `<div class="apps-unreturned">
+               <strong>${esc(t('failedTitle'))}</strong>
+               <span>${esc(t('failedBody').replace('{code}', String(failed.code)))}</span>
+             </div>`
+          : '';
+        rows.push({
+          connection, state, action, detail, pending, authorized, configured,
+          unreturnedNotice: unreturnedNotice || failedNotice,
+        });
       }
       groups.push({ shop, rows });
     }

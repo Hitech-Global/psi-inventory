@@ -18,6 +18,9 @@
 const { ShopeeAuthClient } = require('./auth-client');
 const { ShopeeOAuthStateRepository } = require('./oauth-state-repository');
 const { ShopeeTokenRepository } = require('./token-repository');
+// ★ 哪些应用的令牌记在「人」身上 ——
+//   视频与直播替的是店主本人，不是店。
+const { SHOP_ROLES } = require('./shop-oauth-service');
 const { loadMasterKey } = require('./token-crypto');
 const { loadAppCredential, loadAppCredentials } = require('./config');
 const {
@@ -144,6 +147,34 @@ class AppOAuthService {
 
   async status({ role, shopId }) {
     const id = Number(shopId);
+    // ★ 视频与直播的令牌记在**人**身上 ——
+    //   那两个应用替的是店主本人，不是店。
+    // ★ 所以问「这家店授权了没有」，
+    //   得先看这家店背后那个人有没有令牌；
+    //   按店号去问，答案永远是「没有」——
+    //   读者于是刚授权完就被告知「还是需要重新授权」。
+    const personRole = SHOP_ROLES[String(role || '').toUpperCase()] || null;
+    if (personRole && personRole.userColumn) {
+      const personColumn = personRole.userColumn;
+      const result = await this.pool.query(
+        `SELECT EXISTS(SELECT 1 FROM shopee_app_tokens t
+                        JOIN shopee_shop_profiles p ON p.${personColumn}=t.shop_id
+                       WHERE t.app_role=$1 AND p.shop_id=$2) AS token_present,
+                (SELECT t.refresh_error FROM shopee_app_tokens t
+                   JOIN shopee_shop_profiles p ON p.${personColumn}=t.shop_id
+                  WHERE t.app_role=$1 AND p.shop_id=$2 LIMIT 1) AS token_refresh_error`,
+        [role, id],
+      );
+      const personRow = result.rows[0] || {};
+      return {
+        role,
+        shopId: id,
+        credentialConfigured: this.credentialsConfigured(role),
+        tokenPresent: Boolean(personRow.token_present),
+        tokenRefreshError: personRow.token_refresh_error || null,
+        redirectUrl: (() => { try { return resolveAppRedirectUrl(role, this.env); } catch { return null; } })(),
+      };
+    }
     const result = await this.pool.query(
       `SELECT EXISTS(SELECT 1 FROM shopee_app_tokens t
                 WHERE t.app_role=$1 AND t.shop_id=$2) AS token_present,
@@ -297,6 +328,9 @@ class AppOAuthService {
     const now = this.now();
     const active = await this.stateRepository.findActive({ stateHash, now });
     if (!active || !SUPPORTED_ROLES.includes(active.app_role)) {
+      // ★ 回调是回来了的，只是这个链接对不上或者过期了 ——
+      //   记下来，页面才能说清是哪一种。
+      await this.stateRepository.markFailed({ stateHash, code: 'APP_OAUTH_INVALID_OR_EXPIRED_STATE' }).catch(() => {});
       throw oauthError('APP_OAUTH_INVALID_OR_EXPIRED_STATE', 400);
     }
     if (providerError) throw oauthError('APP_OAUTH_PROVIDER_ERROR', 400);
@@ -340,7 +374,11 @@ class AppOAuthService {
       }
       return { role: appRole, shopId: expectedShopId, shopIds: targetShopIds };
     } catch (error) {
-      throw safeError(error, 'APP_OAUTH_TOKEN_EXCHANGE_FAILED');
+      const failure = safeError(error, 'APP_OAUTH_TOKEN_EXCHANGE_FAILED');
+      // ★ 记下败在哪一步 ——
+      //   页面要说得清是「没回来」还是「回来了没成」。
+      await this.stateRepository.markFailed({ stateHash, code: failure.code }).catch(() => {});
+      throw failure;
     }
   }
 }
