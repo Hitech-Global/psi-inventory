@@ -799,16 +799,29 @@ let psCalculationPopoverPendingCell = null;
 function psCalcText(key) {
  const lang = typeof getLang === 'function' ? String(getLang() || 'zh').toLowerCase() : 'zh';
  const dict = {
-  zh:{title:'计算详情',formula:'计算公式',inputs:'代入数值',process:'计算过程',result:'计算结果',automatic:'自动计算',reference:'引用字段',sync:'自动同步',manual:'手动录入',source:'数据来源',sourceScheme:'来源方案',sourceField:'来源字段',sku:'匹配 SKU',error:'计算异常',date:'记录日期',ci:'关联 CI'},
-  en:{title:'Calculation details',formula:'Formula',inputs:'Input values',process:'Calculation',result:'Result',automatic:'Auto calculated',reference:'Referenced field',sync:'Auto synced',manual:'Manual entry',source:'Data source',sourceScheme:'Source scheme',sourceField:'Source field',sku:'Matched SKU',error:'Calculation error',date:'Record date',ci:'Related CI'},
-  id:{title:'Detail perhitungan',formula:'Rumus',inputs:'Nilai input',process:'Proses perhitungan',result:'Hasil',automatic:'Dihitung otomatis',reference:'Kolom referensi',sync:'Sinkron otomatis',manual:'Input manual',source:'Sumber data',sourceScheme:'Skema sumber',sourceField:'Kolom sumber',sku:'SKU yang cocok',error:'Kesalahan perhitungan',date:'Tanggal catatan',ci:'CI terkait'},
-  th:{title:'รายละเอียดการคำนวณ',formula:'สูตรคำนวณ',inputs:'ค่าที่ใช้คำนวณ',process:'ขั้นตอนการคำนวณ',result:'ผลลัพธ์',automatic:'คำนวณอัตโนมัติ',reference:'ฟิลด์อ้างอิง',sync:'ซิงค์อัตโนมัติ',manual:'กรอกด้วยตนเอง',source:'แหล่งข้อมูล',sourceScheme:'แผนต้นทาง',sourceField:'ฟิลด์ต้นทาง',sku:'SKU ที่จับคู่',error:'ข้อผิดพลาดในการคำนวณ',date:'วันที่บันทึก',ci:'CI ที่เกี่ยวข้อง'}
+  zh:{title:'计算详情',formula:'计算公式',inputs:'代入数值',process:'计算过程',result:'计算结果',automatic:'自动计算',reference:'引用字段',sync:'自动同步',manual:'手动录入',source:'数据来源',sourceScheme:'来源方案',sourceField:'来源字段',sku:'匹配 SKU',error:'计算异常',date:'记录日期',ci:'关联 CI',warehouse:'仓库',version:'WAC 版本'},
+  en:{title:'Calculation details',formula:'Formula',inputs:'Input values',process:'Calculation',result:'Result',automatic:'Auto calculated',reference:'Referenced field',sync:'Auto synced',manual:'Manual entry',source:'Data source',sourceScheme:'Source scheme',sourceField:'Source field',sku:'Matched SKU',error:'Calculation error',date:'Record date',ci:'Related CI',warehouse:'Warehouse',version:'WAC version'},
+  id:{title:'Detail perhitungan',formula:'Rumus',inputs:'Nilai input',process:'Proses perhitungan',result:'Hasil',automatic:'Dihitung otomatis',reference:'Kolom referensi',sync:'Sinkron otomatis',manual:'Input manual',source:'Sumber data',sourceScheme:'Skema sumber',sourceField:'Kolom sumber',sku:'SKU yang cocok',error:'Kesalahan perhitungan',date:'Tanggal catatan',ci:'CI terkait',warehouse:'Gudang',version:'Versi WAC'},
+  th:{title:'รายละเอียดการคำนวณ',formula:'สูตรคำนวณ',inputs:'ค่าที่ใช้คำนวณ',process:'ขั้นตอนการคำนวณ',result:'ผลลัพธ์',automatic:'คำนวณอัตโนมัติ',reference:'ฟิลด์อ้างอิง',sync:'ซิงค์อัตโนมัติ',manual:'กรอกด้วยตนเอง',source:'แหล่งข้อมูล',sourceScheme:'แผนต้นทาง',sourceField:'ฟิลด์ต้นทาง',sku:'SKU ที่จับคู่',error:'ข้อผิดพลาดในการคำนวณ',date:'วันที่บันทึก',ci:'CI ที่เกี่ยวข้อง',warehouse:'คลังสินค้า',version:'เวอร์ชัน WAC'}
  };
  return (dict[lang] || dict.zh)[key] || dict.zh[key] || key;
 }
 function psCalcNumber(value, places) {
  const n = Number(value);
  return Number.isFinite(n) ? n.toLocaleString('en-US',{minimumFractionDigits:0,maximumFractionDigits:places == null ? 4 : places}) : '—';
+}
+function psCalcNestedFormulaHtml(detail, depth) {
+ if (!detail || detail.kind !== 'formula' || depth > 3) return '';
+ const inputs = Array.isArray(detail.inputs) ? detail.inputs : [];
+ let html = '<div class="ps-calc-nested-tree"><div class="ps-calc-nested-formula">'+esc(detail.readable_formula || detail.formula || '—')+'</div>';
+ if (inputs.length) {
+  html += '<div class="ps-calc-nested-inputs">'+inputs.map(input => {
+   const value = input.value == null ? '—' : psCalcNumber(input.value, 4) + (input.is_percent ? '%' : (input.unit ? ' '+esc(input.unit) : ''));
+   return '<div class="ps-calc-nested-row"><span>'+esc(input.name || input.key || '')+'</span><strong>'+value+'</strong></div>'+psCalcNestedFormulaHtml(input.nested, depth + 1);
+  }).join('')+'</div>';
+ }
+ if (detail.substituted_formula) html += '<div class="ps-calc-nested-process">'+esc(detail.substituted_formula)+'</div>';
+ return html+'</div>';
 }
 function psCalculationPopoverHtml(detail, field, row, kind) {
  const d = detail || {};
@@ -827,7 +840,7 @@ function psCalculationPopoverHtml(detail, field, row, kind) {
    body += '<div class="ps-calc-section"><div class="ps-calc-label">'+psCalcText('inputs')+'</div><div class="ps-calc-inputs">';
    body += inputs.map(input => {
     const value = input.value == null ? '—' : psCalcNumber(input.value, 4) + (input.is_percent ? '%' : (input.unit ? ' '+esc(input.unit) : ''));
-    const nested = input.nested && input.nested.kind === 'formula' ? '<div class="ps-calc-nested">'+esc(input.nested.readable_formula || input.nested.formula || '')+'</div>' : '';
+    const nested = psCalcNestedFormulaHtml(input.nested, 1);
     return '<div class="ps-calc-input-row"><span>'+esc(input.name || input.key || '')+'</span><strong>'+value+'</strong></div>'+nested;
    }).join('');
    body += '</div></div>';
@@ -840,6 +853,8 @@ function psCalculationPopoverHtml(detail, field, row, kind) {
   body += '<div class="ps-calc-section"><div class="ps-calc-input-row"><span>'+psCalcText('source')+'</span><strong>'+esc(d.source || (actualKind === 'sync_wac' ? 'WAC 历史记录' : '报价管理'))+'</strong></div>';
   if (d.source_date) body += '<div class="ps-calc-input-row"><span>'+psCalcText('date')+'</span><strong>'+esc(String(d.source_date).slice(0,10))+'</strong></div>';
   if (d.source_ci) body += '<div class="ps-calc-input-row"><span>'+psCalcText('ci')+'</span><strong>'+esc(d.source_ci)+'</strong></div>';
+  if (d.source_warehouse) body += '<div class="ps-calc-input-row"><span>'+psCalcText('warehouse')+'</span><strong>'+esc(d.source_warehouse)+'</strong></div>';
+  if (d.source_version != null) body += '<div class="ps-calc-input-row"><span>'+psCalcText('version')+'</span><strong>'+esc(String(d.source_version))+'</strong></div>';
   body += '</div>';
  } else body += '<div class="ps-calc-section"><div class="ps-calc-manual">'+psCalcText('manual')+'</div></div>';
  if (d.error) body += '<div class="ps-calc-error">'+psCalcText('error')+'：'+esc(d.error)+'</div>';
@@ -1039,7 +1054,8 @@ function styles(){
  '#ps-calculation-popover .ps-calc-inputs{border:1px solid #edf0f4;border-radius:9px;padding:4px 10px}',
  '#ps-calculation-popover .ps-calc-input-row{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid #f0f1f4}#ps-calculation-popover .ps-calc-input-row:last-child{border-bottom:0}',
  '#ps-calculation-popover .ps-calc-input-row span{color:#7b8491;min-width:0}#ps-calculation-popover .ps-calc-input-row strong{color:#242a33;text-align:right;overflow-wrap:anywhere}',
- '#ps-calculation-popover .ps-calc-nested{margin:0 0 5px;padding:4px 7px;background:#f8f9fb;border-radius:6px;color:#89919c;font-size:10px}',
+ '#ps-calculation-popover .ps-calc-nested-tree{margin:5px 0 4px 10px;padding:6px 8px;border-left:2px solid #dbe7f5;background:#f7faff;border-radius:0 7px 7px 0}.ps-calc-nested-formula{font-size:11px;color:#45617f;line-height:1.5}.ps-calc-nested-inputs{margin-top:4px}.ps-calc-nested-row{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:#687385;padding:2px 0}.ps-calc-nested-process{margin-top:4px;font-size:10px;color:#8b95a3;line-height:1.45;word-break:break-word}
+.ps-calc-nested{margin:0 0 5px;padding:4px 7px;background:#f8f9fb;border-radius:6px;color:#89919c;font-size:10px}',
  '#ps-calculation-popover .ps-calc-result{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:13px;padding:10px 11px;border-radius:10px;background:#e8f6ed;color:#176b3b}#ps-calculation-popover .ps-calc-result strong{font-size:16px;font-weight:750;text-align:right;overflow-wrap:anywhere}',
  '#ps-calculation-popover .ps-calc-manual{padding:10px;border-radius:9px;background:#f5f6f8;color:#687384}#ps-calculation-popover .ps-calc-error{margin-top:9px;padding:8px 10px;border-radius:8px;background:#fff4e5;color:#a15c00;font-size:11px}#ps-calculation-popover .ps-calc-foot{margin-top:8px;color:#8b929d;font-size:10px}',
  '@media(max-width:480px){#ps-calculation-popover{width:min(330px,calc(100vw - 16px))}#ps-calculation-popover .ps-calc-popover-scroll{padding:13px}}',
