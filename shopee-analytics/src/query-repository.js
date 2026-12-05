@@ -758,23 +758,23 @@ class ShopeeQueryRepository {
        ),
        affiliate AS (
          SELECT event_date,
-                COALESCE(SUM(gmv),0) AS affiliate_gmv,
-                COALESCE(SUM(orders),0) AS affiliate_orders,
-                COALESCE(SUM(units),0) AS affiliate_units,
-                COALESCE(SUM(content_views),0) AS affiliate_content_views,
+                COALESCE(SUM(afd.gmv),0) AS affiliate_gmv,
+                COALESCE(SUM(afd.orders),0) AS affiliate_orders,
+                COALESCE(SUM(afd.units),0) AS affiliate_units,
+                COALESCE(SUM(afd.content_views),0) AS affiliate_content_views,
                 -- ★ 这三项**不**加 COALESCE ——
                 --   SUM 遇到全是 NULL 的一组，返回的就是 NULL，
                 --   那正是我们要的：「这一项平台（或那份报表）没给」。
                 --   ★ 加了 COALESCE 就变成 0，
                 --   而 0 会被读成「那天没有样品 / 没有人看 / 没有佣金」——
                 --   真相是「这一项根本没有」。
-                SUM(content_viewers) AS affiliate_content_viewers,
-                COALESCE(SUM(product_clicks),0) AS affiliate_product_clicks,
-                SUM(commission) AS affiliate_commission,
-                SUM(free_samples) AS affiliate_free_samples
-         FROM shopee_affiliate_daily
-         WHERE shop_id = ANY($1::bigint[]) AND event_date BETWEEN $2 AND $3
-         GROUP BY event_date
+                SUM(afd.content_viewers) AS affiliate_content_viewers,
+                COALESCE(SUM(afd.product_clicks),0) AS affiliate_product_clicks,
+                SUM(afd.commission) AS affiliate_commission,
+                SUM(afd.free_samples) AS affiliate_free_samples
+         FROM shopee_affiliate_daily afd
+         WHERE afd.shop_id = ANY($1::bigint[]) AND afd.event_date BETWEEN $2 AND $3
+         GROUP BY afd.event_date
        ),
        orders_agg AS (
          SELECT (to_timestamp(create_time) AT TIME ZONE $4)::date AS event_date,
@@ -853,7 +853,7 @@ class ShopeeQueryRepository {
               af.affiliate_units AS affiliate_units,
               af.affiliate_content_views AS affiliate_content_views,
               af.affiliate_content_viewers AS affiliate_content_viewers,
-              af.affiliate_product_cllicks AS affiliate_product_clicks,
+              af.affiliate_product_clicks AS affiliate_product_clicks,
               af.affiliate_commission AS affiliate_commission,
               af.affiliate_free_samples AS affiliate_free_samples,
               COALESCE(o.paid_orders,0) AS paid_orders,

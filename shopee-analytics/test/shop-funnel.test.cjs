@@ -292,11 +292,11 @@ test('the platform figures it does not give stay empty rather than becoming zero
   );
   for (const column of ['content_viewers', 'commission', 'free_samples']) {
     assert.ok(
-      !new RegExp(`COALESCE\\(SUM\\(${column}\\)`).test(affiliateBlock),
+      !new RegExp(`COALESCE\\(SUM\\((afd\\.)?${column}\\)`).test(affiliateBlock),
       `${column} must not be turned into zero when the platform did not report it`,
     );
     assert.ok(
-      new RegExp(`SUM\\(${column}\\)`).test(affiliateBlock),
+      new RegExp(`SUM\\((afd\\.)?${column}\\)`).test(affiliateBlock),
       `${column} must be summed without a zero fallback`,
     );
   }
@@ -304,7 +304,7 @@ test('the platform figures it does not give stay empty rather than becoming zero
   //   它们要么有值，要么那一天的联盟确实什么也没带来。
   for (const column of ['gmv', 'orders', 'product_clicks', 'content_views']) {
     assert.ok(
-      new RegExp(`COALESCE\\(SUM\\(${column}\\)`).test(affiliateBlock),
+      new RegExp(`COALESCE\\(SUM\\((afd\\.)?${column}\\)`).test(affiliateBlock),
       `${column} is reported by the platform and keeps its zero fallback`,
     );
   }
