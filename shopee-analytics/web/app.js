@@ -465,15 +465,15 @@ function renderPortfolio(data) {
         return `<tr data-diagnosis-shop="${shop.shopId}">
           <td><div class="shop-cell"><strong>${escapeHtml(shop.displayName)}</strong><small>${escapeHtml(shop.countryCode)} · ${escapeHtml(shop.brandName || shop.brandCode)}</small></div></td>
           <td class="${changeClass(changes.sales)}">${changePct(changes.sales)}</td>
-          <td class="${changeClass(changes.productClicks)}">${changePct(changes.productClicks)}</td>
+          <td class="metric-secondary ${changeClass(changes.productClicks)}">${changePct(changes.productClicks)}</td>
           <td class="${changeClass(changes.clickToOrder)}">${changePct(changes.clickToOrder)}</td>
-          <td class="${changeClass(changes.aov)}">${changePct(changes.aov)}</td>
-          <td class="${changeClass(changes.estimatedNaturalSales)}">${changePct(changes.estimatedNaturalSales)}</td>
+          <td class="metric-secondary ${changeClass(changes.aov)}">${changePct(changes.aov)}</td>
+          <td class="metric-secondary ${changeClass(changes.estimatedNaturalSales)}">${changePct(changes.estimatedNaturalSales)}</td>
           <td class="${changeClass(changes.broadGmv)}">${changePct(changes.broadGmv)}</td>
           <td title="${escapeHtml(signal && signal.detail || '')}"><span class="pill ${signalClass(signal)}">${escapeHtml(signal && signal.title || '等待数据')}</span></td>
         </tr>`;
       }).join('')
-    : '<tr><td colspan="8" class="empty">当前筛选没有店铺诊断数据。</td></tr>';
+    : `<tr><td colspan="${secondaryMetricsVisible() ? 8 : 5}" class="empty">当前筛选没有店铺诊断数据。</td></tr>`;
 
   $$('[data-diagnosis-shop]').forEach(row => {
     row.addEventListener('click', () => {
@@ -2778,9 +2778,55 @@ function reopenConnectionsAfterAuthorization() {
   goToPlatformConnections();
 }
 
+/**
+ * ★ 那张诊断表有八列，
+ *   而常见宽度下放不下 ——
+ *   得横着拖才看得全，
+ *   而拖表格是最容易让人放弃看数据的动作。
+ * ★ 所以次要的三列（商品点击、客单价、非广告归因销售）
+ *   收起来，只留：店铺、销售额、转化、广告GMV、主要信号。
+ * ★ 它们没有丢 ——
+ *   点一下「显示全部指标」就出来，
+ *   而且**记住这个选择**：
+ *   看过一遍全的，下回就还是全的。
+ */
+const SECONDARY_METRICS_KEY = 'shopee-analytics-secondary-metrics';
+
+function secondaryMetricsVisible() {
+  try {
+    return localStorage.getItem(SECONDARY_METRICS_KEY) === 'show';
+  } catch {
+    return false;
+  }
+}
+
+function applySecondaryMetrics(show) {
+  try { localStorage.setItem(SECONDARY_METRICS_KEY, show ? 'show' : 'hide'); } catch {}
+  const table = document.getElementById('portfolioDiagnosisTable');
+  if (table) table.classList.toggle('show-secondary', show);
+  const button = document.getElementById('portfolioMetricsToggle');
+  if (button) {
+    button.setAttribute('aria-expanded', show ? 'true' : 'false');
+    button.textContent = show ? '收起次要指标' : '显示全部指标';
+  }
+}
+
+function initSecondaryMetrics() {
+  // ★ 次要列默认收起，但记住上次的选择 ——
+  applySecondaryMetrics(secondaryMetricsVisible());
+  $('#portfolioMetricsToggle')?.addEventListener('click', () => {
+    applySecondaryMetrics(!secondaryMetricsVisible());
+    // ★ 展开/收起之后行数没变，
+    //   但空状态那行的 colspan 得跟着改 ——
+    const empty = document.querySelector('#portfolioDiagnosisRows .empty');
+    if (empty) empty.setAttribute('colspan', secondaryMetricsVisible() ? '8' : '5');
+  });
+}
+
 async function init() {
   initDates();
   showOauthCallbackNotice();
+  initSecondaryMetrics();
   // checkHealth 顺带核对页面是不是最新的一份 ——
   // 浏览器可能给的是缓存里的旧脚本，那时要说的是「请刷新」，
   // 而不是让人对着几句早已改掉的提示猜是不是没改好。

@@ -99,18 +99,28 @@
             <h2>经营变化诊断</h2>
             <p id="portfolioCompareSubtitle">与上一等长周期比较；这里显示经营信号，不把相关变化直接当作因果。</p>
           </div>
-          <span id="portfolioIssueCount" class="pill neutral">0 需关注</span>
+          <span class="portfolio-head-tools">
+            <button id="portfolioMetricsToggle" class="ghost subtle" type="button"
+                    aria-expanded="false" aria-controls="portfolioDiagnosisTable">显示全部指标</button>
+            <span id="portfolioIssueCount" class="pill neutral">0 需关注</span>
+          </span>
         </div>
         <div class="table-wrap portfolio-diagnosis-table-wrap">
-          <table>
+          <table id="portfolioDiagnosisTable">
             <thead>
               <tr>
                 <th>店铺</th>
                 <th>销售额变化</th>
-                <th>商品点击变化</th>
+                <!-- ★ 这三列收起来了 ——
+                     八列在常见宽度下放不下，
+                     得横着拖才看得全 ——
+                     而拖表格是最容易让人放弃看数据的动作。
+                     ★ 它们还在，
+                       点一下「显示全部指标」就出来。 -->
+                <th class="metric-secondary">商品点击变化</th>
                 <th>点击→订单</th>
-                <th>客单价变化</th>
-                <th>估算非广告归因销售变化</th>
+                <th class="metric-secondary">客单价变化</th>
+                <th class="metric-secondary">估算非广告归因销售变化</th>
                 <th>广告GMV变化</th>
                 <th>主要信号</th>
               </tr>

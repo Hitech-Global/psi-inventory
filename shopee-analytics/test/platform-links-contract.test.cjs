@@ -24,6 +24,8 @@ const ROOT = path.resolve(__dirname, '..');
 const webDir = path.join(ROOT, 'web');
 const router = fs.readFileSync(path.join(ROOT, 'src', 'http-router.js'), 'utf8');
 const indexJs = fs.readFileSync(path.join(webDir, 'app.js'), 'utf8');
+const indexHtml = fs.readFileSync(path.join(webDir, 'index.html'), 'utf8');
+const stylesCss = fs.readFileSync(path.join(webDir, 'styles.css'), 'utf8');
 const connectionsHtml = fs.readFileSync(path.join(webDir, 'connections.html'), 'utf8');
 
 /**
@@ -98,6 +100,76 @@ for (const [param, label] of [
   );
 }
 
+// ---- 那张诊断表：次要列收起来，但没丢 ----
+// ★ 八列在常见宽度下放不下，
+//   得横着拖才看得全 ——
+//   而拖表格是最容易让人放弃看数据的动作。
+// ★ 所以次要的三列收起来，
+//   而且要记住用户的选择 ——
+//   看过一遍全的，下回就还是全的。
+
+assert.match(
+  indexHtml,
+  /class="metric-secondary">商品点击变化</,
+  'the extra columns must be marked',
+);
+assert.match(
+  indexHtml,
+  /class="metric-secondary">客单价变化</,
+  'the extra columns must be marked',
+);
+assert.match(
+  indexHtml,
+  /class="metric-secondary">估算非广告归因销售变化</,
+  'the extra columns must be marked',
+);
+assert.match(
+  indexHtml,
+  /id="portfolioMetricsToggle"/,
+  'there must be a way to bring them back',
+);
+// ★ 开关的标题行 ——
+//   表格会横着滚，
+//   放在表头里的话按钮会滚出视野，
+//   放在面板标题上才一直看得见。
+assert.match(
+  indexHtml,
+  /portfolio-head-tools[\s\S]{0,400}portfolioMetricsToggle/,
+  'the toggle must sit in the heading, not in the scrolling header',
+);
+assert.match(
+  indexJs,
+  /function applySecondaryMetrics\(show\)/,
+  'there must be a way to apply it',
+);
+assert.match(
+  indexJs,
+  /localStorage\.setItem\(SECONDARY_METRICS_KEY/,
+  'the choice must be remembered',
+);
+assert.match(
+  indexJs,
+  /show-secondary/,
+  'and the table must be told',
+);
+// ★ 空状态那行的 colspan 得跟着变 ——
+//   不然收起的时候它横跨八列，宽度对不上。
+assert.match(
+  indexJs,
+  /colspan="\$\{secondaryMetricsVisible\(\) \? 8 : 5\}"/,
+  'the empty row must span the right number of columns',
+);
+assert.match(
+  stylesCss,
+  /\.metric-secondary\{display:none\}/,
+  'the extra columns must be hidden by default',
+);
+assert.match(
+  stylesCss,
+  /#portfolioDiagnosisTable\.show-secondary \.metric-secondary\{display:table-cell\}/,
+  'and must come back',
+);
+
 // ---- 回调提示函数存在且被调用 ----
 
 assert.match(indexJs, /function showOauthCallbackNotice\(\)/, '首页缺少回调提示函数');
@@ -123,7 +195,6 @@ assert.match(
 // ---- 首页入口指向接入页 ----
 
 // 接入页入口搬到了设置菜单里
-const indexHtml = fs.readFileSync(path.join(webDir, 'index.html'), 'utf8');
 const authUi = fs.readFileSync(path.join(webDir, 'auth-ui-v1.js'), 'utf8');
 assert.match(indexHtml, /data-open-platform-connections/, '侧边栏必须有接入页入口');
 // 入口是一扇窗，不是一次离开：看一眼哪个平台接上了，不该为此离开这个系统。

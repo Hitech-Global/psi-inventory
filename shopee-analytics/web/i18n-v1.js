@@ -31,6 +31,10 @@
     ['用户管理', 'User Management'],
     ['角色管理', 'Role Management'],
     ['数据状态', 'Data Health'],
+    // ★ 那张表把次要列收起来了 ——
+    //   这两句是收起与展开时按钮上写的。
+    ['显示全部指标', 'Show all metrics'],
+    ['收起次要指标', 'Hide extra metrics'],
     ['平台接入', 'Platform Connections'],
     ['店铺接口', 'Shop Connections'],
     ['Shopee', 'Shopee'],
