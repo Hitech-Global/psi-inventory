@@ -11,6 +11,13 @@
     { key: 'live', label: 'Live Ads', note: '直播广告' },
   ];
 
+  // ★ 四个页签各自的接口状态 ——
+  //   后端给的是**确定状态**（2026-12-05 用真令牌问过平台），
+  //   而「哪个应用已经授权了」是当下的事，每次现查。
+  // ★ 徽章上以前写的是一句「待确认」——
+  //   「待确认」是最没用的三个字：读者不知道下一步该做什么。
+  let channelStatus = new Map();
+
   let activeChannel = 'product-card';
 
   function injectStyles() {
@@ -49,30 +56,30 @@
   function placeholderMeta(channel) {
     if (channel === 'shop-plus') return {
       title: 'Shop+ Ads',
-      description: '店铺级广告分析入口。当前先保留页面结构，接口能力待核对 Shopee Open Platform 后再接入真实数据。',
+      description: '店铺级广告分析入口。平台 Ads 模块没有店铺级广告端点（2026-12-05 用真令牌逐个问过），数据只能从卖家中心导出后导入。',
       cards: [
-        ['花费', '—', '等待 Shopee 数据源'],
+        ['花费', '—', '平台无此接口，只能卖家中心导出'],
         ['转化 / 销售金额', '—', '不使用其他广告类型数据代填'],
         ['广告支出回报率', '—', '保持与 Seller Centre 口径一致'],
-        ['趋势', '—', '接入后按日期范围展示'],
+        ['趋势', '—', '导入后按日期范围展示'],
       ],
     };
     if (channel === 'brand') return {
       title: 'Brand Ads',
-      description: '品牌广告分析入口。前端先建立独立业务板块，后续只有确认官方接口或可靠数据源后才展示实际指标。',
+      description: '品牌广告分析入口。广告投放数据平台同样没有端点；品牌级**表现**在 Brand Portal 应用里，尚未授权。',
       cards: [
-        ['花费', '—', '等待真实 Brand Ads 数据'],
+        ['花费', '—', '平台无此接口，只能卖家中心导出'],
         ['展示次数 / 点击数', '—', '不从 Product Card 推算'],
-        ['销售金额 / 转化', '—', '不与其他广告类型混用'],
+        ['销售金额 / 转化', '—', '授权 Brand Portal 后可接品牌级表现'],
         ['广告支出回报率', '—', '接入后保留 Shopee 原始精度'],
       ],
     };
     return {
       title: 'Live Ads',
-      description: '直播广告分析入口。与 Product Card、Shop+ Ads、Brand Ads 分开管理，避免把直播投流结果混入商品广告。',
+      description: '直播广告分析入口。与 Product Card、Shop+ Ads、Brand Ads 分开管理，避免把直播投流结果混入商品广告。直播表现数据在 Livestream 应用里，尚未授权。',
       cards: [
-        ['花费', '—', '等待 Live Ads 数据源'],
-        ['直播观看', '—', '接口确认后接入'],
+        ['花费', '—', '平台无此接口，只能卖家中心导出'],
+        ['直播观看', '—', '授权 Livestream 后可接直播表现'],
         ['转化 / 销售金额', '—', '仅展示直播广告归因数据'],
         ['广告支出回报率', '—', '接入后与后台精度对齐'],
       ],
@@ -123,6 +130,24 @@
     const box = $('#adChannelPlaceholderV3');
     if (!box) return;
     const meta = placeholderMeta(channel);
+    const status = channelStatus.get(channel);
+    // ★ 徽章照后端给的确定状态说 ——
+    //   没拿到状态时只说「读取中」，不假装「待确认」。
+    const badge = status
+      ? `<span class="pill ${status.tone === 'good' ? 'good' : (status.tone === 'bad' ? 'bad' : 'warn')}">${status.badge}</span>`
+      : '<span class="pill warn">读取状态中</span>';
+    const confirmed = status
+      ? `<div class="ad-channel-interface-note">
+           <strong>接口状态已确认（${status.confirmedAt}）</strong> —— ${status.detail}
+           ${status.source ? `<br>数据来源：<code>${status.source}</code>` : ''}
+           ${status.availability === 'needs_authorization' && !status.ownerAuthorized
+             ? `<br>下一步：到「平台接入」里给 <strong>${status.ownerLabel}</strong> 点一次「连接」，授权后这一页才能取到数。`
+             : ''}
+           ${status.availability === 'no_endpoint'
+             ? '<br>下一步：这一类只能从卖家中心导出后导入，平台没有可调的端点。'
+             : ''}
+         </div>`
+      : '';
     box.innerHTML = `
       <div class="ad-channel-placeholder-head">
         <div>
@@ -130,7 +155,7 @@
           <h2>${meta.title}</h2>
           <p>${meta.description}</p>
         </div>
-        <span class="pill warn">接口状态待确认</span>
+        ${badge}
       </div>
       <div class="ad-channel-placeholder-body">
         <div class="ad-channel-placeholder-grid">
@@ -139,10 +164,34 @@
               <span>${label}</span><strong>${value}</strong><p>${sub}</p>
             </div>`).join('')}
         </div>
+        ${confirmed}
         <div class="ad-channel-interface-note">
           当前页面只建立业务结构，不伪造数据。后续确认 Shopee 官方接口或 Seller Centre 可稳定导出的数据源后，再接入同步、存储和诊断逻辑。
         </div>
       </div>`;
+  }
+
+  /**
+   * 读四个页签的接口状态。
+   *
+   * ★ 读不到就安静待着 ——
+   *   徽章会显示「读取状态中」，
+   *   而不是一个假的「待确认」。
+   */
+  async function loadChannelStatus() {
+    try {
+      const response = await fetch('/api/shopee-analytics/ads/channel-status', {
+        headers: { accept: 'application/json' },
+      });
+      if (!response.ok) return;
+      const payload = await response.json();
+      const next = new Map();
+      for (const row of (payload && payload.channels) || []) next.set(row.key, row);
+      channelStatus = next;
+      if (activeChannel && activeChannel !== 'product-card') renderPlaceholder(activeChannel);
+    } catch (error) {
+      // 状态读不到不是这一页的错 —— 徽章会说明正在读。
+    }
   }
 
   function selectChannel(channel) {
@@ -176,6 +225,7 @@
     injectStyles();
     ensureShell();
     selectChannel('product-card');
+    loadChannelStatus();
 
     // V2 builds Product Card after DOMContentLoaded. If scripts execute in the
     // same tick and its container is not ready yet, retry briefly without

@@ -77,6 +77,7 @@ const { diagnoseAds: diagnoseTikTokAds } = require('./platforms/tiktok-ads-diagn
 const { TikTokHealthService } = require('./platforms/tiktok-health-service');
 const { SkillJobManager, normalizeReportLanguage } = require('./skill-job-manager');
 const { buildFunnelRows, missingSources } = require('./shop-funnel');
+const { AD_CHANNELS, describeAdChannel } = require('./ad-channel-status');
 const {
   evaluateMeasures, overallStatus, violationTotal, MEASURES,
   findAddToCartDropoffs, ADD_TO_CART_RULES,
@@ -1116,6 +1117,36 @@ function createShopeeAnalyticsRouter({
   });
 
   // ── 其它应用的店铺授权（联盟营销 / 视频 / 线上店铺 / 运营大脑 / 订单分析）──
+  /**
+   * 广告四种格式各自的接口状态。
+   *
+   * ★ 页面上的徽章以前写着一句「接口状态待确认」——
+   *   而这件事**已经查过了**（2026-12-05 用真令牌逐个问过平台）。
+   * ★ 「待确认」是最没用的三个字：
+   *   读者不知道下一步该做什么。
+   * ★ 这里给的是确定状态 +
+   *   **下一步**（要授权哪个应用 / 只能导出），
+   *   而「哪个应用已经授权了」是**当下**的事 ——
+   *   所以每次都现查，不写死在代码里。
+   */
+  router.get('/ads/channel-status', async (req, res, next) => {
+    try {
+      const statusPool = pool || queryRepository.pool || null;
+      const authorized = new Set();
+      if (statusPool) {
+        const result = await statusPool.query(
+          `SELECT DISTINCT app_role FROM shopee_app_tokens
+            WHERE app_role IN ('ADS','BRAND_PORTAL','ONLINE','VIDEO')`,
+        );
+        for (const row of result.rows) authorized.add(row.app_role);
+      }
+      const channels = AD_CHANNELS.map(channel => describeAdChannel(channel, authorized));
+      res.json({ channels, confirmedAt: AD_CHANNELS[0].confirmedAt });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   /**
    * 每个应用在后台登记的回调域名，我们发的是不是同一个。
    *
