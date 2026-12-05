@@ -1064,9 +1064,19 @@ tbody td{font-weight:400}
    同一组行里两套对齐，看着就像错位。
    → 表里的这一列明确按单元格渲染。 */
 .apps-table td.apps-shop{display:table-cell;margin-left:0;align-items:normal;font-size:inherit;width:220px;color:#101828}
-/* ★ 跨行的那几格，整组都用同一层浅底 ——
-   一眼就知道下面这些行说的是同一家店。 */
-.apps-table tbody tr.apps-group-row td[rowspan]{background:#f7f8fa}
+/* ★ 应用行里店铺那一套是**上下文** ——
+   每一行都是这同一家店的，
+   所以它们用淡一点的字，
+   读者的眼睛落在应用名、说明和状态上，
+   而店铺是谁，仍然每一行都写着。 */
+.apps-table tbody tr.apps-conn-row td.apps-platform,
+.apps-table tbody tr.apps-conn-row td.apps-country,
+.apps-table tbody tr.apps-conn-row td.apps-brand,
+.apps-table tbody tr.apps-conn-row td.apps-shop,
+.apps-table tbody tr.apps-conn-row td.apps-shop-id,
+.apps-table tbody tr.apps-conn-row td.apps-currency,
+.apps-table tbody tr.apps-conn-row td.apps-timezone,
+.apps-table tbody tr.apps-conn-row td.apps-api-shop{color:#98a2b3;font-size:11px}
 /* ★ 应用名这一列要能显示全名 ——
    ★ 表里的单元格默认是 white-space:nowrap，
    「Order Analysis」这样的名字就会被挤成「Order Analy…」。
