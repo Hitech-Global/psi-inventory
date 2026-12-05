@@ -878,16 +878,23 @@ const TEXT = {
     const body = [];
     for (const group of visible) {
       const shop = group.shop;
-      // 分组标题：店铺的信息只在这里出现一次。
+      // ★ 店铺的那几列**跨行** ——
+      //   下面每一行都是这同一家店的应用，
+      //   而店铺信息只留在第一行的话，
+      //   下面就空出一大片 —— 看着像缺了东西，
+      //   读者会以为那几个格子没填上。
+      // ★ 跨行之后，那一大片就是这同一家店，
+      //   而且竖着居中：一眼就知道下面这些行说的是谁。
+      const span = ` rowspan="${group.rows.length + 1}"`;
       body.push(`<tr class="apps-group-row">
-        <td class="apps-platform">${esc(t('platformName'))}</td>
-        <td class="apps-country">${esc(countryOf(shop))}</td>
-        <td class="apps-brand">${esc(shop.brandName || shop.brandCode || '—')}</td>
-        <td class="apps-shop">${esc(shop.operatorLabel || shop.displayName || shop.shopId)}</td>
-        <td class="apps-shop-id">${esc(shop.shopId)}</td>
-        <td class="apps-currency">${esc(shop.currency || '—')}</td>
-        <td class="apps-timezone">${esc(shop.timezone || '—')}</td>
-        <td class="apps-api-shop">${esc(shop.apiShopName || '—')}</td>
+        <td class="apps-platform"${span}>${esc(t('platformName'))}</td>
+        <td class="apps-country"${span}>${esc(countryOf(shop))}</td>
+        <td class="apps-brand"${span}>${esc(shop.brandName || shop.brandCode || '—')}</td>
+        <td class="apps-shop"${span}>${esc(shop.operatorLabel || shop.displayName || shop.shopId)}</td>
+        <td class="apps-shop-id"${span}>${esc(shop.shopId)}</td>
+        <td class="apps-currency"${span}>${esc(shop.currency || '—')}</td>
+        <td class="apps-timezone"${span}>${esc(shop.timezone || '—')}</td>
+        <td class="apps-api-shop"${span}>${esc(shop.apiShopName || '—')}</td>
         <td class="apps-group-count">${esc(t('connectionsCount', { count: group.rows.length }))}</td>
         <td class="apps-group-count"></td>
         <td class="apps-group-count"></td>
@@ -895,14 +902,6 @@ const TEXT = {
       </tr>`);
       for (const row of group.rows) {
         body.push(`<tr data-shop-id="${esc(shop.shopId)}" data-role="${esc(row.connection.role)}" class="apps-conn-row${row.pending ? ' is-pending' : ''}">
-          <td class="apps-platform"></td>
-          <td class="apps-country"></td>
-          <td class="apps-brand"></td>
-          <td class="apps-shop"></td>
-          <td class="apps-shop-id"></td>
-          <td class="apps-currency"></td>
-          <td class="apps-timezone"></td>
-          <td class="apps-api-shop"></td>
           <td class="apps-app"><span class="apps-app-name">${esc(applicationName(row.connection))}</span>
             <small title="${esc(roleTitleOf(row.connection))}">${esc(roleLabelOf(row.connection))}</small>${
               partnerIdMarkup(row.connection)
