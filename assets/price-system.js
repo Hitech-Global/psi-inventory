@@ -935,10 +935,17 @@ function psShowCalculationPopover(cell) {
 function psBindCalculationPopover() {
  if(window.__psCalculationPopoverBound)return;
  window.__psCalculationPopoverBound=true;psEnsureCalculationPopover();
- document.addEventListener('pointerover',function(event){const cell=event.target&&event.target.closest?event.target.closest('[data-calc-hover="1"]'):null;if(!cell||event.relatedTarget&&cell.contains(event.relatedTarget))return;psScheduleCalculationPopoverShow(cell);});
- document.addEventListener('pointerout',function(event){const cell=event.target&&event.target.closest?event.target.closest('[data-calc-hover="1"]'):null;if(!cell)return;const next=event.relatedTarget;if(next&&cell.contains(next))return;psCancelCalculationPopoverShow();psScheduleCalculationPopoverHide();});
- document.addEventListener('focusin',function(event){const cell=event.target&&event.target.closest?event.target.closest('[data-calc-hover="1"]'):null;if(cell)psShowCalculationPopover(cell);});
- document.addEventListener('focusout',function(event){const cell=event.target&&event.target.closest?event.target.closest('[data-calc-hover="1"]'):null;if(cell)psScheduleCalculationPopoverHide();});
+ const findCell=event=>event.target&&event.target.closest?event.target.closest('[data-calc-hover="1"]'):null;
+ document.addEventListener('pointerover',function(event){const cell=findCell(event);if(!cell||event.relatedTarget&&cell.contains(event.relatedTarget))return;psScheduleCalculationPopoverShow(cell);});
+ document.addEventListener('pointerout',function(event){const cell=findCell(event);if(!cell)return;const next=event.relatedTarget;if(next&&cell.contains(next))return;psCancelCalculationPopoverShow();psScheduleCalculationPopoverHide();});
+ document.addEventListener('click',function(event){
+  const cell=findCell(event);
+  if(cell){event.preventDefault();event.stopPropagation();if(psCalculationPopoverActiveCell===cell&&document.getElementById('ps-calculation-popover')?.classList.contains('visible')){psHideCalculationPopover();return;}psShowCalculationPopover(cell);return;}
+  const popover=document.getElementById('ps-calculation-popover');
+  if(popover&&!popover.contains(event.target))psHideCalculationPopover();
+ });
+ document.addEventListener('focusin',function(event){const cell=findCell(event);if(cell)psShowCalculationPopover(cell);});
+ document.addEventListener('focusout',function(event){const cell=findCell(event);if(cell)psScheduleCalculationPopoverHide();});
  document.addEventListener('scroll',function(){if(psCalculationPopoverActiveCell)psHideCalculationPopover();},true);
  window.addEventListener('resize',function(){if(psCalculationPopoverActiveCell)psHideCalculationPopover();});
 }
