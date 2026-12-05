@@ -1808,7 +1808,7 @@ function registerPriceSystemRoutes(app, deps) {
           });
           const uniqueCauses = Array.from(new Set(missingInputCauses.filter(Boolean)));
           resolved[key] = missingDependencies.length ? null : (expression ? evaluateFormula(expression, vars, formulaOptions) : 0);
-          if (!missingDependencies.length && expression) {
+          if (expression) {
             const builtinNames = {
               purchase_price_rmb: 'SKU 主数据采购价 RMB',
               purchase_price_usd: 'SKU 主数据采购价 USD',
@@ -1822,19 +1822,41 @@ function registerPriceSystemRoutes(app, deps) {
               exchange_rate: '实时汇率'
             };
             const percentSet = new Set(formulaOptions.percentVariables || []);
+            expressionVariables.forEach(dep => {
+              const dependencyField = fieldMap.get(dep);
+              if (dependencyField && (dependencyField.field_type === 'percent' || dependencyField.display_format === 'percent' || String(dependencyField.unit || '').trim() === '%')) percentSet.add(dep);
+            });
             const inputs = expressionVariables.map(dep => {
               const dependencyField = fieldMap.get(dep);
               const rawValue = vars[dep] == null ? null : Number(vars[dep]);
+              let nested = calculationDetails[dep] || null;
+              if (!nested && dep === 'landing_cost') {
+                nested = {
+                  kind: 'sync_wac',
+                  field_name: builtinNames[dep],
+                  source: 'WAC 历史记录',
+                  source_date: landingCost && (landingCost.last_inbound_date || landingCost.confirmed_at) || '',
+                  source_ci: landingCost && landingCost.ci_no || '',
+                  source_warehouse: landingCost && landingCost.warehouse || '',
+                  source_version: landingCost && landingCost.version_no != null ? Number(landingCost.version_no) : null,
+                  result: rawValue,
+                  currency: landingCost && landingCost.currency || scheme.currency || ''
+                };
+              } else if (!nested && dep === 'exchange_rate' && formulaExchangeRates[key]) {
+                nested = { kind: 'source', field_name: builtinNames[dep], source: formulaExchangeRates[key].source || '库存总表', result: rawValue, rate: formulaExchangeRates[key].rate };
+              } else if (!nested && ['purchase_price_rmb','purchase_price_usd','standard_purchase_price','reference_customs_rate','stock_qty','inventory_qty','projected_wac','srp'].includes(dep)) {
+                nested = { kind: 'source', field_name: builtinNames[dep] || dep, source: ['purchase_price_rmb','purchase_price_usd','standard_purchase_price','reference_customs_rate'].includes(dep) ? 'SKU 主数据' : dep === 'stock_qty' || dep === 'inventory_qty' ? '库存总表' : dep === 'projected_wac' ? '预估 WAC 模型' : '价格方案', result: rawValue };
+              }
               return {
                 key: dep,
                 name: dependencyField && dependencyField.field_name || builtinNames[dep] || dep,
                 value: rawValue,
                 is_percent: percentSet.has(dep),
-                display_value: rawValue == null ? null : (percentSet.has(dep) ? rawValue : rawValue),
+                display_value: rawValue,
                 unit: dependencyField
                   ? (dependencyField.unit || (dependencyField.field_type === 'amount' || dependencyField.display_format === 'amount' ? scheme.currency || '' : ''))
                   : (dep === 'purchase_price_rmb' ? 'RMB' : dep === 'purchase_price_usd' ? 'USD' : ['standard_purchase_price','landing_cost','projected_wac','srp'].includes(dep) ? scheme.currency || '' : (dep === 'stock_qty' || dep === 'inventory_qty' ? 'pcs' : '')),
-                nested: calculationDetails[dep] || null
+                nested
               };
             });
             const readableFormula = expression.replace(/\b[A-Za-z_][A-Za-z0-9_]*\b/g, token => {
@@ -1856,6 +1878,7 @@ function registerPriceSystemRoutes(app, deps) {
               substituted_formula: substitutedFormula,
               inputs,
               result: resolved[key],
+              error: missingDependencies.length ? ('公式依赖缺失：' + missingDependencies.join('、') + (uniqueCauses.length ? '；' + uniqueCauses.join('；') : '')) : '',
               currency: field.unit || (field.display_format === 'amount' || (field.display_format !== 'number' && field.display_format !== 'percent' && field.field_type === 'formula') ? scheme.currency || '' : ''),
               exchange_rate: formulaExchangeRates[key] || null
             };
