@@ -584,6 +584,42 @@ assert.match(
   /ordersWithoutAmount: orders - withAmount/,
   'and the reader must be told how many orders had no amount',
 );
+// ★ 营业额只算真的收到了钱的那些 ——
+//   页面上写着「取消掉的订单不算营业额」，
+//   代码就必须真的不算，
+//   不然那一行字就是在骗读者。
+const revenueSet = router.match(/const REVENUE_ORDER_STATUSES = new Set\(\[([\s\S]*?)\]\);/);
+assert.ok(revenueSet, 'the router must know which statuses count as revenue');
+assert.ok(
+  revenueSet[1].includes("'COMPLETED'") && revenueSet[1].includes("'SHIPPED'"),
+  'a paid order counts as revenue',
+);
+assert.ok(
+  !revenueSet[1].includes('CANCELLED')
+    && !revenueSet[1].includes('UNPAID')
+    && !revenueSet[1].includes('TO_RETURN'),
+  'but a cancelled, unpaid or returning order does not',
+);
+assert.match(
+  router,
+  /if \(isRevenue\) \{\s*currency\.amount \+= amount;/,
+  'the turnover per currency must leave the cancelled ones out',
+);
+assert.match(
+  router,
+  /if \(isRevenue\) \{\s*day\.paidOrders \+= count;\s*day\.gmv \+= amount;/,
+  'and so must the amount of every single day',
+);
+assert.match(
+  router,
+  /if \(isCancelled\) cancelled \+= count;/,
+  'while the cancelled ones must still be counted as cancelled',
+);
+assert.match(
+  indexHtml,
+  /取消掉的、还没付的、要退的都不算营业额/,
+  'and the page must say so',
+);
 // ★ 抓取时要**明说**要哪些字段 ——
 //   不说，平台只给二十个基础字段，金额和商品都不在里面。
 assert.match(

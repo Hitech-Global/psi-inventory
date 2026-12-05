@@ -500,7 +500,7 @@
       <section class="panel">
         <div class="apps-head">
           <h3>按状态</h3>
-          <p>点一个状态，下面的订单明细就只看它。</p>
+          <p>点一个状态，下面的订单明细就只看它。金额那一列是这个状态自己的金额 —— 取消掉的订单金额也在里面，但它不算营业额。</p>
         </div>
         <div class="apps-table-wrap">
           <table class="apps-table">
@@ -521,7 +521,7 @@
       <section class="panel">
         <div class="apps-head">
           <h3>按天</h3>
-          <p>取消掉的订单不算营业额，所以金额那一列只算没取消的。</p>
+          <p>取消掉的、还没付的、要退的都不算营业额，所以金额那一列只算真的收到了钱的那些。</p>
         </div>
         <div class="apps-table-wrap">
           <table class="apps-table">
@@ -532,7 +532,7 @@
                 <th scope="col">订单数</th>
                 <th scope="col">已付款</th>
                 <th scope="col">已取消</th>
-                <th scope="col">金额</th>
+                <th scope="col">营业额</th>
                 <th scope="col">量</th>
               </tr>
             </thead>

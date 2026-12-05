@@ -93,6 +93,25 @@ function isoDate(value, name) {
   return String(value);
 }
 
+/**
+ * 哪些订单状态算「收到了钱」。
+ *
+ * ★ 页面上写着「取消掉的订单不算营业额」——
+ *   那么代码就必须真的不算，
+ *   不然那一行字就是在骗读者。
+ * ★ 还没付钱的（UNPAID）、正在取消的（IN_CANCEL）、
+ *   要退的（TO_RETURN / IN_RETURN）也不算 ——
+ *   那些钱还没有到手，
+ *   甚至可能已经要退回去。
+ */
+const REVENUE_ORDER_STATUSES = new Set([
+  'COMPLETED', 'SHIPPED', 'TO_CONFIRM_RECEIVE',
+  'PROCESSED', 'READY_TO_SHIP', 'PAID',
+]);
+
+/** 取消掉的（含正在取消的）。 */
+const CANCELLED_ORDER_STATUSES = new Set(['CANCELLED', 'IN_CANCEL']);
+
 function sourceEvidenceMetric(row, key) {
   const value = row?.raw_json?.sourceMetrics?.[key];
   if (value === null || value === undefined || value === '') return null;
@@ -2777,15 +2796,18 @@ function createShopeeAnalyticsRouter({
       });
 
       // 合计
-      let orders = 0, cancelled = 0, withAmount = 0;
+      let orders = 0, cancelled = 0, withAmount = 0, revenue = 0;
       const byStatus = new Map();
       const byCurrency = new Map();
       const byDay = new Map();
       for (const row of rows) {
         const count = Number(row.orders) || 0;
         const amount = Number(row.amount) || 0;
+        const isRevenue = REVENUE_ORDER_STATUSES.has(row.order_status);
+        const isCancelled = CANCELLED_ORDER_STATUSES.has(row.order_status);
         orders += count;
-        if (row.order_status === 'CANCELLED') cancelled += count;
+        if (isCancelled) cancelled += count;
+        if (isRevenue) revenue += count;
         withAmount += Number(row.with_amount) || 0;
 
         // ★ 按「状态 + 币种」分 ——
@@ -2800,10 +2822,14 @@ function createShopeeAnalyticsRouter({
         status.amount += amount;
         byStatus.set(statusKey, status);
 
+        // ★ 营业额只算真的收到了钱的那些 ——
+        //   取消掉的、没付的、要退的都不算。
         const currency = byCurrency.get(row.currency) || { currency: row.currency, amount: 0, orders: 0, paidOrders: 0 };
         currency.orders += count;
-        currency.amount += amount;
-        if (row.order_status !== 'CANCELLED') currency.paidOrders += count;
+        if (isRevenue) {
+          currency.amount += amount;
+          currency.paidOrders += count;
+        }
         byCurrency.set(row.currency, currency);
 
         // ★ 按天也一样 —— 每行带自己的币种。
@@ -2813,13 +2839,16 @@ function createShopeeAnalyticsRouter({
           orders: 0, paidOrders: 0, cancelledOrders: 0, gmv: 0,
         };
         day.orders += count;
-        if (row.order_status === 'CANCELLED') day.cancelledOrders += count;
-        else day.paidOrders += count;
-        day.gmv += amount;
+        if (isCancelled) day.cancelledOrders += count;
+        // ★ 金额这一列是营业额 —— 只算真的收到了钱的那些。
+        if (isRevenue) {
+          day.paidOrders += count;
+          day.gmv += amount;
+        }
         byDay.set(dayKey, day);
       }
 
-      const paidOrders = orders - cancelled;
+      const paidOrders = revenue;
       res.json({
         shops: targets.map(row => ({
           shopId: row.shopId, displayName: row.displayName,
@@ -2844,7 +2873,9 @@ function createShopeeAnalyticsRouter({
           amount: row.amount,
           orders: row.orders,
           paidOrders: row.paidOrders,
-          averageOrderValue: row.paidOrders ? Number((row.amount / row.paidOrders).toFixed(2)) : 0,
+          // ★ 一单都没有的时候是「没有」，不是「零」——
+          //   页面上会显示成「—」。
+          averageOrderValue: row.paidOrders ? Number((row.amount / row.paidOrders).toFixed(2)) : null,
         })),
         byStatus: [...byStatus.values()].sort((a, b) => (
           b.orders - a.orders || String(a.currency).localeCompare(String(b.currency))
