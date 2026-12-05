@@ -495,6 +495,7 @@ assert.match(
 //   所有应用都应该换成新的 ——
 //   而不是每授权一个就作废上一个。
 const syncRouterSrc = fs.readFileSync(path.join(ROOT, 'src', 'manual-data-sync-router.js'), 'utf8');
+const syncOrdersSrc = fs.readFileSync(path.join(ROOT, 'src', 'sync-orders.js'), 'utf8');
 assert.match(
   syncRouterSrc,
   /const refreshEveryToken = async \(runtime, shopId\)/,
@@ -516,6 +517,68 @@ assert.match(
   syncRouterSrc,
   /catch \(error\) \{\s*\/\/ 刷不动不是这里要处理的事/,
   'a token that will not refresh must not stop the read',
+);
+
+// ---- 订单页 ----
+// ★ 页面上的数字分三类，不能混：
+//   订单数（平台一直给）、金额（平台只在被要求时才给）、
+//   取消掉的（不算营业额）。
+// ★ 而「有金额的订单」和「订单总数」是两个数 ——
+//   不然读者看到「金额 0」会以为没有订单。
+
+assert.match(
+  indexHtml,
+  /data-view="orders"/,
+  'the sidebar must have the orders',
+);
+assert.match(
+  indexHtml,
+  /id="view-orders"/,
+  'and a view to hold it',
+);
+assert.match(
+  indexJs,
+  /async function loadOrders\(\)/,
+  'there must be something that reads it',
+);
+assert.match(
+  indexJs,
+  /\/orders\/summary\?/,
+  'and it must ask for the summary',
+);
+assert.match(
+  indexJs,
+  /'overview', 'store', 'ads', 'funnel', 'orders'/,
+  'and the view must be one the page remembers',
+);
+// ★ 金额必须按币种分开 ——
+//   几家店的货币不同，加起来那个数什么都不是。
+assert.match(
+  router,
+  /byCurrency: \[\.\.\.byCurrency\.values\(\)\]/,
+  'the amounts must be kept apart per currency',
+);
+assert.match(
+  router,
+  /ordersWithoutAmount: orders - withAmount/,
+  'and the reader must be told how many orders had no amount',
+);
+// ★ 抓取时要**明说**要哪些字段 ——
+//   不说，平台只给二十个基础字段，金额和商品都不在里面。
+assert.match(
+  syncOrdersSrc,
+  /response_optional_fields: 'total_amount,item_list'/,
+  'the order detail call must ask for the amount and the goods',
+);
+assert.match(
+  syncOrdersSrc,
+  /total_amount \?\? row\.escrow_amount/,
+  'and the amount must be read from the field the platform documents',
+);
+assert.match(
+  syncOrdersSrc,
+  /Array\.isArray\(row\.item_list\)/,
+  'and the goods likewise',
 );
 
 // ---- 回调提示函数存在且被调用 ----
