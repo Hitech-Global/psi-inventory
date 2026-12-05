@@ -62,7 +62,7 @@ const AD_CHANNELS = Object.freeze([
     source: '/api/v2/principal/get_shop_sales_performance_detail（品牌级销售表现）',
     confirmedAt: '2026-12-05',
     detail: '广告投放数据本身没有端点（实测候选路径全部 error_not_found）；'
-      + '品牌级**表现**在 Brand Portal 应用里，尚未授权。',
+      + '品牌级**表现**在 Brand Portal 应用里。',
   },
   {
     key: 'live',
@@ -72,7 +72,7 @@ const AD_CHANNELS = Object.freeze([
     source: '/api/v2/livestream/get_session_list、get_session_metric（直播场次与指标）',
     confirmedAt: '2026-12-05',
     detail: '广告投放数据本身没有端点（实测候选路径全部 error_not_found）；'
-      + '直播**表现**在 Livestream 应用里，尚未授权。',
+      + '直播**表现**在 Livestream 应用里。',
   },
 ]);
 
@@ -108,17 +108,32 @@ function describeAdChannel(channel, authorizedApps = new Set()) {
     ownerAuthorized: channel.owner ? authorizedApps.has(channel.owner) : false,
   };
   if (channel.availability === 'available') {
-    return { ...base, badge: '接口可用', tone: 'good' };
+    return { ...base, badge: '接口可用', tone: 'good', nextStep: '这一类已经在同步，数据随时可以看。' };
   }
   if (channel.availability === 'no_endpoint') {
-    return { ...base, badge: '平台无此接口', tone: 'bad' };
+    return {
+      ...base,
+      badge: '平台无此接口',
+      tone: 'bad',
+      nextStep: '这一类只能从卖家中心导出后导入 —— 平台没有可调的端点。',
+    };
   }
   // ★ 需要另一个应用，而那个应用现在授权了没有 ——
   //   这两件事对读者意味着完全不同的下一步。
   if (base.ownerAuthorized) {
-    return { ...base, badge: '已授权 · 可接入', tone: 'good' };
+    return {
+      ...base,
+      badge: '已授权 · 可接入',
+      tone: 'good',
+      nextStep: `${base.ownerLabel || channel.owner} 已经授权，这一类可以接入它的数据了。`,
+    };
   }
-  return { ...base, badge: `需先授权 ${base.ownerLabel || channel.owner}`, tone: 'warn' };
+  return {
+    ...base,
+    badge: `需先授权 ${base.ownerLabel || channel.owner}`,
+    tone: 'warn',
+    nextStep: `到「平台接入」里给 ${base.ownerLabel || channel.owner} 点一次「连接」，授权后这一类才能取到数。`,
+  };
 }
 
 module.exports = {

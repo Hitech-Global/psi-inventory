@@ -66,6 +66,23 @@ assert.equal(describeAdChannel(shopPlus, new Set()).badge, '平台无此接口')
 assert.equal(describeAdChannel(productCard, new Set(['ADS'])).badge, '接口可用');
 assert.equal(describeAdChannel(productCard, new Set()).tone, 'good', '商品广告一直可用');
 
+// ---- 「下一步」也跟着授权状态变 ----
+// ★ 授权是**当下**的事（读者可能刚刚授权完），
+//   所以说明里不能写死「尚未授权」——
+//   那样授权完那一瞬间，页面就在说假话。
+assert.doesNotMatch(
+  statusSrc,
+  /尚未授权/,
+  'the authorization state is a fact of the moment — it must not be written into the description',
+);
+assert.match(describeAdChannel(brand, new Set()).nextStep, /Brand Portal/, '没授权时要说清授权哪一个');
+assert.match(
+  describeAdChannel(brand, new Set(['BRAND_PORTAL'])).nextStep,
+  /已经授权/,
+  '授权了以后那一句要跟着变',
+);
+assert.match(describeAdChannel(shopPlus, new Set()).nextStep, /导出/, '平台没有端点时说清下一步');
+
 // ---- 接口 ----
 assert.match(
   router,

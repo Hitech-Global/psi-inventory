@@ -140,12 +140,7 @@
       ? `<div class="ad-channel-interface-note">
            <strong>接口状态已确认（${status.confirmedAt}）</strong> —— ${status.detail}
            ${status.source ? `<br>数据来源：<code>${status.source}</code>` : ''}
-           ${status.availability === 'needs_authorization' && !status.ownerAuthorized
-             ? `<br>下一步：到「平台接入」里给 <strong>${status.ownerLabel}</strong> 点一次「连接」，授权后这一页才能取到数。`
-             : ''}
-           ${status.availability === 'no_endpoint'
-             ? '<br>下一步：这一类只能从卖家中心导出后导入，平台没有可调的端点。'
-             : ''}
+           ${status.nextStep ? `<br>下一步：${status.nextStep}` : ''}
          </div>`
       : '';
     box.innerHTML = `
