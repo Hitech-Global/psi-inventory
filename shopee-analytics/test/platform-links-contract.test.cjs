@@ -414,6 +414,36 @@ assert.match(
   'the state must also be readable from the callback',
 );
 
+// ---- 域名预检得问对链接 ----
+// ★ 它问的两条，各管一件事：
+//   ① 真正发出去的那条 —— 问「能不能走通」
+//   ② 新版那条 —— 问「域名对不对」
+// ★ 问错了等于没问：
+//   老的那条把地址丢掉、转到平台自己的回调上去，
+//   所以域名对不上时它不会报错 ——
+//   预检永远答「一致」，人被放过去撞墙。
+const appOAuthSrc = fs.readFileSync(path.join(ROOT, 'src', 'app-oauth-service.js'), 'utf8');
+assert.match(
+  appOAuthSrc,
+  /const sentUrl = authClient\.buildAuthorizationUrl\(\{ redirectUri \}\)/,
+  'the check must ask about the link that is actually sent',
+);
+assert.match(
+  appOAuthSrc,
+  /const probeUrl = authClient\.buildOpenPlatformAuthorizationUrl\(\{/,
+  'and also the newer one, which does answer a wrong domain',
+);
+assert.match(
+  appOAuthSrc,
+  /const ok = sent\.ok && probe\.ok/,
+  'both must pass',
+);
+assert.match(
+  appOAuthSrc,
+  /platformSaid: probe\.platformSaid \|\| sent\.platformSaid \|\| null/,
+  "and the platform's own words must come back",
+);
+
 // ---- 回调提示函数存在且被调用 ----
 
 assert.match(indexJs, /function showOauthCallbackNotice\(\)/, '首页缺少回调提示函数');

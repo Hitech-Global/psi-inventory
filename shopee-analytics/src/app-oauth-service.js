@@ -188,25 +188,64 @@ class AppOAuthService {
     const redirectUri = resolveAppRedirectUrl(appRole, this.env);
     const ourDomain = new URL(redirectUri).host;
     const authClient = this.authClient(appRole);
-    const url = authClient.buildAuthorizationUrl({ redirectUri });
-    try {
-      const response = await this.fetchImpl(url, { redirect: 'manual' });
-      // 平台一致时会跳到登录页（302）；不一致时留在原地答一句 JSON。
-      if (response.status >= 300 && response.status < 400) {
-        return { ok: true, declaredDomain: ourDomain, ourDomain };
-      }
-      let body = '';
-      try { body = await response.text(); } catch { /* the answer may be empty */ }
-      let declared = null;
+    // ★ 两条链接，各问一件事 ——
+    //
+    //   ① **我们真正发出去的那条** ——
+    //      问它「能不能走通」。
+    //      问错了等于没问：预检问的跟发出去的不是一个东西，
+    //      那预检说的就不作数。
+    //
+    //   ② **新版那条** ——
+    //      问它「域名对不对」。
+    //      ★ 老的那条把地址丢掉、转到平台自己的回调上去，
+    //        所以域名对不上时它**不会报错** ——
+    //        预检永远答「一致」，
+    //        人被放过去撞墙，回来只看见一句英文。
+    //      ★ 新版会当场答一句 JSON，
+    //        而且平台会把自己的话说清楚 ——
+    //        「The domain of redirect_uri is not consistent with the
+    //        Redirect URL Domain declared in console.」
+    //      ★ 把这句话原样带回去，
+    //        读者就知道该去改后台的哪一个框。
+    const sentUrl = authClient.buildAuthorizationUrl({ redirectUri });
+    const probeUrl = authClient.buildOpenPlatformAuthorizationUrl({
+      redirectUri,
+      authType: 'seller',
+    });
+
+    const ask = async (url) => {
       try {
-        const parsed = JSON.parse(body);
-        declared = parsed.declared_domain || parsed.domain || null;
-      } catch { /* the answer was not JSON */ }
-      return { ok: false, declaredDomain: declared, ourDomain };
-    } catch (error) {
-      // 问不出来不是拒绝 —— 别因为网络问题把人拦住。
-      return { ok: true, declaredDomain: null, ourDomain };
-    }
+        const response = await this.fetchImpl(url, { redirect: 'manual' });
+        // 平台一致时会跳到登录页（302）；不一致时留在原地答一句 JSON。
+        if (response.status >= 300 && response.status < 400) {
+          return { ok: true, declaredDomain: null, platformSaid: null };
+        }
+        let body = '';
+        try { body = await response.text(); } catch { /* the answer may be empty */ }
+        let declared = null;
+        let platformSaid = null;
+        try {
+          const parsed = JSON.parse(body);
+          declared = parsed.declared_domain || parsed.domain || null;
+          platformSaid = parsed.msg || parsed.message || parsed.error || null;
+        } catch { /* the answer was not JSON */ }
+        return { ok: false, declaredDomain: declared, platformSaid };
+      } catch (error) {
+        // 问不出来不是拒绝 —— 别因为网络问题把人拦住。
+        return { ok: true, declaredDomain: null, platformSaid: null };
+      }
+    };
+
+    const sent = await ask(sentUrl);
+    const probe = await ask(probeUrl);
+    const ok = sent.ok && probe.ok;
+    return {
+      ok,
+      declaredDomain: probe.declaredDomain || sent.declaredDomain,
+      ourDomain,
+      // ★ 平台原话 —— 读者照着这句话就知道去改哪一条。
+      platformSaid: probe.platformSaid || sent.platformSaid || null,
+    };
   }
 
   async beginAuthorization({ role, shopId }) {
