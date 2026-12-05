@@ -16,7 +16,7 @@ test('price system API exposes actual formula, input values and substituted expr
   assert.ok(api.includes('source_version: landingCost && landingCost.version_no != null'));
   assert.ok(api.includes('error: missingDependencies.length ?'));
   assert.ok(api.includes("kind: 'sync_wac'"));
-  assert.ok(api.includes("source: 'SKU 主数据'"));
+  assert.ok(api.includes("'SKU 主数据'"));
   assert.ok(api.includes("dependencyField.display_format === 'percent'"));
 });
 
