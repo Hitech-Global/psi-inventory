@@ -51,7 +51,7 @@ const AD_CHANNELS = Object.freeze([
     owner: 'ADS',
     source: '/api/v2/ads/get_all_cpc_ads_daily_performance（店铺级 CPC 广告每日合计）',
     confirmedAt: '2026-12-05',
-    detail: '店铺**整体**的广告数据有接口：花费、曝光、点击、订单、GMV、ROAS 按天一行，'
+    detail: '店铺整体的广告数据有接口：花费、曝光、点击、订单、GMV、ROAS 按天一行，'
       + '而且已经在同步（415 天 × 3 店）。',
     // ★ 口径要说清楚 ——
     //   平台**不按广告格式拆分**：活动的类型只有 PRODUCT_AD 与 GMS 两种，
@@ -68,8 +68,8 @@ const AD_CHANNELS = Object.freeze([
     owner: 'BRAND_PORTAL',
     source: '/api/v2/principal/get_shop_sales_performance_detail（品牌级销售表现）',
     confirmedAt: '2026-12-05',
-    detail: '品牌广告的**投放**数据（花费、曝光、点击）没有端点；'
-      + '品牌级**表现**（销售、联盟、直播、视频）在 Brand Portal 应用里。',
+    detail: '品牌广告的投放数据（花费、曝光、点击）没有端点；'
+      + '品牌级表现（销售、联盟、直播、视频）在 Brand Portal 应用里。',
     caveat: '注意：品牌广告本身只对白名单 Mall 卖家开放；即使授权，也拿不到投放数据，只有品牌表现。',
   },
   {
@@ -79,8 +79,8 @@ const AD_CHANNELS = Object.freeze([
     owner: 'ONLINE',
     source: '/api/v2/livestream/get_session_list、get_session_metric（直播场次与指标）',
     confirmedAt: '2026-12-05',
-    detail: '直播广告的**投放**数据没有端点；'
-      + '直播**表现**（场次、观看、互动）在 Livestream 应用里。',
+    detail: '直播广告的投放数据没有端点；'
+      + '直播表现（场次、观看、互动）在 Livestream 应用里。',
     caveat: '直播广告的花费与曝光仍然拿不到 —— 只能从卖家中心导出后导入。',
   },
 ]);

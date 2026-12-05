@@ -70,7 +70,7 @@
     };
     if (channel === 'brand') return {
       title: 'Brand Ads',
-      description: '品牌广告分析入口。品牌广告的**投放**数据平台没有端点；品牌级**表现**（销售、联盟、直播、视频）在 Brand Portal 应用里。',
+      description: '品牌广告分析入口。品牌广告的投放数据平台没有端点；品牌级表现（销售、联盟、直播、视频）在 Brand Portal 应用里。',
       cards: [
         ['花费', '—', '投放数据没有端点，只能卖家中心导出'],
         ['展示次数 / 点击数', '—', '不从 Product Card 推算'],
@@ -80,7 +80,7 @@
     };
     return {
       title: 'Live Ads',
-      description: '直播广告分析入口。与 Product Card、Shop+ Ads、Brand Ads 分开管理，避免把直播投流结果混入商品广告。直播**表现**在 Livestream 应用里（已授权）。',
+      description: '直播广告分析入口。与 Product Card、Shop+ Ads、Brand Ads 分开管理，避免把直播投流结果混入商品广告。直播表现数据在 Livestream 应用里（已授权）。',
       cards: [
         ['花费', '—', '投放数据没有端点，只能卖家中心导出'],
         ['直播观看', '—', '授权 Livestream 后可接直播表现'],
@@ -250,7 +250,7 @@
         </div>
         <div class="ad-channel-interface-note">
           口径：<code>${payload.sourceEndpoint || ''}</code>（${payload.sourceScope || 'SHOP_LEVEL_CPC_ADS'}）——
-          这是这家店**所有商品广告的合计**，平台不按广告格式拆分（活动的类型只有 PRODUCT_AD 与 GMS）。
+          这是这家店<strong>所有商品广告的合计</strong>，平台不按广告格式拆分（活动的类型只有 PRODUCT_AD 与 GMS）。
           Live Ads 与品牌广告作为独立格式没有端点。
           ${payload.dataAvailable ? '' : '<br>这个区间还没有数据 —— 可能是这一段还没同步。'}
         </div>
