@@ -20,37 +20,44 @@ const {
 
 const test = () => {
   // ── 一天的整体表现 ────────────────────────────────────────────
+  // ★ 平台现在的答法是**汇总对象**，不是列表 ——
+  //   2026-12-05 真令牌实测（生产印尼店，period_type=Day）：
   const overview = normalizeOverview({
     response: {
-      overview: [
-        {
-          date: '2026-10-05',
-          videos: 12,
-          views: 3400,
-          effective_views: 2800,
-          viewers: 900,
-          watch_duration: 42.5,
-          likes: 130,
-          shares: 21,
-          comments: 17,
-          new_followers: 45,
-          buyers: 22,
-          add_to_cart: 88,
-          orders: 19,
-          units_sold: 31,
-          sales: 4560000,
-        },
-      ],
+      key_metric: {
+        placed_sales: 4560000,
+        placed_orders: 19,
+        placed_item_sold: 31,
+        confirmed_sales: 811391,
+        confirmed_orders: 3,
+        confirmed_item_sold: 3,
+        atc: 88,
+        effective_views: 2800,
+      },
+      engagement: {
+        total_views: 3400,
+        total_likes: 130,
+        total_comments: 17,
+        total_shares: 21,
+        video_new_followers: 45,
+      },
+      conversion: {
+        placed_buyers: 22,
+        confirmed_buyers: 3,
+        placed_co_rate: 0.0331,
+        ctr: 0.01,
+        total_atc: 88,
+      },
+      fetched_date_range: '2026-10-05',
     },
   }, '2026-10-06');
 
   assert.strictEqual(overview.rows.length, 1);
   const day = overview.rows[0];
+  // 平台自己说了这段是哪一天 —— 用它的，不是我们请求的那一天。
   assert.strictEqual(day.eventDate, '2026-10-05');
-  assert.strictEqual(day.detail.videos, 12);
   assert.strictEqual(day.detail.views, 3400);
   assert.strictEqual(day.detail.effectiveViews, 2800);
-  assert.strictEqual(day.detail.viewers, 900);
   assert.strictEqual(day.detail.likes, 130);
   assert.strictEqual(day.detail.shares, 21);
   assert.strictEqual(day.detail.comments, 17);
@@ -58,7 +65,11 @@ const test = () => {
   assert.strictEqual(day.detail.buyers, 22);
   assert.strictEqual(day.detail.addToCart, 88);
   assert.strictEqual(day.detail.orders, 19);
+  assert.strictEqual(day.detail.unitsSold, 31);
   assert.strictEqual(day.detail.sales, 4560000);
+  // 平台没报的就是没有 —— 不能是 0。
+  assert.strictEqual(day.detail.viewers, null);
+  assert.strictEqual(day.detail.watchDurationSeconds, null);
 
   // ── 另一个平台的叫法 ──────────────────────────────────────────
   const other = normalizeOverview({
@@ -78,38 +89,50 @@ const test = () => {
   const sparse = normalizeOverview({
     response: { overview: [{ date: '2026-10-07', views: 5 }] },
   }, '2026-10-07');
+  // 列表的答法也留着 —— 平台的形状变过。
   assert.strictEqual(sparse.rows[0].detail.orders, null, '没报的字段应该是缺失，不是 0');
   assert.strictEqual(sparse.rows[0].detail.sales, null);
 
   // ── 每个视频一条 ──────────────────────────────────────────────
+  // ★ 平台给的视频编号是**字符串**（post_id）——
+  //   2026-12-05 真令牌实测：post_id="dcLWUUBoCgBtwadaAAAAAA=="
   const items = normalizeVideoItem({
     response: {
-      video_list: [
+      list: [
         {
-          video_id: 9001,
-          date: '2026-10-05',
-          title: '产品开箱',
-          status: 'PUBLISHED',
-          publish_time: 1790000000,
+          post_id: 'dcLWUUBoCgBtwadaAAAAAA==',
+          video_upload_id: 'id-11110124-6vii6-mw5jv9lf5dseff',
+          fetched_date_range: '2026-10-05',
+          caption: '产品开箱',
+          status: 300,
+          post_time: 1790000000,
           views: 1200,
-          viewers: 300,
           likes: 40,
-          add_to_cart: 25,
-          orders: 6,
-          sales: 1500000,
+          shares: 3,
+          comments: 2,
+          avg_views_duration: 6031,
+          placed_orders: 6,
+          confirmed_orders: 3,
+          placed_sales: 1500000,
+          confirmed_sales: 811391,
+          placed_item_sold: 6,
         },
-        { date: '2026-10-05', views: 10 },
+        { fetched_date_range: '2026-10-05', views: 10 },
       ],
     },
   }, '2026-10-05');
 
-  assert.strictEqual(items.items.length, 1, '没有 video_id 的行不算数');
-  assert.strictEqual(items.items[0].videoId, 9001);
+  assert.strictEqual(items.items.length, 1, '没有编号的行不算数');
+  assert.strictEqual(items.items[0].videoId, 'dcLWUUBoCgBtwadaAAAAAA==');
   assert.strictEqual(items.items[0].title, '产品开箱');
-  assert.strictEqual(items.items[0].status, 'PUBLISHED');
+  assert.strictEqual(items.items[0].status, '300');
   assert.strictEqual(items.items[0].detail.views, 1200);
-  assert.strictEqual(items.items[0].detail.addToCart, 25);
+  assert.strictEqual(items.items[0].detail.likes, 40);
+  assert.strictEqual(items.items[0].detail.shares, 3);
+  assert.strictEqual(items.items[0].detail.comments, 2);
+  assert.strictEqual(items.items[0].detail.watchDurationSeconds, 6031);
   assert.strictEqual(items.items[0].detail.orders, 6);
+  assert.strictEqual(items.items[0].detail.sales, 1500000);
 
   // ── 边角 ──────────────────────────────────────────────────────
   assert.strictEqual(rowDate({}, '2026-10-09'), '2026-10-09');

@@ -516,36 +516,46 @@ class ShopeeSyncService {
    * shop itself, so the request is made in that person's name: the token
    * is theirs and the request is signed with their number.
    */
-  async syncVideos({ userId, startDate, endDate, pageNo = 1, pageSize = 50 }) {
+  async syncVideos({ userId, startDate, endDate, pageNo = 1, pageSize = 20 }) {
     const person = Number(userId);
     if (!Number.isSafeInteger(person) || person <= 0) {
       throw new Error('A user number is required to read the videos');
     }
     const { client, accessToken } = await resolveRole(this.roleClients, 'VIDEO', person);
-    const overview = await fetchVideoOverview({ client, userId: person, accessToken, startDate, endDate });
-    await recordSnapshot({
-      repository: this.rawRepository,
-      appRole: 'VIDEO',
-      endpointKey: 'videoOverviewPerformance',
-      shopId: this.shopId,
-      eventDateFrom: startDate,
-      eventDateTo: endDate,
-      requestJson: { start_date: startDate, end_date: endDate },
-      responseJson: overview.payload,
-    });
-    if (this.videoRepository) {
+    // ★ 概览接口一次只给一天（period_type=Day），
+    //   而且 end_date 必须**早于当天** —— 平台的数据至少晚一天。
+    //   所以这里一天一天地问：endDate 不含（它就是「今天」那一头）。
+    const days = [];
+    for (let day = startDate; day < endDate && days.length < 93; day = addDaysIso(day, 1)) {
+      days.push(day);
+    }
+    let dayCount = 0;
+    for (const day of days) {
+      const overview = await fetchVideoOverview({ client, userId: person, accessToken, startDate: day, endDate: day });
+      await recordSnapshot({
+        repository: this.rawRepository,
+        appRole: 'VIDEO',
+        endpointKey: 'videoOverviewPerformance',
+        shopId: this.shopId,
+        eventDateFrom: day,
+        eventDateTo: day,
+        requestJson: { period_type: 'Day', end_date: day },
+        responseJson: overview.payload,
+      });
+      if (!this.videoRepository) continue;
       for (const row of overview.rows) {
         await this.videoRepository.upsertDaily({
           shopId: this.shopId,
           eventDate: row.eventDate,
           detail: { ...row.detail, raw: overview.raw },
         });
+        dayCount += 1;
       }
     }
     // The videos themselves, so that a reader can see which one is worth
     // making more of.
     const list = await fetchVideoList({
-      client, userId: person, accessToken, startDate, endDate, pageNo, pageSize,
+      client, userId: person, accessToken, startDate, endDate: days.length ? days[days.length - 1] : endDate, pageNo, pageSize,
     });
     await recordSnapshot({
       repository: this.rawRepository,
@@ -554,7 +564,14 @@ class ShopeeSyncService {
       shopId: this.shopId,
       eventDateFrom: startDate,
       eventDateTo: endDate,
-      requestJson: { start_date: startDate, end_date: endDate, page_no: pageNo, page_size: pageSize },
+      requestJson: {
+        period_type: 'Last30d',
+        end_date: days.length ? days[days.length - 1] : endDate,
+        page_no: pageNo,
+        page_size: Math.min(Number(pageSize) || 20, 20),
+        order_by: 'Views',
+        sort: 'desc',
+      },
       responseJson: list.payload,
     });
     if (this.videoRepository) {
@@ -570,7 +587,7 @@ class ShopeeSyncService {
         });
       }
     }
-    return { dayCount: overview.rows.length, videoCount: list.items.length };
+    return { dayCount, videoCount: list.items.length };
   }
 
   /**

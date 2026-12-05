@@ -55,35 +55,46 @@ function pick(row, names) {
  * accepted for each figure — the platform has spelled them differently
  * in different places.
  */
+// ★ 字段名照平台给的写（2026-12-05 真令牌实测）：
+//   key_metric: placed_sales / placed_orders / placed_item_sold /
+//                confirmed_sales / confirmed_orders / confirmed_item_sold /
+//                atc / effective_views
+//   engagement: total_views / total_likes / total_comments / total_shares /
+//                video_new_followers
+//   conversion: placed_buyers / confirmed_buyers / placed_co_rate / ctr /
+//                total_atc
+//   每条视频：views / likes / shares / comments / avg_views_duration /
+//            placed_orders / confirmed_orders / placed_sales / confirmed_sales /
+//            placed_item_sold / confirmed_item_sold
 const OVERVIEW_FIELDS = Object.freeze({
   videos: ['videos', 'video_count', 'total_videos', 'total_video'],
-  views: ['views', 'total_views', 'view_count'],
+  views: ['total_views', 'views', 'view_count'],
   effectiveViews: ['effective_views', 'effective_view', 'total_effective_views'],
   viewers: ['viewers', 'total_viewers', 'total_viewer', 'unique_viewers'],
   watchDurationSeconds: ['watch_duration', 'avg_watch_duration', 'average_watch_duration', 'total_watch_duration'],
-  likes: ['likes', 'total_likes', 'like_count'],
-  shares: ['shares', 'total_shares', 'share_count'],
-  comments: ['comments', 'total_comments', 'comment_count'],
-  newFollowers: ['new_followers', 'total_new_followers', 'new_follower_count'],
-  buyers: ['buyers', 'total_buyers', 'unique_buyers'],
-  addToCart: ['add_to_cart', 'total_atc', 'atc', 'add_to_cart_count', 'total_add_to_cart'],
-  orders: ['orders', 'total_orders', 'total_order'],
-  unitsSold: ['units_sold', 'total_units_sold'],
-  sales: ['sales', 'total_sales', 'gmv', 'revenue'],
+  likes: ['total_likes', 'likes', 'like_count'],
+  shares: ['total_shares', 'shares', 'share_count'],
+  comments: ['total_comments', 'comments', 'comment_count'],
+  newFollowers: ['video_new_followers', 'new_followers', 'total_new_followers', 'new_follower_count'],
+  buyers: ['placed_buyers', 'confirmed_buyers', 'buyers', 'total_buyers', 'unique_buyers'],
+  addToCart: ['atc', 'total_atc', 'add_to_cart', 'total_add_to_cart'],
+  orders: ['placed_orders', 'orders', 'total_orders', 'total_order'],
+  unitsSold: ['placed_item_sold', 'confirmed_item_sold', 'units_sold', 'total_units_sold'],
+  sales: ['placed_sales', 'confirmed_sales', 'sales', 'total_sales', 'gmv', 'revenue'],
 });
 
 const ITEM_FIELDS = Object.freeze({
   views: ['views', 'total_views', 'view_count'],
   effectiveViews: ['effective_views', 'effective_view', 'total_effective_views'],
-  viewers: ['viewers', 'total_viewers', 'total_viewer', 'unique_viewers'],
-  watchDurationSeconds: ['watch_duration', 'avg_watch_duration', 'average_watch_duration'],
+  viewers: ['viewers', 'total_viewer', 'unique_viewers'],
+  watchDurationSeconds: ['watch_duration', 'avg_views_duration', 'avg_watch_duration', 'average_watch_duration'],
   likes: ['likes', 'total_likes', 'like_count'],
   shares: ['shares', 'total_shares', 'share_count'],
   comments: ['comments', 'total_comments', 'comment_count'],
-  buyers: ['buyers', 'total_buyers', 'unique_buyers'],
-  addToCart: ['add_to_cart', 'total_atc', 'atc', 'add_to_cart_count'],
-  orders: ['orders', 'total_orders', 'total_order'],
-  sales: ['sales', 'total_sales', 'gmv', 'revenue'],
+  buyers: ['buyers', 'placed_buyers', 'confirmed_buyers', 'total_buyers', 'unique_buyers'],
+  addToCart: ['add_to_cart', 'atc', 'total_atc', 'add_to_cart_count'],
+  orders: ['placed_orders', 'orders', 'total_orders', 'total_order'],
+  sales: ['placed_sales', 'confirmed_sales', 'sales', 'total_sales', 'gmv', 'revenue'],
 });
 
 function pickFields(row, spec) {
@@ -121,9 +132,42 @@ function extractRows(response, keys) {
 
 /**
  * A day of the shop's videos, in the shape the repository keeps.
+ *
+ * ★ 概览接口给的是**一个汇总对象**，不是列表 ——
+ *   2026-12-05 用真令牌实测（生产印尼店，period_type=Day）：
+ *   {
+ *     key_metric: { placed_sales, placed_orders, confirmed_sales, confirmed_orders,
+ *                   placed_item_sold, confirmed_item_sold, atc, effective_views },
+ *     engagement: { total_views, total_likes, total_comments, total_shares,
+ *                   video_new_followers },
+ *     conversion: { placed_buyers, confirmed_buyers, placed_co_rate, ctr, ... },
+ *     fetched_date_range: "2026-12-04"
+ *   }
+ *   ★ 所以要把三块**摊平**成一行，再取字段 ——
+ *     以前去找列表，找不到，于是这一组永远是空的。
  */
 function normalizeOverview(payload, fallbackDate) {
   const response = unwrap(payload);
+  // 平台现在的答法是汇总对象 —— 按它摊平。
+  const isAggregate = Boolean(response
+    && (response.key_metric || response.engagement || response.conversion));
+  if (isAggregate) {
+    const merged = {
+      ...(response.key_metric || {}),
+      ...(response.engagement || {}),
+      ...(response.conversion || {}),
+    };
+    // 平台自己说了这段数据是哪一天 —— 用它，而不是我们请求的那一天。
+    const fetched = response.fetched_date_range;
+    const eventDate = typeof fetched === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(fetched)
+      ? fetched
+      : fallbackDate;
+    return {
+      rows: [{ eventDate, detail: pickFields(merged, OVERVIEW_FIELDS) }],
+      raw: response,
+    };
+  }
+  // 列表的答法也留着 —— 平台的形状变过。
   const rows = extractRows(response, ['overview', 'overview_performance', 'metric_list', 'list', 'data']);
   const out = [];
   for (const row of rows) {
@@ -136,6 +180,12 @@ function normalizeOverview(payload, fallbackDate) {
 
 /**
  * One video, in the shape the repository keeps.
+ *
+ * ★ 视频的编号在平台那边是**字符串** ——
+ *   post_id 是 "dcLWUUBoCgBtwadaAAAAAA==" 那样，
+ *   video_upload_id 是 "id-11110124-..." 那样。
+ *   平台从来没给过数字编号，所以以前用 numberOrNull 取它，
+ *   取到的永远是 null —— 每一条视频都被丢掉了。
  */
 function normalizeVideoItem(payload, fallbackDate) {
   const response = unwrap(payload);
@@ -143,13 +193,13 @@ function normalizeVideoItem(payload, fallbackDate) {
   const out = [];
   for (const row of rows) {
     if (!row || typeof row !== 'object') continue;
-    const videoId = numberOrNull(pick(row, ['video_id', 'videoId', 'item_id']));
+    const videoId = pick(row, ['post_id', 'video_upload_id', 'video_id', 'videoId']);
     if (!videoId) continue;
-    const title = pick(row, ['title', 'video_title', 'name']);
+    const title = pick(row, ['caption', 'title', 'video_title', 'name']);
     const status = pick(row, ['status', 'video_status']);
-    const publishedAt = pick(row, ['publish_time', 'published_at', 'create_time']);
+    const publishedAt = pick(row, ['post_time', 'publish_time', 'published_at', 'create_time']);
     out.push({
-      videoId,
+      videoId: String(videoId),
       eventDate: rowDate(row, fallbackDate),
       title: title === null ? null : String(title),
       status: status === null ? null : String(status),
@@ -163,8 +213,11 @@ function normalizeVideoItem(payload, fallbackDate) {
 /**
  * The videos of a shop over a stretch of days.
  *
- * The endpoint takes the two dates and answers with the shop's own
- * figures for that stretch.
+ * ★ 官方参数（2026-12-05 真令牌实测确认）：
+ *   period_type 必填，取值 Day | Week | Month | Last7d | Last15d | Last30d；
+ *   end_date 必填，"YYYY-MM-DD"，**必须早于当天**（平台数据至少晚一天）；
+ *   Week 要求 end_date 是周日，Month 要求是月末。
+ * ★ 之前这里只传 start_date / end_date，平台答「periodType is Illegal」。
  */
 async function fetchVideoOverview({ client, userId, accessToken, startDate, endDate }) {
   const endpoint = ENDPOINTS.videoOverviewPerformance;
@@ -173,22 +226,39 @@ async function fetchVideoOverview({ client, userId, accessToken, startDate, endD
     userId,
     accessToken,
     method: endpoint.method,
-    query: { start_date: startDate, end_date: endDate },
+    query: { period_type: 'Day', end_date: endDate },
   });
   return { ...normalizeOverview(payload, endDate), payload };
 }
 
 /**
  * The videos themselves, and what each of them did.
+ *
+ * ★ 官方参数（2026-12-05 真令牌实测确认）：
+ *   page_no / page_size（**上限 20**）/ period_type / end_date /
+ *   order_by（Views | Likes | Comments | AvgViewsDuration）/
+ *   sort（asc | desc）—— 后三个也是必填。
+ * ★ 之前这里传的是 start_date / end_date / page_size=50，
+ *   平台答「periodType is Illegal」，而且 50 也超过了上限 20。
  */
-async function fetchVideoList({ client, userId, accessToken, startDate, endDate, pageNo = 1, pageSize = 50 }) {
+async function fetchVideoList({
+  client, userId, accessToken, startDate, endDate, pageNo = 1, pageSize = 20, periodType = 'Last30d',
+}) {
   const endpoint = ENDPOINTS.videoPerformanceList;
   const payload = await client.userRequest({
     path: endpoint.path,
     userId,
     accessToken,
     method: endpoint.method,
-    query: { start_date: startDate, end_date: endDate, page_no: pageNo, page_size: pageSize },
+    query: {
+      page_no: pageNo,
+      // 平台的上限是 20 —— 给多了它不答错，只是给回 20 条。
+      page_size: Math.min(Number(pageSize) || 20, 20),
+      period_type: periodType,
+      end_date: endDate,
+      order_by: 'Views',
+      sort: 'desc',
+    },
   });
   return { ...normalizeVideoItem(payload, endDate), payload };
 }

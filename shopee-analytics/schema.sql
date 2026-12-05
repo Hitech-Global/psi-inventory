@@ -38,7 +38,12 @@ CREATE TABLE IF NOT EXISTS shopee_video_daily (
 -- 每个视频一条：它有多好看，以及它带来了多少生意。
 CREATE TABLE IF NOT EXISTS shopee_video_item (
   shop_id BIGINT NOT NULL,
-  video_id BIGINT NOT NULL,
+  -- ★ 平台给的视频编号是**字符串** ——
+  --   post_id 是 "dcLWUUBoCgBtwadaAAAAAA==" 那样，
+  --   video_upload_id 是 "id-11110124-..." 那样，
+  --   平台从来没给过数字编号。原来的 BIGINT 装不下它，
+  --   所以这一列一直是空的。
+  video_id TEXT NOT NULL,
   event_date DATE NOT NULL,
   title TEXT,
   status TEXT,
@@ -243,6 +248,23 @@ BEGIN
       ADD COLUMN IF NOT EXISTS video_user_id BIGINT;
     ALTER TABLE shopee_shop_profiles
       ADD COLUMN IF NOT EXISTS livestream_user_id BIGINT;
+  END IF;
+END $$;
+
+
+-- 视频的编号在平台那边是字符串（post_id / video_upload_id），
+-- 原来这一列是 BIGINT ——
+-- 平台从来没给过数字编号，所以这一列一直存不进东西。
+-- 改成 TEXT；已经建好的库也要改，否则新代码写不进去。
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+     WHERE table_schema = 'public' AND table_name = 'shopee_video_item'
+       AND data_type = 'bigint' AND column_name = 'video_id'
+  ) THEN
+    ALTER TABLE shopee_video_item
+      ALTER COLUMN video_id TYPE TEXT USING video_id::TEXT;
   END IF;
 END $$;
 
