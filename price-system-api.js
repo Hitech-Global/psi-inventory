@@ -1829,7 +1829,9 @@ function registerPriceSystemRoutes(app, deps) {
                 value: rawValue,
                 is_percent: percentSet.has(dep),
                 display_value: rawValue == null ? null : (percentSet.has(dep) ? rawValue : rawValue),
-                unit: dependencyField && dependencyField.unit || (percentSet.has(dep) ? '%' : (dep === 'exchange_rate' ? '' : scheme.currency || '')),
+                unit: dependencyField
+                  ? (dependencyField.unit || (dependencyField.field_type === 'amount' || dependencyField.display_format === 'amount' ? scheme.currency || '' : ''))
+                  : (dep === 'purchase_price_rmb' ? 'RMB' : dep === 'purchase_price_usd' ? 'USD' : ['standard_purchase_price','landing_cost','projected_wac','srp'].includes(dep) ? scheme.currency || '' : (dep === 'stock_qty' || dep === 'inventory_qty' ? 'pcs' : '')),
                 nested: calculationDetails[dep] || null
               };
             });
@@ -1852,7 +1854,7 @@ function registerPriceSystemRoutes(app, deps) {
               substituted_formula: substitutedFormula,
               inputs,
               result: resolved[key],
-              currency: field.unit || scheme.currency || '',
+              currency: field.unit || (field.display_format === 'amount' || (field.display_format !== 'number' && field.display_format !== 'percent' && field.field_type === 'formula') ? scheme.currency || '' : ''),
               exchange_rate: formulaExchangeRates[key] || null
             };
           }
