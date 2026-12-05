@@ -28,6 +28,9 @@ const indexHtml = fs.readFileSync(path.join(webDir, 'index.html'), 'utf8');
 const stylesCss = fs.readFileSync(path.join(webDir, 'styles.css'), 'utf8');
 const connectionsHtml = fs.readFileSync(path.join(webDir, 'connections.html'), 'utf8');
 const connectionsUi = fs.readFileSync(path.join(webDir, 'platform-connections-ui-v1.js'), 'utf8');
+// ★ 认证中间件在后端 ——
+//   前端那个 auth-ui-v1.js 是登录页的界面，不是关卡。
+const feishuAuth = fs.readFileSync(path.join(ROOT, 'src', 'feishu-auth.js'), 'utf8');
 
 /**
  * 取某个路由的完整实现块。
@@ -290,6 +293,49 @@ assert.match(
   router,
   /for \(const name of \['code', 'auth_code'\]\)/,
   'and it must accept both names',
+);
+
+// ---- 没登录的时候，读者看到的是登录页，不是 JSON ----
+// ★ 授权的起点是**浏览器的一次导航** ——
+//   页面上就是一个普通链接。
+// ★ 而登录过期的时候，读者会看到一屏代码，
+//   而他刚才点的明明是「连接」。
+assert.match(
+  feishuAuth,
+  /const OAUTH_START_PATHS = new Set\(\[[\s\S]{0,400}'\/app\/oauth\/start'/,
+  'the authorization entry points must be listed',
+);
+assert.match(
+  feishuAuth,
+  /'\/shop\/oauth\/start'/,
+  'and so must the video and livestream one',
+);
+assert.match(
+  feishuAuth,
+  /'\/erp\/oauth\/start'/,
+  'and the erp one',
+);
+assert.match(
+  feishuAuth,
+  /OAUTH_START_PATHS\.has\(req\.path\) && wantsHtml\(req\)/,
+  'and only those may answer a redirect instead of JSON',
+);
+assert.match(
+  feishuAuth,
+  /res\.redirect\(302, `\/login\?return=/,
+  'the reader must be sent to the sign-in page',
+);
+// ★ 回调**不在**这一份里 ——
+//   回调是平台送回来的，那时读者手上可能没有会话。
+assert.match(
+  feishuAuth,
+  /const PUBLIC_API_PATHS = new Set\(\[[\s\S]{0,600}'\/shop\/oauth\/callback'/,
+  'the callback must stay public',
+);
+assert.doesNotMatch(
+  feishuAuth,
+  /const OAUTH_START_PATHS = new Set\(\[[\s\S]{0,600}'\/shop\/oauth\/callback'/,
+  'the callback must not be in the start list',
 );
 
 // ---- 回调提示函数存在且被调用 ----

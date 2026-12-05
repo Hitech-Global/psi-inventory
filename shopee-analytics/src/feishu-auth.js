@@ -418,6 +418,29 @@ const PUBLIC_API_PATHS = new Set([
   '/oauth/shopee/callback',
 ]);
 
+/**
+ * 授权的**起点** —— 读者在系统里点「连接」直接进来的那些地址。
+ *
+ * ★ 它们跟别的接口不一样：
+ *   别的接口是页面里的脚本在问，
+ *   而这几个是**浏览器的一次导航** ——
+ *   页面上就是一个普通的链接。
+ * ★ 所以没登录的时候要跳登录页，
+ *   而不是答一段 JSON ——
+ *   读者看见的是一屏代码，
+ *   而他刚才点的明明是「连接」。
+ * ★ 回调不在这一份里 ——
+ *   回调是平台送回来的，那时读者手上可能没有会话，
+ *   那一段是 public 的。
+ */
+const OAUTH_START_PATHS = new Set([
+  '/app/oauth/start',
+  '/shop/oauth/start',
+  '/erp/oauth/start',
+  '/brand-portal/oauth/start',
+  '/tiktok/oauth/start',
+]);
+
 function createAuthContext(session, config) {
   if (session) {
     return { enabled: true, role: session.user.role, shopIds: session.user.shopIds, user: session.user };
@@ -442,6 +465,21 @@ function createFeishuAuth({ pool, env = process.env, reviewerAuth = null } = {})
     return session;
   };
 
+  /**
+   * 这个请求是浏览器直接进来的，还是脚本发起来的。
+   *
+   * ★ 浏览器点链接会带 `Accept: text/html`，
+   *   脚本发的请求不会 ——
+   * ★ 于是同一件事（没登录）就能有两种答法：
+   *   给人看的跳登录页，给程序看的答 JSON。
+   */
+  function wantsHtml(req) {
+    const accept = String((req && req.headers && req.headers.accept) || '');
+    if (!accept) return false;
+    if (accept.includes('application/json')) return false;
+    return accept.includes('text/html');
+  }
+
   const requireApiSession = async (req, res, next) => {
     try {
       if (req.path === '/health') { next(); return; }
@@ -452,7 +490,20 @@ function createFeishuAuth({ pool, env = process.env, reviewerAuth = null } = {})
       if (PUBLIC_API_PATHS.has(req.path)) { next(); return; }
       const session = await resolveRequestSession(req);
       if (!config.enabled && !(reviewerAuth && reviewerAuth.config && reviewerAuth.config.enabled)) { req.auth = createAuthContext(null, config); next(); return; }
-      if (!session) { res.status(401).json({ error: 'AUTH_REQUIRED', message: '请登录后继续。' }); return; }
+      if (!session) {
+        // ★ 浏览器直接进来要跳登录页，不要答一坨 JSON ——
+        //   读者是从系统里点「连接」过来的，
+        //   他看到的应该是「请登录」，而不是一屏代码。
+        // ★ 脚本发起的请求仍然要 JSON ——
+        //   那是给程序看的，它拿到 401 自己会处理。
+        if (OAUTH_START_PATHS.has(req.path) && wantsHtml(req)) {
+          const back = encodeURIComponent(req.originalUrl || '/');
+          res.redirect(302, `/login?return=${back}`);
+          return;
+        }
+        res.status(401).json({ error: 'AUTH_REQUIRED', message: '请登录后继续。' });
+        return;
+      }
       req.auth = createAuthContext(session, config);
       next();
     } catch (error) { next(error); }
