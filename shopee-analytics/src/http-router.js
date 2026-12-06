@@ -31,7 +31,9 @@ const {
   endpointForCapability,
   applicationDataAvailability,
   ROLE_LABELS,
+  applicationForCategory,
 } = require('./backend-applications');
+const { allCategoryScopes } = require('./application-category-scope');
 const express = require('express');
 const { analyzeCampaignWindow } = require('./analysis-service');
 const { buildShopeeSeaEventCalendar, toEventDateSet } = require('./event-calendar');
@@ -2556,6 +2558,33 @@ function createShopeeAnalyticsRouter({
               cannotGet: limitsForApplication(application),
             }]),
         ),
+        // ★★ 官方的**全部 12 个** App Category 边界 ——
+        //   包括我们后台**没有**对应应用的那 4 个
+        //   （Product Management、Accounting And Finance、
+        //     Consignment Service System、Seller Logistics）。
+        // ★ 为什么连没接入的也要下发 ——
+        //   读者在自己的后台里能看见这 12 个类别，
+        //   而页面上以前只列了我们有的那 8 个 →
+        //   他在后台看到「Accounting And Finance」，
+        //   到页面上却查不到它是什么、能不能拿。
+        //   → 现在 12 个都在，标明哪些是我们已接入的。
+        // ★ 「我们用它取」这一列要照实说 ——
+        //   没接入的类别写「本系统未接入」，
+        //   别让读者以为系统漏了同步。
+        applicationCategoryScopes: allCategoryScopes().map(scope => {
+          const application = applicationForCategory(scope.category);
+          return {
+            ...scope,
+            // 我们后台有哪个应用属于这个类别
+            application: application || null,
+            backendName: application ? backendNameForRole(application) : null,
+            // 本系统在这个类别上接了哪几项能力
+            usedCapabilities: application
+              ? capabilities.filter(item => item.application === application).map(item => item.name)
+              : [],
+            integrated: Boolean(application),
+          };
+        }),
         returns: recentReturns,
         events,
         // 库里实际有哪几种事件 —— 清单上写的那几种之外，还有的也报出来。

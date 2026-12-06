@@ -84,8 +84,15 @@ assert(
   !capabilities.limitsForApplication('MARKETING').includes('AMS 联盟佣金达人数据'),
   'the affiliate application must not be said to lack the affiliate figures — it is the only one that has them',
 );
+// ★ 措辞照官方对照表 —— 官方写的是「店铺 BI 自然流量」，
+//   以前这里断言的是「店铺自然流量」，
+//   那是我们自己写的简称。限制表现在直接由官方表派生
+//   （src/backend-applications.js 里的 APPLICATION_LIMITS
+//    是从 application-category-scope.js 算出来的，不再手抄），
+//   所以断言也跟着照官方写 ——
+//   断言的**用意**没变：联盟类拿不到店铺自己的自然流量。
 assert(
-  capabilities.limitsForApplication('MARKETING').includes('店铺自然流量'),
+  capabilities.limitsForApplication('MARKETING').includes('店铺 BI 自然流量'),
   'the affiliate application still cannot get the shop’s own traffic',
 );
 assert(

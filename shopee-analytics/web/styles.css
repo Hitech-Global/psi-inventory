@@ -1619,6 +1619,14 @@ tbody td{font-weight:400}
   padding:5px 9px;border-bottom:1px solid var(--line-soft);
   color:var(--ink-2);vertical-align:top;
 }
+/* ★ 官方对照表里，我们后台**没有**对应应用的类别 ——
+   它照样要列出来（读者在后台看得见这 12 个类别），
+   但要让读者一眼看出「这个我们没接」，
+   而不是以为系统漏了同步。 */
+.apps-cat-table tr.is-not-integrated td{color:var(--ink-3)}
+.apps-cat-table tr.is-not-integrated td.apps-app{color:var(--ink-2)}
+.apps-cat-table .apps-app small{display:block;font-size:10px;color:var(--ink-3);margin-top:2px;line-height:1.5}
+.apps-cat-table .apps-app-warn{color:#a35b00}
 .apps-cat-table tbody tr:last-child td{border-bottom:0}
 .apps-cat-name{color:var(--ink);font-weight:600;white-space:nowrap}
 .apps-cat-name small{display:block;font-weight:400;font-size:10px;color:var(--ink-3)}

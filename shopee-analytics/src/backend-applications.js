@@ -1,6 +1,7 @@
 'use strict';
 
 const { ENDPOINTS } = require('./catalog');
+const { categoryScope } = require('./application-category-scope');
 
 /**
  * 后台的应用与系统的角色，怎么对得上。
@@ -140,6 +141,27 @@ function appCategoryForRole(role) {
 }
 
 /**
+ * 某个官方类别，我们后台有哪个应用属于它。
+ *
+ * ★ 为什么要反查 ——
+ *   官方的 App Category 有 12 个，我们后台只有 8 个应用。
+ *   页面要把 12 个类别全列出来（读者在后台看得见这 12 个），
+ *   就得知道其中哪些对应我们真实有的应用 ——
+ *   对得上的写上应用名，对不上的写「本系统未接入」，
+ *   而不是让读者以为系统漏了同步。
+ * ★ 注意 ROLE_TO_BACKEND 里 MARKETING 与 STORE_OPS_BRAIN 一对一，
+ *   所以反查是确定的，不会有歧义。
+ */
+function applicationForCategory(category) {
+  const key = String(category || '').trim();
+  if (!key) return null;
+  for (const [role, backend] of Object.entries(ROLE_TO_BACKEND)) {
+    if (BACKEND_APPLICATIONS[backend].appCategory === key) return role;
+  }
+  return null;
+}
+
+/**
  * 界面上该显示的名字 —— 照后台的写法。
  */
 function displayNameForRole(role) {
@@ -183,22 +205,36 @@ const ROLE_CAPABILITIES = Object.freeze({
 /**
  * 这个类别拿不到什么 —— 照后台的能力划分写下来，
  * 是为了有人问起时有个凭据，而不是让人再去后台试一遍。
+ *
+ * ★★ 这一段以前是**手抄**的，而且抄漏了 ——
+ *   2026-12-06 拿到官方对照表之后逐条核对，发现三处不对：
+ *
+ *   1) ORDER_ANALYSIS 这里是**空数组** ——
+ *      官方明写「❌ 不能获取：商品批量刊登、流量、广告、联盟数据」，
+ *      而系统一个字都没写 → 读者以为它什么都能拿。
+ *   2) MARKETING（=后台那个 Affiliate 类）这里写的是
+ *      「付费广告明细、店铺自然流量、直播单独绩效」，
+ *      官方是「店铺 BI 自然流量、付费广告、普通订单大盘」——
+ *      「**普通订单大盘**」整条漏了，
+ *      而「直播单独绩效」官方根本没列（不是不能，是官方表没提）。
+ *   3) 官方的 12 个类别里，有 4 个
+ *      （Product Management、Accounting And Finance、
+ *        Consignment Service System、Seller Logistics）
+ *      系统压根没登记 —— 读者在后台看到它们，页面上查不到。
+ *
+ * ★★ 所以这里不再手抄 ——
+ *   改成**由官方边界表派生**：官方对照表是唯一出处，
+ *   （src/application-category-scope.js），
+ *   手抄的那份必然又会跟它对不上。
+ *   → 而派生的写法保证了「改了官方表，这里自动跟着改」。
  */
-const APPLICATION_LIMITS = Object.freeze({
-  ERP: ['Business Insights 流量', '广告数据', 'AMS 联盟', '直播专属绩效'],
-  // ★ 联盟类拿不到店铺自然流量。
-  //
-  // ★★ 这里以前写着「AMS 联盟佣金达人数据」—— 那是**正好反了**：
-  //   AMS 就是联盟类应用的专属能力，只有它能给。
-  //   而下面 STORE_OPS_BRAIN（后台那个 Marketing 类）拿不到 AMS，
-  //   那一条是对的 —— 别把两条一起改了。
-  MARKETING: ['付费广告明细', '店铺自然流量', '直播单独绩效'],
-  STORE_OPS_BRAIN: ['付费广告明细', 'AMS 联盟佣金达人数据', '直播单独绩效'],
-  ADS: ['自然流量 BI 大盘', '联盟达人数据', '普通订单库存'],
-  ONLINE: ['店铺自然流量', 'CPC 广告', 'AMS 联盟佣金'],
-  VIDEO: ['广告', '联盟', '订单', '店铺流量大盘'],
-  BRAND_PORTAL: ['普通卖家订单广告流量数据'],
-});
+const APPLICATION_LIMITS = Object.freeze(
+  Object.entries(ROLE_TO_BACKEND).reduce((map, [role, backend]) => {
+    const scope = categoryScope(BACKEND_APPLICATIONS[backend].appCategory);
+    map[role] = scope ? scope.cannotGet.slice() : [];
+    return map;
+  }, {}),
+);
 
 /**
  * 系统角色在界面上的中文名。
@@ -584,4 +620,5 @@ module.exports = {
   displayNameForRole,
   limitsForRole,
   roleForCapability,
+  applicationForCategory,
 };

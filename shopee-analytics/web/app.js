@@ -1094,25 +1094,64 @@ function renderErpCapability(data) {
   //   ERP System 类就是拿不到 Business Insights 流量，
   //   Marketing 类就是拿不到 AMS 联盟佣金。
   //   不写出来，读者只看到横杠，会以为是自己哪里没配好。
+  //
+  // ★★ 现在列的是官方对照表上的**全部 12 个**类别 ——
+  //   以前只列我们后台有的那 8 个，
+  //   读者在后台看到「Accounting And Finance」，
+  //   到页面上却查不到它是什么、能不能拿。
+  // ★★ 而「能拿什么」这一列是**新增**的 ——
+  //   以前只写「不能拿什么」，读者就只知道边界在哪，
+  //   不知道授权这个类别能得到什么。
   const limitsHost = document.querySelector('#erpApplicationLimits');
   if (limitsHost) {
-    const limits = data.applicationLimits || {};
-    const entries = Object.entries(limits);
-    limitsHost.innerHTML = entries.length
-      ? `<table class="apps-table">
+    const scopes = data.applicationCategoryScopes || [];
+    // 官方对照表没下发时，退回旧的 applicationLimits ——
+    // 那一份只有 8 个角色、只有「不能拿什么」，
+    // 但形状对得上，页面不至于空着。
+    const rows = scopes.length
+      ? scopes.map(scope => ({
+        category: scope.category,
+        purpose: scope.purpose,
+        canGet: scope.canGet || [],
+        cannotGet: scope.cannotGet || [],
+        integrated: scope.integrated !== false,
+        used: scope.usedCapabilities || [],
+        backendName: scope.backendName,
+      }))
+      : Object.entries(data.applicationLimits || {}).map(([application, info]) => ({
+        category: info.category || application,
+        purpose: '',
+        canGet: [],
+        cannotGet: info.cannotGet || [],
+        integrated: true,
+        used: capabilities.filter(item => item.application === application).map(item => item.name),
+        backendName: info.backendName,
+      }));
+
+    limitsHost.innerHTML = rows.length
+      ? `<table class="apps-table apps-cat-table">
           <thead><tr>
             <th scope="col">应用类别</th>
-            <th scope="col">本系统用它取</th>
+            <th scope="col">核心用途</th>
+            <th scope="col">这个类别能拿到</th>
             <th scope="col">这个类别拿不到</th>
+            <th scope="col">本系统用它取</th>
           </tr></thead>
-          <tbody>${entries.map(([application, info]) => {
-            const label = APPLICATION_CATEGORY_LABELS[application] || info.category || application;
-            const used = capabilities.filter(item => item.application === application).map(item => item.name);
-            return `<tr>
+          <tbody>${rows.map(row => {
+            // ★ 官方类别的名字就是英文的（ERP System、Marketing）——
+            //   而 APPLICATION_CATEGORY_LABELS 是按**系统角色**建的键
+            //   （ERP、STORE_OPS_BRAIN），两套键对不上，
+            //   拿它去查官方类别名会全部落空。
+            //   → 这里直接用官方类别名，一个字都不改 ——
+            //     读者在自己的后台里看到的就是它。
+            const label = row.category;
+            return `<tr${row.integrated ? '' : ' class="is-not-integrated"'}>
               <td class="apps-app">${escapeHtml(label)}
-                <small>${escapeHtml(application)}</small></td>
-              <td class="apps-note">${escapeHtml(used.join('、') || '—')}</td>
-              <td class="apps-note">${escapeHtml((info.cannotGet || []).join('、') || '—')}</td>
+                ${row.backendName ? `<small>后台应用：${escapeHtml(row.backendName)}</small>` : '<small class="apps-app-warn">本系统未接入这个类别</small>'}</td>
+              <td class="apps-note">${escapeHtml(row.purpose || '—')}</td>
+              <td class="apps-note">${escapeHtml(row.canGet.join('、') || '—')}</td>
+              <td class="apps-note">${escapeHtml(row.cannotGet.join('、') || '—')}</td>
+              <td class="apps-note">${escapeHtml(row.used.join('、') || '—')}</td>
             </tr>`;
           }).join('')}</tbody>
         </table>`
