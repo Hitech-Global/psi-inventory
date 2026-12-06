@@ -1429,8 +1429,15 @@ tbody td{font-weight:400}
    时区、API 店铺重写一遍 —— 八份一模一样的字，
    把表格撑到 880px 的窗口装不下，读者只好横着拖。
    → 店铺那一套收进一个合并单元格，表格窄了一半。 */
+/* ★ 这一段在 .connect-grid（display:grid）里 ——
+   grid 的子项默认 min-width:auto，
+   于是表格的最小宽度（1049px）把整个网格撑宽，
+   面板装不下，筛选按钮那行被推到看不见的地方。
+   → 允许它缩，表格就在自己的容器里横着滚。 */
+#platformShopeeApps{min-width:0}
+.apps-table-wrap{min-width:0}
 .apps-table td.apps-shop-cell{
-  width:214px;min-width:214px;vertical-align:top;
+  width:200px;min-width:200px;vertical-align:top;
   border-right:1px solid #ececef;background:#fcfcfd;
 }
 .apps-table tbody tr.apps-conn-row:hover td.apps-shop-cell{background:#f6f7f9}
@@ -1438,10 +1445,12 @@ tbody td{font-weight:400}
 .apps-shop-count{display:block;margin-top:2px;font-size:11px;color:#667085;font-weight:500}
 .apps-shop-meta{display:block;margin-top:7px;font-size:10.5px;color:#98a2b3;line-height:1.85}
 .apps-shop-meta > span{white-space:nowrap;margin-right:9px}
-.apps-table td.apps-app{width:auto;min-width:172px}
-.apps-table td.apps-note{width:auto;min-width:196px}
+.apps-table td.apps-app{width:auto;min-width:166px}
+.apps-table td.apps-note{width:auto;min-width:186px}
 .apps-table td.apps-state{width:92px}
 .apps-table td.apps-action{width:78px}
+/* 五列合计 722px，加上内边距刚好装进 880 的窗口 —— 不用横着拖。 */
+.apps-table tbody td{padding:9px 10px}
 /* 「授权了也拿不到数」的那一类 —— 一眼能看见 */
 .apps-verdict{display:inline-block;margin-top:4px;padding:2px 7px;border-radius:999px;font-size:10.5px;font-weight:600;line-height:1.5;white-space:nowrap}
 .apps-verdict.good{background:#e8f7ee;color:#0f7b3d}
