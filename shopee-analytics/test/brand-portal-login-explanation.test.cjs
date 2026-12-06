@@ -90,4 +90,42 @@ assert.ok(router.includes('brandPortalOAuthService.status'),
 assert.ok(service.includes('lastAttempt,'),
   'and the status answer must carry it');
 
+// ── 两个页面：各自是什么 ──
+//
+// ★ 2026-12-06 实测（真实跳转链 + 真实错误码）：
+//
+//   授权页（我们发的那个链接）：
+//     open.shopee.com/auth?auth_type=principal
+//       → open.shopee.com/opservice/api/v1/oauth2/login?auth_shop=0&id=2045597
+//       → account.seller.shopee.com/signin/oauth/?login_types=[6]
+//     登录接口：POST account.seller.shopee.com/api/brandportal/oauth/v1/login
+//
+//   品牌门户：
+//     brandportal.shopee.com → /seller/ ，登录页 /seller/login
+//     登录接口：POST brandportal.shopee.com/api/v2/login
+//
+// ★ **同一个邮箱在两处答同一个错误码** ——
+//   已注册的：10009 Incorrect password
+//   未注册的：10008 The email is not registered
+//   ⇒ 两处是**同一套账号系统、同一套凭证**。
+// ★ 而授权页只给「Brand Portal Account」一种账号类型
+//   （login_types=[6]），所以店铺主账号登不进去 ——
+//   不是密码错，是账号类型不对。
+assert.ok(ui.includes('brandportal.shopee.com/seller/login'),
+  'the hint must name the brand portal, where the password is reset');
+assert.ok(ui.includes('open.shopee.com/auth'),
+  'and the authorization page, which is a different thing');
+assert.ok(ui.includes('同一套'),
+  'and it must say that the two pages take the same credentials');
+assert.ok(ui.includes('10009') && ui.includes('10008'),
+  'and it must show the evidence — the two error codes that prove it');
+
+// ★ 重设密码在门户上做 ——
+//   授权页那行「Reset Password」是常驻文案，点了没有反应
+//   （实测：页面上唯一可点的元素只有 Log In）。
+assert.ok(ui.includes('Forgot Password'),
+  'the hint must say where the password reset button actually is');
+assert.ok(ui.includes('点了没有反应'),
+  'and it must say that the one on the authorization page does nothing');
+
 console.log('The Brand Portal refusal is explained rather than guessed at: ok');
