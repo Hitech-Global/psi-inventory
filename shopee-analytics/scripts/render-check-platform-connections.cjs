@@ -191,7 +191,10 @@ async function main() {
   const shopHeads = (table.match(/apps-shop-head-row/g) || []).length;
   const progress = (table.match(/apps-shop-progress/g) || []).length;
   console.log('表：', rows, '行 · 店铺标题行', shopHeads, '· 进度徽章', progress);
-  console.log('应用目录行数：', (elements.platformAppsCatalogueTable.innerHTML.match(/<tr>/g) || []).length);
+  // ★ 只数 tbody 里的行 ——
+  //   `<thead>` 里也有一个 <tr>，算进去就多一行。
+  const catalogueBody = (elements.platformAppsCatalogueTable.innerHTML.split('<tbody>')[1] || '').split('</tbody>')[0];
+  console.log('应用目录行数（只算 tbody）：', (catalogueBody.match(/<tr>/g) || []).length);
   console.log('目录计数文字：', elements.platformAppsCatalogueCount.textContent);
   console.log('分组行：', (elements.platformAppsGroups.innerHTML.match(/apps-availability-row/g) || []).length);
 
