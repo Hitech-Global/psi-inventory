@@ -77,6 +77,9 @@ const ENDPOINT_KEYS = {
   //   2026-12-05 用真令牌把 5 个候选路径都问过，全是 error_not_found。
   //   这一项被标成「平台上没有这个端点」，而它指向的正是那个不存在的路径。
   'livestream-performance': 'liveSessionList',
+  // ★ 联盟营销（AMS）——
+  //   2026-12-03 接通的那一组，真令牌验过五个端点都返回真实数据。
+  'affiliate-performance': 'amsShopPerformance',
   // ★ 品牌主体：访客、浏览、点击、转化率与直播总览都来自它 ——
   //   官方公告写明 Indonesia 在支持站点内。
   'brand-performance': 'shopSalesPerformance',

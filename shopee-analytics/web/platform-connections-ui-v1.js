@@ -1161,6 +1161,20 @@ const TEXT = {
     const backend = connection && connection.backend;
     const availability = backend && applicationAvailability[backend];
     if (availability === 'platform_unavailable') {
+      // ★ 「接了也没数」这话**不能一概而论** ——
+      //   有的应用是真的一点数也没有，
+      //   有的只是缺一样东西（有替代路径，授权它也不是白搭）。
+      //   ★ 一概而论会把「值得试」的应用也说成白搭，
+      //     而读者正是照着这句话决定要不要去授权的。
+      //   → 有替代路径的，说清楚「走哪条路」；
+      //     真的没有替代路径的，才说「接了也没数」。
+      const entry = backend && applicationUnavailable[backend];
+      const alternatives = (entry && entry.capabilities || [])
+        .map(capability => capability.alternative)
+        .filter(Boolean);
+      if (alternatives.length) {
+        return '<span class="apps-verdict warn">这一项拿不到 · 走别的应用可以</span>';
+      }
       return '<span class="apps-verdict warn">平台上取不到 · 接了也没数</span>';
     }
     if (availability === 'not_integrated') {
@@ -1177,19 +1191,35 @@ const TEXT = {
     const entry = backend && applicationUnavailable[backend];
     if (!entry || !entry.count) return '';
     const parts = entry.capabilities.map(capability => {
-      // ★ 两种原因要分开说 ——
+      // ★ 原因分三种，不是两种 ——
       //   「平台上没有这个端点」与「这个类别没权限」
       //   不是一回事，读者该知道的也不同。
+      //
+      // ★★ 而 note 要**优先**于这两句 ——
+      //   那里面写着准确的说法（端点其实在、只是缺什么、
+      //   或者该走哪条路），
+      //   只显示「平台上没有这个端点」会把话说得太满：
+      //   比如直播那个应用，它其实**能**按 session_id 查单场，
+      //   只是列不出场次 —— 说成「没有这个端点」就不准了。
+      if (capability.note) return capability.note;
       if (capability.reason === 'NO_SUCH_ENDPOINT') {
         return '平台上没有这个端点';
       }
       if (capability.reason === 'APP_CATEGORY_HAS_NO_PERMISSION') {
         return '这个应用类别没有它的权限';
       }
-      return capability.note || '平台上取不到';
+      return '平台上取不到';
     });
-    return `<small class="apps-app-warn">${esc(parts.join('、'))}`
-      + ` —— 授权它也拿不到这 ${entry.count} 项</small>`;
+    // ★ 有替代路径就明说 ——
+    //   读者看到「拿不到」时最想知道的是「那怎么办」，
+    //   答案就在后端给的 alternative 里。
+    const alternatives = [...new Set(entry.capabilities
+      .map(capability => capability.alternative)
+      .filter(Boolean))];
+    const tail = alternatives.length
+      ? ` —— 拿不到这 ${entry.count} 项，但走「${alternatives.join('、')}」可以`
+      : ` —— 授权它也拿不到这 ${entry.count} 项`;
+    return `<small class="apps-app-warn">${esc(parts.join('、'))}${esc(tail)}</small>`;
   }
 
   /**

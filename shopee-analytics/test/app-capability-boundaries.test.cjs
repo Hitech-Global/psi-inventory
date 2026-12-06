@@ -74,9 +74,19 @@ assert(
   capabilities.limitsForApplication('ERP').includes('Business Insights 流量'),
   'an ERP application cannot get the business insights traffic — that must be written down',
 );
+// ★ 这里以前写的是「联盟类拿不到 AMS 联盟佣金达人数据」——
+//   那是**正好反了**：AMS 就是联盟类应用的专属能力，只有它能给。
+//   2026-12-03 接通 AMS 之后，用真令牌逐个验过，
+//   五个 AMS 端点全部返回真实数据。
+//   ★ 而**营销类**那个应用（STORE_OPS_BRAIN）确实拿不到 AMS ——
+//     那一条留着，它是对的。
 assert(
-  capabilities.limitsForApplication('MARKETING').includes('AMS 联盟佣金达人数据'),
-  'the affiliate application cannot get the affiliate figures of the marketing category — that must be written down',
+  !capabilities.limitsForApplication('MARKETING').includes('AMS 联盟佣金达人数据'),
+  'the affiliate application must not be said to lack the affiliate figures — it is the only one that has them',
+);
+assert(
+  capabilities.limitsForApplication('MARKETING').includes('店铺自然流量'),
+  'the affiliate application still cannot get the shop’s own traffic',
 );
 assert(
   capabilities.limitsForApplication('STORE_OPS_BRAIN').includes('付费广告明细'),

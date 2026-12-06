@@ -566,6 +566,11 @@ function createShopeeAnalyticsRouter({
             //   不是一回事，读者该知道的也不同。
             reason: endpoint.unavailableReason || endpoint.unavailable || null,
             note: endpoint.note || null,
+            // ★ 这一项**有别的路可走**吗 ——
+            //   读者要的不只是「拿不到」，而是「那怎么办」。
+            //   有替代路径就单独写出来，页面照着说，
+            //   免得读者以为只能干等。
+            alternative: endpoint.alternative || null,
             endpointPath: endpoint.path || null,
           };
         }),

@@ -159,7 +159,20 @@ const ROLE_CAPABILITIES = Object.freeze({
   // ★ 能拿店铺流量的那个 —— 后台的 Marketing 类。
   STORE_OPS_BRAIN: ['shop-traffic', 'product-traffic'],
   // ★ 联盟类 —— 拿联盟活动、达人、佣金，**拿不到**店铺自然流量。
-  MARKETING: [],
+  //
+  // ★★ 这一项以前是**空数组**，于是页面把它标成
+  //   「我们还没接 · 授权后可以试」。
+  //   —— 但那是**登记表漏了**，不是真的没接：
+  //   AMS 的同步器 2026-12-03 就写好了并上线
+  //   （src/sync-ams.js + src/affiliate-repository.js），
+  //   生产上 Redragon 印尼 OS 已有真实数据落库：
+  //     2026-12-01  GMV 10,224,531 · 订单 50 · 佣金 471,183.84
+  //     2026-12-02  GMV  9,728,413 · 订单 37 · 佣金 377,603.91
+  //     2026-12-03  GMV 11,409,135 · 订单 37 · 佣金 451,367.63
+  //     2026-12-04  GMV  5,097,385 · 订单 25 · 佣金 166,621.86
+  //   ★ 读者照着那句提示去看「还差什么」，看到的却是空的 ——
+  //     而其实早就能拿到数了。
+  MARKETING: ['affiliate-performance'],
   ADS: ['ads-performance'],
   VIDEO: ['video-performance'],
   ONLINE: ['livestream-performance'],
@@ -174,7 +187,12 @@ const ROLE_CAPABILITIES = Object.freeze({
 const APPLICATION_LIMITS = Object.freeze({
   ERP: ['Business Insights 流量', '广告数据', 'AMS 联盟', '直播专属绩效'],
   // ★ 联盟类拿不到店铺自然流量。
-  MARKETING: ['付费广告明细', 'AMS 联盟佣金达人数据', '直播单独绩效'],
+  //
+  // ★★ 这里以前写着「AMS 联盟佣金达人数据」—— 那是**正好反了**：
+  //   AMS 就是联盟类应用的专属能力，只有它能给。
+  //   而下面 STORE_OPS_BRAIN（后台那个 Marketing 类）拿不到 AMS，
+  //   那一条是对的 —— 别把两条一起改了。
+  MARKETING: ['付费广告明细', '店铺自然流量', '直播单独绩效'],
   STORE_OPS_BRAIN: ['付费广告明细', 'AMS 联盟佣金达人数据', '直播单独绩效'],
   ADS: ['自然流量 BI 大盘', '联盟达人数据', '普通订单库存'],
   ONLINE: ['店铺自然流量', 'CPC 广告', 'AMS 联盟佣金'],
@@ -293,6 +311,10 @@ const CAPABILITY_ENDPOINTS = Object.freeze({
     //   「平台上没有这个端点」跟「这个类别没权限」不是一回事，
     //   读者该知道的也不同。
     unavailableReason: 'NO_SUCH_ENDPOINT',
+    // ★ 这一项**有别的路可走** ——
+    //   读者要的不只是「拿不到」，而是「那怎么办」，
+    //   所以替代路径要单独写出来，页面直接照着说。
+    alternative: 'Brand Portal 的 get_shop_sales_performance_detail',
     note: '平台上没有面向单店的访客接口；这一项由品牌主体（Brand Portal）的 get_shop_sales_performance_detail 提供，拿到品牌授权后自动取，不用手工导入',
     testedWith: '2026-12-03/05 用 2041936 与 2045604 的真令牌实测过，两个类别都取不到；15 个候选路径全是 error_not_found',
   },
@@ -316,6 +338,9 @@ const CAPABILITY_ENDPOINTS = Object.freeze({
     //   与上面那个「压根没有这个端点」不是一回事。
     unavailableReason: 'APP_CATEGORY_HAS_NO_PERMISSION',
     permissionPool: 'BUSINESS_INSIGHTS',
+    // ★ 印尼没有 Buybox，但**访客那一组仍然拿得到** ——
+    //   走品牌主体那条路。
+    alternative: 'Brand Portal 的 get_shop_sales_performance_detail',
     note: '这个端点给的是 Buybox 商品数据，不是访客；且适用范围是 BR，我们在印尼与马来西亚',
     testedWith: '2026-12-03/05 用 2041936 与 2045604 的真令牌实测过，两个类别都取不到',
   },
@@ -340,8 +365,29 @@ const CAPABILITY_ENDPOINTS = Object.freeze({
     path: '/api/v2/livestream/get_session_list',
     unavailable: true,
     unavailableReason: 'NO_SUCH_ENDPOINT',
-    note: '平台上没有列出直播会话的端点，直播应用只能按 session_id 查单场；店铺直播总览要走 Brand Portal 的 get_shop_livestream_performance',
-    testedWith: '2026-12-05 用真令牌把 5 个候选路径都问过，全部 error_not_found',
+    // ★ 单场能查、列表查不到 —— 店铺直播总览有替代路径。
+    alternative: 'Brand Portal 的 get_shop_livestream_performance',
+    // ★ 这条 note 要说准 ——「取不到」指的是**店铺直播总览**，
+    //   不是这个应用一点用没有。
+    //   2026-12-06 用真令牌重新验过：
+    //     get_session_detail        →「The session(session_id:1) is not belong to you」
+    //     get_session_metric        → 同上
+    //     get_session_item_metric   → 同上（先问 page_size，说明端点在）
+    //   这三条答的是**参数不对**，不是路径没有 ——
+    //   端点是在的，能按 session_id 查**单场**。
+    //   而列不出「这家店播过哪几场」的路径：
+    //     /api/v2/livestream/get_session_list      → error_not_found
+    //     /api/v2/livestream/get_live_session_list → error_not_found
+    //     /api/v2/live/get_live_session_list       → error_not_found
+    //     /api/v2/live/get_live_list               → error_not_found
+    //     /api/v2/livestream/get_my_session_list   → error_not_found
+    //     /api/v2/live/get_my_live_session_list    → error_not_found
+    //     /api/v2/livestream/get_live_session      → error_not_found
+    //   ★ 所以：**单场能查，列表查不到** ——
+    //     而漏斗要的是店铺直播总览（几场、几小时、多少人看、多少单），
+    //     那要走品牌主体的 get_shop_livestream_performance。
+    note: '这个应用能按 session_id 查**单场**直播（get_session_detail / get_session_metric / get_session_item_metric 三个端点都在），但平台上没有「列出这家店播过哪几场」的端点，所以拿不到店铺直播总览（几场·几小时·多少人看·多少单）；那要走 Brand Portal 的 get_shop_livestream_performance',
+    testedWith: '2026-12-05/06 用真令牌把 10 个候选路径都问过；列表类全 error_not_found，单场类答「session is not belong to you」——说明端点在',
   },
   // ★ 品牌主体（Brand Portal）这一类应用是**唯一**能给到
   //   「店铺访客 / 商品浏览 / 商品点击 / 转化率」与「店铺直播总览」的路径 ——
@@ -357,6 +403,38 @@ const CAPABILITY_ENDPOINTS = Object.freeze({
     permissionPool: 'BRAND_PORTAL',
     note: '访客、浏览、点击、转化率与直播总览都来自这一类应用的两个 principal 级接口',
     testedWith: '2026-12-05 用 ERP 与 Marketing 两类店铺令牌实测：都答「There is no principal_id in query.」，端点存在',
+  },
+  // ★ 联盟营销（AMS）——
+  //   后台的 Affiliate Marketing Solution Management 类应用
+  //   （live 2045585）专属的能力。
+  //
+  // ★ 这五个端点 2026-12-03 用生产印尼店的真令牌逐个验过，
+  //   全部返回真实数据（不是权限拒绝）：
+  //     get_shop_performance          店铺维度的联盟成交
+  //     get_affiliate_performance     达人维度
+  //     get_content_performance       内容维度
+  //     get_campaign_key_metrics_performance  活动维度
+  //     get_conversion_report         转化明细（时间范围用 unix 秒）
+  //
+  // ★ 参数口径（踩过的坑，写在这儿免得再踩）：
+  //   period_type  Day | Week | Month | Last7d | Last30d
+  //   order_type   PlacedOrder | ConfirmedOrder
+  //   channel      AllChannel | SocialMedia | ShopeeVideo | LiveStreaming
+  //   日期是 YYYYMMDD；转换报告用 place_order_time_start/end（unix 秒）
+  //
+  // ★ 平台给的是「播放量」不是「观看人数」，
+  //   也没有「免费样品」这个口径 —— 那一行会一直空着，不是同步没跑到。
+  'affiliate-performance': {
+    path: '/api/v2/ams/get_shop_performance',
+    additionalPaths: [
+      '/api/v2/ams/get_affiliate_performance',
+      '/api/v2/ams/get_content_performance',
+      '/api/v2/ams/get_campaign_key_metrics_performance',
+      '/api/v2/ams/get_conversion_report',
+    ],
+    permissionPool: 'AFFILIATE',
+    note: '联盟成交、达人佣金、内容播放与商品点击都由这一类应用给出',
+    testedWith: '2026-12-03 用生产印尼店真令牌逐个验过，五个端点都返回真实数据',
   },
   returns: {
     path: '/api/v2/returns/get_return_list',

@@ -58,8 +58,17 @@ assert.strictEqual(byBackend.ONLINE, 'platform_unavailable',
 // ★ 平台上实测取不到的：那个后台的 Marketing
 assert.strictEqual(byBackend.MARKETING, 'platform_unavailable',
   'the Marketing application cannot fetch anything — that was measured');
-assert.strictEqual(byBackend.AFFILIATE, 'not_integrated',
-  'the affiliate one has the endpoints but we have not written the synchronisation');
+// ★ 联盟类：**已经接通了**。
+//   2026-12-03 写好了 AMS 的同步器并上线，
+//   生产上 Redragon 印尼 OS 已有真实数据：
+//     2026-12-01  GMV 10,224,531 · 佣金 471,183.84
+//     2026-12-02  GMV  9,728,413 · 佣金 377,603.91
+//     2026-12-03  GMV 11,409,135 · 佣金 451,367.63
+//   ★ 以前这里写的是 'not_integrated'（「我们还没接」）——
+//     那是能力清单漏登记了 AMS 这一项，不是真的没接。
+//     页面上那句「我们还没接 · 授权后可以试」会让人白等。
+assert.strictEqual(byBackend.AFFILIATE, 'usable',
+  'the affiliate application fetches the affiliate figures — the synchronisation was written on 2026-12-03');
 
 // ★ 「我们还没接」要有依据 ——
 //   catalog 里确实有那个角色的端点，
