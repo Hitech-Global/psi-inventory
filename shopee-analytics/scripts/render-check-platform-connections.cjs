@@ -50,13 +50,19 @@ async function main() {
     brandCode: row.brand_code, brandName: row.brand_name,
     currency: row.currency, timezone: row.timezone, active: row.active,
   }));
+  // ★ 令牌是**加密**存的（token_blob / token_iv / token_tag），
+  //   表里没有明文的「有没有令牌」那一列 ——
+  //   有没有，看 token_blob 在不在。
+  // ★ 而角色那一列叫 app_role，不是 role。
   const tokenRows = (await db.query(
-    "select shop_id, role, token_present, token_expires_at from shopee_app_tokens"
+    "select shop_id, app_role, token_blob, expires_at, refresh_error from shopee_app_tokens"
   )).rows;
   const statuses = tokenRows.map(row => ({
-    shopId: Number(row.shop_id), role: row.role,
-    credentialConfigured: true, tokenPresent: row.token_present === true,
-    tokenExpiresAt: row.token_expires_at, tokenRefreshError: null,
+    shopId: Number(row.shop_id), role: row.app_role,
+    credentialConfigured: true,
+    tokenPresent: Boolean(row.token_blob),
+    tokenExpiresAt: row.expires_at,
+    tokenRefreshError: row.refresh_error || null,
   }));
   // 目录：按后台 App List 的原样
   const backend = require('/app/shopee-analytics/src/backend-applications');
