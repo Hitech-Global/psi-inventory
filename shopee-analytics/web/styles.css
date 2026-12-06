@@ -1437,16 +1437,20 @@ tbody td{font-weight:400}
 #platformShopeeApps{min-width:0}
 .apps-table-wrap{min-width:0}
 .apps-table td.apps-shop-cell{
-  width:200px;min-width:200px;vertical-align:top;
+  width:190px;min-width:190px;vertical-align:top;
   border-right:1px solid #ececef;background:#fcfcfd;
 }
 .apps-table tbody tr.apps-conn-row:hover td.apps-shop-cell{background:#f6f7f9}
 .apps-shop-name{display:block;font-size:13px;font-weight:600;color:#101828;line-height:1.45}
 .apps-shop-count{display:block;margin-top:2px;font-size:11px;color:#667085;font-weight:500}
-.apps-shop-meta{display:block;margin-top:7px;font-size:10.5px;color:#98a2b3;line-height:1.85}
-.apps-shop-meta > span{white-space:nowrap;margin-right:9px}
-.apps-table td.apps-app{width:auto;min-width:166px}
-.apps-table td.apps-note{width:auto;min-width:186px}
+/* ★ 原来这一行是六个不换行的片段挤在一行 ——
+   它的最小宽度是六段之和（474px），
+   于是店铺那一列被撑得比整张表还宽。
+   → 改成可换行的 flex：每段自己不断，段与段之间换行。 */
+.apps-shop-meta{display:flex;flex-wrap:wrap;gap:1px 9px;margin-top:7px;font-size:10.5px;color:#98a2b3;line-height:1.85}
+.apps-shop-meta > span{white-space:nowrap}
+.apps-table td.apps-app{width:auto;min-width:160px}
+.apps-table td.apps-note{width:auto;min-width:176px}
 .apps-table td.apps-state{width:92px}
 .apps-table td.apps-action{width:78px}
 /* 五列合计 722px，加上内边距刚好装进 880 的窗口 —— 不用横着拖。 */
