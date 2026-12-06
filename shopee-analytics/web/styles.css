@@ -980,6 +980,19 @@ tbody td{font-weight:400}
    说明那一列必须能折行 —— 压成竖排的话，每个字占一行，没人读得下去。 */
 .apps-table-wrap{overflow:auto;max-height:440px;border:1px solid #ececef;border-radius:12px;background:#fff}
 .apps-table{width:100%;border-collapse:separate;border-spacing:0;font-size:12px}
+/* ★ 列宽怎么定 ——
+   ★ table-layout:fixed —— 宽度只由**表头**声明决定，
+     内容再长也只是换行，不会把列推宽。
+     五列 186 + 170 + 308 + 92 + 76 = 832，
+     正好是 880 的窗口减去内边距 —— 不用横着拖。
+   ★ ★ 而 fixed 之前用不了，是因为店铺信息在**跨行**的合并单元格里：
+     浏览器会让表头那格去吸收它跨行期间的宽度需求，
+     把「店铺」撑到 714px；
+     而固定布局下这一格又被压成 21px，里面的字全叠在一起，
+     只剩「N」「8」「:」「印」「币」几个碎片看得见。
+   ★ 现在店铺信息在**标题行**里（不再跨行），
+     fixed 就好用了 —— 宽度只由表头说了算。 */
+.apps-table{table-layout:fixed}
 .apps-table thead th{
   position:sticky;top:0;z-index:2;background:#fafafa;border-bottom:1px solid #e8e8eb;
   color:#6e6e73;font-weight:600;text-align:left;padding:9px 12px;white-space:nowrap;
@@ -997,9 +1010,6 @@ tbody td{font-weight:400}
 .apps-filter{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
 .apps-filter .ghost{padding:4px 10px;font-size:11px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;color:#475467;cursor:pointer}
 .apps-filter .ghost.is-on{background:#101828;color:#fff;border-color:#101828}
-.apps-table tbody tr.apps-group-row{background:#f7f8fa;font-weight:600}
-.apps-table tbody tr.apps-group-row:hover{background:#f2f4f7}
-.apps-table tbody tr.apps-group-row td{border-bottom:1px solid #e4e7ec;color:#101828}
 .apps-table tbody tr.apps-conn-row td{color:#475467}
 .apps-table tbody tr.apps-conn-row.is-pending td.apps-app{color:#101828}
 .apps-table tbody tr.apps-conn-row:hover{background:#fafbfc}
@@ -1163,20 +1173,11 @@ tbody td{font-weight:400}
 .platform-config-note{grid-column:2;font-size:11px;color:#854f0b;opacity:.8;line-height:1.5}
 
 /* ★ 这些应用的数据从哪来 ——
-   三张卡片：拿到数的、平台上取不到的、我们还没接的。
-   ★ 读者要决定的是「值不值得去授权」，
-   所以每张卡都要说清是哪一组、为什么。 */
-.apps-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:0 0 14px}
-.apps-groups-title{grid-column:1/-1;font-size:11px;font-weight:800;letter-spacing:.05em;color:#86868b}
-.apps-group-card{border:1px solid #ececef;border-radius:14px;padding:11px 12px;background:#fafafa}
-.apps-group-card.good{border-color:#dcefe2;background:#f7fcf8}
-.apps-group-card.warn{border-color:#f2dfaa;background:#fffdf7}
-.apps-group-card.pending{border-color:#d8e8fb;background:#f4f9ff}
-.apps-group-card-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.apps-group-card-title{font-size:12px;font-weight:700;color:#101828}
-.apps-group-card-count{font-size:10px;font-weight:800;color:#5f5f64;background:#fff;border:1px solid #ececef;border-radius:999px;padding:2px 7px}
-.apps-group-card-names{font-size:11px;font-weight:600;color:#344054;margin-top:6px;line-height:1.5}
-.apps-group-card-note{font-size:10px;color:#6e6e73;margin-top:5px;line-height:1.55}
+   拿到数的、平台上取不到的、我们还没接的。
+   ★ 读者要决定的是「值不值得去授权」。
+   ★ 现在是一行一组（样式在文件末尾那一段）——
+     以前是三张卡，标题一行、名字一行、说明一行，
+     三组摆下来把下面那张表推出了屏幕。 */
 
 /* ★ 回调域名 ——
    八个应用八个框，全是同一个域名。
@@ -1220,7 +1221,7 @@ tbody td{font-weight:400}
 .data-sync-notice,
 .notes{border-radius:var(--radius)}
 .apps-table-wrap,
-.apps-group-card,
+.apps-availability-row,
 .apps-callback-domain,
 .apps-callback-domain code{border-radius:var(--radius)}
 .filter-card input,
@@ -1332,7 +1333,7 @@ tbody td{font-weight:400}
 .skill-sku-card,
 .operation-history-empty,
 .connections-shop,
-.apps-group-card{
+.apps-availability-row{
   border-radius:var(--radius);
   box-shadow:none;
   border-color:var(--line);
@@ -1345,7 +1346,7 @@ tbody td{font-weight:400}
 .skill-progress-card{background:var(--surface);border-color:var(--line-soft)}
 .skill-sku-card{background:var(--surface-sunk)}
 .operation-history-empty{background:var(--surface-sunk);padding:16px}
-.apps-group-card{background:var(--surface-sunk);padding:10px 11px}
+.apps-availability-row{background:var(--surface-sunk);padding:4px 9px}
 
 /* ── 表格的外框 ── */
 .funnel-table-wrap,
@@ -1436,12 +1437,57 @@ tbody td{font-weight:400}
    → 允许它缩，表格就在自己的容器里横着滚。 */
 #platformShopeeApps{min-width:0}
 .apps-table-wrap{min-width:0}
+/* ★ 标题行里的店铺格 ——
+   ★ 它不再竖着跨行，而是每家店一行的标题。
+   ★ 数据行里那个同名的空格子是**锚** ——
+     它把应用行让到第 2 列去，与标题行的店名对齐。 */
 .apps-table td.apps-shop-cell{
-  width:190px;min-width:190px;vertical-align:top;
+  width:auto;min-width:0;vertical-align:top;
   border-right:1px solid #ececef;background:#fcfcfd;
+  overflow:hidden;padding:9px 10px;
 }
+.apps-table tr.apps-conn-row td.apps-shop-cell{padding:0;border-right:0;background:transparent}
+.apps-shop-inner{width:176px;max-width:176px;overflow:hidden}
+/* ★ 标题行 —— 店铺信息在这里，不再竖着占住一列。
+   ★ 以前是一个跨行的合并单元格，
+     而浏览器会让表头那一格去吸收它跨行期间的宽度需求：
+     「店铺」那列表头被撑到 714px，整张表比窗口宽一倍多，
+     「说明 / 授权状态 / 连接」三列全被推出屏幕。
+   → 改成标题行，宽度问题从根上没有了。 */
+/* ★ 店铺分组标题行 ——
+   ★ 每一家店是一组，组与组之间要有分界，
+     否则读者读着读着就不知道自己在哪家店那一组里。
+   ★ 标题行用深一点的底色 + 一条粗边 —— 一眼分得开。 */
+.apps-table tbody tr.apps-shop-head-row>td{
+  background:#f4f5f7;
+  border-top:1px solid #d7d9de;
+  border-bottom:1px solid #d7d9de;
+}
+.apps-table tbody tr.apps-shop-head-row:first-child>td{border-top:0}
+.apps-table tbody tr.apps-shop-head-row:hover>td.apps-shop-cell{background:#eef0f3}
+.apps-shop-name{color:#172033}
+/* ★ 标题行的高度 ——
+   ★ 里面的内容（店名、进度、国家·品牌·店号）
+     要放得下这一格，就不能让它溢出到下面的行里去 ——
+     溢出去的那一段正好落在第一行应用行的上方，
+     于是那一行前面多出一大块空白，
+     而两个店铺块之间也看不出分界。
+   ★ 只给**标题行**这个高度 ——
+     数据行里那个空格子不设高度，
+     否则每一行都多出 74px 的空白。 */
+.apps-table tbody tr.apps-shop-head-row>td.apps-shop-cell{height:74px}
+/* 数据行的第一格是空的 —— 让给标题行用 */
+.apps-row-anchor{padding:0!important;border-right:0}
+.apps-table tbody tr.apps-conn-row:hover .apps-row-anchor{background:transparent}
 .apps-table tbody tr.apps-conn-row:hover td.apps-shop-cell{background:#f6f7f9}
 .apps-shop-name{display:block;font-size:13px;font-weight:600;color:#101828;line-height:1.45}
+/* ★ 店名与进度徽章**各占一行** ——
+   ★ 试过并排（店名 inline），而「Netac Indonesia Official」
+     加上徽章超过 176px，徽章被挤出去只剩一个「3」——
+     而那正是读者最要看的东西。
+   → 店名自己一行（长店名会折行，完整可见），
+     进度徽章自己一行。 */
+.apps-shop-inner>.apps-shop-name{display:block}
 .apps-shop-count{display:block;margin-top:2px;font-size:11px;color:#667085;font-weight:500}
 /* ★ 原来这一行是六个不换行的片段挤在一行 ——
    它的最小宽度是六段之和（474px），
@@ -1453,10 +1499,52 @@ tbody td{font-weight:400}
    放在这一格里就变成一段一段各占一行，元信息列高得离谱。
    → 在这里把宽度还给内容，段与段自己排。 */
 .apps-shop-meta > span{width:auto;max-width:none;white-space:nowrap}
-.apps-table td.apps-app{width:auto;min-width:160px}
-.apps-table td.apps-note{width:auto;min-width:176px}
+/* ★ 币种、时区、API 店铺名不再常驻 ——
+   它们各自都不短（`Asia/Kuala_Lumpur` 18 个字符），
+   而它们不换行，
+   于是把这一列撑到 718px，整张表比窗口宽一倍多。
+   → 收进这一行的悬停提示里；点开的「应用目录」里也有。 */
+.apps-shop-extra{
+  display:block;margin-top:6px;font-size:10px;color:#aeaeb2;
+  cursor:help;text-decoration:underline dotted #d0d0d5;
+}
+.apps-shop-extra:hover{color:var(--ink-2)}
+.apps-table td.apps-app{width:auto;min-width:132px;max-width:170px}
+.apps-table td.apps-note{width:auto;min-width:176px;max-width:300px}
 .apps-table td.apps-state{width:92px}
 .apps-table td.apps-action{width:78px}
+/* ★ 每一列的内容都要能换行 ——
+   浏览器按内容算列宽，
+   而一个不换行的长片段（店号、时区、应用名）
+   就能把整列撑宽 —— 整张表比窗口宽，「连接」那一列就被推出去了。 */
+.apps-table td.apps-app .apps-app-name{display:block;overflow-wrap:anywhere}
+/* ★ 应用名那一列 ——
+   ★ 名字、角色、判定徽章原来是**三行**，
+     于是每一行至少 78px —— 七家店五十六行，
+     读者要滚很久。
+   ★ 现在只剩名字与徽章两样；
+     角色（系统内部的那一串，排查时用）
+     与它的解释挂在**应用名**的悬停上 ——
+     ★ 它本来也不是每次都要看的东西，
+       而它每次都要看，就多占一行。
+   ★ 「Affiliate Marketing」这样的名字要能折行。 */
+.apps-table td.apps-app .apps-app-name{cursor:help}
+.apps-table td.apps-app .apps-verdict{margin-top:3px}
+.apps-table td.apps-note{overflow-wrap:anywhere}
+.apps-table td.apps-note>*{max-width:290px}
+/* ★ 各列的宽度写在**表头**上 ——
+   table-layout:fixed 之下，数据行的 width 不算数，
+   只有第一行（表头）的宽度算数。
+   ★ 五列合计 832px —— 正好是 880 的窗口减去内边距，
+     不用横着拖。
+   ★ 第一列是**店铺分组**（店名与进度写在每组的标题行里），
+     「说明」只留这一行的事（令牌到期、授权没走完），
+     所以不必宽；「连接」最窄（只有一个按钮）。 */
+.apps-col-shop{width:214px}
+.apps-col-app{width:186px}
+.apps-col-note{width:auto}
+.apps-col-state{width:96px}
+.apps-col-action{width:76px}
 /* 五列合计 722px，加上内边距刚好装进 880 的窗口 —— 不用横着拖。 */
 .apps-table tbody td{padding:9px 10px}
 /* 「授权了也拿不到数」的那一类 —— 一眼能看见 */
@@ -1467,6 +1555,132 @@ tbody td{font-weight:400}
 /* 表格上方那句话 */
 .apps-summary{margin:8px 0 0;font-size:12px;color:var(--ink-2);line-height:1.6}
 .apps-summary.is-warn{color:#a35b00}
+
+/* ── 平台接入页：让读者能一眼扫读 ────────────────────────────────
+   这一页原来每样东西都写着两遍：
+   筛选按钮说了五个名字，分组卡片又说了同样的五个名字，
+   表格里每个应用行都写一遍 partner id 与 App Category（7 家店就是 7 遍），
+   「按店铺授权」那一块又把同样的连接画了一遍。
+   ★ 下面这几条是把重复收掉、并且把「这家店还差什么」放到最前面的。 */
+
+/* 「这些应用的数据从哪来」—— 一行一组，不是三张卡。
+   ★ 三张卡摆下来要一百多像素，
+     而读者来这里最想看的是下面那张表。
+   ★ 「为什么」挂在悬停上，不占地方。 */
+.apps-groups{display:flex;flex-direction:column;gap:3px;margin:0 0 12px}
+.apps-groups-title{font-size:11px;font-weight:800;letter-spacing:.05em;color:#86868b;margin-bottom:3px}
+.apps-availability-row{
+  display:flex;align-items:baseline;gap:8px;
+  padding:4px 9px;border-radius:8px;background:var(--surface-sunk);
+  font-size:11.5px;line-height:1.6;cursor:help;
+}
+.apps-group-dot{flex:none;width:6px;height:6px;border-radius:50%;background:currentColor;transform:translateY(-1px)}
+.apps-availability-row.good{color:#0f7b3d}
+.apps-availability-row.warn{color:#a35b00}
+.apps-availability-row.pending{color:#3538cd}
+.apps-availability-row .apps-group-card-title{font-weight:700;color:#172033;white-space:nowrap}
+.apps-availability-row .apps-group-card-count{
+  flex:none;font-weight:700;font-variant-numeric:tabular-nums;
+  color:var(--ink-2);
+}
+.apps-availability-row .apps-group-card-names{color:var(--ink-2);min-width:0}
+
+/* ── 应用目录：每个应用一次 ─────────────────────────────────────
+   App Category 与 partner id 是应用的属性，
+   而下面那张表是「店铺 × 应用」——
+   同一个应用在 7 家店里就是同一行字写 7 遍，
+   而那两行字把应用列撑得很宽，
+   「说明 / 授权状态 / 连接」三列被推出了屏幕。
+   → 都收在这里，一个应用写一次。 */
+.apps-catalogue{margin:0 0 12px}
+.apps-catalogue-head{
+  display:flex;align-items:baseline;gap:9px;flex-wrap:wrap;
+  cursor:pointer;list-style:none;padding:5px 9px;border-radius:var(--radius-sm);
+  background:var(--surface-sunk);position:relative;padding-right:22px;
+}
+.apps-catalogue-head::-webkit-details-marker{display:none}
+.apps-catalogue-head::after{
+  content:'▸';position:absolute;right:6px;top:4px;
+  color:var(--ink-3);font-size:11px;transition:transform .15s ease;
+}
+.apps-catalogue[open]>.apps-catalogue-head::after{transform:rotate(90deg)}
+.apps-catalogue-head strong{font-size:11.5px;color:var(--ink);font-weight:700}
+.apps-catalogue-head span{font-size:10.5px;color:var(--ink-3);line-height:1.5}
+/* ★ 计数紧跟在标题后面 —— 收起时读者也知道点开有什么。 */
+#platformAppsCatalogueCount{font-weight:700;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.apps-catalogue-head:hover{background:#f2f2f4}
+.apps-catalogue-table{overflow-x:auto;margin-top:6px}
+.apps-cat-table{width:100%;border-collapse:collapse;font-size:11.5px}
+.apps-cat-table th{
+  text-align:left;font-weight:600;color:var(--ink-3);font-size:10.5px;
+  padding:4px 9px;border-bottom:1px solid var(--line);white-space:nowrap;
+}
+.apps-cat-table td{
+  padding:5px 9px;border-bottom:1px solid var(--line-soft);
+  color:var(--ink-2);vertical-align:top;
+}
+.apps-cat-table tbody tr:last-child td{border-bottom:0}
+.apps-cat-name{color:var(--ink);font-weight:600;white-space:nowrap}
+.apps-cat-name small{display:block;font-weight:400;font-size:10px;color:var(--ink-3)}
+.apps-cat-scope{color:var(--ink-2);min-width:220px}
+.apps-cat-category{white-space:nowrap}
+.apps-cat-partner{white-space:nowrap;font-variant-numeric:tabular-nums}
+.apps-cat-partner small{display:inline-block;font-size:10.5px;color:var(--ink-2)}
+.apps-cat-availability{min-width:180px}
+.apps-cat-availability .apps-verdict{margin-top:0}
+.apps-cat-availability .apps-app-warn{margin-top:2px}
+/* ★ 目录顶上那一行 ——
+   「要去后台登记回调域名」这句话对八个应用是一样的，
+   说三十八遍只是噪音 —— 说一次。 */
+.apps-cat-note{
+  margin:0 0 8px;padding:7px 9px;border-radius:8px;
+  background:#fffaeb;color:#8a5200;font-size:11px;line-height:1.6;
+}
+
+/* 筛选按钮上的计数 —— 点之前就知道会看到几行 */
+.apps-filter-count{
+  display:inline-block;margin-left:5px;padding:0 5px;border-radius:999px;
+  background:#f0f0f2;color:#6e6e73;font-size:10px;font-weight:700;
+  font-variant-numeric:tabular-nums;line-height:1.6;vertical-align:1px;
+}
+.apps-filter .ghost.is-on .apps-filter-count{background:rgba(255,255,255,.22);color:#fff}
+
+/* ★ 这一家店连上了几样 —— 读者来这里只有这一个问题。
+   ★ 它自己占一行，紧跟在店名下面。 */
+.apps-shop-progress{
+  display:inline-block;margin-top:5px;padding:1px 7px;border-radius:999px;
+  background:#fff4e5;color:#a35b00;font-size:10.5px;font-weight:700;
+  font-variant-numeric:tabular-nums;line-height:1.7;white-space:nowrap;
+}
+/* 全连上了 —— 不再是件该提醒的事 */
+.apps-shop-progress.is-full{background:#e8f7ee;color:#0f7b3d}
+
+/* 「按店铺授权」与「新增店铺」—— 折起来。
+   ★ 它们与上面那张表说的是同一批店、同一批连接，
+     两处都摊开，读者要读两遍同样的东西。
+   ★ 而加店是低频的事，不该占着首屏。 */
+details.shop-by-shop>summary.apps-head,
+details.shop-add>summary.apps-head{
+  cursor:pointer;list-style:none;position:relative;padding-right:22px;
+  border-radius:var(--radius-sm);
+}
+details.shop-by-shop>summary.apps-head::-webkit-details-marker,
+details.shop-add>summary.apps-head::-webkit-details-marker{display:none}
+details.shop-by-shop>summary.apps-head::after,
+details.shop-add>summary.apps-head::after{
+  content:'▸';position:absolute;right:6px;top:2px;
+  color:var(--ink-3);font-size:11px;transition:transform .15s ease;
+}
+details.shop-by-shop[open]>summary.apps-head::after,
+details.shop-add[open]>summary.apps-head::after{transform:rotate(90deg)}
+details.shop-by-shop>summary.apps-head:hover,
+details.shop-add>summary.apps-head:hover{background:var(--surface-sunk)}
+details.shop-by-shop>summary.apps-head h3,
+details.shop-add>summary.apps-head h3{color:var(--ink);font-weight:650}
+/* 展开后的内容要缩进一点 —— 读者一眼看得出它是「这一块的里面」 */
+details.shop-by-shop>#platformShopByShopBody,
+details.shop-add>.connections-add-fields,
+details.shop-add>.connections-add-note{margin-top:10px}
 
 
 /* ── 卖家中心广告报告的导入 ──

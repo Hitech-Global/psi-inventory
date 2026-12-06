@@ -253,7 +253,11 @@ const TEXT = {
       cipher: 'cipher 绑定',
       none: '（无）',
       notConfigured: '尚未在服务端配置该平台的应用凭据。',
-      shopeeNote: '上面显示的是整体可用性；ERP 与 Brand Portal 要按店铺逐个授权，在下面「按店铺授权」那一块里做。',
+      // ★ 「凭据已配置」——
+      //   以前这里写的是 ADS / STORE_OPS / ERP / BRAND_PORTAL，
+      //   那是系统内部的角色代号，读者在后台 App List 上找不到。
+      credentialReady: '已配置 · 8 种应用',
+      shopeeNote: '上面显示的是整体可用性；ERP 与 Brand Portal 要按店铺逐个授权，在下面「按店铺授权」那一栏里做（默认收起，展开即可）。',
       tiktokNote: 'TikTok 的 auth_code 30 分钟内有效且只能用一次，兑换后会自动建立「店铺 ID + cipher」台账 —— cipher 是调用店铺级接口的必要凭据。',
       empty: '暂无店铺',
       close: '关闭',
@@ -275,7 +279,7 @@ const TEXT = {
       callbackDomainTitle: '回调域名 —— 每个应用都是这一个',
       callbackDomainNote: '在 Shopee 开放平台这个应用的「Test Redirect URL Domain」与「Live Redirect URL Domain」两个框里，都填上面这个域名。框里只有域名，路径不填 —— 填了带路径的，平台会答「Invalid redirect url domain」。',
       callbackDomainNoteEn: 'Put the domain above into both the "Test Redirect URL Domain" and "Live Redirect URL Domain" boxes of this application in the Shopee console. The box takes the domain only — a path in it is refused with "Invalid redirect url domain".',
-      neverAuthorizedNote: '每个应用名下面写着它在后台的 partner id —— 去后台的 App List 上核对这一个号。'
+      neverAuthorizedNote: '每个应用在后台的 partner id 写在上面的「应用目录」里 —— 去后台的 App List 上核对这一个号。'
         + '（正式号是 204xxxx；测试号 124xxxx 在正式环境不能用，partner key 也要跟着换。）',
       filterAll: '全部',
       filterPending: '只看未授权',
@@ -286,6 +290,19 @@ const TEXT = {
       filterPlatformUnavailable: '平台上取不到',
       filterNotIntegrated: '我们还没接',
       groupsTitle: '这些应用的数据从哪来',
+      // ★ 应用目录 ——
+      //   App Category 与 partner id 是**应用的属性**，
+      //   而下面是「店铺 × 应用」的表 ——
+      //   同一个应用在 7 家店里就是同一行字写 7 遍。
+      //   → 每个应用写一次，收在这里。
+      catalogueTitle: '应用目录',
+      catalogueCount: ({ count }) => `${count} 个应用`,
+      catalogueNote: '每个应用的后台类别与 partner id —— 去后台 App List 核对号时用这里。',
+      catColApp: '应用',
+      catColScope: '覆盖什么',
+      catColCategory: '后台类别',
+      catColPartner: 'partner id',
+      catColAvailability: '授权后能拿到什么',
       groupsUsable: '授权后就能拿到数',
       groupsUsableNote: '端点在，这个应用类别也有它的权限。值得去授权。',
       groupsPlatformUnavailable: '平台上实测取不到',
@@ -293,6 +310,15 @@ const TEXT = {
       groupsNotIntegrated: '我们还没接',
       groupsNotIntegratedNote: '端点在 catalog 里，但我们还没写同步器 —— 这是我们的活，不是你的。授权之后可以试。',
       connectionsCount: ({ count }) => `${count} 种连接`,
+      // ★ 这一家店连上了几样 ——
+      //   读者来这里只有一个问题：**这家店还差哪几个**。
+      //   以前要一行行数过去才知道。
+      shopProgress: ({ done, total }) => `${done} / ${total} 已连`,
+      // ★ 币种、时区、API 店铺名收在这里 ——
+      //   它们各自都不短，而它们不换行，
+      //   于是把店铺那一列撑到 718px，
+      //   整张表比窗口宽一倍多。
+      shopMetaMore: '币种 · 时区 · API 店铺名',
       colPlatform: '平台',
       boundShopsTitle: '已绑定的店铺',
       boundShopsSub: '系统里记着的每一家店：它在哪个国家哪个品牌、用什么币种和时区、数据是从 API 来的还是只能手工导入、授权有没有建起来。点一行，下面那张应用表就跳到这家店。',
@@ -346,6 +372,7 @@ const TEXT = {
       cipher: 'Cipher',
       none: '(none)',
       notConfigured: 'The credentials for this platform have not been configured on the server.',
+      credentialReady: 'Configured · 8 applications',
       shopeeNote: 'The ERP and Brand Portal on the Shopee side are authorized shop by shop, from the shop connections panel; what is shown here is whether the side is available at all.',
       tiktokNote: "TikTok's auth_code is good for thirty minutes and can be used once; redeeming it establishes the shop and cipher ledger — the cipher is what the shop-level calls need.",
       empty: 'No shops',
@@ -360,7 +387,7 @@ const TEXT = {
       failedBody: 'The browser did reach our callback — we did not take it. The step that failed: {code}. Click "Connect" once more.',
       callbackDomainTitle: 'Redirect domain — the same one for every application',
       callbackDomainNoteEn: 'Put the domain above into both the "Test Redirect URL Domain" and "Live Redirect URL Domain" boxes of this application in the Shopee console. The box takes the domain only — a path in it is refused with "Invalid redirect url domain".',
-      neverAuthorizedNote: 'Each application name carries the partner id it is on — check that one against the App List in the console. '
+      neverAuthorizedNote: 'Each application\'s partner id is in the catalogue above — check that one against the App List in the console. '
         + '(The live ones are 204xxxx; the test ones, 124xxxx, do not work in production, and the partner key has to change with it.)',
       filterAll: 'All',
       filterPending: 'Not authorized yet',
@@ -368,6 +395,14 @@ const TEXT = {
       filterPlatformUnavailable: 'Not on the platform',
       filterNotIntegrated: 'Not integrated yet',
       groupsTitle: 'Where the data comes from',
+      catalogueTitle: 'Application catalogue',
+      catalogueCount: ({ count }) => `${count} applications`,
+      catalogueNote: 'The console category and partner id of each application — use it to check the number against the App List.',
+      catColApp: 'Application',
+      catColScope: 'What it covers',
+      catColCategory: 'Console category',
+      catColPartner: 'partner id',
+      catColAvailability: 'What it fetches',
       groupsUsable: 'Fetches data once authorised',
       groupsUsableNote: 'The endpoint is there and this category of application may use it. Worth authorising.',
       groupsPlatformUnavailable: 'Not on the platform',
@@ -375,6 +410,8 @@ const TEXT = {
       groupsNotIntegrated: 'Not integrated yet',
       groupsNotIntegratedNote: 'The endpoint is in the catalogue but we have not written the synchronisation for it — that is our work, not yours.',
       connectionsCount: ({ count }) => `${count} connections`,
+      shopProgress: ({ done, total }) => `${done} / ${total} connected`,
+      shopMetaMore: 'Currency · timezone · API shop name',
       colPlatform: 'Platform',
       boundShopsTitle: 'Bound shops',
       boundShopsSub: 'Every shop on file: the country and brand, the currency and timezone, whether the figures come from the API or can only be imported, and whether it is authorized. Click a row and the table below jumps to that shop.',
@@ -488,7 +525,7 @@ const TEXT = {
               <div class="platform-card-head">
                 <div>
                   <h2 class="platform-name">Shopee Open Platform</h2>
-                  <p class="platform-scope">ADS / STORE_OPS / ERP / BRAND_PORTAL</p>
+                  <p class="platform-scope">8 种开放平台应用 · 按店铺逐个授权</p>
                 </div>
                 <span class="platform-state off" id="platformShopeeState">
                   <span class="dot"></span><span class="label"></span>
@@ -498,35 +535,17 @@ const TEXT = {
                 <dl id="platformShopeeDetail"></dl>
                 <p class="platform-detail" id="platformShopeeNote"></p>
               </div>
-              <div class="platform-actions">
-                <button type="button" class="ghost" id="platformShopeeRefresh"></button>
-              </div>
+              <!-- ★ 不再放第二个「刷新状态」——
+                   窗口头上已经有一个了，两个按钮做同一件事。
+                   读者点上面那个就够了。 -->
             </section>
 
-          <div class="apps" id="platformShopeeApps">
-            <div class="apps-head">
-              <h3>${esc(t('appsTitle'))}</h3>
-              <p>${esc(t('appsSub'))}</p>
-              <div class="apps-filter" id="platformAppsFilter" data-mode="all">
-                <button type="button" class="ghost is-on" data-apps-filter="all">${esc(t('filterAll'))}</button>
-                <button type="button" class="ghost" data-apps-filter="pending">${esc(t('filterPending'))}</button>
-                <button type="button" class="ghost" data-apps-filter="usable">${esc(t('filterUsable'))}</button>
-                <button type="button" class="ghost" data-apps-filter="platform_unavailable">${esc(t('filterPlatformUnavailable'))}</button>
-                <button type="button" class="ghost" data-apps-filter="not_integrated">${esc(t('filterNotIntegrated'))}</button>
-              </div>
-              <p class="apps-summary" id="platformAppsSummary"></p>
-            </div>
-            <div class="apps-groups" id="platformAppsGroups"></div>
-            <div class="apps-callback-domain hidden" id="platformAppsCallbackDomain"></div>
-            <div class="apps-table-wrap">
-              <table class="apps-table">
-                <thead id="platformAppsHead"></thead>
-                <tbody id="platformAppsTable"></tbody>
-              </table>
-            </div>
-            <p class="apps-note-line hidden" id="platformAppsNote"></p>
-            <p class="apps-note-line hidden" id="platformRedirectNote"></p>
-          </div>
+          <!-- ★ 这一段的内容由 ensureAppsShell 生成 ——
+               模板里原来还有一份一模一样的，
+               而模板先出现，构建器每次都提前返回，
+               于是两份各写一遍，改一处就有一处对不上。
+               → 这里只留一个空容器。 -->
+          <div class="apps" id="platformShopeeApps"></div>
 
           <!-- ★★★ 按店铺授权的那一块 ——
                上面的「其它应用」是**应用级**的（一次授权，所有店）；
@@ -537,24 +556,33 @@ const TEXT = {
                  而那个窗口的入口按钮在 HTML 里不见了，
                  那个页面的地址又被重定向回首页 ——
                  于是「新增店铺」和逐店授权的按钮**全部失联**，
-                 而页面上还有五处文案把人指过去。 -->
-          <div class="apps shop-by-shop" id="platformShopByShop">
-            <div class="apps-head">
-              <h3>按店铺授权</h3>
-              <p>ERP（退货与店铺评分）、Brand Portal（访客与转化率）、视频与直播 —— 这几个应用要逐个店铺授权：令牌只覆盖授权页里勾选的店铺。</p>
-            </div>
+                 而页面上还有五处文案把人指过去。
+               ★ ★ 现在**默认收起** ——
+                 这一块与上面那张表说的是同一批店、同一批连接，
+                 只是多给了「同步到哪天了」这类进度。
+                 两处都摊开，读者要读两遍同样的东西；
+                 而上面那张表才是他要看的那一份。
+                 → 折起来放在下面，要看时点开。 -->
+          <details class="apps shop-by-shop" id="platformShopByShop">
+            <summary class="apps-head">
+              <h3>按店铺授权（ERP · Brand Portal · 视频 · 直播）</h3>
+              <p>这四个要逐个店铺授权：令牌只覆盖授权页里勾选的店铺。上面那张表里也有它们 —— 这里多给的是每家店已同步到哪天、以及授权没走完的原因。</p>
+            </summary>
             <div id="platformShopByShopBody"><div class="empty">读取中…</div></div>
-          </div>
+          </details>
 
           <!-- ★ 新增一家还没在册的店 ——
                这一块以前在另一个窗口里，那个入口按钮不见了，
                于是「新增店铺」也失联了。
-               授权成功后系统会自动登记该店铺并建立连接。 -->
-          <div class="apps shop-add" id="platformShopAdd">
-            <div class="apps-head">
+               授权成功后系统会自动登记该店铺并建立连接。
+               ★ ★ 现在**默认收起** ——
+                 加店是低频的事，而它原来占着首屏一大块，
+                 把「哪几家店还差什么」这个真正的问题挤到了下面。 -->
+          <details class="apps shop-add" id="platformShopAdd">
+            <summary class="apps-head">
               <h3>新增店铺</h3>
               <p>授权后系统会自动登记该店铺并建立连接。国家决定时区与币种。</p>
-            </div>
+            </summary>
             <div class="connections-add-fields">
               <label>国家
                 <select id="shopAddCountry"></select>
@@ -568,7 +596,7 @@ const TEXT = {
               <button type="submit" class="connections-action primary" id="shopAddSubmit">开始授权</button>
             </div>
             <p class="connections-add-note" id="shopAddError" hidden></p>
-          </div>
+          </details>
           </div>
 
           <div class="platform-panel hidden" role="tabpanel" id="platformPanelTiktok" data-platform-panel="tiktok">
@@ -691,9 +719,16 @@ const TEXT = {
       const shops = payload && Array.isArray(payload.shops) ? payload.shops : [];
       const configured = shops.length > 0;
       setState(state, configured ? 'ready' : 'pending', configured ? t('ready') : t('pending'));
+      // ★ 这一块原来写的是「ADS / STORE_OPS / ERP / BRAND_PORTAL」——
+      //   那是**系统内部的角色代号**，读者在后台 App List 上找不到它们，
+      //   而后台上的名字是「Shopee Ads / Shopee Brand Portal / …」。
+      //   → 换成读者认得的说法：8 种应用，凭据已配好。
+      //   ★ 而且它跟上面那行 scope 是同一件事 ——
+      //     以前两处都写「可用范围」，现在上面说「8 种开放平台应用」，
+      //     这里说「凭据已配置」，各说各的，不重复。
       renderRows(document.getElementById('platformShopeeDetail'), [
         [t('shops'), configured ? String(shops.length) : t('none')],
-        [t('credential'), configured ? 'ADS / STORE_OPS / ERP / BRAND_PORTAL' : t('notConfigured')],
+        [t('credential'), configured ? t('credentialReady') : t('notConfigured')],
       ]);
       const note = document.getElementById('platformShopeeNote');
       if (note) note.textContent = t('shopeeNote');
@@ -912,18 +947,25 @@ const TEXT = {
     //   读者最想知道的是两件事：还剩几件没做，
     //   以及哪几件做了也没用。
     const summaryHost = document.querySelector('#platformAppsSummary');
+    // ★ 摘要按**应用**说，不按**连接项**说 ——
+    //   8 个应用 × 7 家店 = 56 行，
+    //   以前写「56 个应用」，读者以为后台有 56 个应用 ——
+    //   而后台 App List 上只有 8 个。
+    //   → 一句话里两种口径分开写：「8 个应用 · 56 项连接」。
+    //   ★ 下面那个 unusableEntries 数的是**应用**（同一个应用在几家店里只算一次），
+    //   而以前这里数的是**行** ——
+    //   一个应用出现在 7 家店里就是 7 行。
+    //   两者含义不同，混用会让警告色判断失准。
+    //   → 摘要一律按**应用**说，读者看的也是应用。
     if (summaryHost) {
       const allRows = groups.flatMap(group => group.rows);
       const authorizedCount = allRows.filter(row => row.authorized).length;
-      // ★ 下面那个 unusableEntries 数的是**应用**（同一个应用在几家店里只算一次），
-      //   而以前这里数的是**行** ——
-      //   一个应用出现在 7 家店里就是 7 行。
-      //   两者含义不同，混用会让警告色判断失准。
-      //   → 摘要一律按**应用**说，读者看的也是应用。
+      const appCount = new Set(groups.flatMap(group => group.rows.map(row => row.connection.backend))).size;
       const parts = [
-        `${allRows.length} 个应用`,
-        `已授权 ${authorizedCount}`,
-        `待连接 ${allRows.length - authorizedCount}`,
+        `${appCount} 个应用`,
+        `${allRows.length} 项连接`,
+        `已连 ${authorizedCount}`,
+        `待连 ${allRows.length - authorizedCount}`,
       ];
       // ★ 「接了也没数」这话**不能一概而论** ——
       //   有的应用是真的一点数也没有，
@@ -943,14 +985,31 @@ const TEXT = {
       summaryHost.classList.toggle('is-warn', hopelessCount > 0);
     }
 
+    // ★ 筛选按钮上带**计数** ——
+    //   以前读者点下去才知道会看到几行，
+    //   而点错了还得再点回来。
+    //   → 每个按钮右边写清楚「点它会看到几行」。
+    //   ★ 计数按**连接项**算（跟表里看到的行一一对应），
+    //     而「平台上取不到」那几个按**应用**算 ——
+    //     那是应用的属性，一个应用在几家店里都是同一件事。
+    renderFilterCounts(groups, visible);
+
     const head = document.querySelector('#platformAppsHead');
     if (head) {
+      // ★ ★ 每一列的宽度写在这里 ——
+      //   ★ 因为表格是 table-layout:fixed，
+      //     宽度只由**表头**决定（数据行的 width 不算数）。
+      //   ★ 五列加起来 832px —— 正好是 880 的窗口减去内边距，
+      //     不用横着拖。
+      //   ★ 第一列是**店铺分组** ——
+      //     店名与进度写在每组的标题行里（见下），
+      //     这一列表头只是标出「下面这些行属于哪家店」。
       head.innerHTML = `<tr>
-        <th scope="col">${esc(t('colShop'))}</th>
-        <th scope="col">${esc(t('colApp'))}</th>
-        <th scope="col">${esc(t('colScope'))}</th>
-        <th scope="col">${esc(t('colState'))}</th>
-        <th scope="col">${esc(t('colAction'))}</th>
+        <th scope="col" class="apps-col-shop">${esc(t('colShop'))}</th>
+        <th scope="col" class="apps-col-app">${esc(t('colApp'))}</th>
+        <th scope="col" class="apps-col-note">${esc(t('colScope'))}</th>
+        <th scope="col" class="apps-col-state">${esc(t('colState'))}</th>
+        <th scope="col" class="apps-col-action">${esc(t('colAction'))}</th>
       </tr>`;
     }
 
@@ -958,47 +1017,99 @@ const TEXT = {
     for (const group of visible) {
       const shop = group.shop;
       const span = group.rows.length;
-      // ★ 店铺那一套只出现**一次** ——
-      //   以前它在每一个应用行里都写一遍（国家、品牌、店号、
-      //   币种、时区、API 店铺），八行就是八份一模一样的字。
-      //   → 现在收进店铺单元格里，用合并单元格竖着占住这一组。
-      const shopCell = `<td class="apps-shop-cell" rowspan="${span}">
-          <span class="apps-shop-name">${esc(shop.operatorLabel || shop.displayName || shop.shopId)}</span>
-          <span class="apps-shop-count">${esc(t('connectionsCount', { count: span }))}</span>
-          <span class="apps-shop-meta">
-            <span class="apps-country">${esc(countryOf(shop))}</span>
-            <span class="apps-brand">${esc(shop.brandName || shop.brandCode || '—')}</span>
-            <span class="apps-shop-id">${esc(shop.shopId)}</span>
-            <span class="apps-currency">${esc(shop.currency || '—')}</span>
-            <span class="apps-timezone">${esc(shop.timezone || '—')}</span>
-            <span class="apps-api-shop">${esc(shop.apiShopName || '—')}</span>
-          </span>
-        </td>`;
-      group.rows.forEach((row, index) => {
-        const first = index === 0;
-        body.push(`<tr data-shop-id="${esc(shop.shopId)}" data-role="${esc(row.connection.role)}" class="apps-conn-row${first ? ' apps-group-row' : ''}${row.pending ? ' is-pending' : ''}">${first ? shopCell : ''}
-          <td class="apps-app"><span class="apps-app-name">${esc(applicationName(row.connection))}</span>
-            <small title="${esc(roleTitleOf(row.connection))}">${esc(roleLabelOf(row.connection))}</small>${
-              partnerIdMarkup(row.connection)
-            }${
-              applicationCategoryMarkup(row.connection)
-            }${
+      // ★ 店铺信息做成**一行分组标题**（横跨五列），
+      //   而不是竖着占住第一列的合并单元格。
+      //   ★ ★ 原因是一个实测出来的浏览器行为 ——
+      //     表格是 table-layout:auto，列宽由内容决定；
+      //     而一个**跨行**的合并单元格，
+      //     浏览器会让**表头那一行**去吸收它跨行期间的宽度需求：
+      //       表头「店铺」那格被撑到 714px，
+      //       整张表 1133px，比 832px 的窗口宽一倍多，
+      //       「说明 / 授权状态 / 连接」三列全被推出屏幕。
+      //     → 换成一行分组标题，宽度问题从根上没有了，
+      //       而且店铺分组比竖着占一列更好认。
+      const connected = group.rows.filter(row => row.authorized).length;
+      // ★ 认店要用的三样：国家、品牌、店号 ——
+      //   读者一眼要认的是「这家店」。
+      // ★ 而币种、时区、API 店铺名是**低频参考** ——
+      //   它们各自都不短（`Asia/Kuala_Lumpur` 有 18 个字符），
+      //   而它们**不换行**，于是把这一列撑到 718px ——
+      //   整张表比窗口宽一倍多，
+      //   「说明 / 授权状态 / 连接」三列全被推出了屏幕，
+      //   读者要横着拖才看得见「连接」按钮。
+      //   → 三样低频的收进 title（鼠标停一下就有）。
+      const shopMetaLow = [
+        shop.currency || '—',
+        shop.timezone || '—',
+        shop.apiShopName || '—',
+      ].join(' · ');
+      // ★ 标题行用**五个格子**，不是 colspan ——
+      //   ★ 一个 colspan 的行不是跨行合并单元格，
+      //     浏览器不会拿它去重算表头宽度；
+      //     而跨行（rowspan）的合并单元格会 ——
+      //     表头「店铺」那格被撑到 714px，
+      //     整张表 1133px，比 832px 的窗口宽一倍多，
+      //     「说明 / 授权状态 / 连接」三列全被推出屏幕。
+      //   → 标题行第一格放店铺信息（与表头「店铺」列对齐），
+      //     其余四格留空。
+      //   ★ 数据行于是只有四个格子（应用/说明/状态/连接），
+      //     落在第 2~5 列上 —— 第一列让给标题行用。
+      const shopHeading = `<tr class="apps-shop-head-row" data-shop-id="${esc(shop.shopId)}">
+          <td class="apps-shop-cell" rowspan="1" title="${esc(t('connectionsCount', { count: span }))}">
+            <div class="apps-shop-inner">
+              <span class="apps-shop-name">${esc(shop.operatorLabel || shop.displayName || shop.shopId)}</span>
+              <span class="apps-shop-progress${connected === span ? ' is-full' : ''}">${esc(t('shopProgress', { done: connected, total: span }))}</span>
+              <span class="apps-shop-meta">
+                <span class="apps-country">${esc(countryOf(shop))}</span>
+                <span class="apps-brand">${esc(shop.brandName || shop.brandCode || '—')}</span>
+                <span class="apps-shop-id">${esc(shop.shopId)}</span>
+              </span>
+              <span class="apps-shop-extra" title="${esc(shopMetaLow)}">${esc(t('shopMetaMore'))}</span>
+            </div>
+          </td>
+          <td class="apps-shop-head-blank"></td>
+          <td class="apps-shop-head-blank"></td>
+          <td class="apps-shop-head-blank"></td>
+          <td class="apps-shop-head-blank"></td>
+        </tr>`;
+      group.rows.forEach(row => {
+        // ★ 应用列里**不再**写 App Category 与 partner id ——
+        //   那是应用的属性，同一个应用在 7 家店里是同一行字写 7 遍，
+        //   而那两行把这一列撑得很宽，
+        //   「说明 / 授权状态 / 连接」三列被推出了屏幕。
+        //   → 都收进上面的「应用目录」，每个应用写一次。
+        //   ★ 这里留下的是**每家店不同**的东西：
+        //     名字（读者认的是它）、角色（排查时用）、判定（值不值得连）。
+        // ★ 说明列里只留**每家店不同**的东西 ——
+        //   ★ 「这个应用覆盖什么」是**应用**的属性，
+        //     而表是「店铺 × 应用」——
+        //     同一句话在 7 家店里写 7 遍，
+        //     而它是这一列最长的内容，行高被它撑到 84px。
+        //   → 收到「应用目录」里，每个应用写一次。
+        //   ★ 「要去后台登记回调域名」也是一样 ——
+        //     八个应用共用同一个域名框，
+        //     说三十八遍只是噪音。
+        //   → 目录里说一次，这里只留「未授权」三个字与「连接」按钮。
+        body.push(`<tr data-shop-id="${esc(shop.shopId)}" data-role="${esc(row.connection.role)}" class="apps-conn-row${row.pending ? ' is-pending' : ''}">
+          <td class="apps-shop-cell apps-row-anchor"></td>
+          <td class="apps-app"><span class="apps-app-name" title="${esc(roleTitleOf(row.connection))}">${esc(applicationName(row.connection))}</span>${
               availabilityMarkup(row.connection)
-            }${
-              unavailableMarkup(row.connection)
             }</td>
-          <td class="apps-note">${esc(row.connection.category)}${row.detail ? `<span class="apps-note-detail">${row.detail}</span>` : ''}${
-            row.unreturnedNotice || (row.authorized ? '' : `<span class="apps-note-detail apps-note-warn">${esc(t('registerRedirect'))}</span>`)
+          <td class="apps-note" title="${esc(row.connection.category)}">${row.detail ? `<span class="apps-note-detail">${row.detail}</span>` : ''}${
+            row.unreturnedNotice || unavailableShortOf(row.connection)
           }</td>
           <td class="apps-state">${row.state}</td>
           <td class="apps-action">${row.action}</td>
         </tr>`);
       });
+      // ★ 标题行放在这一组的前面。
+      body.splice(body.length - group.rows.length, 0, shopHeading);
     }
     host.innerHTML = body.join('')
       || `<tr><td class="empty" colspan="5">${esc(t('empty'))}</td></tr>`;
 
     renderAvailabilityGroups(groups);
+    renderApplicationCatalogue(groups);
     renderCallbackDomain();
 
     // ★ 「partner id 待确认」这个标记是什么意思、该怎么做 ——
@@ -1283,12 +1394,46 @@ const TEXT = {
   }
 
   /**
+   * 表格里用的一行短说法。
+   *
+   * ★ 完整的那一段有好几行 ——
+   *   「平台上没有面向单店的访客接口；这一项由品牌主体（Brand Portal）
+   *   的 get_shop_sales_performance_detail 提供，拿到品牌授权后自动取……」
+   *   ★ 而它对八个应用里只有两个有意义 ——
+   *   放进表格里，它把两行撑成八行高，
+   *   而它本来就是**应用级**的说明。
+   *   → 表格里只留一句「这一项拿不到」，
+   *     完整的那一段在「应用目录」里（每个应用写一次）。
+   */
+  function unavailableShortOf(connection) {
+    const backend = connection && connection.backend;
+    const entry = backend && applicationUnavailable[backend];
+    if (!entry || !entry.count) return '';
+    const alternatives = [...new Set(entry.capabilities
+      .map(capability => capability.alternative)
+      .filter(Boolean))];
+    const text = alternatives.length
+      ? `这 ${entry.count} 项拿不到 · 走「${alternatives.join('、')}」可以`
+      : `这 ${entry.count} 项拿不到 · 授权它也拿不到`;
+    return `<small class="apps-app-warn">${esc(text)}</small>`;
+  }
+
+  /**
    * 这些应用的数据从哪来 —— 三组。
    *
    * ★ 读者要决定的是**值不值得去授权**：
    *   拿到数的值得去，平台给的不用去，
    *   ★ 而我们还没接的，**那是我们的活** ——
    *   让他知道差在哪，比让他白跑一趟强。
+   *
+   * ★ ★ 现在是**一行一组**，不是一张卡片一组 ——
+   *   以前每组是一张卡：标题一行、名字一行、说明一行，
+   *   三组摆下来占掉一百多像素，把下面那张表推到了屏幕外。
+   *   ★ 而读者来这里最想看的是**哪几家店还差什么**——
+   *     那张表才是答案。
+   *   → 一行一组：哪一组、几个、都是谁。
+   *     「为什么」挂在悬停上（title）——
+   *     想知道的人鼠标停一下就有，不用的时候不占地方。
    */
   function renderAvailabilityGroups(groups) {
     const host = document.querySelector('#platformAppsGroups');
@@ -1314,17 +1459,167 @@ const TEXT = {
       const members = [...byBackend.values()].filter(entry => entry.availability === group.key);
       if (!members.length) continue;
       const names = members.map(entry => applicationName(entry.connection)).join('、');
-      parts.push(`<div class="apps-group-card ${group.cls}">
-        <div class="apps-group-card-head">
-          <span class="apps-group-card-title">${esc(t(group.title))}</span>
-          <span class="apps-group-card-count">${members.length}</span>
-        </div>
-        <div class="apps-group-card-names">${esc(names)}</div>
-        <div class="apps-group-card-note">${esc(t(group.note))}</div>
+      // ★ 说明挂在悬停上 ——
+      //   它回答的是「为什么」，而读者多数时候不需要它；
+      //   把它常驻在页面上，等于每组再占两行。
+      parts.push(`<div class="apps-availability-row ${group.cls}" title="${esc(t(group.note))}">
+        <span class="apps-group-dot"></span>
+        <span class="apps-group-card-title">${esc(t(group.title))}</span>
+        <span class="apps-group-card-count">${members.length}</span>
+        <span class="apps-group-card-names">${esc(names)}</span>
       </div>`);
     }
     host.innerHTML = parts.join('');
     host.classList.toggle('hidden', parts.length <= 1);
+  }
+
+  /**
+   * 筛选按钮上的计数 —— 点之前就知道会看到几行。
+   *
+   * ★ 口径与摘要一致 ——
+   *   「全部」「只看未授权」数的是**连接项**（表里的行），
+   *   「能拿到数」「平台上取不到」「我们还没接」数的是**应用**
+   *   （同一个应用在几家店里是同一件事，数行会重复计）。
+   * ★ 三个「数据来源」是**互斥**的 ——
+   *   一个应用只落在一组里，所以它们的和正好等于应用总数。
+   */
+  function renderFilterCounts(groups, visible) {
+    const host = document.querySelector('#platformAppsFilter');
+    if (!host) return;
+    const allRows = groups.flatMap(group => group.rows);
+    const availabilityOf = connection =>
+      applicationAvailability[connection && connection.backend] || 'no_data';
+    const counts = {
+      all: allRows.length,
+      pending: allRows.filter(row => row.pending).length,
+      usable: 0,
+      platform_unavailable: 0,
+      not_integrated: 0,
+    };
+    // 应用只算一次 ——
+    const seen = new Set();
+    for (const row of allRows) {
+      const backend = row.connection && row.connection.backend;
+      if (!backend || seen.has(backend)) continue;
+      seen.add(backend);
+      const availability = availabilityOf(row.connection);
+      if (availability === 'usable') counts.usable += 1;
+      else if (availability === 'platform_unavailable') counts.platform_unavailable += 1;
+      else if (availability === 'not_integrated') counts.not_integrated += 1;
+    }
+    host.querySelectorAll('[data-apps-filter]').forEach(button => {
+      const mode = button.dataset.appsFilter;
+      const count = counts[mode];
+      const slot = button.querySelector('.apps-filter-count');
+      if (!slot) return;
+      // ★ 「只看未授权」与三个「数据来源」是**两个维度** ——
+      //   它们可以叠着看（哪些是还没连、且值得连的）。
+      //   而「数据来源」那三个互斥，不能同时选两个。
+      //   → 计数按**当前选中状态**算，
+      //     读者看到的数字就是他点下去会看到的行数。
+      const current = document.querySelector('#platformAppsFilter')?.dataset.mode || 'all';
+      const availabilityModes = ['usable', 'platform_unavailable', 'not_integrated'];
+      let shown = count;
+      if (current !== 'all' && current !== mode) {
+        if (availabilityModes.includes(current) && availabilityModes.includes(mode)) {
+          // 两个互斥的来源同时选中 → 结果为空。
+          shown = 0;
+        } else if (current === 'pending' && availabilityModes.includes(mode)) {
+          // 「还没连」×「某个来源」——
+          shown = visibleCount(groups, current, mode);
+        }
+      }
+      slot.textContent = shown === undefined ? '' : String(shown);
+    });
+  }
+
+  /**
+   * 「还没连」与「某个数据来源」同时选中的行数。
+   *
+   * ★ 这是读者最常用的一问：
+   *   **哪些应用我还没连，而且连了确实有数** ——
+   *   「能拿到数」那一组里还没连上的那些。
+   */
+  function visibleCount(groups, pendingMode, availabilityMode) {
+    const availabilityOf = connection =>
+      applicationAvailability[connection && connection.backend] || 'no_data';
+    return groups.flatMap(group => group.rows)
+      .filter(row => row.pending && availabilityOf(row.connection) === availabilityMode).length;
+  }
+
+  /**
+   * 应用目录 —— 每个应用**一次**，不是每家店一次。
+   *
+   * ★ ★ 这是这一页最大的重复 ——
+   *   `App Category: ERP System` 与 `live partner id 2045604`
+   *   是**应用的属性**，而表是「店铺 × 应用」——
+   *   同一个应用在 7 家店里，就是同一行字写 7 遍。
+   *   ★ 而那两行字还把应用列撑得很宽，
+   *     于是「说明 / 授权状态 / 连接」三列被推出了屏幕 ——
+   *     读者要横着拖才看得见「连接」按钮。
+   *
+   *   → 把它们收到这里：一个应用一行，写一次。
+   *     表格里只留**每家店不同**的东西：名字、角色、状态、按钮。
+   *
+   * ★ 为什么读者还需要这些 ——
+   *   他要去后台 App List 上核对那一个号（partner id 是要去核对的），
+   *   而 App Category 决定这个应用能拿到什么。
+   *   所以不能删，只是不能写七遍。
+   */
+  function renderApplicationCatalogue(groups) {
+    const host = document.querySelector('#platformAppsCatalogueTable');
+    const panel = document.querySelector('#platformAppsCatalogue');
+    if (!host || !panel) return;
+    const availabilityOf = connection =>
+      applicationAvailability[connection && connection.backend] || 'no_data';
+    // ★ 每个应用只列一次 —— 一个应用在几家店里都是同一件事。
+    const byBackend = new Map();
+    for (const group of groups) {
+      for (const row of group.rows) {
+        const backend = row.connection && row.connection.backend;
+        if (!backend || byBackend.has(backend)) continue;
+        byBackend.set(backend, { connection: row.connection, availability: availabilityOf(row.connection) });
+      }
+    }
+    if (!byBackend.size) {
+      panel.classList.add('hidden');
+      if (typeof panel.setAttribute === 'function') panel.setAttribute('hidden', '');
+      return;
+    }
+    // ★ ★ 要把 **hidden 属性**也去掉 ——
+    //   模板里那一处是 `<details ... hidden>`，
+    //   而 hidden 是 HTML 属性，不是 class ——
+    //   只去掉 class 上的 hidden，它仍然 display:none，
+    //   整个目录在页面上根本不存在。
+    panel.classList.remove('hidden');
+    if (typeof panel.removeAttribute === 'function') panel.removeAttribute('hidden');
+    // ★ 收起的时候，读者也该知道里面有几个应用 ——
+    //   否则那行字只是个标题，不知道点开值不值。
+    const countSlot = document.querySelector('#platformAppsCatalogueCount');
+    if (countSlot) countSlot.textContent = t('catalogueCount', { count: byBackend.size });
+    const rows = [...byBackend.values()].map(entry => {
+      const row = entry;
+      const connection = row.connection;
+      return `<tr>
+        <td class="apps-cat-name">${esc(applicationName(connection))}
+          <small>${esc(roleLabelOf(connection))}</small></td>
+        <td class="apps-cat-scope">${esc(connection.category || '—')}</td>
+        <td class="apps-cat-category">${esc(applicationCategoriesByBackend[connection.backend] || '—')}</td>
+        <td class="apps-cat-partner">${partnerIdMarkup(connection)}</td>
+        <td class="apps-cat-availability">${availabilityMarkup(connection)}${unavailableMarkup(row.connection)}</td>
+      </tr>`;
+    }).join('');
+    host.innerHTML = `<p class="apps-cat-note">${esc(t('registerRedirect'))}</p>
+      <table class="apps-cat-table">
+      <thead><tr>
+        <th scope="col">${esc(t('catColApp'))}</th>
+        <th scope="col">${esc(t('catColScope'))}</th>
+        <th scope="col">${esc(t('catColCategory'))}</th>
+        <th scope="col">${esc(t('catColPartner'))}</th>
+        <th scope="col">${esc(t('catColAvailability'))}</th>
+      </tr></thead>
+      <tbody>${rows}</tbody>
+    </table>`;
   }
 
   /**
@@ -1373,6 +1668,20 @@ const TEXT = {
    *   筛选按钮在哪个模式、能力分组写了什么、告警说了什么，
    *   都在这些容器里；每次刷新都重建它们，
    *   等于每次都把读者刚才的筛选与提示清掉。
+   *
+   * ★ ★ 这一段现在是**唯一的**来源 ——
+   *   窗口模板里原来还有一份一模一样的内容，
+   *   而模板先于构建器出现，
+   *   于是构建器每次都提前返回（它看见表已经在那里了）——
+   *   两份各写一遍，改一处就有一处对不上。
+   *   → 模板里只留一个空容器，内容全在这里生成。
+   *
+   * ★ 顺序也是这里定的 ——
+   *   筛选与摘要（读者要找的东西）在上，
+   *   表（真正的答案）在中，
+   *   能力分组与回调域名（参考与配置）在下。
+   *   以前回调域名夹在分组与表之间，
+   *   把答案推到了屏幕外面。
    */
   function ensureAppsShell(host) {
     if (host.querySelector('#platformAppsTable')) return;
@@ -1381,22 +1690,33 @@ const TEXT = {
         <h3>${esc(t('appsTitle'))}</h3>
         <p>${esc(t('appsSub'))}</p>
         <div class="apps-filter" id="platformAppsFilter" data-mode="all">
-          <button type="button" class="ghost is-on" data-apps-filter="all">${esc(t('filterAll'))}</button>
-          <button type="button" class="ghost" data-apps-filter="pending">${esc(t('filterPending'))}</button>
-          <button type="button" class="ghost" data-apps-filter="usable">${esc(t('filterUsable'))}</button>
-          <button type="button" class="ghost" data-apps-filter="platform_unavailable">${esc(t('filterPlatformUnavailable'))}</button>
-          <button type="button" class="ghost" data-apps-filter="not_integrated">${esc(t('filterNotIntegrated'))}</button>
+          <button type="button" class="ghost is-on" data-apps-filter="all">${esc(t('filterAll'))}<span class="apps-filter-count"></span></button>
+          <button type="button" class="ghost" data-apps-filter="pending">${esc(t('filterPending'))}<span class="apps-filter-count"></span></button>
+          <button type="button" class="ghost" data-apps-filter="usable">${esc(t('filterUsable'))}<span class="apps-filter-count"></span></button>
+          <button type="button" class="ghost" data-apps-filter="platform_unavailable">${esc(t('filterPlatformUnavailable'))}<span class="apps-filter-count"></span></button>
+          <button type="button" class="ghost" data-apps-filter="not_integrated">${esc(t('filterNotIntegrated'))}<span class="apps-filter-count"></span></button>
         </div>
         <p class="apps-summary" id="platformAppsSummary"></p>
       </div>
       <div class="apps-groups" id="platformAppsGroups"></div>
-      <div class="apps-callback-domain hidden" id="platformAppsCallbackDomain"></div>
+      <!-- ★ 应用目录：App Category 与 partner id 在这里写**一次** ——
+           它们是应用的属性，而下面是「店铺 × 应用」的表，
+           同一个应用在 7 家店里就是同一行字写 7 遍。 -->
+      <details class="apps-catalogue" id="platformAppsCatalogue" hidden>
+        <summary class="apps-catalogue-head">
+          <strong>${esc(t('catalogueTitle'))}</strong>
+          <span id="platformAppsCatalogueCount"></span>
+          <span class="apps-catalogue-note">${esc(t('catalogueNote'))}</span>
+        </summary>
+        <div class="apps-catalogue-table" id="platformAppsCatalogueTable"></div>
+      </details>
       <div class="apps-table-wrap">
         <table class="apps-table">
           <thead id="platformAppsHead"></thead>
           <tbody id="platformAppsTable"></tbody>
         </table>
       </div>
+      <div class="apps-callback-domain hidden" id="platformAppsCallbackDomain"></div>
       <p class="apps-note-line hidden" id="platformAppsNote"></p>
       <p class="apps-note-line hidden" id="platformRedirectNote"></p>`;
   }

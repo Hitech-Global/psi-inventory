@@ -31,3 +31,8 @@ shopee-analytics/deploy/desktop/*.dump
 
 # 嵌入式 PostgreSQL 测试运行时（zonky pg16-binaries），约 1.3GB 可再生成的下载产物
 .pgtest/
+
+# 本地渲染工装：桩数据 + 真实前端脚本，用来在没有生产环境时
+# 看清页面到底长什么样（截图与量宽度）。
+# 里面是**复制**的脚本，不是源 —— 入库会变成第二份，改一处就有一处对不上。
+shopee-analytics/.harness/
