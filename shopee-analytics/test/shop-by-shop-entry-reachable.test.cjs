@@ -90,4 +90,24 @@ assert.ok(!panel.includes('入口在「店铺接口」页'),
 assert.ok(panel.includes('按店铺授权'),
   'and it must point at the section that does exist');
 
+// ── 用户看得见的文案不许带 markdown ──
+//
+// ★ 2026-12-06 一天里踩了两次这个坑：
+//   一处是能力项的 note（写了 **单场**，屏幕上出现两个星号），
+//   一处是 Brand Portal 的提示（写了 **不是同一套登录**）。
+//   ★ 那些文案是**纯文本** —— 页面直接 esc 之后打印出来，
+//     markdown 标记不会被解析，只会把符号露给读者。
+//   ★ 注释里的星号没关系 —— 注释不会显示。
+for (const [name, source] of [
+  ['shop-connections-ui-v1.js', read('web/shop-connections-ui-v1.js')],
+  ['platform-connections-ui-v1.js', panel],
+]) {
+  // 只查字符串字面量里的 —— 注释里的星号是代码风格的一部分
+  const literals = [...source.matchAll(/'([^'\\\n]{12,400})'/g)].map(m => m[1]);
+  for (const literal of literals) {
+    assert.ok(!/\*\*[^*]+\*\*/.test(literal),
+      `${name} has markdown in text a reader will see: ${literal.slice(0, 80)}`);
+  }
+}
+
 console.log('The shop-by-shop authorisations are reachable from the page: ok');

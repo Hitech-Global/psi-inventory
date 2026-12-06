@@ -253,7 +253,7 @@ const TEXT = {
       cipher: 'cipher 绑定',
       none: '（无）',
       notConfigured: '尚未在服务端配置该平台的应用凭据。',
-      shopeeNote: '上面显示的是整体可用性；ERP 与 Brand Portal 要**按店铺**逐个授权，在下面「按店铺授权」那一块里做。',
+      shopeeNote: '上面显示的是整体可用性；ERP 与 Brand Portal 要按店铺逐个授权，在下面「按店铺授权」那一块里做。',
       tiktokNote: 'TikTok 的 auth_code 30 分钟内有效且只能用一次，兑换后会自动建立「店铺 ID + cipher」台账 —— cipher 是调用店铺级接口的必要凭据。',
       empty: '暂无店铺',
       close: '关闭',
