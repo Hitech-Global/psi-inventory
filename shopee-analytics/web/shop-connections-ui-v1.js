@@ -67,14 +67,22 @@
    * ★ 授权成功时平台回一个 `principal_id_list`，这个账号下面必须**只有一个**
    *   品牌主体 —— 多于一个，系统会明确报错，不会悄悄取一个。
    */
-  const BRAND_PORTAL_HINT = 'Brand Portal 仅对官方店 / Mall 卖家开放。'
-    + '授权页要填**能访问这些店铺的主账号**（与卖家中心同一套账号密码，主账号格式为「账号名:main」，页面可切换）—— '
-    + 'Shopee 只有一套账号，没有另一套「品牌账号」；'
-    + '主账号激活后公司旗下店铺就自动绑在它下面，所以它同时是店铺主账号。'
-    + '密码忘了点「Forgot Password」重置。'
-    + '若用主账号登录后提示「principals 不可用 / All linked principals are inactive」，'
-    + '说明这个应用名下的品牌主体还没激活（不是账号密码的问题），'
-    + '需联系 Shopee 的 Key Account Manager 申请。'
+  const BRAND_PORTAL_HINT = 'Brand Portal 仅对官方店 / Mall 卖家开放，'
+    + '而且要**已经开通了品牌主体**的账号。'
+    + '★ 这一页跟别的授权页**不是同一套登录**：'
+    + '平台的账号系统给这一页传的是 login_types=[6]，'
+    + '只认「Brand Portal Account」这一种账号类型 —— '
+    + '**卖家中心的邮箱登录在这里用不了**（实测 2026-12-06：'
+    + '同一套链接，auth_type=seller 传的是 [1,4,2]，auth_type=principal 传的是 [6]）。'
+    + '★ 所以「店铺主账号 + 卖家中心密码」这一组登不进去，'
+    + '不是密码错了 —— 是这一页要的是**品牌主体的账号**。'
+    + '★ 若登录后出现下面几种提示，含义各不相同：'
+    + '「All linked principals are inactive」= 品牌主体没激活（Shopee 侧状态，换账号无用，找 Key Account Manager）；'
+    + '「Internal user login is not supported」= 内部账号，不能在这里登；'
+    + '「Your role is xxx, don\'t have permission to authorize this app」= '
+    + '这个账号没有授权角色，要找该品牌主体的管理员（principal_admins）授权。'
+    + '★ 若页面提示「为了安全起见，我们已保护您的帐户，请重设您的密码以继续」—— '
+    + '那是平台要求**先重设密码**，重设完再回来登录即可。'
     + '★ 授权一次，同一品牌下的所有店铺会一起生效；'
     + '但每家店仍要单独填一次「品牌时区」，否则那一家的同步与回填会被跳过。'
     + '★ 这一类应用能给出访客、浏览、点击与转化率'
@@ -186,11 +194,26 @@
         action: '',
       };
     }
+    // ★ 上一次尝试的结果要说清楚 ——
+    //   「授权没成」有两种完全不同的成因：
+    //     · 回调回来了但失败 → 那是授权本身被拒
+    //     · 压根没回到回调   → 卡在登录页上
+    //   ★ 而后一种几乎总是因为**这一页要 Brand Portal 专用账号** ——
+    //     读者看到「授权页还没走完」，才知道该去换账号而不是反复点。
+    const attempt = portal.lastAttempt;
+    let attemptNote = '';
+    if (attempt) {
+      if (attempt.outcome === 'not_returned') {
+        attemptNote = '上次点「连接」后没有回到本系统 —— '
+          + '多半是停在登录页上（这一页要 Brand Portal 专用账号，卖家中心的邮箱登不进去）';
+      } else if (attempt.outcome === 'failed') {
+        attemptNote = `上次授权被平台拒绝（${attempt.failureCode}）`;
+      }
+    }
     return {
       state: pill(bi.days > 0 ? '需重新授权' : '待授权', 'warn'),
-      note: bi.days > 0
-        ? `旧数据 ${bi.days} 天，授权已失效`
-        : '营业额、访客与转化率',
+      note: [bi.days > 0 ? `旧数据 ${bi.days} 天，授权已失效` : '营业额、访客与转化率', attemptNote]
+        .filter(Boolean).join('；'),
       action: '<button type="button" class="connections-action" data-connect="brand-portal" data-shop-id="' + esc(shop.shopId) + '">连接 Brand Portal</button>',
       hint: BRAND_PORTAL_HINT,
     };

@@ -213,24 +213,41 @@ test('the panel says why the Brand Portal connection may be refused', () => {
     'and it must name the endpoint that gives them');
   // The sign-in page asks for credentials differently from every other
   // Shopee sign-in, so the hint has to say which ones.
-  assert.ok(rendered.includes('Forgot Password'), 'the hint must say how to reset the password');
+  assert.ok(rendered.includes('重设密码'), 'the hint must say how to reset the password');
   assert.ok(rendered.includes('Key Account Manager'), 'the hint must say how to get access at all');
-  // The authorization page takes the seller's own credentials; it only
-  // looks different because it is the open platform's page rather than the
-  // seller centre's. Saying which account works saves a wrong turn.
-  assert.ok(rendered.includes('卖家中心同一套账号'), 'the hint must say whose account the page wants');
-  assert.ok(rendered.includes(':main'), 'the hint must say how a main account is written');
-  // ★ Shopee 只有一套账号 ——
-  //   主账号激活后公司旗下店铺自动绑在它下面，
-  //   所以「能访问这家店的主账号」就是**店铺主账号**。
-  //   ★ 而「品牌主体」（principal）不是账号，它跟 partner 绑定 ——
-  //   所以登录成功不等于授权会成功，提示得把这两件事分开说。
-  assert.ok(rendered.includes('没有另一套「品牌账号」'),
-    'the hint must say that there is no separate brand account');
+  // ★★★ 2026-12-06 实测推翻了一条旧结论 ——
+  //   以前这里写「授权页要填卖家中心同一套账号密码（账号名:main）」，
+  //   那是**错的**。
+  //   跟完授权页的整条跳转链，看平台账号系统的 JS bundle：
+  //     auth_type=seller    → login_types=[1,4,2]（邮箱·手机·用户名都行）
+  //     auth_type=user      → login_types=[1]
+  //     auth_type=principal → login_types=[6]
+  //   而 bundle 里写得很直白：
+  //     type:6 → value:"sla_account_type_brand_portal"
+  //     isOnlySupportBrandPortal = isAccountTypeBrandPortal && 1 === loginTypesArr.length
+  //   ⇒ 这一页是**专用的 Brand Portal 登录页**，
+  //     卖家中心的邮箱登录在这里登不进去（不是密码错）。
+  //   ★ 所以提示不能再说「卖家中心同一套账号」。
+  assert.ok(rendered.includes('login_types=[6]'),
+    'the hint must say that this page takes a different kind of account');
+  assert.ok(rendered.includes('Brand Portal Account'),
+    'and it must name the account type the page expects');
+  assert.ok(!rendered.includes('卖家中心同一套账号'),
+    'the old claim — that the seller centre credentials work here — is false and must go');
+  assert.ok(!rendered.includes('账号名:main'),
+    'and so is the claim that a main account is written that way');
+  // ★ 登录后的几种提示含义不同，读者要能分辨 ——
   assert.ok(rendered.includes('All linked principals are inactive'),
     'the hint must name the error that means the brand side is not ready');
-  assert.ok(rendered.includes('Key Account Manager'),
-    'and it must say who can fix that');
+  assert.ok(rendered.includes('Internal user login is not supported'),
+    'and the one that means the account is an internal one');
+  // ★ 撇号在渲染时被转义成 &#039;（esc 把 ' 也转了）——
+  //   所以这里查的是转义后的形式。
+  assert.ok(rendered.includes('have permission to authorize this app'),
+    'and the one that means the account has no authorising role');
+  // ★ 平台要求先重设密码的情形，也要说 ——
+  assert.ok(rendered.includes('我们已保护您的帐户'),
+    'the hint must name the notice that asks for a password reset');
 });
 
 test('a shop that already has its report does not need the hint', () => {

@@ -97,6 +97,46 @@ class BrandPortalOAuthService {
     );
     if (!result.rows.length) throw oauthError('SHOP_NOT_CONFIGURED', 404);
     const row = result.rows[0];
+
+    // ★ 上一次尝试的结果 ——
+    //   这一项的价值在于区分两种「没成」：
+    //     · 回调回来了但失败 → failure_code 有值
+    //     · 压根没回到回调   → consumed_at 是空
+    //   ★ 而「压根没回到回调」几乎总是**登录页上就卡住了**
+    //     （那一页要的是 Brand Portal 专用账号，
+    //      卖家中心的邮箱登不进去）——
+    //     这时读者看到的是「授权页还没走完」，
+    //     而不是「系统拒绝了你的授权」，
+    //     两者要走的下一步完全不同。
+    let lastAttempt = null;
+    try {
+      const attempt = await this.pool.query(
+        `SELECT created_at, expires_at, consumed_at, failure_code
+           FROM shopee_oauth_states
+          WHERE app_role='BRAND_PORTAL' AND expected_shop_id=$1
+          ORDER BY created_at DESC LIMIT 1`,
+        [id],
+      );
+      if (attempt.rows.length) {
+        const a = attempt.rows[0];
+        lastAttempt = {
+          createdAt: a.created_at ? new Date(a.created_at).toISOString() : null,
+          expiresAt: a.expires_at ? new Date(a.expires_at).toISOString() : null,
+          expired: a.expires_at ? new Date(a.expires_at).getTime() < Date.now() : null,
+          callbackReceived: Boolean(a.consumed_at),
+          failureCode: a.failure_code || null,
+          // ★ 三种说法，读者一眼能分辨 ——
+          outcome: a.failure_code ? 'failed'
+            : a.consumed_at ? 'connected'
+            : 'not_returned',
+        };
+      }
+    } catch (error) {
+      // ★ 查不到这一次尝试不该让整个状态查询失败 ——
+      //   它只是给人看的补充信息。
+      lastAttempt = null;
+    }
+
     return {
       shopId: id,
       credentialConfigured: this.credentialsConfigured(),
@@ -105,6 +145,7 @@ class BrandPortalOAuthService {
       tokenPresent: Boolean(row.token_present),
       tokenRefreshError: row.token_refresh_error || null,
       redirectUrl: (() => { try { return resolveBrandPortalRedirectUrl(this.env); } catch { return null; } })(),
+      lastAttempt,
     };
   }
 
