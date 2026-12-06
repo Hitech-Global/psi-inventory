@@ -994,7 +994,7 @@ tbody td{font-weight:400}
 .status-actions{white-space:nowrap}
 .status-authorize{margin-left:8px;padding:3px 9px;font-size:10px;border:1px solid #d0d5dd;border-radius:7px;background:#fff;color:#344054;cursor:pointer}
 .status-authorize:hover{background:#f9fafb}
-.apps-filter{display:flex;gap:6px;margin-left:auto}
+.apps-filter{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
 .apps-filter .ghost{padding:4px 10px;font-size:11px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;color:#475467;cursor:pointer}
 .apps-filter .ghost.is-on{background:#101828;color:#fff;border-color:#101828}
 .apps-table tbody tr.apps-group-row{background:#f7f8fa;font-weight:600}
@@ -1430,7 +1430,7 @@ tbody td{font-weight:400}
    把表格撑到 880px 的窗口装不下，读者只好横着拖。
    → 店铺那一套收进一个合并单元格，表格窄了一半。 */
 .apps-table td.apps-shop-cell{
-  width:232px;min-width:232px;vertical-align:top;
+  width:214px;min-width:214px;vertical-align:top;
   border-right:1px solid #ececef;background:#fcfcfd;
 }
 .apps-table tbody tr.apps-conn-row:hover td.apps-shop-cell{background:#f6f7f9}
@@ -1438,10 +1438,10 @@ tbody td{font-weight:400}
 .apps-shop-count{display:block;margin-top:2px;font-size:11px;color:#667085;font-weight:500}
 .apps-shop-meta{display:block;margin-top:7px;font-size:10.5px;color:#98a2b3;line-height:1.85}
 .apps-shop-meta > span{white-space:nowrap;margin-right:9px}
-.apps-table td.apps-app{width:auto;min-width:0}
-.apps-table td.apps-note{width:auto;min-width:0}
-.apps-table td.apps-state{width:100px}
-.apps-table td.apps-action{width:88px}
+.apps-table td.apps-app{width:auto;min-width:172px}
+.apps-table td.apps-note{width:auto;min-width:196px}
+.apps-table td.apps-state{width:92px}
+.apps-table td.apps-action{width:78px}
 /* 「授权了也拿不到数」的那一类 —— 一眼能看见 */
 .apps-verdict{display:inline-block;margin-top:4px;padding:2px 7px;border-radius:999px;font-size:10.5px;font-weight:600;line-height:1.5;white-space:nowrap}
 .apps-verdict.good{background:#e8f7ee;color:#0f7b3d}

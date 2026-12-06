@@ -514,6 +514,7 @@ const TEXT = {
                 <button type="button" class="ghost" data-apps-filter="platform_unavailable">${esc(t('filterPlatformUnavailable'))}</button>
                 <button type="button" class="ghost" data-apps-filter="not_integrated">${esc(t('filterNotIntegrated'))}</button>
               </div>
+              <p class="apps-summary" id="platformAppsSummary"></p>
             </div>
             <div class="apps-groups" id="platformAppsGroups"></div>
             <div class="apps-callback-domain hidden" id="platformAppsCallbackDomain"></div>
