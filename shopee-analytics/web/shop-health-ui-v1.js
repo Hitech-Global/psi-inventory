@@ -336,7 +336,7 @@
 
     if (!rows.length) {
       body.innerHTML = `<tr><td colspan="${measures.length + 5}" class="empty">
-        当前筛选下没有店铺。先在「店铺接口」页为店铺连接 ERP，健康读数会自动开始收集。
+        当前筛选下没有店铺。先在「平台接入」页的「按店铺授权」那一块里为店铺连接 ERP，健康读数会自动开始收集。
       </td></tr>`;
     } else {
       body.innerHTML = rows.map(row => renderRow(row, measures, detailCounts, data.sources || null)).join('');

@@ -253,7 +253,7 @@ const TEXT = {
       cipher: 'cipher 绑定',
       none: '（无）',
       notConfigured: '尚未在服务端配置该平台的应用凭据。',
-      shopeeNote: 'Shopee 侧按店铺逐个授权 ERP 与 Brand Portal，入口在「店铺接口」页；这里显示的是整体可用性。',
+      shopeeNote: '上面显示的是整体可用性；ERP 与 Brand Portal 要**按店铺**逐个授权，在下面「按店铺授权」那一块里做。',
       tiktokNote: 'TikTok 的 auth_code 30 分钟内有效且只能用一次，兑换后会自动建立「店铺 ID + cipher」台账 —— cipher 是调用店铺级接口的必要凭据。',
       empty: '暂无店铺',
       close: '关闭',
@@ -527,6 +527,48 @@ const TEXT = {
             <p class="apps-note-line hidden" id="platformAppsNote"></p>
             <p class="apps-note-line hidden" id="platformRedirectNote"></p>
           </div>
+
+          <!-- ★★★ 按店铺授权的那一块 ——
+               上面的「其它应用」是**应用级**的（一次授权，所有店）；
+               而 ERP、Brand Portal、视频、直播是**按店铺**授权的
+               （令牌只覆盖授权页里勾选的那些店），
+               两者必须分开 —— 混在一起，读者就找不到该点哪个按钮。
+               ★ 以前这一块在另一个窗口里（店铺接口页），
+                 而那个窗口的入口按钮在 HTML 里不见了，
+                 那个页面的地址又被重定向回首页 ——
+                 于是「新增店铺」和逐店授权的按钮**全部失联**，
+                 而页面上还有五处文案把人指过去。 -->
+          <div class="apps shop-by-shop" id="platformShopByShop">
+            <div class="apps-head">
+              <h3>按店铺授权</h3>
+              <p>ERP（退货与店铺评分）、Brand Portal（访客与转化率）、视频与直播 —— 这几个应用要逐个店铺授权：令牌只覆盖授权页里勾选的店铺。</p>
+            </div>
+            <div id="platformShopByShopBody"><div class="empty">读取中…</div></div>
+          </div>
+
+          <!-- ★ 新增一家还没在册的店 ——
+               这一块以前在另一个窗口里，那个入口按钮不见了，
+               于是「新增店铺」也失联了。
+               授权成功后系统会自动登记该店铺并建立连接。 -->
+          <div class="apps shop-add" id="platformShopAdd">
+            <div class="apps-head">
+              <h3>新增店铺</h3>
+              <p>授权后系统会自动登记该店铺并建立连接。国家决定时区与币种。</p>
+            </div>
+            <div class="connections-add-fields">
+              <label>国家
+                <select id="shopAddCountry"></select>
+              </label>
+              <label>品牌
+                <input type="text" id="shopAddBrand" placeholder="REDRAGON" autocomplete="off" />
+              </label>
+              <label>显示名
+                <input type="text" id="shopAddName" placeholder="Redragon Indonesia Official" autocomplete="off" />
+              </label>
+              <button type="submit" class="connections-action primary" id="shopAddSubmit">开始授权</button>
+            </div>
+            <p class="connections-add-note" id="shopAddError" hidden></p>
+          </div>
           </div>
 
           <div class="platform-panel hidden" role="tabpanel" id="platformPanelTiktok" data-platform-panel="tiktok">
@@ -557,6 +599,7 @@ const TEXT = {
         </div>
       </div>`;
     document.body.appendChild(modal);
+    wireAddShopForm();
     return modal;
   }
 
@@ -1475,6 +1518,42 @@ const TEXT = {
     else {
       loadShopee();
       loadShopeeApps();
+      loadShopByShop();
+    }
+  }
+
+  /**
+   * 按店铺授权的那一块 —— ERP、Brand Portal、视频、直播。
+   *
+   * ★ 渲染用的是**店铺接口页那一套**（window.ShopeeShopConnections.renderBody），
+   *   不在这里重写一遍 ——
+   *   两处各写一遍，迟早会写出两套不一样的。
+   *   connections.html 那个页面也是用同一个函数渲染的。
+   *
+   * ★ 按钮的点击由这个窗口自己处理（见下面的委托）——
+   *   那些按钮带 data-connect / data-connect-app，
+   *   而这一块的 DOM 是别人的渲染器产的，
+   *   所以事件要委托到窗口上。
+   */
+  async function loadShopByShop() {
+    const host = document.querySelector('#platformShopByShopBody');
+    if (!host) return;
+    try {
+      const response = await fetch('/api/shopee-analytics/shop-connections', {
+        headers: { accept: 'application/json' },
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (response.status === 401) {
+        location.href = `/login?return=${encodeURIComponent(location.pathname + location.search)}`;
+        return;
+      }
+      if (!response.ok) throw new Error(payload.message || `HTTP ${response.status}`);
+      const render = window.ShopeeShopConnections && window.ShopeeShopConnections.renderBody;
+      host.innerHTML = render
+        ? render(payload)
+        : '<p class="apps-note-line">读取中…</p>';
+    } catch (error) {
+      host.innerHTML = `<p class="apps-note-line">读取失败：${esc(error.message)}</p>`;
     }
   }
 
@@ -1523,6 +1602,76 @@ const TEXT = {
     if (found) pendingHighlight = 0;
   }
 
+  /**
+   * The markets a shop may trade in.
+   *
+   * ★ 与店铺接口页用的是同一份清单 ——
+   *   两处各写一遍，迟早会写出两套不一样的国家。
+   */
+  const MARKETS = [
+    { code: 'ID', label: '印度尼西亚' },
+    { code: 'MY', label: '马来西亚' },
+    { code: 'TH', label: '泰国' },
+    { code: 'VN', label: '越南' },
+    { code: 'PH', label: '菲律宾' },
+    { code: 'SG', label: '新加坡' },
+    { code: 'TW', label: '中国台湾' },
+    { code: 'BR', label: '巴西' },
+    { code: 'MX', label: '墨西哥' },
+  ];
+
+  /**
+   * 新增一家还没在册的店。
+   *
+   * ★ 走的是 ERP 的授权链接（shopId=0 + register）——
+   *   那一条路上，店铺编号要等授权码换回来才知道，
+   *   所以表单里的国家、品牌、显示名一路带着走。
+   */
+  function wireAddShopForm() {
+    const country = document.querySelector('#shopAddCountry');
+    const brand = document.querySelector('#shopAddBrand');
+    const name = document.querySelector('#shopAddName');
+    const submit = document.querySelector('#shopAddSubmit');
+    const error = document.querySelector('#shopAddError');
+    if (!country || !brand || !name || !submit || !error) return;
+    if (!country.options.length) {
+      country.innerHTML = MARKETS
+        .map(market => `<option value="${esc(market.code)}">${esc(market.label)}（${esc(market.code)}）</option>`)
+        .join('');
+    }
+    submit.addEventListener('click', async event => {
+      event.preventDefault();
+      const payload = {
+        country_code: (country.value || '').trim(),
+        brand_code: (brand.value || '').trim(),
+        display_name: (name.value || '').trim(),
+      };
+      if (!payload.country_code || !payload.brand_code || !payload.display_name) {
+        error.hidden = false;
+        error.textContent = '国家、品牌与显示名都要填。';
+        return;
+      }
+      error.hidden = true;
+      submit.disabled = true;
+      submit.textContent = '正在跳转…';
+      try {
+        const response = await fetch('/api/shopee-analytics/shop-connections/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(body.message || body.error || `HTTP ${response.status}`);
+        location.href = body.authorizationUrl;
+      } catch (submitError) {
+        error.hidden = false;
+        error.textContent = submitError.message || String(submitError);
+        submit.disabled = false;
+        submit.textContent = '开始授权';
+      }
+    });
+  }
+
   function close() {
     const modal = document.getElementById('platformConnectionsModal');
     if (modal) modal.classList.add('hidden');
@@ -1562,6 +1711,26 @@ const TEXT = {
     if (event.target.closest('#platformConnectionsRefresh, #platformShopeeRefresh, #platformTiktokRefresh')) {
       event.preventDefault();
       loadCurrentTab();
+      return;
+    }
+    // ★ 「按店铺授权」那一块里的连接按钮 ——
+    //   那些按钮是**店铺接口页的渲染器**产的，
+    //   所以这一块自己处理不了它们的点击，
+    //   得在这里接住 —— 不然点了没反应，
+    //   而读者只会以为是自己点错了地方。
+    const shopConnect = event.target.closest('#platformShopByShop [data-connect], #platformShopByShop [data-connect-app]');
+    if (shopConnect) {
+      event.preventDefault();
+      const shopId = shopConnect.dataset.shopId;
+      if (!shopId) return;
+      if (shopConnect.dataset.connectApp) {
+        location.href = `/api/shopee-analytics/shop/oauth/start?app=${encodeURIComponent(shopConnect.dataset.connectApp)}`
+          + `&shop_id=${encodeURIComponent(shopId)}`;
+      } else if (shopConnect.dataset.connect === 'erp') {
+        location.href = `/api/shopee-analytics/erp/oauth/start?shop_id=${encodeURIComponent(shopId)}`;
+      } else {
+        location.href = `/api/shopee-analytics/brand-portal/oauth/start?shop_id=${encodeURIComponent(shopId)}`;
+      }
       return;
     }
     // 筛选：全部 / 只看还没连上的

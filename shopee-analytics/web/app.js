@@ -619,7 +619,7 @@ function renderStoreDetail(data) {
     biStatus.classList.add('is-actionable');
     biStatus.setAttribute('role', 'button');
     biStatus.setAttribute('tabindex', '0');
-    biStatus.title = '打开店铺接口设置';
+    biStatus.title = '打开平台接入设置';
     biStatus.onclick = () => goToPlatformConnections();
     biStatus.onkeydown = event => {
       if (event.key === 'Enter' || event.key === ' ') {

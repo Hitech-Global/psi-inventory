@@ -117,7 +117,7 @@
       return;
     }
     host.innerHTML = `<p class="content-notice">${escapeHtml(parts.join('；'))}。`
-      + '在「店铺接口」里点「连接视频」或「连接直播」即可授权。</p>';
+      + '在「平台接入」页的「按店铺授权」那一块里，点「连接视频」或「连接直播」即可授权。</p>';
     host.classList.remove('hidden');
   }
 
