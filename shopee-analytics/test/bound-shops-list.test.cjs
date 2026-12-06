@@ -26,13 +26,26 @@ const source = read('web/platform-connections-ui-v1.js');
 const styles = read('web/styles.css');
 
 const test = () => {
-  // ── 十二列 ────────────────────────────────────────────────────
+  // ── 五列 ──────────────────────────────────────────────────────
+  //
+  // ★ 以前是十二列：平台、国家、品牌、店铺、店号、币种、时区、
+  //   API 店铺、应用、说明、状态、连接。
+  //   ★ 店铺那一套在每个应用行里都写一遍 —— 一家店八个应用，
+  //   八份一模一样的字，把表格撑到 880px 的窗口装不下，
+  //   读者只能横着拖（所以窗口里得放一个「放大」按钮）。
+  //   → 现在店铺那一套收进一个合并单元格，表格缩到五列。
   const head = source.slice(source.indexOf('head.innerHTML = `<tr>'), source.indexOf('</tr>`;', source.indexOf('head.innerHTML = `<tr>')));
-  for (const key of ['colPlatform', 'colCountry', 'colBrand', 'colShop', 'colShopId',
-    'colCurrency', 'colTimezone', 'colApiShop', 'colApp', 'colScope', 'colState', 'colAction']) {
+  for (const key of ['colShop', 'colApp', 'colScope', 'colState', 'colAction']) {
     assert(head.includes(key), `the table has no ${key} column`);
   }
-  assert(head.split('scope="col"').length - 1 === 12, 'the table does not have twelve columns');
+  assert(head.split('scope="col"').length - 1 === 5, 'the table does not have five columns');
+  // ★ 店铺的信息只出现一次 —— 合并单元格竖着占住这一组。
+  assert(source.includes('class="apps-shop-cell" rowspan='),
+    'the shop information is repeated on every application row again');
+  // ★ 不再有那几列，就不必再给它们留宽度 ——
+  //   宽度留着，表格照样撑宽。
+  assert(styles.includes('.apps-table td.apps-app{width:auto'),
+    'the application column is still pinned to a fixed width');
 
   // ── 每种连接去它自己的那条路 ──────────────────────────────────
   // ★ 视频与直播、短视频在别处是由另一套服务管的（状态是那边读的），
@@ -62,8 +75,11 @@ const test = () => {
   ]) {
     assert(row.includes(piece), `the row does not carry ${piece}`);
   }
-  // 平台
-  assert(row.includes("t('platformName')"), 'the row does not say which platform it is');
+  // ★ 平台现在由**页签**说 ——
+  //   这张表在 Shopee 那一个页签里，另一个页签是 TikTok Shop。
+  //   以前每一行都写一遍「Shopee」，八行八份一样的字。
+  assert(source.includes('platformPanelShopee') && source.includes('platformTabShopee'),
+    'the table is not inside a platform tab — which platform it is would be ambiguous');
 
   // ── 应用的三样也在同一行 ──────────────────────────────────────
   assert(row.includes('row.connection.nameEn') || row.includes('connection.name'), 'the connection is missing');

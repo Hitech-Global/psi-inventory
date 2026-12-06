@@ -857,17 +857,35 @@ const TEXT = {
       }))
       .filter(group => group.rows.length);
 
+    // ★ 十二列挤在一个 880px 的窗口里 —— 读者要横着拖才看得全，
+    //   所以窗口里放了一个「放大」按钮。
+    //   ★ 真正要改的是**列**：
+    //   平台、币种、时区、API 店铺这几列，在一张只有 Shopee 的表里
+    //   每行都重复一遍，却占掉了大半的宽度。
+    //   → 店铺那一套（国家·品牌·店号·币种·时区·API 店铺）收进
+    //     店铺单元格里的小字，表格缩到五列，不用横着拖了。
+    // ★ 一句话的结论放在表格上面 ——
+    //   读者最想知道的是两件事：还剩几件没做，
+    //   以及哪几件做了也没用。
+    const summaryHost = document.querySelector('#platformAppsSummary');
+    if (summaryHost) {
+      const allRows = groups.flatMap(group => group.rows);
+      const authorizedCount = allRows.filter(row => row.authorized).length;
+      const uselessCount = allRows.filter(row => availabilityOf(row.connection) === 'platform_unavailable').length;
+      const parts = [
+        `${allRows.length} 个应用`,
+        `已授权 ${authorizedCount}`,
+        `待连接 ${allRows.length - authorizedCount}`,
+      ];
+      if (uselessCount) parts.push(`其中 ${uselessCount} 个平台上取不到（接了也没数）`);
+      summaryHost.textContent = parts.join(' · ');
+      summaryHost.classList.toggle('is-warn', uselessCount > 0);
+    }
+
     const head = document.querySelector('#platformAppsHead');
     if (head) {
       head.innerHTML = `<tr>
-        <th scope="col">${esc(t('colPlatform'))}</th>
-        <th scope="col">${esc(t('colCountry'))}</th>
-        <th scope="col">${esc(t('colBrand'))}</th>
         <th scope="col">${esc(t('colShop'))}</th>
-        <th scope="col">${esc(t('colShopId'))}</th>
-        <th scope="col">${esc(t('colCurrency'))}</th>
-        <th scope="col">${esc(t('colTimezone'))}</th>
-        <th scope="col">${esc(t('colApiShop'))}</th>
         <th scope="col">${esc(t('colApp'))}</th>
         <th scope="col">${esc(t('colScope'))}</th>
         <th scope="col">${esc(t('colState'))}</th>
@@ -878,43 +896,33 @@ const TEXT = {
     const body = [];
     for (const group of visible) {
       const shop = group.shop;
-      // ★ 分组标题：这一家店有几种连接。
-      body.push(`<tr class="apps-group-row">
-        <td class="apps-platform">${esc(t('platformName'))}</td>
-        <td class="apps-country">${esc(countryOf(shop))}</td>
-        <td class="apps-brand">${esc(shop.brandName || shop.brandCode || '—')}</td>
-        <td class="apps-shop">${esc(shop.operatorLabel || shop.displayName || shop.shopId)}</td>
-        <td class="apps-shop-id">${esc(shop.shopId)}</td>
-        <td class="apps-currency">${esc(shop.currency || '—')}</td>
-        <td class="apps-timezone">${esc(shop.timezone || '—')}</td>
-        <td class="apps-api-shop">${esc(shop.apiShopName || '—')}</td>
-        <td class="apps-group-count">${esc(t('connectionsCount', { count: group.rows.length }))}</td>
-        <td class="apps-group-count"></td>
-        <td class="apps-group-count"></td>
-        <td class="apps-group-count"></td>
-      </tr>`);
-      // ★ 每一个应用行都把店铺那一套再写一遍 ——
-      //   下面那些格子以前是空的，
-      //   读者看着像没填上，
-      //   而它们其实都是这同一家店。
-      // ★ 每一行自己说得清是哪一家店，
-      //   单独看一行、复制一行，都不用回头找上面那行。
-      const shopCells = `
-        <td class="apps-platform">${esc(t('platformName'))}</td>
-        <td class="apps-country">${esc(countryOf(shop))}</td>
-        <td class="apps-brand">${esc(shop.brandName || shop.brandCode || '—')}</td>
-        <td class="apps-shop">${esc(shop.operatorLabel || shop.displayName || shop.shopId)}</td>
-        <td class="apps-shop-id">${esc(shop.shopId)}</td>
-        <td class="apps-currency">${esc(shop.currency || '—')}</td>
-        <td class="apps-timezone">${esc(shop.timezone || '—')}</td>
-        <td class="apps-api-shop">${esc(shop.apiShopName || '—')}</td>`;
-      for (const row of group.rows) {
-        body.push(`<tr data-shop-id="${esc(shop.shopId)}" data-role="${esc(row.connection.role)}" class="apps-conn-row${row.pending ? ' is-pending' : ''}">${shopCells}
+      const span = group.rows.length;
+      // ★ 店铺那一套只出现**一次** ——
+      //   以前它在每一个应用行里都写一遍（国家、品牌、店号、
+      //   币种、时区、API 店铺），八行就是八份一模一样的字。
+      //   → 现在收进店铺单元格里，用合并单元格竖着占住这一组。
+      const shopCell = `<td class="apps-shop-cell" rowspan="${span}">
+          <span class="apps-shop-name">${esc(shop.operatorLabel || shop.displayName || shop.shopId)}</span>
+          <span class="apps-shop-count">${esc(t('connectionsCount', { count: span }))}</span>
+          <span class="apps-shop-meta">
+            <span class="apps-country">${esc(countryOf(shop))}</span>
+            <span class="apps-brand">${esc(shop.brandName || shop.brandCode || '—')}</span>
+            <span class="apps-shop-id">${esc(shop.shopId)}</span>
+            <span class="apps-currency">${esc(shop.currency || '—')}</span>
+            <span class="apps-timezone">${esc(shop.timezone || '—')}</span>
+            <span class="apps-api-shop">${esc(shop.apiShopName || '—')}</span>
+          </span>
+        </td>`;
+      group.rows.forEach((row, index) => {
+        const first = index === 0;
+        body.push(`<tr data-shop-id="${esc(shop.shopId)}" data-role="${esc(row.connection.role)}" class="apps-conn-row${first ? ' apps-group-row' : ''}${row.pending ? ' is-pending' : ''}">${first ? shopCell : ''}
           <td class="apps-app"><span class="apps-app-name">${esc(applicationName(row.connection))}</span>
             <small title="${esc(roleTitleOf(row.connection))}">${esc(roleLabelOf(row.connection))}</small>${
               partnerIdMarkup(row.connection)
             }${
               applicationCategoryMarkup(row.connection)
+            }${
+              availabilityMarkup(row.connection)
             }${
               unavailableMarkup(row.connection)
             }</td>
@@ -924,10 +932,10 @@ const TEXT = {
           <td class="apps-state">${row.state}</td>
           <td class="apps-action">${row.action}</td>
         </tr>`);
-      }
+      });
     }
     host.innerHTML = body.join('')
-      || `<tr><td class="empty" colspan="12">${esc(t('empty'))}</td></tr>`;
+      || `<tr><td class="empty" colspan="5">${esc(t('empty'))}</td></tr>`;
 
     renderAvailabilityGroups(groups);
     renderCallbackDomain();
@@ -1140,6 +1148,29 @@ const TEXT = {
    *   读者以为是自己哪里配错了，
    *   而实际上授权与不授权拿到的东西**一样**。
    */
+  /**
+   * 这个应用授权了以后能拿到什么 —— 一句话的结论。
+   *
+   * ★ 「平台取不到」这一类最要紧 ——
+   *   读者若不知道，就会花时间去授权一个拿不到数的应用，
+   *   然后发现数据还是不来，以为自己做错了什么。
+   *   → 结论直接写在应用名下面，不必往下翻。
+   */
+  function availabilityMarkup(connection) {
+    const backend = connection && connection.backend;
+    const availability = backend && applicationAvailability[backend];
+    if (availability === 'platform_unavailable') {
+      return '<span class="apps-verdict warn">平台上取不到 · 接了也没数</span>';
+    }
+    if (availability === 'not_integrated') {
+      return '<span class="apps-verdict pending">我们还没接 · 授权后可以试</span>';
+    }
+    if (availability === 'usable') {
+      return '<span class="apps-verdict good">授权后就能拿到数</span>';
+    }
+    return '';
+  }
+
   function unavailableMarkup(connection) {
     const backend = connection && connection.backend;
     const entry = backend && applicationUnavailable[backend];
@@ -1244,6 +1275,41 @@ const TEXT = {
    * The shops the reader may connect an application for, and the state of
    * each application for the shop chosen.
    */
+  /**
+   * 搭「其它应用」这一段的表格外壳。
+   *
+   * ★ 只搭一次 ——
+   *   筛选按钮在哪个模式、能力分组写了什么、告警说了什么，
+   *   都在这些容器里；每次刷新都重建它们，
+   *   等于每次都把读者刚才的筛选与提示清掉。
+   */
+  function ensureAppsShell(host) {
+    if (host.querySelector('#platformAppsTable')) return;
+    host.innerHTML = `
+      <div class="apps-head">
+        <h3>${esc(t('appsTitle'))}</h3>
+        <p>${esc(t('appsSub'))}</p>
+        <div class="apps-filter" id="platformAppsFilter" data-mode="all">
+          <button type="button" class="ghost is-on" data-apps-filter="all">${esc(t('filterAll'))}</button>
+          <button type="button" class="ghost" data-apps-filter="pending">${esc(t('filterPending'))}</button>
+          <button type="button" class="ghost" data-apps-filter="usable">${esc(t('filterUsable'))}</button>
+          <button type="button" class="ghost" data-apps-filter="platform_unavailable">${esc(t('filterPlatformUnavailable'))}</button>
+          <button type="button" class="ghost" data-apps-filter="not_integrated">${esc(t('filterNotIntegrated'))}</button>
+        </div>
+        <p class="apps-summary" id="platformAppsSummary"></p>
+      </div>
+      <div class="apps-groups" id="platformAppsGroups"></div>
+      <div class="apps-callback-domain hidden" id="platformAppsCallbackDomain"></div>
+      <div class="apps-table-wrap">
+        <table class="apps-table">
+          <thead id="platformAppsHead"></thead>
+          <tbody id="platformAppsTable"></tbody>
+        </table>
+      </div>
+      <p class="apps-note-line hidden" id="platformAppsNote"></p>
+      <p class="apps-note-line hidden" id="platformRedirectNote"></p>`;
+  }
+
   async function loadShopeeApps() {
     const host = document.querySelector('#platformShopeeApps');
     if (!host) return;
@@ -1285,17 +1351,12 @@ const TEXT = {
       host.innerHTML = `<p class="apps-empty">${esc(t('empty'))}</p>`;
       return;
     }
-    host.innerHTML = `
-      <div class="apps-head">
-        <h3>${esc(t('appsTitle'))}</h3>
-        <p>${esc(t('appsSub'))}</p>
-      </div>
-      <div class="apps-table-wrap">
-        <table class="apps-table">
-          <thead id="platformAppsHead"></thead>
-          <tbody id="platformAppsTable"></tbody>
-        </table>
-      </div>`;
+    // ★ 这一段以前是把整个区块**覆盖**掉 ——
+    //   于是模板里的筛选按钮、能力分组、回调域名与两条提示
+    //   全被删掉了：代码都写着，页面上一个都没有，
+    //   功能一直是死的（筛选点了没反应，分组根本不会出现）。
+    //   → 现在只搭表格的壳，其余容器保留。
+    ensureAppsShell(host);
     let statuses = [];
     try {
       // 一次读全部店铺 —— 表格要的就是这个，而不是一个店一个店地读。
