@@ -872,15 +872,32 @@ const TEXT = {
     if (summaryHost) {
       const allRows = groups.flatMap(group => group.rows);
       const authorizedCount = allRows.filter(row => row.authorized).length;
-      const uselessCount = allRows.filter(row => availabilityOf(row.connection) === 'platform_unavailable').length;
+      // ★ 下面那个 unusableEntries 数的是**应用**（同一个应用在几家店里只算一次），
+      //   而以前这里数的是**行** ——
+      //   一个应用出现在 7 家店里就是 7 行。
+      //   两者含义不同，混用会让警告色判断失准。
+      //   → 摘要一律按**应用**说，读者看的也是应用。
       const parts = [
         `${allRows.length} 个应用`,
         `已授权 ${authorizedCount}`,
         `待连接 ${allRows.length - authorizedCount}`,
       ];
-      if (uselessCount) parts.push(`其中 ${uselessCount} 个平台上取不到（接了也没数）`);
+      // ★ 「接了也没数」这话**不能一概而论** ——
+      //   有的应用是真的一点数也没有，
+      //   有的只是缺一样东西（有替代路径，授权它不是白搭）。
+      //   → 一概而论会把值得试的应用也说成白搭，
+      //     而读者正是照着这句话决定要不要去授权的。
+      const unusableEntries = Object.entries(applicationUnavailable || {})
+        .filter(([, entry]) => entry && entry.count);
+      const hopelessCount = unusableEntries.filter(([, entry]) =>
+        !(entry.capabilities || []).some(capability => capability.alternative)).length;
+      if (hopelessCount) parts.push(`其中 ${hopelessCount} 个平台上取不到（接了也没数）`);
+      const reroutableCount = unusableEntries.length - hopelessCount;
+      if (reroutableCount) parts.push(`${reroutableCount} 个换个应用可以拿到`);
       summaryHost.textContent = parts.join(' · ');
-      summaryHost.classList.toggle('is-warn', uselessCount > 0);
+      // ★ 警告色留给「真的白搭」的那几个 ——
+      //   有替代路径的不算警告：那是有解的，不是死路。
+      summaryHost.classList.toggle('is-warn', hopelessCount > 0);
     }
 
     const head = document.querySelector('#platformAppsHead');

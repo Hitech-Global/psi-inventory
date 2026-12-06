@@ -115,4 +115,27 @@ assert.ok(ui.includes('capability.alternative'),
 assert.ok(ui.includes('走别的应用可以') || ui.includes('换个应用'),
   'the badge must say that another application can provide it');
 
+// ── note 要能直接显示在页面上 ──
+//
+// ★ 有一版 note 里写了 markdown 的加粗标记（**单场**）——
+//   页面是直接把它当纯文本显示的，那两个星号就露出来了。
+//   → note 里不许有 markdown 标记。
+for (const [key, endpoint] of Object.entries(backend.CAPABILITY_ENDPOINTS)) {
+  if (!endpoint.note) continue;
+  assert.ok(!/[\*_`]{2}/.test(endpoint.note),
+    `the note of ${key} must be plain text — the page prints it as it is, markdown marks would show up`);
+}
+
+// ── 摘要按**应用**数，不按行数 ──
+//
+// ★ 一个应用出现在 7 家店里就是 7 行 ——
+//   摘要里说「14 个平台上取不到」会让人以为是 14 个应用。
+const uiSource = read('web/platform-connections-ui-v1.js');
+assert.ok(uiSource.includes('unusableEntries'),
+  'the summary must count the applications, not the rows');
+assert.ok(uiSource.includes('换个应用可以拿到'),
+  'and it must say that some of them can be had from another application');
+assert.ok(!uiSource.includes('其中 ${uselessCount}'),
+  'the old line count must not come back');
+
 console.log('The capability list does not miss a synchronisation we already wrote: ok');

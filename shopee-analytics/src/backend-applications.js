@@ -386,7 +386,7 @@ const CAPABILITY_ENDPOINTS = Object.freeze({
     //   ★ 所以：**单场能查，列表查不到** ——
     //     而漏斗要的是店铺直播总览（几场、几小时、多少人看、多少单），
     //     那要走品牌主体的 get_shop_livestream_performance。
-    note: '这个应用能按 session_id 查**单场**直播（get_session_detail / get_session_metric / get_session_item_metric 三个端点都在），但平台上没有「列出这家店播过哪几场」的端点，所以拿不到店铺直播总览（几场·几小时·多少人看·多少单）；那要走 Brand Portal 的 get_shop_livestream_performance',
+    note: '这个应用能按 session_id 查单场直播（get_session_detail / get_session_metric / get_session_item_metric 三个端点都在），但平台上没有「列出这家店播过哪几场」的端点，所以拿不到店铺直播总览（几场·几小时·多少人看·多少单）；那要走 Brand Portal 的 get_shop_livestream_performance',
     testedWith: '2026-12-05/06 用真令牌把 10 个候选路径都问过；列表类全 error_not_found，单场类答「session is not belong to you」——说明端点在',
   },
   // ★ 品牌主体（Brand Portal）这一类应用是**唯一**能给到
