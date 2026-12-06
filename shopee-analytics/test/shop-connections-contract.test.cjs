@@ -220,6 +220,17 @@ test('the panel says why the Brand Portal connection may be refused', () => {
   // seller centre's. Saying which account works saves a wrong turn.
   assert.ok(rendered.includes('卖家中心同一套账号'), 'the hint must say whose account the page wants');
   assert.ok(rendered.includes(':main'), 'the hint must say how a main account is written');
+  // ★ Shopee 只有一套账号 ——
+  //   主账号激活后公司旗下店铺自动绑在它下面，
+  //   所以「能访问这家店的主账号」就是**店铺主账号**。
+  //   ★ 而「品牌主体」（principal）不是账号，它跟 partner 绑定 ——
+  //   所以登录成功不等于授权会成功，提示得把这两件事分开说。
+  assert.ok(rendered.includes('没有另一套「品牌账号」'),
+    'the hint must say that there is no separate brand account');
+  assert.ok(rendered.includes('All linked principals are inactive'),
+    'the hint must name the error that means the brand side is not ready');
+  assert.ok(rendered.includes('Key Account Manager'),
+    'and it must say who can fix that');
 });
 
 test('a shop that already has its report does not need the hint', () => {
