@@ -109,9 +109,6 @@ async function main() {
   const shopsPayload = { shops };
   const connPayload = { shops: conns };
   const statusPayload = { apps: statuses };
-  const shops = shopsPayload.shops || [];
-  const conns = connPayload.shops || [];
-  const statuses = statusPayload.apps || [];
   console.log('真实数据：店铺', shops.length, '家 · 应用状态', statuses.length, '条 · 店铺连接', conns.length, '条');
 
   const source = fs.readFileSync(path.join(WEB, 'platform-connections-ui-v1.js'), 'utf8');
