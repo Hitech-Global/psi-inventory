@@ -1448,7 +1448,11 @@ tbody td{font-weight:400}
    于是店铺那一列被撑得比整张表还宽。
    → 改成可换行的 flex：每段自己不断，段与段之间换行。 */
 .apps-shop-meta{display:flex;flex-wrap:wrap;gap:1px 9px;margin-top:7px;font-size:10.5px;color:#98a2b3;line-height:1.85}
-.apps-shop-meta > span{white-space:nowrap}
+/* ★ 这些 class 原来各有各的固定宽度（110 / 96 / 104 / 62 / 118 / 170）——
+   那是给它们当表格列用的。
+   放在这一格里就变成一段一段各占一行，元信息列高得离谱。
+   → 在这里把宽度还给内容，段与段自己排。 */
+.apps-shop-meta > span{width:auto;max-width:none;white-space:nowrap}
 .apps-table td.apps-app{width:auto;min-width:160px}
 .apps-table td.apps-note{width:auto;min-width:176px}
 .apps-table td.apps-state{width:92px}
