@@ -932,6 +932,11 @@
             <!-- 访客数据的导入是另一件事 ——
                  平台的接口取不到它，只能从卖家中心的导出进来。 -->
             <button id="openShopTrafficImportBtn" class="ghost" type="button">导入访客数据</button>
+            <!-- 广告报告的导入 ——
+                 「加入购物车」与「加入购物车车频率」开放平台的 Ads 接口里没有
+                 （2026-12-06 逐个端点实测过），
+                 只有卖家中心导出的那份报告里有。 -->
+            <button id="openSellerCentreAdImportBtn" class="ghost" type="button">导入广告报告</button>
             <button id="refreshStatusPortfolioBtn" class="ghost" type="button">刷新全部</button>
           </div>
         </div>
@@ -1103,6 +1108,7 @@
   <script src="/shop-content-ui-v1.js" defer></script>
   <script src="/shop-orders-ui-v1.js" defer></script>
   <script src="/shop-connections-ui-v1.js" defer></script>
+  <script src="/seller-centre-ad-import-ui.js" defer></script>
   <script src="/platform-connections-ui-v1.js" defer></script>
   <script src="/tiktok-ui-v1.js" defer></script>
   <script src="/ad-group-import-async.js" defer></script>
@@ -1155,6 +1161,40 @@
       </div>
       <div id="shopTrafficPreview" class="ad-group-batch-list empty-inline">尚未选择文件。预览不会写入数据。</div>
       <div id="shopTrafficResult" class="product-ad-detail empty-inline"></div>
+    </section>
+  </div>
+
+  <div id="sellerCentreAdImportModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="导入广告报告">
+    <section class="ad-group-modal">
+      <div class="panel-head">
+        <div>
+          <h2>导入广告报告</h2>
+          <p>上传卖家中心导出的广告报告 —— <strong>「加入购物车」与「加入购物车车频率」只有这份报告里有</strong>
+            （开放平台的 Ads 接口不给这两个字段，2026-12-06 逐个端点实测过）。先预览核对，确认了才写入。</p>
+        </div>
+        <button id="closeSellerCentreAdImportBtn" class="ghost" type="button">关闭</button>
+      </div>
+      <div class="ad-group-target">
+        <label for="sellerCentreAdShop">导入到哪个店铺</label>
+        <select id="sellerCentreAdShop"></select>
+        <label for="sellerCentreAdReport">是哪一种报告</label>
+        <select id="sellerCentreAdReport">
+          <option value="gms">全店推（GMS）广告报告</option>
+          <option value="product">商品广告报告（按广告组）</option>
+          <option value="overview">广告总览报告</option>
+        </select>
+        <label for="sellerCentreAdCampaign">Campaign 号</label>
+        <input id="sellerCentreAdCampaign" type="text" inputmode="numeric" placeholder="文件名里也有，可以直接抄" autocomplete="off" />
+        <p class="ad-group-target-note">★ 文件名里带着店号与 campaign 号，所以<strong>先预览、后写入</strong> ——
+          预览会核对一遍，对不上就写不进去。导入是<strong>覆盖</strong>那几天的。</p>
+      </div>
+      <label id="sellerCentreAdDropzone" class="ad-group-dropzone">选择卖家中心导出的广告报告（XLSX / CSV）<input id="sellerCentreAdFile" type="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
+      <div class="ad-group-import-controls">
+        <button id="sellerCentreAdPreviewBtn" class="ghost" type="button">预览</button>
+        <button id="sellerCentreAdImportBtn" class="primary" type="button" disabled>确认导入</button>
+      </div>
+      <div id="sellerCentreAdPreview" class="ad-group-batch-list empty-inline">尚未选择文件。预览不会写入数据。</div>
+      <div id="sellerCentreAdResult" class="product-ad-detail empty-inline"></div>
     </section>
   </div>
 

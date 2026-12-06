@@ -460,6 +460,62 @@ const CAPABILITY_ENDPOINTS = Object.freeze({
     path: '/api/v2/account_health/get_metric_source_detail',
     permissionPool: 'ACCOUNT_HEALTH',
   },
+
+  // ★★★ 下面三项以前**只在角色清单里登记了名字**，
+  //   CAPABILITY_ENDPOINTS 里并没有它们的定义 ——
+  //   于是凡是要看「这个能力项对应哪个端点」的地方，
+  //   拿到的都是 null。
+  //   ★ 而判定逻辑是 `!(CAPABILITY_ENDPOINTS[key] || {}).unavailable`，
+  //   null 走进去也是「可用」——
+  //   **侥幸**判对了，但任何针对这三项的检查都失效了
+  //   （查不到路径、查不到权限包、查不到说明）。
+  //   → 现在补上，让它们有名字、有端点、有说明。
+
+  'ads-performance': {
+    path: '/api/v2/ads/get_gms_campaign_performance',
+    additionalPaths: [
+      '/api/v2/ads/get_gms_item_performance',
+      '/api/v2/ads/get_product_campaign_daily_performance',
+      '/api/v2/ads/get_all_cpc_ads_daily_performance',
+    ],
+    permissionPool: 'ADS',
+    // ★ 「加入购物车」与「加入购物车车频率」—— 平台**不给**。
+    //   2026-12-06 用真令牌把 Ads 这一族端点逐个问过
+    //   （真令牌 + 真 shop_id + 真 campaign_id）：
+    //     get_gms_campaign_performance   → report 里有 impression/clicks/
+    //                                     ctr/expense/cpc/cpdc/cr/direct_*
+    //                                     /broad_*，**没有 atc**
+    //     get_gms_item_performance       → 同上，没有 atc
+    //     get_product_campaign_daily_performance → 同上，没有 atc
+    //     get_product_campaign_hourly_performance → 同上，没有 atc
+    //     get_all_cpc_ads_daily_performance → 同上，没有 atc
+    //     get_product_level_campaign_setting_info → 只有出价与预算，没有 atc
+    //   ★ 而卖家中心那份广告报告里**有**这两列（2026-06 上线的
+    //     「加购次数」「加购率」中间指标）——
+    //     它们是**平台自己算的**，只在后台与导出文件里给，
+    //     开放平台的 Ads 接口里没有对应的字段。
+    //   → 这两列只能从卖家中心导出后导入
+    //     （系统里已有那份映射：Add To Cart / Add To Cart Rate）。
+    note: '广告的曝光、点击、转化与花费都能取；但「加入购物车」与「加入购物车车频率」平台不给开放接口 —— 卖家中心那份报告里有（2026-06 上线的新指标），要它只能从卖家中心导出后导入',
+    testedWith: '2026-12-06 用真令牌把 Ads 一族端点逐个问过，没有任何 atc 字段',
+  },
+  'video-performance': {
+    path: '/api/v2/video/get_overview_performance',
+    additionalPaths: [
+      '/api/v2/video/get_video_performance_list',
+      '/api/v2/video/get_video_list',
+    ],
+    permissionPool: 'VIDEO',
+    // ★ 这个**给加购** —— key_metric.atc 与 conversion.total_atc。
+    //   注意它是**视频带来的**加购，不是店铺整体的。
+    note: '视频的播放、互动与成交都能取；加购也有（key_metric.atc）—— 但那是视频带来的加购，不是店铺整体的加购',
+    testedWith: '2026-12-05 与 12-06 用真令牌实测，key_metric 与 conversion 里都有 atc',
+  },
+  'order-performance': {
+    path: '/api/v2/order_analysis/get_order_analysis',
+    permissionPool: 'ORDER_ANALYSIS',
+    note: '订单表现与分析',
+  },
 });
 
 /**

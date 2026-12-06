@@ -80,6 +80,15 @@ const ENDPOINT_KEYS = {
   // ★ 联盟营销（AMS）——
   //   2026-12-03 接通的那一组，真令牌验过五个端点都返回真实数据。
   'affiliate-performance': 'amsShopPerformance',
+  // ★ 广告、视频、订单分析 ——
+  //   这三项以前**只在角色清单里登记了名字**，
+  //   CAPABILITY_ENDPOINTS 里没有定义 ——
+  //   而判定逻辑 `!(CAPABILITY_ENDPOINTS[key] || {}).unavailable`
+  //   对 null 也判「可用」，
+  //   **侥幸**判对了，而任何针对这三项的检查都失效。
+  'ads-performance': 'adsGmsCampaignPerformance',
+  'video-performance': 'videoOverviewPerformance',
+  'order-performance': 'orderAnalysis',
   // ★ 品牌主体：访客、浏览、点击、转化率与直播总览都来自它 ——
   //   官方公告写明 Indonesia 在支持站点内。
   'brand-performance': 'shopSalesPerformance',

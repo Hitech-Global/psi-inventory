@@ -1467,3 +1467,15 @@ tbody td{font-weight:400}
 /* 表格上方那句话 */
 .apps-summary{margin:8px 0 0;font-size:12px;color:var(--ink-2);line-height:1.6}
 .apps-summary.is-warn{color:#a35b00}
+
+
+/* ── 卖家中心广告报告的导入 ──
+   「加入购物车」与「加入购物车车频率」只有这份报告里有，
+   所以这个上传口要看得见 —— 否则读者以为那两项永远拿不到。 */
+.seller-centre-ad-preview{width:100%;border-collapse:collapse;margin:0 0 12px;font-size:12.5px}
+.seller-centre-ad-preview th,.seller-centre-ad-preview td{
+  text-align:left;padding:6px 9px;border-bottom:1px solid #ececef;vertical-align:top}
+.seller-centre-ad-preview th{width:120px;color:var(--ink-2);font-weight:600}
+.seller-centre-ad-result{margin-top:8px;font-size:12.5px;line-height:1.6}
+.seller-centre-ad-result.is-ok{color:#0f7b3d}
+.seller-centre-ad-result.is-warn{color:#a35b00}

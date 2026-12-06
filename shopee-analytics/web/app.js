@@ -2996,6 +2996,12 @@ $('#openStatusImportBtn')?.addEventListener('click', openImportDialog);
 $('#openShopTrafficImportBtn')?.addEventListener('click', () => {
   window.ShopeeTrafficImport?.open(state.shops);
 });
+// ★ 广告报告的导入 ——
+//   「加入购物车」与「加入购物车车频率」只有卖家中心导出的那份报告里有，
+//   而开放平台的 Ads 接口不给这两个字段。
+$('#openSellerCentreAdImportBtn')?.addEventListener('click', () => {
+  window.ShopeeSellerCentreAdImport?.open(state.shops);
+});
 $$('.ads-type-tab').forEach(button => {
   button.addEventListener('click', () => switchAdsType(button.dataset.adsType));
 });
