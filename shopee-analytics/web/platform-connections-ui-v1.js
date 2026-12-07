@@ -21,6 +21,10 @@
   //   那份是按**系统的角色**写的。
   //   ★ 两者混起来，就会把两个不同的应用显示成同一个名字。
   let applicationNamesByBackend = {};
+  // ★ 店铺档案的当前值 ——
+  //   编辑弹窗要用它来填表单（改之前是什么样）。
+  //   数据只在 loadShopeeApps 里拿一次，所以记在这里。
+  let shopArchive = new Map();
   let applicationCategoriesByBackend = {};
   let applicationPartnerIds = {};
   // ★ 哪些应用授权了也拿不到数 ——
@@ -319,6 +323,39 @@ const TEXT = {
       //   于是把店铺那一列撑到 718px，
       //   整张表比窗口宽一倍多。
       shopMetaMore: '币种 · 时区 · API 店铺名',
+      // ★ 卖家账号分组（3PF）——
+      //   同一个卖家账号下挂着好几个不同的店号，
+      //   标题行里要把账号摆出来，读者才认得出这几家是同一个账号。
+      accountGroupCount: '同账号 {size} 家',
+      accountGroupTitle: '卖家账号：{group}\n这个账号下共 {size} 家店：{names}\n'
+        + '★ 重新授权时要在授权页把这个账号下的店全部勾上 —— '
+        + '平台一次授权返回的令牌只覆盖被勾选的店，勾漏一家那家就没令牌。',
+      editShop: '编辑',
+      editShopTitle: '编辑这家店的档案',
+      editShopSub: '改的是系统里记着的东西，不动平台上的店铺与授权。',
+      editDisplayName: '显示名称',
+      editBrandCode: '品牌代码',
+      editBrandName: '品牌名称',
+      editCountryCode: '国家/地区代码',
+      editAccountGroup: '卖家账号分组',
+      editAccountGroupHint: '3PF 场景：同一个卖家账号（同一套用户名密码）下的几家店填同一个值，'
+        + '页面就会把它们归到一起。留空表示它不属于自己的账号分组。',
+      editNote: '备注',
+      editActive: '启用这家店',
+      editSave: '保存',
+      editCancel: '取消',
+      editSaved: '已保存',
+      editFailed: '保存失败',
+      editRequired: '这一项不能为空',
+      // ★ 3PF 重新授权的提醒 ——
+      //   平台一次授权返回的令牌**只覆盖被勾选的店**。
+      //   同一个卖家账号下挂着好几家店时，
+      //   在授权页只勾一家 —— 其它几家就变成「未授权」，
+      //   而读者会以为是别的地方出了问题。
+      //   所以点「重新授权」之前先说清该勾哪几个。
+      reauthorizeGroupWarn: '这家店属于卖家账号「{group}」，该账号下共 {size} 家店：\n{names}\n\n'
+        + '★ 点了之后会跳到平台的授权页 —— 请把这个账号下的店全部勾上再确认。\n'
+        + '平台一次授权只返回被勾选的店的令牌，勾漏一家，那家就仍然是「未授权」。',
       colPlatform: '平台',
       boundShopsTitle: '已绑定的店铺',
       boundShopsSub: '系统里记着的每一家店：它在哪个国家哪个品牌、用什么币种和时区、数据是从 API 来的还是只能手工导入、授权有没有建起来。点一行，下面那张应用表就跳到这家店。',
@@ -412,6 +449,30 @@ const TEXT = {
       connectionsCount: ({ count }) => `${count} connections`,
       shopProgress: ({ done, total }) => `${done} / ${total} connected`,
       shopMetaMore: 'Currency · timezone · API shop name',
+      accountGroupCount: '{size} shops on this account',
+      accountGroupTitle: 'Seller account: {group}\n{size} shops on this account: {names}\n'
+        + '★ When re-authorizing, tick every shop on this account — '
+        + 'the token the platform returns only reaches the shops that were ticked.',
+      editShop: 'Edit',
+      editShopTitle: 'Edit this shop record',
+      editShopSub: 'This changes what we keep on file. It does not touch the shop or its authorization.',
+      editDisplayName: 'Display name',
+      editBrandCode: 'Brand code',
+      editBrandName: 'Brand name',
+      editCountryCode: 'Country code',
+      editAccountGroup: 'Seller account group',
+      editAccountGroupHint: 'For 3PF shops: give every shop under the same seller account the same value '
+        + 'and the page will group them together. Leave it empty if the shop is not part of a group.',
+      editNote: 'Note',
+      editActive: 'This shop is active',
+      editSave: 'Save',
+      editCancel: 'Cancel',
+      editSaved: 'Saved',
+      editFailed: 'Could not save',
+      editRequired: 'This one cannot be empty',
+      reauthorizeGroupWarn: 'This shop is on the seller account "{group}", which has {size} shops:\n{names}\n\n'
+        + '★ You will be sent to the platform\'s authorization page — tick every shop on this account before confirming.\n'
+        + 'The token the platform returns only reaches the shops that were ticked.',
       colPlatform: 'Platform',
       boundShopsTitle: 'Bound shops',
       boundShopsSub: 'Every shop on file: the country and brand, the currency and timezone, whether the figures come from the API or can only be imported, and whether it is authorized. Click a row and the table below jumps to that shop.',
@@ -477,7 +538,14 @@ const TEXT = {
 
   async function request(path, options) {
     const response = await fetch(path, {
-      headers: { accept: 'application/json' },
+      headers: {
+        accept: 'application/json',
+        // ★ 带 body 的请求要声明类型 ——
+        //   后端 express.json() 只在 Content-Type 是 json 时才解析，
+        //   不写这一行的话 body 读出来是空的，
+        //   表现是「保存了但什么都没改」。
+        ...(options && options.body ? { 'content-type': 'application/json' } : {}),
+      },
       ...options,
     });
     const payload = await response.json().catch(() => ({}));
@@ -873,8 +941,18 @@ const TEXT = {
         //   读者要能就地重新授权，
         //   而不是先在别处找到那个应用、点授权、再回来。
         const pending = configured && (!authorized || refreshBroken);
+        // ★ 重新授权的链接改成按钮 ——
+        //   3PF 场景下同一个卖家账号挂着好几家店，
+        //   而平台一次授权只覆盖被勾选的店。
+        //   直接跳转的话，读者在授权页只勾了当前这家，
+        //   回去一看同账号的其它家还是「未授权」，
+        //   而页面上没有任何地方说明这是为什么。
+        //   → 所以先说清该勾哪几个，再放他去。
+        const isReconnect = Boolean(refreshBroken);
         const action = pending
-          ? `<a class="apps-connect" href="${esc(connectUrl(connection, shop.shopId))}">${esc(refreshBroken ? t('reconnect') : t('connect'))}</a>`
+          ? (isReconnect
+            ? `<button type="button" class="apps-connect" data-reconnect-shop="${esc(shop.shopId)}" data-reconnect-url="${esc(connectUrl(connection, shop.shopId))}" data-reconnect-app="${esc(connection.role || connection.kind || '')}">${esc(t('reconnect'))}</button>`
+            : `<a class="apps-connect" href="${esc(connectUrl(connection, shop.shopId))}">${esc(t('connect'))}</a>`)
           : '';
         const detail = status.tokenExpiresAt && !refreshBroken
           ? `${esc(t('expires'))} ${esc(formatDay(status.tokenExpiresAt))}`
@@ -1072,6 +1150,16 @@ const TEXT = {
                 <span class="apps-shop-id">${esc(shop.shopId)}</span>
               </span>
               <span class="apps-shop-extra" title="${esc(shopMetaLow)}">${esc(t('shopMetaMore'))}</span>
+              ${shop.accountGroup ? `
+                <span class="apps-shop-account" title="${esc(t('accountGroupTitle', {
+                  group: shop.accountGroup,
+                  size: shop.accountGroupSize || 1,
+                  names: (shop.accountGroupShops || []).map(item => item.displayName || item.shopId).join('、'),
+                }))}">
+                  <b>${esc(shop.accountGroup)}</b>
+                  <span class="apps-shop-account-count">${esc(t('accountGroupCount', { size: shop.accountGroupSize || 1 }))}</span>
+                </span>` : ''}
+              <button type="button" class="apps-shop-edit" data-shop-edit="${esc(shop.shopId)}">${esc(t('editShop'))}</button>
             </div>
           </td>
           <td class="apps-shop-head-blank"></td>
@@ -1783,8 +1871,124 @@ const TEXT = {
     } catch (error) {
       statuses = [];
     }
+    // ★ 记下每家店的档案 —— 编辑弹窗要用它填表单。
+    shopArchive = new Map();
+    for (const shop of shops) {
+      const row = connections.find(item => Number(item.shopId) === Number(shop.shopId));
+      shopArchive.set(Number(shop.shopId), {
+        shopId: Number(shop.shopId),
+        displayName: shop.displayName || '',
+        brandCode: shop.brandCode || '',
+        brandName: shop.brandName || '',
+        countryCode: shop.countryCode || '',
+        // ★ 账号分组优先取连接接口那份 ——
+        //   那是聚合过的（连同同账号下的其它店），
+        //   /shops 那个接口不带这部分。
+        accountGroup: (row && row.accountGroup) || shop.accountGroup || '',
+        accountGroupShops: (row && row.accountGroupShops) || [],
+        accountGroupSize: (row && row.accountGroupSize) || 0,
+        note: shop.note || '',
+        active: shop.active !== false,
+      });
+    }
     renderShopeeApps(statuses, shops, connections);
     if (pendingHighlight) highlightShop(pendingHighlight);
+  }
+
+  // ★ 编辑店铺档案 ——
+  //   3PF 场景下同一个卖家账号挂着好几家店，
+  //   而显示名、品牌、账号分组都是我们自己记的 ——
+  //   记错了只能改数据库，读者在页面上没法自己纠正。
+  // ★ 改的是档案，不动平台上的店铺与授权。
+  function openShopProfileEditor(shopId) {
+    const modal = document.getElementById('shopProfileEditModal');
+    if (!modal) return;
+    const record = shopArchive.get(Number(shopId));
+    if (!record) return;
+    const set = (id, value) => {
+      const node = document.getElementById(id);
+      if (node) node.value = value == null ? '' : String(value);
+    };
+    const title = document.getElementById('shopProfileEditTitle');
+    const sub = document.getElementById('shopProfileEditSub');
+    const status = document.getElementById('shopProfileEditStatus');
+    if (title) title.textContent = `${t('editShopTitle')} · ${record.displayName || record.shopId}`;
+    if (sub) sub.textContent = t('editShopSub');
+    if (status) { status.textContent = ''; status.className = 'shop-profile-edit-status'; }
+    set('shopProfileEditDisplayName', record.displayName);
+    set('shopProfileEditBrandCode', record.brandCode);
+    set('shopProfileEditBrandName', record.brandName);
+    set('shopProfileEditCountryCode', record.countryCode);
+    set('shopProfileEditAccountGroup', record.accountGroup);
+    set('shopProfileEditNote', record.note);
+    const active = document.getElementById('shopProfileEditActive');
+    if (active) active.checked = record.active !== false;
+    // ★ 账号分组那一栏的说明 ——
+    //   这条提示是 3PF 场景的关键：
+    //   同一账号下的几家店填同一个值，重新授权时才知道该勾哪几个。
+    const hint = document.getElementById('shopProfileEditAccountGroupHint');
+    if (hint) {
+      const siblings = (record.accountGroupShops || [])
+        .map(item => item.displayName || item.shopId).join('、');
+      hint.textContent = t('editAccountGroupHint')
+        + (siblings ? `\n当前分组里的其它店：${siblings}` : '');
+    }
+    modal.classList.remove('hidden');
+    modal.dataset.shopId = String(record.shopId);
+  }
+
+  function closeShopProfileEditor() {
+    const modal = document.getElementById('shopProfileEditModal');
+    if (!modal) return;
+    modal.classList.add('hidden');
+    delete modal.dataset.shopId;
+  }
+
+  async function saveShopProfile(event) {
+    event.preventDefault();
+    const modal = document.getElementById('shopProfileEditModal');
+    const status = document.getElementById('shopProfileEditStatus');
+    if (!modal) return;
+    const shopId = Number(modal.dataset.shopId);
+    if (!Number.isSafeInteger(shopId) || shopId <= 0) return;
+    const value = id => {
+      const node = document.getElementById(id);
+      return node ? node.value.trim() : '';
+    };
+    const activeNode = document.getElementById('shopProfileEditActive');
+    const payload = {
+      shopId,
+      displayName: value('shopProfileEditDisplayName'),
+      brandCode: value('shopProfileEditBrandCode'),
+      brandName: value('shopProfileEditBrandName'),
+      countryCode: value('shopProfileEditCountryCode').toUpperCase(),
+      accountGroup: value('shopProfileEditAccountGroup'),
+      note: value('shopProfileEditNote'),
+      active: activeNode ? Boolean(activeNode.checked) : true,
+    };
+    const setStatus = (text, cls) => {
+      if (!status) return;
+      status.textContent = text;
+      status.className = 'shop-profile-edit-status' + (cls ? ` is-${cls}` : '');
+    };
+    const saveBtn = document.getElementById('shopProfileEditSaveBtn');
+    if (saveBtn) saveBtn.disabled = true;
+    try {
+      await request(`${API}/shop-connections/profile`, {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      });
+      setStatus(t('editSaved'), 'ok');
+      closeShopProfileEditor();
+      // ★ 立刻重画 —— 读者改完要马上看到结果，
+      //   而不是关掉弹窗发现什么都没变。
+      await loadShopeeApps();
+    } catch (error) {
+      const message = String((error && error.message) || error);
+      setStatus(message || t('editFailed'), 'error');
+    } finally {
+      if (saveBtn) saveBtn.disabled = false;
+    }
   }
 
   function label() {
@@ -2025,6 +2229,43 @@ const TEXT = {
       expandBtn.title = expanded ? '还原显示' : '放大显示';
       return;
     }
+    // ★ 重新授权（令牌已失效）——
+    //   先说清 3PF 账号下该勾哪几个店，再让他去平台页。
+    const reconnectTrigger = event.target.closest('[data-reconnect-shop]');
+    if (reconnectTrigger) {
+      event.preventDefault();
+      const shopId = Number(reconnectTrigger.dataset.reconnectShop);
+      const url = reconnectTrigger.dataset.reconnectUrl;
+      const record = shopArchive.get(shopId);
+      const siblings = record && record.accountGroup && (record.accountGroupShops || []).length
+        ? record.accountGroupShops
+        : null;
+      if (siblings) {
+        const names = [record.displayName || shopId]
+          .concat(siblings.map(item => item.displayName || item.shopId)).join('、');
+        const message = t('reauthorizeGroupWarn', {
+          group: record.accountGroup,
+          size: (record.accountGroupSize || siblings.length + 1),
+          names,
+        });
+        // ★ 用系统自带的确认框 —— 页面上没有自己的弹窗控件，
+        //   自己写一个反而多一套要维护的东西。
+        if (window.confirm(message)) {
+          window.location.href = url;
+        }
+        return;
+      }
+      window.location.href = url;
+      return;
+    }
+    // ★ 编辑店铺档案 ——
+    //   标题行里的「编辑」按钮。
+    const editTrigger = event.target.closest('[data-shop-edit]');
+    if (editTrigger) {
+      event.preventDefault();
+      openShopProfileEditor(editTrigger.dataset.shopEdit);
+      return;
+    }
     if (event.target.closest('#platformConnectionsClose')) {
       close();
       return;
@@ -2099,6 +2340,26 @@ const TEXT = {
         });
     }
   });
+
+  // ★ 编辑档案弹窗的事件 ——
+  const shopProfileForm = document.getElementById('shopProfileEditForm');
+  if (shopProfileForm) {
+    shopProfileForm.addEventListener('submit', saveShopProfile);
+  }
+  const shopProfileCloseBtn = document.getElementById('closeShopProfileEditBtn');
+  if (shopProfileCloseBtn) {
+    shopProfileCloseBtn.addEventListener('click', closeShopProfileEditor);
+  }
+  const shopProfileCancelBtn = document.getElementById('shopProfileEditCancelBtn');
+  if (shopProfileCancelBtn) {
+    shopProfileCancelBtn.addEventListener('click', closeShopProfileEditor);
+  }
+  const shopProfileBackdrop = document.getElementById('shopProfileEditModal');
+  if (shopProfileBackdrop) {
+    shopProfileBackdrop.addEventListener('click', event => {
+      if (event.target === shopProfileBackdrop) closeShopProfileEditor();
+    });
+  }
 
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape') {

@@ -516,10 +516,19 @@ assert.match(
   /const pending = configured && \(!authorized \|\| refreshBroken\)/,
   'the reader must be able to authorize again from there',
 );
+// ★ 2026-12-07：3PF 场景下「重新授权」要先确认再跳转
+//   （同一卖家账号下勾漏一家，那家就仍然是未授权），
+//   所以它从三元表达式变成了一个带 data-reconnect-* 的按钮。
+//   文字仍然要分清楚是「重新授权」还是「连接」。
 assert.match(
   connectionsUi,
-  /refreshBroken \? t\('reconnect'\) : t\('connect'\)/,
+  /isReconnect[\s\S]{0,400}t\('reconnect'\)/,
   'and the button must say what it will do',
+);
+assert.match(
+  connectionsUi,
+  /<a class="apps-connect" href="\$\{esc\(connectUrl\(connection, shop\.shopId\)\)\}">\$\{esc\(t\('connect'\)\)\}<\/a>/,
+  'and a shop that is simply not authorized yet still gets a plain connect link',
 );
 
 // ---- 报错的话要说清楚是哪一种 ----

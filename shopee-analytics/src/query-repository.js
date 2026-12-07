@@ -32,6 +32,8 @@ class ShopeeQueryRepository {
          p.video_user_id,p.livestream_user_id,
          to_char(p.analytics_start_date,'YYYY-MM-DD') AS analytics_start_date,
          p.active,p.sort_order,p.note,p.updated_at,p.operator_label,p.import_source_shop_name,p.data_source_capability,
+         -- ★ 卖家账号分组（3PF）—— 一个账号下面挂着好几个不同的 shop_id。
+         p.account_group,
          s.shop_name AS api_shop_name,s.region AS api_region,s.status AS api_status,s.synced_at AS api_synced_at,
          EXISTS (SELECT 1 FROM shopee_app_tokens t WHERE t.app_role='ADS' AND t.shop_id=p.shop_id) AS oauth_authorized,
          EXISTS (SELECT 1 FROM shopee_app_tokens t WHERE t.app_role='ERP' AND t.shop_id=p.shop_id) AS erp_authorized,
@@ -58,6 +60,10 @@ class ShopeeQueryRepository {
       displayName: row.operator_label || row.display_name,
       operatorLabel: row.operator_label,
       importSourceShopName: row.import_source_shop_name,
+      // ★ 卖家账号分组（3PF）——
+      //   同一个卖家账号下面挂着好几个不同的 shop_id，
+      //   页面上要把它们归到一起，读者才认得出哪几家是同一个账号。
+      accountGroup: row.account_group || null,
       dataSourceCapability: row.data_source_capability,
       countryCode: row.country_code,
       countryName: countryName(row.country_code, row.country_name),

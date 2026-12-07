@@ -81,6 +81,7 @@ const { diagnoseAds: diagnoseTikTokAds } = require('./platforms/tiktok-ads-diagn
 const { TikTokHealthService } = require('./platforms/tiktok-health-service');
 const { SkillJobManager, normalizeReportLanguage } = require('./skill-job-manager');
 const { buildFunnelRows, missingSources } = require('./shop-funnel');
+const { ShopeeShopProfileRepository } = require('./shop-profile-repository');
 const { buildDayStatus, STATUS_TEXT } = require('./data-gap-status');
 const { AD_CHANNELS, describeAdChannel } = require('./ad-channel-status');
 const {
@@ -725,6 +726,23 @@ function createShopeeAnalyticsRouter({
         ? await unreturnedAuthorizations(unreturnedPool)
         : new Map();
 
+      // ★ 卖家账号分组（3PF）——
+      //   同一个卖家账号下面挂着好几个不同的 shop_id，
+      //   而平台一次授权返回的令牌**覆盖所有被勾选的店**。
+      //   所以「这家店属于哪个账号、那个账号下还有谁」不是显示用的装饰：
+      //   它决定了重新授权时该勾哪几个店，勾漏一个那家就没令牌。
+      const accountGroups = new Map();
+      for (const shop of shops) {
+        const group = shop.accountGroup || null;
+        if (!group) continue;
+        if (!accountGroups.has(group)) accountGroups.set(group, []);
+        accountGroups.get(group).push({
+          shopId: shop.shopId,
+          displayName: shop.displayName,
+          countryCode: shop.countryCode,
+        });
+      }
+
       const rows = [];
       for (const shop of shops) {
         const [erp, brandPortal, video, online] = await Promise.all([
@@ -780,6 +798,13 @@ function createShopeeAnalyticsRouter({
           // thing that tells them apart.
           importSourceShopName: shop.importSourceShopName || null,
           dataSourceCapability: shop.dataSourceCapability || null,
+          // ★ 卖家账号分组（3PF）——
+          //   accountGroup 是账号标识，accountGroupShops 是这个账号下的其它店。
+          accountGroup: shop.accountGroup || null,
+          accountGroupShops: shop.accountGroup
+            ? (accountGroups.get(shop.accountGroup) || []).filter(item => item.shopId !== shop.shopId)
+            : [],
+          accountGroupSize: shop.accountGroup ? (accountGroups.get(shop.accountGroup) || []).length : 0,
           marketplaceRegion: shop.marketplaceRegion || null,
           currency: shop.currency || null,
           shopBi: {
@@ -871,6 +896,50 @@ function createShopeeAnalyticsRouter({
    * exchanged, so it is learned on the way back. The answer is the address
    * to send the reader to.
    */
+  /**
+   * 改一家店的档案。
+   *
+   * ★ 为什么要有这个 ——
+   *   3PF 场景下同一个卖家账号挂着好几家店，
+   *   而显示名、品牌、账号分组这些是我们**自己记的**东西，
+   *   记错了只能改数据库。
+   *   读者在页面上分不清是哪一家，就没法判断授权配没配对。
+   *
+   * ★ 改的是档案，不是平台上的设置 ——
+   *   令牌、店铺本身都不动。
+   */
+  router.put('/shop-connections/profile', express.json({ limit: '16kb' }), async (req, res, next) => {
+    try {
+      const shopId = positiveInt(req.body && req.body.shopId, 'shopId');
+      assertShopAccess(req, shopId);
+      // ★ 改档案是**全局**动作 ——
+      //   别的同事也在用这张表看数据，
+      //   所以要超管才能改，跟「新增店铺」一个级别。
+      if (req.auth?.enabled && req.auth.role !== ROLE_SUPER_ADMIN) {
+        res.status(403).json({
+          error: 'SUPER_ADMIN_REQUIRED',
+          message: 'Only super admins can edit a shop record.',
+        });
+        return;
+      }
+      const profileRepository = new ShopeeShopProfileRepository({ pool: queryRepository.pool });
+      const updated = await profileRepository.updateProfile(shopId, {
+        displayName: req.body && req.body.displayName,
+        brandCode: req.body && req.body.brandCode,
+        brandName: req.body && req.body.brandName,
+        countryCode: req.body && req.body.countryCode,
+        accountGroup: req.body && req.body.accountGroup,
+        note: req.body && req.body.note,
+        active: req.body && req.body.active,
+      });
+      if (!updated) {
+        res.status(404).json({ error: 'SHOP_NOT_CONFIGURED', message: 'This shop is not on file.' });
+        return;
+      }
+      res.json({ shop: updated });
+    } catch (error) { next(error); }
+  });
+
   router.post('/shop-connections/register', express.json({ limit: '16kb' }), async (req, res, next) => {
     try {
       if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) {

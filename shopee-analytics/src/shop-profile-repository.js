@@ -168,6 +168,110 @@ class ShopeeShopProfileRepository {
     return { configured: (profiles || []).length };
   }
 
+  /**
+   * 改一家店的档案。
+   *
+   * ★ 为什么需要它 ——
+   *   3PF 场景下同一个卖家账号挂着好几家店，
+   *   而它们的显示名、品牌、国家常常是**登记时随手填的**：
+   *   「Redragon MY 3PF」跟「Redragon Thailand OS」可能都填了同一个国家，
+   *   同一个账号下的几家店更是常常重名。
+   *   读者在页面上分不清是哪一家，就没法判断授权有没有配对。
+   *   → 所以要有一个就地改档案的入口。
+   *
+   * ★ 只改**档案**（我们自己记的东西）——
+   *   不碰令牌、不碰平台上的任何设置。
+   *   改国家代码会影响时区推断，所以时区留空时按新国家重算一次。
+   *
+   * @param {number} shopId
+   * @param {object} patch displayName / brandCode / brandName / countryCode /
+   *                       accountGroup / note / active
+   * @returns {Promise<object|null>} 改完之后的档案
+   */
+  async updateProfile(shopId, patch = {}) {
+    const id = Number(shopId);
+    if (!Number.isSafeInteger(id) || id <= 0) throw new Error('shopId must be a positive integer');
+
+    const exists = await this.pool.query(
+      'SELECT shop_id FROM shopee_shop_profiles WHERE shop_id=$1',
+      [id],
+    );
+    if (!exists.rows.length) return null;
+
+    const sets = [];
+    const values = [id];
+
+    const push = (column, value) => {
+      values.push(value);
+      sets.push(`${column}=$${values.length}`);
+    };
+
+    if (patch.displayName !== undefined) {
+      const displayName = String(patch.displayName || '').trim();
+      if (!displayName) throw new Error('displayName cannot be empty');
+      push('display_name', displayName);
+    }
+    if (patch.brandCode !== undefined) {
+      const brandCode = String(patch.brandCode || '').trim().toUpperCase();
+      if (!brandCode) throw new Error('brandCode cannot be empty');
+      push('brand_code', brandCode);
+    }
+    if (patch.brandName !== undefined) {
+      const brandName = String(patch.brandName || '').trim();
+      push('brand_name', brandName || null);
+    }
+    if (patch.countryCode !== undefined) {
+      const countryCode = String(patch.countryCode || '').trim().toUpperCase();
+      if (!/^[A-Z]{2}$/.test(countryCode)) throw new Error('countryCode must be a two-letter code');
+      push('country_code', countryCode);
+    }
+    if (patch.accountGroup !== undefined) {
+      // ★ 空字符串是「这个店不属于任何账号分组」——
+      //   这本身是一个合法的答案（3PF 之外的普通店就是这种）。
+      const accountGroup = String(patch.accountGroup || '').trim();
+      push('account_group', accountGroup || null);
+    }
+    if (patch.note !== undefined) {
+      push('note', String(patch.note || '').trim() || null);
+    }
+    if (patch.active !== undefined) {
+      push('active', Boolean(patch.active));
+    }
+    if (!sets.length) throw new Error('nothing to update');
+
+    // ★ 改了国家就可能改了时区 ——
+    //   档案里的 timezone 是空的时候，时区是按 country_code 推断的
+    //   （见 src/shop-timezone.js），推断值不落库，
+    //   所以这里**不用**动 timezone 列，读的时候会自动按新国家重算。
+    //   但档案里原本填死了时区的那几家，改国家后要提醒一句 ——
+    //   否则读者会看到「改了国家，时区却没变」。
+    const countryChanged = sets.some(set => set.startsWith('country_code='));
+    if (countryChanged) {
+      const tz = await this.pool.query(
+        'SELECT timezone FROM shopee_shop_profiles WHERE shop_id=$1',
+        [id],
+      );
+      const pinned = String(tz.rows[0] && tz.rows[0].timezone || '').trim();
+      if (pinned) {
+        const error = new Error(
+          `这家店的时区在档案里填的是 ${pinned}。改了国家之后它不会再自动跟着变 —— 请确认它是否还正确。`,
+        );
+        error.code = 'SHOP_TIMEZONE_PINNED';
+        error.status = 409;
+        error.shopId = id;
+        error.pinnedTimezone = pinned;
+        throw error;
+      }
+    }
+
+    sets.push('updated_at=now()');
+    await this.pool.query(
+      `UPDATE shopee_shop_profiles SET ${sets.join(',')} WHERE shop_id=$1`,
+      values,
+    );
+    return (await this.list({ activeOnly: false })).find(row => row.shopId === id) || null;
+  }
+
   async list({ activeOnly = true } = {}) {
     const result = await this.pool.query(
       `SELECT
@@ -175,6 +279,7 @@ class ShopeeShopProfileRepository {
          p.currency,p.timezone,p.brand_portal_timezone,p.brand_portal_principal_id,p.marketplace_region,
          to_char(p.analytics_start_date,'YYYY-MM-DD') AS analytics_start_date,
          p.gms_campaign_seed_ids,p.active,p.sort_order,p.note,p.updated_at,p.operator_label,p.import_source_shop_name,p.data_source_capability,
+         p.account_group,
          s.shop_name AS api_shop_name,s.region AS api_region,s.status AS api_status,s.synced_at AS api_synced_at,
          EXISTS (SELECT 1 FROM shopee_app_tokens t WHERE t.app_role='ADS' AND t.shop_id=p.shop_id) AS oauth_authorized,
          EXISTS (SELECT 1 FROM shopee_app_tokens t WHERE t.app_role='ERP' AND t.shop_id=p.shop_id) AS erp_authorized,
@@ -217,6 +322,10 @@ class ShopeeShopProfileRepository {
       active: row.active,
       sortOrder: row.sort_order,
       note: row.note,
+      // ★ 卖家账号分组（3PF）——
+      //   一个账号下面挂着好几个不同的 shop_id，
+      //   页面上要把它们归到一起，读者才认得出「这几家是同一个账号」。
+      accountGroup: row.account_group || null,
       updatedAt: row.updated_at,
       apiShopName: row.api_shop_name,
       apiRegion: row.api_region,

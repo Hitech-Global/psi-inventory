@@ -228,8 +228,34 @@ CREATE TABLE IF NOT EXISTS shopee_shop_profiles (
   active BOOLEAN NOT NULL DEFAULT true,
   sort_order INTEGER NOT NULL DEFAULT 0,
   note TEXT,
+  -- ★ 卖家账号分组（3PF 场景）——
+  --   一个卖家账号（同一套用户名密码）下面挂着**好几个不同的 shop_id**：
+  --   比如 joypeeros3pf.my 下面有 joypeeros3pf.my / redragon111.my /
+  --   redragonmalaysia.my / redragonos3pf.my 四个店，各有各的店号。
+  --   而平台一次授权返回的令牌**覆盖所有被勾选的店** ——
+  --   所以「哪个店属于哪个账号」不只是显示用的标签，
+  --   它决定了重新授权时该勾哪几个店。
+  --   存的是**账号标识**（卖家中心里那个店铺域名，或自定义的名字）。
+  account_group TEXT,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- ★ 档案里新增的列在老库上不存在 —— 用 DO 块加，
+--   与上面那张主播对应表同样的理由：
+--   整份 schema 是一次执行过去的，一处报错后面全都不会再跑。
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_tables WHERE schemaname='public' AND tablename='shopee_shop_profiles')
+     AND NOT EXISTS (
+       SELECT 1 FROM information_schema.columns
+        WHERE table_schema='public' AND table_name='shopee_shop_profiles'
+          AND column_name='account_group'
+     ) THEN
+    ALTER TABLE shopee_shop_profiles ADD COLUMN account_group TEXT;
+    CREATE INDEX IF NOT EXISTS shopee_shop_profiles_account_group_idx
+      ON shopee_shop_profiles (account_group);
+  END IF;
+END $$;
 
 -- 主播与店铺的对应：视频与直播的令牌是按主播（user_id）管的，
 -- 而我们要看的是店铺，所以要记住谁是谁。

@@ -1127,6 +1127,42 @@
     </section>
   </div>
 
+  <!-- 编辑店铺档案（3PF 场景：区分同账号下的多家店）。
+       改的是系统里记着的东西，不动平台上的店铺与授权。 -->
+  <div id="shopProfileEditModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="编辑店铺档案">
+    <section class="ad-group-modal shop-profile-edit-modal">
+      <div class="panel-head">
+        <div><h2 id="shopProfileEditTitle">编辑店铺档案</h2><p id="shopProfileEditSub"></p></div>
+        <button id="closeShopProfileEditBtn" class="ghost" type="button">关闭</button>
+      </div>
+      <form id="shopProfileEditForm" class="shop-profile-edit-form">
+        <div class="shop-profile-edit-grid">
+          <label><span id="shopProfileEditLabelDisplayName">显示名称</span>
+            <input id="shopProfileEditDisplayName" name="displayName" type="text" maxlength="120" required></label>
+          <label><span id="shopProfileEditLabelBrandCode">品牌代码</span>
+            <input id="shopProfileEditBrandCode" name="brandCode" type="text" maxlength="40" required></label>
+          <label><span id="shopProfileEditLabelBrandName">品牌名称</span>
+            <input id="shopProfileEditBrandName" name="brandName" type="text" maxlength="80"></label>
+          <label><span id="shopProfileEditLabelCountryCode">国家/地区代码</span>
+            <input id="shopProfileEditCountryCode" name="countryCode" type="text" maxlength="2" required></label>
+          <label class="shop-profile-edit-wide"><span id="shopProfileEditLabelAccountGroup">卖家账号分组</span>
+            <input id="shopProfileEditAccountGroup" name="accountGroup" type="text" maxlength="120"
+                   placeholder="redragonos3pf.my">
+            <small id="shopProfileEditAccountGroupHint"></small></label>
+          <label class="shop-profile-edit-wide"><span id="shopProfileEditLabelNote">备注</span>
+            <input id="shopProfileEditNote" name="note" type="text" maxlength="200"></label>
+          <label class="shop-profile-edit-check"><input id="shopProfileEditActive" name="active" type="checkbox">
+            <span id="shopProfileEditLabelActive">启用这家店</span></label>
+        </div>
+        <div class="shop-profile-edit-actions">
+          <span id="shopProfileEditStatus" class="shop-profile-edit-status"></span>
+          <button type="button" id="shopProfileEditCancelBtn" class="ghost">取消</button>
+          <button type="submit" id="shopProfileEditSaveBtn" class="primary">保存</button>
+        </div>
+      </form>
+    </section>
+  </div>
+
   <div id="adGroupImportModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="批量导入广告组">
         <section class="ad-group-modal"><div class="panel-head"><div><h2>批量导入广告组</h2><p>支持广告组 Performance 报表和 Operation Log 操作记录（中/英文），可混合选择；先 Preview，全部通过范围校验后再确认。</p></div><button id="closeAdGroupImportBtn" class="ghost" type="button">关闭</button></div>
           <!-- 导入必须落到一个具体的店铺上。
