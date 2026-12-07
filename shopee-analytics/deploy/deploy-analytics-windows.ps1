@@ -117,6 +117,11 @@ function Invoke-DockerCompose {
 }
 
 Write-Step '1/7 当前版本'
+# ★ 打出运行账户 —— 一眼就能分辨这次是「hitec 手动跑的」还是「SYSTEM 计划任务跑的」。
+#   这两个环境的 PATH、git 配置完全不同，之前就是靠这个差别才定位到
+#   「SYSTEM 找不到 docker」「SYSTEM 读不到 safe.directory」两个坑。
+Write-Host "运行账户：$env:USERNAME  (SID: $([Security.Principal.WindowsIdentity]::GetCurrent().User.Value))"
+Write-Host "docker ：$((Get-Command docker -ErrorAction SilentlyContinue).Source)"
 $prevLog = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     git -c safe.directory=* log --oneline -1

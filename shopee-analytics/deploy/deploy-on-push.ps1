@@ -100,6 +100,10 @@ if (-not (Test-Path $deployScript)) {
     exit 1
 }
 
+# ★ 每次运行都记下账户 —— SYSTEM 与 hitec 的 PATH/git 配置完全不同，
+#   出问题时第一眼就要知道「这次是谁在跑」。
+Write-Log "运行账户：$env:USERNAME  docker：$((Get-Command docker -ErrorAction SilentlyContinue).Source)"
+
 # ---- 1) 取远端最新 commit（匿名 fetch，公开仓库不需要凭据）----
 Set-Location $repoRoot
 $fetch = Invoke-Git -Arguments @('fetch', 'origin', '--prune')
