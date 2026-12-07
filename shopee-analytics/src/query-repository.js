@@ -892,6 +892,10 @@ class ShopeeQueryRepository {
               --   而真相是「那天没有这一组的记录」。
               --   ★ 平台没给的那两项（样品数、内容观看人数）也保持 NULL：
               --     SUM 遇到全是 NULL 的一组，返回的就是 NULL。
+              -- ★ 那天**有没有**联盟营销的行 ——
+              --   「有这一组但某项平台没给」与「这一天完全没有这一组」是两回事，
+              --   前者显示「—」并写明原因，后者才叫没同步。
+              COALESCE(af.affiliate_rows_on_day,0) AS affiliate_rows_on_day,
               af.affiliate_gmv AS affiliate_gmv,
               af.affiliate_orders AS affiliate_orders,
               af.affiliate_units AS affiliate_units,
