@@ -1042,7 +1042,7 @@ const TEXT = {
       //   不然读者会以为档案里已经配好了 timezone（其实那列还是空的）。
       const timezoneMeta = shop.timezone
         ? `${shop.timezone}${shop.timezoneSource === 'country_code'
-            ? ` · inferred from country_code (${shop.countryCode || '—'})`
+            ? ` · 按 country_code 推断（${shop.countryCode || '—'}）`
             : ''}`
         : '—';
       const shopMetaLow = [
