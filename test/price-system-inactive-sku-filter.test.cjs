@@ -12,12 +12,21 @@ test('price system includes stopped and discontinued SKUs when they still have i
   assert.ok(api.includes("SELECT sku_code, brand, category FROM skus WHERE brand = ? AND COALESCE(status, \\'normal\\') NOT IN (\\'stopped\\', \\'discontinued\\')"));
 });
 
-test('price system SKU sync, sales, manual edits and version restores use the same active-SKU rule', () => {
+test('price system listing and forecasting retain their active-SKU filters', () => {
   const matches = api.match(/COALESCE\((?:s\.)?status,/g) || [];
-  assert.ok(matches.length >= 15, 'all current SKU selection paths should exclude stopped/discontinued records');
+  assert.ok(matches.length >= 15, 'listing and forecasting paths should retain their stopped/discontinued filters');
 });
 
 test('clearance SKUs remain eligible for price schemes', () => {
   assert.ok(api.includes("NOT IN (\\'stopped\\', \\'discontinued\\')"));
   assert.ok(!api.includes("NOT IN (\\'stopped\\', \\'discontinued\\', \\'clearance\\')"));
+});
+
+test('bulk price value writes accept any existing same-brand SKU, including stopped SKUs still visible with inventory', () => {
+  const start = api.indexOf("app.post('/api/price-system/schemes/:id/values'");
+  const end = api.indexOf("app.get('/api/price-system/schemes/:id/versions'", start);
+  assert.ok(start >= 0 && end > start, 'bulk value endpoint should exist');
+  const route = api.slice(start, end);
+  assert.match(route, /SELECT sku_code, brand, category FROM skus WHERE brand = \\? AND sku_code IN/);
+  assert.doesNotMatch(route, /COALESCE\\(status,.*stopped/);
 });
