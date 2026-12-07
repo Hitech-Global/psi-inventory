@@ -107,6 +107,20 @@ git 报 `detected dubious ownership` 并拒绝一切操作。
 > 原因就是自检在 `hitec` 账户下跑，轮询在 SYSTEM 下跑 —— **配置环境完全不同**。
 > 所以安装脚本现在最后一步会用 SYSTEM 真跑一轮，不实测就等于没装。
 
+**⑥ SYSTEM 账户还缺一样东西：PATH 里的 docker。**
+Docker Desktop 装在**用户目录**下
+`C:\Users\hitec\AppData\Local\Programs\DockerDesktop\resources\bin`，
+那是用户级 PATH，SYSTEM 读不到 → 部署脚本第 2 步就报
+「无法将"docker"项识别为 cmdlet」。所以有**三道**保险：
+
+- 钩子脚本开头补全 `$env:PATH`（任务入口，子进程全部继承）；
+- 部署脚本开头显式定位 docker，找不到就把候选目录加进本进程 PATH；
+- 安装脚本把 docker 目录补进**机器级** PATH（所有账户共享）。
+
+> 坑点：SYSTEM 下 `$env:LOCALAPPDATA` 指向 systemprofile 而非用户目录，
+> 且 Docker 的卸载信息只在 `HKCU` 下（SYSTEM 读不到注册表）——
+> 所以候选路径必须**写死**，不能靠环境变量或注册表推导。
+
 ---
 
 ## 排错
@@ -115,6 +129,7 @@ git 报 `detected dubious ownership` 并拒绝一切操作。
 |---|---|---|
 | `✗ 找不到 git` / `✗ 找不到 docker` | 计划任务以 SYSTEM 账户跑，PATH 与用户会话不同 | 确认 git、docker 装在 `C:\Program Files` 这类系统路径下；或用 `-NoTask` 只做自检 |
 | `fatal: detected dubious ownership` | SYSTEM 账户读不到仓库目录所属用户的 git 配置 | 重跑安装脚本（会写 SYSTEM 的 `safe.directory`）；脚本内已用 `-c safe.directory=*` 兜底 |
+| `无法将"docker"项识别为 cmdlet` | docker 装在用户目录，用户级 PATH，SYSTEM 读不到 | 重跑安装脚本（会补机器级 PATH）；脚本内也会自己补全 PATH |
 | 计划任务「上次结果」是 `0x1` | 部署失败 | 看 `auto-deploy.log` 末尾的报错 |
 | 一直不触发 | 远端 commit 与 `.last-deployed-commit` 相同 | 这是正常的（没有新代码）；要强制部署加 `-Force` |
 | 部署成功但页面没变 | 浏览器缓存 / 镜像没重建 | `docker compose ... up -d --build app oauth worker` 再看 |
