@@ -138,6 +138,16 @@ const METRIC_FLAG_KEYS = Object.freeze({
   liveViews: 'livestream',
   liveConfirmedOrders: 'livestream',
   liveConfirmedSales: 'livestream',
+  // ★ 联盟营销这一组：平台还没结算的那几天不是漏抓，
+  //   格子要写明「待结算」，不能留一个会被读成 0 的「—」。
+  affiliateGmv: 'affiliate',
+  affiliateOrders: 'affiliate',
+  affiliateCommission: 'affiliate',
+  affiliateRoas: 'affiliate',
+  affiliateFreeSamples: 'affiliate',
+  affiliateContentViews: 'affiliate',
+  affiliateContentViewers: 'affiliate',
+  affiliateProductClicks: 'affiliate',
 });
 
 /**

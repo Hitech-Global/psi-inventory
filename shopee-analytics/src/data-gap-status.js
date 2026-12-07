@@ -19,6 +19,10 @@ const DAY_STATUS = Object.freeze({
   UNRECOVERABLE: 'unrecoverable',
   NEEDS_BRAND_PORTAL: 'needs_brand_portal',
   NOT_SYNCED: 'not_synced',
+  // ★ 平台还没把这一天算出来 ——
+  //   AMS（联盟营销）的数比日历晚约两天才落库，
+  //   晚于平台结算日的那几格不是漏抓。
+  PENDING_SETTLEMENT: 'pending_settlement',
 });
 
 /** 页面上显示什么。前后端共用一份，避免各写各的。 */
@@ -38,6 +42,11 @@ const STATUS_TEXT = Object.freeze({
   [DAY_STATUS.NOT_SYNCED]: {
     label: '未同步',
     hint: '这一天没有该数据源的记录，检查当日同步是否跑过。',
+  },
+  [DAY_STATUS.PENDING_SETTLEMENT]: {
+    label: '待结算',
+    hint: 'AMS（联盟营销）的数比日历晚约两天才落库，平台还没算到这一天；'
+      + '同步会一直补到平台把它结算出来为止。',
   },
 });
 
@@ -77,6 +86,31 @@ function enumerateDays(startDate, endDate) {
  * 只有落在 [firstDate, 昨天] 之间的空白，才是这个端点救不回来的缺口：
  * 它只回答「现在是多少」，不回答「那天是多少」。
  */
+/**
+ * 联盟营销（AMS）那一格的状态。
+ *
+ * ★ 它跟店铺健康不一样 ——
+ *   店铺健康的缺口是救不回来的（端点只给当期读数），
+ *   而 AMS 平台只是**还没算**：实测问 12-06，平台答
+ *   「cannot be later than latest data date」，
+ *   12-07 凌晨就把 12-05 的数取到了（synced_at 就是那天）。
+ *   所以晚于平台结算日的那几格标「待结算」，
+ *   早于结算日却是空的，才是真漏了。
+ */
+function classifyAffiliateDay({ date, present, latestDate = null, today }) {
+  const day = isoDay(date);
+  const now = isoDay(today);
+  if (!day || !now) return DAY_STATUS.NOT_EXPECTED;
+  if (present) return DAY_STATUS.OK;
+  if (day > now) return DAY_STATUS.NOT_EXPECTED;
+  const latest = isoDay(latestDate);
+  // 从没接过这一类数据 —— 不是缺口，是没接。
+  if (!latest) return DAY_STATUS.NOT_EXPECTED;
+  if (day > latest) return DAY_STATUS.PENDING_SETTLEMENT;
+  // 已经有更晚的日子结算了，这天却是空的 —— 那是真的漏了。
+  return DAY_STATUS.NOT_SYNCED;
+}
+
 function classifyDay({ date, present, firstDate = null, today }) {
   const day = isoDay(date);
   const now = isoDay(today);
@@ -95,7 +129,7 @@ function classifyDay({ date, present, firstDate = null, today }) {
  * days 是查询层给出的完整日期序列（含没有数据的日子），
  * 每个 day 带 healthPresent / visitorPresent / livePresent。
  */
-function buildDayStatus({ days = [], today, firstHealthDate = null } = {}) {
+function buildDayStatus({ days = [], today, firstHealthDate = null, affiliateLatestDate = null } = {}) {
   const byDate = {};
   const unrecoverableDates = [];
   const pendingDates = [];
@@ -111,7 +145,11 @@ function buildDayStatus({ days = [], today, firstHealthDate = null } = {}) {
     // 单元格光秃秃一个「—」，读者得翻到表格下面才看得到原因。
     const visitor = day.visitorPresent ? DAY_STATUS.OK : DAY_STATUS.NEEDS_BRAND_PORTAL;
     const livestream = day.livePresent ? DAY_STATUS.OK : DAY_STATUS.NEEDS_BRAND_PORTAL;
-    byDate[date] = { shopHealth: health, visitor, livestream };
+    const affiliate = classifyAffiliateDay({
+      date, present: Boolean(day.affiliatePresent),
+      latestDate: affiliateLatestDate, today,
+    });
+    byDate[date] = { shopHealth: health, visitor, livestream, affiliate };
     if (health === DAY_STATUS.UNRECOVERABLE) unrecoverableDates.push(date);
     if (health === DAY_STATUS.PENDING) pendingDates.push(date);
   }
@@ -181,6 +219,7 @@ module.exports = {
   addDays,
   enumerateDays,
   classifyDay,
+  classifyAffiliateDay,
   buildDayStatus,
   detectHealthGaps,
 };

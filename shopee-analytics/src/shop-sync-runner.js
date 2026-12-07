@@ -393,8 +393,12 @@ async function runShopSyncCycle({
     //   ★ 走的是**后台的 Affiliate Marketing 类应用**，
     //     系统里这个角色叫 MARKETING（Live 2045585）——
     //     别跟 STORE_OPS_BRAIN 弄混，那才是能取店铺自然流量的那个。
-    //   ★ 平台的数据比今天晚两天才落库，
-    //     所以从两天前开始试 —— 试到平台有为止。
+    //   ★ 平台的数据比日历晚两天左右才落库（实测 12-07 上午问 12-06，
+    //     平台答「cannot be later than latest data date」），
+    //     所以从昨天往前**逐日**补 7 天：
+    //     哪天库里没有就抓哪天，平台还没算的就跳过那一天，
+    //     但不影响同一次里其它日子被补上 ——
+    //     平台晚出数的那一天不会被更早、已有的那天挡住而永远空着。
     //     （平台答「还没有这一天」不是错，是还没算完。）
     //   ★ 这一步是可选的：没接这个应用的店，跳过不是错。
     if (runtime.roleClients.MARKETING) {
@@ -404,7 +408,10 @@ async function runShopSyncCycle({
       if (marketingToken.state === 'none') {
         summary.steps.push({ name: 'affiliate', ok: true, required: false, skipped: 'NO_MARKETING_TOKEN' });
       } else {
-        await run('affiliate', () => service.syncAffiliateDay({ eventDate: yesterday }), { required: false });
+        await run('affiliate', () => service.syncAffiliateDay({
+          eventDate: yesterday,
+          lookbackDays: 7,
+        }), { required: false });
       }
     } else {
       summary.steps.push({ name: 'affiliate', ok: true, required: false, skipped: 'NO_MARKETING_CLIENT' });

@@ -429,7 +429,12 @@ async function runBackfillShop({
       requestedStartDate: startDate,
       requestedEndDate: endDate,
       chunkDays: 1,
-      runner: chunk => service.syncAffiliateDay({ eventDate: chunk.startDate }),
+      // ★ 回填要的是**指定那一天**的真值 ——
+      //   往前试只会把更早日期的数又写一遍（值是真的，但不是这一天），
+      //   指定的那一天照样空着；平台晚出数的那一天还会被它挡住。
+      //   所以这里只取这一天，没出数就记成「平台还没算」，
+      //   续传游标不跳过它（见 runChunk 里 NOT_READY_YET 的处理）。
+      runner: chunk => service.syncAffiliateDay({ eventDate: chunk.startDate, lookbackDays: 1 }),
     }));
   }
 

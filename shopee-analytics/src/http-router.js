@@ -3237,7 +3237,7 @@ function createShopeeAnalyticsRouter({
       // The shops may sit in different time zones; the days are drawn
       // with the first shop's, and the reader is told which.
       const timezone = effectiveShopTimezone(targets[0]);
-      const { days, sources, firstHealthDate } = await queryRepository.getShopFunnelDaily({
+      const { days, sources, firstHealthDate, affiliateLatestDate } = await queryRepository.getShopFunnelDaily({
         shopIds: targets.map(row => row.shopId),
         startDate,
         endDate,
@@ -3253,6 +3253,7 @@ function createShopeeAnalyticsRouter({
         days,
         today: localIsoDate(new Date(), timezone),
         firstHealthDate,
+        affiliateLatestDate,
       });
 
       // ★ 店铺访客与流量那一组，是同步来的还是导进来的 ——

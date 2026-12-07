@@ -111,10 +111,16 @@ try {
     $nasCopied = (Get-Date).ToUniversalTime().ToString("o")
   }
 
-  # 本地保留 30 天
-  Get-ChildItem $localDir -Filter "shopee-analytics-*.dump" -File |
-    Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-30) } |
-    Remove-Item -Force
+  # ★ 本地保留：最近 7 份，且最老的不超过 14 天（两个条件都满足才留）。
+  #   原来只按「30 天」留，而每个 dump 随数据库长到 148MB ——
+  #   30 份就是 4GB 多，D 盘就是这样被堆满的。
+  $keepLocal = Get-ChildItem $localDir -Filter "shopee-analytics-*.dump" -File -ErrorAction SilentlyContinue |
+    Sort-Object LastWriteTime -Descending |
+    Select-Object -First 7
+  Get-ChildItem $localDir -Filter "shopee-analytics-*.dump" -File -ErrorAction SilentlyContinue |
+    Where-Object { $keepLocal.FullName -notcontains $_.FullName -and
+                   $_.LastWriteTime -lt (Get-Date).AddDays(-14) } |
+    Remove-Item -Force -ErrorAction SilentlyContinue
 
   if ($nasAvailable) {
     Get-ChildItem (Join-Path $nasDir "daily") -Filter "shopee-analytics-*.dump" -File |

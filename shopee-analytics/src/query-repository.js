@@ -797,6 +797,8 @@ class ShopeeQueryRepository {
        ),
        affiliate AS (
          SELECT event_date,
+                -- ★ 那天**有没有**联盟营销的行（有没有 ≠ 是不是 0）
+                COUNT(*)::int AS affiliate_rows_on_day,
                 COALESCE(SUM(afd.gmv),0) AS affiliate_gmv,
                 COALESCE(SUM(afd.orders),0) AS affiliate_orders,
                 COALESCE(SUM(afd.units),0) AS affiliate_units,
@@ -940,7 +942,12 @@ class ShopeeQueryRepository {
                 WHERE shop_id = ANY($1::bigint[]) AND event_date BETWEEN $2 AND $3) AS affiliate_export_rows,
               (SELECT count(*) FILTER (WHERE raw_json->>'data_source'='PLATFORM_API')::int
                  FROM shopee_affiliate_daily
-                WHERE shop_id = ANY($1::bigint[]) AND event_date BETWEEN $2 AND $3) AS affiliate_api_rows
+                WHERE shop_id = ANY($1::bigint[]) AND event_date BETWEEN $2 AND $3) AS affiliate_api_rows,
+              -- ★ 平台把 AMS 结算到哪一天了 ——
+              --   AMS 的数比日历晚约两天才落库，晚于这一天的格子
+              --   是「平台还没算」，不是「漏抓」。
+              (SELECT MAX(event_date)::text FROM shopee_affiliate_daily
+                WHERE shop_id = ANY($1::bigint[])) AS affiliate_latest_date
        FROM dates d
        LEFT JOIN bi ON bi.event_date=d.event_date
        LEFT JOIN ads a ON a.event_date=d.event_date
@@ -987,6 +994,7 @@ class ShopeeQueryRepository {
       visitorPresent: Number(row.bi_rows_on_day || 0) > 0,
       livePresent: Number(row.live_rows_on_day || 0) > 0,
       healthPresent: Number(row.health_rows_on_day || 0) > 0,
+      affiliatePresent: Number(row.affiliate_rows_on_day || 0) > 0,
       adsExpense: Number(row.ads_expense || 0),
       // The names here are the ones the common table expressions gave
       // their columns: a name given inside them is the name that comes
@@ -1044,6 +1052,10 @@ class ShopeeQueryRepository {
       sources,
       firstHealthDate: first.first_health_date
         ? String(first.first_health_date).slice(0, 10) : null,
+      // ★ 平台把 AMS 结算到哪一天 ——
+      //   晚于这一天的格子是「平台还没算」，不是「漏抓」。
+      affiliateLatestDate: first.affiliate_latest_date
+        ? String(first.affiliate_latest_date).slice(0, 10) : null,
     };
   }
 

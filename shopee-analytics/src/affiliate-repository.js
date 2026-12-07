@@ -77,6 +77,25 @@ class ShopeeAffiliateRepository {
   }
 
   /**
+   * 这一天有没有数。
+   *
+   * ★ 补洞时先问这个 ——
+   *   AMS 的真值一旦落库就不再变，重抓只是把同样的数覆盖一遍；
+   *   而「平台还没算到那一天」只能靠真调用试出来，库里当然没有，
+   *   所以先查库能省掉绝大部分 API 调用。
+   */
+  async hasDaily({ shopId, eventDate }) {
+    const result = await this.pool.query(
+      `SELECT 1 AS present
+         FROM shopee_affiliate_daily
+        WHERE shop_id=$1 AND event_date=$2
+        LIMIT 1`,
+      [shopId, eventDate],
+    );
+    return Boolean(result.rows && result.rows.length);
+  }
+
+  /**
    * 这家店的联盟营销数据覆盖到哪天。
    */
   async coverage({ shopIds = null } = {}) {

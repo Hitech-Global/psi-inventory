@@ -151,6 +151,20 @@ if (Test-Path 'runtime\.env') {
     $hash = (Get-FileHash -Algorithm SHA256 $localFile).Hash.ToLower()
     Write-Host "  ✅ 备份完成: $fileName ($((Get-Item $localFile).Length) bytes)"
     Write-Host "     sha256: $hash"
+
+    # ★ 部署前的备份**只增不删**是磁盘被堆满的原因之一 ——
+    #   每个 dump 随数据库长到 148MB，一次部署留一份，
+    #   部署得多了就把 D 盘吃光（实测 D 盘只剩 0GB，PG 的写入都受影响）。
+    #   这里只保留最近 5 份，更老的删掉。
+    $keepDeploy = Get-ChildItem $backupDir -Filter "shopee-analytics-*.dump" -File -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTime -Descending |
+        Select-Object -First 5
+    Get-ChildItem $backupDir -Filter "shopee-analytics-*.dump" -File -ErrorAction SilentlyContinue |
+        Where-Object { $keepDeploy.FullName -notcontains $_.FullName } |
+        ForEach-Object {
+            Write-Host "     🧹 清理旧备份: $($_.Name)"
+            Remove-Item $_.FullName -Force -ErrorAction SilentlyContinue
+        }
 }
 else {
     Write-Host '  （未找到 runtime\.env，跳过备份）'

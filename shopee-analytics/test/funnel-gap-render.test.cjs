@@ -213,9 +213,13 @@ test('后端真的把 flagKey 挂到每一行（映射表不是摆设）', () =>
     assert.equal(row.kind, 'body', '缺口标记只挂在正文行，change 行不该有');
   }
   // 广告、订单、售后没有明确归因，保持普通的「—」
-  for (const key of ['adsExpense', 'order', 'gmv', 'refundOrder', 'affiliateGmv']) {
+  // ★ 联盟营销（AMS）**现在有**归因了 ——
+  //   平台还没结算到的那几天标「待结算」，而不是留一个会被读成 0 的「—」。
+  for (const key of ['adsExpense', 'order', 'gmv', 'refundOrder']) {
     assert.equal(byKey.get(key).flagKey, null, `${key} 不该被误标成来源缺口`);
   }
+  assert.equal(byKey.get('affiliateGmv').flagKey, 'affiliate',
+    'AMS 那一组要挂上归因键，才能标出「平台还没结算」');
 });
 
 test('端到端：真实 rows + 真实 dayFlags 渲染出 11/29 的「未同步」', () => {

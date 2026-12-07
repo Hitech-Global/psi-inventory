@@ -778,14 +778,51 @@ class ShopeeSyncService {
    *   所以往前试几天，直到有一天平台有为止。
    *   「还没有这一天」不是错，是还没算完，不该让同步挂掉。
    */
+  /**
+   * 联盟营销的一天。
+   *
+   * ★ AMS 的数**比日历晚两天左右**才落库（实测 12-07 上午问 12-06，
+   *   平台答「start_date cannot be later than latest data date」）。
+   *   所以「昨天」常常还没有数 —— 那不是漏抓，是平台还没算。
+   *
+   * ★ ★ 窗口里的每一天都要**各自**试一次，不能「找到第一个有数的天就收工」：
+   *   平台晚出数的那一天（比方说 12-06）恰好被更早的、已经有的那天挡住时
+   *   （12-07 先出数），那一格就永远不会被再试一次 —— 那一格就永久空着。
+   *   实测 12-05 那行就是 12-07 凌晨才写进去的（synced_at），
+   *   而它前面的 12-06 至今仍是空的，正是这个道理。
+   *   现在改成逐日补：窗口内哪天没有就抓哪天，平台还没出的就跳过，
+   *   不影响同一天里其它日子的补齐。
+   */
   async syncAffiliateDay({ eventDate, lookbackDays = 3 }) {
     const { client, accessToken } = await resolveRole(this.roleClients, 'MARKETING', this.shopId);
+    const written = [];
+    const notReady = [];
+    const existing = [];
+    const errors = [];
     let lastNotReady = eventDate;
     for (let offset = 0; offset < Math.max(1, lookbackDays); offset += 1) {
       const day = offset === 0 ? eventDate : addDaysIso(eventDate, -offset);
-      const result = await fetchAmsDay({ client, shopId: this.shopId, accessToken, date: day });
+      // ★ 库里有的日子不重抓：AMS 的真值不会变，重抓只是覆盖同样的数。
+      if (this.affiliateRepository && typeof this.affiliateRepository.hasDaily === 'function') {
+        const has = await this.affiliateRepository.hasDaily({ shopId: this.shopId, eventDate: day });
+        if (has) {
+          existing.push(day);
+          continue;
+        }
+      }
+      let result;
+      try {
+        result = await fetchAmsDay({ client, shopId: this.shopId, accessToken, date: day });
+      } catch (error) {
+        // ★ 这一天端点真出错了（不是「还没算」）——
+        //   记下来，继续试别的日子：
+        //   一天的错误不该把整段窗口都挡住。
+        errors.push({ date: day, message: String((error && error.message) || error) });
+        continue;
+      }
       // ★ 平台还没算到这一天 —— 这不是错，是还没到。
       if (result.notReadyYet) {
+        notReady.push(day);
         lastNotReady = day;
         continue;
       }
@@ -806,17 +843,23 @@ class ShopeeSyncService {
           affiliate: result.affiliate,
         });
       }
-      return {
-        eventDate: day,
-        gmv: result.shop.gmv,
-        orders: result.shop.orders,
-        commission: result.shop.commission,
-        contentViews: result.content.contentViews,
-        productClicks: result.shop.productClicks,
-      };
+      written.push(day);
     }
-    // ★ 这几天平台都还没数 —— 不算失败，只是暂时没有新的。
-    return { notReadyYet: true, eventDate: lastNotReady };
+    // ★ 一天都没写成、而是因为端点真出错 —— 失败要看得见。
+    if (!written.length && errors.length) {
+      const first = errors[0];
+      throw new Error(`AMS 联盟营销取数失败：${first.message}`);
+    }
+    return {
+      written,
+      notReady,
+      existing,
+      errors,
+      // ★ 平台还没数 ≠ 失败：回填的续传游标不能因为它跳过这一段，
+      //   否则以后就再也不会回头取它了。
+      notReadyYet: !written.length && notReady.length > 0,
+      eventDate: written[0] || lastNotReady,
+    };
   }
 
   /**

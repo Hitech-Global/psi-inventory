@@ -4,6 +4,11 @@ services:
   postgres:
     image: postgres:16.15-bookworm
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "3"
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
@@ -20,6 +25,11 @@ services:
   ollama:
     image: ollama/ollama:latest
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "3"
     cpus: "8.0"
     volumes:
       - shopee_ollama:/root/.ollama
@@ -33,6 +43,11 @@ services:
       context: ../../..
       dockerfile: shopee-analytics/deploy/desktop/Dockerfile
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "3"
     env_file:
       - ./runtime/.env
     environment:
@@ -71,6 +86,11 @@ services:
       context: ../../..
       dockerfile: shopee-analytics/deploy/desktop/Dockerfile
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "3"
     command: ["node", "shopee-analytics/src/oauth-server.js"]
     env_file:
       - ./runtime/.env
@@ -105,6 +125,11 @@ services:
       context: ../../..
       dockerfile: shopee-analytics/deploy/desktop/Dockerfile
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "3"
     command: ["node", "shopee-analytics/scripts/sync-scheduler.cjs"]
     env_file:
       - ./runtime/.env
@@ -129,6 +154,11 @@ services:
       context: ../../..
       dockerfile: shopee-analytics/deploy/desktop/Dockerfile
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "3"
     command: ["node", "shopee-analytics/scripts/ad-group-import-worker.cjs"]
     env_file:
       - ./runtime/.env
