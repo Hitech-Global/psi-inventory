@@ -43,15 +43,19 @@ git reset --hard origin/fix/shopee-brand-portal-modern-oauth-20261027
 powershell -ExecutionPolicy Bypass -File 'D:\电商数据分析系统\psi-inventory-feishu-auth\shopee-analytics\deploy\install-self-deploy.ps1'
 ```
 
-它做两件事：
+它做五件事：
 
 1. **先强制部署一次**（备份 → 拉取 → 重建镜像 → 应用 schema → 验证）——
    这是自检：装好了却跑不通，等于没装。
-2. 注册计划任务 `ShopeeAnalytics AutoDeploy`：**SYSTEM 账户**、每 5 分钟、
+2. 给 SYSTEM 账户写 git 的 `safe.directory` 豁免（见下面「为什么必须测 SYSTEM」）。
+3. 注册计划任务 `ShopeeAnalytics AutoDeploy`：**SYSTEM 账户**、每 5 分钟、
    `IgnoreNew`（上一轮没跑完就跳过，不会两个部署同时改镜像和库）。
+4. **以 SYSTEM 账户真跑一轮**，抓日志判断是否还有遗留问题。
+5. 打印收尾信息（状态文件、日志路径、手动触发与卸载命令）。
 
 > 自检那一步就是真部署，**跑 5~15 分钟**（重建镜像 + pg_dump）属于正常。
-> 中途不要关窗口。结束后看到 `=== 4/4 完成 ===` 才算装好。
+> 中途不要关窗口。结束后看到 `=== 5/5 完成 ===` 且最后一步显示
+> `✅ SYSTEM 账户能正常访问仓库`，才算真的装好。
 
 ---
 
@@ -88,6 +92,21 @@ PS 5.1 在 `$ErrorActionPreference='Stop'` 下会把 native command 的 **stderr
 装 OpenSSH 只增加攻击面、不带来任何能力。计划任务是**纯出站**的，够用。
 （原来打算装的 OpenSSH + 公钥那套已经去掉。）
 
+**⑤ 所有 git 调用都带 `-c safe.directory=*`，而且必须在 SYSTEM 下实测。**
+计划任务以 **SYSTEM** 账户运行，仓库目录却属于 `hitec` 用户 →
+git 报 `detected dubious ownership` 并拒绝一切操作。
+用户级 `~/.gitconfig` 里的豁免 SYSTEM 读不到（那是另一个账户的配置文件）；
+系统级 `C:\Program Files\Git\etc\gitconfig` 要管理员才能改，
+而 Git for Windows 只读它自己那一份。所以有**两道**保险：
+
+- 脚本里每次 git 调用显式加 `-c safe.directory=*`（与账户、配置状态解耦）；
+- 安装脚本再给 `C:\Windows\System32\config\systemprofile\.gitconfig` 写一份。
+
+> **这里踩过的坑值得记住**：管理员账户下的自检**全部通过**，
+> 部署也成功了（7/7 验证 200），但计划任务之后的每 5 分钟轮询**全在失败**。
+> 原因就是自检在 `hitec` 账户下跑，轮询在 SYSTEM 下跑 —— **配置环境完全不同**。
+> 所以安装脚本现在最后一步会用 SYSTEM 真跑一轮，不实测就等于没装。
+
 ---
 
 ## 排错
@@ -95,7 +114,9 @@ PS 5.1 在 `$ErrorActionPreference='Stop'` 下会把 native command 的 **stderr
 | 现象 | 原因 | 处理 |
 |---|---|---|
 | `✗ 找不到 git` / `✗ 找不到 docker` | 计划任务以 SYSTEM 账户跑，PATH 与用户会话不同 | 确认 git、docker 装在 `C:\Program Files` 这类系统路径下；或用 `-NoTask` 只做自检 |
+| `fatal: detected dubious ownership` | SYSTEM 账户读不到仓库目录所属用户的 git 配置 | 重跑安装脚本（会写 SYSTEM 的 `safe.directory`）；脚本内已用 `-c safe.directory=*` 兜底 |
 | 计划任务「上次结果」是 `0x1` | 部署失败 | 看 `auto-deploy.log` 末尾的报错 |
 | 一直不触发 | 远端 commit 与 `.last-deployed-commit` 相同 | 这是正常的（没有新代码）；要强制部署加 `-Force` |
 | 部署成功但页面没变 | 浏览器缓存 / 镜像没重建 | `docker compose ... up -d --build app oauth worker` 再看 |
 | `git fetch` 反复失败 | 代理抖动（CONNECT tunnel 502） | 部署脚本本身已带 5 次重试；仍失败说明网络断了 |
+| 日志里路径显示成乱码（如 `鐢靛晢鏁版嵁`） | SYSTEM 账户按 GBK 读了 UTF-8 路径 | 只影响显示，不影响功能；脚本存成 UTF-8 BOM 可避免大部分问题 |
