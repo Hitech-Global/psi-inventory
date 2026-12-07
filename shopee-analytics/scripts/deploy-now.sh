@@ -71,12 +71,39 @@ if [ "$PUSH" = "1" ]; then
 fi
 
 # ---- 3) 生产机部署 ----
-say "在生产机上执行部署"
+# ★ 有两条路，走哪条取决于生产机装没装自部署：
+#   ① 自部署（推荐）—— 生产机自己每 5 分钟查一次，
+#      push 完就等它自己来。需要先在生产机跑一次
+#      shopee-analytics/deploy/install-self-deploy.ps1
+#   ② 远程通道 —— Desktop Commander 通道可用时，
+#      用增量 bundle 直接投到生产机上跑。
+say "判断部署通道"
 DEPLOY_SCRIPT="$(ls -t /tmp/r3*_deploy.py 2>/dev/null | head -1 || true)"
-if [ -z "$DEPLOY_SCRIPT" ]; then
-  fail "找不到部署脚本（/tmp/r*_deploy.py）。那是临时文件，重启后可能已清掉 ——
-  重新生成：git bundle create /tmp/deploy.bundle ^<上生产版本> HEAD"
+
+if [ "$PUSH" = "1" ]; then
+  echo "已推送到 GitHub。"
 fi
+
+if [ -z "$DEPLOY_SCRIPT" ]; then
+  cat <<'MSG'
+★ 没有可用的远程部署脚本（/tmp/r*_deploy.py）。
+
+生产机如果装过自部署（install-self-deploy.ps1），那就不用管这一步 ——
+  它会自己发现新提交并部署，最多等 5 分钟。
+
+要立刻部署，在生产机上执行：
+  powershell -ExecutionPolicy Bypass -File 'D:\电商数据分析系统\psi-inventory-feishu-auth\shopee-analytics\deploy\deploy-on-push.ps1' -Force
+
+或者从这台 Mac 远程触发（需要生产机开了 SSH 且做了端口映射）：
+  ssh <生产机> "powershell -ExecutionPolicy Bypass -File 'D:\电商数据分析系统\psi-inventory-feishu-auth\shopee-analytics\deploy\deploy-on-push.ps1' -Force"
+
+远程通道可用时，也可以重新生成增量 bundle 走 bundle 部署。
+MSG
+  say "完成（等待生产机自部署，或按上面的方式手动触发）"
+  exit 0
+fi
+
+say "在生产机上执行部署（增量 bundle）"
 echo "用 $DEPLOY_SCRIPT"
 python3 "$DEPLOY_SCRIPT"
 

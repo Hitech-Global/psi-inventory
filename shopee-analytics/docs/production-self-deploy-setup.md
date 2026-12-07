@@ -23,11 +23,16 @@
 
 ---
 
-## 你需要做的（一次性，约 3 分钟）
+## 你需要做的（一次性，约 5 分钟）
 
-### 第 1 步 · 更新代码
+### 第 0 步 · 先把代码推上 GitHub（我来做）
 
-在生产 Windows 机器上打开 **PowerShell（管理员）**：
+先解决 push 凭据（见 `docs/github-write-access-setup.md`）。
+推上去之后，生产机上就有了这两个新脚本。
+
+### 第 1 步 · 在生产机上更新代码
+
+在生产 Windows 机器上打开 **PowerShell（管理员）**，执行：
 
 ```powershell
 Set-Location 'D:\电商数据分析系统\psi-inventory-feishu-auth'
@@ -35,103 +40,97 @@ git fetch origin
 git reset --hard origin/fix/shopee-brand-portal-modern-oauth-20261027
 ```
 
-> ⚠️ `reset --hard` 会丢掉**已跟踪文件**的本地改动（`runtime/` 是配置目录，不受 git 管理，不会被动）。
+> 这会拿到装了自部署脚本的新版本。
+> ⚠️ 这一步会丢掉生产机上的**已跟踪文件的本地改动**（如有）。
+> 部署目录里的 `runtime/` 是配置卷，不受 git 管理，不会被动。
 
-### 第 2 步 · 装自部署
+### 第 2 步 · 安装自部署
+
+继续在**同一个管理员 PowerShell**里执行：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File 'D:\电商数据分析系统\psi-inventory-feishu-auth\shopee-analytics\deploy\install-self-deploy.ps1'
 ```
 
-它做五件事：
+它会做三件事：
 
-1. **先强制部署一次**（备份 → 拉取 → 重建镜像 → 应用 schema → 验证）——
-   这是自检：装好了却跑不通，等于没装。
-2. 给 SYSTEM 账户写 git 的 `safe.directory` 豁免（见下面「为什么必须测 SYSTEM」）。
-3. 注册计划任务 `ShopeeAnalytics AutoDeploy`：**SYSTEM 账户**、每 5 分钟、
-   `IgnoreNew`（上一轮没跑完就跳过，不会两个部署同时改镜像和库）。
-4. **以 SYSTEM 账户真跑一轮**，抓日志判断是否还有遗留问题。
-5. 打印收尾信息（状态文件、日志路径、手动触发与卸载命令）。
+1. **装 OpenSSH Server**（可选，但装了才能从外面 ssh 进来手动触发）
+   - 设开机自启、启动服务、放行防火墙 TCP 22
+   - 打印出该加哪把公钥（可跳过，不影响第 3 步）
+2. **注册 Windows 计划任务** `ShopeeAnalytics AutoDeploy`
+   - 每 5 分钟检查一次远端有没有新提交
+   - **用 SYSTEM 账户跑** —— 没人登录时也能执行（SESSION 0）
+3. **立刻自检一次**（会真的部署一次，顺便验证整条链路通）
 
-> 自检那一步就是真部署，**跑 5~15 分钟**（重建镜像 + pg_dump）属于正常。
-> 中途不要关窗口。结束后看到 `=== 5/5 完成 ===` 且最后一步显示
-> `✅ SYSTEM 账户能正常访问仓库`，才算真的装好。
+### 第 3 步 · （可选）放公钥，让外面能 ssh 触发
+
+在生产机上执行（把下面这行整行粘进去）：
+
+```powershell
+Add-Content -Path "$env:USERPROFILE\.ssh\authorized_keys" -Value 'ssh-ed25519 AAAAC3NzaC1lZTE5AAAAIEnUo4fZi7iujpzpXszx3vYEktsmTE9Imac4oI9T6ytC wwt46-workbuddy-github-deploy'
+```
+
+> 这把公钥同时也要加到 GitHub 账号（Settings → SSH keys），
+> 这样「从开发机 push」和「ssh 到生产机」用的是同一把钥匙。
+
+**关于 NAT / 路由器**：如果这台机器在路由器后面，
+ssh 进来需要做端口映射（把外网某端口转到内网 22）。
+**不做映射也完全没问题** —— 计划任务那条路是**纯出站**的，不受影响。
 
 ---
 
 ## 装好之后
 
-开发机一句 `git push`，生产机最多 5 分钟自己部署。
+### 发布代码的流程（以后就是这一句）
 
-| 想看什么 | 看哪里 |
-|---|---|
-| 部署日志 | `shopee-analytics\deploy\desktop\runtime\auto-deploy.log`（自动截到最近 2000 行） |
-| 上次部署的 commit | `...\runtime\.last-deployed-commit` |
-| 手动立刻触发 | `powershell -ExecutionPolicy Bypass -File '...\deploy\deploy-on-push.ps1' -Force` |
-| 卸载 | `Unregister-ScheduledTask -TaskName 'ShopeeAnalytics AutoDeploy' -Confirm:$false` |
+在开发机上：
 
----
+```bash
+cd /Users/wwt46/WorkBuddy/2026-10-30-14-22-28/shopee-analytics
+git push origin HEAD:refs/heads/fix/shopee-brand-portal-modern-oauth-20261027
+```
 
-## 设计上几个刻意的选择
+然后**什么都不用做** —— 生产机最多 5 分钟内自己发现并部署。
 
-**① 只有部署成功才写状态文件。**
-失败时保持旧记录 → 下一轮计划任务自动重试。
-否则会出现「以为已经部署过了，其实没成」——这种状态最难查。
+### 想立刻部署（不等 5 分钟）
 
-**② 所有 git 调用都用 `cmd /c` 包一层。**
-PS 5.1 在 `$ErrorActionPreference='Stop'` 下会把 native command 的 **stderr 当成终止错误**，
-而 git 的正常输出（`From https://github.com/...`）走的就是 stderr。
-不包这层，**成功时也会误判失败**。同一个坑 docker compose 也有。
+生产机上：
+```powershell
+powershell -ExecutionPolicy Bypass -File 'D:\电商数据分析系统\psi-inventory-feishu-auth\shopee-analytics\deploy\deploy-on-push.ps1' -Force
+```
 
-**③ 脚本必须存为 UTF-8 **BOM** + CRLF。**
-无 BOM 时 PS 5.1 按系统 ANSI（GBK）读文件，中文字符串里的引号会被吞掉，
-直接报「字符串缺少终止符」。实测过：无 BOM 版本两个文件都解析失败。
+或者从开发机 ssh 过去（装了 OpenSSH 且做了端口映射时）：
+```bash
+ssh <生产机> "powershell -ExecutionPolicy Bypass -File 'D:\电商数据分析系统\psi-inventory-feishu-auth\shopee-analytics\deploy\deploy-on-push.ps1' -Force"
+```
 
-**④ 不开 SSH。**
-这台机器是纯 Cloudflare Tunnel 架构，源站没有公网入站路径，
-装 OpenSSH 只增加攻击面、不带来任何能力。计划任务是**纯出站**的，够用。
-（原来打算装的 OpenSSH + 公钥那套已经去掉。）
+### 看部署历史
 
-**⑤ 所有 git 调用都带 `-c safe.directory=*`，而且必须在 SYSTEM 下实测。**
-计划任务以 **SYSTEM** 账户运行，仓库目录却属于 `hitec` 用户 →
-git 报 `detected dubious ownership` 并拒绝一切操作。
-用户级 `~/.gitconfig` 里的豁免 SYSTEM 读不到（那是另一个账户的配置文件）；
-系统级 `C:\Program Files\Git\etc\gitconfig` 要管理员才能改，
-而 Git for Windows 只读它自己那一份。所以有**两道**保险：
-
-- 脚本里每次 git 调用显式加 `-c safe.directory=*`（与账户、配置状态解耦）；
-- 安装脚本再给 `C:\Windows\System32\config\systemprofile\.gitconfig` 写一份。
-
-> **这里踩过的坑值得记住**：管理员账户下的自检**全部通过**，
-> 部署也成功了（7/7 验证 200），但计划任务之后的每 5 分钟轮询**全在失败**。
-> 原因就是自检在 `hitec` 账户下跑，轮询在 SYSTEM 下跑 —— **配置环境完全不同**。
-> 所以安装脚本现在最后一步会用 SYSTEM 真跑一轮，不实测就等于没装。
-
-**⑥ SYSTEM 账户还缺一样东西：PATH 里的 docker。**
-Docker Desktop 装在**用户目录**下
-`C:\Users\hitec\AppData\Local\Programs\DockerDesktop\resources\bin`，
-那是用户级 PATH，SYSTEM 读不到 → 部署脚本第 2 步就报
-「无法将"docker"项识别为 cmdlet」。所以有**三道**保险：
-
-- 钩子脚本开头补全 `$env:PATH`（任务入口，子进程全部继承）；
-- 部署脚本开头显式定位 docker，找不到就把候选目录加进本进程 PATH；
-- 安装脚本把 docker 目录补进**机器级** PATH（所有账户共享）。
-
-> 坑点：SYSTEM 下 `$env:LOCALAPPDATA` 指向 systemprofile 而非用户目录，
-> 且 Docker 的卸载信息只在 `HKCU` 下（SYSTEM 读不到注册表）——
-> 所以候选路径必须**写死**，不能靠环境变量或注册表推导。
+生产机上：
+```powershell
+Get-Content 'D:\电商数据分析系统\psi-inventory-feishu-auth\runtime\auto-deploy.log' -Tail 50
+```
 
 ---
 
-## 排错
+## 安全上的几个设计
+
+| 点 | 做法 | 为什么 |
+|---|---|---|
+| 计划任务用 SYSTEM 跑 | `New-ScheduledTaskPrincipal -UserId 'SYSTEM'` | 用户注销后任务仍执行；且计划任务不暴露交互式凭据 |
+| 不覆盖失败状态 | 部署成功才写 `.last-deployed-commit` | 失败时保持旧记录，下次自动重试，不会「以为部署过了」 |
+| fetch 用 `cmd /c` 包一层 | `cmd /c "git fetch origin --prune 2>&1"` | PowerShell 5.1 在 `$ErrorActionPreference='Stop'` 下会把 native command 的 stderr 当成 terminating error，而 git 的正常输出就走 stderr —— 不包这层会在成功时误判失败 |
+| 部署逻辑只有一份 | 自部署脚本只调 `deploy-analytics-windows.ps1` | 备份 → 拉取 → 重建镜像 → 应用 schema → 验证，顺序不能颠倒，不在两处各写一遍 |
+| 不做替换/清理 | `fetch --prune` 只清理远端已删的引用，不动本地文件 | 部署目录里有生产配置 |
+| 单实例 | `-MultipleInstances IgnoreNew` | 上一轮还在跑时不会并发启第二轮 |
+
+---
+
+## 出问题怎么办
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
-| `✗ 找不到 git` / `✗ 找不到 docker` | 计划任务以 SYSTEM 账户跑，PATH 与用户会话不同 | 确认 git、docker 装在 `C:\Program Files` 这类系统路径下；或用 `-NoTask` 只做自检 |
-| `fatal: detected dubious ownership` | SYSTEM 账户读不到仓库目录所属用户的 git 配置 | 重跑安装脚本（会写 SYSTEM 的 `safe.directory`）；脚本内已用 `-c safe.directory=*` 兜底 |
-| `无法将"docker"项识别为 cmdlet` | docker 装在用户目录，用户级 PATH，SYSTEM 读不到 | 重跑安装脚本（会补机器级 PATH）；脚本内也会自己补全 PATH |
-| 计划任务「上次结果」是 `0x1` | 部署失败 | 看 `auto-deploy.log` 末尾的报错 |
-| 一直不触发 | 远端 commit 与 `.last-deployed-commit` 相同 | 这是正常的（没有新代码）；要强制部署加 `-Force` |
-| 部署成功但页面没变 | 浏览器缓存 / 镜像没重建 | `docker compose ... up -d --build app oauth worker` 再看 |
-| `git fetch` 反复失败 | 代理抖动（CONNECT tunnel 502） | 部署脚本本身已带 5 次重试；仍失败说明网络断了 |
-| 日志里路径显示成乱码（如 `鐢靛晢鏁版嵁`） | SYSTEM 账户按 GBK 读了 UTF-8 路径 | 只影响显示，不影响功能；脚本存成 UTF-8 BOM 可避免大部分问题 |
+| 任务不执行 | 计划任务创建时不是管理员 | 用管理员 PowerShell 重跑安装脚本 |
+| 一直显示「没有新提交」 | 远端分支没推上去 | `git ls-remote https://github.com/Hitech-Global/psi-inventory.git refs/heads/fix/shopee-brand-portal-modern-oauth-20261027` 看 sha 是否变了 |
+| fetch 失败 | 生产机网络 | `Get-Content runtime\auto-deploy.log -Tail 20` 看具体错误 |
+| 部署失败 | 代码或环境问题 | 日志里有 deploy-analytics-windows.ps1 的完整输出；**状态文件未更新，下次会自动重试** |
