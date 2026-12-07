@@ -1,7 +1,19 @@
 'use strict';
 
+const {
+  describeShopTimezone,
+  resolveShopTimezone,
+  effectiveShopTimezone,
+} = require('./shop-timezone');
+const { localIsoDate } = require('./sync-cycle-utils');
+
 /**
  * A shop's score and fulfilment, as it stood on a given day.
+ *
+ * ★ ERP `account_health/get_shop_performance` 只回答「本期 / 上期」两个
+ *   滚动读数，不给历史某天的真值。以前 backfill 把当期读数按 endDate
+ *   写进历史日期，制造了 11-30、12-02 那批假历史。这里做最后一道闸：
+ *   API 同步路径只允许落店铺当地的「今天」，历史日期一律拒绝。
  */
 class ShopeeShopHealthRepository {
   constructor({ pool }) {
@@ -51,7 +63,36 @@ class ShopeeShopHealthRepository {
     };
   }
 
-  async upsertDaily({ eventDate, health }) {
+  /**
+   * Reject a current-period reading that is being filed under a past date.
+   * The endpoint cannot answer "what was it on 11-30", so there is no way
+   * to backfill a real value: leaving the hole is honest, filling it is not.
+   *
+   * `allowHistorical` exists only for a genuinely sourced historical import
+   * (with its source recorded); the API sync paths never set it.
+   */
+  async assertCurrentObservationDate({ shopId, eventDate, allowHistorical = false }) {
+    if (allowHistorical) return null;
+    const result = await this.pool.query(
+      `SELECT timezone,country_code,marketplace_region
+         FROM shopee_shop_profiles WHERE shop_id=$1 LIMIT 1`,
+      [shopId],
+    );
+    const profile = result.rows[0] || null;
+    const timezone = effectiveShopTimezone(profile);
+    const today = localIsoDate(new Date(), timezone);
+    if (eventDate !== today) {
+      throw new Error(
+        `SHOP_HEALTH_HISTORY_NOT_BACKFILLABLE: shop ${shopId} health reading is a current-period `
+        + `snapshot and may only be recorded on ${today} (${timezone}, `
+        + `${describeShopTimezone(profile).source}); refusing to write ${eventDate}`
+      );
+    }
+    return timezone;
+  }
+
+  async upsertDaily({ eventDate, health, allowHistorical = false }) {
+    await this.assertCurrentObservationDate({ shopId: health.shopId, eventDate, allowHistorical });
     await this.pool.query(
       `INSERT INTO shopee_shop_health_daily
        (shop_id, event_date, shop_rating, csat_rate, response_rate, late_shipment_rate,
@@ -237,8 +278,10 @@ class ShopeeShopHealthRepository {
   /**
    * The events behind the figures.
    */
-  async upsertEvents({ eventDate, events }) {
+  async upsertEvents({ eventDate, events, allowHistorical = false }) {
     if (!events.length) return;
+    // ★ 事件行和日读数是同一次抓取写下来的，日期必须同一个「今天」。
+    await this.assertCurrentObservationDate({ shopId: events[0].shopId, eventDate, allowHistorical });
     for (const event of events) {
       await this.pool.query(
         `INSERT INTO shopee_shop_health_events
@@ -334,7 +377,8 @@ class ShopeeShopHealthRepository {
       brandCode: row.brand_code,
       brandName: row.brand_name,
       currency: row.currency,
-      timezone: row.timezone,
+      timezone: resolveShopTimezone(row),
+      timezoneSource: describeShopTimezone(row).source,
       importSourceShopName: row.import_source_shop_name,
       shopRating: row.shop_rating === null ? null : Number(row.shop_rating),
       csatRate: row.csat_rate === null ? null : Number(row.csat_rate),

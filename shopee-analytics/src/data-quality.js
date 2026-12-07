@@ -133,6 +133,18 @@ function buildSystemWarnings(status, now = new Date()) {
   //   不能等读者自己在漏斗表里发现一个洞 —— 昨天没读数，今天就报出来。
   //   按店铺自己的时区算「昨天」，跨时区的店才不会误报。
   const coverage = status.healthCoverageRaw || null;
+  // ★ 时区也是会丢的数据：档案没填、country_code 也推不出来时，系统只能
+  //   按 UTC 计日。这个兜底必须显式报出来，不能让读者以为「今天/昨天」
+  //   一定和店铺当地日历一致（UTC 16:00–24:00 会差一天）。
+  if (coverage && coverage.timezoneSource === 'unresolved') {
+    warnings.push({
+      code: 'SHOP_TIMEZONE_UNKNOWN',
+      severity: 'warning',
+      source: 'SHOP_PROFILE',
+      message: '店铺档案未填 timezone，country_code 也不足以确定时区；当前按 UTC 计日，'
+        + '可能与店铺当地日历差一天。请补 timezone 或 country_code（如 ID→Asia/Jakarta）。',
+    });
+  }
   if (coverage && Array.isArray(coverage.presentDates)) {
     let today;
     try {

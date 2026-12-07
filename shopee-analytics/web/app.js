@@ -2245,6 +2245,34 @@ function renderScheduleInfo(data) {
   else host.classList.add('hidden');
 }
 
+/**
+ * 店铺时区从哪来 —— 档案里填的、按 country_code 推断的，还是连国家都没
+ * 有只能 UTC 兜底。只展示后端下发的事实，不在这里猜时区。
+ */
+function renderTimezoneInfo(data) {
+  const host = $('#timezoneInfo');
+  if (!host) return;
+  const tz = data && data.timezone ? data.timezone : null;
+  if (!tz || !tz.value) {
+    host.textContent = '';
+    host.classList.add('hidden');
+    host.classList.remove('is-warning');
+    return;
+  }
+  let sourceText;
+  if (tz.source === 'country_code') {
+    sourceText = `按 country_code 推断（${tz.countryCode || '—'}）`;
+  } else if (tz.source === 'profile') {
+    sourceText = '店铺档案已配置';
+  } else {
+    sourceText = 'country_code 缺失，按 UTC 兜底（可能与当地日历差一天）';
+  }
+  const region = tz.marketplaceRegion ? ` · 档案标注 ${tz.marketplaceRegion}` : '';
+  host.textContent = `店铺时区 · ${tz.value} · ${sourceText}${region}`;
+  host.classList.toggle('is-warning', tz.source === 'unresolved');
+  host.classList.remove('hidden');
+}
+
 function renderSystemStatus(data) {
   const shop = selectedShop();
   const sources = data.sources || [];
@@ -2258,6 +2286,7 @@ function renderSystemStatus(data) {
     : '发现需要处理的数据连接问题，诊断结论可能不完整。';
 
   renderScheduleInfo(data);
+  renderTimezoneInfo(data);
 
   $('#sourceStatusGrid').innerHTML = sources.map(source => {
     const cls = freshnessClass(source.lastSyncedAt);

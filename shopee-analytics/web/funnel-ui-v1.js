@@ -158,6 +158,22 @@
 
     head.innerHTML = renderHead(dates);
 
+    // ★ 「今天/昨天」是按哪个时区算的、那个时区从哪来，写在标题里 ——
+    //   按 country_code 推断出来的不能让读者以为是档案里填好的。
+    //   放在提前 return 之前，空区间也要看得到。
+    const subtitle = document.querySelector('#funnelSubtitle');
+    if (subtitle) {
+      const name = data.shop?.displayName || `店铺 ${data.shop?.shopId ?? ''}`;
+      let tzNote = '';
+      if (data.timezone) {
+        const sourceText = data.timezoneSource === 'country_code'
+          ? '由 country_code 推断'
+          : data.timezoneSource === 'profile' ? '档案已配置' : '时区未知，按 UTC 兜底';
+        tzNote = ` · ${data.timezone} 计日（${sourceText}）`;
+      }
+      subtitle.textContent = `${name} · ${data.startDate} 至 ${data.endDate} · ${dates.length} 天${tzNote}`;
+    }
+
     if (!rows.length || !dates.length) {
       host.innerHTML = `<tr><td colspan="${dates.length + 1}" class="empty">这个区间没有可显示的数据。</td></tr>`;
       return;
@@ -179,12 +195,6 @@
       }
     }
     host.innerHTML = parts.join('');
-
-    const subtitle = document.querySelector('#funnelSubtitle');
-    if (subtitle) {
-      const name = data.shop?.displayName || `店铺 ${data.shop?.shopId ?? ''}`;
-      subtitle.textContent = `${name} · ${data.startDate} 至 ${data.endDate} · ${dates.length} 天`;
-    }
 
     renderMissingSources(data.missingSources || [], data.healthGaps || null);
     renderSourceNote(data.biImport || null, data.shops || []);

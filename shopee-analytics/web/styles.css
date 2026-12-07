@@ -42,6 +42,7 @@
 .source-status-grid{display:grid;grid-template-columns:repeat(4,minmax(150px,1fr));gap:9px}
 .schedule-info{margin:0 0 10px;padding:8px 11px;border:1px solid #e3e8ef;border-radius:10px;background:#f7f9fc;color:#3a3a3c;font-size:12px;line-height:1.5}
 .schedule-info.hidden{display:none}
+.schedule-info.is-warning{border-color:#f2dfaa;background:#fff8e8;color:#7a5200}
 .source-card{border:1px solid #ececef;border-radius:12px;padding:11px;background:#fbfbfc;min-width:0}
 .source-card.fresh{border-color:#dcefe2}.source-card.aging{border-color:#f2dfaa}.source-card.stale{border-color:#f2c8bf}.source-card.missing{border-style:dashed}
 .source-card-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}

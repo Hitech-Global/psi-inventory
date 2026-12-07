@@ -1,5 +1,7 @@
 'use strict';
 
+const { describeShopTimezone, resolveShopTimezone } = require('./shop-timezone');
+
 const IMPORT_ONLY = 'MANUAL_IMPORT';
 const API_AND_MANUAL = 'API_AND_MANUAL';
 
@@ -49,7 +51,8 @@ class ShopeeShopScopeRepository {
       brandCode: row.brand_code,
       brandName: row.brand_name,
       currency: row.currency,
-      timezone: row.timezone,
+      timezone: resolveShopTimezone(row),
+      timezoneSource: describeShopTimezone(row).source,
       active: row.active,
       dataSourceCapability: row.data_source_capability,
       oauthAuthorized: Boolean(row.oauth_authorized),

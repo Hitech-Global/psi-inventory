@@ -42,6 +42,7 @@ const { evaluateItemCoverage, buildSystemWarnings } = require('./data-quality');
 const { previousPeriod, diagnosePortfolio, diagnoseRow } = require('./portfolio-diagnosis');
 const { diagnoseStoreSkus } = require('./store-sku-diagnosis');
 const { localIsoDate, addDays } = require('./sync-cycle-utils');
+const { effectiveShopTimezone, timezoneSourceOf } = require('./shop-timezone');
 const { daysInclusive } = require('./backfill-utils');
 const { sumPerformance } = require('./metrics');
 const { productAdDiagnosis } = require('./product-ads-diagnosis');
@@ -2168,14 +2169,14 @@ function createShopeeAnalyticsRouter({
       if (shop && shop.analyticsStartDate) {
         const requestedEndDate = req.query.history_end_date
           ? isoDate(req.query.history_end_date, 'history_end_date')
-          : addDays(localIsoDate(new Date(), shop.timezone), -1);
+          : addDays(localIsoDate(new Date(), effectiveShopTimezone(shop)), -1);
 
         if (shop.analyticsStartDate <= requestedEndDate) {
           const coverage = await queryRepository.getBackfillCoverage({
             shopId,
             startDate: shop.analyticsStartDate,
             endDate: requestedEndDate,
-            timezone: shop.timezone,
+            timezone: effectiveShopTimezone(shop),
           });
           const expectedDays = daysInclusive(shop.analyticsStartDate, requestedEndDate);
           const expectedGmsRows = coverage.campaignCount * expectedDays;
@@ -2217,6 +2218,16 @@ function createShopeeAnalyticsRouter({
       res.json({
         shopId,
         shop,
+        // ★ 把「今天/昨天」是按哪个时区算的、那个时区从哪来，明说。
+        //   推断值不冒充档案已配置；连国家都没有的，source=unresolved
+        //   由状态页告警，不静默按 UTC 计日。
+        timezone: shop ? {
+          value: effectiveShopTimezone(shop),
+          source: timezoneSourceOf(shop),
+          configured: Boolean(shop.timezoneConfigured),
+          countryCode: shop.countryCode || null,
+          marketplaceRegion: shop.marketplaceRegion || null,
+        } : null,
         historyCoverage,
         backup: backupStatus,
         ...status,
@@ -2974,7 +2985,7 @@ function createShopeeAnalyticsRouter({
       }
       for (const target of targets) assertShopAccess(req, target.shopId);
 
-      const timezone = targets[0].timezone || 'UTC';
+      const timezone = effectiveShopTimezone(targets[0]);
       const rows = await queryRepository.getOrderSummary({
         shopIds: targets.map(row => row.shopId), startDate, endDate, timezone,
       });
@@ -3036,7 +3047,7 @@ function createShopeeAnalyticsRouter({
       res.json({
         shops: targets.map(row => ({
           shopId: row.shopId, displayName: row.displayName,
-          countryCode: row.countryCode, brandCode: row.brandCode, timezone: row.timezone,
+          countryCode: row.countryCode, brandCode: row.brandCode, timezone: effectiveShopTimezone(row),
         })),
         timezone,
         startDate,
@@ -3108,7 +3119,7 @@ function createShopeeAnalyticsRouter({
 
       const result = await queryRepository.listOrders({
         shopIds: targets.map(row => row.shopId), startDate, endDate,
-        timezone: targets[0].timezone || 'UTC',
+        timezone: effectiveShopTimezone(targets[0]),
         status,
         limit: pageSize,
         offset: (page - 1) * pageSize,
@@ -3117,7 +3128,7 @@ function createShopeeAnalyticsRouter({
       res.json({
         shops: targets.map(row => ({
           shopId: row.shopId, displayName: row.displayName,
-          countryCode: row.countryCode, brandCode: row.brandCode, timezone: row.timezone,
+          countryCode: row.countryCode, brandCode: row.brandCode, timezone: effectiveShopTimezone(row),
         })),
         startDate, endDate, status, page, pageSize,
         total: result.total,
@@ -3225,7 +3236,7 @@ function createShopeeAnalyticsRouter({
 
       // The shops may sit in different time zones; the days are drawn
       // with the first shop's, and the reader is told which.
-      const timezone = targets[0].timezone || 'UTC';
+      const timezone = effectiveShopTimezone(targets[0]);
       const { days, sources, firstHealthDate } = await queryRepository.getShopFunnelDaily({
         shopIds: targets.map(row => row.shopId),
         startDate,
@@ -3332,7 +3343,7 @@ function createShopeeAnalyticsRouter({
           countryName: targets[0].countryName,
           brandName: targets[0].brandName,
           currency: targets[0].currency,
-          timezone: targets[0].timezone,
+          timezone: effectiveShopTimezone(targets[0]),
         } : null,
         shops: targets.map(row => ({
           shopId: row.shopId,
@@ -3347,6 +3358,11 @@ function createShopeeAnalyticsRouter({
         mixedCurrency,
         startDate,
         endDate,
+        // ★ 漏斗的「今天」按这个时区算；来源写明，避免把按 country_code
+        //   推断出来的时区误读成档案里填好的配置。
+        timezone,
+        timezoneSource: timezoneSourceOf(targets[0]),
+        timezoneConfigured: Boolean(targets[0].timezoneConfigured),
         dates,
         rows,
         // 每天每个数据源组的缺口状态，以及店铺健康不可回溯的日期清单。

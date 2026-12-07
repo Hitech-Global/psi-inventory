@@ -15,6 +15,7 @@ const { ShopeeShopProfileRepository } = require('../src/shop-profile-repository'
 const { fetchShopHealth } = require('../src/sync-account-health');
 const { fetchHealthEvents } = require('../src/sync-account-health-events');
 const { localIsoDate } = require('../src/sync-cycle-utils');
+const { effectiveShopTimezone } = require('../src/shop-timezone');
 
 function parseShopId(argv) {
   const index = argv.indexOf('--shop');
@@ -41,10 +42,13 @@ async function main() {
       console.log('No ERP application is configured, so there is nothing to ask.');
       return;
     }
-    const today = localIsoDate(new Date(), 'Asia/Jakarta');
     let fetched = 0;
     let skipped = 0;
     for (const shop of shops) {
+      // ★ 每家店按自己的时区算「今天」—— 以前整批写死 Asia/Jakarta，
+      //   马来西亚/泰国店在 UTC 16:00–17:00 会差一天。
+      //   档案没填 timezone 时按 country_code 推断，不写回数据库。
+      const today = localIsoDate(new Date(), effectiveShopTimezone(shop));
       const hasToken = runtime.tokenRepository && typeof runtime.tokenRepository.exists === 'function'
         ? await runtime.tokenRepository.exists({ appRole: 'ERP', shopId: shop.shopId })
         : false;

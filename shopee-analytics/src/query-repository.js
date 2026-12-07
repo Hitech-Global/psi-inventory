@@ -3,6 +3,12 @@
 const { countryName } = require('./country-names');
 const { normalizePerformance } = require('./metrics');
 const { sumSourceAwarePerformance } = require('./source-aware-metrics');
+const {
+  COUNTRY_TIMEZONES,
+  describeShopTimezone,
+  resolveShopTimezone,
+  effectiveShopTimezone,
+} = require('./shop-timezone');
 
 function nullableNumber(value) {
   return value === null || value === undefined ? null : Number(value);
@@ -58,7 +64,12 @@ class ShopeeQueryRepository {
       brandCode: row.brand_code,
       brandName: row.brand_name,
       currency: row.currency,
-      timezone: row.timezone,
+      // ★ 库里 7 家活跃店有 5 家没填 timezone —— 按 country_code 推断，
+      //   但把来源写在旁边：推断值绝不冒充「档案里已经配好」。
+      //   不写回数据库，只影响「按哪一天算」。
+      timezone: resolveShopTimezone(row),
+      timezoneSource: describeShopTimezone(row).source,
+      timezoneConfigured: Boolean(String(row.timezone || '').trim()),
       brandPortalTimezone: row.brand_portal_timezone,
       brandPortalPrincipalId: row.brand_portal_principal_id == null ? null : Number(row.brand_portal_principal_id),
       // The videos and the livestreams belong to the person behind the
@@ -88,18 +99,26 @@ class ShopeeQueryRepository {
 
 
   async loadCampaignOperations({ shopId, campaignId, startDate, endDate }) {
+    // ★ 时区先按档案取、缺了按 country_code 推断，再作为参数交给 SQL ——
+    //   以前 SQL 里直接 COALESCE(p.timezone,'UTC')，档案没填就静默按 UTC
+    //   算日子，UTC 16:00–24:00 那一段会和雅加达日历差一天。
+    const profileResult = await this.pool.query(
+      `SELECT timezone,country_code,marketplace_region
+         FROM shopee_shop_profiles WHERE shop_id=$1 LIMIT 1`,
+      [shopId],
+    );
+    const timezone = effectiveShopTimezone(profileResult.rows[0] || null);
     const result = await this.pool.query(
       `SELECT o.operation_type,o.reason,o.before_json,o.after_json,o.effective_from,o.effective_to,o.item_id,
               o.actor_type,o.operator_raw,o.platform_raw,o.event_type_raw,o.source_format,
-              to_char((o.effective_from AT TIME ZONE COALESCE(p.timezone,'UTC')),'YYYY-MM-DD') AS effective_date,
-              to_char((o.effective_from AT TIME ZONE COALESCE(p.timezone,'UTC')),'HH24:MI:SS') AS effective_time
+              to_char((o.effective_from AT TIME ZONE $5),'YYYY-MM-DD') AS effective_date,
+              to_char((o.effective_from AT TIME ZONE $5),'HH24:MI:SS') AS effective_time
        FROM shopee_operation_history o
-       LEFT JOIN shopee_shop_profiles p ON p.shop_id=o.shop_id
        WHERE o.shop_id=$1 AND o.campaign_id=$2
-         AND (o.effective_from AT TIME ZONE COALESCE(p.timezone,'UTC'))::date >= $3::date
-         AND (o.effective_from AT TIME ZONE COALESCE(p.timezone,'UTC'))::date <= $4::date
+         AND (o.effective_from AT TIME ZONE $5)::date >= $3::date
+         AND (o.effective_from AT TIME ZONE $5)::date <= $4::date
        ORDER BY o.effective_from ASC`,
-      [shopId, campaignId, startDate, endDate],
+      [shopId, campaignId, startDate, endDate, timezone],
     );
     return result.rows.map(row => ({
       operationType: row.operation_type,
@@ -207,7 +226,12 @@ class ShopeeQueryRepository {
            COALESCE(SUM(r.refund_amount),0) AS refund_amount
          FROM shopee_returns r
          JOIN selected s ON s.shop_id=r.shop_id
-         WHERE (to_timestamp(r.create_time) AT TIME ZONE s.timezone)::date BETWEEN $1 AND $2
+         -- ★ 档案没填 timezone 时按 country_code 查同一张映射表（$6），
+         --   而不是让 AT TIME ZONE NULL 把这一天的退货悄悄过滤掉。
+         WHERE (to_timestamp(r.create_time) AT TIME ZONE COALESCE(
+                  NULLIF(btrim(s.timezone),''),
+                  ($6::jsonb ->> upper(s.country_code)),
+                  'UTC'))::date BETWEEN $1 AND $2
          GROUP BY r.shop_id
        )
        SELECT
@@ -249,6 +273,7 @@ class ShopeeQueryRepository {
         countryCode || null,
         brandCode || null,
         ids,
+        JSON.stringify(COUNTRY_TIMEZONES),
       ],
     );
 
@@ -268,7 +293,9 @@ class ShopeeQueryRepository {
         brandCode: row.brand_code,
         brandName: row.brand_name,
         currency: row.currency,
-        timezone: row.timezone,
+        timezone: resolveShopTimezone(row),
+        timezoneSource: describeShopTimezone(row).source,
+        timezoneConfigured: Boolean(String(row.timezone || '').trim()),
         marketplaceRegion: row.marketplace_region,
         adSpendRatioLimit: Number(row.ad_spend_ratio_limit || 0.15),
         shopBiAvailable: shopBiDays > 0,
@@ -1717,7 +1744,7 @@ class ShopeeQueryRepository {
       //   时区也从档案里带出来：按店铺自己的「今天 / 昨天」算，
       //   不能用服务器的日期，否则跨时区的店会误报。
       this.pool.query(
-        `SELECT COALESCE(NULLIF(p.timezone,''),'UTC') AS timezone,
+        `SELECT p.timezone, p.country_code, p.marketplace_region,
                 h.event_date::text AS event_date
          FROM (SELECT $1::bigint AS shop_id) s
          LEFT JOIN shopee_shop_profiles p ON p.shop_id = s.shop_id
@@ -1728,9 +1755,13 @@ class ShopeeQueryRepository {
     ]);
 
     const healthRows = healthResult.rows || [];
+    // ★ 漏抓告警的「昨天」必须按店铺当地日历算。档案没填就按
+    //   country_code 推断；连国家都没有才落 UTC，并把 source 交出去告警。
+    const healthProfile = healthRows[0] || null;
     return {
       healthCoverageRaw: {
-        timezone: (healthRows[0] && healthRows[0].timezone) || 'UTC',
+        timezone: effectiveShopTimezone(healthProfile),
+        timezoneSource: describeShopTimezone(healthProfile).source,
         presentDates: healthRows
           .map(row => row.event_date ? String(row.event_date).slice(0, 10) : null)
           .filter(Boolean),

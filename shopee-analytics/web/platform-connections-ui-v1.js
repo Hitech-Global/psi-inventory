@@ -1038,9 +1038,16 @@ const TEXT = {
       //   「说明 / 授权状态 / 连接」三列全被推出了屏幕，
       //   读者要横着拖才看得见「连接」按钮。
       //   → 三样低频的收进 title（鼠标停一下就有）。
+      // ★ 时区若是从 country_code 推出来的，要说出来源 ——
+      //   不然读者会以为档案里已经配好了 timezone（其实那列还是空的）。
+      const timezoneMeta = shop.timezone
+        ? `${shop.timezone}${shop.timezoneSource === 'country_code'
+            ? ` · inferred from country_code (${shop.countryCode || '—'})`
+            : ''}`
+        : '—';
       const shopMetaLow = [
         shop.currency || '—',
-        shop.timezone || '—',
+        timezoneMeta,
         shop.apiShopName || '—',
       ].join(' · ');
       // ★ 标题行用**五个格子**，不是 colspan ——
