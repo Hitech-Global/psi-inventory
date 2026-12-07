@@ -1,5 +1,29 @@
 # 生产机「自部署」安装清单（一次性操作）
 
+> ## ⚡ 最简路径：一条命令
+>
+> 在**生产机的管理员 PowerShell** 里执行这一行就够了：
+>
+> ```powershell
+> irm https://raw.githubusercontent.com/Hitech-Global/psi-inventory/fix/shopee-brand-portal-modern-oauth-20261027/shopee-analytics/deploy/bootstrap-self-deploy.ps1 | iex
+> ```
+>
+> 它会：拉远端最新代码 → 装 OpenSSH Server → 注册计划任务 → 立刻自检部署一次。
+>
+> 仓库是**公开**的，所以这一步匿名就能拉，不需要任何凭据。
+>
+> 想先看内容再执行（更稳）：
+> ```powershell
+> $u = 'https://raw.githubusercontent.com/Hitech-Global/psi-inventory/fix/shopee-brand-portal-modern-oauth-20261027/shopee-analytics/deploy/bootstrap-self-deploy.ps1'
+> irm $u -OutFile "$env:TEMP\bs.ps1"; notepad "$env:TEMP\bs.ps1"; & "$env:TEMP\bs.ps1"
+> ```
+>
+> 下面是从零开始的完整步骤（等价，但每步都写清楚）。
+
+---
+
+# 完整步骤
+
 > 目标：装好之后，**代码推到 GitHub → 生产机自己发现 → 自己部署**。
 > 不再依赖 Desktop Commander（它的配额会用完）、不再依赖 SSH 端口开放。
 
