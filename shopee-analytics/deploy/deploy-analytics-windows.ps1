@@ -33,6 +33,40 @@ $ErrorActionPreference = 'Stop'
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 Set-Location $repoRoot
 
+# ★★ 显式定位 docker —— 不能只靠 PATH。
+#   Docker Desktop 装在**用户目录**下：
+#     C:\Users\hitec\AppData\Local\Programs\DockerDesktop\resources\bin
+#   那是用户级 PATH，计划任务以 SYSTEM 账户运行时读不到 →
+#   报「无法将"docker"项识别为 cmdlet」，部署在第 2 步就挂掉。
+#
+#   注意 $env:LOCALAPPDATA 在 SYSTEM 账户下是空的/指向 systemprofile，
+#   所以候选列表里必须写死 hitec 用户的实际路径，
+#   并且不能依赖注册表（Docker 的卸载信息只在 HKCU 下，SYSTEM 读不到）。
+$dockerCandidates = @(
+    'C:\Users\hitec\AppData\Local\Programs\DockerDesktop\resources\bin',
+    'C:\Program Files\Docker\Docker\resources\bin',
+    'C:\Program Files\Docker\resources\bin',
+    "$env:LOCALAPPDATA\Programs\DockerDesktop\resources\bin"
+)
+if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
+    foreach ($dir in $dockerCandidates) {
+        if (Test-Path (Join-Path $dir 'docker.exe')) {
+            $env:PATH = "$dir;$env:PATH"
+            Write-Host "已把 docker 目录加入 PATH：$dir"
+            break
+        }
+    }
+}
+$dockerCmd = Get-Command docker -ErrorAction SilentlyContinue
+if (-not $dockerCmd) {
+    Write-Host ''
+    Write-Host '✗ 找不到 docker。部署需要它。' -ForegroundColor Red
+    Write-Host '  候选目录：'
+    $dockerCandidates | ForEach-Object { Write-Host "    $_" }
+    Write-Host '  装好后重试，或把 docker 目录加进系统 PATH。'
+    exit 1
+}
+
 function Write-Step([string]$message) {
     Write-Host ''
     Write-Host "=== $message ===" -ForegroundColor Cyan

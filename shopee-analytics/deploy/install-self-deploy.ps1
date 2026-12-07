@@ -132,8 +132,41 @@ catch {
     Write-Output "  ⚠️ 写 SYSTEM 的 git 配置失败（可忽略，脚本内已用 -c safe.directory=* 兜底）：$($_.Exception.Message)"
 }
 
-# ---- 3) 注册计划任务 ----
-Step "3/5 注册计划任务（每 $TaskIntervalMinutes 分钟）"
+# ---- 3) 把 docker 加进 SYSTEM 的 PATH ----
+# ★ 为什么必须做这一步 ——
+#   Docker Desktop 装在**用户目录**下：
+#     C:\Users\hitec\AppData\Local\Programs\DockerDesktop\resources\bin
+#   那是用户级 PATH，SYSTEM 账户读不到 → 计划任务里报
+#     「无法将"docker"项识别为 cmdlet、函数、脚本文件或可运行程序的名称」
+#   部署脚本第 2 步就要用 docker 清容器，必然踩到。
+#   → 把这个目录补进机器级 PATH（所有账户共享），SYSTEM 也就有了。
+Step '3/6 把 docker 加进 SYSTEM 的 PATH'
+$dockerBin = 'C:\Users\hitec\AppData\Local\Programs\DockerDesktop\resources\bin'
+try {
+    $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+    if ($machinePath -split ';' | Where-Object { $_ -and $_.Trim() -eq $dockerBin }) {
+        Write-Output "  ✓ 机器级 PATH 已含 docker 目录"
+    }
+    else {
+        $newPath = $machinePath.TrimEnd(';') + ';' + $dockerBin
+        [Environment]::SetEnvironmentVariable('Path', $newPath, 'Machine')
+        Write-Output "  ✅ 已加入机器级 PATH：$dockerBin"
+    }
+}
+catch {
+    Write-Output "  ⚠️ 改机器级 PATH 失败：$($_.Exception.Message)"
+    Write-Output '     兜底：给计划任务动作显式设置 PATH（见下）。'
+}
+
+# ★ 兜底：无论机器级 PATH 改成功没有，钩子脚本开头都会自己补全 PATH
+#   （deploy-on-push.ps1 里的 $extraPathDirs），所以任务动作不需要额外包装。
+$taskPath = "C:\Program Files\Git\cmd;C:\Windows\System32;C:\Windows;C:\Windows\System32\Wbem;C:\Windows\System32\WindowsPowerShell\v1.0;$dockerBin"
+if (Test-Path 'C:\Program Files\Docker\Docker\resources\bin') {
+    $taskPath = "C:\Program Files\Git\cmd;C:\Windows\System32;C:\Windows;C:\Windows\System32\Wbem;C:\Windows\System32\WindowsPowerShell\v1.0;C:\Program Files\Docker\Docker\resources\bin;$dockerBin"
+}
+
+# ---- 4) 注册计划任务 ----
+Step "4/6 注册计划任务（每 $TaskIntervalMinutes 分钟）"
 
 $taskCommand = "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$hookScript`""
 
@@ -142,8 +175,12 @@ $taskCommand = "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle H
 #   - 部署要调 docker，需要管理员权限
 # ★ MultipleInstances = IgnoreNew：上一轮还没跑完（部署可能要十几分钟），
 #   新一轮直接跳过，不会两个部署同时改镜像和数据库。
+# ★ PATH 的问题在钩子脚本里解决（deploy-on-push.ps1 开头会补全 PATH），
+#   所以这里直接用 powershell.exe，不需要 cmd 包装 ——
+#   cmd 的 /c 长命令行有 8191 字符限制，转义也更容易出错。
 $action = New-ScheduledTaskAction -Execute 'powershell.exe' `
-    -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$hookScript`""
+    -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$hookScript`"" `
+    -WorkingDirectory $repoRoot
 
 $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) `
     -RepetitionInterval (New-TimeSpan -Minutes $TaskIntervalMinutes)

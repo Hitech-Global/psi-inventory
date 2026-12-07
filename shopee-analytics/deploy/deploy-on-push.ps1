@@ -37,6 +37,25 @@ param(
 
 $ErrorActionPreference = 'Continue'
 
+# ★★ 补全 PATH —— 必须在最前面做。
+#   计划任务以 SYSTEM 账户运行，而 Docker Desktop 装在**用户目录**下：
+#     C:\Users\hitec\AppData\Local\Programs\DockerDesktop\resources\bin
+#   那是用户级 PATH，SYSTEM 读不到 → 部署脚本里报
+#   「无法将"docker"项识别为 cmdlet」，第 2 步就挂。
+#   → 在这里把 docker 与 git 目录补进本进程的 PATH，
+#     后面所有子进程（部署脚本 → docker）都继承得到。
+#   注意 $env:LOCALAPPDATA 在 SYSTEM 下不可用，路径必须写死。
+$extraPathDirs = @(
+    'C:\Users\hitec\AppData\Local\Programs\DockerDesktop\resources\bin',
+    'C:\Program Files\Docker\Docker\resources\bin',
+    'C:\Program Files\Git\cmd'
+)
+foreach ($dir in $extraPathDirs) {
+    if ((Test-Path $dir) -and ($env:PATH -notlike "*$dir*")) {
+        $env:PATH = "$dir;$env:PATH"
+    }
+}
+
 # ★ 仓库根 = 本脚本往上三层（deploy → shopee-analytics → 仓库根）
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $deployScript = Join-Path $repoRoot 'shopee-analytics\deploy\deploy-analytics-windows.ps1'
