@@ -313,7 +313,7 @@
       '卖家折扣', '平台折扣', '卖家券', '平台券', 'AMS 佣金', '活动'];
     const body = items.map(item => (
       `<tr>
-         <td><div class="order-detail-item"><strong>${esc(item.name)}</strong>${item.modelName ? `<small>${esc(item.modelName)}</small>` : ''}</div></td>
+         <td><div class="order-detail-item"><strong title="${esc(item.name)}">${esc(item.name)}</strong>${item.modelName ? `<small>${esc(item.modelName)}</small>` : ''}</div></td>
          <td class="mono">${esc(item.modelSku || item.itemSku || '—')}</td>
          <td class="num">${esc(plainCell(item.quantity))}</td>
          <td class="num">${moneyCell(item.originalPrice, currency)}</td>
@@ -327,8 +327,13 @@
          <td>${item.activityType ? esc(item.activityType) : '—'}</td>
        </tr>`
     )).join('');
-    return `<div class="order-detail-table-wrap"><table class="apps-table"><thead><tr>${head
-      .map(label => `<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`;
+    // ★ data-no-sort ——
+    //   全局排序脚本会给**每一张**表的表头塞 ▲/▼ 两个小按钮：
+    //   商品明细只有一两行，排序没有意义，
+    //   而按钮把表头行撑高、按钮本身又挤在列标题旁边，看着像叠字。
+    //   费用表没有 thead，本来就不受影响。
+    return `<div class="order-detail-table-wrap"><table class="apps-table order-detail-items-table"><thead><tr>${head
+      .map(label => `<th scope="col" data-no-sort>${label}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`;
   }
 
   function renderFeeGroups(groups, currency) {
@@ -359,7 +364,7 @@
     }
 
     let html = renderFacts(data, shopName, currency);
-    html += '<h4 class="order-detail-section-title">商品明细</h4>';
+    html += '<h4 class="order-detail-section-title">商品明细<span class="order-detail-hint">表格较宽，可左右滚动查看全部列</span></h4>';
     html += renderItems(data.items || [], currency);
 
     if (!fee.ok) {
