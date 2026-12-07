@@ -85,9 +85,9 @@ function Invoke-DockerCompose {
 Write-Step '1/7 当前版本'
 $prevLog = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
-    git log --oneline -1
+    git -c safe.directory=* log --oneline -1
     $ErrorActionPreference = $prevLog
-Write-Host "分支：$(git rev-parse --abbrev-ref HEAD)"
+Write-Host "分支：$(git -c safe.directory=* rev-parse --abbrev-ref HEAD)"
 
 Write-Step '2/7 清理已退出的一次性容器'
 # 为什么需要这一步：像 shopee-oauth-bootstrap-1101364305 这类一次性 bootstrap 容器
@@ -192,7 +192,11 @@ function Invoke-GitWithRetry {
         $previous = $ErrorActionPreference
         $ErrorActionPreference = 'Continue'
         try {
-            $output = & git @Arguments
+            # ★★ 必须带 -c safe.directory=* ——
+            #   计划任务以 SYSTEM 账户运行，仓库目录属于 hitec 用户，
+            #   git 会报 "detected dubious ownership" 拒绝一切操作。
+            #   显式 -c 让豁免只作用于本次命令，与运行账户、配置状态解耦。
+            $output = & git -c safe.directory=* @Arguments
             $code = $LASTEXITCODE
         }
         finally {
@@ -215,12 +219,12 @@ function Invoke-GitWithRetry {
 Invoke-GitWithRetry -Arguments @('fetch', 'origin', '--prune') | Out-Null
 if ($LASTEXITCODE -ne 0) { Fail 'git fetch 失败（网络不通，重试后仍失败）' }
 
-if ((git status --porcelain | Where-Object { $_ -notmatch '^\?\?' }).Count -gt 0) {
+if ((git -c safe.directory=* status --porcelain | Where-Object { $_ -notmatch '^\?\?' }).Count -gt 0) {
     Write-Host '⚠️  工作区有已跟踪文件的本地改动，为避免覆盖，中止：' -ForegroundColor Yellow
-    git status --short | Select-Object -First 10 | Out-Host
+    git -c safe.directory=* status --short | Select-Object -First 10 | Out-Host
     Fail '请先确认这些改动是否还需要（stash / 提交 / 丢弃），再重新执行'
 }
-if ((git rev-parse --abbrev-ref HEAD) -ne $Branch) {
+if ((git -c safe.directory=* rev-parse --abbrev-ref HEAD) -ne $Branch) {
     Invoke-GitWithRetry -Arguments @('checkout', $Branch) | Out-Null
     if ($LASTEXITCODE -ne 0) { Fail "切换到 $Branch 失败" }
 }
@@ -231,9 +235,9 @@ if ($LASTEXITCODE -ne 0) { Fail '拉取失败（网络不通，重试后仍失�
 Write-Step '5/7 拉取后版本'
 $prevLog = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
-    git log --oneline -1
+    git -c safe.directory=* log --oneline -1
     $ErrorActionPreference = $prevLog
-Write-Host "分支：$(git rev-parse --abbrev-ref HEAD)"
+Write-Host "分支：$(git -c safe.directory=* rev-parse --abbrev-ref HEAD)"
 
 if ($NoRestart) {
     Write-Step '已按要求跳过重建'

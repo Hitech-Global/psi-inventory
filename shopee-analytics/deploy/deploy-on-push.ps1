@@ -64,7 +64,14 @@ function Invoke-Git {
     # ★ 绝不能用 2>&1：PS 5.1 在 ErrorActionPreference='Stop' 下会把 native command
     #   的 stderr 当成 terminating error，而 git 的正常输出（"From https://github.com/..."）
     #   就走 stderr。用 cmd /c 包一层，重定向由 cmd 完成，退出码照常从 $LASTEXITCODE 取。
-    $cmd = 'git ' + ($Arguments -join ' ') + ' 2>&1'
+    #
+    # ★★ 必须带 -c safe.directory=*：
+    #   计划任务以 SYSTEM 账户运行，而仓库目录属于 hitec 用户 →
+    #   git 报 "detected dubious ownership" 并拒绝 fetch。
+    #   用户级 ~/.gitconfig 里的 safe.directory 豁免 SYSTEM 读不到（那是另一个账户），
+    #   系统级 etc/gitconfig 又要管理员权限才能改。
+    #   → 显式 -c 让豁免只作用于本次命令，与运行账户、配置状态完全解耦。
+    $cmd = 'git -c safe.directory=* ' + ($Arguments -join ' ') + ' 2>&1'
     $output = & cmd /c $cmd
     return @{ Code = $LASTEXITCODE; Output = ($output | Out-String) }
 }
