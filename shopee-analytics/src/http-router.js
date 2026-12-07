@@ -493,6 +493,10 @@ function createShopeeAnalyticsRouter({
   tiktokTokenRepository = null,
   tiktokCreatorSyncRunner = null,
   tiktokHealthService = null,
+  // ★ 订单明细弹窗的取数服务 ——
+  //   它只做 SELECT 与「实时问平台」，不写库。
+  //   没注入时接口要如实说「未启用」，而不是拿库里的旧值造一份明细。
+  orderDetailService = null,
 }) {
   const router = express.Router();
   const skillJobManager = new SkillJobManager();
@@ -3134,6 +3138,47 @@ function createShopeeAnalyticsRouter({
           skuCount: row.skus,
         })),
       });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  /**
+   * 单笔订单明细。
+   *
+   * ★ 费用拆分是点开的这一刻用 ERP 令牌实时向平台取的，
+   *   不是从别的表算出来的 —— 所以抓不到时只给原因，
+   *   不给任何数字，也不返回 500 让页面看起来像「有数据但坏了」。
+   */
+  router.get('/orders/detail', async (req, res, next) => {
+    try {
+      const shopId = positiveInt(req.query.shop_id, 'shop_id');
+      const orderSn = String(req.query.order_sn || '').trim();
+      if (!/^[A-Za-z0-9_-]{4,64}$/.test(orderSn)) {
+        res.status(400).json({ error: 'INVALID_ORDER_SN', message: 'order_sn 格式不正确' });
+        return;
+      }
+      assertShopAccess(req, shopId);
+      if (!orderDetailService) {
+        res.json({
+          orderSn,
+          items: [],
+          feeGroups: [],
+          feeStatus: {
+            ok: false,
+            reason: '订单明细服务未启用（服务端未配置 ERP 取数）',
+            source: '/api/v2/payment/get_escrow_detail',
+            fetchedAt: null,
+          },
+        });
+        return;
+      }
+      const detail = await orderDetailService.loadOrder({ shopId, orderSn });
+      if (!detail) {
+        res.status(404).json({ error: 'ORDER_NOT_FOUND', message: '没有找到这笔订单' });
+        return;
+      }
+      res.json(detail);
     } catch (error) {
       next(error);
     }

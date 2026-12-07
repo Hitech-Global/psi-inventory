@@ -1718,3 +1718,31 @@ details.shop-add>.connections-add-note{margin-top:10px}
 .seller-centre-ad-result{margin-top:8px;font-size:12.5px;line-height:1.6}
 .seller-centre-ad-result.is-ok{color:#0f7b3d}
 .seller-centre-ad-result.is-warn{color:#a35b00}
+
+/* 订单号弹窗：订单信息 / 商品明细 / 费用拆分。
+   费用是实时向平台取的，抓不到时页面只显示原因，不显示任何凑出来的数。 */
+.orders-detail-link{border:0;background:none;padding:0;color:#175cd3;font:inherit;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+.orders-detail-link:hover{color:#0b3f9e}
+#orderDetailModal{z-index:1200}
+.order-detail-modal{width:min(1080px,100%)}
+.order-detail-body{padding:16px 18px 20px;overflow:auto;max-height:calc(100vh - 170px)}
+.order-detail-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:9px;margin-bottom:6px}
+.order-detail-facts div{border:1px solid #ececef;border-radius:10px;padding:9px 11px;background:#fafafa}
+.order-detail-facts span{display:block;font-size:10px;color:#86868b;margin-bottom:3px}
+.order-detail-facts b{font-size:12.5px;font-weight:600;word-break:break-all}
+.order-detail-section-title{margin:18px 0 9px;font-size:13px;font-weight:700}
+.order-detail-table-wrap{overflow:auto;max-height:340px;border:1px solid #ececef;border-radius:12px}
+.order-detail-table-wrap table{min-width:1060px}
+.order-detail-item{display:flex;flex-direction:column;gap:2px;max-width:260px}
+.order-detail-item strong{font-size:11.5px;font-weight:600;line-height:1.4}
+.order-detail-item small{color:#86868b;font-size:10px}
+.order-detail-group{margin:12px 0;border:1px solid #ececef;border-radius:12px;overflow:hidden}
+.order-detail-group h4{margin:0;padding:9px 12px;background:var(--surface-sunk);font-size:11.5px;font-weight:700}
+.order-detail-fee-table td:first-child{text-align:left;white-space:normal}
+.order-fee-key{display:block;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:9.5px;color:#a0a0a6;margin-top:2px;word-break:break-all}
+.order-detail-notice{border-radius:12px;padding:12px 14px;margin-top:14px;font-size:11.5px;line-height:1.65}
+.order-detail-notice.warn{background:#fff8e8;border:1px solid #f3dfae;color:#8a5a00}
+.order-detail-notice p{margin:5px 0 0}
+.order-detail-empty{padding:26px;text-align:center;color:#86868b;font-size:12px}
+.order-detail-footnote{margin-top:16px;padding:11px 13px;border-radius:10px;background:#f6f7f9;color:#6e6e73;font-size:10.5px;line-height:1.7}
+@media(max-width:800px){.order-detail-body{padding:12px}.order-detail-facts{grid-template-columns:1fr 1fr}}

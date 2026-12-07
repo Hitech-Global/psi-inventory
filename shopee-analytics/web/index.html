@@ -1114,6 +1114,18 @@
   <script src="/tiktok-ui-v1.js" defer></script>
   <script src="/ad-group-import-async.js" defer></script>
   <script src="/shop-traffic-import-ui.js" defer></script>
+  <!-- 点订单号弹窗：订单信息 + 商品明细 + 费用拆分。
+       费用是点开时由后端实时向 Shopee ERP 结算接口取的，抓不到只写原因。 -->
+  <div id="orderDetailModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="订单明细">
+    <section class="ad-group-modal order-detail-modal">
+      <div class="panel-head">
+        <div><h2 id="orderDetailTitle">订单明细</h2><p id="orderDetailSource">正在向平台取数…</p></div>
+        <button id="closeOrderDetailBtn" class="ghost" type="button">关闭</button>
+      </div>
+      <div id="orderDetailBody" class="order-detail-body"></div>
+    </section>
+  </div>
+
   <div id="adGroupImportModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="批量导入广告组">
         <section class="ad-group-modal"><div class="panel-head"><div><h2>批量导入广告组</h2><p>支持广告组 Performance 报表和 Operation Log 操作记录（中/英文），可混合选择；先 Preview，全部通过范围校验后再确认。</p></div><button id="closeAdGroupImportBtn" class="ghost" type="button">关闭</button></div>
           <!-- 导入必须落到一个具体的店铺上。

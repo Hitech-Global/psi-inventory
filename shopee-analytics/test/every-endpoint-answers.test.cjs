@@ -143,6 +143,7 @@ async function call(base, method, path) {
       ['GET', `/campaigns?shop_id=1&${DATES}`],
       ['GET', `/product-ads?shop_id=1&ad_type=manual&${DATES}`],
       ['GET', '/tiktok/status'],
+      ['GET', '/orders/detail?shop_id=1&order_sn=2612077X6S57YQ'],
     ];
     for (const [method, path] of PATHS) {
       const result = await call(runtime.base, method, path);

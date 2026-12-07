@@ -19,6 +19,7 @@ const { ShopeeShopHealthRepository } = require('./shop-health-repository');
 const { ShopeeShopBiRepository } = require('./shop-bi-repository');
 const { ShopeeReturnRepository } = require('./return-repository');
 const { ShopeeTokenRepository } = require('./token-repository');
+const { ShopeeOrderDetailService } = require('./order-detail-service');
 const { TikTokQueryRepository } = require('./tiktok-query-repository');
 const { createFeishuAuth } = require('./feishu-auth');
 const { BrandPortalOAuthService } = require('./brand-portal-oauth-service');
@@ -109,6 +110,11 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
   const shopeeTokenRepository = new ShopeeTokenRepository({
     pool,
     masterKey: loadMasterKey(process.env),
+  });
+  // 订单明细弹窗：费用拆分走 ERP 的结算接口，点开时实时取，不落库。
+  const orderDetailService = new ShopeeOrderDetailService({
+    pool,
+    tokenRepository: shopeeTokenRepository,
   });
   // TikTok 数据查询：落库层只管写，查询要单独一个 repository。
   const tiktokQueryRepository = new TikTokQueryRepository({ pool });
@@ -247,6 +253,7 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
     tiktokCreatorRepository,
     tiktokTokenRepository,
     tiktokCreatorSyncRunner,
+    orderDetailService,
   }));
 
   const webDir = path.join(__dirname, '..', 'web');
