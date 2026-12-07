@@ -58,7 +58,7 @@
   }
 
   function tr(key, fallback) {
-    return typeof global.t === 'function' ? global.t(key, fallback) : fallback;
+    return typeof global.t === 'function' ? global.t(key, fallback, arguments.length > 2 ? arguments[2] : undefined) : fallback;
   }
 
   function esc(value) {
@@ -260,9 +260,9 @@
       var flagActions = '';
       if (typeof global.hasPermission === 'function' && global.hasPermission('ci_edit') && !summary.cost_confirmed) {
         flagActions = '<div class="ci-cost-actions">' +
-          '<button class="btn btn-secondary btn-sm" onclick="toggleCiCostFlag(\'' + jsArg(id) + '\',' +
+          '<button class="btn btn-secondary btn-sm" onclick="toggleCiCostFlag(' + jsArg(id) + ',' +
           (summary.has_customs_duty ? '0' : '1') + ',null)">' + esc(tr('ci.cost.toggle_duty', '切换关税标记')) + '</button>' +
-          '<button class="btn btn-secondary btn-sm" onclick="toggleCiCostFlag(\'' + jsArg(id) + '\',null,' +
+          '<button class="btn btn-secondary btn-sm" onclick="toggleCiCostFlag(' + jsArg(id) + ',null,' +
           (summary.has_inspection_fee ? '0' : '1') + ')">' + esc(tr('ci.cost.toggle_inspection', '切换商检标记')) + '</button>' +
           '</div>';
       }

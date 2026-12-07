@@ -22,6 +22,10 @@ assert.match(asset, /ci\.cost\.currency_note/);
 assert.match(asset, /hasPermission\('ci_edit'\)/);
 assert.match(asset, /hasPermission\('payment_create'\)/);
 assert.match(asset, /saveCiCostInputs/);
+assert.match(asset, /onclick="toggleCiCostFlag\(' \+ jsArg\(id\) \+ ',/,
+  'flag handlers must pass the JSON-quoted CI ID without wrapping it in a second quote pair');
+assert.match(asset, /global\.t\(key, fallback, arguments\.length > 2 \? arguments\[2\] : undefined\)/,
+  'translation helper must forward interpolation arguments for the CI number in the modal title');
 const rateInputsStart = asset.indexOf('var skuRows');
 const rateInputsEnd = asset.indexOf('ci.cost.summary', rateInputsStart);
 assert.ok(rateInputsStart >= 0 && rateInputsEnd > rateInputsStart, 'duty-rate input section must exist');
