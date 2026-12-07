@@ -56,21 +56,48 @@ assert.match(shopPlus.source, /get_all_cpc_ads_daily_performance/, '要写明用
 assert.match(shopPlus.caveat, /不按广告格式拆分/, '口径必须写清楚 —— 平台不按格式拆');
 assert.match(shopPlus.caveat, /PRODUCT_AD/, '要说清平台的类型只有哪两种');
 
-// ---- 品牌与直播：广告数据没有端点，表现数据在另一个应用里 ----
-for (const key of ['brand', 'live']) {
-  const row = AD_CHANNELS.find(item => item.key === key);
-  assert.equal(row.availability, 'needs_authorization', `${key} 的状态应是「需要另一个应用」`);
-  assert.ok(row.owner, `${key} 必须写明数据在哪个应用里`);
-  assert.match(row.detail, /没有端点/, `${key} 要说清广告数据本身是没有端点的`);
-}
+// ---- 直播广告：投放数据没有端点，表现数据在 Livestream 应用里 ----
+const live = AD_CHANNELS.find(item => item.key === 'live');
+assert.equal(live.availability, 'needs_authorization', '直播广告的状态应是「需要另一个应用」');
+assert.ok(live.owner, '直播广告必须写明数据在哪个应用里');
+assert.match(live.detail, /没有端点/, '直播广告要说清投放数据本身是没有端点的');
+
+// ---- ★ Brand Ads：不是「授权 Brand Portal 就能拿到」 ----
+// 2026-12-07 实测纠正：ADS 真令牌穷举 21 条品牌广告候选路径，
+// 全部 error_not_found（路径不存在，不是没勾权限）；
+// 官方 Ads 类权限清单（2026-05-27）24 个端点也全是商品级与店铺级。
+// 所以 Brand Ads 的**投放数据**平台没开放给任何应用 ——
+// 授权 Brand Portal 只能拿到品牌主体的销售、访客、联盟、直播、视频表现，
+// 拿不到花费、曝光与点击。
+// ★ 之前写 needs_authorization 会让人以为授权后就能取到投放数据，那是假承诺。
+const brand = AD_CHANNELS.find(row => row.key === 'brand');
+assert.equal(brand.availability, 'no_endpoint', '品牌广告的投放数据是「平台无此接口」，不是「需先授权」');
+assert.equal(brand.owner, 'BRAND_PORTAL', '但要写明品牌级表现落在哪个应用里');
+assert.match(brand.detail, /21 条候选路径/, '要写明实测过多少条路径');
+assert.match(brand.detail, /error_not_found/, '要写明平台怎么回的 —— 路径不存在，不是没权限');
+assert.match(brand.caveat, /页签/, '要说清「后台页签」这件事');
+assert.match(brand.caveat, /Mall/, '要说清 Search Brand Ads 只对白名单 Mall 卖家开放');
+assert.ok(brand.ownerNote, '要写明授权 Brand Portal 后能得到什么、不能得到什么');
+assert.match(brand.ownerNote, /拿不到/, 'ownerNote 必须说清投放数据仍然拿不到');
 
 // ---- 徽章按「那个应用授权了没有」说话 ----
-const brand = AD_CHANNELS.find(row => row.key === 'brand');
-assert.equal(describeAdChannel(brand, new Set()).badge, '需先授权 Shopee Brand Portal');
-assert.equal(describeAdChannel(brand, new Set(['BRAND_PORTAL'])).badge, '已授权 · 可接入');
 assert.equal(describeAdChannel(shopPlus, new Set(['ADS'])).badge, '接口可用');
 assert.equal(describeAdChannel(productCard, new Set(['ADS'])).badge, '接口可用');
 assert.equal(describeAdChannel(productCard, new Set()).tone, 'good', '商品广告一直可用');
+
+// ★ Brand Ads 的徽章：不能出现「已授权 · 可接入」——
+//   那样会让人以为授权之后投放数据也在里面。
+assert.equal(describeAdChannel(brand, new Set()).badge, '平台无此接口');
+assert.equal(
+  describeAdChannel(brand, new Set(['BRAND_PORTAL'])).badge,
+  '投放数据无接口 · 品牌表现可接入',
+  '授权后也不能说成「已授权 · 可接入」',
+);
+assert.doesNotMatch(
+  describeAdChannel(brand, new Set(['BRAND_PORTAL'])).nextStep,
+  /这一类可以接入它的数据了/,
+  '不能暗示授权后这一类（投放数据）就能取到数',
+);
 
 // ---- 「平台上压根没有这个端点」这种状态也要有说法 ----
 const noEndpoint = {
@@ -94,11 +121,11 @@ assert.doesNotMatch(
   /尚未授权/,
   'and the page must not write it into its own copy either',
 );
-assert.match(describeAdChannel(brand, new Set()).nextStep, /Brand Portal/, '没授权时要说清授权哪一个');
+assert.match(describeAdChannel(brand, new Set()).nextStep, /导出/, '没有端点时说清下一步是导出');
 assert.match(
   describeAdChannel(brand, new Set(['BRAND_PORTAL'])).nextStep,
-  /已经授权/,
-  '授权了以后那一句要跟着变',
+  /拿不到/,
+  '授权之后也要说清投放数据仍然拿不到',
 );
 assert.match(describeAdChannel(shopPlus, new Set()).nextStep, /同步/, '店铺级广告已在同步，下一步那句要说这个');
 
@@ -175,3 +202,38 @@ assert.match(
 );
 
 console.log('Ad channel interface status tests: ok');
+
+// ---- ★ 后台页签 ≠ 平台接口（2026-12-07 用户提问触发的纠正）----
+// 用户问：卖家中心 ADS 页面明明有 Product Ads / Shop Ads / Brand Ads / Live Ads，
+// 为啥 Ads 应用拿不到 Brand Ads、必须要 Brand Portal？
+// ★ 答案要落到代码里：
+//   1) 后台页签是**卖家中心的投放界面分类**，不是开放平台的应用权限；
+//   2) 而 Search Brand Ads 只对白名单 Mall 卖家开放 ——
+//      普通卖家看得见页签，但不具备投放资格，指标恒为 0；
+//   3) 所以 Brand Ads 的投放数据平台没有开放给任何应用。
+assert.match(
+  statusSrc,
+  /投放界面|页签/,
+  '状态模块必须交代「后台页签」与「平台接口」的区别',
+);
+assert.match(
+  statusSrc,
+  /白名单 Mall/,
+  '必须写明 Search Brand Ads 只对白名单 Mall 卖家开放',
+);
+assert.match(
+  channelUi,
+  /投放界面/,
+  '页面也要说清后台页签是投放界面 —— 用户问的就是这个',
+);
+assert.match(
+  channelUi,
+  /白名单 Mall/,
+  '页面也要说清白名单限制',
+);
+// ★ 页面不能承诺「授权 Brand Portal 后可接品牌级表现」等于拿到投放数据。
+assert.doesNotMatch(
+  channelUi,
+  /授权 Brand Portal 后可接品牌级表现/,
+  '不能说成「授权后就能接」—— 那会被读成投放数据也在里面',
+);

@@ -77,12 +77,19 @@
     };
     if (channel === 'brand') return {
       title: 'Brand Ads',
-      description: '品牌广告分析入口。品牌广告的投放数据平台没有端点；品牌级表现（销售、联盟、直播、视频）在 Brand Portal 应用里。',
+      // ★ 这一段要回答一个具体的疑问：
+      //   「卖家中心后台明明有 Brand Ads 页签，为啥 Ads 应用拿不到？」
+      // ★ 答案是：后台页签是**投放界面**，不是开放平台接口 ——
+      //   而且 Search Brand Ads 只对白名单 Mall 卖家开放，
+      //   普通卖家能看见页签但没有投放，指标恒为 0。
+      description: '品牌广告分析入口。卖家中心后台有 Brand Ads 页签，但那是投放界面、不是开放平台接口：'
+        + '平台没有开放品牌广告的投放数据（花费、曝光、点击）给任何应用 —— 2026-12-07 用 ADS 真令牌实测 21 条候选路径全部返回「路径不存在」。'
+        + '另外 Search Brand Ads 仅对白名单 Mall 卖家开放，普通卖家看得见页签但没有投放。',
       cards: [
-        ['花费', '—', '投放数据没有端点，只能卖家中心导出'],
+        ['花费', '—', '投放数据平台无此接口，只能卖家中心导出'],
         ['展示次数 / 点击数', '—', '不从 Product Card 推算'],
-        ['销售金额 / 转化', '—', '授权 Brand Portal 后可接品牌级表现'],
-        ['广告支出回报率', '—', '投放数据没有端点'],
+        ['销售金额 / 转化', '—', '品牌级表现在 Brand Portal（与广告投放数据不同）'],
+        ['广告支出回报率', '—', '投放数据平台无此接口'],
       ],
     };
     return {
@@ -250,7 +257,7 @@
            <div class="ad-channel-split-row is-unattributed">
              <span class="ad-channel-split-label">归不了因的店内广告</span>
              <span class="ad-channel-split-value">${money(attribution.unattributed.expense)}</span>
-             <span class="ad-channel-split-sub">曝光 ${int(attribution.unattributed.impressions)} · 平台没有格式维度</span>
+             <span class="ad-channel-split-sub">曝光 ${int(attribution.unattributed.impressions)} · 平台没有格式维度，拆不出是店铺广告、品牌广告还是直播广告</span>
            </div>
          </div>`
       : '';

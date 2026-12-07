@@ -64,13 +64,38 @@ const AD_CHANNELS = Object.freeze([
   {
     key: 'brand',
     label: 'Brand Ads',
-    availability: 'needs_authorization',
+    // ★ 2026-12-07 改判：从 needs_authorization 改成 no_endpoint。
+    //   之前写「需先授权 Brand Portal」，那会让人以为
+    //   授权之后就能拿到品牌广告的花费与曝光 —— **拿不到**。
+    //
+    //   实测（生产 ADS 真令牌，Redragon Indonesia OS）：
+    //     · 21 条品牌广告候选路径全部 error_not_found ——
+    //       路径压根不存在，不是「没勾权限」，所以勾权限也没用；
+    //     · 官方《API permission list for Ads Service App Type》
+    //       （2026-05-27）列的 24 个 Ads 端点全是商品级与店铺级，
+    //       没有任何品牌级广告端点；
+    //     · principal 命名空间下 5 条品牌广告候选路径同样全部不存在。
+    //   品牌级表现（销售、访客、联盟、直播、视频）在 Brand Portal 应用里，
+    //   但那是**品牌主体的经营表现**，不是广告投放数据。
+    availability: 'no_endpoint',
     owner: 'BRAND_PORTAL',
-    source: '/api/v2/principal/get_shop_sales_performance_detail（品牌级销售表现）',
-    confirmedAt: '2026-12-05',
-    detail: '品牌广告的投放数据（花费、曝光、点击）没有端点；'
-      + '品牌级表现（销售、联盟、直播、视频）在 Brand Portal 应用里。',
-    caveat: '注意：品牌广告本身只对白名单 Mall 卖家开放；即使授权，也拿不到投放数据，只有品牌表现。',
+    source: '品牌广告投放数据：无端点；品牌主体级表现：/api/v2/principal/get_shop_sales_performance_detail',
+    confirmedAt: '2026-12-07',
+    detail: '品牌广告的投放数据（花费、曝光、点击、ROAS）平台没有开放给任何应用 —— '
+      + '2026-12-07 用 ADS 真令牌逐条实测 21 条候选路径，全部 error_not_found（路径不存在，不是没勾权限）；'
+      + '官方 Ads 类权限清单（2026-05-27）的 24 个端点也全是商品级与店铺级，没有品牌级。'
+      + '品牌级表现（销售、访客、联盟、直播、视频）在 Brand Portal 应用里。',
+    // ★ 后台页签 ≠ 平台接口 —— 这一条最容易被误读：
+    //   卖家中心 Shopee Ads 下面有 Product Ads / Shop Ads / Brand Ads / Live Ads
+    //   四个页签，那是**卖家中心的投放界面分类**，不是开放平台的应用权限。
+    //   而 Search Brand Ads 只对**白名单 Mall 卖家**开放：
+    //   普通卖家在后台看得见这个页签，但不具备投放资格，指标恒为 0。
+    caveat: '卖家中心后台的 Brand Ads 页签是投放界面，不是开放平台接口 —— '
+      + 'Search Brand Ads 仅对白名单 Mall 卖家开放，普通卖家能看见页签但没有投放，指标恒为 0。',
+    // ★ 授权 Brand Portal 之后**能得到什么、不能得到什么**要说清，
+    //   否则「已授权 · 可接入」这个说法会让人以为投放数据也在里面。
+    ownerNote: '授权 Brand Portal 后能拿到的是品牌主体的销售、访客、联盟、直播与视频表现，'
+      + '仍然拿不到品牌广告的花费、曝光与点击 —— 那部分只能从卖家中心导出。',
   },
   {
     key: 'live',
@@ -116,16 +141,27 @@ function describeAdChannel(channel, authorizedApps = new Set()) {
     owner: channel.owner,
     ownerLabel: channel.owner ? (AD_CHANNEL_OWNER_LABELS[channel.owner] || channel.owner) : null,
     ownerAuthorized: channel.owner ? authorizedApps.has(channel.owner) : false,
+    ownerNote: channel.ownerNote || null,
   };
   if (channel.availability === 'available') {
     return { ...base, badge: '接口可用', tone: 'good', nextStep: '这一类已经在同步，数据随时可以看。' };
   }
   if (channel.availability === 'no_endpoint') {
+    // ★ 「平台压根没有这个端点」与「这个应用没勾权限」是两回事：
+    //   前者去后台勾权限也没用，只能导出。
+    // ★ 而如果这一类还有**另一个应用能提供的那部分**（比如品牌级表现），
+    //   要把边界说清楚 ——
+    //   「已授权 · 可接入」会让人以为投放数据也在里面，那就成了假承诺。
+    const ownerPart = base.ownerNote
+      ? ` ${base.ownerNote}`
+      : (base.ownerAuthorized
+        ? ` ${base.ownerLabel || channel.owner} 已经授权，但这一类的投放数据仍不在其中。`
+        : '');
     return {
       ...base,
-      badge: '平台无此接口',
-      tone: 'bad',
-      nextStep: '这一类只能从卖家中心导出后导入 —— 平台没有可调的端点。',
+      badge: base.ownerAuthorized ? '投放数据无接口 · 品牌表现可接入' : '平台无此接口',
+      tone: base.ownerAuthorized ? 'warn' : 'bad',
+      nextStep: '这一类的投放数据只能从卖家中心导出后导入 —— 平台没有可调的端点。' + ownerPart,
     };
   }
   // ★ 需要另一个应用，而那个应用现在授权了没有 ——
