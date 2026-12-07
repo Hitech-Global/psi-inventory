@@ -134,7 +134,10 @@ test('访客/直播缺数写明「需授权 Brand Portal」，不留裸「—」
   assert.equal(cells.length, 4);
   for (const cell of cells) {
     assert.match(cell, /funnel-gap-needs_brand_portal/);
-    assert.match(cell, /需授权/);
+    // ★ 标签要写**哪个应用** ——
+    //   只写「需授权」会让人以为刚授权过的那个应用没生效。
+    assert.match(cell, /需 Brand Portal/);
+    assert.match(cell, /直播应用.*也不够/, '要说明「直播应用授权了也不够」');
     assert.match(cell, /title="[^"]*Brand Portal/);
     assert.doesNotMatch(cell, />—<\/td>/);
   }
@@ -253,7 +256,7 @@ test('端到端：真实 rows + 真实 dayFlags 渲染出 11/29 的「未同步�
   // 访客列走真实 key「visitor」，不是手造数据里的别名
   const visitor = cellsFor(html, 'visitor');
   assert.match(visitor[0], /funnel-gap-needs_brand_portal/);
-  assert.match(visitor[0], /需授权/);
+  assert.match(visitor[0], /需 Brand Portal/);
   const live = cellsFor(html, 'liveViewers');
   assert.match(live[0], /funnel-gap-needs_brand_portal/);
   // 广告列没有 flagKey，保持普通「—」

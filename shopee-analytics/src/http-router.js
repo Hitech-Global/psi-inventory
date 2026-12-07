@@ -3254,6 +3254,10 @@ function createShopeeAnalyticsRouter({
         today: localIsoDate(new Date(), timezone),
         firstHealthDate,
         affiliateLatestDate,
+        // ★ 直播组缺数时要说清是「没接 Brand Portal」还是「当天没开播」——
+        //   全都授权了才算接通（多店时只接了一部分，那还是缺数据）。
+        brandPortalAuthorized: targets.length > 0
+          && targets.every(row => row.brandPortalAuthorized === true),
       });
 
       // ★ 店铺访客与流量那一组，是同步来的还是导进来的 ——

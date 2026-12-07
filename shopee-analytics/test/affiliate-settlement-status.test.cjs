@@ -83,3 +83,25 @@ test('联盟营销那八个指标都挂到 affiliate 缺口标记上', () => {
     assert.equal(METRIC_FLAG_KEYS[key], 'affiliate', `${key} 没有挂上缺口标记`);
   }
 });
+
+// ★ 直播组：没接 Brand Portal vs 当天没开播 ——
+//   用户反馈「Redragon Indonesia OS 的 livestream 应用已经授权了，
+//   为啥提示还需要授权」—— 标签必须写清要授权的是**哪个应用**。
+test('直播组缺数：没接 Brand Portal 说「需 Brand Portal」，接了但没数说「当天无直播」', () => {
+  const { buildDayStatus, DAY_STATUS, STATUS_TEXT } = require('../src/data-gap-status');
+  const days = [{ eventDate: '2026-12-06', livePresent: false }];
+
+  const notConnected = buildDayStatus({
+    days, today: '2026-12-07', firstHealthDate: null, brandPortalAuthorized: false,
+  });
+  assert.equal(notConnected.byDate['2026-12-06'].livestream, DAY_STATUS.NEEDS_BRAND_PORTAL);
+  assert.equal(STATUS_TEXT[DAY_STATUS.NEEDS_BRAND_PORTAL].label, '需 Brand Portal');
+  assert.match(STATUS_TEXT[DAY_STATUS.NEEDS_BRAND_PORTAL].hint, /直播应用.*也不够/,
+    '提示必须说明「直播应用授权了也不够」');
+
+  const connected = buildDayStatus({
+    days, today: '2026-12-07', firstHealthDate: null, brandPortalAuthorized: true,
+  });
+  assert.equal(connected.byDate['2026-12-06'].livestream, DAY_STATUS.NO_LIVESTREAM);
+  assert.equal(STATUS_TEXT[DAY_STATUS.NO_LIVESTREAM].label, '当天无直播');
+});

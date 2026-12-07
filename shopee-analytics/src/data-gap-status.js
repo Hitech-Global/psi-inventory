@@ -19,6 +19,9 @@ const DAY_STATUS = Object.freeze({
   UNRECOVERABLE: 'unrecoverable',
   NEEDS_BRAND_PORTAL: 'needs_brand_portal',
   NOT_SYNCED: 'not_synced',
+  // ★ Brand Portal 已经授权，但这一天没有直播场次 ——
+  //   不是没接通，是那天没开播（或平台还没结算）。
+  NO_LIVESTREAM: 'no_livestream',
   // ★ 平台还没把这一天算出来 ——
   //   AMS（联盟营销）的数比日历晚约两天才落库，
   //   晚于平台结算日的那几格不是漏抓。
@@ -36,8 +39,17 @@ const STATUS_TEXT = Object.freeze({
     hint: '端点只返回当期/上期读数，不带日期参数；这一天的真实读数已无法回溯补齐。',
   },
   [DAY_STATUS.NEEDS_BRAND_PORTAL]: {
-    label: '需授权',
-    hint: '这一组每日数据由 Shopee Brand Portal（品牌主体）提供，需在「平台接入」完成授权；未授权时只能靠卖家中心导出，且不会自动更新。',
+    // ★ 标签要写**哪个应用** ——
+    //   只写「需授权」会让人以为刚才授权过的那个应用还是没生效。
+    label: '需 Brand Portal',
+    hint: '这一组每日数据由 Shopee Brand Portal（品牌主体）提供，需在「平台接入」完成 Brand Portal 授权；'
+      + '未授权时只能靠卖家中心导出，且不会自动更新。'
+      + '「直播应用」授权了也不够：平台上没有「列出这家店播过哪几场」的端点，'
+      + '店铺直播总览（几场·几小时·多少人看·多少单）只能走 Brand Portal。',
+  },
+  [DAY_STATUS.NO_LIVESTREAM]: {
+    label: '当天无直播',
+    hint: 'Brand Portal 已授权，但这一天没有直播场次的数据 —— 当天没开播，或平台还没结算这一天。',
   },
   [DAY_STATUS.NOT_SYNCED]: {
     label: '未同步',
@@ -129,7 +141,9 @@ function classifyDay({ date, present, firstDate = null, today }) {
  * days 是查询层给出的完整日期序列（含没有数据的日子），
  * 每个 day 带 healthPresent / visitorPresent / livePresent。
  */
-function buildDayStatus({ days = [], today, firstHealthDate = null, affiliateLatestDate = null } = {}) {
+function buildDayStatus({
+  days = [], today, firstHealthDate = null, affiliateLatestDate = null, brandPortalAuthorized = null,
+} = {}) {
   const byDate = {};
   const unrecoverableDates = [];
   const pendingDates = [];
@@ -144,7 +158,11 @@ function buildDayStatus({ days = [], today, firstHealthDate = null, affiliateLat
     // 访客与直播这两组只有一个自动来源：Brand Portal。没授权时
     // 单元格光秃秃一个「—」，读者得翻到表格下面才看得到原因。
     const visitor = day.visitorPresent ? DAY_STATUS.OK : DAY_STATUS.NEEDS_BRAND_PORTAL;
-    const livestream = day.livePresent ? DAY_STATUS.OK : DAY_STATUS.NEEDS_BRAND_PORTAL;
+    // ★ 直播组：没接 Brand Portal → 要授权；
+    //   授权了却没数 → 那天没开播（或平台还没结算）。
+    const livestream = day.livePresent
+      ? DAY_STATUS.OK
+      : (brandPortalAuthorized === true ? DAY_STATUS.NO_LIVESTREAM : DAY_STATUS.NEEDS_BRAND_PORTAL);
     const affiliate = classifyAffiliateDay({
       date, present: Boolean(day.affiliatePresent),
       latestDate: affiliateLatestDate, today,
