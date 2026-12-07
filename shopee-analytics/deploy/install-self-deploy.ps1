@@ -32,7 +32,8 @@
 param(
     [switch]$NoSsh,
     [switch]$NoTask,
-    [int]$TaskIntervalMinutes = 5
+    [int]$TaskIntervalMinutes = 5,
+    [string]$Branch = 'fix/shopee-brand-portal-modern-oauth-20261027'
 )
 
 $ErrorActionPreference = 'Continue'
@@ -51,11 +52,49 @@ function Ok([string]$Message) { Write-Output "  ✓ $Message" -ForegroundColor G
 function Warn([string]$Message) { Write-Output "  ! $Message" -ForegroundColor Yellow }
 function Fail([string]$Message) { Write-Output "  ✗ $Message" -ForegroundColor Red }
 
-# ---- 0. 前置检查 ----
+# ---- 0. 前置检查 + 自举 ----
 Step '0. 前置检查'
+
+# ★ 自举：脚本本身可能还没到这台机器上 ——
+#   而它要干的正是「让这台机器自己拉代码」，
+#   所以第一件事得是**把自己拉下来**。
+#   仓库是公开的 → git fetch 匿名可用 → 不需要任何凭据。
+# ★ 这一步让整个流程缩成**一条命令**：
+#   之前要先手动 fetch + reset --hard 才能跑这个脚本，
+#   而那一步恰恰是「机器上还没有脚本」时做不到的。
 if (-not (Test-Path $hookScript)) {
-    Fail "找不到自部署脚本 $hookScript"
-    Fail '请先把这个 commit 推到 GitHub，然后在生产机上执行 git fetch + reset --hard'
+    Write-Output '  脚本还不在本机 —— 先把自己拉下来（仓库公开，匿名即可）'
+    Push-Location $repoRoot
+    try {
+        $pullOutput = cmd /c "git fetch origin --prune 2>&1"
+        $pullCode = $LASTEXITCODE
+    } finally {
+        Pop-Location
+    }
+    if ($pullCode -ne 0) {
+        Fail "git fetch 失败（退出码 $pullCode）"
+        Write-Output ($pullOutput | Out-String)
+        Fail '检查这台机器的网络，或手动执行：git fetch origin && git reset --hard origin/<分支>'
+        exit 1
+    }
+    Write-Output '  正在切到远端最新版本…'
+    Push-Location $repoRoot
+    try {
+        cmd /c "git reset --hard origin/$Branch" 2>&1 | Out-Null
+        $resetCode = $LASTEXITCODE
+    } finally {
+        Pop-Location
+    }
+    if ($resetCode -ne 0) {
+        Fail "git reset --hard origin/$Branch 失败（退出码 $resetCode）"
+        exit 1
+    }
+    Ok "已拉取到 origin/$Branch"
+}
+
+if (-not (Test-Path $hookScript)) {
+    Fail "拉取之后仍然找不到自部署脚本 $hookScript"
+    Fail '确认远端分支上确实有 shopee-analytics/deploy/deploy-on-push.ps1'
     exit 1
 }
 Ok "自部署脚本就位：$hookScript"
