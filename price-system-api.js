@@ -3000,7 +3000,7 @@ function registerPriceSystemRoutes(app, deps) {
     const skuMap = new Map();
     for (let i = 0; i < skuCodes.length; i += 400) {
       const part = skuCodes.slice(i, i + 400);
-      query('SELECT sku_code, brand, category FROM skus WHERE brand = ? AND COALESCE(status, \'normal\') NOT IN (\'stopped\', \'discontinued\') AND sku_code IN (' + part.map(() => '?').join(',') + ')', [scheme.brand].concat(part))
+      query('SELECT sku_code, brand, category FROM skus WHERE brand = ? AND sku_code IN (' + part.map(() => '?').join(',') + ')', [scheme.brand].concat(part))
         .rows.forEach(s => skuMap.set(s.sku_code, s));
     }
     const categoryBySku = primaryCategoryMapForSkus(Array.from(skuMap.values()), scheme.brand);
