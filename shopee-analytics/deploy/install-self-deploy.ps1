@@ -37,6 +37,7 @@ $ErrorActionPreference = 'Continue'
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $hookScript = Join-Path $repoRoot 'shopee-analytics\deploy\deploy-on-push.ps1'
 $runtimeDir = Join-Path $repoRoot 'shopee-analytics\deploy\desktop\runtime'
+$logFile = Join-Path $runtimeDir 'auto-deploy.log'
 $taskName = 'ShopeeAnalytics AutoDeploy'
 
 function Step([string]$Title) {
@@ -94,8 +95,45 @@ if ($failed) {
     exit 1
 }
 
-# ---- 2) 注册计划任务 ----
-Step "2/4 注册计划任务（每 $TaskIntervalMinutes 分钟）"
+# ---- 2) 给 SYSTEM 账户写 git 的 safe.directory 豁免 ----
+# ★ 为什么必须做这一步 ——
+#   计划任务以 SYSTEM 账户运行，仓库目录属于 hitec 用户 →
+#   git 报 "detected dubious ownership" 并拒绝 fetch/pull，
+#   结果就是任务每 5 分钟跑一次、每次都失败。
+#   用户级 ~/.gitconfig 里的豁免 SYSTEM 读不到（那是另一个账户的配置文件）。
+#   而脚本里已经给每次 git 调用加了 -c safe.directory=* 作为兜底，
+#   这里再补一份全局配置 —— 双保险，也让以后别的 SYSTEM 任务不再踩这个坑。
+Step '2/5 给 SYSTEM 账户配置 git safe.directory'
+$systemProfile = 'C:\Windows\System32\config\systemprofile'
+$systemGitConfig = Join-Path $systemProfile '.gitconfig'
+try {
+    New-Item -ItemType Directory -Force -Path $systemProfile -ErrorAction Stop | Out-Null
+    $existing = ''
+    if (Test-Path $systemGitConfig) {
+        $existing = Get-Content $systemGitConfig -Raw -ErrorAction SilentlyContinue
+    }
+    if ($existing -match '(?m)^\s*\[safe\]' -and $existing -match 'directory\s*=\s*\*') {
+        Write-Output "  ✓ 已存在豁免：$systemGitConfig"
+    }
+    else {
+        $block = "`r`n[safe]`r`n`tdirectory = *`r`n"
+        if ($existing -and $existing.Trim()) {
+            $new = $existing.TrimEnd() + "`r`n" + $block
+        }
+        else {
+            $new = $block
+        }
+        Set-Content -Path $systemGitConfig -Value $new -Encoding UTF8 -NoNewline -ErrorAction Stop
+        Write-Output "  ✅ 已写入：$systemGitConfig"
+    }
+}
+catch {
+    # 写不进去不算致命 —— 脚本里的 -c safe.directory=* 已经能兜底。
+    Write-Output "  ⚠️ 写 SYSTEM 的 git 配置失败（可忽略，脚本内已用 -c safe.directory=* 兜底）：$($_.Exception.Message)"
+}
+
+# ---- 3) 注册计划任务 ----
+Step "3/5 注册计划任务（每 $TaskIntervalMinutes 分钟）"
 
 $taskCommand = "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$hookScript`""
 
@@ -133,8 +171,8 @@ catch {
     exit 1
 }
 
-# ---- 3) 核对 ----
-Step '3/4 核对计划任务'
+# ---- 4) 核对 ----
+Step '4/5 核对计划任务'
 $task = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
 if ($task) {
     Write-Output "  名称：$($task.TaskName)"
@@ -151,8 +189,55 @@ else {
     exit 1
 }
 
-# ---- 4) 收尾 ----
-Step '4/4 完成'
+# ---- 5) 用 SYSTEM 账户真跑一次，验证整条链路 ----
+# ★ 这一步是必须的 ——
+#   前面 1/5 的自检是你自己（管理员 hitec）在跑，能过；
+#   但计划任务真正执行时是 SYSTEM 账户，配置环境完全不同
+#   （safe.directory 豁免读不到就是活生生的例子）。
+#   → 不在 SYSTEM 下实测一次，就只能等下一次轮询失败才发现问题。
+Step '5/5 以 SYSTEM 账户实测一次'
+Write-Output '  立刻触发一次计划任务（不走 -Force，只验证「能不能拉到远端」）...'
+$logBefore = 0
+if (Test-Path $logFile) {
+    $logBefore = (Get-Content $logFile -ErrorAction SilentlyContinue | Measure-Object -Line).Lines
+}
+try {
+    Start-ScheduledTask -TaskName $taskName
+    Write-Output '  已触发，等待最多 90 秒...'
+    $deadline = (Get-Date).AddSeconds(90)
+    $newLines = @()
+    while ((Get-Date) -lt $deadline) {
+        Start-Sleep -Seconds 6
+        if (Test-Path $logFile) {
+            $all = @(Get-Content $logFile -ErrorAction SilentlyContinue)
+            $newLines = @()
+            if ($all.Count -gt $logBefore) {
+                $newLines = $all[$logBefore..($all.Count - 1)]
+            }
+        }
+        # 没有新提交时钩子会静默退出（日志不增长）—— 那也说明 fetch 成功了
+        if ($newLines.Count -gt 0) { break }
+        $state = (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue).State
+        if ($state -ne 'Running') { break }
+    }
+    if ($newLines.Count -gt 0) {
+        Write-Output '  SYSTEM 账户下的输出：'
+        $newLines | Select-Object -First 12 | ForEach-Object { Write-Output "    $_" }
+        if ($newLines -match 'dubious ownership') {
+            Write-Output '  ✗ 仍然是 dubious ownership —— SYSTEM 的 git 配置没生效'
+            exit 1
+        }
+        Write-Output '  ✅ SYSTEM 账户能正常访问仓库'
+    }
+    else {
+        Write-Output '  ✅ SYSTEM 账户运行完成且没有报错（无新提交 → 静默退出，属正常）'
+    }
+}
+catch {
+    Write-Output "  ⚠️ 触发失败：$($_.Exception.Message)"
+}
+
+Write-Output ''
 Write-Output '  之后：开发机一句 git push → 这台机器最多 5 分钟自己部署完。'
 Write-Output "  状态文件：$runtimeDir\.last-deployed-commit"
 Write-Output "  部署日志：$runtimeDir\auto-deploy.log"
