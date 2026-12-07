@@ -16,6 +16,7 @@ const {
   assertPilotTypedCampaignAllowed,
   assertPilotIdentityShopAllowed,
 } = require('./deployment-mode');
+const { detectHealthGaps } = require('./data-gap-status');
 
 function normalizeShopProfile(shop) {
   const shopId = Number(shop.shopId ?? shop.shop_id);
@@ -86,6 +87,7 @@ async function runShopSyncCycle({
     today,
     ok: true,
     steps: [],
+    warnings: [],
   };
 
   // ★ 每个应用有没有给这家店留令牌，各问各的 ——
@@ -309,6 +311,35 @@ async function runShopSyncCycle({
         // 店铺评分与履约质量：端点给的是"本期/上期"两个值，
         // 所以每天记一行快照，天数多了就是趋势。
         await run('shop-health', () => service.syncShopHealth({ eventDate: today }), { required: true });
+
+        // ★ 端点只回答「现在是多少」，不回答「那天是多少」：漏抓一天永久丢一天。
+        //   同步完立刻回头看昨天有没有那一行，当天报出来，
+        //   别等读者在漏斗表里发现一个洞才发现。
+        if (runtime.shopHealthRepository
+            && typeof runtime.shopHealthRepository.listDailyPresence === 'function') {
+          try {
+            const snapshot = await runtime.shopHealthRepository.listDailyPresence({
+              shopId, startDate: addDays(today, -7), endDate: today,
+            });
+            const gap = detectHealthGaps({
+              today,
+              firstDataDate: snapshot.firstDataDate,
+              presentDates: snapshot.presentDates,
+              lookbackDays: 7,
+            });
+            if (gap.missingDates.length) {
+              const message = `[ALERT][SHOP_HEALTH_GAP] shop=${shopId} `
+                + `dates=${gap.missingDates.join(',')} `
+                + '店铺健康日读数缺失；该端点只返回当期/上期读数，'
+                + '漏抓一天即永久丢失、无法回溯。请检查每日同步是否漏跑、ERP 授权是否有效。';
+              console.error(message);
+              summary.warnings.push({ code: 'SHOP_HEALTH_DAY_GAP', message });
+            }
+          } catch (error) {
+            // 检测本身失败不该把一次正常的同步判成失败。
+            console.warn(`[WARN][SHOP_HEALTH_GAP_CHECK] shop=${shopId} ${(error && error.message) || error}`);
+          }
+        }
       }
       // 店铺自然流量：访客、浏览、点击、加购、订单与转化率。
       // 昨天到今天 —— 平台的流量数据比订单晚一天落库。

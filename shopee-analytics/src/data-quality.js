@@ -1,5 +1,8 @@
 'use strict';
 
+const { localIsoDate } = require('./sync-cycle-utils');
+const { detectHealthGaps } = require('./data-gap-status');
+
 function numberOrNull(value) {
   if (value === null || value === undefined || value === '') return null;
   const n = Number(value);
@@ -122,6 +125,42 @@ function buildSystemWarnings(status, now = new Date()) {
         severity: 'error',
         source: token.appRole,
         message: `${token.appRole} 最近一次 Token 刷新失败：${token.refreshError}`,
+      });
+    }
+  }
+
+  // ★ 店铺健康的端点只给「当期 / 上期」两个滚动读数，漏抓一天就永久丢一天。
+  //   不能等读者自己在漏斗表里发现一个洞 —— 昨天没读数，今天就报出来。
+  //   按店铺自己的时区算「昨天」，跨时区的店才不会误报。
+  const coverage = status.healthCoverageRaw || null;
+  if (coverage && Array.isArray(coverage.presentDates)) {
+    let today;
+    try {
+      today = localIsoDate(now, coverage.timezone || 'UTC');
+    } catch {
+      today = localIsoDate(now, 'UTC');
+    }
+    const firstDataDate = coverage.presentDates.length
+      ? coverage.presentDates.reduce((min, date) => (date < min ? date : min))
+      : null;
+    const gap = detectHealthGaps({
+      today,
+      firstDataDate,
+      presentDates: coverage.presentDates,
+      lookbackDays: 7,
+    });
+    if (gap.missingDates.length) {
+      const shown = gap.missingDates.slice(0, 5).join('、');
+      const more = gap.missingDates.length > 5 ? ` 等 ${gap.missingDates.length} 天` : '';
+      warnings.push({
+        code: 'SHOP_HEALTH_DAY_GAP',
+        severity: gap.yesterdayMissing ? 'error' : 'warning',
+        source: 'SHOP_HEALTH',
+        message: `店铺健康在 ${shown}${more} 没有日读数；该端点只返回当期/上期读数，`
+          + '漏抓一天即永久丢失、无法回溯。'
+          + (gap.yesterdayMissing
+            ? '昨天缺抓，请立即检查每日同步是否漏跑，并确认该店 ERP 授权有效。'
+            : '请检查每日同步。'),
       });
     }
   }

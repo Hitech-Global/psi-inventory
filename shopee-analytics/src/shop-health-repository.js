@@ -391,6 +391,32 @@ class ShopeeShopHealthRepository {
       syncedAt: row.synced_at,
     }));
   }
+
+  /**
+   * 哪些天真的有一行，以及这家店第一次有读数是什么时候。
+   *
+   * ★ 两个范围不一样，是有意的：
+   *   firstDataDate 取**全表**最早 —— 用来区分「还没接入」和「漏抓」；
+   *   presentDates 只取检查窗口 —— 每日告警只关心最近这几天。
+   *   只拿窗口里的第一天当起点会漏掉「这家店早接过、但最近全漏」的情况。
+   */
+  async listDailyPresence({ shopId, startDate = null, endDate = null } = {}) {
+    const result = await this.pool.query(
+      `SELECT MIN(event_date)::text AS first_data_date,
+              COALESCE(array_agg(event_date::text) FILTER (
+                WHERE ($2::date IS NULL OR event_date >= $2::date)
+                  AND ($3::date IS NULL OR event_date <= $3::date)
+              ), ARRAY[]::text[]) AS present_dates
+       FROM shopee_shop_health_daily
+       WHERE shop_id = $1`,
+      [shopId, startDate || null, endDate || null],
+    );
+    const row = result.rows[0] || {};
+    return {
+      firstDataDate: row.first_data_date ? String(row.first_data_date).slice(0, 10) : null,
+      presentDates: (row.present_dates || []).map(value => String(value).slice(0, 10)),
+    };
+  }
 }
 
 module.exports = { ShopeeShopHealthRepository };

@@ -747,7 +747,9 @@ class ShopeeQueryRepository {
                      FILTER (WHERE data_source <> 'UNKNOWN'))[1],
                   'UNKNOWN') AS bi_data_source,
                 count(DISTINCT data_source)
-                  FILTER (WHERE data_source <> 'UNKNOWN')::int AS bi_source_count
+                  FILTER (WHERE data_source <> 'UNKNOWN')::int AS bi_source_count,
+                -- 这一天到底有没有记录 —— 用来把「没数」和「没接入」分开。
+                COUNT(*)::int AS bi_row_count
          FROM shopee_shop_bi_daily
          WHERE shop_id = ANY($1::bigint[]) AND event_date BETWEEN $2 AND $3
            AND order_status=$5
@@ -804,7 +806,8 @@ class ShopeeQueryRepository {
                 COALESCE(SUM(live_views),0) AS live_views,
                 COALESCE(SUM(live_viewers),0) AS live_viewers,
                 COALESCE(SUM(confirmed_orders),0) AS live_confirmed_orders,
-                COALESCE(SUM(confirmed_sales),0) AS live_confirmed_sales
+                COALESCE(SUM(confirmed_sales),0) AS live_confirmed_sales,
+                COUNT(*)::int AS live_row_count
          FROM shopee_shop_livestream_daily
          WHERE shop_id = ANY($1::bigint[]) AND event_date BETWEEN $2 AND $3
          GROUP BY event_date
@@ -835,7 +838,8 @@ class ShopeeQueryRepository {
                 CASE WHEN $6::int = 1 THEN MAX(csat_rate) ELSE NULL END AS csat_rate,
                 CASE WHEN $6::int = 1 THEN MAX(response_rate) ELSE NULL END AS response_rate,
                 CASE WHEN $6::int = 1 THEN MAX(preparation_time) ELSE NULL END
-                  AS preparation_time
+                  AS preparation_time,
+                COUNT(*)::int AS health_row_count
          FROM shopee_shop_health_daily
          WHERE shop_id = ANY($1::bigint[]) AND event_date BETWEEN $2 AND $3
          GROUP BY event_date
@@ -844,6 +848,7 @@ class ShopeeQueryRepository {
               bi.sales, bi.orders, bi.product_clicks, bi.product_views,
               bi.unique_visitors, bi.order_conversion_rate,
               bi.bi_data_source, bi.bi_source_count,
+              COALESCE(bi.bi_row_count,0) AS bi_rows_on_day,
               COALESCE(a.expense,0) AS ads_expense,
               COALESCE(a.ad_impressions,0) AS ad_impressions,
               COALESCE(a.ad_clicks,0) AS ad_clicks,
@@ -878,6 +883,7 @@ class ShopeeQueryRepository {
               COALESCE(l.live_viewers,0) AS live_viewers,
               COALESCE(l.live_confirmed_orders,0) AS live_confirmed_orders,
               COALESCE(l.live_confirmed_sales,0) AS live_confirmed_sales,
+              COALESCE(l.live_row_count,0) AS live_rows_on_day,
               (SELECT COUNT(*) FROM shopee_shop_bi_daily
                 WHERE shop_id = ANY($1::bigint[]) AND event_date BETWEEN $2 AND $3
                   AND order_status=$5) AS shop_report_rows,
@@ -891,6 +897,10 @@ class ShopeeQueryRepository {
                 WHERE shop_id = ANY($1::bigint[]) AND event_date BETWEEN $2 AND $3) AS livestream_rows,
               h.shop_rating, h.return_refund_rate, h.cancellation_rate,
               h.late_shipment_rate, h.csat_rate, h.response_rate, h.preparation_time,
+              COALESCE(h.health_row_count,0) AS health_rows_on_day,
+              -- 这家店第一次抓到健康读数的日子：在那之前的空白不是缺口。
+              (SELECT MIN(event_date)::text FROM shopee_shop_health_daily
+                WHERE shop_id = ANY($1::bigint[])) AS first_health_date,
               (SELECT COUNT(*) FROM shopee_shop_health_daily
                 WHERE shop_id = ANY($1::bigint[]) AND event_date BETWEEN $2 AND $3) AS shop_health_rows,
               (SELECT COUNT(*) FROM shopee_affiliate_daily
@@ -947,6 +957,9 @@ class ShopeeQueryRepository {
       //   'PLATFORM_API' 是平台同步来的（访客这一组从来没有过）。
       dataSource: row.bi_data_source || 'UNKNOWN',
       dataSourceCount: Number(row.bi_source_count || 0),
+      visitorPresent: Number(row.bi_rows_on_day || 0) > 0,
+      livePresent: Number(row.live_rows_on_day || 0) > 0,
+      healthPresent: Number(row.health_rows_on_day || 0) > 0,
       adsExpense: Number(row.ads_expense || 0),
       // The names here are the ones the common table expressions gave
       // their columns: a name given inside them is the name that comes
@@ -999,7 +1012,12 @@ class ShopeeQueryRepository {
       preparationTime: row.preparation_time === null ? null : Number(row.preparation_time),
     }));
 
-    return { days, sources };
+    return {
+      days,
+      sources,
+      firstHealthDate: first.first_health_date
+        ? String(first.first_health_date).slice(0, 10) : null,
+    };
   }
 
   async getShopDailyTrend({ shopId, startDate, endDate }) {
@@ -1641,7 +1659,7 @@ class ShopeeQueryRepository {
   }
 
   async getSystemStatus({ shopId }) {
-    const [sourcesResult, tokensResult, syncResult] = await Promise.all([
+    const [sourcesResult, tokensResult, syncResult, healthResult] = await Promise.all([
       this.pool.query(
         `SELECT source, last_synced_at, latest_data_date
          FROM (
@@ -1695,9 +1713,28 @@ class ShopeeQueryRepository {
          ORDER BY app_role,endpoint_key`,
         [shopId],
       ),
+      // ★ 店铺健康漏抓一天就永久丢一天 —— 状态页要能当天发现。
+      //   时区也从档案里带出来：按店铺自己的「今天 / 昨天」算，
+      //   不能用服务器的日期，否则跨时区的店会误报。
+      this.pool.query(
+        `SELECT COALESCE(NULLIF(p.timezone,''),'UTC') AS timezone,
+                h.event_date::text AS event_date
+         FROM (SELECT $1::bigint AS shop_id) s
+         LEFT JOIN shopee_shop_profiles p ON p.shop_id = s.shop_id
+         LEFT JOIN shopee_shop_health_daily h ON h.shop_id = s.shop_id
+         ORDER BY h.event_date`,
+        [shopId],
+      ),
     ]);
 
+    const healthRows = healthResult.rows || [];
     return {
+      healthCoverageRaw: {
+        timezone: (healthRows[0] && healthRows[0].timezone) || 'UTC',
+        presentDates: healthRows
+          .map(row => row.event_date ? String(row.event_date).slice(0, 10) : null)
+          .filter(Boolean),
+      },
       sources: sourcesResult.rows.map(row => ({
         source: row.source,
         lastSyncedAt: row.last_synced_at,

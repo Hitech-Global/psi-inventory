@@ -115,6 +115,32 @@ const METRIC_GROUPS = [
 ];
 
 /**
+ * 每个指标依赖哪个数据源组 —— 缺口标记按这个键去查当天的状态。
+ *
+ * 只有这三类能被明确归因：店铺健康（ERP 端点不给历史）、
+ * 访客与直播（只有 Brand Portal 给）。广告、订单、售后这些留着
+ * 普通的「—」，免得把「那天没广告花费」也说成缺数据。
+ */
+const METRIC_FLAG_KEYS = Object.freeze({
+  visitor: 'visitor',
+  productViews: 'visitor',
+  productClicks: 'visitor',
+  ctr: 'visitor',
+  conversionRate: 'visitor',
+  shopRating: 'shopHealth',
+  returnRefundRate: 'shopHealth',
+  cancellationRate: 'shopHealth',
+  lateShipmentRate: 'shopHealth',
+  csatRate: 'shopHealth',
+  liveSessions: 'livestream',
+  liveHours: 'livestream',
+  liveViewers: 'livestream',
+  liveViews: 'livestream',
+  liveConfirmedOrders: 'livestream',
+  liveConfirmedSales: 'livestream',
+});
+
+/**
  * Metrics that need a source that has not been filled in to show anything.
  *
  * The wording says where the figures come from and how to get them, because
@@ -460,6 +486,8 @@ function buildFunnelRows(dailyRows = [], sources = {}) {
         format: definition.format,
         values,
         source: SOURCE_LABELS[definition.key] || null,
+        // 缺口标记按这个键查当天状态；没有明确归因的指标保持「—」。
+        flagKey: METRIC_FLAG_KEYS[definition.key] || null,
         // ★ 这一组数是同步来的还是导进来的 ——
         //   默认按来源写的那一种，
         //   调用方按写入痕迹判定后可以覆盖它。
@@ -490,6 +518,7 @@ function missingSources(rows = []) {
 
 module.exports = {
   METRIC_GROUPS,
+  METRIC_FLAG_KEYS,
   SOURCE_LABELS,
   SOURCE_FETCH,
   SOURCE_ACTIONS,

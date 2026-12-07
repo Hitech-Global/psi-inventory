@@ -389,9 +389,29 @@ async function runBackfillShop({
   }
 
   if (sourceSet.has('shop-health')) {
-    // 店铺评分只有"当前"这一读数可取，不能回填历史 ——
-    // 端点不会告诉我们昨天是多少。记下今天这一笔，往后每天续。
-    await run('shop-health', () => service.syncShopHealth({ eventDate: endDate }), { required: false });
+    // ★ 端点只有「当期 / 上期」两个滚动读数。
+    //   实测传 date / start_date / period_type / period 全被服务端忽略，
+    //   响应里也没有任何周期起止日期；重抓回来的还是「此刻」。
+    //   → 把当期读数写进 endDate（一个历史日期）等于造假：
+    //     11-30、12-02 那两行「假历史」就是这么来的
+    //     （synced_at 晚于 event_date，且哈希与后来某天完全相同）。
+    //   → 只允许写「今天」这一行；历史区间明确记为不可回填。
+    if (endDate < today) {
+      summary.steps.push({
+        name: 'shop-health-history',
+        ok: true,
+        required: false,
+        skipped: 'ENDPOINT_HAS_NO_HISTORY',
+        requestedStartDate: startDate,
+        requestedEndDate: endDate,
+      });
+      summary.warnings.push({
+        code: 'SHOP_HEALTH_HISTORY_NOT_BACKFILLABLE',
+        message: `店铺健康端点只返回当期/上期读数，不接受日期参数且不保存历史；`
+          + `${startDate} 至 ${endDate} 的真实日读数无法回溯，系统不会把今天的读数倒填到过去。`,
+      });
+    }
+    await run('shop-health', () => service.syncShopHealth({ eventDate: today }), { required: false });
   }
 
   if (sourceSet.has('affiliate')) {

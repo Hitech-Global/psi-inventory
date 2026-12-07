@@ -440,6 +440,21 @@ tbody td{font-weight:400}
 .funnel-panel .panel-actions .ghost:hover{background:#f5f5f7}
 .funnel-source-action{display:block;margin-top:3px;color:#5b7085;font-weight:400}
 
+/* ── 漏斗缺口标记 ─────────────────────────────────────────────────────────
+   空格子不再只留一个「—」：写出原因，读者才不会把它当成 0。
+   永久不可回溯的空洞用暖色，需授权 Brand Portal 的用蓝色，各自分明。 */
+.funnel-table td.funnel-gap{font-weight:500}
+.funnel-table td.funnel-gap-pending{color:#8a5a00;background:#fff8ea}
+.funnel-table td.funnel-gap-unrecoverable{color:#9a3412;background:#fff1e9}
+.funnel-table td.funnel-gap-needs_brand_portal{color:#1d4f8a;background:#eef5ff}
+.funnel-table td.funnel-gap-not_synced{color:#8a5a00;background:#fff8ea}
+.funnel-gap-label{display:inline-block;font-size:11px;white-space:nowrap;cursor:help;
+  border-bottom:1px dotted currentColor;line-height:1.4}
+.funnel-gap-notice{display:flex;flex-direction:column;gap:4px;margin-top:10px;
+  padding:10px 12px;border:1px solid #f0d3a8;border-radius:10px;
+  background:#fffaf0;color:#7a4a10;font-size:12px;line-height:1.6}
+.funnel-gap-notice strong{color:#9a3412}
+
 /* ── 店铺接口设置面板 ─────────────────────────────────────────────────────────
    The panel lists every shop and what each of them is still missing. It
    opens from the settings menu, so it sits over the page rather than

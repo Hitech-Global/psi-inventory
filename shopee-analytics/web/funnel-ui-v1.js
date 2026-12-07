@@ -111,9 +111,26 @@
     return `<span class="metric-source ${escapeHtml(fetchKind)}" title="${escapeHtml(hint)}">${escapeHtml(label)}</span>`;
   }
 
-  function renderRow(row, dates, currency) {
+  function renderRow(row, dates, currency, dayFlags, statusText) {
     const cells = row.values
-      .map(value => `<td class="${isMissing(value) ? 'funnel-empty' : ''}">${escapeHtml(formatCell(row, value, currency))}</td>`)
+      .map((value, index) => {
+        if (!isMissing(value)) {
+          return `<td>${escapeHtml(formatCell(row, value, currency))}</td>`;
+        }
+        // ★ 空格子要说出为什么空 —— 「—」会被读成 0。
+        //   店铺健康的历史缺口、访客/直播的未授权，各有各的短标签和说明。
+        //   没有明确归因的（广告、订单、售后）仍保持原来的「—」。
+        const flags = dayFlags && dates[index] ? dayFlags[dates[index]] : null;
+        const status = flags && row.flagKey ? flags[row.flagKey] : null;
+        const spec = status && status !== 'ok' && status !== 'not_expected'
+          ? (statusText && statusText[status]) : null;
+        if (spec) {
+          return `<td class="funnel-empty funnel-gap funnel-gap-${escapeHtml(status)}" `
+            + `title="${escapeHtml(spec.hint)}">`
+            + `<span class="funnel-gap-label">${escapeHtml(spec.label)}</span></td>`;
+        }
+        return `<td class="funnel-empty">${escapeHtml(formatCell(row, value, currency))}</td>`;
+      })
       .join('');
     const rowClass = row.kind === 'change' ? 'funnel-change-row' : 'funnel-metric-row';
     const tag = fetchTag(row.fetch);
@@ -157,7 +174,9 @@
     for (const group of groups) {
       const groupRows = rows.filter(row => row.group === group.key);
       if (group.kind !== 'change') parts.push(renderGroupRow(group, rows));
-      for (const row of groupRows) parts.push(renderRow(row, dates, currency));
+      for (const row of groupRows) {
+        parts.push(renderRow(row, dates, currency, data.dayFlags, data.gapStatusText));
+      }
     }
     host.innerHTML = parts.join('');
 
@@ -167,7 +186,7 @@
       subtitle.textContent = `${name} · ${data.startDate} 至 ${data.endDate} · ${dates.length} 天`;
     }
 
-    renderMissingSources(data.missingSources || []);
+    renderMissingSources(data.missingSources || [], data.healthGaps || null);
     renderSourceNote(data.biImport || null, data.shops || []);
   }
 
@@ -424,22 +443,40 @@
     URL.revokeObjectURL(link.href);
   }
 
-  function renderMissingSources(missing) {
+  function renderMissingSources(missing, healthGaps) {
     const host = document.querySelector('#funnelMissing');
     if (!host) return;
-    if (!missing.length) {
+    const parts = [];
+    if (missing.length) {
+      const items = missing
+        .map(entry => {
+          const head = `<strong>${escapeHtml(entry.source)}</strong>：${escapeHtml(entry.metrics.join('、'))}`;
+          if (!entry.action) return `<li>${head}</li>`;
+          return `<li>${head}<br /><span class="funnel-source-action">${escapeHtml(entry.action)}</span></li>`;
+        })
+        .join('');
+      parts.push(`<strong>以下数据源尚未就绪，相关单元格已标出原因：</strong><ul>${items}</ul>`);
+    }
+    // ★ 不可回溯的空洞要单独说清楚 —— 它不是 0，也不是「等一等就有了」。
+    if (healthGaps && Number(healthGaps.gapCount) > 0) {
+      const dates = healthGaps.unrecoverableDates || [];
+      const shown = dates.slice(0, 8).map(date => escapeHtml(String(date))).join('、');
+      const more = dates.length > 8 ? ` 等 ${dates.length} 天` : '';
+      parts.push(
+        `<div class="funnel-gap-notice">`
+        + `<strong>店铺健康有 ${dates.length} 天没有日读数：${shown}${escapeHtml(more)}。</strong>`
+        + `<span>ERP 店铺表现端点只返回「当期 / 上期」两个滚动读数，不接受日期参数，也不保存历史；`
+        + `漏抓一天就永久丢一天。系统不会把今天的读数倒填到过去，这些格子标为「未同步」，不是 0。</span>`
+        + `<span>数据状态页会在漏抓的次日告警，避免再出现新的空洞。</span>`
+        + `</div>`,
+      );
+    }
+    if (!parts.length) {
       host.classList.add('hidden');
       host.innerHTML = '';
       return;
     }
-    const items = missing
-      .map(entry => {
-        const head = `<strong>${escapeHtml(entry.source)}</strong>：${escapeHtml(entry.metrics.join('、'))}`;
-        if (!entry.action) return `<li>${head}</li>`;
-        return `<li>${head}<br /><span class="funnel-source-action">${escapeHtml(entry.action)}</span></li>`;
-      })
-      .join('');
-    host.innerHTML = `<strong>以下数据源尚未就绪，相关单元格显示为 ${DASH}：</strong><ul>${items}</ul>`;
+    host.innerHTML = parts.join('');
     host.classList.remove('hidden');
   }
 

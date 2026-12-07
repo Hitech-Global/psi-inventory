@@ -79,6 +79,7 @@ const { diagnoseAds: diagnoseTikTokAds } = require('./platforms/tiktok-ads-diagn
 const { TikTokHealthService } = require('./platforms/tiktok-health-service');
 const { SkillJobManager, normalizeReportLanguage } = require('./skill-job-manager');
 const { buildFunnelRows, missingSources } = require('./shop-funnel');
+const { buildDayStatus, STATUS_TEXT } = require('./data-gap-status');
 const { AD_CHANNELS, describeAdChannel } = require('./ad-channel-status');
 const {
   evaluateMeasures, overallStatus, violationTotal, MEASURES,
@@ -3166,15 +3167,26 @@ function createShopeeAnalyticsRouter({
       }
       for (const target of targets) assertShopAccess(req, target.shopId);
 
-      const { days, sources } = await queryRepository.getShopFunnelDaily({
+      // The shops may sit in different time zones; the days are drawn
+      // with the first shop's, and the reader is told which.
+      const timezone = targets[0].timezone || 'UTC';
+      const { days, sources, firstHealthDate } = await queryRepository.getShopFunnelDaily({
         shopIds: targets.map(row => row.shopId),
         startDate,
         endDate,
-        // The shops may sit in different time zones; the days are drawn
-        // with the first shop's, and the reader is told which.
-        timezone: targets[0].timezone || 'UTC',
+        timezone,
       });
       const { dates, rows } = buildFunnelRows(days, sources);
+
+      // ★ 空格子不再一律写「—」。
+      //   店铺健康端点只给当期读数，过去某天没抓 = 永久缺口；
+      //   访客与直播缺数 = 需要授权 Brand Portal。原因只在这里算一次，
+      //   页面照着渲染，免得读者把「没有数」当成「那天是 0」。
+      const { byDate: dayFlags, healthGaps } = buildDayStatus({
+        days,
+        today: localIsoDate(new Date(), timezone),
+        firstHealthDate,
+      });
 
       // ★ 店铺访客与流量那一组，是同步来的还是导进来的 ——
       //   ★ 表里现在**写着**来源（data_source），
@@ -3281,6 +3293,10 @@ function createShopeeAnalyticsRouter({
         endDate,
         dates,
         rows,
+        // 每天每个数据源组的缺口状态，以及店铺健康不可回溯的日期清单。
+        dayFlags,
+        healthGaps,
+        gapStatusText: STATUS_TEXT,
         missingSources: missingSources(rows),
         // ★ 这一组的数是导进来的吗 ——
         //   页面要说出数据到哪天为止。
