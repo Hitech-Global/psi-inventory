@@ -1390,3 +1390,41 @@ CREATE TABLE IF NOT EXISTS tiktok_sync_state (
 );
 CREATE INDEX IF NOT EXISTS idx_tiktok_sync_state_cursor
   ON tiktok_sync_state(region_group, endpoint_key, updated_at DESC);
+
+-- ============================================================================================
+-- 订单费用明细（ERP payment/get_escrow_detail 每日抓取后落库）
+-- ============================================================================================
+-- ★ 为什么单独一张表，而不是往 shopee_orders.raw_json 里塞：
+--   订单头与费用是**两个不同的来源、两种节奏**：
+--   订单头每天跟着订单同步走，费用要等平台结算才有，而且订单状态一变
+--   （待发货 → 待收货 → 已完成）费用还会再变一次。
+--   混在一张表里，订单同步就会把已抓好的费用冲掉。
+--
+-- ★ 这里存的每个数都是平台原值：
+--   raw_json 是接口的原始响应，一个字段都不改写；
+--   fee_groups 是按平台字段分组后的行（与页面显示同一口径）；
+--   下面那几列是常用金额的副本，方便汇总查询 —— 也都是抄来的，不做任何计算。
+CREATE TABLE IF NOT EXISTS shopee_order_fees (
+  shop_id BIGINT NOT NULL,
+  order_sn TEXT NOT NULL,
+  order_status TEXT,
+  currency TEXT,
+  buyer_total_amount NUMERIC(20,6),
+  escrow_amount NUMERIC(20,6),
+  commission_fee NUMERIC(20,6),
+  service_fee NUMERIC(20,6),
+  seller_transaction_fee NUMERIC(20,6),
+  order_ams_commission_fee NUMERIC(20,6),
+  buyer_paid_shipping_fee NUMERIC(20,6),
+  actual_shipping_fee NUMERIC(20,6),
+  fee_groups JSONB NOT NULL DEFAULT '[]'::jsonb,
+  item_fees JSONB NOT NULL DEFAULT '[]'::jsonb,
+  raw_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+  source TEXT NOT NULL DEFAULT '/api/v2/payment/get_escrow_detail',
+  order_status_at_fetch TEXT,
+  fetched_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (shop_id, order_sn)
+);
+
+CREATE INDEX IF NOT EXISTS shopee_order_fees_fetched_idx
+  ON shopee_order_fees (fetched_at DESC);

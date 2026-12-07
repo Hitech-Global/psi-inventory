@@ -358,8 +358,13 @@
     const fee = data.feeStatus || {};
     if (title) title.textContent = `订单明细 · ${data.orderSn || ''}`;
     if (source) {
+      // ★ 这份费用是**每日抓取存下来的**，还是此刻现抓的 ——
+      //   两者都是平台真值，但新鲜度不同，读者该知道是哪一份。
+      const how = fee.fromCache
+        ? `每日抓取存库于 ${formatDateTime(fee.fetchedAt)} UTC`
+        : `本次实时抓取于 ${formatDateTime(fee.fetchedAt)} UTC`;
       source.textContent = fee.ok
-        ? `费用来源：Shopee ERP ${fee.source} · 本次实时抓取于 ${formatDateTime(fee.fetchedAt)} UTC；商品明细来自 ${fee.orderDetailSource || '订单详情接口'}`
+        ? `费用来源：Shopee ERP ${fee.source} · ${how}；商品明细来自 ${fee.orderDetailSource || '订单详情接口'}`
         : `费用来源：Shopee ERP ${fee.source || ''} · 本次未取到数据`;
     }
 

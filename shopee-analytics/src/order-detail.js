@@ -339,7 +339,7 @@ function buildItemRows(dbItems, incomeItems) {
  * escrow 为 null 表示这次没抓到费用 —— 费用区必须为空并带原因，
  * 绝不退化成"用订单总额估一个"。
  */
-function buildOrderDetail({ order, dbItems, escrow, detail, fetchedAt, feeReason }) {
+function buildOrderDetail({ order, dbItems, escrow, detail, fetchedAt, feeReason, fromCache = false }) {
   const raw = (order && order.raw_json) || {};
   const income = escrow && escrow.order_income ? escrow.order_income : null;
   const buyerInfo = escrow && escrow.buyer_payment_info ? escrow.buyer_payment_info : null;
@@ -370,6 +370,9 @@ function buildOrderDetail({ order, dbItems, escrow, detail, fetchedAt, feeReason
       source: '/api/v2/payment/get_escrow_detail',
       orderDetailSource: '/api/v2/order/get_order_detail',
       fetchedAt: fetchedAt || null,
+      // ★ 这份费用是**每日抓取存下来的**，还是此刻现抓的 ——
+      //   两者都是平台真值，但新鲜度不同，读者该知道。
+      fromCache: Boolean(fromCache),
     },
   };
 }

@@ -277,6 +277,20 @@ async function runShopSyncCycle({
     }), { role: 'ADS' });
   }
 
+  // ★ 订单费用明细：每天抓一次存进库。
+  //   费用不是下单那一刻定的 —— 待发货、待收货时的佣金与服务费会随
+  //   平台结算变化，订单走完流程才是终值。
+  //   所以规则是：没抓过的抓一次；抓过但订单还没到终态的再抓一次；
+  //   终态的不再抓（那时的费用不会再变，抓太勤只是白耗配额）。
+  //   这一步失败不影响别的步骤 —— 费用晚一天到，总比写进一个凑出来的数强。
+  if (mode === 'daily' && !pilot && runtime.orderFeeService) {
+    await run('order-fees', () => runtime.orderFeeService.syncOrderFees({
+      shopId,
+      lookbackDays: 30,
+      limit: 400,
+    }), { required: false });
+  }
+
   if (mode === 'daily' && !pilot) {
     await run('products', () => service.syncProducts({
       updateTimeFrom: nowEpoch - 3 * 86400,
