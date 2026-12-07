@@ -34,6 +34,7 @@ const {
   applicationForCategory,
 } = require('./backend-applications');
 const { allCategoryScopes } = require('./application-category-scope');
+const { schedulerConfig, describeSchedule } = require('./scheduler-utils');
 const express = require('express');
 const { analyzeCampaignWindow } = require('./analysis-service');
 const { buildShopeeSeaEventCalendar, toEventDateSet } = require('./event-calendar');
@@ -2200,12 +2201,22 @@ function createShopeeAnalyticsRouter({
         }
       }
 
+      // 只读地把「自动刷新计划」告诉页面，让定时设置可见、可核对。
+      // 配置写错不该让整个状态页 500，所以这里单独兜底。
+      let schedule = null;
+      try {
+        schedule = describeSchedule(schedulerConfig());
+      } catch (error) {
+        schedule = null;
+      }
+
       res.json({
         shopId,
         shop,
         historyCoverage,
         backup: backupStatus,
         ...status,
+        schedule,
       });
     } catch (error) {
       next(error);

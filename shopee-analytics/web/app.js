@@ -2233,6 +2233,18 @@ async function loadStatusPortfolio() {
   }
 }
 
+/**
+ * 自动刷新计划：只展示后端下发的配置摘要，不假装知道 worker 此刻是否活着。
+ */
+function renderScheduleInfo(data) {
+  const host = $('#scheduleInfo');
+  if (!host) return;
+  const text = data && data.schedule && data.schedule.text ? data.schedule.text : '';
+  host.textContent = text;
+  if (text) host.classList.remove('hidden');
+  else host.classList.add('hidden');
+}
+
 function renderSystemStatus(data) {
   const shop = selectedShop();
   const sources = data.sources || [];
@@ -2244,6 +2256,8 @@ function renderSystemStatus(data) {
   $('#statusSubtitle').textContent = data.ok
     ? '同步链路无严重错误；仍请关注单个数据源的新鲜度。'
     : '发现需要处理的数据连接问题，诊断结论可能不完整。';
+
+  renderScheduleInfo(data);
 
   $('#sourceStatusGrid').innerHTML = sources.map(source => {
     const cls = freshnessClass(source.lastSyncedAt);

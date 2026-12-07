@@ -164,6 +164,8 @@ node shopee-analytics/scripts/sync-all-shops.cjs daily
 
 Optional scheduler filters can limit a run to one country, brand, or set of shop IDs. Each shop keeps its own encrypted token bundle and timezone.
 
+The `worker` service runs `scripts/sync-scheduler.cjs`. It performs a **full refresh twice a day** (UTC 02:30 and 10:30 by default, roughly 09:30/17:30 in Indonesia and Thailand) plus a lightweight hourly incremental pass. Two full windows exist because shop-health/account-performance endpoints only report the current reading — a day with no successful fetch is permanently lost, so a second window is the fallback. Configure with `SHOPEE_SYNC_DAILY_TIMES`, `SHOPEE_SYNC_DAILY_UTC_HOUR`, `SHOPEE_SYNC_DAILY_UTC_MINUTE`, `SHOPEE_SYNC_DAILY_UTC_HOUR_2`, `SHOPEE_SYNC_DAILY_UTC_MINUTE_2`, and `SHOPEE_SYNC_HOURLY_MINUTE`; set `SHOPEE_SYNC_DAILY_TIMES=1` for the previous once-a-day behaviour. The active plan is shown on the data-status page and returned by `GET /api/shopee-analytics/status` as `schedule`.
+
 
 ### Multi-shop token bootstrap
 

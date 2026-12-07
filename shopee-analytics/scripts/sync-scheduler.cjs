@@ -2,7 +2,13 @@
 
 const path = require('path');
 const { spawn } = require('child_process');
-const { schedulerConfig, dueJobs, utcKeys } = require('../src/scheduler-utils');
+const {
+  schedulerConfig,
+  dueJobs,
+  utcKeys,
+  markDailySlot,
+  hhmm,
+} = require('../src/scheduler-utils');
 const { createAnalyticsPool } = require('../src/pg');
 const { isOfflineBaseline, isPilotGmvMax, isPilotOAuthBootstrap } = require('../src/deployment-mode');
 
@@ -123,14 +129,20 @@ async function main() {
   const config = schedulerConfig();
   const state = {
     lastHourlyKey: null,
+    // 每个 daily 时段各记一次，格式 `${date}#${slotIndex}`。
+    lastDailySlots: [],
     lastDailyDate: null,
+    // Skill 报告每天只出一份，跟当天第一次跑完的 daily。
+    skillReportDate: null,
     running: false,
   };
 
   console.log(JSON.stringify({
     event: 'scheduler-start',
     hourlyMinuteUtc: config.hourlyMinute,
-    dailyUtc: `${String(config.dailyUtcHour).padStart(2, '0')}:${String(config.dailyUtcMinute).padStart(2, '0')}`,
+    dailyUtc: hhmm(config.dailyUtcHour, config.dailyUtcMinute),
+    dailyUtcSlots: config.dailySlots.map(slot => hhmm(slot.hour, slot.minute)),
+    dailyRunsPerDay: config.dailySlots.length,
     runOnStart: config.runOnStart,
   }));
 
@@ -143,11 +155,12 @@ async function main() {
         event: 'sync-start',
         mode: job.mode,
         scheduledKey: job.key,
+        slotIndex: job.slotIndex === undefined ? null : job.slotIndex,
         startedAt: startedAt.toISOString(),
       }));
       await runSync(job.mode);
       if (job.mode === 'daily') {
-        state.lastDailyDate = job.key;
+        markDailySlot(state, job.key, startedAt);
         state.lastHourlyKey = utcKeys(startedAt).hourKey;
       } else {
         state.lastHourlyKey = job.key;
@@ -158,9 +171,14 @@ async function main() {
         completedAt: new Date().toISOString(),
       }));
       await processProductCardInbox();
-      if (job.mode === 'daily' && !isPilotGmvMax()) await runDailySkillAnalysis();
+      const reportDate = utcKeys(startedAt).date;
+      if (job.mode === 'daily' && !isPilotGmvMax() && state.skillReportDate !== reportDate) {
+        await runDailySkillAnalysis();
+        state.skillReportDate = reportDate;
+      }
     } catch (error) {
-      if (job.mode === 'daily') state.lastDailyDate = job.key;
+      // 失败也标记该时段，避免同一天在同一个窗口里反复重试打爆 API。
+      if (job.mode === 'daily') markDailySlot(state, job.key, startedAt);
       else state.lastHourlyKey = job.key;
       console.error(JSON.stringify({
         event: 'sync-failure',
