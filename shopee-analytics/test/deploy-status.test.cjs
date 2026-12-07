@@ -21,6 +21,7 @@ const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
 const router = fs.readFileSync(path.join(ROOT, 'src', 'http-router.js'), 'utf8');
+const server = fs.readFileSync(path.join(ROOT, 'src', 'standalone-server.js'), 'utf8');
 
 const { readDeployStatus } = require(path.join(ROOT, 'src', 'deploy-status'));
 
@@ -64,33 +65,59 @@ assert.equal(fromLog.available, true, '有日志也算有状态');
 assert.equal(fromLog.lastDeployedCommit, '88b7be89', '要从日志里捞出 commit');
 
 // ---- 接口存在，且不提供「触发部署」 ----
+// ★ 路由挂在 standalone-server 而不是 http-router ——
+//   因为它必须**在登录墙外面**：
+//   它的用途正是「远程通道坏了的时候还能问一句线上到哪了」，
+//   放在墙后的话，通道坏了就连它也一起问不到了。
 assert.match(
-  router,
-  /router\.get\('\/deploy\/status'/,
+  server,
+  /app\.get\('\/api\/shopee-analytics\/deploy\/status'/,
   '要有部署状态接口',
 );
 assert.match(
-  router,
+  server,
   /readDeployStatus\(\)/,
   '接口要读真实状态',
 );
 assert.match(
-  router,
+  server,
   /lastDeployedCommit: status\.lastDeployedCommit/,
   '接口要下发 commit',
+);
+// ★ 它必须挂在登录墙**前面** ——
+//   墙后的话，通道坏了就问不到了（那正是它存在的理由）。
+const deployRouteAt = server.indexOf("app.get('/api/shopee-analytics/deploy/status'");
+const authWallAt = server.indexOf('feishuAuth.requireApiSession');
+assert.ok(deployRouteAt > 0, '要能找到部署状态路由');
+assert.ok(authWallAt > 0, '要能找到鉴权中间件');
+assert.ok(
+  deployRouteAt < authWallAt,
+  '★ 部署状态路由必须注册在 requireApiSession 之前 —— 挂在墙后就失去了意义',
+);
+// ★ 墙外的接口不能泄露业务数据 ——
+//   它只许返回部署元信息。
+assert.doesNotMatch(
+  server,
+  /app\.get\('\/api\/shopee-analytics\/deploy\/status'[\s\S]{0,600}(listShops|getFunnel|queryRepository)/,
+  '部署状态接口不能带业务数据',
 );
 
 // ★ 安全：不能有「从公网触发部署」的入口 ——
 //   那等于在公网上开远程执行的口子。
 assert.doesNotMatch(
-  router,
-  /router\.post\('\/deploy\/(run|trigger|apply|deploy)/,
+  server,
+  /app\.(post|put)\('\/api\/shopee-analytics\/deploy\/(run|trigger|apply|deploy)/,
   '★ 不能有「触发部署」的公网接口 —— 只读状态，不执行',
 );
 assert.doesNotMatch(
-  router,
-  /router\.post\('\/deploy\/status/,
+  server,
+  /app\.post\('\/api\/shopee-analytics\/deploy\/status/,
   '部署状态只能读',
+);
+assert.doesNotMatch(
+  router,
+  /router\.(post|put)\('\/deploy\//,
+  '★ 业务路由里也不能有部署执行接口',
 );
 
 fs.rmSync(tmp, { recursive: true, force: true });

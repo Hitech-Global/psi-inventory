@@ -82,7 +82,6 @@ const { TikTokHealthService } = require('./platforms/tiktok-health-service');
 const { SkillJobManager, normalizeReportLanguage } = require('./skill-job-manager');
 const { buildFunnelRows, missingSources } = require('./shop-funnel');
 const { ShopeeShopProfileRepository } = require('./shop-profile-repository');
-const { readDeployStatus } = require('./deploy-status');
 const { buildDayStatus, STATUS_TEXT } = require('./data-gap-status');
 const { AD_CHANNELS, describeAdChannel } = require('./ad-channel-status');
 const {
@@ -2166,31 +2165,6 @@ function createShopeeAnalyticsRouter({
       ok: true,
       module: 'shopee-analytics',
       mode: 'read-only',
-      scriptRevision: typeof scriptRevision === 'string' ? scriptRevision : null,
-    });
-  });
-
-  /**
-   * 生产现在跑的是哪个提交。
-   *
-   * ★ 为什么要有这个 ——
-   *   部署通道坏掉的时候（比如 Desktop Commander 配额用尽），
-   *   人在 Mac 前就能问一句「线上到哪了」，
-   *   而不用非要有一条远程通道才能知道。
-   *
-   * ★ 刻意**不提供**「从这里触发部署」的能力 ——
-   *   那等于在公网上开一个远程执行入口。
-   *   这个接口只读、只报状态。
-   */
-  router.get('/deploy/status', (req, res) => {
-    const status = readDeployStatus();
-    res.json({
-      ok: true,
-      module: 'shopee-analytics',
-      deployed: status.available,
-      lastDeployedCommit: status.lastDeployedCommit,
-      lastLogAt: status.lastLogAt,
-      logTail: status.logTail,
       scriptRevision: typeof scriptRevision === 'string' ? scriptRevision : null,
     });
   });

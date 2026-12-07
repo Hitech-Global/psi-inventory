@@ -5,6 +5,7 @@ const path = require('path');
 const express = require('express');
 const { createAnalyticsPool } = require('./pg');
 const { createShopeeAnalyticsRouter } = require('./http-router');
+const { readDeployStatus } = require('./deploy-status');
 const { createAdGroupImportAsyncRouter } = require('./ad-group-import-async-router');
 const { createProductAdsV2Router } = require('./product-ads-v2-router');
 const { createProductAdSellerCentreRouter } = require('./product-ad-seller-centre-router');
@@ -209,6 +210,28 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
   app.get('/review', reviewerAuth.handleEntry);
   app.use('/api/shopee-review', reviewerAuth.router);
   app.use('/api/shopee-auth', feishuAuth.router);
+  // ★ 部署状态：**挂在登录墙外面** ——
+  //   它的用途正是「远程通道坏了的时候还能问一句线上到哪了」，
+  //   所以它必须在那条通道坏了之后依然可达。
+  // ★ 为什么可以放在墙外 ——
+  //   它只返回：部署到哪个 commit、最后一次部署的时间、部署日志的末尾若干行。
+  //   全都是**部署过程的元信息**，不含任何业务数据、店铺名、金额、令牌。
+  //   （对比：/shops、/funnel 那些仍然在墙后 —— 那些是业务数据。）
+  // ★ 刻意**没有**「从这里触发部署」——
+  //   那等于在公网上开一个能被猜到的远程执行入口。
+  app.get('/api/shopee-analytics/deploy/status', (req, res) => {
+    const status = readDeployStatus();
+    res.set('Cache-Control', 'no-cache');
+    res.json({
+      ok: true,
+      module: 'shopee-analytics',
+      deployed: status.available,
+      lastDeployedCommit: status.lastDeployedCommit,
+      lastLogAt: status.lastLogAt,
+      logTail: status.logTail,
+    });
+  });
+
   app.use('/api/shopee-analytics', feishuAuth.requireApiSession, feishuAuth.enforceShopAccess, (req, res, next) => {
     if (req.auth?.role === ROLE_REVIEWER && !['GET','HEAD','OPTIONS'].includes(req.method)) {
       res.status(403).json({ error:'REVIEW_READ_ONLY', message:'Shopee reviewer access is read-only.' });
