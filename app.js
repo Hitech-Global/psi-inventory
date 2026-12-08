@@ -3980,13 +3980,22 @@ function inventoryWorkbookLooksLikeBigSeller(workbook) {
     ['仓库','warehouse','Warehouse Name']
   ]);
 }
+function inventoryWorkbookLooksLikePsiTemplate(workbook) {
+  return inventoryWorkbookHasHeaderGroups(workbook,[
+    ['SKU编码','sku_code'],
+    ['导入日期','import_date'],
+    ['国家','country'],
+    ['仓库','warehouse'],
+    ['可用数量','available_qty']
+  ]);
+}
 function inventoryWorkbookLooksLikeZhisu(workbook,filename) {
   var name=String(filename||'');
   var namedSource=/(?:仓库库存商品表|至速仓|zhisu)/i.test(name);
   var nativeHeaders=inventoryWorkbookHasHeaderGroups(workbook,[
-    ['仓库名称'],
-    ['规格名称'],
-    ['可用库存数']
+    ['仓库名称','仓库','warehouse name'],
+    ['规格名称','SKU','SKU编码','sku_code'],
+    ['可用库存数','可用库存','可用数量','available_qty']
   ]);
   return namedSource||nativeHeaders;
 }
@@ -3997,7 +4006,8 @@ function parseInventoryImportWorkbook(workbook,file) {
     var bigParsed=bigAdapter.parseBigSellerWorkbook(workbook,filename,today,XLSX);
     if(bigParsed)return {mode:'bigseller',parsed:bigParsed,records:bigParsed.records||[],rowCount:(bigParsed.records||[]).length};
   }
-  var looksLikeZhisu=inventoryWorkbookLooksLikeZhisu(workbook,filename);
+  var isPsiTemplate=inventoryWorkbookLooksLikePsiTemplate(workbook);
+  var looksLikeZhisu=!isPsiTemplate&&inventoryWorkbookLooksLikeZhisu(workbook,filename);
   var zhisuAdapter=window.ZhisuInventoryImport;
   if(looksLikeZhisu&&zhisuAdapter&&typeof zhisuAdapter.parseZhisuWorkbook==='function'){
     var zhisuParsed=zhisuAdapter.parseZhisuWorkbook(workbook,filename,today,XLSX);
