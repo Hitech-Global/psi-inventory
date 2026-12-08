@@ -7289,6 +7289,40 @@ async function loadRpFilterOptions(){
     await onRpCountryChange(true);
   }catch(e){console.warn('replenishment filter-options load failed',e)}
 }
+// 平台与店铺筛选选项：从已导入的销售明细读取，店铺选项随国家/平台联动。
+async function loadRpSalesFilterOptions(preserveSelection){
+  var platformSel=document.getElementById('rp-platform');
+  var storeSel=document.getElementById('rp-platform-store');
+  if(!platformSel||!storeSel)return;
+  var prevPlatform=platformSel.value||'';
+  var prevStore=storeSel.value||'';
+  var country=document.getElementById('rp-c')?.value||'';
+  try{
+    var url='/api/replenishment-suggestions/sales-filter-options?country='+encodeURIComponent(country);
+    var result=await api(url);
+    var platforms=Array.isArray(result&&result.platforms)?result.platforms:[];
+    var selectedPlatform=preserveSelection&&platforms.indexOf(prevPlatform)>=0?prevPlatform:'';
+    platformSel.innerHTML='<option value="">'+esc(t('common.all','全部'))+'</option>'+platforms.map(function(v){return '<option value="'+esc(v)+'">'+esc(v)+'</option>';}).join('');
+    platformSel.value=selectedPlatform;
+    var storeUrl=url+'&platform='+encodeURIComponent(selectedPlatform);
+    var storeResult=selectedPlatform?await api(storeUrl):result;
+    var stores=Array.isArray(storeResult&&storeResult.stores)?storeResult.stores:[];
+    storeSel.innerHTML='<option value="">'+esc(t('common.all','全部'))+'</option>'+stores.map(function(v){return '<option value="'+esc(v)+'">'+esc(v)+'</option>';}).join('');
+    storeSel.value=preserveSelection&&stores.indexOf(prevStore)>=0?prevStore:'';
+  }catch(e){console.warn('replenishment sales filter options failed',e);}
+}
+async function onRpPlatformChange(){
+  if(!(await rpEnsurePendingSavesBeforeViewChange()))return false;
+  await loadRpSalesFilterOptions(false);
+  return onRpFilterChange();
+}
+async function rpRefreshMonthlySalesForFilters(){
+  if(!window._rpSnapshot||window._rpSnapshot.status!=='ready')return;
+  try{
+    var result=await rpFetchCached(rpMonthlySalesUrl());
+    if(result&&result.success)window._rpSnapshot.monthlySales=result.data||{};
+  }catch(e){console.warn('filtered monthly sales unavailable',e);}
+}
 // 国家变化时联动：仓库列表 + 品牌列表都从 warehouses 表按国家筛选
 async function onRpCountryChange(skipDataReload){
   if(!skipDataReload && !(await rpEnsurePendingSavesBeforeViewChange())) return false;
@@ -7341,6 +7375,7 @@ async function onRpCountryChange(skipDataReload){
       else bSel.value='';
     }
   }catch(e){console.warn('onRpCountryChange failed',e)}
+  await loadRpSalesFilterOptions(true);
   if(!skipDataReload){
     saveRpPreferences();
     loadRpSummary();
@@ -7458,6 +7493,7 @@ function saveRpPreferences(){
 }
 async function onRpFilterChange(){
   if(!(await rpEnsurePendingSavesBeforeViewChange())) return false;
+  await rpRefreshMonthlySalesForFilters();
   await saveRpPreferences();
   await loadRpSummary();
   await rpShowCachedViewOrLoad();
