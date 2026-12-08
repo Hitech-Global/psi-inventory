@@ -183,6 +183,25 @@ assert.match(
   'docker 不可达时必须点名 Docker Desktop 这个真实原因',
 );
 
+// ---- 6b. SYSTEM 下 docker 不可达时，要能自己转交给登录用户的会话 ----
+//   Docker Desktop 的引擎跑在登录用户的会话里；SYSTEM 连不上时，
+//   唯一能自动救场的办法就是把部署转交给那个会话执行。
+assert.match(
+  hook,
+  /New-ScheduledTaskPrincipal\s+-UserId\s+\$sessionUser\s+-LogonType Interactive/,
+  'docker 不可达时必须用交互式用户主体注册一次性任务（这样它跑在登录会话里，docker 才可用）',
+);
+assert.match(
+  hook,
+  /Win32_ComputerSystem[\s\S]{0,200}?UserName/,
+  '必须能取到当前登录用户（没人登录时转交无从谈起，要给出明确提示）',
+);
+assert.match(
+  hook,
+  /Start-ScheduledTask\s+-TaskName\s+\$fallbackTask/,
+  '注册完一次性任务后必须立刻触发它',
+);
+
 // ---- 7. 钩子只有在部署成功后才能记状态 ----
 const successIndex = hook.indexOf('if ($code -eq 0)');
 const recordIndex = hook.indexOf('Set-Content -Path $stateFile');

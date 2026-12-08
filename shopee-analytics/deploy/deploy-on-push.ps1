@@ -168,37 +168,95 @@ if (-not $dockerCmd) {
     }
     $dockerCmd = Get-Command docker -ErrorAction SilentlyContinue
 }
+$dockerReachable = $false
 if ($dockerCmd) {
     $prevPreflight = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     $engineOut = & cmd /c "docker info 2>&1" 2>&1
     $engineCode = $LASTEXITCODE
     $ErrorActionPreference = $prevPreflight
-    if ($engineCode -ne 0) {
-        Write-Log "⚠️ docker 引擎不可达（账户 $env:USERNAME）—— 部署大概率会失败"
+    if ($engineCode -eq 0) {
+        $dockerReachable = $true
+    } else {
+        Write-Log "⚠️ docker 引擎不可达（账户 $env:USERNAME）"
         Write-Log ("    " + (($engineOut | Select-Object -First 3) -join ' | '))
-        Write-Log '    常见原因：Docker Desktop 没启动（它是按用户运行的桌面应用，SYSTEM 账户下常常是停的）'
-        Write-Log '    处理：登录后启动 Docker Desktop；或把本任务改成在已登录用户的会话里跑'
+        Write-Log '    常见原因：Docker Desktop 是按用户跑的桌面应用，SYSTEM 账户下引擎常常是停的'
     }
 } else {
-    Write-Log '✗ 找不到 docker —— 部署会失败（这台机器上 Docker Desktop 装了吗？）'
+    Write-Log '✗ 找不到 docker —— 这台机器上 Docker Desktop 装了吗？'
 }
 
-# ★ 真正的部署交给那个脚本 ——
-#   它自己会做 pg_dump 备份、拉代码、重建镜像、应用 schema、验证。
-#   本脚本不重复它的逻辑。
-$output = & powershell -NoProfile -ExecutionPolicy Bypass -File $deployScript -Branch $Branch 2>&1
-$code = $LASTEXITCODE
+# ★★ SYSTEM 跑不了 docker 时，改由**已登录用户的会话**执行这次部署 ——
+#   Docker Desktop 的引擎跑在登录用户的会话里。SYSTEM 虽然能连命名管道，
+#   但只要 Docker Desktop 没起来（或没人登录），它就连不上。
+#   做法：临时注册一个一次性计划任务，主体是当前登录的交互式用户，
+#   触发后它跑在那个用户的会话里 → docker 一定可用。
+#   → 这让「自动部署」在有人登录的时段自愈，不必等人来手动干预。
+$code = 0
+$ranAs = 'SYSTEM'
 
-$output | ForEach-Object { Write-Log "  $_" }
+if ($dockerReachable) {
+    # ★ 真正的部署交给那个脚本 ——
+    #   它自己会做 pg_dump 备份、拉代码、重建镜像、应用 schema、验证。
+    #   本脚本不重复它的逻辑。
+    $output = & powershell -NoProfile -ExecutionPolicy Bypass -File $deployScript -Branch $Branch 2>&1
+    $code = $LASTEXITCODE
+    $output | ForEach-Object { Write-Log "  $_" }
+} else {
+    $sessionUser = $null
+    try {
+        $sessionUser = (Get-CimInstance Win32_ComputerSystem -ErrorAction Stop).UserName
+    } catch {
+        Write-Log "  取当前登录用户失败：$($_.Exception.Message)"
+    }
+    if (-not $sessionUser) {
+        Write-Log '✗ 当前没有登录中的用户会话，无法转交 —— 本轮放弃（下一轮再看）'
+        Write-Log '  处理：登录这台机器并启动 Docker Desktop，之后任务会自己把部署补上'
+        exit 1
+    }
+    Write-Log "  → 转交给交互式用户 $sessionUser 的会话执行本次部署"
+    $fallbackTask = 'ShopeeAnalytics Deploy (Interactive)'
+    try {
+        $fbAction = New-ScheduledTaskAction -Execute 'powershell.exe' `
+            -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$deployScript`" -Branch $Branch"
+        $fbTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1)
+        $fbPrincipal = New-ScheduledTaskPrincipal -UserId $sessionUser -LogonType Interactive -RunLevel Highest
+        $fbSettings = New-ScheduledTaskSettingsSet `
+            -AllowStartIfOnBatteries `
+            -DontStopIfGoingOnBatteries `
+            -ExecutionTimeLimit (New-TimeSpan -Minutes 30)
+        Unregister-ScheduledTask -TaskName $fallbackTask -Confirm:$false -ErrorAction SilentlyContinue
+        Register-ScheduledTask -TaskName $fallbackTask `
+            -Action $fbAction -Trigger $fbTrigger -Principal $fbPrincipal -Settings $fbSettings `
+            -Description '临时任务：把部署转交给已登录用户的会话执行（SYSTEM 下 docker 不可用时）' `
+            -ErrorAction Stop | Out-Null
+        Start-ScheduledTask -TaskName $fallbackTask
+        Write-Log '  → 已触发，等待它跑完（最多 30 分钟）…'
+        $fbDeadline = (Get-Date).AddMinutes(30)
+        $fbResult = 267009   # 0x41301 = 正在运行
+        while ((Get-Date) -lt $fbDeadline) {
+            Start-Sleep -Seconds 20
+            $fbInfo = Get-ScheduledTaskInfo -TaskName $fallbackTask -ErrorAction SilentlyContinue
+            if (-not $fbInfo) { continue }
+            $fbResult = $fbInfo.LastTaskResult
+            if ($fbResult -ne 267009) { break }
+        }
+        $code = $fbResult
+        $ranAs = $sessionUser
+        Write-Log "  → 交互式会话里的部署结束，结果码 $code"
+    } catch {
+        Write-Log "✗ 转交失败：$($_.Exception.Message)"
+        $code = 1
+    }
+}
 
 if ($code -eq 0) {
     # ★ 部署成功了才记这个状态 ——
     #   失败时保持旧记录，下次还会再试。
     Set-Content -Path $stateFile -Value $remoteCommit -Encoding UTF8 -NoNewline
-    Write-Log "✓ 部署完成，已记录到 $stateFile"
+    Write-Log "✓ 部署完成（执行账户 $ranAs），已记录到 $stateFile"
     exit 0
 }
 
-Write-Log "✗ 部署失败（退出码 $code）—— 状态文件未更新，下次会重试"
+Write-Log "✗ 部署失败（退出码 $code，执行账户 $ranAs）—— 状态文件未更新，下次会重试"
 exit $code
