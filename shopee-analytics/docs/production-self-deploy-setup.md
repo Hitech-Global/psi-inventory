@@ -5,7 +5,7 @@
 > 在**生产机的管理员 PowerShell** 里执行这一行就够了：
 >
 > ```powershell
-> irm https://raw.githubusercontent.com/Hitech-Global/psi-inventory/70661482d9d9f9c2ddc185e889f2aaa625a1abe7/shopee-analytics/deploy/bootstrap-self-deploy.ps1 | iex
+> irm https://raw.githubusercontent.com/Hitech-Global/psi-inventory/353e1ff9d17762fb11b6b979756cd3694ddd813a/shopee-analytics/deploy/bootstrap-self-deploy.ps1 | iex
 > ```
 >
 > 它会：拉远端最新代码 → 装 OpenSSH Server → 注册计划任务 → **验证它真的会每 5 分钟重复触发** → 立刻自检部署一次。
@@ -18,7 +18,7 @@
 >
 > 想先看内容再执行（更稳）：
 > ```powershell
-> $u = 'https://raw.githubusercontent.com/Hitech-Global/psi-inventory/70661482d9d9f9c2ddc185e889f2aaa625a1abe7/shopee-analytics/deploy/bootstrap-self-deploy.ps1'
+> $u = 'https://raw.githubusercontent.com/Hitech-Global/psi-inventory/353e1ff9d17762fb11b6b979756cd3694ddd813a/shopee-analytics/deploy/bootstrap-self-deploy.ps1'
 > irm $u -OutFile "$env:TEMP\bs.ps1"; notepad "$env:TEMP\bs.ps1"; & "$env:TEMP\bs.ps1"
 > ```
 >
