@@ -77,7 +77,32 @@ try {
     # Resolve first, then download that exact immutable commit.
     $zipUrl = "https://github.com/$repo/archive/$remoteCommit.zip"
     Write-Log "Downloading archive for $remoteCommit"
-    Invoke-WebRequest -Uri $zipUrl -OutFile $zipPath -UseBasicParsing -TimeoutSec 300 -ErrorAction Stop
+    try {
+        Invoke-WebRequest -Uri $zipUrl -OutFile $zipPath -UseBasicParsing -TimeoutSec 300 -ErrorAction Stop
+    } catch {
+        Write-Log ("Archive download failed: " + $_.Exception.Message)
+        if (-not (Get-Command curl.exe -ErrorAction SilentlyContinue)) { throw }
+        # Query an alternate DNS server without changing machine DNS settings.
+        # --resolve preserves the URL hostname for TLS/SNI and certificate checks.
+        $archiveHost = 'codeload.github.com'
+        $addresses = @(Resolve-DnsName -Name $archiveHost -Type A -Server '119.29.29.29' -DnsOnly -ErrorAction Stop |
+            Where-Object { $_.IPAddress -match '^\d{1,3}(\.\d{1,3}){3}$' } |
+            Select-Object -ExpandProperty IPAddress -Unique)
+        if (-not $addresses.Count) { throw 'Alternate DNS returned no archive server address.' }
+        $downloaded = $false
+        foreach ($address in $addresses) {
+            Write-Log "Retrying archive with alternate DNS address $address"
+            $previous = $ErrorActionPreference
+            $ErrorActionPreference = 'Continue'
+            try {
+                $curlOutput = & curl.exe --fail --show-error --silent --noproxy $archiveHost --connect-timeout 20 --max-time 300 --resolve "${archiveHost}:443:$address" --output $zipPath "https://$archiveHost/$repo/zip/$remoteCommit" 2>&1
+                $curlCode = $LASTEXITCODE
+            } finally { $ErrorActionPreference = $previous }
+            if ($null -ne $curlCode -and $curlCode -eq 0) { $downloaded = $true; break }
+            Write-Log ("Archive retry failed: " + ($curlOutput -join ' '))
+        }
+        if (-not $downloaded) { throw 'Archive download failed through alternate DNS.' }
+    }
     Expand-Archive -Path $zipPath -DestinationPath $tmpDir -Force -ErrorAction Stop
     $roots = @(Get-ChildItem -LiteralPath $tmpDir -Directory -ErrorAction Stop)
     if ($roots.Count -ne 1) { throw 'Archive must contain exactly one root directory.' }

@@ -94,9 +94,31 @@ try {
     Ok "downloaded $zipUrl"
 }
 catch {
-    Fail "download failed: $($_.Exception.Message)"
-    Fail 'check that this machine can reach github.com'
-    exit 1
+    Warn "download failed: $($_.Exception.Message)"
+    try {
+        # Keep HTTPS certificate verification while bypassing broken local DNS.
+        $commit = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/commits/$Branch" -Headers @{ 'User-Agent' = 'shopee-bootstrap' } -TimeoutSec 60 -ErrorAction Stop
+        if ([string]$commit.sha -notmatch '^[0-9a-f]{40}$') { throw 'Invalid source commit.' }
+        $archiveHost = 'codeload.github.com'
+        $addresses = @(Resolve-DnsName -Name $archiveHost -Type A -Server '119.29.29.29' -DnsOnly -ErrorAction Stop |
+            Where-Object { $_.IPAddress -match '^\d{1,3}(\.\d{1,3}){3}$' } |
+            Select-Object -ExpandProperty IPAddress -Unique)
+        $downloaded = $false
+        foreach ($address in $addresses) {
+            $previous = $ErrorActionPreference
+            $ErrorActionPreference = 'Continue'
+            try {
+                & curl.exe --fail --show-error --silent --noproxy $archiveHost --connect-timeout 20 --max-time 300 --resolve "${archiveHost}:443:$address" --output $zipPath "https://$archiveHost/$Repo/zip/$($commit.sha)"
+                $curlCode = $LASTEXITCODE
+            } finally { $ErrorActionPreference = $previous }
+            if ($null -ne $curlCode -and $curlCode -eq 0) { $downloaded = $true; break }
+        }
+        if (-not $downloaded) { throw 'Archive download failed through alternate DNS.' }
+        Ok "downloaded immutable archive $($commit.sha)"
+    } catch {
+        Fail "download failed: $($_.Exception.Message)"
+        exit 1
+    }
 }
 
 try {

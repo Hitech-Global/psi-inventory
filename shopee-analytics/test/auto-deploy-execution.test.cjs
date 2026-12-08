@@ -21,6 +21,8 @@ const scenarios = [
   ['success', 0, true],
   ['noop', 0, true],
   ['download-failure', 1, false],
+  ['dns-fallback', 0, true],
+  ['dns-fallback-failure', 1, false],
   ['copy-failure', 1, false],
   ['deploy-failure', 1, false],
   ['invalid-sha', 1, false],
@@ -53,8 +55,21 @@ function Invoke-WebRequest {
     param($Uri, $OutFile, [switch]$UseBasicParsing, $TimeoutSec, $ErrorAction)
     if ($scenario -eq 'noop') { throw 'No-op must not download an archive' }
     if ($Uri -notlike "*/archive/$sha.zip") { throw "Archive is not pinned: $Uri" }
-    if ($scenario -eq 'download-failure') { throw 'Simulated download failure' }
+    if ($scenario -in @('download-failure', 'dns-fallback', 'dns-fallback-failure')) { throw 'Simulated download failure' }
     [IO.File]::WriteAllText($OutFile, 'fixture')
+}
+function Resolve-DnsName {
+    if ($scenario -eq 'download-failure') { throw 'DNS unavailable' }
+    return @{ IPAddress = '192.0.2.1' }
+}
+function curl.exe {
+    param([Parameter(ValueFromRemainingArguments=$true)]$NativeArguments)
+    if ($NativeArguments -contains '--insecure' -or $NativeArguments -contains '-k') { throw 'TLS verification must remain enabled' }
+    if ($NativeArguments -notcontains 'codeload.github.com:443:192.0.2.1' -or $NativeArguments[-1] -ne "https://codeload.github.com/Hitech-Global/psi-inventory/zip/$sha") { throw 'Incorrect archive fallback target' }
+    $outputIndex = [array]::IndexOf($NativeArguments, '--output')
+    if ($scenario -eq 'dns-fallback-failure') { $global:LASTEXITCODE = 6; return 'DNS fallback failed' }
+    [IO.File]::WriteAllText($NativeArguments[$outputIndex + 1], 'fixture')
+    $global:LASTEXITCODE = 0
 }
 function Expand-Archive {
     param($Path, $DestinationPath, [switch]$Force, $ErrorAction)
