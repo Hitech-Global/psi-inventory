@@ -3773,7 +3773,7 @@ function openInvBatchImport(){
         'ondrop="event.preventDefault();this.style.borderColor=\'#d9d9d9\';this.style.background=\'#fafafa\';handleInvFiles(event.dataTransfer.files)">'+
         '<div style="font-size:48px;color:#1890ff;margin-bottom:8px">📦</div>'+
         '<div style="font-size:14px;color:#333;margin-bottom:4px">'+t("html.inv.drop_hint", "点击上传或拖拽文件到此处")+'</div>'+
-        '<div style="font-size:12px;color:#999">'+t("html.inv.support_fmt", "支持 .xlsx / .xls / .csv 格式")+'</div>'+
+        '<div style="font-size:12px;color:#999">'+t("html.inv.support_fmt", "支持 .xlsx / .xls / .csv 格式")+' · 可多选，也可一次拖入多个文件</div>'+
       '</div>'+
       '<input type="file" id="inv-file-input" accept=".xlsx,.xls,.csv" multiple style="display:none" onchange="handleInvFiles(this.files);this.value=\'\'">'+
       '<div id="inv-files-summary" style="margin-top:10px"></div>'+
@@ -3863,7 +3863,7 @@ function parseInvImportRows(rows) {
       }
     });
     if(!rec.sku_code||!String(rec.sku_code).trim())rec._errors.push(t("toast.sku_code_required", "SKU编码不能为空"));
-    if(!rec.import_date)rec._errors.push(t("app.618", "\u5bfc\u5165\u65e5\u671f\u4e0d能为空"));
+    if(!rec.import_date)rec._errors.push(t("app.618", "\u5bfc\u5165\u65e5\u671f\u4e0d\u80fd\u4e3a\u7a7a"));
     if(rec.available_qty===undefined||rec.available_qty===''||!isFinite(rec.available_qty))rec._errors.push(t("toast.avail_qty_required", "可用数量不能为空且必须为数字"));
     else{if(rec.import_date instanceof Date)rec.import_date=formatDateISO(rec.import_date);else rec.import_date=String(rec.import_date).trim().slice(0,10);}
     records.push(rec);
@@ -4662,7 +4662,7 @@ function openSalesBatchImport(){
         'ondrop="event.preventDefault();this.style.borderColor=\'#d9d9d9\';this.style.background=\'#fafafa\';handleSalesFiles(event.dataTransfer.files)">'+
         '<div style="font-size:48px;color:#1890ff;margin-bottom:8px">🛒</div>'+
         '<div style="font-size:14px;color:#333;margin-bottom:4px">'+t("html.inv.drop_hint", "点击上传或拖拽文件到此处")+'</div>'+
-        '<div style="font-size:12px;color:#999">'+t("html.inv.support_fmt", "支持 .xlsx / .xls / .csv 格式")+'</div>'+
+        '<div style="font-size:12px;color:#999">'+t("html.inv.support_fmt", "支持 .xlsx / .xls / .csv 格式")+' · 可多选，也可一次拖入多个文件</div>'+
       '</div>'+
       '<input type="file" id="sales-file-input" accept=".xlsx,.xls,.csv" multiple style="display:none" onchange="handleSalesFiles(this.files);this.value=\'\'">'+
       '<div id="sales-files-summary" style="margin-top:10px"></div>'+
