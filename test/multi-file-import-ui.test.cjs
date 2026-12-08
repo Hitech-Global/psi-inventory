@@ -5,6 +5,8 @@ const fs=require('node:fs');
 const Rules=require('../assets/multi-file-import-rules.js');
 const BigSeller=require('../assets/bigseller-sales-import.js');
 const Zhisu=require('../assets/zhisu-sales-import.js');
+const BigSellerStock=require('../assets/bigseller-inventory-import.js');
+const ZhisuStock=require('../assets/zhisu-inventory-import.js');
 const app=fs.readFileSync('app.js','utf8');
 const index=fs.readFileSync('index.html','utf8');
 
@@ -115,4 +117,47 @@ test('the native BigSeller Order-Goods workbook still resolves country, channel,
 test('the native Zhisu workbook parser remains available to the multi-file sales path',()=>{
   assert.equal(typeof Zhisu.parseZhisuWorkbook,'function');
   assert.match(app,/ZhisuSalesImport\.parseZhisuWorkbook/);
+});
+
+test('inventory multi-file import dispatches BigSeller and Zhisu workbooks through their native adapters before the generic template parser',()=>{
+  const start=app.indexOf('function parseInventoryImportWorkbook(workbook,file)');
+  const end=app.indexOf('function invImportRowSource(rowNo)',start);
+  assert.ok(start>=0&&end>start);
+  const parser=app.slice(start,end);
+  assert.ok(parser.indexOf('BigSellerInventoryImport.parseBigSellerWorkbook')>=0);
+  assert.ok(parser.indexOf('ZhisuInventoryImport.parseZhisuWorkbook')>parser.indexOf('BigSellerInventoryImport.parseBigSellerWorkbook'));
+  assert.ok(parser.indexOf('parseInvImportRows(rows)')>parser.indexOf('ZhisuInventoryImport.parseZhisuWorkbook'));
+  assert.match(app,/buildBekasiSourceMap/);
+  assert.match(app,/resolveZhisuDestinations/);
+  assert.match(app,/applyBigSellerInventoryMappings/);
+  assert.match(app,/applyZhisuInventoryRecords/);
+  assert.match(app,/所选库存文件的来源格式不一致/);
+});
+
+test('the native BigSeller inventory export keeps its original SKU, quantity, warehouse and snapshot-date mapping',()=>{
+  const headers=['Image URL','SKU编号','名称','整仓可用','仓库','一级分类','SKU类型','加权成本价'];
+  const wb={SheetNames:['单个SKU','组合SKU'],Sheets:{
+    '单个SKU':{__rows:[headers,['','RD-M724','RD-M724','474','Redragon Warehouse','Redragon','Single SKU','140.00']]},
+    '组合SKU':{__rows:[['SKU编号'],['COMBO-1']]}
+  }};
+  const parsed=BigSellerStock.parseBigSellerWorkbook(wb,'库存清单20261208074735111.xlsx','2026-12-08',{utils:{sheet_to_json:sheet=>sheet.__rows||[]}});
+  assert.ok(parsed);
+  assert.equal(parsed.records.length,1);
+  assert.equal(parsed.records[0].sku_code,'RD-M724');
+  assert.equal(parsed.records[0].available_qty,474);
+  assert.equal(parsed.records[0]._sourceWarehouse,'Redragon Warehouse');
+  assert.equal(parsed.records[0].brand,'');
+  assert.equal(parsed.records[0].weighted_avg_cost,'');
+  assert.equal(parsed.snapshotDate,'2026-12-08');
+});
+
+test('the native Zhisu inventory export keeps its specification SKU, available quantity and source warehouse mapping',()=>{
+  const headers=['主键','仓库名称','商品名称','规格名称','库存数','占用库存数','可用库存数'];
+  const wb={SheetNames:['数据'],Sheets:{数据:{__rows:[headers,['1','吉隆坡一号仓','M724','RDM724B','10','2','8']]}}};
+  const parsed=ZhisuStock.parseZhisuWorkbook(wb,'仓库库存商品表_20261208.xls','2026-12-08',{utils:{sheet_to_json:sheet=>sheet.__rows||[]}});
+  assert.ok(parsed);
+  assert.equal(parsed.records.length,1);
+  assert.equal(parsed.records[0].sku_code,'RDM724B');
+  assert.equal(parsed.records[0].available_qty,8);
+  assert.equal(parsed.records[0]._sourceWarehouse,'吉隆坡一号仓');
 });

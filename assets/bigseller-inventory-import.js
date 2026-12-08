@@ -238,7 +238,10 @@
 
     if (!mergeDuplicates) {
       duplicates.forEach(function (group) {
-        var sources = group.items.map(function (r) { return r._sourceWarehouse + ' (' + r.available_qty + ')'; }).join('、');
+        var sources = group.items.map(function (r) {
+          var origin = r._sourceFile ? (r._sourceFile + ' / 文件第 ' + (r._fileRowNum || r._rowNum) + ' 行') : ('第 ' + r._rowNum + ' 行');
+          return origin + ' · ' + r._sourceWarehouse + ' (' + r.available_qty + ')';
+        }).join('、');
         group.items.forEach(function (r) { r._errors.push('同一 SKU 在同一 PSI 目标仓库重复（' + sources + '）；请调整映射或确认合并数量'); });
       });
       return { records: mapped, duplicateGroups: duplicates, mappingReady: mappingReady };
@@ -263,9 +266,13 @@
       var first = Object.assign({}, group.items[0]);
       first.available_qty = group.items.reduce(function (sum, r) { return sum + Number(r.available_qty); }, 0);
       first._sourceRows = group.items.reduce(function (all, r) { return all.concat(r._sourceRows || [r._rowNum]); }, []);
+      first._sourceFileRows = group.items.reduce(function (all, r) {
+        return all.concat(r._sourceFileRows || (r._sourceFile ? [{source_file:r._sourceFile,file_row:r._fileRowNum||r._rowNum}] : []));
+      }, []);
       first._sourceWarehouse = group.items.map(function (r) { return r._sourceWarehouse; }).filter(Boolean).join(' / ');
       first._errors = [];
       first.remark = 'BigSeller 合并源仓库：' + first._sourceWarehouse + '；原始行：' + first._sourceRows.join(', ');
+      if(first._sourceFileRows.length)first.remark += '；来源文件：' + Array.from(new Set(first._sourceFileRows.map(function(row){return row.source_file;}))).join('、');
       merged.push(first);
     });
     return { records: merged, duplicateGroups: duplicates, mappingReady: mappingReady };
@@ -374,6 +381,7 @@
       var progress = win.document && win.document.getElementById('inv-file-progress');
       if (progress) progress.remove();
     }
+    win.resetBigSellerInventoryAdapterState = resetAdapterState;
 
     win.openInvBatchImport = function () {
       resetAdapterState();
@@ -471,6 +479,7 @@
       if (typeof win.updateInvImportBtnState === 'function') win.updateInvImportBtnState();
       if (win._invBigSellerMappingReady) win.runInvPrecheck();
     }
+    win.applyBigSellerInventoryMappings = applyMappings;
 
     win.runInvPrecheck = async function () {
       var isBigSeller = win._invImportSourceMode === 'bigseller';
