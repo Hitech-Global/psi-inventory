@@ -7319,7 +7319,7 @@ async function onRpPlatformChange(){
 }
 async function rpRefreshMonthlySalesForFilters(){
   if(!window._rpSnapshot||window._rpSnapshot.status!=='ready')return;
-  var filterKey=rpVal('rp-platform')+'\\u001f'+rpVal('rp-platform-store');
+  var filterKey=rpQuery();
   if(window._rpMonthlyPlatformStoreKey===filterKey)return;
   window._rpMonthlyPlatformStoreKey=filterKey;
   try{
@@ -7460,6 +7460,7 @@ async function onRpBrandChange(){
       else wSel.value='';
     }
   }catch(e){console.warn('onRpBrandChange failed',e)}
+  await rpRefreshMonthlySalesForFilters();
   saveRpPreferences();
   loadRpSummary();rpShowCachedViewOrLoad();
 }
@@ -7506,6 +7507,7 @@ async function onRpFilterChange(){
 }
 async function onRpWarehouseChange(){
   if(!(await rpEnsurePendingSavesBeforeViewChange())) return false;
+  await rpRefreshMonthlySalesForFilters();
   await saveRpPreferences();
   await loadRpSummary();
   await loadRp();
@@ -7513,6 +7515,7 @@ async function onRpWarehouseChange(){
 }
 async function onRpSearchSubmit(){
   if(!(await rpEnsurePendingSavesBeforeViewChange())) return false;
+  await rpRefreshMonthlySalesForFilters();
   await saveRpPreferences();
   await loadRpSummary();
   await loadRp();
@@ -7529,6 +7532,7 @@ async function resetRpFilters(){
   rpClearDataCache();
   rpClearAllViews();
   await onRpCountryChange(true);
+  await rpRefreshMonthlySalesForFilters();
   await saveRpPreferences();
   loadRpSummary();
   loadRpWithHistorical();
