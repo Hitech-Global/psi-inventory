@@ -72,15 +72,22 @@ try {
     #   （镜像、fork、另一个账号）。那台机器只应该指向这一个公开仓库。
     #   诊断并修正，免得每次都卡在「取不到远端提交」。
     $expectedOrigin = 'https://github.com/Hitech-Global/psi-inventory.git'
-    $originUrl = (cmd /c "git -c safe.directory=* remote get-url origin 2>$null" | Select-Object -First 1)
-    $probe = cmd /c "git -c safe.directory=* ls-remote origin refs/heads/$Branch 2>$null"
+    # ⚠️⚠️ 重定向必须写在引号**外面** ——
+    #   "git ... 2>$null" 里的 $null 会被 PowerShell 当变量展开成空串，
+    #   整条命令变成 "git ... 2>" → cmd.exe 报「命令语法不正确」，
+    #   git 根本没跑起来（2026-12-08 15:59 生产机实测）。
+    #   本机 pwsh 复现：字符串实际内容 = "git ... 2>"。
+    $originUrl = (cmd /c "git -c safe.directory=* remote get-url origin" 2>$null | Select-Object -First 1)
+    $probe = cmd /c "git -c safe.directory=* ls-remote origin refs/heads/$Branch" 2>$null
     $probeFirst = ($probe | Select-Object -First 1)
     if (-not ($probeFirst -match '^[0-9a-f]{40}')) {
-        if ($originUrl -and $originUrl.Trim() -ne $expectedOrigin) {
-            Write-Log "⚠️ origin 指向 $($originUrl.Trim())，那里没有这个分支 —— 改回 $expectedOrigin"
+        $originText = if ($originUrl) { $originUrl.Trim() } else { '(读取不到)' }
+        if ($originUrl -and $originText -ne $expectedOrigin) {
+            Write-Log "⚠️ origin 指向 $originText，那里没有这个分支 —— 改回 $expectedOrigin"
             cmd /c "git -c safe.directory=* remote set-url origin $expectedOrigin 2>&1" | Out-Null
         } else {
-            Write-Log "⚠️ 远端没有 refs/heads/$Branch（origin = $($originUrl.Trim())）"
+            Write-Log "⚠️ 远端没有 refs/heads/$Branch（origin = $originText）"
+            Write-Log "    自查：git ls-remote origin refs/heads/$Branch 能不能返回 sha"
         }
     }
 

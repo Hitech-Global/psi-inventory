@@ -340,7 +340,51 @@ assert.match(
   /'checkout',\s*'-B',\s*\$Branch,\s*"origin\/\$Branch"/,
   '部署脚本也必须用 checkout -B <分支> origin/<分支>',
 );
-// ---- 10. 钩子只有在部署成功后才能记状态 ----
+// ---- 14. `cmd /c "..."` 的引号里不许出现 PowerShell 变量 ----
+//   ★ 2026-12-08 15:59 生产机实测踩到的坑：
+//     cmd /c "git -c safe.directory=* remote get-url origin 2>$null"
+//     里的 $null 被 PowerShell 当**变量**展开成空串 →
+//     整条命令变成 "git ... 2>" → cmd.exe 报「命令语法不正确」，
+//     git 根本没跑起来；后面又因为取到的 origin 为空而二次崩在 Null.Trim()。
+//   本机 pwsh 复现：字符串实际内容 = "git ... 2>"。
+//   规则：重定向写在引号**外面**（cmd /c "git ..." 2>$null）。
+for (const [name, text] of [
+  ['deploy-on-push.ps1', hook],
+  ['deploy-analytics-windows.ps1', deployScript],
+  ['install-self-deploy.ps1', install],
+  ['bootstrap-self-deploy.ps1', bootstrap],
+]) {
+  const offenders = text
+    .split('\n')
+    .map((line, index) => ({ line: index + 1, text: line }))
+    //   只盯「重定向符后面跟着 $ 变量」的情况 ——
+    //   `2>$null` 里的 $null 会被展开成空串；`2>&1` 里的 &1 不是变量，没问题。
+    //   其它正常的变量插值（$Branch、$expectedOrigin）不在此列。
+    .filter((row) => /cmd\s+\/c\s+"[^"]*>\s*\$\w/.test(row.text));
+  assert.deepEqual(
+    offenders.map((row) => row.line),
+    [],
+    `${name} 里 cmd /c "..." 的引号内不能出现 PowerShell 变量（$null 会被展开成空串，`
+    + '命令变成 "git ... 2>"，cmd 报「命令语法不正确」）：'
+    + offenders.map((row) => `${row.line}: ${row.text.trim()}`).join(' | '),
+  );
+}
+
+// ---- 15. 取 origin 地址时必须防住空值 ----
+//   15:59 那次就是因为 origin 取不到，$originUrl.Trim() 抛了 NullReference，
+//   把一个「远端没有分支」的问题变成了一个看不懂的崩溃。
+assert.doesNotMatch(
+  hook,
+  /\$\(\$originUrl\.Trim\(\)\)/,
+  '★ 不要在字符串插值里直接调 $originUrl.Trim() —— origin 可能读不出来（空值）会抛 NullReference',
+);
+assert.match(
+  hook,
+  /\$originText\s*=\s*if\s*\(\$originUrl\)/,
+  '取 origin 地址必须先判空再 Trim',
+);
+
+// ---- 16. 钩子只有在部署成功后才能记状态 ----
 const successIndex = hook.indexOf('if ($code -eq 0)');
 const recordIndex = hook.indexOf('Set-Content -Path $stateFile');
 const failIndex = hook.indexOf('部署失败');
