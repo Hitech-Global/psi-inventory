@@ -266,9 +266,9 @@ test('resetting filters preserves previously cached filter views and response da
 
 
 test('cached forecast views restore the full calculation context before showing the table', async () => {
-  const start = app.indexOf('async function rpShowCachedViewOrLoad(){');
-  const end = app.indexOf('\n// ==================== RP-WARM-RETURN-P1', start);
-  assert.ok(start >= 0 && end > start, 'cached view restore function exists');
+  const match = /async function rpShowCachedViewOrLoad\(\)\{[\s\S]*?\n\}/.exec(app);
+  assert.ok(match, 'cached view restore function exists');
+  const functionSource = match[0];
   const cached = {
     node: {},
     monthlySales: { 'SKU-1|ID': { '2026-12': 7 } },
@@ -306,7 +306,7 @@ test('cached forecast views restore the full calculation context before showing 
     loadRpWithHistorical: () => { throw new Error('cache hit must not load'); }
   };
   vm.createContext(sandbox);
-  vm.runInContext(app.slice(start, end) + '\nthis.run=rpShowCachedViewOrLoad;', sandbox);
+  vm.runInContext(functionSource + '\nthis.run=rpShowCachedViewOrLoad;', sandbox);
   await sandbox.run();
   assert.deepEqual(visibleAtShow.monthlySales, cached.monthlySales);
   assert.equal(visibleAtShow.monthlySalesFilterKey, cached.monthlySalesFilterKey);
