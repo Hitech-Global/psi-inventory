@@ -143,6 +143,8 @@ function createSalesImportDatabase(seedRecords) {
       order_detail_id TEXT DEFAULT '',
       order_date TEXT,
       shop_platform TEXT DEFAULT '',
+      platform TEXT DEFAULT '',
+      platform_store TEXT DEFAULT '',
       brand TEXT DEFAULT '',
       sku_code TEXT,
       quantity INTEGER DEFAULT 0,
@@ -159,7 +161,7 @@ function createSalesImportDatabase(seedRecords) {
   `);
   const columns = [
     'id', 'source_system', 'order_no', 'order_detail_id', 'order_date',
-    'shop_platform', 'brand', 'sku_code', 'quantity', 'is_valid_order',
+    'shop_platform', 'platform', 'platform_store', 'brand', 'sku_code', 'quantity', 'is_valid_order',
     'original_order_status', 'remark', 'import_batch_id', 'country'
   ];
   const insert = raw.prepare(
@@ -657,6 +659,8 @@ test('the Shopee repeated-product order 261116ETEKUBYK aggregates five qty-3 lin
     order_detail_id: '',
     order_date: '2026-11-16',
     shop_platform: '线上渠道',
+    platform: 'Shopee',
+    platform_store: 'Netac Indonesia',
     brand: 'Netac',
     sku_code: 'NT03UA31N-008G-20PK',
     quantity: 50,
