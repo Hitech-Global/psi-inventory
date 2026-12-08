@@ -774,6 +774,9 @@ function initDatabase() {
   `);
   // 幂等迁移：sales_records 增加 country 列（旧库可能不存在）
   try { d.exec(`ALTER TABLE sales_records ADD COLUMN country TEXT DEFAULT ''`); } catch (e) { /* 列已存在 */ }
+  try { d.exec(`ALTER TABLE sales_records ADD COLUMN platform TEXT DEFAULT ''`); } catch (e) { /* 列已存在 */ }
+  try { d.exec(`ALTER TABLE sales_records ADD COLUMN platform_store TEXT DEFAULT ''`); } catch (e) { /* 列已存在 */ }
+  d.exec(`CREATE INDEX IF NOT EXISTS idx_sales_records_platform_store ON sales_records(country, platform, platform_store)`);
   // 唯一索引：来源系统 + 订单号 + SKU + 店铺/平台（防止重复导入）
   d.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_sales_records_unique ON sales_records(source_system, order_no, sku_code, COALESCE(shop_platform, ''))`);
   d.exec(`CREATE INDEX IF NOT EXISTS idx_sales_records_sku ON sales_records(sku_code)`);
