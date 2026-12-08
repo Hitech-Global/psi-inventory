@@ -764,7 +764,7 @@ function createPostgresSalesImportAdapter(db, options = {}) {
     await callRun(`CREATE TEMP TABLE ${planName} (
       action TEXT NOT NULL, existing_id TEXT DEFAULT '', id TEXT DEFAULT '',
       source_system TEXT DEFAULT '', order_no TEXT DEFAULT '', order_detail_id TEXT DEFAULT '',
-      order_date TEXT, shop_platform TEXT DEFAULT '', brand TEXT DEFAULT '', sku_code TEXT DEFAULT '',
+      order_date TEXT, shop_platform TEXT DEFAULT '', platform TEXT DEFAULT '', platform_store TEXT DEFAULT '', brand TEXT DEFAULT '', sku_code TEXT DEFAULT '',
       quantity INTEGER DEFAULT 0, is_valid_order INTEGER DEFAULT 1,
       original_order_status TEXT DEFAULT '', remark TEXT DEFAULT '', country TEXT DEFAULT ''
     ) ON COMMIT DROP`);
@@ -778,14 +778,14 @@ function createPostgresSalesImportAdapter(db, options = {}) {
       )`, [json]);
     }
     await callRun(`UPDATE sales_records sr SET
-      order_date=p.order_date, shop_platform=p.shop_platform, brand=p.brand, quantity=p.quantity,
+      order_date=p.order_date, shop_platform=p.shop_platform, platform=p.platform, platform_store=p.platform_store, brand=p.brand, quantity=p.quantity,
       is_valid_order=p.is_valid_order, original_order_status=p.original_order_status,
       remark=p.remark, country=p.country, import_batch_id=?, updated_at=NOW()
       FROM ${planName} p WHERE p.action='update' AND p.existing_id=sr.id`, [classification.importBatchId || '']);
     await callRun(`INSERT INTO sales_records
-      (id, source_system, order_no, order_detail_id, order_date, shop_platform, brand, sku_code,
+      (id, source_system, order_no, order_detail_id, order_date, shop_platform, platform, platform_store, brand, sku_code,
        quantity, is_valid_order, original_order_status, remark, import_batch_id, country)
-      SELECT id, source_system, order_no, order_detail_id, order_date, shop_platform, brand, sku_code,
+      SELECT id, source_system, order_no, order_detail_id, order_date, shop_platform, platform, platform_store, brand, sku_code,
        quantity, is_valid_order, original_order_status, remark, ?, country
       FROM ${planName} WHERE action='insert'`, [classification.importBatchId || '']);
   }
