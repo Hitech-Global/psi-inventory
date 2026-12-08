@@ -8274,6 +8274,7 @@ app.get('/api/replenishment-suggestions/stockout-evidence',
 // 历史销售查看 — 仅用于字段配置面板中查看指定时间段销量，不参与任何预测计算
 app.get('/api/replenishment-suggestions/historical-sales', requireApiPermission('replenishment_view'), asyncHandler((req, res) => {
   const { mode, start, end, country, warehouse, brand, keyword, sales_status, lifecycle_status } = req.query;
+  const platformStoreFilter = buildSalesPlatformStoreFilter(req, '');
   if (!mode || !start || !end) {
     return res.status(400).json({ error: 'mode, start, end are required' });
   }
@@ -8331,6 +8332,8 @@ app.get('/api/replenishment-suggestions/historical-sales', requireApiPermission(
     if (country) { monthlySalesSql += ' AND country = ?'; monthlySalesParams.push(country); }
     // DATA-SCOPE: 销售记录数据权限过滤
     const hsMonthlyScopeFilter = buildSalesDataScopeFilter(req, '');
+    monthlySalesSql += platformStoreFilter.sql;
+    monthlySalesParams.push(...platformStoreFilter.params);
     if (hsMonthlyScopeFilter.sql) { monthlySalesSql += hsMonthlyScopeFilter.sql; monthlySalesParams.push(...hsMonthlyScopeFilter.params); }
     monthlySalesSql += ` GROUP BY sku_code, substr(${salesDate}, 1, 7)`;
     const salesRows = query(monthlySalesSql, monthlySalesParams).rows;
@@ -8376,6 +8379,8 @@ app.get('/api/replenishment-suggestions/historical-sales', requireApiPermission(
     if (country) { dailySalesSql += ' AND country = ?'; dailySalesParams.push(country); }
     // DATA-SCOPE: 销售记录数据权限过滤
     const hsDailyScopeFilter = buildSalesDataScopeFilter(req, '');
+    dailySalesSql += platformStoreFilter.sql;
+    dailySalesParams.push(...platformStoreFilter.params);
     if (hsDailyScopeFilter.sql) { dailySalesSql += hsDailyScopeFilter.sql; dailySalesParams.push(...hsDailyScopeFilter.params); }
     dailySalesSql += ' GROUP BY sku_code';
     const salesRows = query(dailySalesSql, dailySalesParams).rows;
@@ -8413,6 +8418,7 @@ app.get('/api/replenishment-suggestions/historical-sales', requireApiPermission(
 const { previousEqualRange: rpPreviousEqualRange } = require('./assets/rp-sales-period');
 app.get('/api/replenishment-suggestions/sales-period', requireApiPermission('replenishment_view'), asyncHandler((req, res) => {
   const { start, end, country, warehouse, brand, keyword, sales_status, lifecycle_status } = req.query;
+  const platformStoreFilter = buildSalesPlatformStoreFilter(req, 'sr');
   const tab = ['online', 'offline'].indexOf(String(req.query.tab || 'total')) >= 0
     ? String(req.query.tab)
     : 'total';
@@ -8474,8 +8480,8 @@ app.get('/api/replenishment-suggestions/sales-period', requireApiPermission('rep
       salesSkuSql += ' AND (sr.sku_code LIKE ? OR s.product_name LIKE ?)';
       salesSkuParams.push(`%${keyword}%`, `%${keyword}%`);
     }
-    salesSkuSql += salesScopeFilter.sql;
-    salesOnlySkuCodes = query(salesSkuSql, salesSkuParams.concat(salesScopeFilter.params)).rows.map(row => row.sku_code);
+    salesSkuSql += platformStoreFilter.sql + salesScopeFilter.sql;
+    salesOnlySkuCodes = query(salesSkuSql, salesSkuParams.concat(platformStoreFilter.params, salesScopeFilter.params)).rows.map(row => row.sku_code);
   }
 
   const skuCodes = Array.from(new Set(forecastSkuCodes.concat(salesOnlySkuCodes).filter(Boolean)));
@@ -8500,12 +8506,12 @@ app.get('/api/replenishment-suggestions/sales-period', requireApiPermission('rep
      FROM sales_records sr
      WHERE sr.sku_code IN (${placeholders})
        AND ${salesDate} >= ? AND ${salesDate} <= ?
-       AND sr.is_valid_order = 1${channelFilter}${countryFilter}${salesScopeFilter.sql}
+       AND sr.is_valid_order = 1${channelFilter}${countryFilter}${platformStoreFilter.sql}${salesScopeFilter.sql}
      GROUP BY sr.sku_code, COALESCE(sr.country, '')`,
     [start, end, previous.start, previous.end]
       .concat(skuCodes, [previous.start, end])
       .concat(country ? [country] : [])
-      .concat(salesScopeFilter.params)
+      .concat(platformStoreFilter.params, salesScopeFilter.params)
   ).rows;
 
   const data = {};
@@ -8527,6 +8533,7 @@ app.get('/api/replenishment-suggestions/sales-period', requireApiPermission('rep
 
 app.get('/api/replenishment-suggestions/monthly-sales', requireApiPermission('replenishment_view'), asyncHandler((req, res) => {
   const { start, end, country, warehouse, brand, keyword, sales_status, lifecycle_status } = req.query;
+  const platformStoreFilter = buildSalesPlatformStoreFilter(req, 'sr');
   if (!start || !end) {
     return res.status(400).json({ error: 'start, end are required (YYYY-MM)' });
   }
@@ -8580,8 +8587,8 @@ app.get('/api/replenishment-suggestions/monthly-sales', requireApiPermission('re
     if (country) { salesSkuSql += ' AND COALESCE(sr.country, \'\') = ?'; salesSkuParams.push(country); }
     if (brand) { salesSkuSql += ' AND COALESCE(NULLIF(TRIM(s.brand), \'\'), NULLIF(TRIM(sr.brand), \'\'), \'\') = ?'; salesSkuParams.push(brand); }
     if (keyword) { salesSkuSql += ' AND (sr.sku_code LIKE ? OR s.product_name LIKE ?)'; salesSkuParams.push(`%${keyword}%`, `%${keyword}%`); }
-    salesSkuSql += msSalesScopeFilter.sql;
-    salesSkuCodes = query(salesSkuSql, salesSkuParams.concat(msSalesScopeFilter.params)).rows.map(r => r.sku_code);
+    salesSkuSql += platformStoreFilter.sql + msSalesScopeFilter.sql;
+    salesSkuCodes = query(salesSkuSql, salesSkuParams.concat(platformStoreFilter.params, msSalesScopeFilter.params)).rows.map(r => r.sku_code);
   }
   const skuCodes = Array.from(new Set(forecastSkuCodes.concat(salesSkuCodes).filter(Boolean)));
   if (skuCodes.length === 0) {
@@ -8596,9 +8603,9 @@ app.get('/api/replenishment-suggestions/monthly-sales', requireApiPermission('re
             substr(${salesDate}, 6, 2) AS mo,
             COALESCE(SUM(sr.quantity), 0) AS total
      FROM sales_records sr
-     WHERE sr.sku_code IN (${placeholders}) AND ${salesDate} >= ? AND ${salesDate} <= ? AND sr.is_valid_order = 1${msSalesScopeFilter.sql}
+     WHERE sr.sku_code IN (${placeholders}) AND ${salesDate} >= ? AND ${salesDate} <= ? AND sr.is_valid_order = 1${platformStoreFilter.sql}${msSalesScopeFilter.sql}
      GROUP BY sr.sku_code, COALESCE(sr.country, ''), y, mo`,
-    skuCodes.concat([rangeStart, rangeEnd]).concat(msSalesScopeFilter.params)
+    skuCodes.concat([rangeStart, rangeEnd]).concat(platformStoreFilter.params, msSalesScopeFilter.params)
   ).rows;
 
   // 仅销售市场行：有有效销量，但没有对应国家的独立库存预测行。
@@ -8626,8 +8633,8 @@ app.get('/api/replenishment-suggestions/monthly-sales', requireApiPermission('re
     if (country) { salesOnlySql += ' AND COALESCE(sr.country, \'\') = ?'; salesOnlyParams.push(country); }
     if (brand) { salesOnlySql += ' AND COALESCE(NULLIF(TRIM(s.brand), \'\'), NULLIF(TRIM(sr.brand), \'\'), \'\') = ?'; salesOnlyParams.push(brand); }
     if (keyword) { salesOnlySql += ' AND (sr.sku_code LIKE ? OR s.product_name LIKE ?)'; salesOnlyParams.push(`%${keyword}%`, `%${keyword}%`); }
-    salesOnlySql += msSalesScopeFilter.sql + ' ORDER BY sr.sku_code';
-    salesOnlyRows = query(salesOnlySql, salesOnlyParams.concat(msSalesScopeFilter.params)).rows;
+    salesOnlySql += platformStoreFilter.sql + msSalesScopeFilter.sql + ' ORDER BY sr.sku_code';
+    salesOnlyRows = query(salesOnlySql, salesOnlyParams.concat(platformStoreFilter.params, msSalesScopeFilter.params)).rows;
   }
 
   const data = {};
