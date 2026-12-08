@@ -153,7 +153,7 @@ exit $result
   }
   // Execute the real Compose resolver with SYSTEM-like missing-plugin behavior.
   const deployment = fs.readFileSync(path.resolve(__dirname, '../deploy/deploy-analytics-windows.ps1'), 'utf8');
-  const composeBlock = deployment.slice(deployment.indexOf('# Resolve Compose independently'), deployment.indexOf("Write-Step '1/7 当前版本'"));
+  const composeBlock = deployment.slice(deployment.indexOf('$composeExecutable = $dockerCmd.Source'), deployment.indexOf('# 引擎不可达时'));
   for (const scenario of ['compose-plugin', 'standalone-fallback', 'compose-missing']) {
     const harness = path.join(temp, `compose-${scenario}.ps1`);
     fs.writeFileSync(harness, `
@@ -178,7 +178,8 @@ function fixture-compose {
 }
 ${composeBlock}
 $result = Invoke-DockerCompose -Quiet -Arguments @('--env-file', 'runtime/.env', 'ps', '-q', 'postgres')
-if ($result -ne 'fixture-compose-output') { throw 'Compose output was replaced by exit code' }
+if ($result.Output -ne 'fixture-compose-output') { throw 'Compose output was replaced by exit code' }
+if ($result.Code -ne 0) { throw 'Compose exit code was lost' }
 exit 0
 `, 'utf8');
     const result = spawnSync(shell, ['-NoProfile', '-File', harness], { encoding: 'utf8', timeout: 15000 });
@@ -188,7 +189,10 @@ exit 0
 
   // Execute the actual deployment verification block with deterministic time.
   const deployText = fs.readFileSync(path.resolve(__dirname, '../deploy/deploy-analytics-windows.ps1'), 'utf8');
-  const verification = deployText.slice(deployText.indexOf("Write-Step '7/7 验证'"));
+  const verification = deployText.slice(
+    deployText.indexOf("Write-Step '7/7 验证'"),
+    deployText.indexOf('    if (-not $verified) { throw'),
+  );
   for (const scenario of ['healthy', 'health-failure', 'version-mismatch', 'oauth-failure']) {
     const harness = path.join(temp, `verification-${scenario}.ps1`);
     fs.writeFileSync(harness, `
@@ -210,10 +214,83 @@ function Invoke-RestMethod {
     return @{ runningCommit = $SourceCommit }
 }
 ${verification}
+if (-not $verified) { Write-Host "NOT_VERIFIED"; exit 1 }
+Write-Host "VERIFIED"
+exit 0
 `, 'utf8');
     const result = spawnSync(shell, ['-NoProfile', '-File', harness], { encoding: 'utf8', timeout: 15000 });
     assert.equal(result.status, scenario === 'healthy' ? 0 : 1, `${scenario}\n${result.stdout}\n${result.stderr}`);
     console.log(`Deployment verification scenario passed: ${scenario}`);
+  }
+
+  // ★ 2026-12-08 事故回归：**构建失败必须回滚，并把服务重新拉起来**。
+  //   之前构建失败后脚本直接退出，整站下线 —— 这条断言就是防止那样再发生。
+  const rollbackBlock = deployText.slice(deployText.indexOf('function Restore-RunningServices'), deployText.indexOf('\n# 引擎不可达时'));
+  // 回滚场景使用独立工作目录，避免与驱动场景互相污染。
+  const rollbackRoot = path.join(temp, 'rollback');
+  for (const scenario of ['build-failure', 'schema-failure', 'up-failure', 'engine-down']) {
+    const markerDir = path.join(rollbackRoot, scenario);
+    fs.mkdirSync(markerDir, { recursive: true });
+    const harness = path.join(markerDir, 'harness.ps1');
+    fs.writeFileSync(harness, `
+$ErrorActionPreference = 'Stop'
+$scenario = '${scenario}'
+$env:TEST_MARKER_DIR = ${quote(markerDir)}
+$script:upCalls = 0
+$script:buildCalls = 0
+function Start-Sleep { }
+# Host 输出在 harness 里会被框架接管，恢复函数可能刷屏 —— 替身掉它，只留文件断言。
+function Write-Host { param($Object, $ForegroundColor) [Console]::WriteLine([string]$Object) }
+# 回滚里的等待循环用真实时钟 —— 用递增时钟让它一轮就判定完，避免测试挂死。
+$script:clock = [datetime]'2026-12-08T12:00:00'
+function Get-Date { $script:clock = $script:clock.AddSeconds(60); return $script:clock }
+function docker {
+    param([Parameter(ValueFromRemainingArguments=$true)]$NativeArguments)
+    if ($scenario -eq 'engine-down') { $global:LASTEXITCODE = 1; return 'Cannot connect to the Docker daemon' }
+    $global:LASTEXITCODE = 0
+    '27.0.0'
+}
+function Invoke-WebRequest {
+    param($Uri, [switch]$UseBasicParsing, $TimeoutSec, $ErrorAction)
+    if ($scenario -eq 'engine-down') { throw 'service down' }
+    return [pscustomobject]@{ StatusCode = 200 }
+}
+function Invoke-DockerCompose {
+    param([string[]]$Arguments, [switch]$Quiet, [switch]$AllowFailure)
+    $joined = $Arguments -join ' '
+    if ($joined -match '(^| )build( |$)') { $script:buildCalls++ }
+    if ($joined -match 'up -d') {
+        $script:upCalls++
+        Set-Content -Path (Join-Path $env:TEST_MARKER_DIR 'up-calls') -Value $script:upCalls
+    }
+    # 回滚路径绝不能再次触发构建 —— 否则失败的构建会被无限重试。
+    if ($script:buildCalls -gt 1) { throw 'Rollback must not rebuild images' }
+    $code = 0
+    if ($scenario -eq 'build-failure' -and $joined -match '(^| )build( |$)') { $code = 1 }
+    if ($scenario -eq 'schema-failure' -and $joined -match '(^| )run( |$)') { $code = 1 }
+    return [pscustomobject]@{ Code = $code; Output = @('fixture') }
+}
+# 该块依赖脚本内定义的 Test-DockerEngine —— 这里按原样提供（测试替身）。
+function Test-DockerEngine {
+    if ($scenario -eq 'engine-down') { return [pscustomobject]@{ Ok = $false; Detail = 'daemon unreachable' } }
+    return [pscustomobject]@{ Ok = $true; Detail = '27.0.0' }
+}
+${rollbackBlock}
+$ok = Restore-RunningServices -Reason 'simulated failure'
+Set-Content -Path (Join-Path $env:TEST_MARKER_DIR 'restored') -Value ([string]$ok)
+if (-not $ok) { exit 1 }
+exit 0
+`, 'utf8');
+    const result = spawnSync(shell, ['-NoProfile', '-File', harness], { encoding: 'utf8', timeout: 20000 });
+    // engine-down 无法恢复 → 必须返回失败，绝不能报成功。
+    assert.equal(result.status, scenario === 'engine-down' ? 1 : 0, `${scenario}\n${result.stdout}\n${result.stderr}`);
+    const restored = fs.readFileSync(path.join(markerDir, 'restored'), 'utf8').trim();
+    assert.equal(restored, scenario === 'engine-down' ? 'False' : 'True', `${scenario}: restore result`);
+    if (scenario !== 'engine-down') {
+      const upCalls = fs.readFileSync(path.join(markerDir, 'up-calls'), 'utf8').trim();
+      assert.ok(Number(upCalls) >= 1, `${scenario}: services must be restarted from existing images`);
+    }
+    console.log(`Rollback scenario passed: ${scenario}`);
   }
 } finally {
   fs.rmSync(temp, { recursive: true, force: true });

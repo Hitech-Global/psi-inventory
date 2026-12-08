@@ -29,7 +29,18 @@ assert.match(driver, /LastRunTime -ge \$startedAfter/);
 assert.doesNotMatch(driver, /New-ScheduledTaskTrigger/);
 assert.match(driver, /ForEach-Object \{ Write-Log \(\[string\]\$_\) \}/);
 assert.match(deploy, /\$status\.runningCommit -eq \$SourceCommit/);
-assert.match(deploy, /if \(-not \$verified\) \{ Fail/);
+// ★ 2026-12-08 事故：构建失败后脚本直接退出，整站下线。
+//   现在任何失败都必须走回滚（用已有镜像把服务拉起来），而不是一走了之。
+assert.match(deploy, /function Restore-RunningServices/);
+assert.match(deploy, /catch \{[\s\S]{0,400}?Restore-RunningServices -Reason \$reason/);
+assert.match(deploy, /Restore-RunningServices[\s\S]{0,600}?'up', '-d', '--no-build'/);
+// 回滚路径绝不能再次触发构建 —— 否则失败的构建会被反复重试。
+{
+  const rollback = deploy.slice(deploy.indexOf('function Restore-RunningServices'), deploy.indexOf('# 引擎不可达时'));
+  assert.doesNotMatch(rollback, /'build'/, '回滚里不能出现 build —— 只用已有镜像');
+}
+// 引擎不可达时不能盲动（此时服务多半还在正常跑）。
+assert.match(deploy, /if \(-not \$engine\.Ok\)[\s\S]{0,400}?exit 1/);
 assert.match(deploy, /'ad-group-import-worker'/);
 assert.match(deploy, /'--build-arg', "SHOPEE_SOURCE_COMMIT=\$SourceCommit"/);
 assert.match(deploy, /'--no-build'/);
