@@ -5,20 +5,67 @@
 > 在**生产机的管理员 PowerShell** 里执行这一行就够了：
 >
 > ```powershell
-> irm https://raw.githubusercontent.com/Hitech-Global/psi-inventory/fix/shopee-brand-portal-modern-oauth-20261027/shopee-analytics/deploy/bootstrap-self-deploy.ps1 | iex
+> irm https://raw.githubusercontent.com/Hitech-Global/psi-inventory/766a1d7cb97de1356c2e5a8b0ac944bf71fde107/shopee-analytics/deploy/bootstrap-self-deploy.ps1 | iex
 > ```
 >
-> 它会：拉远端最新代码 → 装 OpenSSH Server → 注册计划任务 → 立刻自检部署一次。
+> 它会：拉远端最新代码 → 装 OpenSSH Server → 注册计划任务 → **验证它真的会每 5 分钟重复触发** → 立刻自检部署一次。
 >
 > 仓库是**公开**的，所以这一步匿名就能拉，不需要任何凭据。
 >
+> > ⚠️ URL 里的 **commit SHA 是钉死的**，不要换成分支名 ——
+> > `raw.githubusercontent.com` 对分支路径会走缓存，可能给你一份旧脚本。
+> > 换了 commit 就换 SHA。（2026-12-08 那次翻车排查就吃过这个亏。）
+>
 > 想先看内容再执行（更稳）：
 > ```powershell
-> $u = 'https://raw.githubusercontent.com/Hitech-Global/psi-inventory/fix/shopee-brand-portal-modern-oauth-20261027/shopee-analytics/deploy/bootstrap-self-deploy.ps1'
+> $u = 'https://raw.githubusercontent.com/Hitech-Global/psi-inventory/766a1d7cb97de1356c2e5a8b0ac944bf71fde107/shopee-analytics/deploy/bootstrap-self-deploy.ps1'
 > irm $u -OutFile "$env:TEMP\bs.ps1"; notepad "$env:TEMP\bs.ps1"; & "$env:TEMP\bs.ps1"
 > ```
 >
 > 下面是从零开始的完整步骤（等价，但每步都写清楚）。
+
+---
+
+## ⚠️ 2026-12-08 事故记录：任务注册成功，但只触发了一次
+
+**现象**：12-07 18:20 那次部署成功后，计划任务**再也没部署过任何东西**（19 小时内远端推了 8 个 commit，线上纹丝不动）。
+
+**根因**：`New-ScheduledTaskTrigger` 只给了 `-RepetitionInterval`，没给 `-RepetitionDuration`。
+
+MS 文档（New-ScheduledTaskTrigger）原文：
+
+> **-RepetitionInterval**: "The task will run, wait for the time interval specified, and then run again.
+> **This cycle continues for the time that you specify for the _RepetitionDuration_ parameter.**"
+> **-RepetitionDuration**: 默认值 **None**。
+
+→ 不给 Duration = 重复周期没有长度 = **只触发一次**。
+
+**为什么肉眼完全看不出来**：
+
+| 核对项 | 当时的显示 | 是不是真的正常 |
+|---|---|---|
+| 任务状态 | `Ready` | ✅ 正常 |
+| 账户 / 权限 | `SYSTEM` / `Highest` | ✅ 正常 |
+| 下次运行 | `12/07/2026 18:21:50` | ⚠️ **那是第一次触发时间，永远看起来是对的** |
+| 上次结果 | `267011`（0x41303 = 尚未运行） | ⚠️ 正常，但也没暴露任何问题 |
+
+→ 注册成功 ≠ 会重复触发。**只有两样东西能证明它会再来一次**：
+① 任务 XML 里有 `<Repetition><Duration>`；② 跑完一轮后 `NextRunTime` 往后推了。
+
+**已修**（commit `766a1d7c`）：
+
+- 触发器补 `-RepetitionDuration ([TimeSpan]::MaxValue)`；
+- 4/5 核对：导出任务 XML，没有 `<Duration>` 直接失败退出；
+- 5/5 SYSTEM 实测：触发一次后检查 `NextRunTime` 有没有往后推，没有就失败退出；
+- 新增本地测试 `test/self-deploy-repetition.test.cjs`，把这些变成会失败的断言（不推 CI 也能挡住）。
+
+**同一轮还修掉的三个同源问题**：
+
+| 问题 | 后果 | 修法 |
+|---|---|---|
+| 安装脚本盯的日志 ≠ 钩子写的日志 | 5/5 实测永远读不到 SYSTEM 的输出，被误判成「任务没跑」 | 两边统一到 `<repoRoot>\runtime\auto-deploy.log` |
+| 钩子没有心跳 | 「任务没触发」和「触发了但失败」在日志里长得一样 | 钩子第一件事就是写心跳 |
+| 拉代码排在 docker 之后 | docker 一挂，修复补丁永远上不了线（死锁） | 钩子先把工作区切到最新，再做依赖 docker 的重建 |
 
 ---
 
@@ -155,6 +202,8 @@ Get-Content 'D:\电商数据分析系统\psi-inventory-feishu-auth\runtime\auto-
 | 现象 | 原因 | 处理 |
 |---|---|---|
 | 任务不执行 | 计划任务创建时不是管理员 | 用管理员 PowerShell 重跑安装脚本 |
+| **任务只跑了一次就不响了** | 触发器缺 `-RepetitionDuration`（2026-12-08 线上翻车根因） | 重跑安装脚本（新版会导出任务 XML 检查 `<Duration>`，并在实测后核对 `NextRunTime` 有没有往后推） |
 | 一直显示「没有新提交」 | 远端分支没推上去 | `git ls-remote https://github.com/Hitech-Global/psi-inventory.git refs/heads/fix/shopee-brand-portal-modern-oauth-20261027` 看 sha 是否变了 |
 | fetch 失败 | 生产机网络 | `Get-Content runtime\auto-deploy.log -Tail 20` 看具体错误 |
 | 部署失败 | 代码或环境问题 | 日志里有 deploy-analytics-windows.ps1 的完整输出；**状态文件未更新，下次会自动重试** |
+| 日志里出现 `docker 引擎不可达` | Docker Desktop 是**按用户**跑的桌面应用，SYSTEM 账户下常常是停的 | 登录后启动 Docker Desktop；日志里已给出同样的提示 |

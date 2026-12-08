@@ -1,12 +1,16 @@
 # 没有那台机器的访问权时，怎么把部署做掉
 
 > 2026-12-07 实测记录。所有结论都是**实测出来的**，不是推测。
+>
+> **2026-12-08 追加**：安装已在生产机执行完，但**任务只触发了一次**就停了 ——
+> 根因是触发器缺 `-RepetitionDuration`（详见 `production-self-deploy-setup.md` 的事故记录）。
+> 修复已推送（`766a1d7c`），**还需要在生产机上重跑一次安装命令**才能生效。
 
 ---
 
 ## 结论先说
 
-**代码已经在 GitHub 上了**（`22939369`，公开仓库，匿名可拉）。
+**代码已经在 GitHub 上了**（公开仓库，匿名可拉）。
 生产机缺的只有一件事：**有人在那台机器上执行一条命令**。
 
 一旦执行了，之后每次发布都是「开发机 push → 生产机自动部署」，**永远不再需要远程通道**。
@@ -44,7 +48,7 @@
 连上之后，在生产机的 PowerShell 里执行这一行：
 
 ```powershell
-irm https://raw.githubusercontent.com/Hitech-Global/psi-inventory/fix/shopee-brand-portal-modern-oauth-20261027/shopee-analytics/deploy/bootstrap-self-deploy.ps1 | iex
+irm https://raw.githubusercontent.com/Hitech-Global/psi-inventory/766a1d7cb97de1356c2e5a8b0ac944bf71fde107/shopee-analytics/deploy/bootstrap-self-deploy.ps1 | iex
 ```
 
 它会：拉远端最新代码 → 装 OpenSSH Server → 注册计划任务（每 5 分钟查一次）→ 立刻自检部署一次。
@@ -58,13 +62,13 @@ irm https://raw.githubusercontent.com/Hitech-Global/psi-inventory/fix/shopee-bra
 同样一条命令，在**物理接触**生产机时执行（管理员 PowerShell）：
 
 ```powershell
-irm https://raw.githubusercontent.com/Hitech-Global/psi-inventory/fix/shopee-brand-portal-modern-oauth-20261027/shopee-analytics/deploy/bootstrap-self-deploy.ps1 | iex
+irm https://raw.githubusercontent.com/Hitech-Global/psi-inventory/766a1d7cb97de1356c2e5a8b0ac944bf71fde107/shopee-analytics/deploy/bootstrap-self-deploy.ps1 | iex
 ```
 
 想先看内容再跑：
 
 ```powershell
-$u = 'https://raw.githubusercontent.com/Hitech-Global/psi-inventory/fix/shopee-brand-portal-modern-oauth-20261027/shopee-analytics/deploy/bootstrap-self-deploy.ps1'
+$u = 'https://raw.githubusercontent.com/Hitech-Global/psi-inventory/766a1d7cb97de1356c2e5a8b0ac944bf71fde107/shopee-analytics/deploy/bootstrap-self-deploy.ps1'
 irm $u -OutFile "$env:TEMP\bs.ps1"; notepad "$env:TEMP\bs.ps1"; & "$env:TEMP\bs.ps1"
 ```
 
@@ -127,17 +131,33 @@ Register-ScheduledTask : 无法对参数"Action"执行参数验证。参数为 N
 
 | 项 | 状态 |
 |---|---|
-| GitHub 远端 | `22939369` ✅ 与本地一致 |
-| 本次要上线的功能 | Brand Ads 判定修正 · 3PF 多店分组 + 档案编辑 + 重新授权提醒 · 订单费用每日入库 |
-| 测试 | **416 全绿** |
-| 生产 | 仍是旧版（前端 `styles.css` 129458B vs 本地 133716B） |
-| 卡在哪 | **只差一条命令被执行** |
+| GitHub 远端 | `766a1d7c` ✅ 与本地一致 |
+| 本次要上线的功能 | Brand Ads 判定修正 · 3PF 多店分组 + 档案编辑 + 重新授权提醒 · 订单费用每日入库 · **自部署触发器修复** |
+| 测试 | **460 语法 + 231 个测试文件全绿** |
+| 生产 | 仍是旧版 —— `/api/shopee-analytics/deploy/status` 返回 401（旧代码里还没有这个墙外接口） |
+| 卡在哪 | **只差一条命令被执行**（安装脚本必须重跑一次，旧的触发器不会自己变好） |
 
 生产跑的是哪版，现在可以直接查（不用远程通道）：
 
 ```bash
-curl -s https://analytics.hitechanalytics.top/api/shopee-analytics/deploy/status
+curl -s https://analytics.hitechanalysis.top/api/shopee-analytics/deploy/status
 ```
 
 > 这个接口是只读的 —— 刻意**不**提供「从公网触发部署」，
 > 那等于在公网上开一个能被猜到的远程执行入口。
+> 它 401 的原因不是故障，而是**线上还跑着 12-07 那个版本**（那时接口还在登录墙内）；
+> 等新版部署上去，它就会返回 commit 和部署日志末尾 —— 那之后不用任何远程通道也能查状态。
+
+### 在生产机上重跑安装（管理员 PowerShell）
+
+```powershell
+irm https://raw.githubusercontent.com/Hitech-Global/psi-inventory/766a1d7cb97de1356c2e5a8b0ac944bf71fde107/shopee-analytics/deploy/bootstrap-self-deploy.ps1 | iex
+```
+
+新版安装脚本会**当场证明**它真的能重复触发：
+
+- 4/5 导出任务 XML，确认 `<Repetition>` 里有 `<Duration>`（没有就直接失败退出）；
+- 5/5 用 SYSTEM 账户实测触发一次，然后检查 `NextRunTime` 有没有往后推。
+
+这两条正是 12-07 那次翻车时**本该拦住它**的检查。
+
