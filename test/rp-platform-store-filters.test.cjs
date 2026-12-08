@@ -197,3 +197,25 @@ test('filtered monthly sales helpers treat a missing month as zero, and failed A
   assert.equal(context.rpFilteredMonthlyAverage({}, 'SKU-1|印度尼西亚', 90, 50), 0);
   assert.equal(context.rpFilteredMonthlyAverage(null, 'SKU-1|印度尼西亚', 90, 50), 50);
 });
+
+
+test('forecast filter changes show localized loading, completion and failure feedback without replacing the table', () => {
+  assert.match(app, /id="rp-filter-status" class="rp-filter-status"/);
+  assert.match(app, /html\.renderReplenishment may resolve to a translated template/);
+  assert.match(app, /rpStatusTable\.insertAdjacentHTML\('beforebegin'/);
+  assert.match(app, /role="status" aria-live="polite"/);
+  assert.match(app, /正在根据筛选条件更新数据/);
+  assert.match(app, /筛选已更新/);
+  assert.match(app, /筛选更新失败，请重试/);
+  assert.match(app, /@keyframes rpFilterSpin/);
+  assert.match(app, /function rpFilterLoadingStart\(\)/);
+  assert.match(app, /function rpFilterLoadingFinish\(success\)/);
+  assert.match(app, /async function rpRunFilterAction\(action\)/);
+  assert.match(app, /setTimeout\(function\(\)[\s\S]*?\},1800\)/);
+  assert.match(app, /async function onRpPlatformChange\(\)[\s\S]*?return rpRunFilterAction/);
+  assert.match(app, /async function onRpCountryChange\(skipDataReload\)[\s\S]*?return rpRunFilterAction/);
+  assert.match(app, /async function onRpBrandChange\(\)[\s\S]*?return rpRunFilterAction/);
+  assert.match(app, /async function onRpFilterChange\(\)[\s\S]*?return rpRunFilterAction/);
+  assert.match(app, /async function resetRpFilters\(\)[\s\S]*?return rpRunFilterAction/);
+  assert.match(app, /async function rpApplyFilterChangeCore\(\)[\s\S]*?await rpShowCachedViewOrLoad\(\)/);
+});
