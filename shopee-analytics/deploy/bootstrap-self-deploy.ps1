@@ -92,6 +92,38 @@ try {
     #   calling git directly - the wrapper exists to stop PowerShell 5.1 from
     #   treating git's stderr as a terminating error, and on a box without
     #   cmd that fallback is the only option anyway.
+    # NOTE: make sure the remote actually HAS the branch we track.
+    #   On a box whose "origin" points somewhere else (a mirror, a fork,
+    #   another account), the branch is simply not there - and the failure
+    #   shows up much later, far away from its cause, as
+    #   "cannot resolve origin/<branch>".
+    #   Check it up front and repair an obviously wrong URL.
+    $expectedOrigin = 'https://github.com/Hitech-Global/psi-inventory.git'
+    $originLine = cmd /c "git remote get-url origin 2>&1"
+    $currentOrigin = ''
+    if ($LASTEXITCODE -eq 0 -and $originLine) {
+        $currentOrigin = ((($originLine | Select-Object -First 1) -split '\s+') | Where-Object { $_ })[0]
+    }
+    $probe = cmd /c "git ls-remote origin refs/heads/$Branch 2>&1"
+    $probeFirst = ($probe | Select-Object -First 1)
+    if (-not ($probeFirst -match '^[0-9a-f]{40}')) {
+        if ($currentOrigin -and ($currentOrigin -ne $expectedOrigin)) {
+            Warn "origin points to $currentOrigin - and that remote does not have this branch."
+            Warn "switching it to $expectedOrigin"
+            cmd /c "git remote set-url origin $expectedOrigin 2>&1" | Out-Null
+            $probe = cmd /c "git ls-remote origin refs/heads/$Branch 2>&1"
+            $probeFirst = ($probe | Select-Object -First 1)
+        }
+        if (-not ($probeFirst -match '^[0-9a-f]{40}')) {
+            Fail "the remote does not have refs/heads/$Branch (origin = $currentOrigin)"
+            Write-Output ($probe | Out-String)
+            Fail "fix it with: git remote set-url origin $expectedOrigin"
+            Pop-Location
+            exit 1
+        }
+    }
+    Ok "remote has the branch (origin = $currentOrigin)"
+
     # NOTE: fetch with an EXPLICIT refspec, not `git fetch origin --prune`.
     #   The production clone is a SINGLE-BRANCH clone: its local refspec only
     #   tracks main, so `origin/<the branch we track>` does not exist locally.
