@@ -7617,6 +7617,17 @@ async function renderReplenishment(){
 .rp-filter-status.is-loading .rp-filter-status-icon{color:var(--primary,#2563eb);animation:rpFilterSpin .85s linear infinite}
 @keyframes rpFilterSpin{to{transform:rotate(360deg)}}
 </style><div id="rp-filter-status" class="rp-filter-status" hidden role="status" aria-live="polite" aria-atomic="true"></div><div id="rp-table"></div></div>`, {v1: hasPermission('replenishment_edit')?t('gen.L3813.1','<button class="btn btn-success btn-sm rp-gen-btn" onclick="genRp()">🔄 重新计算</button>'):'', v2: hasPermission('replenishment_edit')?t('gen.L3813.2','<button class="btn btn-success btn-sm rp-gen-btn" onclick="genRp()" style="margin-right:8px">🔄 重新计算</button>'):'', v3: hasPermission('po_create')?t('gen.L3813.3','<button class="btn btn-primary btn-sm" id="rp-po-btn" onclick="genPOModal()">🛒 生成PO</button>'):''});
+  // html.renderReplenishment may resolve to a translated template; guarantee the status strip exists in every language.
+  if(!document.getElementById('rp-filter-status-style')){
+    var rpStatusStyle=document.createElement('style');
+    rpStatusStyle.id='rp-filter-status-style';
+    rpStatusStyle.textContent='.rp-filter-status{display:none;align-items:center;gap:8px;margin:8px 20px 10px;padding:8px 12px;border:1px solid var(--border,#e5e7eb);border-radius:8px;background:var(--surface-secondary,#f8fafc);color:var(--text-secondary,#667085);font-size:12px;line-height:18px}.rp-filter-status.is-visible{display:flex}.rp-filter-status.is-success{color:#15803d;background:#f0fdf4;border-color:#bbf7d0}.rp-filter-status.is-error{color:#b42318;background:#fef2f2;border-color:#fecaca}.rp-filter-status-icon{display:inline-flex;align-items:center;justify-content:center;min-width:16px;font-size:15px}.rp-filter-status.is-loading .rp-filter-status-icon{color:var(--primary,#2563eb);animation:rpFilterSpin .85s linear infinite}@keyframes rpFilterSpin{to{transform:rotate(360deg)}}';
+    document.head.appendChild(rpStatusStyle);
+  }
+  if(!document.getElementById('rp-filter-status')){
+    var rpStatusTable=document.getElementById('rp-table');
+    if(rpStatusTable)rpStatusTable.insertAdjacentHTML('beforebegin','<div id="rp-filter-status" class="rp-filter-status" hidden role="status" aria-live="polite" aria-atomic="true"></div>');
+  }
   var rpFilterActions=document.querySelector('#rp-collapsible .filter-actions');
   if(rpFilterActions){
     var statusFilter=document.createElement('div');
