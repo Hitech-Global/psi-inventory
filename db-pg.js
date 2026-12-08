@@ -967,6 +967,22 @@ async function initDatabase() {
   try { await exec(`ALTER TABLE sales_records ADD COLUMN IF NOT EXISTS country TEXT DEFAULT ''`); } catch (e) { /* 列已存在 */ }
   await exec(`ALTER TABLE sales_records ADD COLUMN IF NOT EXISTS platform TEXT DEFAULT ''`);
   await exec(`ALTER TABLE sales_records ADD COLUMN IF NOT EXISTS platform_store TEXT DEFAULT ''`);
+  // 一次性兼容旧版导入：此前平台/店铺写在 remark（平台=...；店铺=...），迁移到独立字段。
+  const legacySalesMetaResult = await p.query("SELECT id, remark FROM sales_records WHERE (COALESCE(platform, '') = '' OR COALESCE(platform_store, '') = '') AND (remark LIKE '%平台=%' OR remark LIKE '%店铺=%')");
+  const legacySalesMetaUpdates = legacySalesMetaResult.rows.map(row => {
+    const remark = String(row.remark || '');
+    const platform = (remark.match(/(?:^|[；;])平台=([^；;]*)/) || [])[1] || '';
+    const store = (remark.match(/(?:^|[；;])店铺=([^；;]*)/) || [])[1] || '';
+    return { id: row.id, platform: platform.trim(), platform_store: store.trim() };
+  }).filter(row => row.platform || row.platform_store);
+  for (let i = 0; i < legacySalesMetaUpdates.length; i += 1000) {
+    const chunk = legacySalesMetaUpdates.slice(i, i + 1000);
+    await p.query(`UPDATE sales_records AS sr
+      SET platform = CASE WHEN COALESCE(sr.platform, '') = '' THEN x.platform ELSE sr.platform END,
+          platform_store = CASE WHEN COALESCE(sr.platform_store, '') = '' THEN x.platform_store ELSE sr.platform_store END
+      FROM jsonb_to_recordset($1::jsonb) AS x(id TEXT, platform TEXT, platform_store TEXT)
+      WHERE sr.id = x.id`, [JSON.stringify(chunk)]);
+  }
   await exec(`CREATE INDEX IF NOT EXISTS idx_sales_records_platform_store ON sales_records(country, platform, platform_store)`);
   await exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_sales_records_unique ON sales_records(source_system, order_no, sku_code, COALESCE(shop_platform, ''))`);
   await exec(`CREATE INDEX IF NOT EXISTS idx_sales_records_sku ON sales_records(sku_code)`);
