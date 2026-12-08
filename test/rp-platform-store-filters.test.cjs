@@ -219,3 +219,47 @@ test('forecast filter changes show localized loading, completion and failure fee
   assert.match(app, /async function resetRpFilters\(\)[\s\S]*?return rpRunFilterAction/);
   assert.match(app, /async function rpApplyFilterChangeCore\(\)[\s\S]*?await rpShowCachedViewOrLoad\(\)/);
 });
+
+
+test('previously filtered forecast views render from cache before any monthly-sales request', () => {
+  const start = app.indexOf('async function rpApplyFilterChangeCore(){');
+  const end = app.indexOf('\nasync function onRpPlatformChange(){', start);
+  assert.ok(start >= 0 && end > start, 'central filter action exists');
+  const core = app.slice(start, end);
+  const cacheLookup = core.indexOf('var cached=rpGetViewNode(viewKey)');
+  const cachedShow = core.indexOf('rpShowCachedViewOrLoad();');
+  const firstNetworkWait = core.indexOf('await rpRefreshMonthlySalesForFilters');
+  assert.ok(cacheLookup >= 0 && cachedShow > cacheLookup, 'cached view is looked up and shown');
+  assert.ok(firstNetworkWait > cachedShow, 'cache-hit path displays before the network-wait path');
+  assert.match(core, /if\(cached\)[\s\S]*?rpShowCachedViewOrLoad\(\);[\s\S]*?saveRpPreferences\(\);[\s\S]*?return true/);
+});
+
+test('cached forecast views restore the monthly-sales context that belongs to their filter key', () => {
+  assert.match(app, /function rpStoreViewNode\(viewKey,container\)[\s\S]*?monthlySales:monthlyKey\?snapshot\.monthlySales:null/);
+  const start = app.indexOf('async function rpShowCachedViewOrLoad(){');
+  const end = app.indexOf('\n// ==================== RP WARM-RETURN-P1', start);
+  const show = app.slice(start, end);
+  assert.match(show, /cached\.monthlySalesFilterKey===monthlyKey&&cached\.monthlySales/);
+  assert.ok(show.indexOf('snapshot.monthlySales=cached.monthlySales') < show.indexOf('rpShowView(viewKey)'));
+});
+
+test('platform and store filter option lists are cached per country/platform and invalidated on real data changes', () => {
+  assert.match(app, /window\._rpSalesFilterOptionsCache/);
+  assert.match(app, /optionCache\.get\(country\)/);
+  assert.match(app, /entry\.storesByPlatform\[platformKey\]/);
+  assert.match(app, /if\(window\._rpSalesFilterOptionsCache\)window\._rpSalesFilterOptionsCache\.clear\(\)/);
+});
+
+test('fast filter cache hits do not flash the loading strip; slow actions still show it', () => {
+  assert.match(app, /var loadingTimer=setTimeout\(function\(\)[\s\S]*?loadingShown=true;\s*rpFilterLoadingStart\(\);\s*\},120\)/);
+  assert.match(app, /if\(loadingShown\)rpFilterLoadingFinish\(success\)/);
+});
+
+test('resetting filters preserves previously cached filter views and response data', () => {
+  const start = app.indexOf('async function resetRpFilters(){');
+  const end = app.indexOf('\nfunction rpQuery(){', start);
+  assert.ok(start >= 0 && end > start, 'reset filter handler exists');
+  const reset = app.slice(start, end);
+  assert.doesNotMatch(reset, /rpClearDataCache\(\)|rpClearAllViews\(\)/);
+  assert.match(reset, /return rpApplyFilterChangeCore\(\)/);
+});
