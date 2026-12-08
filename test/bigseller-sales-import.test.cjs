@@ -47,6 +47,8 @@ test('BigSeller parser imports only blank / Pay in Advance / Credit markers', ()
   assert.equal(parsed.records[0].order_date, '2026-11-06');
   assert.equal(parsed.records[0].country, '印度尼西亚');
   assert.equal(parsed.records[0].shop_platform, '线上渠道');
+  assert.equal(parsed.records[0].platform, 'Shopee');
+  assert.equal(parsed.records[0].platform_store, 'Redragon Indonesia OS');
   assert.equal(parsed.records[0].is_valid_order, 1);
   assert.equal(parsed.records[0].order_detail_id, '');
   assert.match(parsed.records[0].remark, /平台=Shopee/);
