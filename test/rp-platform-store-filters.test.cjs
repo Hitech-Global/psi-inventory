@@ -4,6 +4,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const vm = require('node:vm');
+const bigSellerAdapter = require('../assets/bigseller-sales-import.js');
 
 const app = fs.readFileSync('app.js', 'utf8');
 const server = fs.readFileSync('server.js', 'utf8');
@@ -11,6 +13,7 @@ const salesImport = fs.readFileSync('sales-import-service.js', 'utf8');
 const bigSeller = fs.readFileSync('assets/bigseller-sales-import.js', 'utf8');
 const sqlite = fs.readFileSync('db-sqlite.js', 'utf8');
 const postgres = fs.readFileSync('db-pg.js', 'utf8');
+const productionDb = fs.readFileSync('db.js', 'utf8');
 
 function routeBody(path) {
   const start = server.indexOf("app.get('" + path + "'");
@@ -47,4 +50,94 @@ test('daily, monthly, period-comparison and historical sales APIs all apply plat
   assert.match(routeBody('/api/replenishment-suggestions/monthly-sales'), /platformStoreFilter\.sql/);
   assert.match(routeBody('/api/replenishment-suggestions/sales-period'), /platformStoreFilter\.sql/);
   assert.match(routeBody('/api/replenishment-suggestions/historical-sales'), /platformStoreFilter\.sql/);
+});
+
+
+test('platform/store filters only narrow online sales; total and offline keep all offline sales', () => {
+  const start = server.indexOf('function buildSalesPlatformStoreFilter(req, alias) {');
+  const end = server.indexOf('\n\n// 订单预测页平台/店铺筛选选项', start);
+  assert.ok(start >= 0 && end > start, 'platform/store filter helper exists');
+  const context = {};
+  vm.runInNewContext(server.slice(start, end) + '\nthis.buildSalesPlatformStoreFilter = buildSalesPlatformStoreFilter;', context);
+
+  const total = context.buildSalesPlatformStoreFilter({
+    query: { platform: 'Shopee', platform_store: 'Redragon Official Store' }
+  }, 'sr');
+  assert.match(total.sql, /shop_platform LIKE '%线下%'/);
+  assert.match(total.sql, /shop_platform LIKE '%线上%'/);
+  assert.match(total.sql, /LOWER\(TRIM\(COALESCE\(sr\.platform, ''\)\)\)/);
+  assert.match(total.sql, /LOWER\(TRIM\(COALESCE\(sr\.platform_store, ''\)\)\)/);
+  assert.deepEqual(Array.from(total.params), ['Shopee', 'Redragon Official Store']);
+
+  const online = context.buildSalesPlatformStoreFilter({
+    query: { tab: 'online', platform: 'TikTok' }
+  }, 'sr');
+  assert.doesNotMatch(online.sql, /线下/);
+  assert.match(online.sql, /sr\.platform/);
+  assert.deepEqual(Array.from(online.params), ['TikTok']);
+
+  const offline = context.buildSalesPlatformStoreFilter({
+    query: { tab: 'offline', platform: 'Shopee', platform_store: 'Redragon Official Store' }
+  }, 'sr');
+  assert.equal(offline.sql, '');
+  assert.deepEqual(Array.from(offline.params), []);
+
+  const unfiltered = context.buildSalesPlatformStoreFilter({ query: {} }, 'sr');
+  assert.equal(unfiltered.sql, '');
+  assert.deepEqual(Array.from(unfiltered.params), []);
+});
+
+test('platform and store dropdown options are sourced only from online sales', () => {
+  const body = routeBody('/api/replenishment-suggestions/sales-filter-options');
+  assert.match(body, /shop_platform LIKE '%线上%'/);
+  assert.doesNotMatch(body, /shop_platform LIKE '%线下%'/);
+  assert.match(body, /LOWER\(TRIM\(COALESCE\(platform, ''\)\)\) = LOWER\(TRIM\(\?\)\)/);
+  assert.match(body, /GROUP BY LOWER\(TRIM\(platform\)\)/);
+  assert.match(body, /GROUP BY LOWER\(TRIM\(platform_store\)\)/);
+});
+
+test('BigSeller import recognizes English and Chinese platform/store header variants', () => {
+  function parse(headers) {
+    const rows = [
+      headers,
+      ['2026-12-08 10:00', 'ORDER-1', '', '已完成', 'SKU-1', 1, 10, 10, 10, 'Shopee', 'Redragon Official Store (Indonesia)']
+    ];
+    return bigSellerAdapter.parseBigSellerWorkbook(
+      { SheetNames: ['Orders'], Sheets: { Orders: {} } },
+      'sales.xlsx',
+      { utils: { sheet_to_json: () => rows } }
+    );
+  }
+
+  const english = parse([
+    'Order Time', 'Order No', 'Order Tag', 'Order Status', 'SKU', 'Quantity',
+    'Product Cost', 'Unit Price', 'Product Total', 'Platform Name', 'Store Name'
+  ]);
+  assert.ok(english);
+  assert.equal(english.records[0].platform, 'Shopee');
+  assert.equal(english.records[0].platform_store, 'Redragon Official Store (Indonesia)');
+  assert.equal(english.records[0].shop_platform, '线上渠道');
+  assert.equal(english.records[0].country, '印度尼西亚');
+
+  const chinese = parse([
+    '下单时间', '订单号', '订单标记', '订单状态', '商品SKU', '数量',
+    '商品成本', '单价', '商品总价', '平台名称', '店铺名称'
+  ]);
+  assert.ok(chinese);
+  assert.equal(chinese.records[0].platform, 'Shopee');
+  assert.equal(chinese.records[0].platform_store, 'Redragon Official Store (Indonesia)');
+});
+
+test('production PostgreSQL startup migration adds sales platform/store columns and backfills explicit legacy remarks', () => {
+  assert.match(productionDb, /ALTER TABLE sales_records ADD COLUMN IF NOT EXISTS platform TEXT/);
+  assert.match(productionDb, /ALTER TABLE sales_records ADD COLUMN IF NOT EXISTS platform_store TEXT/);
+  assert.match(productionDb, /UPDATE sales_records SET platform = CASE/);
+  assert.match(productionDb, /substring\(remark from '平台=/);
+  assert.match(productionDb, /substring\(remark from '店铺=/);
+  assert.match(productionDb, /idx_sales_records_platform_store ON sales_records\(country, platform, platform_store\)/);
+});
+
+test('platform/store filters do not enter the core inventory and purchase forecast query', () => {
+  const forecast = routeBody('/api/replenishment-suggestions');
+  assert.doesNotMatch(forecast, /buildSalesPlatformStoreFilter|platform_store/);
 });
