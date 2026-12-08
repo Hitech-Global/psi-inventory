@@ -10,7 +10,7 @@ const sheetFn=segment('async function rpSheetModel(tab){','// 展示层转换：
 const totalFn=segment('async function loadRp(){','    // 列渲染器');
 const channelFn=segment('async function loadRpChannelMonthly(channel){','    // 列渲染器 — key 必须');
 const monthlyFilterHelpers=segment('function rpMonthlySalesFilterKey(tab){','// 国家变化时联动');
-const monthlyValueHelpers=segment('function rpFilteredMonthlySalesQty(','function rpSalesStatsRange()');
+const monthlyValueHelpers=segment('function rpFilteredMonthlySalesQty(','async function rpApplySalesPeriodRange(range)');
 const data=[{id:'s1',sku_code:'SKU-ONE',model:'MODEL-A'}];
 function harness({rows=data,ready=true,selected=['total','online','offline']}={}){
  const events=[],toast=[],alerts=[],written=[],book=[];
