@@ -7769,15 +7769,25 @@ async function onRpPlatformChange(){
   await loadRpSalesFilterOptions(true);
   return onRpFilterChange();
 }
-async function rpRefreshMonthlySalesForFilters(){
-  if(!window._rpSnapshot||window._rpSnapshot.status!=='ready')return;
-  var filterKey=rpQuery();
-  if(window._rpMonthlyPlatformStoreKey===filterKey)return;
-  window._rpMonthlyPlatformStoreKey=filterKey;
+function rpMonthlySalesFilterKey(tab){
+  return String(tab||rpTab||'total').toLowerCase()+'|'+rpQuery();
+}
+async function rpRefreshMonthlySalesForFilters(tab){
+  var snapshot=window._rpSnapshot;
+  if(!snapshot||snapshot.status!=='ready')return false;
+  var targetTab=String(tab||rpTab||'total').toLowerCase();
+  var filterKey=rpMonthlySalesFilterKey(targetTab);
+  if(snapshot.monthlySalesFilterKey===filterKey)return true;
   try{
-    var result=await rpFetchCached(rpMonthlySalesUrl());
-    if(result&&result.success)window._rpSnapshot.monthlySales=result.data||{};
+    var result=await rpFetchCached(rpMonthlySalesUrl(targetTab));
+    if(result&&result.success){
+      snapshot.monthlySales=result.data||{};
+      snapshot.monthlySalesFilterKey=filterKey;
+      window._rpMonthlyPlatformStoreKey=filterKey;
+      return true;
+    }
   }catch(e){console.warn('filtered monthly sales unavailable',e);}
+  return false;
 }
 // 国家变化时联动：仓库列表 + 品牌列表都从 warehouses 表按国家筛选
 async function onRpCountryChange(skipDataReload){
@@ -8120,6 +8130,41 @@ async function rpFetchSalesPeriodData(tab){
     return null;
   }
 }
+function rpSalesStatsRange(){
+  var days=Math.max(1,parseInt(rpSalesStatsDays,10)||90);
+  var end=new Date();
+  end=new Date(end.getFullYear(),end.getMonth(),end.getDate());
+  var start=new Date(end.getFullYear(),end.getMonth(),end.getDate()-(days-1));
+  function fmt(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+  return {from:fmt(start),to:fmt(end),days:days};
+}
+function rpSalesStatsUrl(tab){
+  var range=rpSalesStatsRange();
+  return '/api/replenishment-suggestions/sales-period?start='+encodeURIComponent(range.from)+
+    '&end='+encodeURIComponent(range.to)+'&tab='+encodeURIComponent(tab||'total')+'&'+rpQuery();
+}
+async function rpFetchSalesStatsData(tab){
+  try{
+    var response=await rpFetchCached(rpSalesStatsUrl(tab));
+    return response&&response.success&&response.data?response.data:null;
+  }catch(error){
+    if(typeof console!=='undefined'&&console.warn) console.warn('[rp] filtered sales stats unavailable',error);
+    return null;
+  }
+}
+// A successful filtered response with no row/month means zero sales; only a failed/unavailable response falls back.
+function rpFilteredMonthlySalesQty(monthlySales,mapKey,monthKey,fallback,filteredReady){
+  if(!filteredReady)return Number(fallback)||0;
+  var byMonth=(monthlySales||{})[mapKey]||{};
+  return Number(byMonth[monthKey])||0;
+}
+function rpFilteredMonthlyAverage(statsData,mapKey,days,fallback){
+  if(!statsData||typeof statsData!=='object')return Number(fallback)||0;
+  var row=statsData[mapKey];
+  if(!row||!Object.prototype.hasOwnProperty.call(row,'current_qty'))return 0;
+  var periodDays=Math.max(1,parseInt(days,10)||90);
+  return Math.round((Number(row.current_qty)||0)*30/periodDays*100)/100;
+}
 async function rpApplySalesPeriodRange(range){
   if(!range||!window.RPSalesPeriod) return;
   var from=String(range.from||''),to=String(range.to||'');
@@ -8184,9 +8229,11 @@ function rpPerfEnd(p,extra){ if(!RP_PERF||!p)return; p.m.total=Math.round((perfo
 // 只有明确「重新计算」后才允许清除（见 genRp / saveRpParams）。
 window._rpManualStock={online:{},offline:{}};
 function rpBaseUrl(){return '/api/replenishment-suggestions?'+rpQuery();}
-function rpMonthlySalesUrl(){
+function rpMonthlySalesUrl(tab){
   var r=rpMonthColRange();
-  return '/api/replenishment-suggestions/monthly-sales?start='+r.start+'&end='+r.end+'&'+rpQuery();
+  var targetTab=String(tab||rpTab||'total').toLowerCase();
+  return '/api/replenishment-suggestions/monthly-sales?start='+r.start+'&end='+r.end+
+    '&tab='+encodeURIComponent(targetTab)+'&'+rpQuery();
 }
 function rpDailyUrl(){
   var url='/api/replenishment-suggestions/daily-sales?'+rpQuery();
@@ -8356,7 +8403,8 @@ function rpClearDataCache(){
 window._rpSnapshot={
   status:'idle',            // idle | loading | ready | error
   rows:[],                  // 无筛选 GET /api/replenishment-suggestions（服务端已排序：stopped/discontinued 沉底 → sku_code）
-  monthlySales:{},          // 无筛选 GET /monthly-sales（rpMonthColRange 口径 24 个月）
+  monthlySales:{},          // 当前 tab + 平台/店铺筛选下的月销量映射
+  monthlySalesFilterKey:null,
   salesOnlyRows:[],         // 有销售但没有对应国家库存预测行的展示数据（不参与采购计算）
   warehouseMaster:null,     // /api/warehouses/by-country（无参=全部 active 非寄售仓，服务端已按 sort_order,name 排序）
   countries:null,           // /api/warehouses/countries（保持服务端 ORDER BY country_name 语义）
@@ -8551,7 +8599,7 @@ function rpRetrySnapshot(){
 }
 function rpInvalidateSnapshot(){
   var s=window._rpSnapshot; if(!s) return;
-  s.status='idle'; s.rows=[]; s.monthlySales={}; s.salesOnlyRows=[]; s.warehouseMaster=null; s.countries=null;
+  s.status='idle'; s.rows=[]; s.monthlySales={}; s.monthlySalesFilterKey=null; s.salesOnlyRows=[]; s.warehouseMaster=null; s.countries=null;
   s.loadedAt=null; s.error=null; s._promise=null;
 }
 // bootstrap：并行拉取 4 个现有接口（不新增后端）
@@ -8570,7 +8618,7 @@ async function rpBootstrapSnapshot(){
   function _tap(p,key){ if(!RP_PERF) return p; var t0=performance.now(); return p.then(function(r){ _ms[key]=Math.round((performance.now()-t0)*100)/100; return r; },function(e){ _ms[key]='ERR'; throw e; }); }
   var _mr=rpMonthColRange();
   var pRows=_tap(api('/api/replenishment-suggestions'),'get_suggestions_ms');
-  var pMonthly=_tap(api(rpMonthlySalesUrl()),'get_monthly_ms').catch(function(){ return null; });
+  var pMonthly=_tap(api(rpMonthlySalesUrl('total')),'get_monthly_ms').catch(function(){ return null; });
   var pMaster=_tap(api('/api/warehouses/by-country'),'get_warehouse_ms').catch(function(){ return null; });
   var pCountries=_tap(api('/api/warehouses/countries'),'get_countries_ms').catch(function(){ return null; });
   var pAll=Promise.all([pRows,pMonthly,pMaster,pCountries]).then(function(res){
@@ -8582,7 +8630,8 @@ async function rpBootstrapSnapshot(){
     var salesOnlyRows=monthlyPayload&&Array.isArray(monthlyPayload.salesOnlyRows)?monthlyPayload.salesOnlyRows:[];
     var master=Array.isArray(res[2])?res[2]:null;
     var countries=Array.isArray(res[3])?res[3]:rpDeriveCountriesFallback(master||[],salesOnlyRows);
-    s.rows=rows; s.monthlySales=monthly; s.salesOnlyRows=salesOnlyRows; s.warehouseMaster=master; s.countries=countries;
+    s.rows=rows; s.monthlySales=monthly; s.monthlySalesFilterKey=monthlyPayload?rpMonthlySalesFilterKey('total'):null;
+    s.salesOnlyRows=salesOnlyRows; s.warehouseMaster=master; s.countries=countries;
     s.status='ready'; s.loadedAt=Date.now(); s._promise=null;
     if(RP_PERF&&window._rpPerfP) rpPerfSet(window._rpPerfP,'snapshot','MISS');
     rpPerfLogSnapshot({snapshot_bootstrap_total:Math.round((performance.now()-_bt)*100)/100,
@@ -9332,8 +9381,19 @@ async function loadRp(){
     if(RP_PERF&&window._rpPerfP) rpPerfSet(window._rpPerfP,'snapshot',(window._rpSnapshot&&window._rpSnapshot.status==='ready')?'HIT':'MISS');
     var _snapOk=await rpEnsureSnapshotReady();
     if(!_snapOk) return;   // error 态：错误卡片已展示，等待用户「重新加载」
+    if(!modelOnly) await rpRefreshMonthlySalesForFilters('total');
     var data=rpLocalSnapshotRows();
-    var periodSales=modelOnly?null:await rpFetchSalesPeriodData('total');
+    var periodSales=null, filteredOnlineStats=null, filteredOfflineStats=null;
+    if(!modelOnly){
+      var statsResults=await Promise.all([
+        rpFetchSalesPeriodData('total'),
+        rpFetchSalesStatsData('online'),
+        rpFetchSalesStatsData('offline')
+      ]);
+      periodSales=statsResults[0];
+      filteredOnlineStats=statsResults[1];
+      filteredOfflineStats=statsResults[2];
+    }
     var periodMetrics=modelOnly?{available:false,byKey:{},summary:{current:0,previous:0,delta:0}}:rpBuildSalesPeriodMetrics(data,periodSales);
     var monthlySales=(window._rpSnapshot&&window._rpSnapshot.monthlySales)||{};
     var turnColor=function(v){return v<2?'text-danger':v>=2&&v<4?'text-success':v>=4&&v<6?'text-primary':'text-secondary';};
@@ -9342,12 +9402,13 @@ async function loadRp(){
     if(!modelOnly)window._rpRowData=window._rpRowData||{};
     data.forEach(function(r){
       var c={};
+      var salesMapKey=String(r.sku_code||'')+'|'+String(r.country||'');
       c.oa=r.online_avg_sales_4m||0;
       c.ofa=r.offline_avg_sales_4m||0;
-      c.oaPeriod=r.online_avg_sales_period||0;
-      c.ofaPeriod=r.offline_avg_sales_period||0;
+      c.oaPeriod=rpFilteredMonthlyAverage(filteredOnlineStats,salesMapKey,rpSalesStatsDays,r.online_avg_sales_period||0);
+      c.ofaPeriod=rpFilteredMonthlyAverage(filteredOfflineStats,salesMapKey,rpSalesStatsDays,r.offline_avg_sales_period||0);
       c.ta=r.avg_sales_4m||0;
-      c.taPeriod=r.avg_sales_period||0;
+      c.taPeriod=c.oaPeriod+c.ofaPeriod;
       c.opct=c.taPeriod>0?Math.round(c.oaPeriod/c.taPeriod*100):0;
       c.ofpct=c.taPeriod>0?Math.round(c.ofaPeriod/c.taPeriod*100):0;
       var avail = r.available_qty||0;
@@ -10256,9 +10317,10 @@ async function loadRpChannelMonthly(channel){
   var isOnline=channel==='online';
   var chLabel=isOnline?t('gen.L4185.1','线上'):t('gen.L4185.2','线下');
   var now=new Date();
-  var ml=[];
+  var ml=[], monthKeys=[];
   for(var i=3;i>=0;i--){
     var d=new Date(now.getFullYear(),now.getMonth()-i,1);
+    monthKeys.push(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'));
     ml.push(formatMonthLabel(d.getFullYear(),d.getMonth()+1,i===0));
   }
   try{
@@ -10267,8 +10329,20 @@ async function loadRpChannelMonthly(channel){
     if(RP_PERF&&window._rpPerfP) rpPerfSet(window._rpPerfP,'snapshot',(window._rpSnapshot&&window._rpSnapshot.status==='ready')?'HIT':'MISS');
     var _snapOk=await rpEnsureSnapshotReady();
     if(!_snapOk) return;   // error 态：错误卡片已展示，等待用户「重新加载」
+    if(!modelOnly) await rpRefreshMonthlySalesForFilters(channel);
+    var snapshot=window._rpSnapshot||{};
+    var monthlySales=snapshot.monthlySales||{};
+    var monthlySalesReady=snapshot.monthlySalesFilterKey===rpMonthlySalesFilterKey(channel);
     var data=rpLocalSnapshotRows();
-    var periodSales=modelOnly?null:await rpFetchSalesPeriodData(channel);
+    var periodSales=null, filteredStats=null;
+    if(!modelOnly){
+      var salesResults=await Promise.all([
+        rpFetchSalesPeriodData(channel),
+        rpFetchSalesStatsData(channel)
+      ]);
+      periodSales=salesResults[0];
+      filteredStats=salesResults[1];
+    }
     var periodMetrics=modelOnly?{available:false,byKey:{},summary:{current:0,previous:0,delta:0}}:rpBuildSalesPeriodMetrics(data,periodSales);
     // 预处理
     // 月份字段语义统一约定：m1=本月，m2=上月，m3=上上月，m4=当前四个月窗口中的最早自然月。
@@ -10345,14 +10419,21 @@ async function loadRpChannelMonthly(channel){
       if(!r._channelC) r._channelC={};
       var c=r._channelC[channel]={};
       var salesM1,salesM2,salesM3,salesM4,avgSales,targetTurn,targetStock,remark;
+      var salesMapKey=String(r.sku_code||'')+'|'+String(r.country||'');
       if(isOnline){
-        salesM1=r.online_sales_m1||0; salesM2=r.online_sales_m2||0; salesM3=r.online_sales_m3||0; salesM4=r.online_sales_m4||0;
+        salesM1=rpFilteredMonthlySalesQty(monthlySales,salesMapKey,monthKeys[3],r.online_sales_m1,monthlySalesReady);
+        salesM2=rpFilteredMonthlySalesQty(monthlySales,salesMapKey,monthKeys[2],r.online_sales_m2,monthlySalesReady);
+        salesM3=rpFilteredMonthlySalesQty(monthlySales,salesMapKey,monthKeys[1],r.online_sales_m3,monthlySalesReady);
+        salesM4=rpFilteredMonthlySalesQty(monthlySales,salesMapKey,monthKeys[0],r.online_sales_m4,monthlySalesReady);
         avgSales=r.online_avg_sales_4m||0;
         targetTurn=r.online_target_turnover||2;
         targetStock=r.online_target_stock||0;
         remark=r.online_remark||'';
       }else{
-        salesM1=r.offline_sales_m1||0; salesM2=r.offline_sales_m2||0; salesM3=r.offline_sales_m3||0; salesM4=r.offline_sales_m4||0;
+        salesM1=rpFilteredMonthlySalesQty(monthlySales,salesMapKey,monthKeys[3],r.offline_sales_m1,monthlySalesReady);
+        salesM2=rpFilteredMonthlySalesQty(monthlySales,salesMapKey,monthKeys[2],r.offline_sales_m2,monthlySalesReady);
+        salesM3=rpFilteredMonthlySalesQty(monthlySales,salesMapKey,monthKeys[1],r.offline_sales_m3,monthlySalesReady);
+        salesM4=rpFilteredMonthlySalesQty(monthlySales,salesMapKey,monthKeys[0],r.offline_sales_m4,monthlySalesReady);
         avgSales=r.offline_avg_sales_4m||0;
         targetTurn=r.offline_target_turnover||2;
         targetStock=r.offline_target_stock||0;
@@ -10360,9 +10441,11 @@ async function loadRpChannelMonthly(channel){
       }
       var totalAvg=r.avg_sales_4m||0;
       var totalAvgPeriod=r.avg_sales_period||0;
-      var avgSalesPeriod = isOnline ? (r.online_avg_sales_period||0) : (r.offline_avg_sales_period||0);
+      var rawAvgSalesPeriod=isOnline?(r.online_avg_sales_period||0):(r.offline_avg_sales_period||0);
+      var avgSalesPeriod=rpFilteredMonthlyAverage(filteredStats,salesMapKey,rpSalesStatsDays,rawAvgSalesPeriod);
       var pct=totalAvg>0?(avgSales/totalAvg*100):0;
-      var pctPeriod=totalAvgPeriod>0?(avgSalesPeriod/totalAvgPeriod*100):0;
+      // 库存分配比例仍按全平台线上/线下原始销量计算；筛选后的平均销量只用于销售分析和周转展示。
+      var pctPeriod=totalAvgPeriod>0?(rawAvgSalesPeriod/totalAvgPeriod*100):0;
       // CHANNEL-ALLOCATION: 渠道分配模型 — 当已解析渠道占比时，使用解析值替代销量占比
       if (r.channel_allocation_status === 'allocated' && r.resolved_online_pct != null) {
         pctPeriod = isOnline ? r.resolved_online_pct : (100 - r.resolved_online_pct);
@@ -10378,7 +10461,8 @@ async function loadRpChannelMonthly(channel){
       var transitAllocated=Math.round(transitTotal*(pct/100));
       var piUnshippedAllocated=Math.round(piUnshippedTotal*(pct/100));
       c.salesM1=salesM1; c.salesM2=salesM2; c.salesM3=salesM3; c.salesM4=salesM4;
-      c.avgSales=avgSales; c.totalAvg=totalAvg; c.pct=pct; c.pctPeriod=pctPeriod; c.avgSalesPeriod=avgSalesPeriod; c.totalAvgPeriod=totalAvgPeriod;
+      c.avgSales=avgSales; c.totalAvg=totalAvg; c.pct=pct; c.pctPeriod=pctPeriod;
+      c.avgSalesPeriod=avgSalesPeriod; c.avgSalesPeriodAllocation=rawAvgSalesPeriod; c.totalAvgPeriod=totalAvgPeriod;
       c.channelRatioSource = r.channel_ratio_source || '';
       c.channelAllocationStatus = r.channel_allocation_status || '';
       c.pool=pool; c.allocatedStock=allocatedStock;
@@ -10506,7 +10590,7 @@ async function loadRpChannelMonthly(channel){
         }
         return '<td class="text-right">'+(c.totalAvgPeriod>0?Math.round(c.pctPeriod)+'%':'-')+'</td>';
       },
-      sum:function(t){return '<td class="text-right">'+(t.totalAvgPeriod>0?Math.round(t.avgSalesPeriod/t.totalAvgPeriod*100)+'%':'-')+'</td>';}};
+      sum:function(t){return '<td class="text-right">'+(t.totalAvgPeriod>0?Math.round(t.avgSalesPeriodAllocation/t.totalAvgPeriod*100)+'%':'-')+'</td>';}};
     Cols.transit_allocated={th:rpThCompact(t('forecast.compact.allocated_in_transit','在途库存（已分配）'),t('forecast.help.allocated_in_transit','按{channel}销量统计周期占比，从总在途库存中分摊给该渠道的数量。在途总库存>0时可手动输入分配数量，输入值消耗共享未分配在途池，人工分配可随时修改。',{channel:chLabel}),'text-right','',true),
       td:function(r,c){
         // 只要存在在途库存，就显示人工分配入口（允许覆盖自动分配或修改已有人工分配）
@@ -10602,13 +10686,14 @@ async function loadRpChannelMonthly(channel){
       }
     });
     // 计算合计（salesM1~M4 语义与字段一致：M1=本月, M2=上月, M3=上上月, M4=4个月前）
-    var totals={count:data.length,salesM1:0,salesM2:0,salesM3:0,salesM4:0,avgSales:0,totalAvg:0,totalAvgPeriod:0,avgSalesPeriod:0,transit:0,transitAllocated:0,transitAllocatedPeriod:0,effectiveTransitAllocated:0,transitTotalDisplay:0,transitUnallocated:0,po:0,avail:0,availAllocated:0,availAllocatedPeriod:0,piUnshipped:0,allocatedStock:0,poolAllocatedPeriod:0,targetStock:0,suggestedQty:0,
+    var totals={count:data.length,salesM1:0,salesM2:0,salesM3:0,salesM4:0,avgSales:0,totalAvg:0,totalAvgPeriod:0,avgSalesPeriod:0,avgSalesPeriodAllocation:0,transit:0,transitAllocated:0,transitAllocatedPeriod:0,effectiveTransitAllocated:0,transitTotalDisplay:0,transitUnallocated:0,po:0,avail:0,availAllocated:0,availAllocatedPeriod:0,piUnshipped:0,allocatedStock:0,poolAllocatedPeriod:0,targetStock:0,suggestedQty:0,
       piUnshippedAllocatedPeriod:0,poAllocatedPeriod:0,
       availWS:0,transitWS:0,poWS:0,piUnshippedWS:0,suggestedQtyWS:0};
     data.forEach(function(r){
       var c=r._channelC[channel];
       totals.salesM4+=c.salesM4;totals.salesM3+=c.salesM3;totals.salesM2+=c.salesM2;totals.salesM1+=c.salesM1;
-      totals.avgSales+=c.avgSales;totals.totalAvg+=c.totalAvg;totals.totalAvgPeriod+=c.totalAvgPeriod;totals.avgSalesPeriod+=c.avgSalesPeriod;
+      totals.avgSales+=c.avgSales;totals.totalAvg+=c.totalAvg;totals.totalAvgPeriod+=c.totalAvgPeriod;
+      totals.avgSalesPeriod+=c.avgSalesPeriod;totals.avgSalesPeriodAllocation+=c.avgSalesPeriodAllocation;
       totals.transit+=c.transit;totals.transitAllocated+=c.transitAllocated;totals.transitAllocatedPeriod+=(c.transitAllocatedPeriod||0);totals.effectiveTransitAllocated+=(c.effectiveTransitAllocated||0);totals.transitTotalDisplay+=(c.transitTotalDisplay||0);totals.transitUnallocated+=(c.transitUnallocated||0);totals.po+=c.po;totals.avail+=c.avail;totals.availAllocated+=c.availAllocated;totals.availAllocatedPeriod+=(c.availAllocatedPeriod||0);
       totals.piUnshipped+=c.piUnshipped;
       totals.piUnshippedAllocatedPeriod+=(c.piUnshippedAllocatedPeriod||0);
