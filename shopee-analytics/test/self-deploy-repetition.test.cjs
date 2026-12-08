@@ -44,6 +44,17 @@ assert.match(deploy, /if \(-not \$engine\.Ok\)[\s\S]{0,400}?exit 1/);
 assert.match(deploy, /'ad-group-import-worker'/);
 assert.match(deploy, /'--build-arg', "SHOPEE_SOURCE_COMMIT=\$SourceCommit"/);
 assert.match(deploy, /'--no-build'/);
+// ★ 2026-12-08 20:50 生产实测：引擎内部损坏时 docker info 退出码为 0，
+//   输出却是 `request returned 500 Internal Server Error ...`。
+//   只看退出码会打印「OK engine」—— 假阳性，后面每一步都必然失败。
+{
+  const recover = read('recover-analytics.ps1');
+  assert.match(recover, /looksLikeVersion/, '引擎探测必须校验输出像不像版本号');
+  assert.match(recover, /hasApiError/, '引擎探测必须识别 API 500 这种「活着但坏了」的状态');
+  assert.match(recover, /\$apiBroken/, 'API 500 必须单独归类，并给出对应处置');
+  assert.match(recover, /wsl --shutdown/, 'API 500 的处置里要包含 WSL 后端重置');
+  assert.match(recover, /'up', '-d', '--no-build'|up -d --no-build/, '恢复只允许用已有镜像，不得构建');
+}
 assert.match(bootstrap, /IsInRole/);
 assert.match(read('deploy-on-push.ps1'), /auto-deploy\.ps1/);
 console.log('Deployment contract guards: ok');

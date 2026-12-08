@@ -88,6 +88,7 @@ Step '2. Docker engine'
 #   脚本看起来就像「永远停在 2. Docker engine」，人只能干等。
 #   这里给每次探测设上限，超时就重试 —— 引擎常在这几十秒里自己恢复。
 $engineOk = $false
+$apiBroken = $false
 for ($attempt = 1; $attempt -le 3; $attempt++) {
     $probeFile = Join-Path $env:TEMP ("docker-info-$PID-$attempt.txt")
     $proc = Start-Process -FilePath $dockerCmd.Source `
@@ -101,15 +102,53 @@ for ($attempt = 1; $attempt -le 3; $attempt++) {
     }
     $engineOut = @()
     if (Test-Path -LiteralPath $probeFile) { $engineOut = @(Get-Content -LiteralPath $probeFile) }
-    if ($proc.ExitCode -eq 0 -and $engineOut.Count -gt 0 -and $engineOut[0].Trim()) {
+    # ★★ 2026-12-08 20:50 生产实测：引擎内部损坏时，`docker info` 退出码是 **0**，
+    #   但输出里是一句 `request returned 500 Internal Server Error for API route ...`。
+    #   只看退出码就会打印 `OK engine` —— 假阳性，后面每一步都必然失败，
+    #   却让人误以为是「镜像没了」。所以必须**校验输出内容像不像一个版本号**。
+    $engineLine = if ($engineOut.Count -gt 0) { ([string]$engineOut[0]).Trim() } else { '' }
+    $looksLikeVersion = $engineLine -match '^\d+\.\d+'
+    $hasApiError = $engineLine -match 'Internal Server Error|request returned \d{3}|check if the server supports'
+    if ($proc.ExitCode -eq 0 -and $looksLikeVersion -and -not $hasApiError) {
         $engineOk = $true
-        Ok "engine      : $($engineOut[0].Trim())  (attempt $attempt)"
+        Ok "engine      : $engineLine  (attempt $attempt)"
         break
     }
     $errText = @()
     if (Test-Path -LiteralPath "$probeFile.err") { $errText = @(Get-Content -LiteralPath "$probeFile.err") }
-    Write-Host ("      attempt {0}: exit {1}  {2}" -f $attempt, $proc.ExitCode, (($errText | Select-Object -First 2) -join ' ')) -ForegroundColor Yellow
+    $detail = if ($hasApiError) { $engineLine } else { (($errText | Select-Object -First 2) -join ' ') }
+    Write-Host ("      attempt {0}: exit {1}  {2}" -f $attempt, $proc.ExitCode, $detail) -ForegroundColor Yellow
+    if ($hasApiError) {
+        # API 500 不会因为重试而消失 —— 引擎进程活着但内部坏了。
+        Write-Host '      -> the engine answers, but every API call fails with 500.' -ForegroundColor Red
+        $apiBroken = $true
+        break
+    }
     Start-Sleep -Seconds 10
+}
+if (-not $engineOk -and $apiBroken) {
+    Bad 'the docker engine is running but EVERY API call returns 500.'
+    Write-Host ''
+    Write-Host '  This is a broken engine, not a missing image. Do these in order:' -ForegroundColor Yellow
+    Write-Host ''
+    Write-Host '   1) Quit and restart Docker Desktop completely:' -ForegroundColor Yellow
+    Write-Host '      right-click the tray icon -> Quit Docker Desktop,' -ForegroundColor Yellow
+    Write-Host '      wait for every Docker process to exit, then start it again.' -ForegroundColor Yellow
+    Write-Host '      Wait until the UI says "Engine running".' -ForegroundColor Yellow
+    Write-Host ''
+    Write-Host '   2) If it is still 500, restart the engine service:' -ForegroundColor Yellow
+    Write-Host '      Restart-Service com.docker.service -Force' -ForegroundColor Yellow
+    Write-Host ''
+    Write-Host '   3) If it is still 500, reset the WSL backend (very common cause):' -ForegroundColor Yellow
+    Write-Host '      wsl --shutdown        then start Docker Desktop again' -ForegroundColor Yellow
+    Write-Host ''
+    Write-Host '   4) Last resort: Docker Desktop -> Troubleshoot -> Clean / Purge data.' -ForegroundColor Yellow
+    Write-Host '      This deletes images and build cache (the pg data VOLUME is kept,' -ForegroundColor Yellow
+    Write-Host '      but ask before doing it - images must then be rebuilt).' -ForegroundColor Yellow
+    Write-Host ''
+    Write-Host '  Check the engine directly with:  docker version' -ForegroundColor Yellow
+    Write-Host '  (look at the SERVER section - a 500 there confirms this diagnosis)' -ForegroundColor Yellow
+    exit 1
 }
 if (-not $engineOk) {
     Bad 'the docker engine is NOT reachable (three probes, 45s each).'
