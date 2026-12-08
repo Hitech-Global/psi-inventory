@@ -61,6 +61,7 @@ on:
       - 'assets/ci-single-date-filter.js'
       - 'assets/rp-sales-period.js'
       - 'test/rp-sales-period.test.cjs'
+      - 'test/rp-platform-store-filters.test.cjs'
       - 'test/ci-single-date-filter.test.cjs'
       - 'assets/ci-expense-modal-mac.js'
       - 'test/ci-expense-modal-mac.test.cjs'
