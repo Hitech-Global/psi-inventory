@@ -158,7 +158,7 @@ test("the WAC importer is wired to the parser and the parser is loaded by index.
   assert.match(html, /<script src="app\.js"><\/script>/);
   assert.match(server, /const cacheBust = APP_COMMIT \? APP_COMMIT\.slice\(0, 12\)/);
   assert.match(html, /assets\/wac-bigseller-old-inventory\.js/);
-  assert.match(html, /assets\/zhisu-inventory-import\.js\?v=20261110-2/);
+  assert.match(html, /assets\/zhisu-inventory-import\.js\?v=20261208-2/);
 });
 
 test("non-BigSeller workbook is not captured", () => {
