@@ -239,9 +239,28 @@ try {
         -ErrorAction Stop | Out-Null
     Ok "已注册：$taskName"
 } catch {
-    Fail "注册失败：$($_.Exception.Message)"
-    Fail '请确认本脚本是以「管理员」身份运行的 PowerShell。'
-    exit 1
+    # ★ 兜底：万一这台机器的 CIM 提供程序不接受 [TimeSpan]::MaxValue
+    #   （不同 Windows 版本的校验范围略有差异），
+    #   退一步用「10 年」—— 效果一样是「一直重复」，但数值更保守。
+    #   连这个都不接受，才是真的注册失败。
+    Warn "用无限时长注册失败：$($_.Exception.Message)"
+    Warn '改用 10 年时长重试（效果相同：一直重复触发）…'
+    try {
+        $fallbackTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) `
+            -RepetitionInterval (New-TimeSpan -Minutes $TaskIntervalMinutes) `
+            -RepetitionDuration (New-TimeSpan -Days 3650)
+        Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
+        Register-ScheduledTask -TaskName $taskName `
+            -Action $action -Trigger $fallbackTrigger -Principal $principal -Settings $settings `
+            -Description 'Shopee Analytics 自部署：每 5 分钟检查 GitHub 是否有新提交，有就重建并重启。' `
+            -ErrorAction Stop | Out-Null
+        $trigger = $fallbackTrigger
+        Ok "已注册（重复时长 10 年）：$taskName"
+    } catch {
+        Fail "注册失败：$($_.Exception.Message)"
+        Fail '请确认本脚本是以「管理员」身份运行的 PowerShell。'
+        exit 1
+    }
 }
 
 # ---- 4. 核对 ----

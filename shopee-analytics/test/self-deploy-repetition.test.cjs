@@ -55,6 +55,27 @@ assert.match(
   '重复周期应当是无限期（MaxValue），而不是一个固定的短时长',
 );
 
+// ★ 更强的一条：**每一个** New-ScheduledTaskTrigger 都必须带 RepetitionDuration。
+//   只校验一处是不够的 —— 脚本里有两处构造触发器（主路径 + 降级路径），
+//   漏掉任何一处都会留下「只触发一次」的坑。
+//   （注释里也会提到这两个词，所以统计前要把注释剥掉。）
+const installCode = install
+  .replace(/^[\s\S]*?#>/, '')
+  .split('\n')
+  .filter((line) => line.trim() && !line.trim().startsWith('#'))
+  .join('\n');
+const triggerCount = (installCode.match(/New-ScheduledTaskTrigger\s+-Once/g) || []).length;
+//   只数「作为参数出现」的 RepetitionDuration（后面跟左括号）——
+//   提示语里也会提到这个词（"…-RepetitionDuration 不能省"），那不是参数。
+const durationCount = (installCode.match(/-\s*RepetitionDuration\s+\(/g) || []).length;
+assert.ok(triggerCount >= 1, '安装脚本必须构造触发器');
+assert.equal(
+  durationCount,
+  triggerCount,
+  `★ 每一个 New-ScheduledTaskTrigger 都必须配 -RepetitionDuration —— `
+  + `现在有 ${triggerCount} 个触发器、${durationCount} 个 RepetitionDuration`,
+);
+
 // ---- 2. 必须验证「真的会重复」，而不是只看注册成功 ----
 assert.match(
   install,
