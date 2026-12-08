@@ -61,6 +61,7 @@ function setupSchema() {
       model TEXT DEFAULT '',
       status TEXT DEFAULT 'normal'
     );
+    -- status is required by the production price-system WAC sync query
     CREATE TABLE countries (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
