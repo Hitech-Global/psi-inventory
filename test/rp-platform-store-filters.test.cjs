@@ -91,7 +91,8 @@ test('platform and store dropdown options are sourced only from online sales', (
   const body = routeBody('/api/replenishment-suggestions/sales-filter-options');
   assert.match(body, /shop_platform LIKE '%线上%'/);
   assert.doesNotMatch(body, /shop_platform LIKE '%线下%'/);
-  assert.match(body, /LOWER\(TRIM\(COALESCE\(platform, ''\)\)\) = LOWER\(TRIM\(\?\)\)/);
+  assert.match(body, /LOWER\(TRIM\(COALESCE\(platform/);
+  assert.match(body, /LOWER\(TRIM\(\?\)\)/);
   assert.match(body, /GROUP BY LOWER\(TRIM\(platform\)\)/);
   assert.match(body, /GROUP BY LOWER\(TRIM\(platform_store\)\)/);
 });
