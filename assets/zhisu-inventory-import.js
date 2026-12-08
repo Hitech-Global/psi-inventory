@@ -314,9 +314,13 @@
       first._sourceRows = group.items.reduce(function (all, r) {
         return all.concat(r._sourceRows || [r._rowNum]);
       }, []);
+      first._sourceFileRows = group.items.reduce(function (all, r) {
+        return all.concat(r._sourceFileRows || (r._sourceFile ? [{source_file:r._sourceFile,file_row:r._fileRowNum||r._rowNum}] : []));
+      }, []);
       first._sourceWarehouse = group.items.map(function (r) { return r._sourceWarehouse; }).filter(Boolean).join(" / ");
       first._errors = [];
       first.remark = "至速重复 SKU 合并；源仓：" + first._sourceWarehouse + "；原始行：" + first._sourceRows.join(", ");
+      if(first._sourceFileRows.length)first.remark += "；来源文件：" + Array.from(new Set(first._sourceFileRows.map(function(row){return row.source_file;}))).join("、");
       merged.push(first);
     });
     return {
@@ -567,7 +571,10 @@
         escapeHtml(tr(win, "inv.zhisu.duplicate_hint", "默认阻止导入。请核对源行，确认后再勾选合并数量。")) + "</div>";
       built.duplicateGroups.forEach(function (group) {
         var details = group.items.map(function (record) {
-          return "第 " + record._rowNum + " 行 " + record._sourceWarehouse + "：" + record.available_qty;
+          var origin = record._sourceFile
+            ? record._sourceFile + " / 文件第 " + (record._fileRowNum || record._rowNum) + " 行"
+            : "第 " + record._rowNum + " 行";
+          return origin + " " + record._sourceWarehouse + "：" + record.available_qty;
         }).join("；");
         html += "<div style=\"padding:5px 0;border-top:1px solid rgba(173,104,0,.12)\"><b>" +
           escapeHtml(group.sku_code) + "</b> · " + escapeHtml(group.country + " / " + group.warehouse) +
@@ -645,6 +652,8 @@
     if (typeof win.handleInvFile !== "function" || typeof win.openInvBatchImport !== "function" || typeof win.runInvPrecheck !== "function") return;
     win.__zhisuInventoryImportInstalled = true;
     installTranslations(win);
+    win.resetZhisuInventoryAdapterState = function(){ resetAdapterState(win); };
+    win.applyZhisuInventoryRecords = function(){ return applyZhisuRecords(win); };
 
     var originalHandleInvFile = win.handleInvFile;
     var originalOpenInvBatchImport = win.openInvBatchImport;

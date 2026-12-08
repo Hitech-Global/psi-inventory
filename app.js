@@ -3755,7 +3755,7 @@ function openInvBatchImport(){
       '<div style="margin-bottom:12px;padding:12px 14px;background:#fff7e6;border:1px solid #ffd591;border-radius:6px;font-size:12px;color:#333">'+
         '<div style="font-weight:600;margin-bottom:6px">'+t("html.inv.snapshot_cutoff", "库存快照截止日期")+'</div>'+
         t('gen.L2381.1','<div style="margin-bottom:8px;color:#666">当前导入的可用库存已经完整扣除出库数据的最后一天。例如今天是7月5日但当天还没结束，截止日期应填7月4日。<b style="color:#ff3b30">')+t("html.inv.required_note", "必填，不填写不允许导入。")+'</b></div>'+
-        '<input type="date" id="inv-snapshot-cutoff" style="padding:6px 10px;border:1px solid #d9d9d9;border-radius:4px;width:200px" onchange="window._invSnapshotDate=this.value;window._invPassedFingerprint=null;renderInvStatus();updateInvImportBtnState();if(runInvPrecheck)runInvPrecheck()">'+
+        '<input type="date" id="inv-snapshot-cutoff" style="padding:6px 10px;border:1px solid #d9d9d9;border-radius:4px;width:200px" onchange="window._invSnapshotDate=this.value;window._invSnapshotDateFromFile=false;window._invPassedFingerprint=null;renderInvStatus();updateInvImportBtnState();if(runInvPrecheck)runInvPrecheck()">'+
       '</div>'+
       '<div style="margin-bottom:12px;padding:10px 14px;background:#e6f7ff;border:1px solid #91d5ff;border-radius:6px;font-size:12px;color:#333">'+
         '<div style="font-weight:600;margin-bottom:4px">'+t("html.inv.wac_note", "加权平均成本说明")+'</div>'+
@@ -3788,6 +3788,7 @@ function openInvBatchImport(){
   );
   window._invImportData=[];
   window._invSnapshotDate='';
+  window._invSnapshotDateFromFile=false;
   window._invPrecheck=null;
   window._invPrecheckSeq=0;
   window._invPassedFingerprint=null;
@@ -3931,13 +3932,158 @@ function parseInvImportRows(rows) {
   if(!records.length)throw new Error('没有可识别的数据行');
   return records;
 }
+function readInventoryWorkbook(file) {
+  return new Promise(function(resolve,reject) {
+    if(!file)return reject(new Error('未选择文件'));
+    var ext=String(file.name||'').split('.').pop().toLowerCase();
+    if(!['xlsx','xls','csv'].includes(ext))return reject(new Error('仅支持 .xlsx / .xls / .csv 格式'));
+    var reader=new FileReader();
+    reader.onerror=function(){reject(reader.error||new Error('文件读取失败'));};
+    reader.onabort=function(){reject(new Error('文件读取已取消'));};
+    reader.onload=function(event){
+      try{
+        var data=event.target.result,workbook;
+        if(ext==='csv')workbook=XLSX.read(data,{type:'string',codepage:65001});
+        else workbook=XLSX.read(new Uint8Array(data),{type:'array',cellDates:true});
+        if(!workbook||!Array.isArray(workbook.SheetNames)||!workbook.SheetNames.length)throw new Error('工作簿没有可读取的工作表');
+        resolve(workbook);
+      }catch(error){reject(error);}
+    };
+    if(ext==='csv')reader.readAsText(file,'UTF-8');else reader.readAsArrayBuffer(file);
+  });
+}
+function inventoryImportLocalDate() {
+  var d=new Date();
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+function inventoryHeaderNorm(value) {
+  return String(value==null?'':value).replace(/[\s\u3000]+/g,'').toLowerCase();
+}
+function inventoryWorkbookHasHeaderGroups(workbook,groups) {
+  if(!workbook||!Array.isArray(workbook.SheetNames))return false;
+  for(var s=0;s<workbook.SheetNames.length;s++){
+    var sheet=workbook.Sheets[workbook.SheetNames[s]];if(!sheet)continue;
+    var rows=XLSX.utils.sheet_to_json(sheet,{header:1,defval:'',raw:false,dateNF:'yyyy-mm-dd'});
+    for(var r=0;r<Math.min(rows.length,10);r++){
+      var headers=(rows[r]||[]).map(inventoryHeaderNorm);
+      if(groups.every(function(group){return group.some(function(alias){return headers.indexOf(inventoryHeaderNorm(alias))>=0;});}))return true;
+    }
+  }
+  return false;
+}
+function inventoryWorkbookLooksLikeBigSeller(workbook) {
+  var names=(workbook&&workbook.SheetNames||[]).map(inventoryHeaderNorm);
+  if(names.indexOf(inventoryHeaderNorm('单个SKU'))>=0||names.indexOf(inventoryHeaderNorm('组合SKU'))>=0)return true;
+  return inventoryWorkbookHasHeaderGroups(workbook,[
+    ['SKU编号','SKU 编号','sku_code','SKU Code','SKU'],
+    ['整仓可用','可用库存','可用数量','Available Stock','available_qty'],
+    ['仓库','warehouse','Warehouse Name']
+  ]);
+}
+function inventoryWorkbookLooksLikePsiTemplate(workbook) {
+  return inventoryWorkbookHasHeaderGroups(workbook,[
+    ['SKU编码','sku_code'],
+    ['导入日期','import_date'],
+    ['国家','country'],
+    ['仓库','warehouse'],
+    ['可用数量','available_qty']
+  ]);
+}
+function inventoryWorkbookLooksLikeZhisu(workbook,filename) {
+  var name=String(filename||'');
+  var namedSource=/(?:仓库库存商品表|至速仓|zhisu)/i.test(name);
+  var nativeHeaders=inventoryWorkbookHasHeaderGroups(workbook,[
+    ['仓库名称','仓库','warehouse name'],
+    ['规格名称','SKU','SKU编码','sku_code'],
+    ['可用库存数','可用库存','可用数量','available_qty']
+  ]);
+  return namedSource||nativeHeaders;
+}
+function parseInventoryImportWorkbook(workbook,file) {
+  var filename=String(file&&file.name||''),today=inventoryImportLocalDate();
+  var bigAdapter=window.BigSellerInventoryImport;
+  if(bigAdapter&&typeof bigAdapter.parseBigSellerWorkbook==='function'){
+    var bigParsed=bigAdapter.parseBigSellerWorkbook(workbook,filename,today,XLSX);
+    if(bigParsed)return {mode:'bigseller',parsed:bigParsed,records:bigParsed.records||[],rowCount:(bigParsed.records||[]).length};
+  }
+  var isPsiTemplate=inventoryWorkbookLooksLikePsiTemplate(workbook);
+  var looksLikeZhisu=!isPsiTemplate&&inventoryWorkbookLooksLikeZhisu(workbook,filename);
+  var zhisuAdapter=window.ZhisuInventoryImport;
+  if(looksLikeZhisu&&zhisuAdapter&&typeof zhisuAdapter.parseZhisuWorkbook==='function'){
+    var zhisuParsed=zhisuAdapter.parseZhisuWorkbook(workbook,filename,today,XLSX);
+    if(zhisuParsed)return {mode:'zhisu',parsed:zhisuParsed,records:zhisuParsed.records||[],rowCount:Number(zhisuParsed.totalRows||0)};
+  }
+  if(inventoryWorkbookLooksLikeBigSeller(workbook)){
+    throw new Error('识别到 BigSeller 库存文件，但专用解析器未能识别「单个SKU / SKU编号 / 整仓可用」结构；已阻止通用模板误读。');
+  }
+  if(looksLikeZhisu){
+    throw new Error('识别到至速仓库存文件，但专用解析器未能识别「仓库名称 / 规格名称 / 可用库存数」结构；已阻止通用模板误读。');
+  }
+  var sheetName=workbook.SheetNames[0],sheet=workbook.Sheets[sheetName];
+  if(!sheet)throw new Error('找不到第一个工作表');
+  var rows=XLSX.utils.sheet_to_json(sheet,{header:1,defval:'',raw:false,dateNF:'yyyy-mm-dd'});
+  if(rows.length<2)throw new Error('文件为空或缺少数据行');
+  var records=parseInvImportRows(rows);
+  return {mode:'template',parsed:{records:records},records:records,rowCount:records.length};
+}
 function invImportRowSource(rowNo) {
   var row=(window._invImportData||[]).find(function(item){return Number(item._rowNum)===Number(rowNo);});
-  return row?(row._sourceFile||'')+' / 文件第 '+(row._fileRowNum||'-')+' 行':'导入行 '+String(rowNo||'');
+  if(!row)return '导入行 '+String(rowNo||'');
+  var sources=Array.isArray(row._sourceFileRows)?row._sourceFileRows:[];
+  if(sources.length)return sources.map(function(source){return (source.source_file||row._sourceFile||'')+' / 文件第 '+(source.file_row||'-')+' 行';}).join('；');
+  return (row._sourceFile||'')+' / 文件第 '+(row._fileRowNum||'-')+' 行';
+}
+function resetInventoryImportAdapterState() {
+  if(window._invSnapshotDateFromFile){
+    window._invSnapshotDate='';
+    var snapshotInput=document.getElementById('inv-snapshot-cutoff');if(snapshotInput)snapshotInput.value='';
+    window._invSnapshotDateFromFile=false;
+  }
+  if(typeof window.resetBigSellerInventoryAdapterState==='function')window.resetBigSellerInventoryAdapterState();
+  if(typeof window.resetZhisuInventoryAdapterState==='function')window.resetZhisuInventoryAdapterState();
+  window._invImportSourceMode='template';
+  window._invBigSellerRawRecords=[];window._invBigSellerSourceWarehouses=[];window._invBigSellerSourceWarehouseCounts={};
+  window._invBigSellerWarehouseMaster=[];window._invBigSellerWarehouseTarget=null;window._invBigSellerWarehouseTargetError='';
+  window._invBigSellerWarehouseTargetMatchCount=0;window._invBigSellerWarehouseMap=Object.create(null);
+  window._invBigSellerMergeDuplicates=false;window._invBigSellerMappingReady=false;window._invBigSellerSkippedCombinationRows=0;
+  window._invZhisuState=null;window._invZhisuRawRecords=[];window._invZhisuExcludedRows=[];
+  window._invZhisuMergeDuplicates=false;window._invZhisuDuplicateGroups=[];window._invZhisuMappingReady=false;
+}
+function attachInventoryFileSource(records,result,nextRow) {
+  (records||[]).forEach(function(record){
+    var fileRow=Number(record._rowNum||record._fileRowNum||0);
+    record._fileRowNum=fileRow;
+    record._rowNum=nextRow;
+    record._sourceFile=result.name;record._sourceFileId=result.sourceFileId;
+    record._sourceFileRows=[{source_file:result.name,file_row:fileRow}];
+    nextRow++;
+  });
+  return nextRow;
+}
+function inventorySnapshotDateMismatch(results) {
+  var dates=Array.from(new Set(results.map(function(result){return result.parsed&&result.parsed.snapshotDate||'';}).filter(Boolean)));
+  return dates.length>1?dates:null;
+}
+function setInventorySnapshotDateFromFiles(results) {
+  var dates=Array.from(new Set(results.map(function(result){return result.parsed&&result.parsed.snapshotDate||'';}).filter(Boolean)));
+  if(dates.length===1&&(!window._invSnapshotDate||window._invSnapshotDateFromFile)){
+    window._invSnapshotDate=dates[0];
+    window._invSnapshotDateFromFile=true;
+    var input=document.getElementById('inv-snapshot-cutoff');if(input)input.value=dates[0];
+  }
+}
+function inventoryImportFail(files,message) {
+  window._invImportParsing=false;
+  window._invImportFileErrors=[{name:'所选文件',error:message}];
+  window._invImportData=[];window._invPrecheck=null;window._invPassedFingerprint=null;
+  renderMultiFileImportSummary('inv-files-summary',files,{loading:false,errorCount:1,totalRows:0});
+  renderInvStatus();renderInvPreview([]);updateInvImportBtnState();
+  showToast(message,'danger');
 }
 async function handleInvFiles(fileList) {
   var files=Array.from(fileList||[]);if(!files.length)return;
   var seq=(window._invFileSelectionSeq=(window._invFileSelectionSeq||0)+1);
+  resetInventoryImportAdapterState();
   window._invImportParsing=true;window._invImportFileErrors=[];window._invImportData=[];
   window._invImportFiles=files.map(function(file,index){return {name:file.name||('文件'+(index+1)),sourceFileId:index,rowCount:0,error:''};});
   window._invCrossFileDuplicateGroups=[];window._invPrecheckSeq=(window._invPrecheckSeq||0)+1;
@@ -3949,33 +4095,132 @@ async function handleInvFiles(fileList) {
     if(seq!==window._invFileSelectionSeq)return;
     var file=files[i];
     try{
-      var rows=await readImportWorkbookRows(file),parsed=parseInvImportRows(rows);
-      results.push({name:file.name||('文件'+(i+1)),sourceFileId:i,rowCount:parsed.length,error:'',records:parsed});
-    }catch(err){results.push({name:file.name||('文件'+(i+1)),sourceFileId:i,rowCount:0,error:String(err&&err.message||err),records:[]});}
+      var workbook=await readInventoryWorkbook(file);
+      var parsed=parseInventoryImportWorkbook(workbook,file);
+      results.push({name:file.name||('文件'+(i+1)),sourceFileId:i,rowCount:parsed.rowCount,error:'',mode:parsed.mode,parsed:parsed.parsed,records:parsed.records});
+    }catch(error){
+      results.push({name:file.name||('文件'+(i+1)),sourceFileId:i,rowCount:0,error:String(error&&error.message||error),mode:'',parsed:null,records:[]});
+    }
     window._invImportFiles=results.concat(files.slice(i+1).map(function(next,index){return {name:next.name||('文件'+(i+index+2)),sourceFileId:i+index+1,rowCount:0,error:'',pending:true};}));
     renderMultiFileImportSummary('inv-files-summary',window._invImportFiles,{loading:i<files.length-1,totalRows:results.reduce(function(sum,item){return sum+item.rowCount;},0)});
   }
   if(seq!==window._invFileSelectionSeq)return;
   window._invImportParsing=false;
   window._invImportFiles=results.map(function(item){return {name:item.name,sourceFileId:item.sourceFileId,rowCount:item.rowCount,error:item.error};});
-  window._invImportFileErrors=results.filter(function(item){return !!item.error;}).map(function(item){return {name:item.name,error:item.error};});
-  if(window._invImportFileErrors.length){
-    renderMultiFileImportSummary('inv-files-summary',window._invImportFiles,{loading:false,errorCount:window._invImportFileErrors.length,totalRows:0});
+  var fileErrors=results.filter(function(item){return !!item.error;});
+  if(fileErrors.length){
+    renderMultiFileImportSummary('inv-files-summary',window._invImportFiles,{loading:false,errorCount:fileErrors.length,totalRows:0});
+    window._invImportFileErrors=fileErrors.map(function(item){return {name:item.name,error:item.error};});
+    window._invImportData=[];window._invPrecheck=null;window._invPassedFingerprint=null;
     renderInvStatus();renderInvPreview([]);updateInvImportBtnState();
     showToast('部分库存文件解析失败，本次未导入任何文件，请检查后重新选择。','danger');return;
   }
-  var records=[],globalRow=2;
-  results.forEach(function(result){result.records.forEach(function(record){
-    record._fileRowNum=record._rowNum;record._rowNum=globalRow++;
-    record._sourceFile=result.name;record._sourceFileId=result.sourceFileId;records.push(record);
-  });});
+  var modes=Array.from(new Set(results.map(function(item){return item.mode;})));
+  if(modes.length!==1){
+    inventoryImportFail(window._invImportFiles,'所选库存文件的来源格式不一致。请分别选择 BigSeller、至速仓或 PSI 标准模板文件导入，避免不同来源的库存识别规则互相影响。');
+    return;
+  }
+  var dateMismatch=inventorySnapshotDateMismatch(results);
+  if(dateMismatch){
+    inventoryImportFail(window._invImportFiles,'所选库存文件的快照日期不一致（'+dateMismatch.join('、')+'）。库存快照必须使用同一截止日期，请分开导入。');
+    return;
+  }
+  setInventorySnapshotDateFromFiles(results);
+  var mode=modes[0],records=[],globalRow=2;
+  results.forEach(function(result){
+    globalRow=attachInventoryFileSource(result.records,result,globalRow);
+    records=records.concat(result.records);
+  });
+  window._invCrossFileDuplicateGroups=[];
+  if(mode==='bigseller'){
+    if(!window.BigSellerInventoryImport||typeof window.applyBigSellerInventoryMappings!=='function'){
+      inventoryImportFail(window._invImportFiles,'BigSeller 库存专用解析模块未完整加载，为保证数据安全已禁止导入。请刷新页面后重试。');return;
+    }
+    var sourceWarehouses=[],sourceWarehouseCounts=Object.create(null),skippedCombinationRows=0;
+    results.forEach(function(result){
+      var parsed=result.parsed||{};
+      (parsed.sourceWarehouses||[]).forEach(function(source){if(sourceWarehouses.indexOf(source)<0)sourceWarehouses.push(source);});
+      Object.keys(parsed.sourceWarehouseCounts||{}).forEach(function(source){
+        sourceWarehouseCounts[source]=(sourceWarehouseCounts[source]||0)+Number(parsed.sourceWarehouseCounts[source]||0);
+      });
+      skippedCombinationRows+=Number(parsed.skippedCombinationRows||0);
+    });
+    window._invImportSourceMode='bigseller';
+    window._invBigSellerRawRecords=records;
+    window._invBigSellerSourceWarehouses=sourceWarehouses;
+    window._invBigSellerSourceWarehouseCounts=sourceWarehouseCounts;
+    window._invBigSellerSkippedCombinationRows=skippedCombinationRows;
+    window._invBigSellerMergeDuplicates=false;
+    window._invBigSellerWarehouseMap=Object.create(null);
+    window._invBigSellerWarehouseMaster=[];
+    window._invBigSellerWarehouseTarget=null;
+    window._invBigSellerWarehouseTargetError='';
+    window._invBigSellerWarehouseTargetMatchCount=0;
+    window._invBigSellerMappingReady=false;
+    try{
+      var warehouseRows=await api('/api/warehouses');
+      window._invBigSellerWarehouseMaster=(warehouseRows||[]).filter(function(warehouse){return warehouse&&warehouse.status==='active';});
+      var mapping=window.BigSellerInventoryImport.buildBekasiSourceMap(sourceWarehouses,window._invBigSellerWarehouseMaster);
+      window._invBigSellerWarehouseTarget=mapping.warehouse;
+      window._invBigSellerWarehouseTargetError=mapping.error;
+      window._invBigSellerWarehouseTargetMatchCount=mapping.matchCount;
+      window._invBigSellerWarehouseMap=mapping.map;
+    }catch(error){
+      window._invBigSellerWarehouseMaster=[];
+      window._invBigSellerWarehouseTarget=null;
+      window._invBigSellerWarehouseTargetError='无法读取 PSI 仓库主数据，无法安全导入。';
+      window._invBigSellerWarehouseTargetMatchCount=0;
+      window._invBigSellerWarehouseMap=Object.create(null);
+    }
+    renderMultiFileImportSummary('inv-files-summary',window._invImportFiles,{loading:false,totalRows:results.reduce(function(sum,item){return sum+item.rowCount;},0)});
+    window.applyBigSellerInventoryMappings();
+    return;
+  }
+  if(mode==='zhisu'){
+    if(!window.ZhisuInventoryImport||typeof window.applyZhisuInventoryRecords!=='function'){
+      inventoryImportFail(window._invImportFiles,'至速仓库存专用解析模块未完整加载，为保证数据安全已禁止导入。请刷新页面后重试。');return;
+    }
+    var zhisuRaw=[],excludedRows=[],sourceWarehouses=[],sourceWarehouseCounts=Object.create(null),totalRows=0,sheetNames=[];
+    results.forEach(function(result){
+      var parsed=result.parsed||{};
+      sheetNames.push(result.name+' / '+(parsed.sheetName||'工作表'));
+      (parsed.excludedRows||[]).forEach(function(row){
+        row._sourceFile=result.name;row._sourceFileId=result.sourceFileId;row._fileRowNum=Number(row.rowNum||0);
+        excludedRows.push(row);
+      });
+      (parsed.sourceWarehouses||[]).forEach(function(source){if(sourceWarehouses.indexOf(source)<0)sourceWarehouses.push(source);});
+      Object.keys(parsed.sourceWarehouseCounts||{}).forEach(function(source){
+        sourceWarehouseCounts[source]=(sourceWarehouseCounts[source]||0)+Number(parsed.sourceWarehouseCounts[source]||0);
+      });
+      totalRows+=Number(parsed.totalRows||0);
+      zhisuRaw=zhisuRaw.concat(result.records||[]);
+    });
+    window._invImportSourceMode='zhisu';
+    window._invZhisuMergeDuplicates=false;
+    window._invZhisuRawRecords=zhisuRaw;
+    window._invZhisuExcludedRows=excludedRows;
+    window._invZhisuState={sheetName:sheetNames.join('、'),rawRecords:records,excludedRows:excludedRows,totalRows:totalRows,
+      sourceWarehouses:sourceWarehouses,sourceWarehouseCounts:sourceWarehouseCounts,destinations:Object.create(null),mappingErrors:[],mappingReady:false};
+    try{
+      var zhisuWarehouseRows=await api('/api/warehouses');
+      var zhisuMapping=window.ZhisuInventoryImport.resolveZhisuDestinations(sourceWarehouses,zhisuWarehouseRows||[]);
+      window._invZhisuState.destinations=zhisuMapping.destinations;
+      window._invZhisuState.mappingErrors=zhisuMapping.errors;
+      window._invZhisuState.mappingReady=zhisuMapping.ready;
+    }catch(error){
+      window._invZhisuState.mappingErrors=['无法读取 PSI 仓库主数据，已阻止导入。'];
+      window._invZhisuState.mappingReady=false;
+    }
+    renderMultiFileImportSummary('inv-files-summary',window._invImportFiles,{loading:false,totalRows:results.reduce(function(sum,item){return sum+item.rowCount;},0)});
+    window.applyZhisuInventoryRecords();
+    return;
+  }
+  window._invImportSourceMode='template';
+  window._invImportData=records;
   if(typeof MultiFileImportRules==='undefined'){
-    window._invImportFileErrors=[{name:'多文件校验模块',error:'校验模块未加载'}];
-    renderMultiFileImportSummary('inv-files-summary',window._invImportFiles,{loading:false,errorCount:1,totalRows:0});
-    updateInvImportBtnState();showToast('多文件校验模块未加载，为保证库存安全已禁止导入。','danger');return;
+    inventoryImportFail(window._invImportFiles,'多文件校验模块未加载，为保证库存安全已禁止导入。');return;
   }
   window._invCrossFileDuplicateGroups=MultiFileImportRules.markInventoryCrossFileDuplicates(records);
-  window._invImportData=records;
   renderMultiFileImportSummary('inv-files-summary',window._invImportFiles,{loading:false,totalRows:records.length,duplicateMode:'block',duplicateGroups:window._invCrossFileDuplicateGroups});
   renderInvStatus();renderInvPreview(records);updateInvImportBtnState();runInvPrecheck();
 }
