@@ -5,7 +5,7 @@
 > 在**生产机的管理员 PowerShell** 里执行这一行就够了：
 >
 > ```powershell
-> irm https://raw.githubusercontent.com/Hitech-Global/psi-inventory/6f4aa3bfca2e89d915c292ed4ee2d2b54efafaa4/shopee-analytics/deploy/bootstrap-self-deploy.ps1 | iex
+> irm https://raw.githubusercontent.com/Hitech-Global/psi-inventory/0d2fde505775aadf9650742acc1ec5e178d8b927/shopee-analytics/deploy/bootstrap-self-deploy.ps1 | iex
 > ```
 >
 > 它会：拉远端最新代码 → 装 OpenSSH Server → 注册计划任务 → **验证它真的会每 5 分钟重复触发** → 立刻自检部署一次。
@@ -18,7 +18,7 @@
 >
 > 想先看内容再执行（更稳）：
 > ```powershell
-> $u = 'https://raw.githubusercontent.com/Hitech-Global/psi-inventory/6f4aa3bfca2e89d915c292ed4ee2d2b54efafaa4/shopee-analytics/deploy/bootstrap-self-deploy.ps1'
+> $u = 'https://raw.githubusercontent.com/Hitech-Global/psi-inventory/0d2fde505775aadf9650742acc1ec5e178d8b927/shopee-analytics/deploy/bootstrap-self-deploy.ps1'
 > irm $u -OutFile "$env:TEMP\bs.ps1"; notepad "$env:TEMP\bs.ps1"; & "$env:TEMP\bs.ps1"
 > ```
 >
@@ -207,3 +207,41 @@ Get-Content 'D:\电商数据分析系统\psi-inventory-feishu-auth\runtime\auto-
 | fetch 失败 | 生产机网络 | `Get-Content runtime\auto-deploy.log -Tail 20` 看具体错误 |
 | 部署失败 | 代码或环境问题 | 日志里有 deploy-analytics-windows.ps1 的完整输出；**状态文件未更新，下次会自动重试** |
 | 日志里出现 `docker 引擎不可达` | Docker Desktop 是**按用户**跑的桌面应用，SYSTEM 账户下常常是停的 | 登录后启动 Docker Desktop；日志里已给出同样的提示 |
+
+---
+
+## ★ 2026-12-08 架构调整：取代码不再走 git
+
+这一整天的故障（单分支克隆缺远端跟踪引用 / origin 指向不明 / dubious ownership /
+远端跟踪引用被 `fetch --prune` 清掉 / `cmd` 引号里的 `$null` 被 PowerShell 展开）
+**全部出在同一层：生产机上那个 git 仓库**。
+
+问题不在于某一条命令写错了，而在于**架构把「取代码」押在了那一个半残的仓库上**——
+而修它本身又需要「先取到新代码」，形成死锁。于是只能靠人一次次手动补。
+
+### 新链路（三段都不依赖 git）
+
+| 段 | 做什么 | 为什么可靠 |
+|---|---|---|
+| `bootstrap-self-deploy.ps1` | 下载分支**归档 zip** → 解压 → 跑归档里那份安装脚本 | 匿名、免凭据、不碰本地仓库状态 |
+| `install-self-deploy.ps1` | 把归档里的最新脚本复制进生产目录；注册计划任务，动作 = `auto-deploy.ps1` | 任务动作固定，内容每次被归档刷新 |
+| `auto-deploy.ps1`（计划任务每次都跑） | 下载最新归档 → GitHub API 取该分支 sha → robocopy 同步源码 → 部署 | sha 由 API 给（判据可靠）；`runtime/` 配置卷、`.env`、`node_modules` 原样保留 |
+
+### 为什么这样就长期不用再管
+
+- **部署逻辑永远是最新的**：计划任务执行的文件每次都被归档刷新 → 修一次就长期生效，
+  不需要任何人再回来跑一次安装脚本。
+- **机器上的 git 只负责「构建」**，不再负责「取代码」。
+- **失败自动重试**：只有部署成功才写状态文件；下一轮发现 sha 没变就跳过，没变就再试。
+
+### 手动触发（排查用）
+
+```powershell
+powershell -ExecutionPolicy Bypass -File 'D:\电商数据分析系统\psi-inventory-feishu-auth\shopee-analytics\deploy\auto-deploy.ps1' -Force
+```
+
+看日志：
+
+```powershell
+Get-Content 'D:\电商数据分析系统\psi-inventory-feishu-auth\runtime\auto-deploy.log' -Tail 50
+```
