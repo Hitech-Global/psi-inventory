@@ -7608,7 +7608,15 @@ async function renderReplenishment(){
     if(!_rpLanguageChange) rpClearDataCache();
     rpClearAllViews();
   }
-  document.getElementById('content-inner').innerHTML=t('html.renderReplenishment', `<div id="flash-container"></div><div id="rp-collapsible"><div class="filter-bar"><div class="filter-form"><div class="filter-group"><label>国家</label><select id="rp-c" onchange="onRpCountryChange()"><option value="">全部</option></select></div><div class="filter-group"><label>仓库</label><select id="rp-w" onchange="onRpWarehouseChange()"><option value="">全部</option></select></div><div class="filter-group"><label>品牌</label><select id="rp-b" onchange="onRpBrandChange()"><option value="">全部</option></select></div><div class="filter-actions">{v1}<button class="btn btn-default btn-sm" onclick="exportRpExcel()">⬇ 导出Excel</button><button class="btn btn-default btn-sm" onclick="openRpParams()">⚙ 预测参数设置</button></div></div></div></div><div class="tab-bar" style="margin:12px 20px 0;display:flex;justify-content:space-between;align-items:center"><div style="display:flex"><div class="tab-item active" onclick="switchRpTab('total')">📊 总预测</div><div class="tab-item" onclick="switchRpTab('online')">🛒 线上预测</div><div class="tab-item" onclick="switchRpTab('offline')">🏪 线下预测</div></div><div style="display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text-secondary)"><span>显示方式：</span><div class="rp-mode-switch"><button class="rp-mode-btn active" onclick="switchRpMode('monthly')">按月</button><button class="rp-mode-btn" onclick="switchRpMode('daily')">按天</button></div><button class="btn btn-default btn-sm rp-collapse-btn" id="rp-collapse-btn" onclick="toggleRpCollapse()" title="收起/展开 顶部筛选区与指标卡片">▾ 收起</button></div></div><div class="table-section"><div class="table-section-title"><div class="table-section-title-left" id="rp-tab-title">📊 SKU动销与订单预测（总预测）</div><div class="table-section-actions"><input type="text" id="rp-s" placeholder="SKU搜索" onkeypress="if(event.key==='Enter')onRpSearchSubmit()" style="width:140px;height:28px;padding:4px 8px;border:1px solid #d0d7de;border-radius:4px;font-size:13px;margin-right:8px">{v2}{v3}<button class="btn btn-default btn-sm" id="rp-field-config-btn" onclick="openRpFieldConfig(rpTab)" title="字段显示与排序" style="margin-left:8px">⚙ 字段配置</button></div></div><div id="rp-table"></div></div>`, {v1: hasPermission('replenishment_edit')?t('gen.L3813.1','<button class="btn btn-success btn-sm rp-gen-btn" onclick="genRp()">🔄 重新计算</button>'):'', v2: hasPermission('replenishment_edit')?t('gen.L3813.2','<button class="btn btn-success btn-sm rp-gen-btn" onclick="genRp()" style="margin-right:8px">🔄 重新计算</button>'):'', v3: hasPermission('po_create')?t('gen.L3813.3','<button class="btn btn-primary btn-sm" id="rp-po-btn" onclick="genPOModal()">🛒 生成PO</button>'):''});
+  document.getElementById('content-inner').innerHTML=t('html.renderReplenishment', `<div id="flash-container"></div><div id="rp-collapsible"><div class="filter-bar"><div class="filter-form"><div class="filter-group"><label>国家</label><select id="rp-c" onchange="onRpCountryChange()"><option value="">全部</option></select></div><div class="filter-group"><label>仓库</label><select id="rp-w" onchange="onRpWarehouseChange()"><option value="">全部</option></select></div><div class="filter-group"><label>品牌</label><select id="rp-b" onchange="onRpBrandChange()"><option value="">全部</option></select></div><div class="filter-actions">{v1}<button class="btn btn-default btn-sm" onclick="exportRpExcel()">⬇ 导出Excel</button><button class="btn btn-default btn-sm" onclick="openRpParams()">⚙ 预测参数设置</button></div></div></div></div><div class="tab-bar" style="margin:12px 20px 0;display:flex;justify-content:space-between;align-items:center"><div style="display:flex"><div class="tab-item active" onclick="switchRpTab('total')">📊 总预测</div><div class="tab-item" onclick="switchRpTab('online')">🛒 线上预测</div><div class="tab-item" onclick="switchRpTab('offline')">🏪 线下预测</div></div><div style="display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text-secondary)"><span>显示方式：</span><div class="rp-mode-switch"><button class="rp-mode-btn active" onclick="switchRpMode('monthly')">按月</button><button class="rp-mode-btn" onclick="switchRpMode('daily')">按天</button></div><button class="btn btn-default btn-sm rp-collapse-btn" id="rp-collapse-btn" onclick="toggleRpCollapse()" title="收起/展开 顶部筛选区与指标卡片">▾ 收起</button></div></div><div class="table-section"><div class="table-section-title"><div class="table-section-title-left" id="rp-tab-title">📊 SKU动销与订单预测（总预测）</div><div class="table-section-actions"><input type="text" id="rp-s" placeholder="SKU搜索" onkeypress="if(event.key==='Enter')onRpSearchSubmit()" style="width:140px;height:28px;padding:4px 8px;border:1px solid #d0d7de;border-radius:4px;font-size:13px;margin-right:8px">{v2}{v3}<button class="btn btn-default btn-sm" id="rp-field-config-btn" onclick="openRpFieldConfig(rpTab)" title="字段显示与排序" style="margin-left:8px">⚙ 字段配置</button></div></div><style id="rp-filter-status-style">
+.rp-filter-status{display:none;align-items:center;gap:8px;margin:8px 20px 10px;padding:8px 12px;border:1px solid var(--border,#e5e7eb);border-radius:8px;background:var(--surface-secondary,#f8fafc);color:var(--text-secondary,#667085);font-size:12px;line-height:18px}
+.rp-filter-status.is-visible{display:flex}
+.rp-filter-status.is-success{color:#15803d;background:#f0fdf4;border-color:#bbf7d0}
+.rp-filter-status.is-error{color:#b42318;background:#fef2f2;border-color:#fecaca}
+.rp-filter-status-icon{display:inline-flex;align-items:center;justify-content:center;min-width:16px;font-size:15px}
+.rp-filter-status.is-loading .rp-filter-status-icon{color:var(--primary,#2563eb);animation:rpFilterSpin .85s linear infinite}
+@keyframes rpFilterSpin{to{transform:rotate(360deg)}}
+</style><div id="rp-filter-status" class="rp-filter-status" hidden role="status" aria-live="polite" aria-atomic="true"></div><div id="rp-table"></div></div>`, {v1: hasPermission('replenishment_edit')?t('gen.L3813.1','<button class="btn btn-success btn-sm rp-gen-btn" onclick="genRp()">🔄 重新计算</button>'):'', v2: hasPermission('replenishment_edit')?t('gen.L3813.2','<button class="btn btn-success btn-sm rp-gen-btn" onclick="genRp()" style="margin-right:8px">🔄 重新计算</button>'):'', v3: hasPermission('po_create')?t('gen.L3813.3','<button class="btn btn-primary btn-sm" id="rp-po-btn" onclick="genPOModal()">🛒 生成PO</button>'):''});
   var rpFilterActions=document.querySelector('#rp-collapsible .filter-actions');
   if(rpFilterActions){
     var statusFilter=document.createElement('div');
@@ -7764,10 +7772,77 @@ async function loadRpSalesFilterOptions(preserveSelection){
     storeSel.value=preserveSelection&&stores.indexOf(prevStore)>=0?prevStore:'';
   }catch(e){console.warn('replenishment sales filter options failed',e);}
 }
+function rpFilterStatusText(state){
+  var lang=(typeof getLang==='function')?getLang():'zh';
+  var labels={
+    loading:{zh:'正在根据筛选条件更新数据…',en:'Updating data for selected filters…',id:'Memperbarui data sesuai filter…'},
+    success:{zh:'筛选已更新',en:'Filters updated',id:'Filter berhasil diperbarui'},
+    error:{zh:'筛选更新失败，请重试',en:'Failed to update filters. Please try again.',id:'Gagal memperbarui filter. Silakan coba lagi.'}
+  };
+  return (labels[state]&&(labels[state][lang]||labels[state].zh))||'';
+}
+function rpFilterLoadingStart(){
+  if(window.__rpFilterStatusTimer){clearTimeout(window.__rpFilterStatusTimer);window.__rpFilterStatusTimer=null;}
+  if(!window.__rpFilterLoadingCount)window.__rpFilterLoadingFailed=false;
+  window.__rpFilterLoadingCount=(Number(window.__rpFilterLoadingCount)||0)+1;
+  var el=document.getElementById('rp-filter-status');
+  if(!el)return;
+  el.hidden=false;
+  el.className='rp-filter-status is-visible is-loading';
+  el.setAttribute('aria-busy','true');
+  el.innerHTML='<span class="rp-filter-status-icon" aria-hidden="true">⟳</span><span>'+esc(rpFilterStatusText('loading'))+'</span>';
+}
+function rpFilterLoadingFinish(success){
+  if(success===false)window.__rpFilterLoadingFailed=true;
+  window.__rpFilterLoadingCount=Math.max(0,(Number(window.__rpFilterLoadingCount)||0)-1);
+  if(window.__rpFilterLoadingCount>0)return;
+  var state=window.__rpFilterLoadingFailed?'error':'success';
+  var el=document.getElementById('rp-filter-status');
+  if(!el)return;
+  el.className='rp-filter-status is-visible is-'+state;
+  el.setAttribute('aria-busy','false');
+  el.innerHTML='<span class="rp-filter-status-icon" aria-hidden="true">'+(state==='success'?'✓':'!')+'</span><span>'+esc(rpFilterStatusText(state))+'</span>';
+  var seq=(Number(window.__rpFilterStatusSeq)||0)+1;
+  window.__rpFilterStatusSeq=seq;
+  window.__rpFilterStatusTimer=setTimeout(function(){
+    if(window.__rpFilterStatusSeq!==seq||window.__rpFilterLoadingCount>0)return;
+    var current=document.getElementById('rp-filter-status');
+    if(current){current.hidden=true;current.className='rp-filter-status';current.removeAttribute('aria-busy');}
+  },1800);
+}
+async function rpRunFilterAction(action){
+  rpFilterLoadingStart();
+  var success=false;
+  try{
+    var result=await action();
+    success=result!==false;
+    return result;
+  }catch(error){
+    console.warn('[RP] filter update failed',error);
+    return false;
+  }finally{
+    rpFilterLoadingFinish(success);
+  }
+}
+function rpFilterActionReady(){
+  var snapshot=window._rpSnapshot;
+  if(!snapshot||snapshot.status!=='ready')return false;
+  if(rpMode==='daily')return true;
+  return snapshot.monthlySalesFilterKey===rpMonthlySalesFilterKey(rpTab||'total');
+}
+async function rpApplyFilterChangeCore(){
+  await rpRefreshMonthlySalesForFilters(rpTab||'total');
+  await saveRpPreferences();
+  await loadRpSummary();
+  await rpShowCachedViewOrLoad();
+  return rpFilterActionReady();
+}
 async function onRpPlatformChange(){
   if(!(await rpEnsurePendingSavesBeforeViewChange()))return false;
-  await loadRpSalesFilterOptions(true);
-  return onRpFilterChange();
+  return rpRunFilterAction(async function(){
+    await loadRpSalesFilterOptions(true);
+    return rpApplyFilterChangeCore();
+  });
 }
 function rpMonthlySalesFilterKey(tab){
   return String(tab||rpTab||'total').toLowerCase()+'|'+rpQuery();
@@ -7795,6 +7870,10 @@ async function rpRefreshMonthlySalesForFilters(tab){
 // 国家变化时联动：仓库列表 + 品牌列表都从 warehouses 表按国家筛选
 async function onRpCountryChange(skipDataReload){
   if(!skipDataReload && !(await rpEnsurePendingSavesBeforeViewChange())) return false;
+  if(skipDataReload)return rpApplyCountryChangeInternal(true);
+  return rpRunFilterAction(function(){return rpApplyCountryChangeInternal(false);});
+}
+async function rpApplyCountryChangeInternal(skipDataReload){
   const country=document.getElementById('rp-c')?.value||'';
   const prevWarehouse=document.getElementById('rp-w')?.value||'';
   const prevBrand=document.getElementById('rp-b')?.value||'';
@@ -7846,11 +7925,13 @@ async function onRpCountryChange(skipDataReload){
   }catch(e){console.warn('onRpCountryChange failed',e)}
   if(typeof loadRpSalesFilterOptions==='function') await loadRpSalesFilterOptions(true);
   if(!skipDataReload){
-    if(typeof rpRefreshMonthlySalesForFilters==='function') await rpRefreshMonthlySalesForFilters();
-    saveRpPreferences();
-    loadRpSummary();
-    rpShowCachedViewOrLoad();
+    if(typeof rpRefreshMonthlySalesForFilters==='function') await rpRefreshMonthlySalesForFilters(rpTab||'total');
+    await saveRpPreferences();
+    await loadRpSummary();
+    await rpShowCachedViewOrLoad();
+    return rpFilterActionReady();
   }
+  return true;
 }
 // RC-FILTER-PRESERVE：语言切换时保存/恢复订单预测筛选稳定值（会话内）
 // 仅保存稳定 ID/value，不保存翻译文字；恢复时若选项已不存在则保持""（全部）
@@ -7898,6 +7979,9 @@ window.__restoreRpFilterState=function(){
 // 品牌变化时联动：仓库列表按 国家+品牌 筛选
 async function onRpBrandChange(){
   if(!(await rpEnsurePendingSavesBeforeViewChange())) return false;
+  return rpRunFilterAction(rpApplyBrandChangeInternal);
+}
+async function rpApplyBrandChangeInternal(){
   const country=document.getElementById('rp-c')?.value||'';
   const brand=document.getElementById('rp-b')?.value||'';
   const prevWarehouse=document.getElementById('rp-w')?.value||'';
@@ -7925,9 +8009,11 @@ async function onRpBrandChange(){
       else wSel.value='';
     }
   }catch(e){console.warn('onRpBrandChange failed',e)}
-  await rpRefreshMonthlySalesForFilters();
-  saveRpPreferences();
-  loadRpSummary();rpShowCachedViewOrLoad();
+  await rpRefreshMonthlySalesForFilters(rpTab||'total');
+  await saveRpPreferences();
+  await loadRpSummary();
+  await rpShowCachedViewOrLoad();
+  return rpFilterActionReady();
 }
 function collectRpPreferences(){
   return {
@@ -7964,30 +8050,17 @@ function saveRpPreferences(){
 }
 async function onRpFilterChange(){
   if(!(await rpEnsurePendingSavesBeforeViewChange())) return false;
-  await rpRefreshMonthlySalesForFilters();
-  await saveRpPreferences();
-  await loadRpSummary();
-  await rpShowCachedViewOrLoad();
-  return true;
+  return rpRunFilterAction(rpApplyFilterChangeCore);
 }
 async function onRpWarehouseChange(){
-  if(!(await rpEnsurePendingSavesBeforeViewChange())) return false;
-  await rpRefreshMonthlySalesForFilters();
-  await saveRpPreferences();
-  await loadRpSummary();
-  await loadRp();
-  return true;
+  return onRpFilterChange();
 }
 async function onRpSearchSubmit(){
-  if(!(await rpEnsurePendingSavesBeforeViewChange())) return false;
-  await rpRefreshMonthlySalesForFilters();
-  await saveRpPreferences();
-  await loadRpSummary();
-  await loadRp();
-  return true;
+  return onRpFilterChange();
 }
 async function resetRpFilters(){
   if(!(await rpEnsurePendingSavesBeforeViewChange())) return false;
+  return rpRunFilterAction(async function(){
   ['rp-c','rp-w','rp-b','rp-status','rp-lifecycle','rp-platform','rp-platform-store','rp-s'].forEach(function(id){
     var el=document.getElementById(id);
     if(el)el.value='';
@@ -7997,10 +8070,12 @@ async function resetRpFilters(){
   rpClearDataCache();
   rpClearAllViews();
   await onRpCountryChange(true);
-  await rpRefreshMonthlySalesForFilters();
+  await rpRefreshMonthlySalesForFilters(rpTab||'total');
   await saveRpPreferences();
-  loadRpSummary();
-  loadRpWithHistorical();
+  await loadRpSummary();
+  await loadRpWithHistorical();
+  return rpFilterActionReady();
+  });
 }
 function rpQuery(){
   const c=document.getElementById('rp-c')?.value||'';
