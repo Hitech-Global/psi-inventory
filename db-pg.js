@@ -965,6 +965,9 @@ async function initDatabase() {
   `);
   // 幂等迁移：sales_records 增加 country 列（旧库可能不存在）
   try { await exec(`ALTER TABLE sales_records ADD COLUMN IF NOT EXISTS country TEXT DEFAULT ''`); } catch (e) { /* 列已存在 */ }
+  await exec(`ALTER TABLE sales_records ADD COLUMN IF NOT EXISTS platform TEXT DEFAULT ''`);
+  await exec(`ALTER TABLE sales_records ADD COLUMN IF NOT EXISTS platform_store TEXT DEFAULT ''`);
+  await exec(`CREATE INDEX IF NOT EXISTS idx_sales_records_platform_store ON sales_records(country, platform, platform_store)`);
   await exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_sales_records_unique ON sales_records(source_system, order_no, sku_code, COALESCE(shop_platform, ''))`);
   await exec(`CREATE INDEX IF NOT EXISTS idx_sales_records_sku ON sales_records(sku_code)`);
   await exec(`CREATE INDEX IF NOT EXISTS idx_sales_records_date ON sales_records(order_date)`);
