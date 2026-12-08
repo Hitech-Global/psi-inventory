@@ -10,6 +10,8 @@ const SALES_MUTABLE_FIELDS = [
   'is_valid_order',
   'quantity',
   'shop_platform',
+  'platform',
+  'platform_store',
   'original_order_status',
   'brand',
   'remark',
@@ -110,6 +112,8 @@ function normalizeSalesRows(items) {
       order_date: normalizedDate,
       raw_order_date: rawDate || '',
       shop_platform: item && item.shop_platform || '',
+      platform: String(item && item.platform || '').trim(),
+      platform_store: String(item && item.platform_store || '').trim(),
       brand: item && item.brand || '',
       sku_code: item && item.sku_code || '',
       quantity: parseInt(item && item.quantity) || 0,
@@ -191,6 +195,8 @@ function normalizedExisting(existing) {
     order_no: existing && existing.order_no || '',
     order_detail_id: existing && existing.order_detail_id || '',
     shop_platform: existing && existing.shop_platform || '',
+    platform: existing && existing.platform || '',
+    platform_store: existing && existing.platform_store || '',
     brand: existing && existing.brand || '',
     sku_code: existing && existing.sku_code || '',
     original_order_status: existing && existing.original_order_status || '',
@@ -222,11 +228,14 @@ function hasSalesChanges(existing, row) {
   // on re-import; never rewrite its original date, SKU, quantity, brand or notes.
   if (isSnapshotSalesSource(old) && isSnapshotSalesSource(row) && sourceSystemIdentity(old.source_system) === sourceSystemIdentity(row.source_system)) {
     return old.is_valid_order !== row.is_valid_order ||
-      old.original_order_status !== row.original_order_status;
+      old.original_order_status !== row.original_order_status ||
+      (!old.platform && !!row.platform) || (!old.platform_store && !!row.platform_store);
   }
   return old.is_valid_order !== row.is_valid_order ||
     old.quantity !== row.quantity ||
     old.shop_platform !== row.shop_platform ||
+    old.platform !== row.platform ||
+    old.platform_store !== row.platform_store ||
     old.original_order_status !== row.original_order_status ||
     old.brand !== row.brand ||
     old.remark !== row.remark ||
@@ -237,6 +246,8 @@ function mutableValues(row, importBatchId) {
   return {
     order_date: row.order_date,
     shop_platform: row.shop_platform,
+    platform: row.platform || '',
+    platform_store: row.platform_store || '',
     brand: row.brand,
     quantity: row.quantity,
     is_valid_order: row.is_valid_order,
@@ -251,6 +262,8 @@ function applyMutableValues(existing, row, importBatchId) {
   if (isSnapshotSalesSource(existing) && isSnapshotSalesSource(row) && sourceSystemIdentity(existing.source_system) === sourceSystemIdentity(row.source_system)) {
     existing.is_valid_order = row.is_valid_order;
     existing.original_order_status = row.original_order_status;
+    if (!existing.platform && row.platform) existing.platform = row.platform;
+    if (!existing.platform_store && row.platform_store) existing.platform_store = row.platform_store;
     return existing;
   }
   Object.assign(existing, mutableValues(row, importBatchId));
@@ -265,6 +278,8 @@ function fullInsertedRecord(row, idFactory, importBatchId) {
     order_detail_id: row.order_detail_id,
     order_date: row.order_date,
     shop_platform: row.shop_platform,
+    platform: row.platform || '',
+    platform_store: row.platform_store || '',
     brand: row.brand,
     sku_code: row.sku_code,
     quantity: row.quantity,
@@ -403,6 +418,8 @@ function buildSalesPreview(rows, classification) {
       order_no: row.order_no,
       order_date: row.raw_order_date,
       shop_platform: row.shop_platform,
+      platform: row.platform,
+      platform_store: row.platform_store,
       brand: row.brand,
       sku_code: row.sku_code,
       quantity: row.quantity,
@@ -450,7 +467,7 @@ function quoteIdentifier(identifier) {
 }
 
 function getCandidateFieldsSql() {
-  return `id, source_system, order_no, order_detail_id, order_date, shop_platform,
+  return `id, source_system, order_no, order_detail_id, order_date, shop_platform, platform, platform_store,
           brand, sku_code, quantity, is_valid_order, original_order_status, remark,
           import_batch_id, country`;
 }
@@ -489,6 +506,8 @@ function buildPlanRows(classification) {
       order_detail_id: record.order_detail_id || '',
       order_date: record.order_date || null,
       shop_platform: record.shop_platform || '',
+      platform: record.platform || '',
+      platform_store: record.platform_store || '',
       brand: record.brand || '',
       sku_code: record.sku_code || '',
       quantity: record.quantity || 0,
@@ -541,6 +560,8 @@ function createSqliteSalesImportAdapter(db, options = {}) {
       order_detail_id TEXT DEFAULT '',
       order_date TEXT,
       shop_platform TEXT DEFAULT '',
+      platform TEXT DEFAULT '',
+      platform_store TEXT DEFAULT '',
       brand TEXT DEFAULT '',
       sku_code TEXT NOT NULL,
       quantity INTEGER DEFAULT 0,
@@ -549,11 +570,11 @@ function createSqliteSalesImportAdapter(db, options = {}) {
       remark TEXT DEFAULT '',
       error_json TEXT DEFAULT '[]'
     )`);
-    const columns = ['source_row_no', 'input_order', 'source_system', 'order_no', 'order_detail_id', 'order_date', 'shop_platform', 'brand', 'sku_code', 'quantity', 'is_valid_order', 'original_order_status', 'remark', 'error_json'];
+    const columns = ['source_row_no', 'input_order', 'source_system', 'order_no', 'order_detail_id', 'order_date', 'shop_platform', 'platform', 'platform_store', 'brand', 'sku_code', 'quantity', 'is_valid_order', 'original_order_status', 'remark', 'error_json'];
     for (const chunk of chunkRows(rows, batchSize)) {
       const values = [];
       const placeholders = chunk.map(row => {
-        values.push(row.source_row_no, row.input_order, row.source_system, row.order_no, row.order_detail_id, row.order_date, row.shop_platform, row.brand, row.sku_code, row.quantity, row.is_valid_order, row.original_order_status, row.remark, JSON.stringify(row.errors));
+        values.push(row.source_row_no, row.input_order, row.source_system, row.order_no, row.order_detail_id, row.order_date, row.shop_platform, row.platform, row.platform_store, row.brand, row.sku_code, row.quantity, row.is_valid_order, row.original_order_status, row.remark, JSON.stringify(row.errors));
         const base = values.length - columns.length;
         return '(' + columns.map((_, index) => '@p' + (base + index)).join(',') + ')';
       }).join(',');
@@ -615,6 +636,8 @@ function createSqliteSalesImportAdapter(db, options = {}) {
       order_detail_id TEXT DEFAULT '',
       order_date TEXT,
       shop_platform TEXT DEFAULT '',
+      platform TEXT DEFAULT '',
+      platform_store TEXT DEFAULT '',
       brand TEXT DEFAULT '',
       sku_code TEXT DEFAULT '',
       quantity INTEGER DEFAULT 0,
@@ -623,7 +646,7 @@ function createSqliteSalesImportAdapter(db, options = {}) {
       remark TEXT DEFAULT '',
       country TEXT DEFAULT ''
     )`);
-    const columns = ['action', 'existing_id', 'id', 'source_system', 'order_no', 'order_detail_id', 'order_date', 'shop_platform', 'brand', 'sku_code', 'quantity', 'is_valid_order', 'original_order_status', 'remark', 'country'];
+    const columns = ['action', 'existing_id', 'id', 'source_system', 'order_no', 'order_detail_id', 'order_date', 'shop_platform', 'platform', 'platform_store', 'brand', 'sku_code', 'quantity', 'is_valid_order', 'original_order_status', 'remark', 'country'];
     for (const chunk of chunkRows(planRows, batchSize)) {
       const params = [];
       const placeholders = chunk.map(row => {
@@ -635,6 +658,8 @@ function createSqliteSalesImportAdapter(db, options = {}) {
     callRun(`UPDATE sales_records SET
       order_date = (SELECT p.order_date FROM ${planName} p WHERE p.action='update' AND p.existing_id=sales_records.id),
       shop_platform = (SELECT p.shop_platform FROM ${planName} p WHERE p.action='update' AND p.existing_id=sales_records.id),
+      platform = (SELECT p.platform FROM ${planName} p WHERE p.action='update' AND p.existing_id=sales_records.id),
+      platform_store = (SELECT p.platform_store FROM ${planName} p WHERE p.action='update' AND p.existing_id=sales_records.id),
       brand = (SELECT p.brand FROM ${planName} p WHERE p.action='update' AND p.existing_id=sales_records.id),
       quantity = (SELECT p.quantity FROM ${planName} p WHERE p.action='update' AND p.existing_id=sales_records.id),
       is_valid_order = (SELECT p.is_valid_order FROM ${planName} p WHERE p.action='update' AND p.existing_id=sales_records.id),
@@ -644,8 +669,8 @@ function createSqliteSalesImportAdapter(db, options = {}) {
       import_batch_id = (SELECT ? FROM ${planName} p WHERE p.action='update' AND p.existing_id=sales_records.id),
       updated_at = datetime('now')
       WHERE id IN (SELECT existing_id FROM ${planName} WHERE action='update')`, [classification.importBatchId || '']);
-    callRun(`INSERT INTO sales_records (id, source_system, order_no, order_detail_id, order_date, shop_platform, brand, sku_code, quantity, is_valid_order, original_order_status, remark, import_batch_id, country)
-      SELECT id, source_system, order_no, order_detail_id, order_date, shop_platform, brand, sku_code, quantity, is_valid_order, original_order_status, remark, ?, country
+    callRun(`INSERT INTO sales_records (id, source_system, order_no, order_detail_id, order_date, shop_platform, platform, platform_store, brand, sku_code, quantity, is_valid_order, original_order_status, remark, import_batch_id, country)
+      SELECT id, source_system, order_no, order_detail_id, order_date, shop_platform, platform, platform_store, brand, sku_code, quantity, is_valid_order, original_order_status, remark, ?, country
       FROM ${planName} WHERE action='insert'`, [classification.importBatchId || '']);
     callRun(`DROP TABLE IF EXISTS ${planName}`);
     callRun(`DROP TABLE IF EXISTS ${stageName}`);
@@ -669,7 +694,7 @@ function createPostgresSalesImportAdapter(db, options = {}) {
     await callRun(`CREATE TEMP TABLE ${stageName} (
       source_row_no INTEGER NOT NULL, input_order INTEGER NOT NULL,
       source_system TEXT NOT NULL, order_no TEXT NOT NULL, order_detail_id TEXT DEFAULT '',
-      order_date TEXT, shop_platform TEXT DEFAULT '', brand TEXT DEFAULT '', sku_code TEXT NOT NULL,
+      order_date TEXT, shop_platform TEXT DEFAULT '', platform TEXT DEFAULT '', platform_store TEXT DEFAULT '', brand TEXT DEFAULT '', sku_code TEXT NOT NULL,
       quantity INTEGER DEFAULT 0, is_valid_order INTEGER DEFAULT 1,
       original_order_status TEXT DEFAULT '', remark TEXT DEFAULT '', country TEXT DEFAULT '', error_json JSONB DEFAULT '[]'::jsonb
     ) ON COMMIT DROP`);
@@ -677,13 +702,13 @@ function createPostgresSalesImportAdapter(db, options = {}) {
       const json = JSON.stringify(chunk.map(row => ({
         source_row_no: row.source_row_no, input_order: row.input_order,
         source_system: row.source_system, order_no: row.order_no, order_detail_id: row.order_detail_id,
-        order_date: row.order_date, shop_platform: row.shop_platform, brand: row.brand,
+        order_date: row.order_date, shop_platform: row.shop_platform, platform: row.platform, platform_store: row.platform_store, brand: row.brand,
         sku_code: row.sku_code, quantity: row.quantity, is_valid_order: row.is_valid_order,
         original_order_status: row.original_order_status, remark: row.remark, country: row.country, error_json: row.errors
       })));
       await callRun(`INSERT INTO ${stageName} SELECT * FROM jsonb_to_recordset(?::jsonb) AS x(
         source_row_no INTEGER, input_order INTEGER, source_system TEXT, order_no TEXT,
-        order_detail_id TEXT, order_date TEXT, shop_platform TEXT, brand TEXT, sku_code TEXT,
+        order_detail_id TEXT, order_date TEXT, shop_platform TEXT, platform TEXT, platform_store TEXT, brand TEXT, sku_code TEXT,
         quantity INTEGER, is_valid_order INTEGER, original_order_status TEXT, remark TEXT, country TEXT, error_json JSONB
       )`, [json]);
     }
@@ -739,7 +764,7 @@ function createPostgresSalesImportAdapter(db, options = {}) {
     await callRun(`CREATE TEMP TABLE ${planName} (
       action TEXT NOT NULL, existing_id TEXT DEFAULT '', id TEXT DEFAULT '',
       source_system TEXT DEFAULT '', order_no TEXT DEFAULT '', order_detail_id TEXT DEFAULT '',
-      order_date TEXT, shop_platform TEXT DEFAULT '', brand TEXT DEFAULT '', sku_code TEXT DEFAULT '',
+      order_date TEXT, shop_platform TEXT DEFAULT '', platform TEXT DEFAULT '', platform_store TEXT DEFAULT '', brand TEXT DEFAULT '', sku_code TEXT DEFAULT '',
       quantity INTEGER DEFAULT 0, is_valid_order INTEGER DEFAULT 1,
       original_order_status TEXT DEFAULT '', remark TEXT DEFAULT '', country TEXT DEFAULT ''
     ) ON COMMIT DROP`);
@@ -748,19 +773,19 @@ function createPostgresSalesImportAdapter(db, options = {}) {
       const json = JSON.stringify(chunk);
       await callRun(`INSERT INTO ${planName} SELECT * FROM jsonb_to_recordset(?::jsonb) AS x(
         action TEXT, existing_id TEXT, id TEXT, source_system TEXT, order_no TEXT,
-        order_detail_id TEXT, order_date TEXT, shop_platform TEXT, brand TEXT, sku_code TEXT,
+        order_detail_id TEXT, order_date TEXT, shop_platform TEXT, platform TEXT, platform_store TEXT, brand TEXT, sku_code TEXT,
         quantity INTEGER, is_valid_order INTEGER, original_order_status TEXT, remark TEXT, country TEXT
       )`, [json]);
     }
     await callRun(`UPDATE sales_records sr SET
-      order_date=p.order_date, shop_platform=p.shop_platform, brand=p.brand, quantity=p.quantity,
+      order_date=p.order_date, shop_platform=p.shop_platform, platform=p.platform, platform_store=p.platform_store, brand=p.brand, quantity=p.quantity,
       is_valid_order=p.is_valid_order, original_order_status=p.original_order_status,
       remark=p.remark, country=p.country, import_batch_id=?, updated_at=NOW()
       FROM ${planName} p WHERE p.action='update' AND p.existing_id=sr.id`, [classification.importBatchId || '']);
     await callRun(`INSERT INTO sales_records
-      (id, source_system, order_no, order_detail_id, order_date, shop_platform, brand, sku_code,
+      (id, source_system, order_no, order_detail_id, order_date, shop_platform, platform, platform_store, brand, sku_code,
        quantity, is_valid_order, original_order_status, remark, import_batch_id, country)
-      SELECT id, source_system, order_no, order_detail_id, order_date, shop_platform, brand, sku_code,
+      SELECT id, source_system, order_no, order_detail_id, order_date, shop_platform, platform, platform_store, brand, sku_code,
        quantity, is_valid_order, original_order_status, remark, ?, country
       FROM ${planName} WHERE action='insert'`, [classification.importBatchId || '']);
   }

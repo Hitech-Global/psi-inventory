@@ -774,6 +774,23 @@ function initDatabase() {
   `);
   // 幂等迁移：sales_records 增加 country 列（旧库可能不存在）
   try { d.exec(`ALTER TABLE sales_records ADD COLUMN country TEXT DEFAULT ''`); } catch (e) { /* 列已存在 */ }
+  try { d.exec(`ALTER TABLE sales_records ADD COLUMN platform TEXT DEFAULT ''`); } catch (e) { /* 列已存在 */ }
+  try { d.exec(`ALTER TABLE sales_records ADD COLUMN platform_store TEXT DEFAULT ''`); } catch (e) { /* 列已存在 */ }
+  // 一次性兼容旧版导入：此前平台/店铺写在 remark（平台=...；店铺=...），迁移到独立字段。
+  const legacySalesMetaRows = d.prepare("SELECT id, remark FROM sales_records WHERE (COALESCE(platform, '') = '' OR COALESCE(platform_store, '') = '') AND (remark LIKE '%平台=%' OR remark LIKE '%店铺=%')").all();
+  if (legacySalesMetaRows.length) {
+    const updateLegacySalesMeta = d.prepare("UPDATE sales_records SET platform = CASE WHEN COALESCE(platform, '') = '' THEN ? ELSE platform END, platform_store = CASE WHEN COALESCE(platform_store, '') = '' THEN ? ELSE platform_store END WHERE id = ?");
+    const backfillLegacySalesMeta = d.transaction(rows => {
+      rows.forEach(row => {
+        const remark = String(row.remark || '');
+        const platform = (remark.match(/(?:^|[；;])平台=([^；;]*)/) || [])[1] || '';
+        const store = (remark.match(/(?:^|[；;])店铺=([^；;]*)/) || [])[1] || '';
+        if (platform || store) updateLegacySalesMeta.run(platform.trim(), store.trim(), row.id);
+      });
+    });
+    backfillLegacySalesMeta(legacySalesMetaRows);
+  }
+  d.exec(`CREATE INDEX IF NOT EXISTS idx_sales_records_platform_store ON sales_records(country, platform, platform_store)`);
   // 唯一索引：来源系统 + 订单号 + SKU + 店铺/平台（防止重复导入）
   d.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_sales_records_unique ON sales_records(source_system, order_no, sku_code, COALESCE(shop_platform, ''))`);
   d.exec(`CREATE INDEX IF NOT EXISTS idx_sales_records_sku ON sales_records(sku_code)`);

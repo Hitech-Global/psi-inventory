@@ -58,8 +58,10 @@ function setupSchema() {
     CREATE TABLE skus (
       sku_code TEXT PRIMARY KEY,
       brand TEXT DEFAULT '',
-      model TEXT DEFAULT ''
+      model TEXT DEFAULT '',
+      status TEXT DEFAULT 'normal'
     );
+    -- status is required by the production price-system WAC sync query
     CREATE TABLE countries (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,

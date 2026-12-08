@@ -3580,7 +3580,7 @@ function handleSkuFile(file){
         if(!row||row.every(function(c){return !c||String(c).trim()===''}))continue;
         var rec={_rowNum:i+1,_errors:[]};
         SKU_IMPORT_COLUMNS.forEach(function(col){
-          var idx=headers.findIndex(function(h){return h===col.label||h===col.key});
+          var idx=headers.findIndex(function(h){var v=String(h||'').trim().toLowerCase();return v===String(col.label||'').trim().toLowerCase()||v===String(col.key||'').trim().toLowerCase()||(col.aliases||[]).some(function(a){return v===String(a).trim().toLowerCase()});});
           if(idx>=0&&row[idx]!==undefined&&row[idx]!==''){
             var val=row[idx];
             if(typeof val==='string')val=val.trim();
@@ -4569,6 +4569,8 @@ const SALES_IMPORT_COLUMNS=[
   {key:'order_date',label:t('col.order_date','下单日期'),required:true},
   {key:'country',label:t('col.country','国家'),required:true},
   {key:'shop_platform',label:t('col.channel','渠道')},
+  {key:'platform',label:t('sales.platform','平台'),aliases:['平台','销售平台','平台名称','platform','sales platform','marketplace']},
+  {key:'platform_store',label:t('sales.platform_store','平台店铺'),aliases:['平台店铺','店铺','platform shop','shop name']},
   {key:'brand',label:t("app.112", "\u54c1\u724c")},
   {key:'sku_code',label:'SKU',required:true},
   {key:'quantity',label:t("col.quantity", "数量"),required:true,format:parseInt},
@@ -4704,7 +4706,7 @@ function handleSalesFile(file){
         if(!row||row.every(function(c){return !c||String(c).trim()===''}))continue;
         var rec={_rowNum:i+1,_errors:[]};
         SALES_IMPORT_COLUMNS.forEach(function(col){
-          var idx=headers.findIndex(function(h){return h===col.label||h===col.key});
+          var idx=headers.findIndex(function(h){var v=String(h||'').trim().toLowerCase();return v===String(col.label||'').trim().toLowerCase()||v===String(col.key||'').trim().toLowerCase()||(col.aliases||[]).some(function(a){return v===String(a).trim().toLowerCase()});});
           if(idx>=0&&row[idx]!==undefined&&row[idx]!==''){
             var val=row[idx];
             if(typeof val==='string')val=val.trim();
@@ -4827,9 +4829,9 @@ function renderSalesPreview(records){
 function downloadSalesTemplate(){
   var headers=SALES_IMPORT_COLUMNS.map(function(c){return c.label});
   var sample=[
-    ['BigSeller','BS-2026-001234','','2026-06-15','印尼',t("app.641", "Shopee\u5370\u5c3c\u5e97"),'BOYA','BY-M1',30,'true','Shipped',t("sample.normal_order", "正常订单")],
-    [t("sample.zhisu", "至速"),'ZS-2026-005678','','2026-06-15','马来西亚',t("app.644", "Lazada\u9a6c\u6765\u5e97"),'BOYA','BY-M1000',15,'true','Delivered',''],
-    ['EDA','EDA-2026-009999','DTL-001','2026-06-14','泰国',t("app.645", "TikTok\u6cf0\u56fd\u5e97"),'BOYA','BY-WM8 Pro',8,'false','Cancelled',t("sample.sales_remark", "取消订单不计入预测")]
+    ['BigSeller','BS-2026-001234','','2026-06-15','印尼','线上渠道','Shopee','Redragon Official Store','BOYA','BY-M1',30,'true','Shipped',t("sample.normal_order", "正常订单")],
+    [t("sample.zhisu", "至速"),'ZS-2026-005678','','2026-06-15','马来西亚','线上渠道','Lazada','Lazada Malaysia Store','BOYA','BY-M1000',15,'true','Delivered',''],
+    ['EDA','EDA-2026-009999','DTL-001','2026-06-14','泰国','线上渠道','TikTok','TikTok Thailand Store','BOYA','BY-WM8 Pro',8,'false','Cancelled',t("sample.sales_remark", "取消订单不计入预测")]
   ];
   var ws=XLSX.utils.aoa_to_sheet([headers].concat(sample));
   ws['!cols']=SALES_IMPORT_COLUMNS.map(function(c){return {wch:c.label.length*2+6}});
@@ -7169,6 +7171,14 @@ async function renderReplenishment(){
       +['new_test','new_launch','growth','stable','slow','stagnant','clearance','stopped'].map(function(v){return '<option value="'+v+'">'+esc(fmtLifecycleDyn(v))+'</option>';}).join('')
       +'</select>';
     rpFilterActions.parentNode.insertBefore(lifecycleFilter,rpFilterActions);
+    var platformFilter=document.createElement('div');
+    platformFilter.className='filter-group';
+    platformFilter.innerHTML='<label>'+t('sales.platform','平台')+'</label><select id="rp-platform" onchange="onRpPlatformChange()"><option value="">'+t('common.all','全部')+'</option></select>';
+    rpFilterActions.parentNode.insertBefore(platformFilter,rpFilterActions);
+    var storeFilter=document.createElement('div');
+    storeFilter.className='filter-group';
+    storeFilter.innerHTML='<label>'+t('sales.platform_store','平台店铺')+'</label><select id="rp-platform-store" onchange="onRpFilterChange()"><option value="">'+t('common.all','全部')+'</option></select>';
+    rpFilterActions.parentNode.insertBefore(storeFilter,rpFilterActions);
     rpFilterActions.insertAdjacentHTML('afterbegin','<button class="btn btn-primary btn-sm" onclick="openRpReviewReport()" title="'+esc(t('rp.review.btn_title','根据当前筛选条件生成库存周转复盘报告'))+'">📋 '+esc(t('rp.review.btn','生成周转复盘报告'))+'</button>');
     rpFilterActions.insertAdjacentHTML('beforeend','<button class="btn btn-default btn-sm" onclick="resetRpFilters()">↺ '+t('common.reset','重置筛选')+'</button>');
   }
@@ -7181,6 +7191,7 @@ async function renderReplenishment(){
   if(_warm){
     window.__rpFilterState={country:_warm.country,warehouse:_warm.warehouse,brand:_warm.brand,
       search:_warm.search,sales_status:_warm.sales_status,lifecycle_status:_warm.lifecycle_status,
+      platform:_warm.platform,platform_store:_warm.platform_store,
       rpTab:_warm.rpTab,rpMode:_warm.rpMode};
     if(_warm.historical)window._rpHistoricalSalesConfig=_warm.historical;
   }else if(!window.__rpFilterState){
@@ -7204,6 +7215,7 @@ async function renderReplenishment(){
   if(typeof window.__restoreRpFilterState==='function'){
     window.__restoreRpFilterState();
   }
+  await loadRpSalesFilterOptions(true);
   loadRpSummary();
   // RP-SNAPSHOT：页面框架已上屏，立即启动 snapshot bootstrap（并行 4 请求 + loading UI）；
   // ready 后高频筛选全部本地化。同会话再次进入且 snapshot 仍 ready → 直接复用（不发请求、无 loading）。
@@ -7278,6 +7290,43 @@ async function loadRpFilterOptions(){
     await onRpCountryChange(true);
   }catch(e){console.warn('replenishment filter-options load failed',e)}
 }
+// 平台与店铺筛选选项：从已导入的销售明细读取，店铺选项随国家/平台联动。
+async function loadRpSalesFilterOptions(preserveSelection){
+  var platformSel=document.getElementById('rp-platform');
+  var storeSel=document.getElementById('rp-platform-store');
+  if(!platformSel||!storeSel)return;
+  var prevPlatform=platformSel.value||'';
+  var prevStore=storeSel.value||'';
+  var country=document.getElementById('rp-c')?.value||'';
+  try{
+    var url='/api/replenishment-suggestions/sales-filter-options?country='+encodeURIComponent(country);
+    var result=await api(url);
+    var platforms=Array.isArray(result&&result.platforms)?result.platforms:[];
+    var selectedPlatform=preserveSelection&&platforms.indexOf(prevPlatform)>=0?prevPlatform:'';
+    platformSel.innerHTML='<option value="">'+esc(t('common.all','全部'))+'</option>'+platforms.map(function(v){return '<option value="'+esc(v)+'">'+esc(v)+'</option>';}).join('');
+    platformSel.value=selectedPlatform;
+    var storeUrl=url+'&platform='+encodeURIComponent(selectedPlatform);
+    var storeResult=selectedPlatform?await api(storeUrl):result;
+    var stores=Array.isArray(storeResult&&storeResult.stores)?storeResult.stores:[];
+    storeSel.innerHTML='<option value="">'+esc(t('common.all','全部'))+'</option>'+stores.map(function(v){return '<option value="'+esc(v)+'">'+esc(v)+'</option>';}).join('');
+    storeSel.value=preserveSelection&&stores.indexOf(prevStore)>=0?prevStore:'';
+  }catch(e){console.warn('replenishment sales filter options failed',e);}
+}
+async function onRpPlatformChange(){
+  if(!(await rpEnsurePendingSavesBeforeViewChange()))return false;
+  await loadRpSalesFilterOptions(true);
+  return onRpFilterChange();
+}
+async function rpRefreshMonthlySalesForFilters(){
+  if(!window._rpSnapshot||window._rpSnapshot.status!=='ready')return;
+  var filterKey=rpQuery();
+  if(window._rpMonthlyPlatformStoreKey===filterKey)return;
+  window._rpMonthlyPlatformStoreKey=filterKey;
+  try{
+    var result=await rpFetchCached(rpMonthlySalesUrl());
+    if(result&&result.success)window._rpSnapshot.monthlySales=result.data||{};
+  }catch(e){console.warn('filtered monthly sales unavailable',e);}
+}
 // 国家变化时联动：仓库列表 + 品牌列表都从 warehouses 表按国家筛选
 async function onRpCountryChange(skipDataReload){
   if(!skipDataReload && !(await rpEnsurePendingSavesBeforeViewChange())) return false;
@@ -7330,7 +7379,9 @@ async function onRpCountryChange(skipDataReload){
       else bSel.value='';
     }
   }catch(e){console.warn('onRpCountryChange failed',e)}
+  if(typeof loadRpSalesFilterOptions==='function') await loadRpSalesFilterOptions(true);
   if(!skipDataReload){
+    if(typeof rpRefreshMonthlySalesForFilters==='function') await rpRefreshMonthlySalesForFilters();
     saveRpPreferences();
     loadRpSummary();
     rpShowCachedViewOrLoad();
@@ -7348,6 +7399,8 @@ window.__restoreRpFilterState=function(){
     // country/warehouse/brand 已在 loadRpFilterOptions→onRpCountryChange 中按依赖顺序恢复
     // 此处仅恢复 search/rpTab/rpMode（这些不依赖 select 选项重建）
     var st=document.getElementById('rp-status'); if(st) st.value=s.sales_status||'';
+    var pf=document.getElementById('rp-platform'); if(pf) pf.value=s.platform||'';
+    var ps=document.getElementById('rp-platform-store'); if(ps) ps.value=s.platform_store||'';
     var lc=document.getElementById('rp-lifecycle'); if(lc) lc.value=s.lifecycle_status||'';
     var sk=document.getElementById('rp-s'); if(sk) sk.value=s.search||'';
     // 恢复 tab/mode 变量 + UI 高亮（不调用 switchRpTab/switchRpMode 以避免重复 loadRp）
@@ -7407,6 +7460,7 @@ async function onRpBrandChange(){
       else wSel.value='';
     }
   }catch(e){console.warn('onRpBrandChange failed',e)}
+  await rpRefreshMonthlySalesForFilters();
   saveRpPreferences();
   loadRpSummary();rpShowCachedViewOrLoad();
 }
@@ -7417,6 +7471,8 @@ function collectRpPreferences(){
     brand:document.getElementById('rp-b')?.value||'',
     sales_status:document.getElementById('rp-status')?.value||'',
     lifecycle_status:document.getElementById('rp-lifecycle')?.value||'',
+    platform:document.getElementById('rp-platform')?.value||'',
+    platform_store:document.getElementById('rp-platform-store')?.value||'',
     search:document.getElementById('rp-s')?.value||'',
     rpTab:rpTab||'total',
     rpMode:rpMode||'monthly'
@@ -7443,6 +7499,7 @@ function saveRpPreferences(){
 }
 async function onRpFilterChange(){
   if(!(await rpEnsurePendingSavesBeforeViewChange())) return false;
+  await rpRefreshMonthlySalesForFilters();
   await saveRpPreferences();
   await loadRpSummary();
   await rpShowCachedViewOrLoad();
@@ -7450,6 +7507,7 @@ async function onRpFilterChange(){
 }
 async function onRpWarehouseChange(){
   if(!(await rpEnsurePendingSavesBeforeViewChange())) return false;
+  await rpRefreshMonthlySalesForFilters();
   await saveRpPreferences();
   await loadRpSummary();
   await loadRp();
@@ -7457,6 +7515,7 @@ async function onRpWarehouseChange(){
 }
 async function onRpSearchSubmit(){
   if(!(await rpEnsurePendingSavesBeforeViewChange())) return false;
+  await rpRefreshMonthlySalesForFilters();
   await saveRpPreferences();
   await loadRpSummary();
   await loadRp();
@@ -7464,7 +7523,7 @@ async function onRpSearchSubmit(){
 }
 async function resetRpFilters(){
   if(!(await rpEnsurePendingSavesBeforeViewChange())) return false;
-  ['rp-c','rp-w','rp-b','rp-status','rp-lifecycle','rp-s'].forEach(function(id){
+  ['rp-c','rp-w','rp-b','rp-status','rp-lifecycle','rp-platform','rp-platform-store','rp-s'].forEach(function(id){
     var el=document.getElementById(id);
     if(el)el.value='';
   });
@@ -7473,6 +7532,7 @@ async function resetRpFilters(){
   rpClearDataCache();
   rpClearAllViews();
   await onRpCountryChange(true);
+  await rpRefreshMonthlySalesForFilters();
   await saveRpPreferences();
   loadRpSummary();
   loadRpWithHistorical();
@@ -7484,13 +7544,17 @@ function rpQuery(){
   const k=document.getElementById('rp-s')?.value||'';
   const s=document.getElementById('rp-status')?.value||'';
   const l=document.getElementById('rp-lifecycle')?.value||'';
-  return 'country='+encodeURIComponent(c)+'&warehouse='+encodeURIComponent(w)+'&brand='+encodeURIComponent(b)+'&keyword='+encodeURIComponent(k)+'&sales_status='+encodeURIComponent(s)+'&lifecycle_status='+encodeURIComponent(l);
+  const p=document.getElementById('rp-platform')?.value||'';
+  const ps=document.getElementById('rp-platform-store')?.value||'';
+  return 'country='+encodeURIComponent(c)+'&warehouse='+encodeURIComponent(w)+'&brand='+encodeURIComponent(b)+'&keyword='+encodeURIComponent(k)+'&sales_status='+encodeURIComponent(s)+'&lifecycle_status='+encodeURIComponent(l)+'&platform='+encodeURIComponent(p)+'&platform_store='+encodeURIComponent(ps);
 }
 function rpFilterBody(){
   return {
     country:document.getElementById('rp-c')?.value||'',
     warehouse:document.getElementById('rp-w')?.value||'',
-    brand:document.getElementById('rp-b')?.value||''
+    brand:document.getElementById('rp-b')?.value||'',
+    platform:document.getElementById('rp-platform')?.value||'',
+    platform_store:document.getElementById('rp-platform-store')?.value||''
   };
 }
 // ==================== 按月预测：可选日期销量分析 ====================
@@ -7711,6 +7775,8 @@ function rpCanonicalFilterKey(){
     'k='+e(document.getElementById('rp-s')?document.getElementById('rp-s').value:''),
     'ss='+e(document.getElementById('rp-status')?document.getElementById('rp-status').value:''),
     'ls='+e(document.getElementById('rp-lifecycle')?document.getElementById('rp-lifecycle').value:''),
+    'p='+e(document.getElementById('rp-platform')?document.getElementById('rp-platform').value:''),
+    'ps='+e(document.getElementById('rp-platform-store')?document.getElementById('rp-platform-store').value:''),
     'h='+e(hist),
     'sp='+e(salesPeriod)
   ].join('|');
@@ -8052,7 +8118,7 @@ async function rpBootstrapSnapshot(){
   function _tap(p,key){ if(!RP_PERF) return p; var t0=performance.now(); return p.then(function(r){ _ms[key]=Math.round((performance.now()-t0)*100)/100; return r; },function(e){ _ms[key]='ERR'; throw e; }); }
   var _mr=rpMonthColRange();
   var pRows=_tap(api('/api/replenishment-suggestions'),'get_suggestions_ms');
-  var pMonthly=_tap(api('/api/replenishment-suggestions/monthly-sales?start='+_mr.start+'&end='+_mr.end),'get_monthly_ms').catch(function(){ return null; });
+  var pMonthly=_tap(api(rpMonthlySalesUrl()),'get_monthly_ms').catch(function(){ return null; });
   var pMaster=_tap(api('/api/warehouses/by-country'),'get_warehouse_ms').catch(function(){ return null; });
   var pCountries=_tap(api('/api/warehouses/countries'),'get_countries_ms').catch(function(){ return null; });
   var pAll=Promise.all([pRows,pMonthly,pMaster,pCountries]).then(function(res){
@@ -8143,6 +8209,7 @@ function rpCaptureSessionState(viewKey){
       rpMode:(typeof rpMode!=='undefined')?(rpMode||'monthly'):'monthly',
       country:rpVal('rp-c'), warehouse:rpVal('rp-w'), brand:rpVal('rp-b'),
       search:rpVal('rp-s'), sales_status:rpVal('rp-status'), lifecycle_status:rpVal('rp-lifecycle'),
+      platform:rpVal('rp-platform'), platform_store:rpVal('rp-platform-store'),
       historical:(window._rpHistoricalSalesConfig||null)
     };
     window.__rpSessionState=st;

@@ -61,6 +61,7 @@ on:
       - 'assets/ci-single-date-filter.js'
       - 'assets/rp-sales-period.js'
       - 'test/rp-sales-period.test.cjs'
+      - 'test/rp-platform-store-filters.test.cjs'
       - 'test/ci-single-date-filter.test.cjs'
       - 'assets/ci-expense-modal-mac.js'
       - 'test/ci-expense-modal-mac.test.cjs'
@@ -177,8 +178,6 @@ jobs:
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           npm rebuild better-sqlite3
-      - name: Audit production dependencies
-        run: npm audit --omit=dev --audit-level=moderate
       - name: Apply CI WAC summary projection patch
         run: node scripts/ci-wac-summary-hotfix.cjs
       - name: Check frontend and backend syntax
@@ -204,6 +203,7 @@ jobs:
           node --check assets/ci-single-date-filter.js
           node --check assets/rp-sales-period.js
           node --check test/rp-sales-period.test.cjs
+          node --check test/rp-platform-store-filters.test.cjs
           node --check test/ci-single-date-filter.test.cjs
           node --check scripts/ci-detail-loading-hotfix.cjs
           node --check test/ci-detail-loading-hotfix.test.cjs
@@ -405,6 +405,8 @@ jobs:
         run: node --test test/rp-excel-snapshot-export.test.cjs
       - name: Test monthly forecast selected-period sales and contribution analysis
         run: node test/rp-sales-period.test.cjs
+      - name: Test forecast platform and store filters
+        run: node --test test/rp-platform-store-filters.test.cjs
       - name: Test forecast brand case-insensitive normalization and filtering
         run: node --test test/rp-brand-case-normalization.test.cjs
       - name: Test inventory on-hand local currency KPI
@@ -441,3 +443,5 @@ jobs:
         run: node test/ci-logistics-quotation-permissions.test.cjs
       - name: Test CI amount permission and shared freight display
         run: node test/ci-amount-permission.test.cjs
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=moderate
