@@ -278,6 +278,8 @@ function fullInsertedRecord(row, idFactory, importBatchId) {
     order_detail_id: row.order_detail_id,
     order_date: row.order_date,
     shop_platform: row.shop_platform,
+    platform: row.platform || '',
+    platform_store: row.platform_store || '',
     brand: row.brand,
     sku_code: row.sku_code,
     quantity: row.quantity,
@@ -692,7 +694,7 @@ function createPostgresSalesImportAdapter(db, options = {}) {
     await callRun(`CREATE TEMP TABLE ${stageName} (
       source_row_no INTEGER NOT NULL, input_order INTEGER NOT NULL,
       source_system TEXT NOT NULL, order_no TEXT NOT NULL, order_detail_id TEXT DEFAULT '',
-      order_date TEXT, shop_platform TEXT DEFAULT '', brand TEXT DEFAULT '', sku_code TEXT NOT NULL,
+      order_date TEXT, shop_platform TEXT DEFAULT '', platform TEXT DEFAULT '', platform_store TEXT DEFAULT '', brand TEXT DEFAULT '', sku_code TEXT NOT NULL,
       quantity INTEGER DEFAULT 0, is_valid_order INTEGER DEFAULT 1,
       original_order_status TEXT DEFAULT '', remark TEXT DEFAULT '', country TEXT DEFAULT '', error_json JSONB DEFAULT '[]'::jsonb
     ) ON COMMIT DROP`);
