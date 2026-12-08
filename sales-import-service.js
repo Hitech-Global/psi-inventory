@@ -10,6 +10,8 @@ const SALES_MUTABLE_FIELDS = [
   'is_valid_order',
   'quantity',
   'shop_platform',
+  'platform',
+  'platform_store',
   'original_order_status',
   'brand',
   'remark',
@@ -110,6 +112,8 @@ function normalizeSalesRows(items) {
       order_date: normalizedDate,
       raw_order_date: rawDate || '',
       shop_platform: item && item.shop_platform || '',
+      platform: item && item.platform || '',
+      platform_store: item && item.platform_store || '',
       brand: item && item.brand || '',
       sku_code: item && item.sku_code || '',
       quantity: parseInt(item && item.quantity) || 0,
@@ -191,6 +195,8 @@ function normalizedExisting(existing) {
     order_no: existing && existing.order_no || '',
     order_detail_id: existing && existing.order_detail_id || '',
     shop_platform: existing && existing.shop_platform || '',
+    platform: existing && existing.platform || '',
+    platform_store: existing && existing.platform_store || '',
     brand: existing && existing.brand || '',
     sku_code: existing && existing.sku_code || '',
     original_order_status: existing && existing.original_order_status || '',
@@ -222,11 +228,14 @@ function hasSalesChanges(existing, row) {
   // on re-import; never rewrite its original date, SKU, quantity, brand or notes.
   if (isSnapshotSalesSource(old) && isSnapshotSalesSource(row) && sourceSystemIdentity(old.source_system) === sourceSystemIdentity(row.source_system)) {
     return old.is_valid_order !== row.is_valid_order ||
-      old.original_order_status !== row.original_order_status;
+      old.original_order_status !== row.original_order_status ||
+      (!old.platform && !!row.platform) || (!old.platform_store && !!row.platform_store);
   }
   return old.is_valid_order !== row.is_valid_order ||
     old.quantity !== row.quantity ||
     old.shop_platform !== row.shop_platform ||
+    old.platform !== row.platform ||
+    old.platform_store !== row.platform_store ||
     old.original_order_status !== row.original_order_status ||
     old.brand !== row.brand ||
     old.remark !== row.remark ||
@@ -237,6 +246,8 @@ function mutableValues(row, importBatchId) {
   return {
     order_date: row.order_date,
     shop_platform: row.shop_platform,
+    platform: row.platform || '',
+    platform_store: row.platform_store || '',
     brand: row.brand,
     quantity: row.quantity,
     is_valid_order: row.is_valid_order,
@@ -251,6 +262,8 @@ function applyMutableValues(existing, row, importBatchId) {
   if (isSnapshotSalesSource(existing) && isSnapshotSalesSource(row) && sourceSystemIdentity(existing.source_system) === sourceSystemIdentity(row.source_system)) {
     existing.is_valid_order = row.is_valid_order;
     existing.original_order_status = row.original_order_status;
+    if (!existing.platform && row.platform) existing.platform = row.platform;
+    if (!existing.platform_store && row.platform_store) existing.platform_store = row.platform_store;
     return existing;
   }
   Object.assign(existing, mutableValues(row, importBatchId));
@@ -403,6 +416,8 @@ function buildSalesPreview(rows, classification) {
       order_no: row.order_no,
       order_date: row.raw_order_date,
       shop_platform: row.shop_platform,
+      platform: row.platform,
+      platform_store: row.platform_store,
       brand: row.brand,
       sku_code: row.sku_code,
       quantity: row.quantity,
@@ -450,7 +465,7 @@ function quoteIdentifier(identifier) {
 }
 
 function getCandidateFieldsSql() {
-  return `id, source_system, order_no, order_detail_id, order_date, shop_platform,
+  return `id, source_system, order_no, order_detail_id, order_date, shop_platform, platform, platform_store,
           brand, sku_code, quantity, is_valid_order, original_order_status, remark,
           import_batch_id, country`;
 }
@@ -489,6 +504,8 @@ function buildPlanRows(classification) {
       order_detail_id: record.order_detail_id || '',
       order_date: record.order_date || null,
       shop_platform: record.shop_platform || '',
+      platform: record.platform || '',
+      platform_store: record.platform_store || '',
       brand: record.brand || '',
       sku_code: record.sku_code || '',
       quantity: record.quantity || 0,
