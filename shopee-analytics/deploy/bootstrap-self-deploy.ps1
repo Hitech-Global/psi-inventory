@@ -1,36 +1,56 @@
 ﻿<#
 .SYNOPSIS
-    一条命令装好生产机的自部署能力（引导脚本）。
+    Bootstrap for the production self-deploy setup.
 
 .DESCRIPTION
-    ★ 为什么要有这个 ——
-      自部署脚本本身要在这台机器上才能跑，
-      而「把它弄到这台机器上」这一步以前需要人工。
-      这个引导脚本解决的就是这一步：
-      它从 GitHub 匿名拉一个 bootstrap 脚本下来执行
-      （仓库是公开的 → 匿名 clone/fetch 都能成，不需要任何凭据）。
+    WHY THE COMMENTS HERE ARE IN ENGLISH:
+    The one-line install command pipes this script through `iex`:
+        irm <url> | iex
+    On Windows PowerShell 5.1 that path silently breaks on non-ASCII text:
 
-    用法（生产机上，管理员 PowerShell）：
-      irm https://raw.githubusercontent.com/Hitech-Global/psi-inventory/fix/shopee-brand-portal-modern-oauth-20261027/shopee-analytics/deploy/bootstrap-self-deploy.ps1 | iex
+      1. `irm` downloads bytes and decodes them to a string, and a leading
+         UTF-8 BOM is CONSUMED during that decode - the BOM is gone.
+      2. `iex` then parses that string, and PowerShell 5.1 re-encodes it
+         using the current ANSI code page (cp936 on Chinese Windows).
+      3. UTF-8 Chinese bytes read as cp936 produce mojibake, and some byte
+         combinations break the statement structure, so the parser reports
+         "unexpected token" rather than a syntax error.
 
-    ★ 或者更稳的方式（先看内容再执行）：
-      $url = 'https://raw.githubusercontent.com/Hitech-Global/psi-inventory/fix/shopee-brand-portal-modern-oauth-20261027/shopee-analytics/deploy/bootstrap-self-deploy.ps1'
-      irm $url -OutFile $env:TEMP\bootstrap.ps1
-      notepad $env:TEMP\bootstrap.ps1     # 看一眼
-      & $env:TEMP\bootstrap.ps1
+    Keeping the prose ASCII removes that whole class of failure: every code
+    page reads it identically. (The BOM is still added - it is required when
+    the file is executed directly - but it is no longer load-bearing for the
+    `irm | iex` path.)
 
-    ★ 它只做三件事：
-      1) 在生产目录里 git fetch + reset --hard 到远端最新（拿到安装脚本）
-      2) 执行 install-self-deploy.ps1（装 OpenSSH + 注册计划任务 + 立即自检）
-      3) 把结果打印出来
+    What it does:
+      1. Fetches the newest code into the production directory.
+      2. Runs install-self-deploy.ps1 (OpenSSH + scheduled task + self-test).
 
-    ★ 不做认证绕过、不装后门、不改系统其它部分 ——
-      全部动作都在那台机器的管理员 PowerShell 里，由你亲手执行。
+    The repository is public, so step 1 works anonymously - no credentials.
+
+.EXAMPLE
+    irm https://raw.githubusercontent.com/Hitech-Global/psi-inventory/<sha>/shopee-analytics/deploy/bootstrap-self-deploy.ps1 | iex
+
+.EXAMPLE
+    $u = 'https://raw.githubusercontent.com/Hitech-Global/psi-inventory/<sha>/shopee-analytics/deploy/bootstrap-self-deploy.ps1'
+    irm $u -OutFile "$env:TEMP\bs.ps1"
+    & "$env:TEMP\bs.ps1"
 #>
 [CmdletBinding()]
 param(
     [string]$Branch = 'fix/shopee-brand-portal-modern-oauth-20261027',
-    [string]$RepoRoot = 'D:\电商数据分析系统\psi-inventory-feishu-auth',
+    # The production path contains Chinese characters, so this file cannot
+    #   simply spell it out: the whole file is kept ASCII so that the
+    #   `irm | iex` path cannot mis-decode it on a cp936 machine.
+    #
+    #   The path is assembled from char codes instead.
+    #   PowerShell does NOT understand C-style \uXXXX escapes - neither in
+    #     single quotes nor in double quotes. The portable way to write a
+    #     character by code point is [char]0xNNNN, which every version
+    #     (3.0 through 7.x) understands.
+    [string]$RepoRoot = ('D:\' +
+        [char]0x7535 + [char]0x5546 + [char]0x6570 + [char]0x636E +
+        [char]0x5206 + [char]0x6790 + [char]0x7CFB + [char]0x7EDF +
+        '\psi-inventory-feishu-auth'),
     [switch]$SkipInstall
 )
 
@@ -38,113 +58,138 @@ $ErrorActionPreference = 'Continue'
 
 function Step([string]$Title) {
     Write-Output ''
-    Write-Output "=== $Title ===" -ForegroundColor Cyan
+    Write-Host "=== $Title ===" -ForegroundColor Cyan
 }
-function Ok([string]$Message) { Write-Output "  ✓ $Message" -ForegroundColor Green }
-function Warn([string]$Message) { Write-Output "  ! $Message" -ForegroundColor Yellow }
-function Fail([string]$Message) { Write-Output "  ✗ $Message" -ForegroundColor Red }
+function Ok([string]$Message) { Write-Host "  OK  $Message" -ForegroundColor Green }
+function Warn([string]$Message) { Write-Host "  !   $Message" -ForegroundColor Yellow }
+function Fail([string]$Message) { Write-Host "  X   $Message" -ForegroundColor Red }
 
-# ---- 1) 确认机器上有 git ----
-Step '0. 环境检查'
+# ---- 1) git must be there ----
+Step '0. Environment check'
 if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
-    Fail '这台机器上没有 git —— 先装 Git for Windows'
+    Fail 'git is not installed on this machine - install Git for Windows first'
     exit 1
 }
-Ok 'git 可用'
+Ok 'git found'
 
 if (-not (Test-Path $RepoRoot)) {
-    Fail "生产目录不存在：$RepoRoot"
-    Fail '如果生产目录换了位置，用 -RepoRoot 指定'
+    Fail "production directory not found: $RepoRoot"
+    Fail 'if it lives elsewhere, pass -RepoRoot'
     exit 1
 }
-Ok "生产目录：$RepoRoot"
+Ok "production directory: $RepoRoot"
 
-# ---- 2) 拉远端最新（拿到安装脚本）----
-Step '1. 拉取远端最新代码'
+# ---- 2) fetch the newest code ----
+Step '1. Fetch the newest code'
 Push-Location $RepoRoot
 try {
-    # ★ 用 cmd /c 包一层 ——
-    #   PowerShell 5.1 在 $ErrorActionPreference='Stop' 下会把 native command 的
-    #   stderr 当成 terminating error，而 git 的正常输出走的就是 stderr。
-    #   不包这层会在成功时误判失败。
-    $fetchOutput = cmd /c "git fetch origin --prune 2>&1"
+    # NOTE: `cmd /c` wraps the call on purpose.
+    #   Windows PowerShell 5.1 treats a native command's stderr as a
+    #   terminating error when $ErrorActionPreference is 'Stop', and git
+    #   writes its normal output ("From https://github.com/...") to stderr.
+    #   Without the wrapper the script reports failure on success.
+    # NOTE: `cmd /c` is a Windows-only shell. If it is missing, fall back to
+    #   calling git directly - the wrapper exists to stop PowerShell 5.1 from
+    #   treating git's stderr as a terminating error, and on a box without
+    #   cmd that fallback is the only option anyway.
+    $fetchOutput = if (Get-Command cmd -ErrorAction SilentlyContinue) {
+        cmd /c "git fetch origin --prune 2>&1"
+    } else {
+        git fetch origin --prune 2>&1
+    }
     $fetchCode = $LASTEXITCODE
     if ($fetchCode -ne 0) {
-        Fail "git fetch 失败（退出码 $fetchCode）"
+        Fail "git fetch failed (exit code $fetchCode)"
         Write-Output ($fetchOutput | Out-String)
         Pop-Location
         exit 1
     }
-    Ok 'fetch 完成'
+    Ok 'fetch done'
 
-    # ★ 工作区有已跟踪文件的本地改动时**不要**直接 reset --hard ——
-    #   那是把别人在生产机上改的东西无声抹掉。
-    #   生产目录里确实可能有运行期生成的东西，
-    #   而 deploy/ 与 runtime/ 是最容易被顺手改到的地方。
-    #   → 先看一眼是什么改动，再决定。
-    $dirty = cmd /c "git status --porcelain" 2>&1 | Where-Object { $_ -notmatch '^\?\?' }
+    # NOTE: ask before overwriting tracked local changes.
+    #   A bare `reset --hard` would silently discard them, and the
+    #   production directory is exactly where someone might have left
+    #   something. Untracked files (`??`) are left alone.
+    $statusOutput = if (Get-Command cmd -ErrorAction SilentlyContinue) {
+        cmd /c "git status --porcelain" 2>&1
+    } else {
+        git status --porcelain 2>&1
+    }
+    $dirty = $statusOutput | Where-Object { $_ -notmatch '^\?\?' }
     if ($dirty) {
-        Warn '工作区有已跟踪文件的本地改动：'
+        Warn 'the worktree has local changes to tracked files:'
         $dirty | Select-Object -First 10 | ForEach-Object { Write-Output "      $_" }
-        Warn '这些改动会被 reset --hard 覆盖。如果它们是运行期生成物（可以重新生成），继续。'
-        $answer = Read-Host '  真的要覆盖吗？输入 yes 继续，其它任意键取消'
+        Warn 'these will be overwritten by reset --hard.'
+        $answer = Read-Host '  continue anyway? type yes to proceed, anything else to cancel'
         if ($answer -ne 'yes') {
-            Fail '已取消 —— 什么都没改'
+            Fail 'cancelled - nothing was changed'
             Pop-Location
             exit 1
         }
-        Warn '按你的选择继续覆盖'
+        Warn 'continuing as requested'
     }
 
-    # ★ 必须用 fetch + reset --hard，不能用 git pull ——
-    #   pull 在有本地改动的分支上会失败，而生产目录里可能有运行期生成的东西。
-    $resetOutput = cmd /c "git reset --hard origin/$Branch 2>&1"
+    # NOTE: `git reset --hard` (not `git pull`).
+    #   pull refuses to run when the worktree has local changes, and the
+    #   production directory can carry files generated at runtime.
+    $resetOutput = if (Get-Command cmd -ErrorAction SilentlyContinue) {
+        cmd /c "git reset --hard origin/$Branch 2>&1"
+    } else {
+        git reset --hard origin/$Branch 2>&1
+    }
     $resetCode = $LASTEXITCODE
     if ($resetCode -ne 0) {
-        Fail "git reset --hard origin/$Branch 失败（退出码 $resetCode）"
+        Fail "git reset --hard origin/$Branch failed (exit code $resetCode)"
         Write-Output ($resetOutput | Out-String)
         Pop-Location
         exit 1
     }
-    $now = (cmd /c "git rev-parse --short HEAD" | Select-Object -First 1).Trim()
-    Ok "已切到 origin/$Branch（$now）"
+    $revParse = if (Get-Command cmd -ErrorAction SilentlyContinue) {
+        cmd /c "git rev-parse --short HEAD"
+    } else {
+        git rev-parse --short HEAD
+    }
+    $now = ($revParse | Select-Object -First 1).Trim()
+    Ok "switched to origin/$Branch ($now)"
 } finally {
     Pop-Location
 }
 
 $installScript = Join-Path $RepoRoot 'shopee-analytics\deploy\install-self-deploy.ps1'
 if (-not (Test-Path $installScript)) {
-    Fail "拉取之后仍然找不到安装脚本：$installScript"
+    Fail "install script still missing after the fetch: $installScript"
     exit 1
 }
-Ok '安装脚本就位'
+Ok 'install script found'
 
 if ($SkipInstall) {
-    Step '完成（按参数跳过安装）'
-    Ok "要安装时执行：powershell -ExecutionPolicy Bypass -File `"$installScript`""
+    Step 'done (install skipped)'
+    Ok "run it with: powershell -ExecutionPolicy Bypass -File `"$installScript`""
     exit 0
 }
 
-# ---- 3) 装自部署 ----
-Step '2. 安装自部署（OpenSSH + 计划任务）'
-Write-Output '  这一步会装 OpenSSH Server、注册计划任务，并立刻自检一次（会真的部署一次）。'
+# ---- 3) install the self-deploy setup ----
+Step '2. Install self-deploy (OpenSSH + scheduled task)'
+Write-Output '  This installs OpenSSH Server, registers the scheduled task,'
+Write-Output '  and runs one self-test (which does perform a deployment).'
 Write-Output ''
 & powershell -NoProfile -ExecutionPolicy Bypass -File $installScript -Branch $Branch
 $installCode = $LASTEXITCODE
 
-Step '结果'
+Step 'Result'
 if ($installCode -eq 0) {
-    Ok '安装完成'
+    Ok 'install finished'
     Write-Output ''
-    Write-Output '★ 以后发布代码：开发机 git push 完就等它自己部署（最多 5 分钟）。' -ForegroundColor Cyan
-    Write-Output '★ 想立刻部署：'
+    Write-Host 'From now on: push from the dev machine and the production box' -ForegroundColor Cyan
+    Write-Output 'deploys itself within 5 minutes - no remote channel needed.'
+    Write-Output 'To deploy right now:'
     Write-Output "     powershell -ExecutionPolicy Bypass -File `"$installScript`" -NoSsh -NoTask"
-    Write-Output "     （或者直接跑自部署钩子：deploy-on-push.ps1 -Force）"
+    Write-Output "     (or run the self-deploy hook directly: deploy-on-push.ps1 -Force)"
 } else {
-    Warn "安装脚本返回退出码 $installCode —— 看上面的输出定位"
-    Write-Output '★ 计划任务通常仍已注册，可以查：'
-    Write-Output "     Get-ScheduledTask -TaskName 'ShopeeAnalytics AutoDeploy'"
-    Write-Output '★ 部署日志：'
+    Warn "the install script returned exit code $installCode - read the output above"
+    Write-Output 'To check whether the scheduled task got registered:'
+    Write-Output "   Get-ScheduledTask -TaskName 'ShopeeAnalytics AutoDeploy'"
+    Write-Output 'To read the deployment log:'
     Write-Output "     Get-Content '$RepoRoot\runtime\auto-deploy.log' -Tail 50"
 }
 exit $installCode

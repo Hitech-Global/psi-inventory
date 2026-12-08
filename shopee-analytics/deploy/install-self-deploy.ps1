@@ -45,12 +45,12 @@ $taskName = 'ShopeeAnalytics AutoDeploy'
 
 function Step([string]$Title) {
     Write-Output ''
-    Write-Output "=== $Title ===" -ForegroundColor Cyan
+    Write-Host "=== $Title ===" -ForegroundColor Cyan
 }
 
-function Ok([string]$Message) { Write-Output "  ✓ $Message" -ForegroundColor Green }
-function Warn([string]$Message) { Write-Output "  ! $Message" -ForegroundColor Yellow }
-function Fail([string]$Message) { Write-Output "  ✗ $Message" -ForegroundColor Red }
+function Ok([string]$Message) { Write-Host "  ✓ $Message" -ForegroundColor Green }
+function Warn([string]$Message) { Write-Host "  ! $Message" -ForegroundColor Yellow }
+function Fail([string]$Message) { Write-Host "  ✗ $Message" -ForegroundColor Red }
 
 # ---- 0. 前置检查 + 自举 ----
 Step '0. 前置检查'
@@ -150,12 +150,12 @@ if (-not $NoSsh) {
         }
         $authorized = Join-Path $sshDir 'authorized_keys'
         Write-Output ''
-        Write-Output '  ★ 公钥放行（可选）——' -ForegroundColor Yellow
+        Write-Host '  ★ 公钥放行（可选）——' -ForegroundColor Yellow
         Write-Output '    把下面这行加到 GitHub 那把钥匙的公钥文件里：'
         Write-Output '    ssh-ed25519 AAAAC3NzaC1lZTE5AAAAIEnUo4fZi7iujpzpXszx3vYEktsmTE9Imac4oI9T6ytC wwt46-workbuddy-github-deploy'
         Write-Output '    或者直接在本机执行下面这行，把公钥装上：'
         Write-Output "      Add-Content -Path `"$authorized`" -Value '<上面那行公钥>'"
-        Write-Output '    （不做这一步也没关系 —— 计划任务自部署不依赖 SSH。）' -ForegroundColor DarkGray
+        Write-Host '    （不做这一步也没关系 —— 计划任务自部署不依赖 SSH。）' -ForegroundColor DarkGray
     }
 } else {
     Step '1. OpenSSH Server（按参数跳过）'
@@ -213,12 +213,12 @@ Step '完成'
 Ok "部署日志：$runtimeDir\auto-deploy.log"
 Ok "部署状态：$runtimeDir\.last-deployed-commit"
 Write-Output ''
-Write-Output '★ 以后发布代码的流程：' -ForegroundColor Cyan
+Write-Host '★ 以后发布代码的流程：' -ForegroundColor Cyan
 Write-Output '  1) 在开发机 push 到 GitHub'
 Write-Output "  2) 等最多 $TaskIntervalMinutes 分钟 —— 生产机会自己发现并部署"
 Write-Output '  3) 想立刻部署：在生产机上执行'
 Write-Output "       powershell -ExecutionPolicy Bypass -File `"$hookScript`" -Force"
 Write-Output '     或者（在开发机）执行：ssh <生产机> "powershell -ExecutionPolicy Bypass -File $hookScript -Force"'
 Write-Output ''
-Write-Output '★ 想看部署历史：' -ForegroundColor Cyan
+Write-Host '★ 想看部署历史：' -ForegroundColor Cyan
 Write-Output "  Get-Content '$runtimeDir\auto-deploy.log' -Tail 50"

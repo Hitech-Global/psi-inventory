@@ -71,4 +71,64 @@ for (const name of [
   );
 }
 
+
+// ---- ★★ 纯 ASCII 约束：为了 `irm | iex` 那条路 ----
+// 2026-12-08 实测踩到的坑：
+//   一行安装命令 `irm <url> | iex` 在生产机上直接报了一堆
+//   「表达式或语句中包含意外的标记」—— 看着像语法错误，实际是编码问题：
+//
+//   1. `irm` 下载字节并解码成 string，**前导 UTF-8 BOM 在这一步被消费掉**；
+//   2. `iex` 解析这个 string 时，PowerShell 5.1 会按**当前 ANSI 码页**
+//      （中文系统是 cp936）重新编码；
+//   3. UTF-8 的中文字节被当 cp936 读 → 乱码 → 某些字节组合破坏语句结构
+//      → 报出来的是「unexpected token」而不是语法错误。
+//
+// ★ 用真实 PowerShell 复现过：把中文版本按 cp936 解码后
+//   解析错误数 = 1（"The Try statement is missing its Catch or Finally block"），
+//   而纯 ASCII 版本 = 0。
+//
+// → 所以凡是要经由 `irm | iex` 执行的脚本，正文必须是纯 ASCII。
+//   （文件仍保留 BOM —— 直接 `& file.ps1` 执行时需要它 ——
+//     但对 `irm | iex` 这条路，BOM 已不再承重。）
+//
+// ★ 例外：路径里如果有中文，不能直接写出来。
+//   用 [char]0xNNNN 拼 —— 注意 PowerShell **不认 C 风格的 \uXXXX**
+//   （单双引号都不认，那是 C# 的规则），只有 [char]0xNNNN 在所有版本都对。
+const ASCII_ONLY_SCRIPTS = [
+  'deploy/bootstrap-self-deploy.ps1',
+];
+
+for (const name of ASCII_ONLY_SCRIPTS) {
+  const full = path.join(ROOT, name);
+  assert.ok(fs.existsSync(full), `${name} 应该在`);
+  // 读的时候去掉 BOM —— 它本身是 U+FEFF，属于非 ASCII，
+  // 但它是编码标记而不是正文，不算「中文注释」。
+  const text = fs.readFileSync(full, 'utf8').replace(/^\uFEFF/, '');
+  const offending = text
+    .split('\n')
+    .map((line, index) => ({ line: index + 1, text: line }))
+    .filter(row => [...row.text].some(ch => ch.codePointAt(0) > 0x7f));
+  assert.deepEqual(
+    offending.map(row => row.line),
+    [],
+    `${name} must be pure ASCII — it runs through "irm | iex", where PowerShell 5.1 `
+    + `re-encodes the string with the ANSI code page and Chinese bytes turn into `
+    + `mojibake that breaks the parser: ${offending.map(r => `${r.line}: ${r.text.trim()}`).join(' | ')}`,
+  );
+}
+
+// ---- 路径用 [char]0xNNNN 构造，而不是 \uXXXX ----
+// ★ PowerShell 不认 \uXXXX —— 实测 Invoke-Expression '"D:\u7535..."'
+//   得到的是字面量 "D:\u7535..."，路径全错。
+assert.match(
+  fs.readFileSync(path.join(ROOT, 'deploy/bootstrap-self-deploy.ps1'), 'utf8'),
+  /\[char\]0x7535/,
+  'the Chinese path must be built from [char]0xNNNN codes',
+);
+assert.doesNotMatch(
+  fs.readFileSync(path.join(ROOT, 'deploy/bootstrap-self-deploy.ps1'), 'utf8'),
+  /\\u[0-9a-fA-F]{4}/,
+  '★ PowerShell does not understand \\uXXXX escapes - [char]0xNNNN is the portable form',
+);
+
 console.log(`PowerShell BOM tests: ok (${scripts.length} scripts checked)`);
