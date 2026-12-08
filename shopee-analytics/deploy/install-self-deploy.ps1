@@ -52,7 +52,11 @@ param(
     [switch]$NoSsh,
     [switch]$NoTask,
     [int]$TaskIntervalMinutes = 5,
-    [string]$Branch = 'fix/shopee-brand-portal-modern-oauth-20261027'
+    [string]$Branch = 'fix/shopee-brand-portal-modern-oauth-20261027',
+    # ★ 深度验证：等下一个自动槽位过去，确认任务**又自己跑了一次**。
+    #   这是「重复触发」唯一无争议的证据。
+    #   默认不开（要等一个完整周期），但排查「任务只跑一次」时必须开。
+    [switch]$DeepVerify
 )
 
 $ErrorActionPreference = 'Continue'
@@ -320,8 +324,8 @@ $logBefore = 0
 if (Test-Path $logFile) {
     $logBefore = @(Get-Content $logFile -ErrorAction SilentlyContinue).Count
 }
-$infoBefore = Get-ScheduledTaskInfo -TaskName $taskName -ErrorAction SilentlyContinue
-$nextBefore = if ($infoBefore) { $infoBefore.NextRunTime } else { [datetime]::MinValue }
+# ★ 不再拿「触发前后的 NextRunTime」做对比 ——
+#   Start-ScheduledTask 不会重排触发器，那样比必然误判（见下面 5/5 的注释）。
 
 try {
     Start-ScheduledTask -TaskName $taskName
@@ -362,17 +366,43 @@ try {
     }
 
     # ★ 最后一道闸：**重复触发**到底成不成立 ——
-    #   跑完一轮之后 NextRunTime 必须往后推。
-    #   如果它没有往后推，说明触发器只管这一次 —— 那就是老问题复发。
+    #   ⚠️⚠️ 这里**不能**用「手动触发后 NextRunTime 有没有往后推」来判断 ——
+    #   Start-ScheduledTask **不会**重排触发器：NextRunTime 永远是「按计划的下一次」，
+    #   手动跑一轮不会把它往后挪。
+    #   2026-12-08 实测就栽在这里：任务 XML 里 <Duration>P3650D</Duration> 明明白白在，
+    #   SYSTEM 也确实跑起来了，却被判成「任务不会重复触发」，白报一次失败。
+    #   正确的判断是这两条：
+    #     ① NextRunTime 必须**还在未来** —— 说明后面还有排好的槽位（一次性的任务没有这个）。
+    #     ② 任务 XML 里有 <Repetition><Duration> —— 4/5 已经查过。
+    #   真正的端到端证据是「下一个自动槽位过去后，LastRunTime 又前进了一次」——
+    #   那要等一个周期，所以做成可选的 -DeepVerify。
     if ($infoAfter) {
         if ($infoAfter.LastRunTime -and $infoAfter.LastRunTime -eq [datetime]::MinValue) {
             Fail '任务从未真正执行过（LastRunTime 为空）'
-        }
-        if ($infoAfter.NextRunTime -le $nextBefore) {
-            Fail "下次运行没有往后推（$($infoAfter.NextRunTime) ≤ $nextBefore）—— 任务不会重复触发"
             exit 1
         }
-        Ok "任务会继续每 $TaskIntervalMinutes 分钟触发一次（下一次：$($infoAfter.NextRunTime)）"
+        if ($infoAfter.NextRunTime -le (Get-Date)) {
+            Fail "下次运行不在未来（$($infoAfter.NextRunTime)）—— 触发器后面没有排着的槽位，一次性的任务就是这样"
+            exit 1
+        }
+        Ok "下一次自动触发：$($infoAfter.NextRunTime)（手动触发不会重排它，显示不变是正常的）"
+    }
+
+    # ★ 端到端验证：等下一个自动槽位过去，确认任务又自己跑了一次。
+    #   这是「重复触发」唯一无争议的证据 —— 2026-12-08 之前没有这一道，
+    #   所以「只触发一次」才能一路瞒到线上 19 小时零部署。
+    if ($DeepVerify) {
+        $slot = $infoAfter.NextRunTime
+        Write-Output "  深度验证：等 $slot 这个自动槽位过去（约 $TaskIntervalMinutes 分钟）…"
+        $waitUntil = $slot.AddSeconds(120)
+        while ((Get-Date) -lt $waitUntil) { Start-Sleep -Seconds 15 }
+        $infoLater = Get-ScheduledTaskInfo -TaskName $taskName -ErrorAction SilentlyContinue
+        if ($infoLater -and $infoLater.LastRunTime -gt $infoAfter.LastRunTime) {
+            Ok "自动触发确实发生了（LastRunTime：$($infoAfter.LastRunTime) → $($infoLater.LastRunTime)）"
+        } else {
+            Fail '下一个自动槽位过去后任务没有再跑 —— 重复触发没生效'
+            exit 1
+        }
     }
 } catch {
     Warn "触发失败：$($_.Exception.Message)"
@@ -387,3 +417,9 @@ Write-Output '  手动立刻触发一次：'
 Write-Output "    powershell -ExecutionPolicy Bypass -File `"$hookScript`" -Force"
 Write-Output '  看部署历史：'
 Write-Output "    Get-Content '$logFile' -Tail 50"
+Write-Output ''
+Write-Output '  想确认它真的会每 ' + $TaskIntervalMinutes + ' 分钟自己跑（等一个周期，约 ' + $TaskIntervalMinutes + ' 分钟）：'
+Write-Output "    powershell -ExecutionPolicy Bypass -File `"$installScript`" -NoSsh -NoTask -DeepVerify"
+Write-Output ''
+Write-Output '  安装完成 ✅'
+exit 0

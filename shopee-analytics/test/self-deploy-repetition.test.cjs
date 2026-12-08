@@ -87,10 +87,35 @@ assert.match(
   /\$triggerXml\s+-notmatch\s+'<Duration>'[\s\S]{0,400}?exit 1/,
   '任务 XML 里没有 <Duration> 时必须直接失败退出 —— 这正是「只触发一次」的现场特征',
 );
+// ★★★ 这里踩过一次真坑（2026-12-08 实测）★★★
+//   我原来写的是「手动触发一轮之后，NextRunTime 必须往后推」——
+//   逻辑是错的：**Start-ScheduledTask 不会重排触发器**，
+//   NextRunTime 永远是「按计划的下一次」，手动跑一轮不会把它挪动。
+//   于是安装脚本在任务明明注册对了（XML 里 <Duration>P3650D</Duration> 明明白白在）、
+//   SYSTEM 也确实跑起来了的情况下，报出「任务不会重复触发」并退出 1 ——
+//   一次货真价实的误报。
+//   正确的判据：NextRunTime 必须**还在未来**（后面还有排好的槽位）；
+//   端到端证据交给 -DeepVerify（等下一个自动槽位过去，看 LastRunTime 有没有前进）。
 assert.match(
   install,
-  /NextRunTime\s+-le\s+\$nextBefore[\s\S]{0,300}?exit 1/,
-  '实测一轮之后必须检查 NextRunTime 有没有往后推 —— 这是重复触发的唯一运行时证据',
+  /NextRunTime\s+-le\s+\(Get-Date\)/,
+  '必须检查「下次运行还在未来」—— 这才说明触发器后面还排着槽位',
+);
+assert.doesNotMatch(
+  install,
+  /NextRunTime\s+-le\s+\$nextBefore/,
+  '★ 禁止用「触发前后的 NextRunTime 对比」判断重复触发 —— '
+  + '手动触发不会重排触发器，那样比必然误报（2026-12-08 真的误报过一次）',
+);
+assert.match(
+  install,
+  /\[switch\]\$DeepVerify/,
+  '必须提供 -DeepVerify：等下一个自动槽位过去，确认任务又自己跑了一次',
+);
+assert.match(
+  install,
+  /LastRunTime\s+-gt\s+\$infoAfter\.LastRunTime/,
+  '端到端验证要比对 LastRunTime 有没有前进（自动槽位过去后任务应该又跑了一次）',
 );
 
 // ---- 3. 安装脚本与钩子必须盯/写同一个日志文件 ----
