@@ -48,7 +48,7 @@
 连上之后，在生产机的 PowerShell 里执行这一行：
 
 ```powershell
-irm https://raw.githubusercontent.com/Hitech-Global/psi-inventory/99883ea94e895c95a17e6db51a622c82de663cb8/shopee-analytics/deploy/bootstrap-self-deploy.ps1 | iex
+irm https://raw.githubusercontent.com/Hitech-Global/psi-inventory/70661482d9d9f9c2ddc185e889f2aaa625a1abe7/shopee-analytics/deploy/bootstrap-self-deploy.ps1 | iex
 ```
 
 它会：拉远端最新代码 → 装 OpenSSH Server → 注册计划任务（每 5 分钟查一次）→ 立刻自检部署一次。
@@ -62,13 +62,13 @@ irm https://raw.githubusercontent.com/Hitech-Global/psi-inventory/99883ea94e895c
 同样一条命令，在**物理接触**生产机时执行（管理员 PowerShell）：
 
 ```powershell
-irm https://raw.githubusercontent.com/Hitech-Global/psi-inventory/99883ea94e895c95a17e6db51a622c82de663cb8/shopee-analytics/deploy/bootstrap-self-deploy.ps1 | iex
+irm https://raw.githubusercontent.com/Hitech-Global/psi-inventory/70661482d9d9f9c2ddc185e889f2aaa625a1abe7/shopee-analytics/deploy/bootstrap-self-deploy.ps1 | iex
 ```
 
 想先看内容再跑：
 
 ```powershell
-$u = 'https://raw.githubusercontent.com/Hitech-Global/psi-inventory/99883ea94e895c95a17e6db51a622c82de663cb8/shopee-analytics/deploy/bootstrap-self-deploy.ps1'
+$u = 'https://raw.githubusercontent.com/Hitech-Global/psi-inventory/70661482d9d9f9c2ddc185e889f2aaa625a1abe7/shopee-analytics/deploy/bootstrap-self-deploy.ps1'
 irm $u -OutFile "$env:TEMP\bs.ps1"; notepad "$env:TEMP\bs.ps1"; & "$env:TEMP\bs.ps1"
 ```
 
@@ -151,7 +151,7 @@ curl -s https://analytics.hitechanalysis.top/api/shopee-analytics/deploy/status
 ### 在生产机上重跑安装（管理员 PowerShell）
 
 ```powershell
-irm https://raw.githubusercontent.com/Hitech-Global/psi-inventory/99883ea94e895c95a17e6db51a622c82de663cb8/shopee-analytics/deploy/bootstrap-self-deploy.ps1 | iex
+irm https://raw.githubusercontent.com/Hitech-Global/psi-inventory/70661482d9d9f9c2ddc185e889f2aaa625a1abe7/shopee-analytics/deploy/bootstrap-self-deploy.ps1 | iex
 ```
 
 新版安装脚本会**当场证明**它真的能重复触发：
