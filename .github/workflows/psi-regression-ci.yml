@@ -61,6 +61,7 @@ on:
       - 'assets/ci-single-date-filter.js'
       - 'assets/rp-sales-period.js'
       - 'test/rp-sales-period.test.cjs'
+      - 'test/rp-historical-channel-split.test.cjs'
       - 'test/rp-platform-store-filters.test.cjs'
       - 'test/ci-single-date-filter.test.cjs'
       - 'assets/ci-expense-modal-mac.js'
@@ -405,6 +406,8 @@ jobs:
         run: node --test test/rp-excel-snapshot-export.test.cjs
       - name: Test monthly forecast selected-period sales and contribution analysis
         run: node test/rp-sales-period.test.cjs
+      - name: Test historical sales channel split route harness
+        run: node test/rp-historical-channel-split.test.cjs
       - name: Test forecast platform and store filters
         run: node --test test/rp-platform-store-filters.test.cjs
       - name: Test forecast brand case-insensitive normalization and filtering
