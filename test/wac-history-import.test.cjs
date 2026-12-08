@@ -279,7 +279,7 @@ test('WAC history import validates master data, syncs current WAC, skips exact d
   assert.equal(precheck.body.valid_count,1);
 
   const imported = await request('/api/wac/history-import','POST',{items:[validRow()]});
-  assert.equal(imported.status,200, JSON.stringify(imported.body));
+  assert.equal(imported.status,200);
   assert.equal(imported.body.inserted,1);
   assert.equal(imported.body.skipped_duplicates,0);
 
@@ -347,7 +347,7 @@ test('WAC history import validates master data, syncs current WAC, skips exact d
     'explicit FX date must remain separate from last inbound date');
 
   const explicitFxDateImport = await request('/api/wac/history-import','POST',{items:[explicitFxDateRow]});
-  assert.equal(explicitFxDateImport.status,200, JSON.stringify(explicitFxDateImport.body));
+  assert.equal(explicitFxDateImport.status,200);
   const explicitFxHistory = one('SELECT last_inbound_date,fx_rate_date,rmb_to_local_rate FROM wac_history WHERE sku_code = ?', ['NT-HISTORY-03']);
   assert.equal(explicitFxHistory.last_inbound_date,'2026-11-07');
   assert.equal(explicitFxHistory.fx_rate_date,'2026-11-09');
