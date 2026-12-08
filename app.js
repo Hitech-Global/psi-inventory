@@ -7101,18 +7101,23 @@ function onHistoricalModeChange(){
 async function fetchHistoricalSales(){
   var cfg=window._rpHistoricalSalesConfig;
   if(!cfg)return;
+  var requestedViewKey=rpCurrentViewKey();
   try{
     var url='/api/replenishment-suggestions/historical-sales?mode='+encodeURIComponent(cfg.mode)
       +'&start='+encodeURIComponent(cfg.start)+'&end='+encodeURIComponent(cfg.end)
       +'&'+rpQuery();
-    var result=await api(url);
+    var result=await rpFetchCached(url);
     if(!result||result.success===false)throw new Error((result&&result.error)||t('forecast.hist.api_no_data','未获取到历史销售数据'));
+    // A slower response for an older filter must never overwrite the active view.
+    if(rpCurrentViewKey()!==requestedViewKey)return;
     window._rpHistoricalSales=result;
-    rpClearViewForTab(rpTab);
+    rpRemoveView(requestedViewKey);
     await loadRp();
   }catch(e){
-    window._rpHistoricalSales=null;
-    showFlash(t('forecast.hist.api_failed','历史销售查询失败：')+e.message,'danger');
+    if(rpCurrentViewKey()===requestedViewKey){
+      window._rpHistoricalSales=null;
+      showFlash(t('forecast.hist.api_failed','历史销售查询失败：')+e.message,'danger');
+    }
   }
 }
 function loadRpWithHistorical(){
@@ -7136,8 +7141,7 @@ function clearHistoricalSales(){
   window._rpHistoricalSalesConfig=null;
   window._rpHistoricalSales=null;
   closeModal();
-  rpClearViewForTab(rpTab);
-  loadRp();
+  rpShowCachedViewOrLoad();
 }
 function historicalSalesPanelHtml(){
   var cfg=window._rpHistoricalSalesConfig||{};
@@ -7885,17 +7889,16 @@ async function rpApplyFilterChangeCore(){
   var viewKey=rpCurrentViewKey();
   var cached=rpGetViewNode(viewKey);
   if(cached){
-    // Cache-first: display the exact previously rendered filter result before
-    // doing any asynchronous work. The cached node also restores its matching
-    // monthly-sales snapshot in rpShowCachedViewOrLoad.
+    // Cache-first: show the exact previously rendered filter result before
+    // waiting for monthly-sales or preference requests.
     rpShowCachedViewOrLoad();
     saveRpPreferences();
     return true;
   }
   await rpRefreshMonthlySalesForFilters(rpTab||'total');
-  await saveRpPreferences();
-  await loadRpSummary();
   await rpShowCachedViewOrLoad();
+  // Preference persistence is not a prerequisite for showing the table.
+  saveRpPreferences();
   return rpFilterActionReady();
 }
 async function onRpPlatformChange(){
@@ -8340,7 +8343,7 @@ function rpMountSalesPeriodPicker(container){
 }
 
 // ==================== 订单预测：缓存基础设施 ====================
-var RP_MAX_DOM_VIEWS=6;
+var RP_MAX_DOM_VIEWS=12; // Keep two complete filter profiles warm across 3 tabs × 2 modes.
 var RP_MAX_DATA_ENTRIES=20;
 window._rpCache={
   data:new Map(),
@@ -8484,10 +8487,15 @@ function rpStoreViewNode(viewKey,container){
   var snapshot=window._rpSnapshot;
   var monthlyKey=(snapshot&&snapshot.monthlySalesFilterKey===rpMonthlySalesFilterKey(rpTab))
     ? snapshot.monthlySalesFilterKey : null;
+  var isMonthly=rpMode==='monthly';
   window._rpCache.views[viewKey]={
     node:container,signature:rpSignature(viewKey),scrollTop:0,scrollLeft:0,
     monthlySales:monthlyKey?snapshot.monthlySales:null,
-    monthlySalesFilterKey:monthlyKey
+    monthlySalesFilterKey:monthlyKey,
+    historicalSales:window._rpHistoricalSales||null,
+    rowData:isMonthly&&rpTab==='total'?(window._rpRowData||null):null,
+    channelData:isMonthly&&(rpTab==='online'||rpTab==='offline')
+      ?((window._rpChannelData&&window._rpChannelData[rpTab])||null):null
   };
   var idx=window._rpCache.viewOrder.indexOf(viewKey);
   if(idx>=0)window._rpCache.viewOrder.splice(idx,1);
@@ -8834,6 +8842,17 @@ async function rpShowCachedViewOrLoad(){
       snapshot.monthlySalesFilterKey=monthlyKey;
       window._rpMonthlyPlatformStoreKey=monthlyKey;
     }
+    // Restore the calculation context paired with this cached DOM. Without
+    // this, editing a cached row after visiting another filter could read the
+    // other filter's row/channel model even though the displayed table is right.
+    if(rpMode==='monthly'&&rpTab==='total'&&cached.rowData){
+      window._rpRowData=cached.rowData;
+    }
+    if(rpMode==='monthly'&&(rpTab==='online'||rpTab==='offline')&&cached.channelData){
+      window._rpChannelData=window._rpChannelData||{};
+      window._rpChannelData[rpTab]=cached.channelData;
+    }
+    window._rpHistoricalSales=cached.historicalSales||null;
     rpShowView(viewKey);
     rpRestoreScroll(viewKey);
     rpTouchView(viewKey);
@@ -9554,7 +9573,7 @@ async function loadRp(){
     var turnColor=function(v){return v<2?'text-danger':v>=2&&v<4?'text-success':v>=4&&v<6?'text-primary':'text-secondary';};
     var ADJ=[t('gen.L4014.1','MOQ限制'),t("app.786", "\u6574\u7bb1\u53d6\u6574"),t("app.787", "\u5de5\u5382\u6392\u4ea7"),t("app.788", "\u4f9b\u5e94\u5546\u4ea7\u80fd"),t("app.789", "\u51d1\u67dc"),t("app.790", "\u9884\u7b97\u63a7\u5236"),t("app.791", "\u8001\u677f\u786e\u8ba4"),t("app.792", "\u6e20\u9053\u7b56\u7565"),t('gen.L4014.2','其他')];
     // 预计算 + 存储行数据（供 onFinalQtyChange 使用）
-    if(!modelOnly)window._rpRowData=window._rpRowData||{};
+    if(!modelOnly)window._rpRowData={};
     data.forEach(function(r){
       var c={};
       var salesMapKey=String(r.sku_code||'')+'|'+String(r.country||'');
