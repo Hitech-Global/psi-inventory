@@ -301,6 +301,8 @@
         order_date: orderDate,
         country: country,
         shop_platform: channel,
+        platform: platform,
+        platform_store: store,
         brand: '',
         sku_code: skuCode,
         quantity: quantity.value,
