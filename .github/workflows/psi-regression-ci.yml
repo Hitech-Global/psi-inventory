@@ -177,8 +177,6 @@ jobs:
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           npm rebuild better-sqlite3
-      - name: Audit production dependencies
-        run: npm audit --omit=dev --audit-level=moderate
       - name: Apply CI WAC summary projection patch
         run: node scripts/ci-wac-summary-hotfix.cjs
       - name: Check frontend and backend syntax
@@ -441,3 +439,5 @@ jobs:
         run: node test/ci-logistics-quotation-permissions.test.cjs
       - name: Test CI amount permission and shared freight display
         run: node test/ci-amount-permission.test.cjs
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=moderate
