@@ -8566,6 +8566,15 @@ app.get('/api/replenishment-suggestions/sales-period', requireApiPermission('rep
 app.get('/api/replenishment-suggestions/monthly-sales', requireApiPermission('replenishment_view'), asyncHandler((req, res) => {
   const { start, end, country, warehouse, brand, keyword, sales_status, lifecycle_status } = req.query;
   const platformStoreFilter = buildSalesPlatformStoreFilter(req, 'sr');
+  const tab = ['online', 'offline'].indexOf(String(req.query.tab || 'total')) >= 0
+    ? String(req.query.tab)
+    : 'total';
+  let channelFilter = '';
+  if (tab === 'online') {
+    channelFilter = " AND (sr.shop_platform LIKE '%线上%' OR lower(COALESCE(sr.shop_platform, '')) = 'online')";
+  } else if (tab === 'offline') {
+    channelFilter = " AND (sr.shop_platform LIKE '%线下%' OR lower(COALESCE(sr.shop_platform, '')) = 'offline')";
+  }
   if (!start || !end) {
     return res.status(400).json({ error: 'start, end are required (YYYY-MM)' });
   }
@@ -8619,7 +8628,7 @@ app.get('/api/replenishment-suggestions/monthly-sales', requireApiPermission('re
     if (country) { salesSkuSql += ' AND COALESCE(sr.country, \'\') = ?'; salesSkuParams.push(country); }
     if (brand) { salesSkuSql += ' AND COALESCE(NULLIF(TRIM(s.brand), \'\'), NULLIF(TRIM(sr.brand), \'\'), \'\') = ?'; salesSkuParams.push(brand); }
     if (keyword) { salesSkuSql += ' AND (sr.sku_code LIKE ? OR s.product_name LIKE ?)'; salesSkuParams.push(`%${keyword}%`, `%${keyword}%`); }
-    salesSkuSql += platformStoreFilter.sql + msSalesScopeFilter.sql;
+    salesSkuSql += channelFilter + platformStoreFilter.sql + msSalesScopeFilter.sql;
     salesSkuCodes = query(salesSkuSql, salesSkuParams.concat(platformStoreFilter.params, msSalesScopeFilter.params)).rows.map(r => r.sku_code);
   }
   const skuCodes = Array.from(new Set(forecastSkuCodes.concat(salesSkuCodes).filter(Boolean)));
@@ -8635,7 +8644,7 @@ app.get('/api/replenishment-suggestions/monthly-sales', requireApiPermission('re
             substr(${salesDate}, 6, 2) AS mo,
             COALESCE(SUM(sr.quantity), 0) AS total
      FROM sales_records sr
-     WHERE sr.sku_code IN (${placeholders}) AND ${salesDate} >= ? AND ${salesDate} <= ? AND sr.is_valid_order = 1${platformStoreFilter.sql}${msSalesScopeFilter.sql}
+     WHERE sr.sku_code IN (${placeholders}) AND ${salesDate} >= ? AND ${salesDate} <= ? AND sr.is_valid_order = 1${channelFilter}${platformStoreFilter.sql}${msSalesScopeFilter.sql}
      GROUP BY sr.sku_code, COALESCE(sr.country, ''), y, mo`,
     skuCodes.concat([rangeStart, rangeEnd]).concat(platformStoreFilter.params, msSalesScopeFilter.params)
   ).rows;
@@ -8665,7 +8674,7 @@ app.get('/api/replenishment-suggestions/monthly-sales', requireApiPermission('re
     if (country) { salesOnlySql += ' AND COALESCE(sr.country, \'\') = ?'; salesOnlyParams.push(country); }
     if (brand) { salesOnlySql += ' AND COALESCE(NULLIF(TRIM(s.brand), \'\'), NULLIF(TRIM(sr.brand), \'\'), \'\') = ?'; salesOnlyParams.push(brand); }
     if (keyword) { salesOnlySql += ' AND (sr.sku_code LIKE ? OR s.product_name LIKE ?)'; salesOnlyParams.push(`%${keyword}%`, `%${keyword}%`); }
-    salesOnlySql += platformStoreFilter.sql + msSalesScopeFilter.sql + ' ORDER BY sr.sku_code';
+    salesOnlySql += channelFilter + platformStoreFilter.sql + msSalesScopeFilter.sql + ' ORDER BY sr.sku_code';
     salesOnlyRows = query(salesOnlySql, salesOnlyParams.concat(platformStoreFilter.params, msSalesScopeFilter.params)).rows;
   }
 
