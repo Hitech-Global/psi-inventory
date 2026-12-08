@@ -113,6 +113,17 @@ else {
         exit 1
     }
     Write-Output '  正在切到远端最新版本…'
+    # ⚠️ 切之前先看一眼有没有**已跟踪文件**的本地改动 ——
+    #   reset --hard 会把它们丢掉。生产目录正是人可能留了东西的地方，
+    #   所以这里不默默覆盖，而是停下来让人确认。
+    $statusOutput = cmd /c "git -c safe.directory=* status --porcelain" 2>$null
+    $dirty = @($statusOutput | Where-Object { $_ -notmatch '^\?\?' })
+    if ($dirty.Count -gt 0) {
+        Fail '工作区有已跟踪文件的本地改动，为避免覆盖，中止：'
+        $dirty | Select-Object -First 10 | ForEach-Object { Write-Output "    $_" }
+        Fail '确认这些改动是否还需要（提交 / stash / 丢弃）后再重跑本脚本'
+        exit 1
+    }
     Push-Location $repoRoot
     try {
         # ★ 先切分支再 reset ——
