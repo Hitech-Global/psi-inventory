@@ -8531,8 +8531,11 @@ function rpClearAllViews(){
   window._rpCache.viewOrder=[];
 }
 function rpClearViewForTab(tab){
-  ['monthly','daily'].forEach(function(mode){
-    rpRemoveView(tab+'-'+mode);
+  // View keys include the complete filter signature after tab + mode.
+  // Clear every cached filter variant for this tab, not just the legacy fixed keys.
+  var prefix=String(tab||'total')+'-';
+  Object.keys(window._rpCache.views).forEach(function(viewKey){
+    if(viewKey.indexOf(prefix)===0)rpRemoveView(viewKey);
   });
 }
 function rpClearDataCache(){
