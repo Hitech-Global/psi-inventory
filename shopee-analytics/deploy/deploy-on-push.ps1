@@ -11,10 +11,6 @@
       → 于是「谁触发部署」可以变成生产机自己：
         定时看一眼远端有没有新 commit，有就部署。
 
-    两种触发方式（都装上，互为冗余）：
-      ① 计划任务 —— 每 5 分钟查一次（windows-task）
-      ② SSH 登录触发 —— 任何人 ssh 上来敲 deploy 就能立刻部署
-
     ★ 它只做一件事：git fetch → 有新提交就调 deploy-analytics-windows.ps1。
       真正的部署逻辑在那个脚本里（备份 → 拉取 → 重建镜像 → 应用 schema → 验证），
       本脚本**不重复**那套逻辑 —— 免得两处走偏。
@@ -48,21 +44,31 @@ function Write-Log([string]$Message) {
     Write-Output $line
 }
 
+# ★★ 心跳写在**最前面** ——
+#   「任务根本没跑起来」和「跑起来了但失败」在日志里长得完全不一样：
+#   前者一行日志都没有，后者有一行心跳 + 失败原因。
+#   没有心跳的话，每次排查都得先猜到底是哪一种 ——
+#   2026-12-08 那次排查就卡在这里：日志停在两天前，
+#   到底是「任务没触发」还是「触发了但 git 失败」，光看日志分不出来。
+Write-Log "▶ 轮询开始（账户=$env:USERNAME，间隔=每 5 分钟）"
+
 if (-not (Test-Path $deployScript)) {
     Write-Log "✗ 找不到部署脚本 $deployScript —— 退出"
     exit 1
 }
-
-Write-Log '── 检查远端 ──'
 
 # ★ fetch 要走 cmd /c 包一层 ——
 #   PowerShell 5.1 在 $ErrorActionPreference='Stop' 下
 #   会把 native command 的 stderr 当成 terminating error，
 #   而 git 的正常输出（"From https://github.com/..."）走的就是 stderr。
 #   不包这一层，脚本会在 fetch 正常成功时反而判定失败。
+# ★★ git 命令一律带 -c safe.directory=* ——
+#   计划任务以 SYSTEM 账户运行，仓库目录属于 hitec 用户，
+#   git 会报 "detected dubious ownership" 拒绝一切操作。
+#   显式 -c 让豁免只作用于本次命令，与运行账户、配置状态解耦。
 Push-Location $repoRoot
 try {
-    $fetchOutput = cmd /c "git fetch origin --prune 2>&1"
+    $fetchOutput = cmd /c "git -c safe.directory=* fetch origin --prune 2>&1"
     $fetchCode = $LASTEXITCODE
 } finally {
     Pop-Location
@@ -75,14 +81,14 @@ if ($fetchCode -ne 0) {
 }
 
 # 远端分支上最新的提交
-$remoteLine = cmd /c "git rev-parse origin/$Branch" 2>$null
+$remoteLine = cmd /c "git -c safe.directory=* rev-parse origin/$Branch" 2>$null
 $remoteCommit = ($remoteLine | Select-Object -First 1).Trim()
 if (-not $remoteCommit) {
     Write-Log "✗ 取不到 origin/$Branch 的提交 —— 退出"
     exit 1
 }
 
-$localCommit = (cmd /c "git rev-parse HEAD" 2>$null | Select-Object -First 1).Trim()
+$localCommit = (cmd /c "git -c safe.directory=* rev-parse HEAD" 2>$null | Select-Object -First 1).Trim()
 
 # 上次部署到哪个提交了
 $lastDeployed = $null
@@ -105,6 +111,78 @@ if (-not $Force -and $remoteCommit -eq $localCommit -and $localCommit -eq $lastD
 }
 
 Write-Log "▶ 发现新提交，开始部署 ($remoteCommit)"
+
+# ★★ 先把代码切到最新，再做依赖 docker 的重建 ——
+#   为什么要提前做这一步：
+#   真正的部署脚本（deploy-analytics-windows.ps1）是「清理容器 → 备份数据库 →
+#   拉代码 → 重建镜像」，拉代码排在 docker 操作的后面。
+#   → 一旦 docker 那一环出问题（比如 Docker Desktop 没起来），
+#     代码就永远拉不下来 —— 修 docker 的补丁也永远上不了线，死锁。
+#   → 提前切到最新提交，这台机器上的脚本就永远是最新的那版，
+#     下一轮即使还失败，用的也已经是修好的脚本（自愈）。
+#   ⚠️ 只在**已跟踪文件没有本地改动**时才切 —— 不覆盖别人留在机器上的改动。
+Push-Location $repoRoot
+try {
+    $dirty = @(cmd /c "git -c safe.directory=* status --porcelain" 2>$null |
+        Where-Object { $_ -notmatch '^\?\?' })
+} finally {
+    Pop-Location
+}
+if ($dirty.Count -gt 0) {
+    Write-Log '⚠️ 工作区有已跟踪文件的本地改动 —— 为避免覆盖，本轮不自动切分支，请人工确认'
+    $dirty | Select-Object -First 5 | ForEach-Object { Write-Log "    $_" }
+}
+else {
+    Push-Location $repoRoot
+    try {
+        cmd /c "git -c safe.directory=* reset --hard origin/$Branch 2>&1" | Out-Null
+        $resetCode = $LASTEXITCODE
+    } finally {
+        Pop-Location
+    }
+    if ($resetCode -ne 0) {
+        Write-Log "✗ 切到 origin/$Branch 失败（退出码 $resetCode）—— 继续尝试部署"
+    }
+    else {
+        Write-Log "· 工作区已切到 origin/$Branch"
+    }
+}
+
+# ★ docker 引擎预检 ——
+#   部署要 docker，而 Docker Desktop 是**按用户**跑的桌面应用：
+#   SYSTEM 账户下它可能根本没起来，表现为
+#   「error during connect: ... open //./pipe/docker_engine」。
+#   先探一次，把原因说清楚，比让部署脚本在第 2 步莫名失败好得多。
+$dockerCmd = Get-Command docker -ErrorAction SilentlyContinue
+if (-not $dockerCmd) {
+    $dockerCandidates = @(
+        'C:\Program Files\Docker\Docker\resources\bin',
+        'C:\Program Files\Docker\Docker\resources',
+        "$env:LOCALAPPDATA\Programs\DockerDesktop\resources\bin"
+    )
+    foreach ($dir in $dockerCandidates) {
+        if (Test-Path (Join-Path $dir 'docker.exe')) {
+            $env:PATH = "$dir;$env:PATH"
+            break
+        }
+    }
+    $dockerCmd = Get-Command docker -ErrorAction SilentlyContinue
+}
+if ($dockerCmd) {
+    $prevPreflight = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    $engineOut = & cmd /c "docker info 2>&1" 2>&1
+    $engineCode = $LASTEXITCODE
+    $ErrorActionPreference = $prevPreflight
+    if ($engineCode -ne 0) {
+        Write-Log "⚠️ docker 引擎不可达（账户 $env:USERNAME）—— 部署大概率会失败"
+        Write-Log ("    " + (($engineOut | Select-Object -First 3) -join ' | '))
+        Write-Log '    常见原因：Docker Desktop 没启动（它是按用户运行的桌面应用，SYSTEM 账户下常常是停的）'
+        Write-Log '    处理：登录后启动 Docker Desktop；或把本任务改成在已登录用户的会话里跑'
+    }
+} else {
+    Write-Log '✗ 找不到 docker —— 部署会失败（这台机器上 Docker Desktop 装了吗？）'
+}
 
 # ★ 真正的部署交给那个脚本 ——
 #   它自己会做 pg_dump 备份、拉代码、重建镜像、应用 schema、验证。
