@@ -4706,7 +4706,7 @@ function handleSalesFile(file){
         if(!row||row.every(function(c){return !c||String(c).trim()===''}))continue;
         var rec={_rowNum:i+1,_errors:[]};
         SALES_IMPORT_COLUMNS.forEach(function(col){
-          var idx=headers.findIndex(function(h){return h===col.label||h===col.key});
+          var idx=headers.findIndex(function(h){var v=String(h||'').trim().toLowerCase();return v===String(col.label||'').trim().toLowerCase()||v===String(col.key||'').trim().toLowerCase()||(col.aliases||[]).some(function(a){return v===String(a).trim().toLowerCase()});});
           if(idx>=0&&row[idx]!==undefined&&row[idx]!==''){
             var val=row[idx];
             if(typeof val==='string')val=val.trim();
@@ -4829,9 +4829,9 @@ function renderSalesPreview(records){
 function downloadSalesTemplate(){
   var headers=SALES_IMPORT_COLUMNS.map(function(c){return c.label});
   var sample=[
-    ['BigSeller','BS-2026-001234','','2026-06-15','印尼',t("app.641", "Shopee\u5370\u5c3c\u5e97"),'BOYA','BY-M1',30,'true','Shipped',t("sample.normal_order", "正常订单")],
-    [t("sample.zhisu", "至速"),'ZS-2026-005678','','2026-06-15','马来西亚',t("app.644", "Lazada\u9a6c\u6765\u5e97"),'BOYA','BY-M1000',15,'true','Delivered',''],
-    ['EDA','EDA-2026-009999','DTL-001','2026-06-14','泰国',t("app.645", "TikTok\u6cf0\u56fd\u5e97"),'BOYA','BY-WM8 Pro',8,'false','Cancelled',t("sample.sales_remark", "取消订单不计入预测")]
+    ['BigSeller','BS-2026-001234','','2026-06-15','印尼','线上渠道','Shopee','Redragon Official Store','BOYA','BY-M1',30,'true','Shipped',t("sample.normal_order", "正常订单")],
+    [t("sample.zhisu", "至速"),'ZS-2026-005678','','2026-06-15','马来西亚','线上渠道','Lazada','Lazada Malaysia Store','BOYA','BY-M1000',15,'true','Delivered',''],
+    ['EDA','EDA-2026-009999','DTL-001','2026-06-14','泰国','线上渠道','TikTok','TikTok Thailand Store','BOYA','BY-WM8 Pro',8,'false','Cancelled',t("sample.sales_remark", "取消订单不计入预测")]
   ];
   var ws=XLSX.utils.aoa_to_sheet([headers].concat(sample));
   ws['!cols']=SALES_IMPORT_COLUMNS.map(function(c){return {wch:c.label.length*2+6}});
