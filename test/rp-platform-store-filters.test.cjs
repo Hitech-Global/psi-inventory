@@ -332,7 +332,7 @@ test('total forecast cached views restore their isolated row model', async () =>
     loadRpWithHistorical: () => { throw new Error('cache hit must not load'); }
   };
   vm.createContext(sandbox);
-  vm.runInContext(app.slice(start, end) + '\nthis.run=rpShowCachedViewOrLoad;', sandbox);
+  vm.runInContext(functionSource + '\nthis.run=rpShowCachedViewOrLoad;', sandbox);
   await sandbox.run();
   assert.equal(win._rpRowData, rowData);
 });
