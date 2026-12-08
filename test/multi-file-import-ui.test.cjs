@@ -124,8 +124,9 @@ test('inventory multi-file import dispatches BigSeller and Zhisu workbooks throu
   const end=app.indexOf('function invImportRowSource(rowNo)',start);
   assert.ok(start>=0&&end>start);
   const parser=app.slice(start,end);
-  assert.ok(parser.indexOf('BigSellerInventoryImport.parseBigSellerWorkbook')>=0);
+  assert.ok(parser.indexOf('bigAdapter.parseBigSellerWorkbook')>=0);
   assert.ok(parser.indexOf('var looksLikeZhisu=inventoryWorkbookLooksLikeZhisu(workbook,filename)')>=0);
+  assert.ok(parser.indexOf('zhisuAdapter.parseZhisuWorkbook')>parser.indexOf('bigAdapter.parseBigSellerWorkbook'));
   assert.ok(parser.indexOf('if(looksLikeZhisu&&zhisuAdapter')>parser.indexOf('var looksLikeZhisu='));
   assert.ok(parser.indexOf('parseInvImportRows(rows)')>parser.indexOf('if(looksLikeZhisu&&zhisuAdapter'));
   assert.match(app,/buildBekasiSourceMap/);
