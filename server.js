@@ -8079,29 +8079,61 @@ function buildSalesPlatformStoreFilter(req, alias) {
   const prefix = alias ? alias + '.' : '';
   const platform = String(req.query.platform || '').trim();
   const store = String(req.query.platform_store || '').trim();
-  let sql = '';
   const params = [];
-  if (platform) { sql += ' AND COALESCE(' + prefix + 'platform, \'\') = ?'; params.push(platform); }
-  if (store) { sql += ' AND COALESCE(' + prefix + 'platform_store, \'\') = ?'; params.push(store); }
-  return { sql, params };
+  const conditions = [];
+  if (platform) {
+    conditions.push('LOWER(TRIM(COALESCE(' + prefix + 'platform, \'\'))) = LOWER(TRIM(?))');
+    params.push(platform);
+  }
+  if (store) {
+    conditions.push('LOWER(TRIM(COALESCE(' + prefix + 'platform_store, \'\'))) = LOWER(TRIM(?))');
+    params.push(store);
+  }
+  if (!conditions.length) return { sql: '', params: [] };
+
+  // Platform/store are online-marketplace dimensions only. A selected platform
+  // must never remove offline reseller sales from the total or offline views.
+  const tab = String(req.query.tab || 'total').trim().toLowerCase();
+  if (tab === 'offline') return { sql: '', params: [] };
+  if (tab === 'online') return { sql: ' AND (' + conditions.join(' AND ') + ')', params };
+
+  const onlineChannel = '(' + prefix + "shop_platform LIKE '%线上%' OR lower(COALESCE(" + prefix + "shop_platform, '')) = 'online')";
+  const offlineChannel = '(' + prefix + "shop_platform LIKE '%线下%' OR lower(COALESCE(" + prefix + "shop_platform, '')) = 'offline')";
+  return {
+    sql: ' AND (' + offlineChannel + ' OR (' + onlineChannel + ' AND ' + conditions.join(' AND ') + '))',
+    params
+  };
 }
 
-// 订单预测页平台/店铺筛选选项（按国家、平台级联；受当前用户数据权限约束）。
+// 订单预测页平台/店铺筛选选项：仅提供线上平台和线上店铺，按国家/平台级联。
 app.get('/api/replenishment-suggestions/sales-filter-options', requireApiPermission('replenishment_view'), asyncHandler((req, res) => {
   const country = String(req.query.country || '').trim();
   const platform = String(req.query.platform || '').trim();
   const scope = buildSalesDataScopeFilter(req, '');
-  let where = " WHERE platform IS NOT NULL AND platform != ''";
+  const onlineChannel = "(shop_platform LIKE '%线上%' OR lower(COALESCE(shop_platform, '')) = 'online')";
+  let where = " WHERE platform IS NOT NULL AND TRIM(platform) != '' AND " + onlineChannel;
   const params = [];
   if (country) { where += ' AND country = ?'; params.push(country); }
   where += scope.sql;
-  const platforms = query('SELECT DISTINCT platform FROM sales_records' + where + ' ORDER BY platform', params.concat(scope.params)).rows.map(r => r.platform);
-  let storeWhere = " WHERE platform_store IS NOT NULL AND platform_store != ''";
+  const platforms = query(
+    "SELECT CASE WHEN LOWER(TRIM(platform)) = 'shopee' THEN 'Shopee' WHEN LOWER(TRIM(platform)) = 'tiktok' THEN 'TikTok' WHEN LOWER(TRIM(platform)) = 'tokopedia' THEN 'Tokopedia' ELSE MIN(TRIM(platform)) END AS platform FROM sales_records" +
+      where + ' GROUP BY LOWER(TRIM(platform)) ORDER BY platform',
+    params.concat(scope.params)
+  ).rows.map(r => r.platform);
+
+  let storeWhere = " WHERE platform_store IS NOT NULL AND TRIM(platform_store) != '' AND " + onlineChannel;
   const storeParams = [];
   if (country) { storeWhere += ' AND country = ?'; storeParams.push(country); }
-  if (platform) { storeWhere += ' AND platform = ?'; storeParams.push(platform); }
+  if (platform) {
+    storeWhere += ' AND LOWER(TRIM(COALESCE(platform, \'\'))) = LOWER(TRIM(?))';
+    storeParams.push(platform);
+  }
   storeWhere += scope.sql;
-  const stores = query('SELECT DISTINCT platform_store FROM sales_records' + storeWhere + ' ORDER BY platform_store', storeParams.concat(scope.params)).rows.map(r => r.platform_store);
+  const stores = query(
+    'SELECT MIN(TRIM(platform_store)) AS platform_store FROM sales_records' + storeWhere +
+      ' GROUP BY LOWER(TRIM(platform_store)) ORDER BY platform_store',
+    storeParams.concat(scope.params)
+  ).rows.map(r => r.platform_store);
   res.json({ platforms, stores });
 }));
 

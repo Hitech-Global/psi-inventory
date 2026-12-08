@@ -389,6 +389,12 @@ if (driver === 'pg') {
         // 表不存在时（极端环境）由逐条 try/catch 记录并继续，与其他条目行为一致。
         // SQLite 端（db-sqlite.js）已有同名索引，不在本收编范围、保持不动。
         "CREATE UNIQUE INDEX IF NOT EXISTS uq_inventory_key ON inventory(sku_code, country, warehouse)",
+        // SALES-PLATFORM-STORE: production runs this synchronous migration list (not db-pg.js async init).
+        // Keep source marketplace/store separate from online/offline channel and recover only explicit legacy remark values.
+        "ALTER TABLE sales_records ADD COLUMN IF NOT EXISTS platform TEXT DEFAULT ''",
+        "ALTER TABLE sales_records ADD COLUMN IF NOT EXISTS platform_store TEXT DEFAULT ''",
+        "UPDATE sales_records SET platform = CASE WHEN COALESCE(platform, '') = '' THEN COALESCE(NULLIF(BTRIM(substring(remark from '平台=([^；;]*)')), ''), '') ELSE platform END, platform_store = CASE WHEN COALESCE(platform_store, '') = '' THEN COALESCE(NULLIF(BTRIM(substring(remark from '店铺=([^；;]*)')), ''), '') ELSE platform_store END WHERE (COALESCE(platform, '') = '' AND remark LIKE '%平台=%') OR (COALESCE(platform_store, '') = '' AND remark LIKE '%店铺=%')",
+        "CREATE INDEX IF NOT EXISTS idx_sales_records_platform_store ON sales_records(country, platform, platform_store)",
         "CREATE UNIQUE INDEX IF NOT EXISTS idx_sales_records_unique ON sales_records(source_system, order_no, sku_code, COALESCE(shop_platform, ''))",
         "CREATE INDEX IF NOT EXISTS idx_sales_records_sku ON sales_records(sku_code)",
         "CREATE INDEX IF NOT EXISTS idx_sales_records_date ON sales_records(order_date)",

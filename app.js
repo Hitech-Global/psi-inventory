@@ -7302,7 +7302,7 @@ async function loadRpSalesFilterOptions(preserveSelection){
     var url='/api/replenishment-suggestions/sales-filter-options?country='+encodeURIComponent(country);
     var result=await api(url);
     var platforms=Array.isArray(result&&result.platforms)?result.platforms:[];
-    var selectedPlatform=preserveSelection&&platforms.indexOf(prevPlatform)>=0?prevPlatform:'';
+    var selectedPlatform=preserveSelection?(platforms.find(function(v){return String(v).toLowerCase()===String(prevPlatform).toLowerCase();})||''):'';
     platformSel.innerHTML='<option value="">'+esc(t('common.all','全部'))+'</option>'+platforms.map(function(v){return '<option value="'+esc(v)+'">'+esc(v)+'</option>';}).join('');
     platformSel.value=selectedPlatform;
     var storeUrl=url+'&platform='+encodeURIComponent(selectedPlatform);

@@ -175,8 +175,16 @@
         unitPrice: findColumn(headers, ['单价', 'unit price']),
         productTotal: findColumn(headers, ['产品总价', '商品总价', 'product total', 'total price', 'total amount']),
         packageNo: findColumn(headers, ['包裹号', '包裹编号', 'package no', 'package number']),
-        platform: findColumn(headers, ['平台', '销售平台', '平台名称', '平台类型', '店铺平台', '渠道', 'platform', 'sales platform', 'marketplace']),
-        store: findColumn(headers, ['平台店铺', '店铺', 'platform shop', 'shop name']),
+        platform: findColumn(headers, [
+          '平台', '销售平台', '销售平台名称', '平台名称', '平台类型', '店铺平台', '渠道',
+          'platform', 'platform name', 'platform_name', 'platform type', 'sales platform',
+          'sales_platform', 'marketplace', 'marketplace name', 'e-commerce platform'
+        ]),
+        store: findColumn(headers, [
+          '平台店铺', '平台店铺名称', '店铺', '店铺名称', '店铺名',
+          'platform shop', 'platform store', 'platform_store', 'shop', 'shop name',
+          'shop_name', 'store', 'store name', 'store_name', 'shop account', 'store account'
+        ]),
         warehouse: findColumn(headers, ['发货仓库', '仓库', 'warehouse'])
       };
       if (columns.orderDate >= 0 && columns.orderNo >= 0 && columns.marker >= 0 &&
