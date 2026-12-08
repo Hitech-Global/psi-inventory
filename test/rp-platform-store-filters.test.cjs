@@ -372,3 +372,34 @@ test('cold filter misses do not wait for preference persistence before rendering
   assert.ok(core.indexOf('await rpShowCachedViewOrLoad()') < core.lastIndexOf('saveRpPreferences()'));
   assert.doesNotMatch(core, /await saveRpPreferences\(\)/);
 });
+
+
+test('clearing a forecast tab invalidates all filter variants for that tab only', () => {
+  const start = app.indexOf('function rpClearViewForTab(tab){');
+  const end = app.indexOf('\nfunction rpClearDataCache(){', start);
+  assert.ok(start >= 0 && end > start, 'tab cache clearer exists');
+  const removed = [];
+  const views = {
+    'total-monthly-filter-a': {},
+    'total-daily-filter-a': {},
+    'total-monthly-filter-b': {},
+    'online-monthly-filter-a': {},
+    'offline-monthly-filter-a': {}
+  };
+  const sandbox = {
+    window: { _rpCache: { views } },
+    rpRemoveView: (key) => { removed.push(key); delete views[key]; }
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(app.slice(start, end) + '\nthis.run=rpClearViewForTab;', sandbox);
+  sandbox.run('total');
+  assert.deepEqual(removed.sort(), [
+    'total-daily-filter-a',
+    'total-monthly-filter-a',
+    'total-monthly-filter-b'
+  ]);
+  assert.deepEqual(Object.keys(views).sort(), [
+    'offline-monthly-filter-a',
+    'online-monthly-filter-a'
+  ]);
+});
