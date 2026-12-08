@@ -125,8 +125,9 @@ test('inventory multi-file import dispatches BigSeller and Zhisu workbooks throu
   assert.ok(start>=0&&end>start);
   const parser=app.slice(start,end);
   assert.ok(parser.indexOf('BigSellerInventoryImport.parseBigSellerWorkbook')>=0);
-  assert.ok(parser.indexOf('ZhisuInventoryImport.parseZhisuWorkbook')>parser.indexOf('BigSellerInventoryImport.parseBigSellerWorkbook'));
-  assert.ok(parser.indexOf('parseInvImportRows(rows)')>parser.indexOf('ZhisuInventoryImport.parseZhisuWorkbook'));
+  assert.ok(parser.indexOf('var looksLikeZhisu=inventoryWorkbookLooksLikeZhisu(workbook,filename)')>=0);
+  assert.ok(parser.indexOf('if(looksLikeZhisu&&zhisuAdapter')>parser.indexOf('var looksLikeZhisu='));
+  assert.ok(parser.indexOf('parseInvImportRows(rows)')>parser.indexOf('if(looksLikeZhisu&&zhisuAdapter'));
   assert.match(app,/buildBekasiSourceMap/);
   assert.match(app,/resolveZhisuDestinations/);
   assert.match(app,/applyBigSellerInventoryMappings/);
@@ -160,4 +161,11 @@ test('the native Zhisu inventory export keeps its specification SKU, available q
   assert.equal(parsed.records[0].sku_code,'RDM724B');
   assert.equal(parsed.records[0].available_qty,8);
   assert.equal(parsed.records[0]._sourceWarehouse,'吉隆坡一号仓');
+});
+
+test('PSI standard inventory template is not routed through the broad Zhisu alias parser',()=>{
+  const parser=app.slice(app.indexOf('function parseInventoryImportWorkbook(workbook,file)'),app.indexOf('function invImportRowSource(rowNo)'));
+  assert.match(parser,/var looksLikeZhisu=inventoryWorkbookLooksLikeZhisu\(workbook,filename\)/);
+  assert.match(parser,/if\(looksLikeZhisu&&zhisuAdapter/);
+  assert.match(parser,/return \{mode:'template',parsed:\{records:records\},records:records/);
 });

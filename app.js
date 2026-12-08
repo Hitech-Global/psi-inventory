@@ -3755,7 +3755,7 @@ function openInvBatchImport(){
       '<div style="margin-bottom:12px;padding:12px 14px;background:#fff7e6;border:1px solid #ffd591;border-radius:6px;font-size:12px;color:#333">'+
         '<div style="font-weight:600;margin-bottom:6px">'+t("html.inv.snapshot_cutoff", "库存快照截止日期")+'</div>'+
         t('gen.L2381.1','<div style="margin-bottom:8px;color:#666">当前导入的可用库存已经完整扣除出库数据的最后一天。例如今天是7月5日但当天还没结束，截止日期应填7月4日。<b style="color:#ff3b30">')+t("html.inv.required_note", "必填，不填写不允许导入。")+'</b></div>'+
-        '<input type="date" id="inv-snapshot-cutoff" style="padding:6px 10px;border:1px solid #d9d9d9;border-radius:4px;width:200px" onchange="window._invSnapshotDate=this.value;window._invPassedFingerprint=null;renderInvStatus();updateInvImportBtnState();if(runInvPrecheck)runInvPrecheck()">'+
+        '<input type="date" id="inv-snapshot-cutoff" style="padding:6px 10px;border:1px solid #d9d9d9;border-radius:4px;width:200px" onchange="window._invSnapshotDate=this.value;window._invSnapshotDateFromFile=false;window._invPassedFingerprint=null;renderInvStatus();updateInvImportBtnState();if(runInvPrecheck)runInvPrecheck()">'+
       '</div>'+
       '<div style="margin-bottom:12px;padding:10px 14px;background:#e6f7ff;border:1px solid #91d5ff;border-radius:6px;font-size:12px;color:#333">'+
         '<div style="font-weight:600;margin-bottom:4px">'+t("html.inv.wac_note", "加权平均成本说明")+'</div>'+
@@ -3788,6 +3788,7 @@ function openInvBatchImport(){
   );
   window._invImportData=[];
   window._invSnapshotDate='';
+  window._invSnapshotDateFromFile=false;
   window._invPrecheck=null;
   window._invPrecheckSeq=0;
   window._invPassedFingerprint=null;
@@ -3979,12 +3980,15 @@ function inventoryWorkbookLooksLikeBigSeller(workbook) {
     ['仓库','warehouse','Warehouse Name']
   ]);
 }
-function inventoryWorkbookLooksLikeZhisu(workbook) {
-  return inventoryWorkbookHasHeaderGroups(workbook,[
-    ['仓库名称','仓库','warehouse name'],
-    ['规格名称','SKU','SKU编码','sku_code'],
-    ['可用库存数','可用库存','可用数量','available_qty']
+function inventoryWorkbookLooksLikeZhisu(workbook,filename) {
+  var name=String(filename||'');
+  var namedSource=/(?:仓库库存商品表|至速仓|zhisu)/i.test(name);
+  var nativeHeaders=inventoryWorkbookHasHeaderGroups(workbook,[
+    ['仓库名称'],
+    ['规格名称'],
+    ['可用库存数']
   ]);
+  return namedSource||nativeHeaders;
 }
 function parseInventoryImportWorkbook(workbook,file) {
   var filename=String(file&&file.name||''),today=inventoryImportLocalDate();
@@ -3993,15 +3997,16 @@ function parseInventoryImportWorkbook(workbook,file) {
     var bigParsed=bigAdapter.parseBigSellerWorkbook(workbook,filename,today,XLSX);
     if(bigParsed)return {mode:'bigseller',parsed:bigParsed,records:bigParsed.records||[],rowCount:(bigParsed.records||[]).length};
   }
+  var looksLikeZhisu=inventoryWorkbookLooksLikeZhisu(workbook,filename);
   var zhisuAdapter=window.ZhisuInventoryImport;
-  if(zhisuAdapter&&typeof zhisuAdapter.parseZhisuWorkbook==='function'){
+  if(looksLikeZhisu&&zhisuAdapter&&typeof zhisuAdapter.parseZhisuWorkbook==='function'){
     var zhisuParsed=zhisuAdapter.parseZhisuWorkbook(workbook,filename,today,XLSX);
     if(zhisuParsed)return {mode:'zhisu',parsed:zhisuParsed,records:zhisuParsed.records||[],rowCount:Number(zhisuParsed.totalRows||0)};
   }
   if(inventoryWorkbookLooksLikeBigSeller(workbook)){
     throw new Error('识别到 BigSeller 库存文件，但专用解析器未能识别「单个SKU / SKU编号 / 整仓可用」结构；已阻止通用模板误读。');
   }
-  if(inventoryWorkbookLooksLikeZhisu(workbook)){
+  if(looksLikeZhisu){
     throw new Error('识别到至速仓库存文件，但专用解析器未能识别「仓库名称 / 规格名称 / 可用库存数」结构；已阻止通用模板误读。');
   }
   var sheetName=workbook.SheetNames[0],sheet=workbook.Sheets[sheetName];
@@ -4019,6 +4024,11 @@ function invImportRowSource(rowNo) {
   return (row._sourceFile||'')+' / 文件第 '+(row._fileRowNum||'-')+' 行';
 }
 function resetInventoryImportAdapterState() {
+  if(window._invSnapshotDateFromFile){
+    window._invSnapshotDate='';
+    var snapshotInput=document.getElementById('inv-snapshot-cutoff');if(snapshotInput)snapshotInput.value='';
+    window._invSnapshotDateFromFile=false;
+  }
   if(typeof window.resetBigSellerInventoryAdapterState==='function')window.resetBigSellerInventoryAdapterState();
   if(typeof window.resetZhisuInventoryAdapterState==='function')window.resetZhisuInventoryAdapterState();
   window._invImportSourceMode='template';
@@ -4036,7 +4046,6 @@ function attachInventoryFileSource(records,result,nextRow) {
     record._rowNum=nextRow;
     record._sourceFile=result.name;record._sourceFileId=result.sourceFileId;
     record._sourceFileRows=[{source_file:result.name,file_row:fileRow}];
-    if(result.mode==='bigseller'||result.mode==='zhisu')record._sourceRows=[nextRow];
     nextRow++;
   });
   return nextRow;
@@ -4047,8 +4056,9 @@ function inventorySnapshotDateMismatch(results) {
 }
 function setInventorySnapshotDateFromFiles(results) {
   var dates=Array.from(new Set(results.map(function(result){return result.parsed&&result.parsed.snapshotDate||'';}).filter(Boolean)));
-  if(dates.length===1&&!window._invSnapshotDate){
+  if(dates.length===1&&(!window._invSnapshotDate||window._invSnapshotDateFromFile)){
     window._invSnapshotDate=dates[0];
+    window._invSnapshotDateFromFile=true;
     var input=document.getElementById('inv-snapshot-cutoff');if(input)input.value=dates[0];
   }
 }
