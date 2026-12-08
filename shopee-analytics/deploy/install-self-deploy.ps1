@@ -250,7 +250,7 @@ Step "3/5 注册计划任务（每 $TaskIntervalMinutes 分钟）"
 #   但部署在第一次之后就停了。
 $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) `
     -RepetitionInterval (New-TimeSpan -Minutes $TaskIntervalMinutes) `
-    -RepetitionDuration ([TimeSpan]::MaxValue)
+    -RepetitionDuration (New-TimeSpan -Days 3650)
 
 $action = New-ScheduledTaskAction -Execute 'powershell.exe' `
     -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$hookScript`""
@@ -270,35 +270,24 @@ $settings = New-ScheduledTaskSettingsSet `
     -DontStopIfGoingOnBatteries
 
 try {
+    # ★★ 必须带 -Force ——
+    #   任务已经存在时，Register-ScheduledTask（不带 -Force）会直接报
+    #   「拒绝访问」(ERROR_ACCESS_DENIED)，
+    #   而不是「已存在」或「覆盖」。
+    #   前面那次 Unregister 带的是 -ErrorAction SilentlyContinue ——
+    #   它失败时**没有任何提示**，于是错误全落在后面的 Register 上，
+    #   表现成一句莫名其妙的「拒绝访问」（2026-12-08 15:52 实测）。
     Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
-    Register-ScheduledTask -TaskName $taskName `
+    Register-ScheduledTask -TaskName $taskName -Force `
         -Action $action -Trigger $trigger -Principal $principal -Settings $settings `
         -Description 'Shopee Analytics 自部署：每 5 分钟检查 GitHub 是否有新提交，有就重建并重启。' `
         -ErrorAction Stop | Out-Null
     Ok "已注册：$taskName"
 } catch {
-    # ★ 兜底：万一这台机器的 CIM 提供程序不接受 [TimeSpan]::MaxValue
-    #   （不同 Windows 版本的校验范围略有差异），
-    #   退一步用「10 年」—— 效果一样是「一直重复」，但数值更保守。
-    #   连这个都不接受，才是真的注册失败。
-    Warn "用无限时长注册失败：$($_.Exception.Message)"
-    Warn '改用 10 年时长重试（效果相同：一直重复触发）…'
-    try {
-        $fallbackTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) `
-            -RepetitionInterval (New-TimeSpan -Minutes $TaskIntervalMinutes) `
-            -RepetitionDuration (New-TimeSpan -Days 3650)
-        Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
-        Register-ScheduledTask -TaskName $taskName `
-            -Action $action -Trigger $fallbackTrigger -Principal $principal -Settings $settings `
-            -Description 'Shopee Analytics 自部署：每 5 分钟检查 GitHub 是否有新提交，有就重建并重启。' `
-            -ErrorAction Stop | Out-Null
-        $trigger = $fallbackTrigger
-        Ok "已注册（重复时长 10 年）：$taskName"
-    } catch {
-        Fail "注册失败：$($_.Exception.Message)"
-        Fail '请确认本脚本是以「管理员」身份运行的 PowerShell。'
-        exit 1
-    }
+    Fail "注册失败：$($_.Exception.Message)"
+    Fail '常见原因：这个 shell 没有管理员权限；或同名任务正被占用。'
+    Fail '请用「管理员」身份的 PowerShell 重跑本脚本。'
+    exit 1
 }
 
 # ---- 4. 核对 ----

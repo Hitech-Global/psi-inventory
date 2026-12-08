@@ -51,8 +51,25 @@ assert.match(
 );
 assert.match(
   install,
-  /-RepetitionDuration\s+\(\[TimeSpan\]::MaxValue\)/,
-  '重复周期应当是无限期（MaxValue），而不是一个固定的短时长',
+  /-RepetitionDuration\s+\(New-TimeSpan\s+-Days\s+3650\)/,
+  '重复时长用 3650 天（10 年）—— '
+  + '[TimeSpan]::MaxValue 会被任务 XML 拒绝（序列化成 P999999999DT23H59M59S，超出范围），实测过',
+);
+assert.doesNotMatch(
+  install,
+  /\[TimeSpan\]::MaxValue/,
+  '★ 不要再用 [TimeSpan]::MaxValue 当重复时长 —— 实测会被任务 XML 判为超范围而注册失败',
+);
+
+// ---- 1b. 注册计划任务必须带 -Force ----
+//   任务已存在时，不带 -Force 的 Register-ScheduledTask 报的是
+//   「拒绝访问」(ERROR_ACCESS_DENIED)，而不是「已存在」——
+//   看起来像权限问题，实际是"没覆盖"。
+//   （2026-12-08 15:52 生产机实测：前面 Unregister 静默失败 → Register 报拒绝访问。）
+assert.match(
+  install,
+  /Register-ScheduledTask -TaskName \$taskName -Force/,
+  '注册计划任务必须带 -Force（同名任务存在时不带 -Force 会报「拒绝访问」）',
 );
 
 // ★ 更强的一条：**每一个** New-ScheduledTaskTrigger 都必须带 RepetitionDuration。
