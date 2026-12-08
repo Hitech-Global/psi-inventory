@@ -83,15 +83,48 @@ if (-not $dockerCmd) { Bad 'docker not found on this machine'; exit 1 }
 Ok "docker      : $($dockerCmd.Source)"
 
 Step '2. Docker engine'
-$engineOut = & docker info --format '{{.ServerVersion}}' 2>&1
-if ($LASTEXITCODE -ne 0) {
-    Bad 'the docker engine is NOT reachable:'
-    $engineOut | Select-Object -First 5 | ForEach-Object { Write-Host "      $_" }
-    Bad 'Docker Desktop is a per-user desktop app - make sure it is running'
-    Bad 'while logged in as this user, then run this script again.'
+# ★ 生产实测：引擎处于「半死」状态时，`docker info` 会**一直卡住不返回**
+#   （等待的是那个已经挂起的引擎会话）。没有超时的话，
+#   脚本看起来就像「永远停在 2. Docker engine」，人只能干等。
+#   这里给每次探测设上限，超时就重试 —— 引擎常在这几十秒里自己恢复。
+$engineOk = $false
+for ($attempt = 1; $attempt -le 3; $attempt++) {
+    $probeFile = Join-Path $env:TEMP ("docker-info-$PID-$attempt.txt")
+    $proc = Start-Process -FilePath $dockerCmd.Source `
+        -ArgumentList @('info', '--format', '{{.ServerVersion}}') `
+        -NoNewWindow -PassThru -RedirectStandardOutput $probeFile -RedirectStandardError "$probeFile.err"
+    if (-not $proc.WaitForExit(45000)) {
+        try { $proc.Kill() } catch { }
+        Write-Host ("      attempt {0}: no answer within 45s (engine not responding)" -f $attempt) -ForegroundColor Yellow
+        Start-Sleep -Seconds 10
+        continue
+    }
+    $engineOut = @()
+    if (Test-Path -LiteralPath $probeFile) { $engineOut = @(Get-Content -LiteralPath $probeFile) }
+    if ($proc.ExitCode -eq 0 -and $engineOut.Count -gt 0 -and $engineOut[0].Trim()) {
+        $engineOk = $true
+        Ok "engine      : $($engineOut[0].Trim())  (attempt $attempt)"
+        break
+    }
+    $errText = @()
+    if (Test-Path -LiteralPath "$probeFile.err") { $errText = @(Get-Content -LiteralPath "$probeFile.err") }
+    Write-Host ("      attempt {0}: exit {1}  {2}" -f $attempt, $proc.ExitCode, (($errText | Select-Object -First 2) -join ' ')) -ForegroundColor Yellow
+    Start-Sleep -Seconds 10
+}
+if (-not $engineOk) {
+    Bad 'the docker engine is NOT reachable (three probes, 45s each).'
+    Write-Host ''
+    Write-Host '  What this means, and what to do:' -ForegroundColor Yellow
+    Write-Host '    1) Docker Desktop is not running, or still starting.' -ForegroundColor Yellow
+    Write-Host '       Log in as hitec, open Docker Desktop, wait until it says' -ForegroundColor Yellow
+    Write-Host '       "Engine running", then run this script again.' -ForegroundColor Yellow
+    Write-Host '    2) The engine is hung. Restart it:' -ForegroundColor Yellow
+    Write-Host '       right-click the Docker tray icon -> Restart,' -ForegroundColor Yellow
+    Write-Host '       or run:  Restart-Service com.docker.service' -ForegroundColor Yellow
+    Write-Host '    3) Still stuck? Send me the output of:' -ForegroundColor Yellow
+    Write-Host '       Get-Process | Where-Object Name -like "Docker*" | Format-Table Name,Id,CPU' -ForegroundColor Yellow
     exit 1
 }
-Ok "engine      : $($engineOut | Select-Object -First 1)"
 
 # ---- compose ----
 $composeExe = $dockerCmd.Source
