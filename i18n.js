@@ -6089,4 +6089,10 @@ I18N.dict.zh["user.external.pending"]="您的外部账号已注册，等待管�
   I18N.dict.id["po.plan.toast.update_success"] = "Rencana PO berhasil diperbarui";
   I18N.dict.en["po.plan.warehouse.zhisu"] = "Zhisu Warehouse";
   I18N.dict.id["po.plan.warehouse.zhisu"] = "Gudang Zhisu";
+  // ---- 销售平台 / 店铺筛选 ----
+  I18N.dict.en['sales.platform'] = 'Platform';
+  I18N.dict.id['sales.platform'] = 'Platform';
+  I18N.dict.en['sales.platform_store'] = 'Platform Store';
+  I18N.dict.id['sales.platform_store'] = 'Toko Platform';
+
 })();
