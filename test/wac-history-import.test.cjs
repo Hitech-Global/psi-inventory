@@ -58,7 +58,8 @@ function setupSchema() {
     CREATE TABLE skus (
       sku_code TEXT PRIMARY KEY,
       brand TEXT DEFAULT '',
-      model TEXT DEFAULT ''
+      model TEXT DEFAULT '',
+      status TEXT DEFAULT 'normal'
     );
     CREATE TABLE countries (
       id TEXT PRIMARY KEY,
