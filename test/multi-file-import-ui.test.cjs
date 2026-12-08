@@ -3,6 +3,8 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const Rules=require('../assets/multi-file-import-rules.js');
+const BigSeller=require('../assets/bigseller-sales-import.js');
+const Zhisu=require('../assets/zhisu-sales-import.js');
 const app=fs.readFileSync('app.js','utf8');
 const index=fs.readFileSync('index.html','utf8');
 
@@ -79,4 +81,38 @@ test('sales preview and final import preserve global row references and display 
   assert.match(app,/_serverPreview/);
   assert.match(app,/salesImportRowSource/);
   assert.match(app,/markSalesCrossFileDuplicates/);
+});
+
+test('sales multi-file parser dispatches native BigSeller and Zhisu adapters before the generic template parser',()=>{
+  const start=app.indexOf('function parseSalesImportWorkbook(workbook,file)');
+  const end=app.indexOf('function mergeSalesAdapterStats(results)',start);
+  assert.ok(start>=0&&end>start);
+  const parser=app.slice(start,end);
+  assert.ok(parser.indexOf('BigSellerSalesImport.parseBigSellerWorkbook')>=0);
+  assert.ok(parser.indexOf('ZhisuSalesImport.parseZhisuWorkbook')>parser.indexOf('BigSellerSalesImport.parseBigSellerWorkbook'));
+  assert.ok(parser.indexOf('parseSalesImportRows(rows)')>parser.indexOf('ZhisuSalesImport.parseZhisuWorkbook'));
+  assert.match(app,/window\._salesImportSourceMode='bigseller'/);
+  assert.match(app,/window\._salesImportSkippedStats=bigSummary\.stats/);
+  assert.match(app,/window\._salesImportSourceMode='zhisu'/);
+  assert.match(app,/window\._salesImportZhisuStats=zhisuSummary\.stats/);
+});
+
+test('the native BigSeller Order-Goods workbook still resolves country, channel, status and SKU through its adapter',()=>{
+  const headers=['下单时间','订单号','订单标记','订单状态','发货仓库','商品SKU','数量','包裹号','平台','平台店铺'];
+  const workbook={SheetNames:['sheet1'],Sheets:{sheet1:{__rows:[headers,[
+    '2026-11-06 18:18','ORDER-1','','已完成','Redragon Warehouse','RD-M724','1','PKG-1','Shopee','Redragon Indonesia OS'
+  ]]}}};
+  const parsed=BigSeller.parseBigSellerWorkbook(workbook,'Order-Goods-all.xlsx',{utils:{sheet_to_json:sheet=>sheet.__rows||[]}});
+  assert.ok(parsed);
+  assert.equal(parsed.records.length,1);
+  assert.equal(parsed.records[0].source_system,'BigSeller');
+  assert.equal(parsed.records[0].country,'印度尼西亚');
+  assert.equal(parsed.records[0].shop_platform,'线上渠道');
+  assert.equal(parsed.records[0].sku_code,'RD-M724');
+  assert.equal(parsed.records[0].is_valid_order,1);
+});
+
+test('the native Zhisu workbook parser remains available to the multi-file sales path',()=>{
+  assert.equal(typeof Zhisu.parseZhisuWorkbook,'function');
+  assert.match(app,/ZhisuSalesImport\.parseZhisuWorkbook/);
 });
