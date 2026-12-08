@@ -7769,16 +7769,45 @@ async function loadRpSalesFilterOptions(preserveSelection){
   var prevPlatform=platformSel.value||'';
   var prevStore=storeSel.value||'';
   var country=document.getElementById('rp-c')?.value||'';
+  // Country + platform option lists are reused when users revisit a filter combination.
+  // They are cleared together with forecast views after a real sales-data mutation.
+  var optionCache=window._rpSalesFilterOptionsCache;
+  if(!(optionCache instanceof Map)){
+    optionCache=new Map();
+    window._rpSalesFilterOptionsCache=optionCache;
+  }
   try{
+    var entry=optionCache.get(country)||{base:null,storesByPlatform:Object.create(null)};
     var url='/api/replenishment-suggestions/sales-filter-options?country='+encodeURIComponent(country);
-    var result=await api(url);
+    var result=entry.base;
+    if(!result){
+      result=await api(url);
+      if(result&&Array.isArray(result.platforms)){
+        entry.base=result;
+        if(Array.isArray(result.stores))entry.storesByPlatform['']=result.stores;
+        optionCache.set(country,entry);
+      }
+    }
     var platforms=Array.isArray(result&&result.platforms)?result.platforms:[];
     var selectedPlatform=preserveSelection?(platforms.find(function(v){return String(v).toLowerCase()===String(prevPlatform).toLowerCase();})||''):'';
     platformSel.innerHTML='<option value="">'+esc(t('common.all','全部'))+'</option>'+platforms.map(function(v){return '<option value="'+esc(v)+'">'+esc(v)+'</option>';}).join('');
     platformSel.value=selectedPlatform;
-    var storeUrl=url+'&platform='+encodeURIComponent(selectedPlatform);
-    var storeResult=selectedPlatform?await api(storeUrl):result;
-    var stores=Array.isArray(storeResult&&storeResult.stores)?storeResult.stores:[];
+    var platformKey=String(selectedPlatform||'').toLowerCase();
+    var stores;
+    if(Object.prototype.hasOwnProperty.call(entry.storesByPlatform,platformKey)){
+      stores=entry.storesByPlatform[platformKey]||[];
+    }else if(selectedPlatform){
+      var storeResult=await api(url+'&platform='+encodeURIComponent(selectedPlatform));
+      stores=Array.isArray(storeResult&&storeResult.stores)?storeResult.stores:[];
+      if(storeResult&&Array.isArray(storeResult.stores)){
+        entry.storesByPlatform[platformKey]=stores;
+        optionCache.set(country,entry);
+      }
+    }else{
+      stores=Array.isArray(result&&result.stores)?result.stores:[];
+      entry.storesByPlatform['']=stores;
+      if(entry.base)optionCache.set(country,entry);
+    }
     storeSel.innerHTML='<option value="">'+esc(t('common.all','全部'))+'</option>'+stores.map(function(v){return '<option value="'+esc(v)+'">'+esc(v)+'</option>';}).join('');
     storeSel.value=preserveSelection&&stores.indexOf(prevStore)>=0?prevStore:'';
   }catch(e){console.warn('replenishment sales filter options failed',e);}
@@ -7822,7 +7851,13 @@ function rpFilterLoadingFinish(success){
   },1800);
 }
 async function rpRunFilterAction(action){
-  rpFilterLoadingStart();
+  // A cache hit should feel instantaneous: only show the loading strip if work
+  // is still pending after a short grace period.
+  var loadingShown=false;
+  var loadingTimer=setTimeout(function(){
+    loadingShown=true;
+    rpFilterLoadingStart();
+  },120);
   var success=false;
   try{
     var result=await action();
@@ -7832,7 +7867,12 @@ async function rpRunFilterAction(action){
     console.warn('[RP] filter update failed',error);
     return false;
   }finally{
-    rpFilterLoadingFinish(success);
+    clearTimeout(loadingTimer);
+    if(loadingShown)rpFilterLoadingFinish(success);
+    else if(!success){
+      rpFilterLoadingStart();
+      rpFilterLoadingFinish(false);
+    }
   }
 }
 function rpFilterActionReady(){
@@ -7842,6 +7882,16 @@ function rpFilterActionReady(){
   return snapshot.monthlySalesFilterKey===rpMonthlySalesFilterKey(rpTab||'total');
 }
 async function rpApplyFilterChangeCore(){
+  var viewKey=rpCurrentViewKey();
+  var cached=rpGetViewNode(viewKey);
+  if(cached){
+    // Cache-first: display the exact previously rendered filter result before
+    // doing any asynchronous work. The cached node also restores its matching
+    // monthly-sales snapshot in rpShowCachedViewOrLoad.
+    rpShowCachedViewOrLoad();
+    saveRpPreferences();
+    return true;
+  }
   await rpRefreshMonthlySalesForFilters(rpTab||'total');
   await saveRpPreferences();
   await loadRpSummary();
@@ -7936,11 +7986,7 @@ async function rpApplyCountryChangeInternal(skipDataReload){
   }catch(e){console.warn('onRpCountryChange failed',e)}
   if(typeof loadRpSalesFilterOptions==='function') await loadRpSalesFilterOptions(true);
   if(!skipDataReload){
-    if(typeof rpRefreshMonthlySalesForFilters==='function') await rpRefreshMonthlySalesForFilters(rpTab||'total');
-    await saveRpPreferences();
-    await loadRpSummary();
-    await rpShowCachedViewOrLoad();
-    return rpFilterActionReady();
+    return rpApplyFilterChangeCore();
   }
   return true;
 }
@@ -8020,11 +8066,7 @@ async function rpApplyBrandChangeInternal(){
       else wSel.value='';
     }
   }catch(e){console.warn('onRpBrandChange failed',e)}
-  await rpRefreshMonthlySalesForFilters(rpTab||'total');
-  await saveRpPreferences();
-  await loadRpSummary();
-  await rpShowCachedViewOrLoad();
-  return rpFilterActionReady();
+  return rpApplyFilterChangeCore();
 }
 function collectRpPreferences(){
   return {
@@ -8079,15 +8121,11 @@ async function resetRpFilters(){
     if(el)el.value='';
   });
   window.__rpFilterState=null;
-  window.__rpSessionState=null;   // RP-WARM-RETURN-P1：重置筛选 = 数据视图变更，warm view 失效
-  rpClearDataCache();
-  rpClearAllViews();
+  window.__rpSessionState=null;
+  // Resetting filters changes the view key; it does not change source data.
+  // Keep existing per-filter views/data so previously used filters remain instant.
   await onRpCountryChange(true);
-  await rpRefreshMonthlySalesForFilters(rpTab||'total');
-  await saveRpPreferences();
-  await loadRpSummary();
-  await loadRpWithHistorical();
-  return rpFilterActionReady();
+  return rpApplyFilterChangeCore();
   });
 }
 function rpQuery(){
@@ -8443,7 +8481,14 @@ function rpShowView(viewKey){
   rpCaptureSessionState(viewKey);
 }
 function rpStoreViewNode(viewKey,container){
-  window._rpCache.views[viewKey]={node:container,signature:rpSignature(viewKey),scrollTop:0,scrollLeft:0};
+  var snapshot=window._rpSnapshot;
+  var monthlyKey=(snapshot&&snapshot.monthlySalesFilterKey===rpMonthlySalesFilterKey(rpTab))
+    ? snapshot.monthlySalesFilterKey : null;
+  window._rpCache.views[viewKey]={
+    node:container,signature:rpSignature(viewKey),scrollTop:0,scrollLeft:0,
+    monthlySales:monthlyKey?snapshot.monthlySales:null,
+    monthlySalesFilterKey:monthlyKey
+  };
   var idx=window._rpCache.viewOrder.indexOf(viewKey);
   if(idx>=0)window._rpCache.viewOrder.splice(idx,1);
   window._rpCache.viewOrder.push(viewKey);
@@ -8779,6 +8824,16 @@ async function rpShowCachedViewOrLoad(){
   var cached=rpGetViewNode(viewKey);
   if(cached){
     if(RP_PERF){ rpPerfEnd(window._rpPerfP,{result:'VIEW_HIT', viewKey:viewKey, data_cache:'-'}); }
+    // Restore the matching filter's monthly-sales context as well as its DOM.
+    // Otherwise a different filter visited in between can leave the shared
+    // snapshot pointing at the wrong platform/store sales map.
+    var snapshot=window._rpSnapshot;
+    var monthlyKey=rpMonthlySalesFilterKey(rpTab);
+    if(snapshot&&snapshot.status==='ready'&&cached.monthlySalesFilterKey===monthlyKey&&cached.monthlySales){
+      snapshot.monthlySales=cached.monthlySales;
+      snapshot.monthlySalesFilterKey=monthlyKey;
+      window._rpMonthlyPlatformStoreKey=monthlyKey;
+    }
     rpShowView(viewKey);
     rpRestoreScroll(viewKey);
     rpTouchView(viewKey);
@@ -8846,7 +8901,12 @@ function rpReattachCachedViews(){
 // 真正的 invalidation 入口（logout / 外部 mutation / 数据事实变更）
 function rpInvalidateWarmViews(){
   window.__rpSessionState=null;
-  try{ rpClearAllViews(); rpClearDataCache(); rpInvalidateSnapshot(); }catch(e){}
+  try{
+    rpClearAllViews();
+    rpClearDataCache();
+    if(window._rpSalesFilterOptionsCache)window._rpSalesFilterOptionsCache.clear();
+    rpInvalidateSnapshot();
+  }catch(e){}
 }
 // 外部 mutation 失效：inventory / import / PI / CI / PL / sales 变化会让补货视图过期。
 // RP 自身保存（/api/replenishment-suggestions*）**不**清 view —— 手工作业值由
