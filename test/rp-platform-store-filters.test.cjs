@@ -1,4 +1,5 @@
 'use strict';
+// Regression guard for platform/store sales import and forecast filtering.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
