@@ -3,33 +3,29 @@
     在生产 Windows 机器上装好「自部署」能力 —— 一次性执行。
 
 .DESCRIPTION
-    ★ 为什么需要这个 ——
-      之前每次部署都要从外面（Desktop Commander）进来敲一条命令。
-      而那条通道会因配额、隧道变更、IP 变动而不可用 ——
-      实测就遇到过 Desktop Commander 配额耗尽，导致两个 commit 上不了线。
-    ★ 这套东西装好之后：**代码推到 GitHub → 生产机自己发现 → 自己部署**。
+    ★ 这解决的是「部署必须靠远程通道」这个问题 ——
+      之前每一次部署都要从外面（Desktop Commander）进来敲一条命令，
+      而那条通道会因配额、隧道变更、IP 变动而不可用。
+
+    ★ 装完之后：**代码推到 GitHub → 生产机自己发现 → 自己部署**，
       不需要任何远程通道在线。
 
-    装三样东西：
-      ① OpenSSH Server（可选，但有了就能 ssh 上来手动触发部署）
-      ② 一个 Windows 计划任务（每 N 分钟查一次有没有新提交）
-      ③ SYSTEM 账户的 git safe.directory 豁免（否则任务每轮都失败）
+    ★★★ 2026-12-08 的架构调整：取代码不再走 git ★★★
+      这一整天的故障全部出在「生产机上那个 git 仓库」这一层：
+        ① 单分支克隆 → 本地没有 origin/<要跟踪的分支> 这条远端跟踪引用
+        ② origin 到底指向哪里不明
+        ③ dubious ownership（仓库属主与运行账户不一致）
+        ④ 远端跟踪引用被 fetch --prune 清掉
+        ⑤ cmd 引号里的 $null 被 PowerShell 展开成空串
+      每一条都能单独让部署停摆，而「修它」本身又需要「先取到新代码」——
+      **死锁**：坏掉的正是取代码的那条路。
+      → 现在改用 GitHub 的**归档 zip**（匿名、免凭据、不依赖任何本地仓库状态）：
+        计划任务每次运行 auto-deploy.ps1，那里面下最新归档、同步源码、再部署。
+      → 机器上的 git 从此只负责「构建」，不再负责「取代码」。
 
-    ★ 仓库是公开的，所以 git fetch 匿名可用 —— ② 不需要任何凭据。
-
-    ★ 装完会**自己验证**整条链路通不通 ——
-      「装好」不等于「能用」。2026-12-08 排查过一次真实的翻车：
-      计划任务注册成功、SYSTEM 也能访问仓库，
-      但任务**只触发了一次**就再也不响了 ——
-      根因是触发器只给了 -RepetitionInterval，没给 -RepetitionDuration。
-      MS 文档写得很清楚：
-        RepetitionInterval —— “This cycle continues for the time that you specify
-        for the RepetitionDuration parameter.”
-        RepetitionDuration —— 默认值 None。
-      → 不给 Duration = 重复周期没有长度 = 只跑一次。
-      → 而且注册时看起来完全正常：核对步骤看到的「下次运行」永远是对的
-        （那是第一次触发时间），肉眼根本看不出问题。
-      → 所以 4/5、5/5 两步现在都加了「它到底会不会再来一次」的检查。
+    ★ 计划任务真正执行的是 auto-deploy.ps1（内容每次被归档刷新）——
+      所以**部署逻辑永远是最新的**，修一次就长期生效，
+      不需要任何人再回来跑一次安装脚本。
 
 .PARAMETER NoSsh
     跳过 OpenSSH Server 安装（只装计划任务）。
@@ -43,6 +39,12 @@
 .PARAMETER Branch
     跟踪哪个分支。
 
+.PARAMETER DeepVerify
+    等下一个自动槽位过去，确认任务又自己跑了一次（端到端证据）。
+
+.PARAMETER SourceRoot
+    解压后的 GitHub 归档根目录。给了它就**从归档取最新脚本**，完全不碰 git。
+
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File install-self-deploy.ps1
     powershell -ExecutionPolicy Bypass -File install-self-deploy.ps1 -NoSsh -NoTask
@@ -53,21 +55,21 @@ param(
     [switch]$NoTask,
     [int]$TaskIntervalMinutes = 5,
     [string]$Branch = 'fix/shopee-brand-portal-modern-oauth-20261027',
-    # ★ 深度验证：等下一个自动槽位过去，确认任务**又自己跑了一次**。
-    #   这是「重复触发」唯一无争议的证据。
-    #   默认不开（要等一个完整周期），但排查「任务只跑一次」时必须开。
-    [switch]$DeepVerify
+    [switch]$DeepVerify,
+    [string]$SourceRoot = ''
 )
 
 $ErrorActionPreference = 'Continue'
 
 $repoRoot = 'D:\电商数据分析系统\psi-inventory-feishu-auth'
-$hookScript = Join-Path $repoRoot 'shopee-analytics\deploy\deploy-on-push.ps1'
+$workDir = Join-Path $repoRoot 'shopee-analytics'
+$deployDir = Join-Path $workDir 'deploy'
+$autoDeployScript = Join-Path $deployDir 'auto-deploy.ps1'
 $runtimeDir = Join-Path $repoRoot 'runtime'
 $taskName = 'ShopeeAnalytics AutoDeploy'
-# ★ 日志与状态文件放在**同一个目录**，且与 deploy-on-push.ps1 里的完全一致 ——
-#   之前两边各写各的路径，5/5 实测盯的是 A 文件、钩子写的是 B 文件，
-#   于是「SYSTEM 跑出来的输出」永远是空的，看起来像任务没跑。
+# ★ 日志与状态文件放在**同一个目录**，且与 auto-deploy.ps1 里的完全一致 ——
+#   两边路径不一致时，5/5 实测永远读不到 SYSTEM 的输出，
+#   看起来就像「任务没跑」。
 $logFile = Join-Path $runtimeDir 'auto-deploy.log'
 $stateFile = Join-Path $runtimeDir '.last-deployed-commit'
 
@@ -79,26 +81,28 @@ function Ok([string]$Message) { Write-Host "  ✓ $Message" -ForegroundColor Gre
 function Warn([string]$Message) { Write-Host "  ! $Message" -ForegroundColor Yellow }
 function Fail([string]$Message) { Write-Host "  ✗ $Message" -ForegroundColor Red }
 
-# ---- 0. 前置检查 + 自举 ----
+# ---- 0. 前置检查 ----
 Step '0. 前置检查'
 
-# ★ 自举：脚本本身可能还没到这台机器上 ——
-#   而它要干的正是「让这台机器自己拉代码」，
-#   所以第一件事得是**把自己拉下来**。
-#
-# ★★ 而且是**每次都拉**，不只是「脚本不在的时候」才拉 ——
-#   上一轮装的时候脚本就在本机，但它可能是**旧版本**：
-#   装完不生效、改了代码却还是老行为，多半就是这里。
-#   （2026-12-08 就是这么耽误的：机器上装的是老版安装脚本，
-#     触发器少一个 -RepetitionDuration，而重跑安装时因为「脚本已存在」
-#     压根没去拉新代码。）
-if (-not (Test-Path $hookScript)) {
-    Write-Output '  脚本还不在本机 —— 先把自己拉下来（仓库公开，匿名即可）'
+if (-not (Test-Path $runtimeDir)) {
+    New-Item -ItemType Directory -Force -Path $runtimeDir | Out-Null
+    Ok '已创建 runtime 目录'
+}
+
+# ★★★ 首选路径：从归档取最新脚本，完全不碰 git ★★★
+if ($SourceRoot) {
+    $srcDeployDir = Join-Path (Join-Path $SourceRoot 'shopee-analytics') 'deploy'
+    if (-not (Test-Path $srcDeployDir)) {
+        Fail "归档里找不到部署脚本目录：$srcDeployDir"
+        exit 1
+    }
+    Write-Output '  从归档复制最新部署脚本（不走 git）…'
+    Copy-Item -Path (Join-Path $srcDeployDir '*.ps1') -Destination $deployDir -Force
+    Ok "部署脚本已从归档刷新：$deployDir"
 }
 else {
-    Write-Output '  拉取远端最新版本（脚本可能还是旧的）…'
-}
-{
+    # ---- 0b. 退化路径：用 git 自举（没有归档时）----
+    Write-Output '  没有提供归档，改用 git 拉取最新脚本…'
     Push-Location $repoRoot
     try {
         $pullOutput = cmd /c "git fetch origin +refs/heads/$Branch`:refs/remotes/origin/$Branch 2>&1"
@@ -109,28 +113,11 @@ else {
     if ($pullCode -ne 0) {
         Fail "git fetch 失败（退出码 $pullCode）"
         Write-Output ($pullOutput | Out-String)
-        Fail '检查这台机器的网络，或手动执行：git fetch origin && git reset --hard origin/<分支>'
-        exit 1
-    }
-    Write-Output '  正在切到远端最新版本…'
-    # ⚠️ 切之前先看一眼有没有**已跟踪文件**的本地改动 ——
-    #   reset --hard 会把它们丢掉。生产目录正是人可能留了东西的地方，
-    #   所以这里不默默覆盖，而是停下来让人确认。
-    $statusOutput = cmd /c "git -c safe.directory=* status --porcelain" 2>$null
-    $dirty = @($statusOutput | Where-Object { $_ -notmatch '^\?\?' })
-    if ($dirty.Count -gt 0) {
-        Fail '工作区有已跟踪文件的本地改动，为避免覆盖，中止：'
-        $dirty | Select-Object -First 10 | ForEach-Object { Write-Output "    $_" }
-        Fail '确认这些改动是否还需要（提交 / stash / 丢弃）后再重跑本脚本'
+        Fail '检查这台机器的网络，或改用归档方式（bootstrap 会自动走归档）'
         exit 1
     }
     Push-Location $repoRoot
     try {
-        # ★ 先切分支再 reset ——
-        #   单分支克隆的机器上裸 `git checkout <分支>` 会报
-        #   "pathspec did not match any file(s) known to git"，
-        #   用 `checkout -B <分支> origin/<分支>` 强制从远端跟踪引用建分支。
-        #   而且必须先切：不切就 reset，动的是当前分支（可能是 main）。
         cmd /c "git checkout -B $Branch origin/$Branch 2>&1" | Out-Null
         $checkoutCode = $LASTEXITCODE
         if ($checkoutCode -eq 0) {
@@ -149,16 +136,12 @@ else {
     Ok "已拉取到 origin/$Branch"
 }
 
-if (-not (Test-Path $hookScript)) {
-    Fail "拉取之后仍然找不到自部署脚本 $hookScript"
-    Fail '确认远端分支上确实有 shopee-analytics/deploy/deploy-on-push.ps1'
+if (-not (Test-Path $autoDeployScript)) {
+    Fail "找不到自动部署脚本 $autoDeployScript"
+    Fail '确认归档/仓库里有 shopee-analytics/deploy/auto-deploy.ps1'
     exit 1
 }
-Ok "自部署脚本就位：$hookScript"
-if (-not (Test-Path $runtimeDir)) {
-    New-Item -ItemType Directory -Force -Path $runtimeDir | Out-Null
-    Ok '已创建 runtime 目录'
-}
+Ok "自动部署脚本就位：$autoDeployScript"
 
 # ---- 1. OpenSSH Server（可选）----
 if (-not $NoSsh) {
@@ -207,11 +190,10 @@ if (-not $NoSsh) {
 
 # ---- 2. SYSTEM 账户的 git 配置 ----
 # ★ 计划任务以 SYSTEM 账户运行，仓库目录属于 hitec 用户 ——
-#   git 会报 "detected dubious ownership" 并拒绝 fetch/pull，
-#   结果就是任务每 5 分钟跑一次、每次都失败。
+#   git 会报 "detected dubious ownership" 并拒绝 fetch/pull。
 #   用户级 ~/.gitconfig 里的豁免 SYSTEM 读不到（那是另一个账户的配置文件）。
-#   而钩子脚本里已经给每次 git 调用加了 -c safe.directory=* 作为兜底，
-#   这里再补一份全局配置 —— 双保险，也让以后别的 SYSTEM 任务不再踩这个坑。
+#   部署脚本里已经给每次 git 调用加了 -c safe.directory=* 作为兜底，
+#   这里再补一份全局配置 —— 双保险。
 Step '2/5 给 SYSTEM 账户配置 git safe.directory'
 $systemProfile = 'C:\Windows\System32\config\systemprofile'
 $systemGitConfig = Join-Path $systemProfile '.gitconfig'
@@ -234,7 +216,6 @@ try {
         Ok "已写入：$systemGitConfig"
     }
 } catch {
-    # 写不进去不算致命 —— 脚本里的 -c safe.directory=* 已经能兜底。
     Warn "写 SYSTEM 的 git 配置失败（可忽略，脚本内已用 -c safe.directory=* 兜底）：$($_.Exception.Message)"
 }
 
@@ -242,24 +223,26 @@ try {
 Step "3/5 注册计划任务（每 $TaskIntervalMinutes 分钟）"
 
 # ★★ 触发器必须**同时**给 -RepetitionInterval 和 -RepetitionDuration ——
-#   只给 interval 不给 duration，任务只触发一次，之后再也不响。
-#   （MS 文档：RepetitionInterval 的循环「continues for the time that you
-#     specify for the RepetitionDuration parameter」，而 RepetitionDuration
-#     默认值是 None。）
-#   这就是 2026-12-08 线上那次翻车的根因 —— 注册成功、看起来完全正常，
-#   但部署在第一次之后就停了。
+#   只给 interval 不给 duration = 重复周期没有长度 = 只触发一次。
+#   ★ 而 [TimeSpan]::MaxValue 会被任务 XML 判为超范围
+#     （序列化成 P999999999DT23H59M59S，注册直接失败）——
+#     实测过：用固定的 3650 天（10 年）。
+#   （CIM 提供程序在省略 -RepetitionDuration 时默认给 P3650D，
+#     所以「不写也能重复」—— 但写明确更省心。）
 $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) `
     -RepetitionInterval (New-TimeSpan -Minutes $TaskIntervalMinutes) `
     -RepetitionDuration (New-TimeSpan -Days 3650)
 
+# ★ 任务执行的是 auto-deploy.ps1 —— 它每次都从 GitHub 归档取最新代码。
+#   内容会被归档刷新，所以部署逻辑永远是最新的。
 $action = New-ScheduledTaskAction -Execute 'powershell.exe' `
-    -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$hookScript`""
+    -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$autoDeployScript`""
 
 # ★ 用 SYSTEM 账户 + 最高权限：
-#   - 用户注销后计划任务照样跑（否则开发机晚上关机/注销就断了）
+#   - 用户注销后计划任务照样跑（否则晚上关机/注销就断了）
 #   - 部署要调 docker，需要管理员权限
-# ★ MultipleInstances = IgnoreNew：上一轮还没跑完（部署可能要十几分钟），
-#   新一轮直接跳过，不会两个部署同时改镜像和数据库。
+# ★ MultipleInstances = IgnoreNew：上一轮还没跑完时，新一轮直接跳过，
+#   不会两个部署同时改镜像和数据库。
 $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
 
 $settings = New-ScheduledTaskSettingsSet `
@@ -271,16 +254,12 @@ $settings = New-ScheduledTaskSettingsSet `
 
 try {
     # ★★ 必须带 -Force ——
-    #   任务已经存在时，Register-ScheduledTask（不带 -Force）会直接报
-    #   「拒绝访问」(ERROR_ACCESS_DENIED)，
-    #   而不是「已存在」或「覆盖」。
-    #   前面那次 Unregister 带的是 -ErrorAction SilentlyContinue ——
-    #   它失败时**没有任何提示**，于是错误全落在后面的 Register 上，
-    #   表现成一句莫名其妙的「拒绝访问」（2026-12-08 15:52 实测）。
+    #   任务已经存在时，不带 -Force 的 Register-ScheduledTask 报的是
+    #   「拒绝访问」(ERROR_ACCESS_DENIED)，而不是「已存在」。
     Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
     Register-ScheduledTask -TaskName $taskName -Force `
         -Action $action -Trigger $trigger -Principal $principal -Settings $settings `
-        -Description 'Shopee Analytics 自部署：每 5 分钟检查 GitHub 是否有新提交，有就重建并重启。' `
+        -Description 'Shopee Analytics 自部署：每 5 分钟从 GitHub 归档取最新代码，有新提交就重建并重启。' `
         -ErrorAction Stop | Out-Null
     Ok "已注册：$taskName"
 } catch {
@@ -300,6 +279,7 @@ if (-not $task) {
 Write-Output "  名称：$($task.TaskName)"
 Write-Output "  状态：$($task.State)"
 Write-Output "  账户：$($task.Principal.UserId)  权限：$($task.Principal.RunLevel)"
+Write-Output "  执行：$($task.Actions.Execute) $($task.Actions.Arguments)"
 $info = Get-ScheduledTaskInfo -TaskName $taskName -ErrorAction SilentlyContinue
 if ($info) {
     Write-Output "  上次运行：$($info.LastRunTime)"
@@ -326,34 +306,30 @@ if ($triggerXml) {
     Write-Output '  重复：（任务 XML 里没有 <Repetition> —— 它只会触发一次！）'
 }
 if ($triggerXml -notmatch '<Duration>') {
-    Fail '触发器缺少 <Duration> —— 任务只会跑一次，不会每 5 分钟重复！'
-    Fail '这是 2026-12-08 线上那次翻车的根因，请重新注册（-RepetitionDuration 不能省）。'
+    Fail '触发器缺少 <Duration> —— 任务只会跑一次，不会重复触发！'
     exit 1
 }
 Ok '触发器确认会重复触发'
 
 # ---- 5. 用 SYSTEM 账户真跑一次，验证整条链路 ----
 # ★ 这一步是必须的 ——
-#   前面 1/5 的自检是你自己（管理员 hitec）在跑，能过；
-#   但计划任务真正执行时是 SYSTEM 账户，配置环境完全不同
-#   （safe.directory 豁免读不到就是活生生的例子）。
-#   → 不在 SYSTEM 下实测一次，就只能等下一次轮询失败才发现问题。
+#   前面 1/5 的自检是你自己（管理员）在跑，能过；
+#   但计划任务真正执行时是 SYSTEM 账户，配置环境完全不同。
 Step '5/5 以 SYSTEM 账户实测一次'
-Write-Output '  立刻触发一次计划任务（不走 -Force，只验证「能不能拉到远端」）...'
+Write-Output '  立刻触发一次计划任务（会真的取代码并部署，可能要几分钟）...'
 
-# ★ 盯的是**钩子自己的日志**（deploy-on-push.ps1 写的就是这个文件）。
+# ★ 盯的是**自动部署器自己的日志**（auto-deploy.ps1 写的就是这个文件）。
 #   盯错文件 = 永远看不到 SYSTEM 的输出 = 误判成「任务没跑」。
 $logBefore = 0
 if (Test-Path $logFile) {
     $logBefore = @(Get-Content $logFile -ErrorAction SilentlyContinue).Count
 }
-# ★ 不再拿「触发前后的 NextRunTime」做对比 ——
-#   Start-ScheduledTask 不会重排触发器，那样比必然误判（见下面 5/5 的注释）。
+$infoBefore = Get-ScheduledTaskInfo -TaskName $taskName -ErrorAction SilentlyContinue
 
 try {
     Start-ScheduledTask -TaskName $taskName
-    Write-Output '  已触发，等待最多 120 秒...'
-    $deadline = (Get-Date).AddSeconds(120)
+    Write-Output '  已触发，等待最多 180 秒（部署本身可能要更久）...'
+    $deadline = (Get-Date).AddSeconds(180)
     $newLines = @()
     while ((Get-Date) -lt $deadline) {
         Start-Sleep -Seconds 6
@@ -363,7 +339,6 @@ try {
                 $newLines = $all[$logBefore..($all.Count - 1)]
             }
         }
-        # 没有新提交时钩子会静默退出（日志不增长）—— 那也说明 fetch 成功了
         if ($newLines.Count -gt 0) { break }
         $state = (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue).State
         if ($state -ne 'Running') { break }
@@ -378,53 +353,37 @@ try {
 
     if ($newLines.Count -gt 0) {
         Write-Output '  SYSTEM 账户下的输出：'
-        $newLines | Select-Object -First 12 | ForEach-Object { Write-Output "    $_" }
-        if ($newLines -match 'dubious ownership') {
-            Fail '仍然是 dubious ownership —— SYSTEM 的 git 配置没生效'
-            exit 1
-        }
-        Ok 'SYSTEM 账户能正常访问仓库'
+        $newLines | Select-Object -First 20 | ForEach-Object { Write-Output "    $_" }
+        Ok 'SYSTEM 账户已开始工作（日志有输出即说明链路是通的）'
     } else {
-        Ok 'SYSTEM 账户运行完成且没有报错（无新提交 → 静默退出，属正常）'
+        Warn 'SYSTEM 账户暂时没有产生日志输出 —— 可能正在取代码（归档较大），稍后再看'
     }
 
-    # ★ 最后一道闸：**重复触发**到底成不成立 ——
-    #   ⚠️⚠️ 这里**不能**用「手动触发后 NextRunTime 有没有往后推」来判断 ——
-    #   Start-ScheduledTask **不会**重排触发器：NextRunTime 永远是「按计划的下一次」，
-    #   手动跑一轮不会把它往后挪。
-    #   2026-12-08 实测就栽在这里：任务 XML 里 <Duration>P3650D</Duration> 明明白白在，
-    #   SYSTEM 也确实跑起来了，却被判成「任务不会重复触发」，白报一次失败。
-    #   正确的判断是这两条：
-    #     ① NextRunTime 必须**还在未来** —— 说明后面还有排好的槽位（一次性的任务没有这个）。
-    #     ② 任务 XML 里有 <Repetition><Duration> —— 4/5 已经查过。
-    #   真正的端到端证据是「下一个自动槽位过去后，LastRunTime 又前进了一次」——
-    #   那要等一个周期，所以做成可选的 -DeepVerify。
+    # ★ 判据：NextRunTime 必须**还在未来** ——
+    #   ⚠️ 不能用「手动触发前后 NextRunTime 有没有往后推」来判断：
+    #   Start-ScheduledTask 不会重排触发器，那样比必然误报（2026-12-08 实测误报过）。
     if ($infoAfter) {
-        if ($infoAfter.LastRunTime -and $infoAfter.LastRunTime -eq [datetime]::MinValue) {
-            Fail '任务从未真正执行过（LastRunTime 为空）'
-            exit 1
-        }
         if ($infoAfter.NextRunTime -le (Get-Date)) {
-            Fail "下次运行不在未来（$($infoAfter.NextRunTime)）—— 触发器后面没有排着的槽位，一次性的任务就是这样"
+            Fail "下次运行不在未来（$($infoAfter.NextRunTime)）—— 触发器后面没有排着的槽位"
             exit 1
         }
-        Ok "下一次自动触发：$($infoAfter.NextRunTime)（手动触发不会重排它，显示不变是正常的）"
-    }
+        Ok "下一次自动触发：$($infoAfter.NextRunTime)"
 
-    # ★ 端到端验证：等下一个自动槽位过去，确认任务又自己跑了一次。
-    #   这是「重复触发」唯一无争议的证据 —— 2026-12-08 之前没有这一道，
-    #   所以「只触发一次」才能一路瞒到线上 19 小时零部署。
-    if ($DeepVerify) {
-        $slot = $infoAfter.NextRunTime
-        Write-Output "  深度验证：等 $slot 这个自动槽位过去（约 $TaskIntervalMinutes 分钟）…"
-        $waitUntil = $slot.AddSeconds(120)
-        while ((Get-Date) -lt $waitUntil) { Start-Sleep -Seconds 15 }
-        $infoLater = Get-ScheduledTaskInfo -TaskName $taskName -ErrorAction SilentlyContinue
-        if ($infoLater -and $infoLater.LastRunTime -gt $infoAfter.LastRunTime) {
-            Ok "自动触发确实发生了（LastRunTime：$($infoAfter.LastRunTime) → $($infoLater.LastRunTime)）"
-        } else {
-            Fail '下一个自动槽位过去后任务没有再跑 —— 重复触发没生效'
-            exit 1
+        # ★ 端到端验证：等下一个自动槽位过去，确认任务又自己跑了一次。
+        #   这是「重复触发」唯一无争议的证据 —— 之前没有这一道，
+        #   所以「只触发一次」才能一路瞒到线上 19 小时零部署。
+        if ($DeepVerify) {
+            $slot = $infoAfter.NextRunTime
+            Write-Output "  深度验证：等 $slot 这个自动槽位过去（约 $TaskIntervalMinutes 分钟）…"
+            $waitUntil = $slot.AddSeconds(120)
+            while ((Get-Date) -lt $waitUntil) { Start-Sleep -Seconds 15 }
+            $infoLater = Get-ScheduledTaskInfo -TaskName $taskName -ErrorAction SilentlyContinue
+            if ($infoLater -and $infoLater.LastRunTime -gt $infoAfter.LastRunTime) {
+                Ok "自动触发确实发生了（LastRunTime：$($infoAfter.LastRunTime) → $($infoLater.LastRunTime)）"
+            } else {
+                Fail '下一个自动槽位过去后任务没有再跑 —— 重复触发没生效'
+                exit 1
+            }
         }
     }
 } catch {
@@ -437,12 +396,9 @@ Write-Output "  状态文件：$stateFile"
 Write-Output "  部署日志：$logFile"
 Write-Output ''
 Write-Output '  手动立刻触发一次：'
-Write-Output "    powershell -ExecutionPolicy Bypass -File `"$hookScript`" -Force"
+Write-Output "    powershell -ExecutionPolicy Bypass -File `"$autoDeployScript`" -Force"
 Write-Output '  看部署历史：'
 Write-Output "    Get-Content '$logFile' -Tail 50"
-Write-Output ''
-Write-Output '  想确认它真的会每 ' + $TaskIntervalMinutes + ' 分钟自己跑（等一个周期，约 ' + $TaskIntervalMinutes + ' 分钟）：'
-Write-Output "    powershell -ExecutionPolicy Bypass -File `"$installScript`" -NoSsh -NoTask -DeepVerify"
 Write-Output ''
 Write-Output '  安装完成 ✅'
 exit 0

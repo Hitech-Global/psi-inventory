@@ -26,7 +26,12 @@
 [CmdletBinding()]
 param(
     [string]$Branch = 'fix/shopee-brand-portal-modern-oauth-20261027',
-    [switch]$NoRestart
+    [switch]$NoRestart,
+    # ★ 代码已经由 auto-deploy.ps1 从 GitHub 归档同步过来了 → 不要再 git pull。
+    #   那条路（单分支克隆缺引用 / origin 不明 / dubious ownership / 被 prune）
+    #   是 2026-12-08 一整天故障的根源，而它的作用只是「取代码」——
+    #   既然取代码已经改走归档，这条路就整个去掉。
+    [switch]$SkipPull
 )
 
 $ErrorActionPreference = 'Stop'
@@ -255,39 +260,53 @@ function Invoke-GitWithRetry {
     return $output
 }
 
-# ★★ fetch 用**显式 refspec**，不用 `fetch origin --prune` ——
-#   生产机上那个仓库是**单分支克隆**（只跟踪 main），
-#   本地从来没有 origin/<要跟踪的分支> 这个远端跟踪引用；
-#   而且 `pull --ff-only` 在**浅克隆**上会直接失败。
-#   显式 refspec 会把那个引用建出来，之后 reset --hard 就有据可依。
-Invoke-GitWithRetry -Arguments @('fetch', 'origin', "+refs/heads/$Branch`:refs/remotes/origin/$Branch") | Out-Null
-if ($LASTEXITCODE -ne 0) { Fail 'git fetch 失败（网络不通，重试后仍失败）' }
-
-if ((git -c safe.directory=* status --porcelain | Where-Object { $_ -notmatch '^\?\?' }).Count -gt 0) {
-    Write-Host '⚠️  工作区有已跟踪文件的本地改动，为避免覆盖，中止：' -ForegroundColor Yellow
-    git -c safe.directory=* status --short | Select-Object -First 10 | Out-Host
-    Fail '请先确认这些改动是否还需要（stash / 提交 / 丢弃），再重新执行'
+if ($SkipPull) {
+    # ★ 代码已由 auto-deploy.ps1 从 GitHub 归档同步过来 → 跳过整个 git 环节。
+    #   （脏检查也一并跳过：归档同步本来就会让 git 认为「文件被改了」，
+    #     那不是本地改动，是刚同步的新版本。）
+    Write-Step '4/7 拉取代码（已由归档同步，跳过）'
+    $srcVersion = $null
+    $versionFile = Join-Path $repoRoot 'runtime\.deployed-source-version'
+    if (Test-Path $versionFile) {
+        $srcVersion = (Get-Content $versionFile -Raw -ErrorAction SilentlyContinue).Trim()
+    }
+    Write-Host "来源版本（归档同步）：$(if ($srcVersion) { $srcVersion } else { '未知' })"
 }
-if ((git -c safe.directory=* rev-parse --abbrev-ref HEAD) -ne $Branch) {
-    # ★ 用 `checkout -B <分支> origin/<分支>`，不用裸的 `checkout <分支>` ——
-    #   单分支克隆的机器上（本地 refspec 只跟踪 main），裸 checkout 会报
-    #   "pathspec did not match any file(s) known to git"（本地已复现）。
-    #   -B 强制从远端跟踪引用建/重置本地分支，不依赖 DWIM 猜测。
-    Invoke-GitWithRetry -Arguments @('checkout', '-B', $Branch, "origin/$Branch") | Out-Null
-    if ($LASTEXITCODE -ne 0) { Fail "切换到 $Branch 失败" }
-}
-# ★ 用 fetch + reset --hard，不用 pull ——
-#   pull 在浅克隆上会失败，而且它还要处理合并；
-#   这里要的就是「工作区精确对齐远端那个提交」，reset --hard 语义更准。
-Invoke-GitWithRetry -Arguments @('reset', '--hard', "origin/$Branch") | Out-Null
-if ($LASTEXITCODE -ne 0) { Fail '对齐远端提交失败（网络不通或工作区有改动）' }
+else {
+    # ★★ fetch 用**显式 refspec**，不用 `fetch origin --prune` ——
+    #   生产机上那个仓库是**单分支克隆**（只跟踪 main），
+    #   本地从来没有 origin/<要跟踪的分支> 这个远端跟踪引用；
+    #   而且 `pull --ff-only` 在**浅克隆**上会直接失败。
+    #   显式 refspec 会把那个引用建出来，之后 reset --hard 就有据可依。
+    Invoke-GitWithRetry -Arguments @('fetch', 'origin', "+refs/heads/$Branch`:refs/remotes/origin/$Branch") | Out-Null
+    if ($LASTEXITCODE -ne 0) { Fail 'git fetch 失败（网络不通，重试后仍失败）' }
 
-Write-Step '5/7 拉取后版本'
-$prevLog = $ErrorActionPreference
-    $ErrorActionPreference = 'Continue'
-    git -c safe.directory=* log --oneline -1
-    $ErrorActionPreference = $prevLog
-Write-Host "分支：$(git -c safe.directory=* rev-parse --abbrev-ref HEAD)"
+    if ((git -c safe.directory=* status --porcelain | Where-Object { $_ -notmatch '^\?\?' }).Count -gt 0) {
+        Write-Host '⚠️  工作区有已跟踪文件的本地改动，为避免覆盖，中止：' -ForegroundColor Yellow
+        git -c safe.directory=* status --short | Select-Object -First 10 | Out-Host
+        Fail '请先确认这些改动是否还需要（stash / 提交 / 丢弃），再重新执行'
+    }
+    if ((git -c safe.directory=* rev-parse --abbrev-ref HEAD) -ne $Branch) {
+        # ★ 用 `checkout -B <分支> origin/<分支>`，不用裸的 `checkout <分支>` ——
+        #   单分支克隆的机器上（本地 refspec 只跟踪 main），裸 checkout 会报
+        #   "pathspec did not match any file(s) known to git"（本地已复现）。
+        #   -B 强制从远端跟踪引用建/重置本地分支，不依赖 DWIM 猜测。
+        Invoke-GitWithRetry -Arguments @('checkout', '-B', $Branch, "origin/$Branch") | Out-Null
+        if ($LASTEXITCODE -ne 0) { Fail "切换到 $Branch 失败" }
+    }
+    # ★ 用 fetch + reset --hard，不用 pull ——
+    #   pull 在浅克隆上会失败，而且它还要处理合并；
+    #   这里要的就是「工作区精确对齐远端那个提交」，reset --hard 语义更准。
+    Invoke-GitWithRetry -Arguments @('reset', '--hard', "origin/$Branch") | Out-Null
+    if ($LASTEXITCODE -ne 0) { Fail '对齐远端提交失败（网络不通或工作区有改动）' }
+
+    Write-Step '5/7 拉取后版本'
+    $prevLog = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        git -c safe.directory=* log --oneline -1
+        $ErrorActionPreference = $prevLog
+    Write-Host "分支：$(git -c safe.directory=* rev-parse --abbrev-ref HEAD)"
+}
 
 if ($NoRestart) {
     Write-Step '已按要求跳过重建'

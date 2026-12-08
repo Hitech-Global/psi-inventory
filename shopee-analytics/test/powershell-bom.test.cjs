@@ -104,24 +104,31 @@ for (const name of [
   );
 }
 
-// ---- bootstrap 不带 BOM，但必须在运行前给 install 脚本补上 ----
+// ---- bootstrap 不带 BOM；它现在从**归档**取安装脚本，BOM 由归档自带 ----
+// ★ 2026-12-08 架构调整后，bootstrap 不再「下载脚本再补 BOM」：
+//   它下载的是 GitHub 的**归档 zip**，里面的 .ps1 就是仓库里那份
+//   （git 里的文件内容原样进归档，**BOM 也原样保留**）✅
+//   → 装出来的 install-self-deploy.ps1 自带 BOM，`powershell -File` 直接能跑。
+//   → 所以这里只需要断言：仓库里那些「走 -File 执行」的脚本都带 BOM
+//     （上面的通用扫描已经覆盖了），bootstrap 不带（走 irm | iex）。
 {
   const bytes = fs.readFileSync(path.join(ROOT, 'deploy/bootstrap-self-deploy.ps1'));
   assert.ok(
     !(bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf),
     'bootstrap 走 irm | iex —— 带 BOM 会被转成三个 ? 导致块注释不开',
   );
-  const text = fs.readFileSync(path.join(ROOT, 'deploy/bootstrap-self-deploy.ps1'), 'utf8');
-  assert.match(
-    text,
-    /ReadAllBytes\(\$installScript\)/,
-    'bootstrap 必须在运行前检查 install 脚本的 BOM',
-  );
-  assert.match(
-    text,
-    /WriteAllBytes\(\$installScript/,
-    'bootstrap 必须在运行前给 install 脚本补上 BOM',
-  );
+  // 归档会原样带走 BOM —— 确认仓库里那几个脚本确实是带 BOM 的
+  for (const name of [
+    'deploy/install-self-deploy.ps1',
+    'deploy/auto-deploy.ps1',
+    'deploy/deploy-analytics-windows.ps1',
+  ]) {
+    const b = fs.readFileSync(path.join(ROOT, name));
+    assert.ok(
+      b[0] === 0xef && b[1] === 0xbb && b[2] === 0xbf,
+      `${name} 必须带 UTF-8 BOM —— 它是通过 -File 执行的，而归档会原样带走 BOM`,
+    );
+  }
 }
 
 

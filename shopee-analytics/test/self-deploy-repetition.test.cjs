@@ -41,6 +41,13 @@ const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8').replace(/^�
 
 const install = read('deploy/install-self-deploy.ps1');
 const hook = read('deploy/deploy-on-push.ps1');
+//   剥掉块注释和行注释 —— 注释里会引用各种写法来解释坑，
+//   那些不是「代码在用」，不能算进禁止项。
+const stripComments = (text) => text
+  .replace(/^[\s\S]*?#>/, '')
+  .split('\n')
+  .filter((line) => line.trim() && !line.trim().startsWith('#'))
+  .join('\n');
 
 // ---- 1. 触发器必须带 RepetitionDuration ----
 assert.match(
@@ -56,7 +63,7 @@ assert.match(
   + '[TimeSpan]::MaxValue 会被任务 XML 拒绝（序列化成 P999999999DT23H59M59S，超出范围），实测过',
 );
 assert.doesNotMatch(
-  install,
+  stripComments(install),
   /\[TimeSpan\]::MaxValue/,
   '★ 不要再用 [TimeSpan]::MaxValue 当重复时长 —— 实测会被任务 XML 判为超范围而注册失败',
 );
@@ -230,11 +237,6 @@ assert.match(
 //   ls-remote 是直接问远端，本地克隆成什么样都不影响。
 const deployScript = read('deploy/deploy-analytics-windows.ps1');
 //   只看真正的代码行 —— 注释里会引用这个写法来解释坑，不能算。
-const stripComments = (text) => text
-  .replace(/^[\s\S]*?#>/, '')
-  .split('\n')
-  .filter((line) => line.trim() && !line.trim().startsWith('#'))
-  .join('\n');
 for (const [name, text] of [
   ['deploy-on-push.ps1', hook],
   ['deploy-analytics-windows.ps1', deployScript],
@@ -294,21 +296,25 @@ for (const [name, text] of [
   );
 }
 
-// ---- 12. 安装脚本必须**每次**都拉最新代码 ----
+// ---- 12. 安装脚本必须**每次**都取最新代码 ----
 //   之前只在「脚本不在本机」时才拉 → 重跑安装时用的是**旧版脚本**，
 //   于是「改了代码却没生效」，排查方向整个跑偏（2026-12-08 实测）。
-const fetchIdx = install.indexOf('git fetch origin +refs/heads/');
-const elseIdx = install.indexOf('else {');
-assert.ok(fetchIdx > 0, '安装脚本必须拉取远端代码');
-assert.ok(
-  elseIdx > 0 && fetchIdx > elseIdx,
-  '安装脚本的拉取必须排在 else 分支之后 —— '
-  + '它不能被包在「脚本缺失」那个 if 里，否则重装时永远用旧脚本',
+//   ★ 新架构（2026-12-08）：首选从**归档**取（SourceRoot），
+//     没有归档时才退化到 git —— 两条路都必须是「每次都取」。
+assert.match(
+  install,
+  /if \(\$SourceRoot\)/,
+  '安装脚本要优先走归档（SourceRoot）取脚本',
 );
 assert.match(
   install,
-  /else\s*\{\s*Write-Output\s+'  拉取远端最新版本/,
-  '脚本已存在时也要拉最新版本（否则装的是旧脚本）',
+  /Copy-Item -Path \(Join-Path \$srcDeployDir '\*\.ps1'\)[\s\S]{0,120}?\$deployDir -Force/,
+  '从归档取脚本时必须覆盖生产目录里的旧脚本',
+);
+assert.match(
+  install,
+  /else\s*\{[\s\S]{0,400}?git fetch origin \+refs\/heads\/\$Branch/,
+  '没有归档时退化到 git 拉取 —— 但也要每次都拉，不能只在脚本缺失时拉',
 );
 
 // ---- 13. 切分支必须用 checkout -B <分支> origin/<分支> ----
@@ -382,6 +388,89 @@ assert.match(
   hook,
   /\$originText\s*=\s*if\s*\(\$originUrl\)/,
   '取 origin 地址必须先判空再 Trim',
+);
+
+// ---- 17. ★★★ 架构：取代码不再走 git ★★★
+//   2026-12-08 一整天的故障全部出在「生产机那个 git 仓库」这一层：
+//     单分支克隆缺远端跟踪引用 / origin 不明 / dubious ownership /
+//     引用被 prune / cmd 引号里的 $null 被展开。
+//   而「修它」本身就需要「先取到新代码」—— 出问题的正是取代码那条路，死锁。
+//   → 改用 GitHub 的归档 zip：匿名、免凭据、不依赖任何本地仓库状态。
+//   → 机器上的 git 从此只负责「构建」。
+const autoDeploy = read('deploy/auto-deploy.ps1');
+assert.match(
+  autoDeploy,
+  /archive\/refs\/heads\/\$[Bb]ranch\.zip/,
+  '自动部署器必须从 GitHub 归档（zip）取代码 —— 不再走 git',
+);
+assert.match(
+  autoDeploy,
+  /api\.github\.com\/repos\/\$repo\/commits\/\$[Bb]ranch/,
+  '自动部署器要用 GitHub API 取分支当前提交号（拿它当「有没有新版本」的判据）',
+);
+assert.doesNotMatch(
+  stripComments(autoDeploy),
+  /git\s+(fetch|pull|clone|reset)/,
+  '★ 自动部署器里不许再出现 git 取代码 —— 那条路就是今天所有故障的来源',
+);
+assert.match(
+  autoDeploy,
+  /'--XD'|'runtime'/,
+  '同步源码时必须排除 runtime/ 配置卷（.env、备份、日志都在里面）',
+);
+assert.match(
+  autoDeploy,
+  /robocopy/,
+  '同步源码用 robocopy（不受 git 的「工作区脏」检查限制）',
+);
+
+// ---- 18. 计划任务执行的是自动部署器 ----
+//   ★ 内容每次被归档刷新 → 部署逻辑永远是最新的，
+//     修一次就长期生效，不需要任何人再回来跑安装脚本。
+assert.match(
+  install,
+  /\$autoDeployScript\s*=\s*Join-Path\s+\$deployDir\s+'auto-deploy\.ps1'/,
+  '安装器必须指向 auto-deploy.ps1',
+);
+assert.match(
+  install,
+  /-File\s+`"\$autoDeployScript`"/,
+  '计划任务的执行动作必须调 auto-deploy.ps1',
+);
+assert.match(
+  install,
+  /Copy-Item[\s\S]{0,200}?auto-deploy|\*\.ps1'[\s\S]{0,120}?Destination\s+\$deployDir/,
+  '安装器必须把归档里的最新脚本（含 auto-deploy.ps1）复制到生产目录',
+);
+assert.match(
+  install,
+  /\[string\]\$SourceRoot/,
+  '安装器要接受归档根目录（SourceRoot），这样取脚本也不必经过 git',
+);
+
+// ---- 19. bootstrap 也走归档 ----
+assert.match(
+  bootstrap,
+  /archive\/refs\/heads\/\$[Bb]ranch\.zip/,
+  'bootstrap 必须从归档取脚本',
+);
+assert.doesNotMatch(
+  stripComments(bootstrap),
+  /git fetch|git reset|git checkout/,
+  '★ bootstrap 里不许再用 git 取代码 —— 它是「装自部署」这一步的入口，'
+  + '一旦 git 出问题，就连修复工具本身都送不到机器上',
+);
+
+// ---- 20. 部署脚本支持 -SkipPull（代码已由归档同步） ----
+assert.match(
+  deployScript,
+  /\[switch\]\$SkipPull/,
+  '部署脚本要支持 -SkipPull —— 源码已由归档同步过来，不必再 git pull',
+);
+assert.match(
+  autoDeploy,
+  /-SkipPull/,
+  '自动部署器调用部署脚本时必须带 -SkipPull',
 );
 
 // ---- 16. 钩子只有在部署成功后才能记状态 ----
