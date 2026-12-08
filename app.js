@@ -7215,6 +7215,7 @@ async function renderReplenishment(){
   if(typeof window.__restoreRpFilterState==='function'){
     window.__restoreRpFilterState();
   }
+  await loadRpSalesFilterOptions(true);
   loadRpSummary();
   // RP-SNAPSHOT：页面框架已上屏，立即启动 snapshot bootstrap（并行 4 请求 + loading UI）；
   // ready 后高频筛选全部本地化。同会话再次进入且 snapshot 仍 ready → 直接复用（不发请求、无 loading）。
@@ -7313,7 +7314,7 @@ async function loadRpSalesFilterOptions(preserveSelection){
 }
 async function onRpPlatformChange(){
   if(!(await rpEnsurePendingSavesBeforeViewChange()))return false;
-  await loadRpSalesFilterOptions(false);
+  await loadRpSalesFilterOptions(true);
   return onRpFilterChange();
 }
 async function rpRefreshMonthlySalesForFilters(){
@@ -7377,6 +7378,7 @@ async function onRpCountryChange(skipDataReload){
   }catch(e){console.warn('onRpCountryChange failed',e)}
   await loadRpSalesFilterOptions(true);
   if(!skipDataReload){
+    await rpRefreshMonthlySalesForFilters();
     saveRpPreferences();
     loadRpSummary();
     rpShowCachedViewOrLoad();
@@ -8109,7 +8111,7 @@ async function rpBootstrapSnapshot(){
   function _tap(p,key){ if(!RP_PERF) return p; var t0=performance.now(); return p.then(function(r){ _ms[key]=Math.round((performance.now()-t0)*100)/100; return r; },function(e){ _ms[key]='ERR'; throw e; }); }
   var _mr=rpMonthColRange();
   var pRows=_tap(api('/api/replenishment-suggestions'),'get_suggestions_ms');
-  var pMonthly=_tap(api('/api/replenishment-suggestions/monthly-sales?start='+_mr.start+'&end='+_mr.end),'get_monthly_ms').catch(function(){ return null; });
+  var pMonthly=_tap(api(rpMonthlySalesUrl()),'get_monthly_ms').catch(function(){ return null; });
   var pMaster=_tap(api('/api/warehouses/by-country'),'get_warehouse_ms').catch(function(){ return null; });
   var pCountries=_tap(api('/api/warehouses/countries'),'get_countries_ms').catch(function(){ return null; });
   var pAll=Promise.all([pRows,pMonthly,pMaster,pCountries]).then(function(res){
