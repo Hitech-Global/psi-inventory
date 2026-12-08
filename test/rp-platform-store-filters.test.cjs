@@ -176,7 +176,7 @@ test('filtered rolling averages update sales analysis while inventory allocation
 
 test('filtered monthly sales helpers treat a missing month as zero, and failed API data as fallback', () => {
   const start = app.indexOf('function rpFilteredMonthlySalesQty(');
-  const end = app.indexOf('\nfunction rpSalesStatsRange(', start);
+  const end = app.indexOf('\nasync function rpApplySalesPeriodRange(range)', start);
   assert.ok(start >= 0 && end > start, 'filtered sales helpers exist');
   const context = {};
   vm.runInNewContext(
