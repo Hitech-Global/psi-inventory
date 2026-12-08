@@ -81,6 +81,8 @@ on:
       - 'test/ci-unified-data-binding-hotfix.test.cjs'
       - 'assets/bigseller-inventory-import.js'
       - 'assets/inv-import-rules.js'
+      - 'assets/multi-file-import-rules.js'
+      - 'test/multi-file-import-ui.test.cjs'
       - 'test/bigseller-inventory-import.test.cjs'
       - 'test/inv-import-ui-rules.test.cjs'
       - 'test/inventory-import-cache-version.test.cjs'
@@ -184,6 +186,8 @@ jobs:
       - name: Check frontend and backend syntax
         run: |
           node --check app.js
+          node --check assets/multi-file-import-rules.js
+          node --check test/multi-file-import-ui.test.cjs
           node --check test/modal-page-navigation.test.cjs
           node --check ci-list-inline-logistics.js
           node --check assets/ci-wac-integration.js
@@ -392,6 +396,8 @@ jobs:
         run: node --test test/bigseller-inventory-import.test.cjs test/inventory-import-precheck.test.cjs test/inv-import-ui-rules.test.cjs test/inventory-import-cache-version.test.cjs
       - name: Test BigSeller sales import marker / status rules
         run: node --test test/bigseller-sales-import.test.cjs test/sales-brand-import-preview-ui.test.cjs test/sales-import-pg-candidate-query.test.cjs test/sales-brand-integration.test.cjs test/sales-brand-master-validation.test.cjs
+      - name: Test multi-file sales and inventory imports
+        run: node --test test/multi-file-import-ui.test.cjs
       - name: Test Zhisu sales import payment / status / country / warehouse rules
         run: node --test test/zhisu-sales-import.test.cjs
       - name: Test supplier PI and PL EAN matching and original PL workbook import
