@@ -19,6 +19,7 @@ const routeCtx={
   salesOrderDateExpr:()=> 'order_date',
   buildReplenishmentDataScopeFilter:()=>({sql:'',params:[]}),
   buildSalesDataScopeFilter:()=>({sql:'',params:[]}),
+  buildSalesPlatformStoreFilter:()=>({sql:'',params:[]}),
   query:(sql,params)=>{
     if(sql.includes('FROM replenishment_suggestions'))return {rows:[{sku_code:sku},{sku_code:'EMPTY'}]};
     assert(sql.includes('FROM sales_records'));
