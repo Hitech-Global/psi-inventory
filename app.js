@@ -7778,8 +7778,11 @@ async function rpRefreshMonthlySalesForFilters(tab){
   var targetTab=String(tab||rpTab||'total').toLowerCase();
   var filterKey=rpMonthlySalesFilterKey(targetTab);
   if(snapshot.monthlySalesFilterKey===filterKey)return true;
+  var requestId=(Number(snapshot.monthlySalesRequestId)||0)+1;
+  snapshot.monthlySalesRequestId=requestId;
   try{
     var result=await rpFetchCached(rpMonthlySalesUrl(targetTab));
+    if(snapshot.monthlySalesRequestId!==requestId||rpMonthlySalesFilterKey(targetTab)!==filterKey)return false;
     if(result&&result.success){
       snapshot.monthlySales=result.data||{};
       snapshot.monthlySalesFilterKey=filterKey;
@@ -8009,6 +8012,9 @@ function rpQuery(){
   const p=document.getElementById('rp-platform')?.value||'';
   const ps=document.getElementById('rp-platform-store')?.value||'';
   return 'country='+encodeURIComponent(c)+'&warehouse='+encodeURIComponent(w)+'&brand='+encodeURIComponent(b)+'&keyword='+encodeURIComponent(k)+'&sales_status='+encodeURIComponent(s)+'&lifecycle_status='+encodeURIComponent(l)+'&platform='+encodeURIComponent(p)+'&platform_store='+encodeURIComponent(ps);
+}
+function rpHasPlatformStoreFilter(){
+  return !!((document.getElementById('rp-platform')?.value||'')||(document.getElementById('rp-platform-store')?.value||''));
 }
 function rpFilterBody(){
   return {
@@ -8405,6 +8411,7 @@ window._rpSnapshot={
   rows:[],                  // 无筛选 GET /api/replenishment-suggestions（服务端已排序：stopped/discontinued 沉底 → sku_code）
   monthlySales:{},          // 当前 tab + 平台/店铺筛选下的月销量映射
   monthlySalesFilterKey:null,
+  monthlySalesRequestId:0,
   salesOnlyRows:[],         // 有销售但没有对应国家库存预测行的展示数据（不参与采购计算）
   warehouseMaster:null,     // /api/warehouses/by-country（无参=全部 active 非寄售仓，服务端已按 sort_order,name 排序）
   countries:null,           // /api/warehouses/countries（保持服务端 ORDER BY country_name 语义）
@@ -8599,7 +8606,9 @@ function rpRetrySnapshot(){
 }
 function rpInvalidateSnapshot(){
   var s=window._rpSnapshot; if(!s) return;
-  s.status='idle'; s.rows=[]; s.monthlySales={}; s.monthlySalesFilterKey=null; s.salesOnlyRows=[]; s.warehouseMaster=null; s.countries=null;
+  s.status='idle'; s.rows=[]; s.monthlySales={}; s.monthlySalesFilterKey=null;
+  s.monthlySalesRequestId=(Number(s.monthlySalesRequestId)||0)+1;
+  s.salesOnlyRows=[]; s.warehouseMaster=null; s.countries=null;
   s.loadedAt=null; s.error=null; s._promise=null;
 }
 // bootstrap：并行拉取 4 个现有接口（不新增后端）
@@ -8617,6 +8626,7 @@ async function rpBootstrapSnapshot(){
   var _ms={};
   function _tap(p,key){ if(!RP_PERF) return p; var t0=performance.now(); return p.then(function(r){ _ms[key]=Math.round((performance.now()-t0)*100)/100; return r; },function(e){ _ms[key]='ERR'; throw e; }); }
   var _mr=rpMonthColRange();
+  var monthlyFilterKeyAtStart=rpMonthlySalesFilterKey('total');
   var pRows=_tap(api('/api/replenishment-suggestions'),'get_suggestions_ms');
   var pMonthly=_tap(api(rpMonthlySalesUrl('total')),'get_monthly_ms').catch(function(){ return null; });
   var pMaster=_tap(api('/api/warehouses/by-country'),'get_warehouse_ms').catch(function(){ return null; });
@@ -8630,7 +8640,7 @@ async function rpBootstrapSnapshot(){
     var salesOnlyRows=monthlyPayload&&Array.isArray(monthlyPayload.salesOnlyRows)?monthlyPayload.salesOnlyRows:[];
     var master=Array.isArray(res[2])?res[2]:null;
     var countries=Array.isArray(res[3])?res[3]:rpDeriveCountriesFallback(master||[],salesOnlyRows);
-    s.rows=rows; s.monthlySales=monthly; s.monthlySalesFilterKey=monthlyPayload?rpMonthlySalesFilterKey('total'):null;
+    s.rows=rows; s.monthlySales=monthly; s.monthlySalesFilterKey=monthlyPayload?monthlyFilterKeyAtStart:null;
     s.salesOnlyRows=salesOnlyRows; s.warehouseMaster=master; s.countries=countries;
     s.status='ready'; s.loadedAt=Date.now(); s._promise=null;
     if(RP_PERF&&window._rpPerfP) rpPerfSet(window._rpPerfP,'snapshot','MISS');
@@ -9383,16 +9393,13 @@ async function loadRp(){
     if(!_snapOk) return;   // error 态：错误卡片已展示，等待用户「重新加载」
     if(!modelOnly) await rpRefreshMonthlySalesForFilters('total');
     var data=rpLocalSnapshotRows();
-    var periodSales=null, filteredOnlineStats=null, filteredOfflineStats=null;
+    var periodSales=null, filteredOnlineStats=null;
     if(!modelOnly){
-      var statsResults=await Promise.all([
-        rpFetchSalesPeriodData('total'),
-        rpFetchSalesStatsData('online'),
-        rpFetchSalesStatsData('offline')
-      ]);
+      var statsPromises=[rpFetchSalesPeriodData('total')];
+      if(rpHasPlatformStoreFilter())statsPromises.push(rpFetchSalesStatsData('online'));
+      var statsResults=await Promise.all(statsPromises);
       periodSales=statsResults[0];
-      filteredOnlineStats=statsResults[1];
-      filteredOfflineStats=statsResults[2];
+      filteredOnlineStats=statsResults[1]||null;
     }
     var periodMetrics=modelOnly?{available:false,byKey:{},summary:{current:0,previous:0,delta:0}}:rpBuildSalesPeriodMetrics(data,periodSales);
     var monthlySales=(window._rpSnapshot&&window._rpSnapshot.monthlySales)||{};
@@ -9406,7 +9413,7 @@ async function loadRp(){
       c.oa=r.online_avg_sales_4m||0;
       c.ofa=r.offline_avg_sales_4m||0;
       c.oaPeriod=rpFilteredMonthlyAverage(filteredOnlineStats,salesMapKey,rpSalesStatsDays,r.online_avg_sales_period||0);
-      c.ofaPeriod=rpFilteredMonthlyAverage(filteredOfflineStats,salesMapKey,rpSalesStatsDays,r.offline_avg_sales_period||0);
+      c.ofaPeriod=r.offline_avg_sales_period||0;
       c.ta=r.avg_sales_4m||0;
       c.taPeriod=c.oaPeriod+c.ofaPeriod;
       c.opct=c.taPeriod>0?Math.round(c.oaPeriod/c.taPeriod*100):0;
@@ -10336,12 +10343,11 @@ async function loadRpChannelMonthly(channel){
     var data=rpLocalSnapshotRows();
     var periodSales=null, filteredStats=null;
     if(!modelOnly){
-      var salesResults=await Promise.all([
-        rpFetchSalesPeriodData(channel),
-        rpFetchSalesStatsData(channel)
-      ]);
+      var salesPromises=[rpFetchSalesPeriodData(channel)];
+      if(isOnline&&rpHasPlatformStoreFilter())salesPromises.push(rpFetchSalesStatsData(channel));
+      var salesResults=await Promise.all(salesPromises);
       periodSales=salesResults[0];
-      filteredStats=salesResults[1];
+      filteredStats=salesResults[1]||null;
     }
     var periodMetrics=modelOnly?{available:false,byKey:{},summary:{current:0,previous:0,delta:0}}:rpBuildSalesPeriodMetrics(data,periodSales);
     // 预处理
