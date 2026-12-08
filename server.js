@@ -8075,8 +8075,39 @@ app.get('/api/replenishment-suggestions/summary', requireApiPermission('replenis
 }));
 
 // 按天销量明细
+function buildSalesPlatformStoreFilter(req, alias) {
+  const prefix = alias ? alias + '.' : '';
+  const platform = String(req.query.platform || '').trim();
+  const store = String(req.query.platform_store || '').trim();
+  let sql = '';
+  const params = [];
+  if (platform) { sql += ' AND COALESCE(' + prefix + 'platform, \'\') = ?'; params.push(platform); }
+  if (store) { sql += ' AND COALESCE(' + prefix + 'platform_store, \'\') = ?'; params.push(store); }
+  return { sql, params };
+}
+
+// 订单预测页平台/店铺筛选选项（按国家、平台级联；受当前用户数据权限约束）。
+app.get('/api/replenishment-suggestions/sales-filter-options', requireApiPermission('replenishment_view'), asyncHandler((req, res) => {
+  const country = String(req.query.country || '').trim();
+  const platform = String(req.query.platform || '').trim();
+  const scope = buildSalesDataScopeFilter(req, '');
+  let where = " WHERE platform IS NOT NULL AND platform != ''";
+  const params = [];
+  if (country) { where += ' AND country = ?'; params.push(country); }
+  where += scope.sql;
+  const platforms = query('SELECT DISTINCT platform FROM sales_records' + where + ' ORDER BY platform', params.concat(scope.params)).rows.map(r => r.platform);
+  let storeWhere = " WHERE platform_store IS NOT NULL AND platform_store != ''";
+  const storeParams = [];
+  if (country) { storeWhere += ' AND country = ?'; storeParams.push(country); }
+  if (platform) { storeWhere += ' AND platform = ?'; storeParams.push(platform); }
+  storeWhere += scope.sql;
+  const stores = query('SELECT DISTINCT platform_store FROM sales_records' + storeWhere + ' ORDER BY platform_store', storeParams.concat(scope.params)).rows.map(r => r.platform_store);
+  res.json({ platforms, stores });
+}));
+
 app.get('/api/replenishment-suggestions/daily-sales', requireApiPermission('replenishment_view'), asyncHandler((req, res) => {
   const { country, warehouse, brand, keyword, sales_status, lifecycle_status, start, end } = req.query;
+  const platformStoreFilter = buildSalesPlatformStoreFilter(req, '');
   // 日期范围：优先使用「历史销售查看范围」(start/end 为 YYYY-MM-DD)，否则默认最近30天
   let dates = [];
   if (start && end) {
@@ -8139,11 +8170,12 @@ app.get('/api/replenishment-suggestions/daily-sales', requireApiPermission('repl
   let countryFilter = '';
   const salesParams = [...skuCodes, startDate, endDate];
   if (country) { countryFilter = ' AND country = ?'; salesParams.push(country); }
+  salesParams.push(...platformStoreFilter.params);
   // DATA-SCOPE: 销售记录数据权限过滤
   const salesScopeFilter1 = buildSalesDataScopeFilter(req, '');
   salesParams.push(...salesScopeFilter1.params);
   const salesRows = query(
-    `SELECT sku_code, ${salesDate} as normalized_order_date, SUM(quantity) as qty FROM sales_records WHERE sku_code IN (${placeholders}) AND ${salesDate} >= ? AND ${salesDate} <= ? AND is_valid_order = 1${channelFilter}${countryFilter}${salesScopeFilter1.sql} GROUP BY sku_code, normalized_order_date`,
+    `SELECT sku_code, ${salesDate} as normalized_order_date, SUM(quantity) as qty FROM sales_records WHERE sku_code IN (${placeholders}) AND ${salesDate} >= ? AND ${salesDate} <= ? AND is_valid_order = 1${channelFilter}${countryFilter}${platformStoreFilter.sql}${salesScopeFilter1.sql} GROUP BY sku_code, normalized_order_date`,
     salesParams
   ).rows;
 
