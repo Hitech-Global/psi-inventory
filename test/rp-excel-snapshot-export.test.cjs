@@ -9,6 +9,8 @@ const exportFn=segment('async function rpDoExportExcel(){','// 构建单个 Tab 
 const sheetFn=segment('async function rpSheetModel(tab){','// 展示层转换：把页面现有列渲染器');
 const totalFn=segment('async function loadRp(){','    // 列渲染器');
 const channelFn=segment('async function loadRpChannelMonthly(channel){','    // 列渲染器 — key 必须');
+const monthlyFilterHelpers=segment('function rpMonthlySalesFilterKey(tab){','// 国家变化时联动');
+const monthlyValueHelpers=segment('function rpFilteredMonthlySalesQty(','async function rpApplySalesPeriodRange(range)');
 const data=[{id:'s1',sku_code:'SKU-ONE',model:'MODEL-A'}];
 function harness({rows=data,ready=true,selected=['total','online','offline']}={}){
  const events=[],toast=[],alerts=[],written=[],book=[];
@@ -119,7 +121,7 @@ test('actual total/monthly and channel/monthly builders generate projections wit
  const ctx={window:{_rpSnapshot:snapshot,_rpRowData:{},_rpChannelData:{}},
    document:new Proxy({},{get(_obj,k){throw Error('Forbidden DOM access: '+String(k));}}),
    rpMode:'monthly',rpTab:'total',RP_PERF:false,rpSalesStatsDays:90,
-   rpCurrentViewKey:()=> 'total.monthly',
+   rpQuery:()=>'',rpCurrentViewKey:()=> 'total.monthly',
    rpEnsureSnapshotReady:async()=>true,rpLocalSnapshotRows:()=>snapshot.rows,
    getSalesStatsDays:async()=>90,
    rpGetEffectiveSuggestedQty:(tab,row)=>tab==='online'?row.online_suggested_qty:row.offline_suggested_qty,
@@ -128,6 +130,7 @@ test('actual total/monthly and channel/monthly builders generate projections wit
    t:(_k,v)=>v,showFlash:(error)=>{throw Error('Model builder failed: '+error);},
    rpGetEffectiveSuggestedQtyForTests:()=>0};
  const real=vm.runInNewContext(
+   monthlyFilterHelpers+monthlyValueHelpers+
    derivedPrefix('async function loadRp(){','    // 列渲染器\n    var Cols={')+
    derivedPrefix('async function loadRpChannelMonthly(channel){','    // 列渲染器 — key 必须'),
    ctx);

@@ -142,3 +142,58 @@ test('platform/store filters do not enter the core inventory and purchase foreca
   const forecast = routeBody('/api/replenishment-suggestions');
   assert.doesNotMatch(forecast, /buildSalesPlatformStoreFilter|platform_store/);
 });
+
+
+test('monthly-sales query separates online, offline and total while applying platform/store only to online rows', () => {
+  const body = routeBody('/api/replenishment-suggestions/monthly-sales');
+  assert.match(body, /const tab = \['online', 'offline'\]/);
+  assert.match(body, /if \(tab === 'online'\)/);
+  assert.match(body, /if \(tab === 'offline'\)/);
+  assert.match(body, /salesSkuSql \+= channelFilter \+ platformStoreFilter\.sql/);
+  assert.match(body, /is_valid_order = 1\$\{channelFilter\}\$\{platformStoreFilter\.sql\}/);
+  assert.match(body, /salesOnlySql \+= channelFilter \+ platformStoreFilter\.sql/);
+});
+
+test('monthly forecast binds channel month columns to filtered monthly-sales response and keeps offline independent', () => {
+  assert.match(app, /function rpMonthlySalesUrl\(tab\)/);
+  assert.match(app, /'&tab='\+encodeURIComponent\(targetTab\)/);
+  assert.match(app, /function rpHasPlatformStoreFilter\(\)/);
+  assert.match(app, /snapshot\.monthlySalesRequestId!==requestId/);
+  assert.match(app, /async function rpRefreshMonthlySalesForFilters\(tab\)/);
+  assert.match(app, /rpRefreshMonthlySalesForFilters\(channel\)/);
+  assert.match(app, /rpFilteredMonthlySalesQty\(monthlySales,salesMapKey,monthKeys\[3\]/);
+  assert.match(app, /rpFilteredMonthlySalesQty\(monthlySales,salesMapKey,monthKeys\[0\]/);
+  assert.match(app, /monthlySalesFilterKey===rpMonthlySalesFilterKey\(channel\)/);
+});
+
+test('filtered rolling averages update sales analysis while inventory allocation and purchase suggestions retain baseline values', () => {
+  assert.match(app, /rpFetchSalesStatsData\('online'\)/);
+  assert.match(app, /if\(isOnline&&rpHasPlatformStoreFilter\(\)\)/);
+  assert.match(app, /c\.ofaPeriod=r\.offline_avg_sales_period\|\|0/);
+  assert.match(app, /var rawAvgSalesPeriod=isOnline\?/);
+  assert.match(app, /var pctPeriod=totalAvgPeriod>0\?\(rawAvgSalesPeriod\/totalAvgPeriod\*100\):0/);
+  assert.match(app, /c\.avgSalesPeriodAllocation=rawAvgSalesPeriod/);
+  assert.match(app, /avgSalesPeriodAllocation\/t\.totalAvgPeriod/);
+  assert.match(app, /c\.suggestedQty = isOnline \? \(r\.online_suggested_qty\|\|0\) : \(r\.offline_suggested_qty\|\|0\)/);
+});
+
+test('filtered monthly sales helpers treat a missing month as zero, and failed API data as fallback', () => {
+  const start = app.indexOf('function rpFilteredMonthlySalesQty(');
+  const end = app.indexOf('\nasync function rpApplySalesPeriodRange(range)', start);
+  assert.ok(start >= 0 && end > start, 'filtered sales helpers exist');
+  const context = {};
+  vm.runInNewContext(
+    app.slice(start, end) +
+    '\nthis.rpFilteredMonthlySalesQty=rpFilteredMonthlySalesQty;' +
+    '\nthis.rpFilteredMonthlyAverage=rpFilteredMonthlyAverage;',
+    context
+  );
+  const monthly = {'SKU-1|印度尼西亚': {'2026-12': 12}};
+  assert.equal(context.rpFilteredMonthlySalesQty(monthly, 'SKU-1|印度尼西亚', '2026-12', 99, true), 12);
+  assert.equal(context.rpFilteredMonthlySalesQty(monthly, 'SKU-1|印度尼西亚', '2026-11', 99, true), 0);
+  assert.equal(context.rpFilteredMonthlySalesQty(monthly, 'SKU-1|印度尼西亚', '2026-11', 99, false), 99);
+  const stats = {'SKU-1|印度尼西亚': {current_qty: 900}};
+  assert.equal(context.rpFilteredMonthlyAverage(stats, 'SKU-1|印度尼西亚', 90, 50), 300);
+  assert.equal(context.rpFilteredMonthlyAverage({}, 'SKU-1|印度尼西亚', 90, 50), 0);
+  assert.equal(context.rpFilteredMonthlyAverage(null, 'SKU-1|印度尼西亚', 90, 50), 50);
+});
