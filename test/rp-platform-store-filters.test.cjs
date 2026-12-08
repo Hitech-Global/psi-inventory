@@ -201,6 +201,8 @@ test('filtered monthly sales helpers treat a missing month as zero, and failed A
 
 test('forecast filter changes show localized loading, completion and failure feedback without replacing the table', () => {
   assert.match(app, /id="rp-filter-status" class="rp-filter-status"/);
+  assert.match(app, /html\.renderReplenishment may resolve to a translated template/);
+  assert.match(app, /rpStatusTable\.insertAdjacentHTML\('beforebegin'/);
   assert.match(app, /role="status" aria-live="polite"/);
   assert.match(app, /正在根据筛选条件更新数据/);
   assert.match(app, /筛选已更新/);
