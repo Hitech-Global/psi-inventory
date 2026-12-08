@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),Database=require('better-sqlite3');
 const {createSqliteSalesImportAdapter,executeSalesImport,previewSalesImport}=require('../sales-import-service');
-const base={source_system:'Bigseller',order_date:'2026-10-15',country:'印度尼西亚',shop_platform:'线上渠道',quantity:1,brand:'Boya',sku_code:'SKU-B'};
+const base={source_system:'Bigseller',order_date:'2026-10-15',country:'印度尼西亚',shop_platform:'线上渠道',platform:'Shopee',platform_store:'Redragon Official Store',quantity:1,brand:'Boya',sku_code:'SKU-B'};
 function row(i,o={}){return {...base,order_no:'BS-'+i,...o};}
 function dbFactory(){
  const raw=new Database(':memory:');
@@ -10,7 +10,7 @@ function dbFactory(){
  "INSERT INTO skus VALUES ('SKU-B','BOYA'),('SKU-R','Redragon'),('SKU-EMPTY','');",
  'CREATE TABLE sales_records (',
  " id TEXT PRIMARY KEY,source_system TEXT,order_no TEXT,order_detail_id TEXT DEFAULT '',",
- " order_date TEXT,shop_platform TEXT DEFAULT '',brand TEXT DEFAULT '',sku_code TEXT,",
+ " order_date TEXT,shop_platform TEXT DEFAULT '',platform TEXT DEFAULT '',platform_store TEXT DEFAULT '',brand TEXT DEFAULT '',",
  ' quantity INTEGER,is_valid_order INTEGER,original_order_status TEXT,remark TEXT,',
  ' import_batch_id TEXT,country TEXT,updated_at TEXT DEFAULT CURRENT_TIMESTAMP,created_at TEXT DEFAULT CURRENT_TIMESTAMP',
  ');'
@@ -28,9 +28,9 @@ test('real SQLite: preview and committed import both use canonical BOYA without 
   assert.equal(prev.warnings.length,2);
   const result=await executeSalesImport(adapter,inputs,{importBatchId:'IMPORT-TEST',idFactory:r=>'sale-'+r.input_order});
   assert.equal(result.result.inserted,3);
-  const entries=raw.prepare('SELECT brand,order_no,quantity,country FROM sales_records ORDER BY order_no').all();
+  const entries=raw.prepare('SELECT brand,order_no,quantity,country,platform,platform_store FROM sales_records ORDER BY order_no').all();
   assert.deepEqual(entries.map(r=>r.brand),['BOYA','BOYA','BOYA']);
-  assert(entries.every(r=>r.country==='印度尼西亚'&&r.quantity===1));
+  assert(entries.every(r=>r.country==='印度尼西亚'&&r.quantity===1&&r.platform==='Shopee'&&r.platform_store==='Redragon Official Store'));
  }finally{raw.close();}
 });
 test('real SQLite: wrong warehouse-brand row is skipped while valid row commits',async()=>{
