@@ -77,6 +77,25 @@ try {
     }
     Ok 'fetch 完成'
 
+    # ★ 工作区有已跟踪文件的本地改动时**不要**直接 reset --hard ——
+    #   那是把别人在生产机上改的东西无声抹掉。
+    #   生产目录里确实可能有运行期生成的东西，
+    #   而 deploy/ 与 runtime/ 是最容易被顺手改到的地方。
+    #   → 先看一眼是什么改动，再决定。
+    $dirty = cmd /c "git status --porcelain" 2>&1 | Where-Object { $_ -notmatch '^\?\?' }
+    if ($dirty) {
+        Warn '工作区有已跟踪文件的本地改动：'
+        $dirty | Select-Object -First 10 | ForEach-Object { Write-Output "      $_" }
+        Warn '这些改动会被 reset --hard 覆盖。如果它们是运行期生成物（可以重新生成），继续。'
+        $answer = Read-Host '  真的要覆盖吗？输入 yes 继续，其它任意键取消'
+        if ($answer -ne 'yes') {
+            Fail '已取消 —— 什么都没改'
+            Pop-Location
+            exit 1
+        }
+        Warn '按你的选择继续覆盖'
+    }
+
     # ★ 必须用 fetch + reset --hard，不能用 git pull ——
     #   pull 在有本地改动的分支上会失败，而生产目录里可能有运行期生成的东西。
     $resetOutput = cmd /c "git reset --hard origin/$Branch 2>&1"
