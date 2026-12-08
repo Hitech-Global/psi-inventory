@@ -80,7 +80,7 @@ test('PostgreSQL sales candidate matching analyzes staging rows and uses set-bas
   });
 
   const planCreate = calls.find(call => call.type === 'run' && /CREATE TEMP TABLE .*_plan/i.test(call.sql));
-  const planInsert = calls.find(call => call.type === 'run' && /jsonb_to_recordset/i.test(call.sql));
+  const planInsert = calls.find(call => call.type === 'run' && /INSERT INTO .*_plan SELECT \* FROM jsonb_to_recordset/i.test(call.sql));
   const update = calls.find(call => call.type === 'run' && /UPDATE sales_records sr SET/i.test(call.sql));
   const insert = calls.find(call => call.type === 'run' && /INSERT INTO sales_records/i.test(call.sql));
   assert.match(planCreate.sql, /platform TEXT DEFAULT ''/);
