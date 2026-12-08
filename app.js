@@ -7379,9 +7379,9 @@ async function onRpCountryChange(skipDataReload){
       else bSel.value='';
     }
   }catch(e){console.warn('onRpCountryChange failed',e)}
-  await loadRpSalesFilterOptions(true);
+  if(typeof loadRpSalesFilterOptions==='function') await loadRpSalesFilterOptions(true);
   if(!skipDataReload){
-    await rpRefreshMonthlySalesForFilters();
+    if(typeof rpRefreshMonthlySalesForFilters==='function') await rpRefreshMonthlySalesForFilters();
     saveRpPreferences();
     loadRpSummary();
     rpShowCachedViewOrLoad();
