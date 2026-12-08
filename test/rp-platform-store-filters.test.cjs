@@ -157,6 +157,8 @@ test('monthly-sales query separates online, offline and total while applying pla
 test('monthly forecast binds channel month columns to filtered monthly-sales response and keeps offline independent', () => {
   assert.match(app, /function rpMonthlySalesUrl\(tab\)/);
   assert.match(app, /'&tab='\+encodeURIComponent\(targetTab\)/);
+  assert.match(app, /function rpHasPlatformStoreFilter\(\)/);
+  assert.match(app, /snapshot\.monthlySalesRequestId!==requestId/);
   assert.match(app, /async function rpRefreshMonthlySalesForFilters\(tab\)/);
   assert.match(app, /rpRefreshMonthlySalesForFilters\(channel\)/);
   assert.match(app, /rpFilteredMonthlySalesQty\(monthlySales,salesMapKey,monthKeys\[3\]/);
@@ -166,7 +168,8 @@ test('monthly forecast binds channel month columns to filtered monthly-sales res
 
 test('filtered rolling averages update sales analysis while inventory allocation and purchase suggestions retain baseline values', () => {
   assert.match(app, /rpFetchSalesStatsData\('online'\)/);
-  assert.match(app, /rpFetchSalesStatsData\('offline'\)/);
+  assert.match(app, /if\(isOnline&&rpHasPlatformStoreFilter\(\)\)/);
+  assert.match(app, /c\.ofaPeriod=r\.offline_avg_sales_period\|\|0/);
   assert.match(app, /var rawAvgSalesPeriod=isOnline\?/);
   assert.match(app, /var pctPeriod=totalAvgPeriod>0\?\(rawAvgSalesPeriod\/totalAvgPeriod\*100\):0/);
   assert.match(app, /c\.avgSalesPeriodAllocation=rawAvgSalesPeriod/);
