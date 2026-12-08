@@ -202,7 +202,7 @@ function createSalesImportDatabase(seedRecords) {
     'CREATE TABLE sales_records (' +
       'id TEXT PRIMARY KEY, source_system TEXT DEFAULT "", order_no TEXT DEFAULT "", ' +
       'order_detail_id TEXT DEFAULT "", order_date TEXT, shop_platform TEXT DEFAULT "", ' +
-      'brand TEXT DEFAULT "", sku_code TEXT, quantity INTEGER DEFAULT 0, ' +
+      'platform TEXT DEFAULT "", platform_store TEXT DEFAULT "", brand TEXT DEFAULT "", sku_code TEXT, quantity INTEGER DEFAULT 0, ' +
       'is_valid_order INTEGER DEFAULT 1, original_order_status TEXT DEFAULT "", ' +
       'remark TEXT DEFAULT "", import_batch_id TEXT DEFAULT "", country TEXT DEFAULT "", ' +
       'created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP' +
@@ -211,7 +211,7 @@ function createSalesImportDatabase(seedRecords) {
   );
   const columns = [
     'id', 'source_system', 'order_no', 'order_detail_id', 'order_date',
-    'shop_platform', 'brand', 'sku_code', 'quantity', 'is_valid_order',
+    'shop_platform', 'platform', 'platform_store', 'brand', 'sku_code', 'quantity', 'is_valid_order',
     'original_order_status', 'remark', 'import_batch_id', 'country'
   ];
   const insert = raw.prepare(
