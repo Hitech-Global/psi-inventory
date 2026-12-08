@@ -263,3 +263,143 @@ test('resetting filters preserves previously cached filter views and response da
   assert.doesNotMatch(reset, /rpClearDataCache\(\)|rpClearAllViews\(\)/);
   assert.match(reset, /return rpApplyFilterChangeCore\(\)/);
 });
+
+
+test('cached forecast views restore the full calculation context before showing the table', async () => {
+  const match = /async function rpShowCachedViewOrLoad\(\)\{[\s\S]*?\n\}/.exec(app);
+  assert.ok(match, 'cached view restore function exists');
+  const functionSource = match[0];
+  const cached = {
+    node: {},
+    monthlySales: { 'SKU-1|ID': { '2026-12': 7 } },
+    monthlySalesFilterKey: 'online|filter-key',
+    channelData: { 'row-1': { id: 'row-1', _channelC: { online: { avgSalesPeriod: 7 } } } },
+    rowData: null,
+    historicalSales: { success: true, rows: [{ sku_code: 'SKU-1' }] }
+  };
+  const win = {
+    _rpSnapshot: { status: 'ready', monthlySales: { stale: true }, monthlySalesFilterKey: 'stale' },
+    _rpChannelData: {},
+    _rpHistoricalSales: { stale: true }
+  };
+  let visibleAtShow = null;
+  const sandbox = {
+    window: win,
+    RP_PERF: false,
+    rpTab: 'online',
+    rpMode: 'monthly',
+    rpCurrentViewKey: () => 'online-monthly-filter-key',
+    rpGetViewNode: () => cached,
+    rpMonthlySalesFilterKey: () => 'online|filter-key',
+    rpShowView: () => {
+      visibleAtShow = {
+        monthlySales: win._rpSnapshot.monthlySales,
+        monthlySalesFilterKey: win._rpSnapshot.monthlySalesFilterKey,
+        channelData: win._rpChannelData.online,
+        historicalSales: win._rpHistoricalSales
+      };
+    },
+    rpRestoreScroll: () => {},
+    rpTouchView: () => {},
+    rpReconcileEffectiveValues: () => {},
+    updateRpFieldConfigBtn: () => {},
+    loadRpWithHistorical: () => { throw new Error('cache hit must not load'); }
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(functionSource + '\nthis.run=rpShowCachedViewOrLoad;', sandbox);
+  await sandbox.run();
+  assert.deepEqual(visibleAtShow.monthlySales, cached.monthlySales);
+  assert.equal(visibleAtShow.monthlySalesFilterKey, cached.monthlySalesFilterKey);
+  assert.equal(visibleAtShow.channelData, cached.channelData);
+  assert.equal(visibleAtShow.historicalSales, cached.historicalSales);
+});
+
+test('total forecast cached views restore their isolated row model', async () => {
+  const match = /async function rpShowCachedViewOrLoad\(\)\{[\s\S]*?\n\}/.exec(app);
+  assert.ok(match, 'cached view restore function exists');
+  const functionSource = match[0];
+  const rowData = { 'row-1': { totalAvg: 12, pool: 48 } };
+  const win = { _rpSnapshot: { status: 'ready', monthlySales: {}, monthlySalesFilterKey: null }, _rpRowData: { stale: true } };
+  const cached = { node: {}, monthlySales: null, monthlySalesFilterKey: null, rowData, channelData: null, historicalSales: null };
+  const sandbox = {
+    window: win, RP_PERF: false, rpTab: 'total', rpMode: 'monthly',
+    rpCurrentViewKey: () => 'total-monthly-filter-key',
+    rpGetViewNode: () => cached,
+    rpMonthlySalesFilterKey: () => 'total|filter-key',
+    rpShowView: () => {},
+    rpRestoreScroll: () => {}, rpTouchView: () => {},
+    rpReconcileEffectiveValues: () => {}, updateRpFieldConfigBtn: () => {},
+    loadRpWithHistorical: () => { throw new Error('cache hit must not load'); }
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(functionSource + '\nthis.run=rpShowCachedViewOrLoad;', sandbox);
+  await sandbox.run();
+  assert.equal(win._rpRowData, rowData);
+});
+
+test('each cached monthly view stores its own row/channel model and historical sales result', () => {
+  assert.match(app, /rowData:isMonthly&&rpTab==='total'\?\(window\._rpRowData\|\|null\):null/);
+  assert.match(app, /channelData:isMonthly&&\(rpTab==='online'\|\|rpTab==='offline'\)/);
+  assert.match(app, /historicalSales:window\._rpHistoricalSales\|\|null/);
+  assert.match(app, /if\(!modelOnly\)window\._rpRowData=\{\};/);
+});
+
+test('historical filter results are cached per exact filter key instead of clearing every view in the tab', () => {
+  const start = app.indexOf('async function fetchHistoricalSales(){');
+  const end = app.indexOf('\nfunction loadRpWithHistorical(){', start);
+  assert.ok(start >= 0 && end > start, 'historical sales loader exists');
+  const loader = app.slice(start, end);
+  assert.match(loader, /var requestedViewKey=rpCurrentViewKey\(\)/);
+  assert.match(loader, /await rpFetchCached\(url\)/);
+  assert.match(loader, /if\(rpCurrentViewKey\(\)!==requestedViewKey\)return/);
+  assert.match(loader, /rpRemoveView\(requestedViewKey\)/);
+  assert.doesNotMatch(loader, /rpClearViewForTab\(/);
+  const clearStart = app.indexOf('function clearHistoricalSales(){');
+  const clearEnd = app.indexOf('\nfunction historicalSalesPanelHtml(){', clearStart);
+  const clear = app.slice(clearStart, clearEnd);
+  assert.match(clear, /rpShowCachedViewOrLoad\(\)/);
+  assert.doesNotMatch(clear, /rpClearViewForTab\(/);
+});
+
+test('forecast DOM cache retains two filter profiles across all tabs and modes', () => {
+  assert.match(app, /var RP_MAX_DOM_VIEWS=12;/);
+});
+
+test('cold filter misses do not wait for preference persistence before rendering', () => {
+  const start = app.indexOf('async function rpApplyFilterChangeCore(){');
+  const end = app.indexOf('\nasync function onRpPlatformChange(){', start);
+  const core = app.slice(start, end);
+  assert.ok(core.indexOf('await rpShowCachedViewOrLoad()') < core.lastIndexOf('saveRpPreferences()'));
+  assert.doesNotMatch(core, /await saveRpPreferences\(\)/);
+});
+
+
+test('clearing a forecast tab invalidates all filter variants for that tab only', () => {
+  const start = app.indexOf('function rpClearViewForTab(tab){');
+  const end = app.indexOf('\nfunction rpClearDataCache(){', start);
+  assert.ok(start >= 0 && end > start, 'tab cache clearer exists');
+  const removed = [];
+  const views = {
+    'total-monthly-filter-a': {},
+    'total-daily-filter-a': {},
+    'total-monthly-filter-b': {},
+    'online-monthly-filter-a': {},
+    'offline-monthly-filter-a': {}
+  };
+  const sandbox = {
+    window: { _rpCache: { views } },
+    rpRemoveView: (key) => { removed.push(key); delete views[key]; }
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(app.slice(start, end) + '\nthis.run=rpClearViewForTab;', sandbox);
+  sandbox.run('total');
+  assert.deepEqual(removed.sort(), [
+    'total-daily-filter-a',
+    'total-monthly-filter-a',
+    'total-monthly-filter-b'
+  ]);
+  assert.deepEqual(Object.keys(views).sort(), [
+    'offline-monthly-filter-a',
+    'online-monthly-filter-a'
+  ]);
+});
