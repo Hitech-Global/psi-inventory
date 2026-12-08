@@ -260,7 +260,44 @@ assert.match(
   '部署脚本要用 reset --hard 对齐远端提交',
 );
 
-// ---- 10. 切分支必须用 checkout -B <分支> origin/<分支> ----
+// ---- 11. 三个脚本都不许用 `fetch origin --prune` ----
+//   它不会把要跟踪的分支的远端跟踪引用建出来（单分支克隆上那个引用本来就没有）。
+const bootstrap = read('deploy/bootstrap-self-deploy.ps1');
+for (const [name, text] of [
+  ['deploy-on-push.ps1', hook],
+  ['deploy-analytics-windows.ps1', deployScript],
+  ['install-self-deploy.ps1', install],
+  ['bootstrap-self-deploy.ps1', bootstrap],
+]) {
+  assert.doesNotMatch(
+    stripComments(text),
+    /fetch\s+origin\s+--prune|git fetch origin --prune/,
+    `★ ${name} 不允许用 "git fetch origin --prune" —— `
+    + '它不会建出要跟踪的分支的远端跟踪引用，单分支克隆上后面 rev-parse 就会拿到空',
+  );
+}
+
+// ---- 12. 安装脚本必须**每次**都拉最新代码 ----
+//   之前只在「脚本不在本机」时才拉 → 重跑安装时用的是**旧版脚本**，
+//   于是「改了代码却没生效」，排查方向整个跑偏（2026-12-08 实测）。
+const fetchIdx = install.indexOf('git fetch origin +refs/heads/');
+const elseIdx = install.indexOf('else {');
+assert.ok(fetchIdx > 0, '安装脚本必须拉取远端代码');
+assert.ok(
+  elseIdx > 0 && fetchIdx > elseIdx,
+  '安装脚本的拉取必须排在 else 分支之后 —— '
+  + '它不能被包在「脚本缺失」那个 if 里，否则重装时永远用旧脚本',
+);
+assert.match(
+  install,
+  /else\s*\{\s*Write-Output\s+'  拉取远端最新版本/,
+  '脚本已存在时也要拉最新版本（否则装的是旧脚本）',
+);
+
+// ---- 13. 切分支必须用 checkout -B <分支> origin/<分支> ----
+//   单分支克隆的机器上，裸 `git checkout <分支>` 会报
+//   "pathspec did not match any file(s) known to git"（本地已复现）；
+//   而且如果先 reset --hard 再切分支，会把**当前分支**（可能是 main）指到别的分支上。
 //   单分支克隆的机器上，裸 `git checkout <分支>` 会报
 //   "pathspec did not match any file(s) known to git"（本地已复现）；
 //   而且如果先 reset --hard 再切分支，会把**当前分支**（可能是 main）指到别的分支上。

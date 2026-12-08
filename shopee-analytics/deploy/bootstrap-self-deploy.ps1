@@ -92,10 +92,15 @@ try {
     #   calling git directly - the wrapper exists to stop PowerShell 5.1 from
     #   treating git's stderr as a terminating error, and on a box without
     #   cmd that fallback is the only option anyway.
+    # NOTE: fetch with an EXPLICIT refspec, not `git fetch origin --prune`.
+    #   The production clone is a SINGLE-BRANCH clone: its local refspec only
+    #   tracks main, so `origin/<the branch we track>` does not exist locally.
+    #   `fetch --prune` does not create that reference.
+    #   An explicit refspec creates it, whatever the clone looks like.
     $fetchOutput = if (Get-Command cmd -ErrorAction SilentlyContinue) {
-        cmd /c "git fetch origin --prune 2>&1"
+        cmd /c "git fetch origin +refs/heads/$Branch`:refs/remotes/origin/$Branch 2>&1"
     } else {
-        git fetch origin --prune 2>&1
+        git fetch origin "+refs/heads/$Branch`:refs/remotes/origin/$Branch" 2>&1
     }
     $fetchCode = $LASTEXITCODE
     if ($fetchCode -ne 0) {
@@ -129,9 +134,30 @@ try {
         Warn 'continuing as requested'
     }
 
+    # NOTE: `git checkout -B <branch> origin/<branch>` before the reset.
+    #   A plain `git checkout <branch>` relies on DWIM guessing from the
+    #   remote-tracking refs, and on a single-branch clone it fails with
+    #   "pathspec did not match any file(s) known to git" (reproduced).
+    #   -B creates or resets the local branch from origin/<branch> directly.
+    #   Doing the checkout FIRST also matters: resetting before switching
+    #   would move whatever branch happens to be checked out (main).
+    $checkoutOutput = if (Get-Command cmd -ErrorAction SilentlyContinue) {
+        cmd /c "git checkout -B $Branch origin/$Branch 2>&1"
+    } else {
+        git checkout -B $Branch "origin/$Branch" 2>&1
+    }
+    $checkoutCode = $LASTEXITCODE
+    if ($checkoutCode -ne 0) {
+        Fail "git checkout -B $Branch origin/$Branch failed (exit code $checkoutCode)"
+        Write-Output ($checkoutOutput | Out-String)
+        Pop-Location
+        exit 1
+    }
+
     # NOTE: `git reset --hard` (not `git pull`).
-    #   pull refuses to run when the worktree has local changes, and the
-    #   production directory can carry files generated at runtime.
+    #   pull refuses to run when the worktree has local changes, it needs a
+    #   merge, and it fails outright on a shallow clone.
+    #   What we want is the worktree aligned exactly on the remote commit.
     $resetOutput = if (Get-Command cmd -ErrorAction SilentlyContinue) {
         cmd /c "git reset --hard origin/$Branch 2>&1"
     } else {

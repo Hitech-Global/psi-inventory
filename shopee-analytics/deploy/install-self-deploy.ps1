@@ -85,11 +85,23 @@ Step '0. 前置检查'
 # ★ 自举：脚本本身可能还没到这台机器上 ——
 #   而它要干的正是「让这台机器自己拉代码」，
 #   所以第一件事得是**把自己拉下来**。
+#
+# ★★ 而且是**每次都拉**，不只是「脚本不在的时候」才拉 ——
+#   上一轮装的时候脚本就在本机，但它可能是**旧版本**：
+#   装完不生效、改了代码却还是老行为，多半就是这里。
+#   （2026-12-08 就是这么耽误的：机器上装的是老版安装脚本，
+#     触发器少一个 -RepetitionDuration，而重跑安装时因为「脚本已存在」
+#     压根没去拉新代码。）
 if (-not (Test-Path $hookScript)) {
     Write-Output '  脚本还不在本机 —— 先把自己拉下来（仓库公开，匿名即可）'
+}
+else {
+    Write-Output '  拉取远端最新版本（脚本可能还是旧的）…'
+}
+{
     Push-Location $repoRoot
     try {
-        $pullOutput = cmd /c "git fetch origin --prune 2>&1"
+        $pullOutput = cmd /c "git fetch origin +refs/heads/$Branch`:refs/remotes/origin/$Branch 2>&1"
         $pullCode = $LASTEXITCODE
     } finally {
         Pop-Location
@@ -103,13 +115,24 @@ if (-not (Test-Path $hookScript)) {
     Write-Output '  正在切到远端最新版本…'
     Push-Location $repoRoot
     try {
-        cmd /c "git reset --hard origin/$Branch 2>&1" | Out-Null
-        $resetCode = $LASTEXITCODE
+        # ★ 先切分支再 reset ——
+        #   单分支克隆的机器上裸 `git checkout <分支>` 会报
+        #   "pathspec did not match any file(s) known to git"，
+        #   用 `checkout -B <分支> origin/<分支>` 强制从远端跟踪引用建分支。
+        #   而且必须先切：不切就 reset，动的是当前分支（可能是 main）。
+        cmd /c "git checkout -B $Branch origin/$Branch 2>&1" | Out-Null
+        $checkoutCode = $LASTEXITCODE
+        if ($checkoutCode -eq 0) {
+            cmd /c "git reset --hard origin/$Branch 2>&1" | Out-Null
+            $resetCode = $LASTEXITCODE
+        } else {
+            $resetCode = $checkoutCode
+        }
     } finally {
         Pop-Location
     }
     if ($resetCode -ne 0) {
-        Fail "git reset --hard origin/$Branch 失败（退出码 $resetCode）"
+        Fail "切到 origin/$Branch 失败（退出码 $resetCode）"
         exit 1
     }
     Ok "已拉取到 origin/$Branch"
