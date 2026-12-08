@@ -7319,6 +7319,9 @@ async function onRpPlatformChange(){
 }
 async function rpRefreshMonthlySalesForFilters(){
   if(!window._rpSnapshot||window._rpSnapshot.status!=='ready')return;
+  var filterKey=rpVal('rp-platform')+'\\u001f'+rpVal('rp-platform-store');
+  if(window._rpMonthlyPlatformStoreKey===filterKey)return;
+  window._rpMonthlyPlatformStoreKey=filterKey;
   try{
     var result=await rpFetchCached(rpMonthlySalesUrl());
     if(result&&result.success)window._rpSnapshot.monthlySales=result.data||{};
