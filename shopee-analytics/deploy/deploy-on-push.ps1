@@ -77,8 +77,12 @@ try {
     #   整条命令变成 "git ... 2>" → cmd.exe 报「命令语法不正确」，
     #   git 根本没跑起来（2026-12-08 15:59 生产机实测）。
     #   本机 pwsh 复现：字符串实际内容 = "git ... 2>"。
-    $originUrl = (cmd /c "git -c safe.directory=* remote get-url origin" 2>$null | Select-Object -First 1)
-    $probe = cmd /c "git -c safe.directory=* ls-remote origin refs/heads/$Branch" 2>$null
+    # ★★ stderr 不再吞掉（2>&1 收进变量，失败时打出来）——
+    #   之前用 2>$null 把 git 的真实报错丢了，
+    #   结果只看到「ls-remote 也没返回」这种没有信息量的话，
+    #   白排查了好几轮（2026-12-08 16:20 实测）。
+    $originUrl = (cmd /c "git -c safe.directory=* remote get-url origin" 2>&1 | Select-Object -First 1)
+    $probe = cmd /c "git -c safe.directory=* ls-remote origin refs/heads/$Branch" 2>&1
     $probeFirst = ($probe | Select-Object -First 1)
     if (-not ($probeFirst -match '^[0-9a-f]{40}')) {
         $originText = if ($originUrl) { $originUrl.Trim() } else { '(读取不到)' }
@@ -87,8 +91,12 @@ try {
             cmd /c "git -c safe.directory=* remote set-url origin $expectedOrigin 2>&1" | Out-Null
         } else {
             Write-Log "⚠️ 远端没有 refs/heads/$Branch（origin = $originText）"
-            Write-Log "    自查：git ls-remote origin refs/heads/$Branch 能不能返回 sha"
         }
+        # ★ 把 git 到底说了什么打出来 ——
+        #   没有这段就只剩一句「也没返回」，谁也看不出是权限、网络还是远端不对。
+        Write-Log "    git ls-remote 的原始输出："
+        $probe | Select-Object -First 5 | ForEach-Object { Write-Log "      $_" }
+        Write-Log "    自查：git ls-remote origin refs/heads/$Branch 能不能返回 sha"
     }
 
     # ★★ 用**显式 refspec** fetch，不要用 `fetch origin --prune` ——
@@ -117,18 +125,20 @@ if ($fetchCode -ne 0) {
 #     部署根本没开始。（当时还误以为是 docker 的问题。）
 #   ls-remote 是**直接问远端**，本地克隆成什么样都不影响。
 $remoteCommit = $null
-$remoteLine = cmd /c "git -c safe.directory=* ls-remote origin refs/heads/$Branch" 2>$null
+$remoteLine = cmd /c "git -c safe.directory=* ls-remote origin refs/heads/$Branch" 2>&1
 if ($remoteLine) {
     $remoteParts = ($remoteLine | Select-Object -First 1) -split '\s+'
-    if ($remoteParts -and $remoteParts[0]) { $remoteCommit = $remoteParts[0] }
+    if ($remoteParts -and $remoteParts[0] -match '^[0-9a-f]{40}$') { $remoteCommit = $remoteParts[0] }
 }
 if (-not $remoteCommit) {
     Write-Log "✗ 取不到 origin/$Branch 的远端提交（ls-remote 也没返回）—— 退出"
-    Write-Log '  自查：git ls-remote origin refs/heads/<分支> 能不能返回 sha'
+    Write-Log '  git ls-remote 的原始输出：'
+    $remoteLine | Select-Object -First 5 | ForEach-Object { Write-Log "    $_" }
+    Write-Log "  自查：git ls-remote origin refs/heads/$Branch 能不能返回 sha"
     exit 1
 }
 
-$localCommit = (cmd /c "git -c safe.directory=* rev-parse HEAD" 2>$null | Select-Object -First 1).Trim()
+$localCommit = (cmd /c "git -c safe.directory=* rev-parse HEAD" 2>&1 | Select-Object -First 1).Trim()
 
 # 上次部署到哪个提交了
 $lastDeployed = $null
