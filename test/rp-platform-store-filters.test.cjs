@@ -315,8 +315,9 @@ test('cached forecast views restore the full calculation context before showing 
 });
 
 test('total forecast cached views restore their isolated row model', async () => {
-  const start = app.indexOf('async function rpShowCachedViewOrLoad(){');
-  const end = app.indexOf('\n// ==================== RP-WARM-RETURN-P1', start);
+  const match = /async function rpShowCachedViewOrLoad\(\)\{[\s\S]*?\n\}/.exec(app);
+  assert.ok(match, 'cached view restore function exists');
+  const functionSource = match[0];
   const rowData = { 'row-1': { totalAvg: 12, pool: 48 } };
   const win = { _rpSnapshot: { status: 'ready', monthlySales: {}, monthlySalesFilterKey: null }, _rpRowData: { stale: true } };
   const cached = { node: {}, monthlySales: null, monthlySalesFilterKey: null, rowData, channelData: null, historicalSales: null };
