@@ -8064,10 +8064,12 @@ async function onRpFilterChange(){
   return rpRunFilterAction(rpApplyFilterChangeCore);
 }
 async function onRpWarehouseChange(){
-  return onRpFilterChange();
+  if(!(await rpEnsurePendingSavesBeforeViewChange())) return false;
+  return rpRunFilterAction(rpApplyFilterChangeCore);
 }
 async function onRpSearchSubmit(){
-  return onRpFilterChange();
+  if(!(await rpEnsurePendingSavesBeforeViewChange())) return false;
+  return rpRunFilterAction(rpApplyFilterChangeCore);
 }
 async function resetRpFilters(){
   if(!(await rpEnsurePendingSavesBeforeViewChange())) return false;
