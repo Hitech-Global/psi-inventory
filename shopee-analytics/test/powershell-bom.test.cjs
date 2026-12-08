@@ -40,11 +40,38 @@ function listPowerShellScripts(dir, acc = []) {
 const scripts = listPowerShellScripts(ROOT);
 assert.ok(scripts.length > 0, '应该能找到 PowerShell 脚本');
 
+// ★ 两个执行路径的要求**相反**，所以不能一刀切：
+//
+//   A) `powershell -File script.ps1` —— 按**文件**读。
+//      PowerShell 5.1 读不带 BOM 的 UTF-8 时按 ANSI 码页（cp936）解码，
+//      中文注释变乱码，某些字节组合破坏语句结构 →
+//      不报语法错，而是 cmdlet 收到 null 参数
+//      （"Register-ScheduledTask : 无法对参数 Action 执行参数验证"）。
+//      → 这些脚本**必须**带 BOM。
+//
+//   B) `irm <url> | iex` —— 按**字符串**读。
+//      irm 把响应解码成字符串时，前导 BOM 会被 ANSI 码页转成三个 '?'，
+//      于是 `<#` 不在行首 → 块注释没有开 → 整份文件被当成代码。
+//      实测：带 BOM 时 14 个解析错误，不带 BOM 时 0 个。
+//      → 走这条路的脚本**必须不带** BOM。
+//
+// 所以：BOM 的有无取决于脚本**怎么被调用**，不是脚本本身的美德。
+const NO_BOM_SCRIPTS = new Set([
+  // 走 `irm | iex`
+  'deploy/bootstrap-self-deploy.ps1',
+]);
+
 const missing = [];
+const unexpectedBom = [];
 for (const file of scripts) {
+  const rel = path.relative(ROOT, file);
   const bytes = fs.readFileSync(file);
   const hasBom = bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
-  if (!hasBom) missing.push(path.relative(ROOT, file));
+  if (NO_BOM_SCRIPTS.has(rel)) {
+    if (hasBom) unexpectedBom.push(rel);
+  } else if (!hasBom) {
+    missing.push(rel);
+  }
 }
 
 assert.deepEqual(
@@ -54,20 +81,46 @@ assert.deepEqual(
   + `they decode as cp936 mojibake, which silently breaks statement structure and makes `
   + `Register-ScheduledTask fail with a null Action: ${missing.join(', ')}`,
 );
+assert.deepEqual(
+  unexpectedBom,
+  [],
+  `these scripts are executed through "irm | iex", where a leading BOM becomes three `
+  + `'?' characters and the block comment never opens: ${unexpectedBom.join(', ')}`,
+);
 
 // ---- 明确点名那几个自部署脚本 ——
 //   它们带中文注释，最容易在编辑时被工具重写成无 BOM。
 for (const name of [
-  'deploy/bootstrap-self-deploy.ps1',
   'deploy/install-self-deploy.ps1',
   'deploy/deploy-on-push.ps1',
+  'deploy/deploy-analytics-windows.ps1',
 ]) {
   const full = path.join(ROOT, name);
   assert.ok(fs.existsSync(full), `${name} 应该在`);
   const bytes = fs.readFileSync(full);
   assert.ok(
     bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf,
-    `${name} 必须带 UTF-8 BOM`,
+    `${name} 必须带 UTF-8 BOM（它是通过 -File 执行的）`,
+  );
+}
+
+// ---- bootstrap 不带 BOM，但必须在运行前给 install 脚本补上 ----
+{
+  const bytes = fs.readFileSync(path.join(ROOT, 'deploy/bootstrap-self-deploy.ps1'));
+  assert.ok(
+    !(bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf),
+    'bootstrap 走 irm | iex —— 带 BOM 会被转成三个 ? 导致块注释不开',
+  );
+  const text = fs.readFileSync(path.join(ROOT, 'deploy/bootstrap-self-deploy.ps1'), 'utf8');
+  assert.match(
+    text,
+    /ReadAllBytes\(\$installScript\)/,
+    'bootstrap 必须在运行前检查 install 脚本的 BOM',
+  );
+  assert.match(
+    text,
+    /WriteAllBytes\(\$installScript/,
+    'bootstrap 必须在运行前给 install 脚本补上 BOM',
   );
 }
 

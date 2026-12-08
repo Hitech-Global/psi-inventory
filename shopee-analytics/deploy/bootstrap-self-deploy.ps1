@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Bootstrap for the production self-deploy setup.
 
@@ -161,6 +161,34 @@ if (-not (Test-Path $installScript)) {
     exit 1
 }
 Ok 'install script found'
+
+# ---- make sure the script we are about to run has a UTF-8 BOM ----
+# NOTE: why this is done at run time rather than committed:
+#   THIS file deliberately has NO BOM.
+#     `irm <url> | iex` turns a leading BOM into three '?' characters
+#     (the ANSI code page cannot represent it), and the block comment
+#     that follows no longer starts at the beginning of a line - so the
+#     parser treats the whole file as code and reports a wall of
+#     "unexpected token" errors.
+#     Measured: with the BOM the parse produced 14 errors, without it 0.
+#   But install-self-deploy.ps1 IS executed as a FILE
+#     (`powershell -File ...`), and PowerShell 5.1 reads a BOM-less file
+#     with the ANSI code page - which mangles its Chinese comments and
+#     can break the statement structure.
+#   -> So: this file ships without a BOM, and puts one on the other
+#      script right before running it.
+$installBytes = [System.IO.File]::ReadAllBytes($installScript)
+$installHasBom = ($installBytes.Length -ge 3 -and
+    $installBytes[0] -eq 0xEF -and $installBytes[1] -eq 0xBB -and $installBytes[2] -eq 0xBF)
+if (-not $installHasBom) {
+    $patched = New-Object byte[] ($installBytes.Length + 3)
+    $patched[0] = 0xEF; $patched[1] = 0xBB; $patched[2] = 0xBF
+    [Array]::Copy($installBytes, 0, $patched, 3, $installBytes.Length)
+    [System.IO.File]::WriteAllBytes($installScript, $patched)
+    Ok 'added the UTF-8 BOM the install script needs'
+} else {
+    Ok 'install script already carries a UTF-8 BOM'
+}
 
 if ($SkipInstall) {
     Step 'done (install skipped)'
