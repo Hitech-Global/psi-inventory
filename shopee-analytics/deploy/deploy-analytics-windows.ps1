@@ -255,7 +255,12 @@ function Invoke-GitWithRetry {
     return $output
 }
 
-Invoke-GitWithRetry -Arguments @('fetch', 'origin', '--prune') | Out-Null
+# ★★ fetch 用**显式 refspec**，不用 `fetch origin --prune` ——
+#   生产机上那个仓库是**单分支克隆**（只跟踪 main），
+#   本地从来没有 origin/<要跟踪的分支> 这个远端跟踪引用；
+#   而且 `pull --ff-only` 在**浅克隆**上会直接失败。
+#   显式 refspec 会把那个引用建出来，之后 reset --hard 就有据可依。
+Invoke-GitWithRetry -Arguments @('fetch', 'origin', "+refs/heads/$Branch`:refs/remotes/origin/$Branch") | Out-Null
 if ($LASTEXITCODE -ne 0) { Fail 'git fetch 失败（网络不通，重试后仍失败）' }
 
 if ((git -c safe.directory=* status --porcelain | Where-Object { $_ -notmatch '^\?\?' }).Count -gt 0) {
@@ -264,12 +269,18 @@ if ((git -c safe.directory=* status --porcelain | Where-Object { $_ -notmatch '^
     Fail '请先确认这些改动是否还需要（stash / 提交 / 丢弃），再重新执行'
 }
 if ((git -c safe.directory=* rev-parse --abbrev-ref HEAD) -ne $Branch) {
-    Invoke-GitWithRetry -Arguments @('checkout', $Branch) | Out-Null
+    # ★ 用 `checkout -B <分支> origin/<分支>`，不用裸的 `checkout <分支>` ——
+    #   单分支克隆的机器上（本地 refspec 只跟踪 main），裸 checkout 会报
+    #   "pathspec did not match any file(s) known to git"（本地已复现）。
+    #   -B 强制从远端跟踪引用建/重置本地分支，不依赖 DWIM 猜测。
+    Invoke-GitWithRetry -Arguments @('checkout', '-B', $Branch, "origin/$Branch") | Out-Null
     if ($LASTEXITCODE -ne 0) { Fail "切换到 $Branch 失败" }
 }
-# pull 同样走重试 —— 网络抖动时不该让整次部署失败。
-Invoke-GitWithRetry -Arguments @('pull', '--ff-only', 'origin', $Branch) | Out-Null
-if ($LASTEXITCODE -ne 0) { Fail '拉取失败（网络不通，重试后仍失败）' }
+# ★ 用 fetch + reset --hard，不用 pull ——
+#   pull 在浅克隆上会失败，而且它还要处理合并；
+#   这里要的就是「工作区精确对齐远端那个提交」，reset --hard 语义更准。
+Invoke-GitWithRetry -Arguments @('reset', '--hard', "origin/$Branch") | Out-Null
+if ($LASTEXITCODE -ne 0) { Fail '对齐远端提交失败（网络不通或工作区有改动）' }
 
 Write-Step '5/7 拉取后版本'
 $prevLog = $ErrorActionPreference

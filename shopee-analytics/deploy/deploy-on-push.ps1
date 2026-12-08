@@ -68,7 +68,11 @@ if (-not (Test-Path $deployScript)) {
 #   显式 -c 让豁免只作用于本次命令，与运行账户、配置状态解耦。
 Push-Location $repoRoot
 try {
-    $fetchOutput = cmd /c "git -c safe.directory=* fetch origin --prune 2>&1"
+    # ★★ 用**显式 refspec** fetch，不要用 `fetch origin --prune` ——
+    #   生产机上那个仓库是**单分支克隆**（只跟踪 main），
+    #   本地从来没有 origin/<要跟踪的分支> 这个远端跟踪引用。
+    #   显式 refspec 会把它建出来，而且不受本地克隆方式的影响。
+    $fetchOutput = cmd /c "git -c safe.directory=* fetch origin +refs/heads/$Branch`:refs/remotes/origin/$Branch 2>&1"
     $fetchCode = $LASTEXITCODE
 } finally {
     Pop-Location
@@ -80,11 +84,24 @@ if ($fetchCode -ne 0) {
     exit 1
 }
 
-# 远端分支上最新的提交
-$remoteLine = cmd /c "git -c safe.directory=* rev-parse origin/$Branch" 2>$null
-$remoteCommit = ($remoteLine | Select-Object -First 1).Trim()
+# ★★ 远端提交号改用 `git ls-remote` 取 ——
+#   不再依赖本地的 origin/<分支> 引用。
+#   ★ 2026-12-08 15:06 实测踩到的坑：
+#     生产机是单分支克隆（只跟踪 main），本地压根没有
+#     origin/fix/shopee-brand-portal-modern-oauth-20261027 这个引用，
+#     `git rev-parse origin/<分支>` 返回空 →
+#     「不能对 Null 值表达式调用方法」→ 钩子第一件事就退出，
+#     部署根本没开始。（当时还误以为是 docker 的问题。）
+#   ls-remote 是**直接问远端**，本地克隆成什么样都不影响。
+$remoteCommit = $null
+$remoteLine = cmd /c "git -c safe.directory=* ls-remote origin refs/heads/$Branch" 2>$null
+if ($remoteLine) {
+    $remoteParts = ($remoteLine | Select-Object -First 1) -split '\s+'
+    if ($remoteParts -and $remoteParts[0]) { $remoteCommit = $remoteParts[0] }
+}
 if (-not $remoteCommit) {
-    Write-Log "✗ 取不到 origin/$Branch 的提交 —— 退出"
+    Write-Log "✗ 取不到 origin/$Branch 的远端提交（ls-remote 也没返回）—— 退出"
+    Write-Log '  自查：git ls-remote origin refs/heads/<分支> 能不能返回 sha'
     exit 1
 }
 
@@ -135,16 +152,34 @@ if ($dirty.Count -gt 0) {
 else {
     Push-Location $repoRoot
     try {
-        cmd /c "git -c safe.directory=* reset --hard origin/$Branch 2>&1" | Out-Null
-        $resetCode = $LASTEXITCODE
+        # ★ 先切到要跟踪的分支 ——
+        #   用 `checkout -B <分支> origin/<分支>`（强制从远端跟踪引用建/重置本地分支），
+        #   **不能**用裸的 `checkout <分支>` ——
+        #   单分支克隆的机器上（本地 refspec 只跟踪 main），
+        #   裸 checkout 会报 "pathspec did not match any file(s) known to git"。
+        #   （本地已实测复现。）
+        $currentBranch = (cmd /c "git -c safe.directory=* rev-parse --abbrev-ref HEAD" 2>$null |
+            Select-Object -First 1)
+        $onBranch = ($currentBranch -and $currentBranch.Trim() -eq $Branch)
+        $checkedOut = $true
+        if (-not $onBranch) {
+            cmd /c "git -c safe.directory=* checkout -B $Branch origin/$Branch 2>&1" | Out-Null
+            if ($LASTEXITCODE -ne 0) {
+                Write-Log "⚠️ 切到 $Branch 失败 —— 不动当前分支，本轮跳过预拉"
+                $checkedOut = $false
+            }
+        }
+        if ($checkedOut) {
+            cmd /c "git -c safe.directory=* reset --hard origin/$Branch 2>&1" | Out-Null
+            $resetCode = $LASTEXITCODE
+            if ($resetCode -ne 0) {
+                Write-Log "✗ 切到 origin/$Branch 失败（退出码 $resetCode）—— 继续尝试部署"
+            } else {
+                Write-Log "· 工作区已切到 origin/$Branch"
+            }
+        }
     } finally {
         Pop-Location
-    }
-    if ($resetCode -ne 0) {
-        Write-Log "✗ 切到 origin/$Branch 失败（退出码 $resetCode）—— 继续尝试部署"
-    }
-    else {
-        Write-Log "· 工作区已切到 origin/$Branch"
     }
 }
 

@@ -164,9 +164,10 @@ assert.deepEqual(
   [],
   `钩子里不允许出现不带 -c safe.directory=* 的 git 调用（SYSTEM 账户下会报 dubious ownership）：${bareGit.join(' | ')}`,
 );
-assert.match(
-  hook,
-  /git -c safe\.directory=\* status --porcelain[\s\S]{0,600}?git -c safe\.directory=\* reset --hard origin\/\$Branch/,
+const statusIdx = hook.indexOf('git -c safe.directory=* status --porcelain');
+const resetIdx = hook.indexOf('git -c safe.directory=* reset --hard origin/$Branch');
+assert.ok(
+  statusIdx > 0 && resetIdx > statusIdx,
   '钩子必须在跑 docker 之前先把工作区切到 origin/$Branch —— '
   + '否则 docker 一挂，修复补丁永远上不了线',
 );
@@ -202,7 +203,90 @@ assert.match(
   '注册完一次性任务后必须立刻触发它',
 );
 
-// ---- 7. 钩子只有在部署成功后才能记状态 ----
+// ---- 8. 远端提交号必须用 ls-remote 取，不能依赖本地远端跟踪引用 ----
+//   ★ 2026-12-08 15:06 生产机实测踩到的坑：
+//     那台机器上的仓库是**单分支克隆**（只跟踪 main），
+//     本地从来没有 origin/fix/shopee-brand-portal-modern-oauth-20261027 这个引用，
+//     `git rev-parse origin/<分支>` 返回空 →
+//     「不能对 Null 值表达式调用方法」→ 钩子第一件事就退出，部署根本没开始。
+//     （当时还误判成 docker 的问题，方向就跑偏了。）
+//   ls-remote 是直接问远端，本地克隆成什么样都不影响。
+const deployScript = read('deploy/deploy-analytics-windows.ps1');
+//   只看真正的代码行 —— 注释里会引用这个写法来解释坑，不能算。
+const stripComments = (text) => text
+  .replace(/^[\s\S]*?#>/, '')
+  .split('\n')
+  .filter((line) => line.trim() && !line.trim().startsWith('#'))
+  .join('\n');
+for (const [name, text] of [
+  ['deploy-on-push.ps1', hook],
+  ['deploy-analytics-windows.ps1', deployScript],
+]) {
+  assert.doesNotMatch(
+    stripComments(text),
+    /rev-parse\s+origin\//,
+    `★ ${name} 不允许用 "git rev-parse origin/<分支>" 取远端提交 —— `
+    + '单分支克隆 / 浅克隆 / 被 prune 的仓库上它会返回空，然后 Null.Trim() 直接炸',
+  );
+}
+assert.match(
+  hook,
+  /ls-remote\s+origin\s+refs\/heads\/\$Branch/,
+  '钩子必须用 git ls-remote origin refs/heads/<分支> 直接问远端拿提交号',
+);
+
+// ---- 9. fetch 必须用显式 refspec，且不能用 pull --ff-only ----
+//   生产机那个仓库是单分支克隆 → 本地没有那个远端跟踪引用 → pull 也拿不到；
+//   浅克隆上 pull --ff-only 还会直接失败。
+assert.match(
+  hook,
+  /fetch\s+origin\s+\+refs\/heads\/\$Branch`:refs\/remotes\/origin\/\$Branch/,
+  '钩子必须用显式 refspec fetch，把要跟踪的分支的远端跟踪引用建出来',
+);
+assert.match(
+  deployScript,
+  /fetch',\s*'origin',\s*"\+refs\/heads\/\$Branch`:refs\/remotes\/origin\/\$Branch"/,
+  '部署脚本也必须用显式 refspec fetch',
+);
+assert.doesNotMatch(
+  deployScript,
+  /'pull',\s*'--ff-only'/,
+  '★ 部署脚本不许用 pull --ff-only —— 浅克隆上它会失败，'
+  + '而这里要的只是「工作区精确对齐远端提交」，reset --hard 语义更准',
+);
+assert.match(
+  deployScript,
+  /'reset',\s*'--hard',\s*"origin\/\$Branch"/,
+  '部署脚本要用 reset --hard 对齐远端提交',
+);
+
+// ---- 10. 切分支必须用 checkout -B <分支> origin/<分支> ----
+//   单分支克隆的机器上，裸 `git checkout <分支>` 会报
+//   "pathspec did not match any file(s) known to git"（本地已复现）；
+//   而且如果先 reset --hard 再切分支，会把**当前分支**（可能是 main）指到别的分支上。
+for (const [name, text] of [
+  ['deploy-on-push.ps1', hook],
+  ['deploy-analytics-windows.ps1', deployScript],
+]) {
+  const code = stripComments(text);
+  assert.doesNotMatch(
+    code,
+    /checkout\s+'?\$Branch'?\s*(?:2>&1|')/,
+    `★ ${name} 不允许用裸的 "git checkout <分支>" —— `
+    + '单分支克隆上它会失败（pathspec did not match），必须用 checkout -B <分支> origin/<分支>',
+  );
+}
+assert.match(
+  hook,
+  /checkout -B \$Branch origin\/\$Branch/,
+  '钩子必须用 checkout -B <分支> origin/<分支> 切分支',
+);
+assert.match(
+  deployScript,
+  /'checkout',\s*'-B',\s*\$Branch,\s*"origin\/\$Branch"/,
+  '部署脚本也必须用 checkout -B <分支> origin/<分支>',
+);
+// ---- 10. 钩子只有在部署成功后才能记状态 ----
 const successIndex = hook.indexOf('if ($code -eq 0)');
 const recordIndex = hook.indexOf('Set-Content -Path $stateFile');
 const failIndex = hook.indexOf('部署失败');
