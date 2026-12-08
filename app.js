@@ -4862,6 +4862,7 @@ async function handleSalesFiles(fileList) {
   var seq=(window._salesFileSelectionSeq=(window._salesFileSelectionSeq||0)+1);
   window._salesImportParsing=true;window._salesImportPreviewSeq=(window._salesImportPreviewSeq||0)+1;
   window._salesImportPreviewReady=false;window._salesImportPreviewError='';window._salesImportBlocking=[];
+  window._lastSalesImportErrors=[];window._salesImportSkippedRows=[];
   window._salesImportFileErrors=[];window._salesImportData=[];
   window._salesImportSourceMode='template';
   window._salesImportSkippedStats=null;window._salesImportCountry='';
