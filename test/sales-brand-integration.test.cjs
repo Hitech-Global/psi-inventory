@@ -10,7 +10,7 @@ function dbFactory(){
  "INSERT INTO skus VALUES ('SKU-B','BOYA'),('SKU-R','Redragon'),('SKU-EMPTY','');",
  'CREATE TABLE sales_records (',
  " id TEXT PRIMARY KEY,source_system TEXT,order_no TEXT,order_detail_id TEXT DEFAULT '',",
- " order_date TEXT,shop_platform TEXT DEFAULT '',platform TEXT DEFAULT '',platform_store TEXT DEFAULT '',brand TEXT DEFAULT '',",
+ " order_date TEXT,shop_platform TEXT DEFAULT '',platform TEXT DEFAULT '',platform_store TEXT DEFAULT '',brand TEXT DEFAULT '',sku_code TEXT,",
  ' quantity INTEGER,is_valid_order INTEGER,original_order_status TEXT,remark TEXT,',
  ' import_batch_id TEXT,country TEXT,updated_at TEXT DEFAULT CURRENT_TIMESTAMP,created_at TEXT DEFAULT CURRENT_TIMESTAMP',
  ');'
