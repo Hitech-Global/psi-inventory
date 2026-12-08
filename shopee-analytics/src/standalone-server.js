@@ -225,8 +225,9 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
     res.json({
       ok: true,
       module: 'shopee-analytics',
-      deployed: status.available,
+      deployed: Boolean(status.lastDeployedCommit),
       lastDeployedCommit: status.lastDeployedCommit,
+      runningCommit: status.runningCommit,
       lastLogAt: status.lastLogAt,
       logTail: status.logTail,
     });

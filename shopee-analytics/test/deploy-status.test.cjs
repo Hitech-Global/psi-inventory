@@ -62,7 +62,14 @@ const fromLog = readDeployStatus({
   logFile: onlyLog,
 });
 assert.equal(fromLog.available, true, '有日志也算有状态');
-assert.equal(fromLog.lastDeployedCommit, '88b7be89', '要从日志里捞出 commit');
+assert.equal(fromLog.lastDeployedCommit, null, '开始部署日志不能充当成功部署记录');
+
+const runningSha = 'a'.repeat(40);
+const running = readDeployStatus({ stateFile: path.join(tmp, 'missing.txt'), logFile: onlyLog, runningCommit: runningSha });
+assert.equal(running.runningCommit, runningSha, '运行版本必须取自镜像内置的提交号');
+assert.equal(running.lastDeployedCommit, null, '运行版本与最后成功记录分开表示');
+fs.writeFileSync(stateFile, 'fatal: repository not found');
+assert.equal(readDeployStatus({ stateFile, logFile }).lastDeployedCommit, null, '损坏的状态文件不能作为提交号');
 
 // ---- 接口存在，且不提供「触发部署」 ----
 // ★ 路由挂在 standalone-server 而不是 http-router ——

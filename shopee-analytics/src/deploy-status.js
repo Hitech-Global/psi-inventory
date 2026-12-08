@@ -24,7 +24,6 @@
  */
 
 const fs = require('fs');
-const path = require('path');
 
 const DEFAULT_STATE_FILE = '/runtime/.last-deployed-commit';
 const DEFAULT_LOG_FILE = '/runtime/auto-deploy.log';
@@ -42,10 +41,12 @@ function readDeployStatus({
   stateFile = process.env.SHOPEE_DEPLOY_STATE_FILE || DEFAULT_STATE_FILE,
   logFile = process.env.SHOPEE_DEPLOY_LOG_FILE || DEFAULT_LOG_FILE,
   logLines = 30,
+  runningCommit = process.env.SHOPEE_SOURCE_COMMIT,
 } = {}) {
   const result = {
     available: false,
     lastDeployedCommit: null,
+    runningCommit: /^[0-9a-f]{40}$/i.test(runningCommit || '') ? runningCommit : null,
     stateFile,
     logFile,
     logTail: [],
@@ -56,7 +57,7 @@ function readDeployStatus({
   try {
     if (fs.existsSync(stateFile)) {
       const raw = fs.readFileSync(stateFile, 'utf8').trim();
-      if (raw) {
+      if (/^[0-9a-f]{40}$/i.test(raw)) {
         result.lastDeployedCommit = raw;
         result.available = true;
       }
@@ -73,19 +74,9 @@ function readDeployStatus({
       result.logTail = lines.slice(-Math.max(1, Number(logLines) || 30));
       result.available = true;
       // 日志第一行带时间戳 —— 那是最近一次部署的时间
-      const stamp = /^\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\]/.exec(result.logTail[result.logTail.length - 1] || '');
+      const stamp = /^\[?(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\]?/.exec(result.logTail[result.logTail.length - 1] || '');
       if (stamp) result.lastLogAt = stamp[1];
-      if (!result.lastDeployedCommit) {
-        // ★ 状态文件没写但日志有 —— 说明部署过但没记成功，
-        //   或者记录方式变了。把日志里的提交号找出来给读者看，
-        //   别只说「不知道」。
-        //   日志里这个号出现在好几种句式里（"远端 = xxx"、"开始部署 (xxx)"），
-        //   所以按「一段 hex」来找，而不是按某一句话式。
-        for (const line of result.logTail) {
-          const m = /(?<![0-9a-f])([0-9a-f]{7,40})(?![0-9a-f])/i.exec(line);
-          if (m) { result.lastDeployedCommit = m[1]; break; }
-        }
-      }
+      // An attempted or downloaded commit in logs is not proof of a deployment.
     }
   } catch {
     // 同上。

@@ -31,7 +31,9 @@ param(
     #   那条路（单分支克隆缺引用 / origin 不明 / dubious ownership / 被 prune）
     #   是 2026-12-08 一整天故障的根源，而它的作用只是「取代码」——
     #   既然取代码已经改走归档，这条路就整个去掉。
-    [switch]$SkipPull
+    [switch]$SkipPull,
+    [ValidatePattern('^([0-9a-f]{40})?$')]
+    [string]$SourceCommit = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -83,6 +85,44 @@ function Fail([string]$message) {
     exit 1
 }
 
+# Resolve Compose independently of docker.exe. User-installed CLI plugins may
+# be invisible to SYSTEM even when the engine itself is reachable.
+$composeExecutable = $dockerCmd.Source
+$composePrefix = @('compose')
+$previous = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+try {
+    $composeProbe = & $composeExecutable compose version 2>&1
+    $composeCode = $LASTEXITCODE
+} finally { $ErrorActionPreference = $previous }
+if ($null -eq $composeCode -or $composeCode -ne 0) {
+    $dockerBin = Split-Path -Parent $dockerCmd.Source
+    $composeCandidates = @(
+        (Join-Path $dockerBin 'docker-compose.exe'),
+        (Join-Path $dockerBin '../cli-plugins/docker-compose.exe'),
+        'C:\Users\hitec\.docker\cli-plugins\docker-compose.exe',
+        'C:\Program Files\Docker\cli-plugins\docker-compose.exe',
+        'C:\Program Files\Docker\Docker\resources\cli-plugins\docker-compose.exe'
+    )
+    $composeExecutable = $null
+    foreach ($candidate in $composeCandidates) {
+        if (-not (Test-Path -LiteralPath $candidate)) { continue }
+        $previous = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        try {
+            $composeProbe = & $candidate version 2>&1
+            $composeCode = $LASTEXITCODE
+        } finally { $ErrorActionPreference = $previous }
+        if ($null -ne $composeCode -and $composeCode -eq 0) {
+            $composeExecutable = $candidate
+            $composePrefix = @()
+            break
+        }
+    }
+    if (-not $composeExecutable) { Fail "Compose plugin unavailable under $env:USERNAME. $($composeProbe -join ' ')" }
+}
+Write-Host "Compose executable: $composeExecutable $($composePrefix -join ' ')"
+
 # ★★ 为什么所有 docker 调用都要走这个函数
 # 这台机器跑的是 Windows PowerShell 5.1。PS 5.1 有个老毛病：
 # 当 $ErrorActionPreference = 'Stop' 时，**native command 的 stderr 输出会被当成
@@ -102,23 +142,22 @@ function Invoke-DockerCompose {
     # ★ 重定向必须发生在 cmd 内部。若写成 PowerShell 层的 2>&1，
     #   docker 的 stderr 会被 PowerShell 当成 error record（PS 5.1 下会终止脚本）。
     #   放进 cmd 的命令行里，重定向由 cmd 完成，docker 的 stderr 变成 cmd 的 stdout。
-    $cmd = 'docker compose ' + ($Arguments -join ' ') + ' 2>&1'
     $previous = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try {
-        $output = & cmd /c $cmd
+        $output = & $composeExecutable @composePrefix @Arguments 2>&1
         $code = $LASTEXITCODE
     }
     finally {
         $ErrorActionPreference = $previous
     }
     if (-not $Quiet) { $output | Out-Host }
-    if ($code -ne 0) {
+    if ($null -eq $code -or $code -ne 0) {
         # 失败时一定要看到输出 —— 那才是原因。
         $output | Out-Host
         Fail "docker compose $($Arguments -join ' ') 失败（退出码 $code）"
     }
-    return $code
+    return $output
 }
 
 Write-Step '1/7 当前版本'
@@ -127,11 +166,15 @@ Write-Step '1/7 当前版本'
 #   「SYSTEM 找不到 docker」「SYSTEM 读不到 safe.directory」两个坑。
 Write-Host "运行账户：$env:USERNAME  (SID: $([Security.Principal.WindowsIdentity]::GetCurrent().User.Value))"
 Write-Host "docker ：$((Get-Command docker -ErrorAction SilentlyContinue).Source)"
-$prevLog = $ErrorActionPreference
+if ($SkipPull) {
+    if (-not $SourceCommit) { Fail '归档部署必须提供 SourceCommit' }
+    Write-Host "来源版本：$SourceCommit"
+} else {
+    $previous = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     git -c safe.directory=* log --oneline -1
-    $ErrorActionPreference = $prevLog
-Write-Host "分支：$(git -c safe.directory=* rev-parse --abbrev-ref HEAD)"
+    $ErrorActionPreference = $previous
+}
 
 Write-Step '2/7 清理已退出的一次性容器'
 # 为什么需要这一步：像 shopee-oauth-bootstrap-1101364305 这类一次性 bootstrap 容器
@@ -187,10 +230,12 @@ if (Test-Path 'runtime\.env') {
     Invoke-DockerCompose -Quiet -Arguments @('--env-file', 'runtime/.env', 'exec', '-T', 'postgres',
         'pg_restore', '--list', "/tmp/$fileName") | Out-Null
 
-    $containerId = (docker compose --env-file runtime/.env ps -q postgres).Trim()
+    $containerId = [string](Invoke-DockerCompose -Quiet -Arguments @('--env-file', 'runtime/.env', 'ps', '-q', 'postgres') | Select-Object -First 1)
+    if (-not $containerId.Trim()) { Fail 'PostgreSQL container ID missing' }
+    $containerId = $containerId.Trim()
     docker cp "${containerId}:/tmp/$fileName" $localFile
     if ($LASTEXITCODE -ne 0) { Fail '备份文件取出失败，中止部署' }
-    docker compose --env-file runtime/.env exec -T postgres rm -f "/tmp/$fileName" | Out-Null
+    Invoke-DockerCompose -Quiet -Arguments @('--env-file', 'runtime/.env', 'exec', '-T', 'postgres', 'rm', '-f', "/tmp/$fileName") | Out-Null
 
     $hash = (Get-FileHash -Algorithm SHA256 $localFile).Hash.ToLower()
     Write-Host "  ✅ 备份完成: $fileName ($((Get-Item $localFile).Length) bytes)"
@@ -211,7 +256,7 @@ if (Test-Path 'runtime\.env') {
         }
 }
 else {
-    Write-Host '  （未找到 runtime\.env，跳过备份）'
+    Fail '未找到 runtime\.env，无法确认备份配置，中止部署'
 }
 
 Write-Step '4/7 拉取代码'
@@ -265,12 +310,7 @@ if ($SkipPull) {
     #   （脏检查也一并跳过：归档同步本来就会让 git 认为「文件被改了」，
     #     那不是本地改动，是刚同步的新版本。）
     Write-Step '4/7 拉取代码（已由归档同步，跳过）'
-    $srcVersion = $null
-    $versionFile = Join-Path $repoRoot 'runtime\.deployed-source-version'
-    if (Test-Path $versionFile) {
-        $srcVersion = (Get-Content $versionFile -Raw -ErrorAction SilentlyContinue).Trim()
-    }
-    Write-Host "来源版本（归档同步）：$(if ($srcVersion) { $srcVersion } else { '未知' })"
+    Write-Host "来源版本（归档同步）：$SourceCommit"
 }
 else {
     # ★★ fetch 用**显式 refspec**，不用 `fetch origin --prune` ——
@@ -324,7 +364,11 @@ Set-Location $desktopDir
 # schema 与 preflight 服务在 profiles: ["tools"] 里，而 `docker compose build`
 # 默认只构建当前 profile 下的服务 —— 不加 profile 时它们会被跳过，
 # 导致 schema 容器跑的是旧镜像里的旧 schema.sql（新增的表不会建出来）。
-Invoke-DockerCompose -Arguments @('--env-file', 'runtime/.env', '--profile', 'tools', 'build') | Out-Null
+if (-not $SourceCommit) {
+    $SourceCommit = [string](git -c safe.directory=* rev-parse HEAD)
+    if ($LASTEXITCODE -ne 0 -or $SourceCommit -notmatch '^[0-9a-f]{40}$') { Fail '无法确定构建版本' }
+}
+Invoke-DockerCompose -Arguments @('--env-file', 'runtime/.env', '--profile', 'tools', 'build', '--build-arg', "SHOPEE_SOURCE_COMMIT=$SourceCommit") | Out-Null
 
 # ★ 这一步是**执行 schema（DDL）**，不是备份。
 # 它会用刚构建的镜像跑 schema.sql 等 DDL 文件（事务包裹 + ROLLBACK 保护，幂等），
@@ -337,27 +381,26 @@ Invoke-DockerCompose -Arguments @('--env-file', 'runtime/.env', '--profile', 'to
 # 表现为「前端已更新但后台同步任务还是旧代码」。
 # 上面第 6 步的 build 已经把镜像建好了，所以这里的 --build 只会命中缓存，
 # 不会重复构建 —— 它只是确保 app/oauth/worker 三者用的是同一批新镜像。
-Invoke-DockerCompose -Arguments @('--env-file', 'runtime/.env', 'up', '-d', '--build', 'app', 'oauth', 'worker') | Out-Null
+Invoke-DockerCompose -Arguments @('--env-file', 'runtime/.env', 'up', '-d', '--no-build', '--force-recreate', 'app', 'oauth', 'worker', 'ad-group-import-worker') | Out-Null
 
 Write-Step '7/7 验证'
-Start-Sleep -Seconds 8
-
-function Probe([string]$path, [int]$expect) {
+$verified = $false
+$deadline = (Get-Date).AddSeconds(120)
+while ((Get-Date) -lt $deadline) {
     try {
-        $response = Invoke-WebRequest -Uri "http://127.0.0.1:3090$path" -UseBasicParsing -TimeoutSec 10
-        $code = $response.StatusCode
+        $health = Invoke-WebRequest -Uri 'http://127.0.0.1:3090/api/shopee-analytics/health' -UseBasicParsing -TimeoutSec 10 -ErrorAction Stop
+        $oauthHealth = Invoke-WebRequest -Uri 'http://127.0.0.1:3091/health' -UseBasicParsing -TimeoutSec 10 -ErrorAction Stop
+        $status = Invoke-RestMethod -Uri 'http://127.0.0.1:3090/api/shopee-analytics/deploy/status' -TimeoutSec 10 -ErrorAction Stop
+        if ($health.StatusCode -eq 200 -and $oauthHealth.StatusCode -eq 200 -and $status.runningCommit -eq $SourceCommit) {
+            $verified = $true
+            break
+        }
+        Write-Host "等待运行版本对齐 $SourceCommit（当前 $($status.runningCommit)）"
+    } catch {
+        Write-Host "等待服务就绪：$($_.Exception.Message)"
     }
-    catch {
-        $code = if ($_.Exception.Response) { [int]$_.Exception.Response.StatusCode } else { 0 }
-    }
-    $mark = if ($code -eq $expect) { '✅' } else { '⚠️ ' }
-    Write-Host ("  {0} {1,-38} {2}" -f $mark, $path, $code)
+    Start-Sleep -Seconds 5
 }
-
-Probe '/api/shopee-analytics/health' 200
-Probe '/connections' 200
-Probe '/connections.html' 200
-Probe '/app.js' 200
-
-Write-Host ''
-Write-Host '✅ 部署完成。浏览器打开 https://analytics.hitechanalysis.top 刷新即可看到「平台接入」入口。' -ForegroundColor Green
+if (-not $verified) { Fail "服务健康或运行版本校验失败，期望 $SourceCommit" }
+Write-Host "部署验证通过，运行版本 $SourceCommit" -ForegroundColor Green
+exit 0

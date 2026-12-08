@@ -61,7 +61,7 @@ param(
     [switch]$SkipInstall
 )
 
-$ErrorActionPreference = 'Continue'
+$ErrorActionPreference = 'Stop'
 
 function Step([string]$Title) {
     Write-Output ''
@@ -70,6 +70,16 @@ function Step([string]$Title) {
 function Ok([string]$Message) { Write-Host "  OK  $Message" -ForegroundColor Green }
 function Warn([string]$Message) { Write-Host "  !   $Message" -ForegroundColor Yellow }
 function Fail([string]$Message) { Write-Host "  X   $Message" -ForegroundColor Red }
+
+# Verify elevation before downloading or modifying the installed scripts.
+if (-not $SkipInstall) {
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $principalCheck = New-Object Security.Principal.WindowsPrincipal($identity)
+    if (-not $principalCheck.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+        Fail 'Administrator privileges are required. Open PowerShell with Run as administrator.'
+        exit 1
+    }
+}
 
 # ---- 1) download the branch archive ----
 Step '1. Download the newest code (archive, not git)'
@@ -132,7 +142,7 @@ Step '2. Install self-deploy (OpenSSH + scheduled task)'
 Write-Output '  This registers a scheduled task that downloads the newest'
 Write-Output '  archive every cycle and deploys it - no git involved.'
 Write-Output ''
-& powershell -NoProfile -ExecutionPolicy Bypass -File $installScript -Branch $Branch -SourceRoot $srcRoot
+& powershell -NoProfile -ExecutionPolicy Bypass -File $installScript -Branch $Branch -SourceRoot $srcRoot -RepoRoot $RepoRoot
 $installCode = $LASTEXITCODE
 
 Step 'Result'
@@ -149,7 +159,7 @@ else {
     Write-Output 'To check whether the scheduled task got registered:'
     Write-Output "   Get-ScheduledTask -TaskName 'ShopeeAnalytics AutoDeploy'"
     Write-Output 'To read the deployment log:'
-    Write-Output "   Get-Content '$RepoRoot\runtime\auto-deploy.log' -Tail 50"
+    Write-Output "   Get-Content '$RepoRoot\shopee-analytics\deploy\desktop\runtime\auto-deploy.log' -Tail 50"
     Write-Output 'NOTE: registering the task needs an ADMIN PowerShell.'
 }
 exit $installCode

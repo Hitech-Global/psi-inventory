@@ -53,19 +53,20 @@
 param(
     [switch]$NoSsh,
     [switch]$NoTask,
+    [ValidateRange(1, 1440)]
     [int]$TaskIntervalMinutes = 5,
     [string]$Branch = 'fix/shopee-brand-portal-modern-oauth-20261027',
     [switch]$DeepVerify,
-    [string]$SourceRoot = ''
+    [string]$SourceRoot = '',
+    [string]$RepoRoot = 'D:\电商数据分析系统\psi-inventory-feishu-auth'
 )
 
 $ErrorActionPreference = 'Continue'
 
-$repoRoot = 'D:\电商数据分析系统\psi-inventory-feishu-auth'
 $workDir = Join-Path $repoRoot 'shopee-analytics'
 $deployDir = Join-Path $workDir 'deploy'
 $autoDeployScript = Join-Path $deployDir 'auto-deploy.ps1'
-$runtimeDir = Join-Path $repoRoot 'runtime'
+$runtimeDir = Join-Path $deployDir 'desktop/runtime'
 $taskName = 'ShopeeAnalytics AutoDeploy'
 # ★ 日志与状态文件放在**同一个目录**，且与 auto-deploy.ps1 里的完全一致 ——
 #   两边路径不一致时，5/5 实测永远读不到 SYSTEM 的输出，
@@ -84,6 +85,16 @@ function Fail([string]$Message) { Write-Host "  ✗ $Message" -ForegroundColor R
 # ---- 0. 前置检查 ----
 Step '0. 前置检查'
 
+# Validate privileges before copying scripts or altering an existing task.
+if (-not $NoTask -or -not $NoSsh) {
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $principalCheck = New-Object Security.Principal.WindowsPrincipal($identity)
+    if (-not $principalCheck.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+        Fail '安装计划任务或 OpenSSH 需要提升权限。请通过“以管理员身份运行”打开 PowerShell。'
+        exit 1
+    }
+}
+
 if (-not (Test-Path $runtimeDir)) {
     New-Item -ItemType Directory -Force -Path $runtimeDir | Out-Null
     Ok '已创建 runtime 目录'
@@ -97,43 +108,21 @@ if ($SourceRoot) {
         exit 1
     }
     Write-Output '  从归档复制最新部署脚本（不走 git）…'
-    Copy-Item -Path (Join-Path $srcDeployDir '*.ps1') -Destination $deployDir -Force
+    New-Item -ItemType Directory -Force -Path $deployDir -ErrorAction Stop | Out-Null
+    $installLock = $null
+    try {
+        $installLock = [IO.File]::Open((Join-Path $runtimeDir 'auto-deploy.lock'), [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+        Copy-Item -Path (Join-Path $srcDeployDir '*.ps1') -Destination $deployDir -Force -ErrorAction Stop
+    } catch {
+        Fail "刷新部署脚本失败，已有部署运行或文件无法写入：$($_.Exception.Message)"
+        exit 1
+    } finally {
+        if ($installLock) { $installLock.Dispose() }
+    }
     Ok "部署脚本已从归档刷新：$deployDir"
 }
 else {
-    # ---- 0b. 退化路径：用 git 自举（没有归档时）----
-    Write-Output '  没有提供归档，改用 git 拉取最新脚本…'
-    Push-Location $repoRoot
-    try {
-        $pullOutput = cmd /c "git fetch origin +refs/heads/$Branch`:refs/remotes/origin/$Branch 2>&1"
-        $pullCode = $LASTEXITCODE
-    } finally {
-        Pop-Location
-    }
-    if ($pullCode -ne 0) {
-        Fail "git fetch 失败（退出码 $pullCode）"
-        Write-Output ($pullOutput | Out-String)
-        Fail '检查这台机器的网络，或改用归档方式（bootstrap 会自动走归档）'
-        exit 1
-    }
-    Push-Location $repoRoot
-    try {
-        cmd /c "git checkout -B $Branch origin/$Branch 2>&1" | Out-Null
-        $checkoutCode = $LASTEXITCODE
-        if ($checkoutCode -eq 0) {
-            cmd /c "git reset --hard origin/$Branch 2>&1" | Out-Null
-            $resetCode = $LASTEXITCODE
-        } else {
-            $resetCode = $checkoutCode
-        }
-    } finally {
-        Pop-Location
-    }
-    if ($resetCode -ne 0) {
-        Fail "切到 origin/$Branch 失败（退出码 $resetCode）"
-        exit 1
-    }
-    Ok "已拉取到 origin/$Branch"
+    Write-Output '使用本机已安装的部署脚本。需要更新脚本时，通过归档入口安装。'
 }
 
 if (-not (Test-Path $autoDeployScript)) {
@@ -188,47 +177,23 @@ if (-not $NoSsh) {
     Warn '已跳过 —— 只装计划任务自部署'
 }
 
-# ---- 2. SYSTEM 账户的 git 配置 ----
-# ★ 计划任务以 SYSTEM 账户运行，仓库目录属于 hitec 用户 ——
-#   git 会报 "detected dubious ownership" 并拒绝 fetch/pull。
-#   用户级 ~/.gitconfig 里的豁免 SYSTEM 读不到（那是另一个账户的配置文件）。
-#   部署脚本里已经给每次 git 调用加了 -c safe.directory=* 作为兜底，
-#   这里再补一份全局配置 —— 双保险。
-Step '2/5 给 SYSTEM 账户配置 git safe.directory'
-$systemProfile = 'C:\Windows\System32\config\systemprofile'
-$systemGitConfig = Join-Path $systemProfile '.gitconfig'
-try {
-    New-Item -ItemType Directory -Force -Path $systemProfile -ErrorAction Stop | Out-Null
-    $existing = ''
-    if (Test-Path $systemGitConfig) {
-        $existing = Get-Content $systemGitConfig -Raw -ErrorAction SilentlyContinue
-    }
-    if ($existing -match '(?m)^\s*\[safe\]' -and $existing -match 'directory\s*=\s*\*') {
-        Ok "已存在豁免：$systemGitConfig"
-    } else {
-        $block = "`r`n[safe]`r`n`tdirectory = *`r`n"
-        if ($existing -and $existing.Trim()) {
-            $new = $existing.TrimEnd() + "`r`n" + $block
-        } else {
-            $new = $block
-        }
-        Set-Content -Path $systemGitConfig -Value $new -Encoding UTF8 -NoNewline -ErrorAction Stop
-        Ok "已写入：$systemGitConfig"
-    }
-} catch {
-    Warn "写 SYSTEM 的 git 配置失败（可忽略，脚本内已用 -c safe.directory=* 兜底）：$($_.Exception.Message)"
+Step '2/5 检查部署入口'
+# Archive deployment does not require changing another account's git config.
+if (-not (Test-Path -LiteralPath $autoDeployScript)) {
+    Fail '部署入口不存在'
+    exit 1
+}
+
+if ($NoTask) {
+    Write-Output '按参数跳过计划任务注册与执行。'
+    exit 0
 }
 
 # ---- 3. 注册计划任务 ----
 Step "3/5 注册计划任务（每 $TaskIntervalMinutes 分钟）"
 
-# ★★ 触发器必须**同时**给 -RepetitionInterval 和 -RepetitionDuration ——
-#   只给 interval 不给 duration = 重复周期没有长度 = 只触发一次。
-#   ★ 而 [TimeSpan]::MaxValue 会被任务 XML 判为超范围
-#     （序列化成 P999999999DT23H59M59S，注册直接失败）——
-#     实测过：用固定的 3650 天（10 年）。
-#   （CIM 提供程序在省略 -RepetitionDuration 时默认给 P3650D，
-#     所以「不写也能重复」—— 但写明确更省心。）
+# Use an explicit supported duration. Omitted duration is not evidence that
+# repetition is broken. Inspect exported XML and actual scheduled invocations.
 $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) `
     -RepetitionInterval (New-TimeSpan -Minutes $TaskIntervalMinutes) `
     -RepetitionDuration (New-TimeSpan -Days 3650)
@@ -236,7 +201,7 @@ $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) `
 # ★ 任务执行的是 auto-deploy.ps1 —— 它每次都从 GitHub 归档取最新代码。
 #   内容会被归档刷新，所以部署逻辑永远是最新的。
 $action = New-ScheduledTaskAction -Execute 'powershell.exe' `
-    -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$autoDeployScript`""
+    -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$autoDeployScript`" -Branch $Branch -RepoRoot `"$RepoRoot`""
 
 # ★ 用 SYSTEM 账户 + 最高权限：
 #   - 用户注销后计划任务照样跑（否则晚上关机/注销就断了）
@@ -248,7 +213,7 @@ $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccou
 $settings = New-ScheduledTaskSettingsSet `
     -MultipleInstances IgnoreNew `
     -StartWhenAvailable `
-    -ExecutionTimeLimit (New-TimeSpan -Minutes 30) `
+    -ExecutionTimeLimit (New-TimeSpan -Minutes 40) `
     -AllowStartIfOnBatteries `
     -DontStopIfGoingOnBatteries
 
@@ -256,7 +221,7 @@ try {
     # ★★ 必须带 -Force ——
     #   任务已经存在时，不带 -Force 的 Register-ScheduledTask 报的是
     #   「拒绝访问」(ERROR_ACCESS_DENIED)，而不是「已存在」。
-    Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
+    # Updating in place preserves the existing task if registration fails.
     Register-ScheduledTask -TaskName $taskName -Force `
         -Action $action -Trigger $trigger -Principal $principal -Settings $settings `
         -Description 'Shopee Analytics 自部署：每 5 分钟从 GitHub 归档取最新代码，有新提交就重建并重启。' `
@@ -327,7 +292,8 @@ if (Test-Path $logFile) {
 $infoBefore = Get-ScheduledTaskInfo -TaskName $taskName -ErrorAction SilentlyContinue
 
 try {
-    Start-ScheduledTask -TaskName $taskName
+    $startedAfter = (Get-Date).AddSeconds(-1)
+    Start-ScheduledTask -TaskName $taskName -ErrorAction Stop
     Write-Output '  已触发，等待最多 180 秒（部署本身可能要更久）...'
     $deadline = (Get-Date).AddSeconds(180)
     $newLines = @()
@@ -345,6 +311,13 @@ try {
     }
 
     $infoAfter = Get-ScheduledTaskInfo -TaskName $taskName -ErrorAction SilentlyContinue
+    $observedTask = Get-ScheduledTask -TaskName $taskName -ErrorAction Stop
+    if (-not $infoAfter -or $infoAfter.LastRunTime -lt $startedAfter) {
+        throw '无法确认任务执行记录'
+    }
+    if ($observedTask.State -notin @('Running', 'Queued') -and $infoAfter.LastTaskResult -ne 0) {
+        throw "任务执行失败，结果码 $($infoAfter.LastTaskResult)"
+    }
     if ($infoAfter) {
         Write-Output "  上次运行：$($infoAfter.LastRunTime)"
         Write-Output "  上次结果：$($infoAfter.LastTaskResult)"
@@ -354,7 +327,7 @@ try {
     if ($newLines.Count -gt 0) {
         Write-Output '  SYSTEM 账户下的输出：'
         $newLines | Select-Object -First 20 | ForEach-Object { Write-Output "    $_" }
-        Ok 'SYSTEM 账户已开始工作（日志有输出即说明链路是通的）'
+        Write-Output '已观察到任务日志，部署结果仍需等待健康检查与版本校验。'
     } else {
         Warn 'SYSTEM 账户暂时没有产生日志输出 —— 可能正在取代码（归档较大），稍后再看'
     }
@@ -387,7 +360,8 @@ try {
         }
     }
 } catch {
-    Warn "触发失败：$($_.Exception.Message)"
+    Fail "触发失败：$($_.Exception.Message)"
+    exit 1
 }
 
 Write-Output ''
