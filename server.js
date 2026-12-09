@@ -33,7 +33,7 @@ const { withGenerateClient, withAsyncPoolClient } = require('./pg-async'); // �
 const { importCommercialInvoicesPg } = require('./wave2a-ci-batch-import-pg.js'); // Wave 2A: CI batch-import PG async path
 const { importProformaInvoicesPg } = require('./wave2b-pi-batch-import-pg.js'); // Wave 2B: PI batch-import PG async path
 const { generatePONumber } = require('./po-number');
-const { slimReplenishmentRow, projectDailySalesRow, shiftYmdDate, sumDailySalesWindow, buildDailySalesMetrics } = require('./rp-projection'); // 订单预测响应投影 + 按天销量周期指标
+const { slimReplenishmentRow, projectDailySalesRow, shiftYmdDate, buildDailySalesMetrics } = require('./rp-projection'); // 订单预测响应投影 + 按天销量周期指标
 const { inventoryValueKey, buildInventoryFinancialValueMap } = require('./inventory-asset-values');
 const { buildWacCostChangeRows, resolveWacCostChangeHistory, summarizeWacCostChangeRows, chunkWacCostChangeRows, getUniqueWacCcRecipientIds, buildWacGroupRecipientId, parseWacGroupRecipientId, buildWacCostChangeCard, cardToFallbackText } = require('./wac-notification');
 const {
