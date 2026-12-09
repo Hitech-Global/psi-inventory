@@ -51,9 +51,7 @@ function createRedragonCiQuotationSync(deps) {
       "INNER JOIN skus sm ON UPPER(TRIM(sm.sku_code)) = UPPER(TRIM(i.sku_code)) AND LOWER(TRIM(sm.brand)) = 'redragon' " +
       "WHERE LOWER(TRIM(ci.brand)) = 'redragon' " +
       "AND LOWER(TRIM(COALESCE(ci.trade_mode, 'international'))) NOT IN ('domestic', 'local', '国内贸易') " +
-      "AND LOWER(TRIM(COALESCE(ci.ci_status, ''))) NOT IN ('void', 'voided', 'cancelled', 'canceled', 'deleted') " +
-      "AND LOWER(TRIM(COALESCE(sm.status, 'normal'))) NOT IN ('stopped', 'discontinued', 'inactive', '停产', '已停产', 'eol', 'end_of_life') " +
-      "AND LOWER(TRIM(COALESCE(sm.lifecycle_status, ''))) NOT IN ('stopped', 'discontinued', '停产', '已停产', 'eol', 'end_of_life')",
+      "AND LOWER(TRIM(COALESCE(ci.ci_status, ''))) NOT IN ('void', 'voided', 'cancelled', 'canceled', 'deleted')",
       []
     ).rows || [];
   }
@@ -66,9 +64,7 @@ function createRedragonCiQuotationSync(deps) {
       "FROM historical_commercial_invoices h " +
       "INNER JOIN historical_commercial_invoice_items i ON i.hci_id = h.id " +
       "INNER JOIN skus sm ON UPPER(TRIM(sm.sku_code)) = UPPER(TRIM(i.sku_code)) AND LOWER(TRIM(sm.brand)) = 'redragon' " +
-      "WHERE LOWER(TRIM(h.brand_name)) = 'redragon' " +
-      "AND LOWER(TRIM(COALESCE(sm.status, 'normal'))) NOT IN ('stopped', 'discontinued', 'inactive', '停产', '已停产', 'eol', 'end_of_life') " +
-      "AND LOWER(TRIM(COALESCE(sm.lifecycle_status, ''))) NOT IN ('stopped', 'discontinued', '停产', '已停产', 'eol', 'end_of_life')",
+      "WHERE LOWER(TRIM(h.brand_name)) = 'redragon'",
       []
     ).rows || [];
   }
