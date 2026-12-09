@@ -70,7 +70,7 @@ assert.equal(anchoredMetrics.last_7_days, 280, 'last 7 days must be Dec 3–9, n
 assert.equal(anchoredMetrics.last_14_days, 315, 'last 14 days must be Nov 26–Dec 9');
 assert.equal(anchoredMetrics.last_30_days, 347, 'last 30 days must be Nov 10–Dec 9');
 assert.equal(anchoredMetrics.previous_7_days, 35);
-assert.equal(anchoredMetrics.previous_14_days, 49);
+assert.equal(anchoredMetrics.previous_14_days, 28);
 assert.equal(anchoredMetrics.previous_30_days, 0);
 assert.equal(anchoredMetrics.avg_daily_sales, 11.57, 'daily average must use the full rolling 30-day window');
 assert.equal(anchoredMetrics.trend, 'up');
