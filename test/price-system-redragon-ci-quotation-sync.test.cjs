@@ -25,6 +25,14 @@ function createHarness() {
       currency: 'RMB', created_at: '2026-10-16T01:00:00Z', updated_at: '2026-10-16T01:00:00Z',
       source_item_id: 'item-mouse', sku_code: 'RDM724W', master_sku_code: 'RDM724W',
       unit_price: '41.9', net_unit_price: '41.062', product_type: '游戏鼠标', model: 'M724', spec: ''
+    },
+    {
+      // This SKU is discontinued/stopped in the SKU master but its CI FOB must remain usable.
+      source_ci_id: 'ci-k733', ci_no: 'HIT20260717-1A', ci_date: '2026-07-29', country: '印度尼西亚', supplier_id: 'supplier-redragon',
+      currency: 'RMB', created_at: '2026-07-29T01:00:00Z', updated_at: '2026-07-29T01:00:00Z',
+      source_item_id: 'item-k733', sku_code: 'RDK733RGB', master_sku_code: 'RDK733RGB',
+      unit_price: '69.2', net_unit_price: '67.816', product_type: '游戏键盘', model: 'K733', spec: '',
+      master_status: 'discontinued', master_lifecycle_status: 'stopped'
     }
   ];
   const historicalRows = [
@@ -136,8 +144,9 @@ test('uses the latest CI date per SKU across all countries and preserves the CI 
   const rdgs = ciQuotes.find(row => row.sku_code === 'RDGS515');
   const mouse = ciQuotes.find(row => row.sku_code === 'RDM724W');
   const keyboard = ciQuotes.find(row => row.sku_code === 'RDBM2995');
+  const discontinuedKeyboard = ciQuotes.find(row => row.sku_code === 'RDK733RGB');
 
-  assert.equal(result.latest_sku_count, 3);
+  assert.equal(result.latest_sku_count, 4);
   assert.equal(rdgs.quote_date, '2026-11-20');
   assert.equal(rdgs.quote_price, 72, 'FOB uses CI unit_price, not the discounted net_unit_price');
   assert.equal(rdgs.currency, 'RMB');
@@ -145,13 +154,19 @@ test('uses the latest CI date per SKU across all countries and preserves the CI 
   assert.match(rdgs.remark, /CI-MY/);
   assert.equal(mouse.quote_date, '2026-10-16');
   assert.equal(keyboard.quote_date, '2026-05-15');
+  assert.equal(discontinuedKeyboard.quote_date, '2026-07-29');
+  assert.equal(discontinuedKeyboard.quote_price, 69.2);
+  assert.equal(discontinuedKeyboard.currency, 'RMB');
   assert.equal(db.quotes.some(row => row.id === 'manual-rdgs515'), true, 'manual supplier quotation history is preserved');
   assert.equal(db.quotes.some(row => row.id === 'old-ci-row'), false, 'stale CI-derived quote rows are removed');
   assert.equal(db.quotes.some(row => row.id === 'existing-ci-mouse'), true, 'an existing CI row is updated in place');
   assert.equal(db.syncCalls.length, 1);
-  assert.equal(db.syncCalls[0].keys.length, 4, 'the removed stale CI SKU is also rechecked in price-system sync');
-  assert.equal(result.price_system_sync.sku_updated, 4);
-  assert.ok(db.queries.filter(sql => sql.includes('FROM commercial_invoices ci') || sql.includes('FROM historical_commercial_invoices h')).every(sql => sql.includes('sm.color_spec AS spec') && !sql.includes('sm.spec')));
+  assert.equal(db.syncCalls[0].keys.length, 5, 'the removed stale CI SKU and all current CI SKUs are rechecked in price-system sync');
+  assert.equal(result.price_system_sync.sku_updated, 5);
+  const ciSourceQueries = db.queries.filter(sql => sql.includes('FROM commercial_invoices ci') || sql.includes('FROM historical_commercial_invoices h'));
+  assert.ok(ciSourceQueries.every(sql => sql.includes('sm.color_spec AS spec') && !sql.includes('sm.spec')));
+  assert.ok(ciSourceQueries.every(sql => !sql.includes('sm.status') && !sql.includes('sm.lifecycle_status')),
+    'CI FOB source selection must include discontinued/stopped SKU masters');
 });
 
 test('re-running the CI refresh is idempotent', () => {
@@ -162,8 +177,8 @@ test('re-running the CI refresh is idempotent', () => {
   assert.equal(second.inserted, 0);
   assert.equal(second.updated, 0);
   assert.equal(second.deleted, 0);
-  assert.equal(second.unchanged, 3);
-  assert.equal(db.quotes.filter(row => row.source_sheet === 'CI').length, 3);
+  assert.equal(second.unchanged, 4);
+  assert.equal(db.quotes.filter(row => row.source_sheet === 'CI').length, 4);
 });
 
 test('quotation management and price system both refresh Redragon CI FOB before reading', () => {
