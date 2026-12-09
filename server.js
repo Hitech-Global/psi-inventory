@@ -33,7 +33,7 @@ const { withGenerateClient, withAsyncPoolClient } = require('./pg-async'); // �
 const { importCommercialInvoicesPg } = require('./wave2a-ci-batch-import-pg.js'); // Wave 2A: CI batch-import PG async path
 const { importProformaInvoicesPg } = require('./wave2b-pi-batch-import-pg.js'); // Wave 2B: PI batch-import PG async path
 const { generatePONumber } = require('./po-number');
-const { slimReplenishmentRow, projectDailySalesRow, shiftYmdDate, sumDailySalesWindow } = require('./rp-projection'); // 订单预测响应投影 + 按天环比展示辅助
+const { slimReplenishmentRow, projectDailySalesRow, shiftYmdDate, buildDailySalesMetrics } = require('./rp-projection'); // 订单预测响应投影 + 按天销量周期指标
 const { inventoryValueKey, buildInventoryFinancialValueMap } = require('./inventory-asset-values');
 const { buildWacCostChangeRows, resolveWacCostChangeHistory, summarizeWacCostChangeRows, chunkWacCostChangeRows, getUniqueWacCcRecipientIds, buildWacGroupRecipientId, parseWacGroupRecipientId, buildWacCostChangeCard, cardToFallbackText } = require('./wac-notification');
 const {
@@ -8184,13 +8184,18 @@ app.get('/api/replenishment-suggestions/daily-sales', requireApiPermission('repl
   sql += ' ORDER BY CASE WHEN rs.lifecycle_status IN (\'stopped\',\'discontinued\') THEN 1 ELSE 0 END, rs.sku_code';
   const skus = query(sql, params).rows.map(applyLiveForecastInventory);
 
-  // 查询展示日期范围 + 最近60天出库记录：表格仍展示原日期范围，额外60天只用于计算7/14/30天等长环比。
+  // 每日明细仍按用户选择的日期范围展示；近7/14/30天及趋势固定以今天为截止日。
+  // 查询窗口取「展示区间」与「今天往前60天」的并集，确保历史/未来日期筛选不会改变滚动指标。
   const skuCodes = skus.map(s => s.sku_code);
   if (skuCodes.length === 0) { return res.json({ dates, skus: [] }); }
   const placeholders = skuCodes.map(() => '?').join(',');
-  const endDate = dates[dates.length - 1];
-  const comparisonStartDate = shiftYmdDate(endDate, -59);
-  const startDate = comparisonStartDate && dates[0] < comparisonStartDate ? dates[0] : (comparisonStartDate || dates[0]);
+  const displayStartDate = dates[0];
+  const displayEndDate = dates[dates.length - 1];
+  const now = new Date();
+  const todayDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const comparisonStartDate = shiftYmdDate(todayDate, -59);
+  const startDate = comparisonStartDate && displayStartDate < comparisonStartDate ? displayStartDate : (comparisonStartDate || displayStartDate);
+  const endDate = displayEndDate > todayDate ? displayEndDate : todayDate;
   const isOnline = req.query.tab === 'online';
   const isOffline = req.query.tab === 'offline';
   let channelFilter = '';
@@ -8218,34 +8223,22 @@ app.get('/api/replenishment-suggestions/daily-sales', requireApiPermission('repl
     salesMap[r.sku_code][r.normalized_order_date] = r.qty;
   });
 
-  // 组装结果
+  // 组装结果：日期明细只负责展示；滚动周期指标独立按今天计算，不受历史日期筛选影响。
   const result = skus.map(sku => {
     const dailyMap = salesMap[sku.sku_code] || {};
     const daily = dates.map(d => dailyMap[d] || 0);
-    const last7 = daily.slice(-7).reduce((a, b) => a + b, 0);
-    const last14 = daily.slice(-14).reduce((a, b) => a + b, 0);
-    const last30 = daily.slice(-30).reduce((a, b) => a + b, 0);
-    const avgWindow = Math.min(daily.length, 30);
-    const avgDaily = avgWindow > 0 ? Math.round((last30 / avgWindow) * 100) / 100 : 0;
-    // 销量趋势：近7天 vs 前7天
-    const recent7 = daily.slice(-7).reduce((a, b) => a + b, 0);
-    const prev7 = daily.slice(-14, -7).reduce((a, b) => a + b, 0);
-    let trend = 'flat';
-    if (recent7 > prev7 * 1.1) trend = 'up';
-    else if (recent7 < prev7 * 0.9 && prev7 > 0) trend = 'down';
-    else if (recent7 === 0 && prev7 === 0) trend = 'flat';
-
-    // 对比各自前一个等长周期；若历史筛选范围不足7/14/30天，则按实际可见天数对比。
-    const period7Days = Math.min(dates.length, 7);
-    const period14Days = Math.min(dates.length, 14);
-    const period30Days = Math.min(dates.length, 30);
-    const previousPeriods = {
-      previous_7_days: sumDailySalesWindow(dailyMap, endDate, period7Days, period7Days),
-      previous_14_days: sumDailySalesWindow(dailyMap, endDate, period14Days, period14Days),
-      previous_30_days: sumDailySalesWindow(dailyMap, endDate, period30Days, period30Days)
-    };
-    return projectDailySalesRow(sku, daily, last7, last14, last30, avgDaily, trend, previousPeriods);
-    });
+    const periodMetrics = buildDailySalesMetrics(dailyMap, todayDate);
+    return projectDailySalesRow(
+      sku,
+      daily,
+      periodMetrics.last_7_days,
+      periodMetrics.last_14_days,
+      periodMetrics.last_30_days,
+      periodMetrics.avg_daily_sales,
+      periodMetrics.trend,
+      periodMetrics
+    );
+  });
 
   res.json({ dates, skus: result });
 }));

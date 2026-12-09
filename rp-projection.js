@@ -115,10 +115,36 @@ function projectDailySalesRow(sku, daily, last7, last14, last30, avg, trend, pre
   };
 }
 
+// Rolling daily-sales KPIs are always anchored to today's date, never to the selected display range.
+function buildDailySalesMetrics(dailyMap, todayDate) {
+  const last7 = sumDailySalesWindow(dailyMap, todayDate, 7, 0);
+  const last14 = sumDailySalesWindow(dailyMap, todayDate, 14, 0);
+  const last30 = sumDailySalesWindow(dailyMap, todayDate, 30, 0);
+  const previous7 = sumDailySalesWindow(dailyMap, todayDate, 7, 7);
+  const previous14 = sumDailySalesWindow(dailyMap, todayDate, 14, 14);
+  const previous30 = sumDailySalesWindow(dailyMap, todayDate, 30, 30);
+
+  let trend = 'flat';
+  if (last7 > previous7 * 1.1) trend = 'up';
+  else if (last7 < previous7 * 0.9 && previous7 > 0) trend = 'down';
+
+  return {
+    last_7_days: last7,
+    last_14_days: last14,
+    last_30_days: last30,
+    previous_7_days: previous7,
+    previous_14_days: previous14,
+    previous_30_days: previous30,
+    avg_daily_sales: Math.round((last30 / 30) * 100) / 100,
+    trend
+  };
+}
+
 module.exports = {
   RP_UNUSED_RESPONSE_FIELDS,
   slimReplenishmentRow,
   projectDailySalesRow,
   shiftYmdDate,
-  sumDailySalesWindow
+  sumDailySalesWindow,
+  buildDailySalesMetrics
 };
