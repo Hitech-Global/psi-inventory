@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const period = require('../assets/rp-sales-period');
+const dailyMetrics = require('../rp-projection').buildDailySalesMetrics;
 
 assert.deepEqual(period.previousEqualRange('2026-11-24', '2026-11-30'), {
   start: '2026-11-17',
@@ -48,12 +49,43 @@ assert.deepEqual(period.comparison(6, 0), { kind: 'new', percent: null });
 assert.deepEqual(period.comparison(0, 4), { kind: 'down', percent: -100 });
 assert.deepEqual(period.comparison(4, 4), { kind: 'flat', percent: 0 });
 
+
+// Rolling 7/14/30-day KPIs must stay anchored to today even when the daily table
+// displays a historical or future custom range.
+const dailyMap = {};
+for (let day = 10; day <= 25; day++) {
+  dailyMap[`2026-11-${String(day).padStart(2, '0')}`] = 2;
+}
+for (let day = 26; day <= 30; day++) {
+  dailyMap[`2026-11-${day}`] = 5;
+}
+dailyMap['2026-12-01'] = 5;
+dailyMap['2026-12-02'] = 5;
+[10, 20, 30, 40, 50, 60, 70].forEach((qty, index) => {
+  dailyMap[`2026-12-${String(index + 3).padStart(2, '0')}`] = qty;
+});
+dailyMap['2026-12-10'] = 9999; // Future display dates must not leak into rolling KPIs.
+const anchoredMetrics = dailyMetrics(dailyMap, '2026-12-09');
+assert.equal(anchoredMetrics.last_7_days, 280, 'last 7 days must be Dec 3–9, not the last 7 selected display dates');
+assert.equal(anchoredMetrics.last_14_days, 315, 'last 14 days must be Nov 26–Dec 9');
+assert.equal(anchoredMetrics.last_30_days, 347, 'last 30 days must be Nov 10–Dec 9');
+assert.equal(anchoredMetrics.previous_7_days, 35);
+assert.equal(anchoredMetrics.previous_14_days, 49);
+assert.equal(anchoredMetrics.previous_30_days, 0);
+assert.equal(anchoredMetrics.avg_daily_sales, 11.57, 'daily average must use the full rolling 30-day window');
+assert.equal(anchoredMetrics.trend, 'up');
+
 const root = path.join(__dirname, '..');
 const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
 const ciFilter = fs.readFileSync(path.join(root, 'assets', 'ci-single-date-filter.js'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 
+assert.ok(server.includes("const periodMetrics = buildDailySalesMetrics(dailyMap, todayDate);"), 'daily forecast rolling KPIs must use today as their anchor');
+assert.ok(server.includes("const endDate = displayEndDate > todayDate ? displayEndDate : todayDate;"), 'daily sales query must include today even when the selected display range ends in the past');
+assert.ok(server.includes("const startDate = comparisonStartDate && displayStartDate < comparisonStartDate ? displayStartDate : (comparisonStartDate || displayStartDate);"), 'daily sales query must include both the selected display range and the 60-day comparison window');
+assert.ok(server.includes("const daily = dates.map(d => dailyMap[d] || 0);"), 'daily date columns must continue to follow the selected display range');
+assert.ok(!server.includes("const last7 = daily.slice(-7)"), 'rolling KPIs must not be calculated from the selected display-date array');
 assert.ok(server.includes("/api/replenishment-suggestions/sales-period"), 'period sales API route must exist');
 assert.ok(server.includes("buildSalesDataScopeFilter(req, 'sr')"), 'period sales API must enforce sales data scope');
 assert.ok(server.includes('sr.is_valid_order = 1'), 'period sales API must exclude invalid orders');
