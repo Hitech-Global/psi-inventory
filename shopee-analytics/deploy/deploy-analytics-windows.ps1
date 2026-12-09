@@ -299,8 +299,13 @@ Invoke-DockerCompose -Arguments @('--env-file', 'runtime/.env', 'exec', '-T', 'p
 Invoke-DockerCompose -Quiet -Arguments @('--env-file', 'runtime/.env', 'exec', '-T', 'postgres',
     'pg_restore', '--list', "/tmp/$fileName") | Out-Null
 
-$containerId = [string](Invoke-DockerCompose -Quiet -Arguments @('--env-file', 'runtime/.env', 'ps', '-q', 'postgres') | Select-Object -First 1)
-if (-not $containerId.Trim()) { Fail 'PostgreSQL container ID missing' }
+# Invoke-DockerCompose returns a [pscustomobject]@{ Code; Output }, NOT a plain string.
+# Casting the object straight to [string] yields "@{Code=0; Output=<id>}", which then
+# becomes literally "No such container: @{Code=0; Output=...}" on `docker cp`.
+# Must read .Output first — same pattern used at line 278 above.
+$pgIdResult = Invoke-DockerCompose -Quiet -Arguments @('--env-file', 'runtime/.env', 'ps', '-q', 'postgres')
+$containerId = ([string]($pgIdResult.Output | Select-Object -First 1)).Trim()
+if (-not $containerId) { Fail 'PostgreSQL container ID missing' }
 $containerId = $containerId.Trim()
 docker cp "${containerId}:/tmp/$fileName" $localFile
 if ($LASTEXITCODE -ne 0) { Fail '备份文件取出失败，中止部署' }
