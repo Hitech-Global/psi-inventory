@@ -20,6 +20,10 @@ const quote = text => "'" + text.replace(/'/g, "''") + "'";
 const scenarios = [
   ['success', 0, true],
   ['noop', 0, true],
+  ['ci-pending', 0, false],
+  ['ci-failure', 0, false],
+  ['ci-wrong-commit', 0, false],
+  ['compose-change', 0, false],
   ['download-failure', 1, false],
   ['dns-fallback', 0, true],
   ['dns-fallback-failure', 1, false],
@@ -35,6 +39,7 @@ try {
     const runtime = path.join(workspace, 'shopee-analytics/deploy/desktop/runtime');
     fs.mkdirSync(runtime, { recursive: true });
     fs.writeFileSync(path.join(runtime, '.env'), 'POSTGRES_USER=fixture\nPOSTGRES_DB=fixture\n');
+    if (scenario === 'compose-change') fs.writeFileSync(path.join(runtime, '..', 'docker-compose.yml'), 'old-compose');
     if (scenario === 'noop') fs.writeFileSync(path.join(runtime, '.last-deployed-commit'), sha);
     const harness = path.join(workspace, 'harness.ps1');
     fs.writeFileSync(harness, `
@@ -49,12 +54,18 @@ function Invoke-RestMethod {
     param($Uri, $Headers, $TimeoutSec, $ErrorAction)
     $script:networkCalls++
     if ($scenario -eq 'locked') { throw 'Lock failed to exclude network work' }
+    if ($Uri -like '*/actions/workflows/*') {
+        $ciSha = if ($scenario -eq 'ci-wrong-commit') { 'b' * 40 } else { $sha }
+        $ciStatus = if ($scenario -eq 'ci-pending') { 'in_progress' } else { 'completed' }
+        $ciConclusion = if ($scenario -eq 'ci-failure') { 'failure' } else { 'success' }
+        return @{ workflow_runs = @(@{head_sha=$ciSha; event='push'; status=$ciStatus; conclusion=$ciConclusion}) }
+    }
     if ($scenario -eq 'invalid-sha') { return @{ sha = 'not-a-sha' } }
     return @{ sha = $sha }
 }
 function Invoke-WebRequest {
     param($Uri, $OutFile, [switch]$UseBasicParsing, $TimeoutSec, $ErrorAction)
-    if ($scenario -eq 'noop') { throw 'No-op must not download an archive' }
+    if ($scenario -in @('noop','ci-pending','ci-failure','ci-wrong-commit')) { throw 'Deferred or no-op must not download an archive' }
     if ($Uri -notlike "*/archive/$sha.zip") { throw "Archive is not pinned: $Uri" }
     if ($scenario -in @('download-failure', 'dns-fallback', 'dns-fallback-failure')) { throw 'Simulated download failure' }
     [IO.File]::WriteAllText($OutFile, 'fixture')
@@ -141,6 +152,7 @@ exit $result
     const state = path.join(runtime, '.last-deployed-commit');
     assert.equal(fs.existsSync(state), shouldRecord, `${scenario}: success record existence`);
     if (shouldRecord) assert.equal(fs.readFileSync(state, 'utf8'), sha);
+    if (scenario === 'compose-change') assert.equal(fs.readFileSync(path.join(runtime, '..', 'docker-compose.yml'), 'utf8'), 'old-compose');
     if (scenario === 'success') {
       assert.equal(fs.readFileSync(path.join(workspace, 'package.json'), 'utf8').trim(), '{}');
       assert.ok(fs.existsSync(path.join(workspace, 'skills/shopee-gmv-max')));
