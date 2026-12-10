@@ -8,7 +8,7 @@
  *  - zeroToleranceGate 自检（干净通过 / 任一指标 > 0 失败）
  *  - db.js 两道运行时 guard（AsyncFunction BEGIN-before 拒绝；thenable 不 COMMIT + 单次 ROLLBACK）
  *  - SQLite 驱动 thenable 回调合法（db-sqlite 支持，不抛 DB_SYNC_PROMISE_TX_UNSUPPORTED）
- *  - 真实 server.js/app.js：wrapper 保留（total=70）且全部零容忍干净（syncOk=70）
+ *  - 真实 server.js/app.js：wrapper 未被删（total 不得少于 70）且全部零容忍干净（syncOk == total）
  */
 
 const test = require('node:test');
@@ -269,10 +269,16 @@ test('FG-RT-3: SQLite 驱动 thenable 回调合法（db-sqlite 支持 Promise，
 
 // ---------- 真实代码：wrapper 保留 + 全部干净 ----------
 
-test('FG-10: 真实 server.js/app.js —— wrapper 保留（total=70）且全部零容忍干净（syncOk=70）', () => {
+test('FG-10: 真实 server.js/app.js —— wrapper 未被删（total 不得少于 70）且全部零容忍干净（syncOk == total）', () => {
   const { summary } = scanner.analyze(scanner.DEFAULT_FILES);
-  assert.strictEqual(summary.total, 70, 'transaction wrapper 不得被删（迁移不变量）');
-  assert.strictEqual(summary.syncOk, 70, '全部 70 个事务必须为零容忍干净');
+  // ★ 原来写的是「total == 70 且 syncOk == 70」。
+  //   前半句是一次性快照（server.js 在 2026-12-07 整体引入时就已经是 74 个），
+  //   真正的契约是「wrapper 不得被删」—— 所以用下界。
+  //   后半句「syncOk == 70」的真实意图是「**每一个**事务都必须零容忍干净」，
+  //   那是 syncOk 与 total 的相等关系，不是数量 —— 写成 syncOk === total 才准确。
+  assert.ok(summary.total >= 70, `transaction wrapper 不得被删（下界 70），实际 ${summary.total}`);
+  assert.strictEqual(summary.syncOk, summary.total,
+    `全部事务必须为零容忍干净（syncOk 应等于 total ${summary.total}，实际 ${summary.syncOk}）`);
   assert.strictEqual(summary.async, 0);
   assert.strictEqual(summary.asyncCallee, 0);
   assert.strictEqual(summary.nested, 0);

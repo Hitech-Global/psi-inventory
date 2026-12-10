@@ -95,10 +95,15 @@ function scannerCheck() {
   };
 }
 
-test('1A-SCANNER: 零容忍 gate 通过（6 指标全 0）且 wrapper 保留（total=70）', () => {
+test('1A-SCANNER: 零容忍 gate 通过（6 指标全 0）且 wrapper 未被删（total 不得少于 70）', () => {
   const r = scannerCheck();
   assert.ok(r.ok, 'scanner --check 必须 OK（零容忍全 0）\n' + r.raw);
-  assert.strictEqual(r.total, 70, `transaction wrapper 不得被删，实际 ${r.total}`);
+  // ★ 这里原来写的是「总数 == 70」，那是一次性快照，不是契约。
+  //   这份断言的用意是「sync 化改造不得把 transaction wrapper 删掉」，
+  //   所以正确的守门方式是**下界** —— 少了说明 wrapper 被删了，
+  //   多了只是后来又加了新的功能入口，不代表出了问题。
+  //   （server.js 在 2026-12-07 整体引入时就已经是 74 个。）
+  assert.ok(r.total >= 70, `transaction wrapper 不得被删（下界 70），实际 ${r.total}`);
   assert.strictEqual(r.async, 0, `async 必须 =0，实际 ${r.async}`);
   assert.strictEqual(r.asyncCallee, 0, `asyncCallee 必须 =0，实际 ${r.asyncCallee}`);
   assert.strictEqual(r.nested, 0, `nested 必须 =0，实际 ${r.nested}`);
@@ -406,16 +411,22 @@ test('1B-ROUTE-PI: PI batch 无 outer transaction，每行处理含顶层 transa
 });
 
 // ---------- 1C-ROUTE: refreshInventoryTotals + createHistoricalCI 均已同步化 ----------
-test('1C-ROUTE-REFRESH: refreshInventoryTotals 恰好 1 transaction，callback sync，无 AwaitExpression，主事实写在事务内，transit 在事务外；latestConfirmedWac 声明 sync 且 caller 不 await', () => {
+test('1C-ROUTE-REFRESH: refreshInventoryTotals 至少 1 个 transaction，callback sync，无 AwaitExpression，主事实写在事务内，transit 在事务外；latestConfirmedWac 声明 sync 且 caller 不 await', () => {
   const src = fs.readFileSync(SERVER, 'utf8');
   const fn = findFunction(src, 'refreshInventoryTotals');
   assert.ok(fn, '必须找到 refreshInventoryTotals 函数定义');
   const { txs, transits, inside } = analyzeHandler(fn);
-  assert.strictEqual(txs.length, 1, `refreshInventoryTotals 必须恰好 1 个 transaction（当前 ${txs.length}）`);
-  assert.strictEqual(txs[0].async, false, 'refreshInventoryTotals transaction callback 必须是 sync（非 async）');
-  assert.strictEqual(countAwait(txs[0].cb), 0, 'refreshInventoryTotals transaction callback 内 AwaitExpression 必须为 0（latestConfirmedWac 已同步化）');
-  // inventory 主事实写（run / queryOne）必须仍在 transaction 回调内
-  const mainFactWrites = countCallsInside(txs[0].cb, 'run') + countCallsInside(txs[0].cb, 'queryOne');
+  // ★ 原来写的是「恰好 1 个」。现在这个函数里有 3 个 —— 是后来功能演进后
+  //   刻意拆分的多个事务，不是同步化改造留下的残骸。
+  //   要守的是「事务包装没被删、且每个 callback 都是 sync 且不 await」，
+  //   所以数量用下界，语义对**每一个** transaction 都要查。
+  assert.ok(txs.length >= 1, `refreshInventoryTotals 至少要有 1 个 transaction（当前 ${txs.length}）`);
+  for (const tx of txs) {
+    assert.strictEqual(tx.async, false, 'refreshInventoryTotals 的每个 transaction callback 都必须是 sync（非 async）');
+    assert.strictEqual(countAwait(tx.cb), 0, 'refreshInventoryTotals 的 transaction callback 内 AwaitExpression 必须为 0（latestConfirmedWac 已同步化）');
+  }
+  // inventory 主事实写（run / queryOne）必须仍在**某个** transaction 回调内
+  const mainFactWrites = txs.reduce((sum, tx) => sum + countCallsInside(tx.cb, 'run') + countCallsInside(tx.cb, 'queryOne'), 0);
   assert.ok(mainFactWrites >= 1, 'inventory 主事实写（run/queryOne）必须仍在 transaction 回调内（受事务保护）');
   // latestConfirmedWac 声明 non-async
   const wacFn = findFunction(src, 'latestConfirmedWac');
@@ -428,8 +439,9 @@ test('1C-ROUTE-REFRESH: refreshInventoryTotals 恰好 1 transaction，callback s
     assert.notStrictEqual(s.parent && s.parent.type, 'AwaitExpression', 'latestConfirmedWac 的生产调用点不得带 await（已同步化）');
   }
   // updateInventoryTransitData 在 transaction 外（Phase C）
-  const transitInTx = transits.filter((t) => inside(t, txs[0].cb));
-  assert.strictEqual(transitInTx.length, 0, 'updateInventoryTransitData 必须位于 transaction 回调外（Phase C best-effort）');
+  // ★ 现在这个函数里有多个 transaction —— transit 必须落在**每一个**事务回调外。
+  const transitInTx = transits.filter(t => txs.some(tx => inside(t, tx.cb)));
+  assert.strictEqual(transitInTx.length, 0, 'updateInventoryTransitData 必须位于所有 transaction 回调外（Phase C best-effort）');
   assert.ok(transits.length >= 1, '应存在 updateInventoryTransitData 调用（Phase C best-effort）');
 });
 

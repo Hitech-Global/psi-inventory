@@ -72,6 +72,36 @@ jobs:
           sh -n shopee-analytics/deploy/desktop/backup-postgres.sh
           sh -n shopee-analytics/deploy/desktop/verify-restore.sh
 
+  # ★ 交易契约测试（test/contract/）。
+  #   这批测试是「代码形态守卫」：用 acorn 静态分析 server.js / app.js，
+  #   断言 transaction wrapper 没被同步化改造误删、事务 callback 都是 sync、
+  #   没有嵌套事务、没有 async+transit 等坏形态；并用 better-sqlite3 的内存库
+  #   证明同步事务的 rollback 模型。
+  #
+  #   ★ 为什么单独一个 job，而不是塞进上面的 test job
+  #     1. 它们在**仓库根**的 test/contract/ 下，而 test job 只跑
+  #        shopee-analytics/test/run-all.cjs —— 根 test/ 下的测试从来没进过 CI，
+  #        于是这批测试的硬编码快照过期后一直红着，没人看见。
+  #     2. 它们需要 better-sqlite3 的**原生绑定**，而 test job 用
+  #        `npm ci --ignore-scripts` 安装（为了避开仓库那个会改代码的 postinstall），
+  #        原生模块不会编译。所以这里单独 rebuild 一次。
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install runtime dependencies without repo postinstall
+        run: npm ci --ignore-scripts
+      - name: Rebuild the better-sqlite3 native binding
+        # 行为回归用例要用 better-sqlite3 的内存库证明事务回滚模型，
+        # 而 --ignore-scripts 意味着原生绑定没编译 —— 只补这一个模块。
+        run: npm rebuild better-sqlite3
+      - name: Run transaction contract tests
+        run: node test/contract/run-contract.cjs
+
   windows-powershell-syntax:
     runs-on: windows-latest
     timeout-minutes: 5
