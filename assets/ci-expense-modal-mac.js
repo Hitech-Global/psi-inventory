@@ -283,23 +283,23 @@
       var canEdit = typeof global.hasPermission === 'function' && global.hasPermission('ci_edit');
       var canPay = typeof global.hasPermission === 'function' && global.hasPermission('payment_create');
       if (canEdit && !summary.cost_confirmed) {
-        actions += '<button class="btn btn-secondary btn-sm" onclick="confirmCiCosts(\'' + jsArg(id) + '\')">' +
+        actions += '<button class="btn btn-secondary btn-sm" onclick="confirmCiCosts(' + jsArg(id) + ')">' +
           esc(tr('ci.cost.confirm_complete', '确认费用完整')) + '</button>';
       }
       if (canEdit) {
-        actions += '<button class="btn btn-secondary btn-sm" onclick="allocateCosts(\'' + jsArg(id) + '\')">' +
+        actions += '<button class="btn btn-secondary btn-sm" onclick="allocateCosts(' + jsArg(id) + ')">' +
           esc(tr('ci.cost.allocate_action', '费用分摊')) + '</button>';
       }
       if (canPay && summary.has_customs_duty && !summary.cost_confirmed) {
-        actions += '<button class="btn btn-secondary btn-sm" onclick="createCustomsDutyPay(\'' + jsArg(id) + '\')">' +
+        actions += '<button class="btn btn-secondary btn-sm" onclick="createCustomsDutyPay(' + jsArg(id) + ')">' +
           esc(tr('ci.cost.create_duty_pay', '关税付款')) + '</button>';
       }
       if (canPay && summary.has_inspection_fee && !summary.cost_confirmed) {
-        actions += '<button class="btn btn-secondary btn-sm" onclick="createInspectionFeePay(\'' + jsArg(id) + '\')">' +
+        actions += '<button class="btn btn-secondary btn-sm" onclick="createInspectionFeePay(' + jsArg(id) + ')">' +
           esc(tr('ci.cost.create_inspection_pay', '商检付款')) + '</button>';
       }
       if (canPay && !summary.cost_confirmed) {
-        actions += '<button class="btn btn-secondary btn-sm" onclick="createWarehousePay(\'' + jsArg(id) + '\')">' +
+        actions += '<button class="btn btn-secondary btn-sm" onclick="createWarehousePay(' + jsArg(id) + ')">' +
           esc(tr('ci.cost.create_warehouse_pay', '到仓费用付款')) + '</button>';
       }
 
