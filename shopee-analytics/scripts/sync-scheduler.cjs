@@ -1,6 +1,7 @@
 'use strict';
 
 const path = require('path');
+const { maintenanceRequested } = require('../src/deploy-maintenance');
 const { spawn } = require('child_process');
 const {
   schedulerConfig,
@@ -147,7 +148,7 @@ async function main() {
   }));
 
   const execute = async job => {
-    if (state.running) return;
+    if (state.running || maintenanceRequested('sync-worker')) return;
     state.running = true;
     const startedAt = new Date();
     try {
@@ -199,7 +200,7 @@ async function main() {
   }
 
   const tick = () => {
-    if (state.running) return;
+    if (state.running || maintenanceRequested('sync-worker')) return;
     const jobs = dueJobs(new Date(), config, state);
     if (jobs.length) execute(jobs[0]);
   };
