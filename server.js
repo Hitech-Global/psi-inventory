@@ -16257,16 +16257,42 @@ function settleFinalPaymentApprovalInTx(payment, body, req) {
 }
 
 /**
- * PAY-CORE Phase 2：single PR 关联 payable_item 并 reserve
- * 业务规则（V2.1 第 8 节）：
- *   1. 按 source_type + source_id + fee_type 查找 active / partially_paid payable_item
- *   2. 找到 >1 个候选 → 抛错冲突，事务回滚
- *   3. 找到 1 个 → 校验 currency/payee_key 一致 → 创建 payment_request_items（本次剩余金额）→ reserve
- *   4. 找到 0 个 → 历史兼容路径，跳过（不创建 items，不 reserve）
- *   5. 必须在 PR 创建事务内调用
- * PAY-CORE 多次付款：partially_paid 的费用仍有剩余可付，再次发起申请时只关联「剩余金额」，
- * 不动用已结算部分；remaining<=0 视为已付清，拒绝重复创建。
- * @returns {Object|null} 关联的 payable_item 或 null（历史兼容）
+ * PAY-CORE：把指定 payable_item 关联到单笔付款申请并锁定。
+ * payable_items 是应付金额事实源；付款申请只通过 payment_request_items 引用它。
+ */
+function linkPayableItemToPaymentRequest(prId, payableItem, prCurrency, prPayeeKey) {
+  if (!payableItem) return null;
+  if (!['active', 'partially_paid'].includes(String(payableItem.lifecycle_status || ''))) {
+    throw new SettlementError(409, `应付费用 ${payableItem.fee_no || payableItem.id} 当前状态为 ${payableItem.lifecycle_status || '未知'}，不能发起付款`);
+  }
+  if (String(payableItem.currency || '').toUpperCase() !== String(prCurrency || '').toUpperCase()) {
+    throw new SettlementError(409, `应付费用币种 ${payableItem.currency} 与付款申请币种 ${prCurrency} 不一致，无法关联`);
+  }
+  if (String(payableItem.payee_key || '') !== String(prPayeeKey || '')) {
+    throw new SettlementError(409, `应付费用收款方 ${payableItem.payee_key} 与付款申请收款方 ${prPayeeKey} 不一致，无法关联`);
+  }
+
+  const payableMinor = Number(payableItem.payable_amount_minor || 0);
+  const settledMinor = payableItemsSettledMinor([payableItem.id]).get(payableItem.id) || 0;
+  const remainingMinor = payableMinor - settledMinor;
+  if (remainingMinor <= 0) {
+    throw new SettlementError(409, `应付费用 ${payableItem.fee_no || payableItem.id} 已付清，无需再次付款`);
+  }
+
+  run(
+    `INSERT INTO payment_request_items (id, payment_request_id, payable_item_id, requested_amount_minor)
+     VALUES (?, ?, ?, ?)`,
+    [genId('pri'), prId, payableItem.id, remainingMinor]
+  );
+  if (!reservePayableItem(payableItem.id, prId)) {
+    throw new SettlementError(409, `应付费用 ${payableItem.fee_no || payableItem.id} 状态已变更，无法锁定`);
+  }
+  return payableItem;
+}
+
+/**
+ * PAY-CORE Phase 2：single PR 按 source_type + source_id + fee_type 关联 payable_item。
+ * 找不到时保留历史兼容行为；新建的非货款付款流程应先创建 payable_item，再调用本函数。
  */
 function linkSinglePayableItem(prId, sourceType, sourceId, feeType, prCurrency, prPayeeKey) {
   const candidates = query(
@@ -16276,37 +16302,11 @@ function linkSinglePayableItem(prId, sourceType, sourceId, feeType, prCurrency, 
     [sourceType, sourceId, feeType]
   );
   const items = candidates.rows || [];
-  if (items.length === 0) return null; // 历史兼容：PI/CI 在 Task 1 前创建，无 payable_item
+  if (items.length === 0) return null;
   if (items.length > 1) {
     throw new SettlementError(409, `来源 ${sourceType}:${sourceId} 存在 ${items.length} 个 active/partially_paid 应付费用（${feeType}），无法自动关联，请先清理重复数据`);
   }
-  const payableItem = items[0];
-  // 校验 currency 一致
-  if (String(payableItem.currency || '').toUpperCase() !== String(prCurrency || '').toUpperCase()) {
-    throw new SettlementError(409, `应付费用币种 ${payableItem.currency} 与付款申请币种 ${prCurrency} 不一致，无法关联`);
-  }
-  // 校验 payee_key 一致
-  if (String(payableItem.payee_key || '') !== String(prPayeeKey || '')) {
-    throw new SettlementError(409, `应付费用收款方 ${payableItem.payee_key} 与付款申请收款方 ${prPayeeKey} 不一致，无法关联`);
-  }
-  // PAY-CORE 多次付款：本次可申请金额 = 应付 - 已结算（剩余可付）
-  const payableMinor = Number(payableItem.payable_amount_minor || 0);
-  const settledMinor = payableItemsSettledMinor([payableItem.id]).get(payableItem.id) || 0;
-  const remainingMinor = payableMinor - settledMinor;
-  if (remainingMinor <= 0) {
-    throw new SettlementError(409, `应付费用 ${payableItem.fee_no} 已付清（剩余 ${minorToAmount(remainingMinor)}），无需再次付款`);
-  }
-  // 创建 payment_request_items（1 行，剩余金额）
-  run(
-    `INSERT INTO payment_request_items (id, payment_request_id, payable_item_id, requested_amount_minor)
-     VALUES (?, ?, ?, ?)`,
-    [genId('pri'), prId, payableItem.id, remainingMinor]
-  );
-  // reserve payable_item（active / partially_paid → reserved）
-  if (!reservePayableItem(payableItem.id, prId)) {
-    throw new SettlementError(409, `应付费用 ${payableItem.fee_no} 状态已变更，无法锁定`);
-  }
-  return payableItem;
+  return linkPayableItemToPaymentRequest(prId, items[0], prCurrency, prPayeeKey);
 }
 
 function resolveSettlementCountry(payment) {
@@ -20017,30 +20017,36 @@ app.post('/api/payment-requests/warehouse-arrival', requireApiPermission('paymen
 // 生成付款申请（关税）— 只有CI选择"有关税"时才允许
 app.post('/api/payment-requests/customs-duty', requireApiPermission('payment_create'), asyncHandler(async (req, res) => {
   try {
-    const { ci_id, payee_name, payable_amount, currency, remark, has_deduction, deduction_amount, deduction_source_type, deduction_source_desc, deduction_ref_no } = req.body;
+    const {
+      ci_id, payee_name, payable_amount, currency, remark,
+      has_deduction, deduction_amount, deduction_source_type,
+      deduction_source_desc, deduction_ref_no
+    } = req.body || {};
     if (!ci_id) return res.status(400).json({ error: '关税付款必须关联CI' });
+
     const ci = await queryOne('SELECT * FROM commercial_invoices WHERE id = ?', [ci_id]);
     if (!ci) return res.status(400).json({ error: 'CI不存在' });
     if (ci.cost_confirmed) return res.status(409).json({ error: '该CI费用已确认，不能继续新增Import Duty' });
     if (!ci.has_customs_duty) return res.status(400).json({ error: '该CI未标记为有关税，无法创建关税付款申请' });
-    if (!payable_amount || payable_amount <= 0) return res.status(400).json({ error: '应付金额必须大于0' });
+
+    const dutyAmount = settlementMoney(payable_amount);
+    if (!Number.isFinite(dutyAmount) || dutyAmount <= 0) return res.status(400).json({ error: '应付金额必须大于0' });
+    const dutyAmountMinor = Math.round(dutyAmount * 100);
+    const dutyCurrency = String(currency || ci.currency || 'USD').trim().toUpperCase();
+    const dutyPayeeName = String(payee_name || '海关').trim() || '海关';
+    const payeeKey = `customs:${dutyPayeeName}`;
     const expenseCountrySnapshot = sourceExpenseCountry(ci.country, `CI“${ci.ci_no}”`);
 
     const deductionEnabled = Number(has_deduction) === 1;
     const dedAmount = deductionEnabled ? settlementMoney(deduction_amount) : 0;
     if (!Number.isFinite(dedAmount) || dedAmount < 0) return res.status(400).json({ error: '抵扣金额不能小于0' });
     if (deductionEnabled && dedAmount > 0) {
-      if (dedAmount > payable_amount) return res.status(400).json({ error: '抵扣金额不能大于应付金额' });
+      if (dedAmount > dutyAmount) return res.status(400).json({ error: '抵扣金额不能大于应付金额' });
       if (!deduction_source_type || !deduction_source_desc) return res.status(400).json({ error: '抵扣金额大于0时必须填写抵扣来源类型和说明' });
     }
-    const actualPay = settlementMoney(Number(payable_amount) - dedAmount);
+    const actualPay = settlementMoney(dutyAmount - dedAmount);
 
-    const prId = await genId('pay');
-    const prNo = `PAY-DUT-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}`;
-    // PAY-CORE Phase 1.5 Task 2：派生 payee_key/payee_name_snapshot（格式 ${payee_type}:${identity}，与 payable_items 一致）
-    const payeeKey = `customs:${payee_name || ''}`;
-    const payeeNameSnapshot = payee_name || '';
-    // P2-8 守卫：同 CI + 同 category + 同 subcategory 的 active payment_request 防重（rejected/cancelled 不阻挡）
+    // 防重：有效/已完成的关税付款申请均阻止再次从 CI 创建，避免同一关税重复入账。
     const existingDuty = await queryOne(
       `SELECT id, request_no FROM payment_requests
        WHERE payment_category = 'customs_duty' AND payment_subcategory = 'duty'
@@ -20050,16 +20056,134 @@ app.post('/api/payment-requests/customs-duty', requireApiPermission('payment_cre
       [ci_id, ci_id]
     );
     if (existingDuty) return res.status(409).json({ error: '该CI已存在有效的Import Duty付款申请，不能重复生成' });
+
+    // 优先复用该 CI 已由物流费用生成的 duty payable_item；否则创建 CI 级 payable_item。
+    // 这样不会因为从 CI 费用窗口再次点「关税付款」而重复生成同一笔关税。
+    const dutyCostRows = query(
+      `SELECT * FROM ci_cost_items
+       WHERE ci_id = ? AND cost_category = 'customs_duty' AND cost_subcategory = 'duty'
+       ORDER BY created_at, id`,
+      [ci_id]
+    ).rows || [];
+    if (dutyCostRows.length > 1) {
+      return res.status(409).json({ error: '该CI存在多笔关税成本明细，请在应付费用列表选择对应费用发起付款，避免合并或重复付款' });
+    }
+
+    const ciDutyItems = query(
+      `SELECT * FROM payable_items
+       WHERE source_type = 'ci' AND source_id = ? AND fee_type = 'duty'`,
+      [ci_id]
+    ).rows || [];
+    const logisticsDutyItems = query(
+      `SELECT * FROM payable_items
+       WHERE source_type = 'logistics' AND source_ci_id = ? AND fee_type = 'duty'
+         AND lifecycle_status != 'cancelled'`,
+      [ci_id]
+    ).rows || [];
+    const candidatesById = new Map();
+    [...ciDutyItems, ...logisticsDutyItems].forEach(item => candidatesById.set(item.id, item));
+    const costItem = dutyCostRows[0] || null;
+    if (costItem && costItem.payable_item_id) {
+      const linked = await queryOne('SELECT * FROM payable_items WHERE id = ?', [costItem.payable_item_id]);
+      if (!linked) return res.status(409).json({ error: 'CI关税成本明细关联的应付费用不存在，请先修复费用关联' });
+      candidatesById.set(linked.id, linked);
+    }
+    const payableCandidates = [...candidatesById.values()];
+    if (payableCandidates.length > 1) {
+      return res.status(409).json({ error: '该CI已存在多笔关税应付费用，请在应付费用列表选择对应费用发起付款' });
+    }
+    const existingDutyPayable = payableCandidates[0] || null;
+    if (existingDutyPayable) {
+      if (Number(existingDutyPayable.payable_amount_minor || 0) !== dutyAmountMinor) {
+        return res.status(409).json({ error: 'CI关税金额与已生成的应付费用金额不一致，请先在原费用来源中修正金额' });
+      }
+      if (String(existingDutyPayable.currency || '').toUpperCase() !== dutyCurrency) {
+        return res.status(409).json({ error: 'CI关税币种与已生成的应付费用币种不一致，请先在原费用来源中修正币种' });
+      }
+      const settledMinor = payableItemsSettledMinor([existingDutyPayable.id]).get(existingDutyPayable.id) || 0;
+      if (Number(existingDutyPayable.payable_amount_minor || 0) - settledMinor !== dutyAmountMinor) {
+        return res.status(409).json({ error: '该关税应付费用已有付款或结算记录，请在应付费用列表继续处理剩余金额' });
+      }
+    }
+
+    const prId = await genId('pay');
+    const prNo = `PAY-DUT-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}`;
+    const createdBy = (req.currentUserId || (req.user && req.user.id)) || '';
+    const includeInLandingCost = costItem ? (Number(costItem.include_in_landing_cost) === 0 ? 0 : 1) : 1;
+    const dutyRemark = String(remark || (costItem && costItem.remark) || `关税 ${ci.ci_no}`);
+
+    let payableItemId = '';
+    let payableFeeNo = '';
     transaction(() => {
-      run(`INSERT INTO payment_requests (id, request_no, payment_category, payment_subcategory, source_type, source_id, source_no, payee_type, payee_key, payee_name_snapshot, supplier_name, payable_amount, paid_amount, unpaid_amount, currency, payment_status, approval_status, remark, has_deduction, deduction_amount, deduction_source_type, deduction_source_desc, deduction_ref_no, actual_pay_amount, related_ci_id, related_ci_no, related_po_no, include_in_landing_cost, expense_country) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [prId, prNo, 'customs_duty', 'duty', 'ci', ci_id, ci.ci_no, 'customs', payeeKey, payeeNameSnapshot, payee_name || '', payable_amount, 0, actualPay, currency || ci.currency || 'USD', 'pending_approval', 'pending', remark || `关税 ${ci.ci_no}`, deductionEnabled ? 1 : 0, dedAmount, deduction_source_type || '', deduction_source_desc || '', deduction_ref_no || '', actualPay, ci_id, ci.ci_no, ci.related_po_no || '', 1, expenseCountrySnapshot]);
-      if (deductionEnabled && dedAmount > 0) recordInitialDeduction(prId, dedAmount, deduction_source_desc, settlementOperator(req));
-      run(`INSERT INTO ci_cost_items (id, ci_id, ci_no, payment_request_id, request_no, cost_category, cost_subcategory, payable_amount, paid_amount, include_in_landing_cost, payee_name, currency, remark) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [genId('cci'), ci_id, ci.ci_no, prId, prNo, 'customs_duty', 'duty', payable_amount, 0, 1, payee_name || '', currency || ci.currency || 'USD', remark || '']);
-      run('UPDATE commercial_invoices SET import_duty_total = ?, updated_at = datetime(\'now\') WHERE id = ?', [costMoney(payable_amount), ci.id]);
+      run(`INSERT INTO payment_requests
+        (id, request_no, payment_category, payment_subcategory, source_type, source_id, source_no,
+         payee_type, payee_key, payee_name_snapshot, supplier_name,
+         payable_amount, paid_amount, unpaid_amount, currency,
+         payment_status, approval_status, remark, has_deduction, deduction_amount,
+         deduction_source_type, deduction_source_desc, deduction_ref_no, actual_pay_amount,
+         related_ci_id, related_ci_no, related_po_no, include_in_landing_cost, expense_country)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [prId, prNo, 'customs_duty', 'duty', 'ci', ci_id, ci.ci_no,
+         'customs', payeeKey, dutyPayeeName, dutyPayeeName,
+         dutyAmount, 0, actualPay, dutyCurrency,
+         'pending_approval', 'pending', dutyRemark, deductionEnabled ? 1 : 0, dedAmount,
+         deduction_source_type || '', deduction_source_desc || '', deduction_ref_no || '', actualPay,
+         ci_id, ci.ci_no, ci.related_po_no || '', includeInLandingCost, expenseCountrySnapshot]);
+
+      if (deductionEnabled && dedAmount > 0) {
+        recordInitialDeduction(prId, dedAmount, deduction_source_desc, settlementOperator(req));
+      }
+
+      let linkedItem = null;
+      if (existingDutyPayable) {
+        linkedItem = linkPayableItemToPaymentRequest(prId, existingDutyPayable, dutyCurrency, payeeKey);
+      } else {
+        createPayableItemFromSource({
+          sourceType: 'ci',
+          sourceId: ci_id,
+          sourceNo: ci.ci_no,
+          feeType: 'duty',
+          categoryCode: 'customs_duty',
+          subcategoryCode: 'duty',
+          payeeType: 'customs',
+          payeeKey,
+          payeeName: dutyPayeeName,
+          currency: dutyCurrency,
+          payableAmount: dutyAmount,
+          createdBy
+        });
+        linkedItem = linkSinglePayableItem(prId, 'ci', ci_id, 'duty', dutyCurrency, payeeKey);
+      }
+      if (!linkedItem) {
+        throw new SettlementError(409, '关税应付费用未能生成或关联，请勿重复提交，请检查该CI的费用记录');
+      }
+      payableItemId = linkedItem.id;
+      payableFeeNo = linkedItem.fee_no || '';
+
+      // CI 成本事实与统一应付台账共用同一个 payable_item_id。
+      if (costItem) {
+        run(
+          `UPDATE ci_cost_items
+           SET payment_request_id = ?, request_no = ?, payable_item_id = ?,
+               payable_amount = ?, currency = ?, payee_name = ?, remark = ?
+           WHERE id = ?`,
+          [prId, prNo, linkedItem.id, dutyAmount, dutyCurrency, dutyPayeeName, dutyRemark, costItem.id]
+        );
+      } else {
+        run(
+          `INSERT INTO ci_cost_items
+           (id, ci_id, ci_no, payment_request_id, request_no, cost_category, cost_subcategory,
+            payable_amount, paid_amount, include_in_landing_cost, payee_name, currency, remark, payable_item_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [genId('cci'), ci_id, ci.ci_no, prId, prNo, 'customs_duty', 'duty',
+           dutyAmount, 0, includeInLandingCost, dutyPayeeName, dutyCurrency, dutyRemark, linkedItem.id]
+        );
+      }
+
+      run('UPDATE commercial_invoices SET import_duty_total = ?, updated_at = datetime(\'now\') WHERE id = ?', [costMoney(dutyAmount), ci.id]);
     });
 
-    // PAY-CORE Phase 2：创建后自动提交审批
+    // PAY-CORE Phase 2：创建后自动提交审批；付款申请与 payable_item 已在同一事务内关联。
     let approvalInfo = {};
     try {
       const createdPayment = await queryOne('SELECT * FROM payment_requests WHERE id = ?', [prId]);
@@ -20068,8 +20192,18 @@ app.post('/api/payment-requests/customs-duty', requireApiPermission('payment_cre
     } catch (apprErr) {
       approvalInfo = { auto_submit_failed: true, approval_error: apprErr.message };
     }
-    res.json({ id: prId, request_no: prNo, actual_pay_amount: actualPay, ...approvalInfo });
-  } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+    res.json({
+      id: prId,
+      request_no: prNo,
+      payable_amount: dutyAmount,
+      actual_pay_amount: actualPay,
+      payable_item_id: payableItemId,
+      fee_no: payableFeeNo,
+      ...approvalInfo
+    });
+  } catch (e) {
+    res.status(e.status || 500).json({ error: e.message });
+  }
 }));
 
 // 生成付款申请（商检费用）— 只有CI选择"有商检费用"时才允许
