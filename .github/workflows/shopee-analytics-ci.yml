@@ -90,13 +90,22 @@ jobs:
           $allScripts = Get-ChildItem -Path 'shopee-analytics' -Recurse -Filter '*.ps1'
           foreach ($file in $allScripts) {
             $bytes = [System.IO.File]::ReadAllBytes($file.FullName)
-            if ($bytes.Length -lt 3 -or $bytes[0] -ne 0xEF -or $bytes[1] -ne 0xBB -or $bytes[2] -ne 0xBF) {
+            $hasBom = $bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF
+            # Match powershell-bom.test.cjs: the ASCII bootstrap can be invoked via
+            # Invoke-RestMethod | Invoke-Expression and must not carry a BOM.
+            if ($file.FullName -eq (Resolve-Path 'shopee-analytics/deploy/bootstrap-self-deploy.ps1').Path) {
+              if ($hasBom -or @($bytes | Where-Object { $_ -gt 127 }).Count -gt 0) {
+                throw 'Bootstrap must be ASCII and BOM-free'
+              }
+              continue
+            }
+            if (-not $hasBom) {
               Write-Error "$($file.FullName) : missing UTF-8 BOM"
               $missingBom = $true
             }
           }
           if ($missingBom) { exit 1 }
-          Write-Host "  all $($allScripts.Count) PowerShell scripts carry a UTF-8 BOM"
+          Write-Host "  encoding rules verified for $($allScripts.Count) PowerShell scripts"
 
           foreach ($script in $scripts) {
             $tokens = $null
