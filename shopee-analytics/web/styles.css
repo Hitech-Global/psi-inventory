@@ -843,6 +843,47 @@ tbody td{font-weight:400}
 }
 .app-topbar-tools .health{font-size:10.5px;padding:4px 8px;white-space:nowrap}
 .app-topbar-tools .language-switch{flex:none}
+
+/* ── 右上角「显示说明」下拉 ───────────────────────────────────────────────
+   交互沿用项目已有的 popover 模式（hover / focus-within 展开），
+   与右上角的账号菜单是同一套视觉语言 —— 不另起一套样式。 */
+.docs-menu-wrap{position:relative;flex:none}
+.docs-trigger{
+  border:1px solid rgba(15,23,42,.10);background:rgba(255,255,255,.86);color:#344054;
+  border-radius:11px;min-height:30px;padding:0 11px;display:inline-flex;align-items:center;gap:6px;
+  cursor:pointer;box-shadow:0 1px 2px rgba(16,24,40,.03);
+  font:inherit;font-size:11px;font-weight:700;white-space:nowrap;
+}
+.docs-trigger:hover{background:#fff;border-color:rgba(15,23,42,.16)}
+.docs-chevron{font-size:10px;color:#98a2b3;line-height:1}
+.docs-popover{
+  position:absolute;right:0;top:calc(100% + 8px);min-width:180px;
+  background:rgba(255,255,255,.98);border:1px solid rgba(15,23,42,.09);border-radius:14px;
+  box-shadow:0 18px 45px rgba(15,23,42,.14);padding:6px;
+  opacity:0;visibility:hidden;transform:translateY(-4px);z-index:120;
+  /* ★ visibility 分两段走。
+     收起时延后 0.14s 再变 hidden —— 让淡出动画走完，菜单不是"啪"地消失；
+     展开时立即变 visible（下面那条规则把延迟清零）——
+     否则 visibility 会被当成过渡属性而延后生效，菜单点了像是没反应。 */
+  transition:opacity .14s ease,transform .14s ease,visibility 0s linear .14s;
+}
+.docs-menu-wrap:hover .docs-popover,.docs-menu-wrap:focus-within .docs-popover{
+  opacity:1;visibility:visible;transform:translateY(0);
+  transition:opacity .14s ease,transform .14s ease,visibility 0s linear 0s;
+}
+/* 点开的状态（由 docs-menu-v1.js 切换）——
+   键盘与触屏用户靠这个看得见菜单，不依赖鼠标悬停。 */
+.docs-menu-wrap.is-open .docs-popover{
+  opacity:1;visibility:visible;transform:translateY(0);
+  transition:opacity .14s ease,transform .14s ease,visibility 0s linear 0s;
+}
+/* 菜单项用的是 <a> 而不是 <button> —— 它要能直接跳转，键盘也要能聚焦。 */
+.docs-item{
+  display:block;width:100%;padding:9px 10px;border-radius:9px;
+  color:#344054;text-decoration:none;font-size:12px;font-weight:600;line-height:1.4;
+}
+.docs-item:hover{background:#f2f4f7;color:#1d1d1f}
+.docs-item:focus-visible{outline:2px solid rgba(0,113,227,.28);outline-offset:-2px}
 @media (max-width:1100px){
   .app-topbar{flex-direction:column;align-items:stretch}
   .app-topbar-tools{justify-content:flex-start}

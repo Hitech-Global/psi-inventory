@@ -61,6 +61,16 @@
         <p class="app-intro">国家 × 品牌 × 店铺统一管理；先看经营，再下钻广告组与 SKU。</p>
         <div class="app-topbar-tools" id="appTopTools">
           <div class="health" id="healthBadge">检查数据源…</div>
+          <!-- ★「显示说明」下拉 ——
+               放在右上角工具区里，Privacy Policy 是它的一项。
+               这个下拉用项目已有的 popover 模式（hover / focus-within 展开），
+               与右上角的账号菜单同一套交互。 -->
+          <div class="docs-menu-wrap">
+            <button type="button" class="docs-trigger" id="docsMenuTrigger" aria-haspopup="true" aria-expanded="false">显示说明<span class="docs-chevron">⌄</span></button>
+            <div class="docs-popover" role="menu" aria-labelledby="docsMenuTrigger">
+              <a class="docs-item" role="menuitem" href="/Privacy">Privacy Policy</a>
+            </div>
+          </div>
           <div id="languageSwitch" class="language-switch" role="group" aria-label="Language">
             <button type="button" data-locale="zh">中文</button>
             <button type="button" data-locale="en">EN</button>
@@ -1115,6 +1125,7 @@
   <script src="/tiktok-ui-v1.js" defer></script>
   <script src="/ad-group-import-async.js" defer></script>
   <script src="/shop-traffic-import-ui.js" defer></script>
+  <script src="/docs-menu-v1.js" defer></script>
   <!-- 点订单号弹窗：订单信息 + 商品明细 + 费用拆分。
        费用是点开时由后端实时向 Shopee ERP 结算接口取的，抓不到只写原因。 -->
   <div id="orderDetailModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="订单明细">
