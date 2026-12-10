@@ -58,11 +58,17 @@ param(
     [string]$Branch = 'fix/shopee-brand-portal-modern-oauth-20261027',
     [switch]$DeepVerify,
     [string]$SourceRoot = '',
-    [string]$RepoRoot = 'D:\电商数据分析系统\psi-inventory-feishu-auth'
+    [string]$RepoRoot = ''
 )
 
 $ErrorActionPreference = 'Continue'
 
+if (-not $RepoRoot) {
+    $RepoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
+}
+if (-not (Test-Path -LiteralPath (Join-Path $RepoRoot 'shopee-analytics/deploy/desktop/runtime/.env'))) {
+    throw 'Production runtime/.env missing; provide the correct -RepoRoot.'
+}
 $workDir = Join-Path $repoRoot 'shopee-analytics'
 $deployDir = Join-Path $workDir 'deploy'
 $autoDeployScript = Join-Path $deployDir 'auto-deploy.ps1'
