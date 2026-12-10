@@ -1568,10 +1568,14 @@ tbody td{font-weight:400}
 .apps-shop-account b{font-weight:650;color:#344054}
 .apps-shop-account-count{color:#98a2b3;font-weight:500}
 /* ★ 编辑按钮 ——
-   ★ 放在标题行最下面一行，跟「归不了因」这类低频信息在一起，
-     不去挤店名与进度徽章的位置。 */
+   ★ 钉在标题行的最右侧：margin-left:auto 吃掉这一行剩下的全部空白，
+     于是长短不一的店名后面，每一家店的按钮右边缘都贴同一个位置，
+     竖着看对齐成一列，不用在信息里找按钮。
+   ★ flex:none 保证它不被压扁，white-space:nowrap 让「编辑 / Edit」不折行；
+     左侧内容再多也只是自己换行，按钮始终留在最右。 */
 .apps-shop-edit{
-  display:inline-flex;align-items:center;gap:4px;margin-top:0;
+  display:inline-flex;align-items:center;gap:4px;
+  margin-top:0;margin-left:auto;flex:none;white-space:nowrap;
   border:1px solid #d7d9de;border-radius:8px;background:#fff;
   padding:2px 9px;font-size:10.5px;color:#475467;cursor:pointer;
   font-family:inherit;line-height:1.5;align-self:center;
