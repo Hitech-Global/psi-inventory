@@ -16073,7 +16073,7 @@ async function createCustomsDutyPay(ciId){
       return openTag+currencyOptions+closeTag;
     });
     function setDefaultInputValue(id,value){
-      const pattern=new RegExp(\`(<input\\b[^>]*\\bid=["']\${id}["'][^>]*)(\\/?>)\`,'i');
+      const pattern=new RegExp('(<input\\b[^>]*\\bid=[\\x22\\x27]'+id+'[\\x22\\x27][^>]*)(\\/?>)','i');
       body=body.replace(pattern,function(_,openTag,closeTag){
         const clean=openTag.replace(/\svalue=(["']).*?\1/i,'');
         return clean+' value="'+esc(value)+'"'+closeTag;
