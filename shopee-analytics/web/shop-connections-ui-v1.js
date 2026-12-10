@@ -436,12 +436,26 @@
         <div class="connections-foot">
           <button type="button" class="connections-add-trigger" id="shopAddTrigger">＋ 新增店铺</button>
           <span>访问令牌每 4 小时自动续期；授权有效期由 Shopee 授权页决定（最长 365 天），到期后才需重新授权。TikTok 等其它平台在「平台接入」页授权。</span>
-          <a class="connections-link" href="/connections">前往平台接入 →</a>
+          <a class="connections-link" id="shopConnectionsToPlatform" href="/connections" role="button">前往平台接入 →</a>
         </div>
       </div>`;
     document.body.appendChild(modal);
     modal.querySelector('#shopConnectionsClose').addEventListener('click', close);
     modal.querySelector('#shopConnectionsRefresh').addEventListener('click', () => open());
+    // ★ 「前往平台接入」直接开那个窗口，不要绕 /connections 一圈。
+    //   绕一圈会 302 到 /?panel=connections，而首页 app.js 跑在
+    //   platform-connections-ui-v1.js 之前（defer 按顺序执行），
+    //   那一刻全局还没挂上 —— 于是点了像"没反应"。
+    const platformLink = modal.querySelector('#shopConnectionsToPlatform');
+    if (platformLink) {
+      platformLink.addEventListener('click', event => {
+        const opener = window.ShopeePlatformConnections?.open;
+        if (!opener) return;   // 全局不在就保留原来的跳转兜底
+        event.preventDefault();
+        close();
+        opener();
+      });
+    }
     wireAddShop(modal);
     modal.addEventListener('click', event => {
       if (event.target === modal) close();

@@ -2954,15 +2954,26 @@ function goToPlatformConnections() {
     opener();
     return;
   }
-  // The window is not there (an older build, or the script did not
-  // load). The page still holds everything, so send them there rather
-  // than doing nothing at all.
-  // ★ 带 legacy —— 那个地址会把人送回首页并打开这个窗口，
-  //   而这里正是「窗口不在」的时候，回去只会绕圈。
-  try {
-    sessionStorage.setItem('platformConnectionsReturn', window.location.pathname + window.location.search);
-  } catch (error) { /* a browser that will not remember still gets there */ }
-  location.href = '/connections.html?legacy=1';
+  // ★ 全局还没就绪 —— 不要再跳走。
+  //   index.html 里 app.js 的 defer 标签排在 platform-connections-ui-v1.js 之前，
+  //   页面刚解析完的那一瞬它确实还不存在。以前这里直接跳 /connections.html?legacy=1，
+  //   而那个页面只加载 shop-connections-ui-v1.js，平台接入的窗口根本不在里面 ——
+  //   于是「点击平台接入」表现为没反应。
+  //   现在等全局就绪再开；DOMContentLoaded 之后 defer 脚本必然都跑完了。
+  const waitForOpener = () => {
+    const ready = window.ShopeePlatformConnections?.open;
+    if (ready) {
+      ready();
+      return;
+    }
+    // 真的不在（老版本构建、脚本没加载）—— 那才退到独立页。
+    try {
+      sessionStorage.setItem('platformConnectionsReturn', window.location.pathname + window.location.search);
+    } catch (error) { /* a browser that will not remember still gets there */ }
+    location.href = '/connections.html?legacy=1';
+  };
+  document.addEventListener('DOMContentLoaded', waitForOpener, { once: true });
+  window.addEventListener('load', waitForOpener, { once: true });
 }
 
 function reopenConnectionsAfterAuthorization() {
@@ -3053,14 +3064,31 @@ $$('.side-item[data-side-action="shop-connections"]').forEach(button => {
 
 // 从 /connections 过来的人 —— 那个地址现在把人送回首页并打开这个窗口。
 // 打开之后就把地址改回干净的那个，免得再刷新一次又弹一遍。
+//
+// ★ 为什么不能在这里直接执行
+//   index.html 里 app.js 的 defer 标签排在 platform-connections-ui-v1.js **之前**
+//   （defer 按顺序执行），所以本段代码跑的时候 window.ShopeePlatformConnections
+//   还没有挂上去。以前这里直接 `if (!opener) return;` —— 于是从 /connections
+//   跳过来的人看到的是「点了没反应」：地址变了，窗口没弹出来。
+//   现在改成等全局就绪再开，并且带一次兜底重试。
 (function openConnectionsPanelFromUrl() {
   if (!new URLSearchParams(location.search).get('panel')) return;
-  const opener = window.ShopeePlatformConnections?.open;
-  if (!opener) return;
-  opener();
-  const url = new URL(location.href);
-  url.searchParams.delete('panel');
-  history.replaceState({}, '', url.pathname + url.search + url.hash);
+
+  const tryOpen = () => {
+    const opener = window.ShopeePlatformConnections?.open;
+    if (!opener) return false;
+    opener();
+    const url = new URL(location.href);
+    url.searchParams.delete('panel');
+    history.replaceState({}, '', url.pathname + url.search + url.hash);
+    return true;
+  };
+
+  if (tryOpen()) return;
+  // 全局还没就绪 —— 等它。DOMContentLoaded 之后 defer 脚本必然都已执行完，
+  // 所以那时再试一次一定成功；这里只是提前一搏，不成功就交给那一刻。
+  document.addEventListener('DOMContentLoaded', () => { tryOpen(); }, { once: true });
+  window.addEventListener('load', () => { tryOpen(); }, { once: true });
 })();
 // 「导入数据」在数据状态页里 —— 那是读者查完同步状态后，
 // 最可能想到要补一份数据的地方。对话框盖在状态表之上，
