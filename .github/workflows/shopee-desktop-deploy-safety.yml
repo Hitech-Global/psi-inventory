@@ -1,0 +1,43 @@
+name: Shopee desktop deploy safety
+on:
+  pull_request:
+    paths:
+      - 'shopee-analytics/deploy/**'
+      - 'shopee-analytics/scripts/sync-scheduler.cjs'
+      - 'shopee-analytics/src/deploy-maintenance.js'
+      - 'shopee-analytics/src/ad-group-import-worker.js'
+      - 'shopee-analytics/test/deploy-maintenance.test.cjs'
+      - '.github/workflows/shopee-desktop-deploy-safety.yml'
+permissions:
+  contents: read
+jobs:
+  safety:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Parse Windows PowerShell scripts without executing
+        shell: powershell
+        run: |
+          $files = @(
+            'shopee-analytics/deploy/deploy-analytics-windows.ps1',
+            'shopee-analytics/deploy/auto-deploy.ps1',
+            'shopee-analytics/deploy/install-self-deploy.ps1'
+          )
+          foreach ($file in $files) {
+            $tokens = $null
+            $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $file).Path, [ref]$tokens, [ref]$errors)
+            if ($errors.Count) { $errors | Format-List; throw "PowerShell parse failed: $file" }
+          }
+      - name: Check worker syntax and maintenance tests
+        shell: pwsh
+        run: |
+          node --check shopee-analytics/scripts/sync-scheduler.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --check shopee-analytics/src/ad-group-import-worker.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --test shopee-analytics/test/deploy-maintenance.test.cjs
