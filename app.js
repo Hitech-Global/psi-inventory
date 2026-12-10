@@ -16069,13 +16069,13 @@ async function createCustomsDutyPay(ciId){
       '<div class="form-group form-group-full"><label>抵扣说明</label><input type="text" id="dut-ded-desc"></div>'+
       '</div></div>';
     let body=t('modal.body.createCustomsDutyPay',fallbackBody);
-    body=body.replace(/(<select\\b[^>]*\\bid=["']dut-cur["'][^>]*>)[\\s\\S]*?(<\\/select>)/i,function(_,openTag,closeTag){
+    body=body.replace(/(<select\b[^>]*\bid=["']dut-cur["'][^>]*>)[\s\S]*?(<\/select>)/i,function(_,openTag,closeTag){
       return openTag+currencyOptions+closeTag;
     });
     function setDefaultInputValue(id,value){
-      const pattern=new RegExp('(<input\\\\b[^>]*\\\\bid=["\\\\']'+id+'["\\\\'][^>]*)(\\\\/?>)','i');
+      const pattern=new RegExp(\`(<input\\b[^>]*\\bid=["']\${id}["'][^>]*)(\\/?>)\`,'i');
       body=body.replace(pattern,function(_,openTag,closeTag){
-        const clean=openTag.replace(/\\\\svalue=(["']).*?\\\\1/i,'');
+        const clean=openTag.replace(/\svalue=(["']).*?\1/i,'');
         return clean+' value="'+esc(value)+'"'+closeTag;
       });
     }
