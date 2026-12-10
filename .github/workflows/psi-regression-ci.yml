@@ -121,6 +121,8 @@ on:
       - 'package-lock.json'
       - 'po-number.js'
       - 'wac-calculator.js'
+      - 'logistics-ci-duty-display.js'
+      - 'test/logistics-ci-duty-display.test.cjs'
       - 'assets/wac-bigseller-old-inventory.js'
       - 'test/wac-bigseller-old-inventory.test.cjs'
       - 'wac-calculator.test.cjs'
@@ -271,6 +273,8 @@ jobs:
           node --check test/po-plan-quotation-pricing.test.cjs
           node --check po-number.js
           node --check wac-calculator.js
+          node --check logistics-ci-duty-display.js
+          node --check test/logistics-ci-duty-display.test.cjs
           node --check assets/wac-blocked-import-controls.js
           node --check test/wac-blocked-import-controls.test.cjs
           node --check assets/wac-bigseller-old-inventory.js
@@ -430,7 +434,7 @@ jobs:
       - name: Test WAC cost-change Feishu notification reports
         run: node --test test/wac-cost-change-notification.test.cjs
       - name: Test WAC settlement date remains separate from actual inbound date
-        run: node --test test/wac-settlement-date-semantics.test.cjs
+        run: node --test test/wac-settlement-date-semantics.test.cjs test/logistics-ci-duty-display.test.cjs
       - name: Test Listing Feishu notification table cards
         run: node --test test/listing-notification-card.test.cjs
       - name: Test suggested purchase quantity wheel behavior

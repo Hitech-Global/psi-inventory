@@ -77,7 +77,7 @@ assert.ok(integrationSrc.includes('wac.refresh_timeout'), 'CI logistics refresh 
 assert.ok(indexSrc.includes('<script src="app.js"></script>'), 'WAC preview must use the latest cache-busted app script');
 assert.ok(indexSrc.includes('ci-list-inline-logistics.js?v=20261120-2'), 'WAC row action must use the latest cache-busted CI logistics script');
 assert.ok(indexSrc.includes('wac-notification-ui.js?v=20261120-2'), 'WAC group loader must use the latest cache-busted notification script');
-assert.ok(indexSrc.includes('assets/ci-wac-integration.js?v=20261120-4'), 'WAC submit integration must use the latest cache-busted asset');
+assert.ok(indexSrc.includes('assets/ci-wac-integration.js?v=20261210-1'), 'WAC submit integration must use the latest cache-busted asset');
 assert.ok(indexSrc.includes('assets/wac-blocked-import-controls.js?v=20261120-2'), 'blocked WAC controls must use the latest cache-busted asset');
 assert.ok(ciSrc.includes('runWacDetailAction'), 'WAC row actions must show loading state');
 assert.ok(ciSrc.includes('data-wac-loading'), 'WAC row actions must prevent duplicate clicks while loading');
@@ -146,6 +146,14 @@ assert.ok(serverSrc.includes('CI-WAC-RESTORE-SUMMARY-20261110'), 'WAC restore mu
 assert.ok(serverSrc.includes('CI-WAC-OPS-GET-SUMMARY-20261110'), 'ops-prep read must use current batch-level WAC state');
 assert.ok(serverSrc.includes('CI-WAC-OPS-POST-SUMMARY-20261110'), 'ops-prep write must enforce current batch-level WAC state');
 assert.ok(serverSrc.includes('CI-WAC-OPS-READY-SUMMARY-20261110'), 'ops-ready must enforce current batch-level WAC state');
+assert.ok(serverSrc.includes("require('./logistics-ci-duty-display')"), 'logistics detail must use the CI duty display projection');
+assert.ok(serverSrc.includes('...wacDutyDisplay'), 'logistics detail API must return the display-only CI duty projection');
+assert.ok(serverSrc.includes('SELECT COUNT(*) AS batch_count FROM logistics_batches WHERE related_ci_id = ?'), 'unscoped CI duty may only be projected when the CI has one linked batch');
+assert.ok(serverSrc.includes('Never copy it into logistics_batches.customs_duty'), 'CI duty projection must not create a duplicate legacy batch duty');
+assert.ok(integrationSrc.includes('log.wac_display_customs_duty == null'), 'WAC detail must use the canonical display projection when available');
+assert.ok(integrationSrc.includes('log.wac_display_customs_duty_currency || log.freight_currency'), 'CI duty must display in its own source currency');
+assert.ok(integrationSrc.includes('wac_unallocated_ci_customs_duty'), 'ambiguous multi-batch CI duty must be shown as unallocated, not duplicated');
+assert.ok(indexSrc.includes('assets/ci-wac-integration.js?v=20261210-1'), 'CI WAC integration must use the new cache-busted duty projection asset');
 
 assert.ok(serverSrc.includes('API-NONJSON-DIAGNOSTICS-20261120'), 'API errors must be converted to JSON instead of Express HTML pages');
 assert.ok(serverSrc.includes("code: 'API_ROUTE_NOT_FOUND'"), 'unknown API routes must return a JSON 404');
