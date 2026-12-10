@@ -59,7 +59,7 @@ test('customs duty modal defaults to the CI country currency and keeps active ma
       { code: 'SGD', status: 'active' },
       { code: 'XXX', status: 'disabled' }
     ],
-    translatedBody: '<div><label>Payee</label><select id="dut-cur"><option>USD</option><option>RMB</option></select></div>'
+    translatedBody: '<div><label>Payee</label><input type="text" id="dut-payee"><input type="number" id="dut-amt"><select id="dut-cur"><option>USD</option><option>RMB</option></select></div>'
   });
 
   await h.run();
@@ -121,8 +121,8 @@ test('customs duty modal reuses the existing CI duty cost row amount, currency a
   await h.run();
 
   const body = h.modals[0][1];
-  assert.match(body, /id="dut-amt" value="123\\.45"/, 'existing duty cost amount should be used instead of the CI fallback');
-  assert.match(body, /id="dut-payee" value="Uniair"/, 'existing duty cost payee should be reused to match the payable item');
-  assert.match(body, /id="dut-rem" value="CI物流关税"/, 'existing duty remark should be retained');
+  assert.ok(body.includes('id="dut-amt" value="123.45"'), 'existing duty cost amount should be used instead of the CI fallback');
+  assert.ok(body.includes('id="dut-payee" value="Uniair"'), 'existing duty cost payee should be reused to match the payable item');
+  assert.ok(body.includes('id="dut-rem" value="CI物流关税"'), 'existing duty remark should be retained');
   assert.match(body, /<option value="IDR" selected>IDR<\\/option>/, 'existing duty currency should be selected');
 });
