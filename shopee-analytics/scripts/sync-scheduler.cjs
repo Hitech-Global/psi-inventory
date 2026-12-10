@@ -12,6 +12,7 @@ const {
 } = require('../src/scheduler-utils');
 const { createAnalyticsPool } = require('../src/pg');
 const { isOfflineBaseline, isPilotGmvMax, isPilotOAuthBootstrap } = require('../src/deployment-mode');
+const { planTiktokScheduledSync, MAPPING_SOURCE } = require('../src/tiktok-scheduled-sync');
 
 function runNodeScript(scriptName, args = [], envExtra = {}) {
   const script = path.join(__dirname, scriptName);
@@ -60,6 +61,83 @@ async function runDailySkillAnalysis() {
       event: 'skill-daily-failure',
       failedAt: new Date().toISOString(),
       error: error && error.message ? error.message : String(error),
+    }));
+  }
+}
+
+/**
+ * TikTok 周期同步：只在 daily 全量窗口触发。
+ *
+ * ★ 失败隔离是硬要求
+ *   TikTok 是后续接入的平台，它的凭据没配、授权没做、API 抖动都不该
+ *   影响 Shopee 主同步的成败标记、Product Card inbox 或 Skill 报告。
+ *   所以这里每个子任务单独 try/catch，整个函数也不向外抛异常。
+ *
+ * ★ 默认关闭
+ *   planTiktokScheduledSync() 在没有显式 YES 开关时返回空 jobs，
+ *   行为与改动前完全一致 —— 不会擅自触发任何真实 API 抓取或写库。
+ *
+ * ★ 缺映射显式告警
+ *   Marketing 报表需要 advertiserId → (shopId, shopCipher) 真实映射，
+ *   系统授权时只存了 advertiser_id，无法自动推导。缺失时 plan 会产出
+ *   带原因的 skip，这里如实输出「未同步 · ...」，绝不臆造数据。
+ */
+async function runTiktokScheduledJobs(job, startedAt) {
+  const plan = planTiktokScheduledSync(process.env, { mode: job.mode });
+
+  for (const skip of plan.skips) {
+    // 「未同步」缺口要可见：不能留一个容易被误读成 0 的静默跳过。
+    console.log(JSON.stringify({
+      event: 'tiktok-scheduled-skip',
+      scheduledKey: job.key,
+      deploymentMode: plan.deploymentMode,
+      name: skip.name,
+      reason: skip.reason,
+      skippedAt: startedAt.toISOString(),
+    }));
+  }
+  if (!plan.jobs.length) return;
+
+  for (const task of plan.jobs) {
+    const taskStartedAt = new Date();
+    // sync-tiktok.cjs 自己要求 TIKTOK_ANALYTICS_ENABLE_SYNC=YES 才肯跑；
+    // 这里是调度器显式授权的周期调用，透传该开关。
+    const envExtra = task.name === 'shop-data'
+      ? { TIKTOK_ANALYTICS_ENABLE_SYNC: 'YES' }
+      : {};
+    try {
+      console.log(JSON.stringify({
+        event: 'tiktok-scheduled-start',
+        scheduledKey: job.key,
+        name: task.name,
+        script: task.script,
+        startedAt: taskStartedAt.toISOString(),
+      }));
+      await runNodeScript(task.script, [], envExtra);
+      console.log(JSON.stringify({
+        event: 'tiktok-scheduled-success',
+        scheduledKey: job.key,
+        name: task.name,
+        completedAt: new Date().toISOString(),
+      }));
+    } catch (error) {
+      // 单个子任务失败不中断后面的任务，也不污染 Shopee 主流程。
+      console.error(JSON.stringify({
+        event: 'tiktok-scheduled-failure',
+        scheduledKey: job.key,
+        name: task.name,
+        failedAt: new Date().toISOString(),
+        error: error && error.message ? error.message : String(error),
+      }));
+    }
+  }
+
+  if (Object.keys(plan.advertiserStoreMap).length) {
+    // 人工映射必须标注来源，避免被误读成 API 抓取结果。
+    console.log(JSON.stringify({
+      event: 'tiktok-scheduled-mapping-source',
+      mappingSource: MAPPING_SOURCE,
+      mappedAdvertiserCount: Object.keys(plan.advertiserStoreMap).length,
     }));
   }
 }
@@ -176,6 +254,24 @@ async function main() {
       if (job.mode === 'daily' && !isPilotGmvMax() && state.skillReportDate !== reportDate) {
         await runDailySkillAnalysis();
         state.skillReportDate = reportDate;
+      }
+      // TikTok 周期同步挂在 daily 成功路径的末尾。两层隔离保证它绝不影响
+      // Shopee 主同步的成败标记：每个子任务单独 try/catch，这里再兜一层。
+      //
+      // ★ 为什么只在主同步成功时叠加：主同步失败往往意味着数据库/网络整体不可用，
+      //   此时不额外打新平台 API 更稳妥。TikTok 报表按 stat_time_day 可按日期回溯
+      //   （见 sync-tiktok.cjs），漏一轮不会永久丢数据，且当天还有第二次 daily 窗口。
+      if (job.mode === 'daily') {
+        try {
+          await runTiktokScheduledJobs(job, startedAt);
+        } catch (error) {
+          console.error(JSON.stringify({
+            event: 'tiktok-scheduled-plan-failure',
+            scheduledKey: job.key,
+            failedAt: new Date().toISOString(),
+            error: error && error.message ? error.message : String(error),
+          }));
+        }
       }
     } catch (error) {
       // 失败也标记该时段，避免同一天在同一个窗口里反复重试打爆 API。

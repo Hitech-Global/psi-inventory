@@ -9,14 +9,24 @@
 
 ---
 
-## 一、要配哪四个变量
+## 一、要配哪几个变量
+
+**真正需要你去 Partner Center 取的只有三个凭据**：
 
 | 变量 | 是什么 | 去哪取 |
 |---|---|---|
 | `TIKTOK_APP_KEY` | TikTok Shop 应用的 App Key | Partner Center → My Apps → 你的应用 → App Detail → Basic Information |
 | `TIKTOK_APP_SECRET` | 应用密钥（与 App Key 成对） | 同上 |
 | `TIKTOK_SERVICE_ID` | 服务标识 | 同上 → 你申请了哪些 API 服务，就有哪些 service_id |
-| `TIKTOK_REDIRECT_URL` | 授权回调地址 | 自己定，但**必须与应用后台登记的完全一致** |
+
+`TIKTOK_REDIRECT_URL`（授权回调地址）**通常不用显式配**：
+代码会用 `FEISHU_EXTERNAL_BASE_URL` 自动拼出下面这个地址。
+`/tiktok/config` 与 `/oauth/start` 共用 `src/tiktok-config-readiness.js`，
+只要地址能被解析出来就算配好 —— 显式填、或用站点域名推导，两者等价。
+只有两者都没有时才会真的报缺 `TIKTOK_REDIRECT_URL`。
+
+要用一键脚本的话，`configure-tiktok.ps1` 会把这个地址显式写进 `.env`，
+省得你去猜。但无论哪种方式，**应用后台登记的回调地址必须与最终生效值完全一致**。
 
 建议的回调地址（若应用后台还没登记，就登记这个）：
 
@@ -47,27 +57,46 @@ https://analytics.hitechanalysis.top/api/shopee-analytics/tiktok/oauth/callback
 
 ## 三、怎么把值填进生产机
 
-生产机路径（Windows）：
+### 推荐：一键配置脚本
 
-```
-D:\电商数据分析系统\psi-inventory-feishu-auth\shopee-analytics\deploy\desktop\runtime\.env
+在生产 Windows 主机上进入仓库后运行：
+
+```powershell
+cd <仓库根目录>\shopee-analytics\deploy\desktop
+powershell -ExecutionPolicy Bypass -File .\configure-tiktok.ps1
 ```
 
-在文件末尾追加（**用等号，值不要加引号**）：
+脚本交互式询问 5 个凭据（输入不回显），自动补齐两个回调地址与
+`TIKTOK_REGION_GROUP=ROW`，写前备份 `runtime\.env`，写完重建容器使配置生效，
+最后只回「已配置 / 未配置」，**不显示任何密钥值**。
+
+> ★ 旧文档曾写死上一台主机的 `D:` 盘绝对路径（中文目录名），迁移后已失效，
+> 不要再照抄。现在一律用「仓库根目录下的相对路径」：
+> `<仓库根目录>\shopee-analytics\deploy\desktop\runtime\.env`。
+> 自动部署会排除 `runtime\` 与 `.env`，脚本写入的凭据不会被后续发版覆盖。
+
+### 手工方式
+
+目标文件同样是上面这个 `runtime\.env`，在末尾追加（**用等号，值不要加引号**）：
 
 ```
 TIKTOK_APP_KEY=你的AppKey
 TIKTOK_APP_SECRET=你的AppSecret
 TIKTOK_SERVICE_ID=你的ServiceId
-TIKTOK_REDIRECT_URL=https://analytics.hitechanalysis.top/api/shopee-analytics/tiktok/oauth/callback
 TIKTOK_REGION_GROUP=ROW
 ```
 
-改完要**重启 app 容器**才会生效（容器读的是启动时的环境变量）：
+`TIKTOK_REDIRECT_URL` 可省略（由站点域名推导）；要显式填就填：
+
+```
+TIKTOK_REDIRECT_URL=https://analytics.hitechanalysis.top/api/shopee-analytics/tiktok/oauth/callback
+```
+
+改完要**重建容器**才会生效（环境变量是容器启动时读入的）：
 
 ```powershell
-cd D:\电商数据分析系统\psi-inventory-feishu-auth\shopee-analytics\deploy\desktop
-docker compose --env-file runtime/.env up -d --force-recreate app
+cd <仓库根目录>\shopee-analytics\deploy\desktop
+docker compose --env-file runtime/.env up -d --force-recreate app oauth worker
 ```
 
 > ⚠️ `.env` 整个目录被 gitignore。**密钥不进 Git、不进聊天记录。**

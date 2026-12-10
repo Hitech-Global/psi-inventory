@@ -18,9 +18,14 @@
 | `TIKTOK_SERVICE_ID` | 应用的服务 ID | 同上 |
 
 **★ 区域组不用配** —— 代码默认 `ROW`（Rest of World），东南亚与印尼都在这一组 ✅
-**★ 回调地址不用配** —— 代码会用 `FEISHU_EXTERNAL_BASE_URL` 自动拼出
+**★ 回调地址通常不用配** —— 代码会用 `FEISHU_EXTERNAL_BASE_URL` 自动拼出
 `https://analytics.hitechanalysis.top/api/shopee-analytics/tiktok/oauth/callback` ✅
 （要单独配也可以：`TIKTOK_REDIRECT_URL`）
+
+> 配置自检（`GET /tiktok/config`）与授权入口（`/tiktok/oauth/start`）现在共用
+> `src/tiktok-config-readiness.js` 的同一份判定：**只要回调地址能被解析出来就算配好**，
+> 不再要求变量必须显式存在。显式值、由 `FEISHU_EXTERNAL_BASE_URL` 推导，两者等价；
+> 两者都没有时才会真的报缺 `TIKTOK_REDIRECT_URL`。
 
 ---
 
@@ -40,10 +45,26 @@
 https://analytics.hitechanalysis.top/api/shopee-analytics/tiktok/oauth/callback
 ```
 
-### 3. 填进服务端环境变量
+### 3. 填进服务端环境变量（推荐用一键脚本）
 
-在那台 Windows 机器上：
-`D:\电商数据分析系统\psi-inventory-feishu-auth\shopee-analytics\deploy\desktop\runtime\.env`
+在生产 Windows 主机上，进入仓库后运行：
+
+```powershell
+cd <仓库根目录>\shopee-analytics\deploy\desktop
+powershell -ExecutionPolicy Bypass -File .\configure-tiktok.ps1
+```
+
+脚本会**交互式**逐项询问 5 个凭据（输入不回显），自动补齐两个回调地址与
+`TIKTOK_REGION_GROUP=ROW`，写入前自动备份 `runtime\.env`，写完只回「已配置 / 未配置」，
+不显示任何密钥值。**凭据只在生产机本地输入，不要贴进聊天记录或提交进 Git。**
+
+> ★ 旧文档曾写死上一台主机的 `D:` 盘绝对路径（中文目录名），迁移后已失效，
+> 不要再照抄。现在一律用「仓库根目录下的相对路径」定位：
+> `<仓库根目录>\shopee-analytics\deploy\desktop\runtime\.env`。
+> 自动部署会排除 `runtime\` 与 `.env`（`robocopy /XD runtime /XF .env`），
+> 所以脚本写入的凭据不会被后续发版覆盖。
+
+手工填写时的目标文件同样是上面这个 `runtime\.env`：
 
 ```bash
 TIKTOK_APP_KEY=<Partner Center 给的 App Key>
@@ -52,12 +73,14 @@ TIKTOK_SERVICE_ID=<Partner Center 给的 Service ID>
 TIKTOK_REGION_GROUP=ROW
 ```
 
-### 4. 重启 app 容器
+### 4. 生效：脚本会自动重建容器
 
-```bash
-cd D:\电商数据分析系统\psi-inventory-feishu-auth\shopee-analytics\deploy\desktop
-docker compose --env-file runtime/.env up -d --force-recreate app
-```
+`configure-tiktok.ps1` 在写完 `.env` 后会执行
+`docker compose --env-file runtime/.env up -d --force-recreate app oauth worker`。
+环境变量是容器启动时读入的，所以**必须重建**才生效。
+脚本会先探测 Compose 插件，失败时回退到 `docker-compose.exe`。
+
+> 若只想手工重启，在 `deploy\desktop` 目录下执行同一条 compose 命令即可。
 
 ### 5. 回平台接入页点「连接」
 

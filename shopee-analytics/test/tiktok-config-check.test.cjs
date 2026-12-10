@@ -12,6 +12,12 @@
  *   1. 自检端点存在，且**只回「配没配」，不回值**（密钥不能进响应）；
  *   2. 点授权前会先自检，缺配置时不跳转；
  *   3. 店铺授权与广告授权是**两套独立变量**，清单里不混。
+ *
+ * ★ 2026-12-10：判定逻辑收敛到 src/tiktok-config-readiness.js
+ *   /tiktok/config 与 /oauth/start 现在共用同一个模块，回调地址的
+ *   「能不能解析出来」判定也一致（见 tiktok-config-readiness.test.cjs）。
+ *   端点本身只剩一层委托，所以这里改为断言委托关系 + 模块内容，
+ *   而不再对端点源码里的数组字面量做静态正则。
  */
 
 const assert = require('assert');
@@ -19,6 +25,7 @@ const fs = require('fs');
 const path = require('path');
 
 const router = fs.readFileSync(path.join(__dirname, '..', 'src', 'http-router.js'), 'utf8');
+const readiness = fs.readFileSync(path.join(__dirname, '..', 'src', 'tiktok-config-readiness.js'), 'utf8');
 const ui = fs.readFileSync(path.join(__dirname, '..', 'web', 'platform-connections-ui-v1.js'), 'utf8');
 const envExample = fs.readFileSync(
   path.join(__dirname, '..', 'deploy', 'desktop', 'runtime.env.example'), 'utf8',
@@ -26,31 +33,38 @@ const envExample = fs.readFileSync(
 
 function testConfigEndpointExists() {
   assert.match(router, /router\.get\('\/tiktok\/config'/, '缺少 TikTok 配置自检端点');
-  // 端点必须列出店铺授权与广告授权两套 —— 它们是独立的应用。
-  assert.match(router, /TIKTOK_APP_KEY/, '自检清单里应有店铺授权的 app_key');
-  assert.match(router, /TIKTOK_MARKETING_APP_ID/, '自检清单里应有广告授权的 app_id');
+  // 端点把判定委托给单一真值源，不再自己拼一份清单。
+  assert.match(router, /describeTikTokConfig\(process\.env\)/, '配置端点应委托给统一判定模块');
+  // 清单里要有店铺授权与广告授权两套 —— 它们是独立的应用。
+  assert.match(readiness, /TIKTOK_APP_KEY/, '自检清单里应有店铺授权的 app_key');
+  assert.match(readiness, /TIKTOK_MARKETING_APP_ID/, '自检清单里应有广告授权的 app_id');
   // 每项都要说明去哪拿 —— 只说「缺了」没用。
-  assert.match(router, /where:/, '配置项要说明去哪里取得');
+  assert.match(readiness, /where:/, '配置项要说明去哪里取得');
 }
 
 function testConfigEndpointNeverReturnsSecrets() {
   // ★ 响应里只能有「配没配」，不能有值本身。
-  //   这里检查代码里没有把 process.env 的值放进响应。
+  //   端点只做 res.json(describeTikTokConfig(process.env))，不含任何取值逻辑。
   const endpoint = router.slice(
     router.indexOf("router.get('/tiktok/config'"),
     router.indexOf("router.get('/tiktok/status'"),
   );
   assert.ok(endpoint.length > 100, '找不到配置端点的实现');
-  // 允许用 process.env[key] 做判断，但不允许把值塞进响应字段。
   assert.doesNotMatch(
     endpoint,
     /value:\s*process\.env|secret:\s*process\.env|key:\s*process\.env\[/,
     '响应里不能回传环境变量的值 —— 密钥不能进响应',
   );
+  // 判定模块里允许用 env[key] 做布尔判断，但不允许把值塞进返回对象。
+  assert.doesNotMatch(
+    readiness,
+    /value:\s*env\[|secret:\s*env\[|accessToken:\s*env\[/,
+    '判定模块不能把 env 的值放进返回对象',
+  );
   assert.match(
-    endpoint,
-    /configured:\s*Boolean\(String\(process\.env\[item\.key\]/,
-    '应当只回 configured 布尔值',
+    readiness,
+    /configured:[\s\S]{0,200}\.configured/,
+    '回调地址项应回 resolved 后的布尔，而不是原始变量值',
   );
 }
 
@@ -59,11 +73,11 @@ function testShopAndMarketingVariablesAreSeparate() {
   const shopKeys = ['TIKTOK_APP_KEY', 'TIKTOK_APP_SECRET', 'TIKTOK_SERVICE_ID', 'TIKTOK_REDIRECT_URL'];
   const marketingKeys = ['TIKTOK_MARKETING_APP_ID', 'TIKTOK_MARKETING_APP_SECRET', 'TIKTOK_MARKETING_REDIRECT_URL'];
   for (const key of shopKeys) {
-    assert.ok(router.includes(key), `缺少店铺授权变量 ${key}`);
+    assert.ok(readiness.includes(key), `判定模块里缺少店铺授权变量 ${key}`);
     assert.ok(envExample.includes(key), `runtime.env.example 里缺少 ${key}`);
   }
   for (const key of marketingKeys) {
-    assert.ok(router.includes(key), `缺少广告授权变量 ${key}`);
+    assert.ok(readiness.includes(key), `判定模块里缺少广告授权变量 ${key}`);
     assert.ok(envExample.includes(key), `runtime.env.example 里缺少 ${key}`);
   }
   // ★ 营销变量不能被误当成店铺变量用 —— TIKTOK_MARKETING_APP_ID 不是 TIKTOK_APP_KEY。
@@ -83,6 +97,8 @@ function testAuthorizeStartGivesActionableError() {
   assert.match(start, /TIKTOK_CONFIG_INCOMPLETE/, '缺配置时应给专门的错误码');
   assert.match(start, /missing/, '应列出缺了哪些变量');
   assert.match(start, /hint/, '应给出下一步该做什么');
+  // ★ 门槛一致性：start 与 config 用同一个判定函数。
+  assert.match(start, /shopConfigMissing\(process\.env\)/, 'start 应复用统一判定，不再自己列一份必填数组');
 }
 
 function testUiChecksConfigBeforeNavigating() {
