@@ -20,6 +20,10 @@ const quote = text => "'" + text.replace(/'/g, "''") + "'";
 const scenarios = [
   ['success', 0, true],
   ['noop', 0, true],
+  ['ci-pending', 0, false],
+  ['ci-failure', 0, false],
+  ['ci-wrong-commit', 0, false],
+  ['compose-change', 0, false],
   ['download-failure', 1, false],
   ['dns-fallback', 0, true],
   ['dns-fallback-failure', 1, false],
@@ -34,6 +38,8 @@ try {
     const workspace = path.join(temp, scenario);
     const runtime = path.join(workspace, 'shopee-analytics/deploy/desktop/runtime');
     fs.mkdirSync(runtime, { recursive: true });
+    fs.writeFileSync(path.join(runtime, '.env'), 'POSTGRES_USER=fixture\nPOSTGRES_DB=fixture\n');
+    if (scenario === 'compose-change') fs.writeFileSync(path.join(runtime, '..', 'docker-compose.yml'), 'old-compose');
     if (scenario === 'noop') fs.writeFileSync(path.join(runtime, '.last-deployed-commit'), sha);
     const harness = path.join(workspace, 'harness.ps1');
     fs.writeFileSync(harness, `
@@ -48,12 +54,18 @@ function Invoke-RestMethod {
     param($Uri, $Headers, $TimeoutSec, $ErrorAction)
     $script:networkCalls++
     if ($scenario -eq 'locked') { throw 'Lock failed to exclude network work' }
+    if ($Uri -like '*/actions/workflows/*') {
+        $ciSha = if ($scenario -eq 'ci-wrong-commit') { 'b' * 40 } else { $sha }
+        $ciStatus = if ($scenario -eq 'ci-pending') { 'in_progress' } else { 'completed' }
+        $ciConclusion = if ($scenario -eq 'ci-failure') { 'failure' } else { 'success' }
+        return @{ workflow_runs = @(@{head_sha=$ciSha; event='push'; status=$ciStatus; conclusion=$ciConclusion}) }
+    }
     if ($scenario -eq 'invalid-sha') { return @{ sha = 'not-a-sha' } }
     return @{ sha = $sha }
 }
 function Invoke-WebRequest {
     param($Uri, $OutFile, [switch]$UseBasicParsing, $TimeoutSec, $ErrorAction)
-    if ($scenario -eq 'noop') { throw 'No-op must not download an archive' }
+    if ($scenario -in @('noop','ci-pending','ci-failure','ci-wrong-commit')) { throw 'Deferred or no-op must not download an archive' }
     if ($Uri -notlike "*/archive/$sha.zip") { throw "Archive is not pinned: $Uri" }
     if ($scenario -in @('download-failure', 'dns-fallback', 'dns-fallback-failure')) { throw 'Simulated download failure' }
     [IO.File]::WriteAllText($OutFile, 'fixture')
@@ -140,6 +152,7 @@ exit $result
     const state = path.join(runtime, '.last-deployed-commit');
     assert.equal(fs.existsSync(state), shouldRecord, `${scenario}: success record existence`);
     if (shouldRecord) assert.equal(fs.readFileSync(state, 'utf8'), sha);
+    if (scenario === 'compose-change') assert.equal(fs.readFileSync(path.join(runtime, '..', 'docker-compose.yml'), 'utf8'), 'old-compose');
     if (scenario === 'success') {
       assert.equal(fs.readFileSync(path.join(workspace, 'package.json'), 'utf8').trim(), '{}');
       assert.ok(fs.existsSync(path.join(workspace, 'skills/shopee-gmv-max')));
@@ -223,12 +236,12 @@ exit 0
     console.log(`Deployment verification scenario passed: ${scenario}`);
   }
 
-  // ★ 2026-12-08 事故回归：**构建失败必须回滚，并把服务重新拉起来**。
-  //   之前构建失败后脚本直接退出，整站下线 —— 这条断言就是防止那样再发生。
+  // Post-cutover failure must restore the exact pre-deployment images.
+  // Pre-cutover failure is tested separately: it must not recreate any service.
   const rollbackBlock = deployText.slice(deployText.indexOf('function Restore-RunningServices'), deployText.indexOf('\n# 引擎不可达时'));
   // 回滚场景使用独立工作目录，避免与驱动场景互相污染。
   const rollbackRoot = path.join(temp, 'rollback');
-  for (const scenario of ['build-failure', 'schema-failure', 'up-failure', 'engine-down']) {
+  for (const scenario of ['up-failure', 'version-mismatch', 'wrong-image', 'engine-down']) {
     const markerDir = path.join(rollbackRoot, scenario);
     fs.mkdirSync(markerDir, { recursive: true });
     const harness = path.join(markerDir, 'harness.ps1');
@@ -238,6 +251,8 @@ $scenario = '${scenario}'
 $env:TEST_MARKER_DIR = ${quote(markerDir)}
 $script:upCalls = 0
 $script:buildCalls = 0
+$previousImages = @{app='sha256:fixture-old'}
+$previousRefs = @{app='shopee-analytics-app:latest'}
 function Start-Sleep { }
 # Host 输出在 harness 里会被框架接管，恢复函数可能刷屏 —— 替身掉它，只留文件断言。
 function Write-Host { param($Object, $ForegroundColor) [Console]::WriteLine([string]$Object) }
@@ -248,6 +263,15 @@ function docker {
     param([Parameter(ValueFromRemainingArguments=$true)]$NativeArguments)
     if ($scenario -eq 'engine-down') { $global:LASTEXITCODE = 1; return 'Cannot connect to the Docker daemon' }
     $global:LASTEXITCODE = 0
+    if ($NativeArguments[0] -eq 'tag') {
+        if ($NativeArguments[1] -ne 'sha256:fixture-old' -or $NativeArguments[2] -ne 'shopee-analytics-app:latest') { throw 'Incorrect rollback tag' }
+        Set-Content -Path (Join-Path $env:TEST_MARKER_DIR 'retagged') -Value 'yes'
+        return
+    }
+    if ($NativeArguments[0] -eq 'inspect') {
+        if ($scenario -eq 'wrong-image') { return 'sha256:wrong' }
+        return 'sha256:fixture-old'
+    }
     '27.0.0'
 }
 function Invoke-WebRequest {
@@ -283,11 +307,12 @@ exit 0
 `, 'utf8');
     const result = spawnSync(shell, ['-NoProfile', '-File', harness], { encoding: 'utf8', timeout: 20000 });
     // engine-down 无法恢复 → 必须返回失败，绝不能报成功。
-    assert.equal(result.status, scenario === 'engine-down' ? 1 : 0, `${scenario}\n${result.stdout}\n${result.stderr}`);
+    assert.equal(result.status, ['engine-down', 'wrong-image'].includes(scenario) ? 1 : 0, `${scenario}\n${result.stdout}\n${result.stderr}`);
     const restored = fs.readFileSync(path.join(markerDir, 'restored'), 'utf8').trim();
-    assert.equal(restored, scenario === 'engine-down' ? 'False' : 'True', `${scenario}: restore result`);
+    assert.equal(restored, ['engine-down', 'wrong-image'].includes(scenario) ? 'False' : 'True', `${scenario}: restore result`);
     if (scenario !== 'engine-down') {
       const upCalls = fs.readFileSync(path.join(markerDir, 'up-calls'), 'utf8').trim();
+      assert.equal(fs.readFileSync(path.join(markerDir, 'retagged'), 'utf8').trim(), 'yes');
       assert.ok(Number(upCalls) >= 1, `${scenario}: services must be restarted from existing images`);
     }
     console.log(`Rollback scenario passed: ${scenario}`);

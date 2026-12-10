@@ -172,6 +172,7 @@ services:
       SHOPEE_AD_GROUP_IMPORT_LEASE_SECONDS: "1800"
       SHOPEE_AD_GROUP_IMPORT_POLL_MS: "500"
     volumes:
+      - ./runtime:/runtime
       - shopee_import_tmp:/import-tmp
     depends_on:
       postgres:

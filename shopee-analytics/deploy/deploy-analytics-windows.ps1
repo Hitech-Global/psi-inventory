@@ -32,6 +32,8 @@ param(
     [switch]$NoRestart,
     # 代码已经由 auto-deploy.ps1 从 GitHub 归档同步过来了 → 不要再 git pull。
     [switch]$SkipPull,
+    # Initial upgrade from workers without the maintenance handshake must be supervised.
+    [switch]$LegacyMaintenanceWindow,
     [ValidatePattern('^([0-9a-f]{40})?$')]
     [string]$SourceCommit = ''
 )
@@ -178,6 +180,11 @@ function Invoke-DockerCompose {
 # ---------------------------------------------------------------------------
 function Restore-RunningServices {
     param([string]$Reason)
+    # Restore the exact image references from the containers that were running.
+    foreach ($svc in $previousImages.Keys) {
+        docker tag $previousImages[$svc] $previousRefs[$svc] | Out-Null
+        if ($LASTEXITCODE -ne 0) { Write-Host "Cannot restore image reference for $svc"; return $false }
+    }
 
     Write-Host ''
     Write-Host "⚠️  $Reason —— 正在用已有镜像恢复服务（不重新构建）" -ForegroundColor Yellow
@@ -188,7 +195,7 @@ function Restore-RunningServices {
         return $false
     }
     $result = Invoke-DockerCompose -AllowFailure -Arguments @(
-        '--env-file', 'runtime/.env', 'up', '-d', '--no-build', '--force-recreate',
+        '--env-file', 'runtime/.env', 'up', '-d', '--no-build', '--no-deps', '--force-recreate',
         'app', 'oauth', 'worker', 'ad-group-import-worker'
     )
     if ($result.Code -ne 0) {
@@ -200,7 +207,16 @@ function Restore-RunningServices {
     while ((Get-Date) -lt $deadline) {
         try {
             $health = Invoke-WebRequest -Uri 'http://127.0.0.1:3090/api/shopee-analytics/health' -UseBasicParsing -TimeoutSec 8 -ErrorAction Stop
-            if ($health.StatusCode -eq 200) {
+            $oauthHealth = Invoke-WebRequest -Uri 'http://127.0.0.1:3091/health' -UseBasicParsing -TimeoutSec 8 -ErrorAction Stop
+            $imagesMatch = $true
+            foreach ($svc in $previousImages.Keys) {
+                $idResult = Invoke-DockerCompose -Quiet -AllowFailure -Arguments @('--env-file','runtime/.env','ps','-q',$svc)
+                $cid = ([string]($idResult.Output | Select-Object -First 1)).Trim()
+                if (-not $cid) { $imagesMatch = $false; break }
+                $actual = ([string](docker inspect --format '{{.Image}}' $cid)).Trim()
+                if ($LASTEXITCODE -ne 0 -or $actual -ne $previousImages[$svc]) { $imagesMatch = $false; break }
+            }
+            if ($health.StatusCode -eq 200 -and $oauthHealth.StatusCode -eq 200 -and $imagesMatch) {
                 Write-Host '✓ 服务已恢复（health 200）—— 线上回到部署前的版本' -ForegroundColor Green
                 return $true
             }
@@ -238,7 +254,7 @@ if ($SkipPull) {
 Write-Step '2/7 清理已退出的一次性容器'
 # 一次性 bootstrap 容器退出后仍留在列表里，每次 compose 都会输出一行 warning。
 # 只删除**已退出**的容器（Exited 状态）—— 服务容器绝不在此列。
-$exitedContainers = docker ps -a --filter 'status=exited' --format '{{.ID}} {{.Names}}' 2>$null
+$exitedContainers = docker ps -a --filter 'status=exited' --filter 'label=com.docker.compose.project=shopee-analytics' --filter 'label=com.docker.compose.oneoff=True' --format '{{.ID}} {{.Names}}' 2>$null
 if ($exitedContainers) {
     foreach ($line in $exitedContainers) {
         $parts = $line -split '\s+', 2
@@ -352,20 +368,63 @@ if (-not $SourceCommit) {
 Write-Step '5/7 记录回滚点'
 Set-Location $desktopDir
 $previousImages = @{}
+$previousRefs = @{}
+$previousContainers = @{}
 foreach ($svc in @('app', 'oauth', 'worker', 'ad-group-import-worker')) {
     $idResult = Invoke-DockerCompose -Quiet -AllowFailure -Arguments @('--env-file', 'runtime/.env', 'ps', '-q', $svc)
     $cid = ([string]($idResult.Output | Select-Object -First 1)).Trim()
-    if (-not $cid) { Write-Host "  $svc：（未运行）"; continue }
+    if (-not $cid) { Fail "Cannot safely deploy: $svc is not running" }
     $previous = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try { $imageId = ([string](docker inspect --format '{{.Image}}' $cid 2>&1)).Trim() } finally { $ErrorActionPreference = $previous }
     if ($imageId -match '^sha256:') {
         $previousImages[$svc] = $imageId
+        $ref = ([string](docker inspect --format '{{.Config.Image}}' $cid)).Trim()
+        if ($LASTEXITCODE -ne 0 -or -not $ref -or $ref -match '@sha256:|^sha256:') { Fail "Cannot safely record image reference for $svc" }
+        $previousRefs[$svc] = $ref
+        $previousContainers[$svc] = $cid
+        # Keep one explicit rollback tag per service. Do not prune during deployment.
+        docker tag $imageId "shopee-analytics-rollback-${svc}:previous" | Out-Null
+        if ($LASTEXITCODE -ne 0) { Fail "Cannot retain rollback image for $svc" }
         Write-Host "  $svc：$($imageId.Substring(7, 12))"
     }
 }
-if ($previousImages.Count -eq 0) {
-    Write-Host '  ! 没有任何服务在运行 —— 这次构建失败将没有可回滚的镜像' -ForegroundColor Yellow
+if ($previousImages.Count -ne 4) { Fail 'Cannot safely deploy without all four rollback images' }
+
+# The maintenance protocol is fail-closed: both workers must acknowledge
+# this unique request while idle, before any container is recreated.
+$maintenancePath = Join-Path $desktopDir 'runtime\deploy-maintenance.request'
+$maintenanceToken = [guid]::NewGuid().ToString('N')
+$maintenanceOwned = $false
+$cutoverStarted = $false
+
+function Enter-DeploymentMaintenance {
+    if (Test-Path -LiteralPath $maintenancePath) { throw 'Existing maintenance request; inspect before clearing it.' }
+    $tmp = "$maintenancePath.$maintenanceToken.tmp"
+    [IO.File]::WriteAllText($tmp, $maintenanceToken)
+    [IO.File]::Move($tmp, $maintenancePath)
+    $script:maintenanceOwned = $true
+    $deadline = (Get-Date).AddSeconds(60)
+    do {
+        $ready = $true
+        foreach ($workerName in @('sync-worker','ad-import-worker')) {
+            $ack = Join-Path $desktopDir "runtime\deploy-maintenance.$workerName.ack"
+            if (-not (Test-Path -LiteralPath $ack) -or ([string](Get-Content -LiteralPath $ack -Raw -ErrorAction SilentlyContinue)).Trim() -ne $maintenanceToken) {
+                $ready = $false
+                break
+            }
+        }
+        if ($ready) { return }
+        Start-Sleep -Seconds 2
+    } while ((Get-Date) -lt $deadline)
+    if (-not $LegacyMaintenanceWindow) { throw 'Workers did not acknowledge idle maintenance; deployment deferred without restarting services.' }
+    # First rollout only, explicitly supervised; old workers do not understand the request.
+    # Check both known sync child processes and the import queue, and refuse if busy.
+    $top = Invoke-DockerCompose -Quiet -AllowFailure -Arguments @('--env-file','runtime/.env','top','worker')
+    if ($top.Code -ne 0 -or ($top.Output -join ' ') -match 'sync-all-shops\.cjs|run-daily-skill-reports\.cjs|process-product-card-inbox\.cjs') { throw 'Legacy sync worker busy or unavailable' }
+    $q = Invoke-DockerCompose -Quiet -AllowFailure -Arguments @('--env-file','runtime/.env','exec','-T','postgres','psql','-U',$cfg['POSTGRES_USER'],'-d',$cfg['POSTGRES_DB'],'-Atc',"SELECT count(*) FROM shopee_ad_group_import_jobs WHERE status = 'RUNNING';")
+    if ($q.Code -ne 0 -or ([string]($q.Output | Select-Object -First 1)).Trim() -ne '0') { throw 'Legacy import queue busy or unavailable' }
+    Write-Host 'Supervised legacy cutover: idle snapshot only; keep users from starting new jobs.' -ForegroundColor Yellow
 }
 
 # ---------------------------------------------------------------------------
@@ -397,25 +456,47 @@ try {
     }
 
     $buildResult = Invoke-DockerCompose -AllowFailure -Arguments @(
-        '--env-file', 'runtime/.env', '--profile', 'tools', 'build',
+        '--env-file', 'runtime/.env', '--profile', 'tools', 'build', '--pull=false',
         '--build-arg', "SHOPEE_SOURCE_COMMIT=$SourceCommit"
     )
     if ($buildResult.Code -ne 0) {
         throw "镜像构建失败（退出码 $($buildResult.Code)）"
     }
 
-    # schema（DDL）—— 幂等、事务包裹。先备份（第 3 步）再改结构，顺序不能反。
-    $schemaResult = Invoke-DockerCompose -AllowFailure -Arguments @(
-        '--env-file', 'runtime/.env', '--profile', 'tools', 'run', '--rm', 'schema'
-    )
-    if ($schemaResult.Code -ne 0) {
-        throw "应用 schema 失败（退出码 $($schemaResult.Code)）"
+    # Verify the build actually produced the requested immutable version.
+    foreach ($svc in $previousRefs.Keys) {
+        $candidateEnv = @(docker image inspect --format '{{range .Config.Env}}{{println .}}{{end}}' $previousRefs[$svc])
+        if ($LASTEXITCODE -ne 0 -or $candidateEnv -notcontains "SHOPEE_SOURCE_COMMIT=$SourceCommit") {
+            throw "Candidate image for $svc does not contain the requested commit"
+        }
     }
+
+    # Fail closed on schema changes: image rollback cannot reverse committed DDL.
+    # Existing production schema was initialized and verified during migration.
+    $hashCommand = 'sha256sum /app/shopee-analytics/schema*.sql /app/shopee-analytics/scripts/apply-schema.cjs'
+    $oldHashes = @(docker exec $previousContainers['app'] sh -c $hashCommand)
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect running schema files' }
+    $newHashes = @(docker run --rm --network none --entrypoint sh $previousRefs['app'] -c $hashCommand)
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect candidate schema files' }
+    if (($oldHashes -join "`n") -ne ($newHashes -join "`n")) {
+        throw 'Schema files changed: supervised database migration required; no automatic DDL or restart performed.'
+    }
+    # Compose changes can also invalidate rollback; do not apply them unattended.
+    $composeHash = 'sha256sum /app/shopee-analytics/deploy/desktop/docker-compose.yml'
+    $oldCompose = @(docker exec $previousContainers['app'] sh -c $composeHash)
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect running compose file' }
+    $newCompose = @(docker run --rm --network none --entrypoint sh $previousRefs['app'] -c $composeHash)
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect candidate compose file' }
+    if (($oldCompose -join "`n") -ne ($newCompose -join "`n") -and -not $LegacyMaintenanceWindow) {
+        throw 'Compose configuration changed: supervised maintenance required.'
+    }
+    Enter-DeploymentMaintenance
+    $cutoverStarted = $true
 
     # 必须重建 worker 与 ad-group-import-worker ——
     # 只 up app/oauth 会让后台任务停在旧代码上（前端更新了、同步还是旧的）。
     $upResult = Invoke-DockerCompose -AllowFailure -Arguments @(
-        '--env-file', 'runtime/.env', 'up', '-d', '--no-build', '--force-recreate',
+        '--env-file', 'runtime/.env', 'up', '-d', '--no-build', '--no-deps', '--force-recreate',
         'app', 'oauth', 'worker', 'ad-group-import-worker'
     )
     if ($upResult.Code -ne 0) {
@@ -451,8 +532,22 @@ catch {
     $reason = $_.Exception.Message
     Write-Host ''
     Write-Host "✗ 部署未完成：$reason" -ForegroundColor Red
-    $restored = Restore-RunningServices -Reason $reason
+    if (-not $cutoverStarted) {
+        # Build/defer failure may have changed local tags but has not touched the
+        # running services. Restore references without recreating any container.
+        foreach ($svc in $previousImages.Keys) {
+            docker tag $previousImages[$svc] $previousRefs[$svc] | Out-Null
+            if ($LASTEXITCODE -ne 0) { Write-Host "Failed to restore local reference for $svc" -ForegroundColor Red }
+        }
+        Write-Host 'Cutover not started; existing production containers left running.'
+        exit 1
+    }
+    $restored = $false
+    try { $restored = Restore-RunningServices -Reason $reason }
+    catch { Write-Host "Rollback exception: $($_.Exception.Message)" -ForegroundColor Red }
     if (-not $restored) {
+        # Keep workers paused if cutover and rollback both failed. Operator must inspect.
+        $maintenanceOwned = $false
         Write-Host '✗ 自动恢复失败 —— 线上可能不可用，需要人工介入' -ForegroundColor Red
         exit 1
     }
@@ -471,4 +566,12 @@ catch {
         }
     }
     exit 1
+}
+
+finally {
+    if ($maintenanceOwned -and (Test-Path -LiteralPath $maintenancePath)) {
+        if (([string](Get-Content -LiteralPath $maintenancePath -Raw)).Trim() -eq $maintenanceToken) {
+            Remove-Item -LiteralPath $maintenancePath -Force -ErrorAction Continue
+        }
+    }
 }

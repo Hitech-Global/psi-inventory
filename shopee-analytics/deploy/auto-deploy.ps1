@@ -7,11 +7,17 @@ param(
     [switch]$Force,
     [ValidatePattern('^[A-Za-z0-9_./-]+$')]
     [string]$Branch = 'fix/shopee-brand-portal-modern-oauth-20261027',
-    [string]$RepoRoot = 'D:\电商数据分析系统\psi-inventory-feishu-auth'
+    [string]$RepoRoot = ''
 )
 
 $ErrorActionPreference = 'Stop'
 $repo = 'Hitech-Global/psi-inventory'
+if (-not $RepoRoot) {
+    $RepoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
+}
+if (-not (Test-Path -LiteralPath (Join-Path $RepoRoot 'shopee-analytics/deploy/desktop/runtime/.env'))) {
+    throw 'Production runtime/.env missing; provide the correct -RepoRoot.'
+}
 $workDir = Join-Path $RepoRoot 'shopee-analytics'
 # Compose mounts this exact directory at /runtime.
 $runtimeDir = Join-Path $workDir 'deploy/desktop/runtime'
@@ -72,6 +78,16 @@ try {
         exit 0
     }
 
+    # A direct push can arrive before CI is finished. Never deploy untested
+    # commits: check the exact SHA, not the branch's most recent green run.
+    $ciApi = "https://api.github.com/repos/$repo/actions/workflows/shopee-analytics-ci.yml/runs?head_sha=$remoteCommit&event=push&per_page=10"
+    $ci = Invoke-RestMethod -Uri $ciApi -Headers @{ 'User-Agent' = 'shopee-auto-deploy' } -TimeoutSec 60 -ErrorAction Stop
+    $run = $ci.workflow_runs | Where-Object { $_.head_sha -eq $remoteCommit -and $_.event -eq 'push' } | Select-Object -First 1
+    if (-not $run -or $run.status -ne 'completed' -or $run.conclusion -ne 'success') {
+        Write-Log "Deployment deferred: CI for $remoteCommit is missing, pending or unsuccessful."
+        exit 0
+    }
+
     $tmpDir = Join-Path ([IO.Path]::GetTempPath()) ('sa-deploy-' + [guid]::NewGuid().ToString('N'))
     $zipPath = "$tmpDir.zip"
     # Resolve first, then download that exact immutable commit.
@@ -109,6 +125,18 @@ try {
     $srcRoot = $roots[0].FullName
     foreach ($required in @('package.json', 'package-lock.json', 'shopee-analytics/deploy/deploy-analytics-windows.ps1', 'skills/shopee-gmv-max')) {
         if (-not (Test-Path -LiteralPath (Join-Path $srcRoot $required))) { throw "Archive missing required build input: $required" }
+    }
+
+    # Do not overwrite the live Compose definition with an unreviewed config.
+    # Initial installation of the maintenance protocol is a supervised rollout.
+    $liveCompose = Join-Path $workDir 'deploy/desktop/docker-compose.yml'
+    $candidateCompose = Join-Path $srcRoot 'shopee-analytics/deploy/desktop/docker-compose.yml'
+    if (Test-Path -LiteralPath $liveCompose) {
+        if (-not (Test-Path -LiteralPath $candidateCompose) -or
+            (Get-FileHash -LiteralPath $liveCompose).Hash -ne (Get-FileHash -LiteralPath $candidateCompose).Hash) {
+            Write-Log 'Deployment deferred: Compose configuration changed; supervised maintenance required.'
+            exit 0
+        }
     }
 
     # Sync every Dockerfile COPY input. Runtime/config directories are excluded.
