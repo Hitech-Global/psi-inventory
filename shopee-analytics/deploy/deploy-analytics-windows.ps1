@@ -456,11 +456,19 @@ try {
     }
 
     $buildResult = Invoke-DockerCompose -AllowFailure -Arguments @(
-        '--env-file', 'runtime/.env', '--profile', 'tools', 'build',
+        '--env-file', 'runtime/.env', '--profile', 'tools', 'build', '--pull=false',
         '--build-arg', "SHOPEE_SOURCE_COMMIT=$SourceCommit"
     )
     if ($buildResult.Code -ne 0) {
         throw "镜像构建失败（退出码 $($buildResult.Code)）"
+    }
+
+    # Verify the build actually produced the requested immutable version.
+    foreach ($svc in $previousRefs.Keys) {
+        $candidateEnv = @(docker image inspect --format '{{range .Config.Env}}{{println .}}{{end}}' $previousRefs[$svc])
+        if ($LASTEXITCODE -ne 0 -or $candidateEnv -notcontains "SHOPEE_SOURCE_COMMIT=$SourceCommit") {
+            throw "Candidate image for $svc does not contain the requested commit"
+        }
     }
 
     # Fail closed on schema changes: image rollback cannot reverse committed DDL.
@@ -534,7 +542,9 @@ catch {
         Write-Host 'Cutover not started; existing production containers left running.'
         exit 1
     }
-    $restored = Restore-RunningServices -Reason $reason
+    $restored = $false
+    try { $restored = Restore-RunningServices -Reason $reason }
+    catch { Write-Host "Rollback exception: $($_.Exception.Message)" -ForegroundColor Red }
     if (-not $restored) {
         # Keep workers paused if cutover and rollback both failed. Operator must inspect.
         $maintenanceOwned = $false
