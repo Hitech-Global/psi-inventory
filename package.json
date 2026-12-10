@@ -23,5 +23,6 @@
   },
   "keywords": ["inventory", "purchasing", "warehouse", "cost", "payment"],
   "license": "MIT",
-  "allowScripts": {"better-sqlite3@11.10.0": true}
+  "allowScripts": {"better-sqlite3@11.10.0": true},
+  "devDependencies": {"acorn": "^8.19.0"}
 }
