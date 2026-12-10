@@ -664,8 +664,9 @@ const TEXT = {
               <button type="submit" class="connections-action primary" id="shopAddSubmit">开始授权</button>
             </div>
             <p class="connections-add-note" id="shopAddError" hidden></p>
-          </details>
+            </details>
           </div>
+          </div><!-- /#platformPanelShopee -->
 
           <div class="platform-panel hidden" role="tabpanel" id="platformPanelTiktok" data-platform-panel="tiktok">
             <div class="connect-grid">
