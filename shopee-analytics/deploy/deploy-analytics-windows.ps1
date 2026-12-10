@@ -473,6 +473,15 @@ try {
     if (($oldHashes -join "`n") -ne ($newHashes -join "`n")) {
         throw 'Schema files changed: supervised database migration required; no automatic DDL or restart performed.'
     }
+    # Compose changes can also invalidate rollback; do not apply them unattended.
+    $composeHash = 'sha256sum /app/shopee-analytics/deploy/desktop/docker-compose.yml'
+    $oldCompose = @(docker exec $previousContainers['app'] sh -c $composeHash)
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect running compose file' }
+    $newCompose = @(docker run --rm --network none --entrypoint sh $previousRefs['app'] -c $composeHash)
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect candidate compose file' }
+    if (($oldCompose -join "`n") -ne ($newCompose -join "`n") -and -not $LegacyMaintenanceWindow) {
+        throw 'Compose configuration changed: supervised maintenance required.'
+    }
     Enter-DeploymentMaintenance
     $cutoverStarted = $true
 
@@ -527,6 +536,8 @@ catch {
     }
     $restored = Restore-RunningServices -Reason $reason
     if (-not $restored) {
+        # Keep workers paused if cutover and rollback both failed. Operator must inspect.
+        $maintenanceOwned = $false
         Write-Host '✗ 自动恢复失败 —— 线上可能不可用，需要人工介入' -ForegroundColor Red
         exit 1
     }
