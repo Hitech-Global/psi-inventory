@@ -1140,7 +1140,7 @@ const TEXT = {
       //   ★ 数据行于是只有四个格子（应用/说明/状态/连接），
       //     落在第 2~5 列上 —— 第一列让给标题行用。
       const shopHeading = `<tr class="apps-shop-head-row" data-shop-id="${esc(shop.shopId)}">
-          <td class="apps-shop-cell" rowspan="1" title="${esc(t('connectionsCount', { count: span }))}">
+          <td class="apps-shop-cell" colspan="5" title="${esc(t('connectionsCount', { count: span }))}">
             <div class="apps-shop-inner">
               <span class="apps-shop-name">${esc(shop.operatorLabel || shop.displayName || shop.shopId)}</span>
               <span class="apps-shop-progress${connected === span ? ' is-full' : ''}">${esc(t('shopProgress', { done: connected, total: span }))}</span>
@@ -1148,8 +1148,8 @@ const TEXT = {
                 <span class="apps-country">${esc(countryOf(shop))}</span>
                 <span class="apps-brand">${esc(shop.brandName || shop.brandCode || '—')}</span>
                 <span class="apps-shop-id">${esc(shop.shopId)}</span>
+                <span class="apps-shop-extra" title="${esc(shopMetaLow)}">${esc(t('shopMetaMore'))}</span>
               </span>
-              <span class="apps-shop-extra" title="${esc(shopMetaLow)}">${esc(t('shopMetaMore'))}</span>
               ${shop.accountGroup ? `
                 <span class="apps-shop-account" title="${esc(t('accountGroupTitle', {
                   group: shop.accountGroup,
@@ -1162,10 +1162,6 @@ const TEXT = {
               <button type="button" class="apps-shop-edit" data-shop-edit="${esc(shop.shopId)}">${esc(t('editShop'))}</button>
             </div>
           </td>
-          <td class="apps-shop-head-blank"></td>
-          <td class="apps-shop-head-blank"></td>
-          <td class="apps-shop-head-blank"></td>
-          <td class="apps-shop-head-blank"></td>
         </tr>`;
       group.rows.forEach(row => {
         // ★ 应用列里**不再**写 App Category 与 partner id ——

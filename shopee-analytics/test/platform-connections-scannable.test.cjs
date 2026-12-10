@@ -144,8 +144,16 @@ const test = () => {
   //   而固定布局下这一格又被压成 21px，里面的字全叠在一起。
   assert(source.includes('class="apps-shop-head-row"'),
     'each shop must have its own heading row');
-  assert(source.includes('apps-shop-head-blank'),
-    'and the rest of that row must be filled');
+  // ★ 标题行横跨五列（colspan），不再用四个空格子把它填满 ——
+  //   跨列之后店名、进度、国家·品牌·店号、账号分组、编辑按钮
+  //   才能排成一行；压在 176px 的第一列里时它们只能竖着堆五行，
+  //   行高被撑到 130px 上下，而右边四列全是空的。
+  //   ★ 跨列与跨行不同：浏览器不会拿 colspan 去重算表头宽度，
+  //     表格不会被撑到窗口外面。
+  assert(source.includes('class="apps-shop-cell" colspan="5"'),
+    'the heading row must span the full table width instead of being padded with empty cells');
+  assert(styles.includes('.apps-shop-inner{width:auto'),
+    'the shop block must be free to lay its parts out on one line');
   assert(styles.includes('.apps-shop-head-row>td{'),
     'the heading row must be styled apart from the application rows');
 

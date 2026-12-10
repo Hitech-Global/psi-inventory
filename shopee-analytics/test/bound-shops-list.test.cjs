@@ -39,8 +39,10 @@ const test = () => {
     assert(head.includes(key), `the table has no ${key} column`);
   }
   assert(head.split('scope="col"').length - 1 === 5, 'the table does not have five columns');
-  // ★ 店铺的信息只出现一次 —— 合并单元格竖着占住这一组。
-  assert(source.includes('class="apps-shop-cell" rowspan='),
+  // ★ 店铺的信息只出现一次 —— 标题行横跨整行（colspan=5）。
+  //   ★ 曾经是 rowspan 跨行，而跨行的合并单元格会让表头去吸收宽度，
+  //     整张表被撑到窗口外面；改成跨列的标题行没有这个问题。
+  assert(source.includes('class="apps-shop-cell" colspan="5"'),
     'the shop information is repeated on every application row again');
   // ★ 不再有那几列，就不必再给它们留宽度 ——
   //   宽度留着，表格照样撑宽。
