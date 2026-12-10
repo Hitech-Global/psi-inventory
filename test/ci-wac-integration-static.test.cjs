@@ -147,7 +147,7 @@ assert.ok(serverSrc.includes('CI-WAC-OPS-GET-SUMMARY-20261110'), 'ops-prep read 
 assert.ok(serverSrc.includes('CI-WAC-OPS-POST-SUMMARY-20261110'), 'ops-prep write must enforce current batch-level WAC state');
 assert.ok(serverSrc.includes('CI-WAC-OPS-READY-SUMMARY-20261110'), 'ops-ready must enforce current batch-level WAC state');
 assert.ok(serverSrc.includes("require('./logistics-ci-duty-display')"), 'logistics detail must use the CI duty display projection');
-assert.ok(serverSrc.includes('wac_display_customs_duty'), 'logistics detail API must return a display-only CI duty projection');
+assert.ok(serverSrc.includes('...wacDutyDisplay'), 'logistics detail API must return the display-only CI duty projection');
 assert.ok(serverSrc.includes('SELECT COUNT(*) AS batch_count FROM logistics_batches WHERE related_ci_id = ?'), 'unscoped CI duty may only be projected when the CI has one linked batch');
 assert.ok(serverSrc.includes('Never copy it into logistics_batches.customs_duty'), 'CI duty projection must not create a duplicate legacy batch duty');
 assert.ok(integrationSrc.includes('log.wac_display_customs_duty == null'), 'WAC detail must use the canonical display projection when available');
