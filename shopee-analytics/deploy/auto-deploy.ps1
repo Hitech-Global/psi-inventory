@@ -7,11 +7,17 @@ param(
     [switch]$Force,
     [ValidatePattern('^[A-Za-z0-9_./-]+$')]
     [string]$Branch = 'fix/shopee-brand-portal-modern-oauth-20261027',
-    [string]$RepoRoot = 'D:\电商数据分析系统\psi-inventory-feishu-auth'
+    [string]$RepoRoot = ''
 )
 
 $ErrorActionPreference = 'Stop'
 $repo = 'Hitech-Global/psi-inventory'
+if (-not $RepoRoot) {
+    $RepoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
+}
+if (-not (Test-Path -LiteralPath (Join-Path $RepoRoot 'shopee-analytics/deploy/desktop/runtime/.env'))) {
+    throw 'Production runtime/.env missing; provide the correct -RepoRoot.'
+}
 $workDir = Join-Path $RepoRoot 'shopee-analytics'
 # Compose mounts this exact directory at /runtime.
 $runtimeDir = Join-Path $workDir 'deploy/desktop/runtime'
