@@ -25,7 +25,8 @@ jobs:
           $files = @(
             'shopee-analytics/deploy/deploy-analytics-windows.ps1',
             'shopee-analytics/deploy/auto-deploy.ps1',
-            'shopee-analytics/deploy/install-self-deploy.ps1'
+            'shopee-analytics/deploy/install-self-deploy.ps1',
+            'shopee-analytics/deploy/desktop/configure-tiktok.ps1'
           )
           foreach ($file in $files) {
             $tokens = $null

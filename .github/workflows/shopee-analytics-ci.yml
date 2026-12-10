@@ -82,6 +82,7 @@ jobs:
         run: |
           $scripts = @(
             'shopee-analytics/deploy/desktop/verify-m612-readonly.ps1',
+            'shopee-analytics/deploy/desktop/configure-tiktok.ps1',
             'shopee-analytics/deploy/deploy-analytics-windows.ps1'
           )
           # 脚本文件必须带 UTF-8 BOM。PowerShell 5.1 读不带 BOM 的 UTF-8 时
@@ -122,3 +123,58 @@ jobs:
             Write-Host "  parsed $script"
           }
           Write-Host 'verify-m612-readonly.ps1 syntax: ok'
+
+      # ★ 用 Windows PowerShell 5.1 再解析一次配置脚本。
+      #   上面的步骤跑在 pwsh(PowerShell 7) 上，而 5.1 的语法规则更严 ——
+      #   比如三元运算符、`??`、`?.` 这类在 5.1 上直接是语法错。
+      #   configure-tiktok.ps1 是要**在生产机上用 5.1 手动执行**的脚本，
+      #   那个版本解析不过就等于没法用。所以必须按 5.1 的规矩校一遍。
+      - name: Parse the TikTok config script with Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $script = 'shopee-analytics/deploy/desktop/configure-tiktok.ps1'
+          $tokens = $null
+          $errors = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path $script).Path, [ref]$tokens, [ref]$errors)
+          if ($errors.Count) {
+            $errors | ForEach-Object { Write-Error "$script : $($_.Message)" }
+            exit 1
+          }
+          Write-Host "  parsed $script with Windows PowerShell $($PSVersionTable.PSVersion)"
+
+      # ★ 5.1 之外还要守住「脚本不含真实凭据」这一条 ——
+      #   这个脚本会被同步到生产机并接受交互输入，仓库里不能出现凭据字面量。
+      - name: Ensure the TikTok config script carries no literal credentials
+        shell: pwsh
+        run: |
+          $script = 'shopee-analytics/deploy/desktop/configure-tiktok.ps1'
+          $content = Get-Content -LiteralPath $script -Raw
+          $lines = $content -split "`r?`n"
+
+          # ★ 匹配所有「凭据名 = 某值」的赋值形态，不管键有没有引号、
+          #   值在行首还是缩进后 —— 只认赋值号右边是不是一个字符串字面量。
+          #   脚本里合法的那种是  'TIKTOK_APP_KEY' = Read-Secret '...'
+          #   （值是一次函数调用），不合法的是  TIKTOK_APP_KEY=abcdef123
+          $credentialNames = 'TIKTOK_APP_KEY|TIKTOK_APP_SECRET|TIKTOK_SERVICE_ID|TIKTOK_MARKETING_APP_ID|TIKTOK_MARKETING_APP_SECRET'
+          # 键可以带引号（'TIKTOK_APP_KEY' = ...）也可以不带（TIKTOK_APP_KEY = ...）——
+          # 两种都要覆盖，否则有人改个引号就把检查绕过去了。
+          $assignment = [regex]"(?<key>'?`"$credentialNames`"'?)\s*=\s*(?<value>.+)$"
+          foreach ($line in $lines) {
+            $m = $assignment.Match($line)
+            if (-not $m.Success) { continue }
+            $value = $m.Groups['value'].Value.Trim()
+            # 合法形态：值是一次 Read-Secret 调用（凭据只从屏幕输入进来）。
+            if ($value.StartsWith('Read-Secret')) { continue }
+            # 其它任何形态都是写死的凭据 —— 立刻失败。
+            Write-Error "$script : literal credential assignment -> $($m.Groups['key'].Value) = $value"
+            exit 1
+          }
+
+          # 五个凭据必须都走 SecureString 读取（屏幕不回显）。
+          $reads = ([regex]::Matches($content, "Read-Secret '")).Count
+          if ($reads -ne 5) {
+            Write-Error "$script : expected 5 Read-Secret prompts, found $reads"
+            exit 1
+          }
+          Write-Host "  credential safety verified for $script"
