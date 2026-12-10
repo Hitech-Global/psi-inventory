@@ -49,7 +49,7 @@ assert.match(asset, /allocateCosts/);
 assert.match(asset, /createCustomsDutyPay/);
 assert.match(asset, /createInspectionFeePay/);
 assert.match(asset, /createWarehousePay/);
-const actionInsert = asset.indexOf("actions ? '<div class=\\"ci-cost-actions\\">' + actions + '</div>' : ''");
+const actionInsert = asset.indexOf(`actions ? '<div class="ci-cost-actions">' + actions + '</div>' : ''`);
 const bodyStart = asset.indexOf('var body =');
 const bodyEnd = asset.indexOf('var footer =', bodyStart);
 assert.ok(actionInsert > bodyStart && actionInsert < bodyEnd,
