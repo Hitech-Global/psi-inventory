@@ -41,9 +41,20 @@ function Read-Secret([string]$label) {
 }
 
 # ---- 1. 定位 runtime\.env -------------------------------------------------
+# ★ -RepoRoot 接受三种指向，任意一种都能定位到 runtime\.env：
+#     <仓库根>\  →  <仓库根>\shopee-analytics\deploy\desktop\runtime\.env
+#     <仓库根>\shopee-analytics\ → ...\shopee-analytics\deploy\desktop\runtime\.env
+#     <仓库根>\shopee-analytics\deploy\desktop\ → ...\runtime\.env
+#   主机迁移过，写死绝对路径只会失效 —— 让脚本按结构去找更可靠。
 $envPath = $null
 if ($RepoRoot) {
-  $envPath = Join-Path $RepoRoot 'shopee-analytics\deploy\desktop\runtime\.env'
+  foreach ($c in @(
+    (Join-Path $RepoRoot 'shopee-analytics\deploy\desktop\runtime\.env'),
+    (Join-Path $RepoRoot 'deploy\desktop\runtime\.env'),
+    (Join-Path $RepoRoot 'runtime\.env')
+  )) {
+    if (Test-Path -LiteralPath $c) { $envPath = $c; break }
+  }
 } else {
   $here = (Get-Location).Path
   foreach ($c in @(
@@ -53,9 +64,29 @@ if ($RepoRoot) {
   )) {
     if (Test-Path -LiteralPath $c) { $envPath = $c; break }
   }
+  # ★ 向上逐级查找：从当前目录一路走到盘符根，每一级都试仓库的相对位置。
+  #   主机迁移过，仓库不再在固定盘符下 —— 与其写死路径，不如让脚本自己找。
+  if (-not $envPath) {
+    $dir = Get-Item -LiteralPath $here
+    while ($null -ne $dir) {
+      foreach ($c in @(
+        (Join-Path $dir.FullName 'shopee-analytics\deploy\desktop\runtime\.env'),
+        (Join-Path $dir.FullName 'runtime\.env')
+      )) {
+        if (Test-Path -LiteralPath $c) { $envPath = $c; break }
+      }
+      if ($envPath) { break }
+      $dir = $dir.Parent
+    }
+  }
 }
 if (-not $envPath -or -not (Test-Path -LiteralPath $envPath)) {
-  throw "没找到 runtime\.env。请先 cd 到 deploy\desktop 目录，或用 -RepoRoot 指定仓库根目录。"
+  throw @"
+没找到 runtime\.env。
+请在仓库目录（含 shopee-analytics 子目录的那一层）里运行本脚本，或用 -RepoRoot 指定仓库根目录。
+若不确定位置，可先执行：
+  Get-ChildItem -Path C:\ -Filter configure-tiktok.ps1 -Recurse -ErrorAction SilentlyContinue | Select-Object -First 3 FullName
+"@
 }
 # [IO.File] 的静态方法不跟随 PowerShell 的当前目录，必须是绝对路径。
 $envPath = [IO.Path]::GetFullPath($envPath)
