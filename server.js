@@ -28,6 +28,7 @@ const crypto = require('crypto');
 const { query, queryOne, run, transaction, genId, initDatabase } = require('./db');
 const priceSystemApi = require('./price-system-api');
 const { resolveSkuMasterCategory } = require('./sku-category');
+const { resolveLogisticsDutyDisplay } = require('./logistics-ci-duty-display');
 const syncPriceSystemLandingCostsForWacKeys = priceSystemApi.createPriceSystemWacSync({ query, queryOne, run, genId });
 const { withGenerateClient, withAsyncPoolClient } = require('./pg-async'); // 专用异步 Pool：generate / 销售导入库存重算不阻塞主线程
 const { importCommercialInvoicesPg } = require('./wave2a-ci-batch-import-pg.js'); // Wave 2A: CI batch-import PG async path
@@ -13608,7 +13609,44 @@ app.get('/api/logistics-batches/:id', requireApiPermission('logistics_view'), as
     const tqRow = queryOne('SELECT COALESCE(SUM(shipped_qty), 0) AS tq FROM commercial_invoice_items WHERE ci_id = ?', [batch.related_ci_id]);
     detailCiTotalQty = (tqRow && tqRow.tq != null) ? tqRow.tq : 0;
   }
-  res.json({ ...batch, brand: detailCiBrand, batch_total_quantity: detailBatchTotalQty, related_ci_total_quantity: detailCiTotalQty, pl_id: pl ? pl.id : '', pl_no: pl ? pl.pl_no : '', pl_status: pl ? pl.status : '', logistics_display_status: deriveLogisticsDisplayStatus(batch.logistics_status), inbound_derived_status: inboundDerivedStatus, listing_owner_ids: gOwnerIds, listing_owner_names: resolveOwnerNames(gOwnerIds), freight_payment_facts: freightPaymentFacts });
+  // WAC logistics detail: project the canonical CI Import Duty for display only.
+  // Never copy it into logistics_batches.customs_duty: WAC already consumes CI duty
+  // and doing so would create a second legacy duty source and trigger double-count guards.
+  let wacDutyDisplay = resolveLogisticsDutyDisplay(batch, 0, []);
+  if (batch.related_ci_id) {
+    const relatedBatchCountRow = queryOne(
+      'SELECT COUNT(*) AS batch_count FROM logistics_batches WHERE related_ci_id = ?',
+      [batch.related_ci_id]
+    );
+    const ciDutyRows = query(
+      `SELECT logistics_batch_id, payable_amount, currency
+       FROM ci_cost_items
+       WHERE ci_id = ? AND include_in_landing_cost = 1
+         AND cost_category = 'customs_duty' AND cost_subcategory = 'duty'
+         AND COALESCE(payable_amount, 0) > 0`,
+      [batch.related_ci_id]
+    ).rows || [];
+    wacDutyDisplay = resolveLogisticsDutyDisplay(
+      batch,
+      Number(relatedBatchCountRow && relatedBatchCountRow.batch_count) || 0,
+      ciDutyRows
+    );
+  }
+  res.json({
+    ...batch,
+    ...wacDutyDisplay,
+    brand: detailCiBrand,
+    batch_total_quantity: detailBatchTotalQty,
+    related_ci_total_quantity: detailCiTotalQty,
+    pl_id: pl ? pl.id : '',
+    pl_no: pl ? pl.pl_no : '',
+    pl_status: pl ? pl.status : '',
+    logistics_display_status: deriveLogisticsDisplayStatus(batch.logistics_status),
+    inbound_derived_status: inboundDerivedStatus,
+    listing_owner_ids: gOwnerIds,
+    listing_owner_names: resolveOwnerNames(gOwnerIds),
+    freight_payment_facts: freightPaymentFacts
+  });
 }));
 
 // 注意：这是无前端调用方的遗留裸接口（前端统一走 /create-with-pl）。
