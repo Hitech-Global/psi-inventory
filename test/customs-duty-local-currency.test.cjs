@@ -124,5 +124,5 @@ test('customs duty modal reuses the existing CI duty cost row amount, currency a
   assert.ok(body.includes('id="dut-amt" value="123.45"'), 'existing duty cost amount should be used instead of the CI fallback');
   assert.ok(body.includes('id="dut-payee" value="Uniair"'), 'existing duty cost payee should be reused to match the payable item');
   assert.ok(body.includes('id="dut-rem" value="CI物流关税"'), 'existing duty remark should be retained');
-  assert.match(body, /<option value="IDR" selected>IDR<\\/option>/, 'existing duty currency should be selected');
+  assert.ok(body.includes('<option value="IDR" selected>IDR</option>'), 'existing duty currency should be selected');
 });
