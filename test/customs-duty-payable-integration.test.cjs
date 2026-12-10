@@ -16,7 +16,7 @@ const { app } = require('../server');
 const AUTH_TOKEN = 'customs-duty-ledger-' + crypto.randomBytes(8).toString('hex');
 const tokenHash = crypto.createHash('sha256').update(AUTH_TOKEN).digest('hex');
 
-run("INSERT OR REPLACE INTO roles (id, name, permissions) VALUES ('role_customs_test', 'Customs test', '[\\"payment_create\\",\\"payment_view\\"]')");
+run(`INSERT OR REPLACE INTO roles (id, name, permissions) VALUES ('role_customs_test', 'Customs test', '["payment_create","payment_view"]')`);
 run("INSERT OR REPLACE INTO users (id, username, name, role_id, status) VALUES ('user_customs_test', 'customs-test', 'Customs Test', 'role_customs_test', 'active')");
 run("INSERT OR REPLACE INTO sessions (id, token_hash, user_id, created_at, expires_at) VALUES ('session_customs_test', ?, 'user_customs_test', datetime('now'), '2099-12-31 23:59:59')", [tokenHash]);
 
