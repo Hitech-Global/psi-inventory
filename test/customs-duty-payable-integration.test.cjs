@@ -121,7 +121,6 @@ test('customs duty payment creates and reserves a payable item visible in the pa
 });
 
 test('customs duty payment reuses a logistics-generated duty payable item instead of duplicating it', async () => {
-  resetData();
   seedCi('ci-duty-2', 'NHT-TEST-DUTY-2');
 
   run(`
