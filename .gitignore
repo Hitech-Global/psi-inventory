@@ -36,3 +36,6 @@ shopee-analytics/deploy/desktop/*.dump
 # 看清页面到底长什么样（截图与量宽度）。
 # 里面是**复制**的脚本，不是源 —— 入库会变成第二份，改一处就有一处对不上。
 shopee-analytics/.harness/
+
+# Local independent dev environment (not committed)
+local-dev/
