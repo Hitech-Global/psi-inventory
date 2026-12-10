@@ -350,6 +350,7 @@
         '<th>' + esc(tr('ci.cost.payee', '付款对象')) + '</th></tr></thead><tbody>' + renderExpenseRows(items, goodsCurrency) +
         '</tbody></table></div><div class="ci-cost-note">' + esc(tr('ci.cost.detail_fx_note', '费用明细按单据原币显示；到仓费用汇总中的已付运费按实际付款日锁定汇率折算为RMB。')) + '</div>' +
         '</section>' +
+        (actions ? '<div class="ci-cost-actions">' + actions + '</div>' : '') +
         '<div class="ci-cost-footer-note">' + esc(tr('ci.cost.currency_note', '金额按币种分别显示，不进行跨币种直接相加。')) + '</div>' +
         '</div>';
 
