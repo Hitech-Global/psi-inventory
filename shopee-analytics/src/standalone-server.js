@@ -323,6 +323,15 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
   ].map(src => `  <script src="${src}?v=${assetVersion}" defer></script>`).join('\n');
   indexHtml = indexHtml.replace('</body>', `${injectedScripts}\n</body>`);
 
+  // ★ 隐私政策的固定地址 /Privacy ——
+  //   应用审核（TikTok Shop 后台要登记这个 URL）、商户以及数据主体都必须能在
+  //   不登录的情况下读到它，所以这条路由挂在登录墙外面，并且保持这个地址本身，
+  //   不做重定向。内容是纯静态文档 web/privacy.html，没有业务数据、没有脚本。
+  app.get(['/Privacy', '/privacy'], (req, res) => {
+    res.set('Cache-Control', 'no-cache');
+    res.type('html').sendFile(path.join(webDir, 'privacy.html'));
+  });
+
   app.get('/login', (req, res) => {
     res.set('Cache-Control', 'no-store');
     res.type('html').send(loginHtml);
