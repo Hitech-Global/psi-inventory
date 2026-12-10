@@ -16001,12 +16001,21 @@ async function saveWarehousePay(ciId){
 }
 async function createCustomsDutyPay(ciId){
   try{
-    const [ci,countries,currencies]=await Promise.all([
-      api('/api/commercial-invoices/'+encodeURIComponent(ciId)),
+    const ciUrl='/api/commercial-invoices/'+encodeURIComponent(ciId);
+    const [ci,countries,currencies,costSummary]=await Promise.all([
+      api(ciUrl),
       api('/api/countries').catch(()=>[]),
-      api('/api/currencies').catch(()=>[])
+      api('/api/currencies').catch(()=>[]),
+      api(ciUrl+'/cost-summary').catch(()=>null)
     ]);
     if(!ci)throw new Error('CI不存在');
+
+    const dutyCostRows=Array.isArray(costSummary&&costSummary.cost_items)
+      ? costSummary.cost_items.filter(function(item){
+          return item&&item.cost_category==='customs_duty'&&item.cost_subcategory==='duty';
+        })
+      : [];
+    const existingDutyCost=dutyCostRows.length===1?dutyCostRows[0]:null;
     const rawCountry=String(ci.country||'').trim();
     const countryAliases={
       '印度尼西亚':'印尼','印度尼西亚共和国':'印尼',
@@ -16026,7 +16035,12 @@ async function createCustomsDutyPay(ciId){
     const activeCurrencies=(Array.isArray(currencies)?currencies:[]).filter(function(row){
       return row&&String(row.code||'').trim()&&row.status==='active';
     });
-    const defaultCurrency=String(country&&country.default_currency||ci.currency||'USD').trim().toUpperCase();
+    const defaultCurrency=String(
+      existingDutyCost&&existingDutyCost.currency||
+      costSummary&&costSummary.customs_duty_currency||
+      country&&country.default_currency||
+      ci.currency||'USD'
+    ).trim().toUpperCase();
     const currencyRows=activeCurrencies.slice();
     if(defaultCurrency&&!currencyRows.some(function(row){
       return String(row.code||'').trim().toUpperCase()===defaultCurrency;
@@ -16035,22 +16049,41 @@ async function createCustomsDutyPay(ciId){
       const code=String(row.code||'').trim().toUpperCase();
       return '<option value="'+esc(code)+'"'+(code===defaultCurrency?' selected':'')+'>'+esc(code)+'</option>';
     }).join('');
+    const dutyAmount=Number(
+      existingDutyCost&&existingDutyCost.payable_amount!=null
+        ? existingDutyCost.payable_amount
+        : costSummary&&costSummary.import_duty_total!=null
+          ? costSummary.import_duty_total
+          : ci.import_duty_total||0
+    );
+    const dutyPayeeName=String(existingDutyCost&&existingDutyCost.payee_name||'海关');
+    const dutyRemark=String(existingDutyCost&&existingDutyCost.remark||('关税 '+(ci.ci_no||'')));
     const fallbackBody='<div class="form-card" style="box-shadow:none;padding:0"><div class="form-grid">'+
-      '<div class="form-group"><label>付款对象</label><input type="text" id="dut-payee" value="海关"></div>'+
-      '<div class="form-group"><label>应付金额</label><input type="number" step="0.01" id="dut-amt"></div>'+
+      '<div class="form-group"><label>付款对象</label><input type="text" id="dut-payee" value="'+esc(dutyPayeeName)+'"></div>'+
+      '<div class="form-group"><label>应付金额</label><input type="number" step="0.01" id="dut-amt" value="'+esc(dutyAmount)+'"></div>'+
       '<div class="form-group"><label>币种</label><select id="dut-cur"></select></div>'+
-      '<div class="form-group"><label>备注</label><input type="text" id="dut-rem"></div>'+
-      '<div class="form-group"><label>是否抵扣</label><select id="dut-ded" onchange="document.getElementById(\'dut-ded-amt\').disabled=this.value===\'0\'"><option value="0">否</option><option value="1">是</option></select></div>'+
+      '<div class="form-group"><label>备注</label><input type="text" id="dut-rem" value="'+esc(dutyRemark)+'"></div>'+
+      '<div class="form-group"><label>是否抵扣</label><select id="dut-ded" onchange="document.getElementById(\\'dut-ded-amt\\').disabled=this.value===\\'0\\'"><option value="0">否</option><option value="1">是</option></select></div>'+
       '<div class="form-group"><label>抵扣金额</label><input type="number" step="0.01" id="dut-ded-amt" value="0" disabled></div>'+
       '<div class="form-group"><label>抵扣来源类型</label><select id="dut-ded-type"><option value="">选择</option><option value="other_payment">其他付款多付</option><option value="price_diff">价格差异</option><option value="other">其他</option></select></div>'+
       '<div class="form-group form-group-full"><label>抵扣说明</label><input type="text" id="dut-ded-desc"></div>'+
       '</div></div>';
     let body=t('modal.body.createCustomsDutyPay',fallbackBody);
-    body=body.replace(/(<select\b[^>]*\bid=["']dut-cur["'][^>]*>)[\s\S]*?(<\/select>)/i,function(_,openTag,closeTag){
+    body=body.replace(/(<select\\b[^>]*\\bid=["']dut-cur["'][^>]*>)[\\s\\S]*?(<\\/select>)/i,function(_,openTag,closeTag){
       return openTag+currencyOptions+closeTag;
     });
+    function setDefaultInputValue(id,value){
+      const pattern=new RegExp('(<input\\\\b[^>]*\\\\bid=["\\\\']'+id+'["\\\\'][^>]*)(\\\\/?>)','i');
+      body=body.replace(pattern,function(_,openTag,closeTag){
+        const clean=openTag.replace(/\\\\svalue=(["']).*?\\\\1/i,'');
+        return clean+' value="'+esc(value)+'"'+closeTag;
+      });
+    }
+    setDefaultInputValue('dut-payee',dutyPayeeName);
+    setDefaultInputValue('dut-amt',dutyAmount);
+    setDefaultInputValue('dut-rem',dutyRemark);
     openModal(t("app.1021", "创建关税付款"),body,
-      t('modal.footer.createCustomsDutyPay', '<button class="btn btn-secondary" onclick="closeModal()">取消</button><button class="btn btn-primary" onclick="saveCustomsDutyPay(\'{v1}\')">创建</button>', {v1: ciId}));
+      t('modal.footer.createCustomsDutyPay', '<button class="btn btn-secondary" onclick="closeModal()">取消</button><button class="btn btn-primary" onclick="saveCustomsDutyPay(\\'{v1}\\')">创建</button>', {v1: ciId}));
   }catch(e){showToast(e.message,'danger')}
 }
 async function saveCustomsDutyPay(ciId){
