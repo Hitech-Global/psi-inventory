@@ -16,6 +16,7 @@ test('scheme formula expressions and dependencies are precompiled before iterati
  assert.ok(compiled.includes('normalizeFormulaExpression(categoryFormula, fields)'));
  assert.ok(compiled.includes('getFormulaVariables(expression)'));
  assert.ok(compiled.includes('parseFormulaRules(field.formula_rules)'));
+ assert.ok(compiled.includes('perf.formulaCompileMs = Date.now() - formulaCompileStartedAt'));
 });
 test('per-SKU formula resolution reuses compiled expressions and dependency lists',()=>{
  const rows=build.indexOf('const rows = skuRows.map(sku => {');
