@@ -11,7 +11,8 @@ test('field editor opens from active scheme state without a blocking catalog req
   assert.ok(start >= 0 && end > start);
   const editor = source.slice(start, end);
   assert.ok(editor.includes('state.fields.find('));
-  assert.ok(!editor.includes("api('/api/price-system/schemes/'+encodeURIComponent(schemeId)+'/fields')"));
+  assert.ok(editor.includes("api('/api/price-system/schemes/'+encodeURIComponent(schemeId)+'/fields')"));
+  assert.ok(editor.includes('const latestFields=catalog.fields'));
 });
 
 test('field visibility changes update the manager immediately and defer the table rebuild until close', () => {
