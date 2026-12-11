@@ -22,6 +22,7 @@ test('new PO defaults to brand currency first, then supplier currency',()=>{
   assert.match(createUi,/data-currency=.*default_currency/);
   assert.match(createUi,/brandCurrency\|\|supplierCurrency\|\|'USD'/);
   assert.match(createUi,/option value="IDR"/);
+  assert.match(app,/IDR采购单价暂未接入SKU主数据/);
 });
 test('PO API accepts IDR without incorrectly reading RMB or USD SKU prices',()=>{
   assert.match(createRoute,/\['RMB', 'USD', 'IDR'\]/);
