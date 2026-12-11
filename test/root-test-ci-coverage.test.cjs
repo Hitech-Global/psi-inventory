@@ -88,6 +88,18 @@ test('CI 触发器包含根目录的被测源文件', () => {
   }
 });
 
+test('CI 触发器包含 scripts/ —— 部署与运维脚本', () => {
+  // 根目录 scripts/ 是部署驱动（deploy-now.py 等）、备份与诊断脚本。
+  // ★ 不列进 paths 会造成一个隐蔽的部署卡死：
+  //   auto-deploy 的 CI 门槛查的是「该 head_sha 是否有成功的 CI 运行」，
+  //   若这次 push 只改了 scripts/ 而 CI 没被触发，
+  //   门槛永远过不去 → 部署一直 defer → 生产永远不更新这次改动。
+  assert.match(workflow, /- "scripts\/\*\*"/, 'paths 必须包含 scripts/**');
+  const occurrences = workflow.match(/- "scripts\/\*\*"/g) || [];
+  assert.ok(occurrences.length >= 2,
+    `scripts/** 应在 pull_request 与 push 两处都出现，实际 ${occurrences.length} 处`);
+});
+
 test('CI 触发器包含 db-migrations/ —— 守卫函数的单一出处', () => {
   // db-migrations/wac-trigger-guard.cjs 是 WAC 锁保护 fail-secure 守卫的单一出处。
   // 不列进 paths，改了它 CI 根本不跑 —— 守卫回归无人拦截。

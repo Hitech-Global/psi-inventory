@@ -20,6 +20,10 @@ on:
       #   不列进 paths，改了它 CI 不会跑，守卫回归无人拦截。
       - "db-migrations/**"
       - "migrations/**"
+      # ★ 根目录 scripts/ 是部署与运维脚本（部署驱动、备份、诊断）。
+      #   改了它们也必须跑 CI —— 否则 auto-deploy 的 CI 门槛会因为
+      #   "该 commit 没有对应的成功 CI 运行"而一直 defer，部署卡住。
+      - "scripts/**"
       - "package.json"
       - "package-lock.json"
       - ".github/workflows/shopee-analytics-ci.yml"
@@ -52,6 +56,10 @@ on:
       #   不列进 paths，改了它 CI 不会跑，守卫回归无人拦截。
       - "db-migrations/**"
       - "migrations/**"
+      # ★ 根目录 scripts/ 是部署与运维脚本（部署驱动、备份、诊断）。
+      #   改了它们也必须跑 CI —— 否则 auto-deploy 的 CI 门槛会因为
+      #   "该 commit 没有对应的成功 CI 运行"而一直 defer，部署卡住。
+      - "scripts/**"
       - "package.json"
       - "package-lock.json"
       - ".github/workflows/shopee-analytics-ci.yml"
