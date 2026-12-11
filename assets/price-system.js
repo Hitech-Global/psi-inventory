@@ -1666,7 +1666,7 @@ window.psOpenFieldsModal=function(){
  const freezeOptions=psFreezeColumnOptions().map(option=>'<option value="'+esc(option.key)+'" '+(option.key===freezeValue?'selected':'')+' '+(option.hidden?'disabled':'')+'>'+esc(option.label)+'</option>').join('');
  const freezeControl='<label class="ps-freeze-control" title="'+esc(tr('freezeHint'))+'"><span>'+tr('freezeTo')+'</span><select id="ps-freeze-field" class="ps-freeze-select" onchange="psSetFreezeField(this.value)" '+(state.freezeSaving?'disabled':'')+'>'+freezeOptions+'</select></label>';
  const body='<div class="ps-fields-manager"><div class="ps-fields-toolbar"><div><div class="ps-fields-title">'+tr('fieldOrderTitle')+'</div><div class="ps-fields-hint">'+(state.orderSaving?tr('savingOrder'):tr('fieldOrderHint'))+'</div></div><div class="ps-fields-toolbar-actions">'+freezeControl+'<span class="ps-fields-count" id="ps-fields-count">'+countText+'</span><button type="button" class="ps-fields-show-all" id="ps-fields-show-all" onclick="psShowAllFields()" '+(hiddenFieldIds.size&&!state.orderSaving?'':'disabled')+'>'+tr('showAllFields')+'</button><button type="button" class="ps-fields-copy" onclick="psOpenFieldCopyModal()" '+(state.schemes.some(item=>String(item.id)!==String(state.schemeId))&&!state.orderSaving?'':'disabled')+'>'+tr('copyFields')+'</button><button type="button" class="ps-fields-add" onclick="psOpenFieldEditor()" '+(state.orderSaving?'disabled':'')+'>＋ '+tr('add')+'</button></div></div><div class="ps-fields-section"><div class="ps-fields-section-heading"><strong>'+tr('systemColumns')+'</strong><span>'+tr('systemColumnsHint')+'</span></div><div class="ps-field-list">'+systemRows+'</div></div><div class="ps-fields-section"><div class="ps-fields-section-heading"><strong>'+tr('feeFields')+'</strong></div><div class="ps-field-list">'+(feeRows||'<div class="ps-fields-empty">'+tr('noFields')+'</div>')+'</div></div><div class="ps-fields-footnote">'+tr('fieldVisibilityHint')+'</div></div>';
- const footer='<button type="button" class="ps-field-modal-btn" onclick="closeModal()">'+tr('close')+'</button>';
+ const footer='<button type="button" class="ps-field-modal-btn" onclick="psCloseFieldsModal()">'+tr('close')+'</button>';
  state.modalLanguageRenderer=function(){window.psOpenFieldsModal();};
  openModal(tr('fields'),body,footer,'modal-lg');
  const modal=document.getElementById('modal-content');if(modal)modal.classList.add('modal-price-fields');
@@ -1842,21 +1842,28 @@ window.psConfirmCopyFields=async function(){
     err(error);
   }
 };
+window.__psFieldVisibilityNeedsTableRefresh=false;
+window.psCloseFieldsModal=function(){
+ const refresh=!!window.__psFieldVisibilityNeedsTableRefresh;
+ window.__psFieldVisibilityNeedsTableRefresh=false;
+ closeModal();
+ if(refresh)main();
+};
 window.psSetFieldVisibility=function(id,visible){
  const key=String(id||'');
  const field=state.fields.find(item=>String(item.id)===key);
  const systemColumn=PS_SYSTEM_COLUMNS.find(item=>item.key===key);
  if((!field&&!systemColumn)||!state.schemeId)return;
  const hidden=psGetHiddenFieldIds(state.schemeId,state.fields);
- if(visible)hidden.delete(String(id));else hidden.add(String(id));
+ if(visible)hidden.delete(key);else hidden.add(key);
  psSaveHiddenFieldIds(state.schemeId,Array.from(hidden));
- main();
+ window.__psFieldVisibilityNeedsTableRefresh=true;
  psUpdateFieldVisibilityUI();
 };
 window.psShowAllFields=function(){
  if(!state.schemeId)return;
  psSaveHiddenFieldIds(state.schemeId,[]);
- main();
+ window.__psFieldVisibilityNeedsTableRefresh=true;
  psUpdateFieldVisibilityUI();
 };
 window.psSetFreezeField=async function(value){
@@ -2372,26 +2379,13 @@ window.psPreviewFormulaRule=async function(index){
  catch(e){if(preview)preview.textContent=tr('formulaValidationFailed')+'：'+String(e&&e.message||e);}
 };
 window.psOpenFieldEditor=async function(id,percentDefault){
+ // The active scheme payload already contains the authoritative field catalog.
+ // Open from that in-memory state immediately instead of blocking every edit click on a duplicate API round-trip.
  const schemeId=String(state.schemeId||'');
  const requestId=(Number(window.__psFieldEditorOpenRequest)||0)+1;
  window.__psFieldEditorOpenRequest=requestId;
- if(schemeId){
-  try{
-   const catalog=await api('/api/price-system/schemes/'+encodeURIComponent(schemeId)+'/fields');
-   if(requestId!==window.__psFieldEditorOpenRequest||String(state.schemeId||'')!==schemeId)return;
-   if(!catalog||catalog.error||!Array.isArray(catalog.fields))throw new Error(catalog&&catalog.error||tr('saveFailed'));
-   const previousByKey=new Map((state.fields||[]).map(field=>[String(field.field_key||''),field]));
-   const latestFields=catalog.fields;
-   // Keep calculated reference metadata, but let the server's current field definition win.
-   state.fields=latestFields.map(field=>Object.assign({},previousByKey.get(String(field.field_key||''))||{},field));
-   if(catalog.scheme&&String(catalog.scheme.id||'')===schemeId)state.scheme=catalog.scheme;
-   psUpdateCachedSchemeFieldCatalog(schemeId,state.fields,state.scheme);
-  }catch(error){
-   if(requestId===window.__psFieldEditorOpenRequest)err(error);
-   return;
-  }
- }
- const f=state.fields.find(x=>x.id===id)||null,selected=new Set(f?cats(f):[]);
+ if(!schemeId||!state.scheme||String(state.scheme.id||'')!==schemeId)return;
+ const f=state.fields.find(x=>String(x.id)===String(id))||null,selected=new Set(f?cats(f):[]);
  const categoryList=Array.from(new Set(state.rows.map(x=>String(x.category||'').trim()).filter(Boolean).concat(Array.from(selected)))).sort();
  let formulaRules={};if(f&&f.formula_rules){try{formulaRules=typeof f.formula_rules==='string'?JSON.parse(f.formula_rules):f.formula_rules;}catch(e){formulaRules={};}}
  if(!formulaRules||typeof formulaRules!=='object'||Array.isArray(formulaRules))formulaRules={};
