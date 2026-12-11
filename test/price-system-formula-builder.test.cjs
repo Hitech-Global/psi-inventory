@@ -210,7 +210,8 @@ test('category formula rules are persisted, validated and restored without falli
   assert.match(api, /function parseFormulaRules\(value\)/);
   assert.match(api, /function formulaForCategory\(field, category\)/);
   assert.match(api, /formula_rules = \?/);
-  assert.match(api, /if \(field\.field_type === 'formula' && Object\.keys\(parseFormulaRules\(field\.formula_rules\)\)\.length && !categoryFormula\)/);
+  assert.match(api, /hasFormulaRules && !categoryFormula/);
+  assert.match(api, /categoryMeta && categoryMeta\.hasFormulaRules && !categoryFormula/);
   assert.match(api, /Object\.keys\(formulaRules\)\.forEach\(category =>/);
   assert.match(api, /formula_rules = \?/);
   assert.match(api, /JSON\.stringify\(parseFormulaRules\(field\.formula_rules\)\)/);
