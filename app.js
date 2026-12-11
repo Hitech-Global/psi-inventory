@@ -12809,8 +12809,21 @@ async function viewPO(id){
   }catch(e){showToast(e.message,'danger')}
 }
 async function createPO(){
-  const suppliers=await api('/api/suppliers');
-  openModal(t("system.013", "\u65b0\u5efaPO"),t('modal.body.createPO', '<div class="form-card" style="box-shadow:none;padding:0"><div class="form-grid"><div class="form-group"><label>供应商 <span class="required">*</span></label><select id="npo-sup">{v1}</select></div><div class="form-group"><label>品牌</label><input type="text" id="npo-brand"></div><div class="form-group"><label>国家</label><input type="text" id="npo-country"></div><div class="form-group"><label>仓库</label><input type="text" id="npo-wh"></div><div class="form-group"><label>PO日期</label><input type="date" id="npo-date" value="{v2}"></div><div class="form-group"><label>币种</label><select id="npo-cur"><option value="RMB">RMB</option><option value="USD">USD</option></select></div></div><h4 style="margin:16px 0 8px">明细 <button class="btn btn-secondary btn-sm" onclick="addPORow()">➕ 添加</button></h4><div id="po-items"></div></div>', {v1: suppliers.map(s=>'<option value="'+s.id+'" data-name="'+esc(s.name)+'">'+esc(s.name)+'</option>').join(''), v2: todayStr()}),'<button class="btn btn-secondary" onclick="closeModal()">'+t("common.cancel","取消")+'</button><button class="btn btn-primary" onclick="saveNewPO()">'+t("action.create","创建")+'</button>');
+  const [suppliers,brandCurrencyRows]=await Promise.all([api('/api/suppliers'),api('/api/po-currency-defaults')]);
+  window._poBrandCurrencyMap=new Map((brandCurrencyRows||[]).map(row=>[String(row.brand||'').trim().toLowerCase(),String(row.currency||'').trim().toUpperCase()]));
+  openModal(t("system.013", "\\u65b0\\u5efaPO"),t('modal.body.createPO', '<div class="form-card" style="box-shadow:none;padding:0"><div class="form-grid"><div class="form-group"><label>供应商 <span class="required">*</span></label><select id="npo-sup">{v1}</select></div><div class="form-group"><label>品牌</label><input type="text" id="npo-brand"></div><div class="form-group"><label>国家</label><input type="text" id="npo-country"></div><div class="form-group"><label>仓库</label><input type="text" id="npo-wh"></div><div class="form-group"><label>PO日期</label><input type="date" id="npo-date" value="{v2}"></div><div class="form-group"><label>币种</label><select id="npo-cur"><option value="RMB">RMB</option><option value="USD">USD</option><option value="IDR">IDR</option></select></div></div><h4 style="margin:16px 0 8px">明细 <button class="btn btn-secondary btn-sm" onclick="addPORow()">➕ 添加</button></h4><div id="po-items"></div></div>', {v1: suppliers.map(s=>'<option value="'+s.id+'" data-name="'+esc(s.name)+'" data-currency="'+esc(String(s.default_currency||'USD').toUpperCase())+'">'+esc(s.name)+'</option>').join(''), v2: todayStr()}),'<button class="btn btn-secondary" onclick="closeModal()">'+t("common.cancel","取消")+'</button><button class="btn btn-primary" onclick="saveNewPO()">'+t("action.create","创建")+'</button>');
+  const applyDefault=()=>{
+    const supplierSelect=document.getElementById('npo-sup'),brandInput=document.getElementById('npo-brand'),currencySelect=document.getElementById('npo-cur');
+    if(!supplierSelect||!brandInput||!currencySelect)return;
+    const brandCurrency=window._poBrandCurrencyMap.get(String(brandInput.value||'').trim().toLowerCase())||'';
+    const supplierCurrency=String(supplierSelect.options[supplierSelect.selectedIndex]?.dataset.currency||'').toUpperCase();
+    const preferred=brandCurrency||supplierCurrency||'USD';
+    if(Array.from(currencySelect.options).some(option=>option.value===preferred))currencySelect.value=preferred;
+  };
+  document.getElementById('npo-sup').addEventListener('change',applyDefault);
+  document.getElementById('npo-brand').addEventListener('change',applyDefault);
+  document.getElementById('npo-brand').addEventListener('blur',applyDefault);
+  applyDefault();
   window._poR=0;addPORow();
 }
 function addPORow(){const c=document.getElementById('po-items');const i=window._poR++;c.innerHTML+=t('html.addPORow', `<div class="flex gap-8 mb-8" id="po-r-{v1}"><input type="text" placeholder="SKU" id="po-rs-{v2}" style="flex:1"><input type="number" placeholder="数量" id="po-rq-{v3}" style="width:100px"><button class="btn btn-danger btn-sm" onclick="document.getElementById('po-r-{v4}').remove()">🗑️</button></div>`, {v1: i, v2: i, v3: i, v4: i})}
