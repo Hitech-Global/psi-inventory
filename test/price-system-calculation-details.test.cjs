@@ -23,6 +23,7 @@ test('price system API exposes actual formula, input values and substituted expr
 test('calculation details are generated only for the requested SKU and returned by a dedicated endpoint', () => {
   assert.ok(api.includes("app.get('/api/price-system/schemes/:id/calculation-detail'"));
   assert.ok(api.includes('buildSchemeData(req, res, scheme, [], cache, fxRates, detailSku)'));
+  assert.ok(api.includes("const detailSkuFilter = detailSku ? ' AND s.sku_code = ?' : ''"), 'detail requests only load the requested SKU row');
   assert.ok(api.includes("const collectCalculationDetails = !!detailSku && String(sku.sku_code || '').trim() === String(detailSku).trim()"));
   assert.ok(api.includes('calculation_details: collectCalculationDetails ? calculationDetails : undefined'), 'normal scheme payload omits per-cell calculation detail');
   assert.ok(ui.includes('window._psCalculationDetailCache'));
