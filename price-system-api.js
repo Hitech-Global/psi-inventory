@@ -1708,7 +1708,8 @@ function registerPriceSystemRoutes(app, deps) {
       const errors = {};
       const missingInputMessages = {};
       const formulaExchangeRates = {};
-      const calculationDetails = new Proxy({}, { set(target, key, value) { if (String(sku.sku_code || '').trim() === String(detailSku || '').trim()) target[key] = value; return true; } });
+      const collectCalculationDetails = !!detailSku && String(sku.sku_code || '').trim() === String(detailSku).trim();
+      const calculationDetails = {};
 
       function resolveField(key) {
         if (Object.prototype.hasOwnProperty.call(resolved, key)) return resolved[key];
@@ -1724,7 +1725,7 @@ function registerPriceSystemRoutes(app, deps) {
           const referenceMetadata = referenceMetadataByField.get(field.field_key) || {};
           const sourceScheme = referenceMetadata.sourceScheme || null;
           const sourceField = referenceMetadata.sourceField || null;
-          calculationDetails[key] = {
+          if (collectCalculationDetails) calculationDetails[key] = {
             kind: 'reference',
             field_name: field.field_name || key,
             source_scheme: sourceScheme ? [sourceScheme.country, sourceScheme.brand, sourceScheme.sales_channel || sourceScheme.platform].filter(Boolean).join(' / ') : '',
@@ -1744,7 +1745,7 @@ function registerPriceSystemRoutes(app, deps) {
         if (Number(field.sync_wac || 0) === 1) {
           const rawWac = landingCost && landingCost.value != null ? Number(landingCost.value) : null;
           resolved[key] = rawWac !== null && Number.isFinite(rawWac) ? rawWac : null;
-          calculationDetails[key] = {
+          if (collectCalculationDetails) calculationDetails[key] = {
             kind: 'sync_wac',
             field_name: field.field_name || key,
             source: 'WAC 历史记录',
@@ -1765,7 +1766,7 @@ function registerPriceSystemRoutes(app, deps) {
         if (Number(field.sync_quotation || 0) === 1) {
           const raw = stored[key];
           resolved[key] = raw == null || raw === '' || !Number.isFinite(Number(raw)) ? null : Number(raw);
-          calculationDetails[key] = {
+          if (collectCalculationDetails) calculationDetails[key] = {
             kind: 'sync_quotation',
             field_name: field.field_name || key,
             source: '报价管理',
@@ -1782,7 +1783,7 @@ function registerPriceSystemRoutes(app, deps) {
         if (field.field_type !== 'formula') {
           const raw = stored[key];
           resolved[key] = raw == null ? 0 : Number(raw);
-          calculationDetails[key] = {
+          if (collectCalculationDetails) calculationDetails[key] = {
             kind: 'manual',
             field_name: field.field_name || key,
             result: resolved[key],
@@ -1849,6 +1850,7 @@ function registerPriceSystemRoutes(app, deps) {
               const dependencyField = fieldMap.get(dep);
               if (dependencyField && (dependencyField.field_type === 'percent' || dependencyField.display_format === 'percent' || String(dependencyField.unit || '').trim() === '%')) percentSet.add(dep);
             });
+            if (collectCalculationDetails) {
             const inputs = expressionVariables.map(dep => {
               const dependencyField = fieldMap.get(dep);
               const rawValue = vars[dep] == null ? null : Number(vars[dep]);
@@ -1905,6 +1907,7 @@ function registerPriceSystemRoutes(app, deps) {
               currency: field.unit || (field.display_format === 'amount' || (field.display_format !== 'number' && field.display_format !== 'percent' && field.field_type === 'formula') ? scheme.currency || '' : ''),
               exchange_rate: formulaExchangeRates[key] || null
             };
+            }
           }
           if (missingDependencies.length) {
             errors[key] = '公式依赖的引用字段缺少对应 SKU 数值、自动同步报价或 WAC：' + missingDependencies.join('、') +
@@ -2001,7 +2004,7 @@ function registerPriceSystemRoutes(app, deps) {
         landing_cost: landingCost ? { wac_history_id:landingCost.wac_history_id, value:Number(landingCost.value), currency:landingCost.currency||scheme.currency||'', warehouse:landingCost.warehouse||'', ci_no:landingCost.ci_no||'', version_no:Number(landingCost.version_no||0), confirmed_at:landingCost.confirmed_at||'', last_inbound_date:landingCost.last_inbound_date||'' } : null,
         projected_wac: projection.projected_wac,
         projected_wac_meta: projection,
-        values, value_currencies: Object.fromEntries(fields.filter(field => Number(field.sync_quotation || 0) === 1 || field.reference_sync_quotation === true).map(field => [field.field_key, field.reference_sync_quotation === true ? ((referenceCurrenciesByField.get(field.field_key) || new Map()).get(String(sku.sku_code || '').trim()) || '') : ((storedCurrencyBySku.get(sku.sku_code) || {})[field.field_key] || '')])), formula_context: Object.assign({}, base, values), formula_exchange_rates: formulaExchangeRates, calculation_details: detailSku && String(sku.sku_code || '').trim() === String(detailSku).trim() ? calculationDetails : undefined, srp, srp_source:srpSource, formula_errors:errors
+        values, value_currencies: Object.fromEntries(fields.filter(field => Number(field.sync_quotation || 0) === 1 || field.reference_sync_quotation === true).map(field => [field.field_key, field.reference_sync_quotation === true ? ((referenceCurrenciesByField.get(field.field_key) || new Map()).get(String(sku.sku_code || '').trim()) || '') : ((storedCurrencyBySku.get(sku.sku_code) || {})[field.field_key] || '')])), formula_context: Object.assign({}, base, values), formula_exchange_rates: formulaExchangeRates, calculation_details: collectCalculationDetails ? calculationDetails : undefined, srp, srp_source:srpSource, formula_errors:errors
       };
     });
 
