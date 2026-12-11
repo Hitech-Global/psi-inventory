@@ -2417,19 +2417,29 @@ window.psOpenFieldEditor=async function(id,percentDefault){
  const requestId=(Number(window.__psFieldEditorOpenRequest)||0)+1;
  window.__psFieldEditorOpenRequest=requestId;
  if(schemeId){
-  try{
-   const catalog=await api('/api/price-system/schemes/'+encodeURIComponent(schemeId)+'/fields');
-   if(requestId!==window.__psFieldEditorOpenRequest||String(state.schemeId||'')!==schemeId)return;
-   if(!catalog||catalog.error||!Array.isArray(catalog.fields))throw new Error(catalog&&catalog.error||tr('saveFailed'));
+  const cachedCatalog=psGetSchemeData(schemeId);
+  const hasFreshCachedCatalog=!!(cachedCatalog&&cachedCatalog.data&&Array.isArray(cachedCatalog.data.fields)&&Date.now()-cachedCatalog.fetchedAt<PS_SCHEME_DATA_TTL);
+  if(hasFreshCachedCatalog){
+   // The active scheme payload already contains the authoritative field catalog.
+   // Reuse it while fresh so opening field settings does not wait for a duplicate request.
    const previousByKey=new Map((state.fields||[]).map(field=>[String(field.field_key||''),field]));
-   const latestFields=catalog.fields;
-   // Keep calculated reference metadata, but let the server's current field definition win.
-   state.fields=latestFields.map(field=>Object.assign({},previousByKey.get(String(field.field_key||''))||{},field));
-   if(catalog.scheme&&String(catalog.scheme.id||'')===schemeId)state.scheme=catalog.scheme;
-   psUpdateCachedSchemeFieldCatalog(schemeId,state.fields,state.scheme);
-  }catch(error){
-   if(requestId===window.__psFieldEditorOpenRequest)err(error);
-   return;
+   state.fields=cachedCatalog.data.fields.map(field=>Object.assign({},previousByKey.get(String(field.field_key||''))||{},field));
+   if(cachedCatalog.data.scheme&&String(cachedCatalog.data.scheme.id||'')===schemeId)state.scheme=cachedCatalog.data.scheme;
+  }else{
+   try{
+    const catalog=await api('/api/price-system/schemes/'+encodeURIComponent(schemeId)+'/fields');
+    if(requestId!==window.__psFieldEditorOpenRequest||String(state.schemeId||'')!==schemeId)return;
+    if(!catalog||catalog.error||!Array.isArray(catalog.fields))throw new Error(catalog&&catalog.error||tr('saveFailed'));
+    const previousByKey=new Map((state.fields||[]).map(field=>[String(field.field_key||''),field]));
+    const latestFields=catalog.fields;
+    // Keep calculated reference metadata, but let the server's current field definition win.
+    state.fields=latestFields.map(field=>Object.assign({},previousByKey.get(String(field.field_key||''))||{},field));
+    if(catalog.scheme&&String(catalog.scheme.id||'')===schemeId)state.scheme=catalog.scheme;
+    psUpdateCachedSchemeFieldCatalog(schemeId,state.fields,state.scheme);
+   }catch(error){
+    if(requestId===window.__psFieldEditorOpenRequest)err(error);
+    return;
+   }
   }
  }
  const f=state.fields.find(x=>String(x.id)===String(id))||null,selected=new Set(f?cats(f):[]);
