@@ -12842,27 +12842,26 @@ async function sendFactory(id){if(!confirm(t("app.889", "\u786e\u8ba4\u5df2\u53d
 async function exportPO(id){
   try{
     const po=await api('/api/purchase-orders/'+id);
-    const totalQty=(po.items||[]).reduce((s,i)=>s+(i.po_qty||0),0);
-    const ws=XLSX.utils.json_to_sheet([
-      {字段:t("app.891", "PO\u7f16\u53f7"),内容:po.po_no},
-      {字段:t("app.117", "PO\u65e5\u671f"),内容:po.po_date},
-      {字段:t("app.116", "\u4f9b\u5e94\u5546"),内容:po.supplier_name},
-      {字段:t("app.112", "\u54c1\u724c"),内容:po.brand},
-      {字段:t("app.113", "\u56fd\u5bb6"),内容:po.country},
-      {字段:t("app.114", "\u4ed3\u5e93"),内容:po.target_warehouse},
-      {字段:t("app.118", "\u5e01\u79cd"),内容:po.currency}
-    ]);
-    const detailRows=(po.items||[]).map(i=>({SKU:i.sku_code,数量:i.po_qty}));
-    detailRows.push({SKU:t("app.892", "\u5408\u8ba1 SKU \u6570\u91cf"),数量:(po.items||[]).length});
-    detailRows.push({SKU:t("app.893", "\u5408\u8ba1\u91c7\u8d2d\u6570\u91cf"),数量:totalQty});
-    const ws2=XLSX.utils.json_to_sheet(detailRows);
-    const wb=XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb,ws,t("app.894", "PO\u4fe1\u606f"));
-    XLSX.utils.book_append_sheet(wb,ws2,t("app.895", "SKU\u660e\u7ec6"));
+    const items=Array.isArray(po.items)?po.items:[];
+    const totalQty=items.reduce((s,i)=>s+(Number(i.po_qty)||0),0);
+    const fieldLabel=t('export.ci.field','字段'),valueLabel=t('export.ci.value','内容');
+    const infoRows=[[fieldLabel,valueLabel],
+      [t('app.891','PO编号'),po.po_no||''],[t('app.117','PO日期'),po.po_date||''],
+      [t('app.116','供应商'),po.supplier_name||''],[t('app.112','品牌'),po.brand||''],
+      [t('app.113','国家'),po.country||''],[t('app.114','仓库'),po.target_warehouse||''],
+      [t('app.118','币种'),po.currency||'']];
+    const quantityLabel=t('po.plan.export.field.quantity','数量');
+    const detailRows=[['SKU',quantityLabel]];
+    items.forEach(i=>detailRows.push([i.sku_code||'',Number(i.po_qty)||0]));
+    detailRows.push([t('app.892','合计 SKU 数量'),items.length],[t('app.893','合计采购数量'),totalQty]);
+    const autoFitSheet=rows=>{const ws=XLSX.utils.aoa_to_sheet(rows),count=Math.max(0,...rows.map(row=>row.length));
+      ws['!cols']=Array.from({length:count},(_,col)=>{let width=10;rows.forEach(row=>{const value=row[col]==null?'':String(row[col]);let displayWidth=0;for(const ch of value){displayWidth+=/[\\u1100-\\u115F\\u2E80-\\uA4CF\\uAC00-\\uD7A3\\uF900-\\uFAFF\\uFE10-\\uFE6F\\uFF00-\\uFF60\\uFFE0-\\uFFE6]/u.test(ch)?2:1;}width=Math.max(width,displayWidth+3);});return {wch:Math.min(60,width)};});return ws;};
+    const ws=autoFitSheet(infoRows),ws2=autoFitSheet(detailRows),wb=XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb,ws,t('app.894','PO信息'));
+    XLSX.utils.book_append_sheet(wb,ws2,t('app.895','SKU明细'));
     XLSX.writeFile(wb,'PO_'+po.po_no+'.xlsx');
   }catch(e){showToast(e.message,'danger')}
 }
-
 // ==================== 单据作废 / 删除（前端入口，调用后端 void / DELETE 端点） ====================
 function openVoidModal(title, type, id){
   const typeName = type==='po'?t('gen.L5405.1','采购订单(PO)'):type==='pi'?t('gen.L5405.2','形式发票(PI)'):t('gen.L5405.3','商业发票(CI)');
