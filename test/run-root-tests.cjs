@@ -248,6 +248,49 @@ function looksFullyPassed(output) {
 const tests = discoverTests();
 const env = buildEnv();
 
+/**
+ * 打印失败详情。
+ *
+ * ★ 为什么不能只 grep 关键行
+ *   只打匹配 "not ok|Error:" 的行，会把 node:test 的 YAML 详情块
+ *   （error 全文 / expected / actual / stack）截断 —— 曾经出现过
+ *   「Unexpected token 'C', "Client sen"... is not valid JSON」这种
+ *   被截到 20 字符的错误，完全看不出真实原因。
+ *
+ *   所以这里对每个 not ok 块，把 YAML 详情原样带出来（去掉过长的 stack）。
+ */
+function printFailureDetail(output) {
+  const lines = output.split('\n');
+  const picked = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (!/^\s*not ok\s/.test(lines[i])) continue;
+    // 带上紧随其后的详情行（YAML 块）
+    const block = lines.slice(i, i + 26);
+    // 去掉 stack 的冗长部分，只留前 6 行
+    const trimmed = [];
+    let inStack = false;
+    for (const l of block) {
+      if (/^\s*stack:\s*[|>]/.test(l)) { inStack = true; trimmed.push(l); continue; }
+      if (inStack) {
+        if (/^\s*\S/.test(l) && !/^\s{6,}/.test(l)) { inStack = false; }
+        else { trimmed.push(l); continue; }
+      }
+      trimmed.push(l);
+    }
+    picked.push(...trimmed);
+    if (picked.length > 90) break;
+  }
+
+  if (picked.length) {
+    for (const l of picked) console.log(`      ${l.slice(0, 300)}`);
+    return;
+  }
+
+  // 没抓到 not ok 块（自定义输出格式）→ 退回关键行
+  const notable = lines.filter(l => /not ok|AssertionError|Error:|FAIL|failed|✗/i.test(l)).slice(0, 20);
+  for (const l of notable) console.log(`      ${l.slice(0, 300)}`);
+}
+
 async function main() {
   if (!tests.length) {
     console.error('No root test files found — the runner has nothing to do.');
@@ -293,10 +336,7 @@ async function main() {
 
     // 失败时把关键行打出来，否则 CI 日志里只剩一个文件名。
     if (verdict.startsWith('FAIL') || verdict.startsWith('TIMEOUT')) {
-      const notable = output.split('\n')
-        .filter(l => /not ok|AssertionError|Error:|FAIL|failed|✗/i.test(l))
-        .slice(0, 12);
-      for (const line of notable) console.log(`      ${line.slice(0, 220)}`);
+      printFailureDetail(output);
     }
   }
 
