@@ -1494,7 +1494,7 @@ function registerPriceSystemRoutes(app, deps) {
     return map;
   }
 
-  async function getSchemeData(req, res, scheme) {
+  async function getSchemeData(req, res, scheme, detailSku) {
     if (!schemeAccess(req, res, scheme)) return;
     const canViewQuotation = (req.currentUserPermissions || []).includes('*') || (req.currentUserPermissions || []).includes('quotation_view');
     if (canViewQuotation && String(scheme.brand || '').trim().toLowerCase() === 'redragon') {
@@ -1517,11 +1517,11 @@ function registerPriceSystemRoutes(app, deps) {
       ? await resolveSchemeInventoryRates(scheme, rawFields)
       : null;
     const cache = new Map();
-    const data = buildSchemeData(req, res, scheme, [], cache, fxRates);
+    const data = buildSchemeData(req, res, scheme, [], cache, fxRates, detailSku);
     if (data) res.json(data);
   }
 
-  function buildSchemeData(req, res, scheme, referenceStack, cache, fxRates) {
+  function buildSchemeData(req, res, scheme, referenceStack, cache, fxRates, detailSku) {
     if (!scheme) throw new Error('引用的来源价格方案不存在');
     if (referenceStack.includes(String(scheme.id))) throw new Error('价格方案之间存在循环引用，请检查引用关系');
     if (cache.has(String(scheme.id))) return cache.get(String(scheme.id));
@@ -1660,7 +1660,7 @@ function registerPriceSystemRoutes(app, deps) {
       }
       if (String(sourceScheme.country || '') !== String(scheme.country || '') || String(sourceScheme.brand || '') !== String(scheme.brand || '')) throw new Error('引用来源必须与当前方案属于同一国家和品牌：' + field.field_name);
       if (!schemeAccess(req, res, sourceScheme)) throw new Error('没有权限读取引用来源价格方案：' + sourceScheme.id);
-      const sourceData = buildSchemeData(req, res, sourceScheme, referenceStack.concat(String(scheme.id)), cache, fxRates);
+      const sourceData = buildSchemeData(req, res, sourceScheme, referenceStack.concat(String(scheme.id)), cache, fxRates, detailSku);
       const sourceFieldKey = String(field.source_field_key || '').trim();
       const sourceField = sourceData.fields.find(item => item.field_key === sourceFieldKey);
       // This helper may query the source field (or its scheme-level SRP config).
@@ -1707,7 +1707,7 @@ function registerPriceSystemRoutes(app, deps) {
       const errors = {};
       const missingInputMessages = {};
       const formulaExchangeRates = {};
-      const calculationDetails = {};
+      const calculationDetails = new Proxy({}, { set(target, key, value) { if (String(sku.sku_code || '').trim() === String(detailSku || '').trim()) target[key] = value; return true; } });
 
       function resolveField(key) {
         if (Object.prototype.hasOwnProperty.call(resolved, key)) return resolved[key];
@@ -1974,7 +1974,10 @@ function registerPriceSystemRoutes(app, deps) {
         if (!isCategoryApplicable(field, skuCategory)) values[field.field_key] = null;
         else if (Number(field.sync_wac || 0) === 1) values[field.field_key] = resolveField(field.field_key);
         else if (field.field_type === 'formula' || field.field_type === 'reference') values[field.field_key] = resolveField(field.field_key);
-        else values[field.field_key] = stored[field.field_key] == null ? null : Number(stored[field.field_key]);
+        else {
+          values[field.field_key] = stored[field.field_key] == null ? null : Number(stored[field.field_key]);
+          if (detailSku && String(sku.sku_code || '').trim() === String(detailSku).trim()) resolveField(field.field_key);
+        }
       });
 
       let srp = null;
@@ -1997,7 +2000,7 @@ function registerPriceSystemRoutes(app, deps) {
         landing_cost: landingCost ? { wac_history_id:landingCost.wac_history_id, value:Number(landingCost.value), currency:landingCost.currency||scheme.currency||'', warehouse:landingCost.warehouse||'', ci_no:landingCost.ci_no||'', version_no:Number(landingCost.version_no||0), confirmed_at:landingCost.confirmed_at||'', last_inbound_date:landingCost.last_inbound_date||'' } : null,
         projected_wac: projection.projected_wac,
         projected_wac_meta: projection,
-        values, value_currencies: Object.fromEntries(fields.filter(field => Number(field.sync_quotation || 0) === 1 || field.reference_sync_quotation === true).map(field => [field.field_key, field.reference_sync_quotation === true ? ((referenceCurrenciesByField.get(field.field_key) || new Map()).get(String(sku.sku_code || '').trim()) || '') : ((storedCurrencyBySku.get(sku.sku_code) || {})[field.field_key] || '')])), formula_context: Object.assign({}, base, values), formula_exchange_rates: formulaExchangeRates, calculation_details: calculationDetails, srp, srp_source:srpSource, formula_errors:errors
+        values, value_currencies: Object.fromEntries(fields.filter(field => Number(field.sync_quotation || 0) === 1 || field.reference_sync_quotation === true).map(field => [field.field_key, field.reference_sync_quotation === true ? ((referenceCurrenciesByField.get(field.field_key) || new Map()).get(String(sku.sku_code || '').trim()) || '') : ((storedCurrencyBySku.get(sku.sku_code) || {})[field.field_key] || '')])), formula_context: Object.assign({}, base, values), formula_exchange_rates: formulaExchangeRates, calculation_details: detailSku && String(sku.sku_code || '').trim() === String(detailSku).trim() ? calculationDetails : undefined, srp, srp_source:srpSource, formula_errors:errors
       };
     });
 
@@ -2380,6 +2383,22 @@ function registerPriceSystemRoutes(app, deps) {
       const status = Number(e && e.statusCode);
       res.status(status >= 400 && status < 600 ? status : 500).json({ error: e.message || '复制费用字段失败' });
     }
+  }));
+
+  app.get('/api/price-system/schemes/:id/calculation-detail', canRead, asyncHandler(async (req, res) => {
+    try {
+      const scheme = getSchemeOrNull(req.params.id);
+      if (!schemeAccess(req, res, scheme)) return;
+      const sku = String(req.query.sku || '').trim();
+      const fieldKey = String(req.query.field || '').trim();
+      if (!sku || !fieldKey) return res.status(400).json({ error: 'sku and field are required' });
+      const data = await getSchemeData(req, { json() {} }, scheme, sku);
+      const row = data && data.rows && data.rows.find(item => String(item.sku_code || '').trim() === sku);
+      if (!row) return res.status(404).json({ error: 'SKU not found in this price scheme' });
+      const field = (data.fields || []).find(item => String(item.field_key || '') === fieldKey);
+      if (!field) return res.status(404).json({ error: 'Price field not found in this scheme' });
+      res.json({ detail: row.calculation_details && row.calculation_details[fieldKey] || null, error: row.formula_errors && row.formula_errors[fieldKey] || '', value: row.values && Object.prototype.hasOwnProperty.call(row.values, fieldKey) ? row.values[fieldKey] : null });
+    } catch (e) { res.status(500).json({ error: e.message || '读取计算明细失败' }); }
   }));
 
   app.get('/api/price-system/schemes/:id/data', canRead, asyncHandler(async (req, res) => {
