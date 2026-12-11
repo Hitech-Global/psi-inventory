@@ -4,6 +4,7 @@
  * summary in sync with exactly the rows shown in the table.
  */
 (function (global) {
+  // CI-PL-DATE-RANGE-LOCALE-V1
   'use strict';
 
   if (!global || global.__ciDateRangeFilterV2) return;
@@ -585,7 +586,9 @@
       if (typeof options.renderTrigger === 'function') {
         options.renderTrigger(trigger, { from: state.from, to: state.to });
       } else {
-        var label = state.from && state.to ? state.from + ' 至 ' + state.to : (state.from || state.to || '');
+        var lang = typeof global.getLang === 'function' ? global.getLang() : 'zh';
+        var separator = lang === 'zh' ? ' 至 ' : ' – ';
+        var label = state.from && state.to ? state.from + separator + state.to : (state.from || state.to || '');
         trigger.title = label;
       }
     }
@@ -921,3 +924,5 @@
     start();
   }
 })(typeof window !== 'undefined' ? window : this);
+
+[executed on device: 192.168.1.44 (f352262c-52f5-430e-ad4c-451d6bb5fe3a)]

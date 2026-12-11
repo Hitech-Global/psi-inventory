@@ -26,10 +26,15 @@ test('WAC logistics detail and skip/restore actions offer English modal text',()
 });
 
 test('WAC CC modal localizes recipients and group options without changing API payloads',()=>{
-  assert.match(cc,/function ccEnglishMode\(/);
+  assert.match(cc,/function ccLanguage\(/);
+  assert.match(cc,/function ccDictionary\(/);
+  assert.match(cc,/lang==='id'\?WAC_CC_ID:null/);
   assert.match(cc,/function localizeWacCc\(/);
   assert.match(cc,/Send CC/);
   assert.match(cc,/Feishu Groups/);
+  assert.match(cc,/WAC_CC_ID/);
   assert.match(cc,/localizeWacCc\(modal\)/);
   assert.match(cc,/cc_group_keys: groupKeys/);
 });
+
+[executed on device: 192.168.1.44 (f352262c-52f5-430e-ad4c-451d6bb5fe3a)]

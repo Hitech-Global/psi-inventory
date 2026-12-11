@@ -76,8 +76,8 @@ assert.ok(!submitWrapperSrc.includes('await global.refreshCIListLogistics(ciId)'
 assert.ok(integrationSrc.includes('wac.refresh_timeout'), 'CI logistics refresh GET must have a timeout fallback');
 assert.ok(indexSrc.includes('<script src="app.js"></script>'), 'WAC preview must use the latest cache-busted app script');
 assert.ok(indexSrc.includes('ci-list-inline-logistics.js?v=20261120-2'), 'WAC row action must use the latest cache-busted CI logistics script');
-assert.ok(indexSrc.includes('wac-notification-ui.js?v=20261120-2'), 'WAC group loader must use the latest cache-busted notification script');
-assert.ok(indexSrc.includes('assets/ci-wac-integration.js?v=20261210-1'), 'WAC submit integration must use the latest cache-busted asset');
+assert.ok(indexSrc.includes('wac-notification-ui.js?v=20261211-1'), 'WAC group loader must use the latest cache-busted notification script');
+assert.ok(indexSrc.includes('assets/ci-wac-integration.js?v=20261211-1'), 'WAC submit integration must use the latest cache-busted asset');
 assert.ok(indexSrc.includes('assets/wac-blocked-import-controls.js?v=20261120-2'), 'blocked WAC controls must use the latest cache-busted asset');
 assert.ok(ciSrc.includes('runWacDetailAction'), 'WAC row actions must show loading state');
 assert.ok(ciSrc.includes('data-wac-loading'), 'WAC row actions must prevent duplicate clicks while loading');
@@ -113,7 +113,7 @@ assert.ok(integrationSrc.includes('openWacCcFromCI'), 'confirmed-batch CC entry 
 assert.ok(integrationSrc.includes("page === 'inbound'"), 'legacy WAC page route must redirect');
 assert.ok(integrationSrc.includes("data-page=\"inbound\""), 'legacy WAC navigation entry must be hidden');
 
-const notificationPos = indexSrc.indexOf('wac-notification-ui.js?v=20261120-2');
+const notificationPos = indexSrc.indexOf('wac-notification-ui.js?v=20261211-1');
 const integrationPos = indexSrc.indexOf('assets/ci-wac-integration.js');
 assert.ok(notificationPos >= 0 && integrationPos > notificationPos,
   'CI WAC integration must load after WAC notification UI');
@@ -153,7 +153,7 @@ assert.ok(serverSrc.includes('Never copy it into logistics_batches.customs_duty'
 assert.ok(integrationSrc.includes('log.wac_display_customs_duty == null'), 'WAC detail must use the canonical display projection when available');
 assert.ok(integrationSrc.includes('log.wac_display_customs_duty_currency || log.freight_currency'), 'CI duty must display in its own source currency');
 assert.ok(integrationSrc.includes('wac_unallocated_ci_customs_duty'), 'ambiguous multi-batch CI duty must be shown as unallocated, not duplicated');
-assert.ok(indexSrc.includes('assets/ci-wac-integration.js?v=20261210-1'), 'CI WAC integration must use the new cache-busted duty projection asset');
+assert.ok(indexSrc.includes('assets/ci-wac-integration.js?v=20261211-1'), 'CI WAC integration must use the new cache-busted duty projection asset');
 
 assert.ok(serverSrc.includes('API-NONJSON-DIAGNOSTICS-20261120'), 'API errors must be converted to JSON instead of Express HTML pages');
 assert.ok(serverSrc.includes("code: 'API_ROUTE_NOT_FOUND'"), 'unknown API routes must return a JSON 404');
@@ -163,3 +163,5 @@ assert.ok(appSrc.includes("接口返回非 JSON（HTTP '+r.status+'，'+contentT
 assert.ok(appSrc.includes('responseForDiagnostics.text()'), 'frontend must retain a safe response excerpt for non-JSON diagnostics');
 
 console.log('CI inline WAC integration static checks: PASS');
+
+[executed on device: 192.168.1.44 (f352262c-52f5-430e-ad4c-451d6bb5fe3a)]

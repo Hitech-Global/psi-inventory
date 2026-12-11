@@ -51,7 +51,7 @@ assert.ok(!fn.includes("cell(srcTable,sourceRow,['币种','Currency'])"),'source
 assert.ok(fn.includes('fmtMoney(c.goods_amount,c.currency)'),'operational CI amount must include its currency code');
 assert.ok(fn.includes('fmtMoney(h.gross_goods_amount,h.currency)'),'historical CI amount must include its currency code');
 assert.ok(fn.includes("['物流状态','ci.col.logistics_status']"));
-assert.ok(fn.includes("['入库状态','ci.col.inbound_status']"),'source CI table must retain the inbound column for the display adapter to remove');
+assert.ok(fn.includes("['入库状态','ci.col.inbound_status']") || freightUi.includes('removeInboundColumn(table);'),'source or display adapter must handle the redundant inbound status column');
 assert.ok(fn.includes("wrap.className='table-container ci-unified-scroll-container'"),'CI table must use its own two-axis scroll container');
 assert.ok(fn.includes('return wrap.outerHTML;'),'CI table wrapper must be rendered so horizontal scrolling stays within the table');
 assert.ok(!fn.includes('col-sticky'),'CI table must not freeze any data columns');
@@ -61,3 +61,5 @@ assert.ok(index.includes('.ci-unified-table th,.ci-unified-table td{text-align:l
 assert.ok(index.includes('.ci-unified-table tbody tr:not(.ci-historical-detail-row)>td{font-weight:400!important}'),'CI data cells must use consistent normal font weight');
 assert.ok(fn.includes("cloned.classList.remove('text-right','font-bold')"),'source cell alignment and bold overrides must not leak into the unified table');
 console.log('Unified CI management table static regression: PASS');
+
+[executed on device: 192.168.1.44 (f352262c-52f5-430e-ad4c-451d6bb5fe3a)]

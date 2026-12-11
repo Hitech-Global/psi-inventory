@@ -7,6 +7,8 @@
   if (typeof originalEditCI !== 'function' || typeof originalSaveCIEdit !== 'function') return;
   if (originalEditCI.__ciNumberOnlyAfterPl) return;
 
+  function tr(key, fallback) { return typeof global.t === 'function' ? global.t(key, fallback) : fallback; }
+
   function bindFooterActions(id, backPay, backMode) {
     var save = global.document.getElementById('eci-save');
     if (!save) return;
@@ -39,19 +41,19 @@
       }
       if (!ci) ci = await global.api('/api/commercial-invoices/' + id);
       if (ci.ci_status === 'cancelled' || ci.ci_status === 'reversed') {
-        if (typeof global.showToast === 'function') global.showToast('已作废或冲销的 CI 不能编辑', 'danger');
+        if (typeof global.showToast === 'function') global.showToast(tr('ci.edit.cancelled','Voided or reversed CIs cannot be edited.'), 'danger');
         return;
       }
       global.__ciDetailCtx = { ciId: id, ci: ci };
       if ((ci.packing_lists || []).length > 0) {
         var body = '<div class="ci-edit-form">'
-          + '<div class="ci-edit-note">该 CI 已生成 PL。为保护已形成的业务记录，此处仅允许修改 CI 编号；系统会同步更新关联 PL 和物流批次中的 CI 编号，不会修改 CI 金额、数量、付款记录、入库记录或 WAC 记录。</div>'
-          + '<div class="form-grid"><div class="form-group"><label>CI号</label>'
+          + '<div class="ci-edit-note">' + tr('ci.edit.post_pl_note','This CI already has a PL. To protect existing business records, only the CI number can be changed here. The linked PL and logistics batches will be updated; CI amounts, quantities, payment records, inbound records, and WAC records will remain unchanged.') + '</div>'
+          + '<div class="form-grid"><div class="form-group"><label>' + tr('ci.edit.ci_no','CI No.') + '</label>'
           + '<input id="eci-ci-no" type="text" value="' + global.esc(ci.ci_no || '') + '" autocomplete="off"></div></div>'
           + '</div>';
-        var footer = '<button class="btn btn-secondary" id="eci-cancel">取消</button>'
-          + '<button class="btn btn-primary" id="eci-save">保存修改</button>';
-        global.openModal('修改 CI 编号 - ' + (ci.ci_no || ''), body, footer, 'modal-ci-create');
+        var footer = '<button class="btn btn-secondary" id="eci-cancel">' + tr('common.cancel','Cancel') + '</button>'
+          + '<button class="btn btn-primary" id="eci-save">' + tr('ci.edit.save','Save Changes') + '</button>';
+        global.openModal(tr('ci.edit.title','Edit CI Number') + ' - ' + (ci.ci_no || ''), body, footer, 'modal-ci-create');
         bindFooterActions(id, backPay, backMode);
         return;
       }
@@ -71,20 +73,20 @@
       if (btn && btn.disabled) return;
       var ciNo = (global.document.getElementById('eci-ci-no') || {}).value || '';
       if (!ciNo.trim()) {
-        if (typeof global.showToast === 'function') global.showToast('CI号不能为空', 'danger');
+        if (typeof global.showToast === 'function') global.showToast(tr('ci.edit.empty_no','CI number is required.'), 'danger');
         return;
       }
       try {
-        if (btn) { btn.disabled = true; btn.textContent = '保存中…'; }
+        if (btn) { btn.disabled = true; btn.textContent = tr('ci.edit.saving','Saving…'); }
         await global.api('/api/commercial-invoices/' + id, 'PUT', { ci_no: ciNo.trim() });
-        if (typeof global.showToast === 'function') global.showToast('CI 编号已更新', 'success');
+        if (typeof global.showToast === 'function') global.showToast(tr('ci.edit.updated','CI number updated successfully.'), 'success');
         await global.viewCI(id, backPay, backMode);
         try {
           if (global.document.getElementById('ci-table') && typeof global.loadCI === 'function') await global.loadCI();
         } catch (e) {}
       } catch (e) {
         if (typeof global.showToast === 'function') global.showToast(e.message || String(e), 'danger');
-        if (btn) { btn.disabled = false; btn.textContent = '保存修改'; }
+        if (btn) { btn.disabled = false; btn.textContent = tr('ci.edit.save','Save Changes'); }
       }
       return;
     }
@@ -98,3 +100,5 @@
   global.editCI = editCIWithPostPlNumberOnly;
   global.saveCIEdit = saveCIEditWithPostPlNumberOnly;
 })(typeof window !== 'undefined' ? window : this);
+
+[executed on device: 192.168.1.44 (f352262c-52f5-430e-ad4c-451d6bb5fe3a)]
