@@ -1605,7 +1605,7 @@ function registerPriceSystemRoutes(app, deps) {
           `SELECT sr.sku_code, ${salesDate} AS sale_date, SUM(sr.quantity) AS qty
            FROM sales_records sr
            WHERE sr.sku_code IN (${chunk.map(() => '?').join(',')})
-             AND COALESCE(sr.country, '') = ?
+             AND sr.country = ?
              AND sr.is_valid_order = 1
              AND ${salesDate} >= ? AND ${salesDate} <= ?${salesScopeFilter.sql}
            GROUP BY sr.sku_code, ${salesDate}`,
