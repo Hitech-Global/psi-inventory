@@ -8,7 +8,7 @@ const api = fs.readFileSync(path.join(__dirname, '..', 'price-system-api.js'), '
 const ui = fs.readFileSync(path.join(__dirname, '..', 'assets', 'price-system.js'), 'utf8');
 
 test('price system API exposes actual formula, input values and substituted expression', () => {
-  assert.ok(api.includes('calculation_details: detailSku && String(sku.sku_code ||').
+  assert.ok(api.includes('calculation_details: detailSku && String(sku.sku_code ||'));
   assert.ok(api.includes('readable_formula: readableFormula'));
   assert.ok(api.includes('substituted_formula: substitutedFormula'));
   assert.ok(api.includes('is_percent: percentSet.has(dep)'));
