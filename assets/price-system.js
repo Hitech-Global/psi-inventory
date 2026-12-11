@@ -130,6 +130,7 @@ function psUpdateFieldVisibilityUI(){
   const cache=window._psSchemeCache;
   cache.generation++;cache.prefetchGeneration++;
   cache.data.clear();cache.pending.clear();
+  if(window._psCalculationDetailCache)window._psCalculationDetailCache.clear();
   if(window._psSalesPeriodCache)window._psSalesPeriodCache.clear();
   if(window._psSalesPeriodPending)window._psSalesPeriodPending.clear();
   cache.views.forEach(view=>{if(view&&view.node&&!view.node.isConnected)view.node.remove();});
@@ -925,7 +926,7 @@ function psShowCalculationPopover(cell) {
  const field=(Array.isArray(state.fields)?state.fields:[]).find(item=>String(item&&item.field_key||'')===key);
  if(!row||!field)return;
  const detailCache=window._psCalculationDetailCache||(window._psCalculationDetailCache=new Map());
- const cacheKey=[String(state.scheme&&state.scheme.id||''),sku,key,JSON.stringify(row.values||{}),String(field.formula||''),JSON.stringify(field.formula_rules||{})].join('|');
+ const cacheKey=[String(state.scheme&&state.scheme.id||''),sku,key,JSON.stringify(row.values||{}),JSON.stringify(row.landing_cost||{}),JSON.stringify(row.value_currencies||{}),JSON.stringify(row.formula_context||{}),JSON.stringify(row.formula_exchange_rates||{}),JSON.stringify(row.formula_errors||{}),String(field.formula||''),JSON.stringify(field.formula_rules||{})].join('|');
  const cachedDetail=detailCache.get(cacheKey);
  const detail=cachedDetail&&cachedDetail.detail!==undefined?cachedDetail.detail:(row.calculation_details&&row.calculation_details[key]||null);
  let error=row.formula_errors&&row.formula_errors[key]||'';
