@@ -24,7 +24,7 @@ test('calculation details are generated only for the requested SKU and returned 
   assert.ok(api.includes("app.get('/api/price-system/schemes/:id/calculation-detail'"));
   assert.ok(api.includes('buildSchemeData(req, res, scheme, [], cache, fxRates, detailSku)'));
   assert.ok(api.includes("const collectCalculationDetails = !!detailSku && String(sku.sku_code || '').trim() === String(detailSku).trim()"));
-  assert.ok(api.includes('calculation_details: detailSku && String(sku.sku_code ||'), 'normal scheme payload omits per-cell calculation detail');
+  assert.ok(api.includes('calculation_details: collectCalculationDetails ? calculationDetails : undefined'), 'normal scheme payload omits per-cell calculation detail');
   assert.ok(ui.includes('window._psCalculationDetailCache'));
   assert.ok(ui.includes('/calculation-detail?sku='));
   assert.ok(ui.includes('Loading calculation details'));
