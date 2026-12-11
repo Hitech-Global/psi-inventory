@@ -192,6 +192,9 @@ test('quotation management and price system both refresh Redragon CI FOB before 
   assert.ok(quotationServer.includes('Quotation SKU detail refresh'));
   assert.ok(quotationServer.includes("COALESCE(source_sheet, '') <> 'CI'"));
   assert.ok(priceSystemApi.includes('Redragon price system refresh'));
+  assert.ok(priceSystemApi.includes('REDRAGON_CI_QUOTATION_REFRESH_INTERVAL_MS = 60 * 1000'));
+  assert.match(priceSystemApi, /now - lastRedragonCiQuotationRefreshAt >= REDRAGON_CI_QUOTATION_REFRESH_INTERVAL_MS/);
+  assert.ok(priceSystemApi.includes('lastRedragonCiQuotationRefreshAt = 0;'), 'a failed refresh must be retried on a later read');
   assert.ok(priceSystemApi.includes('createRedragonCiQuotationSync'));
   assert.ok(priceSync.includes('COALESCE(q.updated_at,q.created_at) DESC'));
 });
