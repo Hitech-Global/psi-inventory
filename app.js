@@ -22451,5 +22451,3 @@ async function bootFromSession(){
     }catch(e){showToast(e.message||String(e),'danger');if(btn){btn.disabled=false;btn.textContent='保存修改';}}
   };
 })(typeof window!=='undefined'?window:this);
-
-[executed on device: 192.168.1.44 (f352262c-52f5-430e-ad4c-451d6bb5fe3a)]

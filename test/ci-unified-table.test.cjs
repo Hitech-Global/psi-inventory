@@ -61,5 +61,3 @@ assert.ok(index.includes('.ci-unified-table th,.ci-unified-table td{text-align:l
 assert.ok(index.includes('.ci-unified-table tbody tr:not(.ci-historical-detail-row)>td{font-weight:400!important}'),'CI data cells must use consistent normal font weight');
 assert.ok(fn.includes("cloned.classList.remove('text-right','font-bold')"),'source cell alignment and bold overrides must not leak into the unified table');
 console.log('Unified CI management table static regression: PASS');
-
-[executed on device: 192.168.1.44 (f352262c-52f5-430e-ad4c-451d6bb5fe3a)]

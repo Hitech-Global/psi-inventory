@@ -25,5 +25,3 @@ assert.ok(patched.includes("lang!=='en'&&lang!=='id'"));
 assert.ok(patched.includes("var terms=lang==='id'?CI_WAC_ID_TERMS:CI_WAC_EN_TERMS"));
 assert.equal(patchWac(patched),patched,'WAC locale patch must be idempotent');
 console.log('CI/PL WAC modal EN/ID phrase coverage: PASS ('+required.length+' critical phrases)');
-
-[executed on device: 192.168.1.44 (f352262c-52f5-430e-ad4c-451d6bb5fe3a)]

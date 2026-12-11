@@ -42,5 +42,3 @@ assert.doesNotMatch(block, /showToast\(\s*['"][\u4e00-\u9fff]/, 'CI/PL feedback 
 assert.match(dateFilter, /lang === 'zh' \? ' 至 ' : ' – '/, 'CI date range title must use a non-Chinese separator outside Chinese locale');
 
 console.log('CI/PL Bahasa Indonesia translation audit: PASS (' + keys.size + ' keys)');
-
-[executed on device: 192.168.1.44 (f352262c-52f5-430e-ad4c-451d6bb5fe3a)]

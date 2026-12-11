@@ -241,5 +241,3 @@ function apply() {
 
 if (require.main === module) apply();
 module.exports = { APP_MARKER, I18N_MARKER, DATE_MARKER, patchAppSource, patchI18nSource, patchDateFilterSource };
-
-[executed on device: 192.168.1.44 (f352262c-52f5-430e-ad4c-451d6bb5fe3a)]

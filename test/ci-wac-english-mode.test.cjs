@@ -36,5 +36,3 @@ test('WAC CC modal localizes recipients and group options without changing API p
   assert.match(cc,/localizeWacCc\(modal\)/);
   assert.match(cc,/cc_group_keys: groupKeys/);
 });
-
-[executed on device: 192.168.1.44 (f352262c-52f5-430e-ad4c-451d6bb5fe3a)]

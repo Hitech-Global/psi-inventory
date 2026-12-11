@@ -163,5 +163,3 @@ assert.ok(appSrc.includes("接口返回非 JSON（HTTP '+r.status+'，'+contentT
 assert.ok(appSrc.includes('responseForDiagnostics.text()'), 'frontend must retain a safe response excerpt for non-JSON diagnostics');
 
 console.log('CI inline WAC integration static checks: PASS');
-
-[executed on device: 192.168.1.44 (f352262c-52f5-430e-ad4c-451d6bb5fe3a)]

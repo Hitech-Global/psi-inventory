@@ -30,5 +30,3 @@ assert.ok(ui.includes("ccLabel('已创建')"));
 assert.ok(ui.includes('localizeWacCc(currentSection)'));
 assert.ok(wac.includes('localizeCiWacModal();') && wac.includes("esc(error && error.message || '未知错误')"));
 console.log('WAC CC English/Indonesian UI and async states: PASS ('+phrases.length+' phrases)');
-
-[executed on device: 192.168.1.44 (f352262c-52f5-430e-ad4c-451d6bb5fe3a)]

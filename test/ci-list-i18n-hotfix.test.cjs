@@ -109,5 +109,3 @@ assert.ok(datePatched.includes("lang === 'zh' ? ' 至 ' : ' – '"), 'date range
 assert.equal(patchDateFilterSource(datePatched), datePatched, 'date range locale patch must be idempotent');
 
 console.log('CI/PL complete i18n hotfix: PASS');
-
-[executed on device: 192.168.1.44 (f352262c-52f5-430e-ad4c-451d6bb5fe3a)]

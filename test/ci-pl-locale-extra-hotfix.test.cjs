@@ -39,5 +39,3 @@ for (const key of [
 assert.equal(patchApp(app), app, 'app localization patch must be idempotent');
 assert.equal(patchI18n(i18n), i18n, 'dictionary localization patch must be idempotent');
 console.log('CI/PL extra visible-label localization: PASS');
-
-[executed on device: 192.168.1.44 (f352262c-52f5-430e-ad4c-451d6bb5fe3a)]

@@ -30,5 +30,3 @@ for(const key of ['hci.edit.clearance_unset','hci.edit.note','hci.edit.ci_no','h
  for(const lang of ['en','id']) assert.ok(i18n.includes('I18N.dict.'+lang+'[\"'+key+'\"]'),'missing '+lang+' translation '+key);
 }
 console.log('CI freight, operational/historical CI edit, and inbound export EN/ID localization: PASS');
-
-[executed on device: 192.168.1.44 (f352262c-52f5-430e-ad4c-451d6bb5fe3a)]

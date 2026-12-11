@@ -28,5 +28,3 @@ for (const key of ['payment.rel_pi_summary','payment.rel_ci_summary','payment.re
   assert.ok(i18n.includes(`I18N.dict.id['${key}']`), `Indonesian summary heading missing: ${key}`);
 }
 console.log('Edit PI and View Payment related PI/CI summary EN/ID localization: PASS');
-
-[executed on device: 192.168.1.44 (f352262c-52f5-430e-ad4c-451d6bb5fe3a)]
