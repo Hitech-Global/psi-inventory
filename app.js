@@ -12855,7 +12855,7 @@ async function exportPO(id){
     items.forEach(i=>detailRows.push([i.sku_code||'',Number(i.po_qty)||0]));
     detailRows.push([t('app.892','合计 SKU 数量'),items.length],[t('app.893','合计采购数量'),totalQty]);
     const autoFitSheet=rows=>{const ws=XLSX.utils.aoa_to_sheet(rows),count=Math.max(0,...rows.map(row=>row.length));
-      ws['!cols']=Array.from({length:count},(_,col)=>{let width=10;rows.forEach(row=>{const value=row[col]==null?'':String(row[col]);let displayWidth=0;for(const ch of value){displayWidth+=/[\\u1100-\\u115F\\u2E80-\\uA4CF\\uAC00-\\uD7A3\\uF900-\\uFAFF\\uFE10-\\uFE6F\\uFF00-\\uFF60\\uFFE0-\\uFFE6]/u.test(ch)?2:1;}width=Math.max(width,displayWidth+3);});return {wch:Math.min(60,width)};});return ws;};
+      ws['!cols']=Array.from({length:count},(_,col)=>{let width=10;rows.forEach(row=>{const value=row[col]==null?'':String(row[col]);let displayWidth=0;for(const ch of value){displayWidth+=/[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE10-\uFE6F\uFF00-\uFF60\uFFE0-\uFFE6]/u.test(ch)?2:1;}width=Math.max(width,displayWidth+3);});return {wch:Math.min(60,width)};});return ws;};
     const ws=autoFitSheet(infoRows),ws2=autoFitSheet(detailRows),wb=XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb,ws,t('app.894','PO信息'));
     XLSX.utils.book_append_sheet(wb,ws2,t('app.895','SKU明细'));
