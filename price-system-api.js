@@ -1698,6 +1698,8 @@ function registerPriceSystemRoutes(app, deps) {
     perf.referenceSetupMs = Date.now() - referenceSetupStartedAt;
     const formulaOptionsStartedAt = Date.now();
     const formulaOptions = formulaEvaluationOptions(fields);
+    perf.formulaOptionsMs = Date.now() - formulaOptionsStartedAt;
+    const formulaCompileStartedAt = Date.now();
     // Compile category-specific formula metadata once per scheme load, not once per SKU.
     // This preserves the existing category rules while avoiding repeated JSON parsing,
     // alias normalization and identifier scanning for every row.
@@ -1733,7 +1735,7 @@ function registerPriceSystemRoutes(app, deps) {
       });
       categoryMetaByField.set(fieldKey, byCategory);
     });
-    perf.formulaOptionsMs = Date.now() - formulaOptionsStartedAt;
+    perf.formulaCompileMs = Date.now() - formulaCompileStartedAt;
     const today = new Date();
     let projectedWacBuildMs = 0;
     let fieldResolutionMs = 0;
@@ -2084,6 +2086,7 @@ function registerPriceSystemRoutes(app, deps) {
     perf.fieldMappingMs = perf.fieldMappingMs || 0;
     perf.referenceSetupMs = perf.referenceSetupMs || 0;
     perf.formulaOptionsMs = perf.formulaOptionsMs || 0;
+    perf.formulaCompileMs = perf.formulaCompileMs || 0;
     perf.formulaFxSummaryMs = perf.formulaFxSummaryMs || 0;
     console.info('[price-system-perf]', JSON.stringify({ scheme_id: scheme.id, country: scheme.country, brand: scheme.brand, sales_channel: scheme.sales_channel || scheme.platform, sku_count: skuRows.length, field_count: fields.length, detail_only: !!detailSku, ...perf }));
     const result = { scheme, fields, rows, forecast_stats_days: forecastStatsDays, formula_fx: formulaFx };
