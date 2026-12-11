@@ -1296,16 +1296,18 @@ function psApplyTableSort(table,colIndex,dir){
  const tbody=table.tBodies[0];
  const rows=Array.prototype.slice.call(tbody.querySelectorAll(':scope > tr'));
  if(!rows.length)return;
- rows.forEach(function(row,index){
+ const decorated=rows.map(function(row,index){
   if(row.dataset.psOriginalOrder==null)row.dataset.psOriginalOrder=String(index);
+  return {row,originalOrder:Number(row.dataset.psOriginalOrder),value:dir==='none'?null:psSortCellValue(row.children[colIndex])};
  });
- rows.sort(function(a,b){
-  if(dir==='none')return Number(a.dataset.psOriginalOrder)-Number(b.dataset.psOriginalOrder);
-  const av=psSortCellValue(a.children[colIndex]),bv=psSortCellValue(b.children[colIndex]);
-  const compare=psCompareSortValue(av,bv,dir);
-  return compare||Number(a.dataset.psOriginalOrder)-Number(b.dataset.psOriginalOrder);
+ decorated.sort(function(a,b){
+  if(dir==='none')return a.originalOrder-b.originalOrder;
+  const compare=psCompareSortValue(a.value,b.value,dir);
+  return compare||a.originalOrder-b.originalOrder;
  });
- rows.forEach(function(row){tbody.appendChild(row);});
+ const fragment=document.createDocumentFragment();
+ decorated.forEach(function(item){fragment.appendChild(item.row);});
+ tbody.appendChild(fragment);
 }
 function initPriceSystemTableSort(container){
  if(!container)return;
@@ -1499,13 +1501,36 @@ window.psPrepareAmountInput=function(input){if(!input)return;const before=String
 window.psFormatAmountInput=function(input){if(!input)return;const raw=String(input.value==null?'':input.value).replace(/,/g,'').trim();if(raw===''){input.value='';return;}const n=Number(raw);if(!Number.isFinite(n))return;input.value=formatAmountInput(n,input.getAttribute('data-decimal-places'));};
 const psFormulaPreviewTimers = new Map();
 const psFormulaPreviewSequences = new Map();
+const psFormulaPreviewDomRows = new WeakMap();
+const psFormulaPreviewDomCells = new WeakMap();
+function psGetFormulaPreviewDomRow(skuCode){
+ const tbody=document.querySelector('#ps-root .ps-table-wrap tbody');
+ if(!tbody)return null;
+ let rows=psFormulaPreviewDomRows.get(tbody);
+ if(!rows||rows.size!==tbody.children.length){
+  rows=new Map();
+  Array.prototype.forEach.call(tbody.children,row=>{const sku=String(row.getAttribute('data-sku')||'');if(sku&&!rows.has(sku))rows.set(sku,row);});
+  psFormulaPreviewDomRows.set(tbody,rows);
+ }
+ return rows.get(String(skuCode||''))||null;
+}
+function psGetFormulaPreviewDomCell(tableRow,fieldKey){
+ if(!tableRow)return null;
+ let cells=psFormulaPreviewDomCells.get(tableRow);
+ if(!cells){
+  cells=new Map();
+  tableRow.querySelectorAll('td[data-field-key]').forEach(cell=>{const key=String(cell.getAttribute('data-field-key')||'');if(key&&!cells.has(key))cells.set(key,cell);});
+  psFormulaPreviewDomCells.set(tableRow,cells);
+ }
+ return cells.get(String(fieldKey||''))||null;
+}
 function cancelPendingPriceSystemFormulaPreviews(){
  psFormulaPreviewTimers.forEach(timer=>clearTimeout(timer));
  psFormulaPreviewTimers.clear();
  psFormulaPreviewSequences.forEach((seq,sku)=>psFormulaPreviewSequences.set(sku,seq+1));
 }
 function updatePriceSystemFormulaPreview(skuCode,preview){
- const row=state.rows.find(item=>item.sku_code===skuCode);
+ const row=psGetCalculationRowBySku(skuCode);
  if(!row)return;
  row.values=Object.assign({},row.values||{},preview.values||{});
  row.srp=preview.srp==null?null:Number(preview.srp);
@@ -1514,13 +1539,11 @@ function updatePriceSystemFormulaPreview(skuCode,preview){
  row.formula_exchange_rates=Object.assign({},row.formula_exchange_rates||{},preview.formula_exchange_rates||{});
  state.formulaFx=Object.assign({},state.formulaFx||{},preview.formula_fx||{});
  row.formula_errors=preview.formula_errors||{};
- const tableRow=Array.from(document.querySelectorAll('#ps-root .ps-table-wrap tbody tr[data-sku]'))
-  .find(item=>item.getAttribute('data-sku')===skuCode);
+ const tableRow=psGetFormulaPreviewDomRow(skuCode);
  if(!tableRow)return;
  state.fields.forEach(field=>{
   if(field.field_type!=='formula'||field.field_key==='srp')return;
-  const cell=Array.from(tableRow.querySelectorAll('td[data-field-key]'))
-   .find(item=>item.getAttribute('data-field-key')===field.field_key);
+  const cell=psGetFormulaPreviewDomCell(tableRow,field.field_key);
   if(!cell)return;
   const value=Object.prototype.hasOwnProperty.call(preview.values||{},field.field_key)
    ?preview.values[field.field_key]

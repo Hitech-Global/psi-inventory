@@ -19,7 +19,7 @@ test('price system sorting is client-side, stable, and can restore the original 
   assert.match(ui, /function psApplyTableSort\(table,colIndex,dir\)/);
   assert.match(ui, /tbody\.querySelectorAll\(':scope > tr'\)/);
   assert.match(ui, /row\.dataset\.psOriginalOrder==null/);
-  assert.match(ui, /if\(dir==='none'\)return Number\(a\.dataset\.psOriginalOrder\)-Number\(b\.dataset\.psOriginalOrder\)/);
+  assert.match(ui, /if\(dir==='none'\)return a\.originalOrder-b\.originalOrder/);
   assert.match(ui, /initPriceSystemTableSort\(viewNode\)/);
   const sortBody = ui.slice(ui.indexOf('function psApplyTableSort'), ui.indexOf('function initPriceSystemTableSort'));
   assert.doesNotMatch(sortBody, /\bapi\s*\(/);
@@ -43,4 +43,16 @@ test('sort indicators have accessible sort state and localized hints', () => {
   assert.match(ui, /sortHint:'点击排序：降序 \/ 升序 \/ 默认'/);
   assert.match(ui, /sortHint:'Click to sort: descending \/ ascending \/ default'/);
   assert.match(ui, /sortHint:'Klik untuk mengurutkan: menurun \/ menaik \/ default'/);
+});
+
+test('table sort reads each row sort value once and batches DOM reordering in a fragment', () => {
+  const start = ui.indexOf('function psApplyTableSort');
+  const end = ui.indexOf('function initPriceSystemTableSort', start);
+  const body = ui.slice(start, end);
+  assert.match(body, /const decorated=rows\.map\(function\(row,index\)/);
+  assert.match(body, /value:dir==='none'\?null:psSortCellValue\(row\.children\[colIndex\]\)/);
+  assert.match(body, /decorated\.sort\(function\(a,b\)/);
+  assert.doesNotMatch(body, /psSortCellValue\(a\.children|psSortCellValue\(b\.children/);
+  assert.match(body, /document\.createDocumentFragment\(\)/);
+  assert.match(body, /tbody\.appendChild\(fragment\)/);
 });

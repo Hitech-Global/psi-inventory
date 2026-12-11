@@ -426,3 +426,19 @@ test('price system marks missing WAC clearly and keeps the base WAC null', () =>
   assert.match(ui, /wacMissingStatus:'WAC missing'/);
   assert.match(ui, /wacMissingStatus:'WAC belum tersedia'/);
 });
+
+test('formula preview reuses indexed SKU rows and cached DOM row/cell references', () => {
+  const ui = fs.readFileSync(path.join(__dirname, '..', 'assets', 'price-system.js'), 'utf8');
+  assert.match(ui, /const psFormulaPreviewDomRows = new WeakMap\(\)/);
+  assert.match(ui, /const psFormulaPreviewDomCells = new WeakMap\(\)/);
+  assert.match(ui, /function psGetFormulaPreviewDomRow\(skuCode\)/);
+  assert.match(ui, /function psGetFormulaPreviewDomCell\(tableRow,fieldKey\)/);
+  const start = ui.indexOf('function updatePriceSystemFormulaPreview');
+  const end = ui.indexOf('async function runPriceSystemFormulaPreview', start);
+  const update = ui.slice(start, end);
+  assert.match(update, /psGetCalculationRowBySku\(skuCode\)/);
+  assert.match(update, /psGetFormulaPreviewDomRow\(skuCode\)/);
+  assert.match(update, /psGetFormulaPreviewDomCell\(tableRow,field\.field_key\)/);
+  assert.doesNotMatch(update, /state\.rows\.find\(/);
+  assert.doesNotMatch(update, /Array\.from\(document\.querySelectorAll\('#ps-root \\.ps-table-wrap tbody tr/);
+});
