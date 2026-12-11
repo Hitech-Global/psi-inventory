@@ -1620,8 +1620,11 @@ function registerPriceSystemRoutes(app, deps) {
     perf.inboundProjectionMs = Date.now() - perfStartedAt - perf.fieldLoadMs - perf.skuInventoryMs - perf.forecastMs - perf.salesHistoryMs;
     const salesStatsDaysRow = queryOne("SELECT value FROM system_config WHERE key = 'sales_stats_days'");
     const forecastStatsDays = Math.max(1, parseInt(salesStatsDaysRow && salesStatsDaysRow.value || '90', 10) || 90);
+    const categorySetupStartedAt = Date.now();
     const currentCategories = Array.from(new Set(primaryCategoryMapForSkus(skuRows, scheme.brand).values()));
+    perf.categorySetupMs = Date.now() - categorySetupStartedAt;
     const canViewQuotation = (req.currentUserPermissions || []).includes('*') || (req.currentUserPermissions || []).includes('quotation_view');
+    const fieldMappingStartedAt = Date.now();
     const fields = rawFields.filter(field => canViewQuotation || Number(field.sync_quotation || 0) !== 1).map(field => {
       const categorySettings = remapFieldCategorySettings(field, currentCategories);
       return Object.assign({}, field, {
@@ -1635,6 +1638,7 @@ function registerPriceSystemRoutes(app, deps) {
       fields.push(buildBuiltinSrpField(scheme));
     }
     fields.sort((a, b) => Number(a.sort_order || 0) - Number(b.sort_order || 0) || String(a.field_name || '').localeCompare(String(b.field_name || '')));
+    perf.fieldMappingMs = Date.now() - fieldMappingStartedAt;
     const categoryBySku = primaryCategoryMapForSkus(skuRows, scheme.brand);
     const detailValueFilter = detailSku ? ' AND sku_code = ?' : '';
     const detailValueParams = detailSku ? [scheme.id, detailSku] : [scheme.id];
@@ -1661,6 +1665,7 @@ function registerPriceSystemRoutes(app, deps) {
     // Resolve reference metadata once per configured field, not once per SKU.
     // Keeping these lookups outside skuRows.map avoids an N+1 query pattern
     // (getSchemeOrNull + getFormulaFieldDefinition for every referenced cell).
+    const referenceSetupStartedAt = Date.now();
     const referenceMetadataByField = new Map();
     fields.filter(field => field.field_type === 'reference').forEach(field => {
       const sourceScheme = getSchemeOrNull(field.source_scheme_id);
@@ -1690,7 +1695,10 @@ function registerPriceSystemRoutes(app, deps) {
       referenceCurrenciesByField.set(field.field_key, referenceLookup.currenciesBySku);
     });
 
+    perf.referenceSetupMs = Date.now() - referenceSetupStartedAt;
+    const formulaOptionsStartedAt = Date.now();
     const formulaOptions = formulaEvaluationOptions(fields);
+    perf.formulaOptionsMs = Date.now() - formulaOptionsStartedAt;
     const today = new Date();
     let projectedWacBuildMs = 0;
     let fieldResolutionMs = 0;
@@ -2028,12 +2036,19 @@ function registerPriceSystemRoutes(app, deps) {
       return resultRow;
     });
 
+    const formulaFxStartedAt = Date.now();
     const formulaFx = summarizeFormulaExchangeRates(fields, rows);
+    perf.formulaFxSummaryMs = Date.now() - formulaFxStartedAt;
     perf.formulaAndRowsMs = Date.now() - perfStartedAt - perf.fieldLoadMs - perf.skuInventoryMs - perf.forecastMs - perf.salesHistoryMs - perf.inboundProjectionMs;
     perf.totalMs = Date.now() - perfStartedAt;
     perf.projectedWacBuildMs = projectedWacBuildMs;
     perf.fieldResolutionMs = fieldResolutionMs;
     perf.rowAssemblyMs = rowAssemblyMs;
+    perf.categorySetupMs = perf.categorySetupMs || 0;
+    perf.fieldMappingMs = perf.fieldMappingMs || 0;
+    perf.referenceSetupMs = perf.referenceSetupMs || 0;
+    perf.formulaOptionsMs = perf.formulaOptionsMs || 0;
+    perf.formulaFxSummaryMs = perf.formulaFxSummaryMs || 0;
     console.info('[price-system-perf]', JSON.stringify({ scheme_id: scheme.id, country: scheme.country, brand: scheme.brand, sales_channel: scheme.sales_channel || scheme.platform, sku_count: skuRows.length, field_count: fields.length, detail_only: !!detailSku, ...perf }));
     const result = { scheme, fields, rows, forecast_stats_days: forecastStatsDays, formula_fx: formulaFx };
     cache.set(String(scheme.id), result);
