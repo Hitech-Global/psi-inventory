@@ -22,5 +22,6 @@ test('field editor uses the active scheme catalog without blocking on a duplicat
  const fn=source.slice(start,end);
  assert.ok(start>=0&&end>start);
  assert.ok(fn.includes('state.fields.find('));
- assert.ok(!fn.includes("api('/api/price-system/schemes/'+encodeURIComponent(schemeId)+'/fields')"));
+ assert.ok(fn.includes("api('/api/price-system/schemes/'+encodeURIComponent(schemeId)+'/fields')"));
+ assert.ok(fn.includes('const latestFields=catalog.fields'));
 });
