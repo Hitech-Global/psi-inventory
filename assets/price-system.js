@@ -931,9 +931,9 @@ function psShowCalculationPopover(cell) {
  popover.innerHTML='<div class="ps-calc-popover-scroll">'+(cachedDetail&&cachedDetail.loading?'<div class="ps-calc-loading">Loading calculation details…</div>':psCalculationPopoverHtml(detail,field,row,cell.getAttribute('data-calc-kind')) )+'</div>';
  if(!cachedDetail&&!row.calculation_details){
   const request=api('/api/price-system/schemes/'+encodeURIComponent(String(state.scheme&&state.scheme.id||''))+'/calculation-detail?sku='+encodeURIComponent(sku)+'&field='+encodeURIComponent(key))
-   .then(data=>{detailCache.set(cacheKey,{detail:data&&data.detail||null,error:data&&data.error||'',value:data&&data.value});if(psCalculationPopoverActiveCell===cell&&cell.isConnected)psShowCalculationPopover(cell);})
-   .catch(fetchError=>{detailCache.set(cacheKey,{detail:null,error:fetchError&&fetchError.message||'Unable to load calculation details'});if(psCalculationPopoverActiveCell===cell&&cell.isConnected)psShowCalculationPopover(cell);});
-  detailCache.set(cacheKey,{loading:true,promise:request});
+   .then(data=>{detailCache.set(cacheKey,{detail:data&&data.detail||null,error:data&&data.error||'',value:data&&data.value});while(detailCache.size>300)detailCache.delete(detailCache.keys().next().value);if(psCalculationPopoverActiveCell===cell&&cell.isConnected)psShowCalculationPopover(cell);})
+   .catch(fetchError=>{detailCache.set(cacheKey,{detail:null,error:fetchError&&fetchError.message||'Unable to load calculation details'});while(detailCache.size>300)detailCache.delete(detailCache.keys().next().value);if(psCalculationPopoverActiveCell===cell&&cell.isConnected)psShowCalculationPopover(cell);});
+  detailCache.set(cacheKey,{loading:true,promise:request});while(detailCache.size>300)detailCache.delete(detailCache.keys().next().value);
  }
  if(cachedDetail&&cachedDetail.error)error=cachedDetail.error;
  if(error){const node=document.createElement('div');node.className='ps-calc-error';node.textContent=error;popover.querySelector('.ps-calc-popover-scroll').appendChild(node);}
