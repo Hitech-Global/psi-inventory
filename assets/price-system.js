@@ -1665,6 +1665,7 @@ window.psSaveScheme=async function(){
 window.psOpenFieldsModal=function(){
  if(!state.scheme||!allowDiscardDirty())return;
  const hiddenFieldIds=psGetHiddenFieldIds(state.schemeId,state.fields);
+ const schemesById=new Map(state.schemes.map(item=>[String(item.id),item]));
  const systemRows=PS_SYSTEM_COLUMNS.map(column=>{
   const id=column.key,visible=!hiddenFieldIds.has(id),name=psSystemColumnLabel(column);
   const visibility='<label class="ps-field-visibility" title="'+esc(tr(visible?'hideField':'showField'))+'"><input type="checkbox" class="ps-field-visibility-input" data-field-id="'+esc(id)+'" '+(visible?'checked':'')+' '+(state.orderSaving?'disabled':'')+' onchange="psSetFieldVisibility(\''+esc(id)+'\',this.checked)" aria-label="'+esc(tr(visible?'hideField':'showField'))+'"><span class="ps-field-visibility-slider"></span></label>';
@@ -1677,7 +1678,7 @@ window.psOpenFieldsModal=function(){
   const ruleCategories=f.field_type==='formula'&&f.formula_rules?Object.keys(typeof f.formula_rules==='string'?JSON.parse(f.formula_rules||'{}'):f.formula_rules||{}):[];
   const displayCategories=ruleCategories.length?ruleCategories:cats(f);
   const categoryTags=displayCategories.length?displayCategories.map(c=>'<span class="ps-field-category">'+esc(c)+'</span>').join(''):'<span class="ps-field-category all">'+tr('allCategories')+'</span>';
-  const sourceScheme=state.schemes.find(item=>String(item.id)===String(f.source_scheme_id||''));const referenceBadge=f.field_type==='reference'?'<span class="ps-field-badge type-reference">'+tr('sourceLabel')+'：'+esc((sourceScheme?(sourceScheme.sales_channel||sourceScheme.platform):'')+'.'+(f.source_field_key||''))+'</span>':'';const badges='<span class="ps-field-badge '+typeClass+'">'+tr(typeKey)+'</span>'+referenceBadge+(Number(f.sync_wac||0)===1?'<span class="ps-field-badge is-wac">'+tr('wacSource')+'</span>':'')+(Number(f.sync_quotation||0)===1?'<span class="ps-field-badge is-quote">'+tr('quoteSource')+'</span>':'')+(f.is_builtin_srp?'<span class="ps-field-badge is-system">'+tr('systemField')+'</span>':'');
+  const sourceScheme=schemesById.get(String(f.source_scheme_id||''));const referenceBadge=f.field_type==='reference'?'<span class="ps-field-badge type-reference">'+tr('sourceLabel')+'：'+esc((sourceScheme?(sourceScheme.sales_channel||sourceScheme.platform):'')+'.'+(f.source_field_key||''))+'</span>':'';const badges='<span class="ps-field-badge '+typeClass+'">'+tr(typeKey)+'</span>'+referenceBadge+(Number(f.sync_wac||0)===1?'<span class="ps-field-badge is-wac">'+tr('wacSource')+'</span>':'')+(Number(f.sync_quotation||0)===1?'<span class="ps-field-badge is-quote">'+tr('quoteSource')+'</span>':'')+(f.is_builtin_srp?'<span class="ps-field-badge is-system">'+tr('systemField')+'</span>':'');
   const remove=f.is_builtin_srp?'':'<button type="button" class="ps-field-action danger" onclick="psDeleteField(\''+esc(f.id)+'\')">'+tr('delete')+'</button>';
   const visible=!hiddenFieldIds.has(String(f.id));
   const hiddenClass=visible?'':' is-hidden';
@@ -1735,6 +1736,7 @@ function psFieldCopySourceSchemes(){
   });
 }
 function psRenderFieldCopyModal(){
+  const schemesById=new Map(state.schemes.map(item=>[String(item.id),item]));
   const sources=psFieldCopySourceSchemes();
   const sourceOptions=sources.map(item=>'<option value="'+esc(item.id)+'" '+(String(item.id)===String(state.fieldCopySourceId)?'selected':'')+'>'+esc(schemeLabel(item))+'</option>').join('');
   const sourceControl=sources.length
@@ -1751,7 +1753,7 @@ function psRenderFieldCopyModal(){
       +(Number(field.sync_wac||0)===1?'<span class="ps-field-copy-badge is-wac">'+tr('wacSource')+'</span>':'')
       +(Number(field.sync_quotation||0)===1?'<span class="ps-field-copy-badge is-quote">'+tr('quoteSource')+'</span>':'')
       +(exists?'<span class="ps-field-copy-badge is-existing">'+tr('copyFieldsAlreadyExists')+'</span>':'');
-    const sourceScheme=state.schemes.find(item=>String(item.id)===String(field.source_scheme_id||''));
+    const sourceScheme=schemesById.get(String(field.source_scheme_id||''));
     const referenceMeta=field.field_type==='reference'?' · '+tr('referenceSourceScheme')+': '+(sourceScheme?schemeLabel(sourceScheme):String(field.source_scheme_id||''))+' / '+String(field.source_field_key||''):'';
     return '<label class="ps-field-copy-row'+(exists?' is-existing':'')+'"><input type="checkbox" value="'+esc(key)+'" '+(checked?'checked':'')+' '+((state.fieldCopyBusy||exists)?'disabled':'')+' onchange="psToggleFieldCopySelection(this.value,this.checked)"><span class="ps-field-copy-main"><span class="ps-field-copy-top"><span class="ps-field-copy-name">'+esc(priceFieldDisplayName(field))+'</span><span class="ps-field-copy-badges">'+badges+'</span></span><code class="ps-field-copy-key">'+esc(key)+'</code><span class="ps-field-copy-meta">'+esc(psFieldCopyCategoryText(field)+referenceMeta)+'</span></span></label>';
   }).join('');
