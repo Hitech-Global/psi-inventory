@@ -116,11 +116,30 @@ if (-not $restarted -and $proc) {
         $cmd = $p.CommandLine
         $exe = $p.ExecutablePath
         if (-not $exe) { $exe = 'cloudflared.exe' }
+
+        # 去掉可执行文件本身，只留参数
+        $args = ($cmd -replace '^\s*"[^"]*cloudflared(\.exe)?"\s*', '').Trim()
+
+        # ★ 协议降级：QUIC → HTTP/2
+        #   实测这台机隧道抖动时，两个域名是**各自独立**地失败
+        #   （analytics 失败 7/20、auth 失败 2/20，且大多不同时失败），
+        #   特征是 cloudflared↔Cloudflare 边缘的单条连接不稳定，
+        #   而不是源站整体挂掉。
+        #   QUIC 在部分国内网络上更容易抖动，HTTP/2 (TCP) 通常更稳。
+        #   只在命令行里显式写了 --protocol quic 时才替换 —— 没写就用它自己的默认。
+        $usedHttp2 = $false
+        if ($args -match '(?i)(--protocol[= ]+|--protocol=)quic') {
+            $args = $args -replace '(?i)(--protocol[= ]+)quic', '${1}http2'
+            $usedHttp2 = $true
+            Write-Host '     检测到 --protocol quic，降级为 http2（TCP 在此网络环境更稳）' -ForegroundColor Yellow
+        }
+
         try {
             Stop-Process -Id $p.ProcessId -Force -ErrorAction Stop
             Start-Sleep -Seconds 2
-            Start-Process -FilePath $exe -ArgumentList ($cmd -replace '^\s*"[^"]*cloudflared\.exe"\s*', '') -WindowStyle Hidden
-            Ok ("已按原命令行重启 cloudflared (PID {0})" -f $p.ProcessId)
+            Start-Process -FilePath $exe -ArgumentList $args -WindowStyle Hidden
+            Ok ("已按原命令行重启 cloudflared (PID {0}){1}" -f $p.ProcessId, $(if ($usedHttp2) { ' [protocol=http2]' } else { '' }))
+            Write-Host ("     新参数: {0}" -f $args) -ForegroundColor Cyan
             $restarted = $true
         } catch {
             Bad ("按原命令行重启失败: {1}" -f $_.Exception.Message)
