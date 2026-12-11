@@ -1523,6 +1523,8 @@ function registerPriceSystemRoutes(app, deps) {
   }
 
   function buildSchemeData(req, res, scheme, referenceStack, cache, fxRates, detailSku) {
+    const perfStartedAt = Date.now();
+    const perf = {};
     if (!scheme) throw new Error('引用的来源价格方案不存在');
     if (referenceStack.includes(String(scheme.id))) throw new Error('价格方案之间存在循环引用，请检查引用关系');
     if (cache.has(String(scheme.id))) return cache.get(String(scheme.id));
@@ -1530,6 +1532,7 @@ function registerPriceSystemRoutes(app, deps) {
       'SELECT * FROM price_system_fields WHERE scheme_id = ? AND is_active = 1 ORDER BY sort_order, field_name',
       [scheme.id]
     ).rows;
+    perf.fieldLoadMs = Date.now() - perfStartedAt;
     const params = [scheme.country];
     let warehouseFilter = '';
     let scopeWarehouseNames = null;
@@ -1562,6 +1565,7 @@ function registerPriceSystemRoutes(app, deps) {
       'ORDER BY CASE WHEN COALESCE(s.category, \'\') = \'\' THEN 1 ELSE 0 END, s.category, s.sku_code',
       params.concat([scheme.brand, scheme.brand], detailSku ? [detailSku] : [])
     ).rows;
+    perf.skuInventoryMs = Date.now() - perfStartedAt - perf.fieldLoadMs;
     const forecastMetricRows = [];
     const skuCodes = skuRows.map(row => String(row.sku_code || '').trim()).filter(Boolean);
     for (let offset = 0; offset < skuCodes.length; offset += 400) {
@@ -1587,6 +1591,7 @@ function registerPriceSystemRoutes(app, deps) {
       forecastMetricRows.push(...forecastRows);
     }
     const forecastMetricBySku = buildForecastMetricMap(forecastMetricRows);
+    perf.forecastMs = Date.now() - perfStartedAt - perf.fieldLoadMs - perf.skuInventoryMs;
     const projectionToday = formatLocalYmd(new Date());
     const projectionHistoryEnd = shiftYmd(projectionToday, -1);
     const projectionHistoryStart = shiftYmd(projectionHistoryEnd, -89);
@@ -1610,7 +1615,9 @@ function registerPriceSystemRoutes(app, deps) {
       }
     }
     const weekdaySalesWeightsBySku = buildWeekdaySalesWeights(weekdaySalesRows, projectionHistoryStart, projectionHistoryEnd);
+    perf.salesHistoryMs = Date.now() - perfStartedAt - perf.fieldLoadMs - perf.skuInventoryMs - perf.forecastMs;
     const inboundBatchesBySku = projectedInboundBatchesBySku(scheme, skuCodes, scopeWarehouseNames);
+    perf.inboundProjectionMs = Date.now() - perfStartedAt - perf.fieldLoadMs - perf.skuInventoryMs - perf.forecastMs - perf.salesHistoryMs;
     const salesStatsDaysRow = queryOne("SELECT value FROM system_config WHERE key = 'sales_stats_days'");
     const forecastStatsDays = Math.max(1, parseInt(salesStatsDaysRow && salesStatsDaysRow.value || '90', 10) || 90);
     const currentCategories = Array.from(new Set(primaryCategoryMapForSkus(skuRows, scheme.brand).values()));
@@ -2012,6 +2019,9 @@ function registerPriceSystemRoutes(app, deps) {
     });
 
     const formulaFx = summarizeFormulaExchangeRates(fields, rows);
+    perf.formulaAndRowsMs = Date.now() - perfStartedAt - perf.fieldLoadMs - perf.skuInventoryMs - perf.forecastMs - perf.salesHistoryMs - perf.inboundProjectionMs;
+    perf.totalMs = Date.now() - perfStartedAt;
+    console.info('[price-system-perf]', JSON.stringify({ scheme_id: scheme.id, country: scheme.country, brand: scheme.brand, sales_channel: scheme.sales_channel || scheme.platform, sku_count: skuRows.length, field_count: fields.length, detail_only: !!detailSku, ...perf }));
     const result = { scheme, fields, rows, forecast_stats_days: forecastStatsDays, formula_fx: formulaFx };
     cache.set(String(scheme.id), result);
     return result;
