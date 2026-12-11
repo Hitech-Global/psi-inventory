@@ -1518,7 +1518,8 @@ function registerPriceSystemRoutes(app, deps) {
       : null;
     const cache = new Map();
     const data = buildSchemeData(req, res, scheme, [], cache, fxRates, detailSku);
-    if (data) res.json(data);
+    if (data && res && typeof res.json === 'function') res.json(data);
+    return data;
   }
 
   function buildSchemeData(req, res, scheme, referenceStack, cache, fxRates, detailSku) {
