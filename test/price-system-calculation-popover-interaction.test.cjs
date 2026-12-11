@@ -1,0 +1,28 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const ui=fs.readFileSync(path.join(__dirname,'..','assets','price-system.js'),'utf8');
+test('calculation popover can receive pointer input and scroll long formula details',()=>{
+ assert.match(ui,/#ps-calculation-popover\.visible\{[^}]*pointer-events:auto/);
+ assert.match(ui,/#ps-calculation-popover\{[^}]*overscroll-behavior:contain/);
+ assert.ok(ui.includes('#ps-calculation-popover .ps-calc-popover-scroll{max-height:calc(100vh - 54px);overflow:auto;'));
+});
+test('moving from a calculation cell into its popover does not schedule dismissal',()=>{
+ assert.ok(ui.includes("next.closest('#ps-calculation-popover')"));
+ assert.ok(ui.includes("event.target.closest?event.target.closest('#ps-calculation-popover'):null"));
+ assert.ok(ui.includes("if(popover){if(psCalculationPopoverHideTimer)clearTimeout(psCalculationPopoverHideTimer);psCalculationPopoverHideTimer=null;return;}"));
+});
+test('returning to the active calculation cell cancels a pending hide timer',()=>{
+ const start=ui.indexOf('function psScheduleCalculationPopoverShow(cell) {');
+ const end=ui.indexOf('function psScheduleCalculationPopoverHide()',start);
+ assert.ok(start>=0&&end>start);
+ const fn=ui.slice(start,end);
+ assert.ok(fn.indexOf('clearTimeout(psCalculationPopoverHideTimer)')<fn.indexOf('if(psCalculationPopoverActiveCell===cell)return;'));
+});
+test('calculation popover loading and fallback errors are localized in all supported languages',()=>{
+ for(const word of ['loading:','loadError:'])assert.ok((ui.match(new RegExp(word,'g'))||[]).length>=4);
+ assert.ok(ui.includes("psCalcText('loading')"));
+ assert.ok(ui.includes("psCalcText('loadError')"));
+});
