@@ -36,6 +36,6 @@ assert.match(ui,/apiCall\('\/api\/po-plans\/price-preview','POST'/,'Price previe
 assert.match(ui,/apiCall\('\/api\/po-plans','POST',body\)/,'PO creation API flow must remain available');
 assert.match(ui,/apiCall\('\/api\/po-plans\/'\+p\.id,'PUT'/,'PO edit API flow must remain available');
 assert.match(ui,/apiCall\('\/api\/po-plans\/'\+id,'DELETE'/,'PO deletion API flow must remain available');
-assert.match(boot,/ASSET_VERSION='20261203a'/,'PO UI asset cache version must be bumped');
-assert.match(pricingTest,/ASSET_VERSION='20261203a'/,'Existing PO bootstrap test must assert the new asset version');
+assert.match(boot,/ASSET_VERSION='20261211-po-export-layout-1'/,'PO UI asset cache version must be bumped');
+assert.match(pricingTest,/ASSET_VERSION='20261211-po-export-layout-1'/,'Existing PO bootstrap test must assert the new asset version');
 console.log('po-plan-i18n: PASS ('+literalKeys.length+' literal translation keys)');
