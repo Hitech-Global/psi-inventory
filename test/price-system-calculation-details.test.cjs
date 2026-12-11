@@ -20,6 +20,18 @@ test('price system API exposes actual formula, input values and substituted expr
   assert.ok(api.includes("dependencyField.display_format === 'percent'"));
 });
 
+test('calculation details are generated only for the requested SKU and returned by a dedicated endpoint', () => {
+  assert.ok(api.includes("app.get('/api/price-system/schemes/:id/calculation-detail'"));
+  assert.ok(api.includes('const detailSku = undefined') === false);
+  assert.ok(api.includes('buildSchemeData(req, res, scheme, [], cache, fxRates, detailSku)'));
+  assert.ok(api.includes("String(sku.sku_code || '').trim() === String(detailSku || '').trim()"));
+  assert.ok(api.includes('calculation_details: detailSku && String(sku.sku_code ||').
+    , 'normal scheme payload omits per-cell calculation detail');
+  assert.ok(ui.includes('window._psCalculationDetailCache'));
+  assert.ok(ui.includes('/calculation-detail?sku='));
+  assert.ok(ui.includes('Loading calculation details'));
+});
+
 test('price system calculation popover supports formula, reference, synced and manual fields', () => {
   assert.ok(ui.includes('function psCalculationPopoverHtml'));
   assert.ok(ui.includes("actualKind === 'formula'"));
