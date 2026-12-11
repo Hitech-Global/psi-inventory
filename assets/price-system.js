@@ -975,7 +975,18 @@ function psBindCalculationPopover() {
 }
 function currencySymbol(code){const raw=String(code||'').trim().toUpperCase();if(!raw)return '';const dollar=String.fromCharCode(36),overrides={RMB:'¥',SGD:'S'+dollar,AUD:'A'+dollar,HKD:'HK'+dollar,CAD:'CA'+dollar,NZD:'NZ'+dollar,TWD:'NT'+dollar};if(overrides[raw])return overrides[raw];const normalized=raw==='RMB'?'CNY':raw;try{const part=new Intl.NumberFormat('en-US',{style:'currency',currency:normalized,currencyDisplay:'narrowSymbol',minimumFractionDigits:0,maximumFractionDigits:0}).formatToParts(0).find(x=>x.type==='currency');return part&&part.value||raw;}catch(_e){return raw;}}
 function formatAmountInput(value,decimalPlaces){const n=Number(value);if(value==null||value===''||!Number.isFinite(n))return '';const p=Number.isFinite(Number(decimalPlaces))?Math.max(0,Math.min(6,Number(decimalPlaces))):2;return n.toLocaleString('en-US',{maximumFractionDigits:p});}
-function cats(f){if(Array.isArray(f.applicable_categories))return f.applicable_categories;try{const x=JSON.parse(f.applicable_categories||'[]');return Array.isArray(x)?x:[];}catch(e){return [];}}
+const _psFieldCategoriesCache=new WeakMap();
+function cats(f){
+ if(!f||typeof f!=='object')return [];
+ const raw=f.applicable_categories;
+ if(Array.isArray(raw))return raw;
+ const cached=_psFieldCategoriesCache.get(f);
+ if(cached&&cached.raw===raw)return cached.value;
+ let parsed=[];
+ try{const value=JSON.parse(raw||'[]');parsed=Array.isArray(value)?value:[];}catch(e){parsed=[];}
+ _psFieldCategoriesCache.set(f,{raw,value:parsed});
+ return parsed;
+}
 function applies(f,r){const a=cats(f);return !a.length||a.includes(String(r.category||'').trim());}
 function currency(){return esc(state.scheme&&state.scheme.currency||'');}
 function err(e){if(typeof showToast==='function')showToast(e&&e.message||String(e),'danger');else if(typeof showFlash==='function')showFlash(e&&e.message||String(e),'danger');}
