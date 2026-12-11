@@ -30,5 +30,3 @@ test('all dirty-state resets and restored snapshots recalculate the cached count
   assert.match(ui, /window\.psSaveChanges=async function\(\)[\s\S]*psSetDirtyState\(\{\}\)/);
   assert.doesNotMatch(ui, /state\.dirty\s*=\s*\{\}/);
 });
-
-[executed on device: 192.168.1.44 (f352262c-52f5-430e-ad4c-451d6bb5fe3a)]

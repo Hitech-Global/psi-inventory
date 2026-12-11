@@ -33,5 +33,3 @@ test('saved cells are patched in place and only the saved cells lose dirty styli
   assert.match(body, /row\.values=Object\.assign\(\{\},row\.values\|\|\{\}\)/);
   assert.match(body, /row\.srp_source=saved\[key\]==null\?'formula':'manual'/);
 });
-
-[executed on device: 192.168.1.44 (f352262c-52f5-430e-ad4c-451d6bb5fe3a)]
