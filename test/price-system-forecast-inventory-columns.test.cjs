@@ -56,7 +56,7 @@ test('price system places forecast average before stock and available turnover a
   assert.match(ui, /__projected_wac/);
   assert.match(ui, /function projectedWacPopoverHtml/);
   assert.match(ui, /function psBindProjectedWacPopover/);
-  assert.match(ui, /el\.innerHTML=html;psBindProjectedWacPopover\(\);const viewNode=/);
+  assert.match(ui, /el\.innerHTML=html;psBindProjectedWacPopover\(\);psBindCalculationPopover\(\);const viewNode=/);
   assert.match(ui, /data-ps-projected-wac="1"/);
   assert.match(ui, /ps-wac-result-highlight/);
   assert.doesNotMatch(ui, /projectedWacTitle/);
