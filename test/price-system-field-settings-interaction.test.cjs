@@ -29,3 +29,20 @@ test('field visibility changes update the manager immediately and defer the tabl
   assert.ok(handlers.includes('window.__psFieldVisibilityNeedsTableRefresh=true'));
   assert.ok(source.includes('window.psCloseFieldsModal=function()'));
 });
+
+test('field manager and field-copy modal index schemes once instead of searching for each reference field',()=>{
+  const managerStart=source.indexOf('window.psOpenFieldsModal=function(){');
+  const managerEnd=source.indexOf('function psFieldCopyParseRules',managerStart);
+  assert.ok(managerStart>=0&&managerEnd>managerStart);
+  const manager=source.slice(managerStart,managerEnd);
+  assert.ok(manager.includes('const schemesById=new Map(state.schemes.map(item=>[String(item.id),item]))'));
+  assert.ok(manager.includes('schemesById.get(String(f.source_scheme_id||\'\'))'));
+  assert.ok(!manager.includes('state.schemes.find(item=>String(item.id)===String(f.source_scheme_id||\'\'))'));
+  const copyStart=source.indexOf('function psRenderFieldCopyModal(){');
+  const copyEnd=source.indexOf('window.psOpenFieldCopyModal=',copyStart);
+  assert.ok(copyStart>=0&&copyEnd>copyStart);
+  const copy=source.slice(copyStart,copyEnd);
+  assert.ok(copy.includes('const schemesById=new Map(state.schemes.map(item=>[String(item.id),item]))'));
+  assert.ok(copy.includes('schemesById.get(String(field.source_scheme_id||\'\'))'));
+  assert.ok(!copy.includes('state.schemes.find(item=>String(item.id)===String(field.source_scheme_id||\'\'))'));
+});
