@@ -2522,9 +2522,10 @@ window.psApplyPercentToSkus=async function(id){
 };
 function psFieldFormulaReferencesKey(expression,key){
  const source=String(expression||'');
- if(!source||!key)return false;
- const escaped=String(key).replace(/[.*+?^${}()|[\]\\]/g,'\\window.psDeleteField=async function(id){const f=state.fields.find(x=>x.id===id);if(!f||!confirm(tr('delete')+'：'+f.field_name+'？'))return;try{await api('/api/price-system/schemes/'+encodeURIComponent(state.schemeId)+'/fields/'+encodeURIComponent(id),'DELETE');await loadData(state.schemeId);window.psOpenFieldsModal();}catch(e){err(e);}};');
- return new RegExp('(^|[^A-Za-z0-9_])'+escaped+'([^A-Za-z0-9_]|$)','i').test(source);
+ const target=String(key||'').trim().toLowerCase();
+ if(!source||!target)return false;
+ const tokens=source.match(/[A-Za-z_][A-Za-z0-9_]*/g)||[];
+ return tokens.some(token=>token.toLowerCase()===target);
 }
 function psFieldDependents(field){
  const key=String(field&&field.field_key||'').trim();
