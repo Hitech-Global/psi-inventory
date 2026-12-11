@@ -40,8 +40,8 @@ if (-not $envPath) {
   # 兜底：在 D:\ShopeeCode 下找
   foreach ($root in @('D:\ShopeeCode', 'C:\ShopeeCode')) {
     if (-not (Test-Path -LiteralPath $root)) { continue }
-    $hit = Get-ChildItem -LiteralPath $root -Recurse -Filter '.env' -ErrorAction SilentlyContinue |
-           Where-Object { $_.FullName -match 'shopee-analytics.*deploy.*desktop.*runtime' } |
+    $hit = Get-ChildItem -LiteralPath $root -Recurse -File -Force -ErrorAction SilentlyContinue |
+           Where-Object { $_.Name -eq '.env' -and $_.FullName -match 'shopee-analytics.*deploy.*desktop.*runtime' } |
            Select-Object -First 1
     if ($hit) { $envPath = $hit.FullName; break }
   }
@@ -49,9 +49,18 @@ if (-not $envPath) {
 if (-not $envPath) { throw "找不到 runtime\.env。请在 shopee-analytics\deploy\desktop 目录下执行本脚本。" }
 Write-Host "runtime\.env: $envPath"
 
-$desktop = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $envPath))
+# ★ docker 目录 = runtime 的上一级（desktop）。
+#   $envPath = <...>/desktop/runtime/.env → 去掉 runtime 再去掉文件名 = <...>/desktop
+#   ★ 原来多剥了一层，落到 deploy/；fallback 又落到 runtime/ —— 两个都不对，
+#     会让 docker compose 在错误目录执行。端到端测试抓到的。
+$desktop = Split-Path -Parent (Split-Path -Parent $envPath)
 if (-not (Test-Path -LiteralPath (Join-Path $desktop 'docker-compose.yml'))) {
-  $desktop = Split-Path -Parent $envPath
+  # 再兜一层：从 runtime 往上找带 docker-compose.yml 的目录
+  $probe = Split-Path -Parent $envPath
+  for ($up = 0; $up -lt 4 -and $probe; $up++) {
+    if (Test-Path -LiteralPath (Join-Path $probe 'docker-compose.yml')) { $desktop = $probe; break }
+    $probe = Split-Path -Parent $probe
+  }
 }
 
 # ---- 2. 备份 ---------------------------------------------------------------
