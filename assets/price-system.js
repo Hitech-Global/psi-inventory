@@ -2417,12 +2417,29 @@ window.psOpenFieldEditor=async function(id,percentDefault){
   :'<option value="amount" '+(type==='amount'?'selected':'')+'>'+tr('amount')+'</option><option value="percent" '+(type==='percent'?'selected':'')+'>'+tr('percent')+'</option><option value="number" '+(type==='number'?'selected':'')+'>'+tr('number')+'</option><option value="formula" '+(type==='formula'?'selected':'')+'>'+tr('calc')+'</option><option value="reference" '+(type==='reference'?'selected':'')+'>'+tr('reference')+'</option>';
  const quoteSection='<section class="ps-editor-section" id="ps-field-quotation-wrap" style="'+(type==='amount'&&!isSrp?'':'display:none')+'"><div class="ps-editor-switch-line"><div class="ps-editor-switch-copy"><strong>'+tr('syncQuotationField')+'</strong><p>'+tr('syncQuotationFieldHelp')+'</p></div><input type="checkbox" class="ps-wac-switch" id="ps-field-sync-quotation" onchange="psToggleQuotationField()" '+(isQuote?'checked':'')+'></div></section>';
  const body='<div class="ps-field-editor"><div class="ps-editor-intro">'+tr('fieldEditorHint')+'</div><section class="ps-editor-section"><div class="ps-editor-section-title">'+tr('basicInfo')+'</div><div class="ps-editor-grid"><div class="ps-editor-control"><label>'+tr('fieldName')+'</label><input id="ps-field-name" value="'+esc(f?f.field_name:'')+'" '+(isSrp?'disabled':'')+'></div><div class="ps-editor-control"><label>'+tr('fieldKey')+'</label><input id="ps-field-key" value="'+esc(f?f.field_key:('fee_'+Date.now().toString(36)))+'" '+(f?'disabled':'')+'><span class="ps-editor-help">'+tr('fieldKeyHint')+'</span></div><div class="ps-editor-control"><label>'+tr('fieldType')+'</label><select id="ps-field-type" onchange="psToggleFormula()" '+(isWac||isQuote?'disabled':'')+'>'+fieldTypeOptions+'</select></div><div class="ps-editor-control"><label>'+tr('unit')+'</label><input id="ps-field-unit" '+(isQuote?'disabled':'')+' value="'+esc(f?f.unit:'')+'" placeholder="'+esc(type==='percent'?'%':(state.scheme.currency||''))+'"></div><div class="ps-editor-control"><label>'+tr('displayFormat')+'</label><select id="ps-field-display-format"><option value="auto" '+((!f||!f.display_format||f.display_format==='auto')?'selected':'')+'>'+tr('formatAuto')+'</option><option value="amount" '+(f&&f.display_format==='amount'?'selected':'')+'>'+tr('formatAmount')+'</option><option value="number" '+(f&&f.display_format==='number'?'selected':'')+'>'+tr('formatNumber')+'</option><option value="percent" '+(f&&f.display_format==='percent'?'selected':'')+'>'+tr('formatPercent')+'</option></select></div><div class="ps-editor-control"><label>'+tr('decimalPlaces')+'</label><input id="ps-field-decimal-places" type="number" min="0" max="6" step="1" value="'+esc(f&&f.decimal_places!=null?f.decimal_places:2)+'"></div></div></section>'+categoryScopeSection+referenceSection+'<section class="ps-editor-section" id="ps-field-wac-wrap" style="'+(type==='amount'&&!isSrp?'':'display:none')+'"><div class="ps-editor-switch-line"><div class="ps-editor-switch-copy"><strong>'+tr('syncWacField')+'</strong><p>'+tr('syncWacFieldHelp')+'</p></div><input type="checkbox" class="ps-wac-switch" id="ps-field-sync-wac" onchange="psToggleWacField()" '+(isWac?'checked':'')+'></div></section>'+quoteSection+percentSection+formulaSection+'</div>';
- const footer='<button type="button" class="ps-field-modal-btn" onclick="psOpenFieldsModal()">'+tr('cancel')+'</button><button type="button" class="ps-field-modal-btn primary" onclick="psSaveField(\''+(f?esc(f.id):'')+'\')">'+tr('confirm')+'</button>';
+ const footer='<button type="button" class="ps-field-modal-btn" onclick="psCancelFieldEditor()">'+tr('cancel')+'</button><button type="button" class="ps-field-modal-btn primary" onclick="psSaveField(\''+(f?esc(f.id):'')+'\')">'+tr('confirm')+'</button>';
  state.modalLanguageRenderer=function(){window.psOpenFieldEditor(f?f.id:null,percentDefault);};
  openModal(f?tr('edit')+' · '+esc(f.field_name):tr('add')+' '+tr('fields'),body,footer,'modal-lg');
  const modal=document.getElementById('modal-content');if(modal)modal.classList.add('modal-price-field-editor');
+ window.__psFieldEditorDirty=false;psBindFieldEditorDirtyTracking();
  window.psRenderFormulaRules();window.psFormulaInputChanged();if(type==='reference')window.psReferenceSourceChanged(true);
 };
+window.__psFieldEditorDirty=false;
+window.psCancelFieldEditor=function(){
+ if(window.__psFieldEditorDirty&&!confirm(tr('discardChanges')))return;
+ window.__psFieldEditorDirty=false;
+ window.psOpenFieldsModal();
+};
+function psBindFieldEditorDirtyTracking(){
+ const modal=document.getElementById('modal-content');
+ if(!modal)return;
+ const markDirty=event=>{
+  if(!event.target||!event.target.matches('input,select,textarea'))return;
+  window.__psFieldEditorDirty=true;
+ };
+ modal.addEventListener('input',markDirty);
+ modal.addEventListener('change',markDirty);
+}
 window.psUpdateCategorySelectAll=function(){
  const checks=Array.from(document.querySelectorAll('.ps-cat-check'));const checked=checks.filter(x=>x.checked).length;const button=document.getElementById('ps-select-all-categories');
  const all=checks.length>0&&checked===checks.length;
@@ -2507,6 +2524,7 @@ window.psSaveField=async function(id){
   const data=collectFieldEditorValues();
   if(id==='builtin-srp')await api('/api/price-system/schemes/'+encodeURIComponent(schemeId)+'/formula','PUT',data.field_type==='reference'?{field_type:'reference',source_scheme_id:data.source_scheme_id,source_field_key:data.source_field_key}:{field_type:'formula',srp_formula:data.formula,srp_formula_rules:data.formula_rules});
   else await api('/api/price-system/schemes/'+encodeURIComponent(schemeId)+'/fields','POST',Object.assign({id:id||undefined},data));
+  window.__psFieldEditorDirty=false;
   await loadData(schemeId);window.psOpenFieldsModal();if(typeof showToast==='function')showToast(tr('fieldSaved'),'success');
  }catch(e){err(e);}
  finally{
