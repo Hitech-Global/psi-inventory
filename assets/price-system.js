@@ -2520,7 +2520,52 @@ window.psApplyPercentToSkus=async function(id){
   err(e);
  }
 };
-window.psDeleteField=async function(id){const f=state.fields.find(x=>x.id===id);if(!f||!confirm(tr('delete')+'：'+f.field_name+'？'))return;try{await api('/api/price-system/schemes/'+encodeURIComponent(state.schemeId)+'/fields/'+encodeURIComponent(id),'DELETE');await loadData(state.schemeId);window.psOpenFieldsModal();}catch(e){err(e);}};
+function psFieldFormulaReferencesKey(expression,key){
+ const source=String(expression||'');
+ const target=String(key||'').trim().toLowerCase();
+ if(!source||!target)return false;
+ const tokens=source.match(/[A-Za-z_][A-Za-z0-9_]*/g)||[];
+ return tokens.some(token=>token.toLowerCase()===target);
+}
+function psFieldDependents(field){
+ const key=String(field&&field.field_key||'').trim();
+ if(!key)return [];
+ const dependents=[];
+ (state.fields||[]).forEach(candidate=>{
+  if(String(candidate.id)===String(field.id))return;
+  const rules=psFieldCopyParseRules(candidate.formula_rules);
+  const expressions=[candidate.formula,...Object.values(rules)];
+  if(expressions.some(expression=>psFieldFormulaReferencesKey(expression,key))){
+   dependents.push(priceFieldDisplayName(candidate)||candidate.field_key);
+  }
+ });
+ const scheme=state.scheme||{};
+ const schemeRules=psFieldCopyParseRules(scheme.srp_formula_rules);
+ if(psFieldFormulaReferencesKey(scheme.srp_formula,key)||Object.values(schemeRules).some(expression=>psFieldFormulaReferencesKey(expression,key))){
+  dependents.push('SRP');
+ }
+ return Array.from(new Set(dependents));
+}
+window.__psFieldDeleteInFlight=false;
+window.psDeleteField=async function(id){
+ const field=(state.fields||[]).find(item=>String(item.id)===String(id));
+ const schemeId=String(state.schemeId||'');
+ if(!field||!schemeId||window.__psFieldDeleteInFlight)return;
+ const dependents=psFieldDependents(field);
+ if(dependents.length){
+  const names=dependents.slice(0,8).join('、')+(dependents.length>8?' 等 '+dependents.length+' 个字段':'');
+  err(new Error(tr('fieldDeleteHasDependencies')+'：'+names));
+  return;
+ }
+ if(!confirm(tr('delete')+'：'+field.field_name+'？'))return;
+ window.__psFieldDeleteInFlight=true;
+ try{
+  await api('/api/price-system/schemes/'+encodeURIComponent(schemeId)+'/fields/'+encodeURIComponent(id),'DELETE');
+  await loadData(schemeId);window.psOpenFieldsModal();
+  if(typeof showToast==='function')showToast(tr('fieldDeleted'),'success');
+ }catch(error){err(error);}
+ finally{window.__psFieldDeleteInFlight=false;}
+};
 window.psOpenVersionsModal=async function(){
  if(!state.scheme||!allowDiscardDirty())return;
  try{
