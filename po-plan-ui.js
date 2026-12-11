@@ -94,32 +94,26 @@ async function fetchPOPlan(key,background){
 }
 async function exportPOPlan(id,button){
   if(!global.hasPermission||(!global.hasPermission('po_export')&&!global.hasPermission('po_create'))){global.showToast(L('toast.no_export_permission','没有导出权限'),'danger');return;}
-  const XLSX=global.XLSX;
-  if(!XLSX||!XLSX.utils){global.showToast(L('toast.excel_not_loaded','Excel导出组件尚未加载，请刷新页面后重试'),'danger');return;}
+  const XLSX=global.XLSX;if(!XLSX||!XLSX.utils){global.showToast(L('toast.excel_not_loaded','Excel导出组件尚未加载，请刷新页面后重试'),'danger');return;}
   if(button){button.disabled=true;button.title=L('export.loading_title','导出中…');button.textContent='⏳';}
   try{
-    const po=await apiCall('/api/po-plans/'+encodeURIComponent(id));
-    if(!po||!po.id)throw new Error(L('toast.po_data_missing','没有获取到这张PO的完整资料'));
+    const po=await apiCall('/api/po-plans/'+encodeURIComponent(id));if(!po||!po.id)throw new Error(L('toast.po_data_missing','没有获取到这张PO的完整资料'));
     const items=Array.isArray(po.items)?po.items:[],totalQty=items.reduce((sum,item)=>sum+(Number(item.po_qty)||0),0);
-    const infoRows=[
-      {[L('export.field.po_no','PO编号')]:po.po_no||''},
-      {[L('export.field.po_date','PO日期')]:po.po_date||''},
-      {[L('export.field.supplier','供应商')]:po.supplier_name||''},
-      {[L('export.field.brand','品牌')]:po.brand||''},
-      {[L('export.field.country','国家')]:displayCountry(po.country)||''},
-      {[L('export.field.warehouse','仓库')]:displayWarehouse(po.target_warehouse)||''},
-      {[L('export.field.currency','币种')]:po.currency||''}
-    ];
-    const quantityLabel=L('export.field.quantity','数量');
-    const detailRows=items.map(item=>({SKU:item.sku_code||'',[quantityLabel]:Number(item.po_qty)||0}));
-    detailRows.push({SKU:L('export.field.sku_count_total','合计 SKU 数量'),[quantityLabel]:items.length});
-    detailRows.push({SKU:L('export.field.purchase_qty_total','合计采购数量'),[quantityLabel]:totalQty});
+    const fieldLabel=typeof global.t==='function'?global.t('export.ci.field','字段'):'字段',valueLabel=typeof global.t==='function'?global.t('export.ci.value','内容'):'内容';
+    const infoRows=[[fieldLabel,valueLabel],[L('export.field.po_no','PO编号'),po.po_no||''],[L('export.field.po_date','PO日期'),po.po_date||''],
+      [L('export.field.supplier','供应商'),po.supplier_name||''],[L('export.field.brand','品牌'),po.brand||''],
+      [L('export.field.country','国家'),displayCountry(po.country)||''],[L('export.field.warehouse','仓库'),displayWarehouse(po.target_warehouse)||''],
+      [L('export.field.currency','币种'),po.currency||'']];
+    const quantityLabel=L('export.field.quantity','数量'),detailRows=[['SKU',quantityLabel]];
+    items.forEach(item=>detailRows.push([item.sku_code||'',Number(item.po_qty)||0]));
+    detailRows.push([L('export.field.sku_count_total','合计 SKU 数量'),items.length],[L('export.field.purchase_qty_total','合计采购数量'),totalQty]);
+    const autoFitSheet=rows=>{const ws=XLSX.utils.aoa_to_sheet(rows),count=Math.max(0,...rows.map(row=>row.length));
+      ws['!cols']=Array.from({length:count},(_,col)=>{let width=10;rows.forEach(row=>{const value=row[col]==null?'':String(row[col]);let displayWidth=0;for(const ch of value){displayWidth+=/[\\u1100-\\u115F\\u2E80-\\uA4CF\\uAC00-\\uD7A3\\uF900-\\uFAFF\\uFE10-\\uFE6F\\uFF00-\\uFF60\\uFFE0-\\uFFE6]/u.test(ch)?2:1;}width=Math.max(width,displayWidth+3);});return {wch:Math.min(60,width)};});return ws;};
     const wb=XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(infoRows),L('export.sheet.info','PO信息'));
-    XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(detailRows),L('export.sheet.items','SKU明细'));
-    XLSX.writeFile(wb,'PO_'+po.po_no+'.xlsx');
-    global.showToast(L('toast.export_success','{poNo} 导出成功',{poNo:po.po_no||'PO'}),'success');
-  }catch(error){global.showToast(error&&error.message?error.message:L('toast.export_failed','PO导出失败'),'danger');}
+    XLSX.utils.book_append_sheet(wb,autoFitSheet(infoRows),L('export.sheet.info','PO信息'));
+    XLSX.utils.book_append_sheet(wb,autoFitSheet(detailRows),L('export.sheet.items','SKU明细'));
+    XLSX.writeFile(wb,'PO_'+po.po_no+'.xlsx');global.showToast(L('toast.export_success','{poNo} 导出成功',{poNo:po.po_no||'PO'}),'success');
+  }catch(error){global.showToast(error&&error.message?error.message:L('toast.export_failed','PO导出失败'),'danger')}
   finally{if(button){button.disabled=false;button.title=L('export.button_title','导出这张PO的Excel');button.textContent='📥';}}
 }
 function drawPOPlan(data){
