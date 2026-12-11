@@ -20,6 +20,7 @@
     2. 把本文件整段粘贴执行（或  .\configure-tiktok.ps1  ）
     3. 按提示逐项粘贴 5 个值并回车
     4. 脚本自动补 2 个回调地址 + ROW 分组，重建容器，最后只输出「配了/没配」
+    5. 只有 Shop 应用凭据时加 -ShopOnly，跳过 Marketing（广告线）
 
   ★ 执行前请在 TikTok Shop Partner Center 确认三件事：
     A. 应用是「测试版」时，要授权的店铺账号必须加入测试用户名单，
@@ -29,7 +30,16 @@
     C. 两个回调地址都要与应用后台登记的完全一致。
 #>
 
-param([string]$RepoRoot = '')
+param(
+    [string]$RepoRoot = '',
+    # 只配 Shop 侧凭据，跳过 Marketing（TikTok for Business 独立应用）。
+    # ★ Shop 与 Marketing 是**两组独立判定**：
+    #   Shop 侧      = TIKTOK_APP_KEY / TIKTOK_APP_SECRET / TIKTOK_SERVICE_ID
+    #   Marketing 侧 = TIKTOK_MARKETING_APP_ID / TIKTOK_MARKETING_APP_SECRET
+    #   只有广告线（business-api.tiktok.com 的 GMV Max 报表）才需要 Marketing。
+    #   没配 Marketing 时，Shop 授权照常可用，只是广告报表不可用。
+    [switch]$ShopOnly
+)
 
 $ErrorActionPreference = 'Stop'
 
@@ -108,19 +118,31 @@ $values = [ordered]@{
   'TIKTOK_APP_KEY'              = Read-Secret '① Shop 应用 App Key'
   'TIKTOK_APP_SECRET'           = Read-Secret '② Shop 应用 App Secret'
   'TIKTOK_SERVICE_ID'           = Read-Secret '③ Shop 应用 Service ID（应用详情 → 授权的 API 服务）'
-  'TIKTOK_MARKETING_APP_ID'     = Read-Secret '④ Marketing 应用 App ID（TikTok for Business 门户）'
-  'TIKTOK_MARKETING_APP_SECRET' = Read-Secret '⑤ Marketing 应用 App Secret'
+}
+if (-not $ShopOnly) {
+  $values['TIKTOK_MARKETING_APP_ID']     = Read-Secret '④ Marketing 应用 App ID（TikTok for Business 门户）'
+  $values['TIKTOK_MARKETING_APP_SECRET'] = Read-Secret '⑤ Marketing 应用 App Secret'
 }
 foreach ($k in $values.Keys) {
   if ([string]::IsNullOrWhiteSpace($values[$k])) { throw "$k 为空，已中止（原文件未改动）。" }
+}
+if ($ShopOnly) {
+  Write-Host ''
+  Write-Host '（-ShopOnly：跳过 Marketing 凭据。Shop 授权与店铺台账不受影响，'
+  Write-Host '  仅 GMV Max 广告报表不可用 —— 之后跑一次不带 -ShopOnly 即可补上。）'
+  Write-Host ''
 }
 
 # 这两个不是秘密，直接写死；必须与 Partner Center 登记的完全一致。
 $values['TIKTOK_REDIRECT_URL'] =
   'https://analytics.hitechanalysis.top/api/shopee-analytics/tiktok/oauth/callback'
-$values['TIKTOK_MARKETING_REDIRECT_URL'] =
-  'https://analytics.hitechanalysis.top/api/shopee-analytics/tiktok/marketing/oauth/callback'
 $values['TIKTOK_REGION_GROUP'] = 'ROW'
+# Marketing 回调地址只在配了 Marketing 凭据时才写 ——
+# 写一个没有凭据支撑的回调地址，会让「已配置」的自检结果说谎。
+if ($values.Contains('TIKTOK_MARKETING_APP_ID')) {
+  $values['TIKTOK_MARKETING_REDIRECT_URL'] =
+    'https://analytics.hitechanalysis.top/api/shopee-analytics/tiktok/marketing/oauth/callback'
+}
 
 # ---- 4. 只替换/追加这几行，其余变量与注释原样保留 ----------------------
 $lines = @(Get-Content -LiteralPath $envPath -Encoding UTF8)
@@ -234,6 +256,12 @@ Write-Host ''
 Write-Host '下一步：登录 https://analytics.hitechanalysis.top →「平台接入」→ TikTok Shop tab'
 Write-Host '        点「授权」→ 在 TikTok 页面勾选店铺 → 回来应能看到店铺台账。'
 Write-Host '        广告线另需在平台接入页走一次 Marketing 授权（独立应用）。'
+if ($ShopOnly) {
+  Write-Host ''
+  Write-Host '★ 本次只配了 Shop 侧。Marketing（广告线）之后补：'
+  Write-Host '  1. 到 TikTok for Business 门户拿 Marketing 应用的 App ID / App Secret'
+  Write-Host '  2. 再跑一次本脚本（不加 -ShopOnly），把两个 Marketing 值输进去'
+}
 Write-Host ''
 Write-Host '★ 自动部署会排除 runtime\ 与 .env（robocopy /XD runtime /XF .env），'
 Write-Host '  上面写入的凭据不会被后续发版覆盖。'
