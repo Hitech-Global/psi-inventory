@@ -1617,11 +1617,20 @@ function registerPriceSystemRoutes(app, deps) {
     const weekdaySalesWeightsBySku = buildWeekdaySalesWeights(weekdaySalesRows, projectionHistoryStart, projectionHistoryEnd);
     perf.salesHistoryMs = Date.now() - perfStartedAt - perf.fieldLoadMs - perf.skuInventoryMs - perf.forecastMs;
     const inboundBatchesBySku = projectedInboundBatchesBySku(scheme, skuCodes, scopeWarehouseNames);
+    const unestimatedInboundBatchCountBySku = new Map();
+    inboundBatchesBySku.forEach((batches, skuCode) => {
+      let count = 0;
+      batches.forEach(batch => {
+        if (batch.quantity_unknown || !(Number(batch.quantity) > 0) || !String(batch.eta_date || '').trim()) count += 1;
+      });
+      unestimatedInboundBatchCountBySku.set(skuCode, count);
+    });
     perf.inboundProjectionMs = Date.now() - perfStartedAt - perf.fieldLoadMs - perf.skuInventoryMs - perf.forecastMs - perf.salesHistoryMs;
     const salesStatsDaysRow = queryOne("SELECT value FROM system_config WHERE key = 'sales_stats_days'");
     const forecastStatsDays = Math.max(1, parseInt(salesStatsDaysRow && salesStatsDaysRow.value || '90', 10) || 90);
     const categorySetupStartedAt = Date.now();
-    const currentCategories = Array.from(new Set(primaryCategoryMapForSkus(skuRows, scheme.brand).values()));
+    const categoryBySku = primaryCategoryMapForSkus(skuRows, scheme.brand);
+    const currentCategories = Array.from(new Set(categoryBySku.values()));
     perf.categorySetupMs = Date.now() - categorySetupStartedAt;
     const canViewQuotation = (req.currentUserPermissions || []).includes('*') || (req.currentUserPermissions || []).includes('quotation_view');
     const fieldMappingStartedAt = Date.now();
@@ -1639,7 +1648,6 @@ function registerPriceSystemRoutes(app, deps) {
     }
     fields.sort((a, b) => Number(a.sort_order || 0) - Number(b.sort_order || 0) || String(a.field_name || '').localeCompare(String(b.field_name || '')));
     perf.fieldMappingMs = Date.now() - fieldMappingStartedAt;
-    const categoryBySku = primaryCategoryMapForSkus(skuRows, scheme.brand);
     const detailValueFilter = detailSku ? ' AND sku_code = ?' : '';
     const detailValueParams = detailSku ? [scheme.id, detailSku] : [scheme.id];
     const storedRows = query(
@@ -1659,6 +1667,8 @@ function registerPriceSystemRoutes(app, deps) {
       storedCurrencyBySku.get(v.sku_code)[v.field_key] = String(v.currency || '').trim().toUpperCase();
     });
     const fieldMap = new Map(fields.map(f => [f.field_key, f]));
+    // The quotation currency field list is scheme metadata; do not filter all fields for every SKU.
+    const quotationCurrencyFields = fields.filter(field => Number(field.sync_quotation || 0) === 1 || field.reference_sync_quotation === true);
     const projectedWacCostField = findProjectedWacCostField(fields);
     const referenceValuesByField = new Map();
     const referenceCurrenciesByField = new Map();
@@ -1742,7 +1752,8 @@ function registerPriceSystemRoutes(app, deps) {
     let rowAssemblyMs = 0;
     const rows = skuRows.map(sku => {
       const rowStartedAt = Date.now();
-      const skuCategory = categoryBySku.get(String(sku.sku_code || '').trim()) || '未分类';
+      const skuCode = String(sku.sku_code || '').trim();
+      const skuCategory = categoryBySku.get(skuCode) || '未分类';
       const forecastMetric = forecastMetricBySku.get(sku.sku_code) || null;
       const inboundDate = String(sku.last_inbound_date || '').trim();
       let daysSinceLastInbound = null;
@@ -2001,8 +2012,8 @@ function registerPriceSystemRoutes(app, deps) {
         (projectedWacCostField && projectedWacCostField.unit) ||
         scheme.currency
       );
-      const skuInboundBatches = inboundBatchesBySku.get(String(sku.sku_code || '').trim()) || [];
-      const unestimatedBatchCount = skuInboundBatches.filter(batch => batch.quantity_unknown || !(Number(batch.quantity) > 0) || !String(batch.eta_date || '').trim()).length;
+      const skuInboundBatches = inboundBatchesBySku.get(skuCode) || [];
+      const unestimatedBatchCount = unestimatedInboundBatchCountBySku.get(skuCode) || 0;
       const currencyMismatch = !!(currentWacCurrency && incomingCostCurrency && currentWacCurrency !== incomingCostCurrency);
       const projection = simulateProjectedWac({
         startDate: projectionToday,
@@ -2057,6 +2068,16 @@ function registerPriceSystemRoutes(app, deps) {
       values.srp = srp;
       fieldResolutionMs += Date.now() - fieldResolutionStartedAt;
       const rowAssemblyStartedAt = Date.now();
+      const valueCurrencies = {};
+      const storedCurrenciesForSku = storedCurrencyBySku.get(sku.sku_code) || {};
+      quotationCurrencyFields.forEach(field => {
+        if (field.reference_sync_quotation === true) {
+          const referenceCurrencies = referenceCurrenciesByField.get(field.field_key);
+          valueCurrencies[field.field_key] = (referenceCurrencies && referenceCurrencies.get(skuCode)) || '';
+        } else {
+          valueCurrencies[field.field_key] = storedCurrenciesForSku[field.field_key] || '';
+        }
+      });
       const resultRow = {
         sku_code: sku.sku_code, brand: sku.brand || '', category: skuCategory, model: sku.model || '',
         stock_qty: Number(sku.stock_qty || 0),
@@ -2068,7 +2089,7 @@ function registerPriceSystemRoutes(app, deps) {
         landing_cost: landingCost ? { wac_history_id:landingCost.wac_history_id, value:Number(landingCost.value), currency:landingCost.currency||scheme.currency||'', warehouse:landingCost.warehouse||'', ci_no:landingCost.ci_no||'', version_no:Number(landingCost.version_no||0), confirmed_at:landingCost.confirmed_at||'', last_inbound_date:landingCost.last_inbound_date||'' } : null,
         projected_wac: projection.projected_wac,
         projected_wac_meta: projection,
-        values, value_currencies: Object.fromEntries(fields.filter(field => Number(field.sync_quotation || 0) === 1 || field.reference_sync_quotation === true).map(field => [field.field_key, field.reference_sync_quotation === true ? ((referenceCurrenciesByField.get(field.field_key) || new Map()).get(String(sku.sku_code || '').trim()) || '') : ((storedCurrencyBySku.get(sku.sku_code) || {})[field.field_key] || '')])), formula_context: Object.assign({}, base, values), formula_exchange_rates: formulaExchangeRates, calculation_details: collectCalculationDetails ? calculationDetails : undefined, srp, srp_source:srpSource, formula_errors:errors
+        values, value_currencies: valueCurrencies, formula_context: Object.assign({}, base, values), formula_exchange_rates: formulaExchangeRates, calculation_details: collectCalculationDetails ? calculationDetails : undefined, srp, srp_source:srpSource, formula_errors:errors
       };
       rowAssemblyMs += Date.now() - rowAssemblyStartedAt;
       return resultRow;

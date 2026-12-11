@@ -35,3 +35,26 @@ test('projected WAC and row field applicability use the same precompiled categor
  assert.ok(build.includes('fieldCategoryApplicable(projectedWacCostField, skuCategory)'));
  assert.ok(build.includes('fieldCategoryApplicable(field, skuCategory)'));
 });
+
+test('SKU category mapping is built once and reused for scheme category metadata',()=>{
+ const categoryMapCalls=(build.match(/primaryCategoryMapForSkus\(skuRows, scheme\.brand\)/g)||[]).length;
+ assert.equal(categoryMapCalls,1);
+ assert.ok(build.indexOf('const categoryBySku = primaryCategoryMapForSkus')<build.indexOf('const currentCategories = Array.from(new Set(categoryBySku.values()))'));
+});
+test('quotation currency field metadata is filtered once outside the SKU row loop',()=>{
+ const rows=build.indexOf('const rows = skuRows.map(sku => {');
+ const precompute=build.indexOf('const quotationCurrencyFields = fields.filter');
+ assert.ok(precompute>=0&&precompute<rows);
+ const rowAssembly=build.slice(rows);
+ assert.ok(rowAssembly.includes('quotationCurrencyFields.forEach(field => {'));
+ assert.ok(rowAssembly.includes('value_currencies: valueCurrencies'));
+ assert.ok(!rowAssembly.includes('fields.filter(field => Number(field.sync_quotation'));
+});
+test('incomplete inbound batch counts are precomputed once and reused per SKU',()=>{
+ const rows=build.indexOf('const rows = skuRows.map(sku => {');
+ const precompute=build.indexOf('const unestimatedInboundBatchCountBySku = new Map()');
+ assert.ok(precompute>=0&&precompute<rows);
+ const rowAssembly=build.slice(rows);
+ assert.ok(rowAssembly.includes('unestimatedInboundBatchCountBySku.get(skuCode) || 0'));
+ assert.ok(!rowAssembly.includes('skuInboundBatches.filter(batch => batch.quantity_unknown'));
+});
