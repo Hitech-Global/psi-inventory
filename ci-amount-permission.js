@@ -203,6 +203,10 @@
     };
 
     global.exportBatchCIAndPL = async function (batchId) {
+      if (!canViewAmounts()) {
+        global.showToast(tr('permission.denied', '没有该操作的权限'), 'danger');
+        return;
+      }
       try {
         var data = await global.api('/api/logistics-batches/' + batchId + '/export-data?scope=ci_pl');
         if (data.export_blocked) {
@@ -229,8 +233,8 @@
       }
       el.style.display = 'block';
       var safeId = String(batchId).replace(/'/g, '&#39;');
-      el.innerHTML = '<button class="btn btn-secondary btn-sm" onclick="exportBatchPL(\'' + safeId + '\')">' + tr('export.pl_only', '导出PL') + '</button> ' +
-        '<button class="btn btn-secondary btn-sm" onclick="exportBatchCIAndPL(\'' + safeId + '\')">' + tr('export.ci_and_pl', '导出CI&PL') + '</button>';
+      el.innerHTML = '<button class="btn btn-secondary btn-sm" onclick="exportBatchPL(\'' + safeId + '\')">' + tr('export.pl_only', '导出PL') + '</button>' +
+        (canViewAmounts() ? ' <button class="btn btn-secondary btn-sm" onclick="exportBatchCIAndPL(\'' + safeId + '\')">' + tr('export.ci_and_pl', '导出CI&PL') + '</button>' : '');
     };
   }
 

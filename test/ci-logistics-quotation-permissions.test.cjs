@@ -42,11 +42,10 @@ const exportStart = server.indexOf("app.get('/api/logistics-batches/:id/export-d
 const exportEnd = server.indexOf('// 多 PI 改造', exportStart);
 assert.ok(exportStart >= 0 && exportEnd > exportStart, 'batch export endpoint block missing');
 const exportBlock = server.slice(exportStart, exportEnd);
-assert.doesNotMatch(exportBlock, /scope === 'ci_pl' && !ciCanViewAmounts\(req\)/, 'CI&PL export must not require amount permission');
-must(exportBlock, /rawCIItems\.map\(it => \(\{ sku_code: it\.sku_code, shipped_qty: it\.shipped_qty \}\)\)/, 'CI&PL export must return only non-monetary CI item fields without amount permission');
+must(exportBlock, /scope === 'ci_pl' && !ciCanViewAmounts\(req\)[\s\S]{0,100}status\(403\)/, 'CI&PL export must require amount permission and fail closed');
 
 must(inline, /var showAmounts = canViewAmounts\(\)/, 'inline logistics amount columns must be permission-aware');
-must(inline, /data-ci-logi-export-ci-pl/, 'inline CI&PL export option must be available to CI viewers');
+must(inline, /canViewAmounts\(\) \? '<button class="btn btn-secondary btn-sm" data-ci-logi-export-ci-pl=/, 'inline CI&PL export option must be hidden without amount permission');
 must(inline, /hasPermission\('logistics_edit'\) \? '<button class="action-btn" data-ci-logi-edit=/, 'inline edit must require logistics_edit');
 
 must(

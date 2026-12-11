@@ -11759,6 +11759,9 @@ app.get('/api/commercial-invoices/:id/logistics-batches', requireApiPermission('
 app.get('/api/logistics-batches/:id/export-data', requireApiPermission('logistics_view', 'ci_view'), asyncHandler((req, res) => {
   const batchId = req.params.id;
   const scope = req.query.scope === 'ci_pl' ? 'ci_pl' : 'pl';
+  if (scope === 'ci_pl' && !ciCanViewAmounts(req)) {
+    return res.status(403).json({ error: '没有导出CI的权限' });
+  }
   const batch = queryOne('SELECT * FROM logistics_batches WHERE id = ?', [batchId]);
   if (!batch) return res.status(404).json({ error: '物流批次不存在' });
   const ci = batch.related_ci_id ? queryOne('SELECT * FROM commercial_invoices WHERE id = ?', [batch.related_ci_id]) : null;
