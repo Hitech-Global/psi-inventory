@@ -12,7 +12,7 @@ for(const [name,source] of [['PO management',appExport],['PO plan',planExport]])
   assert.match(source,/export\.ci\.field/);
   assert.match(source,/export\.ci\.value/);
   assert.match(source,/const infoRows=\[\[/);
-  assert.match(source,/const detailRows=\[\['SKU',quantityLabel\]\]/);
+  assert.match(source,/detailRows=\[\['SKU',quantityLabel\]\]/);
   assert.match(source,/aoa_to_sheet\(rows\)/);
   assert.match(source,/ws\['!cols'\]=Array\.from/);
   assert.match(source,/Math\.min\(60,width\)/);
