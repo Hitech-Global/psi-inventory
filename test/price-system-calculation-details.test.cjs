@@ -47,14 +47,13 @@ test('price system calculation popover supports formula, reference, synced and m
   assert.ok(ui.includes("psCalcText('version')"));
 });
 
-test('formula and synchronized value cells expose hover targets with SKU and field identity', () => {
+test('formula and synchronized value cells expose click targets with SKU and field identity', () => {
   assert.ok(ui.includes('data-calc-hover="1"'));
   assert.ok(ui.includes('data-calc-kind="sync_wac"'));
   assert.ok(ui.includes('data-calc-kind="sync_quotation"'));
   assert.ok(ui.includes('psBindCalculationPopover();'));
-  assert.ok(ui.includes('psScheduleCalculationPopoverShow(cell)'));
-  assert.ok(ui.includes('setTimeout(function(){'));
-  assert.ok(ui.includes('},650);'));
-  assert.ok(ui.includes('#ps-root .ps-calc-hover{cursor:default}'));
+  assert.ok(ui.includes("document.addEventListener('click',function(event)"));
+  assert.ok(ui.includes('#ps-root .ps-calc-hover{cursor:pointer}'));
+  assert.ok(ui.includes('#ps-root .ps-projected-wac{cursor:pointer;'));
   assert.ok(ui.includes('#ps-calculation-popover{'));
 });

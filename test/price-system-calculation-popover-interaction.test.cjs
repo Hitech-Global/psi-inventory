@@ -9,17 +9,32 @@ test('calculation popover can receive pointer input and scroll long formula deta
  assert.match(ui,/#ps-calculation-popover\{[^}]*overscroll-behavior:contain/);
  assert.ok(ui.includes('#ps-calculation-popover .ps-calc-popover-scroll{max-height:calc(100vh - 54px);overflow:auto;'));
 });
-test('moving from a calculation cell into its popover does not schedule dismissal',()=>{
- assert.ok(ui.includes("next.closest('#ps-calculation-popover')"));
- assert.ok(ui.includes("event.target.closest?event.target.closest('#ps-calculation-popover'):null"));
- assert.ok(ui.includes("if(popover){if(psCalculationPopoverHideTimer)clearTimeout(psCalculationPopoverHideTimer);psCalculationPopoverHideTimer=null;return;}"));
+test('calculation details are click-only and never open on pointer hover or focus',()=>{
+ const start=ui.indexOf('function psBindCalculationPopover()');
+ const end=ui.indexOf('function currencySymbol',start);
+ const binding=ui.slice(start,end);
+ assert.match(binding,/document\.addEventListener\('click'/);
+ assert.doesNotMatch(binding,/addEventListener\('(pointerover|pointerout|mouseenter|mouseover|focusin|focusout)'/);
+ assert.match(binding,/psShowCalculationPopover\(cell\)/);
+ assert.match(binding,/psHideCalculationPopover\(\)/);
+ assert.match(ui,/popover\.setAttribute\('role','dialog'\)/);
 });
-test('returning to the active calculation cell cancels a pending hide timer',()=>{
- const start=ui.indexOf('function psScheduleCalculationPopoverShow(cell) {');
- const end=ui.indexOf('function psScheduleCalculationPopoverHide()',start);
- assert.ok(start>=0&&end>start);
- const fn=ui.slice(start,end);
- assert.ok(fn.indexOf('clearTimeout(psCalculationPopoverHideTimer)')<fn.indexOf('if(psCalculationPopoverActiveCell===cell)return;'));
+test('clicking the active calculation cell toggles its details and clicking elsewhere closes it',()=>{
+ const start=ui.indexOf('function psBindCalculationPopover()');
+ const end=ui.indexOf('function currencySymbol',start);
+ const binding=ui.slice(start,end);
+ assert.match(binding,/psCalculationPopoverActiveCell===cell/);
+ assert.match(binding,/classList\.contains\('visible'\)/);
+ assert.match(binding,/if\(popover&&!popover\.contains\(event\.target\)\)psHideCalculationPopover\(\)/);
+});
+test('projected WAC details are also click-only and toggle on the same cell',()=>{
+ const start=ui.indexOf('function psBindProjectedWacPopover()');
+ const end=ui.indexOf('let psCalculationPopoverActiveCell',start);
+ const binding=ui.slice(start,end);
+ assert.match(binding,/document\.addEventListener\('click'/);
+ assert.doesNotMatch(binding,/addEventListener\('(pointerover|pointerout|mouseenter|mouseover|focusin|focusout)'/);
+ assert.match(binding,/psProjectedWacActiveCell === cell/);
+ assert.match(binding,/psHideProjectedWacPopover\(\)/);
 });
 test('calculation popover loading and fallback errors are localized in all supported languages',()=>{
  for(const word of ['loading:','loadError:'])assert.ok((ui.match(new RegExp(word,'g'))||[]).length>=4);
