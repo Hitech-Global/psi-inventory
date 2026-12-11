@@ -8,7 +8,7 @@ const api = fs.readFileSync(path.join(__dirname, '..', 'price-system-api.js'), '
 const ui = fs.readFileSync(path.join(__dirname, '..', 'assets', 'price-system.js'), 'utf8');
 
 test('price system API exposes actual formula, input values and substituted expression', () => {
-  assert.ok(api.includes('calculation_details: detailSku && String(sku.sku_code ||'));
+  assert.ok(api.includes('calculation_details: collectCalculationDetails ? calculationDetails : undefined'));
   assert.ok(api.includes('readable_formula: readableFormula'));
   assert.ok(api.includes('substituted_formula: substitutedFormula'));
   assert.ok(api.includes('is_percent: percentSet.has(dep)'));
@@ -23,7 +23,7 @@ test('price system API exposes actual formula, input values and substituted expr
 test('calculation details are generated only for the requested SKU and returned by a dedicated endpoint', () => {
   assert.ok(api.includes("app.get('/api/price-system/schemes/:id/calculation-detail'"));
   assert.ok(api.includes('buildSchemeData(req, res, scheme, [], cache, fxRates, detailSku)'));
-  assert.ok(api.includes("String(sku.sku_code || '').trim() === String(detailSku || '').trim()"));
+  assert.ok(api.includes("const collectCalculationDetails = !!detailSku && String(sku.sku_code || '').trim() === String(detailSku).trim()"));
   assert.ok(api.includes('calculation_details: detailSku && String(sku.sku_code ||'), 'normal scheme payload omits per-cell calculation detail');
   assert.ok(ui.includes('window._psCalculationDetailCache'));
   assert.ok(ui.includes('/calculation-detail?sku='));
