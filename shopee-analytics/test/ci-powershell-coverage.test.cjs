@@ -70,8 +70,19 @@ assert.match(
 
 // 复刻 CI 里的判定逻辑（与 workflow 里的正则同构）。
 const credentialNames = 'TIKTOK_APP_KEY|TIKTOK_APP_SECRET|TIKTOK_SERVICE_ID|TIKTOK_MARKETING_APP_ID|TIKTOK_MARKETING_APP_SECRET';
+// ★ 与 CI workflow 里的正则同构。
+//   键的形态有四种：'TIKTOK_APP_KEY' = / TIKTOK_APP_KEY = /
+//   $values['TIKTOK_APP_KEY'] = / $values.TIKTOK_APP_KEY =
+//   —— 少覆盖一种，就会留下「改个写法就能绕过凭据检查」的口子。
+//   （$values[...] 这个形态曾经就是个真实缺口：原正则匹配不上。）
+// ★ 与 CI workflow 里的正则**语义等价**（CI 那条放在 PowerShell 单引号字符串里，
+//   用 [$] 表示字面 $；这里用 \\$ 转义，含义相同）。
+//   键的形态有四种：'TIKTOK_APP_KEY' = / TIKTOK_APP_KEY = /
+//   $values['TIKTOK_APP_KEY'] = / $values.TIKTOK_APP_KEY =
+//   —— 少覆盖一种，就会留下「改个写法就能绕过凭据检查」的口子。
+//   （$values[...] 这个形态曾经就是个真实缺口：原正则匹配不上。)
 const assignment = new RegExp(
-  `(?<key>'?"?(?:${credentialNames})"?'?)\\s*=\\s*(?<value>.+)$`,
+  `(?<key>[$]values(?:\\[['"\`]?|\\.)?(?:${credentialNames})['"\`]?\\]|['"\`]?(?:${credentialNames})['"\`]?)\\s*=\\s*(?<value>.+)$`,
   'gm',
 );
 function scanForLiteralCredentials(text) {
@@ -99,8 +110,15 @@ const injections = [
    'TIKTOK_APP_SECRET=hunter2secret'],
   ["'TIKTOK_SERVICE_ID'           = Read-Secret '③ Shop 应用 Service ID（应用详情 → 授权的 API 服务）'",
    '"TIKTOK_SERVICE_ID" = "svc-abc-123"'],
-  ["'TIKTOK_MARKETING_APP_ID'     = Read-Secret '④ Marketing 应用 App ID（TikTok for Business 门户）'",
-   "'TIKTOK_MARKETING_APP_ID' = '1234567890'"],
+  // ★ $values[...] 形态 —— 曾经是个真实缺口：
+  //   原正则匹配不上这种写法，于是「往 $values['TIKTOK_APP_KEY'] 里塞字面量」
+  //   就能绕过凭据检查。现在必须也能抓到。
+  //   （脚本里 Shop 三项是裸引号形态、Marketing 两项是 $values[...] 形态，
+  //     这里两种都要覆盖到。）
+  ["$values['TIKTOK_MARKETING_APP_ID']     = Read-Secret '④ Marketing 应用 App ID（TikTok for Business 门户）'",
+   "$values['TIKTOK_MARKETING_APP_ID'] = '1234567890'"],
+  ["$values['TIKTOK_MARKETING_APP_SECRET'] = Read-Secret '⑤ Marketing 应用 App Secret'",
+   "$values['TIKTOK_MARKETING_APP_SECRET'] = 'sk_live_mkt_9876543210'"],
 ];
 for (const [original, poisoned] of injections) {
   assert.ok(script.includes(original), `测试用的注入锚点不在脚本里：${original.slice(0, 40)}`);

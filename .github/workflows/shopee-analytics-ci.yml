@@ -269,7 +269,20 @@ jobs:
           $credentialNames = 'TIKTOK_APP_KEY|TIKTOK_APP_SECRET|TIKTOK_SERVICE_ID|TIKTOK_MARKETING_APP_ID|TIKTOK_MARKETING_APP_SECRET'
           # 键可以带引号（'TIKTOK_APP_KEY' = ...）也可以不带（TIKTOK_APP_KEY = ...）——
           # 两种都要覆盖，否则有人改个引号就把检查绕过去了。
-          $assignment = [regex]"(?<key>'?`"$credentialNames`"'?)\s*=\s*(?<value>.+)$"
+          # ★ 键的形态不止一种：除了 'TIKTOK_APP_KEY' = ... 和 TIKTOK_APP_KEY = ...，
+          #   还有 $values['TIKTOK_APP_KEY'] = ... / $values.TIKTOK_APP_KEY = ...
+          #   —— 改写成 $values[...] 之后，原来的正则**完全匹配不上**，
+          #   那样往里塞一个字面量凭据就能绕过这条检查。
+          #   所以四种形态都要覆盖。
+          # ★ 整条正则放在**单引号字符串**里，$credentialNames 用拼接插进去。
+          #   为什么不能放双引号里：
+          #     - `` `$ `` 在双引号里是转义序列，结果正则里只剩 `$`（行尾锚点），
+          #       于是 $values[...] 形态完全匹配不上 —— 曾经就是个真实的安全缺口：
+          #       改写成 $values['TIKTOK_APP_KEY'] = 'sk_live_xxx' 就能绕过这条检查。
+          #     - 反引号本身在双引号里也要转义，写法极易出错。
+          #   用 [$] 字符类表示字面 $，用 '' 表示单引号，彻底避开转义歧义。
+          $pattern = '(?<key>[$]values(?:\[[''`"]|\.)?(?:' + $credentialNames + ')[''`"]?\]|[''`"]?(?:' + $credentialNames + ')[''`"]?)\s*=\s*(?<value>.+)$'
+          $assignment = [regex]$pattern
           foreach ($line in $lines) {
             $m = $assignment.Match($line)
             if (-not $m.Success) { continue }
