@@ -52,3 +52,15 @@ test('frozen columns skip hidden fields but retain the saved freeze boundary for
   assert.match(ui, /If the saved freeze boundary is hidden[\s\S]*Keep the saved boundary unchanged/);
   assert.match(ui, /psFreezeColumnOptions\(\)\.some\(option=>option\.key===next&&!option\.hidden\)/);
 });
+
+test('frozen columns measure widths in one read phase before applying sticky styles', () => {
+ const start=ui.indexOf('function psApplyFrozenColumns(root)');
+ const end=ui.indexOf('let psProjectedWacActiveCell',start);
+ const body=ui.slice(start,end);
+ const measure=body.indexOf('const offsets=[]');
+ const clear=body.indexOf("cell.classList.remove('ps-frozen-cell','ps-frozen-last')");
+ const apply=body.indexOf("cell.classList.add('ps-frozen-cell')");
+ assert.ok(measure>=0&&clear>measure&&apply>clear);
+ assert.match(body,/header\.getBoundingClientRect\(\)\.width/);
+ assert.match(body,/offsets\[column\]\+'px'/);
+});

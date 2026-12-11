@@ -508,23 +508,32 @@ function psApplyFrozenColumns(root){
  }
  const freezeCount=targetIndex<0?0:targetIndex+1;
  const tableRows=Array.from(table.rows);
- table.querySelectorAll('.ps-frozen-cell').forEach(cell=>{
-  cell.classList.remove('ps-frozen-cell','ps-frozen-last');
-  cell.style.left='';
- });
+ const headerCells=Array.from(table.tHead.rows[0].cells);
+ // Read every required width before writing any sticky styles. This avoids
+ // alternating layout reads and DOM writes once per frozen column.
+ const offsets=[];
  let left=0;
  for(let column=0;column<freezeCount;column++){
-  const header=table.tHead.rows[0].cells[column];
-  if(!header)continue;
-  const width=header.getBoundingClientRect().width||header.offsetWidth||0;
+  offsets[column]=left;
+  const header=headerCells[column];
+  if(header)left+=header.getBoundingClientRect().width||header.offsetWidth||0;
+ }
+ tableRows.forEach(row=>{
+  Array.from(row.cells).forEach(cell=>{
+   if(cell.classList.contains('ps-frozen-cell')){
+    cell.classList.remove('ps-frozen-cell','ps-frozen-last');
+    cell.style.left='';
+   }
+  });
+ });
+ for(let column=0;column<freezeCount;column++){
   tableRows.forEach(row=>{
    const cell=row.cells[column];
    if(!cell)return;
    cell.classList.add('ps-frozen-cell');
-   cell.style.left=left+'px';
+   cell.style.left=offsets[column]+'px';
    if(column===freezeCount-1)cell.classList.add('ps-frozen-last');
   });
-  left+=width;
  }
 }
 let psProjectedWacActiveCell = null;
