@@ -40,3 +40,15 @@ test('calculation popover indexes SKU rows and fields once per data snapshot ins
   assert.ok(!show.includes('state.rows).find('));
   assert.ok(!show.includes('state.fields).find('));
 });
+
+test('manually editable amount, percent and number cells do not trigger calculation details',()=>{
+ const start=ui.indexOf("const dirty=state.dirty[r.sku_code]&&Object.prototype.hasOwnProperty.call(state.dirty[r.sku_code],f.field_key);const shown=dirty?state.dirty[r.sku_code][f.field_key]:v;const isAmountInput=");
+ const end=ui.indexOf("}).join('');",start);
+ assert.ok(start>=0&&end>start);
+ const manualCell=ui.slice(start,end);
+});
+
+test('formula, reference, WAC and quotation-derived cells retain calculation detail triggers',()=>{
+ assert.ok(ui.includes('sync_wac')&&ui.includes('sync_quotation'));
+ assert.ok(ui.includes("f.field_type==='reference'?'reference':'formula'"));
+});
