@@ -93,7 +93,8 @@ const exportStart = server.indexOf("app.get('/api/logistics-batches/:id/export-d
 const exportEnd = server.indexOf('// 多 PI 改造', exportStart);
 assert.ok(exportStart >= 0 && exportEnd > exportStart, 'batch export endpoint block missing');
 const exportBlock = server.slice(exportStart, exportEnd);
-assert.doesNotMatch(exportBlock, /scope === 'ci_pl' && !ciCanViewAmounts\(req\)[\s\S]{0,180}status\(403\)/, 'CI&PL export must not be blocked for no-amount users');
+must(exportBlock, /scope === 'ci_pl' && !ciCanViewAmounts\(req\)[\s\S]{0,100}status\(403\)/, 'CI&PL export must be denied without amount permission');
+assert.ok(exportBlock.indexOf("scope === 'ci_pl' && !ciCanViewAmounts(req)") < exportBlock.indexOf("queryOne('SELECT * FROM logistics_batches"), 'unauthorized CI&PL requests must be rejected before any batch/CI/PL data is queried');
 must(exportBlock, /const amountViewAllowed = ciCanViewAmounts\(req\)/, 'export must derive amount visibility from permission');
 must(exportBlock, /const ciItems = amountViewAllowed[\s\S]*rawCIItems\.map\(it => \(\{ sku_code: it\.sku_code, shipped_qty: it\.shipped_qty \}\)\)/, 'amount-free export must return only SKU and quantity for CI items');
 must(exportBlock, /const safeBatch = amountViewAllowed \? batch : \{[\s\S]*batch_no: batch\.batch_no/, 'amount-free export batch must use a safe field allowlist');
@@ -119,8 +120,10 @@ must(client, /buildPLWorkbook\(data, true\)/, 'CI&PL workbook builder missing');
 const ciPlExportStart = client.indexOf('global.exportBatchCIAndPL');
 const ciPlExportEnd = client.indexOf('var originalToggle', ciPlExportStart);
 assert.ok(ciPlExportStart >= 0 && ciPlExportEnd > ciPlExportStart, 'CI&PL export handler missing');
-assert.doesNotMatch(client.slice(ciPlExportStart, ciPlExportEnd), /if \(!canViewAmounts\(\)\)/, 'CI&PL export must be available without amount permission');
+must(client.slice(ciPlExportStart, ciPlExportEnd), /if \(!canViewAmounts\(\)\)/, 'direct CI&PL export handler must enforce amount permission');
 must(app, /amountViewAllowed = !!\(data && data\.amount_view_allowed === true\)/, 'workbook must use backend amount visibility flag');
+must(app, /async function exportBatchCIAndPL\(batchId\)\{\s*if\(!hasPermission\('ci_amount_view'\)\)/, 'legacy direct CI&PL export handler must reject users without amount permission');
+must(app, /hasPermission\('ci_amount_view'\)\?' <button/, 'legacy export menu must gate the CI&PL option');
 must(app, /if \(amountViewAllowed\) \{[\s\S]*export\.ci\.original_unit_price/, 'CI price columns must be conditional in workbook');
 const wbStart = client.indexOf('function buildPLOnlyWorkbook');
 const wbEnd = client.indexOf('function installExportGuards', wbStart);
@@ -134,8 +137,7 @@ must(inline, /data-ci-logi-freight-ratio="1"/, 'inline logistics freight ratio c
 must(inline, /async function hydrateSharedFreight[\s\S]*shared-logistics-fees\?view=ci-summary/, 'inline logistics must hydrate the shared freight summary');
 must(inline, /batch_totals_rmb/, 'inline logistics must use the shared per-batch freight totals');
 must(inline, /showAmounts[\s\S]*logistics\.col\.freight_ratio/, 'inline logistics freight ratio column must be conditional');
-must(inline, /data-ci-logi-export-ci-pl/, 'CI&PL export action must remain available to CI viewers');
-assert.doesNotMatch(inline, /canViewAmounts\(\) \? '<button[^']*data-ci-logi-export-ci-pl=/, 'CI&PL export action must not be gated by amount permission');
+must(inline, /canViewAmounts\(\) \? '<button[^']*data-ci-logi-export-ci-pl=/, 'inline CI&PL export action must require amount permission');
 
 // WAC hover layers must remain reachable while the pointer crosses from trigger to tooltip.
 must(app, /function clearWacCalcHideTimer[\s\S]*function scheduleWacCalcHide/, 'WAC parent hover bridge timer missing');

@@ -15317,8 +15317,8 @@ function toggleBatchExportMenu(batchId){
   if(!el) return;
   if(el.style.display!=='none'){ el.style.display='none'; el.innerHTML=''; return; }
   el.style.display='block';
-  el.innerHTML='<button class="btn btn-secondary btn-sm" onclick="exportBatchPL(\''+esc(batchId)+'\')">'+t('export.pl_only','导出PL')+'</button> '
-    +'<button class="btn btn-secondary btn-sm" onclick="exportBatchCIAndPL(\''+esc(batchId)+'\')">'+t('export.ci_and_pl','导出CI&PL')+'</button>';
+  el.innerHTML='<button class="btn btn-secondary btn-sm" onclick="exportBatchPL(\''+esc(batchId)+'\')">'+t('export.pl_only','导出PL')+'</button>'
+    +(hasPermission('ci_amount_view')?' <button class="btn btn-secondary btn-sm" onclick="exportBatchCIAndPL(\''+esc(batchId)+'\')">'+t('export.ci_and_pl','导出CI&PL')+'</button>':'');
 }
 async function exportBatchPL(batchId){
   try{
@@ -15329,8 +15329,9 @@ async function exportBatchPL(batchId){
   }catch(e){ showToast(e.message,'danger'); }
 }
 async function exportBatchCIAndPL(batchId){
+  if(!hasPermission('ci_amount_view')){ showToast(t('permission.denied','没有该操作的权限'),'danger'); return; }
   try{
-    const data=await api('/api/logistics-batches/'+batchId+'/export-data');
+    const data=await api('/api/logistics-batches/'+batchId+'/export-data?scope=ci_pl');
     if(data.export_blocked){ showToast(exportBlockReason(data),'warning'); return; }
     const wb=buildPLWorkbook(data, true);
     XLSX.writeFile(wb, 'CI_PL_'+sanitizeFileBase(data.ci.ci_no)+'_'+sanitizeFileBase(data.batch.batch_no)+'.xlsx');
