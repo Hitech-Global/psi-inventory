@@ -47,7 +47,8 @@ const test = () => {
     'Website, Merchant Services and TikTok Shop Data Analytics',
     'PP-2026-01',
     '11 December 2026',
-    'privacy@hitechasia.top',
+    // ★ 2026-12-11 更新：联系邮箱统一改为 DPO 个人邮箱 martin@hitechasia.top
+    //   （Word 源文档 12.11 版把 privacy@ 全部替换为 martin@）。
     'martin@hitechasia.top',
     'https://analytics.hitechanalysis.top/Privacy',
     'Document Control',
@@ -67,24 +68,46 @@ const test = () => {
   // ── 4. The Word layout survived ──
   const count = pattern => (page.match(pattern) || []).length;
   assert(count(/<h1 class="doc-title"/g) === 1, 'there must be exactly one document title');
-  assert(count(/<h2 class="section"/g) >= 19, 'chapter headings are missing');
+  assert(count(/<h2 class="section"/g) >= 20, 'chapter headings are missing');
   assert(count(/<h3 /g) >= 9, 'sub-chapter headings are missing');
   assert(count(/<table/g) >= 11, 'one or more of the eleven tables is missing');
   assert(count(/class="table-caption"/g) >= 10, 'table captions are missing');
-  assert(count(/<ul class="doc-list">/g) === 3, 'the three bullet lists are missing');
+  assert(count(/<ul class="doc-list">/g) >= 3, 'the bullet lists are missing');
   assert(count(/<li[ >]/g) >= 35, 'the table of contents and bullet items are missing');
   assert(count(/<thead>/g) >= 10, 'table header rows are missing');
 
   // Every table-of-contents entry has to land on a real section heading.
   const anchors = [...page.matchAll(/href="#(sec-[a-z0-9-]+)"/g)].map(m => m[1]);
-  assert(anchors.length >= 25, 'the table of contents lost its links');
+  assert(anchors.length >= 27, 'the table of contents lost its links');
   for (const anchor of anchors) {
     assert(page.includes(`id="${anchor}"`), 'broken table-of-contents anchor: ' + anchor);
   }
 
   // Mail addresses and published URL stay clickable and correctly written.
-  assert(page.includes('mailto:privacy@hitechasia.top'), 'the privacy contact is not a mail link');
+  assert(page.includes('mailto:martin@hitechasia.top'), 'the privacy contact is not a mail link');
+  // 旧地址必须彻底消失 —— 两个邮箱并存会让读者不知道该联系谁。
+  assert(!page.includes('privacy@hitechasia.top'),
+    'the retired privacy@hitechasia.top address is still present');
   assert(page.includes('<p class="doc-end">End of document.</p>'), 'the document ending is missing');
+
+  // ★ 链接不得吞掉句末的标点
+  //   正文写的是「…can be reached at martin@hitechasia.top.」，
+  //   那个句点属于句子，不属于地址。若被包进 <a>，
+  //   链接会变成 mailto:martin@hitechasia.top.，点开是错地址。
+  //
+  //   只查 href 的值 —— 不能连显示文本一起查：
+  //   <a href="mailto:x@y">x@y</a>. 里句点在 </a> 之后，是正确的。
+  const mailtoHrefs = [...page.matchAll(/href="mailto:([^"]*)"/g)].map(m => m[1]);
+  for (const href of mailtoHrefs) {
+    assert(!/[.,;:]\s*$/.test(href),
+      'a mailto link swallowed its trailing punctuation: ' + href);
+  }
+  const urlHrefs = [...page.matchAll(/href="(https?:[^"]*)"/g)].map(m => m[1]);
+  for (const href of urlHrefs) {
+    assert(!/[.,;:]\s*$/.test(href),
+      'a url link swallowed its trailing punctuation: ' + href);
+  }
+  assert(mailtoHrefs.length > 0, 'the page has no mail links at all');
 
   console.log('Privacy policy page tests: ok');
 };
