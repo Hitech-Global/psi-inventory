@@ -1698,6 +1698,41 @@ function registerPriceSystemRoutes(app, deps) {
     perf.referenceSetupMs = Date.now() - referenceSetupStartedAt;
     const formulaOptionsStartedAt = Date.now();
     const formulaOptions = formulaEvaluationOptions(fields);
+    // Compile category-specific formula metadata once per scheme load, not once per SKU.
+    // This preserves the existing category rules while avoiding repeated JSON parsing,
+    // alias normalization and identifier scanning for every row.
+    const categoryMetaByField = new Map();
+    const fieldCategoryApplicable = (field, category) => {
+      const byCategory = categoryMetaByField.get(String(field && field.field_key || ''));
+      const meta = byCategory && byCategory.get(String(category || '').trim());
+      return meta ? meta.applicable : isCategoryApplicable(field, category);
+    };
+    fields.forEach(field => {
+      const fieldKey = String(field && field.field_key || '');
+      const applicableCategories = parseCategories(field && field.applicable_categories);
+      const formulaRules = field && field.field_type === 'formula' ? parseFormulaRules(field.formula_rules) : {};
+      const hasFormulaRules = Object.keys(formulaRules).length > 0;
+      const byCategory = new Map();
+      currentCategories.forEach(category => {
+        const categoryName = String(category || '').trim();
+        const categoryFormula = field.field_type === 'formula'
+          ? (hasFormulaRules
+            ? (Object.prototype.hasOwnProperty.call(formulaRules, categoryName) ? String(formulaRules[categoryName] || '').trim() || null : null)
+            : String(field.formula || '').trim() || null)
+          : null;
+        const applicable = field.field_type === 'formula' && hasFormulaRules
+          ? !!categoryFormula
+          : (!applicableCategories.length || applicableCategories.includes(categoryName));
+        const expression = categoryFormula ? normalizeFormulaExpression(categoryFormula, fields) : '';
+        byCategory.set(categoryName, {
+          applicable,
+          hasFormulaRules,
+          expression,
+          variables: expression ? getFormulaVariables(expression) : []
+        });
+      });
+      categoryMetaByField.set(fieldKey, byCategory);
+    });
     perf.formulaOptionsMs = Date.now() - formulaOptionsStartedAt;
     const today = new Date();
     let projectedWacBuildMs = 0;
@@ -1737,9 +1772,10 @@ function registerPriceSystemRoutes(app, deps) {
         if (Object.prototype.hasOwnProperty.call(resolved, key)) return resolved[key];
         const field = fieldMap.get(key);
         if (!field) return Object.prototype.hasOwnProperty.call(base, key) ? base[key] : 0;
-        const categoryFormula = field.field_type === 'formula' ? formulaForCategory(field, skuCategory) : null;
-        if (field.field_type === 'formula' && Object.keys(parseFormulaRules(field.formula_rules)).length && !categoryFormula) { resolved[key] = null; return null; }
-        if (!isCategoryApplicable(field, skuCategory)) { resolved[key] = 0; return 0; }
+        const categoryMeta = categoryMetaByField.get(key) && categoryMetaByField.get(key).get(skuCategory);
+        const categoryFormula = field.field_type === 'formula' ? (categoryMeta && categoryMeta.expression || null) : null;
+        if (field.field_type === 'formula' && categoryMeta && categoryMeta.hasFormulaRules && !categoryFormula) { resolved[key] = null; return null; }
+        if (!fieldCategoryApplicable(field, skuCategory)) { resolved[key] = 0; return 0; }
         if (field.field_type === 'reference') {
           const sourceValues = referenceValuesByField.get(field.field_key);
           const raw = sourceValues && sourceValues.has(String(sku.sku_code || '').trim()) ? sourceValues.get(String(sku.sku_code || '').trim()) : null;
@@ -1822,8 +1858,8 @@ function registerPriceSystemRoutes(app, deps) {
         let usesLiveExchangeRate = false;
         try {
           const vars = Object.assign({}, base, resolved);
-          expression = normalizeFormulaExpression(categoryFormula || field.formula, fields);
-          const expressionVariables = getFormulaVariables(expression);
+          expression = categoryMeta && categoryMeta.expression || '';
+          const expressionVariables = categoryMeta && categoryMeta.variables || [];
           usesLiveExchangeRate = expressionVariables.includes('exchange_rate');
           if (usesLiveExchangeRate) {
             const exchangeRateMeta = resolveFormulaExchangeRate(expression, {
@@ -1944,7 +1980,7 @@ function registerPriceSystemRoutes(app, deps) {
         return resolved[key];
       }
 
-      const costFieldApplies = projectedWacCostField && isCategoryApplicable(projectedWacCostField, skuCategory);
+      const costFieldApplies = projectedWacCostField && fieldCategoryApplicable(projectedWacCostField, skuCategory);
       let incomingUnitCost = costFieldApplies ? resolveField(projectedWacCostField.field_key) : null;
       const incomingCostResolutionError = !!(projectedWacCostField && errors[projectedWacCostField.field_key]);
       const incomingCostManualMissing = !!(projectedWacCostField && costFieldApplies &&
@@ -1999,7 +2035,7 @@ function registerPriceSystemRoutes(app, deps) {
 
       const values = {};
       fields.forEach(field => {
-        if (!isCategoryApplicable(field, skuCategory)) values[field.field_key] = null;
+        if (!fieldCategoryApplicable(field, skuCategory)) values[field.field_key] = null;
         else if (Number(field.sync_wac || 0) === 1) values[field.field_key] = resolveField(field.field_key);
         else if (field.field_type === 'formula' || field.field_type === 'reference') values[field.field_key] = resolveField(field.field_key);
         else {
