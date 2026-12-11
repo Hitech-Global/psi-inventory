@@ -46,6 +46,6 @@ test('CSS changes are scoped only to actual PO table headers and cells',()=>{
   assert.doesNotMatch(style,/#pi-table[^\n]*po-plan-col-left/);
 });
 test('PO script revision changes so browser does not retain old centered table',()=>{
-  assert.equal(bootstrap.ASSET_VERSION,'20261022d');
-  assert.match(bootstrap.UI_MARKER,/po-plan-ui\.js\?v=20261022d/);
+  assert.equal(bootstrap.ASSET_VERSION,'20261211-po-export-layout-1');
+  assert.match(bootstrap.UI_MARKER,/po-plan-ui\.js\?v=20261211-po-export-layout-1/);
 });
