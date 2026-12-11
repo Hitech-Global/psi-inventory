@@ -1036,7 +1036,7 @@ function styles(){
  '.ps-fields-add{height:34px;padding:0 13px;border:1px solid #0071e3;border-radius:8px;background:#0071e3;color:#fff;font:inherit;font-weight:600;cursor:pointer}.ps-fields-add:hover{background:#0066cc}',
  '.ps-fields-copy{height:32px;padding:0 10px;border:1px solid #b9d2ef;border-radius:8px;background:#f5f9ff;color:#1769b2;font:inherit;font-size:11px;cursor:pointer;white-space:nowrap}.ps-fields-copy:hover:not(:disabled){background:#eaf3ff}.ps-fields-copy:disabled{opacity:.4;cursor:not-allowed}',
  '#modal-content.modal-price-field-copy{width:min(780px,calc(100vw - 32px));max-width:780px;max-height:calc(100vh - 28px);border-radius:14px;overflow:hidden}#modal-content.modal-price-field-copy .modal-body{max-height:calc(100vh - 130px);overflow-y:auto;padding:18px 22px 22px}#modal-content.modal-price-field-copy .modal-header{padding:17px 22px;border-bottom:1px solid #e8e8ed}#modal-content.modal-price-field-copy .modal-footer{padding:12px 22px;border-top:1px solid #e8e8ed}',
- '.ps-field-copy{display:flex;flex-direction:column;gap:12px;color:#20242b;font-size:13px;line-height:1.5}.ps-field-copy-source{display:flex;align-items:center;gap:12px}.ps-field-copy-source label{flex:0 0 auto;color:#657080;font-size:12px;font-weight:600}.ps-field-copy-source select{flex:1;min-width:0;height:38px;padding:0 10px;border:1px solid #dfe3e9;border-radius:8px;background:#fff;color:#303743;font:inherit}.ps-field-copy-help{padding:10px 12px;border:1px solid #e5e9ef;border-radius:8px;background:#f8fafc;color:#737e8c;font-size:11px;line-height:1.6}.ps-field-copy-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#7a8492;font-size:11px}.ps-field-copy-toolbar button{height:29px;padding:0 9px;border:1px solid #dfe3e9;border-radius:7px;background:#fff;color:#3f4854;font:inherit;cursor:pointer}.ps-field-copy-list{display:flex;flex-direction:column;gap:7px;max-height:46vh;overflow:auto;padding:1px}.ps-field-copy-row{display:grid;grid-template-columns:18px minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px 12px;border:1px solid #e8eaef;border-radius:9px;background:#fff;cursor:pointer}.ps-field-copy-row:hover{border-color:#d5dce6;background:#fcfdff}.ps-field-copy-row>input{margin:0;accent-color:#0071e3}.ps-field-copy-main{min-width:0}.ps-field-copy-top{display:flex;align-items:center;justify-content:space-between;gap:10px}.ps-field-copy-name{font-size:12px;font-weight:650;color:#252a33}.ps-field-copy-key{display:block;margin-top:2px;color:#8a919c;font:10px ui-monospace,SFMono-Regular,Menlo,monospace}.ps-field-copy-meta{margin-top:5px;color:#858d98;font-size:10px}.ps-field-copy-badges{display:flex;align-items:center;justify-content:flex-end;gap:5px;flex-wrap:wrap}.ps-field-copy-badge{display:inline-flex;align-items:center;min-height:20px;padding:2px 7px;border-radius:999px;background:#f1f3f5;color:#626b78;font-size:10px;font-weight:600;white-space:nowrap}.ps-field-copy-badge.type-amount{background:#edf4ff;color:#3769a8}.ps-field-copy-badge.type-percent{background:#f3efff;color:#7554a5}.ps-field-copy-badge.type-formula{background:#f1f2f4;color:#5e6672}.ps-field-copy-badge.type-reference{background:#edf4ff;color:#2769b2}.ps-field-copy-badge.is-wac{background:#edf7f0;color:#267344}.ps-field-copy-badge.is-quote{background:#eef5ff;color:#3569a5}.ps-field-copy-badge.is-system{background:#fff5e7;color:#946200}.ps-field-copy-badge.is-existing{background:#fff5e7;color:#946200}.ps-field-copy-empty{padding:28px 14px;border:1px dashed #dfe3e9;border-radius:9px;text-align:center;color:#858d98;background:#fafbfc}',
+ '.ps-field-copy{display:flex;flex-direction:column;gap:12px;color:#20242b;font-size:13px;line-height:1.5}.ps-field-copy-source{display:flex;align-items:center;gap:12px}.ps-field-copy-source label{flex:0 0 auto;color:#657080;font-size:12px;font-weight:600}.ps-field-copy-source select{flex:1;min-width:0;height:38px;padding:0 10px;border:1px solid #dfe3e9;border-radius:8px;background:#fff;color:#303743;font:inherit}.ps-field-copy-help{padding:10px 12px;border:1px solid #e5e9ef;border-radius:8px;background:#f8fafc;color:#737e8c;font-size:11px;line-height:1.6}.ps-field-copy-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#7a8492;font-size:11px}.ps-field-copy-toolbar button{height:29px;padding:0 9px;border:1px solid #dfe3e9;border-radius:7px;background:#fff;color:#3f4854;font:inherit;cursor:pointer}.ps-field-copy-list{display:flex;flex-direction:column;gap:7px;max-height:46vh;overflow:auto;padding:1px}.ps-field-copy-row{display:grid;grid-template-columns:18px minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px 12px;border:1px solid #e8eaef;border-radius:9px;background:#fff;cursor:pointer}.ps-field-copy-row:hover{border-color:#d5dce6;background:#fcfdff}.ps-field-copy-row.is-existing{opacity:.68;cursor:not-allowed}.ps-field-copy-row.is-existing:hover{border-color:#e8eaef;background:#fff}.ps-field-copy-row>input{margin:0;accent-color:#0071e3}.ps-field-copy-main{min-width:0}.ps-field-copy-top{display:flex;align-items:center;justify-content:space-between;gap:10px}.ps-field-copy-name{font-size:12px;font-weight:650;color:#252a33}.ps-field-copy-key{display:block;margin-top:2px;color:#8a919c;font:10px ui-monospace,SFMono-Regular,Menlo,monospace}.ps-field-copy-meta{margin-top:5px;color:#858d98;font-size:10px}.ps-field-copy-badges{display:flex;align-items:center;justify-content:flex-end;gap:5px;flex-wrap:wrap}.ps-field-copy-badge{display:inline-flex;align-items:center;min-height:20px;padding:2px 7px;border-radius:999px;background:#f1f3f5;color:#626b78;font-size:10px;font-weight:600;white-space:nowrap}.ps-field-copy-badge.type-amount{background:#edf4ff;color:#3769a8}.ps-field-copy-badge.type-percent{background:#f3efff;color:#7554a5}.ps-field-copy-badge.type-formula{background:#f1f2f4;color:#5e6672}.ps-field-copy-badge.type-reference{background:#edf4ff;color:#2769b2}.ps-field-copy-badge.is-wac{background:#edf7f0;color:#267344}.ps-field-copy-badge.is-quote{background:#eef5ff;color:#3569a5}.ps-field-copy-badge.is-system{background:#fff5e7;color:#946200}.ps-field-copy-badge.is-existing{background:#fff5e7;color:#946200}.ps-field-copy-empty{padding:28px 14px;border:1px dashed #dfe3e9;border-radius:9px;text-align:center;color:#858d98;background:#fafbfc}',
 
  '.ps-field-list{display:flex;flex-direction:column;gap:8px}',
  '.ps-fields-section{margin-top:15px}.ps-fields-section:first-of-type{margin-top:0}.ps-fields-section-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin:0 1px 8px}.ps-fields-section-heading strong{color:#3f4752;font-size:12px;font-weight:700}.ps-fields-section-heading span{color:#8a929d;font-size:11px;line-height:1.45;text-align:right}.ps-system-column-row{background:#fbfcfe}.ps-system-column-mark{cursor:default!important;color:#8a929d;font-size:15px!important}.ps-system-column-row .ps-field-key{color:#9299a4}',
@@ -1680,6 +1680,15 @@ function psFieldCopyTargetSrpConfigured(){
   const scheme=state.scheme||{};
   return !!((String(scheme.srp_source_scheme_id||'').trim()&&String(scheme.srp_source_field_key||'').trim())||String(scheme.srp_formula||'').trim()||Object.keys(psFieldCopyParseRules(scheme.srp_formula_rules)).length);
 }
+function psFieldCopyExistsInTarget(field){
+  const key=String(field&&field.field_key||'');
+  if(!key)return true;
+  if(key==='srp'||(field&&field.is_builtin_srp))return psFieldCopyTargetSrpConfigured();
+  return (state.fields||[]).some(targetField=>!targetField.is_builtin_srp&&String(targetField.field_key||'')===key);
+}
+function psFieldCopySelectableCount(){
+  return (state.fieldCopyFields||[]).filter(field=>!psFieldCopyExistsInTarget(field)).length;
+}
 function psFieldCopyType(field){
   if(field&&field.field_type==='reference')return tr('referenceType');
   if(field&&field.field_type==='formula')return tr('calc');
@@ -1707,12 +1716,10 @@ function psRenderFieldCopyModal(){
   const sourceControl=sources.length
     ?'<div class="ps-field-copy-source"><label for="ps-field-copy-source">'+tr('copyFieldsSource')+'</label><select id="ps-field-copy-source" onchange="psFieldCopySourceChanged(this.value)" '+(state.fieldCopyBusy?'disabled':'')+'><option value="">'+tr('copyFieldsSourcePlaceholder')+'</option>'+sourceOptions+'</select></div>'
     :'<div class="ps-field-copy-empty">'+tr('copyFieldsNoOtherSchemes')+'</div>';
-  const targetKeys=new Set(state.fields.filter(field=>!field.is_builtin_srp&&field.field_key!=='srp').map(field=>String(field.field_key||'')));
-  const targetSrpConfigured=psFieldCopyTargetSrpConfigured();
   const rows=state.fieldCopyFields.map(field=>{
     const key=String(field.field_key||'');
     const isSrp=key==='srp'||!!field.is_builtin_srp;
-    const exists=isSrp?targetSrpConfigured:targetKeys.has(key);
+    const exists=psFieldCopyExistsInTarget(field);
     const checked=state.fieldCopySelection.includes(key);
     const typeClass=field.field_type==='reference'?'type-reference':(field.field_type==='amount'?'type-amount':(field.field_type==='percent'?'type-percent':(field.field_type==='formula'?'type-formula':'')));
     const badges='<span class="ps-field-copy-badge '+typeClass+'">'+esc(psFieldCopyType(field))+'</span>'
@@ -1722,13 +1729,13 @@ function psRenderFieldCopyModal(){
       +(exists?'<span class="ps-field-copy-badge is-existing">'+tr('copyFieldsAlreadyExists')+'</span>':'');
     const sourceScheme=state.schemes.find(item=>String(item.id)===String(field.source_scheme_id||''));
     const referenceMeta=field.field_type==='reference'?' · '+tr('referenceSourceScheme')+': '+(sourceScheme?schemeLabel(sourceScheme):String(field.source_scheme_id||''))+' / '+String(field.source_field_key||''):'';
-    return '<label class="ps-field-copy-row"><input type="checkbox" value="'+esc(key)+'" '+(checked?'checked':'')+' '+(state.fieldCopyBusy?'disabled':'')+' onchange="psToggleFieldCopySelection(this.value,this.checked)"><span class="ps-field-copy-main"><span class="ps-field-copy-top"><span class="ps-field-copy-name">'+esc(priceFieldDisplayName(field))+'</span><span class="ps-field-copy-badges">'+badges+'</span></span><code class="ps-field-copy-key">'+esc(key)+'</code><span class="ps-field-copy-meta">'+esc(psFieldCopyCategoryText(field)+referenceMeta)+'</span></span></label>';
+    return '<label class="ps-field-copy-row'+(exists?' is-existing':'')+'"><input type="checkbox" value="'+esc(key)+'" '+(checked?'checked':'')+' '+((state.fieldCopyBusy||exists)?'disabled':'')+' onchange="psToggleFieldCopySelection(this.value,this.checked)"><span class="ps-field-copy-main"><span class="ps-field-copy-top"><span class="ps-field-copy-name">'+esc(priceFieldDisplayName(field))+'</span><span class="ps-field-copy-badges">'+badges+'</span></span><code class="ps-field-copy-key">'+esc(key)+'</code><span class="ps-field-copy-meta">'+esc(psFieldCopyCategoryText(field)+referenceMeta)+'</span></span></label>';
   }).join('');
   const list=state.fieldCopyLoading
     ?'<div class="ps-field-copy-empty">'+tr('copyFieldsLoading')+'</div>'
     :(state.fieldCopyError?'<div class="ps-field-copy-empty">'+esc(state.fieldCopyError)+'</div>':(rows||'<div class="ps-field-copy-empty">'+tr('copyFieldsEmpty')+'</div>'));
   const selectedCount=state.fieldCopySelection.length;
-  const body='<div class="ps-field-copy">'+sourceControl+'<div class="ps-field-copy-help">'+tr('copyFieldsHint')+'</div><div class="ps-field-copy-toolbar"><span id="ps-field-copy-count">'+tr('copyFieldsSelected').replace('{count}',String(selectedCount))+'</span><button type="button" onclick="psToggleAllFieldCopySelection()" '+(!state.fieldCopyFields.length||state.fieldCopyLoading||state.fieldCopyBusy?'disabled':'')+'>'+((state.fieldCopyFields.length&&selectedCount===state.fieldCopyFields.length)?tr('copyFieldsDeselectAll'):tr('copyFieldsSelectAll'))+'</button></div><div class="ps-field-copy-list">'+list+'</div></div>';
+  const body='<div class="ps-field-copy">'+sourceControl+'<div class="ps-field-copy-help">'+tr('copyFieldsHint')+'</div><div class="ps-field-copy-toolbar"><span id="ps-field-copy-count">'+tr('copyFieldsSelected').replace('{count}',String(selectedCount))+'</span><button type="button" onclick="psToggleAllFieldCopySelection()" '+(!psFieldCopySelectableCount()||state.fieldCopyLoading||state.fieldCopyBusy?'disabled':'')+'>'+((psFieldCopySelectableCount()&&selectedCount===psFieldCopySelectableCount())?tr('copyFieldsDeselectAll'):tr('copyFieldsSelectAll'))+'</button></div><div class="ps-field-copy-list">'+list+'</div></div>';
   const footer='<button type="button" class="ps-field-modal-btn" onclick="closeModal()">'+tr('cancel')+'</button><button type="button" id="ps-field-copy-confirm" class="ps-field-modal-btn primary" onclick="psConfirmCopyFields()" '+(!selectedCount||state.fieldCopyLoading||state.fieldCopyBusy||!state.fieldCopySourceId?'disabled':'')+'>'+(state.fieldCopyBusy?tr('loading'):tr('copyFieldsConfirm'))+'</button>';
   state.modalLanguageRenderer=function(){psRenderFieldCopyModal();};
   openModal(tr('copyFieldsTitle'),body,footer,'modal-lg');
@@ -1757,7 +1764,7 @@ window.psLoadFieldCopySource=async function(sourceId){
     const data=await api('/api/price-system/schemes/'+encodeURIComponent(id)+'/fields');
     if(state.fieldCopySourceId!==id||!document.getElementById('modal-content')?.classList.contains('modal-price-field-copy'))return;
     state.fieldCopyFields=Array.isArray(data.fields)?data.fields:[];
-    state.fieldCopySelection=state.fieldCopyFields.map(field=>String(field.field_key||'')).filter(Boolean);
+    state.fieldCopySelection=state.fieldCopyFields.filter(field=>!psFieldCopyExistsInTarget(field)).map(field=>String(field.field_key||'')).filter(Boolean);
     state.fieldCopyLoading=false;
     psRenderFieldCopyModal();
   }catch(error){
@@ -1785,7 +1792,7 @@ window.psToggleFieldCopySelection=function(key,checked){
 };
 window.psToggleAllFieldCopySelection=function(){
   if(state.fieldCopyBusy||state.fieldCopyLoading)return;
-  const all=state.fieldCopyFields.map(field=>String(field.field_key||'')).filter(Boolean);
+  const all=state.fieldCopyFields.filter(field=>!psFieldCopyExistsInTarget(field)).map(field=>String(field.field_key||'')).filter(Boolean);
   state.fieldCopySelection=state.fieldCopySelection.length===all.length?[]:all;
   psUpdateFieldCopySelectionUI();
 };
@@ -1795,7 +1802,7 @@ function psUpdateFieldCopySelectionUI(){
   const count=document.getElementById('ps-field-copy-count');
   if(count)count.textContent=tr('copyFieldsSelected').replace('{count}',String(selected.size));
   const allButton=document.querySelector('#modal-content.modal-price-field-copy .ps-field-copy-toolbar button');
-  if(allButton)allButton.textContent=state.fieldCopyFields.length&&selected.size===state.fieldCopyFields.length?tr('copyFieldsDeselectAll'):tr('copyFieldsSelectAll');
+  if(allButton){const selectableCount=psFieldCopySelectableCount();allButton.disabled=!selectableCount||state.fieldCopyLoading||state.fieldCopyBusy;allButton.textContent=selectableCount&&selected.size===selectableCount?tr('copyFieldsDeselectAll'):tr('copyFieldsSelectAll');}
   const confirm=document.getElementById('ps-field-copy-confirm');
   if(confirm)confirm.disabled=!selected.size||state.fieldCopyLoading||state.fieldCopyBusy||!state.fieldCopySourceId;
 }
