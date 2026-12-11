@@ -923,7 +923,7 @@ function psShowCalculationPopover(cell) {
  const field=(Array.isArray(state.fields)?state.fields:[]).find(item=>String(item&&item.field_key||'')===key);
  if(!row||!field)return;
  const detailCache=window._psCalculationDetailCache||(window._psCalculationDetailCache=new Map());
- const cacheKey=[String(state.scheme&&state.scheme.id||''),sku,key].join('|');
+ const cacheKey=[String(state.scheme&&state.scheme.id||''),sku,key,JSON.stringify(row.values||{}),String(field.formula||''),JSON.stringify(field.formula_rules||{})].join('|');
  const cachedDetail=detailCache.get(cacheKey);
  const detail=cachedDetail&&cachedDetail.detail!==undefined?cachedDetail.detail:(row.calculation_details&&row.calculation_details[key]||null);
  let error=row.formula_errors&&row.formula_errors[key]||'';
