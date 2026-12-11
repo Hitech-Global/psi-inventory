@@ -6095,4 +6095,80 @@ I18N.dict.zh["user.external.pending"]="您的外部账号已注册，等待管�
   I18N.dict.en['sales.platform_store'] = 'Platform Store';
   I18N.dict.id['sales.platform_store'] = 'Toko Platform';
 
+
+  // CI-PL-COMPLETE-I18N-DICT-V1
+  // The legacy English/Indonesian hidden source-table templates had fewer columns than the current renderer.
+  // Keep their header order identical to renderOperationalCITable so unified-row extraction never shifts data.
+  var ciSourceHeader = "<div class=\"table-container\" style=\"box-shadow:none;border-radius:0\"><table class=\"data-table\"><thead><tr><th>CI No</th><th>CI Type</th><th>Related PI</th><th>Brand</th><th>Country</th><th>Warehouse</th><th>Clearance Type</th><th>Ship Date</th><th>Currency</th><th>CI Amount</th><th>Paid Deposit</th><th>Payable Balance</th><th>Paid Balance</th><th>Balance Payment Status</th><th>Related Logistics Batch</th><th>Logistics Status</th><th>Inbound Status</th><th>Status</th><th>Actions</th></tr></thead><tbody>";
+  I18N.dict.en["gen.L5761.2"] = ciSourceHeader;
+  I18N.dict.id["gen.L5761.2"] = ciSourceHeader;
+  I18N.dict.zh["ci.type.operational"]="运营CI"; I18N.dict.en["ci.type.operational"]="Operations CI"; I18N.dict.id["ci.type.operational"]="CI Operasional";
+  I18N.dict.zh["ci.type.historical"]="历史CI"; I18N.dict.en["ci.type.historical"]="Historical CI"; I18N.dict.id["ci.type.historical"]="CI Historis";
+  I18N.dict.zh["ci.clearance.filter"]="清关方式"; I18N.dict.en["ci.clearance.filter"]="Clearance Method"; I18N.dict.id["ci.clearance.filter"]="Metode Kepabeanan";
+  I18N.dict.zh["ci.clearance.formal"]="正清"; I18N.dict.en["ci.clearance.formal"]="Formal Customs Clearance"; I18N.dict.id["ci.clearance.formal"]="Jalur Bea Cukai Resmi";
+  I18N.dict.zh["ci.clearance.non_formal"]="非正清"; I18N.dict.en["ci.clearance.non_formal"]="Non-formal Customs Clearance"; I18N.dict.id["ci.clearance.non_formal"]="Jalur Bea Cukai Non-formal";
+  I18N.dict.zh["ci.clearance.unset"]="未设置"; I18N.dict.en["ci.clearance.unset"]="Not Set"; I18N.dict.id["ci.clearance.unset"]="Belum Diatur";
+  I18N.dict.zh["ci.clearance.updated"]="历史 CI 清关方式已更新"; I18N.dict.en["ci.clearance.updated"]="Historical CI clearance method updated"; I18N.dict.id["ci.clearance.updated"]="Metode kepabeanan CI historis diperbarui";
+  I18N.dict.zh["ci.no"]="CI号"; I18N.dict.en["ci.no"]="CI No."; I18N.dict.id["ci.no"]="No. CI";
+  I18N.dict.zh["ci.col.type"]="CI类型"; I18N.dict.en["ci.col.type"]="CI Type"; I18N.dict.id["ci.col.type"]="Tipe CI";
+  I18N.dict.zh["ci.clearance_type"]="清关方式"; I18N.dict.en["ci.clearance_type"]="Clearance Method"; I18N.dict.id["ci.clearance_type"]="Metode Kepabeanan";
+  I18N.dict.zh["ci.col.logistics_status"]="物流状态"; I18N.dict.en["ci.col.logistics_status"]="Logistics Status"; I18N.dict.id["ci.col.logistics_status"]="Status Logistik";
+  I18N.dict.zh["ci.amount"]="CI金额"; I18N.dict.en["ci.amount"]="CI Amount"; I18N.dict.id["ci.amount"]="Jumlah CI";
+  I18N.dict.zh["ci.paid_amount"]="已付金额"; I18N.dict.en["ci.paid_amount"]="Paid Amount"; I18N.dict.id["ci.paid_amount"]="Jumlah Dibayar";
+  I18N.dict.zh["ci.unpaid_amount"]="未结金额"; I18N.dict.en["ci.unpaid_amount"]="Outstanding Amount"; I18N.dict.id["ci.unpaid_amount"]="Jumlah Belum Dibayar";
+  I18N.dict.zh["ci.payment_status"]="付款状态"; I18N.dict.en["ci.payment_status"]="Payment Status"; I18N.dict.id["ci.payment_status"]="Status Pembayaran";
+  I18N.dict.zh["ci.final_balance_due_date"]="尾款到期日"; I18N.dict.en["ci.final_balance_due_date"]="Final Balance Due Date"; I18N.dict.id["ci.final_balance_due_date"]="Tanggal Jatuh Tempo Pelunasan";
+  I18N.dict.zh["ci.historical_paid"]="导入历史已付"; I18N.dict.en["ci.historical_paid"]="Previously Paid (Imported)"; I18N.dict.id["ci.historical_paid"]="Pembayaran Historis (Impor)";
+  I18N.dict.zh["ci.subsequent_paid"]="后续已付"; I18N.dict.en["ci.subsequent_paid"]="Subsequent Payments"; I18N.dict.id["ci.subsequent_paid"]="Pembayaran Berikutnya";
+  I18N.dict.zh["ci.deduction"]="抵扣"; I18N.dict.en["ci.deduction"]="Deduction"; I18N.dict.id["ci.deduction"]="Pengurangan";
+  I18N.dict.zh["ci.rounding"]="抹零"; I18N.dict.en["ci.rounding"]="Rounding Adjustment"; I18N.dict.id["ci.rounding"]="Penyesuaian Pembulatan";
+  I18N.dict.en["status.pending_approval"]="Pending Approval"; I18N.dict.id["status.pending_approval"]="Menunggu Persetujuan";
+  I18N.dict.en["status.approved"]="Approved"; I18N.dict.id["status.approved"]="Disetujui";
+  I18N.dict.en["status.rejected"]="Rejected"; I18N.dict.id["status.rejected"]="Ditolak";
+  I18N.dict.en["status.partial_deduction"]="Partially Deducted"; I18N.dict.id["status.partial_deduction"]="Sebagian Dikurangi";
+  I18N.dict.en["status.partial_rounding"]="Partially Rounded"; I18N.dict.id["status.partial_rounding"]="Sebagian Dibulatkan";
+  I18N.dict.en["status.deduction_settled"]="Fully Settled by Deduction"; I18N.dict.id["status.deduction_settled"]="Lunas melalui Pengurangan";
+  I18N.dict.en["status.partial_payment_partial_deduction"]="Partially Paid and Deducted"; I18N.dict.id["status.partial_payment_partial_deduction"]="Sebagian Dibayar dan Dikurangi";
+  I18N.dict.en["status.reversed"]="Reversed"; I18N.dict.id["status.reversed"]="Dibatalkan";
+  I18N.dict.en["status.cancelled"]="Cancelled"; I18N.dict.id["status.cancelled"]="Dibatalkan";
+  // Complete English and Bahasa Indonesia labels used by current CI/PL lists, forms and details.
+  I18N.dict.en["ci.col.ship_date"]="Ship Date"; I18N.dict.id["ci.col.ship_date"]="Tanggal Pengiriman";
+  I18N.dict.en["ci.col.related_logistics"]="Related Logistics Batch"; I18N.dict.id["ci.col.related_logistics"]="Batch Logistik Terkait";
+  I18N.dict.en["ci.col.inbound_status"]="Inbound Status"; I18N.dict.id["ci.col.inbound_status"]="Status Barang Masuk";
+  I18N.dict.en["ci.status.shipped"]="Shipped"; I18N.dict.id["ci.status.shipped"]="Dikirim";
+  I18N.dict.en["ci.more_pi"]="more"; I18N.dict.id["ci.more_pi"]="lainnya";
+  I18N.dict.en["ci.collapse"]="Show less"; I18N.dict.id["ci.collapse"]="Ciutkan";
+  I18N.dict.en["gen.L5783.2"]="For historical purchase amount and payable management only; does not affect inventory, WAC, or order forecasts."; I18N.dict.id["gen.L5783.2"]="Hanya untuk pengelolaan nilai pembelian historis dan utang; tidak memengaruhi inventaris, WAC, atau prakiraan pesanan.";
+  I18N.dict.en["ci.no.auto"]="Leave blank to generate automatically"; I18N.dict.id["ci.no.auto"]="Kosongkan untuk dibuat otomatis";
+  I18N.dict.en["ci.no.hint"]="Leave blank to generate automatically; entered values must be unique."; I18N.dict.id["ci.no.hint"]="Kosongkan untuk dibuat otomatis; nomor yang diisi harus unik.";
+  I18N.dict.en["app.select"]="Please select"; I18N.dict.id["app.select"]="Silakan pilih";
+  I18N.dict.en["hci.footer_btns"]="<button class=\"btn btn-secondary\" onclick=\"closeModal()\">Cancel</button><button class=\"btn btn-primary\" id=\"hci-save\" onclick=\"saveHistoricalCI()\">Import</button>";
+  I18N.dict.id["hci.footer_btns"]="<button class=\"btn btn-secondary\" onclick=\"closeModal()\">Batal</button><button class=\"btn btn-primary\" id=\"hci-save\" onclick=\"saveHistoricalCI()\">Impor</button>";
+  I18N.dict.en["hci.gross_auto_hint"]="When a PI is linked, the historical CI gross amount is calculated automatically from the CI line items."; I18N.dict.id["hci.gross_auto_hint"]="Jika PI ditautkan, total nilai barang CI historis dihitung otomatis dari rincian item CI.";
+  I18N.dict.en["hci.gross_auto_required"]="Select the related PI and enter the shipped quantity and unit price for each CI item; the gross amount is calculated automatically."; I18N.dict.id["hci.gross_auto_required"]="Pilih PI terkait dan isi jumlah pengiriman serta harga satuan setiap item CI; total nilai barang akan dihitung otomatis.";
+  I18N.dict.en["ci.new_ci"]="Create CI"; I18N.dict.id["ci.new_ci"]="Buat CI";
+  I18N.dict.en["ci.type.op"]="Operations CI"; I18N.dict.id["ci.type.op"]="CI Operasional";
+  I18N.dict.en["ci.type.hist"]="Historical CI"; I18N.dict.id["ci.type.hist"]="CI Historis";
+  I18N.dict.en["ci.type.hint"]="Operations CIs can be linked to multiple PIs; historical CIs are only for historical purchase amount management."; I18N.dict.id["ci.type.hint"]="CI Operasional dapat ditautkan ke beberapa PI; CI Historis hanya untuk pengelolaan nilai pembelian historis.";
+  I18N.dict.en["app.cancel"]="Cancel"; I18N.dict.id["app.cancel"]="Batal";
+  I18N.dict.en["ci.select_pi"]="Select Related PI"; I18N.dict.id["ci.select_pi"]="Pilih PI Terkait";
+  I18N.dict.en["field.shipment_batch"]="Shipment Batch"; I18N.dict.id["field.shipment_batch"]="Batch Pengiriman";
+  I18N.dict.en["ci.select_pi_first"]="Please select a supplier and PI first."; I18N.dict.id["ci.select_pi_first"]="Silakan pilih pemasok dan PI terlebih dahulu.";
+  I18N.dict.en["ci.new_op_ci"]="Create Operations CI"; I18N.dict.id["ci.new_op_ci"]="Buat CI Operasional";
+  I18N.dict.en["app.create"]="Create"; I18N.dict.id["app.create"]="Buat";
+  I18N.dict.en["ci.no_pi_sel"]="Please select at least one PI."; I18N.dict.id["ci.no_pi_sel"]="Silakan pilih minimal satu PI.";
+  I18N.dict.en["ci.ship_date_req"]="Please enter the actual shipment date."; I18N.dict.id["ci.ship_date_req"]="Silakan isi tanggal pengiriman aktual.";
+  I18N.dict.en["ci.no_items"]="Please add at least one shipment item."; I18N.dict.id["ci.no_items"]="Silakan tambahkan setidaknya satu item pengiriman.";
+  I18N.dict.en["app.creating"]="Creating..."; I18N.dict.id["app.creating"]="Membuat...";
+  I18N.dict.en["ci.created"]="CI created successfully"; I18N.dict.id["ci.created"]="CI berhasil dibuat";
+  I18N.dict.en["ci.error.history_edit_permission"]="You do not have permission to edit historical CIs."; I18N.dict.id["ci.error.history_edit_permission"]="Anda tidak memiliki izin untuk mengedit CI historis.";
+  I18N.dict.en["ci.toast.historical_updated"]="Historical CI updated successfully"; I18N.dict.id["ci.toast.historical_updated"]="CI historis berhasil diperbarui.";
+  I18N.dict.en["ci.error.minimum_two_batches"]="Please select at least two batches."; I18N.dict.id["ci.error.minimum_two_batches"]="Silakan pilih minimal dua batch.";
+  I18N.dict.en["ci.error.invalid_combined_delivery_fee"]="Please enter a valid combined delivery fee."; I18N.dict.id["ci.error.invalid_combined_delivery_fee"]="Silakan masukkan jumlah biaya pengiriman gabungan yang valid.";
+  I18N.dict.en["ci.error.clearance_method_required"]="Please select a clearance method: formal or non-formal."; I18N.dict.id["ci.error.clearance_method_required"]="Silakan pilih metode kepabeanan: formal atau non-formal.";
+  I18N.dict.en["permission.denied"]="You do not have permission to perform this action."; I18N.dict.id["permission.denied"]="Anda tidak memiliki izin untuk melakukan tindakan ini.";
+  I18N.dict.en["modal.body.viewCI"]="<div class=\"detail-card\" style=\"box-shadow:none;padding:0\"><div class=\"detail-section\"><h3>Basic Information</h3><div class=\"detail-grid\">{v1}<div class=\"detail-item\"><span class=\"detail-label\">Actual Shipment Date</span><span class=\"detail-value{v2}\">{v3}</span></div>{v4}{v5}{v6}</div></div></div>";
+  I18N.dict.id["modal.body.viewCI"]="<div class=\"detail-card\" style=\"box-shadow:none;padding:0\"><div class=\"detail-section\"><h3>Informasi Dasar</h3><div class=\"detail-grid\">{v1}<div class=\"detail-item\"><span class=\"detail-label\">Tanggal Pengiriman Aktual</span><span class=\"detail-value{v2}\">{v3}</span></div>{v4}{v5}{v6}</div></div></div>";
+  I18N.dict.id["html.renderCI"] = '<div id="flash-container"></div><div class="filter-bar"><div class="filter-form"><div class="filter-group"><label>Jenis Dokumen</label><select id="ci-source-mode" onchange="onCISourceModeChange()"><option value="operational">CI Operasional</option><option value="historical">CI Historis</option><option value="all">Semua</option></select></div>{v3}<div class="filter-actions"><button class="btn btn-primary btn-sm" onclick="loadCI()">Cari</button>{v1}{v2}</div></div></div><div class="table-section"><div class="table-section-title"><div class="table-section-title-left">🚚 Daftar CI/PL</div></div><div id="ci-purchase-summary"></div><div id="ci-table"></div></div>';
+
 })();

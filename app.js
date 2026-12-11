@@ -13914,8 +13914,9 @@ function canImportHistoricalCI(){return hasPermission('ci_create')}
 function ciClearanceLabel(v){return v==='formal'?t('ci.clearance.formal','正清'):v==='non_formal'?t('ci.clearance.non_formal','非正清'):t('ci.clearance.unset','未设置');}
 function ciPaymentStatusLabel(status){var keys={unpaid:'status.unpaid',paid:'status.paid',partial_paid:'status.partial_paid',pending_approval:'status.pending_approval',approved:'status.approved',rejected:'status.rejected',partial_deduction:'status.partial_deduction',partial_rounding:'status.partial_rounding',deduction_settled:'status.deduction_settled',partial_payment_partial_deduction:'status.partial_payment_partial_deduction',reversed:'status.reversed',cancelled:'status.cancelled'};var key=keys[String(status||'')];return key?t(key,String(status||'—')):(status||'—');}
 function ciClearanceLabelForCI(v,tradeMode){if(String(tradeMode||'').toLowerCase()==='domestic'||v==='domestic')return t('pi.trade_mode.domestic','国内贸易');return ciClearanceLabel(v);}
+// CI-PL-COMPLETE-I18N-V1
 async function renderCI(){
-  const ciFilterControls = '<div class="filter-group"><label>'+t('logistics.detail.logistics_status','物流状态')+'</label><select id="ci-logistics-fs"><option value="">'+t('common.all','全部')+'</option>'+logisticsFilterOptions('')+'</select></div><div class="filter-group"><label>清关方式</label><select id="ci-clearance-filter" onchange="onCIFilterChange()"><option value="">全部</option><option value="formal">正清</option><option value="non_formal">非正清</option><option value="unset">未设置</option></select></div><div class="filter-group"><label>'+t('ci.046','CI状态')+'</label><select id="ci-status-filter" onchange="loadCI()"><option value="active" selected>'+t('ci.047','有效CI')+'</option><option value="cancelled">'+t('ci.048','已作废')+'</option><option value="all">'+t('ci.049','全部状态')+'</option></select></div><div class="filter-group"><label>'+t('field.country','国家')+'</label><select id="ci-country" onchange="onCIFilterChange()"><option value="">'+t('common.all','全部')+'</option></select></div><div class="filter-group"><label>'+t('field.target_warehouse','仓库')+'</label><select id="ci-warehouse" onchange="onCIFilterChange()"><option value="">'+t('common.all','全部')+'</option></select></div><div class="filter-group"><label>'+t('field.brand','品牌')+'</label><select id="ci-brand" onchange="onCIFilterChange()"><option value="">'+t('common.all','全部')+'</option></select></div>';
+  const ciFilterControls = '<div class="filter-group"><label>'+t('logistics.detail.logistics_status','物流状态')+'</label><select id="ci-logistics-fs"><option value="">'+t('common.all','全部')+'</option>'+logisticsFilterOptions('')+'</select></div><div class="filter-group"><label>'+t('ci.clearance.filter','清关方式')+'</label><select id="ci-clearance-filter" onchange="onCIFilterChange()"><option value="">'+t('common.all','全部')+'</option><option value="formal">'+t('ci.clearance.formal','正清')+'</option><option value="non_formal">'+t('ci.clearance.non_formal','非正清')+'</option><option value="unset">'+t('ci.clearance.unset','未设置')+'</option></select></div><div class="filter-group"><label>'+t('ci.046','CI状态')+'</label><select id="ci-status-filter" onchange="loadCI()"><option value="active" selected>'+t('ci.047','有效CI')+'</option><option value="cancelled">'+t('ci.048','已作废')+'</option><option value="all">'+t('ci.049','全部状态')+'</option></select></div><div class="filter-group"><label>'+t('field.country','国家')+'</label><select id="ci-country" onchange="onCIFilterChange()"><option value="">'+t('common.all','全部')+'</option></select></div><div class="filter-group"><label>'+t('field.target_warehouse','仓库')+'</label><select id="ci-warehouse" onchange="onCIFilterChange()"><option value="">'+t('common.all','全部')+'</option></select></div><div class="filter-group"><label>'+t('field.brand','品牌')+'</label><select id="ci-brand" onchange="onCIFilterChange()"><option value="">'+t('common.all','全部')+'</option></select></div>';
   document.getElementById('content-inner').innerHTML=t('html.renderCI', '<div id="flash-container"></div><div class="filter-bar"><div class="filter-form"><div class="filter-group"><label>CI类型</label><select id="ci-source-mode" onchange="onCISourceModeChange()"><option value="all" selected>全部</option><option value="operational">运营 CI</option><option value="historical">历史 CI</option></select></div>{v3}<div class="filter-actions"><button class="btn btn-primary btn-sm" onclick="loadCI()">搜索</button>{v1}{v2}</div></div></div><div class="table-section"><div class="table-section-title"><div class="table-section-title-left">🚚 CI/PL列表</div></div><div id="ci-purchase-summary"></div><div id="ci-table"></div></div>', {v1: hasPermission('ci_create')?t('gen.L5756.1','<button class="btn btn-primary btn-sm" onclick="createCI()">➕ 新建CI</button>'):'', v2: '', v3: ciFilterControls});
   refreshCIFilterOptions();
   loadCI();
@@ -13938,7 +13939,12 @@ async function refreshCIFilterOptions(){
 function fillCISelect(id, values, current){
   const sel=document.getElementById(id); if(!sel)return;
   const keep=values.indexOf(current)>=0?current:'';
-  sel.innerHTML='<option value="">'+t('common.all','全部')+'</option>'+values.map(function(v){return '<option value="'+esc(String(v))+'"'+(v===keep?' selected':'')+'>'+esc(String(v))+'</option>';}).join('');
+  // Translate display text only; keep the original country value for API filtering.
+  sel.innerHTML='<option value="">'+t('common.all','全部')+'</option>'+values.map(function(v){
+    const raw=String(v);
+    const label=id==='ci-country'&&typeof countryLabel==='function'?countryLabel(raw):raw;
+    return '<option value="'+esc(raw)+'"'+(v===keep?' selected':'')+'>'+esc(label)+'</option>';
+  }).join('');
 }
 function onCIFilterChange(){ refreshCIFilterOptions(); loadCI(); }
 function renderOperationalCITable(data){
@@ -13966,8 +13972,7 @@ function renderUnifiedCITable(operationalData,historicalData){
     ['仓库','field.target_warehouse'],['清关方式','ci.clearance_type'],['CI日期','field.ci_date'],
     ['CI金额','ci.amount'],['总运费','ci.col.total_freight'],
     ['运费占比','ci.col.freight_ratio'],['已付金额','ci.paid_amount'],['未结金额','ci.unpaid_amount'],
-    ['付款状态','ci.payment_status'],['物流状态','ci.col.logistics_status'],
-    ['入库状态','ci.col.inbound_status'],['到期日','field.due_date'],['操作','common.actions']
+    ['尾款到期日','ci.final_balance_due_date'],['付款状态','ci.payment_status'],['物流状态','ci.col.logistics_status'],['操作','common.actions']
   ];
   var table=document.createElement('table');
   table.className='data-table ci-unified-table';
@@ -14030,10 +14035,9 @@ function renderUnifiedCITable(operationalData,historicalData){
     var freightRatio=cell(srcTable,sourceRow,['运费占比','Freight Ratio']);freightRatio.setAttribute('data-ci-freight-cell','ratio');freightRatio.setAttribute('data-ci-id',String(c.id));tr.appendChild(freightRatio);
     tr.appendChild(moneyCell(Number(c.actual_deducted_deposit||0)+Number(c.balance_paid_amount||0)));
     tr.appendChild(moneyCell(c.balance_unpaid_amount));
-    tr.appendChild(cell(srcTable,sourceRow,['尾款状态','付款状态','Balance Payment Status','Payment Status']));
+    tr.appendChild(cell(srcTable,sourceRow,['尾款到期日','到期日','Due Date'],fmtDate(c.due_date)));
+    var paymentStatusCell=cell(srcTable,sourceRow,['尾款状态','付款状态','Balance Payment Status','Payment Status']);paymentStatusCell.textContent=ciPaymentStatusLabel(c.balance_payment_status);tr.appendChild(paymentStatusCell);
     tr.appendChild(cell(srcTable,sourceRow,['物流状态','Logistics Status']));
-    tr.appendChild(cell(srcTable,sourceRow,['入库状态','Inbound Status']));
-    tr.appendChild(cell(srcTable,sourceRow,['到期日','Due Date'],fmtDate(c.due_date)));
     tr.appendChild(cell(srcTable,sourceRow,['操作','Actions']));
     tbody.appendChild(tr);
   }
@@ -14073,18 +14077,17 @@ function renderUnifiedCITable(operationalData,historicalData){
     tr.appendChild(textCell(historicalFreightRatio));
     tr.appendChild(moneyCell(Number(h.historical_paid_amount||0)+Number(h.subsequent_paid_amount||0)));
     tr.appendChild(moneyCell(h.unpaid_amount));
-    tr.appendChild(cell(srcTable,sourceRow,['付款状态','Payment Status']));
+    tr.appendChild(cell(srcTable,sourceRow,['尾款到期日','到期日','Due Date'],fmtDate(h.due_date)));
+    var historicalPaymentStatusCell=cell(srcTable,sourceRow,['付款状态','Payment Status']);historicalPaymentStatusCell.textContent=ciPaymentStatusLabel(h.payment_status);tr.appendChild(historicalPaymentStatusCell);
     tr.appendChild(textCell('—'));
-    tr.appendChild(textCell('—'));
-    tr.appendChild(cell(srcTable,sourceRow,['到期日','Due Date']));
     tr.appendChild(cell(srcTable,sourceRow,['操作','Actions']));
     tbody.appendChild(tr);
 
     var detail=document.createElement('tr');detail.className='ci-historical-detail-row';detail.id='ci-historical-detail-'+h.id;detail.hidden=true;
     var td=document.createElement('td');td.colSpan=columns.length;
     var items=[
-      ['导入历史已付',h.historical_paid_amount],['后续已付',h.subsequent_paid_amount],
-      ['抵扣',h.deduction_amount],['抹零',h.rounding_amount]
+      [t('ci.historical_paid','导入历史已付'),h.historical_paid_amount],[t('ci.subsequent_paid','后续已付'),h.subsequent_paid_amount],
+      [t('ci.deduction','抵扣'),h.deduction_amount],[t('ci.rounding','抹零'),h.rounding_amount]
     ];
     td.innerHTML='<div class="ci-historical-payment-grid" style="display:grid;grid-template-columns:repeat(4,minmax(130px,1fr));gap:10px;padding:12px 14px;background:#f5f5f7;border:1px solid #e5e5ea;border-radius:10px">'+items.map(function(item){
       return '<div style="display:flex;flex-direction:column;gap:5px"><span style="font-size:12px;color:#86868b">'+esc(item[0])+'</span><strong style="font-size:13px;color:#1d1d1f;font-weight:600">'+esc(fmtMoney(Number(item[1]||0)))+'</strong></div>';
@@ -14318,7 +14321,7 @@ async function createHistoricalCI(){
     // Row 4: Country + Currency (auto-filled)
     body+='<div class="form-grid">';
     body+='<div class="form-group"><label>'+t('field.country','采购归属国家')+' <span class="required">*</span></label><select id="hci-country"><option value="">'+t('app.select','请选择')+'</option>';
-    countries.forEach(function(c){body+='<option value="'+esc(c.code)+'"'+(c.default_currency?' data-cur="'+esc(c.default_currency)+'"':'')+'>'+esc(c.name)+(c.flag?' '+c.flag:'')+'</option>';});
+    countries.forEach(function(c){body+='<option value="'+esc(c.code)+'"'+(c.default_currency?' data-cur="'+esc(c.default_currency)+'"':'')+'>'+esc(countryLabel(c.name))+(c.flag?' '+c.flag:'')+'</option>';});
     body+='</select></div>';
     body+='<div class="form-group"><label>'+t('field.currency','币种')+' <span class="required">*</span></label><select id="hci-currency">';
     currencies.forEach(function(c){body+='<option value="'+esc(c.code)+'"'+(c.symbol?' data-symbol="'+esc(c.symbol)+'"':'')+'>'+esc(c.code)+(c.symbol?' ('+c.symbol+')':'')+'</option>';});
@@ -14770,14 +14773,14 @@ async function viewHistoricalCI(id,backPay,backMode){
         '</tbody></table>'+
         '<div style="font-size:12px;color:#999;margin-top:8px">'+t('hci.items_note','SKU 级成交价格快照，创建时锁定，不可编辑')+'</div></div>';
     }
-    openModal(t('modal.title.viewHistoricalCI', '历史 CI - {v1}', {v1: esc(h.historical_ci_no)}),t('modal.body.viewHistoricalCI', '<div class="detail-card" style="box-shadow:none;padding:0"><div style="background:#f6ffed;border:1px solid #b7eb8f;border-radius:6px;padding:10px;margin-bottom:14px;font-size:13px">source_mode = historical；仅参与采购金额和应付统计，不进入 PO/PI/PL/Inbound、库存、WAC 或订单预测。</div><div class="detail-grid">{v1}<div class="detail-item"><span class="detail-label">'+t('field.actual_ship_date','实际出货日期')+'</span><span class="detail-value{v2}">{v3}</span></div>{v4}</div>{v5}</div>', {v1: [[t('gen.L5822.1','历史CI编号'),h.historical_ci_no],[t('gen.L5822.2','供应商'),h.supplier_name],[t('gen.L5822.3','品牌'),h.brand_name],[t('gen.L5822.4','国家'),h.country],[t('field.target_warehouse','仓库'),h.target_warehouse||'—'],[t('ci.clearance_type','清关方式'),h.clearance_type?ciClearanceLabel(h.clearance_type):'—'],[t('gen.L5822.5','CI日期'),fmtDate(h.ci_date)],[t('gen.L5822.6','币种'),h.currency],[t('gen.L5822.7','总货款'),fmtMoney(h.gross_goods_amount,h.currency)],...hciExtraAmountFields,[t('gen.L5822.8','导入历史已付'),fmtMoney(h.historical_paid_amount,h.currency)],[t('gen.L5822.9','历史付款日期'),h.historical_paid_date||t('gen.L5822.10','未知')],[t('gen.L5822.11','后续已付'),fmtMoney(h.subsequent_paid_amount,h.currency)],[t('gen.L5822.12','抵扣'),fmtMoney(h.deduction_amount,h.currency)],[t('gen.L5822.13','抹零'),fmtMoney(h.rounding_amount,h.currency)],[t('gen.L5822.14','未结金额'),fmtMoney(h.unpaid_amount,h.currency)],[t('gen.L5822.15','付款状态'),PAY_STATUS_MAP[h.payment_status]||h.payment_status],[t('gen.L5822.16','付款条件'),h.payment_terms||'—'],[t('gen.L5822.17','到期日'),fmtDate(h.due_date)],[t('gen.L5822.18','原始凭证或备注'),h.source_note||'—']].map(x=>'<div class="detail-item"><span class="detail-label">'+x[0]+'</span><span class="detail-value">'+esc(x[1])+'</span></div>').join(''), v2: !h.actual_ship_date?' text-warning':'', v3: h.actual_ship_date?esc(fmtDate(h.actual_ship_date)):t("app.998", "\u5f85\u8865\u5145"), v4: canEdit?'<div class="detail-item" style="grid-column:1/-1"><button class="btn btn-secondary btn-sm" onclick="editActualShipDate(\'historical\',\''+h.id+'\',\''+(h.actual_ship_date||'')+t('gen.L5822.19','\')">补充/更正实际出货日期</button></div>'):'', v5: itemsSection+attachSection}),t('modal.footer.viewHistoricalCI', '{v1}{v3}{v2}<button class="btn btn-secondary" onclick="closeModal()">关闭</button>', {v1: back, v3: canEdit?'<button class="btn btn-secondary" onclick="editHistoricalCI(\''+h.id+'\')">编辑整张 CI</button>':'', v2: hasPermission('payment_view')&&h.payment_request_id?'<button class="btn btn-primary" onclick="viewPayment(\''+h.payment_request_id+t('gen.L5822.20','\')">付款与结算</button>'):''}))
+    openModal(t('modal.title.viewHistoricalCI', '历史 CI - {v1}', {v1: esc(h.historical_ci_no)}),t('modal.body.viewHistoricalCI', '<div class="detail-card" style="box-shadow:none;padding:0"><div style="background:#f6ffed;border:1px solid #b7eb8f;border-radius:6px;padding:10px;margin-bottom:14px;font-size:13px">source_mode = historical；仅参与采购金额和应付统计，不进入 PO/PI/PL/Inbound、库存、WAC 或订单预测。</div><div class="detail-grid">{v1}<div class="detail-item"><span class="detail-label">'+t('field.actual_ship_date','实际出货日期')+'</span><span class="detail-value{v2}">{v3}</span></div>{v4}</div>{v5}</div>', {v1: [[t('gen.L5822.1','历史CI编号'),h.historical_ci_no],[t('gen.L5822.2','供应商'),h.supplier_name],[t('gen.L5822.3','品牌'),h.brand_name],[t('gen.L5822.4','国家'),countryLabel(h.country)],[t('field.target_warehouse','仓库'),h.target_warehouse||'—'],[t('ci.clearance_type','清关方式'),h.clearance_type?ciClearanceLabel(h.clearance_type):'—'],[t('gen.L5822.5','CI日期'),fmtDate(h.ci_date)],[t('gen.L5822.6','币种'),h.currency],[t('gen.L5822.7','总货款'),fmtMoney(h.gross_goods_amount,h.currency)],...hciExtraAmountFields,[t('gen.L5822.8','导入历史已付'),fmtMoney(h.historical_paid_amount,h.currency)],[t('gen.L5822.9','历史付款日期'),h.historical_paid_date||t('gen.L5822.10','未知')],[t('gen.L5822.11','后续已付'),fmtMoney(h.subsequent_paid_amount,h.currency)],[t('gen.L5822.12','抵扣'),fmtMoney(h.deduction_amount,h.currency)],[t('gen.L5822.13','抹零'),fmtMoney(h.rounding_amount,h.currency)],[t('gen.L5822.14','未结金额'),fmtMoney(h.unpaid_amount,h.currency)],[t('gen.L5822.15','付款状态'),PAY_STATUS_MAP[h.payment_status]||h.payment_status],[t('gen.L5822.16','付款条件'),h.payment_terms||'—'],[t('gen.L5822.17','到期日'),fmtDate(h.due_date)],[t('gen.L5822.18','原始凭证或备注'),h.source_note||'—']].map(x=>'<div class="detail-item"><span class="detail-label">'+x[0]+'</span><span class="detail-value">'+esc(x[1])+'</span></div>').join(''), v2: !h.actual_ship_date?' text-warning':'', v3: h.actual_ship_date?esc(fmtDate(h.actual_ship_date)):t("app.998", "\u5f85\u8865\u5145"), v4: canEdit?'<div class="detail-item" style="grid-column:1/-1"><button class="btn btn-secondary btn-sm" onclick="editActualShipDate(\'historical\',\''+h.id+'\',\''+(h.actual_ship_date||'')+t('gen.L5822.19','\')">补充/更正实际出货日期</button></div>'):'', v5: itemsSection+attachSection}),t('modal.footer.viewHistoricalCI', '{v1}{v3}{v2}<button class="btn btn-secondary" onclick="closeModal()">关闭</button>', {v1: back, v3: canEdit?'<button class="btn btn-secondary" onclick="editHistoricalCI(\''+h.id+'\')">编辑整张 CI</button>':'', v2: hasPermission('payment_view')&&h.payment_request_id?'<button class="btn btn-primary" onclick="viewPayment(\''+h.payment_request_id+t('gen.L5822.20','\')">付款与结算</button>'):''}))
     // CI DETAIL PAY RECORDS：付款记录分区（历史 CI 全部应付项；注入于明细/附件分区之后）
     const payMb=document.querySelector('#modal-content .modal-body');
     if(payMb) payMb.insertAdjacentHTML('beforeend', renderCIPaymentRecords(h.payment_records||[], id, 'historical'));
   }catch(e){showToast(e.message,'danger')}
 }
 async function editHistoricalCI(id){
-  if(!hasPermission('ci_edit')){showToast('没有编辑历史 CI 的权限','danger');return;}
+  if(!hasPermission('ci_edit')){showToast(t('ci.error.history_edit_permission','You do not have permission to edit historical CIs.'),'danger');return;}
   try{
     const h=await api('/api/historical-commercial-invoices/'+encodeURIComponent(id));
     const field=function(label,key,type,value,attrs){return '<div class="form-group"><label>'+label+'</label><input class="form-control" type="'+(type||'text')+'" id="hcie-'+key+'" value="'+esc(value==null?'':String(value))+'" '+(attrs||'')+'></div>';};
@@ -14804,7 +14807,7 @@ async function saveHistoricalCIEdit(id){
   const body={historical_ci_no:get('no'),brand_name:get('brand'),country:get('country'),target_warehouse:get('warehouse'),ci_date:get('date'),actual_ship_date:get('ship-date'),clearance_type:get('clearance'),payment_terms:get('terms'),due_date:get('due'),source_note:get('note')};
   if(document.getElementById('hcie-gross'))Object.assign(body,{gross_goods_amount:get('gross'),currency:get('currency'),freight_amount:get('freight'),freight_currency:get('freight-currency'),customs_duty_idr:get('duty-idr'),customs_duty_rmb:get('duty-rmb')});
   const btn=document.getElementById('hcie-save');if(btn){btn.disabled=true;btn.textContent='保存中…';}
-  try{await api('/api/historical-commercial-invoices/'+encodeURIComponent(id),'PUT',body);showToast('历史 CI 已更新','success');closeModal();loadCI();}
+  try{await api('/api/historical-commercial-invoices/'+encodeURIComponent(id),'PUT',body);showToast(t('ci.toast.historical_updated','Historical CI updated successfully'),'success');closeModal();loadCI();}
   catch(e){showToast(e.message,'danger');if(btn){btn.disabled=false;btn.textContent='保存修改';}}
 }
 function parseHistoricalAttachments(val){ if(!val)return[]; try{ const v=typeof val==='string'?JSON.parse(val):val; return Array.isArray(v)?v:(v&&typeof v==='object'?[v]:[]); }catch(e){ return []; } }
@@ -14875,7 +14878,7 @@ async function viewCI(id, backPay, backMode){
         else if(f==='vat_amount'){v=fmtCIMoney(ci.vat_amount,ci.currency);}
         else if(f==='ci_total_amount'){v=fmtCIMoney(ci.total_amount!=null?ci.total_amount:(Number(ci.goods_amount||0)+Number(ci.vat_amount||0)),ci.currency);}
         else if(f==='related_pi_no'){var pns=[];try{pns=JSON.parse(ci.related_pi_nos||'[]');}catch(e){}if(pns.length===0&&ci.related_pi_no)pns=[ci.related_pi_no];v=pns.length>0?pns.map(esc).join('<br>'):'—';}
-        else if(f==='country'){var cv=ci[f];if(typeof getLang==='function'&&getLang()==='en'){cv=({'印度尼西亚':'Indonesia','泰国':'Thailand','马来西亚':'Malaysia'})[cv]||cv;}v=esc(cv);}
+        else if(f==='country'){var cv=ci[f];v=esc(countryLabel(cv));}
         else if(f==='import_duty_total'){var dutyCurrency=String(ci.import_duty_currency||ci.currency||'').trim().toUpperCase();v=fmtCIMoney(ci[f],dutyCurrency,ci.import_duty_rmb_conversion);}
         else if(f==='ci_logistics_status'){v=logisticsStatusLabelByKey(ci.ci_logistics_display_status||'');}
         else if(f==='actual_arrival_date'){v=esc(ci.actual_arrival_date_for_edit||ci.actual_arrival_date||'—');}
@@ -15158,7 +15161,7 @@ function updateSharedFeeModeFields(changed){
 }
 async function submitSharedLogisticsFee(ciId){
   const chosen=[...document.querySelectorAll('.sfee-batch:checked')];
-  if(chosen.length<2){showToast('请至少选择两个批次','warning');return;}
+  if(chosen.length<2){showToast(t('ci.error.minimum_two_batches','Please select at least two batches.'),'warning');return;}
   const modes=new Set(chosen.map(x=>x.dataset.mode));
   const matched=getSharedFeeSelectedForwarder(chosen.map(x=>x.value));
   if(matched.error||!matched.name){showToast(matched.error||'请先选择同一货代的批次','warning');return;}
@@ -15173,7 +15176,7 @@ async function submitSharedLogisticsFee(ciId){
     data.mode_amounts={sea:document.getElementById('sfee-sea').value,
       air:document.getElementById('sfee-air').value};
   }
-  if(!(Number(data.amount)>0)){showToast('请填写有效的合并派送费金额','warning');return;}
+  if(!(Number(data.amount)>0)){showToast(t('ci.error.invalid_combined_delivery_fee','Please enter a valid combined delivery fee.'),'warning');return;}
   if(!window.confirm('这会创建一笔真实的应付费用并提交付款审批。确认继续？'))return;
   const btn=document.getElementById('sfee-submit');
   if(btn){btn.disabled=true;btn.textContent='提交中…';}
@@ -15939,7 +15942,7 @@ async function saveNewCI(){
   if(!sd){showToast(t('ci.ship_date_req','请填写实际出货日期'),'warning');return;}
   var domesticOnly=Array.from(cbs).every(function(cb){return String(cb.dataset.tradeMode||'international')==='domestic';});
   var clearanceType=domesticOnly?'domestic':((document.getElementById('nci-clearance-type')||{}).value||'');
-  if(!domesticOnly&&!['formal','non_formal'].includes(clearanceType)){showToast('请选择清关方式：正清或非正清','warning');return;}
+  if(!domesticOnly&&!['formal','non_formal'].includes(clearanceType)){showToast(t('ci.error.clearance_method_required','Please select a clearance method: formal or non-formal.'),'warning');return;}
   var ciDate=(document.getElementById('nci-date')||{}).value||'';
   var items=[];
   var allItems=window._ciAllItems||[];
@@ -22435,7 +22438,7 @@ async function bootFromSession(){
     var batch=parseInt((document.getElementById('eci-shipment-batch')||{}).value||'1',10);
     if(!Number.isFinite(batch)||batch<1){showToast('发货批次必须大于等于 1','danger');return;}
     var clearanceType=domestic?'domestic':((document.getElementById('eci-clearance-type')||{}).value||'');
-    if(!domestic&&!['formal','non_formal'].includes(clearanceType)){showToast('请选择清关方式：正清或非正清','danger');return;}
+    if(!domestic&&!['formal','non_formal'].includes(clearanceType)){showToast(t('ci.error.clearance_method_required','Please select a clearance method: formal or non-formal.'),'danger');return;}
     var logisticsStatus=(document.getElementById('eci-logistics-status')||{}).value||'';
     var actualArrivalDate=(document.getElementById('eci-actual-arrival-date')||{}).value||'';
     var payload={ci_no:ciNo.trim(),ci_date:ciDate,actual_ship_date:shipDate,target_warehouse:warehouse.trim(),shipment_batch:batch,clearance_type:clearanceType,ci_logistics_status:logisticsStatus,actual_arrival_date:actualArrivalDate,difference_reason:((document.getElementById('eci-diff-reason')||{}).value||'').trim(),remark:((document.getElementById('eci-remark')||{}).value||'').trim()};
