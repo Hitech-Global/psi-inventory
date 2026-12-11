@@ -1680,6 +1680,12 @@ function psFieldCopyTargetSrpConfigured(){
   const scheme=state.scheme||{};
   return !!((String(scheme.srp_source_scheme_id||'').trim()&&String(scheme.srp_source_field_key||'').trim())||String(scheme.srp_formula||'').trim()||Object.keys(psFieldCopyParseRules(scheme.srp_formula_rules)).length);
 }
+function psFieldCopyExistsInTarget(field){
+  const key=String(field&&field.field_key||'');
+  if(!key)return true;
+  if(key==='srp'||(field&&field.is_builtin_srp))return psFieldCopyTargetSrpConfigured();
+  return (state.fields||[]).some(targetField=>!targetField.is_builtin_srp&&String(targetField.field_key||'')===key);
+}
 function psFieldCopyType(field){
   if(field&&field.field_type==='reference')return tr('referenceType');
   if(field&&field.field_type==='formula')return tr('calc');
@@ -1707,12 +1713,10 @@ function psRenderFieldCopyModal(){
   const sourceControl=sources.length
     ?'<div class="ps-field-copy-source"><label for="ps-field-copy-source">'+tr('copyFieldsSource')+'</label><select id="ps-field-copy-source" onchange="psFieldCopySourceChanged(this.value)" '+(state.fieldCopyBusy?'disabled':'')+'><option value="">'+tr('copyFieldsSourcePlaceholder')+'</option>'+sourceOptions+'</select></div>'
     :'<div class="ps-field-copy-empty">'+tr('copyFieldsNoOtherSchemes')+'</div>';
-  const targetKeys=new Set(state.fields.filter(field=>!field.is_builtin_srp&&field.field_key!=='srp').map(field=>String(field.field_key||'')));
-  const targetSrpConfigured=psFieldCopyTargetSrpConfigured();
   const rows=state.fieldCopyFields.map(field=>{
     const key=String(field.field_key||'');
     const isSrp=key==='srp'||!!field.is_builtin_srp;
-    const exists=isSrp?targetSrpConfigured:targetKeys.has(key);
+    const exists=psFieldCopyExistsInTarget(field);
     const checked=state.fieldCopySelection.includes(key);
     const typeClass=field.field_type==='reference'?'type-reference':(field.field_type==='amount'?'type-amount':(field.field_type==='percent'?'type-percent':(field.field_type==='formula'?'type-formula':'')));
     const badges='<span class="ps-field-copy-badge '+typeClass+'">'+esc(psFieldCopyType(field))+'</span>'
@@ -1722,7 +1726,7 @@ function psRenderFieldCopyModal(){
       +(exists?'<span class="ps-field-copy-badge is-existing">'+tr('copyFieldsAlreadyExists')+'</span>':'');
     const sourceScheme=state.schemes.find(item=>String(item.id)===String(field.source_scheme_id||''));
     const referenceMeta=field.field_type==='reference'?' · '+tr('referenceSourceScheme')+': '+(sourceScheme?schemeLabel(sourceScheme):String(field.source_scheme_id||''))+' / '+String(field.source_field_key||''):'';
-    return '<label class="ps-field-copy-row"><input type="checkbox" value="'+esc(key)+'" '+(checked?'checked':'')+' '+(state.fieldCopyBusy?'disabled':'')+' onchange="psToggleFieldCopySelection(this.value,this.checked)"><span class="ps-field-copy-main"><span class="ps-field-copy-top"><span class="ps-field-copy-name">'+esc(priceFieldDisplayName(field))+'</span><span class="ps-field-copy-badges">'+badges+'</span></span><code class="ps-field-copy-key">'+esc(key)+'</code><span class="ps-field-copy-meta">'+esc(psFieldCopyCategoryText(field)+referenceMeta)+'</span></span></label>';
+    return '<label class="ps-field-copy-row'+(exists?' is-existing':'')+'"><input type="checkbox" value="'+esc(key)+'" '+(checked?'checked':'')+' '+((state.fieldCopyBusy||exists)?'disabled':'')+' onchange="psToggleFieldCopySelection(this.value,this.checked)"><span class="ps-field-copy-main"><span class="ps-field-copy-top"><span class="ps-field-copy-name">'+esc(priceFieldDisplayName(field))+'</span><span class="ps-field-copy-badges">'+badges+'</span></span><code class="ps-field-copy-key">'+esc(key)+'</code><span class="ps-field-copy-meta">'+esc(psFieldCopyCategoryText(field)+referenceMeta)+'</span></span></label>';
   }).join('');
   const list=state.fieldCopyLoading
     ?'<div class="ps-field-copy-empty">'+tr('copyFieldsLoading')+'</div>'
@@ -1757,7 +1761,7 @@ window.psLoadFieldCopySource=async function(sourceId){
     const data=await api('/api/price-system/schemes/'+encodeURIComponent(id)+'/fields');
     if(state.fieldCopySourceId!==id||!document.getElementById('modal-content')?.classList.contains('modal-price-field-copy'))return;
     state.fieldCopyFields=Array.isArray(data.fields)?data.fields:[];
-    state.fieldCopySelection=state.fieldCopyFields.map(field=>String(field.field_key||'')).filter(Boolean);
+    state.fieldCopySelection=state.fieldCopyFields.filter(field=>!psFieldCopyExistsInTarget(field)).map(field=>String(field.field_key||'')).filter(Boolean);
     state.fieldCopyLoading=false;
     psRenderFieldCopyModal();
   }catch(error){
@@ -1785,7 +1789,7 @@ window.psToggleFieldCopySelection=function(key,checked){
 };
 window.psToggleAllFieldCopySelection=function(){
   if(state.fieldCopyBusy||state.fieldCopyLoading)return;
-  const all=state.fieldCopyFields.map(field=>String(field.field_key||'')).filter(Boolean);
+  const all=state.fieldCopyFields.filter(field=>!psFieldCopyExistsInTarget(field)).map(field=>String(field.field_key||'')).filter(Boolean);
   state.fieldCopySelection=state.fieldCopySelection.length===all.length?[]:all;
   psUpdateFieldCopySelectionUI();
 };
