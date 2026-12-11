@@ -291,6 +291,71 @@ function printFailureDetail(output) {
   for (const l of notable) console.log(`      ${l.slice(0, 300)}`);
 }
 
+/**
+ * 把失败详情写进 GitHub Actions 的 step summary。
+ *
+ * ★ 为什么要单独写一份
+ *   Actions 的 job 日志只能用带 admin 权限的 API 下载
+ *   （/actions/jobs/{id}/logs → 403 Must have admin rights），
+ *   而 step summary 渲染在公开的 run 页面上 —— 排查间歇性失败时，
+ *   这一份「谁失败、错在哪」的完整证据才是关键。
+ */
+function writeStepSummary(failureDetails) {
+  const summaryPath = process.env.GITHUB_STEP_SUMMARY;
+  if (!summaryPath) return;              // 本地跑就没有这个环境变量
+  try {
+    const fs = require('fs');
+    const lines = [];
+    lines.push('## 根目录测试结果');
+    lines.push('');
+    if (!failureDetails.length) {
+      lines.push('✅ 全部通过，无失败详情。');
+    } else {
+      lines.push(`❌ ${failureDetails.length} 个测试文件失败 / 超时。`);
+      lines.push('');
+      for (const d of failureDetails) {
+        lines.push(`### ${d.file} — ${d.verdict}`);
+        lines.push('');
+        lines.push('```');
+        lines.push(extractFailureBlock(d.output));
+        lines.push('```');
+        lines.push('');
+      }
+    }
+    fs.appendFileSync(summaryPath, lines.join('\n') + '\n', 'utf8');
+  } catch (e) {
+    // 写不了就算了 —— 不能因为 summary 写不进去而让测试本身失败
+    console.log('  (step summary 写入失败：' + e.message + ')');
+  }
+}
+
+/**
+ * 从测试输出里摘出失败详情块。
+ * 复用 printFailureDetail 的取块逻辑，但返回纯文本（供 markdown 使用）。
+ */
+function extractFailureBlock(output) {
+  const lines = output.split('\n');
+  const picked = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (!/^\s*not ok\s/.test(lines[i])) continue;
+    const block = lines.slice(i, i + 26);
+    const trimmed = [];
+    let inStack = false;
+    for (const l of block) {
+      if (/^\s*stack:\s*[|>]/.test(l)) { inStack = true; trimmed.push(l); continue; }
+      if (inStack) {
+        if (/^\s*\S/.test(l) && !/^\s{6,}/.test(l)) { inStack = false; }
+        else { trimmed.push(l); continue; }
+      }
+      trimmed.push(l);
+    }
+    picked.push(...trimmed);
+    if (picked.length > 90) break;
+  }
+  if (picked.length) return picked.join('\n');
+  return lines.filter(l => /not ok|AssertionError|Error:|FAIL|failed|✗/i.test(l)).slice(0, 20).join('\n');
+}
+
 async function main() {
   if (!tests.length) {
     console.error('No root test files found — the runner has nothing to do.');
@@ -309,6 +374,8 @@ async function main() {
     console.log('Excluded: ' + Object.keys(EXCLUDED).join(', '));
   }
   console.log('');
+
+  const failureDetails = [];
 
   for (const file of tests) {
     const { code, timedOut: isTimeout, output } = await runFile(file, env);
@@ -337,8 +404,16 @@ async function main() {
     // 失败时把关键行打出来，否则 CI 日志里只剩一个文件名。
     if (verdict.startsWith('FAIL') || verdict.startsWith('TIMEOUT')) {
       printFailureDetail(output);
+      // ★ 同时收集到 step summary ——
+      //   Actions 的 job 日志要 admin 权限才能通过 API 下载，
+      //   但 step summary 渲染在公开的 run 页面上，谁都能看。
+      //   间歇性失败正需要这样一份「谁失败、错在哪」的完整证据。
+      failureDetails.push({ file, verdict, output });
     }
   }
+
+  // 写 step summary（CI 上可公开查看；本地无此环境变量时自动跳过）
+  writeStepSummary(failureDetails);
 
   console.log('');
   if (hungButPassed.length) {
