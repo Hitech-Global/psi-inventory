@@ -1557,10 +1557,10 @@ function registerPriceSystemRoutes(app, deps) {
       'COALESCE(i.stock_qty, 0) AS stock_qty, i.last_inbound_date AS last_inbound_date ' +
       'FROM skus s LEFT JOIN (' +
       'SELECT sku_code, SUM(COALESCE(available_qty, 0)) AS stock_qty, MAX(last_inbound_date) AS last_inbound_date ' +
-      'FROM inventory WHERE country = ?' + warehouseFilter + ' GROUP BY sku_code' +
+      'FROM inventory WHERE country = ?' + warehouseFilter + ' AND sku_code IN (SELECT sku_code FROM skus WHERE brand = ?) GROUP BY sku_code' +
       ') i ON i.sku_code = s.sku_code WHERE s.brand = ? AND (COALESCE(s.status, \'normal\') NOT IN (\'stopped\', \'discontinued\') OR COALESCE(i.stock_qty, 0) > 0)' + detailSkuFilter + ' ' +
       'ORDER BY CASE WHEN COALESCE(s.category, \'\') = \'\' THEN 1 ELSE 0 END, s.category, s.sku_code',
-      params.concat([scheme.brand], detailSku ? [detailSku] : [])
+      params.concat([scheme.brand, scheme.brand], detailSku ? [detailSku] : [])
     ).rows;
     const forecastMetricRows = [];
     const skuCodes = skuRows.map(row => String(row.sku_code || '').trim()).filter(Boolean);
