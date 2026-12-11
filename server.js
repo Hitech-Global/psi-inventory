@@ -2740,6 +2740,11 @@ app.get('/api/brands/all', requireLogin, asyncHandler((req, res) => {
   res.json(rows);
 }));
 // 品牌采购状态（停采品牌系统级规则）：读取/保存品牌级 可采购/停采
+app.get('/api/po-currency-defaults', requireLogin, asyncHandler((req, res) => {
+  // Expose only brand default currencies needed to prefill PO creation.
+  const rows = query("SELECT brand, default_quote_currency FROM brand_settings WHERE COALESCE(default_quote_currency, '') != '' ORDER BY brand").rows;
+  res.json(rows.map(row => ({ brand: String(row.brand || '').trim(), currency: String(row.default_quote_currency || '').trim().toUpperCase() })));
+}));
 app.get('/api/brand-settings', requireApiPermission('system_config'), asyncHandler((req, res) => {
   try {
     const rows = query('SELECT brand, procurement_status, default_quote_currency, note FROM brand_settings ORDER BY brand').rows;
@@ -10005,11 +10010,12 @@ app.post('/api/purchase-orders', requireApiPermission('po_create'), asyncHandler
   try {
     const d = req.body;
     if (!d.supplier_name) return res.status(400).json({ error: '供应商不能为空' });
-    const currency = d.currency;
-    if (currency !== 'RMB' && currency !== 'USD') {
-      return res.status(400).json({ error: '采购币种必须为 RMB 或 USD' });
+    const currency = String(d.currency || '').trim().toUpperCase();
+    if (!['RMB', 'USD', 'IDR'].includes(currency)) {
+      return res.status(400).json({ error: '采购币种目前支持 RMB、USD、IDR' });
     }
-    const priceCol = currency === 'RMB' ? 'purchase_price_rmb' : 'purchase_price_usd';
+    // SKU master currently stores RMB/USD purchase prices only. Never reuse a foreign-currency price for IDR.
+    const priceCol = currency === 'RMB' ? 'purchase_price_rmb' : (currency === 'USD' ? 'purchase_price_usd' : null);
     const poId = genId('po');
     const poDate = d.po_date || new Date().toISOString().slice(0, 10);
      const poNo = generatePONumber(d.country || '', poDate);
@@ -10020,10 +10026,12 @@ app.post('/api/purchase-orders', requireApiPermission('po_create'), asyncHandler
     const itemRows = [];
     if (d.items && d.items.length > 0) {
       for (const item of d.items) {
-        const sku = queryOne('SELECT sku_code, ' + priceCol + ' FROM skus WHERE sku_code = ?', [item.sku_code]);
+        const sku = queryOne('SELECT sku_code' + (priceCol ? ', ' + priceCol : '') + ' FROM skus WHERE sku_code = ?', [item.sku_code]);
         if (!sku) { invalidItems.push({ sku_code: item.sku_code, currency, reason: 'SKU不存在' }); continue; }
-        const price = Number(sku[priceCol]);
-        if (isNaN(price) || price <= 0) {
+        const price = priceCol ? Number(sku[priceCol]) : 0;
+        if (!priceCol) {
+          priceWarnings.push({ sku_code: item.sku_code, currency, reason: 'IDR 采购价暂未接入 SKU 主数据，当前单价按 0 保存；报价和汇率功能暂不处理' });
+        } else if (isNaN(price) || price <= 0) {
           priceWarnings.push({ sku_code: item.sku_code, currency, reason: currency + '采购价缺失，请后续补充FOB价格' });
         }
         const unitPrice = (isNaN(price) || price <= 0) ? 0 : price;
@@ -10136,11 +10144,10 @@ app.put('/api/purchase-orders/:id', requireApiPermission('po_create'), asyncHand
           seenIds.add(ex.id);
         } else {
           // 新增 SKU 或 更换 SKU：按 PO 表头币种抓当前对应采购价
-          if (!priceCol) { invalidItems.push({ sku_code: item.sku_code, reason: 'PO币种缺失' }); continue; }
-          const sku = queryOne('SELECT sku_code, ' + priceCol + ' FROM skus WHERE sku_code = ?', [item.sku_code]);
+          const sku = queryOne('SELECT sku_code' + (priceCol ? ', ' + priceCol : '') + ' FROM skus WHERE sku_code = ?', [item.sku_code]);
           if (!sku) { invalidItems.push({ sku_code: item.sku_code, currency: poCurrency, reason: 'SKU不存在' }); continue; }
-          const price = Number(sku[priceCol]);
-          // 价格缺失不阻断，使用 0；后续可在 PO 编辑中补充
+          const price = priceCol ? Number(sku[priceCol]) : 0;
+          // IDR has no SKU master purchase-price column yet; do not fall back to RMB/USD.
           unitPrice = (isNaN(price) || price <= 0) ? 0 : price;
           rowId = genId('poi'); // 换新行，旧行稍后删除
         }
