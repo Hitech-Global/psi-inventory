@@ -831,6 +831,10 @@ function registerPriceSystemRoutes(app, deps) {
   const syncPriceSystemLandingCostsForWacKeys = createPriceSystemWacSync(deps);
   const syncPriceSystemQuotationForKeys = createPriceSystemQuotationSync(deps);
   const refreshRedragonCiQuotationData = createRedragonCiQuotationSync(Object.assign({}, deps, { syncPriceSystemQuotationForKeys }));
+  // A price-scheme read must not rescan every current and historical Redragon CI on each channel switch.
+  // Keep the latest-FOB reconciliation fresh while limiting this full scan to once per minute per process.
+  const REDRAGON_CI_QUOTATION_REFRESH_INTERVAL_MS = 60 * 1000;
+  let lastRedragonCiQuotationRefreshAt = 0;
   function schemeAccess(req, res, scheme) {
     if (!scheme) {
       res.status(404).json({ error: '价格方案不存在' });
@@ -1494,10 +1498,15 @@ function registerPriceSystemRoutes(app, deps) {
     if (!schemeAccess(req, res, scheme)) return;
     const canViewQuotation = (req.currentUserPermissions || []).includes('*') || (req.currentUserPermissions || []).includes('quotation_view');
     if (canViewQuotation && String(scheme.brand || '').trim().toLowerCase() === 'redragon') {
-      try {
-        refreshRedragonCiQuotationData({ id: 'system', name: 'System' }, 'Redragon price system refresh');
-      } catch (syncError) {
-        console.error('[price-system] Redragon CI FOB refresh failed', syncError && syncError.message || syncError);
+      const now = Date.now();
+      if (now - lastRedragonCiQuotationRefreshAt >= REDRAGON_CI_QUOTATION_REFRESH_INTERVAL_MS) {
+        lastRedragonCiQuotationRefreshAt = now;
+        try {
+          refreshRedragonCiQuotationData({ id: 'system', name: 'System' }, 'Redragon price system refresh');
+        } catch (syncError) {
+          lastRedragonCiQuotationRefreshAt = 0;
+          console.error('[price-system] Redragon CI FOB refresh failed', syncError && syncError.message || syncError);
+        }
       }
     }
     const rawFields = query(
