@@ -1658,7 +1658,7 @@ window.psOpenFieldsModal=function(){
   const visible=!hiddenFieldIds.has(String(f.id));
   const hiddenClass=visible?'':' is-hidden';
   const visibility='<label class="ps-field-visibility" title="'+tr(visible?'hideField':'showField')+'"><input type="checkbox" class="ps-field-visibility-input" data-field-id="'+esc(f.id)+'" '+(visible?'checked':'')+' '+(state.orderSaving?'disabled':'')+' onchange="psSetFieldVisibility(\''+esc(f.id)+'\',this.checked)" aria-label="'+esc(tr(visible?'hideField':'showField'))+'"><span class="ps-field-visibility-slider"></span></label>';
-  return '<div class="ps-field-row'+hiddenClass+'" data-field-id="'+esc(f.id)+'" ondragover="psFieldDragOver(event,this)" ondragleave="psFieldDragLeave(event,this)" ondrop="psFieldDrop(event,this)"><button type="button" class="ps-drag-handle" draggable="'+(state.orderSaving?'false':'true')+'" title="'+tr('fieldOrderHint')+'" aria-label="'+tr('fieldOrderHint')+'" ondragstart="psFieldDragStart(event,\''+esc(f.id)+'\')" ondragend="psFieldDragEnd(event)">⠿</button><div class="ps-field-main"><div class="ps-field-top"><div><div class="ps-field-name">'+esc(priceFieldDisplayName(f))+'</div><code class="ps-field-key">'+esc(f.field_key)+'</code></div><div class="ps-field-badges">'+badges+'</div></div><div class="ps-field-meta">'+categoryTags+'</div></div><div class="ps-field-actions">'+visibility+'<button type="button" class="ps-field-action" onclick="psOpenFieldEditor(\''+esc(f.id)+'\')">'+tr('edit')+'</button>'+remove+'</div></div>';
+  return '<div class="ps-field-row'+hiddenClass+'" data-field-id="'+esc(f.id)+'" ondragover="psFieldDragOver(event,this)" ondragleave="psFieldDragLeave(event,this)" ondrop="psFieldDrop(event,this)"><button type="button" class="ps-drag-handle" draggable="'+(state.orderSaving?'false':'true')+'" title="'+tr('fieldOrderHint')+'" aria-label="'+tr('fieldOrderHint')+'" onkeydown="psFieldMoveByKeyboard(event,\''+esc(f.id)+'\')" ondragend="psFieldDragEnd(event)">⠿</button><div class="ps-field-main"><div class="ps-field-top"><div><div class="ps-field-name">'+esc(priceFieldDisplayName(f))+'</div><code class="ps-field-key">'+esc(f.field_key)+'</code></div><div class="ps-field-badges">'+badges+'</div></div><div class="ps-field-meta">'+categoryTags+'</div></div><div class="ps-field-actions">'+visibility+'<button type="button" class="ps-field-action" onclick="psOpenFieldEditor(\''+esc(f.id)+'\')">'+tr('edit')+'</button>'+remove+'</div></div>';
  }).join('');
  const visibleCount=state.fields.length+PS_SYSTEM_COLUMNS.length-hiddenFieldIds.size;
  const countText=tr('fieldVisibilityCount').replace('{visible}',String(visibleCount)).replace('{total}',String(state.fields.length+PS_SYSTEM_COLUMNS.length));
@@ -1892,6 +1892,20 @@ window.psSetFreezeField=async function(value){
   const current=document.getElementById('ps-freeze-field');
   if(current)current.disabled=false;
  }
+};
+window.psFieldMoveByKeyboard=function(e,id){
+ const key=String(e&&e.key||'');
+ if(key!=='ArrowUp'&&key!=='ArrowDown')return;
+ if(e.preventDefault)e.preventDefault();
+ if(state.orderSaving)return;
+ const from=state.fields.findIndex(field=>String(field.id)===String(id));
+ if(from<0)return;
+ const to=from+(key==='ArrowUp'?-1:1);
+ if(to<0||to>=state.fields.length)return;
+ const next=state.fields.slice();
+ const moved=next.splice(from,1)[0];
+ next.splice(to,0,moved);
+ window.psPersistFieldOrder(next);
 };
 window.psFieldDragStart=function(e,id){
  if(state.orderSaving){e.preventDefault();return;}
