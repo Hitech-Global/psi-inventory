@@ -86,7 +86,8 @@ test('SRP is allowed as a dependency for fee formulas but cannot reference itsel
 test('price system resolves quotation primary categories for display and fee applicability', () => {
   assert.match(api, /primaryCategoryMapForSkus\(skuRows, scheme\.brand\)/);
   assert.match(api, /skuMap\.forEach\(sku => \{ sku\.category = categoryBySku\.get/);
-  assert.match(ui, /state\.rows\.map\(x=>String\(x\.category\|\|'\'\)/);
+  assert.match(ui, /psGetFieldEditorCategories\(selected\)/);
+  assert.match(ui, /rows\.forEach\(row=>\{const category=String\(row&&row\.category\|\|'\'\)/);
 });
 
 test('price system toolbar keeps fee settings separate and groups remaining actions in one menu', () => {
@@ -424,3 +425,5 @@ test('formula preview sample selection skips SKUs missing calculated formula dep
   );
   assert.equal(sandbox.previewSku.sku_code, 'NAGA M730-RGB');
 });
+
+[executed on device: 192.168.1.44 (f352262c-52f5-430e-ad4c-451d6bb5fe3a)]

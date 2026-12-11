@@ -46,3 +46,33 @@ test('field manager and field-copy modal index schemes once instead of searching
   assert.ok(copy.includes('schemesById.get(String(field.source_scheme_id||\'\'))'));
   assert.ok(!copy.includes('state.schemes.find(item=>String(item.id)===String(field.source_scheme_id||\'\'))'));
 });
+
+test('field editor reuses SKU category options across repeated opens for the same rows snapshot',()=>{
+  assert.match(source,/let psFieldEditorCategoryCache=\{rows:null,values:\[\]\}/);
+  assert.match(source,/if\(psFieldEditorCategoryCache\.rows!==rows\)/);
+  assert.match(source,/const categoryList=psGetFieldEditorCategories\(selected\)/);
+  const editor=source.slice(source.indexOf('window.psOpenFieldEditor=async function'),source.indexOf('window.__psFieldEditorDirty=false'));
+  assert.doesNotMatch(editor,/state\.rows\.map\(x=>String\(x\.category/);
+});
+
+test('formula rule JSON parsing is bounded and reused by identical rule definitions',()=>{
+  assert.match(source,/const PS_FORMULA_RULES_CACHE_LIMIT=128/);
+  assert.match(source,/if\(psFormulaRulesCache\.has\(source\)\)/);
+  assert.match(source,/while\(psFormulaRulesCache\.size>PS_FORMULA_RULES_CACHE_LIMIT\)/);
+});
+
+test('saving field order keeps the settings manager responsive and defers the full table rebuild until close',()=>{
+  const start=source.indexOf('window.psPersistFieldOrder=async function(next)');
+  const end=source.indexOf('const FORMULA_BASE_FIELDS=',start);
+  assert.ok(start>=0&&end>start);
+  const save=source.slice(start,end);
+  assert.ok(save.includes('window.__psFieldVisibilityNeedsTableRefresh=true'));
+  assert.ok(save.includes('window.psOpenFieldsModal()'));
+  assert.ok(!save.includes('main()'));
+  const closeStart=source.indexOf('window.psCloseFieldsModal=function()');
+  const closeEnd=source.indexOf('window.psSetFieldVisibility=function',closeStart);
+  const close=source.slice(closeStart,closeEnd);
+  assert.ok(close.includes('if(refresh)main()'));
+});
+
+[executed on device: 192.168.1.44 (f352262c-52f5-430e-ad4c-451d6bb5fe3a)]

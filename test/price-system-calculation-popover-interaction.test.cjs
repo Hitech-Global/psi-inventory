@@ -26,3 +26,19 @@ test('calculation popover loading and fallback errors are localized in all suppo
  assert.ok(ui.includes("psCalcText('loading')"));
  assert.ok(ui.includes("psCalcText('loadError')"));
 });
+
+test('calculation popover indexes SKU rows and fields once per data snapshot instead of scanning on every hover',()=>{
+  assert.match(ui,/let psCalculationRowsSnapshot=null,psCalculationRowsBySku=new Map\(\)/);
+  assert.match(ui,/let psCalculationFieldsSnapshot=null,psCalculationFieldsByKey=new Map\(\)/);
+  assert.match(ui,/function psGetCalculationRowBySku\(sku\)/);
+  assert.match(ui,/function psGetCalculationFieldByKey\(key\)/);
+  const start=ui.indexOf('function psShowCalculationPopover(cell)');
+  const end=ui.indexOf('function psBindCalculationPopover()',start);
+  const show=ui.slice(start,end);
+  assert.ok(show.includes('psGetCalculationRowBySku(sku)'));
+  assert.ok(show.includes('psGetCalculationFieldByKey(key)'));
+  assert.ok(!show.includes('state.rows).find('));
+  assert.ok(!show.includes('state.fields).find('));
+});
+
+[executed on device: 192.168.1.44 (f352262c-52f5-430e-ad4c-451d6bb5fe3a)]

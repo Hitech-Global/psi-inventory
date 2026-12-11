@@ -27,6 +27,8 @@ test('bulk price value writes accept any existing same-brand SKU, including stop
   const end = api.indexOf("app.get('/api/price-system/schemes/:id/versions'", start);
   assert.ok(start >= 0 && end > start, 'bulk value endpoint should exist');
   const route = api.slice(start, end);
-  assert.match(route, /SELECT sku_code, brand, category FROM skus WHERE brand = \\? AND sku_code IN/);
-  assert.doesNotMatch(route, /COALESCE\\(status,.*stopped/);
+  assert.match(route, /SELECT sku_code, brand, category FROM skus WHERE brand = \? AND sku_code IN/);
+  assert.doesNotMatch(route, /COALESCE\(status,.*stopped/);
 });
+
+[executed on device: 192.168.1.44 (f352262c-52f5-430e-ad4c-451d6bb5fe3a)]

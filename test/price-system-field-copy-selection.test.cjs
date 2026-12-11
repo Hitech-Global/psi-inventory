@@ -6,7 +6,7 @@ const path=require('node:path');
 const vm=require('node:vm');
 const source=fs.readFileSync(path.join(__dirname,'..','assets','price-system.js'),'utf8');
 test('copy selection identifies fields already configured in the target scheme, including scheme-level SRP',()=>{
- const start=source.indexOf('function psFieldCopyParseRules');
+ const start=source.indexOf('const PS_FORMULA_RULES_CACHE_LIMIT=128;');
  const end=source.indexOf('function psFieldCopySelectableCount',start);
  assert.ok(start>=0&&end>start);
  const context={state:{fields:[{field_key:'commission'}],scheme:{srp_formula:'SRP - LC'},fieldCopyFields:[]}};
@@ -28,3 +28,5 @@ test('select all toggles only copyable fields and disables itself when every fie
  assert.ok(source.includes('allButton.disabled=!selectableCount||state.fieldCopyLoading||state.fieldCopyBusy'));
  assert.ok(source.includes('selected.size===selectableCount?tr(\'copyFieldsDeselectAll\')'));
 });
+
+[executed on device: 192.168.1.44 (f352262c-52f5-430e-ad4c-451d6bb5fe3a)]

@@ -917,13 +917,33 @@ function psScheduleCalculationPopoverHide() {
  if(psCalculationPopoverHideTimer)clearTimeout(psCalculationPopoverHideTimer);
  psCalculationPopoverHideTimer=setTimeout(psHideCalculationPopover,180);
 }
+let psCalculationRowsSnapshot=null,psCalculationRowsBySku=new Map();
+let psCalculationFieldsSnapshot=null,psCalculationFieldsByKey=new Map();
+function psGetCalculationRowBySku(sku){
+ const rows=Array.isArray(state.rows)?state.rows:[];
+ if(psCalculationRowsSnapshot!==rows){
+  const next=new Map();
+  rows.forEach(row=>{const key=String(row&&row.sku_code||'');if(key&&!next.has(key))next.set(key,row);});
+  psCalculationRowsBySku=next;psCalculationRowsSnapshot=rows;
+ }
+ return psCalculationRowsBySku.get(String(sku||''))||null;
+}
+function psGetCalculationFieldByKey(key){
+ const fields=Array.isArray(state.fields)?state.fields:[];
+ if(psCalculationFieldsSnapshot!==fields){
+  const next=new Map();
+  fields.forEach(field=>{const fieldKey=String(field&&field.field_key||'');if(fieldKey&&!next.has(fieldKey))next.set(fieldKey,field);});
+  psCalculationFieldsByKey=next;psCalculationFieldsSnapshot=fields;
+ }
+ return psCalculationFieldsByKey.get(String(key||''))||null;
+}
 function psShowCalculationPopover(cell) {
  if(!cell)return;
  if(psCalculationPopoverHideTimer)clearTimeout(psCalculationPopoverHideTimer);
  psCalculationPopoverHideTimer=null;
  const sku=String(cell.getAttribute('data-sku')||''),key=String(cell.getAttribute('data-field-key')||'');
- const row=(Array.isArray(state.rows)?state.rows:[]).find(item=>String(item&&item.sku_code||'')===sku);
- const field=(Array.isArray(state.fields)?state.fields:[]).find(item=>String(item&&item.field_key||'')===key);
+ const row=psGetCalculationRowBySku(sku);
+ const field=psGetCalculationFieldByKey(key);
  if(!row||!field)return;
  const detailCache=window._psCalculationDetailCache||(window._psCalculationDetailCache=new Map());
  const cacheKey=[String(state.scheme&&state.scheme.id||''),sku,key,JSON.stringify(row.values||{}),JSON.stringify(row.landing_cost||{}),JSON.stringify(row.value_currencies||{}),JSON.stringify(row.formula_context||{}),JSON.stringify(row.formula_exchange_rates||{}),JSON.stringify(row.formula_errors||{}),String(field.formula||''),JSON.stringify(field.formula_rules||{})].join('|');
@@ -1697,9 +1717,21 @@ window.psOpenFieldsModal=function(){
  const modal=document.getElementById('modal-content');if(modal)modal.classList.add('modal-price-fields');
  psUpdateFieldVisibilityUI();
 };
+const PS_FORMULA_RULES_CACHE_LIMIT=128;
+const psFormulaRulesCache=new Map();
 function psFieldCopyParseRules(value){
   if(value&&typeof value==='object'&&!Array.isArray(value))return value;
-  try{const parsed=JSON.parse(value||'{}');return parsed&&typeof parsed==='object'&&!Array.isArray(parsed)?parsed:{};}catch(_e){return {};}
+  const source=String(value||'{}');
+  if(psFormulaRulesCache.has(source)){
+    const cached=psFormulaRulesCache.get(source);
+    psFormulaRulesCache.delete(source);psFormulaRulesCache.set(source,cached);
+    return cached;
+  }
+  let parsed={};
+  try{const result=JSON.parse(source);if(result&&typeof result==='object'&&!Array.isArray(result))parsed=result;}catch(_e){}
+  psFormulaRulesCache.set(source,parsed);
+  while(psFormulaRulesCache.size>PS_FORMULA_RULES_CACHE_LIMIT)psFormulaRulesCache.delete(psFormulaRulesCache.keys().next().value);
+  return parsed;
 }
 function psFieldCopyTargetSrpConfigured(){
   const scheme=state.scheme||{};
@@ -1969,14 +2001,30 @@ window.psFieldDrop=function(e,row){
 };
 window.psPersistFieldOrder=async function(next){
  if(state.orderSaving)return;
- const previous=state.fields.slice();state.orderSaving=true;
+ const previous=state.fields.slice(),previousTableRefresh=!!window.__psFieldVisibilityNeedsTableRefresh;
+ const schemeId=String(state.schemeId||'');if(!schemeId)return;
+ state.orderSaving=true;
  state.fields=next.map((f,i)=>Object.assign({},f,{sort_order:(i+1)*10}));
  window.psOpenFieldsModal();
  try{
-  await api('/api/price-system/schemes/'+encodeURIComponent(state.schemeId)+'/fields/order','PUT',{field_ids:state.fields.map(f=>f.id)});
-  state.orderSaving=false;main();window.psOpenFieldsModal();
+  await api('/api/price-system/schemes/'+encodeURIComponent(schemeId)+'/fields/order','PUT',{field_ids:state.fields.map(f=>f.id)});
+  if(String(state.schemeId||'')!==schemeId){state.orderSaving=false;return;}
+  state.orderSaving=false;
+  // Keep the manager open; rebuild the expensive SKU table only after the user closes it.
+  window.__psFieldVisibilityNeedsTableRefresh=true;
+  window.psOpenFieldsModal();
   if(typeof showToast==='function')showToast(tr('orderSaved'),'success');
- }catch(e){state.fields=previous;state.orderSaving=false;main();window.psOpenFieldsModal();err(e);}
+ }catch(e){
+  if(String(state.schemeId||'')===schemeId){
+   state.fields=previous;state.orderSaving=false;
+   window.__psFieldVisibilityNeedsTableRefresh=previousTableRefresh;
+   window.psOpenFieldsModal();
+  }
+  err(e);
+ }finally{
+  // A late response must never leave the global field controls stuck in a saving state.
+  state.orderSaving=false;
+ }
 };
 const FORMULA_BASE_FIELDS=[
  {key:'purchase_price_rmb',label:'skuMasterPurchasePriceRmb'},
@@ -2425,6 +2473,20 @@ window.psPreviewFormulaRule=async function(index){
  try{const result=await formulaPreviewRequest('/api/price-system/schemes/'+encodeURIComponent(state.schemeId)+'/formula/preview',{formula:expression,exclude_key:fieldKey,variables,sku_code:row&&row.sku_code||'',value_currencies:row&&row.value_currencies||{}});if(result.exchange_rate_meta)psUpdateFormulaFxPanel(fieldKey,result.exchange_rate_meta,true);if(preview)preview.textContent=tr('formulaValidPreview')+' · '+(state.scheme.currency||'')+' '+fmt(result.result)+(row?' · '+row.sku_code:'')+(result.exchange_rate_meta?' · '+tr('currentExchangeRate')+' '+formulaExchangeRateLabel(result.exchange_rate_meta):'');}
  catch(e){if(preview)preview.textContent=tr('formulaValidationFailed')+'：'+String(e&&e.message||e);}
 };
+let psFieldEditorCategoryCache={rows:null,values:[]};
+function psGetFieldEditorCategories(selected){
+  const rows=Array.isArray(state.rows)?state.rows:[];
+  if(psFieldEditorCategoryCache.rows!==rows){
+    const categories=new Set();
+    rows.forEach(row=>{const category=String(row&&row.category||'').trim();if(category)categories.add(category);});
+    psFieldEditorCategoryCache={rows,values:Array.from(categories).sort()};
+  }
+  if(!selected||!selected.size)return psFieldEditorCategoryCache.values;
+  const merged=new Set(psFieldEditorCategoryCache.values);
+  selected.forEach(category=>{const value=String(category||'').trim();if(value)merged.add(value);});
+  if(merged.size===psFieldEditorCategoryCache.values.length)return psFieldEditorCategoryCache.values;
+  return Array.from(merged).sort();
+}
 window.psOpenFieldEditor=async function(id,percentDefault){
  const schemeId=String(state.schemeId||'');
  const requestId=(Number(window.__psFieldEditorOpenRequest)||0)+1;
@@ -2456,7 +2518,7 @@ window.psOpenFieldEditor=async function(id,percentDefault){
   }
  }
  const f=state.fields.find(x=>String(x.id)===String(id))||null,selected=new Set(f?cats(f):[]);
- const categoryList=Array.from(new Set(state.rows.map(x=>String(x.category||'').trim()).filter(Boolean).concat(Array.from(selected)))).sort();
+ const categoryList=psGetFieldEditorCategories(selected);
  let formulaRules={};if(f&&f.formula_rules){try{formulaRules=typeof f.formula_rules==='string'?JSON.parse(f.formula_rules):f.formula_rules;}catch(e){formulaRules={};}}
  if(!formulaRules||typeof formulaRules!=='object'||Array.isArray(formulaRules))formulaRules={};
  const isSrp=!!(f&&f.is_builtin_srp),type=f?f.field_type:'amount',isWac=!!(f&&Number(f.sync_wac||0)===1),isQuote=!!(f&&Number(f.sync_quotation||0)===1);const referenceSchemes=state.schemes.filter(item=>String(item.id)!==String(state.schemeId)&&String(item.country||'')===String(state.scheme&&state.scheme.country||'')&&String(item.brand||'')===String(state.scheme&&state.scheme.brand||''));const referenceSchemeId=f&&f.source_scheme_id||((referenceSchemes[0]||{}).id||'');window.__psReferenceFieldDraft=f&&f.source_field_key||'';
@@ -2861,3 +2923,5 @@ window.psConfirmDeleteScheme=async function(){
 };
 window.renderPriceSystem=async function(){navI18n();styles();state.dirty={};shell();try{await meta();await loadSchemes();}catch(e){err(e);const m=document.getElementById('ps-main');if(m)m.innerHTML='<div class="ps-card"><div class="ps-empty">'+esc(e.message||tr('saveFailed'))+'</div></div>';}};
 })();
+
+[executed on device: 192.168.1.44 (f352262c-52f5-430e-ad4c-451d6bb5fe3a)]
