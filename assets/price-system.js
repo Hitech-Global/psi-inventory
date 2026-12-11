@@ -242,8 +242,9 @@ function psUpdateFieldVisibilityUI(){
   const current=state.schemes.find(item=>String(item.id)===String(currentId));
   if(!current)return;
   const related=state.schemes.filter(item=>String(item.id)!==String(currentId)&&String(item.country||'')===String(current.country||'')&&String(item.brand||'')===String(current.brand||''));
-  const others=state.schemes.filter(item=>String(item.id)!==String(currentId)&&!related.some(match=>String(match.id)===String(item.id)));
-  const ids=related.concat(others).slice(0,PS_MAX_SCHEME_PREFETCH).map(item=>String(item.id));
+  // Only prefetch schemes the user can meaningfully switch between without changing country or brand.
+  // Loading unrelated schemes adds expensive SKU, inventory and forecast queries with no UX benefit.
+  const ids=related.slice(0,PS_MAX_SCHEME_PREFETCH).map(item=>String(item.id));
   const cache=window._psSchemeCache,generation=++cache.prefetchGeneration;
   const run=async()=>{
    for(const id of ids){
