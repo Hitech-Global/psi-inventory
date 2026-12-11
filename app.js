@@ -12831,7 +12831,7 @@ async function saveNewPO(){
   const sel=document.getElementById('npo-sup');const items=[];
   for(let i=0;i<window._poR;i++){const sku=document.getElementById('po-rs-'+i)?.value;if(sku)items.push({sku_code:sku,po_qty:parseInt(document.getElementById('po-rq-'+i).value)||0})}
   const d={supplier_id:sel.value,supplier_name:sel.options[sel.selectedIndex].dataset.name,brand:document.getElementById('npo-brand').value,country:document.getElementById('npo-country').value,target_warehouse:document.getElementById('npo-wh').value,po_date:document.getElementById('npo-date').value,currency:document.getElementById('npo-cur').value,items};
-  try{await api('/api/purchase-orders','POST',d);showToast(t('gen.L5358.1','PO创建成功'),'success');closeModal();loadPO()}catch(e){showToast(e.message,'danger')}
+  try{const result=await api('/api/purchase-orders','POST',d);if(Array.isArray(result.price_warnings)&&result.price_warnings.length){showToast('PO创建成功，但IDR采购单价暂未接入SKU主数据，当前金额按0保存，请勿作为最终采购金额。','warning')}else{showToast(t('gen.L5358.1','PO创建成功'),'success')}closeModal();loadPO()}catch(e){showToast(e.message,'danger')}
 }
 async function submitPO(id){
   try{
