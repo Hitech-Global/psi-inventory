@@ -63,4 +63,7 @@ test('frozen columns measure widths in one read phase before applying sticky sty
  assert.ok(measure>=0&&clear>measure&&apply>clear);
  assert.match(body,/header\.getBoundingClientRect\(\)\.width/);
  assert.match(body,/offsets\[column\]\+'px'/);
+ assert.match(body,/visibleIndexByKey=new Map\(options\.map/);
+ assert.match(body,/table\.querySelectorAll\('\.ps-frozen-cell'\)/);
+ assert.doesNotMatch(body,/Array\.from\(row\.cells\)/);
 });

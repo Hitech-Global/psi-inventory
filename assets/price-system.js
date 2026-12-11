@@ -495,15 +495,16 @@ function psApplyFrozenColumns(root){
  if(!table||!table.tHead||!table.tHead.rows.length)return;
  const allOptions=psFreezeColumnOptions().filter(option=>option.key!=='none');
  const options=allOptions.filter(option=>!option.hidden);
+ const visibleIndexByKey=new Map(options.map((option,index)=>[option.key,index]));
  const selected=psCurrentFreezeFieldKey();
- let targetIndex=selected==='none'?-1:options.findIndex(option=>option.key===selected);
+ let targetIndex=selected==='none'?-1:(visibleIndexByKey.has(selected)?visibleIndexByKey.get(selected):-1);
  // If the saved freeze boundary is hidden, freeze through the nearest visible column to its left.
  // Keep the saved boundary unchanged so unhiding that field restores the original freeze point.
  if(targetIndex<0&&selected!=='none'){
   const savedIndex=allOptions.findIndex(option=>option.key===selected);
   for(let index=savedIndex-1;index>=0;index--){
-   const fallbackIndex=options.findIndex(option=>option.key===allOptions[index].key);
-   if(fallbackIndex>=0){targetIndex=fallbackIndex;break;}
+   const fallbackIndex=visibleIndexByKey.get(allOptions[index].key);
+   if(fallbackIndex!=null){targetIndex=fallbackIndex;break;}
   }
  }
  const freezeCount=targetIndex<0?0:targetIndex+1;
@@ -518,13 +519,11 @@ function psApplyFrozenColumns(root){
   const header=headerCells[column];
   if(header)left+=header.getBoundingClientRect().width||header.offsetWidth||0;
  }
- tableRows.forEach(row=>{
-  Array.from(row.cells).forEach(cell=>{
-   if(cell.classList.contains('ps-frozen-cell')){
-    cell.classList.remove('ps-frozen-cell','ps-frozen-last');
-    cell.style.left='';
-   }
-  });
+ // Only visit cells that were actually frozen on the previous pass.
+ // Scanning every cell in every row is costly on wide, high-SKU tables.
+ table.querySelectorAll('.ps-frozen-cell').forEach(cell=>{
+  cell.classList.remove('ps-frozen-cell','ps-frozen-last');
+  cell.style.left='';
  });
  for(let column=0;column<freezeCount;column++){
   tableRows.forEach(row=>{
