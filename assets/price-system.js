@@ -492,6 +492,7 @@ function psCurrentFreezeFieldKey(){
  const key=raw==null||String(raw)===''?'__sku':String(raw);
  return psFreezeColumnOptions().some(option=>option.key===key)?key:'__sku';
 }
+const psFrozenColumnCountByTable=new WeakMap();
 function psApplyFrozenColumns(root){
  const table=root&&root.querySelector?root.querySelector('.ps-table-wrap table'):null;
  if(!table||!table.tHead||!table.tHead.rows.length)return;
@@ -510,32 +511,36 @@ function psApplyFrozenColumns(root){
   }
  }
  const freezeCount=targetIndex<0?0:targetIndex+1;
- const tableRows=Array.from(table.rows);
- const headerCells=Array.from(table.tHead.rows[0].cells);
- // Read every required width before writing any sticky styles. This avoids
- // alternating layout reads and DOM writes once per frozen column.
- const offsets=[];
+ const previousCount=psFrozenColumnCountByTable.get(table)||0;
+ const headerCells=table.tHead.rows[0].cells;
+ // Measure header widths before touching table cells, avoiding layout read/write interleaving.
+ const offsets=new Array(freezeCount);
  let left=0;
  for(let column=0;column<freezeCount;column++){
   offsets[column]=left;
   const header=headerCells[column];
   if(header)left+=header.getBoundingClientRect().width||header.offsetWidth||0;
  }
- // Only visit cells that were actually frozen on the previous pass.
- // Scanning every cell in every row is costly on wide, high-SKU tables.
- table.querySelectorAll('.ps-frozen-cell').forEach(cell=>{
-  cell.classList.remove('ps-frozen-cell','ps-frozen-last');
-  cell.style.left='';
- });
- for(let column=0;column<freezeCount;column++){
-  tableRows.forEach(row=>{
-   const cell=row.cells[column];
-   if(!cell)return;
-   cell.classList.add('ps-frozen-cell');
-   cell.style.left=offsets[column]+'px';
-   if(column===freezeCount-1)cell.classList.add('ps-frozen-last');
-  });
+ // Visit each row once. Only columns affected by the old/new freeze boundary are touched;
+ // this avoids a full-table selector scan followed by one full row scan per frozen column.
+ const rows=table.rows;
+ const affectedCount=Math.max(previousCount,freezeCount);
+ for(let rowIndex=0;rowIndex<rows.length;rowIndex++){
+  const cells=rows[rowIndex].cells;
+  for(let column=0;column<affectedCount;column++){
+   const cell=cells[column];
+   if(!cell)continue;
+   if(column<freezeCount){
+    cell.classList.add('ps-frozen-cell');
+    cell.style.left=offsets[column]+'px';
+    cell.classList.toggle('ps-frozen-last',column===freezeCount-1);
+   }else{
+    cell.classList.remove('ps-frozen-cell','ps-frozen-last');
+    cell.style.left='';
+   }
+  }
  }
+ psFrozenColumnCountByTable.set(table,freezeCount);
 }
 let psProjectedWacActiveCell = null;
 
@@ -1919,10 +1924,11 @@ window.psCloseFieldsModal=function(){
  if(refresh)main();
 };
 function psApplyFieldVisibilityImmediately(){
- // Keep the field manager open while refreshing only the current scheme view.
- // main() reuses the scheme-view cache and restores the table's scroll position;
- // no API request or scheme data reload is needed for a local visibility choice.
+ // Force a local table rebuild: the cached DOM view still contains the old columns.
+ // Keep the cached view registered until psStoreSchemeView replaces it so scroll offsets survive.
+ // No API request or scheme data reload is needed for a local visibility choice.
  window.__psFieldVisibilityNeedsTableRefresh=false;
+ state._psUseCachedView=false;
  main();
  psUpdateFieldVisibilityUI();
 }
