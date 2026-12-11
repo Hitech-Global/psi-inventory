@@ -2413,7 +2413,7 @@ window.psOpenFieldEditor=async function(id,percentDefault){
 };
 window.__psFieldEditorDirty=false;
 window.psCancelFieldEditor=function(){
- if(window.__psFieldEditorDirty&&!confirm(tr('unsavedChanges')+'？'))return;
+ if(window.__psFieldEditorDirty&&!confirm(tr('discardChanges')))return;
  window.__psFieldEditorDirty=false;
  window.psOpenFieldsModal();
 };
