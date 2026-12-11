@@ -32,8 +32,33 @@ $interactiveStarted = $false
 
 function Write-Log([string]$Message) {
     $line = '[{0}] {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Message
-    Add-Content -LiteralPath $logFile -Value $line -Encoding UTF8 -ErrorAction Stop
+    # ★ 日志写入绝不能让部署失败。
+    #
+    #   Windows 上 Add-Content 打开文件时若别人正持有该文件的句柄
+    #   （例如另一个 PowerShell 正在 Get-Content 它，或上一轮进程尚未完全退出），
+    #   会抛「文件正由另一进程使用，因此该进程无法访问此文件」。
+    #   原来的 -ErrorAction Stop 让这个**纯记录性的动作**直接把整轮部署判成失败 ——
+    #   镜像都构建完了、容器都起来了，却因为一行日志写不进去而报「部署失败」。
+    #
+    #   更糟的是 catch 块里也要写日志，于是第二次失败会覆盖掉最初的错误，
+    #   现场只留下「文件被占用」这条误导性信息，真正的失败原因反而丢了。
+    #
+    #   所以：占用就重试；仍写不进去就退回控制台输出。
+    #   部署的成功与否由状态文件与健康校验决定，不由日志决定。
+    for ($attempt = 1; $attempt -le 5; $attempt++) {
+        try {
+            Add-Content -LiteralPath $logFile -Value $line -Encoding UTF8 -ErrorAction Stop
+            Write-Host $line
+            return
+        } catch {
+            if ($attempt -lt 5) {
+                Start-Sleep -Milliseconds (200 * $attempt)
+            }
+        }
+    }
+    # 重试仍失败 —— 写控制台，不抛异常。
     Write-Host $line
+    Write-Host ("  (日志暂不可写，已跳过：{0})" -f $logFile)
 }
 
 function Write-CommitFile([string]$Path, [string]$Commit) {
@@ -208,8 +233,11 @@ try {
     Write-Log "Deployment verified and committed: $remoteCommit (account=$ranAs)"
     exit 0
 } catch {
-    if (Test-Path -LiteralPath $runtimeDir) { Write-Log ("Deployment failed: " + $_.Exception.Message) }
-    else { Write-Error $_.Exception.Message -ErrorAction Continue }
+    # Write-Log 本身已不会抛异常（写不进去就退回控制台），
+    # 所以这里能安全地记录**原始**异常，不会再被二次异常覆盖。
+    $failureMessage = $_.Exception.Message
+    if (Test-Path -LiteralPath $runtimeDir) { Write-Log ("Deployment failed: " + $failureMessage) }
+    else { Write-Error $failureMessage -ErrorAction Continue }
     exit 1
 } finally {
     if ($interactiveStarted) { Stop-ScheduledTask -TaskName $fallbackTask -ErrorAction Continue }
