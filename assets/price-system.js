@@ -899,6 +899,8 @@ function psCancelCalculationPopoverShow() {
 }
 function psScheduleCalculationPopoverShow(cell) {
  if(!cell)return;
+ if(psCalculationPopoverHideTimer)clearTimeout(psCalculationPopoverHideTimer);
+ psCalculationPopoverHideTimer=null;
  if(psCalculationPopoverActiveCell===cell)return;
  psCancelCalculationPopoverShow();
  psCalculationPopoverPendingCell=cell;
