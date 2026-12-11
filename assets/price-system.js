@@ -2923,5 +2923,3 @@ window.psConfirmDeleteScheme=async function(){
 };
 window.renderPriceSystem=async function(){navI18n();styles();state.dirty={};shell();try{await meta();await loadSchemes();}catch(e){err(e);const m=document.getElementById('ps-main');if(m)m.innerHTML='<div class="ps-card"><div class="ps-empty">'+esc(e.message||tr('saveFailed'))+'</div></div>';}};
 })();
-
-[executed on device: 192.168.1.44 (f352262c-52f5-430e-ad4c-451d6bb5fe3a)]

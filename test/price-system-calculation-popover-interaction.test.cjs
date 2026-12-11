@@ -40,5 +40,3 @@ test('calculation popover indexes SKU rows and fields once per data snapshot ins
   assert.ok(!show.includes('state.rows).find('));
   assert.ok(!show.includes('state.fields).find('));
 });
-
-[executed on device: 192.168.1.44 (f352262c-52f5-430e-ad4c-451d6bb5fe3a)]

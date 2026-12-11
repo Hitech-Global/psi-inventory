@@ -74,5 +74,3 @@ test('saving field order keeps the settings manager responsive and defers the fu
   const close=source.slice(closeStart,closeEnd);
   assert.ok(close.includes('if(refresh)main()'));
 });
-
-[executed on device: 192.168.1.44 (f352262c-52f5-430e-ad4c-451d6bb5fe3a)]

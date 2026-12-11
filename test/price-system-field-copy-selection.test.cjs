@@ -28,5 +28,3 @@ test('select all toggles only copyable fields and disables itself when every fie
  assert.ok(source.includes('allButton.disabled=!selectableCount||state.fieldCopyLoading||state.fieldCopyBusy'));
  assert.ok(source.includes('selected.size===selectableCount?tr(\'copyFieldsDeselectAll\')'));
 });
-
-[executed on device: 192.168.1.44 (f352262c-52f5-430e-ad4c-451d6bb5fe3a)]
