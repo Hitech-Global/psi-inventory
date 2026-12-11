@@ -1918,6 +1918,14 @@ window.psCloseFieldsModal=function(){
  closeModal();
  if(refresh)main();
 };
+function psApplyFieldVisibilityImmediately(){
+ // Keep the field manager open while refreshing only the current scheme view.
+ // main() reuses the scheme-view cache and restores the table's scroll position;
+ // no API request or scheme data reload is needed for a local visibility choice.
+ window.__psFieldVisibilityNeedsTableRefresh=false;
+ main();
+ psUpdateFieldVisibilityUI();
+}
 window.psSetFieldVisibility=function(id,visible){
  const key=String(id||'');
  const field=state.fields.find(item=>String(item.id)===key);
@@ -1926,14 +1934,12 @@ window.psSetFieldVisibility=function(id,visible){
  const hidden=psGetHiddenFieldIds(state.schemeId,state.fields);
  if(visible)hidden.delete(key);else hidden.add(key);
  psSaveHiddenFieldIds(state.schemeId,Array.from(hidden));
- window.__psFieldVisibilityNeedsTableRefresh=true;
- psUpdateFieldVisibilityUI();
+ psApplyFieldVisibilityImmediately();
 };
 window.psShowAllFields=function(){
  if(!state.schemeId)return;
  psSaveHiddenFieldIds(state.schemeId,[]);
- window.__psFieldVisibilityNeedsTableRefresh=true;
- psUpdateFieldVisibilityUI();
+ psApplyFieldVisibilityImmediately();
 };
 window.psSetFreezeField=async function(value){
  if(!state.scheme||state.freezeSaving)return;

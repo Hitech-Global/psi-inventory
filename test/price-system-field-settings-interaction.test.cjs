@@ -19,14 +19,19 @@ test('field editor opens immediately from a fresh scheme cache and only fetches 
   assert.ok(editor.indexOf('if(hasFreshCachedCatalog)') < editor.indexOf("api('/api/price-system/schemes/'+encodeURIComponent(schemeId)+'/fields')"));
 });
 
-test('field visibility changes update the manager immediately and defer the table rebuild until close', () => {
+test('field visibility changes update the price table immediately while keeping the manager open', () => {
   const start = source.indexOf('window.psSetFieldVisibility=function');
   const end = source.indexOf('window.psSetFreezeField=async function', start);
   assert.ok(start >= 0 && end > start);
   const handlers = source.slice(start, end);
-  assert.ok(handlers.includes('psUpdateFieldVisibilityUI()'));
-  assert.ok(!handlers.includes('main()'));
-  assert.ok(handlers.includes('window.__psFieldVisibilityNeedsTableRefresh=true'));
+  assert.ok(handlers.includes('psApplyFieldVisibilityImmediately()'));
+  assert.ok(!handlers.includes('window.__psFieldVisibilityNeedsTableRefresh=true'));
+  const applyStart=source.indexOf('function psApplyFieldVisibilityImmediately(){');
+  const applyEnd=source.indexOf('window.psSetFieldVisibility=',applyStart);
+  const apply=source.slice(applyStart,applyEnd);
+  assert.ok(apply.includes('main()'));
+  assert.ok(apply.includes('psUpdateFieldVisibilityUI()'));
+  assert.ok(!apply.includes('loadData('));
   assert.ok(source.includes('window.psCloseFieldsModal=function()'));
 });
 
