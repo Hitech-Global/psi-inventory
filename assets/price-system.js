@@ -2484,12 +2484,22 @@ window.psReferenceFieldChanged=async function(){
  }catch(error){preview.textContent=String(error&&error.message||error);}
 };
 window.psSaveField=async function(id){
+ const saveButton=Array.from(document.querySelectorAll('#modal-footer button')).find(button=>button.getAttribute('onclick')&&button.getAttribute('onclick').includes('psSaveField('));
+ if(window.__psFieldSaveInFlight)return;
+ const schemeId=String(state.schemeId||'');
+ if(!schemeId||!state.scheme||String(state.scheme.id||'')!==schemeId)return;
+ window.__psFieldSaveInFlight=true;
+ if(saveButton){saveButton.disabled=true;saveButton.dataset.originalText=saveButton.textContent;saveButton.textContent=tr('saving')||tr('save');}
  try{
   const data=collectFieldEditorValues();
-  if(id==='builtin-srp')await api('/api/price-system/schemes/'+encodeURIComponent(state.schemeId)+'/formula','PUT',data.field_type==='reference'?{field_type:'reference',source_scheme_id:data.source_scheme_id,source_field_key:data.source_field_key}:{field_type:'formula',srp_formula:data.formula,srp_formula_rules:data.formula_rules});
-  else await api('/api/price-system/schemes/'+encodeURIComponent(state.schemeId)+'/fields','POST',Object.assign({id:id||undefined},data));
-  await loadData(state.schemeId);window.psOpenFieldsModal();if(typeof showToast==='function')showToast(tr('fieldSaved'),'success');
+  if(id==='builtin-srp')await api('/api/price-system/schemes/'+encodeURIComponent(schemeId)+'/formula','PUT',data.field_type==='reference'?{field_type:'reference',source_scheme_id:data.source_scheme_id,source_field_key:data.source_field_key}:{field_type:'formula',srp_formula:data.formula,srp_formula_rules:data.formula_rules});
+  else await api('/api/price-system/schemes/'+encodeURIComponent(schemeId)+'/fields','POST',Object.assign({id:id||undefined},data));
+  await loadData(schemeId);window.psOpenFieldsModal();if(typeof showToast==='function')showToast(tr('fieldSaved'),'success');
  }catch(e){err(e);}
+ finally{
+  window.__psFieldSaveInFlight=false;
+  if(saveButton&&saveButton.isConnected){saveButton.disabled=false;if(saveButton.dataset.originalText)saveButton.textContent=saveButton.dataset.originalText;}
+ }
 };
 window.psApplyPercentToSkus=async function(id){
  const data=collectFieldEditorValues(),input=document.getElementById('ps-field-default-percent'),raw=input&&input.value.trim();
