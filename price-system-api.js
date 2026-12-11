@@ -1692,7 +1692,11 @@ function registerPriceSystemRoutes(app, deps) {
 
     const formulaOptions = formulaEvaluationOptions(fields);
     const today = new Date();
+    let projectedWacBuildMs = 0;
+    let fieldResolutionMs = 0;
+    let rowAssemblyMs = 0;
     const rows = skuRows.map(sku => {
+      const rowStartedAt = Date.now();
       const skuCategory = categoryBySku.get(String(sku.sku_code || '').trim()) || '未分类';
       const forecastMetric = forecastMetricBySku.get(sku.sku_code) || null;
       const inboundDate = String(sku.last_inbound_date || '').trim();
@@ -1982,6 +1986,8 @@ function registerPriceSystemRoutes(app, deps) {
       projection.inbound_batches = skuInboundBatches;
       projection.inbound_batch_count = skuInboundBatches.length;
       base.projected_wac = projection.projected_wac;
+      projectedWacBuildMs += Date.now() - rowStartedAt;
+      const fieldResolutionStartedAt = Date.now();
 
       const values = {};
       fields.forEach(field => {
@@ -2003,7 +2009,9 @@ function registerPriceSystemRoutes(app, deps) {
         srp = resolveField('srp'); srpSource = 'formula';
       }
       values.srp = srp;
-      return {
+      fieldResolutionMs += Date.now() - fieldResolutionStartedAt;
+      const rowAssemblyStartedAt = Date.now();
+      const resultRow = {
         sku_code: sku.sku_code, brand: sku.brand || '', category: skuCategory, model: sku.model || '',
         stock_qty: Number(sku.stock_qty || 0),
         forecast_avg_sales: forecastMetric ? Number(forecastMetric.avg_sales_period || 0) : null,
@@ -2016,11 +2024,16 @@ function registerPriceSystemRoutes(app, deps) {
         projected_wac_meta: projection,
         values, value_currencies: Object.fromEntries(fields.filter(field => Number(field.sync_quotation || 0) === 1 || field.reference_sync_quotation === true).map(field => [field.field_key, field.reference_sync_quotation === true ? ((referenceCurrenciesByField.get(field.field_key) || new Map()).get(String(sku.sku_code || '').trim()) || '') : ((storedCurrencyBySku.get(sku.sku_code) || {})[field.field_key] || '')])), formula_context: Object.assign({}, base, values), formula_exchange_rates: formulaExchangeRates, calculation_details: collectCalculationDetails ? calculationDetails : undefined, srp, srp_source:srpSource, formula_errors:errors
       };
+      rowAssemblyMs += Date.now() - rowAssemblyStartedAt;
+      return resultRow;
     });
 
     const formulaFx = summarizeFormulaExchangeRates(fields, rows);
     perf.formulaAndRowsMs = Date.now() - perfStartedAt - perf.fieldLoadMs - perf.skuInventoryMs - perf.forecastMs - perf.salesHistoryMs - perf.inboundProjectionMs;
     perf.totalMs = Date.now() - perfStartedAt;
+    perf.projectedWacBuildMs = projectedWacBuildMs;
+    perf.fieldResolutionMs = fieldResolutionMs;
+    perf.rowAssemblyMs = rowAssemblyMs;
     console.info('[price-system-perf]', JSON.stringify({ scheme_id: scheme.id, country: scheme.country, brand: scheme.brand, sales_channel: scheme.sales_channel || scheme.platform, sku_count: skuRows.length, field_count: fields.length, detail_only: !!detailSku, ...perf }));
     const result = { scheme, fields, rows, forecast_stats_days: forecastStatsDays, formula_fx: formulaFx };
     cache.set(String(scheme.id), result);
