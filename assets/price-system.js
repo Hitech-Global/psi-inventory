@@ -2379,12 +2379,25 @@ window.psPreviewFormulaRule=async function(index){
  catch(e){if(preview)preview.textContent=tr('formulaValidationFailed')+'：'+String(e&&e.message||e);}
 };
 window.psOpenFieldEditor=async function(id,percentDefault){
- // The active scheme payload already contains the authoritative field catalog.
- // Open from that in-memory state immediately instead of blocking every edit click on a duplicate API round-trip.
  const schemeId=String(state.schemeId||'');
  const requestId=(Number(window.__psFieldEditorOpenRequest)||0)+1;
  window.__psFieldEditorOpenRequest=requestId;
- if(!schemeId||!state.scheme||String(state.scheme.id||'')!==schemeId)return;
+ if(schemeId){
+  try{
+   const catalog=await api('/api/price-system/schemes/'+encodeURIComponent(schemeId)+'/fields');
+   if(requestId!==window.__psFieldEditorOpenRequest||String(state.schemeId||'')!==schemeId)return;
+   if(!catalog||catalog.error||!Array.isArray(catalog.fields))throw new Error(catalog&&catalog.error||tr('saveFailed'));
+   const previousByKey=new Map((state.fields||[]).map(field=>[String(field.field_key||''),field]));
+   const latestFields=catalog.fields;
+   // Keep calculated reference metadata, but let the server's current field definition win.
+   state.fields=latestFields.map(field=>Object.assign({},previousByKey.get(String(field.field_key||''))||{},field));
+   if(catalog.scheme&&String(catalog.scheme.id||'')===schemeId)state.scheme=catalog.scheme;
+   psUpdateCachedSchemeFieldCatalog(schemeId,state.fields,state.scheme);
+  }catch(error){
+   if(requestId===window.__psFieldEditorOpenRequest)err(error);
+   return;
+  }
+ }
  const f=state.fields.find(x=>String(x.id)===String(id))||null,selected=new Set(f?cats(f):[]);
  const categoryList=Array.from(new Set(state.rows.map(x=>String(x.category||'').trim()).filter(Boolean).concat(Array.from(selected)))).sort();
  let formulaRules={};if(f&&f.formula_rules){try{formulaRules=typeof f.formula_rules==='string'?JSON.parse(f.formula_rules):f.formula_rules;}catch(e){formulaRules={};}}
