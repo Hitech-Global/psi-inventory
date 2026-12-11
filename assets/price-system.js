@@ -800,10 +800,10 @@ let psCalculationPopoverPendingCell = null;
 function psCalcText(key) {
  const lang = typeof getLang === 'function' ? String(getLang() || 'zh').toLowerCase() : 'zh';
  const dict = {
-  zh:{title:'计算详情',formula:'计算公式',inputs:'代入数值',process:'计算过程',result:'计算结果',automatic:'自动计算',reference:'引用字段',sync:'自动同步',manual:'手动录入',source:'数据来源',sourceScheme:'来源方案',sourceField:'来源字段',sku:'匹配 SKU',error:'计算异常',date:'记录日期',ci:'关联 CI',warehouse:'仓库',version:'WAC 版本'},
-  en:{title:'Calculation details',formula:'Formula',inputs:'Input values',process:'Calculation',result:'Result',automatic:'Auto calculated',reference:'Referenced field',sync:'Auto synced',manual:'Manual entry',source:'Data source',sourceScheme:'Source scheme',sourceField:'Source field',sku:'Matched SKU',error:'Calculation error',date:'Record date',ci:'Related CI',warehouse:'Warehouse',version:'WAC version'},
-  id:{title:'Detail perhitungan',formula:'Rumus',inputs:'Nilai input',process:'Proses perhitungan',result:'Hasil',automatic:'Dihitung otomatis',reference:'Kolom referensi',sync:'Sinkron otomatis',manual:'Input manual',source:'Sumber data',sourceScheme:'Skema sumber',sourceField:'Kolom sumber',sku:'SKU yang cocok',error:'Kesalahan perhitungan',date:'Tanggal catatan',ci:'CI terkait',warehouse:'Gudang',version:'Versi WAC'},
-  th:{title:'รายละเอียดการคำนวณ',formula:'สูตรคำนวณ',inputs:'ค่าที่ใช้คำนวณ',process:'ขั้นตอนการคำนวณ',result:'ผลลัพธ์',automatic:'คำนวณอัตโนมัติ',reference:'ฟิลด์อ้างอิง',sync:'ซิงค์อัตโนมัติ',manual:'กรอกด้วยตนเอง',source:'แหล่งข้อมูล',sourceScheme:'แผนต้นทาง',sourceField:'ฟิลด์ต้นทาง',sku:'SKU ที่จับคู่',error:'ข้อผิดพลาดในการคำนวณ',date:'วันที่บันทึก',ci:'CI ที่เกี่ยวข้อง',warehouse:'คลังสินค้า',version:'เวอร์ชัน WAC'}
+  zh:{title:'计算详情',formula:'计算公式',inputs:'代入数值',process:'计算过程',result:'计算结果',automatic:'自动计算',reference:'引用字段',sync:'自动同步',manual:'手动录入',source:'数据来源',sourceScheme:'来源方案',sourceField:'来源字段',sku:'匹配 SKU',error:'计算异常',date:'记录日期',ci:'关联 CI',warehouse:'仓库',version:'WAC 版本',loading:'正在读取计算明细…',loadError:'计算明细读取失败'},
+  en:{title:'Calculation details',formula:'Formula',inputs:'Input values',process:'Calculation',result:'Result',automatic:'Auto calculated',reference:'Referenced field',sync:'Auto synced',manual:'Manual entry',source:'Data source',sourceScheme:'Source scheme',sourceField:'Source field',sku:'Matched SKU',error:'Calculation error',date:'Record date',ci:'Related CI',warehouse:'Warehouse',version:'WAC version',loading:'Loading calculation details…',loadError:'Unable to load calculation details'},
+  id:{title:'Detail perhitungan',formula:'Rumus',inputs:'Nilai input',process:'Proses perhitungan',result:'Hasil',automatic:'Dihitung otomatis',reference:'Kolom referensi',sync:'Sinkron otomatis',manual:'Input manual',source:'Sumber data',sourceScheme:'Skema sumber',sourceField:'Kolom sumber',sku:'SKU yang cocok',error:'Kesalahan perhitungan',date:'Tanggal catatan',ci:'CI terkait',warehouse:'Gudang',version:'Versi WAC',loading:'Memuat detail perhitungan…',loadError:'Gagal memuat detail perhitungan'},
+  th:{title:'รายละเอียดการคำนวณ',formula:'สูตรคำนวณ',inputs:'ค่าที่ใช้คำนวณ',process:'ขั้นตอนการคำนวณ',result:'ผลลัพธ์',automatic:'คำนวณอัตโนมัติ',reference:'ฟิลด์อ้างอิง',sync:'ซิงค์อัตโนมัติ',manual:'กรอกด้วยตนเอง',source:'แหล่งข้อมูล',sourceScheme:'แผนต้นทาง',sourceField:'ฟิลด์ต้นทาง',sku:'SKU ที่จับคู่',error:'ข้อผิดพลาดในการคำนวณ',date:'วันที่บันทึก',ci:'CI ที่เกี่ยวข้อง',warehouse:'คลังสินค้า',version:'เวอร์ชัน WAC',loading:'กำลังโหลดรายละเอียดการคำนวณ…',loadError:'ไม่สามารถโหลดรายละเอียดการคำนวณได้'}
  };
  return (dict[lang] || dict.zh)[key] || dict.zh[key] || key;
 }
@@ -899,6 +899,8 @@ function psCancelCalculationPopoverShow() {
 }
 function psScheduleCalculationPopoverShow(cell) {
  if(!cell)return;
+ if(psCalculationPopoverHideTimer)clearTimeout(psCalculationPopoverHideTimer);
+ psCalculationPopoverHideTimer=null;
  if(psCalculationPopoverActiveCell===cell)return;
  psCancelCalculationPopoverShow();
  psCalculationPopoverPendingCell=cell;
@@ -928,11 +930,11 @@ function psShowCalculationPopover(cell) {
  const detail=cachedDetail&&cachedDetail.detail!==undefined?cachedDetail.detail:(row.calculation_details&&row.calculation_details[key]||null);
  let error=row.formula_errors&&row.formula_errors[key]||'';
  const popover=psEnsureCalculationPopover();
- popover.innerHTML='<div class="ps-calc-popover-scroll">'+(cachedDetail&&cachedDetail.loading?'<div class="ps-calc-loading">Loading calculation details…</div>':psCalculationPopoverHtml(detail,field,row,cell.getAttribute('data-calc-kind')) )+'</div>';
+ popover.innerHTML='<div class="ps-calc-popover-scroll">'+(cachedDetail&&cachedDetail.loading?'<div class="ps-calc-loading">'+psCalcText('loading')+'</div>':psCalculationPopoverHtml(detail,field,row,cell.getAttribute('data-calc-kind')) )+'</div>';
  if(!cachedDetail&&!row.calculation_details){
   const request=api('/api/price-system/schemes/'+encodeURIComponent(String(state.scheme&&state.scheme.id||''))+'/calculation-detail?sku='+encodeURIComponent(sku)+'&field='+encodeURIComponent(key))
    .then(data=>{detailCache.set(cacheKey,{detail:data&&data.detail||null,error:data&&data.error||'',value:data&&data.value});while(detailCache.size>300)detailCache.delete(detailCache.keys().next().value);if(psCalculationPopoverActiveCell===cell&&cell.isConnected)psShowCalculationPopover(cell);})
-   .catch(fetchError=>{detailCache.set(cacheKey,{detail:null,error:fetchError&&fetchError.message||'Unable to load calculation details'});while(detailCache.size>300)detailCache.delete(detailCache.keys().next().value);if(psCalculationPopoverActiveCell===cell&&cell.isConnected)psShowCalculationPopover(cell);});
+   .catch(fetchError=>{detailCache.set(cacheKey,{detail:null,error:fetchError&&fetchError.message||psCalcText('loadError')});while(detailCache.size>300)detailCache.delete(detailCache.keys().next().value);if(psCalculationPopoverActiveCell===cell&&cell.isConnected)psShowCalculationPopover(cell);});
   detailCache.set(cacheKey,{loading:true,promise:request});while(detailCache.size>300)detailCache.delete(detailCache.keys().next().value);
  }
  if(cachedDetail&&cachedDetail.error)error=cachedDetail.error;
@@ -947,8 +949,18 @@ function psBindCalculationPopover() {
  if(window.__psCalculationPopoverBound)return;
  window.__psCalculationPopoverBound=true;psEnsureCalculationPopover();
  const findCell=event=>event.target&&event.target.closest?event.target.closest('[data-calc-hover="1"]'):null;
- document.addEventListener('pointerover',function(event){const cell=findCell(event);if(!cell||event.relatedTarget&&cell.contains(event.relatedTarget))return;psScheduleCalculationPopoverShow(cell);});
- document.addEventListener('pointerout',function(event){const cell=findCell(event);if(!cell)return;const next=event.relatedTarget;if(next&&cell.contains(next))return;psCancelCalculationPopoverShow();psScheduleCalculationPopoverHide();});
+ document.addEventListener('pointerover',function(event){
+  const popover=event.target&&event.target.closest?event.target.closest('#ps-calculation-popover'):null;
+  if(popover){if(psCalculationPopoverHideTimer)clearTimeout(psCalculationPopoverHideTimer);psCalculationPopoverHideTimer=null;return;}
+  const cell=findCell(event);if(!cell||event.relatedTarget&&cell.contains(event.relatedTarget))return;psScheduleCalculationPopoverShow(cell);
+ });
+ document.addEventListener('pointerout',function(event){
+  const popover=event.target&&event.target.closest?event.target.closest('#ps-calculation-popover'):null;
+  if(popover){const next=event.relatedTarget;if(next&&popover.contains(next))return;psScheduleCalculationPopoverHide();return;}
+  const cell=findCell(event);if(!cell)return;const next=event.relatedTarget;
+  if(next&&(cell.contains(next)||(next.closest&&next.closest('#ps-calculation-popover'))))return;
+  psCancelCalculationPopoverShow();psScheduleCalculationPopoverHide();
+ });
  document.addEventListener('click',function(event){
   const cell=findCell(event);
   if(cell){event.preventDefault();event.stopPropagation();if(psCalculationPopoverActiveCell===cell&&document.getElementById('ps-calculation-popover')?.classList.contains('visible')){psHideCalculationPopover();return;}psShowCalculationPopover(cell);return;}
@@ -1077,8 +1089,8 @@ function styles(){
  '@media(max-width:900px){#ps-root .ps-head{flex-direction:column}#ps-root .ps-table-wrap{max-height:none}#ps-root .ps-select{min-width:180px}}',
  '#ps-root .ps-projected-wac{cursor:help;transition:color .12s ease}#ps-root .ps-projected-wac:hover{color:#1769c2}#ps-root .ps-projected-wac:focus-visible{outline:2px solid rgba(0,113,227,.35);outline-offset:-2px}',
  '#ps-root .ps-calc-hover{cursor:default}#ps-root .ps-calc-hover:hover{background:rgba(0,113,227,.055)}#ps-root .ps-calc-hover:focus-within{outline:2px solid rgba(0,113,227,.25);outline-offset:-2px}',
- '#ps-calculation-popover{position:fixed;z-index:10070;display:block;box-sizing:border-box;width:min(350px,calc(100vw - 24px));max-height:calc(100vh - 24px);padding:0;background:rgba(255,255,255,.96);-webkit-backdrop-filter:blur(22px) saturate(180%);backdrop-filter:blur(22px) saturate(180%);border:1px solid rgba(255,255,255,.92);border-radius:16px;box-shadow:0 16px 46px rgba(15,23,42,.18),0 2px 8px rgba(15,23,42,.06);color:#1d1d1f;font-size:12px;line-height:1.45;opacity:0;visibility:hidden;transform:translateY(4px);transition:opacity .13s ease,transform .13s ease,visibility .13s ease;pointer-events:none}',
- '#ps-calculation-popover.visible{opacity:1;visibility:visible;transform:translateY(0)}#ps-calculation-popover::before{content:"";position:absolute;top:-6px;left:var(--ps-calc-arrow-x,50%);width:11px;height:11px;transform:translateX(-50%) rotate(45deg);background:#fff;border-top:1px solid rgba(255,255,255,.95);border-left:1px solid rgba(255,255,255,.95)}#ps-calculation-popover.is-above::before{top:auto;bottom:-6px;transform:translateX(-50%) rotate(225deg)}',
+ '#ps-calculation-popover{position:fixed;z-index:10070;display:block;box-sizing:border-box;width:min(350px,calc(100vw - 24px));max-height:calc(100vh - 24px);padding:0;background:rgba(255,255,255,.96);-webkit-backdrop-filter:blur(22px) saturate(180%);backdrop-filter:blur(22px) saturate(180%);border:1px solid rgba(255,255,255,.92);border-radius:16px;box-shadow:0 16px 46px rgba(15,23,42,.18),0 2px 8px rgba(15,23,42,.06);color:#1d1d1f;font-size:12px;line-height:1.45;opacity:0;visibility:hidden;transform:translateY(4px);transition:opacity .13s ease,transform .13s ease,visibility .13s ease;pointer-events:none;overscroll-behavior:contain}',
+ '#ps-calculation-popover.visible{opacity:1;visibility:visible;transform:translateY(0);pointer-events:auto}#ps-calculation-popover::before{content:"";position:absolute;top:-6px;left:var(--ps-calc-arrow-x,50%);width:11px;height:11px;transform:translateX(-50%) rotate(45deg);background:#fff;border-top:1px solid rgba(255,255,255,.95);border-left:1px solid rgba(255,255,255,.95)}#ps-calculation-popover.is-above::before{top:auto;bottom:-6px;transform:translateX(-50%) rotate(225deg)}',
  '#ps-calculation-popover .ps-calc-popover-scroll{max-height:calc(100vh - 54px);overflow:auto;padding:15px 16px 14px;box-sizing:border-box}',
  '#ps-calculation-popover .ps-calc-popover-head{display:flex;align-items:center;gap:9px;padding:0 0 11px;margin-bottom:11px;border-bottom:1px solid #eceef2}',
  '#ps-calculation-popover .ps-calc-icon{width:30px;height:30px;border-radius:9px;background:#e8f6ed;color:#16834b;display:flex;align-items:center;justify-content:center;font-weight:750;font-size:12px}',
