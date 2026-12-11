@@ -67,10 +67,44 @@ test('saving field order keeps the settings manager responsive and defers the fu
   assert.ok(start>=0&&end>start);
   const save=source.slice(start,end);
   assert.ok(save.includes('window.__psFieldVisibilityNeedsTableRefresh=true'));
-  assert.ok(save.includes('window.psOpenFieldsModal()'));
-  assert.ok(!save.includes('main()'));
+  assert.ok(save.includes('psUpdateFieldOrderManagerUI()'));
+  assert.ok(!save.includes('psOpenFieldsModal()'));
   const closeStart=source.indexOf('window.psCloseFieldsModal=function()');
   const closeEnd=source.indexOf('window.psSetFieldVisibility=function',closeStart);
   const close=source.slice(closeStart,closeEnd);
   assert.ok(close.includes('if(refresh)main()'));
+});
+
+test('field ordering moves existing manager rows in place without rebuilding the modal',()=>{
+  const helperStart=source.indexOf('function psUpdateFieldOrderManagerUI(){');
+  const helperEnd=source.indexOf('window.psPersistFieldOrder=async function(next)',helperStart);
+  assert.ok(helperStart>=0&&helperEnd>helperStart);
+  const helper=source.slice(helperStart,helperEnd);
+  assert.ok(helper.includes("feeList.querySelectorAll(':scope > .ps-field-row')"));
+  assert.ok(helper.includes('feeList.appendChild(row)'));
+  assert.ok(helper.includes('state.orderSaving?tr(\'savingOrder\'):tr(\'fieldOrderHint\')'));
+  const saveEnd=source.indexOf('const FORMULA_BASE_FIELDS=',helperEnd);
+  const save=source.slice(helperEnd,saveEnd);
+  assert.ok(save.includes('psUpdateFieldOrderManagerUI()'));
+  assert.ok(!save.includes('psOpenFieldsModal()'));
+  assert.ok(save.includes('state.fields=previous'));
+  assert.ok(save.includes('window.__psFieldVisibilityNeedsTableRefresh=true'));
+});
+
+test('formula category tags reuse the bounded formula-rule parser cache',()=>{
+  const start=source.indexOf('window.psOpenFieldsModal=function(){');
+  const end=source.indexOf('const PS_FORMULA_RULES_CACHE_LIMIT=',start);
+  assert.ok(start>=0&&end>start);
+  const manager=source.slice(start,end);
+  assert.ok(manager.includes('Object.keys(psFieldCopyParseRules(f.formula_rules))'));
+  assert.ok(!manager.includes("JSON.parse(f.formula_rules||'{}')"));
+});
+
+test('field order save refreshes the table only when the manager was closed before the save completed',()=>{
+  const start=source.indexOf('window.psPersistFieldOrder=async function(next)');
+  const end=source.indexOf('const FORMULA_BASE_FIELDS=',start);
+  const save=source.slice(start,end);
+  assert.ok(save.includes("if(document.querySelector('#modal-content.modal-price-fields'))"));
+  assert.ok(save.includes('window.__psFieldVisibilityNeedsTableRefresh=false;\n   main();'));
+  assert.ok(save.includes('window.__psFieldVisibilityNeedsTableRefresh=true;\n   psUpdateFieldOrderManagerUI();'));
 });

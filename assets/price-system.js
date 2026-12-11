@@ -1695,7 +1695,7 @@ window.psOpenFieldsModal=function(){
  const feeRows=state.fields.map(f=>{
   const typeKey=f.field_type==='reference'?'referenceType':(f.field_type==='amount'?'amount':(f.field_type==='percent'?'percent':(f.field_type==='formula'?'calc':'number')));
   const typeClass=f.field_type==='reference'?'type-reference':(f.field_type==='amount'?'type-amount':(f.field_type==='percent'?'type-percent':(f.field_type==='formula'?'type-formula':'')));
-  const ruleCategories=f.field_type==='formula'&&f.formula_rules?Object.keys(typeof f.formula_rules==='string'?JSON.parse(f.formula_rules||'{}'):f.formula_rules||{}):[];
+  const ruleCategories=f.field_type==='formula'&&f.formula_rules?Object.keys(psFieldCopyParseRules(f.formula_rules)):[];
   const displayCategories=ruleCategories.length?ruleCategories:cats(f);
   const categoryTags=displayCategories.length?displayCategories.map(c=>'<span class="ps-field-category">'+esc(c)+'</span>').join(''):'<span class="ps-field-category all">'+tr('allCategories')+'</span>';
   const sourceScheme=schemesById.get(String(f.source_scheme_id||''));const referenceBadge=f.field_type==='reference'?'<span class="ps-field-badge type-reference">'+tr('sourceLabel')+'：'+esc((sourceScheme?(sourceScheme.sales_channel||sourceScheme.platform):'')+'.'+(f.source_field_key||''))+'</span>':'';const badges='<span class="ps-field-badge '+typeClass+'">'+tr(typeKey)+'</span>'+referenceBadge+(Number(f.sync_wac||0)===1?'<span class="ps-field-badge is-wac">'+tr('wacSource')+'</span>':'')+(Number(f.sync_quotation||0)===1?'<span class="ps-field-badge is-quote">'+tr('quoteSource')+'</span>':'')+(f.is_builtin_srp?'<span class="ps-field-badge is-system">'+tr('systemField')+'</span>':'');
@@ -1999,31 +1999,50 @@ window.psFieldDrop=function(e,row){
  window.psFieldDragEnd();if(next.every((f,i)=>f.id===state.fields[i].id))return;
  window.psPersistFieldOrder(next);
 };
+function psUpdateFieldOrderManagerUI(){
+ const modal=document.querySelector('#modal-content.modal-price-fields');
+ if(!modal)return;
+ const lists=modal.querySelectorAll('.ps-field-list');
+ const feeList=lists&&lists[1];
+ if(feeList){
+  const rows=new Map(Array.from(feeList.querySelectorAll(':scope > .ps-field-row')).map(row=>[String(row.getAttribute('data-field-id')||''),row]));
+  state.fields.forEach(field=>{const row=rows.get(String(field.id));if(row)feeList.appendChild(row);});
+ }
+ const hint=modal.querySelector('.ps-fields-hint');
+ if(hint)hint.textContent=state.orderSaving?tr('savingOrder'):tr('fieldOrderHint');
+ modal.querySelectorAll('.ps-drag-handle[draggable]').forEach(handle=>handle.setAttribute('draggable',state.orderSaving?'false':'true'));
+ modal.querySelectorAll('.ps-field-visibility-input').forEach(input=>{input.disabled=!!state.orderSaving;});
+ ['#ps-fields-show-all','.ps-fields-copy','.ps-fields-add'].forEach(selector=>{const control=modal.querySelector(selector);if(control)control.disabled=!!state.orderSaving||(selector==='#ps-fields-show-all'&&!psGetHiddenFieldIds(state.schemeId,state.fields).size)||(selector==='.ps-fields-copy'&&!state.schemes.some(item=>String(item.id)!==String(state.schemeId)));});
+}
 window.psPersistFieldOrder=async function(next){
  if(state.orderSaving)return;
  const previous=state.fields.slice(),previousTableRefresh=!!window.__psFieldVisibilityNeedsTableRefresh;
  const schemeId=String(state.schemeId||'');if(!schemeId)return;
  state.orderSaving=true;
  state.fields=next.map((f,i)=>Object.assign({},f,{sort_order:(i+1)*10}));
- window.psOpenFieldsModal();
+ psUpdateFieldOrderManagerUI();
  try{
   await api('/api/price-system/schemes/'+encodeURIComponent(schemeId)+'/fields/order','PUT',{field_ids:state.fields.map(f=>f.id)});
   if(String(state.schemeId||'')!==schemeId){state.orderSaving=false;return;}
   state.orderSaving=false;
-  // Keep the manager open; rebuild the expensive SKU table only after the user closes it.
-  window.__psFieldVisibilityNeedsTableRefresh=true;
-  window.psOpenFieldsModal();
+  // Reorder existing field rows in place; defer the expensive SKU table rebuild until the manager closes.
+  if(document.querySelector('#modal-content.modal-price-fields')){
+   window.__psFieldVisibilityNeedsTableRefresh=true;
+   psUpdateFieldOrderManagerUI();
+  }else{
+   window.__psFieldVisibilityNeedsTableRefresh=false;
+   main();
+  }
   if(typeof showToast==='function')showToast(tr('orderSaved'),'success');
  }catch(e){
   if(String(state.schemeId||'')===schemeId){
    state.fields=previous;state.orderSaving=false;
    window.__psFieldVisibilityNeedsTableRefresh=previousTableRefresh;
-   window.psOpenFieldsModal();
+   psUpdateFieldOrderManagerUI();
   }
   err(e);
  }finally{
-  // A late response must never leave the global field controls stuck in a saving state.
-  state.orderSaving=false;
+  if(String(state.schemeId||'')===schemeId){state.orderSaving=false;psUpdateFieldOrderManagerUI();}
  }
 };
 const FORMULA_BASE_FIELDS=[
