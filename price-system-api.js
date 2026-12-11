@@ -1629,13 +1629,15 @@ function registerPriceSystemRoutes(app, deps) {
     }
     fields.sort((a, b) => Number(a.sort_order || 0) - Number(b.sort_order || 0) || String(a.field_name || '').localeCompare(String(b.field_name || '')));
     const categoryBySku = primaryCategoryMapForSkus(skuRows, scheme.brand);
+    const detailValueFilter = detailSku ? ' AND sku_code = ?' : '';
+    const detailValueParams = detailSku ? [scheme.id, detailSku] : [scheme.id];
     const storedRows = query(
-      'SELECT sku_code, field_key, value, currency FROM price_system_values WHERE scheme_id = ?',
-      [scheme.id]
+      'SELECT sku_code, field_key, value, currency FROM price_system_values WHERE scheme_id = ?' + detailValueFilter,
+      detailValueParams
     ).rows;
-    const landingCostRows = query('SELECT * FROM price_system_landing_costs WHERE scheme_id = ?', [scheme.id]).rows;
+    const landingCostRows = query('SELECT * FROM price_system_landing_costs WHERE scheme_id = ?' + detailValueFilter, detailValueParams).rows;
     const landingCostBySku = new Map(landingCostRows.map(row => [row.sku_code, row]));
-    const srpRows = query('SELECT sku_code, value FROM price_system_srp_values WHERE scheme_id = ?', [scheme.id]).rows;
+    const srpRows = query('SELECT sku_code, value FROM price_system_srp_values WHERE scheme_id = ?' + detailValueFilter, detailValueParams).rows;
     const manualSrpBySku = new Map(srpRows.map(row => [row.sku_code, Number(row.value)]));
     const storedBySku = new Map();
     const storedCurrencyBySku = new Map();
