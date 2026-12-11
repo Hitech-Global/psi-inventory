@@ -5,6 +5,21 @@ on:
     paths:
       - "shopee-analytics/**"
       - "skills/shopee-gmv-max/**"
+      - "test/**"
+      # ★ 根目录的被测源文件。根 test/ 下那 49 个测试守的就是它们 ——
+      #   不把源文件列进 paths，改了 server.js / app.js 根本不会触发 CI，
+      #   守卫就等于不存在（这正是 2026-12-10 之前的状态）。
+      - "server.js"
+      - "app.js"
+      - "app-perf.js"
+      - "db.js"
+      - "db-pg.js"
+      - "db-sqlite.js"
+      # ★ db-migrations/ 是数据库迁移与守卫函数的单一出处
+      #   （如 wac-trigger-guard.cjs —— WAC 锁保护的 fail-secure 守卫就在这里）。
+      #   不列进 paths，改了它 CI 不会跑，守卫回归无人拦截。
+      - "db-migrations/**"
+      - "migrations/**"
       - "package.json"
       - "package-lock.json"
       - ".github/workflows/shopee-analytics-ci.yml"
@@ -24,6 +39,19 @@ on:
     paths:
       - "shopee-analytics/**"
       - "skills/shopee-gmv-max/**"
+      - "test/**"
+      # ★ 同上：根目录的被测源文件也必须能触发 CI。
+      - "server.js"
+      - "app.js"
+      - "app-perf.js"
+      - "db.js"
+      - "db-pg.js"
+      - "db-sqlite.js"
+      # ★ db-migrations/ 是数据库迁移与守卫函数的单一出处
+      #   （如 wac-trigger-guard.cjs —— WAC 锁保护的 fail-secure 守卫就在这里）。
+      #   不列进 paths，改了它 CI 不会跑，守卫回归无人拦截。
+      - "db-migrations/**"
+      - "migrations/**"
       - "package.json"
       - "package-lock.json"
       - ".github/workflows/shopee-analytics-ci.yml"
@@ -101,6 +129,50 @@ jobs:
         run: npm rebuild better-sqlite3
       - name: Run transaction contract tests
         run: node test/contract/run-contract.cjs
+
+  # ★ 根目录 test/ 下的 48 个测试（排除 app-perf，见 test/run-root-tests.cjs）。
+  #   它们守的是 server.js / app.js 的行为契约：库存导入、在途刷新、
+  #   批量导入、跨端点一致性、支付与应付台账 —— 属于"改了出问题但没人拦"的那类。
+  #
+  #   ★ 为什么单独一个 job
+  #     1. 这些测试在**仓库根**的 test/ 下，而 test job 只跑
+  #        shopee-analytics/test/run-all.cjs —— 它们从来没进过 CI。
+  #     2. 其中 9 个要真 Postgres（各自的 PG_*_DSN 环境变量），
+  #        没给 DSN 时它们会自己 SKIP —— 那等于没跑。所以这里挂 postgres service，
+  #        并把 DSN 注入进去，让这些守卫真正生效。
+  #     3. 它们也要 better-sqlite3 的原生绑定，同 contract job 的理由。
+  root-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: shopee_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d shopee_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install runtime dependencies without repo postinstall
+        run: npm ci --ignore-scripts
+      - name: Rebuild the better-sqlite3 native binding
+        # 同 contract job：--ignore-scripts 不编译原生模块，只补这一个。
+        run: npm rebuild better-sqlite3
+      - name: Run root behaviour tests
+        env:
+          # runner 会把同一个 DSN 注入所有 PG_*_DSN 变量。
+          # 指向 CI 的一次性 postgres service，不会碰到任何真实库。
+          ROOT_TEST_PG_DSN: postgresql://postgres:postgres@127.0.0.1:5432/shopee_test
+        run: node test/run-root-tests.cjs
 
   windows-powershell-syntax:
     runs-on: windows-latest

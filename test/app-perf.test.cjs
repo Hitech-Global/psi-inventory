@@ -1,5 +1,30 @@
 // 前端性能层正确性测试（correctness gate C1–C12 + 参考去重 + URL→page 依赖图）
 // 纯逻辑：用 mock fetch/localStorage 在 node 下驱动 AppStore，不涉及真实 DOM / 后端。
+//
+// ============================================================================
+// ★ 本文件不在 CI 范围内（2026-12-10 决定）
+//
+//   这份测试守的是**另一个项目** inventory-app 的前端缓存层，它 require 的是
+//   写它那台机器上的绝对路径：
+//
+//       /Users/a1-6/Workbuddy/2026-07-04-17-45-01/inventory-app/app-perf.js
+//       /Users/a1-6/Workbuddy/2026-07-04-17-45-01/inventory-app/app.js
+//
+//   本仓库（psi-inventory）里没有 inventory-app 目录，所以这 35 个断言
+//   在任何机器上都是 MODULE_NOT_FOUND —— 它们从未真正跑起来过。
+//
+//   为什么保留文件而不删：
+//     · 它是 inventory-app 那条线的缓存正确性守卫，删了就彻底没有了；
+//     · 那个项目还在用，路径将来可能改成仓库内相对路径而重新生效。
+//
+//   为什么先移出 CI：
+//     · 一个恒定失败的测试留在 CI 里，只会让 CI 长期挂着红灯，
+//       久而久之大家就不看 CI 了 —— 那才是真正的损失。
+//     · 它的失败原因不是本仓库的代码问题，留在本仓库的 CI 里没有意义。
+//
+//   如果 inventory-app 之后并入本仓库（或改用仓库内相对路径），
+//   把 test/run-root-tests.cjs 里的 EXCLUDED 列表去掉这一条即可重新纳入。
+// ============================================================================
 const test = require('node:test');
 const assert = require('node:assert');
 

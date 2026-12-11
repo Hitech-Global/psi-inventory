@@ -600,8 +600,19 @@ describe('P0-C2 structural guards', () => {
     const b = routeBlock("app.post('/api/inventory-imports/bulk-import'");
     assert.ok(/transaction\(\(\)\s*=>\s*{\s*run\(pgBatchImportInsertSql\(\)/.test(b), '事务内必须先做批量 INSERT');
     assert.ok(/run\(pgBatchTombstoneLiftSql\(\)/.test(b), '事务内必须做批量 tombstone lift');
-    // catch 直接 res.status(500)，不得有 try/catch 包住逐行慢路径
-    assert.ok(/catch \(e\)\s*{\s*return res\.status\(500\)/.test(b), 'PG 失败必须直接 500（无 fallback 到旧路径）');
+    // catch 必须走到 res.status(500)，不得有 try/catch 包住逐行慢路径。
+    //
+    // ★ 这里原来写的是 `catch \(e\)\s*{\s*return res\.status\(500)` ——
+    //   要求 catch 之后**紧挨着**就是 return，中间不能有任何语句。
+    //   后来 PG 失败分支里加了一行 finishInventoryImportProgress(...)（进度上报），
+    //   形态就被打断了，但行为完全没变：仍然直接 500，仍然没有 fallback。
+    //   所以这里放宽成「catch 块内（允许中间有副作用上报）必须 return 500」，
+    //   并把「不得 fallback」单独用下面的检查守住 —— 语义比原来更准。
+    const pgCatch = (b.match(/catch \(e\)\s*{[\s\S]{0,600}?return res\.status\(500\)/) || [])[0];
+    assert.ok(pgCatch, 'PG 失败必须直接 500（无 fallback 到旧路径）');
+    // catch 分支内不得出现逐行 fallback 的痕迹
+    assert.ok(/applyInventoryBatchSetRowByRow|runOriginalInventoryTotalsLoop/.test(pgCatch) === false,
+      'PG 失败分支内不得出现旧逐行 fallback 引用');
     assert.ok(/applyInventoryBatchSetRowByRow|runOriginalInventoryTotalsLoop/.test(b) === false, 'handler 内不得出现旧逐行 fallback 引用');
   });
   test('PG 批量 SQL 使用单一 jsonb 参数（$1::jsonb），不拼接数千个占位符', () => {

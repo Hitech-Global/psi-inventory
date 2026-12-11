@@ -216,11 +216,30 @@ describe('SCHEMA-CONSOLIDATION-01: 带外 schema 收编验收（真 PG）', () =
     }
   });
 
+  // ★ 以下所有 pg_proc / to_regproc 查询都必须**限定到 wac_history 所在的 schema**。
+  //
+  //   不加限定时，PG 会把**所有 schema** 的同名函数一起返回（本测试库里有多达 15 个
+  //   trg_block_wac_history_update，分布在各个测试 schema 里）。
+  //   rows[0] 取到的是任意一条 —— 可能根本不是当前 schema 的那条，
+  //   于是断言结果随机：有时过、有时挂，与被测代码无关。
+  //
+  //   这与生产代码 db.js 的同一个 bug 是同一类问题：
+  //   守卫函数的 catalog 查询口径，必须和触发器侧（'wac_history'::regclass）一致。
   test('T2: WAC 守卫收编 —— fail-secure 函数体 + 双触发器 enabled', { timeout: 60000 }, async () => {
-    const fn = await q1(`SELECT prosrc FROM pg_proc WHERE proname='trg_block_wac_history_update'`);
+    const fn = await q1(`SELECT p.prosrc FROM pg_proc p
+         JOIN pg_namespace n ON n.oid = p.pronamespace
+        WHERE p.proname = 'trg_block_wac_history_update'
+          AND n.nspname = (SELECT nn.nspname FROM pg_class c
+                              JOIN pg_namespace nn ON nn.oid = c.relnamespace
+                             WHERE c.oid = to_regclass('wac_history'))`);
     assert.ok(fn, 'trg_block_wac_history_update 必须存在');
     assert.ok(String(fn.prosrc).indexOf('app.wac_unlock') >= 0, '函数体必须是 fail-secure 新守卫');
-    const dfn = await q1(`SELECT to_regproc('trg_block_wac_history_delete') AS f`);
+    const dfn = await q1(`SELECT (SELECT p.oid::regproc FROM pg_proc p
+                 JOIN pg_namespace n ON n.oid = p.pronamespace
+                WHERE p.proname = 'trg_block_wac_history_delete'
+                  AND n.nspname = (SELECT nn.nspname FROM pg_class c
+                                      JOIN pg_namespace nn ON nn.oid = c.relnamespace
+                                     WHERE c.oid = to_regclass('wac_history'))) AS f`);
     assert.ok(dfn.f, 'trg_block_wac_history_delete 必须存在');
     const trg = await triggerState();
     for (const n of ['trg_wac_history_block_update', 'trg_wac_history_block_delete']) {
@@ -264,7 +283,12 @@ describe('SCHEMA-CONSOLIDATION-01: 带外 schema 收编验收（真 PG）', () =
     assert.equal(idx.length, 3, '索引必须仍在（不得重复/丢失）');
     const trg = await triggerState();
     assert.equal(trg.filter((r) => r.tgname.indexOf('trg_wac_history_block_') === 0).length, 2, '双触发器必须仍在且各一');
-    const fn = await q1(`SELECT prosrc FROM pg_proc WHERE proname='trg_block_wac_history_update'`);
+    const fn = await q1(`SELECT p.prosrc FROM pg_proc p
+         JOIN pg_namespace n ON n.oid = p.pronamespace
+        WHERE p.proname = 'trg_block_wac_history_update'
+          AND n.nspname = (SELECT nn.nspname FROM pg_class c
+                              JOIN pg_namespace nn ON nn.oid = c.relnamespace
+                             WHERE c.oid = to_regclass('wac_history'))`);
     assert.ok(String(fn.prosrc).indexOf('app.wac_unlock') >= 0, '函数体必须保持 fail-secure');
     await sleep(50);
   });
@@ -272,10 +296,20 @@ describe('SCHEMA-CONSOLIDATION-01: 带外 schema 收编验收（真 PG）', () =
   test('T5: 升级路径 —— 旧版函数体在 boot 后升级为 fail-secure', { timeout: 120000 }, async () => {
     // 模拟 Wave 1 之前的生产：旧版无条件拒绝体
     await admin.query(OLD_FN_UPDATE);
-    let fn = await q1(`SELECT prosrc FROM pg_proc WHERE proname='trg_block_wac_history_update'`);
+    let fn = await q1(`SELECT p.prosrc FROM pg_proc p
+         JOIN pg_namespace n ON n.oid = p.pronamespace
+        WHERE p.proname = 'trg_block_wac_history_update'
+          AND n.nspname = (SELECT nn.nspname FROM pg_class c
+                              JOIN pg_namespace nn ON nn.oid = c.relnamespace
+                             WHERE c.oid = to_regclass('wac_history'))`);
     assert.ok(String(fn.prosrc).indexOf('app.wac_unlock') === -1, '前置：函数体应为旧版');
     dbmod.initDatabase();
-    fn = await q1(`SELECT prosrc FROM pg_proc WHERE proname='trg_block_wac_history_update'`);
+    fn = await q1(`SELECT p.prosrc FROM pg_proc p
+         JOIN pg_namespace n ON n.oid = p.pronamespace
+        WHERE p.proname = 'trg_block_wac_history_update'
+          AND n.nspname = (SELECT nn.nspname FROM pg_class c
+                              JOIN pg_namespace nn ON nn.oid = c.relnamespace
+                             WHERE c.oid = to_regclass('wac_history'))`);
     assert.ok(String(fn.prosrc).indexOf('app.wac_unlock') >= 0, 'boot 后必须升级为 fail-secure 新守卫');
   });
 

@@ -365,11 +365,15 @@ if (driver === 'pg') {
       // ensureGuardInTx 会再次自愈（fail-closed）。
       try {
         var WAC_TRIGGER_GUARD = require('./db-migrations/wac-trigger-guard.cjs');
-        var wacFnRes = syncRequest('query', "SELECT prosrc FROM pg_proc WHERE proname = 'trg_block_wac_history_update'");
+        // ★ 查询限定到 wac_history 所在 schema（见 GUARD_FN_LOOKUP_SQL 的说明）：
+        //   不限定时会把别的 schema 的同名函数捞进来，本 schema 缺守卫函数
+        //   会被误判为"不需要建" → is_locked=1 的行可被 UPDATE，锁保护静默失效。
+        var wacFnRes = syncRequest('query', WAC_TRIGGER_GUARD.GUARD_FN_LOOKUP_SQL);
         var wacFnRows = wacFnRes.rows || [];
         var needsGuardFn = (wacFnRows.length === 0) || wacFnRows.every(function (r) {
           return String(r.prosrc || '').indexOf('app.wac_unlock') === -1;
         });
+
         if (needsGuardFn) {
           syncRequest('query', WAC_TRIGGER_GUARD.GUARD_UPDATE_FN_SQL);
           console.log('[DB] WAC guard function created/upgraded (fail-secure).');
