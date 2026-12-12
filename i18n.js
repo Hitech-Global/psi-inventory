@@ -121,7 +121,7 @@
       var translatedTitle = t(titleKey, titleEl.textContent || '进销存管理系统');
       // Keep the production version suffix when the language changes after startup.
       var versionBadge = document.getElementById('version-badge');
-      var versionMatch = versionBadge && String(versionBadge.textContent || '').match(/\\bv\\d+(?:\\.\\d+){1,3}\\b/);
+      var versionMatch = versionBadge && String(versionBadge.textContent || '').match(/\bv\d+(?:\.\d+){1,3}\b/);
       document.title = translatedTitle + (versionMatch ? ' ' + versionMatch[0] : '');
     }
   }

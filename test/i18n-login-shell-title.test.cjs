@@ -8,8 +8,8 @@ const index = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const source = fs.readFileSync(path.join(root, 'i18n.js'), 'utf8');
 
 assert.match(index, /<title id="page-title" data-i18n="page\.doc_title">/);
-assert.match(index, /<span data-i18n="auth\.boot_loading">正在进入 PSI…<\\/span>/);
-assert.match(index, /<span data-i18n="auth\.login_loading">验证中…<\\/span>/);
+assert.ok(index.includes('<span data-i18n="auth.boot_loading">正在进入 PSI…</span>'));
+assert.ok(index.includes('<span data-i18n="auth.login_loading">验证中…</span>'));
 
 const title = {
   textContent: '进销存管理系统',
