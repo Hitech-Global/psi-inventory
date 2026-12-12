@@ -227,7 +227,14 @@ function renderSku(){
 }
 
 function template(){
-  const rows=[{SKU:'M724',品牌:'Redragon',产品类型:'鼠标',FOB价格:58,币种:'RMB',报价日期:new Date().toISOString().slice(0,10),备注:''},{SKU:'U905-128G',品牌:'Netac',产品类型:'U盘',FOB价格:10.5,币种:'USD',报价日期:new Date().toISOString().slice(0,10),备注:''}],ws=XLSX.utils.json_to_sheet(rows),wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'报价导入模板');XLSX.writeFile(wb,'报价管理_导入模板.xlsx');
+  const rows=[
+    {[qmLabel('SKU')]:'M724',[qmLabel('品牌') ]:'Redragon',[qmLabel('产品类型') ]:qmLabel('鼠标'),[qmLabel('FOB价格') ]:58,[qmLabel('币种') ]:'RMB',[qmLabel('报价日期') ]:new Date().toISOString().slice(0,10),[qmLabel('备注') ]:''},
+    {[qmLabel('SKU')]:'U905-128G',[qmLabel('品牌') ]:'Netac',[qmLabel('产品类型') ]:qmLabel('U盘'),[qmLabel('FOB价格') ]:10.5,[qmLabel('币种') ]:'USD',[qmLabel('报价日期') ]:new Date().toISOString().slice(0,10),[qmLabel('备注') ]:''}
+  ];
+  const ws=XLSX.utils.json_to_sheet(rows),wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,ws,qmLabel('报价导入模板'));
+  const suffix=typeof window.getLang==='function'&&window.getLang()==='en'?'Quote_Import_Template':typeof window.getLang==='function'&&window.getLang()==='id'?'Templat_Impor_Penawaran':'报价管理_导入模板';
+  XLSX.writeFile(wb,suffix+'.xlsx');
 }
 function importModal(){
   const m=document.createElement('div');m.className='qm-modal';m.innerHTML=`<div class="qm-dialog"><h3>导入报价</h3><div class="qm-drop"><input type="file" id="qm-file" accept=".xlsx,.xls,.csv"><div class="qm-sub" style="margin-top:8px">字段：SKU、品牌、产品类型、FOB价格、币种、报价日期、备注（可选）</div><div class="qm-sub" style="margin-top:5px">FOB 填 0 = 当日未报价；会保留记录，但不会作为价格参与趋势或环比。</div></div><div style="margin-top:12px;font-size:13px">重复 SKU + 品牌 + 报价日期： <select id="qm-mode"><option value="skip">跳过已有记录</option><option value="overwrite">覆盖已有记录</option></select></div><div id="qm-preview" class="qm-sub" style="margin-top:8px"></div><div class="qm-dialog-actions"><button class="qm-btn" id="qm-cancel">取消</button><button class="qm-btn primary" id="qm-submit">开始导入</button></div></div>`;document.body.appendChild(m);let rows=[];
@@ -239,27 +246,27 @@ function importModal(){
 function exportReport(){
   const d=S.data||{},r=d.report||{},wb=XLSX.utils.book_new();
   const overview=[{
-    品牌:r.brand||S.brand,币种:r.currency,有效SKU数:r.sku_count,
-    未关联料号数:r.unlinked_count||0,历史报价记录数:r.history_count,
-    有效报价记录:r.quoted_history_count,当前未报价SKU:r.no_quote_count,
-    本月更新:r.updated_this_month,较上次报价平均变化:r.avg_change_pct,品牌简报:brief(r)
+    [qmLabel('品牌')]:r.brand||S.brand,[qmLabel('币种')]:r.currency,[qmLabel('有效SKU数')]:r.sku_count,
+    [qmLabel('未关联料号数')]:r.unlinked_count||0,[qmLabel('历史报价记录数')]:r.history_count,
+    [qmLabel('有效报价记录')]:r.quoted_history_count,[qmLabel('当前未报价SKU')]:r.no_quote_count,
+    [qmLabel('本月更新')]:r.updated_this_month,[qmLabel('较上次报价平均变化')]:r.avg_change_pct,[qmLabel('品牌简报')]:brief(r)
   }];
   const latest=(d.rows||[]).map(x=>({
-    供应商料号:x.supplier_part_no||x.sku_code,PSI_SKU:x.psi_sku_code||'',
-    关联状态:x.match_status==='unlinked'?'未关联':'已关联',品牌:x.brand,
-    产品类型:x.product_type,型号:x.model||'',规格:x.spec||'',
-    最新FOB:x.quote_status==='no_quote'?'未报价':x.latest_price,
-    币种:x.currency,报价日期:x.latest_date,较上次报价:x.vs_previous_pct
+    [qmLabel('供应商料号')]:x.supplier_part_no||x.sku_code,[qmLabel('PSI SKU')]:x.psi_sku_code||'',
+    [qmLabel('关联状态')]:x.match_status==='unlinked'?qmLabel('未关联'):qmLabel('已关联'),[qmLabel('品牌')]:x.brand,
+    [qmLabel('产品类型')]:x.product_type,[qmLabel('型号')]:x.model||'',[qmLabel('规格')]:x.spec||'',
+    [qmLabel('最新FOB')]:x.quote_status==='no_quote'?qmLabel('未报价'):x.latest_price,
+    [qmLabel('币种')]:x.currency,[qmLabel('报价日期')]:x.latest_date,[qmLabel('较上次报价')]:x.vs_previous_pct
   }));
   const changes=(r.top_movers||[]).map(x=>({
-    SKU:x.sku_code,产品类型:x.product_type,最新FOB:x.latest_price,较上次报价:x.vs_previous_pct
+    [qmLabel('SKU')]:x.sku_code,[qmLabel('产品类型')]:x.product_type,[qmLabel('最新FOB')]:x.latest_price,[qmLabel('较上次报价')]:x.vs_previous_pct
   }));
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(overview),'品牌概览');
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(latest),'最新报价');
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(changes),'价格异动');
-  XLSX.writeFile(wb,`报价报告_${r.brand||S.brand}_${new Date().toISOString().slice(0,10)}.xlsx`);
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(overview),qmLabel('品牌概览'));
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(latest),qmLabel('最新报价'));
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(changes),qmLabel('价格异动'));
+  const prefix=typeof window.getLang==='function'&&window.getLang()==='en'?'Quote_Report_':typeof window.getLang==='function'&&window.getLang()==='id'?'Laporan_Penawaran_':'报价报告_';
+  XLSX.writeFile(wb,`${prefix}${r.brand||S.brand}_${new Date().toISOString().slice(0,10)}.xlsx`);
 }
-
 async function prefetchDefault(){
   if(!canView())return;
   const key='Netac||||';if(summaryCache.has(key)||typeof window.api!=='function')return;

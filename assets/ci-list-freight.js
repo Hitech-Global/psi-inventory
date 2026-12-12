@@ -79,25 +79,44 @@
     return raw.indexOf('viewCI') !== -1 && raw.indexOf('viewHistoricalCI') === -1;
   }
 
-  function englishCountryLabel(value) {
+  function localeText(zh, en, id) {
+    var lang = typeof global.getLang === 'function' ? global.getLang() : 'zh';
+    return lang === 'en' ? en : (lang === 'id' ? id : zh);
+  }
+
+  function localizedCountryLabel(value) {
     var map = {
-      '印度尼西亚': 'Indonesia',
-      '泰国': 'Thailand',
-      '马来西亚': 'Malaysia'
+      '印度尼西亚': localeText('印度尼西亚', 'Indonesia', 'Indonesia'),
+      '泰国': localeText('泰国', 'Thailand', 'Thailand'),
+      '马来西亚': localeText('马来西亚', 'Malaysia', 'Malaysia')
     };
     return map[value] || value;
   }
 
+  function localizeFreightMessage(value) {
+    var text = String(value || '');
+    var phrases = [
+      ['物流批次运费存在未知或多币种，未做汇率猜测', 'The logistics batch has unknown or multiple freight currencies; no exchange rate was assumed.', 'Batch logistik memiliki mata uang ongkir yang tidak diketahui atau lebih dari satu; kurs tidak diasumsikan.'],
+      ['运费与CI金额币种不同，未做汇率换算', 'Freight and CI amount use different currencies; no FX conversion was applied.', 'Mata uang ongkir dan nilai CI berbeda; konversi kurs tidak dilakukan.'],
+      ['已付款运费按实际付款汇率折算RMB；未付款运费暂按原币种显示', 'Paid freight is converted to RMB using the actual payment FX rate; unpaid freight remains in its original currency.', 'Ongkir yang telah dibayar dikonversi ke RMB menggunakan kurs pembayaran aktual; ongkir yang belum dibayar tetap ditampilkan dalam mata uang asal.'],
+      ['运费或CI货值尚未统一为RMB，暂不计算运费占比', 'Freight and CI goods value are not both normalized to RMB; the freight ratio is not calculated.', 'Ongkir dan nilai barang CI belum sama-sama dikonversi ke RMB; rasio ongkir belum dihitung.']
+    ];
+    phrases.forEach(function (item) { text = text.split(item[0]).join(localeText(item[0], item[1], item[2])); });
+    return text;
+  }
+
   function localizeOperationalRow(row) {
-    if (!row || typeof global.getLang !== 'function' || global.getLang() !== 'en') return;
+    if (!row || typeof global.getLang !== 'function') return;
+    var lang = global.getLang();
+    if (lang !== 'en' && lang !== 'id') return;
     var cells = row.children;
     if (cells[1]) {
       var typeText = String(cells[1].textContent || '').trim().replace(/\s+/g, '');
-      if (typeText === '运营CI') cells[1].textContent = 'Operations CI';
+      if (typeText === '运营CI') cells[1].textContent = localeText('运营CI', 'Operations CI', 'CI Operasional');
     }
     if (cells[3]) {
       var country = String(cells[3].textContent || '').trim();
-      cells[5].textContent = englishCountryLabel(country);
+      cells[3].textContent = localizedCountryLabel(country);
     }
   }
 
@@ -258,7 +277,7 @@
       if (a.unknownPositiveCurrency || currencies.length > 1) {
         totalCell.textContent = '—';
         ratioCell.textContent = '—';
-        totalCell.title = '物流批次运费存在未知或多币种，未做汇率猜测';
+        totalCell.title = localeText('物流批次运费存在未知或多币种，未做汇率猜测', 'The logistics batch has unknown or multiple freight currencies; no exchange rate was assumed.', 'Batch logistik memiliki mata uang ongkir yang tidak diketahui atau lebih dari satu; kurs tidak diasumsikan.');
         ratioCell.title = totalCell.title;
         return;
       }
@@ -271,7 +290,7 @@
         ratioCell.textContent = (a.total / goods * 100).toFixed(2) + '%';
       } else {
         ratioCell.textContent = '—';
-        if (freightCurrency && ciCurrency && freightCurrency !== ciCurrency) ratioCell.title = '运费与CI金额币种不同，未做汇率换算';
+        if (freightCurrency && ciCurrency && freightCurrency !== ciCurrency) ratioCell.title = localeText('运费与CI金额币种不同，未做汇率换算', 'Freight and CI amount use different currencies; no FX conversion was applied.', 'Mata uang ongkir dan nilai CI berbeda; konversi kurs tidak dilakukan.');
       }
     });
   }
@@ -316,11 +335,11 @@
         var displayParts=displayCurrencies.map(function(currency){
           return global.fmtMoney(Number(displayTotals[currency]),currency);
         });
-        if(row.display_pending_fx)displayParts.push('待折算');
+        if(row.display_pending_fx)displayParts.push(localeText('待折算', 'Pending FX', 'Menunggu kurs'));
         totalCell.textContent=displayParts.length?displayParts.join(' + '):'—';
-        totalCell.title=(row.errors||[]).join('\n') || '已付款运费按实际付款汇率折算RMB；未付款运费暂按原币种显示';
+        totalCell.title=localizeFreightMessage((row.errors||[]).join('\n') || '已付款运费按实际付款汇率折算RMB；未付款运费暂按原币种显示');
         ratioCell.textContent=row.freight_ratio==null?'—':Number(row.freight_ratio).toFixed(2)+'%';
-        if(row.freight_ratio==null)ratioCell.title='运费或CI货值尚未统一为RMB，暂不计算运费占比';
+        if(row.freight_ratio==null)ratioCell.title=localeText('运费或CI货值尚未统一为RMB，暂不计算运费占比', 'Freight and CI goods value are not both normalized to RMB; the freight ratio is not calculated.', 'Ongkir dan nilai barang CI belum sama-sama dikonversi ke RMB; rasio ongkir belum dihitung.');
       });
       });
     }).catch(function () { /* Legacy freight remains visible if new endpoint is unavailable. */ });

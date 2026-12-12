@@ -53,12 +53,23 @@ test('quotation locale translates English labels without touching business data'
   assert.equal(window.QuotationLocale.convert('NT01N535S-240G-S3X','en'),'NT01N535S-240G-S3X');
   window.getLang=()=> 'zh';
   assert.equal(window.QuotationLocale.label('报价管理'),'报价管理');
+  window.getLang=()=> 'en';
+  const visibleLabels=['品牌报告','SKU 列表','一级类目','开始日期','结束日期','品牌报价趋势','报价条目','历史记录','本月更新','当前未报价','价格波动较大的 SKU','一级类目分布','品牌简报','历史报价记录','返回品牌报告','导入报价','字段：SKU、品牌、产品类型、FOB价格、币种、报价日期、备注（可选）','FOB价格','币种','报价日期','备注','报价导入模板','品牌概览','最新报价','价格异动'];
+  for(const label of visibleLabels){
+    assert.notEqual(window.QuotationLocale.label(label),label,'English quotation label missing: '+label);
+    window.getLang=()=> 'id';
+    assert.notEqual(window.QuotationLocale.label(label),label,'Indonesian quotation label missing: '+label);
+    window.getLang=()=> 'en';
+  }
+  assert.match(source,/\[qmLabel\('关联状态'\)\]/,'quotation export headers must follow the active language');
+  assert.match(source,/\[qmLabel\('产品类型'\)\]/,'quotation export columns must be localized');
+  assert.match(source,/qmLabel\('报价导入模板'\)/,'quotation import template sheet must be localized');
 });
 
 test('quotation bootstrap inserts locale script before page scripts',()=>{
   const index=fs.readFileSync(path.join(root,'index.html'),'utf8');
   const patched=bootstrap.patchIndexSource(index);
-  assert(patched.includes('quotation-locale.js?v=20261118a'));
+  assert(patched.includes('quotation-locale.js?v=20261212a'));
   assert(patched.indexOf('quotation-locale.js')<patched.indexOf('quotation-management.js'));
   assert.equal(bootstrap.patchIndexSource(patched),patched);
 });

@@ -11,23 +11,27 @@
         });
   }
   // Localize only labels inside WAC CC; leave real user/group names intact.
-  var WAC_CC_EN={"补充 CC 只读取已保存的 WAC 历史，不会重新计算或修改成本。":"Additional CC sends only the saved WAC history; it never recalculates or modifies costs.","深圳群接收中文报告，BIC 群接收英文报告；已抄送过的群也可再次选择。":"The Shenzhen group receives Chinese reports and the BIC group receives English reports. Previously CC'd groups can be selected again.","选择需要接收本批次报告的飞书人员，可多选；已有抄送记录的人员也可再次选择。":"Select Feishu users to receive this batch report. Multiple recipients and repeat CC are supported.","按群语言发送报告；已配置的群可重复选择。":"Reports are sent in each group's configured language. Repeat CC to configured groups is supported.","尚未配置群聊 ID":"Group chat ID not configured","已有抄送记录，可再次 CC":"Previously CC'd; can send again","已配置":"Configured","暂无群组配置":"No groups configured","暂无可抄送人员":"No eligible recipients","目前没有抄送记录。":"No CC history yet.","已有抄送记录":"CC History","选择抄送对象":"Choose CC Recipients","物流批次：":"Logistics Batch:","人员":"Recipients","飞书群":"Feishu Groups","取消":"Cancel","发送 CC":"Send CC","发送中":"Sending","群组列表加载失败":"Failed to load groups","抄送对象加载失败":"Failed to load CC recipients","请至少选择一位人员或一个群组":"Select at least one person or group","补充 CC 失败":"Additional CC failed","没有创建新的 CC 通知任务，请检查所选对象":"No new CC tasks were created. Check the selected recipients.","已创建":"Created","位人员":"users","个群组的 CC 任务，共":"group CC tasks, total","条通知":"notifications","收件对象":"Recipients","中文":"Chinese","暂":"Pending"};
+  var WAC_CC_EN={"补充 CC 只读取已保存的 WAC 历史，不会重新计算或修改成本。":"Additional CC sends only the saved WAC history; it never recalculates or modifies costs.","深圳群接收中文报告，BIC 群接收英文报告；已抄送过的群也可再次选择。":"The Shenzhen group receives Chinese reports and the BIC group receives English reports. Previously CC'd groups can be selected again.","选择需要接收本批次报告的飞书人员，可多选；已有抄送记录的人员也可再次选择。":"Select Feishu users to receive this batch report. Multiple recipients and repeat CC are supported.","按群语言发送报告；已配置的群可重复选择。":"Reports are sent in each group's configured language. Repeat CC to configured groups is supported.","尚未配置群聊 ID":"Group chat ID not configured","已有抄送记录，可再次 CC":"Previously CC'd; can send again","已配置":"Configured","暂无群组配置":"No groups configured","暂无可抄送人员":"No eligible recipients","目前没有抄送记录。":"No CC history yet.","已有抄送记录":"CC History","选择抄送对象":"Choose CC Recipients","物流批次：":"Logistics Batch:","人员":"Recipients","飞书群":"Feishu Groups","取消":"Cancel","发送 CC":"Send CC","发送中":"Sending","群组列表加载失败":"Failed to load groups","抄送对象加载失败":"Failed to load CC recipients","请至少选择一位人员或一个群组":"Select at least one person or group","补充 CC 失败":"Additional CC failed","没有创建新的 CC 通知任务，请检查所选对象":"No new CC tasks were created. Check the selected recipients.","已创建":"Created","位人员":"users","个群组的 CC 任务，共":"group CC tasks, total","条通知":"notifications","收件对象":"Recipients","中文":"Chinese","暂":"Pending","已配置 ":"Configured "," 个群":" groups","重试失败通知":"Retry Failed Notifications","待发送":"Pending","已发送":"Sent","发送失败":"Failed","抄送人员":"Recipients","报告分段":"Report Part","发送状态":"Delivery Status","重试次数":"Retry Count","发送时间":"Sent At","目前没有抄送记录，可以在CI列表对应物流批次行点击 CC 补充发送。":"No CC history yet. You can send additional CC from the logistics batch row in the CI list.","重试中...":"Retrying...","已重新发送失败通知 ":"Retried failed notifications: ","通知重试失败":"Notification retry failed","所有已绑定飞书的可用人员均已有通知记录，无需重复发送。":"All available Feishu users already have notification records. No repeat CC is needed.","网络错误":"Network error","群组列表加载失败：":"Failed to load groups: "};
+  var WAC_CC_ID={"补充 CC 只读取已保存的 WAC 历史，不会重新计算或修改成本。":"Pengiriman CC tambahan hanya menggunakan riwayat WAC yang tersimpan; tidak menghitung ulang atau mengubah biaya.","深圳群接收中文报告，BIC 群接收英文报告；已抄送过的群也可再次选择。":"Grup Shenzhen menerima laporan berbahasa Mandarin, sedangkan grup BIC menerima laporan berbahasa Inggris. Grup yang pernah menerima CC dapat dipilih kembali.","选择需要接收本批次报告的飞书人员，可多选；已有抄送记录的人员也可再次选择。":"Pilih pengguna Feishu yang akan menerima laporan batch ini. Anda dapat memilih beberapa pengguna, termasuk yang pernah menerima CC.","按群语言发送报告；已配置的群可重复选择。":"Laporan dikirim sesuai bahasa grup. Grup yang telah dikonfigurasi dapat dipilih kembali.","尚未配置群聊 ID":"ID obrolan grup belum dikonfigurasi","已有抄送记录，可再次 CC":"Sudah pernah menerima CC; dapat dikirim kembali","已配置":"Dikonfigurasi"," 个群":" grup","暂无群组配置":"Belum ada konfigurasi grup","暂无可抄送人员":"Tidak ada penerima yang tersedia","目前没有抄送记录。":"Belum ada riwayat CC.","已有抄送记录":"Riwayat CC","选择抄送对象":"Pilih Penerima CC","物流批次：":"Batch Logistik:","人员":"Pengguna","飞书群":"Grup Feishu","取消":"Batal","发送 CC":"Kirim CC","发送中":"Mengirim","群组列表加载失败":"Gagal memuat daftar grup","抄送对象加载失败":"Gagal memuat penerima CC","请至少选择一位人员或一个群组":"Pilih setidaknya satu pengguna atau satu grup","补充 CC 失败":"Pengiriman CC tambahan gagal","没有创建新的 CC 通知任务，请检查所选对象":"Tidak ada tugas notifikasi CC baru yang dibuat. Periksa penerima yang dipilih.","已创建":"Dibuat","位人员":" pengguna","个群组的 CC 任务，共":" tugas CC grup, total","条通知":" notifikasi","收件对象":"Penerima","中文":"Bahasa Mandarin","暂":"Menunggu","待发送":"Menunggu pengiriman","已发送":"Terkirim","发送失败":"Gagal","抄送人员":"Penerima","报告分段":"Bagian Laporan","发送状态":"Status Pengiriman","重试次数":"Jumlah Percobaan","发送时间":"Waktu Pengiriman","重试失败通知":"Coba Ulang Notifikasi Gagal","目前没有抄送记录，可以在CI列表对应物流批次行点击 CC 补充发送。":"Belum ada riwayat CC. Anda dapat mengirim CC tambahan dari baris batch logistik terkait di daftar CI.","重试中...":"Mencoba ulang...","已重新发送失败通知 ":"Notifikasi gagal dikirim ulang: ","通知重试失败":"Gagal mencoba ulang notifikasi","所有已绑定飞书的可用人员均已有通知记录，无需重复发送。":"Semua pengguna Feishu yang tersedia sudah memiliki riwayat notifikasi. Tidak perlu mengirim ulang CC.","网络错误":"Kesalahan jaringan","群组列表加载失败：":"Gagal memuat grup: "};
   var WAC_CC_PHRASES=Object.entries(WAC_CC_EN).sort(function(a,b){return b[0].length-a[0].length;});
-  function ccEnglishMode(){return typeof window.getLang==='function'&&window.getLang()==='en';}
+  function ccLanguage(){return typeof window.getLang==='function'?window.getLang():'zh';}
+  function ccDictionary(){var lang=ccLanguage();return lang==='en'?WAC_CC_EN:(lang==='id'?WAC_CC_ID:null);}
   function localizeWacCc(root){
-    if(!ccEnglishMode()||!root||!document.createTreeWalker)return;
+    var dict=ccDictionary();
+    if(!dict||!root||!document.createTreeWalker)return;
+    var terms=Object.entries(dict).sort(function(a,b){return b[0].length-a[0].length;});
     var walker=document.createTreeWalker(root,4),node;
     while((node=walker.nextNode())){
       var value=node.nodeValue||'',next=value;
       if(!/[\u3400-\u9fff]/.test(value))continue;
-      for(var i=0;i<WAC_CC_PHRASES.length;i++){
-        var phrase=WAC_CC_PHRASES[i];
+      for(var i=0;i<terms.length;i++){
+        var phrase=terms[i];
         if(next.indexOf(phrase[0])!==-1)next=next.split(phrase[0]).join(phrase[1]);
       }
       if(next!==value)node.nodeValue=next;
     }
   }
-  function ccLabel(zh){return ccEnglishMode()?(WAC_CC_EN[zh]||zh):zh;}
+  function ccLabel(zh){var dict=ccDictionary();return dict?(dict[zh]||zh):zh;}
   function injectStyles() {
     if (document.getElementById('wac-mac-cc-styles')) return;
     var style = document.createElement('style');
@@ -128,6 +132,7 @@
         groupRequest = window.api('/api/wac/cc-groups');
       } catch (error) {
         section.insertAdjacentHTML('beforeend', '<div class="wac-mac-cc-inline" style="color:#c33">群组列表加载失败：' + html(error && error.message || error) + '</div>');
+        localizeWacCc(section);
         return;
       }
       Promise.resolve(groupRequest).then(function (data) {
@@ -139,6 +144,7 @@
         var currentSection = document.getElementById('wac-cc-section');
         if (currentSection && !currentSection.querySelector('#wac-cc-group-list')) {
           currentSection.insertAdjacentHTML('beforeend', '<div class="wac-mac-cc-inline" style="color:#c33">群组列表加载失败：' + html(error && error.message || error) + '</div>');
+          localizeWacCc(currentSection);
         }
       });
     };
@@ -186,7 +192,7 @@
       var modal = document.getElementById('modal-content');
       if (modal) {modal.classList.add('wac-cc-macos');localizeWacCc(modal);}
     } catch (error) {
-      window.showToast(error && error.message || '抄送对象加载失败', 'danger');
+      window.showToast(error && error.message || ccLabel('抄送对象加载失败'), 'danger');
     }
   };
 
@@ -194,7 +200,7 @@
     var userIds = getChecked('#wac-cc-add-list .wac-cc-add-cb');
     var groupKeys = getChecked('#wac-cc-add-group-list .wac-cc-add-group-cb');
     if (!userIds.length && !groupKeys.length) {
-      window.showToast('请至少选择一位人员或一个群组', 'warning');
+      window.showToast(ccLabel('请至少选择一位人员或一个群组'), 'warning');
       return;
     }
     var button = document.getElementById('wac-cc-add-submit');
@@ -208,13 +214,13 @@
       var users = Number(result.added_user_count == null ? userIds.length : result.added_user_count);
       var groups = Number(result.added_group_count || 0);
       if (Number(result.added_recipient_count || 0) > 0) {
-        window.showToast('已创建 ' + users + ' 位人员、' + groups + ' 个群组的 CC 任务，共 ' + Number(result.notification_count || 0) + ' 条通知', 'success');
+        window.showToast(ccLabel('已创建') + ' ' + users + ccLabel('位人员') + '、' + groups + ccLabel('个群组的 CC 任务，共') + ' ' + Number(result.notification_count || 0) + ccLabel('条通知'), 'success');
         await window.wacConfirm(batchId);
       } else {
-        window.showToast('没有创建新的 CC 通知任务，请检查所选对象', 'warning');
+        window.showToast(ccLabel('没有创建新的 CC 通知任务，请检查所选对象'), 'warning');
       }
     } catch (error) {
-      window.showToast(error && error.message || '补充 CC 失败', 'danger');
+      window.showToast(error && error.message || ccLabel('补充 CC 失败'), 'danger');
       if (button) { button.disabled = false; button.textContent = ccLabel('发送 CC'); }
     }
   };
