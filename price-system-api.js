@@ -43,11 +43,27 @@ function remapFieldCategorySettings(field, targetCategories) {
     ? destinationCategories
     : matchedApplicableCategories;
   const sourceFormulaRules = parseFormulaRules(field && field.formula_rules);
-  const formulaRules = hasTargetCategories
-    ? Object.fromEntries(Object.entries(sourceFormulaRules).filter(([category, expression]) =>
-      destinationCategorySet.has(String(category || '').trim()) && String(expression || '').trim()
-    ))
-    : sourceFormulaRules;
+  let formulaRules = sourceFormulaRules;
+  if (hasTargetCategories) {
+    const fallbackExpression = String(sourceFormulaRules['未分类'] || '').trim();
+    formulaRules = {};
+    destinationCategories.forEach(category => {
+      // Keep an explicit destination rule (including an intentionally blank rule).
+      // When copying across brands with different category taxonomies, use the
+      // source "未分类" expression only for destination categories with no rule.
+      if (Object.prototype.hasOwnProperty.call(sourceFormulaRules, category)) {
+        const expression = String(sourceFormulaRules[category] || '').trim();
+        if (expression) formulaRules[category] = expression;
+      } else if (fallbackExpression) {
+        formulaRules[category] = fallbackExpression;
+      }
+    });
+    // Preserve the unclassified rule for SKUs that have no category in the master.
+    if (Object.prototype.hasOwnProperty.call(sourceFormulaRules, '未分类')) {
+      const expression = String(sourceFormulaRules['未分类'] || '').trim();
+      if (expression) formulaRules['未分类'] = expression;
+    }
+  }
   return { applicable_categories: applicableCategories, formula_rules: formulaRules };
 }
 
