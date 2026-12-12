@@ -87,39 +87,62 @@ def _refresh_token():
     the lapse is repaired here rather than by asking for the device to be
     restarted.
     """
-    device = _device_file()
-    refresh = device.get("session", {}).get("refresh_token")
-    if not refresh:
-        return None
-    try:
-        req = urllib.request.Request(
-            "https://mcp.desktopcommander.app/api/mcp-info",
-            headers={"User-Agent": UA},
-        )
-        info = json.loads(urllib.request.urlopen(req, timeout=25, context=_ctx).read())
-        body = json.dumps({"grant_type": "refresh_token", "refresh_token": refresh}).encode()
-        req2 = urllib.request.Request(
-            f"{info['supabaseUrl']}/auth/v1/token?grant_type=refresh_token",
-            data=body,
-            headers={
-                "Content-Type": "application/json",
-                "apikey": info["supabasePublishableKey"],
-                "Authorization": f"Bearer {refresh}",
-                "User-Agent": UA,
-            },
-        )
-        data = json.loads(urllib.request.urlopen(req2, timeout=30, context=_ctx).read())
-        if not data.get("access_token"):
+    # ★ 可能与本机的 DC device 进程撞车：
+    #   device 进程会自己轮换 refresh_token 并写回同一份文件。
+    #   两者同时续期时，谁先谁成功、后者拿到
+    #   "refresh_token_already_used"（Supabase 的 refresh token 是一次性的）。
+    #   所以失败要**重读文件再试** —— device 进程此时通常已经把新 token 写进去了。
+    #   这样两个进程可以共存，不必非得停掉其中一个。
+    last_error = None
+    for attempt in range(3):
+        device = _device_file()
+        refresh = device.get("session", {}).get("refresh_token")
+        if not refresh:
             return None
-        device["session"]["access_token"] = data["access_token"]
-        if data.get("refresh_token"):
-            device["session"]["refresh_token"] = data["refresh_token"]
-        with open(_DEVICE_FILE, "w", encoding="utf-8") as fh:
-            json.dump(device, fh, indent=2)
-        os.chmod(_DEVICE_FILE, 0o600)
-        return data["access_token"]
-    except Exception:
-        return None
+        try:
+            req = urllib.request.Request(
+                "https://mcp.desktopcommander.app/api/mcp-info",
+                headers={"User-Agent": UA},
+            )
+            info = json.loads(urllib.request.urlopen(req, timeout=25, context=_ctx).read())
+            body = json.dumps({"grant_type": "refresh_token", "refresh_token": refresh}).encode()
+            req2 = urllib.request.Request(
+                f"{info['supabaseUrl']}/auth/v1/token?grant_type=refresh_token",
+                data=body,
+                headers={
+                    "Content-Type": "application/json",
+                    "apikey": info["supabasePublishableKey"],
+                    "Authorization": f"Bearer {refresh}",
+                    "User-Agent": UA,
+                },
+            )
+            data = json.loads(urllib.request.urlopen(req2, timeout=30, context=_ctx).read())
+            if not data.get("access_token"):
+                return None
+            device["session"]["access_token"] = data["access_token"]
+            if data.get("refresh_token"):
+                device["session"]["refresh_token"] = data["refresh_token"]
+            with open(_DEVICE_FILE, "w", encoding="utf-8") as fh:
+                json.dump(device, fh, indent=2)
+            os.chmod(_DEVICE_FILE, 0o600)
+            return data["access_token"]
+        except Exception as error:
+            last_error = error
+            # 撞车了：等 device 进程把轮换后的 token 写回，再读一次。
+            time.sleep(2 + attempt * 2)
+            continue
+
+    # 静默失败会让上层只看到一个含糊的 401，这里把真实原因说出来。
+    print(
+        "[警告] DC 凭据续期失败：%s\n"
+        "       若提示 refresh token 已使用，说明本机的 DC device 进程与本脚本"
+        "同时在续期且写回失败。\n"
+        "       处理：停掉本机的 DC device 进程（它必须用干净环境启动，"
+        "否则沙箱会拦它删 lock 目录），然后重新授权一次。"
+        % (last_error,),
+        file=sys.stderr,
+    )
+    return None
 
 
 def _post(payload, timeout=60, retries=3):
@@ -252,7 +275,7 @@ def _device_id(explicit=None):
         % (", ".join(DEVICE_NAME_CANDIDATES), others, text)
     )
 
-def run_command(command, device=None, shell="powershell", timeout_ms=120000):
+def run_command(command, device=None, shell="powershell", timeout_ms=120000, wait_seconds=120):
     """
     在设备上执行命令并取回输出。
 
@@ -291,7 +314,9 @@ def run_command(command, device=None, shell="powershell", timeout_ms=120000):
         "deviceId": device,
     })
 
-    for _ in range(40):
+    # 轮询直到远端写完退出标记。部署这类任务要跑好几分钟，
+    # 所以等待上限做成可配（wait_seconds），默认仍是 120 秒。
+    for _ in range(max(1, int(wait_seconds // 3))):
         time.sleep(3)
         text = call("read_file", {"path": out_file, "deviceId": device})
         if "__EXIT__" in text:
