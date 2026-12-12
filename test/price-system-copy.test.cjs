@@ -163,6 +163,39 @@ test('does not retain old formula categories when none exist in the destination 
   assert.deepEqual(JSON.parse(rows[0].formula_rules), {});
 });
 
+test('uses the unclassified formula as a fallback for destination-only categories', () => {
+  const settings = remapFieldCategorySettings({
+    applicable_categories: '[]',
+    formula_rules: JSON.stringify({
+      Accessories: 'srp*8%',
+      'Card Reader': 'srp*9%',
+      '未分类': 'srp*10%'
+    })
+  }, ['Mouse', 'Keyboard']);
+
+  assert.deepEqual(settings.formula_rules, {
+    Mouse: 'srp*10%',
+    Keyboard: 'srp*10%',
+    '未分类': 'srp*10%'
+  });
+});
+
+test('keeps exact category formulas and fills only unmapped destination categories', () => {
+  const settings = remapFieldCategorySettings({
+    applicable_categories: '[]',
+    formula_rules: JSON.stringify({
+      Mouse: 'srp*8%',
+      '未分类': 'srp*10%'
+    })
+  }, ['Mouse', 'Keyboard']);
+
+  assert.deepEqual(settings.formula_rules, {
+    Mouse: 'srp*8%',
+    Keyboard: 'srp*10%',
+    '未分类': 'srp*10%'
+  });
+});
+
 test('scoped fields with no matching source category use only destination categories', () => {
   const rows = buildCopiedFieldRows([{
     field_key: 'commission',
