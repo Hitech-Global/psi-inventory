@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title id="page-title">进销存管理系统</title>
+<title id="page-title" data-i18n="page.doc_title">进销存管理系统</title>
 <script src="/node_modules/xlsx/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 <style>
@@ -1097,7 +1097,7 @@ body:has(.sidebar.collapsed) .drawer-overlay{left:var(--sidebar-collapsed-width)
 </style>
 </head>
 <body>
-<div id="auth-boot" class="auth-boot" role="status" aria-live="polite"><div class="auth-boot-inner"><img class="auth-boot-logo" src="/assets/brand/hnm-logo.png" alt="PSI"><span class="auth-boot-spinner" aria-hidden="true"></span><span>正在进入 PSI…</span></div></div>
+<div id="auth-boot" class="auth-boot" role="status" aria-live="polite"><div class="auth-boot-inner"><img class="auth-boot-logo" src="/assets/brand/hnm-logo.png" alt="PSI"><span class="auth-boot-spinner" aria-hidden="true"></span><span data-i18n="auth.boot_loading">正在进入 PSI…</span></div></div>
 <div id="login-page" class="login-page" style="display:none">
   <div class="login-container"><div class="login-card">
     <div class="login-logo"><img src="/assets/brand/hnm-logo.png" alt="PSI"></div>
@@ -1118,7 +1118,7 @@ body:has(.sidebar.collapsed) .drawer-overlay{left:var(--sidebar-collapsed-width)
       <input type="password" id="bg-password" placeholder="应急密码" data-i18n="auth.bg_password_ph" data-i18n-attr="placeholder" onkeydown="if(event.key==='Enter')doBreakGlassLogin()">
       <button onclick="doBreakGlassLogin()" class="btn-secondary" data-i18n="auth.breakglass_login_btn">应急登录</button>
     </div>
-    <div class="login-loading" id="login-loading" style="display:none"><span class="spinner"></span><span>验证中…</span></div>
+    <div class="login-loading" id="login-loading" style="display:none"><span class="spinner"></span><span data-i18n="auth.login_loading">验证中…</span></div>
   </div></div>
 </div>
 <div id="pending-page" class="login-page" style="display:none">

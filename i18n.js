@@ -118,7 +118,11 @@
     var titleEl = document.querySelector('title[data-i18n]');
     if (titleEl) {
       var titleKey = titleEl.getAttribute('data-i18n');
-      document.title = t(titleKey, titleEl.textContent || '进销存管理系统 v1.0.0');
+      var translatedTitle = t(titleKey, titleEl.textContent || '进销存管理系统');
+      // Keep the production version suffix when the language changes after startup.
+      var versionBadge = document.getElementById('version-badge');
+      var versionMatch = versionBadge && String(versionBadge.textContent || '').match(/\\bv\\d+(?:\\.\\d+){1,3}\\b/);
+      document.title = translatedTitle + (versionMatch ? ' ' + versionMatch[0] : '');
     }
   }
 
@@ -157,6 +161,10 @@
   // key 使用点号业务 key（与 app.js 中 t('common.save',...) 等一致）；zh 不在此维护（运行时用 t(key,'中文') 字面量回退）。
 
   // ---- 登录 / 待授权页 ----
+  I18N.dict.en['auth.boot_loading'] = 'Starting PSI…';
+  I18N.dict.id['auth.boot_loading'] = 'Memulai PSI…';
+  I18N.dict.en['auth.login_loading'] = 'Verifying…';
+  I18N.dict.id['auth.login_loading'] = 'Memverifikasi…';
   I18N.dict.en['auth.bg_username_ph'] = 'Emergency account';
   I18N.dict.id['auth.bg_username_ph'] = 'Akun darurat';
   I18N.dict.en['auth.bg_password_ph'] = 'Emergency password';
