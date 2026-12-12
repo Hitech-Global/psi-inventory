@@ -798,6 +798,7 @@ function initDatabase() {
   d.exec(`CREATE INDEX IF NOT EXISTS idx_sales_records_valid ON sales_records(is_valid_order)`);
   d.exec(`CREATE INDEX IF NOT EXISTS idx_sales_records_batch ON sales_records(import_batch_id)`);
   d.exec(`CREATE INDEX IF NOT EXISTS idx_sales_records_country ON sales_records(country)`);
+  d.exec(`CREATE INDEX IF NOT EXISTS idx_sales_records_price_history ON sales_records(country, sku_code, order_date) WHERE is_valid_order = 1`);
 
   // 销售导入控制表：记录可恢复的阶段进度、幂等指纹和最终结果。
   d.exec(`

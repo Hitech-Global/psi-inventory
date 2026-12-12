@@ -11,7 +11,8 @@ test('CI FOB refresh lookup indexes are kept consistent across database adapters
     'idx_ci_items_ci_id',
     'idx_ci_brand_normalized',
     'idx_hci_brand_normalized',
-    'idx_skus_normalized_brand_code'
+    'idx_skus_normalized_brand_code',
+    'idx_sales_records_price_history'
   ];
   for (const source of sources) {
     for (const indexName of required) {
@@ -29,5 +30,7 @@ test('normalized lookup indexes match the CI FOB refresh join expressions', () =
     assert.match(source, /idx_ci_brand_normalized ON commercial_invoices\(LOWER\(TRIM\(brand\)\)\)/);
     assert.match(source, /idx_hci_brand_normalized ON historical_commercial_invoices\(LOWER\(TRIM\(brand_name\)\)\)/);
     assert.match(source, /idx_skus_normalized_brand_code ON skus\(UPPER\(TRIM\(sku_code\)\), LOWER\(TRIM\(brand\)\)\)/);
+    assert.match(source, /idx_sales_records_price_history ON sales_records\(country, sku_code, order_date\).*WHERE is_valid_order = 1/);
   }
+  assert.match(pg, /CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_sales_records_price_history/);
 });

@@ -990,6 +990,9 @@ async function initDatabase() {
   await exec(`CREATE INDEX IF NOT EXISTS idx_sales_records_valid ON sales_records(is_valid_order)`);
   await exec(`CREATE INDEX IF NOT EXISTS idx_sales_records_batch ON sales_records(import_batch_id)`);
   await exec(`CREATE INDEX IF NOT EXISTS idx_sales_records_country ON sales_records(country)`);
+  // PRICE-PERF-02: price-system 90-day weekday sales profile lookup.
+  // Concurrent build avoids blocking sales imports/updates on the 100k+ row history table.
+  await exec(`CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_sales_records_price_history ON sales_records(country, sku_code, order_date) INCLUDE (quantity) WHERE is_valid_order = 1`);
 
   // 销售导入控制表：记录可恢复的阶段进度、幂等指纹和最终结果。
   await exec(`

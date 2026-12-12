@@ -405,6 +405,7 @@ if (driver === 'pg') {
         "CREATE INDEX IF NOT EXISTS idx_sales_records_valid ON sales_records(is_valid_order)",
         "CREATE INDEX IF NOT EXISTS idx_sales_records_batch ON sales_records(import_batch_id)",
         "CREATE INDEX IF NOT EXISTS idx_sales_records_country ON sales_records(country)",
+        "CREATE INDEX IF NOT EXISTS idx_sales_records_price_history ON sales_records(country, sku_code, order_date) WHERE is_valid_order = 1",
         "CREATE INDEX IF NOT EXISTS idx_sales_import_runs_status ON sales_import_runs(status)",
         "CREATE INDEX IF NOT EXISTS idx_sales_import_runs_updated ON sales_import_runs(updated_at)"
       ];
