@@ -34,12 +34,15 @@ for (const language of ['en', 'id']) {
   assert.ok(!/[\u3400-\u9fff]/.test(h.calls[2].message));
   assert.ok(h.calls[2].message.includes('RD-M724'));
 
+  h.window.showToast('文件解析失败：Invalid workbook', 'danger');
+  assert.ok(!/[\u3400-\u9fff]/.test(h.calls[4].message));
+  assert.ok(h.calls[4].message.includes('Invalid workbook'));
   h.window.showToast('已新增 2 位抄送人员，创建 3 条飞书通知任务', 'success');
   assert.ok(!/[\u3400-\u9fff]/.test(h.calls[3].message));
   assert.ok(h.calls[3].message.includes('2') && h.calls[3].message.includes('3'));
 
   h.window.showToast('An API error from the server', 'danger');
-  assert.equal(h.calls[4].message, 'An API error from the server');
+  assert.equal(h.calls[5].message, 'An API error from the server');
 }
 
 const zh = harness('zh');
