@@ -42,9 +42,16 @@ function listWeekdayCounts(startDate, endDate) {
   const end = normalizeYmd(endDate);
   const counts = Array(WEEKDAY_COUNT).fill(0);
   if (!start || !end || start > end) return counts;
-  for (let cursor = start; cursor <= end; cursor = shiftYmd(cursor, 1)) {
-    const weekday = weekdayIndex(cursor);
-    if (weekday >= 0) counts[weekday] += 1;
+  const startMs = Date.parse(start + 'T00:00:00Z');
+  const endMs = Date.parse(end + 'T00:00:00Z');
+  const totalDays = Math.floor((endMs - startMs) / 86400000) + 1;
+  if (!Number.isFinite(totalDays) || totalDays <= 0) return counts;
+  const fullWeeks = Math.floor(totalDays / WEEKDAY_COUNT);
+  counts.fill(fullWeeks);
+  const remainder = totalDays % WEEKDAY_COUNT;
+  const firstWeekday = new Date(startMs).getUTCDay();
+  for (let offset = 0; offset < remainder; offset += 1) {
+    counts[(firstWeekday + offset) % WEEKDAY_COUNT] += 1;
   }
   return counts;
 }
@@ -118,12 +125,12 @@ function forecastDemandForDateRange(monthlyAverage, weekdayWeights, startDate, e
   if (!Number.isFinite(monthly) || monthly < 0 || !start || !end || start > end) return 0;
   const weights = normalizeWeekdayWeights(weekdayWeights);
   const baseDaily = monthly / 30;
-  let total = 0;
-  for (let cursor = start; cursor <= end; cursor = shiftYmd(cursor, 1)) {
-    const weekday = weekdayIndex(cursor);
-    if (weekday >= 0) total += baseDaily * weights[weekday];
+  const dayCounts = listWeekdayCounts(start, end);
+  let weightedDays = 0;
+  for (let weekday = 0; weekday < WEEKDAY_COUNT; weekday += 1) {
+    weightedDays += dayCounts[weekday] * weights[weekday];
   }
-  return total;
+  return baseDaily * weightedDays;
 }
 
 /**
