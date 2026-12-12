@@ -98,7 +98,9 @@
   function localizeLegacySaveButton(root) {
     if (lang() === 'zh') return;
     var scope = root || document;
-    var buttons = scope.querySelectorAll ? scope.querySelectorAll('button') : [];
+    var buttons = [];
+    if (scope.tagName === 'BUTTON') buttons.push(scope);
+    if (scope.querySelectorAll) buttons = buttons.concat(Array.prototype.slice.call(scope.querySelectorAll('button')));
     for (var i=0;i<buttons.length;i++) {
       if ((buttons[i].textContent || '').trim() === '保存修改') {
         buttons[i].textContent = exact['保存修改'][lang() === 'en' ? 0 : 1];
