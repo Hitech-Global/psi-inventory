@@ -1376,6 +1376,7 @@ async function initDatabase() {
     )
   `);
   await exec(`CREATE INDEX IF NOT EXISTS ix_hci_items_hci_id ON historical_commercial_invoice_items(hci_id)`);
+  await exec(`CREATE INDEX IF NOT EXISTS idx_hci_brand_normalized ON historical_commercial_invoices(LOWER(TRIM(brand_name)))`);
 
   await exec(`
     CREATE TABLE IF NOT EXISTS commercial_invoice_items (
@@ -1408,6 +1409,10 @@ async function initDatabase() {
   // CI 明细增加折扣字段：discount（PI折扣快照）、net_unit_price（折后单价）
   await exec("ALTER TABLE commercial_invoice_items ADD COLUMN IF NOT EXISTS discount DOUBLE PRECISION DEFAULT 0");
   await exec("ALTER TABLE commercial_invoice_items ADD COLUMN IF NOT EXISTS net_unit_price NUMERIC(18,4) DEFAULT 0");
+
+  await exec(`CREATE INDEX IF NOT EXISTS idx_ci_items_ci_id ON commercial_invoice_items(ci_id)`);
+  await exec(`CREATE INDEX IF NOT EXISTS idx_ci_brand_normalized ON commercial_invoices(LOWER(TRIM(brand)))`);
+  await exec(`CREATE INDEX IF NOT EXISTS idx_skus_normalized_brand_code ON skus(UPPER(TRIM(sku_code)), LOWER(TRIM(brand)))`);
 
   await exec(`
     CREATE TABLE IF NOT EXISTS packing_lists (

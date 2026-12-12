@@ -377,6 +377,10 @@ if (driver === 'pg') {
         "CREATE INDEX IF NOT EXISTS ix_ci_warehouse ON commercial_invoices(target_warehouse)",
         "CREATE INDEX IF NOT EXISTS ix_ci_created_at ON commercial_invoices(created_at)",
         "CREATE INDEX IF NOT EXISTS ix_hci_brand_name ON historical_commercial_invoices(brand_name)",
+        "CREATE INDEX IF NOT EXISTS idx_ci_items_ci_id ON commercial_invoice_items(ci_id)",
+        "CREATE INDEX IF NOT EXISTS idx_ci_brand_normalized ON commercial_invoices(LOWER(TRIM(brand)))",
+        "CREATE INDEX IF NOT EXISTS idx_hci_brand_normalized ON historical_commercial_invoices(LOWER(TRIM(brand_name)))",
+        "CREATE INDEX IF NOT EXISTS idx_skus_normalized_brand_code ON skus(UPPER(TRIM(sku_code)), LOWER(TRIM(brand)))",
         "CREATE INDEX IF NOT EXISTS ix_hci_country ON historical_commercial_invoices(country)",
         // SCHEMA-CONSOLIDATION-01：生产带外 schema 对象收编（一）—— 索引。
         // 以下对象在生产 pg_indexes 实测存在（2026-09-06 只读探针），但生产生效迁移入口

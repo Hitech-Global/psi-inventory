@@ -1256,6 +1256,7 @@ function initDatabase() {
     )
   `);
   d.exec(`CREATE INDEX IF NOT EXISTS ix_hci_items_hci_id ON historical_commercial_invoice_items(hci_id)`);
+  d.exec(`CREATE INDEX IF NOT EXISTS idx_hci_brand_normalized ON historical_commercial_invoices(LOWER(TRIM(brand_name)))`);
 
   // CI 明细
   d.exec(`
@@ -1277,6 +1278,10 @@ function initDatabase() {
       created_at TEXT DEFAULT (datetime('now'))
     )
   `);
+
+  d.exec(`CREATE INDEX IF NOT EXISTS idx_ci_items_ci_id ON commercial_invoice_items(ci_id)`);
+  d.exec(`CREATE INDEX IF NOT EXISTS idx_ci_brand_normalized ON commercial_invoices(LOWER(TRIM(brand)))`);
+  d.exec(`CREATE INDEX IF NOT EXISTS idx_skus_normalized_brand_code ON skus(UPPER(TRIM(sku_code)), LOWER(TRIM(brand)))`);
 
   // PL 主表
   d.exec(`
