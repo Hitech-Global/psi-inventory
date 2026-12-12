@@ -1411,7 +1411,7 @@ async function openSupplierModal(id){
         +t('gen.L612.1','<button type="button" class="btn btn-secondary btn-sm" onclick="addSupTermRow()">➕ 添加付款条件</button>')
       +'</div>'
       +'</div>';
-    openModal(id?t('gen.L615.1','编辑供应商'):t("app.365", "\u65b0\u589e\u4f9b\u5e94\u5546"),html,t('modal.footer.openSupplierModal', `<button class="btn btn-secondary" onclick="closeModal()">取消</button><button class="btn btn-primary" onclick="saveSupplier('{v1}')">保存</button>`, {v1: id||''}));
+    openModal(id?t('gen.L615.1','编辑供应商'):t("app.365", "\u65b0\u589e\u4f9b\u5e94\u5546"),html,t('modal.footer.openSupplierModal', `<button class="btn btn-secondary" onclick="closeModal()" >'+t('common.cancel','取消')+'</button><button class="btn btn-primary" onclick="saveSupplier('{v1}')">保存</button>`, {v1: id||''}));
     renderSupTerms();
   }catch(e){showToast(e.message,'danger')}
 }
@@ -1493,12 +1493,12 @@ function renderApprovalFlows(){
   document.getElementById('content-inner').innerHTML=
     '<div id="flash-container"></div>'+
     '<div class="table-section">'+
-      '<div class="table-section-title"><div class="table-section-title-left">✅ 审批流管理</div>'+
-      '<div class="table-section-actions"><span class="muted-hint">配置企业采购、付款等业务审批规则</span></div></div>'+
+      '<div class="table-section-title"><div class="table-section-title-left">✅ '+t('approval_flow.title','审批流管理')+'</div>'+
+      '<div class="table-section-actions"><span class="muted-hint">'+t('approval_flow.description','配置企业采购、付款等业务审批规则')+'</span></div></div>'+
       '<div class="approval-flow-filter" style="display:flex;gap:8px;margin:6px 0 14px">'+
-        '<span class="approval-tab active" data-f="all" onclick="onApprovalFlowFilter(\'all\')">全部</span>'+
-        '<span class="approval-tab" data-f="po" onclick="onApprovalFlowFilter(\'po\')">采购</span>'+
-        '<span class="approval-tab" data-f="payment" onclick="onApprovalFlowFilter(\'payment\')">付款</span>'+
+        '<span class="approval-tab active" data-f="all" onclick="onApprovalFlowFilter(\'all\')">'+t('common.all','全部')+'</span>'+
+        '<span class="approval-tab" data-f="po" onclick="onApprovalFlowFilter(\'po\')">'+t('approval_flow.purchase','采购')+'</span>'+
+        '<span class="approval-tab" data-f="payment" onclick="onApprovalFlowFilter(\'payment\')">'+t('approval_flow.payment','付款')+'</span>'+
       '</div>'+
       '<div id="approval-flow-editor"></div>'+
     '</div>';
@@ -1514,12 +1514,12 @@ let _afFilter='all';
 function afSafeId(id){return String(id).replace(/[^a-zA-Z0-9_]/g,'_');}
 function afSetEnable(flowId,checked){if(_afState[flowId])_afState[flowId].is_enabled=checked?1:0;}
 function afSetUser(flowId,level,uid){const st=_afState[flowId];if(!st)return;const lv=st.levels.find(l=>l.level===level);if(lv)lv.approver_user_id=uid;}
-function afBizTypeLabel(bt){return bt==='po'?'🛒 采购审批':(bt==='payment'?'💰 付款审批':bt);}
-function afStatusBadge(on){return on?'<span style="color:#16a34a">🟢 已启用</span>':'<span style="color:#9ca3af">🔴 未启用</span>';}
+function afBizTypeLabel(bt){return bt==='po'?'🛒 '+t('approval_flow.purchase_approval','采购审批'):(bt==='payment'?'💰 '+t('approval_flow.payment_approval','付款审批'):bt);}
+function afStatusBadge(on){return on?'<span style="color:#16a34a">🟢 '+t('approval_flow.enabled','已启用')+'</span>':'<span style="color:#9ca3af">🔴 '+t('approval_flow.disabled','未启用')+'</span>';}
 function afApproverName(uid){
-  if(!uid)return '未配置';
+  if(!uid)return t('approval_flow.unconfigured','未配置');
   const u=_afCandidates.find(x=>x.id===uid);
-  return u?esc(u.name):'未配置';
+  return u?esc(u.name):t('approval_flow.unconfigured','未配置');
 }
 // 候选人按业务类型过滤（PO→po_approve；Payment→payment_approve）；不修改后端接口
 function afFilterCandidates(bt){
@@ -1546,8 +1546,8 @@ async function loadApprovalFlows(){
 // L1=财务审批节点，L2=付款人审批节点（付款执行）；其余业务类型/级次返回空
 function afNodeSemanticLabel(businessType, level){
   if(businessType!=='payment')return '';
-  if(level===1)return '财务审批节点';
-  if(level===2)return '付款人审批节点（付款执行）';
+  if(level===1)return t('approval_flow.finance_node','财务审批节点');
+  if(level===2)return t('approval_flow.payer_node','付款人审批节点（付款执行）');
   return '';
 }
 // 展示态：业务化卡片（与编辑态分离）
@@ -1555,16 +1555,16 @@ function afRenderCards(f){
   const st=_afState[f.id]||{};
   const levels=(st.levels||[]).slice().sort((a,b)=>a.level-b.level);
   const nodes=levels.length
-    ? levels.map(lv=>{const sem=afNodeSemanticLabel(f.business_type,lv.level);const head=sem?('<b>'+lv.level+'级 '+esc(sem)+'</b>'):(lv.level+' 审批人');return '<div style="margin:4px 0">'+head+'：'+afApproverName(lv.approver_user_id)+'</div>';}).join('')
-    : '<div class="muted-hint">暂无审批节点，点击「编辑流程」配置</div>';
+    ? levels.map(lv=>{const sem=afNodeSemanticLabel(f.business_type,lv.level);const head=sem?('<b>'+t('approval_flow.level_label','{level} 级',{level:lv.level})+' '+esc(sem)+'</b>'):t('approval_flow.approver_label','{level} Approver',{level:lv.level});return '<div style="margin:4px 0">'+head+'：'+afApproverName(lv.approver_user_id)+'</div>';}).join('')
+    : '<div class="muted-hint">'+t('approval_flow.empty_nodes','暂无审批节点，点击「编辑流程」配置')+'</div>';
   return '<div style="border:1px solid #e5e7eb;border-radius:8px;padding:14px;margin-bottom:14px">'+
     '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">'+
       '<div><b>'+esc(f.name)+'</b> <span class="muted-hint">'+afBizTypeLabel(f.business_type)+'（'+esc(f.business_type)+'）</span></div>'+
       afStatusBadge(!!f.is_enabled)+
     '</div>'+
-    '<div class="muted-hint" style="margin-bottom:8px">审批级别：'+levels.length+' 级</div>'+
+    '<div class="muted-hint" style="margin-bottom:8px">'+t('approval_flow.level_count','审批级别：{count} 级',{count:levels.length})+'</div>'+
     '<div style="background:#f9fafb;border-radius:6px;padding:8px;margin-bottom:10px">'+nodes+'</div>'+
-    '<div><button class="btn btn-secondary" onclick="afEditFlow(\''+esc(f.id)+'\')">编辑流程</button></div>'+
+    '<div><button class="btn btn-secondary" onclick="afEditFlow(\''+esc(f.id)+'\')">'+t('approval_flow.edit','编辑流程')+'</button></div>'+
   '</div>';
 }
 // 编辑态卡片：复用 afRenderLevels 渲染节点编辑器
@@ -1572,13 +1572,13 @@ function afCardEdit(f){
   return '<div style="border:1px solid #3b82f6;border-radius:8px;padding:14px;margin-bottom:14px">'+
     '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">'+
       '<div><b>'+esc(f.name)+'</b> <span class="muted-hint">'+afBizTypeLabel(f.business_type)+'</span></div>'+
-      '<label style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" '+(f.is_enabled?'checked':'')+' onchange="afSetEnable(\''+esc(f.id)+'\',this.checked)"> 启用</label>'+
+      '<label style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" '+(f.is_enabled?'checked':'')+' onchange="afSetEnable(\''+esc(f.id)+'\',this.checked)"> '+t('approval_flow.enabled','启用')+'</label>'+
     '</div>'+
     '<div id="aflevels_'+afSafeId(f.id)+'"></div>'+
     '<div style="margin-top:10px;display:flex;gap:8px">'+
-      '<button class="btn btn-secondary" onclick="afAddLevel(\''+esc(f.id)+'\')">＋ 添加审批节点</button>'+
-      '<button class="btn btn-primary" onclick="afSaveFlow(\''+esc(f.id)+'\')">💾 保存</button>'+
-      '<button class="btn btn-secondary" onclick="afCancelEdit(\''+esc(f.id)+'\')">取消</button>'+
+      '<button class="btn btn-secondary" onclick="afAddLevel(\''+esc(f.id)+'\')">＋ '+t('approval_flow.add_node','添加审批节点')+'</button>'+
+      '<button class="btn btn-primary" onclick="afSaveFlow(\''+esc(f.id)+'\')">💾 '+t('common.save','保存')+'</button>'+
+      '<button class="btn btn-secondary" onclick="afCancelEdit(\''+esc(f.id)+'\')">'+t('common.cancel','取消')+'</button>'+
     '</div>'+
   '</div>';
 }
@@ -1586,7 +1586,7 @@ function afRenderAll(){
   const wrap=document.getElementById('approval-flow-editor');
   if(!wrap)return;
   const list=_afData.filter(f=>_afFilter==='all'||f.business_type===_afFilter);
-  if(!list.length){wrap.innerHTML='<div class="empty-state"><div class="empty-icon">✅</div>暂无审批流</div>';return;}
+  if(!list.length){wrap.innerHTML='<div class="empty-state"><div class="empty-icon">✅</div>'+t('approval_flow.none','暂无审批流')+'</div>';return;}
   let html='';
   for(const f of list){
     const editable=EDITABLE_FLOW_TYPES.includes(f.business_type);
@@ -1612,14 +1612,14 @@ function afRenderLevels(flowId){
   sorted.forEach(lv=>{
     const opts=cands.map(u=>'<option value="'+esc(u.id)+'" '+(u.id===lv.approver_user_id?'selected':'')+'>'+esc(u.name)+'（'+esc(formatRoleLabel(u.role_id,u.role_name))+'）</option>').join('');
     html+='<div style="display:flex;gap:8px;align-items:center;margin:6px 0">'+
-      '<span style="min-width:64px">'+lv.level+' 级'+(afNodeSemanticLabel(st.business_type,lv.level)?(' · '+esc(afNodeSemanticLabel(st.business_type,lv.level))):'')+'</span>'+
+      '<span style="min-width:64px">'+t('approval_flow.level_label','{level} 级',{level:lv.level})+(afNodeSemanticLabel(st.business_type,lv.level)?(' · '+esc(afNodeSemanticLabel(st.business_type,lv.level))):'')+'</span>'+
       '<select data-af-user="'+lv.level+'" onchange="afSetUser(\''+esc(flowId)+'\','+lv.level+',this.value)" style="flex:1">'+opts+'</select>'+
-      '<button class="btn btn-secondary" onclick="afMoveLevel(\''+esc(flowId)+'\','+lv.level+',-1)" title="上移">↑</button>'+
-      '<button class="btn btn-secondary" onclick="afMoveLevel(\''+esc(flowId)+'\','+lv.level+',1)" title="下移">↓</button>'+
-      '<button class="btn btn-secondary" onclick="afRemoveLevel(\''+esc(flowId)+'\','+lv.level+')" title="删除">✕</button>'+
+      '<button class="btn btn-secondary" onclick="afMoveLevel(\''+esc(flowId)+'\','+lv.level+',-1)" title="'+t('common.move_up','上移')+'">↑</button>'+
+      '<button class="btn btn-secondary" onclick="afMoveLevel(\''+esc(flowId)+'\','+lv.level+',1)" title="'+t('common.move_down','下移')+'">↓</button>'+
+      '<button class="btn btn-secondary" onclick="afRemoveLevel(\''+esc(flowId)+'\','+lv.level+')" title="'+t('common.delete','删除')+'">✕</button>'+
     '</div>';
   });
-  if(!sorted.length) html='<div class="muted-hint">请添加审批节点</div>';
+  if(!sorted.length) html='<div class="muted-hint">'+t('approval_flow.add_node_prompt','请添加审批节点')+'</div>';
   box.innerHTML=html;
 }
 function afAddLevel(flowId){const st=_afState[flowId];if(!st)return;const maxL=st.levels.reduce((m,l)=>Math.max(m,l.level),0);const cands=afFilterCandidates(st.business_type);st.levels.push({level:maxL+1,approver_user_id:cands[0]?cands[0].id:''});afRenderLevels(flowId);}
@@ -2367,21 +2367,21 @@ async function renderBrandSettings(){
       if(bsTbl0)bsTbl0.innerHTML='<div class="empty-state"><div class="empty-icon">🏷️</div>'+t('html.brand.emptyState','暂无品牌数据')+'<br><span style="font-size:12px;color:#999">'+t('html.brand.emptyStateHint','品牌来源于 SKU 主数据中的品牌字段')+'</span></div>';
       return;
     }
-    const html='<div class="table-container" style="box-shadow:none;border-radius:0"><table class="data-table"><thead><tr><th>'+t('html.brand.colName','品牌名称')+'</th><th>'+t('html.brand.colSkuCount','关联SKU数')+'</th><th>'+t('html.brand.colStatus','采购状态')+'</th><th>默认报价币种</th></tr></thead><tbody>'+brands.map(b=>{
+    const html='<div class="table-container" style="box-shadow:none;border-radius:0"><table class="data-table"><thead><tr><th>'+t('html.brand.colName','品牌名称')+'</th><th>'+t('html.brand.colSkuCount','关联SKU数')+'</th><th>'+t('html.brand.colStatus','采购状态')+'</th><th>'+t('brand.default_quote_currency','默认报价币种')+'</th></tr></thead><tbody>'+brands.map(b=>{
       const st=statusMap[b]||'active',current=currencyMap[b]||'';
       const options=currencyRows.filter(c=>c.status==='active'||String(c.code).toUpperCase()===current)
-        .map(c=>'<option value="'+esc(c.code)+'"'+(String(c.code).toUpperCase()===current?' selected':'')+(c.status==='active'?'':' disabled')+'>'+esc(c.code)+(c.name?' · '+esc(c.name):'')+(c.status==='active'?'':'（已停用）')+'</option>').join('');
+        .map(c=>'<option value="'+esc(c.code)+'"'+(String(c.code).toUpperCase()===current?' selected':'')+(c.status==='active'?'':' disabled')+'>'+esc(c.code)+(c.name?' · '+esc(c.name):'')+(c.status==='active'?'':t('brand.currency_disabled','（已停用）'))+'</option>').join('');
       const missing=current&&!currencyRows.some(c=>String(c.code).toUpperCase()===current);
       return '<tr data-brand-row="'+esc(b)+'"><td class="cell-name">'+esc(b)+'</td><td>'+(brandCount[b]||0)+'</td>'+
         '<td><select class="form-control input-sm" data-brand-status style="width:120px">'+
           '<option value="active"'+((st==='active')?' selected':'')+'>'+t('html.brand.statusActive','可采购')+'</option>'+
           '<option value="stopped"'+((st==='stopped')?' selected':'')+'>'+t('html.brand.statusStopped','停采')+'</option>'+
         '</select></td><td><select class="form-control input-sm" data-brand-currency style="width:180px">'+
-          '<option value="">请选择币种</option>'+options+
-          (missing?'<option value="'+esc(current)+'" selected disabled>'+esc(current)+'（币种主数据不存在）</option>':'')+
+          '<option value="">'+t('brand.select_currency','请选择币种')+'</option>'+options+
+          (missing?'<option value="'+esc(current)+'" selected disabled>'+esc(current)+'（'+t('brand.currency_missing','币种主数据不存在')+'）</option>':'')+
         '</select></td></tr>';
     }).join('')+'</tbody></table></div>'+
-    '<div style="padding:12px 20px;color:#999;font-size:12px">💡 默认报价币种用于报价导入的默认识别和币种校验；币种选项来自「币种设置」中已启用的币种。停采品牌仍保留原有采购状态规则。</div>'+
+    '<div style="padding:12px 20px;color:#999;font-size:12px">💡 '+t('brand.currency_hint','默认报价币种用于报价导入的默认识别和币种校验；币种选项来自「币种设置」中已启用的币种。停采品牌仍保留原有采购状态规则。')+'</div>'+
     '<div style="padding:0 20px 12px;color:#999;font-size:12px">'+t('html.brand.statusHint','采购状态设为「停采」的品牌：不参与补货建议（建议采购固定为 0）、不进入 PO 候选、不要求命中目标周转规则、不阻止整页重新计算，但在订单预测页仍可见（便于清库存）。')+'</div>';
     const bsTbl=document.getElementById('brand-settings-table');
     if(!bsTbl)return;
