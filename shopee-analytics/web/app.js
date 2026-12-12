@@ -295,7 +295,7 @@ function renderShopOptions({ preserve = true } = {}) {
   for (const [label, group] of groups.entries()) {
     html += `<optgroup label="${escapeHtml(label)}">`;
     html += group.map(shop =>
-      `<option value="${shop.shopId}">${escapeHtml(shop.operatorLabel ? `${shop.operatorLabel} · Shop ${shop.shopId} (operator label)` : shop.displayName)}</option>`
+      `<option value="${shop.shopId}">[Shopee] ${escapeHtml(shop.operatorLabel ? `${shop.operatorLabel} · Shop ${shop.shopId} (operator label)` : shop.displayName)}</option>`
     ).join('');
     html += '</optgroup>';
   }
@@ -324,7 +324,9 @@ function renderTikTokTopShopOptions({ preserve = true } = {}) {
   select.innerHTML = shops.map(shop => {
     const label = shop.regionGroup ? `Shop ${shop.shopId}（${shop.regionGroup}）` : `Shop ${shop.shopId}`;
     const selectedAttr = String(shop.shopId) === String(state.tiktokShopId) ? ' selected' : '';
-    return `<option value="${escapeHtml(shop.shopId)}"${selectedAttr}>${escapeHtml(label)}</option>`;
+    // ★ 标出平台 —— 这个下拉框和 Shopee 那个长得一样，不标的话
+    //   看到「Shop 1200242732」分不清它是哪个平台的店。
+    return `<option value="${escapeHtml(shop.shopId)}"${selectedAttr}>[TikTok] ${escapeHtml(label)}</option>`;
   }).join('');
   if (previous && shops.some(shop => String(shop.shopId) === previous)) select.value = previous;
   else select.value = state.tiktokShopId ?? '';
@@ -1338,7 +1340,8 @@ async function loadTikTokShopList({ force = false } = {}) {
   const shopOptions = shops.map(shop => {
     const label = shop.regionGroup ? `Shop ${shop.shopId}（${shop.regionGroup}）` : `Shop ${shop.shopId}`;
     const selectedAttr = String(shop.shopId) === String(state.tiktokShopId) ? ' selected' : '';
-    return `<option value="${escapeHtml(shop.shopId)}"${selectedAttr}>${escapeHtml(label)}</option>`;
+    // ★ 标出平台 —— 跟顶部的「店铺」框保持一致的说法。
+    return `<option value="${escapeHtml(shop.shopId)}"${selectedAttr}>[TikTok] ${escapeHtml(label)}</option>`;
   }).join('');
   for (const id of TIKTOK_SHOP_PICKERS) {
     const picker = document.querySelector('#' + id);

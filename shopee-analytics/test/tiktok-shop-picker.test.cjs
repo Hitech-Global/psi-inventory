@@ -79,6 +79,31 @@ function testTopPickerChangeGoesTikTokPath() {
 }
 
 // ---------------------------------------------------------------------------
+// 1b. 店铺要标出是哪个平台的
+// ---------------------------------------------------------------------------
+
+function testShopOptionsCarryPlatformTag() {
+  // ★ Shopee 那一列：标 [Shopee]。
+  const shopee = app.match(/function renderShopOptions\([\s\S]*?\n\}/);
+  assert.ok(shopee, '找不到 renderShopOptions');
+  assert.match(shopee[0], /\[Shopee\]/, 'Shopee 店铺要标 [Shopee]');
+  assert.doesNotMatch(shopee[0], /\[TikTok\]/, 'Shopee 那一列不能标成 TikTok');
+
+  // ★ TikTok 那一列（顶部的）：标 [TikTok]。
+  const top = app.match(/function renderTikTokTopShopOptions\([\s\S]*?\n\}/);
+  assert.ok(top, '找不到 renderTikTokTopShopOptions');
+  assert.match(top[0], /\[TikTok\]/, 'TikTok 店铺要标 [TikTok]');
+  assert.doesNotMatch(top[0], /\[Shopee\]/, 'TikTok 那一列不能标成 Shopee');
+
+  // ★ TikTok 五个页签各自的下拉框 —— 说法也要跟顶部一致，
+  //   不然同一个页面里两种写法，读的人会以为是两回事。
+  const list = app.match(/async function loadTikTokShopList\([\s\S]*?\n\}/);
+  assert.ok(list, '找不到 loadTikTokShopList');
+  assert.match(list[0], /\[TikTok\]/, 'TikTok 页签内的店铺下拉框也要标 [TikTok]');
+  assert.doesNotMatch(list[0], /\[Shopee\]/, 'TikTok 页签内的下拉框不能标成 Shopee');
+}
+
+// ---------------------------------------------------------------------------
 // 2. 五个页签都要拿到店铺列表
 // ---------------------------------------------------------------------------
 
@@ -232,6 +257,7 @@ function testAuthContextCarriesTikTokScope() {
 const tests = [
   ['顶部下拉在 TikTok 页签换成 TikTok 店铺', testTopPickerSwitchesToTikTokShops],
   ['顶部下拉的选择走 TikTok 逻辑', testTopPickerChangeGoesTikTokPath],
+  ['店铺标出平台', testShopOptionsCarryPlatformTag],
   ['五个 TikTok 页签都读店铺列表', testEveryTikTokTabLoadsShopList],
   ['店铺列表不被日期门禁挡住', testShopListNotBlockedByDateGate],
   ['五个下拉框共用一份清单', testTikTokShopPickersShareOneList],
