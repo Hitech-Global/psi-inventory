@@ -144,7 +144,7 @@ test('remaps copied category scopes and formula rules to categories in the desti
   ], 'target', prefix => prefix + '-new', ['Mouse', '未分类']);
 
   assert.deepEqual(JSON.parse(rows[0].applicable_categories), ['未分类']);
-  assert.deepEqual(JSON.parse(rows[1].formula_rules), { '未分类': 'srp*10%' });
+  assert.deepEqual(JSON.parse(rows[1].formula_rules), { Mouse: 'srp*10%', '未分类': 'srp*10%' });
 });
 
 test('does not retain old formula categories when none exist in the destination brand', () => {
