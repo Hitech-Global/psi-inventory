@@ -849,8 +849,8 @@ const TEXT = {
         <td class="apps-col-shop">${esc(shop.shopId || '')}
           ${shop.regionGroup ? `<small>${esc(shop.regionGroup)}</small>` : ''}</td>
         <td class="apps-col-app">${esc(shop.sellerType || shop.region || '—')}</td>
-        <td class="apps-col-note">${esc(shop.cipherBound ? t('tiktokCipherBound') : t('tiktokCipherMissing'))}</td>
-        <td class="apps-col-note">${detail}</td>
+        <td class="apps-col-cipher">${esc(shop.cipherBound ? t('tiktokCipherBound') : t('tiktokCipherMissing'))}</td>
+        <td class="apps-col-expires">${detail}</td>
         <td class="apps-col-state">${state}</td>
         <td class="apps-col-action">${action}</td>
       </tr>`;
@@ -860,12 +860,12 @@ const TEXT = {
         <p>${esc(t('tiktokShopsSub'))}</p>
       </div>
       <div class="apps-table-wrap">
-        <table class="apps-table">
+        <table class="apps-table tiktok-apps-table">
           <thead><tr>
             <th scope="col" class="apps-col-shop">${esc(t('tiktokColShop'))}</th>
             <th scope="col" class="apps-col-app">${esc(t('tiktokColSellerType'))}</th>
-            <th scope="col" class="apps-col-note">${esc(t('tiktokColCipher'))}</th>
-            <th scope="col" class="apps-col-note">${esc(t('tiktokColExpires'))}</th>
+            <th scope="col" class="apps-col-cipher">${esc(t('tiktokColCipher'))}</th>
+            <th scope="col" class="apps-col-expires">${esc(t('tiktokColExpires'))}</th>
             <th scope="col" class="apps-col-state">${esc(t('tiktokColState'))}</th>
             <th scope="col" class="apps-col-action">${esc(t('colAction'))}</th>
           </tr></thead>

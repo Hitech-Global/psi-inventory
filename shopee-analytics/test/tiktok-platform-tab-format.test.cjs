@@ -46,10 +46,35 @@ function testShopDirectoryUsesSameStylesAsShopee() {
   // ★ 复用 Shopee 那一套 class —— 两边读起来才是一套东西。
   assert.match(render[0], /class="apps-head"/, '要复用 apps-head 的标题块');
   assert.match(render[0], /class="apps-table-wrap"/, '要复用 apps-table-wrap');
-  assert.match(render[0], /class="apps-table"/, '要复用 apps-table');
+  assert.match(render[0], /class="apps-table tiktok-apps-table"/, '要复用 apps-table');
   for (const col of ['apps-col-shop', 'apps-col-app', 'apps-col-state', 'apps-col-action']) {
     assert.match(render[0], new RegExp(col), `列样式缺少 ${col}`);
   }
+}
+
+function testColumnsHaveTheirOwnWidths() {
+  // ★ 表是 table-layout:fixed —— 列宽只由**表头**决定，
+  //   内容再长也只是换行。所以列宽必须在表头上声明，
+  //   而且得有能撑住那几个字的宽度：
+  //   「cipher 绑定」被截成「cipher 绑」，读者只能猜。
+  const render = ui.match(/function renderTiktokShops\([\s\S]*?\n  \}/);
+  assert.ok(render, '找不到 renderTiktokShops');
+  assert.match(render[0], /apps-col-cipher/, 'cipher 绑定这一列要有自己的 class');
+  assert.match(render[0], /apps-col-expires/, '令牌到期这一列要有自己的 class');
+
+  const css = fs.readFileSync(path.join(webDir, 'styles.css'), 'utf8');
+  assert.match(css, /\.tiktok-apps-table\s*\{[^}]*white-space:\s*nowrap/, '格子不许换行');
+  assert.match(css, /\.apps-col-cipher\{width:\d+px\}/, 'cipher 绑定列要有宽度');
+  assert.match(css, /\.apps-col-expires\{width:\d+px\}/, '令牌到期列要有宽度');
+  // ★ 六列加起来别太宽 —— 窄窗口里要放得下（容器有横向滚动，
+  //   但能放下就不用拖）。
+  const widths = [...css.matchAll(/\.tiktok-apps-table \.apps-col-\w+\{width:(\d+)px\}/g)]
+    .map(m => Number(m[1]));
+  assert.ok(widths.length >= 2, '至少要给两列定宽');
+  assert.ok(
+    widths.reduce((a, b) => a + b, 0) <= 460,
+    `TikTok 那几列加起来 ${widths.reduce((a, b) => a + b, 0)}px，太宽了`,
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -135,6 +160,7 @@ function testReconnectReusesTheSamePath() {
 const tests = [
   ['TikTok 页签有店铺目录区', testTiktokTabHasShopDirectory],
   ['目录复用 Shopee 的样式', testShopDirectoryUsesSameStylesAsShopee],
+  ['列宽有自己的一份', testColumnsHaveTheirOwnWidths],
   ['应用级卡片只说整体', testAppCardOnlyShowsOverallState],
   ['店铺级属性在行里', testShopRowCarriesShopLevelAttributes],
   ['后端每家店带区域组', testBackendSendsRegionGroupPerShop],

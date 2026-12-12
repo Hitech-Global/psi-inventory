@@ -1688,6 +1688,14 @@ tbody td{font-weight:400}
      「说明」只留这一行的事（令牌到期、授权没走完），
      所以不必宽；「连接」最窄（只有一个按钮）。 */
 .apps-col-shop{width:214px}
+/* ★ TikTok 店铺表：列宽自己定。
+   沿用 apps-col-note（width:auto）的话，这张表有六列，
+   在窄一点的窗口里「cipher 绑定」会被截成「cipher 绑」——
+   读者看到半个词，只能猜。 */
+.tiktok-apps-table{white-space:nowrap}
+.tiktok-apps-table .apps-col-app{width:140px}
+.tiktok-apps-table .apps-col-cipher{width:104px}
+.tiktok-apps-table .apps-col-expires{width:116px}
 .apps-col-app{width:186px}
 .apps-col-note{width:auto}
 .apps-col-state{width:96px}
