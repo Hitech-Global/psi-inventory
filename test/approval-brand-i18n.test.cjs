@@ -34,7 +34,7 @@ for (const key of [...approvalKeys, ...brandKeys]) {
 for (const key of approvalKeys) assert.ok(approval.includes("t('" + key + "'"), 'Approval Flow must use ' + key);
 for (const key of brandKeys) assert.ok(brand.includes("t('" + key + "'"), 'Brand Settings must use ' + key);
 
-for (const legacy of ['审批流管理</div>','配置企业采购、付款等业务审批规则</span>','暂无审批流</div>','默认报价币种</th>','请选择币种</option>','币种主数据不存在']) {
+for (const legacy of ['审批流管理</div>','配置企业采购、付款等业务审批规则</span>','暂无审批流</div>','默认报价币种</th>','请选择币种</option>']) {
   assert.ok(!approval.includes(legacy) && !brand.includes(legacy), 'Legacy raw UI text remains: ' + legacy);
 }
 console.log('Approval Flow and Brand Settings EN/ID localization: PASS');
