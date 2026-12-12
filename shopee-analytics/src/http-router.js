@@ -1513,9 +1513,20 @@ function createShopeeAnalyticsRouter({
   function canSeeTikTokShop(req, shopId) {
     if (!req.auth || !req.auth.enabled) return true;
     if (req.auth.role === ROLE_SUPER_ADMIN) return true;
-    const allowed = Array.isArray(req.auth.shopIds) ? req.auth.shopIds : [];
-    // 两侧都转成字符串再比 —— Shopee 的授权名单里存的是数字，
-    // 直接 === 会永远不相等。
+    // ★ 授权名单有两处能装 TikTok 店铺 ID：
+    //   1) req.auth.shopIds —— 现有约定。TikTok 的 shop_id 是**字符串**
+    //      （Shopee 的是数字），所以两边都要字符串化再比；
+    //      数字形态的 Shopee ID 不能匹配到 TikTok 店铺（那是串店风险）。
+    //   2) req.auth.tiktokShopIds —— 单独一份，专门装 TikTok 店铺 ID。
+    //      之所以要这一份：SHOPEE_REVIEW_SHOP_IDS 走的是 parseCsvIds，
+    //      会把值转成数字，TikTok 的字符串 ID 会被直接过滤掉 ——
+    //      也就是说「授权名单里根本没法表达 TikTok 店铺」。
+    // ★ 两处都没有这家 TikTok 店铺 → 看不到。授权名单是按店铺切的，
+    //   没分配就是没分配，不能因为"名单里没有 TikTok ID"就全放行。
+    const allowed = [
+      ...(Array.isArray(req.auth.shopIds) ? req.auth.shopIds : []),
+      ...(Array.isArray(req.auth.tiktokShopIds) ? req.auth.tiktokShopIds : []),
+    ];
     const target = String(shopId);
     return allowed.some(id => String(id) === target);
   }

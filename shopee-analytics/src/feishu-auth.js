@@ -45,6 +45,11 @@ function loadFeishuAuthConfig(env = process.env) {
     bootstrapEmails: csvSet(env.FEISHU_BOOTSTRAP_SUPER_ADMIN_EMAILS, { lower: true }),
     bootstrapOpenIds: csvSet(env.FEISHU_BOOTSTRAP_SUPER_ADMIN_OPEN_IDS),
     bootstrapFirstUser: String(env.FEISHU_BOOTSTRAP_FIRST_USER || 'NO').trim().toUpperCase() === 'YES',
+    // ★ TikTok 店铺有自己的一套 ID（字符串），跟 Shopee 的数字店铺 ID 不是一回事，
+    //   不能塞进 Shopee 的授权名单去比 —— 两者永远不相等，
+    //   结果就是所有 TikTok 店铺都被过滤掉（页面显示"尚未接入店铺"）。
+    //   留空 = 已接入的 TikTok 店铺全部可见。
+    tiktokShopIds: csvSet(env.FEISHU_TIKTOK_SHOP_IDS),
   };
   if (enabled) {
     if (!config.appId) throw new Error('FEISHU_APP_ID is required when FEISHU_AUTH_ENABLE=YES');
@@ -443,9 +448,19 @@ const OAUTH_START_PATHS = new Set([
 
 function createAuthContext(session, config) {
   if (session) {
-    return { enabled: true, role: session.user.role, shopIds: session.user.shopIds, user: session.user };
+    return {
+      enabled: true,
+      role: session.user.role,
+      shopIds: session.user.shopIds,
+      // ★ TikTok 店铺的可见范围：优先用会话里带的（审阅链接可以单独授权几家），
+      //   否则用配置里的；都空 = 全部已接入的 TikTok 店铺可见。
+      tiktokShopIds: Array.isArray(session.user.tiktokShopIds)
+        ? session.user.tiktokShopIds
+        : (config.tiktokShopIds ? [...config.tiktokShopIds] : []),
+      user: session.user,
+    };
   }
-  if (!config.enabled) return { enabled: false, role: ROLE_SUPER_ADMIN, shopIds: [], user: null };
+  if (!config.enabled) return { enabled: false, role: ROLE_SUPER_ADMIN, shopIds: [], tiktokShopIds: [], user: null };
   return null;
 }
 

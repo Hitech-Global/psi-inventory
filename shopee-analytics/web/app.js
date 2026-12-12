@@ -47,7 +47,27 @@ const state = {
   // TikTok 页当前看的店铺。它的 ID 是字符串，与 Shopee 的数字 shopId 不是一回事，
   // 所以单独记一份，不与 state.shops 混用。
   tiktokShopId: null,
+  // ★ TikTok **已接入**的店铺列表（后端返回的，ID 是字符串）。
+  tiktokShops: [],
 };
+
+// ★ TikTok 的五个页签。
+//   顶部的「店铺」下拉框在这五个页签里要显示 TikTok 店铺 ——
+//   那份下拉框默认装的是 Shopee 店铺（按国家/品牌分组），
+//   两套 ID 体系互不相通，拿它去查 TikTok 数据只会选到不相干的店铺。
+const TIKTOK_VIEWS = Object.freeze([
+  'tiktok', 'tiktok-store', 'tiktok-ads', 'tiktok-health', 'tiktok-creators',
+]);
+
+// ★ TikTok 五个页签各自的店铺下拉框。
+const TIKTOK_SHOP_PICKERS = Object.freeze([
+  'tiktokShopSelect', 'tiktokStoreSelect', 'tiktokAdsDiagnosisSelect',
+  'tiktokHealthSelect', 'tiktokCreatorsSelect',
+]);
+
+function isTikTokView(view) {
+  return TIKTOK_VIEWS.includes(view);
+}
 
 function moneyCompact(value) {
   const n = Number(value || 0);
@@ -256,6 +276,10 @@ function renderDimensionOptions() {
 }
 
 function renderShopOptions({ preserve = true } = {}) {
+  // ★ TikTok 页签里，顶部这个「店铺」框装的是 TikTok 店铺 ——
+  //   别让 Shopee 那份覆盖掉它。两套 ID 体系互不相通，
+  //   在 TikTok 板块里选 Shopee 店铺，选中的是查不到数据的那一家。
+  if (isTikTokView(state.view)) { renderTikTokTopShopOptions({ preserve }); return; }
   const select = $('#shopSelect');
   const previous = preserve ? select.value : '';
   const shops = filteredShops();
@@ -281,6 +305,31 @@ function renderShopOptions({ preserve = true } = {}) {
   else select.value = '';
 }
 
+/**
+ * 顶部「店铺」下拉框的 TikTok 形态 —— 只列**已接入的 TikTok 店铺**。
+ *
+ * ★ 没有已接入的店铺时，选项要写清楚是「没接入」而不是留空 ——
+ *   留空看起来像控件坏了，读者会以为页面出错。
+ */
+function renderTikTokTopShopOptions({ preserve = true } = {}) {
+  const select = $('#shopSelect');
+  if (!select) return;
+  const shops = state.tiktokShops || [];
+  if (!shops.length) {
+    select.innerHTML = '<option value="">尚未接入 TikTok 店铺</option>';
+    select.value = '';
+    return;
+  }
+  const previous = preserve ? select.value : '';
+  select.innerHTML = shops.map(shop => {
+    const label = shop.regionGroup ? `Shop ${shop.shopId}（${shop.regionGroup}）` : `Shop ${shop.shopId}`;
+    const selectedAttr = String(shop.shopId) === String(state.tiktokShopId) ? ' selected' : '';
+    return `<option value="${escapeHtml(shop.shopId)}"${selectedAttr}>${escapeHtml(label)}</option>`;
+  }).join('');
+  if (previous && shops.some(shop => String(shop.shopId) === previous)) select.value = previous;
+  else select.value = state.tiktokShopId ?? '';
+}
+
 async function loadShopDirectory() {
   const data = await json('/api/shopee-analytics/shops');
   state.shops = data.shops || [];
@@ -302,6 +351,9 @@ function switchView(view) {
   );
   $$('.view-section').forEach(section => section.classList.add('hidden'));
   $(`#view-${view}`).classList.remove('hidden');
+  // ★ 顶部「店铺」框的内容跟着页签换 ——
+  //   Shopee 页签是 Shopee 店铺，TikTok 页签是已接入的 TikTok 店铺。
+  renderShopOptions();
   updateSingleShopPrompts();
   loadCurrentView();
   // ★ 告诉别的模块「切页了」——
@@ -1265,6 +1317,39 @@ function renderErpCapability(data) {
 }
 
 /**
+ * 载入 TikTok **已接入**的店铺列表，并填进五个页签各自的店铺下拉框。
+ *
+ * ★ 五个 TikTok 页签都要这份列表 ——
+ *   之前只有「经营数据」会调它，「店铺诊断」「广告诊断」这些页签
+ *   从来不去读列表，下拉框一直停在初始文案「尚未接入店铺」，
+ *   看着像没接入店铺，其实是压根没去读。
+ */
+async function loadTikTokShopList({ force = false } = {}) {
+  if (!force && state.tiktokShops.length) return state.tiktokShops;
+  const list = await json('/api/shopee-analytics/tiktok/shops');
+  const shops = list.shops || [];
+  state.tiktokShops = shops;
+
+  // 记住上次看的店铺；没有就取第一家。
+  const previous = state.tiktokShopId;
+  const selected = shops.find(shop => String(shop.shopId) === String(previous)) || shops[0];
+  state.tiktokShopId = selected ? selected.shopId : null;
+
+  const shopOptions = shops.map(shop => {
+    const label = shop.regionGroup ? `Shop ${shop.shopId}（${shop.regionGroup}）` : `Shop ${shop.shopId}`;
+    const selectedAttr = String(shop.shopId) === String(state.tiktokShopId) ? ' selected' : '';
+    return `<option value="${escapeHtml(shop.shopId)}"${selectedAttr}>${escapeHtml(label)}</option>`;
+  }).join('');
+  for (const id of TIKTOK_SHOP_PICKERS) {
+    const picker = document.querySelector('#' + id);
+    if (picker) picker.innerHTML = shopOptions || '<option value="">尚未接入店铺</option>';
+  }
+  // 顶部那个「店铺」框在 TikTok 页签里也跟着换 —— 它默认装的是 Shopee 店铺。
+  renderShopOptions();
+  return shops;
+}
+
+/**
  * 加载 TikTok 经营数据。
  *
  * 与 Shopee 侧不同：TikTok 的店铺是**另一批店铺**，有自己的 ID 体系
@@ -1273,8 +1358,7 @@ function renderErpCapability(data) {
  */
 async function loadTikTokData() {
   const shopsHost = document.querySelector('#tiktokSummary');
-  const list = await json('/api/shopee-analytics/tiktok/shops');
-  const shops = list.shops || [];
+  const shops = await loadTikTokShopList();
 
   if (!shops.length) {
     // 一家店都没接入 —— 页面要说清原因和下一步，而不是给一张空表。
@@ -1294,24 +1378,6 @@ async function loadTikTokData() {
       if (body) body.innerHTML = '<tr><td class="empty">尚未接入 TikTok 店铺。</td></tr>';
     });
     return;
-  }
-
-  // 记住上次看的店铺；没有就取第一家。
-  const previous = state.tiktokShopId;
-  const selected = shops.find(shop => String(shop.shopId) === String(previous)) || shops[0];
-  state.tiktokShopId = selected.shopId;
-
-  // TikTok 有自己的店铺列表 —— 顶部的「店铺」下拉框是 Shopee 专用的，
-  // 拿它来筛 TikTok 会选到不相干的店铺。
-  // 五个 TikTok 页签各有自己的店铺下拉框 —— 顶部那个是 Shopee 专用的。
-  const shopOptions = shops.map(shop => {
-      const label = shop.regionGroup ? `Shop ${shop.shopId}（${shop.regionGroup}）` : `Shop ${shop.shopId}`;
-      const selectedAttr = String(shop.shopId) === String(selected.shopId) ? ' selected' : '';
-      return `<option value="${escapeHtml(shop.shopId)}"${selectedAttr}>${escapeHtml(label)}</option>`;
-    }).join('');
-  for (const id of ['tiktokShopSelect', 'tiktokStoreSelect', 'tiktokAdsDiagnosisSelect', 'tiktokHealthSelect', 'tiktokCreatorsSelect']) {
-    const picker = document.querySelector('#' + id);
-    if (picker) picker.innerHTML = shopOptions;
   }
 
   const filters = currentFilters();
@@ -2530,6 +2596,17 @@ async function waitForDataSyncJob(jobId, button) {
 
 async function loadCurrentView({ manageButton = true } = {}) {
   updateSingleShopPrompts();
+  // ★ TikTok 页签的**店铺列表**跟日期无关 —— 不能再被下面的日期门禁挡住。
+  //   否则日期没填时列表永远读不出来，下拉框就一直停在「尚未接入店铺」，
+  //   看着像没接入店铺，其实是压根没去读。
+  if (isTikTokView(state.view)) {
+    try {
+      await loadTikTokShopList();
+    } catch (error) {
+      // 列表读不到不该挡住整个页面 —— 后面的诊断自己会说明读不到的原因。
+      console.warn('TikTok 店铺列表读取失败', error);
+    }
+  }
   // ★ 数据状态查的是「现在怎么样」，不查某个时间段 ——
   //   日期还没填好的时候，别把它一起挡在门外，表格会一直空着。
   if (state.view !== 'status' && (!$('#startDate').value || !$('#endDate').value)) return;
@@ -2569,15 +2646,20 @@ async function loadCurrentView({ manageButton = true } = {}) {
       await loadTikTokAds();
     }
     else if (state.view === 'tiktok-store') {
+      // ★ 店铺列表要先拿到 —— 页面自己的下拉框和顶部的「店铺」框都靠它填充。
+      await loadTikTokShopList();
       await loadTikTokStoreDiagnosis();
     }
     else if (state.view === 'tiktok-ads') {
+      await loadTikTokShopList();
       await loadTikTokAdsDiagnosis();
     }
     else if (state.view === 'tiktok-health') {
+      await loadTikTokShopList();
       await loadTikTokHealth();
     }
     else if (state.view === 'tiktok-creators') {
+      await loadTikTokShopList();
       await loadTikTokCreators();
     }
     else if (state.view === 'status') {
@@ -2779,6 +2861,19 @@ function onDimensionChanged() {
 }
 
 function onShopChanged() {
+  // ★ TikTok 页签里，顶部这个「店铺」框选的是 TikTok 店铺 ——
+  //   走 TikTok 那条路：改当前店铺、同步五个页签各自的下拉框、按新店铺重读。
+  //   不能走 Shopee 那条（它会按数字店铺 ID 去查，跟 TikTok 无关）。
+  if (isTikTokView(state.view)) {
+    const value = $('#shopSelect').value;
+    state.tiktokShopId = value || null;
+    for (const id of TIKTOK_SHOP_PICKERS) {
+      const picker = document.querySelector('#' + id);
+      if (picker) picker.value = value;
+    }
+    loadCurrentView();
+    return;
+  }
   state.selectedCampaignId = null;
   updateSingleShopPrompts();
   if (state.view !== 'overview') loadCurrentView();

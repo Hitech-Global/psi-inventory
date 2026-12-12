@@ -12,6 +12,18 @@ function parseCsvIds(value) {
   return Array.from(new Set(String(value || '').split(',').map(x => Number(x.trim())).filter(Number.isSafeInteger).filter(x => x > 0)));
 }
 
+/**
+ * TikTok 店铺 ID 是**字符串**，而且可能超出 JS 安全整数范围 ——
+ * 所以不能走 parseCsvIds 那条路（它会把值转成 Number，精度直接丢）。
+ *
+ * ★ 这一点很要紧：TikTok 店铺和 Shopee 店铺是两套完全不同的 ID 体系，
+ *   把 TikTok 的 ID 塞进 SHOPEE_REVIEW_SHOP_IDS 会被转成数字再被过滤掉，
+ *   结果就是「授权名单里根本没法表达 TikTok 店铺」。
+ */
+function parseCsvStrings(value) {
+  return Array.from(new Set(String(value || '').split(',').map(x => x.trim()).filter(Boolean)));
+}
+
 function hashReviewPassword(password, saltBase64) {
   const salt = Buffer.from(String(saltBase64 || ''), 'base64');
   if (!password || salt.length < 16) throw new Error('Reviewer password/salt is invalid');
@@ -27,6 +39,10 @@ function loadReviewerConfig(env = process.env) {
     passwordHash: String(env.SHOPEE_REVIEW_PASSWORD_HASH || '').trim(),
     sessionSecret: String(env.SHOPEE_REVIEW_SESSION_SECRET || '').trim(),
     shopIds: parseCsvIds(env.SHOPEE_REVIEW_SHOP_IDS),
+    // ★ TikTok 店铺有自己的一套 ID（字符串），跟 Shopee 的数字店铺 ID 不是一回事。
+    //   留空 = 已接入的 TikTok 店铺全部可见（TikTok 店铺是靠 OAuth 单独授权接入的，
+    //   本来就是「系统级接入」，不是按 Shopee 店铺切分的）。
+    tiktokShopIds: parseCsvStrings(env.SHOPEE_REVIEW_TIKTOK_SHOP_IDS),
     sessionHours: Math.min(336, Math.max(1, Number(env.SHOPEE_REVIEW_SESSION_HOURS || 72))),
     // ★ 密码这条路默认是关的 ——
     //   ★ 密码明文已经没了，只剩一个哈希 ——
@@ -81,6 +97,8 @@ function makeSession(config, now = Date.now(), shopIds = null) {
     exp: now + config.sessionHours * 3600000,
     // ★ 没有这一项的旧令牌（比如密码登进来的）→ 用默认那几家。
     s: shops,
+    // ★ TikTok 店铺的可见范围单独一份。旧令牌没有 ts → 视为不限制。
+    ts: [...(config.tiktokShopIds || [])],
   }), 'utf8').toString('base64url');
   return payload + '.' + signPayload(payload, config.sessionSecret);
 }
@@ -287,7 +305,9 @@ function createReviewerAuth({ env = process.env, now = () => Date.now(), pool = 
     // ★ 令牌里写了哪几家，就只能看哪几家 ——
     //   通行证说是一家，就是一家。
     const shops = Array.isArray(parsed.s) && parsed.s.length ? parsed.s : [...config.shopIds];
-    return { tokenHash:null, user:{ id:null, name:'Shopee Reviewer', email:null, avatarUrl:null, role:ROLE_REVIEWER, status:'ACTIVE', shopIds:shops } };
+    // ★ 旧令牌没有 ts → 视为不限制（空数组 = 全部已接入的 TikTok 店铺可见）。
+    const tiktokShopIds = Array.isArray(parsed.ts) ? parsed.ts : [...(config.tiktokShopIds || [])];
+    return { tokenHash:null, user:{ id:null, name:'Shopee Reviewer', email:null, avatarUrl:null, role:ROLE_REVIEWER, status:'ACTIVE', shopIds:shops, tiktokShopIds } };
   }
   return { config, router, resolveSession, handleEntry, verifyCredentials, clearCookie: clearReviewCookie };
 }
