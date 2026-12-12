@@ -10,11 +10,7 @@ function harness(language) {
     getLang: () => language,
     showToast: (message, type) => calls.push({ message, type })
   };
-  const document = {
-    body: null,
-    querySelectorAll: () => [],
-    querySelector: () => null
-  };
+  const document = { body: null, querySelectorAll: () => [], querySelector: () => null };
   vm.runInNewContext(source, { window, document, console }, { timeout: 3000 });
   return { window, calls };
 }
@@ -22,26 +18,18 @@ function harness(language) {
 for (const language of ['en', 'id']) {
   const h = harness(language);
   h.window.showToast('品牌设置已保存', 'success');
-  assert.equal(h.calls[0].type, 'success');
-  assert.ok(!/[\u3400-\u9fff]/.test(h.calls[0].message));
-  assert.ok(h.calls[0].message.length > 0);
-
   h.window.showToast('SKU K552 数量必须大于0', 'warning');
-  assert.ok(!/[\u3400-\u9fff]/.test(h.calls[1].message));
-  assert.ok(h.calls[1].message.includes('K552'));
-
   h.window.showToast('同一内部SKU在供应商IN/CI中出现多行，请先核对并合并后再导入：RD-M724', 'warning');
-  assert.ok(!/[\u3400-\u9fff]/.test(h.calls[2].message));
-  assert.ok(h.calls[2].message.includes('RD-M724'));
-
   h.window.showToast('文件解析失败：Invalid workbook', 'danger');
-  assert.ok(!/[\u3400-\u9fff]/.test(h.calls[4].message));
-  assert.ok(h.calls[4].message.includes('Invalid workbook'));
   h.window.showToast('已新增 2 位抄送人员，创建 3 条飞书通知任务', 'success');
-  assert.ok(!/[\u3400-\u9fff]/.test(h.calls[3].message));
-  assert.ok(h.calls[3].message.includes('2') && h.calls[3].message.includes('3'));
-
   h.window.showToast('An API error from the server', 'danger');
+
+  assert.deepEqual(h.calls.map(x => x.type), ['success','warning','warning','danger','success','danger']);
+  for (let i = 0; i < 5; i++) assert.ok(!/[\u3400-\u9fff]/.test(h.calls[i].message), language + ' feedback #' + i + ' must be localized');
+  assert.ok(h.calls[1].message.includes('K552'));
+  assert.ok(h.calls[2].message.includes('RD-M724'));
+  assert.ok(h.calls[3].message.includes('Invalid workbook'));
+  assert.ok(h.calls[4].message.includes('2') && h.calls[4].message.includes('3'));
   assert.equal(h.calls[5].message, 'An API error from the server');
 }
 
