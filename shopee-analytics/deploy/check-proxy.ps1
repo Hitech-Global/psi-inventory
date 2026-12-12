@@ -46,22 +46,49 @@ foreach ($name in 'HTTP_PROXY','HTTPS_PROXY','ALL_PROXY','http_proxy','https_pro
 }
 Write-Output '  （以上为空表示没有环境变量代理）'
 
-Section '3. Clash Verge 是否在跑（7890 端口）'
-$listener = Get-NetTCPConnection -LocalPort 7890 -State Listen -ErrorAction SilentlyContinue
-if ($listener) {
-  Write-Output ("  ✅ 7890 有进程在监听: PID " + (($listener | Select-Object -ExpandProperty OwningProcess -Unique) -join ','))
-  foreach ($pid in ($listener | Select-Object -ExpandProperty OwningProcess -Unique)) {
-    $proc = Get-Process -Id $pid -ErrorAction SilentlyContinue
-    if ($proc) { Write-Output ("     进程名: " + $proc.ProcessName) }
+Section '3. 代理端口是谁在监听'
+# ★ 端口不能写死。
+#   实测这台机器上 Clash Verge 用的不是 7890，而是 18081（进程 core）——
+#   写死端口会得出「没人监听 → Clash 没跑」的错误结论，
+#   而实际上 Clash 好好地在跑，只是规则把 api.github.com 拒了（403）。
+$proxyPorts = @()
+if ($inet -and $inet.ProxyServer) {
+  $proxyPorts = $inet.ProxyServer -split '[;=]' |
+    ForEach-Object { if ($_ -match '([0-9]{2,5})$') { [int]$Matches[1] } } |
+    Where-Object { $_ -gt 0 } | Sort-Object -Unique
+}
+if (-not $proxyPorts) { $proxyPorts = @(7890, 18081) }
+Write-Output ("  系统代理端口: " + ($proxyPorts -join ', '))
+foreach ($port in $proxyPorts) {
+  $listener = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue
+  if ($listener) {
+    $pids = @($listener | Select-Object -ExpandProperty OwningProcess -Unique)
+    Write-Output ("  ✅ 端口 {0} 有监听（PID {1}）" -f $port, ($pids -join ','))
+    foreach ($procId in $pids) {
+      $proc = Get-Process -Id $procId -ErrorAction SilentlyContinue
+      if ($proc) {
+        Write-Output ("     进程: {0}（启动于 {1}）" -f $proc.ProcessName, $proc.StartTime)
+      }
+    }
+  } else {
+    Write-Output ("  ❌ 端口 {0} 无人监听 —— 代理开着但连不上，所有走代理的请求都会失败" -f $port)
   }
+}
+$clash = Get-Process -ErrorAction SilentlyContinue |
+  Where-Object { $_.ProcessName -match 'clash|verge|mihomo|core' }
+if ($clash) {
+  Write-Output ("  代理进程在运行: " + (($clash | ForEach-Object { $_.ProcessName + '(PID ' + $_.Id + ', 启动于 ' + $_.StartTime + ')' }) -join ', '))
+  Write-Output '  ★ 注意：Clash 启动时会把 ProxyEnable 设回 1 —— 所以手工关掉代理会被它改回来。'
+  Write-Output '    根治要么停掉它，要么让关键流程强制直连（auto-deploy 的 Invoke-DirectRest 就是这么做的）。'
 } else {
-  Write-Output '  ❌ 7890 没人监听 —— Clash Verge 没在运行，这就是根因'
+  Write-Output '  没有代理进程在运行 —— 那 ProxyEnable=1 就是残留设置，应当关掉'
 }
 
 Section '4. 直连测试（不走代理）'
-foreach ($host in 'api.github.com','codeload.github.com') {
-  $ok = Test-NetConnection -ComputerName $host -Port 443 -InformationLevel Quiet -WarningAction SilentlyContinue
-  Write-Output ("  直连 $host`:443 = " + $(if ($ok) { '✅ 通' } else { '❌ 不通' }))
+# ★ 变量不能叫 $host —— 那是 PowerShell 的只读常量（会报 VariableNotWritable）。
+foreach ($targetHost in 'api.github.com','codeload.github.com') {
+  $ok = Test-NetConnection -ComputerName $targetHost -Port 443 -InformationLevel Quiet -WarningAction SilentlyContinue
+  Write-Output ("  直连 {0}:443 = {1}" -f $targetHost, $(if ($ok) { '✅ 通' } else { '❌ 不通' }))
 }
 
 Section '5. 走系统代理的 .NET 请求（这是 auto-deploy 用的方式）'

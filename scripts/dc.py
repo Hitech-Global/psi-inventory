@@ -28,6 +28,15 @@ ENDPOINT = "https://mcp.desktopcommander.app/mcp"
 UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
       "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36")
 DEVICE_NAME = "Hitech台式"
+
+# 目标设备的名字候选。
+#
+# ★ 名字会变：台式机原先叫「Hitech台式」，后来用 Administrator 账号重跑
+#   remote（没有旧 session），注册成了一台新设备，名字变成「WIN-20260427OUT」，
+#   device id 也换了。所以不能只认一个名字。
+# ★ 而且同名/近名的设备会同时存在（旧的离线、新的在线），
+#   所以还得配合「在线优先」来挑。
+DEVICE_NAME_CANDIDATES = ("Hitech台式", "WIN-20260427OUT", "WIN-20260427OUT$")
 # 临时输出放在生产项目的 runtime 目录：那里一定可写，
 # 而用户目录下建子目录会被 Windows 的受控文件夹访问挡掉。
 OUT_DIR = r"D:\电商数据分析系统\psi-inventory-feishu-auth\shopee-analytics\deploy\desktop\runtime"
@@ -169,29 +178,69 @@ def call(name, args=None, timeout=60):
 
 
 def _devices():
-    """返回 {设备名: 设备id}，顺带打印状态。"""
+    """
+    返回 (原始文本, {设备名: 设备id}, {设备名: 是否在线})。
+
+    ★ 必须连状态一起解析。
+      同一个账号下可能同时存在**多台同名设备** —— 换用户重跑 remote 会注册成
+      一台新设备，但旧的那台不会消失（只是离线）。
+      所以「按名字找」不够，得「按名字找**在线的**那台」。
+    """
     text = call("list_devices")
     devices = {}
+    online = {}
     current = None
     for line in text.splitlines():
         stripped = line.strip()
-        # 设备名行形如 "1. Hitech台式"
         if stripped and stripped[0].isdigit() and "." in stripped[:4]:
             current = stripped.split(".", 1)[1].strip()
+            devices.setdefault(current, None)
+            online.setdefault(current, False)
         if "ID:" in line and current:
             devices[current] = line.split("ID:")[1].strip()
-    return text, devices
-
+        if "Status:" in line and current:
+            online[current] = "Online" in line
+    return text, devices, online
 
 def _device_id(explicit=None):
-    text, devices = _devices()
+    """
+    找出目标设备。
+
+    顺序：
+      1) 显式传入的 id
+      2) 名字命中候选，且**在线**
+      3) 名字命中候选（离线，会提示）
+      4) 兜底：唯一一台在线且不是本机的设备
+    """
+    text, devices, online = _devices()
     if explicit:
         return explicit, text
-    for name, dev_id in devices.items():
-        if DEVICE_NAME in name:
-            return dev_id, text
-    raise SystemExit(f"找不到设备「{DEVICE_NAME}」。当前账号下的设备：\n{text}")
 
+    wanted = {c.lower() for c in DEVICE_NAME_CANDIDATES}
+
+    def pick(pred):
+        for name, dev_id in devices.items():
+            if dev_id and pred(name):
+                return dev_id, name
+        return None
+
+    hit = pick(lambda n: n.lower() in wanted and online.get(n))
+    if hit:
+        return hit[0], text
+
+    hit = pick(lambda n: n.lower() in wanted)
+    if hit:
+        print("[警告] 设备「%s」当前离线，结果可能取不到" % hit[1], file=sys.stderr)
+        return hit[0], text
+
+    others = [n for n in devices if online.get(n) and "macbook" not in n.lower()]
+    if len(others) == 1:
+        return devices[others[0]], text
+
+    raise SystemExit(
+        "找不到目标设备（候选：%s；在线的其它设备：%s）。当前账号下的设备：\n%s"
+        % (", ".join(DEVICE_NAME_CANDIDATES), others, text)
+    )
 
 def run_command(command, device=None, shell="powershell", timeout_ms=120000):
     """
@@ -228,7 +277,7 @@ def run_command(command, device=None, shell="powershell", timeout_ms=120000):
     encoded = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
     call("start_process", {
         "command": f"powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand {encoded}",
-        "timeout_ms": 10000,
+        "timeout_ms": int(os.environ.get("DC_TIMEOUT_MS", "120000")),
         "deviceId": device,
     })
 
@@ -255,7 +304,7 @@ def main():
     cmd = args[0]
 
     if cmd == "devices":
-        text, _ = _devices()
+        text, _, _ = _devices()
         print(text)
         return
 
