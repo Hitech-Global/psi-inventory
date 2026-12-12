@@ -6480,4 +6480,55 @@ I18N.dict.zh["user.external.pending"]="您的外部账号已注册，等待管�
     'wac.shared_freight_refresh_timeout':'Waktu pembaruan informasi ongkir gabungan habis. Segarkan halaman lagi nanti.'
   });
 
+  Object.assign(I18N.dict.en, {
+    'approval_flow.title':'Approval Flow Management',
+    'approval_flow.description':'Configure business approval rules for procurement, payments and other workflows.',
+    'approval_flow.purchase':'Procurement',
+    'approval_flow.payment':'Payment',
+    'approval_flow.purchase_approval':'Procurement Approval',
+    'approval_flow.payment_approval':'Payment Approval',
+    'approval_flow.enabled':'Enabled',
+    'approval_flow.disabled':'Disabled',
+    'approval_flow.unconfigured':'Not configured',
+    'approval_flow.finance_node':'Finance approval step',
+    'approval_flow.payer_node':'Payer approval step (payment execution)',
+    'approval_flow.empty_nodes':'No approval steps yet. Select “Edit Flow” to configure.',
+    'approval_flow.level_count':'Approval levels: {count}',
+    'approval_flow.edit':'Edit Flow',
+    'approval_flow.add_node':'Add Approval Step',
+    'approval_flow.none':'No approval flows',
+    'approval_flow.level_label':'Level {level}',
+    'approval_flow.add_node_prompt':'Add an approval step',
+    'brand.default_quote_currency':'Default Quotation Currency',
+    'brand.select_currency':'Select currency',
+    'brand.currency_disabled':'(Disabled)',
+    'brand.currency_missing':'Currency master data not found',
+    'brand.currency_hint':'The default quotation currency is used to identify and validate currencies during quotation imports. Currency options come from enabled currencies in Currency Settings. Stopped brands retain their existing procurement status rules.'
+  });
+  Object.assign(I18N.dict.id, {
+    'approval_flow.title':'Manajemen Alur Persetujuan',
+    'approval_flow.description':'Konfigurasikan aturan persetujuan bisnis untuk pengadaan, pembayaran, dan alur kerja lainnya.',
+    'approval_flow.purchase':'Pengadaan',
+    'approval_flow.payment':'Pembayaran',
+    'approval_flow.purchase_approval':'Persetujuan Pengadaan',
+    'approval_flow.payment_approval':'Persetujuan Pembayaran',
+    'approval_flow.enabled':'Aktif',
+    'approval_flow.disabled':'Nonaktif',
+    'approval_flow.unconfigured':'Belum dikonfigurasi',
+    'approval_flow.finance_node':'Tahap persetujuan keuangan',
+    'approval_flow.payer_node':'Tahap persetujuan pembayar (pelaksanaan pembayaran)',
+    'approval_flow.empty_nodes':'Belum ada tahap persetujuan. Pilih “Edit Alur” untuk mengonfigurasi.',
+    'approval_flow.level_count':'Tingkat persetujuan: {count}',
+    'approval_flow.edit':'Edit Alur',
+    'approval_flow.add_node':'Tambah Tahap Persetujuan',
+    'approval_flow.none':'Tidak ada alur persetujuan',
+    'approval_flow.level_label':'Tingkat {level}',
+    'approval_flow.add_node_prompt':'Tambahkan tahap persetujuan',
+    'brand.default_quote_currency':'Mata Uang Penawaran Default',
+    'brand.select_currency':'Pilih mata uang',
+    'brand.currency_disabled':'(Nonaktif)',
+    'brand.currency_missing':'Data master mata uang tidak ditemukan',
+    'brand.currency_hint':'Mata uang penawaran default digunakan untuk identifikasi dan validasi mata uang saat impor penawaran. Opsi mata uang berasal dari mata uang aktif di Pengaturan Mata Uang. Merek yang dihentikan tetap mengikuti aturan status pengadaan yang berlaku.'
+  });
+
 })();
