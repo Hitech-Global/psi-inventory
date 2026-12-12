@@ -33,7 +33,10 @@ function Ok([string]$m) { Write-Host "  [OK] $m" -ForegroundColor Green }
 function Warn([string]$m) { Write-Host "  [!]  $m" -ForegroundColor Yellow }
 function Die([string]$m) { Write-Host "  [XX] $m" -ForegroundColor Red }
 
-$ServiceName = 'CloudflaredTunnel'
+# ★ 必须用生产上真实存在的服务名 'CloudFlared'。
+#   用 'CloudflaredTunnel' 会**新建第二个服务抢同一个 tunnel**，
+#   两个实例互相顶掉 → 隧道时断时续（2026-12-12 实测）。
+$ServiceName = 'CloudFlared'
 
 Sec '0. 权限检查'
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(

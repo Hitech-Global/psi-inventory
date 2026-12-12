@@ -223,7 +223,10 @@ Write-Host ("  最终参数: {0}" -f $argsLine) -ForegroundColor Cyan
 # 4. 装成自重启的 Windows 服务（守护）
 # ============================================================================
 Sec '4. 隧道守护（自重启服务）'
-$ServiceName = 'CloudflaredTunnel'
+# ★ 必须用生产上真实存在的服务名 'CloudFlared'。
+#   用 'CloudflaredTunnel' 会**新建第二个服务抢同一个 tunnel**，
+#   两个实例互相顶掉 → 隧道时断时续（2026-12-12 实测）。
+$ServiceName = 'CloudFlared'
 if (-not $isAdmin) {
   Warn '非管理员 —— 跳过服务注册（隧道仍会被本次重启拉起来，但没有自恢复）'
 } elseif (-not $exe) {
