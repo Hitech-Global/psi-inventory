@@ -1737,8 +1737,19 @@ function registerPriceSystemRoutes(app, deps) {
     // (getSchemeOrNull + getFormulaFieldDefinition for every referenced cell).
     const referenceSetupStartedAt = Date.now();
     const referenceMetadataByField = new Map();
+    const referencePerfDetails = [];
+    const referenceSchemeLookup = new Map();
+    const referenceFieldMetadataCache = new Map();
     fields.filter(field => field.field_type === 'reference').forEach(field => {
-      const sourceScheme = getSchemeOrNull(field.source_scheme_id);
+      const referenceFieldStartedAt = Date.now();
+      const sourceSchemeId = String(field.source_scheme_id || '');
+      const sourceSchemeLookupStartedAt = Date.now();
+      let sourceScheme = referenceSchemeLookup.get(sourceSchemeId);
+      if (sourceScheme === undefined) {
+        sourceScheme = getSchemeOrNull(sourceSchemeId) || null;
+        referenceSchemeLookup.set(sourceSchemeId, sourceScheme);
+      }
+      const sourceSchemeLookupMs = Date.now() - sourceSchemeLookupStartedAt;
       if (!sourceScheme) {
         referenceValuesByField.set(field.field_key, new Map());
         referenceMetadataByField.set(field.field_key, { sourceScheme: null, sourceField: null });
@@ -1746,13 +1757,33 @@ function registerPriceSystemRoutes(app, deps) {
       }
       if (String(sourceScheme.country || '') !== String(scheme.country || '') || String(sourceScheme.brand || '') !== String(scheme.brand || '')) throw new Error('引用来源必须与当前方案属于同一国家和品牌：' + field.field_name);
       if (!schemeAccess(req, res, sourceScheme)) throw new Error('没有权限读取引用来源价格方案：' + sourceScheme.id);
+      const sourceBuildStartedAt = Date.now();
       const sourceData = buildSchemeData(req, res, sourceScheme, referenceStack.concat(String(scheme.id)), cache, fxRates, detailSku);
+      const sourceBuildMs = Date.now() - sourceBuildStartedAt;
       const sourceFieldKey = String(field.source_field_key || '').trim();
       const sourceField = sourceData.fields.find(item => item.field_key === sourceFieldKey);
-      // This helper may query the source field (or its scheme-level SRP config).
-      // Fetch it once here and reuse it for every SKU row below.
-      const sourceFieldMetadata = getFormulaFieldDefinition(field.source_scheme_id, sourceFieldKey);
+      // Reuse source field metadata across references to the same source field.
+      const sourceFieldCacheKey = sourceSchemeId + '|' + sourceFieldKey;
+      let sourceFieldMetadata = referenceFieldMetadataCache.get(sourceFieldCacheKey);
+      let sourceFieldMetadataMs = 0;
+      if (sourceFieldMetadata === undefined) {
+        const metadataStartedAt = Date.now();
+        sourceFieldMetadata = getFormulaFieldDefinition(field.source_scheme_id, sourceFieldKey);
+        sourceFieldMetadataMs = Date.now() - metadataStartedAt;
+        referenceFieldMetadataCache.set(sourceFieldCacheKey, sourceFieldMetadata || null);
+      }
       referenceMetadataByField.set(field.field_key, { sourceScheme, sourceField: sourceFieldMetadata });
+      referencePerfDetails.push({
+        field_key: String(field.field_key || ''),
+        source_scheme_id: sourceSchemeId,
+        source_field_key: sourceFieldKey,
+        source_scheme_lookup_ms: sourceSchemeLookupMs,
+        source_build_ms: sourceBuildMs,
+        source_field_metadata_ms: sourceFieldMetadataMs,
+        source_cache_hit: cache.has(sourceSchemeId),
+        source_sku_count: Array.isArray(sourceData.rows) ? sourceData.rows.length : 0,
+        elapsed_ms: Date.now() - referenceFieldStartedAt
+      });
       if (!sourceField) { referenceValuesByField.set(field.field_key, new Map()); return; }
       const sourceValueType = sourceField.reference_value_type || sourceField.field_type;
       field.reference_value_type = sourceValueType;
@@ -1766,6 +1797,9 @@ function registerPriceSystemRoutes(app, deps) {
     });
 
     perf.referenceSetupMs = Date.now() - referenceSetupStartedAt;
+    perf.referenceCount = referencePerfDetails.length;
+    perf.referenceUniqueSourceCount = referenceSchemeLookup.size;
+    perf.referenceDetails = referencePerfDetails;
     const formulaOptionsStartedAt = Date.now();
     const formulaOptions = formulaEvaluationOptions(fields);
     perf.formulaOptionsMs = Date.now() - formulaOptionsStartedAt;
