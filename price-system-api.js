@@ -1549,11 +1549,20 @@ function registerPriceSystemRoutes(app, deps) {
       redragon_ci_refresh_attempted: redragonRefreshAttempted,
       redragon_ci_refresh_ms: redragonRefreshMs,
       redragon_ci_source_lines: redragonRefreshSummary && Number(redragonRefreshSummary.source_lines || 0),
+      redragon_ci_current_lines: redragonRefreshSummary && Number(redragonRefreshSummary.current_ci_lines || 0),
+      redragon_ci_historical_lines: redragonRefreshSummary && Number(redragonRefreshSummary.historical_ci_lines || 0),
+      redragon_ci_timings: redragonRefreshSummary && redragonRefreshSummary.timings || null,
+      redragon_ci_sync_keys: redragonRefreshSummary && Number(redragonRefreshSummary.keys_synced || 0),
       redragon_ci_updated: redragonRefreshSummary && Number(redragonRefreshSummary.updated || 0),
       redragon_ci_inserted: redragonRefreshSummary && Number(redragonRefreshSummary.inserted || 0),
       redragon_ci_deleted: redragonRefreshSummary && Number(redragonRefreshSummary.deleted || 0),
       field_catalog_ms: fieldCatalogMs,
       fx_resolve_ms: fxResolveMs,
+      fx_currency_count: fxRates && fxRates.rates ? Object.keys(fxRates.rates).length : 0,
+      fx_realtime_count: fxRates && fxRates.rates ? Object.values(fxRates.rates).filter(rate => rate && rate.source === 'realtime').length : 0,
+      fx_db_today_count: fxRates && fxRates.rates ? Object.values(fxRates.rates).filter(rate => rate && rate.source === 'db_today').length : 0,
+      fx_fallback_count: fxRates && fxRates.rates ? Object.values(fxRates.rates).filter(rate => rate && rate.source === 'fallback').length : 0,
+      fx_rate_date: fxRates && fxRates.rate_date || null,
       build_scheme_data_ms: buildSchemeDataMs,
       response_write_ms: responseWriteMs,
       request_total_ms: Date.now() - requestStartedAt
@@ -1635,11 +1644,13 @@ function registerPriceSystemRoutes(app, deps) {
     const projectionHistoryEnd = shiftYmd(projectionToday, -1);
     const projectionHistoryStart = shiftYmd(projectionHistoryEnd, -89);
     const weekdaySalesRows = [];
+    let salesHistoryQueryMs = 0;
     if (projectionHistoryStart && projectionHistoryEnd && typeof salesOrderDateExpr === 'function' && typeof buildSalesDataScopeFilter === 'function') {
       const salesDate = salesOrderDateExpr('sr.order_date');
       const salesScopeFilter = buildSalesDataScopeFilter(req, 'sr');
       for (let offset = 0; offset < skuCodes.length; offset += 400) {
         const chunk = skuCodes.slice(offset, offset + 400);
+        const historyQueryStartedAt = Date.now();
         const historyRows = query(
           `SELECT sr.sku_code, ${salesDate} AS sale_date, SUM(sr.quantity) AS qty
            FROM sales_records sr
@@ -1650,10 +1661,16 @@ function registerPriceSystemRoutes(app, deps) {
            GROUP BY sr.sku_code, ${salesDate}`,
           chunk.concat([scheme.country, projectionHistoryStart, projectionHistoryEnd], salesScopeFilter.params)
         ).rows || [];
+        salesHistoryQueryMs += Date.now() - historyQueryStartedAt;
         weekdaySalesRows.push(...historyRows);
       }
     }
+    const salesHistoryWeightStartedAt = Date.now();
     const weekdaySalesWeightsBySku = buildWeekdaySalesWeights(weekdaySalesRows, projectionHistoryStart, projectionHistoryEnd);
+    perf.salesHistoryQueryMs = salesHistoryQueryMs;
+    perf.salesHistoryWeightBuildMs = Date.now() - salesHistoryWeightStartedAt;
+    perf.salesHistoryRowCount = weekdaySalesRows.length;
+    perf.salesHistorySkuCount = new Set(weekdaySalesRows.map(row => String(row.sku_code || '').trim()).filter(Boolean)).size;
     perf.salesHistoryMs = Date.now() - perfStartedAt - perf.fieldLoadMs - perf.skuInventoryMs - perf.forecastMs;
     const inboundBatchesBySku = projectedInboundBatchesBySku(scheme, skuCodes, scopeWarehouseNames);
     const unestimatedInboundBatchCountBySku = new Map();

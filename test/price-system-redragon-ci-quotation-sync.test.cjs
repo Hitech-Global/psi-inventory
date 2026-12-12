@@ -147,6 +147,11 @@ test('uses the latest CI date per SKU across all countries and preserves the CI 
   const discontinuedKeyboard = ciQuotes.find(row => row.sku_code === 'RDK733RGB');
 
   assert.equal(result.latest_sku_count, 4);
+  assert.equal(result.current_ci_lines, db.currentRows.length);
+  assert.equal(result.historical_ci_lines, db.historicalRows.length);
+  for (const stage of ['current_ci_query_ms','historical_ci_query_ms','candidate_build_ms','existing_quotes_query_ms','reconciliation_ms','price_system_sync_ms','total_ms']) {
+    assert.ok(Number.isFinite(result.timings[stage]) && result.timings[stage] >= 0, 'missing non-negative timing: ' + stage);
+  }
   assert.equal(rdgs.quote_date, '2026-11-20');
   assert.equal(rdgs.quote_price, 72, 'FOB uses CI unit_price, not the discounted net_unit_price');
   assert.equal(rdgs.currency, 'RMB');

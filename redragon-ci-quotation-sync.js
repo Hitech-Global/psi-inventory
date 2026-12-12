@@ -70,8 +70,17 @@ function createRedragonCiQuotationSync(deps) {
   }
 
   function refresh(actor, reason) {
-    const sourceRows = loadCurrentCiRows().map(row => Object.assign({}, row, { source_priority: 2 }))
-      .concat(loadHistoricalCiRows().map(row => Object.assign({}, row, { source_priority: 1 })));
+    const refreshStartedAt = Date.now();
+    const timings = {};
+    const currentCiStartedAt = Date.now();
+    const currentCiRows = loadCurrentCiRows();
+    timings.current_ci_query_ms = Date.now() - currentCiStartedAt;
+    const historicalCiStartedAt = Date.now();
+    const historicalCiRows = loadHistoricalCiRows();
+    timings.historical_ci_query_ms = Date.now() - historicalCiStartedAt;
+    const sourceRows = currentCiRows.map(row => Object.assign({}, row, { source_priority: 2 }))
+      .concat(historicalCiRows.map(row => Object.assign({}, row, { source_priority: 1 })));
+    const candidateBuildStartedAt = Date.now();
     const candidates = [];
 
     sourceRows.forEach(row => {
@@ -114,13 +123,17 @@ function createRedragonCiQuotationSync(deps) {
       const key = row.sku_code.toUpperCase();
       if (!latestBySku.has(key)) latestBySku.set(key, row);
     });
+    timings.candidate_build_ms = Date.now() - candidateBuildStartedAt;
 
+    const existingQuotesStartedAt = Date.now();
     const existingRows = query(
       "SELECT id, sku_code, quote_date, quote_price, currency, remark, product_type, source_sheet, source_row, supplier_id, " +
       "supplier_part_no, supplier_part_no_key, psi_sku_code, match_status, model, spec, updated_at, created_at " +
       "FROM quotation_prices WHERE LOWER(TRIM(brand)) = 'redragon'",
       []
     ).rows || [];
+    timings.existing_quotes_query_ms = Date.now() - existingQuotesStartedAt;
+    const reconciliationStartedAt = Date.now();
     const existingCiRows = existingRows.filter(row => clean(row.source_sheet).toUpperCase() === 'CI');
     const existingCiBySku = new Map();
     existingCiRows.slice().sort((a, b) =>
@@ -220,8 +233,10 @@ function createRedragonCiQuotationSync(deps) {
       if (skuCode) keysToSync.set('redragon|' + skuCode.toUpperCase(), { sku_code: skuCode, brand: 'Redragon' });
     });
 
+    timings.reconciliation_ms = Date.now() - reconciliationStartedAt;
     let priceSystemSync = null;
     const keys = Array.from(keysToSync.values());
+    const priceSystemSyncStartedAt = Date.now();
     if (keys.length && typeof syncPriceSystemQuotationForKeys === 'function') {
       priceSystemSync = syncPriceSystemQuotationForKeys(
         keys,
@@ -229,9 +244,14 @@ function createRedragonCiQuotationSync(deps) {
         reason || 'Redragon CI FOB auto sync'
       );
     }
+    timings.price_system_sync_ms = Date.now() - priceSystemSyncStartedAt;
+    timings.total_ms = Date.now() - refreshStartedAt;
 
     return {
       source_lines: sourceRows.length,
+      current_ci_lines: currentCiRows.length,
+      historical_ci_lines: historicalCiRows.length,
+      timings,
       matched_lines: candidates.length,
       latest_sku_count: latestBySku.size,
       inserted,
