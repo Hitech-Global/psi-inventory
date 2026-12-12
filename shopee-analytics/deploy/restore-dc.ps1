@@ -47,7 +47,23 @@ function Step($n, $title) {
   Write-Host "=== $n $title ===" -ForegroundColor Cyan
 }
 
-Step '1/4' '清理损坏的 npx 缓存'
+Step '1/5' '永久清除用户级代理环境变量'
+# ★ 必须排在安装之前。
+#   npm/npx 读的是**环境变量**里的 HTTP_PROXY，不是 WinINET 那个开关。
+#   如果它指着没运行的 Clash（127.0.0.1:7890），每个包的请求都要先撞一次
+#   代理失败再回退直连 —— 488 个包叠加起来就是「一直转圈」。
+foreach ($name in 'HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy', 'ALL_PROXY', 'all_proxy') {
+  $current = [Environment]::GetEnvironmentVariable($name, 'User')
+  $machine = [Environment]::GetEnvironmentVariable($name, 'Machine')
+  if ($current -or $machine) {
+    Write-Host ("  " + $name + " : " + $(if ($current) { $current } else { $machine }) + "  → 清除")
+  }
+  [Environment]::SetEnvironmentVariable($name, '', 'User')
+  Remove-Item "Env:$name" -ErrorAction SilentlyContinue
+}
+Write-Host '  ✓ 用户级代理变量已清（机器级需管理员权限，本次未动）'
+
+Step '2/5' '清理损坏的 npx 缓存'
 $npxRoot = Join-Path $env:LOCALAPPDATA 'npm-cache\_npx'
 if (Test-Path $npxRoot) {
   Get-ChildItem $npxRoot -Directory -ErrorAction SilentlyContinue |
@@ -61,7 +77,7 @@ if (Test-Path $npxRoot) {
 npm cache clean --force 2>&1 | Out-Null
 Write-Host '  npm cache 已清'
 
-Step '2/4' "切换 registry 并全局安装 Desktop Commander"
+Step '3/5' "切换 registry 并全局安装 Desktop Commander"
 Write-Host ("  registry = " + $Registry)
 npm config set registry $Registry
 npm i -g @wonderwhy-er/desktop-commander@latest
@@ -76,26 +92,18 @@ if ($LASTEXITCODE -ne 0) {
   }
 }
 Write-Host '  ✓ 安装完成'
-Write-Host '  校验 ajv 是否完整（残缺的话这里会报错）：'
+
+Step '4/5' '校验 ajv 是否完整'
+# 残缺的包是最阴的一种故障：报错指向 ajv/index.js（那个文件 ajv v8 根本没有），
+# 真正缺的是 dist/。所以这里直接查真正需要的那个文件。
 $ajv = Join-Path (npm root -g) 'ajv'
 if (Test-Path (Join-Path $ajv 'dist\ajv.js')) {
-  Write-Host '    ✓ ajv/dist/ajv.js 存在' -ForegroundColor Green
+  Write-Host '    ✓ ajv/dist/ajv.js 存在（包是完整的）' -ForegroundColor Green
 } else {
   Write-Host '    ✗ ajv/dist/ajv.js 缺失 —— 包仍不完整，请换源重试' -ForegroundColor Yellow
 }
 
-Step '3/4' '永久清除用户级代理环境变量'
-foreach ($name in 'HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy', 'ALL_PROXY', 'all_proxy') {
-  $current = [Environment]::GetEnvironmentVariable($name, 'User')
-  if ($current) {
-    Write-Host ("  " + $name + " : " + $current + "  → 清除")
-  }
-  [Environment]::SetEnvironmentVariable($name, '', 'User')
-  Remove-Item "Env:$name" -ErrorAction SilentlyContinue
-}
-Write-Host '  ✓ 用户级代理变量已清（机器级需要管理员权限，本次未动）'
-
-Step '4/4' '启动 Desktop Commander Remote（窗口保持开着）'
+Step '5/5' '启动 Desktop Commander Remote（窗口保持开着）'
 Write-Host '  看到 "Device ready" 即成功。' -ForegroundColor Green
 Write-Host ("  确认 User 一行是 " + $ExpectUser + "（不对就是账号没对齐）")
 Write-Host '  ★ 窗口不要关，关了通道就断。' -ForegroundColor Yellow
