@@ -3790,7 +3790,7 @@ app.post('/api/payment-subcategory-sources', requireApiPermission('system_config
 
 // ==================== 系统配置 ====================
 app.get('/api/system-config', requireApiPermission('system_config'), asyncHandler((req, res) => {
-  res.json(query("SELECT * FROM system_config WHERE key <> '__internal_replenishment_data_revision'").rows);
+  res.json(query("SELECT * FROM system_config WHERE key NOT IN ('__internal_replenishment_data_revision', '__internal_startup_po_forecast_backfill_v1')").rows);
 }));
 app.post('/api/system-config', requireApiPermission('system_config'), asyncHandler((req, res) => {
   const { configs } = req.body;
@@ -9485,6 +9485,38 @@ async function refreshForecastAfterProcurementMutationBestEffort(keys, source) {
     console.warn('[' + (source || 'PROCUREMENT') + '] forecast sync failed (business record already committed):', err && err.message);
     return { success: false, error: 'FORECAST_SYNC_FAILED' };
   }
+}
+
+const STARTUP_PO_FORECAST_BACKFILL_KEY = '__internal_startup_po_forecast_backfill_v1';
+
+async function runStartupForecastPOBackfill() {
+  const completed = queryOne('SELECT value FROM system_config WHERE key = ?', [STARTUP_PO_FORECAST_BACKFILL_KEY]);
+  if (completed && completed.value) {
+    return { success: true, skipped: true, reason: 'already_completed' };
+  }
+
+  const keys = query(
+    'SELECT DISTINCT poi.sku_code, po.country FROM purchase_order_items poi ' +
+    'JOIN purchase_orders po ON po.id = poi.po_id WHERE COALESCE(po.from_suggestion,0) = 1',
+    []
+  ).rows;
+
+  if (keys.length) {
+    const result = await refreshForecastAfterProcurementMutationBestEffort(keys, 'STARTUP-PO-FORECAST');
+    if (!result || result.success !== true) {
+      // Do not mark the migration complete; the next healthy startup can retry it.
+      return { success: false, skipped: false, error: result && result.error || 'FORECAST_SYNC_FAILED' };
+    }
+  }
+
+  // Mark only after a successful refresh (or when there is nothing to backfill).
+  // The stable marker survives deploys and prevents repeated writes/revision bumps.
+  run(
+    'INSERT INTO system_config (key, value, description, updated_at) VALUES (?, ?, ?, ?) ' +
+    'ON CONFLICT(key) DO UPDATE SET value = excluded.value, description = excluded.description, updated_at = excluded.updated_at',
+    [STARTUP_PO_FORECAST_BACKFILL_KEY, new Date().toISOString(), 'One-time startup backfill for legacy forecast-generated POs', new Date().toISOString()]
+  );
+  return { success: true, skipped: false, refreshed_keys: keys.length };
 }
 
 function bumpForecastDataRevision() {
@@ -25033,21 +25065,13 @@ if (require.main === module) {
     console.log(`\n[Server] 进销存管理系统已启动: http://localhost:${PORT}`);
     console.log(`[Server] 登录方式：飞书 OAuth（中国/印尼团队统一）；应急入口：登录页底部"应急登录入口"`);
     console.log(`[Server] 默认账号 admin/admin 已停用；break-glass 本地管理员须通过 BREAKGLASS_ADMIN_PASSWORD 初始化\n`);
-    // Backfill forecast-generated POs that existed before PO-consumption tracking.
+    // Legacy PO forecast backfill is a one-time migration, not a per-deploy task.
+    // Re-running it on every process start rewrites forecast rows and publishes a
+    // new revision, which makes every open forecast page reload after each deploy.
     setImmediate(() => {
-      try {
-        const keys = query(
-          'SELECT DISTINCT poi.sku_code, po.country FROM purchase_order_items poi ' +
-          'JOIN purchase_orders po ON po.id = poi.po_id WHERE COALESCE(po.from_suggestion,0) = 1',
-          []
-        ).rows;
-        if (keys.length) {
-          refreshForecastAfterProcurementMutationBestEffort(keys, 'STARTUP-PO-FORECAST')
-            .then(result => console.log('[STARTUP] PO forecast backfill:', JSON.stringify(result)));
-        }
-      } catch (e) {
-        console.warn('[STARTUP] PO forecast backfill could not start:', e && e.message);
-      }
+      runStartupForecastPOBackfill()
+        .then(result => console.log('[STARTUP] PO forecast backfill:', JSON.stringify(result)))
+        .catch(e => console.warn('[STARTUP] PO forecast backfill could not start:', e && e.message));
     });
   });
 
