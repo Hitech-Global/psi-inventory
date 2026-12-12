@@ -6424,4 +6424,52 @@ I18N.dict.zh["user.external.pending"]="您的外部账号已注册，等待管�
     'ci.inbound_export_failed':'Gagal mengekspor formulir barang masuk'
   });
 
+
+
+  // I18N-20261212: expose CI logistics/WAC modal and timeout feedback translations directly.
+  Object.assign(I18N.dict.en, {
+    'logistics.detail.cartons':'Cartons',
+    'logistics.detail.total_cbm':'Total Volume (CBM)',
+    'logistics.detail.actual_transit_days':'Actual Transit Time',
+    'logistics.detail.customs_duty_ci_source':'Import Duty (Linked CI)',
+    'logistics.detail.customs_duty':'Import Duty',
+    'logistics.detail.customs_service_fee':'Customs Service Fee',
+    'logistics.detail.delivery_fee':'Delivery Fee',
+    'logistics.detail.other_fees':'Other Fees',
+    'logistics.detail.ci_duty_unallocated':'Unallocated CI Import Duty',
+    'wac.logistics_timeout':'Loading logistics batch details timed out. Check your connection and try again.',
+    'wac.pl_timeout':'Loading PL details timed out. Check your connection and try again.',
+    'wac.detail_loading':'WAC details are loading. Please wait.',
+    'wac.preview_timeout':'WAC preview loading timed out. No confirmation was submitted. Please try again later.',
+    'wac.submitting':'Confirming…',
+    'wac.refresh_failed':'WAC was confirmed, but the logistics list could not be refreshed. Refresh the page manually.',
+    'wac.cc_timeout':'Loading the CC recipient list timed out. Please try again later.',
+    'wac.cc_groups_timeout':'Loading Feishu groups timed out. WAC confirmation is unaffected; please try again later.',
+    'wac.notifications_timeout':'Loading WAC notification history timed out. Refresh and try again later.',
+    'wac.refresh_timeout':'WAC was submitted, but refreshing the logistics batch list timed out. Refresh the page manually to see the latest status.',
+    'wac.shared_freight_refresh_timeout':'Refreshing shared freight information timed out. Please refresh the page later.'
+  });
+  Object.assign(I18N.dict.id, {
+    'logistics.detail.cartons':'Jumlah Karton',
+    'logistics.detail.total_cbm':'Total Volume (CBM)',
+    'logistics.detail.actual_transit_days':'Durasi Pengiriman Aktual',
+    'logistics.detail.customs_duty_ci_source':'Bea Masuk (CI Terkait)',
+    'logistics.detail.customs_duty':'Bea Masuk',
+    'logistics.detail.customs_service_fee':'Biaya Jasa Kepabeanan',
+    'logistics.detail.delivery_fee':'Biaya Pengiriman',
+    'logistics.detail.other_fees':'Biaya Lainnya',
+    'logistics.detail.ci_duty_unallocated':'Bea Masuk CI Belum Dialokasikan',
+    'wac.logistics_timeout':'Waktu pemuatan detail batch logistik habis. Periksa koneksi internet lalu coba lagi.',
+    'wac.pl_timeout':'Waktu pemuatan detail PL habis. Periksa koneksi internet lalu coba lagi.',
+    'wac.detail_loading':'Detail WAC sedang dimuat. Harap tunggu.',
+    'wac.preview_timeout':'Waktu pemuatan pratinjau WAC habis. Konfirmasi belum dikirim. Silakan coba lagi nanti.',
+    'wac.submitting':'Sedang mengonfirmasi…',
+    'wac.refresh_failed':'WAC telah dikonfirmasi, tetapi daftar logistik gagal diperbarui. Segarkan halaman secara manual.',
+    'wac.cc_timeout':'Waktu pemuatan daftar penerima CC habis. Coba lagi nanti.',
+    'wac.cc_groups_timeout':'Waktu pemuatan grup Feishu habis. Konfirmasi WAC tidak terpengaruh; coba lagi nanti.',
+    'wac.notifications_timeout':'Waktu pemuatan riwayat notifikasi WAC habis. Segarkan halaman dan coba lagi.',
+    'wac.refresh_timeout':'WAC telah dikirim, tetapi daftar batch logistik gagal diperbarui tepat waktu. Segarkan halaman secara manual untuk melihat status terbaru.',
+    'wac.shared_freight_refresh_timeout':'Waktu pembaruan informasi ongkir gabungan habis. Segarkan halaman lagi nanti.'
+  });
+
 })();
