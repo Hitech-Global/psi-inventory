@@ -306,7 +306,6 @@ test('startup PO forecast backfill runs only once after a successful migration',
   const helper = server.slice(start, end);
   const state = { marker: null, calls: 0, keys: [{ sku_code: 'SKU-A', country: 'ID' }] };
   const context = {
-    STARTUP_PO_FORECAST_BACKFILL_KEY: '__internal_startup_po_forecast_backfill_v1',
     queryOne: () => state.marker ? { value: state.marker } : null,
     query: () => ({ rows: state.keys }),
     refreshForecastAfterProcurementMutationBestEffort: async () => {
@@ -317,7 +316,7 @@ test('startup PO forecast backfill runs only once after a successful migration',
     Date
   };
   vm.createContext(context);
-  vm.runInContext(helper + '\\nthis.runBackfill = runStartupForecastPOBackfill;', context);
+  vm.runInContext(helper + '\nthis.runBackfill = runStartupForecastPOBackfill;', context);
   const first = await context.runBackfill();
   const second = await context.runBackfill();
   assert.equal(first.success, true);
@@ -332,7 +331,6 @@ test('failed startup PO forecast backfill remains retryable', async () => {
   const helper = server.slice(start, end);
   const state = { marker: null, calls: 0, keys: [{ sku_code: 'SKU-A', country: 'ID' }] };
   const context = {
-    STARTUP_PO_FORECAST_BACKFILL_KEY: '__internal_startup_po_forecast_backfill_v1',
     queryOne: () => state.marker ? { value: state.marker } : null,
     query: () => ({ rows: state.keys }),
     refreshForecastAfterProcurementMutationBestEffort: async () => {
@@ -343,7 +341,7 @@ test('failed startup PO forecast backfill remains retryable', async () => {
     Date
   };
   vm.createContext(context);
-  vm.runInContext(helper + '\\nthis.runBackfill = runStartupForecastPOBackfill;', context);
+  vm.runInContext(helper + '\nthis.runBackfill = runStartupForecastPOBackfill;', context);
   const first = await context.runBackfill();
   assert.equal(first.success, false);
   assert.equal(state.marker, null, 'failed migration must not be marked complete');
