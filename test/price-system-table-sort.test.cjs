@@ -56,3 +56,15 @@ test('table sort reads each row sort value once and batches DOM reordering in a 
   assert.match(body, /document\.createDocumentFragment\(\)/);
   assert.match(body, /tbody\.appendChild\(fragment\)/);
 });
+test('sort reads cached raw cell values before querying editable inputs',()=>{
+  const start=ui.indexOf('function psSortCellValue(td){');
+  const end=ui.indexOf('function psCompareSortValue',start);
+  const body=ui.slice(start,end);
+  assert.ok(body.indexOf("getAttribute('data-sort-value')")<body.indexOf("td.querySelector('input.ps-input')"));
+  assert.match(ui,/return '<td class="ps-value"'\+psSortValueAttr\(shown\)\+'><input class="ps-input/);
+  const dirtyStart=ui.indexOf('window.psMarkDirty=function(input){');
+  const dirtyEnd=ui.indexOf('function psApplySavedDirtySnapshot',dirtyStart);
+  const dirty=ui.slice(dirtyStart,dirtyEnd);
+  assert.match(dirty,/sortCell\.setAttribute\('data-sort-value',raw!==''&&Number\.isFinite\(Number\(raw\)\)\?raw:''\)/);
+  assert.match(ui,/const psSortCollator=new Intl\.Collator\(undefined,\{numeric:true,sensitivity:'base'\}\)/);
+});

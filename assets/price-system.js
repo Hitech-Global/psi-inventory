@@ -1197,6 +1197,7 @@ window.psOpenColumnFieldSettings=function(event){
  window.psOpenFieldEditor(field.id);
 };
 var _psTableSort=new WeakMap();
+const psSortCollator=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});
 // Keeps previously rendered hidden columns detached but reusable, so visibility toggles
 // do not regenerate every SKU row. A full local render is used only for never-rendered columns.
 const psTableColumnCache=new WeakMap();
@@ -1275,20 +1276,23 @@ function psApplyTableColumnVisibility(root){
 function psSortValueAttr(value){return ' data-sort-value="'+esc(value==null?'':value)+'"';}
 function psSortCellValue(td){
  if(!td)return null;
- const input=td.querySelector&&td.querySelector('input.ps-input');
- if(input){
-  const raw=String(input.value==null?'':input.value).trim();
-  if(raw===''||raw==='-'||raw==='—')return null;
-  const normalized=raw.replace(/,/g,'').replace(/%$/,'').trim();
-  const number=Number(normalized);
-  return Number.isFinite(number)?number:null;
- }
+ // Most cells, including editable values, carry a normalized sort value. Read it first
+ // to avoid running querySelector once per row during large-table sorts.
  const dataRaw=td.getAttribute&&td.getAttribute('data-sort-value');
  if(dataRaw!==null&&dataRaw!==undefined){
   const value=String(dataRaw).trim();
   if(value===''||value==='-'||value==='—')return null;
   const number=Number(value);
   return Number.isFinite(number)?number:value.toLocaleLowerCase();
+ }
+ const first=td.firstElementChild;
+ const input=first&&first.matches&&first.matches('input.ps-input')?first:(td.querySelector&&td.querySelector('input.ps-input'));
+ if(input){
+  const raw=String(input.value==null?'':input.value).trim();
+  if(raw===''||raw==='-'||raw==='—')return null;
+  const normalized=raw.replace(/,/g,'').replace(/%$/,'').trim();
+  const number=Number(normalized);
+  return Number.isFinite(number)?number:null;
  }
  const raw=(td.textContent||'').trim();
  if(raw===''||raw==='-'||raw==='—'||raw==='未知')return null;
@@ -1304,7 +1308,7 @@ function psCompareSortValue(a,b,dir){
  if(b==null)return -1;
  const compare=(typeof a==='number'&&typeof b==='number')
   ?a-b
-  :String(a).localeCompare(String(b),undefined,{numeric:true,sensitivity:'base'});
+  :psSortCollator.compare(String(a),String(b));
  return dir==='desc'?-compare:compare;
 }
 function psApplyTableSort(table,colIndex,dir){
@@ -1473,7 +1477,7 @@ function main(){
     if(Number(f.sync_wac||0)===1){const lc=r.landing_cost||null,unit=(lc&&lc.currency)||f.unit||scheme.currency||'';const rawDate=lc&&(lc.last_inbound_date||lc.confirmed_at)||'',wacDate=String(rawDate).slice(0,10),meta=wacDate?esc(wacDate):'',missingWac=v==null,wacError=r.formula_errors&&r.formula_errors[f.field_key]||'',title=missingWac?(wacError||tr('wacMissingStatus')):meta,valueHtml=missingWac?'<span style="color:#d97706;font-size:12px">'+esc(tr('wacMissingStatus'))+'</span>':esc(unit)+' '+fmt(v);return '<td class="ps-value ps-calc-hover" data-calc-hover="1" data-calc-kind="sync_wac" data-sku="'+esc(r.sku_code)+'" data-field-key="'+esc(f.field_key)+'"'+psSortValueAttr(v)+' title="'+esc(title)+'"><div class="ps-landing-value">'+valueHtml+'</div>'+(!missingWac&&meta?'<div class="ps-landing-meta">'+meta+'</div>':'')+'</td>';}
     if(Number(f.sync_quotation||0)===1||(f.field_type==='reference'&&f.reference_sync_quotation===true)){const code=String(r.value_currencies&&r.value_currencies[f.field_key]||'').trim().toUpperCase(),symbol=currencySymbol(code);return '<td class="ps-value ps-calc-hover" data-calc-hover="1" data-calc-kind="sync_quotation" data-sku="'+esc(r.sku_code)+'" data-field-key="'+esc(f.field_key)+'"'+psSortValueAttr(v)+' title="'+esc(code)+'">'+(v==null?'&mdash;':(symbol?esc(symbol)+' ':'')+fmt(v))+'</td>';}
     if(f.field_type==='formula'||f.field_type==='reference'){const formulaError=r.formula_errors&&r.formula_errors[f.field_key]||'',missingWac=v==null&&isMissingConfirmedWacError(formulaError),errorStatus=formulaErrorStatusText(formulaError),shown=missingWac?esc(tr('wacMissingStatus')):(errorStatus?esc(errorStatus):(f.field_key==='srp'&&f.field_type!=='reference'?(v==null?'&mdash;':esc(scheme.currency||'')+' '+fmt(v)):fieldText(v,f)));return '<td class="ps-value ps-calc-hover" data-calc-hover="1" data-calc-kind="'+(f.field_type==='reference'?'reference':'formula')+'" data-sku="'+esc(r.sku_code)+'" data-field-key="'+esc(f.field_key)+'"'+psSortValueAttr(v)+' aria-label="'+esc(formulaError||f.field_name||f.formula||'')+'">'+(formulaError?'<span style="color:#d97706">!</span> ':'')+shown+'</td>';}
-    const dirty=state.dirty[r.sku_code]&&Object.prototype.hasOwnProperty.call(state.dirty[r.sku_code],f.field_key);const shown=dirty?state.dirty[r.sku_code][f.field_key]:v;const isAmountInput=f.field_type==='amount'||(f.field_type!=='percent'&&f.display_format==='amount');const inputPlaces=f.decimal_places==null?2:Number(f.decimal_places);const inputAttrs=isAmountInput?' inputmode="decimal" data-decimal-places="'+(Number.isFinite(inputPlaces)?Math.max(0,Math.min(6,inputPlaces)):2)+'" onfocus="psPrepareAmountInput(this)" onblur="psFormatAmountInput(this)"':'';const inputValue=shown==null?'':(isAmountInput?formatAmountInput(shown,inputPlaces):String(shown));return '<td class="ps-value"><input class="ps-input '+(dirty?'dirty':'')+'" type="'+(isAmountInput?'text':'number')+'" '+(isAmountInput?'':'step="0.01" ')+inputAttrs+' value="'+esc(inputValue)+'" data-sku="'+esc(r.sku_code)+'" data-field="'+esc(f.field_key)+'" oninput="psMarkDirty(this)" aria-label="'+esc(f.field_name||f.field_key)+'">'+(f.field_type==='percent'?'<span class="ps-unit">%</span>':(f.field_type==='amount'?'<span class="ps-unit">'+esc(f.unit||scheme.currency||'')+'</span>':(f.unit?'<span class="ps-unit">'+esc(f.unit)+'</span>':'')))+'</td>';
+    const dirty=state.dirty[r.sku_code]&&Object.prototype.hasOwnProperty.call(state.dirty[r.sku_code],f.field_key);const shown=dirty?state.dirty[r.sku_code][f.field_key]:v;const isAmountInput=f.field_type==='amount'||(f.field_type!=='percent'&&f.display_format==='amount');const inputPlaces=f.decimal_places==null?2:Number(f.decimal_places);const inputAttrs=isAmountInput?' inputmode="decimal" data-decimal-places="'+(Number.isFinite(inputPlaces)?Math.max(0,Math.min(6,inputPlaces)):2)+'" onfocus="psPrepareAmountInput(this)" onblur="psFormatAmountInput(this)"':'';const inputValue=shown==null?'':(isAmountInput?formatAmountInput(shown,inputPlaces):String(shown));return '<td class="ps-value"'+psSortValueAttr(shown)+'><input class="ps-input '+(dirty?'dirty':'')+'" type="'+(isAmountInput?'text':'number')+'" '+(isAmountInput?'':'step="0.01" ')+inputAttrs+' value="'+esc(inputValue)+'" data-sku="'+esc(r.sku_code)+'" data-field="'+esc(f.field_key)+'" oninput="psMarkDirty(this)" aria-label="'+esc(f.field_name||f.field_key)+'">'+(f.field_type==='percent'?'<span class="ps-unit">%</span>':(f.field_type==='amount'?'<span class="ps-unit">'+esc(f.unit||scheme.currency||'')+'</span>':(f.unit?'<span class="ps-unit">'+esc(f.unit)+'</span>':'')))+'</td>';
    }).join('');
    const forecastAvg = r.forecast_avg_sales;
    const forecastAvgText = forecastAvg == null ? '—' : Math.round(Number(forecastAvg) || 0).toLocaleString('en-US');
@@ -1631,6 +1635,8 @@ function schedulePriceSystemFormulaPreview(skuCode){
 }
 window.psMarkDirty=function(input){
  const sku=input.getAttribute('data-sku'),key=input.getAttribute('data-field'),raw=String(input.value==null?'':input.value).replace(/,/g,'').trim();
+ const sortCell=input.closest&&input.closest('td');
+ if(sortCell)sortCell.setAttribute('data-sort-value',raw!==''&&Number.isFinite(Number(raw))?raw:'');
  if(raw!==''&&!Number.isFinite(Number(raw)))return;
  if(!state.dirty[sku])state.dirty[sku]={};
  if(!Object.prototype.hasOwnProperty.call(state.dirty[sku],key))state.dirtyCount++;
@@ -1683,6 +1689,8 @@ function psApplySavedDirtySnapshot(snapshot,schemeId){
      const places=field&&field.decimal_places!=null?Math.max(0,Math.min(6,Number(field.decimal_places)||0)):2;
      input.value=value==null?'':(field&&(field.field_type==='amount'||(field.field_type!=='percent'&&field.display_format==='amount'))?formatAmountInput(value,places):(key==='srp'?formatAmountInput(value,2):String(value)));
     }
+    const sortCell=input.closest&&input.closest('td');
+    if(sortCell)sortCell.setAttribute('data-sort-value',input.value==null?'':String(input.value).replace(/,/g,'').trim());
    }
   });
  });
