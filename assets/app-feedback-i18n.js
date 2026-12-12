@@ -57,10 +57,23 @@
     '实际出货日期不能为空':['Actual shipping date is required.','Tanggal pengiriman aktual wajib diisi.'],
     '目标仓库不能为空':['Destination warehouse is required.','Gudang tujuan wajib diisi.'],
     '发货批次必须大于等于 1':['Shipment batch number must be at least 1.','Nomor batch pengiriman harus minimal 1.'],
-    'CI 已更新':['CI updated successfully.','CI berhasil diperbarui.']
+    'CI 已更新':['CI updated successfully.','CI berhasil diperbarui.'],
+    '至少保留一张关联PO；如需完全取消关联，请先调整PI来源明细':['At least one linked PO must remain. To remove all PO links, adjust the PI source details first.','Minimal satu PO terkait harus tetap ada. Untuk menghapus semua tautan PO, sesuaikan detail sumber PI terlebih dahulu.'],
+    '只能合并同供应商、国家、品牌、币种、仓库的PO':['Only POs with the same supplier, country, brand, currency and warehouse can be combined.','Hanya PO dengan pemasok, negara, merek, mata uang, dan gudang yang sama yang dapat digabungkan.'],
+    '加载PO失败，请重新选择':['Failed to load the PO. Select it again.','Gagal memuat PO. Pilih kembali.'],
+    '加载已关联PO失败':['Failed to load the linked POs.','Gagal memuat PO yang terkait.'],
+    '部分 BigSeller 订单无法识别国家，已阻止这些行导入，请检查店铺名称。':['Some BigSeller orders have an unrecognized country. Those rows were blocked from import. Check the shop names.','Beberapa pesanan BigSeller memiliki negara yang tidak dikenali. Baris tersebut diblokir dari impor. Periksa nama toko.'],
+    '没有符合指定订单标记和订单状态规则的销售记录。':['No sales records match the specified order marker and order status rules.','Tidak ada catatan penjualan yang sesuai dengan penanda pesanan dan aturan status pesanan yang ditentukan.'],
+    'BigSeller 销售文件读取失败，请重新上传。':['Failed to read the BigSeller sales file. Upload it again.','Gagal membaca file penjualan BigSeller. Unggah kembali.'],
+    '没有符合支付方式、订单状态及 SKU 规则的至速仓销售记录。':['No Zhisu Warehouse sales records match the payment method, order status and SKU rules.','Tidak ada catatan penjualan Gudang Zhisu yang sesuai dengan metode pembayaran, status pesanan, dan aturan SKU.'],
+    '部分至速仓订单的销售国家或仓库组合无法识别，相关行已阻止导入。':['The sales country or warehouse combination could not be identified for some Zhisu Warehouse orders. Those rows were blocked from import.','Negara penjualan atau kombinasi gudang untuk beberapa pesanan Gudang Zhisu tidak dapat dikenali. Baris terkait diblokir dari impor.'],
+    'BigSeller 文件读取失败，请重新上传。':['Failed to read the BigSeller file. Upload it again.','Gagal membaca file BigSeller. Unggah kembali.'],
+    'WAC详情加载超过 60 秒，已停止等待。请刷新后重试；本次没有提交 WAC。':['Loading WAC details exceeded 60 seconds and was stopped. Refresh and try again. WAC was not submitted.','Pemuatan detail WAC melebihi 60 detik dan dihentikan. Muat ulang lalu coba lagi; WAC kali ini tidak dikirim.'],
+    'WAC详情加载失败':['Failed to load WAC details.','Gagal memuat detail WAC.']
   };
 
   var patterns = [
+    [/^BigSeller 销售文件解析失败：(.*)$/,function(m,l){return l==='en'?'BigSeller sales file parsing failed: '+m[1]:'Pemrosesan file penjualan BigSeller gagal: '+m[1];}],
     [/^文件解析失败：(.*)$/,function(m,l){return l==='en'?'File parsing failed: '+m[1]:'Pemrosesan file gagal: '+m[1];}],
     [/^同一内部SKU在供应商IN\/CI中出现多行，请先核对并合并后再导入：(.+)$/,function(m,l){return l==='en'?'The same internal SKU appears on multiple rows in the supplier IN/CI file. Review and merge the rows before importing: '+m[1]:'SKU internal yang sama muncul pada beberapa baris file IN/CI pemasok. Periksa dan gabungkan baris tersebut sebelum mengimpor: '+m[1];}],
     [/^SKU (.+) 数量必须大于0$/,function(m,l){return l==='en'?'Quantity for SKU '+m[1]+' must be greater than 0.':'Jumlah SKU '+m[1]+' harus lebih besar dari 0.';}],
