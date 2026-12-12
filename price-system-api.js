@@ -1657,7 +1657,7 @@ function registerPriceSystemRoutes(app, deps) {
            WHERE sr.sku_code IN (${chunk.map(() => '?').join(',')})
              AND sr.country = ?
              AND sr.is_valid_order = 1
-             AND ${salesDate} >= ? AND ${salesDate} <= ?${salesScopeFilter.sql}
+             AND sr.order_date >= ? AND sr.order_date <= ?${salesScopeFilter.sql}
            GROUP BY sr.sku_code, ${salesDate}`,
           chunk.concat([scheme.country, projectionHistoryStart, projectionHistoryEnd], salesScopeFilter.params)
         ).rows || [];

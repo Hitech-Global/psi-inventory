@@ -27,5 +27,7 @@ test('price-system request timing includes pre-build CI refresh and exchange-rat
   assert.ok(api.includes('perf.salesHistoryQueryMs'));
   assert.ok(api.includes('perf.salesHistoryWeightBuildMs'));
   assert.ok(api.includes('perf.salesHistoryRowCount'));
+  assert.ok(api.includes('AND sr.order_date >= ? AND sr.order_date <= ?'));
+  assert.ok(api.includes('GROUP BY sr.sku_code, ${salesDate}'));
   assert.ok(api.includes('redragon_ci_updated'));
 });

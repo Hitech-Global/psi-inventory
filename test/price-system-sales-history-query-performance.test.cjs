@@ -12,7 +12,9 @@ test('price system sales history uses an index-friendly exact country predicate'
  assert.ok(query.includes('AND sr.country = ?'));
  assert.ok(query.includes('AND sr.is_valid_order = 1'));
  assert.ok(!query.includes("COALESCE(sr.country, '') = ?"));
- assert.ok(query.includes('AND ${salesDate} >= ? AND ${salesDate} <= ?'));
+ assert.ok(query.includes('AND sr.order_date >= ? AND sr.order_date <= ?'));
+ assert.ok(query.includes('GROUP BY sr.sku_code, ${salesDate}'));
+ assert.ok(!query.includes('AND ${salesDate} >= ? AND ${salesDate} <= ?'));
  assert.ok(query.includes('salesScopeFilter.sql'));
 });
 test('sales history country parameter remains the active scheme country and SKU chunking is preserved',()=>{
