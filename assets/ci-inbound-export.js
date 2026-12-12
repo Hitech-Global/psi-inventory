@@ -1,6 +1,8 @@
 (function (root) {
   'use strict';
 
+  function tr(key, fallback) { return typeof root.t === 'function' ? root.t(key, fallback) : fallback; }
+
   function normalizeCountry(value) {
     const country = String(value || '').trim().toLowerCase();
     if (['泰国', 'thailand', 'th'].includes(country)) return '泰国';
@@ -78,10 +80,10 @@
   }
 
   async function buildWorkbook(ExcelJS, payload) {
-    if (!ExcelJS || !ExcelJS.Workbook) throw new Error('ExcelJS尚未加载');
+    if (!ExcelJS || !ExcelJS.Workbook) throw new Error(tr('ci.inbound_export_exceljs_unavailable', 'ExcelJS is not available'));
     const ci = payload && payload.ci ? payload.ci : {};
     const items = Array.isArray(payload && payload.items) ? payload.items : [];
-    if (!items.length) throw new Error('该CI没有可导出的PL商品明细');
+    if (!items.length) throw new Error(tr('ci.inbound_export_no_pl_items', 'This CI has no PL item details to export'));
 
     const workbook = new ExcelJS.Workbook();
     workbook.creator = 'Hitech';
@@ -256,8 +258,8 @@
       script.src = '/node_modules/exceljs/dist/exceljs.min.js?v=4.4.0';
       script.onload = () => root.ExcelJS && root.ExcelJS.Workbook
         ? resolve(root.ExcelJS)
-        : reject(new Error('ExcelJS加载失败'));
-      script.onerror = () => reject(new Error('ExcelJS文件加载失败，请检查系统部署'));
+        : reject(new Error(tr('ci.inbound_export_exceljs_load_failed', 'Failed to load ExcelJS')));
+      script.onerror = () => reject(new Error(tr('ci.inbound_export_exceljs_file_failed', 'Failed to load the ExcelJS file. Check the system deployment.')));
       root.document.head.appendChild(script);
     });
     return excelJsPromise;
@@ -296,7 +298,7 @@
       button.textContent = typeof root.t === 'function' ? root.t('ci.inbound_export_loading', '导出中…') : '导出中…';
     }
     try {
-      if (typeof root.api !== 'function') throw new Error('系统接口尚未就绪，请刷新页面后重试');
+      if (typeof root.api !== 'function') throw new Error(tr('ci.inbound_export_api_not_ready', 'The system API is not ready. Refresh the page and try again.'));
       const payload = await root.api('/api/commercial-invoices/' +
         encodeURIComponent(ciId) + '/inbound-export-data');
       const ExcelJS = await loadExcelJS();

@@ -44,12 +44,13 @@ assert.doesNotMatch(lockedBranch, /UPDATE (?:wac_history|inbound_records|payment
 
 const assetSource = fs.readFileSync(path.join(repoRoot, 'assets/ci-edit-save-handler-fix.js'), 'utf8');
 assert.match(assetSource, /editCIWithPostPlNumberOnly/, 'post-PL editor override must load after app.js');
-assert.match(assetSource, /修改 CI 编号/, 'post-PL editor must show a number-only modal');
+assert.match(assetSource, /tr\('ci\.edit\.title','Edit CI Number'\)/, 'post-PL editor title must use the localized CI-number label');
+assert.match(assetSource, /tr\('ci\.edit\.ci_no','CI No\.'\)/, 'post-PL editor must use a localized CI-number-only field');
 assert.match(assetSource, /api\('\/api\/commercial-invoices\/' \+ id, 'PUT', \{ ci_no: ciNo\.trim\(\) \}\)/, 'post-PL save must send only ci_no');
 new Function(assetSource);
 
 const indexSource = fs.readFileSync(path.join(repoRoot, 'index.html'), 'utf8');
-assert.ok(indexSource.indexOf('<script src="app.js"></script>') < indexSource.indexOf('assets/ci-edit-save-handler-fix.js?v=20261130-1'), 'number-only editor override must load after app.js');
+assert.ok(indexSource.indexOf('<script src="app.js"></script>') < indexSource.indexOf('assets/ci-edit-save-handler-fix.js?v=20261211-1'), 'number-only editor override must load after app.js');
 new Function(patchedServer);
 
 function makeHarness(options) {

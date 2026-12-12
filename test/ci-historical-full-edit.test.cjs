@@ -10,7 +10,7 @@ assert.ok(app.includes('async function saveHistoricalCIEdit(id)'),'historical CI
 assert.ok(app.includes("editHistoricalCI(\\''+h.id"),'historical CI detail exposes edit action');
 assert.ok(app.includes("freight_amount:get('freight')"),'freight amount is included in edit payload');
 assert.ok(app.includes("customs_duty_idr:get('duty-idr')"),'customs duty is included in edit payload');
-assert.ok(app.includes('SKU 成交价格明细（只读）'),'PI-linked SKU snapshot is visibly protected');
+assert.ok(app.includes("t('hci.items_title','SKU 成交价格明细')") && app.includes("t('hci.items_note','SKU 级成交价格快照，创建时锁定，不可编辑')"),'PI-linked SKU snapshot title and read-only note must remain visible and localized');
 assert.ok(server.includes("app.put('/api/historical-commercial-invoices/:id'"),'historical CI update API exists');
 assert.ok(server.includes("requireApiPermission('ci_edit')"),'update API requires CI edit permission');
 assert.ok(server.includes('没有金额查看/编辑权限'),'update API enforces amount permission');

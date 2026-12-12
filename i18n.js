@@ -6095,4 +6095,292 @@ I18N.dict.zh["user.external.pending"]="您的外部账号已注册，等待管�
   I18N.dict.en['sales.platform_store'] = 'Platform Store';
   I18N.dict.id['sales.platform_store'] = 'Toko Platform';
 
+
+  // CI-PL-COMPLETE-I18N-DICT-V1
+  // The legacy English/Indonesian hidden source-table templates had fewer columns than the current renderer.
+  // Keep their header order identical to renderOperationalCITable so unified-row extraction never shifts data.
+  var ciSourceHeader = "<div class=\"table-container\" style=\"box-shadow:none;border-radius:0\"><table class=\"data-table\"><thead><tr><th>CI No</th><th>CI Type</th><th>Related PI</th><th>Brand</th><th>Country</th><th>Warehouse</th><th>Clearance Type</th><th>Ship Date</th><th>Currency</th><th>CI Amount</th><th>Paid Deposit</th><th>Payable Balance</th><th>Paid Balance</th><th>Balance Payment Status</th><th>Related Logistics Batch</th><th>Logistics Status</th><th>Inbound Status</th><th>Status</th><th>Actions</th></tr></thead><tbody>";
+  I18N.dict.en["gen.L5761.2"] = ciSourceHeader;
+  I18N.dict.id["gen.L5761.2"] = ciSourceHeader;
+  // Historical CI hidden source header must match the 15-cell renderer row in every locale.
+  var hciSourceHeader = '<div class="table-container" style="box-shadow:none;border-radius:0"><table class="data-table"><thead><tr><th>Historical CI No</th><th>CI Type</th><th>Brand</th><th>Country</th><th>Date</th><th>Currency</th><th>Total Goods Value</th><th>Imported Historical Payments</th><th>Subsequent Payments</th><th>Deduction</th><th>Rounding</th><th>Outstanding Amount</th><th>Payment Status</th><th>Due Date</th><th>Actions</th></tr></thead><tbody>';
+  I18N.dict.en["gen.L5764.2"] = hciSourceHeader;
+  I18N.dict.id["gen.L5764.2"] = hciSourceHeader;
+  I18N.dict.zh["ci.type.operational"]="运营CI"; I18N.dict.en["ci.type.operational"]="Operations CI"; I18N.dict.id["ci.type.operational"]="CI Operasional";
+  I18N.dict.zh["ci.type.historical"]="历史CI"; I18N.dict.en["ci.type.historical"]="Historical CI"; I18N.dict.id["ci.type.historical"]="CI Historis";
+  I18N.dict.zh["ci.clearance.filter"]="清关方式"; I18N.dict.en["ci.clearance.filter"]="Clearance Method"; I18N.dict.id["ci.clearance.filter"]="Metode Kepabeanan";
+  I18N.dict.zh["ci.clearance.formal"]="正清"; I18N.dict.en["ci.clearance.formal"]="Formal Customs Clearance"; I18N.dict.id["ci.clearance.formal"]="Jalur Bea Cukai Resmi";
+  I18N.dict.zh["ci.clearance.non_formal"]="非正清"; I18N.dict.en["ci.clearance.non_formal"]="Non-formal Customs Clearance"; I18N.dict.id["ci.clearance.non_formal"]="Jalur Bea Cukai Non-formal";
+  I18N.dict.zh["ci.clearance.unset"]="未设置"; I18N.dict.en["ci.clearance.unset"]="Not Set"; I18N.dict.id["ci.clearance.unset"]="Belum Diatur";
+  I18N.dict.zh["ci.clearance.updated"]="历史 CI 清关方式已更新"; I18N.dict.en["ci.clearance.updated"]="Historical CI clearance method updated"; I18N.dict.id["ci.clearance.updated"]="Metode kepabeanan CI historis diperbarui";
+  I18N.dict.zh["ci.no"]="CI号"; I18N.dict.en["ci.no"]="CI No."; I18N.dict.id["ci.no"]="No. CI";
+  I18N.dict.zh["ci.col.type"]="CI类型"; I18N.dict.en["ci.col.type"]="CI Type"; I18N.dict.id["ci.col.type"]="Tipe CI";
+  I18N.dict.zh["ci.clearance_type"]="清关方式"; I18N.dict.en["ci.clearance_type"]="Clearance Method"; I18N.dict.id["ci.clearance_type"]="Metode Kepabeanan";
+  I18N.dict.zh["ci.col.logistics_status"]="物流状态"; I18N.dict.en["ci.col.logistics_status"]="Logistics Status"; I18N.dict.id["ci.col.logistics_status"]="Status Logistik";
+  I18N.dict.zh["ci.amount"]="CI金额"; I18N.dict.en["ci.amount"]="CI Amount"; I18N.dict.id["ci.amount"]="Jumlah CI";
+  I18N.dict.zh["ci.paid_amount"]="已付金额"; I18N.dict.en["ci.paid_amount"]="Paid Amount"; I18N.dict.id["ci.paid_amount"]="Jumlah Dibayar";
+  I18N.dict.zh["ci.unpaid_amount"]="未结金额"; I18N.dict.en["ci.unpaid_amount"]="Outstanding Amount"; I18N.dict.id["ci.unpaid_amount"]="Jumlah Belum Dibayar";
+  I18N.dict.zh["ci.payment_status"]="付款状态"; I18N.dict.en["ci.payment_status"]="Payment Status"; I18N.dict.id["ci.payment_status"]="Status Pembayaran";
+  I18N.dict.zh["ci.final_balance_due_date"]="尾款到期日"; I18N.dict.en["ci.final_balance_due_date"]="Final Balance Due Date"; I18N.dict.id["ci.final_balance_due_date"]="Tanggal Jatuh Tempo Pelunasan";
+  I18N.dict.zh["ci.historical_paid"]="导入历史已付"; I18N.dict.en["ci.historical_paid"]="Previously Paid (Imported)"; I18N.dict.id["ci.historical_paid"]="Pembayaran Historis (Impor)";
+  I18N.dict.zh["ci.subsequent_paid"]="后续已付"; I18N.dict.en["ci.subsequent_paid"]="Subsequent Payments"; I18N.dict.id["ci.subsequent_paid"]="Pembayaran Berikutnya";
+  I18N.dict.zh["ci.deduction"]="抵扣"; I18N.dict.en["ci.deduction"]="Deduction"; I18N.dict.id["ci.deduction"]="Pengurangan";
+  I18N.dict.zh["ci.rounding"]="抹零"; I18N.dict.en["ci.rounding"]="Rounding Adjustment"; I18N.dict.id["ci.rounding"]="Penyesuaian Pembulatan";
+  I18N.dict.en["status.pending_approval"]="Pending Approval"; I18N.dict.id["status.pending_approval"]="Menunggu Persetujuan";
+  I18N.dict.en["status.approved"]="Approved"; I18N.dict.id["status.approved"]="Disetujui";
+  I18N.dict.en["status.rejected"]="Rejected"; I18N.dict.id["status.rejected"]="Ditolak";
+  I18N.dict.en["status.partial_deduction"]="Partially Deducted"; I18N.dict.id["status.partial_deduction"]="Sebagian Dikurangi";
+  I18N.dict.en["status.partial_rounding"]="Partially Rounded"; I18N.dict.id["status.partial_rounding"]="Sebagian Dibulatkan";
+  I18N.dict.en["status.deduction_settled"]="Fully Settled by Deduction"; I18N.dict.id["status.deduction_settled"]="Lunas melalui Pengurangan";
+  I18N.dict.en["status.partial_payment_partial_deduction"]="Partially Paid and Deducted"; I18N.dict.id["status.partial_payment_partial_deduction"]="Sebagian Dibayar dan Dikurangi";
+  I18N.dict.en["status.reversed"]="Reversed"; I18N.dict.id["status.reversed"]="Dibatalkan";
+  I18N.dict.en["status.cancelled"]="Cancelled"; I18N.dict.id["status.cancelled"]="Dibatalkan";
+  // Complete English and Bahasa Indonesia labels used by current CI/PL lists, forms and details.
+  I18N.dict.en["ci.col.ship_date"]="Ship Date"; I18N.dict.id["ci.col.ship_date"]="Tanggal Pengiriman";
+  I18N.dict.en["ci.col.related_logistics"]="Related Logistics Batch"; I18N.dict.id["ci.col.related_logistics"]="Batch Logistik Terkait";
+  I18N.dict.en["ci.col.inbound_status"]="Inbound Status"; I18N.dict.id["ci.col.inbound_status"]="Status Barang Masuk";
+  I18N.dict.en["ci.status.shipped"]="Shipped"; I18N.dict.id["ci.status.shipped"]="Dikirim";
+  I18N.dict.en["ci.more_pi"]="more"; I18N.dict.id["ci.more_pi"]="lainnya";
+  I18N.dict.en["ci.collapse"]="Show less"; I18N.dict.id["ci.collapse"]="Ciutkan";
+  I18N.dict.en["gen.L5783.2"]="For historical purchase amount and payable management only; does not affect inventory, WAC, or order forecasts."; I18N.dict.id["gen.L5783.2"]="Hanya untuk pengelolaan nilai pembelian historis dan utang; tidak memengaruhi inventaris, WAC, atau prakiraan pesanan.";
+  I18N.dict.en["ci.no.auto"]="Leave blank to generate automatically"; I18N.dict.id["ci.no.auto"]="Kosongkan untuk dibuat otomatis";
+  I18N.dict.en["ci.no.hint"]="Leave blank to generate automatically; entered values must be unique."; I18N.dict.id["ci.no.hint"]="Kosongkan untuk dibuat otomatis; nomor yang diisi harus unik.";
+  I18N.dict.en["app.select"]="Please select"; I18N.dict.id["app.select"]="Silakan pilih";
+  I18N.dict.en["hci.footer_btns"]="<button class=\"btn btn-secondary\" onclick=\"closeModal()\">Cancel</button><button class=\"btn btn-primary\" id=\"hci-save\" onclick=\"saveHistoricalCI()\">Import</button>";
+  I18N.dict.id["hci.footer_btns"]="<button class=\"btn btn-secondary\" onclick=\"closeModal()\">Batal</button><button class=\"btn btn-primary\" id=\"hci-save\" onclick=\"saveHistoricalCI()\">Impor</button>";
+  I18N.dict.en["hci.gross_auto_hint"]="When a PI is linked, the historical CI gross amount is calculated automatically from the CI line items."; I18N.dict.id["hci.gross_auto_hint"]="Jika PI ditautkan, total nilai barang CI historis dihitung otomatis dari rincian item CI.";
+  I18N.dict.en["hci.gross_auto_required"]="Select the related PI and enter the shipped quantity and unit price for each CI item; the gross amount is calculated automatically."; I18N.dict.id["hci.gross_auto_required"]="Pilih PI terkait dan isi jumlah pengiriman serta harga satuan setiap item CI; total nilai barang akan dihitung otomatis.";
+  I18N.dict.en["ci.new_ci"]="Create CI"; I18N.dict.id["ci.new_ci"]="Buat CI";
+  I18N.dict.en["ci.type.op"]="Operations CI"; I18N.dict.id["ci.type.op"]="CI Operasional";
+  I18N.dict.en["ci.type.hist"]="Historical CI"; I18N.dict.id["ci.type.hist"]="CI Historis";
+  I18N.dict.en["ci.type.hint"]="Operations CIs can be linked to multiple PIs; historical CIs are only for historical purchase amount management."; I18N.dict.id["ci.type.hint"]="CI Operasional dapat ditautkan ke beberapa PI; CI Historis hanya untuk pengelolaan nilai pembelian historis.";
+  I18N.dict.en["app.cancel"]="Cancel"; I18N.dict.id["app.cancel"]="Batal";
+  I18N.dict.en["ci.select_pi"]="Select Related PI"; I18N.dict.id["ci.select_pi"]="Pilih PI Terkait";
+  I18N.dict.en["field.shipment_batch"]="Shipment Batch"; I18N.dict.id["field.shipment_batch"]="Batch Pengiriman";
+  I18N.dict.en["ci.select_pi_first"]="Please select a supplier and PI first."; I18N.dict.id["ci.select_pi_first"]="Silakan pilih pemasok dan PI terlebih dahulu.";
+  I18N.dict.en["ci.new_op_ci"]="Create Operations CI"; I18N.dict.id["ci.new_op_ci"]="Buat CI Operasional";
+  I18N.dict.en["app.create"]="Create"; I18N.dict.id["app.create"]="Buat";
+  I18N.dict.en["ci.no_pi_sel"]="Please select at least one PI."; I18N.dict.id["ci.no_pi_sel"]="Silakan pilih minimal satu PI.";
+  I18N.dict.en["ci.ship_date_req"]="Please enter the actual shipment date."; I18N.dict.id["ci.ship_date_req"]="Silakan isi tanggal pengiriman aktual.";
+  I18N.dict.en["ci.no_items"]="Please add at least one shipment item."; I18N.dict.id["ci.no_items"]="Silakan tambahkan setidaknya satu item pengiriman.";
+  I18N.dict.en["app.creating"]="Creating..."; I18N.dict.id["app.creating"]="Membuat...";
+  I18N.dict.en["ci.created"]="CI created successfully"; I18N.dict.id["ci.created"]="CI berhasil dibuat";
+  I18N.dict.en["ci.error.history_edit_permission"]="You do not have permission to edit historical CIs."; I18N.dict.id["ci.error.history_edit_permission"]="Anda tidak memiliki izin untuk mengedit CI historis.";
+  I18N.dict.en["ci.toast.historical_updated"]="Historical CI updated successfully"; I18N.dict.id["ci.toast.historical_updated"]="CI historis berhasil diperbarui.";
+  I18N.dict.en["ci.error.minimum_two_batches"]="Please select at least two batches."; I18N.dict.id["ci.error.minimum_two_batches"]="Silakan pilih minimal dua batch.";
+  I18N.dict.en["ci.error.invalid_combined_delivery_fee"]="Please enter a valid combined delivery fee."; I18N.dict.id["ci.error.invalid_combined_delivery_fee"]="Silakan masukkan jumlah biaya pengiriman gabungan yang valid.";
+  I18N.dict.en["ci.error.clearance_method_required"]="Please select a clearance method: formal or non-formal."; I18N.dict.id["ci.error.clearance_method_required"]="Silakan pilih metode kepabeanan: formal atau non-formal.";
+  I18N.dict.en["permission.denied"]="You do not have permission to perform this action."; I18N.dict.id["permission.denied"]="Anda tidak memiliki izin untuk melakukan tindakan ini.";
+  I18N.dict.en["modal.body.viewCI"]="<div class=\"detail-card\" style=\"box-shadow:none;padding:0\"><div class=\"detail-section\"><h3>Basic Information</h3><div class=\"detail-grid\">{v1}<div class=\"detail-item\"><span class=\"detail-label\">Actual Shipment Date</span><span class=\"detail-value{v2}\">{v3}</span></div>{v4}{v5}{v6}</div></div></div>";
+  I18N.dict.id["modal.body.viewCI"]="<div class=\"detail-card\" style=\"box-shadow:none;padding:0\"><div class=\"detail-section\"><h3>Informasi Dasar</h3><div class=\"detail-grid\">{v1}<div class=\"detail-item\"><span class=\"detail-label\">Tanggal Pengiriman Aktual</span><span class=\"detail-value{v2}\">{v3}</span></div>{v4}{v5}{v6}</div></div></div>";
+  I18N.dict.id["html.renderCI"] = '<div id="flash-container"></div><div class="filter-bar"><div class="filter-form"><div class="filter-group"><label>Jenis Dokumen</label><select id="ci-source-mode" onchange="onCISourceModeChange()"><option value="operational">CI Operasional</option><option value="historical">CI Historis</option><option value="all">Semua</option></select></div>{v3}<div class="filter-actions"><button class="btn btn-primary btn-sm" onclick="loadCI()">Cari</button>{v1}{v2}</div></div></div><div class="table-section"><div class="table-section-title"><div class="table-section-title-left">🚚 Daftar CI/PL</div></div><div id="ci-purchase-summary"></div><div id="ci-table"></div></div>';
+
+  // CI-PL-EXTRA-LOCALE-DICT-V1
+  I18N.dict.en["ci.shared_fee.title"]="Add Combined Delivery Fee"; I18N.dict.id["ci.shared_fee.title"]="Tambah Biaya Pengiriman Gabungan";
+  I18N.dict.en["ci.shared_fee.title_with_no"]="Combined Delivery Fee — {v1}"; I18N.dict.id["ci.shared_fee.title_with_no"]="Biaya Pengiriman Gabungan — {v1}";
+  I18N.dict.en["ci.shared_fee.loading"]="Loading logistics batches and currencies…"; I18N.dict.id["ci.shared_fee.loading"]="Memuat batch logistik dan mata uang…";
+  I18N.dict.en["ci.shared_fee.min_batches"]="This CI has fewer than two logistics batches and cannot use combined delivery fees."; I18N.dict.id["ci.shared_fee.min_batches"]="CI ini memiliki kurang dari dua batch logistik sehingga tidak dapat menggunakan biaya pengiriman gabungan.";
+  I18N.dict.en["ci.shared_fee.description"]="Creates one payable and payment approval; allocates sea freight by CBM and air freight by KG."; I18N.dict.id["ci.shared_fee.description"]="Membuat satu utang dan satu persetujuan pembayaran; biaya laut dialokasikan berdasarkan CBM dan biaya udara berdasarkan KG.";
+  I18N.dict.en["ci.shared_fee.payee"]="Payment Recipient (matched to forwarder)"; I18N.dict.id["ci.shared_fee.payee"]="Penerima Pembayaran (sesuai ekspedisi)";
+  I18N.dict.en["ci.shared_fee.select_batches"]="Select logistics batches to allocate"; I18N.dict.id["ci.shared_fee.select_batches"]="Pilih batch logistik untuk dialokasikan";
+  I18N.dict.en["ci.shared_fee.currency"]="Fee Currency"; I18N.dict.id["ci.shared_fee.currency"]="Mata Uang Biaya";
+  I18N.dict.en["ci.shared_fee.amount"]="Combined Delivery Fee"; I18N.dict.id["ci.shared_fee.amount"]="Biaya Pengiriman Gabungan";
+  I18N.dict.en["ci.shared_fee.amount_placeholder"]="Actual total delivery fee paid"; I18N.dict.id["ci.shared_fee.amount_placeholder"]="Total biaya pengiriman aktual yang dibayarkan";
+  I18N.dict.en["ci.shared_fee.batch_select"]="Select logistics batches to allocate (at least two)"; I18N.dict.id["ci.shared_fee.batch_select"]="Pilih batch logistik untuk dialokasikan (minimal dua)";
+  I18N.dict.en["ci.shared_fee.sea"]="Sea"; I18N.dict.id["ci.shared_fee.sea"]="Laut";
+  I18N.dict.en["ci.shared_fee.air"]="Air"; I18N.dict.id["ci.shared_fee.air"]="Udara";
+  I18N.dict.en["ci.shared_fee.by_kg"]="by KG"; I18N.dict.id["ci.shared_fee.by_kg"]="berdasarkan KG";
+  I18N.dict.en["ci.shared_fee.forwarder"]="Forwarder"; I18N.dict.id["ci.shared_fee.forwarder"]="Ekspedisi";
+  I18N.dict.en["ci.shared_fee.payee_hint"]="The payee is determined from selected batches; batches with different forwarders cannot be combined."; I18N.dict.id["ci.shared_fee.payee_hint"]="Penerima pembayaran ditentukan dari batch yang dipilih; batch dengan ekspedisi berbeda tidak dapat digabungkan.";
+  I18N.dict.en["ci.shared_fee.mixed_hint"]="When selecting both sea and air batches, enter the fee amount for each transport mode."; I18N.dict.id["ci.shared_fee.mixed_hint"]="Jika memilih batch laut dan udara sekaligus, masukkan jumlah biaya untuk setiap moda transportasi.";
+  I18N.dict.en["ci.shared_fee.sea_amount"]="Sea Freight Amount"; I18N.dict.id["ci.shared_fee.sea_amount"]="Jumlah Biaya Laut";
+  I18N.dict.en["ci.shared_fee.air_amount"]="Air Freight Amount"; I18N.dict.id["ci.shared_fee.air_amount"]="Jumlah Biaya Udara";
+  I18N.dict.en["ci.shared_fee.remark_placeholder"]="Combined delivery after customs clearance"; I18N.dict.id["ci.shared_fee.remark_placeholder"]="Pengiriman gabungan setelah proses bea cukai";
+  I18N.dict.en["ci.shared_fee.submit"]="Create and Submit Payment Approval"; I18N.dict.id["ci.shared_fee.submit"]="Buat dan Ajukan Persetujuan Pembayaran";
+  I18N.dict.en["ci.shared_fee.load_failed"]="Failed to load: {v1}. Close and try again."; I18N.dict.id["ci.shared_fee.load_failed"]="Gagal memuat: {v1}. Tutup dan coba lagi.";
+  I18N.dict.en["ci.shared_fee.network_error"]="Network error"; I18N.dict.id["ci.shared_fee.network_error"]="Kesalahan jaringan";
+  I18N.dict.en["ci.shared_fee.batch_invalid"]="Selected logistics batch information is no longer valid."; I18N.dict.id["ci.shared_fee.batch_invalid"]="Informasi batch logistik yang dipilih sudah tidak berlaku.";
+  I18N.dict.en["ci.shared_fee.forwarder_missing"]="Some batches have no forwarder. Complete the logistics information first."; I18N.dict.id["ci.shared_fee.forwarder_missing"]="Beberapa batch belum memiliki ekspedisi. Lengkapi informasi logistik terlebih dahulu.";
+  I18N.dict.en["ci.shared_fee.forwarder_data_mismatch"]="Forwarder IDs do not match. Correct the batch information first."; I18N.dict.id["ci.shared_fee.forwarder_data_mismatch"]="ID ekspedisi tidak sesuai. Perbaiki informasi batch terlebih dahulu.";
+  I18N.dict.en["ci.shared_fee.different_forwarders"]="Batches with different forwarders cannot be combined. Create separate fees."; I18N.dict.id["ci.shared_fee.different_forwarders"]="Batch dengan ekspedisi berbeda tidak dapat digabungkan. Buat biaya secara terpisah.";
+  I18N.dict.en["ci.shared_fee.matched_forwarder"]="Matched forwarder: {v1} (same forwarder only)"; I18N.dict.id["ci.shared_fee.matched_forwarder"]="Ekspedisi cocok: {v1} (hanya ekspedisi yang sama)";
+  I18N.dict.en["ci.shared_fee.same_forwarder_required"]="Select batches from the same forwarder first."; I18N.dict.id["ci.shared_fee.same_forwarder_required"]="Pilih batch dari ekspedisi yang sama terlebih dahulu.";
+  I18N.dict.en["ci.shared_fee.confirm"]="This will create a payable expense and submit it for payment approval. Continue?"; I18N.dict.id["ci.shared_fee.confirm"]="Tindakan ini akan membuat utang dan mengajukan persetujuan pembayaran. Lanjutkan?";
+  I18N.dict.en["ci.shared_fee.submitting"]="Submitting…"; I18N.dict.id["ci.shared_fee.submitting"]="Mengirim…";
+  I18N.dict.en["ci.shared_fee.created"]="Combined delivery fee created and submitted for approval"; I18N.dict.id["ci.shared_fee.created"]="Biaya pengiriman gabungan berhasil dibuat dan diajukan untuk persetujuan";
+  I18N.dict.en["ci.shared_fee.saved_not_submitted"]="Fee saved, but automatic approval submission failed. Check the payment list."; I18N.dict.id["ci.shared_fee.saved_not_submitted"]="Biaya tersimpan, tetapi pengajuan persetujuan otomatis gagal. Periksa daftar pembayaran.";
+  I18N.dict.en["ci.clearance.unknown"]="Unrecognized clearance value"; I18N.dict.id["ci.clearance.unknown"]="Nilai metode kepabeanan tidak dikenali";
+  // CI-PL-INDONESIAN-VISIBLE-DICT-V1
+  I18N.dict.zh["ci.empty_records"]="暂无 CI 记录"; I18N.dict.en["ci.empty_records"]="No CI records"; I18N.dict.id["ci.empty_records"]="Tidak ada catatan CI";
+  I18N.dict.zh["ci.expand_historical_payment_detail"]="展开历史付款明细"; I18N.dict.en["ci.expand_historical_payment_detail"]="Expand historical payment details"; I18N.dict.id["ci.expand_historical_payment_detail"]="Perluas rincian pembayaran historis";
+  I18N.dict.zh["ci.wac.batch_not_found"]="物流批次不存在"; I18N.dict.en["ci.wac.batch_not_found"]="Logistics batch not found"; I18N.dict.id["ci.wac.batch_not_found"]="Batch logistik tidak ditemukan";
+  I18N.dict.zh["ci.wac.preview_failed"]="WAC预览加载失败"; I18N.dict.en["ci.wac.preview_failed"]="Failed to load WAC preview"; I18N.dict.id["ci.wac.preview_failed"]="Gagal memuat pratinjau WAC";
+  I18N.dict.zh["ci.wac.reason_required"]="请填写无需计算的原因"; I18N.dict.en["ci.wac.reason_required"]="Enter a reason for skipping WAC"; I18N.dict.id["ci.wac.reason_required"]="Silakan isi alasan untuk tidak menghitung WAC";
+  I18N.dict.zh["ci.wac.excluded"]="已标记为无需计算"; I18N.dict.en["ci.wac.excluded"]="Marked as no calculation required"; I18N.dict.id["ci.wac.excluded"]="Ditandai sebagai tidak perlu dihitung";
+  I18N.dict.zh["ci.wac.exclude_failed"]="标记无需计算失败"; I18N.dict.en["ci.wac.exclude_failed"]="Failed to mark WAC as not required"; I18N.dict.id["ci.wac.exclude_failed"]="Gagal menandai sebagai tidak perlu dihitung";
+  I18N.dict.zh["ci.wac.restored"]="批次已恢复到WAC待确认列表"; I18N.dict.en["ci.wac.restored"]="Batch restored to pending WAC confirmation"; I18N.dict.id["ci.wac.restored"]="Batch telah dikembalikan ke daftar WAC yang menunggu konfirmasi";
+  I18N.dict.zh["ci.wac.restore_failed"]="恢复失败，请刷新后重试"; I18N.dict.en["ci.wac.restore_failed"]="Restore failed. Refresh and retry"; I18N.dict.id["ci.wac.restore_failed"]="Pemulihan gagal. Segarkan halaman lalu coba lagi.";
+  I18N.dict.zh["ci.wac.cc_unavailable"]="当前版本未加载WAC CC功能，请刷新页面后重试"; I18N.dict.en["ci.wac.cc_unavailable"]="WAC CC is unavailable in this version. Refresh and retry"; I18N.dict.id["ci.wac.cc_unavailable"]="Fitur WAC CC tidak tersedia pada versi ini. Segarkan halaman lalu coba lagi.";
+  I18N.dict.zh["ci.edit.cancelled"]="已作废或冲销的 CI 不能编辑"; I18N.dict.en["ci.edit.cancelled"]="Voided or reversed CIs cannot be edited."; I18N.dict.id["ci.edit.cancelled"]="CI yang dibatalkan atau dibalik tidak dapat diedit.";
+  I18N.dict.zh["ci.edit.post_pl_note"]="该 CI 已生成 PL。为保护已形成的业务记录，此处仅允许修改 CI 编号；系统会同步更新关联 PL 和物流批次中的 CI 编号，不会修改 CI 金额、数量、付款记录、入库记录或 WAC 记录。"; I18N.dict.en["ci.edit.post_pl_note"]="This CI already has a PL. To protect existing business records, only the CI number can be changed here. The linked PL and logistics batches will be updated; CI amounts, quantities, payment records, inbound records, and WAC records will remain unchanged."; I18N.dict.id["ci.edit.post_pl_note"]="CI ini sudah memiliki PL. Untuk melindungi catatan bisnis yang sudah terbentuk, hanya nomor CI yang dapat diubah di sini. PL terkait dan batch logistik akan diperbarui; nilai, kuantitas, catatan pembayaran, catatan barang masuk, dan catatan WAC tidak akan berubah.";
+  I18N.dict.zh["ci.edit.ci_no"]="CI号"; I18N.dict.en["ci.edit.ci_no"]="CI No."; I18N.dict.id["ci.edit.ci_no"]="No. CI";
+  I18N.dict.zh["ci.edit.save"]="保存修改"; I18N.dict.en["ci.edit.save"]="Save Changes"; I18N.dict.id["ci.edit.save"]="Simpan Perubahan";
+  I18N.dict.zh["ci.edit.title"]="修改 CI 编号"; I18N.dict.en["ci.edit.title"]="Edit CI Number"; I18N.dict.id["ci.edit.title"]="Ubah Nomor CI";
+  I18N.dict.zh["ci.edit.empty_no"]="CI号不能为空"; I18N.dict.en["ci.edit.empty_no"]="CI number is required."; I18N.dict.id["ci.edit.empty_no"]="Nomor CI wajib diisi.";
+  I18N.dict.zh["ci.edit.saving"]="保存中…"; I18N.dict.en["ci.edit.saving"]="Saving…"; I18N.dict.id["ci.edit.saving"]="Menyimpan…";
+  I18N.dict.zh["ci.edit.updated"]="CI 编号已更新"; I18N.dict.en["ci.edit.updated"]="CI number updated successfully."; I18N.dict.id["ci.edit.updated"]="Nomor CI berhasil diperbarui.";
+  I18N.dict.zh["ci.inbound_export_exceljs_unavailable"]='ExcelJS尚未加载'; I18N.dict.en["ci.inbound_export_exceljs_unavailable"]='ExcelJS is not available'; I18N.dict.id["ci.inbound_export_exceljs_unavailable"]='ExcelJS tidak tersedia';
+  I18N.dict.zh["ci.inbound_export_no_pl_items"]='该CI没有可导出的PL商品明细'; I18N.dict.en["ci.inbound_export_no_pl_items"]='This CI has no PL item details to export'; I18N.dict.id["ci.inbound_export_no_pl_items"]='CI ini tidak memiliki rincian barang PL untuk diekspor';
+  I18N.dict.zh["ci.inbound_export_exceljs_load_failed"]='ExcelJS加载失败'; I18N.dict.en["ci.inbound_export_exceljs_load_failed"]='Failed to load ExcelJS'; I18N.dict.id["ci.inbound_export_exceljs_load_failed"]='Gagal memuat ExcelJS';
+  I18N.dict.zh["ci.inbound_export_exceljs_file_failed"]='ExcelJS文件加载失败，请检查系统部署'; I18N.dict.en["ci.inbound_export_exceljs_file_failed"]='Failed to load the ExcelJS file. Check the system deployment.'; I18N.dict.id["ci.inbound_export_exceljs_file_failed"]='Gagal memuat file ExcelJS. Periksa penerapan sistem.';
+  I18N.dict.zh["ci.inbound_export_api_not_ready"]='系统接口尚未就绪，请刷新页面后重试'; I18N.dict.en["ci.inbound_export_api_not_ready"]='The system API is not ready. Refresh the page and try again.'; I18N.dict.id["ci.inbound_export_api_not_ready"]='API sistem belum siap. Segarkan halaman lalu coba lagi.';
+  I18N.dict.zh["hci.edit.clearance_unset"]='未设置'; I18N.dict.en["hci.edit.clearance_unset"]='Not Set'; I18N.dict.id["hci.edit.clearance_unset"]='Belum Diatur';
+  I18N.dict.zh["hci.edit.note"]='可修改历史 CI 基础信息、日期、运费及关税。已发生的付款事实和关联 PI 的 SKU 出货快照会受到保护，不会因编辑而被覆盖。'; I18N.dict.en["hci.edit.note"]='You can edit historical CI details, dates, freight, and customs duty. Existing payment facts and SKU shipment snapshots linked to the PI are protected and will not be overwritten.'; I18N.dict.id["hci.edit.note"]='Anda dapat mengedit detail CI historis, tanggal, ongkir, dan bea masuk. Catatan pembayaran yang sudah terjadi serta snapshot pengiriman SKU pada PI terkait dilindungi dan tidak akan ditimpa.';
+  I18N.dict.zh["hci.edit.ci_no"]='历史 CI 编号'; I18N.dict.en["hci.edit.ci_no"]='Historical CI Number'; I18N.dict.id["hci.edit.ci_no"]='Nomor CI Historis';
+  I18N.dict.zh["hci.edit.supplier_snapshot"]='供应商（快照）'; I18N.dict.en["hci.edit.supplier_snapshot"]='Supplier (Snapshot)'; I18N.dict.id["hci.edit.supplier_snapshot"]='Pemasok (Snapshot)';
+  I18N.dict.zh["hci.edit.ci_date"]='CI 日期'; I18N.dict.en["hci.edit.ci_date"]='CI Date'; I18N.dict.id["hci.edit.ci_date"]='Tanggal CI';
+  I18N.dict.zh["hci.edit.payment_terms"]='付款条件 / 账期'; I18N.dict.en["hci.edit.payment_terms"]='Payment Terms'; I18N.dict.id["hci.edit.payment_terms"]='Ketentuan Pembayaran';
+  I18N.dict.zh["hci.edit.balance_due"]='尾款到期日'; I18N.dict.en["hci.edit.balance_due"]='Final Balance Due Date'; I18N.dict.id["hci.edit.balance_due"]='Tanggal Jatuh Tempo Pelunasan';
+  I18N.dict.zh["hci.edit.gross_amount"]='总货款'; I18N.dict.en["hci.edit.gross_amount"]='Gross Goods Amount'; I18N.dict.id["hci.edit.gross_amount"]='Total Nilai Barang';
+  I18N.dict.zh["hci.edit.historical_paid_readonly"]='导入前历史已付款（只读）'; I18N.dict.en["hci.edit.historical_paid_readonly"]='Historical Amount Paid Before Import (Read-only)'; I18N.dict.id["hci.edit.historical_paid_readonly"]='Jumlah Pembayaran Historis Sebelum Impor (Hanya Baca)';
+  I18N.dict.zh["hci.edit.locked_note"]='该记录已有 PI SKU 出货快照或付款流水，总货款与币种暂不可修改，避免影响 PI 出货及财务结算。'; I18N.dict.en["hci.edit.locked_note"]='This record has PI SKU shipment snapshots or payment transactions. Gross goods amount and currency cannot be changed to protect PI shipments and financial settlement.'; I18N.dict.id["hci.edit.locked_note"]='Catatan ini sudah memiliki snapshot pengiriman SKU PI atau transaksi pembayaran. Total nilai barang dan mata uang tidak dapat diubah untuk melindungi pengiriman PI dan penyelesaian keuangan.';
+  I18N.dict.zh["hci.edit.unlocked_note"]='当前尚无 PI SKU 出货快照或付款流水，允许修改货款总额。'; I18N.dict.en["hci.edit.unlocked_note"]='No PI SKU shipment snapshots or payment transactions exist yet. The gross goods amount can be edited.'; I18N.dict.id["hci.edit.unlocked_note"]='Belum ada snapshot pengiriman SKU PI atau transaksi pembayaran. Total nilai barang dapat diedit.';
+  I18N.dict.zh["hci.edit.goods_and_payments"]='货款及历史付款'; I18N.dict.en["hci.edit.goods_and_payments"]='Goods Amount and Historical Payments'; I18N.dict.id["hci.edit.goods_and_payments"]='Nilai Barang dan Pembayaran Historis';
+  I18N.dict.zh["hci.edit.logistics_and_duty"]='物流费用及关税'; I18N.dict.en["hci.edit.logistics_and_duty"]='Logistics Fees and Customs Duty'; I18N.dict.id["hci.edit.logistics_and_duty"]='Biaya Logistik dan Bea Masuk';
+  I18N.dict.zh["hci.edit.freight_currency"]='运费币种'; I18N.dict.en["hci.edit.freight_currency"]='Freight Currency'; I18N.dict.id["hci.edit.freight_currency"]='Mata Uang Ongkir';
+  I18N.dict.zh["hci.edit.amounts_hidden"]='当前账号没有金额查看权限，金额字段不可见，也不会提交金额修改。'; I18N.dict.en["hci.edit.amounts_hidden"]='Your account does not have permission to view amounts. Amount fields are hidden and no amount changes will be submitted.'; I18N.dict.id["hci.edit.amounts_hidden"]='Akun Anda tidak memiliki izin untuk melihat nilai. Kolom nilai disembunyikan dan perubahan nilai tidak akan dikirim.';
+  I18N.dict.zh["hci.edit.items_readonly_note"]='SKU 明细与 PI 已出货数量关联，保留原始快照，不在普通编辑中改写。'; I18N.dict.en["hci.edit.items_readonly_note"]='SKU details are linked to shipped quantities in the PI and retained as an original snapshot. They cannot be changed in the standard edit form.'; I18N.dict.id["hci.edit.items_readonly_note"]='Rincian SKU terkait dengan jumlah yang telah dikirim pada PI dan disimpan sebagai snapshot asli. Rincian ini tidak dapat diubah melalui formulir edit biasa.';
+  I18N.dict.zh["hci.edit.title"]='编辑历史 CI - {v1}'; I18N.dict.en["hci.edit.title"]='Edit Historical CI - {v1}'; I18N.dict.id["hci.edit.title"]='Edit CI Historis - {v1}';
+  I18N.dict.zh["hci.edit.save"]='保存修改'; I18N.dict.en["hci.edit.save"]='Save Changes'; I18N.dict.id["hci.edit.save"]='Simpan Perubahan';
+  I18N.dict.zh["hci.freight_amount"]='总运费'; I18N.dict.en["hci.freight_amount"]='Total Freight'; I18N.dict.id["hci.freight_amount"]='Total Ongkir';
+  I18N.dict.zh["hci.customs_duty_idr"]='关税（IDR）'; I18N.dict.en["hci.customs_duty_idr"]='Customs Duty (IDR)'; I18N.dict.id["hci.customs_duty_idr"]='Bea Masuk (IDR)';
+  I18N.dict.zh["hci.customs_duty_rmb"]='关税（RMB）'; I18N.dict.en["hci.customs_duty_rmb"]='Customs Duty (RMB)'; I18N.dict.id["hci.customs_duty_rmb"]='Bea Masuk (RMB)';
+  I18N.dict.en["pi.number_locked"]="PI No. (Locked)"; I18N.dict.id["pi.number_locked"]="No. PI (Terkunci)";
+  I18N.dict.en["pi.supplier_locked"]="Supplier (Locked)"; I18N.dict.id["pi.supplier_locked"]="Pemasok (Terkunci)";
+  I18N.dict.en["pi.select_warehouse"]="Select warehouse"; I18N.dict.id["pi.select_warehouse"]="Pilih gudang";
+  I18N.dict.en["pi.select_brand"]="Select brand"; I18N.dict.id["pi.select_brand"]="Pilih merek";
+  I18N.dict.en["pi.currency.locked_hint"]="The currency cannot be changed while the deposit payment is pending approval."; I18N.dict.id["pi.currency.locked_hint"]="Mata uang tidak dapat diubah selama pembayaran uang muka menunggu persetujuan.";
+  I18N.dict.en["pi.multi_po_dimension_locked"]="Country, brand, warehouse, and currency are locked for a multi-PO PI."; I18N.dict.id["pi.multi_po_dimension_locked"]="Negara, merek, gudang, dan mata uang dikunci untuk PI dengan beberapa PO.";
+  I18N.dict.en["pi.edit.saving_status"]="Saving. Please do not submit again…"; I18N.dict.id["pi.edit.saving_status"]="Sedang menyimpan. Jangan kirim ulang…";
+  I18N.dict.en["pi.edit.save_failed"]="Save failed. Check the error message and try again."; I18N.dict.id["pi.edit.save_failed"]="Gagal menyimpan. Periksa pesan kesalahan lalu coba lagi.";
+  I18N.dict.en["gen.L5468.2"]="<div style=\"margin-bottom:12px;padding:8px 12px;background:#f0f5ff;border:1px solid #adc6ff;border-radius:6px;font-size:12px;color:#333\">Edit mode: Update PI header and line items, then review the differences. Saving uses the backend update API; payment-term changes also update the supplier’s last-used term. The PI number can be changed only before downstream processing and must remain unique. Supplier is locked; linked POs can still be filtered, added, or removed.</div>"; I18N.dict.id["gen.L5468.2"]="<div style=\"margin-bottom:12px;padding:8px 12px;background:#f0f5ff;border:1px solid #adc6ff;border-radius:6px;font-size:12px;color:#333\">Mode edit: Ubah informasi utama PI dan rincian barang, lalu tinjau perbedaannya. Penyimpanan menggunakan API backend; perubahan syarat pembayaran juga memperbarui syarat terakhir yang digunakan pemasok. Nomor PI hanya dapat diubah sebelum proses lanjutan dan harus tetap unik. Pemasok dikunci; PO terkait tetap dapat difilter, ditambahkan, atau dihapus.</div>";
+
+  // I18N-20261212: close semantic-key gaps discovered by scanning every app.js t() callsite.
+  // These are visible labels, validation messages and action feedback previously falling back to Chinese.
+  Object.assign(I18N.dict.en, {
+    'action.next':'Next','action.prev':'Previous','ci.customer_ph':'Customer Name',
+    'ci.inbound_status.completed':'Received','ci.inbound_status.none':'Not Received','ci.inbound_status.partial':'Partially Received',
+    'cockpit.anomaly_banner':'{v1} credit payment(s) are missing a payable date. Click to review.','cockpit.cur_unsettled':'Currently Outstanding',
+    'cockpit.layer_core':'Key Metrics','cockpit.layer_focus':'Priority Attention','cockpit.layer_structure':'Payables Structure','cockpit.layer_supplier_risk':'Supplier Risk',
+    'cockpit.lbl_nearest_due':'Nearest Due','cockpit.secondary_title':'Expand to view: Expense Type Summary · Payables Details',
+    'cockpit.status_done':'Completed','cockpit.status_due_soon_short':'Due Soon','cockpit.status_normal_short':'Outstanding',
+    'col.file_row':'File Row','col.source_file':'Source File','confirm.sales_delete':'Delete the {n} selected sales records?\nSales statistics and demand forecasts for the related SKUs will be updated accordingly.',
+    'err.preflight_failed':'Preflight Check Failed','filter.all':'All','flash.sales_deleted':'Deleted {n} sales records','fro.shipped_amount':'Shipped',
+    'html.pay.th.ciTerms':'CI Payment Terms','html.sales.total_records':'Total {n} records',
+    'inv.col_allowed_wh':'Allowed Warehouses','inv.col_suggestion':'Suggested Action','inv.col_warehouse':'Warehouse',
+    'inv.country_no_wh_msg':'Row {n}: No active warehouse exists for country {c}. Check the country and warehouse names.',
+    'inv.export.amount_loading':'Financial amounts are still loading. Please export again later.','inv.kpi.unit':'Units','inv.kpi.unknown_cur':'Unknown',
+    'inv.snapshot.cutoff':'Inventory data as of: ','inv.snapshot.inconsistent':'Inventory snapshot dates are inconsistent. Check synchronization.','inv.snapshot.unset':'Not Set',
+    'inv.warehouse_block_title':'Warehouse Validation','inv.warehouse_empty_msg':'Row {n}: Warehouse is required. Select or enter an existing system warehouse.',
+    'inv.warehouse_missing_msg':'Row {n}: {c} / {w} does not exist. Correct it and import again. Allowed warehouses: {a}.','inv.warehouse_none':'(None)',
+    'login.feishu_disabled':'🔒 Feishu Sign-in Not Configured','login.feishu_unconfigured':'Feishu sign-in is not configured (FEISHU_APP_ID/REDIRECT_URI missing). Use the Local Emergency Sign-in below.',
+    'logistics.list.loading':'Loading logistics batches…','logistics.list.loading_hint':'Retrieving logistics batches for this CI. Please wait.',
+    'logistics.action.notify':'Send Listing Reminder','logistics.edit.actual_arrival':'Actual Arrival Date','logistics.edit.arrival_saved':'Arrival date saved',
+    'logistics.filter.brand':'Brand','logistics.filter.country':'Country','logistics.filter.warehouse':'Warehouse','logistics.listing.cc':'Listing CC',
+    'logistics.listing.no_users':'No users available','logistics.listing.owner':'Listing Owner','logistics.listing.owner_required':'Select at least one listing owner',
+    'logistics.listing.section':'Listing Information','logistics.listing.status_updated':'Listing status updated','logistics.toast.notify_sent':'Listing reminder sent',
+    'nav.consignment':'Consignment Inventory','nav.consignment.country':'Country','nav.consignment.country_ph':'Country','nav.price_system':'Price System','nav.wac_history':'WAC History','nav.warehouse':'Warehouses',
+    'payable_list.btn_submit_approval':'Submit for Approval','payable_list.col_country':'Country','payable_list.col_paydate':'Payable Date','payable_list.col_pr_status':'Payment Request Status','payable_list.col_supplier':'Supplier',
+    'payable_list.merged_balance_title':'The CI balance combines {v1} PI balance(s); payment facts are recorded at CI level.','payable_list.pr_action':'Actions',
+    'payable_list.submit_fail':'Failed to submit for approval: {v1}','payable_list.submit_no_id':'Payment Request ID is missing','payable_list.submit_success':'Submitted for approval',
+    'payment.actual_paid_amount':'Actual Payment Amount','payment.actual_paid_date':'Actual Payment Date','payment.alloc_empty':'Allocation details are required for combined payments',
+    'payment.alloc_fee':'Expense Item','payment.alloc_mismatch':'The allocation total must equal the actual payment amount','payment.alloc_negative':'Allocation amounts cannot be negative',
+    'payment.alloc_ok':'✓ Allocation total matches the actual payment amount','payment.alloc_over':'Exceeds the actual payment amount','payment.alloc_placeholder':'Enter the actual payment amount to allocate automatically',
+    'payment.alloc_remain':'Remaining Unpaid','payment.alloc_required':'Enter the allocation amount for each expense item','payment.alloc_this':'Allocated This Time',
+    'payment.alloc_title':'Combined Payment Details (Manual Allocation)','payment.alloc_total':'Allocated','payment.alloc_unassigned':'Remaining Unallocated',
+    'payment.confirm_pay_btn':'Confirm Payment','payment.confirm_pay_success':'Payment confirmed and settlement completed','payment.ded_other':'Other','payment.ded_other_payment':'Overpayment on Other Payment','payment.ded_price_diff':'Price Difference',
+    'payment.ded_reason_required':'Enter a reason or remark when applying a deduction','payment.ded_type_required':'Select a deduction source type when applying a deduction','payment.ded_type_select':'Select',
+    'payment.deduction_amount':'Deduction Amount','payment.deduction_placeholder':'Optional. Leave blank if there is no deduction','payment.deduction_reason':'Deduction Reason / Remark','payment.deduction_reason_placeholder':'Recommended when a deduction is applied','payment.deduction_source_type':'Deduction Source Type',
+    'payment.err_amount_required':'Actual payment amount must be greater than 0','payment.err_date_required':'Select the actual payment date','payment.err_exceed_outstanding':'Actual payment + deduction + rounding cannot exceed the current outstanding amount',
+    'payment.err_form_missing':'Payment confirmation form is not loaded','payment.est_formula':'= Current Outstanding − Actual Payment − Deduction − Rounding','payment.estimated_outstanding':'Estimated Outstanding Amount',
+    'payment.final_approve_btn':'Approve & Pay','payment.final_approve_confirm':'Approve the final step and execute payment? This will automatically settle the payment.','payment.final_approve_success':'Final approval granted. Payment completed.',
+    'payment.final_payment_hint':'Payment settlement is executed automatically after final approval. Existing payments and deductions are deducted from the request amount first. The request is fully settled when actual payment plus rounding equals the current outstanding amount; otherwise it is recorded as a partial payment.',
+    'payment.final_payment_info':'Final Payment Information','payment.finance_pay_confirm':'Payment Confirmation','payment.paid_date':'Actual Payment Date','payment.payment_account':'Payment Account','payment.payment_account_placeholder':'Optional. Used to record the settlement account',
+    'payment.rounding_amount':'Rounding Amount','payment.rounding_placeholder':'Optional. Leave blank if no rounding is applied','payment.rounding_reason':'Rounding Reason','payment.rounding_reason_placeholder':'Recommended',
+    'payment.source_th_ci':'Related CI','payment.source_th_fee':'Expense No.','payment.source_th_no':'Source No.','payment.source_th_req_amount':'Requested Amount This Time','payment.source_th_src_amount':'Source Amount','payment.source_th_terms':'Payment Terms','payment.source_th_type':'Source Type',
+    'payment.source_total_req':'Total Requested This Time','payment.source_trace_all_nos':'All Source Numbers:','payment.source_trace_empty':'No source details were resolved (no source relationship is stored for this payment request).',
+    'payment.source_trace_hint':'Source relationships come from payment_request_items → payable_items (multi mode) or legacy payment-request header fields. This table is for traceability and display only; it does not affect payable, deduction, paid, or unpaid calculations.',
+    'payment.source_trace_title':'Payment Source Details','payment.state_pay_confirming':'Payment Confirmation in Progress','payment.state_pending_approval':'Pending Approval','payment.state_pending_pay_confirm':'Pending Payment Confirmation',
+    'pi.filter.all':'All','pi.no_po':'No Association','pi.po_filter_hint':'Select a country and supplier first, or no approved POs match the current filters.','pi.po_mismatch':'This PO does not match the selected country or supplier. Select another PO.',
+    'po.create_success_with_warning':'PO created successfully, but ','po.price_confirmed':'Price Confirmed','po.price_pending':'FOB Price Required','po.price_status':'Price Status',
+    'rp.review.col.brand':'Brand','rp.review.col.sku':'SKU','toast.avail_qty_required':'Available quantity is required and must be numeric',
+    'toast.import_failed2':'Import failed: {c} added, {f} failed','toast.import_no_data':'No valid data: {c} added, {f} failed','toast.import_partial':'Import partially completed: {c} added, {f} failed',
+    'wac.bigseller_country_mismatch':'The CI destination country does not match the BigSeller source country. BigSeller is used for Bekasi, Indonesia; use Zhisu Warehouse history for Thailand and Malaysia.',
+    'wac.bigseller_country_unresolved':'The CI country cannot be confirmed. Automatic matching has been blocked. Check the destination warehouse and country master data.',
+    'wac.zhisu.clamped':'Current inventory is below this CI batch quantity for {count} SKU(s). Original inventory was treated as 0: {skus}',
+    'wac.zhisu.country_mismatch':'The CI country does not match the Zhisu Warehouse file.','wac.zhisu.country_unresolved':'The CI destination country cannot be identified. Automatic calculation was blocked.',
+    'wac.zhisu.country_unsupported':'Original inventory back-calculation from Zhisu Warehouse supports Malaysia and Thailand only.',
+    'wac.zhisu.desc':'Original inventory = max(current available inventory at Zhisu Warehouse − quantity received in this CI batch, 0). SKUs not present in the file are treated as having 0 current inventory.',
+    'wac.zhisu.partial':'Zhisu inventory recognized. Calculated {matched} SKU(s); {missing} more require manual review.','wac.zhisu.source_unresolved':'Unable to identify the Zhisu source warehouse in the file.',
+    'wac.zhisu.success':'Original inventory calculated for {count} SKU(s) using current Zhisu Warehouse inventory.','wac.zhisu.summary':'Warehouse: {warehouse} · Snapshot Date: {snapshot} · Automatically Calculated: {matched} SKU(s)',
+    'wac.zhisu.title':'Current Zhisu Warehouse Inventory Recognized','wac.zhisu.unresolved':'{count} SKU(s) could not be calculated automatically due to duplicate or invalid inventory records. Enter them manually: {skus}'
+  });
+  Object.assign(I18N.dict.id, {
+    'action.next':'Berikutnya','action.prev':'Sebelumnya','ci.customer_ph':'Nama Pelanggan',
+    'ci.inbound_status.completed':'Sudah Diterima','ci.inbound_status.none':'Belum Diterima','ci.inbound_status.partial':'Diterima Sebagian',
+    'cockpit.anomaly_banner':'{v1} pembayaran kredit belum memiliki tanggal jatuh tempo. Klik untuk meninjau.','cockpit.cur_unsettled':'Belum Dilunasi Saat Ini',
+    'cockpit.layer_core':'Metrik Utama','cockpit.layer_focus':'Prioritas Perhatian','cockpit.layer_structure':'Struktur Utang','cockpit.layer_supplier_risk':'Risiko Pemasok',
+    'cockpit.lbl_nearest_due':'Jatuh Tempo Terdekat','cockpit.secondary_title':'Buka untuk melihat: Ringkasan Jenis Biaya · Rincian Utang',
+    'cockpit.status_done':'Selesai','cockpit.status_due_soon_short':'Segera Jatuh Tempo','cockpit.status_normal_short':'Belum Lunas',
+    'col.file_row':'Baris File','col.source_file':'File Sumber','confirm.sales_delete':'Hapus {n} catatan penjualan yang dipilih?\nStatistik penjualan dan perkiraan permintaan SKU terkait akan diperbarui.',
+    'err.preflight_failed':'Pemeriksaan Awal Gagal','filter.all':'Semua','flash.sales_deleted':'{n} catatan penjualan dihapus','fro.shipped_amount':'Sudah Dikirim',
+    'html.pay.th.ciTerms':'Syarat Pembayaran CI','html.sales.total_records':'Total {n} catatan',
+    'inv.col_allowed_wh':'Gudang yang Diizinkan','inv.col_suggestion':'Tindakan yang Disarankan','inv.col_warehouse':'Gudang',
+    'inv.country_no_wh_msg':'Baris {n}: Tidak ada gudang aktif untuk negara {c}. Periksa nama negara dan gudang.',
+    'inv.export.amount_loading':'Data nilai masih dimuat. Silakan ekspor kembali nanti.','inv.kpi.unit':'Unit','inv.kpi.unknown_cur':'Tidak Diketahui',
+    'inv.snapshot.cutoff':'Data persediaan per: ','inv.snapshot.inconsistent':'Tanggal snapshot persediaan tidak konsisten. Periksa sinkronisasi.','inv.snapshot.unset':'Belum Diatur',
+    'inv.warehouse_block_title':'Validasi Gudang','inv.warehouse_empty_msg':'Baris {n}: Gudang wajib diisi. Pilih atau masukkan gudang yang sudah terdaftar di sistem.',
+    'inv.warehouse_missing_msg':'Baris {n}: {c} / {w} tidak ditemukan. Perbaiki lalu impor kembali. Gudang yang diizinkan: {a}.','inv.warehouse_none':'(Tidak Ada)',
+    'login.feishu_disabled':'🔒 Login Feishu Belum Dikonfigurasi','login.feishu_unconfigured':'Login Feishu belum dikonfigurasi (FEISHU_APP_ID/REDIRECT_URI tidak tersedia). Gunakan Login Darurat Lokal di bawah.',
+    'logistics.list.loading':'Memuat batch logistik…','logistics.list.loading_hint':'Mengambil informasi batch logistik untuk CI ini. Harap tunggu.',
+    'logistics.action.notify':'Kirim Pengingat Listing','logistics.edit.actual_arrival':'Tanggal Kedatangan Aktual','logistics.edit.arrival_saved':'Tanggal kedatangan disimpan',
+    'logistics.filter.brand':'Merek','logistics.filter.country':'Negara','logistics.filter.warehouse':'Gudang','logistics.listing.cc':'CC Listing',
+    'logistics.listing.no_users':'Tidak ada pengguna yang tersedia','logistics.listing.owner':'Penanggung Jawab Listing','logistics.listing.owner_required':'Pilih setidaknya satu penanggung jawab listing',
+    'logistics.listing.section':'Informasi Listing','logistics.listing.status_updated':'Status listing diperbarui','logistics.toast.notify_sent':'Pengingat listing telah dikirim',
+    'nav.consignment':'Persediaan Konsinyasi','nav.consignment.country':'Negara','nav.consignment.country_ph':'Negara','nav.price_system':'Sistem Harga','nav.wac_history':'Riwayat WAC','nav.warehouse':'Gudang',
+    'payable_list.btn_submit_approval':'Ajukan Persetujuan','payable_list.col_country':'Negara','payable_list.col_paydate':'Tanggal Jatuh Tempo','payable_list.col_pr_status':'Status Permintaan Pembayaran','payable_list.col_supplier':'Pemasok',
+    'payable_list.merged_balance_title':'Sisa pembayaran CI ini menggabungkan {v1} sisa pembayaran PI; fakta pembayaran dicatat pada tingkat CI.','payable_list.pr_action':'Tindakan',
+    'payable_list.submit_fail':'Gagal mengajukan persetujuan: {v1}','payable_list.submit_no_id':'ID Permintaan Pembayaran tidak tersedia','payable_list.submit_success':'Berhasil diajukan untuk persetujuan',
+    'payment.actual_paid_amount':'Jumlah Pembayaran Aktual','payment.actual_paid_date':'Tanggal Pembayaran Aktual','payment.alloc_empty':'Rincian alokasi wajib diisi untuk pembayaran gabungan',
+    'payment.alloc_fee':'Item Biaya','payment.alloc_mismatch':'Total alokasi harus sama dengan jumlah pembayaran aktual','payment.alloc_negative':'Jumlah alokasi tidak boleh negatif',
+    'payment.alloc_ok':'✓ Total alokasi sesuai dengan jumlah pembayaran aktual','payment.alloc_over':'Melebihi jumlah pembayaran aktual','payment.alloc_placeholder':'Masukkan jumlah pembayaran aktual untuk alokasi otomatis',
+    'payment.alloc_remain':'Sisa Belum Dibayar','payment.alloc_required':'Masukkan jumlah alokasi untuk setiap item biaya','payment.alloc_this':'Dialokasikan Kali Ini',
+    'payment.alloc_title':'Rincian Pembayaran Gabungan (Alokasi Manual)','payment.alloc_total':'Sudah Dialokasikan','payment.alloc_unassigned':'Sisa Belum Dialokasikan',
+    'payment.confirm_pay_btn':'Konfirmasi Pembayaran','payment.confirm_pay_success':'Pembayaran dikonfirmasi dan penyelesaian selesai','payment.ded_other':'Lainnya','payment.ded_other_payment':'Kelebihan Pembayaran Lainnya','payment.ded_price_diff':'Selisih Harga',
+    'payment.ded_reason_required':'Isi alasan atau catatan saat mengajukan potongan','payment.ded_type_required':'Pilih jenis sumber potongan saat mengajukan potongan','payment.ded_type_select':'Pilih',
+    'payment.deduction_amount':'Jumlah Potongan','payment.deduction_placeholder':'Opsional. Kosongkan jika tidak ada potongan','payment.deduction_reason':'Alasan / Catatan Potongan','payment.deduction_reason_placeholder':'Disarankan jika ada potongan','payment.deduction_source_type':'Jenis Sumber Potongan',
+    'payment.err_amount_required':'Jumlah pembayaran aktual harus lebih besar dari 0','payment.err_date_required':'Pilih tanggal pembayaran aktual','payment.err_exceed_outstanding':'Pembayaran aktual + potongan + pembulatan tidak boleh melebihi jumlah terutang saat ini',
+    'payment.err_form_missing':'Formulir konfirmasi pembayaran belum dimuat','payment.est_formula':'= Sisa Terutang Saat Ini − Pembayaran Aktual − Potongan − Pembulatan','payment.estimated_outstanding':'Perkiraan Sisa Terutang',
+    'payment.final_approve_btn':'Setujui & Bayar','payment.final_approve_confirm':'Setujui tahap akhir dan jalankan pembayaran? Tindakan ini akan menyelesaikan pembayaran secara otomatis.','payment.final_approve_success':'Persetujuan akhir diberikan. Pembayaran selesai.',
+    'payment.final_payment_hint':'Penyelesaian pembayaran dijalankan otomatis setelah persetujuan akhir. Pembayaran dan potongan yang sudah berlaku akan dikurangkan dari jumlah permintaan terlebih dahulu. Permintaan dianggap lunas jika pembayaran aktual ditambah pembulatan sama dengan sisa terutang saat ini; jika tidak, dicatat sebagai pembayaran sebagian.',
+    'payment.final_payment_info':'Informasi Pembayaran Akhir','payment.finance_pay_confirm':'Konfirmasi Pembayaran','payment.paid_date':'Tanggal Pembayaran Aktual','payment.payment_account':'Rekening Pembayaran','payment.payment_account_placeholder':'Opsional. Untuk mencatat rekening pembayaran pada penyelesaian',
+    'payment.rounding_amount':'Jumlah Pembulatan','payment.rounding_placeholder':'Opsional. Kosongkan jika tidak ada pembulatan','payment.rounding_reason':'Alasan Pembulatan','payment.rounding_reason_placeholder':'Disarankan',
+    'payment.source_th_ci':'CI Terkait','payment.source_th_fee':'Nomor Biaya','payment.source_th_no':'Nomor Sumber','payment.source_th_req_amount':'Jumlah Permintaan Kali Ini','payment.source_th_src_amount':'Jumlah Sumber','payment.source_th_terms':'Syarat Pembayaran','payment.source_th_type':'Jenis Sumber',
+    'payment.source_total_req':'Total Permintaan Kali Ini','payment.source_trace_all_nos':'Semua Nomor Sumber:','payment.source_trace_empty':'Rincian sumber tidak ditemukan (hubungan sumber tidak tersimpan di database untuk permintaan pembayaran ini).',
+    'payment.source_trace_hint':'Hubungan sumber berasal dari payment_request_items → payable_items (mode multi) atau kolom pada header permintaan pembayaran (data lama). Tabel ini hanya untuk pelacakan dan tampilan; tidak memengaruhi perhitungan utang, potongan, pembayaran, atau sisa pembayaran.',
+    'payment.source_trace_title':'Rincian Sumber Pembayaran','payment.state_pay_confirming':'Konfirmasi Pembayaran Berlangsung','payment.state_pending_approval':'Menunggu Persetujuan','payment.state_pending_pay_confirm':'Menunggu Konfirmasi Pembayaran',
+    'pi.filter.all':'Semua','pi.no_po':'Tidak Terkait','pi.po_filter_hint':'Pilih negara dan pemasok terlebih dahulu, atau tidak ada PO disetujui yang sesuai dengan filter saat ini.','pi.po_mismatch':'PO ini tidak cocok dengan negara atau pemasok yang dipilih. Pilih PO lain.',
+    'po.create_success_with_warning':'PO berhasil dibuat, tetapi ','po.price_confirmed':'Harga Dikonfirmasi','po.price_pending':'Harga FOB Perlu Dilengkapi','po.price_status':'Status Harga',
+    'rp.review.col.brand':'Merek','rp.review.col.sku':'SKU','toast.avail_qty_required':'Jumlah tersedia wajib diisi dan harus berupa angka',
+    'toast.import_failed2':'Impor gagal: {c} ditambahkan, {f} gagal','toast.import_no_data':'Tidak ada data valid: {c} ditambahkan, {f} gagal','toast.import_partial':'Impor selesai sebagian: {c} ditambahkan, {f} gagal',
+    'wac.bigseller_country_mismatch':'Negara tujuan CI tidak sesuai dengan negara sumber data BigSeller. BigSeller digunakan untuk Bekasi, Indonesia; gunakan riwayat Gudang Zhisu untuk Thailand dan Malaysia.',
+    'wac.bigseller_country_unresolved':'Negara CI tidak dapat dipastikan. Pencocokan otomatis diblokir. Periksa master gudang tujuan dan negara.',
+    'wac.zhisu.clamped':'Persediaan saat ini lebih rendah daripada jumlah CI batch ini untuk {count} SKU. Persediaan awal dianggap 0: {skus}',
+    'wac.zhisu.country_mismatch':'Negara CI tidak sesuai dengan file Gudang Zhisu.','wac.zhisu.country_unresolved':'Negara tujuan CI tidak dapat dikenali. Perhitungan otomatis diblokir.',
+    'wac.zhisu.country_unsupported':'Perhitungan mundur persediaan awal dari Gudang Zhisu hanya mendukung Malaysia dan Thailand.',
+    'wac.zhisu.desc':'Persediaan awal = max(persediaan tersedia saat ini di Gudang Zhisu − jumlah yang diterima pada batch CI ini, 0). SKU yang tidak ada di file dianggap memiliki persediaan saat ini 0.',
+    'wac.zhisu.partial':'Persediaan Zhisu dikenali. {matched} SKU dihitung; {missing} lainnya perlu diperiksa manual.','wac.zhisu.source_unresolved':'Tidak dapat mengenali gudang sumber Zhisu dalam file.',
+    'wac.zhisu.success':'Persediaan awal untuk {count} SKU dihitung berdasarkan persediaan Gudang Zhisu saat ini.','wac.zhisu.summary':'Gudang: {warehouse} · Tanggal Snapshot: {snapshot} · Dihitung Otomatis: {matched} SKU',
+    'wac.zhisu.title':'Persediaan Gudang Zhisu Saat Ini Dikenali','wac.zhisu.unresolved':'{count} SKU tidak dapat dihitung otomatis karena catatan persediaan duplikat atau tidak valid. Isi secara manual: {skus}'
+  });
 })();
