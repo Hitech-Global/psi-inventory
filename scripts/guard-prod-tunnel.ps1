@@ -109,7 +109,10 @@ if (-not $mode) { Warn '没有发现正在运行的 cloudflared —— 将按标
 
 Sec '3. 探测凭据'
 $configPath = $null
-foreach ($cand in @("$env:USERPROFILE\.cloudflared\config.yml", "$env:USERPROFILE\.cloudflared\config.yaml",
+# ★ 必须包含 C:\cloudflared\.cloudflared\config.yml —— 生产机的真实位置。
+#   漏了它会退化成 'C:\cloudflared\config.yml'（不存在）→ 用错配置重建服务 → 隧道直接断。
+foreach ($cand in @('C:\cloudflared\.cloudflared\config.yml', 'C:\cloudflared\.cloudflared\config.yaml',
+                    "$env:USERPROFILE\.cloudflared\config.yml", "$env:USERPROFILE\.cloudflared\config.yaml",
                     'C:\Program Files\cloudflared\config.yml', 'C:\cloudflared\config.yml')) {
     if (Test-Path -LiteralPath $cand) { $configPath = $cand; break }
 }
@@ -148,11 +151,17 @@ if ($mode -eq 'task') {
 Start-Sleep -Seconds 2
 
 Sec '6. 注册 Windows 服务（失败自动重启）'
+# ★ 用 sc config 改 binPath，不要 stop + delete + create：
+#   delete 会把服务连同其配置一起丢掉，而且 create 需要重新授权才能恢复。
 if (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue) {
-    Warn "服务 $ServiceName 已存在，先移除再重建"
-    & sc.exe stop $ServiceName 2>&1 | Out-Null
-    & sc.exe delete $ServiceName 2>&1 | Out-Null
-    Start-Sleep -Seconds 2
+    Ok "服务 $ServiceName 已存在 —— 直接改 binPath（保留已有配置与 failure 策略）"
+    & sc.exe config $ServiceName binPath= $binPath 2>&1 | Out-Null
+    & sc.exe failure $ServiceName reset= 86400 actions= restart/10000/restart/30000/restart/60000 2>&1 | Out-Null
+    & sc.exe failureflag $ServiceName 1 2>&1 | Out-Null
+    & sc.exe start $ServiceName 2>&1 | Out-Null
+    Start-Sleep -Seconds 6
+    Ok "服务已更新并重启（未删除重建）"
+    exit 0
 }
 # 用 sc create 而不是 New-Service：前者能直接配 failure recovery。
 $binPath = '"{0}" {1}' -f $exe, $argsLine
