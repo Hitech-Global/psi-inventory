@@ -47,7 +47,7 @@ function testShopDirectoryUsesSameStylesAsShopee() {
   assert.match(render[0], /class="apps-head"/, '要复用 apps-head 的标题块');
   assert.match(render[0], /class="apps-table-wrap"/, '要复用 apps-table-wrap');
   assert.match(render[0], /class="apps-table tiktok-apps-table"/, '要复用 apps-table');
-  for (const col of ['apps-col-shop', 'apps-col-app', 'apps-col-state', 'apps-col-action']) {
+  for (const col of ['apps-col-shop', 'apps-col-seller', 'apps-col-state', 'apps-col-action']) {
     assert.match(render[0], new RegExp(col), `列样式缺少 ${col}`);
   }
 }
@@ -64,6 +64,14 @@ function testColumnsHaveTheirOwnWidths() {
 
   const css = fs.readFileSync(path.join(webDir, 'styles.css'), 'utf8');
   assert.match(css, /\.tiktok-apps-table\s*\{[^}]*white-space:\s*nowrap/, '格子不许换行');
+  // ★ 不能蹭 Shopee 那几个 class ——
+  //   它们的 width 声明条数被另一个测试守着（店铺表五列，四个定宽、一个自适应）。
+  //   往里插一条 `.apps-col-app{width:...}`，那个守卫就数错个数了。
+  const shopeeWidths = [...css.matchAll(/\.apps-col-(?:shop|app|note|state|action)\{width:(\d+)px\}/g)];
+  assert.strictEqual(
+    shopeeWidths.length, 4,
+    'Shopee 那组 class 的 width 声明必须恰好 4 条 —— TikTok 的列不许混进去',
+  );
   assert.match(css, /\.apps-col-cipher\{width:\d+px\}/, 'cipher 绑定列要有宽度');
   assert.match(css, /\.apps-col-expires\{width:\d+px\}/, '令牌到期列要有宽度');
   // ★ 六列加起来别太宽 —— 窄窗口里要放得下（容器有横向滚动，
