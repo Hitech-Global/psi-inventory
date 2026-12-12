@@ -297,3 +297,63 @@ test('forecast-generated PO and PI mutations refresh suggestions and publish a r
   assert.match(server, /app\.post\('\/api\/proforma-invoices'[\s\S]*collectPIForecastKeys/);
   assert.match(server, /app\.post\('\/api\/proforma-invoices\/:id\/void'[\s\S]*refreshForecastAfterProcurementMutationBestEffort/);
 });
+
+
+test('startup PO forecast backfill runs only once after a successful migration', async () => {
+  const start = server.indexOf('const STARTUP_PO_FORECAST_BACKFILL_KEY');
+  const end = server.indexOf('function bumpForecastDataRevision()', start);
+  assert.ok(start >= 0 && end > start, 'one-time startup backfill helper exists');
+  const helper = server.slice(start, end);
+  const state = { marker: null, calls: 0, keys: [{ sku_code: 'SKU-A', country: 'ID' }] };
+  const context = {
+    STARTUP_PO_FORECAST_BACKFILL_KEY: '__internal_startup_po_forecast_backfill_v1',
+    queryOne: () => state.marker ? { value: state.marker } : null,
+    query: () => ({ rows: state.keys }),
+    refreshForecastAfterProcurementMutationBestEffort: async () => {
+      state.calls++;
+      return { success: true, updated: 1, revision: 'rev-1' };
+    },
+    run: (_sql, params) => { state.marker = params[1]; },
+    Date
+  };
+  vm.createContext(context);
+  vm.runInContext(helper + '\\nthis.runBackfill = runStartupForecastPOBackfill;', context);
+  const first = await context.runBackfill();
+  const second = await context.runBackfill();
+  assert.equal(first.success, true);
+  assert.equal(first.refreshed_keys, 1);
+  assert.equal(second.skipped, true);
+  assert.equal(state.calls, 1, 'a completed backfill must not refresh or bump revisions again');
+});
+
+test('failed startup PO forecast backfill remains retryable', async () => {
+  const start = server.indexOf('const STARTUP_PO_FORECAST_BACKFILL_KEY');
+  const end = server.indexOf('function bumpForecastDataRevision()', start);
+  const helper = server.slice(start, end);
+  const state = { marker: null, calls: 0, keys: [{ sku_code: 'SKU-A', country: 'ID' }] };
+  const context = {
+    STARTUP_PO_FORECAST_BACKFILL_KEY: '__internal_startup_po_forecast_backfill_v1',
+    queryOne: () => state.marker ? { value: state.marker } : null,
+    query: () => ({ rows: state.keys }),
+    refreshForecastAfterProcurementMutationBestEffort: async () => {
+      state.calls++;
+      return { success: state.calls > 1, error: 'FORECAST_SYNC_FAILED' };
+    },
+    run: (_sql, params) => { state.marker = params[1]; },
+    Date
+  };
+  vm.createContext(context);
+  vm.runInContext(helper + '\\nthis.runBackfill = runStartupForecastPOBackfill;', context);
+  const first = await context.runBackfill();
+  assert.equal(first.success, false);
+  assert.equal(state.marker, null, 'failed migration must not be marked complete');
+  const second = await context.runBackfill();
+  assert.equal(second.success, true);
+  assert.equal(state.calls, 2);
+});
+
+test('startup invokes the one-time PO forecast migration instead of refreshing on every deploy', () => {
+  assert.match(server, /runStartupForecastPOBackfill\(\)/);
+  assert.doesNotMatch(server, /setImmediate\(\(\) => \{\s*try \{\s*const keys = query\([\s\S]*?refreshForecastAfterProcurementMutationBestEffort\(keys, 'STARTUP-PO-FORECAST'\)/);
+  assert.match(server, /key NOT IN \('__internal_replenishment_data_revision', '__internal_startup_po_forecast_backfill_v1'\)/);
+});
