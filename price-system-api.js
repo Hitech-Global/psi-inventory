@@ -1757,6 +1757,7 @@ function registerPriceSystemRoutes(app, deps) {
       }
       if (String(sourceScheme.country || '') !== String(scheme.country || '') || String(sourceScheme.brand || '') !== String(scheme.brand || '')) throw new Error('引用来源必须与当前方案属于同一国家和品牌：' + field.field_name);
       if (!schemeAccess(req, res, sourceScheme)) throw new Error('没有权限读取引用来源价格方案：' + sourceScheme.id);
+      const sourceCacheHit = cache.has(sourceSchemeId);
       const sourceBuildStartedAt = Date.now();
       const sourceData = buildSchemeData(req, res, sourceScheme, referenceStack.concat(String(scheme.id)), cache, fxRates, detailSku);
       const sourceBuildMs = Date.now() - sourceBuildStartedAt;
@@ -1780,7 +1781,7 @@ function registerPriceSystemRoutes(app, deps) {
         source_scheme_lookup_ms: sourceSchemeLookupMs,
         source_build_ms: sourceBuildMs,
         source_field_metadata_ms: sourceFieldMetadataMs,
-        source_cache_hit: cache.has(sourceSchemeId),
+        source_cache_hit: sourceCacheHit,
         source_sku_count: Array.isArray(sourceData.rows) ? sourceData.rows.length : 0,
         elapsed_ms: Date.now() - referenceFieldStartedAt
       });
