@@ -122,3 +122,24 @@ test('projection fails closed when an inbound batch has no ETA or confirmed quan
   assert.equal(result.reason, 'incomplete_inbound_batch_data');
   assert.equal(result.unestimated_batch_count, 1);
 });
+
+
+test('optimized weekday-count forecast matches day-by-day calculation across varied calendar ranges',()=>{
+  const weights=[0.55,0.8,1.1,1.35,0.95,1.4,0.85];
+  const startBase=Date.parse('2024-01-01T00:00:00Z');
+  for(let i=0;i<180;i++){
+    const startDate=new Date(startBase+i*13*86400000).toISOString().slice(0,10);
+    const length=1+(i*37%420);
+    const endDate=new Date(startBase+(i*13+length-1)*86400000).toISOString().slice(0,10);
+    const monthly=137.25+(i*19.7);
+    const actual=forecastDemandForDateRange(monthly,weights,startDate,endDate);
+    const normalized=weights.map(value=>value/(weights.reduce((sum,item)=>sum+item,0)/7));
+    const daily=monthly/30;
+    let expected=0;
+    for(let day=0;day<length;day++){
+      const weekday=new Date(startBase+(i*13+day)*86400000).getUTCDay();
+      expected+=daily*normalized[weekday];
+    }
+    assert.ok(Math.abs(actual-expected)<1e-9*Math.max(1,Math.abs(expected)),`${startDate} to ${endDate}: ${actual} != ${expected}`);
+  }
+});
