@@ -78,13 +78,45 @@ npm cache clean --force 2>&1 | Out-Null
 Write-Host '  npm cache 已清'
 
 Step '3/5' "切换 registry 并全局安装 Desktop Commander"
+
+# ★ 先杀掉可能还在跑的旧安装。
+#   上一次没退干净的 npm i -g 会锁住 node_modules 里的目录，
+#   新的一次要 rename 它时报 EBUSY（resource busy or locked）。
+Get-Process node -ErrorAction SilentlyContinue |
+  Where-Object { $_.StartTime -lt (Get-Date).AddMinutes(-2) } |
+  ForEach-Object {
+    Write-Host ("  结束占用中的 node 进程 PID " + $_.Id + "（" + $_.StartTime + " 启动）")
+    Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue
+  }
+Start-Sleep -Seconds 2
+
+# ★ 清掉上一次失败留下的半截目录（EBUSY 的重命名目标就是它）。
+$globalRoot = Join-Path $env:APPDATA 'npm\node_modules\@wonderwhy-er'
+if (Test-Path $globalRoot) {
+  Write-Host '  清理上次失败的残留：'
+  Get-ChildItem $globalRoot -Directory -Force -ErrorAction SilentlyContinue |
+    ForEach-Object {
+      Write-Host ("    删除 " + $_.Name)
+      Remove-Item $_.FullName -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+# ★ 跳过二进制下载 —— 这是「一直转圈」的真正原因。
+#   puppeteer 的 postinstall 会从 storage.googleapis.com 拉 Chromium（约 150MB，
+#   国内极慢甚至被墙）；sharp 与 @vscode/ripgrep 也要从 GitHub Releases 拉。
+#   这些**不走 npm registry**，所以换源根本没用 —— 只能让 postinstall 别跑。
+#   remote 模式只做终端和文件，不需要浏览器。
+$env:PUPPETEER_SKIP_DOWNLOAD = 'true'
+$env:PUPPETEER_SKIP_CHROMIUM_DOWNLOAD = 'true'
+Write-Host '  已设置 PUPPETEER_SKIP_DOWNLOAD（不下载 Chromium / sharp / ripgrep）'
+
 Write-Host ("  registry = " + $Registry)
 npm config set registry $Registry
-npm i -g @wonderwhy-er/desktop-commander@latest
+npm i -g @wonderwhy-er/desktop-commander@latest --ignore-scripts
 if ($LASTEXITCODE -ne 0) {
   Write-Host '  官方源安装失败，改用 npmmirror 重试' -ForegroundColor Yellow
   npm config set registry 'https://registry.npmmirror.com'
-  npm i -g @wonderwhy-er/desktop-commander@latest
+  npm i -g @wonderwhy-er/desktop-commander@latest --ignore-scripts
   if ($LASTEXITCODE -ne 0) {
     Write-Host '  ✗ 两个源都装不上。请检查网络（直连 npmjs 是否可达：' -ForegroundColor Red
     Write-Host '    curl.exe -I --max-time 20 https://registry.npmjs.org/ajv )' -ForegroundColor Red
