@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   一键恢复 Desktop Commander Remote，并顺手清掉生产机上失效的代理环境变量。
 
