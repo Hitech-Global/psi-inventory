@@ -1555,7 +1555,7 @@ function afRenderCards(f){
   const st=_afState[f.id]||{};
   const levels=(st.levels||[]).slice().sort((a,b)=>a.level-b.level);
   const nodes=levels.length
-    ? levels.map(lv=>{const sem=afNodeSemanticLabel(f.business_type,lv.level);const head=sem?('<b>'+lv.level+'级 '+esc(sem)+'</b>'):(lv.level+' 审批人');return '<div style="margin:4px 0">'+head+'：'+afApproverName(lv.approver_user_id)+'</div>';}).join('')
+    ? levels.map(lv=>{const sem=afNodeSemanticLabel(f.business_type,lv.level);const head=sem?('<b>'+t('approval_flow.level_label','{level} 级',{level:lv.level})+' '+esc(sem)+'</b>'):t('approval_flow.approver_label','{level} Approver',{level:lv.level});return '<div style="margin:4px 0">'+head+'：'+afApproverName(lv.approver_user_id)+'</div>';}).join('')
     : '<div class="muted-hint">'+t('approval_flow.empty_nodes','暂无审批节点，点击「编辑流程」配置')+'</div>';
   return '<div style="border:1px solid #e5e7eb;border-radius:8px;padding:14px;margin-bottom:14px">'+
     '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">'+
