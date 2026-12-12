@@ -16,3 +16,13 @@ test('price-system data build reports non-sensitive stage timings and workload c
   assert.ok(api.includes('field_count: fields.length'));
   assert.ok(api.includes('detail_only: !!detailSku'));
 });
+
+
+test('price-system request timing includes pre-build CI refresh and exchange-rate stages',()=>{
+  assert.ok(api.includes("console.info('[price-system-request-perf]'"));
+  for (const key of ['access_check_ms','redragon_ci_refresh_attempted','redragon_ci_refresh_ms','field_catalog_ms','fx_resolve_ms','build_scheme_data_ms','response_write_ms','request_total_ms']) {
+    assert.ok(api.includes(key), 'missing request timing stage: ' + key);
+  }
+  assert.ok(api.includes('redragon_ci_source_lines'));
+  assert.ok(api.includes('redragon_ci_updated'));
+});
