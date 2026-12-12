@@ -6383,4 +6383,45 @@ I18N.dict.zh["user.external.pending"]="您的外部账号已注册，等待管�
     'wac.zhisu.success':'Persediaan awal untuk {count} SKU dihitung berdasarkan persediaan Gudang Zhisu saat ini.','wac.zhisu.summary':'Gudang: {warehouse} · Tanggal Snapshot: {snapshot} · Dihitung Otomatis: {matched} SKU',
     'wac.zhisu.title':'Persediaan Gudang Zhisu Saat Ini Dikenali','wac.zhisu.unresolved':'{count} SKU tidak dapat dihitung otomatis karena catatan persediaan duplikat atau tidak valid. Isi secara manual: {skus}'
   });
+
+  // I18N-20261212: complete CI inbound-form export UI and validation messages.
+  Object.assign(I18N.dict.en, {
+    'ci.inbound_export_title':'Export Zhisu Warehouse Inbound Form',
+    'ci.inbound_export_button':'Export Inbound Form',
+    'ci.inbound_export_loading':'Exporting…',
+    'ci.inbound_export_success':'Inbound form exported: {count} item rows',
+    'ci.inbound_export_api_not_ready':'The system API is not ready. Refresh the page and try again.',
+    'ci.inbound_export_exceljs_unavailable':'ExcelJS is not available',
+    'ci.inbound_export_exceljs_load_failed':'Failed to load ExcelJS',
+    'ci.inbound_export_exceljs_file_failed':'Failed to load the ExcelJS file. Check the system deployment.',
+    'ci.inbound_export_no_pl_items':'This CI has no PL item details to export',
+    'ci.inbound_export_ci_not_found':'CI not found or has been deleted',
+    'ci.inbound_export_country_unsupported':'Only Thailand and Malaysia CIs are supported',
+    'ci.inbound_export_warehouse_unsupported':'The CI destination warehouse is not Zhisu Warehouse. This inbound-form template cannot be used.',
+    'ci.inbound_export_ci_voided':'A voided CI cannot be exported as an inbound form',
+    'ci.inbound_export_pl_missing':'This CI has no valid associated PL item details',
+    'ci.inbound_export_ean_missing':'The following SKUs have no EAN in the SKU Master: {skus}',
+    'ci.inbound_export_package_invalid':'Carton count, total quantity, or quantity per carton is incomplete or inconsistent for the following SKUs: {skus}',
+    'ci.inbound_export_failed':'Failed to export the inbound form'
+  });
+  Object.assign(I18N.dict.id, {
+    'ci.inbound_export_title':'Ekspor Formulir Barang Masuk Gudang Zhisu',
+    'ci.inbound_export_button':'Ekspor Formulir Barang Masuk',
+    'ci.inbound_export_loading':'Sedang mengekspor…',
+    'ci.inbound_export_success':'Formulir barang masuk berhasil diekspor: {count} baris item',
+    'ci.inbound_export_api_not_ready':'API sistem belum siap. Muat ulang halaman lalu coba lagi.',
+    'ci.inbound_export_exceljs_unavailable':'ExcelJS tidak tersedia',
+    'ci.inbound_export_exceljs_load_failed':'Gagal memuat ExcelJS',
+    'ci.inbound_export_exceljs_file_failed':'Gagal memuat file ExcelJS. Periksa deployment sistem.',
+    'ci.inbound_export_no_pl_items':'CI ini tidak memiliki rincian item PL untuk diekspor',
+    'ci.inbound_export_ci_not_found':'CI tidak ditemukan atau telah dihapus',
+    'ci.inbound_export_country_unsupported':'Hanya CI Thailand dan Malaysia yang didukung',
+    'ci.inbound_export_warehouse_unsupported':'Gudang tujuan CI bukan Gudang Zhisu. Template formulir barang masuk ini tidak dapat digunakan.',
+    'ci.inbound_export_ci_voided':'CI yang telah dibatalkan tidak dapat diekspor sebagai formulir barang masuk',
+    'ci.inbound_export_pl_missing':'CI ini tidak memiliki rincian item PL terkait yang valid',
+    'ci.inbound_export_ean_missing':'SKU berikut tidak memiliki EAN di Master SKU: {skus}',
+    'ci.inbound_export_package_invalid':'Jumlah karton, kuantitas total, atau jumlah per karton belum lengkap atau tidak konsisten untuk SKU berikut: {skus}',
+    'ci.inbound_export_failed':'Gagal mengekspor formulir barang masuk'
+  });
+
 })();
