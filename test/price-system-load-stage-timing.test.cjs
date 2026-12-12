@@ -31,3 +31,9 @@ test('price-system request timing includes pre-build CI refresh and exchange-rat
   assert.ok(api.includes('GROUP BY sr.sku_code, ${salesDate}'));
   assert.ok(api.includes('redragon_ci_updated'));
 });
+
+test('price-system request performance captures individual reference source build timings',()=>{
+  for (const key of ['referencePerfDetails','referenceCount','referenceUniqueSourceCount','source_scheme_lookup_ms','source_build_ms','source_field_metadata_ms','source_cache_hit']) {
+    assert.ok(api.includes(key), 'missing reference timing detail: ' + key);
+  }
+});
