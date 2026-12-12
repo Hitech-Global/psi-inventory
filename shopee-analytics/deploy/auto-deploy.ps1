@@ -12,6 +12,22 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repo = 'Hitech-Global/psi-inventory'
+
+# ★ 生产机的系统代理指向 Clash Verge（127.0.0.1:7890）。Clash 没在跑时，
+#   所有走系统代理的 HTTPS 请求都会失败 → CI 检查拿不到 run → 部署被无限期推迟
+#   （日志表现为 "Deployment deferred: CI for <sha> is missing"）。
+#   GitHub 直连是通的（api.github.com:443 / codeload.github.com:443 均可达），
+#   所以这里显式把 .NET 的默认代理置空，强制直连。
+function Invoke-DirectRest {
+    param([Parameter(Mandatory = $true)][string]$Uri, [int]$TimeoutSec = 60)
+    $prev = [System.Net.WebRequest]::DefaultWebProxy
+    try {
+        [System.Net.WebRequest]::DefaultWebProxy = $null
+        Invoke-RestMethod -Uri $Uri -Headers @{ 'User-Agent' = 'shopee-auto-deploy' } -TimeoutSec $TimeoutSec -ErrorAction Stop
+    } finally {
+        [System.Net.WebRequest]::DefaultWebProxy = $prev
+    }
+}
 if (-not $RepoRoot) {
     $RepoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
 }
@@ -93,7 +109,7 @@ try {
     Write-Log "Deployment started (account=$env:USERNAME, branch=$Branch)"
 
     $api = "https://api.github.com/repos/$repo/commits/$Branch"
-    $json = Invoke-RestMethod -Uri $api -Headers @{ 'User-Agent' = 'shopee-auto-deploy' } -TimeoutSec 60 -ErrorAction Stop
+    $json = Invoke-DirectRest -Uri $api -TimeoutSec 60
     $remoteCommit = [string]$json.sha
     if ($remoteCommit -notmatch '^[0-9a-f]{40}$') { throw 'GitHub did not return a valid commit SHA.' }
     Write-Log "Resolved source commit $remoteCommit"
@@ -106,10 +122,13 @@ try {
     # A direct push can arrive before CI is finished. Never deploy untested
     # commits: check the exact SHA, not the branch's most recent green run.
     $ciApi = "https://api.github.com/repos/$repo/actions/workflows/shopee-analytics-ci.yml/runs?head_sha=$remoteCommit&event=push&per_page=10"
-    $ci = Invoke-RestMethod -Uri $ciApi -Headers @{ 'User-Agent' = 'shopee-auto-deploy' } -TimeoutSec 60 -ErrorAction Stop
+    $ci = Invoke-DirectRest -Uri $ciApi -TimeoutSec 60
     $run = $ci.workflow_runs | Where-Object { $_.head_sha -eq $remoteCommit -and $_.event -eq 'push' } | Select-Object -First 1
     if (-not $run -or $run.status -ne 'completed' -or $run.conclusion -ne 'success') {
-        Write-Log "Deployment deferred: CI for $remoteCommit is missing, pending or unsuccessful."
+        $why = if (-not $run) { "no workflow run found for head_sha (event=push)" }
+               elseif ($run.status -ne 'completed') { "run status=$($run.status)" }
+               else { "run conclusion=$($run.conclusion)" }
+        Write-Log "Deployment deferred: CI for $remoteCommit is missing, pending or unsuccessful ($why)."
         exit 0
     }
 
