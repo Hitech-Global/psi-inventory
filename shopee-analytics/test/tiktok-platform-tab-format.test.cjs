@@ -1,0 +1,168 @@
+'use strict';
+
+/**
+ * 「平台接入」弹窗里的 TikTok Shop 页签，要和 Shopee 页签是同一种格式。
+ *
+ * 覆盖三组约束：
+ *   1. **结构对齐** —— Shopee 那边是「应用级卡片 + 下面的目录」，
+ *      TikTok 这边不能只有一个孤零零的卡片；
+ *   2. **店铺级属性放进行里** —— 区域组 / 卖家类型 / cipher 绑定
+ *      是**每家店**各有一份，挂在应用级卡片上显示成「（无）」，
+ *      读者会以为没配好；
+ *   3. **不编造、不放宽** —— 没有接入就明说没有，
+ *      令牌失效要说失效，不能显示成已授权。
+ */
+
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+
+const webDir = path.join(__dirname, '..', 'web');
+const ui = fs.readFileSync(path.join(webDir, 'platform-connections-ui-v1.js'), 'utf8');
+const oauth = fs.readFileSync(path.join(__dirname, '..', 'src', 'tiktok-oauth-service.js'), 'utf8');
+
+// ---------------------------------------------------------------------------
+// 1. 结构对齐
+// ---------------------------------------------------------------------------
+
+function testTiktokTabHasShopDirectory() {
+  assert.match(
+    ui,
+    /<div class="apps" id="platformTiktokApps"><\/div>/,
+    'TikTok 页签要有店铺目录区 —— 和 Shopee 那边是同一个 class',
+  );
+  // ★ 以前这里只有一个空的 ul，写着「暂无店铺」——
+  //   它既不是目录，也看不出每家店的状态。
+  assert.doesNotMatch(
+    ui,
+    /id="platformTiktokShops"/,
+    '旧的空店铺列表已经换成目录区了',
+  );
+}
+
+function testShopDirectoryUsesSameStylesAsShopee() {
+  const render = ui.match(/function renderTiktokShops\([\s\S]*?\n  \}/);
+  assert.ok(render, '找不到 renderTiktokShops');
+  // ★ 复用 Shopee 那一套 class —— 两边读起来才是一套东西。
+  assert.match(render[0], /class="apps-head"/, '要复用 apps-head 的标题块');
+  assert.match(render[0], /class="apps-table-wrap"/, '要复用 apps-table-wrap');
+  assert.match(render[0], /class="apps-table"/, '要复用 apps-table');
+  for (const col of ['apps-col-shop', 'apps-col-app', 'apps-col-state', 'apps-col-action']) {
+    assert.match(render[0], new RegExp(col), `列样式缺少 ${col}`);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 2. 店铺级属性放进行里
+// ---------------------------------------------------------------------------
+
+function testAppCardOnlyShowsOverallState() {
+  const load = ui.match(/async function loadTiktok\(\)[\s\S]*?\n  \}/);
+  assert.ok(load, '找不到 loadTiktok');
+  // 应用级卡片只说整体：授权了几家、凭据配了没有。
+  assert.match(load[0], /\[t\('shops'\)/, '卡片要显示已授权店铺数');
+  assert.match(load[0], /\[t\('credential'\)/, '卡片要显示凭据状态');
+  // ★ 店铺级属性不能留在应用级卡片上 ——
+  //   它们显示成「（无）」时，读者会以为没配好，
+  //   其实是每家店各有一份、该在行里看。
+  assert.doesNotMatch(load[0], /\[t\('region'\)/, '区域组是店铺级属性，不该在卡片上');
+  assert.doesNotMatch(load[0], /\[t\('sellerType'\)/, '卖家类型是店铺级属性，不该在卡片上');
+  assert.doesNotMatch(load[0], /\[t\('cipher'\)/, 'cipher 绑定是店铺级属性，不该在卡片上');
+}
+
+function testShopRowCarriesShopLevelAttributes() {
+  const render = ui.match(/function renderTiktokShops\([\s\S]*?\n  \}/);
+  assert.ok(render, '找不到 renderTiktokShops');
+  assert.match(render[0], /shop\.sellerType/, '行里要显示卖家类型');
+  assert.match(render[0], /shop\.cipherBound/, '行里要显示 cipher 绑定状态');
+  assert.match(render[0], /shop\.tokenExpiresAt/, '行里要显示令牌到期');
+  assert.match(render[0], /shop\.regionGroup/, '行里要显示区域组');
+  assert.match(render[0], /shop\.shopId/, '行里要显示店铺 ID');
+}
+
+function testBackendSendsRegionGroupPerShop() {
+  assert.match(oauth, /region_group, expires_at/, '查询要带上 region_group');
+  assert.match(
+    oauth,
+    /regionGroup: String\(row\.region_group \|\| regionGroup\)/,
+    '每家店都要带自己的区域组 —— 只在顶上写一个的话，读者不知道哪一行属于哪一组',
+  );
+}
+
+// ---------------------------------------------------------------------------
+// 3. 不编造、不放宽
+// ---------------------------------------------------------------------------
+
+function testTokenStateIsHonest() {
+  const render = ui.match(/function renderTiktokShops\([\s\S]*?\n  \}/);
+  assert.ok(render, '找不到 renderTiktokShops');
+  // 令牌刷不动 → 说失效，不能显示成已授权。
+  // ★ 只查「代码里出现过 refreshError」不够 ——
+  //   把判定写成 `const broken = false` 的话，那个词照样在代码里，
+  //   但失效的店会被显示成已授权。所以要查**判定表达式本身**。
+  assert.match(
+    render[0],
+    /const broken = Boolean\(shop\.refreshError\)/,
+    '「令牌失效」这个判定必须真的看 refreshError —— 否则失效的店会被显示成已授权',
+  );
+  assert.match(render[0], /shop\.refreshError/, '要看刷新错误');
+  assert.match(render[0], /tiktokAuthorizationExpired/, '令牌失效要有自己的说法');
+  assert.match(render[0], /tiktokAuthorized/, '正常时显示已授权');
+  // 没接入就说没接入 —— 不能给一张编出来的空表。
+  assert.match(render[0], /tiktokNoShops/, '没有店铺时要说明为什么');
+  assert.match(render[0], /if \(!list\.length\)/, '空列表要走单独的一支');
+}
+
+function testReconnectReusesTheSamePath() {
+  const render = ui.match(/function renderTiktokShops\([\s\S]*?\n  \}/);
+  assert.ok(render, '找不到 renderTiktokShops');
+  assert.match(
+    render[0],
+    /data-tiktok-authorize="1"/,
+    '令牌失效时要有「重新授权」按钮',
+  );
+  // ★ 它必须走「连接店铺」那条路 —— 不复用的话会跳过配置自检，
+  //   读者点了只拿到一个读不懂的错误码。
+  const handler = ui.match(/if \(event\.target\.closest\('\[data-tiktok-authorize\]'\)\)[\s\S]*?\n    \}/);
+  assert.ok(handler, '找不到「重新授权」的处理');
+  assert.match(handler[0], /getElementById\('platformTiktokConnect'\)/, '要复用「连接店铺」按钮');
+}
+
+// ---------------------------------------------------------------------------
+// 装配
+// ---------------------------------------------------------------------------
+
+const tests = [
+  ['TikTok 页签有店铺目录区', testTiktokTabHasShopDirectory],
+  ['目录复用 Shopee 的样式', testShopDirectoryUsesSameStylesAsShopee],
+  ['应用级卡片只说整体', testAppCardOnlyShowsOverallState],
+  ['店铺级属性在行里', testShopRowCarriesShopLevelAttributes],
+  ['后端每家店带区域组', testBackendSendsRegionGroupPerShop],
+  ['令牌状态说实话', testTokenStateIsHonest],
+  ['重新授权走同一条路', testReconnectReusesTheSamePath],
+];
+
+async function main() {
+  let passed = 0;
+  const failures = [];
+  for (const [name, fn] of tests) {
+    try {
+      await fn();
+      passed += 1;
+    } catch (error) {
+      failures.push({ name, error });
+    }
+  }
+  if (failures.length) {
+    for (const f of failures) {
+      process.stderr.write(`❌ ${f.name}\n   ${f.error && f.error.message}\n`);
+    }
+    throw new Error(`${failures.length} 个测试失败（共 ${tests.length} 个）`);
+  }
+  process.stdout.write(`tiktok platform tab format tests passed (${passed} cases)\n`);
+}
+
+main().catch((error) => {
+  process.stderr.write(`${error && error.stack ? error.stack : error}\n`);
+  process.exit(1);
+});

@@ -329,7 +329,7 @@ class TikTokOAuthService {
     const regionGroup = this.regionGroup();
     const missing = this.missingCredentials();
     const result = await this.pool.query(
-      `SELECT shop_id, shop_cipher, seller_type, region, expires_at, refresh_error, updated_at
+      `SELECT shop_id, shop_cipher, seller_type, region, region_group, expires_at, refresh_error, updated_at
        FROM tiktok_shop_tokens
        WHERE app_key=$1 AND region_group=$2
        ORDER BY shop_id`,
@@ -350,6 +350,9 @@ class TikTokOAuthService {
         cipherBound: Boolean(row.shop_cipher),
         sellerType: row.seller_type,
         region: row.region,
+        // ★ 区域组跟着每一家店一起给出 —— 页面上每家店单独一行，
+        //   只在顶上写一个区域组的话，读者不知道哪一行属于哪一组。
+        regionGroup: String(row.region_group || regionGroup),
         tokenExpiresAt: row.expires_at || null,
         refreshError: row.refresh_error,
         updatedAt: row.updated_at || null,

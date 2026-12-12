@@ -264,6 +264,19 @@ const TEXT = {
       shopeeNote: '上面显示的是整体可用性；ERP 与 Brand Portal 要按店铺逐个授权，在下面「按店铺授权」那一栏里做（默认收起，展开即可）。',
       tiktokNote: 'TikTok 的 auth_code 30 分钟内有效且只能用一次，兑换后会自动建立「店铺 ID + cipher」台账 —— cipher 是调用店铺级接口的必要凭据。',
       empty: '暂无店铺',
+      // ★★★ TikTok 店铺目录（格式跟 Shopee 的应用表一致）。
+      tiktokShopsTitle: '已接入的 TikTok 店铺',
+      tiktokShopsSub: '授权一次建一家店的「店铺 ID + cipher」台账。下面列的是每一家店各自的状态。',
+      tiktokColShop: '店铺',
+      tiktokColSellerType: '卖家类型',
+      tiktokColCipher: 'cipher 绑定',
+      tiktokColExpires: '令牌到期',
+      tiktokColState: '状态',
+      tiktokCipherBound: '已绑定',
+      tiktokCipherMissing: '未绑定',
+      tiktokAuthorized: '已授权',
+      tiktokAuthorizationExpired: '令牌失效',
+      tiktokNoShops: '还没有接入任何 TikTok 店铺 —— 点上面的「连接店铺」走一次授权，系统会自动建好这家店的台账。',
       close: '关闭',
       platformName: 'Shopee',
       registerRedirect: '要在 Shopee 开放平台这个应用的回调域名框里登记（域名见上方，路径不用填）',
@@ -683,7 +696,6 @@ const TEXT = {
               <div class="platform-detail">
                 <dl id="platformTiktokDetail"></dl>
                 <div id="platformTiktokConfig" class="platform-config hidden"></div>
-                <ul class="shop-list" id="platformTiktokShops"></ul>
               </div>
               <div class="platform-actions">
                 <button type="button" class="primary" id="platformTiktokConnect"></button>
@@ -691,6 +703,16 @@ const TEXT = {
               </div>
             </section>
             </div>
+
+            <!-- ★★★ 已接入的 TikTok 店铺 —— 和 Shopee 那一栏是同一种格式：
+                 一家店一行，看得到它是谁、绑没绑上 cipher、令牌到哪天、
+                 现在是什么状态、点哪里能重新授权。
+                 ★ 以前这里只有一个空的 ul（写着「暂无店铺」），
+                   而「区域组 / 卖家类型 / cipher 绑定」这三项是**每家店**的属性，
+                   却挂在**应用级**卡片上显示 —— 显示成「（无）」会让人以为没配好，
+                   其实是那张空列表里根本没东西可显示。
+                   → 属性挪到每家店那一行去，应用级卡片只留整体状态。 -->
+            <div class="apps" id="platformTiktokApps"></div>
           </div>
           <p class="connect-note" id="platformConnectionsNote"></p>
         </div>
@@ -768,18 +790,6 @@ const TEXT = {
       .join('');
   }
 
-  function renderShopList(target, shops) {
-    if (!target) return;
-    if (!shops.length) {
-      target.innerHTML = `<li class="muted">${esc(t('empty'))}</li>`;
-      return;
-    }
-    target.innerHTML = shops
-      .map(shop => `<li><span>${esc(shop.name || shop.shopId || '')}</span>`
-        + `<span class="muted">${esc(shop.shopId || '')}</span></li>`)
-      .join('');
-  }
-
   async function loadShopee() {
     const state = document.getElementById('platformShopeeState');
     setState(state, 'off', t('checking'));
@@ -807,6 +817,63 @@ const TEXT = {
     }
   }
 
+  /**
+   * 已接入的 TikTok 店铺 —— 一家店一行。
+   *
+   * ★ 格式跟 Shopee 那一栏的应用表一致（同一套 class、同一套列的排法），
+   *   所以两个页签读起来是一套东西，不用重新学。
+   * ★ 卖家类型、cipher 绑定、令牌到期这三项**每家店各有一份**，
+   *   所以放在行里，不放在上面的应用级卡片上。
+   */
+  function renderTiktokShops(shops) {
+    const host = document.getElementById('platformTiktokApps');
+    if (!host) return;
+    const list = Array.isArray(shops) ? shops : [];
+    if (!list.length) {
+      host.innerHTML = `<div class="apps-head"><h3>${esc(t('tiktokShopsTitle'))}</h3></div>`
+        + `<p class="apps-empty">${esc(t('tiktokNoShops'))}</p>`;
+      return;
+    }
+    const rows = list.map(shop => {
+      const broken = Boolean(shop.refreshError);
+      const state = broken
+        ? stateBadge(t('tiktokAuthorizationExpired'), 'error')
+        : stateBadge(t('tiktokAuthorized'), 'ready');
+      const detail = shop.tokenExpiresAt && !broken
+        ? esc(formatDay(shop.tokenExpiresAt))
+        : (broken ? esc(String(shop.refreshError).slice(0, 60)) : '—');
+      const action = broken
+        ? `<button type="button" class="apps-connect" data-tiktok-authorize="1">${esc(t('reconnect'))}</button>`
+        : '';
+      return `<tr>
+        <td class="apps-col-shop">${esc(shop.shopId || '')}
+          ${shop.regionGroup ? `<small>${esc(shop.regionGroup)}</small>` : ''}</td>
+        <td class="apps-col-app">${esc(shop.sellerType || shop.region || '—')}</td>
+        <td class="apps-col-note">${esc(shop.cipherBound ? t('tiktokCipherBound') : t('tiktokCipherMissing'))}</td>
+        <td class="apps-col-note">${detail}</td>
+        <td class="apps-col-state">${state}</td>
+        <td class="apps-col-action">${action}</td>
+      </tr>`;
+    }).join('');
+    host.innerHTML = `<div class="apps-head">
+        <h3>${esc(t('tiktokShopsTitle'))}</h3>
+        <p>${esc(t('tiktokShopsSub'))}</p>
+      </div>
+      <div class="apps-table-wrap">
+        <table class="apps-table">
+          <thead><tr>
+            <th scope="col" class="apps-col-shop">${esc(t('tiktokColShop'))}</th>
+            <th scope="col" class="apps-col-app">${esc(t('tiktokColSellerType'))}</th>
+            <th scope="col" class="apps-col-note">${esc(t('tiktokColCipher'))}</th>
+            <th scope="col" class="apps-col-note">${esc(t('tiktokColExpires'))}</th>
+            <th scope="col" class="apps-col-state">${esc(t('tiktokColState'))}</th>
+            <th scope="col" class="apps-col-action">${esc(t('colAction'))}</th>
+          </tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>`;
+  }
+
   async function loadTiktok() {
     const state = document.getElementById('platformTiktokState');
     setState(state, 'off', t('checking'));
@@ -822,13 +889,15 @@ const TEXT = {
       setState(state, configured ? 'ready' : 'off', configured ? t('ready') : t('off'));
       const scope = document.getElementById('platformTiktokScope');
       if (scope) scope.textContent = payload.scope || '';
+      // ★ 应用级卡片只说整体：授权了几家、凭据配了没有。
+      //   区域组 / 卖家类型 / cipher 绑定是**每家店**的属性，
+      //   放在这里会显示成「（无）」—— 读者会以为没配好，
+      //   其实是那些属性在下面每一家店那一行里。
       renderRows(document.getElementById('platformTiktokDetail'), [
+        [t('shops'), shops.length ? String(shops.length) : t('none')],
         [t('credential'), configured ? (payload.credentialLabel || '') : t('notConfigured')],
-        [t('region'), payload.region || t('none')],
-        [t('sellerType'), payload.sellerType || t('none')],
-        [t('cipher'), payload.cipherBound ? (payload.cipherLabel || '') : t('none')],
       ]);
-      renderShopList(document.getElementById('platformTiktokShops'), shops);
+      renderTiktokShops(shops);
       if (config) renderTiktokConfig(config);
     } catch (error) {
       setState(state, 'error', t('error'));
@@ -2310,6 +2379,15 @@ const TEXT = {
         });
       }
       loadShopeeApps();
+      return;
+    }
+    // ★ 店铺目录里的「重新授权」—— 点它等于点上面那颗「连接店铺」，
+    //   走的是同一条路（先自检配置齐不齐，再跳授权）。
+    //   不复用的话，这一颗会跳过自检，读者点了只拿到一个读不懂的错误码。
+    if (event.target.closest('[data-tiktok-authorize]')) {
+      event.preventDefault();
+      const trigger = document.getElementById('platformTiktokConnect');
+      if (trigger) trigger.click();
       return;
     }
     if (event.target.closest('#platformTiktokConnect')) {
