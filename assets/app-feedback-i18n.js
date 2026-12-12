@@ -61,6 +61,7 @@
   };
 
   var patterns = [
+    [/^文件解析失败：(.*)$/,function(m,l){return l==='en'?'File parsing failed: '+m[1]:'Pemrosesan file gagal: '+m[1];}],
     [/^同一内部SKU在供应商IN\/CI中出现多行，请先核对并合并后再导入：(.+)$/,function(m,l){return l==='en'?'The same internal SKU appears on multiple rows in the supplier IN/CI file. Review and merge the rows before importing: '+m[1]:'SKU internal yang sama muncul pada beberapa baris file IN/CI pemasok. Periksa dan gabungkan baris tersebut sebelum mengimpor: '+m[1];}],
     [/^SKU (.+) 数量必须大于0$/,function(m,l){return l==='en'?'Quantity for SKU '+m[1]+' must be greater than 0.':'Jumlah SKU '+m[1]+' harus lebih besar dari 0.';}],
     [/^SKU (.+) 的PL数量超过CI剩余数量（剩余 (.+)，填写 (.+)）$/,function(m,l){return l==='en'?'PL quantity for SKU '+m[1]+' exceeds the remaining CI quantity (remaining: '+m[2]+', entered: '+m[3]+').':'Jumlah PL untuk SKU '+m[1]+' melebihi sisa jumlah CI (sisa: '+m[2]+', diisi: '+m[3]+').';}],
