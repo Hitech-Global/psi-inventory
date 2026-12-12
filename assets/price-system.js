@@ -380,7 +380,9 @@ function psUpdateSalesPeriodCells(root,metrics,available){
  });
  const table=root.querySelector('.ps-table-wrap table');
  const sort=table&&_psTableSort.get(table);
- if(sort&&sort.dir!=='none'&&sort.col===3)psApplyTableSort(table,sort.col,sort.dir);
+ const columnKeys=table&&psTableColumnCache.get(table)?.keys||[];
+ const salesColumnIndex=columnKeys.indexOf('__sales_period');
+ if(sort&&sort.dir!=='none'&&salesColumnIndex>=0&&sort.col===salesColumnIndex)psApplyTableSort(table,sort.col,sort.dir);
 }
 function psDestroySalesPeriodPicker(){
  if(window._psSalesPeriodPicker&&typeof window._psSalesPeriodPicker.destroy==='function')window._psSalesPeriodPicker.destroy();
@@ -854,6 +856,14 @@ function psHideCalculationPopover() {
 }
 let psCalculationRowsSnapshot=null,psCalculationRowsBySku=new Map();
 let psCalculationFieldsSnapshot=null,psCalculationFieldsByKey=new Map();
+let psCalculationObjectSequence=0;
+const psCalculationObjectIds=new WeakMap();
+function psCalculationObjectId(value){
+ if(!value||typeof value!=='object')return '0';
+ let id=psCalculationObjectIds.get(value);
+ if(!id){id=String(++psCalculationObjectSequence);psCalculationObjectIds.set(value,id);}
+ return id;
+}
 function psGetCalculationRowBySku(sku){
  const rows=Array.isArray(state.rows)?state.rows:[];
  if(psCalculationRowsSnapshot!==rows){
@@ -879,7 +889,15 @@ function psShowCalculationPopover(cell) {
  const field=psGetCalculationFieldByKey(key);
  if(!row||!field)return;
  const detailCache=window._psCalculationDetailCache||(window._psCalculationDetailCache=new Map());
- const cacheKey=[String(state.scheme&&state.scheme.id||''),sku,key,JSON.stringify(row.values||{}),JSON.stringify(row.landing_cost||{}),JSON.stringify(row.value_currencies||{}),JSON.stringify(row.formula_context||{}),JSON.stringify(row.formula_exchange_rates||{}),JSON.stringify(row.formula_errors||{}),String(field.formula||''),JSON.stringify(field.formula_rules||{})].join('|');
+ // Rows and field definitions are replaced as immutable data snapshots; identity keys
+ // avoid serializing large formula/value objects on every click while remaining snapshot-safe.
+ const cacheKey=[
+  String(state.scheme&&state.scheme.id||''),psCalculationObjectId(row),
+  psCalculationObjectId(row.values),psCalculationObjectId(row.landing_cost),
+  psCalculationObjectId(row.value_currencies),psCalculationObjectId(row.formula_context),
+  psCalculationObjectId(row.formula_exchange_rates),psCalculationObjectId(row.formula_errors),
+  String(field.formula||''),psCalculationObjectId(field.formula_rules),psCalculationObjectId(field)
+ ].join('|');
  const cachedDetail=detailCache.get(cacheKey);
  const detail=cachedDetail&&cachedDetail.detail!==undefined?cachedDetail.detail:(row.calculation_details&&row.calculation_details[key]||null);
  let error=row.formula_errors&&row.formula_errors[key]||'';
@@ -1179,6 +1197,81 @@ window.psOpenColumnFieldSettings=function(event){
  window.psOpenFieldEditor(field.id);
 };
 var _psTableSort=new WeakMap();
+// Keeps previously rendered hidden columns detached but reusable, so visibility toggles
+// do not regenerate every SKU row. A full local render is used only for never-rendered columns.
+const psTableColumnCache=new WeakMap();
+function psApplyTableColumnVisibility(root){
+ const table=root&&root.querySelector?root.querySelector('.ps-table-wrap table'):null;
+ const cache=table&&psTableColumnCache.get(table);
+ if(!table||!cache||!table.tHead||!table.tHead.rows.length||!table.tBodies||!table.tBodies[0])return false;
+ const desired=psGetVisibleSystemColumns().map(column=>String(column.key)).concat(psGetVisibleFields(state.fields).map(field=>String(field.id)));
+ let current=cache.keys.slice();
+ const bodyRows=Array.from(table.tBodies[0].rows);
+ const additions=desired.filter(key=>!current.includes(key));
+ const headerRow=table.tHead.rows[0];
+ // A column hidden before this table was first rendered has no detached DOM to restore.
+ // Fall back once to the normal local renderer rather than constructing partial cell markup.
+ for(const key of additions){
+  if(!cache.headers.has(key))return false;
+  for(const row of bodyRows){const cells=cache.cells.get(row);if(!cells||!cells.has(key))return false;}
+ }
+ // Validate all columns to remove before the first DOM write, so an unexpected stale cache
+ // cannot leave the table half-mutated.
+ for(let index=0;index<current.length;index++){
+  if(desired.includes(current[index]))continue;
+  if(!headerRow.cells[index]||bodyRows.some(row=>!row.cells[index]))return false;
+ }
+ const refreshSalesMetrics=additions.includes('__sales_period')||additions.includes('__sales_contribution');
+ const sort=_psTableSort.get(table);
+ const oldSortKey=sort&&sort.col>=0?current[sort.col]||null:null;
+ if(oldSortKey&&!desired.includes(oldSortKey)){
+  psApplyTableSort(table,sort.col,'none');
+  const oldHeader=table.tHead.rows[0].cells[sort.col];
+  const indicator=oldHeader&&oldHeader.querySelector('.ps-sort-indicator');
+  if(indicator){indicator.textContent='↕';indicator.style.color='#a0a7b0';}
+  if(oldHeader)oldHeader.setAttribute('aria-sort','none');
+  _psTableSort.set(table,{col:-1,dir:'none'});
+ }
+ // Remove from right to left so the remaining cell indexes stay valid.
+ for(let index=current.length-1;index>=0;index--){
+  const key=current[index];
+  if(desired.includes(key))continue;
+  const header=headerRow.cells[index];
+  if(!header)return false;
+  cache.headers.set(key,header);header.remove();
+  for(const row of bodyRows){
+   const cell=row.cells[index];if(!cell)return false;
+   let cells=cache.cells.get(row);if(!cells){cells=new Map();cache.cells.set(row,cells);}
+   cells.set(key,cell);cell.remove();
+  }
+  current.splice(index,1);
+ }
+ // Restore detached columns at their correct positions, without touching other cells.
+ for(let desiredIndex=0;desiredIndex<desired.length;desiredIndex++){
+  const key=desired[desiredIndex];
+  if(current.includes(key))continue;
+  let insertAt=-1;
+  for(let next=desiredIndex+1;next<desired.length;next++){
+   const nextIndex=current.indexOf(desired[next]);
+   if(nextIndex>=0){insertAt=nextIndex;break;}
+  }
+  if(insertAt<0)insertAt=current.length;
+  const header=cache.headers.get(key);
+  headerRow.insertBefore(header,headerRow.cells[insertAt]||null);
+  for(const row of bodyRows){
+   const cell=cache.cells.get(row).get(key);
+   row.insertBefore(cell,row.cells[insertAt]||null);
+  }
+  current.splice(insertAt,0,key);
+ }
+ cache.keys=current;
+ if(sort&&sort.dir!=='none'&&oldSortKey&&desired.includes(oldSortKey))_psTableSort.set(table,{col:desired.indexOf(oldSortKey),dir:sort.dir});
+ if(psCalculationPopoverActiveCell&&!psCalculationPopoverActiveCell.isConnected)psHideCalculationPopover();
+ if(psProjectedWacActiveCell&&!psProjectedWacActiveCell.isConnected)psHideProjectedWacPopover();
+ psApplyFrozenColumns(root);
+ if(refreshSalesMetrics)psUpdateSalesPeriodCells(root,state.salesPeriodMetrics,state.salesPeriodAvailable);
+ return true;
+}
 function psSortValueAttr(value){return ' data-sort-value="'+esc(value==null?'':value)+'"';}
 function psSortCellValue(td){
  if(!td)return null;
@@ -1409,7 +1502,7 @@ function main(){
   }).join('');
  const dirtyCount=psDirtyCount();
  html+='<div class="ps-card"><div class="ps-table-wrap"><table><thead><tr>'+head+'</tr></thead><tbody>'+rows+'</tbody></table></div><div class="ps-bottom"><span>'+tr('importHint')+'</span><span class="'+(dirtyCount?'ps-dirty':'')+'">'+(dirtyCount?dirtyCount+' unsaved':'')+'</span></div></div></div></div>';
- el.innerHTML=html;psBindProjectedWacPopover();psBindCalculationPopover();const viewNode=el.querySelector('#ps-scheme-view-host .ps-scheme-view');psStoreSchemeView(scheme.id,viewNode);initPriceSystemTableSort(viewNode);psApplyFrozenColumns(viewNode);psMountSalesPeriodPicker(viewNode);psRefreshSalesPeriodMetrics(scheme.id,psGetSalesPeriodRange(),viewNode);updateSave();
+ el.innerHTML=html;psBindProjectedWacPopover();psBindCalculationPopover();const viewNode=el.querySelector('#ps-scheme-view-host .ps-scheme-view');const viewTable=viewNode&&viewNode.querySelector('.ps-table-wrap table');if(viewTable)psTableColumnCache.set(viewTable,{keys:visibleSystemColumns.map(column=>String(column.key)).concat(visibleFields.map(field=>String(field.id))),headers:new Map(),cells:new WeakMap()});psStoreSchemeView(scheme.id,viewNode);initPriceSystemTableSort(viewNode);psApplyFrozenColumns(viewNode);psMountSalesPeriodPicker(viewNode);psRefreshSalesPeriodMetrics(scheme.id,psGetSalesPeriodRange(),viewNode);updateSave();
 }
 function updateSave(){const b=document.getElementById('ps-save-btn');if(!b)return;const n=psDirtyCount();b.disabled=!n;b.innerHTML='<span class="ps-menu-icon">✓</span>'+tr('save')+(n?' ('+n+')':'');}
 window.psSelectScheme=async function(id){
@@ -1439,13 +1532,23 @@ function psGetFormulaPreviewDomRow(skuCode){
 }
 function psGetFormulaPreviewDomCell(tableRow,fieldKey){
  if(!tableRow)return null;
+ const key=String(fieldKey||'');
  let cells=psFormulaPreviewDomCells.get(tableRow);
  if(!cells){
   cells=new Map();
-  tableRow.querySelectorAll('td[data-field-key]').forEach(cell=>{const key=String(cell.getAttribute('data-field-key')||'');if(key&&!cells.has(key))cells.set(key,cell);});
+  tableRow.querySelectorAll('td[data-field-key]').forEach(cell=>{const cellKey=String(cell.getAttribute('data-field-key')||'');if(cellKey&&!cells.has(cellKey))cells.set(cellKey,cell);});
   psFormulaPreviewDomCells.set(tableRow,cells);
  }
- return cells.get(String(fieldKey||''))||null;
+ const visibleCell=cells.get(key);
+ if(visibleCell)return visibleCell;
+ // Formula previews must also update a column detached by the visibility manager;
+ // otherwise showing that column later would reveal stale values.
+ const field=psGetCalculationFieldByKey(key);
+ const table=tableRow.closest&&tableRow.closest('table');
+ const cache=table&&psTableColumnCache.get(table);
+ const detached=field&&cache&&cache.cells.get(tableRow)&&cache.cells.get(tableRow).get(String(field.id));
+ if(detached)cells.set(key,detached);
+ return detached||null;
 }
 function cancelPendingPriceSystemFormulaPreviews(){
  psFormulaPreviewTimers.forEach(timer=>clearTimeout(timer));
@@ -1564,7 +1667,14 @@ function psApplySavedDirtySnapshot(snapshot,schemeId){
   Object.keys(saved).forEach(key=>{
    const current=state.dirty[sku]||{};
    const stillDirty=Object.prototype.hasOwnProperty.call(current,key);
-   const input=Array.from(tableRow.querySelectorAll('input.ps-input[data-field]')).find(el=>String(el.getAttribute('data-field'))===String(key));
+   let input=Array.from(tableRow.querySelectorAll('input.ps-input[data-field]')).find(el=>String(el.getAttribute('data-field'))===String(key));
+   if(!input){
+    const field=psGetCalculationFieldByKey(key);
+    const table=tableRow.closest&&tableRow.closest('table');
+    const cache=table&&psTableColumnCache.get(table);
+    const detached=field&&cache&&cache.cells.get(tableRow)&&cache.cells.get(tableRow).get(String(field.id));
+    input=detached&&detached.querySelector('input.ps-input[data-field]');
+   }
    if(input){
     input.classList.toggle('dirty',stillDirty);
     if(!stillDirty){
@@ -1924,12 +2034,14 @@ window.psCloseFieldsModal=function(){
  if(refresh)main();
 };
 function psApplyFieldVisibilityImmediately(){
- // Force a local table rebuild: the cached DOM view still contains the old columns.
- // Keep the cached view registered until psStoreSchemeView replaces it so scroll offsets survive.
- // No API request or scheme data reload is needed for a local visibility choice.
+ // Toggle already-rendered columns in place. Only a first-time reveal of a column
+ // absent from this table falls back to a local render; no data/API reload is needed.
  window.__psFieldVisibilityNeedsTableRefresh=false;
- state._psUseCachedView=false;
- main();
+ const root=document.querySelector('#ps-main .ps-scheme-view');
+ if(!psApplyTableColumnVisibility(root)){
+  state._psUseCachedView=false;
+  main();
+ }
  psUpdateFieldVisibilityUI();
 }
 window.psSetFieldVisibility=function(id,visible){

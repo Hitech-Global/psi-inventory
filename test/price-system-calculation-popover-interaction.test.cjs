@@ -67,3 +67,15 @@ test('formula, reference, WAC and quotation-derived cells retain calculation det
  assert.ok(ui.includes('sync_wac')&&ui.includes('sync_quotation'));
  assert.ok(ui.includes("f.field_type==='reference'?'reference':'formula'"));
 });
+
+test('calculation detail cache uses row and field snapshot identity instead of serializing large data objects on click',()=>{
+ assert.match(ui,/const psCalculationObjectIds=new WeakMap\(\)/);
+ assert.match(ui,/function psCalculationObjectId\(value\)/);
+ const start=ui.indexOf('function psShowCalculationPopover(cell)');
+ const end=ui.indexOf('function psBindCalculationPopover()',start);
+ const show=ui.slice(start,end);
+ assert.match(show,/psCalculationObjectId\(row\)/);
+ assert.match(show,/psCalculationObjectId\(field\)/);
+ assert.doesNotMatch(show,/JSON\.stringify\(row\./);
+ assert.doesNotMatch(show,/JSON\.stringify\(field\./);
+});

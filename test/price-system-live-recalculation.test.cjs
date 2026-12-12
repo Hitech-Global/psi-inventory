@@ -441,4 +441,13 @@ test('formula preview reuses indexed SKU rows and cached DOM row/cell references
   assert.match(update, /psGetFormulaPreviewDomCell\(tableRow,field\.field_key\)/);
   assert.doesNotMatch(update, /state\.rows\.find\(/);
   assert.doesNotMatch(update, /Array\.from\(document\.querySelectorAll\('#ps-root \\.ps-table-wrap tbody tr/);
+  const cellStart=ui.indexOf('function psGetFormulaPreviewDomCell(tableRow,fieldKey)');
+  const cellEnd=ui.indexOf('function cancelPendingPriceSystemFormulaPreviews',cellStart);
+  const cellLookup=ui.slice(cellStart,cellEnd);
+  assert.match(cellLookup,/cache\.cells\.get\(tableRow\)/);
+  assert.match(cellLookup,/cache\.cells\.get\(tableRow\)\.get\(String\(field\.id\)\)/);
+  const savedStart=ui.indexOf('function psApplySavedDirtySnapshot(snapshot,schemeId)');
+  const savedEnd=ui.indexOf('window.psSaveChanges=async function',savedStart);
+  const saved=ui.slice(savedStart,savedEnd);
+  assert.match(saved,/detached&&detached\.querySelector\('input\.ps-input\[data-field\]'\)/);
 });
