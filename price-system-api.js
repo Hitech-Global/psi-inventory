@@ -1495,30 +1495,69 @@ function registerPriceSystemRoutes(app, deps) {
   }
 
   async function getSchemeData(req, res, scheme, detailSku) {
+    const requestStartedAt = Date.now();
+    const accessStartedAt = Date.now();
     if (!schemeAccess(req, res, scheme)) return;
+    const accessCheckMs = Date.now() - accessStartedAt;
     const canViewQuotation = (req.currentUserPermissions || []).includes('*') || (req.currentUserPermissions || []).includes('quotation_view');
+    let redragonRefreshMs = 0;
+    let redragonRefreshAttempted = false;
+    let redragonRefreshSummary = null;
     if (canViewQuotation && String(scheme.brand || '').trim().toLowerCase() === 'redragon') {
       const now = Date.now();
       if (now - lastRedragonCiQuotationRefreshAt >= REDRAGON_CI_QUOTATION_REFRESH_INTERVAL_MS) {
+        redragonRefreshAttempted = true;
         lastRedragonCiQuotationRefreshAt = now;
+        const refreshStartedAt = Date.now();
         try {
-          refreshRedragonCiQuotationData({ id: 'system', name: 'System' }, 'Redragon price system refresh');
+          redragonRefreshSummary = refreshRedragonCiQuotationData({ id: 'system', name: 'System' }, 'Redragon price system refresh');
         } catch (syncError) {
           lastRedragonCiQuotationRefreshAt = 0;
           console.error('[price-system] Redragon CI FOB refresh failed', syncError && syncError.message || syncError);
+        } finally {
+          redragonRefreshMs = Date.now() - refreshStartedAt;
         }
       }
     }
+    const fieldLoadStartedAt = Date.now();
     const rawFields = query(
       'SELECT * FROM price_system_fields WHERE scheme_id = ? AND is_active = 1 ORDER BY sort_order, field_name',
       [scheme.id]
     ).rows;
+    const fieldCatalogMs = Date.now() - fieldLoadStartedAt;
+    const fxStartedAt = Date.now();
     const fxRates = schemeRequiresLiveExchangeRate(scheme, rawFields)
       ? await resolveSchemeInventoryRates(scheme, rawFields)
       : null;
+    const fxResolveMs = Date.now() - fxStartedAt;
     const cache = new Map();
+    const buildStartedAt = Date.now();
     const data = buildSchemeData(req, res, scheme, [], cache, fxRates, detailSku);
+    const buildSchemeDataMs = Date.now() - buildStartedAt;
+    const responseStartedAt = Date.now();
     if (data && res && typeof res.json === 'function') res.json(data);
+    const responseWriteMs = Date.now() - responseStartedAt;
+    console.info('[price-system-request-perf]', JSON.stringify({
+      scheme_id: scheme.id,
+      country: scheme.country,
+      brand: scheme.brand,
+      sales_channel: scheme.sales_channel || scheme.platform,
+      detail_only: !!detailSku,
+      sku_count: data && Array.isArray(data.rows) ? data.rows.length : 0,
+      field_count: data && Array.isArray(data.fields) ? data.fields.length : 0,
+      access_check_ms: accessCheckMs,
+      redragon_ci_refresh_attempted: redragonRefreshAttempted,
+      redragon_ci_refresh_ms: redragonRefreshMs,
+      redragon_ci_source_lines: redragonRefreshSummary && Number(redragonRefreshSummary.source_lines || 0),
+      redragon_ci_updated: redragonRefreshSummary && Number(redragonRefreshSummary.updated || 0),
+      redragon_ci_inserted: redragonRefreshSummary && Number(redragonRefreshSummary.inserted || 0),
+      redragon_ci_deleted: redragonRefreshSummary && Number(redragonRefreshSummary.deleted || 0),
+      field_catalog_ms: fieldCatalogMs,
+      fx_resolve_ms: fxResolveMs,
+      build_scheme_data_ms: buildSchemeDataMs,
+      response_write_ms: responseWriteMs,
+      request_total_ms: Date.now() - requestStartedAt
+    }));
     return data;
   }
 
