@@ -1578,7 +1578,7 @@ function afCardEdit(f){
     '<div style="margin-top:10px;display:flex;gap:8px">'+
       '<button class="btn btn-secondary" onclick="afAddLevel(\''+esc(f.id)+'\')">＋ '+t('approval_flow.add_node','添加审批节点')+'</button>'+
       '<button class="btn btn-primary" onclick="afSaveFlow(\''+esc(f.id)+'\')">💾 '+t('common.save','保存')+'</button>'+
-      '<button class="btn btn-secondary" onclick="afCancelEdit(\''+esc(f.id)+'\')">取消</button>'+
+      '<button class="btn btn-secondary" onclick="afCancelEdit(\''+esc(f.id)+'\')">'+t('common.cancel','取消')+'</button>'+
     '</div>'+
   '</div>';
 }
@@ -2378,7 +2378,7 @@ async function renderBrandSettings(){
           '<option value="stopped"'+((st==='stopped')?' selected':'')+'>'+t('html.brand.statusStopped','停采')+'</option>'+
         '</select></td><td><select class="form-control input-sm" data-brand-currency style="width:180px">'+
           '<option value="">'+t('brand.select_currency','请选择币种')+'</option>'+options+
-          (missing?'<option value="'+esc(current)+'" selected disabled>'+esc(current)+'（币种主数据不存在）</option>':'')+
+          (missing?'<option value="'+esc(current)+'" selected disabled>'+esc(current)+'（'+t('brand.currency_missing','币种主数据不存在')+'）</option>':'')+
         '</select></td></tr>';
     }).join('')+'</tbody></table></div>'+
     '<div style="padding:12px 20px;color:#999;font-size:12px">💡 '+t('brand.currency_hint','默认报价币种用于报价导入的默认识别和币种校验；币种选项来自「币种设置」中已启用的币种。停采品牌仍保留原有采购状态规则。')+'</div>'+
