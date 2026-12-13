@@ -128,7 +128,9 @@ function Invoke-Git {
         '-c', 'https.proxy=',
         '-c', 'http.version=HTTP/1.1',
         '-c', 'http.lowSpeedLimit=1',
-        '-c', 'http.lowSpeedTime=900'
+        '-c', 'http.lowSpeedTime=900',
+        '-c', 'http.postBuffer=524288000',
+        '-c', 'http.maxRequests=1'
     ) + $Arguments
     $previous = $ErrorActionPreference
     # ★ PS 5.1 会把 native command 写到 stderr 的正常输出当成 terminating error，
@@ -145,8 +147,13 @@ function Invoke-Git {
 }
 
 # 拉取目标分支的最新提交，返回该提交 SHA；失败返回 $null。
+#
+# ★ 重试是必需的，不是保险。
+#   跨境链路传输 git pack 时连接会被重置（实测一次 fetch 跑了 27 秒就收到
+#   "Recv failure: Connection was reset"），而 git 没有断点续传，
+#   失败只能从头再来。好在日常部署的增量只有几 KB，重试成本很低。
 function Invoke-GitFetch {
-    param([string]$Root, [string]$BranchName, [int]$Attempts = 3)
+    param([string]$Root, [string]$BranchName, [int]$Attempts = 5)
     $refSpec = "+refs/heads/${BranchName}:refs/remotes/origin/${BranchName}"
     for ($attempt = 1; $attempt -le $Attempts; $attempt++) {
         $result = Invoke-Git -Arguments @(
@@ -160,6 +167,7 @@ function Invoke-GitFetch {
         }
         if ($attempt -lt $Attempts) {
             Write-Log ("Git fetch attempt {0}/{1} failed: {2}" -f $attempt, $Attempts, ($result.Text -replace '\s+', ' ').Trim())
+            # 退避：连接被重置常常是链路瞬时拥塞，隔开一点再试成功率更高。
             Start-Sleep -Seconds (5 * $attempt)
         }
     }

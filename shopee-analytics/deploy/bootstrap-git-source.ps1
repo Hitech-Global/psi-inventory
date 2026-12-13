@@ -63,13 +63,16 @@ function Write-Log([string]$Message) {
 function Invoke-Git {
     param([Parameter(Mandatory = $true)][string[]]$Arguments)
     # 直连 + HTTP/1.1 + 放宽低速判定：理由同 auto-deploy.ps1 里的说明。
+    # postBuffer/maxRequests=1：让 git 把 pack 尽量一次发出去，减少长连接被中间设备重置的概率。
     $gitArguments = @(
         '-c', 'safe.directory=*',
         '-c', 'http.proxy=',
         '-c', 'https.proxy=',
         '-c', 'http.version=HTTP/1.1',
         '-c', 'http.lowSpeedLimit=1',
-        '-c', 'http.lowSpeedTime=1800'
+        '-c', 'http.lowSpeedTime=1800',
+        '-c', 'http.postBuffer=524288000',
+        '-c', 'http.maxRequests=1'
     ) + $Arguments
     $previous = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
@@ -83,13 +86,26 @@ function Invoke-Git {
     return [pscustomobject]@{ Code = $code; Output = $lines; Text = ($lines -join "`n") }
 }
 
+# ★ 首次引导必须能扛住跨境链路的连接重置。
+#   归档下载（4.66 MB 的 zip）实测能通，但 git pack 走的是
+#   POST + chunked transfer，中间设备更容易把它掐掉 ——
+#   实测一次 fetch 跑了 27 秒就收到 "Recv failure: Connection was reset"。
+#   git 没有断点续传，失败只能从头再来，所以这里靠重试堆成功率。
 function Invoke-GitChecked {
-    param([Parameter(Mandatory = $true)][string[]]$Arguments, [string]$What)
-    $result = Invoke-Git -Arguments $Arguments
-    if ($result.Code -ne 0) {
-        throw ("git $What failed (exit $($result.Code)): " + ($result.Text -replace '\s+', ' ').Trim())
+    param([Parameter(Mandatory = $true)][string[]]$Arguments, [string]$What, [int]$Attempts = 3)
+    for ($attempt = 1; $attempt -le $Attempts; $attempt++) {
+        $result = Invoke-Git -Arguments $Arguments
+        if ($result.Code -eq 0) { return $result }
+        if ($attempt -lt $Attempts) {
+            $detail = ($result.Text -replace '\s+', ' ').Trim()
+            Write-Log ("git $What attempt {0}/{1} failed: {2}" -f $attempt, $Attempts, $detail)
+            # 退避：连接被重置常常是链路瞬时拥塞，隔开一点再试成功率更高。
+            Start-Sleep -Seconds (10 * $attempt)
+        } else {
+            throw ("git $What failed (exit $($result.Code)): " + ($result.Text -replace '\s+', ' ').Trim())
+        }
     }
-    return $result
+    throw ("git $What failed")
 }
 
 try {
@@ -126,11 +142,12 @@ try {
 
     Write-Log 'Fetching the target branch (first run downloads the full snapshot, expect several minutes).'
     $startedAt = Get-Date
+    # 首次 fetch 要传整份快照，跨境链路容易掉线 —— 给足重试次数。
     Invoke-GitChecked -Arguments @(
         '-C', $RepoRoot,
         'fetch', '--depth=1', '--no-tags', '--force', 'origin',
         "+refs/heads/${Branch}:refs/remotes/origin/${Branch}"
-    ) -What 'fetch' | Out-Null
+    ) -What 'fetch' -Attempts 8 | Out-Null
     $elapsed = [int]((Get-Date) - $startedAt).TotalSeconds
     Write-Log "Fetch finished in $elapsed seconds."
 
