@@ -16,9 +16,12 @@ test('supplier PI preview aligns all source, EAN, SKU and quantity columns to th
   assert.ok(renderer.includes('<table class="data-table supplier-pi-preview-table">'));
   assert.ok(!renderer.includes('class="text-right"'),'numeric cells must not override left alignment');
   assert.equal((renderer.match(/<th>/g)||[]).length,8,'all eight source and import columns remain present');
-  assert.ok(renderer.includes('<th>供应商型号</th>'));
+  assert.ok(renderer.includes("t('procurement.supplier_model','供应商型号')"));
   assert.ok(renderer.includes('<th>EAN</th>'));
-  assert.ok(renderer.includes('<th>系统SKU</th>'));
+  assert.ok(renderer.includes("t('procurement.pi_confirmed_qty','PI确认数量')"));
+  assert.ok(renderer.includes("t('procurement.pi_unit_price','PI确认单价')"));
+  assert.ok(renderer.includes("t('procurement.pi_discount','PI折扣')"));
+  assert.ok(renderer.includes("t('procurement.system_sku','系统SKU')"));
   assert.ok(renderer.includes('record.pi_confirmed_qty'));
   assert.ok(renderer.includes('record.unit_price'));
   assert.ok(renderer.includes('record.discount'));
