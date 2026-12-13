@@ -7,10 +7,26 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
-const candidates = [process.env.PWSH_PATH, '/tmp/pwshx/pwsh', 'pwsh', 'powershell'].filter(Boolean);
-const shell = candidates.find(candidate => spawnSync(candidate, ['-NoProfile', '-Command', 'exit 0']).status === 0);
+// ★ 探测要验「核心 cmdlet 真的能用」，不能只看进程能不能启动。
+//   macOS 会定期清理 /tmp：留下一个能启动、但模块已被删光的 pwsh
+//   （连 Write-Output / Join-Path 都不认），只探 `exit 0` 会误判它可用，
+//   于是测试跑起来后报一堆看不懂的「cmdlet 不存在」。
+//   验一个真实 cmdlet，才能把「没有可用的 pwsh」和「pwsh 坏了」区分开。
+function findWorkingShell() {
+  const candidates = [process.env.PWSH_PATH, '/tmp/pwshx/pwsh', 'pwsh', 'powershell'].filter(Boolean);
+  for (const candidate of candidates) {
+    const probe = spawnSync(
+      candidate,
+      ['-NoProfile', '-Command', '(Get-Command Join-Path -ErrorAction SilentlyContinue) -ne $null'],
+      { encoding: 'utf8', timeout: 30000 },
+    );
+    if (probe.status === 0 && /true/i.test(probe.stdout || '')) return candidate;
+  }
+  return null;
+}
+const shell = findWorkingShell();
 if (!shell) {
-  console.log('PowerShell execution regression skipped: install pwsh or set PWSH_PATH.');
+  console.log('PowerShell execution regression skipped: no working pwsh (set PWSH_PATH to a working one).');
   process.exit(0);
 }
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'sa-execution-'));
@@ -32,6 +48,8 @@ const scenarios = [
   ['invalid-sha', 1, false],
   ['locked', 0, false],
   ['interactive', 0, true],
+  // 无放行标记时必须被拒绝：不部署、退出 0、不写成功记录。
+  ['refused', 0, false],
 ];
 try {
   for (const [scenario, expectedCode, shouldRecord] of scenarios) {
@@ -140,6 +158,10 @@ if ($scenario -eq 'locked') {
     $held = [IO.File]::Open((Join-Path $runtime 'auto-deploy.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
 }
 try {
+    # ★ 部署现在只接受带 DC_DEPLOY_TRIGGER 的调用（见 auto-deploy.ps1 里的闸门）。
+    #   这个 harness 模拟的就是 Desktop Commander 那条路径，所以要带上标记。
+    #   'refused' 场景故意不带 —— 用来验证闸门确实会挡住非 DC 调用。
+    if ($scenario -ne 'refused') { $env:DC_DEPLOY_TRIGGER = 'DesktopCommander' }
     & ${quote(driver)} -RepoRoot $workspace
     $result = $LASTEXITCODE
 } finally {
@@ -157,6 +179,14 @@ exit $result
       assert.equal(fs.readFileSync(path.join(workspace, 'package.json'), 'utf8').trim(), '{}');
       assert.ok(fs.existsSync(path.join(workspace, 'skills/shopee-gmv-max')));
       assert.ok(fs.readFileSync(path.join(runtime, 'auto-deploy.log'), 'utf8').includes('child progress line'));
+    }
+    if (scenario === 'refused') {
+      const log = fs.readFileSync(path.join(runtime, 'auto-deploy.log'), 'utf8');
+      assert.ok(log.includes('Deployment refused'), '拒绝时必须在日志里写明 Deployment refused');
+      assert.ok(
+        !fs.existsSync(path.join(runtime, 'child-called')),
+        '被拒绝的调用不得进入部署流程（child-called 只在真正部署时才写）',
+      );
     }
     if (scenario === 'interactive') {
       assert.equal(fs.readFileSync(path.join(runtime, 'interactive-verified'), 'utf8').trim(), '2');
