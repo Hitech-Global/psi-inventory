@@ -287,23 +287,6 @@
     return esc(row.value);
   }
 
-  function renderFacts(data, shopName, currency) {
-    const facts = [
-      ['订单号', esc(data.orderSn || '—')],
-      ['店铺', esc(shopName || data.shopId || '—')],
-      ['状态', esc(statusText(data.orderStatus))],
-      ['下单时间', esc(formatUnixDateTime(data.createTime))],
-      ['订单总额', moneyCell(data.totalAmount, currency)],
-      ['支付方式', data.paymentMethod ? esc(data.paymentMethod) : '—'],
-      ['买家', data.buyerUserName ? esc(data.buyerUserName) : '—'],
-      ['地区', data.region ? esc(data.region) : '—'],
-      ['预估运费', moneyCell(data.estimatedShippingFee, currency)],
-      ['实际运费', moneyCell(data.actualShippingFee, currency)],
-    ];
-    return `<div class="order-detail-facts">${facts.map(([label, value]) => (
-      `<div><span>${label}</span><b>${value}</b></div>`
-    )).join('')}</div>`;
-  }
 
   function renderItems(items, currency) {
     if (!items.length) {
@@ -336,17 +319,288 @@
       .map(label => `<th scope="col" data-no-sort>${label}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`;
   }
 
-  function renderFeeGroups(groups, currency) {
-    if (!groups.length) return '';
-    return groups.map(group => (
-      `<section class="order-detail-group">
-         <h4>${esc(group.label)}</h4>
-         <table class="apps-table order-detail-fee-table"><tbody>${group.rows.map(row => (
-           `<tr><td>${esc(row.label)}<span class="order-fee-key">${esc(row.key)}</span></td>
-                <td class="num">${feeValueCell(row, currency)}</td></tr>`
-         )).join('')}</tbody></table>
-       </section>`
+
+  // ── 订单详情：按 Shopee 后台订单详情页的排法 ──────────────────
+  //
+  // ★ 后台那一页是「一块一块往下读」的：状态 → 订单信息 → 买家 → 留言
+  //   → 付款信息（含商品与费用明细）→ 订单调整 → 最终金额 → 买家付款。
+  //   以前这里是「一张字段表 + 两张宽表」，信息全，但不像在读一份订单。
+  // ★ 拿不到的一律写「未同步」并说明原因 —— 不留空，也不编。
+
+  /** 把分组费用摊平成一行行，顺序按平台给的分组顺序。 */
+  function flattenFeeRows(groups) {
+    const rows = [];
+    for (const group of groups || []) {
+      for (const row of (group && group.rows) || []) {
+        rows.push({ key: row.key, label: row.label, value: row.value, kind: row.kind, group: group.label });
+      }
+    }
+    return rows;
+  }
+
+  /** 按 key 取出若干行；平台没给的就不出现。 */
+  function pickFeeRows(rows, keys) {
+    const index = new Map(rows.map(row => [row.key, row]));
+    const picked = [];
+    for (const key of keys) {
+      const row = index.get(key);
+      if (row) picked.push(row);
+    }
+    return picked;
+  }
+
+  /**
+   * 「标签 …… 金额」那种一行一个的清单 —— 后台右侧那一列就是这个排法。
+   * ★ 金额用 formatFeeMoney（最多 4 位小数），不用订单列表那个
+   *   formatMoney —— 后者会把 32.15 抹成 32。
+   * ★ 每一行后面带一个灰字是**平台原始字段名** ——
+   *   后台那一页不显示它，但我们要能核对：这个数到底是平台哪个字段。
+   */
+  function renderFeeLineList(rows, currency, { highlight = null, highlightLabel = '', title = '' } = {}) {
+    if (!rows.length) return '<p class="order-detail-line-empty">平台没有返回这一项。</p>';
+    const lines = rows.map(row => (
+      `<div class="order-detail-line${row.kind === 'missing' ? ' is-missing' : ''}">
+         <span class="order-detail-line-label">${esc(row.label)}<span class="order-fee-key">${esc(row.key)}</span></span>
+         <span class="order-detail-line-value">${feeValueCell(row, currency)}</span>
+       </div>`
+    ));
+    if (highlight) {
+      lines.push(`<div class="order-detail-line is-strong">
+         <span class="order-detail-line-label">${esc(highlightLabel)}</span>
+         <span class="order-detail-line-value">${esc(highlight)}</span>
+       </div>`);
+    }
+    const head = title ? `<h4 class="order-detail-section-title">${esc(title)}</h4>` : '';
+    return `${head}<div class="order-detail-lines">${lines.join('')}</div>`;
+  }
+
+  /** 状态区：待发货 / 已发货 …… 以及平台给的取件时间。 */
+  function renderOrderStatusPanel(data) {
+    const status = data.orderStatus || '';
+    const label = statusText(status);
+    const pickup = data.pickupDoneTime || '';
+    const shipOut = (data.logistics && data.logistics.packages || [])
+      .map(pkg => pkg.shipOutDate).find(Boolean) || '';
+    const pickupText = pickup
+      ? `包裹已于 ${esc(formatDay(pickup))} 完成取件`
+      : (shipOut ? `预计发货 ${esc(formatDay(shipOut))}` : '');
+    return `<section class="order-detail-card order-detail-status">
+        <div class="order-detail-status-main">
+          <span class="order-detail-state ${esc(statusTone(status))}">${esc(label)}</span>
+          ${pickupText ? `<span class="order-detail-status-note">${pickupText}</span>` : ''}
+        </div>
+      </section>`;
+  }
+
+  /** 订单号 / 收货地址 / 物流信息 —— 后台第二块。 */
+  function renderOrderInfoCard(data, shopName) {
+    const logistics = data.logistics || { carrier: '', packages: [] };
+    const rows = [];
+    rows.push(`<div class="order-detail-row">
+        <span class="order-detail-row-label">订单号</span>
+        <span class="order-detail-row-value mono">${esc(data.orderSn || '—')}</span>
+      </div>`);
+    // ★ 收货地址：平台接口有这个字段，但**我们故意不取**（个人资料）。
+    //   写清楚是「未采集」，而不是「平台没返回」—— 两者不是一回事。
+    rows.push(`<div class="order-detail-row">
+        <span class="order-detail-row-label">收货地址</span>
+        <span class="order-detail-row-value is-muted">未采集 —— 系统不采集买家个人地址</span>
+      </div>`);
+    rows.push(`<div class="order-detail-row">
+        <span class="order-detail-row-label">店铺</span>
+        <span class="order-detail-row-value">${esc(shopName || data.shopId || '—')}</span>
+      </div>`);
+
+    const carrier = logistics.carrier || '';
+    const packages = logistics.packages || [];
+    let logisticsHtml = '';
+    if (!carrier && !packages.length) {
+      logisticsHtml = '<span class="order-detail-row-value is-muted">未同步 —— 平台这次没有返回物流信息</span>';
+    } else {
+      const packageLines = packages.map(pkg => {
+        const parts = [pkg.shippingCarrier || pkg.serviceCode, pkg.trackingNumber].filter(Boolean);
+        const dates = [
+          pkg.shipOutDate ? `发货 ${pkg.shipOutDate}` : '',
+          pkg.arriveByDate ? `预计送达 ${pkg.arriveByDate}` : '',
+        ].filter(Boolean).join(' · ');
+        const tracks = (pkg.tracks || []).map(track => (
+          `<li class="order-detail-track">
+             <strong>${esc(track.status || '轨迹更新')}</strong>
+             ${track.description ? `<span>${esc(track.description)}</span>` : ''}
+             ${track.updateTime ? `<small>${esc(formatUnixDateTime(track.updateTime))}</small>` : ''}
+           </li>`
+        )).join('');
+        return `<li class="order-detail-package">
+            <div class="order-detail-package-head">
+              <strong>包裹 ${esc(pkg.packageStatus || '')}</strong>
+              ${parts.length ? `<span>${esc(parts.join(' · '))}</span>` : ''}
+            </div>
+            ${dates ? `<div class="order-detail-package-dates">${esc(dates)}</div>` : ''}
+            ${tracks ? `<ul class="order-detail-tracks">${tracks}</ul>` : ''}
+          </li>`;
+      }).join('');
+      logisticsHtml = `<div class="order-detail-logistics">
+          ${carrier ? `<div class="order-detail-row"><span class="order-detail-row-label">物流服务</span><span class="order-detail-row-value">${esc(carrier)}</span></div>` : ''}
+          ${packageLines ? `<ul class="order-detail-packages">${packageLines}</ul>` : ''}
+        </div>`;
+    }
+
+    return `<section class="order-detail-card">
+        <div class="order-detail-card-title">订单信息</div>
+        ${rows.join('')}
+        <div class="order-detail-row is-block">
+          <span class="order-detail-row-label">物流信息</span>
+          ${logisticsHtml}
+        </div>
+      </section>`;
+  }
+
+  /** 买家那一块。 */
+  function renderBuyerCard(data) {
+    const name = data.buyerUserName || '';
+    return `<section class="order-detail-card order-detail-buyer">
+        <span class="order-detail-avatar" aria-hidden="true">${esc((name || '?').slice(0, 1).toUpperCase())}</span>
+        <span class="order-detail-buyer-name">${esc(name || '买家（平台未返回用户名）')}</span>
+      </section>`;
+  }
+
+  /** 买家留言。 */
+  function renderBuyerNote(data) {
+    const note = (data.buyerNote || '').trim();
+    const body = note
+      ? esc(note)
+      : '<span class="order-detail-line-empty">买家没有留言，或平台未同步。</span>';
+    const updated = data.buyerNoteUpdatedAt
+      ? `<small class="order-detail-note-time">${esc(formatUnixDateTime(data.buyerNoteUpdatedAt))}</small>`
+      : '';
+    return `<section class="order-detail-card">
+        <div class="order-detail-card-title">买家留言</div>
+        <p class="order-detail-note-body">${body}</p>
+        ${updated}
+      </section>`;
+  }
+
+  /**
+   * 商品的**窄表** —— 后台那一块是「商品 / 单价 / 数量 / 小计」四列，
+   * 不是我们原来那张十二列的宽表（那是给核对用的，不是给人读的）。
+   *
+   * ★ 小计**不自己乘** —— 平台给的是逐项单价，乘出来的是我们自己的算法。
+   *   汇总那一行「商品原价合计 / 折后价合计」是平台给的，直接用它。
+   */
+  function renderItemsCompact(items, currency) {
+    if (!items.length) {
+      return '<div class="order-detail-empty">这笔订单没有已同步的商品行。</div>';
+    }
+    const rows = items.map(item => (
+      `<tr>
+         <td><div class="order-detail-item"><strong title="${esc(item.name)}">${esc(item.name)}</strong>${item.modelName ? `<small>${esc(item.modelName)}</small>` : ''}</div></td>
+         <td class="num">${moneyCell(item.discountedPrice, currency)}</td>
+         <td class="num">${esc(plainCell(item.quantity))}</td>
+       </tr>`
     )).join('');
+    return `<div class="order-detail-table-wrap order-detail-compact-wrap">
+        <table class="order-detail-compact-table">
+          <thead><tr>
+            <th scope="col">商品</th>
+            <th scope="col" class="num">单价</th>
+            <th scope="col" class="num">数量</th>
+          </tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>`;
+  }
+
+  /** 付款信息：商品表 + 费用明细（后台那一大块）。 */
+  function renderPaymentInfo(data, currency) {
+    const rows = flattenFeeRows(data.feeGroups || []);
+    const goodsKeys = [
+      'order_original_price', 'order_selling_price', 'order_discounted_price',
+      'seller_discount', 'shopee_discount', 'voucher_from_seller', 'voucher_from_shopee',
+      'estimated_shipping_fee', 'actual_shipping_fee', 'buyer_paid_shipping_fee',
+      'commission_fee', 'service_fee', 'seller_transaction_fee', 'buyer_transaction_fee',
+      'credit_card_transaction_fee', 'seller_order_processing_fee', 'order_ams_commission_fee',
+      'final_product_protection', 'escrow_tax', 'cross_border_tax',
+    ];
+    const income = pickFeeRows(rows, ['escrow_amount', 'escrow_amount_after_adjustment']);
+    const incomeRow = income[0] || null;
+    const incomeValue = incomeRow && incomeRow.kind !== 'missing' ? incomeRow.value : null;
+
+    const feeBlock = data.feeStatus && data.feeStatus.ok
+      ? renderFeeLineList(pickFeeRows(rows, goodsKeys), currency, {
+        highlight: incomeValue === null ? null : formatFeeMoney(incomeValue, currency),
+        highlightLabel: '预计订单收入',
+        title: '费用拆分（平台原始字段）',
+      })
+      : `<div class="order-detail-notice warn">
+           <strong>费用明细未同步</strong>
+           <p>${esc((data.feeStatus && data.feeStatus.reason) || '平台未返回费用数据')}</p>
+           <p>按数据真实性要求，这里不显示任何估算、费率反推或其它订单的数据。</p>
+         </div>`;
+
+    return `<section class="order-detail-card">
+        <div class="order-detail-card-title">付款信息</div>
+        ${renderItemsCompact(data.items || [], currency)}
+        ${feeBlock}
+        <details class="order-detail-more">
+          <summary>完整商品明细（逐项价格、折扣与佣金）</summary>
+          ${renderItems(data.items || [], currency)}
+        </details>
+      </section>`;
+  }
+
+  /** 订单调整：平台给了调整金额才显示。 */
+  function renderOrderAdjustment(data, currency) {
+    const rows = flattenFeeRows(data.feeGroups || []);
+    const picked = pickFeeRows(rows, ['total_adjustment_amount', 'seller_return_refund', 'drc_adjustable_refund']);
+    const body = picked.length
+      ? renderFeeLineList(picked, currency)
+      : '<p class="order-detail-line-empty">平台没有返回调整记录。</p>';
+    return `<section class="order-detail-card">
+        <div class="order-detail-card-title">订单调整</div>
+        ${body}
+      </section>`;
+  }
+
+  /** 最终金额 —— 用平台给的订单总额，不自己加总。 */
+  function renderFinalAmount(data, currency) {
+    const value = data.totalAmount;
+    const shown = value === null || value === undefined ? '—' : formatFeeMoney(value, currency);
+    return `<section class="order-detail-card order-detail-final">
+        <div class="order-detail-card-title">最终金额</div>
+        <div class="order-detail-final-amount">${esc(shown)}</div>
+      </section>`;
+  }
+
+  /** 买家付款明细 —— 买家侧的那些数。 */
+  function renderBuyerPayment(data, currency) {
+    const rows = flattenFeeRows(data.feeGroups || []);
+    // ★ 买家付款这一块只列**买家侧**的数：商品小计、运费、券、支付优惠、买家服务费。
+    //   商品原价/售价那几行留给上面的「付款信息」——
+    //   两块都列一遍，读者要读两遍同样的东西，还以为是不是抄错了。
+    const buyerKeys = [
+      'order_discounted_price',
+      'buyer_paid_shipping_fee',
+      'voucher_from_shopee', 'voucher_from_seller', 'voucher_from_external_party',
+      'seller_discount', 'order_seller_discount',
+      'payment_promotion', 'credit_card_promotion', 'pix_discount', 'coins',
+      'buyer_service_fee', 'buyer_transaction_fee', 'credit_card_transaction_fee',
+    ];
+    const total = pickFeeRows(rows, ['buyer_total_amount'])[0] || null;
+    const totalValue = total && total.kind !== 'missing' ? total.value : null;
+    const method = data.paymentMethod
+      ? `<div class="order-detail-line"><span class="order-detail-line-label">支付方式</span><span class="order-detail-line-value">${esc(data.paymentMethod)}</span></div>`
+      : '';
+    const block = data.feeStatus && data.feeStatus.ok
+      ? renderFeeLineList(pickFeeRows(rows, buyerKeys), currency, {
+        highlight: totalValue === null ? null : formatFeeMoney(totalValue, currency),
+        highlightLabel: '买家付款合计',
+      })
+      : '<p class="order-detail-line-empty">费用明细未同步，暂不能列出买家付款明细。</p>';
+    return `<section class="order-detail-card">
+        <div class="order-detail-card-title">买家付款</div>
+        ${method}
+        ${block}
+      </section>`;
   }
 
   function renderOrderDetail(data, shopName) {
@@ -368,21 +622,22 @@
         : `费用来源：Shopee ERP ${fee.source || ''} · 本次未取到数据`;
     }
 
-    let html = renderFacts(data, shopName, currency);
-    html += '<h4 class="order-detail-section-title">商品明细<span class="order-detail-hint">表格较宽，可左右滚动查看全部列</span></h4>';
-    html += renderItems(data.items || [], currency);
+    // ★ 按 Shopee 后台订单详情页的排法：状态 → 订单信息 → 买家 → 留言
+    //   → 付款信息 → 订单调整 → 最终金额 → 买家付款。
+    let html = renderOrderStatusPanel(data);
+    html += renderOrderInfoCard(data, shopName);
+    html += renderBuyerCard(data);
+    html += renderBuyerNote(data);
+    html += renderPaymentInfo(data, currency);
+    html += renderOrderAdjustment(data, currency);
+    html += renderFinalAmount(data, currency);
+    html += renderBuyerPayment(data, currency);
 
-    if (!fee.ok) {
-      html += `<div class="order-detail-notice warn">
-        <strong>费用明细未同步</strong>
-        <p>${esc(fee.reason || '平台未返回费用数据')}</p>
-        <p>按数据真实性要求，这里不显示任何估算、费率反推或其它订单的数据。上面的商品明细仍是已同步的 API 真值。</p>
-      </div>`;
-    } else {
-      html += '<h4 class="order-detail-section-title">费用拆分（平台原始字段）</h4>';
-      html += renderFeeGroups(data.feeGroups || [], currency);
-    }
-
+    // ★ 后台那一页上有「取消订单」「写备注」「订单历史」这类东西 ——
+    //   本系统是只读的，不提供改单的操作，也没有订单历史的存档，
+    //   所以这里说清楚「为什么没有」，而不是让读者以为漏了。
+    html += `<p class="order-detail-readonly-note">本系统只读：这里只呈现平台返回的数据，
+      不提供取消订单、写备注这类改单操作，也没有订单历史存档。</p>`;
     html += `<div class="order-detail-footnote">以上数字均为 Shopee 接口本次实时返回的原始字段值：系统未做估算、未用费率反推、未用其它日期或其它订单的数据填充。平台未提供的字段显示为「—」，值为 0 是平台给的真值。金额单位：${esc(currency || '平台未给出币种')}。</div>`;
     body.innerHTML = html;
   }
@@ -442,7 +697,7 @@
     loadList();
   }
 
-  window.ShopeeOrders = { render, loadList, setPage, openOrderDetail, closeOrderDetail };
+  window.ShopeeOrders = { render, loadList, setPage, openOrderDetail, closeOrderDetail, renderOrderDetail };
   window.addEventListener('load', () => {
     document.querySelector('#ordersPrevPage')?.addEventListener('click', () => setPage(currentPage - 1));
     document.querySelector('#ordersNextPage')?.addEventListener('click', () => setPage(currentPage + 1));

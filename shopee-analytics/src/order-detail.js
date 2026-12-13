@@ -335,6 +335,42 @@ function buildItemRows(dbItems, incomeItems) {
 }
 
 /**
+ * 物流信息 —— 从订单详情的扩展字段里抽出来。
+ *
+ * ★ 每一项都是**防御性读取**：平台没给的就是空。
+ *   包裹结构（package_list）的字段名各市场不完全一样，
+ *   所以这里不假设它长什么样，只挑出认得的那些。
+ * ★ 不编造：取不到就是取不到，页面上要写清楚。
+ *
+ * @param {object} detail get_order_detail 返回的那一行
+ * @returns {{carrier: string, packages: object[]}}
+ */
+function buildLogistics(detail) {
+  const row = detail || {};
+  const packages = Array.isArray(row.package_list) ? row.package_list : [];
+  return {
+    carrier: row.shipping_carrier || '',
+    packages: packages.map(pkg => {
+      const info = pkg || {};
+      const tracks = Array.isArray(info.logistics_info) ? info.logistics_info : [];
+      return {
+        shippingCarrier: info.shipping_carrier || '',
+        serviceCode: info.service_code || '',
+        trackingNumber: info.tracking_number || '',
+        shipOutDate: info.ship_out_date || '',
+        arriveByDate: info.arrive_by_date || '',
+        packageStatus: info.package_status || '',
+        tracks: tracks.map(track => ({
+          status: (track && track.shipping_status) || '',
+          description: (track && track.logistics_description) || '',
+          updateTime: (track && track.update_time) || null,
+        })),
+      };
+    }),
+  };
+}
+
+/**
  * 组装一份弹窗数据。
  * escrow 为 null 表示这次没抓到费用 —— 费用区必须为空并带原因，
  * 绝不退化成"用订单总额估一个"。
@@ -355,13 +391,28 @@ function buildOrderDetail({ order, dbItems, escrow, detail, fetchedAt, feeReason
     updateTime: order ? Number(order.update_time) : null,
     totalAmount: order && order.total_amount !== null && order.total_amount !== undefined
       ? Number(order.total_amount) : null,
-    buyerUserName: escrow && escrow.buyer_user_name ? escrow.buyer_user_name : null,
     paymentMethod: detailRow.payment_method || income?.buyer_payment_method || null,
     estimatedShippingFee: detailRow.estimated_shipping_fee ?? null,
     actualShippingFee: detailRow.actual_shipping_fee ?? null,
     reverseShippingFee: raw.reverse_shipping_fee ?? null,
     region: raw.region || detailRow.region || null,
     cod: raw.cod ?? null,
+    // ★ 物流、买家留言、取消信息 —— 订单详情页要照着后台的样子显示，
+    //   这几项后台也有。取不到就是取不到（页面会写「未同步」）。
+    logistics: buildLogistics(detailRow),
+    buyerNote: detailRow.note || null,
+    buyerNoteUpdatedAt: detailRow.note_update_time || null,
+    // 买家名：订单详情接口给的 buyer_username 更准（escrow 里那个是结算侧的名字）。
+    buyerUserName: detailRow.buyer_username || (escrow && escrow.buyer_user_name ? escrow.buyer_user_name : null),
+    pickupDoneTime: detailRow.pickup_done_time || null,
+    fulfillmentFlag: detailRow.fulfillment_flag || null,
+    payTime: detailRow.pay_time || null,
+    cancelReason: detailRow.cancel_reason || null,
+    cancelBy: detailRow.cancel_by || null,
+    buyerCancelReason: detailRow.buyer_cancel_reason || null,
+    // ★ 收货地址**故意不给** —— 那是个人资料，不是订单的业务信息。
+    //   页面上要写明「未采集」，不能让读者以为平台没返回。
+    recipientAddressOmitted: true,
     items: buildItemRows(dbItems, income ? income.items : []),
     feeGroups: feeOk ? buildFeeGroups(income, buyerInfo) : [],
     feeStatus: {
@@ -384,5 +435,6 @@ module.exports = {
   labelFor,
   buildFeeGroups,
   buildItemRows,
+  buildLogistics,
   buildOrderDetail,
 };

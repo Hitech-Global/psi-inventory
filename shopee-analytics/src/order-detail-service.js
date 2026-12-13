@@ -24,9 +24,20 @@ const ESCROW_PATH = '/api/v2/payment/get_escrow_detail';
 const ORDER_DETAIL_PATH = '/api/v2/order/get_order_detail';
 // ★ 只要金额、商品与支付/运费这几个字段。
 //   recipient_address 是收货地址，属于个人资料，这里不取也不展示。
+// ★ 物流与买家留言是订单的业务信息，后台详情页也显示它们 ——
+//   拿不到就显示「未同步」，而不是空着让读者以为平台没这回事。
 const DETAIL_FIELDS = [
   'total_amount', 'item_list', 'payment_method',
   'actual_shipping_fee', 'estimated_shipping_fee',
+  // 物流：承运商、包裹与轨迹、取件完成时间、履约方式
+  'shipping_carrier', 'package_list', 'pickup_done_time', 'fulfillment_flag',
+  // 买家留言与留言更新时间
+  'note', 'note_update_time',
+  // 支付与取消：付款时间、取消原因与取消方
+  'pay_time', 'cancel_reason', 'cancel_by', 'buyer_cancel_reason',
+  'buyer_username',
+  // ★ recipient_address（收货地址）**仍然不取** ——
+  //   那是个人资料，不是订单的业务信息。页面上会写明为什么没有这一栏。
 ].join(',');
 
 function unwrap(payload) {

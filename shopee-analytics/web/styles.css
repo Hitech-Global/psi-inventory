@@ -1865,6 +1865,108 @@ details.shop-add>.connections-add-note{margin-top:10px}
 .orders-detail-link{border:0;background:none;padding:0;color:#175cd3;font:inherit;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 .orders-detail-link:hover{color:#0b3f9e}
 #orderDetailModal{z-index:1200}
+/* 商品的窄表 —— 后台那一块是四列，不是我们原来那张十二列的宽表。
+   ★ **不挂 .apps-table** —— 那套的 sticky 表头、nowrap、列宽约定是给
+     宽表用的，套到窄表上会把「数量」列挤没。
+     这里自己给一套最小样式，列宽自己说了算。 */
+.order-detail-compact-wrap{margin-top:2px;overflow:hidden}
+/* ★ 盖掉 .order-detail-table-wrap table{min-width:1060px} ——
+   那是给十二列宽表用的。窄表跟着撑到 1060px 的话，
+   「数量」列就跑到容器外面去了（而且 overflow:hidden 把它藏起来，
+   看上去像这一列根本没有）。 */
+/* ★ 两个 class 一起写 —— 只写一个的话，
+   后面的 `.order-detail-table-wrap table{min-width:1060px}` 会盖回来
+   （同特异性时，后写的赢）。 */
+.order-detail-table-wrap.order-detail-compact-wrap table{min-width:0}
+.order-detail-compact-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:11.5px}
+.order-detail-compact-table th{
+  background:#fafafa;border-bottom:1px solid #e8e8eb;color:#6e6e73;font-weight:600;
+  text-align:left;padding:7px 9px;
+}
+.order-detail-compact-table td{border-bottom:1px solid #f2f4f7;padding:7px 9px;vertical-align:top}
+.order-detail-compact-table tbody tr:last-child td{border-bottom:0}
+.order-detail-compact-table th:nth-child(1){width:54%}
+.order-detail-compact-table th:nth-child(2){width:28%}
+.order-detail-compact-table th:nth-child(3){width:18%}
+.order-detail-compact-table td.num{text-align:right;white-space:nowrap}
+.order-detail-compact-table td .order-detail-item strong{display:block;word-break:break-word;overflow-wrap:anywhere}
+/* ★ 弹窗容器带 white-space:nowrap（防按钮折行），而 white-space 会继承 ——
+   窄表必须自己把 nowrap 撤掉，否则长商品名一个字不换地横着铺过去，
+   把「单价」「数量」两列压住（overflow-wrap 在 nowrap 下完全无效）。 */
+.order-detail-compact-table tbody td,
+.order-detail-compact-table .order-detail-item strong,
+.order-detail-compact-table .order-detail-item small{white-space:normal}
+.order-detail-compact-table td .order-detail-item small{display:block;color:#86868b;font-size:10.5px;word-break:break-word}
+.order-detail-more{margin-top:11px;padding-top:9px;border-top:1px dashed #ececef}
+.order-detail-more summary{cursor:pointer;font-size:11px;color:#6e6e73;list-style:none}
+.order-detail-more summary::-webkit-details-marker{display:none}
+.order-detail-more summary::before{content:"▸ ";color:#a1a1a6}
+.order-detail-more[open] summary::before{content:"▾ "}
+.order-detail-more[open] summary{margin-bottom:8px}
+/* 只读说明 —— 后台那一页有「取消订单」「写备注」这类按钮，
+   本系统只读，不提供改单的操作，所以要说清楚为什么没有。 */
+.order-detail-readonly-note{margin:9px 0 0;font-size:11px;color:#a1a1a6;line-height:1.6}
+
+/* ── 订单详情：按 Shopee 后台订单详情页的排法 ─────────────────
+   一块一块往下读：状态 → 订单信息 → 买家 → 留言 → 付款信息
+   → 订单调整 → 最终金额 → 买家付款。 */
+.order-detail-body{display:flex;flex-direction:column;gap:12px}
+.order-detail-card{border:1px solid #ececef;border-radius:12px;background:#fff;padding:13px 15px}
+.order-detail-card-title{font-size:12.5px;font-weight:700;color:#101828;margin-bottom:9px;display:flex;align-items:center;gap:6px}
+.order-detail-card-title::before{content:"";width:3px;height:12px;border-radius:2px;background:#ee4d2d}
+
+/* 状态区 */
+.order-detail-status{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#fffdfc}
+.order-detail-status-main{display:flex;align-items:baseline;gap:10px;min-width:0}
+.order-detail-state{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;font-size:11.5px;font-weight:700;background:#fff2ee;color:#ee4d2d;white-space:nowrap}
+.order-detail-state.ready{background:#eaf7ee;color:#1a7f37}
+.order-detail-state.off{background:#f2f2f5;color:#6e6e73}
+.order-detail-status-note{font-size:11.5px;color:#6e6e73}
+
+/* 订单信息 */
+.order-detail-row{display:flex;gap:10px;align-items:baseline;padding:4px 0;font-size:11.5px;line-height:1.55}
+.order-detail-row.is-block{display:block;margin-top:6px;padding-top:8px;border-top:1px dashed #ececef}
+.order-detail-row-label{flex:0 0 88px;color:#86868b}
+.order-detail-row-value{flex:1;min-width:0;color:#101828;word-break:break-word}
+.order-detail-row-value.is-muted{color:#86868b}
+
+/* 物流 */
+.order-detail-logistics{margin-top:4px}
+.order-detail-packages{list-style:none;margin:7px 0 0;padding:0;display:flex;flex-direction:column;gap:7px}
+.order-detail-package{border:1px solid #f0f0f3;border-radius:9px;padding:8px 10px;background:#fafafa}
+.order-detail-package-head{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;font-size:11.5px}
+.order-detail-package-head span{color:#6e6e73}
+.order-detail-package-dates{margin-top:3px;font-size:11px;color:#86868b}
+.order-detail-tracks{list-style:none;margin:7px 0 0;padding:0;display:flex;flex-direction:column;gap:4px}
+.order-detail-track{display:flex;gap:7px;align-items:baseline;flex-wrap:wrap;font-size:11px;color:#6e6e73}
+.order-detail-track strong{color:#101828;font-weight:600}
+.order-detail-track small{color:#a1a1a6}
+
+/* 买家 */
+.order-detail-buyer{display:flex;align-items:center;gap:9px;padding:10px 15px}
+.order-detail-avatar{width:26px;height:26px;border-radius:50%;background:#ee4d2d;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex:0 0 auto}
+.order-detail-buyer-name{font-size:12px;font-weight:600;color:#101828}
+
+/* 买家留言 */
+.order-detail-note-body{margin:0;font-size:11.5px;line-height:1.6;color:#101828}
+.order-detail-note-time{display:block;margin-top:4px;font-size:10.5px;color:#a1a1a6}
+
+/* 「标签 …… 金额」那种清单 */
+.order-detail-lines{display:flex;flex-direction:column;gap:1px;margin-top:9px}
+.order-detail-line{display:flex;align-items:baseline;gap:12px;padding:4px 0;font-size:11.5px}
+.order-detail-line-label{flex:1;min-width:0;color:#6e6e73}
+.order-detail-line-value{flex:0 0 auto;color:#101828;font-weight:600;text-align:right}
+.order-detail-line.is-missing .order-detail-line-value{color:#a1a1a6;font-weight:400}
+.order-detail-line.is-strong{border-top:1px solid #ececef;margin-top:5px;padding-top:7px}
+.order-detail-line.is-strong .order-detail-line-label{color:#101828;font-weight:700}
+.order-detail-line.is-strong .order-detail-line-value{color:#ee4d2d;font-weight:700;font-size:13px}
+.order-detail-line-empty{margin:6px 0 0;font-size:11px;color:#a1a1a6}
+
+/* 最终金额 */
+.order-detail-final{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#fffdfc}
+.order-detail-final .order-detail-card-title{margin:0}
+.order-detail-final-amount{font-size:19px;font-weight:800;color:#ee4d2d;letter-spacing:-.01em}
+
 .order-detail-modal{width:min(1080px,100%)}
 .order-detail-body{padding:16px 18px 20px;overflow:auto;max-height:calc(100vh - 170px)}
 .order-detail-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:9px;margin-bottom:6px}
