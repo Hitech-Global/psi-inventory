@@ -118,6 +118,16 @@ assert(app.includes('主力连续率'), 'maturity UI must expose leader continui
 assert(app.includes('扩量 ROAS 保持'), 'maturity UI must expose scale resilience');
 assert(app.includes("maturityEvidence['") === false, 'maturity evidence should use explicit helper keys, not dynamic unsafe selector logic');
 
+// ── 店铺下拉的文案 ────────────────────────────────────────────
+//
+// ★ 平台标记要在 —— 两个平台的店铺 ID 体系不同，
+//   不标出来，读者看到「Shop 1200242732」分不清它是哪个平台的店。
+assert(app.includes('[Shopee] '), 'shop dropdown must tag the platform of each shop');
+// ★ 但**不能**显示内部字段来源标注（「(operator label)」）——
+//   operator_label 是「运营方自己给店起的名字」这个实现细节，
+//   读者要的是店名和 Shop ID，不是这个名是从哪个字段来的。
+assert(!app.includes('(operator label)'), 'shop dropdown must not expose internal field-source notes');
+
 console.log(
   `shopee web contract tests: ok (${htmlIds.size} ids, ${staticIdSelectors.size} static selectors)`,
 );
