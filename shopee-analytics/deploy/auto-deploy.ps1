@@ -23,12 +23,23 @@ $repo = 'Hitech-Global/psi-inventory'
 #   （日志表现为 "Deployment deferred: CI for <sha> is missing"）。
 #   GitHub 直连是通的（api.github.com:443 / codeload.github.com:443 均可达），
 #   所以这里显式把 .NET 的默认代理置空，强制直连。
+#
+# ★ 这里必须 catch 住网络异常并返回 $null，**不能**让它冒泡。
+#   原因（2026-12-13 实测）：生产机的 DNS 走路由器，偶尔解析不了
+#   api.github.com（今天 4 次 "未能解析此远程名称: 'api.github.com'"）。
+#   之前这里只有 try/finally、**没有 catch** → Invoke-RestMethod 的异常
+#   直接冒泡终止整个部署脚本，调用方那三轮解析重试**根本没机会跑** ——
+#   形同虚设。现在网络失败只算「这一轮没拿到数据」，由调用方重试。
 function Invoke-DirectRest {
     param([Parameter(Mandatory = $true)][string]$Uri, [int]$TimeoutSec = 60)
     $prev = [System.Net.WebRequest]::DefaultWebProxy
     try {
         [System.Net.WebRequest]::DefaultWebProxy = $null
         Invoke-RestMethod -Uri $Uri -Headers @{ 'User-Agent' = 'shopee-auto-deploy' } -TimeoutSec $TimeoutSec -ErrorAction Stop
+    } catch {
+        # ★ 网络/DNS 失败不是致命错误 —— 返回 $null，让调用方按轮次重试。
+        Write-Log ("Direct REST request failed for $Uri : " + $_.Exception.Message)
+        $null
     } finally {
         [System.Net.WebRequest]::DefaultWebProxy = $prev
     }
@@ -275,9 +286,19 @@ try {
     # 的 push 事件 CI 跑绿了才允许部署。
     $remoteCommit = ''
     $resolved = $false
+    $networkFailure = $false
     for ($round = 1; $round -le 3 -and -not $resolved; $round++) {
         $api = "https://api.github.com/repos/$repo/commits/$Branch"
         $json = Invoke-DirectRest -Uri $api -TimeoutSec 60
+        # ★ 拿不到数据（DNS/网络抖动）不是致命错误 —— 重试下一轮。
+        #   这里绝不能 throw：抛出去整个部署就终止了，
+        #   下面这个三轮循环就永远只跑第一轮。
+        if (-not $json) {
+            $networkFailure = $true
+            Write-Log "Source commit resolution failed (network). Round $round of 3."
+            if ($round -lt 3) { Start-Sleep -Seconds 5 }
+            continue
+        }
         $remoteCommit = [string]$json.sha
         if ($remoteCommit -notmatch '^[0-9a-f]{40}$') { throw 'GitHub did not return a valid commit SHA.' }
         Write-Log "Resolved source commit $remoteCommit"
@@ -291,6 +312,15 @@ try {
         # commits: check the exact SHA, not the branch's most recent green run.
         $ciApi = "https://api.github.com/repos/$repo/actions/workflows/shopee-analytics-ci.yml/runs?head_sha=$remoteCommit&event=push&per_page=10"
         $ci = Invoke-DirectRest -Uri $ciApi -TimeoutSec 60
+        # ★ 同理：CI 查询因网络失败 ≠ 「这个 commit 没有 CI」。
+        #   若把 $null 当成「没有 run」，就会误判成 deferred 而静默不部署 ——
+        #   那样真正的网络问题就被掩盖了。这里必须重试。
+        if (-not $ci) {
+            $networkFailure = $true
+            Write-Log "CI lookup failed (network). Round $round of 3."
+            if ($round -lt 3) { Start-Sleep -Seconds 5 }
+            continue
+        }
         $run = $ci.workflow_runs | Where-Object { $_.head_sha -eq $remoteCommit -and $_.event -eq 'push' } | Select-Object -First 1
         if (-not $run -or $run.status -ne 'completed' -or $run.conclusion -ne 'success') {
             $why = if (-not $run) { "no workflow run found for head_sha (event=push)" }
@@ -319,7 +349,14 @@ try {
         }
         $resolved = $true
     }
-    if (-not $resolved) { throw 'Could not pin one commit to deploy after three resolution rounds.' }
+    if (-not $resolved) {
+        # ★ 网络失败与逻辑失败要能区分开：前者是环境抖动，下一轮自己会好；
+        #   后者是真问题。混成一句话会让人误判方向。
+        if ($networkFailure) {
+            throw 'Could not reach GitHub to resolve the source commit after three rounds. The deployment will retry on the next scheduled run.'
+        }
+        throw 'Could not pin one commit to deploy after three resolution rounds.'
+    }
 
     if ($useGit) {
         # ── git 增量路径：工作树就是部署目录 ─────────────────────────

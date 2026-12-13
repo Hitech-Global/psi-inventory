@@ -111,6 +111,12 @@ const scenarios = [
   ['git-success', 0, true],
   // 增量取码失败必须退回归档路径，部署不能停摆。
   ['git-fetch-failure', 0, true],
+  // ★ 网络抖动：前两次 API 调用失败，第三次成功 → 必须重试并最终部署成功。
+  //   这锁死了「网络异常不得终止部署、必须进入重试」这条契约。
+  ['network-flaky', 0, true],
+  // ★ 网络持续失败：三轮都拿不到数据 → 明确失败，且错误信息要说明是网络问题
+  //   （不能跟「分支解析不出来」混为一谈）。
+  ['network-down', 1, false],
 ];
 try {
   // ★ 迭代用的开关：
@@ -152,6 +158,16 @@ function Invoke-RestMethod {
     param($Uri, $Headers, $TimeoutSec, $ErrorAction)
     $script:networkCalls++
     if ($scenario -eq 'locked') { throw 'Lock failed to exclude network work' }
+    # ★ 网络抖动场景：前两次调用抛异常，第三次才成功。
+    #   驱动脚本必须自己重试并最终完成部署 —— 之前异常会直接冒泡终止，
+    #   三轮重试形同虚设。
+    if ($scenario -eq 'network-flaky' -and $script:networkCalls -le 2) {
+        throw '未能解析此远程名称: api.github.com'
+    }
+    # ★ 网络持续不可用：每一轮都失败。
+    if ($scenario -eq 'network-down') {
+        throw '未能解析此远程名称: api.github.com'
+    }
     if ($Uri -like '*/actions/workflows/*') {
         $ciSha = if ($scenario -eq 'ci-wrong-commit') { 'b' * 40 } else { $sha }
         $ciStatus = if ($scenario -eq 'ci-pending') { 'in_progress' } else { 'completed' }
@@ -272,6 +288,34 @@ exit $result
     assert.equal(fs.existsSync(state), shouldRecord, `${scenario}: success record existence\n${driverLog}`);
     if (shouldRecord) assert.equal(fs.readFileSync(state, 'utf8'), scenarioSha, `${scenario}: recorded commit\n${driverLog}`);
     if (scenario === 'compose-change') assert.equal(fs.readFileSync(path.join(runtime, '..', 'docker-compose.yml'), 'utf8'), 'old-compose');
+    // ★ 网络抖动的核心契约：失败要**重试**，而不是终止整个部署。
+    if (scenario === 'network-flaky') {
+      const log = fs.readFileSync(path.join(runtime, 'auto-deploy.log'), 'utf8');
+      assert.ok(
+        log.includes('Source commit resolution failed (network)'),
+        `网络失败必须被识别成可重试的网络问题，而不是终止部署\n${driverLog}`,
+      );
+      assert.ok(
+        log.includes('Direct REST request failed'),
+        `网络异常必须被捕获并记录（Invoke-DirectRest 要有 catch）\n${driverLog}`,
+      );
+      assert.ok(
+        log.includes('Deployment verified and committed'),
+        `重试成功后必须真的完成部署\n${driverLog}`,
+      );
+    }
+    // ★ 网络持续不可用：三轮都失败 → 失败信息要明确指向网络。
+    if (scenario === 'network-down') {
+      const log = fs.readFileSync(path.join(runtime, 'auto-deploy.log'), 'utf8');
+      assert.ok(
+        log.includes('Could not reach GitHub'),
+        `网络持续失败要给出网络方向的错误信息\n${driverLog}`,
+      );
+      assert.ok(
+        !log.includes('Deployment verified and committed'),
+        `网络不通时绝不能记成功\n${driverLog}`,
+      );
+    }
     if (scenario === 'success') {
       assert.equal(fs.readFileSync(path.join(workspace, 'package.json'), 'utf8').trim(), '{}');
       assert.ok(fs.existsSync(path.join(workspace, 'skills/shopee-gmv-max')));
