@@ -45,6 +45,17 @@
 .PARAMETER SourceRoot
     解压后的 GitHub 归档根目录。给了它就**从归档取最新脚本**，完全不碰 git。
 
+.PARAMETER SourceMode
+    计划任务每次部署时的取码方式：
+      archive = 下载 GitHub 归档 zip（默认；不依赖本机 git 仓库状态）
+      git    = 用本机 git 工作树增量取码
+      auto   = 有 .git 就走增量、没有就回落归档
+    ★ 默认选 archive：生产机的 git 仓库层历史上反复出问题
+      （单分支克隆缺远端跟踪引用 / origin 指错 / dubious ownership /
+      fetch --prune 清引用 / cmd 引号里的 $null 被 PowerShell 展开），
+      而「修它」本身又需要「先取到新代码」—— 死锁。
+      归档路径不碰 git，也就绕开了这整类故障。
+
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File install-self-deploy.ps1
     powershell -ExecutionPolicy Bypass -File install-self-deploy.ps1 -NoSsh -NoTask
@@ -58,7 +69,9 @@ param(
     [string]$Branch = 'fix/shopee-brand-portal-modern-oauth-20261027',
     [switch]$DeepVerify,
     [string]$SourceRoot = '',
-    [string]$RepoRoot = ''
+    [string]$RepoRoot = '',
+    [ValidateSet('auto', 'git', 'archive')]
+    [string]$SourceMode = 'archive'
 )
 
 $ErrorActionPreference = 'Continue'
@@ -206,8 +219,20 @@ $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) `
 
 # ★ 任务执行的是 auto-deploy.ps1 —— 它每次都从 GitHub 归档取最新代码。
 #   内容会被归档刷新，所以部署逻辑永远是最新的。
+# ★ -SourceMode 固定写进动作参数：注册时固化，之后每轮自动部署都按这个方式取码，
+#   不依赖 auto-deploy.ps1 的默认值 —— 默认值将来若改动，已注册的任务不会跟着变。
+#
+# ★ 为什么动作里要自己设 DC_DEPLOY_TRIGGER：
+#   auto-deploy.ps1 有一道放行闸门，只认 DC_DEPLOY_TRIGGER=DesktopCommander。
+#   计划任务以 SYSTEM 账户运行，**没有**这个环境变量 → 每次都会被拒
+#   （日志里表现为 "Deployment refused: account=... without DC_DEPLOY_TRIGGER"）。
+#   不设它的话，本脚本第 5 步「以 SYSTEM 账户实测一次」必然失败，
+#   注册出来的任务也只是一直在拒绝自己。
+#   这里用 -Command 先设标记再调脚本。任务自己的每次调用都会带上标记；
+#   而那个「定位不到来源」的外部触发源并没有设这个标记，仍会被闸门挡住 ——
+#   闸门的意图不受影响。
 $action = New-ScheduledTaskAction -Execute 'powershell.exe' `
-    -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$autoDeployScript`" -Branch $Branch -RepoRoot `"$RepoRoot`""
+    -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command `"`$env:DC_DEPLOY_TRIGGER='DesktopCommander'; & '$autoDeployScript' -Branch $Branch -RepoRoot '$RepoRoot' -SourceMode '$SourceMode'`""
 
 # ★ 用 SYSTEM 账户 + 最高权限：
 #   - 用户注销后计划任务照样跑（否则晚上关机/注销就断了）

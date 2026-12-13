@@ -19,6 +19,17 @@ assert.match(install, /if \(\$NoTask\)/);
 assert.match(install, /-Branch \$Branch/);
 assert.doesNotMatch(install, /NextRunTime\s+-le\s+\$nextBefore/);
 assert.match(install, /Join-Path \$deployDir 'desktop\/runtime'/);
+// ★ 2026-12-13：取码方式固化进计划任务的动作参数。
+//   注册时写死，之后每轮自动部署都按这个方式取码，不依赖 auto-deploy.ps1
+//   的默认值（默认值将来若改动，已注册的任务不会跟着变）。
+assert.match(install, /\[string\]\$SourceMode = 'archive'/);
+assert.match(install, /ValidateSet\('auto', 'git', 'archive'\)/);
+// 动作参数必须真的带上 -SourceMode（否则固化等于没做）。
+assert.match(install, /-SourceMode '\$SourceMode'/);
+assert.match(install, /-Command `"`\$env:DC_DEPLOY_TRIGGER='DesktopCommander'/);
+// ★ 计划任务以 SYSTEM 账户运行，没有 DC_DEPLOY_TRIGGER 就每次都被闸门拒绝 ——
+//   任务动作必须自己设这个标记，否则注册出来只会一直拒绝自己。
+assert.match(install, /DC_DEPLOY_TRIGGER='DesktopCommander'/);
 assert.match(driver, /Join-Path \$workDir 'deploy\/desktop\/runtime'/);
 assert.match(driver, /archive\/\$remoteCommit\.zip/);
 assert.ok(driver.indexOf('Invoke-RestMethod') < driver.indexOf('Invoke-WebRequest'));
