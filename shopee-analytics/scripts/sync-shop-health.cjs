@@ -13,7 +13,7 @@ const { createAnalyticsPool } = require('../src/pg');
 const { createSyncRuntime } = require('../src/sync-runtime');
 const { ShopeeShopProfileRepository } = require('../src/shop-profile-repository');
 const { fetchShopHealth } = require('../src/sync-account-health');
-const { fetchHealthEvents } = require('../src/sync-account-health-events');
+const { fetchHealthEvents, recordViolationSnapshots } = require('../src/sync-account-health-events');
 const { localIsoDate } = require('../src/sync-cycle-utils');
 const { effectiveShopTimezone } = require('../src/shop-timezone');
 
@@ -77,6 +77,13 @@ async function main() {
             events: events.events.map(event => ({ ...event, shopId: shop.shopId })),
           });
         }
+        // ★ 违规与处罚的原始响应也要存档 ——
+        //   否则手工补采出来的扣分/处罚，页面上「违规」那一列还是空的。
+        await recordViolationSnapshots({
+          repository: runtime.rawRepository,
+          shopId: shop.shopId,
+          violation: events.violation,
+        });
         const rating = result.health.shopRating;
         const refundRate = result.health.returnRefundRate;
         console.log(`- ${shop.shopId} ${shop.displayName || ''}: `

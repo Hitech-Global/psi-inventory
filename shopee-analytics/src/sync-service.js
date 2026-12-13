@@ -14,7 +14,7 @@ const { fetchShopTraffic, fetchProductTraffic } = require('./sync-business-insig
 const { fetchVideoOverview, fetchVideoList } = require('./sync-video');
 const { fetchLiveSessions } = require('./sync-livestream');
 const { fetchAmsDay } = require('./sync-ams');
-const { fetchHealthEvents } = require('./sync-account-health-events');
+const { fetchHealthEvents, recordViolationSnapshots } = require('./sync-account-health-events');
 const { fetchShopLivestreamDay } = require('./sync-shop-livestream');
 const { fetchShopInfo } = require('./sync-shop');
 const { recordPages, recordSnapshot } = require('./raw-snapshot');
@@ -905,16 +905,11 @@ class ShopeeSyncService {
       //   平台自己报「本季度扣分 N 条」，这个 N 就是页面上「违规」那一列的真值。
       //   存进快照表（有 endpoint_key + shop_id + synced_at 索引），
       //   页面读最近一条就知道平台最新说了什么。
-      for (const snapshot of (events.violation && events.violation.snapshots) || []) {
-        await recordSnapshot({
-          repository: this.rawRepository,
-          appRole: 'ERP',
-          endpointKey: snapshot.endpointKey,
-          shopId: this.shopId,
-          requestJson: snapshot.requestJson || {},
-          responseJson: snapshot.responseJson || {},
-        });
-      }
+      await recordViolationSnapshots({
+        repository: this.rawRepository,
+        shopId: this.shopId,
+        violation: events.violation,
+      });
     }
     return { shopRating: result.health.shopRating };
   }

@@ -1,6 +1,7 @@
 'use strict';
 
 const { ENDPOINTS } = require('./catalog');
+const { recordSnapshot } = require('./raw-snapshot');
 const {
   violationLabel,
   punishmentLabel,
@@ -287,10 +288,32 @@ async function fetchHealthEvents({ client, shopId, accessToken, metricKeys = [] 
   return { events, errors, violation };
 }
 
+/**
+ * 把违规与处罚的原始响应存档。
+ *
+ * ★ 页面「违规」那一列的真值就在这里 ——
+ *   平台最近一次说的「本季度扣了 N 条、处罚 M 条」。
+ * ★ 两条采集路径（日常同步与手工补采）都要走它，
+ *   否则手工补采出来的数据，页面上反而看不到。
+ */
+async function recordViolationSnapshots({ repository, shopId, violation }) {
+  for (const snapshot of (violation && violation.snapshots) || []) {
+    await recordSnapshot({
+      repository,
+      appRole: 'ERP',
+      endpointKey: snapshot.endpointKey,
+      shopId,
+      requestJson: snapshot.requestJson || {},
+      responseJson: snapshot.responseJson || {},
+    });
+  }
+}
+
 module.exports = {
   unwrap,
   fetchJson,
   fetchHealthEvents,
+  recordViolationSnapshots,
   normalizeMetricSource,
   normalizePenaltyPoints,
   normalizePunishments,
