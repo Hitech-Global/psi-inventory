@@ -6715,4 +6715,33 @@ I18N.dict.zh["user.external.pending"]="您的外部账号已注册，等待管�
     'procurement.shared_fee_ratio_missing':'Tidak ada ongkir terkonversi dalam mata uang yang sama atau nilai batch ini'
   });
 
+  I18N.dict.en['common.approval'] = 'Approval';
+  I18N.dict.id['common.approval'] = 'Persetujuan';
+  I18N.dict.en['procurement.add_shared_delivery_fee'] = 'Add Shared Delivery Fee';
+  I18N.dict.id['procurement.add_shared_delivery_fee'] = 'Tambah Biaya Pengiriman Gabungan';
+  I18N.dict.en['procurement.pending_conversion'] = 'Pending conversion';
+  I18N.dict.id['procurement.pending_conversion'] = 'Menunggu konversi';
+  I18N.dict.en['procurement.reference_pending_confirmation'] = 'Reference — pending confirmation';
+  I18N.dict.id['procurement.reference_pending_confirmation'] = 'Referensi — menunggu konfirmasi';
+  I18N.dict.en['procurement.shared_fees_title'] = 'Shared Fees (Single Payment / Multi-batch Allocation)';
+  I18N.dict.id['procurement.shared_fees_title'] = 'Biaya Gabungan (Satu Pembayaran / Alokasi Multi-batch)';
+  I18N.dict.en['procurement.bill_number'] = 'Bill Number';
+  I18N.dict.id['procurement.bill_number'] = 'Nomor Tagihan';
+  I18N.dict.en['procurement.original_currency_fee'] = 'Original Currency Fee';
+  I18N.dict.id['procurement.original_currency_fee'] = 'Biaya Mata Uang Asli';
+  I18N.dict.en['procurement.converted_cost_currency'] = 'Converted to Cost Currency';
+  I18N.dict.id['procurement.converted_cost_currency'] = 'Dikonversi ke Mata Uang Biaya';
+  I18N.dict.en['procurement.linked_batches'] = 'Linked Batches';
+  I18N.dict.id['procurement.linked_batches'] = 'Batch Terkait';
+  I18N.dict.en['procurement.reference_finance_confirmation'] = 'Reference — pending Finance confirmation';
+  I18N.dict.id['procurement.reference_finance_confirmation'] = 'Referensi — menunggu konfirmasi Keuangan';
+  I18N.dict.en['procurement.pending_conversion_label'] = 'Pending conversion:';
+  I18N.dict.id['procurement.pending_conversion_label'] = 'Menunggu konversi:';
+  I18N.dict.en['procurement.exceeds_remaining_qty'] = 'Exceeds remaining: {qty}';
+  I18N.dict.id['procurement.exceeds_remaining_qty'] = 'Melebihi sisa: {qty}';
+  I18N.dict.en['procurement.shared_fee_added'] = '+ Shared ';
+  I18N.dict.id['procurement.shared_fee_added'] = '+ Gabungan ';
+  I18N.dict.en['procurement.shared_fee_ratio_missing'] = 'Missing converted freight in the same currency or this batch value';
+  I18N.dict.id['procurement.shared_fee_ratio_missing'] = 'Tidak ada ongkir terkonversi dalam mata uang yang sama atau nilai batch ini';
+
 })();
