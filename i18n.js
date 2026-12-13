@@ -6706,4 +6706,13 @@ I18N.dict.zh["user.external.pending"]="您的外部账号已注册，等待管�
     'procurement.pending_conversion_label':'Menunggu konversi:','procurement.exceeds_remaining_qty':'Melebihi sisa: {qty}'
   });
 
+  Object.assign(I18N.dict.en, {
+    'procurement.shared_fee_added':'+ Shared ',
+    'procurement.shared_fee_ratio_missing':'Missing converted freight in the same currency or this batch value'
+  });
+  Object.assign(I18N.dict.id, {
+    'procurement.shared_fee_added':'+ Gabungan ',
+    'procurement.shared_fee_ratio_missing':'Tidak ada ongkir terkonversi dalam mata uang yang sama atau nilai batch ini'
+  });
+
 })();
