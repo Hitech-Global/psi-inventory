@@ -70,7 +70,33 @@ def _device_file():
 
 
 def _token():
-    return _device_file()["session"]["access_token"]
+    """
+    取当前 access_token，必要时**提前**续期。
+
+    ★ 为什么不能等 401 才续
+      refresh_token 自己也有有效期，过期后换不回来（HTTP 400 Bad Request）。
+      实测：2026-12-12 16:07 授权拿到的那份，到 12-13 12:47 已经续不动了 ——
+      也就是说它比 access_token（1 小时）短得多。
+      但只要在它过期**之前**主动轮换一次，它就能一直有效 ——
+      自动化每 10 分钟调一次 dc.py，于是凭据始终保持新鲜，不需要人工重新授权。
+
+    access_token 是 JWT，exp 直接从 payload 读，不用另外存到期时间。
+    """
+    device = _device_file()
+    token = device["session"]["access_token"]
+    try:
+        import base64 as _b64
+        payload = token.split(".")[1]
+        payload += "=" * (-len(payload) % 4)
+        exp = json.loads(_b64.urlsafe_b64decode(payload).decode("utf-8")).get("exp")
+    except Exception:
+        exp = None
+    # 20 分钟内就要过期 → 提前换，避免边界上偶发 401
+    if exp and (exp - time.time()) < 1200:
+        fresh = _refresh_token()
+        if fresh:
+            return fresh
+    return token
 
 
 def _refresh_token():
