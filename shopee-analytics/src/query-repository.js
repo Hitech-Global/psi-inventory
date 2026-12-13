@@ -1,6 +1,7 @@
 'use strict';
 
 const { countryName } = require('./country-names');
+const { buildShopType } = require('./shop-type');
 const { normalizePerformance } = require('./metrics');
 const { sumSourceAwarePerformance } = require('./source-aware-metrics');
 const {
@@ -35,6 +36,12 @@ class ShopeeQueryRepository {
          -- ★ 卖家账号分组（3PF）—— 一个账号下面挂着好几个不同的 shop_id。
          p.account_group,
          s.shop_name AS api_shop_name,s.region AS api_region,s.status AS api_status,s.synced_at AS api_synced_at,
+         -- ★ 店铺类型（本土店 / 跨境店-3PF）——
+         --   判定依据只有平台返回的 shop_info 原始字段（存在 raw_json 里）。
+         --   没有这些字段时不要猜，见 buildShopType。
+         s.raw_json->>'is_cb' AS shop_is_cb,
+         s.raw_json->>'is_sip' AS shop_is_sip,
+         s.raw_json->>'shop_fulfillment_flag' AS shop_fulfillment_flag,
          EXISTS (SELECT 1 FROM shopee_app_tokens t WHERE t.app_role='ADS' AND t.shop_id=p.shop_id) AS oauth_authorized,
          EXISTS (SELECT 1 FROM shopee_app_tokens t WHERE t.app_role='ERP' AND t.shop_id=p.shop_id) AS erp_authorized,
          EXISTS (SELECT 1 FROM shopee_app_tokens t WHERE t.app_role='MARKETING' AND t.shop_id=p.shop_id) AS marketing_authorized,
@@ -64,6 +71,14 @@ class ShopeeQueryRepository {
       //   同一个卖家账号下面挂着好几个不同的 shop_id，
       //   页面上要把它们归到一起，读者才认得出哪几家是同一个账号。
       accountGroup: row.account_group || null,
+      // ★ 店铺类型（本土店 / 跨境店-3PF）——
+      //   依据是平台返回的 shop_info 原始字段（is_cb 等），
+      //   读不到时如实标「类型未同步」，不拿店名反推。
+      shopType: buildShopType({
+        isCb: row.shop_is_cb,
+        isSip: row.shop_is_sip,
+        fulfillmentFlag: row.shop_fulfillment_flag,
+      }),
       dataSourceCapability: row.data_source_capability,
       countryCode: row.country_code,
       countryName: countryName(row.country_code, row.country_name),

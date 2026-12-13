@@ -294,9 +294,21 @@ function renderShopOptions({ preserve = true } = {}) {
   let html = '<option value="">全部店铺</option>';
   for (const [label, group] of groups.entries()) {
     html += `<optgroup label="${escapeHtml(label)}">`;
-    html += group.map(shop =>
-      `<option value="${shop.shopId}">[Shopee] ${escapeHtml(shop.operatorLabel ? `${shop.operatorLabel} · Shop ${shop.shopId}` : shop.displayName)}</option>`
-    ).join('');
+    html += group.map(shop => {
+      // ★ 店铺类型（本土店 / 跨境店-3PF）——
+      //   依据是平台返回的 shop_info 原始字段（is_cb 等），读不到就标「类型未同步」，
+      //   不拿店名里的 "3PF" 字样反推。悬停能看到平台原话。
+      const type = shop.shopType || {};
+      const typeLabel = type.label ? escapeHtml(type.label) : '';
+      const typeNote = type.code === 'unknown'
+        ? (type.reason || '平台未返回这家店的类型字段')
+        : (type.platformFulfillment ? `平台履约方式：${type.platformFulfillment}` : '');
+      const title = typeNote ? ` title="${escapeHtml(typeNote)}"` : '';
+      const name = shop.operatorLabel
+        ? `${shop.operatorLabel} · Shop ${shop.shopId}`
+        : shop.displayName;
+      return `<option value="${shop.shopId}"${title}>[Shopee] ${typeLabel ? `${typeLabel} · ` : ''}${escapeHtml(name)}</option>`;
+    }).join('');
     html += '</optgroup>';
   }
   select.innerHTML = html;
