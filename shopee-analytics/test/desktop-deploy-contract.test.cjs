@@ -98,6 +98,14 @@ for (const rule of ['shopee-analytics/deploy.bak-*/', 'shopee-analytics/deploy.b
     `Docker build context must exclude ${rule}`,
   );
 }
+// ★ 构建上下文的「估算」必须与 .dockerignore 口径一致。
+//   估算逻辑是硬编码的排除规则，漏一条就会比 Docker 实际收到的上下文大一大截，
+//   于是「构建上下文异常大」一直误报 —— 让人以为构建真在传 2.5 GB。
+const deployPs1 = fs.readFileSync(path.join(root, 'deploy', 'deploy-analytics-windows.ps1'), 'utf8');
+assert(
+  /deploy\\\.bak-/.test(deployPs1),
+  'build-context estimate must exclude deploy.bak-* directories, matching .dockerignore',
+);
 assert(preparePs1.includes('prepare-desktop-runtime.cjs'), 'Windows preparation must use safe runtime initializer');
 assert(installPs1.includes('--profile tools run --rm preflight'), 'Windows installer must run deployment preflight');
 assert(preflight.includes('selectConfiguredRuntimeRoles'), 'production preflight must share the runtime configured-role contract');

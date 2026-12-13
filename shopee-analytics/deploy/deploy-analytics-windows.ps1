@@ -437,12 +437,16 @@ try {
     # 构建上下文 = 仓库根（compose 里 context: ../../..）。
     # 2026-12-08 实测这里被撑到 2.2GB，构建失败在「Sending build context」。
     # 先量一次：只按 .dockerignore 的口径统计（运行时目录不计入）。
+    # ★ 排除规则必须与 Dockerfile.dockerignore 对齐 ——
+    #   漏一条，这个估算就会比 Docker 实际收到的上下文大一大截，
+    #   于是「构建上下文异常大」的警告会一直误报，
+    #   让人以为构建真的在传 2.5 GB（其实 .dockerignore 已经挡住了）。
     $contextBytes = 0
     foreach ($item in @('shopee-analytics', 'skills')) {
         $p = Join-Path $repoRoot $item
         if (-not (Test-Path $p)) { continue }
         $measured = Get-ChildItem -LiteralPath $p -Recurse -File -ErrorAction SilentlyContinue |
-            Where-Object { $_.FullName -notmatch '\\node_modules\\|\\deploy\\desktop\\runtime\\' }
+            Where-Object { $_.FullName -notmatch '\\node_modules\\|\\deploy\\desktop\\runtime\\|\\deploy\.bak-' }
         $contextBytes += ($measured | Measure-Object -Property Length -Sum).Sum
     }
     foreach ($item in @('package.json', 'package-lock.json')) {
