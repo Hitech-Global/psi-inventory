@@ -12719,7 +12719,7 @@ async function saveGenPO(){
   try{
     const po=await api('/api/purchase-orders','POST',d);
     if(po.forecast_sync&&po.forecast_sync.success===false){
-      showToast('PO已创建成功，但预测同步暂未完成，请稍后刷新预测页面','warning');
+      showToast(t('procurement.po_created_forecast_pending','PO已创建成功，但预测同步暂未完成，请稍后刷新预测页面'),'warning');
     }else if(po.price_warnings&&po.price_warnings.length>0){
       showToast(t('po.create_success_with_warning','PO创建成功，但'+po.price_warnings.length+'个SKU待补充FOB价格'),'warning');
     }else{
@@ -13783,7 +13783,7 @@ function downloadSupplierPIImportErrors(){
 }
 async function saveNewPI(){
   if(window.PIMultiPO&&window.PIMultiPO.active()&&window.PIMultiPO.loading()){
-    showToast('PO明细仍在加载，请稍后再创建PI','warning');return;
+    showToast(t('procurement.po_details_loading','PO明细仍在加载，请稍后再创建PI'),'warning');return;
   }
   const btn=document.getElementById('btn-save-new-pi');
   if(btn){btn.disabled=true;btn._old=btn.textContent;btn.textContent=t('common.saving','保存中…');}
@@ -16866,18 +16866,18 @@ function calcTotalFreight(){
   const el=document.getElementById('total-freight-display');if(el)el.textContent=(freight+otherSum).toFixed(2);
 }
 async function saveLogWithPL(){
-  const ci=window._plCI;if(!ci){showToast('请先选择CI','warning');return;}
-  const items=window._plDraft||[];if(!items.length){showToast('PL明细不能为空','warning');return;}
-  for(const it of items){if((Number(it.total_qty)||0)<=0){showToast('SKU '+it.sku_code+' 数量必须大于0','warning');return;}}
+  const ci=window._plCI;if(!ci){showToast(t('procurement.select_ci_first','请先选择CI'),'warning');return;}
+  const items=window._plDraft||[];if(!items.length){showToast(t('procurement.pl_details_required','PL明细不能为空'),'warning');return;}
+  for(const it of items){if((Number(it.total_qty)||0)<=0){showToast(t('procurement.sku_qty_positive','SKU {sku} 数量必须大于0',{sku:it.sku_code}),'warning');return;}}
   const overRemaining=items.find(it=>Number.isFinite(Number(it.remaining))&&(Number(it.total_qty)||0)>Number(it.remaining)+1e-6);
   if(overRemaining){
-    showToast('SKU '+overRemaining.sku_code+' 的PL数量超过CI剩余数量（剩余 '+overRemaining.remaining+'，填写 '+overRemaining.total_qty+'）','warning');
+    showToast(t('procurement.pl_qty_over_remaining','SKU {sku} 的PL数量超过CI剩余数量（剩余 {remaining}，填写 {entered}）',{sku:overRemaining.sku_code,remaining:overRemaining.remaining,entered:overRemaining.total_qty}),'warning');
     return;
   }
   // PL整体级校验：总毛重和总体积至少填写一项
   const totalGW=items.reduce((s,it)=>s+(parseFloat(it.gross_weight)||0),0);
   const totalCBM=items.reduce((s,it)=>s+(parseFloat(it.cbm)||0),0);
-  if(totalGW<=0&&totalCBM<=0){showToast('总毛重和总体积至少需要填写一项','warning');return;}
+  if(totalGW<=0&&totalCBM<=0){showToast(t('procurement.weight_or_volume_required','总毛重和总体积至少需要填写一项'),'warning');return;}
   const otherSum=(window._otherFees||[]).reduce((s,f)=>s+(f.amount||0),0);
   const ffSel=document.getElementById('npl-ff');
   const d={related_ci_id:ci.id,related_ci_no:ci.ci_no,
@@ -16900,7 +16900,7 @@ async function saveLogWithPL(){
   const ccIds=Array.from(document.querySelectorAll('#npl-cc-list .listing-cc-cb')).filter(cb=>cb.checked).map(cb=>cb.value);
   d.listing_owner_ids=ownerIds; d.listing_cc_user_ids=ccIds;
   const result=await api('/api/logistics-batches/create-with-pl','POST',d);
-    showToast('创建成功：PL '+result.pl_no+' / 物流 '+result.batch_no,'success');
+    showToast(t('procurement.logistics_created','创建成功：PL {pl} / 物流 {batch}',{pl:result.pl_no,batch:result.batch_no}),'success');
     closeModal();
     if(window.__logiCtx && window.__logiCtx.source==='ci-detail'){
       const cid=window.__logiCtx.ciId; window.__logiCtx=null;
