@@ -33,6 +33,63 @@ const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'sa-execution-'));
 const driver = path.resolve(__dirname, '../deploy/auto-deploy.ps1');
 const sha = 'a'.repeat(40);
 const quote = text => "'" + text.replace(/'/g, "''") + "'";
+
+// ★ harness 必须带 UTF-8 BOM。
+//
+//   PS 5.1 读**无 BOM** 的文件时按 ANSI 码页解码（中文 Windows 是 GBK）。
+//   harness 里��中文注释（★、（）等），UTF-8 字节流被 GBK 解码时，
+//   某些多字节序列的尾字节会把紧随其后的 0x0A（换行）当成自己的后半个字节吃掉，
+//   于是「注释行」和下一行真实代码被粘成一行 —— 下一行被注释掉了。
+//
+//   实际症状：设置 $env:DC_DEPLOY_TRIGGER 的那行被并进注释，
+//   驱动脚本读不到放行标记，于是记一句 "Deployment refused" 并退出 0，
+//   测试表现为「成功场景没有写成功记录」—— 完全看不出是编码问题。
+//
+//   ★ 这组测试以前只在 macOS 上跑过（pwsh 按 UTF-8 读无 BOM 文件），
+//     CI 上因为没有 pwsh 直接跳过，所以这个坑一直没暴露。
+//     现在要拿到 Windows + PS 5.1 上真实执行的结果，就必须写 BOM。
+const writeHarness = (file, content) => fs.writeFileSync(file, '\uFEFF' + content, 'utf8');
+
+// ── git 增量取码的真实夹具 ────────────────────────────────────────
+// 增量路径不能只靠「脚本里写了 fetch」来证明 —— 这里真的建一个本地
+// file:// 远程仓库、真的 clone、真的让部署脚本去 fetch，
+// 断言它**不下载归档**也能拿到代码并部署成功。
+function git(args, cwd) {
+  const result = spawnSync('git', args, { encoding: 'utf8', cwd, timeout: 30000 });
+  if (result.status !== 0) {
+    throw new Error(`git ${args.join(' ')} failed: ${result.stderr || result.stdout}`);
+  }
+  return (result.stdout || '').trim();
+}
+
+// ★ 夹具必须用**生产分支名**。
+//   驱动脚本默认拉的是 fix/shopee-brand-portal-modern-oauth-20261027；
+//   夹具如果建的是 main，fetch 会报「couldn't find remote ref」，
+//   然后走降级路径 —— 表面上测试「通过」了（降级也成功），
+//   实际根本没验证增量取码这条主路径。
+const DEPLOY_BRANCH = 'fix/shopee-brand-portal-modern-oauth-20261027';
+
+function prepareGitFixture(root) {
+  const remote = path.join(root, 'remote.git');
+  const seed = path.join(root, 'seed');
+  fs.mkdirSync(root, { recursive: true });
+  git(['init', '--bare', '-b', DEPLOY_BRANCH, remote]);
+  git(['init', '-b', DEPLOY_BRANCH, seed]);
+  // 仓库里必须有的构建输入（和 auto-deploy.ps1 的校验清单一致）。
+  fs.mkdirSync(path.join(seed, 'shopee-analytics/deploy'), { recursive: true });
+  fs.writeFileSync(path.join(seed, 'shopee-analytics/deploy/deploy-analytics-windows.ps1'), '# fixture');
+  fs.mkdirSync(path.join(seed, 'skills/shopee-gmv-max'), { recursive: true });
+  fs.writeFileSync(path.join(seed, 'skills/shopee-gmv-max/SKILL.md'), '# fixture');
+  fs.writeFileSync(path.join(seed, 'package.json'), '{}');
+  fs.writeFileSync(path.join(seed, 'package-lock.json'), '{}');
+  git(['-c', 'user.email=fixture@example.com', '-c', 'user.name=fixture', 'add', '-A'], seed);
+  git(['-c', 'user.email=fixture@example.com', '-c', 'user.name=fixture', 'commit', '-m', 'seed'], seed);
+  git(['remote', 'add', 'origin', `file://${remote}`], seed);
+  git(['push', 'origin', DEPLOY_BRANCH], seed);
+  const commit = git(['rev-parse', 'HEAD'], seed);
+  return { remote, remoteUrl: `file://${remote}`, commit };
+}
+
 const scenarios = [
   ['success', 0, true],
   ['noop', 0, true],
@@ -50,22 +107,45 @@ const scenarios = [
   ['interactive', 0, true],
   // 无放行标记时必须被拒绝：不部署、退出 0、不写成功记录。
   ['refused', 0, false],
+  // 增量取码：本地 file:// 远程仓库，真实 fetch，全程不下载归档。
+  ['git-success', 0, true],
+  // 增量取码失败必须退回归档路径，部署不能停摆。
+  ['git-fetch-failure', 0, true],
 ];
 try {
+  // ★ 迭代用的开关：
+  //   SA_ONLY_SCENARIO  只跑指定场景 —— 全量跑一轮要好几分钟，定位问题时太慢。
+  //   SA_KEEP_TEMP      保留临时工作目录 —— 失败后能进去翻 harness 和日志。
+  const onlyScenario = process.env.SA_ONLY_SCENARIO;
   for (const [scenario, expectedCode, shouldRecord] of scenarios) {
+    if (onlyScenario && scenario !== onlyScenario) continue;
     const workspace = path.join(temp, scenario);
     const runtime = path.join(workspace, 'shopee-analytics/deploy/desktop/runtime');
+    const isGitScenario = scenario.startsWith('git-');
+    // git 场景用的是真实提交号；归档场景沿用固定值。
+    let scenarioSha = sha;
+    if (isGitScenario) {
+      const fixture = prepareGitFixture(path.join(temp, `${scenario}-fixture`));
+      scenarioSha = fixture.commit;
+      git(['clone', fixture.remoteUrl, workspace]);
+      if (scenario === 'git-fetch-failure') {
+        // 远程仓库消失 → fetch 必然失败 → 必须退回归档路径。
+        fs.rmSync(fixture.remote, { recursive: true, force: true });
+      }
+    } else {
+      fs.mkdirSync(runtime, { recursive: true });
+    }
     fs.mkdirSync(runtime, { recursive: true });
     fs.writeFileSync(path.join(runtime, '.env'), 'POSTGRES_USER=fixture\nPOSTGRES_DB=fixture\n');
     if (scenario === 'compose-change') fs.writeFileSync(path.join(runtime, '..', 'docker-compose.yml'), 'old-compose');
     if (scenario === 'noop') fs.writeFileSync(path.join(runtime, '.last-deployed-commit'), sha);
     const harness = path.join(workspace, 'harness.ps1');
-    fs.writeFileSync(harness, `
+    writeHarness(harness, `
 $ErrorActionPreference = 'Stop'
 $scenario = ${quote(scenario)}
 $workspace = ${quote(workspace)}
 $runtime = ${quote(runtime)}
-$sha = '${sha}'
+$sha = '${scenarioSha}'
 $script:networkCalls = 0
 $script:taskPolls = 0
 function Invoke-RestMethod {
@@ -76,21 +156,32 @@ function Invoke-RestMethod {
         $ciSha = if ($scenario -eq 'ci-wrong-commit') { 'b' * 40 } else { $sha }
         $ciStatus = if ($scenario -eq 'ci-pending') { 'in_progress' } else { 'completed' }
         $ciConclusion = if ($scenario -eq 'ci-failure') { 'failure' } else { 'success' }
-        return @{ workflow_runs = @(@{head_sha=$ciSha; event='push'; status=$ciStatus; conclusion=$ciConclusion}) }
+        # ★ 用 PSCustomObject 而不是 Hashtable。
+        #   真实的 Invoke-RestMethod 返回的是 PSObject，
+        #   驱动脚本里既有 $json.sha 这种键/属性访问，
+        #   也有 Select-Object -ExpandProperty IPAddress 这种**按属性名展开**的用法 ——
+        #   Hashtable 没有「属性」，ExpandProperty 会报「找不到属性」，
+        #   于是测试炸在一个跟被测逻辑无关的地方。
+        #   ★ 注释里绝对不能出现反引号：整段 harness 是一个 JS 模板字符串，
+        #     模板内部的裸反引号会提前闭合模板，把后面的内容变成 JS 代码。
+        return [pscustomobject]@{ workflow_runs = @([pscustomobject]@{ head_sha=$ciSha; event='push'; status=$ciStatus; conclusion=$ciConclusion }) }
     }
-    if ($scenario -eq 'invalid-sha') { return @{ sha = 'not-a-sha' } }
-    return @{ sha = $sha }
+    if ($scenario -eq 'invalid-sha') { return [pscustomobject]@{ sha = 'not-a-sha' } }
+    return [pscustomobject]@{ sha = $sha }
 }
 function Invoke-WebRequest {
     param($Uri, $OutFile, [switch]$UseBasicParsing, $TimeoutSec, $ErrorAction)
     if ($scenario -in @('noop','ci-pending','ci-failure','ci-wrong-commit')) { throw 'Deferred or no-op must not download an archive' }
+    if ($scenario -eq 'git-success') { throw 'Incremental git fetch must not download an archive' }
     if ($Uri -notlike "*/archive/$sha.zip") { throw "Archive is not pinned: $Uri" }
     if ($scenario -in @('download-failure', 'dns-fallback', 'dns-fallback-failure')) { throw 'Simulated download failure' }
     [IO.File]::WriteAllText($OutFile, 'fixture')
 }
 function Resolve-DnsName {
     if ($scenario -eq 'download-failure') { throw 'DNS unavailable' }
-    return @{ IPAddress = '192.0.2.1' }
+    # ★ PSCustomObject：驱动脚本用 Select-Object -ExpandProperty IPAddress 展开它，
+    #   Hashtable 没有「属性」，那样会报「找不到属性 IPAddress」。
+    return [pscustomobject]@{ IPAddress = '192.0.2.1' }
 }
 function curl.exe {
     param([Parameter(ValueFromRemainingArguments=$true)]$NativeArguments)
@@ -168,17 +259,50 @@ try {
     if ($held) { $held.Dispose() }
 }
 exit $result
-`, 'utf8');
-    const result = spawnSync(shell, ['-NoProfile', '-File', harness], { encoding: 'utf8', timeout: 30000 });
-    assert.equal(result.status, expectedCode, `${scenario}\n${result.stdout}\n${result.stderr}`);
+`);
+    const result = spawnSync(shell, ['-NoProfile', '-File', harness], { encoding: 'utf8', timeout: 60000 });
+    // ★ 断言失败时把驱动日志带出来。
+    //   部署失败的原因只写在 runtime/auto-deploy.log 里，
+    //   没有日志的话看到的只是一句「success record existence」，无从下手。
+    const logPath = path.join(runtime, 'auto-deploy.log');
+    const driverLog = fs.existsSync(logPath) ? fs.readFileSync(logPath, 'utf8') : '(no driver log)';
+    const context = `${scenario}\n${result.stdout}\n${result.stderr}\n--- auto-deploy.log ---\n${driverLog}`;
+    assert.equal(result.status, expectedCode, context);
     const state = path.join(runtime, '.last-deployed-commit');
-    assert.equal(fs.existsSync(state), shouldRecord, `${scenario}: success record existence`);
-    if (shouldRecord) assert.equal(fs.readFileSync(state, 'utf8'), sha);
+    assert.equal(fs.existsSync(state), shouldRecord, `${scenario}: success record existence\n${driverLog}`);
+    if (shouldRecord) assert.equal(fs.readFileSync(state, 'utf8'), scenarioSha, `${scenario}: recorded commit\n${driverLog}`);
     if (scenario === 'compose-change') assert.equal(fs.readFileSync(path.join(runtime, '..', 'docker-compose.yml'), 'utf8'), 'old-compose');
     if (scenario === 'success') {
       assert.equal(fs.readFileSync(path.join(workspace, 'package.json'), 'utf8').trim(), '{}');
       assert.ok(fs.existsSync(path.join(workspace, 'skills/shopee-gmv-max')));
       assert.ok(fs.readFileSync(path.join(runtime, 'auto-deploy.log'), 'utf8').includes('child progress line'));
+    }
+    if (scenario === 'git-success') {
+      const log = fs.readFileSync(path.join(runtime, 'auto-deploy.log'), 'utf8');
+      assert.ok(
+        log.includes('Using the local git worktree'),
+        `增量路径必须被真正选中（工作树存在时不该走归档）\n${driverLog}`,
+      );
+      assert.ok(
+        log.includes('Checked out'),
+        `增量路径必须真的 checkout 出目标提交\n${driverLog}`,
+      );
+      assert.ok(
+        !log.includes('falling back to archive'),
+        `增量取码不该降级到归档 —— 降级说明 fetch 没成功\n${driverLog}`,
+      );
+      // 工作树里的代码就是远程那一份 —— 证明取码走的是 git 而不是归档。
+      assert.equal(
+        fs.readFileSync(path.join(workspace, 'shopee-analytics/deploy/deploy-analytics-windows.ps1'), 'utf8').trim(),
+        '# fixture',
+      );
+    }
+    if (scenario === 'git-fetch-failure') {
+      const log = fs.readFileSync(path.join(runtime, 'auto-deploy.log'), 'utf8');
+      assert.ok(
+        log.includes('Git fetch failed') && log.includes('falling back to archive'),
+        `增量取码失败必须退回归档路径并留下日志\n${driverLog}`,
+      );
     }
     if (scenario === 'refused') {
       const log = fs.readFileSync(path.join(runtime, 'auto-deploy.log'), 'utf8');
@@ -199,7 +323,7 @@ exit $result
   const composeBlock = deployment.slice(deployment.indexOf('$composeExecutable = $dockerCmd.Source'), deployment.indexOf('# 引擎不可达时'));
   for (const scenario of ['compose-plugin', 'standalone-fallback', 'compose-missing']) {
     const harness = path.join(temp, `compose-${scenario}.ps1`);
-    fs.writeFileSync(harness, `
+    writeHarness(harness, `
 $ErrorActionPreference = 'Stop'
 $scenario = '${scenario}'
 $dockerCmd = @{ Source = 'fixture-docker' }
@@ -224,7 +348,7 @@ $result = Invoke-DockerCompose -Quiet -Arguments @('--env-file', 'runtime/.env',
 if ($result.Output -ne 'fixture-compose-output') { throw 'Compose output was replaced by exit code' }
 if ($result.Code -ne 0) { throw 'Compose exit code was lost' }
 exit 0
-`, 'utf8');
+`);
     const result = spawnSync(shell, ['-NoProfile', '-File', harness], { encoding: 'utf8', timeout: 15000 });
     assert.equal(result.status, scenario === 'compose-missing' ? 1 : 0, `${scenario}\n${result.stdout}\n${result.stderr}`);
     console.log(`Compose resolution scenario passed: ${scenario}`);
@@ -238,7 +362,7 @@ exit 0
   );
   for (const scenario of ['healthy', 'health-failure', 'version-mismatch', 'oauth-failure']) {
     const harness = path.join(temp, `verification-${scenario}.ps1`);
-    fs.writeFileSync(harness, `
+    writeHarness(harness, `
 $SourceCommit = '${sha}'
 $scenario = '${scenario}'
 $script:clock = [datetime]'2026-12-08T12:00:00'
@@ -260,7 +384,7 @@ ${verification}
 if (-not $verified) { Write-Host "NOT_VERIFIED"; exit 1 }
 Write-Host "VERIFIED"
 exit 0
-`, 'utf8');
+`);
     const result = spawnSync(shell, ['-NoProfile', '-File', harness], { encoding: 'utf8', timeout: 15000 });
     assert.equal(result.status, scenario === 'healthy' ? 0 : 1, `${scenario}\n${result.stdout}\n${result.stderr}`);
     console.log(`Deployment verification scenario passed: ${scenario}`);
@@ -275,7 +399,7 @@ exit 0
     const markerDir = path.join(rollbackRoot, scenario);
     fs.mkdirSync(markerDir, { recursive: true });
     const harness = path.join(markerDir, 'harness.ps1');
-    fs.writeFileSync(harness, `
+    writeHarness(harness, `
 $ErrorActionPreference = 'Stop'
 $scenario = '${scenario}'
 $env:TEST_MARKER_DIR = ${quote(markerDir)}
@@ -334,7 +458,7 @@ $ok = Restore-RunningServices -Reason 'simulated failure'
 Set-Content -Path (Join-Path $env:TEST_MARKER_DIR 'restored') -Value ([string]$ok)
 if (-not $ok) { exit 1 }
 exit 0
-`, 'utf8');
+`);
     const result = spawnSync(shell, ['-NoProfile', '-File', harness], { encoding: 'utf8', timeout: 20000 });
     // engine-down 无法恢复 → 必须返回失败，绝不能报成功。
     assert.equal(result.status, ['engine-down', 'wrong-image'].includes(scenario) ? 1 : 0, `${scenario}\n${result.stdout}\n${result.stderr}`);
@@ -348,5 +472,9 @@ exit 0
     console.log(`Rollback scenario passed: ${scenario}`);
   }
 } finally {
-  fs.rmSync(temp, { recursive: true, force: true });
+  if (process.env.SA_KEEP_TEMP) {
+    console.log(`kept temp dir: ${temp}`);
+  } else {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
 }
