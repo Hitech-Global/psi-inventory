@@ -13295,7 +13295,7 @@ async function createPI(){
   const suppliers=_piData[0].suppliers,pos=_piData[1],countries=_piData[0].countries,brands=_piData[0].brands;
   window._piApprovedPOs=pos;
   const countryOpts='<option value="">'+t('common.select_country','请选择国家')+'</option>'+countries.filter(c=>c.status==='active').map(c=>'<option value="'+esc(c.name)+'"'+(c.default_currency?' data-cur="'+esc(c.default_currency)+'"':'')+'>'+esc(c.name)+(c.flag?(' '+c.flag):'')+'</option>').join('');
-  const whOpts='<option value="">（请选择仓库）</option>';
+  const whOpts='<option value="">'+t('common.select_warehouse','请选择仓库')+'</option>';
   const brandOpts='<option value="">'+t('common.select_brand','请选择品牌')+'</option>'+(brands||[]).map(b=>'<option value="'+esc(b)+'">'+esc(b)+'</option>').join('');
   openModal(t('gen.L5520.1','新建PI'),t('modal.body.createPI', `<div class="form-card" style="box-shadow:none;padding:0"><div class="form-grid"><div class="form-group"><label>PI号（可选，留空自动生成）</label><input type="text" id="npi-no" placeholder="留空则系统自动生成"></div><div class="form-group"><label>关联PO</label><select id="npi-po" onchange="loadPOForPI()"><option value="">无关联</option>{v1}</select></div><div class="form-group"><label>供应商 <span class="required">*</span></label><select id="npi-sup" onchange="onPISupplierChange()">{v2}</select></div><div class="form-group"><label>国家 <span class="required">*</span></label><select id="npi-country" onchange="onPICountryChange()"></select></div><div class="form-group"><label>仓库 <span class="required">*</span></label><select id="npi-wh"></select></div><div class="form-group"><label>品牌 <span class="required">*</span></label><select id="npi-brand"></select></div><div class="form-group"><label>PI日期</label><input type="date" id="npi-date" value="{v3}"></div><div class="form-group"><label>币种</label><select id="npi-cur" onchange="recomputeCmpFooter();refreshSupplierPICurrencyValidation()"><option>USD</option><option>RMB</option><option>IDR</option><option>MYR</option><option>THB</option></select></div><div class="form-group"><label>贸易模式</label><select id="npi-trade-mode" onchange="onPITradeModeChange()"><option value="international" selected>国际贸易</option><option value="domestic">国内贸易</option></select></div><div class="form-group" id="npi-vat-group" style="display:none"><label>VAT费用</label><input type="number" min="0" step="0.01" id="npi-vat-amount" value="0" oninput="recomputeCmpFooter()"></div><div class="form-group"><label>是否需要定金</label><select id="npi-need-dep" onchange="togglePIDeposit()"><option value="1">${t('term.yes','是')}</option><option value="0">${t('term.no','否')}</option></select></div><div class="form-group"><label>定金比例(%)</label><input type="number" id="npi-dep" value="30"></div><div class="form-group"><label>预计交期</label><input type="date" id="npi-del"></div><div class="form-group"><label>付款条件</label><select id="npi-terms"><option value="">（未选择）</option></select></div></div><h4 style="margin:16px 0 8px">PO vs PI 合并对比 <button class="btn btn-secondary btn-sm" onclick="addPIRow()">➕ 添加行</button> <button class="btn btn-secondary btn-sm" onclick="openSupplierPIImport()">📥 导入供应商PI</button> <button class="btn btn-secondary btn-sm" onclick="downloadDocTemplate('supplierPI')">📄 模板</button></h4><div class="pi-table-scroll" style="max-height:52vh;overflow:auto;box-shadow:none;margin-bottom:8px"><table class="data-table pi-cmp-table" id="pi-items-table"><thead><tr><th>SKU</th><th>PO数量</th><th>PI确认数量</th><th>PO单价</th><th>PI确认单价</th><th>PI折扣</th><th>PI金额</th><th>数量差异</th><th>单价差异</th><th>操作</th></tr></thead><tbody id="pi-items"></tbody><tfoot id="pi-cmp-foot"></tfoot></table></div><div id="pi-vat-total-preview" style="display:none;margin:8px 0 12px;padding:10px 12px;background:#f6f8fb;border-radius:6px;font-size:12px;color:#444"></div></div>`, {v1: pos.map(p=>'<option value="'+p.id+'" data-no="'+p.po_no+'">'+esc(p.po_no)+' - '+esc(p.supplier_name)+'</option>').join(''), v2: suppliers.map(s=>'<option value="'+s.id+'" data-name="'+esc(s.name)+'" data-last="'+esc(s.last_used_payment_term_id||'')+'">'+esc(s.name)+'</option>').join(''), v3: todayStr()}),t('gen.L5520.2','<button class="btn btn-secondary" onclick="closeModal()">取消</button><button class="btn btn-primary" onclick="saveNewPI()">创建</button>'),'modal-pi');
   window._piRows=[];renderCmpTable();
@@ -13333,7 +13333,7 @@ function piResetLinkedPO({keepCountry=true}={}){
   const wSel=document.getElementById('npi-wh');
   if(!keepCountry&&cSel)cSel.value='';
   if(wSel)wSel.value='';
-  if(!keepCountry&&wSel)wSel.innerHTML='<option value="">（请选择仓库）</option>';
+  if(!keepCountry&&wSel)wSel.innerHTML='<option value="">'+t('common.select_warehouse','请选择仓库')+'</option>';
   window._piRows=(window._piRows||[]).filter(row=>!row.fromPO);
   renderCmpTable();
 }
@@ -13381,7 +13381,7 @@ async function onPISupplierChange(){
 async function populatePIWarehouse(country){
   const wSel=document.getElementById('npi-wh');
   if(!wSel)return;
-  if(!country){wSel.innerHTML='<option value="">（请选择仓库）</option>';return;}
+  if(!country){wSel.innerHTML='<option value="">'+t('common.select_warehouse','请选择仓库')+'</option>';return;}
   try{
     const whs=await api('/api/warehouses/by-country?country='+encodeURIComponent(country));
     wSel.innerHTML='<option value="">（请选择仓库）</option>'+whs.map(w=>'<option value="'+esc(w.name||w.code||w)+'">'+esc(w.name||w.code||w)+'</option>').join('');
@@ -13410,7 +13410,7 @@ function onPITradeModeChange(){
 function addPIRow(){window._piRows.push({sku:'',poQty:0,poPrice:0,piQty:0,piPrice:0,piDisc:0,fromPO:false});renderCmpTable();}
 function renderCmpTable(){const tb=document.getElementById('pi-items');if(!tb)return;
 const header=tb.parentElement?.querySelector('thead tr');
-if(header&&!header.querySelector('.pi-po-source-head'))header.insertAdjacentHTML('afterbegin','<th class="pi-po-source-head" style="min-width:160px;text-align:left">PO号</th>');
+if(header&&!header.querySelector('.pi-po-source-head'))header.insertAdjacentHTML('afterbegin','<th class="pi-po-source-head" style="min-width:160px;text-align:left">'+t('procurement.po_number','PO号')+'</th>');
 // PI-TABLE-ALIGN-01 R4: 注入 colgroup 像素列宽（10列总宽1380px）+ pi-cmp-editable class
 const _tbl=tb.parentElement;if(_tbl){if(!_tbl.classList.contains('pi-cmp-editable'))_tbl.classList.add('pi-cmp-editable');if(!_tbl.querySelector('colgroup')){_tbl.insertAdjacentHTML('afterbegin','<colgroup><col style="width:180px"><col style="width:220px"><col style="width:120px"><col style="width:145px"><col style="width:135px"><col style="width:180px"><col style="width:120px"><col style="width:125px"><col style="width:120px"><col style="width:135px"><col style="width:80px"></colgroup>');}}
 if(!window._piRows||!window._piRows.length){tb.innerHTML=t('gen.L5543.1','<tr><td colspan="11" style="text-align:center;color:var(--text-muted);padding:18px">暂无明细，点击「➕ 添加行」新增 SKU，或「📥 导入供应商PI」</td></tr>');return;}tb.innerHTML=(window._piRows||[]).map((r,idx)=>cmpRowHTML(idx,r)).join('');window._piRows.forEach((r,idx)=>updCmpRow(idx));}
@@ -13711,7 +13711,7 @@ function renderSupplierPIPreview(records){
       :'<span class="cell-id">'+esc(record.sku_code||'-')+'</span>';
     const status=ok
       ?'<span class="status-badge status-completed">'+esc(record._matchMethod||'✓')+'</span>'
-      :'<span class="status-badge status-danger" title="'+esc(record._errors.join('; '))+'">待处理 '+record._errors.length+'</span>';
+      :'<span class="status-badge status-danger" title="'+esc(record._errors.join('; '))+'">'+t('procurement.import.pending_count','待处理 {count}',{count:record._errors.length})+'</span>';
     html+='<tr style="'+(ok?'':'background:#fff1f0')+'"><td>'+record._rowNum+'</td><td>'+esc(record._sourceModel||'-')+'</td><td class="cell-id">'+esc(record._eanCode||'-')+'</td><td>'+skuCell+'</td><td>'+(record.pi_confirmed_qty!==undefined?record.pi_confirmed_qty:'-')+'</td><td>'+(record.unit_price!==undefined?record.unit_price:'-')+'</td><td>'+(record.discount!==undefined?record.discount:'-')+'</td><td>'+status+'</td></tr>';
   });
   html+='</tbody></table></div>';
@@ -13719,7 +13719,7 @@ function renderSupplierPIPreview(records){
     html+='<datalist id="supplier-pi-sku-options">'+window._supplierPiSkuMaster.map(row=>'<option value="'+esc(row.sku_code||'')+'">'+esc(row.product_name||'')+'</option>').join('')+'</datalist>';
   }
   if(invalid>0){
-    html+='<div style="margin-top:10px;padding:10px;background:#fffbe6;border-radius:4px;font-size:12px;color:#666"><b>待处理明细：</b><br>'+
+    html+='<div style="margin-top:10px;padding:10px;background:#fffbe6;border-radius:4px;font-size:12px;color:#666"><b>'+t('procurement.import.pending_details','待处理明细：')+'</b><br>'+
       records.filter(record=>record._errors.length>0).map(record=>t('procurement.import.row_error','第 {row} 行：',{row:record._rowNum})+esc(record._errors.join('、'))).join('<br>')+'</div>';
   }
   const element=document.getElementById('sup-pi-preview');
@@ -16077,14 +16077,14 @@ async function createCustomsDutyPay(ciId){
     const dutyPayeeName=String(existingDutyCost&&existingDutyCost.payee_name||'海关');
     const dutyRemark=String(existingDutyCost&&existingDutyCost.remark||('关税 '+(ci.ci_no||'')));
     const fallbackBody='<div class="form-card" style="box-shadow:none;padding:0"><div class="form-grid">'+
-      '<div class="form-group"><label>付款对象</label><input type="text" id="dut-payee" value="'+esc(dutyPayeeName)+'"></div>'+
-      '<div class="form-group"><label>应付金额</label><input type="number" step="0.01" id="dut-amt" value="'+esc(dutyAmount)+'"></div>'+
-      '<div class="form-group"><label>币种</label><select id="dut-cur"></select></div>'+
-      '<div class="form-group"><label>备注</label><input type="text" id="dut-rem" value="'+esc(dutyRemark)+'"></div>'+
-      '<div class="form-group"><label>是否抵扣</label><select id="dut-ded" onchange="document.getElementById(\'dut-ded-amt\').disabled=this.value===\'0\'"><option value="0">否</option><option value="1">是</option></select></div>'+
-      '<div class="form-group"><label>抵扣金额</label><input type="number" step="0.01" id="dut-ded-amt" value="0" disabled></div>'+
-      '<div class="form-group"><label>抵扣来源类型</label><select id="dut-ded-type"><option value="">选择</option><option value="other_payment">其他付款多付</option><option value="price_diff">价格差异</option><option value="other">其他</option></select></div>'+
-      '<div class="form-group form-group-full"><label>抵扣说明</label><input type="text" id="dut-ded-desc"></div>'+
+      '<div class="form-group"><label>'+t('procurement.payee','付款对象')+'</label><input type="text" id="dut-payee" value="'+esc(dutyPayeeName)+'"></div>'+
+      '<div class="form-group"><label>'+t('procurement.amount_payable','应付金额')+'</label><input type="number" step="0.01" id="dut-amt" value="'+esc(dutyAmount)+'"></div>'+
+      '<div class="form-group"><label>'+t('common.currency','币种')+'</label><select id="dut-cur"></select></div>'+
+      '<div class="form-group"><label>'+t('common.remark','备注')+'</label><input type="text" id="dut-rem" value="'+esc(dutyRemark)+'"></div>'+
+      '<div class="form-group"><label>是否抵扣</label><select id="dut-ded" onchange="document.getElementById(\'dut-ded-amt\').disabled=this.value===\'0\'"><option value="0">'+t('common.no','否')+'</option><option value="1">'+t('common.yes','是')+'</option></select></div>'+
+      '<div class="form-group"><label>'+t('procurement.deduction_amount','抵扣金额')+'</label><input type="number" step="0.01" id="dut-ded-amt" value="0" disabled></div>'+
+      '<div class="form-group"><label>'+t('procurement.deduction_source_type','抵扣来源类型')+'</label><select id="dut-ded-type"><option value="">'+t('common.select','选择')+'</option><option value="other_payment">'+t('procurement.other_payment_overpayment','其他付款多付')+'</option><option value="price_diff">'+t('procurement.price_difference','价格差异')+'</option><option value="other">'+t('common.other','其他')+'</option></select></div>'+
+      '<div class="form-group form-group-full"><label>'+t('procurement.deduction_description','抵扣说明')+'</label><input type="text" id="dut-ded-desc"></div>'+
       '</div></div>';
     let body=t('modal.body.createCustomsDutyPay',fallbackBody);
     body=body.replace(/(<select\b[^>]*\bid=["']dut-cur["'][^>]*>)[\s\S]*?(<\/select>)/i,function(_,openTag,closeTag){
@@ -16111,14 +16111,14 @@ async function saveCustomsDutyPay(ciId){
 async function createInspectionFeePay(ciId){
   openModal(t("app.1023", "\u521b\u5efa\u5546\u68c0\u8d39\u7528\u4ed8\u6b3e"),
     t('modal.body.createInspectionFeePay', '<div class="form-card" style="box-shadow:none;padding:0"><div class="form-grid">'+
-    '<div class="form-group"><label>付款对象</label><input type="text" id="ins-payee" placeholder="\u5546\u68c0\u673a\u6784"></div>'+
-    '<div class="form-group"><label>应付金额</label><input type="number" step="0.01" id="ins-amt"></div>'+
-    '<div class="form-group"><label>币种</label><select id="ins-cur"><option>USD</option><option>RMB</option></select></div>'+
-    '<div class="form-group"><label>备注</label><input type="text" id="ins-rem"></div>'+
-    '<div class="form-group"><label>是否抵扣</label><select id="ins-ded" onchange="document.getElementById(\'ins-ded-amt\').disabled=this.value===\'0\'"><option value="0">否</option><option value="1">是</option></select></div>'+
-    '<div class="form-group"><label>抵扣金额</label><input type="number" step="0.01" id="ins-ded-amt" value="0" disabled></div>'+
-    '<div class="form-group"><label>抵扣来源类型</label><select id="ins-ded-type"><option value="">选择</option><option value="other_payment">其他付款多付</option><option value="price_diff">价格差异</option><option value="other">其他</option></select></div>'+
-    '<div class="form-group form-group-full"><label>抵扣说明</label><input type="text" id="ins-ded-desc"></div>'+
+    '<div class="form-group"><label>'+t('procurement.payee','付款对象')+'</label><input type="text" id="ins-payee" placeholder="\u5546\u68c0\u673a\u6784"></div>'+
+    '<div class="form-group"><label>'+t('procurement.amount_payable','应付金额')+'</label><input type="number" step="0.01" id="ins-amt"></div>'+
+    '<div class="form-group"><label>'+t('common.currency','币种')+'</label><select id="ins-cur"><option>USD</option><option>RMB</option></select></div>'+
+    '<div class="form-group"><label>'+t('common.remark','备注')+'</label><input type="text" id="ins-rem"></div>'+
+    '<div class="form-group"><label>是否抵扣</label><select id="ins-ded" onchange="document.getElementById(\'ins-ded-amt\').disabled=this.value===\'0\'"><option value="0">'+t('common.no','否')+'</option><option value="1">'+t('common.yes','是')+'</option></select></div>'+
+    '<div class="form-group"><label>'+t('procurement.deduction_amount','抵扣金额')+'</label><input type="number" step="0.01" id="ins-ded-amt" value="0" disabled></div>'+
+    '<div class="form-group"><label>'+t('procurement.deduction_source_type','抵扣来源类型')+'</label><select id="ins-ded-type"><option value="">'+t('common.select','选择')+'</option><option value="other_payment">'+t('procurement.other_payment_overpayment','其他付款多付')+'</option><option value="price_diff">'+t('procurement.price_difference','价格差异')+'</option><option value="other">'+t('common.other','其他')+'</option></select></div>'+
+    '<div class="form-group form-group-full"><label>'+t('procurement.deduction_description','抵扣说明')+'</label><input type="text" id="ins-ded-desc"></div>'+
     '</div></div>'),
     t('modal.footer.createInspectionFeePay', `<button class="btn btn-secondary" onclick="closeModal()">取消</button><button class="btn btn-primary" onclick="saveInspectionFeePay('{v1}')">创建</button>`, {v1: ciId}));
 }
