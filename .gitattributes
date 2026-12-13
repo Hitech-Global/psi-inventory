@@ -1,0 +1,10 @@
+# ★ 行尾归一 —— 部署闸门靠文件哈希判断「schema 变了没有」，
+#   而 Windows 上的 git 默认 core.autocrlf=true：checkout 时会把 LF 转成 CRLF。
+#   行尾一变，哈希就变，闸门会误报
+#   "Schema files changed: supervised database migration required" ——
+#   其实 schema 一个字节都没改。
+#
+# 所以这些文件一律以 LF 落盘（哈希才与归档、镜像一致）。
+# 闸门会算哈希的文件：shopee-analytics/schema*.sql 与 shopee-analytics/scripts/apply-schema.cjs
+*.sql text eol=lf
+shopee-analytics/scripts/apply-schema.cjs text eol=lf
