@@ -138,13 +138,61 @@ function testDcScriptsPlumbSourceMode() {
     'dc-bootstrap-git.py 必须调用引导脚本',
   );
   assert.ok(
-    /FromBase64String/.test(bootstrap),
-    '引导脚本必须用 base64 传输，避免 PowerShell 编码把中文注释搞乱',
+    /dc-push-files/.test(bootstrap),
+    'dc-bootstrap-git.py 必须复用 dc-push-files 的分块传输',
+  );
+  // ★ 分块传输是必须的：Windows 命令行有 8191 字符上限，
+  //   整文件 base64（一个 7 KB 脚本就 10 KB）根本传不过去。
+  const push = read(path.join(SCRIPTS, 'dc-push-files.py'));
+  assert.ok(
+    /FromBase64String/.test(push),
+    '文件传输必须用 base64 —— 否则 PowerShell 的编码会把中文注释搞乱',
+  );
+  assert.ok(
+    /chunk_size/.test(push),
+    '文件传输必须分块 —— 整段 base64 会超过 Windows 命令行长度上限',
+  );
+  assert.ok(
+    /sha256/i.test(push),
+    '文件传输必须校验 SHA256 —— 分块传输最怕中间丢一块',
   );
 }
 
-function testHasBom() {
+function testGithubDnsOverrideIsUsed() {
+  // ★ 生产机的系统 DNS 把 github.com 解析到连不通的节点，
+  //   git fetch 因此一直「Failed to connect to github.com port 443」。
+  //   必须换掉解析结果（http.curloptResolve），又不能硬编码 IP。
+  const helper = path.join(DEPLOY_DIR, 'github-dns.ps1');
+  assert.ok(fs.existsSync(helper), '缺少 deploy/github-dns.ps1');
+  const helperText = read(helper);
+  assert.ok(
+    /Get-GitHubResolveOverrides/.test(helperText),
+    'github-dns.ps1 必须提供可达地址的解析函数',
+  );
+  assert.ok(
+    /119\.29\.29\.29/.test(helperText) && /223\.5\.5\.5/.test(helperText),
+    '必须同时用备用 DNS 查询 —— 系统 DNS 给的地址在这台机器上连不通',
+  );
+  assert.ok(
+    /curloptResolve|curl\.exe/.test(helperText),
+    '必须实际探测候选地址的可达性，不能只靠 DNS 结果',
+  );
+
   for (const file of [PS1, BOOTSTRAP]) {
+    const text = read(file);
+    assert.ok(
+      /github-dns\.ps1/.test(text),
+      `${path.basename(file)} 必须引用 github-dns.ps1`,
+    );
+    assert.ok(
+      /http\.curloptResolve/.test(text),
+      `${path.basename(file)} 必须把可达地址交给 git 的 http.curloptResolve`,
+    );
+  }
+}
+
+function testHasBom() {
+  for (const file of [PS1, BOOTSTRAP, path.join(DEPLOY_DIR, 'github-dns.ps1')]) {
     const raw = fs.readFileSync(file);
     assert.ok(
       raw.slice(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf])),
@@ -161,6 +209,7 @@ testRuntimeFilesAreNotTrackedAway();
 testCiGateIsBeforeSourceFetch();
 testBootstrapScriptExists();
 testDcScriptsPlumbSourceMode();
+testGithubDnsOverrideIsUsed();
 testHasBom();
 
 process.stdout.write('auto-deploy git source tests: ok\n');

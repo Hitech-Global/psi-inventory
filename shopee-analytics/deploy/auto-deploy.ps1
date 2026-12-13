@@ -46,6 +46,11 @@ $logFile = Join-Path $runtimeDir 'auto-deploy.log'
 $stateFile = Join-Path $runtimeDir '.last-deployed-commit'
 $versionFile = Join-Path $runtimeDir '.deployed-source-version'
 $deployScript = Join-Path $workDir 'deploy/deploy-analytics-windows.ps1'
+# 生产机的系统 DNS 把 github.com 解析到连不通的节点，
+# git fetch 因此一直连不上 —— 可达地址的解析逻辑放在同目录的 helper 里。
+$dnsHelper = Join-Path $PSScriptRoot 'github-dns.ps1'
+if (Test-Path -LiteralPath $dnsHelper) { . $dnsHelper }
+$githubIpCache = Join-Path $runtimeDir 'github-ips.txt'
 $lock = $null
 $tmpDir = $null
 $zipPath = $null
@@ -120,7 +125,7 @@ function Sync-Source([string]$Source, [string]$Destination) {
 function Invoke-Git {
     param(
         [Parameter(Mandatory = $true)][string[]]$Arguments,
-        [int]$TimeoutSec = 900
+        [switch]$ResolveGithub
     )
     $gitArguments = @(
         '-c', 'safe.directory=*',
@@ -132,8 +137,19 @@ function Invoke-Git {
         '-c', 'http.postBuffer=524288000',
         '-c', 'http.maxRequests=1'
     ) + $Arguments
+    # ★ 联网的 git 操作要指定可达的 github.com 地址。
+    #   生产机的系统 DNS 把 github.com 解析到 20.205.243.166，
+    #   那个地址 12 秒都握不上手；而 api.github.com / codeload.github.com
+    #   一直可达 —— 所以问题只出在 github.com 这一个主机名上。
+    #   http.curloptResolve 换掉解析结果，但保留主机名做 TLS/SNI 校验。
+    if ($ResolveGithub) {
+        $override = Get-GitHubResolveOverrides -CachePath $githubIpCache
+        if ($override) {
+            $gitArguments = @('-c', "http.curloptResolve=$override") + $gitArguments
+        }
+    }
     $previous = $ErrorActionPreference
-    # ★ PS 5.1 会把 native command 写到 stderr 的正常输出当成 terminating error，
+    # ★ PS 5.1 会把 native command 写到 stderr 的正常输出当成 terminating error,
     #   git 的进度信息正是走 stderr —— 不局部降级就会把成功当失败。
     $ErrorActionPreference = 'Continue'
     try {
@@ -159,7 +175,7 @@ function Invoke-GitFetch {
         $result = Invoke-Git -Arguments @(
             '-C', $Root,
             'fetch', '--depth=1', '--no-tags', '--force', 'origin', $refSpec
-        )
+        ) -ResolveGithub
         if ($result.Code -eq 0) {
             $rev = Invoke-Git -Arguments @('-C', $Root, 'rev-parse', "refs/remotes/origin/${BranchName}")
             $sha = $rev.Text.Trim()

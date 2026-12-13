@@ -45,6 +45,11 @@ if (-not (Test-Path -LiteralPath (Join-Path $runtimeDir '.env'))) {
     throw 'Production runtime/.env missing; provide the correct -RepoRoot.'
 }
 $logFile = Join-Path $runtimeDir 'bootstrap-git-source.log'
+# 生产机的系统 DNS 把 github.com 解析到连不通的节点，
+# git fetch 因此一直连不上 —— 可达地址的解析逻辑放在同目录的 helper 里。
+$dnsHelper = Join-Path $PSScriptRoot 'github-dns.ps1'
+if (Test-Path -LiteralPath $dnsHelper) { . $dnsHelper }
+$githubIpCache = Join-Path $runtimeDir 'github-ips.txt'
 
 function Write-Log([string]$Message) {
     $line = '[{0}] {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Message
@@ -61,7 +66,7 @@ function Write-Log([string]$Message) {
 }
 
 function Invoke-Git {
-    param([Parameter(Mandatory = $true)][string[]]$Arguments)
+    param([Parameter(Mandatory = $true)][string[]]$Arguments, [switch]$ResolveGithub)
     # 直连 + HTTP/1.1 + 放宽低速判定：理由同 auto-deploy.ps1 里的说明。
     # postBuffer/maxRequests=1：让 git 把 pack 尽量一次发出去，减少长连接被中间设备重置的概率。
     $gitArguments = @(
@@ -74,6 +79,16 @@ function Invoke-Git {
         '-c', 'http.postBuffer=524288000',
         '-c', 'http.maxRequests=1'
     ) + $Arguments
+    # ★ 联网的 git 操作要指定可达的 github.com 地址。
+    #   生产机的系统 DNS 把 github.com 解析到 20.205.243.166，
+    #   那个地址 12 秒都握不上手（而 api/codeload 一直可达）。
+    #   实测改用备用 DNS 的 20.247.166.64 后，同一条 fetch 107 秒就成功了。
+    if ($ResolveGithub) {
+        $override = Get-GitHubResolveOverrides -CachePath $githubIpCache
+        if ($override) {
+            $gitArguments = @('-c', "http.curloptResolve=$override") + $gitArguments
+        }
+    }
     $previous = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try {
@@ -92,9 +107,14 @@ function Invoke-Git {
 #   实测一次 fetch 跑了 27 秒就收到 "Recv failure: Connection was reset"。
 #   git 没有断点续传，失败只能从头再来，所以这里靠重试堆成功率。
 function Invoke-GitChecked {
-    param([Parameter(Mandatory = $true)][string[]]$Arguments, [string]$What, [int]$Attempts = 3)
+    param(
+        [Parameter(Mandatory = $true)][string[]]$Arguments,
+        [string]$What,
+        [int]$Attempts = 3,
+        [switch]$ResolveGithub
+    )
     for ($attempt = 1; $attempt -le $Attempts; $attempt++) {
-        $result = Invoke-Git -Arguments $Arguments
+        $result = Invoke-Git -Arguments $Arguments -ResolveGithub:$ResolveGithub
         if ($result.Code -eq 0) { return $result }
         if ($attempt -lt $Attempts) {
             $detail = ($result.Text -replace '\s+', ' ').Trim()
@@ -147,7 +167,7 @@ try {
         '-C', $RepoRoot,
         'fetch', '--depth=1', '--no-tags', '--force', 'origin',
         "+refs/heads/${Branch}:refs/remotes/origin/${Branch}"
-    ) -What 'fetch' -Attempts 8 | Out-Null
+    ) -What 'fetch' -Attempts 8 -ResolveGithub | Out-Null
     $elapsed = [int]((Get-Date) - $startedAt).TotalSeconds
     Write-Log "Fetch finished in $elapsed seconds."
 

@@ -25,6 +25,7 @@
 
 import argparse
 import base64
+import importlib.util
 import os
 import sys
 
@@ -33,10 +34,19 @@ import dc  # noqa: E402
 
 DEFAULT_REPO_ROOT = r"D:\ShopeeCode\psi-inventory-fix-shopee-brand-portal-modern-oauth-20261027"
 DEFAULT_BRANCH = "fix/shopee-brand-portal-modern-oauth-20261027"
+SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 LOCAL_SCRIPT = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    os.path.dirname(SCRIPTS_DIR),
     "shopee-analytics", "deploy", "bootstrap-git-source.ps1",
 )
+
+# 复用 dc-push-files 的分块传输：整文件 base64 会撞上 Windows 命令行
+# 8191 字符上限，必须一块一块传并校验长度与 SHA256。
+_spec = importlib.util.spec_from_file_location(
+    "dc_push_files", os.path.join(SCRIPTS_DIR, "dc-push-files.py")
+)
+_push_files = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_push_files)
 
 
 def pick_target_device():
@@ -63,17 +73,17 @@ def pick_target_device():
 
 
 def push_script(device_id, repo_root):
-    """把引导脚本写到生产机（字节级传输，避免 PowerShell 编码把中文注释搞乱）。"""
-    with open(LOCAL_SCRIPT, "rb") as fh:
-        payload = base64.b64encode(fh.read()).decode("ascii")
-    remote_path = repo_root + r"\shopee-analytics\deploy\bootstrap-git-source.ps1"
-    command = (
-        "$bytes=[Convert]::FromBase64String('%s'); "
-        "[IO.File]::WriteAllBytes('%s',$bytes); "
-        "Write-Output ('Wrote %s bytes')" % (payload, remote_path, len(payload))
-    )
-    print("[上传] bootstrap-git-source.ps1 -> %s" % remote_path, file=sys.stderr)
-    dc.run_command(command, device=device_id, shell="powershell", wait_seconds=180)
+    """把引导脚本和它的 DNS 依赖送到生产机（分块 base64 传输，带长度与 SHA256 校验）。"""
+    # ★ github-dns.ps1 必须一起传。
+    #   引导脚本要靠它把 github.com 解析到可达的地址 ——
+    #   生产机的系统 DNS 给的地址根本连不上。
+    files = [
+        "shopee-analytics/deploy/bootstrap-git-source.ps1",
+        "shopee-analytics/deploy/github-dns.ps1",
+    ]
+    for relative in files:
+        print("[上传] %s -> %s" % (relative, repo_root), file=sys.stderr)
+        _push_files.push_file(device_id, repo_root, relative)
 
 
 def main():
