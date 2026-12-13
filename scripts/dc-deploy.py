@@ -67,7 +67,15 @@ def main():
     print("[目标设备] %s (%s)" % (device_name, device_id), file=sys.stderr)
 
     script = args.repo_root + r"\shopee-analytics\deploy\auto-deploy.ps1"
+    # ★ DC_DEPLOY_TRIGGER 是放行标记。
+    #   auto-deploy.ps1 现在只接受带这个环境变量的调用（见该脚本里的说明）：
+    #   除 DC 之外还有一个外部触发源在每 5 分钟发起部署，它不在本机的任何
+    #   计划任务里，定位不到来源，只能在脚本层面设闸挡住。
+    #
+    #   用环境变量而不是参数：参数会让还没升级的旧脚本报「找不到参数」
+    #   而整个部署失败；环境变量对旧脚本透明，升级期间两版可以并存。
     command = (
+        "$env:DC_DEPLOY_TRIGGER='DesktopCommander'; "
         "powershell -NoProfile -ExecutionPolicy Bypass -File \"%s\" "
         "-Branch \"%s\" -RepoRoot \"%s\""
         % (script, args.branch, args.repo_root)

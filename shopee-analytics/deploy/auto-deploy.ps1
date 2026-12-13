@@ -97,6 +97,28 @@ function Sync-Source([string]$Source, [string]$Destination) {
     }
 }
 
+# ★ 部署只允许由 Desktop Commander 触发。
+#
+#   背景：除 DC 之外还有一个外部触发源，每 5 分钟以 WIN-20260427OUT$ 账户
+#   发起一次部署。它**不在本机的任何计划任务里** ——
+#   Get-ScheduledTask 查不到引用 auto-deploy 的任务，TaskScheduler 的
+#   Operational 日志是关闭的（读不到任何事件），也没有 WMI 永久事件订阅、
+#   没有 WinRM 监听。定位不到来源，就没法从源头关掉它。
+#
+#   于是改为在脚本层面设闸：非 DC 调用一律拒绝、且不碰锁，
+#   不会干扰正在进行的合法部署。
+#
+#   ★ 用**环境变量**而不是参数 —— 传新参数会让还没升级的旧脚本报
+#     「找不到参数」而整个部署失败；环境变量对旧脚本是透明的，
+#     升级期间新旧两版可以并存。
+#
+#   闸门放在取锁之前：拒绝时完全不参与部署流程。
+New-Item -ItemType Directory -Force -Path $runtimeDir | Out-Null
+if ($env:DC_DEPLOY_TRIGGER -ne 'DesktopCommander') {
+    Write-Log ("Deployment refused: account=" + $env:USERNAME + " without DC_DEPLOY_TRIGGER=DesktopCommander. Only the Desktop Commander path may deploy.")
+    exit 0
+}
+
 try {
     New-Item -ItemType Directory -Force -Path $runtimeDir | Out-Null
     # FileShare.None serializes scheduled and manual entry points across accounts.
