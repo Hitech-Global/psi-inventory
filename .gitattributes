@@ -8,3 +8,9 @@
 # 闸门会算哈希的文件：shopee-analytics/schema*.sql 与 shopee-analytics/scripts/apply-schema.cjs
 *.sql text eol=lf
 shopee-analytics/scripts/apply-schema.cjs text eol=lf
+# ★ 部署闸门也按哈希比对 compose（"Compose configuration changed"）。
+#   行尾一变就误报「compose 改了」，要求人工维护窗口。
+shopee-analytics/deploy/desktop/docker-compose.yml text eol=lf
+# ★ 镜像里的 shell 脚本必须是 LF ——
+#   CRLF 会让 bash 报 "bad interpreter: /bin/sh^M" 而直接跑不起来。
+*.sh text eol=lf
