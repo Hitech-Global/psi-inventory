@@ -16661,9 +16661,9 @@ function renderPLImportPreview(){
   let html='<div style="border:1px solid #d9e2ef;border-radius:8px;padding:12px;background:#f8fbff;margin-bottom:10px">'+
     '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px">'+
     '<div><b>'+t('procurement.pl_import_preview','PL导入预览')+'</b><span style="font-size:12px;color:#777;margin-left:8px">'+esc(preview.sourceSheet||preview.fileName||'供应商PL')+'</span></div>'+
-    '<div style="font-size:12px;color:#555">共 '+state.items.length+' 行 · 匹配 '+(state.items.length-state.unresolved.length)+' · 待匹配 '+state.unresolved.length+' · 数量异常 '+(state.invalidQty.length+state.validation.overages.length)+'</div></div>';
+    '<div style="font-size:12px;color:#555">'+t('procurement.pl_preview_counts','共 {total} 行 · 匹配 {matched} · 待匹配 {pending} · 数量异常 {invalid}',{total:state.items.length,matched:state.items.length-state.unresolved.length,pending:state.unresolved.length,invalid:state.invalidQty.length+state.validation.overages.length})+'</div></div>';
   if(preview.referenceCiNo&&window._plCI&&window._plCI.ci_no&&String(preview.referenceCiNo).trim().toLowerCase()!==String(window._plCI.ci_no).trim().toLowerCase()){
-    html+='<div style="padding:7px 9px;margin-bottom:8px;border-radius:5px;background:#fff7e6;color:#ad6800;font-size:12px">PL单据引用CI '+esc(preview.referenceCiNo)+' 与当前选择的CI '+esc(window._plCI.ci_no)+' 不一致，请核对</div>';
+    html+='<div style="padding:7px 9px;margin-bottom:8px;border-radius:5px;background:#fff7e6;color:#ad6800;font-size:12px">'+t('procurement.pl_reference_ci_mismatch','PL单据引用CI {ref} 与当前选择的CI {current} 不一致，请核对',{ref:esc(preview.referenceCiNo),current:esc(window._plCI.ci_no)})+'</div>';
   }
   html+='<div class="table-container" style="max-height:260px;overflow:auto;box-shadow:none;background:#fff"><table class="data-table" style="font-size:12px;min-width:760px"><thead><tr><th>'+t('procurement.supplier_model','供应商型号')+'</th><th>EAN</th><th>'+t('procurement.system_sku','系统SKU')+'</th><th>'+t('procurement.pl_qty','PL数量')+'</th><th>'+t('procurement.match_method','匹配方式')+'</th><th>'+t('common.validation','校验')+'</th></tr></thead><tbody>';
   state.items.forEach((item,index)=>{
@@ -16674,24 +16674,24 @@ function renderPLImportPreview(){
     const skuCell=isMatched
       ?'<span class="cell-id">'+esc(sku)+'</span>'
       :'<select style="min-width:170px;max-width:220px" onchange="updatePLImportManualSku('+index+',this.value)"><option value="">'+t('procurement.select_sku_from_ci','选择当前CI中的SKU')+'</option>'+skuOptions.map(value=>'<option value="'+esc(value)+'">'+esc(value)+'</option>').join('')+'</select>';
-    let status=isMatched?'<span class="status-badge status-completed">'+t('procurement.match_success','匹配成功')+'</span>':'<span class="status-badge status-danger">待人工匹配</span>';
+    let status=isMatched?'<span class="status-badge status-completed">'+t('procurement.match_success','匹配成功')+'</span>':'<span class="status-badge status-danger">'+t('procurement.pending_manual_match','待人工匹配')+'</span>';
     if(qtyInvalid)status+='<div style="color:#cf1322;margin-top:3px">'+t('procurement.qty_must_be_positive','数量必须大于0')+'</div>';
-    if(overage)status+='<div style="color:#cf1322;margin-top:3px">超出剩余 '+overage.remaining_qty+'</div>';
+    if(overage)status+='<div style="color:#cf1322;margin-top:3px">'+t('procurement.exceeds_remaining_qty','超出剩余 {qty}',{qty:overage.remaining_qty})+'</div>';
     html+='<tr style="'+(isMatched&&!qtyInvalid&&!overage?'':'background:#fff8f6')+'"><td>'+esc(item.source_model||item.sku_code||'-')+'</td><td class="cell-id">'+esc(item.ean_code||'-')+'</td><td>'+skuCell+'</td>'+
       '<td><input type="number" min="0" value="'+(Number(item.total_qty)||0)+'" style="width:88px" onchange="updatePLImportPreviewValue('+index+',this.value)"></td>'+
       '<td>'+esc(item.match_method||'—')+'</td><td>'+status+'</td></tr>';
   });
   html+='</tbody></table></div>';
   const totalCartons=Number(preview.totalCartons)||0;
-  html+='<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:9px;font-size:12px;color:#666"><span>总CTN：'+totalCartons+' · 总CBM：'+(Number(preview.totalCbm)||0).toFixed(4)+'</span>'+
-    '<span><button type="button" class="btn btn-secondary btn-sm" onclick="cancelPLImportPreview()">取消本次导入</button> <button type="button" class="btn btn-primary btn-sm" '+(state.canApply?'':'disabled')+' onclick="applyPLImportPreview()">'+t('procurement.apply_to_pl_draft','应用到PL草稿')+'</button></span></div>';
+  html+='<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:9px;font-size:12px;color:#666"><span>'+t('procurement.total_ctn','总CTN：')+totalCartons+' · '+t('procurement.total_cbm','总CBM：')+(Number(preview.totalCbm)||0).toFixed(4)+'</span>'+
+    '<span><button type="button" class="btn btn-secondary btn-sm" onclick="cancelPLImportPreview()">'+t('procurement.cancel_import','取消本次导入')+'</button> <button type="button" class="btn btn-primary btn-sm" '+(state.canApply?'':'disabled')+' onclick="applyPLImportPreview()">'+t('procurement.apply_to_pl_draft','应用到PL草稿')+'</button></span></div>';
   if(!state.canApply){
     const reasons=[];
-    if(state.unresolved.length)reasons.push('还有 '+state.unresolved.length+' 行未匹配到当前CI SKU');
-    if(state.invalidQty.length)reasons.push('有 '+state.invalidQty.length+' 行数量无效');
-    if(state.validation.unmatched.length)reasons.push('有 '+state.validation.unmatched.length+' 个SKU不属于当前CI');
-    if(state.validation.overages.length)reasons.push('有 '+state.validation.overages.length+' 个SKU超过CI剩余数量');
-    html+='<div style="margin-top:7px;font-size:12px;color:#cf1322">'+reasons.join('；')+'。完成处理后才能应用。</div>';
+    if(state.unresolved.length)reasons.push(t('procurement.unmatched_ci_sku_rows','还有 {count} 行未匹配到当前CI SKU',{count:state.unresolved.length}));
+    if(state.invalidQty.length)reasons.push(t('procurement.invalid_qty_rows','有 {count} 行数量无效',{count:state.invalidQty.length}));
+    if(state.validation.unmatched.length)reasons.push(t('procurement.sku_not_in_ci','有 {count} 个SKU不属于当前CI',{count:state.validation.unmatched.length}));
+    if(state.validation.overages.length)reasons.push(t('procurement.sku_over_ci_remaining','有 {count} 个SKU超过CI剩余数量',{count:state.validation.overages.length}));
+    html+='<div style="margin-top:7px;font-size:12px;color:#cf1322">'+reasons.join('；')+t('procurement.resolve_before_apply','。完成处理后才能应用。')+'</div>';
   }
   html+='</div>';
   element.innerHTML=html;
