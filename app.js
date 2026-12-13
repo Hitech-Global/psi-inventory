@@ -12702,7 +12702,7 @@ async function continueGenPO(){
     const warehouse=document.getElementById('rp-w')?.value || items[0]?.target_warehouse || '';
     const brandText=brands.join(', ');
     const totalQty=items.reduce((s,i)=>s+(parseInt(i.po_qty)||0),0);
-    openModal(t('gen.L5307.1','生成PO'),t('modal.body.continueGenPO', '<div class="form-card" style="box-shadow:none;padding:0"><div class="form-grid"><div class="form-group"><label>供应商</label><input type="text" id="po-supplier-name" value="{v1}" readonly></div><div class="form-group"><label>品牌</label><input type="text" id="po-brand" value="{v2}" readonly></div><div class="form-group"><label>国家</label><input type="text" id="po-country" value="{v3}" readonly></div><div class="form-group"><label>仓库</label><input type="text" id="po-wh" value="{v4}" readonly></div><div class="form-group"><label>币种</label><select id="po-cur">{v5}</select></div><div class="form-group"><label>PO日期</label><input type="date" id="po-date" value="{v6}"></div></div><h4 style="margin:16px 0 8px">SKU明细（可编辑数量）</h4><div class="table-container"><table class="data-table"><thead><tr><th>SKU</th><th class="text-right">数量</th></tr></thead><tbody>{v7}</tbody></table></div><div style="display:flex;gap:24px;justify-content:flex-end;margin-top:10px;font-weight:600"><span>合计 SKU：<b id="po-sku-total">{v8}</b> 个</span><span>合计数量：<b id="po-qty-total">{v9}</b> 件</span></div></div>', {v1: esc(supplier.name), v2: esc(brandText), v3: esc(country), v4: esc(warehouse), v5: ['RMB','USD'].map(c=>'<option value="'+c+'"'+((supplier.default_currency||'USD')===c?' selected':'')+'>'+c+'</option>').join(''), v6: todayStr(), v7: items.map((it,i)=>'<tr><td class="cell-id">'+esc(it.sku_code)+'</td><td class="text-right"><input type="number" min="0" id="po-qty-'+i+'" value="'+(parseInt(it.po_qty)||0)+'" oninput="updateGenPOSummary()" style="width:100px;padding:4px;text-align:right"></td></tr>').join(''), v8: items.length, v9: totalQty}),
+    openModal(t('gen.L5307.1','生成PO'),t('modal.body.continueGenPO', '<div class="form-card" style="box-shadow:none;padding:0"><div class="form-grid"><div class="form-group"><label>'+t('common.supplier','供应商')+'</label><input type="text" id="po-supplier-name" value="{v1}" readonly></div><div class="form-group"><label>品牌</label><input type="text" id="po-brand" value="{v2}" readonly></div><div class="form-group"><label>国家</label><input type="text" id="po-country" value="{v3}" readonly></div><div class="form-group"><label>仓库</label><input type="text" id="po-wh" value="{v4}" readonly></div><div class="form-group"><label>币种</label><select id="po-cur">{v5}</select></div><div class="form-group"><label>PO日期</label><input type="date" id="po-date" value="{v6}"></div></div><h4 style="margin:16px 0 8px">SKU明细（可编辑数量）</h4><div class="table-container"><table class="data-table"><thead><tr><th>SKU</th><th class="text-right">数量</th></tr></thead><tbody>{v7}</tbody></table></div><div style="display:flex;gap:24px;justify-content:flex-end;margin-top:10px;font-weight:600"><span>合计 SKU：<b id="po-sku-total">{v8}</b> 个</span><span>合计数量：<b id="po-qty-total">{v9}</b> 件</span></div></div>', {v1: esc(supplier.name), v2: esc(brandText), v3: esc(country), v4: esc(warehouse), v5: ['RMB','USD'].map(c=>'<option value="'+c+'"'+((supplier.default_currency||'USD')===c?' selected':'')+'>'+c+'</option>').join(''), v6: todayStr(), v7: items.map((it,i)=>'<tr><td class="cell-id">'+esc(it.sku_code)+'</td><td class="text-right"><input type="number" min="0" id="po-qty-'+i+'" value="'+(parseInt(it.po_qty)||0)+'" oninput="updateGenPOSummary()" style="width:100px;padding:4px;text-align:right"></td></tr>').join(''), v8: items.length, v9: totalQty}),
       t('gen.L5308.1','<button class="btn btn-secondary" onclick="closeModal()">取消</button><button class="btn btn-primary" onclick="saveGenPO()">创建PO</button>'));
     window._poMeta={supplier_id:supplier.id,supplier_name:supplier.name,brand:brandText,country,target_warehouse:warehouse};
     window._poItems=items;
@@ -12719,7 +12719,7 @@ async function saveGenPO(){
   try{
     const po=await api('/api/purchase-orders','POST',d);
     if(po.forecast_sync&&po.forecast_sync.success===false){
-      showToast('PO已创建成功，但预测同步暂未完成，请稍后刷新预测页面','warning');
+      showToast(t('procurement.po_created_forecast_pending','PO已创建成功，但预测同步暂未完成，请稍后刷新预测页面'),'warning');
     }else if(po.price_warnings&&po.price_warnings.length>0){
       showToast(t('po.create_success_with_warning','PO创建成功，但'+po.price_warnings.length+'个SKU待补充FOB价格'),'warning');
     }else{
@@ -13017,9 +13017,9 @@ function piSeparatedDetailRows(pi,poRef){
 }
 function renderPIReadonlyByPO(rows){
   const head='<div class="pi-table-scroll" style="max-height:50vh;overflow:auto"><table class="data-table pi-cmp-table pi-cmp-readonly" style="min-width:1450px">'+
-    '<thead><tr><th style="text-align:left">PO号</th><th style="text-align:left">SKU</th>'+
-    '<th>PO数量</th><th>PI确认数量</th><th>PO单价</th><th>PI确认单价</th>'+
-    '<th>PI折扣</th><th>PI金额</th><th>数量差异</th><th>单价差异</th><th>状态</th></tr></thead><tbody>';
+    '<thead><tr><th style="text-align:left">'+t('procurement.po_number','PO号')+'</th><th style="text-align:left">SKU</th>'+
+    '<th>'+t('procurement.po_qty','PO数量')+'</th><th>'+t('procurement.pi_confirmed_qty','PI确认数量')+'</th><th>'+t('procurement.po_unit_price','PO单价')+'</th><th>'+t('procurement.pi_unit_price','PI确认单价')+'</th>'+
+    '<th>'+t('procurement.pi_discount','PI折扣')+'</th><th>'+t('procurement.pi_amount','PI金额')+'</th><th>'+t('procurement.qty_difference','数量差异')+'</th><th>'+t('procurement.price_difference','单价差异')+'</th><th>'+t('common.status','状态')+'</th></tr></thead><tbody>';
   const body=rows.map(r=>{
     const v=cmpDerived(r);
     return '<tr><td class="cell-id" style="text-align:left">'+esc(r.poNo||'-')+'</td>'+
@@ -13031,7 +13031,7 @@ function renderPIReadonlyByPO(rows){
   }).join('');
   const sum=(key)=>rows.reduce((total,r)=>total+Number(r[key]||0),0);
   const totalAmount=rows.reduce((total,r)=>total+cmpDerived(r).piAmt,0);
-  const foot='<tfoot><tr style="font-weight:700"><td>合计</td><td></td><td>'+sum('poQty')+
+  const foot='<tfoot><tr style="font-weight:700"><td>'+t('common.total','合计')+'</td><td></td><td>'+sum('poQty')+
     '</td><td>'+sum('piQty')+'</td><td></td><td></td><td></td>'+
     '<td>'+fmtMoney(totalAmount)+'</td><td></td><td></td><td></td></tr></tfoot>';
   return head+body+'</tbody>'+foot+'</table></div>';
@@ -13125,7 +13125,7 @@ async function editPI(id){
       +'<div class="form-grid">'
       +piNoField
       +'<div class="form-group"><label>'+t('app.113','国家')+'</label><select id="npi-country" onchange="onPICountryChange()">'+countryOpts+'</select></div>'
-      +'<div class="form-group"><label>'+t('app.114','仓库')+'</label><select id="npi-wh"><option value="">（请选择仓库）</option></select></div>'
+      +'<div class="form-group"><label>'+t('app.114','仓库')+'</label><select id="npi-wh"><option value="">'+t('common.select_warehouse','请选择仓库')+'</option></select></div>'
       +'<div class="form-group"><label>'+t('app.112','品牌')+'</label><select id="npi-brand"></select></div>'
       +'<div class="form-group"><label>'+t('field.related_po_no','Related PO')+'</label><select id="npi-po" style="display:none"></select></div>'
       +t('gen.L5472.1','<div class="form-group"><label>'+t('pi.supplier_locked','Supplier (Locked)')+'</label><select id="npi-sup" disabled onchange="onPISupplierChange()">')+supOpts+'</select></div>'
@@ -13294,9 +13294,9 @@ async function createPI(){
   if(createEpoch!==_piCreateEpoch||!document.getElementById('modal-overlay')?.classList.contains('show'))return; // 旧请求或已关闭弹窗不得覆盖新建表单
   const suppliers=_piData[0].suppliers,pos=_piData[1],countries=_piData[0].countries,brands=_piData[0].brands;
   window._piApprovedPOs=pos;
-  const countryOpts='<option value="">（请选择国家）</option>'+countries.filter(c=>c.status==='active').map(c=>'<option value="'+esc(c.name)+'"'+(c.default_currency?' data-cur="'+esc(c.default_currency)+'"':'')+'>'+esc(c.name)+(c.flag?(' '+c.flag):'')+'</option>').join('');
-  const whOpts='<option value="">（请选择仓库）</option>';
-  const brandOpts='<option value="">（请选择品牌）</option>'+(brands||[]).map(b=>'<option value="'+esc(b)+'">'+esc(b)+'</option>').join('');
+  const countryOpts='<option value="">'+t('common.select_country','请选择国家')+'</option>'+countries.filter(c=>c.status==='active').map(c=>'<option value="'+esc(c.name)+'"'+(c.default_currency?' data-cur="'+esc(c.default_currency)+'"':'')+'>'+esc(c.name)+(c.flag?(' '+c.flag):'')+'</option>').join('');
+  const whOpts='<option value="">'+t('common.select_warehouse','请选择仓库')+'</option>';
+  const brandOpts='<option value="">'+t('common.select_brand','请选择品牌')+'</option>'+(brands||[]).map(b=>'<option value="'+esc(b)+'">'+esc(b)+'</option>').join('');
   openModal(t('gen.L5520.1','新建PI'),t('modal.body.createPI', `<div class="form-card" style="box-shadow:none;padding:0"><div class="form-grid"><div class="form-group"><label>PI号（可选，留空自动生成）</label><input type="text" id="npi-no" placeholder="留空则系统自动生成"></div><div class="form-group"><label>关联PO</label><select id="npi-po" onchange="loadPOForPI()"><option value="">无关联</option>{v1}</select></div><div class="form-group"><label>供应商 <span class="required">*</span></label><select id="npi-sup" onchange="onPISupplierChange()">{v2}</select></div><div class="form-group"><label>国家 <span class="required">*</span></label><select id="npi-country" onchange="onPICountryChange()"></select></div><div class="form-group"><label>仓库 <span class="required">*</span></label><select id="npi-wh"></select></div><div class="form-group"><label>品牌 <span class="required">*</span></label><select id="npi-brand"></select></div><div class="form-group"><label>PI日期</label><input type="date" id="npi-date" value="{v3}"></div><div class="form-group"><label>币种</label><select id="npi-cur" onchange="recomputeCmpFooter();refreshSupplierPICurrencyValidation()"><option>USD</option><option>RMB</option><option>IDR</option><option>MYR</option><option>THB</option></select></div><div class="form-group"><label>贸易模式</label><select id="npi-trade-mode" onchange="onPITradeModeChange()"><option value="international" selected>国际贸易</option><option value="domestic">国内贸易</option></select></div><div class="form-group" id="npi-vat-group" style="display:none"><label>VAT费用</label><input type="number" min="0" step="0.01" id="npi-vat-amount" value="0" oninput="recomputeCmpFooter()"></div><div class="form-group"><label>是否需要定金</label><select id="npi-need-dep" onchange="togglePIDeposit()"><option value="1">${t('term.yes','是')}</option><option value="0">${t('term.no','否')}</option></select></div><div class="form-group"><label>定金比例(%)</label><input type="number" id="npi-dep" value="30"></div><div class="form-group"><label>预计交期</label><input type="date" id="npi-del"></div><div class="form-group"><label>付款条件</label><select id="npi-terms"><option value="">（未选择）</option></select></div></div><h4 style="margin:16px 0 8px">PO vs PI 合并对比 <button class="btn btn-secondary btn-sm" onclick="addPIRow()">➕ 添加行</button> <button class="btn btn-secondary btn-sm" onclick="openSupplierPIImport()">📥 导入供应商PI</button> <button class="btn btn-secondary btn-sm" onclick="downloadDocTemplate('supplierPI')">📄 模板</button></h4><div class="pi-table-scroll" style="max-height:52vh;overflow:auto;box-shadow:none;margin-bottom:8px"><table class="data-table pi-cmp-table" id="pi-items-table"><thead><tr><th>SKU</th><th>PO数量</th><th>PI确认数量</th><th>PO单价</th><th>PI确认单价</th><th>PI折扣</th><th>PI金额</th><th>数量差异</th><th>单价差异</th><th>操作</th></tr></thead><tbody id="pi-items"></tbody><tfoot id="pi-cmp-foot"></tfoot></table></div><div id="pi-vat-total-preview" style="display:none;margin:8px 0 12px;padding:10px 12px;background:#f6f8fb;border-radius:6px;font-size:12px;color:#444"></div></div>`, {v1: pos.map(p=>'<option value="'+p.id+'" data-no="'+p.po_no+'">'+esc(p.po_no)+' - '+esc(p.supplier_name)+'</option>').join(''), v2: suppliers.map(s=>'<option value="'+s.id+'" data-name="'+esc(s.name)+'" data-last="'+esc(s.last_used_payment_term_id||'')+'">'+esc(s.name)+'</option>').join(''), v3: todayStr()}),t('gen.L5520.2','<button class="btn btn-secondary" onclick="closeModal()">取消</button><button class="btn btn-primary" onclick="saveNewPI()">创建</button>'),'modal-pi');
   window._piRows=[];renderCmpTable();
   onPITradeModeChange();
@@ -13333,7 +13333,7 @@ function piResetLinkedPO({keepCountry=true}={}){
   const wSel=document.getElementById('npi-wh');
   if(!keepCountry&&cSel)cSel.value='';
   if(wSel)wSel.value='';
-  if(!keepCountry&&wSel)wSel.innerHTML='<option value="">（请选择仓库）</option>';
+  if(!keepCountry&&wSel)wSel.innerHTML='<option value="">'+t('common.select_warehouse','请选择仓库')+'</option>';
   window._piRows=(window._piRows||[]).filter(row=>!row.fromPO);
   renderCmpTable();
 }
@@ -13381,7 +13381,7 @@ async function onPISupplierChange(){
 async function populatePIWarehouse(country){
   const wSel=document.getElementById('npi-wh');
   if(!wSel)return;
-  if(!country){wSel.innerHTML='<option value="">（请选择仓库）</option>';return;}
+  if(!country){wSel.innerHTML='<option value="">'+t('common.select_warehouse','请选择仓库')+'</option>';return;}
   try{
     const whs=await api('/api/warehouses/by-country?country='+encodeURIComponent(country));
     wSel.innerHTML='<option value="">（请选择仓库）</option>'+whs.map(w=>'<option value="'+esc(w.name||w.code||w)+'">'+esc(w.name||w.code||w)+'</option>').join('');
@@ -13410,11 +13410,11 @@ function onPITradeModeChange(){
 function addPIRow(){window._piRows.push({sku:'',poQty:0,poPrice:0,piQty:0,piPrice:0,piDisc:0,fromPO:false});renderCmpTable();}
 function renderCmpTable(){const tb=document.getElementById('pi-items');if(!tb)return;
 const header=tb.parentElement?.querySelector('thead tr');
-if(header&&!header.querySelector('.pi-po-source-head'))header.insertAdjacentHTML('afterbegin','<th class="pi-po-source-head" style="min-width:160px;text-align:left">PO号</th>');
+if(header&&!header.querySelector('.pi-po-source-head'))header.insertAdjacentHTML('afterbegin','<th class="pi-po-source-head" style="min-width:160px;text-align:left">'+t('procurement.po_number','PO号')+'</th>');
 // PI-TABLE-ALIGN-01 R4: 注入 colgroup 像素列宽（10列总宽1380px）+ pi-cmp-editable class
 const _tbl=tb.parentElement;if(_tbl){if(!_tbl.classList.contains('pi-cmp-editable'))_tbl.classList.add('pi-cmp-editable');if(!_tbl.querySelector('colgroup')){_tbl.insertAdjacentHTML('afterbegin','<colgroup><col style="width:180px"><col style="width:220px"><col style="width:120px"><col style="width:145px"><col style="width:135px"><col style="width:180px"><col style="width:120px"><col style="width:125px"><col style="width:120px"><col style="width:135px"><col style="width:80px"></colgroup>');}}
 if(!window._piRows||!window._piRows.length){tb.innerHTML=t('gen.L5543.1','<tr><td colspan="11" style="text-align:center;color:var(--text-muted);padding:18px">暂无明细，点击「➕ 添加行」新增 SKU，或「📥 导入供应商PI」</td></tr>');return;}tb.innerHTML=(window._piRows||[]).map((r,idx)=>cmpRowHTML(idx,r)).join('');window._piRows.forEach((r,idx)=>updCmpRow(idx));}
-function cmpRowHTML(idx,r){return '<tr data-idx="'+idx+'"><td class="cell-id" style="text-align:left;white-space:nowrap">'+esc(r.poNo||'-')+'</td><td><input type="text" value="'+esc(r.sku)+'" id="pi-rsk-'+idx+'" '+(r.fromPO?'readonly title="PO来源SKU不可更改"':'oninput="updCmpRow('+idx+')"')+'></td><td style="color:var(--text-muted)">'+r.poQty+'</td><td><input type="number" value="'+r.piQty+'" id="pi-rq-'+idx+'" oninput="updCmpRow('+idx+')"></td><td style="color:var(--text-muted)">'+fmtMoney(r.poPrice)+'</td><td><input type="number" step="0.01" value="'+r.piPrice+'" id="pi-rp-'+idx+'" oninput="updCmpRow('+idx+')"></td><td><input type="number" step="0.01" value="'+r.piDisc+'" id="pi-rd-'+idx+'" oninput="updCmpRow('+idx+')"></td><td id="pi-ramt-'+idx+'">0.00</td><td id="pi-rqd-'+idx+'">0</td><td id="pi-rpd-'+idx+'">0</td><td><button class="btn btn-danger btn-sm" onclick="delCmpRow('+idx+')">🗑️</button></td></tr>';}
+function cmpRowHTML(idx,r){return '<tr data-idx="'+idx+'"><td class="cell-id" style="text-align:left;white-space:nowrap">'+esc(r.poNo||'-')+'</td><td><input type="text" value="'+esc(r.sku)+'" id="pi-rsk-'+idx+'" '+(r.fromPO?'readonly title="'+t('procurement.po_sku_locked','PO来源SKU不可更改')+'"':'oninput="updCmpRow('+idx+')"')+'></td><td style="color:var(--text-muted)">'+r.poQty+'</td><td><input type="number" value="'+r.piQty+'" id="pi-rq-'+idx+'" oninput="updCmpRow('+idx+')"></td><td style="color:var(--text-muted)">'+fmtMoney(r.poPrice)+'</td><td><input type="number" step="0.01" value="'+r.piPrice+'" id="pi-rp-'+idx+'" oninput="updCmpRow('+idx+')"></td><td><input type="number" step="0.01" value="'+r.piDisc+'" id="pi-rd-'+idx+'" oninput="updCmpRow('+idx+')"></td><td id="pi-ramt-'+idx+'">0.00</td><td id="pi-rqd-'+idx+'">0</td><td id="pi-rpd-'+idx+'">0</td><td><button class="btn btn-danger btn-sm" onclick="delCmpRow('+idx+')">🗑️</button></td></tr>';}
 function updCmpRow(idx){const r=window._piRows[idx];if(!r)return;r.sku=document.getElementById('pi-rsk-'+idx)?.value||'';r.piQty=parseFloat(document.getElementById('pi-rq-'+idx)?.value)||0;r.piPrice=parseFloat(document.getElementById('pi-rp-'+idx)?.value)||0;r.piDisc=parseFloat(document.getElementById('pi-rd-'+idx)?.value)||0;const d=cmpDerived(r);const set=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v;};set('pi-ramt-'+idx,d.piAmt.toFixed(2));set('pi-rqd-'+idx,String(d.qtyDiff));set('pi-rpd-'+idx,d.priceDiff.toFixed(2));recomputeCmpFooter();}
 function delCmpRow(idx){window._piRows.splice(idx,1);renderCmpTable();}
 function cmpDerived(r){const poQty=+r.poQty||0,poPrice=+r.poPrice||0,piQty=+r.piQty||0,piPrice=+r.piPrice||0,piDisc=+r.piDisc||0;const poAmt=poQty*poPrice;const piAmt=piQty*piPrice*(1-piDisc);const qtyDiff=piQty-poQty;const priceDiff=piPrice-poPrice;const amtDiff=piAmt-poAmt;const hasPO=poQty>0||poPrice>0,hasPI=piQty>0||piPrice>0;let status=t("app.926", "\u4e00\u81f4");if(!hasPO&&hasPI)status=t("app.927", "PI\u65b0\u589e");else if(hasPO&&!hasPI)status=t("app.928", "PO\u6709PI\u7f3a");else if(Math.abs(qtyDiff)>1e-9&&Math.abs(priceDiff)>1e-9)status=t("app.929", "\u91cf\u4ef7\u5747\u5dee");else if(Math.abs(qtyDiff)>1e-9)status=t("app.930", "\u4ec5\u6570\u91cf\u5dee");else if(Math.abs(priceDiff)>1e-9)status=t("app.931", "\u4ec5\u5355\u4ef7\u5dee");return {poAmt,piAmt,qtyDiff,priceDiff,amtDiff,status};}
@@ -13497,7 +13497,7 @@ function openSupplierPIImport(){
         '<div style="margin-top:12px;padding:12px 14px;background:#f0f5ff;border:1px solid #adc6ff;border-radius:6px;font-size:12px;color:#333">'+
           t('gen.L5579.1','<div style="font-weight:600;margin-bottom:6px">导入说明</div>')+
           '<div style="line-height:1.8">'+
-            '• 支持标准模板（SKU、PI确认数量、PI确认单价、PI折扣），也支持供应商CI/IN文件（Model No.、EAN CODE、Total Qty、Unit Price）；导入CI/IN前请先选择PI品牌<br>'+
+            t('procurement.supplier_pi.import_hint','• 支持标准模板（SKU、PI确认数量、PI确认单价、PI折扣），也支持供应商CI/IN文件（Model No.、EAN CODE、Total Qty、Unit Price）；导入CI/IN前请先选择PI品牌')+'<br>'+
             t('gen.L5582.1','• 系统按 <b>SKU</b> 与下方「PO vs PI 合并对比」表匹配：已存在的 SKU 直接回填 PI 列，未匹配的 SKU 作为新增行加入<br>')+
             t('gen.L5583.1','• 导入仅在当前新建 PI 弹窗内填充，不会单独入库；点「创建」后才落库<br>')+
             t('gen.L5584.1','• 与 PO 的差异将自动重算')+
@@ -13685,7 +13685,7 @@ function updateSupplierPIManualSku(index,value){
     record.sku_code=requested;
     record._mappingError=requested?'系统SKU主数据中不存在该SKU':'请从SKU主数据中选择或填写内部SKU';
     record._needsManualSku=true;
-    record._matchMethod='待人工匹配';
+    record._matchMethod=''+t('procurement.pending_manual_match','待人工匹配')+'';
   }
   validateSupplierPIImportRecord(record);
   renderSupplierPIPreview(records);
@@ -13702,16 +13702,16 @@ function renderSupplierPIPreview(records){
   const invalid=records.length-valid;
   const manual=records.filter(record=>record._needsManualSku).length;
   const currency=window._supplierPiImportCurrency||'';
-  let html='<div style="background:#f0f8ff;padding:10px 14px;border-radius:6px;margin-bottom:10px;font-size:13px"><b>共 '+records.length+' 条数据</b>，<span style="color:#52c41a">有效 '+valid+' 条</span>'+(invalid>0?'，<span style="color:#ff4d4f">待处理 '+invalid+' 条</span>':'')+(manual?'，<span style="color:#d48806">待人工匹配 '+manual+' 条</span>':'')+(currency?'；来源单价币种：<b>'+esc(currency)+'</b>':'')+'</div>';
+  let html='<div style="background:#f0f8ff;padding:10px 14px;border-radius:6px;margin-bottom:10px;font-size:13px"><b>共 '+records.length+' 条数据</b>，<span style="color:#52c41a">有效 '+valid+' 条</span>'+(invalid>0?'，<span style="color:#ff4d4f">'+t('procurement.import.pending_rows','待处理 {count} 条',{count:invalid})+'</span>':'')+(manual?'，<span style="color:#d48806">'+t('procurement.import.manual_match_rows','待人工匹配 {count} 条',{count:manual})+'</span>':'')+(currency?'；来源单价币种：<b>'+esc(currency)+'</b>':'')+'</div>';
   html+='<style id="supplier-pi-preview-align-style">#sup-pi-preview .supplier-pi-preview-table th,#sup-pi-preview .supplier-pi-preview-table td{text-align:left!important}</style><div class="table-container" style="max-height:300px;overflow:auto;box-shadow:none;border:1px solid #f0f0f0"><table class="data-table supplier-pi-preview-table"><thead><tr><th>行</th><th>供应商型号</th><th>EAN</th><th>系统SKU</th><th>PI确认数量</th><th>PI确认单价</th><th>PI折扣</th><th>匹配/校验</th></tr></thead><tbody>';
   records.forEach((record,index)=>{
     const ok=record._errors.length===0;
     const skuCell=record._needsManualSku
-      ?'<input type="text" list="supplier-pi-sku-options" value="'+esc(record.sku_code||'')+'" placeholder="输入系统SKU" style="width:150px;min-width:120px" onchange="updateSupplierPIManualSku('+index+',this.value)">'
+      ?'<input type="text" list="supplier-pi-sku-options" value="'+esc(record.sku_code||'')+'" placeholder="'+t('procurement.enter_system_sku','输入系统SKU')+'" style="width:150px;min-width:120px" onchange="updateSupplierPIManualSku('+index+',this.value)">'
       :'<span class="cell-id">'+esc(record.sku_code||'-')+'</span>';
     const status=ok
       ?'<span class="status-badge status-completed">'+esc(record._matchMethod||'✓')+'</span>'
-      :'<span class="status-badge status-danger" title="'+esc(record._errors.join('; '))+'">待处理 '+record._errors.length+'</span>';
+      :'<span class="status-badge status-danger" title="'+esc(record._errors.join('; '))+'">'+t('procurement.import.pending_count','待处理 {count}',{count:record._errors.length})+'</span>';
     html+='<tr style="'+(ok?'':'background:#fff1f0')+'"><td>'+record._rowNum+'</td><td>'+esc(record._sourceModel||'-')+'</td><td class="cell-id">'+esc(record._eanCode||'-')+'</td><td>'+skuCell+'</td><td>'+(record.pi_confirmed_qty!==undefined?record.pi_confirmed_qty:'-')+'</td><td>'+(record.unit_price!==undefined?record.unit_price:'-')+'</td><td>'+(record.discount!==undefined?record.discount:'-')+'</td><td>'+status+'</td></tr>';
   });
   html+='</tbody></table></div>';
@@ -13719,8 +13719,8 @@ function renderSupplierPIPreview(records){
     html+='<datalist id="supplier-pi-sku-options">'+window._supplierPiSkuMaster.map(row=>'<option value="'+esc(row.sku_code||'')+'">'+esc(row.product_name||'')+'</option>').join('')+'</datalist>';
   }
   if(invalid>0){
-    html+='<div style="margin-top:10px;padding:10px;background:#fffbe6;border-radius:4px;font-size:12px;color:#666"><b>待处理明细：</b><br>'+
-      records.filter(record=>record._errors.length>0).map(record=>'第 '+record._rowNum+' 行：'+esc(record._errors.join('、'))).join('<br>')+'</div>';
+    html+='<div style="margin-top:10px;padding:10px;background:#fffbe6;border-radius:4px;font-size:12px;color:#666"><b>'+t('procurement.import.pending_details','待处理明细：')+'</b><br>'+
+      records.filter(record=>record._errors.length>0).map(record=>t('procurement.import.row_error','第 {row} 行：',{row:record._rowNum})+esc(record._errors.join('、'))).join('<br>')+'</div>';
   }
   const element=document.getElementById('sup-pi-preview');
   if(element)element.innerHTML=html;
@@ -13765,9 +13765,9 @@ async function submitSupplierPIImport(){
     });
     renderCmpTable();
     window._lastSupplierPiImportErrors=records.filter(record=>record._errors.length>0).map(record=>({row:record._rowNum,reason:record._errors.join('、')}));
-    let html='<div style="background:#f6ffed;border:1px solid #b7eb8f;border-radius:8px;padding:14px 16px;font-size:13px"><div style="font-weight:600;margin-bottom:8px">导入完成报告</div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"><span>总行数：'+records.length+' 条</span><span style="color:#1890ff">匹配回填：'+matched+' 条</span><span style="color:#52c41a">新增行：'+added+' 条</span><span style="color:#ff3b30">跳过（无效）：'+skipped+' 条</span></div>';
+    let html='<div style="background:#f6ffed;border:1px solid #b7eb8f;border-radius:8px;padding:14px 16px;font-size:13px"><div style="font-weight:600;margin-bottom:8px">'+t('procurement.import.complete_report','导入完成报告')+'</div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"><span>总行数：'+records.length+' 条</span><span style="color:#1890ff">匹配回填：'+matched+' 条</span><span style="color:#52c41a">新增行：'+added+' 条</span><span style="color:#ff3b30">跳过（无效）：'+skipped+' 条</span></div>';
     if(window._lastSupplierPiImportErrors.length){
-      html+='<div style="margin-top:10px"><div style="font-weight:600;color:#ff3b30;margin-bottom:6px">无效明细</div>'+window._lastSupplierPiImportErrors.slice(0,20).map(error=>'<div style="color:#666">第 '+error.row+' 行：'+esc(error.reason)+'</div>').join('')+(window._lastSupplierPiImportErrors.length>20?'<div style="color:#999">还有 '+(window._lastSupplierPiImportErrors.length-20)+' 条...</div>':'')+'<button type="button" class="btn btn-secondary" style="margin-top:10px" onclick="downloadSupplierPIImportErrors()">下载无效明细</button></div>';
+      html+='<div style="margin-top:10px"><div style="font-weight:600;color:#ff3b30;margin-bottom:6px">'+t('procurement.import.invalid_details','无效明细')+'</div>'+window._lastSupplierPiImportErrors.slice(0,20).map(error=>'<div style="color:#666">第 '+error.row+' 行：'+esc(error.reason)+'</div>').join('')+(window._lastSupplierPiImportErrors.length>20?'<div style="color:#999">还有 '+(window._lastSupplierPiImportErrors.length-20)+' 条...</div>':'')+'<button type="button" class="btn btn-secondary" style="margin-top:10px" onclick="downloadSupplierPIImportErrors()">'+t('procurement.import.download_errors','下载无效明细')+'</button></div>';
     }
     html+='</div>';
     const resultElement=document.getElementById('sup-pi-result');
@@ -13783,7 +13783,7 @@ function downloadSupplierPIImportErrors(){
 }
 async function saveNewPI(){
   if(window.PIMultiPO&&window.PIMultiPO.active()&&window.PIMultiPO.loading()){
-    showToast('PO明细仍在加载，请稍后再创建PI','warning');return;
+    showToast(t('procurement.po_details_loading','PO明细仍在加载，请稍后再创建PI'),'warning');return;
   }
   const btn=document.getElementById('btn-save-new-pi');
   if(btn){btn.disabled=true;btn._old=btn.textContent;btn.textContent=t('common.saving','保存中…');}
@@ -16077,14 +16077,14 @@ async function createCustomsDutyPay(ciId){
     const dutyPayeeName=String(existingDutyCost&&existingDutyCost.payee_name||'海关');
     const dutyRemark=String(existingDutyCost&&existingDutyCost.remark||('关税 '+(ci.ci_no||'')));
     const fallbackBody='<div class="form-card" style="box-shadow:none;padding:0"><div class="form-grid">'+
-      '<div class="form-group"><label>付款对象</label><input type="text" id="dut-payee" value="'+esc(dutyPayeeName)+'"></div>'+
-      '<div class="form-group"><label>应付金额</label><input type="number" step="0.01" id="dut-amt" value="'+esc(dutyAmount)+'"></div>'+
-      '<div class="form-group"><label>币种</label><select id="dut-cur"></select></div>'+
-      '<div class="form-group"><label>备注</label><input type="text" id="dut-rem" value="'+esc(dutyRemark)+'"></div>'+
-      '<div class="form-group"><label>是否抵扣</label><select id="dut-ded" onchange="document.getElementById(\'dut-ded-amt\').disabled=this.value===\'0\'"><option value="0">否</option><option value="1">是</option></select></div>'+
-      '<div class="form-group"><label>抵扣金额</label><input type="number" step="0.01" id="dut-ded-amt" value="0" disabled></div>'+
-      '<div class="form-group"><label>抵扣来源类型</label><select id="dut-ded-type"><option value="">选择</option><option value="other_payment">其他付款多付</option><option value="price_diff">价格差异</option><option value="other">其他</option></select></div>'+
-      '<div class="form-group form-group-full"><label>抵扣说明</label><input type="text" id="dut-ded-desc"></div>'+
+      '<div class="form-group"><label>'+t('procurement.payee','付款对象')+'</label><input type="text" id="dut-payee" value="'+esc(dutyPayeeName)+'"></div>'+
+      '<div class="form-group"><label>'+t('procurement.amount_payable','应付金额')+'</label><input type="number" step="0.01" id="dut-amt" value="'+esc(dutyAmount)+'"></div>'+
+      '<div class="form-group"><label>'+t('common.currency','币种')+'</label><select id="dut-cur"></select></div>'+
+      '<div class="form-group"><label>'+t('common.remark','备注')+'</label><input type="text" id="dut-rem" value="'+esc(dutyRemark)+'"></div>'+
+      '<div class="form-group"><label>是否抵扣</label><select id="dut-ded" onchange="document.getElementById(\'dut-ded-amt\').disabled=this.value===\'0\'"><option value="0">'+t('common.no','否')+'</option><option value="1">'+t('common.yes','是')+'</option></select></div>'+
+      '<div class="form-group"><label>'+t('procurement.deduction_amount','抵扣金额')+'</label><input type="number" step="0.01" id="dut-ded-amt" value="0" disabled></div>'+
+      '<div class="form-group"><label>'+t('procurement.deduction_source_type','抵扣来源类型')+'</label><select id="dut-ded-type"><option value="">'+t('common.select','选择')+'</option><option value="other_payment">'+t('procurement.other_payment_overpayment','其他付款多付')+'</option><option value="price_diff">'+t('procurement.price_difference','价格差异')+'</option><option value="other">'+t('common.other','其他')+'</option></select></div>'+
+      '<div class="form-group form-group-full"><label>'+t('procurement.deduction_description','抵扣说明')+'</label><input type="text" id="dut-ded-desc"></div>'+
       '</div></div>';
     let body=t('modal.body.createCustomsDutyPay',fallbackBody);
     body=body.replace(/(<select\b[^>]*\bid=["']dut-cur["'][^>]*>)[\s\S]*?(<\/select>)/i,function(_,openTag,closeTag){
@@ -16111,14 +16111,14 @@ async function saveCustomsDutyPay(ciId){
 async function createInspectionFeePay(ciId){
   openModal(t("app.1023", "\u521b\u5efa\u5546\u68c0\u8d39\u7528\u4ed8\u6b3e"),
     t('modal.body.createInspectionFeePay', '<div class="form-card" style="box-shadow:none;padding:0"><div class="form-grid">'+
-    '<div class="form-group"><label>付款对象</label><input type="text" id="ins-payee" placeholder="\u5546\u68c0\u673a\u6784"></div>'+
-    '<div class="form-group"><label>应付金额</label><input type="number" step="0.01" id="ins-amt"></div>'+
-    '<div class="form-group"><label>币种</label><select id="ins-cur"><option>USD</option><option>RMB</option></select></div>'+
-    '<div class="form-group"><label>备注</label><input type="text" id="ins-rem"></div>'+
-    '<div class="form-group"><label>是否抵扣</label><select id="ins-ded" onchange="document.getElementById(\'ins-ded-amt\').disabled=this.value===\'0\'"><option value="0">否</option><option value="1">是</option></select></div>'+
-    '<div class="form-group"><label>抵扣金额</label><input type="number" step="0.01" id="ins-ded-amt" value="0" disabled></div>'+
-    '<div class="form-group"><label>抵扣来源类型</label><select id="ins-ded-type"><option value="">选择</option><option value="other_payment">其他付款多付</option><option value="price_diff">价格差异</option><option value="other">其他</option></select></div>'+
-    '<div class="form-group form-group-full"><label>抵扣说明</label><input type="text" id="ins-ded-desc"></div>'+
+    '<div class="form-group"><label>'+t('procurement.payee','付款对象')+'</label><input type="text" id="ins-payee" placeholder="\u5546\u68c0\u673a\u6784"></div>'+
+    '<div class="form-group"><label>'+t('procurement.amount_payable','应付金额')+'</label><input type="number" step="0.01" id="ins-amt"></div>'+
+    '<div class="form-group"><label>'+t('common.currency','币种')+'</label><select id="ins-cur"><option>USD</option><option>RMB</option></select></div>'+
+    '<div class="form-group"><label>'+t('common.remark','备注')+'</label><input type="text" id="ins-rem"></div>'+
+    '<div class="form-group"><label>是否抵扣</label><select id="ins-ded" onchange="document.getElementById(\'ins-ded-amt\').disabled=this.value===\'0\'"><option value="0">'+t('common.no','否')+'</option><option value="1">'+t('common.yes','是')+'</option></select></div>'+
+    '<div class="form-group"><label>'+t('procurement.deduction_amount','抵扣金额')+'</label><input type="number" step="0.01" id="ins-ded-amt" value="0" disabled></div>'+
+    '<div class="form-group"><label>'+t('procurement.deduction_source_type','抵扣来源类型')+'</label><select id="ins-ded-type"><option value="">'+t('common.select','选择')+'</option><option value="other_payment">'+t('procurement.other_payment_overpayment','其他付款多付')+'</option><option value="price_diff">'+t('procurement.price_difference','价格差异')+'</option><option value="other">'+t('common.other','其他')+'</option></select></div>'+
+    '<div class="form-group form-group-full"><label>'+t('procurement.deduction_description','抵扣说明')+'</label><input type="text" id="ins-ded-desc"></div>'+
     '</div></div>'),
     t('modal.footer.createInspectionFeePay', `<button class="btn btn-secondary" onclick="closeModal()">取消</button><button class="btn btn-primary" onclick="saveInspectionFeePay('{v1}')">创建</button>`, {v1: ciId}));
 }
@@ -16483,8 +16483,8 @@ async function createLogWithPL(){
   try{
     const cis=await api('/api/commercial-invoices/available-for-pl');
     window._ffs=await api('/api/freight-forwarders');const users=await api('/api/users');
-    const ciTableHTML=cis.length?'<div class="table-container" style="overflow-x:auto"><table class="data-table"><thead><tr><th>选择</th><th>CI号</th><th>供应商</th><th>CI日期</th><th>出货日期</th><th>国家</th><th>仓库</th><th>CI数量</th><th>已生成PL</th><th>剩余可生成</th></tr></thead><tbody>'+cis.map(c=>'<tr><td><button class="btn btn-primary btn-sm" onclick="selectCIForPL(\''+c.id+'\')">选择</button></td><td class="cell-id">'+esc(c.ci_no)+'</td><td>'+esc(c.supplier_name)+'</td><td class="cell-date">'+fmtDate(c.ci_date)+'</td><td class="cell-date">'+fmtDate(c.actual_ship_date)+'</td><td>'+esc(c.country)+'</td><td>'+esc(c.target_warehouse)+'</td><td class="text-right">'+(c.total_ci_qty||0)+'</td><td class="text-right">'+(c.generated_pl_qty||0)+'</td><td class="text-right font-bold" style="color:'+(c.available_to_create_pl_qty>0?'#1890ff':'#999')+'">'+(c.available_to_create_pl_qty||0)+'</td></tr>').join('')+'</tbody></table></div>':'<div class="empty-state"><div class="empty-icon">📦</div>没有可生成PL的CI</div>';
-    openModal('新建物流批次 — 选择CI',ciTableHTML,'<button class="btn btn-secondary" onclick="closeModal()">取消</button>','modal-ci-create');
+    const ciTableHTML=cis.length?'<div class="table-container" style="overflow-x:auto"><table class="data-table"><thead><tr><th>'+t('common.select','选择')+'</th><th>CI号</th><th>'+t('common.supplier','供应商')+'</th><th>'+t('procurement.ci_date','CI日期')+'</th><th>'+t('procurement.ship_date','出货日期')+'</th><th>'+t('common.country','国家')+'</th><th>'+t('common.warehouse','仓库')+'</th><th>'+t('procurement.ci_qty','CI数量')+'</th><th>'+t('procurement.generated_pl','已生成PL')+'</th><th>'+t('procurement.remaining_to_create','剩余可生成')+'</th></tr></thead><tbody>'+cis.map(c=>'<tr><td><button class="btn btn-primary btn-sm" onclick="selectCIForPL(\''+c.id+'\')">选择</button></td><td class="cell-id">'+esc(c.ci_no)+'</td><td>'+esc(c.supplier_name)+'</td><td class="cell-date">'+fmtDate(c.ci_date)+'</td><td class="cell-date">'+fmtDate(c.actual_ship_date)+'</td><td>'+esc(c.country)+'</td><td>'+esc(c.target_warehouse)+'</td><td class="text-right">'+(c.total_ci_qty||0)+'</td><td class="text-right">'+(c.generated_pl_qty||0)+'</td><td class="text-right font-bold" style="color:'+(c.available_to_create_pl_qty>0?'#1890ff':'#999')+'">'+(c.available_to_create_pl_qty||0)+'</td></tr>').join('')+'</tbody></table></div>':'<div class="empty-state"><div class="empty-icon">📦</div>'+t('procurement.no_ci_for_pl','没有可生成PL的CI')+'</div>';
+    openModal(t('procurement.create_logistics_select_ci','新建物流批次 — 选择CI'),ciTableHTML,'<button class="btn btn-secondary" onclick="closeModal()">取消</button>','modal-ci-create');
   }catch(e){showToast(e.message,'danger')}
 }
 async function selectCIForPL(ciId){
@@ -16518,41 +16518,41 @@ async function selectCIForPL(ciId){
     const ffOpts=ffs.map(f=>'<option value="'+f.id+'" data-name="'+esc(f.name)+'">'+esc(f.name)+'</option>').join('');
     const ciDisplay='<input type="text" value="'+esc(ci.ci_no)+'" disabled title="'+esc(ci.ci_no)+'">';
     const shipDate=ci.actual_ship_date||'';
-    openModal('新建物流批次 — '+esc(ci.ci_no),
+    openModal(t('procurement.create_logistics_batch','新建物流批次 — {ci}',{ci:esc(ci.ci_no)}),
       '<div class="form-card" style="box-shadow:none;padding:0;max-height:70vh;overflow-y:auto">'+
-      '<div class="detail-section"><h3>基础信息</h3><div class="form-grid">'+
-      '<div class="form-group"><label>关联CI</label>'+ciDisplay+'</div>'+
-      '<div class="form-group"><label>供应商</label><input type="text" value="'+esc(ci.supplier_name||'')+'" disabled></div>'+
-      '<div class="form-group"><label>PL单号（留空自动生成）</label><input type="text" id="npl-no" placeholder="自动生成"></div>'+
-      '<div class="form-group"><label>物流单号（留空自动生成）</label><input type="text" id="npl-batchno" placeholder="自动生成"></div>'+
-      '<div class="form-group"><label>货代</label><select id="npl-ff"><option value="">选择货代</option>'+ffOpts+'</select></div>'+
-      '<div class="form-group"><label>运输方式</label><select id="npl-mode"><option value="sea">海运</option><option value="air">空运</option><option value="land">陆运</option><option value="express">快递</option></select></div>'+
-      '<div class="form-group"><label>目标国家</label><input type="text" id="npl-country" value="'+esc(ci.country||'')+'"></div>'+
-      '<div class="form-group"><label>目标仓库</label><input type="text" id="npl-wh" value="'+esc(ci.target_warehouse||'')+'"></div>'+
-      '<div class="form-group"><label>发货日期</label><input type="date" id="npl-pickup" value="'+shipDate+'" readonly style="background:#f5f5f7;color:#666"></div>'+
-      '<div class="form-group"><label>预计到港</label><input type="date" id="npl-eta"></div>'+
+      '<div class="detail-section"><h3>'+t('common.basic_information','基础信息')+'</h3><div class="form-grid">'+
+      '<div class="form-group"><label>'+t('procurement.linked_ci','关联CI')+'</label>'+ciDisplay+'</div>'+
+      '<div class="form-group"><label>'+t('common.supplier','供应商')+'</label><input type="text" value="'+esc(ci.supplier_name||'')+'" disabled></div>'+
+      '<div class="form-group"><label>'+t('procurement.pl_number_auto','PL单号（留空自动生成）')+'</label><input type="text" id="npl-no" placeholder="自动生成"></div>'+
+      '<div class="form-group"><label>'+t('procurement.logistics_number_auto','物流单号（留空自动生成）')+'</label><input type="text" id="npl-batchno" placeholder="自动生成"></div>'+
+      '<div class="form-group"><label>'+t('procurement.forwarder','货代')+'</label><select id="npl-ff"><option value="">'+t('procurement.select_forwarder','选择货代')+'</option>'+ffOpts+'</select></div>'+
+      '<div class="form-group"><label>'+t('procurement.transport_mode','运输方式')+'</label><select id="npl-mode"><option value="sea">'+t('procurement.sea_freight','海运')+'</option><option value="air">'+t('procurement.air_freight','空运')+'</option><option value="land">'+t('procurement.land_transport','陆运')+'</option><option value="express">'+t('procurement.express','快递')+'</option></select></div>'+
+      '<div class="form-group"><label>'+t('procurement.destination_country','目标国家')+'</label><input type="text" id="npl-country" value="'+esc(ci.country||'')+'"></div>'+
+      '<div class="form-group"><label>'+t('procurement.destination_warehouse','目标仓库')+'</label><input type="text" id="npl-wh" value="'+esc(ci.target_warehouse||'')+'"></div>'+
+      '<div class="form-group"><label>'+t('procurement.ship_date','发货日期')+'</label><input type="date" id="npl-pickup" value="'+shipDate+'" readonly style="background:#f5f5f7;color:#666"></div>'+
+      '<div class="form-group"><label>'+t('procurement.estimated_arrival','预计到港')+'</label><input type="date" id="npl-eta"></div>'+
       '</div></div>'+
-      '<div class="detail-section"><h3>PL装箱明细 <label style="font-size:13px;font-weight:normal;color:#666;margin-left:12px">总CTN数量: <input type="number" id="npl-total-ctn" value="0" style="width:70px;padding:2px" placeholder="0" onchange="updatePLTotalCartons(this.value)"></label></h3>'+
-      '<div style="display:flex;gap:8px;margin-bottom:8px"><button class="btn btn-secondary btn-sm" onclick="downloadPLTemplate()">下载导入模板</button></div>'+
+      '<div class="detail-section"><h3>'+t('procurement.pl_packing_details','PL装箱明细')+' <label style="font-size:13px;font-weight:normal;color:#666;margin-left:12px">'+t('procurement.total_ctn','总CTN数量')+': <input type="number" id="npl-total-ctn" value="0" style="width:70px;padding:2px" placeholder="0" onchange="updatePLTotalCartons(this.value)"></label></h3>'+
+      '<div style="display:flex;gap:8px;margin-bottom:8px"><button class="btn btn-secondary btn-sm" onclick="downloadPLTemplate()">'+t('common.download_template','下载导入模板')+'</button></div>'+
       '<div id="pl-drop-zone" style="border:2px dashed #d9d9d9;border-radius:8px;padding:20px;text-align:center;cursor:pointer;background:#fafafa;transition:all .2s;margin-bottom:8px" '+
         'onclick="document.getElementById(\'pl-file-input\').click()" '+
         'ondragover="event.preventDefault();this.style.borderColor=\'#1890ff\';this.style.background=\'#e6f7ff\'" '+
         'ondragleave="this.style.borderColor=\'#d9d9d9\';this.style.background=\'#fafafa\'" '+
         'ondrop="event.preventDefault();this.style.borderColor=\'#d9d9d9\';this.style.background=\'#fafafa\';handlePLFile(event.dataTransfer.files[0])">'+
         '<div style="font-size:28px;color:#1890ff;margin-bottom:4px">📤</div>'+
-        '<div style="font-size:13px;color:#333;margin-bottom:2px">点击上传或拖拽文件到此处</div>'+
-        '<div style="font-size:11px;color:#999">支持PL含EAN直接匹配；如PL暂无EAN，系统会读取同一文件IN/CI页的Model No.与EAN建立对应；也支持标准模板</div>'+
+        '<div style="font-size:13px;color:#333;margin-bottom:2px">'+t('common.upload_or_drop_file','点击上传或拖拽文件到此处')+'</div>'+
+        '<div style="font-size:11px;color:#999">'+t('procurement.pl_ean_match_hint','支持PL含EAN直接匹配；如PL暂无EAN，系统会读取同一文件IN/CI页的Model No.与EAN建立对应；也支持标准模板')+'</div>'+
       '</div>'+
       '<input type="file" id="pl-file-input" accept=".xlsx,.xls,.csv" style="display:none" onchange="handlePLFile(this.files[0])">'+
       '<div id="pl-import-preview" style="margin-bottom:10px"></div><div id="pl-draft-table"></div></div>'+
-      '<div class="detail-section"><h3>费用信息</h3><div class="form-grid">'+
-      '<div class="form-group"><label>运费币种</label><select id="npl-cur"><option>USD</option><option>RMB</option><option>IDR</option><option>MYR</option><option>THB</option></select></div>'+
-      '<div class="form-group"><label>运费</label><input type="number" step="0.01" id="npl-freight" value="0" oninput="calcTotalFreight()"></div>'+
-      '</div><div style="margin-top:12px"><label style="font-weight:500">其他运输类费用（动态）</label><div id="other-fees-list"></div><button class="btn btn-secondary btn-sm" onclick="addOtherFeeRow()" style="margin-top:4px">添加费用行</button></div>'+
-      '<div id="ci-readonly-costs" style="margin-top:12px;padding:8px;background:#f5f5f7;border-radius:8px"><div style="font-size:13px;color:#666;margin-bottom:4px">CI费用（只读参考）</div><div style="display:flex;gap:16px;font-size:13px"><span>关税: <b>'+fmtMoney(costSummary.customs_duty_total||0,ci.currency||'USD')+'</b></span><span>商检费: <b>'+fmtMoney(costSummary.inspection_fee_total||0,ci.currency||'USD')+'</b></span></div></div>'+
-      '<div style="margin-top:8px;font-size:14px;font-weight:500">综合运费合计: <span id="total-freight-display">0.00</span></div>'+
-      '<div class="form-group" style="margin-top:8px"><label>备注</label><input type="text" id="npl-remark"></div>' + '<div class="detail-section"><h3>'+t('logistics.listing.section','上架信息')+'</h3><div class="form-grid">'+'<div class="form-group" style="grid-column:1/-1"><label>'+t('logistics.listing.owner','上架负责人')+' <span class="required">*</span></label><div class="cc-list" id="npl-owner-list">'+userChecklist(users,[],'listing-owner-cb')+'</div></div>'+'<div class="form-group" style="grid-column:1/-1"><label>'+t('logistics.listing.cc','上架抄送(CC)')+'</label><div class="cc-list" id="npl-cc-list">'+userChecklist(users,[],'listing-cc-cb')+'</div></div>'+'</div></div>' + '</div></div></div>',
-      '<button class="btn btn-secondary" onclick="closeModal()">取消</button><button class="btn btn-secondary" onclick="createLogWithPL()">返回选择CI</button><button class="btn btn-primary" onclick="saveLogWithPL()">创建物流批次</button>','modal-ci-create');
+      '<div class="detail-section"><h3>'+t('common.fee_information','费用信息')+'</h3><div class="form-grid">'+
+      '<div class="form-group"><label>'+t('procurement.freight_currency','运费币种')+'</label><select id="npl-cur"><option>USD</option><option>RMB</option><option>IDR</option><option>MYR</option><option>THB</option></select></div>'+
+      '<div class="form-group"><label>'+t('procurement.freight','运费')+'</label><input type="number" step="0.01" id="npl-freight" value="0" oninput="calcTotalFreight()"></div>'+
+      '</div><div style="margin-top:12px"><label style="font-weight:500">'+t('procurement.other_transport_fees','其他运输类费用（动态）')+'</label><div id="other-fees-list"></div><button class="btn btn-secondary btn-sm" onclick="addOtherFeeRow()" style="margin-top:4px">'+t('procurement.add_fee_row','添加费用行')+'</button></div>'+
+      '<div id="ci-readonly-costs" style="margin-top:12px;padding:8px;background:#f5f5f7;border-radius:8px"><div style="font-size:13px;color:#666;margin-bottom:4px">'+t('procurement.ci_fees_readonly','CI费用（只读参考）')+'</div><div style="display:flex;gap:16px;font-size:13px"><span>'+t('procurement.customs_duty','关税')+': <b>'+fmtMoney(costSummary.customs_duty_total||0,ci.currency||'USD')+'</b></span><span>'+t('procurement.inspection_fee','商检费')+': <b>'+fmtMoney(costSummary.inspection_fee_total||0,ci.currency||'USD')+'</b></span></div></div>'+
+      '<div style="margin-top:8px;font-size:14px;font-weight:500">'+t('procurement.total_freight','综合运费合计')+': <span id="total-freight-display">0.00</span></div>'+
+      '<div class="form-group" style="margin-top:8px"><label>'+t('common.remark','备注')+'</label><input type="text" id="npl-remark"></div>' + '<div class="detail-section"><h3>'+t('logistics.listing.section','上架信息')+'</h3><div class="form-grid">'+'<div class="form-group" style="grid-column:1/-1"><label>'+t('logistics.listing.owner','上架负责人')+' <span class="required">*</span></label><div class="cc-list" id="npl-owner-list">'+userChecklist(users,[],'listing-owner-cb')+'</div></div>'+'<div class="form-group" style="grid-column:1/-1"><label>'+t('logistics.listing.cc','上架抄送(CC)')+'</label><div class="cc-list" id="npl-cc-list">'+userChecklist(users,[],'listing-cc-cb')+'</div></div>'+'</div></div>' + '</div></div></div>',
+      '<button class="btn btn-secondary" onclick="closeModal()">'+t('common.cancel','取消')+'</button><button class="btn btn-secondary" onclick="createLogWithPL()">'+t('procurement.back_select_ci','返回选择CI')+'</button><button class="btn btn-primary" onclick="saveLogWithPL()">'+t('procurement.create_logistics_batch_btn','创建物流批次')+'</button>','modal-ci-create');
     renderPLDraftTable();renderOtherFees();calcTotalFreight();
   }catch(e){showToast(e.message,'danger')}
 }
@@ -16581,10 +16581,10 @@ function renderPLDraftTable(){
   const shipmentCartons=getPLDraftTotalCartons(items);
   const totalCtnInput=document.getElementById('npl-total-ctn');
   if(totalCtnInput)totalCtnInput.value=String(shipmentCartons);
-  if(!items.length){document.getElementById('pl-draft-table').innerHTML='<div style="padding:24px 12px;text-align:center;color:#999"><div style="font-size:32px;margin-bottom:8px">📋</div><div style="font-size:14px;margin-bottom:4px">暂无PL明细</div><div style="font-size:12px;color:#bbb">点击上方上传区域导入Excel，或手动编辑下方明细</div></div>';return;}
+  if(!items.length){document.getElementById('pl-draft-table').innerHTML='<div style="padding:24px 12px;text-align:center;color:#999"><div style="font-size:32px;margin-bottom:8px">📋</div><div style="font-size:14px;margin-bottom:4px">'+t('procurement.no_pl_details','暂无PL明细')+'</div><div style="font-size:12px;color:#bbb">'+t('procurement.pl_upload_or_edit_hint','点击上方上传区域导入Excel，或手动编辑下方明细')+'</div></div>';return;}
   let tq=0,tg=0,tn=0,tb=0;
   items.forEach(it=>{tq+=Number(it.total_qty)||0;tg+=Number(it.gross_weight)||0;tn+=Number(it.net_weight)||0;tb+=Number(it.cbm)||0;});
-  document.getElementById('pl-draft-table').innerHTML='<style>.pl-draft-wrap{overflow:auto;max-height:420px}.pl-draft-wrap thead th{position:sticky;top:0;z-index:2;background:#eef0f3;white-space:nowrap}</style><div class="table-container pl-draft-wrap"><table class="data-table" style="font-size:12px"><thead><tr><th>SKU</th><th>CI发货</th><th>已生成PL</th><th>剩余</th><th>CTN数量</th><th>总数量</th><th>总毛重</th><th>总净重</th><th>总体积</th><th></th></tr></thead><tbody>'+
+  document.getElementById('pl-draft-table').innerHTML='<style>.pl-draft-wrap{overflow:auto;max-height:420px}.pl-draft-wrap thead th{position:sticky;top:0;z-index:2;background:#eef0f3;white-space:nowrap}</style><div class="table-container pl-draft-wrap"><table class="data-table" style="font-size:12px"><thead><tr><th>SKU</th><th>'+t('procurement.ci_shipped','CI发货')+'</th><th>'+t('procurement.generated_pl','已生成PL')+'</th><th>'+t('common.remaining','剩余')+'</th><th>'+t('procurement.ctn_qty','CTN数量')+'</th><th>'+t('common.total_quantity','总数量')+'</th><th>'+t('procurement.gross_weight','总毛重')+'</th><th>'+t('procurement.net_weight','总净重')+'</th><th>'+t('procurement.total_volume','总体积')+'</th><th></th></tr></thead><tbody>'+
     items.map((it,i)=>'<tr><td class="cell-id">'+esc(it.sku_code)+'</td><td class="text-right">'+(it.ci_shipped_qty||0)+'</td><td class="text-right">'+(it.pl_qty||0)+'</td><td class="text-right">'+(it.remaining||0)+'</td>'+
       '<td><input type="number" value="'+(it.cartons||0)+'" style="width:60px;padding:2px" onchange="updatePLRow('+i+',\'cartons\',this.value)"></td>'+
       '<td><input type="number" value="'+(it.total_qty||0)+'" style="width:70px;padding:2px;font-weight:bold" onchange="updatePLRow('+i+',\'total_qty\',this.value)"></td>'+
@@ -16660,12 +16660,12 @@ function renderPLImportPreview(){
   const overageBySku=new Map((state.validation.overages||[]).map(item=>[String(item.sku_code||'').toLowerCase(),item]));
   let html='<div style="border:1px solid #d9e2ef;border-radius:8px;padding:12px;background:#f8fbff;margin-bottom:10px">'+
     '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px">'+
-    '<div><b>PL导入预览</b><span style="font-size:12px;color:#777;margin-left:8px">'+esc(preview.sourceSheet||preview.fileName||'供应商PL')+'</span></div>'+
+    '<div><b>'+t('procurement.pl_import_preview','PL导入预览')+'</b><span style="font-size:12px;color:#777;margin-left:8px">'+esc(preview.sourceSheet||preview.fileName||'供应商PL')+'</span></div>'+
     '<div style="font-size:12px;color:#555">共 '+state.items.length+' 行 · 匹配 '+(state.items.length-state.unresolved.length)+' · 待匹配 '+state.unresolved.length+' · 数量异常 '+(state.invalidQty.length+state.validation.overages.length)+'</div></div>';
   if(preview.referenceCiNo&&window._plCI&&window._plCI.ci_no&&String(preview.referenceCiNo).trim().toLowerCase()!==String(window._plCI.ci_no).trim().toLowerCase()){
     html+='<div style="padding:7px 9px;margin-bottom:8px;border-radius:5px;background:#fff7e6;color:#ad6800;font-size:12px">PL单据引用CI '+esc(preview.referenceCiNo)+' 与当前选择的CI '+esc(window._plCI.ci_no)+' 不一致，请核对</div>';
   }
-  html+='<div class="table-container" style="max-height:260px;overflow:auto;box-shadow:none;background:#fff"><table class="data-table" style="font-size:12px;min-width:760px"><thead><tr><th>供应商型号</th><th>EAN</th><th>系统SKU</th><th>PL数量</th><th>匹配方式</th><th>校验</th></tr></thead><tbody>';
+  html+='<div class="table-container" style="max-height:260px;overflow:auto;box-shadow:none;background:#fff"><table class="data-table" style="font-size:12px;min-width:760px"><thead><tr><th>'+t('procurement.supplier_model','供应商型号')+'</th><th>EAN</th><th>'+t('procurement.system_sku','系统SKU')+'</th><th>'+t('procurement.pl_qty','PL数量')+'</th><th>'+t('procurement.match_method','匹配方式')+'</th><th>'+t('common.validation','校验')+'</th></tr></thead><tbody>';
   state.items.forEach((item,index)=>{
     const sku=String(item.sku_code||'').trim();
     const isMatched=item.match_status==='matched'&&!!sku;
@@ -16673,9 +16673,9 @@ function renderPLImportPreview(){
     const qtyInvalid=!(Number(item.total_qty)>0);
     const skuCell=isMatched
       ?'<span class="cell-id">'+esc(sku)+'</span>'
-      :'<select style="min-width:170px;max-width:220px" onchange="updatePLImportManualSku('+index+',this.value)"><option value="">选择当前CI中的SKU</option>'+skuOptions.map(value=>'<option value="'+esc(value)+'">'+esc(value)+'</option>').join('')+'</select>';
-    let status=isMatched?'<span class="status-badge status-completed">匹配成功</span>':'<span class="status-badge status-danger">待人工匹配</span>';
-    if(qtyInvalid)status+='<div style="color:#cf1322;margin-top:3px">数量必须大于0</div>';
+      :'<select style="min-width:170px;max-width:220px" onchange="updatePLImportManualSku('+index+',this.value)"><option value="">'+t('procurement.select_sku_from_ci','选择当前CI中的SKU')+'</option>'+skuOptions.map(value=>'<option value="'+esc(value)+'">'+esc(value)+'</option>').join('')+'</select>';
+    let status=isMatched?'<span class="status-badge status-completed">'+t('procurement.match_success','匹配成功')+'</span>':'<span class="status-badge status-danger">待人工匹配</span>';
+    if(qtyInvalid)status+='<div style="color:#cf1322;margin-top:3px">'+t('procurement.qty_must_be_positive','数量必须大于0')+'</div>';
     if(overage)status+='<div style="color:#cf1322;margin-top:3px">超出剩余 '+overage.remaining_qty+'</div>';
     html+='<tr style="'+(isMatched&&!qtyInvalid&&!overage?'':'background:#fff8f6')+'"><td>'+esc(item.source_model||item.sku_code||'-')+'</td><td class="cell-id">'+esc(item.ean_code||'-')+'</td><td>'+skuCell+'</td>'+
       '<td><input type="number" min="0" value="'+(Number(item.total_qty)||0)+'" style="width:88px" onchange="updatePLImportPreviewValue('+index+',this.value)"></td>'+
@@ -16684,7 +16684,7 @@ function renderPLImportPreview(){
   html+='</tbody></table></div>';
   const totalCartons=Number(preview.totalCartons)||0;
   html+='<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:9px;font-size:12px;color:#666"><span>总CTN：'+totalCartons+' · 总CBM：'+(Number(preview.totalCbm)||0).toFixed(4)+'</span>'+
-    '<span><button type="button" class="btn btn-secondary btn-sm" onclick="cancelPLImportPreview()">取消本次导入</button> <button type="button" class="btn btn-primary btn-sm" '+(state.canApply?'':'disabled')+' onclick="applyPLImportPreview()">应用到PL草稿</button></span></div>';
+    '<span><button type="button" class="btn btn-secondary btn-sm" onclick="cancelPLImportPreview()">取消本次导入</button> <button type="button" class="btn btn-primary btn-sm" '+(state.canApply?'':'disabled')+' onclick="applyPLImportPreview()">'+t('procurement.apply_to_pl_draft','应用到PL草稿')+'</button></span></div>';
   if(!state.canApply){
     const reasons=[];
     if(state.unresolved.length)reasons.push('还有 '+state.unresolved.length+' 行未匹配到当前CI SKU');
@@ -16866,18 +16866,18 @@ function calcTotalFreight(){
   const el=document.getElementById('total-freight-display');if(el)el.textContent=(freight+otherSum).toFixed(2);
 }
 async function saveLogWithPL(){
-  const ci=window._plCI;if(!ci){showToast('请先选择CI','warning');return;}
-  const items=window._plDraft||[];if(!items.length){showToast('PL明细不能为空','warning');return;}
-  for(const it of items){if((Number(it.total_qty)||0)<=0){showToast('SKU '+it.sku_code+' 数量必须大于0','warning');return;}}
+  const ci=window._plCI;if(!ci){showToast(t('procurement.select_ci_first','请先选择CI'),'warning');return;}
+  const items=window._plDraft||[];if(!items.length){showToast(t('procurement.pl_details_required','PL明细不能为空'),'warning');return;}
+  for(const it of items){if((Number(it.total_qty)||0)<=0){showToast(t('procurement.sku_qty_positive','SKU {sku} 数量必须大于0',{sku:it.sku_code}),'warning');return;}}
   const overRemaining=items.find(it=>Number.isFinite(Number(it.remaining))&&(Number(it.total_qty)||0)>Number(it.remaining)+1e-6);
   if(overRemaining){
-    showToast('SKU '+overRemaining.sku_code+' 的PL数量超过CI剩余数量（剩余 '+overRemaining.remaining+'，填写 '+overRemaining.total_qty+'）','warning');
+    showToast(t('procurement.pl_qty_over_remaining','SKU {sku} 的PL数量超过CI剩余数量（剩余 {remaining}，填写 {entered}）',{sku:overRemaining.sku_code,remaining:overRemaining.remaining,entered:overRemaining.total_qty}),'warning');
     return;
   }
   // PL整体级校验：总毛重和总体积至少填写一项
   const totalGW=items.reduce((s,it)=>s+(parseFloat(it.gross_weight)||0),0);
   const totalCBM=items.reduce((s,it)=>s+(parseFloat(it.cbm)||0),0);
-  if(totalGW<=0&&totalCBM<=0){showToast('总毛重和总体积至少需要填写一项','warning');return;}
+  if(totalGW<=0&&totalCBM<=0){showToast(t('procurement.weight_or_volume_required','总毛重和总体积至少需要填写一项'),'warning');return;}
   const otherSum=(window._otherFees||[]).reduce((s,f)=>s+(f.amount||0),0);
   const ffSel=document.getElementById('npl-ff');
   const d={related_ci_id:ci.id,related_ci_no:ci.ci_no,
@@ -16900,7 +16900,7 @@ async function saveLogWithPL(){
   const ccIds=Array.from(document.querySelectorAll('#npl-cc-list .listing-cc-cb')).filter(cb=>cb.checked).map(cb=>cb.value);
   d.listing_owner_ids=ownerIds; d.listing_cc_user_ids=ccIds;
   const result=await api('/api/logistics-batches/create-with-pl','POST',d);
-    showToast('创建成功：PL '+result.pl_no+' / 物流 '+result.batch_no,'success');
+    showToast(t('procurement.logistics_created','创建成功：PL {pl} / 物流 {batch}',{pl:result.pl_no,batch:result.batch_no}),'success');
     closeModal();
     if(window.__logiCtx && window.__logiCtx.source==='ci-detail'){
       const cid=window.__logiCtx.ciId; window.__logiCtx=null;
