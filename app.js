@@ -13058,7 +13058,7 @@ async function viewPI(id, backPay, backMode){
     const _piItemsTbl=document.querySelector('.modal-pi .pi-table-scroll .data-table:not(.pi-cmp-table)');
     // Existing translated HTML templates may still have the old 8-column head.
     if(_piItemsTbl?.tHead?.rows?.[0]&&!_piItemsTbl.tHead.textContent.includes('PO号'))
-      _piItemsTbl.tHead.rows[0].insertAdjacentHTML('afterbegin','<th style="text-align:left">PO号</th>');
+      _piItemsTbl.tHead.rows[0].insertAdjacentHTML('afterbegin','<th style="text-align:left">'+t('procurement.po_number','PO号')+'</th>');
     if(_piItemsTbl){if(!_piItemsTbl.classList.contains('pi-items-readonly'))_piItemsTbl.classList.add('pi-items-readonly');if(!_piItemsTbl.querySelector('colgroup')){_piItemsTbl.insertAdjacentHTML('afterbegin','<colgroup><col style="width:180px"><col style="width:230px"><col style="width:125px"><col style="width:170px"><col style="width:130px"><col style="width:110px"><col style="width:140px"><col style="width:120px"><col style="width:140px"></colgroup>');}}
     insertPIDetailSummaryRow(_piItemsTbl,pi.items||[]);
   }catch(e){showToast(e.message,'danger')}
@@ -13384,8 +13384,8 @@ async function populatePIWarehouse(country){
   if(!country){wSel.innerHTML='<option value="">'+t('common.select_warehouse','请选择仓库')+'</option>';return;}
   try{
     const whs=await api('/api/warehouses/by-country?country='+encodeURIComponent(country));
-    wSel.innerHTML='<option value="">（请选择仓库）</option>'+whs.map(w=>'<option value="'+esc(w.name||w.code||w)+'">'+esc(w.name||w.code||w)+'</option>').join('');
-  }catch(e){ wSel.innerHTML='<option value="">（请选择仓库）</option>'; }
+    wSel.innerHTML='<option value="">'+t('common.select_warehouse','请选择仓库')+'</option>'+whs.map(w=>'<option value="'+esc(w.name||w.code||w)+'">'+esc(w.name||w.code||w)+'</option>').join('');
+  }catch(e){ wSel.innerHTML='<option value="">'+t('common.select_warehouse','请选择仓库')+'</option>'; }
 }
 // 国家变更 → 重新拉取仓库下拉（不改变用户已选国家/仓库之外的字段）
 function onPICountryChange(){
@@ -14815,7 +14815,7 @@ async function saveHistoricalCIEdit(id){
 function parseHistoricalAttachments(val){ if(!val)return[]; try{ const v=typeof val==='string'?JSON.parse(val):val; return Array.isArray(v)?v:(v&&typeof v==='object'?[v]:[]); }catch(e){ return []; } }
 const HCI_ATTACH_LABELS={ci_document:t("app.991", "\u539f\u59cb CI"),payment_proof:t("app.992", "\u5386\u53f2\u4ed8\u6b3e\u51ed\u8bc1"),statement:t("app.993", "\u5bf9\u8d26\u5355"),terms_proof:t("app.994", "\u8d26\u671f\u8bc1\u660e"),other:t("app.995", "\u5176\u4ed6\u8bf4\u660e")};
 function fmtAttachSize(bytes){ const b=Number(bytes)||0; if(b<1024)return b+' B'; if(b<1024*1024)return (b/1024).toFixed(1)+' KB'; return (b/1024/1024).toFixed(2)+' MB'; }
-function historicalAttachmentListHtml(list,canEdit){ const active=(list||[]).filter(a=>!a.deleted); if(!active.length)return t('gen.L5828.1','<div class="empty-state" style="padding:12px">暂无附件</div>'); return t('gen.L5828.2','<table class="data-table" style="box-shadow:none"><thead><tr><th>类型</th><th>文件名</th><th>大小</th><th>上传人</th><th>上传时间</th><th>操作</th></tr></thead><tbody>')+active.map((a,i)=>'<tr><td>'+(HCI_ATTACH_LABELS[a.category]||a.category||t('gen.L5828.3','其他'))+'</td><td class="cell-id">'+esc(a.name||t("app.999", "\u672a\u547d\u540d"))+'</td><td>'+fmtAttachSize(a.size)+'</td><td>'+esc(a.uploaded_by_name||a.uploaded_by||'—')+'</td><td>'+esc(a.uploaded_at||'—')+t('gen.L5828.4','</td><td class="cell-actions"><button class="action-btn" title="下载" onclick="downloadHistoricalAttachment(')+i+')">⬇️</button>'+(canEdit?t('gen.L5828.5','<button class="action-btn" title="删除" onclick="deleteHistoricalAttachment(')+i+')">🗑️</button>':'')+'</td></tr>').join('')+'</tbody></table>'; }
+function historicalAttachmentListHtml(list,canEdit){ const active=(list||[]).filter(a=>!a.deleted); if(!active.length)return t('gen.L5828.1','<div class="empty-state" style="padding:12px">暂无附件</div>'); return t('gen.L5828.2','<table class="data-table" style="box-shadow:none"><thead><tr><th>类型</th><th>文件名</th><th>大小</th><th>上传人</th><th>上传时间</th><th>操作</th></tr></thead><tbody>')+active.map((a,i)=>'<tr><td>'+(HCI_ATTACH_LABELS[a.category]||a.category||t('gen.L5828.3','其他'))+'</td><td class="cell-id">'+esc(a.name||t("app.999", "\u672a\u547d\u540d"))+'</td><td>'+fmtAttachSize(a.size)+'</td><td>'+esc(a.uploaded_by_name||a.uploaded_by||'—')+'</td><td>'+esc(a.uploaded_at||'—')+t('gen.L5828.4','</td><td class="cell-actions"><button class="action-btn" title="下载" onclick="downloadHistoricalAttachment(')+i+')">⬇️</button>'+(canEdit?t('gen.L5828.5','<button class="action-btn" title="'+t('common.delete','删除')+'" onclick="deleteHistoricalAttachment(')+i+')">🗑️</button>':'')+'</td></tr>').join('')+'</tbody></table>'; }
 async function uploadHistoricalAttachment(){ try{ const id=window._hciCurrentId; if(!id)return; const typeSel=document.getElementById('hci-att-type'); const category=typeSel?typeSel.value:'other'; const inp=document.createElement('input'); inp.type='file'; inp.accept='.pdf,.xls,.xlsx,.doc,.docx,.jpg,.jpeg,.png,.webp'; inp.onchange=()=>{ const f=inp.files[0]; if(!f)return; const r=new FileReader(); r.onload=async e=>{ try{ await api('/api/historical-commercial-invoices/'+id+'/attachment','POST',{attachment:{name:f.name,type:f.type,size:f.size,dataUrl:e.target.result,category}}); showToast(t('gen.L5829.1','附件已上传'),'success'); viewHistoricalCI(id); }catch(err){ showToast(err.message,'danger'); } }; r.readAsDataURL(f); }; inp.click(); }catch(e){ showToast(e.message,'danger'); } }
 async function downloadHistoricalAttachment(index){ try{ const id=window._hciCurrentId; if(!id)return; const h=await api('/api/historical-commercial-invoices/'+id); const active=parseHistoricalAttachments(h.attachment).filter(a=>!a.deleted); const a=active[index]; if(!a||!a.dataUrl){ showToast(t('gen.L5830.1','附件不存在'),'warning'); return; } const link=document.createElement('a'); link.href=a.dataUrl; link.download=a.name||t('gen.L5830.2','附件'); link.click(); }catch(e){ showToast(e.message,'danger'); } }
 async function deleteHistoricalAttachment(index){ try{ const id=window._hciCurrentId; if(!id)return; const h=await api('/api/historical-commercial-invoices/'+id); const list=parseHistoricalAttachments(h.attachment); const active=list.filter(a=>!a.deleted); const target=active[index]; if(!target)return; const realIdx=list.indexOf(target); await api('/api/historical-commercial-invoices/'+id+'/attachment/'+realIdx+'/delete','POST',{}); showToast(t('gen.L5831.1','附件已删除（软删除）'),'success'); viewHistoricalCI(id); }catch(e){ showToast(e.message,'danger'); } }
@@ -15013,7 +15013,7 @@ function renderPLItemsRows(plId){
     return sum;
   },{cartons:0,total_qty:0,gross_weight:0,net_weight:0,cbm:0});
   function plTotal(v){return String(Number(v.toFixed(3)));}
-  const summary='<tr class="pl-summary-row" style="font-weight:700;background:#f5f6f8"><td>合计</td><td>—</td>'
+  const summary='<tr class="pl-summary-row" style="font-weight:700;background:#f5f6f8"><td>'+t('common.total','合计')+'</td><td>—</td>'
     +'<td class="text-right">'+plTotal(totals.cartons)+'</td>'
     +'<td class="text-right">'+plTotal(totals.total_qty)+'</td>'
     +'<td class="text-right">'+plTotal(totals.gross_weight)+'</td>'
@@ -15027,7 +15027,7 @@ function renderPLItemsRows(plId){
 }
 function renderCISharedFeeAction(ciId, perms){
   const allowed=Array.isArray(perms)&&['ci_edit','payment_create','ci_amount_view'].every(p=>perms.includes('*')||perms.includes(p));
-  return allowed?'<button class="btn btn-secondary btn-sm ci-shared-fee-create" onclick="openSharedLogisticsFeeModal(\''+esc(ciId)+'\')">+ 合并派送费</button>':'';
+  return allowed?'<button class="btn btn-secondary btn-sm ci-shared-fee-create" onclick="openSharedLogisticsFeeModal(\''+esc(ciId)+'\')">'+t('procurement.add_shared_delivery_fee','+ 合并派送费')+'</button>':'';
 }
 function renderCILogisticsShell(ciId){
   const canCreate=hasPermission('logistics_create');
@@ -15238,8 +15238,8 @@ function renderCISharedFeeDetails(ciId,fees,batches,ciCurrency,batchTotals){
     const cell=document.getElementById('ci-batch-freight-'+b.id);
     const ratio=document.getElementById('ci-batch-ratio-'+b.id);
     if(cell){
-      const adds=items.map(x=>'<div style="font-size:11px;color:#4263eb;margin-top:3px">+ 合并 '+fmtMoney(x.original,x.currency)+(x.convertedMinor==null?'（待折算）':
-        (' ≈'+fmtMoney(x.convertedMinor/100,'RMB')+(x.reference?'（参考，待确认）':'')))+'</div>').join('');
+      const adds=items.map(x=>'<div style="font-size:11px;color:#4263eb;margin-top:3px">+ 合并 '+fmtMoney(x.original,x.currency)+(x.convertedMinor==null?''+t('procurement.pending_conversion','待折算')+'':
+        (' ≈'+fmtMoney(x.convertedMinor/100,'RMB')+(x.reference?''+t('procurement.reference_pending_confirmation','参考，待确认')+'':'')))+'</div>').join('');
       const calc=batchTotals[String(b.id)];
       if(calc&&calc.total_minor!=null){
         cell.innerHTML='<strong>'+fmtMoney(calc.total_minor/100,'RMB')+'</strong>'+adds;
@@ -15258,15 +15258,15 @@ function renderCISharedFeeDetails(ciId,fees,batches,ciCurrency,batchTotals){
       }else{ratio.textContent='—';ratio.title='缺少同币种的已折算运费或本批次货值';}
     }
   });
-  box.innerHTML='<h4 style="font-size:13px;margin:12px 0 8px">合并费用（单笔付款 / 多批次分摊）</h4>'
+  box.innerHTML='<h4 style="font-size:13px;margin:12px 0 8px">'+t('procurement.shared_fees_title','合并费用（单笔付款 / 多批次分摊）')+'</h4>'
     +'<div class="table-container"><table class="data-table" style="font-size:12px"><thead><tr>'
-    +'<th>账单号</th><th>收款方</th><th>原币费用</th><th>成本币种折算</th><th>关联批次</th><th>审批</th></tr></thead><tbody>'
+    +'<th>'+t('procurement.bill_number','账单号')+'</th><th>'+t('procurement.payee','收款方')+'</th><th>'+t('procurement.original_currency_fee','原币费用')+'</th><th>'+t('procurement.converted_cost_currency','成本币种折算')+'</th><th>'+t('procurement.linked_batches','关联批次')+'</th><th>'+t('common.approval','审批')+'</th></tr></thead><tbody>'
     +fees.map(f=>{
       const conv=f.conversion||{};
       const ref=f.reference_conversion||{};
       const display=conv.error?(ref.amount_minor!=null?
-        '<span style="color:#b45309">≈'+fmtMoney(Number(ref.amount_minor)/100,'RMB')+'（参考，待财务确认）</span>':
-        '<span style="color:#b45309">待折算：'+esc(conv.error)+'</span>'):
+        '<span style="color:#b45309">≈'+fmtMoney(Number(ref.amount_minor)/100,'RMB')+''+t('procurement.reference_finance_confirmation','参考，待财务确认')+'</span>':
+        '<span style="color:#b45309">'+t('procurement.pending_conversion_label','待折算：')+''+esc(conv.error)+'</span>'):
         fmtMoney(Number(conv.amount_minor)/100,'RMB');
       return '<tr><td class="cell-id">'+esc(f.bill_no)+'</td><td>'+esc(f.payee_name)+'</td>'
         +'<td>'+fmtMoney(Number(f.amount_minor)/100,f.currency)+'</td><td>'+display+'</td>'
@@ -16592,7 +16592,7 @@ function renderPLDraftTable(){
       '<td><input type="number" step="0.01" value="'+(it.net_weight||0)+'" style="width:70px;padding:2px" onchange="updatePLRow('+i+',\'net_weight\',this.value)"></td>'+
       '<td><input type="number" step="0.0001" value="'+(it.cbm||0)+'" style="width:70px;padding:2px" onchange="updatePLRow('+i+',\'cbm\',this.value)"></td>'+
       '<td><button class="action-btn" onclick="removePLRow('+i+')" title="删除">🗑️</button></td></tr>').join('')+
-    '<tr style="font-weight:bold;background:#f5f5f7"><td>合计</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td class="text-right">'+shipmentCartons+'</td><td class="text-right">'+tq+'</td><td class="text-right">'+tg.toFixed(2)+'</td><td class="text-right">'+tn.toFixed(2)+'</td><td class="text-right">'+tb.toFixed(4)+'</td><td>&nbsp;</td></tr>'+
+    '<tr style="font-weight:bold;background:#f5f5f7"><td>'+t('common.total','合计')+'</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td class="text-right">'+shipmentCartons+'</td><td class="text-right">'+tq+'</td><td class="text-right">'+tg.toFixed(2)+'</td><td class="text-right">'+tn.toFixed(2)+'</td><td class="text-right">'+tb.toFixed(4)+'</td><td>&nbsp;</td></tr>'+
     '</tbody></table></div>';
 }
 function updatePLRow(idx,field,val){
@@ -16853,8 +16853,8 @@ function renderOtherFees(){
   const fees=window._otherFees||[];
   document.getElementById('other-fees-list').innerHTML=fees.map((f,i)=>
     '<div style="display:flex;gap:8px;margin-top:4px;align-items:center">'+
-    '<input type="text" placeholder="费用名称" value="'+esc(f.name||'')+'" style="flex:1;padding:4px" onchange="updateOtherFee('+i+',\'name\',this.value)">'+
-    '<input type="number" step="0.01" placeholder="金额" value="'+(f.amount||0)+'" style="width:120px;padding:4px" oninput="updateOtherFee('+i+',\'amount\',this.value);calcTotalFreight()">'+
+    '<input type="text" placeholder="'+t('procurement.fee_name','费用名称')+'" value="'+esc(f.name||'')+'" style="flex:1;padding:4px" onchange="updateOtherFee('+i+',\'name\',this.value)">'+
+    '<input type="number" step="0.01" placeholder="'+t('common.amount','金额')+'" value="'+(f.amount||0)+'" style="width:120px;padding:4px" oninput="updateOtherFee('+i+',\'amount\',this.value);calcTotalFreight()">'+
     '<button class="action-btn" onclick="removeOtherFeeRow('+i+')">🗑️</button></div>').join('');
 }
 function addOtherFeeRow(){if(!window._otherFees)window._otherFees=[];window._otherFees.push({name:'',amount:0});renderOtherFees();}
