@@ -63,7 +63,12 @@ function Get-GitHubResolveOverrides {
     $candidates = New-Object 'System.Collections.Generic.List[string]'
     foreach ($server in @($null, '119.29.29.29', '223.5.5.5')) {
         try {
-            $parameters = @{ Name = $HostName; Type = 'A'; ErrorAction = 'Stop' }
+            # ★ 哈希表里**不能**再放 ErrorAction。
+            #   下面显式传了 -ErrorAction Stop，两处都指定同一个参数，
+            #   PowerShell 会直接报「无法绑定参数，因为参数"ErrorAction"被指定了多次」，
+            #   于是每一次 DNS 查询都失败，候选地址一个都拿不到，
+            #   函数静悄悄返回空串 —— 部署不会报错，只是又退回用系统解析。
+            $parameters = @{ Name = $HostName; Type = 'A' }
             if ($server) { $parameters['Server'] = $server; $parameters['DnsOnly'] = $true }
             $addresses = @(Resolve-DnsName @parameters -ErrorAction Stop |
                 Where-Object { $_.IPAddress -match '^\d{1,3}(\.\d{1,3}){3}$' } |
