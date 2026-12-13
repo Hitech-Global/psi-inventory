@@ -6683,4 +6683,27 @@ I18N.dict.zh["user.external.pending"]="您的外部账号已注册，等待管�
     'procurement.pl_ean_match_hint':'File PL dengan EAN akan dicocokkan langsung. Jika EAN tidak tersedia, sistem menggunakan Model No. dan EAN dari lembar IN/CI dalam file yang sama. Template standar juga didukung.'
   });
 
+  Object.assign(I18N.dict.en, {
+    'common.approval':'Approval',
+    'procurement.add_shared_delivery_fee':'Add Shared Delivery Fee',
+    'procurement.pending_conversion':'Pending conversion',
+    'procurement.reference_pending_confirmation':'Reference — pending confirmation',
+    'procurement.shared_fees_title':'Shared Fees (Single Payment / Multi-batch Allocation)',
+    'procurement.bill_number':'Bill Number','procurement.original_currency_fee':'Original Currency Fee',
+    'procurement.converted_cost_currency':'Converted to Cost Currency','procurement.linked_batches':'Linked Batches',
+    'procurement.reference_finance_confirmation':'Reference — pending Finance confirmation',
+    'procurement.pending_conversion_label':'Pending conversion:','procurement.exceeds_remaining_qty':'Exceeds remaining: {qty}'
+  });
+  Object.assign(I18N.dict.id, {
+    'common.approval':'Persetujuan',
+    'procurement.add_shared_delivery_fee':'Tambah Biaya Pengiriman Gabungan',
+    'procurement.pending_conversion':'Menunggu konversi',
+    'procurement.reference_pending_confirmation':'Referensi — menunggu konfirmasi',
+    'procurement.shared_fees_title':'Biaya Gabungan (Satu Pembayaran / Alokasi Multi-batch)',
+    'procurement.bill_number':'Nomor Tagihan','procurement.original_currency_fee':'Biaya Mata Uang Asli',
+    'procurement.converted_cost_currency':'Dikonversi ke Mata Uang Biaya','procurement.linked_batches':'Batch Terkait',
+    'procurement.reference_finance_confirmation':'Referensi — menunggu konfirmasi Keuangan',
+    'procurement.pending_conversion_label':'Menunggu konversi:','procurement.exceeds_remaining_qty':'Melebihi sisa: {qty}'
+  });
+
 })();
