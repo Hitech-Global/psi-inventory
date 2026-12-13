@@ -14,3 +14,15 @@ shopee-analytics/deploy/desktop/docker-compose.yml text eol=lf
 # ★ 镜像里的 shell 脚本必须是 LF ——
 #   CRLF 会让 bash 报 "bad interpreter: /bin/sh^M" 而直接跑不起来。
 *.sh text eol=lf
+# ★ 镜像里跑的应用代码也统一 LF ——
+#   否则部署出来的文件与仓库逐字节不同，
+#   「生产文件 == 本地源码」这类校验会莫名其妙地对不上。
+#   （功能不受影响：JS/HTML/CSS 对 CRLF 无感，但校验会失效。）
+*.js text eol=lf
+*.cjs text eol=lf
+*.mjs text eol=lf
+*.json text eol=lf
+*.html text eol=lf
+*.css text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
