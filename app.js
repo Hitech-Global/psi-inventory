@@ -4548,7 +4548,7 @@ async function submitInvBatchImport(){
   var records=window._invImportData||[];
   if(records.length===0){showToast(t("toast.no_valid_data", "没有可导入的有效数据"),'danger');return}
   var snapshotDate=window._invSnapshotDate||'';if(!snapshotDate){showToast(t("toast.fill_snapshot_date", "请填写库存快照截止日期"),'danger');return}
-  if(!invImportRulesReady()){showToast(t('inv.rules_missing_toast','库存导入规则模块未能加载，已'+t('procurement.cancel_import','取消本次导入')+'。请刷新页面后重试。'),'danger');return;}
+  if(!invImportRulesReady()){showToast(t('inv.rules_missing_toast','库存导入规则模块未能加载，已取消本次导入。请刷新页面后重试。'),'danger');return;}
   var fp=InvImportRules.computeInvImportFingerprint(records,snapshotDate);var pc=window._invPrecheck;var pcCanImport=!!(pc&&(pc.can_import===true||Number(pc.importable_count||0)>0||pc.ok===true));
   if(!pcCanImport||fp!==window._invPassedFingerprint){if(pc&&!pcCanImport){renderInvPrecheck(pc);}else{runInvPrecheck();}showToast(t('inv.toast_recheck_before_submit','当前数据尚未通过预检查，正在重新校验……'),'warning');return;}
   var btn=document.getElementById('inv-import-btn');btn.disabled=true;btn.textContent='正在导入 0%';
