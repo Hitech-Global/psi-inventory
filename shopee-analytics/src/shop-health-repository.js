@@ -329,7 +329,19 @@ class ShopeeShopHealthRepository {
        LIMIT $2`,
       [shopIds, limit],
     );
-    return result.rows.map(row => ({
+    // ★ 同一笔记录会被反复同步 —— 罚分是「本季度累计」，
+    //   平台每次都把整份清单给回来，我们每次都存一遍。
+    //   按 (kind, event_id) 去重，只留最新那次，
+    //   否则「几笔罚分」会一天一天地涨。
+    const seen = new Set();
+    const rows = [];
+    for (const row of result.rows) {
+      const key = `${row.event_kind}|${row.event_id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      rows.push(row);
+    }
+    return rows.map(row => ({
       shopId: Number(row.shop_id),
       eventDate: row.event_date,
       kind: row.event_kind,
@@ -342,6 +354,45 @@ class ShopeeShopHealthRepository {
       detail: row.detail,
       severity: row.severity,
     }));
+  }
+
+  /**
+   * 平台最近一次说的「这家店本季度扣了几条分、处罚几条」。
+   *
+   * ★ 存在快照表里（shopee_raw_api_snapshots）——
+   *   那是接口响应的原样存档，本来就带着 endpoint_key / shop_id / synced_at 索引。
+   *   ★ 为什么不加两列到日读数表：改表结构会触发部署闸门
+   *   （schema 文件一变，自动部署就拒绝继续），代价太大。
+   *
+   * 返回 null = 平台没说过（还没同步到）；0 = 平台说了「一条都没有」。
+   */
+  async latestViolationSnapshots(shopIds = null) {
+    const result = await this.pool.query(
+      `SELECT DISTINCT ON (endpoint_key, shop_id)
+              endpoint_key, shop_id, response_json, synced_at
+         FROM shopee_raw_api_snapshots
+        WHERE endpoint_key IN ('penaltyPointHistory','punishmentHistory')
+          AND ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))
+        ORDER BY endpoint_key, shop_id, synced_at DESC`,
+      [shopIds],
+    );
+    const byShop = new Map();
+    for (const row of result.rows) {
+      const entry = byShop.get(Number(row.shop_id)) || { penaltyPointCount: null, punishmentCount: null, syncedAt: null };
+      const response = (row.response_json && row.response_json.response) || {};
+      const count = Number(response.total_count);
+      if (row.endpoint_key === 'penaltyPointHistory') {
+        entry.penaltyPointCount = Number.isFinite(count) ? count : 0;
+      } else {
+        // 两个 status 各存一条快照（进行中 / 已结束），这里加起来。
+        entry.punishmentCount = (entry.punishmentCount || 0) + (Number.isFinite(count) ? count : 0);
+      }
+      if (!entry.syncedAt || new Date(row.synced_at) > new Date(entry.syncedAt)) {
+        entry.syncedAt = row.synced_at;
+      }
+      byShop.set(Number(row.shop_id), entry);
+    }
+    return byShop;
   }
 
   /**

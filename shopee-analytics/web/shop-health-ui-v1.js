@@ -26,7 +26,10 @@
   function metricLabel(metricKey) {
     const measures = (current && current.measures) || [];
     const found = measures.find(measure => measure.key === metricKey);
-    return found ? found.label : metricKey || '其它';
+    if (found) return found.label;
+    // ★ 没有度量归属的事件（扣分、处罚、有问题的商品）归到「违规」这一组。
+    if (!metricKey) return '违规与处罚';
+    return metricKey;
   }
 
   const STATUS_TEXT = {
@@ -238,12 +241,13 @@
     // ★ 首列是国家 —— 这一页横着拖很长，
     //   一开始就知道这家店在哪个市场，比先横向拖到最左边看店名省事。
     const country = countryOf(row);
-    // ★ 违规也是空的：平台的 metric_list 里那几个违规项
-    //   （严重/其他商品违规、违禁商品、假货侵权、垃圾商品）全是 null。
-    //   那就是「平台没给」，不是「没有违规」—— 两者不能混。
-    const violationCell = isMissing(row.violationTotal)
-      ? '<td title="平台这次没有返回违规计数 —— 平台给的几个违规项都是空的"><span class="health-empty">—</span></td>'
-      : `<td>${escapeHtml(String(row.violationTotal))}</td>`;
+    // ★ 违规与处罚：平台自己报「本季度扣了几分、处罚几条」。
+    //   ★ 不用 get_shop_performance 里那几个违规计数 ——
+    //     那几个（严重/其他商品违规、违禁商品、假货侵权、垃圾商品）
+    //     实测对所有店、所有日期都返回 null，求和永远是「—」。
+    //   ★ 「平台没说过」和「平台说一条都没有」是两件事：
+    //     前者显示「—」并说清原因，后者显示 0。
+    const violationCell = renderViolationCell(row, detailCounts);
     return `<tr class="health-row ${escapeHtml(row.status)}">
       <td class="health-country">${escapeHtml(country)}</td>
       <th scope="row">
@@ -268,6 +272,36 @@
       return window.CountryNames.countryLabel(code, name);
     }
     return String(name || code || '');
+  }
+
+  /**
+   * 「违规」那一格。
+   *
+   * ★ 数据来自平台最近一次说的「这家店本季度扣了几条分、处罚几条」
+   *   （存在接口响应快照里）。
+   * ★ 三种情况要分得清：
+   *   - 平台说过「N 条」 → 显示 N（平台说 0 条就是 0 条，不是没数据）
+   *   - 平台还没报过   → 「—」+ 说明为什么空
+   *   - 有明细          → 角标标出条数，点开看每一笔
+   */
+  function renderViolationCell(row, detailCounts) {
+    const violation = row.violation || null;
+    const parts = [];
+    if (violation && !isMissing(violation.penaltyPointCount)) {
+      parts.push(`扣分 ${Number(violation.penaltyPointCount)} 条`);
+    }
+    if (violation && !isMissing(violation.punishmentCount)) {
+      parts.push(`处罚 ${Number(violation.punishmentCount)} 条`);
+    }
+    if (!parts.length) {
+      return '<td title="平台还没有报过这家店的扣分或处罚数据 —— 这项数据还没同步"><span class="health-empty">—</span></td>';
+    }
+    const shown = escapeHtml(parts.join(' · '));
+    const count = (detailCounts && detailCounts.get(`${row.shopId}|`)) || 0;
+    if (!count) return `<td>${shown}</td>`;
+    return `<td class="health-cell-detail" data-shop="${escapeHtml(String(row.shopId))}"
+      data-metric="" title="点击查看 ${count} 条明细">`
+      + `${shown}<span class="health-detail-mark">${escapeHtml(String(count))}</span></td>`;
   }
 
   function renderMissing(missing) {
@@ -329,6 +363,7 @@
   function renderDetailRows(list, measures) {
     const kindLabels = {
       penalty_point: '绩效罚分',
+      punishment: '店铺处罚',
       listing_issue: '有问题的商品',
       late_order: '迟发订单',
       metric_source: '指标明细',
@@ -460,6 +495,21 @@
     cell.classList.add('open');
   }
 
+  /**
+   * 导出用的违规那格 —— 与页面上的说法一致。
+   */
+  function violationExportCell(row) {
+    const violation = row.violation || null;
+    const parts = [];
+    if (violation && !isMissing(violation.penaltyPointCount)) {
+      parts.push(`扣分 ${Number(violation.penaltyPointCount)} 条`);
+    }
+    if (violation && !isMissing(violation.punishmentCount)) {
+      parts.push(`处罚 ${Number(violation.punishmentCount)} 条`);
+    }
+    return parts.join(' · ');
+  }
+
   function exportCsv() {
     if (!current) return;
     const measures = current.measures || [];
@@ -476,7 +526,7 @@
           if (!found || isMissing(found.value)) return '';
           return found.kind === 'percent' ? (Number(found.value) * 100).toFixed(2) : String(found.value);
         }),
-        isMissing(row.violationTotal) ? '' : String(row.violationTotal),
+        violationExportCell(row),
         String(row.eventDate || '').slice(0, 10),
       ];
       lines.push(cells.map(cell => `"${String(cell).replaceAll('"', '""')}"`).join(','));

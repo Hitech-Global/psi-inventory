@@ -2668,6 +2668,13 @@ function createShopeeAnalyticsRouter({
         .map(row => row.shopId);
       if (!shopHealthRepository) throw scopeError('SHOP_HEALTH_UNAVAILABLE', 'Shop health registry is unavailable', 503);
       const readings = await shopHealthRepository.listWithShops({ shopIds: allowed });
+      // ★ 平台最近一次报的扣分 / 处罚条数（存在快照表里）。
+      //   没有这一句，页面上的「违规」列就只能显示 get_shop_performance
+      //   里那几个恒为 null 的违规计数 —— 永远是「—」。
+      const violationSnapshots = shopHealthRepository
+        && typeof shopHealthRepository.latestViolationSnapshots === 'function'
+        ? await shopHealthRepository.latestViolationSnapshots(allowed)
+        : new Map();
 
       // ★ 每家店到底接没接 ERP，要去令牌表里问，不能拿「有没有读数」当答案。
       //   「没有读数」可能是三件不同的事：
@@ -2704,6 +2711,10 @@ function createShopeeAnalyticsRouter({
           breachCount: standing.breachCount,
           measureCount: standing.measureCount,
           violationTotal: violationTotal(reading),
+          // ★ 平台自己报的扣分与处罚条数（来自最近一次快照）。
+          //   violationTotal 是 get_shop_performance 里那几个违规计数，
+          //   实测对所有店都是 null —— 拿它算总数永远算不出来。
+          violation: (violationSnapshots && violationSnapshots.get(reading.shopId)) || null,
           fulfillmentFailed: reading.fulfillmentFailed,
           listingFailed: reading.listingFailed,
           customServiceFailed: reading.customServiceFailed,

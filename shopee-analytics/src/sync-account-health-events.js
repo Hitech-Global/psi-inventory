@@ -1,6 +1,11 @@
 'use strict';
 
 const { ENDPOINTS } = require('./catalog');
+const {
+  violationLabel,
+  punishmentLabel,
+  punishmentReasonLabel,
+} = require('./shop-health-violation-types');
 
 /**
  * What is behind a shop's figures.
@@ -22,6 +27,16 @@ function unwrap(payload) {
 function text(value) {
   if (value === null || value === undefined || value === '') return null;
   return String(value);
+}
+
+/**
+ * 平台给的是 unix 秒 —— 写成人能读的日期（按 UTC）。
+ */
+function formatTimestamp(value) {
+  const seconds = Number(value);
+  if (!Number.isFinite(seconds) || seconds <= 0) return '';
+  const iso = new Date(seconds * 1000).toISOString();
+  return `${iso.slice(0, 10)} ${iso.slice(11, 16)}`;
 }
 
 /**
@@ -73,25 +88,80 @@ function normalizeMetricSource(payload, metricKey) {
 }
 
 /**
- * The points deducted from a shop.
+ * The points deducted from a shop this quarter.
+ *
+ * ★ 字段名是实测出来的（2026-12-13 用生产 ERP 令牌调真接口）：
+ *   issue_time / reference_id / violation_type / latest_point_num / original_point_num
+ *   —— 之前的实现按 penalty_id / penalty_name / penalty_amount 去取，
+ *   **一个都取不到**，于是每条记录都成了空壳（title/detail 全是 null）。
+ *
+ * ★ reference_id 是平台给的记录编号，用它当 event_id：
+ *   同一笔扣分每天同步一次，靠它才能认出「还是那一笔」。
+ * ★ latest_point_num 与 original_point_num 不同 = 卖家申诉后平台调整过分。
  */
 function normalizePenaltyPoints(payload) {
   const response = unwrap(payload);
   const rows = Array.isArray(response.penalty_point_list) ? response.penalty_point_list : [];
-  return rows.map((row, index) => ({
-    kind: 'penalty_point',
-    eventId: text(row.penalty_id ?? row.id ?? null) || `penalty:${index}`,
-    metricKey: null,
-    label: '绩效罚分',
-    reasonCode: text(row.penalty_type ?? row.type ?? null),
-    orderSn: null,
-    title: text(row.penalty_name ?? row.name ?? row.reason ?? null),
-    detail: row.penalty_amount !== undefined && row.penalty_amount !== null
-      ? `扣 ${row.penalty_amount} 分`
-      : null,
-    severity: text(row.severity ?? row.level ?? null),
-    raw: row,
-  }));
+  return rows.map((row, index) => {
+    const points = row.latest_point_num === undefined || row.latest_point_num === null
+      ? null
+      : Number(row.latest_point_num);
+    const original = row.original_point_num === undefined || row.original_point_num === null
+      ? null
+      : Number(row.original_point_num);
+    const adjusted = points !== null && original !== null && points !== original;
+    const bits = [];
+    if (points !== null) bits.push(`扣 ${points} 分`);
+    if (adjusted) bits.push(`申诉调整前 ${original} 分`);
+    if (row.issue_time) bits.push(`记于 ${formatTimestamp(row.issue_time)}`);
+    return {
+      kind: 'penalty_point',
+      eventId: text(row.reference_id ?? null) || `penalty:${index}`,
+      metricKey: null,
+      label: '绩效罚分',
+      reasonCode: text(row.violation_type ?? null),
+      orderSn: null,
+      title: violationLabel(row.violation_type),
+      detail: bits.join(' · ') || null,
+      severity: points !== null && points >= 3 ? 'high' : null,
+      raw: row,
+    };
+  });
+}
+
+/**
+ * The punishments in force, and the ones that have ended.
+ *
+ * ★ 这个端点必须带 punishment_status（数字）：1 = 进行中，2 = 已结束。
+ *   不带就报 "'punishment_status' is a required property"。
+ */
+function normalizePunishments(payload, status) {
+  const response = unwrap(payload);
+  const rows = Array.isArray(response.punishment_list) ? response.punishment_list : [];
+  const stateText = Number(status) === 1 ? '进行中' : '已结束';
+  return rows.map((row, index) => {
+    const bits = [];
+    if (row.start_time) bits.push(`自 ${formatTimestamp(row.start_time)}`);
+    if (row.end_time) bits.push(`至 ${formatTimestamp(row.end_time)}`);
+    if (row.listing_limit) bits.push(`商品上限 ${row.listing_limit}`);
+    if (row.order_limit) bits.push(`订单上限 ${row.order_limit}`);
+    const reason = punishmentReasonLabel(row.reason);
+    if (reason) bits.push(reason);
+    return {
+      kind: 'punishment',
+      eventId: text(row.reference_id ?? null) || `punishment:${index}`,
+      metricKey: null,
+      label: '店铺处罚',
+      reasonCode: text(row.reason ?? null),
+      orderSn: null,
+      // ★ 标题先说「什么处罚、现在是什么状态」——
+      //   读者在明细里第一眼要看到的就是这个。
+      title: `${punishmentLabel(row.punishment_type)}（${stateText}）`,
+      detail: bits.join(' · ') || null,
+      severity: Number(status) === 1 ? 'high' : null,
+      raw: row,
+    };
+  });
 }
 
 /**
@@ -162,16 +232,49 @@ async function fetchHealthEvents({ client, shopId, accessToken, metricKeys = [] 
   const events = [];
   const errors = [];
 
-  const collect = async (endpointKey, normalizer, query) => {
+  const collect = async (endpointKey, normalizer, query, onResponse) => {
     try {
-      const { response } = await fetchJson({ client, shopId, accessToken, endpointKey, query });
+      const { response, payload } = await fetchJson({ client, shopId, accessToken, endpointKey, query });
       events.push(...normalizer(response));
+      if (typeof onResponse === 'function') onResponse(response, payload, query);
     } catch (error) {
       errors.push({ endpointKey, message: String(error.message).slice(0, 160) });
     }
   };
 
-  await collect('penaltyPointHistory', normalizePenaltyPoints, {});
+  // ★ 违规与处罚这两块是页面上「违规」那一列的真值来源。
+  //   平台的 get_shop_performance 里那几个违规计数（severe_listing_violations 等）
+  //   实测对所有店都返回 null —— 拿它们算总数永远算不出来。
+  //   真正有数据的是这两个端点，所以去那儿取。
+  const violation = {
+    penaltyPointCount: null,
+    punishmentCount: null,
+    activePunishmentCount: null,
+    snapshots: [],
+  };
+
+  await collect('penaltyPointHistory', normalizePenaltyPoints, {}, (response, payload) => {
+    const count = Number(response.total_count);
+    violation.penaltyPointCount = Number.isFinite(count) ? count : 0;
+    violation.snapshots.push({ endpointKey: 'penaltyPointHistory', requestJson: {}, responseJson: payload });
+  });
+
+  // punishment_status 是数字：1 = 进行中，2 = 已结束。
+  let endedCount = null;
+  await collect('punishmentHistory', response => normalizePunishments(response, 1), { punishment_status: 1 }, (response, payload) => {
+    const count = Number(response.total_count);
+    violation.activePunishmentCount = Number.isFinite(count) ? count : 0;
+    violation.snapshots.push({ endpointKey: 'punishmentHistory', requestJson: { punishment_status: 1 }, responseJson: payload });
+  });
+  await collect('punishmentHistory', response => normalizePunishments(response, 2), { punishment_status: 2 }, (response, payload) => {
+    const count = Number(response.total_count);
+    endedCount = Number.isFinite(count) ? count : 0;
+    violation.snapshots.push({ endpointKey: 'punishmentHistory', requestJson: { punishment_status: 2 }, responseJson: payload });
+  });
+  if (violation.activePunishmentCount !== null || endedCount !== null) {
+    violation.punishmentCount = (violation.activePunishmentCount || 0) + (endedCount || 0);
+  }
+
   await collect('listingsWithIssues', normalizeListingsWithIssues, {});
   await collect('lateOrders', normalizeLateOrders, {});
 
@@ -181,7 +284,7 @@ async function fetchHealthEvents({ client, shopId, accessToken, metricKeys = [] 
     });
   }
 
-  return { events, errors };
+  return { events, errors, violation };
 }
 
 module.exports = {
@@ -190,7 +293,9 @@ module.exports = {
   fetchHealthEvents,
   normalizeMetricSource,
   normalizePenaltyPoints,
+  normalizePunishments,
   normalizeListingsWithIssues,
   normalizeLateOrders,
+  formatTimestamp,
   SOURCE_LISTS,
 };

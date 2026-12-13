@@ -901,6 +901,20 @@ class ShopeeSyncService {
           events: events.events.map(event => ({ ...event, shopId: this.shopId })),
         });
       }
+      // ★ 违规与处罚的原始响应存档 ——
+      //   平台自己报「本季度扣分 N 条」，这个 N 就是页面上「违规」那一列的真值。
+      //   存进快照表（有 endpoint_key + shop_id + synced_at 索引），
+      //   页面读最近一条就知道平台最新说了什么。
+      for (const snapshot of (events.violation && events.violation.snapshots) || []) {
+        await recordSnapshot({
+          repository: this.rawRepository,
+          appRole: 'ERP',
+          endpointKey: snapshot.endpointKey,
+          shopId: this.shopId,
+          requestJson: snapshot.requestJson || {},
+          responseJson: snapshot.responseJson || {},
+        });
+      }
     }
     return { shopRating: result.health.shopRating };
   }

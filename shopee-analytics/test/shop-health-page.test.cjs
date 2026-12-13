@@ -209,7 +209,7 @@ test('an empty figure says why it is empty', () => {
   );
   assert.ok(healthUi.includes('平台这次没有返回'), 'the reason must say the platform gave no reading');
 
-  // The violation column has its own reason: the platform's violation
-  // counters came back empty, which is not the same as "no violations".
-  assert.ok(healthUi.includes('平台这次没有返回违规计数'), 'the violation column must say why it is empty');
+  // ★ 违规那一列的空白也有自己的说法：
+  //   「平台还没报过」和「平台说一条都没有」是两回事。
+  assert.ok(healthUi.includes('平台还没有报过这家店的扣分或处罚数据'), 'the violation column must say why it is empty');
 });
