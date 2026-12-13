@@ -1,13 +1,18 @@
 ﻿<#
 .SYNOPSIS
-    Resolve a commit, download its immutable archive, and deploy under a shared lock.
+    Resolve a commit, materialize its source, and deploy under a shared lock.
 #>
 [CmdletBinding()]
 param(
     [switch]$Force,
     [ValidatePattern('^[A-Za-z0-9_./-]+$')]
     [string]$Branch = 'fix/shopee-brand-portal-modern-oauth-20261027',
-    [string]$RepoRoot = ''
+    [string]$RepoRoot = '',
+    # ★ auto  = 有 .git 就走增量取码，没有就退回归档下载（首次引导前的状态）
+    #   git   = 强制增量取码，没有 .git 直接失败
+    #   archive = 强制走归档下载（保底路径，跨境慢但不需要 git）
+    [ValidateSet('auto', 'git', 'archive')]
+    [string]$SourceMode = 'auto'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -44,6 +49,7 @@ $deployScript = Join-Path $workDir 'deploy/deploy-analytics-windows.ps1'
 $lock = $null
 $tmpDir = $null
 $zipPath = $null
+$srcRoot = $null
 $interactiveStarted = $false
 
 function Write-Log([string]$Message) {
@@ -97,6 +103,100 @@ function Sync-Source([string]$Source, [string]$Destination) {
     }
 }
 
+# ★ 增量取码（方案 A）：生产机上保留一份 git 工作树，
+#   部署时只 fetch 目标分支的最新提交，而不是每次下载整个归档。
+#
+#   为什么值得做：
+#     归档路径每次都要从 codeload.github.com 拉 4.66 MB 完整快照，
+#     跨境链路上实测只有 30–50 KB/s，单这一步就要 160 秒；
+#     增量 fetch 只传变更的对象（几 KB），实测 1–2 秒。
+#
+#   为什么必须直连 + HTTP/1.1：
+#     系统代理（Clash Verge）对 github.com 的 CONNECT 隧道经常返回 502，
+#     HTTP/2 的多路复用还会被中途重置（"HTTP2 framing layer" / "Empty reply from server"）。
+#   为什么必须放宽低速判定：
+#     git 默认「30 秒内低于 1 KB/s 就放弃」，跨境带宽只有几十 KB/s，
+#     正常传输会被判成失败。放宽到 900 秒内不低于 1 字节/秒才算断流。
+function Invoke-Git {
+    param(
+        [Parameter(Mandatory = $true)][string[]]$Arguments,
+        [int]$TimeoutSec = 900
+    )
+    $gitArguments = @(
+        '-c', 'safe.directory=*',
+        '-c', 'http.proxy=',
+        '-c', 'https.proxy=',
+        '-c', 'http.version=HTTP/1.1',
+        '-c', 'http.lowSpeedLimit=1',
+        '-c', 'http.lowSpeedTime=900'
+    ) + $Arguments
+    $previous = $ErrorActionPreference
+    # ★ PS 5.1 会把 native command 写到 stderr 的正常输出当成 terminating error，
+    #   git 的进度信息正是走 stderr —— 不局部降级就会把成功当失败。
+    $ErrorActionPreference = 'Continue'
+    try {
+        $output = & git @gitArguments 2>&1
+        $code = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $previous
+    }
+    $lines = @($output | ForEach-Object { [string]$_ })
+    return [pscustomobject]@{ Code = $code; Output = $lines; Text = ($lines -join "`n") }
+}
+
+# 拉取目标分支的最新提交，返回该提交 SHA；失败返回 $null。
+function Invoke-GitFetch {
+    param([string]$Root, [string]$BranchName, [int]$Attempts = 3)
+    $refSpec = "+refs/heads/${BranchName}:refs/remotes/origin/${BranchName}"
+    for ($attempt = 1; $attempt -le $Attempts; $attempt++) {
+        $result = Invoke-Git -Arguments @(
+            '-C', $Root,
+            'fetch', '--depth=1', '--no-tags', '--force', 'origin', $refSpec
+        )
+        if ($result.Code -eq 0) {
+            $rev = Invoke-Git -Arguments @('-C', $Root, 'rev-parse', "refs/remotes/origin/${BranchName}")
+            $sha = $rev.Text.Trim()
+            if ($rev.Code -eq 0 -and $sha -match '^[0-9a-f]{40}$') { return $sha }
+        }
+        if ($attempt -lt $Attempts) {
+            Write-Log ("Git fetch attempt {0}/{1} failed: {2}" -f $attempt, $Attempts, ($result.Text -replace '\s+', ' ').Trim())
+            Start-Sleep -Seconds (5 * $attempt)
+        }
+    }
+    return $null
+}
+
+# 删掉「上一版被跟踪、这一版不再跟踪」的孤儿文件。
+#
+# ★ 为什么需要它
+#   归档同步（robocopy /E）不会删除目标端多余的文件，所以旧代码可能留在磁盘上；
+#   git checkout 同样不会删除「远程已删、工作树还留着」的文件。
+#   这些文件会跟着进入 Docker 构建上下文，轻则让镜像变大，
+#   重则让 Dockerfile 的 COPY . 把已经废弃的实现又打进镜像。
+#
+# ★ 为什么只删文件、不碰目录
+#   目录里有未跟踪的运行期资产（runtime/.env、release-backups 备份、审计产物），
+#   一旦递归删除就会把生产配置和备份一起抹掉。
+#   这里只删「曾经被 git 跟踪、现在不再跟踪」的普通文件，逐个删，绝不递归。
+function Remove-OrphanedTrackedFiles {
+    param([string]$Root, [string[]]$Old, [string[]]$New)
+    if (-not $Old -or -not $New) { return }
+    $keep = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+    foreach ($item in $New) { [void]$keep.Add($item) }
+    $removed = 0
+    foreach ($item in $Old) {
+        if ($keep.Contains($item)) { continue }
+        $absolute = Join-Path $Root $item
+        if (Test-Path -LiteralPath $absolute -PathType Leaf) {
+            Remove-Item -LiteralPath $absolute -Force -ErrorAction Continue
+            $removed++
+        }
+    }
+    if ($removed -gt 0) {
+        Write-Log "Removed $removed file(s) the new revision no longer tracks."
+    }
+}
+
 # ★ 部署只允许由 Desktop Commander 触发。
 #
 #   背景：除 DC 之外还有一个外部触发源，每 5 分钟以 WIN-20260427OUT$ 账户
@@ -128,89 +228,172 @@ try {
         Write-Log 'Another deployment holds the lock. Skipping this invocation.'
         exit 0
     }
-    Write-Log "Deployment started (account=$env:USERNAME, branch=$Branch)"
+    Write-Log "Deployment started (account=$env:USERNAME, branch=$Branch, source=$SourceMode)"
 
-    $api = "https://api.github.com/repos/$repo/commits/$Branch"
-    $json = Invoke-DirectRest -Uri $api -TimeoutSec 60
-    $remoteCommit = [string]$json.sha
-    if ($remoteCommit -notmatch '^[0-9a-f]{40}$') { throw 'GitHub did not return a valid commit SHA.' }
-    Write-Log "Resolved source commit $remoteCommit"
     $lastDeployed = if (Test-Path -LiteralPath $stateFile) { [string](Get-Content -LiteralPath $stateFile -Raw) } else { '' }
-    if (-not $Force -and $remoteCommit -eq $lastDeployed.Trim()) {
-        Write-Log 'Already deployed. No archive download needed.'
-        exit 0
-    }
 
-    # A direct push can arrive before CI is finished. Never deploy untested
-    # commits: check the exact SHA, not the branch's most recent green run.
-    $ciApi = "https://api.github.com/repos/$repo/actions/workflows/shopee-analytics-ci.yml/runs?head_sha=$remoteCommit&event=push&per_page=10"
-    $ci = Invoke-DirectRest -Uri $ciApi -TimeoutSec 60
-    $run = $ci.workflow_runs | Where-Object { $_.head_sha -eq $remoteCommit -and $_.event -eq 'push' } | Select-Object -First 1
-    if (-not $run -or $run.status -ne 'completed' -or $run.conclusion -ne 'success') {
-        $why = if (-not $run) { "no workflow run found for head_sha (event=push)" }
-               elseif ($run.status -ne 'completed') { "run status=$($run.status)" }
-               else { "run conclusion=$($run.conclusion)" }
-        Write-Log "Deployment deferred: CI for $remoteCommit is missing, pending or unsuccessful ($why)."
-        exit 0
-    }
-
-    $tmpDir = Join-Path ([IO.Path]::GetTempPath()) ('sa-deploy-' + [guid]::NewGuid().ToString('N'))
-    $zipPath = "$tmpDir.zip"
-    # Resolve first, then download that exact immutable commit.
-    $zipUrl = "https://github.com/$repo/archive/$remoteCommit.zip"
-    Write-Log "Downloading archive for $remoteCommit"
-    try {
-        Invoke-WebRequest -Uri $zipUrl -OutFile $zipPath -UseBasicParsing -TimeoutSec 300 -ErrorAction Stop
-    } catch {
-        Write-Log ("Archive download failed: " + $_.Exception.Message)
-        if (-not (Get-Command curl.exe -ErrorAction SilentlyContinue)) { throw }
-        # Query an alternate DNS server without changing machine DNS settings.
-        # --resolve preserves the URL hostname for TLS/SNI and certificate checks.
-        $archiveHost = 'codeload.github.com'
-        $addresses = @(Resolve-DnsName -Name $archiveHost -Type A -Server '119.29.29.29' -DnsOnly -ErrorAction Stop |
-            Where-Object { $_.IPAddress -match '^\d{1,3}(\.\d{1,3}){3}$' } |
-            Select-Object -ExpandProperty IPAddress -Unique)
-        if (-not $addresses.Count) { throw 'Alternate DNS returned no archive server address.' }
-        $downloaded = $false
-        foreach ($address in $addresses) {
-            Write-Log "Retrying archive with alternate DNS address $address"
-            $previous = $ErrorActionPreference
-            $ErrorActionPreference = 'Continue'
-            try {
-                $curlOutput = & curl.exe --fail --show-error --silent --noproxy $archiveHost --connect-timeout 20 --max-time 300 --resolve "${archiveHost}:443:$address" --output $zipPath "https://$archiveHost/$repo/zip/$remoteCommit" 2>&1
-                $curlCode = $LASTEXITCODE
-            } finally { $ErrorActionPreference = $previous }
-            if ($null -ne $curlCode -and $curlCode -eq 0) { $downloaded = $true; break }
-            Write-Log ("Archive retry failed: " + ($curlOutput -join ' '))
+    # ── 决定取码方式 ───────────────────────────────────────────────
+    $gitDir = Join-Path $RepoRoot '.git'
+    $useGit = $false
+    if ($SourceMode -ne 'archive') {
+        if (Test-Path -LiteralPath $gitDir) {
+            $useGit = $true
+            Write-Log "Using the local git worktree for incremental source fetch."
+        } elseif ($SourceMode -eq 'git') {
+            throw 'Git source mode was requested but the deployment directory has no .git. Run deploy/bootstrap-git-source.ps1 first.'
+        } else {
+            Write-Log 'Git source is not initialized on this host; falling back to archive download.'
         }
-        if (-not $downloaded) { throw 'Archive download failed through alternate DNS.' }
-    }
-    Expand-Archive -Path $zipPath -DestinationPath $tmpDir -Force -ErrorAction Stop
-    $roots = @(Get-ChildItem -LiteralPath $tmpDir -Directory -ErrorAction Stop)
-    if ($roots.Count -ne 1) { throw 'Archive must contain exactly one root directory.' }
-    $srcRoot = $roots[0].FullName
-    foreach ($required in @('package.json', 'package-lock.json', 'shopee-analytics/deploy/deploy-analytics-windows.ps1', 'skills/shopee-gmv-max')) {
-        if (-not (Test-Path -LiteralPath (Join-Path $srcRoot $required))) { throw "Archive missing required build input: $required" }
     }
 
-    # Do not overwrite the live Compose definition with an unreviewed config.
-    # Initial installation of the maintenance protocol is a supervised rollout.
-    $liveCompose = Join-Path $workDir 'deploy/desktop/docker-compose.yml'
-    $candidateCompose = Join-Path $srcRoot 'shopee-analytics/deploy/desktop/docker-compose.yml'
-    if (Test-Path -LiteralPath $liveCompose) {
-        if (-not (Test-Path -LiteralPath $candidateCompose) -or
-            (Get-FileHash -LiteralPath $liveCompose).Hash -ne (Get-FileHash -LiteralPath $candidateCompose).Hash) {
-            Write-Log 'Deployment deferred: Compose configuration changed; supervised maintenance required.'
+    # ── 解析目标提交并确认 CI 通过 ─────────────────────────────────
+    # 归档与增量两条路径共用同一套解析逻辑：只有 GitHub 上「精确到这一个 SHA」
+    # 的 push 事件 CI 跑绿了才允许部署。
+    $remoteCommit = ''
+    $resolved = $false
+    for ($round = 1; $round -le 3 -and -not $resolved; $round++) {
+        $api = "https://api.github.com/repos/$repo/commits/$Branch"
+        $json = Invoke-DirectRest -Uri $api -TimeoutSec 60
+        $remoteCommit = [string]$json.sha
+        if ($remoteCommit -notmatch '^[0-9a-f]{40}$') { throw 'GitHub did not return a valid commit SHA.' }
+        Write-Log "Resolved source commit $remoteCommit"
+
+        if (-not $Force -and $remoteCommit -eq $lastDeployed.Trim()) {
+            Write-Log 'Already deployed. No source download needed.'
             exit 0
         }
-    }
 
-    # Sync every Dockerfile COPY input. Runtime/config directories are excluded.
-    Sync-Source (Join-Path $srcRoot 'shopee-analytics') $workDir
-    Sync-Source (Join-Path $srcRoot 'skills/shopee-gmv-max') (Join-Path $RepoRoot 'skills/shopee-gmv-max')
-    Copy-Item -LiteralPath (Join-Path $srcRoot 'package.json'), (Join-Path $srcRoot 'package-lock.json') -Destination $RepoRoot -Force -ErrorAction Stop
-    Write-CommitFile $versionFile $remoteCommit
-    Write-Log 'All Docker build inputs synchronized.'
+        # A direct push can arrive before CI is finished. Never deploy untested
+        # commits: check the exact SHA, not the branch's most recent green run.
+        $ciApi = "https://api.github.com/repos/$repo/actions/workflows/shopee-analytics-ci.yml/runs?head_sha=$remoteCommit&event=push&per_page=10"
+        $ci = Invoke-DirectRest -Uri $ciApi -TimeoutSec 60
+        $run = $ci.workflow_runs | Where-Object { $_.head_sha -eq $remoteCommit -and $_.event -eq 'push' } | Select-Object -First 1
+        if (-not $run -or $run.status -ne 'completed' -or $run.conclusion -ne 'success') {
+            $why = if (-not $run) { "no workflow run found for head_sha (event=push)" }
+                   elseif ($run.status -ne 'completed') { "run status=$($run.status)" }
+                   else { "run conclusion=$($run.conclusion)" }
+            Write-Log "Deployment deferred: CI for $remoteCommit is missing, pending or unsuccessful ($why)."
+            exit 0
+        }
+
+        if (-not $useGit) { $resolved = $true; break }
+
+        # ── 增量取码 ────────────────────────────────────────────────
+        $fetchedCommit = Invoke-GitFetch -Root $RepoRoot -BranchName $Branch
+        if (-not $fetchedCommit) {
+            # 网络出问题不该让部署停摆 —— 退回归档路径，代价只是慢。
+            Write-Log 'Git fetch failed; falling back to archive download for this run.'
+            $useGit = $false
+            $resolved = $true
+            break
+        }
+        if ($fetchedCommit -ne $remoteCommit) {
+            # 分支在解析窗口里又前进了。重新解析并重新确认 CI，
+            # 绝不部署一个「API 报的是旧 SHA、git 拉到的是新 SHA」的组合。
+            Write-Log "Branch advanced while resolving (fetched $fetchedCommit, api $remoteCommit); re-resolving."
+            continue
+        }
+        $resolved = $true
+    }
+    if (-not $resolved) { throw 'Could not pin one commit to deploy after three resolution rounds.' }
+
+    if ($useGit) {
+        # ── git 增量路径：工作树就是部署目录 ─────────────────────────
+        #   不需要 robocopy，也不需要解包归档 —— checkout 直接把工作树更新到位。
+
+        # Do not overwrite the live Compose definition with an unreviewed config.
+        # Initial installation of the maintenance protocol is a supervised rollout.
+        # ★ git 路径同样要拦：checkout 会直接覆盖 live 的 docker-compose.yml。
+        #   比对方式用 git blob SHA（不是文件字节）——
+        #   blob SHA 与工作区是否有 CRLF 转换无关，两边算出来一定可比。
+        $liveCompose = Join-Path $workDir 'deploy/desktop/docker-compose.yml'
+        if (Test-Path -LiteralPath $liveCompose) {
+            $remoteComposeSpec = "refs/remotes/origin/${Branch}:shopee-analytics/deploy/desktop/docker-compose.yml"
+            $liveHash = Invoke-Git -Arguments @('-C', $RepoRoot, 'hash-object', '--', $liveCompose)
+            $remoteHash = Invoke-Git -Arguments @('-C', $RepoRoot, 'rev-parse', $remoteComposeSpec)
+            if ($liveHash.Code -ne 0 -or $remoteHash.Code -ne 0) {
+                throw 'Cannot compare the live Compose configuration with the remote revision.'
+            }
+            if ($liveHash.Text.Trim() -ne $remoteHash.Text.Trim()) {
+                Write-Log 'Deployment deferred: Compose configuration changed; supervised maintenance required.'
+                exit 0
+            }
+        }
+
+        $oldTracked = @(Invoke-Git -Arguments @('-C', $RepoRoot, 'ls-files', '--cached')).Output
+        $checkout = Invoke-Git -Arguments @('-C', $RepoRoot, 'checkout', '--force', '--detach', "refs/remotes/origin/${Branch}")
+        if ($checkout.Code -ne 0) {
+            throw ("Git checkout failed: " + ($checkout.Text -replace '\s+', ' ').Trim())
+        }
+        $newTracked = @(Invoke-Git -Arguments @('-C', $RepoRoot, 'ls-files', '--cached')).Output
+        Remove-OrphanedTrackedFiles -Root $RepoRoot -Old $oldTracked -New $newTracked
+
+        foreach ($required in @('package.json', 'package-lock.json', 'shopee-analytics/deploy/deploy-analytics-windows.ps1', 'skills/shopee-gmv-max')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $RepoRoot $required))) {
+                throw "Checked-out revision missing required build input: $required"
+            }
+        }
+        Write-Log "Checked out $remoteCommit in the local git worktree. All Docker build inputs synchronized."
+    } else {
+        # ── 归档路径（保底）：解包不可变归档并同步到部署目录 ──────────
+        $tmpDir = Join-Path ([IO.Path]::GetTempPath()) ('sa-deploy-' + [guid]::NewGuid().ToString('N'))
+        $zipPath = "$tmpDir.zip"
+        # Resolve first, then download that exact immutable commit.
+        $zipUrl = "https://github.com/$repo/archive/$remoteCommit.zip"
+        Write-Log "Downloading archive for $remoteCommit"
+        try {
+            Invoke-WebRequest -Uri $zipUrl -OutFile $zipPath -UseBasicParsing -TimeoutSec 300 -ErrorAction Stop
+        } catch {
+            Write-Log ("Archive download failed: " + $_.Exception.Message)
+            if (-not (Get-Command curl.exe -ErrorAction SilentlyContinue)) { throw }
+            # Query an alternate DNS server without changing machine DNS settings.
+            # --resolve preserves the URL hostname for TLS/SNI and certificate checks.
+            $archiveHost = 'codeload.github.com'
+            $addresses = @(Resolve-DnsName -Name $archiveHost -Type A -Server '119.29.29.29' -DnsOnly -ErrorAction Stop |
+                Where-Object { $_.IPAddress -match '^\d{1,3}(\.\d{1,3}){3}$' } |
+                Select-Object -ExpandProperty IPAddress -Unique)
+            if (-not $addresses.Count) { throw 'Alternate DNS returned no archive server address.' }
+            $downloaded = $false
+            foreach ($address in $addresses) {
+                Write-Log "Retrying archive with alternate DNS address $address"
+                $previous = $ErrorActionPreference
+                $ErrorActionPreference = 'Continue'
+                try {
+                    $curlOutput = & curl.exe --fail --show-error --silent --noproxy $archiveHost --connect-timeout 20 --max-time 300 --resolve "${archiveHost}:443:$address" --output $zipPath "https://$archiveHost/$repo/zip/$remoteCommit" 2>&1
+                    $curlCode = $LASTEXITCODE
+                } finally { $ErrorActionPreference = $previous }
+                if ($null -ne $curlCode -and $curlCode -eq 0) { $downloaded = $true; break }
+                Write-Log ("Archive retry failed: " + ($curlOutput -join ' '))
+            }
+            if (-not $downloaded) { throw 'Archive download failed through alternate DNS.' }
+        }
+        Expand-Archive -Path $zipPath -DestinationPath $tmpDir -Force -ErrorAction Stop
+        $roots = @(Get-ChildItem -LiteralPath $tmpDir -Directory -ErrorAction Stop)
+        if ($roots.Count -ne 1) { throw 'Archive must contain exactly one root directory.' }
+        $srcRoot = $roots[0].FullName
+        foreach ($required in @('package.json', 'package-lock.json', 'shopee-analytics/deploy/deploy-analytics-windows.ps1', 'skills/shopee-gmv-max')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $srcRoot $required))) { throw "Archive missing required build input: $required" }
+        }
+
+        # Do not overwrite the live Compose definition with an unreviewed config.
+        # Initial installation of the maintenance protocol is a supervised rollout.
+        $liveCompose = Join-Path $workDir 'deploy/desktop/docker-compose.yml'
+        $candidateCompose = Join-Path $srcRoot 'shopee-analytics/deploy/desktop/docker-compose.yml'
+        if (Test-Path -LiteralPath $liveCompose) {
+            if (-not (Test-Path -LiteralPath $candidateCompose) -or
+                (Get-FileHash -LiteralPath $liveCompose).Hash -ne (Get-FileHash -LiteralPath $candidateCompose).Hash) {
+                Write-Log 'Deployment deferred: Compose configuration changed; supervised maintenance required.'
+                exit 0
+            }
+        }
+
+        # Sync every Dockerfile COPY input. Runtime/config directories are excluded.
+        Sync-Source (Join-Path $srcRoot 'shopee-analytics') $workDir
+        Sync-Source (Join-Path $srcRoot 'skills/shopee-gmv-max') (Join-Path $RepoRoot 'skills/shopee-gmv-max')
+        Copy-Item -LiteralPath (Join-Path $srcRoot 'package.json'), (Join-Path $srcRoot 'package-lock.json') -Destination $RepoRoot -Force -ErrorAction Stop
+        Write-CommitFile $versionFile $remoteCommit
+        Write-Log 'All Docker build inputs synchronized.'
+    }
 
     if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
         foreach ($candidate in @('C:\Users\hitec\AppData\Local\Programs\DockerDesktop\resources\bin', 'C:\Program Files\Docker\Docker\resources\bin', "$env:LOCALAPPDATA\Programs\DockerDesktop\resources\bin")) {

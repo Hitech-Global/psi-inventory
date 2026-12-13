@@ -351,10 +351,14 @@ def run_command(command, device=None, shell="powershell", timeout_ms=120000, wai
             lines = body.splitlines()
             if lines and lines[0].startswith("[Reading"):
                 lines = lines[1:]
-            print("\n".join(lines).strip())
+            output = "\n".join(lines).strip()
+            print(output)
             print(f"[exit {code}]")
-            return
+            # ★ 也要**返回**输出：调用方（文件同步、引导脚本）需要读到
+            #   命令的真实结果做校验，只打印的话拿不到任何返回值。
+            return output
     print("[超时] 命令未在预期时间内完成")
+    return ""
 
 
 def main():
@@ -370,10 +374,13 @@ def main():
         return
 
     if cmd == "run" and len(args) > 1:
-        run_command(args[1], shell="powershell")
+        # ★ 等待窗口可配：部署、首次引导、端到端回归测试都会跑好几分钟，
+        #   固定 120 秒会让调用方提前放弃，看到的是「超时」而不是真实结果。
+        wait_seconds = int(os.environ.get("DC_WAIT_SECONDS", "120"))
+        run_command(args[1], shell="powershell", wait_seconds=wait_seconds)
         return
     if cmd == "ps" and len(args) > 1:
-        run_command(args[1], shell="cmd")
+        run_command(args[1], shell="cmd", wait_seconds=int(os.environ.get("DC_WAIT_SECONDS", "120")))
         return
     if cmd == "ls" and len(args) > 1:
         device, _ = _device_id()

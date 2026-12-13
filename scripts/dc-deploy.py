@@ -12,6 +12,7 @@
   python3 scripts/dc-deploy.py                # 部署最新提交
   python3 scripts/dc-deploy.py --force        # 强制重新部署（即使 commit 没变）
   python3 scripts/dc-deploy.py --wait 2400    # 最多等 40 分钟（默认 30 分钟）
+  python3 scripts/dc-deploy.py --source-mode git   # 强制走 git 增量取码
 
 依赖
   · 生产机上的 DC device 在线（登录自启项：HKCU\\...\\Run\\DesktopCommanderRemote）
@@ -26,8 +27,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import dc  # noqa: E402
 
 # 生产机上的仓库路径。
-# ★ auto-deploy 是用 GitHub 归档同步代码的，那个目录**没有 .git**，
-#   所以不能靠 git 判断版本，只能让 auto-deploy 自己解析提交。
+#
+# ★ 这是一个 **git 工作树**：生产机上已经跑过一次 bootstrap-git-source.ps1，
+#   目录里有 .git，所以 auto-deploy 可以增量取码（只 fetch 变更的几 KB），
+#   不必每次从 codeload 下载整个 4.66 MB 快照（跨境约 160 秒）。
+#   没引导过的话 auto-deploy 会自动退回归档路径，不会中断部署。
 DEFAULT_REPO_ROOT = r"D:\ShopeeCode\psi-inventory-fix-shopee-brand-portal-modern-oauth-20261027"
 DEFAULT_BRANCH = "fix/shopee-brand-portal-modern-oauth-20261027"
 
@@ -61,6 +65,12 @@ def main():
     parser.add_argument("--wait", type=int, default=1800, help="最多等待秒数（默认 1800）")
     parser.add_argument("--repo-root", default=DEFAULT_REPO_ROOT, help="生产机上的仓库根目录")
     parser.add_argument("--branch", default=DEFAULT_BRANCH, help="目标分支")
+    parser.add_argument(
+        "--source-mode",
+        choices=("auto", "git", "archive"),
+        default="auto",
+        help="取码方式：auto=有 .git 就增量、没有就归档（默认）；git=强制增量；archive=强制归档",
+    )
     args = parser.parse_args()
 
     device_id, device_name = pick_target_device()
@@ -77,8 +87,8 @@ def main():
     command = (
         "$env:DC_DEPLOY_TRIGGER='DesktopCommander'; "
         "powershell -NoProfile -ExecutionPolicy Bypass -File \"%s\" "
-        "-Branch \"%s\" -RepoRoot \"%s\""
-        % (script, args.branch, args.repo_root)
+        "-Branch \"%s\" -RepoRoot \"%s\" -SourceMode \"%s\""
+        % (script, args.branch, args.repo_root, args.source_mode)
     )
     if args.force:
         command += " -Force"
