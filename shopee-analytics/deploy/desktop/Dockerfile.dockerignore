@@ -8,3 +8,11 @@
 !skills/shopee-gmv-max/**
 shopee-analytics/deploy/desktop/runtime/
 shopee-analytics/deploy/desktop/*.dump
+# ★ 手工备份副本不进构建上下文。
+#   有人把整个 deploy 目录（含 runtime 里每天一份的 pg_dump 备份）复制过一份，
+#   那个副本单个目录就有 2.5 GB —— 33 个文件，平均每个 78 MB。
+#   上面的 !shopee-analytics/** 会把它**放行**进构建上下文，
+#   于是每次构建都要白传 2.5 GB，警告里「构建上下文异常大」就是这么来的。
+#   注意排除规则要盖住整个子树，所以两条都写。
+shopee-analytics/deploy.bak-*/
+shopee-analytics/deploy.bak-*/**

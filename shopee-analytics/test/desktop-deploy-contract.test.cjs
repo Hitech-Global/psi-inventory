@@ -88,6 +88,16 @@ assert(
   dockerIgnore.startsWith('*\n'),
   'Docker build context should deny everything by default and opt in only required files',
 );
+// ★ 手工备份副本不能进构建上下文。
+//   deploy.bak-* 里装的是整份 deploy 目录（含 runtime 里每天一份的 pg_dump 备份），
+//   单个目录就 2.5 GB；而上面的 !shopee-analytics/** 会把它放行，
+//   于是每次构建白传 2.5 GB。
+for (const rule of ['shopee-analytics/deploy.bak-*/', 'shopee-analytics/deploy.bak-*/**']) {
+  assert(
+    dockerIgnore.split(/\r?\n/).includes(rule),
+    `Docker build context must exclude ${rule}`,
+  );
+}
 assert(preparePs1.includes('prepare-desktop-runtime.cjs'), 'Windows preparation must use safe runtime initializer');
 assert(installPs1.includes('--profile tools run --rm preflight'), 'Windows installer must run deployment preflight');
 assert(preflight.includes('selectConfiguredRuntimeRoles'), 'production preflight must share the runtime configured-role contract');
