@@ -16522,7 +16522,7 @@ async function selectCIForPL(ciId){
       '<div class="form-card" style="box-shadow:none;padding:0;max-height:70vh;overflow-y:auto">'+
       '<div class="detail-section"><h3>'+t('common.basic_information','基础信息')+'</h3><div class="form-grid">'+
       '<div class="form-group"><label>'+t('procurement.linked_ci','关联CI')+'</label>'+ciDisplay+'</div>'+
-      '<div class="form-group"><label>供应商</label><input type="text" value="'+esc(ci.supplier_name||'')+'" disabled></div>'+
+      '<div class="form-group"><label>'+t('common.supplier','供应商')+'</label><input type="text" value="'+esc(ci.supplier_name||'')+'" disabled></div>'+
       '<div class="form-group"><label>'+t('procurement.pl_number_auto','PL单号（留空自动生成）')+'</label><input type="text" id="npl-no" placeholder="自动生成"></div>'+
       '<div class="form-group"><label>'+t('procurement.logistics_number_auto','物流单号（留空自动生成）')+'</label><input type="text" id="npl-batchno" placeholder="自动生成"></div>'+
       '<div class="form-group"><label>'+t('procurement.forwarder','货代')+'</label><select id="npl-ff"><option value="">'+t('procurement.select_forwarder','选择货代')+'</option>'+ffOpts+'</select></div>'+
@@ -16533,25 +16533,25 @@ async function selectCIForPL(ciId){
       '<div class="form-group"><label>'+t('procurement.estimated_arrival','预计到港')+'</label><input type="date" id="npl-eta"></div>'+
       '</div></div>'+
       '<div class="detail-section"><h3>'+t('procurement.pl_packing_details','PL装箱明细')+' <label style="font-size:13px;font-weight:normal;color:#666;margin-left:12px">'+t('procurement.total_ctn','总CTN数量')+': <input type="number" id="npl-total-ctn" value="0" style="width:70px;padding:2px" placeholder="0" onchange="updatePLTotalCartons(this.value)"></label></h3>'+
-      '<div style="display:flex;gap:8px;margin-bottom:8px"><button class="btn btn-secondary btn-sm" onclick="downloadPLTemplate()">下载导入模板</button></div>'+
+      '<div style="display:flex;gap:8px;margin-bottom:8px"><button class="btn btn-secondary btn-sm" onclick="downloadPLTemplate()">'+t('common.download_template','下载导入模板')+'</button></div>'+
       '<div id="pl-drop-zone" style="border:2px dashed #d9d9d9;border-radius:8px;padding:20px;text-align:center;cursor:pointer;background:#fafafa;transition:all .2s;margin-bottom:8px" '+
         'onclick="document.getElementById(\'pl-file-input\').click()" '+
         'ondragover="event.preventDefault();this.style.borderColor=\'#1890ff\';this.style.background=\'#e6f7ff\'" '+
         'ondragleave="this.style.borderColor=\'#d9d9d9\';this.style.background=\'#fafafa\'" '+
         'ondrop="event.preventDefault();this.style.borderColor=\'#d9d9d9\';this.style.background=\'#fafafa\';handlePLFile(event.dataTransfer.files[0])">'+
         '<div style="font-size:28px;color:#1890ff;margin-bottom:4px">📤</div>'+
-        '<div style="font-size:13px;color:#333;margin-bottom:2px">点击上传或拖拽文件到此处</div>'+
-        '<div style="font-size:11px;color:#999">支持PL含EAN直接匹配；如PL暂无EAN，系统会读取同一文件IN/CI页的Model No.与EAN建立对应；也支持标准模板</div>'+
+        '<div style="font-size:13px;color:#333;margin-bottom:2px">'+t('common.upload_or_drop_file','点击上传或拖拽文件到此处')+'</div>'+
+        '<div style="font-size:11px;color:#999">'+t('procurement.pl_ean_match_hint','支持PL含EAN直接匹配；如PL暂无EAN，系统会读取同一文件IN/CI页的Model No.与EAN建立对应；也支持标准模板')+'</div>'+
       '</div>'+
       '<input type="file" id="pl-file-input" accept=".xlsx,.xls,.csv" style="display:none" onchange="handlePLFile(this.files[0])">'+
       '<div id="pl-import-preview" style="margin-bottom:10px"></div><div id="pl-draft-table"></div></div>'+
-      '<div class="detail-section"><h3>费用信息</h3><div class="form-grid">'+
+      '<div class="detail-section"><h3>'+t('common.fee_information','费用信息')+'</h3><div class="form-grid">'+
       '<div class="form-group"><label>'+t('procurement.freight_currency','运费币种')+'</label><select id="npl-cur"><option>USD</option><option>RMB</option><option>IDR</option><option>MYR</option><option>THB</option></select></div>'+
       '<div class="form-group"><label>'+t('procurement.freight','运费')+'</label><input type="number" step="0.01" id="npl-freight" value="0" oninput="calcTotalFreight()"></div>'+
-      '</div><div style="margin-top:12px"><label style="font-weight:500">'+t('procurement.other_transport_fees','其他运输类费用（动态）')+'</label><div id="other-fees-list"></div><button class="btn btn-secondary btn-sm" onclick="addOtherFeeRow()" style="margin-top:4px">添加费用行</button></div>'+
+      '</div><div style="margin-top:12px"><label style="font-weight:500">'+t('procurement.other_transport_fees','其他运输类费用（动态）')+'</label><div id="other-fees-list"></div><button class="btn btn-secondary btn-sm" onclick="addOtherFeeRow()" style="margin-top:4px">'+t('procurement.add_fee_row','添加费用行')+'</button></div>'+
       '<div id="ci-readonly-costs" style="margin-top:12px;padding:8px;background:#f5f5f7;border-radius:8px"><div style="font-size:13px;color:#666;margin-bottom:4px">'+t('procurement.ci_fees_readonly','CI费用（只读参考）')+'</div><div style="display:flex;gap:16px;font-size:13px"><span>'+t('procurement.customs_duty','关税')+': <b>'+fmtMoney(costSummary.customs_duty_total||0,ci.currency||'USD')+'</b></span><span>'+t('procurement.inspection_fee','商检费')+': <b>'+fmtMoney(costSummary.inspection_fee_total||0,ci.currency||'USD')+'</b></span></div></div>'+
       '<div style="margin-top:8px;font-size:14px;font-weight:500">'+t('procurement.total_freight','综合运费合计')+': <span id="total-freight-display">0.00</span></div>'+
-      '<div class="form-group" style="margin-top:8px"><label>备注</label><input type="text" id="npl-remark"></div>' + '<div class="detail-section"><h3>'+t('logistics.listing.section','上架信息')+'</h3><div class="form-grid">'+'<div class="form-group" style="grid-column:1/-1"><label>'+t('logistics.listing.owner','上架负责人')+' <span class="required">*</span></label><div class="cc-list" id="npl-owner-list">'+userChecklist(users,[],'listing-owner-cb')+'</div></div>'+'<div class="form-group" style="grid-column:1/-1"><label>'+t('logistics.listing.cc','上架抄送(CC)')+'</label><div class="cc-list" id="npl-cc-list">'+userChecklist(users,[],'listing-cc-cb')+'</div></div>'+'</div></div>' + '</div></div></div>',
+      '<div class="form-group" style="margin-top:8px"><label>'+t('common.remark','备注')+'</label><input type="text" id="npl-remark"></div>' + '<div class="detail-section"><h3>'+t('logistics.listing.section','上架信息')+'</h3><div class="form-grid">'+'<div class="form-group" style="grid-column:1/-1"><label>'+t('logistics.listing.owner','上架负责人')+' <span class="required">*</span></label><div class="cc-list" id="npl-owner-list">'+userChecklist(users,[],'listing-owner-cb')+'</div></div>'+'<div class="form-group" style="grid-column:1/-1"><label>'+t('logistics.listing.cc','上架抄送(CC)')+'</label><div class="cc-list" id="npl-cc-list">'+userChecklist(users,[],'listing-cc-cb')+'</div></div>'+'</div></div>' + '</div></div></div>',
       '<button class="btn btn-secondary" onclick="closeModal()">'+t('common.cancel','取消')+'</button><button class="btn btn-secondary" onclick="createLogWithPL()">'+t('procurement.back_select_ci','返回选择CI')+'</button><button class="btn btn-primary" onclick="saveLogWithPL()">'+t('procurement.create_logistics_batch_btn','创建物流批次')+'</button>','modal-ci-create');
     renderPLDraftTable();renderOtherFees();calcTotalFreight();
   }catch(e){showToast(e.message,'danger')}
