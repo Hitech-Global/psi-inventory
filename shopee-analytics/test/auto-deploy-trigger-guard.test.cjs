@@ -66,7 +66,12 @@ function testRefusalExitsCleanly() {
   const ps1 = read(PS1);
   const guardAt = ps1.indexOf("if ($env:DC_DEPLOY_TRIGGER -ne 'DesktopCommander') {");
   assert.ok(guardAt > 0, '找不到闸门的 if 语句');
-  const block = ps1.slice(guardAt, guardAt + 700);
+  // ★ 按代码块边界截取，不要用固定字符数 ——
+  //   闸门里加了日志节流逻辑后，固定窗口（比如 700 字符）会切在
+  //   exit 0 之前，让这条断言假失败。
+  const blockEnd = ps1.indexOf('\n}', guardAt);
+  assert.ok(blockEnd > guardAt, '找不到闸门代码块的结尾');
+  const block = ps1.slice(guardAt, blockEnd);
   assert.ok(
     /exit 0/.test(block),
     '拒绝时必须 exit 0 —— 非零退出码会让外部管线报错刷屏',

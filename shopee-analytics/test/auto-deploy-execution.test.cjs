@@ -107,6 +107,9 @@ const scenarios = [
   ['interactive', 0, true],
   // 无放行标记时必须被拒绝：不部署、退出 0、不写成功记录。
   ['refused', 0, false],
+  // ★ 连续 5 次被拒：闸门每次都要拒绝（退出 0、不部署），
+  //   但日志只记第一次 —— 之后的连续拒绝被节流，不淹没真失败。
+  ['refused-throttled', 0, false],
   // 增量取码：本地 file:// 远程仓库，真实 fetch，全程不下载归档。
   ['git-success', 0, true],
   // 增量取码失败必须退回归档路径，部署不能停摆。
@@ -269,8 +272,20 @@ try {
     #   这个 harness 模拟的就是 Desktop Commander 那条路径，所以要带上标记。
     #   'refused' 场景故意不带 —— 用来验证闸门确实会挡住非 DC 调用。
     if ($scenario -ne 'refused') { $env:DC_DEPLOY_TRIGGER = 'DesktopCommander' }
-    & ${quote(driver)} -RepoRoot $workspace
-    $result = $LASTEXITCODE
+    # ★ 'refused-throttled' 场景：连续调用 5 次，验证拒绝日志被节流
+    #   （第一次完整记，之后不逐条写），但闸门每次都必须真的拒绝。
+    if ($scenario -eq 'refused-throttled') {
+        Remove-Item Env:\\DC_DEPLOY_TRIGGER -ErrorAction SilentlyContinue
+        $script:refusalExits = @()
+        for ($i = 1; $i -le 5; $i++) {
+            & ${quote(driver)} -RepoRoot $workspace | Out-Null
+            $script:refusalExits += $LASTEXITCODE
+        }
+        $result = $script:refusalExits[-1]
+    } else {
+        & ${quote(driver)} -RepoRoot $workspace
+        $result = $LASTEXITCODE
+    }
 } finally {
     if ($held) { $held.Dispose() }
 }
@@ -355,6 +370,27 @@ exit $result
         !fs.existsSync(path.join(runtime, 'child-called')),
         '被拒绝的调用不得进入部署流程（child-called 只在真正部署时才写）',
       );
+    }
+    if (scenario === 'refused-throttled') {
+      const log = fs.readFileSync(path.join(runtime, 'auto-deploy.log'), 'utf8');
+      const refusedLines = log.split('\n').filter(l => l.includes('Deployment refused'));
+      assert.equal(
+        refusedLines.length, 1,
+        `连续 5 次拒绝只应写 1 条日志（其余被节流），实际 ${refusedLines.length} 条\n${driverLog}`,
+      );
+      assert.ok(
+        refusedLines[0].includes('without DC_DEPLOY_TRIGGER'),
+        `第一条拒绝日志要写明原因\n${driverLog}`,
+      );
+      assert.ok(
+        !fs.existsSync(path.join(runtime, 'child-called')),
+        '被拒绝的调用不得进入部署流程',
+      );
+      // 节流计数要落盘，否则下次调用又会从头记一条。
+      const throttleFile = path.join(runtime, 'deploy-refusal-throttle.json');
+      assert.ok(fs.existsSync(throttleFile), `节流计数必须落盘\n${driverLog}`);
+      const throttle = JSON.parse(fs.readFileSync(throttleFile, 'utf8'));
+      assert.equal(throttle.count, 5, `节流计数应为 5，实际 ${throttle.count}\n${driverLog}`);
     }
     if (scenario === 'interactive') {
       assert.equal(fs.readFileSync(path.join(runtime, 'interactive-verified'), 'utf8').trim(), '2');

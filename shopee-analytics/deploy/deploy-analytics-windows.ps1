@@ -404,7 +404,19 @@ function Enter-DeploymentMaintenance {
     [IO.File]::WriteAllText($tmp, $maintenanceToken)
     [IO.File]::Move($tmp, $maintenancePath)
     $script:maintenanceOwned = $true
-    $deadline = (Get-Date).AddSeconds(60)
+    # ★ 等待窗口从 60 秒放宽到 180 秒（2026-12-14 实测）。
+    #   60 秒时，hourly 同步（整点第 10 分触发）常常跑不完 ——
+    #   部署拿到拿不到两个 worker 的 ack 就 fail-closed 拒绝切换，
+    #   表现为 "Workers did not acknowledge idle maintenance"（exit 1）。
+    #   线上无损（容器照旧运行），但部署会白跑一次。
+    #   180 秒能覆盖绝大多数单轮同步；仍然超时说明同步真的很长，
+    #   那时**推迟部署**才是对的（不能打断正在跑的同步）。
+    #   可用环境变量覆盖：SHOPEE_DEPLOY_MAINTENANCE_TIMEOUT_SEC。
+    $waitSeconds = 180
+    $envOverride = [string]$env:SHOPEE_DEPLOY_MAINTENANCE_TIMEOUT_SEC
+    if ($envOverride -match '^\d+$' -and [int]$envOverride -ge 10) { $waitSeconds = [int]$envOverride }
+    $deadline = (Get-Date).AddSeconds($waitSeconds)
+    Write-Host "  等待两个 worker 确认空闲维护（最多 $waitSeconds 秒）..." -ForegroundColor Cyan
     do {
         $ready = $true
         foreach ($workerName in @('sync-worker','ad-import-worker')) {

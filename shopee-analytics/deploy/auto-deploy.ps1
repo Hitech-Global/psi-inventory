@@ -248,9 +248,63 @@ function Remove-OrphanedTrackedFiles {
 #     升级期间新旧两版可以并存。
 #
 #   闸门放在取锁之前：拒绝时完全不参与部署流程。
+#
+# ★ 拒绝日志要节流（2026-12-14）：
+#   那个外部触发源每 5 分钟来一次 ⇒ 一天 288 条 "Deployment refused"，
+#   把真正的失败日志淹没了（实测一天 15070 行里 105 条 refused、
+#   174 条真失败 —— 真失败只占 1%）。所以：
+#     · 第一次拒绝：完整记一行（谁在拒绝、为什么）。
+#     · 之后的连续拒绝：**不写日志**，只累加计数。
+#     · 计数变化时（每 60 秒或首次）写一条汇总，含累计次数与首见时间。
+#   这样日志里保留「确实有人被挡住了」的事实，又不会淹没真失败。
 New-Item -ItemType Directory -Force -Path $runtimeDir | Out-Null
 if ($env:DC_DEPLOY_TRIGGER -ne 'DesktopCommander') {
-    Write-Log ("Deployment refused: account=" + $env:USERNAME + " without DC_DEPLOY_TRIGGER=DesktopCommander. Only the Desktop Commander path may deploy.")
+    $refusalStateFile = Join-Path $runtimeDir 'deploy-refusal-throttle.json'
+    $now = Get-Date
+    $refusalAccount = [string]$env:USERNAME
+    $throttle = $null
+    if (Test-Path -LiteralPath $refusalStateFile) {
+        try { $throttle = Get-Content -LiteralPath $refusalStateFile -Raw | ConvertFrom-Json } catch { $throttle = $null }
+    }
+    if (-not $throttle -or [string]$throttle.account -ne $refusalAccount) {
+        # 第一次拒绝，或换了账户 —— 完整记一行，重新开始计数。
+        Write-Log ("Deployment refused: account=" + $refusalAccount + " without DC_DEPLOY_TRIGGER=DesktopCommander. Only the Desktop Commander path may deploy.")
+        $throttle = [pscustomobject]@{
+            account = $refusalAccount
+            count = 1
+            firstSeen = $now.ToString('yyyy-MM-dd HH:mm:ss')
+            lastReported = $now.ToString('yyyy-MM-dd HH:mm:ss')
+        }
+    } else {
+        $count = 1
+        try { $count = [int]$throttle.count + 1 } catch { $count = 1 }
+        $throttle.count = $count
+        # ★ lastReported 可能损坏（手工改过、被截断）→ 解析失败不能抛。
+        #   这段代码在 $ErrorActionPreference='Stop' 下运行，一个坏文件
+        #   就能让整个脚本崩掉 —— 而闸门的职责是「干净地拒绝」，不是崩溃。
+        $lastReportedAt = $now
+        try {
+            $parsed = [datetime]::Parse([string]$throttle.lastReported)
+            $lastReportedAt = $parsed
+        } catch {
+            $lastReportedAt = $now.AddMinutes(-60)
+            $throttle.lastReported = $now.ToString('yyyy-MM-dd HH:mm:ss')
+        }
+        # 每 60 分钟汇总一次（而不是每次都写）。
+        if (($now - $lastReportedAt).TotalMinutes -ge 60) {
+            Write-Log ("Deployment refused (throttled): account=" + $refusalAccount + " refused " + $count + " times since " + $throttle.firstSeen + " (last 60 minutes suppressed).")
+            $throttle.lastReported = $now.ToString('yyyy-MM-dd HH:mm:ss')
+        }
+    }
+    try {
+        # ★ 必须用 UTF8 **无 BOM**：PS 5.1 的 -Encoding UTF8 会写 BOM，
+        #   而 JSON.parse 拒绝带 BOM 的内容（"Unexpected token"）。
+        #   这里用 [IO.File]::WriteAllText + UTF8Encoding($false) 明确不要 BOM。
+        $json = $throttle | ConvertTo-Json -Compress
+        [IO.File]::WriteAllText($refusalStateFile, $json, (New-Object System.Text.UTF8Encoding($false)))
+    } catch {
+        # 记不住计数不影响闸门本身 —— 拒绝照常发生，只是日志回到逐条记录。
+    }
     exit 0
 }
 
