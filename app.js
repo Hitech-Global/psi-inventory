@@ -13703,7 +13703,7 @@ function renderSupplierPIPreview(records){
   const manual=records.filter(record=>record._needsManualSku).length;
   const currency=window._supplierPiImportCurrency||'';
   let html='<div style="background:#f0f8ff;padding:10px 14px;border-radius:6px;margin-bottom:10px;font-size:13px"><b>共 '+records.length+' 条数据</b>，<span style="color:#52c41a">有效 '+valid+' 条</span>'+(invalid>0?'，<span style="color:#ff4d4f">'+t('procurement.import.pending_rows','待处理 {count} 条',{count:invalid})+'</span>':'')+(manual?'，<span style="color:#d48806">'+t('procurement.import.manual_match_rows','待人工匹配 {count} 条',{count:manual})+'</span>':'')+(currency?'；来源单价币种：<b>'+esc(currency)+'</b>':'')+'</div>';
-  html+='<style id="supplier-pi-preview-align-style">#sup-pi-preview .supplier-pi-preview-table th,#sup-pi-preview .supplier-pi-preview-table td{text-align:left!important}</style><div class="table-container" style="max-height:300px;overflow:auto;box-shadow:none;border:1px solid #f0f0f0"><table class="data-table supplier-pi-preview-table"><thead><tr><th>行</th><th>供应商型号</th><th>EAN</th><th>系统SKU</th><th>PI确认数量</th><th>PI确认单价</th><th>PI折扣</th><th>匹配/校验</th></tr></thead><tbody>';
+  html+='<style id="supplier-pi-preview-align-style">#sup-pi-preview .supplier-pi-preview-table th,#sup-pi-preview .supplier-pi-preview-table td{text-align:left!important}</style><div class="table-container" style="max-height:300px;overflow:auto;box-shadow:none;border:1px solid #f0f0f0"><table class="data-table supplier-pi-preview-table"><thead><tr><th>'+t('common.row','行')+'</th><th>'+t('procurement.supplier_model','供应商型号')+'</th><th>EAN</th><th>'+t('procurement.system_sku','系统SKU')+'</th><th>'+t('procurement.pi_confirmed_qty','PI确认数量')+'</th><th>'+t('procurement.pi_unit_price','PI确认单价')+'</th><th>'+t('procurement.pi_discount','PI折扣')+'</th><th>'+t('procurement.match_validation','匹配/校验')+'</th></tr></thead><tbody>';
   records.forEach((record,index)=>{
     const ok=record._errors.length===0;
     const skuCell=record._needsManualSku
@@ -16591,7 +16591,7 @@ function renderPLDraftTable(){
       '<td><input type="number" step="0.01" value="'+(it.gross_weight||0)+'" style="width:70px;padding:2px" onchange="updatePLRow('+i+',\'gross_weight\',this.value)"></td>'+
       '<td><input type="number" step="0.01" value="'+(it.net_weight||0)+'" style="width:70px;padding:2px" onchange="updatePLRow('+i+',\'net_weight\',this.value)"></td>'+
       '<td><input type="number" step="0.0001" value="'+(it.cbm||0)+'" style="width:70px;padding:2px" onchange="updatePLRow('+i+',\'cbm\',this.value)"></td>'+
-      '<td><button class="action-btn" onclick="removePLRow('+i+')" title="删除">🗑️</button></td></tr>').join('')+
+      '<td><button class="action-btn" onclick="removePLRow('+i+')" title="'+t('common.delete','删除')+'">🗑️</button></td></tr>').join('')+
     '<tr style="font-weight:bold;background:#f5f5f7"><td>'+t('common.total','合计')+'</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td class="text-right">'+shipmentCartons+'</td><td class="text-right">'+tq+'</td><td class="text-right">'+tg.toFixed(2)+'</td><td class="text-right">'+tn.toFixed(2)+'</td><td class="text-right">'+tb.toFixed(4)+'</td><td>&nbsp;</td></tr>'+
     '</tbody></table></div>';
 }
