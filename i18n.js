@@ -6640,4 +6640,47 @@ I18N.dict.zh["user.external.pending"]="您的外部账号已注册，等待管�
     'procurement.deduction_description':'Keterangan Potongan'
   });
 
+  Object.assign(I18N.dict.en, {
+    'common.move_up':'Move up','common.move_down':'Move down','common.amount':'Amount',
+    'procurement.select_ci_first':'Select a CI first','procurement.pl_details_required':'PL details cannot be empty',
+    'procurement.sku_qty_positive':'Quantity for SKU {sku} must be greater than 0',
+    'procurement.pl_qty_over_remaining':'PL quantity for SKU {sku} exceeds the remaining CI quantity (remaining: {remaining}, entered: {entered})',
+    'procurement.weight_or_volume_required':'Enter at least one of total gross weight or total volume',
+    'procurement.logistics_created':'Created successfully: PL {pl} / Logistics {batch}',
+    'procurement.po_details_loading':'PO details are still loading. Create the PI later.',
+    'procurement.po_created_forecast_pending':'The PO was created, but forecast synchronization is not complete yet. Refresh the forecast page later.',
+    'procurement.pl_preview_counts':'{total} row(s) · Matched {matched} · Pending {pending} · Quantity issues {invalid}',
+    'procurement.pl_reference_ci_mismatch':'PL document references CI ','procurement.pl_current_ci':' while the selected CI is ',
+    'procurement.pl_ci_mismatch_check':'. Please verify.',
+    'procurement.exceeds_remaining':'Exceeds remaining ','procurement.total_cbm':'Total CBM: ',
+    'procurement.unmatched_ci_sku_rows':'{count} row(s) are not matched to a SKU in the current CI',
+    'procurement.invalid_qty_rows':'{count} row(s) have invalid quantities',
+    'procurement.sku_not_in_ci':'{count} SKU(s) do not belong to the current CI',
+    'procurement.sku_over_ci_remaining':'{count} SKU(s) exceed the remaining CI quantity',
+    'procurement.resolve_before_apply':'. Resolve these issues before applying.',
+    'procurement.fee_name':'Fee Name','procurement.no_ci_for_pl':'No CI is available for PL creation',
+    'procurement.pl_ean_match_hint':'PL files with EAN are matched directly. If EAN is absent, the system uses Model No. and EAN from the IN/CI sheet in the same workbook. Standard templates are also supported.'
+  });
+  Object.assign(I18N.dict.id, {
+    'common.move_up':'Pindahkan ke atas','common.move_down':'Pindahkan ke bawah','common.amount':'Jumlah',
+    'procurement.select_ci_first':'Pilih CI terlebih dahulu','procurement.pl_details_required':'Rincian PL tidak boleh kosong',
+    'procurement.sku_qty_positive':'Jumlah untuk SKU {sku} harus lebih besar dari 0',
+    'procurement.pl_qty_over_remaining':'Jumlah PL untuk SKU {sku} melebihi sisa jumlah CI (sisa: {remaining}, diisi: {entered})',
+    'procurement.weight_or_volume_required':'Isi setidaknya salah satu dari total berat kotor atau total volume',
+    'procurement.logistics_created':'Berhasil dibuat: PL {pl} / Logistik {batch}',
+    'procurement.po_details_loading':'Detail PO masih dimuat. Buat PI beberapa saat lagi.',
+    'procurement.po_created_forecast_pending':'PO berhasil dibuat, tetapi sinkronisasi perkiraan belum selesai. Muat ulang halaman perkiraan nanti.',
+    'procurement.pl_preview_counts':'{total} baris · Cocok {matched} · Menunggu {pending} · Masalah jumlah {invalid}',
+    'procurement.pl_reference_ci_mismatch':'Dokumen PL merujuk CI ','procurement.pl_current_ci':' sedangkan CI yang dipilih adalah ',
+    'procurement.pl_ci_mismatch_check':'. Harap periksa.',
+    'procurement.exceeds_remaining':'Melebihi sisa ','procurement.total_cbm':'Total CBM: ',
+    'procurement.unmatched_ci_sku_rows':'{count} baris tidak cocok dengan SKU pada CI saat ini',
+    'procurement.invalid_qty_rows':'{count} baris memiliki jumlah yang tidak valid',
+    'procurement.sku_not_in_ci':'{count} SKU tidak termasuk dalam CI saat ini',
+    'procurement.sku_over_ci_remaining':'{count} SKU melebihi sisa jumlah CI',
+    'procurement.resolve_before_apply':'. Selesaikan masalah ini sebelum menerapkan.',
+    'procurement.fee_name':'Nama Biaya','procurement.no_ci_for_pl':'Tidak ada CI yang tersedia untuk pembuatan PL',
+    'procurement.pl_ean_match_hint':'File PL dengan EAN akan dicocokkan langsung. Jika EAN tidak tersedia, sistem menggunakan Model No. dan EAN dari lembar IN/CI dalam file yang sama. Template standar juga didukung.'
+  });
+
 })();
