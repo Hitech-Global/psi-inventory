@@ -23,7 +23,8 @@ const required = [
   'procurement.po_number','procurement.pi_confirmed_qty','procurement.supplier_pi.import_hint',
   'procurement.create_logistics_batch','procurement.pl_import_preview',
   'procurement.select_ci_first','procurement.pl_qty_over_remaining',
-  'procurement.weight_or_volume_required','procurement.logistics_created'
+  'procurement.weight_or_volume_required','procurement.logistics_created',
+  'procurement.shared_fees_title','procurement.pl_preview_counts','procurement.add_shared_delivery_fee','procurement.shared_fee_added','procurement.shared_fee_ratio_missing'
 ];
 for (const key of required) {
   assert.ok(procurementKeys.includes(key), 'Expected procurement UI translation usage: ' + key);

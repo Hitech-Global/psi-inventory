@@ -13058,7 +13058,7 @@ async function viewPI(id, backPay, backMode){
     const _piItemsTbl=document.querySelector('.modal-pi .pi-table-scroll .data-table:not(.pi-cmp-table)');
     // Existing translated HTML templates may still have the old 8-column head.
     if(_piItemsTbl?.tHead?.rows?.[0]&&!_piItemsTbl.tHead.textContent.includes('PO号'))
-      _piItemsTbl.tHead.rows[0].insertAdjacentHTML('afterbegin','<th style="text-align:left">PO号</th>');
+      _piItemsTbl.tHead.rows[0].insertAdjacentHTML('afterbegin','<th style="text-align:left">'+t('procurement.po_number','PO号')+'</th>');
     if(_piItemsTbl){if(!_piItemsTbl.classList.contains('pi-items-readonly'))_piItemsTbl.classList.add('pi-items-readonly');if(!_piItemsTbl.querySelector('colgroup')){_piItemsTbl.insertAdjacentHTML('afterbegin','<colgroup><col style="width:180px"><col style="width:230px"><col style="width:125px"><col style="width:170px"><col style="width:130px"><col style="width:110px"><col style="width:140px"><col style="width:120px"><col style="width:140px"></colgroup>');}}
     insertPIDetailSummaryRow(_piItemsTbl,pi.items||[]);
   }catch(e){showToast(e.message,'danger')}
@@ -13384,8 +13384,8 @@ async function populatePIWarehouse(country){
   if(!country){wSel.innerHTML='<option value="">'+t('common.select_warehouse','请选择仓库')+'</option>';return;}
   try{
     const whs=await api('/api/warehouses/by-country?country='+encodeURIComponent(country));
-    wSel.innerHTML='<option value="">（请选择仓库）</option>'+whs.map(w=>'<option value="'+esc(w.name||w.code||w)+'">'+esc(w.name||w.code||w)+'</option>').join('');
-  }catch(e){ wSel.innerHTML='<option value="">（请选择仓库）</option>'; }
+    wSel.innerHTML='<option value="">'+t('common.select_warehouse','请选择仓库')+'</option>'+whs.map(w=>'<option value="'+esc(w.name||w.code||w)+'">'+esc(w.name||w.code||w)+'</option>').join('');
+  }catch(e){ wSel.innerHTML='<option value="">'+t('common.select_warehouse','请选择仓库')+'</option>'; }
 }
 // 国家变更 → 重新拉取仓库下拉（不改变用户已选国家/仓库之外的字段）
 function onPICountryChange(){
@@ -15013,7 +15013,7 @@ function renderPLItemsRows(plId){
     return sum;
   },{cartons:0,total_qty:0,gross_weight:0,net_weight:0,cbm:0});
   function plTotal(v){return String(Number(v.toFixed(3)));}
-  const summary='<tr class="pl-summary-row" style="font-weight:700;background:#f5f6f8"><td>合计</td><td>—</td>'
+  const summary='<tr class="pl-summary-row" style="font-weight:700;background:#f5f6f8"><td>'+t('common.total','合计')+'</td><td>—</td>'
     +'<td class="text-right">'+plTotal(totals.cartons)+'</td>'
     +'<td class="text-right">'+plTotal(totals.total_qty)+'</td>'
     +'<td class="text-right">'+plTotal(totals.gross_weight)+'</td>'
@@ -15027,7 +15027,7 @@ function renderPLItemsRows(plId){
 }
 function renderCISharedFeeAction(ciId, perms){
   const allowed=Array.isArray(perms)&&['ci_edit','payment_create','ci_amount_view'].every(p=>perms.includes('*')||perms.includes(p));
-  return allowed?'<button class="btn btn-secondary btn-sm ci-shared-fee-create" onclick="openSharedLogisticsFeeModal(\''+esc(ciId)+'\')">+ 合并派送费</button>':'';
+  return allowed?'<button class="btn btn-secondary btn-sm ci-shared-fee-create" onclick="openSharedLogisticsFeeModal(\''+esc(ciId)+'\')">'+t('procurement.add_shared_delivery_fee','+ 合并派送费')+'</button>':'';
 }
 function renderCILogisticsShell(ciId){
   const canCreate=hasPermission('logistics_create');
@@ -15238,8 +15238,8 @@ function renderCISharedFeeDetails(ciId,fees,batches,ciCurrency,batchTotals){
     const cell=document.getElementById('ci-batch-freight-'+b.id);
     const ratio=document.getElementById('ci-batch-ratio-'+b.id);
     if(cell){
-      const adds=items.map(x=>'<div style="font-size:11px;color:#4263eb;margin-top:3px">+ 合并 '+fmtMoney(x.original,x.currency)+(x.convertedMinor==null?'（待折算）':
-        (' ≈'+fmtMoney(x.convertedMinor/100,'RMB')+(x.reference?'（参考，待确认）':'')))+'</div>').join('');
+      const adds=items.map(x=>'<div style="font-size:11px;color:#4263eb;margin-top:3px">'+t('procurement.shared_fee_added','+ 合并 ')+fmtMoney(x.original,x.currency)+(x.convertedMinor==null?''+t('procurement.pending_conversion','待折算')+'':
+        (' ≈'+fmtMoney(x.convertedMinor/100,'RMB')+(x.reference?''+t('procurement.reference_pending_confirmation','参考，待确认')+'':'')))+'</div>').join('');
       const calc=batchTotals[String(b.id)];
       if(calc&&calc.total_minor!=null){
         cell.innerHTML='<strong>'+fmtMoney(calc.total_minor/100,'RMB')+'</strong>'+adds;
@@ -15255,18 +15255,18 @@ function renderCISharedFeeDetails(ciId,fees,batches,ciCurrency,batchTotals){
       if(calc&&calc.total_minor!=null&&ciCurrency==='RMB'&&cargo>0){
         ratio.textContent=((calc.total_minor/100)/cargo*100).toFixed(2)+'%';
         ratio.title='分摊后综合运费 RMB / 本批次CI货值 RMB';
-      }else{ratio.textContent='—';ratio.title='缺少同币种的已折算运费或本批次货值';}
+      }else{ratio.textContent='—';ratio.title=t('procurement.shared_fee_ratio_missing','缺少同币种的已折算运费或本批次货值');}
     }
   });
-  box.innerHTML='<h4 style="font-size:13px;margin:12px 0 8px">合并费用（单笔付款 / 多批次分摊）</h4>'
+  box.innerHTML='<h4 style="font-size:13px;margin:12px 0 8px">'+t('procurement.shared_fees_title','合并费用（单笔付款 / 多批次分摊）')+'</h4>'
     +'<div class="table-container"><table class="data-table" style="font-size:12px"><thead><tr>'
-    +'<th>账单号</th><th>收款方</th><th>原币费用</th><th>成本币种折算</th><th>关联批次</th><th>审批</th></tr></thead><tbody>'
+    +'<th>'+t('procurement.bill_number','账单号')+'</th><th>'+t('procurement.payee','收款方')+'</th><th>'+t('procurement.original_currency_fee','原币费用')+'</th><th>'+t('procurement.converted_cost_currency','成本币种折算')+'</th><th>'+t('procurement.linked_batches','关联批次')+'</th><th>'+t('common.approval','审批')+'</th></tr></thead><tbody>'
     +fees.map(f=>{
       const conv=f.conversion||{};
       const ref=f.reference_conversion||{};
       const display=conv.error?(ref.amount_minor!=null?
-        '<span style="color:#b45309">≈'+fmtMoney(Number(ref.amount_minor)/100,'RMB')+'（参考，待财务确认）</span>':
-        '<span style="color:#b45309">待折算：'+esc(conv.error)+'</span>'):
+        '<span style="color:#b45309">≈'+fmtMoney(Number(ref.amount_minor)/100,'RMB')+''+t('procurement.reference_finance_confirmation','参考，待财务确认')+'</span>':
+        '<span style="color:#b45309">'+t('procurement.pending_conversion_label','待折算：')+''+esc(conv.error)+'</span>'):
         fmtMoney(Number(conv.amount_minor)/100,'RMB');
       return '<tr><td class="cell-id">'+esc(f.bill_no)+'</td><td>'+esc(f.payee_name)+'</td>'
         +'<td>'+fmtMoney(Number(f.amount_minor)/100,f.currency)+'</td><td>'+display+'</td>'
@@ -16592,7 +16592,7 @@ function renderPLDraftTable(){
       '<td><input type="number" step="0.01" value="'+(it.net_weight||0)+'" style="width:70px;padding:2px" onchange="updatePLRow('+i+',\'net_weight\',this.value)"></td>'+
       '<td><input type="number" step="0.0001" value="'+(it.cbm||0)+'" style="width:70px;padding:2px" onchange="updatePLRow('+i+',\'cbm\',this.value)"></td>'+
       '<td><button class="action-btn" onclick="removePLRow('+i+')" title="删除">🗑️</button></td></tr>').join('')+
-    '<tr style="font-weight:bold;background:#f5f5f7"><td>合计</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td class="text-right">'+shipmentCartons+'</td><td class="text-right">'+tq+'</td><td class="text-right">'+tg.toFixed(2)+'</td><td class="text-right">'+tn.toFixed(2)+'</td><td class="text-right">'+tb.toFixed(4)+'</td><td>&nbsp;</td></tr>'+
+    '<tr style="font-weight:bold;background:#f5f5f7"><td>'+t('common.total','合计')+'</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td class="text-right">'+shipmentCartons+'</td><td class="text-right">'+tq+'</td><td class="text-right">'+tg.toFixed(2)+'</td><td class="text-right">'+tn.toFixed(2)+'</td><td class="text-right">'+tb.toFixed(4)+'</td><td>&nbsp;</td></tr>'+
     '</tbody></table></div>';
 }
 function updatePLRow(idx,field,val){
@@ -16661,9 +16661,9 @@ function renderPLImportPreview(){
   let html='<div style="border:1px solid #d9e2ef;border-radius:8px;padding:12px;background:#f8fbff;margin-bottom:10px">'+
     '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px">'+
     '<div><b>'+t('procurement.pl_import_preview','PL导入预览')+'</b><span style="font-size:12px;color:#777;margin-left:8px">'+esc(preview.sourceSheet||preview.fileName||'供应商PL')+'</span></div>'+
-    '<div style="font-size:12px;color:#555">共 '+state.items.length+' 行 · 匹配 '+(state.items.length-state.unresolved.length)+' · 待匹配 '+state.unresolved.length+' · 数量异常 '+(state.invalidQty.length+state.validation.overages.length)+'</div></div>';
+    '<div style="font-size:12px;color:#555">'+t('procurement.pl_preview_counts','共 {total} 行 · 匹配 {matched} · 待匹配 {pending} · 数量异常 {invalid}',{total:state.items.length,matched:state.items.length-state.unresolved.length,pending:state.unresolved.length,invalid:state.invalidQty.length+state.validation.overages.length})+'</div></div>';
   if(preview.referenceCiNo&&window._plCI&&window._plCI.ci_no&&String(preview.referenceCiNo).trim().toLowerCase()!==String(window._plCI.ci_no).trim().toLowerCase()){
-    html+='<div style="padding:7px 9px;margin-bottom:8px;border-radius:5px;background:#fff7e6;color:#ad6800;font-size:12px">PL单据引用CI '+esc(preview.referenceCiNo)+' 与当前选择的CI '+esc(window._plCI.ci_no)+' 不一致，请核对</div>';
+    html+='<div style="padding:7px 9px;margin-bottom:8px;border-radius:5px;background:#fff7e6;color:#ad6800;font-size:12px">'+t('procurement.pl_reference_ci_mismatch','PL单据引用CI {ref} 与当前选择的CI {current} 不一致，请核对',{ref:esc(preview.referenceCiNo),current:esc(window._plCI.ci_no)})+'</div>';
   }
   html+='<div class="table-container" style="max-height:260px;overflow:auto;box-shadow:none;background:#fff"><table class="data-table" style="font-size:12px;min-width:760px"><thead><tr><th>'+t('procurement.supplier_model','供应商型号')+'</th><th>EAN</th><th>'+t('procurement.system_sku','系统SKU')+'</th><th>'+t('procurement.pl_qty','PL数量')+'</th><th>'+t('procurement.match_method','匹配方式')+'</th><th>'+t('common.validation','校验')+'</th></tr></thead><tbody>';
   state.items.forEach((item,index)=>{
@@ -16674,24 +16674,24 @@ function renderPLImportPreview(){
     const skuCell=isMatched
       ?'<span class="cell-id">'+esc(sku)+'</span>'
       :'<select style="min-width:170px;max-width:220px" onchange="updatePLImportManualSku('+index+',this.value)"><option value="">'+t('procurement.select_sku_from_ci','选择当前CI中的SKU')+'</option>'+skuOptions.map(value=>'<option value="'+esc(value)+'">'+esc(value)+'</option>').join('')+'</select>';
-    let status=isMatched?'<span class="status-badge status-completed">'+t('procurement.match_success','匹配成功')+'</span>':'<span class="status-badge status-danger">待人工匹配</span>';
+    let status=isMatched?'<span class="status-badge status-completed">'+t('procurement.match_success','匹配成功')+'</span>':'<span class="status-badge status-danger">'+t('procurement.pending_manual_match','待人工匹配')+'</span>';
     if(qtyInvalid)status+='<div style="color:#cf1322;margin-top:3px">'+t('procurement.qty_must_be_positive','数量必须大于0')+'</div>';
-    if(overage)status+='<div style="color:#cf1322;margin-top:3px">超出剩余 '+overage.remaining_qty+'</div>';
+    if(overage)status+='<div style="color:#cf1322;margin-top:3px">'+t('procurement.exceeds_remaining_qty','超出剩余 {qty}',{qty:overage.remaining_qty})+'</div>';
     html+='<tr style="'+(isMatched&&!qtyInvalid&&!overage?'':'background:#fff8f6')+'"><td>'+esc(item.source_model||item.sku_code||'-')+'</td><td class="cell-id">'+esc(item.ean_code||'-')+'</td><td>'+skuCell+'</td>'+
       '<td><input type="number" min="0" value="'+(Number(item.total_qty)||0)+'" style="width:88px" onchange="updatePLImportPreviewValue('+index+',this.value)"></td>'+
       '<td>'+esc(item.match_method||'—')+'</td><td>'+status+'</td></tr>';
   });
   html+='</tbody></table></div>';
   const totalCartons=Number(preview.totalCartons)||0;
-  html+='<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:9px;font-size:12px;color:#666"><span>总CTN：'+totalCartons+' · 总CBM：'+(Number(preview.totalCbm)||0).toFixed(4)+'</span>'+
-    '<span><button type="button" class="btn btn-secondary btn-sm" onclick="cancelPLImportPreview()">取消本次导入</button> <button type="button" class="btn btn-primary btn-sm" '+(state.canApply?'':'disabled')+' onclick="applyPLImportPreview()">'+t('procurement.apply_to_pl_draft','应用到PL草稿')+'</button></span></div>';
+  html+='<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:9px;font-size:12px;color:#666"><span>'+t('procurement.total_ctn','总CTN：')+totalCartons+' · '+t('procurement.total_cbm','总CBM：')+(Number(preview.totalCbm)||0).toFixed(4)+'</span>'+
+    '<span><button type="button" class="btn btn-secondary btn-sm" onclick="cancelPLImportPreview()">'+t('procurement.cancel_import','取消本次导入')+'</button> <button type="button" class="btn btn-primary btn-sm" '+(state.canApply?'':'disabled')+' onclick="applyPLImportPreview()">'+t('procurement.apply_to_pl_draft','应用到PL草稿')+'</button></span></div>';
   if(!state.canApply){
     const reasons=[];
-    if(state.unresolved.length)reasons.push('还有 '+state.unresolved.length+' 行未匹配到当前CI SKU');
-    if(state.invalidQty.length)reasons.push('有 '+state.invalidQty.length+' 行数量无效');
-    if(state.validation.unmatched.length)reasons.push('有 '+state.validation.unmatched.length+' 个SKU不属于当前CI');
-    if(state.validation.overages.length)reasons.push('有 '+state.validation.overages.length+' 个SKU超过CI剩余数量');
-    html+='<div style="margin-top:7px;font-size:12px;color:#cf1322">'+reasons.join('；')+'。完成处理后才能应用。</div>';
+    if(state.unresolved.length)reasons.push(t('procurement.unmatched_ci_sku_rows','还有 {count} 行未匹配到当前CI SKU',{count:state.unresolved.length}));
+    if(state.invalidQty.length)reasons.push(t('procurement.invalid_qty_rows','有 {count} 行数量无效',{count:state.invalidQty.length}));
+    if(state.validation.unmatched.length)reasons.push(t('procurement.sku_not_in_ci','有 {count} 个SKU不属于当前CI',{count:state.validation.unmatched.length}));
+    if(state.validation.overages.length)reasons.push(t('procurement.sku_over_ci_remaining','有 {count} 个SKU超过CI剩余数量',{count:state.validation.overages.length}));
+    html+='<div style="margin-top:7px;font-size:12px;color:#cf1322">'+reasons.join('；')+t('procurement.resolve_before_apply','。完成处理后才能应用。')+'</div>';
   }
   html+='</div>';
   element.innerHTML=html;
@@ -16853,8 +16853,8 @@ function renderOtherFees(){
   const fees=window._otherFees||[];
   document.getElementById('other-fees-list').innerHTML=fees.map((f,i)=>
     '<div style="display:flex;gap:8px;margin-top:4px;align-items:center">'+
-    '<input type="text" placeholder="费用名称" value="'+esc(f.name||'')+'" style="flex:1;padding:4px" onchange="updateOtherFee('+i+',\'name\',this.value)">'+
-    '<input type="number" step="0.01" placeholder="金额" value="'+(f.amount||0)+'" style="width:120px;padding:4px" oninput="updateOtherFee('+i+',\'amount\',this.value);calcTotalFreight()">'+
+    '<input type="text" placeholder="'+t('procurement.fee_name','费用名称')+'" value="'+esc(f.name||'')+'" style="flex:1;padding:4px" onchange="updateOtherFee('+i+',\'name\',this.value)">'+
+    '<input type="number" step="0.01" placeholder="'+t('common.amount','金额')+'" value="'+(f.amount||0)+'" style="width:120px;padding:4px" oninput="updateOtherFee('+i+',\'amount\',this.value);calcTotalFreight()">'+
     '<button class="action-btn" onclick="removeOtherFeeRow('+i+')">🗑️</button></div>').join('');
 }
 function addOtherFeeRow(){if(!window._otherFees)window._otherFees=[];window._otherFees.push({name:'',amount:0});renderOtherFees();}
