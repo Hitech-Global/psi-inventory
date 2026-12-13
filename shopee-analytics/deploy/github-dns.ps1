@@ -81,20 +81,36 @@ function Get-GitHubResolveOverrides {
 
     # ── 逐个探测可达性 ──────────────────────────────────────────────
     # 通的排前面 —— curl 会按顺序尝试，所以第一个可用的就是最终用的。
+    #
+    # ★ 必须先确认 curl 存在。
+    #   Windows 上是 curl.exe，Linux/macOS 上通常只有 curl。
+    #   而「命令不存在」在 PowerShell 里是 terminating error ——
+    #   它会直接冲出这个函数，把整个 fetch 打断，
+    #   于是 CI（Ubuntu）上部署必失败，而 Windows 生产机上一路绿灯。
+    $curlCommand = $null
+    foreach ($candidate in @('curl.exe', 'curl')) {
+        if (Get-Command $candidate -ErrorAction SilentlyContinue) { $curlCommand = $candidate; break }
+    }
     $reachable = New-Object 'System.Collections.Generic.List[string]'
-    $previous = $ErrorActionPreference
-    $ErrorActionPreference = 'Continue'
-    try {
-        foreach ($address in $candidates) {
-            $code = & curl.exe --noproxy $HostName `
-                --resolve ("${HostName}:${Port}:$address") `
-                --connect-timeout 6 --max-time 10 -s -o NUL -w '%{http_code}' `
-                ("https://${HostName}/") 2>&1
-            $status = ($code | ForEach-Object { [string]$_ }) -join ''
-            if ($status -match '200|30[12]') { $reachable.Add($address) }
+    if ($curlCommand) {
+        $previous = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        try {
+            foreach ($address in $candidates) {
+                try {
+                    $code = & $curlCommand --noproxy $HostName `
+                        --resolve ("${HostName}:${Port}:$address") `
+                        --connect-timeout 6 --max-time 10 -s -o NUL -w '%{http_code}' `
+                        ("https://${HostName}/") 2>&1
+                    $status = ($code | ForEach-Object { [string]$_ }) -join ''
+                    if ($status -match '200|30[12]') { $reachable.Add($address) }
+                } catch {
+                    # 单个地址探测失败就跳过，不影响其他地址。
+                }
+            }
+        } finally {
+            $ErrorActionPreference = $previous
         }
-    } finally {
-        $ErrorActionPreference = $previous
     }
 
     if ($reachable.Count -eq 0) {

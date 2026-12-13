@@ -177,6 +177,17 @@ function testGithubDnsOverrideIsUsed() {
     /curloptResolve|curl\.exe/.test(helperText),
     '必须实际探测候选地址的可达性，不能只靠 DNS 结果',
   );
+  assert.ok(
+    /Get-Command\s+\$candidate/.test(helperText) &&
+      /curl\.exe/.test(helperText) && /'curl'/.test(helperText),
+    '探测前必须确认 curl 存在（Windows 是 curl.exe，Linux/macOS 是 curl）—— ' +
+      '「命令不存在」在 PowerShell 里是 terminating error，会直接打断整个 fetch：' +
+      'Windows 生产机一路绿灯，Ubuntu CI 却必失败。',
+  );
+  assert.ok(
+    /catch/.test(helperText),
+    '单个地址探测失败必须被捕获，不能让整个解析函数崩掉',
+  );
 
   for (const file of [PS1, BOOTSTRAP]) {
     const text = read(file);
