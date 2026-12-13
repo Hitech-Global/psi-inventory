@@ -188,6 +188,12 @@ function testGithubDnsOverrideIsUsed() {
     /catch/.test(helperText),
     '单个地址探测失败必须被捕获，不能让整个解析函数崩掉',
   );
+  assert.ok(
+    !/-join\s*','/.test(helperText),
+    "不能把多个地址用逗号拼起来 —— git 的 http.curloptResolve 只接受单个 " +
+      "host:port:addr（curl 命令行才支持逗号分隔），给多个会报 " +
+      "\"Couldn't parse CURLOPT_RESOLVE entry\" 直接拒绝执行。",
+  );
 
   for (const file of [PS1, BOOTSTRAP]) {
     const text = read(file);

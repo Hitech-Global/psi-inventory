@@ -49,11 +49,9 @@ function Get-GitHubResolveOverrides {
         try {
             $age = (Get-Date) - (Get-Item -LiteralPath $CachePath).LastWriteTime
             if ($age.TotalSeconds -lt $CacheSeconds) {
-                $cached = ([IO.File]::ReadAllText($CachePath) -split "`n" |
+                $cached = @([IO.File]::ReadAllText($CachePath) -split "`n" |
                     Where-Object { $_.Trim() } | ForEach-Object { $_.Trim() })
-                if ($cached.Count -gt 0) {
-                    return (($cached | ForEach-Object { "${HostName}:${Port}:$_" }) -join ',')
-                }
+                if ($cached.Count -gt 0) { return "${HostName}:${Port}:$($cached[0])" }
             }
         } catch {
             # 缓存读不出来不算失败 —— 重新解析就是了。
@@ -115,7 +113,7 @@ function Get-GitHubResolveOverrides {
 
     if ($reachable.Count -eq 0) {
         # 一个都探不通 —— 交给 git 用系统解析碰运气，总好过直接放弃。
-        return (($candidates | ForEach-Object { "${HostName}:${Port}:$_" }) -join ',')
+        return "${HostName}:${Port}:$($candidates[0])"
     }
 
     # ── 写缓存 ──────────────────────────────────────────────────────
@@ -125,10 +123,14 @@ function Get-GitHubResolveOverrides {
             if ($directory -and -not (Test-Path -LiteralPath $directory)) {
                 New-Item -ItemType Directory -Force -Path $directory | Out-Null
             }
-            [IO.File]::WriteAllText($CachePath, (($reachable -join "`n") + "`n"))
+            [IO.File]::WriteAllText($CachePath, ($reachable[0] + "`n"))
         } catch {
             # 缓存写不进去不影响本次使用。
         }
     }
-    return (($reachable | ForEach-Object { "${HostName}:${Port}:$_" }) -join ',')
+    # ★ git 的 http.curloptResolve 只接受**单个** host:port:addr。
+    #   curl 命令行可以用逗号分隔多个地址（失败会依次尝试），
+    #   但 git 会直接报 "Couldn't parse CURLOPT_RESOLVE entry" 而拒绝执行。
+    #   所以这里只给第一个可达地址 —— 探测时已经按可达性排过序了。
+    return "${HostName}:${Port}:$($reachable[0])"
 }
