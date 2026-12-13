@@ -6744,4 +6744,7 @@ I18N.dict.zh["user.external.pending"]="您的外部账号已注册，等待管�
   I18N.dict.en['procurement.shared_fee_ratio_missing'] = 'Missing converted freight in the same currency or this batch value';
   I18N.dict.id['procurement.shared_fee_ratio_missing'] = 'Tidak ada ongkir terkonversi dalam mata uang yang sama atau nilai batch ini';
 
+  I18N.dict.en['procurement.payee'] = 'Payee';
+  I18N.dict.id['procurement.payee'] = 'Penerima Pembayaran';
+
 })();
