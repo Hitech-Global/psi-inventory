@@ -27,6 +27,12 @@ on:
       - "package.json"
       - "package-lock.json"
       - ".github/workflows/shopee-analytics-ci.yml"
+      # ★ .gitattributes 决定 checkout 时行尾怎么落盘。
+      #   它一改，Windows 上的 git 可能把 LF 转成 CRLF ——
+      #   文件哈希随之改变，部署闸门会误报「schema 变了」。
+      #   ★ 它必须触发 CI：否则改了它没有任何校验，
+      #     而且 auto-deploy 会因为「该 commit 没有对应的成功 CI 运行」一直 defer。
+      - ".gitattributes"
   # 直推分支也必须跑 CI：此前只有 pull_request 触发，
   # 直接 push 到分支的提交会绕过校验（曾出现标签契约被破坏但 CI 未跑的情况）。
   #
@@ -63,6 +69,12 @@ on:
       - "package.json"
       - "package-lock.json"
       - ".github/workflows/shopee-analytics-ci.yml"
+      # ★ .gitattributes 决定 checkout 时行尾怎么落盘。
+      #   它一改，Windows 上的 git 可能把 LF 转成 CRLF ——
+      #   文件哈希随之改变，部署闸门会误报「schema 变了」。
+      #   ★ 它必须触发 CI：否则改了它没有任何校验，
+      #     而且 auto-deploy 会因为「该 commit 没有对应的成功 CI 运行」一直 defer。
+      - ".gitattributes"
   workflow_dispatch:
 
 permissions:
