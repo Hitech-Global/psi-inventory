@@ -33,7 +33,13 @@ function Write-Status([hashtable]$Status) {
     } catch {}
   }
 
-  $Status | ConvertTo-Json -Depth 5 | Set-Content -Encoding UTF8 $statusPath
+  # ★ 用 UTF-8 **不带 BOM** 写。
+  #   Set-Content -Encoding UTF8 在 PowerShell 5.1 上会带 BOM，
+  #   而 Node 的 JSON.parse 见到 BOM 会直接抛 "Unexpected token" ——
+  #   于是备份明明成功（ok=true、dump 也在），面板却显示「失败 / 最近成功: 从未」。
+  #   读端已经剥了 BOM，这里再从源头不写它，两头都不留坑。
+  $json = $Status | ConvertTo-Json -Depth 5
+  [IO.File]::WriteAllText($statusPath, $json, (New-Object Text.UTF8Encoding($false)))
 }
 
 $cfg = Read-DotEnv $EnvFile

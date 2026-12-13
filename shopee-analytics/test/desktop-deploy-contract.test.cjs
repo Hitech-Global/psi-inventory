@@ -109,5 +109,18 @@ assert(backupPs1.includes('$nasAvailable'), 'backup script must treat the shared
 assert(!backupPs1.includes('SHOPEE_NAS_BACKUP_DIR missing'), 'backup script must not fail when the shared folder is absent');
 assert(backupPs1.includes('[IO.Path]::IsPathRooted($localDir)'), 'backup script must resolve the local directory to an absolute path');
 assert(verifyRestorePs1.includes('[IO.Path]::IsPathRooted($localDir)'), 'restore check must resolve the local directory the same way the backup does');
+// ★ 状态文件不能带 BOM。
+//   PowerShell 5.1 的 Set-Content -Encoding UTF8 会写 BOM，
+//   而 Node 的 JSON.parse 见到 BOM 直接抛 "Unexpected token" ——
+//   备份明明成功（dump 也在、restore 验证也过了），面板却显示「失败 / 最近成功: 从未」。
+//   读端已经剥了 BOM，写端也不该再产生它。
+assert(
+  !/Set-Content -Encoding UTF8\s+\$statusPath/.test(backupPs1),
+  'backup status must be written without a BOM',
+);
+assert(
+  backupPs1.includes('New-Object Text.UTF8Encoding($false)'),
+  'backup status must be written as UTF-8 without BOM',
+);
 
 console.log('shopee desktop deployment contract tests: ok');
