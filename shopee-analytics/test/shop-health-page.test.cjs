@@ -169,3 +169,47 @@ test('the detail is held against the figure it belongs to and shown on request',
   // And it is not laid out on the page before it is wanted.
   assert.ok(!healthUi.includes('class=\"health-events\"'), 'the detail must not be a block of its own');
 });
+
+test('the country is the first column', () => {
+  const healthUi = fs.readFileSync(path.join(webDir, 'shop-health-ui-v1.js'), 'utf8');
+  const router = fs.readFileSync(path.join(srcDir, 'http-router.js'), 'utf8');
+
+  // ★ 这一页有十三列，横向拖很长 —— 一开始就知道这家店在哪个市场，
+  //   比先拖到最左边看店名省事，所以国家排在第一列。
+  const head = healthUi.match(/<th scope="col">国家<\/th>[\s\S]*?<th scope="col">店铺<\/th>/);
+  assert.ok(head, 'the country column must come before the shop column');
+  const row = healthUi.match(/<td class="health-country">[\s\S]*?<th scope="row">/);
+  assert.ok(row, 'the row must start with the country cell');
+  assert.ok(healthUi.includes('function countryOf('), 'the country must be named, not left as a code');
+
+  // The name comes from the one table of country names.
+  assert.ok(healthUi.includes('CountryNames.countryLabel'), 'the country name must come from the shared table');
+  assert.ok(router.includes('countryName: countryName(reading.countryCode)'), 'the row must carry the country name');
+
+  // The export says the same thing as the table.
+  assert.ok(healthUi.includes("const head = ['国家', '店铺', '店铺ID', '状态'"), 'the export must start with the country');
+  // And the empty-state row has to span every column, including the new one.
+  assert.ok(healthUi.includes('colspan="${measures.length + 6}"'), 'the empty row must span the country column too');
+});
+
+test('an empty figure says why it is empty', () => {
+  const healthUi = fs.readFileSync(path.join(webDir, 'shop-health-ui-v1.js'), 'utf8');
+
+  // ★ 平台在 metric_list 里把这项指标列出来了、但 current_period 是 null ——
+  //   那是「平台没给读数」。而「这家店还没读到读数」是另一回事。
+  //   两者在页面上都是一个破折号，不说清楚读者只能猜。
+  assert.ok(healthUi.includes('function missingReason('), 'there must be a reason for an empty figure');
+  // ★ 要匹配**调用点**，不是函数定义 ——
+  //   `includes('missingReason(row, measure)')` 也会匹配
+  //   `function missingReason(row, measure)`，把调用删了照样通过。
+  assert.match(
+    healthUi,
+    /reason\s*=\s*[^;]*missingReason\(row,\s*measure\)/,
+    'the reason must reach the cell',
+  );
+  assert.ok(healthUi.includes('平台这次没有返回'), 'the reason must say the platform gave no reading');
+
+  // The violation column has its own reason: the platform's violation
+  // counters came back empty, which is not the same as "no violations".
+  assert.ok(healthUi.includes('平台这次没有返回违规计数'), 'the violation column must say why it is empty');
+});

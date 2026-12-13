@@ -185,6 +185,7 @@
       ? `<span class="health-source-tag">${sourceTag(sources.measures.fetch)}</span>`
       : '';
     return `<tr>
+      <th scope="col">国家</th>
       <th scope="col">店铺</th>
       <th scope="col">状态</th>
       ${heads}
@@ -194,13 +195,31 @@
     </tr>`;
   }
 
+  /**
+   * 这一格为什么是空的。
+   *
+   * ★ 平台在 metric_list 里把这项指标列出来了、但 current_period 是 null ——
+   *   那是「平台没给读数」，不是我们没同步，也不是 0。
+   *   两件事在页面上长得一模一样（都是一个破折号），
+   *   读者只能猜 —— 所以把原因写在悬停里。
+   */
+  function missingReason(row, measure) {
+    if (!row.eventDate) return '这家店还没有健康读数（原因写在状态列）';
+    return `平台这次没有返回「${measure.label}」这项读数`;
+  }
+
   function renderRow(row, measures, detailCounts, sources) {
     const cells = measures.map(measure => {
       const found = (row.measures || []).find(item => item.key === measure.key);
       const shown = found ? formatMeasure(found) : '<span class="health-empty">—</span>';
       const count = (detailCounts && detailCounts.get(`${row.shopId}|${measure.key}`)) || 0;
       // A figure with detail behind it says so, and opens it when asked.
-      if (!count) return `<td>${shown}</td>`;
+      if (!count) {
+        // ★ 空着的格子要说清为什么空 ——
+        //   平台没给读数，和这家店还没读到读数，是两回事。
+        const reason = (found && isMissing(found.value)) || !found ? missingReason(row, measure) : '';
+        return reason ? `<td title="${escapeHtml(reason)}">${shown}</td>` : `<td>${shown}</td>`;
+      }
       return `<td class="health-cell-detail" data-shop="${escapeHtml(String(row.shopId))}"
         data-metric="${escapeHtml(measure.key)}" title="点击查看 ${count} 条明细">`
         + `${shown}<span class="health-detail-mark">${escapeHtml(String(count))}</span></td>`;
@@ -216,17 +235,39 @@
       : row.breachCount
         ? `<span class="health-breach-count">${escapeHtml(String(row.breachCount))} 项未达标</span>`
         : '';
+    // ★ 首列是国家 —— 这一页横着拖很长，
+    //   一开始就知道这家店在哪个市场，比先横向拖到最左边看店名省事。
+    const country = countryOf(row);
+    // ★ 违规也是空的：平台的 metric_list 里那几个违规项
+    //   （严重/其他商品违规、违禁商品、假货侵权、垃圾商品）全是 null。
+    //   那就是「平台没给」，不是「没有违规」—— 两者不能混。
+    const violationCell = isMissing(row.violationTotal)
+      ? '<td title="平台这次没有返回违规计数 —— 平台给的几个违规项都是空的"><span class="health-empty">—</span></td>'
+      : `<td>${escapeHtml(String(row.violationTotal))}</td>`;
     return `<tr class="health-row ${escapeHtml(row.status)}">
+      <td class="health-country">${escapeHtml(country)}</td>
       <th scope="row">
         <span class="health-shop-name">${escapeHtml(row.displayName || `Shop ${row.shopId}`)}</span>
         <span class="health-shop-id">${escapeHtml(String(row.shopId))}</span>
       </th>
       <td>${statusPill(row.status)}${note}</td>
       ${cells}
-      <td>${isMissing(row.violationTotal) ? '<span class="health-empty">—</span>' : escapeHtml(String(row.violationTotal))}</td>
+      ${violationCell}
       <td class="health-date">${row.eventDate ? escapeHtml(String(row.eventDate).slice(0, 10)) : '<span class="health-empty">—</span>'}</td>
       <td class="health-source-cell">${sourceTag(sources && sources.measures ? sources.measures.fetch : null)}</td>
     </tr>`;
+  }
+
+  /**
+   * 一个店铺所在的国家 —— 用前端那份国家表（代码是权威）。
+   */
+  function countryOf(row) {
+    const code = row && row.countryCode;
+    const name = row && row.countryName;
+    if (window.CountryNames && typeof window.CountryNames.countryLabel === 'function') {
+      return window.CountryNames.countryLabel(code, name);
+    }
+    return String(name || code || '');
   }
 
   function renderMissing(missing) {
@@ -335,7 +376,7 @@
     detailCounts = new Map([...detailGroups].map(([key, list]) => [key, list.length]));
 
     if (!rows.length) {
-      body.innerHTML = `<tr><td colspan="${measures.length + 5}" class="empty">
+      body.innerHTML = `<tr><td colspan="${measures.length + 6}" class="empty">
         当前筛选下没有店铺。先在「平台接入」页的「按店铺授权」那一块里为店铺连接 ERP，健康读数会自动开始收集。
       </td></tr>`;
     } else {
@@ -422,10 +463,11 @@
   function exportCsv() {
     if (!current) return;
     const measures = current.measures || [];
-    const head = ['店铺', '店铺ID', '状态', ...measures.map(measure => measure.label), '违规数', '数据日期'];
+    const head = ['国家', '店铺', '店铺ID', '状态', ...measures.map(measure => measure.label), '违规数', '数据日期'];
     const lines = [head.join(',')];
     for (const row of current.rows || []) {
       const cells = [
+        countryOf(row),
         row.displayName || '',
         String(row.shopId),
         (STATUS_TEXT[row.status] || STATUS_TEXT.unknown).label,

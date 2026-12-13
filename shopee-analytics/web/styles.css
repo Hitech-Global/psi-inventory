@@ -663,6 +663,16 @@ tbody td{font-weight:400}
 .health-table tbody tr:hover{background:#fafbfc}
 .health-row.poor{background:#fff9f7}
 .health-row.watch{background:#fffdf7}
+/* 首列是国家。
+   ★ 横向滚动时把它固定在左边 —— 这页有 13 列，拖到右边就看不见
+     哪家店在哪个市场了，而那正是看这一页要先知道的事。
+   ★ 行有底色（未达标偏粉、观察中偏黄），粘住的那一格得跟着换底色，
+     否则会露出一道白缝。 */
+.health-table thead th.health-country{position:sticky;left:0;z-index:2;background:#fafbfc}
+.health-table tbody td.health-country{position:sticky;left:0;z-index:1;background:#fff;color:#475467}
+.health-table tbody tr.health-row.poor .health-country{background:#fff9f7}
+.health-table tbody tr.health-row.watch .health-country{background:#fffdf7}
+.health-table tbody tr:hover .health-country{background:#fafbfc}
 .health-shop-name{display:block;font-weight:600;color:#101828}
 .health-shop-id{
   display:block;font-size:11px;color:#98a2b3;font-variant-numeric:tabular-nums;margin-top:1px;

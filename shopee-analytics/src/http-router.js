@@ -2692,6 +2692,10 @@ function createShopeeAnalyticsRouter({
           shopId: reading.shopId,
           displayName: reading.displayName,
           countryCode: reading.countryCode,
+          // ★ 国家名一起给 —— 页面上要按国家分列看，
+          //   而 country_code 只有一个代码（ID / MY / TH），
+          //   读者要的是「印度尼西亚」这种能一眼认出来的名字。
+          countryName: countryName(reading.countryCode),
           brandCode: reading.brandCode,
           brandName: reading.brandName,
           currency: reading.currency,
