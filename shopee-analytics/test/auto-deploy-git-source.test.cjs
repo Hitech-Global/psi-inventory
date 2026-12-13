@@ -80,6 +80,12 @@ function testComposeIsProtected() {
     '必须用 git blob SHA 比对 live 的 compose —— 文件字节比对会被 CRLF 转换干扰',
   );
   assert.ok(
+    /--path=/.test(ps1),
+    '比对必须用 hash-object --path（按 .gitattributes 规范化后再算哈希）：' +
+      '生产机 core.autocrlf=true，工作树里的 compose 是 CRLF、远程 blob 是 LF，' +
+      '不规范化就永远对不上，部署会被误判成「compose 变了」而无限期延后。',
+  );
+  assert.ok(
     /Compose configuration changed/.test(ps1),
     'compose 变更必须仍然触发「需人工介入」的延后，不能被 checkout 静默覆盖',
   );

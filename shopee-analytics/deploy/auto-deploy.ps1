@@ -328,12 +328,20 @@ try {
         # Do not overwrite the live Compose definition with an unreviewed config.
         # Initial installation of the maintenance protocol is a supervised rollout.
         # ★ git 路径同样要拦：checkout 会直接覆盖 live 的 docker-compose.yml。
-        #   比对方式用 git blob SHA（不是文件字节）——
-        #   blob SHA 与工作区是否有 CRLF 转换无关，两边算出来一定可比。
+        #
+        # ★ 比对必须用**规范化后**的 blob SHA。
+        #   生产机是 Windows，git 默认 core.autocrlf=true：
+        #   工作树里的 compose 是 CRLF，而仓库里的 blob 是 LF。
+        #   直接 hash-object（不规范化）算出来的是 CRLF 的哈希，
+        #   跟远程 LF 的 blob 永远对不上 —— 于是每次部署都被误判成
+        #   「compose 变了，需要人工介入」，部署永远推不动。
+        #   --path 让 git 按 .gitattributes 的规则先规范化再算哈希，
+        #   两边口径一致；同时内容若真被人工改过，哈希照样不同，保护依然有效。
         $liveCompose = Join-Path $workDir 'deploy/desktop/docker-compose.yml'
         if (Test-Path -LiteralPath $liveCompose) {
-            $remoteComposeSpec = "refs/remotes/origin/${Branch}:shopee-analytics/deploy/desktop/docker-compose.yml"
-            $liveHash = Invoke-Git -Arguments @('-C', $RepoRoot, 'hash-object', '--', $liveCompose)
+            $composeBlobPath = 'shopee-analytics/deploy/desktop/docker-compose.yml'
+            $remoteComposeSpec = "refs/remotes/origin/${Branch}:$composeBlobPath"
+            $liveHash = Invoke-Git -Arguments @('-C', $RepoRoot, 'hash-object', "--path=$composeBlobPath", '--', $liveCompose)
             $remoteHash = Invoke-Git -Arguments @('-C', $RepoRoot, 'rev-parse', $remoteComposeSpec)
             if ($liveHash.Code -ne 0 -or $remoteHash.Code -ne 0) {
                 throw 'Cannot compare the live Compose configuration with the remote revision.'
