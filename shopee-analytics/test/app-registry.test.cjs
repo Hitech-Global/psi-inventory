@@ -61,3 +61,23 @@ test('the endpoints that are asked of an application are the ones of that applic
       `${key} asks an application that may not be called: ${endpoint.app}`);
   }
 });
+
+test('the promotion endpoints are asked of an application that exists', () => {
+  const { ENDPOINTS } = require('../src/catalog');
+  // ★ 优惠券与折扣归 ERP 应用（后台 ERP System，2045604）。
+  //   以前挂在 STORE_OPS 上，而 STORE_OPS 从来不是后台里的一个应用：
+  //   没有 partner、没有令牌、不在 ROLE_TO_BACKEND 里。
+  //   于是 promotions 整段被跳过，数据一直是空的。
+  //   生产机实测 ERP 的凭证能调这两个端点。
+  assert.equal(ENDPOINTS.vouchers.app, 'ERP');
+  assert.equal(ENDPOINTS.voucherDetail.app, 'ERP');
+  assert.equal(ENDPOINTS.discounts.app, 'ERP');
+  assert.equal(ENDPOINTS.discountDetail.app, 'ERP');
+
+  // ★ 不能再有端点挂在一个不存在于后台的角色上。
+  const { ROLE_TO_BACKEND } = require('../src/backend-applications');
+  for (const [key, endpoint] of Object.entries(ENDPOINTS)) {
+    assert.ok(ROLE_TO_BACKEND[endpoint.app],
+      `${key} is asked of ${endpoint.app}, which is not an application on the platform`);
+  }
+});

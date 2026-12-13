@@ -297,10 +297,15 @@ async function runShopSyncCycle({
       updateTimeTo: nowEpoch,
     }), { role: 'ADS' });
 
-    if (runtime.roleClients.STORE_OPS) {
-      await run('promotions', () => service.syncPromotions(), { required: false, role: 'STORE_OPS' });
+    // ★ 促销（优惠券 / 折扣）走 ERP 应用（后台 ERP System，2045604）。
+    //   以前这里判的是 roleClients.STORE_OPS —— 而 STORE_OPS 是个从不存在的角色：
+    //   没有 partner、没有令牌、不在 ROLE_TO_BACKEND 里，
+    //   于是这一段永远走 else，promotions 的「同步: 从未」就是这么来的。
+    //   生产机实测 ERP 的凭证能调这两个端点（voucher 242 条、discount 11 条）。
+    if (runtime.roleClients.ERP) {
+      await run('promotions', () => service.syncPromotions(), { required: false, role: 'ERP' });
     } else {
-      summary.steps.push({ name: 'promotions', ok: true, required: false, skipped: 'NO_STORE_OPS_CLIENT' });
+      summary.steps.push({ name: 'promotions', ok: true, required: false, skipped: 'NO_ERP_CLIENT' });
     }
 
     if (runtime.roleClients.ERP) {

@@ -353,14 +353,14 @@ class ShopeeSyncService {
   }
 
   async syncPromotions({ discountStatus = 'all' } = {}) {
-    const { client, accessToken } = await resolveRole(this.roleClients, 'STORE_OPS', this.shopId);
+    const { client, accessToken } = await resolveRole(this.roleClients, 'ERP', this.shopId);
 
     const vouchers = await fetchAllVoucherDetails({
       client, shopId: this.shopId, accessToken,
     });
     await recordPages({
       repository: this.rawRepository,
-      appRole: 'STORE_OPS',
+      appRole: 'ERP',
       endpointKey: 'vouchers',
       shopId: this.shopId,
       pages: vouchers.list.rawPages,
@@ -368,7 +368,7 @@ class ShopeeSyncService {
     for (const detail of vouchers.details) {
       await recordSnapshot({
         repository: this.rawRepository,
-        appRole: 'STORE_OPS',
+        appRole: 'ERP',
         endpointKey: 'voucherDetail',
         shopId: this.shopId,
         requestJson: detail.query,
@@ -384,7 +384,7 @@ class ShopeeSyncService {
     });
     await recordPages({
       repository: this.rawRepository,
-      appRole: 'STORE_OPS',
+      appRole: 'ERP',
       endpointKey: 'discounts',
       shopId: this.shopId,
       pages: discounts.list.rawPages,
@@ -392,7 +392,7 @@ class ShopeeSyncService {
     for (const detail of discounts.details) {
       await recordPages({
         repository: this.rawRepository,
-        appRole: 'STORE_OPS',
+        appRole: 'ERP',
         endpointKey: 'discountDetail',
         shopId: this.shopId,
         pages: detail.rawPages,

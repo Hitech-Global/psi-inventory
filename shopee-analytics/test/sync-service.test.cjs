@@ -9,7 +9,9 @@ const promotionWrites = [];
 const rawWrites = [];
 const campaignRequests = [];
 const roleClients = {
-  STORE_OPS: {
+  // ★ 促销（优惠券 / 折扣）走 ERP 应用 —— 后台的 ERP System（2045604）。
+  //   以前这里挂的是 STORE_OPS，而那个角色在后台并不存在。
+  ERP: {
     accessToken: 'token',
     client: {
       async shopRequest(req) {

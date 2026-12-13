@@ -17,10 +17,16 @@ const ENDPOINTS = Object.freeze({
   orders: { app: 'ADS', method: 'GET', path: '/api/v2/order/get_order_list' },
   orderDetail: { app: 'ADS', method: 'GET', path: '/api/v2/order/get_order_detail' },
   shopInfo: { app: 'ADS', method: 'GET', path: '/api/v2/shop/get_shop_info' },
-  vouchers: { app: 'STORE_OPS', method: 'GET', path: '/api/v2/voucher/get_voucher_list' },
-  voucherDetail: { app: 'STORE_OPS', method: 'GET', path: '/api/v2/voucher/get_voucher' },
-  discounts: { app: 'STORE_OPS', method: 'GET', path: '/api/v2/discount/get_discount_list' },
-  discountDetail: { app: 'STORE_OPS', method: 'GET', path: '/api/v2/discount/get_discount' },
+  // ★ 优惠券与折扣归 ERP 应用（后台 ERP System，2045604）。
+  //   以前这里写的是 STORE_OPS —— 而 STORE_OPS 从来没有对应的后台应用：
+  //   没有 partner、没有令牌、没有授权入口，ROLE_TO_BACKEND 里也没有它。
+  //   于是 promotions 同步整段被跳过（NO_STORE_OPS_CLIENT），数据一直是空的。
+  //   ★ 生产机实测：拿 ERP 的凭证实调这两个端点都能通 ——
+  //     voucher 列表 242 条、discount 列表 11 条，参数也是对的。
+  vouchers: { app: 'ERP', method: 'GET', path: '/api/v2/voucher/get_voucher_list' },
+  voucherDetail: { app: 'ERP', method: 'GET', path: '/api/v2/voucher/get_voucher' },
+  discounts: { app: 'ERP', method: 'GET', path: '/api/v2/discount/get_discount_list' },
+  discountDetail: { app: 'ERP', method: 'GET', path: '/api/v2/discount/get_discount' },
   returns: { app: 'ERP', method: 'GET', path: '/api/v2/returns/get_return_list' },
   returnDetail: { app: 'ERP', method: 'GET', path: '/api/v2/returns/get_return_detail' },
   shopSalesPerformance: { app: 'BRAND_PORTAL', method: 'POST', path: '/api/v2/principal/get_shop_sales_performance_detail' },
