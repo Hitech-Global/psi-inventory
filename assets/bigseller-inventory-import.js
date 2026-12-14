@@ -331,8 +331,8 @@
       'inv.bigseller.no_warehouse_options': 'Tidak ada gudang PSI aktif.',
       'inv.bigseller.file_parse_failed': 'Gagal membaca file BigSeller ini: {message}'
     };
-    Object.keys(en).forEach(function (k) { dict.en[k] = en[k]; });
-    Object.keys(id).forEach(function (k) { dict.id[k] = id[k]; });
+    Object.keys(en).forEach(function (k) { if (k.indexOf('inv.') !== 0 || dict.en[k] == null) dict.en[k] = en[k]; });
+    Object.keys(id).forEach(function (k) { if (k.indexOf('inv.') !== 0 || dict.id[k] == null) dict.id[k] = id[k]; });
   }
 
   function install(win) {
@@ -409,7 +409,7 @@
       var targetError = win._invBigSellerWarehouseTargetError || '';
       var matchCount = Number(win._invBigSellerWarehouseTargetMatchCount || 0);
       var targetLabel = target
-        ? String(target.country_name || '') + ' / ' + String(target.name || '')
+        ? (typeof win.countryLabel === 'function' && target.country_name ? win.countryLabel(target.country_name) : String(target.country_name || '')) + ' / ' + String(target.name || '')
         : '';
 
       var html = '<div style="padding:12px 14px;border:1px solid #d6e4ff;background:#f5f8ff;border-radius:10px;font-size:12px;color:#333">' +
@@ -428,7 +428,7 @@
           '<strong style="padding:5px 9px;border:1px solid #b7eb8f;background:#f6ffed;border-radius:7px;color:#237804">' + escapeHtml(targetLabel) + '</strong>' +
           '</div>';
         html += '<div class="table-container" style="max-height:180px;overflow:auto;box-shadow:none;border:1px solid #e5e7eb;background:#fff"><table class="data-table"><thead><tr>' +
-          '<th>' + escapeHtml(tr(win, 'inv.bigseller.source_warehouse', 'BigSeller 源仓库')) + '</th><th>SKU 数量</th><th>' + escapeHtml(tr(win, 'inv.bigseller.fixed_destination', '固定 PSI 目标仓库')) + '</th></tr></thead><tbody>';
+          '<th>' + escapeHtml(tr(win, 'inv.bigseller.source_warehouse', 'BigSeller 源仓库')) + '</th><th>' + escapeHtml(tr(win, 'inv.adapter.sku_count', 'SKU 数量')) + '</th><th>' + escapeHtml(tr(win, 'inv.bigseller.fixed_destination', '固定 PSI 目标仓库')) + '</th></tr></thead><tbody>';
         sources.forEach(function (source) {
           html += '<tr><td>' + escapeHtml(source) + '</td><td>' + Number((win._invBigSellerSourceWarehouseCounts || {})[source] || 0) + '</td><td>' + escapeHtml(targetLabel) + '</td></tr>';
         });
@@ -442,7 +442,7 @@
           '<div style="color:#805b16;margin-bottom:8px">' + escapeHtml(tr(win, 'inv.bigseller.duplicate_hint', '默认阻止导入。请先核对源仓库明细；确认这些数量分别代表 Bekasi 的库存组成后，再勾选合并。')) + '</div>';
         built.duplicateGroups.slice(0, 30).forEach(function (g) {
           var detail = g.items.map(function (r) { return r._sourceWarehouse + ': ' + r.available_qty; }).join('；');
-          html += '<div style="padding:5px 0;border-top:1px solid rgba(173,104,0,.12)"><b>' + escapeHtml(g.sku_code) + '</b> · ' + escapeHtml(g.country + ' / ' + g.warehouse) + '<div style="color:#805b16">' + escapeHtml(detail) + '</div></div>';
+          html += '<div style="padding:5px 0;border-top:1px solid rgba(173,104,0,.12)"><b>' + escapeHtml(g.sku_code) + '</b> · ' + escapeHtml((typeof win.countryLabel === 'function' && g.country ? win.countryLabel(g.country) : g.country) + ' / ' + g.warehouse) + '<div style="color:#805b16">' + escapeHtml(detail) + '</div></div>';
         });
         html += '<label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;color:#805b16"><input type="checkbox" id="inv-bigseller-merge-duplicates" ' + (win._invBigSellerMergeDuplicates ? 'checked' : '') + ' style="margin-top:2px">' + escapeHtml(tr(win, 'inv.bigseller.merge_duplicates', '确认将同一 Bekasi 仓库下重复 SKU 的整仓可用数量相加')) + '</label></div>';
       }
@@ -483,7 +483,7 @@
 
     win.runInvPrecheck = async function () {
       var isBigSeller = win._invImportSourceMode === 'bigseller';
-      if (isBigSeller) setInventoryFileProgress('正在校验 SKU 与品牌主数据…', 82);
+      if (isBigSeller) setInventoryFileProgress(tr(win, 'inv.adapter.precheck', '正在校验 SKU 与品牌主数据…'), 82);
       if (win._invImportSourceMode === 'bigseller') {
         if (!win._invBigSellerMappingReady) return;
       }
@@ -510,8 +510,8 @@
         var passed = canImport;
         var skipped = Number(precheck.blocked_row_count || 0);
         var message = passed
-          ? (skipped > 0 ? '预检查完成，跳过 ' + skipped + ' 条异常数据，其余有效 SKU 可以导入。' : 'SKU / 品牌校验完成，可以开始导入。')
-          : '没有可导入的有效 SKU，请查看阻断原因。';
+          ? (skipped > 0 ? tr(win, 'inv.adapter.precheck_partial', '预检查完成，跳过 {count} 条异常数据，其余有效 SKU 可以导入。', { count: skipped }) : tr(win, 'inv.adapter.precheck_pass', 'SKU / 品牌校验完成，可以开始导入。'))
+          : tr(win, 'inv.adapter.no_valid', '没有可导入的有效 SKU，请查看阻断原因。');
         setInventoryFileProgress(message, 100, passed ? 'done' : 'blocked');
       }
       return result;
@@ -522,21 +522,21 @@
       if (ext !== 'xlsx') return Promise.resolve(false);
       return new Promise(function (resolve) {
         var reader = new win.FileReader();
-        setInventoryFileProgress('正在读取 BigSeller 库存文件…', 3);
+        setInventoryFileProgress(tr(win, 'inv.adapter.read_bigseller', '正在读取 BigSeller 库存文件…'), 3);
         reader.onprogress = function (event) {
           var p = event && event.lengthComputable && event.total > 0 ? 5 + Math.round(event.loaded / event.total * 28) : 18;
-          setInventoryFileProgress('正在读取 BigSeller 库存文件…', p);
+          setInventoryFileProgress(tr(win, 'inv.adapter.read_bigseller', '正在读取 BigSeller 库存文件…'), p);
         };
         reader.onload = async function (event) {
           try {
-            setInventoryFileProgress('文件读取完成，正在解析 Excel 与识别 SKU…', 40);
+            setInventoryFileProgress(tr(win, 'inv.adapter.parse_excel', '文件读取完成，正在解析 Excel 与识别 SKU…'), 40);
             await new Promise(function (resolvePaint) { setTimeout(resolvePaint, 0); });
             var workbook = win.XLSX.read(new Uint8Array(event.target.result), { type: 'array', cellDates: true });
             var parsed = parseBigSellerWorkbook(workbook, file.name, localDate(), win.XLSX);
             if (!parsed) { resetAdapterState(); originalHandleInvFile(file); resolve(true); return; }
 
             win._invImportSourceMode = 'bigseller';
-            setInventoryFileProgress('SKU 识别完成，正在匹配仓库与品牌主数据…', 62);
+            setInventoryFileProgress(tr(win, 'inv.adapter.match_brand', 'SKU 识别完成，正在匹配仓库与品牌主数据…'), 62);
             win._invBigSellerRawRecords = parsed.records;
             win._invBigSellerSourceWarehouses = parsed.sourceWarehouses;
             win._invBigSellerSourceWarehouseCounts = parsed.sourceWarehouseCounts;
@@ -575,18 +575,18 @@
             }
             ensureMappingBox();
             applyMappings();
-            if (!win._invBigSellerMappingReady) setInventoryFileProgress('仓库映射未完成，请先处理映射问题。', 100, 'blocked');
-            else setInventoryFileProgress('数据识别完成，正在进行后台校验…', 78);
+            if (!win._invBigSellerMappingReady) setInventoryFileProgress(tr(win, 'inv.adapter.mapping_blocked', '仓库映射未完成，请先处理映射问题。'), 100, 'blocked');
+            else setInventoryFileProgress(tr(win, 'inv.adapter.background_check', '数据识别完成，正在进行后台校验…'), 78);
             resolve(true);
           } catch (error) {
-            setInventoryFileProgress('BigSeller 库存文件解析失败。', 100, 'error');
+            setInventoryFileProgress(tr(win, 'inv.adapter.bigseller_parse_failed', 'BigSeller 库存文件解析失败。'), 100, 'error');
             if (typeof win.showToast === 'function') win.showToast(tr(win, 'inv.bigseller.file_parse_failed', 'BigSeller 文件解析失败：{message}', { message: error && error.message ? error.message : '' }), 'danger');
             resolve(true);
           }
         };
         reader.onerror = function () {
-          setInventoryFileProgress('BigSeller 库存文件读取失败，请重新上传。', 100, 'error');
-          if (typeof win.showToast === 'function') win.showToast('BigSeller 文件读取失败，请重新上传。', 'danger');
+          setInventoryFileProgress(tr(win, 'inv.adapter.bigseller_read_failed', 'BigSeller 库存文件读取失败，请重新上传。'), 100, 'error');
+          if (typeof win.showToast === 'function') win.showToast(tr(win, 'inv.adapter.bigseller_file_failed', 'BigSeller 文件读取失败，请重新上传。'), 'danger');
           resolve(true);
         };
         reader.readAsArrayBuffer(file);

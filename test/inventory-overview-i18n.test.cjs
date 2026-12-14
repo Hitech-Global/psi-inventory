@@ -112,4 +112,42 @@ async function runImportAndBatch(){
   assert.equal(new Set(results).size,1,'Locale must not change raw data, status options or API payloads');
 }
 
-(async()=>{await runImportAndBatch();const results=[];for(const lang of ['zh','en','id'])results.push(await run(lang));assert.equal(new Set(results).size,1,'inventory handlers, filter requests and numeric calculations must be identical across languages');console.log('Inventory overview i18n: three languages, handlers, raw filters and calculations passed');})().catch(e=>{console.error(e);process.exitCode=1;});
+
+function runAdapterDisplay(){
+  const big=fs.readFileSync(path.join(__dirname,'..','assets','bigseller-inventory-import.js'),'utf8');
+  const zhisu=fs.readFileSync(path.join(__dirname,'..','assets','zhisu-inventory-import.js'),'utf8');
+  function cut(source,start,end){const a=source.indexOf(start),b=source.indexOf(end,a+start.length);assert.ok(a>=0&&b>a,start);return source.slice(a,b);}
+  const document={documentElement:{}},win={};
+  vm.runInNewContext(i18n,{window:win,document,localStorage:{getItem:()=>null}});
+  const countryCtx={t:win.t};
+  vm.createContext(countryCtx);
+  vm.runInContext(slice('function countryLabel(','// ==================== CI 入库状态展示层派生'),countryCtx);
+  win.countryLabel=countryCtx.countryLabel;
+  const box={innerHTML:'',querySelector:()=>null};
+  const bigBuilt={duplicateGroups:[{sku_code:'SKU-1',country:'印度尼西亚',warehouse:'Bekasi Warehouse',items:[{_sourceWarehouse:'A',available_qty:12},{_sourceWarehouse:'B',available_qty:5}]}]};
+  const zhisuBuilt={duplicateGroups:[{sku_code:'SKU-2',country:'泰国',warehouse:'TH Warehouse',items:[{_sourceFile:'a.xlsx',_fileRowNum:4,_rowNum:2,_sourceWarehouse:'TH',available_qty:7}]}]};
+  Object.assign(win,{_invBigSellerSourceWarehouses:['A','B'],_invBigSellerWarehouseTarget:{country_name:'印度尼西亚',name:'Bekasi Warehouse'},
+    _invBigSellerSourceWarehouseCounts:{A:1,B:1},_invBigSellerRawRecords:[{sku_code:'SKU-1'}],_invBigSellerMappingReady:true,
+    _invZhisuState:{sourceWarehouses:['TH'],sourceWarehouseCounts:{TH:2},destinations:{TH:{country_name:'泰国',name:'TH Warehouse'}},
+      rawRecords:[{sku_code:'SKU-2'}],excludedRows:[{rowNum:3,sourceWarehouse:'TH',available_qty:99}],sheetName:'Stock',totalRows:2}});
+  const bctx={win,ensureMappingBox:()=>box},zctx={win,ensurePanel:()=>box,normalizeText:v=>String(v||'')};
+  vm.createContext(bctx);vm.createContext(zctx);
+  vm.runInContext(cut(big,'function escapeHtml(value)','function install(win)')+cut(big,'function renderMapping(parsedResult)','function applyMappings()'),bctx);
+  vm.runInContext(cut(zhisu,'function escapeHtml(value)','function ensurePanel(win)')+cut(zhisu,'function renderPanel(win, built)','function applyZhisuRecords(win)'),zctx);
+  const before=JSON.stringify({bigBuilt,zhisuBuilt,state:win._invZhisuState,bigRaw:win._invBigSellerRawRecords});
+  for(const lang of ['zh','en','id']){
+    win.I18N.lang=lang;
+    bctx.installTranslations(win);zctx.installTranslations(win);
+    bctx.renderMapping(bigBuilt);
+    const b=box.innerHTML;
+    zctx.renderPanel(win,zhisuBuilt);
+    const z=box.innerHTML;
+    assert.ok(b.includes('SKU-1')&&b.includes('12')&&b.includes('Bekasi Warehouse'));
+    assert.ok(z.includes('SKU-2')&&z.includes('99')&&z.includes('FO')&&z.includes('a.xlsx'));
+    assert.ok(b.includes('inv-bigseller-merge-duplicates')&&z.includes('inv-zhisu-merge-duplicates'));
+    if(lang!=='zh'){assert.doesNotMatch(b,/[\u4e00-\u9fff]/);assert.doesNotMatch(z,/[\u4e00-\u9fff]/);}
+    assert.equal(JSON.stringify({bigBuilt,zhisuBuilt,state:win._invZhisuState,bigRaw:win._invBigSellerRawRecords}),before);
+  }
+}
+
+(async()=>{runAdapterDisplay();await runImportAndBatch();const results=[];for(const lang of ['zh','en','id'])results.push(await run(lang));assert.equal(new Set(results).size,1,'inventory handlers, filter requests and numeric calculations must be identical across languages');console.log('Inventory overview i18n: three languages, handlers, raw filters and calculations passed');})().catch(e=>{console.error(e);process.exitCode=1;});
