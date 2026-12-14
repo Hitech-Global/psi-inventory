@@ -1,0 +1,21 @@
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+
+const source = fs.readFileSync('price-system-api.js', 'utf8');
+const start = source.indexOf("app.get('/api/price-system/schemes/:id/sales-period'");
+const end = source.indexOf("app.post('/api/price-system/schemes/:id/landing-cost/sync-wac'", start);
+assert(start >= 0 && end > start, 'price-system sales-period route must exist');
+const route = source.slice(start, end);
+assert.match(route, /asyncHandler\(async \(req, res\) =>/);
+assert.match(route, /await withAsyncPoolClient\(async aq =>/);
+assert.match(route, /const salesDate = 'sr\.order_date'/);
+assert.match(route, /await aq\(/);
+assert.match(route, /channelFilter\.sql/);
+assert.match(route, /shopFilterSql/);
+assert.match(route, /salesScopeFilter\.sql/);
+assert.match(route, /for \(let offset = 0; offset < codes\.length; offset \+= 400\)/);
+assert.doesNotMatch(route, /\bquery\s*\(/,'sales-period route must not use synchronous query() calls');
+const server = fs.readFileSync('server.js', 'utf8');
+assert.match(server, /buildSalesDataScopeFilter, salesOrderDateExpr, withAsyncPoolClient/);
+console.log('price-system-sales-period-async: PASS');
