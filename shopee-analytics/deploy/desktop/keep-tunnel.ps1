@@ -55,10 +55,12 @@ param(
   [string]$CloudflaredExe = 'C:\cloudflared\cloudflared.exe',
   [string]$ConfigPath = 'C:\cloudflared\.cloudflared\config.yml',
   [string]$LogPath = 'C:\cloudflared\keep-tunnel.log',
-  [string]$TunnelLog = 'C:\cloudflared\tunnel.log',
-  [string]$TunnelErrLog = 'C:\cloudflared\tunnel.err.log'
+  [string]$TunnelLog = 'C:\cloudflared\tunnel-keeper.log',
+  [string]$TunnelErrLog = 'C:\cloudflared\tunnel-keeper.err.log'
 )
 
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$ProgressPreference = 'SilentlyContinue'
 $ErrorActionPreference = 'Continue'
 
 function Write-TunnelLog([string]$Message) {
@@ -110,15 +112,17 @@ function Wait-TunnelReady($Process, [int]$TimeoutSeconds = 90) {
 #   源站活着不代表访客能打开 —— 出问题的那一段就在中间。
 #   只探源站的话，这个脚本永远看不见故障。
 function Test-PublicSite {
+  # Use curl.exe, not Invoke-WebRequest: with -MaximumRedirection 0 the 302
+  # this site returns throws a WebException whose Response is null, so the old
+  # probe returned 0 (treated as failure) while the site was perfectly fine.
+  # That made the keeper rotate the tunnel every 3 minutes for no reason.
   try {
-    $response = Invoke-WebRequest -Uri $ProbeUrl -UseBasicParsing -TimeoutSec 20 `
-      -MaximumRedirection 0 -ErrorAction Stop
-    return [int]$response.StatusCode
+    $code = 0
+    $raw = & 'C:\Windows\System32\curl.exe' -s -o NUL -w '%{http_code}' --max-time 20 $ProbeUrl 2>$null
+    $text = ([string]$raw).Trim()
+    if ($text.Length -ge 3) { [void][int]::TryParse($text.Substring(0, 3), [ref]$code) }
+    return $code
   } catch {
-    $response = $_.Exception.Response
-    if ($response) {
-      try { return [int]$response.StatusCode } catch { }
-    }
     return 0
   }
 }
@@ -138,8 +142,7 @@ function Rotate-Tunnel($OldProcess) {
         Stop-Process -Id $OldProcess.Id -Force -ErrorAction Stop
         Write-TunnelLog ('old instance stopped (pid=' + $OldProcess.Id + ')')
       } catch {
-        Write-TunnelLog ('cannot stop the old instance (pid=' + $OldProcess.Id + '): '
-          + $_.Exception.Message + ' -- it will be replaced the next time it exits')
+        Write-TunnelLog ('cannot stop the old instance (pid=' + $OldProcess.Id + '): ' + $_.Exception.Message + ' -- it will be replaced the next time it exits')
       }
     }
     return $new
@@ -150,29 +153,68 @@ function Rotate-Tunnel($OldProcess) {
   return $OldProcess
 }
 
-# ── 主循环 ──────────────────────────────────────────────────────
+# --- main loop ------------------------------------------------------------
 Write-TunnelLog ('keeper starting; probing ' + $ProbeUrl + ' every ' + $ProbeIntervalSeconds + 's')
 
-# 先把前人留下的实例收编：留着能撑一段，撑不了就换掉。
-$existing = @(Get-Process cloudflared -ErrorAction SilentlyContinue)
-if ($existing.Count -gt 0) {
-  Write-TunnelLog ('found ' + $existing.Count + ' existing instance(s): '
-    + (($existing | ForEach-Object { $_.Id }) -join ','))
+function Get-CloudflaredInstances {
+  return @(Get-Process cloudflared -ErrorAction SilentlyContinue | Sort-Object StartTime)
 }
 
-$current = Start-TunnelInstance
-if ($current -and (Wait-TunnelReady $current)) {
-  Write-TunnelLog ('instance ready (pid=' + $current.Id + ')')
-} else {
-  Write-TunnelLog 'the first instance did not register; retrying on the next tick'
-  $current = $null
-}
+$current = $null
+Write-TunnelLog ('instances at start: [' + ((Get-CloudflaredInstances | ForEach-Object { $_.Id }) -join ',') + ']')
 
 $failures = 0
 $lastRotation = Get-Date
+$nextProbe = (Get-Date).AddSeconds($ProbeIntervalSeconds)
 
 while ($true) {
-  Start-Sleep -Seconds $ProbeIntervalSeconds
+  Start-Sleep -Seconds 10
+
+  # ---- exactly one instance must be alive --------------------------------
+  # auto-deploy.ps1 refreshes the tunnel after every deployment (it starts its
+  # own instance writing C:\cloudflared\tunnel.log), so the process we manage
+  # can be replaced by someone else at any moment. Therefore: adopt whatever
+  # single instance exists, never start a second one, and stop any extras.
+  $all = Get-CloudflaredInstances
+  if ($current) {
+    $stillThere = $false
+    foreach ($p in $all) { if ($p.Id -eq $current.Id) { $stillThere = $true } }
+    if (-not $stillThere) {
+      Write-TunnelLog ('managed instance (pid=' + $current.Id + ') is gone')
+      $current = $null
+    }
+  }
+
+  if ($all.Count -eq 0) {
+    Write-TunnelLog 'no instance running; starting one'
+    $current = Start-TunnelInstance
+    if ($current -and (Wait-TunnelReady $current)) {
+      Write-TunnelLog ('instance ready (pid=' + $current.Id + ')')
+    } else {
+      Write-TunnelLog 'the new instance did not register; retrying on the next tick'
+      $current = $null
+    }
+  } elseif (-not $current) {
+    $current = $all[$all.Count - 1]
+    Write-TunnelLog ('adopting the existing instance (pid=' + $current.Id + ')')
+  }
+
+  if ($current) {
+    foreach ($p in (Get-CloudflaredInstances)) {
+      if ($p.Id -ne $current.Id) {
+        Write-TunnelLog ('stopping extra instance (pid=' + $p.Id + ')')
+        try {
+          Stop-Process -Id $p.Id -Force -ErrorAction Stop
+        } catch {
+          Write-TunnelLog ('could not stop extra instance (pid=' + $p.Id + '): ' + $_.Exception.Message)
+        }
+      }
+    }
+  }
+
+  # ---- public probe + rotation -------------------------------------------
+  if ((Get-Date) -lt $nextProbe) { continue }
+  $nextProbe = (Get-Date).AddSeconds($ProbeIntervalSeconds)
 
   $code = Test-PublicSite
   if ($code -ge 500 -or $code -eq 0) {
