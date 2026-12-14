@@ -7199,3 +7199,57 @@ Object.assign(window.I18N.dict.id, {
   "wac.zhisu.expected_warehouse": "; CI memerlukan: ",
   "wac.zhisu.missing_snapshot": "SKU yang tidak tercantum dalam file dihitung dengan stok saat ini 0: "
 });
+
+// Inventory overview: presentation labels only, one canonical HTML template.
+Object.assign(window.I18N.dict.en, {
+  "inv.shell.country": "Country",
+  "inv.shell.warehouse": "Warehouse",
+  "inv.shell.brand": "Brand",
+  "inv.shell.all": "All",
+  "inv.shell.keyword": "Keyword",
+  "inv.shell.keyword_ph": "SKU/Product name",
+  "inv.shell.search": "Search",
+  "inv.shell.reset": "Reset",
+  "inv.shell.export": "📊 Export",
+  "inv.shell.status": "🏷️ Inventory status",
+  "inv.shell.focus": "⭐ Key focus",
+  "inv.shell.safety": "🛡️ Safety stock",
+  "inv.shell.turnover": "🎯 Target turnover",
+  "inv.shell.rule": "📋 Replenishment rule",
+  "inv.shell.remark": "📝 Inventory note",
+  "inv.shell.adjust": "🔧 Create adjustment",
+  "inv.shell.delete": "🗑️ Delete",
+  "inv.shell.clear": "Clear selection",
+  "inv.shell.loading_kpi": "Loading inventory metrics…",
+  "inv.shell.title": "📦 Inventory Overview",
+  "inv.shell.loading_data": "Loading inventory data…",
+  "inv.rate.date": "Exchange rate ({date})",
+  "inv.rate.fallback": "Exchange rate (as of {date} · live fetch failed, latest available used)",
+  "inv.select_all_count": "Select all ({count})"
+});
+Object.assign(window.I18N.dict.id, {
+  "inv.shell.country": "Negara",
+  "inv.shell.warehouse": "Gudang",
+  "inv.shell.brand": "Merek",
+  "inv.shell.all": "Semua",
+  "inv.shell.keyword": "Kata kunci",
+  "inv.shell.keyword_ph": "SKU/Nama produk",
+  "inv.shell.search": "Cari",
+  "inv.shell.reset": "Atur ulang",
+  "inv.shell.export": "📊 Ekspor",
+  "inv.shell.status": "🏷️ Status stok",
+  "inv.shell.focus": "⭐ Prioritas",
+  "inv.shell.safety": "🛡️ Stok pengaman",
+  "inv.shell.turnover": "🎯 Target perputaran",
+  "inv.shell.rule": "📋 Aturan pengisian ulang",
+  "inv.shell.remark": "📝 Catatan stok",
+  "inv.shell.adjust": "🔧 Buat penyesuaian",
+  "inv.shell.delete": "🗑️ Hapus",
+  "inv.shell.clear": "Batalkan pilihan",
+  "inv.shell.loading_kpi": "Memuat indikator stok…",
+  "inv.shell.title": "📦 Ringkasan Persediaan",
+  "inv.shell.loading_data": "Memuat data stok…",
+  "inv.rate.date": "Kurs ({date})",
+  "inv.rate.fallback": "Kurs (per {date} · gagal mengambil kurs langsung, menggunakan nilai terakhir)",
+  "inv.select_all_count": "Pilih semua ({count})"
+});
