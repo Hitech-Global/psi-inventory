@@ -495,6 +495,7 @@ function createShopeeAnalyticsRouter({
   tiktokCreatorRepository = null,
   tiktokTokenRepository = null,
   tiktokCreatorSyncRunner = null,
+  tiktokOrderSyncRunner = null,
   tiktokHealthService = null,
   // ★ 订单明细弹窗的取数服务 ——
   //   它只做 SELECT 与「实时问平台」，不写库。
@@ -1548,6 +1549,48 @@ function createShopeeAnalyticsRouter({
    * @returns {number}
    */
   /**
+   * 订单同步的日期区间。
+   *
+   * 默认近 7 天：订单量比报表大得多，一次拉太久既慢又吃接口额度。
+   * 最长 90 天：再长就没有实际意义了 —— 真要那么长的区间，
+   * 该做的是分段同步，而不是一次拉一大段。
+   *
+   * @param {object} body
+   * @param {string} regionGroup
+   * @returns {{startDate: string, endDate: string}}
+   */
+  function resolveTikTokOrderSyncRange(body = {}, regionGroup = 'ROW') {
+    const today = localIsoDate(new Date(), regionTimeZone(regionGroup));
+    const end = body.end_date ? isoDate(body.end_date, 'end_date') : today;
+    const start = body.start_date
+      ? isoDate(body.start_date, 'start_date')
+      : localIsoDate(new Date(Date.now() - 6 * 86400000), regionTimeZone(regionGroup));
+    if (start > end) throw scopeError('TIKTOK_DATE_RANGE_INVALID', 'start_date must be <= end_date', 400);
+    const days = Math.round((Date.parse(end) - Date.parse(start)) / 86400000) + 1;
+    if (days > 90) {
+      throw scopeError('TIKTOK_SYNC_RANGE_TOO_LONG', 'the sync window cannot exceed 90 days', 400);
+    }
+    return { startDate: start, endDate: end };
+  }
+
+  /**
+   * TikTok 订单同步执行器。
+   *
+   * ★ 优先用注入进来的实例；没注入时自己建一个 ——
+   *   它只需要 pool，而 pool 能从查询仓储拿到。
+   *   这样不必为了一个同步入口去改服务器装配代码。
+   *
+   * @returns {object} 带 runShop 的执行器
+   */
+  function resolveTikTokOrderSyncRunner() {
+    if (tiktokOrderSyncRunner) return tiktokOrderSyncRunner;
+    const pool = tiktokQueryRepository && tiktokQueryRepository.pool;
+    if (!pool) throw scopeError('TIKTOK_SYNC_UNAVAILABLE', 'TikTok order sync is unavailable', 503);
+    const { TikTokSyncRunner } = require('./tiktok-sync-runner');
+    return new TikTokSyncRunner({ pool });
+  }
+
+  /**
    * 按 shop_id 查出该店的 shop_cipher。
    *
    * ★ cipher 是凭据的一部分，不该由前端传 ——
@@ -1642,6 +1685,98 @@ function createShopeeAnalyticsRouter({
         regionGroup, shopId, startDate, endDate, limit: 50,
       });
       res.json({ orders, startDate, endDate });
+    } catch (error) { next(error); }
+  });
+
+  /**
+   * 订单列表（分页 + 筛选 + 汇总）。
+   *
+   * ★ 为什么是新路由，而不改 /tiktok/shops/:shopId/orders
+   *   那个端点给「经营数据」页的「最近订单」小表用：
+   *   它返回最近 50 笔快照，没有筛选也没有分页。
+   *   订单页要的是区间内的完整列表 —— 数量、金额、分页都得对得上。
+   *   两个口径各自保留，经营数据页的行为一点不变。
+   *
+   * @param {object} req
+   * @param {object} res
+   * @param {Function} next
+   */
+  router.get('/tiktok/shops/:shopId/orders/query', async (req, res, next) => {
+    try {
+      if (!tiktokQueryRepository) throw scopeError('TIKTOK_DATA_UNAVAILABLE', 'TikTok data registry is unavailable', 503);
+      const shopId = String(req.params.shopId || '').trim();
+      if (!shopId) throw scopeError('TIKTOK_SHOP_ID_REQUIRED', 'shopId is required', 400);
+      if (!canSeeTikTokShop(req, shopId)) {
+        throw scopeError('TIKTOK_SHOP_FORBIDDEN', 'This TikTok shop is not assigned to you', 403);
+      }
+      const regionGroup = String(req.query.region_group || 'ROW').trim().toUpperCase();
+      const { startDate, endDate } = resolveTikTokDateRange(req.query);
+      // 分页上限 100 —— 再大的页会让一次查询把整段订单都拉出来。
+      const page = Math.max(1, Number(req.query.page) || 1);
+      const pageSize = Math.max(1, Math.min(Number(req.query.page_size) || 50, 100));
+      const status = String(req.query.status || '').trim();
+      const q = String(req.query.q || '').trim();
+      const result = await tiktokQueryRepository.listOrders({
+        regionGroup, shopId, startDate, endDate, page, pageSize, status, q,
+      });
+      const statuses = await tiktokQueryRepository.listOrderStatuses({ regionGroup, shopId });
+      // ★ 前端据此决定「同步订单」按钮是否显示 ——
+      //   同步会写库并消耗平台额度，只有超管能触发。
+      //   角色判断在后端做一次就够了，不必让前端自己猜。
+      const canSync = Boolean(req.auth && req.auth.role === ROLE_SUPER_ADMIN);
+      res.json({ ...result, statuses, canSync, regionGroup, startDate, endDate });
+    } catch (error) { next(error); }
+  });
+
+  /**
+   * 手动同步一家店的 TikTok 订单。
+   *
+   * ★ 只有超级管理员能跑 —— 同步会写库并消耗平台的接口额度。
+   *   权限判断照抄 creators/sync 那一套，不另起一套标准。
+   *
+   * ★ 只跑 orders 这一步：endpoints 明确写 ['orders']，
+   *   不带上 products / statements —— 那个页签有它自己的同步入口，
+   *   两种口径各自同步，免得互相覆盖对方的进度。
+   *
+   * @param {object} req
+   * @param {object} res
+   * @param {Function} next
+   */
+  router.post('/tiktok/shops/:shopId/orders/sync', async (req, res, next) => {
+    try {
+      if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) {
+        res.status(403).json({ error: 'SUPER_ADMIN_REQUIRED', message: 'Only super admins can run an order sync.' });
+        return;
+      }
+      if (!tiktokQueryRepository) throw scopeError('TIKTOK_DATA_UNAVAILABLE', 'TikTok data registry is unavailable', 503);
+      const shopId = String(req.params.shopId || '').trim();
+      if (!shopId) throw scopeError('TIKTOK_SHOP_ID_REQUIRED', 'shopId is required', 400);
+      if (!canSeeTikTokShop(req, shopId)) {
+        throw scopeError('TIKTOK_SHOP_FORBIDDEN', 'This TikTok shop is not assigned to you', 403);
+      }
+      const regionGroup = String((req.body || {}).region_group || 'ROW').trim().toUpperCase();
+      const { startDate, endDate } = resolveTikTokOrderSyncRange(req.body || {}, regionGroup);
+
+      const runner = resolveTikTokOrderSyncRunner();
+      const result = await runner.runShop({
+        shopId, startDate, endDate, endpoints: ['orders'],
+      });
+
+      const orderStep = (result.steps || []).find((step) => step.name === 'orders');
+      // ★ 平台报错如实回传，不吞掉 —— 页面要能说清是「授权没了」
+      //   还是「平台限流」还是「区间太长」。
+      const errors = (result.steps || [])
+        .filter((step) => step.ok === false)
+        .map((step) => ({ step: step.name, message: step.error || 'sync failed' }));
+      res.json({
+        ok: result.ok !== false && errors.length === 0,
+        shops: 1,
+        ordersWritten: orderStep && orderStep.ok ? Number(orderStep.result?.count || 0) : 0,
+        startDate,
+        endDate,
+        regionGroup,
+        errors,
+      });
     } catch (error) { next(error); }
   });
 
@@ -1800,7 +1935,7 @@ function createShopeeAnalyticsRouter({
       // 健康数据是平台的实时评估，不落库 —— 所以这里直接调平台。
       // cipher 不从前端收 —— 它是凭据的一部分，由后端按 shop_id 查出来。
       const shopCipher = await resolveTikTokShopCipher({
-        regionGroup, shopId, tiktokTokenRepository,
+        regionGroup, shopId, tokenRepository: tiktokTokenRepository,
       });
       const health = await tiktokHealthService.getShopHealth({
         regionGroup, shopId, shopCipher,
@@ -1880,7 +2015,7 @@ function createShopeeAnalyticsRouter({
       }
       const regionGroup = String((req.body || {}).region_group || 'ROW').trim().toUpperCase();
       const shopCipher = await resolveTikTokShopCipher({
-        regionGroup, shopId, tiktokTokenRepository,
+        regionGroup, shopId, tokenRepository: tiktokTokenRepository,
       });
       const result = await tiktokCreatorSyncRunner.syncShop({
         regionGroup, shopId, shopCipher,

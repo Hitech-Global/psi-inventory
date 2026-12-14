@@ -786,5 +786,157 @@
     }
   }
 
-  window.TikTokUI = { render, renderDiagnosis, renderAds, renderAdsDiagnosis, renderHealth, renderCreators, exportCsv };
+  /**
+   * 订单列表的当前数据 —— 导出 CSV 用。
+   *
+   * 与经营数据页的 `current` 分开存：两个页面各有各的筛选条件，
+   * 共用一个变量会让「导出订单」导出成上一次的经营数据。
+   */
+  let currentOrders = null;
+
+  /**
+   * 订单列表页的渲染。
+   *
+   * @param {object} payload 后端返回：{ rows, total, page, pageSize, summary, statuses }
+   */
+  function renderOrders(payload) {
+    const head = document.querySelector('#tiktokOrdersHead');
+    const body = document.querySelector('#tiktokOrdersBody');
+    const summaryHost = document.querySelector('#tiktokOrdersSummary');
+    const pageInfo = document.querySelector('#tiktokOrdersPageInfo');
+    if (!head || !body) return;
+
+    const rows = (payload && payload.rows) || [];
+    const summary = (payload && payload.summary) || {};
+    const total = Number(payload?.total || 0);
+    const page = Number(payload?.page || 1);
+    const pageSize = Number(payload?.pageSize || 50);
+    currentOrders = payload;
+
+    if (summaryHost) {
+      const cards = [
+        { label: '订单数', value: formatNumber(summary.orders), hint: '当前筛选区间' },
+        { label: '销量', value: formatNumber(summary.units), hint: '件数合计' },
+        {
+          label: '订单实付合计',
+          value: formatMoney(summary.gmvOrderTotal, summary.currency),
+          hint: '平台口径',
+        },
+        {
+          label: '客单价',
+          // ★ 没有订单时是「—」而不是 0：没有订单不代表客单价是零。
+          value: isMissing(summary.averageOrderValue)
+            ? MISSING
+            : formatMoney(summary.averageOrderValue, summary.currency),
+          hint: '订单实付 / 订单数',
+        },
+      ];
+      summaryHost.innerHTML = cards.map(card => `
+        <div class="kpi-card">
+          <span class="kpi-label">${escapeHtml(card.label)}</span>
+          <strong class="kpi-value">${escapeHtml(String(card.value))}</strong>
+          <span class="kpi-hint">${escapeHtml(card.hint)}</span>
+        </div>`).join('');
+      summaryHost.classList.remove('hidden');
+    }
+
+    head.innerHTML = `<tr>
+      <th scope="col">订单号</th>
+      <th scope="col">下单日期</th>
+      <th scope="col">状态</th>
+      <th scope="col">商品</th>
+      <th scope="col">数量</th>
+      <th scope="col">订单实付</th>
+      <th scope="col">货款小计</th>
+      <th scope="col">运费</th>
+      <th scope="col">取消/退款</th>
+      <th scope="col">币种</th>
+    </tr>`;
+
+    if (!rows.length) {
+      body.innerHTML = '<tr><td colspan="10" class="empty">这个区间没有订单。换个日期区间，或点「同步订单」从 TikTok 拉取。</td></tr>';
+    } else {
+      body.innerHTML = rows.map((row) => {
+        const items = Array.isArray(row.items) ? row.items : [];
+        // ★ 只显示第一个商品名，多出来的折成「+N」——
+        //   一张订单十几件商品全列出来，表就没法看了。
+        //   完整清单在导出的 CSV 里。
+        let productText = MISSING;
+        if (items.length) {
+          const first = items[0];
+          const firstName = first.productName || first.skuName || MISSING;
+          // ★ 用字符串拼接而不是模板串：拼好的文本在最后统一 escapeHtml 一次。
+          //   模板串会让中间变量带着未转义的插值，读者容易以为漏了转义。
+          const firstQty = isMissing(first.quantity) ? '' : ' x' + first.quantity;
+          const rest = items.length > 1 ? ' +' + (items.length - 1) : '';
+          productText = firstName + firstQty + rest;
+        }
+        const currency = row.currency || summary.currency || '';
+        return `<tr>
+          <td>${escapeHtml(row.orderId || '')}</td>
+          <td>${escapeHtml(formatDate(row.orderDate))}</td>
+          <td>${escapeHtml(row.orderStatus || MISSING)}</td>
+          <td title="${escapeHtml(items.map(item => `${item.productName || ''} x${item.quantity}`).join('\n'))}">${escapeHtml(productText)}</td>
+          <td>${escapeHtml(formatNumber(row.units))}</td>
+          <td>${escapeHtml(formatMoney(row.gmvOrderTotal, currency))}</td>
+          <td>${escapeHtml(formatMoney(row.gmvSubtotal, currency))}</td>
+          <td>${escapeHtml(formatMoney(row.shippingFee, currency))}</td>
+          <td>${escapeHtml(formatNumber(row.cancellations))}</td>
+          <td>${escapeHtml(currency || MISSING)}</td>
+        </tr>`;
+      }).join('');
+    }
+
+    if (pageInfo) {
+      const pages = pageSize > 0 ? Math.max(1, Math.ceil(total / pageSize)) : 1;
+      pageInfo.textContent = `第 ${page} / ${pages} 页 · 共 ${total} 条`;
+    }
+  }
+
+  /**
+   * 导出订单 CSV。
+   *
+   * 导出的是**当前页**的数据 —— 与页面上看到的完全一致，
+   * 不做「导出全量」的暗中行为（那会让人以为导出的比看到的全）。
+   */
+  function exportOrdersCsv() {
+    if (!currentOrders) return;
+    const rows = Array.isArray(currentOrders.rows) ? currentOrders.rows : [];
+    const head = [
+      '订单号', '下单日期', '状态', '商品', '数量',
+      '订单实付', '货款小计', '运费', '取消/退款', '币种', '商品明细',
+    ];
+    const lines = [head.join(',')];
+    for (const row of rows) {
+      const items = Array.isArray(row.items) ? row.items : [];
+      const detail = items
+        .map(item => `${item.productName || ''}${item.skuName ? ` (${item.skuName})` : ''} x${item.quantity}`)
+        .join(' | ');
+      const cells = [
+        row.orderId || '',
+        formatDate(row.orderDate),
+        row.orderStatus || '',
+        items.length ? `${items[0].productName || ''}${items.length > 1 ? ` +${items.length - 1}` : ''}` : '',
+        isMissing(row.units) ? '' : String(row.units),
+        isMissing(row.gmvOrderTotal) ? '' : String(row.gmvOrderTotal),
+        isMissing(row.gmvSubtotal) ? '' : String(row.gmvSubtotal),
+        isMissing(row.shippingFee) ? '' : String(row.shippingFee),
+        isMissing(row.cancellations) ? '' : String(row.cancellations),
+        row.currency || '',
+        detail,
+      ];
+      lines.push(cells.map(cell => `"${String(cell).replaceAll('"', '""')}"`).join(','));
+    }
+    const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `tiktok-orders-${formatDate(currentOrders.startDate)}-${formatDate(currentOrders.endDate)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  }
+
+  window.TikTokUI = { render, renderDiagnosis, renderAds, renderAdsDiagnosis, renderHealth, renderCreators, exportCsv, renderOrders, exportOrdersCsv };
 })();

@@ -446,6 +446,209 @@ class TikTokQueryRepository {
   }
 
   /**
+   * 订单列表（分页 + 筛选 + 汇总）。
+   *
+   * ★ 为什么单独一个方法，而不复用 listRecentOrders：
+   *   那个是「经营数据」页用的最近 N 笔快照，没有筛选、没有分页、没有汇总。
+   *   订单页要的是区间内的完整列表 —— 数量、金额、分页都要对得上。
+   *   两个口径各自保留，避免动到经营数据页的现有行为。
+   *
+   * ★ 汇总口径：与列表用**完全相同**的筛选条件，
+   *   否则会出现「统计卡说 100 单、列表只列出 20 单」这种自相矛盾。
+   *
+   * @param {object} options
+   * @returns {Promise<{rows: Array, total: number, page: number, pageSize: number, summary: object}>}
+   */
+  async listOrders({
+    regionGroup,
+    shopId,
+    startDate,
+    endDate,
+    page = 1,
+    pageSize = 50,
+    status = '',
+    q = '',
+  } = {}) {
+    if (!regionGroup) throw new Error('regionGroup is required');
+    if (!shopId) throw new Error('shopId is required');
+
+    const params = [regionGroup, String(shopId), startDate, endDate];
+    const where = [
+      'region_group = $1',
+      'shop_id = $2',
+      'order_date BETWEEN $3::date AND $4::date',
+    ];
+
+    const statusFilter = String(status || '').trim();
+    if (statusFilter) {
+      params.push(statusFilter);
+      where.push(`order_status = $${params.length}`);
+    }
+
+    // 模糊搜索：订单号、商品名、商品 ID 三处都找。
+    // ★ 商品名在另一张表里，所以用 EXISTS 而不是 JOIN ——
+    //   JOIN 会让一张订单的商品行把订单本身放大好几倍，计数就错了。
+    const search = String(q || '').trim();
+    if (search) {
+      params.push(`%${search}%`);
+      const index = params.length;
+      where.push(`(
+        order_id ILIKE $${index}
+        OR EXISTS (
+          SELECT 1 FROM tiktok_order_items oi
+           WHERE oi.region_group = $1
+             AND oi.shop_id = $2
+             AND oi.order_id = tiktok_orders.order_id
+             AND (oi.product_name ILIKE $${index} OR oi.product_id::text ILIKE $${index})
+        )
+      )`);
+    }
+
+    const whereSql = where.join(' AND ');
+
+    const totalResult = await this.pool.query(
+      `SELECT count(*)::int AS total FROM tiktok_orders WHERE ${whereSql}`,
+      params,
+    );
+    const total = Number(totalResult.rows[0]?.total || 0);
+
+    const summaryResult = await this.pool.query(
+      `SELECT COALESCE(SUM(units), 0) AS units,
+              COALESCE(SUM(gmv_order_total), 0) AS gmv_order_total,
+              MAX(currency) AS currency
+         FROM tiktok_orders
+        WHERE ${whereSql}`,
+      params,
+    );
+
+    const limit = Math.max(1, Math.min(Number(pageSize) || 50, 100));
+    const currentPage = Math.max(1, Number(page) || 1);
+    const offset = (currentPage - 1) * limit;
+    params.push(limit, offset);
+
+    const listResult = await this.pool.query(
+      `SELECT order_id AS "orderId",
+              order_status AS "orderStatus",
+              attribution_basis AS "attributionBasis",
+              channel,
+              currency,
+              order_date AS "orderDate",
+              units,
+              gmv_order_total AS "gmvOrderTotal",
+              gmv_subtotal AS "gmvSubtotal",
+              gmv_settled AS "gmvSettled",
+              shipping_fee AS "shippingFee",
+              cancellations,
+              synced_at AS "syncedAt"
+         FROM tiktok_orders
+        WHERE ${whereSql}
+        ORDER BY order_date DESC, order_id DESC
+        LIMIT $${params.length - 1} OFFSET $${params.length}`,
+      params,
+    );
+
+    const rows = listResult.rows.map((row) => ({
+      orderId: row.orderId,
+      orderStatus: row.orderStatus,
+      attributionBasis: row.attributionBasis,
+      attributionLabel: BASIS_LABELS[row.attributionBasis] || BASIS_LABELS.unknown,
+      channel: row.channel,
+      currency: row.currency,
+      orderDate: toDateString(row.orderDate),
+      units: toNumber(row.units),
+      gmvOrderTotal: toNumber(row.gmvOrderTotal),
+      gmvSubtotal: toNumber(row.gmvSubtotal),
+      gmvSettled: toNumber(row.gmvSettled),
+      shippingFee: toNumber(row.shippingFee),
+      cancellations: toNumber(row.cancellations),
+      syncedAt: row.syncedAt ? toDateString(row.syncedAt) : null,
+      items: [],
+    }));
+
+    // 商品行一次取回来：按订单号批量查，避免逐单查（N+1）。
+    const orderIds = rows.map((row) => row.orderId);
+    if (orderIds.length) {
+      const itemParams = [regionGroup, String(shopId), orderIds];
+      const itemsResult = await this.pool.query(
+        `SELECT order_id AS "orderId",
+                product_id AS "productId",
+                sku_id AS "skuId",
+                product_name AS "productName",
+                sku_name AS "skuName",
+                quantity,
+                unit_price AS "unitPrice",
+                discount_amount AS "discountAmount"
+           FROM tiktok_order_items
+          WHERE region_group = $1
+            AND shop_id = $2
+            AND order_id = ANY($3::text[])
+          ORDER BY line_item_id`,
+        itemParams,
+      );
+      const byOrder = new Map();
+      for (const item of itemsResult.rows) {
+        if (!byOrder.has(item.orderId)) byOrder.set(item.orderId, []);
+        byOrder.get(item.orderId).push({
+          productId: item.productId,
+          skuId: item.skuId,
+          productName: item.productName,
+          skuName: item.skuName,
+          quantity: toNumber(item.quantity),
+          unitPrice: toNumber(item.unitPrice),
+          discountAmount: toNumber(item.discountAmount),
+        });
+      }
+      for (const row of rows) {
+        row.items = byOrder.get(row.orderId) || [];
+      }
+    }
+
+    const summaryRow = summaryResult.rows[0] || {};
+    const summaryUnits = toNumber(summaryRow.units);
+    const summaryGmv = toNumber(summaryRow.gmv_order_total);
+    return {
+      rows,
+      total,
+      page: currentPage,
+      pageSize: limit,
+      summary: {
+        orders: total,
+        units: summaryUnits,
+        gmvOrderTotal: summaryGmv,
+        // ★ 客单价在这里算好，前端直接显示 ——
+        //   口径只有一处定义，页面上写的和这里算的永远一致。
+        //   没有订单时是 null（前端显示破折号），不是 0 ——
+        //   「没有订单」和「客单价是 0」是两回事。
+        averageOrderValue: total > 0 ? summaryGmv / total : null,
+        currency: summaryRow.currency || null,
+      },
+    };
+  }
+
+  /**
+   * 这一家店出现过的订单状态 —— 给筛选下拉用。
+   *
+   * 状态取值来自平台，不写死在代码里：平台加一个状态，
+   * 这里不跟着改，筛选下拉就不会漏掉它。
+   *
+   * @param {object} options
+   * @returns {Promise<Array<string>>}
+   */
+  async listOrderStatuses({ regionGroup, shopId } = {}) {
+    if (!regionGroup) throw new Error('regionGroup is required');
+    if (!shopId) throw new Error('shopId is required');
+    const result = await this.pool.query(
+      `SELECT DISTINCT order_status
+         FROM tiktok_orders
+        WHERE region_group = $1 AND shop_id = $2
+          AND order_status IS NOT NULL
+        ORDER BY order_status`,
+      [regionGroup, String(shopId)],
+    );
+    return result.rows.map((row) => String(row.order_status));
+  }
+
+  /**
    * 数据覆盖情况 —— 让页面能说清「哪些数据还没有」。
    *
    * 一个店铺授权了但从没同步过，和同步过但某天缺数据，是两回事。

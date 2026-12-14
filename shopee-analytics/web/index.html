@@ -37,6 +37,7 @@
         <div class="side-group">
           <div class="side-group-title">TikTok</div>
           <button class="side-item" data-view="tiktok" type="button">经营数据</button>
+          <button class="side-item" data-view="tiktok-orders" type="button">订单</button>
           <button class="side-item" data-view="tiktok-store" type="button">店铺诊断</button>
           <button class="side-item" data-view="tiktok-ads" type="button">广告诊断</button>
           <button class="side-item" data-view="tiktok-health" type="button">店铺健康</button>
@@ -817,6 +818,48 @@
             <thead id="tiktokOrderHead"></thead>
             <tbody id="tiktokOrderBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
           </table>
+        </div>
+      </section>
+    </section>
+
+    <section id="view-tiktok-orders" class="view-section hidden">
+      <section id="tiktokOrdersSummary" class="kpi-grid hidden"></section>
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>TikTok 订单</h2>
+            <p>订单实付、货款小计与运费是平台给出的三个独立口径，不做合计。取消/退款为 0 表示这一单没有取消或退款。</p>
+          </div>
+          <div class="panel-actions">
+            <label class="tiktok-shop-picker">TikTok 店铺
+              <select id="tiktokOrdersSelect">
+                <option value="">尚未接入店铺</option>
+              </select>
+            </label>
+            <label>开始日期<input id="tiktokOrdersStartDate" type="date"></label>
+            <label>结束日期<input id="tiktokOrdersEndDate" type="date"></label>
+            <label>订单状态
+              <select id="tiktokOrdersStatus">
+                <option value="">全部</option>
+              </select>
+            </label>
+            <input id="tiktokOrdersSearch" type="search" placeholder="订单号 / 商品名 / 商品ID" autocomplete="off">
+            <button id="tiktokOrdersQueryBtn" class="ghost" type="button">查询</button>
+            <button id="tiktokOrdersSyncBtn" class="ghost" type="button">同步订单</button>
+            <button id="tiktokOrdersExportBtn" class="ghost" type="button">导出 CSV</button>
+          </div>
+        </div>
+        <div id="tiktokOrdersNotice" class="tiktok-notice-wrap hidden"></div>
+        <div class="table-wrap">
+          <table class="tiktok-table">
+            <thead id="tiktokOrdersHead"></thead>
+            <tbody id="tiktokOrdersBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+          </table>
+        </div>
+        <div class="panel-actions">
+          <button id="tiktokOrdersPrevBtn" class="ghost" type="button">上一页</button>
+          <span id="tiktokOrdersPageInfo">第 1 / 1 页</span>
+          <button id="tiktokOrdersNextBtn" class="ghost" type="button">下一页</button>
         </div>
       </section>
     </section>

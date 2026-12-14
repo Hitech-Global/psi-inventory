@@ -56,12 +56,12 @@ const state = {
 //   那份下拉框默认装的是 Shopee 店铺（按国家/品牌分组），
 //   两套 ID 体系互不相通，拿它去查 TikTok 数据只会选到不相干的店铺。
 const TIKTOK_VIEWS = Object.freeze([
-  'tiktok', 'tiktok-store', 'tiktok-ads', 'tiktok-health', 'tiktok-creators',
+  'tiktok', 'tiktok-orders', 'tiktok-store', 'tiktok-ads', 'tiktok-health', 'tiktok-creators',
 ]);
 
 // ★ TikTok 五个页签各自的店铺下拉框。
 const TIKTOK_SHOP_PICKERS = Object.freeze([
-  'tiktokShopSelect', 'tiktokStoreSelect', 'tiktokAdsDiagnosisSelect',
+  'tiktokShopSelect', 'tiktokOrdersSelect', 'tiktokStoreSelect', 'tiktokAdsDiagnosisSelect',
   'tiktokHealthSelect', 'tiktokCreatorsSelect',
 ]);
 
@@ -1649,6 +1649,157 @@ async function loadTikTokCreators() {
 }
 
 /**
+ * TikTok 订单页的筛选状态。
+ *
+ * ★ 订单页用自己的一套筛选条件，不跟全局日期栏联动 ——
+ *   订单是明细，区间一长就几万行；全局日期栏是给看板用的，
+ *   两边绑在一起会让「看板的 7 天」变成「订单的 7 天」，
+ *   看板那边还以为自己筛的是 30 天。
+ */
+const tiktokOrdersState = {
+  page: 1,
+  pageSize: 50,
+  statuses: [],
+  canSync: false,
+  lastPage: 1,
+};
+
+/** 订单页默认区间：近 30 天。 */
+function tiktokOrdersDefaultRange() {
+  const end = new Date();
+  const start = new Date(Date.now() - 29 * 86400000);
+  const iso = (date) => {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  };
+  return { startDate: iso(start), endDate: iso(end) };
+}
+
+/**
+ * 加载 TikTok 订单列表。
+ */
+async function loadTikTokOrders() {
+  const notice = document.querySelector('#tiktokOrdersNotice');
+  const shopId = state.tiktokShopId;
+  if (!shopId) {
+    if (notice) {
+      notice.innerHTML = '<div class="tiktok-notice warn">'
+        + '<strong>还没有选中的 TikTok 店铺。</strong><span>先选一家已接入的店铺。</span></div>';
+      notice.classList.remove('hidden');
+    }
+    return;
+  }
+  const startInput = $('#tiktokOrdersStartDate');
+  const endInput = $('#tiktokOrdersEndDate');
+  // 首次进来给默认区间（近 30 天）；之后保留用户自己改过的值。
+  if (startInput && !startInput.value) {
+    const range = tiktokOrdersDefaultRange();
+    startInput.value = range.startDate;
+    if (endInput && !endInput.value) endInput.value = range.endDate;
+  }
+  try {
+    const params = new URLSearchParams();
+    if (startInput?.value) params.set('start_date', startInput.value);
+    if (endInput?.value) params.set('end_date', endInput.value);
+    const status = $('#tiktokOrdersStatus')?.value || '';
+    if (status) params.set('status', status);
+    const search = ($('#tiktokOrdersSearch')?.value || '').trim();
+    if (search) params.set('q', search);
+    params.set('page', String(tiktokOrdersState.page));
+    params.set('page_size', String(tiktokOrdersState.pageSize));
+
+    const data = await json(
+      `/api/shopee-analytics/tiktok/shops/${encodeURIComponent(shopId)}/orders/query?${params}`,
+    );
+    tiktokOrdersState.page = Number(data.page || 1);
+    tiktokOrdersState.pageSize = Number(data.pageSize || 50);
+    tiktokOrdersState.canSync = Boolean(data.canSync);
+    // 状态选项来自后端（平台上真实出现过的状态），不写死在前端。
+    const statusSelect = $('#tiktokOrdersStatus');
+    if (statusSelect) {
+      const chosen = statusSelect.value;
+      const statuses = Array.isArray(data.statuses) ? data.statuses : [];
+      statusSelect.innerHTML = '<option value="">全部</option>'
+        + statuses.map((value) => `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`).join('');
+      statusSelect.value = statuses.includes(chosen) ? chosen : '';
+    }
+    // 同步按钮只对超管显示 —— 后端在 canSync 里给了答案。
+    const syncBtn = $('#tiktokOrdersSyncBtn');
+    if (syncBtn) syncBtn.hidden = !tiktokOrdersState.canSync;
+    window.TikTokUI?.renderOrders(data);
+    if (notice) {
+      notice.innerHTML = '';
+      notice.classList.add('hidden');
+    }
+  } catch (error) {
+    if (notice) {
+      notice.innerHTML = '<div class="tiktok-notice warn">'
+        + `<strong>读取订单失败。</strong><span>${escapeHtml(error.message)}</span></div>`;
+      notice.classList.remove('hidden');
+    }
+  }
+}
+
+/**
+ * 手动同步 TikTok 订单（仅超级管理员）。
+ */
+async function syncTikTokOrders() {
+  const button = $('#tiktokOrdersSyncBtn');
+  const notice = document.querySelector('#tiktokOrdersNotice');
+  if (!state.tiktokShopId) {
+    if (notice) {
+      notice.innerHTML = '<div class="tiktok-notice warn">'
+        + '<strong>还没有选中的 TikTok 店铺。</strong><span>先选一家已接入的店铺。</span></div>';
+      notice.classList.remove('hidden');
+    }
+    return;
+  }
+  const startDate = $('#tiktokOrdersStartDate')?.value || '';
+  const endDate = $('#tiktokOrdersEndDate')?.value || '';
+  if (button) {
+    button.disabled = true;
+    button.textContent = '同步中…';
+  }
+  try {
+    const result = await fetch(
+      `/api/shopee-analytics/tiktok/shops/${encodeURIComponent(state.tiktokShopId)}/orders/sync`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ start_date: startDate, end_date: endDate }),
+      },
+    );
+    const payload = await result.json().catch(() => ({}));
+    if (!result.ok) {
+      throw new Error(payload.message || `同步失败（HTTP ${result.status}）`);
+    }
+    if (notice) {
+      const errors = Array.isArray(payload.errors) ? payload.errors : [];
+      notice.innerHTML = errors.length
+        ? `<div class="tiktok-notice warn"><strong>同步完成，但有 ${errors.length} 项失败。</strong>`
+          + `<span>${escapeHtml(errors.map((item) => `${item.step}: ${item.message}`).join('；'))}</span></div>`
+        : `<div class="tiktok-notice"><strong>同步完成。</strong>`
+          + `<span>写入 ${payload.ordersWritten || 0} 条订单（${payload.startDate || ''} 至 ${payload.endDate || ''}）。</span></div>`;
+      notice.classList.remove('hidden');
+    }
+    await loadTikTokOrders();
+  } catch (error) {
+    if (notice) {
+      notice.innerHTML = '<div class="tiktok-notice warn">'
+        + `<strong>订单同步失败。</strong><span>${escapeHtml(error.message)}</span></div>`;
+      notice.classList.remove('hidden');
+    }
+  } finally {
+    if (button) {
+      button.disabled = false;
+      button.textContent = '同步订单';
+    }
+  }
+}
+
+/**
  * 同步 TikTok 达人数据。
  */
 async function syncTikTokCreators() {
@@ -2667,6 +2818,11 @@ async function loadCurrentView({ manageButton = true } = {}) {
       // 渲染时分开呈现，不合并。
       await loadTikTokAds();
     }
+    else if (state.view === 'tiktok-orders') {
+      // ★ 店铺列表要先拿到 —— 页面自己的下拉框靠它填充。
+      await loadTikTokShopList();
+      await loadTikTokOrders();
+    }
     else if (state.view === 'tiktok-store') {
       // ★ 店铺列表要先拿到 —— 页面自己的下拉框和顶部的「店铺」框都靠它填充。
       await loadTikTokShopList();
@@ -2917,7 +3073,7 @@ function restoreLocaleUiState() {
   if (saved.endDate) $('#endDate').value = saved.endDate;
   window.dispatchEvent(new CustomEvent('shopee-date-range-sync'));
 
-  const view = ['overview', 'store', 'ads', 'funnel', 'orders', 'erp', 'health', 'status', 'tiktok', 'tiktok-store', 'tiktok-ads', 'tiktok-health', 'tiktok-creators'].includes(saved.view) ? saved.view : 'overview';
+  const view = ['overview', 'store', 'ads', 'funnel', 'orders', 'erp', 'health', 'status', 'tiktok', 'tiktok-orders', 'tiktok-store', 'tiktok-ads', 'tiktok-health', 'tiktok-creators'].includes(saved.view) ? saved.view : 'overview';
   const adsType = ['manual', 'auto', 'groups'].includes(saved.adsType) ? saved.adsType : 'manual';
   const adStatus = ['all', 'ongoing', 'paused', 'ended', 'deleted'].includes(saved.adStatus) ? saved.adStatus : 'all';
   state.view = view;
@@ -3254,12 +3410,37 @@ $('#funnelProductsGroupToggle')?.addEventListener('click', () => {
   $('#tiktokHealthRefreshBtn')?.addEventListener('click', () => loadTikTokHealth());
   $('#tiktokCreatorsRefreshBtn')?.addEventListener('click', () => loadTikTokCreators());
   $('#tiktokCreatorsSyncBtn')?.addEventListener('click', () => syncTikTokCreators());
+  $('#tiktokOrdersQueryBtn')?.addEventListener('click', () => {
+    tiktokOrdersState.page = 1;
+    loadTikTokOrders().catch(() => {});
+  });
+  $('#tiktokOrdersSyncBtn')?.addEventListener('click', () => syncTikTokOrders());
+  $('#tiktokOrdersExportBtn')?.addEventListener('click', () => window.TikTokUI?.exportOrdersCsv());
+  $('#tiktokOrdersPrevBtn')?.addEventListener('click', () => {
+    if (tiktokOrdersState.page <= 1) return;
+    tiktokOrdersState.page -= 1;
+    loadTikTokOrders().catch(() => {});
+  });
+  $('#tiktokOrdersNextBtn')?.addEventListener('click', () => {
+    tiktokOrdersState.page += 1;
+    loadTikTokOrders().catch(() => {});
+  });
+  $('#tiktokOrdersStatus')?.addEventListener('change', () => {
+    tiktokOrdersState.page = 1;
+    loadTikTokOrders().catch(() => {});
+  });
+  $('#tiktokOrdersSearch')?.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter') return;
+    tiktokOrdersState.page = 1;
+    loadTikTokOrders().catch(() => {});
+  });
   // 四个新页签的店铺选择器：换了店就重新读该页签的数据。
   for (const [id, loader] of [
     ['tiktokStoreSelect', loadTikTokStoreDiagnosis],
     ['tiktokAdsDiagnosisSelect', loadTikTokAdsDiagnosis],
     ['tiktokHealthSelect', loadTikTokHealth],
     ['tiktokCreatorsSelect', loadTikTokCreators],
+    ['tiktokOrdersSelect', loadTikTokOrders],
   ]) {
     $('#' + id)?.addEventListener('change', (event) => {
       state.tiktokShopId = event.target.value;
