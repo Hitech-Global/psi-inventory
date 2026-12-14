@@ -296,7 +296,7 @@
       '卖家折扣', '平台折扣', '卖家券', '平台券', 'AMS 佣金', '活动'];
     const body = items.map(item => (
       `<tr>
-         <td><div class="order-detail-item"><strong title="${esc(item.name)}">${esc(item.name)}</strong>${item.modelName ? `<small>${esc(item.modelName)}</small>` : ''}</div></td>
+         <td><div class="order-detail-item">${item.imageUrl ? `<img class="order-detail-item-thumb" src="${esc(item.imageUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}<div class="order-detail-item-text"><strong title="${esc(item.name)}">${esc(item.name)}</strong>${item.modelName ? `<small>${esc(item.modelName)}</small>` : ''}</div></div></td>
          <td class="mono">${esc(item.modelSku || item.itemSku || '—')}</td>
          <td class="num">${esc(plainCell(item.quantity))}</td>
          <td class="num">${moneyCell(item.originalPrice, currency)}</td>
@@ -491,9 +491,16 @@
     if (!items.length) {
       return '<div class="order-detail-empty">这笔订单没有已同步的商品行。</div>';
     }
+    // ★ 商品图 —— 按 Shopee 订单后台那一块的排法：左边一张缩略图，
+    //   右边是商品名与规格（规格是灰色小字）。
+    //   图取的是平台给的 image_info.image_url（订单明细 get_order_detail 的原样存档），
+    //   不是我们自己拼的。加载不出来就把 <img> 移除 —— 留一个碎图标比没有更难看。
+    const thumb = item => (item.imageUrl
+      ? `<img class="order-detail-item-thumb" src="${esc(item.imageUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`
+      : '');
     const rows = items.map(item => (
       `<tr>
-         <td><div class="order-detail-item"><strong title="${esc(item.name)}">${esc(item.name)}</strong>${item.modelName ? `<small>${esc(item.modelName)}</small>` : ''}</div></td>
+         <td><div class="order-detail-item">${thumb(item)}<div class="order-detail-item-text"><strong title="${esc(item.name)}">${esc(item.name)}</strong>${item.modelName ? `<small>${esc(item.modelName)}</small>` : ''}</div></div></td>
          <td class="num">${moneyCell(item.discountedPrice, currency)}</td>
          <td class="num">${esc(plainCell(item.quantity))}</td>
        </tr>`

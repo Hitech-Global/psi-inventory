@@ -152,3 +152,39 @@ test('★ 表格内容必须撤掉继承来的 white-space:nowrap', () => {
   assert.match(css, /\.order-detail-items-table \.order-detail-item strong,[^}]*\{white-space:normal\}/,
     '商品名也要 white-space:normal');
 });
+
+/**
+ * 商品行要有商品图 —— 按 Shopee 订单后台「Payment Information」那一块的排法：
+ * 左边一张缩略图，右边商品名与规格（灰色小字）。
+ *
+ * 用户截图（2026-12-14）：我们的付款信息里「商品」列只有一段文字，
+ * 而 Shopee 后台那一块左边有一张缩略图 —— 核对订单时图比名字更快认出来。
+ *
+ * 图是平台给的 image_info.image_url（订单明细 get_order_detail 的原样存档），
+ * 不是我们自己拼的链接；取不到就空着，不拿别处的图凑。
+ */
+test('★ 商品行按后台格式带上缩略图', () => {
+  const { buildItemRows } = require('../src/order-detail');
+  const mk = raw => buildItemRows(
+    [{ item_id: 1, model_id: 2, item_sku: 'X', quantity: 1, raw_json: raw }], [])[0];
+
+  // 平台的 image_info 有两种形状，外加两处备选
+  assert.equal(mk({ image_info: { image_url: 'https://cf.shopee.com.my/file/a_tn' } }).imageUrl,
+    'https://cf.shopee.com.my/file/a_tn');
+  assert.equal(mk({ image_info: { image_url: ['https://a/1_tn', 'https://a/2_tn'] } }).imageUrl,
+    'https://a/1_tn');
+  assert.equal(mk({ model_info: { model_image: ['https://a/m_tn'] } }).imageUrl, 'https://a/m_tn');
+  // 没有图就是没有 —— 不能拿别处的图凑
+  assert.equal(mk({ item_name: 'T' }).imageUrl, '');
+  assert.equal(mk({ image_info: { image_url: '' } }).imageUrl, '');
+
+  // 前端：窄表与宽表都要画出来
+  assert.match(ordersSource, /order-detail-item-thumb/, '商品行要画缩略图');
+  assert.match(ordersSource, /referrerpolicy="no-referrer"/, '图片要带 referrerpolicy，图床常查来源');
+  assert.match(ordersSource, /onerror="this\.remove\(\)"/, '图加载不出来时移除，别留碎图标');
+  // 样式：固定尺寸 + 裁切填满
+  assert.match(css, /\.order-detail-item-thumb\{[^}]*width:40px[^}]*height:40px/, '缩略图要固定尺寸');
+  assert.match(css, /\.order-detail-item-thumb\{[^}]*object-fit:cover/, '缩略图要裁切填满');
+  // 排法：图在左、文字在右（横向）
+  assert.match(css, /\.order-detail-item\{[^}]*flex-direction:row/, '商品行要横排：图在左、文字在右');
+});

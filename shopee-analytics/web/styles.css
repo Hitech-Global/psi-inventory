@@ -2018,11 +2018,21 @@ details.shop-add>.connections-add-note{margin-top:10px}
 .order-detail-items-table .order-detail-item strong,
 .order-detail-items-table .order-detail-item small{white-space:normal}
 .order-detail-items-table tbody td.num{white-space:nowrap;font-size:11.5px}
-.order-detail-item{display:flex;flex-direction:column;gap:2px;max-width:260px}
+/* ★ 商品行按 Shopee 订单后台「Payment Information」那一块的排法：
+   左边一张缩略图，右边是商品名与规格（规格是灰色小字）。
+   图是平台给的 image_info.image_url，不是我们自己拼的链接。 */
+.order-detail-item{display:flex;flex-direction:row;align-items:flex-start;gap:9px;max-width:320px}
+.order-detail-item-text{min-width:0;flex:1 1 auto}
 .order-detail-item strong{font-size:11.5px;font-weight:600;line-height:1.4}
 .order-detail-item small{color:#86868b;font-size:10px}
+/* 缩略图：固定 40×40，裁切填满，加一圈浅边。
+   加载不出来时 JS 会把这个 <img> 移除 —— 留个碎图标比没有更难看。 */
+.order-detail-item-thumb{
+  width:40px;height:40px;flex:0 0 auto;object-fit:cover;
+  border-radius:5px;border:1px solid #ececef;background:#f5f5f7;
+}
 /* 夹行要 display:-webkit-box，而 flex item 的 display 会被 blockify —— 所以这里改成块级 */
-.order-detail-items-table .order-detail-item{display:block;max-width:none}
+.order-detail-items-table .order-detail-item{display:flex;max-width:none}
 /* ★ 商品名**完整换行显示**，不夹行 ——
    试过 -webkit-line-clamp + word-break:break-word：夹行会把长英文名截在词中间
    （「…USB 2.0 Flash Driv」后面直接跳到「8GB」，中间一截没了），

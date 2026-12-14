@@ -267,6 +267,31 @@ function buildFeeGroups(income, buyerPaymentInfo) {
   return groups;
 }
 
+/**
+ * 商品图。
+ *
+ * ★ 平台把图放在 image_info 里，形状有两种：
+ *   { image_url: "https://..." }        —— 一个字符串
+ *   { image_url: ["https://...", ...] } —— 一个数组（多图）
+ *   另有一处 model_info.model_image（数组）。
+ * 三处都找一遍，取第一个能用的。
+ *   结算明细（get_escrow_detail）那边通常不带图，
+ *   所以以订单明细（get_order_detail）那份为准。
+ */
+function pickImageUrl(source) {
+  if (!source || typeof source !== 'object') return '';
+  const info = source.image_info;
+  const fromInfo = Array.isArray(info?.image_url) ? info.image_url[0] : info?.image_url;
+  if (typeof fromInfo === 'string' && fromInfo) return fromInfo;
+  const modelImages = source.model_info?.model_image;
+  const fromModel = Array.isArray(modelImages) ? modelImages[0] : modelImages;
+  if (typeof fromModel === 'string' && fromModel) return fromModel;
+  const images = source.images;
+  const fromImages = Array.isArray(images) ? images[0] : images;
+  if (typeof fromImages === 'string' && fromImages) return fromImages;
+  return '';
+}
+
 function itemKey(item) {
   return `${item.item_id ?? item.itemId ?? 0}:${item.model_id ?? item.modelId ?? 0}`;
 }
@@ -294,6 +319,7 @@ function buildItemRows(dbItems, incomeItems) {
       key,
       name: income?.item_name || raw.item_name || db.item_sku || '(未命名商品)',
       modelName: income?.model_name || raw.model_name || '',
+      imageUrl: pickImageUrl(raw) || pickImageUrl(income) || '',
       itemSku: income?.item_sku || db.item_sku || '',
       modelSku: income?.model_sku || db.model_sku || '',
       quantity: income?.quantity_purchased ?? db.quantity ?? null,
@@ -316,6 +342,7 @@ function buildItemRows(dbItems, incomeItems) {
       key,
       name: income.item_name || '(未命名商品)',
       modelName: income.model_name || '',
+      imageUrl: pickImageUrl(income) || '',
       itemSku: income.item_sku || '',
       modelSku: income.model_sku || '',
       quantity: income.quantity_purchased ?? null,
