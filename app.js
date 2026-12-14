@@ -18791,8 +18791,8 @@ async function wacConfirm(batchId){
         const changePct=(newWac!=null&&oldWac>0)?((newWac-oldWac)/oldWac*100):null;
         const tips=wacCalcBuildTips(it,m,oldQty,oldWac,oldValue,newWac);
         const oldQtyCell=historical
-          ? '<td class="wac-left-cell" style="text-align:left!important">'+(oldQty==null?'历史记录缺失':oldQty.toLocaleString())+'</td>'
-          : '<td><input type="number" id="wac-old-'+i+'" value="" placeholder="手动填写" min="0" step="1" style="width:100px;padding:4px;text-align:right;background:#fffbe6" oninput="recalcWacRow('+i+');wacValidateInputs()"></td>';
+          ? '<td class="wac-left-cell" style="text-align:left!important">'+(oldQty==null?t("wac.detail.missing_history","历史记录缺失"):oldQty.toLocaleString())+'</td>'
+          : '<td><input type="number" id="wac-old-'+i+'" value="" placeholder="' + esc(t("wac.detail.manual","手动填写")) + '" min="0" step="1" style="width:100px;padding:4px;text-align:right;background:#fffbe6" oninput="recalcWacRow('+i+');wacValidateInputs()"></td>';
         return '<tr>' +
           '<td class="cell-id" style="position:sticky;left:0;background:var(--surface,#fff);z-index:1;text-align:left!important">'+esc(it.sku_code)+'</td>' +
           '<td class="wac-left-cell" style="text-align:left!important">'+(it.batch_qty||0).toLocaleString()+'</td>' +
@@ -18803,14 +18803,14 @@ async function wacConfirm(batchId){
           '<td class="wac-left-cell" style="text-align:left!important">'+wacCalcHover(wacCalcFmtMoney(it.total_landing_cost_local||0),tips.batchTotal)+'</td>' +
           oldQtyCell +
           '<td class="wac-left-cell" style="text-align:left!important">'+wacCalcHover(wacCalcFmtMoney(oldWac),tips.oldWac)+'</td>' +
-          (historical?'<td class="wac-left-cell" style="text-align:left!important">'+(oldValue==null?'历史记录缺失':wacCalcHover(wacCalcFmtMoney(oldValue),tips.oldValue))+'</td>':'<td class="wac-left-cell" style="text-align:left!important" id="wac-old-value-'+i+'">待上传</td>') +
-          (historical?'<td class="wac-left-cell" style="text-align:left!important;color:#1677ff">'+(newWac==null?'历史记录缺失':wacCalcHover(wacCalcFmtMoney(newWac),tips.newWac))+'</td>':'<td class="wac-left-cell" style="text-align:left!important;color:#1677ff" id="wac-new-'+i+'">待上传</td>') +
+          (historical?'<td class="wac-left-cell" style="text-align:left!important">'+(oldValue==null?t("wac.detail.missing_history","历史记录缺失"):wacCalcHover(wacCalcFmtMoney(oldValue),tips.oldValue))+'</td>':'<td class="wac-left-cell" style="text-align:left!important" id="wac-old-value-'+i+'">' + esc(t("wac.detail.await_upload","待上传")) + '</td>') +
+          (historical?'<td class="wac-left-cell" style="text-align:left!important;color:#1677ff">'+(newWac==null?t("wac.detail.missing_history","历史记录缺失"):wacCalcHover(wacCalcFmtMoney(newWac),tips.newWac))+'</td>':'<td class="wac-left-cell" style="text-align:left!important;color:#1677ff" id="wac-new-'+i+'">' + esc(t("wac.detail.await_upload","待上传")) + '</td>') +
           (historical?'<td class="wac-left-cell" style="text-align:left!important">'+(changePct==null?'—':(changePct>0?'+':'')+changePct.toFixed(2)+'%')+'</td>':'<td class="wac-left-cell" style="text-align:left!important" id="wac-change-'+i+'">—</td>') +
         '</tr>';
       }).join('');
 
       const opBar=m.already_confirmed
-        ? '<div class="wac-opbar"><span class="wac-import-status ok">✓ 已确认历史快照 · 只读展示</span></div>'
+        ? '<div class="wac-opbar"><span class="wac-import-status ok">' + esc(t("wac.detail.readonly","✓ 已确认历史快照 · 只读展示")) + '</span></div>'
         : '<div class="wac-opbar">'+
           '<button class="btn btn-secondary btn-sm" onclick="exportWacOldInventoryTemplate()">📥 '+t('wac.btn_export_old','导出旧库存模板')+'</button>'+
           '<button class="btn btn-secondary btn-sm" onclick="importWacOldInventory()">📤 '+t('wac.btn_import_old','导入旧库存')+'</button>'+
@@ -18827,25 +18827,25 @@ async function wacConfirm(batchId){
         '<div class="wac-table-scroll" style="overflow:auto;max-height:52vh">'+
         '<table class="data-table wac-left-align" style="table-layout:auto;min-width:1450px;text-align:left"><thead><tr>'+
           '<th style="position:sticky;top:0;left:0;z-index:4;background:var(--table-head-bg,#f5f6f8);text-align:left!important">SKU</th>'+
-          '<th style="text-align:left!important">到货数量</th><th style="text-align:left!important">'+(m.transport_basis==='kg'?'毛重(KG)':'CBM')+'</th>'+
+          '<th style="text-align:left!important">' + esc(t("wac.detail.arrival_qty","到货数量")) + '</th><th style="text-align:left!important">'+(m.transport_basis==='kg'?t("wac.detail.gross_weight","毛重(KG)"):'CBM')+'</th>'+
           '<th style="text-align:left!important">FOB Price ('+esc(m.ci_currency||'')+')</th>'+
           '<th style="text-align:left!important">FOB Price ('+esc(m.local_currency||'')+')</th>'+
           '<th style="text-align:left!important">Unit Landed Cost ('+esc(m.local_currency||'')+')</th>'+
-          '<th style="text-align:left!important">本批次总成本 ('+esc(m.local_currency||'')+')</th>'+
-          '<th style="text-align:left!important">原库存数量</th>'+
-          '<th style="text-align:left!important">原单位成本 / 当前WAC ('+esc(m.local_currency||'')+')</th>'+
-          '<th style="text-align:left!important">原库存总成本 ('+esc(m.local_currency||'')+')</th>'+
-          '<th style="text-align:left!important">新加权平均成本 ('+esc(m.local_currency||'')+')</th>'+
-          '<th style="text-align:left!important">较上次WAC变化</th>'+
+          '<th style="text-align:left!important">' + esc(t("wac.detail.batch_cost","本批次总成本")) + ' ('+esc(m.local_currency||'')+')</th>'+
+          '<th style="text-align:left!important">' + esc(t("wac.detail.old_qty","原库存数量")) + '</th>'+
+          '<th style="text-align:left!important">' + esc(t("wac.detail.old_wac","原单位成本 / 当前WAC")) + ' ('+esc(m.local_currency||'')+')</th>'+
+          '<th style="text-align:left!important">' + esc(t("wac.detail.old_value","原库存总成本")) + ' ('+esc(m.local_currency||'')+')</th>'+
+          '<th style="text-align:left!important">' + esc(t("wac.detail.new_wac","新加权平均成本")) + ' ('+esc(m.local_currency||'')+')</th>'+
+          '<th style="text-align:left!important">' + esc(t("wac.detail.wac_change","较上次WAC变化")) + '</th>'+
         '</tr></thead><tbody>'+rowsHtml+'</tbody></table></div>';    }
 
     let notificationSectionHtml='';
     if(blockers.length===0&&!m.already_confirmed){
-      notificationSectionHtml='<div class="detail-section" id="wac-cc-section"><h3>成本变动通知</h3>'+
-        '<div style="font-size:12px;color:var(--text-secondary);margin-bottom:8px">选择需要接收本次 WAC 成本变动报告的飞书人员，可多选；不选择则只确认 WAC、不发送通知。</div>'+
-        '<div class="cc-list" id="wac-cc-list"><span style="font-size:12px;color:var(--text-secondary)">正在加载抄送人员…</span></div></div>';
+      notificationSectionHtml='<div class="detail-section" id="wac-cc-section"><h3>' + esc(t("wac.detail.notification_title","成本变动通知")) + '</h3>'+
+        '<div style="font-size:12px;color:var(--text-secondary);margin-bottom:8px">' + esc(t("wac.detail.notification_hint","选择需要接收本次 WAC 成本变动报告的飞书人员，可多选；不选择则只确认 WAC、不发送通知。")) + '</div>'+
+        '<div class="cc-list" id="wac-cc-list"><span style="font-size:12px;color:var(--text-secondary)">' + esc(t("wac.detail.loading_cc","正在加载抄送人员…")) + '</span></div></div>';
     }else if(m.already_confirmed){
-      notificationSectionHtml='<div class="detail-section"><h3>成本变动通知记录</h3><div id="wac-notification-history"><span style="font-size:12px;color:var(--text-secondary)">正在加载通知记录…</span></div></div>';
+      notificationSectionHtml='<div class="detail-section"><h3>' + esc(t("wac.detail.notification_history","成本变动通知记录")) + '</h3><div id="wac-notification-history"><span style="font-size:12px;color:var(--text-secondary)">' + esc(t("wac.detail.loading_history","正在加载通知记录…")) + '</span></div></div>';
     }
     const head='<div class="form-card" style="box-shadow:none;padding:0;display:flex;flex-direction:column;overflow:visible">'+
       batchInfo+blockerHtml+warningHtml+costFactsHtml+skuTableHtml+notificationSectionHtml+
@@ -18872,7 +18872,7 @@ async function wacConfirm(batchId){
       }).catch(function(e){
         if(window.__wacPreviewLoadToken!==wacPreviewLoadToken)return;
         const target=document.getElementById('wac-cc-list');
-        if(target)target.innerHTML='<span style="font-size:12px;color:#cf1322">抄送人员加载失败：'+esc(e&&e.message||'未知错误')+'。不影响 WAC 确认。</span>';
+        if(target)target.innerHTML='<span style="font-size:12px;color:#cf1322">' + esc(t("wac.detail.cc_failed","抄送人员加载失败：{message}。不影响 WAC 确认。",{message:e&&e.message||t("wac.detail.unknown","未知错误")})) + '</span>';
       });
     }else if(m.already_confirmed){
       window._wacNotificationRetryBatchId=String(batchId||'');
@@ -18883,7 +18883,7 @@ async function wacConfirm(batchId){
       }).catch(function(e){
         if(window.__wacPreviewLoadToken!==wacPreviewLoadToken)return;
         const target=document.getElementById('wac-notification-history');
-        if(target)target.innerHTML=renderWacNotificationHistory({logs:[],error:e&&e.message||'通知记录加载失败'},batchId);
+        if(target)target.innerHTML=renderWacNotificationHistory({logs:[],error:e&&e.message||t("wac.detail.notification_failed","通知记录加载失败")},batchId);
       });
     }
   }catch(e){showToast(e.message,'danger')}
