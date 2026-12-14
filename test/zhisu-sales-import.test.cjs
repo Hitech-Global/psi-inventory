@@ -46,6 +46,8 @@ test('detects the native Zhisu export and maps its columns into PSI sales record
   assert.equal(record.order_date, '2026-11-01');
   assert.equal(record.country, '马来西亚');
   assert.equal(record.shop_platform, '线上渠道');
+  assert.equal(record.platform, 'SHOPEE');
+  assert.equal(record.platform_store, 'Redragon Malaysia OS(MY)');
   assert.equal(record.sku_code, 'M724');
   assert.equal(record.quantity, 1);
   assert.equal(record.is_valid_order, 1);
@@ -54,6 +56,20 @@ test('detects the native Zhisu export and maps its columns into PSI sales record
   assert.match(record.remark, /仓库=至速仓/);
   assert.match(record.remark, /源文件仓库=吉隆坡一号仓/);
   assert.match(record.remark, /支付方式=Credit \/ Debit Card/);
+});
+
+test('preserves native platform and store for Malaysia and Thailand without changing country or channel', () => {
+  const parsed = Zhisu.parseZhisuWorkbook(workbook([
+    row(),
+    row({ 0: 'EC-TH-1', 2: 'TH-ORDER-1', 4: 'TIKTOK', 5: 'Redragon TH OS(TH)', 6: '泰国一号仓' }),
+    row({ 0: 'EC-MY-2', 2: 'MY-ORDER-2', 4: '', 5: '' })
+  ]), 'orders.xlsx', fakeXlsx());
+  assert.deepEqual(parsed.records.map(r => [r.country, r.shop_platform, r.platform, r.platform_store]), [
+    ['马来西亚', '线上渠道', 'SHOPEE', 'Redragon Malaysia OS(MY)'],
+    ['泰国', '线上渠道', 'TIKTOK', 'Redragon TH OS(TH)'],
+    ['马来西亚', '线上渠道', '', '']
+  ]);
+  assert.ok(parsed.records.every(r => r.quantity === 1 && r.is_valid_order === 1 && r._errors.length === 0));
 });
 
 test('blank payment method and unpaid status are excluded before import', () => {
@@ -232,6 +248,43 @@ function createSalesImportDatabase(seedRecords) {
     executeSalesImport: SalesImport.executeSalesImport
   };
 }
+
+test('Zhisu re-import fills only missing platform and store without changing existing business data', async () => {
+  const parsed = Zhisu.parseZhisuWorkbook(workbook([row()]), 'orders.xlsx', fakeXlsx()).records[0];
+  const original = {
+    ...parsed, id: 'zhisu-existing', platform: '', platform_store: '',
+    brand: 'Redragon', quantity: 7, order_date: '2026-10-31',
+    remark: 'original remark', import_batch_id: 'first-import'
+  };
+  const { raw, adapter, executeSalesImport } = createSalesImportDatabase([original]);
+  try {
+    const result = await executeSalesImport(adapter, [{ ...parsed, brand: 'Redragon' }], {
+      importBatchId: 'second-import', idFactory: () => 'must-not-insert'
+    });
+    assert.equal(result.result.inserted, 0);
+    assert.equal(result.result.updated, 1);
+    const stored = raw.prepare('SELECT * FROM sales_records WHERE id = ?').get('zhisu-existing');
+    assert.equal(stored.platform, 'SHOPEE');
+    assert.equal(stored.platform_store, 'Redragon Malaysia OS(MY)');
+    assert.equal(stored.quantity, 7);
+    assert.equal(stored.order_date, '2026-10-31');
+    assert.equal(stored.country, '马来西亚');
+    assert.equal(stored.remark, 'original remark');
+    assert.equal(stored.is_valid_order, 1);
+    assert.equal(stored.original_order_status, '已完成');
+    const again = await executeSalesImport(adapter, [{ ...parsed, brand: 'Redragon', platform: 'OTHER', platform_store: 'Other shop' }], {
+      importBatchId: 'third-import', idFactory: () => 'must-not-insert'
+    });
+    assert.equal(again.result.inserted, 0);
+    assert.equal(again.result.updated, 0);
+    const preserved = raw.prepare('SELECT * FROM sales_records WHERE id = ?').get('zhisu-existing');
+    assert.equal(preserved.platform, 'SHOPEE');
+    assert.equal(preserved.platform_store, 'Redragon Malaysia OS(MY)');
+    assert.equal(raw.prepare('SELECT COUNT(*) AS count FROM sales_records').get().count, 1);
+  } finally {
+    raw.close();
+  }
+});
 
 test('Zhisu re-import updates only status and True/False, preserving original date and quantity', async () => {
   const original = {
