@@ -11,6 +11,7 @@
  * 并发安全：db-pg.js 内部使用 AsyncLocalStorage 路由事务连接，绝不依赖模块级全局 txClient。
  */
 
+const dbRequestContext = require('./db-request-context');
 const driver = (process.env.DB_DRIVER || 'sqlite').toLowerCase();
 
 // genId 与驱动无关，统一在此定义（驱动实现不得覆盖）。
@@ -102,6 +103,7 @@ if (driver === 'pg') {
   }
 
   function syncRequest(type, sql, params) {
+    var requestContext = dbRequestContext.getStore();
     // poisoned 状态下，先彻底重建 worker 与通道，避免复用未知状态的连接/错位队列
     if (poisoned) createWorker();
 
@@ -114,7 +116,19 @@ if (driver === 'pg') {
       worker.postMessage({ id: id, type: type, sql: sql, params: params, tEnter: Date.now() });
 
       // 同步等待 worker 完成（30 秒超时）
+      var waitStartedAt = Date.now();
       var status = Atomics.wait(int32, 0, 0, 30000);
+      var waitMs = Date.now() - waitStartedAt;
+      if (requestContext) {
+        requestContext.dbCalls++;
+        requestContext.dbWaitMs += waitMs;
+        if (waitMs >= 250) {
+          var routePath = requestContext.req && requestContext.req.route && requestContext.req.route.path
+            ? String(requestContext.req.route.path) : '<middleware-or-unmatched>';
+          console.warn('[DB-SYNC-WAIT] method=' + (requestContext.req && requestContext.req.method || '') +
+            ' path=' + routePath + ' type=' + type + ' waitMs=' + waitMs);
+        }
+      }
       if (status !== 'ok') {
         // 超时：WRITE / 事务内请求 fail-closed，绝不自动重发原 SQL
         var tErr = new Error('[DB-SYNC] ' + (isWrite ? 'WRITE/事务' : '查询') +

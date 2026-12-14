@@ -24,6 +24,7 @@
 require('dotenv').config();
 const express = require('express');
 const { attachResponseTelemetry } = require('./http-response-telemetry');
+const dbRequestContext = require('./db-request-context');
 const path = require('path');
 const crypto = require('crypto');
 const { query, queryOne, run, transaction, genId, initDatabase } = require('./db');
@@ -1533,6 +1534,29 @@ if (require.main === module) {
 // ==================== Express 初始化 ====================
 const app = express();
 app.set('trust proxy', 1); // Render 反向代理 TLS 终止后，使 req.protocol/req.secure 正确反映客户端原始协议
+
+// Request-scoped diagnostics for the synchronous PostgreSQL bridge.
+// No SQL text, bind values, query strings, or request bodies are logged.
+app.use((req, res, next) => {
+  const trace = { req, startedAt: Date.now(), dbCalls: 0, dbWaitMs: 0 };
+  let emitted = false;
+  const emit = () => {
+    if (emitted) return;
+    emitted = true;
+    const durationMs = Date.now() - trace.startedAt;
+    if (durationMs < 1000 && trace.dbWaitMs < 250) return;
+    const routePath = req.route && req.route.path ? String(req.route.path) : '<unmatched>';
+    console.warn('[HTTP-DB-TRACE] method=' + req.method +
+      ' path=' + routePath +
+      ' status=' + res.statusCode +
+      ' durationMs=' + durationMs +
+      ' dbCalls=' + trace.dbCalls +
+      ' dbWaitMs=' + trace.dbWaitMs);
+  };
+  res.once('finish', emit);
+  res.once('close', () => { if (!res.writableFinished) emit(); });
+  dbRequestContext.run(trace, next);
+});
 
 function asyncHandler(fn) {
   return function (req, res, next) {
