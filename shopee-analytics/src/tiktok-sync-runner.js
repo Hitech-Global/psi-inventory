@@ -495,25 +495,29 @@ class TikTokSyncRunner {
    * page_token 只在有值时带上：把 null 传给平台会被当成参数非法。
    */
   buildRequest({ name, endpoint, window, pageToken }) {
+    // 2026-12-14 实测：TikTok 的 POST 列表端点把分页/时间参数放在 **query string** 里校验。
+    //   放 JSON body 会被网关直接拒：36009004 `PageSize is a required field and has not been provided.`
+    //   （page_size / pageSize 放 body 都试过，均失败；放 query 用 snake_case 才通过。）
+    // finance/statements 另外强制要求 sort_field，目前只接受 statement_time。
     if (name === 'orders') {
       return {
-        query: {},
-        body: {
+        query: {
           ...(pageToken ? { page_token: pageToken } : {}),
           page_size: this.pageSize,
           start_date: window.startDate,
           end_date: window.endDate,
           time_zone: 'UTC',
         },
+        body: undefined,
       };
     }
     if (name === 'products') {
       return {
-        query: {},
-        body: {
+        query: {
           ...(pageToken ? { page_token: pageToken } : {}),
           page_size: this.pageSize,
         },
+        body: undefined,
       };
     }
     if (name === 'statements') {
@@ -523,6 +527,7 @@ class TikTokSyncRunner {
           page_size: this.pageSize,
           statement_time_start: window.startDate,
           statement_time_end: window.endDate,
+          sort_field: 'statement_time',
         },
         body: undefined,
       };

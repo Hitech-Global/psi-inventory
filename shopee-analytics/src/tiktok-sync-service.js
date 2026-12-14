@@ -162,7 +162,8 @@ class TikTokSyncService {
     let pageIndex = 0;
 
     for (;;) {
-      const body = {
+      // 分页与时间条件必须放 query string —— 放 body 会被 TikTok 拒为 36009004 PageSize required（2026-12-14 实测）。
+      const query = {
         ...(pageToken ? { page_token: pageToken } : {}),
         page_size: 100,
         start_date: startDate,
@@ -175,14 +176,14 @@ class TikTokSyncService {
         accessToken: credentials.accessToken,
         requiresShopCipher: endpoint.requiresShopCipher,
         shopCipher: credentials.shopCipher,
-        body,
+        query,
       });
 
       await this.recordSnapshot({
         endpointKey: 'orderSearch',
         shopId,
         shopCipher: credentials.shopCipher,
-        requestJson: body,
+        requestJson: query,
         responseJson: data,
         eventDateFrom: startDate,
         eventDateTo: endDate,
@@ -219,7 +220,8 @@ class TikTokSyncService {
     let pageIndex = 0;
 
     for (;;) {
-      const body = {
+      // 同 syncOrders：page_size 放 query string，放 body 会被拒。
+      const query = {
         ...(pageToken ? { page_token: pageToken } : {}),
         page_size: 100,
       };
@@ -229,14 +231,14 @@ class TikTokSyncService {
         accessToken: credentials.accessToken,
         requiresShopCipher: endpoint.requiresShopCipher,
         shopCipher: credentials.shopCipher,
-        body,
+        query,
       });
 
       await this.recordSnapshot({
         endpointKey: 'productSearch',
         shopId,
         shopCipher: credentials.shopCipher,
-        requestJson: body,
+        requestJson: query,
         responseJson: data,
       });
 
@@ -275,6 +277,8 @@ class TikTokSyncService {
         page_size: 100,
         statement_time_start: startDate,
         statement_time_end: endDate,
+        // 平台强制要求，且只接受 statement_time（2026-12-14 实测）。
+        sort_field: 'statement_time',
       };
       const data = await this.client.request({
         path: endpoint.path,
