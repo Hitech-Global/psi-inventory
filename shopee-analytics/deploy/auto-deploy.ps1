@@ -73,6 +73,22 @@ function Invoke-DirectRest {
     try {
         [System.Net.WebRequest]::DefaultWebProxy = $null
         $headers = @{ 'User-Agent' = 'shopee-auto-deploy' }
+        # ★ 带 token 的话，未认证的 60 次/小时限流就绕开了 ——
+        #   带 token 是 5000 次/小时。
+        #   ★ 为什么需要：生产机与开发机往往共用同一个公网出口 IP，
+        #   一次开发性的密集查询（比如连续查 CI 状态）就会把额度耗光，
+        #   于是**生产机的部署**跟着一起 403 —— 部署被无限期推迟，
+        #   而且报错是「网络失败」，跟真网络故障分不开。
+        # ★ token 不写死在脚本里：从环境变量 GITHUB_TOKEN 或
+        #   runtime/github-token.txt 读，都没有就照旧走未认证。
+        $token = $env:GITHUB_TOKEN
+        if (-not $token) {
+            $tokenFile = Join-Path (Split-Path -Parent $PSScriptRoot) 'deploy\desktop\runtime\github-token.txt'
+            if (Test-Path $tokenFile) {
+                try { $token = ([IO.File]::ReadAllText($tokenFile)).Trim() } catch { $token = '' }
+            }
+        }
+        if ($token) { $headers['Authorization'] = 'Bearer ' + $token }
         $cache = $null
         if ($CacheKey) { $cache = Get-ApiCache }
 
