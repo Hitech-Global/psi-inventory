@@ -275,11 +275,18 @@ function Write-Log([string]$Message) {
 #   20 分钟 + 无缝轮换，是这两头之间的折中。
 function Invoke-TunnelRefresh {
     try {
-        $instances = @(Get-Process cloudflared -ErrorAction SilentlyContinue)
+        # ★ 用 CIM 读启动时间，而不是 Get-Process 的 StartTime。
+        #   Get-Process 的 StartTime 要 SeDebugPrivilege，而轮换起来的新实例
+        #   是以 SYSTEM 启动的 —— 于是**以 Administrator 身份触发的部署**
+        #   读它们会报「拒绝访问」，每一轮检查都直接跳过（那一轮就白跑了）。
+        #   实测 2026-12-14 20:15 起就是这个现象，每分钟一条 skipped 日志。
+        #   CIM 的 Win32_Process.CreationDate 不需要那个权限。
+        # ★ 注意：CIM 对象没有 .Id，进程号是 .ProcessId —— 下面用到的都改了。
+        $instances = @(Get-CimInstance Win32_Process -Filter "Name='cloudflared.exe'" -ErrorAction SilentlyContinue)
         if ($instances.Count -eq 0) { return }
 
-        $oldest = $instances | Sort-Object -Property StartTime | Select-Object -First 1
-        $ageMinutes = ((Get-Date) - $oldest.StartTime).TotalMinutes
+        $oldest = $instances | Sort-Object -Property CreationDate | Select-Object -First 1
+        $ageMinutes = ((Get-Date) - $oldest.CreationDate).TotalMinutes
         if ($ageMinutes -lt 20) { return }
 
         $exe = 'C:\cloudflared\cloudflared.exe'
@@ -287,7 +294,7 @@ function Invoke-TunnelRefresh {
         if (-not (Test-Path -LiteralPath $exe)) { return }
         if (-not (Test-Path -LiteralPath $cfg)) { return }
 
-        Write-Log ("Tunnel refresh: oldest instance pid=" + $oldest.Id + " has been up " + [int]$ageMinutes + " minutes; rotating.")
+        Write-Log ("Tunnel refresh: oldest instance pid=" + $oldest.ProcessId + " has been up " + [int]$ageMinutes + " minutes; rotating.")
 
         $new = Start-Process -FilePath $exe `
             -ArgumentList '--config', $cfg, 'tunnel', 'run' `
@@ -317,7 +324,7 @@ function Invoke-TunnelRefresh {
         }
 
         foreach ($old in $instances) {
-            try { Stop-Process -Id $old.Id -Force -ErrorAction SilentlyContinue } catch { }
+            try { Stop-Process -Id $old.ProcessId -Force -ErrorAction SilentlyContinue } catch { }
         }
         Write-Log ("Tunnel refreshed: replaced " + $instances.Count + " old instance(s) with pid " + $new.Id + ".")
     } catch {

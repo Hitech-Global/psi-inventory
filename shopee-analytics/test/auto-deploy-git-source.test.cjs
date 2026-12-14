@@ -63,7 +63,7 @@ function testTunnelRefresh() {
   const body = refresh[0];
   const startIndex = body.indexOf('Start-Process');
   const readyIndex = body.indexOf('established.Count -ge 2');
-  const killIndex = body.indexOf('Stop-Process -Id $old.Id');
+  const killIndex = body.indexOf('Stop-Process -Id $old.ProcessId');
   assert.ok(startIndex > 0, 'the new instance must be started');
   assert.ok(readyIndex > startIndex, 'the new instance must be waited for');
   assert.ok(killIndex > readyIndex,
@@ -73,6 +73,25 @@ function testTunnelRefresh() {
     'when the new instance does not register, the old one must be kept');
   assert.doesNotMatch(body, /\?\s*\r?\n/,
     'PowerShell 5.1 has no ternary operator — it is a syntax error there');
+
+  // ★ 启动时间必须用 CIM 的 CreationDate，不能用 Get-Process 的 StartTime。
+  //   Get-Process 的 StartTime 要 SeDebugPrivilege；轮换起来的新实例是
+  //   以 SYSTEM 启动的，于是以 Administrator 身份触发的部署读它们会报
+  //   「拒绝访问」，每一轮检查都跳过 —— 那一轮就白跑了。
+  //   实测 2026-12-14 20:15 起，日志里每分钟一条 "Tunnel refresh skipped"。
+  assert.match(body, /Get-CimInstance Win32_Process -Filter "Name='cloudflared\.exe'"/,
+    'the tunnel refresh must list instances through CIM');
+  assert.match(body, /CreationDate/,
+    'the tunnel refresh must read the start time from CIM CreationDate');
+  assert.doesNotMatch(body, /Get-Process cloudflared/,
+    'Get-Process cannot read StartTime of the SYSTEM-owned instances — use CIM');
+  assert.doesNotMatch(body, /\.StartTime/,
+    'StartTime needs SeDebugPrivilege for the SYSTEM-owned instances — use CreationDate');
+  // ★ CIM 对象的进程号是 ProcessId，不是 Id —— 用错就杀不到。
+  assert.match(body, /\$oldest\.ProcessId/,
+    'the oldest instance must be addressed by ProcessId');
+  assert.match(body, /Stop-Process -Id \$old\.ProcessId/,
+    'the old instances must be stopped by ProcessId');
 }
 
 function testGitFetchIsUsed() {
