@@ -1,0 +1,31 @@
+name: Historical sales async regression
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'server.js'
+      - 'db.js'
+      - 'test/rp-historical-channel-split.test.cjs'
+      - 'test/rp-platform-store-filters.test.cjs'
+      - '.github/workflows/historical-sales-async-checks.yml'
+
+jobs:
+  historical-sales:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install locked dependencies without application postinstall
+        run: npm ci --ignore-scripts
+      - name: Check backend syntax
+        run: |
+          node --check server.js
+          node --check db.js
+      - name: Test historical sales channel split and async pool
+        run: node test/rp-historical-channel-split.test.cjs
+      - name: Test platform/store filtering and one-time startup backfill
+        run: node test/rp-platform-store-filters.test.cjs
