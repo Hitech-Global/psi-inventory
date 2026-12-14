@@ -413,8 +413,33 @@ if (driver === 'pg') {
       ];
       for (var i = 0; i < migrations.length; i++) {
         try {
-          syncRequest('query', migrations[i]);
-          console.log('[DB] migration OK: ' + migrations[i].substring(0, 60) + '...');
+          // SALES-PLATFORM-STORE backfill is a one-time data migration, not recurring schema work.
+          // A persistent system_config marker prevents scanning the full sales_records table on every restart.
+          if (migrations[i].indexOf('UPDATE sales_records SET platform = CASE') === 0) {
+            var salesBackfillKey = '__internal_sales_platform_store_backfill_v1';
+            var salesBackfillMarker = syncRequest(
+              'query',
+              'SELECT value FROM system_config WHERE key = $1',
+              [salesBackfillKey]
+            );
+            var salesBackfillDone = salesBackfillMarker.rows && salesBackfillMarker.rows[0] && salesBackfillMarker.rows[0].value;
+            if (salesBackfillDone) {
+              console.log('[DB] migration SKIP: sales platform/store backfill already completed');
+              continue;
+            }
+            syncRequest('query', migrations[i]);
+            var salesBackfillNow = new Date().toISOString();
+            syncRequest(
+              'query',
+              'INSERT INTO system_config (key, value, description, updated_at) VALUES ($1, $2, $3, $4) ' +
+                'ON CONFLICT(key) DO UPDATE SET value = EXCLUDED.value, description = EXCLUDED.description, updated_at = EXCLUDED.updated_at',
+              [salesBackfillKey, salesBackfillNow, 'One-time backfill of legacy sales platform/store values', salesBackfillNow]
+            );
+            console.log('[DB] migration OK: sales platform/store backfill completed and recorded');
+          } else {
+            syncRequest('query', migrations[i]);
+            console.log('[DB] migration OK: ' + migrations[i].substring(0, 60) + '...');
+          }
         } catch (e) {
           console.error('[DB] migration FAILED: ' + e.message);
         }

@@ -3790,7 +3790,7 @@ app.post('/api/payment-subcategory-sources', requireApiPermission('system_config
 
 // ==================== 系统配置 ====================
 app.get('/api/system-config', requireApiPermission('system_config'), asyncHandler((req, res) => {
-  res.json(query("SELECT * FROM system_config WHERE key NOT IN ('__internal_replenishment_data_revision', '__internal_startup_po_forecast_backfill_v1')").rows);
+  res.json(query("SELECT * FROM system_config WHERE key NOT IN ('__internal_replenishment_data_revision', '__internal_startup_po_forecast_backfill_v1', '__internal_sales_platform_store_backfill_v1')").rows);
 }));
 app.post('/api/system-config', requireApiPermission('system_config'), asyncHandler((req, res) => {
   const { configs } = req.body;
