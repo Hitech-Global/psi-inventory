@@ -783,16 +783,21 @@ function createPriceSystemWacSync(deps) {
       const existingBySku = new Map();
       for (let i = 0; i < schemeSkuCodes.length; i += 400) {
         const part = schemeSkuCodes.slice(i, i + 400);
-        const placeholders = part.map(() => '?').join(',');
+        const lookupPart = wacLookupSkuCodes(part);
+        const placeholders = lookupPart.map(() => '?').join(',');
         const latestRows = query(
           "SELECT wh.id, wh.sku_code, wh.brand, wh.country, wh.warehouse, wh.new_avg_cost, wh.local_currency, wh.ci_no, wh.version_no, wh.confirmed_at, wh.last_inbound_date FROM wac_history wh WHERE wh.sku_code IN (" + placeholders + ") AND LOWER(wh.country) IN (" + aliases.map(() => '?').join(',') + ") AND (COALESCE(wh.brand, '') = '' OR LOWER(wh.brand) = LOWER(?)) AND COALESCE(wh.is_locked, 0) = 1 AND LOWER(COALESCE(wh.confirmation_status, 'confirmed')) NOT IN ('reversed', 'void', 'cancelled') AND wh.confirmed_at IS NOT NULL AND wh.confirmed_at <> '' ORDER BY COALESCE(NULLIF(wh.confirmed_at, ''), NULLIF(wh.last_inbound_date, ''), wh.created_at) DESC, wh.version_no DESC, wh.created_at DESC",
-          part.concat(aliases, [scheme.brand])
+          lookupPart.concat(aliases, [scheme.brand])
         ).rows;
         latestRows.forEach(row => {
           const skuCode = String(row.sku_code || '').trim();
-          if (skuCode && !latestBySku.has(skuCode) && row.new_avg_cost != null && String(row.new_avg_cost).trim() !== '') latestBySku.set(skuCode, row);
+          if (!skuCode || row.new_avg_cost == null || String(row.new_avg_cost).trim() === '') return;
+          if (!latestBySku.has(skuCode)) latestBySku.set(skuCode, row);
+          wacAliasCodesForCanonical(skuCode, schemeSkuCodes).forEach(aliasCode => {
+            if (!latestBySku.has(aliasCode)) latestBySku.set(aliasCode, row);
+          });
         });
-        query('SELECT * FROM price_system_landing_costs WHERE scheme_id = ? AND sku_code IN (' + placeholders + ')', [scheme.id].concat(part)).rows.forEach(row => existingBySku.set(String(row.sku_code || '').trim(), row));
+        query('SELECT * FROM price_system_landing_costs WHERE scheme_id = ? AND sku_code IN (' + part.map(() => '?').join(',') + ')', [scheme.id].concat(part)).rows.forEach(row => existingBySku.set(String(row.sku_code || '').trim(), row));
       }
       let updated = 0;
       let cleared = 0;
@@ -1186,14 +1191,29 @@ function registerPriceSystemRoutes(app, deps) {
     return Array.from(new Set([scheme.country].concat(aliases).map(value => String(value || '').toLowerCase())));
   }
 
+  // Supplier/catalogue SKU aliases resolve to a canonical PSI SKU for WAC only.
+  // Keep the original scheme row and its SKU code unchanged.
+  const WAC_SKU_ALIASES = Object.freeze({ 'BAT M731': 'RDM731' });
+
+  function wacLookupSkuCodes(skuCodes) {
+    const codes = Array.from(new Set((skuCodes || []).map(code => String(code || '').trim()).filter(Boolean)));
+    return Array.from(new Set(codes.concat(codes.map(code => WAC_SKU_ALIASES[code]).filter(Boolean))));
+  }
+
+  function wacAliasCodesForCanonical(canonicalCode, skuCodes) {
+    return (skuCodes || []).map(code => String(code || '').trim())
+      .filter(code => WAC_SKU_ALIASES[code] === canonicalCode);
+  }
+
   function latestWacRowsForSkus(req, scheme, skuCodes) {
     const latest = new Map();
     const countryAliases = wacCountryAliases(scheme);
     const warehouses = scopedWarehouseNames(req);
     for (let i = 0; i < skuCodes.length; i += 400) {
       const part = skuCodes.slice(i, i + 400);
-      let sql = "SELECT wh.id, wh.sku_code, wh.brand, wh.country, wh.warehouse, wh.new_avg_cost, wh.local_currency, wh.ci_no, wh.version_no, wh.confirmed_at, wh.last_inbound_date FROM wac_history wh WHERE wh.sku_code IN (" + part.map(() => '?').join(',') + ") AND LOWER(wh.country) IN (" + countryAliases.map(() => '?').join(',') + ") AND (COALESCE(wh.brand, '') = '' OR LOWER(wh.brand) = LOWER(?)) AND COALESCE(wh.is_locked, 0) = 1 AND LOWER(COALESCE(wh.confirmation_status, 'confirmed')) NOT IN ('reversed', 'void', 'cancelled') AND wh.confirmed_at IS NOT NULL AND wh.confirmed_at <> ''";
-      const params = part.concat(countryAliases, [scheme.brand]);
+      const lookupPart = wacLookupSkuCodes(part);
+      let sql = "SELECT wh.id, wh.sku_code, wh.brand, wh.country, wh.warehouse, wh.new_avg_cost, wh.local_currency, wh.ci_no, wh.version_no, wh.confirmed_at, wh.last_inbound_date FROM wac_history wh WHERE wh.sku_code IN (" + lookupPart.map(() => '?').join(',') + ") AND LOWER(wh.country) IN (" + countryAliases.map(() => '?').join(',') + ") AND (COALESCE(wh.brand, '') = '' OR LOWER(wh.brand) = LOWER(?)) AND COALESCE(wh.is_locked, 0) = 1 AND LOWER(COALESCE(wh.confirmation_status, 'confirmed')) NOT IN ('reversed', 'void', 'cancelled') AND wh.confirmed_at IS NOT NULL AND wh.confirmed_at <> ''";
+      const params = lookupPart.concat(countryAliases, [scheme.brand]);
       if (warehouses) {
         if (!warehouses.length) sql += ' AND 1 = 0';
         else { sql += ' AND wh.warehouse IN (' + warehouses.map(() => '?').join(',') + ')'; params.push(...warehouses); }
@@ -1205,10 +1225,14 @@ function registerPriceSystemRoutes(app, deps) {
         const value = Number(row.new_avg_cost);
         if (!Number.isFinite(value) || value < 0) return;
         const rawCurrency = String(row.local_currency || scheme.currency || '').trim().toUpperCase();
-        latest.set(skuCode, {
+        const resolved = {
           wac_history_id: row.id, value, currency: rawCurrency === 'CNY' ? 'RMB' : rawCurrency,
           warehouse: row.warehouse || '', ci_no: row.ci_no || '', version_no: Number(row.version_no || 0),
           confirmed_at: row.confirmed_at || '', last_inbound_date: String(row.last_inbound_date || '').slice(0, 10)
+        };
+        latest.set(skuCode, resolved);
+        wacAliasCodesForCanonical(skuCode, skuCodes).forEach(aliasCode => {
+          if (!latest.has(aliasCode)) latest.set(aliasCode, resolved);
         });
       });
     }
