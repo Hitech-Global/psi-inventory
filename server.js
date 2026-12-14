@@ -1291,8 +1291,57 @@ app.set('trust proxy', 1); // Render 反向代理 TLS 终止后，使 req.protoc
 
 function asyncHandler(fn) {
   return function (req, res, next) {
-    return Promise.resolve(fn(req, res, next)).catch(next);
+    return Promise.resolve(fn(req, res, next)).catch((error) => {
+      // ★ 没有全局错误中间件时，Express 的默认处理器返回的是 **HTML** 的 500 页。
+      //   而前端与测试都按 JSON 读这个响应 —— 于是「后端报 500」在前端看来
+      //   变成「响应不是 JSON」，错误信息整个丢掉，连是哪一步失败都看不到。
+      //   2026-12-14 CI 上并发冲销就是这种形态：状态 500，body 解析成 null。
+      // ★ 这里兜住：还没开始响应就转成 JSON，把真实原因带出去；
+      //   已经开始响应了就交给 Express（那时不能再写响应头）。
+      if (!res.headersSent) {
+        const status = Number(error && error.status) || 500;
+        res.status(status).json({
+          error: (error && error.message) || 'Internal server error',
+        });
+        return;
+      }
+      next(error);
+    });
   };
+}
+
+// ── PostgreSQL 并发冲突的识别 ────────────────────────────────────
+//
+// ★ 为什么需要它
+//   「同一个 CI 被两个请求同时冲销」是**业务冲突**，不是服务器故障。
+//   但 PG 在这种场景下可能抛 40001（serialization failure）、
+//   40P01（deadlock）、55P03（lock not available）或 57014（语句超时）——
+//   这些异常落到通用的 catch 里就变成了 500，语义完全错了。
+// ★ 也要覆盖「池/连接」类：连接被服务端掐断、连接数打满时，
+//   抛的也不是业务错误，但同样不该报成「内部错误」给用户看。
+const PG_CONCURRENCY_ERROR_CODES = new Set([
+  '40001', // serialization_failure
+  '40P01', // deadlock_detected
+  '55P03', // lock_not_available
+  '57014', // query_canceled（statement_timeout / lock_timeout 触发）
+  '53300', // too_many_connections
+  '08006', // connection_failure
+  '08003', // connection_does_not_exist
+  '57P01', // admin_shutdown（连接被服务端终止）
+]);
+
+/**
+ * 这个异常是不是「并发/锁」类的冲突。
+ *
+ * @param {*} error
+ * @returns {boolean}
+ */
+function isPgConcurrencyConflict(error) {
+  if (!error) return false;
+  const code = String(error.code || '').trim();
+  if (code && PG_CONCURRENCY_ERROR_CODES.has(code)) return true;
+  const message = String(error.message || '').toLowerCase();
+  return /deadlock|serialization failure|could not obtain lock|lock timeout|statement timeout|too many clients|connection terminated|duplicate key value violates unique constraint/.test(message);
 }
 
 // ==================== Wave 0A：批量导入 Guardrails（Stability > Correctness > Performance） ====================
@@ -10215,6 +10264,29 @@ async function reverseCiCorePg(req, res) {
     }
   } catch (e) {
     console.warn('[CI-REVERSE] reverse failed:', e && e.message);
+    // ★ 并发冲销同一张 CI 是**业务冲突**，不是服务器故障。
+    //   W1-2 的 FOR UPDATE 已经把同 CI 的请求串行化了，正常情况下
+    //   后到的那个会读到 'reversed' 并得到 400。
+    //   但 PG 在锁竞争激烈时可能直接抛 40001 / 40P01 / 55P03 / 57014 ——
+    //   落到这里就变成了 500，语义全错，调用方还以为服务端坏了。
+    // ★ 现在把它翻译回业务答案：
+    //   先重查一次 CI 状态 —— 此刻它多半已经被另一个请求冲销了，
+    //   于是给出与「顺序二次冲销」完全一致的 400；
+    //   还不是 reversed 的话，说明确实在并发处理中，给 409 让调用方重试。
+    if (isPgConcurrencyConflict(e)) {
+      try {
+        const current = queryOne('SELECT ci_status FROM commercial_invoices WHERE id = ?', [ciId]);
+        if (current && current.ci_status === 'reversed') {
+          res.status(400).json({ error: '该 CI 已冲销，不能重复冲销' });
+          return;
+        }
+      } catch (probeError) {
+        // 查不到状态就按并发冲突报，不要因为探测失败又掉回 500。
+        console.warn('[CI-REVERSE] conflict probe failed:', probeError && probeError.message);
+      }
+      res.status(409).json({ error: '该 CI 正在被其它请求冲销，请稍后重试' });
+      return;
+    }
     if (!res.headersSent) res.status(500).json({ error: e.message });
   }
 }

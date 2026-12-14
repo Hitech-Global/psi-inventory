@@ -48,11 +48,15 @@ function testSidebarHasFourNewTabs() {
     assert.match(html, new RegExp(`data-view="${view}"`), `侧栏缺少 ${view} 按钮`);
     assert.match(html, new RegExp(`id="view-${view}"`), `缺少 #view-${view} 容器`);
   }
-  // 侧栏里 TikTok 组应该是 6 项（2026-12-14 新增 TikTok 订单页）。
+  // 侧栏里 TikTok 组应该是 6 项（2026-12-14 新增「订单」页签）。
   const group = html.match(/<div class="side-group-title">TikTok<\/div>([\s\S]*?)<\/div>/);
   assert.ok(group, '找不到 TikTok 侧栏分组');
   const tabs = (group[1].match(/data-view="tiktok[^"]*"/g) || []);
   assert.strictEqual(tabs.length, 6, `TikTok 分组应有 6 个页签，实际 ${tabs.length}`);
+  // ★ 新增的「订单」页签必须在侧栏里，且文案要对 ——
+  //   只改数量的话，某个按钮被换成别的 data-view 也能凑够 6 个。
+  assert.match(html, /data-view="tiktok-orders"/, '侧栏缺少 tiktok-orders 按钮');
+  assert.match(html, /data-view="tiktok-orders"[^>]*>订单<\/button>/, '「订单」页签的文案不对');
 }
 
 function testViewWhitelistCoversNewTabs() {

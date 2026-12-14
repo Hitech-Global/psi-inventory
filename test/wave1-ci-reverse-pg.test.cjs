@@ -228,6 +228,57 @@ const EXP = {
   piStatus: 'partial_shipped'
 };
 
+// ── 并发冲销的冲突语义（源码契约）────────────────────────────────
+//
+// ★ 2026-12-14 CI 上 B3-R9 偶发失败：第二个请求拿到 500，且 body 不是 JSON
+//   （测试里 JSON.parse 失败 → null）。
+//   原因：PG 在锁竞争激烈时会抛 40001 / 40P01 / 55P03 / 57014，
+//   而 reverse 的 catch 把所有异常一律转成 500 ——
+//   业务冲突被报成了「服务器故障」。
+// ★ 这条断言守住三件事：
+//   1. 并发类异常要被识别出来；
+//   2. reverse 的 catch 里要先处理并发冲突，返回 400/409，而不是落到 500；
+//   3. 未被业务代码捕获的异常不能漏成 Express 默认的 HTML 500 页
+//      —— 那会让前端与测试都读不到真正的错误原因。
+const SERVER_SRC = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+
+(function testConcurrentReverseConflictSemantics() {
+  // 1. 并发错误的识别
+  assert.match(SERVER_SRC, /function isPgConcurrencyConflict\(/,
+    '必须有并发/锁类错误的识别函数');
+  for (const code of ['40001', '40P01', '55P03', '57014']) {
+    assert.ok(SERVER_SRC.includes(`'${code}'`),
+      `PG 并发错误码 ${code} 必须被识别为并发冲突`);
+  }
+
+  // 2. reverse 的 catch：并发冲突走 400/409
+  const reverseIndex = SERVER_SRC.indexOf('async function reverseCiCorePg');
+  assert.ok(reverseIndex > 0, '找不到 reverseCiCorePg');
+  // ★ 函数体很长（里面有一整套 PG 版的冲销流程），窗口要够大，
+  //   否则会切在 catch 之前，断言就成了「找不到」。
+  const reverseEnd = SERVER_SRC.indexOf('\nasync function ', reverseIndex + 10);
+  const reverseBlock = SERVER_SRC.slice(reverseIndex, reverseEnd > 0 ? reverseEnd : reverseIndex + 40000);
+  const catchIndex = reverseBlock.lastIndexOf('[CI-REVERSE] reverse failed');
+  assert.ok(catchIndex > 0, '找不到 reverse 的 catch 日志');
+  const catchBlock = reverseBlock.slice(catchIndex, catchIndex + 1600);
+  assert.match(catchBlock, /isPgConcurrencyConflict\(e\)/,
+    'reverse 的 catch 必须先判断并发冲突');
+  assert.match(catchBlock, /status\(400\)/,
+    '并发冲突且 CI 已被冲销时必须返回 400');
+  assert.match(catchBlock, /status\(409\)/,
+    '并发冲突且状态未定时必须返回 409');
+  assert.ok(catchBlock.indexOf('status(400)') < catchBlock.indexOf('status(500)'),
+    '并发冲突的分支必须在 500 之前');
+
+  // 3. 未捕获的异常不能漏成 HTML
+  const handlerIndex = SERVER_SRC.indexOf('function asyncHandler');
+  assert.ok(handlerIndex > 0, '找不到 asyncHandler');
+  const handlerBlock = SERVER_SRC.slice(handlerIndex, handlerIndex + 1200);
+  assert.match(handlerBlock, /res\.status\(status\)\.json\(/,
+    'asyncHandler 必须把漏出来的异常转成 JSON —— Express 默认处理器返回的是 HTML，'
+    + '前端与测试都读不到真正的错误原因');
+})();
+
 describe('Part B: 真实 PostgreSQL（R9/R10/R11/R13/AEL 锁语义）', () => {
   before(async () => {
     emb = await ensureEmbeddedPg();
