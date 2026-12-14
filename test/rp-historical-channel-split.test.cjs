@@ -20,16 +20,17 @@ const routeCtx={
   buildReplenishmentDataScopeFilter:()=>({sql:'',params:[]}),
   buildSalesDataScopeFilter:()=>({sql:'',params:[]}),
   buildSalesPlatformStoreFilter:()=>({sql:'',params:[]}),
-  query:(sql,params)=>{
-    if(sql.includes('FROM replenishment_suggestions'))return {rows:[{sku_code:sku},{sku_code:'EMPTY'}]};
+  query:()=>({rows:[]}),
+  withAsyncPoolClient:async fn=>fn(async (sql,params)=>{
+    if(sql.includes('FROM replenishment_suggestions'))return [{sku_code:sku},{sku_code:'EMPTY'}];
     assert(sql.includes('FROM sales_records'));
     queries.push({sql,params});
-    if(sql.includes(' as ym'))return {rows:[
+    if(sql.includes(' as ym'))return [
       {sku_code:sku,ym:'2026-05',qty:1297,online_qty:1242,offline_qty:55},
       {sku_code:sku,ym:'2026-06',qty:2555,online_qty:2427,offline_qty:128}
-    ]};
-    return {rows:[{sku_code:sku,qty:2555,online_qty:2427,offline_qty:128}]};
-  }
+    ];
+    return [{sku_code:sku,qty:2555,online_qty:2427,offline_qty:128}];
+  })
 };
 vm.runInNewContext(server.slice(routeStart,routeEnd),routeCtx,{timeout:2000});
 async function response(query){
@@ -58,6 +59,8 @@ async function response(query){
     assert.match(sql,/shop_platform LIKE '%线上%'/);
     assert.match(sql,/shop_platform LIKE '%线下%'/);
     assert.match(sql,/is_valid_order = 1/);
+    assert.match(sql,/order_date >= \?/,'canonical date filter must remain index-friendly');
+    assert.doesNotMatch(sql,/CASE[\\s\\S]*order_date/,'historical sales must not wrap the indexed date column in a normalization CASE');
     assert.match(sql,/country = \?/);
     assert(params.includes('印度尼西亚'));
   });
