@@ -8,7 +8,7 @@ const path = require('node:path');
 
 const appSource = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
 const i18nSource = fs.readFileSync(path.join(__dirname, '..', 'i18n.js'), 'utf8');
-const testContext = { t: (key, fallback) => fallback };
+const testContext = { t: (key, fallback, vars) => fallback.replace(/\{(\w+)\}/g, (m,k) => vars && vars[k] != null ? vars[k] : m), countryLabel: value => value || '—' };
 const matrixStart = appSource.indexOf('function _wacHistoryMatrixExportModel(');
 const matrixEnd = appSource.indexOf('async function exportWacHistoryMatrix', matrixStart);
 const fnSource = appSource.slice(matrixStart, matrixEnd);
