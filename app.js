@@ -17089,11 +17089,11 @@ function _wacMatrixMultiMarkup(key, label) {
       '<span id="wac-matrix-' + key + '-label">' + label + '</span><span class="wac-history-chevron">⌄</span>' +
     '</button>' +
     '<div class="wac-history-multi-panel" id="wac-matrix-' + key + '-panel" style="display:none" onclick="event.stopPropagation()">' +
-      (key === 'country' ? '' : '<input type="search" class="wac-history-multi-search" id="wac-matrix-' + key + '-search" placeholder="搜索' + label + '" oninput="filterWacHistoryOptions(\'' + key + '\')" onclick="event.stopPropagation()">') +
+      (key === 'country' ? '' : '<input type="search" class="wac-history-multi-search" id="wac-matrix-' + key + '-search" placeholder="' + esc(key === 'brand' ? t("wac.matrix.search_brand","搜索品牌") : t("wac.matrix.search_warehouse","搜索仓库")) + '" oninput="filterWacHistoryOptions(\'' + key + '\')" onclick="event.stopPropagation()">') +
       '<div class="wac-history-multi-options" id="wac-matrix-' + key + '-options"></div>' +
       '<div class="wac-history-multi-footer">' +
-        '<button type="button" class="wac-history-multi-action" onclick="selectVisibleWacHistoryOptions(\'' + key + '\');event.stopPropagation()">全选当前结果</button>' +
-        '<button type="button" class="wac-history-multi-action" onclick="clearWacHistoryFilter(\'' + key + '\');event.stopPropagation()">清空</button>' +
+        '<button type="button" class="wac-history-multi-action" onclick="selectVisibleWacHistoryOptions(\'' + key + '\');event.stopPropagation()">' + esc(t("wac.matrix.select_visible","全选当前结果")) + '</button>' +
+        '<button type="button" class="wac-history-multi-action" onclick="clearWacHistoryFilter(\'' + key + '\');event.stopPropagation()">' + esc(t("wac.matrix.clear","清空")) + '</button>' +
       '</div>' +
     '</div>' +
   '</div>';
@@ -17110,14 +17110,14 @@ function _wacMatrixFillMulti(key, values, label) {
   list.innerHTML = (values || []).map(function(value) {
     const v = String(value || '');
     return '<label class="wac-history-option"><input type="checkbox" data-wac-filter="' + key + '" value="' + esc(v) + '" ' +
-      (selected.has(v) ? 'checked' : '') + ' onchange="updateWacHistoryFilterLabel(\'' + key + '\',null,true)"><span>' + esc(v) + '</span></label>';
+      (selected.has(v) ? 'checked' : '') + ' onchange="updateWacHistoryFilterLabel(\'' + key + '\',null,true)"><span>' + esc(key === 'country' ? countryLabel(v) : v) + '</span></label>';
   }).join('');
   updateWacHistoryFilterLabel(key, label);
 }
 
 function updateWacHistoryFilterLabel(key, label, apply) {
   const selected = _wacMatrixSelected(key);
-  const text = selected.length ? selected.join('、') : ('全部' + (label || ({brand:'品牌',country:'国家',warehouse:'仓库'}[key] || '')));
+  const text = selected.length ? selected.map(v => key === 'country' ? countryLabel(v) : v).join(getLang() === 'zh' ? '、' : ', ') : ({brand:t("wac.matrix.all_brands","全部品牌"),country:t("wac.matrix.all_countries","全部国家"),warehouse:t("wac.matrix.all_warehouses","全部仓库")}[key] || label || '');
   const el = document.getElementById('wac-matrix-' + key + '-label');
   if (el) { el.textContent = text; el.title = text; }
   if (apply) loadWacHistoryMatrix(false);
@@ -17179,7 +17179,7 @@ function _wacHistoryMonthStart(date) {
 }
 
 function _wacHistoryMonthLabel(date) {
-  return date.getFullYear() + ' 年 ' + (date.getMonth() + 1) + ' 月';
+  return getLang() === 'zh' ? date.getFullYear() + ' 年 ' + (date.getMonth() + 1) + ' 月' : new Intl.DateTimeFormat(getLang() === 'id' ? 'id-ID' : 'en-US',{month:'long',year:'numeric'}).format(date);
 }
 
 function _wacHistoryCalendarMonthMarkup(monthDate, side, from, to) {
@@ -17188,14 +17188,14 @@ function _wacHistoryCalendarMonthMarkup(monthDate, side, from, to) {
   const today = _wacHistoryDateString(new Date());
   const nav = side === 'left'
     ? '<div class="wac-history-calendar-nav">' +
-        '<button type="button" class="wac-history-calendar-nav-btn" title="上一年" onclick="moveWacHistoryCalendar(-12);event.stopPropagation()">«</button>' +
-        '<button type="button" class="wac-history-calendar-nav-btn" title="上个月" onclick="moveWacHistoryCalendar(-1);event.stopPropagation()">‹</button>' +
+        '<button type="button" class="wac-history-calendar-nav-btn" title="' + esc(t("wac.matrix.prev_year","上一年")) + '" onclick="moveWacHistoryCalendar(-12);event.stopPropagation()">«</button>' +
+        '<button type="button" class="wac-history-calendar-nav-btn" title="' + esc(t("wac.matrix.prev_month","上个月")) + '" onclick="moveWacHistoryCalendar(-1);event.stopPropagation()">‹</button>' +
       '</div>'
     : '<div class="wac-history-calendar-nav">' +
-        '<button type="button" class="wac-history-calendar-nav-btn" title="下个月" onclick="moveWacHistoryCalendar(1);event.stopPropagation()">›</button>' +
-        '<button type="button" class="wac-history-calendar-nav-btn" title="下一年" onclick="moveWacHistoryCalendar(12);event.stopPropagation()">»</button>' +
+        '<button type="button" class="wac-history-calendar-nav-btn" title="' + esc(t("wac.matrix.next_month","下个月")) + '" onclick="moveWacHistoryCalendar(1);event.stopPropagation()">›</button>' +
+        '<button type="button" class="wac-history-calendar-nav-btn" title="' + esc(t("wac.matrix.next_year","下一年")) + '" onclick="moveWacHistoryCalendar(12);event.stopPropagation()">»</button>' +
       '</div>';
-  const weekdays = ['日','一','二','三','四','五','六'].map(function(day) {
+  const weekdays = (getLang() === 'zh' ? ['日','一','二','三','四','五','六'] : Array.from({length:7},(_,i)=>new Intl.DateTimeFormat(getLang() === 'id' ? 'id-ID' : 'en-US',{weekday:'short'}).format(new Date(2024,0,7+i)))).map(function(day) {
     return '<div class="wac-history-calendar-weekday">' + day + '</div>';
   }).join('');
   let days = '';
@@ -17245,12 +17245,12 @@ function renderWacHistoryDateCalendar() {
   }
   const firstMonth = _wacHistoryMonthStart(window._wacHistoryCalendarMonth);
   const secondMonth = new Date(firstMonth.getFullYear(), firstMonth.getMonth() + 1, 1);
-  const selectedFrom = from || '选择开始日期';
-  const selectedTo = to || (from ? '选择结束日期' : '未选择');
+  const selectedFrom = from || t("wac.matrix.select_start","选择开始日期");
+  const selectedTo = to || (from ? t("wac.matrix.select_end","选择结束日期") : t("wac.matrix.not_selected","未选择"));
   calendar.innerHTML =
     '<div class="wac-history-calendar-selection">' +
-      '<div class="wac-history-calendar-selection-item"><span>开始日期</span><strong>' + esc(selectedFrom) + '</strong></div>' +
-      '<div class="wac-history-calendar-selection-item"><span>结束日期</span><strong>' + esc(selectedTo) + '</strong></div>' +
+      '<div class="wac-history-calendar-selection-item"><span>' + esc(t("wac.matrix.start_date","开始日期")) + '</span><strong>' + esc(selectedFrom) + '</strong></div>' +
+      '<div class="wac-history-calendar-selection-item"><span>' + esc(t("wac.matrix.end_date","结束日期")) + '</span><strong>' + esc(selectedTo) + '</strong></div>' +
     '</div>' +
     '<div class="wac-history-calendar-months">' +
       _wacHistoryCalendarMonthMarkup(firstMonth, 'left', from, to) +
@@ -17270,7 +17270,7 @@ function updateWacHistoryDateRangeLabel() {
   const from = document.getElementById('wac-matrix-from')?.value || '';
   const to = document.getElementById('wac-matrix-to')?.value || '';
   const rangeTitle = t('wac.matrix.inbound_date_range', '最后入库日期范围');
-  const rangeText = from && to ? from + ' 至 ' + to : (from ? from + ' 起' : '');
+  const rangeText = from && to ? t("wac.matrix.range","{from} 至 {to}",{from,to}) : (from ? t("wac.matrix.from_date","{from} 起",{from}) : '');
   const label = rangeText
     ? t('wac.matrix.inbound_date_short', '最后入库') + ' ' + rangeText
     : rangeTitle;
@@ -17421,9 +17421,9 @@ async function renderWacHistoryMatrix() {
   root.innerHTML = '<div id="flash-container"></div><div class="wac-history-page">' +
     '<div class="filter-bar wac-history-filter-bar" style="display:block">' +
       '<div class="wac-history-filter-row">' +
-        _wacMatrixMultiMarkup('brand','全部品牌') +
-        _wacMatrixMultiMarkup('country','全部国家') +
-        _wacMatrixMultiMarkup('warehouse','全部仓库') +
+        _wacMatrixMultiMarkup('brand',t("wac.matrix.all_brands","全部品牌")) +
+        _wacMatrixMultiMarkup('country',t("wac.matrix.all_countries","全部国家")) +
+        _wacMatrixMultiMarkup('warehouse',t("wac.matrix.all_warehouses","全部仓库")) +
         '<div class="wac-history-date-range">' +
           '<button type="button" class="wac-history-date-trigger" id="wac-matrix-date-trigger" onclick="toggleWacHistoryDateRange();event.stopPropagation()">' +
             '<span id="wac-matrix-date-label">' + esc(t('wac.matrix.inbound_date_range', '最后入库日期范围')) + '</span><span class="wac-history-chevron">⌄</span>' +
@@ -17433,23 +17433,23 @@ async function renderWacHistoryMatrix() {
             '<input id="wac-matrix-to" type="hidden" value="">' +
             '<div id="wac-matrix-date-calendar"></div>' +
             '<div class="wac-history-date-footer">' +
-              '<button type="button" class="btn btn-secondary btn-sm" onclick="clearWacHistoryDateRange();event.stopPropagation()">清空日期</button>' +
-              '<button type="button" class="btn btn-primary btn-sm" onclick="closeWacHistoryFilters();event.stopPropagation()">完成</button>' +
+              '<button type="button" class="btn btn-secondary btn-sm" onclick="clearWacHistoryDateRange();event.stopPropagation()">' + esc(t("wac.matrix.clear_dates","清空日期")) + '</button>' +
+              '<button type="button" class="btn btn-primary btn-sm" onclick="closeWacHistoryFilters();event.stopPropagation()">' + esc(t("wac.matrix.done","完成")) + '</button>' +
             '</div>' +
           '</div>' +
         '</div>' +
-        '<input id="wac-matrix-search" class="form-control wac-history-search" placeholder="搜索 SKU / 产品名称" oninput="loadWacHistoryMatrix(false)">' +
-        '<button class="btn btn-secondary btn-sm wac-history-reset-btn" onclick="resetWacHistoryMatrix()">重置</button>' +
+        '<input id="wac-matrix-search" class="form-control wac-history-search" placeholder="' + esc(t("wac.matrix.search_sku","搜索 SKU / 产品名称")) + '" oninput="loadWacHistoryMatrix(false)">' +
+        '<button class="btn btn-secondary btn-sm wac-history-reset-btn" onclick="resetWacHistoryMatrix()">' + esc(t("wac.matrix.reset","重置")) + '</button>' +
         '<span id="wac-matrix-count" class="wac-history-filter-count"></span>' +
       '</div>' +
     '</div>' +
     '<div class="table-section">' +
-      '<div class="table-section-title"><div class="table-section-title-left">📊 WAC历史成本矩阵</div>' +
+      '<div class="table-section-title"><div class="table-section-title-left">' + esc(t("wac.matrix.title","📊 WAC历史成本矩阵")) + '</div>' +
       '<div class="wac-history-title-actions">' +
-        '<button id="wac-matrix-export-btn" class="btn btn-secondary btn-sm" onclick="exportWacHistoryMatrix()">📤 导出历史WAC</button>' +
-        (canImport ? '<button class="btn btn-primary btn-sm" onclick="openWacHistoryImport()">📥 导入历史WAC</button>' : '') +
+        '<button id="wac-matrix-export-btn" class="btn btn-secondary btn-sm" onclick="exportWacHistoryMatrix()">' + esc(t("wac.matrix.export","📤 导出历史WAC")) + '</button>' +
+        (canImport ? '<button class="btn btn-primary btn-sm" onclick="openWacHistoryImport()">' + esc(t("wac.matrix.import","📥 导入历史WAC")) + '</button>' : '') +
       '</div></div>' +
-      '<div id="wac-matrix-table"><div class="loading-state">加载中...</div></div>' +
+      '<div id="wac-matrix-table"><div class="loading-state">' + esc(t("wac.matrix.loading","加载中...")) + '</div></div>' +
     '</div></div>';
   await loadWacHistoryMatrix(true);
 }
@@ -17521,7 +17521,7 @@ function _wacHistoryMatrixExportModel(rows, filters) {
     if (Number.isFinite(rate) && rate > 0 && currency) {
       return '1 RMB = ' + Number(rate).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' ' + currency;
     }
-    return currency ? currency + ' 历史汇率缺失' : '未配置本币币种';
+    return currency ? t("wac.matrix.fx_missing","{currency} 历史汇率缺失",{currency}) : t("wac.matrix.currency_missing","未配置本币币种");
   };
   const dateFxLabels = new Map();
   groups.forEach(function(g) {
@@ -17541,7 +17541,7 @@ function _wacHistoryMatrixExportModel(rows, filters) {
     });
   });
 
-  const headers = ['SKU','品牌','国家','仓库','Latest WAC','较上次 WAC 变化',t('wac.matrix.latest_wac_inbound_date', 'Latest WAC 对应入库日期')].concat(
+  const headers = ['SKU',t("wac.matrix.brand","品牌"),t("wac.matrix.country","国家"),t("wac.matrix.warehouse","仓库"),'Latest WAC',t("wac.matrix.change","较上次 WAC 变化"),t('wac.matrix.latest_wac_inbound_date', 'Latest WAC 对应入库日期')].concat(
     dates.map(function(d) {
       const rates = Array.from(dateFxLabels.get(d) || []).filter(Boolean);
       return (rates.length ? rates.join(' / ') + '\n' : '') + inboundDateLabel(d);
@@ -17573,12 +17573,12 @@ function _wacHistoryMatrixExportModel(rows, filters) {
       if (!record) return '—';
       let value = money(record.new_avg_cost) + (record.local_currency ? ' ' + String(record.local_currency) : '');
       if (record.source_type === 'historical_import') {
-        value += '\n历史导入' + (record.effective_end_date ? ' · 有效至 ' + String(record.effective_end_date) : ' · 结束日期未指定');
+        value += '\n' + t("wac.matrix.historical_import","历史导入") + ' · ' + (record.effective_end_date ? t("wac.matrix.valid_until","有效至 {date}",{date:String(record.effective_end_date)}) : t("wac.matrix.no_end","结束日期未指定"));
       }
       return value;
     });
     return [
-      g.sku || '',g.brand || '—',g.country || '—',g.warehouse || '—',
+      g.sku || '',g.brand || '—',countryLabel(g.country),g.warehouse || '—',
       money(latest && latest.new_avg_cost) + currency,
       trend,
       latest && latest.last_inbound_date || '—'
@@ -17593,10 +17593,10 @@ async function exportWacHistoryMatrix() {
   const originalLabel = button ? button.innerHTML : '';
   if (button) {
     button.disabled = true;
-    button.textContent = '导出中...';
+    button.textContent = t("wac.matrix.exporting","导出中...");
   }
   try {
-    if (typeof XLSX === 'undefined') throw new Error('XLSX库未加载');
+    if (typeof XLSX === 'undefined') throw new Error(t("wac.matrix.xlsx_missing","XLSX库未加载"));
     let data = window._wacHistoryMatrixData;
     if (!data || !Array.isArray(data.rows)) {
       data = await api('/api/wac/history-matrix');
@@ -17614,7 +17614,7 @@ async function exportWacHistoryMatrix() {
       to:document.getElementById('wac-matrix-to')?.value || ''
     });
     if (!model.groups.length) {
-      showToast('当前筛选条件下没有可导出的WAC历史记录','info');
+      showToast(t("wac.matrix.nothing_export","当前筛选条件下没有可导出的WAC历史记录"),'info');
       return;
     }
     const worksheet = XLSX.utils.aoa_to_sheet([model.headers].concat(model.rows));
@@ -17633,9 +17633,9 @@ async function exportWacHistoryMatrix() {
       ? _wacHistoryDateString(new Date())
       : new Date().toISOString().slice(0,10);
     XLSX.writeFile(workbook,'WAC历史矩阵_' + date + '.xlsx');
-    showToast('WAC历史矩阵导出成功，共 ' + model.groups.length + ' 个SKU/仓库组合','success');
+    showToast(t("wac.matrix.export_success","WAC历史矩阵导出成功，共 {count} 个SKU/仓库组合",{count:model.groups.length}),'success');
   } catch(e) {
-    showToast(e.message || 'WAC历史矩阵导出失败','danger');
+    showToast(e.message || t("wac.matrix.export_failed","WAC历史矩阵导出失败"),'danger');
   } finally {
     if (button) {
       button.disabled = false;
@@ -17707,7 +17707,7 @@ async function loadWacHistoryMatrix(refresh) {
         if (Number.isFinite(rate) && rate > 0 && currency) {
         return '1 RMB = ' + Number(rate).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' ' + currency;
       }
-      return currency ? currency + ' 历史汇率缺失' : '未配置本币币种';
+      return currency ? t("wac.matrix.fx_missing","{currency} 历史汇率缺失",{currency}) : t("wac.matrix.currency_missing","未配置本币币种");
     };
     // 每个历史日期的汇率集中显示在表头；同日存在多个币种/快照时分别展示，避免按单一币种错误合并。
     const dateFxLabels = new Map();
@@ -17735,19 +17735,19 @@ async function loadWacHistoryMatrix(refresh) {
       return '<th style="min-width:150px">' + fxHtml + '<div class="wac-history-date-label">' + esc(inboundDateLabel(d)) + '</div></th>'; 
     };
     const countEl = document.getElementById('wac-matrix-count');
-    if (countEl) countEl.textContent = groups.length + ' 个 SKU/仓库组合 · ' + dates.length + ' 个历史入库日期列';
+    if (countEl) countEl.textContent = t("wac.matrix.counts","{groups} 个 SKU/仓库组合 · {dates} 个历史入库日期列",{groups:groups.length,dates:dates.length});
     if (!groups.length) {
-      target.innerHTML = '<div class="empty-state"><div class="empty-icon">📊</div>暂无符合条件的WAC历史记录</div>';
+      target.innerHTML = '<div class="empty-state"><div class="empty-icon">📊</div>' + esc(t("wac.matrix.empty","暂无符合条件的WAC历史记录")) + '</div>';
       return;
     }
 
     let html = '<div class="wac-history-table-wrap"><table class="data-table wac-history-table"><thead><tr>' +
       '<th class="wac-sticky" style="left:0;min-width:150px">SKU</th>' +
-      '<th class="wac-sticky" style="left:150px;min-width:110px">品牌</th>' +
-      '<th class="wac-sticky" style="left:260px;min-width:120px">国家</th>' +
-      '<th class="wac-sticky" style="left:380px;min-width:160px">仓库</th>' +
+      '<th class="wac-sticky" style="left:150px;min-width:110px">' + esc(t("wac.matrix.brand","品牌")) + '</th>' +
+      '<th class="wac-sticky" style="left:260px;min-width:120px">' + esc(t("wac.matrix.country","国家")) + '</th>' +
+      '<th class="wac-sticky" style="left:380px;min-width:160px">' + esc(t("wac.matrix.warehouse","仓库")) + '</th>' +
       '<th class="wac-sticky" style="left:540px;min-width:140px">Latest WAC</th>' +
-      '<th class="wac-sticky" style="left:680px;min-width:160px">较上次 WAC 变化</th>' +
+      '<th class="wac-sticky" style="left:680px;min-width:160px">' + esc(t("wac.matrix.change","较上次 WAC 变化")) + '</th>' +
       '<th class="wac-sticky" style="left:840px;min-width:125px">' + esc(t('wac.matrix.latest_wac_inbound_date', 'Latest WAC 对应入库日期')) + '</th>' +
       dates.map(dateHeader).join('') +
       '</tr></thead><tbody>';
@@ -17772,7 +17772,7 @@ async function loadWacHistoryMatrix(refresh) {
       html += '<tr>' +
         '<td class="wac-sticky" style="left:0;font-weight:600">' + esc(g.sku || '') + '</td>' +
         '<td class="wac-sticky" style="left:150px">' + esc(g.brand || '—') + '</td>' +
-        '<td class="wac-sticky" style="left:260px">' + esc(g.country || '—') + '</td>' +
+        '<td class="wac-sticky" style="left:260px">' + esc(countryLabel(g.country)) + '</td>' +
         '<td class="wac-sticky" style="left:380px">' + esc(g.warehouse || '—') + '</td>' +
         '<td class="wac-sticky" style="left:540px;font-weight:600">' + latestCell + '</td>' +
         '<td class="wac-sticky" style="left:680px;white-space:nowrap"><span style="color:' + trendColor + ';font-weight:600">' + trend + '</span>' +
@@ -17783,16 +17783,16 @@ async function loadWacHistoryMatrix(refresh) {
           const record = dateVals.get(d);
           if (!record) return '<td>—</td>';
           return '<td><div>' + money(record.new_avg_cost) + (record.local_currency ? ' ' + esc(record.local_currency) : '') + '</div>' +
-            (record.source_type === 'historical_import' ? '<div class="wac-history-source">历史导入' + (record.effective_end_date ? ' · 有效至 ' + esc(record.effective_end_date) : ' · 结束日期未指定') + '</div>' : '') +
+            (record.source_type === 'historical_import' ? '<div class="wac-history-source">' + esc(t("wac.matrix.historical_import","历史导入") + ' · ' + (record.effective_end_date ? t("wac.matrix.valid_until","有效至 {date}",{date:String(record.effective_end_date)}) : t("wac.matrix.no_end","结束日期未指定"))) + '</div>' : '') +
             '</td>';
         }).join('') +
       '</tr>';
     });
     html += '</tbody></table></div>' +
-      '<div style="padding:8px 2px;font-size:11px;color:var(--text-secondary)">Latest WAC及变化按WAC实际确认时间最新的记录计算；“Latest WAC 对应入库日期”取物流批次实际到货日期。历史成本列按实际入库日期分组；表头汇率数值沿用成本记录保存的实际付款结算汇率，不改变WAC成本计算。横向滚动可查看全部历史入库日期。</div>';
+      '<div style="padding:8px 2px;font-size:11px;color:var(--text-secondary)">' + esc(t("wac.matrix.footnote","Latest WAC及变化按WAC实际确认时间最新的记录计算；“Latest WAC 对应入库日期”取物流批次实际到货日期。历史成本列按实际入库日期分组；表头汇率数值沿用成本记录保存的实际付款结算汇率，不改变WAC成本计算。横向滚动可查看全部历史入库日期。")) + '</div>';
     target.innerHTML = html;
   } catch(e) {
-    target.innerHTML = '<div class="empty-state">' + esc(e.message || '加载失败') + '</div>';
+    target.innerHTML = '<div class="empty-state">' + esc(e.message || t("wac.matrix.load_failed","加载失败")) + '</div>';
   }
 }
 
@@ -17812,25 +17812,25 @@ const WAC_HISTORY_IMPORT_COLUMNS = [
 
 function openWacHistoryImport() {
   const body = '<div class="wac-history-import-notice">' +
-    '<b>导入范围：</b>新增锁定的历史WAC记录，并按 SKU + 国家 + 仓库自动同步最新有效WAC和最后入库日期到库存总表。<b>不会修改</b>库存数量和库存货值，也不会覆盖已有历史记录。' +
-    '<br>必填：SKU、国家、仓库、历史WAC（本币）、最后入库日期。品牌可留空；系统自动按SKU主数据匹配品牌。' +
-    '<br>结束日期选填；如果源数据有成本有效期，请填写，系统会校验区间是否重叠。' +
-    '<br>历史汇率日期为选填；若成本按不同于最后入库日期的汇率结算，请填写实际汇率日期。留空时默认按最后入库日期匹配，不会拿今天汇率代替。' +
+    '<b>' + esc(t("wac.import.scope","导入范围：")) + '</b>' + esc(t("wac.import.scope_desc","新增锁定的历史WAC记录，并按 SKU + 国家 + 仓库自动同步最新有效WAC和最后入库日期到库存总表。")) + '<b>' + esc(t("wac.import.no_change","不会修改")) + '</b>' + esc(t("wac.import.scope_protect","库存数量和库存货值，也不会覆盖已有历史记录。")) +
+    '<br>' + esc(t("wac.import.required","必填：SKU、国家、仓库、历史WAC（本币）、最后入库日期。品牌可留空；系统自动按SKU主数据匹配品牌。")) +
+    '<br>' + esc(t("wac.import.end_hint","结束日期选填；如果源数据有成本有效期，请填写，系统会校验区间是否重叠。")) +
+    '<br>' + esc(t("wac.import.fx_hint","历史汇率日期为选填；若成本按不同于最后入库日期的汇率结算，请填写实际汇率日期。留空时默认按最后入库日期匹配，不会拿今天汇率代替。")) +
     '</div>' +
     '<div id="wac-history-import-drop" class="wac-history-import-drop" onclick="document.getElementById(\'wac-history-import-file\').click()" ' +
       'ondragover="event.preventDefault();this.style.borderColor=\'#007aff\';this.style.background=\'#f5f9ff\'" ' +
       'ondragleave="this.style.borderColor=\'#c7c7cc\';this.style.background=\'#fafafa\'" ' +
       'ondrop="event.preventDefault();this.style.borderColor=\'#c7c7cc\';this.style.background=\'#fafafa\';handleWacHistoryImportFile(event.dataTransfer.files[0])">' +
-      '<div style="font-size:34px;margin-bottom:7px">📥</div><div style="font-weight:600">点击上传或拖拽历史WAC文件</div>' +
-      '<div style="font-size:12px;color:#8e8e93;margin-top:5px">支持 .xlsx / .xls / .csv 格式</div></div>' +
+      '<div style="font-size:34px;margin-bottom:7px">📥</div><div style="font-weight:600">' + esc(t("wac.import.upload","点击上传或拖拽历史WAC文件")) + '</div>' +
+      '<div style="font-size:12px;color:#8e8e93;margin-top:5px">' + esc(t("wac.import.formats","支持 .xlsx / .xls / .csv 格式")) + '</div></div>' +
     '<input type="file" id="wac-history-import-file" accept=".xlsx,.xls,.csv" style="display:none" onchange="handleWacHistoryImportFile(this.files[0])">' +
     '<div id="wac-history-import-status" style="margin-top:12px"></div>' +
     '<div id="wac-history-import-preview"></div>' +
     '<div id="wac-history-import-result" style="margin-top:10px"></div>';
-  const footer = '<button class="btn btn-secondary" onclick="downloadWacHistoryImportTemplate()">下载模板</button>' +
-    '<button class="btn btn-secondary" onclick="closeModal()">关闭</button>' +
-    '<button class="btn btn-primary" id="wac-history-import-submit" onclick="submitWacHistoryImport()" disabled>导入历史WAC</button>';
-  openModal('导入历史WAC',body,footer);
+  const footer = '<button class="btn btn-secondary" onclick="downloadWacHistoryImportTemplate()">' + esc(t("wac.import.template","下载模板")) + '</button>' +
+    '<button class="btn btn-secondary" onclick="closeModal()">' + esc(t("wac.import.close","关闭")) + '</button>' +
+    '<button class="btn btn-primary" id="wac-history-import-submit" onclick="submitWacHistoryImport()" disabled>' + esc(t("wac.import.title","导入历史WAC")) + '</button>';
+  openModal(t("wac.import.title","导入历史WAC"),body,footer);
   window._wacHistoryImportData = [];
   window._wacHistoryImportPrecheck = null;
   window._wacHistoryImportPassedFingerprint = null;
@@ -17868,7 +17868,7 @@ function handleWacHistoryImportFile(file) {
   if (!file) return;
   const ext = String(file.name || '').split('.').pop().toLowerCase();
   if (!['xlsx','xls','csv'].includes(ext)) {
-    showToast('仅支持 .xlsx / .xls / .csv 格式','danger');
+    showToast(t("wac.import.only_formats","仅支持 .xlsx / .xls / .csv 格式"),'danger');
     return;
   }
   const reader = new FileReader();
@@ -17878,7 +17878,7 @@ function handleWacHistoryImportFile(file) {
         XLSX.read(new Uint8Array(e.target.result),{type:'array',cellDates:true});
       const ws = wb.Sheets[wb.SheetNames[0]];
       const rows = XLSX.utils.sheet_to_json(ws,{header:1,defval:'',raw:false,dateNF:'yyyy-mm-dd'});
-      if (rows.length < 2) { showToast('文件为空或仅包含表头','danger'); return; }
+      if (rows.length < 2) { showToast(t("wac.import.empty","文件为空或仅包含表头"),'danger'); return; }
       const headers = rows[0].map(h=>String(h || '').trim());
       const records = [];
       for (let i=1;i<rows.length;i++) {
@@ -17894,22 +17894,22 @@ function handleWacHistoryImportFile(file) {
           if (col.key === 'new_avg_cost' || col.key === 'rmb_to_local_rate') value = Number(String(value).replace(/,/g,'').trim());
           rec[col.key]=value;
         });
-        if (!rec.sku_code) rec._errors.push('SKU不能为空');
-        if (!rec.country) rec._errors.push('国家不能为空');
-        if (!rec.warehouse) rec._errors.push('仓库不能为空');
-        if (!rec.last_inbound_date) rec._errors.push('最后入库日期不能为空或格式无效');
-        if (rec.effective_end_date && rec.last_inbound_date && rec.effective_end_date < rec.last_inbound_date) rec._errors.push('结束日期不能早于开始日期');
-        if (!Number.isFinite(Number(rec.new_avg_cost)) || Number(rec.new_avg_cost) <= 0) rec._errors.push('历史WAC必须为大于0的数字');
+        if (!rec.sku_code) rec._errors.push(t("wac.import.sku_required","SKU不能为空"));
+        if (!rec.country) rec._errors.push(t("wac.import.country_required","国家不能为空"));
+        if (!rec.warehouse) rec._errors.push(t("wac.import.warehouse_required","仓库不能为空"));
+        if (!rec.last_inbound_date) rec._errors.push(t("wac.import.date_required","最后入库日期不能为空或格式无效"));
+        if (rec.effective_end_date && rec.last_inbound_date && rec.effective_end_date < rec.last_inbound_date) rec._errors.push(t("wac.import.date_order","结束日期不能早于开始日期"));
+        if (!Number.isFinite(Number(rec.new_avg_cost)) || Number(rec.new_avg_cost) <= 0) rec._errors.push(t("wac.import.positive","历史WAC必须为大于0的数字"));
         records.push(rec);
       }
-      if (!records.length) { showToast('未找到有效数据行','danger'); return; }
+      if (!records.length) { showToast(t("wac.import.no_rows","未找到有效数据行"),'danger'); return; }
       window._wacHistoryImportData=records;
       window._wacHistoryImportPrecheck=null;
       window._wacHistoryImportPassedFingerprint=null;
       renderWacHistoryImportPreview();
       runWacHistoryImportPrecheck();
     } catch(err) {
-      showToast('文件解析失败：' + (err.message || ''),'danger');
+      showToast(t("wac.import.parse_failed","文件解析失败：{message}",{message:err.message||''}),'danger');
     }
   };
   if (ext === 'csv') reader.readAsText(file,'UTF-8');
@@ -17925,21 +17925,21 @@ function renderWacHistoryImportPreview() {
   (precheck && precheck.blocking || []).forEach(function(issue) {
     const key=Number(issue.row_no || issue.row);
     if (!blockedRows.has(key)) blockedRows.set(key,[]);
-    blockedRows.get(key).push(issue.reason || issue.issue_type || '校验失败');
+    blockedRows.get(key).push(issue.reason || issue.issue_type || t("wac.import.validation_failed","校验失败"));
   });
-  let html='<div class="wac-history-import-preview"><table><thead><tr><th>行</th><th>SKU</th><th>品牌</th><th>国家</th><th>仓库</th><th>历史WAC</th><th>最后入库日期</th><th>结束日期</th><th>本币</th><th>人民币汇率</th><th>校验</th></tr></thead><tbody>';
+  let html='<div class="wac-history-import-preview"><table><thead><tr><th>' + esc(t("wac.import.row","行")) + '</th><th>SKU</th><th>' + esc(t("wac.import.brand","品牌")) + '</th><th>' + esc(t("wac.import.country","国家")) + '</th><th>' + esc(t("wac.import.warehouse","仓库")) + '</th><th>' + esc(t("wac.import.cost","历史WAC")) + '</th><th>' + esc(t("wac.import.inbound","最后入库日期")) + '</th><th>' + esc(t("wac.import.end","结束日期")) + '</th><th>' + esc(t("wac.import.currency","本币")) + '</th><th>' + esc(t("wac.import.fx","人民币汇率")) + '</th><th>' + esc(t("wac.import.validation","校验")) + '</th></tr></thead><tbody>';
   records.slice(0,30).forEach(function(r) {
     const issues=(r._errors||[]).concat(blockedRows.get(Number(r._rowNum))||[]);
     html+='<tr style="'+(issues.length?'background:#fff1f0':'')+'">' +
       '<td>'+r._rowNum+'</td><td>'+esc(r.sku_code||'—')+'</td><td>'+esc(r.brand||'—')+'</td>' +
-      '<td>'+esc(r.country||'—')+'</td><td>'+esc(r.warehouse||'—')+'</td>' +
+      '<td>'+esc(countryLabel(r.country))+'</td><td>'+esc(r.warehouse||'—')+'</td>' +
       '<td>'+esc(r.new_avg_cost===undefined?'—':String(r.new_avg_cost))+'</td>' +
       '<td>'+esc(r.last_inbound_date||'—')+'</td>' +
-      '<td>'+esc(r.effective_end_date||'未指定')+'</td>' +
+      '<td>'+esc(r.effective_end_date||t("wac.import.unspecified","未指定"))+'</td>' +
       '<td>'+esc(r.local_currency||'—')+'</td><td>'+esc(r.rmb_to_local_rate===undefined?'—':String(r.rmb_to_local_rate))+'</td>' +
-      '<td>'+(issues.length?'<span style="color:#d92d20" title="'+esc(issues.join('；'))+'">✕ '+issues.length+'</span>':'<span style="color:#16a34a">待校验</span>')+'</td></tr>';
+      '<td>'+(issues.length?'<span style="color:#d92d20" title="'+esc(issues.join(getLang() === 'zh' ? '；' : '; '))+'">✕ '+issues.length+'</span>':'<span style="color:#16a34a">' + esc(t("wac.import.pending","待校验")) + '</span>')+'</td></tr>';
   });
-  if(records.length>30) html+='<tr><td colspan="11" style="text-align:center;color:#8e8e93">还有 '+(records.length-30)+' 行未展开</td></tr>';
+  if(records.length>30) html+='<tr><td colspan="11" style="text-align:center;color:#8e8e93">' + esc(t("wac.import.more_rows","还有 {count} 行未展开",{count:records.length-30})) + '</td></tr>';
   html+='</tbody></table></div>';
   box.innerHTML=html;
 }
@@ -17952,15 +17952,15 @@ function renderWacHistoryImportStatus() {
   const result=window._wacHistoryImportPrecheck;
   let html='';
   if (!records.length) html='';
-  else if (localErrors) html='<div style="padding:10px 12px;border-radius:8px;background:#fff1f0;color:#b42318;font-size:12px">共 '+records.length+' 行，存在 '+localErrors+' 个格式问题，请修正文件后重新上传。</div>';
-  else if (!result) html='<div style="padding:10px 12px;border-radius:8px;background:#f0f6ff;color:#344054;font-size:12px">共 '+records.length+' 行，正在进行SKU、品牌、仓库及重复记录预检查……</div>';
-  else if (result.ok) html='<div style="padding:10px 12px;border-radius:8px;background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;font-size:12px">预检查通过：可新增 '+(result.valid_count||0)+' 条；重复记录将跳过 '+(result.duplicate_count||0)+' 条；提示 '+((result.warnings||[]).length)+' 条。</div>';
-  else html='<div style="padding:10px 12px;border-radius:8px;background:#fff1f0;border:1px solid #fecaca;color:#b42318;font-size:12px">预检查未通过：发现 '+((result.blocking||[]).length)+' 个阻断问题，本次不会写入任何数据。</div>';
+  else if (localErrors) html='<div style="padding:10px 12px;border-radius:8px;background:#fff1f0;color:#b42318;font-size:12px">' + esc(t("wac.import.format_issues","共 {rows} 行，存在 {errors} 个格式问题，请修正文件后重新上传。",{rows:records.length,errors:localErrors})) + '</div>';
+  else if (!result) html='<div style="padding:10px 12px;border-radius:8px;background:#f0f6ff;color:#344054;font-size:12px">' + esc(t("wac.import.checking","共 {rows} 行，正在进行SKU、品牌、仓库及重复记录预检查……",{rows:records.length})) + '</div>';
+  else if (result.ok) html='<div style="padding:10px 12px;border-radius:8px;background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;font-size:12px">' + esc(t("wac.import.passed","预检查通过：可新增 {valid} 条；重复记录将跳过 {duplicates} 条；提示 {warnings} 条。",{valid:result.valid_count||0,duplicates:result.duplicate_count||0,warnings:(result.warnings||[]).length})) + '</div>';
+  else html='<div style="padding:10px 12px;border-radius:8px;background:#fff1f0;border:1px solid #fecaca;color:#b42318;font-size:12px">' + esc(t("wac.import.blocked","预检查未通过：发现 {count} 个阻断问题，本次不会写入任何数据。",{count:(result.blocking||[]).length})) + '</div>';
   if (result && result.warnings && result.warnings.length) {
-    html+='<div style="margin-top:7px;padding:8px 10px;background:#fffbeb;border-radius:7px;color:#92400e;font-size:11px">汇率提示：'+result.warnings.slice(0,8).map(w=>'第 '+w.row+' 行 '+esc(w.message)).join('；')+(result.warnings.length>8?'；另有 '+(result.warnings.length-8)+' 条':'')+'</div>';
+    html+='<div style="margin-top:7px;padding:8px 10px;background:#fffbeb;border-radius:7px;color:#92400e;font-size:11px">' + esc(t("wac.import.fx_notices","汇率提示：")) + result.warnings.slice(0,8).map(w=>esc(t("wac.import.row_prefix","第 {row} 行 ",{row:w.row}))+esc(w.message)).join(getLang() === 'zh' ? '；' : '; ')+(result.warnings.length>8?' · '+esc(t("wac.import.more_notices","另有 {count} 条",{count:result.warnings.length-8})):'' )+'</div>';
   }
   if (result && result.blocking && result.blocking.length) {
-    html+='<div style="margin-top:7px;font-size:11px;color:#b42318">'+result.blocking.slice(0,10).map(b=>'第 '+(b.row_no||b.row)+' 行：'+esc(b.reason)).join('<br>')+(result.blocking.length>10?'<br>另有 '+(result.blocking.length-10)+' 条':'')+'</div>';
+    html+='<div style="margin-top:7px;font-size:11px;color:#b42318">'+result.blocking.slice(0,10).map(b=>esc(t("wac.import.row_prefix","第 {row} 行 ",{row:b.row_no||b.row}))+esc(b.reason)).join('<br>')+(result.blocking.length>10?'<br>'+esc(t("wac.import.more_notices","另有 {count} 条",{count:result.blocking.length-10})):'' )+'</div>';
   }
   box.innerHTML=html;
 }
@@ -17997,7 +17997,7 @@ async function runWacHistoryImportPrecheck() {
     updateWacHistoryImportButton();
   } catch(e) {
     if (seq!==window._wacHistoryImportPrecheckSeq) return;
-    window._wacHistoryImportPrecheck={ok:false,blocking:[{row:0,reason:e.message||'预检查请求失败'}],warnings:[]};
+    window._wacHistoryImportPrecheck={ok:false,blocking:[{row:0,reason:e.message||t("wac.import.precheck_failed","预检查请求失败")}],warnings:[]};
     renderWacHistoryImportStatus();
     renderWacHistoryImportPreview();
     updateWacHistoryImportButton();
@@ -18014,7 +18014,7 @@ async function downloadWacHistoryImportTemplate() {
     XLSX.utils.book_append_sheet(wb,guide,'填写说明');
     XLSX.writeFile(wb,'WAC历史导入模板.xlsx');
   } catch(e) {
-    showToast(e.message||'模板下载失败','danger');
+    showToast(e.message||t("wac.import.template_failed","模板下载失败"),'danger');
   }
 }
 
@@ -18023,7 +18023,7 @@ async function submitWacHistoryImport() {
   const result=window._wacHistoryImportPrecheck;
   const fingerprint=JSON.stringify(_wacHistoryImportPayload());
   if (!records.length || !result || result.ok!==true || fingerprint!==window._wacHistoryImportPassedFingerprint) {
-    showToast('请先完成并通过预检查','warning');
+    showToast(t("wac.import.precheck_required","请先完成并通过预检查"),'warning');
     return;
   }
   window._wacHistoryImportBusy=true;
@@ -18031,11 +18031,11 @@ async function submitWacHistoryImport() {
   try {
     const imported=await api('/api/wac/history-import','POST',{items:_wacHistoryImportPayload()});
     const box=document.getElementById('wac-history-import-result');
-    if (box) box.innerHTML='<div style="padding:12px;border-radius:9px;background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;font-size:13px">导入完成：新增 '+(imported.inserted||0)+' 条，重复跳过 '+(imported.skipped_duplicates||0)+' 条。当前库存WAC未修改。</div>';
-    showToast('历史WAC导入完成','success');
+    if (box) box.innerHTML='<div style="padding:12px;border-radius:9px;background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;font-size:13px">' + esc(t("wac.import.result","导入完成：新增 {inserted} 条，重复跳过 {skipped} 条。当前库存WAC未修改。",{inserted:imported.inserted||0,skipped:imported.skipped_duplicates||0})) + '</div>';
+    showToast(t("wac.import.success","历史WAC导入完成"),'success');
     await loadWacHistoryMatrix(true);
   } catch(e) {
-    showToast(e.message||'历史WAC导入失败','danger');
+    showToast(e.message||t("wac.import.failure","历史WAC导入失败"),'danger');
   } finally {
     window._wacHistoryImportBusy=false;
     updateWacHistoryImportButton();
