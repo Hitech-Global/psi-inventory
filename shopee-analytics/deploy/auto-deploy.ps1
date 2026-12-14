@@ -255,6 +255,76 @@ function Write-Log([string]$Message) {
     Write-Host ("  (日志暂不可写，已跳过：{0})" -f $logFile)
 }
 
+# ── 隧道连接保鲜 ────────────────────────────────────────────────
+#
+# ★ 为什么在部署脚本里做这件事
+#   cloudflared 的连接会老化：一个跑了两天的实例，Cloudflare 边缘仍会把
+#   请求摊到它那条已经半开的连接上 → 访客看到 502，而源站一切正常。
+#   2026-12-14 实测（同一时刻）：
+#     生产机内部打 127.0.0.1:3090  → 20/20 全 200，2–25ms
+#     从外面打 https://analytics.hitechanalysis.top/ → 26/30 是 502
+#   坏掉的那个实例属于**提权上下文**，普通会话里 taskkill 直接报
+#   「拒绝访问」—— 所以只能由有权限的上下文来清。
+#
+# ★ 这里做的是**无缝轮换**：先起一个新实例，等它把连接注册到边缘，
+#   再结束老的。顺序反了就会出现空窗，而空窗对访客就是 502。
+#
+# ★ 为什么阈值是 20 分钟
+#   轮换太频繁 → 边缘正在往老连接发请求时它被丢掉，会有少量失败；
+#   轮换太稀 → 连接老化窗口太长，502 随之变多。
+#   20 分钟 + 无缝轮换，是这两头之间的折中。
+function Invoke-TunnelRefresh {
+    try {
+        $instances = @(Get-Process cloudflared -ErrorAction SilentlyContinue)
+        if ($instances.Count -eq 0) { return }
+
+        $oldest = $instances | Sort-Object -Property StartTime | Select-Object -First 1
+        $ageMinutes = ((Get-Date) - $oldest.StartTime).TotalMinutes
+        if ($ageMinutes -lt 20) { return }
+
+        $exe = 'C:\cloudflared\cloudflared.exe'
+        $cfg = 'C:\cloudflared\.cloudflared\config.yml'
+        if (-not (Test-Path -LiteralPath $exe)) { return }
+        if (-not (Test-Path -LiteralPath $cfg)) { return }
+
+        Write-Log ("Tunnel refresh: oldest instance pid=" + $oldest.Id + " has been up " + [int]$ageMinutes + " minutes; rotating.")
+
+        $new = Start-Process -FilePath $exe `
+            -ArgumentList '--config', $cfg, 'tunnel', 'run' `
+            -WindowStyle Hidden `
+            -RedirectStandardOutput 'C:\cloudflared\tunnel.log' `
+            -RedirectStandardError 'C:\cloudflared\tunnel.err.log' `
+            -PassThru
+
+        # 等它把连接注册到边缘 —— 至少两条到 7844 的 Established。
+        $deadline = (Get-Date).AddSeconds(60)
+        $ready = $false
+        while ((Get-Date) -lt $deadline) {
+            Start-Sleep -Seconds 3
+            try {
+                if ($new.HasExited) { break }
+                $established = @(Get-NetTCPConnection -OwningProcess $new.Id -State Established -ErrorAction SilentlyContinue |
+                    Where-Object { $_.RemotePort -eq 7844 })
+                if ($established.Count -ge 2) { $ready = $true; break }
+            } catch { }
+        }
+
+        if (-not $ready) {
+            # 新实例没接上 → 保留老的，别把仅存的一条通道也弄没。
+            try { Stop-Process -Id $new.Id -Force -ErrorAction SilentlyContinue } catch { }
+            Write-Log 'Tunnel refresh skipped: the new instance did not register its connections.'
+            return
+        }
+
+        foreach ($old in $instances) {
+            try { Stop-Process -Id $old.Id -Force -ErrorAction SilentlyContinue } catch { }
+        }
+        Write-Log ("Tunnel refreshed: replaced " + $instances.Count + " old instance(s) with pid " + $new.Id + ".")
+    } catch {
+        Write-Log ("Tunnel refresh skipped: " + $_.Exception.Message)
+    }
+}
+
 function Write-CommitFile([string]$Path, [string]$Commit) {
     $temporary = "$Path.$([guid]::NewGuid().ToString('N')).tmp"
     [IO.File]::WriteAllText($temporary, $Commit, (New-Object Text.UTF8Encoding($false)))
@@ -882,6 +952,10 @@ try {
     if ($null -eq $code -or $code -ne 0) { throw "Deployment failed (exit $code, account=$ranAs)." }
     Write-CommitFile $stateFile $remoteCommit
     Write-Log "Deployment verified and committed: $remoteCommit (account=$ranAs)"
+    # ★ 部署成功后顺手做一次隧道连接保鲜。
+    #   这个脚本由计划任务以 SYSTEM 权限运行 —— 它杀得掉那些属于提权上下文的
+    #   旧 cloudflared 实例（普通会话里 taskkill 会报「拒绝访问」）。
+    Invoke-TunnelRefresh
     Invoke-SelfUpdate $srcRoot
     exit 0
 } catch {

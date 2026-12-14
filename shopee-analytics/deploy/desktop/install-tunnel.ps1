@@ -117,12 +117,21 @@ $action = New-ScheduledTaskAction -Execute 'powershell.exe' `
 #   没有可写的 Delay 属性，一赋值就抛错，整个注册流程直接失败。
 $trigger = New-ScheduledTaskTrigger -AtStartup
 $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
-$settings = New-ScheduledTaskSettingsSet `
-  -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
-  -StartWhenAvailable `
-  -RestartCount 5 -RestartInterval (New-TimeSpan -Minutes 1) `
-  -ExecutionTimeLimit ([TimeSpan]::Zero) `
-  -MultipleInstances IgnoreNew
+
+# ★ 设置项分两步来：先只用**确定安全**的参数建出来，再逐项用属性赋值补。
+#   2026-12-14 实测：把 RestartCount / RestartInterval / ExecutionTimeLimit /
+#   MultipleInstances 一股脑塞进 New-ScheduledTaskSettingsSet 的参数里，
+#   PS 5.1 的参数集校验直接抛错 —— 整个注册流程失败，
+#   而注册失败没有日志（提权窗口是隐藏的），查起来很费劲。
+$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+try {
+    $settings.RestartCount = 5
+    $settings.RestartInterval = (New-TimeSpan -Minutes 1)
+    $settings.ExecutionTimeLimit = ([TimeSpan]::Zero)
+    $settings.MultipleInstances = 'IgnoreNew'
+} catch {
+    Write-Step ('some settings could not be applied (they are optional): ' + $_.Exception.Message)
+}
 
 try {
   Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger `

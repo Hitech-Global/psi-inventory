@@ -31,6 +31,42 @@ function read(file) {
   return fs.readFileSync(file, 'utf8');
 }
 
+// ── 隧道连接保鲜 ──────────────────────────────────────────────
+//
+// ★ 2026-12-14：网站对访客基本打不开（公网 26/30 是 502），
+//   而源站同一时刻 20/20 全 200 —— 坏的是 cloudflared 那条老连接。
+//   那个实例属于提权上下文，普通会话里 taskkill 报「拒绝访问」，
+//   所以清它必须由有权限的上下文来做：部署脚本由计划任务以 SYSTEM 跑，
+//   于是把保鲜动作放进了部署脚本。
+//
+// ★ 这里锁三件事：
+//   1. 部署成功后要调用它；
+//   2. 轮换顺序必须是「先起新的 → 等它注册上连接 → 再杀老的」，
+//      反过来就会出现空窗，而空窗对访客就是 502；
+//   3. 新实例没接上时要保留老的，别把仅存的一条通道也弄没。
+function testTunnelRefresh() {
+  const deployScript = fs.readFileSync(path.join(DEPLOY_DIR, 'auto-deploy.ps1'), 'utf8');
+  assert.match(deployScript, /function Invoke-TunnelRefresh/, 'the deployment script must be able to refresh the tunnel');
+  assert.match(deployScript, /Invoke-TunnelRefresh\s*\r?\n\s*Invoke-SelfUpdate/,
+    'the tunnel refresh must run right after a verified deployment');
+
+  const refresh = deployScript.match(/function Invoke-TunnelRefresh \{[\s\S]*?\r?\n\}/);
+  assert.ok(refresh, 'Invoke-TunnelRefresh body must be present');
+  const body = refresh[0];
+  const startIndex = body.indexOf('Start-Process');
+  const readyIndex = body.indexOf('established.Count -ge 2');
+  const killIndex = body.indexOf('Stop-Process -Id $old.Id');
+  assert.ok(startIndex > 0, 'the new instance must be started');
+  assert.ok(readyIndex > startIndex, 'the new instance must be waited for');
+  assert.ok(killIndex > readyIndex,
+    'the old instance must be stopped only AFTER the new one registered its connections — '
+    + 'the other order leaves a window in which visitors get 502');
+  assert.match(body, /if \(-not \$ready\)/,
+    'when the new instance does not register, the old one must be kept');
+  assert.doesNotMatch(body, /\?\s*\r?\n/,
+    'PowerShell 5.1 has no ternary operator — it is a syntax error there');
+}
+
 function testGitFetchIsUsed() {
   const ps1 = read(PS1);
   assert.ok(/fetch/.test(ps1), 'auto-deploy.ps1 必须包含 git fetch');
@@ -419,5 +455,6 @@ testCiLookupHasMinimumInterval();
 testHeartbeatKeepsLogReadable();
 testDefaultTaskIntervalIsOneMinute();
 testSelfUpdateMechanism();
+testTunnelRefresh();
 
 process.stdout.write('auto-deploy git source tests: ok\n');
