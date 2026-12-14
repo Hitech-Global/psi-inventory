@@ -2050,7 +2050,8 @@ function createShopeeAnalyticsRouter({
   /**
    * TikTok 直播与视频成交（店铺表现）。
    *
-   * ★ 数据来自 /analytics/202609/shop/performance 落库后的 tiktok_shop_performance_daily。
+   * ★ 数据来自 /analytics/202609/shop/performance，按天存进 tiktok_raw_api_snapshots
+   *   （endpoint_key = shopPerformance），读时归一化。
    *   同一条接口给出：直播 GMV、视频 GMV，以及按「达人 / 店铺」拆开的成交。
    *   这是 TikTok 侧唯一能拿到的直播成交来源 —— 平台没有「列出直播场次」的端点。
    */

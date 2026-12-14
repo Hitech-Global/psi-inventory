@@ -163,7 +163,8 @@ async function main() {
     const result = await runner.runAll({ shopIds, startDate, endDate });
 
     // 店铺表现（直播 / 视频 / 达人成交拆分）：
-    // 与订单等数据源分开同步 —— 它按天请求、只写 tiktok_shop_performance_daily，
+    // 与订单等数据源分开同步 —— 它按天请求、原始响应存进 tiktok_raw_api_snapshots
+    // （endpoint_key=shopPerformance），
     // 失败不影响订单侧的同步结果。
     const performance = await syncShopPerformance({
       pool, env, shopIds, startDate, endDate,

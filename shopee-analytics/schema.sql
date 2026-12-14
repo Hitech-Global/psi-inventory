@@ -1404,55 +1404,6 @@ CREATE TABLE IF NOT EXISTS tiktok_creator_daily (
   PRIMARY KEY (region_group, shop_id, creator_user_id, event_date, currency)
 );
 
--- 店铺表现日表（含直播 / 视频 / 达人成交拆分）。
---
--- 数据来源：/analytics/202609/shop/performance（按天请求，start_date_ge=当天, end_date_lt=次日）
---   平台不支持 granularity（实测 28001022），所以只能一天一次。
---
--- ★ 为什么单开一张表，而不是塞进 tiktok_shop_daily：
---   tiktok_shop_daily 受「channel 只能是 unknown」约束（它存的是单一口径的汇总），
---   而店铺表现的核心恰恰是**按渠道与内容形态拆开**的成交：
---   CREATOR / SELLER × LIVE / VIDEO，以及直播的归因 GMV（直接 + 间接）。
---   硬塞进旧表要么违反约束，要么把拆分埋进 raw_json 里没法查。
-CREATE TABLE IF NOT EXISTS tiktok_shop_performance_daily (
-  region_group TEXT NOT NULL,
-  shop_id TEXT NOT NULL,
-  shop_cipher TEXT NOT NULL,
-  event_date DATE NOT NULL,
-  currency TEXT NOT NULL DEFAULT 'UNKNOWN',
-  gmv NUMERIC(20,6),
-  orders_count NUMERIC(20,6),
-  items_sold NUMERIC(20,6),
-  customers_count NUMERIC(20,6),
-  avg_order_value NUMERIC(20,6),
-  refunds NUMERIC(20,6),
-  live_gmv NUMERIC(20,6),
-  live_indirect_gmv NUMERIC(20,6),
-  live_attributed_gmv NUMERIC(20,6),
-  creator_live_gmv NUMERIC(20,6),
-  creator_live_indirect_gmv NUMERIC(20,6),
-  creator_live_attributed_gmv NUMERIC(20,6),
-  seller_live_gmv NUMERIC(20,6),
-  seller_live_indirect_gmv NUMERIC(20,6),
-  seller_live_attributed_gmv NUMERIC(20,6),
-  video_gmv NUMERIC(20,6),
-  video_indirect_gmv NUMERIC(20,6),
-  video_attributed_gmv NUMERIC(20,6),
-  creator_video_gmv NUMERIC(20,6),
-  creator_video_indirect_gmv NUMERIC(20,6),
-  creator_video_attributed_gmv NUMERIC(20,6),
-  seller_video_gmv NUMERIC(20,6),
-  seller_video_attributed_gmv NUMERIC(20,6),
-  product_impressions NUMERIC(20,6),
-  product_clicks NUMERIC(20,6),
-  avg_visitors NUMERIC(20,6),
-  avg_page_views NUMERIC(20,6),
-  content_breakdown JSONB NOT NULL DEFAULT '[]'::jsonb,
-  raw_json JSONB NOT NULL DEFAULT '{}'::jsonb,
-  synced_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  PRIMARY KEY (region_group, shop_id, event_date, currency)
-);
-
 CREATE TABLE IF NOT EXISTS tiktok_sync_state (
   region_group TEXT NOT NULL,
   endpoint_key TEXT NOT NULL,

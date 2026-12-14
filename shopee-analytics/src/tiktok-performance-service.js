@@ -22,13 +22,27 @@
  * ------
  * 平台不接受 `granularity` 参数（实测 28001022 granularity is not supported），
  * 一次请求只返回一个区间的汇总。所以这里按天循环请求：每天一次
- * （start_date_ge=当天, end_date_lt=次日），把每天的结果落成一行。
+ * （start_date_ge=当天, end_date_lt=次日），把每天的结果按天保存。
  * 回看 3 天只要 3 次请求，成本可以接受。
+ *
+ * ★ 存在哪儿（为什么不是新表）
+ * ----------------------------
+ * 存在已有的 `tiktok_raw_api_snapshots` 里（endpoint_key = 'shopPerformance'，
+ * event_date_from = 当天，response_json = 平台的原始响应）。
+ * 不新建表是因为生产自动部署对 schema 变更做了硬门禁：
+ * schema 文件一变就必须走受控数据库迁移，自动部署会直接拒绝切换。
+ * 快照表本来就按 (endpoint_key, shop_id, 日期) 存原始响应，读的时候按天取最新一条
+ * 再归一化，既不动其他表的口径，也能保留平台原始数据供核对。
  *
  * ★ 只读约束：只调用查询类端点。
  */
 
+const { fingerprintRequest } = require('./raw-snapshot');
+
 const PERFORMANCE_PATH = '/analytics/202609/shop/performance';
+
+/** 快照表里这类数据的 endpoint_key。 */
+const SNAPSHOT_ENDPOINT_KEY = 'shopPerformance';
 
 /** 取一个数字，空值保持 null（0 是有值的 0，不能变成 null）。 */
 function toNumber(value) {
@@ -127,19 +141,34 @@ function normalizeShopPerformanceDay(data, expectedDate = null) {
   };
 }
 
-const NUMERIC_COLUMNS = [
-  'gmv', 'orders_count', 'items_sold', 'customers_count', 'avg_order_value', 'refunds',
-  'live_gmv', 'live_indirect_gmv', 'live_attributed_gmv',
-  'creator_live_gmv', 'creator_live_indirect_gmv', 'creator_live_attributed_gmv',
-  'seller_live_gmv', 'seller_live_indirect_gmv', 'seller_live_attributed_gmv',
-  'video_gmv', 'video_indirect_gmv', 'video_attributed_gmv',
-  'creator_video_gmv', 'creator_video_indirect_gmv', 'creator_video_attributed_gmv',
-  'seller_video_gmv', 'seller_video_attributed_gmv',
-  'product_impressions', 'product_clicks', 'avg_visitors', 'avg_page_views',
-];
+/** 可加总的字段。空值不参与相加；全为空时结果是 null 而不是 0。 */
+const SUMMABLE_FIELDS = Object.freeze([
+  'gmv', 'ordersCount', 'itemsSold', 'customersCount', 'refunds',
+  'liveGmv', 'liveAttributedGmv',
+  'creatorLiveGmv', 'creatorLiveAttributedGmv',
+  'sellerLiveGmv', 'sellerLiveAttributedGmv',
+  'videoGmv', 'videoAttributedGmv',
+  'creatorVideoGmv', 'creatorVideoAttributedGmv',
+  'sellerVideoGmv', 'productImpressions', 'productClicks', 'avgVisitors',
+]);
+
+/** 把可空数字相加：任一为 null 时返回另一个，全为 null 时返回 null。 */
+function sumNullable(left, right) {
+  const a = left === null || left === undefined ? null : Number(left);
+  const b = right === null || right === undefined ? null : Number(right);
+  if (a === null && b === null) return null;
+  return (a || 0) + (b || 0);
+}
+
+/** 把 pg 的 date 返回（可能是 Date 或字符串）统一成 YYYY-MM-DD。 */
+function toIsoDay(value) {
+  if (!value) return null;
+  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  return String(value).slice(0, 10);
+}
 
 /**
- * 店铺表现日表的仓储。
+ * 店铺表现仓储：按天存进原始快照表，读时归一化。
  */
 class TikTokPerformanceRepository {
   /**
@@ -152,10 +181,10 @@ class TikTokPerformanceRepository {
   }
 
   /**
-   * 写入/覆盖每日表现。
+   * 写入每天的店铺表现（存平台原始响应）。
    *
    * @param {object} options
-   * @param {Array<object>} options.rows
+   * @param {Array<object>} options.rows 每行至少有 region_group/shop_id/shop_cipher/event_date/raw_json
    * @returns {Promise<number>}
    */
   async upsertDaily({ rows = [] }) {
@@ -166,42 +195,31 @@ class TikTokPerformanceRepository {
       if (!row.shop_cipher) throw new Error('shop_cipher is required');
       if (!row.event_date) throw new Error('event_date is required');
     }
-    const columns = [
-      'region_group', 'shop_id', 'shop_cipher', 'event_date', 'currency',
-      ...NUMERIC_COLUMNS,
-      'content_breakdown', 'raw_json',
-    ];
-    const placeholders = columns.map((_, index) => `$${index + 1}`);
-    const updates = columns
-      .filter(column => !['region_group', 'shop_id', 'event_date', 'currency'].includes(column))
-      .map(column => `${column}=EXCLUDED.${column}`)
-      .join(',\n          ');
     for (const row of rows) {
-      const values = [
-        row.region_group,
-        String(row.shop_id),
-        row.shop_cipher,
-        row.event_date,
-        row.currency || 'UNKNOWN',
-        ...NUMERIC_COLUMNS.map(column => (row[column] === undefined ? null : row[column])),
-        JSON.stringify(row.content_breakdown || []),
-        JSON.stringify(row.raw_json || {}),
-      ];
+      const request = { event_date: row.event_date, currency: 'LOCAL' };
       await this.pool.query(
-        `INSERT INTO tiktok_shop_performance_daily
-         (${columns.join(', ')}, synced_at)
-         VALUES (${placeholders.join(',')}, now())
-         ON CONFLICT (region_group, shop_id, event_date, currency) DO UPDATE SET
-          ${updates},
-          synced_at=now()`,
-        values,
+        `INSERT INTO tiktok_raw_api_snapshots
+         (region_group, endpoint_key, shop_id, shop_cipher, advertiser_id,
+          event_date_from, event_date_to, request_fingerprint, request_json, response_json)
+         VALUES ($1,$2,$3,$4,$5,$6,$6,$7,$8,$9)`,
+        [
+          row.region_group,
+          SNAPSHOT_ENDPOINT_KEY,
+          String(row.shop_id),
+          row.shop_cipher,
+          null,
+          row.event_date,
+          fingerprintRequest(request),
+          JSON.stringify(request),
+          JSON.stringify(row.raw_json || {}),
+        ],
       );
     }
     return rows.length;
   }
 
   /**
-   * 读区间内每天的表现。
+   * 读区间内每天的最新一条店铺表现（归一化后的字段）。
    *
    * @param {object} options
    * @returns {Promise<Array<object>>}
@@ -210,44 +228,25 @@ class TikTokPerformanceRepository {
     if (!regionGroup) throw new Error('regionGroup is required');
     if (!shopId) throw new Error('shopId is required');
     const result = await this.pool.query(
-      `SELECT event_date AS "eventDate",
-              currency,
-              gmv,
-              orders_count AS "ordersCount",
-              items_sold AS "itemsSold",
-              customers_count AS "customersCount",
-              avg_order_value AS "avgOrderValue",
-              refunds,
-              live_gmv AS "liveGmv",
-              live_indirect_gmv AS "liveIndirectGmv",
-              live_attributed_gmv AS "liveAttributedGmv",
-              creator_live_gmv AS "creatorLiveGmv",
-              creator_live_indirect_gmv AS "creatorLiveIndirectGmv",
-              creator_live_attributed_gmv AS "creatorLiveAttributedGmv",
-              seller_live_gmv AS "sellerLiveGmv",
-              seller_live_indirect_gmv AS "sellerLiveIndirectGmv",
-              seller_live_attributed_gmv AS "sellerLiveAttributedGmv",
-              video_gmv AS "videoGmv",
-              video_indirect_gmv AS "videoIndirectGmv",
-              video_attributed_gmv AS "videoAttributedGmv",
-              creator_video_gmv AS "creatorVideoGmv",
-              creator_video_indirect_gmv AS "creatorVideoIndirectGmv",
-              creator_video_attributed_gmv AS "creatorVideoAttributedGmv",
-              seller_video_gmv AS "sellerVideoGmv",
-              seller_video_attributed_gmv AS "sellerVideoAttributedGmv",
-              product_impressions AS "productImpressions",
-              product_clicks AS "productClicks",
-              avg_visitors AS "avgVisitors",
-              avg_page_views AS "avgPageViews",
-              content_breakdown AS "contentBreakdown"
-         FROM tiktok_shop_performance_daily
+      `SELECT DISTINCT ON (event_date_from)
+              event_date_from AS "eventDate",
+              response_json AS "raw"
+         FROM tiktok_raw_api_snapshots
         WHERE region_group = $1
-          AND shop_id = $2
-          AND event_date BETWEEN $3 AND $4
-        ORDER BY event_date DESC, currency ASC`,
-      [regionGroup, String(shopId), startDate, endDate],
+          AND endpoint_key = $2
+          AND shop_id = $3
+          AND event_date_from BETWEEN $4::date AND $5::date
+        ORDER BY event_date_from DESC, synced_at DESC, id DESC`,
+      [regionGroup, SNAPSHOT_ENDPOINT_KEY, String(shopId), startDate, endDate],
     );
-    return result.rows;
+    const days = [];
+    for (const row of result.rows) {
+      const day = toIsoDay(row.eventDate);
+      const normalized = normalizeShopPerformanceDay(row.raw, day);
+      if (normalized) days.push(normalized);
+    }
+    days.sort((a, b) => String(b.eventDate).localeCompare(String(a.eventDate)));
+    return days;
   }
 
   /**
@@ -260,67 +259,45 @@ class TikTokPerformanceRepository {
    * @returns {Promise<object>}
    */
   async summarize({ regionGroup, shopId, startDate, endDate } = {}) {
-    if (!regionGroup) throw new Error('regionGroup is required');
-    if (!shopId) throw new Error('shopId is required');
-    const sum = column => `SUM(${column})`;
-    const result = await this.pool.query(
-      `SELECT MAX(currency) AS currency,
-              COUNT(*)::int AS "dayCount",
-              MAX(event_date) AS "latestDate",
-              ${sum('gmv')} AS gmv,
-              ${sum('orders_count')} AS "ordersCount",
-              ${sum('items_sold')} AS "itemsSold",
-              ${sum('customers_count')} AS "customersCount",
-              ${sum('refunds')} AS refunds,
-              ${sum('live_gmv')} AS "liveGmv",
-              ${sum('live_attributed_gmv')} AS "liveAttributedGmv",
-              ${sum('creator_live_gmv')} AS "creatorLiveGmv",
-              ${sum('creator_live_attributed_gmv')} AS "creatorLiveAttributedGmv",
-              ${sum('seller_live_gmv')} AS "sellerLiveGmv",
-              ${sum('seller_live_attributed_gmv')} AS "sellerLiveAttributedGmv",
-              ${sum('video_gmv')} AS "videoGmv",
-              ${sum('video_attributed_gmv')} AS "videoAttributedGmv",
-              ${sum('creator_video_gmv')} AS "creatorVideoGmv",
-              ${sum('creator_video_attributed_gmv')} AS "creatorVideoAttributedGmv",
-              ${sum('seller_video_gmv')} AS "sellerVideoGmv",
-              ${sum('product_impressions')} AS "productImpressions",
-              ${sum('product_clicks')} AS "productClicks",
-              ${sum('avg_visitors')} AS "avgVisitors"
-         FROM tiktok_shop_performance_daily
-        WHERE region_group = $1
-          AND shop_id = $2
-          AND event_date BETWEEN $3 AND $4`,
-      [regionGroup, String(shopId), startDate, endDate],
-    );
-    const row = result.rows[0] || {};
-    const num = value => (value === null || value === undefined ? null : Number(value));
-    const creatorLive = num(row.creatorLiveGmv);
-    const creatorVideo = num(row.creatorVideoGmv);
-    const creatorAttributedLive = num(row.creatorLiveAttributedGmv);
-    const creatorAttributedVideo = num(row.creatorVideoAttributedGmv);
+    const rows = await this.listDaily({ regionGroup, shopId, startDate, endDate });
+    const totals = {};
+    for (const field of SUMMABLE_FIELDS) totals[field] = null;
+    let currency = null;
+    let latestDate = null;
+    for (const row of rows) {
+      for (const field of SUMMABLE_FIELDS) {
+        totals[field] = sumNullable(totals[field], row[field]);
+      }
+      if (!currency && row.currency && row.currency !== 'UNKNOWN') currency = row.currency;
+      if (!latestDate || row.eventDate > latestDate) latestDate = row.eventDate;
+    }
+    const creatorLive = totals.creatorLiveGmv;
+    const creatorVideo = totals.creatorVideoGmv;
+    const creatorAttributedLive = totals.creatorLiveAttributedGmv;
+    const creatorAttributedVideo = totals.creatorVideoAttributedGmv;
     return {
-      currency: row.currency || null,
-      dayCount: row.dayCount || 0,
-      latestDate: row.latestDate ? String(row.latestDate).slice(0, 10) : null,
-      gmv: num(row.gmv),
-      ordersCount: num(row.ordersCount),
-      itemsSold: num(row.itemsSold),
-      customersCount: num(row.customersCount),
-      refunds: num(row.refunds),
-      liveGmv: num(row.liveGmv),
-      liveAttributedGmv: num(row.liveAttributedGmv),
+      currency,
+      dayCount: rows.length,
+      latestDate,
+      gmv: totals.gmv,
+      ordersCount: totals.ordersCount,
+      itemsSold: totals.itemsSold,
+      customersCount: totals.customersCount,
+      refunds: totals.refunds,
+      liveGmv: totals.liveGmv,
+      liveAttributedGmv: totals.liveAttributedGmv,
       creatorLiveGmv: creatorLive,
       creatorLiveAttributedGmv: creatorAttributedLive,
-      sellerLiveGmv: num(row.sellerLiveGmv),
-      sellerLiveAttributedGmv: num(row.sellerLiveAttributedGmv),
-      videoGmv: num(row.videoGmv),
-      videoAttributedGmv: num(row.videoAttributedGmv),
+      sellerLiveGmv: totals.sellerLiveGmv,
+      sellerLiveAttributedGmv: totals.sellerLiveAttributedGmv,
+      videoGmv: totals.videoGmv,
+      videoAttributedGmv: totals.videoAttributedGmv,
       creatorVideoGmv: creatorVideo,
       creatorVideoAttributedGmv: creatorAttributedVideo,
-      sellerVideoGmv: num(row.sellerVideoGmv),
-      productImpressions: num(row.productImpressions),
-      productClicks: num(row.productClicks),
-      avgVisitors: num(row.avgVisitors),
+      sellerVideoGmv: totals.sellerVideoGmv,
+      productImpressions: totals.productImpressions,
+      productClicks: totals.productClicks,
+      avgVisitors: totals.avgVisitors,
       creatorGmv: creatorLive === null && creatorVideo === null ? null : (creatorLive || 0) + (creatorVideo || 0),
       creatorAttributedGmv: creatorAttributedLive === null && creatorAttributedVideo === null
         ? null
@@ -431,34 +408,6 @@ class TikTokPerformanceSyncRunner {
           shop_cipher: cipher,
           event_date: normalized.eventDate,
           currency: normalized.currency,
-          gmv: normalized.gmv,
-          orders_count: normalized.ordersCount,
-          items_sold: normalized.itemsSold,
-          customers_count: normalized.customersCount,
-          avg_order_value: normalized.avgOrderValue,
-          refunds: normalized.refunds,
-          live_gmv: normalized.liveGmv,
-          live_indirect_gmv: normalized.liveIndirectGmv,
-          live_attributed_gmv: normalized.liveAttributedGmv,
-          creator_live_gmv: normalized.creatorLiveGmv,
-          creator_live_indirect_gmv: normalized.creatorLiveIndirectGmv,
-          creator_live_attributed_gmv: normalized.creatorLiveAttributedGmv,
-          seller_live_gmv: normalized.sellerLiveGmv,
-          seller_live_indirect_gmv: normalized.sellerLiveIndirectGmv,
-          seller_live_attributed_gmv: normalized.sellerLiveAttributedGmv,
-          video_gmv: normalized.videoGmv,
-          video_indirect_gmv: normalized.videoIndirectGmv,
-          video_attributed_gmv: normalized.videoAttributedGmv,
-          creator_video_gmv: normalized.creatorVideoGmv,
-          creator_video_indirect_gmv: normalized.creatorVideoIndirectGmv,
-          creator_video_attributed_gmv: normalized.creatorVideoAttributedGmv,
-          seller_video_gmv: normalized.sellerVideoGmv,
-          seller_video_attributed_gmv: normalized.sellerVideoAttributedGmv,
-          product_impressions: normalized.productImpressions,
-          product_clicks: normalized.productClicks,
-          avg_visitors: normalized.avgVisitors,
-          avg_page_views: normalized.avgPageViews,
-          content_breakdown: normalized.contentBreakdown,
           raw_json: normalized.raw,
         });
       } catch (error) {
@@ -477,6 +426,7 @@ class TikTokPerformanceSyncRunner {
 
 module.exports = {
   PERFORMANCE_PATH,
+  SNAPSHOT_ENDPOINT_KEY,
   TikTokPerformanceRepository,
   TikTokPerformanceSyncRunner,
   eachDay,
