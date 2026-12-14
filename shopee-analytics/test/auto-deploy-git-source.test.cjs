@@ -224,6 +224,77 @@ function testHasBom() {
   }
 }
 
+// ── 2026-12-14：轮询间隔改成 1 分钟后的配套约束 ────────────────────
+// 计划任务每 1 分钟跑一轮，未认证的 GitHub API 是 60 次/小时/IP ——
+// 光查分支 tip 就要 60 次/小时，再加 CI 查询必然超限（超了会 403，
+// 部署被无限期推迟）。靠三件事把它压回额度内：
+//   ① ETag 条件请求（304 不消耗额度，生产机实测）
+//   ② CI 查询最小间隔 120 秒
+//   ③ 常态走心跳，不逐条写日志
+function testEtagCachingAvoidsRateLimit() {
+  const ps1 = read(PS1);
+  assert.ok(
+    /CacheKey/.test(ps1),
+    'Invoke-DirectRest 必须支持 ETag 缓存键 —— 否则 1 分钟轮询会撞 60 次/小时的未认证限流',
+  );
+  assert.ok(
+    /If-None-Match/.test(ps1),
+    '必须发 If-None-Match 请求头 —— GitHub 对未变更的响应返回 304，且 304 不消耗限流额度',
+  );
+  assert.ok(
+    /304/.test(ps1),
+    '必须处理 304（PS 5.1 里它表现为 WebException，不是正常响应）',
+  );
+  assert.ok(
+    /github-api-cache\.json/.test(ps1),
+    'ETag 缓存必须落盘 —— 进程每轮都是新的，缓存在内存里没用',
+  );
+  assert.ok(
+    /UTF8Encoding/.test(ps1),
+    '缓存文件必须用 UTF8 无 BOM 写 —— BOM 会让 ConvertFrom-Json 失败',
+  );
+}
+
+function testCiLookupHasMinimumInterval() {
+  const ps1 = read(PS1);
+  assert.ok(
+    /TotalSeconds -lt 120/.test(ps1),
+    'CI 查询必须有最小间隔（120 秒）—— CI 跑一轮要 4~4.5 分钟，每分钟查一次会打满限流',
+  );
+  assert.ok(
+    /ciVerdict/.test(ps1),
+    '必须记住上次的 CI 结论 —— 最小间隔要靠它判断「结论有没有变」',
+  );
+}
+
+function testHeartbeatKeepsLogReadable() {
+  const ps1 = read(PS1);
+  assert.ok(
+    /function Write-Heartbeat/.test(ps1),
+    '必须有心跳日志函数 —— 1 分钟轮询下「无需部署」是九成以上的轮次，逐条写会刷爆日志',
+  );
+  assert.ok(
+    /Already deployed at \$remoteCommit/.test(ps1),
+    '「无需部署」必须走心跳，不能逐条写日志',
+  );
+  // 「Deployment started」只能在真要部署时记 —— 每分钟一轮会写 1440 条/天。
+  const startedAt = ps1.indexOf('Deployment started (account=');
+  const ciGateAt = ps1.indexOf('workflow_runs | Where-Object');
+  assert.ok(startedAt > 0 && ciGateAt > 0, '找不到「Deployment started」或 CI 门槛');
+  assert.ok(
+    startedAt > ciGateAt,
+    '「Deployment started」必须排在 CI 门槛**之后** —— 否则每分钟的常态轮次也会写一条',
+  );
+}
+
+function testDefaultTaskIntervalIsOneMinute() {
+  const install = read(path.join(DEPLOY_DIR, 'install-self-deploy.ps1'));
+  assert.ok(
+    /\[int\]\$TaskIntervalMinutes = 1/.test(install),
+    '计划任务默认间隔必须是 1 分钟 —— 5 分钟是纯等待（CI 本身就要 4~4.5 分钟）',
+  );
+}
+
 testGitFetchIsUsed();
 testProxyIsBypassedForGit();
 testFallsBackToArchive();
@@ -234,5 +305,9 @@ testBootstrapScriptExists();
 testDcScriptsPlumbSourceMode();
 testGithubDnsOverrideIsUsed();
 testHasBom();
+testEtagCachingAvoidsRateLimit();
+testCiLookupHasMinimumInterval();
+testHeartbeatKeepsLogReadable();
+testDefaultTaskIntervalIsOneMinute();
 
 process.stdout.write('auto-deploy git source tests: ok\n');

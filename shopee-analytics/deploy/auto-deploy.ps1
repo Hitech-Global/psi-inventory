@@ -30,12 +30,87 @@ $repo = 'Hitech-Global/psi-inventory'
 #   之前这里只有 try/finally、**没有 catch** → Invoke-RestMethod 的异常
 #   直接冒泡终止整个部署脚本，调用方那三轮解析重试**根本没机会跑** ——
 #   形同虚设。现在网络失败只算「这一轮没拿到数据」，由调用方重试。
+#
+# ★★ ETag 条件请求（2026-12-14 加）—— 让「每分钟轮询」不撞限流
+#   未认证的 GitHub API 是 **60 次/小时/IP**。计划任务改成每分钟一轮后，
+#   光查分支 tip 就要 60 次/小时，再加 CI 查询必然超限（超了会拿到 403，
+#   部署就会被无限期推迟）。
+#   实测（生产机）：带 If-None-Match 请求同一个 URL，内容没变时返回 **304**，
+#   而 **304 不消耗限流额度**（前后 remaining 只差了一次 rate_limit 查询本身）。
+#   ⇒ 这里把 ETag + 响应体缓存到 runtime 下，内容没变就复用缓存，
+#     每分钟的轮询几乎不花额度；只有真的变了（拿到 200）才计一次。
+function Get-ApiCache {
+    if (-not (Test-Path -LiteralPath $apiCacheFile)) { return $null }
+    try {
+        return Get-Content -LiteralPath $apiCacheFile -Raw | ConvertFrom-Json
+    } catch {
+        return $null
+    }
+}
+
+function Save-ApiCache($cache) {
+    try {
+        $json = $cache | ConvertTo-Json -Depth 6 -Compress
+        # ★ 必须 UTF8 **无 BOM**：PS 5.1 的 -Encoding UTF8 会写 BOM，
+        #   后续 ConvertFrom-Json 读它会报错。
+        [IO.File]::WriteAllText($apiCacheFile, $json, (New-Object System.Text.UTF8Encoding($false)))
+    } catch {
+        # 缓存写不进去不影响部署 —— 只是下次多花一次额度。
+    }
+}
+
 function Invoke-DirectRest {
-    param([Parameter(Mandatory = $true)][string]$Uri, [int]$TimeoutSec = 60)
+    param(
+        [Parameter(Mandatory = $true)][string]$Uri,
+        [int]$TimeoutSec = 60,
+        # 给了这个键就走 ETag 条件请求；响应没变时复用缓存内容。
+        [string]$CacheKey = ''
+    )
     $prev = [System.Net.WebRequest]::DefaultWebProxy
     try {
         [System.Net.WebRequest]::DefaultWebProxy = $null
-        Invoke-RestMethod -Uri $Uri -Headers @{ 'User-Agent' = 'shopee-auto-deploy' } -TimeoutSec $TimeoutSec -ErrorAction Stop
+        $headers = @{ 'User-Agent' = 'shopee-auto-deploy' }
+        $cache = $null
+        if ($CacheKey) { $cache = Get-ApiCache }
+
+        $etag = ''
+        if ($CacheKey -and $cache -and $cache.PSObject.Properties.Name -contains $CacheKey) {
+            $entry = $cache.$CacheKey
+            if ($entry -and $entry.etag) { $etag = [string]$entry.etag; $headers['If-None-Match'] = $etag }
+        }
+
+        $response = $null
+        $notModified = $false
+        try {
+            $response = Invoke-WebRequest -Uri $Uri -Headers $headers -UseBasicParsing -TimeoutSec $TimeoutSec -ErrorAction Stop
+        } catch [System.Net.WebException] {
+            # 304 在 PS 5.1 里表现为 WebException，不是正常响应。
+            $status = 0
+            if ($_.Exception.Response) { $status = [int]$_.Exception.Response.StatusCode }
+            if ($status -eq 304) { $notModified = $true } else { throw }
+        }
+
+        if ($notModified) {
+            if ($CacheKey -and $cache -and $cache.PSObject.Properties.Name -contains $CacheKey) {
+                return ($cache.$CacheKey.body | ConvertFrom-Json)
+            }
+            # 没有可复用的缓存（缓存被清了）—— 当作没拿到数据，让调用方重试。
+            return $null
+        }
+
+        $body = $response.Content | ConvertFrom-Json
+        if ($CacheKey) {
+            if (-not $cache) { $cache = [pscustomobject]@{} }
+            $newEtag = ''
+            if ($response.Headers['ETag']) { $newEtag = [string]$response.Headers['ETag'] }
+            $cache | Add-Member -NotePropertyName $CacheKey -NotePropertyValue ([pscustomobject]@{
+                etag = $newEtag
+                body = $body
+                fetchedAt = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
+            }) -Force
+            Save-ApiCache $cache
+        }
+        return $body
     } catch {
         # ★ 网络/DNS 失败不是致命错误 —— 返回 $null，让调用方按轮次重试。
         Write-Log ("Direct REST request failed for $Uri : " + $_.Exception.Message)
@@ -56,6 +131,8 @@ $runtimeDir = Join-Path $workDir 'deploy/desktop/runtime'
 $logFile = Join-Path $runtimeDir 'auto-deploy.log'
 $stateFile = Join-Path $runtimeDir '.last-deployed-commit'
 $versionFile = Join-Path $runtimeDir '.deployed-source-version'
+# GitHub API 的 ETag 缓存（304 不消耗未认证限流额度，见 Invoke-DirectRest 注释）。
+$apiCacheFile = Join-Path $runtimeDir 'github-api-cache.json'
 $deployScript = Join-Path $workDir 'deploy/deploy-analytics-windows.ps1'
 # 生产机的系统 DNS 把 github.com 解析到连不通的节点，
 # git fetch 因此一直连不上 —— 可达地址的解析逻辑放在同目录的 helper 里。
@@ -103,6 +180,31 @@ function Write-CommitFile([string]$Path, [string]$Commit) {
     $temporary = "$Path.$([guid]::NewGuid().ToString('N')).tmp"
     [IO.File]::WriteAllText($temporary, $Commit, (New-Object Text.UTF8Encoding($false)))
     Move-Item -LiteralPath $temporary -Destination $Path -Force -ErrorAction Stop
+}
+
+# ★ 心跳日志：轮询间隔改成 1 分钟后，「无需部署」是**九成以上**的轮次。
+#   逐条写会把日志刷爆、把真正的失败淹掉（今天一天就 15070 行里 105 条 refused）。
+#   ⇒ 这类常态只记心跳：每 30 分钟一条，日志里能看出任务活着，又不刷屏。
+function Write-Heartbeat([string]$Message) {
+    $heartbeatFile = Join-Path $runtimeDir 'deploy-heartbeat.json'
+    $now = Get-Date
+    $last = $null
+    if (Test-Path -LiteralPath $heartbeatFile) {
+        try {
+            $raw = Get-Content -LiteralPath $heartbeatFile -Raw | ConvertFrom-Json
+            $last = [datetime]::Parse([string]$raw.lastAt)
+        } catch {
+            $last = $null
+        }
+    }
+    if ($last -and ($now - $last).TotalMinutes -lt 30) { return }
+    Write-Log ("Heartbeat: " + $Message)
+    try {
+        $payload = [pscustomobject]@{ lastAt = $now.ToString('yyyy-MM-dd HH:mm:ss'); message = $Message }
+        [IO.File]::WriteAllText($heartbeatFile, ($payload | ConvertTo-Json -Compress), (New-Object System.Text.UTF8Encoding($false)))
+    } catch {
+        # 心跳写不进去不影响部署。
+    }
 }
 
 function Sync-Source([string]$Source, [string]$Destination) {
@@ -317,7 +419,9 @@ try {
         Write-Log 'Another deployment holds the lock. Skipping this invocation.'
         exit 0
     }
-    Write-Log "Deployment started (account=$env:USERNAME, branch=$Branch, source=$SourceMode)"
+    # ★ 这行**不**在这里写 —— 每分钟一轮的话它会变成 1440 条/天的噪音。
+    #   真正要部署时，在解析出目标提交之后再记「Deployment started」。
+    #   常态（无需部署）走 Write-Heartbeat。
 
     $lastDeployed = if (Test-Path -LiteralPath $stateFile) { [string](Get-Content -LiteralPath $stateFile -Raw) } else { '' }
 
@@ -343,7 +447,8 @@ try {
     $networkFailure = $false
     for ($round = 1; $round -le 3 -and -not $resolved; $round++) {
         $api = "https://api.github.com/repos/$repo/commits/$Branch"
-        $json = Invoke-DirectRest -Uri $api -TimeoutSec 60
+        # ★ 走 ETag 缓存：每分钟轮询时内容没变就是 304，不消耗限流额度。
+        $json = Invoke-DirectRest -Uri $api -TimeoutSec 60 -CacheKey 'commits'
         # ★ 拿不到数据（DNS/网络抖动）不是致命错误 —— 重试下一轮。
         #   这里绝不能 throw：抛出去整个部署就终止了，
         #   下面这个三轮循环就永远只跑第一轮。
@@ -355,25 +460,73 @@ try {
         }
         $remoteCommit = [string]$json.sha
         if ($remoteCommit -notmatch '^[0-9a-f]{40}$') { throw 'GitHub did not return a valid commit SHA.' }
-        Write-Log "Resolved source commit $remoteCommit"
+        Write-Heartbeat ("Resolved source commit $remoteCommit")
 
         if (-not $Force -and $remoteCommit -eq $lastDeployed.Trim()) {
-            Write-Log 'Already deployed. No source download needed.'
+            # ★ 每分钟轮询时，这一条是**常态**（九成以上的轮次都走这里）。
+            #   逐条写日志会把日志刷爆、把真失败淹掉 ⇒ 只记心跳。
+            Write-Heartbeat ("Already deployed at $remoteCommit; nothing to do.")
             exit 0
         }
 
         # A direct push can arrive before CI is finished. Never deploy untested
         # commits: check the exact SHA, not the branch's most recent green run.
         $ciApi = "https://api.github.com/repos/$repo/actions/workflows/shopee-analytics-ci.yml/runs?head_sha=$remoteCommit&event=push&per_page=10"
-        $ci = Invoke-DirectRest -Uri $ciApi -TimeoutSec 60
+        # ★ CI 查询的最小间隔：同一个 SHA、且上次结论是「没绿」时，
+        #   120 秒内不重复查。
+        #   为什么：CI 跑一轮要 4~4.5 分钟（实测 255~270 秒），
+        #   每分钟查一次就是 60 次/小时 —— 未认证限流正好 60 次/小时，
+        #   一旦打满会拿到 403，部署就被无限期推迟。
+        #   120 秒 → CI 运行期间只查 3 次，额度绰绰有余；
+        #   代价是 CI 绿之后最多多等 2 分钟（可接受：CI 本身就要 4.5 分钟）。
+        $ciKey = 'ci-' + $remoteCommit.Substring(0, 8)
+        $ciCache = Get-ApiCache
+        $ciEntry = $null
+        if ($ciCache -and $ciCache.PSObject.Properties.Name -contains $ciKey) { $ciEntry = $ciCache.$ciKey }
+        $ciLastChecked = $null
+        $ciVerdict = ''
+        if ($ciEntry) {
+            try { $ciLastChecked = [datetime]::Parse([string]$ciEntry.fetchedAt) } catch { $ciLastChecked = $null }
+            $ciVerdict = [string]$ciEntry.verdict
+        }
+        $ciThrottled = $false
+        if ($ciLastChecked -and $ciVerdict -ne 'success' -and ((Get-Date) - $ciLastChecked).TotalSeconds -lt 120) {
+            $ciThrottled = $true
+        }
+        $ci = $null
+        if (-not $ciThrottled) {
+            $ci = Invoke-DirectRest -Uri $ciApi -TimeoutSec 60
+            if ($ci) {
+                $run = $ci.workflow_runs | Where-Object { $_.head_sha -eq $remoteCommit -and $_.event -eq 'push' } | Select-Object -First 1
+                $verdict = if ($run -and $run.status -eq 'completed' -and $run.conclusion -eq 'success') { 'success' }
+                           elseif (-not $run) { 'missing' }
+                           elseif ($run.status -ne 'completed') { 'pending' }
+                           else { 'failed' }
+                # 把结论也存进缓存，供下一轮做最小间隔判断。
+                if (-not $ciCache) { $ciCache = [pscustomobject]@{} }
+                $ciCache | Add-Member -NotePropertyName $ciKey -NotePropertyValue ([pscustomobject]@{
+                    etag = ''
+                    body = $ci
+                    verdict = $verdict
+                    fetchedAt = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
+                }) -Force
+                Save-ApiCache $ciCache
+                $ciVerdict = $verdict
+            }
+        }
         # ★ 同理：CI 查询因网络失败 ≠ 「这个 commit 没有 CI」。
         #   若把 $null 当成「没有 run」，就会误判成 deferred 而静默不部署 ——
         #   那样真正的网络问题就被掩盖了。这里必须重试。
-        if (-not $ci) {
+        if (-not $ci -and -not $ciThrottled) {
             $networkFailure = $true
             Write-Log "CI lookup failed (network). Round $round of 3."
             if ($round -lt 3) { Start-Sleep -Seconds 5 }
             continue
+        }
+        if ($ciThrottled) {
+            # 上次刚查过、结论还没变（多半是 CI 还在跑）—— 不重复查，等下一轮。
+            Write-Heartbeat ("CI still not green for $remoteCommit (last verdict: $ciVerdict); will re-check shortly.")
+            exit 0
         }
         $run = $ci.workflow_runs | Where-Object { $_.head_sha -eq $remoteCommit -and $_.event -eq 'push' } | Select-Object -First 1
         if (-not $run -or $run.status -ne 'completed' -or $run.conclusion -ne 'success') {
@@ -383,6 +536,10 @@ try {
             Write-Log "Deployment deferred: CI for $remoteCommit is missing, pending or unsuccessful ($why)."
             exit 0
         }
+
+        # ★ 到这里才真的开始部署 —— 这时候记「Deployment started」才有意义。
+        #   （每分钟轮询时，前面那些轮次都不会走到这一行。）
+        Write-Log "Deployment started (account=$env:USERNAME, branch=$Branch, source=$SourceMode)"
 
         if (-not $useGit) { $resolved = $true; break }
 

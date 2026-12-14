@@ -157,20 +157,10 @@ $runtime = ${quote(runtime)}
 $sha = '${scenarioSha}'
 $script:networkCalls = 0
 $script:taskPolls = 0
-function Invoke-RestMethod {
-    param($Uri, $Headers, $TimeoutSec, $ErrorAction)
-    $script:networkCalls++
-    if ($scenario -eq 'locked') { throw 'Lock failed to exclude network work' }
-    # ★ 网络抖动场景：前两次调用抛异常，第三次才成功。
-    #   驱动脚本必须自己重试并最终完成部署 —— 之前异常会直接冒泡终止，
-    #   三轮重试形同虚设。
-    if ($scenario -eq 'network-flaky' -and $script:networkCalls -le 2) {
-        throw '未能解析此远程名称: api.github.com'
-    }
-    # ★ 网络持续不可用：每一轮都失败。
-    if ($scenario -eq 'network-down') {
-        throw '未能解析此远程名称: api.github.com'
-    }
+# ★ GitHub API 的响应载荷（Invoke-RestMethod 与 Invoke-WebRequest 两个桩共用）。
+#   驱动脚本现在用 Invoke-WebRequest 拿 ETag，用 Invoke-RestMethod 拿 JSON ——
+#   两边必须给同样的数据，否则一边成功一边失败，测试会给出误导性的结论。
+function Get-RestPayload([string]$Uri) {
     if ($Uri -like '*/actions/workflows/*') {
         $ciSha = if ($scenario -eq 'ci-wrong-commit') { 'b' * 40 } else { $sha }
         $ciStatus = if ($scenario -eq 'ci-pending') { 'in_progress' } else { 'completed' }
@@ -188,8 +178,50 @@ function Invoke-RestMethod {
     if ($scenario -eq 'invalid-sha') { return [pscustomobject]@{ sha = 'not-a-sha' } }
     return [pscustomobject]@{ sha = $sha }
 }
+
+function Invoke-RestMethod {
+    param($Uri, $Headers, $TimeoutSec, $ErrorAction)
+    $script:networkCalls++
+    if ($scenario -eq 'locked') { throw 'Lock failed to exclude network work' }
+    # ★ 网络抖动场景：前两次调用抛异常，第三次才成功。
+    #   驱动脚本必须自己重试并最终完成部署 —— 之前异常会直接冒泡终止，
+    #   三轮重试形同虚设。
+    if ($scenario -eq 'network-flaky' -and $script:networkCalls -le 2) {
+        throw '未能解析此远程名称: api.github.com'
+    }
+    # ★ 网络持续不可用：每一轮都失败。
+    if ($scenario -eq 'network-down') {
+        throw '未能解析此远程名称: api.github.com'
+    }
+    return (Get-RestPayload -Uri $Uri)
+}
 function Invoke-WebRequest {
-    param($Uri, $OutFile, [switch]$UseBasicParsing, $TimeoutSec, $ErrorAction)
+    param($Uri, $OutFile, [switch]$UseBasicParsing, $TimeoutSec, $ErrorAction, $Headers)
+    # ★ GitHub API 请求（驱动脚本现在用 Invoke-WebRequest 拿 ETag 与状态码）。
+    #   这部分必须与 Invoke-RestMethod 桩返回同样的数据，否则驱动会以为网络失败。
+    if ($Uri -like 'https://api.github.com/*') {
+        $script:networkCalls++
+        if ($scenario -eq 'locked') { throw 'Lock failed to exclude network work' }
+        if ($scenario -eq 'network-flaky' -and $script:networkCalls -le 2) {
+            throw '未能解析此远程名称: api.github.com'
+        }
+        if ($scenario -eq 'network-down') { throw '未能解析此远程名称: api.github.com' }
+        $body = Get-RestPayload -Uri $Uri
+        # 模拟一个稳定的 ETag：内容没变时驱动脚本会拿它做 If-None-Match。
+        $etag = '"fixture-etag-' + $scenario + '"'
+        if ($Headers -and $Headers.ContainsKey('If-None-Match') -and $Headers['If-None-Match'] -eq $etag) {
+            # 304 在 PS 5.1 里表现为 WebException。
+            $ex = New-Object System.Net.WebException('not modified')
+            $ex.Response = New-Object System.Net.HttpWebResponse
+            $ex.Response.StatusCode = [System.Net.HttpStatusCode]::NotModified
+            throw $ex
+        }
+        return [pscustomobject]@{
+            StatusCode = 200
+            Content = ($body | ConvertTo-Json -Depth 8 -Compress)
+            Headers = @{ 'ETag' = $etag }
+        }
+    }
     if ($scenario -in @('noop','ci-pending','ci-failure','ci-wrong-commit')) { throw 'Deferred or no-op must not download an archive' }
     if ($scenario -eq 'git-success') { throw 'Incremental git fetch must not download an archive' }
     if ($Uri -notlike "*/archive/$sha.zip") { throw "Archive is not pinned: $Uri" }

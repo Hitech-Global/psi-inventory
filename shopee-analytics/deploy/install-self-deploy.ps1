@@ -65,7 +65,12 @@ param(
     [switch]$NoSsh,
     [switch]$NoTask,
     [ValidateRange(1, 1440)]
-    [int]$TaskIntervalMinutes = 5,
+    # ★ 默认 1 分钟（2026-12-14）：CI 绿之后最多 1 分钟就自动部署。
+    #   之前是 5 分钟 —— 那 5 分钟是纯等待，CI 本身就要 4~4.5 分钟。
+    #   1 分钟一轮不会撞 GitHub 限流：未认证是 60 次/小时，而 auto-deploy.ps1
+    #   用 ETag 条件请求（内容没变就是 304，**不消耗额度**），
+    #   CI 查询还有 120 秒的最小间隔。见 auto-deploy.ps1 的 Invoke-DirectRest。
+    [int]$TaskIntervalMinutes = 1,
     [string]$Branch = 'fix/shopee-brand-portal-modern-oauth-20261027',
     [switch]$DeepVerify,
     [string]$SourceRoot = '',
