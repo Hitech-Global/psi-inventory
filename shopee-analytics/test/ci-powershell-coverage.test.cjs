@@ -150,5 +150,15 @@ assert.match(
   /shopee-analytics\/\*\*/,
   'CI 的 paths 必须覆盖 shopee-analytics 下的脚本改动',
 );
+// ★ main 也必须在触发范围内（2026-12-14 加）。
+//   Shopee Analytics 同步回 main 之后就在主线上了；只认 feat/** 与 fix/**
+//   的话，主线上的改动**一次都不会触发校验** ——
+//   改坏了没人拦，auto-deploy 的 CI 门槛也查不到「该 SHA 有没有成功的运行」。
+//   这条断言就是为了防止触发范围被静默收窄。
+assert.match(
+  ci,
+  /branches:[\s\S]*?"main"/,
+  'CI 必须覆盖 main —— Shopee Analytics 已经在主线上了，主线改动同样要过校验',
+);
 
 console.log('ci powershell coverage tests: ok');

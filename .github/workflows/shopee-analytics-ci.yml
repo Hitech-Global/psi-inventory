@@ -46,6 +46,13 @@ on:
     branches:
       - "feat/**"
       - "fix/**"
+      # ★ main 也要覆盖（2026-12-14 加）。
+      #   Shopee Analytics 同步回 main 之后，它就在主线上了 ——
+      #   如果这里只认 feat/** 与 fix/**，那么**主线上的改动就不会触发校验**：
+      #   改坏了没人拦，而 auto-deploy 的 CI 门槛也只看「该 SHA 有没有成功的 CI 运行」。
+      #   这不是理论风险：main 每天都在进别的改动，一旦漏网，
+      #   线上基线就可能带着没校验过的代码。
+      - "main"
     paths:
       - "shopee-analytics/**"
       - "skills/shopee-gmv-max/**"
