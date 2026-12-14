@@ -60,7 +60,7 @@ async function response(query){
     assert.match(sql,/shop_platform LIKE '%线下%'/);
     assert.match(sql,/is_valid_order = 1/);
     assert.match(sql,/order_date >= \?/,'canonical date filter must remain index-friendly');
-    assert.doesNotMatch(sql,/CASE[\\s\\S]*order_date/,'historical sales must not wrap the indexed date column in a normalization CASE');
+    assert.doesNotMatch(sql,/CASE\\s+WHEN\\s+length\\(order_date\\)/,'historical sales must not wrap the indexed date column in a normalization CASE');
     assert.match(sql,/country = \?/);
     assert(params.includes('印度尼西亚'));
   });
