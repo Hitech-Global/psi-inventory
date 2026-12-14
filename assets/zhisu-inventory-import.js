@@ -508,8 +508,8 @@
       "wac.zhisu.partial": "Stok Zhisu dikenali. {matched} SKU berhasil dihitung; {missing} perlu diperiksa manual.",
       "wac.old_qty_hint": "Untuk Indonesia, impor riwayat perubahan stok BigSeller. Untuk Malaysia/Thailand, impor ekspor stok Zhisu saat ini untuk menghitung stok awal = max(stok saat ini − jumlah masuk CI, 0). Template manual juga tetap tersedia."
     };
-    Object.keys(en).forEach(function (key) { dict.en[key] = en[key]; });
-    Object.keys(id).forEach(function (key) { dict.id[key] = id[key]; });
+    Object.keys(en).forEach(function (key) { if (key.indexOf('inv.') !== 0 || dict.en[key] == null) dict.en[key] = en[key]; });
+    Object.keys(id).forEach(function (key) { if (key.indexOf('inv.') !== 0 || dict.id[key] == null) dict.id[key] = id[key]; });
   }
 
   function ensurePanel(win) {
@@ -548,11 +548,11 @@
       escapeHtml(tr(win, "inv.zhisu.import_note", "SKU 读取「规格名称」，数量读取「可用库存数」，品牌从 PSI SKU 主数据匹配；其他库存、销量和成本字段不导入。")) + "</div>";
 
     html += "<div class=\"table-container\" style=\"max-height:160px;overflow:auto;box-shadow:none;border:1px solid #e5e7eb;background:#fff\"><table class=\"data-table\"><thead><tr>" +
-      "<th>" + escapeHtml(tr(win, "inv.zhisu.source_warehouse", "至速源仓")) + "</th><th>原始行数</th><th>" +
+      "<th>" + escapeHtml(tr(win, "inv.zhisu.source_warehouse", "至速源仓")) + "</th><th>" + escapeHtml(tr(win, "inv.adapter.raw_rows", "原始行数")) + "</th><th>" +
       escapeHtml(tr(win, "inv.zhisu.destination", "PSI 目标仓库")) + "</th></tr></thead><tbody>";
     sourceWarehouses.forEach(function (source) {
       var target = destinations[source];
-      var targetLabel = target ? (normalizeText(target.country_name) + " / " + normalizeText(target.name)) : "—";
+      var targetLabel = target ? ((typeof win.countryLabel === "function" && target.country_name ? win.countryLabel(target.country_name) : normalizeText(target.country_name)) + " / " + normalizeText(target.name)) : "—";
       html += "<tr><td>" + escapeHtml(source) + "</td><td>" + Number(counts[source] || 0) + "</td><td>" + escapeHtml(targetLabel) + "</td></tr>";
     });
     html += "</tbody></table></div>";
@@ -572,12 +572,12 @@
       built.duplicateGroups.forEach(function (group) {
         var details = group.items.map(function (record) {
           var origin = record._sourceFile
-            ? record._sourceFile + " / 文件第 " + (record._fileRowNum || record._rowNum) + " 行"
-            : "第 " + record._rowNum + " 行";
+            ? record._sourceFile + " / " + tr(win, "inv.display.file_row", "文件第 {row} 行", { row: record._fileRowNum || record._rowNum })
+            : tr(win, "inv.result.row", "第 {row} 行", { row: record._rowNum });
           return origin + " " + record._sourceWarehouse + "：" + record.available_qty;
         }).join("；");
         html += "<div style=\"padding:5px 0;border-top:1px solid rgba(173,104,0,.12)\"><b>" +
-          escapeHtml(group.sku_code) + "</b> · " + escapeHtml(group.country + " / " + group.warehouse) +
+          escapeHtml(group.sku_code) + "</b> · " + escapeHtml((typeof win.countryLabel === "function" && group.country ? win.countryLabel(group.country) : group.country) + " / " + group.warehouse) +
           "<div style=\"color:#805b16\">" + escapeHtml(details) + "</div></div>";
       });
       html += "<label style=\"display:flex;gap:8px;align-items:flex-start;margin-top:8px;color:#805b16\">" +
@@ -594,8 +594,8 @@
         "<div style=\"color:#666;margin-bottom:6px\">" +
         escapeHtml(tr(win, "inv.zhisu.excluded_reason", "Fake Order 不属于真实库存 SKU，不会导入。")) + "</div>";
       excludedRows.forEach(function (row) {
-        html += "<div style=\"color:#666;padding:3px 0\">第 " + Number(row.rowNum) + " 行 · " +
-          escapeHtml(row.sourceWarehouse || "未知仓库") + " · FO · 可用库存数 " + escapeHtml(row.available_qty) + "</div>";
+        html += "<div style=\"color:#666;padding:3px 0\">" + escapeHtml(tr(win, "inv.result.row", "第 {row} 行", { row: Number(row.rowNum) })) + " · " +
+          escapeHtml(row.sourceWarehouse || tr(win, "inv.adapter.unknown_warehouse", "未知仓库")) + " · FO · " + escapeHtml(tr(win, "inv.adapter.available_qty", "可用库存数")) + " " + escapeHtml(row.available_qty) + "</div>";
       });
       html += "</div>";
     }
@@ -687,7 +687,7 @@
 
     win.runInvPrecheck = async function () {
       var isZhisu = win._invImportSourceMode === "zhisu";
-      if (isZhisu) setInventoryFileProgress("正在校验 SKU 与品牌主数据…", 82);
+      if (isZhisu) setInventoryFileProgress(tr(win, "inv.adapter.precheck", "正在校验 SKU 与品牌主数据…"), 82);
       var result = await originalRunInvPrecheck.apply(this, arguments);
       if (win._invImportSourceMode === "zhisu") {
         var records = win._invImportData || [];
@@ -708,7 +708,7 @@
         if (typeof win.renderInvStatus === "function") win.renderInvStatus();
         if (typeof win.updateInvImportBtnState === "function") win.updateInvImportBtnState();
         var passed = precheck.ok === true && (!precheck.blocking || precheck.blocking.length === 0);
-        setInventoryFileProgress(passed ? "SKU / 品牌校验完成，可以开始导入。" : "SKU / 品牌校验未通过，请先处理异常。", 100, passed ? "done" : "blocked");
+        setInventoryFileProgress(passed ? tr(win, "inv.adapter.precheck_pass", "SKU / 品牌校验完成，可以开始导入。") : tr(win, "inv.adapter.precheck_failed", "SKU / 品牌校验未通过，请先处理异常。"), 100, passed ? "done" : "blocked");
       }
       return result;
     };
@@ -718,14 +718,14 @@
       if (ext !== "xls" && ext !== "xlsx") return Promise.resolve(false);
       return new Promise(function (resolve) {
         var reader = new win.FileReader();
-        setInventoryFileProgress("正在读取至速仓库存文件…", 3);
+        setInventoryFileProgress(tr(win, "inv.adapter.read_zhisu", "正在读取至速仓库存文件…"), 3);
         reader.onprogress = function (event) {
           var p = event && event.lengthComputable && event.total > 0 ? 5 + Math.round(event.loaded / event.total * 28) : 18;
-          setInventoryFileProgress("正在读取至速仓库存文件…", p);
+          setInventoryFileProgress(tr(win, "inv.adapter.read_zhisu", "正在读取至速仓库存文件…"), p);
         };
         reader.onload = async function (event) {
           try {
-            setInventoryFileProgress("文件读取完成，正在解析 Excel 与识别 SKU…", 40);
+            setInventoryFileProgress(tr(win, "inv.adapter.parse_excel", "文件读取完成，正在解析 Excel 与识别 SKU…"), 40);
             await new Promise(function (resolvePaint) { setTimeout(resolvePaint, 0); });
             var workbook = win.XLSX.read(new Uint8Array(event.target.result), { type: "array", cellDates: true });
             var parsed = parseZhisuWorkbook(workbook, file.name, localDate(), win.XLSX);
@@ -735,7 +735,7 @@
               return;
             }
 
-            setInventoryFileProgress("SKU 识别完成，正在匹配国家与目标仓库…", 62);
+            setInventoryFileProgress(tr(win, "inv.adapter.match_country", "SKU 识别完成，正在匹配国家与目标仓库…"), 62);
             win._invImportSourceMode = "zhisu";
             win._invZhisuMergeDuplicates = false;
             win._invZhisuRawRecords = parsed.records;
@@ -777,11 +777,11 @@
               }
             }
             applyZhisuRecords(win);
-            if (!win._invZhisuMappingReady) setInventoryFileProgress("仓库映射未完成，请先处理映射问题。", 100, "blocked");
-            else setInventoryFileProgress("数据识别完成，正在进行后台校验…", 78);
+            if (!win._invZhisuMappingReady) setInventoryFileProgress(tr(win, "inv.adapter.mapping_blocked", "仓库映射未完成，请先处理映射问题。"), 100, "blocked");
+            else setInventoryFileProgress(tr(win, "inv.adapter.background_check", "数据识别完成，正在进行后台校验…"), 78);
             resolve(true);
           } catch (error) {
-            setInventoryFileProgress("至速仓库存文件解析失败。", 100, "error");
+            setInventoryFileProgress(tr(win, "inv.adapter.zhisu_parse_failed", "至速仓库存文件解析失败。"), 100, "error");
             resetAdapterState(win);
             if (typeof win.showToast === "function") {
               win.showToast(tr(win, "inv.zhisu.file_parse_failed", "至速库存文件解析失败：{message}", { message: error.message || "unknown error" }), "danger");
@@ -790,7 +790,7 @@
           }
         };
         reader.onerror = function () {
-          setInventoryFileProgress("至速仓库存文件读取失败，请重新上传。", 100, "error");
+          setInventoryFileProgress(tr(win, "inv.adapter.zhisu_read_failed", "至速仓库存文件读取失败，请重新上传。"), 100, "error");
           resetAdapterState(win);
           if (typeof win.showToast === "function") {
             win.showToast(tr(win, "inv.zhisu.file_parse_failed", "至速库存文件读取失败：{message}", { message: "FileReader error" }), "danger");
