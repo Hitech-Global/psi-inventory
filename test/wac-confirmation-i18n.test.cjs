@@ -76,7 +76,7 @@ async function run(lang){
 
 async function runRemaining(lang){
   const window={},boxes={};
-  const document={documentElement:{},querySelectorAll:()=>[{checked:true,value:'u2'}],getElementById:id=>boxes[id]||(boxes[id]={value:''}),querySelector:()=>({})};
+  const document={documentElement:{},querySelectorAll:()=>[{checked:true,value:'u2'}],getElementById:id=>boxes[id]||(boxes[id]={value:'',style:{}}),querySelector:()=>({})};
   vm.runInNewContext(i18n,{window,document,localStorage:{getItem:()=>null}});
   window.I18N.lang=lang;
   const requests=[],notices=[];
