@@ -353,5 +353,5 @@ test('failed startup PO forecast backfill remains retryable', async () => {
 test('startup invokes the one-time PO forecast migration instead of refreshing on every deploy', () => {
   assert.match(server, /runStartupForecastPOBackfill\(\)/);
   assert.doesNotMatch(server, /setImmediate\(\(\) => \{\s*try \{\s*const keys = query\([\s\S]*?refreshForecastAfterProcurementMutationBestEffort\(keys, 'STARTUP-PO-FORECAST'\)/);
-  assert.match(server, /key NOT IN \('__internal_replenishment_data_revision', '__internal_startup_po_forecast_backfill_v1'\)/);
+  assert.match(server, /key NOT IN \('__internal_replenishment_data_revision', '__internal_startup_po_forecast_backfill_v1', '__internal_sales_platform_store_backfill_v1'\)/);
 });
