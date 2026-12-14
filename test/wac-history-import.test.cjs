@@ -493,7 +493,7 @@ test('WAC history matrix keeps the agreed dimensions, left alignment, sticky hea
   assert.ok(appSource.includes('function selectWacHistoryCalendarDate'));
   assert.ok(appSource.includes('function renderWacHistoryDateCalendar'));
   assert.ok(appSource.includes('function moveWacHistoryCalendar'));
-  assert.ok(appSource.includes("selected.join('、')"));
+  assert.ok(appSource.includes(".join(getLang() === 'zh' ? '、' : ', ')"));
   assert.ok(appSource.includes('if (apply) loadWacHistoryMatrix(false)'));
   assert.ok(appSource.includes('null,true)'), 'checkbox, clear and select-all changes must apply filters immediately');
   assert.match(appSource,/全选当前结果/);
@@ -599,7 +599,7 @@ test('WAC country multi-select omits internal search and the matrix search uses 
   assert.ok(start >= 0 && end > start, 'WAC multi-select renderer must exist');
 
   const vm = require('node:vm');
-  const sandbox = {};
+  const sandbox = {t: (key, fallback, vars) => fallback.replace(/\{(\w+)\}/g, (m,k) => vars && vars[k] != null ? vars[k] : m), esc: String};
   vm.runInNewContext(appSource.slice(start, end), sandbox);
   const countryMarkup = sandbox._wacMatrixMultiMarkup('country', '全部国家');
   const brandMarkup = sandbox._wacMatrixMultiMarkup('brand', '全部品牌');
@@ -629,7 +629,7 @@ test('WAC history export mirrors the filtered matrix and keeps every historical 
   const helperStart = appSource.indexOf('function _wacHistoryMatrixExportModel');
   const helperEnd = appSource.indexOf('\nasync function exportWacHistoryMatrix', helperStart);
   assert.ok(helperStart >= 0 && helperEnd > helperStart, 'WAC export model helper must exist');
-  const sandbox = { t: (key, fallback) => fallback };
+  const sandbox = { t: (key, fallback, vars) => fallback.replace(/\{(\w+)\}/g, (m,k) => vars && vars[k] != null ? vars[k] : m), countryLabel: value => value || '—' };
   vm.runInNewContext(appSource.slice(helperStart, helperEnd) + '\nthis.buildExportModel = _wacHistoryMatrixExportModel;', sandbox);
 
   const rows = [
@@ -706,7 +706,7 @@ test('WAC history export button sits beside import and exports the current filte
       encode_range:function(range){return 'A1:'+String.fromCharCode(64+range.e.c+1)+(range.e.r+1);}
     },writeFile:function(wb,name){writes.push({wb:wb,name:name});}},
     showToast:function(message,type){notices.push({message:message,type:type});},
-    t:function(key,fallback){return fallback;}
+    t:(key, fallback, vars) => fallback.replace(/\{(\w+)\}/g, (m,k) => vars && vars[k] != null ? vars[k] : m), countryLabel: value => value || '—'
   };
   vm.runInNewContext(source + '\nthis.runExport = exportWacHistoryMatrix;',ctx);
   await ctx.runExport();
