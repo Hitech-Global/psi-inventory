@@ -109,6 +109,26 @@ if ($existing) {
   Write-Step ('replaced the existing task ' + $TaskName)
 }
 
+# ★ 清理**旧名字**的守护任务。
+#   这个脚本以前把任务注册成 'CloudflaredTunnel-Keeper'，后来改名成
+#   'CloudFlaredKeeper'。改名时没有清掉旧的那个 —— 它就留在那儿了：
+#   状态是 Ready、触发器是 AtStartup，看起来一切正常，
+#   于是「任务在、脚本在、隧道就是没人管」。
+#   两个任务同名不同名都留着，只会让下次排查更迷路。
+foreach ($legacyName in @('CloudflaredTunnel-Keeper', 'CloudFlaredTunnel-Keeper')) {
+  if ($legacyName -eq $TaskName) { continue }
+  $legacy = Get-ScheduledTask -TaskName $legacyName -ErrorAction SilentlyContinue
+  if ($legacy) {
+    try {
+      Stop-ScheduledTask -TaskName $legacyName -ErrorAction SilentlyContinue
+      Unregister-ScheduledTask -TaskName $legacyName -Confirm:$false -ErrorAction SilentlyContinue
+      Write-Step ('removed the legacy keeper task ' + $legacyName)
+    } catch {
+      Write-Step ('could not remove the legacy task ' + $legacyName + ': ' + $_.Exception.Message)
+    }
+  }
+}
+
 # ★ 「以最高权限运行」是必需的：轮换时要结束旧的 cloudflared 进程，
 #   而那个进程属于提权上下文 —— 没有提升的令牌就杀不掉。
 $action = New-ScheduledTaskAction -Execute 'powershell.exe' `
@@ -126,8 +146,19 @@ $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccou
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 try {
     $settings.RestartCount = 5
-    $settings.RestartInterval = (New-TimeSpan -Minutes 1)
-    $settings.ExecutionTimeLimit = ([TimeSpan]::Zero)
+    # ★ RestartInterval 同样必须是 **ISO-8601 duration**，不能给 TimeSpan 对象。
+    #   给 [TimeSpan] 会被序列化成 '00:01:00'，而任务 XML 的 schema
+    #   只接受 duration 形式 —— 注册直接失败：
+    #     任务 XML 包含格式不正确或超出范围的值。 (38,28):Interval:00:01:00
+    #   'PT1M' = 一分钟。
+    $settings.RestartInterval = 'PT1M'
+    # ★ ExecutionTimeLimit 必须写成 **ISO-8601 duration**。
+    #   直接给 [TimeSpan]::Zero 会被序列化成 '00:00:00'，
+    #   而任务 XML 的 schema 只接受 duration 形式 —— 注册会直接失败：
+    #     任务 XML 包含格式不正确或超出范围的值。
+    #       (35,36):ExecutionTimeLimit:00:00:00
+    #   'PT0S' = 零秒 = 不限制执行时长（守护脚本是常驻循环，正需要这个）。
+    $settings.ExecutionTimeLimit = 'PT0S'
     $settings.MultipleInstances = 'IgnoreNew'
 } catch {
     Write-Step ('some settings could not be applied (they are optional): ' + $_.Exception.Message)
