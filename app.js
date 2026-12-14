@@ -5120,7 +5120,7 @@ function parseSalesImportRows(rows) {
 }
 function salesImportRowSource(rowNo) {
   var row=(window._salesImportData||[]).find(function(item){return Number(item._rowNum)===Number(rowNo);});
-  return row?(row._sourceFile||'')+' / 文件第 '+(row._fileRowNum||'-')+' 行':'导入行 '+String(rowNo||'');
+  return row?(row._sourceFile||'')+' / '+t('inv.display.file_row','文件第 {row} 行',{row:row._fileRowNum||'-'}):t('inv.display.import_row','导入行 {row}',{row:String(rowNo||'')});
 }
 async function handleSalesFiles(fileList) {
   var files=Array.from(fileList||[]);if(!files.length)return;
@@ -5159,13 +5159,13 @@ async function handleSalesFiles(fileList) {
   window._salesImportFileErrors=results.filter(function(item){return !!item.error;}).map(function(item){return {name:item.name,error:item.error};});
   if(window._salesImportFileErrors.length){
     renderMultiFileImportSummary('sales-files-summary',window._salesImportFiles,{loading:false,errorCount:window._salesImportFileErrors.length,totalRows:0});
-    if(btn)btn.disabled=true;showToast('部分销售文件解析失败，本次未导入任何文件，请重新选择完整文件组。','danger');return;
+    if(btn)btn.disabled=true;showToast(t("sales.import.partial_parse","部分销售文件解析失败，本次未导入任何文件，请重新选择完整文件组。"),'danger');return;
   }
   var modes=Array.from(new Set(results.map(function(item){return item.mode;})));
   if(modes.length!==1){
     window._salesImportFileErrors=[{name:'所选文件',error:'所选销售文件的来源格式不一致。请分别选择 BigSeller、至速仓或 PSI 标准模板文件导入，避免混合不同来源的识别规则。'}];
     renderMultiFileImportSummary('sales-files-summary',window._salesImportFiles,{loading:false,errorCount:1,totalRows:0});
-    if(btn)btn.disabled=true;showToast(window._salesImportFileErrors[0].error,'danger');return;
+    if(btn)btn.disabled=true;showToast(t("sales.import.mixed_source","所选销售文件的来源格式不一致。请分别选择 BigSeller、至速仓或 PSI 标准模板文件导入，避免混合不同来源的识别规则。"),'danger');return;
   }
   var mode=modes[0],records=[],globalRow=2;
   results.forEach(function(result){
@@ -5192,7 +5192,7 @@ async function handleSalesFiles(fileList) {
   if(typeof MultiFileImportRules==='undefined'){
     window._salesImportFileErrors=[{name:'多文件校验模块',error:'校验模块未加载'}];
     renderMultiFileImportSummary('sales-files-summary',window._salesImportFiles,{loading:false,errorCount:1,totalRows:0});
-    if(btn)btn.disabled=true;showToast('多文件校验模块未加载，已禁止销售导入。','danger');return;
+    if(btn)btn.disabled=true;showToast(t("sales.import.rules_missing","多文件校验模块未加载，已禁止销售导入。"),'danger');return;
   }
   window._salesImportCrossFileDuplicateGroups=MultiFileImportRules.markSalesCrossFileDuplicates(records);
   window._salesImportData=records;
@@ -5209,7 +5209,7 @@ async function requestSalesPreview(){
   if(valid.length===0)return;
   var sourceLabel=function(rowNo){
     var row=(window._salesImportData||[]).find(function(item){return Number(item._rowNum)===Number(rowNo);});
-    return row?(row._sourceFile||'')+' / 文件第 '+(row._fileRowNum||'-')+' 行':'导入行 '+String(rowNo||'');
+    return row?(row._sourceFile||'')+' / '+t('inv.display.file_row','文件第 {row} 行',{row:row._fileRowNum||'-'}):t('inv.display.import_row','导入行 {row}',{row:String(rowNo||'')});
   };
   var items=valid.map(function(r){
     var o={};SALES_IMPORT_COLUMNS.forEach(function(c){o[c.key]=r[c.key]!==undefined?r[c.key]:'';});
@@ -5234,8 +5234,8 @@ async function requestSalesPreview(){
         var tr=trs[index];if(!tr||!tr.cells)return;
         var preview=record._serverPreview||null;
         var errors=(record._errors||[]).concat(preview&&Array.isArray(preview.errors)?preview.errors:[]);
-        var action=record._errors.length?'未参与预检查':(preview?({insert:'新增',update:'更新',skip:'重复跳过',failed:'失败'}[preview.action]||preview.action):'待校验');
-        if(record._multiFileDuplicate)action+=' · 跨文件重复';
+        var action=record._errors.length?t("sales.preview.not_checked","未参与预检查"):(preview?({insert:t("sales.preview.insert","新增"),update:t("sales.preview.update","更新"),skip:t("sales.preview.skip","重复跳过"),failed:t("sales.preview.failed","失败")}[preview.action]||preview.action):t("sales.preview.pending","待校验"));
+        if(record._multiFileDuplicate)action+=' · '+t("sales.preview.duplicate","跨文件重复");
         if(tr.cells[9])tr.cells[9].textContent=action;
         if(tr.cells[10])tr.cells[10].innerHTML=errors.length
           ?'<span class="status-badge status-danger" title="'+esc(errors.join('; '))+'">✗ '+errors.length+'</span>'
@@ -5252,15 +5252,15 @@ async function requestSalesPreview(){
       t('gen.L2704.1','<span style="color:#faad14">重复无变化：')+res.preview.filter(function(p){return p.action==='skip';}).length+'</span>'+
       t('gen.L2705.1','<span style="color:#ff3b30">异常失败：')+res.preview.filter(function(p){return p.errors.length>0;}).length+'</span></div></div>';
     var duplicateGroups=window._salesImportCrossFileDuplicateGroups||[];
-    if(duplicateGroups.length)html+='<div style="margin-top:8px;padding:10px 12px;border:1px solid #ffe58f;background:#fffbe6;border-radius:8px;font-size:12px;color:#874d00"><b>跨文件重复订单键：'+duplicateGroups.length+' 组</b>。下方预览已显示每一行对应的新增、更新或重复跳过动作；若同一订单在不同文件中的内容不同，请先核对后再导入。</div>';
+    if(duplicateGroups.length)html+='<div style="margin-top:8px;padding:10px 12px;border:1px solid #ffe58f;background:#fffbe6;border-radius:8px;font-size:12px;color:#874d00"><b>'+esc(t("sales.preview.duplicate_count","跨文件重复订单键：{count} 组",{count:duplicateGroups.length}))+'</b>。'+esc(t("sales.preview.duplicate_note","下方预览已显示每一行对应的新增、更新或重复跳过动作；若同一订单在不同文件中的内容不同，请先核对后再导入。"))+'</div>';
     if(blocking.length){
-      html+='<div style="margin-top:10px;padding:12px;border:1px solid #ffccc7;border-radius:8px;background:#fff1f0;font-size:12px"><b style="color:#c62828">SKU/品牌预检查失败 '+blocking.length+' 行：整批禁止导入</b>'+
+      html+='<div style="margin-top:10px;padding:12px;border:1px solid #ffccc7;border-radius:8px;background:#fff1f0;font-size:12px"><b style="color:#c62828">'+esc(t("sales.preview.blocked","SKU/品牌预检查失败 {count} 行：整批禁止导入",{count:blocking.length}))+'</b>'+
       blocking.slice(0,20).map(function(e){return '<div style="margin-top:5px">'+esc(sourceLabel(e.row))+' · '+esc(e.sku_code||'')+'：'+esc(e.reason)+'</div>';}).join('')+
-      (blocking.length>20?'<div>还有 '+(blocking.length-20)+' 条…</div>':'')+
-      '<button type="button" class="btn btn-secondary btn-sm" style="margin-top:8px" onclick="downloadSalesImportErrors()">下载错误清单</button></div>';
+      (blocking.length>20?'<div>'+esc(t('inv.preview.more','... 还有 {count} 条',{count:blocking.length-20}))+'</div>':'')+
+      '<button type="button" class="btn btn-secondary btn-sm" style="margin-top:8px" onclick="downloadSalesImportErrors()">'+esc(t("sales.preview.download_errors","下载错误清单"))+'</button></div>';
     }
-    if(warnings.length)html+='<div style="margin-top:8px;padding:10px;border-radius:8px;background:#fffbe6;font-size:12px"><b>已自动规范 '+warnings.length+' 条品牌大小写/空值</b>'+
-      warnings.slice(0,10).map(function(w){return '<div>'+esc(sourceLabel(w.row))+' · '+esc(w.sku_code)+'：'+esc(w.from||'（空）')+' → '+esc(w.to)+'</div>';}).join('')+'</div>';
+    if(warnings.length)html+='<div style="margin-top:8px;padding:10px;border-radius:8px;background:#fffbe6;font-size:12px"><b>'+esc(t("sales.preview.normalized","已自动规范 {count} 条品牌大小写/空值",{count:warnings.length}))+'</b>'+
+      warnings.slice(0,10).map(function(w){return '<div>'+esc(sourceLabel(w.row))+' · '+esc(w.sku_code)+'：'+esc(w.from||t('inv.value_empty','(空)'))+' → '+esc(w.to)+'</div>';}).join('')+'</div>';
     if(el)el.innerHTML=html+(oldPreview?oldPreview.outerHTML:'');
     var btn=document.getElementById('sales-import-btn');if(btn)btn.disabled=!window._salesImportPreviewReady;
   }catch(e){
@@ -5274,26 +5274,26 @@ function renderSalesPreview(records){
   var valid=records.filter(function(r){return r._errors.length===0}).length,invalid=records.length-valid;
   var html=t('gen.L2722.1','<div style="background:#f0f8ff;padding:10px 14px;border-radius:6px;margin-bottom:10px;font-size:13px"><b>共 ')+records.length+t('gen.L2722.2',' 条数据</b>，<span style="color:#52c41a">有效 ')+valid+t('gen.L2722.3',' 条</span>')+(invalid>0?t('gen.L2722.4','，<span style="color:#ff4d4f">无效 ')+invalid+t('gen.L2722.5',' 条</span>'):'')+'</div>';
   html+='<div class="table-container" style="max-height:300px;overflow:auto;box-shadow:none;border:1px solid #f0f0f0"><table class="data-table"><thead><tr>'+
-    '<th>来源文件</th><th>文件行</th><th>'+t("po.018", "来源系统")+'</th><th>'+t("po.019", "订单号")+'</th><th>'+t("col.order_date", "下单日期")+'</th><th>'+t("col.country", "国家")+'</th><th>SKU</th><th>'+t("col.qty", "数量")+'</th><th>'+t("col.effective_order", "有效订单")+'</th><th>导入动作</th><th>'+t("col.verify", "校验")+'</th></tr></thead><tbody>';
+    '<th>'+esc(t('col.source_file','来源文件'))+'</th><th>'+esc(t('col.file_row','文件行'))+'</th><th>'+t("po.018", "来源系统")+'</th><th>'+t("po.019", "订单号")+'</th><th>'+t("col.order_date", "下单日期")+'</th><th>'+t("col.country", "国家")+'</th><th>SKU</th><th>'+t("col.qty", "数量")+'</th><th>'+t("col.effective_order", "有效订单")+'</th><th>'+esc(t("sales.preview.action","导入动作"))+'</th><th>'+t("col.verify", "校验")+'</th></tr></thead><tbody>';
   records.slice(0,20).forEach(function(r){
     var preview=r._serverPreview||null,previewErrors=preview&&Array.isArray(preview.errors)?preview.errors:[];
     var ok=r._errors.length===0&&previewErrors.length===0;
-    var action=r._errors.length?'未参与预检查':(preview?({insert:'新增',update:'更新',skip:'重复跳过',failed:'失败'}[preview.action]||preview.action):'待校验');
-    if(r._multiFileDuplicate)action+=' · 跨文件重复';
+    var action=r._errors.length?t("sales.preview.not_checked","未参与预检查"):(preview?({insert:t("sales.preview.insert","新增"),update:t("sales.preview.update","更新"),skip:t("sales.preview.skip","重复跳过"),failed:t("sales.preview.failed","失败")}[preview.action]||preview.action):t("sales.preview.pending","待校验"));
+    if(r._multiFileDuplicate)action+=' · '+t("sales.preview.duplicate","跨文件重复");
     var allErrors=(r._errors||[]).concat(previewErrors);
     html+='<tr style="'+(ok?'':'background:#fff1f0')+'">'+
       '<td style="max-width:180px;white-space:normal;word-break:break-all">'+esc(r._sourceFile||'-')+'</td>'+
       '<td>'+esc(String(r._fileRowNum||r._rowNum||'-'))+'</td>'+
       '<td>'+esc(r.source_system||'-')+'</td><td class="cell-id">'+esc(r.order_no||'-')+'</td>'+
-      '<td>'+esc(r.order_date||'-')+'</td><td>'+esc(r.country||'-')+'</td><td class="cell-id">'+esc(r.sku_code||'-')+'</td>'+
+      '<td>'+esc(r.order_date||'-')+'</td><td>'+esc(r.country?countryLabel(r.country):'-')+'</td><td class="cell-id">'+esc(r.sku_code||'-')+'</td>'+
       '<td class="text-right">'+(r.quantity!==undefined?r.quantity:'-')+'</td>'+
       '<td>'+(r.is_valid_order?t('gen.L2733.1','<span style="color:#52c41a">是</span>'):t('gen.L2733.2','<span style="color:#999">否</span>'))+'</td>'+
       '<td>'+esc(action)+'</td><td>'+(ok?'<span class="status-badge status-completed">✓</span>':'<span class="status-badge status-danger" title="'+esc(allErrors.join('; '))+'">✗ '+allErrors.length+'</span>')+'</td></tr>';
   });
-  if(records.length>20)html+='<tr><td colspan="11" style="text-align:center;color:#999;padding:8px">... 还有 '+(records.length-20)+' 条</td></tr>';
+  if(records.length>20)html+='<tr><td colspan="11" style="text-align:center;color:#999;padding:8px">'+esc(t('inv.preview.more','... 还有 {count} 条',{count:records.length-20}))+'</td></tr>';
   html+='</tbody></table></div>';
   if(invalid>0)html+='<div style="margin-top:10px;padding:10px;background:#fffbe6;border-radius:4px;font-size:12px;color:#666"><b>'+t("html.preview.invalid_detail", "无效行明细：")+'</b><br>'+
-    records.filter(function(r){return r._errors.length>0}).slice(0,10).map(function(r){return esc(r._sourceFile||'')+' / 文件第 '+esc(String(r._fileRowNum||'-'))+' 行：'+esc(r._errors.join('、'));}).join('<br>')+(invalid>10?'<br>...':'')+'</div>';
+    records.filter(function(r){return r._errors.length>0}).slice(0,10).map(function(r){return esc(r._sourceFile||'')+' / '+esc(t('inv.preview.file_row','文件第 {row} 行：',{row:String(r._fileRowNum||'-')}))+esc(r._errors.join('、'));}).join('<br>')+(invalid>10?'<br>...':'')+'</div>';
   var _sps=document.getElementById('sales-preview-stats');if(_sps)_sps.innerHTML=html;
   if(valid>0)requestSalesPreview();
 }
@@ -6073,7 +6073,7 @@ let salesSelectAllMode = false;
 async function renderOutbound(){
   salesDataCache = []; salesAllFilteredIds = []; salesSelectAllMode = false;
   document.getElementById('content-inner').innerHTML=
-    `<div id="flash-container"></div><div class="filter-bar"><div class="filter-form"><div class="filter-group"><label>${esc(t("sales.shell.source","来源系统"))}</label><select id="sr-ss"><option value="">${esc(t("sales.shell.all","全部"))}</option></select></div><div class="filter-group"><label>${esc(t("sales.shell.country","国家"))}</label><select id="sr-co"><option value="">${esc(t("sales.shell.all","全部"))}</option></select></div><div class="filter-group"><label>${esc(t("sales.shell.channel","渠道"))}</label><select id="sr-sp"><option value="">${esc(t("sales.shell.all","全部"))}</option></select></div><div class="filter-group"><label>${esc(t("sales.shell.brand","品牌"))}</label><select id="sr-b"><option value="">${esc(t("sales.shell.all","全部"))}</option></select></div><div class="filter-group"><label>${esc(t("sales.shell.sku","SKU${esc(t("sales.shell.search","搜索"))}"))}</label><input type="text" id="sr-sk" class="form-control" placeholder="${esc(t("sales.shell.sku_ph","SKU（支持部分/大小写不敏感）"))}"></div><div class="filter-group"><label>${esc(t("sales.shell.valid_orders","${esc(t("sales.shell.valid","有效"))}订单"))}</label><select id="sr-iv"><option value="">${esc(t("sales.shell.all","全部"))}</option><option value="1">${esc(t("sales.shell.valid","有效"))}</option><option value="0">${esc(t("sales.shell.invalid","无效"))}</option></select></div><div class="filter-group"><label>${esc(t("sales.shell.start","开始日期"))}</label><input type="date" id="sr-sd" class="form-control"></div><div class="filter-group"><label>${esc(t("sales.shell.end","结束日期"))}</label><input type="date" id="sr-ed" class="form-control"></div><div class="filter-actions"><button class="btn btn-primary btn-sm" onclick="salesResetPage();loadSales()">${esc(t("sales.shell.search","搜索"))}</button>${hasPermission('outbound_import')?t('gen.L3164.1','<button class="btn btn-secondary btn-sm" onclick="openSalesBatchImport()">📥 导入</button>'):''}</div></div></div><div id="sr-batch-bar" style="display:none;background:var(--bg-card,#fff);border:1px solid var(--border,#e0e0e0);border-radius:8px;padding:10px 16px;margin-bottom:12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span id="sr-batch-count" style="font-weight:600;margin-right:8px"></span>${hasPermission('outbound_delete')?'<button class="btn btn-sm btn-danger" onclick="salesDeleteSelected()">'+esc(t("sales.shell.delete","🗑 删除"))+'</button>':''}<button class="btn btn-sm btn-secondary" onclick="salesBatchExport()">${esc(t("sales.shell.export","📊 导出"))}</button><button class="btn btn-sm btn-secondary" onclick="salesClearSelection()" style="margin-left:auto">${esc(t("sales.shell.clear","取消选择"))}</button></div><div class="table-section"><div class="table-section-title"><div class="table-section-title-left">${esc(t("sales.shell.title","🛒 销售明细"))}</div></div><div id="sr-table"></div></div>`;
+    `<div id="flash-container"></div><div class="filter-bar"><div class="filter-form"><div class="filter-group"><label>${esc(t("sales.shell.source","来源系统"))}</label><select id="sr-ss"><option value="">${esc(t("sales.shell.all","全部"))}</option></select></div><div class="filter-group"><label>${esc(t("sales.shell.country","国家"))}</label><select id="sr-co"><option value="">${esc(t("sales.shell.all","全部"))}</option></select></div><div class="filter-group"><label>${esc(t("sales.shell.channel","渠道"))}</label><select id="sr-sp"><option value="">${esc(t("sales.shell.all","全部"))}</option></select></div><div class="filter-group"><label>${esc(t("sales.shell.brand","品牌"))}</label><select id="sr-b"><option value="">${esc(t("sales.shell.all","全部"))}</option></select></div><div class="filter-group"><label>${esc(t("sales.shell.sku","SKU搜索"))}</label><input type="text" id="sr-sk" class="form-control" placeholder="${esc(t("sales.shell.sku_ph","SKU（支持部分/大小写不敏感）"))}"></div><div class="filter-group"><label>${esc(t("sales.shell.valid_orders","有效订单"))}</label><select id="sr-iv"><option value="">${esc(t("sales.shell.all","全部"))}</option><option value="1">${esc(t("sales.shell.valid","有效"))}</option><option value="0">${esc(t("sales.shell.invalid","无效"))}</option></select></div><div class="filter-group"><label>${esc(t("sales.shell.start","开始日期"))}</label><input type="date" id="sr-sd" class="form-control"></div><div class="filter-group"><label>${esc(t("sales.shell.end","结束日期"))}</label><input type="date" id="sr-ed" class="form-control"></div><div class="filter-actions"><button class="btn btn-primary btn-sm" onclick="salesResetPage();loadSales()">${esc(t("sales.shell.search","搜索"))}</button>${hasPermission('outbound_import')?t('gen.L3164.1','<button class="btn btn-secondary btn-sm" onclick="openSalesBatchImport()">📥 导入</button>'):''}</div></div></div><div id="sr-batch-bar" style="display:none;background:var(--bg-card,#fff);border:1px solid var(--border,#e0e0e0);border-radius:8px;padding:10px 16px;margin-bottom:12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span id="sr-batch-count" style="font-weight:600;margin-right:8px"></span>${hasPermission('outbound_delete')?'<button class="btn btn-sm btn-danger" onclick="salesDeleteSelected()">'+esc(t("sales.shell.delete","🗑 删除"))+'</button>':''}<button class="btn btn-sm btn-secondary" onclick="salesBatchExport()">${esc(t("sales.shell.export","📊 导出"))}</button><button class="btn btn-sm btn-secondary" onclick="salesClearSelection()" style="margin-left:auto">${esc(t("sales.shell.clear","取消选择"))}</button></div><div class="table-section"><div class="table-section-title"><div class="table-section-title-left">${esc(t("sales.shell.title","🛒 销售明细"))}</div></div><div id="sr-table"></div></div>`;
   // 加载下拉选项
   try{
     const opts=await api('/api/sales-records/filter-options');
