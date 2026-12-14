@@ -17812,7 +17812,7 @@ const WAC_HISTORY_IMPORT_COLUMNS = [
 
 function openWacHistoryImport() {
   const body = '<div class="wac-history-import-notice">' +
-    '<b>' + esc(t("wac.import.scope","导入范围：")) + '</b>' + esc(t("wac.import.scope_desc","新增锁定的历史WAC记录，并按 SKU + 国家 + 仓库自动同步最新有效WAC和最后入库日期到库存总表。")) + '<b>' + esc(t("wac.import.no_change","不会修改")) + '</b>' + esc(t("wac.import.scope_protect","库存数量和库存货值，也不会覆盖已有历史记录。")) + '' +
+    '<b>' + esc(t("wac.import.scope","导入范围：")) + '</b>' + esc(t("wac.import.scope_desc","新增锁定的历史WAC记录，并按 SKU + 国家 + 仓库自动同步最新有效WAC和最后入库日期到库存总表。")) + '<b>' + esc(t("wac.import.no_change","不会修改")) + '</b>' + esc(t("wac.import.scope_protect","库存数量和库存货值，也不会覆盖已有历史记录。")) +
     '<br>' + esc(t("wac.import.required","必填：SKU、国家、仓库、历史WAC（本币）、最后入库日期。品牌可留空；系统自动按SKU主数据匹配品牌。")) +
     '<br>' + esc(t("wac.import.end_hint","结束日期选填；如果源数据有成本有效期，请填写，系统会校验区间是否重叠。")) +
     '<br>' + esc(t("wac.import.fx_hint","历史汇率日期为选填；若成本按不同于最后入库日期的汇率结算，请填写实际汇率日期。留空时默认按最后入库日期匹配，不会拿今天汇率代替。")) +
@@ -17932,12 +17932,12 @@ function renderWacHistoryImportPreview() {
     const issues=(r._errors||[]).concat(blockedRows.get(Number(r._rowNum))||[]);
     html+='<tr style="'+(issues.length?'background:#fff1f0':'')+'">' +
       '<td>'+r._rowNum+'</td><td>'+esc(r.sku_code||'—')+'</td><td>'+esc(r.brand||'—')+'</td>' +
-      '<td>'+esc(r.country||'—')+'</td><td>'+esc(r.warehouse||'—')+'</td>' +
+      '<td>'+esc(countryLabel(r.country))+'</td><td>'+esc(r.warehouse||'—')+'</td>' +
       '<td>'+esc(r.new_avg_cost===undefined?'—':String(r.new_avg_cost))+'</td>' +
       '<td>'+esc(r.last_inbound_date||'—')+'</td>' +
       '<td>'+esc(r.effective_end_date||t("wac.import.unspecified","未指定"))+'</td>' +
       '<td>'+esc(r.local_currency||'—')+'</td><td>'+esc(r.rmb_to_local_rate===undefined?'—':String(r.rmb_to_local_rate))+'</td>' +
-      '<td>'+(issues.length?'<span style="color:#d92d20" title="'+esc(issues.join('；'))+'">✕ '+issues.length+'</span>':'<span style="color:#16a34a">' + esc(t("wac.import.pending","待校验")) + '</span>')+'</td></tr>';
+      '<td>'+(issues.length?'<span style="color:#d92d20" title="'+esc(issues.join(getLang() === 'zh' ? '；' : '; '))+'">✕ '+issues.length+'</span>':'<span style="color:#16a34a">' + esc(t("wac.import.pending","待校验")) + '</span>')+'</td></tr>';
   });
   if(records.length>30) html+='<tr><td colspan="11" style="text-align:center;color:#8e8e93">' + esc(t("wac.import.more_rows","还有 {count} 行未展开",{count:records.length-30})) + '</td></tr>';
   html+='</tbody></table></div>';
@@ -17957,7 +17957,7 @@ function renderWacHistoryImportStatus() {
   else if (result.ok) html='<div style="padding:10px 12px;border-radius:8px;background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;font-size:12px">' + esc(t("wac.import.passed","预检查通过：可新增 {valid} 条；重复记录将跳过 {duplicates} 条；提示 {warnings} 条。",{valid:result.valid_count||0,duplicates:result.duplicate_count||0,warnings:(result.warnings||[]).length})) + '</div>';
   else html='<div style="padding:10px 12px;border-radius:8px;background:#fff1f0;border:1px solid #fecaca;color:#b42318;font-size:12px">' + esc(t("wac.import.blocked","预检查未通过：发现 {count} 个阻断问题，本次不会写入任何数据。",{count:(result.blocking||[]).length})) + '</div>';
   if (result && result.warnings && result.warnings.length) {
-    html+='<div style="margin-top:7px;padding:8px 10px;background:#fffbeb;border-radius:7px;color:#92400e;font-size:11px">' + esc(t("wac.import.fx_notices","汇率提示：")) + result.warnings.slice(0,8).map(w=>esc(t("wac.import.row_prefix","第 {row} 行 ",{row:w.row}))+esc(w.message)).join('；')+(result.warnings.length>8?' · '+esc(t("wac.import.more_notices","另有 {count} 条",{count:result.warnings.length-8})):'' )+'</div>';
+    html+='<div style="margin-top:7px;padding:8px 10px;background:#fffbeb;border-radius:7px;color:#92400e;font-size:11px">' + esc(t("wac.import.fx_notices","汇率提示：")) + result.warnings.slice(0,8).map(w=>esc(t("wac.import.row_prefix","第 {row} 行 ",{row:w.row}))+esc(w.message)).join(getLang() === 'zh' ? '；' : '; ')+(result.warnings.length>8?' · '+esc(t("wac.import.more_notices","另有 {count} 条",{count:result.warnings.length-8})):'' )+'</div>';
   }
   if (result && result.blocking && result.blocking.length) {
     html+='<div style="margin-top:7px;font-size:11px;color:#b42318">'+result.blocking.slice(0,10).map(b=>esc(t("wac.import.row_prefix","第 {row} 行 ",{row:b.row_no||b.row}))+esc(b.reason)).join('<br>')+(result.blocking.length>10?'<br>'+esc(t("wac.import.more_notices","另有 {count} 条",{count:result.blocking.length-10})):'' )+'</div>';
