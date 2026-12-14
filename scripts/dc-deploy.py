@@ -21,7 +21,9 @@
 
 import argparse
 import os
+import re
 import sys
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import dc  # noqa: E402
@@ -57,6 +59,75 @@ def pick_target_device():
         "找不到在线的生产机设备。\n当前设备列表：\n%s\n"
         "请确认生产机上的 DC device 在跑（登录自启项 DesktopCommanderRemote）。" % text
     )
+
+
+def read_deployment_state(device_id, repo_root):
+    """
+    从生产机读部署状态。
+
+    ★ 只取日志的**尾部**几行：auto-deploy.log 很大，
+      而 DC 的 read_file 会截断大文件（实测 157 KB 只读回 29 KB），
+      直接读整个文件会拿不到最后那几行 —— 那几行恰恰是结论。
+    """
+    runtime = repo_root + r"\shopee-analytics\deploy\desktop\runtime"
+    ps = (
+        "$last = (Get-Content '%s\\.last-deployed-commit' -Raw -ErrorAction SilentlyContinue);" % runtime
+        + " Write-Output ('DEPLOYED=' + ([string]$last).Trim());"
+        + " Get-Content '%s\\auto-deploy.log' -Encoding UTF8 -Tail 8 -ErrorAction SilentlyContinue"
+        " | ForEach-Object { Write-Output ('LOG: ' + [string]$_) }" % runtime
+    )
+    try:
+        out = dc.run_command(ps, device=device_id, shell="powershell", wait_seconds=90)
+    except Exception:
+        return None
+    if not out:
+        return None
+    deployed = None
+    lines = []
+    for line in out.splitlines():
+        if line.startswith("DEPLOYED="):
+            deployed = line.split("=", 1)[1].strip()
+        elif line.startswith("LOG:"):
+            lines.append(line[4:].strip())
+    return {"deployed": deployed, "lines": lines}
+
+
+def wait_for_deployment(device_id, repo_root, wait_seconds):
+    """
+    DC 断了之后，去生产机把部署的结果问出来。
+
+    ★ 为什么要有这个
+    #   auto-deploy.ps1 是被 DC **后台启动**的（start_process）——
+    #   DC 的连接断掉，只断了我们这边的等待，
+    #   生产机上的部署照样在跑、照样会跑完。
+    #   实测过两次：连接断在 09:41，部署 09:42 就 verified 了。
+    #   没有这一步的话，一次网络抖动就会让部署看起来失败，
+    #   而其实它早就成功了 —— 还可能因此重复部署一遍。
+    """
+    deadline = time.time() + max(60, wait_seconds)
+    while time.time() < deadline:
+        state = read_deployment_state(device_id, repo_root)
+        if state:
+            lines = state["lines"]
+            # ★ 只看**本轮**：日志尾部可能混着上一轮的记录。
+            #   上一轮 verified 过了、这一轮又 failed 了 —— 那样就会误判成成功。
+            starts = [i for i, line in enumerate(lines) if "Deployment started" in line]
+            current = lines[starts[-1]:] if starts else lines
+            joined = "\n".join(current)
+            # ★ 顺序有讲究：
+            #   failed 要排在 verified 前面 —— 本轮的失败不能被上一轮的成功盖住。
+            if "Deployment failed" in joined:
+                return "DEPLOY_FAILED\n" + joined
+            if "deferred" in joined:
+                # worker 忙，部署没做，但也不是失败 —— 下一轮会自动补。
+                return "DEPLOY_DEFERRED\n" + joined
+            if "Deployment verified and committed" in joined:
+                return "DEPLOY_OK\n" + joined + "\nDEPLOYED=" + str(state["deployed"])
+            # ★ 已经是最新版本时会直接跳过，不写 verified —— 那也是成功。
+            if "Already deployed" in joined:
+                return "DEPLOY_OK\n" + joined + "\nDEPLOYED=" + str(state["deployed"])
+        time.sleep(15)
+    return "DEPLOY_UNKNOWN"
 
 
 def main():
@@ -96,7 +167,27 @@ def main():
     print("[执行] %s" % command, file=sys.stderr)
     print("[等待] 最多 %d 秒（部署含备份、构建镜像、应用 schema、验证）" % args.wait, file=sys.stderr)
 
-    dc.run_command(command, device=device_id, shell="powershell", wait_seconds=args.wait)
+    try:
+        dc.run_command(command, device=device_id, shell="powershell", wait_seconds=args.wait)
+    except Exception as error:
+        # ★ 连接断了 —— 但部署**多半还在生产机上跑着**。
+        #   别把一次网络抖动当成部署失败，那会让人以为要重做一遍，
+        #   而它其实早就跑完了。改成去生产机把结果问出来。
+        print("\n[连接中断] %s" % error, file=sys.stderr)
+        print("[提示] 部署多半仍在生产机上继续。去问它结果。", file=sys.stderr)
+        state = wait_for_deployment(device_id, args.repo_root, args.wait)
+        print(state)
+        if state.startswith("DEPLOY_OK"):
+            print("[结果] 部署成功。", file=sys.stderr)
+            return
+        if state.startswith("DEPLOY_FAILED"):
+            print("[结果] 部署失败 —— 上面是生产机日志的结论。", file=sys.stderr)
+            sys.exit(1)
+        if state.startswith("DEPLOY_DEFERRED"):
+            print("[结果] 部署被延后（worker 正忙），没有重启服务。下一轮会自动补。", file=sys.stderr)
+            sys.exit(3)
+        print("[结果] 没问出结果。去生产机看 runtime\\auto-deploy.log 的尾部。", file=sys.stderr)
+        sys.exit(1)
 
 
 if __name__ == "__main__":
