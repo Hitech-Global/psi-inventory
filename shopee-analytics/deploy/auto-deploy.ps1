@@ -568,15 +568,36 @@ try {
                            elseif (-not $run) { 'missing' }
                            elseif ($run.status -ne 'completed') { 'pending' }
                            else { 'failed' }
-                # 把结论也存进缓存，供下一轮做最小间隔判断。
-                if (-not $ciCache) { $ciCache = [pscustomobject]@{} }
-                $ciCache | Add-Member -NotePropertyName $ciKey -NotePropertyValue ([pscustomobject]@{
+                # ★ 缓存里**只存精简字段** + 结论，供下一轮做最小间隔判断。
+                #   整份 CI 响应嵌套极深（actor / repository / head_commit 全文…），
+                #   存下来 ConvertTo-Json 会截断 → 写出**语法无效的 JSON** →
+                #   下次读不出来 → 缓存彻底失效 → 每轮都变 200 → 撞限流。
+                #   （与 commits 缓存同一个坑，2026-12-14 生产实测。）
+                $slimRuns = @()
+                if ($ci.workflow_runs) {
+                    foreach ($r in $ci.workflow_runs) {
+                        $slimRuns += [pscustomobject]@{
+                            head_sha = [string]$r.head_sha
+                            event = [string]$r.event
+                            status = [string]$r.status
+                            conclusion = [string]$r.conclusion
+                        }
+                    }
+                }
+                # ★ 存盘前**重新读一次**缓存再合并 ——
+                #   $ciCache 是本轮开始时读的，而 Invoke-DirectRest（commits 那次）
+                #   在这之后又写过一次盘；直接用旧的 $ciCache 会把 commits 键丢掉
+                #   ⇒ commits 缓存失效 ⇒ 每轮都变 200。
+                $merged = Get-ApiCache
+                if (-not $merged) { $merged = [pscustomobject]@{} }
+                $merged | Add-Member -NotePropertyName $ciKey -NotePropertyValue ([pscustomobject]@{
                     etag = ''
-                    body = $ci
+                    body = [pscustomobject]@{ workflow_runs = $slimRuns }
                     verdict = $verdict
                     fetchedAt = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
                 }) -Force
-                Save-ApiCache $ciCache
+                Save-ApiCache $merged
+                $ciCache = $merged
                 $ciVerdict = $verdict
             }
         }

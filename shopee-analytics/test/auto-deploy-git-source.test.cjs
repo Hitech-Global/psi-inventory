@@ -267,6 +267,17 @@ function testEtagCachingAvoidsRateLimit() {
     'commits 缓存只存 sha —— 不能整份存响应（files[].patch 会撑爆并截断 JSON）',
   );
   assert.ok(
+    /\$slimRuns = @\(\)/.test(ps1) && /body = \[pscustomobject\]@\{ workflow_runs = \$slimRuns \}/.test(ps1),
+    'CI 缓存也必须只存精简字段 —— 整份 CI 响应嵌套极深（actor/repository/head_commit 全文），'
+    + '存下来 ConvertTo-Json 会截断成无效 JSON，缓存彻底失效。'
+    + '（与 commits 缓存同一个坑，2026-12-14 生产实测。）',
+  );
+  assert.ok(
+    /\$merged = Get-ApiCache/.test(ps1),
+    'CI 缓存存盘前必须重新读缓存再合并 —— 否则会把 commits 键丢掉，'
+    + 'commits 缓存随之失效，每轮都变 200 → 撞限流',
+  );
+  assert.ok(
     /\$newCache = \[pscustomobject\]@\{\}/.test(ps1),
     '必须用「重建缓存对象」来避免 ci-<sha> 键无限累积 —— '
     + '★ 绝不要试图「删除成员」：PowerShell 里删 PSCustomObject 成员的写法太容易踩坑 —— '
