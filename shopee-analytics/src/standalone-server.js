@@ -363,12 +363,40 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
     res.type('html').send(indexHtml);
   });
 
+  // ★★ 静态资源缓存（2026-12-14 实测优化）
+  //   之前所有静态资源都是 `Cache-Control: no-cache`，
+  //   于是**每次打开页面都要重新下载全部 716 KB 脚本**（16 个文件），
+  //   哪怕内容一个字都没变 —— 跨境链路上这一下就是好几秒。
+  //
+  //   为什么现在可以放心地长缓存：
+  //   index.html 里的静态资源引用**已经带版本号** `?v=<assetVersion>`，
+  //   而 assetVersion = Date.now().toString(36) —— **每次服务器启动都变**。
+  //   也就是说：文件内容变了 ⇒ 进程重启了 ⇒ 版本号变了 ⇒ URL 变了
+  //   ⇒ 浏览器必然重新下载。URL 没变就说明文件没变，缓存命中是对的。
+  //
+  //   ★ 只对**带 ?v= 的请求**开长缓存：
+  //     HTML 页面（about/privacy/login/connections）不带版本号，
+  //     它们的内容会随部署变，必须保持 no-cache，
+  //     否则用户会拿到旧页面引用旧脚本。
+  app.use((req, res, next) => {
+    const versioned = Boolean(req.query && req.query.v);
+    const isAsset = /\.(js|css|png|jpe?g|gif|svg|ico|woff2?|ttf|map)$/i.test(req.path);
+    if (versioned && isAsset) {
+      res.set('Cache-Control', 'public, max-age=31536000, immutable');
+    }
+    next();
+  });
+
   app.use(express.static(webDir, {
     etag: true,
     maxAge: 0,
     index: 'index.html',
     setHeaders(res) {
-      res.set('Cache-Control', 'no-cache');
+      // ★ 只在**还没设过**的时候才写 no-cache ——
+      //   上面那个中间件给带版本号的资源设了长缓存，这里不能把它覆盖掉。
+      if (!res.getHeader('Cache-Control')) {
+        res.set('Cache-Control', 'no-cache');
+      }
     },
   }));
 
