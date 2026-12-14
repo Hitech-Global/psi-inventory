@@ -68,6 +68,24 @@ if ($service) {
   Write-Step 'service Cloudflared: not present'
 }
 
+# ── 1b. 清掉现存的 cloudflared 实例 ──────────────────────────────
+# ★ 提权之后才杀得动 —— 它们属于另一个（提权的）上下文。
+#   2026-12-14 实测：不提权时 taskkill 直接报「拒绝访问」，
+#   而留着它们就等于留着一个带失效代理的坏实例，
+#   Cloudflare 边缘把请求摊到所有连接上 → 一半请求 502。
+Write-Host '[1b/4] clearing leftover cloudflared instances' -ForegroundColor Yellow
+$leftovers = @(Get-Process cloudflared -ErrorAction SilentlyContinue)
+foreach ($instance in $leftovers) {
+  try {
+    Stop-Process -Id $instance.Id -Force -ErrorAction Stop
+    Write-Step ('killed leftover instance pid=' + $instance.Id)
+  } catch {
+    Write-Step ('could not kill pid=' + $instance.Id + ' (' + $_.Exception.Message + ')')
+  }
+}
+Start-Sleep -Seconds 2
+Write-Step ('cloudflared instances remaining: ' + @(Get-Process cloudflared -ErrorAction SilentlyContinue).Count)
+
 # ── 2. 确认守护脚本在位 ────────────────────────────────────────
 Write-Host '[2/4] checking the keeper script' -ForegroundColor Yellow
 if (-not (Test-Path $KeeperScript)) {
