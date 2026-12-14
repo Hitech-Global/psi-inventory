@@ -36,7 +36,7 @@ const routeCtx = {
       if (sql.includes('SELECT DISTINCT sr.sku_code') && !sql.includes('AS brand')) {
         return [{ sku_code: 'SKU-B' }];
       }
-      if (sql.includes('SUM(sr.quantity) AS total')) {
+      if (sql.includes('COALESCE(SUM(sr.quantity), 0) AS total')) {
         return [{ sku_code: 'SKU-A', country: 'ID', y: '2026', mo: '05', total: 12 }];
       }
       if (sql.includes('AS brand')) {
