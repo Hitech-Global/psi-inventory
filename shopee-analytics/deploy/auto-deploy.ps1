@@ -50,7 +50,10 @@ function Get-ApiCache {
 
 function Save-ApiCache($cache) {
     try {
-        $json = $cache | ConvertTo-Json -Depth 6 -Compress
+        # ★ 深度给 10：即使有意外嵌套也不会被截断成无效 JSON。
+        #   （Depth 6 时 GitHub 的 commit 响应（含 files[].patch）会被截断，
+        #     实测写出过语法无效的 JSON。）
+        $json = $cache | ConvertTo-Json -Depth 10 -Compress
         # ★ 必须 UTF8 **无 BOM**：PS 5.1 的 -Encoding UTF8 会写 BOM，
         #   后续 ConvertFrom-Json 读它会报错。
         [IO.File]::WriteAllText($apiCacheFile, $json, (New-Object System.Text.UTF8Encoding($false)))
@@ -101,11 +104,46 @@ function Invoke-DirectRest {
         $body = $response.Content | ConvertFrom-Json
         if ($CacheKey) {
             if (-not $cache) { $cache = [pscustomobject]@{} }
+            # ★ 清理过期的 CI 缓存键：ci-<sha> 每来一个新提交就多一个键，
+            #   不清理会无限累积（缓存文件越来越大）。
+            #   只保留**当前**这个 SHA 的 CI 结论 + commits。
+            $keepKeys = @($CacheKey, 'commits')
+            foreach ($existing in @($cache.PSObject.Properties.Name)) {
+                if ($keepKeys -notcontains $existing) {
+                    $cache | PSObject.Properties.Remove($existing)
+                }
+            }
             $newEtag = ''
             if ($response.Headers['ETag']) { $newEtag = [string]$response.Headers['ETag'] }
+            # ★★ 缓存**只存精简后的字段**，不存整个响应体。
+            #   原因（2026-12-14 生产实测踩到）：GitHub 的 commit 响应里带着
+            #   `files[].patch`（该提交改动的**完整 diff**，动辄几万字符），
+            #   嵌套又深。整份存下来 ConvertTo-Json -Depth 6 会**截断**，
+            #   写出**语法无效的 JSON** → 下次 ConvertFrom-Json 直接抛
+            #   ArgumentException → 缓存失效 → 每分钟都变成 200 → 撞限流。
+            #   只留驱动真正要用的字段，缓存就小且浅，JSON 必然有效。
+            $slim = $null
+            if ($CacheKey -eq 'commits') {
+                $slim = [pscustomobject]@{ sha = [string]$body.sha }
+            } elseif ($CacheKey.StartsWith('ci-')) {
+                $runs = @()
+                if ($body.workflow_runs) {
+                    foreach ($r in $body.workflow_runs) {
+                        $runs += [pscustomobject]@{
+                            head_sha = [string]$r.head_sha
+                            event = [string]$r.event
+                            status = [string]$r.status
+                            conclusion = [string]$r.conclusion
+                        }
+                    }
+                }
+                $slim = [pscustomobject]@{ workflow_runs = $runs }
+            } else {
+                $slim = $body
+            }
             $cache | Add-Member -NotePropertyName $CacheKey -NotePropertyValue ([pscustomobject]@{
                 etag = $newEtag
-                body = $body
+                body = $slim
                 fetchedAt = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
             }) -Force
             Save-ApiCache $cache

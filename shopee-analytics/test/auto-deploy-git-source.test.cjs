@@ -253,6 +253,23 @@ function testEtagCachingAvoidsRateLimit() {
     /UTF8Encoding/.test(ps1),
     '缓存文件必须用 UTF8 无 BOM 写 —— BOM 会让 ConvertFrom-Json 失败',
   );
+  // ★ 2026-12-14 生产实测踩到的坑：GitHub 的 commit 响应里带着
+  //   `files[].patch`（该提交改动的完整 diff，动辄几万字符），嵌套又深。
+  //   整份缓存下来 ConvertTo-Json 会截断 → 写出**语法无效的 JSON** →
+  //   下次 ConvertFrom-Json 抛 ArgumentException → 缓存彻底失效 →
+  //   每分钟都变成 200 → 撞限流。
+  assert.ok(
+    /ConvertTo-Json -Depth 10/.test(ps1),
+    '缓存序列化的深度必须 ≥10 —— Depth 6 会把 GitHub 的 commit 响应截断成无效 JSON',
+  );
+  assert.ok(
+    /\$slim = \[pscustomobject\]@\{ sha = /.test(ps1),
+    'commits 缓存只存 sha —— 不能整份存响应（files[].patch 会撑爆并截断 JSON）',
+  );
+  assert.ok(
+    /PSObject\.Properties\.Remove/.test(ps1),
+    '必须清理过期的 CI 缓存键 —— ci-<sha> 每来一个新提交就多一个键，不清理会无限累积',
+  );
 }
 
 function testCiLookupHasMinimumInterval() {
