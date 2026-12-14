@@ -6,6 +6,7 @@ const { ShopeeShopProfileRepository } = require('../src/shop-profile-repository'
 const { runShopSyncCycle } = require('../src/shop-sync-runner');
 const { ensureAutomaticHistory } = require('../src/history-repair');
 const { parseCampaignIds } = require('../src/sync-cycle-utils');
+const { PARTIAL_FAILURE_EXIT, summariseOutcome } = require('../src/sync-outcome');
 const {
   assertOnlineOperationAllowed,
   isPilotGmvMax,
@@ -146,16 +147,33 @@ async function main() {
     }
 
     const failed = summaries.filter(summary => !summary.ok);
+    const outcome = summariseOutcome(summaries);
+    // ★ 把是哪家店、哪几个步骤失败，明明白白写进输出里。
+    //   以前只有一句 "exited with code 1"，看到日志的人得自己翻几百行 JSON。
+    const failedShops = failed.map(summary => ({
+      shopId: summary.shopId,
+      displayName: summary.displayName,
+      failedSteps: (summary.steps || [])
+        .filter(step => step && step.ok === false)
+        .map(step => ({ name: step.name, error: step.error || null })),
+    }));
     console.log(JSON.stringify({
       mode,
-      shopCount: summaries.length,
-      okShopCount: summaries.length - failed.length,
-      failedShopCount: failed.length,
+      shopCount: outcome.shopCount,
+      okShopCount: outcome.okShopCount,
+      failedShopCount: outcome.failedShopCount,
+      partialFailure: outcome.partialFailure,
+      failedShops,
       skippedShops,
       summaries,
     }, null, 2));
 
-    if (failed.length) process.exitCode = 1;
+    // ★ 一家店失败，不再把整轮判成失败。
+    //   其余店的数据已经写进库里了 —— 整轮判死只会让人误以为白跑了一轮。
+    //   部分失败用单独的退出码，调度器照样会记一条 partial-failure，告警不丢。
+    if (outcome.failedShopCount) {
+      process.exitCode = outcome.partialFailure ? PARTIAL_FAILURE_EXIT : 1;
+    }
   } finally {
     await pool.end();
   }

@@ -2,6 +2,7 @@
 
 const path = require('path');
 const { maintenanceRequested } = require('../src/deploy-maintenance');
+const { PARTIAL_FAILURE_EXIT } = require('../src/sync-outcome');
 const { spawn } = require('child_process');
 const {
   schedulerConfig,
@@ -26,7 +27,12 @@ function runNodeScript(scriptName, args = [], envExtra = {}) {
     });
     child.once('error', reject);
     child.once('exit', code => {
-      if (code === 0) resolve();
+      // ★ 3 = 部分失败：有店失败，其余店都成了，数据也写进去了。
+      //   这一轮**不算成功**，但也不算整轮失败 —— 它是「部分成功」。
+      //   以前只有 0 与非 0 两档，于是一家店出问题整轮就被记成失败，
+      //   而其余店的数据明明是好好的。
+      if (code === 0) resolve({ partialFailure: false });
+      else if (code === PARTIAL_FAILURE_EXIT) resolve({ partialFailure: true });
       else reject(new Error(`${scriptName} exited with code ${code}`));
     });
   });
@@ -237,18 +243,30 @@ async function main() {
         slotIndex: job.slotIndex === undefined ? null : job.slotIndex,
         startedAt: startedAt.toISOString(),
       }));
-      await runSync(job.mode);
+      const outcome = await runSync(job.mode);
       if (job.mode === 'daily') {
         markDailySlot(state, job.key, startedAt);
         state.lastHourlyKey = utcKeys(startedAt).hourKey;
       } else {
         state.lastHourlyKey = job.key;
       }
-      console.log(JSON.stringify({
-        event: 'sync-success',
-        mode: job.mode,
-        completedAt: new Date().toISOString(),
-      }));
+      // ★ 部分失败要单独说，别混进 sync-success，也别当成整轮失败。
+      //   时段照样标记（避免在同一窗口里反复重试打爆 API）——
+      //   「打爆 API」的代价比「晚一轮才重试」大得多。
+      if (outcome && outcome.partialFailure) {
+        console.error(JSON.stringify({
+          event: 'sync-partial-failure',
+          mode: job.mode,
+          completedAt: new Date().toISOString(),
+          detail: 'Some shops failed while the rest were synced; the successful shops are already in the database. Which shops and which steps failed is listed in the sync-all-shops output.',
+        }));
+      } else {
+        console.log(JSON.stringify({
+          event: 'sync-success',
+          mode: job.mode,
+          completedAt: new Date().toISOString(),
+        }));
+      }
       await processProductCardInbox();
       const reportDate = utcKeys(startedAt).date;
       if (job.mode === 'daily' && !isPilotGmvMax() && state.skillReportDate !== reportDate) {

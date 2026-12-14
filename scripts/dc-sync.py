@@ -115,13 +115,11 @@ $m = [regex]::Match($txt, '(?s)\{\s*"mode":\s*"(hourly|daily)".*\}(?=\s*$)');
 if ($m.Success) {
   try {
     $obj = $m.Value | ConvertFrom-Json;
-    Write-Output ('SUMMARY mode=' + $obj.mode + ' shops=' + $obj.shopCount + ' ok=' + $obj.okShopCount + ' failed=' + $obj.failedShopCount);
-    foreach ($s in $obj.summaries) {
-      if (-not $s.ok) {
-        $names = @();
-        foreach ($st in $s.steps) { if ($st.ok -eq $false) { $names += ($st.name + '(' + $st.error + ')') } }
-        Write-Output ('  FAILED shop=' + $s.shopId + ' ' + $s.displayName + ' -> ' + ($names -join ', '));
-      }
+    Write-Output ('SUMMARY mode=' + $obj.mode + ' shops=' + $obj.shopCount + ' ok=' + $obj.okShopCount + ' failed=' + $obj.failedShopCount + ' partial=' + $obj.partialFailure);
+    foreach ($s in $obj.failedShops) {
+      $names = @();
+      foreach ($st in $s.failedSteps) { $names += ($st.name + '(' + $st.error + ')') }
+      Write-Output ('  FAILED shop=' + $s.shopId + ' ' + $s.displayName + ' -> ' + ($names -join ', '));
     }
   } catch {
     Write-Output ('SUMMARY_PARSE_FAILED ' + $_.Exception.Message);
@@ -181,6 +179,13 @@ def main():
         sys.exit(1)
     if "SYNC_ALREADY_RUNNING" in output:
         sys.exit(2)
+    # 退出码语义（见 shopee-analytics/src/sync-outcome.js）：
+    #   0 = 全部成功
+    #   3 = 部分失败 —— 有店失败，其余店都成了，成功的那些数据已经在库里了
+    #   1 = 整体失败
+    if "SYNC_EXIT=3" in output:
+        print("\n[部分成功] 有的店没同步上，但其余店的数据已经写进库里了 —— "
+              "不是整轮白跑。失败的是哪几家、哪几步，上面列着。", file=sys.stderr)
 
 
 if __name__ == "__main__":
