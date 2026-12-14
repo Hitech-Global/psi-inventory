@@ -64,7 +64,14 @@ const NO_BOM_SCRIPTS = new Set([
 const missing = [];
 const unexpectedBom = [];
 for (const file of scripts) {
-  const rel = path.relative(ROOT, file);
+  // ★ 归一化成**正斜杠**再比对白名单 ——
+  //   path.relative() 在 Windows 上返回反斜杠（deploy\bootstrap-self-deploy.ps1），
+  //   在 Linux/macOS 上返回正斜杠（deploy/bootstrap-self-deploy.ps1）。
+  //   白名单写的是正斜杠，所以不归一化的话，**在 Windows 上会误判**
+  //   「bootstrap-self-deploy.ps1 缺 BOM」（它其实在 NO_BOM_SCRIPTS 里，是故意不带的）。
+  //   CI 在 Ubuntu 上跑，看不出这个问题；但生产机交叉验证时会一直红，
+  //   真实的失败就被淹没（2026-12-14 踩过）。
+  const rel = path.relative(ROOT, file).split(path.sep).join('/');
   const bytes = fs.readFileSync(file);
   const hasBom = bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
   if (NO_BOM_SCRIPTS.has(rel)) {
