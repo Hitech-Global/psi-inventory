@@ -261,6 +261,53 @@ function Write-CommitFile([string]$Path, [string]$Commit) {
     Move-Item -LiteralPath $temporary -Destination $Path -Force -ErrorAction Stop
 }
 
+# ★★ 自更新：让 auto-deploy.ps1 能通过部署流程更新**它自己**
+#   背景（2026-12-14 生产实测）：robocopy 同步源码时**覆盖不了**
+#   auto-deploy.ps1 —— PowerShell 5.1 执行 .ps1 时会一直持有文件句柄，
+#   而当前进程正是这个文件 → robocopy 跳过它（文件被占用）。
+#   结果：**每次改部署脚本，线上永远落后一版**，只能靠人工推文件。
+#   这与「部署全自动」直接冲突。
+#
+#   解法：部署成功后启动一个**独立的后台进程**，等当前进程退出、句柄释放后
+#   再覆盖文件。Start-Process 起的子进程与父进程无关，父进程退出不影响它。
+#
+#   用 .next 中转：先把新版本落成 auto-deploy.ps1.next，
+#   后台进程等几秒后把它覆盖到 auto-deploy.ps1。
+#   （直接覆盖的失败原因就是句柄占用，中转文件则能在后台进程里安全改名。）
+function Invoke-SelfUpdate([string]$ArchiveRoot) {
+    if (-not $ArchiveRoot) { return }
+    # ★ 用 $PSCommandPath，**不要**用 $MyInvocation.MyCommand.Path ——
+    #   后者在函数内部指向**函数自己**，而且在 -File 方式运行时可能为空。
+    #   生产机 PS 5.1 实测：$PSCommandPath 正确给出脚本自身路径。
+    $selfPath = $PSCommandPath
+    if (-not $selfPath) { return }
+    $newSelf = Join-Path $ArchiveRoot 'shopee-analytics/deploy/auto-deploy.ps1'
+    if (-not (Test-Path -LiteralPath $newSelf)) { return }
+    try {
+        $old = (Get-FileHash -LiteralPath $selfPath -Algorithm SHA256).Hash
+        $new = (Get-FileHash -LiteralPath $newSelf -Algorithm SHA256).Hash
+        if ($old -eq $new) { return }
+    } catch {
+        return
+    }
+    $nextPath = "$selfPath.next"
+    try {
+        Copy-Item -LiteralPath $newSelf -Destination $nextPath -Force -ErrorAction Stop
+    } catch {
+        return
+    }
+    try {
+        # 后台进程：等 3 秒（当前进程退出、句柄释放），再覆盖。
+        $cmd = "Start-Sleep -Seconds 3; Move-Item -LiteralPath '$nextPath' -Destination '$selfPath' -Force"
+        Start-Process -FilePath 'powershell.exe' `
+            -ArgumentList '-NoProfile', '-WindowStyle', 'Hidden', '-Command', $cmd `
+            -WindowStyle Hidden -ErrorAction SilentlyContinue
+        Write-Log 'Self-update scheduled: this deploy script will be replaced by the newly deployed version.'
+    } catch {
+        # 自更新失败不影响本次部署的结果。
+    }
+}
+
 # ★ 心跳日志：轮询间隔改成 1 分钟后，「无需部署」是**九成以上**的轮次。
 #   逐条写会把日志刷爆、把真正的失败淹掉（今天一天就 15070 行里 105 条 refused）。
 #   ⇒ 这类常态只记心跳：每 30 分钟一条，日志里能看出任务活着，又不刷屏。
@@ -835,6 +882,7 @@ try {
     if ($null -eq $code -or $code -ne 0) { throw "Deployment failed (exit $code, account=$ranAs)." }
     Write-CommitFile $stateFile $remoteCommit
     Write-Log "Deployment verified and committed: $remoteCommit (account=$ranAs)"
+    Invoke-SelfUpdate $srcRoot
     exit 0
 } catch {
     # Write-Log 本身已不会抛异常（写不进去就退回控制台），

@@ -294,6 +294,12 @@ function testEtagCachingAvoidsRateLimit() {
     + '`$cache.PSObject.Properties.Remove($x)` 在生产机 PS 5.1 上会因重载解析报「名为 name 的参数无效」；'
     + '两者都会让整个部署被误判成网络失败、连重试三轮（2026-12-14 CI 与生产机同时挂在这行）。',
   );
+  assert.ok(
+    /\$slimRuns = @\(\)/.test(ps1) && /body = \[pscustomobject\]@\{ workflow_runs = \$slimRuns \}/.test(ps1),
+    'CI 缓存也必须只存精简字段 —— 整份 CI 响应嵌套极深（actor/repository/head_commit 全文），'
+    + '存下来 ConvertTo-Json 会截断成无效 JSON，缓存彻底失效。'
+    + '（与 commits 缓存同一个坑，2026-12-14 生产实测。）',
+  );
   // 排除注释行后再查「带管道」的写法 —— 注释里为了说明坑会写出那个错误写法。
   const codeOnly = ps1
     .split('\n')
@@ -325,6 +331,36 @@ function testEtagCachingAvoidsRateLimit() {
   assert.ok(
     !/\?\./.test(codeOnly),
     '★ 代码里不能用 `?.` 空链 —— 生产机是 PowerShell 5.1，只有 PS 7+ 才支持',
+  );
+}
+
+// ★★ 自更新：让部署脚本能通过部署流程更新**它自己**
+//   实测（2026-12-14 生产）：robocopy 同步源码时覆盖不了 auto-deploy.ps1 ——
+//   PowerShell 5.1 执行 .ps1 时一直持有文件句柄，而当前进程正是这个文件。
+//   结果每次改部署脚本，线上永远落后一版，只能人工推文件 —— 与「全自动」冲突。
+function testSelfUpdateMechanism() {
+  const ps1 = read(PS1);
+  assert.ok(
+    /function Invoke-SelfUpdate/.test(ps1),
+    '必须有自更新函数 —— 否则部署脚本永远落后一版，只能人工推',
+  );
+  assert.ok(
+    /\$selfPath = \$PSCommandPath/.test(ps1),
+    '★ 必须用 $PSCommandPath 取脚本自身路径 —— '
+    + '$MyInvocation.MyCommand.Path 在函数内部指向函数自己，且 -File 方式下可能为空'
+    + '（生产机 PS 5.1 实测两者差异）',
+  );
+  assert.ok(
+    /auto-deploy\.ps1\.next/.test(ps1),
+    '自更新必须走 .next 中转 —— 直接覆盖会被自己的文件句柄挡住',
+  );
+  assert.ok(
+    /Start-Process -FilePath 'powershell\.exe'/.test(ps1),
+    '自更新必须用独立后台进程 —— 它要等当前进程退出、句柄释放后才能替换',
+  );
+  assert.ok(
+    /Invoke-SelfUpdate \$srcRoot/.test(ps1),
+    '部署成功后必须调用自更新',
   );
 }
 
@@ -382,5 +418,6 @@ testEtagCachingAvoidsRateLimit();
 testCiLookupHasMinimumInterval();
 testHeartbeatKeepsLogReadable();
 testDefaultTaskIntervalIsOneMinute();
+testSelfUpdateMechanism();
 
 process.stdout.write('auto-deploy git source tests: ok\n');
