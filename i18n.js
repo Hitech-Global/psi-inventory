@@ -7365,3 +7365,32 @@ Object.assign(window.I18N.dict.id, {
   "inv.result.wac_high": "⚠️ Prioritas tinggi (biaya 0; segera konfirmasi biaya)",
   "inv.result.wac_keep": "ℹ️ Biaya lama dipertahankan (konfirmasi biaya untuk memperbarui)"
 });
+
+Object.assign(window.I18N.dict.en, {
+  "inv.display.import_row": "Import row {row}",
+  "inv.display.file_row": "File row {row}",
+  "inv.error.mixed_source": "Selected inventory files use different source formats. Import BigSeller, Zhisu or PSI template files separately to avoid mixing recognition rules.",
+  "inv.error.bigseller_missing": "The BigSeller inventory parser is not fully loaded. Import is blocked for data safety. Refresh and try again.",
+  "inv.error.zhisu_missing": "The Zhisu inventory parser is not fully loaded. Import is blocked for data safety. Refresh and try again.",
+  "inv.error.multi_missing": "The multi-file validation module is not loaded. Import is blocked for inventory safety.",
+  "inv.error.snapshot_mismatch": "Selected files have different inventory snapshot dates ({dates}). Inventory snapshots must use the same cutoff date. Import separately.",
+  "inv.error.partial_parse": "Some inventory files failed to parse. No files were imported. Check and select again.",
+  "inv.result.row": "Row {row}",
+  "inv.result.precheck_failed": "Precheck failed",
+  "inv.result.more_skipped": "{count} more skipped rows...",
+  "inv.result.more_failed": "{count} more failed rows..."
+});
+Object.assign(window.I18N.dict.id, {
+  "inv.display.import_row": "Baris impor {row}",
+  "inv.display.file_row": "Baris file {row}",
+  "inv.error.mixed_source": "File stok yang dipilih menggunakan format sumber berbeda. Impor file BigSeller, Zhisu, atau templat PSI secara terpisah agar aturan pengenalan tidak tercampur.",
+  "inv.error.bigseller_missing": "Pengurai stok BigSeller belum dimuat sepenuhnya. Impor diblokir demi keamanan data. Muat ulang dan coba lagi.",
+  "inv.error.zhisu_missing": "Pengurai stok Zhisu belum dimuat sepenuhnya. Impor diblokir demi keamanan data. Muat ulang dan coba lagi.",
+  "inv.error.multi_missing": "Modul validasi banyak file belum dimuat. Impor diblokir demi keamanan stok.",
+  "inv.error.snapshot_mismatch": "File terpilih memiliki tanggal snapshot stok berbeda ({dates}). Snapshot stok harus menggunakan tanggal batas yang sama. Impor secara terpisah.",
+  "inv.error.partial_parse": "Sebagian file stok gagal diurai. Tidak ada file yang diimpor. Periksa dan pilih ulang.",
+  "inv.result.row": "Baris {row}",
+  "inv.result.precheck_failed": "Pemeriksaan awal gagal",
+  "inv.result.more_skipped": "{count} baris lain dilewati...",
+  "inv.result.more_failed": "{count} baris lain gagal..."
+});
