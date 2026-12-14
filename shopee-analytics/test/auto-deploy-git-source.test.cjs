@@ -246,6 +246,15 @@ function testEtagCachingAvoidsRateLimit() {
     '必须处理 304（PS 5.1 里它表现为 WebException，不是正常响应）',
   );
   assert.ok(
+    /return \$cache\.\$CacheKey\.body/.test(ps1),
+    '★ 304 分支必须**直接返回**缓存里的对象，不能再 ConvertFrom-Json —— '
+    + '缓存文件读出来时已经解析过了，body 本身就是 PSCustomObject，'
+    + '再解析一次会报「无效的 JSON 基元」。'
+    + '这个 bug 只在真的拿到 304 时才暴露，而 1 分钟轮询每分钟都会走到那里；'
+    + '后果是每轮失败重试 3 次 = 180 次/小时 API 调用，必然撞限流'
+    + '（2026-12-14 生产实测踩到）。',
+  );
+  assert.ok(
     /github-api-cache\.json/.test(ps1),
     'ETag 缓存必须落盘 —— 进程每轮都是新的，缓存在内存里没用',
   );

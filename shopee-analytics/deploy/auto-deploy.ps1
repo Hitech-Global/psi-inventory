@@ -111,7 +111,14 @@ function Invoke-DirectRest {
 
         if ($notModified) {
             if ($CacheKey -and $cache -and $cache.PSObject.Properties.Name -contains $CacheKey) {
-                return ($cache.$CacheKey.body | ConvertFrom-Json)
+                # ★ 直接返回缓存里的对象，**不能再 ConvertFrom-Json**。
+                #   缓存文件读出来时已经 ConvertFrom-Json 过了，body 本身
+                #   就是 PSCustomObject；再解析一次会报「无效的 JSON 基元」。
+                #   这个 bug 只在**真的拿到 304** 时才暴露 —— 而 1 分钟轮询
+                #   恰好每分钟都会走到这里（2026-12-14 生产实测踩到）。
+                #   后果不轻：每轮失败重试 3 次 = 180 次/小时 API 调用，
+                #   必然撞上 60 次/小时的未认证限流。
+                return $cache.$CacheKey.body
             }
             # 没有可复用的缓存（缓存被清了）—— 当作没拿到数据，让调用方重试。
             return $null
@@ -142,7 +149,13 @@ function Invoke-DirectRest {
             }
             $cache = $newCache
             $newEtag = ''
-            if ($response.Headers['ETag']) { $newEtag = [string]$response.Headers['ETag'] }
+            # ★ 用 Select-Object -First 1：PS 的 WebHeaderCollection 索引访问
+            #   在某些情况下会返回**数组**，直接 [string] 转换会得到
+            #   "System.String[]" 之类的东西，带 If-None-Match 发出去就匹配不上
+            #   ⇒ 永远拿不到 304 ⇒ 每轮都 200 ⇒ 撞限流。
+            if ($response.Headers['ETag']) {
+                $newEtag = [string](@($response.Headers['ETag'])[0])
+            }
             # ★★ 缓存**只存精简后的字段**，不存整个响应体。
             #   原因（2026-12-14 生产实测踩到）：GitHub 的 commit 响应里带着
             #   `files[].patch`（该提交改动的**完整 diff**，动辄几万字符），
