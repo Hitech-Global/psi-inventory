@@ -18504,7 +18504,7 @@ function wacCalcBuildTips(it,m,oldQty,oldWac,oldValue,newWac){
   return {
     fobOriginal:wacCalcTable(t('wac.calc.title_fob_original','FOB原币单价'),[
       t('wac.calc.ci_goods_amount','CI商品金额'),t('wac.calc.ci_shipped_qty','CI发货数量'),t('wac.calc.formula','计算公式'),t('wac.calc.result','计算结果')
-    ],[wacCalcFmtMoney(it.ci_goods_amount),wacCalcFmtQty(it.ci_shipped_qty),'CI商品金额 ÷ CI发货数量',wacCalcFmtMoney(originalUnit)]),
+    ],[wacCalcFmtMoney(it.ci_goods_amount),wacCalcFmtQty(it.ci_shipped_qty),t("wac.calc.formula_fob_original","CI商品金额 ÷ CI发货数量"),wacCalcFmtMoney(originalUnit)]),
     fobLocal:wacCalcTable(t('wac.calc.title_fob_local','FOB本币单价'),[
       'FOB '+ciCurrency,t('wac.calc.fx_rate','结算汇率'),t('wac.calc.formula','计算公式'),'FOB '+localCurrency
     ],[wacCalcFmtMoney(originalUnit),wacCalcFmtMoney(fxRate),'FOB '+ciCurrency+' × '+t('wac.calc.fx_rate','结算汇率'),wacCalcFmtMoney(fobLocalUnit)]),
@@ -18895,13 +18895,13 @@ function renderWacNotificationHistory(data,batchId){
   window._wacNotificationRetryBatchId=String(batchId||'');
   const logs=data&&Array.isArray(data.logs)?data.logs:[];
   if(data&&data.error)return '<div style="color:#cf1322;font-size:12px">'+esc(data.error)+'</div>';
-  if(!logs.length)return '<div style="font-size:12px;color:var(--text-secondary)">目前没有抄送记录，可以在WAC物流批次列表点击 CC 补充发送。</div>';
-  const labels={pending:'待发送',sending:'发送中',sent:'已发送',failed:'发送失败'};
+  if(!logs.length)return '<div style="font-size:12px;color:var(--text-secondary)">' + esc(t("wac.notify.no_logs_hint","目前没有抄送记录，可以在WAC物流批次列表点击 CC 补充发送。")) + '</div>';
+  const labels={pending:t("wac.notify.pending","待发送"),sending:t("wac.notify.sending","发送中"),sent:t("wac.notify.sent","已发送"),failed:t("wac.notify.failed","发送失败")};
   const failedCount=logs.filter(r=>r.status==='failed').length;
-  const table='<div style="overflow:auto;max-height:240px"><table class="data-table" style="font-size:12px;min-width:560px"><thead><tr><th>抄送人员</th><th>报告分段</th><th>发送状态</th><th>重试次数</th><th>发送时间</th></tr></thead><tbody>'+
+  const table='<div style="overflow:auto;max-height:240px"><table class="data-table" style="font-size:12px;min-width:560px"><thead><tr><th>' + esc(t("wac.notify.recipient","抄送人员")) + '</th><th>' + esc(t("wac.notify.part","报告分段")) + '</th><th>' + esc(t("wac.notify.status","发送状态")) + '</th><th>' + esc(t("wac.notify.attempts","重试次数")) + '</th><th>' + esc(t("wac.notify.sent_at","发送时间")) + '</th></tr></thead><tbody>'+
     logs.map(r=>'<tr><td>'+esc(r.recipient_name||r.recipient_user_id||'—')+'</td><td>'+Number(r.part_no||1)+'/'+Number(r.part_count||1)+'</td><td style="color:'+(r.status==='sent'?'#269653':r.status==='failed'?'#cf4444':'#8c8c8c')+'">'+esc(labels[r.status]||r.status||'—')+(r.last_error?'<div style="font-size:11px;color:#cf4444;max-width:260px;white-space:normal">'+esc(r.last_error)+'</div>':'')+'</td><td>'+Number(r.attempt_count||0)+'</td><td>'+esc(r.sent_at?fmtDate(r.sent_at):'—')+'</td></tr>').join('')+
     '</tbody></table></div>';
-  const retry=failedCount>0?'<div style="margin-top:10px"><button class="btn btn-secondary btn-sm" id="wac-notify-retry-btn" onclick="retryWacNotificationsFromModal()">重试失败通知 ('+failedCount+')</button></div>':'';
+  const retry=failedCount>0?'<div style="margin-top:10px"><button class="btn btn-secondary btn-sm" id="wac-notify-retry-btn" onclick="retryWacNotificationsFromModal()">'+esc(t("wac.notify.retry_count","重试失败通知 ({count})",{count:failedCount}))+'</button></div>':'';
   return table+retry;
 }
 async function retryWacNotificationsFromModal(){
@@ -18915,14 +18915,14 @@ async function loadWacNotificationHistory(batchId){
 }
 async function retryWacNotifications(batchId){
   const btn=document.getElementById('wac-notify-retry-btn');
-  if(btn){btn.disabled=true;btn.textContent='重试中...';}
+  if(btn){btn.disabled=true;btn.textContent=t("wac.notify.retrying","重试中...");}
   try{
     const result=await api('/api/wac/notifications/'+encodeURIComponent(batchId)+'/retry','POST',{});
-    showToast('已重新发送失败通知 '+Number(result.retried_count||0)+' 条','success');
+    showToast(t("wac.notify.retried","已重新发送失败通知 {count} 条",{count:Number(result.retried_count||0)}),'success');
     await loadWacNotificationHistory(batchId);
   }catch(e){
-    showToast(e.message||'通知重试失败','danger');
-    if(btn){btn.disabled=false;btn.textContent='重试失败通知';}
+    showToast(e.message||t("wac.notify.retry_failed","通知重试失败"),'danger');
+    if(btn){btn.disabled=false;btn.textContent=t("wac.notify.retry","重试失败通知");}
   }
 }
 
@@ -18939,39 +18939,39 @@ async function openWacCcModal(batchId){
     const logs=history&&Array.isArray(history.logs)?history.logs:[];
     const existingIds=new Set(logs.map(r=>String(r.recipient_user_id||'')));
     const available=(candidates||[]).filter(u=>u&&!existingIds.has(String(u.id)));
-    const historyHtml=logs.length?renderWacNotificationHistory(history,id):'<div style="font-size:12px;color:var(--text-secondary)">目前没有抄送记录。</div>';
+    const historyHtml=logs.length?renderWacNotificationHistory(history,id):'<div style="font-size:12px;color:var(--text-secondary)">' + esc(t("wac.notify.no_logs","目前没有抄送记录。")) + '</div>';
     const selectorHtml=available.length
       ?userChecklist(available,[],'wac-cc-add-cb')
-      :'<div style="font-size:12px;color:var(--text-secondary);padding:8px 0">所有已绑定飞书的可用人员均已有通知记录，无需重复发送。</div>';
+      :'<div style="font-size:12px;color:var(--text-secondary);padding:8px 0">' + esc(t("wac.notify.all_sent","所有已绑定飞书的可用人员均已有通知记录，无需重复发送。")) + '</div>';
     const body='<div class="form-card" style="box-shadow:none;padding:0">'+
-      '<div style="background:var(--bg-secondary);padding:10px 12px;border-radius:8px;margin-bottom:12px;font-size:13px"><b>物流批次：</b>'+esc(row?row.batch_no:id)+'<br><span style="font-size:12px;color:var(--text-secondary)">该批次已完成WAC确认。补充CC只读取已保存的WAC历史，不会重新计算或修改成本。</span></div>'+
-      '<div class="detail-section"><h3>已有抄送记录</h3><div id="wac-notification-history">'+historyHtml+'</div></div>'+
-      '<div class="detail-section" style="margin-top:14px"><h3>新增抄送人员</h3><div style="font-size:12px;color:var(--text-secondary);margin-bottom:8px">选择尚未收到该批次报告的飞书人员，可多选。</div><div class="cc-list" id="wac-cc-add-list">'+selectorHtml+'</div></div>'+
+      '<div style="background:var(--bg-secondary);padding:10px 12px;border-radius:8px;margin-bottom:12px;font-size:13px"><b>' + esc(t("wac.notify.batch","物流批次：")) + '</b>'+esc(row?row.batch_no:id)+'<br><span style="font-size:12px;color:var(--text-secondary)">' + esc(t("wac.notify.cc_hint","该批次已完成WAC确认。补充CC只读取已保存的WAC历史，不会重新计算或修改成本。")) + '</span></div>'+
+      '<div class="detail-section"><h3>' + esc(t("wac.notify.existing","已有抄送记录")) + '</h3><div id="wac-notification-history">'+historyHtml+'</div></div>'+
+      '<div class="detail-section" style="margin-top:14px"><h3>' + esc(t("wac.notify.add_recipients","新增抄送人员")) + '</h3><div style="font-size:12px;color:var(--text-secondary);margin-bottom:8px">' + esc(t("wac.notify.choose","选择尚未收到该批次报告的飞书人员，可多选。")) + '</div><div class="cc-list" id="wac-cc-add-list">'+selectorHtml+'</div></div>'+
     '</div>';
     const idArg=b64EncodeUnicode(id);
-    const footer='<button class="btn btn-secondary" onclick="closeModal()">取消</button><button class="btn btn-primary" id="wac-cc-add-submit" '+(available.length?'':'disabled ')+'onclick="submitWacCc(b64DecodeUnicode(\''+idArg+'\'))">发送 CC</button>';
-    openModal('补充 CC - '+(row?row.batch_no:id),body,footer,'modal-wac');
+    const footer='<button class="btn btn-secondary" onclick="closeModal()">' + esc(t("wac.notify.cancel","取消")) + '</button><button class="btn btn-primary" id="wac-cc-add-submit" '+(available.length?'':'disabled ')+'onclick="submitWacCc(b64DecodeUnicode(\''+idArg+'\'))">' + esc(t("wac.notify.send","发送 CC")) + '</button>';
+    openModal(t("wac.notify.add_title","补充 CC")+' - '+(row?row.batch_no:id),body,footer,'modal-wac');
   }catch(e){
-    showToast(e.message||'抄送人员加载失败','danger');
+    showToast(e.message||t("wac.notify.load_failed","抄送人员加载失败"),'danger');
   }
 }
 async function submitWacCc(batchId){
   const ids=Array.from(document.querySelectorAll('#wac-cc-add-list .wac-cc-add-cb')).filter(cb=>cb.checked).map(cb=>cb.value);
-  if(!ids.length){showToast('请至少选择一位新增抄送人员','warning');return;}
+  if(!ids.length){showToast(t("wac.notify.select_one","请至少选择一位新增抄送人员"),'warning');return;}
   const btn=document.getElementById('wac-cc-add-submit');
-  if(btn){btn.disabled=true;btn.textContent='发送中...';}
+  if(btn){btn.disabled=true;btn.textContent=t("wac.notify.sending_progress","发送中...");}
   try{
     const result=await api('/api/wac/notifications/'+encodeURIComponent(batchId)+'/cc','POST',{cc_user_ids:ids});
     closeModal();
     if(Number(result.added_recipient_count||0)>0){
-      showToast('已新增 '+Number(result.added_recipient_count)+' 位抄送人员，创建 '+Number(result.notification_count||0)+' 条飞书通知任务','success');
+      showToast(t("wac.notify.added","已新增 {recipients} 位抄送人员，创建 {count} 条飞书通知任务",{recipients:Number(result.added_recipient_count),count:Number(result.notification_count||0)}),'success');
       await wacConfirm(batchId);
     }else{
-      showToast('所选人员已有通知记录，未重复发送','warning');
+      showToast(t("wac.notify.already_exists","所选人员已有通知记录，未重复发送"),'warning');
     }
   }catch(e){
-    showToast(e.message||'补充 CC 失败','danger');
-    if(btn){btn.disabled=false;btn.textContent='发送 CC';}
+    showToast(e.message||t("wac.notify.cc_failed","补充 CC 失败"),'danger');
+    if(btn){btn.disabled=false;btn.textContent=t("wac.notify.send","发送 CC");}
   }
 }
 
@@ -18996,8 +18996,8 @@ function recalcWacRow(i){
   const newWac=valid?Math.round((oldQty*oldWac+batchQty*unitCost)/(oldQty+batchQty)*10000)/10000:null;
   const tips=wacCalcBuildTips(it,p.meta||{},oldQty,oldWac,oldValue,newWac);
   const contextCostHint=typeof getLang==='function'&&String(getLang()).toLowerCase().startsWith('en')?'Target cost record required':typeof getLang==='function'&&String(getLang()).toLowerCase().startsWith('id')?'Catatan biaya gudang target diperlukan':'需先补录目标仓库原成本';
-  if(oldValueCell)oldValueCell.innerHTML=contextCostMissing?contextCostHint:(oldValue===null?'待填写':wacCalcHover(wacCalcFmtMoney(oldValue),tips.oldValue));
-  if(newCell)newCell.innerHTML=contextCostMissing?contextCostHint:(newWac===null?'待填写':wacCalcHover(wacCalcFmtMoney(newWac),tips.newWac));
+  if(oldValueCell)oldValueCell.innerHTML=contextCostMissing?contextCostHint:(oldValue===null?t("wac.detail.await_input","待填写"):wacCalcHover(wacCalcFmtMoney(oldValue),tips.oldValue));
+  if(newCell)newCell.innerHTML=contextCostMissing?contextCostHint:(newWac===null?t("wac.detail.await_input","待填写"):wacCalcHover(wacCalcFmtMoney(newWac),tips.newWac));
   if(changeCell){
     if(newWac===null||oldWac<=0){changeCell.textContent='—';changeCell.style.color='';}
     else{const pct=(newWac-oldWac)/oldWac*100;changeCell.textContent=(pct>0?'+':'')+pct.toFixed(2)+'%';changeCell.style.color=pct>0?'#cf4444':(pct<0?'#269653':'');}
@@ -19231,10 +19231,10 @@ function renderWacZhisuDerivedPanel(){
     html+='<div style="color:#b42318;margin-top:6px">'+esc(t('wac.zhisu.country_unsupported','至速仓原库存倒推仅支持马来西亚和泰国。'))+'</div>';
   }else if(result.countryMismatch){
     html+='<div style="color:#b42318;margin-top:6px">'+esc(t('wac.zhisu.country_mismatch','CI 国家与文件中的至速仓不一致。'))+'</div>';
-    html+='<div style="color:var(--text-secondary,#666);margin-top:4px">文件仓库：'+esc((result.sourceWarehouses||[]).join(' / ')||'-')+'；CI 需要：'+esc(result.expectedSourceWarehouse||'-')+'</div>';
+    html+='<div style="color:var(--text-secondary,#666);margin-top:4px">'+esc(t("wac.zhisu.source_warehouse","文件仓库："))+esc((result.sourceWarehouses||[]).join(' / ')||'-')+esc(t("wac.zhisu.expected_warehouse","；CI 需要："))+esc(result.expectedSourceWarehouse||'-')+'</div>';
   }else if(result.sourceWarehouseUnresolved){
     html+='<div style="color:#b42318;margin-top:6px">'+esc(t('wac.zhisu.source_unresolved','无法识别文件中的至速源仓。'))+'</div>';
-    html+='<div style="color:var(--text-secondary,#666);margin-top:4px">文件仓库：'+esc((result.sourceWarehouses||[]).join(' / ')||'-')+'</div>';
+    html+='<div style="color:var(--text-secondary,#666);margin-top:4px">'+esc(t("wac.zhisu.source_warehouse","文件仓库："))+esc((result.sourceWarehouses||[]).join(' / ')||'-')+'</div>';
   }
   if(clamped.length){
     html+='<div style="color:#ad6800;margin-top:6px">'+esc(t('wac.zhisu.clamped','有 {count} 个 SKU 的当前库存低于本批 CI 数量，原库存按 0 处理：{skus}',{
@@ -19247,7 +19247,7 @@ function renderWacZhisuDerivedPanel(){
     }))+'</div>';
   }
   if(result.missingSnapshotSkus&&result.missingSnapshotSkus.length){
-    html+='<div style="color:var(--text-secondary,#666);margin-top:6px">文件未列出的 SKU 已按当前库存 0 计算：'+esc(result.missingSnapshotSkus.slice(0,12).join(', '))+(result.missingSnapshotSkus.length>12?' …':'')+'</div>';
+    html+='<div style="color:var(--text-secondary,#666);margin-top:6px">'+esc(t("wac.zhisu.missing_snapshot","文件未列出的 SKU 已按当前库存 0 计算："))+esc(result.missingSnapshotSkus.slice(0,12).join(', '))+(result.missingSnapshotSkus.length>12?' …':'')+'</div>';
   }
   html+='</div>';
   panel.innerHTML=html;
@@ -19508,8 +19508,8 @@ async function submitWacConfirm(batchId){
   const ccIds=Array.from(document.querySelectorAll('#wac-cc-list .wac-cc-cb')).filter(cb=>cb.checked).map(cb=>cb.value);
   try{
     const r=await api('/api/wac/confirm/'+batchId,'POST',{items,cc_user_ids:ccIds});
-    const notifyHint=Number(r.notification_count||0)>0?'，已创建 '+Number(r.notification_count)+' 条飞书通知任务':'';
-    showToast(t('wac.success','WAC确认成功，共{v1}个SKU更新','',{v1:r.confirmed_count})+notifyHint,'success');
+    const notifyHint=Number(r.notification_count||0)>0?t("wac.notify.confirm_tasks","，已创建 {count} 条飞书通知任务",{count:Number(r.notification_count)}):'';
+    showToast(t('wac.success','WAC确认成功，共{v1}个SKU更新',{v1:r.confirmed_count})+notifyHint,'success');
     closeModal();loadWacPending();
   }catch(e){showToast(e.message,'danger')}
 }
