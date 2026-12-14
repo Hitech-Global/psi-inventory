@@ -4028,10 +4028,10 @@ function parseInventoryImportWorkbook(workbook,file) {
 }
 function invImportRowSource(rowNo) {
   var row=(window._invImportData||[]).find(function(item){return Number(item._rowNum)===Number(rowNo);});
-  if(!row)return '导入行 '+String(rowNo||'');
+  if(!row)return t("inv.display.import_row","导入行 {row}",{row:String(rowNo||'')});
   var sources=Array.isArray(row._sourceFileRows)?row._sourceFileRows:[];
-  if(sources.length)return sources.map(function(source){return (source.source_file||row._sourceFile||'')+' / 文件第 '+(source.file_row||'-')+' 行';}).join('；');
-  return (row._sourceFile||'')+' / 文件第 '+(row._fileRowNum||'-')+' 行';
+  if(sources.length)return sources.map(function(source){return (source.source_file||row._sourceFile||'')+' / '+t("inv.display.file_row","文件第 {row} 行",{row:source.file_row||'-'});}).join('；');
+  return (row._sourceFile||'')+' / '+t("inv.display.file_row","文件第 {row} 行",{row:row._fileRowNum||'-'});
 }
 function resetInventoryImportAdapterState() {
   if(window._invSnapshotDateFromFile){
@@ -4072,13 +4072,20 @@ function setInventorySnapshotDateFromFiles(results) {
     var input=document.getElementById('inv-snapshot-cutoff');if(input)input.value=dates[0];
   }
 }
+function invImportFailureLabel(message){
+  var labels={"所选库存文件的来源格式不一致。请分别选择 BigSeller、至速仓或 PSI 标准模板文件导入，避免不同来源的库存识别规则互相影响。":t("inv.error.mixed_source","所选库存文件的来源格式不一致。请分别选择 BigSeller、至速仓或 PSI 标准模板文件导入，避免不同来源的库存识别规则互相影响。"),"BigSeller 库存专用解析模块未完整加载，为保证数据安全已禁止导入。请刷新页面后重试。":t("inv.error.bigseller_missing","BigSeller 库存专用解析模块未完整加载，为保证数据安全已禁止导入。请刷新页面后重试。"),"至速仓库存专用解析模块未完整加载，为保证数据安全已禁止导入。请刷新页面后重试。":t("inv.error.zhisu_missing","至速仓库存专用解析模块未完整加载，为保证数据安全已禁止导入。请刷新页面后重试。"),"多文件校验模块未加载，为保证库存安全已禁止导入。":t("inv.error.multi_missing","多文件校验模块未加载，为保证库存安全已禁止导入。")};
+  if(Object.prototype.hasOwnProperty.call(labels,message))return labels[message];
+  var m=String(message||'').match(/^所选库存文件的快照日期不一致（(.*)）。库存快照必须使用同一截止日期，请分开导入。$/);
+  if(m)return t("inv.error.snapshot_mismatch","所选库存文件的快照日期不一致（{dates}）。库存快照必须使用同一截止日期，请分开导入。",{dates:m[1]});
+  return message;
+}
 function inventoryImportFail(files,message) {
   window._invImportParsing=false;
   window._invImportFileErrors=[{name:'所选文件',error:message}];
   window._invImportData=[];window._invPrecheck=null;window._invPassedFingerprint=null;
   renderMultiFileImportSummary('inv-files-summary',files,{loading:false,errorCount:1,totalRows:0});
   renderInvStatus();renderInvPreview([]);updateInvImportBtnState();
-  showToast(message,'danger');
+  showToast(invImportFailureLabel(message),'danger');
 }
 async function handleInvFiles(fileList) {
   var files=Array.from(fileList||[]);if(!files.length)return;
@@ -4113,7 +4120,7 @@ async function handleInvFiles(fileList) {
     window._invImportFileErrors=fileErrors.map(function(item){return {name:item.name,error:item.error};});
     window._invImportData=[];window._invPrecheck=null;window._invPassedFingerprint=null;
     renderInvStatus();renderInvPreview([]);updateInvImportBtnState();
-    showToast('部分库存文件解析失败，本次未导入任何文件，请检查后重新选择。','danger');return;
+    showToast(t("inv.error.partial_parse","部分库存文件解析失败，本次未导入任何文件，请检查后重新选择。"),'danger');return;
   }
   var modes=Array.from(new Set(results.map(function(item){return item.mode;})));
   if(modes.length!==1){
@@ -4583,9 +4590,9 @@ async function submitInvBatchImport(){
     window._lastInvImportSkippedRows=res.skipped_rows||[];
     var html='<div style="background:'+(res.failed>0||res.skipped_count>0?'#fffbe6':'#f6ffed')+';border:1px solid '+(res.failed>0||res.skipped_count>0?'#ffe58f':'#b7eb8f')+';border-radius:12px;padding:14px 16px;font-size:13px;margin-top:12px"><div style="font-weight:600;margin-bottom:8px">'+t("toast.import_done", "导入完成")+'</div><div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px">'+t("html.import.added_open", "<span>已新增：")+(res.created||0)+t("html.unit.tiao_close", " 条</span>")+'<span>'+t('inv.result_skipped','已跳过：')+(res.skipped_count||0)+t("html.unit.tiao_close", " 条</span>")+t("html.import.fail_open", "<span>失败：")+(res.failed||0)+t("html.unit.tiao_close", " 条</span>")+'<span style="color:#1890ff">'+t('inv.result_snapshot','快照截止日期：')+esc(res.snapshot_cutoff_date||snapshotDate)+'</span></div>';
     if(forecastSyncFailed){html+='<div style="margin-top:10px;padding:10px 12px;border-radius:8px;background:#fffbe6;border:1px solid #ffe58f;color:#ad6800"><strong>'+esc(t("inv.result.forecast_failed","库存已成功导入，但订单预测自动同步失败。"))+'</strong><div style="margin-top:4px">'+esc(res.forecast_sync_error||t("inv.result.forecast_log","请联系管理员检查预测同步日志"))+'</div></div>';}
-    if(res.wac_warnings&&res.wac_warnings.length>0){var highWarnings=res.wac_warnings.filter(function(w){return w.priority==='high'}),normalWarnings=res.wac_warnings.filter(function(w){return w.priority!=='high'});html+='<div style="margin-top:10px;padding:10px 12px;border-radius:8px;background:'+(highWarnings.length>0?'#fff1f0':'#fffbe6')+';border:1px solid '+(highWarnings.length>0?'#ffa39e':'#ffe58f')+'"><div style="font-weight:600;color:'+(highWarnings.length>0?'#ff3b30':'#faad14')+';margin-bottom:6px">'+esc(t("inv.result.wac_match","加权平均成本匹配结果"))+'</div>';if(highWarnings.length>0){html+='<div style="color:#ff3b30;margin-bottom:4px;font-weight:600">'+esc(t("inv.result.wac_high","⚠️ 高优先级（成本为 0，请尽快完成成本确认）"))+'</div>';highWarnings.forEach(function(w){html+='<div style="color:#666;margin-left:12px">'+esc(w.sku_code)+' / '+esc(w.country||'')+' / '+esc(w.warehouse||'')+'：'+esc(w.message)+'</div>';});}if(normalWarnings.length>0){html+='<div style="color:#faad14;margin-bottom:4px;margin-top:'+(highWarnings.length>0?'6px':'0')+'">'+esc(t("inv.result.wac_keep","ℹ️ 已保留原成本（请完成成本确认以更新）"))+'</div>';normalWarnings.forEach(function(w){html+='<div style="color:#666;margin-left:12px">'+esc(w.sku_code)+' / '+esc(w.country||'')+' / '+esc(w.warehouse||'')+'：'+esc(w.message)+'</div>';});}html+='</div>';}
-    if(window._lastInvImportSkippedRows.length>0){html+='<div style="margin-top:10px"><div style="font-weight:600;color:#ad6800;margin-bottom:6px">'+t('inv.skipped_detail','已跳过的异常行')+'</div>'+window._lastInvImportSkippedRows.slice(0,30).map(function(r){return '<div style="color:#666">第 '+esc(String(r.row||''))+' 行 / '+esc(r.sku_code||'-')+'：'+esc(r.reason||'预检查未通过')+'</div>'}).join('')+(window._lastInvImportSkippedRows.length>30?'<div style="color:#999">还有 '+(window._lastInvImportSkippedRows.length-30)+' 条跳过记录...</div>':'')+'</div>';}
-    if(window._lastInvImportErrors.length>0){html+='<div style="margin-top:10px"><div style="font-weight:600;color:#ff3b30;margin-bottom:6px">'+t("html.inv.fail_detail", "失败明细")+'</div>';html+=window._lastInvImportErrors.slice(0,20).map(function(e){return '<div style="color:#666">第 '+e.row+' 行：'+esc(e.reason)+'</div>'}).join('');if(window._lastInvImportErrors.length>20)html+='<div style="color:#999">还有 '+(window._lastInvImportErrors.length-20)+' 条失败...</div>';html+='<button type="button" class="btn btn-secondary" style="margin-top:10px" onclick="downloadInvImportErrors()">'+t("html.inv.download_fail", "下载失败明细")+'</button></div>';}
+    if(res.wac_warnings&&res.wac_warnings.length>0){var highWarnings=res.wac_warnings.filter(function(w){return w.priority==='high'}),normalWarnings=res.wac_warnings.filter(function(w){return w.priority!=='high'});html+='<div style="margin-top:10px;padding:10px 12px;border-radius:8px;background:'+(highWarnings.length>0?'#fff1f0':'#fffbe6')+';border:1px solid '+(highWarnings.length>0?'#ffa39e':'#ffe58f')+'"><div style="font-weight:600;color:'+(highWarnings.length>0?'#ff3b30':'#faad14')+';margin-bottom:6px">'+esc(t("inv.result.wac_match","加权平均成本匹配结果"))+'</div>';if(highWarnings.length>0){html+='<div style="color:#ff3b30;margin-bottom:4px;font-weight:600">'+esc(t("inv.result.wac_high","⚠️ 高优先级（成本为 0，请尽快完成成本确认）"))+'</div>';highWarnings.forEach(function(w){html+='<div style="color:#666;margin-left:12px">'+esc(w.sku_code)+' / '+esc(w.country?countryLabel(w.country):'')+' / '+esc(w.warehouse||'')+'：'+esc(w.message)+'</div>';});}if(normalWarnings.length>0){html+='<div style="color:#faad14;margin-bottom:4px;margin-top:'+(highWarnings.length>0?'6px':'0')+'">'+esc(t("inv.result.wac_keep","ℹ️ 已保留原成本（请完成成本确认以更新）"))+'</div>';normalWarnings.forEach(function(w){html+='<div style="color:#666;margin-left:12px">'+esc(w.sku_code)+' / '+esc(w.country?countryLabel(w.country):'')+' / '+esc(w.warehouse||'')+'：'+esc(w.message)+'</div>';});}html+='</div>';}
+    if(window._lastInvImportSkippedRows.length>0){html+='<div style="margin-top:10px"><div style="font-weight:600;color:#ad6800;margin-bottom:6px">'+t('inv.skipped_detail','已跳过的异常行')+'</div>'+window._lastInvImportSkippedRows.slice(0,30).map(function(r){return '<div style="color:#666">'+esc(t("inv.result.row","第 {row} 行",{row:String(r.row||'')}))+' / '+esc(r.sku_code||'-')+'：'+esc(r.reason||t("inv.result.precheck_failed","预检查未通过"))+'</div>'}).join('')+(window._lastInvImportSkippedRows.length>30?'<div style="color:#999">'+esc(t("inv.result.more_skipped","还有 {count} 条跳过记录...",{count:window._lastInvImportSkippedRows.length-30}))+'</div>':'')+'</div>';}
+    if(window._lastInvImportErrors.length>0){html+='<div style="margin-top:10px"><div style="font-weight:600;color:#ff3b30;margin-bottom:6px">'+t("html.inv.fail_detail", "失败明细")+'</div>';html+=window._lastInvImportErrors.slice(0,20).map(function(e){return '<div style="color:#666">'+esc(t('inv.result.row','第 {row} 行',{row:e.row}))+'：'+esc(e.reason)+'</div>'}).join('');if(window._lastInvImportErrors.length>20)html+='<div style="color:#999">'+esc(t("inv.result.more_failed","还有 {count} 条失败...",{count:window._lastInvImportErrors.length-20}))+'</div>';html+='<button type="button" class="btn btn-secondary" style="margin-top:10px" onclick="downloadInvImportErrors()">'+t("html.inv.download_fail", "下载失败明细")+'</button></div>';}
     html+='</div>';var resultBox=document.getElementById('inv-result');if(resultBox)resultBox.insertAdjacentHTML('beforeend',html);
     var createdN=res.created||0,failedN=res.failed||0,skippedN=res.skipped_count||0,toastMsg,toastType;if(createdN>0&&failedN===0&&skippedN>0){toastMsg=t('inv.toast_partial','导入完成：新增 {c} 条，跳过异常 {s} 条',{c:createdN,s:skippedN});toastType='warning';}else if(createdN>0&&failedN===0){toastMsg=t('toast.importDone2','导入完成：新增{c}，失败{f}',{c:createdN,f:failedN});toastType='success';}else if(createdN>0&&failedN>0){toastMsg=t('toast.import_partial','导入部分完成：新增{c}，失败{f}',{c:createdN,f:failedN});toastType='warning';}else if(createdN===0&&failedN>0){toastMsg=t('toast.import_failed2','导入失败：新增{c}，失败{f}',{c:createdN,f:failedN});toastType='danger';}else{toastMsg=t('toast.import_no_data','无有效数据：新增{c}，失败{f}',{c:createdN,f:failedN});toastType='danger';}
     if(forecastSyncFailed){toastMsg=t('inv.progress.forecast_failed','库存已导入，但订单预测自动同步失败')+(res.forecast_sync_error?'：'+res.forecast_sync_error:'');toastType='warning';}
