@@ -47,8 +47,16 @@ function read(file) {
 function testTunnelRefresh() {
   const deployScript = fs.readFileSync(path.join(DEPLOY_DIR, 'auto-deploy.ps1'), 'utf8');
   assert.match(deployScript, /function Invoke-TunnelRefresh/, 'the deployment script must be able to refresh the tunnel');
-  assert.match(deployScript, /Invoke-TunnelRefresh\s*\r?\n\s*Invoke-SelfUpdate/,
-    'the tunnel refresh must run right after a verified deployment');
+  // ★ 顺序是关键：保鲜必须在「Already deployed」那一支的 exit 0 **之前**。
+  //   2026-12-14 第一次写错了位置（放在「部署成功后」），
+  //   可「Already deployed」是九成以上的轮次 —— 那段代码一次都执行不到。
+  const refreshCallIndex = deployScript.indexOf('    Invoke-TunnelRefresh');
+  const alreadyDeployedIndex = deployScript.indexOf('Already deployed at $remoteCommit');
+  assert.ok(refreshCallIndex > 0, 'the tunnel refresh must be called');
+  assert.ok(alreadyDeployedIndex > 0, 'the "Already deployed" branch must be present');
+  assert.ok(refreshCallIndex < alreadyDeployedIndex,
+    'the tunnel refresh must run BEFORE the "Already deployed" exit — '
+    + 'that branch covers nine out of ten rounds and exits immediately');
 
   const refresh = deployScript.match(/function Invoke-TunnelRefresh \{[\s\S]*?\r?\n\}/);
   assert.ok(refresh, 'Invoke-TunnelRefresh body must be present');

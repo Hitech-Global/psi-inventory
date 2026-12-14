@@ -658,6 +658,15 @@ try {
         if ($remoteCommit -notmatch '^[0-9a-f]{40}$') { throw 'GitHub did not return a valid commit SHA.' }
         Write-Heartbeat ("Resolved source commit $remoteCommit")
 
+        # ★ 隧道连接保鲜放在**这里**，而不是「部署成功之后」。
+        #   2026-12-14 踩过的坑：原先把它放在 "Deployment verified and committed"
+        #   之后，可「Already deployed」那一支会先 exit 0 ——
+        #   而那是九成以上的轮次（每 5 分钟一次，没有新提交就不部署）。
+        #   结果这段代码**一次都执行不到**，等于白写。
+        #   ★ 它跑在计划任务里（SYSTEM 权限），杀得掉那些属于提权上下文的
+        #     旧 cloudflared 实例 —— 普通会话里 taskkill 会报「拒绝访问」。
+        Invoke-TunnelRefresh
+
         if (-not $Force -and $remoteCommit -eq $lastDeployed.Trim()) {
             # ★ 每分钟轮询时，这一条是**常态**（九成以上的轮次都走这里）。
             #   逐条写日志会把日志刷爆、把真失败淹掉 ⇒ 只记心跳。
@@ -952,10 +961,6 @@ try {
     if ($null -eq $code -or $code -ne 0) { throw "Deployment failed (exit $code, account=$ranAs)." }
     Write-CommitFile $stateFile $remoteCommit
     Write-Log "Deployment verified and committed: $remoteCommit (account=$ranAs)"
-    # ★ 部署成功后顺手做一次隧道连接保鲜。
-    #   这个脚本由计划任务以 SYSTEM 权限运行 —— 它杀得掉那些属于提权上下文的
-    #   旧 cloudflared 实例（普通会话里 taskkill 会报「拒绝访问」）。
-    Invoke-TunnelRefresh
     Invoke-SelfUpdate $srcRoot
     exit 0
 } catch {
