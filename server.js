@@ -1713,21 +1713,98 @@ function csrfGuard(req, res, next) {
 app.use(csrfGuard);
 
 // 服务端会话鉴权：完全忽略 X-User-* 头，身份来自 HttpOnly Cookie → session → users → roles
-function apiAuth(req, res, next) {
+// PostgreSQL 正常 Session 路径使用异步池：权限和数据范围仍然每次实时读取，但不再阻塞 Node.js 事件循环。
+function parseAuthDataScopeRow(row) {
+  if (!row) return null;
+  let countries = [], brands = [], warehouses = [];
+  try { countries = JSON.parse(row.countries || '[]'); } catch (e) { countries = []; }
+  try { brands = JSON.parse(row.brands || '[]'); } catch (e) { brands = []; }
+  try { warehouses = JSON.parse(row.warehouses || '[]'); } catch (e) { warehouses = []; }
+  return { countries, brands, warehouses };
+}
+
+async function loadPgAuthUserContext(aqOne, arun, sess) {
+  const user = await aqOne('SELECT * FROM users WHERE id=?', [sess.user_id]);
+  if (!user) {
+    await arun('DELETE FROM sessions WHERE id=?', [sess.id]);
+    return { user: null, invalid: true };
+  }
+  if (user.status !== 'active' && user.status !== 'pending') {
+    await arun('DELETE FROM sessions WHERE id=?', [sess.id]);
+    return { user: null, invalid: true };
+  }
+  if (user.status === 'pending') return { user, pending: true };
+
+  // Keep the original precedence and freshness: role, user-level scope, then role-level fallback.
+  const role = await aqOne('SELECT * FROM roles WHERE id=?', [user.role_id]);
+  const userScopeRow = await aqOne('SELECT * FROM user_data_scope WHERE user_id=?', [user.id]);
+  const roleScopeRow = !userScopeRow && user.role_id
+    ? await aqOne('SELECT * FROM role_data_scope WHERE role_id=?', [user.role_id])
+    : null;
+  return { user, role, userScopeRow, roleScopeRow };
+}
+
+async function apiAuth(req, res, next) {
   const url = reqPath(req);
   if (PUBLIC_AUTH_PREFIXES.some(p => url === p || url.indexOf(p + '?') === 0)) return next();
-  // 1) 短期 session（cookie 内 token）
-  let sess = null;
+
   const token = parseCookies(req)[SESSION_COOKIE_NAME];
-  if (token) {
+  const isPg = (process.env.DB_DRIVER || 'sqlite').toLowerCase() === 'pg';
+  let sess = null;
+  let pgAuth = null;
+
+  if (isPg && token) {
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    pgAuth = await withAsyncPoolClient(async (_aq, aqOne, arun) => {
+      const session = await aqOne("SELECT * FROM sessions WHERE token_hash=? AND expires_at > datetime('now')", [tokenHash]);
+      if (!session) return { sess: null };
+      return Object.assign(
+        { sess: session },
+        await loadPgAuthUserContext(aqOne, arun, session)
+      );
+    });
+    sess = pgAuth.sess;
+  } else if (token) {
+    // SQLite/test fallback retains the established synchronous driver path.
     const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
     sess = queryOne("SELECT * FROM sessions WHERE token_hash=? AND expires_at > datetime('now')", [tokenHash]);
   }
-  // 2) 长期 remember 凭证：session 缺失/过期时透明自动恢复（30 天免登录）
-  if (!sess) {
-    sess = tryRestoreFromPersistent(req, res);
+
+  // 透明 remember-me 恢复仅在短期 Session 缺失时触发；保留既有 best-effort 恢复行为。
+  if (!sess) sess = tryRestoreFromPersistent(req, res);
+  if (!sess) return res.status(401).json({ error: '会话无效或已过期' });
+
+  if (isPg) {
+    // A restored persistent session has not yet loaded its user/role/scope context.
+    if (!pgAuth || pgAuth.sess !== sess) {
+      pgAuth = await withAsyncPoolClient(async (_aq, aqOne, arun) =>
+        loadPgAuthUserContext(aqOne, arun, sess)
+      );
+    }
+    if (!pgAuth.user || pgAuth.invalid) return res.status(401).json({ error: '账号不存在或已停用' });
+    const user = pgAuth.user;
+    if (user.status === 'pending') {
+      // 已认证但零权限：仅允许 /api/me 探活
+      if (url === '/api/me') {
+        req.currentUserId = user.id;
+        req.currentUserName = user.name;
+        req.currentUserRole = user.role_id || '';
+        req.currentUserPermissions = [];
+        return next();
+      }
+      return res.status(403).json({ error: '账号待管理员授权' });
+    }
+    let perms = [];
+    try { perms = pgAuth.role ? JSON.parse(pgAuth.role.permissions || '[]') : []; } catch (e) { perms = []; }
+    req.currentUserId = user.id;
+    req.currentUserName = user.name;
+    req.currentUserRole = user.role_id || '';
+    req.currentUserPermissions = perms;
+    req.currentUserDataScope = parseAuthDataScopeRow(pgAuth.userScopeRow || pgAuth.roleScopeRow);
+    return next();
   }
-  if (!sess) { return res.status(401).json({ error: '会话无效或已过期' }); }
+
+  // Non-PostgreSQL fallback: preserve the existing driver-specific synchronous behavior.
   const user = queryOne('SELECT * FROM users WHERE id=?', [sess.user_id]);
   if (!user) {
     run('DELETE FROM sessions WHERE id=?', [sess.id]);
@@ -1738,7 +1815,6 @@ function apiAuth(req, res, next) {
     return res.status(401).json({ error: '账号已停用或移除' });
   }
   if (user.status === 'pending') {
-    // 已认证但零权限：仅允许 /api/me 探活
     if (url === '/api/me') {
       req.currentUserId = user.id;
       req.currentUserName = user.name;
@@ -1748,7 +1824,6 @@ function apiAuth(req, res, next) {
     }
     return res.status(403).json({ error: '账号待管理员授权' });
   }
-  // active：每次从 DB 读角色/权限（角色变更即时生效）
   const role = queryOne('SELECT * FROM roles WHERE id=?', [user.role_id]);
   let perms = [];
   try { perms = role ? JSON.parse(role.permissions || '[]') : []; } catch (e) { perms = []; }
@@ -1756,7 +1831,6 @@ function apiAuth(req, res, next) {
   req.currentUserName = user.name;
   req.currentUserRole = user.role_id || '';
   req.currentUserPermissions = perms;
-  // DATA-SCOPE: 用户级 > 角色级 > 无限制（每次请求实时读取，变更即时生效）
   req.currentUserDataScope = getUserDataScope(user.id) || getRoleDataScope(user.role_id);
   next();
 }
@@ -2056,7 +2130,7 @@ function adaptScopeToLots(dsfInv) {
 }
 
 // 所有 /api 路由需要认证（公共鉴权前缀已在 apiAuth 内放行）
-app.use('/api', apiAuth);
+app.use('/api', asyncHandler(apiAuth));
 
 // 价格体系 API：独立维护国家/品牌/平台/店铺价格配置，不改动库存与 WAC 业务逻辑。
 priceSystemApi.registerPriceSystemRoutes(app, {
