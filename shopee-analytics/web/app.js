@@ -2381,7 +2381,14 @@ function renderSystemStatus(data) {
     </div>`;
   }).join('');
 
-  const requiredRoles = ['ADS', 'STORE_OPS', 'ERP', 'BRAND_PORTAL'];
+  // ★ 令牌卡片只列**后台真实存在的应用**。
+  //   以前这里写着 STORE_OPS —— 而 Shopee 后台里根本没有这个应用：
+  //   没有 partner、没有令牌、不在 ROLE_TO_BACKEND 里。
+  //   于是页面上永远挂着一张「STORE_OPS Token 未配置」的卡片，
+  //   读者以为要去配置点什么，其实那个角色压根不存在。
+  //   促销（优惠券 / 折扣）现在走 ERP 应用（后台 ERP System，2045604），
+  //   它的令牌状态由下面这张 ERP Token 卡片如实呈现。
+  const requiredRoles = ['ADS', 'ERP', 'BRAND_PORTAL'];
   $('#sourceStatusGrid').insertAdjacentHTML('beforeend', backupStatusCard(data.backup));
 
   $('#sourceStatusGrid').insertAdjacentHTML('beforeend', requiredRoles.map(role => {

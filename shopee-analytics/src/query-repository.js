@@ -1750,13 +1750,20 @@ class ShopeeQueryRepository {
                   to_char(to_timestamp(MAX(update_time)), 'YYYY-MM-DD')
            FROM shopee_products WHERE shop_id=$1
            UNION ALL
+           -- ★ 促销的「最新数据」取的是**活动开始日**，不是活动结束日。
+           --   券是一段活动区间（start_time ~ end_time），
+           --   拿 end_time 会显示「最远的一张券到什么时候结束」——
+           --   那可能是个未来日期（实测有到 2027-02 的），
+           --   看着像「数据是 2027 年的」，其实只是某张券还没到期。
+           --   start_time 回答的是「这份数据里最新的一张券从哪天开始」，
+           --   落在合理区间内，不会误导。
            SELECT 'PROMOTIONS', MAX(synced_at),
-                  to_char(to_timestamp(GREATEST(MAX(voucher_end),MAX(discount_end))), 'YYYY-MM-DD')
+                  to_char(to_timestamp(GREATEST(MAX(voucher_start),MAX(discount_start))), 'YYYY-MM-DD')
            FROM (
-             SELECT MAX(synced_at) AS synced_at, MAX(end_time) AS voucher_end, NULL::bigint AS discount_end
+             SELECT MAX(synced_at) AS synced_at, MAX(start_time) AS voucher_start, NULL::bigint AS discount_start
              FROM shopee_vouchers WHERE shop_id=$1
              UNION ALL
-             SELECT MAX(synced_at), NULL::bigint, MAX(end_time)
+             SELECT MAX(synced_at), NULL::bigint, MAX(start_time)
              FROM shopee_discounts WHERE shop_id=$1
            ) p
          ) s
