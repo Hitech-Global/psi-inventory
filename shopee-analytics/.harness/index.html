@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>平台接入 · 本地渲染工装</title>
+<link rel="stylesheet" href="./styles.css" />
+<style>
+  body{padding:0}
+  .harness-bar{
+    position:sticky;top:0;z-index:200;display:flex;gap:10px;align-items:center;
+    padding:10px 16px;background:#111827;color:#fff;font-size:12px;gap:10px;
+  }
+  .harness-bar button{
+    border:1px solid #4b5563;background:#1f2937;color:#fff;border-radius:8px;
+    padding:6px 12px;font:inherit;font-size:12px;cursor:pointer;
+  }
+  .harness-bar button:hover{background:#374151}
+</style>
+</head>
+<body>
+<div class="harness-bar">
+  <strong>平台接入 · 本地渲染工装</strong>
+  <button type="button" id="harnessOpen">打开平台接入</button>
+  <span id="harnessState">等待打开</span>
+</div>
+
+<script src="./country-names-v1.js"></script>
+<script src="./shop-connections-ui-v1.js"></script>
+<script src="./platform-connections-ui-v1.js"></script>
+<script>
+/**
+ * 桩数据 —— 形状照生产上那几个接口的返回。
+ * 店铺用真实的那几家（Redragon 印尼 / 马来 / 泰国，Netac 印尼），
+ * 授权状态按生产的实际情况铺开。
+ */
+(function () {
+  const ROLES = ['ERP','BRAND_PORTAL','MARKETING','STORE_OPS_BRAIN','VIDEO','ONLINE','ORDER_ANALYSIS','ADS'];
+
+  const SHOPS = [
+    { shopId: 1326456001, operatorLabel: 'Netac Indonesia Official', displayName: 'Netac Indonesia Official',
+      countryCode: 'ID', countryName: '印度尼西亚', brandCode: 'NETAC', brandName: 'Netac',
+      currency: 'IDR', timezone: 'Asia/Jakarta', apiShopName: 'Netac Official Store',
+      dataSourceCapability: 'API_AND_MANUAL', oauthAuthorized: true },
+    { shopId: 1101364305, operatorLabel: 'Redragon Indonesia Official', displayName: 'Redragon Indonesia Official',
+      countryCode: 'ID', countryName: '印度尼西亚', brandCode: 'REDRAGON', brandName: 'Redragon',
+      currency: 'IDR', timezone: 'Asia/Jakarta', apiShopName: 'REDRAGON Indonesia Official Store',
+      importSourceShopName: 'REDRAGON Indonesia Official Store',
+      dataSourceCapability: 'API_AND_MANUAL', oauthAuthorized: true },
+    { shopId: 1101364306, operatorLabel: 'Redragon Indonesia OS', displayName: 'Redragon Indonesia OS',
+      countryCode: 'ID', countryName: '印度尼西亚', brandCode: 'REDRAGON', brandName: 'Redragon',
+      currency: 'IDR', timezone: 'Asia/Jakarta', apiShopName: 'Redragon Indonesia OS',
+      dataSourceCapability: 'API_AND_MANUAL', oauthAuthorized: true },
+    { shopId: 1730955449, operatorLabel: 'Redragon Malaysia Official', displayName: 'Redragon Malaysia Official',
+      countryCode: 'MY', countryName: '马来西亚', brandCode: 'REDRAGON', brandName: 'Redragon',
+      currency: 'MYR', timezone: 'Asia/Kuala_Lumpur', apiShopName: 'Redragon Malaysia Official Store',
+      dataSourceCapability: 'API_AND_MANUAL', oauthAuthorized: true },
+    { shopId: 1768004401, operatorLabel: 'Redragon Global Store', displayName: 'Redragon Global Store',
+      countryCode: 'TH', countryName: '泰国', brandCode: 'REDRAGON', brandName: 'Redragon',
+      currency: 'THB', timezone: 'Asia/Bangkok', apiShopName: 'Redragon Global Store',
+      dataSourceCapability: 'API_AND_MANUAL', oauthAuthorized: false },
+    { shopId: 1768004402, operatorLabel: 'Redragon Thailand OS', displayName: 'Redragon Thailand OS',
+      countryCode: 'TH', countryName: '泰国', brandCode: 'REDRAGON', brandName: 'Redragon',
+      currency: 'THB', timezone: 'Asia/Bangkok', apiShopName: 'Redragon Thailand OS',
+      dataSourceCapability: 'API_AND_MANUAL', oauthAuthorized: false },
+    { shopId: 1891203301, operatorLabel: 'Netac Malaysia Store', displayName: 'Netac Malaysia Store',
+      countryCode: 'MY', countryName: '马来西亚', brandCode: 'NETAC', brandName: 'Netac',
+      currency: 'MYR', timezone: 'Asia/Kuala_Lumpur', apiShopName: 'Netac Malaysia Store',
+      dataSourceCapability: 'MANUAL_IMPORT', oauthAuthorized: false },
+  ];
+
+  // 哪些 (店, 角色) 已经有令牌 —— 照生产的实际情况铺。
+  const AUTHORIZED = new Set([
+    '1326456001:ERP', '1326456001:ADS', '1326456001:ORDER_ANALYSIS',
+    '1101364305:ERP', '1101364305:ADS', '1101364305:ORDER_ANALYSIS', '1101364305:MARKETING',
+    '1101364306:ERP', '1101364306:ADS', '1101364306:ORDER_ANALYSIS', '1101364306:MARKETING',
+    '1101364306:VIDEO',
+    '1730955449:ERP', '1730955449:ADS', '1730955449:ORDER_ANALYSIS',
+    '1768004401:ADS',
+    '1768004402:ADS', '1768004402:ORDER_ANALYSIS',
+  ]);
+
+  // 令牌刷不动的那几个 —— 页面上要单独标出来。
+  const STALE = new Set(['1101364305:ADS']);
+
+  // 授权发起了却没回来的 —— Brand Portal 全家都是这样。
+  const UNRETURNED = new Set([
+    '1101364305:BRAND_PORTAL', '1101364306:BRAND_PORTAL',
+    '1730955449:BRAND_PORTAL', '1768004401:BRAND_PORTAL', '1768004402:BRAND_PORTAL',
+    '1326456001:BRAND_PORTAL',
+  ]);
+
+  const APPS = [];
+  for (const shop of SHOPS) {
+    for (const role of ROLES) {
+      const key = `${shop.shopId}:${role}`;
+      const authorized = AUTHORIZED.has(key);
+      APPS.push({
+        role,
+        shopId: shop.shopId,
+        credentialConfigured: true,
+        tokenPresent: authorized,
+        tokenExpiresAt: authorized ? '2026-12-20T00:00:00Z' : null,
+        tokenRefreshError: STALE.has(key) ? 'refresh token rejected (401)' : null,
+        authorizationUnreturned: UNRETURNED.has(key)
+          ? { attempts: 1, redirectUrl: 'https://analytics.hitechanalysis.top/api/shopee-analytics/brand-portal/oauth/callback' }
+          : null,
+        authorizationFailed: null,
+      });
+    }
+  }
+
+  const CATALOGUE = {
+    applicationNames: {
+      ERP: 'Shopee ERP', BRAND_PORTAL: 'Shopee Brand Portal', AFFILIATE: 'Affiliate Marketing',
+      ADS: 'Shopee Ads', VIDEO: 'Video', ONLINE: 'Livestream', MARKETING: 'Marketing',
+      ORDER_ANALYSIS: 'Order Analysis',
+    },
+    applicationCategories: {
+      ERP: 'ERP System', BRAND_PORTAL: 'Brand Portal Service',
+      AFFILIATE: 'Affiliate Marketing Solution Management', ADS: 'Ads Service',
+      VIDEO: 'Shopee Video Management', ONLINE: 'Livestream Management',
+      MARKETING: 'Marketing', ORDER_ANALYSIS: 'Order Management',
+    },
+    applicationPartnerIds: {
+      ERP: { live: '2045604', test: '1244929' },
+      BRAND_PORTAL: { live: '2045597', test: '1244922' },
+      AFFILIATE: { live: '2045585', test: '1244910' },
+      ADS: { live: '2045578', test: '1244903' },
+      VIDEO: { live: '2042665', test: '1241916' },
+      ONLINE: { live: '2042602', test: '1241853' },
+      MARKETING: { live: '2041936', test: '1241171' },
+      ORDER_ANALYSIS: { live: '2041187', test: '1240406' },
+    },
+    applicationUnavailable: {
+      ONLINE: {
+        count: 1, total: 1,
+        capabilities: [{
+          key: 'livestream-performance',
+          reason: 'NO_SUCH_ENDPOINT',
+          note: '这个应用能按 session_id 查单场直播（get_session_detail / get_session_metric / get_session_item_metric），但列不出这家店播过哪几场 —— 店铺直播总览要走 Brand Portal 的 get_shop_livestream_performance。',
+          alternative: 'Brand Portal 的 get_shop_livestream_performance',
+          endpointPath: null,
+        }],
+      },
+      MARKETING: {
+        count: 2, total: 2,
+        capabilities: [
+          {
+            key: 'shop-traffic',
+            reason: 'NO_SUCH_ENDPOINT',
+            note: '平台上没有面向单店的访客接口；这一项由品牌主体（Brand Portal）的 get_shop_sales_performance_detail 提供，拿到品牌授权后自动取，不用手工导入。',
+            alternative: 'Brand Portal 的 get_shop_sales_performance_detail',
+            endpointPath: null,
+          },
+          {
+            key: 'product-traffic',
+            reason: 'APP_CATEGORY_HAS_NO_PERMISSION',
+            note: '这个端点给的是 Buybox 商品数据，不是访客；且适用范围是 BR，我们在印尼与马来西亚都不在范围内。',
+            alternative: 'Brand Portal 的 get_shop_sales_performance_detail',
+            endpointPath: null,
+          },
+        ],
+      },
+    },
+    applicationAvailability: {
+      ERP: 'usable', BRAND_PORTAL: 'usable', AFFILIATE: 'usable', ADS: 'usable',
+      VIDEO: 'usable', ONLINE: 'platform_unavailable', MARKETING: 'platform_unavailable',
+      ORDER_ANALYSIS: 'usable',
+    },
+    roleLabels: {
+      ERP: 'ERP 应用', BRAND_PORTAL: '品牌主体', MARKETING: '联盟营销',
+      STORE_OPS_BRAIN: '营销类应用', ADS: '广告应用', VIDEO: '视频应用',
+      ONLINE: '直播应用', ORDER_ANALYSIS: '订单分析',
+    },
+    callbackDomains: {
+      ERP: 'analytics.hitechanalysis.top', BRAND_PORTAL: 'analytics.hitechanalysis.top',
+      AFFILIATE: 'analytics.hitechanalysis.top', ADS: 'analytics.hitechanalysis.top',
+      VIDEO: 'analytics.hitechanalysis.top', ONLINE: 'analytics.hitechanalysis.top',
+      MARKETING: 'analytics.hitechanalysis.top', ORDER_ANALYSIS: 'analytics.hitechanalysis.top',
+    },
+  };
+
+  const CONNECTIONS = SHOPS.map(shop => ({
+    shopId: shop.shopId,
+    displayName: shop.displayName,
+    countryName: shop.countryName,
+    brandName: shop.brandName,
+    importSourceShopName: shop.importSourceShopName || null,
+    dataSourceCapability: shop.dataSourceCapability || null,
+    currency: shop.currency || null,
+    shopBi: { days: 37, latestDate: '2026-12-05' },
+    livestream: { days: 12, latestDate: '2026-12-05' },
+    // ★ 目录是**每一行**都带着的 —— 真实接口就是这样的
+    //   （http-router.js 的 rows.push 里每一行都带 applicationNames）。
+    ...CATALOGUE,
+    erp: {
+      credentialConfigured: true,
+      tokenPresent: AUTHORIZED.has(`${shop.shopId}:ERP`),
+      tokenExpiresAt: '2026-12-20T00:00:00Z',
+      redirectUrl: 'https://analytics.hitechanalysis.top/api/shopee-analytics/erp/oauth/callback',
+    },
+    brandPortal: {
+      credentialConfigured: true,
+      tokenPresent: false,
+      redirectUrl: 'https://analytics.hitechanalysis.top/api/shopee-analytics/brand-portal/oauth/callback',
+      lastAttempt: UNRETURNED.has(`${shop.shopId}:BRAND_PORTAL`)
+        ? { outcome: 'not_returned', failureCode: null, callbackReceived: false }
+        : null,
+    },
+    video: {
+      credentialConfigured: true,
+      tokenPresent: AUTHORIZED.has(`${shop.shopId}:VIDEO`),
+      redirectUrl: 'https://analytics.hitechanalysis.top/api/shopee-analytics/shop/oauth/callback',
+    },
+    online: {
+      credentialConfigured: true,
+      tokenPresent: false,
+      redirectUrl: 'https://analytics.hitechanalysis.top/api/shopee-analytics/shop/oauth/callback',
+    },
+  }));
+
+
+
+  function json(response) {
+    return Promise.resolve({
+      ok: true,
+      status: 200,
+      json: async () => response,
+      text: async () => JSON.stringify(response),
+    });
+  }
+
+  window.fetch = function (url) {
+    const path = String(url || '');
+    if (path.indexOf('/app/status-all') !== -1) return json({ shopIds: SHOPS.map(s => s.shopId), apps: APPS });
+    if (path.indexOf('/shop-connections') !== -1) {
+      return json({ shops: CONNECTIONS });
+    }
+    if (path.indexOf('/app/redirect-domains') !== -1) {
+      return json({ checks: [{ role: 'ERP', ok: true, ourDomain: 'analytics.hitechanalysis.top' }] });
+    }
+    if (path.indexOf('/shops') !== -1) return json({ shops: SHOPS, countries: [], brands: [] });
+    if (path.indexOf('/tiktok/status') !== -1) {
+      return json({
+        shops: [{ shopId: 7155701234, name: 'Redragon TikTok MY' }],
+        credentialsConfigured: true, credentialLabel: '已配置 · TikTok Shop 应用',
+        scope: '订单 · 商品 · 广告', region: 'MY', sellerType: 'Cross Border',
+        cipherBound: true, cipherLabel: '已绑定',
+      });
+    }
+    if (path.indexOf('/tiktok/config') !== -1) return json({ shop: { ready: false, items: [], missing: [] } });
+    return json({});
+  };
+
+  document.getElementById('harnessOpen').addEventListener('click', function () {
+    window.ShopeePlatformConnections.open();
+    document.getElementById('harnessState').textContent = '已打开';
+  });
+
+  // ★ 截图时用 #open 自动打开 —— 不必有人在旁边点一下。
+  if (String(location.hash || '').indexOf('open') !== -1) {
+    setTimeout(function () {
+      window.ShopeePlatformConnections.open();
+      document.getElementById('harnessState').textContent = '已打开（自动）';
+    }, 120);
+  }
+  // ★ #tall —— 把弹窗与表格容器的高度放开，
+  //   这样一张截图就能看全表，不必在滚动框里翻。
+  if (String(location.hash || '').indexOf('tall') !== -1) {
+    setTimeout(function () {
+      const style = document.createElement('style');
+      style.textContent = [
+        '.apps-table-wrap{max-height:none!important}',
+        '.connections-modal{max-height:none!important;height:auto!important}',
+        '.connections-backdrop{align-items:flex-start!important;padding-top:24px}',
+      ].join('\n');
+      document.head.appendChild(style);
+    }, 60);
+  }
+  // ★ #tiktok —— 直接切到 TikTok 页签。
+  if (String(location.hash || '').indexOf('tiktok') !== -1) {
+    setTimeout(function () {
+      window.ShopeePlatformConnections.open();
+      window.ShopeePlatformConnections.showTab('tiktok');
+      document.getElementById('harnessState').textContent = 'TikTok 页签';
+    }, 300);
+  }
+  // ★ #open-all —— 把折叠的那几块都展开，
+  //   好检查它们展开之后是什么样子。
+  if (String(location.hash || '').indexOf('open-all') !== -1) {
+    setTimeout(function () {
+      document.querySelectorAll('details').forEach(d => { d.open = true; });
+      document.getElementById('harnessState').textContent = '已打开（全部展开）';
+    }, 900);
+  }
+})();
+</script>
+</body>
+</html>

@@ -5,8 +5,8 @@
   const ROLE_REVIEWER = 'REVIEWER';
   const state = { me: null, users: [], shops: [], editing: null };
   const dict = {
-    zh: { settings:'设置', users:'用户管理', roles:'角色管理', logout:'退出登录', add:'添加用户', edit:'编辑', userTitle:'用户管理', userSub:'管理飞书用户、角色和可访问店铺', roleTitle:'角色管理', roleSub:'系统固定两个角色；运营的店铺范围在用户管理中设置。', name:'姓名', account:'飞书账号', role:'角色', shops:'店铺权限', status:'状态', active:'启用', disabled:'禁用', admin:'超级管理员', operator:'运营', allShops:'全部店铺', save:'保存', cancel:'取消', close:'关闭', selectShop:'运营角色必须至少分配一个店铺', accountHint:'邮箱或 Open ID', noUsers:'暂无用户', shopCount:'家店铺' },
-    en: { settings:'Settings', users:'Users', roles:'Roles', logout:'Sign out', add:'Add user', edit:'Edit', userTitle:'User Management', userSub:'Manage Feishu users, roles and assigned shops', roleTitle:'Role Management', roleSub:'Two fixed roles. Operator shop scope is managed per user.', name:'Name', account:'Feishu account', role:'Role', shops:'Shop access', status:'Status', active:'Active', disabled:'Disabled', admin:'Super Admin', operator:'Operator', allShops:'All shops', save:'Save', cancel:'Cancel', close:'Close', selectShop:'Operators need at least one assigned shop', accountHint:'Email or Open ID', noUsers:'No users', shopCount:'shops' },
+    zh: { settings:'设置', shopConnections:'店铺接口', platformAccess:'平台接入', users:'用户管理', roles:'角色管理', logout:'退出登录', add:'添加用户', edit:'编辑', userTitle:'用户管理', userSub:'管理飞书用户、角色和可访问店铺', roleTitle:'角色管理', roleSub:'系统固定两个角色；运营的店铺范围在用户管理中设置。', name:'姓名', account:'飞书账号', role:'角色', shops:'店铺权限', status:'状态', active:'启用', disabled:'禁用', admin:'超级管理员', operator:'运营', allShops:'全部店铺', save:'保存', cancel:'取消', close:'关闭', selectShop:'运营角色必须至少分配一个店铺', accountHint:'邮箱或 Open ID', noUsers:'暂无用户', shopCount:'家店铺' },
+    en: { settings:'Settings', shopConnections:'Shop connections', platformAccess:'Platform access', users:'Users', roles:'Roles', logout:'Sign out', add:'Add user', edit:'Edit', userTitle:'User Management', userSub:'Manage Feishu users, roles and assigned shops', roleTitle:'Role Management', roleSub:'Two fixed roles. Operator shop scope is managed per user.', name:'Name', account:'Feishu account', role:'Role', shops:'Shop access', status:'Status', active:'Active', disabled:'Disabled', admin:'Super Admin', operator:'Operator', allShops:'All shops', save:'Save', cancel:'Cancel', close:'Close', selectShop:'Operators need at least one assigned shop', accountHint:'Email or Open ID', noUsers:'No users', shopCount:'shops' },
   };
   const lang = () => document.documentElement.lang === 'en' ? 'en' : 'zh';
   const t = key => dict[lang()][key] || dict.zh[key] || key;
@@ -44,24 +44,37 @@
     root.classList.remove('hidden');
   }
 
+  /**
+   * Put the reader's own menu at the foot of the sidebar, and show the two
+   * administrative entries to the people who can use them.
+   *
+   * The entries live in the page rather than in a popover: the sidebar is
+   * where the reader now looks for what the system can do, and a menu
+   * behind a button is a thing to be hunted for.
+   */
   function renderToolbar() {
     if (!state.me?.enabled || !state.me?.authenticated) return;
-    const tools = document.querySelector('.topbar-tools');
-    if (!tools || document.getElementById('authUserChip')) return;
+    // The chip belongs at the top right, beside the language and the state
+    // of the data sources — the things a reader looks for before they look
+    // at anything else. It was in the bottom corner of the sidebar, where
+    // nobody looks.
+    const foot = document.querySelector('#appTopTools');
+    if (!foot || document.getElementById('authUserChip')) return;
     const user = state.me.user;
     if (user.role === ROLE_ADMIN) {
-      const settings = document.createElement('div');
-      settings.className = 'settings-menu-wrap';
-      settings.id = 'settingsMenuWrap';
-      settings.innerHTML = `<button class="settings-trigger" type="button">⚙ ${t('settings')}</button><div class="settings-popover"><button type="button" data-admin-action="users">👤 ${t('users')}</button><button type="button" data-admin-action="roles">🛡 ${t('roles')}</button></div>`;
-      tools.appendChild(settings);
-      settings.querySelector('[data-admin-action="users"]').addEventListener('click', openUsers);
-      settings.querySelector('[data-admin-action="roles"]').addEventListener('click', openRoles);
+      document.querySelectorAll('.side-item[data-admin-action]').forEach(button => {
+        button.hidden = false;
+      });
     }
+    document.querySelector('.side-item[data-admin-action="users"]')
+      ?.addEventListener('click', openUsers);
+    document.querySelector('.side-item[data-admin-action="roles"]')
+      ?.addEventListener('click', openRoles);
+
     const chip = document.createElement('div');
     chip.className = 'auth-user-menu'; chip.id = 'authUserChip';
     chip.innerHTML = `<button type="button" class="auth-user-chip">${user.avatarUrl ? `<img src="${esc(user.avatarUrl)}" alt="">` : '<span class="auth-avatar-fallback">👤</span>'}<span>${esc(user.name || user.email || 'Feishu')}</span><span class="auth-chevron">⌄</span></button><div class="auth-user-popover"><div class="auth-user-meta">${esc(user.email || '')}</div><button type="button" id="logoutBtn">${t('logout')}</button></div>`;
-    tools.appendChild(chip);
+    foot.appendChild(chip);
     chip.querySelector('#logoutBtn').addEventListener('click', logout);
   }
 
@@ -97,7 +110,8 @@
     const selectedSet = new Set((selected || []).map(Number));
     const groups = new Map();
     for (const shop of state.shops) {
-      const key = `${shop.countryName || shop.countryCode || 'Other'} · ${shop.brandName || shop.brandCode || 'Other'}`;
+      const country = window.CountryNames ? window.CountryNames.countryLabel(shop.countryCode, shop.countryName) : (shop.countryName || shop.countryCode || 'Other');
+      const key = `${country} · ${shop.brandName || shop.brandCode || 'Other'}`;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(shop);
     }

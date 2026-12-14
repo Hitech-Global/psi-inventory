@@ -8,18 +8,94 @@
   let locale = SUPPORTED.has(requested) ? requested : 'zh';
   const originalText = new WeakMap();
   const originalAttrs = new WeakMap();
-  const defaultTitle = document.title || 'Shopee 运营分析';
+  const defaultTitle = document.title || '电商运营系统';
   document.documentElement.lang = locale === 'en' ? 'en' : 'zh-CN';
 
   const EXACT = new Map([
-    ['Shopee 运营分析', 'Shopee Operations Analytics'],
+    ['电商运营系统', 'E-Commerce Operations System'],
     ['国家 × 品牌 × 店铺统一管理；先看经营，再下钻广告组与 SKU。', 'Country × Brand × Shop management; start with business performance, then drill down to ads and SKUs.'],
     ['检查数据源…', 'Checking data sources…'],
     ['经营总览', 'Business Overview'],
     ['店铺诊断', 'Shop Diagnosis'],
     ['广告诊断', 'Ads Diagnosis'],
+    // ★ 下面这几条以前没在表里 ——
+    //   所以切成英文时它们还是中文，
+    //   一个英文的侧栏里夹着几个中文项，
+    //   看着像是没做完。
+    ['流量漏斗', 'Traffic Funnel'],
+    ['ERP 数据', 'ERP Data'],
+    ['店铺健康', 'Store Health'],
+    ['视频与直播', 'Video & Livestream'],
+    ['经营数据', 'Business Data'],
+    ['达人概览', 'Creator Overview'],
+    ['用户管理', 'User Management'],
+    ['角色管理', 'Role Management'],
     ['数据状态', 'Data Health'],
+    // ★ 那张表把次要列收起来了 ——
+    //   这两句是收起与展开时按钮上写的。
+    ['显示全部指标', 'Show all metrics'],
+    ['收起次要指标', 'Hide extra metrics'],
+    // ★ 授权出错时说的那几句话 ——
+    //   每句单独一行，i18n 的对照表是整串精确匹配，
+    //   拼在同一个文本节点里的后缀不会被翻译。
+    ['授权未完成', 'The authorization did not finish'],
+    ['你的登录状态已过期，请重新登录后再授权', 'Your sign-in has expired — sign in again before authorizing'],
+    ['授权链接已过期，请重新点一次「连接」', 'The authorization link has expired — click Connect again'],
+    ['这个授权链接已经用过了，请重新点一次「连接」', 'This authorization link has already been used — click Connect again'],
+    ['这个授权链接对不上，请重新点一次「连接」', 'This authorization link does not match — click Connect again'],
+    ['平台没有把授权码送回来', 'The platform did not send an authorization code back'],
+    ['Shopee 拒绝了这次授权', 'Shopee refused this authorization'],
+    ['Shopee 返回的授权结果无法识别', 'The authorization result from Shopee could not be read'],
+    ['用授权码换取令牌时失败', 'Exchanging the authorization code for a token failed'],
+    ['授权的店铺与本系统已配置的店铺不一致', 'The authorized shop is not one of the shops configured here'],
+    ['这个应用还没有配置 partner id / partner key', 'This application has no partner id / partner key configured'],
+    ['不知道这个应用', 'Unknown application'],
+    ['这个应用在后台登记的回调域名不是我们的', 'The redirect domain registered for this application is not ours'],
+    ['这个应用的授权被停用了', 'Authorization for this application is turned off'],
+    // ★ 订单页
+    ['订单', 'Orders'],
+    ['订单总数', 'Orders'],
+    ['已付款', 'Paid'],
+    ['已取消', 'Cancelled'],
+    ['取消率', 'Cancellation rate'],
+    ['营业额', 'Sales'],
+    ['客单价', 'Average order value'],
+    ['没有拿到金额', 'No amount was reported'],
+    ['平台上给到的订单 —— 多少单、多少钱、取消了多少，按天和按状态分开看。', 'The orders the platform reported — how many, how much, how many cancelled, by day and by status.'],
+    ['按状态', 'By status'],
+    ['点一个状态，下面的订单明细就只看它。', 'Click a status and the orders below show only that one.'],
+    ['按天', 'By day'],
+    ['取消掉的订单不算营业额，所以金额那一列只算没取消的。', 'Cancelled orders are not sales, so the amount column counts only the ones that were not cancelled.'],
+    ['订单明细', 'Order details'],
+    ['订单号', 'Order number'],
+    ['下单时间', 'Placed at'],
+    ['商品数', 'Items'],
+    ['状态', 'Status'],
+    ['金额', 'Amount'],
+    ['币种', 'Currency'],
+    ['占比', 'Share'],
+    ['上一页', 'Previous page'],
+    ['下一页', 'Next page'],
+    ['已完成', 'Completed'],
+    ['已发货', 'Shipped'],
+    ['待确认收货', 'To confirm receipt'],
+    ['待发货', 'To ship'],
+    ['待出货', 'Ready to ship'],
+    ['待付款', 'Unpaid'],
+    ['待退货', 'To return'],
+    ['取消中', 'Cancelling'],
+    ['退货中', 'Returning'],
+    ['待处理', 'Pending'],
+    ['没有符合筛选条件的店铺', 'No shops match the filters'],
+    ['这个区间没有订单。', 'No orders in this period.'],
+    ['授权没有走完 —— 浏览器没有回到这个系统', 'The authorization did not finish — the browser never came back'],
+    ['每一次浏览器都停在别处，没有回到我们的回调地址。如果它停在开放平台的页面上，说明那个应用在后台登记的「Redirect URL」不是我们的地址，它没地方可回。请把这个应用的「Redirect URL」登记成：', 'Each time the browser ended somewhere else instead of at our callback. If it ended on the platform\'s own page, the "Redirect URL" registered for this application is not our address, so it had nowhere to send you. Register this in the application\'s "Redirect URL" box:'],
+    ['（这里填完整地址，不是上面那个只填域名的框；域名在上方那个「回调域名」里。）', '(The full address goes here — not in the domain-only box above; the domain is the one shown further up.)'],
     ['平台接入', 'Platform Connections'],
+    ['店铺接口', 'Shop Connections'],
+    ['Shopee', 'Shopee'],
+    ['TikTok', 'TikTok'],
+    ['设置', 'Settings'],
     ['ERP 已连接', 'ERP connected'],
     ['Brand Portal 已连接', 'Brand Portal connected'],
     ['TikTok Shop 已连接', 'TikTok Shop connected'],
@@ -172,6 +248,8 @@
 
   const PATTERNS = [
     [/^已授权店铺数 (\d+)$/, 'Authorized $1 shops'],
+    [/^已连接店铺数 (\d+)$/, 'Connected $1 shops'],
+    [/^尝试授权次数：(\d+)$/, 'Authorization attempts: $1'],
     [/^(\d+) 需关注$/, '$1 need attention'],
     [/^(\d+) 组$/, '$1 groups'], [/^(\d+) 店$/, '$1 shops'], [/^(\d+) 商品$/, '$1 products'], [/^(\d+) 天$/, '$1 days'],
     [/^(\d+) 个$/, '$1'], [/^(\d+) SKU$/, '$1 SKU'],

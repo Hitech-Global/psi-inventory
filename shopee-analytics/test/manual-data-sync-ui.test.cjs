@@ -30,7 +30,34 @@ assert(app.includes("/api/shopee-analytics/data/sync-jobs/${encodeURIComponent(j
 assert(app.includes('正在读取数据 ${percent}%'));
 assert(app.includes('失败日期：'));
 assert(app.includes('影响：仅 Shop+ Ads / 全店推'));
-assert(app.includes("sources: ['product-ads', 'gms']"));
+// ★ 在哪一页取哪一页的数 ——
+//   ERP 页面只取 ERP 的数（退货、店铺评分），
+//   经营数据归 Marketing，不在这一个应用里。
+assert(app.includes('function dataSourcesForView()'));
+assert(app.includes("if (state.view === 'erp') return ['returns', 'shop-health'];"),
+  'the ERP page must ask for the ERP figures only');
+assert(app.includes("if (state.view === 'health') return ['shop-health'];"),
+  'the health page must ask for the shop score only');
+assert(app.includes("return ['product-ads', 'gms'];"),
+  'the other pages keep asking for the advertising figures');
+// ★ 逐个来源看 —— 没接的那个来源跳过，不该把整次读取挡在门外。
+assert(app.includes('function availableSourcesFor(sources, shop)'),
+  'each source must be checked against its own application');
+assert(app.includes('if (!available.length)'),
+  'the reading must only be refused when no source at all is available');
+assert(app.includes('shop.erpAuthorized'), 'the ERP authorization must be read for the ERP page');
+assert(app.includes('shop.brandPortalAuthorized'),
+  'the authorization of the application that provides the business figures must be read');
+assert(router.includes('SOURCE_APPLICATIONS'), 'the server must check each source against its own application');
+assert(router.includes("'shop-health': 'ERP'"), 'the shop score comes from the ERP application');
+// ★ 店铺的访客/浏览/点击/转化率来自**品牌主体**（Brand Portal）——
+//   后台那个 Marketing 应用（STORE_OPS_BRAIN，Live 2041936）实测取不到。
+assert(router.includes("'shop-bi': 'BRAND_PORTAL'"),
+  'the business figures come from the application that can actually provide them');
+assert(router.includes('if (!available.length)'),
+  'the server must only refuse when no source at all is available');
+assert(!router.includes("error.code = 'ADS_TOKEN_REQUIRED'"),
+  'a shop without the advertising authorization must still be able to read its ERP figures');
 assert(app.includes("$('#loadBtn').addEventListener('click', readSelectedData)"));
 assert(coverage.includes('缺失日期：'));
 assert(coverage.includes('【读取数据】'));

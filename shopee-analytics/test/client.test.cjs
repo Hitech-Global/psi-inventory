@@ -51,6 +51,25 @@ const client = new ShopeeClient({
   const principalUrl = new URL(capturedUrl);
   assert.strictEqual(principalUrl.searchParams.get('principal_id'), '789');
   assert.strictEqual(principalUrl.searchParams.get('shop_id'), null);
+
+  // ★ 用户级请求（视频、直播）——
+  //   这条路以前从来没被测过，
+  //   而它自己把参数键名写错了（params 而不是 query），
+  //   于是每次都在真正发出去之前就炸：
+  //   "Cannot read properties of undefined (reading 'toString')"。
+  //   ★ 令牌授权成功也没用 —— 请求从来没离开过这个进程。
+  await client.userRequest({
+    path: '/api/v2/video/get_video_list',
+    userId: 789,
+    accessToken: 'token',
+    query: { list_type: 2, page_no: 1 },
+  });
+  const userUrl = new URL(capturedUrl);
+  assert.strictEqual(userUrl.searchParams.get('user_id'), '789');
+  assert.strictEqual(userUrl.searchParams.get('shop_id'), null);
+  assert.strictEqual(userUrl.searchParams.get('list_type'), '2');
+  assert.strictEqual(userUrl.searchParams.get('access_token'), 'token');
+
   const rateLimited = new ShopeeClient({
     partnerId: '123', partnerKey: 'secret',
     // 注入空等待：本用例只验证限流错误分类，真实退避耗时由 test/rate-limit-retry.test.cjs 覆盖。

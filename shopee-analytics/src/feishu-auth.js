@@ -45,6 +45,11 @@ function loadFeishuAuthConfig(env = process.env) {
     bootstrapEmails: csvSet(env.FEISHU_BOOTSTRAP_SUPER_ADMIN_EMAILS, { lower: true }),
     bootstrapOpenIds: csvSet(env.FEISHU_BOOTSTRAP_SUPER_ADMIN_OPEN_IDS),
     bootstrapFirstUser: String(env.FEISHU_BOOTSTRAP_FIRST_USER || 'NO').trim().toUpperCase() === 'YES',
+    // ★ TikTok 店铺有自己的一套 ID（字符串），跟 Shopee 的数字店铺 ID 不是一回事，
+    //   不能塞进 Shopee 的授权名单去比 —— 两者永远不相等，
+    //   结果就是所有 TikTok 店铺都被过滤掉（页面显示"尚未接入店铺"）。
+    //   留空 = 已接入的 TikTok 店铺全部可见。
+    tiktokShopIds: csvSet(env.FEISHU_TIKTOK_SHOP_IDS),
   };
   if (enabled) {
     if (!config.appId) throw new Error('FEISHU_APP_ID is required when FEISHU_AUTH_ENABLE=YES');
@@ -397,11 +402,78 @@ function sessionTokenFromRequest(req, config) {
   return parseCookies(req.headers.cookie || '')[config.cookieName] || null;
 }
 
+/**
+ * The paths that answer without a session.
+ *
+ * The callbacks are among them: the seller is on Shopee's page when they
+ * come back, and whether this system has a session for them there is not
+ * something the callback should depend on.
+ */
+const PUBLIC_API_PATHS = new Set([
+  '/app/oauth/callback',
+  '/erp/oauth/callback',
+  '/brand-portal/oauth/callback',
+  // ★ 视频与直播的回调也得在这儿 ——
+  //   它跟别的一样是平台送回来的，
+  //   而卖家这时候在 Shopee 的页面上，不在我们这里，
+  //   他手上没有我们的会话。
+  //   ★ 漏了它，授权最后一步会撞上 401 ——
+  //   跟路径写错一样是断链，只是断在另一处。
+  '/shop/oauth/callback',
+  '/oauth/shopee/callback',
+  // ★ TikTok Shop 的回调也得在这儿 ——
+  //   2026-12-14：印尼红龙授权时最后一步撞上 401，
+  //   页面停在 TikTok 的「Authorized / Done(2)」，
+  //   系统的「已授权店铺」一直是空的。
+  //   原因就是漏了这一条 —— 起点 /tiktok/oauth/start 在 OAUTH_START_PATHS 里，
+  //   回调却不在豁免名单里，于是被鉴权中间件拦在门外。
+  //   ★ 漏一条的后果跟路径写错一样是断链，只是断在另一处：
+  //     授权在平台侧显示成功，我们这边一个台账都没建起来。
+  '/tiktok/oauth/callback',
+  // ★ TikTok Marketing（广告账户）的回调 —— 同一个坑的第二个实例。
+  //   2026-12-14 扫路由时才发现它也漏了：授权照样在平台侧成功，
+  //   我们这边一个广告账户台账都建不出来。
+  '/tiktok/marketing/oauth/callback',
+]);
+
+/**
+ * 授权的**起点** —— 读者在系统里点「连接」直接进来的那些地址。
+ *
+ * ★ 它们跟别的接口不一样：
+ *   别的接口是页面里的脚本在问，
+ *   而这几个是**浏览器的一次导航** ——
+ *   页面上就是一个普通的链接。
+ * ★ 所以没登录的时候要跳登录页，
+ *   而不是答一段 JSON ——
+ *   读者看见的是一屏代码，
+ *   而他刚才点的明明是「连接」。
+ * ★ 回调不在这一份里 ——
+ *   回调是平台送回来的，那时读者手上可能没有会话，
+ *   那一段是 public 的。
+ */
+const OAUTH_START_PATHS = new Set([
+  '/app/oauth/start',
+  '/shop/oauth/start',
+  '/erp/oauth/start',
+  '/brand-portal/oauth/start',
+  '/tiktok/oauth/start',
+]);
+
 function createAuthContext(session, config) {
   if (session) {
-    return { enabled: true, role: session.user.role, shopIds: session.user.shopIds, user: session.user };
+    return {
+      enabled: true,
+      role: session.user.role,
+      shopIds: session.user.shopIds,
+      // ★ TikTok 店铺的可见范围：优先用会话里带的（审阅链接可以单独授权几家），
+      //   否则用配置里的；都空 = 全部已接入的 TikTok 店铺可见。
+      tiktokShopIds: Array.isArray(session.user.tiktokShopIds)
+        ? session.user.tiktokShopIds
+        : (config.tiktokShopIds ? [...config.tiktokShopIds] : []),
+      user: session.user,
+    };
   }
-  if (!config.enabled) return { enabled: false, role: ROLE_SUPER_ADMIN, shopIds: [], user: null };
+  if (!config.enabled) return { enabled: false, role: ROLE_SUPER_ADMIN, shopIds: [], tiktokShopIds: [], user: null };
   return null;
 }
 
@@ -421,12 +493,45 @@ function createFeishuAuth({ pool, env = process.env, reviewerAuth = null } = {})
     return session;
   };
 
+  /**
+   * 这个请求是浏览器直接进来的，还是脚本发起来的。
+   *
+   * ★ 浏览器点链接会带 `Accept: text/html`，
+   *   脚本发的请求不会 ——
+   * ★ 于是同一件事（没登录）就能有两种答法：
+   *   给人看的跳登录页，给程序看的答 JSON。
+   */
+  function wantsHtml(req) {
+    const accept = String((req && req.headers && req.headers.accept) || '');
+    if (!accept) return false;
+    if (accept.includes('application/json')) return false;
+    return accept.includes('text/html');
+  }
+
   const requireApiSession = async (req, res, next) => {
     try {
       if (req.path === '/health') { next(); return; }
+      // The seller comes back from Shopee's own page, and may well be on
+      // a browser that has not been signed in to this system. What proves
+      // the callback is ours is the state, which is single-use and has a
+      // time on it — not a session that may or may not be there.
+      if (PUBLIC_API_PATHS.has(req.path)) { next(); return; }
       const session = await resolveRequestSession(req);
       if (!config.enabled && !(reviewerAuth && reviewerAuth.config && reviewerAuth.config.enabled)) { req.auth = createAuthContext(null, config); next(); return; }
-      if (!session) { res.status(401).json({ error: 'AUTH_REQUIRED', message: '请登录后继续。' }); return; }
+      if (!session) {
+        // ★ 浏览器直接进来要跳登录页，不要答一坨 JSON ——
+        //   读者是从系统里点「连接」过来的，
+        //   他看到的应该是「请登录」，而不是一屏代码。
+        // ★ 脚本发起的请求仍然要 JSON ——
+        //   那是给程序看的，它拿到 401 自己会处理。
+        if (OAUTH_START_PATHS.has(req.path) && wantsHtml(req)) {
+          const back = encodeURIComponent(req.originalUrl || '/');
+          res.redirect(302, `/login?return=${back}`);
+          return;
+        }
+        res.status(401).json({ error: 'AUTH_REQUIRED', message: '请登录后继续。' });
+        return;
+      }
       req.auth = createAuthContext(session, config);
       next();
     } catch (error) { next(error); }

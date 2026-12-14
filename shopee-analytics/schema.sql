@@ -2,6 +2,114 @@
 -- Isolated foundation only. This file is NOT wired into inventory startup migrations.
 
 -- ============================================================================================
+-- 店铺直播表现（Brand Portal 直播数据）
+-- ============================================================================================
+-- Brand Portal 的直播表现按店铺按天给出：直播场次、直播时长、观看次数、观看人数、
+-- 直播确认的订单与成交额。与销售表现分表存放，因为两者的口径不同：销售表现是
+-- 整个店铺的成交，直播表现只是直播带来的那一部分。
+--
+-- 时长统一存成小时。接口可能以小时或分钟给出，读进来时换算，页面读出来不用再判断。
+-- 店铺每天的视频表现。
+--
+-- 视频是主播（user）的东西而不是店铺的东西，所以它按 user_id 授权、
+-- 按 user_id 调用；这里仍然按店铺记，因为看视频表现的人看的是店铺。
+CREATE TABLE IF NOT EXISTS shopee_video_daily (
+  shop_id BIGINT NOT NULL,
+  event_date DATE NOT NULL,
+  videos BIGINT,
+  views BIGINT,
+  effective_views BIGINT,
+  viewers BIGINT,
+  watch_duration_seconds NUMERIC(20,3),
+  likes BIGINT,
+  shares BIGINT,
+  comments BIGINT,
+  new_followers BIGINT,
+  buyers BIGINT,
+  add_to_cart BIGINT,
+  orders BIGINT,
+  units_sold BIGINT,
+  sales NUMERIC(20,6),
+  raw_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+  synced_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (shop_id, event_date)
+);
+
+-- 每个视频一条：它有多好看，以及它带来了多少生意。
+CREATE TABLE IF NOT EXISTS shopee_video_item (
+  shop_id BIGINT NOT NULL,
+  -- ★ 平台给的视频编号是**字符串** ——
+  --   post_id 是 "dcLWUUBoCgBtwadaAAAAAA==" 那样，
+  --   video_upload_id 是 "id-11110124-..." 那样，
+  --   平台从来没给过数字编号。原来的 BIGINT 装不下它，
+  --   所以这一列一直是空的。
+  video_id TEXT NOT NULL,
+  event_date DATE NOT NULL,
+  title TEXT,
+  status TEXT,
+  published_at TIMESTAMPTZ,
+  views BIGINT,
+  effective_views BIGINT,
+  viewers BIGINT,
+  watch_duration_seconds NUMERIC(20,3),
+  likes BIGINT,
+  shares BIGINT,
+  comments BIGINT,
+  buyers BIGINT,
+  add_to_cart BIGINT,
+  orders BIGINT,
+  sales NUMERIC(20,6),
+  raw_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+  synced_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (shop_id, video_id, event_date)
+);
+
+-- 每一场直播一行。
+--
+-- 一场直播不是一天，所以按它开始的那天记。当天的合计是从这些场次
+-- 算出来的 —— 一天两场就是两场，不会被算成一行。
+CREATE TABLE IF NOT EXISTS shopee_livestream_session (
+  shop_id BIGINT NOT NULL,
+  session_id BIGINT NOT NULL,
+  event_date DATE NOT NULL,
+  title TEXT,
+  started_at TEXT,
+  ended_at TEXT,
+  views BIGINT,
+  viewers BIGINT,
+  peak_viewers BIGINT,
+  watch_duration_seconds NUMERIC(20,3),
+  clicks BIGINT,
+  add_to_cart BIGINT,
+  orders BIGINT,
+  units_sold BIGINT,
+  buyers BIGINT,
+  sales NUMERIC(20,6),
+  comments BIGINT,
+  shares BIGINT,
+  raw_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+  synced_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (shop_id, session_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_shopee_livestream_session_date
+  ON shopee_livestream_session (shop_id, event_date);
+
+CREATE TABLE IF NOT EXISTS shopee_shop_livestream_daily (
+  shop_id BIGINT NOT NULL,
+  event_date DATE NOT NULL,
+  live_sessions BIGINT,
+  live_hours NUMERIC(20,6),
+  live_views BIGINT,
+  live_viewers BIGINT,
+  confirmed_orders BIGINT,
+  confirmed_sales NUMERIC(20,6),
+  raw_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+  synced_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (shop_id, event_date)
+);
+
+-- ============================================================================================
 -- TikTok Shop (区域：东南亚 ROW；自有店铺；纯 GMV Max 广告)
 -- ============================================================================================
 -- 与 Shopee 侧的差异决定了表结构：
@@ -120,8 +228,72 @@ CREATE TABLE IF NOT EXISTS shopee_shop_profiles (
   active BOOLEAN NOT NULL DEFAULT true,
   sort_order INTEGER NOT NULL DEFAULT 0,
   note TEXT,
+  -- ★ 卖家账号分组（3PF 场景）——
+  --   一个卖家账号（同一套用户名密码）下面挂着**好几个不同的 shop_id**：
+  --   比如 joypeeros3pf.my 下面有 joypeeros3pf.my / redragon111.my /
+  --   redragonmalaysia.my / redragonos3pf.my 四个店，各有各的店号。
+  --   而平台一次授权返回的令牌**覆盖所有被勾选的店** ——
+  --   所以「哪个店属于哪个账号」不只是显示用的标签，
+  --   它决定了重新授权时该勾哪几个店。
+  --   存的是**账号标识**（卖家中心里那个店铺域名，或自定义的名字）。
+  account_group TEXT,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- ★ 档案里新增的列在老库上不存在 —— 用 DO 块加，
+--   与上面那张主播对应表同样的理由：
+--   整份 schema 是一次执行过去的，一处报错后面全都不会再跑。
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_tables WHERE schemaname='public' AND tablename='shopee_shop_profiles')
+     AND NOT EXISTS (
+       SELECT 1 FROM information_schema.columns
+        WHERE table_schema='public' AND table_name='shopee_shop_profiles'
+          AND column_name='account_group'
+     ) THEN
+    ALTER TABLE shopee_shop_profiles ADD COLUMN account_group TEXT;
+    CREATE INDEX IF NOT EXISTS shopee_shop_profiles_account_group_idx
+      ON shopee_shop_profiles (account_group);
+  END IF;
+END $$;
+
+-- 主播与店铺的对应：视频与直播的令牌是按主播（user_id）管的，
+-- 而我们要看的是店铺，所以要记住谁是谁。
+--
+-- ★ 这两条必须放在建表之后，而且要包在 DO 块里：
+--   在一张还不存在的表上做 ALTER 会报错（42P01），而整份 schema 是
+--   一次执行过去的 —— 一处出错，后面所有的建表都不会再跑。
+--   生产库上这张表早就有了，所以这个错只在**全新的库**上现形：
+--   建库跑一次就撞上（CI 的集成测试就是这么红的）。
+--   包在 DO 块里，这段就与先后无关了。
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_tables
+             WHERE schemaname = 'public' AND tablename = 'shopee_shop_profiles') THEN
+    ALTER TABLE shopee_shop_profiles
+      ADD COLUMN IF NOT EXISTS video_user_id BIGINT;
+    ALTER TABLE shopee_shop_profiles
+      ADD COLUMN IF NOT EXISTS livestream_user_id BIGINT;
+  END IF;
+END $$;
+
+
+-- 视频的编号在平台那边是字符串（post_id / video_upload_id），
+-- 原来这一列是 BIGINT ——
+-- 平台从来没给过数字编号，所以这一列一直存不进东西。
+-- 改成 TEXT；已经建好的库也要改，否则新代码写不进去。
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+     WHERE table_schema = 'public' AND table_name = 'shopee_video_item'
+       AND data_type = 'bigint' AND column_name = 'video_id'
+  ) THEN
+    ALTER TABLE shopee_video_item
+      ALTER COLUMN video_id TYPE TEXT USING video_id::TEXT;
+  END IF;
+END $$;
+
 
 -- A profile is also the canonical shop-scope registry.  Import-only shops may
 -- legitimately have no API-reported country, currency, or timezone yet; those
@@ -404,6 +576,14 @@ CREATE TABLE IF NOT EXISTS shopee_return_items (
   PRIMARY KEY (shop_id, return_sn, item_id, model_id)
 );
 
+-- 店铺的经营数据，按天。
+--
+-- 卖家中心的报表把同一批数字给了三种口径：已下单、已确认、已付款。三种
+-- 口径的访客与点击完全相同（那是店铺级的数），但订单数与销售额不同。
+-- 所以口径是一列，而不是三张表。
+--
+-- 访客与点击在三行里重复，是有意的：查询任何口径都能拿到完整的一行，
+-- 不用再回头拼另一张表。
 CREATE TABLE IF NOT EXISTS shopee_shop_bi_daily (
   shop_id BIGINT NOT NULL,
   event_date DATE NOT NULL,
@@ -424,6 +604,219 @@ CREATE TABLE IF NOT EXISTS shopee_shop_bi_daily (
   synced_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (shop_id, event_date)
 );
+
+-- 这张表早就有了，所以后来加的列必须自己声明。
+--
+-- 写在 CREATE 里的列不会出现：表已经存在时，那一句整个被跳过，写在
+-- 里面的列也就从来没有存在过，而且不会报错。所以每一列都单独声明。
+ALTER TABLE shopee_shop_bi_daily
+  ADD COLUMN IF NOT EXISTS order_status TEXT NOT NULL DEFAULT 'PAID',
+  ADD COLUMN IF NOT EXISTS sales_per_order NUMERIC(20,6),
+  ADD COLUMN IF NOT EXISTS cancelled_orders BIGINT,
+  ADD COLUMN IF NOT EXISTS cancelled_sales NUMERIC(20,6),
+  ADD COLUMN IF NOT EXISTS returned_orders BIGINT,
+  ADD COLUMN IF NOT EXISTS returned_sales NUMERIC(20,6),
+  ADD COLUMN IF NOT EXISTS buyers BIGINT,
+  ADD COLUMN IF NOT EXISTS new_buyers BIGINT,
+  ADD COLUMN IF NOT EXISTS existing_buyers BIGINT,
+  ADD COLUMN IF NOT EXISTS potential_buyers BIGINT,
+  ADD COLUMN IF NOT EXISTS repeat_purchase_rate NUMERIC(20,8);
+
+-- 这一行的数是从哪儿来的。
+--
+-- ★ 为什么要有这一列 ——
+--   访客、点击、转化率与销售额**平台取不到**
+--   （那个端点平台上不存在，答 error_not_found），
+--   它们只能从卖家中心导出的报表里带进来。
+--   ★ 而这张表早就有 —— 没有这一列的话，
+--   读的人分不清这一行是导入的还是同步来的，
+--   而这两者的覆盖面差得很远：
+--   导入的只到导入那天为止，同步的每天都有。
+ALTER TABLE shopee_shop_bi_daily
+  ADD COLUMN IF NOT EXISTS data_source TEXT NOT NULL DEFAULT 'UNKNOWN';
+
+-- ★ 已经写进去的那些行 ——
+--   2026-12-04 之前写进去的，全是从卖家中心导入的
+--   （平台的同步从来没成功过）。
+--   留成 UNKNOWN 只会让读的人以为「不知道」，
+--   而其实知道 —— 那就是导入的。
+UPDATE shopee_shop_bi_daily
+   SET data_source = 'SELLER_CENTRE_EXPORT'
+ WHERE data_source = 'UNKNOWN'
+   AND raw_json ? 'visitors';
+
+-- 口径进了键里，所以同一天的三个口径各占一行。
+ALTER TABLE shopee_shop_bi_daily
+  DROP CONSTRAINT IF EXISTS shopee_shop_bi_daily_pkey;
+ALTER TABLE shopee_shop_bi_daily
+  ADD PRIMARY KEY (shop_id, event_date, order_status);
+
+-- 商品级的访客与加购：访客数、浏览量、跳出率、搜索点击、收藏、加购访客与件数。
+--
+-- 卖家中心的商品明细里有这些数，而开放平台的接口不给 —— 这是唯一能拿到
+-- 加购与收藏的地方。
+CREATE TABLE IF NOT EXISTS shopee_product_traffic_daily (
+  shop_id BIGINT NOT NULL,
+  event_date DATE NOT NULL,
+  item_id BIGINT NOT NULL,
+  order_status TEXT NOT NULL DEFAULT 'PAID',
+  parent_sku TEXT,
+  -- A key may not be an expression, so the sku is a column of its own
+  -- and the empty one is the empty string rather than nothing.
+  sku TEXT NOT NULL DEFAULT '',
+  variation_id TEXT,
+  row_kind TEXT NOT NULL DEFAULT 'PRODUCT',
+  item_name TEXT,
+  item_status TEXT,
+  sales NUMERIC(20,6),
+  orders BIGINT,
+  units_sold BIGINT,
+  buyers BIGINT,
+  product_impression BIGINT,
+  product_clicks BIGINT,
+  ctr NUMERIC(20,8),
+  unique_product_impressions BIGINT,
+  unique_product_clicks BIGINT,
+  product_visitors BIGINT,
+  product_page_views BIGINT,
+  bounce_visitors BIGINT,
+  bounce_rate NUMERIC(20,8),
+  search_clicks BIGINT,
+  likes BIGINT,
+  add_to_cart_visitors BIGINT,
+  add_to_cart_units BIGINT,
+  add_to_cart_rate NUMERIC(20,8),
+  order_conversion_rate NUMERIC(20,8),
+  raw_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+  synced_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (shop_id, event_date, item_id, order_status, row_kind, sku)
+);
+
+CREATE INDEX IF NOT EXISTS idx_shopee_product_traffic_parent_sku
+  ON shopee_product_traffic_daily (shop_id, parent_sku);
+
+-- 联盟营销（Shopee Affiliate）的按天数据。
+--
+-- 开放平台不给这些数：联盟内容带来多少曝光、多少人看、多少人点进商品、
+-- 卖出多少、佣金多少，都只在卖家中心的报表里。
+CREATE TABLE IF NOT EXISTS shopee_affiliate_daily (
+  shop_id BIGINT NOT NULL,
+  event_date DATE NOT NULL,
+  gmv NUMERIC(20,6),
+  orders BIGINT,
+  units BIGINT,
+  commission NUMERIC(20,6),
+  free_samples BIGINT,
+  content_views BIGINT,
+  content_viewers BIGINT,
+  product_clicks BIGINT,
+  raw_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+  synced_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (shop_id, event_date)
+);
+
+-- 卖家中心导出的广告数据：整个区间的汇总，不是按天的。
+--
+-- 与按天同步的广告表分开存：粒度不同，放在一起会让"某天的花费"这种
+-- 问题有两个答案。
+CREATE TABLE IF NOT EXISTS shopee_seller_centre_ads_period (
+  shop_id BIGINT NOT NULL,
+  period_start DATE NOT NULL,
+  period_end DATE NOT NULL,
+  ad_sequence BIGINT NOT NULL,
+  ad_name TEXT,
+  status TEXT,
+  ads_type TEXT,
+  product_id TEXT,
+  bidding_method TEXT,
+  placement TEXT,
+  ad_start_date TIMESTAMPTZ,
+  ad_end_date TIMESTAMPTZ,
+  impression BIGINT,
+  clicks BIGINT,
+  ctr NUMERIC(20,8),
+  add_to_cart BIGINT,
+  add_to_cart_rate NUMERIC(20,8),
+  conversions BIGINT,
+  conversion_rate NUMERIC(20,8),
+  cost_per_conversion NUMERIC(20,6),
+  items_sold BIGINT,
+  gmv NUMERIC(20,6),
+  expense NUMERIC(20,6),
+  roas NUMERIC(20,8),
+  acos NUMERIC(20,8),
+  product_impressions BIGINT,
+  product_clicks BIGINT,
+  voucher_amount NUMERIC(20,6),
+  vouchered_sales NUMERIC(20,6),
+  raw_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+  synced_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (shop_id, period_start, period_end, ad_sequence)
+);
+
+-- 店铺健康与履约：店铺评分、发货时效、取消率、退货退款率等。
+--
+-- 这些指标来自 account_health 端点，是"本期/上期"两个值而不是逐日序列，
+-- 所以每天落一行快照 —— 记的是那天看到的数，天数多了自然成趋势。
+-- 违规类指标（严重/其它违规/禁售/假货/垃圾信息）按事件数存。
+CREATE TABLE IF NOT EXISTS shopee_shop_health_daily (
+  shop_id BIGINT NOT NULL,
+  event_date DATE NOT NULL,
+  shop_rating NUMERIC(6,2),
+  csat_rate NUMERIC(20,8),
+  response_rate NUMERIC(20,8),
+  late_shipment_rate NUMERIC(20,8),
+  non_fulfillment_rate NUMERIC(20,8),
+  preparation_time NUMERIC(20,8),
+  cancellation_rate NUMERIC(20,8),
+  return_refund_rate NUMERIC(20,8),
+  pre_order_listing_rate NUMERIC(20,8),
+  pre_order_listing_amount NUMERIC(20,8),
+  severe_listing_violations NUMERIC(20,8),
+  other_listing_violations NUMERIC(20,8),
+  prohibited_listings NUMERIC(20,8),
+  counterfeit_ip_infringement NUMERIC(20,8),
+  spam_listings NUMERIC(20,8),
+  fulfillment_failed BIGINT,
+  listing_failed BIGINT,
+  custom_service_failed BIGINT,
+  raw_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+  synced_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (shop_id, event_date)
+);
+
+-- 平台给每个指标定的达标线（如迟发率 < 10%）。存下来，页面按它判
+-- 达标与否，而不是自己编一个标准。
+--
+-- 必须单独 ALTER：表已经存在时，上面的 CREATE TABLE IF NOT EXISTS 会
+-- 整个跳过，写在它里面的列也就永远不会出现 —— 而且不会报错。
+ALTER TABLE shopee_shop_health_daily
+  ADD COLUMN IF NOT EXISTS targets_json JSONB NOT NULL DEFAULT '{}'::jsonb;
+
+-- 店铺健康的事件明细：罚分、有问题的商品、迟发订单，以及每个指标背后
+-- 具体是哪些订单、什么原因码。
+--
+-- 指标本身只说"取消率 0.16%"，明细说的是"哪一单被取消了、为什么" ——
+-- 诊断要的是后者。
+CREATE TABLE IF NOT EXISTS shopee_shop_health_events (
+  shop_id BIGINT NOT NULL,
+  event_date DATE NOT NULL,
+  event_kind TEXT NOT NULL,
+  event_id TEXT,
+  metric_key TEXT,
+  reason_code TEXT,
+  order_sn TEXT,
+  item_id BIGINT,
+  title TEXT,
+  detail TEXT,
+  severity TEXT,
+  raw_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+  synced_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (shop_id, event_date, event_kind, event_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_shopee_shop_health_events_kind
+  ON shopee_shop_health_events (shop_id, event_kind, event_date DESC);
 
 CREATE TABLE IF NOT EXISTS shopee_product_card_period (
   shop_id BIGINT NOT NULL,
@@ -592,15 +985,58 @@ CREATE TABLE IF NOT EXISTS shopee_sync_state (
   PRIMARY KEY (app_role, endpoint_key, shop_id)
 );
 
+-- 授权状态：每一次授权开始时留一条，等回调时用来对回它自己。
+--
+-- app_role 是这次授权走的是哪个应用 —— 退货、视频、直播、品牌大盘、
+-- 联盟营销，各自是开放平台里的一个合作伙伴，各自有自己的凭据。
 CREATE TABLE IF NOT EXISTS shopee_oauth_states (
   state_hash TEXT PRIMARY KEY,
-  app_role TEXT NOT NULL CHECK (app_role IN ('ADS')),
+  app_role TEXT NOT NULL CHECK (app_role IN (
+    'ADS', 'ERP', 'BRAND_PORTAL', 'MARKETING', 'STORE_OPS_BRAIN',
+    'ORDER_ANALYSIS', 'VIDEO', 'ONLINE')),
   expected_shop_id BIGINT NOT NULL,
   redirect_uri TEXT NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   expires_at TIMESTAMPTZ NOT NULL,
   consumed_at TIMESTAMPTZ
 );
+
+-- 新增店铺：授权时顺带登记一家系统还不认识的店铺。
+--
+-- 一次授权只带得下一个 code，而店铺编号要到换成令牌时才知道，所以
+-- 读者在授权前填的国家、品牌与显示名得先存下来，等回调时才知道
+-- 该登记到谁名下。
+--
+-- register_mode 为空表示这是"给已有店铺连接口"，不涉及登记。
+-- expected_shop_id 在登记模式下为 0：编号要等授权后才知道。
+ALTER TABLE shopee_oauth_states
+  ADD COLUMN IF NOT EXISTS register_mode TEXT;
+ALTER TABLE shopee_oauth_states
+  ADD COLUMN IF NOT EXISTS register_country_code TEXT;
+ALTER TABLE shopee_oauth_states
+  ADD COLUMN IF NOT EXISTS register_brand_code TEXT;
+ALTER TABLE shopee_oauth_states
+  ADD COLUMN IF NOT EXISTS register_display_name TEXT;
+
+-- 授权回来了，但是败了。
+--
+-- ★ 「没走完」有两种，读者要分开看：
+--   浏览器根本没回来（这一行是空的），
+--   回来了但被挡了或者令牌没换到（这一行写着败在哪一步）。
+-- ★ 不记下来，页面就只能笼统说一句「没有走完」，
+--   读者第二次点「连接」还是会撞同一堵墙。
+ALTER TABLE shopee_oauth_states
+  ADD COLUMN IF NOT EXISTS failure_code TEXT;
+
+-- 装的是旧库的，约束里只有最早的那几个应用 —— 放开它，让每个应用
+-- 都能记下自己的授权。写法是幂等的，反复执行没有影响。
+ALTER TABLE shopee_oauth_states
+  DROP CONSTRAINT IF EXISTS shopee_oauth_states_app_role_check;
+ALTER TABLE shopee_oauth_states
+  ADD CONSTRAINT shopee_oauth_states_app_role_check
+  CHECK (app_role IN (
+    'ADS', 'ERP', 'BRAND_PORTAL', 'MARKETING', 'STORE_OPS_BRAIN',
+    'ORDER_ANALYSIS', 'VIDEO', 'ONLINE'));
 
 CREATE INDEX IF NOT EXISTS idx_shopee_oauth_states_expiry
   ON shopee_oauth_states(expires_at) WHERE consumed_at IS NULL;
@@ -768,3 +1204,253 @@ CREATE TABLE IF NOT EXISTS shopee_auth_login_states (
 );
 CREATE INDEX IF NOT EXISTS idx_shopee_auth_login_states_expiry
   ON shopee_auth_login_states(expires_at) WHERE consumed_at IS NULL;
+
+-- ============================================================================================
+-- TikTok Shop 业务数据（最小闭环的落地表）
+-- ============================================================================================
+-- 为什么单独建表而不复用 Shopee 的表：
+--   * 店铺标识是 (shop_id, shop_cipher) 二元组，TikTok 的 shop_id 是字符串，
+--     与 Shopee 的 BIGINT shop_id 不是一回事，硬塞进同一张表会串店；
+--   * 口径不同。TikTok 的订单侧**没有流量来源字段**（Open API 不返回），
+--     所以 channel 只能是 unknown；GMV Max 是 platform_attributed、整合报表是 paid_only。
+--     这些口径必须**逐行标注**，否则后续分析会把不同口径的数混算。
+--
+-- 三个 GMV 口径的落地规则（与 src/platforms/tiktok-adapter.js 的映射一致）：
+--   订单实付      → gmv_order_total   （订单里的实付总额）
+--   货款小计      → gmv_subtotal      （订单里的货款小计，不含运费）
+--   结算收入      → gmv_settled       （只来自 finance 端点，订单侧永远为 NULL）
+-- 三者**互不推导**：任何一个都不允许由另一个算出来，
+-- 落库层因此拒绝同时出现两个口径的派生值（见 CHECK 约束与落库层校验）。
+
+-- 订单主表：一次订单一行。主键含 shop_cipher 是为了成对绑定 ——
+-- 同一 shop_id 若换了 cipher，说明凭据被重新授权过，历史数据不能混为一谈。
+CREATE TABLE IF NOT EXISTS tiktok_orders (
+  region_group TEXT NOT NULL,
+  shop_id TEXT NOT NULL,
+  shop_cipher TEXT NOT NULL,
+  order_id TEXT NOT NULL,
+  order_status TEXT,
+  attribution_basis TEXT NOT NULL DEFAULT 'order_level',
+  channel TEXT NOT NULL DEFAULT 'unknown',
+  currency TEXT,
+  order_date DATE,
+  units NUMERIC(20,6),
+  gmv_order_total NUMERIC(20,6),
+  gmv_subtotal NUMERIC(20,6),
+  gmv_settled NUMERIC(20,6),
+  shipping_fee NUMERIC(20,6),
+  cancellations NUMERIC(20,6),
+  raw_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+  synced_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (region_group, shop_id, order_id),
+  -- 订单侧的流量来源在 TikTok Open API 里不存在，只允许 unknown。
+  CONSTRAINT tiktok_orders_channel_unknown CHECK (channel = 'unknown'),
+  -- 订单侧的归因口径固定是 order_level（订单级事实），不是平台归因。
+  CONSTRAINT tiktok_orders_basis_order_level CHECK (attribution_basis = 'order_level'),
+  -- 结算收入只来自 finance 端点；订单行里出现它说明有人用订单推算了结算口径。
+  CONSTRAINT tiktok_orders_settled_not_derived CHECK (gmv_settled IS NULL)
+);
+CREATE INDEX IF NOT EXISTS idx_tiktok_orders_shop_date
+  ON tiktok_orders(region_group, shop_id, order_date DESC);
+
+-- 订单行明细：订单里的一行商品。
+-- 分表而不是塞进订单主表的 JSON 里，是因为"按商品看销量/价格"是高频查询，
+-- 而 JSONB 里的字段无法建索引。
+CREATE TABLE IF NOT EXISTS tiktok_order_items (
+  region_group TEXT NOT NULL,
+  shop_id TEXT NOT NULL,
+  shop_cipher TEXT NOT NULL,
+  order_id TEXT NOT NULL,
+  line_item_id TEXT NOT NULL,
+  product_id TEXT,
+  sku_id TEXT,
+  product_name TEXT,
+  sku_name TEXT,
+  quantity NUMERIC(20,6),
+  unit_price NUMERIC(20,6),
+  discount_amount NUMERIC(20,6),
+  raw_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+  synced_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (region_group, shop_id, order_id, line_item_id)
+);
+CREATE INDEX IF NOT EXISTS idx_tiktok_order_items_product
+  ON tiktok_order_items(region_group, shop_id, product_id);
+
+-- 商品主表：店铺在售商品的当前状态。
+-- 注意这是**当前状态**，不是历史快照 —— Product API 不返回历史属性。
+CREATE TABLE IF NOT EXISTS tiktok_products (
+  region_group TEXT NOT NULL,
+  shop_id TEXT NOT NULL,
+  shop_cipher TEXT NOT NULL,
+  product_id TEXT NOT NULL,
+  product_name TEXT,
+  category_id TEXT,
+  status TEXT,
+  price NUMERIC(20,6),
+  currency TEXT,
+  sku_count NUMERIC(20,6),
+  raw_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+  synced_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (region_group, shop_id, product_id)
+);
+
+-- 店铺日汇总：每个口径一行，互不覆盖。
+-- 主键含 attribution_basis 与 source 是关键：同一天里
+-- "订单实付口径"与"平台归因口径"是两行而不是一行两列，
+-- 因为它们的含义不同，混在一行里迟早会被当成同一个数相加。
+CREATE TABLE IF NOT EXISTS tiktok_shop_daily (
+  region_group TEXT NOT NULL,
+  shop_id TEXT NOT NULL,
+  shop_cipher TEXT NOT NULL,
+  event_date DATE NOT NULL,
+  attribution_basis TEXT NOT NULL,
+  source TEXT NOT NULL,
+  channel TEXT NOT NULL DEFAULT 'unknown',
+  -- 币种进主键：跨境店铺同一天可能出现多种币种，
+  -- 不同币种的金额不能被后写的那一行覆盖掉。
+  -- 未知币种统一写 'UNKNOWN'，因为主键列不允许 NULL。
+  currency TEXT NOT NULL DEFAULT 'UNKNOWN',
+  orders NUMERIC(20,6),
+  units NUMERIC(20,6),
+  spend NUMERIC(20,6),
+  impressions NUMERIC(20,6),
+  clicks NUMERIC(20,6),
+  gmv_order_total NUMERIC(20,6),
+  gmv_subtotal NUMERIC(20,6),
+  gmv_settled NUMERIC(20,6),
+  -- 成本与损耗：净收益 = 结算收入 − 佣金 − 物流 − 退款。
+  -- 结算口径的行会带上这些；订单口径的行里它们是 NULL（订单里没有这些数）。
+  refunds NUMERIC(20,6),
+  commission NUMERIC(20,6),
+  shipping NUMERIC(20,6),
+  cancellations NUMERIC(20,6),
+  baseline_natural_gmv NUMERIC(20,6),
+  incremental_gmv NUMERIC(20,6),
+  raw_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+  synced_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (region_group, shop_id, event_date, attribution_basis, source, currency),
+  -- 订单级事实没有流量来源，channel 只能是 unknown。
+  CONSTRAINT tiktok_shop_daily_channel_unknown CHECK (channel = 'unknown'),
+  -- 归因口径与来源必须是平台无关模型里已定义的那几个值。
+  -- 写死在这里是为了让"口径"在库里就是受约束的，而不是只存在于代码注释里。
+  CONSTRAINT tiktok_shop_daily_basis_known CHECK (
+    attribution_basis IN (
+      'platform_attributed','paid_only','derived_incremental',
+      'derived_net','order_level','unknown'
+    )
+  ),
+  CONSTRAINT tiktok_shop_daily_source_known CHECK (
+    source IN (
+      'gmv_max_report','integrated_report','finance_statement','shop_order','shop_analytics'
+    )
+  ),
+  -- 三个 GMV 口径互不推导：同一行里不允许同时出现两个口径的金额。
+  -- 订单实付与货款小计可以同源并存（都来自订单的 payment 字段），
+  -- 但结算收入只能与它们分开存放。
+  CONSTRAINT tiktok_shop_daily_no_cross_basis_gmv CHECK (
+    gmv_settled IS NULL OR (gmv_order_total IS NULL AND gmv_subtotal IS NULL)
+  ),
+  -- 增量口径的基线与增量必须成对出现 —— 有增量必有基线，
+  -- 否则读者无从判断这个增量是怎么算出来的。
+  CONSTRAINT tiktok_shop_daily_incremental_needs_baseline CHECK (
+    incremental_gmv IS NULL OR baseline_natural_gmv IS NOT NULL
+  )
+);
+CREATE INDEX IF NOT EXISTS idx_tiktok_shop_daily_lookup
+  ON tiktok_shop_daily(region_group, shop_id, event_date DESC, attribution_basis);
+
+-- 同步游标：TikTok 是 page_token 游标分页，不是时间戳增量。
+-- 因此这里存的是"下一次要用的 page_token"以及它所属的窗口，
+-- 断点续传时按 (region_group, endpoint_key, shop_id) 取回游标继续翻页。
+-- 同一个键只保留一份游标：TikTok 的游标与查询窗口绑定，
+-- 换窗口就换游标，混着存会导致翻到别的窗口的数据。
+-- 达人（创作者）概览：TikTok 的达人联盟数据。
+--
+-- ★ 与 Shopee 的 shopee_affiliate_daily 不是一回事：
+--   Shopee 那边只有店铺层面的达人汇总（GMV、佣金、样品数）；
+--   TikTok 这边能拿到**单个达人**的表现 —— 粉丝数、达人的 GMV 与 GPM、
+--   合作过的品牌、内容表现。这才是「达人概览」能做出东西来的原因。
+--
+-- 数据来源：/affiliate_seller/202608/marketplace_creators/{creator_user_id}
+--   （Shop Open API 端点，要签名、走 x-tts-access-token —— 不是 Marketing API）
+--
+-- 一个达人一个时间点。达人表现是平台持续计算的快照，
+-- 所以按天存，这样能看出达人的变化趋势。
+CREATE TABLE IF NOT EXISTS tiktok_creator_daily (
+  region_group TEXT NOT NULL,
+  shop_id TEXT NOT NULL,
+  shop_cipher TEXT NOT NULL,
+  creator_user_id TEXT NOT NULL,
+  event_date DATE NOT NULL,
+  username TEXT,
+  nickname TEXT,
+  avatar_url TEXT,
+  selection_region TEXT,
+  follower_count NUMERIC(20,6),
+  brand_collaboration_count NUMERIC(20,6),
+  units_sold NUMERIC(20,6),
+  -- 金额一律带币种。跨境达人合作会跨市场，混币种相加没有意义。
+  currency TEXT NOT NULL DEFAULT 'UNKNOWN',
+  gmv NUMERIC(20,6),
+  video_gmv NUMERIC(20,6),
+  live_gmv NUMERIC(20,6),
+  gpm NUMERIC(20,6),
+  live_gpm NUMERIC(20,6),
+  video_gpm NUMERIC(20,6),
+  ec_live_engagement_rate NUMERIC(20,6),
+  content_type TEXT,
+  raw_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+  synced_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (region_group, shop_id, creator_user_id, event_date, currency)
+);
+
+CREATE TABLE IF NOT EXISTS tiktok_sync_state (
+  region_group TEXT NOT NULL,
+  endpoint_key TEXT NOT NULL,
+  shop_id TEXT NOT NULL,
+  cursor_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+  last_success_at TIMESTAMPTZ,
+  last_error TEXT,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (region_group, endpoint_key, shop_id)
+);
+CREATE INDEX IF NOT EXISTS idx_tiktok_sync_state_cursor
+  ON tiktok_sync_state(region_group, endpoint_key, updated_at DESC);
+
+-- ============================================================================================
+-- 订单费用明细（ERP payment/get_escrow_detail 每日抓取后落库）
+-- ============================================================================================
+-- ★ 为什么单独一张表，而不是往 shopee_orders.raw_json 里塞：
+--   订单头与费用是**两个不同的来源、两种节奏**：
+--   订单头每天跟着订单同步走，费用要等平台结算才有，而且订单状态一变
+--   （待发货 → 待收货 → 已完成）费用还会再变一次。
+--   混在一张表里，订单同步就会把已抓好的费用冲掉。
+--
+-- ★ 这里存的每个数都是平台原值：
+--   raw_json 是接口的原始响应，一个字段都不改写；
+--   fee_groups 是按平台字段分组后的行（与页面显示同一口径）；
+--   下面那几列是常用金额的副本，方便汇总查询 —— 也都是抄来的，不做任何计算。
+CREATE TABLE IF NOT EXISTS shopee_order_fees (
+  shop_id BIGINT NOT NULL,
+  order_sn TEXT NOT NULL,
+  order_status TEXT,
+  currency TEXT,
+  buyer_total_amount NUMERIC(20,6),
+  escrow_amount NUMERIC(20,6),
+  commission_fee NUMERIC(20,6),
+  service_fee NUMERIC(20,6),
+  seller_transaction_fee NUMERIC(20,6),
+  order_ams_commission_fee NUMERIC(20,6),
+  buyer_paid_shipping_fee NUMERIC(20,6),
+  actual_shipping_fee NUMERIC(20,6),
+  fee_groups JSONB NOT NULL DEFAULT '[]'::jsonb,
+  item_fees JSONB NOT NULL DEFAULT '[]'::jsonb,
+  raw_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+  source TEXT NOT NULL DEFAULT '/api/v2/payment/get_escrow_detail',
+  order_status_at_fetch TEXT,
+  fetched_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (shop_id, order_sn)
+);
+
+CREATE INDEX IF NOT EXISTS shopee_order_fees_fetched_idx
+  ON shopee_order_fees (fetched_at DESC);

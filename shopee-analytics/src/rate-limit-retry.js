@@ -32,9 +32,45 @@ function isRetryableError(error) {
   if (!error) return false;
   if (error.kind === 'RATE_LIMIT') return true;
   const status = Number(error.status);
-  if (!Number.isFinite(status)) return false;
+  if (!Number.isFinite(status)) {
+    // ★ 网络层的失败**没有 status** ——
+    //   fetch 本身抛出来的时候（DNS 抖一下、连接被重置、
+    //   对端短暂断连）就是这个形态。
+    //   ★ 而它恰恰是最该重试的那一种：请求压根没发出去，
+    //     平台那边什么都不知道，重发一次是安全的。
+    //   ★ 不重试的代价很实在 ——
+    //     回填一次要跑几十天，中途断一次，
+    //     后面全都不跑了（游标停在断掉的那天）。
+    //   2026-12-06 给 Redragon Indonesia OS 补联盟历史时就撞上了：
+    //     30 天的活跑到第 31 天时一个 fetch failed，
+    //     整段中断 —— 要再跑一次才补上。
+    return isNetworkFailure(error);
+  }
   // 429 与 5xx 属于瞬时故障；其余 4xx 是请求本身有问题，重试无意义。
   return status === 429 || status >= 500;
+}
+
+/**
+ * 这是不是一次网络层的失败 —— 请求没到平台，或者回来的途中断了。
+ *
+ * ★ 判据是「拿不到 HTTP 状态」——
+ *   平台答了（有状态码）就是请求本身有问题或被限流，
+ *   平台没答（没有状态码）就是网络这一段出了问题。
+ */
+function isNetworkFailure(error) {
+  if (!error) return false;
+  // ★ 平台自己的错误一律不算 ——
+  //   它们带着 kind 与 code，重试没有意义。
+  if (error.kind === 'SHOPEE_API_ERROR' || error.kind === 'RATE_LIMIT') return false;
+  if (error.code) return false;
+  const message = String(error.message || '');
+  // Node 的 fetch 在网络层失败时给的是这几句
+  if (/fetch failed|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EPIPE|EAI_AGAIN|ENOTFOUND|socket hang up|network/i.test(message)) {
+    return true;
+  }
+  // 没有消息也没有状态码 —— 也当作网络问题（宁可多重试一次，
+  // 也不要因为一个说不清的错误把几十天的回填打断）。
+  return !message && error.status === undefined;
 }
 
 /**

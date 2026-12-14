@@ -45,7 +45,52 @@ assert(server.includes("app.get('/auth/feishu/callback', feishuAuth.handleCallba
 assert(server.includes('feishuAuth.requireApiSession, feishuAuth.enforceShopAccess'));
 assert(server.indexOf("app.get('/api/shopee-analytics/health'") < server.indexOf('feishuAuth.requireApiSession, feishuAuth.enforceShopAccess'), 'health endpoint must stay outside auth middleware for Docker healthchecks');
 const ui = fs.readFileSync(path.join(root, 'web', 'auth-ui-v1.js'), 'utf8');
-assert(ui.includes('settings-menu-wrap'));
+// 用户入口搬到了页面右上角
+assert(ui.includes("querySelector('#appTopTools')"));
 assert(ui.includes('/api/shopee-auth/admin/users'));
 assert(ui.includes("role:'OPERATOR'"));
+
+// ── OAuth 回调必须在免鉴权名单里 ─────────────────────────────────
+//
+// ★ 2026-12-14 的真事：印尼红龙 TikTok 授权，平台侧显示「Authorized」，
+//   我们的「已授权店铺」一直空着，一个台账都没建起来。
+//   原因是 /tiktok/oauth/callback 没被加进 PUBLIC_API_PATHS ——
+//   授权的最后一步被鉴权中间件挡在门外（401 AUTH_REQUIRED）。
+//   起点 /tiktok/oauth/start 明明在 OAUTH_START_PATHS 里，
+//   就差回调这一条 —— 链断在另一处而已。
+//
+// ★ 这条断言是**根治**：把 http-router.js 里所有 oauth 回调路由扫出来，
+//   逐个断言它在豁免名单里。以后再加平台、或者改了路径，
+//   漏了就在 CI 里被抓出来，而不是等卖家在平台那边授权完了才发现没台账。
+const routerSource = fs.readFileSync(path.join(root, 'src', 'http-router.js'), 'utf8');
+const authSource = fs.readFileSync(path.join(root, 'src', 'feishu-auth.js'), 'utf8');
+
+const publicBlock = authSource.match(/const PUBLIC_API_PATHS = new Set\(\[([\s\S]*?)\]\);/);
+assert.ok(publicBlock, 'PUBLIC_API_PATHS must be declared as a Set literal');
+const publicPaths = new Set(
+  (publicBlock[1].match(/'([^']+)'/g) || []).map(part => part.replace(/'/g, '')),
+);
+
+const callbackRoutes = new Set(
+  (routerSource.match(/router\.get\('([^']*\/oauth\/callback)'/g) || [])
+    .map(part => part.replace(/router\.get\('/, '').replace(/'$/, '')),
+);
+assert.ok(callbackRoutes.size >= 5, 'there should be several OAuth callbacks to guard');
+for (const route of callbackRoutes) {
+  assert.ok(publicPaths.has(route),
+    `${route} must answer without a session: the seller comes back from the platform's page, `
+    + 'and what proves the callback is ours is the state, not a session that may not be there');
+}
+
+// ★ 起点（有人点按钮的地方）与回调是两份名单 —— 别混。
+const startBlock = authSource.match(/const OAUTH_START_PATHS = new Set\(\[([\s\S]*?)\]\);/);
+assert.ok(startBlock, 'OAUTH_START_PATHS must be declared as a Set literal');
+const startPaths = new Set(
+  (startBlock[1].match(/'([^']+)'/g) || []).map(part => part.replace(/'/g, '')),
+);
+for (const route of callbackRoutes) {
+  assert.ok(!startPaths.has(route),
+    `${route} is a callback — it belongs in PUBLIC_API_PATHS, not in OAUTH_START_PATHS`);
+}
+
 console.log('Feishu auth and shop authorization contract: ok');

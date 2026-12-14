@@ -1,5 +1,40 @@
 'use strict';
 
+const { countryName } = require('./country-names');
+const {
+  capabilityApplication,
+  capabilityCategory,
+  limitsForApplication,
+} = require('./app-capabilities');
+const {
+  metricSources,
+  sourceSummary,
+  sourceLabel,
+  sourceHint,
+  biIsImported,
+} = require('./metric-sources');
+const {
+  previewTrafficReport,
+  writeTrafficReport,
+  readTrafficReport,
+} = require('./shop-traffic-import');
+const { identifyShopFromFileName } = require('./shop-name-identification');
+const { recordImport, readImportHistory } = require('./shop-traffic-import');
+const {
+  BACKEND_APPLICATIONS,
+  ROLE_TO_BACKEND,
+  BACKEND_TO_ROLE,
+  ROLE_CAPABILITIES,
+  CAPABILITY_ENDPOINTS,
+  backendNameForRole,
+  appCategoryForRole,
+  endpointForCapability,
+  applicationDataAvailability,
+  ROLE_LABELS,
+  applicationForCategory,
+} = require('./backend-applications');
+const { allCategoryScopes } = require('./application-category-scope');
+const { schedulerConfig, describeSchedule } = require('./scheduler-utils');
 const express = require('express');
 const { analyzeCampaignWindow } = require('./analysis-service');
 const { buildShopeeSeaEventCalendar, toEventDateSet } = require('./event-calendar');
@@ -7,6 +42,7 @@ const { evaluateItemCoverage, buildSystemWarnings } = require('./data-quality');
 const { previousPeriod, diagnosePortfolio, diagnoseRow } = require('./portfolio-diagnosis');
 const { diagnoseStoreSkus } = require('./store-sku-diagnosis');
 const { localIsoDate, addDays } = require('./sync-cycle-utils');
+const { effectiveShopTimezone, timezoneSourceOf } = require('./shop-timezone');
 const { daysInclusive } = require('./backfill-utils');
 const { sumPerformance } = require('./metrics');
 const { productAdDiagnosis } = require('./product-ads-diagnosis');
@@ -15,9 +51,44 @@ const { parseShopeeAdGroupFile } = require('./shopee-ad-group-import');
 const { ShopeeOperationHistoryRepository } = require('./operation-history-repository');
 const { ROLE_SUPER_ADMIN, authorizedShopIds, assertShopAccess } = require('./feishu-auth');
 const { BRAND_PORTAL_COOKIE, stateCookie, clearStateCookie, parseCookie } = require('./brand-portal-oauth-service');
+const {
+  APP_STATE_COOKIE,
+  APP_CALLBACK_PATH,
+  SUPPORTED_ROLES,
+  resolveAppRedirectUrl,
+  stateCookie: appStateCookie,
+  clearStateCookie: clearAppStateCookie,
+  parseCookie: parseAppCookie,
+  AppOAuthService,
+} = require('./app-oauth-service');
 const { ERP_COOKIE, stateCookie: erpStateCookie, clearStateCookie: clearErpStateCookie, parseCookie: parseErpCookie } = require('./erp-oauth-service');
+const {
+  SHOP_OAUTH_COOKIE,
+  stateCookie: shopStateCookie,
+  clearStateCookie: clearShopStateCookie,
+  parseCookie: parseShopCookie,
+} = require('./shop-oauth-service');
 const { TIKTOK_COOKIE, stateCookie: tiktokStateCookie, clearStateCookie: clearTikTokStateCookie, parseCookie: parseTikTokCookie } = require('./tiktok-oauth-service');
+const {
+  TIKTOK_MARKETING_COOKIE,
+  clearStateCookie: clearMarketingStateCookie,
+  parseCookie: parseMarketingCookie,
+  stateCookie: marketingStateCookie,
+} = require('./tiktok-marketing-oauth-service');
+const { describeTikTokConfig, shopConfigMissing } = require('./tiktok-config-readiness');
+const { resolveDateRange, regionTimeZone } = require('./tiktok-query-repository');
+const { diagnoseTikTokShop } = require('./platforms/tiktok-diagnosis');
+const { diagnoseAds: diagnoseTikTokAds } = require('./platforms/tiktok-ads-diagnosis');
+const { TikTokHealthService } = require('./platforms/tiktok-health-service');
 const { SkillJobManager, normalizeReportLanguage } = require('./skill-job-manager');
+const { buildFunnelRows, missingSources } = require('./shop-funnel');
+const { ShopeeShopProfileRepository } = require('./shop-profile-repository');
+const { buildDayStatus, STATUS_TEXT } = require('./data-gap-status');
+const { AD_CHANNELS, describeAdChannel } = require('./ad-channel-status');
+const {
+  evaluateMeasures, overallStatus, violationTotal, MEASURES,
+  findAddToCartDropoffs, ADD_TO_CART_RULES,
+} = require('./shop-health-evaluation');
 
 function positiveInt(value, name) {
   const n = Number(value);
@@ -29,6 +100,25 @@ function isoDate(value, name) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ''))) throw new Error(`${name} must be YYYY-MM-DD`);
   return String(value);
 }
+
+/**
+ * 哪些订单状态算「收到了钱」。
+ *
+ * ★ 页面上写着「取消掉的订单不算营业额」——
+ *   那么代码就必须真的不算，
+ *   不然那一行字就是在骗读者。
+ * ★ 还没付钱的（UNPAID）、正在取消的（IN_CANCEL）、
+ *   要退的（TO_RETURN / IN_RETURN）也不算 ——
+ *   那些钱还没有到手，
+ *   甚至可能已经要退回去。
+ */
+const REVENUE_ORDER_STATUSES = new Set([
+  'COMPLETED', 'SHIPPED', 'TO_CONFIRM_RECEIVE',
+  'PROCESSED', 'READY_TO_SHIP', 'PAID',
+]);
+
+/** 取消掉的（含正在取消的）。 */
+const CANCELLED_ORDER_STATUSES = new Set(['CANCELLED', 'IN_CANCEL']);
 
 function sourceEvidenceMetric(row, key) {
   const value = row?.raw_json?.sourceMetrics?.[key];
@@ -198,10 +288,190 @@ function skuContributionSummary(rows) {
   };
 }
 
+function escapeHtmlText(value) {
+  return String(value ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#039;');
+}
+
+/**
+ * The live partner number of an application.
+ *
+ * There may be more than one on record — a test one and a live one — and
+ * the live one is the larger of the two.
+ */
+function livePartnerId(value) {
+  const ids = String(value || '').split(',').map(part => part.trim()).filter(Boolean);
+  if (!ids.length) return null;
+  const live = ids.slice().sort((a, b) => Number(b) - Number(a))[0];
+  return Number.isFinite(Number(live)) ? live : ids[ids.length - 1];
+}
+
+/**
+ * 授权发起了，但平台没把浏览器送回来。
+ *
+ * ★ 读者点完「连接」会被送到开放平台，
+ *   平台授权完再把他送回我们的回调地址 ——
+ *   **送回哪里，是开放平台后台登记的那个地址说了算**，
+ *   不是我们发出去的链接上写的那个说了算。
+ * ★ 如果那个应用在后台登记的不是我们的地址，
+ *   平台就把他留在自己的页面上，
+ *   而我们这边只看到「没有令牌」——
+ *   读者于是以为自己没点到，或者以为自己弄错了。
+ * ★ 这里把「发起了、但没回来」这件事说出来，
+ *   并且把他该去后台填的那一串地址一起给出去。
+ *
+ * @returns {Promise<Map<string, {attempts: number, lastAttemptAt: string, redirectUri: string}>>}
+ *   键是 `${shopId}:${appRole}`。
+ */
+async function unreturnedAuthorizations(pool) {
+  const map = new Map();
+  // ★ 老库上还没有 failure_code 那一列 ——
+  //   查不动就按老样子查，
+  //   别因为一个提示字段把整张表拖垮。
+  const where = 'consumed_at IS NULL AND expires_at < now() AND failure_code IS NULL';
+  let result;
+  try {
+    result = await pool.query(
+      `SELECT expected_shop_id, app_role,
+              count(*)::int AS attempts,
+              max(created_at) AS last_attempt_at,
+              max(redirect_uri) AS redirect_uri
+         FROM shopee_oauth_states
+        WHERE ${where}
+        GROUP BY expected_shop_id, app_role`,
+    );
+  } catch (error) {
+    result = await pool.query(
+      `SELECT expected_shop_id, app_role,
+              count(*)::int AS attempts,
+              max(created_at) AS last_attempt_at,
+              max(redirect_uri) AS redirect_uri
+         FROM shopee_oauth_states
+        WHERE consumed_at IS NULL AND expires_at < now()
+        GROUP BY expected_shop_id, app_role`,
+    );
+  }
+  for (const row of result.rows) {
+    map.set(`${row.expected_shop_id}:${row.app_role}`, {
+      attempts: Number(row.attempts) || 0,
+      lastAttemptAt: row.last_attempt_at,
+      redirectUri: row.redirect_uri || null,
+    });
+  }
+  return map;
+}
+
+/**
+ * 回调回来了，但是败了。
+ *
+ * ★ 这一类和上面那一类必须分开说 ——
+ *   上面是「浏览器没回来」，
+ *   这一类是「回来了，我们没接住」，
+ *   而后者页面能说出败在哪一步。
+ * @returns {Promise<Map<string, {code: string, at: string, role: string}>>}
+ */
+async function failedAuthorizations(pool) {
+  const map = new Map();
+  try {
+    const result = await pool.query(
+      `SELECT DISTINCT ON (expected_shop_id, app_role)
+              expected_shop_id, app_role, failure_code, created_at
+         FROM shopee_oauth_states
+        WHERE failure_code IS NOT NULL
+        ORDER BY expected_shop_id, app_role, created_at DESC`,
+    );
+    for (const row of result.rows) {
+      map.set(`${row.expected_shop_id}:${row.app_role}`, {
+        role: row.app_role,
+        code: row.failure_code,
+        at: row.created_at,
+      });
+    }
+  } catch (error) {
+    // ★ 这一段是提示，不是主表 ——
+    //   老库上还没有那一列，它挂了就让它安静待着，
+    //   别把整张表拖垮。
+    return map;
+  }
+  return map;
+}
+
+/**
+ * 授权这一步出错了 —— 回系统里去说，别把 JSON 摆在那里。
+ *
+ * ★ 读者是从系统里点「连接」过来的，
+ *   授权出问题之后最该看见的是**自己回到了哪里、出了什么事**。
+ * ★ 而一坨 JSON 只会让人以为系统坏了 ——
+ *   实际上没坏，只是这一步没走通。
+ * ★ 错误**码**带回去，不带原文 ——
+ *   原文里有英文，页面上要给人看的那句话得由页面自己说。
+ *
+ * @param {object} options
+ * @param {import('express').Response} options.res
+ * @param {string} [options.app]  出问题的是哪个应用（video / online / marketing…）。
+ * @param {Error & {code?: string}} [options.error]
+ */
+function redirectOAuthFailure(res, { app = null, error = null } = {}) {
+  const code = String((error && error.code) || 'OAUTH_FAILED').slice(0, 60);
+  const params = new URLSearchParams({ panel: 'connections', oauth_error: code });
+  if (app) params.set('app', String(app).toLowerCase());
+  res.redirect(302, `/?${params.toString()}`);
+}
+
+/**
+ * 平台把授权码送回来时叫的名字，有两个。
+ *
+ * ★ 老的店铺授权流程回 `code`，
+ *   而开放平台后来那套 OAuth2 回的是 `auth_code` ——
+ *   两个都收，是因为只收一个的时候，
+ *   收到另一个名字的那一半请求会被当成「平台没给码」，
+ *   授权链接被消耗不掉，读者在页面上只看到「未授权」，
+ *   而真正的理由（参数名对不上）谁也看不见。
+ *
+ * @param {import('express').Request} req
+ * @returns {string}
+ */
+function authorizationCodeFrom(req) {
+  const query = (req && req.query) || {};
+  for (const name of ['code', 'auth_code']) {
+    const value = query[name];
+    if (typeof value === 'string' && value.trim()) return value.trim();
+  }
+  return '';
+}
+
+/**
+ * 授权回调留一行日志。
+ *
+ * ★ 这一条链路以前完全没有记录，
+ *   于是「授权在平台上走完了，我们这儿却没有令牌」只能靠猜：
+ *   是平台没把浏览器送回来，还是我们把它挡回去了？
+ * ★ 现在每次回调都留下一行：
+ *   有没有 state、有没有 code、最后成了还是败了。
+ * ★ 只写有没有，不写值 ——
+ *   授权码是一次性的凭据，不该进日志。
+ */
+function logOAuthCallback(kind, { state = null, code = null, result = 'ok' } = {}) {
+  const flag = value => (value ? 'yes' : 'no');
+  console.log(`[oauth-callback] ${kind} state=${flag(state)} code=${flag(code)} result=${String(result || 'ok').slice(0, 80)}`);
+}
+
 function createShopeeAnalyticsRouter({
   repository,
   strategyRepository,
   queryRepository,
+  // ★ 数据库 ——
+  //   有些写入不走 repository，直接落表（访客数据的导入就是）。
+  //   没传就从 queryRepository 拿 ——
+  //   它本来就是从 pool 建出来的。
+  pool = null,
+  // ★ 服务器这一版是哪一版 ——
+  //   页面拿它跟自己比，对不上就知道自己用的是缓存里的旧脚本。
+  scriptRevision = null,
   adPromotionRepository = null,
   operationHistoryRepository = null,
   shopScopeRepository = null,
@@ -211,18 +481,173 @@ function createShopeeAnalyticsRouter({
   runAdGroupSkillAnalysis = null,
   brandPortalOAuthService = null,
   erpOAuthService = null,
+  appOAuthService = null,
+  shopOAuthService = null,
   tiktokOAuthService = null,
+  shopHealthRepository = null,
+  shopBiRepository = null,
+  returnRepository = null,
+  shopeeTokenRepository = null,
+  tiktokQueryRepository = null,
+  tiktokMarketingOAuthService = null,
+  tiktokMarketingTokenRepository = null,
+  tiktokMarketingSyncRunner = null,
+  tiktokCreatorRepository = null,
+  tiktokTokenRepository = null,
+  tiktokCreatorSyncRunner = null,
+  tiktokHealthService = null,
+  // ★ 订单明细弹窗的取数服务 ——
+  //   它只做 SELECT 与「实时问平台」，不写库。
+  //   没注入时接口要如实说「未启用」，而不是拿库里的旧值造一份明细。
+  orderDetailService = null,
 }) {
   const router = express.Router();
   const skillJobManager = new SkillJobManager();
+  // ★ 后台 App List 的原样 ——
+  //   名字、类别、partner id 都在这儿算一次。
+  //   ★ **按后台的应用**给，不是按系统的角色 ——
+  //   系统里的 MARKETING 角色对应后台的 Affiliate Marketing，
+  //   STORE_OPS_BRAIN 角色对应后台的 Marketing。
+  const APPLICATION_CATALOGUE_NAMES = Object.fromEntries(
+    Object.entries(BACKEND_APPLICATIONS).map(([backend, application]) => [backend, application.backendName]),
+  );
+  const APPLICATION_CATALOGUE_CATEGORIES = Object.fromEntries(
+    Object.entries(BACKEND_APPLICATIONS).map(([backend, application]) => [backend, application.appCategory]),
+  );
+  const APPLICATION_CATALOGUE_PARTNER_IDS = Object.fromEntries(
+    Object.entries(BACKEND_APPLICATIONS).map(([backend, application]) => [backend, {
+      live: application.livePartnerId,
+      test: application.testPartnerId,
+    }]),
+  );
+
+  // ★ 哪些应用授权了也拿不到数 ——
+  //   有些能力在平台上压根没有这个端点，
+  //   或者这个应用类别没有它的权限。
+  //   ★ 那种情况下「已授权」会误导 ——
+  //   读者以为是自己哪里配错了，
+  //   而实际上授权与不授权拿到的东西一样。
+  //   → 所以把这个说清楚。
+  // ★ 每个应用的数据从哪来 ——
+  //   读者要决定「值不值得去授权它」：
+  //   拿到数的值得，平台给的不用去，
+  //   而我们还没接的，**那是我们的活**。
+  const APPLICATION_CATALOGUE_AVAILABILITY = Object.fromEntries(
+    Object.keys(BACKEND_APPLICATIONS).map(backend => [backend, applicationDataAvailability(backend)]),
+  );
+
+  // ★ 回调**域名** —— 开放平台里那个框要的就是这个。
+  //   ★ 从**配置**里取，不是从「他正在访问的地址」取 ——
+  //     他可能通过 IP 或别名访问，
+  //     那时候照着显示的填，后台登记的跟实际发出去的就不一致了。
+  //   ★ 而这里算出来的，跟我们真正发给 Shopee 的 redirect_uri
+  //     是同一个来源 —— 所以它们必然一致。
+  const APPLICATION_CATALOGUE_CALLBACK_DOMAIN = (() => {
+    const result = {};
+    for (const [backend, role] of Object.entries(BACKEND_TO_ROLE)) {
+      try {
+        const url = new URL(resolveAppRedirectUrl(role));
+        result[backend] = url.origin;
+      } catch {
+        // ★ 没有配就说明这个角色还没准备好 ——
+        //   那就不显示，别拿一个猜的地址让人去填。
+      }
+    }
+    return result;
+  })();
+
+  const APPLICATION_CATALOGUE_UNAVAILABLE = (() => {
+    const result = {};
+    for (const [backend, role] of Object.entries(BACKEND_TO_ROLE)) {
+      const capabilities = ROLE_CAPABILITIES[role] || [];
+      const unusable = capabilities.filter(key => {
+        const endpoint = CAPABILITY_ENDPOINTS[key];
+        return endpoint && endpoint.unavailable;
+      });
+      if (!unusable.length) continue;
+      result[backend] = {
+        count: unusable.length,
+        total: capabilities.length,
+        capabilities: unusable.map(key => {
+          const endpoint = CAPABILITY_ENDPOINTS[key] || {};
+          return {
+            key,
+            // ★ 原因要分清 ——
+            //   「平台上没有这个端点」与「这个类别没权限」
+            //   不是一回事，读者该知道的也不同。
+            reason: endpoint.unavailableReason || endpoint.unavailable || null,
+            note: endpoint.note || null,
+            // ★ 这一项**有别的路可走**吗 ——
+            //   读者要的不只是「拿不到」，而是「那怎么办」。
+            //   有替代路径就单独写出来，页面照着说，
+            //   免得读者以为只能干等。
+            alternative: endpoint.alternative || null,
+            endpointPath: endpoint.path || null,
+          };
+        }),
+      };
+    }
+    return result;
+  })();
+
+  // ★ 兜底 ——
+  //   没显式传就从 queryRepository 拿。
+  //   ★ 不兜底的话，访客数据的导入在生产上就是 500 ——
+  //   而生产装配里并没有传 pool。
+  const db = pool || (queryRepository && queryRepository.pool) || null;
+
   const operationRepo = operationHistoryRepository ||
     (adPromotionRepository && adPromotionRepository.pool ? new ShopeeOperationHistoryRepository({ pool: adPromotionRepository.pool }) : null);
+
+  /**
+   * 拿来认店的那些店。
+   *
+   * ★ 认店要三个名字 ——
+   *   import_source_shop_name：注册店铺时填的那个，
+   *   那就是卖家中心里的店名，**最准**。
+   *   display_name：给人看的名字，通常也带店名。
+   *   operator_label：内部显示名。
+   * ★ 读者能看的店跟他能写的店是一回事 ——
+   *   他看不见的店，就不用拿它的报表来认。
+   */
+  async function listShopsForIdentification(req) {
+    if (!queryRepository || typeof queryRepository.listShops !== 'function') return [];
+    let shops = await queryRepository.listShops({ activeOnly: true });
+    if (req.auth?.enabled && req.auth.role !== ROLE_SUPER_ADMIN) {
+      const allowed = new Set(req.auth.shopIds || []);
+      shops = shops.filter(shop => allowed.has(shop.shopId));
+    }
+    return shops;
+  }
 
   function scopeError(code, message, status = 422) {
     const error = new Error(message);
     error.code = code;
     error.status = status;
     return error;
+  }
+
+  /**
+   * 把查询参数里的日期区间规整成 [startDate, endDate]。
+   *
+   * TikTok 的报表端点有 30 天跨度上限，所以这里给的默认区间（30 天）
+   * 与那个限制对齐 —— 调度脚本与页面看到的口径一致。
+   *
+   * ★ 时区：TikTok 的店铺档案里没有独立的 timezone 字段（不像 Shopee 的
+   *   店铺档案），只有 region_group。所以按区域取时区。
+   *   区域缺省是 ROW（东南亚），UTC+8。
+   *
+   * @param {object} query Express 的 req.query
+   * @returns {{startDate: string, endDate: string}}
+   */
+  function resolveTikTokDateRange(query = {}) {
+    const regionGroup = String(query.region_group || 'ROW').trim().toUpperCase();
+    const today = localIsoDate(new Date(), regionTimeZone(regionGroup));
+    const end = isoDate(query.end_date || today, 'end_date');
+    const start = query.start_date ? isoDate(query.start_date, 'start_date') : null;
+    if (!start) return resolveDateRange({ startDate: null, endDate: end, today: new Date() });
+    if (start > end) throw scopeError('TIKTOK_DATE_RANGE_INVALID', 'start_date must be <= end_date', 400);
+    return { startDate: start, endDate: end };
   }
 
   router.get('/shop-scopes', async (req, res, next) => {
@@ -264,7 +689,7 @@ function createShopeeAnalyticsRouter({
       }
       const countries = Array.from(new Map(shops.map(shop => [
         shop.countryCode,
-        { code: shop.countryCode, name: shop.countryName || shop.countryCode },
+        { code: shop.countryCode, name: countryName(shop.countryCode, shop.countryName) },
       ])).values()).sort((a, b) => String(a.code || '').localeCompare(String(b.code || '')));
       const brands = Array.from(new Map(shops.map(shop => [
         shop.brandCode,
@@ -274,6 +699,266 @@ function createShopeeAnalyticsRouter({
     } catch (error) {
       next(error);
     }
+  });
+
+  /**
+   * The state of every shop's connections, for the settings panel.
+   *
+   * A reader wants one place that says which shop is missing which
+   * connection, rather than having to open each shop's page to find out.
+   * The counts come from the repository in one pass; the credential and
+   * callback state comes from the two services, which hold the settings
+   * that live outside the database.
+   */
+  router.get('/shop-connections', async (req, res, next) => {
+    try {
+      let shops = await queryRepository.listShops({ activeOnly: false });
+      if (req.auth?.enabled && req.auth.role !== ROLE_SUPER_ADMIN) {
+        const allowed = new Set(req.auth.shopIds || []);
+        shops = shops.filter(shop => allowed.has(shop.shopId));
+      }
+      const coverage = await queryRepository.getShopConnectionCoverage();
+      const coverageByShop = new Map(coverage.map(row => [row.shopId, row]));
+      // ★ 授权发起了却没有回来的那些 ——
+      //   它们在页面上要单独说一句话，
+      //   因为「没有令牌」这件事本身不会告诉读者原因。
+      const unreturnedPool = pool || queryRepository.pool || null;
+      const unreturned = unreturnedPool
+        ? await unreturnedAuthorizations(unreturnedPool)
+        : new Map();
+
+      // ★ 卖家账号分组（3PF）——
+      //   同一个卖家账号下面挂着好几个不同的 shop_id，
+      //   而平台一次授权返回的令牌**覆盖所有被勾选的店**。
+      //   所以「这家店属于哪个账号、那个账号下还有谁」不是显示用的装饰：
+      //   它决定了重新授权时该勾哪几个店，勾漏一个那家就没令牌。
+      const accountGroups = new Map();
+      for (const shop of shops) {
+        const group = shop.accountGroup || null;
+        if (!group) continue;
+        if (!accountGroups.has(group)) accountGroups.set(group, []);
+        accountGroups.get(group).push({
+          shopId: shop.shopId,
+          displayName: shop.displayName,
+          countryCode: shop.countryCode,
+        });
+      }
+
+      const rows = [];
+      for (const shop of shops) {
+        const [erp, brandPortal, video, online] = await Promise.all([
+          erpOAuthService
+            ? erpOAuthService.status({ shopId: shop.shopId }).catch(() => null)
+            : Promise.resolve(null),
+          brandPortalOAuthService
+            ? brandPortalOAuthService.status({ shopId: shop.shopId }).catch(() => null)
+            : Promise.resolve(null),
+          shopOAuthService
+            ? shopOAuthService.status({ role: 'VIDEO', shopId: shop.shopId }).catch(() => null)
+            : Promise.resolve(null),
+          shopOAuthService
+            ? shopOAuthService.status({ role: 'ONLINE', shopId: shop.shopId }).catch(() => null)
+            : Promise.resolve(null),
+        ]);
+        const cover = coverageByShop.get(shop.shopId) || {};
+        rows.push({
+          shopId: shop.shopId,
+          displayName: shop.displayName,
+          countryName: shop.countryName,
+          brandName: shop.brandName,
+          // ★ 应用的名字与 partner id ——
+          //   从权威源（后台 App List 的原样）来，
+          //   页面不用自己再写一遍。
+          //   ★ 名字**按后台的应用**给，不是按系统的角色 ——
+          //   系统里的 MARKETING 角色用的是后台的 Affiliate Marketing，
+          //   而 STORE_OPS_BRAIN 角色用的是后台的 Marketing。
+          //   ★ 早先这里没带，页面只能退回自己那份按角色写的，
+          //   于是两个角色都显示成了「Affiliate Marketing」。
+          applicationNames: APPLICATION_CATALOGUE_NAMES,
+          applicationCategories: APPLICATION_CATALOGUE_CATEGORIES,
+          applicationPartnerIds: APPLICATION_CATALOGUE_PARTNER_IDS,
+          // ★ 授权了也拿不到数的那几个 ——
+          //   页面要标出来，
+          //   否则「已授权」会让人以为是自己配错了。
+          applicationUnavailable: APPLICATION_CATALOGUE_UNAVAILABLE,
+          // ★ 这个应用的数据从哪来 ——
+          //   'usable' 授权后就能拿到数
+          //   'platform_unavailable' 平台上实测取不到
+          //   'not_integrated' 端点在，我们还没接
+          applicationAvailability: APPLICATION_CATALOGUE_AVAILABILITY,
+          // ★ 回调域名 ——
+          //   从配置里算出来的，跟真正发给平台的那一串同一个来源。
+          callbackDomains: APPLICATION_CATALOGUE_CALLBACK_DOMAIN,
+          // ★ 角色在界面上的中文名 ——
+          //   系统里的角色名是英文缩写，
+          //   读者看到一串缩写既不知道那是什么，
+          //   也对不上自己在后台看到的东西。
+          roleLabels: ROLE_LABELS,
+          // Two shops can be registered from the same store under different
+          // names, and the name they were registered under is often the only
+          // thing that tells them apart.
+          importSourceShopName: shop.importSourceShopName || null,
+          dataSourceCapability: shop.dataSourceCapability || null,
+          // ★ 卖家账号分组（3PF）——
+          //   accountGroup 是账号标识，accountGroupShops 是这个账号下的其它店。
+          accountGroup: shop.accountGroup || null,
+          accountGroupShops: shop.accountGroup
+            ? (accountGroups.get(shop.accountGroup) || []).filter(item => item.shopId !== shop.shopId)
+            : [],
+          accountGroupSize: shop.accountGroup ? (accountGroups.get(shop.accountGroup) || []).length : 0,
+          marketplaceRegion: shop.marketplaceRegion || null,
+          currency: shop.currency || null,
+          shopBi: {
+            days: cover.biDays || 0,
+            latestDate: cover.biLatest || null,
+          },
+          livestream: {
+            days: cover.livestreamDays || 0,
+            latestDate: cover.livestreamLatest || null,
+          },
+          returns: {
+            rows: cover.returnRows || 0,
+            latestDate: cover.returnLatest || null,
+          },
+          erp: erp
+            ? {
+              credentialConfigured: Boolean(erp.credentialConfigured),
+              tokenPresent: Boolean(erp.tokenPresent),
+              tokenExpiresAt: erp.tokenExpiresAt || null,
+              tokenRefreshError: erp.tokenRefreshError || null,
+              redirectUrl: erp.redirectUrl || null,
+              // ★ 授权发起了却没回来 ——
+              //   读者停在平台自己的页面上，
+              //   页面这边得告诉他该去后台改哪一条。
+              authorizationUnreturned:
+                unreturned.get(`${shop.shopId}:ERP`) || null,
+            }
+            : null,
+          video: video
+            ? {
+              shopId: shop.shopId,
+              credentialConfigured: Boolean(video.credentialConfigured),
+              tokenPresent: Boolean(video.tokenPresent),
+              tokenExpiresAt: video.tokenExpiresAt || null,
+              tokenRefreshError: video.tokenRefreshError || null,
+              redirectUrl: video.redirectUrl || null,
+              authorizationUnreturned:
+                unreturned.get(`${shop.shopId}:VIDEO`) || null,
+            }
+            : null,
+          online: online
+            ? {
+              shopId: shop.shopId,
+              credentialConfigured: Boolean(online.credentialConfigured),
+              tokenPresent: Boolean(online.tokenPresent),
+              tokenExpiresAt: online.tokenExpiresAt || null,
+              tokenRefreshError: online.tokenRefreshError || null,
+              redirectUrl: online.redirectUrl || null,
+              authorizationUnreturned:
+                unreturned.get(`${shop.shopId}:ONLINE`) || null,
+            }
+            : null,
+          brandPortal: brandPortal
+            ? {
+              credentialConfigured: Boolean(brandPortal.credentialConfigured),
+              tokenPresent: Boolean(brandPortal.tokenPresent),
+              principalId: brandPortal.principalId || null,
+              timezoneConfigured: Boolean(brandPortal.timezoneConfigured),
+              tokenRefreshError: brandPortal.tokenRefreshError || null,
+              redirectUrl: brandPortal.redirectUrl || null,
+            }
+            : null,
+        });
+      }
+      // Which App the reader should open in the console. Knowing the number
+      // saves searching for it among the partner's own applications.
+      res.json({
+        shops: rows,
+        apps: {
+          ads: String(process.env.SHOPEE_ADS_PARTNER_ID || '').trim() || null,
+          erp: String(process.env.SHOPEE_ERP_PARTNER_ID || '').trim() || null,
+          brandPortal: String(process.env.SHOPEE_BRAND_PORTAL_PARTNER_ID || '').trim() || null,
+          // Where more than one pair of credentials is on record, the live
+          // one is the one the reader acts on, so that is the one named.
+          video: livePartnerId(process.env.SHOPEE_VIDEO_PARTNER_ID),
+          online: livePartnerId(process.env.SHOPEE_ONLINE_PARTNER_ID),
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  /**
+   * Add a shop that is not known here yet.
+   *
+   * The reader says where it trades, which brand it belongs to and what to
+   * call it; the shop's own number is not known until the code is
+   * exchanged, so it is learned on the way back. The answer is the address
+   * to send the reader to.
+   */
+  /**
+   * 改一家店的档案。
+   *
+   * ★ 为什么要有这个 ——
+   *   3PF 场景下同一个卖家账号挂着好几家店，
+   *   而显示名、品牌、账号分组这些是我们**自己记的**东西，
+   *   记错了只能改数据库。
+   *   读者在页面上分不清是哪一家，就没法判断授权配没配对。
+   *
+   * ★ 改的是档案，不是平台上的设置 ——
+   *   令牌、店铺本身都不动。
+   */
+  router.put('/shop-connections/profile', express.json({ limit: '16kb' }), async (req, res, next) => {
+    try {
+      const shopId = positiveInt(req.body && req.body.shopId, 'shopId');
+      assertShopAccess(req, shopId);
+      // ★ 改档案是**全局**动作 ——
+      //   别的同事也在用这张表看数据，
+      //   所以要超管才能改，跟「新增店铺」一个级别。
+      if (req.auth?.enabled && req.auth.role !== ROLE_SUPER_ADMIN) {
+        res.status(403).json({
+          error: 'SUPER_ADMIN_REQUIRED',
+          message: 'Only super admins can edit a shop record.',
+        });
+        return;
+      }
+      const profileRepository = new ShopeeShopProfileRepository({ pool: queryRepository.pool });
+      const updated = await profileRepository.updateProfile(shopId, {
+        displayName: req.body && req.body.displayName,
+        brandCode: req.body && req.body.brandCode,
+        brandName: req.body && req.body.brandName,
+        countryCode: req.body && req.body.countryCode,
+        accountGroup: req.body && req.body.accountGroup,
+        note: req.body && req.body.note,
+        active: req.body && req.body.active,
+      });
+      if (!updated) {
+        res.status(404).json({ error: 'SHOP_NOT_CONFIGURED', message: 'This shop is not on file.' });
+        return;
+      }
+      res.json({ shop: updated });
+    } catch (error) { next(error); }
+  });
+
+  router.post('/shop-connections/register', express.json({ limit: '16kb' }), async (req, res, next) => {
+    try {
+      if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) {
+        res.status(403).json({ error: 'SUPER_ADMIN_REQUIRED', message: 'Only super admins can add a shop.' });
+        return;
+      }
+      if (!erpOAuthService) throw Object.assign(new Error('ERP OAuth service is unavailable'), { status: 503 });
+      const result = await erpOAuthService.beginAuthorization({
+        shopId: 0,
+        register: {
+          countryCode: req.body && req.body.country_code,
+          brandCode: req.body && req.body.brand_code,
+          displayName: req.body && req.body.display_name,
+        },
+      });
+      res.setHeader('Set-Cookie', erpStateCookie(result.state, result.ttlSeconds));
+      res.json({ authorizationUrl: result.authorizationUrl });
+    } catch (error) { next(error); }
   });
 
   router.get('/erp/status', async (req, res, next) => {
@@ -288,7 +973,7 @@ function createShopeeAnalyticsRouter({
   router.get('/erp/oauth/start', async (req, res, next) => {
     try {
       if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) {
-        res.status(403).json({ error: 'SUPER_ADMIN_REQUIRED', message: 'Only super admins can connect ERP.' });
+        redirectOAuthFailure(res, { app: 'erp', error: { code: 'SUPER_ADMIN_REQUIRED' } });
         return;
       }
       if (!erpOAuthService) throw Object.assign(new Error('ERP OAuth service is unavailable'), { status: 503 });
@@ -297,6 +982,87 @@ function createShopeeAnalyticsRouter({
       res.setHeader('Set-Cookie', erpStateCookie(result.state, result.ttlSeconds));
       res.redirect(302, result.authorizationUrl);
     } catch (error) { next(error); }
+  });
+
+  // The videos and the livestreams: each is a partner of its own, so each
+  // is connected the way the shop connects the returns role — the seller
+  // signs in at the platform and ticks the shops.
+  router.get('/shop/status', async (req, res, next) => {
+    try {
+      if (!shopOAuthService) throw Object.assign(new Error('Shop OAuth service is unavailable'), { status: 503 });
+      const app = String(req.query.app || '').trim();
+      const shopId = positiveInt(req.query.shop_id, 'shop_id');
+      assertShopAccess(req, shopId);
+      res.json(await shopOAuthService.status({ role: app, shopId }));
+    } catch (error) { next(error); }
+  });
+
+  router.get('/shop/oauth/start', async (req, res, next) => {
+    try {
+      if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) {
+        // ★ 回系统里去说 —— 这一步是页面上的链接直接进来的，
+        //   答一坨 JSON 的话，读者看到的是一屏英文，
+        //   而他刚才点的明明是「连接」。
+        redirectOAuthFailure(res, { app: req.query.app, error: { code: 'SUPER_ADMIN_REQUIRED' } });
+        return;
+      }
+      if (!shopOAuthService) throw Object.assign(new Error('Shop OAuth service is unavailable'), { status: 503 });
+      const app = String(req.query.app || '').trim();
+      const shopId = positiveInt(req.query.shop_id, 'shop_id');
+      const result = await shopOAuthService.beginAuthorization({ role: app, shopId });
+      res.setHeader('Set-Cookie', shopStateCookie(result.state, result.ttlSeconds));
+      res.redirect(302, result.authorizationUrl);
+    } catch (error) {
+      redirectOAuthFailure(res, { app: req.query.app, error });
+    }
+  });
+
+  router.get('/shop/oauth/callback', async (req, res, next) => {
+    let state = '';
+    let code = '';
+    try {
+      if (!shopOAuthService) throw Object.assign(new Error('Shop OAuth service is unavailable'), { status: 503 });
+      // ★ 这条路径在 PUBLIC_API_PATHS 里 ——
+      //   卖家被平台送回来的时候，人在 Shopee 的页面上，不在我们这里，
+      //   所以中间件对它不解析会话，req.auth 永远是空的。
+      // ★ 以前这里还要求「超级管理员」——
+      //   于是每一次回调都被自己挡了回去：
+      //   授权在平台上走完了，令牌没落地，
+      //   我们这边只看见「没走完」，读者只能再点一次，
+      //   然后再被挡一次。
+      // ★ 现在以 **state** 为准：
+      //   它随机、一次性、十分钟就过期 ——
+      //   那正是 OAuth 用来防伪造的那一样东西。
+      state = parseShopCookie(req.headers.cookie, SHOP_OAUTH_COOKIE)
+        || (typeof req.query.state === 'string' ? req.query.state : '');
+      code = authorizationCodeFrom(req);
+      const result = await shopOAuthService.completeAuthorization({
+        state,
+        code,
+        providerError: req.query.error || null,
+      });
+      logOAuthCallback('shop', { state, code, result: 'ok' });
+      res.setHeader('Set-Cookie', clearShopStateCookie());
+      const connected = (result.connectedShopIds || [result.shopId]).length;
+      const params = new URLSearchParams({
+        app: String(result.appRole || '').toLowerCase(),
+        shop: 'connected',
+        shop_id: String(result.shopId),
+        shops: String(connected),
+      });
+      if (result.expectedShopConnected === false) {
+        params.set('expected', 'not_connected');
+      }
+      res.redirect(302, `/?${params.toString()}`);
+    } catch (error) {
+      // ★ 视频与直播的回调以前是回一坨 JSON ——
+      //   而 ERP、Brand Portal、应用授权三个都是回一个能读的页面，
+      //   于是它成了四个里唯一一个「授权完了但读者只看到一屏代码」的。
+      logOAuthCallback('shop', {
+        state, code, result: String((error && error.code) || 'error').slice(0, 80),
+      });
+      respondWithOAuthOutcome(res, error, '视频与直播');
+    }
   });
 
   router.get('/brand-portal/status', async (req, res, next) => {
@@ -311,7 +1077,7 @@ function createShopeeAnalyticsRouter({
   router.get('/brand-portal/oauth/start', async (req, res, next) => {
     try {
       if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) {
-        res.status(403).json({ error: 'SUPER_ADMIN_REQUIRED', message: 'Only super admins can connect Brand Portal.' });
+        redirectOAuthFailure(res, { app: 'brand_portal', error: { code: 'SUPER_ADMIN_REQUIRED' } });
         return;
       }
       if (!brandPortalOAuthService) throw Object.assign(new Error('Brand Portal OAuth service is unavailable'), { status: 503 });
@@ -322,45 +1088,357 @@ function createShopeeAnalyticsRouter({
     } catch (error) { next(error); }
   });
 
+  /**
+   * Tell the reader what happened when an authorization did not finish.
+   *
+   * The reader arrives here from Shopee's own page, having just typed a
+   * password. Answering with a code and a stack means nothing to them, and
+   * they have no way back to the page they came from. So: a page that says
+   * what went wrong, what to do about it, and a way back.
+   */
+  function respondWithOAuthOutcome(res, error, label) {
+    const code = error && error.code ? String(error.code) : 'OAUTH_FAILED';
+    const detail = error && error.safe && error.message ? error.message : '';
+    const known = {
+      ERP_OAUTH_SHOP_NOT_ALLOWED: '授权的店铺与本系统已配置的店铺不一致',
+      ERP_OAUTH_INVALID_TOKEN_RESPONSE: 'Shopee 返回的授权结果无法识别',
+      ERP_OAUTH_MISSING_CODE: '授权回调缺少 code',
+      ERP_OAUTH_INVALID_OR_REPLAYED_STATE: '授权请求已过期或已被使用，请重新发起',
+      ERP_OAUTH_PROVIDER_ERROR: 'Shopee 拒绝了这次授权',
+      ERP_OAUTH_TOKEN_EXCHANGE_FAILED: '用 code 换取令牌时失败',
+      BRAND_PORTAL_OAUTH_MULTIPLE_PRINCIPALS: '这个账号关联了多个品牌主体，无法确定用哪一个',
+      BRAND_PORTAL_OAUTH_INVALID_PRINCIPAL_RESPONSE: 'Shopee 没有返回可用的品牌主体',
+      BRAND_PORTAL_OAUTH_INVALID_TOKEN_RESPONSE: 'Shopee 返回的授权结果无法识别',
+      BRAND_PORTAL_OAUTH_MISSING_CODE: '授权回调缺少 code',
+      BRAND_PORTAL_OAUTH_INVALID_OR_REPLAYED_STATE: '授权请求已过期或已被使用，请重新发起',
+      BRAND_PORTAL_OAUTH_PROVIDER_ERROR: 'Shopee 拒绝了这次授权',
+      BRAND_PORTAL_OAUTH_TOKEN_EXCHANGE_FAILED: '用 code 换取令牌时失败',
+      SHOP_OAUTH_INVALID_OR_EXPIRED_STATE: '授权请求已过期，请重新发起',
+      SHOP_OAUTH_INVALID_OR_REPLAYED_STATE: '授权请求已过期或已被使用，请重新发起',
+      SHOP_OAUTH_MISSING_CODE: '授权回调缺少 code',
+      SHOP_OAUTH_PROVIDER_ERROR: 'Shopee 拒绝了这次授权',
+      SHOP_OAUTH_INVALID_TOKEN_RESPONSE: 'Shopee 返回的授权结果无法识别',
+      SHOP_OAUTH_CREDENTIALS_NOT_CONFIGURED: '这个应用还没有配置 partner id / partner key',
+      SHOP_OAUTH_UNKNOWN_APPLICATION: '不知道这个应用',
+      SUPER_ADMIN_REQUIRED: '你的登录状态已过期，请重新登录后再授权',
+    };
+    const title = known[code] || `${label} 授权未完成`;
+    const steps = {
+      ERP_OAUTH_SHOP_NOT_ALLOWED: '请回到「店铺接口」页面重新发起连接，在授权页勾选本系统已配置的店铺后确认。',
+      BRAND_PORTAL_OAUTH_MULTIPLE_PRINCIPALS: '请在开放平台确认该 App 只关联一个品牌主体后重试。',
+      BRAND_PORTAL_OAUTH_INVALID_PRINCIPAL_RESPONSE: 'Brand Portal 仅对官方店 / Mall 卖家开放；普通店铺请改用卖家中心导出的数据。',
+      // ★ 视频与直播授权的是「人」而不是店铺 ——
+      //   平台要求的是卖家本人，所以选错账号会直接被拒。
+      SHOP_OAUTH_PROVIDER_ERROR: '请回到「平台接入」重新发起，并在授权页选择卖家本人的账号。',
+    };
+    const action = steps[code] || '请回到「店铺接口」页面重新发起连接。';
+    res.status(error && error.status ? error.status : 400).send(
+      `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${escapeHtmlText(title)}</title>
+<style>
+  body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;
+       background:#f5f5f7;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif;color:#172033}
+  .card{width:min(520px,100%);background:#fff;border:1px solid rgba(15,23,42,.08);border-radius:18px;padding:28px;
+        box-shadow:0 12px 40px rgba(15,23,42,.08)}
+  h1{font-size:19px;margin:0 0 10px}
+  p{margin:0 0 12px;font-size:13px;line-height:1.7;color:#475467}
+  code{display:block;margin:0 0 14px;padding:9px 11px;border-radius:9px;background:#f5f5f7;
+       font-size:11px;color:#6b7280;word-break:break-word}
+  a{display:inline-block;margin-top:8px;background:#175cd3;color:#fff;text-decoration:none;
+    padding:9px 16px;border-radius:10px;font-size:13px;font-weight:600}
+</style></head><body>
+<div class="card">
+  <h1>${escapeHtmlText(title)}</h1>
+  ${detail ? `<p>${escapeHtmlText(detail)}</p>` : ''}
+  <code>${escapeHtmlText(code)}</code>
+  <p>${escapeHtmlText(action)}</p>
+  <a href="/">返回电商运营系统</a>
+</div></body></html>`,
+    );
+  }
+
   router.get('/erp/oauth/callback', async (req, res, next) => {
+    let state = '';
+    let code = '';
     try {
-      if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) {
-        res.status(403).json({ error: 'SUPER_ADMIN_REQUIRED', message: 'Only super admins can connect ERP.' });
-        return;
-      }
       if (!erpOAuthService) throw Object.assign(new Error('ERP OAuth service is unavailable'), { status: 503 });
-      const state = parseErpCookie(req.headers.cookie, ERP_COOKIE);
+      // ★ 跟视频直播一样：这条路径不解析会话，
+      //   所以不能拿会话当门槛 ——
+      //   卖家这时候在 Shopee 的页面上，不在我们这里。
+      // ★ 凭 state 认人：随机、一次性、十分钟过期。
+      state = parseErpCookie(req.headers.cookie, ERP_COOKIE)
+        || (typeof req.query.state === 'string' ? req.query.state : '');
+      code = authorizationCodeFrom(req);
       const result = await erpOAuthService.completeAuthorization({
         state,
-        code: typeof req.query.code === 'string' ? req.query.code : '',
+        code,
         providerError: req.query.error || null,
       });
+      logOAuthCallback('erp', { state, code, result: 'ok' });
       res.setHeader('Set-Cookie', clearErpStateCookie());
-      res.redirect(302, '/?erp=connected&shop_id=' + encodeURIComponent(result.shopId));
-    } catch (error) { next(error); }
+      const connected = (result.connectedShopIds || [result.shopId]).length;
+      const params = new URLSearchParams({
+        erp: 'connected',
+        shop_id: String(result.shopId),
+        shops: String(connected),
+      });
+      // The reader asked for one shop and the authorization covered
+      // another. Say which, or they will read "connected" as "the shop I
+      // was looking at is connected".
+      if (result.expectedShopConnected === false) {
+        params.set('expected', String(result.expectedShopId));
+        params.set('reason', `授权的店铺里没有 ${result.expectedShopId}，需要用能访问该店铺的账号重新授权`);
+      }
+      res.redirect(302, '/?' + params.toString());
+    } catch (error) {
+      logOAuthCallback('erp', {
+        state, code, result: String((error && error.code) || 'error').slice(0, 80),
+      });
+      res.setHeader('Set-Cookie', clearErpStateCookie());
+      respondWithOAuthOutcome(res, error, 'ERP');
+    }
+  });
+
+  // ── 其它应用的店铺授权（联盟营销 / 视频 / 线上店铺 / 运营大脑 / 订单分析）──
+  /**
+   * 广告四种格式各自的接口状态。
+   *
+   * ★ 页面上的徽章以前写着一句「接口状态待确认」——
+   *   而这件事**已经查过了**（2026-12-05 用真令牌逐个问过平台）。
+   * ★ 「待确认」是最没用的三个字：
+   *   读者不知道下一步该做什么。
+   * ★ 这里给的是确定状态 +
+   *   **下一步**（要授权哪个应用 / 只能导出），
+   *   而「哪个应用已经授权了」是**当下**的事 ——
+   *   所以每次都现查，不写死在代码里。
+   */
+  router.get('/ads/channel-status', async (req, res, next) => {
+    try {
+      const statusPool = pool || queryRepository.pool || null;
+      const authorized = new Set();
+      if (statusPool) {
+        const result = await statusPool.query(
+          `SELECT DISTINCT app_role FROM shopee_app_tokens
+            WHERE app_role IN ('ADS','BRAND_PORTAL','ONLINE','VIDEO')`,
+        );
+        for (const row of result.rows) authorized.add(row.app_role);
+      }
+      const channels = AD_CHANNELS.map(channel => describeAdChannel(channel, authorized));
+      res.json({ channels, confirmedAt: AD_CHANNELS[0].confirmedAt });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  /**
+   * 每个应用在后台登记的回调域名，我们发的是不是同一个。
+   *
+   * ★ 后台给每个应用**各自**登记了一个 Redirect URL Domain，
+   *   而我们发给平台的回调地址只有一个 ——
+   *   有的应用认，有的不认。
+   *
+   * ★ 不认的时候，平台是在登录页上回一句英文的 JSON。
+   *   读者看到一屏英文，不知道该去后台改哪个应用。
+   *   所以这里把这件事查出来摆在他面前：
+   *   哪个应用对不上、它要的是哪个域名、我们现在发的是哪个。
+   */
+  router.get('/app/redirect-domains', async (req, res, next) => {
+    try {
+      if (!appOAuthService) throw Object.assign(new Error('App OAuth service is unavailable'), { status: 503 });
+      const roles = ['ADS', 'MARKETING', 'STORE_OPS_BRAIN', 'VIDEO', 'ONLINE', 'ORDER_ANALYSIS'];
+      const checks = [];
+      for (const role of roles) {
+        try {
+          const result = await appOAuthService.checkRedirectDomain(role);
+          checks.push({ role, ...result });
+        } catch (error) {
+          checks.push({ role, ok: true, declaredDomain: null, ourDomain: null, unknown: true });
+        }
+      }
+      res.json({ checks });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get('/app/status', async (req, res, next) => {
+    try {
+      const role = String(req.query.app || '').trim().toUpperCase();
+      if (!SUPPORTED_ROLES.includes(role)) throw Object.assign(new Error('Unsupported app role'), { status: 400 });
+      if (!appOAuthService) throw Object.assign(new Error('App OAuth service is unavailable'), { status: 503 });
+      const shopId = positiveInt(req.query.shop_id, 'shop_id');
+      res.json(await appOAuthService.status({ role, shopId }));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  /**
+   * Every application, for one shop or for all of them.
+   *
+   * Without a shop the answer is every shop this reader may see, each
+   * with every application — which is what a table needs. An operator
+   * sees only the shops assigned to them; a shop they cannot see is
+   * not answered for at all.
+   */
+  router.get('/app/status-all', async (req, res, next) => {
+    try {
+      if (!appOAuthService) throw Object.assign(new Error('App OAuth service is unavailable'), { status: 503 });
+      const shopIds = [];
+      if (req.query.shop_id !== undefined && req.query.shop_id !== '') {
+        shopIds.push(positiveInt(req.query.shop_id, 'shop_id'));
+      } else {
+        const shops = await queryRepository.listShops({ activeOnly: true });
+        const visible = !req.auth || !req.auth.enabled || req.auth.role === ROLE_SUPER_ADMIN
+          ? shops
+          : shops.filter(shop => new Set(req.auth.shopIds || []).has(shop.shopId));
+        for (const shop of visible) shopIds.push(shop.shopId);
+      }
+      const apps = [];
+      // ★ 授权发起了却没有回来的那些 ——
+      //   「没有令牌」本身不会告诉读者原因，
+      //   所以要单独说一句他该去后台改哪一条。
+      const unreturnedPool = pool || queryRepository.pool || null;
+      const unreturned = unreturnedPool
+        ? await unreturnedAuthorizations(unreturnedPool)
+        : new Map();
+      // ★ 回来了却没接住的那一些 ——
+      //   跟上面那一类不同：上面是浏览器没回来，
+      //   这一类是回来了，我们自己没接住。
+      const failed = unreturnedPool
+        ? await failedAuthorizations(unreturnedPool)
+        : new Map();
+      for (const shopId of shopIds) {
+        for (const role of SUPPORTED_ROLES) {
+          try {
+            const status = await appOAuthService.status({ role, shopId });
+            apps.push({
+              ...status,
+              authorizationUnreturned: unreturned.get(`${shopId}:${role}`) || null,
+              authorizationFailed: failed.get(`${shopId}:${role}`) || null,
+            });
+          } catch (error) {
+            apps.push({
+              role, shopId, credentialConfigured: false, tokenPresent: false,
+              error: String((error && error.message) || error).slice(0, 200),
+              authorizationUnreturned: unreturned.get(`${shopId}:${role}`) || null,
+              authorizationFailed: failed.get(`${shopId}:${role}`) || null,
+            });
+          }
+        }
+      }
+      res.json({ shopIds, apps });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get('/app/oauth/start', async (req, res, next) => {
+    try {
+      if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) {
+        redirectOAuthFailure(res, { app: req.query.app, error: { code: 'SUPER_ADMIN_REQUIRED' } });
+        return;
+      }
+      if (!appOAuthService) throw Object.assign(new Error('App OAuth service is unavailable'), { status: 503 });
+      const role = String(req.query.app || '').trim().toUpperCase();
+      const shopId = positiveInt(req.query.shop_id, 'shop_id');
+      const result = await appOAuthService.beginAuthorization({ role, shopId });
+      res.setHeader('Set-Cookie', appStateCookie(result.state, result.ttlSeconds));
+      res.redirect(302, result.authorizationUrl);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get('/app/oauth/callback', async (req, res, next) => {
+    try {
+      if (!appOAuthService) throw Object.assign(new Error('App OAuth service is unavailable'), { status: 503 });
+      const state = String(req.query.state || '');
+      const code = authorizationCodeFrom(req);
+      const providerError = req.query.error ? String(req.query.error) : null;
+      const stateValue = parseAppCookie(req.headers.cookie, APP_STATE_COOKIE) || state;
+      if (!stateValue) {
+        res.status(400).send('Missing authorization state.');
+        return;
+      }
+      const result = await appOAuthService.completeAuthorization({ state: stateValue, code, providerError });
+      res.setHeader('Set-Cookie', clearAppStateCookie());
+      // ★ 跳回页面，而不是把一段 JSON 摆在那里 ——
+      //   读者是从系统里点「连接」过来的，
+      //   授权完最该看见的是自己回到了哪里、连上了几家店。
+      //   别的三个回调（ERP / Brand Portal / 视频直播）都是这么做的，
+      //   只有这一个返回 JSON，于是它成了唯一一个
+      //   「授权完了但读者不知道自己在哪」的入口。
+      const connected = (result.shopIds || [result.shopId]).length;
+      const params = new URLSearchParams({
+        app: String(result.role || '').toLowerCase(),
+        app_connected: '1',
+        shop_id: String(result.shopId),
+        shops: String(connected),
+        // ★ 回到「平台接入」那个面板 ——
+        //   授权就是从那里发起的，回调后理应回到那里，
+        //   读者一眼就能看见刚连上的那一个显示「已连接」。
+        panel: 'connections',
+      });
+      res.redirect(302, `/?${params.toString()}`);
+    } catch (error) {
+      res.setHeader('Set-Cookie', clearAppStateCookie());
+      respondWithOAuthOutcome(res, error, '应用授权');
+    }
   });
 
   router.get('/brand-portal/oauth/callback', async (req, res, next) => {
+    let state = '';
+    let code = '';
     try {
-      if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) {
-        res.status(403).json({ error: 'SUPER_ADMIN_REQUIRED', message: 'Only super admins can connect Brand Portal.' });
-        return;
-      }
       if (!brandPortalOAuthService) throw Object.assign(new Error('Brand Portal OAuth service is unavailable'), { status: 503 });
-      const state = parseCookie(req.headers.cookie, BRAND_PORTAL_COOKIE);
+      // ★ 跟视频直播、ERP 一样：这条路径不解析会话，
+      //   所以不能拿会话当门槛 ——
+      //   卖家这时候在 Shopee 的页面上，不在我们这里。
+      // ★ 凭 state 认人：随机、一次性、十分钟过期。
+      state = parseCookie(req.headers.cookie, BRAND_PORTAL_COOKIE)
+        || (typeof req.query.state === 'string' ? req.query.state : '');
+      code = authorizationCodeFrom(req);
       const result = await brandPortalOAuthService.completeAuthorization({
         state,
-        code: typeof req.query.code === 'string' ? req.query.code : '',
+        code,
         providerError: req.query.error || null,
       });
+      logOAuthCallback('brand-portal', { state, code, result: 'ok' });
       res.setHeader('Set-Cookie', clearStateCookie());
       res.redirect(302, '/?brand_portal=connected&shop_id=' + encodeURIComponent(result.shopId));
-    } catch (error) { next(error); }
+    } catch (error) {
+      logOAuthCallback('brand-portal', {
+        state, code, result: String((error && error.code) || 'error').slice(0, 80),
+      });
+      res.setHeader('Set-Cookie', clearStateCookie());
+      respondWithOAuthOutcome(res, error, 'Brand Portal');
+    }
   });
 
   // ---- TikTok Shop 授权 ----
   // 登录页与「平台接入」页共用这两个端点：状态查询给界面展示，
   // start 发起授权并跳转，callback 接收平台回跳。
+
+  /**
+   * TikTok 配置自检。
+   *
+   * ★ 为什么需要这个
+   *   之前点「授权」只会得到一个 TIKTOK_APP_KEY_MISSING 错误码，
+   *   读的人不知道还缺哪些、去哪拿。
+   *   这里逐项列出：配没配、缺的话去哪里取、填进去会怎样。
+   *
+   * ★ 只回「配没配」，不回值 —— 密钥绝不能出现在响应里。
+   */
+  router.get('/tiktok/config', async (req, res, next) => {
+    try {
+      // 判定逻辑收敛到 tiktok-config-readiness，与 /oauth/start 共用同一份门槛：
+      // 回调地址只要能被 resolve 函数算出就算配好，不再要求变量必须显式存在。
+      // 这里同样只回布尔与说明文字，密钥不进响应。
+      res.json(describeTikTokConfig(process.env));
+    } catch (error) { next(error); }
+  });
 
   router.get('/tiktok/status', async (req, res, next) => {
     try {
@@ -372,10 +1450,24 @@ function createShopeeAnalyticsRouter({
   router.get('/tiktok/oauth/start', async (req, res, next) => {
     try {
       if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) {
-        res.status(403).json({ error: 'SUPER_ADMIN_REQUIRED', message: 'Only super admins can connect TikTok Shop.' });
+        redirectOAuthFailure(res, { app: 'tiktok', error: { code: 'SUPER_ADMIN_REQUIRED' } });
         return;
       }
       if (!tiktokOAuthService) throw Object.assign(new Error('TikTok OAuth service is unavailable'), { status: 503 });
+      // 授权前先看配置齐不齐 —— 缺配置时给出清单，
+      // 而不是让用户撞到一个 TIKTOK_APP_KEY_MISSING 错误码。
+      // 与 /tiktok/config 共用 shopConfigMissing：回调地址可由 FEISHU_EXTERNAL_BASE_URL
+      // 推导出来时不再误报「缺 TIKTOK_REDIRECT_URL」。
+      const missing = shopConfigMissing(process.env);
+      if (missing.length) {
+        res.status(503).json({
+          error: 'TIKTOK_CONFIG_INCOMPLETE',
+          message: 'TikTok 店铺授权的应用凭据还没配齐。',
+          missing,
+          hint: '这些值在 TikTok Shop Partner Center 的应用后台取得，填进生产机 runtime/.env 后重启 app 容器；回调地址留空时也会从 FEISHU_EXTERNAL_BASE_URL 自动推导。',
+        });
+        return;
+      }
       const result = await tiktokOAuthService.beginAuthorization();
       res.setHeader('Set-Cookie', tiktokStateCookie(result.state, result.ttlSeconds));
       res.redirect(302, result.authorizationUrl);
@@ -384,20 +1476,419 @@ function createShopeeAnalyticsRouter({
 
   router.get('/tiktok/oauth/callback', async (req, res, next) => {
     try {
-      if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) {
-        res.status(403).json({ error: 'SUPER_ADMIN_REQUIRED', message: 'Only super admins can connect TikTok Shop.' });
-        return;
-      }
+      // ★ 这条路径不解析会话，所以不能拿会话当门槛 ——
+      //   卖家这时候在 TikTok 的页面上，不在我们这里，
+      //   他手上未必有我们的会话（而且是跨站跳回来的）。
+      // ★ 认人的凭据是 state：随机、一次性、带有效期。
+      //   「只有超管能连接」这件事放在**起点** /tiktok/oauth/start 上，
+      //   那才是有人点按钮的地方。
+      // ★ 2026-12-14 修：这里原来还有一道 SUPER_ADMIN 检查，
+      //   而回调走的是免鉴权通道、req.auth 根本没被填，
+      //   于是平台侧授权成功了，我们这边 403，台账始终建不出来。
       if (!tiktokOAuthService) throw Object.assign(new Error('TikTok OAuth service is unavailable'), { status: 503 });
-      const state = parseTikTokCookie(req.headers.cookie, TIKTOK_COOKIE);
+      const state = parseTikTokCookie(req.headers.cookie, TIKTOK_COOKIE)
+        || (typeof req.query.state === 'string' ? req.query.state : '');
       const result = await tiktokOAuthService.completeAuthorization({
         state,
-        code: typeof req.query.code === 'string' ? req.query.code : '',
+        code: authorizationCodeFrom(req),
         providerError: req.query.error || null,
       });
       res.setHeader('Set-Cookie', clearTikTokStateCookie());
       // 跳到平台接入页而不是首页：只有该页会读 tiktok 参数并展示连接结果。
       res.redirect(302, '/connections?tiktok=connected&shops=' + encodeURIComponent(result.shopCount));
+    } catch (error) { next(error); }
+  });
+
+  // ---- TikTok Shop 数据查询 ----
+  //
+  // 授权只是拿到了凭据，能不能看到数据是另一回事 —— 这一组接口把已落库的
+  // TikTok 数据读出来，供「TikTok」页签展示。
+  //
+  // ★ 权限隔离：TikTok 的 shop_id 是**字符串**，与 Shopee 的数字 shop_id
+  //   不是一回事，所以不能用 assertShopAccess（它按数字比），
+  //   否则会把不相干的店铺 ID 悄悄当成同一家。这里改用字符串比较，
+  //   并且照旧只放行 operator 被分配到的店铺。
+
+  /**
+   * 判断当前请求者能否看这家 TikTok 店铺。
+   *
+   * @param {object} req Express 请求
+   * @param {string} shopId TikTok 店铺 ID（字符串）
+   * @returns {boolean}
+   */
+  function canSeeTikTokShop(req, shopId) {
+    if (!req.auth || !req.auth.enabled) return true;
+    if (req.auth.role === ROLE_SUPER_ADMIN) return true;
+    // ★ 授权名单有两处能装 TikTok 店铺 ID：
+    //   1) req.auth.shopIds —— 现有约定。TikTok 的 shop_id 是**字符串**
+    //      （Shopee 的是数字），所以两边都要字符串化再比；
+    //      数字形态的 Shopee ID 不能匹配到 TikTok 店铺（那是串店风险）。
+    //   2) req.auth.tiktokShopIds —— 单独一份，专门装 TikTok 店铺 ID。
+    //      之所以要这一份：SHOPEE_REVIEW_SHOP_IDS 走的是 parseCsvIds，
+    //      会把值转成数字，TikTok 的字符串 ID 会被直接过滤掉 ——
+    //      也就是说「授权名单里根本没法表达 TikTok 店铺」。
+    // ★ 两处都没有这家 TikTok 店铺 → 看不到。授权名单是按店铺切的，
+    //   没分配就是没分配，不能因为"名单里没有 TikTok ID"就全放行。
+    const allowed = [
+      ...(Array.isArray(req.auth.shopIds) ? req.auth.shopIds : []),
+      ...(Array.isArray(req.auth.tiktokShopIds) ? req.auth.tiktokShopIds : []),
+    ];
+    const target = String(shopId);
+    return allowed.some(id => String(id) === target);
+  }
+
+  /**
+   * 读一个阈值参数。
+   *
+   * 阈值是给运营调的数字，传进来的可能是 "0.2"，也可能是空或乱写。
+   * 解析不出来就用默认值 —— 一个填错的阈值不该让整个诊断失败。
+   *
+   * @param {*} value
+   * @param {number} fallback
+   * @returns {number}
+   */
+  /**
+   * 按 shop_id 查出该店的 shop_cipher。
+   *
+   * ★ cipher 是凭据的一部分，不该由前端传 ——
+   *   前端传的话，参数就可能被篡改成别店的 cipher，读到别的品牌的数据。
+   *   所以只认 shop_id，cipher 由后端自己查。
+   *
+   * @param {object} options
+   * @returns {Promise<string>}
+   */
+  async function resolveTikTokShopCipher({ regionGroup, shopId, tokenRepository }) {
+    if (!tokenRepository) {
+      throw scopeError('TIKTOK_DATA_UNAVAILABLE', 'TikTok token registry is unavailable', 503);
+    }
+    const credential = await tokenRepository.load({ appKey: readTikTokAppKey(), regionGroup, shopId });
+    if (!credential || !credential.shopCipher) {
+      throw scopeError('TIKTOK_SHOP_NOT_AUTHORIZED', 'This TikTok shop is not authorized', 404);
+    }
+    return credential.shopCipher;
+  }
+
+  /** TikTok Shop 应用的 app_key（不是 Marketing 的 app_id）。 */
+  function readTikTokAppKey() {
+    const value = String(process.env.TIKTOK_APP_KEY || '').trim();
+    if (!value) throw scopeError('TIKTOK_APP_KEY_MISSING', 'TIKTOK_APP_KEY is not configured', 500);
+    return value;
+  }
+
+  function readThreshold(value, fallback) {
+    if (value === undefined || value === null || value === '') return fallback;
+    const parsed = Number(value);
+    if (!Number.isFinite(parsed) || parsed < 0) return fallback;
+    return parsed;
+  }
+
+  router.get('/tiktok/shops', async (req, res, next) => {
+    try {
+      if (!tiktokQueryRepository) throw scopeError('TIKTOK_DATA_UNAVAILABLE', 'TikTok data registry is unavailable', 503);
+      const shops = await tiktokQueryRepository.listShops();
+      // 只列可见的店铺 —— 未授权的店铺不列，页面会单独说明"尚未接入"。
+      const visible = shops.filter(shop => canSeeTikTokShop(req, shop.shopId));
+      res.json({ shops: visible });
+    } catch (error) { next(error); }
+  });
+
+  router.get('/tiktok/shops/:shopId/overview', async (req, res, next) => {
+    try {
+      if (!tiktokQueryRepository) throw scopeError('TIKTOK_DATA_UNAVAILABLE', 'TikTok data registry is unavailable', 503);
+      const shopId = String(req.params.shopId || '').trim();
+      if (!shopId) throw scopeError('TIKTOK_SHOP_ID_REQUIRED', 'shopId is required', 400);
+      if (!canSeeTikTokShop(req, shopId)) {
+        throw scopeError('TIKTOK_SHOP_FORBIDDEN', 'This TikTok shop is not assigned to you', 403);
+      }
+      const regionGroup = String(req.query.region_group || 'ROW').trim().toUpperCase();
+      const { startDate, endDate } = resolveTikTokDateRange(req.query);
+      const [overview, daily, coverage] = await Promise.all([
+        tiktokQueryRepository.getShopOverview({ regionGroup, shopId, startDate, endDate }),
+        tiktokQueryRepository.listDailySummary({ regionGroup, shopId, startDate, endDate }),
+        tiktokQueryRepository.getDataCoverage({ regionGroup, shopId, startDate, endDate }),
+      ]);
+      res.json({ ...overview, daily, coverage });
+    } catch (error) { next(error); }
+  });
+
+  router.get('/tiktok/shops/:shopId/products', async (req, res, next) => {
+    try {
+      if (!tiktokQueryRepository) throw scopeError('TIKTOK_DATA_UNAVAILABLE', 'TikTok data registry is unavailable', 503);
+      const shopId = String(req.params.shopId || '').trim();
+      if (!shopId) throw scopeError('TIKTOK_SHOP_ID_REQUIRED', 'shopId is required', 400);
+      if (!canSeeTikTokShop(req, shopId)) {
+        throw scopeError('TIKTOK_SHOP_FORBIDDEN', 'This TikTok shop is not assigned to you', 403);
+      }
+      const regionGroup = String(req.query.region_group || 'ROW').trim().toUpperCase();
+      const { startDate, endDate } = resolveTikTokDateRange(req.query);
+      const products = await tiktokQueryRepository.listProductSummary({
+        regionGroup, shopId, startDate, endDate, limit: 100,
+      });
+      res.json({ products, startDate, endDate });
+    } catch (error) { next(error); }
+  });
+
+  router.get('/tiktok/shops/:shopId/orders', async (req, res, next) => {
+    try {
+      if (!tiktokQueryRepository) throw scopeError('TIKTOK_DATA_UNAVAILABLE', 'TikTok data registry is unavailable', 503);
+      const shopId = String(req.params.shopId || '').trim();
+      if (!shopId) throw scopeError('TIKTOK_SHOP_ID_REQUIRED', 'shopId is required', 400);
+      if (!canSeeTikTokShop(req, shopId)) {
+        throw scopeError('TIKTOK_SHOP_FORBIDDEN', 'This TikTok shop is not assigned to you', 403);
+      }
+      const regionGroup = String(req.query.region_group || 'ROW').trim().toUpperCase();
+      const { startDate, endDate } = resolveTikTokDateRange(req.query);
+      const orders = await tiktokQueryRepository.listRecentOrders({
+        regionGroup, shopId, startDate, endDate, limit: 50,
+      });
+      res.json({ orders, startDate, endDate });
+    } catch (error) { next(error); }
+  });
+
+  router.get('/tiktok/shops/:shopId/diagnosis', async (req, res, next) => {
+    try {
+      if (!tiktokQueryRepository) throw scopeError('TIKTOK_DATA_UNAVAILABLE', 'TikTok data registry is unavailable', 503);
+      const shopId = String(req.params.shopId || '').trim();
+      if (!shopId) throw scopeError('TIKTOK_SHOP_ID_REQUIRED', 'shopId is required', 400);
+      if (!canSeeTikTokShop(req, shopId)) {
+        throw scopeError('TIKTOK_SHOP_FORBIDDEN', 'This TikTok shop is not assigned to you', 403);
+      }
+      const regionGroup = String(req.query.region_group || 'ROW').trim().toUpperCase();
+      const { startDate, endDate } = resolveTikTokDateRange(req.query);
+
+      // 阈值允许调用方覆盖 —— 项目要求阈值可配置。
+      // 解析失败就用默认值，不能因为一个非法阈值让整个诊断挂掉。
+      const thresholds = {
+        adSpendRatioLimit: readThreshold(req.query.ad_spend_ratio_limit, 0.15),
+        settledNetRoasLimit: readThreshold(req.query.settled_net_roas_limit, 1),
+      };
+
+      const rows = await tiktokQueryRepository.listDailySummary({
+        regionGroup, shopId, startDate, endDate,
+      });
+      const diagnosis = diagnoseTikTokShop({
+        rows, thresholds, shopId,
+        shopName: req.query.shop_name ? String(req.query.shop_name) : null,
+      });
+      res.json({ ...diagnosis, startDate, endDate, thresholds });
+    } catch (error) { next(error); }
+  });
+
+  // ---- TikTok Marketing API（广告线）----
+  //
+  // ★ 这是与 Shop 侧完全独立的一套授权：广告主授权（advertiser），
+  //   凭据是 TikTok for Business 应用的 app_id/secret，
+  //   头是 Access-Token 且不签名。详见 src/tiktok-marketing-oauth-service.js 的开头说明。
+  //
+  // 授权只有 super admin 能做 —— 它给整个应用授予广告账户的访问权。
+
+  router.get('/tiktok/marketing/status', async (req, res, next) => {
+    try {
+      if (!tiktokMarketingOAuthService) {
+        throw scopeError('TIKTOK_MARKETING_UNAVAILABLE', 'TikTok Marketing service is unavailable', 503);
+      }
+      res.json(await tiktokMarketingOAuthService.status());
+    } catch (error) { next(error); }
+  });
+
+  router.get('/tiktok/marketing/oauth/start', async (req, res, next) => {
+    try {
+      if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) {
+        res.status(403).json({ error: 'SUPER_ADMIN_REQUIRED', message: 'Only super admins can connect a TikTok ad account.' });
+        return;
+      }
+      if (!tiktokMarketingOAuthService) {
+        throw scopeError('TIKTOK_MARKETING_UNAVAILABLE', 'TikTok Marketing service is unavailable', 503);
+      }
+      const result = await tiktokMarketingOAuthService.beginAuthorization();
+      res.setHeader('Set-Cookie', marketingStateCookie(result.state, result.ttlSeconds));
+      res.redirect(302, result.authorizationUrl);
+    } catch (error) { next(error); }
+  });
+
+  router.get('/tiktok/marketing/oauth/callback', async (req, res, next) => {
+    try {
+      // ★ 同 /tiktok/oauth/callback：这条路径不解析会话，
+      //   不能拿会话当门槛 —— 卖家这时候在 TikTok 的页面上。
+      //   认人的凭据是 state（一次性、带有效期）。
+      //   「只有超管能连接」放在起点 /tiktok/marketing/oauth/start 上。
+      if (!tiktokMarketingOAuthService) {
+        throw scopeError('TIKTOK_MARKETING_UNAVAILABLE', 'TikTok Marketing service is unavailable', 503);
+      }
+      const state = parseMarketingCookie(req.headers.cookie, TIKTOK_MARKETING_COOKIE);
+      const result = await tiktokMarketingOAuthService.completeAuthorization({
+        state: typeof req.query.state === 'string' ? req.query.state : '',
+        authCode: typeof req.query.auth_code === 'string' ? req.query.auth_code : '',
+        expectedState: state,
+      });
+      res.setHeader('Set-Cookie', clearMarketingStateCookie());
+      res.redirect(302, '/connections?tiktok_marketing=connected&advertisers=' + encodeURIComponent(result.advertiserCount));
+    } catch (error) {
+      res.setHeader('Set-Cookie', clearMarketingStateCookie());
+      next(error);
+    }
+  });
+
+  /**
+   * 手动触发广告数据同步。
+   *
+   * 单个广告主失败不中断整批 —— 一个撤了授权不该让其他广告主也拉不到。
+   */
+  router.post('/tiktok/marketing/sync', async (req, res, next) => {
+    try {
+      if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) {
+        res.status(403).json({ error: 'SUPER_ADMIN_REQUIRED', message: 'Only super admins can run a marketing sync.' });
+        return;
+      }
+      if (!tiktokMarketingSyncRunner) {
+        throw scopeError('TIKTOK_MARKETING_UNAVAILABLE', 'TikTok Marketing sync is unavailable', 503);
+      }
+      const body = req.body || {};
+      const { startDate, endDate } = resolveTikTokDateRange(body);
+      const result = await tiktokMarketingSyncRunner.syncAll({
+        storeIdsByAdvertiser: body.storeIdsByAdvertiser || {},
+        startDate,
+        endDate,
+        regionGroup: String(body.region_group || 'ROW').trim().toUpperCase(),
+      });
+      res.json({ ...result, startDate, endDate });
+    } catch (error) { next(error); }
+  });
+
+  /**
+   * 广告数据查询 —— 与经营数据分开，因为口径不同。
+   *
+   * 返回的每行都带 attribution_basis 与 source，调用方按口径分开呈现，
+   * 不要把 platform_attributed 的 GMV 与 paid_only 的花费混算。
+   */
+  router.get('/tiktok/marketing/daily', async (req, res, next) => {
+    try {
+      if (!tiktokQueryRepository) throw scopeError('TIKTOK_DATA_UNAVAILABLE', 'TikTok data registry is unavailable', 503);
+      const shopId = String(req.query.shop_id || '').trim();
+      if (!shopId) throw scopeError('TIKTOK_SHOP_ID_REQUIRED', 'shop_id is required', 400);
+      if (!canSeeTikTokShop(req, shopId)) {
+        throw scopeError('TIKTOK_SHOP_FORBIDDEN', 'This TikTok shop is not assigned to you', 403);
+      }
+      const regionGroup = String(req.query.region_group || 'ROW').trim().toUpperCase();
+      const { startDate, endDate } = resolveTikTokDateRange(req.query);
+      const rows = await tiktokQueryRepository.listDailySummary({
+        regionGroup, shopId, startDate, endDate,
+      });
+      // ★ 只给广告相关的两种口径 —— 订单口径属于经营数据，不在这里混进来。
+      const advertising = rows.filter(row =>
+        row.attributionBasis === 'platform_attributed' || row.attributionBasis === 'paid_only');
+      res.json({ rows: advertising, startDate, endDate });
+    } catch (error) { next(error); }
+  });
+
+  /**
+   * TikTok 店铺健康（SPS）。
+   *
+   * ★ 数据来自平台官方的 SPS 端点，达标线也是平台给的 ——
+   *   所以这里不做任何自己的阈值判断，只做整理与展示。
+   *   平台没下发的指标一律标为未知。
+   */
+  router.get('/tiktok/shops/:shopId/health', async (req, res, next) => {
+    try {
+      if (!tiktokHealthService) throw scopeError('TIKTOK_HEALTH_UNAVAILABLE', 'TikTok health service is unavailable', 503);
+      const shopId = String(req.params.shopId || '').trim();
+      if (!shopId) throw scopeError('TIKTOK_SHOP_ID_REQUIRED', 'shopId is required', 400);
+      if (!canSeeTikTokShop(req, shopId)) {
+        throw scopeError('TIKTOK_SHOP_FORBIDDEN', 'This TikTok shop is not assigned to you', 403);
+      }
+      const regionGroup = String(req.query.region_group || 'ROW').trim().toUpperCase();
+      // 健康数据是平台的实时评估，不落库 —— 所以这里直接调平台。
+      // cipher 不从前端收 —— 它是凭据的一部分，由后端按 shop_id 查出来。
+      const shopCipher = await resolveTikTokShopCipher({
+        regionGroup, shopId, tiktokTokenRepository,
+      });
+      const health = await tiktokHealthService.getShopHealth({
+        regionGroup, shopId, shopCipher,
+      });
+      res.json(health);
+    } catch (error) { next(error); }
+  });
+
+  /**
+   * TikTok 广告诊断。
+   *
+   * ★ 走的是已落库的两种广告口径，不是实时调平台 ——
+   *   诊断要的是区间汇总，实时报表既慢又拿不到区间数据。
+   */
+  router.get('/tiktok/shops/:shopId/ads-diagnosis', async (req, res, next) => {
+    try {
+      if (!tiktokQueryRepository) throw scopeError('TIKTOK_DATA_UNAVAILABLE', 'TikTok data registry is unavailable', 503);
+      const shopId = String(req.params.shopId || '').trim();
+      if (!shopId) throw scopeError('TIKTOK_SHOP_ID_REQUIRED', 'shopId is required', 400);
+      if (!canSeeTikTokShop(req, shopId)) {
+        throw scopeError('TIKTOK_SHOP_FORBIDDEN', 'This TikTok shop is not assigned to you', 403);
+      }
+      const regionGroup = String(req.query.region_group || 'ROW').trim().toUpperCase();
+      const { startDate, endDate } = resolveTikTokDateRange(req.query);
+      const rows = await tiktokQueryRepository.listDailySummary({
+        regionGroup, shopId, startDate, endDate,
+      });
+      const thresholds = {
+        adSpendRatioLimit: readThreshold(req.query.ad_spend_ratio_limit, 0.15),
+        settledNetRoasLimit: readThreshold(req.query.settled_net_roas_limit, 1),
+      };
+      const diagnosis = diagnoseTikTokAds({ rows, thresholds });
+      res.json({ ...diagnosis, startDate, endDate });
+    } catch (error) { next(error); }
+  });
+
+  /**
+   * TikTok 达人概览。
+   */
+  router.get('/tiktok/shops/:shopId/creators', async (req, res, next) => {
+    try {
+      if (!tiktokCreatorRepository) {
+        throw scopeError('TIKTOK_CREATOR_UNAVAILABLE', 'TikTok creator registry is unavailable', 503);
+      }
+      const shopId = String(req.params.shopId || '').trim();
+      if (!shopId) throw scopeError('TIKTOK_SHOP_ID_REQUIRED', 'shopId is required', 400);
+      if (!canSeeTikTokShop(req, shopId)) {
+        throw scopeError('TIKTOK_SHOP_FORBIDDEN', 'This TikTok shop is not assigned to you', 403);
+      }
+      const regionGroup = String(req.query.region_group || 'ROW').trim().toUpperCase();
+      const { startDate, endDate } = resolveTikTokDateRange(req.query);
+      const limit = Math.min(Number(req.query.limit) || 100, 200);
+      const [rows, summary] = await Promise.all([
+        tiktokCreatorRepository.listCreators({ regionGroup, shopId, startDate, endDate, limit }),
+        tiktokCreatorRepository.getCreatorSummary({ regionGroup, shopId, startDate, endDate }),
+      ]);
+      res.json({ rows, summary, startDate, endDate });
+    } catch (error) { next(error); }
+  });
+
+  /**
+   * 手动同步达人数据。
+   */
+  router.post('/tiktok/shops/:shopId/creators/sync', async (req, res, next) => {
+    try {
+      if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) {
+        res.status(403).json({ error: 'SUPER_ADMIN_REQUIRED', message: 'Only super admins can run a creator sync.' });
+        return;
+      }
+      if (!tiktokCreatorSyncRunner) {
+        throw scopeError('TIKTOK_CREATOR_UNAVAILABLE', 'TikTok creator sync is unavailable', 503);
+      }
+      const shopId = String(req.params.shopId || '').trim();
+      if (!shopId) throw scopeError('TIKTOK_SHOP_ID_REQUIRED', 'shopId is required', 400);
+      if (!canSeeTikTokShop(req, shopId)) {
+        throw scopeError('TIKTOK_SHOP_FORBIDDEN', 'This TikTok shop is not assigned to you', 403);
+      }
+      const regionGroup = String((req.body || {}).region_group || 'ROW').trim().toUpperCase();
+      const shopCipher = await resolveTikTokShopCipher({
+        regionGroup, shopId, tiktokTokenRepository,
+      });
+      const result = await tiktokCreatorSyncRunner.syncShop({
+        regionGroup, shopId, shopCipher,
+        startDate: (req.body || {}).start_date,
+        endDate: (req.body || {}).end_date,
+        creatorLimit: Math.min(Number((req.body || {}).creator_limit) || 50, 100),
+      });
+      res.json(result);
     } catch (error) { next(error); }
   });
 
@@ -433,8 +1924,30 @@ function createShopeeAnalyticsRouter({
       ]);
 
       const current = storeDetailMetrics(currentOverview.shops[0] || null);
+
+      // ★ 这家店的 BI 报表是同步来的，还是导进来的 ——
+      //   页面上要标出来：导进来的只到导入那天，
+      //   拿它跟同步来的数字比大小，结论会站不住。
+      const biFacts = shopBiRepository && typeof shopBiRepository.importFacts === 'function'
+        ? await shopBiRepository.importFacts({ shopId, startDate, endDate })
+        : null;
+      const biImported = biFacts ? biIsImported(biFacts) : false;
+      const sources = metricSources(current || {}, { biIsImported: biImported });
+      const summary = sourceSummary(sources);
       const prior = storeDetailMetrics(previousOverview.shops[0] || null);
-      const diagnosis = current ? diagnoseRow(current, prior) : null;
+
+      // What the products say — the visits, the basket, what was saved for
+      // later. The open platform gives none of it, so it is only here when
+      // the seller centre's export has been read.
+      let products = [];
+      if (shopHealthRepository) {
+        try {
+          products = await shopHealthRepository.listProductTraffic({ shopIds: [shopId], limit: 300 });
+        } catch (error) {
+          products = [];
+        }
+      }
+      const diagnosis = current ? diagnoseRow(current, prior, { products }) : null;
       const comparedSkus = addSkuPeriodComparison(skus, previousSkus);
       const skuDiagnosis = diagnoseStoreSkus(comparedSkus, {
         adSpendRatioLimit: current && current.adSpendRatioLimit != null
@@ -492,6 +2005,30 @@ function createShopeeAnalyticsRouter({
           productCard: skus.some(row => row.hasProductCard),
           previousProductCard: previousSkus.some(row => row.hasProductCard),
         },
+        // ★ 每个数是从哪来的 ——
+        //   读者看着一个数，要能知道它是实时取的还是某天导进来的。
+        //   不然「这周比上周涨了 20%」可能只是因为
+        //   两边覆盖的天数不一样。
+        metricSources: sources,
+        metricSourceSummary: summary,
+        biImportFacts: biFacts ? {
+          imported: biImported,
+          rows: biFacts.rowCount,
+          lastDataDate: biFacts.lastDataDate ? String(biFacts.lastDataDate).slice(0, 10) : null,
+          latestWriteAt: biFacts.latestWriteAt ? String(biFacts.latestWriteAt) : null,
+        } : null,
+        metricSourceLabels: {
+          api: sourceLabel('api'),
+          import: sourceLabel('import'),
+          mixed: sourceLabel('mixed'),
+          none: sourceLabel('none'),
+        },
+        metricSourceHints: {
+          api: sourceHint('api'),
+          import: sourceHint('import'),
+          mixed: sourceHint('mixed'),
+          none: sourceHint('none'),
+        },
       });
     } catch (error) {
       next(error);
@@ -526,6 +2063,33 @@ function createShopeeAnalyticsRouter({
       ]);
       const comparison = diagnosePortfolio(overview, previousOverview);
 
+      // ★ 每家店的数是从哪来的 ——
+      //   这一张表把不同来源的数字并排放着：
+      //   销售额与访客来自店铺报表，
+      //   广告费与 ROAS 来自广告接口，
+      //   退货来自 ERP。
+      //   读者比较两行的时候，
+      //   要能知道这两行的「有数」是不是同一个意思。
+      const biImportByShop = new Map();
+      if (shopBiRepository && typeof shopBiRepository.importFacts === 'function') {
+        for (const shop of overview.shops || []) {
+          const facts = await shopBiRepository.importFacts({
+            shopId: shop.shopId, startDate, endDate,
+          });
+          biImportByShop.set(shop.shopId, biIsImported(facts));
+        }
+      }
+      for (const shop of overview.shops || []) {
+        const imported = biImportByShop.get(shop.shopId);
+        const sources = metricSources(
+          { shopBiAvailable: shop.shopBiAvailable, sales: shop.sales },
+          { biIsImported: imported },
+        );
+        shop.metricSources = sources;
+        shop.biImported = Boolean(imported);
+        shop.metricSourceSummary = sourceSummary(sources);
+      }
+
       res.json({
         startDate,
         endDate,
@@ -550,7 +2114,15 @@ function createShopeeAnalyticsRouter({
   });
 
   router.get('/health', (req, res) => {
-    res.json({ ok: true, module: 'shopee-analytics', mode: 'read-only' });
+    // The revision the server is running. The page compares this with the
+    // revision it was given, and says so when they differ — that is how a
+    // stale cached script is told apart from a working one.
+    res.json({
+      ok: true,
+      module: 'shopee-analytics',
+      mode: 'read-only',
+      scriptRevision: typeof scriptRevision === 'string' ? scriptRevision : null,
+    });
   });
 
   router.get('/status/portfolio', async (req, res, next) => {
@@ -622,14 +2194,14 @@ function createShopeeAnalyticsRouter({
       if (shop && shop.analyticsStartDate) {
         const requestedEndDate = req.query.history_end_date
           ? isoDate(req.query.history_end_date, 'history_end_date')
-          : addDays(localIsoDate(new Date(), shop.timezone), -1);
+          : addDays(localIsoDate(new Date(), effectiveShopTimezone(shop)), -1);
 
         if (shop.analyticsStartDate <= requestedEndDate) {
           const coverage = await queryRepository.getBackfillCoverage({
             shopId,
             startDate: shop.analyticsStartDate,
             endDate: requestedEndDate,
-            timezone: shop.timezone,
+            timezone: effectiveShopTimezone(shop),
           });
           const expectedDays = daysInclusive(shop.analyticsStartDate, requestedEndDate);
           const expectedGmsRows = coverage.campaignCount * expectedDays;
@@ -659,12 +2231,1199 @@ function createShopeeAnalyticsRouter({
         }
       }
 
+      // 只读地把「自动刷新计划」告诉页面，让定时设置可见、可核对。
+      // 配置写错不该让整个状态页 500，所以这里单独兜底。
+      let schedule = null;
+      try {
+        schedule = describeSchedule(schedulerConfig());
+      } catch (error) {
+        schedule = null;
+      }
+
       res.json({
         shopId,
         shop,
+        // ★ 把「今天/昨天」是按哪个时区算的、那个时区从哪来，明说。
+        //   推断值不冒充档案已配置；连国家都没有的，source=unresolved
+        //   由状态页告警，不静默按 UTC 计日。
+        timezone: shop ? {
+          value: effectiveShopTimezone(shop),
+          source: timezoneSourceOf(shop),
+          configured: Boolean(shop.timezoneConfigured),
+          countryCode: shop.countryCode || null,
+          marketplaceRegion: shop.marketplaceRegion || null,
+        } : null,
         historyCoverage,
         backup: backupStatus,
         ...status,
+        schedule,
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  /**
+   * How each shop is being run.
+   *
+   * The judgement is the platform's own: it sets a standard for each of
+   * these figures and reports the figure beside it, so a shop is said to
+   * have met a standard only where the platform's line says it did.
+   */
+  /**
+   * The videos and the livestreams of each shop.
+   *
+   * Both belong to the person behind the shop rather than to the shop
+   * itself, so what is shown here is what those two applications
+   * reported for the shops this reader may see.
+   */
+  router.get('/shop-content', async (req, res, next) => {
+    try {
+      const shops = await queryRepository.listShops({ activeOnly: false });
+      const filtered = shops.filter(row => {
+        if (req.query.country && row.countryCode !== req.query.country) return false;
+        if (req.query.brand && row.brandCode !== req.query.brand) return false;
+        if (req.query.shop_id && Number(row.shopId) !== Number(req.query.shop_id)) return false;
+        return true;
+      });
+      const visible = !req.auth || !req.auth.enabled || req.auth.role === ROLE_SUPER_ADMIN
+        ? new Set(filtered.map(row => row.shopId))
+        : new Set(req.auth.shopIds);
+      const allowed = filtered.filter(row => visible.has(row.shopId)).map(row => row.shopId);
+      const limit = Math.min(Number(req.query.limit) || 100, 500);
+      const [videos, videoDaily, sessions] = await Promise.all([
+        queryRepository.listVideoPerformance({ shopIds: allowed, limit }),
+        queryRepository.listVideoDaily({ shopIds: allowed, limit: 200 }),
+        queryRepository.listLivestreamSessions({ shopIds: allowed, limit }),
+      ]);
+      const byId = new Map(shops.map(row => [Number(row.shopId), row]));
+      const withShop = rows => rows.map(row => ({
+        ...row,
+        displayName: (byId.get(row.shopId) || {}).displayName || null,
+        countryCode: (byId.get(row.shopId) || {}).countryCode || null,
+        brandCode: (byId.get(row.shopId) || {}).brandCode || null,
+      }));
+      res.json({
+        shops: filtered.map(row => ({
+          shopId: row.shopId,
+          displayName: row.displayName,
+          countryCode: row.countryCode,
+          brandCode: row.brandCode,
+          videoConnected: Boolean(row.videoUserId),
+          livestreamConnected: Boolean(row.livestreamUserId),
+        })),
+        videos: withShop(videos),
+        videoDaily: withShop(videoDaily),
+        sessions: withShop(sessions),
+      });
+    } catch (error) { next(error); }
+  });
+
+  /**
+   * What the ERP application can give us, and how much of it we have.
+   *
+   * ★ ERP 那一套是店铺经营数据的来源 ——
+   *   营业额、访客、转化率、评分、履约质量、罚分、退货。
+   *   这些数散在好几张表里，读者要自己拼。
+   * ★ 所以这里给两样东西：
+   *   ① 能力清单 —— 每项能力对应 Shopee 的哪个端点、给我们哪些字段、
+   *      我们实际拿到了多少天、覆盖到哪天。
+   *   ② 每家店现在有的数 —— 最新一天的值，和它是哪天的。
+   * ★ 「拿到了多少」和「拿得到多少」是两回事 ——
+   *   分开放，读者才知道缺的是授权还是同步。
+   */
+  router.get('/erp-capability', async (req, res, next) => {
+    try {
+      if (!shopBiRepository) throw scopeError('ERP_CAPABILITY_UNAVAILABLE', 'Shop business information registry is unavailable', 503);
+      const shops = await queryRepository.listShops({ activeOnly: false });
+      const filtered = shops.filter(row => {
+        if (req.query.country && row.countryCode !== req.query.country) return false;
+        if (req.query.brand && row.brandCode !== req.query.brand) return false;
+        if (req.query.shop_id && Number(row.shopId) !== Number(req.query.shop_id)) return false;
+        return true;
+      });
+      const visible = !req.auth || !req.auth.enabled || req.auth.role === ROLE_SUPER_ADMIN
+        ? new Set(filtered.map(row => row.shopId))
+        : new Set(req.auth.shopIds);
+      const allowed = filtered.filter(row => visible.has(row.shopId)).map(row => row.shopId);
+
+      const [biLatest, biCoverage, healthReadings, returnSummary, events, recentReturns] = await Promise.all([
+        shopBiRepository.listLatest({ shopIds: allowed }),
+        shopBiRepository.coverage({ shopIds: allowed }),
+        shopHealthRepository ? shopHealthRepository.listWithShops({ shopIds: allowed }) : [],
+        returnRepository ? returnRepository.summarise({ shopIds: allowed }) : [],
+        shopHealthRepository ? shopHealthRepository.listEvents({ shopIds: allowed, limit: 200 }) : [],
+        returnRepository ? returnRepository.listRecent({ shopIds: allowed, limit: 60 }) : [],
+      ]);
+
+      const biByShop = new Map(biLatest.map(row => [row.shopId, row]));
+      const coverageByShop = new Map(biCoverage.map(row => [row.shopId, row]));
+      const healthByShop = new Map(healthReadings.map(row => [row.shopId, row]));
+      const returnsByShop = new Map(returnSummary.map(row => [row.shopId, row]));
+      const eventKinds = new Map();
+      for (const event of events) {
+        const key = event.kind;
+        if (!eventKinds.has(key)) eventKinds.set(key, { count: 0, lastDate: null, shops: new Set() });
+        const entry = eventKinds.get(key);
+        entry.count += 1;
+        entry.shops.add(event.shopId);
+        const date = String(event.eventDate).slice(0, 10);
+        if (!entry.lastDate || date > entry.lastDate) entry.lastDate = date;
+      }
+
+      // ★ 能力清单：每一项都是 Shopee 的一个端点。
+      const capabilities = [
+        {
+          key: 'shop-traffic',
+          name: '店铺营业额·访客·转化率',
+          endpoint: '/api/v2/business_insights/get_marketing_overview',
+          source: 'shopee_shop_bi_daily',
+          fields: ['营业额', '订单数', '销量', '商品点击', '商品浏览', '访客数', '商品转化率', '下单转化率',
+            '优惠券销售额', '用券买家数', '用券率', '券折扣率', '券成本'],
+        },
+        {
+          key: 'account-health',
+          name: '店铺评分与履约质量',
+          endpoint: '/api/v2/account_health/get_shop_performance',
+          source: 'shopee_shop_health_daily',
+          fields: ['店铺评分', '客服满意率', '回复率', '迟发率', '未履约率', '备货时长', '取消率',
+            '退货退款率', '预订单违规率', '预订单违规金额', '严重商品违规', '其他商品违规', '违禁商品',
+            '假货与侵权', '垃圾商品', '履约失败', '商品下架', '客服失败'],
+        },
+        {
+          key: 'returns',
+          name: '退货退款明细',
+          endpoint: '/api/v2/returns/get_return_list',
+          source: 'shopee_returns',
+          fields: ['退货单号', '订单号', '状态', '原因', '币种', '退款金额', '申请时间', '更新时间'],
+        },
+        {
+          key: 'penalty',
+          name: '罚分记录',
+          endpoint: '/api/v2/account_health/get_penalty_point_history',
+          source: 'shopee_shop_health_events',
+          eventKind: 'penalty_point',
+          fields: ['扣分项', '原因码', '严重程度', '发生日期'],
+        },
+        {
+          key: 'punishment',
+          name: '处罚记录',
+          endpoint: '/api/v2/account_health/get_punishment_history',
+          source: 'shopee_shop_health_events',
+          eventKind: 'punishment',
+          fields: ['处罚项', '原因码', '严重程度', '发生日期'],
+        },
+        {
+          key: 'listings-with-issues',
+          name: '有问题的商品',
+          endpoint: '/api/v2/account_health/get_listings_with_issues',
+          source: 'shopee_shop_health_events',
+          eventKind: 'listing_issue',
+          fields: ['商品编号', '标题', '问题类型', '严重程度', '发生日期'],
+        },
+        {
+          key: 'late-orders',
+          name: '迟发订单',
+          endpoint: '/api/v2/account_health/get_late_orders',
+          source: 'shopee_shop_health_events',
+          eventKind: 'late_order',
+          fields: ['订单号', '原因码', '严重程度', '发生日期'],
+        },
+        {
+          key: 'metric-source',
+          name: '指标来源明细',
+          endpoint: '/api/v2/account_health/get_metric_source_detail',
+          source: 'shopee_shop_health_events',
+          eventKind: 'metric_source',
+          fields: ['指标名', '原因码', '订单明细'],
+        },
+        {
+          key: 'product-traffic',
+          name: '商品流量明细',
+          endpoint: '/api/v2/business_insights/get_marketing_overview',
+          source: 'shopee_product_traffic_daily',
+          fields: ['商品编号', '曝光', '点击', '访客', '加购', '下单'],
+        },
+      ];
+
+      // ★ 每项能力：它归哪个应用、拿得到多少、实际拿到了多少。
+      //   「归哪个应用」是平台定的事实 —— 拿不到就是拿不到，
+      //   与有没有授权无关；「实际拿到了多少」才是我们的同步状况。
+      //   以前这两件事混在一起，读者只看到满屏横杠，
+      //   分不清缺的是授权、缺的是同步，还是这个类别本来就没有。
+      const withCoverage = capabilities.map(capability => {
+        const application = capabilityApplication(capability.key);
+        // ★ 这一项要勾哪个接口、缺了怎么办 ——
+        //   「端点存在但没勾权限」要去后台勾，
+        //   「平台上没这个端点」勾了也没有。
+        //   这两件事要分开写，读者才知道该不该去后台。
+        const endpoint = endpointForCapability(capability.key);
+        if (capability.key === 'shop-traffic') {
+          const days = biCoverage.reduce((sum, row) => sum + row.days, 0);
+          const dates = biCoverage.map(row => String(row.lastDate).slice(0, 10)).sort();
+          return {
+            ...capability,
+            shopsWithData: biCoverage.length,
+            totalDays: days,
+            lastDate: dates.length ? dates[dates.length - 1] : null,
+          };
+        }
+        if (capability.key === 'account-health') {
+          const dates = healthReadings.map(row => String(row.eventDate).slice(0, 10)).sort();
+          return {
+            ...capability,
+            shopsWithData: new Set(healthReadings.map(row => row.shopId)).size,
+            totalDays: new Set(healthReadings.map(row => String(row.eventDate).slice(0, 10))).size,
+            lastDate: dates.length ? dates[dates.length - 1] : null,
+          };
+        }
+        if (capability.key === 'returns') {
+          const dates = recentReturns.map(row => row.createTime).filter(Boolean).map(value =>
+            new Date(Number(value) * 1000).toISOString().slice(0, 10)).sort();
+          return {
+            ...capability,
+            shopsWithData: returnsByShop.size,
+            totalDays: returnSummary.reduce((sum, row) => sum + row.returnCount, 0),
+            lastDate: dates.length ? dates[dates.length - 1] : null,
+          };
+        }
+        if (capability.source === 'shopee_shop_health_events') {
+          // ★ 事件按 kind 分开存 —— 罚分、处罚、有问题的商品、迟发订单各是一种。
+          //   库里实际有哪几种也一并报出来，免得清单上写的和库里对不上。
+          const entry = eventKinds.get(capability.eventKind);
+          return {
+            ...capability,
+            shopsWithData: entry ? entry.shops.size : 0,
+            totalDays: entry ? entry.count : 0,
+            lastDate: entry ? entry.lastDate : null,
+          };
+        }
+        return {
+          ...capability,
+          application,
+          applicationCategory: appCategoryForRole(application) || null,
+          shopsWithData: 0, totalDays: 0, lastDate: null,
+        };
+      });
+
+      // ★ 每家店接了哪些应用，要问令牌表 ——
+      //   表格里「还没有数」的那几列，看不出是没授权还是没同步。
+      //   这一列说清楚，读者才知道该去授权还是该去看同步。
+      //
+      // ★ 不只问 ERP ——
+      //   营业额与访客归 Marketing，退货与评分归 ERP。
+      //   两者的授权是分开的：接了 ERP 的店未必接了 Marketing，
+      //   所以一次问全，才分得出「这家店根本没有这个应用」。
+      // ★ 每一个后台的应用都要问一遍 ——
+      //   读者看到「营业额是空的」时，要能分得出
+      //   是这家店没接那个应用，还是别的。
+      const APPLICATION_ROLES = [
+        'ERP', 'MARKETING', 'STORE_OPS_BRAIN', 'ADS', 'BRAND_PORTAL', 'VIDEO', 'ONLINE',
+      ];
+      const applicationStates = new Map();
+      // ★ 应用的名字只有一处 ——
+      //   `src/backend-applications.js` 记着后台 App List 的原样，
+      //   页面上的名字从那里来。
+      //   以前名字在三个地方各写一遍，
+      //   改一处就漏一处 —— 而读者要在后台对上号，
+      //   名字对不上他就去错的应用里改了。
+      const applicationCatalogue = {};
+      for (const [backend, application] of Object.entries(BACKEND_APPLICATIONS)) {
+        applicationCatalogue[backend] = {
+          backend,
+          name: application.backendName,
+          category: application.appCategory,
+          livePartnerId: application.livePartnerId,
+          testPartnerId: application.testPartnerId,
+        };
+      }
+      await Promise.all(filtered.map(async row => {
+        const states = {};
+        for (const role of APPLICATION_ROLES) {
+          if (!shopeeTokenRepository || typeof shopeeTokenRepository.state !== 'function') {
+            states[role] = 'unknown';
+            continue;
+          }
+          const token = await shopeeTokenRepository.state({ appRole: role, shopId: row.shopId });
+          states[role] = token.state;
+        }
+        applicationStates.set(row.shopId, states);
+      }));
+      const erpStates = new Map([...applicationStates].map(([shopId, states]) => [shopId, states.ERP]));
+
+      // ★ 把端点信息挂到每一项上 ——
+      //   页面要说得出「这一项要勾哪个接口」。
+      for (const capability of withCoverage) {
+        capability.endpointInfo = endpointForCapability(capability.key);
+      }
+
+      const shopRows = filtered.map(row => {
+        const bi = biByShop.get(row.shopId) || null;
+        const health = healthByShop.get(row.shopId) || null;
+        const returns = returnsByShop.get(row.shopId) || null;
+        const coverage = coverageByShop.get(row.shopId) || null;
+        return {
+          shopId: row.shopId,
+          displayName: row.displayName,
+          operatorLabel: row.operatorLabel || row.displayName,
+          countryCode: row.countryCode,
+          countryName: row.countryName,
+          brandCode: row.brandCode,
+          brandName: row.brandName,
+          currency: row.currency,
+          erpState: erpStates.get(row.shopId) || 'unknown',
+          // 这家店接了哪些应用 —— 前端按这个决定显示哪些板块。
+          applications: applicationStates.get(row.shopId) || {},
+          // ★ 这一行的名字从权威源来 —— 前端不再自己写一遍。
+          applicationNames: Object.fromEntries(
+            Object.entries(applicationCatalogue).map(([backend, application]) => [
+              backend, application.name,
+            ]),
+          ),
+          applicationCategories: Object.fromEntries(
+            Object.entries(applicationCatalogue).map(([backend, application]) => [
+              backend, application.category,
+            ]),
+          ),
+          bi,
+          biDays: coverage ? coverage.days : 0,
+          biFirstDate: coverage ? String(coverage.firstDate).slice(0, 10) : null,
+          health,
+          returns: returns
+            ? { returnCount: returns.returnCount, refundTotal: returns.refundTotal, lastUpdate: returns.lastUpdate }
+            : null,
+        };
+      });
+
+      res.json({
+        capabilities: withCoverage,
+        shops: shopRows,
+        // ★ 每个应用类别的能力边界 ——
+        //   「这一项归 Marketing 类」和「ERP System 类拿不到 BI 流量」
+        //   都要写在页面上，否则读者看到横杠时，
+        //   不知道是缺授权、缺同步，还是这个类别本来就没有这一项。
+        applicationLimits: Object.fromEntries(
+          [...new Set(withCoverage.map(capability => capability.application).filter(Boolean))]
+            .map(application => [application, {
+              backendName: backendNameForRole(application),
+              category: appCategoryForRole(application) || null,
+              cannotGet: limitsForApplication(application),
+            }]),
+        ),
+        // ★★ 官方的**全部 12 个** App Category 边界 ——
+        //   包括我们后台**没有**对应应用的那 4 个
+        //   （Product Management、Accounting And Finance、
+        //     Consignment Service System、Seller Logistics）。
+        // ★ 为什么连没接入的也要下发 ——
+        //   读者在自己的后台里能看见这 12 个类别，
+        //   而页面上以前只列了我们有的那 8 个 →
+        //   他在后台看到「Accounting And Finance」，
+        //   到页面上却查不到它是什么、能不能拿。
+        //   → 现在 12 个都在，标明哪些是我们已接入的。
+        // ★ 「我们用它取」这一列要照实说 ——
+        //   没接入的类别写「本系统未接入」，
+        //   别让读者以为系统漏了同步。
+        applicationCategoryScopes: allCategoryScopes().map(scope => {
+          const application = applicationForCategory(scope.category);
+          return {
+            ...scope,
+            // 我们后台有哪个应用属于这个类别
+            application: application || null,
+            backendName: application ? backendNameForRole(application) : null,
+            // 本系统在这个类别上接了哪几项能力
+            usedCapabilities: application
+              ? capabilities.filter(item => item.application === application).map(item => item.name)
+              : [],
+            integrated: Boolean(application),
+          };
+        }),
+        returns: recentReturns,
+        events,
+        // 库里实际有哪几种事件 —— 清单上写的那几种之外，还有的也报出来。
+        eventKinds: Array.from(eventKinds.entries()).map(([kind, entry]) => ({
+          kind, count: entry.count, shops: entry.shops.size, lastDate: entry.lastDate,
+        })),
+        totals: {
+          shops: shopRows.length,
+          shopsWithBi: biLatest.length,
+          shopsWithHealth: healthReadings.length,
+          returnCount: returnSummary.reduce((sum, row) => sum + row.returnCount, 0),
+          eventCount: events.length,
+        },
+      });
+    } catch (error) { next(error); }
+  });
+
+  router.get('/shop-health', async (req, res, next) => {
+    try {
+      const shops = await queryRepository.listShops({ activeOnly: false });
+      const filtered = shops.filter(row => {
+        if (req.query.country && row.countryCode !== req.query.country) return false;
+        if (req.query.brand && row.brandCode !== req.query.brand) return false;
+        if (req.query.shop_id && Number(row.shopId) !== Number(req.query.shop_id)) return false;
+        return true;
+      });
+      // An operator only sees the shops assigned to them. The check that
+      // refuses a shop throws, so it cannot be used to narrow a list —
+      // the visible set is worked out instead.
+      const visible = !req.auth || !req.auth.enabled || req.auth.role === ROLE_SUPER_ADMIN
+        ? new Set(filtered.map(row => row.shopId))
+        : new Set(req.auth.shopIds);
+      const allowed = filtered
+        .filter(row => visible.has(row.shopId))
+        .map(row => row.shopId);
+      if (!shopHealthRepository) throw scopeError('SHOP_HEALTH_UNAVAILABLE', 'Shop health registry is unavailable', 503);
+      const readings = await shopHealthRepository.listWithShops({ shopIds: allowed });
+      // ★ 平台最近一次报的扣分 / 处罚条数（存在快照表里）。
+      //   没有这一句，页面上的「违规」列就只能显示 get_shop_performance
+      //   里那几个恒为 null 的违规计数 —— 永远是「—」。
+      const violationSnapshots = shopHealthRepository
+        && typeof shopHealthRepository.latestViolationSnapshots === 'function'
+        ? await shopHealthRepository.latestViolationSnapshots(allowed)
+        : new Map();
+
+      // ★ 每家店到底接没接 ERP，要去令牌表里问，不能拿「有没有读数」当答案。
+      //   「没有读数」可能是三件不同的事：
+      //     没授权     —— 那家店压根没接这个应用；
+      //     接了没跑   —— 授权是好的，但同步没把它取回来；
+      //     跑了没数   —— 平台那边今天没有这个数。
+      //   三件事要办的事完全不同，所以要分开说。
+      const erpStates = new Map();
+      for (const shopId of allowed) {
+        let state = 'unknown';
+        if (shopeeTokenRepository && typeof shopeeTokenRepository.state === 'function') {
+          const token = await shopeeTokenRepository.state({ appRole: 'ERP', shopId });
+          state = token.state;
+        }
+        erpStates.set(shopId, state);
+      }
+
+      const rows = readings.map(reading => {
+        const measures = evaluateMeasures(reading, reading.targets);
+        const standing = overallStatus(measures);
+        return {
+          shopId: reading.shopId,
+          displayName: reading.displayName,
+          countryCode: reading.countryCode,
+          // ★ 国家名一起给 —— 页面上要按国家分列看，
+          //   而 country_code 只有一个代码（ID / MY / TH），
+          //   读者要的是「印度尼西亚」这种能一眼认出来的名字。
+          countryName: countryName(reading.countryCode),
+          brandCode: reading.brandCode,
+          brandName: reading.brandName,
+          currency: reading.currency,
+          eventDate: reading.eventDate,
+          status: standing.status,
+          breachCount: standing.breachCount,
+          measureCount: standing.measureCount,
+          violationTotal: violationTotal(reading),
+          // ★ 平台自己报的扣分与处罚条数（来自最近一次快照）。
+          //   violationTotal 是 get_shop_performance 里那几个违规计数，
+          //   实测对所有店都是 null —— 拿它算总数永远算不出来。
+          violation: (violationSnapshots && violationSnapshots.get(reading.shopId)) || null,
+          fulfillmentFailed: reading.fulfillmentFailed,
+          listingFailed: reading.listingFailed,
+          customServiceFailed: reading.customServiceFailed,
+          measures,
+        };
+      });
+      rows.sort((a, b) => {
+        const order = { poor: 0, watch: 1, unknown: 2, good: 3 };
+        const byStatus = order[a.status] - order[b.status];
+        if (byStatus) return byStatus;
+        return (a.shopRating ?? 99) - (b.shopRating ?? 99);
+      });
+
+      // The shops that have no reading yet. They are not unhealthy — they
+      // have not been read. And the reason they have not been read is not
+      // always the same, so the reason is carried with them:
+      //
+      //   'none'      — this shop never authorized ERP. Nothing is broken;
+      //                  it simply is not connected.
+      //   'expired'   — it authorized ERP and the authorization lapsed.
+      //                  That is a real thing to fix.
+      //   'valid'     — authorized and current, so the figures are simply
+      //                  not there yet. The synchronization is what to look
+      //                  at, not the authorization.
+      //
+      // Before this was asked of the token table, every one of them was
+      // called "missing an ERP connection" — which was false for five of
+      // the seven shops: they were authorized all along.
+      const missing = filtered
+        .filter(row => visible.has(row.shopId))
+        .filter(row => !rows.some(reading => reading.shopId === row.shopId))
+        .map(row => {
+          const erpState = erpStates.get(row.shopId) || 'unknown';
+          return {
+            shopId: row.shopId,
+            displayName: row.displayName || row.operatorLabel || `Shop ${row.shopId}`,
+            countryCode: row.countryCode,
+            brandCode: row.brandCode,
+            status: 'unconnected',
+            erpState,
+            // Why there is no reading, said the way a reader can act on it.
+            reason: erpState === 'none'
+              ? 'NOT_AUTHORIZED'
+              : erpState === 'expired'
+                ? 'AUTHORIZATION_LAPSED'
+                : erpState === 'valid'
+                  ? 'NOT_SYNCED_YET'
+                  : 'UNKNOWN',
+          };
+        });
+
+      // Every shop the reader may see, in one list, whether or not it has
+      // been read yet. The page is about the shops; a shop that has not been
+      // read yet is part of the answer, not an omission from it.
+      const allShops = [
+        ...rows.map(row => ({ ...row, connected: true, erpState: erpStates.get(row.shopId) || 'unknown' })),
+        ...missing.map(row => ({
+          shopId: row.shopId,
+          displayName: row.displayName,
+          countryCode: row.countryCode,
+          brandCode: row.brandCode,
+          eventDate: null,
+          status: 'unconnected',
+          breachCount: 0,
+          measureCount: 0,
+          violationTotal: null,
+          measures: [],
+          connected: false,
+          erpState: row.erpState,
+          reason: row.reason,
+        })),
+      ];
+
+      const events = await shopHealthRepository.listEvents({ shopIds: allowed, limit: 300 });
+
+      // ★ 这一页摆着两种来源的数 ——
+      //   那八个度量是 ERP 接口同步来的，
+      //   商品流量明细是卖家中心导出来的，
+      //   两者在同一个抽屉里并排出现。
+      //   读者看到「转化率」会以为是实时的，
+      //   而导出来的数只到导入那天为止。
+      const healthFacts = shopHealthRepository && typeof shopHealthRepository.importFacts === 'function'
+        ? await shopHealthRepository.importFacts({ table: 'shopee_shop_health_daily', shopIds: allowed })
+        : null;
+      const productFacts = shopHealthRepository && typeof shopHealthRepository.importFacts === 'function'
+        ? await shopHealthRepository.importFacts({ table: 'shopee_product_traffic_daily', shopIds: allowed })
+        : null;
+      const healthImported = healthFacts ? biIsImported(healthFacts) : false;
+      const productImported = productFacts ? biIsImported(productFacts) : false;
+
+      res.json({
+        rows: allShops,
+        missing,
+        events,
+        // ★ 每组数是从哪来的 ——
+        //   度量是接口同步的，商品明细是导出来的。
+        sources: {
+          measures: {
+            fetch: healthImported ? 'import' : 'api',
+            rows: healthFacts ? healthFacts.rowCount : 0,
+            firstDataDate: healthFacts && healthFacts.firstDataDate
+              ? String(healthFacts.firstDataDate).slice(0, 10) : null,
+            lastDataDate: healthFacts && healthFacts.lastDataDate
+              ? String(healthFacts.lastDataDate).slice(0, 10) : null,
+          },
+          productTraffic: {
+            fetch: productImported ? 'import' : 'api',
+            rows: productFacts ? productFacts.rowCount : 0,
+            firstDataDate: productFacts && productFacts.firstDataDate
+              ? String(productFacts.firstDataDate).slice(0, 10) : null,
+            lastDataDate: productFacts && productFacts.lastDataDate
+              ? String(productFacts.lastDataDate).slice(0, 10) : null,
+          },
+        },
+        // How many shops are authorized for ERP, and how many of those have
+        // a reading yet. The two numbers together say whether the problem
+        // is the authorization or the synchronization.
+        erpSummary: {
+          authorized: [...erpStates.values()].filter(state => state === 'valid' || state === 'expired').length,
+          lapsed: [...erpStates.values()].filter(state => state === 'expired').length,
+          notAuthorized: [...erpStates.values()].filter(state => state === 'none').length,
+          withReading: rows.length,
+        },
+        measures: MEASURES.map(spec => ({
+          key: spec.key, label: spec.label, labelEn: spec.labelEn, kind: spec.kind, better: spec.better,
+        })),
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  /**
+   * What the shop's products drew: the visits, the pages, what went into
+   * the basket and what was saved for later.
+   *
+   * The open platform gives none of this — it is the seller centre's
+   * export that carries it — so it is kept where the exports are read
+   * into, and asked for here.
+   */
+  router.get('/product-traffic', async (req, res, next) => {
+    try {
+      const shopId = req.query.shop_id ? positiveInt(req.query.shop_id, 'shop_id') : null;
+      // Several shops may be asked for at once: the funnel reads them
+      // together when no shop has been chosen.
+      const wanted = String(req.query.shop_ids || '').trim();
+      const wantedIds = wanted
+        ? wanted.split(',').map(value => Number(value.trim())).filter(Boolean)
+        : null;
+      const rowKind = req.query.row_kind ? String(req.query.row_kind) : 'PRODUCT';
+      const shops = await queryRepository.listShops({ activeOnly: false });
+      const visible = !req.auth || !req.auth.enabled || req.auth.role === ROLE_SUPER_ADMIN
+        ? new Set(shops.map(row => row.shopId))
+        : new Set(req.auth.shopIds || []);
+      const allowed = shops
+        .filter(row => visible.has(row.shopId)
+          && (!shopId || row.shopId === shopId)
+          && (!wantedIds || wantedIds.includes(row.shopId)))
+        .map(row => row.shopId);
+      if (!allowed.length) {
+        res.json({ rows: [], totals: null });
+        return;
+      }
+      // The products gathered under the parent they share, when asked for:
+      // the same figures, read as families rather than one at a time.
+      const byParent = String(req.query.by_parent || '') === '1';
+      const rows = byParent
+        ? await shopHealthRepository.listProductTrafficByParentSku({
+          shopIds: allowed, limit: positiveInt(req.query.limit || 300, 'limit'),
+        })
+        : await shopHealthRepository.listProductTraffic({
+          shopIds: allowed, rowKind, limit: positiveInt(req.query.limit || 300, 'limit'),
+        });
+      // The totals are the shop's own figures for the period, which is
+      // what the figures below are parts of.
+      // ★ 这些店接没接 Marketing（Business Insights 归它）——
+      //   漏斗的数据取不到时，要能说清是没授权还是这个类别拿不到。
+      // ★ 这些数是导进来的吗 ——
+      //   平台没有取商品流量的接口，
+      //   它只能从卖家中心导出后导入。
+      const productFacts = shopHealthRepository && typeof shopHealthRepository.importFacts === 'function'
+        ? await shopHealthRepository.importFacts({ table: 'shopee_product_traffic_daily', shopIds: allowed })
+        : null;
+      const productImported = productFacts ? biIsImported(productFacts) : false;
+
+      const marketingStates = {};
+      for (const id of allowed) {
+        if (!shopeeTokenRepository || typeof shopeeTokenRepository.state !== 'function') {
+          marketingStates[id] = 'unknown';
+          continue;
+        }
+        // ★ 查的是能取店铺流量的那个应用 ——
+        //   后台的 Marketing（2041936），系统里叫 STORE_OPS_BRAIN。
+        //   MARKETING 用的是 Affiliate 类，拿不到流量。
+        const token = await shopeeTokenRepository.state({ appRole: 'STORE_OPS_BRAIN', shopId: id });
+        marketingStates[id] = token.state;
+      }
+      const totals = rows.reduce((sum, row) => ({
+        productImpression: sum.productImpression + (row.productImpression || 0),
+        productClicks: sum.productClicks + (row.productClicks || 0),
+        productVisitors: sum.productVisitors + (row.productVisitors || 0),
+        productPageViews: sum.productPageViews + (row.productPageViews || 0),
+        bounceVisitors: sum.bounceVisitors + (row.bounceVisitors || 0),
+        searchClicks: sum.searchClicks + (row.searchClicks || 0),
+        likes: sum.likes + (row.likes || 0),
+        addToCartVisitors: sum.addToCartVisitors + (row.addToCartVisitors || 0),
+        addToCartUnits: sum.addToCartUnits + (row.addToCartUnits || 0),
+      }), {
+        productImpression: 0, productClicks: 0, productVisitors: 0, productPageViews: 0,
+        bounceVisitors: 0, searchClicks: 0, likes: 0, addToCartVisitors: 0, addToCartUnits: 0,
+      });
+      const rate = (part, whole) => (whole ? part / whole : null);
+      // The products that were put in baskets and not bought: a customer
+      // who did that was close to buying, and something stood in the way.
+      const dropoffs = findAddToCartDropoffs(rows, {
+        minAddToCartVisitors: req.query.min_add_to_cart_visitors
+          ? Number(req.query.min_add_to_cart_visitors) : undefined,
+        maxBuyerRate: req.query.max_buyer_rate
+          ? Number(req.query.max_buyer_rate) : undefined,
+      });
+      res.json({
+        rows,
+        totals: {
+          ...totals,
+          bounceRate: rate(totals.bounceVisitors, totals.productVisitors),
+          addToCartRate: rate(totals.addToCartVisitors, totals.productVisitors),
+        },
+        dropoffs,
+        rules: ADD_TO_CART_RULES,
+        // ★ 这些店接没接能取自然流量的那个应用 ——
+        //   Business Insights 归 Marketing 类，ERP System 类拿不到。
+        //   取不到时要能说清是缺授权，还是这个类别本来就没有这一项。
+        applications: marketingStates,
+        // ★ 这些数是导进来的 ———
+        //   平台没有取商品流量的接口，
+        //   它只能从卖家中心导出后导入，
+        //   所以只到导入那天为止。
+        source: {
+          fetch: productImported ? 'import' : 'api',
+          rows: productFacts ? productFacts.rowCount : 0,
+          firstDataDate: productFacts && productFacts.firstDataDate
+            ? String(productFacts.firstDataDate).slice(0, 10) : null,
+          lastDataDate: productFacts && productFacts.lastDataDate
+            ? String(productFacts.lastDataDate).slice(0, 10) : null,
+        },
+        // ★ 后台的类别名 —— 照后台 App List 写，
+        //   读者要能在自己的后台里对上号。
+        //   而能取店铺流量的是后台的 Marketing 应用，
+        //   系统里叫 STORE_OPS_BRAIN；
+        //   MARKETING 用的是 Affiliate 类，拿不到。
+        applicationCategory: appCategoryForRole('STORE_OPS_BRAIN'),
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  /**
+   * 订单的概览。
+   *
+   * ★ 金额**按币种分开** ——
+   *   几家店的货币不同，加在一起的那个数什么都不是。
+   * ★ 「有多少笔有金额」也报出来 ——
+   *   平台只在明确要求时才给金额，
+   *   所以「金额 0」有两种可能：
+   *   没有订单，或者有订单但没拿到金额。
+   *   这两个不能混成一句话。
+   */
+  router.get('/orders/summary', async (req, res, next) => {
+    try {
+      const startDate = isoDate(req.query.start_date, 'start_date');
+      const endDate = isoDate(req.query.end_date, 'end_date');
+      if (startDate > endDate) throw new Error('start_date must be <= end_date');
+
+      const shops = await queryRepository.listShops({ activeOnly: false });
+      const wanted = String(req.query.shop_ids || '').trim();
+      let targets;
+      if (wanted) {
+        const ids = wanted.split(',').map(value => Number(value.trim())).filter(Boolean);
+        targets = shops.filter(row => ids.includes(row.shopId));
+        if (targets.length !== ids.length) {
+          res.status(404).json({ error: 'SHOP_NOT_CONFIGURED', message: '有店铺未配置' });
+          return;
+        }
+      } else if (req.query.shop_id) {
+        const shopId = positiveInt(req.query.shop_id, 'shop_id');
+        targets = shops.filter(row => row.shopId === shopId);
+        if (!targets.length) {
+          res.status(404).json({ error: 'SHOP_NOT_CONFIGURED', message: `Shop ${shopId} is not configured` });
+          return;
+        }
+      } else {
+        const country = String(req.query.country || '');
+        const brand = String(req.query.brand || '');
+        targets = shops.filter(row =>
+          (!country || row.countryCode === country)
+          && (!brand || row.brandCode === brand));
+      }
+      if (!targets.length) {
+        res.status(404).json({ error: 'NO_SHOP_MATCHES', message: '没有符合筛选条件的店铺' });
+        return;
+      }
+      for (const target of targets) assertShopAccess(req, target.shopId);
+
+      const timezone = effectiveShopTimezone(targets[0]);
+      const rows = await queryRepository.getOrderSummary({
+        shopIds: targets.map(row => row.shopId), startDate, endDate, timezone,
+      });
+
+      // 合计
+      let orders = 0, cancelled = 0, withAmount = 0, revenue = 0;
+      const byStatus = new Map();
+      const byCurrency = new Map();
+      const byDay = new Map();
+      for (const row of rows) {
+        const count = Number(row.orders) || 0;
+        const amount = Number(row.amount) || 0;
+        const isRevenue = REVENUE_ORDER_STATUSES.has(row.order_status);
+        const isCancelled = CANCELLED_ORDER_STATUSES.has(row.order_status);
+        orders += count;
+        if (isCancelled) cancelled += count;
+        if (isRevenue) revenue += count;
+        withAmount += Number(row.with_amount) || 0;
+
+        // ★ 按「状态 + 币种」分 ——
+        //   金额**不能跨币种相加**：
+        //   一家店的 IDR 加上另一家店的 MYR，
+        //   得到的那个数什么都不是。
+        const statusKey = `${row.order_status}|${row.currency}`;
+        const status = byStatus.get(statusKey) || {
+          status: row.order_status, currency: row.currency, orders: 0, amount: 0,
+        };
+        status.orders += count;
+        status.amount += amount;
+        byStatus.set(statusKey, status);
+
+        // ★ 营业额只算真的收到了钱的那些 ——
+        //   取消掉的、没付的、要退的都不算。
+        const currency = byCurrency.get(row.currency) || { currency: row.currency, amount: 0, orders: 0, paidOrders: 0 };
+        currency.orders += count;
+        if (isRevenue) {
+          currency.amount += amount;
+          currency.paidOrders += count;
+        }
+        byCurrency.set(row.currency, currency);
+
+        // ★ 按天也一样 —— 每行带自己的币种。
+        const dayKey = `${row.event_date}|${row.currency}`;
+        const day = byDay.get(dayKey) || {
+          date: row.event_date, currency: row.currency,
+          orders: 0, paidOrders: 0, cancelledOrders: 0, gmv: 0,
+        };
+        day.orders += count;
+        if (isCancelled) day.cancelledOrders += count;
+        // ★ 金额这一列是营业额 —— 只算真的收到了钱的那些。
+        if (isRevenue) {
+          day.paidOrders += count;
+          day.gmv += amount;
+        }
+        byDay.set(dayKey, day);
+      }
+
+      const paidOrders = revenue;
+      res.json({
+        shops: targets.map(row => ({
+          shopId: row.shopId, displayName: row.displayName,
+          countryCode: row.countryCode, brandCode: row.brandCode, timezone: effectiveShopTimezone(row),
+        })),
+        timezone,
+        startDate,
+        endDate,
+        summary: {
+          orders,
+          paidOrders,
+          cancelledOrders: cancelled,
+          cancelRate: orders ? Number(((cancelled / orders) * 100).toFixed(2)) : 0,
+          // ★ 有多少笔真的拿到了金额 ——
+          //   没有金额的那些不参与金额的合计。
+          ordersWithAmount: withAmount,
+          ordersWithoutAmount: orders - withAmount,
+        },
+        // ★ 金额按币种分开 —— 加起来没有意义。
+        byCurrency: [...byCurrency.values()].map(row => ({
+          currency: row.currency,
+          amount: row.amount,
+          orders: row.orders,
+          paidOrders: row.paidOrders,
+          // ★ 一单都没有的时候是「没有」，不是「零」——
+          //   页面上会显示成「—」。
+          averageOrderValue: row.paidOrders ? Number((row.amount / row.paidOrders).toFixed(2)) : null,
+        })),
+        byStatus: [...byStatus.values()].sort((a, b) => (
+          b.orders - a.orders || String(a.currency).localeCompare(String(b.currency))
+        )),
+        byDay: [...byDay.values()].sort((a, b) => (
+          String(a.date).localeCompare(String(b.date)) || String(a.currency).localeCompare(String(b.currency))
+        )),
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  /** 一行一笔订单。 */
+  router.get('/orders/list', async (req, res, next) => {
+    try {
+      const startDate = isoDate(req.query.start_date, 'start_date');
+      const endDate = isoDate(req.query.end_date, 'end_date');
+      if (startDate > endDate) throw new Error('start_date must be <= end_date');
+
+      const shops = await queryRepository.listShops({ activeOnly: false });
+      const wanted = String(req.query.shop_ids || '').trim();
+      let targets;
+      if (wanted) {
+        const ids = wanted.split(',').map(value => Number(value.trim())).filter(Boolean);
+        targets = shops.filter(row => ids.includes(row.shopId));
+      } else if (req.query.shop_id) {
+        const shopId = positiveInt(req.query.shop_id, 'shop_id');
+        targets = shops.filter(row => row.shopId === shopId);
+      } else {
+        const country = String(req.query.country || '');
+        const brand = String(req.query.brand || '');
+        targets = shops.filter(row =>
+          (!country || row.countryCode === country)
+          && (!brand || row.brandCode === brand));
+      }
+      if (!targets.length) {
+        res.status(404).json({ error: 'NO_SHOP_MATCHES', message: '没有符合筛选条件的店铺' });
+        return;
+      }
+      for (const target of targets) assertShopAccess(req, target.shopId);
+
+      const pageSize = Math.min(200, Math.max(1, Number(req.query.page_size) || 50));
+      const page = Math.max(1, Number(req.query.page) || 1);
+      const status = String(req.query.status || '').trim().toUpperCase() || null;
+
+      const result = await queryRepository.listOrders({
+        shopIds: targets.map(row => row.shopId), startDate, endDate,
+        timezone: effectiveShopTimezone(targets[0]),
+        status,
+        limit: pageSize,
+        offset: (page - 1) * pageSize,
+      });
+      const names = new Map(targets.map(row => [row.shopId, row.displayName]));
+      res.json({
+        shops: targets.map(row => ({
+          shopId: row.shopId, displayName: row.displayName,
+          countryCode: row.countryCode, brandCode: row.brandCode, timezone: effectiveShopTimezone(row),
+        })),
+        startDate, endDate, status, page, pageSize,
+        total: result.total,
+        rows: result.rows.map(row => ({
+          // ★ postgres 把 bigint 当字符串送回来 ——
+          //   而这张表是按数字建好的，
+          //   不转一下就查不到名字，
+          //   页面上那一列就变成一串数字。
+          shopId: Number(row.shop_id),
+          shopName: names.get(Number(row.shop_id)) || row.shop_id,
+          orderSn: row.order_sn,
+          orderStatus: row.order_status,
+          currency: row.currency,
+          totalAmount: row.total_amount === null ? null : Number(row.total_amount),
+          createdAt: row.created_at,
+          updatedAt: row.updated_at,
+          itemCount: row.item_count,
+          skuCount: row.skus,
+        })),
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  /**
+   * 单笔订单明细。
+   *
+   * ★ 费用拆分是点开的这一刻用 ERP 令牌实时向平台取的，
+   *   不是从别的表算出来的 —— 所以抓不到时只给原因，
+   *   不给任何数字，也不返回 500 让页面看起来像「有数据但坏了」。
+   */
+  router.get('/orders/detail', async (req, res, next) => {
+    try {
+      const shopId = positiveInt(req.query.shop_id, 'shop_id');
+      const orderSn = String(req.query.order_sn || '').trim();
+      if (!/^[A-Za-z0-9_-]{4,64}$/.test(orderSn)) {
+        res.status(400).json({ error: 'INVALID_ORDER_SN', message: 'order_sn 格式不正确' });
+        return;
+      }
+      assertShopAccess(req, shopId);
+      if (!orderDetailService) {
+        res.json({
+          orderSn,
+          items: [],
+          feeGroups: [],
+          feeStatus: {
+            ok: false,
+            reason: '订单明细服务未启用（服务端未配置 ERP 取数）',
+            source: '/api/v2/payment/get_escrow_detail',
+            fetchedAt: null,
+          },
+        });
+        return;
+      }
+      const detail = await orderDetailService.loadOrder({ shopId, orderSn });
+      if (!detail) {
+        res.status(404).json({ error: 'ORDER_NOT_FOUND', message: '没有找到这笔订单' });
+        return;
+      }
+      res.json(detail);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get('/funnel', async (req, res, next) => {
+    try {
+      const startDate = isoDate(req.query.start_date, 'start_date');
+      const endDate = isoDate(req.query.end_date, 'end_date');
+      if (startDate > endDate) throw new Error('start_date must be <= end_date');
+
+      const shops = await queryRepository.listShops({ activeOnly: false });
+      // One shop, or the shops a filter picks out. The funnel reads a
+      // single shop the same way it reads several, so the figures for all
+      // of them are the ones already gathered.
+      const wanted = String(req.query.shop_ids || '').trim();
+      let targets;
+      if (wanted) {
+        const ids = wanted.split(',').map(value => Number(value.trim())).filter(Boolean);
+        targets = shops.filter(row => ids.includes(row.shopId));
+        if (targets.length !== ids.length) {
+          res.status(404).json({ error: 'SHOP_NOT_CONFIGURED', message: '有店铺未配置' });
+          return;
+        }
+      } else if (req.query.shop_id) {
+        const shopId = positiveInt(req.query.shop_id, 'shop_id');
+        targets = shops.filter(row => row.shopId === shopId);
+        if (!targets.length) {
+          res.status(404).json({ error: 'SHOP_NOT_CONFIGURED', message: `Shop ${shopId} is not configured` });
+          return;
+        }
+      } else {
+        const country = String(req.query.country || '');
+        const brand = String(req.query.brand || '');
+        targets = shops.filter(row =>
+          (!country || row.countryCode === country)
+          && (!brand || row.brandCode === brand));
+      }
+      if (!targets.length) {
+        res.status(404).json({ error: 'NO_SHOP_MATCHES', message: '没有符合筛选条件的店铺' });
+        return;
+      }
+      for (const target of targets) assertShopAccess(req, target.shopId);
+
+      // The shops may sit in different time zones; the days are drawn
+      // with the first shop's, and the reader is told which.
+      const timezone = effectiveShopTimezone(targets[0]);
+      const { days, sources, firstHealthDate, affiliateLatestDate } = await queryRepository.getShopFunnelDaily({
+        shopIds: targets.map(row => row.shopId),
+        startDate,
+        endDate,
+        timezone,
+      });
+      const { dates, rows } = buildFunnelRows(days, sources);
+
+      // ★ 空格子不再一律写「—」。
+      //   店铺健康端点只给当期读数，过去某天没抓 = 永久缺口；
+      //   访客与直播缺数 = 需要授权 Brand Portal。原因只在这里算一次，
+      //   页面照着渲染，免得读者把「没有数」当成「那天是 0」。
+      const { byDate: dayFlags, healthGaps } = buildDayStatus({
+        days,
+        today: localIsoDate(new Date(), timezone),
+        firstHealthDate,
+        affiliateLatestDate,
+        // ★ 直播组缺数时要说清是「没接 Brand Portal」还是「当天没开播」——
+        //   全都授权了才算接通（多店时只接了一部分，那还是缺数据）。
+        brandPortalAuthorized: targets.length > 0
+          && targets.every(row => row.brandPortalAuthorized === true),
+      });
+
+      // ★ 店铺访客与流量那一组，是同步来的还是导进来的 ——
+      //   ★ 表里现在**写着**来源（data_source），
+      //   不用再靠「一次导入把一批行在同一瞬间写进去」的痕迹去猜 ——
+      //   ★ 以前这里是靠**正则匹配文案**来判断的
+      //   （/Business Insights|营业额报表/），
+      //   那是把话说在哪当成了判断依据：
+      //   改一次文案，判定就失灵了 ——
+      //   页面会把导入的数说成接口同步来的。
+      //
+      // ★ 这里分两件事，别混 ——
+      //   · 每一行（那一组数）是从哪儿来的 → 按**天**看
+      //   · 这几**家店**整体是导入的还是同步的 → 按**店**看
+      //   两者的答案不一定一样。
+      const sourceOfDay = day => (day && day.dataSource) || 'UNKNOWN';
+      const daysWithSource = days.filter(day => sourceOfDay(day) !== 'UNKNOWN');
+      const importedDays = daysWithSource.filter(day => sourceOfDay(day) === 'SELLER_CENTRE_EXPORT');
+      const apiDays = daysWithSource.filter(day => sourceOfDay(day) === 'PLATFORM_API');
+      const mixedSource = importedDays.length > 0 && apiDays.length > 0;
+      const allImportedDays = daysWithSource.length > 0
+        && importedDays.length === daysWithSource.length;
+
+      // ★ 按**店**看 —— 每一家自己的来源 ——
+      //   靠来源列判定，不是靠写入痕迹：
+      //   一次同步碰上网络中断也会写两批，
+      //   那种情况痕迹会误判，来源不会。
+      const biImportByShop = new Map();
+      if (shopBiRepository && typeof shopBiRepository.importFacts === 'function') {
+        for (const target of targets) {
+          const facts = await shopBiRepository.importFacts({
+            shopId: target.shopId, startDate, endDate,
+          });
+          const imported = Number(facts.rowCount || 0) > 0
+            && Number(facts.apiRows || 0) === 0
+            && Number(facts.exportedRows || 0) > 0;
+          biImportByShop.set(target.shopId, imported);
+        }
+      }
+      const anyImported = targets.some(target => biImportByShop.get(target.shopId));
+      const allImported = targets.length > 0
+        && targets.every(target => biImportByShop.get(target.shopId));
+      for (const row of rows) {
+        if (!row.fetch) continue;
+        // 只有访客与流量那一组会因导入而改变 ——
+        // 别的一直是接口同步来的。
+        if (!/店铺访客数据|店铺数据报表/.test(row.source || '')) continue;
+        if (mixedSource) row.fetch = 'mixed';
+        else if (allImportedDays) row.fetch = 'import';
+      }
+
+      // ★ 联盟营销这一组现在也有两个来源 ——
+      //   AMS 应用接口同步来的，和卖家中心导出后导入的。
+      //   同一张表里都有，所以按行分清：
+      //   全是接口同步的 → 「API 同步」，
+      //   全是导进来的   → 「导出导入」，
+      //   两边都有       → 「部分导出」。
+      if (sources.affiliateExported || sources.affiliateApi) {
+        const affiliateFetch = sources.affiliateExported && sources.affiliateApi
+          ? 'mixed'
+          : sources.affiliateExported ? 'import' : 'api';
+        for (const row of rows) {
+          if (!row.fetch) continue;
+          if (!/联盟营销数据/.test(row.source || '')) continue;
+          row.fetch = affiliateFetch;
+        }
+      }
+
+      // Money cannot be added across currencies: rupiah and ringgit are
+      // not the same number twice over. When the shops do not share one
+      // currency the money is left out rather than totalled wrongly, and
+      // the reader is told why.
+      const currencies = [...new Set(targets.map(row => row.currency).filter(Boolean))];
+      const mixedCurrency = currencies.length > 1;
+      if (mixedCurrency) {
+        for (const row of rows) {
+          if (row.format !== 'money') continue;
+          row.values = row.values.map(() => null);
+          row.currencyNote = '多币种未合计';
+        }
+      }
+
+      const one = targets.length === 1;
+      res.json({
+        shop: one ? {
+          shopId: targets[0].shopId,
+          displayName: targets[0].displayName,
+          countryName: targets[0].countryName,
+          brandName: targets[0].brandName,
+          currency: targets[0].currency,
+          timezone: effectiveShopTimezone(targets[0]),
+        } : null,
+        shops: targets.map(row => ({
+          shopId: row.shopId,
+          displayName: row.displayName,
+          countryName: row.countryName,
+          brandName: row.brandName,
+          currency: row.currency,
+        })),
+        shopCount: targets.length,
+        currency: one ? targets[0].currency : null,
+        currencies,
+        mixedCurrency,
+        startDate,
+        endDate,
+        // ★ 漏斗的「今天」按这个时区算；来源写明，避免把按 country_code
+        //   推断出来的时区误读成档案里填好的配置。
+        timezone,
+        timezoneSource: timezoneSourceOf(targets[0]),
+        timezoneConfigured: Boolean(targets[0].timezoneConfigured),
+        dates,
+        rows,
+        // 每天每个数据源组的缺口状态，以及店铺健康不可回溯的日期清单。
+        dayFlags,
+        healthGaps,
+        gapStatusText: STATUS_TEXT,
+        missingSources: missingSources(rows),
+        // ★ 这一组的数是导进来的吗 ——
+        //   页面要说出数据到哪天为止。
+        biImport: {
+          imported: allImported,
+          mixed: anyImported && !allImported,
+          shops: targets
+            .filter(target => biImportByShop.get(target.shopId))
+            .map(target => ({ shopId: target.shopId, displayName: target.displayName })),
+        },
       });
     } catch (error) {
       next(error);
@@ -735,6 +3494,179 @@ function createShopeeAnalyticsRouter({
       const saved = await adPromotionRepository.saveWithItems(row, items);
       res.status(201).json({ ok: true, ...saved, itemCount: items.length, dataQualityStatus: row.dataQualityStatus, qualityFlags: row.qualityFlags });
     } catch (error) { next(error); }
+  });
+
+  /**
+   * 把卖家中心导出的访客数据读进来。
+   *
+   * ★ 平台的开放接口取不到访客数据 ——
+   *   实测过两个应用类别（2026-12-03）：
+   *   后台的 Marketing 类答「这个应用类别没有这个接口的权限」，
+   *   ERP System 类答 404（这个接口的适用范围是巴西，
+   *   我们的店在印尼与马来西亚）。
+   *   而那个本该给店铺营业额与访客的端点，平台上压根不存在。
+   *   → 访客数据只存在于卖家中心的导出里，那就从那里读。
+   *
+   * ★ 导入是**覆盖**那几天的 ——
+   *   盖掉的是上一次导进来的数，
+   *   所以先预览，把「哪几天会变、哪几天是新的」摆出来，
+   *   他确认了才写。
+   */
+  /**
+   * 访客数据的导入历史。
+   *
+   * ★ 数一旦看着不对，第一个要问的是
+   *   「是哪一次导入把它放进去的」——
+   *   这一条答的就是那个。
+   */
+  router.get('/shop-traffic/imports', async (req, res, next) => {
+    try {
+      const shopId = req.query.shop_id === undefined || req.query.shop_id === ''
+        ? null
+        : positiveInt(req.query.shop_id, 'shop_id');
+      if (shopId) assertShopAccess(req, shopId);
+      const limit = req.query.limit === undefined ? 40 : positiveInt(req.query.limit, 'limit');
+      const entries = await readImportHistory({ db, shopId, limit });
+      res.json({ ok: true, entries });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post('/shop-traffic/import', express.raw({
+    type: [
+      'text/csv',
+      'application/csv',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'application/octet-stream',
+    ],
+    limit: '16mb',
+  }), async (req, res, next) => {
+    try {
+      if (!req.body || !Buffer.isBuffer(req.body) || !req.body.length) {
+        throw scopeError('REPORT_REQUIRED', '要上传卖家中心导出的店铺数据报表', 400);
+      }
+      const filename = String(req.query.filename || req.headers['x-filename'] || 'shop-stats.xlsx');
+
+      // ★ 店可以由文件名认出来 ——
+      //   卖家中心的店铺数据报表里没有店铺 ID，
+      //   店名只在文件名里（而它是小写无空格的样子）。
+      //   所以先按名字认；认不出再让他选。
+      // ★ 显式指定了店就照他说的走 ——
+      //   文件名认错了的时候，他还能自己定。
+      if (!db) throw new Error('the database is not available for the traffic import');
+      const shopList = await listShopsForIdentification(req);
+      let targetShopId = null;
+      let identified = null;
+      if (req.query.target_shop_id !== undefined && req.query.target_shop_id !== '') {
+        targetShopId = positiveInt(req.query.target_shop_id, 'target_shop_id');
+        assertShopAccess(req, targetShopId);
+      } else {
+        identified = identifyShopFromFileName(filename, shopList);
+        if (!identified.shopId) {
+          // ★ 认不出就把候选摆出来 ——
+          //   猜错了比不猜更坏：
+          //   不猜他还会看一眼，猜错他根本不知道。
+          throw scopeError(
+            'SHOP_NOT_RECOGNISED',
+            `认不出这份报表是哪家店的（文件名说的是「${identified.token || '没说'}」）`
+            + '—— 请在下拉里选一家',
+            422,
+          );
+        }
+        targetShopId = identified.shopId;
+        assertShopAccess(req, targetShopId);
+      }
+
+      // ★ 读不出东西的文件要说清楚，不能安静地返回「零天」。
+      let parsed;
+      try {
+        parsed = readTrafficReport(req.body, filename);
+      } catch (error) {
+        if (error.code === 'REPORT_NOT_READABLE' || error.code === 'REPORT_HAS_NO_TRAFFIC_SHEET') {
+          throw scopeError(error.code, error.message, 422);
+        }
+        throw error;
+      }
+
+      const preview = await previewTrafficReport({
+        db, shopId: targetShopId, buffer: req.body, fileName: filename,
+      });
+
+      // ★ 一份访客都没有的报表 —— 多半是导错了表。
+      if (!preview.looksLikeTraffic) {
+        throw scopeError(
+          'REPORT_HAS_NO_TRAFFIC',
+          '这份报表里没有访客数与商品点击 —— 访客数据在卖家中心的「店铺数据（Shop Statistics）」报表里，'
+          + '不是广告报表',
+          422,
+        );
+      }
+
+      const persist = req.query.confirm === 'YES';
+      // ★ 认到的店要说清楚 ——
+      //   「这是按文件名认的」跟「这是他自己选的」不是一回事，
+      //   页面上要让他知道这一份是哪来的判断。
+      const recognition = identified
+        ? { byFileName: true, confidence: identified.confidence, matchedBy: identified.matchedBy }
+        : { byFileName: false, confidence: null, matchedBy: null };
+      if (!persist) {
+        res.json({
+          ok: true, persisted: false, targetShopId, recognition, ...preview,
+        });
+        return;
+      }
+
+      const written = await writeTrafficReport({
+        db, shopId: targetShopId, days: preview.days,
+      });
+
+      // ★ 记一笔 ——
+      //   数一旦看着不对，第一个要问的是
+      //   「是哪一次导入把它放进去的」。
+      //   这一笔记下了是哪个文件、这家店是按文件名认的还是人手动选的、
+      //   盖掉了多少天 —— 那正是他确认之前看到的东西。
+      let historyEntry = null;
+      try {
+        historyEntry = await recordImport({
+          db,
+          entry: {
+            shopId: targetShopId,
+            filename,
+            sourceShopName: preview.username || null,
+            recognisedByFilename: Boolean(identified),
+            recognitionConfidence: identified ? identified.confidence : null,
+            firstDate: preview.firstDate,
+            lastDate: preview.lastDate,
+            dayCount: preview.dayCount,
+            overwrittenDays: (preview.willOverwrite || []).length,
+            addedDays: (preview.willAdd || []).length,
+            // ★ 谁导的 ——
+            //   数看着不对的时候，得知道是谁导的。
+            importedBy: req.auth?.user?.name || req.auth?.user?.email || null,
+          },
+        });
+      } catch (error) {
+        // ★ 记历史失败**不能**让导入失败 ——
+        //   数已经写进去了，为一个记不下来的记录把它说成失败，
+        //   他会以为没导，再导一遍 —— 那就盖了两次。
+        console.error('traffic import history could not be written:', error.message);
+      }
+
+      res.json({
+        ok: true,
+        persisted: true,
+        targetShopId,
+        writtenDays: written.length,
+        written: written.slice(0, 40),
+        firstDate: preview.firstDate,
+        lastDate: preview.lastDate,
+        willOverwrite: preview.willOverwrite,
+        historyEntry,
+      });
+    } catch (error) {
+      next(error);
+    }
   });
 
   router.post('/ad-groups/import', express.raw({ type: ['text/csv', 'application/csv', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'], limit: '16mb' }), async (req, res, next) => {

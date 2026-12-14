@@ -1,5 +1,7 @@
 'use strict';
 
+const { resolveShopTimezone } = require('./shop-timezone');
+
 const { ShopeeSyncService } = require('./sync-service');
 const { syncGmsWindow } = require('./sync-window');
 const { discoverGmsCampaign } = require('./sync-gms');
@@ -14,11 +16,15 @@ const {
   assertPilotTypedCampaignAllowed,
   assertPilotIdentityShopAllowed,
 } = require('./deployment-mode');
+const { detectHealthGaps } = require('./data-gap-status');
 
 function normalizeShopProfile(shop) {
   const shopId = Number(shop.shopId ?? shop.shop_id);
   if (!Number.isSafeInteger(shopId) || shopId <= 0) throw new Error('shop.shopId is required');
-  const timezone = String(shop.timezone || '').trim();
+  // The country a shop trades in fixes its timezone in every market
+  // Shopee serves, so a shop that has not had one filled in can still be
+  // worked with.
+  const timezone = resolveShopTimezone(shop);
   if (!timezone) throw new Error(`Shop ${shopId} timezone is required`);
   return {
     ...shop,
@@ -48,6 +54,11 @@ async function runShopSyncCycle({
   const today = localIsoDate(now, profile.timezone);
   const yesterday = addDays(today, -1);
 
+  // ★ 每一个落库的仓库都要传进来 ——
+  //   少了任何一个，那一步就只是「调通了」而没有「存下来」：
+  //   端点回了 200，快照也记了，可读数一行没进库，
+  //   页面上看着就像这家店从来没接过。
+  //   （ERP 的店铺评分就踩过这个坑：调通了，健康读数却停在 11-03。）
   const service = new ShopeeSyncService({
     shopId,
     roleClients: runtime.roleClients,
@@ -58,6 +69,11 @@ async function runShopSyncCycle({
     orderRepository: runtime.orderRepository,
     returnRepository: runtime.returnRepository,
     shopBiRepository: runtime.shopBiRepository,
+    shopLivestreamRepository: runtime.shopLivestreamRepository,
+    shopHealthRepository: runtime.shopHealthRepository,
+    videoRepository: runtime.videoRepository,
+    livestreamRepository: runtime.livestreamRepository,
+    affiliateRepository: runtime.affiliateRepository,
     shopRepository: runtime.shopRepository,
   });
 
@@ -71,9 +87,38 @@ async function runShopSyncCycle({
     today,
     ok: true,
     steps: [],
+    warnings: [],
   };
 
-  const run = async (name, fn, { required = true, redactResult = false } = {}) => {
+  // ★ 每个应用有没有给这家店留令牌，各问各的 ——
+  //   一家店可能接了 ERP 却没接广告（或者反过来）。
+  //   以前整店只有一道门（有没有广告令牌），于是只接了 ERP 的店
+  //   要么被挡在门外（数据一天也没来），
+  //   要么进来后每一步都因为「没有广告令牌」而失败，
+  //   把一次本来正常的同步报成失败。
+  //
+  //   令牌只有「没有」才跳过 —— 「过期」该跑（它会自己续），
+  //   「有效」直接跑。跟 ERP 那三步一个道理。
+  const roleTokenStates = new Map();
+  const roleAuthorized = async role => {
+    if (!roleTokenStates.has(role)) {
+      const state = runtime.tokenRepository && typeof runtime.tokenRepository.state === 'function'
+        ? await runtime.tokenRepository.state({ appRole: role, shopId })
+        : { state: 'valid' };
+      roleTokenStates.set(role, state);
+    }
+    return roleTokenStates.get(role).state !== 'none';
+  };
+
+  const run = async (name, fn, { required = true, redactResult = false, role = null } = {}) => {
+    // 这一步要用某个应用，而这家店没接那个应用 ——
+    //   跳过是对的，不是失败：这家店本来就没有那个应用的数据。
+    if (role && !(await roleAuthorized(role))) {
+      summary.steps.push({
+        name, ok: true, required: false, skipped: `NO_${role}_TOKEN`,
+      });
+      return null;
+    }
     const startedAt = Date.now();
     try {
       const result = await fn();
@@ -83,6 +128,30 @@ async function runShopSyncCycle({
       });
       return result;
     } catch (error) {
+      // ★ 权限没开，不是我们的错 ——
+      //   平台说这个应用不许调这个端点，改代码改不掉。
+      //   要是把它算作同步失败，每日同步就天天是红的，
+      //   真的失败反而被淹在这里面。
+      //   所以它单独记一条：不是失败，是「有件事得去后台办」。
+      if (error && error.code === 'SHOPEE_PERMISSION_NOT_GRANTED') {
+        summary.steps.push({
+          name,
+          ok: true,
+          required: false,
+          ms: Date.now() - startedAt,
+          blocked: 'PERMISSION_NOT_GRANTED',
+          permissionPool: error.permissionPool || null,
+          endpointPath: error.endpointPath || null,
+          error: error.message,
+        });
+        summary.blockedByPermission = summary.blockedByPermission || [];
+        summary.blockedByPermission.push({
+          name,
+          permissionPool: error.permissionPool || null,
+          endpointPath: error.endpointPath || null,
+        });
+        return null;
+      }
       summary.steps.push({
         name,
         ok: false,
@@ -96,14 +165,14 @@ async function runShopSyncCycle({
   };
 
   if (mode === 'daily' && !pilot) {
-    await run('shop-info', () => service.syncShopInfo());
+    await run('shop-info', () => service.syncShopInfo(), { role: 'ADS' });
   }
 
   if (!pilot) {
     await run('campaign-settings', () => service.syncCampaignSettings({
       eventDate: today,
       campaignIds: null,
-    }));
+    }), { role: 'ADS' });
   }
 
   const knownGms = await runtime.queryRepository.listKnownGmsCampaignIds({ shopId });
@@ -117,9 +186,9 @@ async function runShopSyncCycle({
   let adsToken = null;
 
   if (gmsCampaignIds.length) {
-    adsToken = await run('ads-token', () => ads.getAccessToken(shopId), { redactResult: true });
+    adsToken = await run('ads-token', () => ads.getAccessToken(shopId), { redactResult: true, role: 'ADS' });
   } else if (!pilot && apiCapable) {
-    adsToken = await run('ads-token-gms-discovery', () => ads.getAccessToken(shopId), { required: false, redactResult: true });
+    adsToken = await run('ads-token-gms-discovery', () => ads.getAccessToken(shopId), { required: false, redactResult: true, role: 'ADS' });
   }
 
   if (!pilot && apiCapable && adsToken && !gmsCampaignIds.length) {
@@ -205,35 +274,166 @@ async function runShopSyncCycle({
     await run('orders-recent', () => service.syncOrders({
       timeFrom: nowEpoch - 3 * 86400,
       timeTo: nowEpoch,
-    }));
+    }), { role: 'ADS' });
+  }
+
+  // ★ 订单费用明细：每天抓一次存进库。
+  //   费用不是下单那一刻定的 —— 待发货、待收货时的佣金与服务费会随
+  //   平台结算变化，订单走完流程才是终值。
+  //   所以规则是：没抓过的抓一次；抓过但订单还没到终态的再抓一次；
+  //   终态的不再抓（那时的费用不会再变，抓太勤只是白耗配额）。
+  //   这一步失败不影响别的步骤 —— 费用晚一天到，总比写进一个凑出来的数强。
+  if (mode === 'daily' && !pilot && runtime.orderFeeService) {
+    await run('order-fees', () => runtime.orderFeeService.syncOrderFees({
+      shopId,
+      lookbackDays: 30,
+      limit: 400,
+    }), { required: false });
   }
 
   if (mode === 'daily' && !pilot) {
     await run('products', () => service.syncProducts({
       updateTimeFrom: nowEpoch - 3 * 86400,
       updateTimeTo: nowEpoch,
-    }));
+    }), { role: 'ADS' });
 
-    if (runtime.roleClients.STORE_OPS) {
-      await run('promotions', () => service.syncPromotions(), { required: false });
+    // ★ 促销（优惠券 / 折扣）走 ERP 应用（后台 ERP System，2045604）。
+    //   以前这里判的是 roleClients.STORE_OPS —— 而 STORE_OPS 是个从不存在的角色：
+    //   没有 partner、没有令牌、不在 ROLE_TO_BACKEND 里，
+    //   于是这一段永远走 else，promotions 的「同步: 从未」就是这么来的。
+    //   生产机实测 ERP 的凭证能调这两个端点（voucher 242 条、discount 11 条）。
+    if (runtime.roleClients.ERP) {
+      await run('promotions', () => service.syncPromotions(), { required: false, role: 'ERP' });
     } else {
-      summary.steps.push({ name: 'promotions', ok: true, required: false, skipped: 'NO_STORE_OPS_CLIENT' });
+      summary.steps.push({ name: 'promotions', ok: true, required: false, skipped: 'NO_ERP_CLIENT' });
     }
 
     if (runtime.roleClients.ERP) {
-      const hasErpToken = runtime.tokenRepository && typeof runtime.tokenRepository.exists === 'function'
-        ? await runtime.tokenRepository.exists({ appRole: 'ERP', shopId })
-        : true;
-      if (hasErpToken) {
+      // ★ 令牌分三种，不是一种。
+      //   没有   —— 这家店压根没授权 ERP。跳过是对的，不是错。
+      //   过期   —— 该跑。过期了它会自己续；续不上才是真问题，要报出来。
+      //   有效   —— 直接跑。
+      // ★ 以前只问「有没有这一行」——
+      //   于是拿着一个过期一个月的令牌去调，Shopee 拒了，
+      //   而这三步本来是可选的，失败被吞掉：数据停了一天，同步报「成功」。
+      const erpToken = runtime.tokenRepository && typeof runtime.tokenRepository.state === 'function'
+        ? await runtime.tokenRepository.state({ appRole: 'ERP', shopId })
+        : { state: 'valid' };
+      if (erpToken.state === 'none') {
+        summary.steps.push({ name: 'returns', ok: true, required: false, skipped: 'NO_ERP_TOKEN' });
+      } else {
+        // ★ 必填 —— 令牌在，就该拿到数。拿不到要说出来，不能静静地跳过。
         await run('returns', () => service.syncReturns({
           updateTimeFrom: nowEpoch - 14 * 86400,
           updateTimeTo: nowEpoch,
-        }), { required: false });
+        }), { required: true });
+        // 店铺评分与履约质量：端点给的是"本期/上期"两个值，
+        // 所以每天记一行快照，天数多了就是趋势。
+        await run('shop-health', () => service.syncShopHealth({ eventDate: today }), { required: true });
+
+        // ★ 端点只回答「现在是多少」，不回答「那天是多少」：漏抓一天永久丢一天。
+        //   同步完立刻回头看昨天有没有那一行，当天报出来，
+        //   别等读者在漏斗表里发现一个洞才发现。
+        if (runtime.shopHealthRepository
+            && typeof runtime.shopHealthRepository.listDailyPresence === 'function') {
+          try {
+            const snapshot = await runtime.shopHealthRepository.listDailyPresence({
+              shopId, startDate: addDays(today, -7), endDate: today,
+            });
+            const gap = detectHealthGaps({
+              today,
+              firstDataDate: snapshot.firstDataDate,
+              presentDates: snapshot.presentDates,
+              lookbackDays: 7,
+            });
+            if (gap.missingDates.length) {
+              const message = `[ALERT][SHOP_HEALTH_GAP] shop=${shopId} `
+                + `dates=${gap.missingDates.join(',')} `
+                + '店铺健康日读数缺失；该端点只返回当期/上期读数，'
+                + '漏抓一天即永久丢失、无法回溯。请检查每日同步是否漏跑、ERP 授权是否有效。';
+              console.error(message);
+              summary.warnings.push({ code: 'SHOP_HEALTH_DAY_GAP', message });
+            }
+          } catch (error) {
+            // 检测本身失败不该把一次正常的同步判成失败。
+            console.warn(`[WARN][SHOP_HEALTH_GAP_CHECK] shop=${shopId} ${(error && error.message) || error}`);
+          }
+        }
+      }
+      // 店铺自然流量：访客、浏览、点击、加购、订单与转化率。
+      // 昨天到今天 —— 平台的流量数据比订单晚一天落库。
+      //
+      // ★ 这一步归后台的 **Marketing** 类应用，不归 ERP ——
+      //   官方 App Category 能力表：ERP System 拿不到 Business Insights，
+      //   Marketing 才拿得到。
+      //   ★ 而后台那个 Marketing 应用，在系统里叫 STORE_OPS_BRAIN
+      //     （后台 App List：Live 2041936 / App Category: Marketing）。
+      //     系统里的 MARKETING 是 2045585，那是 Affiliate 类，**拿不到**。
+      //   所以它看的是 STORE_OPS_BRAIN 的令牌；
+      //   没接这个应用就跳过 —— 不是失败，是这家店没接这个应用。
+      // ★ ★ 2026-12-05 实测：平台上**没有**面向单店的流量端点 ——
+      //   15 个候选路径全是 error_not_found，
+      //   而 Business Insights 那个端点对这个应用类别答
+      //   「This app type has no permission to this API.」
+      //   → 这一步拿不到数，会把原因报回去（syncShopTraffic 里判）。
+      //   ★ 真正能给访客的是**品牌主体**（Brand Portal）——
+      //     下面那个 shop-bi-yesterday 步骤才是。
+      if (runtime.roleClients.STORE_OPS_BRAIN) {
+        await run('shop-traffic', () => service.syncShopTraffic({
+          startDate: yesterday,
+          endDate: today,
+        }), { required: true, role: 'STORE_OPS_BRAIN' });
       } else {
-        summary.steps.push({ name: 'returns', ok: true, required: false, skipped: 'NO_ERP_TOKEN' });
+        summary.steps.push({
+          name: 'shop-traffic', ok: true, required: false, skipped: 'NO_MARKETING_CLIENT',
+        });
+      }
+      // 视频表现：视频属于主播（user），所以要用主播的编号去调。
+      if (profile.videoUserId && runtime.roleClients.VIDEO) {
+        await run('videos', () => service.syncVideos({
+          userId: profile.videoUserId,
+          startDate: yesterday,
+          endDate: today,
+        }), { required: false });
+      }
+      // 直播表现：直播同样属于主播（user）。
+      if (profile.livestreamUserId && runtime.roleClients.ONLINE) {
+        await run('livestreams', () => service.syncLivestreams({
+          userId: profile.livestreamUserId,
+          startDate: yesterday,
+          endDate: today,
+        }), { required: false });
       }
     } else {
       summary.steps.push({ name: 'returns', ok: true, required: false, skipped: 'NO_ERP_CLIENT' });
+    }
+
+    // ★ 联盟营销（AMS）：达人带来的销售、佣金与内容表现。
+    //   ★ 走的是**后台的 Affiliate Marketing 类应用**，
+    //     系统里这个角色叫 MARKETING（Live 2045585）——
+    //     别跟 STORE_OPS_BRAIN 弄混，那才是能取店铺自然流量的那个。
+    //   ★ 平台的数据比日历晚两天左右才落库（实测 12-07 上午问 12-06，
+    //     平台答「cannot be later than latest data date」），
+    //     所以从昨天往前**逐日**补 7 天：
+    //     哪天库里没有就抓哪天，平台还没算的就跳过那一天，
+    //     但不影响同一次里其它日子被补上 ——
+    //     平台晚出数的那一天不会被更早、已有的那天挡住而永远空着。
+    //     （平台答「还没有这一天」不是错，是还没算完。）
+    //   ★ 这一步是可选的：没接这个应用的店，跳过不是错。
+    if (runtime.roleClients.MARKETING) {
+      const marketingToken = runtime.tokenRepository && typeof runtime.tokenRepository.state === 'function'
+        ? await runtime.tokenRepository.state({ appRole: 'MARKETING', shopId })
+        : { state: 'valid' };
+      if (marketingToken.state === 'none') {
+        summary.steps.push({ name: 'affiliate', ok: true, required: false, skipped: 'NO_MARKETING_TOKEN' });
+      } else {
+        await run('affiliate', () => service.syncAffiliateDay({
+          eventDate: yesterday,
+          lookbackDays: 7,
+        }), { required: false });
+      }
+    } else {
+      summary.steps.push({ name: 'affiliate', ok: true, required: false, skipped: 'NO_MARKETING_CLIENT' });
     }
 
     if (profile.brandPortalTimezone && profile.brandPortalPrincipalId && runtime.roleClients.BRAND_PORTAL) {
@@ -245,6 +445,22 @@ async function runShopSyncCycle({
     } else {
       summary.steps.push({
         name: 'shop-bi-yesterday', ok: true, required: false,
+        skipped: !profile.brandPortalTimezone ? 'NO_BRAND_PORTAL_TIMEZONE'
+          : !profile.brandPortalPrincipalId ? 'NO_BRAND_PORTAL_PRINCIPAL_ID' : 'NO_BRAND_PORTAL_CLIENT',
+      });
+    }
+
+    // Livestream figures come from the same principal as the shop report.
+    // They are optional: a shop that does not livestream simply has none.
+    if (profile.brandPortalTimezone && profile.brandPortalPrincipalId && runtime.roleClients.BRAND_PORTAL) {
+      await run('shop-livestream-yesterday', () => service.syncShopLivestreamDay({
+        date: yesterday,
+        timezone: profile.brandPortalTimezone,
+        principalId: profile.brandPortalPrincipalId,
+      }), { required: false });
+    } else {
+      summary.steps.push({
+        name: 'shop-livestream-yesterday', ok: true, required: false,
         skipped: !profile.brandPortalTimezone ? 'NO_BRAND_PORTAL_TIMEZONE'
           : !profile.brandPortalPrincipalId ? 'NO_BRAND_PORTAL_PRINCIPAL_ID' : 'NO_BRAND_PORTAL_CLIENT',
       });

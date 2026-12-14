@@ -4,6 +4,11 @@ services:
   postgres:
     image: postgres:16.15-bookworm
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "3"
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
@@ -20,6 +25,11 @@ services:
   ollama:
     image: ollama/ollama:latest
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "3"
     cpus: "8.0"
     volumes:
       - shopee_ollama:/root/.ollama
@@ -33,6 +43,11 @@ services:
       context: ../../..
       dockerfile: shopee-analytics/deploy/desktop/Dockerfile
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "3"
     env_file:
       - ./runtime/.env
     environment:
@@ -71,6 +86,11 @@ services:
       context: ../../..
       dockerfile: shopee-analytics/deploy/desktop/Dockerfile
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "3"
     command: ["node", "shopee-analytics/src/oauth-server.js"]
     env_file:
       - ./runtime/.env
@@ -105,6 +125,11 @@ services:
       context: ../../..
       dockerfile: shopee-analytics/deploy/desktop/Dockerfile
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "3"
     command: ["node", "shopee-analytics/scripts/sync-scheduler.cjs"]
     env_file:
       - ./runtime/.env
@@ -129,6 +154,11 @@ services:
       context: ../../..
       dockerfile: shopee-analytics/deploy/desktop/Dockerfile
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "3"
     command: ["node", "shopee-analytics/scripts/ad-group-import-worker.cjs"]
     env_file:
       - ./runtime/.env
@@ -142,6 +172,7 @@ services:
       SHOPEE_AD_GROUP_IMPORT_LEASE_SECONDS: "1800"
       SHOPEE_AD_GROUP_IMPORT_POLL_MS: "500"
     volumes:
+      - ./runtime:/runtime
       - shopee_import_tmp:/import-tmp
     depends_on:
       postgres:
@@ -191,3 +222,16 @@ volumes:
   shopee_pgdata:
   shopee_import_tmp:
   shopee_ollama:
+
+# The address range the containers live in.
+#
+# It is named here rather than left to Docker's default so that the range
+# is a known one — it is asked for when the platform is told where the
+# data lives, and an address that changes with every rebuild is no answer
+# to that. It is a private range, and it does not touch the range the
+# office network uses.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 192.168.100.0/22

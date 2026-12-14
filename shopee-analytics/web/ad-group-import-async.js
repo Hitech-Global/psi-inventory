@@ -92,6 +92,45 @@
   async function loadScopes() {
     const payload = await api('/api/shopee-analytics/shop-scopes');
     batch.scopes = payload.shopScopes || [];
+    renderTargetShops();
+  }
+
+  /**
+   * 列出可以导入的店铺。
+   *
+   * ★ 导入要落到一个具体的店铺上，所以这里给的是一张「选哪个店」的表，
+   *   而不是让读者自己去别处找。默认选中页面上正在看的那一家 ——
+   *   读者从哪一页点进来的，数据多半就该进那一家。
+   */
+  function renderTargetShops() {
+    const select = $('#adGroupTargetShop');
+    if (!select) return;
+    const current = Number($('#shopSelect')?.value || 0);
+    const previous = select.value || (current > 0 ? String(current) : '');
+    select.innerHTML = '<option value="">请选择店铺…</option>'
+      + batch.scopes.map(scope => {
+        const id = Number(scope.shopId);
+        const label = [scope.countryName || scope.countryCode, scope.brandName || scope.brandCode,
+          scope.displayName || scope.shopId].filter(Boolean).join(' · ');
+        return `<option value="${id}">${esc(label)}</option>`;
+      }).join('');
+    if (previous && batch.scopes.some(scope => Number(scope.shopId) === Number(previous))) {
+      select.value = previous;
+    }
+  }
+
+  /**
+   * 这次导入要落到哪家店。
+   *
+   * ★ 没有选择就停下，不猜。
+   *   原来这里读不到就退化成 shop_id=1 —— 数据会悄悄进到别的店里，
+   *   而且要等到看报表的时候才发现。
+   */
+  function targetShopId() {
+    const select = $('#adGroupTargetShop');
+    const value = Number(select?.value || 0);
+    if (!value) throw new Error('先选择要导入到哪个店铺。');
+    return value;
   }
 
   async function pollJob(id, { timeoutMs = 10 * 60 * 1000 } = {}) {
@@ -231,8 +270,7 @@
         entry.status = 'PREVIEWING';
         render();
         try {
-          const selected = Number($('#shopSelect')?.value || 0);
-          const firstTarget = selected > 0 ? selected : 1;
+          const firstTarget = targetShopId();
           let job = await queuePreview(entry.file, firstTarget);
           let preview = job.result || {};
           const sourceShopId = Number(preview.sourceShopId ?? preview.shopId);
@@ -457,7 +495,7 @@
       .date-range-icon{font-size:15px;color:#6e6e73}
       .date-preset{height:34px;padding:0 9px;border:1px solid #dedee2;border-radius:9px;background:#fff;color:#515154;font-size:11px;font-weight:650;cursor:pointer}
       .date-preset:hover{background:#f5f5f7}.date-preset.active{border-color:#0071e3;background:#eef6ff;color:#0567c5}
-      .date-range-popover{position:absolute;z-index:40;top:calc(100% + 8px);left:0;width:330px;padding:14px;background:#fff;border:1px solid #dedee2;border-radius:14px;box-shadow:0 14px 42px rgba(0,0,0,.14)}
+      .date-range-popover{position:absolute;z-index:40;top:calc(100% + 8px);left:0;width:330px;padding:14px;background:#fff;border:1px solid #dedee2;border-radius:var(--radius);box-shadow:0 8px 28px rgba(0,0,0,.10),0 1px 2px rgba(0,0,0,.04)}
       .date-range-popover.hidden{display:none!important}
       .date-range-popover-title{font-size:12px;font-weight:750;margin-bottom:10px;color:#1d1d1f}
       .date-range-popover-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -612,6 +650,38 @@
       render();
     });
   }, true);
+
+  /**
+   * 打开这个窗口，并把要导入到哪家店预选上。
+   *
+   * ★ 从状态表某一家店的那一行点进来时，导的就是那一家 ——
+   *   不用再在窗口里挑一遍，也就不会挑错。
+   */
+  async function openForShop(shopId, shopName) {
+    const modal = $('#adGroupImportModal');
+    if (!modal) return;
+    modal.classList.remove('hidden');
+    try {
+      await loadScopes();
+    } catch (error) {
+      setMessage(`读取店铺失败：${error.message}`, true);
+      return;
+    }
+    const select = $('#adGroupTargetShop');
+    if (select) {
+      const wanted = String(shopId || '');
+      const option = Array.from(select.options).find(item => item.value === wanted);
+      if (option) {
+        select.value = wanted;
+      } else if (shopName) {
+        // 那家店还不在可导入的名单里 —— 说清楚是哪一家。
+        setMessage(`${shopName} 还没有可导入的店铺记录，请先完成授权。`, true);
+      }
+    }
+    $('#adGroupFile')?.focus();
+  }
+
+  window.ShopeeAdGroupImport = { openForShop };
 
   // Date range UI is owned exclusively by date-range-picker-v2.js.
   // Keeping a second implementation here caused duplicate listeners/race conditions.

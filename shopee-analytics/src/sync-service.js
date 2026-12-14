@@ -6,11 +6,31 @@ const { fetchItemList, fetchItemBaseInfo, fetchModelList } = require('./sync-pro
 const { fetchRecommendedRoi } = require('./sync-roi');
 const { fetchAllVoucherDetails } = require('./sync-voucher');
 const { fetchAllDiscountDetails } = require('./sync-discount');
-const { fetchOrderList, fetchOrderDetails } = require('./sync-orders');
+const { fetchOrderList, fetchOrderDetails, normalizeOrder } = require('./sync-orders');
 const { fetchAllReturnDetails } = require('./sync-returns');
 const { fetchShopBiDay } = require('./sync-shop-bi');
+const { fetchShopHealth } = require('./sync-account-health');
+const { fetchShopTraffic, fetchProductTraffic } = require('./sync-business-insights');
+const { fetchVideoOverview, fetchVideoList } = require('./sync-video');
+const { fetchLiveSessions } = require('./sync-livestream');
+const { fetchAmsDay } = require('./sync-ams');
+const { fetchHealthEvents, recordViolationSnapshots } = require('./sync-account-health-events');
+const { fetchShopLivestreamDay } = require('./sync-shop-livestream');
 const { fetchShopInfo } = require('./sync-shop');
 const { recordPages, recordSnapshot } = require('./raw-snapshot');
+const { ENDPOINTS } = require('./catalog');
+
+/**
+ * 往前推几天。
+ *
+ * ★ 平台的 AMS 数据比今天晚两天才落库 ——
+ *   所以那天取不到时要往前找，而不是当成失败。
+ */
+function addDaysIso(isoDate, days) {
+  const date = new Date(`${isoDate}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + Number(days));
+  return date.toISOString().slice(0, 10);
+}
 
 function requireRole(roleClients, role) {
   const entry = roleClients && roleClients[role];
@@ -38,6 +58,11 @@ class ShopeeSyncService {
     orderRepository,
     returnRepository,
     shopBiRepository,
+    shopLivestreamRepository,
+    shopHealthRepository,
+    videoRepository,
+    livestreamRepository,
+    affiliateRepository,
     shopRepository,
   }) {
     this.shopId = shopId;
@@ -49,6 +74,11 @@ class ShopeeSyncService {
     this.orderRepository = orderRepository;
     this.returnRepository = returnRepository;
     this.shopBiRepository = shopBiRepository;
+    this.shopLivestreamRepository = shopLivestreamRepository;
+    this.shopHealthRepository = shopHealthRepository;
+    this.videoRepository = videoRepository;
+    this.livestreamRepository = livestreamRepository;
+    this.affiliateRepository = affiliateRepository;
     this.shopRepository = shopRepository;
   }
 
@@ -323,14 +353,14 @@ class ShopeeSyncService {
   }
 
   async syncPromotions({ discountStatus = 'all' } = {}) {
-    const { client, accessToken } = await resolveRole(this.roleClients, 'STORE_OPS', this.shopId);
+    const { client, accessToken } = await resolveRole(this.roleClients, 'ERP', this.shopId);
 
     const vouchers = await fetchAllVoucherDetails({
       client, shopId: this.shopId, accessToken,
     });
     await recordPages({
       repository: this.rawRepository,
-      appRole: 'STORE_OPS',
+      appRole: 'ERP',
       endpointKey: 'vouchers',
       shopId: this.shopId,
       pages: vouchers.list.rawPages,
@@ -338,7 +368,7 @@ class ShopeeSyncService {
     for (const detail of vouchers.details) {
       await recordSnapshot({
         repository: this.rawRepository,
-        appRole: 'STORE_OPS',
+        appRole: 'ERP',
         endpointKey: 'voucherDetail',
         shopId: this.shopId,
         requestJson: detail.query,
@@ -354,7 +384,7 @@ class ShopeeSyncService {
     });
     await recordPages({
       repository: this.rawRepository,
-      appRole: 'STORE_OPS',
+      appRole: 'ERP',
       endpointKey: 'discounts',
       shopId: this.shopId,
       pages: discounts.list.rawPages,
@@ -362,7 +392,7 @@ class ShopeeSyncService {
     for (const detail of discounts.details) {
       await recordPages({
         repository: this.rawRepository,
-        appRole: 'STORE_OPS',
+        appRole: 'ERP',
         endpointKey: 'discountDetail',
         shopId: this.shopId,
         pages: detail.rawPages,
@@ -392,12 +422,21 @@ class ShopeeSyncService {
       pages: list.rawPages,
     });
 
-    const details = await fetchOrderDetails({
-      client,
-      shopId: this.shopId,
-      accessToken,
-      orderSns: list.rows.map(row => row.order_sn),
-    });
+    // ★ list 已经带了明细，就别再逐个订单问一遍 ——
+    //   那是九千多次调用换同一份数据，
+    //   而且平台要限流，慢了反而更容易断。
+    // ★ 只有 list 没给明细的那些，才真的去问。
+    const withoutDetail = list.rows.filter(row => (
+      !Array.isArray(row.item_info) && !Array.isArray(row.item_list)
+    ));
+    const details = withoutDetail.length
+      ? await fetchOrderDetails({
+        client,
+        shopId: this.shopId,
+        accessToken,
+        orderSns: withoutDetail.map(row => row.order_sn),
+      })
+      : { orders: list.rows.map(normalizeOrder), rawPages: [] };
     await recordPages({
       repository: this.rawRepository,
       appRole: 'ADS',
@@ -411,6 +450,246 @@ class ShopeeSyncService {
       }
     }
     return { orderCount: details.orders.length };
+  }
+
+  /**
+   * The traffic the shop brought in on its own, day by day.
+   *
+   * This is the natural side of the shop's figures: the visitors who came,
+   * what they looked at, what they clicked, what they bought. It comes
+   * from the business insights endpoints, which belong to the permission
+   * pool of an ERP System application — the advertising application
+   * cannot see it, and its figures are a different thing altogether.
+   *
+   * Each day is kept as it was reported, so that a series of days becomes
+   * a trend rather than a single number.
+   */
+  /**
+   * The traffic a shop brought in on its own.
+   *
+   * ★ Business Insights 归后台的 Marketing 类应用 ——
+   *   官方 App Category 能力表写得很清楚：
+   *   ERP System「不能获取」BI 流量，Marketing 才拿得到。
+   *   拿 ERP 的令牌去调它，平台只会答 error_not_found。
+   *
+   * ★ ★ 而后台的 Marketing 应用，在系统里叫 STORE_OPS_BRAIN ——
+   *   系统的角色名是按「我们想用它做什么」起的，
+   *   后台的应用名是按「Shopee 把它归在哪一类」起的，两边对不上。
+   *   后台 App List 上：
+   *     Marketing        Live 2041936  ← 能拿店铺流量
+   *     Affiliate Marketing  Live 2045585  ← 联盟类，拿不到
+   *   而系统的 MARKETING 用的正是 2045585 ——
+   *   **拿错了应用**，于是怎么授权都调不通。
+   *   用户说「运营大脑就是 marketing」，指的正是这个。
+   */
+  async syncShopTraffic({ startDate, endDate }) {
+    // ★ 平台上没有面向单店的流量端点（catalog.js 里记着实测结果）——
+    //   后台那个 Marketing 类应用调不通（error_api_permission / error_not_found）。
+    //   ★ 店铺的访客/浏览/点击/转化率走**品牌主体**那条路
+    //   （syncShopBiDay → v2.principal.get_shop_sales_performance_detail）。
+    //   ★ 所以这里不再去调一个必然失败的路径，
+    //   而是把「取不到」连同原因报回去。
+    const trafficEndpoint = ENDPOINTS.marketingOverview || {};
+    if (trafficEndpoint.unavailable) {
+      return {
+        dayCount: 0,
+        unavailable: trafficEndpoint.unavailable,
+        unavailableReason: trafficEndpoint.unavailableReason || trafficEndpoint.unavailable,
+        note: trafficEndpoint.note
+          || '店铺访客数据由品牌主体（Brand Portal）的销售表现明细接口提供',
+      };
+    }
+    const { client, accessToken } = await resolveRole(this.roleClients, 'STORE_OPS_BRAIN', this.shopId);
+    const result = await fetchShopTraffic({
+      client,
+      shopId: this.shopId,
+      accessToken,
+      startDate,
+      endDate,
+    });
+    await recordSnapshot({
+      repository: this.rawRepository,
+      appRole: 'STORE_OPS_BRAIN',
+      endpointKey: 'shopTraffic',
+      shopId: this.shopId,
+      eventDateFrom: startDate,
+      eventDateTo: endDate,
+      requestJson: { start_date: startDate, end_date: endDate },
+      responseJson: result.payload,
+    });
+    if (this.shopBiRepository) {
+      for (const row of result.rows) {
+        await this.shopBiRepository.upsertDaily({ eventDate: row.eventDate, detail: row.detail });
+      }
+    }
+    return { dayCount: result.rows.length };
+  }
+
+  /**
+   * The videos of the shop, and what came of them.
+   *
+   * The videos belong to the person behind the shop rather than to the
+   * shop itself, so the request is made in that person's name: the token
+   * is theirs and the request is signed with their number.
+   */
+  async syncVideos({ userId, startDate, endDate, pageNo = 1, pageSize = 20 }) {
+    const person = Number(userId);
+    if (!Number.isSafeInteger(person) || person <= 0) {
+      throw new Error('A user number is required to read the videos');
+    }
+    const { client, accessToken } = await resolveRole(this.roleClients, 'VIDEO', person);
+    // ★ 概览接口一次只给一天（period_type=Day），
+    //   而且 end_date 必须**早于当天** —— 平台的数据至少晚一天。
+    //   所以这里一天一天地问：endDate 不含（它就是「今天」那一头）。
+    const days = [];
+    for (let day = startDate; day < endDate && days.length < 93; day = addDaysIso(day, 1)) {
+      days.push(day);
+    }
+    let dayCount = 0;
+    for (const day of days) {
+      const overview = await fetchVideoOverview({ client, userId: person, accessToken, startDate: day, endDate: day });
+      await recordSnapshot({
+        repository: this.rawRepository,
+        appRole: 'VIDEO',
+        endpointKey: 'videoOverviewPerformance',
+        shopId: this.shopId,
+        eventDateFrom: day,
+        eventDateTo: day,
+        requestJson: { period_type: 'Day', end_date: day },
+        responseJson: overview.payload,
+      });
+      if (!this.videoRepository) continue;
+      for (const row of overview.rows) {
+        await this.videoRepository.upsertDaily({
+          shopId: this.shopId,
+          eventDate: row.eventDate,
+          detail: { ...row.detail, raw: overview.raw },
+        });
+        dayCount += 1;
+      }
+    }
+    // The videos themselves, so that a reader can see which one is worth
+    // making more of.
+    const list = await fetchVideoList({
+      client, userId: person, accessToken, startDate, endDate: days.length ? days[days.length - 1] : endDate, pageNo, pageSize,
+    });
+    await recordSnapshot({
+      repository: this.rawRepository,
+      appRole: 'VIDEO',
+      endpointKey: 'videoPerformanceList',
+      shopId: this.shopId,
+      eventDateFrom: startDate,
+      eventDateTo: endDate,
+      requestJson: {
+        period_type: 'Last30d',
+        end_date: days.length ? days[days.length - 1] : endDate,
+        page_no: pageNo,
+        page_size: Math.min(Number(pageSize) || 20, 20),
+        order_by: 'Views',
+        sort: 'desc',
+      },
+      responseJson: list.payload,
+    });
+    if (this.videoRepository) {
+      for (const item of list.items) {
+        await this.videoRepository.upsertItem({
+          shopId: this.shopId,
+          videoId: item.videoId,
+          eventDate: item.eventDate,
+          title: item.title,
+          status: item.status,
+          publishedAt: item.publishedAt,
+          detail: { ...item.detail, raw: list.raw },
+        });
+      }
+    }
+    return { dayCount, videoCount: list.items.length };
+  }
+
+  /**
+   * The livestreams of the shop, one session at a time.
+   *
+   * A livestream belongs to the person behind the shop, so the request
+   * is made in that person's name. The day's total is worked out from
+   * the sessions that make it up, so that the shop's live hours add up
+   * without being counted twice.
+   */
+  async syncLivestreams({ userId, startDate, endDate, pageNo = 1, pageSize = 50 }) {
+    const person = Number(userId);
+    if (!Number.isSafeInteger(person) || person <= 0) {
+      throw new Error('A user number is required to read the livestreams');
+    }
+    // ★ 平台上没有「列出直播会话」的端点（catalog.js 里记着实测结果）——
+    //   直播应用只能按 session_id 查单场，
+    //   拿不到「这家店播过哪几场」这个列表。
+    // ★ 所以这里不再去调一个必然 404 的路径，
+    //   而是把「取不到」这件事本身报回去：
+    //   店铺的直播总览要走 Brand Portal 的
+    //   /api/v2/principal/get_shop_livestream_performance。
+    if ((ENDPOINTS.liveSessionList || {}).unavailable) {
+      return {
+        sessionCount: 0,
+        unavailable: ENDPOINTS.liveSessionList.unavailable,
+        unavailableReason: ENDPOINTS.liveSessionList.unavailableReason || ENDPOINTS.liveSessionList.unavailable,
+        note: ENDPOINTS.liveSessionList.note || null,
+      };
+    }
+    const { client, accessToken } = await resolveRole(this.roleClients, 'ONLINE', person);
+    const result = await fetchLiveSessions({
+      client, userId: person, accessToken, startDate, endDate, pageNo, pageSize,
+    });
+    await recordSnapshot({
+      repository: this.rawRepository,
+      appRole: 'ONLINE',
+      endpointKey: 'liveSessionList',
+      shopId: this.shopId,
+      eventDateFrom: startDate,
+      eventDateTo: endDate,
+      requestJson: { start_date: startDate, end_date: endDate, page_no: pageNo, page_size: pageSize },
+      responseJson: result.payload,
+    });
+    if (!this.livestreamRepository) return { sessionCount: result.sessions.length };
+
+    // The day's total is written from the sessions, so that a day with
+    // two sessions is counted as two and not as one row per session.
+    const byDay = new Map();
+    for (const session of result.sessions) {
+      await this.livestreamRepository.upsertSession({
+        shopId: this.shopId,
+        sessionId: session.sessionId,
+        eventDate: session.eventDate,
+        title: session.title,
+        startedAt: session.startedAt,
+        endedAt: session.endedAt,
+        detail: { ...session.detail, raw: result.raw },
+      });
+      const day = byDay.get(session.eventDate) || {
+        sessions: 0, seconds: 0, views: 0, viewers: 0, orders: 0, sales: 0,
+      };
+      day.sessions += 1;
+      day.seconds += Number(session.detail.watchDurationSeconds || 0);
+      day.views += Number(session.detail.views || 0);
+      day.viewers += Number(session.detail.viewers || 0);
+      day.orders += Number(session.detail.orders || 0);
+      day.sales += Number(session.detail.sales || 0);
+      byDay.set(session.eventDate, day);
+    }
+    for (const [eventDate, day] of byDay) {
+      await this.livestreamRepository.upsertDaily({
+        shopId: this.shopId,
+        eventDate,
+        detail: {
+          liveSessions: day.sessions,
+          liveHours: Math.round((day.seconds / 3600) * 1e4) / 1e4,
+          liveViews: day.views,
+          liveViewers: day.viewers,
+          confirmedOrders: day.orders,
+          confirmedSales: Math.round(day.sales * 1e6) / 1e6,
+          raw: result.raw,
+        },
+      });
+    }
+    return { sessionCount: result.sessions.length, dayCount: byDay.size };
   }
 
   async syncShopBiDay({ date, timezone, principalId, currency = 'LOCAL' }) {
@@ -446,6 +725,193 @@ class ShopeeSyncService {
       }
     }
     return { detailCount: result.details.length };
+  }
+
+  async syncShopLivestreamDay({ date, timezone, principalId, currency = 'LOCAL' }) {
+    const entry = requireRole(this.roleClients, 'BRAND_PORTAL');
+    const normalizedPrincipalId = Number(principalId);
+    if (!Number.isSafeInteger(normalizedPrincipalId) || normalizedPrincipalId <= 0) {
+      throw new Error('Brand Portal principalId is required');
+    }
+    const accessToken = typeof entry.getAccessToken === 'function'
+      ? await entry.getAccessToken(normalizedPrincipalId)
+      : entry.accessToken;
+    if (!accessToken) throw new Error('Missing access token for Shopee role: BRAND_PORTAL');
+    const result = await fetchShopLivestreamDay({
+      client: entry.client,
+      shopId: this.shopId,
+      principalId: normalizedPrincipalId,
+      accessToken,
+      date,
+      timezone,
+      currency,
+    });
+    await recordSnapshot({
+      repository: this.rawRepository,
+      appRole: 'BRAND_PORTAL',
+      endpointKey: 'shopLivestreamPerformance',
+      shopId: this.shopId,
+      eventDateFrom: date,
+      eventDateTo: date,
+      requestJson: result.body,
+      responseJson: result.payload,
+    });
+    if (this.shopLivestreamRepository) {
+      for (const detail of result.details) {
+        await this.shopLivestreamRepository.upsertDaily({ eventDate: date, detail });
+      }
+    }
+    return { detailCount: result.details.length };
+  }
+
+  /**
+   * 联盟营销的一天。
+   *
+   * ★ 这一组以前只有卖家中心导出的数据 ——
+   *   现在 AMS 应用授权后由接口同步，导入的那份还在，
+   *   两者写进同一张表，来源在 raw_json 里分得清。
+   *
+   * ★ AMS 模块只有 Affiliate Marketing 类的应用能调 ——
+   *   用错应用类别，平台答的是「这个应用类别没有这个接口的权限」。
+   *
+   * ★ 平台的数据比今天晚两天才落库 ——
+   *   所以往前试几天，直到有一天平台有为止。
+   *   「还没有这一天」不是错，是还没算完，不该让同步挂掉。
+   */
+  /**
+   * 联盟营销的一天。
+   *
+   * ★ AMS 的数**比日历晚两天左右**才落库（实测 12-07 上午问 12-06，
+   *   平台答「start_date cannot be later than latest data date」）。
+   *   所以「昨天」常常还没有数 —— 那不是漏抓，是平台还没算。
+   *
+   * ★ ★ 窗口里的每一天都要**各自**试一次，不能「找到第一个有数的天就收工」：
+   *   平台晚出数的那一天（比方说 12-06）恰好被更早的、已经有的那天挡住时
+   *   （12-07 先出数），那一格就永远不会被再试一次 —— 那一格就永久空着。
+   *   实测 12-05 那行就是 12-07 凌晨才写进去的（synced_at），
+   *   而它前面的 12-06 至今仍是空的，正是这个道理。
+   *   现在改成逐日补：窗口内哪天没有就抓哪天，平台还没出的就跳过，
+   *   不影响同一天里其它日子的补齐。
+   */
+  async syncAffiliateDay({ eventDate, lookbackDays = 3 }) {
+    const { client, accessToken } = await resolveRole(this.roleClients, 'MARKETING', this.shopId);
+    const written = [];
+    const notReady = [];
+    const existing = [];
+    const errors = [];
+    let lastNotReady = eventDate;
+    for (let offset = 0; offset < Math.max(1, lookbackDays); offset += 1) {
+      const day = offset === 0 ? eventDate : addDaysIso(eventDate, -offset);
+      // ★ 库里有的日子不重抓：AMS 的真值不会变，重抓只是覆盖同样的数。
+      if (this.affiliateRepository && typeof this.affiliateRepository.hasDaily === 'function') {
+        const has = await this.affiliateRepository.hasDaily({ shopId: this.shopId, eventDate: day });
+        if (has) {
+          existing.push(day);
+          continue;
+        }
+      }
+      let result;
+      try {
+        result = await fetchAmsDay({ client, shopId: this.shopId, accessToken, date: day });
+      } catch (error) {
+        // ★ 这一天端点真出错了（不是「还没算」）——
+        //   记下来，继续试别的日子：
+        //   一天的错误不该把整段窗口都挡住。
+        errors.push({ date: day, message: String((error && error.message) || error) });
+        continue;
+      }
+      // ★ 平台还没算到这一天 —— 这不是错，是还没到。
+      if (result.notReadyYet) {
+        notReady.push(day);
+        lastNotReady = day;
+        continue;
+      }
+      await recordSnapshot({
+        repository: this.rawRepository,
+        appRole: 'MARKETING',
+        endpointKey: 'amsShopPerformance',
+        shopId: this.shopId,
+        requestJson: { date: day },
+        responseJson: result.raw.shop,
+      });
+      if (this.affiliateRepository) {
+        await this.affiliateRepository.upsertDaily({
+          shopId: this.shopId,
+          eventDate: day,
+          shop: result.shop,
+          content: result.content,
+          affiliate: result.affiliate,
+        });
+      }
+      written.push(day);
+    }
+    // ★ 一天都没写成、而是因为端点真出错 —— 失败要看得见。
+    if (!written.length && errors.length) {
+      const first = errors[0];
+      throw new Error(`AMS 联盟营销取数失败：${first.message}`);
+    }
+    return {
+      written,
+      notReady,
+      existing,
+      errors,
+      // ★ 平台还没数 ≠ 失败：回填的续传游标不能因为它跳过这一段，
+      //   否则以后就再也不会回头取它了。
+      notReadyYet: !written.length && notReady.length > 0,
+      eventDate: written[0] || lastNotReady,
+    };
+  }
+
+  /**
+   * The shop's score and how well it is being run.
+   *
+   * The endpoint answers with a current period and a previous one rather
+   * than a day by day series, so the reading is kept against the day it
+   * was taken. Over days that becomes a trend.
+   */
+  async syncShopHealth({ eventDate }) {
+    const { client, accessToken } = await resolveRole(this.roleClients, 'ERP', this.shopId);
+    const result = await fetchShopHealth({ client, shopId: this.shopId, accessToken });
+    await recordSnapshot({
+      repository: this.rawRepository,
+      appRole: 'ERP',
+      endpointKey: 'accountHealth',
+      shopId: this.shopId,
+      requestJson: {},
+      responseJson: result.payload,
+    });
+    if (this.shopHealthRepository) {
+      await this.shopHealthRepository.upsertDaily({
+        eventDate,
+        health: { ...result.health, shopId: this.shopId },
+      });
+      // The figures say a shop's cancellation rate is this; the detail says
+      // which order was cancelled and why. Both are kept.
+      const metricIds = result.health.metricIds || {};
+      const wanted = Object.values(metricIds);
+      const events = await fetchHealthEvents({
+        client,
+        shopId: this.shopId,
+        accessToken,
+        metricKeys: wanted,
+      });
+      if (events.events.length) {
+        await this.shopHealthRepository.upsertEvents({
+          eventDate,
+          events: events.events.map(event => ({ ...event, shopId: this.shopId })),
+        });
+      }
+      // ★ 违规与处罚的原始响应存档 ——
+      //   平台自己报「本季度扣分 N 条」，这个 N 就是页面上「违规」那一列的真值。
+      //   存进快照表（有 endpoint_key + shop_id + synced_at 索引），
+      //   页面读最近一条就知道平台最新说了什么。
+      await recordViolationSnapshots({
+        repository: this.rawRepository,
+        shopId: this.shopId,
+        violation: events.violation,
+      });
+    }
+    return { shopRating: result.health.shopRating };
   }
 
   async syncReturns({ createTimeFrom, createTimeTo, updateTimeFrom, updateTimeTo, status }) {

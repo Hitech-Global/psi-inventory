@@ -3,47 +3,78 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>平台接入 · 运营分析</title>
+  <title>平台接入 · 电商运营系统</title>
   <link rel="stylesheet" href="/styles.css">
   <style>
-    .connect-shell{max-width:1080px;margin:0 auto;padding:32px 24px 64px}
-    .connect-head{margin-bottom:26px}
-    .connect-head h1{font-size:24px;margin:8px 0 6px}
-    .connect-head p{color:#6e6e73;font-size:13px;line-height:1.7;margin:0;max-width:760px}
-    .connect-grid{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(380px,1fr))}
-    .platform-card{background:#fff;border:1px solid #e6e6e8;border-radius:18px;padding:22px;box-shadow:0 8px 28px rgba(0,0,0,.035);display:flex;flex-direction:column;gap:14px}
+    .connect-shell{max-width:1080px;margin:0 auto;padding:24px 24px 48px}
+    .connect-head{margin-bottom:18px}
+    .connect-head h1{font-size:22px;font-weight:600;letter-spacing:-.02em;margin:6px 0 5px}
+    .connect-head p{color:var(--ink-2);font-size:13px;line-height:1.6;margin:0;max-width:760px}
+    .connect-grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(380px,1fr))}
+    .platform-card{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px;display:flex;flex-direction:column;gap:12px}
     .platform-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
-    .platform-name{font-size:17px;font-weight:700;margin:0}
-    .platform-scope{font-size:12px;color:#86868b;margin:4px 0 0;line-height:1.5}
-    .platform-state{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:5px 10px;border-radius:999px;white-space:nowrap}
+    .platform-name{font-size:16px;font-weight:600;letter-spacing:-.01em;margin:0}
+    .platform-scope{font-size:12px;color:var(--ink-3);margin:3px 0 0;line-height:1.5}
+    .platform-state{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;padding:4px 9px;border-radius:999px;white-space:nowrap}
     .platform-state.ready{background:#e8f7ee;color:#0f7b3d}
     .platform-state.pending{background:#fff4e5;color:#a35b00}
     .platform-state.off{background:#f2f2f4;color:#6e6e73}
     .platform-state.error{background:#ffeceb;color:#b42318}
     .platform-state .dot{width:6px;height:6px;border-radius:50%;background:currentColor}
-    .platform-detail{font-size:12px;color:#6e6e73;line-height:1.7;margin:0}
-    .platform-detail p.platform-detail{margin-top:10px;padding:10px 12px;background:#fbfbfc;border:1px solid #ececef;border-radius:10px}
+    .platform-detail{font-size:12px;color:var(--ink-2);line-height:1.65;margin:0}
+    .platform-detail p.platform-detail{margin-top:10px;padding:10px 12px;background:var(--surface-sunk);border:1px solid var(--line-soft);border-radius:var(--radius-sm)}
     .platform-detail dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0}
     .platform-detail dt{color:#86868b}
     .platform-detail dd{margin:0;color:#172033;word-break:break-all}
     .platform-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:auto}
     .platform-actions button{border:1px solid #d8d8dc;border-radius:11px;padding:9px 16px;font-size:13px;font-weight:600;background:#fff;color:#172033;cursor:pointer}
-    .platform-actions button.primary{background:#111827;border-color:#111827;color:#fff}
-    .platform-actions button.primary:hover{background:#202938}
-    .platform-actions button.ghost:hover{background:#f7f7f9}
+    .platform-subsection{margin-top:6px;padding-top:16px;border-top:1px solid #ececef}
+    .platform-subtitle{font-size:14px;font-weight:700;margin:0 0 12px}
+    .connections-list-wrap .connections-shop{border:1px solid #ececef;border-radius:12px;padding:14px 16px;margin-bottom:12px;background:#fcfcfd}
+    .connections-list-wrap .connections-shop-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:8px}
+    .connections-list-wrap .connections-shop-id{font-size:12px;color:#86868b}
+    .connections-list-wrap .connections-sources{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));margin-bottom:12px}
+    .connections-list-wrap .connections-source{border:1px solid var(--line-soft);border-radius:var(--radius);padding:11px 13px;background:#fff}
+    .connections-list-wrap .connections-source-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+    .connections-list-wrap .connections-source-head span{font-size:11px;color:#86868b}
+    .connections-list-wrap .connections-source-scope{font-size:12px;color:#6e6e73;line-height:1.6;margin:6px 0 0}
+    .connections-list-wrap .connections-hint{font-size:11px;line-height:1.6;margin:8px 0 0;color:#6e6e73}
+    .connections-list-wrap .connections-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+    .connections-list-wrap .connections-row{display:grid;grid-template-columns:150px 110px 1fr auto;gap:10px;align-items:center;font-size:12px}
+    .connections-list-wrap .connections-role{color:var(--ink);font-weight:600}
+    .connections-list-wrap .connections-note{color:#86868b}
+    .connections-list-wrap .connections-action{border:1px solid #d8d8dc;border-radius:var(--radius-sm);padding:4px 11px;font-size:12px;font-weight:600;background:#fff;cursor:pointer}
+    .connections-list-wrap .connections-action:hover{border-color:#0280f9;color:#0280f9}
+    .platform-actions button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+    .platform-actions button.primary:hover{background:#0077ed}
+    .platform-actions button.ghost:hover{background:var(--surface-sunk)}
     .platform-actions button:disabled{opacity:.5;cursor:not-allowed}
-    .connect-note{margin-top:26px;font-size:12px;color:#86868b;line-height:1.8}
-    .connect-error{display:none;margin:0 0 18px;padding:12px 14px;border-radius:12px;background:#fff4f3;color:#b42318;font-size:13px;line-height:1.6}
-    .connect-banner{display:none;margin:0 0 18px;padding:12px 14px;border-radius:12px;background:#e8f7ee;color:#0f7b3d;font-size:13px;line-height:1.6}
-    .shop-list{margin:0;padding:0;list-style:none;display:grid;gap:6px}
-    .shop-list li{font-size:12px;color:#172033;background:#fbfbfc;border:1px solid #ececef;border-radius:10px;padding:8px 11px;display:flex;justify-content:space-between;gap:10px}
-    .shop-list li span{color:#86868b}
+    .connect-note{margin-top:18px;font-size:12px;color:var(--ink-3);line-height:1.7}
+    .connect-error{display:none;margin:0 0 14px;padding:10px 13px;border-radius:var(--radius);background:#fff0ed;color:#b9361d;font-size:12.5px;line-height:1.6}
+    .connect-banner{display:none;margin:0 0 14px;padding:10px 13px;border-radius:var(--radius);background:#f0f0f2;color:var(--ink-2);font-size:12.5px;line-height:1.6}
+    .shop-list{margin:0;padding:0;list-style:none;display:grid;gap:4px}
+    .shop-list li{font-size:12px;color:var(--ink);background:var(--surface-sunk);border:1px solid var(--line-soft);border-radius:var(--radius-sm);padding:7px 10px;display:flex;justify-content:space-between;gap:10px}
+    .shop-list li span{color:var(--ink-3)}
     .lang{display:flex;justify-content:flex-end;gap:6px;margin-bottom:14px}
-    .lang button{border:0;background:transparent;color:#7c8799;cursor:pointer;padding:4px 6px;font-size:13px}
-    .lang button.active{color:#111827;font-weight:700}
-    .back-link{display:inline-block;margin-bottom:14px;color:#6e6e73;font-size:13px;text-decoration:none}
-    .back-link:hover{color:#111827}
+    .lang button{border:0;background:transparent;color:var(--ink-3);cursor:pointer;padding:4px 7px;font-size:12.5px;border-radius:6px}
+    .lang button.active{color:var(--ink);font-weight:600;background:#e8e8ed}
+    .back-link{display:inline-block;margin-bottom:12px;color:var(--ink-2);font-size:12.5px;text-decoration:none}
+    .back-link:hover{color:var(--ink)}
   </style>
+  <!-- 这个页面已经并进首页的那个窗口了。
+       留一份在这里只为接住老链接 —— 来了就把人送回去，并打开那个窗口。 -->
+  <script>
+    location.replace('/?panel=connections');
+  </script>
+  <!-- 这个页面已经并进首页的那个窗口了。
+       留一份在这里只为接住老链接 —— 来了就把人送回去，并打开那个窗口。
+       ★ 带 legacy 来的，是首页那个窗口根本不在时的兜底 ——
+       那时再送回首页只会绕圈，所以这一趟就留在这里。 -->
+  <script>
+    if (!new URLSearchParams(location.search).get('legacy')) {
+      location.replace('/?panel=connections');
+    }
+  </script>
 </head>
 <body>
   <div class="connect-shell">
@@ -52,7 +83,7 @@
       <button type="button" data-lang="en">EN</button>
     </div>
 
-    <a class="back-link" href="/" id="backLink">← 返回运营分析</a>
+    <a class="back-link" href="/" id="backLink">← 返回电商运营系统</a>
 
     <div class="connect-head">
       <div class="eyebrow">API CONNECTIONS</div>
@@ -80,6 +111,14 @@
         <div class="platform-actions">
           <button type="button" class="ghost" id="shopeeRefresh">刷新状态</button>
         </div>
+        <!-- 店铺连接：Shopee 侧的 ERP / Brand Portal / Video / Online
+             都是按店铺逐个授权的，所以这里按店铺列出，而不是一个总开关。 -->
+        <div class="platform-subsection" id="shopeeShopConnections">
+          <h3 class="platform-subtitle">店铺连接</h3>
+          <div id="shopeeShopConnectionsBody" class="connections-list-wrap">
+            <p class="muted">读取中…</p>
+          </div>
+        </div>
       </section>
 
       <!-- TikTok -->
@@ -93,6 +132,7 @@
         </div>
         <div class="platform-detail">
           <dl id="tiktokDetail"></dl>
+          <p class="platform-detail hidden" id="tiktokSetupNote"></p>
           <ul class="shop-list" id="tiktokShops"></ul>
         </div>
         <div class="platform-actions">
@@ -107,6 +147,11 @@
     </p>
   </div>
 
+  <!-- The shop connections of the Shopee side are read with the same
+       rendering the panel over the application uses, so that the two
+       cannot drift apart. It is loaded first because the script below
+       uses it. -->
+  <script src="/shop-connections-ui-v1.js"></script>
   <script>
     'use strict';
     (() => {
@@ -120,7 +165,7 @@
           title:'平台接入',
           sub:'分别授权 Shopee 与 TikTok Shop 的开放平台 API。授权后会记录店铺台账与令牌状态，便于排查同步失败。',
           note:'授权链接会跳转到平台官方页面。TikTok 的 auth_code 30 分钟内有效且只能用一次，兑换后会自动建立「店铺 ID + cipher」台账 —— cipher 是调用店铺级接口的必要凭据。',
-          back:'← 返回运营分析',
+          back:'← 返回电商运营系统',
           checking:'检查中…', ready:'已连接', pending:'待授权', off:'未配置', error:'异常',
           connect:'连接店铺', refresh:'刷新状态',
           credential:'应用凭据', shops:'已授权店铺', token:'令牌状态', expires:'令牌到期',
@@ -135,7 +180,7 @@
           title:'Platform Connections',
           sub:'Authorize the Shopee and TikTok Shop open platform APIs separately. The page records the shop ledger and token state so sync failures can be traced.',
           note:'The authorization link opens the official platform page. The TikTok auth_code is valid for thirty minutes and can be used once; redeeming it builds a shop id and cipher ledger, and the cipher is required by every shop-scoped call.',
-          back:'← Back to analytics',
+          back:'← Back to operations',
           checking:'Checking…', ready:'Connected', pending:'Not authorized', off:'Not configured', error:'Error',
           connect:'Connect shops', refresh:'Refresh',
           credential:'App credential', shops:'Authorized shops', token:'Token', expires:'Token expiry',
@@ -218,11 +263,50 @@
           // Shopee 侧是按店铺逐个授权 ERP / Brand Portal，入口在店铺诊断页，
           // 所以这里只放说明文字，不放一个点了没用的按钮。
           document.getElementById('shopeeNote').textContent = t('shopeeNote');
+          // Shopee 侧的按店铺授权列在下面，与这张卡片是同一件事。
+          loadShopConnections();
         } catch (error) {
           setState(state, 'error', t('error'));
           renderRows(document.getElementById('shopeeDetail'), [[t('token'), error.message]]);
         }
       }
+
+      /**
+       * The shop connections of the Shopee side.
+       *
+       * ERP / Brand Portal / Video / Online are each authorized shop by
+       * shop, so they are shown shop by shop rather than as one switch.
+       * The reading itself comes from the same place the panel over the
+       * application uses, so the two cannot drift apart.
+       */
+      async function loadShopConnections() {
+        const host = document.getElementById('shopeeShopConnectionsBody');
+        if (!host) return;
+        try {
+          const payload = await request('/api/shopee-analytics/shop-connections');
+          const render = window.ShopeeShopConnections?.renderBody;
+          host.innerHTML = render ? render(payload) : '<p class="muted">读取中…</p>';
+        } catch (error) {
+          host.innerHTML = `<p class="muted">读取失败：${esc(error.message)}</p>`;
+        }
+      }
+
+      // The reader clicks a connection to make it. The same three doors
+      // are offered as in the panel over the application.
+      document.addEventListener('click', event => {
+        const button = event.target.closest('[data-connect], [data-connect-app]');
+        if (!button) return;
+        const shopId = button.dataset.shopId;
+        if (!shopId) return;
+        if (button.dataset.connectApp) {
+          location.href = `/api/shopee-analytics/shop/oauth/start?app=${encodeURIComponent(button.dataset.connectApp)}`
+            + `&shop_id=${encodeURIComponent(shopId)}`;
+        } else if (button.dataset.connect === 'erp') {
+          location.href = `/api/shopee-analytics/erp/oauth/start?shop_id=${encodeURIComponent(shopId)}`;
+        } else {
+          location.href = `/api/shopee-analytics/brand-portal/oauth/start?shop_id=${encodeURIComponent(shopId)}`;
+        }
+      });
 
       async function loadTiktok() {
         const state = document.getElementById('tiktokState');
@@ -239,8 +323,14 @@
             setState(state, 'pending', t('pending'));
           }
 
+          // Which credentials are missing is said by name. A reader who
+          // is told only "not configured" has nothing to act on; a
+          // reader who is told the three names knows where to go.
+          const missing = payload.missingCredentials || [];
           const detail = [
-            [t('credential'), configured ? 'TIKTOK_APP_KEY / APP_SECRET / SERVICE_ID' : t('notConfigured')],
+            [t('credential'), configured
+              ? 'TIKTOK_APP_KEY / APP_SECRET / SERVICE_ID'
+              : `未配置：${missing.join('、') || t('notConfigured')}`],
             [t('region'), payload.regionGroup || 'ROW'],
             [t('shops'), shops.length ? `${shops.length}` : t('none')],
           ];
@@ -261,7 +351,18 @@
           connectBtn.disabled = !configured;
           // 不可用时用 title 说明原因，而不是把说明文字塞进按钮里 ——
           // 那样按钮看起来像是坏了。
-          connectBtn.title = configured ? '' : t('notConfigured');
+          connectBtn.title = configured
+            ? ''
+            : `未配置 ${missing.join('、') || '凭据'}，先在 TikTok Shop Partner Center 申请应用并填入服务端环境变量。`;
+          // 说清楚要做什么，而不是只说「没配」。
+          const setup = document.getElementById('tiktokSetupNote');
+          if (setup) {
+            setup.textContent = configured
+              ? ''
+              : `需要先在 TikTok Shop Partner Center 申请一个应用，然后在服务端配置 ${missing.join('、')}。`
+                + ' 配置好之后回到这里点「连接」，在 TikTok 的授权页勾选店铺即可。';
+            setup.classList.toggle('hidden', configured);
+          }
         } catch (error) {
           setState(state, 'error', t('error'));
           renderRows(document.getElementById('tiktokDetail'), [[t('token'), error.message]]);
@@ -282,6 +383,20 @@
           loadTiktok();
         });
       });
+
+      // The reader came from inside the system — the window that sent them
+      // here to authorize. The way back is the way they came, not a
+      // journey through the front door.
+      let returnTo = '/';
+      try {
+        const remembered = sessionStorage.getItem('platformConnectionsReturn');
+        if (remembered && remembered.startsWith('/') && !remembered.startsWith('//')) {
+          returnTo = remembered;
+          sessionStorage.removeItem('platformConnectionsReturn');
+        }
+      } catch (error) { /* a browser that will not remember still gets a way back */ }
+      const backLink = document.getElementById('backLink');
+      if (backLink) backLink.href = returnTo;
 
       const params = new URLSearchParams(location.search);
       if (params.get('tiktok') === 'connected') {

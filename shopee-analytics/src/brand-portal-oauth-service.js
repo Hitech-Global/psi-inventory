@@ -16,6 +16,18 @@ const {
 const BRAND_PORTAL_COOKIE = 'shopee_brand_portal_oauth_state';
 const BRAND_PORTAL_CALLBACK_PATH = '/api/shopee-analytics/brand-portal/oauth/callback';
 
+function buildBrandPortalAuthorizationUrl({ partnerId, redirectUri, state = '' }) {
+  const normalizedPartnerId = String(partnerId || '').trim();
+  if (!/^\d+$/.test(normalizedPartnerId)) throw new Error('Brand Portal partner_id is required');
+  const url = new URL('https://open.shopee.com/auth');
+  url.searchParams.set('partner_id', normalizedPartnerId);
+  url.searchParams.set('auth_type', 'principal');
+  url.searchParams.set('redirect_uri', redirectUri);
+  url.searchParams.set('response_type', 'code');
+  if (state) url.searchParams.set('state', state);
+  return url.toString();
+}
+
 function resolveBrandPortalRedirectUrl(env = process.env) {
   const explicit = String(env.SHOPEE_BRAND_PORTAL_REDIRECT_URL || '').trim();
   const base = String(env.FEISHU_EXTERNAL_BASE_URL || '').trim().replace(/\/$/, '');
@@ -77,19 +89,63 @@ class BrandPortalOAuthService {
     const result = await this.pool.query(
       `SELECT p.brand_portal_principal_id,p.brand_portal_timezone,
               EXISTS(SELECT 1 FROM shopee_app_tokens t
-                     WHERE t.app_role='BRAND_PORTAL' AND t.shop_id=p.brand_portal_principal_id) AS token_present
+                     WHERE t.app_role='BRAND_PORTAL' AND t.shop_id=p.brand_portal_principal_id) AS token_present,
+              (SELECT t.refresh_error FROM shopee_app_tokens t
+                WHERE t.app_role='BRAND_PORTAL' AND t.shop_id=p.brand_portal_principal_id) AS token_refresh_error
        FROM shopee_shop_profiles p WHERE p.shop_id=$1`,
       [id],
     );
     if (!result.rows.length) throw oauthError('SHOP_NOT_CONFIGURED', 404);
     const row = result.rows[0];
+
+    // ★ 上一次尝试的结果 ——
+    //   这一项的价值在于区分两种「没成」：
+    //     · 回调回来了但失败 → failure_code 有值
+    //     · 压根没回到回调   → consumed_at 是空
+    //   ★ 而「压根没回到回调」几乎总是**登录页上就卡住了**
+    //     （那一页要的是 Brand Portal 专用账号，
+    //      卖家中心的邮箱登不进去）——
+    //     这时读者看到的是「授权页还没走完」，
+    //     而不是「系统拒绝了你的授权」，
+    //     两者要走的下一步完全不同。
+    let lastAttempt = null;
+    try {
+      const attempt = await this.pool.query(
+        `SELECT created_at, expires_at, consumed_at, failure_code
+           FROM shopee_oauth_states
+          WHERE app_role='BRAND_PORTAL' AND expected_shop_id=$1
+          ORDER BY created_at DESC LIMIT 1`,
+        [id],
+      );
+      if (attempt.rows.length) {
+        const a = attempt.rows[0];
+        lastAttempt = {
+          createdAt: a.created_at ? new Date(a.created_at).toISOString() : null,
+          expiresAt: a.expires_at ? new Date(a.expires_at).toISOString() : null,
+          expired: a.expires_at ? new Date(a.expires_at).getTime() < Date.now() : null,
+          callbackReceived: Boolean(a.consumed_at),
+          failureCode: a.failure_code || null,
+          // ★ 三种说法，读者一眼能分辨 ——
+          outcome: a.failure_code ? 'failed'
+            : a.consumed_at ? 'connected'
+            : 'not_returned',
+        };
+      }
+    } catch (error) {
+      // ★ 查不到这一次尝试不该让整个状态查询失败 ——
+      //   它只是给人看的补充信息。
+      lastAttempt = null;
+    }
+
     return {
       shopId: id,
       credentialConfigured: this.credentialsConfigured(),
       principalId: row.brand_portal_principal_id == null ? null : Number(row.brand_portal_principal_id),
       timezoneConfigured: Boolean(row.brand_portal_timezone),
       tokenPresent: Boolean(row.token_present),
+      tokenRefreshError: row.token_refresh_error || null,
       redirectUrl: (() => { try { return resolveBrandPortalRedirectUrl(this.env); } catch { return null; } })(),
+      lastAttempt,
     };
   }
 
@@ -113,7 +169,7 @@ class BrandPortalOAuthService {
     return {
       state,
       ttlSeconds,
-      authorizationUrl: authClient.buildAuthorizationUrl({ redirectUri, authType: 'principal' }),
+      authorizationUrl: buildBrandPortalAuthorizationUrl({ partnerId: authClient.partnerId, redirectUri, state }),
       shopId: id,
     };
   }
@@ -122,7 +178,12 @@ class BrandPortalOAuthService {
     const stateHash = hashState(state);
     const now = this.now();
     const active = await this.stateRepository.findActive({ stateHash, now });
-    if (!active || active.app_role !== 'BRAND_PORTAL') throw oauthError('BRAND_PORTAL_OAUTH_INVALID_OR_EXPIRED_STATE', 400);
+    if (!active || active.app_role !== 'BRAND_PORTAL') {
+      // ★ 回调是回来了的，只是这个链接对不上或者过期了 ——
+      //   记下来，页面才能说清是哪一种。
+      await this.stateRepository.markFailed({ stateHash, code: 'BRAND_PORTAL_OAUTH_INVALID_OR_EXPIRED_STATE' }).catch(() => {});
+      throw oauthError('BRAND_PORTAL_OAUTH_INVALID_OR_EXPIRED_STATE', 400);
+    }
     if (providerError) throw oauthError('BRAND_PORTAL_OAUTH_PROVIDER_ERROR', 400);
     if (!code || typeof code !== 'string') throw oauthError('BRAND_PORTAL_OAUTH_MISSING_CODE', 400);
     const consumed = await this.stateRepository.consume({ stateHash, now });
@@ -142,6 +203,10 @@ class BrandPortalOAuthService {
       }
       const principalId = principalIds[0];
       const shopId = Number(active.expected_shop_id);
+      // The shops of the same brand that this authorization covered as
+      // well. It is declared out here because the answer is given after
+      // the transaction is closed.
+      let sameBrand = { rows: [] };
       const client = await this.pool.connect();
       try {
         await client.query('BEGIN');
@@ -158,18 +223,40 @@ class BrandPortalOAuthService {
         const mapped = await client.query(
           `UPDATE shopee_shop_profiles
            SET brand_portal_principal_id=$2,updated_at=now()
-           WHERE shop_id=$1 RETURNING shop_id`,
+           WHERE shop_id=$1 RETURNING shop_id, brand_code`,
           [shopId, principalId],
         );
         if (!mapped.rows.length) throw oauthError('SHOP_NOT_CONFIGURED', 404);
+        const brandCode = mapped.rows[0].brand_code || null;
+        // A brand is authorized once, not shop by shop. The seller ticks
+        // the brand, and every shop under it is covered by that one
+        // authorization, so the other shops of the same brand are given
+        // the same principal rather than being asked for it again.
+        sameBrand = brandCode
+          ? await client.query(
+            `UPDATE shopee_shop_profiles
+             SET brand_portal_principal_id=$2,updated_at=now()
+             WHERE brand_code=$3 AND active=true AND brand_portal_principal_id IS DISTINCT FROM $2
+             RETURNING shop_id`,
+            [shopId, principalId, brandCode],
+          )
+          : { rows: [] };
         await client.query('COMMIT');
       } catch (error) {
         await client.query('ROLLBACK');
         throw error;
       } finally { client.release(); }
-      return { shopId, principalId };
+      return {
+        shopId,
+        principalId,
+        alsoAuthorized: sameBrand.rows.map(row => Number(row.shop_id)),
+      };
     } catch (error) {
-      throw safeError(error, 'BRAND_PORTAL_OAUTH_TOKEN_EXCHANGE_FAILED');
+      const failure = safeError(error, 'BRAND_PORTAL_OAUTH_TOKEN_EXCHANGE_FAILED');
+      // ★ 记下败在哪一步 ——
+      //   页面要说得清是「没回来」还是「回来了没成」。
+      await this.stateRepository.markFailed({ stateHash, code: failure.code }).catch(() => {});
+      throw failure;
     }
   }
 }
@@ -177,6 +264,7 @@ class BrandPortalOAuthService {
 module.exports = {
   BRAND_PORTAL_COOKIE,
   BRAND_PORTAL_CALLBACK_PATH,
+  buildBrandPortalAuthorizationUrl,
   resolveBrandPortalRedirectUrl,
   stateCookie,
   clearStateCookie,

@@ -1,10 +1,19 @@
 'use strict';
 
 const path = require('path');
+const { maintenanceRequested } = require('../src/deploy-maintenance');
+const { PARTIAL_FAILURE_EXIT } = require('../src/sync-outcome');
 const { spawn } = require('child_process');
-const { schedulerConfig, dueJobs, utcKeys } = require('../src/scheduler-utils');
+const {
+  schedulerConfig,
+  dueJobs,
+  utcKeys,
+  markDailySlot,
+  hhmm,
+} = require('../src/scheduler-utils');
 const { createAnalyticsPool } = require('../src/pg');
 const { isOfflineBaseline, isPilotGmvMax, isPilotOAuthBootstrap } = require('../src/deployment-mode');
+const { planTiktokScheduledSync, MAPPING_SOURCE } = require('../src/tiktok-scheduled-sync');
 
 function runNodeScript(scriptName, args = [], envExtra = {}) {
   const script = path.join(__dirname, scriptName);
@@ -18,7 +27,12 @@ function runNodeScript(scriptName, args = [], envExtra = {}) {
     });
     child.once('error', reject);
     child.once('exit', code => {
-      if (code === 0) resolve();
+      // ★ 3 = 部分失败：有店失败，其余店都成了，数据也写进去了。
+      //   这一轮**不算成功**，但也不算整轮失败 —— 它是「部分成功」。
+      //   以前只有 0 与非 0 两档，于是一家店出问题整轮就被记成失败，
+      //   而其余店的数据明明是好好的。
+      if (code === 0) resolve({ partialFailure: false });
+      else if (code === PARTIAL_FAILURE_EXIT) resolve({ partialFailure: true });
       else reject(new Error(`${scriptName} exited with code ${code}`));
     });
   });
@@ -53,6 +67,83 @@ async function runDailySkillAnalysis() {
       event: 'skill-daily-failure',
       failedAt: new Date().toISOString(),
       error: error && error.message ? error.message : String(error),
+    }));
+  }
+}
+
+/**
+ * TikTok 周期同步：只在 daily 全量窗口触发。
+ *
+ * ★ 失败隔离是硬要求
+ *   TikTok 是后续接入的平台，它的凭据没配、授权没做、API 抖动都不该
+ *   影响 Shopee 主同步的成败标记、Product Card inbox 或 Skill 报告。
+ *   所以这里每个子任务单独 try/catch，整个函数也不向外抛异常。
+ *
+ * ★ 默认关闭
+ *   planTiktokScheduledSync() 在没有显式 YES 开关时返回空 jobs，
+ *   行为与改动前完全一致 —— 不会擅自触发任何真实 API 抓取或写库。
+ *
+ * ★ 缺映射显式告警
+ *   Marketing 报表需要 advertiserId → (shopId, shopCipher) 真实映射，
+ *   系统授权时只存了 advertiser_id，无法自动推导。缺失时 plan 会产出
+ *   带原因的 skip，这里如实输出「未同步 · ...」，绝不臆造数据。
+ */
+async function runTiktokScheduledJobs(job, startedAt) {
+  const plan = planTiktokScheduledSync(process.env, { mode: job.mode });
+
+  for (const skip of plan.skips) {
+    // 「未同步」缺口要可见：不能留一个容易被误读成 0 的静默跳过。
+    console.log(JSON.stringify({
+      event: 'tiktok-scheduled-skip',
+      scheduledKey: job.key,
+      deploymentMode: plan.deploymentMode,
+      name: skip.name,
+      reason: skip.reason,
+      skippedAt: startedAt.toISOString(),
+    }));
+  }
+  if (!plan.jobs.length) return;
+
+  for (const task of plan.jobs) {
+    const taskStartedAt = new Date();
+    // sync-tiktok.cjs 自己要求 TIKTOK_ANALYTICS_ENABLE_SYNC=YES 才肯跑；
+    // 这里是调度器显式授权的周期调用，透传该开关。
+    const envExtra = task.name === 'shop-data'
+      ? { TIKTOK_ANALYTICS_ENABLE_SYNC: 'YES' }
+      : {};
+    try {
+      console.log(JSON.stringify({
+        event: 'tiktok-scheduled-start',
+        scheduledKey: job.key,
+        name: task.name,
+        script: task.script,
+        startedAt: taskStartedAt.toISOString(),
+      }));
+      await runNodeScript(task.script, [], envExtra);
+      console.log(JSON.stringify({
+        event: 'tiktok-scheduled-success',
+        scheduledKey: job.key,
+        name: task.name,
+        completedAt: new Date().toISOString(),
+      }));
+    } catch (error) {
+      // 单个子任务失败不中断后面的任务，也不污染 Shopee 主流程。
+      console.error(JSON.stringify({
+        event: 'tiktok-scheduled-failure',
+        scheduledKey: job.key,
+        name: task.name,
+        failedAt: new Date().toISOString(),
+        error: error && error.message ? error.message : String(error),
+      }));
+    }
+  }
+
+  if (Object.keys(plan.advertiserStoreMap).length) {
+    // 人工映射必须标注来源，避免被误读成 API 抓取结果。
+    console.log(JSON.stringify({
+      event: 'tiktok-scheduled-mapping-source',
+      mappingSource: MAPPING_SOURCE,
+      mappedAdvertiserCount: Object.keys(plan.advertiserStoreMap).length,
     }));
   }
 }
@@ -123,19 +214,25 @@ async function main() {
   const config = schedulerConfig();
   const state = {
     lastHourlyKey: null,
+    // 每个 daily 时段各记一次，格式 `${date}#${slotIndex}`。
+    lastDailySlots: [],
     lastDailyDate: null,
+    // Skill 报告每天只出一份，跟当天第一次跑完的 daily。
+    skillReportDate: null,
     running: false,
   };
 
   console.log(JSON.stringify({
     event: 'scheduler-start',
     hourlyMinuteUtc: config.hourlyMinute,
-    dailyUtc: `${String(config.dailyUtcHour).padStart(2, '0')}:${String(config.dailyUtcMinute).padStart(2, '0')}`,
+    dailyUtc: hhmm(config.dailyUtcHour, config.dailyUtcMinute),
+    dailyUtcSlots: config.dailySlots.map(slot => hhmm(slot.hour, slot.minute)),
+    dailyRunsPerDay: config.dailySlots.length,
     runOnStart: config.runOnStart,
   }));
 
   const execute = async job => {
-    if (state.running) return;
+    if (state.running || maintenanceRequested('sync-worker')) return;
     state.running = true;
     const startedAt = new Date();
     try {
@@ -143,24 +240,60 @@ async function main() {
         event: 'sync-start',
         mode: job.mode,
         scheduledKey: job.key,
+        slotIndex: job.slotIndex === undefined ? null : job.slotIndex,
         startedAt: startedAt.toISOString(),
       }));
-      await runSync(job.mode);
+      const outcome = await runSync(job.mode);
       if (job.mode === 'daily') {
-        state.lastDailyDate = job.key;
+        markDailySlot(state, job.key, startedAt);
         state.lastHourlyKey = utcKeys(startedAt).hourKey;
       } else {
         state.lastHourlyKey = job.key;
       }
-      console.log(JSON.stringify({
-        event: 'sync-success',
-        mode: job.mode,
-        completedAt: new Date().toISOString(),
-      }));
+      // ★ 部分失败要单独说，别混进 sync-success，也别当成整轮失败。
+      //   时段照样标记（避免在同一窗口里反复重试打爆 API）——
+      //   「打爆 API」的代价比「晚一轮才重试」大得多。
+      if (outcome && outcome.partialFailure) {
+        console.error(JSON.stringify({
+          event: 'sync-partial-failure',
+          mode: job.mode,
+          completedAt: new Date().toISOString(),
+          detail: 'Some shops failed while the rest were synced; the successful shops are already in the database. Which shops and which steps failed is listed in the sync-all-shops output.',
+        }));
+      } else {
+        console.log(JSON.stringify({
+          event: 'sync-success',
+          mode: job.mode,
+          completedAt: new Date().toISOString(),
+        }));
+      }
       await processProductCardInbox();
-      if (job.mode === 'daily' && !isPilotGmvMax()) await runDailySkillAnalysis();
+      const reportDate = utcKeys(startedAt).date;
+      if (job.mode === 'daily' && !isPilotGmvMax() && state.skillReportDate !== reportDate) {
+        await runDailySkillAnalysis();
+        state.skillReportDate = reportDate;
+      }
+      // TikTok 周期同步挂在 daily 成功路径的末尾。两层隔离保证它绝不影响
+      // Shopee 主同步的成败标记：每个子任务单独 try/catch，这里再兜一层。
+      //
+      // ★ 为什么只在主同步成功时叠加：主同步失败往往意味着数据库/网络整体不可用，
+      //   此时不额外打新平台 API 更稳妥。TikTok 报表按 stat_time_day 可按日期回溯
+      //   （见 sync-tiktok.cjs），漏一轮不会永久丢数据，且当天还有第二次 daily 窗口。
+      if (job.mode === 'daily') {
+        try {
+          await runTiktokScheduledJobs(job, startedAt);
+        } catch (error) {
+          console.error(JSON.stringify({
+            event: 'tiktok-scheduled-plan-failure',
+            scheduledKey: job.key,
+            failedAt: new Date().toISOString(),
+            error: error && error.message ? error.message : String(error),
+          }));
+        }
+      }
     } catch (error) {
-      if (job.mode === 'daily') state.lastDailyDate = job.key;
+      // 失败也标记该时段，避免同一天在同一个窗口里反复重试打爆 API。
+      if (job.mode === 'daily') markDailySlot(state, job.key, startedAt);
       else state.lastHourlyKey = job.key;
       console.error(JSON.stringify({
         event: 'sync-failure',
@@ -181,7 +314,7 @@ async function main() {
   }
 
   const tick = () => {
-    if (state.running) return;
+    if (state.running || maintenanceRequested('sync-worker')) return;
     const jobs = dueJobs(new Date(), config, state);
     if (jobs.length) execute(jobs[0]);
   };

@@ -41,8 +41,16 @@ assert.match(html, /cipherBound/, '页面应只展示 cipher 是否已绑定');
 
 // ---- 主应用有入口 ----
 
+// 平台接入入口搬到了设置菜单里
 const indexHtml = fs.readFileSync(path.join(webDir, 'index.html'), 'utf8');
-assert.match(indexHtml, /href="\/connections"/, '主界面必须提供平台接入入口');
+const authUi = fs.readFileSync(path.join(webDir, 'auth-ui-v1.js'), 'utf8');
+assert.match(indexHtml, /data-open-platform-connections/, '侧边栏必须提供平台接入入口');
+// 入口是一扇窗，不是一次离开：看一眼哪个平台接上了，不该为此离开这个系统。
+assert.doesNotMatch(indexHtml, /href="\/connections"/, '侧边栏的入口不应把读者带离这个系统');
+// 入口要留在侧边栏里，不能散落到别处
+const sideNav = indexHtml.slice(indexHtml.indexOf('<nav class="side-nav"'), indexHtml.indexOf('</nav>'));
+assert.match(sideNav, /data-open-platform-connections/, '平台接入入口必须在侧边栏内');
+assert.doesNotMatch(indexHtml.slice(0, indexHtml.indexOf('<aside')), /href="\/connections"/, '侧边栏之外不应再有平台接入链接');
 
 // ---- 服务端托管与路由 ----
 
@@ -64,15 +72,34 @@ assert.match(router, /router\.get\('\/tiktok\/status'/, '必须有 TikTok 状态
 assert.match(router, /router\.get\('\/tiktok\/oauth\/start'/, '必须有 TikTok 授权入口');
 assert.match(router, /router\.get\('\/tiktok\/oauth\/callback'/, '必须有 TikTok 授权回调');
 
-// 写操作（发起授权与回调）必须要求超级管理员
-for (const route of ['/tiktok/oauth/start', '/tiktok/oauth/callback']) {
+// ★ 发起授权必须限超级管理员；**回调**则不能。
+//   起点是有人点「连接」的地方 —— 该拦的在这里拦。
+//   回调是**平台跨站送回来的**：读者这时候在 TikTok 的页面上，
+//   手上未必有我们的会话。拿会话当门槛，回调就永远走不通 ——
+//   2026-12-14 印尼红龙授权就是这样：平台侧显示 Authorized，
+//   我们这边一个台账都没建出来。
+//   回调的安全靠 state（随机、一次性、带有效期），不靠会话。
+for (const route of ['/tiktok/oauth/start', '/tiktok/marketing/oauth/start']) {
   const index = router.indexOf(`router.get('${route}'`);
   assert.ok(index > 0, `缺少路由 ${route}`);
   const block = router.slice(index, index + 900);
+  assert.match(block, /ROLE_SUPER_ADMIN/, `${route} 必须限制为超级管理员`);
+}
+
+// 回调：不许拿会话当门槛，但必须靠 state 认人。
+for (const route of ['/tiktok/oauth/callback', '/tiktok/marketing/oauth/callback']) {
+  const index = router.indexOf(`router.get('${route}'`);
+  assert.ok(index > 0, `缺少路由 ${route}`);
+  const block = router.slice(index, index + 900);
+  assert.doesNotMatch(
+    block,
+    /SUPER_ADMIN_REQUIRED/,
+    `${route} 不能拿会话当门槛 —— 平台跨站送回来时读者手上没有会话`,
+  );
   assert.match(
     block,
-    /ROLE_SUPER_ADMIN/,
-    `${route} 必须限制为超级管理员`,
+    /state/,
+    `${route} 必须靠 state 认人（state 随机、一次性、带有效期）`,
   );
 }
 
