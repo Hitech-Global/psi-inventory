@@ -35,63 +35,77 @@ function read(file) {
 //
 // ★ 2026-12-14：网站对访客基本打不开（公网 26/30 是 502），
 //   而源站同一时刻 20/20 全 200 —— 坏的是 cloudflared 那条老连接。
-//   那个实例属于提权上下文，普通会话里 taskkill 报「拒绝访问」，
-//   所以清它必须由有权限的上下文来做：部署脚本由计划任务以 SYSTEM 跑，
-//   于是把保鲜动作放进了部署脚本。
 //
-// ★ 这里锁三件事：
-//   1. 部署成功后要调用它；
-//   2. 轮换顺序必须是「先起新的 → 等它注册上连接 → 再杀老的」，
-//      反过来就会出现空窗，而空窗对访客就是 502；
-//   3. 新实例没接上时要保留老的，别把仅存的一条通道也弄没。
+// ★ 2026-12-14 晚：保鲜动作**从部署脚本搬到隧道守护脚本**
+//   （deploy/desktop/keep-tunnel.ps1，SYSTEM 账户独占管理）。
+//   原因有两条，都是实测出来的：
+//   1. 部署脚本读不到守护进程实例的启动时间 —— 那些实例归 SYSTEM，
+//      而部署是以 Administrator 触发的，`Get-Process` 的 StartTime
+//      要 SeDebugPrivilege，于是每分钟一条 "Tunnel refresh skipped: 拒绝访问"，
+//      纯噪声，而且**轮换一次都没真正成功**。
+//   2. 两边都轮换就会打架 —— 曾造成双实例、间歇 502。
+//   ⇒ 守护脚本自己跑在 SYSTEM 上，读自己的进程没有权限问题；
+//     部署脚本则彻底不碰 cloudflared。
+//
+// ★ 这里锁两件事：
+//   1. 部署脚本**不得**再有任何隧道轮换逻辑（防止双实例）；
+//   2. 轮换顺序等保护**必须**在守护脚本里（顺序反了就有空窗，空窗对访客就是 502）。
 function testTunnelRefresh() {
   const deployScript = fs.readFileSync(path.join(DEPLOY_DIR, 'auto-deploy.ps1'), 'utf8');
-  assert.match(deployScript, /function Invoke-TunnelRefresh/, 'the deployment script must be able to refresh the tunnel');
-  // ★ 顺序是关键：保鲜必须在「Already deployed」那一支的 exit 0 **之前**。
-  //   2026-12-14 第一次写错了位置（放在「部署成功后」），
-  //   可「Already deployed」是九成以上的轮次 —— 那段代码一次都执行不到。
-  const refreshCallIndex = deployScript.indexOf('    Invoke-TunnelRefresh');
-  const alreadyDeployedIndex = deployScript.indexOf('Already deployed at $remoteCommit');
-  assert.ok(refreshCallIndex > 0, 'the tunnel refresh must be called');
-  assert.ok(alreadyDeployedIndex > 0, 'the "Already deployed" branch must be present');
-  assert.ok(refreshCallIndex < alreadyDeployedIndex,
-    'the tunnel refresh must run BEFORE the "Already deployed" exit — '
-    + 'that branch covers nine out of ten rounds and exits immediately');
+  const keeper = fs.readFileSync(path.join(DEPLOY_DIR, 'desktop', 'keep-tunnel.ps1'), 'utf8');
 
-  const refresh = deployScript.match(/function Invoke-TunnelRefresh \{[\s\S]*?\r?\n\}/);
-  assert.ok(refresh, 'Invoke-TunnelRefresh body must be present');
-  const body = refresh[0];
-  const startIndex = body.indexOf('Start-Process');
-  const readyIndex = body.indexOf('established.Count -ge 2');
-  const killIndex = body.indexOf('Stop-Process -Id $old.ProcessId');
+  // ── 1. 部署脚本不得再轮换隧道 ────────────────────────────────
+  assert.doesNotMatch(deployScript, /Invoke-TunnelRefresh/,
+    'the deployment script must NOT rotate the tunnel — the keeper owns it; '
+    + 'two rotators fight each other and produce double instances (intermittent 502)');
+  assert.doesNotMatch(deployScript, /cloudflared/i,
+    'the deployment script must not touch cloudflared at all — '
+    + 'it cannot read the keeper-owned instances (StartTime needs SeDebugPrivilege), '
+    + 'so every round used to log a meaningless "Tunnel refresh skipped"');
+  assert.doesNotMatch(deployScript, /Tunnel refresh/,
+    'the deployment script must not log tunnel refreshes — that noise is gone');
+
+  // ── 2. 轮换的保护必须在守护脚本里 ────────────────────────────
+  assert.match(keeper, /function Rotate-Tunnel/,
+    'the tunnel keeper must own the rotation');
+  const rotate = keeper.match(/function Rotate-Tunnel[\s\S]*?\r?\n\}/);
+  assert.ok(rotate, 'Rotate-Tunnel body must be present');
+  const body = rotate[0];
+
+  const startIndex = body.indexOf('Start-TunnelInstance');
+  const readyIndex = body.indexOf('Wait-TunnelReady');
+  const killIndex = body.indexOf('Stop-Process -Id $OldProcess.Id');
   assert.ok(startIndex > 0, 'the new instance must be started');
   assert.ok(readyIndex > startIndex, 'the new instance must be waited for');
   assert.ok(killIndex > readyIndex,
     'the old instance must be stopped only AFTER the new one registered its connections — '
     + 'the other order leaves a window in which visitors get 502');
-  assert.match(body, /if \(-not \$ready\)/,
+  assert.match(body, /keeping the old one/,
     'when the new instance does not register, the old one must be kept');
-  assert.doesNotMatch(body, /\?\s*\r?\n/,
-    'PowerShell 5.1 has no ternary operator — it is a syntax error there');
 
-  // ★ 启动时间必须用 CIM 的 CreationDate，不能用 Get-Process 的 StartTime。
-  //   Get-Process 的 StartTime 要 SeDebugPrivilege；轮换起来的新实例是
-  //   以 SYSTEM 启动的，于是以 Administrator 身份触发的部署读它们会报
-  //   「拒绝访问」，每一轮检查都跳过 —— 那一轮就白跑了。
-  //   实测 2026-12-14 20:15 起，日志里每分钟一条 "Tunnel refresh skipped"。
-  assert.match(body, /Get-CimInstance Win32_Process -Filter "Name='cloudflared\.exe'"/,
-    'the tunnel refresh must list instances through CIM');
-  assert.match(body, /CreationDate/,
-    'the tunnel refresh must read the start time from CIM CreationDate');
-  assert.doesNotMatch(body, /Get-Process cloudflared/,
-    'Get-Process cannot read StartTime of the SYSTEM-owned instances — use CIM');
-  assert.doesNotMatch(body, /\.StartTime/,
-    'StartTime needs SeDebugPrivilege for the SYSTEM-owned instances — use CreationDate');
-  // ★ CIM 对象的进程号是 ProcessId，不是 Id —— 用错就杀不到。
-  assert.match(body, /\$oldest\.ProcessId/,
-    'the oldest instance must be addressed by ProcessId');
-  assert.match(body, /Stop-Process -Id \$old\.ProcessId/,
-    'the old instances must be stopped by ProcessId');
+  // ★ 探测必须用 curl.exe，不能用 Invoke-WebRequest。
+  //   Invoke-WebRequest 遇到 302 会返回「操作已取消」/0 之类的假失败，
+  //   于是每 3 分钟空转轮换一次 —— 而隧道其实一直是好的。
+  assert.match(keeper, /curl\.exe/,
+    'the keeper must probe with curl.exe');
+  // ★ 排除注释行后再查 —— 注释里为了说明坑，会写出那个错误写法。
+  const keeperCode = keeper
+    .split('\n')
+    .map(line => line.replace(/#.*$/, ''))
+    .join('\n');
+  assert.doesNotMatch(keeperCode, /Invoke-WebRequest/,
+    'Invoke-WebRequest reports a false failure on the 302 redirect — use curl.exe');
+
+  // ★ 启动时要收编已有实例、并在巡检时清掉多余的实例 ——
+  //   否则机器重启后旧实例还在，新实例又起一个，就成了双实例。
+  assert.match(keeper, /adopting the existing instance/,
+    'the keeper must adopt the instance that is already running');
+  assert.match(keeper, /stopping extra instance/,
+    'the keeper must stop the extra instances it finds');
+
+  // ★ PowerShell 5.1 没有三元运算符 —— 那是语法错误。
+  assert.doesNotMatch(keeper, /\?\s*\r?\n/,
+    'PowerShell 5.1 has no ternary operator — it is a syntax error there');
 }
 
 function testGitFetchIsUsed() {
