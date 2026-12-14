@@ -139,8 +139,9 @@ def main():
     parser.add_argument(
         "--source-mode",
         choices=("auto", "git", "archive"),
-        default="auto",
-        help="取码方式：auto=有 .git 就增量、没有就归档（默认）；git=强制增量；archive=强制归档",
+        default="archive",
+        help="取码方式：archive=下载 GitHub 归档（默认，与生产机计划任务一致）；"
+             "git=用本机 git 工作树增量取码；auto=有 .git 就增量、没有就归档",
     )
     args = parser.parse_args()
 
