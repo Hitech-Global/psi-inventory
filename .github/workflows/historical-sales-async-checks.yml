@@ -9,6 +9,8 @@ on:
       - 'test/rp-historical-channel-split.test.cjs'
       - 'test/rp-platform-store-filters.test.cjs'
       - 'test/rp-monthly-sales-async.test.cjs'
+      - 'test/rp-sales-period-async.test.cjs'
+      - 'test/price-system-sales-period-async.test.cjs'
       - 'db-request-context.js'
       - 'test/db-request-context.test.cjs'
       - '.github/workflows/historical-sales-async-checks.yml'
@@ -36,3 +38,7 @@ jobs:
         run: node test/db-request-context.test.cjs
       - name: Test monthly sales async query path and response shape
         run: node test/rp-monthly-sales-async.test.cjs
+      - name: Test replenishment sales-period async query path
+        run: node test/rp-sales-period-async.test.cjs
+      - name: Test price-system sales-period async query path
+        run: node test/price-system-sales-period-async.test.cjs
