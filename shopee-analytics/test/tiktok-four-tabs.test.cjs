@@ -44,21 +44,21 @@ const schema = fs.readFileSync(path.join(__dirname, '..', 'schema.sql'), 'utf8')
 // ---------------------------------------------------------------------------
 
 function testSidebarHasFourNewTabs() {
-  for (const view of ['tiktok', 'tiktok-store', 'tiktok-ads', 'tiktok-health', 'tiktok-creators']) {
+  for (const view of ['tiktok', 'tiktok-store', 'tiktok-ads', 'tiktok-health', 'tiktok-creators', 'tiktok-orders']) {
     assert.match(html, new RegExp(`data-view="${view}"`), `侧栏缺少 ${view} 按钮`);
     assert.match(html, new RegExp(`id="view-${view}"`), `缺少 #view-${view} 容器`);
   }
-  // 侧栏里 TikTok 组应该是 5 项。
+  // 侧栏里 TikTok 组应该是 6 项（2026-12-14 新增 TikTok 订单页）。
   const group = html.match(/<div class="side-group-title">TikTok<\/div>([\s\S]*?)<\/div>/);
   assert.ok(group, '找不到 TikTok 侧栏分组');
   const tabs = (group[1].match(/data-view="tiktok[^"]*"/g) || []);
-  assert.strictEqual(tabs.length, 5, `TikTok 分组应有 5 个页签，实际 ${tabs.length}`);
+  assert.strictEqual(tabs.length, 6, `TikTok 分组应有 6 个页签，实际 ${tabs.length}`);
 }
 
 function testViewWhitelistCoversNewTabs() {
   const match = app.match(/const view = \[([^\]]*)\]\.includes\(saved\.view\)/);
   assert.ok(match, '找不到视图白名单');
-  for (const view of ['tiktok-store', 'tiktok-ads', 'tiktok-health', 'tiktok-creators']) {
+  for (const view of ['tiktok-store', 'tiktok-ads', 'tiktok-health', 'tiktok-creators', 'tiktok-orders']) {
     assert.ok(
       match[1].includes(`'${view}'`),
       `视图白名单缺少 ${view} —— 刷新页面后那个页签会跳回经营总览`,
