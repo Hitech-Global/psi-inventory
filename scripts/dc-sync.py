@@ -33,6 +33,7 @@
 """
 
 import argparse
+import json
 import os
 import re
 import sys
@@ -66,7 +67,7 @@ def pick_target_device():
     )
 
 
-def build_command(mode, repo_root, force, stamp):
+def build_command(mode, repo_root, force, log, summary):
     """
     在生产机上执行的 PowerShell 片段。
 
@@ -77,7 +78,6 @@ def build_command(mode, repo_root, force, stamp):
       （sync-all-shops.cjs:75 没有它就拒绝执行），手动跑必须显式带上。
     """
     runtime = repo_root + r"\shopee-analytics\deploy\desktop\runtime"
-    log = runtime + r"\dc-sync-%s-%s.log" % (mode, stamp)
 
     return r"""
 $ErrorActionPreference = 'Continue'
@@ -112,6 +112,7 @@ Write-Output ('SYNC_EXIT=' + $code);
 $txt = Get-Content $log -Raw -ErrorAction SilentlyContinue;
 if ($null -eq $txt) { $txt = '' }
 $m = [regex]::Match($txt, '(?s)\{\s*"mode":\s*"(hourly|daily)".*\}(?=\s*$)');
+$summaryPath = '%(summary)s';
 if ($m.Success) {
   try {
     $obj = $m.Value | ConvertFrom-Json;
@@ -121,6 +122,11 @@ if ($m.Success) {
       foreach ($st in $s.failedSteps) { $names += ($st.name + '(' + $st.error + ')') }
       Write-Output ('  FAILED shop=' + $s.shopId + ' ' + $s.displayName + ' -> ' + ($names -join ', '));
     }
+    # ★ 另存一份小文件：DC 的 read_file 会截断大文件
+    #   （实测 157 KB 的日志只读回 29 KB），所以断连之后
+    #   没法靠读日志取回摘要 —— 小文件不会被截断。
+    [IO.File]::WriteAllText($summaryPath, ($m.Value));
+    Write-Output ('SUMMARY_FILE=' + $summaryPath);
   } catch {
     Write-Output ('SUMMARY_PARSE_FAILED ' + $_.Exception.Message);
   }
@@ -141,12 +147,58 @@ foreach ($t in @('shopee_shop_health_daily','shopee_orders','shopee_vouchers','s
 }
 """ % {
         "log": log,
+        "summary": summary,
         "runtime": runtime,
         "container": WORKER_CONTAINER,
         "script": SYNC_SCRIPT,
         "mode": mode,
         "force": "true" if force else "false",
     }
+
+
+def read_summary_from_host(device_id, log_path):
+    """
+    从生产机把日志读回来，自己算出摘要。
+
+    DC 的连接可能中途断掉（今天就遇到一次），而生产机上的命令**还在跑**。
+    与其让用户只看到一个 traceback，不如重新连一次把日志取回来。
+
+    日志里那个顶层 JSON 的第一个键是 mode，用它定位起点、
+    最后一个 } 定位终点 —— 前面还有别的输出行也不怕。
+    """
+    try:
+        raw = dc.call("read_file", {"path": log_path, "deviceId": device_id})
+    except Exception as error:
+        print("[取回日志失败] %s" % error, file=sys.stderr)
+        return ""
+    text = raw
+    if text.startswith("[Reading"):
+        text = "\n".join(text.splitlines()[1:])
+    # 摘要文件本身就是一段 JSON；万一前面混进了别的行，再退回正则去找。
+    try:
+        obj = json.loads(text)
+    except Exception:
+        match = re.search(r'\{\s*"mode":\s*"(hourly|daily)".*\}(?=\s*$)', text, re.S)
+        if not match:
+            print("[摘要里找不到那段 JSON]", file=sys.stderr)
+            return ""
+        try:
+            obj = json.loads(match.group(0))
+        except Exception as error:
+            print("[解析摘要失败] %s" % error, file=sys.stderr)
+            return ""
+    lines = [
+        "SUMMARY mode=%s shops=%s ok=%s failed=%s partial=%s" % (
+            obj.get("mode"), obj.get("shopCount"), obj.get("okShopCount"),
+            obj.get("failedShopCount"), obj.get("partialFailure"))
+    ]
+    for shop in obj.get("failedShops") or []:
+        steps = ", ".join(
+            "%s(%s)" % (s.get("name"), s.get("error"))
+            for s in (shop.get("failedSteps") or []))
+        lines.append("  FAILED shop=%s %s -> %s" % (
+            shop.get("shopId"), shop.get("displayName"), steps))
+    return "\n".join(lines)
 
 
 def main():
@@ -162,7 +214,10 @@ def main():
     print("[目标设备] %s (%s)" % (device_name, device_id), file=sys.stderr)
 
     stamp = __import__("time").strftime("%Y%m%d-%H%M%S")
-    command = build_command(args.mode, args.repo_root, args.force, stamp)
+    runtime = args.repo_root + r"\shopee-analytics\deploy\desktop\runtime"
+    log_path = runtime + r"\dc-sync-%s-%s.log" % (args.mode, stamp)
+    summary_path = runtime + r"\dc-sync-%s-%s.summary.json" % (args.mode, stamp)
+    command = build_command(args.mode, args.repo_root, args.force, log_path, summary_path)
 
     # ★ DC 的 start_process 默认 120 秒就超时，**超时后它会把启动的进程杀掉**。
     #   一轮同步要 7～24 分钟，于是命令跑到两分钟左右就被 SIGKILL（退出码 137），
@@ -173,7 +228,21 @@ def main():
     print("[执行] 同步模式=%s，容器=%s" % (args.mode, WORKER_CONTAINER), file=sys.stderr)
     print("[等待] 最多 %d 秒（一轮 hourly 约 7 分钟、daily 约 24 分钟）" % args.wait, file=sys.stderr)
 
-    output = dc.run_command(command, device=device_id, shell="powershell", wait_seconds=args.wait)
+    print("[日志] %s" % log_path, file=sys.stderr)
+    try:
+        output = dc.run_command(command, device=device_id, shell="powershell", wait_seconds=args.wait)
+    except Exception as error:
+        # ★ DC 的连接断了，但生产机上的命令**多半还在跑**
+        #   （start_process 是后台启动的，DC 断的是我们这边的等待）。
+        #   实测过：连接断掉之后同步照样跑完，数据照样写进库里 ——
+        #   只是我们没拿到摘要。于是别只甩一个 traceback，
+        #   用一次新的连接把生产机上的日志读回来，自己把摘要算出来。
+        print("\n[连接中断] %s" % error, file=sys.stderr)
+        print("[提示] 生产机上的命令多半还在跑。日志在 %s" % log_path, file=sys.stderr)
+        output = read_summary_from_host(device_id, summary_path)
+        if not output:
+            print("[未能取回摘要] 过几分钟看生产机那份日志，或重跑本命令。", file=sys.stderr)
+            sys.exit(1)
     if not output:
         print("[超时] 同步未在预期时间内完成。完整日志在生产机的 runtime 目录下。", file=sys.stderr)
         sys.exit(1)
