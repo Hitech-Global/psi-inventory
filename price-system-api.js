@@ -797,7 +797,7 @@ function createPriceSystemWacSync(deps) {
             if (!latestBySku.has(aliasCode)) latestBySku.set(aliasCode, row);
           });
         });
-        query('SELECT * FROM price_system_landing_costs WHERE scheme_id = ? AND sku_code IN (' + placeholders + ')', [scheme.id].concat(part)).rows.forEach(row => existingBySku.set(String(row.sku_code || '').trim(), row));
+        query('SELECT * FROM price_system_landing_costs WHERE scheme_id = ? AND sku_code IN (' + part.map(() => '?').join(',') + ')', [scheme.id].concat(part)).rows.forEach(row => existingBySku.set(String(row.sku_code || '').trim(), row));
       }
       let updated = 0;
       let cleared = 0;
