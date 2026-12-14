@@ -5,20 +5,76 @@ on:
     paths:
       - "shopee-analytics/**"
       - "skills/shopee-gmv-max/**"
+      - "test/**"
+      # ★ 根目录的被测源文件。根 test/ 下那 49 个测试守的就是它们 ——
+      #   不把源文件列进 paths，改了 server.js / app.js 根本不会触发 CI，
+      #   守卫就等于不存在（这正是 2026-12-10 之前的状态）。
+      - "server.js"
+      - "app.js"
+      - "app-perf.js"
+      - "db.js"
+      - "db-pg.js"
+      - "db-sqlite.js"
+      # ★ db-migrations/ 是数据库迁移与守卫函数的单一出处
+      #   （如 wac-trigger-guard.cjs —— WAC 锁保护的 fail-secure 守卫就在这里）。
+      #   不列进 paths，改了它 CI 不会跑，守卫回归无人拦截。
+      - "db-migrations/**"
+      - "migrations/**"
+      # ★ 根目录 scripts/ 是部署与运维脚本（部署驱动、备份、诊断）。
+      #   改了它们也必须跑 CI —— 否则 auto-deploy 的 CI 门槛会因为
+      #   "该 commit 没有对应的成功 CI 运行"而一直 defer，部署卡住。
+      - "scripts/**"
+      - "package.json"
+      - "package-lock.json"
       - ".github/workflows/shopee-analytics-ci.yml"
+      # ★ .gitattributes 决定 checkout 时行尾怎么落盘。
+      #   它一改，Windows 上的 git 可能把 LF 转成 CRLF ——
+      #   文件哈希随之改变，部署闸门会误报「schema 变了」。
+      #   ★ 它必须触发 CI：否则改了它没有任何校验，
+      #     而且 auto-deploy 会因为「该 commit 没有对应的成功 CI 运行」一直 defer。
+      - ".gitattributes"
   # 直推分支也必须跑 CI：此前只有 pull_request 触发，
   # 直接 push 到分支的提交会绕过校验（曾出现标签契约被破坏但 CI 未跑的情况）。
   #
-  # 用 `feat/**` 而非枚举具体分支名：新增开发线（例如 TikTok 的
+  # 用通配而非枚举具体分支名：新增开发线（例如 TikTok 的
   # feat/tiktok-m0-foundation）时，枚举式配置会让该分支的提交静默绕过校验，
   # 与当初引入 push 触发器要解决的问题是同一个。
+  #
+  # `fix/**` 同样要覆盖：生产部署的是 fix/shopee-brand-portal-modern-oauth-20261027，
+  # 那条线上的提交也必须过校验，否则线上基线的改动可以绕过检查。
   push:
     branches:
       - "feat/**"
+      - "fix/**"
     paths:
       - "shopee-analytics/**"
       - "skills/shopee-gmv-max/**"
+      - "test/**"
+      # ★ 同上：根目录的被测源文件也必须能触发 CI。
+      - "server.js"
+      - "app.js"
+      - "app-perf.js"
+      - "db.js"
+      - "db-pg.js"
+      - "db-sqlite.js"
+      # ★ db-migrations/ 是数据库迁移与守卫函数的单一出处
+      #   （如 wac-trigger-guard.cjs —— WAC 锁保护的 fail-secure 守卫就在这里）。
+      #   不列进 paths，改了它 CI 不会跑，守卫回归无人拦截。
+      - "db-migrations/**"
+      - "migrations/**"
+      # ★ 根目录 scripts/ 是部署与运维脚本（部署驱动、备份、诊断）。
+      #   改了它们也必须跑 CI —— 否则 auto-deploy 的 CI 门槛会因为
+      #   "该 commit 没有对应的成功 CI 运行"而一直 defer，部署卡住。
+      - "scripts/**"
+      - "package.json"
+      - "package-lock.json"
       - ".github/workflows/shopee-analytics-ci.yml"
+      # ★ .gitattributes 决定 checkout 时行尾怎么落盘。
+      #   它一改，Windows 上的 git 可能把 LF 转成 CRLF ——
+      #   文件哈希随之改变，部署闸门会误报「schema 变了」。
+      #   ★ 它必须触发 CI：否则改了它没有任何校验，
+      #     而且 auto-deploy 会因为「该 commit 没有对应的成功 CI 运行」一直 defer。
+      - ".gitattributes"
   workflow_dispatch:
 
 permissions:
@@ -64,23 +120,196 @@ jobs:
           sh -n shopee-analytics/deploy/desktop/backup-postgres.sh
           sh -n shopee-analytics/deploy/desktop/verify-restore.sh
 
+  # ★ 交易契约测试（test/contract/）。
+  #   这批测试是「代码形态守卫」：用 acorn 静态分析 server.js / app.js，
+  #   断言 transaction wrapper 没被同步化改造误删、事务 callback 都是 sync、
+  #   没有嵌套事务、没有 async+transit 等坏形态；并用 better-sqlite3 的内存库
+  #   证明同步事务的 rollback 模型。
+  #
+  #   ★ 为什么单独一个 job，而不是塞进上面的 test job
+  #     1. 它们在**仓库根**的 test/contract/ 下，而 test job 只跑
+  #        shopee-analytics/test/run-all.cjs —— 根 test/ 下的测试从来没进过 CI，
+  #        于是这批测试的硬编码快照过期后一直红着，没人看见。
+  #     2. 它们需要 better-sqlite3 的**原生绑定**，而 test job 用
+  #        `npm ci --ignore-scripts` 安装（为了避开仓库那个会改代码的 postinstall），
+  #        原生模块不会编译。所以这里单独 rebuild 一次。
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install runtime dependencies without repo postinstall
+        run: npm ci --ignore-scripts
+      - name: Rebuild the better-sqlite3 native binding
+        # 行为回归用例要用 better-sqlite3 的内存库证明事务回滚模型，
+        # 而 --ignore-scripts 意味着原生绑定没编译 —— 只补这一个模块。
+        run: npm rebuild better-sqlite3
+      - name: Run transaction contract tests
+        run: node test/contract/run-contract.cjs
+
+  # ★ 根目录 test/ 下的 48 个测试（排除 app-perf，见 test/run-root-tests.cjs）。
+  #   它们守的是 server.js / app.js 的行为契约：库存导入、在途刷新、
+  #   批量导入、跨端点一致性、支付与应付台账 —— 属于"改了出问题但没人拦"的那类。
+  #
+  #   ★ 为什么单独一个 job
+  #     1. 这些测试在**仓库根**的 test/ 下，而 test job 只跑
+  #        shopee-analytics/test/run-all.cjs —— 它们从来没进过 CI。
+  #     2. 其中 9 个要真 Postgres（各自的 PG_*_DSN 环境变量），
+  #        没给 DSN 时它们会自己 SKIP —— 那等于没跑。所以这里挂 postgres service，
+  #        并把 DSN 注入进去，让这些守卫真正生效。
+  #     3. 它们也要 better-sqlite3 的原生绑定，同 contract job 的理由。
+  root-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: shopee_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d shopee_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install runtime dependencies without repo postinstall
+        run: npm ci --ignore-scripts
+      - name: Rebuild the better-sqlite3 native binding
+        # 同 contract job：--ignore-scripts 不编译原生模块，只补这一个。
+        run: npm rebuild better-sqlite3
+      - name: Run root behaviour tests
+        env:
+          # runner 会把同一个 DSN 注入所有 PG_*_DSN 变量。
+          # 指向 CI 的一次性 postgres service，不会碰到任何真实库。
+          ROOT_TEST_PG_DSN: postgresql://postgres:postgres@127.0.0.1:5432/shopee_test
+        run: node test/run-root-tests.cjs
+
   windows-powershell-syntax:
     runs-on: windows-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: Parse desktop PowerShell verifier
+      - name: Parse the PowerShell scripts
         shell: pwsh
         run: |
-          $tokens = $null
-          $errors = $null
-          [System.Management.Automation.Language.Parser]::ParseFile(
-            (Resolve-Path 'shopee-analytics/deploy/desktop/verify-m612-readonly.ps1'),
-            [ref]$tokens,
-            [ref]$errors
-          ) | Out-Null
-          if ($errors.Count -gt 0) {
-            $errors | ForEach-Object { Write-Error $_.Message }
-            exit 1
+          $scripts = @(
+            'shopee-analytics/deploy/desktop/verify-m612-readonly.ps1',
+            'shopee-analytics/deploy/desktop/configure-tiktok.ps1',
+            'shopee-analytics/deploy/deploy-analytics-windows.ps1'
+          )
+          # 脚本文件必须带 UTF-8 BOM。PowerShell 5.1 读不带 BOM 的 UTF-8 时
+          # 按系统 ANSI 码页解码，中文注释会被拆成乱码，某些字节组合还会破坏
+          # 语句结构 —— 表现为 cmdlet 收到 null 参数，而不是语法报错。
+          $allScripts = Get-ChildItem -Path 'shopee-analytics' -Recurse -Filter '*.ps1'
+          foreach ($file in $allScripts) {
+            $bytes = [System.IO.File]::ReadAllBytes($file.FullName)
+            $hasBom = $bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF
+            # Match powershell-bom.test.cjs: the ASCII bootstrap can be invoked via
+            # Invoke-RestMethod | Invoke-Expression and must not carry a BOM.
+            if ($file.FullName -eq (Resolve-Path 'shopee-analytics/deploy/bootstrap-self-deploy.ps1').Path) {
+              if ($hasBom -or @($bytes | Where-Object { $_ -gt 127 }).Count -gt 0) {
+                throw 'Bootstrap must be ASCII and BOM-free'
+              }
+              continue
+            }
+            if (-not $hasBom) {
+              Write-Error "$($file.FullName) : missing UTF-8 BOM"
+              $missingBom = $true
+            }
+          }
+          if ($missingBom) { exit 1 }
+          Write-Host "  encoding rules verified for $($allScripts.Count) PowerShell scripts"
+
+          foreach ($script in $scripts) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              (Resolve-Path $script),
+              [ref]$tokens,
+              [ref]$errors
+            ) | Out-Null
+            if ($errors.Count -gt 0) {
+              $errors | ForEach-Object { Write-Error "$script : $($_.Message)" }
+              exit 1
+            }
+            Write-Host "  parsed $script"
           }
           Write-Host 'verify-m612-readonly.ps1 syntax: ok'
+
+      # ★ 用 Windows PowerShell 5.1 再解析一次配置脚本。
+      #   上面的步骤跑在 pwsh(PowerShell 7) 上，而 5.1 的语法规则更严 ——
+      #   比如三元运算符、`??`、`?.` 这类在 5.1 上直接是语法错。
+      #   configure-tiktok.ps1 是要**在生产机上用 5.1 手动执行**的脚本，
+      #   那个版本解析不过就等于没法用。所以必须按 5.1 的规矩校一遍。
+      - name: Parse the TikTok config script with Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $script = 'shopee-analytics/deploy/desktop/configure-tiktok.ps1'
+          $tokens = $null
+          $errors = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path $script).Path, [ref]$tokens, [ref]$errors)
+          if ($errors.Count) {
+            $errors | ForEach-Object { Write-Error "$script : $($_.Message)" }
+            exit 1
+          }
+          Write-Host "  parsed $script with Windows PowerShell $($PSVersionTable.PSVersion)"
+
+      # ★ 5.1 之外还要守住「脚本不含真实凭据」这一条 ——
+      #   这个脚本会被同步到生产机并接受交互输入，仓库里不能出现凭据字面量。
+      - name: Ensure the TikTok config script carries no literal credentials
+        shell: pwsh
+        run: |
+          $script = 'shopee-analytics/deploy/desktop/configure-tiktok.ps1'
+          $content = Get-Content -LiteralPath $script -Raw
+          $lines = $content -split "`r?`n"
+
+          # ★ 匹配所有「凭据名 = 某值」的赋值形态，不管键有没有引号、
+          #   值在行首还是缩进后 —— 只认赋值号右边是不是一个字符串字面量。
+          #   脚本里合法的那种是  'TIKTOK_APP_KEY' = Read-Secret '...'
+          #   （值是一次函数调用），不合法的是  TIKTOK_APP_KEY=abcdef123
+          $credentialNames = 'TIKTOK_APP_KEY|TIKTOK_APP_SECRET|TIKTOK_SERVICE_ID|TIKTOK_MARKETING_APP_ID|TIKTOK_MARKETING_APP_SECRET'
+          # 键可以带引号（'TIKTOK_APP_KEY' = ...）也可以不带（TIKTOK_APP_KEY = ...）——
+          # 两种都要覆盖，否则有人改个引号就把检查绕过去了。
+          # ★ 键的形态不止一种：除了 'TIKTOK_APP_KEY' = ... 和 TIKTOK_APP_KEY = ...，
+          #   还有 $values['TIKTOK_APP_KEY'] = ... / $values.TIKTOK_APP_KEY = ...
+          #   —— 改写成 $values[...] 之后，原来的正则**完全匹配不上**，
+          #   那样往里塞一个字面量凭据就能绕过这条检查。
+          #   所以四种形态都要覆盖。
+          # ★ 整条正则放在**单引号字符串**里，$credentialNames 用拼接插进去。
+          #   为什么不能放双引号里：
+          #     - `` `$ `` 在双引号里是转义序列，结果正则里只剩 `$`（行尾锚点），
+          #       于是 $values[...] 形态完全匹配不上 —— 曾经就是个真实的安全缺口：
+          #       改写成 $values['TIKTOK_APP_KEY'] = 'sk_live_xxx' 就能绕过这条检查。
+          #     - 反引号本身在双引号里也要转义，写法极易出错。
+          #   用 [$] 字符类表示字面 $，用 '' 表示单引号，彻底避开转义歧义。
+          $pattern = '(?<key>[$]values(?:\[[''`"]|\.)?(?:' + $credentialNames + ')[''`"]?\]|[''`"]?(?:' + $credentialNames + ')[''`"]?)\s*=\s*(?<value>.+)$'
+          $assignment = [regex]$pattern
+          foreach ($line in $lines) {
+            $m = $assignment.Match($line)
+            if (-not $m.Success) { continue }
+            $value = $m.Groups['value'].Value.Trim()
+            # 合法形态：值是一次 Read-Secret 调用（凭据只从屏幕输入进来）。
+            if ($value.StartsWith('Read-Secret')) { continue }
+            # 其它任何形态都是写死的凭据 —— 立刻失败。
+            Write-Error "$script : literal credential assignment -> $($m.Groups['key'].Value) = $value"
+            exit 1
+          }
+
+          # 五个凭据必须都走 SecureString 读取（屏幕不回显）。
+          $reads = ([regex]::Matches($content, "Read-Secret '")).Count
+          if ($reads -ne 5) {
+            Write-Error "$script : expected 5 Read-Secret prompts, found $reads"
+            exit 1
+          }
+          Write-Host "  credential safety verified for $script"
