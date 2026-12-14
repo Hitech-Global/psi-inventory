@@ -23,6 +23,7 @@
 
 require('dotenv').config();
 const express = require('express');
+const { attachResponseTelemetry } = require('./http-response-telemetry');
 const path = require('path');
 const crypto = require('crypto');
 const { query, queryOne, run, transaction, genId, initDatabase } = require('./db');
@@ -1612,6 +1613,11 @@ function rejectBatchImportRowLimit(req, res, exceeded) {
 
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+// 记录异常大的响应和高内存请求，定位 OOM 来源；不缓存/复制响应体，不记录查询参数或业务内容。
+app.use((req, res, next) => {
+  attachResponseTelemetry(req, res);
+  next();
+});
 app.use((req, res, next) => {
   req.i18nLang = resolveRequestLanguage(req, { preferCookie: reqPath(req) === '/api/auth/feishu/callback' });
   const json = res.json.bind(res);
