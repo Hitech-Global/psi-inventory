@@ -2061,7 +2061,7 @@ app.use('/api', apiAuth);
 // 价格体系 API：独立维护国家/品牌/平台/店铺价格配置，不改动库存与 WAC 业务逻辑。
 priceSystemApi.registerPriceSystemRoutes(app, {
   query, queryOne, run, transaction, genId, requireApiPermission, asyncHandler, needsDataScopeFilter,
-  resolveInventoryCurrencyRates, fetchImpl: fetch, buildSalesDataScopeFilter, salesOrderDateExpr
+  resolveInventoryCurrencyRates, fetchImpl: fetch, buildSalesDataScopeFilter, salesOrderDateExpr, withAsyncPoolClient
 });
 
 // ==================== 认证：飞书 OAuth + break-glass 本地登录 ====================
@@ -8479,7 +8479,7 @@ app.get('/api/replenishment-suggestions/historical-sales', requireApiPermission(
 // 纯查询接口，不参与也不改变任何预测计算。
 // 可选日期范围销量：当前周期 + 紧邻的上一等长周期，仅用于按月预测页展示，不参与采购预测公式。
 const { previousEqualRange: rpPreviousEqualRange } = require('./assets/rp-sales-period');
-app.get('/api/replenishment-suggestions/sales-period', requireApiPermission('replenishment_view'), asyncHandler((req, res) => {
+app.get('/api/replenishment-suggestions/sales-period', requireApiPermission('replenishment_view'), asyncHandler(async (req, res) => {
   const { start, end, country, warehouse, brand, keyword, sales_status, lifecycle_status } = req.query;
   const platformStoreFilter = buildSalesPlatformStoreFilter(req, 'sr');
   const tab = ['online', 'offline'].indexOf(String(req.query.tab || 'total')) >= 0
@@ -8507,7 +8507,6 @@ app.get('/api/replenishment-suggestions/sales-period', requireApiPermission('rep
   if (lifecycle_status) { skuSql += ' AND rs.lifecycle_status = ?'; skuParams.push(lifecycle_status); }
   const rsScopeFilter = buildReplenishmentDataScopeFilter(req);
   if (rsScopeFilter.sql) { skuSql += rsScopeFilter.sql; skuParams.push(...rsScopeFilter.params); }
-  const forecastSkuCodes = query(skuSql, skuParams).rows.map(row => row.sku_code);
 
   let channelFilter = '';
   if (tab === 'online') {
@@ -8518,36 +8517,62 @@ app.get('/api/replenishment-suggestions/sales-period', requireApiPermission('rep
 
   // 总预测页在选择国家且没有仓库/状态筛选时，会展示没有独立库存预测行的销售 SKU；
   // 这里同步纳入当前+上一周期内有销量的这些 SKU，避免贡献占比漏算。
-  let salesOnlySkuCodes = [];
-  if (tab === 'total' && country && !warehouse && !sales_status && !lifecycle_status) {
-    const salesDate = salesOrderDateExpr('sr.order_date');
-    const salesScopeFilter = buildSalesDataScopeFilter(req, 'sr');
-    let salesSkuSql = `SELECT DISTINCT sr.sku_code
-      FROM sales_records sr
-      LEFT JOIN skus s ON sr.sku_code = s.sku_code
-      WHERE sr.sku_code IS NOT NULL AND sr.sku_code != ''
-        AND sr.is_valid_order = 1
-        AND ${salesDate} >= ? AND ${salesDate} <= ?
-        AND COALESCE(sr.country, '') = ?
-        AND NOT EXISTS (
-          SELECT 1 FROM replenishment_suggestions rs
-          WHERE rs.sku_code = sr.sku_code
-            AND COALESCE(rs.country, '') = COALESCE(sr.country, '')
-        )${channelFilter}`;
-    const salesSkuParams = [previous.start, end, country];
-    if (brand) {
-      salesSkuSql += " AND COALESCE(NULLIF(TRIM(s.brand), ''), NULLIF(TRIM(sr.brand), ''), '') = ?";
-      salesSkuParams.push(brand);
+  const includeSalesOnly = tab === 'total' && !!country && !warehouse && !sales_status && !lifecycle_status;
+  const salesScopeFilter = buildSalesDataScopeFilter(req, 'sr');
+  const salesDate = 'sr.order_date';
+  const dbResult = await withAsyncPoolClient(async aq => {
+    const forecastSkuCodes = (await aq(skuSql, skuParams)).map(row => row.sku_code);
+    let salesOnlySkuCodes = [];
+    if (includeSalesOnly) {
+      let salesSkuSql = `SELECT DISTINCT sr.sku_code
+        FROM sales_records sr
+        LEFT JOIN skus s ON sr.sku_code = s.sku_code
+        WHERE sr.sku_code IS NOT NULL AND sr.sku_code != ''
+          AND sr.is_valid_order = 1
+          AND ${salesDate} >= ? AND ${salesDate} <= ?
+          AND COALESCE(sr.country, '') = ?
+          AND NOT EXISTS (
+            SELECT 1 FROM replenishment_suggestions rs
+            WHERE rs.sku_code = sr.sku_code
+              AND COALESCE(rs.country, '') = COALESCE(sr.country, '')
+          )${channelFilter}`;
+      const salesSkuParams = [previous.start, end, country];
+      if (brand) {
+        salesSkuSql += " AND COALESCE(NULLIF(TRIM(s.brand), ''), NULLIF(TRIM(sr.brand), ''), '') = ?";
+        salesSkuParams.push(brand);
+      }
+      if (keyword) {
+        salesSkuSql += ' AND (sr.sku_code LIKE ? OR s.product_name LIKE ?)';
+        salesSkuParams.push(`%${keyword}%`, `%${keyword}%`);
+      }
+      salesSkuSql += platformStoreFilter.sql + salesScopeFilter.sql;
+      salesOnlySkuCodes = (await aq(salesSkuSql, salesSkuParams.concat(platformStoreFilter.params, salesScopeFilter.params))).map(row => row.sku_code);
     }
-    if (keyword) {
-      salesSkuSql += ' AND (sr.sku_code LIKE ? OR s.product_name LIKE ?)';
-      salesSkuParams.push(`%${keyword}%`, `%${keyword}%`);
-    }
-    salesSkuSql += platformStoreFilter.sql + salesScopeFilter.sql;
-    salesOnlySkuCodes = query(salesSkuSql, salesSkuParams.concat(platformStoreFilter.params, salesScopeFilter.params)).rows.map(row => row.sku_code);
-  }
 
-  const skuCodes = Array.from(new Set(forecastSkuCodes.concat(salesOnlySkuCodes).filter(Boolean)));
+    const skuCodes = Array.from(new Set(forecastSkuCodes.concat(salesOnlySkuCodes).filter(Boolean)));
+    if (!skuCodes.length) return { skuCodes, salesRows: [] };
+
+    const placeholders = skuCodes.map(() => '?').join(',');
+    const countryFilter = country ? " AND COALESCE(sr.country, '') = ?" : '';
+    const salesRows = await aq(
+      `SELECT sr.sku_code,
+              COALESCE(sr.country, '') AS country,
+              COALESCE(SUM(CASE WHEN ${salesDate} >= ? AND ${salesDate} <= ? THEN sr.quantity ELSE 0 END), 0) AS current_qty,
+              COALESCE(SUM(CASE WHEN ${salesDate} >= ? AND ${salesDate} <= ? THEN sr.quantity ELSE 0 END), 0) AS previous_qty
+       FROM sales_records sr
+       WHERE sr.sku_code IN (${placeholders})
+         AND ${salesDate} >= ? AND ${salesDate} <= ?
+         AND sr.is_valid_order = 1${channelFilter}${countryFilter}${platformStoreFilter.sql}${salesScopeFilter.sql}
+       GROUP BY sr.sku_code, COALESCE(sr.country, '')`,
+      [start, end, previous.start, previous.end]
+        .concat(skuCodes, [previous.start, end])
+        .concat(country ? [country] : [])
+        .concat(platformStoreFilter.params, salesScopeFilter.params)
+    );
+    return { skuCodes, salesRows };
+  });
+
+  const { skuCodes, salesRows } = dbResult;
   if (!skuCodes.length) {
     res.set('Cache-Control', 'private, no-store');
     return res.json({
@@ -8556,26 +8581,6 @@ app.get('/api/replenishment-suggestions/sales-period', requireApiPermission('rep
       data: {}
     });
   }
-
-  const placeholders = skuCodes.map(() => '?').join(',');
-  const salesDate = salesOrderDateExpr('sr.order_date');
-  const countryFilter = country ? " AND COALESCE(sr.country, '') = ?" : '';
-  const salesScopeFilter = buildSalesDataScopeFilter(req, 'sr');
-  const salesRows = query(
-    `SELECT sr.sku_code,
-            COALESCE(sr.country, '') AS country,
-            COALESCE(SUM(CASE WHEN ${salesDate} >= ? AND ${salesDate} <= ? THEN sr.quantity ELSE 0 END), 0) AS current_qty,
-            COALESCE(SUM(CASE WHEN ${salesDate} >= ? AND ${salesDate} <= ? THEN sr.quantity ELSE 0 END), 0) AS previous_qty
-     FROM sales_records sr
-     WHERE sr.sku_code IN (${placeholders})
-       AND ${salesDate} >= ? AND ${salesDate} <= ?
-       AND sr.is_valid_order = 1${channelFilter}${countryFilter}${platformStoreFilter.sql}${salesScopeFilter.sql}
-     GROUP BY sr.sku_code, COALESCE(sr.country, '')`,
-    [start, end, previous.start, previous.end]
-      .concat(skuCodes, [previous.start, end])
-      .concat(country ? [country] : [])
-      .concat(platformStoreFilter.params, salesScopeFilter.params)
-  ).rows;
 
   const data = {};
   salesRows.forEach(row => {
@@ -8593,7 +8598,6 @@ app.get('/api/replenishment-suggestions/sales-period', requireApiPermission('rep
     data
   });
 }));
-
 app.get('/api/replenishment-suggestions/monthly-sales', requireApiPermission('replenishment_view'), asyncHandler(async (req, res) => {
   const { start, end, country, warehouse, brand, keyword, sales_status, lifecycle_status } = req.query;
   const platformStoreFilter = buildSalesPlatformStoreFilter(req, 'sr');
