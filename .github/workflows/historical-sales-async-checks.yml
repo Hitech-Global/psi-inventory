@@ -1,0 +1,47 @@
+name: Historical sales async regression
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'server.js'
+      - 'db.js'
+      - 'test/rp-historical-channel-split.test.cjs'
+      - 'test/rp-platform-store-filters.test.cjs'
+      - 'test/rp-monthly-sales-async.test.cjs'
+      - 'test/rp-sales-period-async.test.cjs'
+      - 'test/price-system-sales-period-async.test.cjs'
+      - 'test/api-auth-async.test.cjs'
+      - 'db-request-context.js'
+      - 'test/db-request-context.test.cjs'
+      - '.github/workflows/historical-sales-async-checks.yml'
+
+jobs:
+  historical-sales:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install locked dependencies without application postinstall
+        run: npm ci --ignore-scripts
+      - name: Check backend syntax
+        run: |
+          node --check server.js
+          node --check db.js
+      - name: Test historical sales channel split and async pool
+        run: node test/rp-historical-channel-split.test.cjs
+      - name: Test platform/store filtering and one-time startup backfill
+        run: node test/rp-platform-store-filters.test.cjs
+      - name: Test request-scoped synchronous DB wait diagnostics
+        run: node test/db-request-context.test.cjs
+      - name: Test monthly sales async query path and response shape
+        run: node test/rp-monthly-sales-async.test.cjs
+      - name: Test replenishment sales-period async query path
+        run: node test/rp-sales-period-async.test.cjs
+      - name: Test price-system sales-period async query path
+        run: node test/price-system-sales-period-async.test.cjs
+      - name: Test PostgreSQL API authentication remains real-time and async
+        run: node test/api-auth-async.test.cjs

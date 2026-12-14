@@ -23,6 +23,8 @@
 
 require('dotenv').config();
 const express = require('express');
+const { attachResponseTelemetry } = require('./http-response-telemetry');
+const dbRequestContext = require('./db-request-context');
 const path = require('path');
 const crypto = require('crypto');
 const { query, queryOne, run, transaction, genId, initDatabase } = require('./db');
@@ -1533,6 +1535,29 @@ if (require.main === module) {
 const app = express();
 app.set('trust proxy', 1); // Render 反向代理 TLS 终止后，使 req.protocol/req.secure 正确反映客户端原始协议
 
+// Request-scoped diagnostics for the synchronous PostgreSQL bridge.
+// No SQL text, bind values, query strings, or request bodies are logged.
+app.use((req, res, next) => {
+  const trace = { req, startedAt: Date.now(), dbCalls: 0, dbWaitMs: 0 };
+  let emitted = false;
+  const emit = () => {
+    if (emitted) return;
+    emitted = true;
+    const durationMs = Date.now() - trace.startedAt;
+    if (durationMs < 1000 && trace.dbWaitMs < 250) return;
+    const routePath = req.route && req.route.path ? String(req.route.path) : '<unmatched>';
+    console.warn('[HTTP-DB-TRACE] method=' + req.method +
+      ' path=' + routePath +
+      ' status=' + res.statusCode +
+      ' durationMs=' + durationMs +
+      ' dbCalls=' + trace.dbCalls +
+      ' dbWaitMs=' + trace.dbWaitMs);
+  };
+  res.once('finish', emit);
+  res.once('close', () => { if (!res.writableFinished) emit(); });
+  dbRequestContext.run(trace, next);
+});
+
 function asyncHandler(fn) {
   return function (req, res, next) {
     return Promise.resolve(fn(req, res, next)).catch(next);
@@ -1612,6 +1637,11 @@ function rejectBatchImportRowLimit(req, res, exceeded) {
 
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+// 记录异常大的响应和高内存请求，定位 OOM 来源；不缓存/复制响应体，不记录查询参数或业务内容。
+app.use((req, res, next) => {
+  attachResponseTelemetry(req, res);
+  next();
+});
 app.use((req, res, next) => {
   req.i18nLang = resolveRequestLanguage(req, { preferCookie: reqPath(req) === '/api/auth/feishu/callback' });
   const json = res.json.bind(res);
@@ -1683,21 +1713,98 @@ function csrfGuard(req, res, next) {
 app.use(csrfGuard);
 
 // 服务端会话鉴权：完全忽略 X-User-* 头，身份来自 HttpOnly Cookie → session → users → roles
-function apiAuth(req, res, next) {
+// PostgreSQL 正常 Session 路径使用异步池：权限和数据范围仍然每次实时读取，但不再阻塞 Node.js 事件循环。
+function parseAuthDataScopeRow(row) {
+  if (!row) return null;
+  let countries = [], brands = [], warehouses = [];
+  try { countries = JSON.parse(row.countries || '[]'); } catch (e) { countries = []; }
+  try { brands = JSON.parse(row.brands || '[]'); } catch (e) { brands = []; }
+  try { warehouses = JSON.parse(row.warehouses || '[]'); } catch (e) { warehouses = []; }
+  return { countries, brands, warehouses };
+}
+
+async function loadPgAuthUserContext(aqOne, arun, sess) {
+  const user = await aqOne('SELECT * FROM users WHERE id=?', [sess.user_id]);
+  if (!user) {
+    await arun('DELETE FROM sessions WHERE id=?', [sess.id]);
+    return { user: null, invalid: true };
+  }
+  if (user.status !== 'active' && user.status !== 'pending') {
+    await arun('DELETE FROM sessions WHERE id=?', [sess.id]);
+    return { user: null, invalid: true };
+  }
+  if (user.status === 'pending') return { user, pending: true };
+
+  // Keep the original precedence and freshness: role, user-level scope, then role-level fallback.
+  const role = await aqOne('SELECT * FROM roles WHERE id=?', [user.role_id]);
+  const userScopeRow = await aqOne('SELECT * FROM user_data_scope WHERE user_id=?', [user.id]);
+  const roleScopeRow = !userScopeRow && user.role_id
+    ? await aqOne('SELECT * FROM role_data_scope WHERE role_id=?', [user.role_id])
+    : null;
+  return { user, role, userScopeRow, roleScopeRow };
+}
+
+async function apiAuth(req, res, next) {
   const url = reqPath(req);
   if (PUBLIC_AUTH_PREFIXES.some(p => url === p || url.indexOf(p + '?') === 0)) return next();
-  // 1) 短期 session（cookie 内 token）
-  let sess = null;
+
   const token = parseCookies(req)[SESSION_COOKIE_NAME];
-  if (token) {
+  const isPg = (process.env.DB_DRIVER || 'sqlite').toLowerCase() === 'pg';
+  let sess = null;
+  let pgAuth = null;
+
+  if (isPg && token) {
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    pgAuth = await withAsyncPoolClient(async (_aq, aqOne, arun) => {
+      const session = await aqOne("SELECT * FROM sessions WHERE token_hash=? AND expires_at > datetime('now')", [tokenHash]);
+      if (!session) return { sess: null };
+      return Object.assign(
+        { sess: session },
+        await loadPgAuthUserContext(aqOne, arun, session)
+      );
+    });
+    sess = pgAuth.sess;
+  } else if (token) {
+    // SQLite/test fallback retains the established synchronous driver path.
     const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
     sess = queryOne("SELECT * FROM sessions WHERE token_hash=? AND expires_at > datetime('now')", [tokenHash]);
   }
-  // 2) 长期 remember 凭证：session 缺失/过期时透明自动恢复（30 天免登录）
-  if (!sess) {
-    sess = tryRestoreFromPersistent(req, res);
+
+  // 透明 remember-me 恢复仅在短期 Session 缺失时触发；保留既有 best-effort 恢复行为。
+  if (!sess) sess = tryRestoreFromPersistent(req, res);
+  if (!sess) return res.status(401).json({ error: '会话无效或已过期' });
+
+  if (isPg) {
+    // A restored persistent session has not yet loaded its user/role/scope context.
+    if (!pgAuth || pgAuth.sess !== sess) {
+      pgAuth = await withAsyncPoolClient(async (_aq, aqOne, arun) =>
+        loadPgAuthUserContext(aqOne, arun, sess)
+      );
+    }
+    if (!pgAuth.user || pgAuth.invalid) return res.status(401).json({ error: '账号不存在或已停用' });
+    const user = pgAuth.user;
+    if (user.status === 'pending') {
+      // 已认证但零权限：仅允许 /api/me 探活
+      if (url === '/api/me') {
+        req.currentUserId = user.id;
+        req.currentUserName = user.name;
+        req.currentUserRole = user.role_id || '';
+        req.currentUserPermissions = [];
+        return next();
+      }
+      return res.status(403).json({ error: '账号待管理员授权' });
+    }
+    let perms = [];
+    try { perms = pgAuth.role ? JSON.parse(pgAuth.role.permissions || '[]') : []; } catch (e) { perms = []; }
+    req.currentUserId = user.id;
+    req.currentUserName = user.name;
+    req.currentUserRole = user.role_id || '';
+    req.currentUserPermissions = perms;
+    req.currentUserDataScope = parseAuthDataScopeRow(pgAuth.userScopeRow || pgAuth.roleScopeRow);
+    return next();
   }
-  if (!sess) { return res.status(401).json({ error: '会话无效或已过期' }); }
+
+  // Non-PostgreSQL fallback: preserve the existing driver-specific synchronous behavior.
   const user = queryOne('SELECT * FROM users WHERE id=?', [sess.user_id]);
   if (!user) {
     run('DELETE FROM sessions WHERE id=?', [sess.id]);
@@ -1708,7 +1815,6 @@ function apiAuth(req, res, next) {
     return res.status(401).json({ error: '账号已停用或移除' });
   }
   if (user.status === 'pending') {
-    // 已认证但零权限：仅允许 /api/me 探活
     if (url === '/api/me') {
       req.currentUserId = user.id;
       req.currentUserName = user.name;
@@ -1718,7 +1824,6 @@ function apiAuth(req, res, next) {
     }
     return res.status(403).json({ error: '账号待管理员授权' });
   }
-  // active：每次从 DB 读角色/权限（角色变更即时生效）
   const role = queryOne('SELECT * FROM roles WHERE id=?', [user.role_id]);
   let perms = [];
   try { perms = role ? JSON.parse(role.permissions || '[]') : []; } catch (e) { perms = []; }
@@ -1726,7 +1831,6 @@ function apiAuth(req, res, next) {
   req.currentUserName = user.name;
   req.currentUserRole = user.role_id || '';
   req.currentUserPermissions = perms;
-  // DATA-SCOPE: 用户级 > 角色级 > 无限制（每次请求实时读取，变更即时生效）
   req.currentUserDataScope = getUserDataScope(user.id) || getRoleDataScope(user.role_id);
   next();
 }
@@ -2026,12 +2130,12 @@ function adaptScopeToLots(dsfInv) {
 }
 
 // 所有 /api 路由需要认证（公共鉴权前缀已在 apiAuth 内放行）
-app.use('/api', apiAuth);
+app.use('/api', asyncHandler(apiAuth));
 
 // 价格体系 API：独立维护国家/品牌/平台/店铺价格配置，不改动库存与 WAC 业务逻辑。
 priceSystemApi.registerPriceSystemRoutes(app, {
   query, queryOne, run, transaction, genId, requireApiPermission, asyncHandler, needsDataScopeFilter,
-  resolveInventoryCurrencyRates, fetchImpl: fetch, buildSalesDataScopeFilter, salesOrderDateExpr
+  resolveInventoryCurrencyRates, fetchImpl: fetch, buildSalesDataScopeFilter, salesOrderDateExpr, withAsyncPoolClient
 });
 
 // ==================== 认证：飞书 OAuth + break-glass 本地登录 ====================
@@ -8303,7 +8407,7 @@ app.get('/api/replenishment-suggestions/stockout-evidence',
 );
 
 // 历史销售查看 — 仅用于字段配置面板中查看指定时间段销量，不参与任何预测计算
-app.get('/api/replenishment-suggestions/historical-sales', requireApiPermission('replenishment_view'), asyncHandler((req, res) => {
+app.get('/api/replenishment-suggestions/historical-sales', requireApiPermission('replenishment_view'), asyncHandler(async (req, res) => {
   const { mode, start, end, country, warehouse, brand, keyword, sales_status, lifecycle_status } = req.query;
   const platformStoreFilter = buildSalesPlatformStoreFilter(req, '');
   if (!mode || !start || !end) {
@@ -8325,13 +8429,15 @@ app.get('/api/replenishment-suggestions/historical-sales', requireApiPermission(
   // DATA-SCOPE: 应用数据权限过滤（国家/品牌/仓库）
   const hsRsScopeFilter = buildReplenishmentDataScopeFilter(req);
   if (hsRsScopeFilter.sql) { skuSql += hsRsScopeFilter.sql; skuParams.push(...hsRsScopeFilter.params); }
-  const skuRows = query(skuSql, skuParams).rows;
+  const skuRows = await withAsyncPoolClient(aq => aq(skuSql, skuParams));
   const skuCodes = skuRows.map(r => r.sku_code);
   if (skuCodes.length === 0) {
     return res.json({ success: true, mode, range: { start, end }, columns: [], data: {} });
   }
 
-  const salesDate = salesOrderDateExpr('order_date');
+  // Production sales_records.order_date values are canonical YYYY-MM-DD strings.
+  // Keep the range predicate sargable so the existing covering date index can be used.
+  const salesDate = 'order_date';
   const placeholders = skuCodes.map(() => '?').join(',');
 
   if (mode === 'monthly') {
@@ -8367,7 +8473,7 @@ app.get('/api/replenishment-suggestions/historical-sales', requireApiPermission(
     monthlySalesParams.push(...platformStoreFilter.params);
     if (hsMonthlyScopeFilter.sql) { monthlySalesSql += hsMonthlyScopeFilter.sql; monthlySalesParams.push(...hsMonthlyScopeFilter.params); }
     monthlySalesSql += ` GROUP BY sku_code, substr(${salesDate}, 1, 7)`;
-    const salesRows = query(monthlySalesSql, monthlySalesParams).rows;
+    const salesRows = await withAsyncPoolClient(aq => aq(monthlySalesSql, monthlySalesParams));
 
     const data = {};
     const channelData = { online: {}, offline: {} };
@@ -8414,7 +8520,7 @@ app.get('/api/replenishment-suggestions/historical-sales', requireApiPermission(
     dailySalesParams.push(...platformStoreFilter.params);
     if (hsDailyScopeFilter.sql) { dailySalesSql += hsDailyScopeFilter.sql; dailySalesParams.push(...hsDailyScopeFilter.params); }
     dailySalesSql += ' GROUP BY sku_code';
-    const salesRows = query(dailySalesSql, dailySalesParams).rows;
+    const salesRows = await withAsyncPoolClient(aq => aq(dailySalesSql, dailySalesParams));
 
     const data = {};
     const channelData = { online: {}, offline: {} };
@@ -8447,7 +8553,7 @@ app.get('/api/replenishment-suggestions/historical-sales', requireApiPermission(
 // 纯查询接口，不参与也不改变任何预测计算。
 // 可选日期范围销量：当前周期 + 紧邻的上一等长周期，仅用于按月预测页展示，不参与采购预测公式。
 const { previousEqualRange: rpPreviousEqualRange } = require('./assets/rp-sales-period');
-app.get('/api/replenishment-suggestions/sales-period', requireApiPermission('replenishment_view'), asyncHandler((req, res) => {
+app.get('/api/replenishment-suggestions/sales-period', requireApiPermission('replenishment_view'), asyncHandler(async (req, res) => {
   const { start, end, country, warehouse, brand, keyword, sales_status, lifecycle_status } = req.query;
   const platformStoreFilter = buildSalesPlatformStoreFilter(req, 'sr');
   const tab = ['online', 'offline'].indexOf(String(req.query.tab || 'total')) >= 0
@@ -8475,7 +8581,6 @@ app.get('/api/replenishment-suggestions/sales-period', requireApiPermission('rep
   if (lifecycle_status) { skuSql += ' AND rs.lifecycle_status = ?'; skuParams.push(lifecycle_status); }
   const rsScopeFilter = buildReplenishmentDataScopeFilter(req);
   if (rsScopeFilter.sql) { skuSql += rsScopeFilter.sql; skuParams.push(...rsScopeFilter.params); }
-  const forecastSkuCodes = query(skuSql, skuParams).rows.map(row => row.sku_code);
 
   let channelFilter = '';
   if (tab === 'online') {
@@ -8486,36 +8591,62 @@ app.get('/api/replenishment-suggestions/sales-period', requireApiPermission('rep
 
   // 总预测页在选择国家且没有仓库/状态筛选时，会展示没有独立库存预测行的销售 SKU；
   // 这里同步纳入当前+上一周期内有销量的这些 SKU，避免贡献占比漏算。
-  let salesOnlySkuCodes = [];
-  if (tab === 'total' && country && !warehouse && !sales_status && !lifecycle_status) {
-    const salesDate = salesOrderDateExpr('sr.order_date');
-    const salesScopeFilter = buildSalesDataScopeFilter(req, 'sr');
-    let salesSkuSql = `SELECT DISTINCT sr.sku_code
-      FROM sales_records sr
-      LEFT JOIN skus s ON sr.sku_code = s.sku_code
-      WHERE sr.sku_code IS NOT NULL AND sr.sku_code != ''
-        AND sr.is_valid_order = 1
-        AND ${salesDate} >= ? AND ${salesDate} <= ?
-        AND COALESCE(sr.country, '') = ?
-        AND NOT EXISTS (
-          SELECT 1 FROM replenishment_suggestions rs
-          WHERE rs.sku_code = sr.sku_code
-            AND COALESCE(rs.country, '') = COALESCE(sr.country, '')
-        )${channelFilter}`;
-    const salesSkuParams = [previous.start, end, country];
-    if (brand) {
-      salesSkuSql += " AND COALESCE(NULLIF(TRIM(s.brand), ''), NULLIF(TRIM(sr.brand), ''), '') = ?";
-      salesSkuParams.push(brand);
+  const includeSalesOnly = tab === 'total' && !!country && !warehouse && !sales_status && !lifecycle_status;
+  const salesScopeFilter = buildSalesDataScopeFilter(req, 'sr');
+  const salesDate = 'sr.order_date';
+  const dbResult = await withAsyncPoolClient(async aq => {
+    const forecastSkuCodes = (await aq(skuSql, skuParams)).map(row => row.sku_code);
+    let salesOnlySkuCodes = [];
+    if (includeSalesOnly) {
+      let salesSkuSql = `SELECT DISTINCT sr.sku_code
+        FROM sales_records sr
+        LEFT JOIN skus s ON sr.sku_code = s.sku_code
+        WHERE sr.sku_code IS NOT NULL AND sr.sku_code != ''
+          AND sr.is_valid_order = 1
+          AND ${salesDate} >= ? AND ${salesDate} <= ?
+          AND COALESCE(sr.country, '') = ?
+          AND NOT EXISTS (
+            SELECT 1 FROM replenishment_suggestions rs
+            WHERE rs.sku_code = sr.sku_code
+              AND COALESCE(rs.country, '') = COALESCE(sr.country, '')
+          )${channelFilter}`;
+      const salesSkuParams = [previous.start, end, country];
+      if (brand) {
+        salesSkuSql += " AND COALESCE(NULLIF(TRIM(s.brand), ''), NULLIF(TRIM(sr.brand), ''), '') = ?";
+        salesSkuParams.push(brand);
+      }
+      if (keyword) {
+        salesSkuSql += ' AND (sr.sku_code LIKE ? OR s.product_name LIKE ?)';
+        salesSkuParams.push(`%${keyword}%`, `%${keyword}%`);
+      }
+      salesSkuSql += platformStoreFilter.sql + salesScopeFilter.sql;
+      salesOnlySkuCodes = (await aq(salesSkuSql, salesSkuParams.concat(platformStoreFilter.params, salesScopeFilter.params))).map(row => row.sku_code);
     }
-    if (keyword) {
-      salesSkuSql += ' AND (sr.sku_code LIKE ? OR s.product_name LIKE ?)';
-      salesSkuParams.push(`%${keyword}%`, `%${keyword}%`);
-    }
-    salesSkuSql += platformStoreFilter.sql + salesScopeFilter.sql;
-    salesOnlySkuCodes = query(salesSkuSql, salesSkuParams.concat(platformStoreFilter.params, salesScopeFilter.params)).rows.map(row => row.sku_code);
-  }
 
-  const skuCodes = Array.from(new Set(forecastSkuCodes.concat(salesOnlySkuCodes).filter(Boolean)));
+    const skuCodes = Array.from(new Set(forecastSkuCodes.concat(salesOnlySkuCodes).filter(Boolean)));
+    if (!skuCodes.length) return { skuCodes, salesRows: [] };
+
+    const placeholders = skuCodes.map(() => '?').join(',');
+    const countryFilter = country ? " AND COALESCE(sr.country, '') = ?" : '';
+    const salesRows = await aq(
+      `SELECT sr.sku_code,
+              COALESCE(sr.country, '') AS country,
+              COALESCE(SUM(CASE WHEN ${salesDate} >= ? AND ${salesDate} <= ? THEN sr.quantity ELSE 0 END), 0) AS current_qty,
+              COALESCE(SUM(CASE WHEN ${salesDate} >= ? AND ${salesDate} <= ? THEN sr.quantity ELSE 0 END), 0) AS previous_qty
+       FROM sales_records sr
+       WHERE sr.sku_code IN (${placeholders})
+         AND ${salesDate} >= ? AND ${salesDate} <= ?
+         AND sr.is_valid_order = 1${channelFilter}${countryFilter}${platformStoreFilter.sql}${salesScopeFilter.sql}
+       GROUP BY sr.sku_code, COALESCE(sr.country, '')`,
+      [start, end, previous.start, previous.end]
+        .concat(skuCodes, [previous.start, end])
+        .concat(country ? [country] : [])
+        .concat(platformStoreFilter.params, salesScopeFilter.params)
+    );
+    return { skuCodes, salesRows };
+  });
+
+  const { skuCodes, salesRows } = dbResult;
   if (!skuCodes.length) {
     res.set('Cache-Control', 'private, no-store');
     return res.json({
@@ -8524,26 +8655,6 @@ app.get('/api/replenishment-suggestions/sales-period', requireApiPermission('rep
       data: {}
     });
   }
-
-  const placeholders = skuCodes.map(() => '?').join(',');
-  const salesDate = salesOrderDateExpr('sr.order_date');
-  const countryFilter = country ? " AND COALESCE(sr.country, '') = ?" : '';
-  const salesScopeFilter = buildSalesDataScopeFilter(req, 'sr');
-  const salesRows = query(
-    `SELECT sr.sku_code,
-            COALESCE(sr.country, '') AS country,
-            COALESCE(SUM(CASE WHEN ${salesDate} >= ? AND ${salesDate} <= ? THEN sr.quantity ELSE 0 END), 0) AS current_qty,
-            COALESCE(SUM(CASE WHEN ${salesDate} >= ? AND ${salesDate} <= ? THEN sr.quantity ELSE 0 END), 0) AS previous_qty
-     FROM sales_records sr
-     WHERE sr.sku_code IN (${placeholders})
-       AND ${salesDate} >= ? AND ${salesDate} <= ?
-       AND sr.is_valid_order = 1${channelFilter}${countryFilter}${platformStoreFilter.sql}${salesScopeFilter.sql}
-     GROUP BY sr.sku_code, COALESCE(sr.country, '')`,
-    [start, end, previous.start, previous.end]
-      .concat(skuCodes, [previous.start, end])
-      .concat(country ? [country] : [])
-      .concat(platformStoreFilter.params, salesScopeFilter.params)
-  ).rows;
 
   const data = {};
   salesRows.forEach(row => {
@@ -8561,8 +8672,7 @@ app.get('/api/replenishment-suggestions/sales-period', requireApiPermission('rep
     data
   });
 }));
-
-app.get('/api/replenishment-suggestions/monthly-sales', requireApiPermission('replenishment_view'), asyncHandler((req, res) => {
+app.get('/api/replenishment-suggestions/monthly-sales', requireApiPermission('replenishment_view'), asyncHandler(async (req, res) => {
   const { start, end, country, warehouse, brand, keyword, sales_status, lifecycle_status } = req.query;
   const platformStoreFilter = buildSalesPlatformStoreFilter(req, 'sr');
   const tab = ['online', 'offline'].indexOf(String(req.query.tab || 'total')) >= 0
@@ -8593,7 +8703,9 @@ app.get('/api/replenishment-suggestions/monthly-sales', requireApiPermission('re
   const rangeStart = `${columns[0]}-01`;
   const [ly, lm] = columns[columns.length - 1].split('-').map(Number);
   const rangeEnd = `${columns[columns.length - 1]}-${String(new Date(ly, lm, 0).getDate()).padStart(2, '0')}`;
-  const salesDate = salesOrderDateExpr('sr.order_date');
+  // Production sales_records.order_date values are canonical YYYY-MM-DD strings.
+  // Keep the date range predicate directly on the indexed column.
+  const salesDate = 'sr.order_date';
 
   // 预测行 SKU：保持原有库存预测筛选口径。
   let skuSql = `SELECT DISTINCT rs.sku_code FROM replenishment_suggestions rs LEFT JOIN skus s ON rs.sku_code = s.sku_code WHERE 1=1`;
@@ -8606,75 +8718,82 @@ app.get('/api/replenishment-suggestions/monthly-sales', requireApiPermission('re
   if (lifecycle_status) { skuSql += ' AND rs.lifecycle_status = ?'; skuParams.push(lifecycle_status); }
   const msRsScopeFilter = buildReplenishmentDataScopeFilter(req);
   if (msRsScopeFilter.sql) { skuSql += msRsScopeFilter.sql; skuParams.push(...msRsScopeFilter.params); }
-  const forecastSkuCodes = query(skuSql, skuParams).rows.map(r => r.sku_code);
 
   // 销售市场 SKU：补充没有独立 replenishment_suggestions 行的销售 SKU。
   // 有仓库/动销状态/生命周期筛选时不补入，避免把没有库存预测维度的数据误当成仓库预测行。
   const msSalesScopeFilter = buildSalesDataScopeFilter(req, 'sr');
-  let salesSkuCodes = [];
-  if (!warehouse && !sales_status && !lifecycle_status) {
-    let salesSkuSql = `SELECT DISTINCT sr.sku_code
-      FROM sales_records sr
-      LEFT JOIN skus s ON sr.sku_code = s.sku_code
-      WHERE sr.sku_code IS NOT NULL AND sr.sku_code != ''
-        AND sr.is_valid_order = 1
-        AND ${salesDate} >= ? AND ${salesDate} <= ?
-        AND NOT EXISTS (
-          SELECT 1 FROM replenishment_suggestions rs
-          WHERE rs.sku_code = sr.sku_code AND COALESCE(rs.country, '') = COALESCE(sr.country, '')
-        )`;
-    const salesSkuParams = [rangeStart, rangeEnd];
-    if (country) { salesSkuSql += ' AND COALESCE(sr.country, \'\') = ?'; salesSkuParams.push(country); }
-    if (brand) { salesSkuSql += ' AND COALESCE(NULLIF(TRIM(s.brand), \'\'), NULLIF(TRIM(sr.brand), \'\'), \'\') = ?'; salesSkuParams.push(brand); }
-    if (keyword) { salesSkuSql += ' AND (sr.sku_code LIKE ? OR s.product_name LIKE ?)'; salesSkuParams.push(`%${keyword}%`, `%${keyword}%`); }
-    salesSkuSql += channelFilter + platformStoreFilter.sql + msSalesScopeFilter.sql;
-    salesSkuCodes = query(salesSkuSql, salesSkuParams.concat(platformStoreFilter.params, msSalesScopeFilter.params)).rows.map(r => r.sku_code);
-  }
-  const skuCodes = Array.from(new Set(forecastSkuCodes.concat(salesSkuCodes).filter(Boolean)));
+  const dbResult = await withAsyncPoolClient(async aq => {
+    const forecastSkuCodes = (await aq(skuSql, skuParams)).map(r => r.sku_code);
+    let salesSkuCodes = [];
+    if (!warehouse && !sales_status && !lifecycle_status) {
+      let salesSkuSql = `SELECT DISTINCT sr.sku_code
+        FROM sales_records sr
+        LEFT JOIN skus s ON sr.sku_code = s.sku_code
+        WHERE sr.sku_code IS NOT NULL AND sr.sku_code != ''
+          AND sr.is_valid_order = 1
+          AND ${salesDate} >= ? AND ${salesDate} <= ?
+          AND NOT EXISTS (
+            SELECT 1 FROM replenishment_suggestions rs
+            WHERE rs.sku_code = sr.sku_code AND COALESCE(rs.country, '') = COALESCE(sr.country, '')
+          )`;
+      const salesSkuParams = [rangeStart, rangeEnd];
+      if (country) { salesSkuSql += ' AND COALESCE(sr.country, \'\') = ?'; salesSkuParams.push(country); }
+      if (brand) { salesSkuSql += ' AND COALESCE(NULLIF(TRIM(s.brand), \'\'), NULLIF(TRIM(sr.brand), \'\'), \'\') = ?'; salesSkuParams.push(brand); }
+      if (keyword) { salesSkuSql += ' AND (sr.sku_code LIKE ? OR s.product_name LIKE ?)'; salesSkuParams.push(`%${keyword}%`, `%${keyword}%`); }
+      salesSkuSql += channelFilter + platformStoreFilter.sql + msSalesScopeFilter.sql;
+      salesSkuCodes = (await aq(salesSkuSql, salesSkuParams.concat(platformStoreFilter.params, msSalesScopeFilter.params))).map(r => r.sku_code);
+    }
+
+    const skuCodes = Array.from(new Set(forecastSkuCodes.concat(salesSkuCodes).filter(Boolean)));
+    if (skuCodes.length === 0) return { skuCodes, rows: [], salesOnlyRows: [] };
+
+    const placeholders = skuCodes.map(() => '?').join(',');
+    const rows = await aq(
+      `SELECT sr.sku_code,
+              COALESCE(sr.country, '') AS country,
+              substr(${salesDate}, 1, 4) AS y,
+              substr(${salesDate}, 6, 2) AS mo,
+              COALESCE(SUM(sr.quantity), 0) AS total
+       FROM sales_records sr
+       WHERE sr.sku_code IN (${placeholders}) AND ${salesDate} >= ? AND ${salesDate} <= ? AND sr.is_valid_order = 1${channelFilter}${platformStoreFilter.sql}${msSalesScopeFilter.sql}
+       GROUP BY sr.sku_code, COALESCE(sr.country, ''), y, mo`,
+      skuCodes.concat([rangeStart, rangeEnd]).concat(platformStoreFilter.params, msSalesScopeFilter.params)
+    );
+
+    // 仅销售市场行：有有效销量，但没有对应国家的独立库存预测行。
+    // 这些行只用于展示 SKU + 月销量，不参与库存、周转、采购建议计算。
+    let salesOnlyRows = [];
+    if (!warehouse && !sales_status && !lifecycle_status) {
+      let salesOnlySql = `SELECT DISTINCT
+          sr.sku_code,
+          COALESCE(sr.country, '') AS country,
+          COALESCE(NULLIF(TRIM(s.brand), ''), NULLIF(TRIM(sr.brand), ''), '') AS brand,
+          COALESCE(s.product_name, '') AS product_name,
+          COALESCE(s.model, '') AS model,
+          COALESCE(s.category, '') AS category
+        FROM sales_records sr
+        LEFT JOIN skus s ON sr.sku_code = s.sku_code
+        WHERE sr.sku_code IS NOT NULL AND sr.sku_code != ''
+          AND sr.is_valid_order = 1
+          AND sr.country IS NOT NULL AND TRIM(sr.country) != ''
+          AND ${salesDate} >= ? AND ${salesDate} <= ?
+          AND NOT EXISTS (
+            SELECT 1 FROM replenishment_suggestions rs
+            WHERE rs.sku_code = sr.sku_code AND COALESCE(rs.country, '') = COALESCE(sr.country, '')
+          )`;
+      const salesOnlyParams = [rangeStart, rangeEnd];
+      if (country) { salesOnlySql += ' AND COALESCE(sr.country, \'\') = ?'; salesOnlyParams.push(country); }
+      if (brand) { salesOnlySql += ' AND COALESCE(NULLIF(TRIM(s.brand), \'\'), NULLIF(TRIM(sr.brand), \'\'), \'\') = ?'; salesOnlyParams.push(brand); }
+      if (keyword) { salesOnlySql += ' AND (sr.sku_code LIKE ? OR s.product_name LIKE ?)'; salesOnlyParams.push(`%${keyword}%`, `%${keyword}%`); }
+      salesOnlySql += channelFilter + platformStoreFilter.sql + msSalesScopeFilter.sql + ' ORDER BY sr.sku_code';
+      salesOnlyRows = await aq(salesOnlySql, salesOnlyParams.concat(platformStoreFilter.params, msSalesScopeFilter.params));
+    }
+    return { skuCodes, rows, salesOnlyRows };
+  });
+
+  const { skuCodes, rows, salesOnlyRows } = dbResult;
   if (skuCodes.length === 0) {
     return res.json({ success: true, range: { start, end }, columns, data: {}, salesOnlyRows: [] });
-  }
-
-  const placeholders = skuCodes.map(() => '?').join(',');
-  const rows = query(
-    `SELECT sr.sku_code,
-            COALESCE(sr.country, '') AS country,
-            substr(${salesDate}, 1, 4) AS y,
-            substr(${salesDate}, 6, 2) AS mo,
-            COALESCE(SUM(sr.quantity), 0) AS total
-     FROM sales_records sr
-     WHERE sr.sku_code IN (${placeholders}) AND ${salesDate} >= ? AND ${salesDate} <= ? AND sr.is_valid_order = 1${channelFilter}${platformStoreFilter.sql}${msSalesScopeFilter.sql}
-     GROUP BY sr.sku_code, COALESCE(sr.country, ''), y, mo`,
-    skuCodes.concat([rangeStart, rangeEnd]).concat(platformStoreFilter.params, msSalesScopeFilter.params)
-  ).rows;
-
-  // 仅销售市场行：有有效销量，但没有对应国家的独立库存预测行。
-  // 这些行只用于展示 SKU + 月销量，不参与库存、周转、采购建议计算。
-  let salesOnlyRows = [];
-  if (!warehouse && !sales_status && !lifecycle_status) {
-    let salesOnlySql = `SELECT DISTINCT
-        sr.sku_code,
-        COALESCE(sr.country, '') AS country,
-        COALESCE(NULLIF(TRIM(s.brand), ''), NULLIF(TRIM(sr.brand), ''), '') AS brand,
-        COALESCE(s.product_name, '') AS product_name,
-        COALESCE(s.model, '') AS model,
-        COALESCE(s.category, '') AS category
-      FROM sales_records sr
-      LEFT JOIN skus s ON sr.sku_code = s.sku_code
-      WHERE sr.sku_code IS NOT NULL AND sr.sku_code != ''
-        AND sr.is_valid_order = 1
-        AND sr.country IS NOT NULL AND TRIM(sr.country) != ''
-        AND ${salesDate} >= ? AND ${salesDate} <= ?
-        AND NOT EXISTS (
-          SELECT 1 FROM replenishment_suggestions rs
-          WHERE rs.sku_code = sr.sku_code AND COALESCE(rs.country, '') = COALESCE(sr.country, '')
-        )`;
-    const salesOnlyParams = [rangeStart, rangeEnd];
-    if (country) { salesOnlySql += ' AND COALESCE(sr.country, \'\') = ?'; salesOnlyParams.push(country); }
-    if (brand) { salesOnlySql += ' AND COALESCE(NULLIF(TRIM(s.brand), \'\'), NULLIF(TRIM(sr.brand), \'\'), \'\') = ?'; salesOnlyParams.push(brand); }
-    if (keyword) { salesOnlySql += ' AND (sr.sku_code LIKE ? OR s.product_name LIKE ?)'; salesOnlyParams.push(`%${keyword}%`, `%${keyword}%`); }
-    salesOnlySql += channelFilter + platformStoreFilter.sql + msSalesScopeFilter.sql + ' ORDER BY sr.sku_code';
-    salesOnlyRows = query(salesOnlySql, salesOnlyParams.concat(platformStoreFilter.params, msSalesScopeFilter.params)).rows;
   }
 
   const data = {};
@@ -8690,7 +8809,6 @@ app.get('/api/replenishment-suggestions/monthly-sales', requireApiPermission('re
 
   res.json({ success: true, range: { start, end }, columns, data, salesOnlyRows });
 }));
-
 app.get('/api/replenishment-suggestions', requireApiPermission('replenishment_view'), asyncHandler(async (req, res) => {
   // Wave 0B: GET 纯读化——移除读取前的全表 transit 重算（6 条 UPDATE，曾每次进页
   // 冻结事件循环）。自愈职责移交：所有 transit 源 mutation（PO/PI/CI/PL/logistics/
