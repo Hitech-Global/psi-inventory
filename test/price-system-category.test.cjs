@@ -58,3 +58,38 @@ test('formula rules are bound to exact categories and do not fall back to the le
   assert.equal(isCategoryApplicable(field, 'Memory Card'), false);
   assert.equal(isCategoryApplicable(field, ''), false);
 });
+
+
+test('country and system category labels follow all three languages without changing raw values', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const vm = require('node:vm');
+  const ui = fs.readFileSync(path.join(__dirname, '..', 'assets', 'price-system.js'), 'utf8');
+  let lang = 'zh';
+  const start = ui.indexOf('function psCountryDisplayName(');
+  const end = ui.indexOf('function allowDiscardDirty(', start);
+  assert.ok(start >= 0 && end > start);
+  const context = vm.createContext({ getLang: () => lang, countryLabel: raw => raw });
+  vm.runInContext(ui.slice(start, end), context);
+  const scheme = Object.freeze({country:'印度尼西亚',brand:'Bebird',platform:'Shopee'});
+  const raw = ['印度尼西亚','马来西亚','泰国','新加坡','中国'];
+  const expected = {
+    zh:['印度尼西亚','马来西亚','泰国','新加坡','中国'],
+    en:['Indonesia','Malaysia','Thailand','Singapore','China'],
+    id:['Indonesia','Malaysia','Thailand','Singapura','China']
+  };
+  for (lang of ['zh','en','id']) {
+    assert.deepEqual(raw.map(context.psCountryDisplayName),expected[lang]);
+    assert.equal(context.schemeLabel(scheme),expected[lang][0]+' / Bebird / Shopee');
+    assert.equal(context.psCountryDisplayName('SG'),expected[lang][3]);
+    assert.equal(context.psCategoryDisplayName('未分类'),{zh:'未分类',en:'Unclassified',id:'Tidak Diklasifikasi'}[lang]);
+    assert.equal(context.psCategoryDisplayName('游戏鼠标'),{zh:'游戏鼠标',en:'Gaming Mouse',id:'Mouse Gaming'}[lang]);
+    assert.equal(context.psCategoryDisplayName('Custom category'),'Custom category');
+  }
+  assert.equal(scheme.country,'印度尼西亚');
+  assert.ok(ui.includes('esc(psCountryDisplayName(scheme.country))'));
+  assert.ok(ui.includes('esc(psCountryDisplayName(x.name))'));
+  assert.ok(ui.includes('esc(psCategoryDisplayName(r.category))'));
+  assert.ok(ui.includes('value="'+ "'+esc(x.name)+'" +'"'));
+  assert.ok(ui.includes('value="'+ "'+esc(category)+'" +'"'));
+});

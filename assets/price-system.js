@@ -76,7 +76,7 @@ function psSystemColumnHeaderHtml(column){
 function psSystemColumnCellHtml(column,context){
  const r=context.row||{};
  switch(String(column&&column.key||'')){
-  case '__category':return '<td class="ps-category">'+(r.category?esc(r.category):'&mdash;')+'</td>';
+  case '__category':return '<td class="ps-category">'+(r.category?esc(psCategoryDisplayName(r.category)):'&mdash;')+'</td>';
   case '__sku':return '<td class="ps-sku">'+esc(r.sku_code)+'</td>';
   case '__sales_period':return '<td class="ps-value ps-sales-period" data-ps-sales-period="1"'+psSortValueAttr(context.salesSortValue)+'>'+psSalesPeriodCellInner(context.salesMetric,state.salesPeriodAvailable)+'</td>';
   case '__sales_contribution':return '<td class="ps-value ps-sales-contribution" data-ps-sales-contribution="1"'+psSortValueAttr(context.contributionSortValue)+'>'+psSalesContributionCellInner(context.salesMetric,state.salesPeriodAvailable)+'</td>';
@@ -1155,7 +1155,39 @@ async function refreshDataPreservingDirty(id){
  const dirty=state.dirty;const d=await api('/api/price-system/schemes/'+encodeURIComponent(id)+'/data');if(state.schemeId!==id)return;
  state.scheme=d.scheme;state.fields=d.fields||[];state.rows=d.rows||[];state.formulaFx=d.formula_fx||{};state.forecastStatsDays=Number(d.forecast_stats_days)||90;psSetDirtyState(dirty);main();
 }
-function schemeLabel(s){return [s.country,s.brand,s.sales_channel||s.platform,s.shop_name].filter(Boolean).join(' / ');}
+// Localize display labels only; raw country/category values remain unchanged in every API and formula.
+function psCountryDisplayName(value){
+ const raw=String(value||'');if(!raw)return '';
+ const lang=typeof getLang==='function'?getLang():'zh';
+ const key=raw.trim().toLowerCase();
+ const aliases={
+  '印度尼西亚':'ID','印尼':'ID','indonesia':'ID','id':'ID',
+  '马来西亚':'MY','malaysia':'MY','my':'MY',
+  '泰国':'TH','thailand':'TH','th':'TH',
+  '新加坡':'SG','singapore':'SG','singapura':'SG','sg':'SG',
+  '中国':'CN','china':'CN','cn':'CN','tiongkok':'CN'
+ };
+ const labels={ID:['印度尼西亚','Indonesia','Indonesia'],MY:['马来西亚','Malaysia','Malaysia'],TH:['泰国','Thailand','Thailand'],SG:['新加坡','Singapore','Singapura'],CN:['中国','China','China']};
+ const code=Object.prototype.hasOwnProperty.call(aliases,key)?aliases[key]:'';
+ return code?labels[code][lang==='en'?1:lang==='id'?2:0]:(typeof countryLabel==='function'?countryLabel(raw):raw);
+}
+function psCategoryDisplayName(value){
+ const raw=String(value||'');if(!raw)return '';
+ const lang=typeof getLang==='function'?getLang():'zh';
+ const labels={
+  '未分类':['未分类','Unclassified','Tidak Diklasifikasi'],
+  '办公鼠标':['办公鼠标','Office Mouse','Mouse Kantor'],
+  '办公键盘':['办公键盘','Office Keyboard','Keyboard Kantor'],
+  '音箱':['音箱','Speakers','Speaker'],
+  '耳机':['耳机','Headphones','Headphone'],
+  '游戏鼠标':['游戏鼠标','Gaming Mouse','Mouse Gaming'],
+  '游戏键盘':['游戏键盘','Gaming Keyboard','Keyboard Gaming'],
+  '鼠标垫':['鼠标垫','Mouse Pad','Alas Mouse'],
+  '游戏手柄':['游戏手柄','Game Controller','Kontroler Game']
+ };
+ return Object.prototype.hasOwnProperty.call(labels,raw)?labels[raw][lang==='en'?1:lang==='id'?2:0]:raw;
+}
+function schemeLabel(s){return [psCountryDisplayName(s.country),s.brand,s.sales_channel||s.platform,s.shop_name].filter(Boolean).join(' / ');}
 function allowDiscardDirty(){const n=psDirtyCount();if(!n)return true;if(!confirm(tr('discardChanges')))return false;psSetDirtyState({});main();return true;}
 function isMissingConfirmedWacError(error){
  const message=String(error||'');
@@ -1421,7 +1453,7 @@ function main(){
   const acts='<button class="ps-btn" onclick="psOpenFieldsModal()" '+(!scheme?'disabled':'')+'>'+tr('fields')+'</button><div class="ps-actions-menu-wrap"><button type="button" class="ps-btn primary ps-actions-toggle" aria-haspopup="true" aria-expanded="false" onclick="psToggleActionsMenu(event)">'+tr('actions')+' <span class="ps-actions-caret">⌄</span></button><div class="ps-actions-menu" id="ps-actions-menu" hidden><button type="button" onclick="psCloseActionsMenu();psOpenSchemeModal()"><span class="ps-menu-icon">＋</span>'+tr('newScheme')+'</button><div class="ps-menu-divider"></div><button type="button" onclick="psCloseActionsMenu();psOpenVersionsModal()" '+(!scheme?'disabled':'')+'><span class="ps-menu-icon">◷</span>'+tr('history')+'</button><button type="button" onclick="psCloseActionsMenu();psDeactivateScheme()" '+(!scheme?'disabled':'')+'><span class="ps-menu-icon">Ⅱ</span>'+tr('stop')+'</button><div class="ps-menu-divider"></div><button type="button" onclick="psCloseActionsMenu();psClickImport()" '+(!scheme?'disabled':'')+'><span class="ps-menu-icon">↑</span>'+tr('import')+'</button><button type="button" onclick="psCloseActionsMenu();psDownloadImportTemplate()" '+(!scheme||!state.rows.length?'disabled':'')+'><span class="ps-menu-icon">↓</span>'+tr('downloadTemplate')+'</button><button type="button" onclick="psCloseActionsMenu();psExportExcel()" '+(!scheme||!state.rows.length?'disabled':'')+'><span class="ps-menu-icon">⇩</span>'+tr('export')+'</button><div class="ps-menu-divider"></div><button type="button" id="ps-save-btn" onclick="psCloseActionsMenu();psSaveChanges()" disabled><span class="ps-menu-icon">✓</span>'+tr('save')+'</button><div class="ps-menu-divider"></div><button type="button" class="danger" onclick="psCloseActionsMenu();psDeleteScheme()" '+(!scheme?'disabled':'')+'><span class="ps-menu-icon">×</span>'+tr('deleteScheme')+'</button></div></div>';
  let html='<div class="ps-toolbar"><div class="ps-toolbar-primary"><label>'+tr('scheme')+'</label><select class="ps-select" onchange="psSelectScheme(this.value)">'+opts+'</select><div class="ps-actions">'+acts+'</div></div>';
  if(!scheme){html+='</div><div class="ps-card"><div class="ps-empty">'+tr('loading')+'</div></div>';el.innerHTML=html;return;}
- html+='<div class="ps-meta"><span class="ps-pill">'+tr('country')+': '+esc(scheme.country)+'</span><span class="ps-pill">'+tr('brand')+': '+esc(scheme.brand)+'</span><span class="ps-pill">'+tr('platform')+': '+esc(scheme.sales_channel||scheme.platform)+'</span>'+(scheme.shop_name?'<span class="ps-pill">'+tr('shop')+': '+esc(scheme.shop_name)+'</span>':'')+'<span class="ps-pill">'+tr('currency')+': '+esc(scheme.currency||'')+'</span><span class="ps-pill">'+state.rows.length+' SKU</span></div>';
+ html+='<div class="ps-meta"><span class="ps-pill">'+tr('country')+': '+esc(psCountryDisplayName(scheme.country))+'</span><span class="ps-pill">'+tr('brand')+': '+esc(scheme.brand)+'</span><span class="ps-pill">'+tr('platform')+': '+esc(scheme.sales_channel||scheme.platform)+'</span>'+(scheme.shop_name?'<span class="ps-pill">'+tr('shop')+': '+esc(scheme.shop_name)+'</span>':'')+'<span class="ps-pill">'+tr('currency')+': '+esc(scheme.currency||'')+'</span><span class="ps-pill">'+state.rows.length+' SKU</span></div>';
  const channelSchemes=state.schemes.filter(item=>String(item.country||'')===String(scheme.country||'')&&String(item.brand||'')===String(scheme.brand||''));
  const channelNames=Array.from(new Set(channelSchemes.map(item=>String(item.sales_channel||item.platform||'').trim()).filter(Boolean)));
  const channelButtons=channelNames.map(channel=>{
@@ -1740,7 +1772,7 @@ function readSchemeCreateFormValues(){
 function renderSchemeCreateModal(values){
  const v=values||{};
  const mode=state.schemeCreateMode==='copy'?'copy':'blank';
- const countries=state.countries.map(x=>'<option value="'+esc(x.name)+'" data-currency="'+esc(x.default_currency||'')+'" '+(x.name===v.country?'selected':'')+'>'+esc(x.name)+'</option>').join('');
+ const countries=state.countries.map(x=>'<option value="'+esc(x.name)+'" data-currency="'+esc(x.default_currency||'')+'" '+(x.name===v.country?'selected':'')+'>'+esc(psCountryDisplayName(x.name))+'</option>').join('');
  const brands=state.brands.map(x=>'<option value="'+esc(x)+'" '+(x===v.brand?'selected':'')+'>'+esc(x)+'</option>').join('');
  const sourceSchemes=state.schemes.slice().sort((a,b)=>schemeLabel(a).localeCompare(schemeLabel(b)));
  if(!state.schemeCopySourceId&&sourceSchemes.length)state.schemeCopySourceId=sourceSchemes[0].id;
@@ -1826,7 +1858,7 @@ window.psOpenFieldsModal=function(){
   const typeClass=f.field_type==='reference'?'type-reference':(f.field_type==='amount'?'type-amount':(f.field_type==='percent'?'type-percent':(f.field_type==='formula'?'type-formula':'')));
   const ruleCategories=f.field_type==='formula'&&f.formula_rules?Object.keys(psFieldCopyParseRules(f.formula_rules)):[];
   const displayCategories=ruleCategories.length?ruleCategories:cats(f);
-  const categoryTags=displayCategories.length?displayCategories.map(c=>'<span class="ps-field-category">'+esc(c)+'</span>').join(''):'<span class="ps-field-category all">'+tr('allCategories')+'</span>';
+  const categoryTags=displayCategories.length?displayCategories.map(c=>'<span class="ps-field-category">'+esc(psCategoryDisplayName(c))+'</span>').join(''):'<span class="ps-field-category all">'+tr('allCategories')+'</span>';
   const sourceScheme=schemesById.get(String(f.source_scheme_id||''));const referenceBadge=f.field_type==='reference'?'<span class="ps-field-badge type-reference">'+tr('sourceLabel')+'：'+esc((sourceScheme?(sourceScheme.sales_channel||sourceScheme.platform):'')+'.'+(f.source_field_key||''))+'</span>':'';const badges='<span class="ps-field-badge '+typeClass+'">'+tr(typeKey)+'</span>'+referenceBadge+(Number(f.sync_wac||0)===1?'<span class="ps-field-badge is-wac">'+tr('wacSource')+'</span>':'')+(Number(f.sync_quotation||0)===1?'<span class="ps-field-badge is-quote">'+tr('quoteSource')+'</span>':'')+(f.is_builtin_srp?'<span class="ps-field-badge is-system">'+tr('systemField')+'</span>':'');
   const remove=f.is_builtin_srp?'':'<button type="button" class="ps-field-action danger" onclick="psDeleteField(\''+esc(f.id)+'\')">'+tr('delete')+'</button>';
   const visible=!hiddenFieldIds.has(String(f.id));
@@ -2575,9 +2607,9 @@ window.psRenderFormulaRules=function(){
   const selected=new Set(rule.categories||[]);
   const categories=all.map(category=>{
    const disabled=assigned.has(category),checked=selected.has(category);
-   return '<label class="ps-rule-category-option '+(disabled?'is-disabled':'')+'"><input type="checkbox" value="'+esc(category)+'" '+(checked?'checked ':'')+(disabled?'disabled ':'')+'onchange="psSetRuleCategory('+index+',this.value,this.checked)"><span>'+esc(category)+'</span></label>';
+   return '<label class="ps-rule-category-option '+(disabled?'is-disabled':'')+'"><input type="checkbox" value="'+esc(category)+'" '+(checked?'checked ':'')+(disabled?'disabled ':'')+'onchange="psSetRuleCategory('+index+',this.value,this.checked)"><span>'+esc(psCategoryDisplayName(category))+'</span></label>';
   }).join('');
-  const chips=(rule.categories||[]).map(category=>'<button type="button" class="ps-rule-category-chip" data-category="'+esc(category)+'" onclick="psRemoveRuleCategory('+index+',this.dataset.category)">'+esc(category)+' <span>×</span></button>').join('');
+  const chips=(rule.categories||[]).map(category=>'<button type="button" class="ps-rule-category-chip" data-category="'+esc(category)+'" onclick="psRemoveRuleCategory('+index+',this.dataset.category)">'+esc(psCategoryDisplayName(category))+' <span>×</span></button>').join('');
   const count=(rule.categories||[]).length,formula=String(rule.formula||'');
   return '<article class="ps-formula-rule-card" data-rule-index="'+index+'"><div class="ps-formula-rule-top"><strong>'+tr('formulaRuleLabel')+' '+(index+1)+'</strong><div><button type="button" class="ps-field-action" onclick="psCopyFormulaRule('+index+')">'+tr('copyFormulaRule')+'</button><button type="button" class="ps-field-action danger" onclick="psDeleteFormulaRule('+index+')">'+tr('delete')+'</button></div></div><div class="ps-formula-rule-grid"><section class="ps-formula-rule-editor"><div class="ps-formula-rule-section-head"><strong>'+tr('formulaText')+'</strong><button type="button" class="ps-field-action" onclick="psPreviewFormulaRule('+index+')">'+tr('previewCategoryFormula')+'</button></div><div class="ps-formula-rule-input" contenteditable="true" role="textbox" aria-multiline="true" data-rule-index="'+index+'" data-placeholder="'+esc(tr('formulaEnterHint'))+'" onfocus="psCaptureFormulaRange(this)" onkeyup="psCaptureFormulaRange(this)" onmouseup="psCaptureFormulaRange(this)" oninput="psFormulaRuleChanged('+index+',this);psCaptureFormulaRange(this)" onkeydown="psFormulaEditorKeydown(event,this)">'+formulaEditorHtml(formula,fieldKey)+'</div><div class="ps-formula-rule-preview" id="ps-formula-rule-preview-'+index+'">'+tr('formulaEnterHint')+'</div></section><section class="ps-formula-rule-categories"><strong>'+tr('formulaApplyCategories')+'</strong><div class="ps-editor-help">'+tr('formulaApplyCategoriesHint')+'</div><input class="ps-rule-category-search" type="search" placeholder="'+tr('searchCategories')+'" oninput="psFilterRuleCategories('+index+',this.value)"><div class="ps-rule-category-toolbar"><button type="button" onclick="psSelectAllRuleCategories('+index+')">'+tr('selectAllCategories')+'</button><button type="button" onclick="psClearRuleCategories('+index+')">'+tr('clearCategories')+'</button><span>'+tr('selectedCount')+' '+count+' / '+all.length+'</span></div><div class="ps-rule-category-list" id="ps-rule-category-list-'+index+'">'+(categories||'<span class="ps-editor-help">'+tr('noProductCategories')+'</span>')+'</div></section></div><div class="ps-formula-rule-summary"><strong>'+tr('selectedCategories')+'（'+count+'）</strong><div class="ps-formula-rule-chips">'+(chips||'<span class="ps-editor-help">'+tr('chooseFormulaCategories')+'</span>')+'</div><span class="ps-formula-rule-summary-note">'+(count?tr('formulaAppliedToCategories')+' '+count+' '+tr('category'):'')+'</span></div></article>';
  }).join('')||'<div class="ps-editor-help">'+tr('noFormulaRules')+'</div>';
@@ -2609,7 +2641,7 @@ window.psSelectAllRuleCategories=function(index){
 window.psClearRuleCategories=function(index){const rule=(window.__psFormulaRulesDraft||[])[index];if(!rule)return;rule.categories=[];window.psRenderFormulaRules();};
 window.psFilterRuleCategories=function(index,query){
  const host=document.getElementById('ps-rule-category-list-'+index);if(!host)return;const q=String(query||'').trim().toLowerCase();
- host.querySelectorAll('.ps-rule-category-option').forEach(label=>{label.style.display=label.textContent.toLowerCase().includes(q)?'':'none';});
+ host.querySelectorAll('.ps-rule-category-option').forEach(label=>{const raw=label.querySelector('input')?.value||'';label.style.display=(label.textContent.toLowerCase().includes(q)||raw.toLowerCase().includes(q))?'':'none';});
 };
 window.psFormulaRuleChanged=function(index,input){
  const rule=(window.__psFormulaRulesDraft||[])[index];if(!rule||!input)return;
@@ -2682,7 +2714,7 @@ window.psOpenFieldEditor=async function(id,percentDefault){
  window.__psFormulaCategoryList=categoryList;
  window.__psFormulaRulesDraft=formulaRuleDraftsFromMap(formulaRules,f&&f.formula,Array.from(selected),categoryList).map(rule=>{const formula=formulaNormalizeToKeys(rule.formula,f&&f.field_key);return {formula,categories:rule.categories.slice(),missingFields:formulaMissingReferences(formula,f&&f.field_key)};});
  const allScope=categoryList.length>0&&selected.size===categoryList.length;
- const checks=categoryList.map(category=>'<label class="ps-category-chip"><input type="checkbox" class="ps-cat-check" value="'+esc(category)+'" '+((allScope||selected.has(category))?'checked':'')+' onchange="psUpdateCategorySelectAll()"> <span>'+esc(category)+'</span></label>').join('')||'<span class="ps-editor-help">—</span>';
+ const checks=categoryList.map(category=>'<label class="ps-category-chip"><input type="checkbox" class="ps-cat-check" value="'+esc(category)+'" '+((allScope||selected.has(category))?'checked':'')+' onchange="psUpdateCategorySelectAll()"> <span>'+esc(psCategoryDisplayName(category))+'</span></label>').join('')||'<span class="ps-editor-help">—</span>';
  const formulaSection='<section class="ps-editor-section" id="ps-formula-wrap" style="'+(isWac||isQuote||type==='percent'||type==='reference'?'display:none':'')+'"><div class="ps-editor-section-title ps-formula-rules-title"><strong>'+tr('formulaRulesTitle')+'</strong><button type="button" class="ps-btn primary" onclick="psAddFormulaRule()">＋ '+tr('addFormulaRule')+'</button></div>'+formulaBuilderHtml(f)+'<div class="ps-formula-rules-list" id="ps-formula-rules-list"></div><div class="ps-editor-formula-help">'+tr('formulaBuilderHint')+' '+tr('formulaHelp')+'</div></section>';
  const referenceSchemeOptions=referenceSchemes.map(item=>'<option value="'+esc(item.id)+'" '+(String(item.id)===String(referenceSchemeId)?'selected':'')+'>'+esc(item.sales_channel||item.platform)+(item.shop_name?' / '+esc(item.shop_name):'')+'</option>').join('');
  const referenceSection='<section class="ps-editor-section" id="ps-reference-wrap" style="'+(type==='reference'?'':'display:none')+'"><div class="ps-editor-section-title">'+tr('reference')+'</div><div class="ps-editor-grid"><div class="ps-editor-control"><label>'+tr('referenceSourceScheme')+'</label><select id="ps-reference-scheme" onchange="psReferenceSourceChanged(false)" '+(!referenceSchemes.length?'disabled':'')+'><option value="">'+tr('referenceNoSchemes')+'</option>'+referenceSchemeOptions+'</select></div><div class="ps-editor-control"><label>'+tr('referenceSourceField')+'</label><select id="ps-reference-field" onchange="psReferenceFieldChanged()" disabled><option value="">'+tr('referenceLoading')+'</option></select></div></div><div class="ps-editor-help">'+tr('referenceHelp')+'</div><div id="ps-reference-preview" class="ps-reference-preview">'+tr('referenceLoading')+'</div></section>';
