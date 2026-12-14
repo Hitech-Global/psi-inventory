@@ -473,17 +473,11 @@ class TikTokQueryRepository {
     if (!shopId) throw new Error('shopId is required');
 
     const params = [regionGroup, String(shopId), startDate, endDate];
-    const where = [
+    const baseWhere = [
       'region_group = $1',
       'shop_id = $2',
       'order_date BETWEEN $3::date AND $4::date',
     ];
-
-    const statusFilter = String(status || '').trim();
-    if (statusFilter) {
-      params.push(statusFilter);
-      where.push(`order_status = $${params.length}`);
-    }
 
     // 模糊搜索：订单号、商品名、商品 ID 三处都找。
     // ★ 商品名在另一张表里，所以用 EXISTS 而不是 JOIN ——
@@ -492,7 +486,7 @@ class TikTokQueryRepository {
     if (search) {
       params.push(`%${search}%`);
       const index = params.length;
-      where.push(`(
+      baseWhere.push(`(
         order_id ILIKE $${index}
         OR EXISTS (
           SELECT 1 FROM tiktok_order_items oi
@@ -504,28 +498,76 @@ class TikTokQueryRepository {
       )`);
     }
 
-    const whereSql = where.join(' AND ');
+    // ★ 状态筛选只影响「订单明细」和分页总数；KPI / 按状态 / 按天保持全区间口径，
+    //   和 Shopee 订单页一致：点一个状态不会让按状态表的其它行消失。
+    const listWhere = [...baseWhere];
+    const listParams = [...params];
+    const statusFilter = String(status || '').trim();
+    if (statusFilter) {
+      listParams.push(statusFilter);
+      listWhere.push(`order_status = $${listParams.length}`);
+    }
 
-    const totalResult = await this.pool.query(
-      `SELECT count(*)::int AS total FROM tiktok_orders WHERE ${whereSql}`,
-      params,
-    );
-    const total = Number(totalResult.rows[0]?.total || 0);
+    const baseWhereSql = baseWhere.join(' AND ');
+    const listWhereSql = listWhere.join(' AND ');
 
+    // ── 1. 全区间汇总（不受状态筛选影响）─────────────────────────────
     const summaryResult = await this.pool.query(
-      `SELECT COALESCE(SUM(units), 0) AS units,
+      `SELECT count(*)::int AS orders,
+              COALESCE(SUM(units), 0) AS units,
               COALESCE(SUM(gmv_order_total), 0) AS gmv_order_total,
+              COALESCE(SUM(gmv_order_total) FILTER (WHERE order_status <> 'CANCELLED'), 0) AS revenue,
+              COUNT(*) FILTER (WHERE order_status <> 'CANCELLED')::int AS paid_orders,
+              COUNT(*) FILTER (WHERE order_status = 'CANCELLED')::int AS cancelled_orders,
+              COUNT(*) FILTER (WHERE gmv_order_total IS NULL)::int AS orders_without_amount,
               MAX(currency) AS currency
          FROM tiktok_orders
-        WHERE ${whereSql}`,
+        WHERE ${baseWhereSql}`,
       params,
     );
 
+    // ── 2. 按状态 × 币种（全区间）──────────────────────────────────
+    // ★ 金额按币种分开，跨币种相加没有意义 —— 和 Shopee 订单页同一口径。
+    const statusResult = await this.pool.query(
+      `SELECT order_status AS status,
+              currency,
+              count(*)::int AS orders,
+              COALESCE(SUM(gmv_order_total), 0) AS amount
+         FROM tiktok_orders
+        WHERE ${baseWhereSql}
+        GROUP BY order_status, currency
+        ORDER BY orders DESC, currency ASC`,
+      params,
+    );
+
+    // ── 3. 按天 × 币种（全区间）───────────────────────────────────
+    // ★ gmv 只算真的收到了钱的（排除已取消），和 Shopee 的「营业额」一致。
+    const dayResult = await this.pool.query(
+      `SELECT order_date AS date,
+              currency,
+              count(*)::int AS orders,
+              COUNT(*) FILTER (WHERE order_status <> 'CANCELLED')::int AS paid_orders,
+              COUNT(*) FILTER (WHERE order_status = 'CANCELLED')::int AS cancelled_orders,
+              COALESCE(SUM(gmv_order_total) FILTER (WHERE order_status <> 'CANCELLED'), 0) AS gmv
+         FROM tiktok_orders
+        WHERE ${baseWhereSql}
+        GROUP BY order_date, currency
+        ORDER BY order_date ASC, currency ASC`,
+      params,
+    );
+
+    // ── 4. 明细：总数与分页列表（受状态筛选影响）────────────────────
     const limit = Math.max(1, Math.min(Number(pageSize) || 50, 100));
     const currentPage = Math.max(1, Number(page) || 1);
     const offset = (currentPage - 1) * limit;
-    params.push(limit, offset);
 
+    const totalResult = await this.pool.query(
+      `SELECT count(*)::int AS total FROM tiktok_orders WHERE ${listWhereSql}`,
+      listParams,
+    );
+    const total = Number(totalResult.rows[0]?.total || 0);
+
+    const pagedParams = [...listParams, limit, offset];
     const listResult = await this.pool.query(
       `SELECT order_id AS "orderId",
               order_status AS "orderStatus",
@@ -541,10 +583,10 @@ class TikTokQueryRepository {
               cancellations,
               synced_at AS "syncedAt"
          FROM tiktok_orders
-        WHERE ${whereSql}
+        WHERE ${listWhereSql}
         ORDER BY order_date DESC, order_id DESC
-        LIMIT $${params.length - 1} OFFSET $${params.length}`,
-      params,
+        LIMIT $${pagedParams.length - 1} OFFSET $${pagedParams.length}`,
+      pagedParams,
     );
 
     const rows = listResult.rows.map((row) => ({
@@ -603,25 +645,84 @@ class TikTokQueryRepository {
       }
     }
 
+    // ── 5. 组装汇总 ───────────────────────────────────────────────
+    const byStatus = statusResult.rows
+      .filter((row) => row && row.status)
+      .map((row) => ({
+        status: row.status,
+        currency: row.currency || 'UNKNOWN',
+        orders: Number(row.orders) || 0,
+        amount: toNumber(row.amount) || 0,
+      }));
+
+    const byDay = dayResult.rows
+      .filter((row) => row && row.date)
+      .map((row) => ({
+        date: toDateString(row.date),
+        currency: row.currency || 'UNKNOWN',
+        orders: Number(row.orders) || 0,
+        paidOrders: Number(row.paid_orders) || 0,
+        cancelledOrders: Number(row.cancelled_orders) || 0,
+        gmv: toNumber(row.gmv) || 0,
+      }));
+
+    // ★ 币种汇总从 byStatus 推出来 —— 一次查询够用：
+    //   营业额只算非取消的状态，取消的那一行金额不进营业额。
+    const currencyMap = new Map();
+    for (const row of byStatus) {
+      const bucket = currencyMap.get(row.currency) || {
+        currency: row.currency, amount: 0, orders: 0, paidOrders: 0,
+      };
+      bucket.orders += row.orders;
+      if (row.status !== 'CANCELLED') {
+        bucket.amount += row.amount;
+        bucket.paidOrders += row.orders;
+      }
+      currencyMap.set(row.currency, bucket);
+    }
+    const byCurrency = [...currencyMap.values()].map((row) => ({
+      currency: row.currency,
+      amount: Number(row.amount.toFixed(2)),
+      orders: row.orders,
+      paidOrders: row.paidOrders,
+      averageOrderValue: row.paidOrders
+        ? Number((row.amount / row.paidOrders).toFixed(2))
+        : null,
+    }));
+
     const summaryRow = summaryResult.rows[0] || {};
-    const summaryUnits = toNumber(summaryRow.units);
-    const summaryGmv = toNumber(summaryRow.gmv_order_total);
+    const ordersCount = Number(summaryRow.orders ?? total) || 0;
+    const paidOrders = Number(summaryRow.paid_orders) || 0;
+    const cancelledOrders = Number(summaryRow.cancelled_orders) || 0;
+    const summaryGmv = toNumber(summaryRow.gmv_order_total) || 0;
+    const revenue = toNumber(summaryRow.revenue) || 0;
+
     return {
       rows,
       total,
       page: currentPage,
       pageSize: limit,
       summary: {
-        orders: total,
-        units: summaryUnits,
+        orders: ordersCount,
+        paidOrders,
+        cancelledOrders,
+        cancelRate: ordersCount
+          ? Number(((cancelledOrders / ordersCount) * 100).toFixed(2))
+          : 0,
+        units: toNumber(summaryRow.units) || 0,
         gmvOrderTotal: summaryGmv,
-        // ★ 客单价在这里算好，前端直接显示 ——
-        //   口径只有一处定义，页面上写的和这里算的永远一致。
-        //   没有订单时是 null（前端显示破折号），不是 0 ——
-        //   「没有订单」和「客单价是 0」是两回事。
-        averageOrderValue: total > 0 ? summaryGmv / total : null,
+        revenue,
+        ordersWithoutAmount: Number(summaryRow.orders_without_amount) || 0,
+        // ★ 客单价口径只有这一处：营业额 ÷ 已付款订单数。
+        //   没有已付款订单时是 null（页面显示破折号），不是 0。
+        averageOrderValue: paidOrders > 0
+          ? Number((revenue / paidOrders).toFixed(2))
+          : null,
         currency: summaryRow.currency || null,
       },
+      byCurrency,
+      byStatus,
+      byDay,
     };
   }
 

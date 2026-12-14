@@ -823,35 +823,85 @@
     </section>
 
     <section id="view-tiktok-orders" class="view-section hidden">
-      <section id="tiktokOrdersSummary" class="kpi-grid hidden"></section>
-      <section class="panel">
-        <div class="panel-head">
-          <div>
-            <h2>TikTok 订单</h2>
-            <p>订单实付、货款小计与运费是平台给出的三个独立口径，不做合计。取消/退款为 0 表示这一单没有取消或退款。</p>
-          </div>
-          <div class="panel-actions">
-            <label class="tiktok-shop-picker">TikTok 店铺
-              <select id="tiktokOrdersSelect">
-                <option value="">尚未接入店铺</option>
-              </select>
-            </label>
-            <label>开始日期<input id="tiktokOrdersStartDate" type="date"></label>
-            <label>结束日期<input id="tiktokOrdersEndDate" type="date"></label>
-            <label>订单状态
-              <select id="tiktokOrdersStatus">
-                <option value="">全部</option>
-              </select>
-            </label>
-            <input id="tiktokOrdersSearch" type="search" placeholder="订单号 / 商品名 / 商品ID" autocomplete="off">
-            <button id="tiktokOrdersQueryBtn" class="ghost" type="button">查询</button>
-            <button id="tiktokOrdersSyncBtn" class="ghost" type="button">同步订单</button>
-            <button id="tiktokOrdersExportBtn" class="ghost" type="button">导出 CSV</button>
-          </div>
+      <div class="panel-head">
+        <div>
+          <h2>TikTok 订单</h2>
+          <p>平台上给到的 TikTok 订单 —— 多少单、多少钱、取消了多少，按天和按状态分开看。</p>
         </div>
-        <div id="tiktokOrdersNotice" class="tiktok-notice-wrap hidden"></div>
-        <div class="table-wrap">
-          <table class="tiktok-table">
+        <div class="panel-actions">
+          <label class="tiktok-shop-picker">TikTok 店铺
+            <select id="tiktokOrdersSelect">
+              <option value="">尚未接入店铺</option>
+            </select>
+          </label>
+          <label>开始日期<input id="tiktokOrdersStartDate" type="date"></label>
+          <label>结束日期<input id="tiktokOrdersEndDate" type="date"></label>
+          <label>订单状态
+            <select id="tiktokOrdersStatus">
+              <option value="">全部</option>
+            </select>
+          </label>
+          <input id="tiktokOrdersSearch" type="search" placeholder="订单号 / 商品名 / 商品ID" autocomplete="off">
+          <button id="tiktokOrdersQueryBtn" class="ghost" type="button">查询</button>
+          <button id="tiktokOrdersSyncBtn" class="ghost" type="button">同步订单</button>
+          <button id="tiktokOrdersExportBtn" class="ghost" type="button">导出 CSV</button>
+        </div>
+      </div>
+
+      <div id="tiktokOrdersNotice" class="tiktok-notice-wrap hidden"></div>
+      <section id="tiktokOrdersSummary" class="kpi-grid health-summary hidden"></section>
+
+      <section class="panel">
+        <div class="apps-head">
+          <h3>按状态</h3>
+          <p>点一个状态，下面的订单明细就只看它。金额那一列是这个状态自己的金额 —— 取消掉的订单金额也在里面，但它不算营业额。</p>
+        </div>
+        <div class="apps-table-wrap">
+          <table class="apps-table">
+            <thead>
+              <tr>
+                <th scope="col">状态</th>
+                <th scope="col">币种</th>
+                <th scope="col">订单数</th>
+                <th scope="col">金额</th>
+                <th scope="col">占比</th>
+              </tr>
+            </thead>
+            <tbody id="tiktokOrdersStatusTable"><tr><td class="empty" colspan="5">等待加载数据。</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="apps-head">
+          <h3>按天</h3>
+          <p>取消掉的订单不算营业额，所以金额那一列只算真的收到了钱的那些。</p>
+        </div>
+        <div class="apps-table-wrap">
+          <table class="apps-table">
+            <thead>
+              <tr>
+                <th scope="col">日期</th>
+                <th scope="col">币种</th>
+                <th scope="col">订单数</th>
+                <th scope="col">已付款</th>
+                <th scope="col">已取消</th>
+                <th scope="col">营业额</th>
+                <th scope="col">量</th>
+              </tr>
+            </thead>
+            <tbody id="tiktokOrdersDayTable"><tr><td class="empty" colspan="7">等待加载数据。</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="apps-head">
+          <h3>订单明细</h3>
+          <p id="tiktokOrdersListInfo">等待加载数据。</p>
+        </div>
+        <div class="apps-table-wrap">
+          <table class="apps-table">
             <thead id="tiktokOrdersHead"></thead>
             <tbody id="tiktokOrdersBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
           </table>

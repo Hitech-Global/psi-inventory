@@ -3429,6 +3429,27 @@ $('#funnelProductsGroupToggle')?.addEventListener('click', () => {
     tiktokOrdersState.page = 1;
     loadTikTokOrders().catch(() => {});
   });
+  // 按状态表：点一行筛选订单明细（再点一次取消）—— 和 Shopee 订单页一致。
+  $('#tiktokOrdersStatusTable')?.addEventListener('click', (event) => {
+    const button = event.target && typeof event.target.closest === 'function'
+      ? event.target.closest('.orders-status-filter')
+      : null;
+    if (!button) return;
+    const select = $('#tiktokOrdersStatus');
+    if (!select) return;
+    const status = button.dataset.status || '';
+    select.value = select.value === status ? '' : status;
+    tiktokOrdersState.page = 1;
+    loadTikTokOrders().catch(() => {});
+  });
+  // 订单号点击 → 订单详情弹窗。
+  $('#tiktokOrdersBody')?.addEventListener('click', (event) => {
+    const button = event.target && typeof event.target.closest === 'function'
+      ? event.target.closest('.tiktok-order-link')
+      : null;
+    if (!button) return;
+    window.TikTokUI?.openTikTokOrderDetail(button.dataset.orderId || '');
+  });
   $('#tiktokOrdersSearch')?.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter') return;
     tiktokOrdersState.page = 1;
