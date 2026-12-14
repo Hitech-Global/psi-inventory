@@ -7072,4 +7072,50 @@ I18N.dict.zh["user.external.pending"]="您的外部账号已注册，等待管�
   "wac.batch.restore_question": "Pulihkan batch ",
   "wac.batch.restore_question_end": "?"
 });
+
+  // WAC confirmation detail presentation only.
+  Object.assign(I18N.dict.en, {
+  "wac.detail.missing_history": "History record missing",
+  "wac.detail.manual": "Enter manually",
+  "wac.detail.await_upload": "Pending upload",
+  "wac.detail.readonly": "✓ Confirmed historical snapshot · read only",
+  "wac.detail.arrival_qty": "Received quantity",
+  "wac.detail.old_qty": "Opening inventory quantity",
+  "wac.detail.wac_change": "Change vs. previous WAC",
+  "wac.detail.notification_title": "Cost change notification",
+  "wac.detail.notification_hint": "Select Feishu recipients for this WAC cost change report. Multiple recipients are allowed. If none are selected, WAC is confirmed without sending notifications.",
+  "wac.detail.loading_cc": "Loading CC recipients…",
+  "wac.detail.notification_history": "Cost change notification history",
+  "wac.detail.loading_history": "Loading notification history…",
+  "wac.detail.gross_weight": "Gross weight (KG)",
+  "wac.detail.batch_cost": "Total batch cost",
+  "wac.detail.old_wac": "Opening unit cost / current WAC",
+  "wac.detail.old_value": "Total opening inventory cost",
+  "wac.detail.new_wac": "New weighted average cost",
+  "wac.detail.unknown": "Unknown error",
+  "wac.detail.cc_failed": "Failed to load CC recipients: {message}. WAC confirmation is unaffected.",
+  "wac.detail.notification_failed": "Failed to load notification history"
+});
+  Object.assign(I18N.dict.id, {
+  "wac.detail.missing_history": "Catatan riwayat tidak tersedia",
+  "wac.detail.manual": "Isi manual",
+  "wac.detail.await_upload": "Menunggu unggahan",
+  "wac.detail.readonly": "✓ Snapshot riwayat terkonfirmasi · hanya baca",
+  "wac.detail.arrival_qty": "Jumlah diterima",
+  "wac.detail.old_qty": "Jumlah stok awal",
+  "wac.detail.wac_change": "Perubahan dari WAC sebelumnya",
+  "wac.detail.notification_title": "Notifikasi perubahan biaya",
+  "wac.detail.notification_hint": "Pilih penerima Feishu untuk laporan perubahan biaya WAC ini. Beberapa penerima dapat dipilih. Jika tidak ada yang dipilih, WAC dikonfirmasi tanpa mengirim notifikasi.",
+  "wac.detail.loading_cc": "Memuat penerima CC…",
+  "wac.detail.notification_history": "Riwayat notifikasi perubahan biaya",
+  "wac.detail.loading_history": "Memuat riwayat notifikasi…",
+  "wac.detail.gross_weight": "Berat kotor (KG)",
+  "wac.detail.batch_cost": "Total biaya batch",
+  "wac.detail.old_wac": "Biaya unit awal / WAC saat ini",
+  "wac.detail.old_value": "Total biaya stok awal",
+  "wac.detail.new_wac": "Biaya rata-rata tertimbang baru",
+  "wac.detail.unknown": "Kesalahan tidak diketahui",
+  "wac.detail.cc_failed": "Gagal memuat penerima CC: {message}. Konfirmasi WAC tidak terpengaruh.",
+  "wac.detail.notification_failed": "Gagal memuat riwayat notifikasi"
+});
 })();
