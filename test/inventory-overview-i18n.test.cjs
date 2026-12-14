@@ -39,4 +39,77 @@ async function run(lang){
   if(lang!=='zh')assert.doesNotMatch(html,/[\u4e00-\u9fff]/);
   return JSON.stringify({handlers,requests,loads,values});
 }
-(async()=>{const results=[];for(const lang of ['zh','en','id'])results.push(await run(lang));assert.equal(new Set(results).size,1,'inventory handlers, filter requests and numeric calculations must be identical across languages');console.log('Inventory overview i18n: three languages, handlers, raw filters and calculations passed');})().catch(e=>{console.error(e);process.exitCode=1;});
+
+async function runImportAndBatch(){
+  const window={},boxes={};
+  const document={documentElement:{},getElementById:id=>boxes[id]||(boxes[id]={value:''})};
+  vm.runInNewContext(i18n,{window,document,localStorage:{getItem:()=>null}});
+  let modal='';
+  const requests=[],notices=[];
+  const ctx={window,document,t:window.t,esc:v=>String(v??''),openModal:(...args)=>{modal=args.join(' ');},closeModal:()=>{},
+    invGetSelectedIds:()=>['inv1'],api:async(url,method,body)=>{requests.push([url,method,body]);return {success:1};},
+    showFlash:(...args)=>notices.push(args),showToast:(...args)=>notices.push(args),showBatchResultModal:()=>{},invClearSelection:()=>{},loadInv:()=>{},
+    invImportRulesReady:()=>true,InvImportRules:{computeInvImportFingerprint:()=> 'same'},renderInvStatus:()=>{}};
+  vm.createContext(ctx);
+  vm.runInContext(slice('function countryLabel(','// ==================== CI 入库状态展示层派生')+
+    slice('const INV_STATUS_OPTS = [','async function renderInventory(){')+
+    slice('function invBuildBatchModal(action, preview)','async function invBatchExport')+
+    slice('function openInvBatchImport(){','function readSalesImportWorkbook')+
+    slice('function renderMultiFileImportSummary(','function parseInvImportRows(')+
+    slice('function invImportRowSource','function resetInventoryImportAdapterState')+
+    slice('function invImportFailureLabel','function inventoryImportFail')+
+    slice('function renderInvPreview(records){','// 状态摘要')+
+    slice('function updateInvImportBtnState(){','function downloadInvTemplate')+
+    slice('function invImportPhaseLabel(phase)','async function pollInvImportStatus'),ctx);
+  const preview={total_records:1,sku_count:1,total_available_qty:12,countries:['印度尼西亚'],warehouses:['Bekasi']};
+  const files=[{name:'a.xlsx',rowCount:12},{name:'b.xlsx',rowCount:3}];
+  const results=[];
+  for(const lang of ['zh','en','id']){
+    window.I18N.lang=lang;
+    assert.equal(ctx.invStatusLabel('normal'),window.t('inventory.005','正常'));
+    const batch=ctx.invBuildBatchModal('set_status',preview);
+    const statusValues=Array.from(batch.matchAll(/<option value="([^"]+)"/g),m=>m[1]);
+    assert.deepEqual(statusValues,['normal','out_of_stock_risk','high_stock','slow_moving','clearance','abnormal']);
+    assert.ok(batch.includes(window.t('inventory.005','正常')));
+    const adjust=ctx.invBuildBatchModal('inventory_adjust',preview);
+    assert.ok(adjust.includes('placeholder="'+window.t('modal.batch_adj_reason_ph','请说明调整原因')+'" required'));
+    assert.doesNotMatch(adjust,/placeholder=t\(/);
+    ctx.openInvBatchImport();
+    assert.ok(modal.includes('multiple style='));
+    if(lang!=='zh')assert.doesNotMatch(modal,/[\u4e00-\u9fff]/);
+    const data=[{sku_code:'SKU-1',brand:'Netac',country:'印度尼西亚',warehouse:'Bekasi',available_qty:12,weighted_avg_cost:50,_rowNum:2,_sourceFile:'a.xlsx',_fileRowNum:2,_errors:[]}];
+    window._invImportData=data;
+    ctx.renderInvPreview(data);
+    assert.ok(boxes['inv-preview'].innerHTML.includes('SKU-1'));
+    ctx.renderMultiFileImportSummary('inv-files-summary',files,{duplicateMode:'block',duplicateGroups:[{sku_code:'SKU-1',country:'ID',warehouse:'Bekasi',files:['a.xlsx','b.xlsx']}]});
+    const run={status:'running',phase:'validating_rows',percent:42,processed_count:7,total_count:15,message:'正在校验 7 / 15 条（已跳过 2 条）'};
+    const before=JSON.stringify(run);
+    ctx.renderInvImportProgress(run);
+    assert.equal(JSON.stringify(run),before);
+    assert.equal(boxes['inv-import-btn'].disabled,true);
+    assert.ok(boxes['inv-result'].innerHTML.includes('42%'));
+    assert.ok(boxes['inv-result'].innerHTML.includes(window.t('inv.progress.validating_detail','正在校验 {done} / {total} 条（已跳过 {skipped} 条）',{done:7,total:15,skipped:2})));
+    assert.equal(ctx.invImportProgressMessage({message:'raw diagnostic'}),'raw diagnostic');
+    const mismatch=ctx.invImportFailureLabel('所选库存文件的快照日期不一致（2026-12-01、2026-12-02）。库存快照必须使用同一截止日期，请分开导入。');
+    assert.ok(mismatch.includes('2026-12-01')&&mismatch.includes('2026-12-02'));
+    if(lang!=='zh'){
+      for(const html of [batch,adjust,boxes['inv-preview'].innerHTML,boxes['inv-files-summary'].innerHTML,boxes['inv-result'].innerHTML,ctx.invImportRowSource(2),mismatch])assert.doesNotMatch(html,/[\u4e00-\u9fff]/,lang);
+    }
+    ctx.renderInvImportProgress({status:'blocked',phase:'blocked',percent:5});
+    assert.equal(boxes['inv-import-btn'].disabled,false);
+    window._invImportParsing=true;
+    ctx.updateInvImportBtnState();
+    assert.equal(boxes['inv-import-btn'].disabled,true);
+    window._invImportParsing=false;window._invImportFileErrors=[];window._invSnapshotDate='2026-12-01';
+    window._invPrecheck={ok:true,can_import:true,importable_count:1};window._invPassedFingerprint='same';
+    ctx.updateInvImportBtnState();
+    assert.equal(boxes['inv-import-btn'].disabled,false);
+    boxes['batch-val']={value:'high_stock'};boxes['batch-reason']={value:'manual review'};
+    await ctx.invBatchExecute('set_status');
+    assert.deepEqual(JSON.parse(JSON.stringify(requests.at(-1))),['/api/inventory/batch-set-status','POST',{ids:['inv1'],status:'high_stock',reason:'manual review'}]);
+    results.push(JSON.stringify({statusValues,data,files,request:requests.at(-1)}));
+  }
+  assert.equal(new Set(results).size,1,'Locale must not change raw data, status options or API payloads');
+}
+
+(async()=>{await runImportAndBatch();const results=[];for(const lang of ['zh','en','id'])results.push(await run(lang));assert.equal(new Set(results).size,1,'inventory handlers, filter requests and numeric calculations must be identical across languages');console.log('Inventory overview i18n: three languages, handlers, raw filters and calculations passed');})().catch(e=>{console.error(e);process.exitCode=1;});
