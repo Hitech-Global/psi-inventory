@@ -133,12 +133,8 @@ test('production PostgreSQL startup migration adds sales platform/store columns 
   assert.match(productionDb, /ALTER TABLE sales_records ADD COLUMN IF NOT EXISTS platform TEXT/);
   assert.match(productionDb, /ALTER TABLE sales_records ADD COLUMN IF NOT EXISTS platform_store TEXT/);
   assert.match(productionDb, /UPDATE sales_records SET platform = CASE/);
-  assert.match(productionDb, /migration_sales_platform_store_backfill_v1/,'legacy platform/store backfill must be guarded by a one-time migration marker');
-  const backfillStart = productionDb.indexOf('DO $sales_platform_store_backfill$');
-  const backfillEnd = productionDb.indexOf('END $sales_platform_store_backfill$', backfillStart);
-  assert.ok(backfillStart >= 0 && backfillEnd > backfillStart, 'backfill and completion marker must execute in one guarded PostgreSQL statement');
-  const backfillBlock = productionDb.slice(backfillStart, backfillEnd);
-  assert.ok(backfillBlock.indexOf('UPDATE sales_records SET platform = CASE') < backfillBlock.indexOf('INSERT INTO system_config'), 'completion marker must be written only after the backfill');
+  assert.match(productionDb, /salesBackfillKey = '__internal_sales_platform_store_backfill_v1'/,'the existing hidden one-time backfill marker must remain the single source of truth');
+  assert.match(productionDb, /migrations\[i\]\.indexOf\('UPDATE sales_records SET platform = CASE'\) === 0/,'the startup migration loop must gate the legacy UPDATE through its existing marker check');
   assert.match(productionDb, /substring\(remark from '平台=/);
   assert.match(productionDb, /substring\(remark from '店铺=/);
   assert.match(productionDb, /idx_sales_records_platform_store ON sales_records\(country, platform, platform_store\)/);
