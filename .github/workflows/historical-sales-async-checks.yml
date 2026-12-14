@@ -8,6 +8,7 @@ on:
       - 'db.js'
       - 'test/rp-historical-channel-split.test.cjs'
       - 'test/rp-platform-store-filters.test.cjs'
+      - 'test/rp-monthly-sales-async.test.cjs'
       - 'db-request-context.js'
       - 'test/db-request-context.test.cjs'
       - '.github/workflows/historical-sales-async-checks.yml'
@@ -33,3 +34,5 @@ jobs:
         run: node test/rp-platform-store-filters.test.cjs
       - name: Test request-scoped synchronous DB wait diagnostics
         run: node test/db-request-context.test.cjs
+      - name: Test monthly sales async query path and response shape
+        run: node test/rp-monthly-sales-async.test.cjs
