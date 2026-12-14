@@ -267,8 +267,44 @@ function testEtagCachingAvoidsRateLimit() {
     'commits 缓存只存 sha —— 不能整份存响应（files[].patch 会撑爆并截断 JSON）',
   );
   assert.ok(
-    /PSObject\.Properties\.Remove/.test(ps1),
-    '必须清理过期的 CI 缓存键 —— ci-<sha> 每来一个新提交就多一个键，不清理会无限累积',
+    /\$newCache = \[pscustomobject\]@\{\}/.test(ps1),
+    '必须用「重建缓存对象」来避免 ci-<sha> 键无限累积 —— '
+    + '★ 绝不要试图「删除成员」：PowerShell 里删 PSCustomObject 成员的写法太容易踩坑 —— '
+    + '`$cache | PSObject.Properties.Remove($x)` 会被当成命令名（报「识别为 cmdlet 名称不正确」），'
+    + '`$cache.PSObject.Properties.Remove($x)` 在生产机 PS 5.1 上会因重载解析报「名为 name 的参数无效」；'
+    + '两者都会让整个部署被误判成网络失败、连重试三轮（2026-12-14 CI 与生产机同时挂在这行）。',
+  );
+  // 排除注释行后再查「带管道」的写法 —— 注释里为了说明坑会写出那个错误写法。
+  const codeOnly = ps1
+    .split('\n')
+    .map(line => line.replace(/#.*$/, ''))
+    .join('\n');
+  assert.ok(
+    !/\|\s*PSObject\.Properties\.Remove/.test(codeOnly),
+    '★ 代码里绝不能出现 `| PSObject.Properties.Remove(...)` —— 带管道会被当成 cmdlet 名解析而报错',
+  );
+  assert.ok(
+    !/\.PSObject\.Properties\.Remove\(/.test(codeOnly),
+    '★ 代码里绝不能出现 `.PSObject.Properties.Remove(...)` —— 生产机 PS 5.1 上重载解析会报「名为 name 的参数无效」',
+  );
+  assert.ok(
+    !/Remove-Member/.test(codeOnly),
+    '★ PowerShell 没有 Remove-Member 这个 cmdlet（只有 Add-Member），别用',
+  );
+  // ★ PS 5.1 兼容性：生产机是 Windows PowerShell 5.1，
+  //   `? :` 三元运算符、`??` 空合并、`?.` 空链都是 **PowerShell 7+** 才有的语法，
+  //   在生产机会直接报语法错误（2026-12-14 实战踩到 `? :`）。
+  assert.ok(
+    !/[^?]\?\s*[^?:\n]+\s*:\s*[^:\n]/.test(codeOnly),
+    '★ 代码里不能用 `? :` 三元运算符 —— 生产机是 PowerShell 5.1，只有 PS 7+ 才支持',
+  );
+  assert.ok(
+    !/\?\?/.test(codeOnly),
+    '★ 代码里不能用 `??` 空合并运算符 —— 生产机是 PowerShell 5.1，只有 PS 7+ 才支持',
+  );
+  assert.ok(
+    !/\?\./.test(codeOnly),
+    '★ 代码里不能用 `?.` 空链 —— 生产机是 PowerShell 5.1，只有 PS 7+ 才支持',
   );
 }
 

@@ -103,16 +103,28 @@ function Invoke-DirectRest {
 
         $body = $response.Content | ConvertFrom-Json
         if ($CacheKey) {
-            if (-not $cache) { $cache = [pscustomobject]@{} }
-            # ★ 清理过期的 CI 缓存键：ci-<sha> 每来一个新提交就多一个键，
-            #   不清理会无限累积（缓存文件越来越大）。
-            #   只保留**当前**这个 SHA 的 CI 结论 + commits。
-            $keepKeys = @($CacheKey, 'commits')
-            foreach ($existing in @($cache.PSObject.Properties.Name)) {
-                if ($keepKeys -notcontains $existing) {
-                    $cache | PSObject.Properties.Remove($existing)
+            # ★ 每次都**重建**缓存对象，而不是往旧对象上加键再删旧键。
+            #   · 重建 ⇒ 天然不会累积
+            #   · 不需要任何「删除成员」操作 ——
+            #     PowerShell 里删 PSCustomObject 成员的写法太容易踩坑：
+            #       `$cache | PSObject.Properties.Remove($x)` → 管道让它变成命令名，报「识别为 cmdlet 名称不正确」
+            #       `$cache.PSObject.Properties.Remove($x)` → 生产机 PS 5.1 上重载解析成另一个参数名，报「名为 'name' 的参数无效」
+            #     两者都会让整个部署被误判成网络失败、连重试三轮（2026-12-14 CI 与生产机同时挂在这行）。
+            #     重建只用 Add-Member，已在生产机 PS 5.1 上实测可靠。
+            #   · 只保留 commits 与**当前**这个 SHA 的 CI 结论 —— 旧 SHA 的结论没有意义。
+            $newCache = [pscustomobject]@{}
+            if ($cache) {
+                # ★ 不用三元运算符 `? :` —— 那是 **PowerShell 7+** 的语法，
+                #   生产机是 PowerShell 5.1，会直接报语法错误。
+                $keepCiKey = ''
+                if ($CacheKey.StartsWith('ci-')) { $keepCiKey = $CacheKey }
+                foreach ($existing in @($cache.PSObject.Properties.Name)) {
+                    if ($existing -eq 'commits' -or ($keepCiKey -and $existing -eq $keepCiKey)) {
+                        $newCache | Add-Member -NotePropertyName $existing -NotePropertyValue $cache.$existing -Force
+                    }
                 }
             }
+            $cache = $newCache
             $newEtag = ''
             if ($response.Headers['ETag']) { $newEtag = [string]$response.Headers['ETag'] }
             # ★★ 缓存**只存精简后的字段**，不存整个响应体。
