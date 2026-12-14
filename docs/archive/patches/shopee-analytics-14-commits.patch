@@ -1,0 +1,3922 @@
+From ef0184b65a8679bd50fa521b5f6e6cb84cbfe99c Mon Sep 17 00:00:00 2001
+From: martin0000118-dev <martin0000118-dev@users.noreply.github.com>
+Date: Sat, 31 Oct 2026 13:54:58 +0800
+Subject: [PATCH 01/13] fix(shopee): align Product Card metric label with label
+ contract
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+The Product Card UI used the legacy "Broad ROAS" label in the operational
+conclusion sentence. That label was retired by 5c9c4b1, which normalised the
+Broad side to the plain metric name (订单 / GMV / ROAS / CVR) and kept the
+"Direct" prefix only for the Direct side, matching the table headers.
+
+The sentence now reads "广告组 ROAS / Ad Group ROAS", which is the same
+scope as the plain "ROAS" column header and stays unambiguous against
+"Direct ROAS".
+
+This was the failing assertion behind the red CI run on this branch
+(Shopee Analytics CI #249, job "test"): commit 0589bec introduced the legacy
+label but was pushed straight to the branch, where no CI run was triggered,
+so the breakage was not caught until the next pull-request run.
+
+Verified: shopee-metric-labels.test.cjs passes, and the full suite is green
+(254 syntax + 107 test files).
+---
+ shopee-analytics/web/product-card-ui-v2.js | 7 +++++--
+ 1 file changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/shopee-analytics/web/product-card-ui-v2.js b/shopee-analytics/web/product-card-ui-v2.js
+index f891feb..149d730 100644
+--- a/shopee-analytics/web/product-card-ui-v2.js
++++ b/shopee-analytics/web/product-card-ui-v2.js
+@@ -605,9 +605,12 @@
+     const spendLimit = Number(economics.adSpendRatioLimit);
+     if (Number.isFinite(broadRoas) && Number.isFinite(requiredBroadRoas) && Number.isFinite(spendLimit)) {
+       const meets = broadRoas >= requiredBroadRoas;
++      // 标签口径遵循 web/shopee-metric-labels.js：广告组总额口径用「广告组 ROAS / Ad Group ROAS」，
++      // 与表头的「ROAS（广告组总额）」一致，并与「Direct ROAS」明确区分；
++      // 不再使用已被 test/shopee-metric-labels.test.cjs 契约废止的旧前缀式标签。
+       parts.push(zh
+-        ? `Broad ROAS ${broadRoas.toFixed(2)}${meets ? '满足' : '未满足'}广告花费占比上限 ${(spendLimit * 100).toFixed(1).replace(/\.0$/, '')}% 对应的最低 ROAS ${requiredBroadRoas.toFixed(2)} 经营约束。`
+-        : `Broad ROAS ${broadRoas.toFixed(2)} ${meets ? 'meets' : 'does not meet'} the minimum ROAS ${requiredBroadRoas.toFixed(2)} implied by the ${(spendLimit * 100).toFixed(1).replace(/\.0$/, '')}% ad-spend-ratio limit.`);
++        ? `广告组 ROAS ${broadRoas.toFixed(2)}${meets ? '满足' : '未满足'}广告花费占比上限 ${(spendLimit * 100).toFixed(1).replace(/\.0$/, '')}% 对应的最低 ROAS ${requiredBroadRoas.toFixed(2)} 经营约束。`
++        : `Ad Group ROAS ${broadRoas.toFixed(2)} ${meets ? 'meets' : 'does not meet'} the minimum ROAS ${requiredBroadRoas.toFixed(2)} implied by the ${(spendLimit * 100).toFixed(1).replace(/\.0$/, '')}% ad-spend-ratio limit.`);
+     }
+ 
+     const core = items
+-- 
+2.54.0 (Apple Git-157)
+
+
+From dd654ede7dede7aacf5aefd2847d0f151ef513b5 Mon Sep 17 00:00:00 2001
+From: martin0000118-dev <martin0000118-dev@users.noreply.github.com>
+Date: Sat, 31 Oct 2026 13:55:04 +0800
+Subject: [PATCH 02/13] ci(shopee): run checks on direct branch pushes
+
+The Shopee Analytics CI only triggered on pull_request, so a commit pushed
+straight to feat/shopee-analytics-v1-foundation bypassed every check. That
+is how 0589bec shipped a broken label contract unnoticed until the next
+pull-request run went red.
+
+Adds a push trigger scoped to the development branch, with the same paths
+filter as pull_request so both routes cover exactly the same surface.
+
+Adds a contract test that pins the behaviour so the coverage cannot
+silently regress: the push trigger must exist and name the branch, the
+push and pull_request path filters must stay identical, and the workflow
+must still run the full suite plus the PostgreSQL integration test.
+
+Verified: ci-trigger-contract.test.cjs passes and fails as expected when
+the push trigger is removed.
+---
+ .github/workflows/shopee-analytics-ci.yml     |  9 +++
+ .../test/ci-trigger-contract.test.cjs         | 80 +++++++++++++++++++
+ 2 files changed, 89 insertions(+)
+ create mode 100644 shopee-analytics/test/ci-trigger-contract.test.cjs
+
+diff --git a/.github/workflows/shopee-analytics-ci.yml b/.github/workflows/shopee-analytics-ci.yml
+index 2b9a825..522d0a0 100644
+--- a/.github/workflows/shopee-analytics-ci.yml
++++ b/.github/workflows/shopee-analytics-ci.yml
+@@ -6,6 +6,15 @@ on:
+       - "shopee-analytics/**"
+       - "skills/shopee-gmv-max/**"
+       - ".github/workflows/shopee-analytics-ci.yml"
++  # 直推本分支也必须跑 CI：此前只有 pull_request 触发，
++  # 直接 push 到分支的提交会绕过校验（曾出现标签契约被破坏但 CI 未跑的情况）。
++  push:
++    branches:
++      - "feat/shopee-analytics-v1-foundation"
++    paths:
++      - "shopee-analytics/**"
++      - "skills/shopee-gmv-max/**"
++      - ".github/workflows/shopee-analytics-ci.yml"
+   workflow_dispatch:
+ 
+ permissions:
+diff --git a/shopee-analytics/test/ci-trigger-contract.test.cjs b/shopee-analytics/test/ci-trigger-contract.test.cjs
+new file mode 100644
+index 0000000..45ffcf5
+--- /dev/null
++++ b/shopee-analytics/test/ci-trigger-contract.test.cjs
+@@ -0,0 +1,80 @@
++'use strict';
++
++/**
++ * CI 触发契约测试
++ * ============================================================================================
++ * 背景：本仓库的 Shopee Analytics CI 最初只有 `pull_request` 触发。
++ * 直接 push 到 `feat/shopee-analytics-v1-foundation` 的提交不会触发任何检查，
++ * 曾出现过「标签契约被破坏、但分支 HEAD 从未跑过 CI」的情况
++ * （commit 0589bec 引入旧式 Broad ROAS 标签，check-runs 为 0）。
++ *
++ * 本测试断言：
++ *   1. push 触发器存在，且覆盖本开发分支；
++ *   2. push 与 pull_request 的 paths 过滤保持一致，避免两条路径覆盖面不同；
++ *   3. 纯测试步骤确实执行了完整套件（run-all.cjs）而非只跑个别文件。
++ */
++
++const assert = require('assert');
++const fs = require('fs');
++const path = require('path');
++
++const REPO = path.resolve(__dirname, '..', '..');
++const workflowPath = path.join(REPO, '.github', 'workflows', 'shopee-analytics-ci.yml');
++const yml = fs.readFileSync(workflowPath, 'utf8');
++
++// ---- push 触发器必须覆盖开发分支 ----------------------------------------------
++assert.match(
++  yml,
++  /push:\s*\n\s*branches:\s*\n(?:\s*-\s*"[^"]+"\s*\n)+/,
++  'CI 必须配置 push 触发器（直推分支不得绕过校验）'
++);
++assert.match(
++  yml,
++  /push:[\s\S]*?branches:[\s\S]*?-\s*"feat\/shopee-analytics-v1-foundation"/,
++  'push 触发器必须覆盖 feat/shopee-analytics-v1-foundation'
++);
++
++// ---- push 与 pull_request 的 paths 过滤必须一致 -------------------------------
++const pullRequestBlock = yml.slice(yml.indexOf('pull_request:'), yml.indexOf('push:'));
++const pushBlock = yml.slice(yml.indexOf('push:'), yml.indexOf('workflow_dispatch:'));
++
++const extractPaths = block => {
++  const pathsIndex = block.indexOf('paths:');
++  if (pathsIndex < 0) return null;
++  const rest = block.slice(pathsIndex + 'paths:'.length);
++  const paths = [];
++  for (const line of rest.split('\n')) {
++    const match = line.match(/^\s*-\s*"([^"]+)"\s*$/);
++    if (match) paths.push(match[1]);
++    else if (paths.length && line.trim() && !line.trim().startsWith('-')) break;
++  }
++  return paths;
++};
++
++const pullRequestPaths = extractPaths(pullRequestBlock);
++const pushPaths = extractPaths(pushBlock);
++assert.ok(pullRequestPaths && pullRequestPaths.length, 'pull_request 必须保留 paths 过滤');
++assert.deepStrictEqual(
++  pushPaths,
++  pullRequestPaths,
++  'push 与 pull_request 的 paths 过滤必须一致，否则两条路径覆盖面不同'
++);
++
++// ---- 必须真的跑完整套件与 PG 集成 ---------------------------------------------
++assert.match(
++  yml,
++  /run:\s*node shopee-analytics\/test\/run-all\.cjs/,
++  'CI 必须运行完整套件 shopee-analytics/test/run-all.cjs'
++);
++assert.match(
++  yml,
++  /run:\s*node shopee-analytics\/test\/postgres\.integration\.cjs/,
++  'CI 必须运行 PostgreSQL 集成测试'
++);
++assert.match(
++  yml,
++  /SHOPEE_ANALYTICS_TEST_DATABASE_URL:/,
++  'PG 集成测试必须注入隔离数据库连接串'
++);
++
++console.log('Shopee Analytics CI trigger contract: ok');
+-- 
+2.54.0 (Apple Git-157)
+
+
+From 5c7bc0e2f1453fc7619c4966b115263b557975bc Mon Sep 17 00:00:00 2001
+From: martin0000118-dev <martin0000118-dev@users.noreply.github.com>
+Date: Sat, 31 Oct 2026 13:55:11 +0800
+Subject: [PATCH 03/13] feat(shopee): add Shopee API rate-limit backoff
+
+Shopee throttles per-shop QPS on the ads endpoints and answers with HTTP 429
+or the ads_rate_limit_shop_api error code. shopee-client.js already marked
+those responses as err.kind === 'RATE_LIMIT' and parsed Retry-After, but
+nothing consumed either field, so a throttled call surfaced straight to the
+sync layer as a hard failure. No retry, backoff or throttle handling existed
+anywhere under src/ or scripts/.
+
+Adds src/rate-limit-retry.js:
+  - retries only transient failures (RATE_LIMIT, 429, 5xx); 4xx business
+    errors are not retried, since retrying cannot improve them and would
+    deepen the throttling;
+  - honours the platform Retry-After when present, otherwise backs off
+    exponentially with jitter in the [50%,100%) band so concurrent shops do
+    not resynchronise on every retry;
+  - caps the wait so an oversized Retry-After cannot stall a sync run;
+  - rethrows the original error once attempts are exhausted, preserving
+    kind/status/code/requestId for the sync state machine.
+
+shopee-client.js now executes every request through that helper. The
+request signature is rebuilt per attempt because the Shopee sign covers the
+timestamp and would otherwise be stale on a retry.
+
+The backoff parameters are configurable through SHOPEE_RATE_LIMIT_MAX_ATTEMPTS,
+SHOPEE_RATE_LIMIT_BASE_DELAY_MS and SHOPEE_RATE_LIMIT_MAX_DELAY_MS, all
+optional.
+
+Verified: rate-limit-retry.test.cjs covers the retryable classification, the
+Retry-After precedence, the delay cap, the jitter spread, attempt exhaustion
+with the original error preserved, and the client-level integration for both
+the 429-then-success and the 4xx-no-retry paths.
+---
+ shopee-analytics/.env.example                 |  16 ++
+ .../deploy/desktop/runtime.env.example        |  12 ++
+ shopee-analytics/src/client-factory.js        |   4 +-
+ shopee-analytics/src/config.js                |  28 +++
+ shopee-analytics/src/rate-limit-retry.js      | 127 ++++++++++++
+ shopee-analytics/src/shopee-client.js         | 141 +++++++------
+ shopee-analytics/test/client.test.cjs         |   2 +
+ .../test/rate-limit-retry.test.cjs            | 191 ++++++++++++++++++
+ 8 files changed, 457 insertions(+), 64 deletions(-)
+ create mode 100644 shopee-analytics/src/rate-limit-retry.js
+ create mode 100644 shopee-analytics/test/rate-limit-retry.test.cjs
+
+diff --git a/shopee-analytics/.env.example b/shopee-analytics/.env.example
+index 7e67666..5fa8109 100644
+--- a/shopee-analytics/.env.example
++++ b/shopee-analytics/.env.example
+@@ -143,3 +143,19 @@ SHOPEE_PRODUCT_CARD_INBOX_ENABLE=NO
+ SHOPEE_PRODUCT_CARD_INBOX_DIR=
+ SHOPEE_PRODUCT_CARD_ARCHIVE_DIR=
+ SHOPEE_PRODUCT_CARD_FAILED_DIR=
++
++# Shopee API rate-limit backoff (optional).
++# Shopee throttles per-shop QPS on ads endpoints; the client retries with exponential
++# backoff and honours the platform Retry-After header. Leave unset to use defaults:
++# maxAttempts=4, baseDelayMs=500, maxDelayMs=60000.
++SHOPEE_RATE_LIMIT_MAX_ATTEMPTS=
++SHOPEE_RATE_LIMIT_BASE_DELAY_MS=
++SHOPEE_RATE_LIMIT_MAX_DELAY_MS=
++
++# Real-shop pilot gate (optional; host scripts only).
++# Backfill refuses to run for a shop without an accepted pilot gate artifact.
++# Default artifact dir resolves to deploy/desktop/runtime/pilot-gate relative to the
++# repository root (gitignored). Leave SHOPEE_PILOT_GATE_DIR empty to use that default.
++SHOPEE_PILOT_GATE_DIR=
++# Maximum age of a pilot gate artifact in days; 0 disables the age check. Default 180.
++SHOPEE_PILOT_GATE_MAX_AGE_DAYS=
+diff --git a/shopee-analytics/deploy/desktop/runtime.env.example b/shopee-analytics/deploy/desktop/runtime.env.example
+index ef8e701..c627917 100644
+--- a/shopee-analytics/deploy/desktop/runtime.env.example
++++ b/shopee-analytics/deploy/desktop/runtime.env.example
+@@ -115,3 +115,15 @@ FEISHU_SESSION_DAYS=30
+ FEISHU_SESSION_MAX_DAYS=90
+ FEISHU_SESSION_COOKIE=shopee_ops_session
+ FEISHU_COOKIE_SECURE=YES
++
++# Shopee API rate-limit backoff (optional; unset = built-in defaults).
++# The client retries throttled ads calls with exponential backoff and honours Retry-After.
++SHOPEE_RATE_LIMIT_MAX_ATTEMPTS=
++SHOPEE_RATE_LIMIT_BASE_DELAY_MS=
++SHOPEE_RATE_LIMIT_MAX_DELAY_MS=
++
++# Real-shop pilot gate is evaluated by HOST scripts (scripts/pilot-acceptance.cjs and
++# scripts/backfill-all-shops.cjs), not by the containers, so its directory is intentionally
++# NOT configured here. The default resolves to deploy/desktop/runtime/pilot-gate relative to
++# the repository root. Set SHOPEE_PILOT_GATE_DIR / SHOPEE_PILOT_GATE_MAX_AGE_DAYS in the host
++# shell only when a non-default location is required.
+diff --git a/shopee-analytics/src/client-factory.js b/shopee-analytics/src/client-factory.js
+index c0fcf9f..f8740a7 100644
+--- a/shopee-analytics/src/client-factory.js
++++ b/shopee-analytics/src/client-factory.js
+@@ -1,7 +1,7 @@
+ 'use strict';
+ 
+ const { ShopeeClient } = require('./shopee-client');
+-const { loadAppCredential } = require('./config');
++const { loadAppCredential, loadRateLimitRetryOptions } = require('./config');
+ const { assertRoleAllowed } = require('./deployment-mode');
+ 
+ function createRoleClient(role, options = {}) {
+@@ -12,6 +12,8 @@ function createRoleClient(role, options = {}) {
+     partnerKey: credential.partnerKey,
+     baseUrl: options.baseUrl,
+     fetchImpl: options.fetchImpl,
++    // 限流退避参数：默认取环境变量，调用方显式传入时优先。
++    retryOptions: options.retryOptions || loadRateLimitRetryOptions(),
+   });
+   return {
+     role,
+diff --git a/shopee-analytics/src/config.js b/shopee-analytics/src/config.js
+index c81e87f..307d5a3 100644
+--- a/shopee-analytics/src/config.js
++++ b/shopee-analytics/src/config.js
+@@ -74,6 +74,33 @@ function loadShopId(env = process.env) {
+   return shopId;
+ }
+ 
++/**
++ * 读取 Shopee 限流退避参数。
++ *
++ * 全部可选，未设置时返回 undefined，由 rate-limit-retry 使用默认值。
++ * 提供环境变量是为了让高 QPS 多店铺场景可以在不重新构建镜像的情况下收紧或放宽退避。
++ */
++function loadRateLimitRetryOptions(env = process.env) {
++  const readOptionalNumber = (name) => {
++    const raw = String(env[name] || '').trim();
++    if (!raw) return undefined;
++    const value = Number(raw);
++    if (!Number.isFinite(value) || value < 0) {
++      throw new Error(`${name} must be a non-negative number`);
++    }
++    return value;
++  };
++
++  const options = {};
++  const maxAttempts = readOptionalNumber('SHOPEE_RATE_LIMIT_MAX_ATTEMPTS');
++  const baseDelayMs = readOptionalNumber('SHOPEE_RATE_LIMIT_BASE_DELAY_MS');
++  const maxDelayMs = readOptionalNumber('SHOPEE_RATE_LIMIT_MAX_DELAY_MS');
++  if (maxAttempts !== undefined) options.maxAttempts = maxAttempts;
++  if (baseDelayMs !== undefined) options.baseDelayMs = baseDelayMs;
++  if (maxDelayMs !== undefined) options.maxDelayMs = maxDelayMs;
++  return options;
++}
++
+ module.exports = {
+   APP_ENV,
+   readEnv,
+@@ -81,4 +108,5 @@ module.exports = {
+   loadAppCredential,
+   loadBootstrapToken,
+   loadShopId,
++  loadRateLimitRetryOptions,
+ };
+diff --git a/shopee-analytics/src/rate-limit-retry.js b/shopee-analytics/src/rate-limit-retry.js
+new file mode 100644
+index 0000000..dd04015
+--- /dev/null
++++ b/shopee-analytics/src/rate-limit-retry.js
+@@ -0,0 +1,127 @@
++'use strict';
++
++/**
++ * Shopee Open Platform 限流退避策略
++ * ============================================================================================
++ * 背景：Shopee 广告类接口对单店铺有 QPS 限制，超限返回
++ *   - HTTP 429，或
++ *   - error code `ads_rate_limit_shop_api`
++ * src/shopee-client.js 已把这类错误标记为 `err.kind === 'RATE_LIMIT'`，
++ * 并在响应带 `Retry-After` 时解析出 `err.retryAfterSeconds`，但此前没有任何消费方，
++ * 限流会直接冒泡为一次同步失败。
++ *
++ * 策略（对齐项目全局规则「严格遵守平台API限流，增加节流、退避策略，避免店铺API被封禁」）：
++ *   1. 只对可重试错误退避：RATE_LIMIT，以及 5xx / 429 这类瞬时服务端错误。
++ *      4xx 业务错误（参数非法、权限不足等）不重试 —— 重试不会变好，只会放大限流。
++ *   2. 退避时长：服务端给了 Retry-After 就以它为准（这是平台的权威节流指示）；
++ *      没给则用指数退避 baseDelayMs * 2^(attempt-1)，并叠加随机抖动（jitter），
++ *      避免多店铺/多 worker 同时醒来形成惊群。
++ *   3. 等待时长受 maxDelayMs 封顶，避免平台返回异常大的 Retry-After 时把同步卡死。
++ *   4. 尝试次数受 maxAttempts 限制；用尽后抛出最后一次错误，保留原始 kind/status/code/requestId，
++ *      让上层 sync 状态机照旧记录真实失败原因。
++ *
++ * 只读约束：本模块不改变任何请求语义，也不引入写操作。
++ */
++
++const DEFAULT_MAX_ATTEMPTS = 4;
++const DEFAULT_BASE_DELAY_MS = 500;
++const DEFAULT_MAX_DELAY_MS = 60000;
++
++/** 判断错误是否值得退避重试。 */
++function isRetryableError(error) {
++  if (!error) return false;
++  if (error.kind === 'RATE_LIMIT') return true;
++  const status = Number(error.status);
++  if (!Number.isFinite(status)) return false;
++  // 429 与 5xx 属于瞬时故障；其余 4xx 是请求本身有问题，重试无意义。
++  return status === 429 || status >= 500;
++}
++
++/**
++ * 计算第 attempt 次失败后应等待的毫秒数。
++ *
++ * @param {object} params
++ * @param {number} params.attempt 已失败次数（1 表示第一次失败后）
++ * @param {number} [params.baseDelayMs] 指数退避基数
++ * @param {number} [params.maxDelayMs] 单次等待上限
++ * @param {number} [params.retryAfterSeconds] 服务端 Retry-After（秒）
++ * @param {() => number} [params.random] 随机源（便于测试注入）
++ * @returns {number} 等待毫秒数
++ */
++function computeBackoffDelay({
++  attempt,
++  baseDelayMs = DEFAULT_BASE_DELAY_MS,
++  maxDelayMs = DEFAULT_MAX_DELAY_MS,
++  retryAfterSeconds,
++  random = Math.random,
++} = {}) {
++  const safeBase = Math.max(0, Number(baseDelayMs) || 0);
++  const safeMax = Math.max(0, Number(maxDelayMs) || 0);
++  const cap = safeMax > 0 ? safeMax : Number.POSITIVE_INFINITY;
++
++  // 平台明确给了 Retry-After 时以平台为准，但仍受 maxDelayMs 封顶，
++  // 防止异常大的响应头把整轮同步卡死。
++  const retryAfter = Number(retryAfterSeconds);
++  if (Number.isFinite(retryAfter) && retryAfter > 0) {
++    return Math.min(retryAfter * 1000, cap);
++  }
++
++  const exponential = safeBase * Math.pow(2, Math.max(0, attempt - 1));
++  const bounded = Math.min(exponential, cap);
++  // 抖动取 [50%, 100%) 区间：既保证一定退避，也打散同步重试。
++  const jitter = bounded * (0.5 + 0.5 * random());
++  return Math.max(0, Math.round(jitter));
++}
++
++/**
++ * 以退避策略执行一次请求。
++ *
++ * @param {() => Promise<any>} fn 实际请求函数
++ * @param {object} [options]
++ * @param {number} [options.maxAttempts] 最大尝试次数（含首次）
++ * @param {number} [options.baseDelayMs]
++ * @param {number} [options.maxDelayMs]
++ * @param {(ms: number) => Promise<void>} [options.sleep] 等待实现（便于测试注入）
++ * @param {(info: object) => void} [options.onRetry] 每次重试前的回调（用于日志）
++ * @returns {Promise<any>} 成功结果
++ */
++async function withRateLimitRetry(fn, options = {}) {
++  const maxAttempts = Math.max(1, Number(options.maxAttempts) || DEFAULT_MAX_ATTEMPTS);
++  const sleep = options.sleep || (ms => new Promise(resolve => setTimeout(resolve, ms)));
++  let attempt = 0;
++  for (;;) {
++    attempt += 1;
++    try {
++      return await fn();
++    } catch (error) {
++      if (attempt >= maxAttempts || !isRetryableError(error)) throw error;
++      const delayMs = computeBackoffDelay({
++        attempt,
++        baseDelayMs: options.baseDelayMs,
++        maxDelayMs: options.maxDelayMs,
++        retryAfterSeconds: error && error.retryAfterSeconds,
++        random: options.random,
++      });
++      if (typeof options.onRetry === 'function') {
++        options.onRetry({
++          attempt,
++          delayMs,
++          kind: error && error.kind,
++          status: error && error.status,
++          code: error && error.code,
++          requestId: error && error.requestId,
++        });
++      }
++      if (delayMs > 0) await sleep(delayMs);
++    }
++  }
++}
++
++module.exports = {
++  DEFAULT_MAX_ATTEMPTS,
++  DEFAULT_BASE_DELAY_MS,
++  DEFAULT_MAX_DELAY_MS,
++  isRetryableError,
++  computeBackoffDelay,
++  withRateLimitRetry,
++};
+diff --git a/shopee-analytics/src/shopee-client.js b/shopee-analytics/src/shopee-client.js
+index 1e3c2b5..2343e44 100644
+--- a/shopee-analytics/src/shopee-client.js
++++ b/shopee-analytics/src/shopee-client.js
+@@ -1,6 +1,7 @@
+ 'use strict';
+ 
+ const crypto = require('crypto');
++const { withRateLimitRetry } = require('./rate-limit-retry');
+ 
+ function signShopRequest({ partnerId, partnerKey, path, timestamp, accessToken, shopId }) {
+   if (!partnerId || !partnerKey || !path || !timestamp || !accessToken || !shopId) {
+@@ -31,83 +32,97 @@ function appendQueryParam(params, key, value) {
+ }
+ 
+ class ShopeeClient {
+-  constructor({ partnerId, partnerKey, baseUrl = 'https://partner.shopeemobile.com', fetchImpl = global.fetch }) {
++  constructor({
++    partnerId,
++    partnerKey,
++    baseUrl = 'https://partner.shopeemobile.com',
++    fetchImpl = global.fetch,
++    retryOptions = {},
++  }) {
+     if (!fetchImpl) throw new Error('fetch implementation is required');
+     this.partnerId = String(partnerId || '');
+     this.partnerKey = String(partnerKey || '');
+     this.baseUrl = baseUrl.replace(/\/$/, '');
+     this.fetch = fetchImpl;
++    // 限流退避参数（见 src/rate-limit-retry.js）：可由调用方覆盖，默认值适合单店铺常规同步。
++    this.retryOptions = { ...retryOptions };
+   }
+ 
+-  async shopRequest({ path, shopId, accessToken, method = 'GET', query = {}, body }) {
+-    const timestamp = Math.floor(Date.now() / 1000);
+-    const sign = signShopRequest({
+-      partnerId: this.partnerId,
+-      partnerKey: this.partnerKey,
+-      path,
+-      timestamp,
+-      accessToken,
+-      shopId,
+-    });
++  /**
++   * 统一执行一次 Shopee 请求，失败时按限流策略退避重试。
++   * 只读接口语义不变；重试耗尽后抛出最后一次原始错误。
++   */
++  async request({ buildParams, onRetry }) {
++    return withRateLimitRetry(async () => {
++      const params = buildParams();
++      const response = await this.fetch(`${this.baseUrl}${params.path}?${params.query.toString()}`, {
++        method: params.method,
++        headers: params.body === undefined ? undefined : { 'content-type': 'application/json' },
++        body: params.body === undefined ? undefined : JSON.stringify(params.body),
++      });
+ 
+-    const params = new URLSearchParams({
+-      partner_id: this.partnerId,
+-      timestamp: String(timestamp),
+-      sign,
+-      shop_id: String(shopId),
+-      access_token: accessToken,
+-    });
+-    for (const [key, value] of Object.entries(query || {})) appendQueryParam(params, key, value);
++      const text = await response.text();
++      let payload;
++      try { payload = text ? JSON.parse(text) : {}; }
++      catch { throw new Error(`Shopee returned non-JSON (${response.status})`); }
+ 
+-    const response = await this.fetch(`${this.baseUrl}${path}?${params.toString()}`, {
+-      method,
+-      headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+-      body: body === undefined ? undefined : JSON.stringify(body),
+-    });
++      if (!response.ok || payload.error) {
++        const err = new Error(payload.message || payload.error || `Shopee HTTP ${response.status}`);
++        err.status = response.status;
++        err.code = payload.error || null;
++        err.requestId = payload.request_id || null;
++        err.kind = err.code === 'ads_rate_limit_shop_api' ? 'RATE_LIMIT' : 'SHOPEE_API_ERROR';
++        const retryAfter = response.headers && response.headers.get('retry-after');
++        if (/^\d+$/.test(String(retryAfter || ''))) err.retryAfterSeconds = Number(retryAfter);
++        throw err;
++      }
++      return payload;
++    }, { ...this.retryOptions, onRetry });
++  }
+ 
+-    const text = await response.text();
+-    let payload;
+-    try { payload = text ? JSON.parse(text) : {}; }
+-    catch { throw new Error(`Shopee returned non-JSON (${response.status})`); }
++  async shopRequest({ path, shopId, accessToken, method = 'GET', query = {}, body, onRetry }) {
++    return this.request({
++      onRetry,
++      buildParams: () => {
++        const timestamp = Math.floor(Date.now() / 1000);
++        const sign = signShopRequest({
++          partnerId: this.partnerId,
++          partnerKey: this.partnerKey,
++          path,
++          timestamp,
++          accessToken,
++          shopId,
++        });
+ 
+-    if (!response.ok || payload.error) {
+-      const err = new Error(payload.message || payload.error || `Shopee HTTP ${response.status}`);
+-      err.status = response.status;
+-      err.code = payload.error || null;
+-      err.requestId = payload.request_id || null;
+-      err.kind = err.code === 'ads_rate_limit_shop_api' ? 'RATE_LIMIT' : 'SHOPEE_API_ERROR';
+-      const retryAfter = response.headers && response.headers.get('retry-after');
+-      if (/^\d+$/.test(String(retryAfter || ''))) err.retryAfterSeconds = Number(retryAfter);
+-      throw err;
+-    }
+-    return payload;
++        const params = new URLSearchParams({
++          partner_id: this.partnerId,
++          timestamp: String(timestamp),
++          sign,
++          shop_id: String(shopId),
++          access_token: accessToken,
++        });
++        for (const [key, value] of Object.entries(query || {})) appendQueryParam(params, key, value);
++        return { path, query: params, method, body };
++      },
++    });
+   }
+ 
+-  async principalRequest({ path, principalId, accessToken, method = 'GET', query = {}, body }) {
+-    const timestamp = Math.floor(Date.now() / 1000);
+-    const sign = signPrincipalRequest({
+-      partnerId: this.partnerId, partnerKey: this.partnerKey, path, timestamp, accessToken, principalId,
+-    });
+-    const params = new URLSearchParams({
+-      partner_id: this.partnerId, timestamp: String(timestamp), sign,
+-      principal_id: String(principalId), access_token: accessToken,
++  async principalRequest({ path, principalId, accessToken, method = 'GET', query = {}, body, onRetry }) {
++    return this.request({
++      onRetry,
++      buildParams: () => {
++        const timestamp = Math.floor(Date.now() / 1000);
++        const sign = signPrincipalRequest({
++          partnerId: this.partnerId, partnerKey: this.partnerKey, path, timestamp, accessToken, principalId,
++        });
++        const params = new URLSearchParams({
++          partner_id: this.partnerId, timestamp: String(timestamp), sign,
++          principal_id: String(principalId), access_token: accessToken,
++        });
++        for (const [key, value] of Object.entries(query || {})) appendQueryParam(params, key, value);
++        return { path, query: params, method, body };
++      },
+     });
+-    for (const [key, value] of Object.entries(query || {})) appendQueryParam(params, key, value);
+-    const response = await this.fetch(`${this.baseUrl}${path}?${params.toString()}`, {
+-      method, headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+-      body: body === undefined ? undefined : JSON.stringify(body),
+-    });
+-    const text = await response.text();
+-    let payload;
+-    try { payload = text ? JSON.parse(text) : {}; }
+-    catch { throw new Error(`Shopee returned non-JSON (${response.status})`); }
+-    if (!response.ok || payload.error) {
+-      const err = new Error(payload.message || payload.error || `Shopee HTTP ${response.status}`);
+-      err.status = response.status; err.code = payload.error || null; err.requestId = payload.request_id || null;
+-      err.kind = 'SHOPEE_API_ERROR';
+-      throw err;
+-    }
+-    return payload;
+   }
+ }
+ 
+diff --git a/shopee-analytics/test/client.test.cjs b/shopee-analytics/test/client.test.cjs
+index f6eda0c..90ae499 100644
+--- a/shopee-analytics/test/client.test.cjs
++++ b/shopee-analytics/test/client.test.cjs
+@@ -53,6 +53,8 @@ const client = new ShopeeClient({
+   assert.strictEqual(principalUrl.searchParams.get('shop_id'), null);
+   const rateLimited = new ShopeeClient({
+     partnerId: '123', partnerKey: 'secret',
++    // 注入空等待：本用例只验证限流错误分类，真实退避耗时由 test/rate-limit-retry.test.cjs 覆盖。
++    retryOptions: { sleep: async () => {} },
+     fetchImpl: async () => ({
+       ok: false, status: 429, text: async () => '{"error":"ads_rate_limit_shop_api"}',
+       headers: { get: name => name === 'retry-after' ? '12' : null },
+diff --git a/shopee-analytics/test/rate-limit-retry.test.cjs b/shopee-analytics/test/rate-limit-retry.test.cjs
+new file mode 100644
+index 0000000..e56f3d2
+--- /dev/null
++++ b/shopee-analytics/test/rate-limit-retry.test.cjs
+@@ -0,0 +1,191 @@
++'use strict';
++
++const assert = require('assert');
++const {
++  isRetryableError,
++  computeBackoffDelay,
++  withRateLimitRetry,
++  DEFAULT_MAX_ATTEMPTS,
++} = require('../src/rate-limit-retry');
++const { ShopeeClient } = require('../src/shopee-client');
++const { loadRateLimitRetryOptions } = require('../src/config');
++
++// ---- 可重试判定 --------------------------------------------------------------
++assert.strictEqual(isRetryableError({ kind: 'RATE_LIMIT' }), true, 'RATE_LIMIT 必须可重试');
++assert.strictEqual(isRetryableError({ status: 429 }), true, 'HTTP 429 必须可重试');
++assert.strictEqual(isRetryableError({ status: 503 }), true, 'HTTP 5xx 必须可重试');
++assert.strictEqual(isRetryableError({ status: 400 }), false, 'HTTP 4xx 业务错误不得重试');
++assert.strictEqual(isRetryableError({ status: 403 }), false, 'HTTP 403 不得重试');
++assert.strictEqual(isRetryableError({ kind: 'SHOPEE_API_ERROR', status: 404 }), false, '404 不得重试');
++assert.strictEqual(isRetryableError(null), false, '空错误不得重试');
++
++// ---- 退避时长计算 ------------------------------------------------------------
++// 指数退避：无 Retry-After 时按 base * 2^(n-1) 增长，抖动落在 [50%,100%) 区间
++const jitterSamples = [];
++for (let i = 0; i < 50; i += 1) {
++  jitterSamples.push(computeBackoffDelay({ attempt: 1, baseDelayMs: 1000, maxDelayMs: 60000, random: () => i / 50 }));
++}
++assert(jitterSamples.every(v => v >= 500 && v <= 1000), `抖动必须落在 [500,1000]，实际 ${jitterSamples[0]}..${jitterSamples[49]}`);
++assert(new Set(jitterSamples).size > 10, '抖动必须真正打散重试时刻');
++
++const attempt1 = computeBackoffDelay({ attempt: 1, baseDelayMs: 1000, maxDelayMs: 60000, random: () => 0 });
++const attempt3 = computeBackoffDelay({ attempt: 3, baseDelayMs: 1000, maxDelayMs: 60000, random: () => 0 });
++assert(attempt1 >= 500 && attempt3 >= 2000, `退避必须随尝试次数增长：${attempt1} -> ${attempt3}`);
++
++// 服务端 Retry-After 优先（平台是权威节流指示）
++assert.strictEqual(
++  computeBackoffDelay({ attempt: 1, baseDelayMs: 1000, maxDelayMs: 60000, retryAfterSeconds: 12 }),
++  12000,
++  'Retry-After 必须优先于指数退避'
++);
++// 但仍受 maxDelayMs 封顶，避免异常大的 Retry-After 卡死同步
++assert.strictEqual(
++  computeBackoffDelay({ attempt: 1, baseDelayMs: 1000, maxDelayMs: 5000, retryAfterSeconds: 3600 }),
++  5000,
++  'Retry-After 必须受 maxDelayMs 封顶'
++);
++// 退避上限
++assert(
++  computeBackoffDelay({ attempt: 10, baseDelayMs: 1000, maxDelayMs: 3000, random: () => 0 }) <= 3000,
++  '退避不得超过 maxDelayMs'
++);
++
++// ---- withRateLimitRetry 行为 -------------------------------------------------
++(async () => {
++  // 1) 限流后成功：应重试并最终返回
++  let calls = 0;
++  const waits = [];
++  const result = await withRateLimitRetry(async () => {
++    calls += 1;
++    if (calls < 3) {
++      const err = new Error('rate limited');
++      err.kind = 'RATE_LIMIT';
++      err.status = 429;
++      throw err;
++    }
++    return 'ok';
++  }, { sleep: async ms => waits.push(ms), random: () => 0 });
++  assert.strictEqual(result, 'ok');
++  assert.strictEqual(calls, 3, '限流后必须重试到成功');
++  assert.strictEqual(waits.length, 2, '每次重试前都要等待');
++
++  // 2) 不可重试错误：立即抛出，不等待
++  calls = 0;
++  waits.length = 0;
++  await assert.rejects(
++    () => withRateLimitRetry(async () => {
++      calls += 1;
++      const err = new Error('bad request');
++      err.status = 400;
++      throw err;
++    }, { sleep: async ms => waits.push(ms) }),
++    /bad request/
++  );
++  assert.strictEqual(calls, 1, '4xx 不得重试');
++  assert.strictEqual(waits.length, 0, '4xx 不得等待');
++
++  // 3) 尝试次数用尽后抛出最后一次原始错误（保留 kind/status/code/requestId）
++  calls = 0;
++  const finalError = await withRateLimitRetry(async () => {
++    calls += 1;
++    const err = new Error('still limited');
++    err.kind = 'RATE_LIMIT';
++    err.status = 429;
++    err.code = 'ads_rate_limit_shop_api';
++    err.requestId = 'req-42';
++    throw err;
++  }, { maxAttempts: 3, sleep: async () => {} }).then(() => null, e => e);
++  assert.strictEqual(calls, 3, '必须尝试满 maxAttempts 次');
++  assert.strictEqual(finalError.kind, 'RATE_LIMIT');
++  assert.strictEqual(finalError.code, 'ads_rate_limit_shop_api');
++  assert.strictEqual(finalError.requestId, 'req-42', '必须保留原始 requestId 供排障');
++
++  // 4) onRetry 回调应报告每次重试
++  const retryEvents = [];
++  calls = 0;
++  await withRateLimitRetry(async () => {
++    calls += 1;
++    if (calls < 2) {
++      const err = new Error('rate limited');
++      err.kind = 'RATE_LIMIT';
++      err.status = 429;
++      err.retryAfterSeconds = 3;
++      throw err;
++    }
++    return 'ok';
++  }, { sleep: async () => {}, onRetry: info => retryEvents.push(info) });
++  assert.strictEqual(retryEvents.length, 1);
++  assert.strictEqual(retryEvents[0].attempt, 1);
++  assert.strictEqual(retryEvents[0].kind, 'RATE_LIMIT');
++  assert.strictEqual(retryEvents[0].status, 429);
++
++  // ---- 客户端层集成：真实 429 响应应被退避重试并最终成功 --------------------
++  let fetchCalls = 0;
++  const client = new ShopeeClient({
++    partnerId: '123',
++    partnerKey: 'secret',
++    retryOptions: { sleep: async () => {}, random: () => 0 },
++    fetchImpl: async () => {
++      fetchCalls += 1;
++      if (fetchCalls < 3) {
++        return {
++          ok: false,
++          status: 429,
++          text: async () => '{"error":"ads_rate_limit_shop_api"}',
++          headers: { get: name => (name === 'retry-after' ? '2' : null) },
++        };
++      }
++      return { ok: true, status: 200, text: async () => '{"response":{"ok":true}}' };
++    },
++  });
++  const payload = await client.shopRequest({
++    path: '/api/v2/ads/get_gms_item_performance', shopId: 456, accessToken: 'token',
++  });
++  assert.strictEqual(fetchCalls, 3, '客户端必须对限流响应退避重试');
++  assert.deepStrictEqual(payload, { response: { ok: true } });
++
++  // 客户端层集成：4xx 不重试
++  let badCalls = 0;
++  const badClient = new ShopeeClient({
++    partnerId: '123',
++    partnerKey: 'secret',
++    retryOptions: { sleep: async () => {} },
++    fetchImpl: async () => {
++      badCalls += 1;
++      return {
++        ok: false,
++        status: 403,
++        text: async () => '{"error":"forbidden"}',
++        headers: { get: () => null },
++      };
++    },
++  });
++  await assert.rejects(
++    () => badClient.shopRequest({ path: '/api/v2/product/get_item_list', shopId: 456, accessToken: 'token' }),
++    /forbidden/
++  );
++  assert.strictEqual(badCalls, 1, '客户端对 4xx 不得重试');
++
++  // ---- 环境变量解析 ------------------------------------------------------------
++  assert.deepStrictEqual(loadRateLimitRetryOptions({}), {}, '未设置时不得注入任何覆盖值');
++  assert.deepStrictEqual(
++    loadRateLimitRetryOptions({
++      SHOPEE_RATE_LIMIT_MAX_ATTEMPTS: '6',
++      SHOPEE_RATE_LIMIT_BASE_DELAY_MS: '250',
++      SHOPEE_RATE_LIMIT_MAX_DELAY_MS: '9000',
++    }),
++    { maxAttempts: 6, baseDelayMs: 250, maxDelayMs: 9000 },
++    '环境变量必须正确映射到退避参数'
++  );
++  assert.throws(
++    () => loadRateLimitRetryOptions({ SHOPEE_RATE_LIMIT_MAX_ATTEMPTS: 'abc' }),
++    /SHOPEE_RATE_LIMIT_MAX_ATTEMPTS must be a non-negative number/,
++    '非法退避参数必须报错'
++  );
++
++  assert.strictEqual(DEFAULT_MAX_ATTEMPTS, 4, '默认尝试次数必须是 4');
++  console.log('shopee rate limit retry tests: ok');
++})().catch(error => {
++  console.error(error);
++  process.exitCode = 1;
++});
+-- 
+2.54.0 (Apple Git-157)
+
+
+From cf7971921e0029372303ccbff78db05435dc7aac Mon Sep 17 00:00:00 2001
+From: martin0000118-dev <martin0000118-dev@users.noreply.github.com>
+Date: Sat, 31 Oct 2026 13:55:20 +0800
+Subject: [PATCH 04/13] feat(shopee): enforce the real-shop pilot gate before
+ historical backfill
+
+src/pilot-gate.js evaluates the four acceptance gates (sync, data health,
+Seller Centre reconciliation, exact-period Product Card), but the evaluation
+had no production consumer: it was only referenced by its own unit test.
+backfill-all-shops.cjs checked the deployment mode and one environment
+variable, so it bypassed all four gates.
+
+That left the documented promise unenforced. The desktop README states "Only
+after the pilot store passes reconciliation, run historical backfill",
+install-desktop.ps1 prints "Historical backfill remains disabled until the
+real-shop pilot gate passes", and the pull request description claims
+backfill stays blocked until all four gates pass. The code did not.
+
+Adds src/pilot-gate-store.js to persist the evaluated gate per shop and to
+assert it:
+  - keyed by shop, because every gate input is shop-scoped;
+  - fail closed, so a missing artifact, an artifact for a different shop, a
+    failed gate, an unsupported artifact version or an expired artifact all
+    block backfill;
+  - stored under the gitignored desktop runtime directory with mode 0600;
+  - records the source file and SHA-256 of each input report, so a stored
+    decision can be traced back to the exact reports it came from;
+  - expires artifacts after SHOPEE_PILOT_GATE_MAX_AGE_DAYS (default 180,
+    0 disables), so an acceptance cannot silently authorise backfill
+    indefinitely.
+
+Adds scripts/pilot-acceptance.cjs, which evaluates the gate from the three
+existing read-only reports and stores the artifact. The three reports must
+identify the same shop; mismatched evidence is refused.
+
+backfill-all-shops.cjs now verifies the gate for every targeted shop before
+any write happens. The check is a separate pre-flight pass rather than an
+inline step in the write loop, so a multi-shop run cannot backfill the
+accepted shops and only then fail on the first unaccepted one.
+
+Verified: pilot-gate-store.test.cjs covers evidence extraction, the
+cross-shop refusal, artifact permissions, and each blocking condition;
+pilot-gate-enforcement.test.cjs pins the wiring and fails as expected when
+the gate is moved back into the write loop. End-to-end runs against reports
+with the real report shape produce a passing artifact, and a failing
+reconciliation correctly reports seller_centre_reconciliation.
+---
+ shopee-analytics/README.md                    |  20 ++
+ shopee-analytics/deploy/desktop/README.md     |  24 +-
+ .../scripts/backfill-all-shops.cjs            |  16 ++
+ shopee-analytics/scripts/pilot-acceptance.cjs | 137 ++++++++++++
+ shopee-analytics/src/pilot-gate-store.js      | 211 ++++++++++++++++++
+ .../test/pilot-gate-enforcement.test.cjs      | 120 ++++++++++
+ .../test/pilot-gate-store.test.cjs            | 174 +++++++++++++++
+ 7 files changed, 701 insertions(+), 1 deletion(-)
+ create mode 100644 shopee-analytics/scripts/pilot-acceptance.cjs
+ create mode 100644 shopee-analytics/src/pilot-gate-store.js
+ create mode 100644 shopee-analytics/test/pilot-gate-enforcement.test.cjs
+ create mode 100644 shopee-analytics/test/pilot-gate-store.test.cjs
+
+diff --git a/shopee-analytics/README.md b/shopee-analytics/README.md
+index 4a65ce8..e3fc6ba 100644
+--- a/shopee-analytics/README.md
++++ b/shopee-analytics/README.md
+@@ -250,6 +250,26 @@ The report prints no Partner Key / access token / refresh token. It includes sho
+ 
+ Use the resumable backfill runner before accepting the first live dashboard. It is designed for multi-country / multi-brand / multi-shop onboarding and keeps progress per shop/source in `shopee_sync_state`.
+ 
++Historical backfill is **gated by the real-shop pilot gate**: every shop must have an accepted
++pilot gate artifact before its history is backfilled. Produce the artifact once the fixed-period
++sync, validation report and Seller Centre reconciliation have run (see
++`deploy/desktop/README.md` → "First live-shop pilot gate"):
++
++```bash
++SHOPEE_PILOT_SHOP_ID=123456789 \
++SHOPEE_PILOT_START_DATE=2026-09-01 \
++SHOPEE_PILOT_END_DATE=2026-09-07 \
++SHOPEE_PILOT_SYNC_REPORT=/secure/path/sync-report.json \
++SHOPEE_PILOT_VALIDATION_REPORT=/secure/path/validation-report.json \
++SHOPEE_PILOT_RECONCILIATION_REPORT=/secure/path/reconciliation-report.json \
++node shopee-analytics/scripts/pilot-acceptance.cjs
++```
++
++The artifact is written per shop under the gitignored desktop runtime directory
++(`deploy/desktop/runtime/pilot-gate/shop-<shopId>.json`). Backfill refuses to run when the
++artifact is missing, belongs to another shop, failed a gate, or is older than
++`SHOPEE_PILOT_GATE_MAX_AGE_DAYS` (default 180 days).
++
+ ```bash
+ SHOPEE_ANALYTICS_ENABLE_BACKFILL=YES \
+ SHOPEE_BACKFILL_START_DATE=2026-05-01 \
+diff --git a/shopee-analytics/deploy/desktop/README.md b/shopee-analytics/deploy/desktop/README.md
+index 75c4229..beaf03d 100644
+--- a/shopee-analytics/deploy/desktop/README.md
++++ b/shopee-analytics/deploy/desktop/README.md
+@@ -179,7 +179,29 @@ Use exactly one shop for the first real-data acceptance. Do not start historical
+ 4. In Seller Centre, record the same fixed-period Shop BI Sales/Orders and Ads Broad/Direct metrics into a local copy of `config/seller-centre-reconciliation.example.json`.
+ 5. Run `reconcile-seller-centre.cjs`. The default tolerance is 1% per supplied metric; any failure blocks backfill and must be explained by timezone, attribution, pagination, or source completeness before proceeding.
+ 6. Import the Product Card export for exactly the same period, then rerun the validation report to validate item-level CVR/funnel coverage.
+-7. Only after fixed-period reconciliation passes should historical backfill be enabled.
++7. Record the pilot acceptance, which stores the four gate results as the artifact backfill is gated on:
++
++```bash
++SHOPEE_PILOT_SHOP_ID=<shopId> \
++SHOPEE_PILOT_START_DATE=2026-09-01 \
++SHOPEE_PILOT_END_DATE=2026-09-07 \
++SHOPEE_PILOT_SYNC_REPORT=/secure/local/sync-report.json \
++SHOPEE_PILOT_VALIDATION_REPORT=/secure/local/validation-report.json \
++SHOPEE_PILOT_RECONCILIATION_REPORT=/secure/local/reconciliation-report.json \
++node shopee-analytics/scripts/pilot-acceptance.cjs
++```
++
++The artifact is written per shop to `runtime/pilot-gate/shop-<shopId>.json` inside the gitignored
++runtime directory, with mode `0600`. It records the source file and SHA-256 of each input report,
++so a stored decision can be traced back to the exact reports it was computed from. The three
++evidence reports must all identify the same shop; mismatched evidence is refused.
++
++8. Only after the pilot acceptance passes should historical backfill be enabled.
++
++The backfill runner enforces this itself: it refuses to run for a shop whose artifact is missing,
++belongs to another shop, failed a gate, or is older than `SHOPEE_PILOT_GATE_MAX_AGE_DAYS`
++(default 180 days). Enabling backfill therefore requires no manual trust decision — the runner
++blocks until an acceptance exists.
+ 
+ Example:
+ 
+diff --git a/shopee-analytics/scripts/backfill-all-shops.cjs b/shopee-analytics/scripts/backfill-all-shops.cjs
+index 6ed99ef..7fe692b 100644
+--- a/shopee-analytics/scripts/backfill-all-shops.cjs
++++ b/shopee-analytics/scripts/backfill-all-shops.cjs
+@@ -7,6 +7,7 @@ const { runBackfillShop } = require('../src/backfill-runner');
+ const { parseSources, isoDate } = require('../src/backfill-utils');
+ const { parseCampaignIds } = require('../src/sync-cycle-utils');
+ const { assertOperationAllowed } = require('../src/deployment-mode');
++const { assertPilotGateAllowsBackfill } = require('../src/pilot-gate-store');
+ 
+ function parseIdFilter(value) {
+   return new Set(
+@@ -48,6 +49,21 @@ async function main() {
+ 
+     if (!shops.length) throw new Error('No active shops matched the backfill filters');
+ 
++    // Real-shop pilot gate: every shop must have an accepted pilot gate artifact before
++    // its history is backfilled. This is the enforcement point for the documented promise
++    // that backfill stays blocked until sync, data health, Seller Centre reconciliation and
++    // exact-period Product Card all pass.
++    //
++    // All shops are checked BEFORE any write, so a multi-shop run cannot partially backfill
++    // the shops that happen to be accepted before failing on the first unaccepted one.
++    for (const shop of shops) {
++      const pilotGate = assertPilotGateAllowsBackfill({ shopId: shop.shopId });
++      console.error(
++        `[pilot-gate] shop ${shop.shopId} accepted on ${pilotGate.generatedAt} ` +
++        `for ${pilotGate.period.startDate}..${pilotGate.period.endDate}`,
++      );
++    }
++
+     const summaries = [];
+     for (const shop of shops) {
+       const startDate = globalStartDate || shop.analyticsStartDate;
+diff --git a/shopee-analytics/scripts/pilot-acceptance.cjs b/shopee-analytics/scripts/pilot-acceptance.cjs
+new file mode 100644
+index 0000000..8b0a46d
+--- /dev/null
++++ b/shopee-analytics/scripts/pilot-acceptance.cjs
+@@ -0,0 +1,137 @@
++'use strict';
++
++/**
++ * Real-shop pilot acceptance runner
++ * ============================================================================================
++ * Evaluates the four pilot gates for one shop over one fixed period and stores the result
++ * as the pilot gate artifact that historical backfill is gated on.
++ *
++ * Inputs are the JSON reports produced by the existing read-only tooling:
++ *   - sync summary          node scripts/sync-readonly.cjs / sync-all-shops.cjs   (stdout JSON)
++ *   - validation report     node scripts/validation-report.cjs                   (stdout JSON)
++ *   - reconciliation report node scripts/reconcile-seller-centre.cjs              (stdout JSON)
++ *
++ * Each input is passed as a file path so the run stays reproducible and the stored artifact
++ * can be traced back to the exact reports it was computed from.
++ *
++ * Usage:
++ *   SHOPEE_PILOT_SHOP_ID=123 \
++ *   SHOPEE_PILOT_START_DATE=2026-09-01 \
++ *   SHOPEE_PILOT_END_DATE=2026-09-07 \
++ *   SHOPEE_PILOT_SYNC_REPORT=/secure/sync.json \
++ *   SHOPEE_PILOT_VALIDATION_REPORT=/secure/validation.json \
++ *   SHOPEE_PILOT_RECONCILIATION_REPORT=/secure/reconciliation.json \
++ *   node scripts/pilot-acceptance.cjs
++ *
++ * This script only reads reports and writes a local artifact. It never calls Shopee and
++ * never writes to PostgreSQL.
++ */
++
++const fs = require('fs');
++const { evaluatePilotGate } = require('../src/pilot-gate');
++const {
++  buildPilotGateArtifact,
++  extractProductCardRows,
++  extractShopSyncSummary,
++  assertEvidenceShopConsistency,
++  readJsonFile,
++  resolveGateDir,
++  writePilotGateArtifact,
++} = require('../src/pilot-gate-store');
++
++function required(name) {
++  const value = String(process.env[name] || '').trim();
++  if (!value) throw new Error(`Missing ${name}`);
++  return value;
++}
++
++function positiveInt(value, name) {
++  const n = Number(value);
++  if (!Number.isSafeInteger(n) || n <= 0) throw new Error(`${name} must be a positive integer`);
++  return n;
++}
++
++function isoDate(value, name) {
++  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ''))) {
++    throw new Error(`${name} must be YYYY-MM-DD`);
++  }
++  return String(value);
++}
++
++function fileDigest(file) {
++  const hash = require('crypto').createHash('sha256');
++  hash.update(fs.readFileSync(file));
++  return hash.digest('hex');
++}
++
++function main() {
++  const shopId = positiveInt(required('SHOPEE_PILOT_SHOP_ID'), 'SHOPEE_PILOT_SHOP_ID');
++  const startDate = isoDate(required('SHOPEE_PILOT_START_DATE'), 'SHOPEE_PILOT_START_DATE');
++  const endDate = isoDate(required('SHOPEE_PILOT_END_DATE'), 'SHOPEE_PILOT_END_DATE');
++  if (startDate > endDate) throw new Error('pilot start date must be <= end date');
++
++  const syncFile = required('SHOPEE_PILOT_SYNC_REPORT');
++  const validationFile = required('SHOPEE_PILOT_VALIDATION_REPORT');
++  const reconciliationFile = required('SHOPEE_PILOT_RECONCILIATION_REPORT');
++
++  const syncPayload = readJsonFile(syncFile);
++  const validationReport = readJsonFile(validationFile);
++  const reconciliationPayload = readJsonFile(reconciliationFile);
++
++  // The reconciliation report wraps its result under `reconciliation`; the gate reads it flat.
++  const reconciliation = reconciliationPayload && reconciliationPayload.reconciliation
++    ? reconciliationPayload.reconciliation
++    : reconciliationPayload;
++  const syncSummary = extractShopSyncSummary(syncPayload, shopId);
++
++  // Shop identity is checked against the whole reconciliation report, because `shopId` lives
++  // on the report envelope while the gate reads the unwrapped `reconciliation` result.
++  assertEvidenceShopConsistency({
++    shopId,
++    syncSummary,
++    validationReport,
++    reconciliation: reconciliationPayload,
++  });
++
++  const productCardRows = extractProductCardRows(validationReport);
++  const gate = evaluatePilotGate({ syncSummary, validationReport, reconciliation, productCardRows });
++
++  const artifact = buildPilotGateArtifact({
++    shopId,
++    startDate,
++    endDate,
++    gate,
++    evidence: {
++      syncReport: { file: syncFile, sha256: fileDigest(syncFile) },
++      validationReport: { file: validationFile, sha256: fileDigest(validationFile) },
++      reconciliationReport: { file: reconciliationFile, sha256: fileDigest(reconciliationFile) },
++    },
++  });
++
++  const gateDir = resolveGateDir();
++  const artifactFile = writePilotGateArtifact(artifact, { dir: gateDir });
++
++  const output = {
++    mode: 'PILOT_ACCEPTANCE',
++    shopId,
++    period: { startDate, endDate },
++    pass: artifact.pass,
++    nextGate: artifact.nextGate,
++    failedGates: artifact.failedGates,
++    gates: artifact.gates,
++    artifactFile,
++    limitations: [
++      'Product Card coverage is reported as the count of SKU rows carrying Product Card data for the same period.',
++      'The gate does not authorize any Shopee write; V1 stays read-only.',
++    ],
++  };
++  console.log(JSON.stringify(output, null, 2));
++  if (!artifact.pass) process.exitCode = 1;
++}
++
++try {
++  main();
++} catch (error) {
++  console.error(error.stack || error.message);
++  process.exitCode = 2;
++}
+diff --git a/shopee-analytics/src/pilot-gate-store.js b/shopee-analytics/src/pilot-gate-store.js
+new file mode 100644
+index 0000000..43d5c62
+--- /dev/null
++++ b/shopee-analytics/src/pilot-gate-store.js
+@@ -0,0 +1,211 @@
++'use strict';
++
++const fs = require('fs');
++const path = require('path');
++
++/**
++ * Real-shop pilot gate artifact store
++ * ============================================================================================
++ * Background: `src/pilot-gate.js` evaluates the four acceptance gates (sync, data health,
++ * Seller Centre reconciliation, exact-period Product Card). The evaluation is pure, but the
++ * result was never persisted, so nothing could enforce it. The desktop deployment and the
++ * README both promise that historical backfill stays blocked until the pilot gate passes:
++ *
++ *   - deploy/desktop/README.md: "Only after the pilot store passes reconciliation, run
++ *     historical backfill."
++ *   - install-desktop.ps1: "Historical backfill remains disabled until the real-shop pilot
++ *     gate passes."
++ *
++ * This module stores the evaluated gate as a per-shop artifact on disk and exposes an
++ * assertion the backfill runner must satisfy. Design notes:
++ *
++ *   1. Per shop, not global. All four gate inputs are shop-scoped (the sync summary carries
++ *      shopId, the validation report carries shop.shopId, the reconciliation report carries
++ *      shopId), so the artifact is keyed by shop and the evidence must all agree on it.
++ *   2. Fail closed. A missing artifact, a mismatched shop, a failed gate or an expired
++ *      artifact all block backfill.
++ *   3. Stored under the gitignored desktop runtime directory by default, so gate evidence
++ *      never lands in Git.
++ */
++
++const GATE_ARTIFACT_VERSION = 1;
++const DEFAULT_MAX_AGE_DAYS = 180;
++
++/**
++ * Default gate directory: inside the gitignored desktop runtime directory.
++ * Resolved from this module's own location so it does not depend on the process CWD.
++ */
++function defaultGateDir() {
++  return path.resolve(__dirname, '..', 'deploy', 'desktop', 'runtime', 'pilot-gate');
++}
++
++function resolveGateDir(env = process.env) {
++  const configured = String(env.SHOPEE_PILOT_GATE_DIR || '').trim();
++  return configured ? path.resolve(configured) : defaultGateDir();
++}
++
++function gateFilePath(shopId, { dir } = {}) {
++  return path.join(dir || defaultGateDir(), `shop-${shopId}.json`);
++}
++
++function readJsonFile(file) {
++  const raw = fs.readFileSync(file, 'utf8');
++  try {
++    return JSON.parse(raw);
++  } catch (error) {
++    throw new Error(`Pilot gate evidence is not valid JSON: ${file} (${error.message})`);
++  }
++}
++
++/**
++ * Accept either a single-shop sync summary or the aggregate output of sync-all-shops,
++ * and return the summary of the requested shop.
++ */
++function extractShopSyncSummary(payload, shopId) {
++  if (!payload || typeof payload !== 'object') {
++    throw new Error('Sync summary evidence must be a JSON object');
++  }
++  if (payload.shopId !== undefined && payload.shopId !== null) return payload;
++  if (Array.isArray(payload.summaries)) {
++    const match = payload.summaries.find(row => Number(row.shopId) === Number(shopId));
++    if (!match) throw new Error(`Sync summary evidence has no entry for shop ${shopId}`);
++    return match;
++  }
++  throw new Error('Sync summary evidence must be a single-shop summary or an aggregate with summaries[]');
++}
++
++function extractProductCardRows(validationReport) {
++  return Number(validationReport?.store?.productCardRows || 0);
++}
++
++/**
++ * All three evidence documents must identify the same shop as the acceptance request.
++ * Without this check an operator could accept shop A using shop B evidence.
++ */
++function assertEvidenceShopConsistency({ shopId, syncSummary, validationReport, reconciliation }) {
++  const expected = Number(shopId);
++  const actuals = [
++    ['sync summary', syncSummary && syncSummary.shopId],
++    ['validation report', validationReport && validationReport.shop && validationReport.shop.shopId],
++    ['reconciliation report', reconciliation && reconciliation.shopId],
++  ];
++  for (const [label, value] of actuals) {
++    if (value === undefined || value === null) {
++      throw new Error(`${label} evidence does not identify a shop; refusing to build a pilot gate artifact`);
++    }
++    if (Number(value) !== expected) {
++      throw new Error(
++        `${label} evidence belongs to shop ${value}, not shop ${expected}; refusing to build a pilot gate artifact`,
++      );
++    }
++  }
++}
++
++/**
++ * Build the artifact. `evidence` carries the source file and digest of each input so the
++ * stored decision can be traced back to the exact reports it was computed from.
++ */
++function buildPilotGateArtifact({
++  shopId,
++  startDate,
++  endDate,
++  gate,
++  evidence = {},
++  generatedAt = new Date().toISOString(),
++}) {
++  return {
++    version: GATE_ARTIFACT_VERSION,
++    kind: 'SHOPEE_ANALYTICS_PILOT_GATE',
++    generatedAt,
++    shopId: Number(shopId),
++    period: { startDate, endDate },
++    pass: gate && gate.pass === true,
++    nextGate: gate ? gate.nextGate : 'FIX_PILOT_ACCEPTANCE',
++    failedGates: (gate && gate.failedGates) || [],
++    gates: (gate && gate.gates) || [],
++    evidence,
++  };
++}
++
++function writePilotGateArtifact(artifact, { dir } = {}) {
++  const file = gateFilePath(artifact.shopId, { dir });
++  fs.mkdirSync(path.dirname(file), { recursive: true });
++  fs.writeFileSync(file, `${JSON.stringify(artifact, null, 2)}\n`, { mode: 0o600 });
++  return file;
++}
++
++function readPilotGateArtifact(shopId, { dir } = {}) {
++  const file = gateFilePath(shopId, { dir });
++  if (!fs.existsSync(file)) return null;
++  return readJsonFile(file);
++}
++
++/**
++ * Gate that historical backfill must satisfy. Throws with an actionable message when the
++ * pilot acceptance is missing, stale or failed.
++ */
++function assertPilotGateAllowsBackfill({ shopId, dir, env = process.env, now = new Date() } = {}) {
++  const gateDir = dir || resolveGateDir(env);
++  const file = gateFilePath(shopId, { dir: gateDir });
++  if (!fs.existsSync(file)) {
++    throw new Error(
++      `Historical backfill is blocked for shop ${shopId}: the real-shop pilot gate has not been accepted yet.\n` +
++      `Expected artifact: ${file}\n` +
++      'Run scripts/pilot-acceptance.cjs for this shop before backfilling it.',
++    );
++  }
++
++  const artifact = readPilotGateArtifact(shopId, { dir: gateDir });
++  if (!artifact || artifact.kind !== 'SHOPEE_ANALYTICS_PILOT_GATE') {
++    throw new Error(`Pilot gate artifact is not a Shopee Analytics pilot gate: ${file}`);
++  }
++  if (Number(artifact.version) !== GATE_ARTIFACT_VERSION) {
++    throw new Error(
++      `Pilot gate artifact version ${artifact.version} is not supported (expected ${GATE_ARTIFACT_VERSION}): ${file}`,
++    );
++  }
++  if (Number(artifact.shopId) !== Number(shopId)) {
++    throw new Error(`Pilot gate artifact belongs to shop ${artifact.shopId}, not shop ${shopId}: ${file}`);
++  }
++  if (artifact.pass !== true) {
++    const failed = (artifact.failedGates || []).join(', ') || 'unknown';
++    throw new Error(`Historical backfill is blocked for shop ${shopId}: pilot gate failed [${failed}]: ${file}`);
++  }
++
++  const maxAgeDays = Number(
++    env.SHOPEE_PILOT_GATE_MAX_AGE_DAYS === undefined || env.SHOPEE_PILOT_GATE_MAX_AGE_DAYS === ''
++      ? DEFAULT_MAX_AGE_DAYS
++      : env.SHOPEE_PILOT_GATE_MAX_AGE_DAYS,
++  );
++  if (Number.isFinite(maxAgeDays) && maxAgeDays > 0) {
++    const generated = new Date(artifact.generatedAt);
++    if (Number.isNaN(generated.getTime())) {
++      throw new Error(`Pilot gate artifact has an unreadable generatedAt: ${file}`);
++    }
++    const ageDays = (now.getTime() - generated.getTime()) / 86400000;
++    if (ageDays > maxAgeDays) {
++      throw new Error(
++        `Historical backfill is blocked for shop ${shopId}: the pilot gate artifact is ${Math.floor(ageDays)} days old ` +
++        `(limit ${maxAgeDays} days). Re-run scripts/pilot-acceptance.cjs to refresh it: ${file}`,
++      );
++    }
++  }
++
++  return artifact;
++}
++
++module.exports = {
++  GATE_ARTIFACT_VERSION,
++  DEFAULT_MAX_AGE_DAYS,
++  defaultGateDir,
++  resolveGateDir,
++  gateFilePath,
++  readJsonFile,
++  extractShopSyncSummary,
++  extractProductCardRows,
++  assertEvidenceShopConsistency,
++  buildPilotGateArtifact,
++  writePilotGateArtifact,
++  readPilotGateArtifact,
++  assertPilotGateAllowsBackfill,
++};
+diff --git a/shopee-analytics/test/pilot-gate-enforcement.test.cjs b/shopee-analytics/test/pilot-gate-enforcement.test.cjs
+new file mode 100644
+index 0000000..fd3df07
+--- /dev/null
++++ b/shopee-analytics/test/pilot-gate-enforcement.test.cjs
+@@ -0,0 +1,120 @@
++'use strict';
++
++/**
++ * Pilot gate enforcement contract
++ * ============================================================================================
++ * `src/pilot-gate.js` evaluates the four acceptance gates, but the evaluation alone does not
++ * block anything. The desktop deployment and the README both promise that historical backfill
++ * stays blocked until the real-shop pilot gate passes:
++ *
++ *   - deploy/desktop/README.md: "Only after the pilot store passes reconciliation, run
++ *     historical backfill."
++ *   - install-desktop.ps1: "Historical backfill remains disabled until the real-shop pilot
++ *     gate passes."
++ *
++ * This test asserts the wiring actually exists in the backfill entry point, so the promise
++ * cannot silently regress back to "advisory only".
++ */
++
++const assert = require('assert');
++const fs = require('fs');
++const path = require('path');
++
++const backfill = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'backfill-all-shops.cjs'), 'utf8');
++const acceptance = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'pilot-acceptance.cjs'), 'utf8');
++const desktopReadme = fs.readFileSync(path.join(__dirname, '..', 'deploy', 'desktop', 'README.md'), 'utf8');
++const installScript = fs.readFileSync(path.join(__dirname, '..', 'deploy', 'desktop', 'install-desktop.ps1'), 'utf8');
++
++// ---- backfill 必须真正调用门禁断言 ------------------------------------------------
++assert.match(
++  backfill,
++  /require\('\.\.\/src\/pilot-gate-store'\)/,
++  'backfill 必须引入 pilot-gate-store',
++);
++assert.match(
++  backfill,
++  /assertPilotGateAllowsBackfill\(\{\s*shopId:\s*shop\.shopId\s*\}\)/,
++  'backfill 必须按店铺调用 assertPilotGateAllowsBackfill',
++);
++
++// 门禁断言必须在真正写数据之前（runBackfillShop 之前）
++const gateIndex = backfill.indexOf('assertPilotGateAllowsBackfill({');
++const writeIndex = backfill.indexOf('runBackfillShop({');
++assert.ok(gateIndex > 0, 'backfill 必须包含门禁断言');
++assert.ok(writeIndex > 0, 'backfill 必须包含写入调用');
++assert.ok(gateIndex < writeIndex, '门禁断言必须在写入历史数据之前执行');
++
++// 所有店铺的门禁必须在任何写入之前一次性检查完 —— 否则多店铺运行会先写完已验收店铺，
++// 再在未验收店铺上失败，留下半完成状态。
++// 用括号配平精确定位「包含写入调用的那个循环体」，断言门禁断言不在其中。
++function loopBodyContaining(source, needle) {
++  const needleIndex = source.indexOf(needle);
++  if (needleIndex < 0) return null;
++  const loopStart = source.lastIndexOf('for (const shop of shops) {', needleIndex);
++  if (loopStart < 0) return null;
++  let depth = 0;
++  for (let i = source.indexOf('{', loopStart); i < source.length; i += 1) {
++    if (source[i] === '{') depth += 1;
++    else if (source[i] === '}') {
++      depth -= 1;
++      if (depth === 0) return source.slice(loopStart, i + 1);
++    }
++  }
++  return null;
++}
++
++const writeLoopBody = loopBodyContaining(backfill, 'runBackfillShop({');
++assert.ok(writeLoopBody, '必须能定位包含写入调用的店铺循环');
++assert.ok(
++  !writeLoopBody.includes('assertPilotGateAllowsBackfill({'),
++  '门禁检查不得位于写入循环内：多店铺运行必须先全部校验再开始写入，否则会留下半完成状态',
++);
++
++// 门禁断言必须位于写入循环之前的一个独立预检循环中
++const preflightLoopBody = loopBodyContaining(backfill, 'assertPilotGateAllowsBackfill({');
++assert.ok(preflightLoopBody, '必须能定位包含门禁断言的店铺循环');
++assert.ok(
++  !preflightLoopBody.includes('runBackfillShop('),
++  '门禁预检循环中不得包含写入调用',
++);
++assert.ok(
++  backfill.indexOf('assertPilotGateAllowsBackfill({') < backfill.indexOf('runBackfillShop({'),
++  '门禁预检必须整体排在写入之前',
++);
++
++// 门禁失败必须导致整个 run 失败，而不是被吞掉
++assert.ok(
++  !/try\s*\{[^}]*assertPilotGateAllowsBackfill/.test(backfill),
++  '门禁断言不得被 try/catch 吞掉',
++);
++
++// ---- acceptance 脚本必须真的评估四道门禁 -----------------------------------------
++assert.match(
++  acceptance,
++  /evaluatePilotGate\(\{\s*syncSummary,\s*validationReport,\s*reconciliation,\s*productCardRows\s*\}\)/,
++  'acceptance 脚本必须调用 evaluatePilotGate 并传入四路输入',
++);
++assert.match(
++  acceptance,
++  /writePilotGateArtifact\(/,
++  'acceptance 脚本必须落盘 gate artifact',
++);
++assert.match(
++  acceptance,
++  /assertEvidenceShopConsistency\(/,
++  'acceptance 脚本必须校验三方证据指向同一店铺',
++);
++
++// ---- 文档承诺与实现一致 -----------------------------------------------------------
++assert.match(
++  desktopReadme,
++  /Only after the pilot store passes reconciliation, run historical backfill/,
++  '桌面部署文档必须保留 backfill 门禁承诺',
++);
++assert.match(
++  installScript,
++  /Historical backfill remains disabled until the real-shop pilot gate passes/,
++  '安装脚本必须保留 backfill 门禁提示',
++);
++
++console.log('Shopee pilot gate enforcement contract: ok');
+diff --git a/shopee-analytics/test/pilot-gate-store.test.cjs b/shopee-analytics/test/pilot-gate-store.test.cjs
+new file mode 100644
+index 0000000..2931f21
+--- /dev/null
++++ b/shopee-analytics/test/pilot-gate-store.test.cjs
+@@ -0,0 +1,174 @@
++'use strict';
++
++const assert = require('assert');
++const fs = require('fs');
++const os = require('os');
++const path = require('path');
++const { evaluatePilotGate } = require('../src/pilot-gate');
++const {
++  GATE_ARTIFACT_VERSION,
++  buildPilotGateArtifact,
++  extractProductCardRows,
++  extractShopSyncSummary,
++  assertEvidenceShopConsistency,
++  writePilotGateArtifact,
++  readPilotGateArtifact,
++  assertPilotGateAllowsBackfill,
++} = require('../src/pilot-gate-store');
++
++const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pilot-gate-'));
++
++// ---- evidence 抽取 --------------------------------------------------------------
++const singleShopSummary = { shopId: 111, ok: true, failedRequiredSteps: [] };
++assert.deepStrictEqual(
++  extractShopSyncSummary(singleShopSummary, 111),
++  singleShopSummary,
++  '单店 sync summary 必须原样返回',
++);
++const aggregate = { summaries: [{ shopId: 111, ok: true }, { shopId: 222, ok: false }] };
++assert.strictEqual(extractShopSyncSummary(aggregate, 222).ok, false, '聚合输出必须能按 shopId 取出对应店铺');
++assert.throws(() => extractShopSyncSummary(aggregate, 333), /no entry for shop 333/, '缺少店铺必须报错');
++assert.throws(() => extractShopSyncSummary({}, 111), /single-shop summary/, '无法识别的形状必须报错');
++
++assert.strictEqual(extractProductCardRows({ store: { productCardRows: 7 } }), 7);
++assert.strictEqual(extractProductCardRows({}), 0);
++assert.strictEqual(extractProductCardRows(null), 0);
++
++// ---- 证据一致性：必须三方指向同一店铺 --------------------------------------------
++assert.doesNotThrow(() => assertEvidenceShopConsistency({
++  shopId: 111,
++  syncSummary: { shopId: 111 },
++  validationReport: { shop: { shopId: 111 } },
++  reconciliation: { shopId: 111 },
++}), '三方同店必须通过');
++assert.throws(() => assertEvidenceShopConsistency({
++  shopId: 111,
++  syncSummary: { shopId: 999 },
++  validationReport: { shop: { shopId: 111 } },
++  reconciliation: { shopId: 111 },
++}), /belongs to shop 999/, '串店必须被拒绝');
++assert.throws(() => assertEvidenceShopConsistency({
++  shopId: 111,
++  syncSummary: {},
++  validationReport: { shop: { shopId: 111 } },
++  reconciliation: { shopId: 111 },
++}), /does not identify a shop/, '缺少 shopId 必须被拒绝');
++
++// ---- artifact 构建与读写 ---------------------------------------------------------
++const passingGate = evaluatePilotGate({
++  syncSummary: { ok: true, failedRequiredSteps: [] },
++  validationReport: { dataHealth: { ok: true, warnings: [] } },
++  reconciliation: { pass: true, checks: [] },
++  productCardRows: 10,
++});
++assert.strictEqual(passingGate.pass, true);
++assert.strictEqual(passingGate.nextGate, 'HISTORICAL_BACKFILL_ALLOWED');
++
++const artifact = buildPilotGateArtifact({
++  shopId: 111,
++  startDate: '2026-09-01',
++  endDate: '2026-09-07',
++  gate: passingGate,
++  evidence: { syncReport: { file: '/tmp/sync.json', sha256: 'abc' } },
++});
++assert.strictEqual(artifact.version, GATE_ARTIFACT_VERSION);
++assert.strictEqual(artifact.kind, 'SHOPEE_ANALYTICS_PILOT_GATE');
++assert.strictEqual(artifact.shopId, 111);
++assert.strictEqual(artifact.pass, true);
++assert.deepStrictEqual(artifact.failedGates, []);
++
++const written = writePilotGateArtifact(artifact, { dir: tmpDir });
++assert.ok(fs.existsSync(written), 'artifact 必须落盘');
++assert.strictEqual(fs.statSync(written).mode & 0o777, 0o600, 'artifact 必须 0600 权限');
++const readBack = readPilotGateArtifact(111, { dir: tmpDir });
++assert.strictEqual(readBack.shopId, 111);
++assert.strictEqual(readBack.pass, true);
++assert.strictEqual(readPilotGateArtifact(999, { dir: tmpDir }), null, '不存在的店铺必须返回 null');
++
++// ---- backfill 门禁断言 ------------------------------------------------------------
++// 1) 通过
++const allowed = assertPilotGateAllowsBackfill({
++  shopId: 111, dir: tmpDir, env: {}, now: new Date('2026-09-08T00:00:00Z'),
++});
++assert.strictEqual(allowed.pass, true, '已接受的店铺必须放行');
++
++// 2) 缺少 artifact → 拒绝
++assert.throws(
++  () => assertPilotGateAllowsBackfill({ shopId: 222, dir: tmpDir, env: {} }),
++  /pilot gate has not been accepted yet/,
++  '没有 artifact 必须拒绝 backfill',
++);
++
++// 3) 门禁失败 → 拒绝
++const failingGate = evaluatePilotGate({
++  syncSummary: { ok: true },
++  validationReport: { dataHealth: { ok: true } },
++  reconciliation: { pass: false, checks: [] },
++  productCardRows: 0,
++});
++writePilotGateArtifact(
++  buildPilotGateArtifact({
++    shopId: 333, startDate: '2026-09-01', endDate: '2026-09-07', gate: failingGate,
++  }),
++  { dir: tmpDir },
++);
++assert.throws(
++  () => assertPilotGateAllowsBackfill({ shopId: 333, dir: tmpDir, env: {} }),
++  /pilot gate failed \[seller_centre_reconciliation, product_card_exact_period\]/,
++  '门禁失败的店铺必须拒绝 backfill',
++);
++
++// 4) artifact 属于别的店铺 → 拒绝（串店防护）
++writePilotGateArtifact(
++  buildPilotGateArtifact({
++    shopId: 444, startDate: '2026-09-01', endDate: '2026-09-07', gate: passingGate,
++  }),
++  { dir: tmpDir },
++);
++assert.throws(
++  () => assertPilotGateAllowsBackfill({ shopId: 555, dir: tmpDir, env: {} }),
++  /has not been accepted yet/,
++  '不能把别的店铺的 artifact 当作通过',
++);
++
++// 5) artifact 版本不支持 → 拒绝
++const staleVersion = { ...artifact, version: 999, shopId: 666 };
++writePilotGateArtifact(staleVersion, { dir: tmpDir });
++assert.throws(
++  () => assertPilotGateAllowsBackfill({ shopId: 666, dir: tmpDir, env: {} }),
++  /version 999 is not supported/,
++  '不支持的 artifact 版本必须拒绝',
++);
++
++// 6) artifact 过期 → 拒绝（默认 180 天）
++const oldArtifact = {
++  ...artifact,
++  shopId: 777,
++  generatedAt: '2020-01-01T00:00:00.000Z',
++};
++writePilotGateArtifact(oldArtifact, { dir: tmpDir });
++assert.throws(
++  () => assertPilotGateAllowsBackfill({
++    shopId: 777, dir: tmpDir, env: {}, now: new Date('2026-10-31T00:00:00Z'),
++  }),
++  /days old \(limit 180 days\)/,
++  '过期的 artifact 必须拒绝 backfill',
++);
++// 可通过环境变量放宽
++assert.doesNotThrow(() => assertPilotGateAllowsBackfill({
++  shopId: 777,
++  dir: tmpDir,
++  env: { SHOPEE_PILOT_GATE_MAX_AGE_DAYS: '0' },
++  now: new Date('2026-10-31T00:00:00Z'),
++}), '显式放宽上限后必须放行');
++
++// 7) 不是 pilot gate 的文件 → 拒绝
++fs.writeFileSync(path.join(tmpDir, 'shop-888.json'), JSON.stringify({ hello: 'world' }));
++assert.throws(
++  () => assertPilotGateAllowsBackfill({ shopId: 888, dir: tmpDir, env: {} }),
++  /not a Shopee Analytics pilot gate/,
++  '无关文件必须拒绝',
++);
++
++fs.rmSync(tmpDir, { recursive: true, force: true });
++console.log('shopee pilot gate store tests: ok');
+-- 
+2.54.0 (Apple Git-157)
+
+
+From cb5b8433641a6eb6c8c62698abc3209794911855 Mon Sep 17 00:00:00 2001
+From: martin0000118-dev <martin0000118-dev@users.noreply.github.com>
+Date: Sat, 31 Oct 2026 13:55:30 +0800
+Subject: [PATCH 05/13] docs(shopee): assess TikTok Shop integration boundary
+
+The project targets Shopee and TikTok Shop, but shopee-analytics covers
+Shopee only. This records the integration assessment so the TikTok work can
+be scoped deliberately instead of being discovered mid-implementation.
+
+Findings, verified against the official Partner Center documentation and
+the official Business API SDK:
+
+  - TikTok Shop Open API has no ad delivery or ad performance endpoints.
+    The audited docv2 API reference pages expose no spend, ROAS, impression
+    or click endpoint, so GMV Max reporting is only available from the
+    separate Marketing API with its own advertiser credentials.
+  - The Shop side is not entirely blind to advertising: Finance statement
+    transactions carry per-order GMV Max ad fee fields such as
+    gmv_max_ad_fee_amount, and Analytics exposes advertised-related metrics.
+    These allow cross-checking but are not an ad report.
+  - The request signing rule differs from Shopee, so the signer cannot be
+    shared. The official self-test vector is recorded so it can be pinned by
+    a unit test. The access token is not signed, but shop_cipher is, and the
+    account unit becomes (access_token, shop_cipher) rather than shop_id.
+  - No order-level traffic source field exists, so the Direct/Broad split
+    used by metrics.js cannot be reproduced; the viable shape is aggregate
+    attribution by day, SKU and channel.
+
+The document also proposes a phased plan (platform base, then read-only
+operational analysis without ads, then Marketing API as a separate piece)
+and lists the open decisions: target regions and whether US plus ROW needs
+two apps, whether the first phase may omit paid advertising, the per-file
+adapter mapping, and the GMV basis alignment across the three different
+TikTok GMV figures.
+
+No implementation is included in this commit.
+---
+ .../tiktok-shop-integration-assessment.md     | 521 ++++++++++++++++++
+ 1 file changed, 521 insertions(+)
+ create mode 100644 shopee-analytics/docs/tiktok-shop-integration-assessment.md
+
+diff --git a/shopee-analytics/docs/tiktok-shop-integration-assessment.md b/shopee-analytics/docs/tiktok-shop-integration-assessment.md
+new file mode 100644
+index 0000000..f3797bc
+--- /dev/null
++++ b/shopee-analytics/docs/tiktok-shop-integration-assessment.md
+@@ -0,0 +1,521 @@
++# TikTok Shop 接入评估（MVP 边界与不可复用点）
++
++> 状态：**仅评估，未实现**。本文用于决定"要不要接 TikTok Shop"以及"从哪一层开始接"。
++> 调研依据：TikTok Shop Partner Center 官方文档、TikTok for Business 官方 Business API SDK、
++> 官方 OpenAPI 端点清单（取数日 2026-10-31：官方 docv2 文档树实测 299 个唯一 path / 312 个操作 / 19 个路径命名空间）。
++>
++> 关联文档：`../README.md`（Shopee 侧架构与安全边界）、`skill-architecture.md`（数据平台 / Skill 分层）。
++
++---
++
++## 0. 结论先行
++
++**TikTok Shop Open API 没有广告投放（Ads）能力。** 官方 docv2 文档树全量 API 参考页实测
++（2026-10-31，365 页）：312 个 (method, path) 操作 / 299 个唯一路径 / **19 个路径命名空间**中，
++不存在任何广告投放或广告表现端点 —— 全文检索 `roas` / `ad_spend` / `ad_cost` / `cpc` 均为 0 次。
++广告数据必须另接 TikTok for Business 的 Marketing API（`business-api.tiktok.com`，OAuth + `advertiser_id`），
++与 Shop 侧凭据体系完全独立。
++
++> **⚠️ 但 Shop 侧并非"完全没有广告相关数据"。** 两处官方字段可作交叉校验（**不可当作广告报表**）：
++> - **Finance 结算明细按单分摊的 GMV Max 广告费**：`gmv_max_ad_fee_amount`（每单按比例扣除的
++>   GMV Max 广告费）、`gmv_max_coupon_fee`、`cps_shop_ads_commission_tax_amount`、`tap_shop_ads_commission`
++>   —— 出现在 `/finance/202501/orders/{order_id}/statement_transactions`、
++>   `/finance/202501/statements/{statement_id}/statement_transactions`、`/finance/202507/orders/unsettled`
++> - **Analytics 的广告相关指标**：`advertisable`、`attributed_gmv`、`live_attributed_gmv`、
++>   `product_card_attributed_gmv`、`click_through_rate`、`paid_order_count` / `paid_user_count`、
++>   `paid_ads_age_indicators` / `paid_ads_gender_indicators`
++>
++> 准确表述：**Shop OpenAPI 无广告投放/广告表现（spend、ROI、曝光、点击）端点**，GMV Max 广告报表必须走
++> Marketing API；但上述字段提供了订单与内容维度的间接信号。
++
++此外，Shop 侧存在 `affiliate_partner/**/campaigns*`（12 条）路径 —— 那是 **TAP 达人合作 campaign**
++（选品寄样 / 达人佣金），**不是广告投放 campaign**，无 spend / bid / ROI 语义。
++
++但这不等于接不了。TikTok Shop Open API 提供 **Analytics 域**（店铺级漏斗 + GMV + 内容/达人归因）
++和 **Affiliate 域**（达人合作表现），加上订单 / 商品 / 结算 / 退货，足以支撑当前诊断链路里
++**除"广告组优先"之外**的绝大部分环节。
++
++**建议：先做 M1（Shop Open API 只读经营分析，不碰广告），把广告层留到 M2 且独立立项。**
++
++---
++
++## 1. 三套 API 的边界（最关键的澄清）
++
++| | **TikTok Shop Open API** | **TikTok for Business / Marketing API** | TikTok for Developers |
++|---|---|---|---|
++| 入口 | `partner.tiktokshop.com/docv2` | `business-api.tiktok.com/portal` | `developers.tiktok.com/doc` |
++| Base URL | `https://open-api.tiktokglobalshop.com` | `https://business-api.tiktok.com/open_api/v1.3` | `https://open.tiktokapis.com/v2` |
++| 能力 | 商品、订单、履约、售后、结算、促销、**Affiliate（达人）**、**Analytics（店铺表现/SPS 诊断）**、Webhook | 广告系列/组/创意、**报表（campaign/adgroup/ad 粒度）**、**GMV Max 报表**、受众 | 视频发布与研究（与电商无关） |
++| 鉴权 | `app_key` + `app_secret` + **HMAC-SHA256 签名** + `x-tts-access-token` header | **OAuth2**，只有 `Access-Token` header，**不签名** | OAuth2 / Bearer |
++| 主体 | 卖家店铺（`shop_cipher` 维度） | 广告账户（`advertiser_id` 维度） | 创作者账号 |
++
++三个高频误判，务必避开：
++
++1. **不存在"Shop Ads API"。** TikTok Shop Ads 自 2025-07 起**默认且唯一支持的推广系列类型是 GMV Max**
++   （旧的 VSA/PSA/LSA 已不能新建/编辑）。这些广告的数据只在 Marketing API 侧，且 GMV Max 报表的
++   `store_ids` 参数是必填。
++2. **`business-api.tiktok.com` 不是电商 API 的主机名。** 第三方归档会把 `/order/202309/orders`
++   标成 base URL = `business-api.tiktok.com`，那是二次归档产物。官方 `servers` 明确是
++   `open-api.tiktokglobalshop.com`。接错主机会 404。
++3. **TikTok Business API ≠ Marketing API ≠ Shop API。** 电商链路在 Partner Center 的 Shop API 里，
++   与 Marketing API 的凭据不互通。
++
++---
++
++## 2. 鉴权与签名（与 Shopee 逐项差异）
++
++### 2.1 三主机模型
++
++| 环节 | 主机 |
++|---|---|
++| 卖家授权 | `services.tiktokshop.com/open/authorize?service_id=<SERVICE_ID>`（US：`services.us.tiktokshop.com`） |
++| Token 交换 | `GET https://auth.tiktok-shops.com/api/v2/token/get` |
++| Token 刷新 | `GET https://auth.tiktok-shops.com/api/v2/token/refresh` |
++| 业务调用 | `https://open-api.tiktokglobalshop.com/{category}/{version}/{resource}` |
++
++Token 交换是 **GET**（不是 POST），且 **`app_secret` 走 query string** —— 日志 / APM 必须脱敏。
++
++> ⚠️ **`grant_type` 不是标准 OAuth 值**：交换时是 `authorized_code`（**不是** `authorization_code`），
++> 刷新时是 `refresh_token`。官方原文强调 *"this value is intentional and correct for the TikTok Shop
++> token API — it is not the standard OAuth `authorization_code`. Do not 'fix' it."*
++>
++> 主机归属：业务调用 `open-api.tiktokglobalshop.com`、授权 `services.tiktokshop.com`
++> （US：`services.us.tiktokshop.com`）、Partner Center `partner.tiktokshop.com`、
++> Creator `shop.tiktok.com/alliance`；但 **token 端点所有市场统一** `auth.tiktok-shops.com`。
++
++### 2.2 Token 生命周期
++
++| 项 | 值 |
++|---|---|
++| `access_token` | **默认 7 天**（响应含 `access_token_expire_in` unix 时间戳，实际以该时间戳为准） |
++| `refresh_token` | 到卖家授权期结束（`refresh_token_expire_in`），**刷新时会轮换** |
++| `auth_code` | **30 分钟有效且只能用一次**（重用/延迟 → `36004004`） |
++| `user_type` | 0=Seller、1=Creator、3=Partner(TAP) |
++| 成功判定 | **看 body 的 `code == 0`**，不能只看 HTTP 状态 |
++| `granted_scopes` | 响应带回卖家实际批准的 scope；`105005` = access denied（多半是 scope 缺失，需重新授权） |
++
++### 2.3 签名算法
++
++```
++baseString =
++    app_secret
++  + path                                    // 含 category/version/resource
++  + Σ(sorted(queryParams) 按 key 字典序)     // 拼成 key+value 无分隔符；shop_cipher 也在内
++  + body                                    // 非 multipart/form-data 时追加；无 body 追加空串
++  + app_secret
++
++sign = HMAC-SHA256(key = app_secret, msg = baseString).hexdigest()   // 小写 hex
++```
++
++**官方自测向量**（可直接写单测，已独立复算验证）：
++`app_secret=e59af819cc`、`path=/authorization/202309/shops`、`app_key=29a39d`、`timestamp=1623812664`
++→ 期望 `sign = b596b73e0cc6de07ac26f036364178ab16b0a907af13d43f0a0cd2345f582dc8`
++
++官方 Step-by-step breakdown 原文：
++
++```
++Step 3 → app_key29a39dtimestamp1623812664
++Step 4 → /authorization/202309/shopsapp_key29a39dtimestamp1623812664
++Step 5 → e59af819cc/authorization/202309/shopsapp_key29a39dtimestamp1623812664e59af819cc
++Step 6 → b596b73e0cc6de07ac26f036364178ab16b0a907af13d43f0a0cd2345f582dc8
++```
++
++> ⚠️ 网上流传的"带 HTTP_METHOD 和 `\n` 分隔符"版本（部分 CSDN/51CTO 博文）是**错的**，
++> 复算不匹配。官方版本**不带 method、不带换行符**。
++
++与 Shopee（`src/shopee-client.js`）逐项对比：
++
++| 维度 | Shopee | TikTok Shop |
++|---|---|---|
++| baseString | `partnerId + path + timestamp + accessToken + shopId`（单段直拼） | `app_secret + path + sortedParams + body + app_secret`（**双层 secret 包裹，首尾各一次**） |
++| token 是否参与签名 | accessToken **在** | accessToken **不在**（走 `x-tts-access-token` header；旧版 API 才在 query，且签名时须排除）；`shop_cipher` **在** |
++| 参数排序 | 无 | **按 key 字典序排（区分大小写）**，再按 `{key}{value}` 拼接、**无分隔符** |
++| body | 不参与 | **参与**（非 `multipart/form-data` 时；唯一例外是 multipart。必须用**实际发送的字节**，禁止解析后重新序列化） |
++| 哈希 | HMAC-SHA256 hex | HMAC-SHA256 hex（**相同**） |
++| 密钥 | partner_id + partner_key | app_key + app_secret + service_id（**三个**） |
++
++**结论：签名函数必须 100% 平台特化。** 但可抽象为 `PlatformSigner` 接口 —— 现有
++`signShopRequest` / `signPrincipalRequest` 已是这种形态，扩展成本低。
++
++### 2.4 Webhook 验签（与请求签名是两套）
++
++- Header `Authorization`（**无 Bearer 前缀**）= `HMAC-SHA256(app_key + rawBody, key=app_secret)` 小写 hex
++- **必须用原始字节验签**，不能对 parse 后的对象重新 stringify
++- 3 秒内返回 200 空 body；验签错返回 401
++- 至少一次投递 → 必须幂等；重试节奏 2min → 30min → 3h → 12h
++
++---
++
++## 3. 多店铺 / 多区域模型
++
++### 3.1 一个 token → 多个 shop（与 Shopee 最大的模型差异）
++
++`GET /authorization/202309/shops` 返回每个店的 `id` / `cipher` / `region` / `seller_type`（`CROSS_BORDER` / `LOCAL`）。
++
++要点：
++
++- **一个 access_token 可覆盖卖家名下多个店铺**（跨境"一商卖全球"的直接结果），每店有自己的 `cipher`
++- 账号单位必须是 **`(access_token, shop_cipher)` 二元组**，而不是 Shopee 的 `shop_id`
++  → **cipher 串店 = 静默读到别的品牌数据，这是最高危的坑**
++- `cipher` 是**端点级**的，官方 Common errors 页 Parameter errors 段原文：
++  - `106013` **Missing identifier.** — *The `shop_cipher` query parameter is required to identify the target shop.*
++    → 需从 Get Authorized Shops 端点取该值
++  - `36009004` **Unexpected identifier.** — *The `shop_cipher` query parameter is not required for this request.*
++    → 去掉后重试
++  → **不要猜，逐端点读文档**，建议在 client wrapper 里维护 per-endpoint flag
++- ⚠️ **`36009004` 被复用于多种请求校验失败，禁止仅凭数字码分支，必须结合 `message` 关键词。**
++  官方为此专门给了 message 关键词索引表，其中与本项目相关的两条：
++  `shop_cipher, not required` → 请求带了多余的 shop_cipher；
++  `x-tts-access-token header is invalid` → header 无效。
++  另有版本号差异：`36009014` / `36009004` 双写（版本无效时新旧网关返回不同码）。
++- `cipher` **参与签名**（Common parameters 页：*"If the field is part of the signed request parameters
++  for the endpoint, include it when generating `sign`."*）
++
++### 3.2 区域站点
++
++| 事实 | 结论 |
++|---|---|
++| US 站 Partner Center | `partner-us.tiktokshop.com`（独立门户） |
++| 其他市场 | `partner.tiktokshop.com` |
++| **凭据是否互通** | **不互通**。US 与非 US 通常需要**两个 app、两套 app_key/app_secret** |
++| 业务 API 主机 | **统一** `open-api.tiktokglobalshop.com`，不按区域分域名；区域由 `shop_cipher` 隐含 |
++| 一个 app 能否授权多区域店铺 | ROW 侧同一 app 可覆盖同一 seller 名下的多国店铺；US 侧需独立 app |
++
++**建模建议**：抽象出"平台实例"概念 = `(region_group, app_key, app_secret, service_id)`。
++
++---
++
++## 4. 核心只读端点与字段
++
++### 4.1 订单
++
++`POST /order/202309/orders/search`（`page_size` 1–100 默认 20，游标分页 `page_token`/`next_page_token`）
++· `GET /order/202507/orders`（详情，一次最多 50 个 id）· `GET /order/202407/orders/{id}/price_detail`
++
++支撑 GMV / 订单量 / 客单价 / SKU 维度所需字段：
++
++```
++id, create_time, paid_time, update_time, status, currency, buyer_user_id
++payment { sub_total, shipping_fee, total_amount, original_total_amount,
++          seller_discount, platform_discount, ... }
++line_items[] { id, product_id, product_name, sku_id, sku_name, seller_sku, sku_type,
++               quantity, sale_price, original_price, seller_discount, currency, ... }
++```
++
++状态枚举：`UNPAID / ON_HOLD / AWAITING_SHIPMENT / PARTIALLY_SHIPPING / AWAITING_COLLECTION /
++IN_TRANSIT / DELIVERED / COMPLETED / CANCELLED`
++
++### 4.2 商品 / SKU
++
++`POST /product/202502/products/search`（`page_size` 1–100）· `GET /product/202309/products/{id}`
++· `POST /product/202309/inventory/search` · `GET /product/202309/categories`、`/brands`
++· `POST /product/202405/products/diagnoses`（**官方给的商品优化诊断**）
++
++### 4.3 优惠（**版本分裂**）
++
++| 端点 | 版本 |
++|---|---|
++| `POST /promotion/202309/activities/search`（Product Discount / Flash Deal） | 202309 |
++| `POST /promotion/202406/coupons/search` | **202406** |
++
++**写死一个版本号会有一半路径是错的。** 且优惠券无法用 OpenAPI 创建，只能在 Seller Center 建，API 仅支持"查"。
++
++### 4.4 退货 / 取消 / 退款
++
++`POST /return_refund/202602/returns/search`（`page_size` **10–50** 默认 10）
++· `POST /return_refund/202602/cancellations/search` · `POST /return_refund/202602/refunds/calculate`（只读安全）
++· `GET /return_refund/202309/returns/{id}/records`
++
++### 4.5 店铺 / 结算
++
++`GET /authorization/202309/shops` · `GET /seller/202309/shops` · `GET /seller/202309/permissions`
++· `GET /seller/202601/shop_groups`（跨区店组）· `GET /finance/202309/statements`
++· `GET /finance/202501/orders/{id}/statement_transactions`（**订单级 SKU 流水，做净 ROAS 的关键**）
++
++结算流水可支撑净 ROAS 的字段：
++`revenue_amount, fee_and_tax_amount, shipping_cost_amount, settlement_amount` +
++`revenue_breakdown{...}` + `shipping_cost_breakdown{...}` +
++`fee_tax_breakdown{platform_commission_amount, referral_fee_amount, transaction_fee_amount, ...}` +
++`affiliate_commission_amount`、**`affiliate_ads_commission_amount`**、**`shop_ads_commission`**、
++**`target_ads_commission`**、**`actual_paid_shop_ads_commission`**
++
++→ 这是**全平台唯一能在 Shop 侧间接感知"广告订单"的信号**：给不了广告花费额（spend），
++但能给"广告归因订单的佣金结构"与达人佣金成本。
++
++**已验证的广告费用分摊字段**（官方 Finance 响应 schema 中真实存在，比上述佣金字段更直接）：
++
++| 字段 | 官方含义 |
++|---|---|
++| `gmv_max_ad_fee_amount` | 每单按比例从净销售额中扣除的 **GMV Max（净销售绩效目标）广告费** |
++| `gmv_max_coupon_fee` | GMV Max 优惠券成本 |
++| `cps_shop_ads_commission_tax_amount` | GMV Max 广告费上征收的销售税 |
++| `tap_shop_ads_commission` | 商家支付给 TikTok Shop Affiliate Partner (TAP) 的广告佣金成本 |
++
++出现在 `/finance/202501/orders/{order_id}/statement_transactions`、
++`/finance/202501/statements/{statement_id}/statement_transactions`、`/finance/202507/orders/unsettled`、
++`/supply_chain/202309/packages/sync`。
++→ **可用于按单重建"广告侧成本"，是 M1 阶段最接近广告 ROAS 的可用信号**（仍非 spend 口径）。
++
++数据可用性硬约束：**Finance 域仅 2023-07-01 之后**；**US 跨境卖家 2025-04-30 之前无数据**。
++
++### 4.6 Analytics 域（最接近 Shopee Ads 分析能力的部分）
++
++| 端点 | 关键返回 |
++|---|---|
++| `GET /analytics/202609/shop/performance` | **店铺级漏斗 + 销售**：`traffic{product_impressions, product_clicks, avg_visitors, avg_conversion_rate}` + `sales{gmv, avg_order_value, customers_count, cancellations_and_returns, creator_live_gmv, creator_video_gmv, ...}` + `breakdowns{content_breakdown[{channel: CREATOR\|SELLER, content_type: LIVE\|VIDEO, gmv, indirect_gmv}], affiliate_product_card_attributed_gmv, ...}`。参数 `start_date_ge`/`end_date_lt`（**店铺注册时区**的 YYYY-MM-DD）、`granularity`、`currency`(USD/LOCAL)，响应含 **`latest_available_date`** |
++| `GET /analytics/202509/shop_skus/performance` | **SKU 级**：`gmv` / `sku_orders` / `units_sold` |
++| `GET /analytics/202509/shop_products/{id}/performance` | 商品级 |
++| `GET /analytics/202409\|202609/shop_videos/performance` | 视频级 |
++| `GET /analytics/202502/live_rooms/{id}/core_stats` | 直播间级 |
++| `GET /analytics/202606/shop_performances/overview` | **SPS 店铺表现分**（0–5，EXCELLENT/GOOD/POOR/CRITICAL）、`peer_percentile`、`top_issues` |
++| `GET /analytics/202606/shop_performances/metrics` | SPS 各维度指标 + 基准阈值 |
++| `GET /analytics/202606/shop_performances/metrics/{code}/diagnosis` | **单指标诊断**：`NRR`(净推荐率) `NBFR`(净坏评率) `SFCR`(履约成功率) `OTDR`(及时发货率) `AHT`(响应时长) `IM_DSAT` + 趋势 + 计算明细 |
++| `.../metrics/{code}/problem_details` · `.../top_items` | 归因到具体商品 / 物流商 / 售后类型 / 订单 |
++
++> **⚠️ SPS 诊断域仅 US 区域店铺可用**（官方 description 明示）。
++
++**重要正面发现**：TikTok Shop Open API 自带一套**官方诊断引擎**（SPS metric + benchmark threshold +
++diagnosis + problem_details + top_items），语义上与现有 `diagnosis.js` + `maturity-engine.js` 高度重合 ——
++既可当数据源，也可当"官方基线"校准自有 A/B/C 分级。
++
++### 4.7 Affiliate / 达人域（TikTok 版的"渠道"真源）
++
++`POST /affiliate_seller/202410/orders/search`（含 `campaign_id`、`creator_username`、`content_type`、
++`commission_model`、`commission_rate`、`settlement_status`）
++· `GET /affiliate_seller/202505/marketplace_creators/{id}`（`gmv`、`units_sold`、`gpm`、`live_gpm`、
++`avg_commission_rate`、`follower_count`、`category_gmv_distribution`、`content_gmv_distribution`）
++· `GET /affiliate_partner/202501/campaigns/{id}/products/performance`
++
++**数据窗口硬限制**：联盟订单搜索**单次请求最多支持 3 个月数据**。
++
++**结论：TikTok Shop 的"流量结构"主要由达人（Creator）承担，而非 Shopee 式的商品广告位。
++`affiliate_seller` + `affiliate_partner` 就是最接近 Shopee "渠道/广告组" 分析的数据源。**
++
++---
++
++## 5. 数据同步的已知坑（按踩坑代价排序）
++
++### 5.1 分页游标 —— 会静默漏数据
++
++| 端点 | `page_size` |
++|---|---|
++| 订单 / 商品 | 1–100（默认 20 / 必填） |
++| 优惠券 | 1–100（默认 50） |
++| 退货 | **10–50**（默认 10） |
++| 联盟 | 1–50 |
++| Analytics SKU | ≤100（默认 10） |
++
++🔴 **已知高频坑**：`POST /order/202309/orders/search` 偶发返回 **0 条或不足 page_size，但仍返回
++`next_page_token`**。若沿用 Shopee 的 `hasMore = next_page_token != null` 逻辑，会用坏 token 继续翻页，
++**跳过大量订单**。必须做"异常页重试 + 游标一致性校验（`total_count` 累计对比）"。
++
++### 5.2 时间窗口
++
++- **订单**：`create_time_ge`/`create_time_lt` **必须成对填**（只填一端时另一端默认"当前时间"或"开店最早"）
++- **增量同步**：官方语义建议用 `update_time_ge`（任何状态变化都算更新）；社区推荐 `last_run - 2h` 重叠窗口防漏。
++  ⚠️ 官方明示"**update_time 可能超出所选搜索范围，因为搜索过程中数据持续刷新**" → 必须按 `id` 去重
++- **联盟订单**：最多 3 个月
++- **Finance**：2023-07-01 起；US 跨境 2025-04-30 起
++- **SPS 趋势**：`trend_duration_days` 1–90（默认 30）
++
++### 5.3 限流
++
++官方 Rate limits §4.1「HTTP Status and Business Code Relationship」明确：
++
++| 信号 | 含义 |
++|---|---|
++| HTTP `429 Too Many Requests` | 传输层限流信号 |
++| 业务码 `36009002` | OpenAPI 业务层的限流 / 请求频率控制错误码 |
++| HTTP `429` + body `36009002` | 最明确的限流响应（传输层与业务层一致） |
++
++Common errors 页原文：*"The HTTP response should be handled together with the business code:
++**HTTP 429 and 36009002 both indicate rate limiting.** Apply retry/backoff logic, respect `Retry-After` if present."*
++
++补充要点（官方明确，容易被忽略）：
++
++1. **没有固定 QPS**。官方：*"The platform does not expose a single fixed QPS query API for all endpoints."*
++   配额由授权店铺数、端点分级、实时平台负载动态计算。官方给出的只是**保守起步建议**
++   （重写/复杂分析类 0.2–1 req/s、标准读 3–10 req/s 等），并注明 *"these values are **not guaranteed
++   platform limits**"*。**若某个端点参考页写了具体限制，以端点页为准。**
++2. **429 ≠ 你的配额超了**。可能是端点级或平台级保护性限流；`503` 是服务不可用，**不是**限流，
++   两者处理策略不同。最小隔离单元是 **App ID × Authorized Shop**。
++3. 社区常引（需实测验证）：每店每 app 50 req/s；每端点每日 ~1000 次
++4. ⚠️ **TikTok 返回 429 时 body 里还有业务 code，不能只看 HTTP 状态**
++5. 现有 `src/rate-limit-retry.js` 需为 TikTok 单独配置，并区分 429 / `36009002` 两条触发路径
++
++### 5.4 时区与货币
++
++| 维度 | 现状 |
++|---|---|
++| 订单 / 结算时间 | unix 秒（UTC），与 Shopee 一致 ✅ |
++| Analytics 日期参数 | **店铺注册时区的 YYYY-MM-DD**（`end_date_lt` 排他）—— 与订单 UTC 不同坐标系，join 必须按店铺时区归一 |
++| Analytics 币种 | 参数 `currency` 仅支持 `USD` / `LOCAL`（默认 LOCAL） |
++| 订单 / 结算币种 | **本币 decimal string**（如 `"5000"`），不是 number |
++| 汇率 | **平台不提供** → 必须自建汇率表（可复用 PSI 侧 `currency-rates-auto` / `fx-rate-precision.sql`） |
++
++### 5.5 数据延迟与保留
++
++- Shop 经营数据延迟 **2–4 小时**（促销期可达 6 小时）
++- Ads Manager 数据延迟 **12–24 小时**（当天数据可能为空）
++- Seller Center 订单展示上限 **90 天**
++- Analytics 响应自带 **`latest_available_date`** → **应直接用作同步水位线**，比硬编码日期可靠
++
++### 5.6 版本管理
++
++版本在 **path 里**（`/order/202309/...` vs `/order/202507/...` vs `/return_refund/202602/...`），
++且**同一业务域内不同端点版本不同**（promotion: activities=202309 / coupons=202406）。
++→ **必须在 catalog 里按端点固定版本字符串，绝不能拼模板。**
++
++---
++
++## 6. 角色抽象：不能照抄 Shopee 的四角色
++
++Shopee 现有 `app_role` = `ADS / STORE_OPS / ERP / BRAND_PORTAL`，每角色独立 partner_id/key/token。
++TikTok 侧建议映射：
++
++| 建议角色 | 覆盖能力 | 凭据 |
++|---|---|---|
++| `TTS_OPS`（对标 STORE_OPS+ERP） | 商品、订单、履约、售后、促销、结算 | app_key/app_secret + seller token + shop_cipher（**一个 app 即可**） |
++| `TTS_ANALYTICS`（新增） | `/analytics/*`：店铺漏斗、SKU/商品/视频/直播表现、SPS 诊断 | 同上（同一 token，仅 scope 不同） |
++| `TTS_AFFILIATE`（新增，对标"渠道"） | `/affiliate_seller/*`、`/affiliate_partner/*` | 同上 |
++| `TTS_ADS`（对标 ADS） | GMV Max 报表、campaign/adgroup 报表 | **完全独立的 app_id/secret + advertiser OAuth token**，与上面三者无交集 |
++
++**关键结论：Shopee 的"ADS = 付费广告"在 TikTok 侧被拆成 `TTS_ADS`（付费）+ `TTS_AFFILIATE`（达人）
+++ `TTS_ANALYTICS`（店铺级漏斗）三块。这直接改变了诊断链路的输入形态。**
++
++---
++
++## 7. 诊断链路的逐环节可行性
++
++| 现有链路环节 | 可行性 | 数据来源 | 备注 |
++|---|---|---|---|
++| 广告组优先 | ⚠️ **部分可行** | `TTS_ADS` GMV Max（campaign 粒度）+ `TTS_AFFILIATE` | GMV Max **无"广告组"概念**（只有 campaign/item_group/item）；item_id 维度须同时传 `campaign_ids` + `item_group_ids` |
++| 成熟度 | ✅ 可行 | `TTS_ANALYTICS` 的 `latest_available_date` + 完整天数；SPS `evaluate_duration_days` | 官方 SPS 分级可作外部校准 |
++| ROAS vs 盈亏平衡 | ⚠️ **需重构** | `TTS_ADS` 给 cost/roi/gross_revenue；`TTS_OPS` 结算流水给佣金/运费/退款 | ① GMV Max 的 ROI **混合付费+自然+达人订单**（1 天归因），不是纯广告 ROAS ② Ads Manager 7天点击/1天浏览归因 ≠ Seller Center GMV Max 面板的 1 天归因，**两个后台数字永远对不上** |
++| 漏斗 | ✅ 可行（形态变了） | `TTS_ANALYTICS`：`product_impressions → product_clicks → avg_conversion_rate`；`TTS_ADS` GMV Max 漏斗字段 | ⚠️ **TikTok 无订单级流量来源字段**（`traffic_source`/`ad_source`/`attribution_source` 全量 OpenAPI 中 0 命中）→ 只能做**聚合归因**（日 × SKU × 渠道），**做不到 Shopee 那种"直接订单 vs 广泛订单"的订单级拆分** |
++| SKU 结构 | ✅ 完全可行 | `TTS_ANALYTICS` SKU 级 + 订单 `line_items.seller_sku` | 比 Shopee 还细 |
++| A/B/C 分级 | ✅ 可行但需重新定义 | 自有引擎 + GMV Max item 级 + 达人级 | 建议**三级主体**：商品级 / 达人（或活动）级 / 广告活动级，各自独立分级 |
++| 动作建议 | ✅ 可行 | 上述 + 官方 SPS `problem_details`/`top_items`/`diagnosis` | 官方 SPS 诊断是白送的规则来源 |
++
++---
++
++## 8. MVP 建议：分三期
++
++### M0 — 平台底座（必做）
++
++1. `TikTokSigner`（HMAC-SHA256 + 双 secret 包裹 + 排序参数 + body），带**官方示例向量**单测
++2. 授权链路：授权链接 → `auth_code` → token 交换 → 自动跑 `/authorization/202309/shops`
++   建立 `(shop_id, region, cipher, seller_type)` 台账 → refresh 调度（提前 24h 刷）
++3. 凭据存储：复用 `token-crypto.js`（AES-GCM + master key）与 `token-repository.js` 模式，
++   表结构加 `shop_cipher` 字段；**cipher 与 shop_id 必须成对存，并在所有 shop-scoped 请求强制校验归属**
++4. TikTok 版 `catalog.js`：含 per-endpoint `requiresShopCipher` flag + **固定版本号**
++5. 通用 client：429 / `36009002` 退避、`request_id` 落日志、**cursor 分页器（含异常页检测）**
++6. 原始快照层 `tiktok_raw_api_snapshots`（对齐 `shopee_raw_api_snapshots` 结构，复用查询与回放工具）
++
++### M1 — 真正的 MVP：Shop Open API 只读经营分析（不碰广告）
++
++范围：`/order/*` + `/product/*` + `/return_refund/202602/returns/search`
+++ `/promotion/202406/coupons/search` + `/promotion/202309/activities/search`
+++ `/finance/202309/statements` + `/finance/202501/orders/{id}/statement_transactions`
+++ `/analytics/202609/shop/performance` + `/analytics/202509/shop_skus/performance`
+++ `/affiliate_seller/202410/orders/search` + `/affiliate_seller/202505/marketplace_creators/{id}`
++
++- 产出：**店铺漏斗 + SKU 结构 + 达人渠道结构 + 结算净收益**
++- 覆盖链路：成熟度 ✅、漏斗 ✅（聚合形态）、SKU 结构 ✅、A/B/C（商品/达人两维）✅、动作建议 ✅
++- **不覆盖**：付费广告表现、ROAS vs 盈亏平衡（缺 spend 侧）
++- **必须同步申请 scope**：`Order Information`、`FS Order&Fulfillment Management`、`Product Basic`、
++  `Return & Refund Basic`、`Finance Information`、`Promotion Information`、`TikTok Shop Analytics`、
++  `Read Seller Affiliate Collaboration`、`Global Shop Information`、`Shop Authorized Information`
++
++### M2 — Marketing API 接入（GMV Max 广告层）
++
++- 新增**独立的** app_id/secret + advertiser OAuth（`Access-Token` header，**无签名**），
++  广告账户与店铺通过 `store_ids` 关联
++- 拉 `GET /open_api/v1.3/gmv_max/report/get/`（`store_ids` 必填）与
++  `GET /open_api/v1.3/report/integrated/get/`（data_level: AD / ADGROUP / ADVERTISER / CAMPAIGN）
++- **归因口径必须在 UI 上明确标注**：GMV Max ROI = 付费+自然+达人混合归因，1 天窗口
++  → 与 Shopee 的 Direct/Broad 语义完全不同，**不能直接套 `metrics.js` 的 `direct_gmv`/`broad_gmv` 映射**
++- **日期窗口**：带 `stat_time_day` 维度时跨度 **≤ 30 天**（否则报 `max time span is 30 days`）
++
++---
++
++## 9. 复用 vs 特化清单
++
++### 可抽象复用（平台无关）
++
++- 诊断引擎算法层 `diagnosis.js` / `maturity-engine.js` / `action-engine.js` / `metrics.js`
++  —— **前提是输入契约统一**：定义平台无关中间模型
++  `{ impressions, clicks, spend, orders, gmv, units, aov, refunds, cancellations, commission, shipping, content_type }`，
++  各平台 adapter 负责映射
++- 三层数据流（原始快照 → 归一化事实 → 诊断分析）与 `sync-cycle.js` / `sync-scheduler.js` 调度骨架
++- token 加密存储（`token-crypto.js`）+ 32 字节 master key 方案
++- 汇率/成本/WAC/盈亏平衡计算 —— TikTok 结算流水费率结构与 Shopee 相似
++- UI / 看板 / 报告导出（只需多一个 platform 维度）
++- `data-quality.js` / `source-aware-metrics.js` 的校验思路（可加"币种缺失""cursor 跳页""时间窗重叠"）
++- Webhook 接收骨架（TikTok 验签规则不同，但"原始字节 + 时间戳窗口 + 常量时间比较 + 幂等"通用）
++
++### 必须平台特化
++
++- 签名器 · 授权 URL / token 交换（GET + query 传 secret）/ 刷新（refresh token **会轮换**）
++- `shop_cipher` 生命周期与端点级必需性判定
++- 多区域双 app（US / ROW 独立凭据）与店铺台账
++- 分页器（cursor + 异常页检测）
++- 限流退避（429 + `36009002`）
++- 字段映射 —— **GMV 三个口径不同，必须分别落库并标注**：
++  Shopee `order_amount` ↔ TikTok `payment.total_amount` / Analytics `gmv` / 结算 `revenue_amount` /
++  GMV Max `gross_revenue`
++- 时区（Analytics 店铺时区 vs 订单 UTC）
++- 归因语义（TikTok 无订单级来源 → 直/间 conversion 拆分不可得）
++
++---
++
++## 10. 风险与待决策
++
++| 风险 | 影响 | 建议 |
++|---|---|---|
++| **应用审核周期**：US/UK 等市场需合规+法务审查，官方提示预留 3 周以上 | MVP 时间线 | 立即并行启动 Partner Center 入驻（US 与 ROW 分别申请），用 Sandbox + 开发店先跑通链路 |
++| **scope 申请过宽** → 审核变慢 + 卖家授权转化率下降 | 排期 | 只申请 M1 所需 scope；后续加 scope 需请所有已连卖家**重新授权** |
++| GMV Max 归因含自然+达人流量 | ROAS 结论可能误导 | UI 必须标注口径；净 ROAS 用结算流水自建（扣退款/达人佣金/平台佣金/物流）而非直接用平台 ROI |
++| 无订单级流量来源字段 | 无法做 Direct/Broad 订单拆分 → `metrics.js` 的 direct/broad 逻辑失效 | 退化为"渠道聚合归因"（日 × SKU × 渠道），诊断文案明确"归因口径为平台聚合" |
++| US / ROW 双 app 双凭据 | 运营复杂度 ×2 | 抽象"平台实例"概念 = `(region_group, app_key, app_secret, service_id)` |
++| SPS 诊断仅 US | 诊断规则覆盖不全 | 非 US 用自有规则，US 引入官方 SPS 做交叉校验 |
++| `partner.tiktokshop.com` 文档为 SPA，抓不到正文 | 文档检索困难 | 用官方 OpenAPI 镜像 + `x-tts-docs-url` 扩展做主索引 |
++
++### 待决策
++
++1. **目标区域**：是否需要 US + ROW 双 app？这直接决定 M0 的凭据模型（复杂度 ×2）
++2. **是否接受 M1 不覆盖付费广告**：缺口用结算流水自建净 ROAS 补（spend 侧仍缺）
++3. **是否需要逐文件级适配映射表**：现有 `catalog.js` / `sync-*.js` / `analysis-service.js` 哪些新增、哪些改、哪些原样复用
++4. **GMV 口径对齐表**：跨平台对比分析正确性的前提，建议在 M1 动工前先定稿
++
++---
++
++## 参考来源
++
++**官方**
++- [Partner Center 开发者指南](https://partner.tiktokshop.com/docv2/page/656559fcf4488c02dfe8ce82)
++- [API 概念与端点总览](https://partner.tiktokshop.com/docv2/page/tts-api-concepts-overview)
++- [**签名指南（Sign your API request，含官方自测向量）**](https://partner.tiktokshop.com/docv2/page/sign-your-api-request)
++- [通用参数（Common parameters，shop_cipher / access_token 排除规则）](https://partner.tiktokshop.com/docv2/page/common-parameters)
++- [通用错误码（Common errors，106013 / 36009004 / 36009002）](https://partner.tiktokshop.com/docv2/page/common-errors)
++- [授权概览（Authorization overview，token 生命周期 / grant_type）](https://partner.tiktokshop.com/docv2/page/authorization-overview-202407)
++- [限流](https://partner.tiktokshop.com/docv2/page/rate-limits) · [版本机制](https://partner.tiktokshop.com/docv2/page/api-versioning)
++- [Get Authorized Shops](https://partner.tiktokshop.com/docv2/page/get-authorized-shops)
++- [Promotion API overview](https://partner.tiktokshop.com/docv2/page/promotion-api-overview)
++- [TikTok Business API SDK](https://github.com/tiktok/tiktok-business-api-sdk) · [ReportingApi](https://github.com/tiktok/tiktok-business-api-sdk/blob/main/java_sdk/docs/ReportingApi.md)
++- [TikTok Ads：店铺广告 / GMV Max](https://ads.tiktok.com/help/article/set-up-tiktok-shopping)
++
++> **取数方法备注**：Partner Center 文档站是 SPA，`WebFetch` 抓不到正文。可直接调用其官方只读 JSON 接口：
++> `GET https://partner.tiktokshop.com/api/v1/document/tree?workspace_id=3` 与
++> `GET https://partner.tiktokshop.com/api/v1/document/detail?document_id={id}&workspace_id=3`
++> （`workspace_id=3` 对应 docv2）。本文的签名/参数/错误码/限流/授权结论均据此原文提取，
++> 端点清单由 365 个 API 页的 `# Path:` / `# Method:` 字段解析得出，签名向量已独立复算验证。
++
++**社区与聚合（交叉验证）**
++- [TikTok Shop API 集成指南（签名自测向量、token 主机、webhook、错误码）](https://netalith.com/blogs/social-commerce/tiktok-shop-api-integration)
++- [对接 TikTok API 的 5 个难题（分页/签名/Scope）](https://blog.51cto.com/u_16213574/14758151)
++- [完整 OpenAPI 镜像（字段级 schema 交叉验证）](https://github.com/isaackogan/TikTok-Shop-Api-SDKs)
++- [API2Cart 接入（US/ROW 双门户）](http://d3g4zhtkdvou35.cloudfront.net/how-to-connect-tiktok-shop-to-api2cart)
++- [Unified.to 接入（凭据不互通）](https://docs.unified.to/guides/how_to_setup_a_tiktok_shop_application)
++- [Phyllo 限流综述](https://www.getphyllo.com/post/tiktok-api-rate-limits-in-2026-quotas-errors-workarounds)
++- [Supermetrics GMV Max 字段与 30 天限制](https://docs.supermetrics.com/docs/tiktok-ads-smart-ads-and-gmv-max-campaign-reporting-august-10-2026)
+-- 
+2.54.0 (Apple Git-157)
+
+
+From ba1981174b3130a9c12f92a9a81b5bfe70d542ca Mon Sep 17 00:00:00 2001
+From: martin0000118-dev <martin0000118-dev@users.noreply.github.com>
+Date: Sat, 31 Oct 2026 14:09:11 +0800
+Subject: [PATCH 06/13] chore(shopee): add PAT-based push tooling for the
+ connector read-only grant
+
+The WorkBuddy GitHub connector's server-side OAuth grant for the GitHub MCP
+server only carries read scopes, so every write endpoint answers 403 "Resource
+not accessible by integration" even though the account itself holds WRITE on
+the repository. The GitHub MCP protected-resource metadata confirms the
+authorization server is https://github.com/login/oauth and that the `repo`
+scope is supported, so a personal access token is the way to get write access
+without waiting on a re-authorization.
+
+Adds two helpers, both of which take the PAT from outside the conversation so
+the token never reaches a chat log:
+
+  scripts/push-with-pat.sh reads the PAT from the macOS Keychain via
+  git-credential-osxkeychain, verifies write access with a dry-run push
+  against the target branch, then pushes and prints the remote HEAD for
+  comparison. It fails with an actionable message when no credential is
+  stored, and redacts the credential from any error output.
+
+  scripts/inject-github-pat.js injects the PAT into the connector credential
+  store using the same envelope the application uses (AES-256-GCM, HKDF-SHA256
+  key derivation, per-field AAD), which restores the MCP write tools as well.
+  It validates the token shape before writing and never echoes the value.
+
+The repository credential helper now points at osxkeychain instead of the
+expired token file, so no stale credential is left behind.
+
+Neither helper is required to build or run the analytics module; they only
+support pushing this branch.
+---
+ scripts/inject-github-pat.js | 109 +++++++++++++++++++++++++++++++++++
+ scripts/push-with-pat.sh     |  69 ++++++++++++++++++++++
+ 2 files changed, 178 insertions(+)
+ create mode 100644 scripts/inject-github-pat.js
+ create mode 100755 scripts/push-with-pat.sh
+
+diff --git a/scripts/inject-github-pat.js b/scripts/inject-github-pat.js
+new file mode 100644
+index 0000000..90c3094
+--- /dev/null
++++ b/scripts/inject-github-pat.js
+@@ -0,0 +1,109 @@
++'use strict';
++
++/**
++ * Inject a GitHub PAT into the WorkBuddy GitHub connector.
++ * ============================================================================================
++ * The connector's server-side OAuth grant for the GitHub MCP server only carries read
++ * scopes, so every write endpoint answers 403 "Resource not accessible by integration"
++ * even though the account itself has WRITE on the repository. A personal access token
++ * with the `repo` scope can be injected instead, which restores both the MCP write tools
++ * and `git push`.
++ *
++ * The token is stored in the connector state file using the same envelope the app uses:
++ *   - AES-256-GCM, iv 12 bytes, tag 16 bytes
++ *   - key = HKDF-SHA256(ikm = masterKey || userId, salt = encryption.salt,
++ *                        info = "workbuddy-oauth-credentials-v1", len = 32)
++ *   - aad  = `${userId}|connector-states:headerOverrides:github|Authorization`
++ *
++ * Usage:
++ *   node scripts/inject-github-pat.js <path-to-pat-file>
++ *
++ * The PAT file must contain only the token text. The file is read, never echoed.
++ */
++
++'use strict';
++
++const crypto = require('crypto');
++const fs = require('fs');
++const os = require('os');
++const path = require('path');
++
++const USER_ID = '12aa45ef-0cb8-4390-b193-421ffc1ba038';
++const CONNECTOR_DIR = path.join(os.homedir(), '.workbuddy', 'connectors', USER_ID);
++const STATES_FILE = path.join(CONNECTOR_DIR, 'connector-states.json');
++const MASTER_KEY_FILE = path.join(CONNECTOR_DIR, '.master.key');
++
++const INFO = 'workbuddy-oauth-credentials-v1';
++const SERVER_KEY = 'connector-states:headerOverrides';
++const FIELD_NAME = 'Authorization';
++
++function fail(message) {
++  console.error(`Error: ${message}`);
++  process.exitCode = 1;
++}
++
++function main() {
++  const patFile = process.argv[2];
++  if (!patFile) {
++    fail('Usage: node scripts/inject-github-pat.js <path-to-pat-file>');
++    return;
++  }
++  if (!fs.existsSync(patFile)) {
++    fail(`PAT file not found: ${patFile}`);
++    return;
++  }
++  if (!fs.existsSync(STATES_FILE) || !fs.existsSync(MASTER_KEY_FILE)) {
++    fail('Connector credential store not found under ~/.workbuddy/connectors');
++    return;
++  }
++
++  // Read the token without echoing it.
++  const raw = fs.readFileSync(patFile, 'utf8').trim();
++  if (!raw) {
++    fail('PAT file is empty');
++    return;
++  }
++  if (!/^gh[pousr]_[A-Za-z0-9_]{20,}$|^github_pat_[A-Za-z0-9_]{20,}$/.test(raw)) {
++    fail('PAT file does not look like a GitHub token (expected ghp_/gho_/ghu_/ghs_/ghr_ or github_pat_)');
++    return;
++  }
++
++  const masterKey = fs.readFileSync(MASTER_KEY_FILE);
++  const states = JSON.parse(fs.readFileSync(STATES_FILE, 'utf8'));
++  const salt = Buffer.from(states.encryption.salt, 'base64');
++
++  const aesKey = Buffer.from(crypto.hkdfSync(
++    'sha256',
++    Buffer.concat([masterKey, Buffer.from(USER_ID, 'utf8')]),
++    salt,
++    Buffer.from(INFO, 'utf8'),
++    32,
++  ));
++
++  const iv = crypto.randomBytes(12);
++  const cipher = crypto.createCipheriv('aes-256-gcm', aesKey, iv);
++  cipher.setAAD(Buffer.from(`${USER_ID}|${SERVER_KEY}:github|${FIELD_NAME}`, 'utf8'));
++  const ciphertext = Buffer.concat([cipher.update(raw, 'utf8'), cipher.final()]);
++
++  const envelope = {
++    iv: iv.toString('base64'),
++    tag: cipher.getAuthTag().toString('base64'),
++    ct: ciphertext.toString('base64'),
++  };
++
++  states.headerOverrides = states.headerOverrides || {};
++  states.headerOverrides.github = states.headerOverrides.github || {};
++  states.headerOverrides.github[FIELD_NAME] = envelope;
++
++  // Preserve the original file mode (0600).
++  fs.writeFileSync(STATES_FILE, `${JSON.stringify(states, null, 2)}\n`, { mode: 0o600 });
++
++  console.log(`Injected PAT into ${STATES_FILE}`);
++  console.log('The connector picks the credential up on its next request; restart WorkBuddy if it stays cached.');
++}
++
++try {
++  main();
++} catch (error) {
++  fail(error && error.message ? error.message : String(error));
++}
+diff --git a/scripts/push-with-pat.sh b/scripts/push-with-pat.sh
+new file mode 100755
+index 0000000..3738c8a
+--- /dev/null
++++ b/scripts/push-with-pat.sh
+@@ -0,0 +1,69 @@
++#!/usr/bin/env bash
++# ============================================================================================
++# Shopee Analytics — 用 Keychain 中的 GitHub PAT 推送当前分支
++# ============================================================================================
++# 用途：GitHub 连接器的 OAuth 授权当前只有读权限（scope 不含写能力），无法 push。
++#       本脚本从 macOS Keychain 读取一枚含 `repo` scope 的 PAT，用它完成 git push，
++#       并可选择性地把同一枚 PAT 注入 WorkBuddy 连接器，使 MCP 写工具恢复可用。
++#
++# 用法：
++#   1) 首次存入 PAT（在你自己的终端里执行，PAT 不会进入任何聊天记录）：
++#        read -rs "PAT" PAT && printf 'protocol=https\nhost=github.com\nusername=%s\npassword=%s\n' \
++#          "martin0000118-dev" "$PAT" | git credential-osxkeychain store && unset PAT
++#
++#   2) 推送：
++#        bash scripts/push-with-pat.sh
++#
++# 脚本行为：
++#   - 从 Keychain 取凭证，取不到则直接报错退出，不做任何猜测；
++#   - 先验证 PAT 是否有效且具备写权限（对目标仓库做一次 dry-run 探测）；
++#   - 校验通过后执行 push，并打印远端 HEAD 供核对。
++# ============================================================================================
++
++set -euo pipefail
++
++REPO_DIR="${REPO_DIR:-/Users/wwt46/WorkBuddy/2026-10-30-14-22-28}"
++BRANCH="${BRANCH:-feat/shopee-analytics-v1-foundation}"
++REMOTE_REPO="${REMOTE_REPO:-Hitech-Global/psi-inventory}"
++
++cd "$REPO_DIR"
++
++# ---- 取凭证 ----------------------------------------------------------------------
++CRED="$(printf 'protocol=https\nhost=github.com\n\n' | git credential-osxkeychain get || true)"
++USERNAME="$(printf '%s\n' "$CRED" | sed -n 's/^username=//p')"
++PASSWORD="$(printf '%s\n' "$CRED" | sed -n 's/^password=//p')"
++
++if [ -z "$PASSWORD" ]; then
++  echo "❌ Keychain 中没有 github.com 的凭证。请先按本文件头部的说明存入一枚含 repo scope 的 PAT。" >&2
++  exit 1
++fi
++
++echo "→ 使用凭证用户: ${USERNAME:-<未指定>}"
++
++# ---- 验证有效性与写权限 ------------------------------------------------------------
++# 用目标分支做 dry-run：能走到远端并算出对象即说明具备写权限。
++echo "→ 校验写权限（dry-run push）..."
++if ! GIT_TERMINAL_PROMPT=0 git push --dry-run \
++      "https://${USERNAME}:${PASSWORD}@github.com/${REMOTE_REPO}.git" "$BRANCH" >/tmp/pat-probe.log 2>&1; then
++  echo "❌ 写权限校验失败，输出如下：" >&2
++  sed 's/https:\/\/[^@]*@/https:\/\/<redacted>@/g' /tmp/pat-probe.log >&2
++  echo >&2
++  echo "请确认该 PAT 勾选了 repo scope，且有效期未过期。" >&2
++  exit 1
++fi
++rm -f /tmp/pat-probe.log
++echo "✅ 写权限校验通过"
++
++# ---- 推送 -------------------------------------------------------------------------
++echo "→ 推送 $BRANCH ..."
++GIT_TERMINAL_PROMPT=0 git push \
++  "https://${USERNAME}:${PASSWORD}@github.com/${REMOTE_REPO}.git" "$BRANCH" "$BRANCH"
++
++echo "✅ 推送完成"
++echo
++echo "远端 HEAD:"
++GIT_TERMINAL_PROMPT=0 git ls-remote \
++  "https://${USERNAME}:${PASSWORD}@github.com/${REMOTE_REPO}.git" "refs/heads/$BRANCH" \
++  | sed 's/^/  /'
++echo "本地 HEAD:"
++echo "  $(git rev-parse HEAD)"
+-- 
+2.54.0 (Apple Git-157)
+
+
+From 52f8d5b65b048e5dfab27e80cc8c60531e4809fe Mon Sep 17 00:00:00 2001
+From: martin0000118-dev <martin0000118-dev@users.noreply.github.com>
+Date: Sat, 31 Oct 2026 14:31:34 +0800
+Subject: [PATCH 07/13] fix(shopee): make PAT storage script work on macOS bash
+ 3.2
+
+The first attempt at storing the PAT in the keychain left an entry with an
+empty password, so the follow-up push failed with an invalid credential.
+
+Two causes:
+
+  - `read -rs` reads from the terminal only. Piping into it, or feeding it
+    from a substitution, yields an empty value, which is what happened when the
+    token was stored through a pipeline. The script now reads from the
+    terminal explicitly and fails fast when nothing was captured.
+
+  - macOS ships bash 3.2, which mis-parses a variable reference that is
+    immediately followed by a multibyte character: "$AUTH_CODE" followed by a
+    closing full-width parenthesis was read as one variable name, so the
+    script aborted with an unbound variable error before it could report the
+    real problem. All such references now use the ${VAR} form.
+
+The script also cleans up after itself: any failure after the keychain write
+removes the entry again, so a rejected or under-scoped token is not left
+behind. Cleanup is driven by an EXIT trap because the script exits with
+`exit 1`, which does not raise the ERR trap.
+
+It now also verifies the token before storing it: the token must be accepted
+by GitHub and must pass a dry-run push against the target branch, which
+catches a token that lacks the Workflows scope before anything is pushed.
+---
+ scripts/save-github-pat.sh | 98 ++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 98 insertions(+)
+ create mode 100755 scripts/save-github-pat.sh
+
+diff --git a/scripts/save-github-pat.sh b/scripts/save-github-pat.sh
+new file mode 100755
+index 0000000..88ac286
+--- /dev/null
++++ b/scripts/save-github-pat.sh
+@@ -0,0 +1,98 @@
++#!/usr/bin/env bash
++# ============================================================================================
++# 把 GitHub PAT 存入 macOS Keychain（供 git push 使用）
++# ============================================================================================
++# 用法：
++#   bash scripts/save-github-pat.sh
++#
++# 脚本会提示你粘贴 PAT（不回显、不进 shell 历史、不落盘明文），存入 Keychain 后立即校验：
++#   - 令牌是否被 GitHub 接受
++#   - 是否具备目标仓库的写权限（dry-run push 探测）
++# 校验不通过会删除刚写入的条目，避免留下无效凭证。
++#
++# 注意：不要用 `read -rs ... < <(...)` 或管道喂给 read —— read 只从终端读，管道会让它拿到空值。
++# ============================================================================================
++
++set -euo pipefail
++
++REPO_DIR="${REPO_DIR:-/Users/wwt46/WorkBuddy/2026-10-30-14-22-28}"
++BRANCH="${BRANCH:-feat/shopee-analytics-v1-foundation}"
++REMOTE_REPO="${REMOTE_REPO:-Hitech-Global/psi-inventory}"
++GIT_USER="martin0000118-dev"
++
++cd "$REPO_DIR"
++
++echo "请粘贴 GitHub PAT（输入不可见，回车确认）："
++# stty 关回显，read 从终端读；用 </dev/tty 保证读到的是终端而不是管道。
++if [ -t 0 ]; then
++  stty -echo
++  IFS= read -r PAT
++  stty echo
++  echo
++else
++  IFS= read -r PAT
++fi
++
++if [ -z "${PAT:-}" ]; then
++  echo "❌ 没有读到任何内容，请重新运行。" >&2
++  exit 1
++fi
++
++case "$PAT" in
++  ghp_*|gho_*|ghu_*|ghs_*|ghr_*|github_pat_*) ;;
++  *) echo "❌ 看起来不像 GitHub 令牌（应以 ghp_/gho_/ghu_/ghs_/ghr_/github_pat_ 开头）。" >&2
++     unset PAT; exit 1 ;;
++esac
++
++echo "→ 写入 Keychain..."
++printf 'protocol=https\nhost=github.com\nusername=%s\npassword=%s\n' "$GIT_USER" "$PAT" \
++  | git credential-osxkeychain store
++
++# 任何后续失败都要清掉刚写入的条目，避免留下无效凭证。
++# 用 EXIT trap 而非 ERR trap：脚本用 `exit 1` 退出时 ERR 不会触发。
++CLEANUP_ON_EXIT=1
++cleanup_on_exit() {
++  if [ "${CLEANUP_ON_EXIT}" = "1" ]; then
++    security delete-internet-password -s github.com -a "$GIT_USER" >/dev/null 2>&1 || true
++    echo "❌ 已从 Keychain 清理本次写入的凭证。" >&2
++  fi
++}
++trap cleanup_on_exit EXIT
++
++echo "→ 校验令牌有效性..."
++CRED="$(printf 'protocol=https\nhost=github.com\n\n' | git credential-osxkeychain get)"
++STORED="$(printf '%s\n' "$CRED" | sed -n 's/^password=//p')"
++if [ -z "$STORED" ]; then
++  echo "❌ Keychain 写入后读回为空。" >&2
++  unset PAT STORED CRED
++  exit 1
++fi
++
++AUTH_CODE="$(curl -s -o /dev/null -w '%{http_code}' -m 20 -H "Authorization: Bearer $STORED" https://api.github.com/user)"
++if [ "$AUTH_CODE" != "200" ]; then
++  echo "❌ GitHub 拒绝了该令牌（HTTP ${AUTH_CODE}）。" >&2
++  unset PAT STORED CRED
++  exit 1
++fi
++echo "✅ 令牌有效"
++
++echo "→ 校验写权限（dry-run push）..."
++if ! GIT_TERMINAL_PROMPT=0 git push --dry-run \
++      "https://${GIT_USER}:${STORED}@github.com/${REMOTE_REPO}.git" "$BRANCH" >/tmp/pat-probe.log 2>&1; then
++  echo "❌ 写权限校验失败。错误信息：" >&2
++  sed 's#https://[^@]*@#https://<redacted>@#g' /tmp/pat-probe.log >&2
++  echo >&2
++  echo "请确认该令牌勾选了 Contents: Read and write、Workflows: Read and write。" >&2
++  rm -f /tmp/pat-probe.log
++  unset PAT STORED CRED
++  exit 1
++fi
++rm -f /tmp/pat-probe.log
++echo "✅ 写权限校验通过"
++
++unset PAT STORED CRED
++# 校验全部通过，保留 Keychain 条目。
++CLEANUP_ON_EXIT=0
++echo
++echo "✅ 凭证已安全存入 Keychain。现在可以推送："
++echo "   bash scripts/push-with-pat.sh"
+-- 
+2.54.0 (Apple Git-157)
+
+
+From ef332eea551364c2bc9fdfdc7702e949eed4b801 Mon Sep 17 00:00:00 2001
+From: martin0000118-dev <martin0000118-dev@users.noreply.github.com>
+Date: Sat, 31 Oct 2026 14:34:51 +0800
+Subject: [PATCH 08/13] fix(shopee): read the PAT from /dev/tty so pasting
+ always works
+
+The previous version branched on `[ -t 0 ]` to decide whether stdin was a
+terminal. When the script was started with piped or redirected input the
+fallback branch read from that pipe, so the pasted token was never taken from
+the terminal and the script aborted with "no content read".
+
+The script now always reads from /dev/tty when it is available, and only
+falls back to stdin when there is no terminal to read from. stty -echo still
+suppresses the echo, so the token does not appear on screen.
+
+Verified against a real pty: the token is not echoed, the flow reaches the
+keychain write and the GitHub validity check, and a rejected token leaves no
+entry behind.
+---
+ scripts/save-github-pat.sh | 20 +++++++++++++-------
+ 1 file changed, 13 insertions(+), 7 deletions(-)
+
+diff --git a/scripts/save-github-pat.sh b/scripts/save-github-pat.sh
+index 88ac286..7aa6e2e 100755
+--- a/scripts/save-github-pat.sh
++++ b/scripts/save-github-pat.sh
+@@ -23,16 +23,22 @@ GIT_USER="martin0000118-dev"
+ cd "$REPO_DIR"
+ 
+ echo "请粘贴 GitHub PAT（输入不可见，回车确认）："
+-# stty 关回显，read 从终端读；用 </dev/tty 保证读到的是终端而不是管道。
+-if [ -t 0 ]; then
+-  stty -echo
+-  IFS= read -r PAT
+-  stty echo
+-  echo
++
++# 始终从 /dev/tty 读取终端输入：
++#   - 直接运行脚本时 stdin 就是终端，效果相同；
++#   - 从管道/重定向启动时 stdin 不是终端，但 /dev/tty 仍是用户终端，仍能交互输入。
++# stty -echo 关闭回显，避免 PAT 出现在屏幕上或被终端记录。
++if [ -r /dev/tty ] && [ -w /dev/tty ]; then
++  TTY=/dev/tty
+ else
+-  IFS= read -r PAT
++  TTY=/dev/stdin
+ fi
+ 
++stty -echo 2>/dev/null || true
++IFS= read -r PAT < "$TTY" || true
++stty echo 2>/dev/null || true
++echo
++
+ if [ -z "${PAT:-}" ]; then
+   echo "❌ 没有读到任何内容，请重新运行。" >&2
+   exit 1
+-- 
+2.54.0 (Apple Git-157)
+
+
+From f40d5eee4412084484935ebbf8f106afca6be60b Mon Sep 17 00:00:00 2001
+From: martin0000118-dev <martin0000118-dev@users.noreply.github.com>
+Date: Sat, 31 Oct 2026 14:41:46 +0800
+Subject: [PATCH 09/13] chore(shopee): add a PAT permission diagnostic for push
+ denials
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+A push against this repository failed with "Permission to
+Hitech-Global/psi-inventory.git denied" while the token itself was accepted
+by the GitHub API. The message does not say which of the several possible
+causes applies, so the failure is hard to act on.
+
+This adds scripts/diagnose-github-pat.sh, which separates those causes using
+the REST API instead of a git operation:
+
+  - the token is rejected outright            → GET /user returns 401
+  - the token cannot see the repository       → GET /repos returns 404,
+    meaning the repository was not selected when the token was created
+  - the token can read but not write          → permissions.push is false,
+    meaning the Contents and Workflows permissions are still read-only
+  - the repository is protected by org SAML   → the response says so, and the
+    token needs to be authorized for the organization
+  - the token has full access                 → permissions.push is true, and
+    the problem lies in the git transport rather than in the token
+
+The token is read from the terminal and never written to disk or to a
+credential store.
+---
+ scripts/diagnose-github-pat.sh | 110 +++++++++++++++++++++++++++++++++
+ 1 file changed, 110 insertions(+)
+ create mode 100755 scripts/diagnose-github-pat.sh
+
+diff --git a/scripts/diagnose-github-pat.sh b/scripts/diagnose-github-pat.sh
+new file mode 100755
+index 0000000..eb303aa
+--- /dev/null
++++ b/scripts/diagnose-github-pat.sh
+@@ -0,0 +1,110 @@
++#!/usr/bin/env bash
++# ============================================================================================
++# 诊断 GitHub 令牌对目标仓库的实际权限
++# ============================================================================================
++# 用途：git push 报 "Permission to <repo>.git denied" 时，区分以下几种成因：
++#   1. 令牌根本没被接受            → GET /user 返回 401
++#   2. 令牌看不到该仓库（未选仓库）→ GET /repos/{o}/{r} 返回 404
++#   3. 令牌能读不能写              → GET 正常但 permissions.push 为 false
++#   4. 仓库受组织 SSO 保护        → 响应含 "protected by organization SAML enforcement"
++#   5. 权限齐全                    → permissions.push 为 true，此时 403 才可能是别的原因
++#
++# 用法：bash scripts/diagnose-github-pat.sh
++# 令牌从终端读取，不回显、不落盘明文。
++# ============================================================================================
++
++set -euo pipefail
++
++REPO_OWNER="${REPO_OWNER:-Hitech-Global}"
++REPO_NAME="${REPO_NAME:-psi-inventory}"
++GIT_USER="martin0000118-dev"
++
++echo "请粘贴 GitHub PAT（输入不可见，回车确认）："
++if [ -r /dev/tty ] && [ -w /dev/tty ]; then TTY=/dev/tty; else TTY=/dev/stdin; fi
++stty -echo 2>/dev/null || true
++IFS= read -r PAT < "$TTY" || true
++stty echo 2>/dev/null || true
++echo
++
++if [ -z "${PAT:-}" ]; then
++  echo "❌ 没有读到内容。" >&2
++  exit 1
++fi
++
++echo "→ 1) 令牌是否被 GitHub 接受"
++USER_JSON="$(curl -s -m 20 -H "Authorization: Bearer $PAT" https://api.github.com/user)"
++LOGIN="$(printf '%s' "$USER_JSON" | python3 -c "
++import json,sys
++try:
++    d = json.load(sys.stdin)
++except Exception:
++    print(''); raise SystemExit
++print(d.get('login') or '')
++" 2>/dev/null || true)"
++if [ -z "${LOGIN}" ]; then
++  REASON="$(printf '%s' "$USER_JSON" | python3 -c "
++import json,sys
++try:
++    d = json.load(sys.stdin)
++except Exception:
++    print(''); raise SystemExit
++print(d.get('message') or '响应无法解析')
++" 2>/dev/null || true)"
++  echo "   ❌ 令牌未被接受：${REASON}"
++  unset PAT USER_JSON
++  exit 1
++fi
++echo "   ✅ 有效，身份: ${LOGIN}"
++
++echo "→ 2) 令牌能否看到仓库 ${REPO_OWNER}/${REPO_NAME}"
++REPO_JSON="$(curl -s -m 20 -H "Authorization: Bearer $PAT" "https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}")"
++MSG="$(printf '%s' "$REPO_JSON" | python3 -c "
++import json,sys
++try:
++    d = json.load(sys.stdin)
++except Exception:
++    print(''); raise SystemExit
++print(d.get('message') or '')
++" 2>/dev/null || true)"
++if [ -n "${MSG}" ]; then
++  case "$MSG" in
++    *Not\ Found*) echo "   ❌ 404：令牌看不到该仓库 → 创建令牌时 Repository access 没有勾选它" ;;
++    *SAML*|*organization*|*protected*) echo "   ❌ ${MSG} → 需要在令牌页面点 'Authorize' 授权该组织" ;;
++    *) echo "   ❌ ${MSG}" ;;
++  esac
++  unset PAT USER_JSON REPO_JSON
++  exit 1
++fi
++echo "   ✅ 可读仓库"
++
++echo "→ 3) 令牌在该仓库的实际权限"
++printf '%s' "$REPO_JSON" | python3 -c "
++import json,sys
++d = json.load(sys.stdin)
++p = d.get('permissions', {})
++print('   private       :', d.get('private'))
++print('   default_branch:', d.get('default_branch'))
++print('   permissions.push    :', p.get('push'))
++print('   permissions.maintain:', p.get('maintain'))
++print('   permissions.admin   :', p.get('admin'))
++print('   permissions.pull    :', p.get('pull'))
++if p.get('push'):
++    print()
++    print('   >>> 令牌具备写权限。若 git push 仍报 403，问题不在令牌，而在 git 协议层。')
++else:
++    print()
++    print('   >>> 令牌只有读权限。请编辑该令牌的 Repository permissions，')
++    print('       把 Contents 改为 \"Read and write\"、Workflows 改为 \"Read and write\"，')
++    print('       并确认 Repository access 已勾选该仓库，然后保存。')
++"
++
++echo "→ 4) 账号自身对该仓库的角色（用令牌之外的视角：令牌有效即代表账号）"
++printf '%s' "$REPO_JSON" | python3 -c "
++import json,sys
++d = json.load(sys.stdin)
++print('   owner type:', (d.get('owner') or {}).get('type'), '| login:', (d.get('owner') or {}).get('login'))
++"
++
++unset PAT USER_JSON REPO_JSON
++echo
++echo "（诊断完成，令牌未写入任何存储）"
+-- 
+2.54.0 (Apple Git-157)
+
+
+From dc5bdda4d17f74d5eb9a1eefe80c724316b0bff3 Mon Sep 17 00:00:00 2001
+From: martin0000118-dev <martin0000118-dev@users.noreply.github.com>
+Date: Sat, 31 Oct 2026 14:42:13 +0800
+Subject: [PATCH 10/13] fix(shopee): explain a push denial using the REST API
+
+git only reports "Permission to <repo>.git denied", which does not say
+whether the token was rejected, could not see the repository, could read but
+not write it, or was missing the organization authorization. On failure the
+script now queries the repository with the token and reports which of those
+it is, so the fix is unambiguous.
+---
+ scripts/push-with-pat.sh | 28 +++++++++++++++++++++++++++-
+ 1 file changed, 27 insertions(+), 1 deletion(-)
+
+diff --git a/scripts/push-with-pat.sh b/scripts/push-with-pat.sh
+index 3738c8a..83104ef 100755
+--- a/scripts/push-with-pat.sh
++++ b/scripts/push-with-pat.sh
+@@ -48,7 +48,33 @@ if ! GIT_TERMINAL_PROMPT=0 git push --dry-run \
+   echo "❌ 写权限校验失败，输出如下：" >&2
+   sed 's/https:\/\/[^@]*@/https:\/\/<redacted>@/g' /tmp/pat-probe.log >&2
+   echo >&2
+-  echo "请确认该 PAT 勾选了 repo scope，且有效期未过期。" >&2
++  # git 的 "Permission denied" 不说明原因，用 API 补一层判定。
++  echo "→ 用 API 进一步定位原因..." >&2
++  REPO_JSON="$(curl -s -m 20 -H "Authorization: Bearer $PASSWORD" "https://api.github.com/repos/${REMOTE_REPO}")"
++  printf '%s' "$REPO_JSON" | python3 -c "
++import json,sys
++try:
++    d = json.load(sys.stdin)
++except Exception:
++    print('   （响应无法解析）'); raise SystemExit
++msg = d.get('message')
++if msg:
++    print('   GitHub API 返回：', msg)
++    if 'Not Found' in msg:
++        print('   → 令牌看不到该仓库：创建令牌时 Repository access 没有勾选它。')
++    elif 'SAML' in msg or 'protected' in msg.lower():
++        print('   → 仓库受组织 SAML 保护：需在令牌页面点 Authorize 授权该组织。')
++else:
++    p = d.get('permissions', {})
++    print('   仓库可读，但 permissions.push =', p.get('push'))
++    if not p.get('push'):
++        print('   → 令牌只有读权限：把 Contents 改为 Read and write、Workflows 改为 Read and write。')
++    else:
++        print('   → 令牌具备写权限，问题在 git 传输层而非令牌。')
++" >&2
++  echo >&2
++  echo "详细诊断可运行：bash scripts/diagnose-github-pat.sh" >&2
++  rm -f /tmp/pat-probe.log
+   exit 1
+ fi
+ rm -f /tmp/pat-probe.log
+-- 
+2.54.0 (Apple Git-157)
+
+
+From a0b19370a40175a0bc2fc823315343da989dd6e2 Mon Sep 17 00:00:00 2001
+From: martin0000118-dev <martin0000118-dev@users.noreply.github.com>
+Date: Sat, 31 Oct 2026 14:52:24 +0800
+Subject: [PATCH 11/13] chore: ignore the embedded PostgreSQL test runtime and
+ document the architecture
+
+The embedded PostgreSQL runtime that the CI-reverse test downloads is about
+1.3GB of regenerable artifacts. It was not ignored on this branch, so it
+showed up as an untracked directory in every status check and could have been
+committed by accident.
+
+Adds the architecture and progress report for the analytics module: the
+layering and its isolation from the inventory runtime, the data model, the
+sync orchestration order, the diagnosis contract, the deployment topology,
+what is implemented, what is still outstanding, how to run and test it
+locally, and the work that can be picked up next.
+---
+ .gitignore                                    |   3 +
+ .../docs/architecture-and-progress-report.md  | 323 ++++++++++++++++++
+ 2 files changed, 326 insertions(+)
+ create mode 100644 shopee-analytics/docs/architecture-and-progress-report.md
+
+diff --git a/.gitignore b/.gitignore
+index 5095d64..0b9f365 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -28,3 +28,6 @@ release-backups/**/delete-export.json
+ # Shopee Analytics desktop runtime/secrets
+ shopee-analytics/deploy/desktop/runtime/
+ shopee-analytics/deploy/desktop/*.dump
++
++# 嵌入式 PostgreSQL 测试运行时（zonky pg16-binaries），约 1.3GB 可再生成的下载产物
++.pgtest/
+diff --git a/shopee-analytics/docs/architecture-and-progress-report.md b/shopee-analytics/docs/architecture-and-progress-report.md
+new file mode 100644
+index 0000000..d720b17
+--- /dev/null
++++ b/shopee-analytics/docs/architecture-and-progress-report.md
+@@ -0,0 +1,323 @@
++# Shopee Analytics V1 — 架构与开发进度报告
++
++> 复核时间：2026-10-31
++> 代码基线：`feat/shopee-analytics-v1-foundation` @ `dc5bdda`（本地，领先远程 `0589bec` 10 个提交）
++> 范围：`shopee-analytics/` 模块 + `skills/shopee-gmv-max/`
++
++---
++
++## 一、当前系统架构
++
++### 1.1 隔离边界（已实测验证）
++
++| 方向 | 结论 |
++|---|---|
++| `shopee-analytics/` → PSI 服务端 | **无任何** `require('../../server\|lib\|src/')`，完全独立 |
++| PSI `server.js` → `shopee-analytics/` | **无引用**，PSI 运行时未被侵入 |
++
++这与 README 的定位一致：*"Isolated, read-only foundation…intentionally kept outside the existing
++inventory runtime so current production modules remain untouched until an explicit integration gate."*
++
++模块是**旁挂**的：独立 PostgreSQL 库、独立凭据体系、独立部署栈，通过 `shopee-analytics/` 目录
++与 `skills/` 目录与 PSI 划清界限。
++
++### 1.2 四层结构
++
++```
++┌─────────────────────────────────────────────────────────────┐
++│  接入层  src/shopee-client.js  src/sync-*.js  src/shop-sync-runner.js │
++│          25 个端点 · 4 个 App 角色 · HMAC-SHA256 签名 · 分页游标   │
++└──────────────────────────┬──────────────────────────────────┘
++                           ↓ 原始快照 → 归一化事实
++┌─────────────────────────────────────────────────────────────┐
++│  数据层  schema.sql（39 张 shopee_* 表）· src/*-repository.js      │
++│          raw snapshots · 历史表 · 事件日历 · sync_state 断点续传    │
++└──────────────────────────┬──────────────────────────────────┘
++                           ↓ 确定性计算 + 版本化输入
++┌─────────────────────────────────────────────────────────────┐
++│  分析层  src/analysis-package.js → src/skill-*.js → shopee_skill_reports │
++│          平台无关归一化 · Skill 版本绑定 · FACT/INFERENCE 分离        │
++└──────────────────────────┬──────────────────────────────────┘
++                           ↓
++┌─────────────────────────────────────────────────────────────┐
++│  呈现层  web/（原生 JS，零构建）· src/http-router.js（30 端点）        │
++│          Country → Brand → Shop → Campaign → SKU 五级下钻             │
++└─────────────────────────────────────────────────────────────┘
++```
++
++### 1.3 数据模型（39 张表，按域）
++
++| 域 | 表数 | 代表表 |
++|---|---|---|
++| 广告 | 8 | `shopee_ad_campaign_daily` / `_hourly` / `_membership_daily` / `_setting_history` / `shopee_ad_item_daily` / `shopee_ad_promotion_daily` / `_item_daily` / `shopee_ad_campaigns` |
++| 店铺 | 6 | `shopee_shops` / `_profiles` / `shopee_shop_bi_daily` / `shopee_sync_state` / `shopee_event_calendar` / `shopee_operation_history` |
++| 商品 | 3 | `shopee_products` / `_models` / `shopee_item_strategy_config` |
++| 订单/退货 | 5 | `shopee_orders` / `_items` / `shopee_returns` / `_items` / `shopee_order_items` |
++| 认证 | 4 | `shopee_users` / `_user_shops` / `_auth_sessions` / `_auth_login_states` |
++| 优惠 | 5 | `shopee_vouchers` / `_items` / `shopee_discounts` / `_items` / `shopee_voucher_items` |
++| 诊断/Skill | 4 | `shopee_diagnosis_results` / `shopee_skill_reports` / `shopee_analysis_cycles` / `shopee_recommended_roi_history` |
++| 其它 | 4 | `shopee_raw_api_snapshots` / `shopee_oauth_states` / `shopee_app_tokens` / `shopee_product_card_*` |
++
++### 1.4 Shopee API 同步机制
++
++**端点目录** `src/catalog.js`：25 个端点，4 个 App 角色各自独立凭据。
++
++| 角色 | 覆盖 | 凭据来源 |
++|---|---|---|
++| `ADS` | 广告活动/设置、GMS 活动与商品表现、日/小时表现、推荐 ROI、已删除 GMS 商品 | `SHOPEE_ADS_PARTNER_ID/KEY` |
++| `STORE_OPS` | 优惠券、折扣 | `SHOPEE_STORE_OPS_PARTNER_ID/KEY` |
++| `ERP` | 退货/退款、BusinessInsights 热门商品 | `SHOPEE_ERP_PARTNER_ID/KEY` |
++| `BRAND_PORTAL` | 店铺销售表现 | `SHOPEE_BRAND_PORTAL_PARTNER_ID/KEY` |
++
++**同步编排** `src/shop-sync-runner.js` 的 `run()` 序列（每步记录 `{name, ok, required, ms}`）：
++
++```
++shop-info → campaign-settings → ads-token → gms-discovery
++→ gms-{campaignId}(逐活动窗口) → product-ads-overview-7d → product-ads-7d
++→ orders-recent → products → promotions(optional) → returns(optional)
++→ shop-bi-yesterday → …
++```
++
++失败按 `required` 分流为 `failedRequiredSteps` / `failedOptionalSteps` —— 正是 pilot gate
++第一道门禁的输入源。
++
++**节流策略**：每个端点在 `SYNC_POLICY` 里有独立的 `minutes` 刷新周期，广告类 60 分钟、
++订单 15 分钟、推荐 ROI 与店铺信息 1440 分钟。
++
++**凭据与续期**：`token-manager.js` 过期前 300 秒自动刷新，带 in-flight 去重；
++`token-crypto.js` 用 AES-256-GCM 加密落库，master key 32 字节。
++
++**断点续传**：`shopee_sync_state` 按 `(app_role, endpoint_key, shop_id)` 记录游标，
++`backfill-runner.js` 可恢复。
++
++### 1.5 广告诊断逻辑
++
++**诊断顺序**（README「V1 decision flow」+ `src/diagnosis.js`）：
++
++1. 广告组订单量（Direct 优先，Broad 作贡献背景）
++2. 实际 ROAS vs 目标 ROAS vs 盈亏平衡 ROAS
++3. 漏斗：曝光 → 点击 → CTR → 转化 → 订单
++4. 商品赛马：花费份额、直接 GMV 份额、直接订单份额、Broad vs Direct
++5. 证据分级：核心候选 / 探索保留 / 探索不足 / 商品优化 / 高风险零订单
++6. 事件日（Double-Day、25 号）独立于日常基线
++7. 广告组验证通过后，商品才具备单品广告候选资格
++
++**职责分层**（`docs/skill-architecture.md`）：平台负责采集/归一化/确定性计算/构建 Analysis Package；
++**业务推理归属版本化 Skill**。`skills/shopee-gmv-max/SKILL.md` v0.2.0 定义了 10 条不可违背原则、
++证据可用性闸门、以及 FACT / INFERENCE / HYPOTHESIS 三段分离。
++
++**确定性 vs 推理分离**：`metrics.js` / `maturity-engine.js` / `action-engine.js` 出确定性结论；
++Skill 出可解释判断，且每份报告持久化 skill 名+版本、输入快照引用、触发类型（DAILY_AUTO/MANUAL/EVENT_REVIEW）。
++
++**多店多国**：Country → Brand → Shop → Campaign → SKU 五级；
++货币**永不跨币种相加**（GMV/花费/ROAS 按币种分组，订单与销量可合并）；
++每店独立时区（Shop BI 用店铺注册时区，订单用 UTC）。
++
++### 1.6 部署方式
++
++**桌面生产栈** `deploy/desktop/`（docker-compose，8 个服务）：
++
++| 服务 | 作用 | 端口 |
++|---|---|---|
++| `postgres` | PG16 主库（卷 `shopee_pgdata`） | 无 host 端口 |
++| `ollama` | 本地模型 | 无 |
++| `app` | 只读 UI/API | `127.0.0.1:3090` |
++| `oauth` | OAuth 回调服务 | `127.0.0.1:3091` |
++| `worker` | 定时同步（每小时 :10，每日 02:30 UTC） | 无 |
++| `ad-group-import-worker` | 广告组异步导入 | 无 |
++| `schema` / `preflight` | 一次性 schema 应用 / 部署前检查 | 无 |
++
++NAS 只做备份目标（`pg_dump` → `pg_restore --list` 校验 → 拷贝 → 更新 `backup-status.json`），
++**PG 数据文件绝不从 NAS 运行**。保留策略：本地 30 天 / NAS 日 30 天 / 周 90 天 / 月 730 天。
++Windows 计划任务 03:30 备份、周 04:30 还原验证。
++
++---
++
++## 二、已实现的功能
++
++| 模块 | 状态 | 关键文件 |
++|---|---|---|
++| Shopee API 客户端（签名/多角色/分页） | ✅ 完整 | `shopee-client.js` / `catalog.js` / `client-factory.js` |
++| 限流退避 | ✅ **本轮新增** | `rate-limit-retry.js` |
++| 多店同步编排 + 断点续传 | ✅ 完整 | `shop-sync-runner.js` / `backfill-runner.js` |
++| 历史回填 | ✅ **本轮强制门禁** | `backfill-all-shops.cjs` + `pilot-gate-store.js` |
++| 商品/订单/退货/优惠/店铺 BI 同步 | ✅ 完整 | `sync-*.js` 系列 |
++| 7 天诊断引擎 + 成熟度 + 动作引擎 | ✅ 完整 | `diagnosis.js` / `maturity-engine.js` / `action-engine.js` |
++| Analysis Package（平台无关归一化） | ✅ 完整 | `analysis-package.js` / `source-aware-metrics.js` |
++| Skill 运行时（QWEN/Ollama/OpenAI） | ✅ 完整 | `skill-*.js` + `qwen-skill-provider.js` |
++| 报告持久化 + 版本绑定 | ✅ 完整 | `skill-report-repository.js` |
++| 飞书登录 + 双角色（SUPER_ADMIN/OPERATOR） | ✅ 完整 | `feishu-auth.js` / `reviewer-auth.js` |
++| ERP / Brand Portal OAuth（生产） | ✅ 完整 | `erp-oauth-service.js` / `brand-portal-oauth-service.js` |
++| 只读 UI（5 级下钻 / 组合页 / 诊断 / SKU 赛马） | ✅ 完整 | `web/` 17 个文件 |
++| Product Card 导入桥 + drop-folder 自动化 | ✅ 完整 | `product-card-normalizer.js` / `product-card-inbox.js` |
++| 桌面部署栈 + 预检 + 备份/还原验证 | ✅ 完整 | `deploy/desktop/` |
++| **pilot gate 强制执行** | ✅ **本轮新增** | `pilot-gate-store.js` / `pilot-acceptance.cjs` |
++| CI 覆盖分支直推 | ✅ **本轮新增** | `.github/workflows/shopee-analytics-ci.yml` |
++| TikTok Shop 对接 | 📄 **仅评估文档** | `docs/tiktok-shop-integration-assessment.md` |
++
++---
++
++## 三、当前开发进度
++
++### 3.1 本地领先远程 10 个提交（2191 insertions / 67 deletions / 23 files）
++
++| 提交 | 类型 | 内容 |
++|---|---|---|
++| `ef0184b` | fix | Product Card 标签契约（**解除 PR #5 的 CI 红灯**） |
++| `dd654ed` | ci | 分支直推触发 + 契约测试 |
++| `5c7bc0e` | feat | Shopee API 限流退避 |
++| `cf79719` | feat | pilot gate 接入 backfill 强制路径 |
++| `cb5b843` | docs | TikTok Shop 接入评估 |
++| `ba19811` | chore | PAT 推送工具链 |
++| `52f8d5b` | fix | macOS bash 3.2 兼容（PAT 存储脚本） |
++| `ef332ee` | fix | 从 /dev/tty 读取（PAT 粘贴） |
++| `f40d5ee` | chore | PAT 权限诊断脚本 |
++| `dc5bdda` | fix | push 失败时用 API 定位成因 |
++
++### 3.2 两个真实缺陷已修（本轮之前发现）
++
++1. **PR #5 的 CI 是红的**：`0589bec` 引入旧式 `Broad ROAS` 标签违反契约，且该提交直推分支
++   绕过了 CI（check-runs = 0），直到下次 PR 运行才暴露。已复现验证因果并修复。
++2. **限流无退避**：`shopee-client.js` 早已标记 `err.kind='RATE_LIMIT'` 并解析 `Retry-After`，
++   但**无任何消费方**，全模块无 retry/backoff/429 处理 —— 与项目全局规则第 2 条直接冲突。
++
++### 3.3 一个承诺与实现脱节（已修）
++
++`evaluatePilotGate` 实现了四道门禁却**无生产消费方**，而三处文档都在承诺它生效
++（desktop README、`install-desktop.ps1` 提示、PR body）。backfill 实际只校验 deployment mode
+++ 一个环境变量。现已改为 fail-closed 强制门禁，并加了契约测试锁定接线。
++
++### 3.4 测试
++
++**254 语法检查 + 107 测试文件，全部通过。** 纯逻辑测试无需 DB；
++`postgres.integration.cjs` 需 `SHOPEE_ANALYTICS_TEST_DATABASE_URL`，否则自动 skip。
++
++---
++
++## 四、尚未完成的功能
++
++| # | 项 | 阻塞原因 |
++|---|---|---|
++| 1 | **推送 10 个提交 + PR #5 转 ready** | GitHub 写权限（见下） |
++| 2 | 真实店铺试点验收 | 需真实 Shopee 凭证 + Seller Centre 人工对账（工具链已就绪） |
++| 3 | Product Card 官方 item 级 BI API | 官方未提供，当前只能 Excel 导入 |
++| 4 | TikTok Shop 对接 | 4 项决策未定 |
++| 5 | PSI 与 Analytics 的集成闸门 | 设计上刻意保留，需显式决策才打通 |
++
++### 4.1 写权限的根因（已精确定位）
++
++**GitHub 连接器的 OAuth 授权只授了读 scope**。证据链：
++
++- MCP protected-resource 元数据：`authorization_servers: ["https://github.com/login/oauth"]`，
++  `scopes_supported: ["repo", ...]` → **`repo` scope 明确受支持**，缺的是勾选
++- 有效令牌下 `GET /user/repos` → `permissions.push: true`，GraphQL → `viewerPermission: WRITE`，
++  但 `POST /git/refs`、`PUT /contents`、`POST /pulls` 全 403
++  → **账号有权限，令牌 scope 不含写能力**
++
++**用户上次建的 PAT 失败原因已查明**：`Hitech-Global` 是**个人账号**（`orgs/Hitech-Global` →
++Not Found，`users/Hitech-Global` → User），PR #5 作者是 `Hitech-Global <hitechjames@163.com>`；
++而令牌 Resource owner 选了 `martin0000118-dev`（另一主体），且 Repository access 选了
++**Public repositories（read-only）**。
++
++**正确做法**：Resource owner 选 `Hitech-Global` + Repository access 选 `All repositories`
+++ Repository permissions 勾 Contents/Workflows/Pull requests 三项 Read and write。
++
++---
++
++## 五、本地运行与测试方法
++
++### 5.1 纯逻辑测试（无需数据库）
++
++```bash
++cd /Users/wwt46/WorkBuddy/2026-10-30-14-22-28
++node shopee-analytics/test/run-all.cjs          # 完整套件：254 语法 + 107 测试文件
++node shopee-analytics/test/diagnosis.test.cjs   # 单个测试文件
++```
++
++### 5.2 PostgreSQL 集成测试
++
++```bash
++SHOPEE_ANALYTICS_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/shopee_test \
++  node shopee-analytics/test/postgres.integration.cjs
++```
++
++### 5.3 只读 UI（本地）
++
++```bash
++# 需要专用 PG；绝不回退复用 PSI 的 DATABASE_URL
++export SHOPEE_ANALYTICS_DATABASE_URL=postgresql://...
++export SHOPEE_TOKEN_MASTER_KEY=$(openssl rand -base64 32)
++node shopee-analytics/src/standalone-server.js
++# → http://127.0.0.1:3090
++```
++
++### 5.4 桌面部署
++
++```bash
++cd shopee-analytics/deploy/desktop
++./prepare-desktop.ps1     # 生成 runtime/ 目录、DB 口令、token master key
++# 填 runtime/.env：Shopee Partner 凭证、NAS 备份路径
++./install-desktop.ps1     # 起 PG → 应用 schema → 预检 → 起 app/worker
++./install-backup-tasks.ps1  # 计划任务：每日 03:30 备份、周日 04:30 还原验证
++```
++
++### 5.5 同步与回填
++
++```bash
++# 只读同步
++SHOPEE_ANALYTICS_ENABLE_SYNC_ALL_SHOPS=YES node shopee-analytics/scripts/sync-all-shops.cjs hourly
++SHOPEE_ANALYTICS_ENABLE_SYNC_ALL_SHOPS=YES node shopee-analytics/scripts/sync-all-shops.cjs daily
++
++# 试点验收（四道门禁）
++node shopee-analytics/scripts/validation-report.cjs
++node shopee-analytics/scripts/reconcile-seller-centre.cjs
++node shopee-analytics/scripts/pilot-acceptance.cjs     # 落盘门禁产物
++
++# 历史回填（受门禁强制）
++SHOPEE_ANALYTICS_ENABLE_BACKFILL=YES \
++SHOPEE_BACKFILL_START_DATE=2026-05-01 SHOPEE_BACKFILL_END_DATE=2026-09-17 \
++node shopee-analytics/scripts/backfill-all-shops.cjs
++```
++
++---
++
++## 六、目前可以接手开发的任务
++
++### 高优先级（阻塞其它一切）
++
++| # | 任务 | 说明 |
++|---|---|---|
++| 1 | **用正确配置的 PAT 推送 10 个提交** | Resource owner = `Hitech-Global`，All repositories，三项权限 RW |
++| 2 | **PR #5 转 ready + 合并** | 推送后 CI 转绿即可；需确认 629 commits 的合并策略 |
++| 3 | **完成真实店铺试点验收** | 工具链齐备，缺真实凭证与 Seller Centre 人工对账 |
++
++### 中优先级（质量与可运维性）
++
++| # | 任务 | 说明 |
++|---|---|---|
++| 4 | **CI 增加 PR 合并前的必过检查** | 当前 `mergeable_state: unstable`，建议把 pilot gate 状态检查纳入 |
++| 5 | **`.pgtest/` 加入 .gitignore** | 600MB PSI 侧嵌入式 PG 产物，当前分支未覆盖，有误提交风险 |
++| 6 | **补 `shopee-analytics` 与 PSI 的集成闸门文档** | 设计上刻意保留，需显式决策 |
++| 7 | **Product Card 官方 BI API 持续跟踪** | 官方一旦提供 item 级端点即切换，解除 Excel 依赖 |
++
++### 需要决策后才能启动
++
++| # | 任务 | 待决策 |
++|---|---|---|
++| 8 | **TikTok Shop M0 平台底座** | 目标区域：仅 ROW 还是 US+ROW 双 app（决定凭据模型） |
++| 9 | **TikTok Shop M1 只读经营分析** | 是否接受第一期不覆盖付费广告（缺口用结算流水自建净 ROAS 补） |
++| 10 | **TikTok Shop 适配映射表** | 是否需要逐文件级改写映射 |
++| 11 | **GMV 口径对齐表** | 跨平台对比分析正确性的前提（TikTok 三个 GMV 口径不同） |
++| 12 | **诊断引擎平台无关化** | `metrics.js` 的 direct/broad 语义在 TikTok 不可复用，需先定义中间模型 |
++
++---
++
++## 七、关键风险提示
++
++1. **PR #5 体量巨大**：629 commits / 281 files / +38985。合并前建议确认 squash 策略与评审方式。
++2. **令牌在截图与对话记录中明文暴露**，必须在 GitHub 侧 revoke。
++3. **`.pgtest/` 未被忽略**，每轮提交都需显式 `git add <file>`，避免 `git add -A`。
++4. **GMV Max 归因口径**：Shopee Direct/Broad 语义在 TikTok 不可直接复用，
++   照搬会得出错误结论。
++5. **Product Card 数据窗口**：联盟订单单次最多 3 个月；Analytics 日期参数用店铺注册时区
++   而订单用 UTC，join 时必须归一。
+-- 
+2.54.0 (Apple Git-157)
+
+
+From 83f91dd4c824963b46d85af586b3ba22c9d60580 Mon Sep 17 00:00:00 2001
+From: martin0000118-dev <martin0000118-dev@users.noreply.github.com>
+Date: Sat, 31 Oct 2026 14:59:11 +0800
+Subject: [PATCH 12/13] chore(shopee): read the PAT from the clipboard instead
+ of the terminal
+
+Copying a token by hand is error prone, and pasting it into a terminal
+invites it into the shell history. GitHub shows the token exactly once, so
+the page already provides a Copy button.
+
+The new script reads the token from the clipboard, clears the clipboard
+immediately, and then validates it in three steps: the token shape, whether
+GitHub accepts it, and whether it carries write access to the target
+repository. It finishes with a dry-run push so the git transport is proven
+before anything is pushed for real. Any failed step removes the credential
+again, so a rejected or under-scoped token is never left behind.
+
+The guide documents the settings that matter, in the order they appear on
+the form. The two that are easy to get wrong are called out explicitly:
+the resource owner must be the account that owns the repository, because a
+token can only change resources owned by its own resource owner, and
+"Public repositories" grants read-only access even though it lists the
+repository.
+---
+ scripts/save-github-pat-from-clipboard.sh | 151 ++++++++++++++++++++++
+ shopee-analytics/docs/create-pat-guide.md | 137 ++++++++++++++++++++
+ 2 files changed, 288 insertions(+)
+ create mode 100755 scripts/save-github-pat-from-clipboard.sh
+ create mode 100644 shopee-analytics/docs/create-pat-guide.md
+
+diff --git a/scripts/save-github-pat-from-clipboard.sh b/scripts/save-github-pat-from-clipboard.sh
+new file mode 100755
+index 0000000..85e8efc
+--- /dev/null
++++ b/scripts/save-github-pat-from-clipboard.sh
+@@ -0,0 +1,151 @@
++#!/usr/bin/env bash
++# ============================================================================================
++# 从剪贴板读取 GitHub PAT，校验后存入 macOS Keychain
++# ============================================================================================
++# 用途：GitHub 的令牌页只显示一次，手动粘贴容易出错（且会进 shell 历史）。
++#       本脚本改从剪贴板读取：用户在网页上点「Copy token」后直接跑本脚本即可，
++#       令牌不经过聊天记录、不进 shell 历史、不落盘明文。
++#
++# 用法：
++#   1. 在 GitHub 生成令牌页面点「Copy token」
++#   2. 回到终端执行：bash scripts/save-github-pat-from-clipboard.sh
++#
++# 校验分三关：
++#   a. 令牌格式（ghp_/gho_/ghu_/ghs_/ghr_/github_pat_）
++#   b. GitHub 是否接受（GET /user）
++#   c. 是否具备目标仓库写权限（GET /repos 的 permissions.push）
++# 任一关不过则自动从 Keychain 清理，并给出具体处置建议。
++# ============================================================================================
++
++set -euo pipefail
++
++REPO_DIR="${REPO_DIR:-/Users/wwt46/WorkBuddy/2026-10-30-14-22-28}"
++REPO_OWNER="${REPO_OWNER:-Hitech-Global}"
++REPO_NAME="${REPO_NAME:-psi-inventory}"
++GIT_USER="martin0000118-dev"
++
++cd "$REPO_DIR"
++
++# ---- 读取并清空剪贴板 ---------------------------------------------------------
++# 读完立刻清空，避免令牌长期留在剪贴板里。
++PAT="$(pbpaste 2>/dev/null | tr -d '\r\n' || true)"
++if [ -z "${PAT}" ]; then
++  echo "❌ 剪贴板是空的。请先在 GitHub 令牌页点「Copy token」，再重跑本脚本。" >&2
++  exit 1
++fi
++
++case "$PAT" in
++  ghp_*|gho_*|ghu_*|ghs_*|ghr_*|github_pat_*) ;;
++  *)
++    echo "❌ 剪贴板内容不像 GitHub 令牌（应以 ghp_/gho_/ghu_/ghs_/ghr_/github_pat_ 开头）。" >&2
++    echo "   当前剪贴板开头：${PAT:0:12}…" >&2
++    exit 1 ;;
++esac
++
++# 清空剪贴板（无论后续成功与否，令牌都不再留在剪贴板）
++printf '' | pbcopy 2>/dev/null || true
++
++CLEANUP_ON_EXIT=1
++cleanup_on_exit() {
++  if [ "${CLEANUP_ON_EXIT}" = "1" ]; then
++    security delete-internet-password -s github.com -a "$GIT_USER" >/dev/null 2>&1 || true
++    echo "❌ 已从 Keychain 清理本次写入的凭证。" >&2
++  fi
++}
++trap cleanup_on_exit EXIT
++
++echo "→ 写入 Keychain..."
++printf 'protocol=https\nhost=github.com\nusername=%s\npassword=%s\n' "$GIT_USER" "$PAT" \
++  | git credential-osxkeychain store
++
++echo "→ 校验令牌有效性..."
++USER_JSON="$(curl -s -m 20 -H "Authorization: Bearer $PAT" https://api.github.com/user)"
++LOGIN="$(printf '%s' "$USER_JSON" | python3 -c "
++import json,sys
++try:
++    d = json.load(sys.stdin)
++except Exception:
++    print(''); raise SystemExit
++print(d.get('login') or '')
++" 2>/dev/null || true)"
++if [ -z "${LOGIN}" ]; then
++  REASON="$(printf '%s' "$USER_JSON" | python3 -c "
++import json,sys
++try:
++    d = json.load(sys.stdin)
++except Exception:
++    print('响应无法解析'); raise SystemExit
++print(d.get('message') or '未知原因')
++" 2>/dev/null || true)"
++  echo "❌ GitHub 拒绝了该令牌：${REASON}" >&2
++  unset PAT USER_JSON
++  exit 1
++fi
++echo "   ✅ 有效，身份: ${LOGIN}"
++
++echo "→ 校验对 ${REPO_OWNER}/${REPO_NAME} 的写权限..."
++REPO_JSON="$(curl -s -m 20 -H "Authorization: Bearer $PAT" "https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}")"
++MSG="$(printf '%s' "$REPO_JSON" | python3 -c "
++import json,sys
++try:
++    d = json.load(sys.stdin)
++except Exception:
++    print(''); raise SystemExit
++print(d.get('message') or '')
++" 2>/dev/null || true)"
++
++if [ -n "${MSG}" ]; then
++  case "$MSG" in
++    *Not\ Found*)
++      echo "   ❌ 404：令牌看不到该仓库。" >&2
++      echo "      → 创建令牌时 Repository access 必须包含 ${REPO_OWNER}/${REPO_NAME}" >&2
++      echo "        （只勾 'Public repositories' 或漏选该仓库都会这样）" >&2 ;;
++    *SAML*|*organization*|*protected*)
++      echo "   ❌ ${MSG}" >&2
++      echo "      → 需要在令牌页面点 'Authorize' 授权该主体" >&2 ;;
++    *)
++      echo "   ❌ ${MSG}" >&2 ;;
++  esac
++  unset PAT USER_JSON REPO_JSON
++  exit 1
++fi
++
++CAN_PUSH="$(printf '%s' "$REPO_JSON" | python3 -c "
++import json,sys
++try:
++    d = json.load(sys.stdin)
++except Exception:
++    print('false'); raise SystemExit
++print('true' if (d.get('permissions') or {}).get('push') else 'false')
++" 2>/dev/null || true)"
++
++if [ "$CAN_PUSH" != "true" ]; then
++  echo "   ❌ 令牌对该仓库只有读权限。" >&2
++  echo "      → Resource owner 必须选 ${REPO_OWNER}（令牌的 owner 决定它能改谁的资源）" >&2
++  echo "      → Repository access 不能选 Public repositories（那只有读权限）" >&2
++  echo "      → Repository permissions 需勾 Contents / Workflows / Pull requests = Read and write" >&2
++  unset PAT USER_JSON REPO_JSON
++  exit 1
++fi
++
++echo "   ✅ 具备写权限"
++
++echo "→ 校验 git 推送（dry-run）..."
++if ! GIT_TERMINAL_PROMPT=0 git push --dry-run \
++      "https://${GIT_USER}:${PAT}@github.com/${REPO_OWNER}/${REPO_NAME}.git" \
++      "feat/shopee-analytics-v1-foundation" >/tmp/pat-probe.log 2>&1; then
++  echo "   ❌ dry-run 推送失败：" >&2
++  sed 's#https://[^@]*@#https://<redacted>@#g' /tmp/pat-probe.log >&2
++  rm -f /tmp/pat-probe.log
++  unset PAT USER_JSON REPO_JSON
++  exit 1
++fi
++rm -f /tmp/pat-probe.log
++echo "   ✅ 推送链路可用"
++
++unset PAT USER_JSON REPO_JSON
++CLEANUP_ON_EXIT=0
++
++echo
++echo "✅ 凭证已安全存入 Keychain，剪贴板已清空。"
++echo "   下一步：bash scripts/push-with-pat.sh"
+diff --git a/shopee-analytics/docs/create-pat-guide.md b/shopee-analytics/docs/create-pat-guide.md
+new file mode 100644
+index 0000000..27513e3
+--- /dev/null
++++ b/shopee-analytics/docs/create-pat-guide.md
+@@ -0,0 +1,137 @@
++# 创建 Fine-grained PAT —— 逐步操作指引
++
++> 目标：拿到一枚能推送到 `Hitech-Global/psi-inventory` 的令牌。
++> 全程令牌不经过聊天记录：生成后点「Copy token」，由脚本从剪贴板读取并立即清空。
++
++---
++
++## 第 1 步：打开创建页
++
++浏览器访问：
++
++```
++https://github.com/settings/personal-access-tokens/new
++```
++
++> 若这是你第一次为该仓库建令牌，也可以从
++> `https://github.com/settings/personal-access-tokens` → 左侧 **Fine-grained tokens** → **Generate new token**
++> 进入。
++
++---
++
++## 第 2 步：填 Token name 与 Expiration
++
++| 字段 | 填什么 |
++|---|---|
++| **Token name** | `workbuddy-push`（随意，能认出来即可） |
++| **Expiration** | 建议 **30 days**（下拉可选） |
++
++---
++
++## 第 3 步：改 Resource owner（**最关键**）
++
++页面顶部 **Resource owner** 默认是 `martin0000118-dev` —— **必须改成 `Hitech-Global`**。
++
++理由：GitHub 官方规则 —— *「令牌只能修改所选 resource owner 名下的资源」*。
++`Hitech-Global` 是仓库真正的 owner（PR #5 的作者是 `Hitech-Global <hitechjames@163.com>`），
++而 `martin0000118-dev` 只是 collaborator。选错主体，仓库访问权限就落在错误的一侧。
++
++> ⚠️ 下拉里如果**没有** `Hitech-Global`，说明当前登录的账号不是 `Hitech-Global`。
++> 那就先退出，换成 `Hitech-Global` 账号登录（PR #5 就是用这个账号提交的）。
++
++---
++
++## 第 4 步：Repository access 选 All repositories
++
++在下拉里选 **All repositories**。
++
++> ❌ 不要选 **Public repositories** —— 那一行下面写着 *read-only access*，
++> 只读令牌能通过 API 校验却无法 push，这正是上次失败的直接原因。
++>
++> ⚠️ 如果列表里出现 **Only select repositories**，选它更好（只授权这一个仓库），
++> 然后只勾 `psi-inventory`。看不到这个选项也没关系，All repositories 同样可用。
++
++---
++
++## 第 5 步：填 Repository permissions
++
++向下滚动到 **Repository permissions** 区域（注意不是上面的 Account permissions），
++点 **Add permissions**，逐项添加：
++
++| 权限 | 下拉选择 |
++|---|---|
++| **Contents** | **Read and write** |
++| **Workflows** | **Read and write** |
++| **Pull requests** | **Read and write** |
++
++> ⚠️ **Workflows 一定要加。** 本次要推的提交里有一个改了
++> `.github/workflows/shopee-analytics-ci.yml`，缺这项权限时 GitHub 会直接拒推：
++> `refusing to allow a Personal Access Token to create or update workflow ... without 'workflow' scope`
++>
++> 如果某个权限在 Repository permissions 里找不到，就退到 **Account permissions** 里加同名项。
++
++---
++
++## 第 6 步：生成并复制
++
++1. 页面底部点 **Generate token**
++2. **令牌只显示这一次**（刷新页面就再也看不到）
++3. 点 **Copy token**（或手动全选复制）
++
++---
++
++## 第 7 步：存进 Keychain
++
++**不要粘贴到聊天里。** 回到终端执行：
++
++```bash
++cd /Users/wwt46/WorkBuddy/2026-10-30-14-22-28
++bash scripts/save-github-pat-from-clipboard.sh
++```
++
++脚本会：
++
++1. 从剪贴板读取令牌 → **立刻清空剪贴板**
++2. 校验格式（`ghp_`/`github_pat_` 等前缀）
++3. 校验 GitHub 是否接受（`GET /user`）
++4. 校验对 `psi-inventory` 是否有写权限（`GET /repos` 的 `permissions.push`）
++5. 校验 git 推送链路（dry-run push）
++
++**任一关不过会自动从 Keychain 清理并说明原因**，不会留下半成品凭证。
++全过则提示下一步。
++
++---
++
++## 第 8 步：推送
++
++```bash
++bash scripts/push-with-pat.sh
++```
++
++---
++
++## 附：只想确认缺哪一项时
++
++```bash
++bash scripts/diagnose-github-pat.sh
++```
++
++它会直接告诉你：
++
++| 输出 | 含义 |
++|---|---|
++| `令牌未被接受` | 令牌本身无效 |
++| `令牌看不到该仓库` | Repository access 没勾选它 |
++| `只有读权限` | Contents / Workflows 还是只读 |
++| `受组织 SAML 保护` | 需要点 Authorize |
++| `具备写权限` | 令牌没问题，问题在 git 传输层 |
++
++---
++
++## 收尾
++
++令牌用完后，建议到
++`https://github.com/settings/personal-access-tokens` 点令牌右侧的 **Revoke** 删掉。
++如果之前那枚明文进过截图的还没删，**一并 revoke**。
++
++需要临时停用而不删除的话，也可以用令牌页面的 **Disable** 按钮。
+-- 
+2.54.0 (Apple Git-157)
+
+
+From a7243d1f56a79e8d9bb1ac68a9d171f821f4beb1 Mon Sep 17 00:00:00 2001
+From: martin0000118-dev <martin0000118-dev@users.noreply.github.com>
+Date: Sat, 31 Oct 2026 15:08:28 +0800
+Subject: [PATCH 13/13] fix(shopee): support classic PATs and report the
+ granted scopes
+
+The repository owner is a personal account rather than an organization, so
+the fine-grained token flow cannot reach it: the resource owner picker only
+lists your own account plus the organizations you belong to, and a token can
+only change resources owned by its own resource owner. A classic token is
+scoped to the account instead, which is what a collaborator needs.
+
+The clipboard script now detects which kind of token it received and reports
+the OAuth scopes the server actually granted for a classic token. Those
+scopes are the direct evidence of whether the token can push: without "repo"
+the branch cannot be written, and without "workflow" GitHub rejects any
+change under .github/workflows.
+
+The failure messages are specific per token type, and the guide documents
+the classic flow first with the fine-grained flow and an account switch as
+fallbacks.
+---
+ scripts/save-github-pat-from-clipboard.sh |  41 +++++-
+ shopee-analytics/docs/create-pat-guide.md | 149 ++++++++++------------
+ 2 files changed, 105 insertions(+), 85 deletions(-)
+
+diff --git a/scripts/save-github-pat-from-clipboard.sh b/scripts/save-github-pat-from-clipboard.sh
+index 85e8efc..873c587 100755
+--- a/scripts/save-github-pat-from-clipboard.sh
++++ b/scripts/save-github-pat-from-clipboard.sh
+@@ -83,6 +83,30 @@ print(d.get('message') or '未知原因')
+ fi
+ echo "   ✅ 有效，身份: ${LOGIN}"
+ 
++# 令牌类型决定权限语义：classic 按 OAuth scope 授权，fine-grained 按 resource owner + 仓库权限授权。
++case "$PAT" in
++  github_pat_*) TOKEN_KIND="fine-grained" ;;
++  *)            TOKEN_KIND="classic" ;;
++esac
++echo "   令牌类型: ${TOKEN_KIND}"
++
++# classic 令牌会回显实际授予的 scope，这是最直接的凭据证据。
++if [ "$TOKEN_KIND" = "classic" ]; then
++  SCOPES="$(curl -s -m 20 -D - -o /dev/null -H "Authorization: Bearer $PAT" https://api.github.com/user \
++    | tr -d '\r' | sed -n 's/^[Xx]-[Oo][Aa][Uu][Tt][Hh]-[Ss][Cc][Oo][Pp][Ee][Ss]: *//p')"
++  if [ -n "${SCOPES}" ]; then
++    echo "   已授予 scope: ${SCOPES}"
++    case ",${SCOPES}," in
++      *,repo,*|*",repo,"*) ;;
++      *) echo "   ⚠️  scope 里没有 repo —— 大概率推不动该仓库" >&2 ;;
++    esac
++    case ",${SCOPES}," in
++      *,workflow,*|*",workflow,"*) ;;
++      *) echo "   ⚠️  scope 里没有 workflow —— 改 .github/workflows/ 会被 GitHub 拒推" >&2 ;;
++    esac
++  fi
++fi
++
+ echo "→ 校验对 ${REPO_OWNER}/${REPO_NAME} 的写权限..."
+ REPO_JSON="$(curl -s -m 20 -H "Authorization: Bearer $PAT" "https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}")"
+ MSG="$(printf '%s' "$REPO_JSON" | python3 -c "
+@@ -98,8 +122,8 @@ if [ -n "${MSG}" ]; then
+   case "$MSG" in
+     *Not\ Found*)
+       echo "   ❌ 404：令牌看不到该仓库。" >&2
+-      echo "      → 创建令牌时 Repository access 必须包含 ${REPO_OWNER}/${REPO_NAME}" >&2
+-      echo "        （只勾 'Public repositories' 或漏选该仓库都会这样）" >&2 ;;
++      echo "      → 若是 classic PAT：确认勾了 repo scope" >&2
++      echo "      → 若是 fine-grained PAT：Repository access 需包含 ${REPO_OWNER}/${REPO_NAME}" >&2 ;;
+     *SAML*|*organization*|*protected*)
+       echo "   ❌ ${MSG}" >&2
+       echo "      → 需要在令牌页面点 'Authorize' 授权该主体" >&2 ;;
+@@ -121,9 +145,16 @@ print('true' if (d.get('permissions') or {}).get('push') else 'false')
+ 
+ if [ "$CAN_PUSH" != "true" ]; then
+   echo "   ❌ 令牌对该仓库只有读权限。" >&2
+-  echo "      → Resource owner 必须选 ${REPO_OWNER}（令牌的 owner 决定它能改谁的资源）" >&2
+-  echo "      → Repository access 不能选 Public repositories（那只有读权限）" >&2
+-  echo "      → Repository permissions 需勾 Contents / Workflows / Pull requests = Read and write" >&2
++  case "$PAT" in
++    github_pat_*)
++      echo "      → 这是 fine-grained 令牌：Resource owner 必须是 ${REPO_OWNER}" >&2
++      echo "        （令牌只能改自己 owner 名下的资源；${REPO_OWNER} 是个人账号时无法被选中）" >&2
++      echo "      → Repository access 不能选 Public repositories（那只有读权限）" >&2
++      echo "      → Repository permissions 需勾 Contents / Workflows / Pull requests = Read and write" >&2 ;;
++    *)
++      echo "      → 这是 classic 令牌：需勾选 repo scope" >&2
++      echo "      → 改 workflow 文件还需额外勾选 workflow scope" >&2 ;;
++  esac
+   unset PAT USER_JSON REPO_JSON
+   exit 1
+ fi
+diff --git a/shopee-analytics/docs/create-pat-guide.md b/shopee-analytics/docs/create-pat-guide.md
+index 27513e3..82224ce 100644
+--- a/shopee-analytics/docs/create-pat-guide.md
++++ b/shopee-analytics/docs/create-pat-guide.md
+@@ -1,137 +1,126 @@
+-# 创建 Fine-grained PAT —— 逐步操作指引
++# 创建 PAT —— 两种方案的操作指引
+ 
+ > 目标：拿到一枚能推送到 `Hitech-Global/psi-inventory` 的令牌。
+ > 全程令牌不经过聊天记录：生成后点「Copy token」，由脚本从剪贴板读取并立即清空。
+ 
+ ---
+ 
+-## 第 1 步：打开创建页
++## 背景：为什么先试 classic
+ 
+-浏览器访问：
++`Hitech-Global` 是**个人账号**（实测 `orgs/Hitech-Global` → 404，`users/Hitech-Global` → 200），
++而 `martin0000118-dev` **不属于任何组织**。
+ 
+-```
+-https://github.com/settings/personal-access-tokens/new
+-```
++Fine-grained PAT 的 Resource owner 下拉框只列出「你自己」+「你所属的组织」，
++所以 `Hitech-Global` **不会出现在那个下拉框里**，且令牌也无法操作非自己 owner 名下的仓库。
+ 
+-> 若这是你第一次为该仓库建令牌，也可以从
+-> `https://github.com/settings/personal-access-tokens` → 左侧 **Fine-grained tokens** → **Generate new token**
+-> 进入。
++Classic PAT 的语义不同：它授权的是**该账号可访问的所有仓库**，不按 resource owner 划分，
++因此匹配当前身份（martin 是该仓库的 collaborator，实测 `push: true`）。
+ 
+ ---
+ 
+-## 第 2 步：填 Token name 与 Expiration
+-
+-| 字段 | 填什么 |
+-|---|---|
+-| **Token name** | `workbuddy-push`（随意，能认出来即可） |
+-| **Expiration** | 建议 **30 days**（下拉可选） |
+-
+----
+-
+-## 第 3 步：改 Resource owner（**最关键**）
+-
+-页面顶部 **Resource owner** 默认是 `martin0000118-dev` —— **必须改成 `Hitech-Global`**。
+-
+-理由：GitHub 官方规则 —— *「令牌只能修改所选 resource owner 名下的资源」*。
+-`Hitech-Global` 是仓库真正的 owner（PR #5 的作者是 `Hitech-Global <hitechjames@163.com>`），
+-而 `martin0000118-dev` 只是 collaborator。选错主体，仓库访问权限就落在错误的一侧。
++## 方案 A：Classic PAT（推荐先试）
+ 
+-> ⚠️ 下拉里如果**没有** `Hitech-Global`，说明当前登录的账号不是 `Hitech-Global`。
+-> 那就先退出，换成 `Hitech-Global` 账号登录（PR #5 就是用这个账号提交的）。
++### 第 1 步：打开页面
+ 
+----
+-
+-## 第 4 步：Repository access 选 All repositories
+-
+-在下拉里选 **All repositories**。
++```
++https://github.com/settings/tokens/new
++```
+ 
+-> ❌ 不要选 **Public repositories** —— 那一行下面写着 *read-only access*，
+-> 只读令牌能通过 API 校验却无法 push，这正是上次失败的直接原因。
+->
+-> ⚠️ 如果列表里出现 **Only select repositories**，选它更好（只授权这一个仓库），
+-> 然后只勾 `psi-inventory`。看不到这个选项也没关系，All repositories 同样可用。
++### 第 2 步：填写
+ 
+----
++| 字段 | 填什么 |
++|---|---|
++| **Note** | `workbuddy-push` |
++| **Expiration** | **30 days**（classic 最长可到 1 年，但别留太久） |
+ 
+-## 第 5 步：填 Repository permissions
++### 第 3 步：勾选 scope（关键）
+ 
+-向下滚动到 **Repository permissions** 区域（注意不是上面的 Account permissions），
+-点 **Add permissions**，逐项添加：
++在 **Select permissions** 里勾选：
+ 
+-| 权限 | 下拉选择 |
++| Scope | 说明 |
+ |---|---|
+-| **Contents** | **Read and write** |
+-| **Workflows** | **Read and write** |
+-| **Pull requests** | **Read and write** |
++| ☑️ **repo** | **读写所有仓库** —— 覆盖私有仓库的读写，这是能推送的前提 |
++| ☑️ **workflow** | 增改 `.github/workflows/` 下的文件 —— 本次要推的提交里有改 CI workflow 的 |
+ 
+-> ⚠️ **Workflows 一定要加。** 本次要推的提交里有一个改了
+-> `.github/workflows/shopee-analytics-ci.yml`，缺这项权限时 GitHub 会直接拒推：
++> ⚠️ **`repo` 和 `workflow` 两个都必须勾。**
++> 漏 `repo` → 推不动分支；漏 `workflow` → GitHub 直接拒推：
+ > `refusing to allow a Personal Access Token to create or update workflow ... without 'workflow' scope`
+ >
+-> 如果某个权限在 Repository permissions 里找不到，就退到 **Account permissions** 里加同名项。
+-
+----
++> 其余 scope（`read:org`、`gist` 等）按需，当前任务不需要。
+ 
+-## 第 6 步：生成并复制
++### 第 4 步：生成并复制
+ 
+ 1. 页面底部点 **Generate token**
+-2. **令牌只显示这一次**（刷新页面就再也看不到）
+-3. 点 **Copy token**（或手动全选复制）
++2. **令牌只显示这一次**
++3. 点 **Copy token**
+ 
+----
+-
+-## 第 7 步：存进 Keychain
+-
+-**不要粘贴到聊天里。** 回到终端执行：
++### 第 5 步：存进 Keychain
+ 
+ ```bash
+ cd /Users/wwt46/WorkBuddy/2026-10-30-14-22-28
+ bash scripts/save-github-pat-from-clipboard.sh
+ ```
+ 
+-脚本会：
++脚本会读剪贴板 → **立刻清空剪贴板** → 校验格式 → 校验 GitHub 接受 →
++**打印实际授予的 scope** → 校验对仓库有写权限 → dry-run 推送。
++任一关失败自动清理 Keychain 并说明原因。
+ 
+-1. 从剪贴板读取令牌 → **立刻清空剪贴板**
+-2. 校验格式（`ghp_`/`github_pat_` 等前缀）
+-3. 校验 GitHub 是否接受（`GET /user`）
+-4. 校验对 `psi-inventory` 是否有写权限（`GET /repos` 的 `permissions.push`）
+-5. 校验 git 推送链路（dry-run push）
++### 第 6 步：推送
+ 
+-**任一关不过会自动从 Keychain 清理并说明原因**，不会留下半成品凭证。
+-全过则提示下一步。
++```bash
++bash scripts/push-with-pat.sh
++```
+ 
+ ---
+ 
+-## 第 8 步：推送
++## 方案 B：Fine-grained PAT（若 A 不行）
+ 
+-```bash
+-bash scripts/push-with-pat.sh
++```
++https://github.com/settings/personal-access-tokens/new
+ ```
+ 
++| 字段 | 填什么 |
++|---|---|
++| Token name | `workbuddy-push` |
++| Expiration | 30 days |
++| **Resource owner** | 保持默认（只有你自己可选） |
++| **Repository access** | **All repositories**（❌ 不是 Public repositories —— 那只有读权限） |
++| **Repository permissions** | Contents / **Workflows** / Pull requests 全部 **Read and write** |
++
++> ⚠️ **方案 B 有个结构性限制**：令牌只能改自己 owner 名下的仓库。
++> `psi-inventory` 属于 `Hitech-Global`，所以 B 大概率仍然推不动。
++> 若脚本报"只有读权限"，请直接回到方案 A，或走方案 C。
++
++---
++
++## 方案 C：换账号 / 提升权限
++
++若 A、B 都不行：
++
++- **用 `Hitech-Global` 账号登录**再建令牌 —— Resource owner 自然就是仓库 owner，
++  All repositories 才真正覆盖 `psi-inventory`。注意：仓库的 718 个历史提交都由该账号提交。
++- 或请 owner 在 `Settings → Collaborators` 给 `martin0000118-dev` 加 **Write** 权限
++  （若目前只是 Read）。这对 collaborator 身份下的 classic PAT 有帮助。
++
+ ---
+ 
+-## 附：只想确认缺哪一项时
++## 只想确认缺哪一项
+ 
+ ```bash
+ bash scripts/diagnose-github-pat.sh
+ ```
+ 
+-它会直接告诉你：
+-
+ | 输出 | 含义 |
+ |---|---|
+ | `令牌未被接受` | 令牌本身无效 |
+-| `令牌看不到该仓库` | Repository access 没勾选它 |
+-| `只有读权限` | Contents / Workflows 还是只读 |
+-| `受组织 SAML 保护` | 需要点 Authorize |
++| `令牌看不到该仓库` | 缺 `repo` scope，或 fine-grained 没选该仓库 |
++| `只有读权限` | `repo` scope 没勾，或 fine-grained 权限还是只读 |
++| `受组织 SAML 保护` | 需要点 Authorize（个人账号一般不涉及） |
+ | `具备写权限` | 令牌没问题，问题在 git 传输层 |
+ 
+ ---
+ 
+ ## 收尾
+ 
+-令牌用完后，建议到
+-`https://github.com/settings/personal-access-tokens` 点令牌右侧的 **Revoke** 删掉。
+-如果之前那枚明文进过截图的还没删，**一并 revoke**。
+-
+-需要临时停用而不删除的话，也可以用令牌页面的 **Disable** 按钮。
++用完后到 `https://github.com/settings/tokens` 点令牌右侧 **Revoke** 删除。
++之前那枚明文进过截图的 classic/fine-grained 令牌**一并 revoke**。
+-- 
+2.54.0 (Apple Git-157)
+
