@@ -133,6 +133,8 @@ test('production PostgreSQL startup migration adds sales platform/store columns 
   assert.match(productionDb, /ALTER TABLE sales_records ADD COLUMN IF NOT EXISTS platform TEXT/);
   assert.match(productionDb, /ALTER TABLE sales_records ADD COLUMN IF NOT EXISTS platform_store TEXT/);
   assert.match(productionDb, /UPDATE sales_records SET platform = CASE/);
+  assert.match(productionDb, /migration_sales_platform_store_backfill_v1/,'legacy platform/store backfill must be guarded by a one-time migration marker');
+  assert.match(productionDb, /DO \\$sales_platform_store_backfill\\\$ BEGIN IF NOT EXISTS[\\s\\S]*UPDATE sales_records SET platform = CASE[\\s\\S]*INSERT INTO system_config/,'backfill and completion marker must execute in one guarded PostgreSQL statement');
   assert.match(productionDb, /substring\(remark from '平台=/);
   assert.match(productionDb, /substring\(remark from '店铺=/);
   assert.match(productionDb, /idx_sales_records_platform_store ON sales_records\(country, platform, platform_store\)/);
