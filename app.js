@@ -18047,14 +18047,14 @@ async function renderInbound(){
   window._wacSelectedBatchIds=new Set();
   document.getElementById('content-inner').innerHTML='<div id="flash-container"></div>'
     +'<div class="filter-bar"><div class="filter-form wac-batch-filters">'
-    +'<div class="filter-group"><label>国家</label><select id="wac-filter-country" class="listing-status-select" onchange="filterWacBatches()"><option value="">全部国家</option></select></div>'
-    +'<div class="filter-group"><label>品牌</label><select id="wac-filter-brand" class="listing-status-select" onchange="filterWacBatches()"><option value="">全部品牌</option></select></div>'
-    +'<div class="filter-group"><label>仓库</label><select id="wac-filter-warehouse" class="listing-status-select" onchange="filterWacBatches()"><option value="">全部仓库</option></select></div>'
-    +'<div class="filter-group"><label>到货日期（开始）</label><input id="wac-filter-date-from" type="date" onchange="filterWacBatches()"></div>'
-    +'<div class="filter-group"><label>到货日期（结束）</label><input id="wac-filter-date-to" type="date" onchange="filterWacBatches()"></div>'
-    +'<div class="filter-actions"><button class="btn btn-secondary btn-sm" onclick="resetWacBatchFilters()">重置</button><button class="btn btn-primary btn-sm" onclick="loadWacBatches()">刷新</button></div>'
+    +'<div class="filter-group"><label>' + esc(t("wac.batch.country","国家")) + '</label><select id="wac-filter-country" class="listing-status-select" onchange="filterWacBatches()"><option value="">' + esc(t("wac.batch.all_countries","全部国家")) + '</option></select></div>'
+    +'<div class="filter-group"><label>' + esc(t("wac.batch.brand","品牌")) + '</label><select id="wac-filter-brand" class="listing-status-select" onchange="filterWacBatches()"><option value="">' + esc(t("wac.batch.all_brands","全部品牌")) + '</option></select></div>'
+    +'<div class="filter-group"><label>' + esc(t("wac.batch.warehouse","仓库")) + '</label><select id="wac-filter-warehouse" class="listing-status-select" onchange="filterWacBatches()"><option value="">' + esc(t("wac.batch.all_warehouses","全部仓库")) + '</option></select></div>'
+    +'<div class="filter-group"><label>' + esc(t("wac.batch.arrival_from","到货日期（开始）")) + '</label><input id="wac-filter-date-from" type="date" onchange="filterWacBatches()"></div>'
+    +'<div class="filter-group"><label>' + esc(t("wac.batch.arrival_to","到货日期（结束）")) + '</label><input id="wac-filter-date-to" type="date" onchange="filterWacBatches()"></div>'
+    +'<div class="filter-actions"><button class="btn btn-secondary btn-sm" onclick="resetWacBatchFilters()">' + esc(t("wac.batch.reset","重置")) + '</button><button class="btn btn-primary btn-sm" onclick="loadWacBatches()">' + esc(t("wac.batch.refresh","刷新")) + '</button></div>'
     +'</div></div>'
-    +'<div class="table-section"><div class="table-section-title"><div class="table-section-title-left">💰 WAC物流批次</div><div id="wac-batch-count" style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-secondary)"></div></div><div id="wac-table"></div></div>';
+    +'<div class="table-section"><div class="table-section-title"><div class="table-section-title-left">' + esc(t("wac.batch.title","💰 WAC物流批次")) + '</div><div id="wac-batch-count" style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-secondary)"></div></div><div id="wac-table"></div></div>';
   loadWacBatches();
 }
 
@@ -18068,7 +18068,7 @@ window._wacRestorePendingId='';
 
 async function loadWacBatches(){
   const target=document.getElementById('wac-table');
-  if(target) target.innerHTML='<div class="empty-state">加载中…</div>';
+  if(target) target.innerHTML='<div class="empty-state">' + esc(t("wac.batch.loading","加载中…")) + '</div>';
   try{
     const results=await Promise.all([
       api('/api/wac/pending-batches'),
@@ -18085,17 +18085,17 @@ async function loadWacBatches(){
     populateWacBatchFilters(source);
     filterWacBatches();
   }catch(e){
-    if(target)target.innerHTML='<div class="empty-state">'+esc(e.message||'加载失败')+'</div>';
+    if(target)target.innerHTML='<div class="empty-state">'+esc(e.message||t("wac.batch.load_failed","加载失败"))+'</div>';
   }
 }
 
 function populateWacBatchFilters(rows){
-  const defs=[['country','wac-filter-country','全部国家',r=>r.target_country],['brand','wac-filter-brand','全部品牌',r=>r.brand],['warehouse','wac-filter-warehouse','全部仓库',r=>r.target_warehouse]];
+  const defs=[['country','wac-filter-country',t("wac.batch.all_countries","全部国家"),r=>r.target_country],['brand','wac-filter-brand',t("wac.batch.all_brands","全部品牌"),r=>r.brand],['warehouse','wac-filter-warehouse',t("wac.batch.all_warehouses","全部仓库"),r=>r.target_warehouse]];
   defs.forEach(def=>{
     const el=document.getElementById(def[1]); if(!el)return;
     const previous=el.value;
     const values=Array.from(new Set(rows.map(def[3]).map(v=>String(v||'').trim()).filter(Boolean))).sort((a,b)=>a.localeCompare(b));
-    el.innerHTML='<option value="">'+def[2]+'</option>'+values.map(v=>'<option value="'+esc(v)+'">'+esc(v)+'</option>').join('');
+    el.innerHTML='<option value="">'+def[2]+'</option>'+values.map(v=>'<option value="'+esc(v)+'">'+esc(def[0]==='country'?countryLabel(v):v)+'</option>').join('');
     if(values.includes(previous))el.value=previous;
   });
 }
@@ -18161,24 +18161,24 @@ function renderWacBatchRows(data){
   const allVisibleSelected=pendingRows.length>0&&pendingRows.every(r=>(window._wacSelectedBatchIds||new Set()).has(String(r.id)));
   const count=document.getElementById('wac-batch-count');
   const title=document.querySelector('#content-inner .table-section-title-left');
-  if(title)title.textContent=isExcluded?'🗂️ WAC无需计算记录':'💰 WAC物流批次';
+  if(title)title.textContent=isExcluded?t("wac.batch.excluded_title","🗂️ WAC无需计算记录"):t("wac.batch.title","💰 WAC物流批次");
   if(count){
     if(isExcluded){
-      count.innerHTML='<span>共 '+data.length+' 个无需计算批次</span><button class="btn btn-secondary btn-sm" onclick="showActiveWacBatches()">返回WAC物流批次</button>';
+      count.innerHTML='<span>'+esc(t("wac.batch.excluded_count","共 {count} 个无需计算批次",{count:data.length}))+'</span><button class="btn btn-secondary btn-sm" onclick="showActiveWacBatches()">' + esc(t("wac.batch.back","返回WAC物流批次")) + '</button>';
     }else{
-      count.innerHTML='<span>共 '+data.length+' 个批次</span>'
-        +'<button class="btn btn-secondary btn-sm" onclick="showExcludedWacBatches()">无需计算记录 ('+(window._wacBatchExcludedRows||[]).length+')</button>'
-        +'<button class="btn btn-primary btn-sm" '+(selectedCount?'':'disabled')+' onclick="openWacBatchExcludeConfirm(Array.from(window._wacSelectedBatchIds||[]))">标记无需计算 ('+selectedCount+')</button>';
+      count.innerHTML='<span>'+esc(t("wac.batch.batch_count","共 {count} 个批次",{count:data.length}))+'</span>'
+        +'<button class="btn btn-secondary btn-sm" onclick="showExcludedWacBatches()">' + esc(t("wac.batch.excluded_count_button","无需计算记录 ({count})",{count:(window._wacBatchExcludedRows||[]).length})) + '</button>'
+        +'<button class="btn btn-primary btn-sm" '+(selectedCount?'':'disabled')+' onclick="openWacBatchExcludeConfirm(Array.from(window._wacSelectedBatchIds||[]))">' + esc(t("wac.batch.exclude_count_button","标记无需计算 ({count})",{count:selectedCount})) + '</button>';
     }
   }
   if(!data.length){
-    target.innerHTML='<div class="empty-state"><div class="empty-icon">💰</div>'+(isExcluded?'暂无无需计算记录':'没有符合条件的物流批次')+'</div>';
+    target.innerHTML='<div class="empty-state"><div class="empty-icon">💰</div>'+(isExcluded?t("wac.batch.no_excluded","暂无无需计算记录"):t("wac.batch.no_batches","没有符合条件的物流批次"))+'</div>';
     return;
   }
-  const firstHeader=isExcluded?'<th>状态</th>':'<th style="width:44px"><input type="checkbox" aria-label="全选当前筛选的待确认批次" '+(allVisibleSelected?'checked ':'')+(pendingRows.length?'':'disabled ')+'onchange="toggleWacBatchSelectAll(this.checked)" style="width:16px;height:16px;cursor:pointer"></th>';
-  const extraHeaders=isExcluded?'<th>处理原因</th><th>标记时间</th>':'';
+  const firstHeader=isExcluded?'<th>' + esc(t("wac.batch.status","状态")) + '</th>':'<th style="width:44px"><input type="checkbox" aria-label="' + esc(t("wac.batch.select_all","全选当前筛选的待确认批次")) + '" '+(allVisibleSelected?'checked ':'')+(pendingRows.length?'':'disabled ')+'onchange="toggleWacBatchSelectAll(this.checked)" style="width:16px;height:16px;cursor:pointer"></th>';
+  const extraHeaders=isExcluded?'<th>' + esc(t("wac.batch.reason","处理原因")) + '</th><th>' + esc(t("wac.batch.excluded_at","标记时间")) + '</th>':'';
   target.innerHTML='<div class="table-container" style="box-shadow:none;border-radius:0"><table class="data-table"><thead><tr>'
-    +firstHeader+'<th>物流单号</th><th>关联CI</th><th>货代</th><th>国家</th><th>品牌</th><th>仓库</th><th>到货日期</th><th>PL数量</th><th>货值</th>'+(isExcluded?'':'<th>状态</th>')+extraHeaders+'<th>操作</th>'
+    +firstHeader+'<th>' + esc(t("wac.batch.number","物流单号")) + '</th><th>' + esc(t("wac.batch.linked_ci","关联CI")) + '</th><th>' + esc(t("wac.batch.forwarder","货代")) + '</th><th>' + esc(t("wac.batch.country","国家")) + '</th><th>' + esc(t("wac.batch.brand","品牌")) + '</th><th>' + esc(t("wac.batch.warehouse","仓库")) + '</th><th>' + esc(t("wac.batch.arrival","到货日期")) + '</th><th>' + esc(t("wac.batch.pl_qty","PL数量")) + '</th><th>' + esc(t("wac.batch.goods_value","货值")) + '</th>'+(isExcluded?'':'<th>' + esc(t("wac.batch.status","状态")) + '</th>')+extraHeaders+'<th>' + esc(t("wac.batch.actions","操作")) + '</th>'
     +'</tr></thead><tbody>'+data.map(r=>{
       const idArg=b64EncodeUnicode(String(r.id||''));
       const common='<td class="cell-id">'+esc(r.batch_no||'—')+'</td>'
@@ -18193,21 +18193,21 @@ function renderWacBatchRows(data){
       if(isExcluded){
         const blocked=Number(r.has_wac_history||0)>0;
         const restoreButton=blocked
-          ?'<button class="btn btn-secondary btn-sm" disabled title="该批次已有WAC历史记录，不能恢复">不可恢复</button>'
-          :'<button class="btn btn-secondary btn-sm" onclick="openWacBatchRestoreConfirm(b64DecodeUnicode(\''+idArg+'\'))">恢复</button>';
-        return '<tr><td><span class="status-badge" style="background:#f1f3f5;color:#59636e">无需计算</span></td>'+common
+          ?'<button class="btn btn-secondary btn-sm" disabled title="' + esc(t("wac.batch.restore_disabled","该批次已有WAC历史记录，不能恢复")) + '">' + esc(t("wac.batch.cannot_restore","不可恢复")) + '</button>'
+          :'<button class="btn btn-secondary btn-sm" onclick="openWacBatchRestoreConfirm(b64DecodeUnicode(\''+idArg+'\'))">' + esc(t("wac.batch.restore","恢复")) + '</button>';
+        return '<tr><td><span class="status-badge" style="background:#f1f3f5;color:#59636e">' + esc(t("wac.batch.excluded","无需计算")) + '</span></td>'+common
           +'<td>'+esc(r.exclusion_reason||'')+'</td><td class="cell-date">'+esc(String(r.excluded_at||'').replace('T',' ').slice(0,19))+'</td>'
           +'<td>'+restoreButton+'</td></tr>';
       }
       const isPending=r.wac_status==='pending';
       const isConfirmed=r.wac_status==='confirmed';
       const selectedCell=isPending
-        ?'<td><input type="checkbox" '+((window._wacSelectedBatchIds||new Set()).has(String(r.id))?'checked ':'')+'aria-label="选择批次" onchange="toggleWacBatchSelection(b64DecodeUnicode(\''+idArg+'\'),this.checked)" style="width:16px;height:16px;cursor:pointer"></td>'
+        ?'<td><input type="checkbox" '+((window._wacSelectedBatchIds||new Set()).has(String(r.id))?'checked ':'')+'aria-label="' + esc(t("wac.batch.select_batch","选择批次")) + '" onchange="toggleWacBatchSelection(b64DecodeUnicode(\''+idArg+'\'),this.checked)" style="width:16px;height:16px;cursor:pointer"></td>'
         :'<td style="color:var(--text-secondary)">—</td>';
-      const status=isConfirmed?'<span class="status-badge status-normal">已确认</span>':'<span class="status-badge status-warning">待确认</span>';
+      const status=isConfirmed?'<span class="status-badge status-normal">' + esc(t("wac.batch.confirmed","已确认")) + '</span>':'<span class="status-badge status-warning">' + esc(t("wac.batch.pending","待确认")) + '</span>';
       const actions=isConfirmed
-        ?'<button class="btn btn-secondary btn-sm" onclick="wacConfirm(b64DecodeUnicode(\''+idArg+'\'))">查看</button> <button class="btn btn-secondary btn-sm" onclick="openWacCcModal(b64DecodeUnicode(\''+idArg+'\'))">CC</button>'
-        :'<button class="btn btn-primary btn-sm" onclick="wacConfirm(b64DecodeUnicode(\''+idArg+'\'))">WAC确认</button> <button class="btn btn-secondary btn-sm" onclick="openWacBatchExcludeConfirm([b64DecodeUnicode(\''+idArg+'\')])">无需计算</button>';
+        ?'<button class="btn btn-secondary btn-sm" onclick="wacConfirm(b64DecodeUnicode(\''+idArg+'\'))">' + esc(t("wac.batch.view","查看")) + '</button> <button class="btn btn-secondary btn-sm" onclick="openWacCcModal(b64DecodeUnicode(\''+idArg+'\'))">CC</button>'
+        :'<button class="btn btn-primary btn-sm" onclick="wacConfirm(b64DecodeUnicode(\''+idArg+'\'))">' + esc(t("wac.batch.confirm","WAC确认")) + '</button> <button class="btn btn-secondary btn-sm" onclick="openWacBatchExcludeConfirm([b64DecodeUnicode(\''+idArg+'\')])">' + esc(t("wac.batch.excluded","无需计算")) + '</button>';
       return '<tr>'+selectedCell+common+'<td>'+status+'</td><td>'+actions+'</td></tr>';
     }).join('')+'</tbody></table></div>';
 }
@@ -18215,19 +18215,19 @@ function renderWacBatchRows(data){
 function openWacBatchExcludeConfirm(batchIds){
   const validIds=Array.from(new Set((Array.isArray(batchIds)?batchIds:[]).map(id=>String(id||''))))
     .filter(id=>(window._wacBatchRows||[]).some(r=>String(r.id)===id&&r.wac_status==='pending'));
-  if(!validIds.length){showToast('请选择待确认的WAC物流批次','warning');return;}
+  if(!validIds.length){showToast(t("wac.batch.select_pending","请选择待确认的WAC物流批次"),'warning');return;}
   window._wacExcludePendingIds=validIds;
   const names=validIds.map(id=>{
     const row=(window._wacBatchRows||[]).find(r=>String(r.id)===id);
     return '<div style="padding:5px 0;border-bottom:1px solid var(--border-color)">'+esc(row?row.batch_no:id)+'</div>';
   }).join('');
-  const body='<p style="margin:0 0 10px">以下批次将标记为<strong>无需计算</strong>，只从WAC待确认队列移除。</p>'
+  const body='<p style="margin:0 0 10px">' + esc(t("wac.batch.exclude_intro","以下批次将标记为")) + '<strong>' + esc(t("wac.batch.excluded","无需计算")) + '</strong>' + esc(t("wac.batch.exclude_intro_end","，只从WAC待确认队列移除。")) + '</p>'
     +'<div style="max-height:150px;overflow:auto;padding:8px 12px;border:1px solid var(--border-color);border-radius:8px;margin-bottom:12px">'+names+'</div>'
-    +'<div style="padding:10px 12px;border-radius:8px;background:var(--bg-secondary);font-size:12px;color:var(--text-secondary);margin-bottom:12px">不会删除物流批次、CI、PL、付款记录，也不会修改库存数量、当前WAC或已确认的WAC历史。</div>'
-    +'<label for="wac-exclusion-reason" style="display:block;margin-bottom:6px;font-size:12px;color:var(--text-secondary)">处理原因</label>'
+    +'<div style="padding:10px 12px;border-radius:8px;background:var(--bg-secondary);font-size:12px;color:var(--text-secondary);margin-bottom:12px">' + esc(t("wac.batch.preserve","不会删除物流批次、CI、PL、付款记录，也不会修改库存数量、当前WAC或已确认的WAC历史。")) + '</div>'
+    +'<label for="wac-exclusion-reason" style="display:block;margin-bottom:6px;font-size:12px;color:var(--text-secondary)">' + esc(t("wac.batch.reason","处理原因")) + '</label>'
     +'<textarea id="wac-exclusion-reason" rows="3" style="width:100%;box-sizing:border-box;border:1px solid var(--border-color);border-radius:8px;padding:9px 10px;resize:vertical">历史批次已人工核算，无需再次计算</textarea>';
-  const footer='<button class="btn btn-secondary" onclick="closeModal()">取消</button><button class="btn btn-primary" id="wac-exclusion-submit" onclick="submitWacBatchExclusion()">确认标记无需计算</button>';
-  openModal('标记为无需计算',body,footer);
+  const footer='<button class="btn btn-secondary" onclick="closeModal()">' + esc(t("wac.batch.cancel","取消")) + '</button><button class="btn btn-primary" id="wac-exclusion-submit" onclick="submitWacBatchExclusion()">' + esc(t("wac.batch.confirm_exclusion","确认标记无需计算")) + '</button>';
+  openModal(t("wac.batch.exclude_title","标记为无需计算"),body,footer);
 }
 
 async function submitWacBatchExclusion(){
@@ -18235,44 +18235,44 @@ async function submitWacBatchExclusion(){
   if(!ids.length){closeModal();return;}
   const reason=(document.getElementById('wac-exclusion-reason')?.value||'').trim()||'历史批次已人工核算，无需再次计算';
   const button=document.getElementById('wac-exclusion-submit');
-  if(button){button.disabled=true;button.textContent='处理中…';}
+  if(button){button.disabled=true;button.textContent=t("wac.batch.processing","处理中…");}
   try{
     const result=await api('/api/wac/batches/exclude','POST',{batch_ids:ids,reason:reason});
     closeModal();
     window._wacSelectedBatchIds=new Set();
-    showToast('已标记 '+(result.excluded_count||ids.length)+' 个批次为无需计算','success');
+    showToast(t("wac.batch.excluded_success","已标记 {count} 个批次为无需计算",{count:result.excluded_count||ids.length}),'success');
     await loadWacBatches();
   }catch(e){
-    showToast(e.message||'标记失败，请刷新后重试','danger');
-    if(button){button.disabled=false;button.textContent='确认标记无需计算';}
+    showToast(e.message||t("wac.batch.exclude_failed","标记失败，请刷新后重试"),'danger');
+    if(button){button.disabled=false;button.textContent=t("wac.batch.confirm_exclusion","确认标记无需计算");}
   }
 }
 
 function openWacBatchRestoreConfirm(batchId){
   const id=String(batchId||'');
   const row=(window._wacBatchExcludedRows||[]).find(r=>String(r.id)===id);
-  if(!row){showToast('没有找到该无需计算记录，请刷新列表','warning');return;}
-  if(Number(row.has_wac_history||0)>0){showToast('该批次已有WAC历史记录，不能恢复到待确认队列','warning');return;}
+  if(!row){showToast(t("wac.batch.not_found","没有找到该无需计算记录，请刷新列表"),'warning');return;}
+  if(Number(row.has_wac_history||0)>0){showToast(t("wac.batch.restore_blocked","该批次已有WAC历史记录，不能恢复到待确认队列"),'warning');return;}
   window._wacRestorePendingId=id;
-  const body='<p>确定恢复批次 <strong>'+esc(row.batch_no||id)+'</strong> 吗？</p>'
-    +'<p style="font-size:12px;color:var(--text-secondary)">恢复后会重新进入WAC待确认列表；不会自动计算WAC，仍需手动点击「WAC确认」。</p>';
-  const footer='<button class="btn btn-secondary" onclick="closeModal()">取消</button><button class="btn btn-primary" id="wac-restore-submit" onclick="submitWacBatchRestore()">确认恢复</button>';
-  openModal('恢复WAC待确认任务',body,footer);
+  const body='<p>' + esc(t("wac.batch.restore_question","确定恢复批次 ")) + '<strong>'+esc(row.batch_no||id)+'</strong>' + esc(t("wac.batch.restore_question_end"," 吗？")) + '</p>'
+    +'<p style="font-size:12px;color:var(--text-secondary)">' + esc(t("wac.batch.restore_hint","恢复后会重新进入WAC待确认列表；不会自动计算WAC，仍需手动点击「WAC确认」。")) + '</p>';
+  const footer='<button class="btn btn-secondary" onclick="closeModal()">' + esc(t("wac.batch.cancel","取消")) + '</button><button class="btn btn-primary" id="wac-restore-submit" onclick="submitWacBatchRestore()">' + esc(t("wac.batch.confirm_restore","确认恢复")) + '</button>';
+  openModal(t("wac.batch.restore_title","恢复WAC待确认任务"),body,footer);
 }
 
 async function submitWacBatchRestore(){
   const id=window._wacRestorePendingId;
   if(!id){closeModal();return;}
   const button=document.getElementById('wac-restore-submit');
-  if(button){button.disabled=true;button.textContent='恢复中…';}
+  if(button){button.disabled=true;button.textContent=t("wac.batch.restoring","恢复中…");}
   try{
     await api('/api/wac/batches/'+encodeURIComponent(id)+'/restore-exclusion','POST',{});
     closeModal();
-    showToast('批次已恢复到WAC待确认列表','success');
+    showToast(t("wac.batch.restored","批次已恢复到WAC待确认列表"),'success');
     await loadWacBatches();
   }catch(e){
-    showToast(e.message||'恢复失败，请刷新后重试','danger');
-    if(button){button.disabled=false;button.textContent='确认恢复';}
+    showToast(e.message||t("wac.batch.restore_failed","恢复失败，请刷新后重试"),'danger');
+    if(button){button.disabled=false;button.textContent=t("wac.batch.confirm_restore","确认恢复");}
   }
 }
 
@@ -18791,8 +18791,8 @@ async function wacConfirm(batchId){
         const changePct=(newWac!=null&&oldWac>0)?((newWac-oldWac)/oldWac*100):null;
         const tips=wacCalcBuildTips(it,m,oldQty,oldWac,oldValue,newWac);
         const oldQtyCell=historical
-          ? '<td class="wac-left-cell" style="text-align:left!important">'+(oldQty==null?'历史记录缺失':oldQty.toLocaleString())+'</td>'
-          : '<td><input type="number" id="wac-old-'+i+'" value="" placeholder="手动填写" min="0" step="1" style="width:100px;padding:4px;text-align:right;background:#fffbe6" oninput="recalcWacRow('+i+');wacValidateInputs()"></td>';
+          ? '<td class="wac-left-cell" style="text-align:left!important">'+(oldQty==null?t("wac.detail.missing_history","历史记录缺失"):oldQty.toLocaleString())+'</td>'
+          : '<td><input type="number" id="wac-old-'+i+'" value="" placeholder="' + esc(t("wac.detail.manual","手动填写")) + '" min="0" step="1" style="width:100px;padding:4px;text-align:right;background:#fffbe6" oninput="recalcWacRow('+i+');wacValidateInputs()"></td>';
         return '<tr>' +
           '<td class="cell-id" style="position:sticky;left:0;background:var(--surface,#fff);z-index:1;text-align:left!important">'+esc(it.sku_code)+'</td>' +
           '<td class="wac-left-cell" style="text-align:left!important">'+(it.batch_qty||0).toLocaleString()+'</td>' +
@@ -18803,14 +18803,14 @@ async function wacConfirm(batchId){
           '<td class="wac-left-cell" style="text-align:left!important">'+wacCalcHover(wacCalcFmtMoney(it.total_landing_cost_local||0),tips.batchTotal)+'</td>' +
           oldQtyCell +
           '<td class="wac-left-cell" style="text-align:left!important">'+wacCalcHover(wacCalcFmtMoney(oldWac),tips.oldWac)+'</td>' +
-          (historical?'<td class="wac-left-cell" style="text-align:left!important">'+(oldValue==null?'历史记录缺失':wacCalcHover(wacCalcFmtMoney(oldValue),tips.oldValue))+'</td>':'<td class="wac-left-cell" style="text-align:left!important" id="wac-old-value-'+i+'">待上传</td>') +
-          (historical?'<td class="wac-left-cell" style="text-align:left!important;color:#1677ff">'+(newWac==null?'历史记录缺失':wacCalcHover(wacCalcFmtMoney(newWac),tips.newWac))+'</td>':'<td class="wac-left-cell" style="text-align:left!important;color:#1677ff" id="wac-new-'+i+'">待上传</td>') +
+          (historical?'<td class="wac-left-cell" style="text-align:left!important">'+(oldValue==null?t("wac.detail.missing_history","历史记录缺失"):wacCalcHover(wacCalcFmtMoney(oldValue),tips.oldValue))+'</td>':'<td class="wac-left-cell" style="text-align:left!important" id="wac-old-value-'+i+'">' + esc(t("wac.detail.await_upload","待上传")) + '</td>') +
+          (historical?'<td class="wac-left-cell" style="text-align:left!important;color:#1677ff">'+(newWac==null?t("wac.detail.missing_history","历史记录缺失"):wacCalcHover(wacCalcFmtMoney(newWac),tips.newWac))+'</td>':'<td class="wac-left-cell" style="text-align:left!important;color:#1677ff" id="wac-new-'+i+'">' + esc(t("wac.detail.await_upload","待上传")) + '</td>') +
           (historical?'<td class="wac-left-cell" style="text-align:left!important">'+(changePct==null?'—':(changePct>0?'+':'')+changePct.toFixed(2)+'%')+'</td>':'<td class="wac-left-cell" style="text-align:left!important" id="wac-change-'+i+'">—</td>') +
         '</tr>';
       }).join('');
 
       const opBar=m.already_confirmed
-        ? '<div class="wac-opbar"><span class="wac-import-status ok">✓ 已确认历史快照 · 只读展示</span></div>'
+        ? '<div class="wac-opbar"><span class="wac-import-status ok">' + esc(t("wac.detail.readonly","✓ 已确认历史快照 · 只读展示")) + '</span></div>'
         : '<div class="wac-opbar">'+
           '<button class="btn btn-secondary btn-sm" onclick="exportWacOldInventoryTemplate()">📥 '+t('wac.btn_export_old','导出旧库存模板')+'</button>'+
           '<button class="btn btn-secondary btn-sm" onclick="importWacOldInventory()">📤 '+t('wac.btn_import_old','导入旧库存')+'</button>'+
@@ -18827,25 +18827,25 @@ async function wacConfirm(batchId){
         '<div class="wac-table-scroll" style="overflow:auto;max-height:52vh">'+
         '<table class="data-table wac-left-align" style="table-layout:auto;min-width:1450px;text-align:left"><thead><tr>'+
           '<th style="position:sticky;top:0;left:0;z-index:4;background:var(--table-head-bg,#f5f6f8);text-align:left!important">SKU</th>'+
-          '<th style="text-align:left!important">到货数量</th><th style="text-align:left!important">'+(m.transport_basis==='kg'?'毛重(KG)':'CBM')+'</th>'+
+          '<th style="text-align:left!important">' + esc(t("wac.detail.arrival_qty","到货数量")) + '</th><th style="text-align:left!important">'+(m.transport_basis==='kg'?t("wac.detail.gross_weight","毛重(KG)"):'CBM')+'</th>'+
           '<th style="text-align:left!important">FOB Price ('+esc(m.ci_currency||'')+')</th>'+
           '<th style="text-align:left!important">FOB Price ('+esc(m.local_currency||'')+')</th>'+
           '<th style="text-align:left!important">Unit Landed Cost ('+esc(m.local_currency||'')+')</th>'+
-          '<th style="text-align:left!important">本批次总成本 ('+esc(m.local_currency||'')+')</th>'+
-          '<th style="text-align:left!important">原库存数量</th>'+
-          '<th style="text-align:left!important">原单位成本 / 当前WAC ('+esc(m.local_currency||'')+')</th>'+
-          '<th style="text-align:left!important">原库存总成本 ('+esc(m.local_currency||'')+')</th>'+
-          '<th style="text-align:left!important">新加权平均成本 ('+esc(m.local_currency||'')+')</th>'+
-          '<th style="text-align:left!important">较上次WAC变化</th>'+
+          '<th style="text-align:left!important">' + esc(t("wac.detail.batch_cost","本批次总成本")) + ' ('+esc(m.local_currency||'')+')</th>'+
+          '<th style="text-align:left!important">' + esc(t("wac.detail.old_qty","原库存数量")) + '</th>'+
+          '<th style="text-align:left!important">' + esc(t("wac.detail.old_wac","原单位成本 / 当前WAC")) + ' ('+esc(m.local_currency||'')+')</th>'+
+          '<th style="text-align:left!important">' + esc(t("wac.detail.old_value","原库存总成本")) + ' ('+esc(m.local_currency||'')+')</th>'+
+          '<th style="text-align:left!important">' + esc(t("wac.detail.new_wac","新加权平均成本")) + ' ('+esc(m.local_currency||'')+')</th>'+
+          '<th style="text-align:left!important">' + esc(t("wac.detail.wac_change","较上次WAC变化")) + '</th>'+
         '</tr></thead><tbody>'+rowsHtml+'</tbody></table></div>';    }
 
     let notificationSectionHtml='';
     if(blockers.length===0&&!m.already_confirmed){
-      notificationSectionHtml='<div class="detail-section" id="wac-cc-section"><h3>成本变动通知</h3>'+
-        '<div style="font-size:12px;color:var(--text-secondary);margin-bottom:8px">选择需要接收本次 WAC 成本变动报告的飞书人员，可多选；不选择则只确认 WAC、不发送通知。</div>'+
-        '<div class="cc-list" id="wac-cc-list"><span style="font-size:12px;color:var(--text-secondary)">正在加载抄送人员…</span></div></div>';
+      notificationSectionHtml='<div class="detail-section" id="wac-cc-section"><h3>' + esc(t("wac.detail.notification_title","成本变动通知")) + '</h3>'+
+        '<div style="font-size:12px;color:var(--text-secondary);margin-bottom:8px">' + esc(t("wac.detail.notification_hint","选择需要接收本次 WAC 成本变动报告的飞书人员，可多选；不选择则只确认 WAC、不发送通知。")) + '</div>'+
+        '<div class="cc-list" id="wac-cc-list"><span style="font-size:12px;color:var(--text-secondary)">' + esc(t("wac.detail.loading_cc","正在加载抄送人员…")) + '</span></div></div>';
     }else if(m.already_confirmed){
-      notificationSectionHtml='<div class="detail-section"><h3>成本变动通知记录</h3><div id="wac-notification-history"><span style="font-size:12px;color:var(--text-secondary)">正在加载通知记录…</span></div></div>';
+      notificationSectionHtml='<div class="detail-section"><h3>' + esc(t("wac.detail.notification_history","成本变动通知记录")) + '</h3><div id="wac-notification-history"><span style="font-size:12px;color:var(--text-secondary)">' + esc(t("wac.detail.loading_history","正在加载通知记录…")) + '</span></div></div>';
     }
     const head='<div class="form-card" style="box-shadow:none;padding:0;display:flex;flex-direction:column;overflow:visible">'+
       batchInfo+blockerHtml+warningHtml+costFactsHtml+skuTableHtml+notificationSectionHtml+
@@ -18872,7 +18872,7 @@ async function wacConfirm(batchId){
       }).catch(function(e){
         if(window.__wacPreviewLoadToken!==wacPreviewLoadToken)return;
         const target=document.getElementById('wac-cc-list');
-        if(target)target.innerHTML='<span style="font-size:12px;color:#cf1322">抄送人员加载失败：'+esc(e&&e.message||'未知错误')+'。不影响 WAC 确认。</span>';
+        if(target)target.innerHTML='<span style="font-size:12px;color:#cf1322">' + esc(t("wac.detail.cc_failed","抄送人员加载失败：{message}。不影响 WAC 确认。",{message:e&&e.message||t("wac.detail.unknown","未知错误")})) + '</span>';
       });
     }else if(m.already_confirmed){
       window._wacNotificationRetryBatchId=String(batchId||'');
@@ -18883,7 +18883,7 @@ async function wacConfirm(batchId){
       }).catch(function(e){
         if(window.__wacPreviewLoadToken!==wacPreviewLoadToken)return;
         const target=document.getElementById('wac-notification-history');
-        if(target)target.innerHTML=renderWacNotificationHistory({logs:[],error:e&&e.message||'通知记录加载失败'},batchId);
+        if(target)target.innerHTML=renderWacNotificationHistory({logs:[],error:e&&e.message||t("wac.detail.notification_failed","通知记录加载失败")},batchId);
       });
     }
   }catch(e){showToast(e.message,'danger')}
