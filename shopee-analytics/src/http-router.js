@@ -1476,12 +1476,18 @@ function createShopeeAnalyticsRouter({
 
   router.get('/tiktok/oauth/callback', async (req, res, next) => {
     try {
-      if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) {
-        res.status(403).json({ error: 'SUPER_ADMIN_REQUIRED', message: 'Only super admins can connect TikTok Shop.' });
-        return;
-      }
+      // ★ 这条路径不解析会话，所以不能拿会话当门槛 ——
+      //   卖家这时候在 TikTok 的页面上，不在我们这里，
+      //   他手上未必有我们的会话（而且是跨站跳回来的）。
+      // ★ 认人的凭据是 state：随机、一次性、带有效期。
+      //   「只有超管能连接」这件事放在**起点** /tiktok/oauth/start 上，
+      //   那才是有人点按钮的地方。
+      // ★ 2026-12-14 修：这里原来还有一道 SUPER_ADMIN 检查，
+      //   而回调走的是免鉴权通道、req.auth 根本没被填，
+      //   于是平台侧授权成功了，我们这边 403，台账始终建不出来。
       if (!tiktokOAuthService) throw Object.assign(new Error('TikTok OAuth service is unavailable'), { status: 503 });
-      const state = parseTikTokCookie(req.headers.cookie, TIKTOK_COOKIE);
+      const state = parseTikTokCookie(req.headers.cookie, TIKTOK_COOKIE)
+        || (typeof req.query.state === 'string' ? req.query.state : '');
       const result = await tiktokOAuthService.completeAuthorization({
         state,
         code: authorizationCodeFrom(req),
@@ -1702,10 +1708,10 @@ function createShopeeAnalyticsRouter({
 
   router.get('/tiktok/marketing/oauth/callback', async (req, res, next) => {
     try {
-      if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) {
-        res.status(403).json({ error: 'SUPER_ADMIN_REQUIRED', message: 'Only super admins can connect a TikTok ad account.' });
-        return;
-      }
+      // ★ 同 /tiktok/oauth/callback：这条路径不解析会话，
+      //   不能拿会话当门槛 —— 卖家这时候在 TikTok 的页面上。
+      //   认人的凭据是 state（一次性、带有效期）。
+      //   「只有超管能连接」放在起点 /tiktok/marketing/oauth/start 上。
       if (!tiktokMarketingOAuthService) {
         throw scopeError('TIKTOK_MARKETING_UNAVAILABLE', 'TikTok Marketing service is unavailable', 503);
       }

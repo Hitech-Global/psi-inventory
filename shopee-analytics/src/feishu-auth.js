@@ -421,6 +421,19 @@ const PUBLIC_API_PATHS = new Set([
   //   跟路径写错一样是断链，只是断在另一处。
   '/shop/oauth/callback',
   '/oauth/shopee/callback',
+  // ★ TikTok Shop 的回调也得在这儿 ——
+  //   2026-12-14：印尼红龙授权时最后一步撞上 401，
+  //   页面停在 TikTok 的「Authorized / Done(2)」，
+  //   系统的「已授权店铺」一直是空的。
+  //   原因就是漏了这一条 —— 起点 /tiktok/oauth/start 在 OAUTH_START_PATHS 里，
+  //   回调却不在豁免名单里，于是被鉴权中间件拦在门外。
+  //   ★ 漏一条的后果跟路径写错一样是断链，只是断在另一处：
+  //     授权在平台侧显示成功，我们这边一个台账都没建起来。
+  '/tiktok/oauth/callback',
+  // ★ TikTok Marketing（广告账户）的回调 —— 同一个坑的第二个实例。
+  //   2026-12-14 扫路由时才发现它也漏了：授权照样在平台侧成功，
+  //   我们这边一个广告账户台账都建不出来。
+  '/tiktok/marketing/oauth/callback',
 ]);
 
 /**

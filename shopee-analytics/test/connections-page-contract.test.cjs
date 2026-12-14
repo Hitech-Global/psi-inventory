@@ -72,15 +72,34 @@ assert.match(router, /router\.get\('\/tiktok\/status'/, '必须有 TikTok 状态
 assert.match(router, /router\.get\('\/tiktok\/oauth\/start'/, '必须有 TikTok 授权入口');
 assert.match(router, /router\.get\('\/tiktok\/oauth\/callback'/, '必须有 TikTok 授权回调');
 
-// 写操作（发起授权与回调）必须要求超级管理员
-for (const route of ['/tiktok/oauth/start', '/tiktok/oauth/callback']) {
+// ★ 发起授权必须限超级管理员；**回调**则不能。
+//   起点是有人点「连接」的地方 —— 该拦的在这里拦。
+//   回调是**平台跨站送回来的**：读者这时候在 TikTok 的页面上，
+//   手上未必有我们的会话。拿会话当门槛，回调就永远走不通 ——
+//   2026-12-14 印尼红龙授权就是这样：平台侧显示 Authorized，
+//   我们这边一个台账都没建出来。
+//   回调的安全靠 state（随机、一次性、带有效期），不靠会话。
+for (const route of ['/tiktok/oauth/start', '/tiktok/marketing/oauth/start']) {
   const index = router.indexOf(`router.get('${route}'`);
   assert.ok(index > 0, `缺少路由 ${route}`);
   const block = router.slice(index, index + 900);
+  assert.match(block, /ROLE_SUPER_ADMIN/, `${route} 必须限制为超级管理员`);
+}
+
+// 回调：不许拿会话当门槛，但必须靠 state 认人。
+for (const route of ['/tiktok/oauth/callback', '/tiktok/marketing/oauth/callback']) {
+  const index = router.indexOf(`router.get('${route}'`);
+  assert.ok(index > 0, `缺少路由 ${route}`);
+  const block = router.slice(index, index + 900);
+  assert.doesNotMatch(
+    block,
+    /SUPER_ADMIN_REQUIRED/,
+    `${route} 不能拿会话当门槛 —— 平台跨站送回来时读者手上没有会话`,
+  );
   assert.match(
     block,
-    /ROLE_SUPER_ADMIN/,
-    `${route} 必须限制为超级管理员`,
+    /state/,
+    `${route} 必须靠 state 认人（state 随机、一次性、带有效期）`,
   );
 }
 
