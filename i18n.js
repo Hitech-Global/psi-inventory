@@ -7578,3 +7578,40 @@ Object.assign(window.I18N.dict.id, {
   "sales.import.precheck_required": "Selesaikan pemeriksaan awal SKU/merek dan perbaiki baris tidak valid terlebih dahulu",
   "sales.progress.reconcile": "Permintaan impor belum merespons; mengonfirmasi hasil menggunakan import_id…"
 });
+
+Object.assign(window.I18N.dict.en, {
+  "sales.import.partial_parse": "Some sales files failed to parse. No files were imported. Select the complete set again.",
+  "sales.import.mixed_source": "Selected sales files use different source formats. Import BigSeller, Zhisu or PSI template files separately to avoid mixing recognition rules.",
+  "sales.import.rules_missing": "The multi-file validation module is not loaded. Sales import is blocked.",
+  "sales.preview.insert": "Insert",
+  "sales.preview.update": "Update",
+  "sales.preview.skip": "Skip duplicate",
+  "sales.preview.failed": "Failed",
+  "sales.preview.not_checked": "Not prechecked",
+  "sales.preview.pending": "Pending validation",
+  "sales.preview.duplicate": "Duplicate across files",
+  "sales.preview.duplicate_count": "Duplicate order keys across files: {count} groups",
+  "sales.preview.duplicate_note": "The preview below shows insert, update or skip actions for each row. If the same order differs across files, check it before importing.",
+  "sales.preview.blocked": "SKU/brand precheck failed for {count} rows: entire batch blocked",
+  "sales.preview.download_errors": "Download error list",
+  "sales.preview.normalized": "Normalized brand casing or empty values for {count} rows",
+  "sales.preview.action": "Import action"
+});
+Object.assign(window.I18N.dict.id, {
+  "sales.import.partial_parse": "Sebagian file penjualan gagal diurai. Tidak ada file yang diimpor. Pilih ulang seluruh file.",
+  "sales.import.mixed_source": "File penjualan yang dipilih memiliki format sumber berbeda. Impor file BigSeller, Zhisu, atau templat PSI secara terpisah agar aturan pengenalan tidak tercampur.",
+  "sales.import.rules_missing": "Modul validasi banyak file belum dimuat. Impor penjualan diblokir.",
+  "sales.preview.insert": "Tambah",
+  "sales.preview.update": "Perbarui",
+  "sales.preview.skip": "Lewati duplikat",
+  "sales.preview.failed": "Gagal",
+  "sales.preview.not_checked": "Belum diperiksa",
+  "sales.preview.pending": "Menunggu validasi",
+  "sales.preview.duplicate": "Duplikat antarfile",
+  "sales.preview.duplicate_count": "Kunci pesanan duplikat antarfile: {count} grup",
+  "sales.preview.duplicate_note": "Pratinjau di bawah menampilkan tindakan tambah, perbarui, atau lewati pada setiap baris. Jika pesanan yang sama berbeda antarfile, periksa sebelum mengimpor.",
+  "sales.preview.blocked": "Pemeriksaan awal SKU/merek gagal pada {count} baris: seluruh batch diblokir",
+  "sales.preview.download_errors": "Unduh daftar kesalahan",
+  "sales.preview.normalized": "Menormalkan huruf besar/kecil atau nilai merek kosong pada {count} baris",
+  "sales.preview.action": "Tindakan impor"
+});
