@@ -347,7 +347,9 @@ function psSalesPeriodCellInner(metric,available){
  if(!available)return '<span class="ps-muted">—</span>';
  metric=metric||{current:0,previous:0};
  return '<div class="ps-sales-period-current">'+(Number(metric.current)||0).toLocaleString('en-US')+'</div>'+
-  psSalesPeriodChangeHtml(metric.current||0,metric.previous||0);
+  '<div style="display:flex;align-items:baseline;justify-content:center;white-space:nowrap">'+
+  psSalesPeriodChangeHtml(metric.current||0,metric.previous||0)+
+  (window.RPSalesPeriod&&window.RPSalesPeriod.dailyAverageHtml?window.RPSalesPeriod.dailyAverageHtml(metric.current||0,psGetSalesPeriodRange(),typeof getLang==='function'?getLang():'zh'):'')+'</div>';
 }
 function psSalesContributionCellInner(metric,available){
  if(!available||!metric||metric.contribution==null)return '<span class="ps-sales-contribution flat">—</span>';
