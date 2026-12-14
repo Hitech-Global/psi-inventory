@@ -73,7 +73,68 @@ async function run(lang){
   ]));
   return JSON.stringify({costs,writes});
 }
+
+async function runRemaining(lang){
+  const window={},boxes={};
+  const document={documentElement:{},querySelectorAll:()=>[{checked:true,value:'u2'}],getElementById:id=>boxes[id]||(boxes[id]={value:'',style:{}}),querySelector:()=>({})};
+  vm.runInNewContext(i18n,{window,document,localStorage:{getItem:()=>null}});
+  window.I18N.lang=lang;
+  const requests=[],notices=[];
+  let modal='';
+  const logs=[{recipient_name:'User 1',recipient_user_id:'u1',status:'failed',part_no:1,part_count:2,attempt_count:1}];
+  const api=async(url,method,body)=>{
+    requests.push([url,method||'GET',body||null]);
+    if(url.endsWith('/cc-candidates'))return [{id:'u1'},{id:'u2'}];
+    if(url.endsWith('/retry'))return {retried_count:1};
+    if(url.endsWith('/cc'))return {added_recipient_count:1,notification_count:2};
+    return {logs};
+  };
+  const ctx={window,document,t:window.t,getLang:window.getLang,esc:v=>String(v??''),fmtDate:String,api,
+    openModal:(...args)=>{modal=args.join(' ');},closeModal:()=>{},showToast:(...args)=>notices.push(args),
+    userChecklist:(users)=>{assert.equal(JSON.stringify(users),JSON.stringify([{id:'u2'}]));return 'User 2';},
+    b64EncodeUnicode:String,wacConfirm:async()=>{}};
+  vm.createContext(ctx);
+  vm.runInContext(slice('function wacCalcFmtMoney','function clearWacCalcHideTimer')+
+    slice('function renderWacNotificationHistory(data,batchId)','// 读取某行 old_qty 输入')+
+    slice('function renderWacZhisuDerivedPanel()','function applyWacZhisuOriginalStock'),ctx);
+  const tips=ctx.wacCalcBuildTips({...item,current_wac:100,ci_goods_amount:20,ci_shipped_qty:10,product_fx_rate:25,freight_cost_local:100,customs_cost_local:50,inspection_cost_local:25,other_cost_local:25},meta,5,100,500,80);
+  assert.ok(tips.fobOriginal.includes(window.t('wac.calc.formula_fob_original','CI商品金额 ÷ CI发货数量')));
+  if(lang!=='zh')assert.doesNotMatch(JSON.stringify(tips),/[\u4e00-\u9fff]/);
+  const numbers=Object.values(tips).map(html=>Array.from((html||'').matchAll(/<td>([\d,.]+)<\/td>/g),m=>m[1]));
+  window._wacPreview={items:[{...item,current_wac:100}],meta,warnings:[]};
+  ctx.recalcWacRow(0);
+  assert.equal(boxes['wac-new-0'].innerHTML,window.t('wac.detail.await_input','待填写'));
+  boxes['wac-old-0'].value='5';
+  ctx.recalcWacRow(0);
+  assert.match(boxes['wac-new-0'].innerHTML,/>80\.00<\/span>/);
+  assert.equal(boxes['wac-change-0'].textContent,'-20.00%');
+  window._wacZhisuContext={result:{countryMismatch:true,sourceWarehouses:['TH'],expectedSourceWarehouse:'MY',missingSnapshotSkus:['SKU-1']}};
+  ctx.renderWacZhisuDerivedPanel();
+  const panel=boxes['wac-zhisu-derived-panel'].innerHTML;
+  assert.ok(panel.includes('SKU-1')&&panel.includes('TH')&&panel.includes('MY'));
+  if(lang!=='zh')assert.doesNotMatch(panel,/[\u4e00-\u9fff]/);
+  const history=ctx.renderWacNotificationHistory({logs},'lb2');
+  assert.ok(history.includes(window.t('wac.notify.failed','发送失败')));
+  assert.ok(history.includes(window.t('wac.notify.retry_count','重试失败通知 ({count})',{count:1})));
+  if(lang!=='zh')assert.doesNotMatch(history,/[\u4e00-\u9fff]/);
+  await ctx.openWacCcModal('lb2');
+  if(lang!=='zh')assert.doesNotMatch(modal,/[\u4e00-\u9fff]/);
+  await ctx.retryWacNotifications('lb2');
+  await ctx.submitWacCc('lb2');
+  const writes=requests.filter(r=>r[1]==='POST');
+  assert.equal(JSON.stringify(writes),JSON.stringify([
+    ['/api/wac/notifications/lb2/retry','POST',{}],
+    ['/api/wac/notifications/lb2/cc','POST',{cc_user_ids:['u2']}]
+  ]));
+  assert.ok(!notices.some(n=>n[1]==='danger'));
+  if(lang!=='zh')assert.doesNotMatch(JSON.stringify(notices),/[\u4e00-\u9fff]/);
+  return JSON.stringify({numbers,writes,change:boxes['wac-change-0'].textContent});
+}
+
 (async()=>{
+  const remaining=[];
+  for(const lang of ['zh','en','id'])remaining.push(await runRemaining(lang));
+  assert.equal(new Set(remaining).size,1,'WAC tooltip numeric values and notification payloads must not change with locale');
   const results=[];
   for(const lang of ['zh','en','id'])results.push(await run(lang));
   assert.equal(new Set(results).size,1,'language must not affect cost values or submitted API payloads');
