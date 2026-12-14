@@ -8303,7 +8303,7 @@ app.get('/api/replenishment-suggestions/stockout-evidence',
 );
 
 // 历史销售查看 — 仅用于字段配置面板中查看指定时间段销量，不参与任何预测计算
-app.get('/api/replenishment-suggestions/historical-sales', requireApiPermission('replenishment_view'), asyncHandler((req, res) => {
+app.get('/api/replenishment-suggestions/historical-sales', requireApiPermission('replenishment_view'), asyncHandler(async (req, res) => {
   const { mode, start, end, country, warehouse, brand, keyword, sales_status, lifecycle_status } = req.query;
   const platformStoreFilter = buildSalesPlatformStoreFilter(req, '');
   if (!mode || !start || !end) {
@@ -8325,13 +8325,15 @@ app.get('/api/replenishment-suggestions/historical-sales', requireApiPermission(
   // DATA-SCOPE: 应用数据权限过滤（国家/品牌/仓库）
   const hsRsScopeFilter = buildReplenishmentDataScopeFilter(req);
   if (hsRsScopeFilter.sql) { skuSql += hsRsScopeFilter.sql; skuParams.push(...hsRsScopeFilter.params); }
-  const skuRows = query(skuSql, skuParams).rows;
+  const skuRows = await withAsyncPoolClient(aq => aq(skuSql, skuParams));
   const skuCodes = skuRows.map(r => r.sku_code);
   if (skuCodes.length === 0) {
     return res.json({ success: true, mode, range: { start, end }, columns: [], data: {} });
   }
 
-  const salesDate = salesOrderDateExpr('order_date');
+  // Production sales_records.order_date values are canonical YYYY-MM-DD strings.
+  // Keep the range predicate sargable so the existing covering date index can be used.
+  const salesDate = 'order_date';
   const placeholders = skuCodes.map(() => '?').join(',');
 
   if (mode === 'monthly') {
@@ -8367,7 +8369,7 @@ app.get('/api/replenishment-suggestions/historical-sales', requireApiPermission(
     monthlySalesParams.push(...platformStoreFilter.params);
     if (hsMonthlyScopeFilter.sql) { monthlySalesSql += hsMonthlyScopeFilter.sql; monthlySalesParams.push(...hsMonthlyScopeFilter.params); }
     monthlySalesSql += ` GROUP BY sku_code, substr(${salesDate}, 1, 7)`;
-    const salesRows = query(monthlySalesSql, monthlySalesParams).rows;
+    const salesRows = await withAsyncPoolClient(aq => aq(monthlySalesSql, monthlySalesParams));
 
     const data = {};
     const channelData = { online: {}, offline: {} };
@@ -8414,7 +8416,7 @@ app.get('/api/replenishment-suggestions/historical-sales', requireApiPermission(
     dailySalesParams.push(...platformStoreFilter.params);
     if (hsDailyScopeFilter.sql) { dailySalesSql += hsDailyScopeFilter.sql; dailySalesParams.push(...hsDailyScopeFilter.params); }
     dailySalesSql += ' GROUP BY sku_code';
-    const salesRows = query(dailySalesSql, dailySalesParams).rows;
+    const salesRows = await withAsyncPoolClient(aq => aq(dailySalesSql, dailySalesParams));
 
     const data = {};
     const channelData = { online: {}, offline: {} };
