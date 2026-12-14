@@ -794,6 +794,27 @@
       <section class="panel">
         <div class="panel-head">
           <div>
+            <h2>直播与视频成交</h2>
+            <p>来自 TikTok 店铺表现接口（按天落库）：直播 / 视频带来的成交，以及按「达人 / 店铺」拆开的金额。平台没有列出直播场次的接口，所以这里没有场次与时长。</p>
+          </div>
+          <div class="panel-actions">
+            <button id="tiktokLiveSyncBtn" class="ghost" type="button">同步直播数据</button>
+            <button id="tiktokLiveRefreshBtn" class="ghost" type="button">刷新</button>
+          </div>
+        </div>
+        <div id="tiktokLiveNotice" class="tiktok-notice-wrap hidden"></div>
+        <div id="tiktokLiveSummary" class="kpi-grid hidden"></div>
+        <div class="table-wrap">
+          <table class="tiktok-table">
+            <thead id="tiktokLiveHead"></thead>
+            <tbody id="tiktokLiveBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <div>
             <h2>TikTok 商品</h2>
             <p>商品级金额来自订单侧，因此没有结算口径一列 —— 结算只到订单与账单层。</p>
           </div>
@@ -981,6 +1002,7 @@
         </div>
         <div id="tiktokHealthNotice" class="tiktok-notice-wrap hidden"></div>
         <div id="tiktokHealthSignals" class="tiktok-signals hidden"></div>
+        <div id="tiktokHealthPerformance" class="hidden"></div>
         <div class="table-wrap">
           <table class="tiktok-table">
             <thead id="tiktokHealthHead"></thead>

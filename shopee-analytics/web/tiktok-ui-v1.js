@@ -637,14 +637,24 @@
     const metrics = (payload && payload.metrics) || [];
     const signals = (payload && payload.signals) || [];
     const status = (payload && payload.status) || {};
+    const supported = !payload || payload.supported !== false;
+    const errors = (payload && Array.isArray(payload.errors)) ? payload.errors : [];
+    const performance = (payload && payload.performance) || null;
 
     if (summaryHost) {
-      const cards = [
-        { label: '健康总分', value: overview.spsScore ?? '—', hint: overview.spsTierText || 'SPS' },
-        { label: '同层级百分位', value: overview.peerPercentile || '—', hint: '同类店铺中的位置' },
-        { label: '不达标指标', value: status.breachCount ?? 0, hint: `共 ${status.total ?? metrics.length} 项` },
-        { label: '待改进问题', value: (overview.topIssues || []).length, hint: '平台指出、影响评分最大' },
-      ];
+      const cards = supported
+        ? [
+          { label: '健康总分', value: overview.spsScore ?? '—', hint: overview.spsTierText || 'SPS' },
+          { label: '同层级百分位', value: overview.peerPercentile || '—', hint: '同类店铺中的位置' },
+          { label: '不达标指标', value: status.breachCount ?? 0, hint: `共 ${status.total ?? metrics.length} 项` },
+          { label: '待改进问题', value: (overview.topIssues || []).length, hint: '平台指出、影响评分最大' },
+        ]
+        : [
+          { label: '健康总分', value: '—', hint: '当前区域不支持 SPS' },
+          { label: '同层级百分位', value: '—', hint: '仅 US 区域店铺可用' },
+          { label: '不达标指标', value: '—', hint: '平台未提供' },
+          { label: '待改进问题', value: '—', hint: '平台未提供' },
+        ];
       summaryHost.innerHTML = cards.map(card => `
         <div class="kpi-card">
           <span class="kpi-label">${escapeHtml(card.label)}</span>
@@ -652,6 +662,34 @@
           <span class="kpi-hint">${escapeHtml(card.hint)}</span>
         </div>`).join('');
       summaryHost.classList.remove('hidden');
+    }
+
+    // ★ 经营表现（直播 / 视频 / 成交）来自店铺表现接口，任何区域都能取；
+    //   它不是健康分，只是让「健康分拿不到」时页面还能说清这家店在卖什么。
+    const performanceHost = document.querySelector('#tiktokHealthPerformance');
+    if (performanceHost) {
+      if (performance && Number(performance.dayCount || 0) > 0) {
+        const currency = performance.currency || '';
+        const cards = [
+          { label: '店铺 GMV', value: formatMoney(performance.gmv, currency), hint: `${formatNumber(performance.ordersCount)} 单` },
+          { label: '直播 GMV', value: formatMoney(performance.liveGmv, currency), hint: '达人直播 + 店铺自播' },
+          { label: '达人直播 GMV', value: formatMoney(performance.creatorLiveGmv, currency), hint: '平台口径' },
+          { label: '视频 GMV', value: formatMoney(performance.videoGmv, currency), hint: '达人视频 + 店铺视频' },
+        ];
+        performanceHost.innerHTML = '<div class="tiktok-notice">'
+          + '<strong>同一店铺的经营表现（来自店铺表现接口，不是健康分）。</strong>'
+          + '<span>健康分需要 SPS 支持；下面这些数是实际成交，可用于替代参考。</span></div>'
+          + `<section class="kpi-grid">${cards.map(card => `
+            <div class="kpi-card">
+              <span class="kpi-label">${escapeHtml(card.label)}</span>
+              <strong class="kpi-value">${escapeHtml(card.value)}</strong>
+              <span class="kpi-hint">${escapeHtml(card.hint)}</span>
+            </div>`).join('')}</section>`;
+        performanceHost.classList.remove('hidden');
+      } else {
+        performanceHost.innerHTML = '';
+        performanceHost.classList.add('hidden');
+      }
     }
 
     head.innerHTML = `<tr>
@@ -665,7 +703,10 @@
     </tr>`;
 
     if (!metrics.length) {
-      body.innerHTML = '<tr><td colspan="7" class="empty">还没有健康数据。点「读取健康」从 TikTok 拉取。</td></tr>';
+      const emptyText = supported
+        ? '还没有健康数据。点「读取健康」从 TikTok 拉取。'
+        : '当前店铺所在区域不支持 TikTok 官方 SPS 健康分（仅 US 区域店铺可用），因此没有健康指标。';
+      body.innerHTML = `<tr><td colspan="7" class="empty">${escapeHtml(emptyText)}</td></tr>`;
     } else {
       body.innerHTML = metrics.map(metric => `<tr>
         <td>${escapeHtml(metric.metricName || '')}</td>
@@ -679,10 +720,24 @@
     }
 
     if (notice) {
-      if (!signals.length && !metrics.length) {
+      if (!supported) {
+        const detail = (errors || [])
+          .map(item => (item && item.message ? String(item.message) : ''))
+          .filter(Boolean)
+          .filter((message, index, list) => list.indexOf(message) === index)
+          .join('；');
+        notice.innerHTML = '<div class="tiktok-notice warn">'
+          + `<strong>${escapeHtml(payload.message || '当前区域不支持 TikTok SPS 店铺健康分。')}</strong>`
+          + `<span>${escapeHtml(detail || '平台未返回更多说明。')}</span></div>`;
+        notice.classList.remove('hidden');
+      } else if (!signals.length && !metrics.length) {
+        const detail = errors
+          .map(item => (item && item.message ? String(item.message) : ''))
+          .filter(Boolean)
+          .join('；');
         notice.innerHTML = '<div class="tiktok-notice warn">'
           + '<strong>还没有健康数据。</strong>'
-          + '<span>需要该店铺已授权，且 TikTok 平台已算出 SPS。点「读取健康」获取。</span></div>';
+          + `<span>${escapeHtml(detail || '需要该店铺已授权，且 TikTok 平台已算出 SPS。点「读取健康」获取。')}</span></div>`;
         notice.classList.remove('hidden');
       } else {
         notice.innerHTML = '';
@@ -720,14 +775,25 @@
 
     const rows = (payload && payload.rows) || [];
     const summary = (payload && payload.summary) || {};
+    const performance = (payload && payload.performance) || null;
+    const hasPlatformAggregate = Boolean(performance && performance.creatorGmv !== null
+      && performance.creatorGmv !== undefined && Number(performance.dayCount || 0) > 0);
 
     if (summaryHost) {
+      const currency = (performance && performance.currency) || '';
       const cards = [
-        { label: '合作达人数', value: summary.creatorCount ?? 0, hint: '区间内有数据的达人' },
-        { label: '达人带来 GMV', value: formatNumber(summary.gmv), hint: '平台归因口径' },
-        { label: '达人带来销量', value: formatNumber(summary.unitsSold), hint: '平台归因口径' },
+        { label: '合作达人数', value: formatNumber(summary.creatorCount ?? 0), hint: '逐个达人同步后才有' },
+        { label: '达人带来 GMV', value: formatNumber(summary.gmv), hint: '逐个达人合计（平台归因）' },
+        { label: '达人带来销量', value: formatNumber(summary.unitsSold), hint: '逐个达人合计' },
         { label: '达人粉丝合计', value: formatNumber(summary.followerCount), hint: '仅供规模参考' },
       ];
+      if (hasPlatformAggregate) {
+        cards.push(
+          { label: '达人成交（店铺表现口径）', value: formatMoney(performance.creatorGmv, currency), hint: '直播 + 视频，平台经营数据' },
+          { label: '达人直播 GMV', value: formatMoney(performance.creatorLiveGmv, currency), hint: '平台经营数据' },
+          { label: '达人视频 GMV', value: formatMoney(performance.creatorVideoGmv, currency), hint: '平台经营数据' },
+        );
+      }
       summaryHost.innerHTML = cards.map(card => `
         <div class="kpi-card">
           <span class="kpi-label">${escapeHtml(card.label)}</span>
@@ -774,10 +840,96 @@
 
     if (notice) {
       if (!rows.length) {
+        const aggregate = hasPlatformAggregate
+          ? `<span>店铺表现接口里的达人成交（直播 ${escapeHtml(formatMoney(performance.creatorLiveGmv, (performance && performance.currency) || ''))}、`
+            + `视频 ${escapeHtml(formatMoney(performance.creatorVideoGmv, (performance && performance.currency) || ''))}）已显示在上方；`
+            + '逐个达人的名单需要 TikTok 联盟授权（Read Seller Affiliate Collaboration）。</span>'
+          : '<span>达人表现来自 TikTok 的达人联盟接口（需要 Read Seller Affiliate Collaboration 授权）。'
+            + '如果应用还没申请这个 scope，点「同步达人」会提示原因。</span>';
         notice.innerHTML = '<div class="tiktok-notice">'
-          + '<strong>达人数据是单独同步的。</strong>'
-          + '<span>达人表现来自 TikTok 的达人联盟接口，与订单、广告是三套独立的数据源。'
-          + '点「同步达人」拉取当前合作中的达人及其表现。</span></div>';
+          + '<strong>还没有逐个达人的数据。</strong>'
+          + aggregate
+          + '</div>';
+        notice.classList.remove('hidden');
+      } else {
+        notice.innerHTML = '';
+        notice.classList.add('hidden');
+      }
+    }
+  }
+
+  /**
+   * 渲染直播与视频成交（店铺表现）。
+   *
+   * @param {object} payload { rows, summary, startDate, endDate }
+   */
+  function renderLive(payload) {
+    const head = document.querySelector('#tiktokLiveHead');
+    const body = document.querySelector('#tiktokLiveBody');
+    const summaryHost = document.querySelector('#tiktokLiveSummary');
+    const notice = document.querySelector('#tiktokLiveNotice');
+    if (!head || !body) return;
+
+    const rows = (payload && payload.rows) || [];
+    const summary = (payload && payload.summary) || null;
+    const currency = (summary && summary.currency) || (rows[0] && rows[0].currency) || '';
+
+    if (summaryHost) {
+      if (summary && Number(summary.dayCount || 0) > 0) {
+        const cards = [
+          { label: '直播 GMV', value: formatMoney(summary.liveGmv, currency), hint: `归因 ${formatMoney(summary.liveAttributedGmv, currency)}` },
+          { label: '达人直播 GMV', value: formatMoney(summary.creatorLiveGmv, currency), hint: '达人在播带来的成交' },
+          { label: '店铺自播 GMV', value: formatMoney(summary.sellerLiveGmv, currency), hint: '商家自己开播' },
+          { label: '视频 GMV', value: formatMoney(summary.videoGmv, currency), hint: `归因 ${formatMoney(summary.videoAttributedGmv, currency)}` },
+          { label: '达人视频 GMV', value: formatMoney(summary.creatorVideoGmv, currency), hint: '达人视频带来的成交' },
+          { label: '店铺 GMV', value: formatMoney(summary.gmv, currency), hint: `${formatNumber(summary.dayCount)} 天已同步` },
+        ];
+        summaryHost.innerHTML = cards.map(card => `
+          <div class="kpi-card">
+            <span class="kpi-label">${escapeHtml(card.label)}</span>
+            <strong class="kpi-value">${escapeHtml(card.value)}</strong>
+            <span class="kpi-hint">${escapeHtml(card.hint)}</span>
+          </div>`).join('');
+        summaryHost.classList.remove('hidden');
+      } else {
+        summaryHost.innerHTML = '';
+        summaryHost.classList.add('hidden');
+      }
+    }
+
+    head.innerHTML = `<tr>
+      <th scope="col">日期</th>
+      <th scope="col">直播 GMV</th>
+      <th scope="col">达人直播</th>
+      <th scope="col">店铺自播</th>
+      <th scope="col">视频 GMV</th>
+      <th scope="col">达人视频</th>
+      <th scope="col">店铺视频</th>
+      <th scope="col">店铺 GMV</th>
+      <th scope="col">订单数</th>
+    </tr>`;
+
+    if (!rows.length) {
+      body.innerHTML = '<tr><td colspan="9" class="empty">还没有直播与视频数据。点「同步直播数据」从 TikTok 拉取。</td></tr>';
+    } else {
+      body.innerHTML = rows.map(row => `<tr>
+        <td>${escapeHtml(formatDate(row.eventDate))}</td>
+        <td>${escapeHtml(formatMoney(row.liveGmv, row.currency))}</td>
+        <td>${escapeHtml(formatMoney(row.creatorLiveGmv, row.currency))}</td>
+        <td>${escapeHtml(formatMoney(row.sellerLiveGmv, row.currency))}</td>
+        <td>${escapeHtml(formatMoney(row.videoGmv, row.currency))}</td>
+        <td>${escapeHtml(formatMoney(row.creatorVideoGmv, row.currency))}</td>
+        <td>${escapeHtml(formatMoney(row.sellerVideoGmv, row.currency))}</td>
+        <td>${escapeHtml(formatMoney(row.gmv, row.currency))}</td>
+        <td>${escapeHtml(formatNumber(row.ordersCount))}</td>
+      </tr>`).join('');
+    }
+
+    if (notice) {
+      if (!rows.length) {
+        notice.innerHTML = '<div class="tiktok-notice">'
+          + '<strong>还没有同步过直播与视频数据。</strong>'
+          + '<span>这些数来自 TikTok 的店铺表现接口，按天落库；点「同步直播数据」拉取区间数据。</span></div>';
         notice.classList.remove('hidden');
       } else {
         notice.innerHTML = '';
@@ -1154,5 +1306,5 @@
     URL.revokeObjectURL(url);
   }
 
-  window.TikTokUI = { render, renderDiagnosis, renderAds, renderAdsDiagnosis, renderHealth, renderCreators, exportCsv, renderOrders, exportOrdersCsv, openTikTokOrderDetail };
+  window.TikTokUI = { render, renderDiagnosis, renderAds, renderAdsDiagnosis, renderHealth, renderCreators, renderLive, exportCsv, renderOrders, exportOrdersCsv, openTikTokOrderDetail };
 })();

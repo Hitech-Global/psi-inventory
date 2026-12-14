@@ -35,6 +35,7 @@ const { TikTokMarketingSyncRunner } = require('./tiktok-marketing-sync-runner');
 const { TikTokClient } = require('./tiktok-client');
 const { TikTokTokenRepository } = require('./tiktok-token-repository');
 const { TikTokCreatorRepository, TikTokCreatorSyncRunner } = require('./tiktok-creator-repository');
+const { TikTokPerformanceRepository, TikTokPerformanceSyncRunner } = require('./tiktok-performance-service');
 const { TikTokHealthService } = require('./platforms/tiktok-health-service');
 const { loadMasterKey } = require('./token-crypto');
 const { loadTikTokRateLimitRetryOptions } = require('./tiktok-token-manager');
@@ -155,14 +156,16 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
   // ★ 与上面的 Marketing API 是两套凭据 —— 这里的客户端要签名、
   //   头是 x-tts-access-token，走的是 app_key/app_secret。
   const tiktokTokenRepository = new TikTokTokenRepository({ pool, masterKey: loadMasterKey(process.env) });
+  const tiktokAppKey = String(process.env.TIKTOK_APP_KEY || '').trim();
   const tiktokShopClient = new TikTokClient({
-    appKey: String(process.env.TIKTOK_APP_KEY || ''),
+    appKey: tiktokAppKey,
     appSecret: String(process.env.TIKTOK_APP_SECRET || ''),
     retryOptions: loadTikTokRateLimitRetryOptions(process.env),
   });
   const tiktokHealthService = new TikTokHealthService({
     client: tiktokShopClient,
     tokenRepository: tiktokTokenRepository,
+    appKey: tiktokAppKey,
   });
   const tiktokCreatorRepository = new TikTokCreatorRepository({ pool });
   const tiktokCreatorSyncRunner = new TikTokCreatorSyncRunner({
@@ -170,6 +173,14 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
     creatorRepository: tiktokCreatorRepository,
     client: tiktokShopClient,
     tokenRepository: tiktokTokenRepository,
+    appKey: tiktokAppKey,
+  });
+  const tiktokPerformanceRepository = new TikTokPerformanceRepository({ pool });
+  const tiktokPerformanceSyncRunner = new TikTokPerformanceSyncRunner({
+    client: tiktokShopClient,
+    tokenRepository: tiktokTokenRepository,
+    performanceRepository: tiktokPerformanceRepository,
+    appKey: tiktokAppKey,
   });
 
   // The version this server is running.
@@ -281,6 +292,8 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
     tiktokCreatorRepository,
     tiktokTokenRepository,
     tiktokCreatorSyncRunner,
+    tiktokPerformanceRepository,
+    tiktokPerformanceSyncRunner,
     orderDetailService,
   }));
 

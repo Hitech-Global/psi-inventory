@@ -24,6 +24,9 @@
 
 const { createAnalyticsPool } = require('../src/pg');
 const { TikTokSyncRunner } = require('../src/tiktok-sync-runner');
+const { TikTokPerformanceRepository, TikTokPerformanceSyncRunner } = require('../src/tiktok-performance-service');
+const { TikTokClient } = require('../src/tiktok-client');
+const { loadTikTokRateLimitRetryOptions } = require('../src/tiktok-token-manager');
 const { TikTokTokenRepository } = require('../src/tiktok-token-repository');
 const { TikTokTokenManager } = require('../src/tiktok-token-manager');
 const { loadMasterKey } = require('../src/token-crypto');
@@ -159,6 +162,13 @@ async function main() {
 
     const result = await runner.runAll({ shopIds, startDate, endDate });
 
+    // 店铺表现（直播 / 视频 / 达人成交拆分）：
+    // 与订单等数据源分开同步 —— 它按天请求、只写 tiktok_shop_performance_daily，
+    // 失败不影响订单侧的同步结果。
+    const performance = await syncShopPerformance({
+      pool, env, shopIds, startDate, endDate,
+    });
+
     console.log(JSON.stringify({
       event: 'tiktok-sync-complete',
       startDate,
@@ -169,12 +179,61 @@ async function main() {
       okShopCount: result.okShopCount,
       failedShopCount: result.failedShopCount,
       summaries: result.summaries,
+      performance,
     }, null, 2));
 
     if (result.failedShopCount) process.exitCode = 1;
   } finally {
     await pool.end();
   }
+}
+
+/**
+ * 同步各店铺的「店铺表现」（直播 / 视频 / 达人成交拆分）。
+ *
+ * 单店失败只记进这家店的结果，不影响其他店与订单同步。
+ */
+async function syncShopPerformance({ pool, env, shopIds, startDate, endDate }) {
+  const appKey = String(env.TIKTOK_APP_KEY || '').trim();
+  const appSecret = String(env.TIKTOK_APP_SECRET || '').trim();
+  if (!appKey || !appSecret) {
+    return { skipped: 'NO_TIKTOK_APP_CREDENTIAL', shops: [] };
+  }
+  const regionGroup = String(env.TIKTOK_REGION_GROUP || 'ROW').trim().toUpperCase();
+  const client = new TikTokClient({
+    appKey,
+    appSecret,
+    retryOptions: loadTikTokRateLimitRetryOptions(env),
+  });
+  const tokenRepository = new TikTokTokenRepository({ pool, masterKey: loadMasterKey(env) });
+  const performanceRepository = new TikTokPerformanceRepository({ pool });
+  const runner = new TikTokPerformanceSyncRunner({
+    client,
+    tokenRepository,
+    performanceRepository,
+    appKey,
+    env,
+  });
+  const shops = [];
+  for (const shopId of shopIds) {
+    try {
+      const summary = await runner.syncShop({ regionGroup, shopId, startDate, endDate });
+      shops.push({
+        shopId: summary.shopId,
+        written: summary.written,
+        skipped: summary.skipped.length,
+        errorCount: summary.errors.length,
+        latestAvailableDate: summary.latestAvailableDate,
+      });
+    } catch (error) {
+      shops.push({
+        shopId: String(shopId),
+        written: 0,
+        error: error && error.message ? error.message : String(error),
+      });
+    }
+  }
+  return { regionGroup, shops };
 }
 
 if (require.main === module) {
@@ -193,4 +252,5 @@ module.exports = {
   resolveLookbackDays,
   resolveShopFilter,
   resolveSyncWindow,
+  syncShopPerformance,
 };

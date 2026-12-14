@@ -304,6 +304,30 @@ class TikTokCreatorRepository {
 }
 
 /**
+ * 把达人同步的失败翻译成能照着办的说明。
+ *
+ * 2026-12-14 实测：把 page_size 改成 12/20 后，搜索端点返回
+ *   105005 Access denied. This app has not been granted any access scope required by this endpoint.
+ * 意思是应用没申请 `Read Seller Affiliate Collaboration` 权限 ——
+ * 这不是改参数能绕过的，只能到 Partner Center 加 scope 并重新授权。
+ *
+ * @param {*} error
+ * @returns {{code: string|null, message: string}}
+ */
+function describeCreatorSyncError(error) {
+  const code = error && error.code !== undefined ? error.code : null;
+  const raw = (error && error.message) || String(error);
+  if (Number(code) === 105005 || /access scope required by this endpoint/i.test(raw) || /Access denied/i.test(raw)) {
+    return {
+      code: 'AFFILIATE_SCOPE_MISSING',
+      message: 'TikTok 应用缺少「Read Seller Affiliate Collaboration」授权（平台错误 105005）：'
+        + '需要在 TikTok Shop Partner Center 为该应用申请这个 scope，并让店铺重新授权后再同步。',
+    };
+  }
+  return { code: code !== null ? String(code) : null, message: raw };
+}
+
+/**
  * 达人同步器。
  *
  * 流程：先搜出达人列表，再逐个取表现。
@@ -323,6 +347,8 @@ class TikTokCreatorSyncRunner {
     creatorRepository,
     client,
     tokenRepository,
+    appKey = '',
+    env = process.env,
     now = () => new Date(),
   }) {
     if (!pool) throw new Error('pool is required');
@@ -333,6 +359,8 @@ class TikTokCreatorSyncRunner {
     this.creatorRepository = creatorRepository;
     this.client = client;
     this.tokenRepository = tokenRepository;
+    // ★ token 表主键含 app_key：load() 不传 appKey 永远返回 null。
+    this.appKey = String(appKey || env.TIKTOK_APP_KEY || '').trim();
     this.now = now;
   }
 
@@ -346,14 +374,21 @@ class TikTokCreatorSyncRunner {
     if (!shopId) throw new Error('shopId is required');
     if (!shopCipher) throw new Error('shopCipher is required: cipher and shop id are a pair');
 
-    const credential = await this.tokenRepository.load({ regionGroup, shopId });
+    const credential = await this.tokenRepository.load({ appKey: this.appKey, regionGroup, shopId });
     if (!credential) {
       const error = new Error(`No TikTok Shop credential for shop ${shopId}`);
       error.code = 'TIKTOK_CREDENTIAL_MISSING';
       throw error;
     }
 
-    const summary = { shopId, searched: 0, fetched: 0, written: 0, errors: [] };
+    const summary = {
+      shopId,
+      searched: 0,
+      fetched: 0,
+      written: 0,
+      errors: [],
+      scopeMissing: false,
+    };
 
     // 1) 搜达人
     let creators = [];
@@ -365,7 +400,9 @@ class TikTokCreatorSyncRunner {
       });
       summary.searched = creators.length;
     } catch (error) {
-      summary.errors.push({ stage: 'search', message: error.message });
+      const mapped = describeCreatorSyncError(error);
+      if (mapped.code === 'AFFILIATE_SCOPE_MISSING') summary.scopeMissing = true;
+      summary.errors.push({ stage: 'search', code: mapped.code, message: mapped.message });
       return summary;
     }
 
@@ -420,10 +457,16 @@ class TikTokCreatorSyncRunner {
   /**
    * 搜索达人。
    *
+   * ★ page_size 只能是 12 或 20（2026-12-14 实测：传 50 被拒
+   *   36009004 `PageSize is invalid, check validation rule is: $this==12 or $this==20`）。
+   *   所以按 20（limit ≤ 12 时按 12）分页，直到凑够 limit 或没有下一页。
+   *
    * @param {object} options
    * @returns {Promise<Array<object>>}
    */
   async _searchCreators({ accessToken, shopCipher, limit }) {
+    const wanted = Math.max(1, Number(limit) || 12);
+    const pageSize = wanted > 12 ? 20 : 12;
     const rows = [];
     let pageToken = null;
     for (let guard = 0; guard < 20; guard += 1) {
@@ -431,7 +474,7 @@ class TikTokCreatorSyncRunner {
         path: '/affiliate_seller/202608/marketplace_creators/search',
         accessToken,
         method: 'POST',
-        query: { page_size: Math.min(limit, 100) },
+        query: { page_size: pageSize },
         body: {
           ...(pageToken ? { page_token: pageToken } : {}),
           data_groups: ['BASIC_CREATOR_INFORMATION'],
@@ -442,9 +485,9 @@ class TikTokCreatorSyncRunner {
       const list = (data && (data.creators || data.list)) || [];
       rows.push(...list);
       pageToken = data && data.page_token ? data.page_token : (data.next_page_token || null);
-      if (!pageToken || !list.length || rows.length >= limit) break;
+      if (!pageToken || !list.length || rows.length >= wanted) break;
     }
-    return rows.slice(0, limit);
+    return rows.slice(0, wanted);
   }
 
   /**
@@ -476,6 +519,7 @@ class TikTokCreatorSyncRunner {
 module.exports = {
   TikTokCreatorRepository,
   TikTokCreatorSyncRunner,
+  describeCreatorSyncError,
   hasValue,
   pickNumber,
   pickString,

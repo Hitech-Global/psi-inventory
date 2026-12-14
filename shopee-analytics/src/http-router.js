@@ -497,6 +497,8 @@ function createShopeeAnalyticsRouter({
   tiktokCreatorSyncRunner = null,
   tiktokOrderSyncRunner = null,
   tiktokHealthService = null,
+  tiktokPerformanceRepository = null,
+  tiktokPerformanceSyncRunner = null,
   // ★ 订单明细弹窗的取数服务 ——
   //   它只做 SELECT 与「实时问平台」，不写库。
   //   没注入时接口要如实说「未启用」，而不是拿库里的旧值造一份明细。
@@ -1940,7 +1942,19 @@ function createShopeeAnalyticsRouter({
       const health = await tiktokHealthService.getShopHealth({
         regionGroup, shopId, shopCipher,
       });
-      res.json(health);
+      // ★ SPS 只对 US 店铺开放；库里若有该店的经营表现（直播 / 视频 / 成交），
+      //   一并带上，让页面在「健康分拿不到」时至少能说明这家店在卖什么 ——
+      //   但这份数据是经营表现，不冒充健康分。
+      let performance = null;
+      if (tiktokPerformanceRepository) {
+        try {
+          const { startDate, endDate } = resolveTikTokDateRange(req.query);
+          performance = await tiktokPerformanceRepository.summarize({
+            regionGroup, shopId, startDate, endDate,
+          });
+        } catch { /* 经营表现只是补充，取不到不影响健康结果 */ }
+      }
+      res.json({ ...health, performance });
     } catch (error) { next(error); }
   });
 
@@ -1988,11 +2002,17 @@ function createShopeeAnalyticsRouter({
       const regionGroup = String(req.query.region_group || 'ROW').trim().toUpperCase();
       const { startDate, endDate } = resolveTikTokDateRange(req.query);
       const limit = Math.min(Number(req.query.limit) || 100, 200);
-      const [rows, summary] = await Promise.all([
+      const [rows, summary, performance] = await Promise.all([
         tiktokCreatorRepository.listCreators({ regionGroup, shopId, startDate, endDate, limit }),
         tiktokCreatorRepository.getCreatorSummary({ regionGroup, shopId, startDate, endDate }),
+        tiktokPerformanceRepository
+          ? tiktokPerformanceRepository.summarize({ regionGroup, shopId, startDate, endDate })
+          : Promise.resolve(null),
       ]);
-      res.json({ rows, summary, startDate, endDate });
+      // ★ 逐个达人的列表需要联盟授权（Read Seller Affiliate Collaboration）；
+      //   店铺表现接口给出的达人成交汇总（直播 + 视频）不受这个 scope 限制，
+      //   所以在拿不到逐个达人时，页面至少能显示平台已有的达人成交口径。
+      res.json({ rows, summary, performance, startDate, endDate });
     } catch (error) { next(error); }
   });
 
@@ -2022,6 +2042,66 @@ function createShopeeAnalyticsRouter({
         startDate: (req.body || {}).start_date,
         endDate: (req.body || {}).end_date,
         creatorLimit: Math.min(Number((req.body || {}).creator_limit) || 50, 100),
+      });
+      res.json(result);
+    } catch (error) { next(error); }
+  });
+
+  /**
+   * TikTok 直播与视频成交（店铺表现）。
+   *
+   * ★ 数据来自 /analytics/202609/shop/performance 落库后的 tiktok_shop_performance_daily。
+   *   同一条接口给出：直播 GMV、视频 GMV，以及按「达人 / 店铺」拆开的成交。
+   *   这是 TikTok 侧唯一能拿到的直播成交来源 —— 平台没有「列出直播场次」的端点。
+   */
+  router.get('/tiktok/shops/:shopId/live', async (req, res, next) => {
+    try {
+      if (!tiktokPerformanceRepository) {
+        throw scopeError('TIKTOK_PERFORMANCE_UNAVAILABLE', 'TikTok performance registry is unavailable', 503);
+      }
+      const shopId = String(req.params.shopId || '').trim();
+      if (!shopId) throw scopeError('TIKTOK_SHOP_ID_REQUIRED', 'shopId is required', 400);
+      if (!canSeeTikTokShop(req, shopId)) {
+        throw scopeError('TIKTOK_SHOP_FORBIDDEN', 'This TikTok shop is not assigned to you', 403);
+      }
+      const regionGroup = String(req.query.region_group || 'ROW').trim().toUpperCase();
+      const { startDate, endDate } = resolveTikTokDateRange(req.query);
+      const [rows, summary] = await Promise.all([
+        tiktokPerformanceRepository.listDaily({ regionGroup, shopId, startDate, endDate }),
+        tiktokPerformanceRepository.summarize({ regionGroup, shopId, startDate, endDate }),
+      ]);
+      res.json({ rows, summary, startDate, endDate });
+    } catch (error) { next(error); }
+  });
+
+  /**
+   * 手动同步 TikTok 直播与视频成交（仅超级管理员）。
+   */
+  router.post('/tiktok/shops/:shopId/live/sync', async (req, res, next) => {
+    try {
+      if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) {
+        res.status(403).json({ error: 'SUPER_ADMIN_REQUIRED', message: 'Only super admins can run a shop performance sync.' });
+        return;
+      }
+      if (!tiktokPerformanceSyncRunner) {
+        throw scopeError('TIKTOK_PERFORMANCE_UNAVAILABLE', 'TikTok performance sync is unavailable', 503);
+      }
+      const shopId = String(req.params.shopId || '').trim();
+      if (!shopId) throw scopeError('TIKTOK_SHOP_ID_REQUIRED', 'shopId is required', 400);
+      if (!canSeeTikTokShop(req, shopId)) {
+        throw scopeError('TIKTOK_SHOP_FORBIDDEN', 'This TikTok shop is not assigned to you', 403);
+      }
+      const body = req.body || {};
+      const regionGroup = String(body.region_group || 'ROW').trim().toUpperCase();
+      const today = localIsoDate(new Date(), regionTimeZone(regionGroup));
+      const yesterday = new Date(new Date(`${today}T00:00:00Z`).getTime() - 86400000).toISOString().slice(0, 10);
+      const endDate = isoDate(body.end_date || yesterday, 'end_date');
+      const defaultStart = new Date(new Date(`${endDate}T00:00:00Z`).getTime() - 29 * 86400000)
+        .toISOString().slice(0, 10);
+      const startDate = isoDate(body.start_date || defaultStart, 'start_date');
+      if (startDate > endDate) throw scopeError('TIKTOK_DATE_RANGE_INVALID', 'start_date must be <= end_date', 400);
+      const result = await tiktokPerformanceSyncRunner.syncShop({
+        regionGroup, shopId, startDate, endDate,
       });
       res.json(result);
     } catch (error) { next(error); }

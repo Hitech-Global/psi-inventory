@@ -31,6 +31,39 @@ const {
 /** 达人的健康端点需要 shop_cipher。 */
 
 /**
+ * 平台明确表示「这个区域没有 SPS」的错误码。
+ *
+ * 2026-12-14 实测：印尼（ID）店铺调两个 SPS 端点都返回
+ *   Operation Not Allowed. Cannot retrieve shop performance for region 'ID':
+ *   shop performance is not supported in this region.   code = 38011502
+ * 官方文档写明 SPS 诊断域仅 US 区域店铺可用。这不是「没数据」，也不是代码能绕过的。
+ */
+const SPS_REGION_UNSUPPORTED_CODE = 38011502;
+
+/**
+ * 判断一个失败是不是「区域不支持 SPS」。
+ *
+ * @param {*} error
+ * @returns {boolean}
+ */
+function isRegionUnsupported(error) {
+  if (!error) return false;
+  if (Number(error.code) === SPS_REGION_UNSUPPORTED_CODE) return true;
+  return /shop performance is not supported in (this )?region/i.test(String(error.message || ''));
+}
+
+/**
+ * 从错误文案里取出平台说的区域代码（例如 region 'ID'）。
+ *
+ * @param {*} error
+ * @returns {string|null}
+ */
+function extractRegion(error) {
+  const match = /region ['"]([A-Za-z]{2})['"]/i.exec(String((error && error.message) || ''));
+  return match ? match[1].toUpperCase() : null;
+}
+
+/**
  * TikTok 店铺健康服务。
  */
 class TikTokHealthService {
@@ -39,13 +72,17 @@ class TikTokHealthService {
    * @param {object} options.client Shop Open API 客户端（要签名的那种）
    * @param {object} options.tokenRepository
    * @param {object} [options.env]
+   * @param {string} [options.appKey]
    */
-  constructor({ client, tokenRepository, env = process.env }) {
+  constructor({ client, tokenRepository, env = process.env, appKey = '' }) {
     if (!client) throw new Error('client is required');
     if (!tokenRepository) throw new Error('tokenRepository is required');
     this.client = client;
     this.tokenRepository = tokenRepository;
     this.env = env;
+    // ★ token 表的主键含 app_key —— load() 不传 appKey 就永远查不到那行，
+    //   结果是有凭据也报 TIKTOK_CREDENTIAL_MISSING。
+    this.appKey = String(appKey || env.TIKTOK_APP_KEY || '').trim();
   }
 
   /**
@@ -61,7 +98,7 @@ class TikTokHealthService {
     if (!shopId) throw new Error('shopId is required');
     if (!shopCipher) throw new Error('shopCipher is required: cipher and shop id are a pair');
 
-    const credential = await this.tokenRepository.load({ regionGroup, shopId });
+    const credential = await this.tokenRepository.load({ appKey: this.appKey, regionGroup, shopId });
     if (!credential) {
       const error = new Error(`No TikTok Shop credential for shop ${shopId}`);
       error.code = 'TIKTOK_CREDENTIAL_MISSING';
@@ -80,19 +117,49 @@ class TikTokHealthService {
 
     const errors = [];
     if (overviewResult.status === 'rejected') {
-      errors.push({ endpoint: 'overview', message: overviewResult.reason?.message || String(overviewResult.reason) });
+      errors.push({
+        endpoint: 'overview',
+        code: overviewResult.reason && overviewResult.reason.code !== undefined ? overviewResult.reason.code : null,
+        message: overviewResult.reason?.message || String(overviewResult.reason),
+      });
     }
     if (metricsResult.status === 'rejected') {
-      errors.push({ endpoint: 'metrics', message: metricsResult.reason?.message || String(metricsResult.reason) });
+      errors.push({
+        endpoint: 'metrics',
+        code: metricsResult.reason && metricsResult.reason.code !== undefined ? metricsResult.reason.code : null,
+        message: metricsResult.reason?.message || String(metricsResult.reason),
+      });
     }
 
     const normalizedOverview = normalizeOverview(overview || {});
     const normalizedMetrics = normalizeMetrics(rawMetrics);
     const status = overallStatus(normalizedMetrics);
 
+    // ★ 区域不支持 SPS（目前只对 US 开放）时，平台给的是明确的拒绝，
+    //   不是「暂无数据」。把这件事原样说清楚，而不是让页面显示成「没拉到数据」。
+    const overviewError = overviewResult.status === 'rejected' ? overviewResult.reason : null;
+    const metricsError = metricsResult.status === 'rejected' ? metricsResult.reason : null;
+    if (isRegionUnsupported(overviewError) || isRegionUnsupported(metricsError)) {
+      const region = extractRegion(overviewError) || extractRegion(metricsError) || null;
+      return {
+        shopId,
+        regionGroup,
+        supported: false,
+        reason: 'SPS_REGION_UNSUPPORTED',
+        region,
+        message: `TikTok 官方 SPS 店铺健康分目前只对 US 区域店铺开放，当前店铺所在区域${region ? `（${region}）` : ''}不支持该接口（平台返回 38011502）。`,
+        overview: normalizedOverview,
+        metrics: normalizedMetrics,
+        status,
+        signals: [],
+        errors,
+      };
+    }
+
     return {
       shopId,
       regionGroup,
+      supported: true,
       overview: normalizedOverview,
       metrics: normalizedMetrics,
       status,
@@ -137,4 +204,9 @@ class TikTokHealthService {
   }
 }
 
-module.exports = { TikTokHealthService };
+module.exports = {
+  TikTokHealthService,
+  SPS_REGION_UNSUPPORTED_CODE,
+  isRegionUnsupported,
+  extractRegion,
+};

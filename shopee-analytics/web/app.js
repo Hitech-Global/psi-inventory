@@ -1392,6 +1392,8 @@ async function loadTikTokData() {
       const body = document.querySelector(`#${id}`);
       if (body) body.innerHTML = '<tr><td class="empty">尚未接入 TikTok 店铺。</td></tr>';
     });
+    const liveBody = document.querySelector('#tiktokLiveBody');
+    if (liveBody) liveBody.innerHTML = '<tr><td class="empty">尚未接入 TikTok 店铺。</td></tr>';
     return;
   }
 
@@ -1400,10 +1402,11 @@ async function loadTikTokData() {
   if (filters.startDate) params.set('start_date', filters.startDate);
   if (filters.endDate) params.set('end_date', filters.endDate);
 
-  const [overview, products, orders] = await Promise.all([
+  const [overview, products, orders, live] = await Promise.all([
     json(`/api/shopee-analytics/tiktok/shops/${encodeURIComponent(selected.shopId)}/overview?${params}`),
     json(`/api/shopee-analytics/tiktok/shops/${encodeURIComponent(selected.shopId)}/products?${params}`),
     json(`/api/shopee-analytics/tiktok/shops/${encodeURIComponent(selected.shopId)}/orders?${params}`),
+    json(`/api/shopee-analytics/tiktok/shops/${encodeURIComponent(selected.shopId)}/live?${params}`),
   ]);
 
   window.TikTokUI?.render({
@@ -1411,6 +1414,7 @@ async function loadTikTokData() {
     products: products.products || [],
     orders: orders.orders || [],
   });
+  window.TikTokUI?.renderLive(live);
 }
 
 /**
@@ -1832,9 +1836,14 @@ async function syncTikTokCreators() {
     }
     if (notice) {
       const failed = (payload.errors || []).length;
+      const detail = (payload.errors || [])
+        .slice(0, 2)
+        .map(item => item && item.message ? String(item.message) : '')
+        .filter(Boolean)
+        .join('；');
       notice.innerHTML = failed
         ? `<div class="tiktok-notice warn"><strong>同步完成，但有 ${failed} 项失败。</strong>`
-          + `<span>写入 ${payload.written || 0} 行，搜到 ${payload.searched || 0} 个达人。</span></div>`
+          + `<span>${escapeHtml(detail || `写入 ${payload.written || 0} 行，搜到 ${payload.searched || 0} 个达人。`)}</span></div>`
         : `<div class="tiktok-notice"><strong>同步完成。</strong>`
           + `<span>写入 ${payload.written || 0} 行，搜到 ${payload.searched || 0} 个达人。</span></div>`;
       notice.classList.remove('hidden');
@@ -1850,6 +1859,93 @@ async function syncTikTokCreators() {
     if (button) {
       button.disabled = false;
       button.textContent = '同步达人';
+    }
+  }
+}
+
+/**
+ * 加载 TikTok 直播与视频成交（店铺表现）。
+ */
+async function loadTikTokLive() {
+  const notice = document.querySelector('#tiktokLiveNotice');
+  if (!state.tiktokShopId) {
+    if (notice) {
+      notice.innerHTML = '<div class="tiktok-notice warn">'
+        + '<strong>还没有选中的 TikTok 店铺。</strong><span>先选一家已接入的店铺。</span></div>';
+      notice.classList.remove('hidden');
+    }
+    return;
+  }
+  try {
+    const filters = currentFilters();
+    const params = new URLSearchParams();
+    if (filters.startDate) params.set('start_date', filters.startDate);
+    if (filters.endDate) params.set('end_date', filters.endDate);
+    const data = await json(
+      `/api/shopee-analytics/tiktok/shops/${encodeURIComponent(state.tiktokShopId)}/live?${params}`,
+    );
+    window.TikTokUI?.renderLive(data);
+  } catch (error) {
+    if (notice) {
+      notice.innerHTML = '<div class="tiktok-notice warn">'
+        + `<strong>读取直播数据失败。</strong><span>${escapeHtml(error.message)}</span></div>`;
+      notice.classList.remove('hidden');
+    }
+  }
+}
+
+/**
+ * 手动同步 TikTok 直播与视频成交（仅超级管理员）。
+ */
+async function syncTikTokLive() {
+  const button = document.querySelector('#tiktokLiveSyncBtn');
+  const notice = document.querySelector('#tiktokLiveNotice');
+  if (!state.tiktokShopId) {
+    if (notice) {
+      notice.innerHTML = '<div class="tiktok-notice warn">'
+        + '<strong>还没有选中的 TikTok 店铺。</strong><span>先选一家已接入的店铺。</span></div>';
+      notice.classList.remove('hidden');
+    }
+    return;
+  }
+  const filters = currentFilters();
+  if (button) {
+    button.disabled = true;
+    button.textContent = '同步中…';
+  }
+  try {
+    const result = await fetch(
+      `/api/shopee-analytics/tiktok/shops/${encodeURIComponent(state.tiktokShopId)}/live/sync`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ start_date: filters.startDate || '', end_date: filters.endDate || '' }),
+      },
+    );
+    const payload = await result.json().catch(() => ({}));
+    if (!result.ok) {
+      throw new Error(payload.message || `同步失败（HTTP ${result.status}）`);
+    }
+    if (notice) {
+      const errors = Array.isArray(payload.errors) ? payload.errors : [];
+      notice.innerHTML = errors.length
+        ? `<div class="tiktok-notice warn"><strong>同步完成，但有 ${errors.length} 天失败。</strong>`
+          + `<span>${escapeHtml(errors.slice(0, 2).map(item => `${item.date || ''} ${item.message || ''}`.trim()).join('；'))}</span></div>`
+        : `<div class="tiktok-notice"><strong>同步完成。</strong>`
+          + `<span>写入 ${payload.written || 0} 天（${payload.startDate || ''} 至 ${payload.endDate || ''}）。</span></div>`;
+      notice.classList.remove('hidden');
+    }
+    await Promise.all([loadTikTokLive(), loadTikTokCreators()]);
+  } catch (error) {
+    if (notice) {
+      notice.innerHTML = '<div class="tiktok-notice warn">'
+        + `<strong>直播数据同步失败。</strong><span>${escapeHtml(error.message)}</span></div>`;
+      notice.classList.remove('hidden');
+    }
+  } finally {
+    if (button) {
+      button.disabled = false;
+      button.textContent = '同步直播数据';
     }
   }
 }
@@ -3410,6 +3506,8 @@ $('#funnelProductsGroupToggle')?.addEventListener('click', () => {
   $('#tiktokHealthRefreshBtn')?.addEventListener('click', () => loadTikTokHealth());
   $('#tiktokCreatorsRefreshBtn')?.addEventListener('click', () => loadTikTokCreators());
   $('#tiktokCreatorsSyncBtn')?.addEventListener('click', () => syncTikTokCreators());
+  $('#tiktokLiveRefreshBtn')?.addEventListener('click', () => loadTikTokLive());
+  $('#tiktokLiveSyncBtn')?.addEventListener('click', () => syncTikTokLive());
   $('#tiktokOrdersQueryBtn')?.addEventListener('click', () => {
     tiktokOrdersState.page = 1;
     loadTikTokOrders().catch(() => {});
