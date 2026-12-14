@@ -30,10 +30,17 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+$LogPath = 'C:\cloudflared\install-tunnel.log'
 
 function Write-Step([string]$Message) {
   Write-Host ('  ' + $Message)
+  # ★ 提权窗口是隐藏的，出错就什么都看不到 ——
+  #   所以每一步都要落盘，否则「任务没注册」这种问题无从查起。
+  try { Add-Content -Path $LogPath -Value ((Get-Date).ToString('HH:mm:ss') + '  ' + $Message) -Encoding UTF8 } catch { }
 }
+
+try { Remove-Item $LogPath -Force -ErrorAction SilentlyContinue } catch { }
+Write-Step 'install-tunnel starting'
 
 Write-Host 'Installing the tunnel keeper' -ForegroundColor Cyan
 
@@ -106,8 +113,9 @@ if ($existing) {
 #   而那个进程属于提权上下文 —— 没有提升的令牌就杀不掉。
 $action = New-ScheduledTaskAction -Execute 'powershell.exe' `
   -Argument ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $KeeperScript + '"')
+# ★ 不要去设 $trigger.Delay —— New-ScheduledTaskTrigger -AtStartup 返回的对象
+#   没有可写的 Delay 属性，一赋值就抛错，整个注册流程直接失败。
 $trigger = New-ScheduledTaskTrigger -AtStartup
-$trigger.Delay = 'PT1M'
 $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
 $settings = New-ScheduledTaskSettingsSet `
   -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
@@ -116,8 +124,13 @@ $settings = New-ScheduledTaskSettingsSet `
   -ExecutionTimeLimit ([TimeSpan]::Zero) `
   -MultipleInstances IgnoreNew
 
-Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger `
-  -Principal $principal -Settings $settings -Force | Out-Null
+try {
+  Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger `
+    -Principal $principal -Settings $settings -Force | Out-Null
+} catch {
+  Write-Step ('registration failed: ' + $_.Exception.Message)
+  throw
+}
 Write-Step ('registered ' + $TaskName + ' (as SYSTEM, highest privileges, restarts on failure)')
 
 # ── 4. 立刻跑起来 ──────────────────────────────────────────────
