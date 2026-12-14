@@ -708,6 +708,20 @@ function primaryCategoryMapForSkus(skuRows) {
   return categories;
 }
 
+// Supplier/catalogue SKU aliases resolve to a canonical PSI SKU for WAC only.
+// Keep the original scheme row and its SKU code unchanged.
+const WAC_SKU_ALIASES = Object.freeze({ 'BAT M731': 'RDM731' });
+
+function wacLookupSkuCodes(skuCodes) {
+  const codes = Array.from(new Set((skuCodes || []).map(code => String(code || '').trim()).filter(Boolean)));
+  return Array.from(new Set(codes.concat(codes.map(code => WAC_SKU_ALIASES[code]).filter(Boolean))));
+}
+
+function wacAliasCodesForCanonical(canonicalCode, skuCodes) {
+  return (skuCodes || []).map(code => String(code || '').trim())
+    .filter(code => WAC_SKU_ALIASES[code] === canonicalCode);
+}
+
 function createPriceSystemWacSync(deps) {
   const { query, queryOne, run, genId } = deps;
   const aliasCache = new Map();
@@ -1189,20 +1203,6 @@ function registerPriceSystemRoutes(app, deps) {
       SG: ['SG', 'SINGAPORE', 'Singapore', '\u65b0\u52a0\u5761']
     }[code] || [scheme.country];
     return Array.from(new Set([scheme.country].concat(aliases).map(value => String(value || '').toLowerCase())));
-  }
-
-  // Supplier/catalogue SKU aliases resolve to a canonical PSI SKU for WAC only.
-  // Keep the original scheme row and its SKU code unchanged.
-  const WAC_SKU_ALIASES = Object.freeze({ 'BAT M731': 'RDM731' });
-
-  function wacLookupSkuCodes(skuCodes) {
-    const codes = Array.from(new Set((skuCodes || []).map(code => String(code || '').trim()).filter(Boolean)));
-    return Array.from(new Set(codes.concat(codes.map(code => WAC_SKU_ALIASES[code]).filter(Boolean))));
-  }
-
-  function wacAliasCodesForCanonical(canonicalCode, skuCodes) {
-    return (skuCodes || []).map(code => String(code || '').trim())
-      .filter(code => WAC_SKU_ALIASES[code] === canonicalCode);
   }
 
   function latestWacRowsForSkus(req, scheme, skuCodes) {
