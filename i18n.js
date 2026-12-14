@@ -6843,9 +6843,9 @@ I18N.dict.zh["user.external.pending"]="您的外部账号已注册，等待管�
 
   // WAC import display strings; template and parsing contracts stay intact.
   Object.assign(I18N.dict.en, {
-  "wac.import.scope": "Import scope:",
+  "wac.import.scope": "Import scope: ",
   "wac.import.no_change": "Will not change",
-  "wac.import.scope_desc": "Add locked historical WAC records and sync the latest valid WAC and last inbound date to inventory by SKU + country + warehouse.",
+  "wac.import.scope_desc": "Add locked historical WAC records and sync the latest valid WAC and last inbound date to inventory by SKU + country + warehouse. ",
   "wac.import.scope_protect": " inventory quantity or value, or overwrite existing historical records.",
   "wac.import.required": "Required: SKU, country, warehouse, historical WAC (local currency), and last inbound date. Brand is optional and matched from SKU master data.",
   "wac.import.end_hint": "End date is optional. If the source has a cost validity period, enter it; the system checks for overlapping periods.",
@@ -6894,9 +6894,9 @@ I18N.dict.zh["user.external.pending"]="您的外部账号已注册，等待管�
   "wac.import.more_notices": "{count} more"
 });
   Object.assign(I18N.dict.id, {
-  "wac.import.scope": "Cakupan impor:",
+  "wac.import.scope": "Cakupan impor: ",
   "wac.import.no_change": "Tidak akan mengubah",
-  "wac.import.scope_desc": "Tambahkan catatan WAC historis terkunci dan sinkronkan WAC valid terbaru serta tanggal masuk terakhir ke inventaris berdasarkan SKU + negara + gudang.",
+  "wac.import.scope_desc": "Tambahkan catatan WAC historis terkunci dan sinkronkan WAC valid terbaru serta tanggal masuk terakhir ke inventaris berdasarkan SKU + negara + gudang. ",
   "wac.import.scope_protect": " jumlah atau nilai inventaris, maupun menimpa catatan historis yang ada.",
   "wac.import.required": "Wajib: SKU, negara, gudang, WAC historis (mata uang lokal), dan tanggal masuk terakhir. Merek opsional dan dicocokkan dari data master SKU.",
   "wac.import.end_hint": "Tanggal akhir opsional. Jika sumber memiliki masa berlaku biaya, masukkan; sistem memeriksa periode yang tumpang tindih.",
