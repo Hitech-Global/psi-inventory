@@ -22,7 +22,8 @@ const routeCtx = {
   },
   requireApiPermission: () => () => {},
   asyncHandler: fn => fn,
-  rpPreviousEqualRange: () => ({ start: '2026-05-02', end: '2026-05-31', days: 30 }),
+  rpPreviousEqualRange: (start, end) => start && end && String(start) <= String(end)
+    ? ({ start: '2026-05-02', end: '2026-05-31', days: 30 }) : null,
   buildSalesPlatformStoreFilter: () => ({ sql: ' AND sr.platform_store = ?', params: ['OS'] }),
   buildReplenishmentDataScopeFilter: () => ({ sql: ' AND rs.country_scope = ?', params: ['forecast-scope'] }),
   buildSalesDataScopeFilter: () => ({ sql: ' AND sr.country_scope = ?', params: ['sales-scope'] }),
