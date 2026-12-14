@@ -121,6 +121,20 @@
     };
   }
 
+  // Display-only average over the same inclusive calendar dates as period sales.
+  function dailyAverage(current, range) {
+    var period = range && previousEqualRange(range.from, range.to);
+    return period ? toQuantity(current) / period.days : null;
+  }
+
+  function dailyAverageHtml(current, range, lang) {
+    var average = dailyAverage(current, range);
+    if (average === null) return '';
+    var suffix = { zh: '/天', en: '/day', id: '/hari' }[lang] || '/天';
+    var label = { zh: '日均销量', en: 'Average daily sales', id: 'Rata-rata penjualan harian' }[lang] || '日均销量';
+    return '<span class="sales-period-daily-average" title="' + label + '" style="font-size:10px;font-weight:400;color:var(--text-secondary,#8a8a8a);white-space:nowrap;margin-top:2px"><span aria-hidden="true" style="opacity:.6;margin:0 4px">|</span>' + average.toFixed(1) + suffix + '</span>';
+  }
+
   function comparison(current, previous) {
     var currentQty = toQuantity(current);
     var previousQty = toQuantity(previous);
@@ -139,6 +153,8 @@
     shiftYmd: shiftYmd,
     previousEqualRange: previousEqualRange,
     buildMetrics: buildMetrics,
-    comparison: comparison
+    comparison: comparison,
+    dailyAverage: dailyAverage,
+    dailyAverageHtml: dailyAverageHtml
   };
 });

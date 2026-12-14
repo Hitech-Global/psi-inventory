@@ -8258,7 +8258,9 @@ function rpSalesPeriodCellInner(metric,available){
   if(!available) return '<span class="text-muted">—</span>';
   metric=metric||{current:0,previous:0};
   return '<div class="rp-daily-period-value">'+formatQuantityDisplay(metric.current||0)+'</div>'+
-    rpSalesPeriodChangeHtml(metric.current||0,metric.previous||0);
+    '<div style="display:flex;align-items:baseline;justify-content:center;white-space:nowrap">'+
+    rpSalesPeriodChangeHtml(metric.current||0,metric.previous||0)+
+    (window.RPSalesPeriod&&window.RPSalesPeriod.dailyAverageHtml?window.RPSalesPeriod.dailyAverageHtml(metric.current||0,rpGetSalesPeriodRange(),typeof getLang==='function'?getLang():'zh'):'')+'</div>';
 }
 function rpSalesContributionCellInner(metric,available){
   if(!available||!metric||metric.contribution==null) return '<span class="rp-daily-change rp-daily-change-flat">—</span>';

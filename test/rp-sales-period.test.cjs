@@ -18,6 +18,19 @@ assert.deepEqual(period.previousEqualRange('2026-03-01', '2026-03-01'), {
 assert.equal(period.previousEqualRange('2026-02-30', '2026-03-01'), null);
 assert.equal(period.previousEqualRange('2026-12-02', '2026-12-01'), null);
 
+// Selected-period daily average: inclusive days, including zero-sales days.
+const sevenDays = { from: '2026-11-29', to: '2026-12-05' };
+assert.equal(period.dailyAverage(175, sevenDays), 25);
+assert.equal(period.dailyAverage(1182, sevenDays).toFixed(1), '168.9');
+assert.equal(period.dailyAverage(0, sevenDays), 0);
+assert.equal(period.dailyAverage(7, { from: '2026-12-05', to: '2026-12-05' }), 7);
+assert.equal(period.dailyAverage(30, { from: '2026-11-01', to: '2026-11-30' }), 1);
+assert.equal(period.dailyAverage(10, { from: '2026-12-05', to: '2026-12-01' }), null);
+assert.match(period.dailyAverageHtml(175, sevenDays, 'zh'), /25\.0\/天/);
+assert.match(period.dailyAverageHtml(175, sevenDays, 'en'), /25\.0\/day/);
+assert.match(period.dailyAverageHtml(175, sevenDays, 'id'), /25\.0\/hari/);
+assert.equal(period.dailyAverageHtml(10, null, 'zh'), '');
+
 const rows = [
   { sku_code: 'A', country: 'ID' },
   { sku_code: 'A', country: 'ID', target_warehouse: 'Medan' },
