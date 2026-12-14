@@ -1058,7 +1058,9 @@
         + (isActive ? ' is-active' : '')
         + '" data-status="' + escapeHtml(row.status) + '">'
         + escapeHtml(orderStatusText(row.status)) + '</button></td>'
-        + '<td>' + escapeHtml(row.currency || '') + '</td>'
+        // ★ 币种拿不到时显示「—」，**不要把 UNKNOWN 摆到页面上** ——
+        //   那是内部的占位值，用户看不懂；Shopee 订单页也是用「—」表示没有。
+        + '<td>' + escapeHtml(row.currency && row.currency !== 'UNKNOWN' ? row.currency : MISSING) + '</td>'
         + '<td class="num">' + escapeHtml(formatNumber(row.orders)) + '</td>'
         + '<td class="num">' + escapeHtml(formatNumber(row.amount)) + '</td>'
         + '<td class="num">' + escapeHtml(share) + '</td>'
@@ -1083,7 +1085,9 @@
       const width = peak ? Math.round((orders / peak) * 100) : 0;
       return '<tr>'
         + '<td>' + escapeHtml(formatDate(row.date)) + '</td>'
-        + '<td>' + escapeHtml(row.currency || '') + '</td>'
+        // ★ 币种拿不到时显示「—」，**不要把 UNKNOWN 摆到页面上** ——
+        //   那是内部的占位值，用户看不懂；Shopee 订单页也是用「—」表示没有。
+        + '<td>' + escapeHtml(row.currency && row.currency !== 'UNKNOWN' ? row.currency : MISSING) + '</td>'
         + '<td class="num">' + escapeHtml(formatNumber(orders)) + '</td>'
         + '<td class="num">' + escapeHtml(formatNumber(row.paidOrders)) + '</td>'
         + '<td class="num">' + escapeHtml(formatNumber(row.cancelledOrders)) + '</td>'
