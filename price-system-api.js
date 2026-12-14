@@ -829,7 +829,7 @@ function registerPriceSystemRoutes(app, deps) {
   const {
     query, queryOne, run, transaction, genId,
     requireApiPermission, asyncHandler, needsDataScopeFilter, resolveInventoryCurrencyRates, fetchImpl,
-    buildSalesDataScopeFilter, salesOrderDateExpr
+    buildSalesDataScopeFilter, salesOrderDateExpr, withAsyncPoolClient
   } = deps;
   function requirePricePermissions(write) {
     return (req, res, next) => {
@@ -2625,7 +2625,7 @@ function registerPriceSystemRoutes(app, deps) {
   // Selected-period sales for the current country/brand/channel scheme.
   // The comparison window is the immediately preceding equal-length period.
   // This is read-only display data and does not affect pricing or replenishment formulas.
-  app.get('/api/price-system/schemes/:id/sales-period', canRead, asyncHandler((req, res) => {
+  app.get('/api/price-system/schemes/:id/sales-period', canRead, asyncHandler(async (req, res) => {
     const scheme = getSchemeOrNull(req.params.id);
     if (!schemeAccess(req, res, scheme)) return;
     const start = String(req.query.start || '');
@@ -2634,53 +2634,50 @@ function registerPriceSystemRoutes(app, deps) {
     if (!previous) {
       return res.status(400).json({ error: 'start and end must be valid YYYY-MM-DD dates with start <= end' });
     }
-    if (typeof buildSalesDataScopeFilter !== 'function' || typeof salesOrderDateExpr !== 'function') {
+    if (typeof buildSalesDataScopeFilter !== 'function' || typeof withAsyncPoolClient !== 'function') {
       return res.status(500).json({ error: '价格体系销量统计依赖不可用' });
     }
 
-    const skuCodes = query('SELECT sku_code FROM skus WHERE brand = ? AND COALESCE(status, \'normal\') NOT IN (\'stopped\', \'discontinued\') ORDER BY sku_code', [scheme.brand]).rows
-      .map(row => String(row.sku_code || '').trim()).filter(Boolean);
-    const data = {};
-    if (!skuCodes.length) {
-      res.set('Cache-Control', 'private, no-store');
-      return res.json({
-        success: true,
-        range: { start, end, previous_start: previous.start, previous_end: previous.end, days: previous.days },
-        data
-      });
-    }
-
-    const salesDate = salesOrderDateExpr('sr.order_date');
     const channelFilter = buildPriceSystemSalesChannelFilter(scheme.sales_channel || scheme.platform);
     const shopName = String(scheme.shop_name || '').trim();
     const shopFilterSql = shopName ? " AND lower(COALESCE(sr.remark, '')) LIKE ?" : '';
     const shopFilterParams = shopName ? ['%店铺=' + shopName.toLowerCase() + '%'] : [];
     const salesScopeFilter = buildSalesDataScopeFilter(req, 'sr');
-    for (let offset = 0; offset < skuCodes.length; offset += 400) {
-      const chunk = skuCodes.slice(offset, offset + 400);
-      const salesRows = query(
-        `SELECT sr.sku_code,
-                COALESCE(sr.country, '') AS country,
-                COALESCE(SUM(CASE WHEN ${salesDate} >= ? AND ${salesDate} <= ? THEN sr.quantity ELSE 0 END), 0) AS current_qty,
-                COALESCE(SUM(CASE WHEN ${salesDate} >= ? AND ${salesDate} <= ? THEN sr.quantity ELSE 0 END), 0) AS previous_qty
-         FROM sales_records sr
-         WHERE sr.sku_code IN (${chunk.map(() => '?').join(',')})
-           AND ${salesDate} >= ? AND ${salesDate} <= ?
-           AND sr.is_valid_order = 1
-           AND COALESCE(sr.country, '') = ?${channelFilter.sql}${shopFilterSql}${salesScopeFilter.sql}
-         GROUP BY sr.sku_code, COALESCE(sr.country, '')`,
-        [start, end, previous.start, previous.end]
-          .concat(chunk, [previous.start, end, scheme.country])
-          .concat(channelFilter.params, shopFilterParams, salesScopeFilter.params)
-      ).rows;
-      salesRows.forEach(row => {
-        const key = String(row.sku_code || '').trim() + '|' + String(row.country || '');
-        data[key] = {
-          current_qty: Number(row.current_qty) || 0,
-          previous_qty: Number(row.previous_qty) || 0
-        };
-      });
-    }
+    const salesDate = 'sr.order_date';
+    const data = {};
+
+    const skuCodes = await withAsyncPoolClient(async aq => {
+      const codes = (await aq(
+        'SELECT sku_code FROM skus WHERE brand = ? AND COALESCE(status, \'normal\') NOT IN (\'stopped\', \'discontinued\') ORDER BY sku_code',
+        [scheme.brand]
+      )).map(row => String(row.sku_code || '').trim()).filter(Boolean);
+      for (let offset = 0; offset < codes.length; offset += 400) {
+        const chunk = codes.slice(offset, offset + 400);
+        const salesRows = await aq(
+          `SELECT sr.sku_code,
+                  COALESCE(sr.country, '') AS country,
+                  COALESCE(SUM(CASE WHEN ${salesDate} >= ? AND ${salesDate} <= ? THEN sr.quantity ELSE 0 END), 0) AS current_qty,
+                  COALESCE(SUM(CASE WHEN ${salesDate} >= ? AND ${salesDate} <= ? THEN sr.quantity ELSE 0 END), 0) AS previous_qty
+           FROM sales_records sr
+           WHERE sr.sku_code IN (${chunk.map(() => '?').join(',')})
+             AND ${salesDate} >= ? AND ${salesDate} <= ?
+             AND sr.is_valid_order = 1
+             AND COALESCE(sr.country, '') = ?${channelFilter.sql || ''}${shopFilterSql}${salesScopeFilter.sql}
+           GROUP BY sr.sku_code, COALESCE(sr.country, '')`,
+          [start, end, previous.start, previous.end]
+            .concat(chunk, [previous.start, end, scheme.country])
+            .concat(channelFilter.params || [], shopFilterParams, salesScopeFilter.params)
+        );
+        salesRows.forEach(row => {
+          const key = String(row.sku_code || '').trim() + '|' + String(row.country || '');
+          data[key] = {
+            current_qty: Number(row.current_qty) || 0,
+            previous_qty: Number(row.previous_qty) || 0
+          };
+        });
+      }
+      return codes;
+    });
 
     res.set('Cache-Control', 'private, no-store');
     return res.json({
@@ -2689,8 +2686,7 @@ function registerPriceSystemRoutes(app, deps) {
       data
     });
   }));
-
-  app.post('/api/price-system/schemes/:id/landing-cost/sync-wac', canWrite, canViewWac, asyncHandler((req, res) => {
+app.post('/api/price-system/schemes/:id/landing-cost/sync-wac', canWrite, canViewWac, asyncHandler((req, res) => {
     const scheme = getSchemeOrNull(req.params.id);
     if (!schemeAccess(req, res, scheme)) return;
     const skuCodes = query('SELECT sku_code FROM skus WHERE brand = ? AND COALESCE(status, \'normal\') NOT IN (\'stopped\', \'discontinued\') ORDER BY sku_code', [scheme.brand]).rows
