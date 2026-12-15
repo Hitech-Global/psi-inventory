@@ -35,10 +35,17 @@ function createPriceSystemQuotationSync(deps){
    const quotationQueryStartedAt=Date.now();
    for(let i=0;i<codes.length;i+=300){const part=codes.slice(i,i+300);const rows=query("SELECT q.id,COALESCE(NULLIF(TRIM(q.psi_sku_code),''),q.sku_code) AS matched_sku_code,q.quote_price,q.currency,q.quote_date,q.created_at FROM quotation_prices q INNER JOIN skus sm ON UPPER(TRIM(sm.sku_code))=UPPER(TRIM(COALESCE(NULLIF(TRIM(q.psi_sku_code),''),q.sku_code))) AND LOWER(TRIM(sm.brand))=LOWER(TRIM(q.brand)) WHERE LOWER(TRIM(q.brand))=LOWER(TRIM(?)) AND UPPER(TRIM(COALESCE(NULLIF(TRIM(q.psi_sku_code),''),q.sku_code))) IN ("+part.map(()=>'?').join(',')+") AND COALESCE(q.match_status,'matched')<>'unlinked' AND COALESCE(q.quote_price,0)>0 AND TRIM(COALESCE(q.currency,''))<>'' ORDER BY q.quote_date DESC,COALESCE(q.updated_at,q.created_at) DESC,q.created_at DESC,q.id DESC",[brand].concat(part)).rows;summary.quotation_rows+=rows.length;rows.forEach(r=>{const k=String(r.matched_sku_code||'').trim().toUpperCase();if(k&&!latest.has(k))latest.set(k,r);});}
    timings.quotation_query_ms+=Date.now()-quotationQueryStartedAt;
+   // Load eligible fields for the active schemes in bounded batches, preserving per-scheme ordering.
+   const fieldQueryStartedAt=Date.now();
+   const fieldsByScheme=new Map();
+   for(let i=0;i<schemes.length;i+=200){
+    const ids=schemes.slice(i,i+200).map(s=>s.id);
+    const rows=query('SELECT * FROM price_system_fields WHERE scheme_id IN ('+ids.map(()=>'?').join(',')+') AND is_active=1 AND COALESCE(sync_quotation,0)=1 ORDER BY scheme_id,sort_order,field_name',ids).rows;
+    rows.forEach(field=>{if(!fieldsByScheme.has(field.scheme_id))fieldsByScheme.set(field.scheme_id,[]);fieldsByScheme.get(field.scheme_id).push(field);});
+   }
+   timings.field_query_ms+=Date.now()-fieldQueryStartedAt;
    for(const scheme of schemes){
-    const fieldQueryStartedAt=Date.now();
-    const fields=query('SELECT * FROM price_system_fields WHERE scheme_id=? AND is_active=1 AND COALESCE(sync_quotation,0)=1 ORDER BY sort_order,field_name',[scheme.id]).rows;
-    timings.field_query_ms+=Date.now()-fieldQueryStartedAt;
+    const fields=fieldsByScheme.get(scheme.id)||[];
     summary.fields_processed+=fields.length;
     if(!fields.length)continue;
     const existing=new Map();
