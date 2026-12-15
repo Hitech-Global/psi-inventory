@@ -318,6 +318,7 @@ function esc(v){return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'
 // Only the existing 0–6 decimal precision choices are used; no rounding rules change.
 const psNumberFormatters=new Map();
 function psFormatNumber(value,min,max){
+ min=Math.trunc(min);max=Math.trunc(max);
  const key=min+'|'+max;
  let formatter=psNumberFormatters.get(key);
  if(!formatter){formatter=new Intl.NumberFormat('en-US',{minimumFractionDigits:min,maximumFractionDigits:max});psNumberFormatters.set(key,formatter);}
