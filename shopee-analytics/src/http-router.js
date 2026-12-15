@@ -77,6 +77,8 @@ const {
 } = require('./tiktok-marketing-oauth-service');
 const { describeTikTokConfig, shopConfigMissing } = require('./tiktok-config-readiness');
 const { resolveDateRange, regionTimeZone } = require('./tiktok-query-repository');
+const { loadOrderRegions } = require('./order-region-service');
+const { loadOrderStats } = require('./order-stats-service');
 const { diagnoseTikTokShop } = require('./platforms/tiktok-diagnosis');
 const { diagnoseAds: diagnoseTikTokAds } = require('./platforms/tiktok-ads-diagnosis');
 const { TikTokHealthService } = require('./platforms/tiktok-health-service');
@@ -3363,6 +3365,127 @@ function createShopeeAnalyticsRouter({
         byDay: [...byDay.values()].sort((a, b) => (
           String(a.date).localeCompare(String(b.date)) || String(a.currency).localeCompare(String(b.currency))
         )),
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  /**
+   * 订单统计页的数据（KPI + 按日趋势 + 表格）。
+   * ★ 只返回订单表里真实存在的字段；广告花费 / 广告销售额 / ROAS 不在这里。
+   */
+  router.get('/orders/stats', async (req, res, next) => {
+    try {
+      const startDate = isoDate(req.query.start_date, 'start_date');
+      const endDate = isoDate(req.query.end_date, 'end_date');
+      if (startDate > endDate) throw new Error('start_date must be <= end_date');
+      if (!pool) throw scopeError('DATA_UNAVAILABLE', 'Data registry is unavailable', 503);
+
+      const shops = await queryRepository.listShops({ activeOnly: false });
+      const wanted = String(req.query.shop_ids || '').trim();
+      let targets;
+      if (wanted) {
+        const ids = wanted.split(',').map(value => Number(value.trim())).filter(Boolean);
+        targets = shops.filter(row => ids.includes(row.shopId));
+        if (targets.length !== ids.length) {
+          res.status(404).json({ error: 'SHOP_NOT_CONFIGURED', message: '有店铺未配置' });
+          return;
+        }
+      } else if (req.query.shop_id) {
+        const shopId = positiveInt(req.query.shop_id, 'shop_id');
+        targets = shops.filter(row => row.shopId === shopId);
+        if (!targets.length) {
+          res.status(404).json({ error: 'SHOP_NOT_CONFIGURED', message: `Shop ${shopId} is not configured` });
+          return;
+        }
+      } else {
+        const country = String(req.query.country || '');
+        const brand = String(req.query.brand || '');
+        targets = shops.filter(row =>
+          (!country || row.countryCode === country)
+          && (!brand || row.brandCode === brand));
+      }
+      for (const target of targets) assertShopAccess(req, target.shopId);
+
+      const timezone = targets.length ? effectiveShopTimezone(targets[0]) : 'UTC';
+      const result = await loadOrderStats({
+        pool,
+        shopIds: targets.map(row => row.shopId),
+        startDate, endDate, timezone,
+      });
+      res.json({
+        startDate, endDate, timezone,
+        shops: targets.map(row => ({ shopId: row.shopId, displayName: row.displayName })),
+        ...result,
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  /**
+   * 订单地区分布 —— 国家 / 省份两个层级。
+   *
+   * ★ Shopee 只有国家级地区（raw_json.region），TikTok 有 L0 国家 + L1 省。
+   *   所以省份榜只可能来自 TikTok，页面会写明这一点。
+   * ★ 金额按币种分开，不跨币种相加；没给地区的订单计入「未标注地区」。
+   */
+  router.get('/orders/regions', async (req, res, next) => {
+    try {
+      const startDate = isoDate(req.query.start_date, 'start_date');
+      const endDate = isoDate(req.query.end_date, 'end_date');
+      if (startDate > endDate) throw new Error('start_date must be <= end_date');
+      if (!pool) throw scopeError('DATA_UNAVAILABLE', 'Data registry is unavailable', 503);
+
+      // Shopee 店铺：与 /orders/summary 同一套筛选与权限。
+      const shops = await queryRepository.listShops({ activeOnly: false });
+      const wanted = String(req.query.shop_ids || '').trim();
+      let targets;
+      if (wanted) {
+        const ids = wanted.split(',').map(value => Number(value.trim())).filter(Boolean);
+        targets = shops.filter(row => ids.includes(row.shopId));
+        if (targets.length !== ids.length) {
+          res.status(404).json({ error: 'SHOP_NOT_CONFIGURED', message: '有店铺未配置' });
+          return;
+        }
+      } else if (req.query.shop_id) {
+        const shopId = positiveInt(req.query.shop_id, 'shop_id');
+        targets = shops.filter(row => row.shopId === shopId);
+        if (!targets.length) {
+          res.status(404).json({ error: 'SHOP_NOT_CONFIGURED', message: `Shop ${shopId} is not configured` });
+          return;
+        }
+      } else {
+        const country = String(req.query.country || '');
+        const brand = String(req.query.brand || '');
+        targets = shops.filter(row =>
+          (!country || row.countryCode === country)
+          && (!brand || row.brandCode === brand));
+      }
+      for (const target of targets) assertShopAccess(req, target.shopId);
+
+      // TikTok 店铺：只取可见的授权店；没接 TikTok 就给空数组（不影响 Shopee 部分）。
+      let tiktokShops = [];
+      if (tiktokQueryRepository) {
+        const all = await tiktokQueryRepository.listShops();
+        tiktokShops = all
+          .filter(shop => canSeeTikTokShop(req, shop.shopId))
+          .map(shop => ({ regionGroup: shop.regionGroup, shopId: shop.shopId }));
+      }
+
+      const timezone = targets.length ? effectiveShopTimezone(targets[0]) : 'UTC';
+      const result = await loadOrderRegions({
+        pool,
+        shopIds: targets.map(row => row.shopId),
+        tiktokShops,
+        startDate, endDate, timezone,
+      });
+      res.json({
+        startDate, endDate, timezone,
+        shopeeShops: targets.map(row => ({ shopId: row.shopId, displayName: row.displayName })),
+        tiktokShops: tiktokShops.map(row => ({ shopId: row.shopId, regionGroup: row.regionGroup })),
+        ...result,
       });
     } catch (error) {
       next(error);

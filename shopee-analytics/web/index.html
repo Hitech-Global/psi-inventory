@@ -507,12 +507,39 @@
         </div>
       </div>
 
-      <div id="ordersNotice" class="data-sync-notice hidden" role="status"></div>
-      <section id="ordersSummary" class="kpi-grid health-summary hidden"></section>
+      <div class="view-tabs" id="ordersTabs" role="tablist" aria-label="订单页签">
+        <button class="view-tab active" data-orders-tab="stats" role="tab" aria-selected="true" type="button">订单统计</button>
+        <button class="view-tab" data-orders-tab="regions" role="tab" aria-selected="false" type="button">订单地区分布</button>
+      </div>
 
-      <section class="panel">
-        <div class="apps-head">
-          <h3>按状态</h3>
+      <!-- ── Tab 1：订单统计 ───────────────────────────────── -->
+      <div id="ordersStatsPanel" data-orders-panel="stats">
+        <div class="orders-layout-note">
+          取数范围：上方「国家 / 品牌 / 店铺 / 开始日期 / 结束日期」筛选。销售额只算已付款完成的订单，且按币种分开显示 —— 不同币种不相加。
+        </div>
+        <div id="ordersNotice" class="data-sync-notice hidden" role="status"></div>
+        <section id="ordersSummary" class="kpi-grid health-summary hidden"></section>
+
+        <section class="panel orders-trend-panel">
+          <div class="apps-head orders-trend-head">
+            <div>
+              <h3>订单趋势</h3>
+              <p id="ordersTrendHint">有效订单量按所选粒度汇总；切换日 / 周 / 月只改变横轴聚合，不改数据口径。</p>
+            </div>
+            <div class="ads-type-tabs orders-granularity" id="ordersGranularity" role="group" aria-label="趋势粒度">
+              <button class="ads-type-tab active" data-granularity="day" type="button">按日</button>
+              <button class="ads-type-tab" data-granularity="week" type="button">按周</button>
+              <button class="ads-type-tab" data-granularity="month" type="button">按月</button>
+            </div>
+          </div>
+          <div id="ordersTrend" class="orders-trend" aria-label="订单趋势折线图"></div>
+          <div id="ordersTrendLegend" class="orders-trend-legend"></div>
+          <div class="orders-caveat">投放类指标（广告花费 / 广告销售额 / ROAS）属于广告接口，订单数据里没有，本页不显示估算值。</div>
+        </section>
+
+        <section class="panel">
+          <div class="apps-head">
+            <h3>按状态</h3>
           <p>点一个状态，下面的订单明细就只看它。金额那一列是这个状态自己的金额 —— 取消掉的订单金额也在里面，但它不算营业额。</p>
         </div>
         <div class="apps-table-wrap">
@@ -579,6 +606,66 @@
           <button id="ordersNextPage" class="ghost" type="button">下一页</button>
         </div>
       </section>
+      </div><!-- /ordersStatsPanel -->
+
+      <!-- ── Tab 2：订单地区分布 ─────────────────────────────── -->
+      <div id="ordersRegionsPanel" class="hidden" data-orders-panel="regions">
+        <div class="orders-layout-note">
+          国家榜含 Shopee + TikTok 全部订单；省份榜只有 TikTok（Shopee 订单不返回省 / 市）。销售额只算营收订单，按币种分开显示，不同币种不相加。
+        </div>
+
+        <div class="orders-region-toolbar">
+          <label>地区
+            <select id="ordersRegionLevel">
+              <option value="country">国家</option>
+              <option value="province">省份（仅 TikTok）</option>
+            </select>
+          </label>
+          <label>指标
+            <select id="ordersRegionMetric">
+              <option value="orders">订单量</option>
+              <option value="units">销量</option>
+              <option value="revenueOrders">有效订单</option>
+            </select>
+          </label>
+          <label>搜索城市 / 地区<input id="ordersRegionSearch" type="search" placeholder="输入地区名筛选榜单"></label>
+          <button id="ordersRegionQueryBtn" class="primary" type="button">查询</button>
+        </div>
+
+        <div id="ordersRegionNotice" class="data-sync-notice hidden" role="status"></div>
+
+        <div class="orders-region-grid">
+          <section class="panel orders-map-panel">
+            <div class="apps-head">
+              <h3>订单地区分布</h3>
+              <p>地图用高德底图（需自备 Key），圆形标记按订单量分级 —— 只在国家 / 省份中心点标注，不自行绘制国界。</p>
+            </div>
+            <div id="ordersRegionMap" class="orders-region-map"></div>
+            <div id="ordersRegionMapNote" class="orders-map-note"></div>
+          </section>
+
+          <section class="panel orders-region-rank-panel">
+            <div class="apps-head">
+              <h3>地区排名</h3>
+              <p id="ordersRegionRankInfo">等待加载数据。</p>
+            </div>
+            <div class="apps-table-wrap">
+              <table class="apps-table">
+                <thead><tr>
+                  <th scope="col">排名</th>
+                  <th scope="col">地区</th>
+                  <th scope="col">订单量</th>
+                  <th scope="col">销量</th>
+                  <th scope="col">有效订单</th>
+                  <th scope="col">销售额</th>
+                  <th scope="col">取消率</th>
+                </tr></thead>
+                <tbody id="ordersRegionRankBody"><tr><td class="empty" colspan="7">等待加载数据。</td></tr></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </div>
     </section>
 
     <section id="view-erp" class="view-section hidden">
@@ -1307,6 +1394,9 @@
   <script src="/shop-health-ui-v1.js" defer></script>
   <script src="/shop-content-ui-v1.js" defer></script>
   <script src="/shop-orders-ui-v1.js" defer></script>
+  <!-- 高德 Key 运行时注入脚本（可选，未配置时文件不存在；见 docs/amap-key-setup.md） -->
+  <script src="/amap-key-runtime.js" defer></script>
+  <script src="/orders-insights-ui-v1.js" defer></script>
   <script src="/shop-connections-ui-v1.js" defer></script>
   <script src="/seller-centre-ad-import-ui.js" defer></script>
   <script src="/platform-connections-ui-v1.js" defer></script>

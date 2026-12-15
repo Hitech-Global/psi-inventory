@@ -986,6 +986,8 @@ async function loadOrders() {
   const data = await json(`/api/shopee-analytics/orders/summary?${params}`);
   window.ShopeeOrders?.render(data);
   await window.ShopeeOrders?.loadList();
+  // 趋势 KPI 与地区分布是另外两个接口 —— 失败各自提示，不拖垮订单表。
+  window.OrdersInsights?.load();
 }
 
 async function loadShopContent() {

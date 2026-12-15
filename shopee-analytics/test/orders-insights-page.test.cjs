@@ -1,0 +1,108 @@
+'use strict';
+
+/**
+ * 订单统计 / 订单地区分布页测试。
+ *
+ * 覆盖：
+ *   1. 前端接线（tab / 容器 / 脚本 / 两个新接口）；
+ *   2. 后端路由注册；
+ *   3. 趋势按日 / 周 / 月聚合的口径；
+ *   4. 高德 Key 是占位符 —— 不能把真 Key 写进仓库。
+ */
+
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const root = path.join(__dirname, '..');
+const html = fs.readFileSync(path.join(root, 'web/index.html'), 'utf8');
+const app = fs.readFileSync(path.join(root, 'web/app.js'), 'utf8');
+const ui = fs.readFileSync(path.join(root, 'web/orders-insights-ui-v1.js'), 'utf8');
+const router = fs.readFileSync(path.join(root, 'src/http-router.js'), 'utf8');
+
+// ── 1. 接线 ─────────────────────────────────────────────
+assert.match(html, /id="ordersTabs"/, '缺少订单页内部页签');
+assert.match(html, /data-orders-tab="stats"[^>]*>订单统计<\/button>/, '缺少「订单统计」页签');
+assert.match(html, /data-orders-tab="regions"[^>]*>订单地区分布<\/button>/, '缺少「订单地区分布」页签');
+for (const id of [
+  'ordersStatsPanel', 'ordersTrend', 'ordersTrendLegend', 'ordersGranularity',
+  'ordersRegionsPanel', 'ordersRegionLevel', 'ordersRegionMetric',
+  'ordersRegionSearch', 'ordersRegionQueryBtn', 'ordersRegionMap',
+  'ordersRegionMapNote', 'ordersRegionRankBody', 'ordersRegionRankInfo',
+]) {
+  assert.ok(html.includes(`id="${id}"`), `index.html 缺少 #${id}`);
+}
+assert.match(html, /<script src="\/orders-insights-ui-v1\.js" defer><\/script>/, '缺少订单统计 UI 脚本');
+assert.match(html, /<script src="\/amap-key-runtime\.js" defer><\/script>/, '缺少高德 Key 运行时注入脚本引用');
+const keyRuntime = fs.readFileSync(path.join(root, 'web/amap-key-runtime.js'), 'utf8');
+assert.match(keyRuntime, /window\.__AMAP_KEY__\s*=\s*''/, '默认 Key 必须是空串，不能入库真实 Key');
+assert.match(app, /window\.OrdersInsights\?\.load\(\)/, 'loadOrders 未触发新模块');
+assert.match(router, /router\.get\('\/orders\/stats'/, '缺少订单统计接口');
+assert.match(router, /router\.get\('\/orders\/regions'/, '缺少订单地区分布接口');
+
+// ── 2. 高德 Key 占位符 ───────────────────────────────────
+assert.match(ui, /const AMAP_KEY_PLACEHOLDER = 'AMAP_KEY_PLACEHOLDER'/, '高德 Key 必须是显式占位符');
+assert.match(ui, /function amapKey\(\)/, 'Key 必须延迟到函数调用时读取（全局探测约束）');
+assert.match(ui, /amapKey\(\) === AMAP_KEY_PLACEHOLDER/, '占位符未替换时不得加载地图');
+assert.match(ui, /dashboard|console\.amap\.com/, '应给出高德 Key 的申请入口说明');
+
+// ── 3. 趋势聚合（vm 加载真实模块）─────────────────────────
+function loadModule() {
+  const nodes = new Map();
+  const makeNode = () => ({
+    innerHTML: '', textContent: '', value: '',
+    classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
+    addEventListener() {}, setAttribute() {},
+  });
+  const document = {
+    querySelector(selector) {
+      if (!nodes.has(selector)) nodes.set(selector, makeNode());
+      return nodes.get(selector);
+    },
+  };
+  const window = { addEventListener() {} };
+  const sandbox = { window, document, URLSearchParams, console };
+  vm.createContext(sandbox);
+  vm.runInContext(ui, sandbox, { filename: 'orders-insights-ui-v1.js' });
+  return { api: window.OrdersInsights, nodes };
+}
+
+const { api } = loadModule();
+assert.ok(api && typeof api.aggregateByGranularity === 'function', 'OrdersInsights 未导出聚合函数');
+
+const days = [
+  { date: '2026-12-01', revenueOrders: 2, revenueUnits: 5, gmvByCurrency: { IDR: 100 } },
+  { date: '2026-12-02', revenueOrders: 3, revenueUnits: 7, gmvByCurrency: { IDR: 200 } },
+  { date: '2026-12-08', revenueOrders: 4, revenueUnits: 9, gmvByCurrency: { IDR: 400 } },
+];
+
+test('按日：每天一行，数值不合并', () => {
+  const rows = api.aggregateByGranularity(days, 'day');
+  assert.equal(rows.length, 3);
+  assert.deepEqual(Array.from(rows, row => row.key), ['2026-12-01', '2026-12-02', '2026-12-08']);
+  assert.equal(rows[1].gmvByCurrency.IDR, 200);
+});
+
+test('按月：同月合并，金额按币种累加', () => {
+  const rows = api.aggregateByGranularity(days, 'month');
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].key, '2026-12');
+  assert.equal(rows[0].revenueOrders, 9);
+  assert.equal(rows[0].revenueUnits, 21);
+  assert.equal(rows[0].gmvByCurrency.IDR, 700);
+});
+
+test('按周：以周一为起点分组', () => {
+  const rows = api.aggregateByGranularity(days, 'week');
+  assert.equal(rows.length, 2, '12/01–12/02 同一周，12/08 下一周');
+  assert.deepEqual(Array.from(rows, row => row.key), ['2026-11-30', '2026-12-07']);
+  assert.equal(rows[0].revenueOrders, 5);
+  assert.equal(rows[1].revenueOrders, 4);
+});
+
+test('国家中心点只给已知国家，缺的国家不会被编造坐标', () => {
+  assert.ok(Array.isArray(api.COUNTRY_CENTERS.ID));
+  assert.equal(api.COUNTRY_CENTERS['UNKNOWN'], undefined);
+});

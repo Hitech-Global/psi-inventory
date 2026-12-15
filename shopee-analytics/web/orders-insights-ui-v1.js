@@ -1,0 +1,412 @@
+'use strict';
+
+/**
+ * 订单统计页的「趋势 + 地区分布」两块。
+ *
+ * ★ 所有数字都来自 /orders/stats 与 /orders/regions，
+ *   它们只读订单表并如实聚合。广告花费 / 广告销售额 / ROAS 不在这里，
+ *   本模块不画、不估、不编 —— 页面顶部已写明。
+ * ★ 地图用高德底图 + 中心点圆形标记：
+ *   · Key 是**占位符**，需要你到高德开放平台申请后替换（见 README / 交付说明）；
+ *   · 只在国家 / 省份中心点画标记，不自行绘制国界，避免口径与合规问题；
+ *   · 没有 Key 时地图区显示「待配置」，排名表照常可用。
+ */
+
+(function () {
+  // ★ 占位符 —— 申请地址 https://console.amap.com → 应用管理 → 创建应用 → Web端(JS API)
+  //   Key 用运行时注入（见 docs/amap-key-setup.md），不写死在仓库里。
+  const AMAP_KEY_PLACEHOLDER = 'AMAP_KEY_PLACEHOLDER';
+  // ★ 不在模块顶层读 window.__AMAP_KEY__ —— 全局探测测试要求延迟到函数调用时再读，
+  //   避免 defer 顺序下别的脚本全局尚未就绪。
+  function amapKey() {
+    return (typeof window !== 'undefined' && window.__AMAP_KEY__) || AMAP_KEY_PLACEHOLDER;
+  }
+
+  // 国家中心点（GCJ-02，高德坐标），只用于地图标记，不是国界数据。
+  const COUNTRY_CENTERS = {
+    ID: [109.0, -2.5], MY: [101.9, 4.2], TH: [100.9, 15.2],
+    SG: [103.8, 1.35], PH: [122.0, 12.0], VN: [106.0, 16.0],
+    BR: [-51.9, -14.2], MX: [-102.5, 23.6], RU: [95.0, 61.0],
+  };
+
+  let currentStats = null;
+  let currentRegions = null;
+  let granularity = 'day';
+  let mapInstance = null;
+  let mapMarkers = [];
+  let sdkRequested = false;
+
+  /** 有 Key 时才动态加载高德 SDK —— 占位符阶段不发任何外部请求。 */
+  function ensureAmapSdk(onReady) {
+    const key = amapKey();
+    if (key === AMAP_KEY_PLACEHOLDER) return;
+    if (window.AMap) { onReady(); return; }
+    if (sdkRequested) return;
+    sdkRequested = true;
+    const script = document.createElement('script');
+    script.src = `https://webapi.amap.com/maps?v=2.0&key=${encodeURIComponent(key)}`;
+    script.async = true;
+    script.onload = () => { if (window.AMap) onReady(); };
+    script.onerror = () => {
+      const host = $('#ordersRegionMap');
+      if (host) host.innerHTML = '<div class="orders-map-placeholder"><strong>高德 SDK 加载失败</strong>'
+        + '<span>请检查 Key 是否有效、域名白名单是否包含本站。</span></div>';
+    };
+    document.head.appendChild(script);
+  }
+
+  function $(selector) { return document.querySelector(selector); }
+  function isMissing(value) { return value === null || value === undefined || value === ''; }
+
+  function esc(value) {
+    return String(value === null || value === undefined ? '' : value)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  function fmtNumber(value) {
+    if (isMissing(value)) return '—';
+    const n = Number(value);
+    return Number.isFinite(n) ? n.toLocaleString('zh-CN') : '—';
+  }
+
+  function fmtMoneyMap(map) {
+    if (!map || !Object.keys(map).length) return '—';
+    return Object.entries(map)
+      .map(([currency, amount]) => `${fmtNumber(amount)} ${currency}`)
+      .join(' · ');
+  }
+
+  /** KPI 卡里的金额单独成行 —— 四种币种挤一行读不出来。 */
+  function fmtMoneyMapHtml(map) {
+    if (!map || !Object.keys(map).length) return '—';
+    return Object.entries(map)
+      .sort((a, b) => b[1] - a[1])
+      .map(([currency, amount]) => `<span class="orders-money-line">${esc(fmtNumber(amount))} <small>${esc(currency)}</small></span>`)
+      .join('');
+  }
+
+  // ── KPI 卡 ──────────────────────────────────────────────
+  function renderKpis(data) {
+    const host = $('#ordersSummary');
+    if (!host) return;
+    const summary = (data && data.summary) || {};
+    const cards = [
+      { label: '有效订单量', value: fmtNumber(summary.revenueOrders), sub: `全部订单 ${fmtNumber(summary.orders)}` },
+      { label: '有效销量', value: fmtNumber(summary.revenueUnits), sub: `全部销量 ${fmtNumber(summary.units)}` },
+      { label: '有效销售额', value: fmtMoneyMapHtml(summary.gmvByCurrency), sub: '按币种分开，不相加', html: true },
+      { label: '退款订单量', value: fmtNumber(summary.refundOrders), sub: `退款率 ${isMissing(summary.refundRate) ? '—' : summary.refundRate + '%'}` },
+      { label: '取消订单量', value: fmtNumber(summary.cancelOrders), sub: `取消率 ${isMissing(summary.cancelRate) ? '—' : summary.cancelRate + '%'}` },
+      { label: '客单价', value: fmtMoneyMapHtml(summary.aovByCurrency), sub: '销售额 ÷ 有效订单量', html: true },
+    ];
+    host.innerHTML = cards.map(card => (
+      `<div class="kpi"><span class="label">${esc(card.label)}</span>`
+      + `<div class="value">${card.html ? card.value : esc(card.value)}</div>`
+      + `<div class="kpi-sub">${esc(card.sub)}</div></div>`
+    )).join('');
+    host.classList.remove('hidden');
+  }
+
+  // ── 按日 / 周 / 月聚合 ───────────────────────────────────
+  function bucketKey(date, granularityMode) {
+    if (!date) return '';
+    if (granularityMode === 'day') return date;
+    const d = new Date(`${date}T00:00:00Z`);
+    if (Number.isNaN(d.getTime())) return date;
+    if (granularityMode === 'month') return date.slice(0, 7);
+    // 周：以周一为起点
+    const day = d.getUTCDay() || 7;
+    d.setUTCDate(d.getUTCDate() - day + 1);
+    return d.toISOString().slice(0, 10);
+  }
+
+  function aggregateByGranularity(days, granularityMode) {
+    const out = new Map();
+    for (const day of days || []) {
+      const key = bucketKey(day.date, granularityMode);
+      if (!key) continue;
+      const row = out.get(key) || { key, revenueOrders: 0, revenueUnits: 0, gmvByCurrency: {} };
+      row.revenueOrders += Number(day.revenueOrders) || 0;
+      row.revenueUnits += Number(day.revenueUnits) || 0;
+      for (const [currency, amount] of Object.entries(day.gmvByCurrency || {})) {
+        row.gmvByCurrency[currency] = Number.isFinite(row.gmvByCurrency[currency])
+          ? row.gmvByCurrency[currency] + Number(amount) : Number(amount);
+      }
+      out.set(key, row);
+    }
+    return [...out.values()].sort((a, b) => String(a.key).localeCompare(String(b.key)));
+  }
+
+  /** 纯 SVG 折线图 —— 不引第三方图表库，离线也能画。 */
+  function renderTrend(data) {
+    const host = $('#ordersTrend');
+    const legend = $('#ordersTrendLegend');
+    if (!host) return;
+    const rows = aggregateByGranularity((data && data.byDay) || [], granularity);
+    if (!rows.length) {
+      host.innerHTML = '<div class="orders-trend-empty">这个区间没有订单数据。</div>';
+      if (legend) legend.innerHTML = '';
+      return;
+    }
+    const width = 900, height = 280, padL = 52, padR = 18, padT = 18, padB = 42;
+    const innerW = width - padL - padR;
+    const innerH = height - padT - padB;
+    const maxOrders = Math.max(1, ...rows.map(row => row.revenueOrders));
+    const maxGmv = Math.max(1, ...rows.map(row => {
+      const values = Object.values(row.gmvByCurrency || {});
+      return values.length ? Math.max(...values) : 0;
+    }));
+    const x = i => padL + (rows.length === 1 ? innerW / 2 : (i / (rows.length - 1)) * innerW);
+    const yOrders = v => padT + innerH - (v / maxOrders) * innerH;
+    const yGmv = v => padT + innerH - (v / maxGmv) * innerH;
+
+    const gridLines = [0, 0.25, 0.5, 0.75, 1].map(ratio => {
+      const gy = padT + innerH - ratio * innerH;
+      const label = Math.round(maxOrders * ratio);
+      return `<line x1="${padL}" y1="${gy}" x2="${width - padR}" y2="${gy}" stroke="#eceef2"/>`
+        + `<text x="${padL - 8}" y="${gy + 4}" text-anchor="end" fill="#9aa0a6" font-size="11">${label}</text>`;
+    }).join('');
+
+    const orderPts = rows.map((row, i) => `${x(i)},${yOrders(row.revenueOrders)}`).join(' ');
+    const gmvPts = rows.map((row, i) => {
+      const values = Object.values(row.gmvByCurrency || {});
+      const gmv = values.length ? Math.max(...values) : 0;
+      return `${x(i)},${yGmv(gmv)}`;
+    }).join(' ');
+
+    const xLabels = rows.map((row, i) => {
+      if (rows.length > 12 && i % Math.ceil(rows.length / 10) !== 0 && i !== rows.length - 1) return '';
+      const label = granularity === 'month' ? row.key.slice(2) : row.key.slice(5);
+      return `<text x="${x(i)}" y="${height - 16}" text-anchor="middle" fill="#9aa0a6" font-size="10">${esc(label)}</text>`;
+    }).join('');
+
+    host.innerHTML = `<svg viewBox="0 0 ${width} ${height}" width="100%" height="${height}" role="img" aria-label="订单趋势折线图">
+      ${gridLines}
+      <polyline points="${orderPts}" fill="none" stroke="#2f6fed" stroke-width="2.5" stroke-linejoin="round"/>
+      <polyline points="${gmvPts}" fill="none" stroke="#e8833a" stroke-width="2" stroke-dasharray="5 4" stroke-linejoin="round"/>
+      ${rows.map((row, i) => `<circle cx="${x(i)}" cy="${yOrders(row.revenueOrders)}" r="3" fill="#2f6fed"><title>${esc(row.key)} · ${fmtNumber(row.revenueOrders)} 单</title></circle>`).join('')}
+      ${xLabels}
+    </svg>`;
+    if (legend) {
+      legend.innerHTML = '<span class="orders-trend-legend-item"><i class="dot blue"></i>有效订单量</span>'
+        + '<span class="orders-trend-legend-item"><i class="dot orange"></i>销售额（仅主币种，右轴按比例示意）</span>';
+    }
+  }
+
+  // ── 地区分布 ────────────────────────────────────────────
+  function moneySummaryText(row) {
+    return fmtMoneyMap(row.moneyByCurrency);
+  }
+
+  function renderRank(data) {
+    const host = $('#ordersRegionRankBody');
+    const info = $('#ordersRegionRankInfo');
+    if (!host) return;
+    const level = $('#ordersRegionLevel')?.value || 'country';
+    const query = ($('#ordersRegionSearch')?.value || '').trim().toLowerCase();
+    let rows = level === 'province' ? ((data && data.provinces) || []) : ((data && data.countries) || []);
+    if (query) rows = rows.filter(row => String(row.label).toLowerCase().includes(query));
+
+    if (!rows.length) {
+      host.innerHTML = `<tr><td class="empty" colspan="7">${level === 'province' ? '省份数据只有 TikTok 订单提供，当前区间没有。' : '这个区间没有订单地区数据。'}</td></tr>`;
+      if (info) info.textContent = '共 0 条';
+      return rows;
+    }
+    host.innerHTML = rows.map((row, index) => (
+      `<tr>
+        <td class="num">${index + 1}</td>
+        <td>${esc(row.label)}</td>
+        <td class="num">${fmtNumber(row.orders)}</td>
+        <td class="num">${fmtNumber(row.units)}</td>
+        <td class="num">${fmtNumber(row.revenueOrders)}</td>
+        <td class="num">${esc(moneySummaryText(row))}</td>
+        <td class="num">${isMissing(row.cancelRate) ? '—' : row.cancelRate + '%'}</td>
+      </tr>`
+    )).join('');
+    if (info) {
+      const cover = (data && data.coverage) || {};
+      info.textContent = `共 ${rows.length} 条 · Shopee ${fmtNumber(cover.shopeeOrders)} 单 / TikTok ${fmtNumber(cover.tiktokOrders)} 单`
+        + (level === 'province' ? ' · 省份榜仅 TikTok' : '');
+    }
+    return rows;
+  }
+
+  function renderMapNote(level, rows) {
+    const host = $('#ordersRegionMapNote');
+    if (!host) return;
+    if (amapKey() === AMAP_KEY_PLACEHOLDER) {
+      host.innerHTML = '地图待配置：请到高德开放平台（console.amap.com）申请 Web 端 JS API Key，'
+        + '按 <code>docs/amap-key-setup.md</code> 注入 <code>window.__AMAP_KEY__</code> 并绑定本站域名白名单。'
+        + '配置前排名表照常可用。';
+      return;
+    }
+    host.textContent = `${level === 'province' ? '省份' : '国家'}中心点按订单量分级标注；共 ${rows.length} 个标记。`;
+  }
+
+  function renderMap(data, rows) {
+    const host = $('#ordersRegionMap');
+    if (!host) return;
+    if (amapKey() === AMAP_KEY_PLACEHOLDER) {
+      host.innerHTML = '<div class="orders-map-placeholder"><strong>地图未启用</strong>'
+        + '<span>需配置高德 Web 端 JS API Key（占位符尚未替换）。右侧排名表包含同样的数据。</span></div>';
+      renderMapNote($('#ordersRegionLevel')?.value || 'country', rows);
+      return;
+    }
+    if (!window.AMap) {
+      host.innerHTML = '<div class="orders-map-placeholder"><strong>地图加载中…</strong>'
+        + '<span>正在加载高德 SDK。</span></div>';
+      ensureAmapSdk(() => renderMap(data, rows));
+      return;
+    }
+    try {
+      if (!mapInstance) {
+        mapInstance = new window.AMap.Map(host, { zoom: 4, center: [105, 5], viewMode: '2D' });
+      }
+      for (const marker of mapMarkers) mapInstance.remove(marker);
+      mapMarkers = [];
+      const level = $('#ordersRegionLevel')?.value || 'country';
+      const max = Math.max(1, ...rows.map(row => Number(row.orders) || 0));
+      for (const row of rows) {
+        let center = null;
+        if (level === 'country') center = COUNTRY_CENTERS[row.countryCode];
+        if (!center && level === 'province') {
+          // 省份榜没有内置坐标 —— 按国家中心点落点，并在标题里写明是省级聚合。
+          center = COUNTRY_CENTERS[row.countryCode];
+        }
+        if (!center) continue;
+        const ratio = (Number(row.orders) || 0) / max;
+        const marker = new window.AMap.CircleMarker({
+          map: mapInstance,
+          center,
+          radius: 8 + ratio * 18,
+          strokeColor: '#fff', strokeWeight: 1,
+          fillColor: ratio > 0.66 ? '#c9342b' : (ratio > 0.33 ? '#e8833a' : '#f2b366'),
+          fillOpacity: 0.75,
+        });
+        marker.on('click', () => {
+          // eslint-disable-next-line no-alert
+          window.alert(`${row.label}\n订单 ${fmtNumber(row.orders)} · 销量 ${fmtNumber(row.units)}\n销售额 ${moneySummaryText(row)}`);
+        });
+        mapMarkers.push(marker);
+      }
+      renderMapNote(level, rows);
+    } catch (error) {
+      host.innerHTML = `<div class="orders-map-placeholder"><strong>地图加载失败</strong><span>${esc(String((error && error.message) || error))}</span></div>`;
+    }
+  }
+
+  function renderRegions(data) {
+    currentRegions = data;
+    const rows = renderRank(data);
+    renderMap(data, rows);
+  }
+
+  // ── 加载 ────────────────────────────────────────────────
+  function params() {
+    const filters = window.currentFilters ? window.currentFilters() : {
+      country: $('#countryFilter')?.value || '',
+      brand: $('#brandFilter')?.value || '',
+      shopId: $('#shopSelect')?.value ? Number($('#shopSelect').value) : null,
+      startDate: $('#startDate')?.value || '',
+      endDate: $('#endDate')?.value || '',
+    };
+    const out = new URLSearchParams({
+      start_date: filters.startDate,
+      end_date: filters.endDate,
+    });
+    if (filters.shopId) out.set('shop_id', String(filters.shopId));
+    else {
+      if (filters.country) out.set('country', filters.country);
+      if (filters.brand) out.set('brand', filters.brand);
+    }
+    return out;
+  }
+
+  async function loadStats() {
+    const notice = $('#ordersNotice');
+    try {
+      const response = await fetch(`/api/shopee-analytics/orders/stats?${params()}`, { headers: { accept: 'application/json' } });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = await response.json();
+      currentStats = data;
+      renderKpis(data);
+      renderTrend(data);
+      if (notice) { notice.className = 'data-sync-notice hidden'; notice.textContent = ''; }
+    } catch (error) {
+      if (notice) {
+        notice.className = 'data-sync-notice warn';
+        notice.textContent = `订单统计未取到：${String((error && error.message) || error)}`;
+      }
+    }
+  }
+
+  async function loadRegions() {
+    const notice = $('#ordersRegionNotice');
+    try {
+      const response = await fetch(`/api/shopee-analytics/orders/regions?${params()}`, { headers: { accept: 'application/json' } });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = await response.json();
+      renderRegions(data);
+      if (notice) { notice.className = 'data-sync-notice hidden'; notice.textContent = ''; }
+    } catch (error) {
+      if (notice) {
+        notice.className = 'data-sync-notice warn';
+        notice.textContent = `订单地区分布未取到：${String((error && error.message) || error)}`;
+      }
+    }
+  }
+
+  function load() {
+    loadStats();
+    loadRegions();
+  }
+
+  // ── 事件 ────────────────────────────────────────────────
+  function init() {
+    const tabs = $('#ordersTabs');
+    tabs?.addEventListener('click', event => {
+      const button = event.target && typeof event.target.closest === 'function'
+        ? event.target.closest('[data-orders-tab]') : null;
+      if (!button) return;
+      const key = button.dataset.ordersTab;
+      tabs.querySelectorAll('[data-orders-tab]').forEach(el => {
+        const active = el === button;
+        el.classList.toggle('active', active);
+        el.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+      document.querySelectorAll('[data-orders-panel]').forEach(panel => {
+        panel.classList.toggle('hidden', panel.dataset.ordersPanel !== key);
+      });
+    });
+
+    $('#ordersGranularity')?.addEventListener('click', event => {
+      const button = event.target && typeof event.target.closest === 'function'
+        ? event.target.closest('[data-granularity]') : null;
+      if (!button) return;
+      granularity = button.dataset.granularity;
+      $('#ordersGranularity').querySelectorAll('[data-granularity]').forEach(el => {
+        el.classList.toggle('active', el === button);
+      });
+      if (currentStats) renderTrend(currentStats);
+    });
+
+    $('#ordersRegionQueryBtn')?.addEventListener('click', () => {
+      if (currentRegions) renderRegions(currentRegions);
+      else loadRegions();
+    });
+    $('#ordersRegionSearch')?.addEventListener('input', () => {
+      if (currentRegions) {
+        renderRank(currentRegions);
+        renderMap(currentRegions, $('#ordersRegionLevel')?.value === 'province'
+          ? currentRegions.provinces : currentRegions.countries);
+      }
+    });
+    $('#ordersRegionLevel')?.addEventListener('change', () => {
+      if (currentRegions) renderRegions(currentRegions);
+      else loadRegions();
+    });
+  }
+
+  window.addEventListener('load', init);
+  window.OrdersInsights = { load, renderKpis, renderTrend, renderRegions, aggregateByGranularity, COUNTRY_CENTERS };
+})();
