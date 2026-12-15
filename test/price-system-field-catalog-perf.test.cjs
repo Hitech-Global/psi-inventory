@@ -53,3 +53,22 @@ test('field copy source switching keeps latest field list and selection',async()
  h.calls[1].resolve(payload('B','NEW'));await b;assert.equal(w.state.fieldCopyFields[0].field_key,'NEW');
  h.calls[0].resolve(payload('A','OLD'));await a;assert.equal(w.state.fieldCopyFields[0].field_key,'NEW');assert.equal(w.state.fieldCopyLoading,false);
 });
+
+test('category formula preview ignores older responses, changed formulas and replaced editor nodes',async()=>{
+ const calls=[],updates=[],preview={textContent:''},rule={formula:'fob*2',categories:['Mouse']};
+ const nodes={'ps-formula-rule-preview-0':preview,'ps-field-key':{value:'profit'}};
+ const w={state:{schemeId:'S',scheme:{currency:'IDR'}},__psFieldEditorOpenRequest:1,__psFormulaRulesDraft:[rule],document:{getElementById:id=>nodes[id]||null},formulaPreviewRow:()=>null,formulaPreviewRequest(){const d=deferred();calls.push(d);return d.promise;},psUpdateFormulaFxPanel(...args){updates.push(args);},tr:k=>k,fmt:String,formulaExchangeRateLabel:()=> 'rate'};
+ w.window=w;vm.runInNewContext(slice('const psRulePreviewRequests=','let psFieldEditorCategoryCache='),w);
+ const a=w.psPreviewFormulaRule(0),b=w.psPreviewFormulaRule(0);
+ calls[1].resolve({result:20,exchange_rate_meta:{rate:2}});await b;
+ const label=preview.textContent;assert.match(label,/20/);assert.equal(updates.length,1);
+ calls[0].resolve({result:10,exchange_rate_meta:{rate:1}});await a;assert.equal(preview.textContent,label);assert.equal(updates.length,1);
+ const c=w.psPreviewFormulaRule(0);rule.formula='fob*3';preview.textContent='edited';calls[2].resolve({result:30,exchange_rate_meta:{rate:3}});await c;assert.equal(preview.textContent,'edited');assert.equal(updates.length,1);
+ const d=w.psPreviewFormulaRule(0);nodes['ps-formula-rule-preview-0']={textContent:'new modal'};calls[3].reject(Error('old error'));await d;assert.equal(nodes['ps-formula-rule-preview-0'].textContent,'new modal');
+ const e=w.psPreviewFormulaRule(0);w.__psFieldEditorOpenRequest++;nodes['ps-formula-rule-preview-0'].textContent='left';calls[4].resolve({result:40,exchange_rate_meta:{rate:4}});await e;assert.equal(nodes['ps-formula-rule-preview-0'].textContent,'left');assert.equal(updates.length,1);
+});
+test('route release clears editor timers, retained DOM range and pending request identities',()=>{
+ const cancelled=[],w={__psFormulaPreviewTimer:42,__psFormulaPreviewSeq:4,__psFieldEditorOpenRequest:6,__psFormulaTargetInput:{},__psFormulaTargetRange:{},_psSchemeCache:{prefetchGeneration:2},clearTimeout:id=>cancelled.push(id),psDestroySalesPeriodPicker(){},psHideProjectedWacPopover(){},psReleaseCalculationPopoverResources(){},cancelPendingPriceSystemFormulaPreviews(){},psSchemeLoadSequence:9};
+ w.window=w;vm.runInNewContext(slice('window.psReleasePageResources=function(){','function psMountSalesPeriodPicker'),w);
+ w.psReleasePageResources();assert.deepEqual(cancelled,[42]);assert.equal(w.__psFormulaPreviewTimer,null);assert.equal(w.__psFormulaTargetInput,null);assert.equal(w.__psFormulaTargetRange,null);assert.equal(w.__psFormulaPreviewSeq,5);assert.equal(w.__psFieldEditorOpenRequest,7);assert.equal(w.psSchemeLoadSequence,10);assert.equal(w._psSchemeCache.prefetchGeneration,3);
+});
