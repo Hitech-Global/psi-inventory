@@ -330,3 +330,34 @@ test('full scheme reference loading omits detail-only metadata queries without c
  assert.match(resolve,/if \(collectCalculationDetails\) calculationDetails\[key\]/);
  assert.match(resolve,/if \(resolved\[key\] == null\)/);
 });
+
+test('shared scope metadata reads preserve single-row semantics and never cross requests',()=>{
+ const vm=require('node:vm');
+ const readStart=api.indexOf('  function readSharedSchemeRows('),readEnd=api.indexOf('  async function getSchemeData(',readStart);
+ const start=api.indexOf('  function wacCountryAliases('),end=api.indexOf('  function latestWacRowsForSkus(',start);
+ assert.ok(readStart>=0&&readEnd>readStart&&start>=0&&end>start);
+ const oneCalls=[],manyCalls=[];
+ const ctx={queryOne(sql,params){oneCalls.push([sql,params]);if(sql.includes('FROM countries'))return params[0]==='Indonesia'?{code:'ID'}:null;return {value:'90'};},query(sql,params){manyCalls.push([sql,params]);return {rows:[{name:'W1'}]};}};
+ vm.runInNewContext(api.slice(readStart,readEnd)+api.slice(start,end),ctx);
+ const shared=new Map();
+ assert.ok(ctx.wacCountryAliases({country:'Indonesia'},shared).includes('id'));
+ assert.ok(ctx.wacCountryAliases({country:'Indonesia'},shared).includes('indonesia'));
+ assert.equal(oneCalls.length,1);
+ assert.deepEqual(Array.from(ctx.wacCountryAliases({country:'unknown'},shared)),['unknown']);
+ ctx.wacCountryAliases({country:'unknown'},shared);
+ assert.equal(oneCalls.length,2);
+ const sql="SELECT value FROM system_config WHERE key = 'sales_stats_days'";
+ assert.equal(ctx.readSharedSchemeRow(shared,sql).value,'90');
+ assert.equal(ctx.readSharedSchemeRow(shared,sql).value,'90');
+ assert.equal(oneCalls.length,3);
+ ctx.readSharedSchemeRows(shared,sql,[]);
+ assert.equal(manyCalls.length,1);
+ assert.equal(ctx.readSharedSchemeRow(shared,sql).value,'90');
+ ctx.wacCountryAliases({country:'Indonesia'},new Map());
+ ctx.wacCountryAliases({country:'Indonesia'});
+ assert.equal(oneCalls.length,5);
+ const scopeSql='SELECT name FROM warehouses WHERE id IN (?)';
+ ctx.readSharedSchemeRows(shared,scopeSql,['a']);ctx.readSharedSchemeRows(shared,scopeSql,['a']);
+ ctx.readSharedSchemeRows(shared,scopeSql,['b']);
+ assert.equal(manyCalls.length,3);
+});
