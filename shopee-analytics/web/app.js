@@ -56,13 +56,13 @@ const state = {
 //   那份下拉框默认装的是 Shopee 店铺（按国家/品牌分组），
 //   两套 ID 体系互不相通，拿它去查 TikTok 数据只会选到不相干的店铺。
 const TIKTOK_VIEWS = Object.freeze([
-  'tiktok', 'tiktok-orders', 'tiktok-store', 'tiktok-ads', 'tiktok-health', 'tiktok-creators',
+  'tiktok', 'tiktok-orders', 'tiktok-store', 'tiktok-ads', 'tiktok-health', 'tiktok-creators', 'tiktok-funnel',
 ]);
 
-// ★ TikTok 五个页签各自的店铺下拉框。
+// ★ TikTok 各页签各自的店铺下拉框。
 const TIKTOK_SHOP_PICKERS = Object.freeze([
   'tiktokShopSelect', 'tiktokOrdersSelect', 'tiktokStoreSelect', 'tiktokAdsDiagnosisSelect',
-  'tiktokHealthSelect', 'tiktokCreatorsSelect',
+  'tiktokHealthSelect', 'tiktokCreatorsSelect', 'tiktokFunnelSelect',
 ]);
 
 function isTikTokView(view) {
@@ -1950,6 +1950,97 @@ async function syncTikTokLive() {
   }
 }
 
+/**
+ * 加载 TikTok 流量漏斗。
+ *
+ * 流量字段（访客 / 浏览 / 曝光 / 点击 / 订单 / GMV）与直播成交来自同一个
+ * 店铺表现快照，读的是 /live 接口，只是换成「指标为行、日期为列」的漏斗看法。
+ * 不新增接口、不新增表 —— 这样自动部署的 schema 守卫也不会拦。
+ */
+async function loadTikTokFunnel() {
+  const notice = document.querySelector('#tiktokFunnelNotice');
+  if (!state.tiktokShopId) {
+    if (notice) {
+      notice.innerHTML = '<div class="tiktok-notice warn">'
+        + '<strong>还没有选中的 TikTok 店铺。</strong><span>先选一家已接入的店铺。</span></div>';
+      notice.classList.remove('hidden');
+    }
+    return;
+  }
+  try {
+    const filters = currentFilters();
+    const params = new URLSearchParams();
+    if (filters.startDate) params.set('start_date', filters.startDate);
+    if (filters.endDate) params.set('end_date', filters.endDate);
+    const data = await json(
+      `/api/shopee-analytics/tiktok/shops/${encodeURIComponent(state.tiktokShopId)}/live?${params}`,
+    );
+    window.TikTokUI?.renderFunnel(data);
+  } catch (error) {
+    if (notice) {
+      notice.innerHTML = '<div class="tiktok-notice warn">'
+        + `<strong>读取流量漏斗失败。</strong><span>${escapeHtml(error.message)}</span></div>`;
+      notice.classList.remove('hidden');
+    }
+  }
+}
+
+/**
+ * 手动同步 TikTok 流量数据（仅超级管理员）—— 与直播数据共用同一个同步入口。
+ */
+async function syncTikTokFunnel() {
+  const button = document.querySelector('#tiktokFunnelSyncBtn');
+  const notice = document.querySelector('#tiktokFunnelNotice');
+  if (!state.tiktokShopId) {
+    if (notice) {
+      notice.innerHTML = '<div class="tiktok-notice warn">'
+        + '<strong>还没有选中的 TikTok 店铺。</strong><span>先选一家已接入的店铺。</span></div>';
+      notice.classList.remove('hidden');
+    }
+    return;
+  }
+  const filters = currentFilters();
+  if (button) {
+    button.disabled = true;
+    button.textContent = '同步中…';
+  }
+  try {
+    const result = await fetch(
+      `/api/shopee-analytics/tiktok/shops/${encodeURIComponent(state.tiktokShopId)}/live/sync`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ start_date: filters.startDate || '', end_date: filters.endDate || '' }),
+      },
+    );
+    const payload = await result.json().catch(() => ({}));
+    if (!result.ok) {
+      throw new Error(payload.message || `同步失败（HTTP ${result.status}）`);
+    }
+    if (notice) {
+      const errors = Array.isArray(payload.errors) ? payload.errors : [];
+      notice.innerHTML = errors.length
+        ? `<div class="tiktok-notice warn"><strong>同步完成，但有 ${errors.length} 天失败。</strong>`
+          + `<span>${escapeHtml(errors.slice(0, 2).map(item => `${item.date || ''} ${item.message || ''}`.trim()).join('；'))}</span></div>`
+        : `<div class="tiktok-notice"><strong>同步完成。</strong>`
+          + `<span>写入 ${payload.written || 0} 天（${payload.startDate || ''} 至 ${payload.endDate || ''}）。</span></div>`;
+      notice.classList.remove('hidden');
+    }
+    await loadTikTokFunnel();
+  } catch (error) {
+    if (notice) {
+      notice.innerHTML = '<div class="tiktok-notice warn">'
+        + `<strong>流量数据同步失败。</strong><span>${escapeHtml(error.message)}</span></div>`;
+      notice.classList.remove('hidden');
+    }
+  } finally {
+    if (button) {
+      button.disabled = false;
+      button.textContent = '同步流量数据';
+    }
+  }
+}
+
 function loadCampaigns() {
   return loadGmvMaxCampaigns();
 }
@@ -2936,6 +3027,10 @@ async function loadCurrentView({ manageButton = true } = {}) {
       await loadTikTokShopList();
       await loadTikTokCreators();
     }
+    else if (state.view === 'tiktok-funnel') {
+      await loadTikTokShopList();
+      await loadTikTokFunnel();
+    }
     else if (state.view === 'status') {
       if (selectedShop()) await loadSystemStatus();
       else await loadStatusPortfolio();
@@ -3169,7 +3264,7 @@ function restoreLocaleUiState() {
   if (saved.endDate) $('#endDate').value = saved.endDate;
   window.dispatchEvent(new CustomEvent('shopee-date-range-sync'));
 
-  const view = ['overview', 'store', 'ads', 'funnel', 'orders', 'erp', 'health', 'status', 'tiktok', 'tiktok-orders', 'tiktok-store', 'tiktok-ads', 'tiktok-health', 'tiktok-creators'].includes(saved.view) ? saved.view : 'overview';
+  const view = ['overview', 'store', 'ads', 'funnel', 'orders', 'erp', 'health', 'status', 'tiktok', 'tiktok-orders', 'tiktok-store', 'tiktok-ads', 'tiktok-health', 'tiktok-creators', 'tiktok-funnel'].includes(saved.view) ? saved.view : 'overview';
   const adsType = ['manual', 'auto', 'groups'].includes(saved.adsType) ? saved.adsType : 'manual';
   const adStatus = ['all', 'ongoing', 'paused', 'ended', 'deleted'].includes(saved.adStatus) ? saved.adStatus : 'all';
   state.view = view;
@@ -3512,6 +3607,9 @@ $('#funnelProductsGroupToggle')?.addEventListener('click', () => {
   $('#tiktokCreatorsSyncBtn')?.addEventListener('click', () => syncTikTokCreators());
   $('#tiktokLiveRefreshBtn')?.addEventListener('click', () => loadTikTokLive());
   $('#tiktokLiveSyncBtn')?.addEventListener('click', () => syncTikTokLive());
+  $('#tiktokFunnelRefreshBtn')?.addEventListener('click', () => loadTikTokFunnel());
+  $('#tiktokFunnelSyncBtn')?.addEventListener('click', () => syncTikTokFunnel());
+  $('#tiktokFunnelExportBtn')?.addEventListener('click', () => window.TikTokUI?.exportFunnelCsv());
   $('#tiktokOrdersQueryBtn')?.addEventListener('click', () => {
     tiktokOrdersState.page = 1;
     loadTikTokOrders().catch(() => {});
@@ -3564,6 +3662,7 @@ $('#funnelProductsGroupToggle')?.addEventListener('click', () => {
     ['tiktokHealthSelect', loadTikTokHealth],
     ['tiktokCreatorsSelect', loadTikTokCreators],
     ['tiktokOrdersSelect', loadTikTokOrders],
+    ['tiktokFunnelSelect', loadTikTokFunnel],
   ]) {
     $('#' + id)?.addEventListener('change', (event) => {
       state.tiktokShopId = event.target.value;

@@ -42,6 +42,7 @@
           <button class="side-item" data-view="tiktok-ads" type="button">广告诊断</button>
           <button class="side-item" data-view="tiktok-health" type="button">店铺健康</button>
           <button class="side-item" data-view="tiktok-creators" type="button">达人概览</button>
+          <button class="side-item" data-view="tiktok-funnel" type="button">流量漏斗</button>
         </div>
 
         <div class="side-group">
@@ -1037,6 +1038,48 @@
             <thead id="tiktokCreatorsHead"></thead>
             <tbody id="tiktokCreatorsBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
           </table>
+        </div>
+      </section>
+    </section>
+
+    <section id="view-tiktok-funnel" class="view-section hidden">
+      <div class="panel-head">
+        <div>
+          <h2>TikTok 流量漏斗</h2>
+          <p>访客、浏览、点击到成交的逐日变化。指标为行、日期为列 —— 和 Shopee 流量漏斗同一套看法。</p>
+        </div>
+        <div class="panel-actions">
+          <label class="tiktok-shop-picker">TikTok 店铺
+            <select id="tiktokFunnelSelect">
+              <option value="">尚未接入店铺</option>
+            </select>
+          </label>
+          <button id="tiktokFunnelSyncBtn" class="ghost" type="button">同步流量数据</button>
+          <button id="tiktokFunnelRefreshBtn" class="ghost" type="button">刷新</button>
+          <button id="tiktokFunnelExportBtn" class="ghost" type="button">导出 CSV</button>
+        </div>
+      </div>
+
+      <div id="tiktokFunnelNotice" class="tiktok-notice-wrap hidden"></div>
+      <section id="tiktokFunnelSummary" class="kpi-grid hidden"></section>
+
+      <section class="panel">
+        <div class="apps-head">
+          <h3>流量漏斗</h3>
+          <p>商品曝光 → 商品点击 → 店铺访客 → 下单。点击率与下单转化率由同一天的相邻两级相除得到；缺数那天留空，不当作 0。</p>
+        </div>
+        <div class="table-wrap funnel-table-wrap">
+          <table class="funnel-table tiktok-table">
+            <thead id="tiktokFunnelHead"></thead>
+            <tbody id="tiktokFunnelBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="apps-head">
+          <h3>口径与来源</h3>
+          <p id="tiktokFunnelSourceNote">流量字段来自 TikTok 官方店铺表现接口（按天落库）。</p>
         </div>
       </section>
     </section>

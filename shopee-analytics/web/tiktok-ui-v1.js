@@ -939,6 +939,155 @@
   }
 
   /**
+   * 流量漏斗：指标为行、日期为列 —— 与 Shopee 流量漏斗同一套看法。
+   *
+   * 数据来自 /live 接口（店铺表现快照），字段与直播成交同源，只是换一种看法：
+   *   商品曝光 → 商品点击 → 店铺访客 → 下单 → GMV
+   * 点击率、下单转化率由相邻两级同日相除得到 —— 跨天相除没有业务含义。
+   *
+   * ★ 缺失与零分开：某天没同步到流量，显示破折号而不是 0；
+   *   0 是平台真的返回了 0。转化率的分母缺失时也不硬算。
+   */
+  let currentFunnel = null;
+
+  const FUNNEL_ROWS = [
+    { key: 'productImpressions', label: '商品曝光', format: 'number' },
+    { key: 'productClicks', label: '商品点击', format: 'number' },
+    { key: 'ctr', label: '点击率', format: 'percent' },
+    { key: 'avgVisitors', label: '店铺访客', format: 'number' },
+    { key: 'avgPageViews', label: '浏览量', format: 'number' },
+    { key: 'ordersCount', label: '订单数', format: 'number' },
+    { key: 'conversionRate', label: '下单转化率', format: 'percent' },
+    { key: 'gmv', label: 'GMV', format: 'money' },
+  ];
+
+  function funnelRate(numerator, denominator) {
+    if (isMissing(numerator) || isMissing(denominator)) return null;
+    const d = Number(denominator);
+    if (!Number.isFinite(d) || d === 0) return null;
+    const n = Number(numerator);
+    if (!Number.isFinite(n)) return null;
+    return n / d;
+  }
+
+  function formatFunnelValue(row, value, currency) {
+    if (row.format === 'money') return formatMoney(value, currency);
+    if (row.format === 'percent') return formatPercent(value);
+    return formatNumber(value);
+  }
+
+  function renderFunnel(payload) {
+    const head = document.querySelector('#tiktokFunnelHead');
+    const body = document.querySelector('#tiktokFunnelBody');
+    const summaryHost = document.querySelector('#tiktokFunnelSummary');
+    const notice = document.querySelector('#tiktokFunnelNotice');
+    const sourceNote = document.querySelector('#tiktokFunnelSourceNote');
+    if (!head || !body) return;
+
+    const rows = (payload && payload.rows) || [];
+    const summary = (payload && payload.summary) || null;
+    const currency = (summary && summary.currency) || (rows[0] && rows[0].currency) || '';
+    currentFunnel = { rows, currency, startDate: payload && payload.startDate, endDate: payload && payload.endDate };
+
+    // 日期列：新到旧（与 renderLive 的 rows 顺序一致）。
+    const dates = rows.map(row => formatDate(row.eventDate));
+
+    if (summaryHost) {
+      if (summary && Number(summary.dayCount || 0) > 0) {
+        const avgVisitors = isMissing(summary.avgVisitors) ? null : Number(summary.avgVisitors) / Number(summary.dayCount);
+        const cards = [
+          { label: '商品曝光', value: formatNumber(summary.productImpressions), hint: '区间合计' },
+          { label: '商品点击', value: formatNumber(summary.productClicks), hint: '区间合计' },
+          { label: '店铺访客', value: isMissing(avgVisitors) ? MISSING : formatNumber(avgVisitors), hint: '日均' },
+          { label: '订单数', value: formatNumber(summary.ordersCount), hint: '区间合计' },
+          { label: '下单转化率', value: formatPercent(funnelRate(summary.ordersCount, summary.avgVisitors)), hint: '订单 ÷ 访客（区间）' },
+          { label: 'GMV', value: formatMoney(summary.gmv, currency), hint: '订单口径' },
+        ];
+        summaryHost.innerHTML = cards.map(card => `
+          <div class="kpi-card">
+            <span class="kpi-label">${escapeHtml(card.label)}</span>
+            <strong class="kpi-value">${escapeHtml(card.value)}</strong>
+            <span class="kpi-hint">${escapeHtml(card.hint)}</span>
+          </div>`).join('');
+        summaryHost.classList.remove('hidden');
+      } else {
+        summaryHost.innerHTML = '';
+        summaryHost.classList.add('hidden');
+      }
+    }
+
+    // 表头：指标 + 每个日期。
+    head.innerHTML = `<tr>
+      <th scope="col">指标</th>
+      ${dates.map(date => `<th scope="col">${escapeHtml(date)}</th>`).join('')}
+    </tr>`;
+
+    if (!rows.length) {
+      body.innerHTML = '<tr><td class="empty">还没有流量数据。点「同步流量数据」从 TikTok 拉取。</td></tr>';
+    } else {
+      // 每行一个指标，逐日取值。比率类当场从相邻两级算，不用后端给。
+      const enriched = rows.map(row => ({
+        ...row,
+        ctr: funnelRate(row.productClicks, row.productImpressions),
+        conversionRate: funnelRate(row.ordersCount, row.avgVisitors),
+      }));
+      body.innerHTML = FUNNEL_ROWS.map(def => `<tr>
+        <td>${escapeHtml(def.label)}</td>
+        ${enriched.map(row => {
+          const value = def.key === 'gmv' ? row.gmv : row[def.key];
+          return `<td>${escapeHtml(formatFunnelValue(def, value, row.currency || currency))}</td>`;
+        }).join('')}
+      </tr>`).join('');
+    }
+
+    if (notice) {
+      if (!rows.length) {
+        notice.innerHTML = '<div class="tiktok-notice">'
+          + '<strong>还没有同步过流量数据。</strong>'
+          + '<span>访客、浏览、曝光、点击来自 TikTok 店铺表现接口，按天落库；与直播成交共用同一个同步入口。</span></div>';
+        notice.classList.remove('hidden');
+      } else {
+        notice.innerHTML = '';
+        notice.classList.add('hidden');
+      }
+    }
+    if (sourceNote) {
+      sourceNote.textContent = '流量字段来自 TikTok 官方店铺表现接口（analytics/shop/performance），按天落库。'
+        + '点击率 = 商品点击 ÷ 商品曝光，下单转化率 = 订单数 ÷ 店铺访客，均为同日相邻两级相除；'
+        + '分母缺失时留空，不当作 0。TikTok 没有开放商品级访客与流量来源，这部分拿不到。';
+    }
+  }
+
+  function exportFunnelCsv() {
+    if (!currentFunnel || !currentFunnel.rows.length) return;
+    const enriched = currentFunnel.rows.map(row => ({
+      ...row,
+      ctr: funnelRate(row.productClicks, row.productImpressions),
+      conversionRate: funnelRate(row.ordersCount, row.avgVisitors),
+    }));
+    const dates = enriched.map(row => formatDate(row.eventDate));
+    const lines = [['指标', ...dates].join(',')];
+    for (const def of FUNNEL_ROWS) {
+      const cells = enriched.map(row => {
+        const value = def.key === 'gmv' ? row.gmv : row[def.key];
+        if (isMissing(value)) return '';
+        if (def.format === 'percent') return String(Number(value));
+        return String(value);
+      });
+      lines.push([def.label, ...cells].map(cell => `"${String(cell).replaceAll('"', '""')}"`).join(','));
+    }
+    const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `tiktok-funnel-${formatDate(currentFunnel.startDate)}-${formatDate(currentFunnel.endDate)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  }
+
+  /**
    * 订单列表的当前数据 —— 导出 CSV 用。
    *
    * 与经营数据页的 `current` 分开存：两个页面各有各的筛选条件，
@@ -1310,5 +1459,5 @@
     URL.revokeObjectURL(url);
   }
 
-  window.TikTokUI = { render, renderDiagnosis, renderAds, renderAdsDiagnosis, renderHealth, renderCreators, renderLive, exportCsv, renderOrders, exportOrdersCsv, openTikTokOrderDetail };
+  window.TikTokUI = { render, renderDiagnosis, renderAds, renderAdsDiagnosis, renderHealth, renderCreators, renderLive, renderFunnel, exportCsv, exportFunnelCsv, renderOrders, exportOrdersCsv, openTikTokOrderDetail };
 })();
