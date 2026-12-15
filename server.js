@@ -10654,9 +10654,14 @@ function piItemsEqual(a, b) {
 }
 
 // ==================== PI 管理 ====================
-app.get('/api/proforma-invoices', requireApiPermission('pi_view'), asyncHandler((req, res) => {
+app.get('/api/proforma-invoices', requireApiPermission('pi_view'), asyncHandler(async (req, res) => {
   const { status, ship_status, keyword, related_po } = req.query;
   let sql = `SELECT pi.*,
+      CASE WHEN EXISTS (SELECT 1 FROM commercial_invoices ci
+        LEFT JOIN commercial_invoice_items cii ON cii.ci_id = ci.id
+        WHERE (ci.related_pi_id = pi.id OR ci.related_pi_no = pi.pi_no OR cii.pi_id = pi.id)
+          AND ci.ci_status != 'cancelled') THEN 1 ELSE 0 END AS _list_has_ci,
+      CASE WHEN EXISTS (SELECT 1 FROM packing_lists pl WHERE pl.related_pi_id = pi.id OR pl.related_pi_no = pi.pi_no) THEN 1 ELSE 0 END AS _list_has_pl,
       COALESCE((SELECT SUM(pii.pi_confirmed_qty) FROM proforma_invoice_items pii WHERE pii.pi_id = pi.id), 0) AS confirmed_qty_sum,
       COALESCE((SELECT SUM(pii.shipped_qty) FROM proforma_invoice_items pii WHERE pii.pi_id = pi.id), 0) AS shipped_qty_sum,
       COALESCE((SELECT pai.lifecycle_status FROM payable_items pai WHERE pai.source_id = pi.id AND pai.source_type = 'pi' AND pai.fee_type = 'deposit'), pi.deposit_payment_status) AS deposit_payment_status
@@ -10666,7 +10671,8 @@ app.get('/api/proforma-invoices', requireApiPermission('pi_view'), asyncHandler(
   if (related_po) { sql += ' AND pi.related_po_no = ?'; params.push(related_po); }
   if (keyword) { sql += ' AND (pi.pi_no LIKE ? OR pi.supplier_name LIKE ?)'; params.push(`%${keyword}%`, `%${keyword}%`); }
   sql += ' ORDER BY pi.created_at DESC';
-  let rows = query(sql, params).rows;
+  const readList = async (aq) => {
+  let rows = await aq(sql, params);
   if (ship_status) {
     rows = rows.filter(r => resolvePIShipStatus(r) === ship_status);
   }
@@ -10675,7 +10681,7 @@ app.get('/api/proforma-invoices', requireApiPermission('pi_view'), asyncHandler(
   const depositPaidMap = {};
   if (depositPiIds.length > 0) {
     const placeholders = depositPiIds.map(() => '?').join(',');
-    const depositRows = query(
+    const depositRows = await aq(
       `SELECT pai.source_id,
         COALESCE(SUM(pa.allocated_amount_minor), 0) AS paid_minor,
         MAX(pai.payable_amount_minor) AS payable_minor,
@@ -10689,7 +10695,7 @@ app.get('/api/proforma-invoices', requireApiPermission('pi_view'), asyncHandler(
         AND pai.source_type = 'pi' AND pai.fee_type = 'deposit'
       GROUP BY pai.source_id`,
       depositPiIds
-    ).rows;
+    );
     depositRows.forEach(d => {
       // MDF/other valid deductions are reflected in paid payable_items, not
       // payment_allocations (cash-only). Trust the canonical settled payable.
@@ -10697,11 +10703,20 @@ app.get('/api/proforma-invoices', requireApiPermission('pi_view'), asyncHandler(
         (Number(d.paid_minor) + Math.round(Number(d.rounding_amount || 0) * 100)) >= Number(d.payable_minor);
     });
   }
-  res.json(rows.map(r => {
-    const lr = getPILockReason(r);
+  return rows.map(r => {
+    const { _list_has_ci, _list_has_pl, ...pi } = r;
+    // Same precedence as getPILockReason; only the list reads the precomputed flags.
+    const lr = pi.pi_status === 'cancelled' ? '已作废'
+      : (pi.domestic_ci_id || Number(_list_has_ci) === 1) ? '已生成CI'
+      : Number(_list_has_pl) === 1 ? '已生成PL'
+      : (pi.deposit_payment_status === 'paid' || n(pi.paid_deposit, 0) > 0) ? '已付定金' : null;
     const deposit_paid = r.need_deposit ? (depositPaidMap[r.id] || false) : true;
-    return { ...r, locked: !!lr, lock_reason: lr || '', deposit_paid };
-  }));
+    return { ...pi, locked: !!lr, lock_reason: lr || '', deposit_paid };
+  });
+  };
+  const isPg = (process.env.DB_DRIVER || 'sqlite').toLowerCase() === 'pg';
+  const result = isPg ? await withAsyncPoolClient(readList) : await readList(async (sql, params) => query(sql, params).rows);
+  res.json(result);
 }));
 
 // 根据 PI 确认数量 vs 已出货数量解析纯发货状态（展示层语义，不写回 DB）

@@ -12939,17 +12939,56 @@ function piPOListLabel(pi){
   }catch(e){}
   return pi.related_po_no||'';
 }
+function piListStatus(host, mode){
+  let note=host.previousElementSibling;
+  if(!note||note.dataset.piListStatus!=='1'){
+    note=document.createElement('div');note.dataset.piListStatus='1';
+    note.style.cssText='padding:10px 14px;font-size:13px;display:none;align-items:center;gap:10px';
+    host.before(note);
+  }
+  const lang=typeof getLang==='function'?getLang():'zh';
+  const labels={
+    zh:['正在加载 PI…','PI 列表连接失败，请重试。','重试'],
+    en:['Loading PIs…','Could not load the PI list. Please retry.','Retry'],
+    id:['Memuat PI…','Daftar PI gagal dimuat. Silakan coba lagi.','Coba lagi']
+  }[lang]||['正在加载 PI…','PI 列表连接失败，请重试。','重试'];
+  note.replaceChildren();
+  note.style.display=mode?'flex':'none';
+  note.style.color=mode==='error'?'var(--danger,#dc2626)':'var(--text-secondary,#64748b)';
+  note.setAttribute('role',mode==='error'?'alert':'status');
+  host.setAttribute('aria-busy',mode==='loading'?'true':'false');
+  if(!mode)return;
+  const label=document.createElement('span');label.textContent=labels[mode==='error'?1:0];note.append(label);
+  if(mode==='error'){
+    const retry=document.createElement('button');retry.type='button';retry.className='btn btn-secondary btn-sm';retry.textContent=labels[2];
+    retry.addEventListener('click',()=>loadPI());note.append(retry);
+  }
+}
 async function loadPI(){
+  const host=document.getElementById('pi-table');if(!host)return;
+  const seq=(host._piListSeq||0)+1;host._piListSeq=seq;
+  const active=()=>host.isConnected&&host._piListSeq===seq;
   try{
     // 性能层：注册 PI 列表后台刷新重渲染器
     try{ if(window.AppStore) AppStore.page.onRefresh('pi', function(){ try{ loadPI(); }catch(e){} }); }catch(e){}
     const _piUrl='/api/proforma-invoices?keyword='+encodeURIComponent(_piKeyword);
     // 性能层：PI 列表走页面快照缓存（signature=关键词 URL；发货状态为客户端过滤，不改变服务端返回）
-    const raw=await api(_piUrl,'GET',null,{cacheKey:'pi',ttl:30000,signature:_piUrl});
+    // Same URL: share in-flight GET; stale responses cannot replace a newer search.
+    let pending=host._piListPending;
+    if(!pending||pending.url!==_piUrl){
+      pending={url:_piUrl,promise:api(_piUrl,'GET',null,{cacheKey:'pi',ttl:30000,signature:_piUrl})};
+      host._piListPending=pending;
+    }
+    // On cached revisits do not paint a loading banner before the microtask resolves.
+    const timer=setTimeout(()=>{if(active())piListStatus(host,'loading');},160);
+    let raw;
+    try{raw=await pending.promise;}finally{clearTimeout(timer);if(host._piListPending===pending)host._piListPending=null;}
+    if(!active())return;
+    piListStatus(host,'');
     const _piSel=piSelectedStatuses();
     const data = _piSel.length ? raw.filter(p=>_piSel.includes(computePIShipStatus(p))) : raw;
-    document.getElementById('pi-table').innerHTML=!data.length?'<div class="empty-state"><div class="empty-icon">📄</div>'+t("empty.no_pi","暂无PI")+'</div>':'<div class="table-container" style="box-shadow:none;border-radius:0"><table class="data-table" style="--pi-list-align: left"><thead><tr><th style="text-align:left!important">'+t("col.pi_no","PI号")+'</th><th style="text-align:left!important">'+t("col.related_po","关联PO")+'</th><th style="text-align:left!important">'+t("col.supplier","供应商")+'</th><th style="text-align:left!important">'+t("app.112","品牌")+'</th><th style="text-align:left!important">'+t("app.113","国家")+'</th><th style="text-align:left!important">'+t("app.114","仓库")+'</th><th style="text-align:left!important">'+t("col.date","日期")+'</th><th style="text-align:left!important">'+t("html.pay.th.currency","币种")+'</th><th style="text-align:right!important">'+t("col.total_amount","总金额")+'</th><th style="text-align:left!important">'+t("col.is_deposit","是否定金")+'</th><th style="text-align:right!important">'+t("col.deposit_ratio","定金比例")+'</th><th style="text-align:right!important">'+t("col.deposit_amount","定金金额")+'</th><th style="text-align:left!important">'+t("col.deposit_status","定金状态")+'</th><th style="text-align:left!important">'+t("pi.field.ship_status","发货状态")+'</th><th style="text-align:left!important">'+t("pi.col.attachment","PI附件")+'</th><th style="text-align:left!important">'+t("common.actions","操作")+'</th></tr></thead><tbody>'+data.map(p=>'<tr class="clickable-detail-row" onclick="rowClickView(event,\'viewPI\',\''+p.id+'\')"><td class="cell-id" style="text-align:left!important"><span class="link-text" onclick="viewPI(\''+p.id+'\')">'+esc(p.pi_no)+'</span></td><td class="cell-id" style="text-align:left!important">'+esc(piPOListLabel(p))+'</td><td style="text-align:left!important">'+esc(p.supplier_name)+'</td><td style="text-align:left!important">'+esc(p.brand)+'</td><td style="text-align:left!important">'+esc(countryLabel(p.country))+'</td><td style="text-align:left!important">'+esc(p.target_warehouse)+'</td><td class="cell-date" style="text-align:left!important">'+fmtDate(p.pi_date)+'</td><td style="text-align:left!important">'+esc(p.currency)+'</td><td style="text-align:right!important">'+fmtMoney(p.total_amount)+'</td><td style="text-align:left!important">'+(piNeedsDeposit(p.need_deposit)?'<span class="status-badge status-pending">'+t("enum.yes","是")+'</span>':'<span class="status-badge status-completed">'+t("enum.no","否")+'</span>')+'</td><td style="text-align:right!important">'+(p.deposit_ratio||0)+'%</td><td style="text-align:right!important">'+fmtMoney(p.payable_deposit)+'</td><td style="text-align:left!important">'+(piNeedsDeposit(p.need_deposit)?'<span class="status-badge '+(p.deposit_paid?'status-paid':'status-unpaid')+'">'+esc(formatPIDepositStatus(p.deposit_paid?'paid':'unpaid'))+'</span>':'<span class="status-badge status-completed">'+t('pi.deposit_status.none','无需定金')+'</span>')+'</td><td style="text-align:left!important">'+renderPIShipStatusBadge(p)+'</td><td style="text-align:left!important" id="pi-att-'+p.id+'">'+renderPIAttachmentCell(p)+'</td><td class="cell-actions" style="text-align:left!important"><button class="action-btn" onclick="viewPI(\''+p.id+'\')">👁️</button>'+(hasPermission('pi_edit')?('<button class="action-btn" '+(p.locked?('disabled title="'+t("pi.locked_note","已锁定，不可编辑：")+''+esc(p.lock_reason||''+t("pi.locked","已锁定")+'')+'" style="opacity:.3;cursor:not-allowed">✏️</button>'):('onclick="editPI(\''+p.id+'\')" title="'+t("action.edit","编辑")+'">✏️</button>'))):'')+'<button class="action-btn" onclick="uploadDocAttachment(\'pi\',\''+p.id+'\',\'attachment\')" title="'+t("pi.upload_attachment","上传PI附件")+'">📎</button>'+(piNeedsDeposit(p.need_deposit)&&p.payable_deposit>0&&p.deposit_payment_status==='unpaid'&&hasPermission('payment_create')?'<button class="action-btn" onclick="createDepPay(\''+p.id+'\')" title="'+t("pi.deposit_pay","定金付款")+'">💰</button>':'')+(hasPermission('pi_edit')?'<button class="action-btn" '+(p.pi_status==='completed'?'disabled title="'+t("pi.cannot_void_completed","已完成状态不可作废")+'" style="opacity:.3;cursor:not-allowed"':'onclick="voidPI(\''+p.id+'\')" title="'+t("action.void","作废")+'"')+'>'+t("action.void","作废")+'</button>':'')+'</td></tr>').join('')+'</tbody></table></div>';
-  }catch(e){showFlash(e.message,'danger')}
+    host.innerHTML=!data.length?'<div class="empty-state"><div class="empty-icon">📄</div>'+t("empty.no_pi","暂无PI")+'</div>':'<div class="table-container" style="box-shadow:none;border-radius:0"><table class="data-table" style="--pi-list-align: left"><thead><tr><th style="text-align:left!important">'+t("col.pi_no","PI号")+'</th><th style="text-align:left!important">'+t("col.related_po","关联PO")+'</th><th style="text-align:left!important">'+t("col.supplier","供应商")+'</th><th style="text-align:left!important">'+t("app.112","品牌")+'</th><th style="text-align:left!important">'+t("app.113","国家")+'</th><th style="text-align:left!important">'+t("app.114","仓库")+'</th><th style="text-align:left!important">'+t("col.date","日期")+'</th><th style="text-align:left!important">'+t("html.pay.th.currency","币种")+'</th><th style="text-align:right!important">'+t("col.total_amount","总金额")+'</th><th style="text-align:left!important">'+t("col.is_deposit","是否定金")+'</th><th style="text-align:right!important">'+t("col.deposit_ratio","定金比例")+'</th><th style="text-align:right!important">'+t("col.deposit_amount","定金金额")+'</th><th style="text-align:left!important">'+t("col.deposit_status","定金状态")+'</th><th style="text-align:left!important">'+t("pi.field.ship_status","发货状态")+'</th><th style="text-align:left!important">'+t("pi.col.attachment","PI附件")+'</th><th style="text-align:left!important">'+t("common.actions","操作")+'</th></tr></thead><tbody>'+data.map(p=>'<tr class="clickable-detail-row" onclick="rowClickView(event,\'viewPI\',\''+p.id+'\')"><td class="cell-id" style="text-align:left!important"><span class="link-text" onclick="viewPI(\''+p.id+'\')">'+esc(p.pi_no)+'</span></td><td class="cell-id" style="text-align:left!important">'+esc(piPOListLabel(p))+'</td><td style="text-align:left!important">'+esc(p.supplier_name)+'</td><td style="text-align:left!important">'+esc(p.brand)+'</td><td style="text-align:left!important">'+esc(countryLabel(p.country))+'</td><td style="text-align:left!important">'+esc(p.target_warehouse)+'</td><td class="cell-date" style="text-align:left!important">'+fmtDate(p.pi_date)+'</td><td style="text-align:left!important">'+esc(p.currency)+'</td><td style="text-align:right!important">'+fmtMoney(p.total_amount)+'</td><td style="text-align:left!important">'+(piNeedsDeposit(p.need_deposit)?'<span class="status-badge status-pending">'+t("enum.yes","是")+'</span>':'<span class="status-badge status-completed">'+t("enum.no","否")+'</span>')+'</td><td style="text-align:right!important">'+(p.deposit_ratio||0)+'%</td><td style="text-align:right!important">'+fmtMoney(p.payable_deposit)+'</td><td style="text-align:left!important">'+(piNeedsDeposit(p.need_deposit)?'<span class="status-badge '+(p.deposit_paid?'status-paid':'status-unpaid')+'">'+esc(formatPIDepositStatus(p.deposit_paid?'paid':'unpaid'))+'</span>':'<span class="status-badge status-completed">'+t('pi.deposit_status.none','无需定金')+'</span>')+'</td><td style="text-align:left!important">'+renderPIShipStatusBadge(p)+'</td><td style="text-align:left!important" id="pi-att-'+p.id+'">'+renderPIAttachmentCell(p)+'</td><td class="cell-actions" style="text-align:left!important"><button class="action-btn" onclick="viewPI(\''+p.id+'\')">👁️</button>'+(hasPermission('pi_edit')?('<button class="action-btn" '+(p.locked?('disabled title="'+t("pi.locked_note","已锁定，不可编辑：")+''+esc(p.lock_reason||''+t("pi.locked","已锁定")+'')+'" style="opacity:.3;cursor:not-allowed">✏️</button>'):('onclick="editPI(\''+p.id+'\')" title="'+t("action.edit","编辑")+'">✏️</button>'))):'')+'<button class="action-btn" onclick="uploadDocAttachment(\'pi\',\''+p.id+'\',\'attachment\')" title="'+t("pi.upload_attachment","上传PI附件")+'">📎</button>'+(piNeedsDeposit(p.need_deposit)&&p.payable_deposit>0&&p.deposit_payment_status==='unpaid'&&hasPermission('payment_create')?'<button class="action-btn" onclick="createDepPay(\''+p.id+'\')" title="'+t("pi.deposit_pay","定金付款")+'">💰</button>':'')+(hasPermission('pi_edit')?'<button class="action-btn" '+(p.pi_status==='completed'?'disabled title="'+t("pi.cannot_void_completed","已完成状态不可作废")+'" style="opacity:.3;cursor:not-allowed"':'onclick="voidPI(\''+p.id+'\')" title="'+t("action.void","作废")+'"')+'>'+t("action.void","作废")+'</button>':'')+'</td></tr>').join('')+'</tbody></table></div>';
+  }catch(e){if(active()){piListStatus(host,'error');if(typeof console!=='undefined'&&console.warn)console.warn('[PI list]',e);}}
 }
 
 let _piKeyword='';
