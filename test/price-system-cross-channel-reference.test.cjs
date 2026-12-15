@@ -303,3 +303,30 @@ test('recursive price schemes reuse three identical inbound reads without changi
  run({country:'MY'},['A'],['W1'],shared);assert.equal(calls,9);
  run({country:'ID'},['A'],['W1'],new Map());assert.equal(calls,12);
 });
+
+test('full scheme reference loading omits detail-only metadata queries without changing reference values',()=>{
+ const vm=require('node:vm');
+ const start=api.indexOf('      const sourceFieldCacheKey = sourceSchemeId');
+ const end=api.indexOf('      referencePerfDetails.push({',start);
+ assert.ok(start>=0&&end>start);
+ const code=api.slice(start,end);
+ let reads=0;
+ const ctx={
+  sourceSchemeId:'S',sourceFieldKey:'srp',sourceScheme:{id:'S'},field:{source_scheme_id:'S',field_key:'R'},
+  referenceFieldMetadataCache:new Map(),referenceMetadataByField:new Map(),
+  getFormulaFieldDefinition(s,k){reads++;assert.equal(s,'S');assert.equal(k,'srp');return {field_type:'formula'};},
+  detailSku:''
+ };
+ const run=()=>vm.runInNewContext('{'+code+'}',ctx);
+ run();run();assert.equal(reads,0);
+ assert.equal(ctx.referenceMetadataByField.get('R').sourceField,undefined);
+ ctx.detailSku='SKU1';run();run();assert.equal(reads,1);
+ assert.equal(ctx.referenceMetadataByField.get('R').sourceField.field_type,'formula');
+ const rs=api.indexOf('const sourceValues = referenceValuesByField.get(field.field_key);');
+ const re=api.indexOf("if (field.field_key === 'srp' && manualSrpBySku.has",rs);
+ const resolve=api.slice(rs,re);
+ assert.ok(rs>=0&&re>rs);
+ assert.match(resolve,/resolved\[key\] = raw == null/);
+ assert.match(resolve,/if \(collectCalculationDetails\) calculationDetails\[key\]/);
+ assert.match(resolve,/if \(resolved\[key\] == null\)/);
+});
