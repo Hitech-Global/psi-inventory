@@ -468,6 +468,17 @@
     </section>
 
     <section id="view-content" class="view-section hidden">
+      <div class="content-toolbar">
+        <div class="content-tabs" role="tablist" aria-label="视频与直播">
+          <button class="content-tab active" type="button" role="tab" aria-selected="true" data-content-tab="video">短视频</button>
+          <button class="content-tab" type="button" role="tab" aria-selected="false" data-content-tab="live">直播</button>
+          <button class="content-tab" type="button" role="tab" aria-selected="false" data-content-tab="affiliate">联盟营销</button>
+        </div>
+        <div class="panel-actions content-toolbar-actions">
+          <button id="contentExportBtn" class="ghost" type="button">导出 CSV</button>
+          <button id="contentRefreshBtn" class="ghost" type="button">刷新</button>
+        </div>
+      </div>
       <section id="contentSummary" class="kpi-grid content-summary hidden"></section>
       <div id="contentNotice" class="content-notice hidden"></div>
       <div class="fx-mode-bar content-fx-bar">
@@ -475,76 +486,97 @@
         <div class="fx-mode-switch" id="contentFxSwitch" role="group" aria-label="金额显示口径"></div>
         <span class="fx-mode-hint" id="contentFxHint"></span>
       </div>
-      <section class="panel content-panel">
-        <div class="panel-head">
-          <div>
-            <h2>视频表现</h2>
-            <p>每个视频看了多少、带来多少生意。视频属于主播（user），所以授权的是 Video 应用而不是店铺应用。</p>
+      <div class="content-tab-panel" data-content-panel="video">
+        <section class="panel content-panel">
+          <div class="panel-head">
+            <div>
+              <h2>视频表现</h2>
+              <p>每个视频看了多少、带来多少生意。视频属于主播（user），所以授权的是 Video 应用而不是店铺应用。</p>
+            </div>
+            <div class="panel-actions">
+              <span class="content-meta" id="contentVideoMeta"></span>
+            </div>
           </div>
-          <div class="panel-actions">
-            <span class="content-meta" id="contentVideoMeta"></span>
-            <button id="contentExportBtn" class="ghost" type="button">导出 CSV</button>
-            <button id="contentRefreshBtn" class="ghost" type="button">刷新</button>
+          <div class="table-wrap content-table-wrap">
+            <table class="content-table">
+              <thead id="contentVideoHead"></thead>
+              <tbody id="contentVideoBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+            </table>
           </div>
-        </div>
-        <div class="table-wrap content-table-wrap">
-          <table class="content-table">
-            <thead id="contentVideoHead"></thead>
-            <tbody id="contentVideoBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
-          </table>
-        </div>
-      </section>
-      <section class="panel content-panel">
-        <div class="panel-head">
-          <div>
-            <h2>视频按天</h2>
-            <p>一家店一天一条，视频整体的观看、互动与成交 —— 用来看看视频这几天在往上还是往下走。</p>
+        </section>
+        <section class="panel content-panel">
+          <div class="panel-head">
+            <div>
+              <h2>视频按天</h2>
+              <p>一家店一天一条，视频整体的观看、互动与成交 —— 用来看看视频这几天在往上还是往下走。</p>
+            </div>
+            <div class="panel-actions">
+              <span class="content-meta" id="contentDailyMeta"></span>
+            </div>
           </div>
-          <div class="panel-actions">
-            <span class="content-meta" id="contentDailyMeta"></span>
+          <div class="table-wrap content-table-wrap">
+            <table class="content-table">
+              <thead id="contentDailyHead"></thead>
+              <tbody id="contentDailyBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+            </table>
           </div>
-        </div>
-        <div class="table-wrap content-table-wrap">
-          <table class="content-table">
-            <thead id="contentDailyHead"></thead>
-            <tbody id="contentDailyBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
-          </table>
-        </div>
-      </section>
-      <section class="panel content-panel">
-        <div class="panel-head">
-          <div>
-            <h2>直播场次</h2>
-            <p>每场直播的观看、停留与成交。一场直播不是一天，按它开始的那天记。</p>
+        </section>
+      </div>
+      <div class="content-tab-panel hidden" data-content-panel="live">
+        <section class="panel content-panel">
+          <div class="panel-head">
+            <div>
+              <h2>直播场次</h2>
+              <p>每场直播的观看、停留与成交。一场直播不是一天，按它开始的那天记。</p>
+            </div>
+            <div class="panel-actions">
+              <span class="content-meta" id="contentSessionMeta"></span>
+            </div>
           </div>
-          <div class="panel-actions">
-            <span class="content-meta" id="contentSessionMeta"></span>
+          <div class="table-wrap content-table-wrap">
+            <table class="content-table">
+              <thead id="contentSessionHead"></thead>
+              <tbody id="contentSessionBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+            </table>
           </div>
-        </div>
-        <div class="table-wrap content-table-wrap">
-          <table class="content-table">
-            <thead id="contentSessionHead"></thead>
-            <tbody id="contentSessionBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
-          </table>
-        </div>
-      </section>
-      <section class="panel content-panel">
-        <div class="panel-head">
-          <div>
-            <h2>店铺直播日报</h2>
-            <p>Brand Portal 给的店铺级直播汇总：场次数、直播时长、观看、访客与确认成交。和上面的「直播场次」是两路数据，不混着加。</p>
+        </section>
+        <section class="panel content-panel">
+          <div class="panel-head">
+            <div>
+              <h2>店铺直播日报</h2>
+              <p>Brand Portal 给的店铺级直播汇总：场次数、直播时长、观看、访客与确认成交。和上面的「直播场次」是两路数据，不混着加。</p>
+            </div>
+            <div class="panel-actions">
+              <span class="content-meta" id="contentLiveMeta"></span>
+            </div>
           </div>
-          <div class="panel-actions">
-            <span class="content-meta" id="contentLiveMeta"></span>
+          <div class="table-wrap content-table-wrap">
+            <table class="content-table">
+              <thead id="contentLiveHead"></thead>
+              <tbody id="contentLiveBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+            </table>
           </div>
-        </div>
-        <div class="table-wrap content-table-wrap">
-          <table class="content-table">
-            <thead id="contentLiveHead"></thead>
-            <tbody id="contentLiveBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
-          </table>
-        </div>
-      </section>
+        </section>
+      </div>
+      <div class="content-tab-panel hidden" data-content-panel="affiliate">
+        <section class="panel content-panel">
+          <div class="panel-head">
+            <div>
+              <h2>联盟营销日报</h2>
+              <p>联盟营销（Admin 的 Affiliate Marketing 应用 · AMS 模块）按店铺 × 日期汇总：销售、订单、销量、点击、预估佣金与 ROI，外加内容（视频 / 直播）和达人的拆分。平台给的是预估佣金，不是结算佣金；「来源」列区分接口同步与卖家中心导出导入。</p>
+            </div>
+            <div class="panel-actions">
+              <span class="content-meta" id="contentAffiliateMeta"></span>
+            </div>
+          </div>
+          <div class="table-wrap content-table-wrap">
+            <table class="content-table content-table--wide">
+              <thead id="contentAffiliateHead"></thead>
+              <tbody id="contentAffiliateBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
     </section>
 
     <section id="view-orders" class="view-section hidden">

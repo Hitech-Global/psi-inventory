@@ -181,6 +181,7 @@ function vmSandbox({ FxUi } = {}) {
       if (!nodes.has(selector)) nodes.set(selector, makeNode());
       return nodes.get(selector);
     },
+    querySelectorAll() { return []; },
     createElement() { return makeNode(); },
   };
   let captured = null;
@@ -204,7 +205,7 @@ function vmSandbox({ FxUi } = {}) {
 const FIXTURE = {
   shops: [{
     shopId: 1, displayName: 'MY Store', countryCode: 'MY', brandCode: 'RD',
-    currency: 'MYR', videoConnected: true, livestreamConnected: false,
+    currency: 'MYR', videoConnected: true, livestreamConnected: false, affiliateConnected: false,
   }],
   fx: { missingCurrencies: [] },
   videos: [{
@@ -238,9 +239,10 @@ test('vm：渲染四张表、数字卡与提示，空值显示破折号而不是
   const { window, document } = vmSandbox();
   window.ShopeeShopContent.render(FIXTURE);
 
+  // 默认页签是「短视频」：数字卡只算视频那一块，不和直播混在一起
   const summary = document.querySelector('#contentSummary').innerHTML;
   assert.match(summary, /销售额（折人民币）/);
-  assert.match(summary, /¥3,537/, '2056.67 + 1480 ≈ 3536.67，四舍五入 3,537');
+  assert.match(summary, /¥2,057/, '视频 2056.67 四舍五入为 2,057');
 
   const videoBody = document.querySelector('#contentVideoBody').innerHTML;
   assert.match(videoBody, /Test video/);
@@ -268,7 +270,14 @@ test('vm：渲染四张表、数字卡与提示，空值显示破折号而不是
 
   assert.match(document.querySelector('#contentVideoMeta').textContent, /共 1 条 · 数据截至 2026-12-02/);
   assert.match(document.querySelector('#contentLiveMeta').textContent, /Brand Portal 口径/);
+  // 提示跟着页签走：这家店视频已连（短视频页签无提示），直播与联盟未授权
+  assert.equal(document.querySelector('#contentNotice').innerHTML, '', '视频已连时短视频页签没有未连接提示');
+  window.ShopeeShopContent.switchTab('live');
   assert.match(document.querySelector('#contentNotice').innerHTML, /MY Store 尚未连接 Livestream/);
+  assert.match(document.querySelector('#contentSummary').innerHTML, /直播场次/, '切到直播页签后数字卡换成直播的');
+  window.ShopeeShopContent.switchTab('affiliate');
+  assert.match(document.querySelector('#contentNotice').innerHTML, /Affiliate Marketing 应用/);
+  window.ShopeeShopContent.switchTab('video');
 
   // 空数据时：破折号而不是 0，且有说明性空状态
   window.ShopeeShopContent.render({ shops: [], fx: {}, videos: [], videoDaily: [], sessions: [], shopLivestreamDaily: [] });

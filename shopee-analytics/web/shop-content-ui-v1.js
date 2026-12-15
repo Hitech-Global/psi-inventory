@@ -1,14 +1,12 @@
 'use strict';
 
 /**
- * 视频与直播页：把视频应用（Video）与直播应用（Livestream / Brand Portal）
- * 同步下来的字段都摆出来。
+ * 视频与直播页：短视频 / 直播 / 联盟营销 三个页签。
  *
- * ★ 这份数据分四个粒度，各摆一张表，不混着加 ——
- *   1. 视频表现：一个视频 × 一天一条（视频应用）；
- *   2. 视频按天：一家店一天一条，视频的合计（视频应用）；
- *   3. 直播场次：一场直播一条（Livestream 应用）；
- *   4. 店铺直播日报：一家店一天一条的直播汇总（Brand Portal）。
+ * ★ 每个页签的数据粒度不同，各摆各的表，不混着加 ——
+ *   短视频：视频表现（一个视频 × 一天一条，视频应用）、视频按天（一家店一天一条）；
+ *   直播：直播场次（一场一条，Livestream 应用）、店铺直播日报（一家店一天一条，Brand Portal）；
+ *   联盟营销：联盟营销日报（一家店一天一条，Admin 的 Affiliate Marketing 应用 · AMS 模块）。
  * ★ 平台没报的数显示为「—」而不是 0 —— 0 会说「没人看」，破折号只说「没报」。
  * ★ 金额带币种，折人民币跟着系统设置的汇率走（没配汇率的显示未配置，不拿别的币种顶）。
  */
@@ -16,6 +14,9 @@
 (function () {
   let current = null;
   let fxBound = false;
+  let tabsBound = false;
+  let activeTab = 'video';
+  const TABS = ['video', 'live', 'affiliate'];
 
   function escapeHtml(value) {
     return String(value == null ? '' : value)
@@ -46,6 +47,13 @@
     const number = Number(value);
     if (!Number.isFinite(number)) return '—';
     return number.toLocaleString('zh-CN');
+  }
+
+  function cnyCell(value) {
+    if (isMissing(value)) return '—';
+    const number = Number(value);
+    if (!Number.isFinite(number)) return '—';
+    return `¥${number.toLocaleString('zh-CN', { maximumFractionDigits: 0 })}`;
   }
 
   /**
@@ -90,6 +98,20 @@
     return `${hours.toLocaleString('zh-CN', { maximumFractionDigits: 1 })} 小时`;
   }
 
+  /** ROI 是倍数（平台给 25.3 就是 25.3 倍），不是百分比。 */
+  function formatRoi(value) {
+    if (isMissing(value)) return '—';
+    const number = Number(value);
+    if (!Number.isFinite(number)) return '—';
+    return `${number.toLocaleString('zh-CN', { maximumFractionDigits: 1 })}×`;
+  }
+
+  function sourceLabel(source) {
+    if (source === 'PLATFORM_API') return 'API 同步';
+    if (source === 'SELLER_EXPORT') return '导出导入';
+    return '—';
+  }
+
   function formatMoney(value, currency, countryCode) {
     if (isMissing(value)) return '—';
     const number = Number(value);
@@ -104,7 +126,7 @@
 
   /**
    * 金额单元格 —— 沿用订单页的「原币 / 人民币 / 双显示」口径。
-   * 汇率在接口里算好（salesCny），这里只决定怎么显示。
+   * 汇率在接口里算好（salesCny 等），这里只决定怎么显示。
    */
   function moneyCell(amount, currency, cnyAmount, digits) {
     if (isMissing(amount)) return escapeHtml('—');
@@ -171,43 +193,78 @@
     return seen ? total : null;
   }
 
+  /** 按页签给顶部数字卡：每张卡只说自己那一页的数，不把三块混在一起。 */
+  function summaryCards(data, tab) {
+    const shops = data.shops || [];
+    const missingFx = (data.fx && data.fx.missingCurrencies) || [];
+    const fxHint = missingFx.length ? `未配汇率：${missingFx.join('、')}，未计入` : '按当前汇率折算';
+
+    if (tab === 'live') {
+      const sessions = data.sessions || [];
+      const shopLive = data.shopLivestreamDaily || [];
+      const peak = sessions.reduce((max, row) => {
+        if (isMissing(row.peakViewers)) return max;
+        const value = Number(row.peakViewers);
+        if (!Number.isFinite(value)) return max;
+        return max === null || value > max ? value : max;
+      }, null);
+      const totalDuration = sumOf(sessions, 'watchDurationSeconds');
+      return [
+        { label: '直播场次', value: formatNumber(sessions.length), hint: '按场次计' },
+        { label: '直播天数', value: formatNumber(shopLive.length), hint: 'Brand Portal 日报条数' },
+        { label: '观看', value: formatNumber(sumOf(sessions, 'views')), hint: '直播场次合计' },
+        { label: '访客', value: formatNumber(sumOf(sessions, 'viewers')), hint: '直播场次合计' },
+        { label: '单场峰值最高', value: formatNumber(peak), hint: '峰值在线最高的一场' },
+        { label: '观看时长', value: totalDuration === null ? '—' : formatDuration(totalDuration), hint: '各场时长合计' },
+        { label: '点击', value: formatNumber(sumOf(sessions, 'clicks')), hint: '直播场次合计' },
+        { label: '订单', value: formatNumber(sumOf(sessions, 'orders')), hint: '直播场次带来' },
+        { label: '销量', value: formatNumber(sumOf(sessions, 'unitsSold')), hint: '直播场次带来' },
+        { label: '销售额（折人民币）', value: cnyCell(sumCny(sessions, 'salesCny')), hint: fxHint },
+      ];
+    }
+
+    if (tab === 'affiliate') {
+      const rows = data.affiliateDaily || [];
+      const gmvCny = sumCny(rows, 'gmvCny');
+      const commissionCny = sumCny(rows, 'commissionCny');
+      const roi = gmvCny !== null && commissionCny !== null && commissionCny > 0
+        ? (gmvCny / commissionCny).toLocaleString('zh-CN', { maximumFractionDigits: 1 })
+        : null;
+      return [
+        { label: '联盟 GMV（折人民币）', value: cnyCell(gmvCny), hint: fxHint },
+        { label: '订单', value: formatNumber(sumOf(rows, 'orders')), hint: '联盟带来' },
+        { label: '销量', value: formatNumber(sumOf(rows, 'units')), hint: '联盟带来' },
+        { label: '预估佣金（折人民币）', value: cnyCell(commissionCny), hint: '估算佣金，不是结算佣金' },
+        { label: 'ROI', value: roi === null ? '—' : `${roi}×`, hint: 'GMV ÷ 预估佣金（可换算部分）' },
+        { label: '买家', value: formatNumber(sumOf(rows, 'buyers')), hint: '来自 AMS 同步的行' },
+        { label: '新买家', value: formatNumber(sumOf(rows, 'newBuyers')), hint: '来自 AMS 同步的行' },
+        { label: '商品点击', value: formatNumber(sumOf(rows, 'productClicks')), hint: '联盟推广带来的点击' },
+        { label: '内容播放', value: formatNumber(sumOf(rows, 'contentViews')), hint: '内容（视频 / 直播）' },
+        { label: '内容订单', value: formatNumber(sumOf(rows, 'contentOrders')), hint: '内容带来的订单' },
+      ];
+    }
+
+    const videos = data.videos || [];
+    const videoDaily = data.videoDaily || [];
+    const interactions = sumOfKeys(videos, ['likes', 'shares', 'comments']);
+    return [
+      { label: '店铺', value: formatNumber(shops.length), hint: `视频已连 ${shops.filter(shop => shop.videoConnected).length}` },
+      { label: '视频数', value: formatNumber(videos.length), hint: '按视频 × 日期计' },
+      { label: '观看', value: formatNumber(sumOf(videos, 'views')), hint: '视频合计' },
+      { label: '有效观看', value: formatNumber(sumOf(videos, 'effectiveViews')), hint: '视频有效观看' },
+      { label: '访客', value: formatNumber(sumOf(videos, 'viewers')), hint: '视频合计' },
+      { label: '互动', value: formatNumber(interactions), hint: '点赞、分享与评论' },
+      { label: '新增粉丝', value: formatNumber(sumOf(videoDaily, 'newFollowers')), hint: '视频按天合计' },
+      { label: '订单', value: formatNumber(sumOf(videos, 'orders')), hint: '视频带来' },
+      { label: '销量', value: formatNumber(sumOf(videoDaily, 'unitsSold')), hint: '视频按天合计' },
+      { label: '销售额（折人民币）', value: cnyCell(sumCny(videos, 'salesCny')), hint: fxHint },
+    ];
+  }
+
   function renderSummary(data) {
     const host = document.querySelector('#contentSummary');
     if (!host) return;
-    const shops = data.shops || [];
-    const videos = data.videos || [];
-    const videoDaily = data.videoDaily || [];
-    const sessions = data.sessions || [];
-    const videoShops = shops.filter(shop => shop.videoConnected).length;
-    const liveShops = shops.filter(shop => shop.livestreamConnected).length;
-
-    const totalViews = sumPair(sumOf(videos, 'views'), sumOf(sessions, 'views'));
-    const totalOrders = sumPair(sumOf(videos, 'orders'), sumOf(sessions, 'orders'));
-    const interactions = sumPair(
-      sumOfKeys(videos, ['likes', 'shares', 'comments']),
-      sumOfKeys(sessions, ['comments', 'shares']),
-    );
-    const totalUnits = sumPair(sumOf(videoDaily, 'unitsSold'), sumOf(sessions, 'unitsSold'));
-    const newFollowers = sumOf(videoDaily, 'newFollowers');
-    const totalSalesCny = sumPair(sumCny(videos, 'salesCny'), sumCny(sessions, 'salesCny'));
-    const missingFx = (data.fx && data.fx.missingCurrencies) || [];
-
-    const cards = [
-      { label: '店铺', value: formatNumber(shops.length), hint: `视频已连 ${videoShops} · 直播已连 ${liveShops}` },
-      { label: '视频数', value: formatNumber(videos.length), hint: '按视频 × 日期计' },
-      { label: '直播场次', value: formatNumber(sessions.length), hint: '按场次计' },
-      { label: '总观看', value: formatNumber(totalViews), hint: '视频与直播场次合计' },
-      { label: '有效观看', value: formatNumber(sumOf(videos, 'effectiveViews')), hint: '视频有效观看' },
-      { label: '互动', value: formatNumber(interactions), hint: '点赞、评论与分享' },
-      { label: '新增粉丝', value: formatNumber(newFollowers), hint: '视频带来' },
-      { label: '订单', value: formatNumber(totalOrders), hint: '视频与直播场次带来' },
-      { label: '销量', value: formatNumber(totalUnits), hint: '视频按天与直播场次' },
-      {
-        label: '销售额（折人民币）',
-        value: totalSalesCny === null ? '—' : `¥${totalSalesCny.toLocaleString('zh-CN', { maximumFractionDigits: 0 })}`,
-        hint: missingFx.length ? `未配汇率：${missingFx.join('、')}，未计入` : '视频与直播场次，按当前汇率折算',
-      },
-    ];
+    const cards = summaryCards(data || {}, activeTab);
     host.innerHTML = cards.map(card => `
       <div class="kpi-card content-kpi">
         <span class="kpi-label">${escapeHtml(card.label)}</span>
@@ -218,26 +275,31 @@
   }
 
   /**
-   * 没有读数的店铺，和没配汇率的币种。
+   * 当前页签里没有授权的店铺，和没配汇率的币种。
    */
   function renderNotice(data) {
     const host = document.querySelector('#contentNotice');
     if (!host) return;
     const shops = data.shops || [];
-    const withoutVideo = shops.filter(shop => !shop.videoConnected);
-    const withoutLive = shops.filter(shop => !shop.livestreamConnected);
-    const parts = [];
-    if (withoutVideo.length) {
-      parts.push(`${withoutVideo.map(shop => shop.displayName || shop.shopId).join('、')} 尚未连接 Video`);
-    }
-    if (withoutLive.length) {
-      parts.push(`${withoutLive.map(shop => shop.displayName || shop.shopId).join('、')} 尚未连接 Livestream`);
+    const names = list => list.map(shop => shop.displayName || shop.shopId).join('、');
+    const lines = [];
+    if (activeTab === 'affiliate') {
+      const withoutAffiliate = shops.filter(shop => shop.affiliateConnected === false);
+      if (withoutAffiliate.length) {
+        lines.push(`${names(withoutAffiliate)} 尚未授权 Affiliate Marketing 应用（联盟营销）：在「平台接入」页授权该应用后，AMS 的数据会按天同步过来。`);
+      }
+    } else if (activeTab === 'live') {
+      const withoutLive = shops.filter(shop => !shop.livestreamConnected);
+      if (withoutLive.length) {
+        lines.push(`${names(withoutLive)} 尚未连接 Livestream。在「平台接入」页的「按店铺授权」那一块里，点「连接直播」即可授权。`);
+      }
+    } else {
+      const withoutVideo = shops.filter(shop => !shop.videoConnected);
+      if (withoutVideo.length) {
+        lines.push(`${names(withoutVideo)} 尚未连接 Video。在「平台接入」页的「按店铺授权」那一块里，点「连接视频」即可授权。`);
+      }
     }
     const missingFx = (data.fx && data.fx.missingCurrencies) || [];
-    const lines = [];
-    if (parts.length) {
-      lines.push(`${parts.join('；')}。在「平台接入」页的「按店铺授权」那一块里，点「连接视频」或「连接直播」即可授权。`);
-    }
     if (missingFx.length) {
       lines.push(`系统设置里还没有 ${missingFx.join('、')} 的汇率：这些币种的折人民币显示为「未配置汇率」，原币金额照常显示。`);
     }
@@ -482,6 +544,68 @@
       </tr>`).join('');
   }
 
+  function renderAffiliateTable(data) {
+    const head = document.querySelector('#contentAffiliateHead');
+    const body = document.querySelector('#contentAffiliateBody');
+    if (!head || !body) return;
+    const columns = [
+      { label: '店铺' }, { label: '日期' }, { label: '来源' },
+      { label: '联盟 GMV', num: true, group: 'watch' },
+      { label: '订单', num: true },
+      { label: '销量', num: true },
+      { label: '预估佣金', num: true },
+      { label: 'ROI', num: true, group: 'money' },
+      { label: '买家', num: true },
+      { label: '新买家', num: true },
+      { label: '商品点击', num: true, group: 'convert' },
+      { label: '内容数', num: true },
+      { label: '内容播放', num: true },
+      { label: '内容观众', num: true },
+      { label: '内容点赞', num: true },
+      { label: '内容评论', num: true },
+      { label: '内容订单', num: true, group: 'engage' },
+      { label: '内容销量', num: true },
+      { label: '达人人数', num: true, group: 'money' },
+      { label: '达人销售额', num: true },
+      { label: '达人订单', num: true },
+      { label: '达人点击', num: true },
+      { label: '达人佣金', num: true },
+    ];
+    renderHead(head, columns);
+    const rows = data.affiliateDaily || [];
+    renderMeta('#contentAffiliateMeta', rows);
+    if (!rows.length) {
+      body.innerHTML = `<tr><td class="empty" colspan="${columns.length}">还没有联盟营销数据。授权 Affiliate Marketing 应用并同步（或导入卖家中心的联盟报表）后，这里会显示每天的联盟表现。</td></tr>`;
+      return;
+    }
+    body.innerHTML = rows.map(row => `
+      <tr>
+        <td>${escapeHtml(shopTitle(row.shopId))}</td>
+        <td>${escapeHtml(row.eventDate || '—')}</td>
+        <td><span class="content-src">${escapeHtml(sourceLabel(row.dataSource))}</span></td>
+        <td class="num">${moneyCell(row.gmv, rowCurrency(row), row.gmvCny)}</td>
+        <td class="num">${escapeHtml(formatNumber(row.orders))}</td>
+        <td class="num">${escapeHtml(formatNumber(row.units))}</td>
+        <td class="num">${moneyCell(row.commission, rowCurrency(row), row.commissionCny)}</td>
+        <td class="num">${escapeHtml(formatRoi(row.roi))}</td>
+        <td class="num">${escapeHtml(formatNumber(row.buyers))}</td>
+        <td class="num">${escapeHtml(formatNumber(row.newBuyers))}</td>
+        <td class="num">${escapeHtml(formatNumber(row.productClicks))}</td>
+        <td class="num">${escapeHtml(formatNumber(row.contentCount))}</td>
+        <td class="num">${escapeHtml(formatNumber(row.contentViews))}</td>
+        <td class="num">${escapeHtml(formatNumber(row.contentViewers))}</td>
+        <td class="num">${escapeHtml(formatNumber(row.contentLikes))}</td>
+        <td class="num">${escapeHtml(formatNumber(row.contentComments))}</td>
+        <td class="num">${escapeHtml(formatNumber(row.contentOrders))}</td>
+        <td class="num">${escapeHtml(formatNumber(row.contentItemsSold))}</td>
+        <td class="num">${escapeHtml(formatNumber(row.affiliateCount))}</td>
+        <td class="num">${moneyCell(row.affiliateSales, rowCurrency(row), row.affiliateSalesCny)}</td>
+        <td class="num">${escapeHtml(formatNumber(row.affiliateOrders))}</td>
+        <td class="num">${escapeHtml(formatNumber(row.affiliateClicks))}</td>
+        <td class="num">${moneyCell(row.affiliateCommission, rowCurrency(row), row.affiliateCommissionCny)}</td>
+      </tr>`).join('');
+  }
+
   /**
    * 金额口径切换器与「金额显示方式改了」的重绘。
    * 汇率脚本晚于本脚本加载，所以每次渲染时都看一眼它到了没有。
@@ -497,15 +621,64 @@
     });
   }
 
+  function tabButtons() {
+    if (typeof document.querySelectorAll !== 'function') return [];
+    return Array.from(document.querySelectorAll('.content-tab[data-content-tab]'));
+  }
+
+  function tabPanels() {
+    if (typeof document.querySelectorAll !== 'function') return [];
+    return Array.from(document.querySelectorAll('.content-tab-panel[data-content-panel]'));
+  }
+
+  function bindTabs() {
+    if (tabsBound) return;
+    const buttons = tabButtons();
+    if (!buttons.length) return;
+    tabsBound = true;
+    for (const button of buttons) {
+      button.addEventListener('click', () => {
+        const tab = button.dataset ? button.dataset.contentTab : null;
+        if (tab) switchTab(tab);
+      });
+    }
+  }
+
+  /** 按当前页签显示对应面板，并重画这一页签的数字卡与提示。 */
+  function applyTab() {
+    for (const panel of tabPanels()) {
+      const tab = panel.dataset ? panel.dataset.contentPanel : null;
+      panel.classList.toggle('hidden', tab !== activeTab);
+    }
+    for (const button of tabButtons()) {
+      const active = Boolean(button.dataset) && button.dataset.contentTab === activeTab;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-selected', active ? 'true' : 'false');
+    }
+    if (current) {
+      renderSummary(current);
+      renderNotice(current);
+    }
+  }
+
+  function switchTab(tab) {
+    if (!TABS.includes(tab)) return activeTab;
+    activeTab = tab;
+    bindTabs();
+    applyTab();
+    return activeTab;
+  }
+
   function render(data) {
     current = data || {};
     bindFx();
-    renderSummary(current);
-    renderNotice(current);
+    bindTabs();
     renderVideoTable(current);
     renderDailyTable(current);
     renderSessionTable(current);
     renderShopLiveTable(current);
+    renderAffiliateTable(current);
+    applyTab();
   }
 
   function csvRow(cells) {
@@ -566,6 +739,24 @@
         rowCurrency(row), row.confirmedSalesCny,
       ]));
     }
+    lines.push('');
+    lines.push('联盟营销日报');
+    lines.push(csvRow(['店铺', '日期', '来源', '联盟 GMV', '币种', '折人民币',
+      '订单', '销量', '预估佣金', '折人民币', 'ROI', '买家', '新买家', '商品点击',
+      '内容数', '内容播放', '内容观众', '内容点赞', '内容评论', '内容订单', '内容销量',
+      '达人人数', '达人销售额', '折人民币', '达人订单', '达人点击', '达人佣金', '折人民币']));
+    for (const row of data.affiliateDaily || []) {
+      lines.push(csvRow([
+        shopTitle(row.shopId), row.eventDate, sourceLabel(row.dataSource),
+        row.gmv, rowCurrency(row), row.gmvCny,
+        row.orders, row.units, row.commission, row.commissionCny, row.roi,
+        row.buyers, row.newBuyers, row.productClicks,
+        row.contentCount, row.contentViews, row.contentViewers, row.contentLikes,
+        row.contentComments, row.contentOrders, row.contentItemsSold,
+        row.affiliateCount, row.affiliateSales, row.affiliateSalesCny,
+        row.affiliateOrders, row.affiliateClicks, row.affiliateCommission, row.affiliateCommissionCny,
+      ]));
+    }
     const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
@@ -574,5 +765,5 @@
     URL.revokeObjectURL(link.href);
   }
 
-  window.ShopeeShopContent = { render, exportCsv };
+  window.ShopeeShopContent = { render, exportCsv, switchTab };
 })();

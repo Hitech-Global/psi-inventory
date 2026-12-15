@@ -258,6 +258,16 @@
     ['峰值在线', 'Peak viewers'], ['时长', 'Duration'], ['点击', 'Clicks'],
     ['直播时长', 'Live hours'], ['确认订单', 'Confirmed orders'], ['确认销售额', 'Confirmed sales'],
     ['销售额（折人民币）', 'Sales (CNY)'], ['金额显示', 'Amount display'],
+    // ★ 三个页签与联盟营销页签
+    ['短视频', 'Short Videos'], ['联盟营销', 'Affiliate Marketing'], ['联盟营销日报', 'Affiliate daily'],
+    ['来源', 'Source'], ['联盟 GMV', 'Affiliate GMV'], ['预估佣金', 'Est. commission'],
+    ['新买家', 'New buyers'], ['内容数', 'Content items'], ['内容播放', 'Content views'],
+    ['内容观众', 'Content viewers'], ['内容点赞', 'Content likes'], ['内容评论', 'Content comments'],
+    ['内容订单', 'Content orders'], ['内容销量', 'Content units'], ['达人人数', 'Affiliates'],
+    ['达人销售额', 'Affiliate sales'], ['达人订单', 'Affiliate orders'], ['达人点击', 'Affiliate clicks'],
+    ['达人佣金', 'Affiliate commission'], ['API 同步', 'API sync'], ['导出导入', 'Export import'],
+    ['直播天数', 'Live days'], ['单场峰值最高', 'Highest peak viewers'],
+    ['联盟 GMV（折人民币）', 'Affiliate GMV (CNY)'], ['预估佣金（折人民币）', 'Est. commission (CNY)'],
   ].forEach(([zh, en]) => EXACT.set(zh, en));
 
   const PATTERNS = [
@@ -290,6 +300,7 @@
     [/^状态 (.+)$/, 'Status $1'], [/^发布 (.+)$/, 'Published $1'],
     [/^场次 (.+)$/, 'Session $1'], [/^开播 (.+)$/, 'Started $1'], [/^下播 (.+)$/, 'Ended $1'],
     [/^视频已连 (\d+) · 直播已连 (\d+)$/, 'Video connected $1 · Livestream connected $2'],
+    [/^视频已连 (\d+)$/, 'Video connected $1'],
     [/^未配汇率：(.+)，未计入$/, 'FX missing: $1 (excluded)'],
   ];
 

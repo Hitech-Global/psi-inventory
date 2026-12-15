@@ -2920,3 +2920,26 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
   .platform-modal .apps-table tbody tr.apps-conn-row td.apps-note{grid-column:1 / -1}
   .platform-modal .apps-table tbody tr.apps-conn-row td.apps-action{grid-column:1 / -1;text-align:left}
 }
+
+/* ── 视频与直播 · 三个页签（短视频 / 直播 / 联盟营销） ───────────────────
+   同一页里放三块口径不同的内容：短视频、直播、联盟营销。
+   页签沿用全站分段控件的样式（与 .ads-type-tabs 同一套），默认落在「短视频」。
+   联盟营销日报列多，单表加宽到 1760px 横向滚动，不挤成一团。 */
+.content-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px;flex-wrap:wrap}
+.content-tabs{display:inline-flex;gap:2px;padding:3px;border-radius:10px;background:rgba(0,0,0,.055)}
+.content-tab{
+  height:30px;padding:0 14px;border:0;border-radius:8px;background:transparent;
+  color:var(--ink-2);font:inherit;font-size:12px;font-weight:550;cursor:pointer;white-space:nowrap;
+  transition:background-color .16s var(--ap-ease),color .16s var(--ap-ease),box-shadow .16s var(--ap-ease);
+}
+.content-tab:hover{color:var(--ink)}
+.content-tab.active{
+  background:#fff;color:var(--ink);font-weight:600;
+  box-shadow:0 1px 3px rgba(0,0,0,.12),0 0 0 .5px rgba(0,0,0,.04);
+}
+.content-toolbar-actions{gap:6px;margin-left:auto}
+#view-content .content-table--wide{min-width:1760px}
+#view-content .content-src{
+  display:inline-block;padding:1px 6px;border-radius:999px;background:#f2f2f4;
+  color:var(--ink-2);font-size:10.5px;font-weight:550;white-space:nowrap;
+}

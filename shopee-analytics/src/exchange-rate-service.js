@@ -396,6 +396,13 @@ function attachShopContentCny(result, rateMap) {
   for (const row of result.shopLivestreamDaily || []) {
     row.confirmedSalesCny = convertToCny(row.confirmedSales, row.currency, rateMap, missing);
   }
+  // 联盟营销：GMV、预估佣金，以及达人那两列金额（达人销售额、达人佣金）。
+  for (const row of result.affiliateDaily || []) {
+    row.gmvCny = convertToCny(row.gmv, row.currency, rateMap, missing);
+    row.commissionCny = convertToCny(row.commission, row.currency, rateMap, missing);
+    row.affiliateSalesCny = convertToCny(row.affiliateSales, row.currency, rateMap, missing);
+    row.affiliateCommissionCny = convertToCny(row.affiliateCommission, row.currency, rateMap, missing);
+  }
   result.fx = fxMeta(rateMap, missing);
   return result;
 }

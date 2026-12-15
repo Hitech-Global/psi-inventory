@@ -679,6 +679,67 @@ class ShopeeQueryRepository {
     }));
   }
 
+  /**
+   * 联盟营销的一天（店铺 × 日期）。
+   *
+   * ★ 这张表有两个来源，字段不一样多 ——
+   *   · AMS 接口同步的行：raw_json.data_source = 'PLATFORM_API'，
+   *     带 ROI、买家 / 新买家、内容点赞评论订单销量、达人汇总；
+   *   · 卖家中心导出导入的行：raw_json 是报表原样（没有 data_source），
+   *     有内容观众（content_viewers）和样品数（free_samples），但没有佣金与达人拆分。
+   *   没有的字段一律回 null（不知道），不是 0。
+   */
+  async listAffiliateDaily({ shopIds = null, limit = 500 } = {}) {
+    const result = await this.pool.query(
+      `SELECT shop_id, event_date, gmv, orders, units, commission, free_samples,
+              content_views, content_viewers, product_clicks, raw_json, synced_at
+       FROM shopee_affiliate_daily
+       WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))
+       ORDER BY shop_id, event_date DESC
+       LIMIT $2`,
+      [shopIds, limit],
+    );
+    const optional = value => {
+      if (value === null || value === undefined || value === '') return null;
+      const number = Number(value);
+      return Number.isFinite(number) ? number : null;
+    };
+    return result.rows.map(row => {
+      const raw = row.raw_json && typeof row.raw_json === 'object' ? row.raw_json : {};
+      const hasRaw = Object.keys(raw).length > 0;
+      const dataSource = raw.data_source === 'PLATFORM_API'
+        ? 'PLATFORM_API'
+        : (hasRaw ? 'SELLER_EXPORT' : null);
+      return {
+        shopId: Number(row.shop_id),
+        eventDate: row.event_date ? String(row.event_date).slice(0, 10) : null,
+        gmv: row.gmv == null ? null : Number(row.gmv),
+        orders: row.orders == null ? null : Number(row.orders),
+        units: row.units == null ? null : Number(row.units),
+        commission: row.commission == null ? null : Number(row.commission),
+        freeSamples: row.free_samples == null ? null : Number(row.free_samples),
+        contentViews: row.content_views == null ? null : Number(row.content_views),
+        contentViewers: row.content_viewers == null ? null : Number(row.content_viewers),
+        productClicks: row.product_clicks == null ? null : Number(row.product_clicks),
+        roi: optional(raw.roi),
+        buyers: optional(raw.buyers),
+        newBuyers: optional(raw.new_buyers),
+        contentLikes: optional(raw.content_likes),
+        contentComments: optional(raw.content_comments),
+        contentOrders: optional(raw.content_orders),
+        contentItemsSold: optional(raw.content_items_sold),
+        contentCount: optional(raw.content_count),
+        affiliateCount: optional(raw.affiliate_count),
+        affiliateSales: optional(raw.affiliate_sales),
+        affiliateOrders: optional(raw.affiliate_orders),
+        affiliateClicks: optional(raw.affiliate_clicks),
+        affiliateCommission: optional(raw.affiliate_commission),
+        dataSource,
+        syncedAt: row.synced_at ? new Date(row.synced_at).toISOString() : null,
+      };
+    });
+  }
+
   async getShopConnectionCoverage() {
     const result = await this.pool.query(
       `SELECT p.shop_id,
