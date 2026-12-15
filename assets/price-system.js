@@ -455,6 +455,13 @@ window.psReleasePageResources=function(){
  psHideProjectedWacPopover();
  psReleaseCalculationPopoverResources();
  cancelPendingPriceSystemFormulaPreviews();
+ // Invalidate field-editor requests and release retained contenteditable nodes/ranges.
+ if(window.__psFormulaPreviewTimer)clearTimeout(window.__psFormulaPreviewTimer);
+ window.__psFormulaPreviewTimer=null;
+ window.__psFormulaPreviewSeq=(Number(window.__psFormulaPreviewSeq)||0)+1;
+ window.__psFieldEditorOpenRequest=(Number(window.__psFieldEditorOpenRequest)||0)+1;
+ window.__psFormulaTargetInput=null;
+ window.__psFormulaTargetRange=null;
  psSchemeLoadSequence++;
  window._psSchemeCache.prefetchGeneration++;
 };
@@ -2723,7 +2730,7 @@ window.psFormulaInputChanged=function(){
   return;
  }
  preview.innerHTML='<div class="ps-formula-preview-meta">'+tr('formulaPreviewHint')+'</div>';
- window.__psFormulaPreviewTimer=setTimeout(function(){window.psRunFormulaPreview(seq);},300);
+ window.__psFormulaPreviewTimer=setTimeout(function(){window.__psFormulaPreviewTimer=null;window.psRunFormulaPreview(seq);},300);
 };
 function formulaPreviewRowValue(row,key){
  const context=row&&row.formula_context||{},values=row&&row.values||{};
@@ -2838,6 +2845,10 @@ function formulaRuleDraftsFromMap(map,legacyFormula,legacyCategories,categoryLis
 }
 window.psRenderFormulaRules=function(){
  const host=document.getElementById('ps-formula-rules-list');if(!host)return;
+ // Replacing the rule list detaches its contenteditable nodes and saved ranges.
+ if(window.__psFormulaTargetInput&&host.contains(window.__psFormulaTargetInput)){
+  window.__psFormulaTargetInput=null;window.__psFormulaTargetRange=null;
+ }
  const rules=window.__psFormulaRulesDraft||[],all=window.__psFormulaCategoryList||[];
  const fieldKey=document.getElementById('ps-field-key')?.value.trim().toLowerCase()||'';
  host.innerHTML=rules.map((rule,index)=>{
@@ -2889,16 +2900,21 @@ window.psFormulaRuleChanged=function(index,input){
  const preview=document.getElementById('ps-formula-rule-preview-'+index);if(preview)preview.textContent=tr('formulaEnterHint');
  const type=document.getElementById('ps-field-type');if(rule.formula.trim()&&type&&type.value!=='formula'){type.value='formula';window.psToggleFormula();}
 };
+const psRulePreviewRequests=new WeakMap();
 window.psPreviewFormulaRule=async function(index){
  const rule=(window.__psFormulaRulesDraft||[])[index];if(!rule)return;const expression=String(rule.formula||'').trim(),preview=document.getElementById('ps-formula-rule-preview-'+index);
  if(!expression){if(preview)preview.textContent=tr('formulaRequired');return;}
+ if(!preview)return;
+ const schemeId=state.schemeId,editorRequest=window.__psFieldEditorOpenRequest;
+ const token={};psRulePreviewRequests.set(preview,token);
  const category=(rule.categories||[])[0],fieldKey=document.getElementById('ps-field-key')?.value.trim().toLowerCase()||'';
+ const isCurrent=()=>psRulePreviewRequests.get(preview)===token&&state.schemeId===schemeId&&window.__psFieldEditorOpenRequest===editorRequest&&document.getElementById('ps-formula-rule-preview-'+index)===preview&&(window.__psFormulaRulesDraft||[])[index]===rule&&String(rule.formula||'').trim()===expression&&(rule.categories||[])[0]===category;
  const row=formulaPreviewRow(expression,fieldKey,category)||null;
  const variables=Object.assign({},row&&row.formula_context||{},row&&row.values||{});if(row&&row.srp!=null)variables.srp=Number(row.srp);
  if(fieldKey)delete variables[fieldKey];
  if(preview)preview.textContent=tr('formulaValidating');
- try{const result=await formulaPreviewRequest('/api/price-system/schemes/'+encodeURIComponent(state.schemeId)+'/formula/preview',{formula:expression,exclude_key:fieldKey,variables,sku_code:row&&row.sku_code||'',value_currencies:row&&row.value_currencies||{}});if(result.exchange_rate_meta)psUpdateFormulaFxPanel(fieldKey,result.exchange_rate_meta,true);if(preview)preview.textContent=tr('formulaValidPreview')+' · '+(state.scheme.currency||'')+' '+fmt(result.result)+(row?' · '+row.sku_code:'')+(result.exchange_rate_meta?' · '+tr('currentExchangeRate')+' '+formulaExchangeRateLabel(result.exchange_rate_meta):'');}
- catch(e){if(preview)preview.textContent=tr('formulaValidationFailed')+'：'+String(e&&e.message||e);}
+ try{const result=await formulaPreviewRequest('/api/price-system/schemes/'+encodeURIComponent(state.schemeId)+'/formula/preview',{formula:expression,exclude_key:fieldKey,variables,sku_code:row&&row.sku_code||'',value_currencies:row&&row.value_currencies||{}});if(!isCurrent())return;if(result.exchange_rate_meta)psUpdateFormulaFxPanel(fieldKey,result.exchange_rate_meta,true);if(preview)preview.textContent=tr('formulaValidPreview')+' · '+(state.scheme.currency||'')+' '+fmt(result.result)+(row?' · '+row.sku_code:'')+(result.exchange_rate_meta?' · '+tr('currentExchangeRate')+' '+formulaExchangeRateLabel(result.exchange_rate_meta):'');}
+ catch(e){if(!isCurrent())return;if(preview)preview.textContent=tr('formulaValidationFailed')+'：'+String(e&&e.message||e);}
 };
 let psFieldEditorCategoryCache={rows:null,values:[]};
 function psGetFieldEditorCategories(selected){
