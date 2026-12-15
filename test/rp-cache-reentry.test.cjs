@@ -47,3 +47,36 @@ test('tab and mode cache hits use common context restore and save the leaving vi
  await ctx.switchRpTab('online');await ctx.switchRpMode('daily');
  assert.deepEqual(seen,['save:total-monthly','restore:online-monthly','save:online-monthly','restore:online-daily']);
 });
+
+function viewHarness(){
+ const views={},viewOrder=[],manual={online:{sku1:12}},saveState={online:{sku1:{pending:12}}};
+ const win={_rpCache:{views,viewOrder,data:new Map([['raw',{rows:[1]}]]),pending:new Map()},_rpManualStock:manual,_rpSaveState:saveState};
+ const ctx={window:win,RP_MAX_DOM_VIEWS:12,RP_MAX_DOM_VIEW_CELLS:120000};
+ vm.runInNewContext(section('function rpViewCellWeight(container)','function rpStoreViewNode')+section('function rpEvictOldViews(protectedKey)','function rpClearAllViews()'),ctx);
+ function add(key,weight,visible=false){
+  const node={isConnected:true,style:{display:visible?'block':'none'},removed:false,remove(){this.removed=true;this.isConnected=false;}};
+  views[key]={node,cellWeight:weight};viewOrder.push(key);return node;
+ }
+ return {ctx,win,views,viewOrder,manual,saveState,add};
+}
+test('forecast budget keeps latest and visible view until switch, then evicts old hidden view',()=>{
+ const h=viewHarness();const a=h.add('a',70000,true),b=h.add('b',10000),c=h.add('c',70000);
+ h.ctx.rpEvictOldViews('c');
+ assert.equal(a.removed,false);assert.equal(b.removed,true);assert.equal(c.removed,false);
+ a.style.display='none';c.style.display='block';h.ctx.rpEvictOldViews('c');
+ assert.equal(a.removed,true);assert.equal(c.removed,false);assert.deepEqual(h.viewOrder,['c']);
+ assert.equal(h.win._rpCache.data.size,1);assert.equal(h.manual.online.sku1,12);assert.equal(h.saveState.online.sku1.pending,12);
+});
+test('forecast budget keeps 12 small views, evicts least recent hidden views and preserves oversized active view',()=>{
+ const h=viewHarness();const nodes=[];
+ for(let i=0;i<13;i++)nodes.push(h.add(String(i),100));
+ h.ctx.rpEvictOldViews('12');assert.equal(h.viewOrder.length,12);assert.equal(nodes[0].removed,true);
+ const giant=h.add('giant',200000,true);h.ctx.rpEvictOldViews('giant');
+ assert.deepEqual(h.viewOrder,['giant']);assert.equal(giant.removed,false);
+});
+test('forecast cell estimate includes grouped daily headers and never reads layout geometry',()=>{
+ const h=viewHarness();const row=(...spans)=>({cells:spans.map(colSpan=>({colSpan}))});
+ const rows={length:1002,0:row(2,30,1),1:row(1,1,30,1),1001:row(1,1,1)};
+ assert.equal(h.ctx.rpViewCellWeight({querySelector:()=>({rows})}),33066);
+ assert.equal(h.ctx.rpViewCellWeight({querySelector:()=>null}),1);
+});
