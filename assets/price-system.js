@@ -116,6 +116,8 @@ function psUpdateFieldVisibilityUI(){
  // Keep the most recent view even when that one table exceeds the budget.
  const PS_MAX_SCHEME_VIEW_CELLS=60000;
  const PS_MAX_SCHEME_PREFETCH=8;
+ const PS_MAX_SALES_PERIOD_CACHE=24;
+ const PS_SALES_PERIOD_TTL=45000;
  window._psSchemeCache=window._psSchemeCache||{data:new Map(),pending:new Map(),views:new Map(),viewOrder:[],sequence:0,generation:0,prefetchGeneration:0,scope:''};
  window._psSalesPeriodCache=window._psSalesPeriodCache||new Map();
  window._psSalesPeriodPending=window._psSalesPeriodPending||new Map();
@@ -490,13 +492,27 @@ function psApplySalesPeriodMetrics(schemeId,range,data,root){
  const target=root&&root.isConnected?root:document.querySelector('#ps-main .ps-scheme-view[data-scheme-id="'+String(schemeId).replace(/"/g,'')+'"]');
  psUpdateSalesPeriodCells(target,state.salesPeriodMetrics,true);
 }
+function psGetCachedSalesPeriod(key){
+ const cache=window._psSalesPeriodCache,entry=cache.get(key);
+ if(!entry)return null;
+ if(Date.now()-entry.fetchedAt>=PS_SALES_PERIOD_TTL){cache.delete(key);return null;}
+ cache.delete(key);cache.set(key,entry);
+ return entry;
+}
+function psStoreSalesPeriod(key,data){
+ const cache=window._psSalesPeriodCache;
+ cache.delete(key);cache.set(key,{data,fetchedAt:Date.now()});
+ while(cache.size>PS_MAX_SALES_PERIOD_CACHE)cache.delete(cache.keys().next().value);
+}
 async function psRefreshSalesPeriodMetrics(schemeId,range,root){
  const id=String(schemeId||'');
  const selected=range||psGetSalesPeriodRange();
  if(!id||!psSalesPeriodRangeValid(selected)||!window.RPSalesPeriod)return;
+ psEnsureCacheScope();
+ const generation=window._psSchemeCache.generation;
  const key=psSalesPeriodCacheKey(id,selected);
- const cached=window._psSalesPeriodCache&&window._psSalesPeriodCache.get(key);
- if(cached&&Date.now()-cached.fetchedAt<45000){
+ const cached=psGetCachedSalesPeriod(key);
+ if(cached){
   psApplySalesPeriodMetrics(id,selected,cached.data,root);
   return;
  }
@@ -506,15 +522,17 @@ async function psRefreshSalesPeriodMetrics(schemeId,range,root){
   pending=api(url).then(response=>{
    if(!response||response.success===false)throw new Error(response&&response.error||tr('saveFailed'));
    const data=response.data&&typeof response.data==='object'?response.data:{};
-   window._psSalesPeriodCache.set(key,{data,fetchedAt:Date.now()});
+   if(window._psSchemeCache.generation===generation&&window._psSalesPeriodPending.get(key)===pending)psStoreSalesPeriod(key,data);
    return data;
-  }).finally(()=>{window._psSalesPeriodPending.delete(key);});
+  }).finally(()=>{if(window._psSalesPeriodPending.get(key)===pending)window._psSalesPeriodPending.delete(key);});
   window._psSalesPeriodPending.set(key,pending);
  }
  try{
   const data=await pending;
+  if(window._psSchemeCache.generation!==generation)return;
   psApplySalesPeriodMetrics(id,selected,data,root);
  }catch(error){
+  if(window._psSchemeCache.generation!==generation)return;
   if(String(state.schemeId||'')===id){
    const current=psGetSalesPeriodRange();
    if(current.from===selected.from&&current.to===selected.to){
@@ -1584,9 +1602,11 @@ function main(){
   const host=el.querySelector('#ps-scheme-view-host');
   if(host)host.appendChild(cachedView.node);
   psTouchSchemeView(scheme.id);
-  psUpdateSalesPeriodCells(cachedView.node,null,false);
+  const range=psGetSalesPeriodRange();
+  // A fresh metric snapshot is applied synchronously by refresh; avoid painting placeholders first.
+  if(!psGetCachedSalesPeriod(psSalesPeriodCacheKey(scheme.id,range)))psUpdateSalesPeriodCells(cachedView.node,null,false);
   psMountSalesPeriodPicker(cachedView.node);
-  psRefreshSalesPeriodMetrics(scheme.id,psGetSalesPeriodRange(),cachedView.node);
+  psRefreshSalesPeriodMetrics(scheme.id,range,cachedView.node);
   updateSave();return;
  }
  html+='<div id="ps-scheme-view-host"><div class="ps-scheme-view" data-scheme-id="'+esc(scheme.id)+'">';

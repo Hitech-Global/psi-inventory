@@ -93,3 +93,34 @@ test('view weight is based on table dimensions without measuring geometry or ser
  assert.equal(ctx.psSchemeViewCellWeight({querySelector:()=>({rows:{length:501,0:{cells:{length:24}}}})}),12024);
  assert.equal(ctx.psSchemeViewCellWeight({querySelector:()=>null}),1);
 });
+
+function salesPeriodHarness(){
+ let clock=1000,applied=[],requests=[];
+ const ctx={window:{_psSalesPeriodCache:new Map(),_psSalesPeriodPending:new Map(),_psSchemeCache:{generation:0},RPSalesPeriod:{}},state:{schemeId:'a'},PS_MAX_SALES_PERIOD_CACHE:24,PS_SALES_PERIOD_TTL:45000,Date:{now:()=>clock},psEnsureCacheScope(){},psSalesPeriodRangeValid:()=>true,psApplySalesPeriodMetrics:(id,range,data)=>applied.push(data),psGetSalesPeriodRange:()=>({from:'2026-12-01',to:'2026-12-10'}),api(){let resolve,reject;const p=new Promise((a,b)=>{resolve=a;reject=b;});requests.push({resolve,reject});return p;},console:{warn(){}},tr:k=>k};
+ vm.runInNewContext(section('function psSalesPeriodCacheKey','function psApplySalesPeriodMetrics')+section('function psGetCachedSalesPeriod','async function psApplySalesPeriodRange'),ctx);
+ return {ctx,applied,requests,range:ctx.psGetSalesPeriodRange(),advance(ms){clock+=ms;}};
+}
+test('price period cache uses LRU and expiry and applies fresh data without a new network call',async()=>{
+ const h=salesPeriodHarness(),c=h.ctx;
+ for(let i=0;i<24;i++)c.psStoreSalesPeriod(String(i),{i});
+ assert.equal(c.psGetCachedSalesPeriod('0').data.i,0);
+ c.psStoreSalesPeriod('24',{i:24});assert.equal(c.psGetCachedSalesPeriod('1'),null);
+ const key=c.psSalesPeriodCacheKey('a',h.range);c.psStoreSalesPeriod(key,{current:10});
+ await c.psRefreshSalesPeriodMetrics('a',h.range,null);
+ assert.equal(h.requests.length,0);assert.equal(h.applied[0].current,10);
+ h.advance(45000);assert.equal(c.psGetCachedSalesPeriod(key),null);
+});
+test('invalidated sales period requests cannot refill cache, apply old results, or remove replacement requests',async()=>{
+ const h=salesPeriodHarness(),c=h.ctx,w=c.window;
+ const old=c.psRefreshSalesPeriodMetrics('a',h.range,null);
+ w._psSchemeCache.generation++;w._psSalesPeriodCache.clear();w._psSalesPeriodPending.clear();
+ const next=c.psRefreshSalesPeriodMetrics('a',h.range,null);
+ assert.equal(h.requests.length,2);
+ h.requests[0].resolve({success:true,data:{current:1}});await old;
+ assert.equal(w._psSalesPeriodCache.size,0);assert.equal(w._psSalesPeriodPending.size,1);assert.equal(h.applied.length,0);
+ h.requests[1].resolve({success:true,data:{current:2}});await next;
+ assert.equal(h.applied.length,1);assert.equal(h.applied[0].current,2);assert.equal(w._psSalesPeriodPending.size,0);
+});
+test('warm cached price view skips placeholder repaint when period snapshot is fresh',()=>{
+ assert.match(src,/if\(!psGetCachedSalesPeriod\(psSalesPeriodCacheKey\(scheme\.id,range\)\)\)psUpdateSalesPeriodCells\(cachedView\.node,null,false\)/);
+});
