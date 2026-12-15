@@ -472,6 +472,11 @@ test('live exchange-rate dependency retains currency metadata reads and original
   assert.equal(response.statusCode,200);
   assert.ok(h.reads.some(sql=>sql.includes('SELECT field_key, currency FROM price_system_values')));
   assert.ok(h.reads.some(sql=>sql.includes('SELECT currency FROM price_system_landing_costs')));
-  assert.ok(response.body.formula_errors.fx_value);
-  assert.equal(response.body.values.fx_value,null);
+  // With no explicit currency, shipping defaults to the scheme currency: rate = 1.
+  assert.equal(response.body.values.fx_value,10);
+  assert.equal(response.body.formula_errors.fx_value,undefined);
+  const missing = await h.invoke({sku_code:'SKU-1',manual_srp:1000,context:{landing_cost:700,shipping:10},value_currencies:{shipping:'USD'}});
+  assert.equal(missing.statusCode,200);
+  assert.ok(missing.body.formula_errors.fx_value);
+  assert.equal(missing.body.values.fx_value,null);
 });
