@@ -10364,18 +10364,33 @@ app.put('/api/purchase-orders/:id', requireApiPermission('po_create'), asyncHand
         run('DELETE FROM purchase_order_items WHERE id IN (' + removeIds.map(() => '?').join(',') + ')', removeIds);
       }
       let totalAmount = 0;
+      // Batch consecutive new rows, preserving the original ordering around existing
+      // row updates and the preassigned IDs. 80 rows use 880 bound parameters.
+      let pendingInsert = [];
+      function flushPendingInsert() {
+        if (!pendingInsert.length) return;
+        const params = [];
+        for (const entry of pendingInsert) {
+          const it = entry.item;
+          params.push(it.id, id, d.po_no || '', it.sku_code, it.po_qty, it.unit_price, entry.amount, 0, it.po_qty, it.forecast, it.remark);
+        }
+        run('INSERT INTO purchase_order_items (id, po_id, po_no, sku_code, po_qty, unit_price, po_amount, transferred_pi_qty, untransferred_pi_qty, forecast_turnover_months, remark) VALUES '+pendingInsert.map(()=>'(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', '), params);
+        pendingInsert = [];
+      }
       toUpsert.forEach(it => {
         const amount = (it.po_qty || 0) * it.unit_price;
         totalAmount += amount;
         if (existMap[it.id]) {
+          flushPendingInsert();
           const transferred = existMap[it.id].transferred_pi_qty || 0;
           run('UPDATE purchase_order_items SET po_qty=?, unit_price=?, po_amount=?, untransferred_pi_qty=?, forecast_turnover_months=?, remark=? WHERE id=?',
             [it.po_qty, it.unit_price, amount, (it.po_qty || 0) - transferred, it.forecast, it.remark, it.id]);
         } else {
-          run(`INSERT INTO purchase_order_items (id, po_id, po_no, sku_code, po_qty, unit_price, po_amount, transferred_pi_qty, untransferred_pi_qty, forecast_turnover_months, remark) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [it.id, id, d.po_no || '', it.sku_code, it.po_qty, it.unit_price, amount, 0, it.po_qty, it.forecast, it.remark]);
+          pendingInsert.push({item:it,amount});
+          if (pendingInsert.length >= 80) flushPendingInsert();
         }
       });
+      flushPendingInsert();
       run('UPDATE purchase_orders SET total_amount = ? WHERE id = ?', [totalAmount, id]);
     }
     let forecastSync = { success: true, skipped: true };

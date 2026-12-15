@@ -32,7 +32,8 @@ test('PO edit reads current prices once for 50 new lines and keeps historical pr
  const old=h.writes.find(w=>w.sql.startsWith('UPDATE purchase_order_items'));
  assert.deepEqual(Array.from(old.params),[5,2,10,2,2,'keep','old']);
  const inserted=h.writes.filter(w=>w.sql.startsWith('INSERT INTO purchase_order_items'));
- assert.equal(inserted.length,50);assert.equal(inserted[0].params[5],7);
+ assert.equal(inserted.length,1);assert.equal(inserted[0].params.length,550);assert.equal(inserted[0].params[5],7);
+ assert.equal(inserted[0].params[49*11+3],'new49');
  assert.equal(h.writes.at(-1).params[0],710);
  assert.equal(h.sync[0].source,'PO-PUT');assert.equal(h.sync[0].keys.length,2);
 });
@@ -55,7 +56,21 @@ test('replacement reads locked currency and large lookup is bounded; duplicate l
  const h=harness({currency:'RMB',existing:[{id:'old',sku_code:'A',unit_price:2,transferred_pi_qty:0}]});
  const items=[{id:'old',sku_code:'B',po_qty:1},...Array.from({length:200},(_,i)=>({sku_code:'new'+i,po_qty:1}))];
  assert.equal((await h.put({items})).status,200);assert.deepEqual(h.reads.map(x=>x.params.length),[200,1]);assert.equal(h.writes.at(-1).params[0],201*42);
+ assert.deepEqual(h.writes.filter(w=>w.sql.startsWith('INSERT INTO purchase_order_items')).map(w=>w.params.length),[880,880,451]);
  const guarded=harness({existing:[{id:'old',sku_code:'A',unit_price:2,transferred_pi_qty:3}],linked:true});
  assert.equal((await guarded.put({items:[{id:'old',sku_code:'A',po_qty:2},{id:'old',sku_code:'A',po_qty:5}]})).status,400);
  assert.equal(guarded.writes.length,0);
+});
+
+test('PO edit flushes new rows before updating existing rows and preserves historical values and input totals',async()=>{
+ const h=harness({existing:[{id:'old',sku_code:'A',unit_price:2.5,transferred_pi_qty:3}],linked:true});
+ const items=[{sku_code:'B',po_qty:2},{sku_code:'C',po_qty:4},{id:'old',sku_code:'A',po_qty:5,forecast_turnover_months:3,remark:'keep'},{sku_code:'D',po_qty:6}];
+ assert.equal((await h.put({po_no:'P2',items})).status,200);
+ const writes=h.writes.filter(w=>/^(INSERT INTO|UPDATE) purchase_order_items/.test(w.sql));
+ assert.equal(writes.length,3);
+ assert.match(writes[0].sql,/^INSERT INTO/);assert.match(writes[1].sql,/^UPDATE/);assert.match(writes[2].sql,/^INSERT INTO/);
+ assert.deepEqual(Array.from(writes[0].params),['poi1','PO','P2','B',2,7,14,0,2,0,'','poi2','PO','P2','C',4,7,28,0,4,0,'']);
+ assert.deepEqual(Array.from(writes[1].params),[5,2.5,12.5,2,3,'keep','old']);
+ assert.deepEqual(Array.from(writes[2].params),['poi3','PO','P2','D',6,7,42,0,6,0,'']);
+ assert.equal(h.writes.at(-1).params[0],96.5);
 });
