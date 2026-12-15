@@ -40,6 +40,9 @@
       .ad-channel-placeholder-card{border:1px solid var(--line-soft);border-radius:var(--radius);padding:13px;background:var(--surface-sunk);min-height:92px}
       .ad-channel-placeholder-card span{display:block;font-size:10px;color:#86868b;margin-bottom:6px}.ad-channel-placeholder-card strong{font-size:15px}.ad-channel-placeholder-card p{font-size:10px;line-height:1.55;color:#86868b;margin:7px 0 0}
       .ad-channel-interface-note{border:1px dashed #c9c9ce;border-radius:12px;padding:13px 14px;color:#6e6e73;font-size:11px;line-height:1.65;background:#fafafa}
+      /* 「为什么拿不到」的小字备注 —— 贴着那四格「—」放，读者一眼能看到原因 */
+      .ad-channel-why-note{border-left:2px solid #e0b34d;border-radius:0 9px 9px 0;background:#fffdf7;padding:8px 11px;color:#7a5a12;font-size:10.5px;line-height:1.7}
+      .ad-channel-why-note strong{font-weight:750;color:#6f4e00}
       .ad-channel-split{display:grid;gap:6px}
       .ad-channel-split-row{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:baseline;padding:9px 12px;border:1px solid var(--line-soft);border-radius:10px;background:var(--surface-sunk)}
       .ad-channel-split-label{font-size:12px;color:#101828}
@@ -91,6 +94,10 @@
         ['销售金额 / 转化', '—', '品牌级表现在 Brand Portal（与广告投放数据不同）'],
         ['广告支出回报率', '—', '投放数据平台无此接口'],
       ],
+      why: '为什么拿不到：Shopee Ads 应用没有品牌广告投放端点 —— 官方 Ads 权限清单（2026-05-27）的 24 个端点全是商品级与店铺级；'
+        + '2026-12-07 用生产令牌实测 21 条品牌广告候选路径，全部返回 error_not_found（路径不存在，不是没勾权限）。'
+        + '卖家中心后台的 Brand Ads 页签只是投放界面，Search Brand Ads 只对白名单 Mall 卖家开放。'
+        + 'Brand Portal 能给的是品牌主体的销售、访客、直播与视频表现，仍没有花费/曝光/点击 —— 投放数据只能从卖家中心导出。',
     };
     return {
       title: 'Live Ads',
@@ -101,6 +108,9 @@
         ['转化 / 销售金额', '—', '仅展示直播广告归因数据'],
         ['广告支出回报率', '—', '投放数据没有端点'],
       ],
+      why: '为什么拿不到：直播广告的花费、曝光、点击没有开放端点 —— 2026-12-05/06 用 Livestream 真令牌把 10 条「列出店铺场次」的候选路径逐个问过，全部返回 error_not_found（路径不存在，不是没勾权限）。'
+        + 'Livestream 应用只能按已知 session_id 查单场的观看与互动，拿不到店铺场次列表；店铺直播总览要走 Brand Portal 的 get_shop_livestream_performance，而那是直播表现，不是直播广告的投放数据。'
+        + '投放数据只能从卖家中心导出。',
     };
   }
 
@@ -342,6 +352,7 @@
               <span>${label}</span><strong>${value}</strong><p>${sub}</p>
             </div>`).join('')}
         </div>
+        ${meta.why ? `<div class="ad-channel-why-note"><strong>${meta.why.split('：')[0]}：</strong>${meta.why.split('：').slice(1).join('：')}</div>` : ''}
         ${confirmed}
         <div class="ad-channel-interface-note">
           当前页面只建立业务结构，不伪造数据。后续确认 Shopee 官方接口或 Seller Centre 可稳定导出的数据源后，再接入同步、存储和诊断逻辑。

@@ -56,11 +56,25 @@ assert.match(shopPlus.source, /get_all_cpc_ads_daily_performance/, '要写明用
 assert.match(shopPlus.caveat, /不按广告格式拆分/, '口径必须写清楚 —— 平台不按格式拆');
 assert.match(shopPlus.caveat, /PRODUCT_AD/, '要说清平台的类型只有哪两种');
 
-// ---- 直播广告：投放数据没有端点，表现数据在 Livestream 应用里 ----
+// ---- 直播广告：投放数据没有端点，不能因为 ONLINE 已授权就说「可接入」 ----
 const live = AD_CHANNELS.find(item => item.key === 'live');
-assert.equal(live.availability, 'needs_authorization', '直播广告的状态应是「需要另一个应用」');
+assert.equal(live.availability, 'no_endpoint', '直播广告的投放数据是「平台无此接口」，不是「需先授权」');
 assert.ok(live.owner, '直播广告必须写明数据在哪个应用里');
 assert.match(live.detail, /没有端点/, '直播广告要说清投放数据本身是没有端点的');
+assert.match(live.detail, /error_not_found/, '要写明路径不存在，不是权限没勾');
+assert.match(live.detail, /session_id/, '要说明单场可查但需要先知道 session_id');
+assert.ok(live.ownerNote, '要写清 Livestream 已授权也只能查单场');
+assert.equal(describeAdChannel(live, new Set()).badge, '平台无此接口');
+assert.equal(
+  describeAdChannel(live, new Set(['ONLINE'])).badge,
+  '投放数据无接口 · 单场表现可查',
+  'Livestream 已授权也不能说成「已授权 · 可接入」',
+);
+assert.doesNotMatch(
+  describeAdChannel(live, new Set(['ONLINE'])).nextStep,
+  /这一类可以接入它的数据了/,
+  '不能暗示授权之后直播广告的投放数据就能取到数',
+);
 
 // ---- ★ Brand Ads：不是「授权 Brand Portal 就能拿到」 ----
 // 2026-12-07 实测纠正：ADS 真令牌穷举 21 条品牌广告候选路径，

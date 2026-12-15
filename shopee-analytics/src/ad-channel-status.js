@@ -100,13 +100,23 @@ const AD_CHANNELS = Object.freeze([
   {
     key: 'live',
     label: 'Live Ads',
-    availability: 'needs_authorization',
+    // ★ 2026-12-15 改判：从 needs_authorization 改成 no_endpoint。
+    //   ONLINE（Livestream）应用虽然已授权，但它没有「列出店铺播过哪几场」的端点
+    //   （get_session_list 等 10 条候选路径全部 error_not_found），
+    //   只能按已知 session_id 查单场；店铺直播总览要走 Brand Portal 的
+    //   get_shop_livestream_performance，而那也不是投放数据。
+    //   写 needs_authorization 会让徽章显示「已授权 · 可接入」——假承诺。
+    availability: 'no_endpoint',
     owner: 'ONLINE',
-    source: '/api/v2/livestream/get_session_list、get_session_metric（直播场次与指标）',
+    source: '直播广告投放数据：无端点；单场指标：/api/v2/livestream/get_session_metric（需已知 session_id）；店铺直播总览：Brand Portal /api/v2/principal/get_shop_livestream_performance',
     confirmedAt: '2026-12-05',
-    detail: '直播广告的投放数据没有端点；'
-      + '直播表现（场次、观看、互动）在 Livestream 应用里。',
+    detail: '直播广告的投放数据（花费、曝光、点击）没有端点，平台没有开放给任何应用 —— '
+      + '2026-12-05/06 用 Livestream 真令牌把 10 条「列出店铺场次」的候选路径逐个问过，全部 error_not_found（路径不存在，不是没勾权限）。'
+      + '单场指标端点在，但必须先知道 session_id；店铺直播总览要走 Brand Portal。',
     caveat: '直播广告的花费与曝光仍然拿不到 —— 只能从卖家中心导出后导入。',
+    ownerNote: 'Livestream 应用即使已授权，也只能按已知 session_id 查单场的观看、互动；'
+      + '店铺直播总览需要 Brand Portal，而那是表现数据，不是直播广告的投放数据。',
+    ownerBadge: '投放数据无接口 · 单场表现可查',
   },
 ]);
 
@@ -159,7 +169,9 @@ function describeAdChannel(channel, authorizedApps = new Set()) {
         : '');
     return {
       ...base,
-      badge: base.ownerAuthorized ? '投放数据无接口 · 品牌表现可接入' : '平台无此接口',
+      badge: base.ownerAuthorized
+        ? (channel.ownerBadge || '投放数据无接口 · 品牌表现可接入')
+        : '平台无此接口',
       tone: base.ownerAuthorized ? 'warn' : 'bad',
       nextStep: '这一类的投放数据只能从卖家中心导出后导入 —— 平台没有可调的端点。' + ownerPart,
     };
