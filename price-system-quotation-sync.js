@@ -44,19 +44,31 @@ function createPriceSystemQuotationSync(deps){
     rows.forEach(field=>{if(!fieldsByScheme.has(field.scheme_id))fieldsByScheme.set(field.scheme_id,[]);fieldsByScheme.get(field.scheme_id).push(field);});
    }
    timings.field_query_ms+=Date.now()-fieldQueryStartedAt;
-   for(const scheme of schemes){
+   // Bound the number of schemes and SKUs read together; release each group before the next.
+   // Only exact scheme IDs are shared in a read, never the per-scheme value comparison maps.
+   const eligibleSchemes=schemes.filter(s=>(fieldsByScheme.get(s.id)||[]).length);
+   for(let groupStart=0;groupStart<eligibleSchemes.length;groupStart+=20){
+    const group=eligibleSchemes.slice(groupStart,groupStart+20);
+    const ids=group.map(s=>s.id);
+    const existingByScheme=new Map(ids.map(id=>[id,new Map()]));
+    const existingQueryStartedAt=Date.now();
+    for(let i=0;i<codes.length;i+=300){
+     const part=codes.slice(i,i+300);
+     const rows=query('SELECT scheme_id,sku_code,field_key,value,currency FROM price_system_values WHERE scheme_id IN ('+ids.map(()=>'?').join(',')+') AND sku_code IN ('+part.map(()=>'?').join(',')+')',ids.concat(part)).rows;
+     summary.existing_value_rows+=rows.length;
+     rows.forEach(r=>{const values=existingByScheme.get(r.scheme_id);if(values)values.set(String(r.sku_code||'').trim().toUpperCase()+'|'+r.field_key,r);});
+    }
+    timings.existing_values_query_ms+=Date.now()-existingQueryStartedAt;
+   for(const scheme of group){
     const fields=fieldsByScheme.get(scheme.id)||[];
     summary.fields_processed+=fields.length;
-    if(!fields.length)continue;
-    const existing=new Map();
-    const existingQueryStartedAt=Date.now();
-    for(let i=0;i<codes.length;i+=300){const part=codes.slice(i,i+300);const rows=query('SELECT sku_code,field_key,value,currency FROM price_system_values WHERE scheme_id=? AND sku_code IN ('+part.map(()=>'?').join(',')+')',[scheme.id].concat(part)).rows;summary.existing_value_rows+=rows.length;rows.forEach(r=>existing.set(String(r.sku_code||'').trim().toUpperCase()+'|'+r.field_key,r));}
-    timings.existing_values_query_ms+=Date.now()-existingQueryStartedAt;
+    const existing=existingByScheme.get(scheme.id);
     let updated=0,cleared=0;
     const compareStartedAt=Date.now();
     fields.forEach(field=>{const categories=parseCategories(field.applicable_categories);skuByKey.forEach((sku,key)=>{const category=String(sku.category||'').trim()||'未分类';if(categories.length&&!categories.includes(category))return;const quote=latest.get(key)||null;if(!quote||!Number.isFinite(Number(quote.quote_price))||Number(quote.quote_price)<=0)return;const value=Number(quote.quote_price),currency=String(quote.currency||'').trim().toUpperCase();if(!currency)return;const old=existing.get(key+'|'+field.field_key)||null;const oldValue=old&&old.value!=null&&old.value!==''?Number(old.value):null;const oldCurrency=String(old&&old.currency||'').trim().toUpperCase();if(oldValue===value&&oldCurrency===currency)return;run("INSERT INTO price_system_values (id,scheme_id,sku_code,field_key,value,currency,updated_by,updated_at) VALUES (?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(scheme_id,sku_code,field_key) DO UPDATE SET value=excluded.value,currency=excluded.currency,updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP",[genId('psv'),scheme.id,sku.sku_code,field.field_key,value,currency,actor&&actor.id||'system']);updated++;});});
     timings.value_compare_ms+=Date.now()-compareStartedAt;
     if(updated||cleared){const note=String(reason||'Quotation auto sync')+': updated '+updated+' SKU(s); existing values were preserved when no valid quote was available';const snapshotStartedAt=Date.now();const versionNo=createSnapshotVersion(scheme.id,actor||{id:'system',name:'System'},note);timings.snapshot_ms+=Date.now()-snapshotStartedAt;summary.schemes_updated++;summary.sku_updated+=updated;summary.sku_cleared+=cleared;summary.versions.push({scheme_id:scheme.id,version_no:versionNo,updated,cleared});}
+   }
    }
   }
   timings.total_ms=Date.now()-syncStartedAt;
