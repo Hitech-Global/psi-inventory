@@ -26,12 +26,28 @@
   function setMode(next) {
     const value = MODES.includes(next) ? next : 'original';
     try { if (window.localStorage) window.localStorage.setItem(KEY, value); } catch (error) { /* 隐私模式忽略 */ }
-    mountSwitcher();
-    mountSwitcher('#fxSettingsMode');
-    mountSwitcher('#fxModeSwitchTikTok', '#fxModeHintTikTok');
+    mountAll();
     // 各订单模块缓存了上一份数据 —— 通知它们按新口径重绘，不用重新请求接口。
     window.dispatchEvent(new CustomEvent('fx:modechange', { detail: { mode: value } }));
     return value;
+  }
+
+  /** 页面上所有金额口径切换器（订单页、系统设置、各 TikTok 分析页）。 */
+  const SWITCHERS = [
+    ['#fxModeSwitch', '#fxModeHint'],
+    ['#fxSettingsMode', '#fxModeHint'],
+    ['#fxModeSwitchTikTok', '#fxModeHintTikTok'],
+    ['#fxModeSwitchTkOverview', '#fxModeHintTkOverview'],
+    ['#fxModeSwitchTkProducts', '#fxModeHintTkProducts'],
+    ['#fxModeSwitchTkStore', '#fxModeHintTkStore'],
+    ['#fxModeSwitchTkAds', '#fxModeHintTkAds'],
+    ['#fxModeSwitchTkHealth', '#fxModeHintTkHealth'],
+    ['#fxModeSwitchTkCreators', '#fxModeHintTkCreators'],
+    ['#fxModeSwitchTkFunnel', '#fxModeHintTkFunnel'],
+  ];
+
+  function mountAll() {
+    for (const [selector, hintSelector] of SWITCHERS) mountSwitcher(selector, hintSelector);
   }
 
   function esc(value) {
@@ -107,5 +123,5 @@
     }
   }
 
-  window.FxUi = { mode, setMode, money, originalMoney, mountSwitcher, MODES };
+  window.FxUi = { mode, setMode, money, originalMoney, mountSwitcher, mountAll, MODES };
 })();

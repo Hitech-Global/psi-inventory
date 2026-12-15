@@ -82,9 +82,12 @@ const { loadOrderStats } = require('./order-stats-service');
 const { buildOrderCard } = require('./order-cards-service');
 const { ExchangeRateRepository } = require('./exchange-rate-repository');
 const {
-  buildRateMap,
+  buildRateMap, firstCurrency,
   attachSummaryCny, attachStatsCny, attachRegionsCny,
   attachCardsCny, attachListCny, attachDetailCny, attachTikTokOrdersCny,
+  attachTikTokOverviewCny, attachTikTokDailyRowsCny, attachTikTokProductSummaryCny,
+  attachTikTokRecentOrdersCny, attachTikTokAdsDiagnosisCny, attachTikTokHealthCny,
+  attachTikTokLiveCny, attachTikTokCreatorsCny, attachTikTokProductCatalogCny,
 } = require('./exchange-rate-service');
 const { diagnoseTikTokShop } = require('./platforms/tiktok-diagnosis');
 const { diagnoseAds: diagnoseTikTokAds } = require('./platforms/tiktok-ads-diagnosis');
@@ -1676,7 +1679,7 @@ function createShopeeAnalyticsRouter({
         tiktokQueryRepository.listDailySummary({ regionGroup, shopId, startDate, endDate }),
         tiktokQueryRepository.getDataCoverage({ regionGroup, shopId, startDate, endDate }),
       ]);
-      res.json({ ...overview, daily, coverage });
+      res.json(attachTikTokOverviewCny({ ...overview, daily, coverage }, await rateMapForOrders()));
     } catch (error) { next(error); }
   });
 
@@ -1693,7 +1696,7 @@ function createShopeeAnalyticsRouter({
       const products = await tiktokQueryRepository.listProductSummary({
         regionGroup, shopId, startDate, endDate, limit: 100,
       });
-      res.json({ products, startDate, endDate });
+      res.json(attachTikTokProductSummaryCny({ products, startDate, endDate }, await rateMapForOrders()));
     } catch (error) { next(error); }
   });
 
@@ -1722,7 +1725,7 @@ function createShopeeAnalyticsRouter({
         limit: req.query.limit,
         offset: req.query.offset,
       });
-      res.json({ ...result, shopId, regionGroup });
+      res.json(attachTikTokProductCatalogCny({ ...result, shopId, regionGroup }, await rateMapForOrders()));
     } catch (error) { next(error); }
   });
 
@@ -1739,7 +1742,7 @@ function createShopeeAnalyticsRouter({
       const orders = await tiktokQueryRepository.listRecentOrders({
         regionGroup, shopId, startDate, endDate, limit: 50,
       });
-      res.json({ orders, startDate, endDate });
+      res.json(attachTikTokRecentOrdersCny({ orders, startDate, endDate }, await rateMapForOrders()));
     } catch (error) { next(error); }
   });
 
@@ -1968,7 +1971,7 @@ function createShopeeAnalyticsRouter({
       // ★ 只给广告相关的两种口径 —— 订单口径属于经营数据，不在这里混进来。
       const advertising = rows.filter(row =>
         row.attributionBasis === 'platform_attributed' || row.attributionBasis === 'paid_only');
-      res.json({ rows: advertising, startDate, endDate });
+      res.json(attachTikTokDailyRowsCny({ rows: advertising, startDate, endDate }, await rateMapForOrders()));
     } catch (error) { next(error); }
   });
 
@@ -2008,7 +2011,7 @@ function createShopeeAnalyticsRouter({
           });
         } catch { /* 经营表现只是补充，取不到不影响健康结果 */ }
       }
-      res.json({ ...health, performance });
+      res.json(attachTikTokHealthCny({ ...health, performance }, await rateMapForOrders()));
     } catch (error) { next(error); }
   });
 
@@ -2036,7 +2039,10 @@ function createShopeeAnalyticsRouter({
         settledNetRoasLimit: readThreshold(req.query.settled_net_roas_limit, 1),
       };
       const diagnosis = diagnoseTikTokAds({ rows, thresholds });
-      res.json({ ...diagnosis, startDate, endDate });
+      // 诊断里的金额指标按行的币种换算（诊断本身已按区间汇总，这里只补展示值）。
+      res.json(attachTikTokAdsDiagnosisCny(
+        { ...diagnosis, startDate, endDate }, await rateMapForOrders(), firstCurrency(rows),
+      ));
     } catch (error) { next(error); }
   });
 
@@ -2066,7 +2072,7 @@ function createShopeeAnalyticsRouter({
       // ★ 逐个达人的列表需要联盟授权（Read Seller Affiliate Collaboration）；
       //   店铺表现接口给出的达人成交汇总（直播 + 视频）不受这个 scope 限制，
       //   所以在拿不到逐个达人时，页面至少能显示平台已有的达人成交口径。
-      res.json({ rows, summary, performance, startDate, endDate });
+      res.json(attachTikTokCreatorsCny({ rows, summary, performance, startDate, endDate }, await rateMapForOrders()));
     } catch (error) { next(error); }
   });
 
@@ -2125,7 +2131,7 @@ function createShopeeAnalyticsRouter({
         tiktokPerformanceRepository.listDaily({ regionGroup, shopId, startDate, endDate }),
         tiktokPerformanceRepository.summarize({ regionGroup, shopId, startDate, endDate }),
       ]);
-      res.json({ rows, summary, startDate, endDate });
+      res.json(attachTikTokLiveCny({ rows, summary, startDate, endDate }, await rateMapForOrders()));
     } catch (error) { next(error); }
   });
 

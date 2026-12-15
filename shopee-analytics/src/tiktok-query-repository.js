@@ -454,6 +454,7 @@ class TikTokQueryRepository {
     const result = await this.pool.query(
       `SELECT items.product_id AS "productId",
               MAX(items.product_name) AS "productName",
+              MAX(orders.currency) AS currency,
               COUNT(DISTINCT items.order_id)::int AS "orderCount",
               SUM(items.quantity) AS units,
               SUM(items.quantity * items.unit_price) AS "grossAmount",
@@ -474,6 +475,8 @@ class TikTokQueryRepository {
     return result.rows.map((row) => ({
       productId: row.productId,
       productName: row.productName || `商品 ${row.productId}`,
+      // 订单币种：商品成交金额换算人民币时需要知道原币（同一店铺通常只有一种）。
+      currency: row.currency && row.currency !== 'UNKNOWN' ? String(row.currency) : null,
       orderCount: row.orderCount,
       units: toNumber(row.units),
       grossAmount: toNumber(row.grossAmount),

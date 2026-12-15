@@ -76,6 +76,19 @@
     return fx.money(value, code, cnyValue, { digits });
   }
 
+  /** KPI 卡片统一渲染：money 用 valueHtml / hintHtml 传已转义好的 HTML，文本传 value / hint。 */
+  function kpiCardsHtml(cards) {
+    return cards.map(card => {
+      const value = card.valueHtml !== undefined ? card.valueHtml : escapeHtml(card.value);
+      const hint = card.hintHtml !== undefined ? card.hintHtml : escapeHtml(card.hint);
+      return `<div class="kpi-card">
+        <span class="kpi-label">${escapeHtml(card.label)}</span>
+        <strong class="kpi-value">${value}</strong>
+        <span class="kpi-hint">${hint}</span>
+      </div>`;
+    }).join('');
+  }
+
   /** 百分比展示：值是小数（0.05 = 5%）。缺失时显示破折号。 */
   function formatPercent(value) {
     if (isMissing(value)) return MISSING;
@@ -107,18 +120,17 @@
     const days = Number(orderBasis.dayCount || 0);
 
     const cards = [
-      { label: '订单实付', value: formatMoney(orderBasis.gmvOrderTotal, orderBasis.currency), hint: '订单口径' },
+      {
+        label: '订单实付',
+        valueHtml: fxMoneyHtml(orderBasis.gmvOrderTotal, orderBasis.currency, orderBasis.gmvOrderTotalCny),
+        hint: '订单口径',
+      },
       { label: '订单数', value: formatNumber(orderBasis.orders), hint: `${days} 天有数据` },
       { label: '已同步天数', value: formatNumber(coverage.coveredDayCount), hint: `区间 ${formatDate(data.startDate)} 起` },
       { label: '订单总数', value: formatNumber(coverage.orderCount), hint: `商品 ${formatNumber(coverage.productCount)}` },
     ];
 
-    host.innerHTML = cards.map(card => `
-      <div class="kpi-card">
-        <span class="kpi-label">${escapeHtml(card.label)}</span>
-        <strong class="kpi-value">${escapeHtml(card.value)}</strong>
-        <span class="kpi-hint">${escapeHtml(card.hint)}</span>
-      </div>`).join('');
+    host.innerHTML = kpiCardsHtml(cards);
     host.classList.remove('hidden');
   }
 
@@ -195,10 +207,10 @@
       <td>${escapeHtml(row.currency || '')}</td>
       <td>${escapeHtml(formatNumber(row.orders))}</td>
       <td>${escapeHtml(formatNumber(row.units))}</td>
-      <td>${escapeHtml(formatMoney(row.gmvOrderTotal, row.currency))}</td>
-      <td>${escapeHtml(formatMoney(row.gmvSubtotal, row.currency))}</td>
-      <td>${escapeHtml(formatMoney(row.gmvSettled, row.currency))}</td>
-      <td>${escapeHtml(formatMoney(row.refunds, row.currency))}</td>
+      <td>${fxMoneyHtml(row.gmvOrderTotal, row.currency, row.gmvOrderTotalCny)}</td>
+      <td>${fxMoneyHtml(row.gmvSubtotal, row.currency, row.gmvSubtotalCny)}</td>
+      <td>${fxMoneyHtml(row.gmvSettled, row.currency, row.gmvSettledCny)}</td>
+      <td>${fxMoneyHtml(row.refunds, row.currency, row.refundsCny)}</td>
       <td>${escapeHtml(formatNumber(row.cancellations))}</td>
     </tr>`).join('');
   }
@@ -234,8 +246,8 @@
       <td>${escapeHtml(row.productId || '')}</td>
       <td>${escapeHtml(formatNumber(row.orderCount))}</td>
       <td>${escapeHtml(formatNumber(row.units))}</td>
-      <td>${escapeHtml(formatNumber(row.grossAmount))}</td>
-      <td>${escapeHtml(formatNumber(row.discounts))}</td>
+      <td>${fxMoneyHtml(row.grossAmount, row.currency, row.grossAmountCny)}</td>
+      <td>${fxMoneyHtml(row.discounts, row.currency, row.discountsCny)}</td>
     </tr>`).join('');
   }
 
@@ -271,8 +283,8 @@
       <td><span class="tiktok-basis">${escapeHtml(row.attributionLabel || '')}</span></td>
       <td>${escapeHtml(row.currency || '')}</td>
       <td>${escapeHtml(formatNumber(row.units))}</td>
-      <td>${escapeHtml(formatMoney(row.gmvOrderTotal, row.currency))}</td>
-      <td>${escapeHtml(formatMoney(row.gmvSubtotal, row.currency))}</td>
+      <td>${fxMoneyHtml(row.gmvOrderTotal, row.currency, row.gmvOrderTotalCny)}</td>
+      <td>${fxMoneyHtml(row.gmvSubtotal, row.currency, row.gmvSubtotalCny)}</td>
     </tr>`).join('');
   }
 
@@ -454,17 +466,19 @@
 
     // 概览：两个口径各自给卡片，绝不合并。
     if (summary) {
+      const attrCurrency = firstCurrency(platformAttributed);
+      const paidCurrency = firstCurrency(paidOnly);
       const attrTotal = sumField(platformAttributed, 'gmvOrderTotal');
       const paidTotal = sumField(paidOnly, 'spend');
       const cards = [
         {
           label: '平台归因 GMV',
-          value: formatMoney(attrTotal, firstCurrency(platformAttributed)),
+          valueHtml: fxMoneyHtml(attrTotal, attrCurrency, sumField(platformAttributed, 'gmvOrderTotalCny')),
           hint: 'GMV Max · 含自然流量',
         },
         {
           label: '纯付费花费',
-          value: formatMoney(paidTotal, firstCurrency(paidOnly)),
+          valueHtml: fxMoneyHtml(paidTotal, paidCurrency, sumField(paidOnly, 'spendCny')),
           hint: '整合报表 · 真实广告花费',
         },
         {
@@ -478,12 +492,7 @@
           hint: '整合报表 · 点击 ' + formatNumber(sumField(paidOnly, 'clicks')),
         },
       ];
-      summary.innerHTML = cards.map(card => `
-        <div class="kpi-card">
-          <span class="kpi-label">${escapeHtml(card.label)}</span>
-          <strong class="kpi-value">${escapeHtml(card.value)}</strong>
-          <span class="kpi-hint">${escapeHtml(card.hint)}</span>
-        </div>`).join('');
+      summary.innerHTML = kpiCardsHtml(cards);
       summary.classList.remove('hidden');
     }
 
@@ -509,10 +518,10 @@
       <td><span class="tiktok-basis ${row.attributionBasis === 'paid_only' ? 'paid' : 'attributed'}">${escapeHtml(row.attributionLabel || row.attributionBasis || '')}</span></td>
       <td>${escapeHtml(row.sourceLabel || row.source || '')}</td>
       <td>${escapeHtml(row.currency || '')}</td>
-      <td>${escapeHtml(formatMoney(row.spend, row.currency))}</td>
+      <td>${fxMoneyHtml(row.spend, row.currency, row.spendCny)}</td>
       <td>${escapeHtml(formatNumber(row.impressions))}</td>
       <td>${escapeHtml(formatNumber(row.clicks))}</td>
-      <td>${escapeHtml(formatMoney(row.gmvOrderTotal, row.currency))}</td>
+      <td>${fxMoneyHtml(row.gmvOrderTotal, row.currency, row.gmvOrderTotalCny)}</td>
       <td>${escapeHtml(formatNumber(row.orders))}</td>
     </tr>`).join('');
   }
@@ -589,14 +598,13 @@
         { label: '平台归因 ROI', value: formatRatio(metrics.platformRoas), hint: '同源 · 平台面板那个数' },
         { label: '花费占 GMV', value: formatPercent(metrics.spendToAttributedGmv), hint: '跨报表 · 投放强度' },
         { label: '结算净 ROAS', value: formatRatio(metrics.settledNetRoas), hint: '结算口径 · 最可靠' },
-        { label: '广告花费', value: formatMoney(metrics.attributedSpend), hint: 'GMV Max 口径' },
+        {
+          label: '广告花费',
+          valueHtml: fxMoneyHtml(metrics.attributedSpend, metrics.currency || '', metrics.attributedSpendCny),
+          hint: 'GMV Max 口径',
+        },
       ];
-      summaryHost.innerHTML = cards.map(card => `
-        <div class="kpi-card">
-          <span class="kpi-label">${escapeHtml(card.label)}</span>
-          <strong class="kpi-value">${escapeHtml(card.value)}</strong>
-          <span class="kpi-hint">${escapeHtml(card.hint)}</span>
-        </div>`).join('');
+      summaryHost.innerHTML = kpiCardsHtml(cards);
       summaryHost.classList.remove('hidden');
     }
 
@@ -664,12 +672,7 @@
           { label: '不达标指标', value: '—', hint: '平台未提供' },
           { label: '待改进问题', value: '—', hint: '平台未提供' },
         ];
-      summaryHost.innerHTML = cards.map(card => `
-        <div class="kpi-card">
-          <span class="kpi-label">${escapeHtml(card.label)}</span>
-          <strong class="kpi-value">${escapeHtml(String(card.value))}</strong>
-          <span class="kpi-hint">${escapeHtml(card.hint)}</span>
-        </div>`).join('');
+      summaryHost.innerHTML = kpiCardsHtml(cards);
       summaryHost.classList.remove('hidden');
     }
 
@@ -680,20 +683,31 @@
       if (performance && Number(performance.dayCount || 0) > 0) {
         const currency = performance.currency || '';
         const cards = [
-          { label: '店铺 GMV', value: formatMoney(performance.gmv, currency), hint: `${formatNumber(performance.ordersCount)} 单` },
-          { label: '直播 GMV', value: formatMoney(performance.liveGmv, currency), hint: '达人直播 + 店铺自播' },
-          { label: '达人直播 GMV', value: formatMoney(performance.creatorLiveGmv, currency), hint: '平台口径' },
-          { label: '视频 GMV', value: formatMoney(performance.videoGmv, currency), hint: '达人视频 + 店铺视频' },
+          {
+            label: '店铺 GMV',
+            valueHtml: fxMoneyHtml(performance.gmv, currency, performance.gmvCny),
+            hint: `${formatNumber(performance.ordersCount)} 单`,
+          },
+          {
+            label: '直播 GMV',
+            valueHtml: fxMoneyHtml(performance.liveGmv, currency, performance.liveGmvCny),
+            hint: '达人直播 + 店铺自播',
+          },
+          {
+            label: '达人直播 GMV',
+            valueHtml: fxMoneyHtml(performance.creatorLiveGmv, currency, performance.creatorLiveGmvCny),
+            hint: '平台口径',
+          },
+          {
+            label: '视频 GMV',
+            valueHtml: fxMoneyHtml(performance.videoGmv, currency, performance.videoGmvCny),
+            hint: '达人视频 + 店铺视频',
+          },
         ];
         performanceHost.innerHTML = '<div class="tiktok-notice">'
           + '<strong>同一店铺的经营表现（来自店铺表现接口，不是健康分）。</strong>'
           + '<span>健康分需要 SPS 支持；下面这些数是实际成交，可用于替代参考。</span></div>'
-          + `<section class="kpi-grid">${cards.map(card => `
-            <div class="kpi-card">
-              <span class="kpi-label">${escapeHtml(card.label)}</span>
-              <strong class="kpi-value">${escapeHtml(card.value)}</strong>
-              <span class="kpi-hint">${escapeHtml(card.hint)}</span>
-            </div>`).join('')}</section>`;
+          + `<section class="kpi-grid">${kpiCardsHtml(cards)}</section>`;
         performanceHost.classList.remove('hidden');
       } else {
         performanceHost.innerHTML = '';
@@ -790,25 +804,37 @@
 
     if (summaryHost) {
       const currency = (performance && performance.currency) || '';
+      const summaryCurrency = summary.currency || (rows[0] && rows[0].currency) || currency;
       const cards = [
         { label: '合作达人数', value: formatNumber(summary.creatorCount ?? 0), hint: '逐个达人同步后才有' },
-        { label: '达人带来 GMV', value: formatNumber(summary.gmv), hint: '逐个达人合计（平台归因）' },
+        {
+          label: '达人带来 GMV',
+          valueHtml: fxMoneyHtml(summary.gmv, summaryCurrency, summary.gmvCny),
+          hint: '逐个达人合计（平台归因）',
+        },
         { label: '达人带来销量', value: formatNumber(summary.unitsSold), hint: '逐个达人合计' },
         { label: '达人粉丝合计', value: formatNumber(summary.followerCount), hint: '仅供规模参考' },
       ];
       if (hasPlatformAggregate) {
         cards.push(
-          { label: '达人成交（店铺表现口径）', value: formatMoney(performance.creatorGmv, currency), hint: '直播 + 视频，平台经营数据' },
-          { label: '达人直播 GMV', value: formatMoney(performance.creatorLiveGmv, currency), hint: '平台经营数据' },
-          { label: '达人视频 GMV', value: formatMoney(performance.creatorVideoGmv, currency), hint: '平台经营数据' },
+          {
+            label: '达人成交（店铺表现口径）',
+            valueHtml: fxMoneyHtml(performance.creatorGmv, currency, performance.creatorGmvCny),
+            hint: '直播 + 视频，平台经营数据',
+          },
+          {
+            label: '达人直播 GMV',
+            valueHtml: fxMoneyHtml(performance.creatorLiveGmv, currency, performance.creatorLiveGmvCny),
+            hint: '平台经营数据',
+          },
+          {
+            label: '达人视频 GMV',
+            valueHtml: fxMoneyHtml(performance.creatorVideoGmv, currency, performance.creatorVideoGmvCny),
+            hint: '平台经营数据',
+          },
         );
       }
-      summaryHost.innerHTML = cards.map(card => `
-        <div class="kpi-card">
-          <span class="kpi-label">${escapeHtml(card.label)}</span>
-          <strong class="kpi-value">${escapeHtml(String(card.value))}</strong>
-          <span class="kpi-hint">${escapeHtml(card.hint)}</span>
-        </div>`).join('');
+      summaryHost.innerHTML = kpiCardsHtml(cards);
       summaryHost.classList.remove('hidden');
     }
 
@@ -836,11 +862,11 @@
         return `<tr>
           <td>${escapeHtml(row.nickname || row.username || row.creatorUserId || '')}</td>
           <td>${escapeHtml(formatNumber(row.followerCount))}</td>
-          <td>${escapeHtml(formatMoney(row.gmv, row.currency))}</td>
+          <td>${fxMoneyHtml(row.gmv, row.currency, row.gmvCny)}</td>
           <td>${escapeHtml(formatNumber(row.unitsSold))}</td>
-          <td>${escapeHtml(formatMoney(row.gpm, row.currency))}</td>
-          <td>${escapeHtml(formatMoney(row.videoGmv, row.currency))}</td>
-          <td>${escapeHtml(formatMoney(row.liveGmv, row.currency))}</td>
+          <td>${fxMoneyHtml(row.gpm, row.currency, row.gpmCny)}</td>
+          <td>${fxMoneyHtml(row.videoGmv, row.currency, row.videoGmvCny)}</td>
+          <td>${fxMoneyHtml(row.liveGmv, row.currency, row.liveGmvCny)}</td>
           <td>${escapeHtml(formatNumber(row.brandCollaborationCount))}</td>
           <td>${escapeHtml(categories || '—')}</td>
         </tr>`;
@@ -850,8 +876,8 @@
     if (notice) {
       if (!rows.length) {
         const aggregate = hasPlatformAggregate
-          ? `<span>店铺表现接口里的达人成交（直播 ${escapeHtml(formatMoney(performance.creatorLiveGmv, (performance && performance.currency) || ''))}、`
-            + `视频 ${escapeHtml(formatMoney(performance.creatorVideoGmv, (performance && performance.currency) || ''))}）已显示在上方；`
+          ? `<span>店铺表现接口里的达人成交（直播 ${fxMoneyHtml(performance.creatorLiveGmv, (performance && performance.currency) || '', performance.creatorLiveGmvCny)}、`
+            + `视频 ${fxMoneyHtml(performance.creatorVideoGmv, (performance && performance.currency) || '', performance.creatorVideoGmvCny)}）已显示在上方；`
             + '逐个达人的名单需要 TikTok 联盟授权（Read Seller Affiliate Collaboration）。</span>'
           : '<span>达人表现来自 TikTok 的达人联盟接口（需要 Read Seller Affiliate Collaboration 授权）。'
             + '如果应用还没申请这个 scope，点「同步达人」会提示原因。</span>';
@@ -886,19 +912,38 @@
     if (summaryHost) {
       if (summary && Number(summary.dayCount || 0) > 0) {
         const cards = [
-          { label: '直播 GMV', value: formatMoney(summary.liveGmv, currency), hint: `归因 ${formatMoney(summary.liveAttributedGmv, currency)}` },
-          { label: '达人直播 GMV', value: formatMoney(summary.creatorLiveGmv, currency), hint: '达人在播带来的成交' },
-          { label: '店铺自播 GMV', value: formatMoney(summary.sellerLiveGmv, currency), hint: '商家自己开播' },
-          { label: '视频 GMV', value: formatMoney(summary.videoGmv, currency), hint: `归因 ${formatMoney(summary.videoAttributedGmv, currency)}` },
-          { label: '达人视频 GMV', value: formatMoney(summary.creatorVideoGmv, currency), hint: '达人视频带来的成交' },
-          { label: '店铺 GMV', value: formatMoney(summary.gmv, currency), hint: `${formatNumber(summary.dayCount)} 天已同步` },
+          {
+            label: '直播 GMV',
+            valueHtml: fxMoneyHtml(summary.liveGmv, currency, summary.liveGmvCny),
+            hintHtml: `归因 ${fxMoneyHtml(summary.liveAttributedGmv, currency, summary.liveAttributedGmvCny)}`,
+          },
+          {
+            label: '达人直播 GMV',
+            valueHtml: fxMoneyHtml(summary.creatorLiveGmv, currency, summary.creatorLiveGmvCny),
+            hint: '达人在播带来的成交',
+          },
+          {
+            label: '店铺自播 GMV',
+            valueHtml: fxMoneyHtml(summary.sellerLiveGmv, currency, summary.sellerLiveGmvCny),
+            hint: '商家自己开播',
+          },
+          {
+            label: '视频 GMV',
+            valueHtml: fxMoneyHtml(summary.videoGmv, currency, summary.videoGmvCny),
+            hintHtml: `归因 ${fxMoneyHtml(summary.videoAttributedGmv, currency, summary.videoAttributedGmvCny)}`,
+          },
+          {
+            label: '达人视频 GMV',
+            valueHtml: fxMoneyHtml(summary.creatorVideoGmv, currency, summary.creatorVideoGmvCny),
+            hint: '达人视频带来的成交',
+          },
+          {
+            label: '店铺 GMV',
+            valueHtml: fxMoneyHtml(summary.gmv, currency, summary.gmvCny),
+            hint: `${formatNumber(summary.dayCount)} 天已同步`,
+          },
         ];
-        summaryHost.innerHTML = cards.map(card => `
-          <div class="kpi-card">
-            <span class="kpi-label">${escapeHtml(card.label)}</span>
-            <strong class="kpi-value">${escapeHtml(card.value)}</strong>
-            <span class="kpi-hint">${escapeHtml(card.hint)}</span>
-          </div>`).join('');
+        summaryHost.innerHTML = kpiCardsHtml(cards);
         summaryHost.classList.remove('hidden');
       } else {
         summaryHost.innerHTML = '';
@@ -923,13 +968,13 @@
     } else {
       body.innerHTML = rows.map(row => `<tr>
         <td>${escapeHtml(formatDate(row.eventDate))}</td>
-        <td>${escapeHtml(formatMoney(row.liveGmv, row.currency))}</td>
-        <td>${escapeHtml(formatMoney(row.creatorLiveGmv, row.currency))}</td>
-        <td>${escapeHtml(formatMoney(row.sellerLiveGmv, row.currency))}</td>
-        <td>${escapeHtml(formatMoney(row.videoGmv, row.currency))}</td>
-        <td>${escapeHtml(formatMoney(row.creatorVideoGmv, row.currency))}</td>
-        <td>${escapeHtml(formatMoney(row.sellerVideoGmv, row.currency))}</td>
-        <td>${escapeHtml(formatMoney(row.gmv, row.currency))}</td>
+        <td>${fxMoneyHtml(row.liveGmv, row.currency, row.liveGmvCny)}</td>
+        <td>${fxMoneyHtml(row.creatorLiveGmv, row.currency, row.creatorLiveGmvCny)}</td>
+        <td>${fxMoneyHtml(row.sellerLiveGmv, row.currency, row.sellerLiveGmvCny)}</td>
+        <td>${fxMoneyHtml(row.videoGmv, row.currency, row.videoGmvCny)}</td>
+        <td>${fxMoneyHtml(row.creatorVideoGmv, row.currency, row.creatorVideoGmvCny)}</td>
+        <td>${fxMoneyHtml(row.sellerVideoGmv, row.currency, row.sellerVideoGmvCny)}</td>
+        <td>${fxMoneyHtml(row.gmv, row.currency, row.gmvCny)}</td>
         <td>${escapeHtml(formatNumber(row.ordersCount))}</td>
       </tr>`).join('');
     }
@@ -1080,11 +1125,11 @@
     return (c - p) / p;
   }
 
-  /** 与 Shopee formatCell 同口径：percent 是小数，money 带币种。 */
-  function formatFunnelCell(row, value, currency) {
-    if (row.format === 'money') return formatMoney(value, currency);
-    if (row.format === 'percent') return formatPercent(value);
-    return formatNumber(value);
+  /** 与 Shopee formatCell 同口径：percent 是小数，money 带币种（可按汇率切换）。 */
+  function formatFunnelCell(row, value, currency, cnyValue) {
+    if (row.format === 'money') return fxMoneyHtml(value, currency, cnyValue);
+    if (row.format === 'percent') return escapeHtml(formatPercent(value));
+    return escapeHtml(formatNumber(value));
   }
 
   /** 区间内的每一天（UTC 逐日枚举）；区间缺失或过长时返回空数组。 */
@@ -1163,6 +1208,24 @@
         sellerProductCardGmv: row.sellerProductCardGmv,
         affiliateProductCardGmv: row.affiliateProductCardGmv,
       },
+      // 后端换算好的人民币金额，与 metrics 同键；展示时按当前口径取用。
+      cny: {
+        gmv: row.gmvCny,
+        avgOrderValue: row.avgOrderValueCny,
+        refunds: row.refundsCny,
+        shippingFees: row.shippingFeesCny,
+        liveGmv: row.liveGmvCny,
+        creatorLiveGmv: row.creatorLiveGmvCny,
+        sellerLiveGmv: row.sellerLiveGmvCny,
+        videoGmv: row.videoGmvCny,
+        creatorVideoGmv: row.creatorVideoGmvCny,
+        sellerVideoGmv: row.sellerVideoGmvCny,
+        searchGmv: row.searchGmvCny,
+        shopTabGmv: row.shopTabGmvCny,
+        otherTrafficGmv: row.otherTrafficGmvCny,
+        sellerProductCardGmv: row.sellerProductCardGmvCny,
+        affiliateProductCardGmv: row.affiliateProductCardGmvCny,
+      },
       currency: row.currency,
     }));
 
@@ -1191,7 +1254,9 @@
         } else {
           rows.push({
             key: def.key, label: def.label, group: group.key, groupLabel: group.label,
-            kind: 'body', format: def.format, values: days.map(day => day.metrics[def.key]), fetch: 'api',
+            kind: 'body', format: def.format, values: days.map(day => day.metrics[def.key]),
+            cnyValues: days.map(day => (day.cny ? day.cny[def.key] : null)),
+            fetch: 'api',
           });
         }
       }
@@ -1228,12 +1293,13 @@
 
   function funnelRow(row, dates, currency) {
     const cells = row.values
-      .map(value => {
+      .map((value, index) => {
         if (isMissing(value)) {
           return '<td class="funnel-empty funnel-gap funnel-gap-pending" '
             + 'title="这一天没有同步到数据，不是 0"><span class="funnel-gap-label">未同步</span></td>';
         }
-        return `<td>${escapeHtml(formatFunnelCell(row, value, currency))}</td>`;
+        const cnyValue = row.cnyValues ? row.cnyValues[index] : null;
+        return `<td>${formatFunnelCell(row, value, currency, cnyValue)}</td>`;
       })
       .join('');
     const rowClass = row.kind === 'change' ? 'funnel-change-row' : 'funnel-metric-row';
@@ -1720,16 +1786,25 @@
     return PRODUCT_STATUS_LABELS[key] || key;
   }
 
-  /** 售价区间：多个 SKU 取不含税价的最小–最大值；单个价就只显示一个数。 */
+  /** 售价区间：多个 SKU 取不含税价的最小–最大值；单个价就只显示一个数。返回 HTML（已转义）。 */
   function productPriceLabel(row) {
     if (isMissing(row.priceMin) && isMissing(row.priceMax)) return MISSING;
-    const currency = row.currency && row.currency !== 'UNKNOWN' ? ` ${row.currency}` : '';
+    const code = row.currency && row.currency !== 'UNKNOWN' ? row.currency : '';
     const min = isMissing(row.priceMin) ? null : Number(row.priceMin);
     const max = isMissing(row.priceMax) ? null : Number(row.priceMax);
+    const fx = window.FxUi;
+    const useFx = fx && fx.mode() !== 'original' && code;
     if (min !== null && max !== null && min !== max) {
-      return `${formatNumber(min)} – ${formatNumber(max)}${currency}`;
+      if (useFx) {
+        return `${fx.money(min, code, row.priceMinCny)} – ${fx.money(max, code, row.priceMaxCny)}`;
+      }
+      const suffix = code ? ` ${code}` : '';
+      return `${escapeHtml(formatNumber(min))} – ${escapeHtml(formatNumber(max))}${escapeHtml(suffix)}`;
     }
-    return `${formatNumber(min !== null ? min : max)}${currency}`;
+    const value = min !== null ? min : max;
+    const cny = min !== null ? row.priceMinCny : row.priceMaxCny;
+    if (useFx) return fx.money(value, code, cny);
+    return escapeHtml(formatMoney(value, code));
   }
 
   /** SKU 明细：每个 SKU 一行（编码、库存、单价），超过 4 个折叠成一行说明。 */
@@ -1741,7 +1816,7 @@
       const stock = isMissing(sku.stock) ? '库存 —' : `库存 ${formatNumber(sku.stock)}`;
       const price = isMissing(sku.price)
         ? ''
-        : `<span>${escapeHtml(formatMoney(sku.price, sku.currency || row.currency))}</span>`;
+        : `<span>${fxMoneyHtml(sku.price, sku.currency || row.currency, sku.priceCny)}</span>`;
       return `<div class="tiktok-product-sku-line"><strong>${name}</strong><span>${escapeHtml(stock)}</span>${price}</div>`;
     }).join('');
     const rest = skus.length > 4
@@ -1842,7 +1917,7 @@
           <td class="tiktok-product-title">${escapeHtml(row.title || '')}${tagHtml}</td>
           <td>${escapeHtml(row.productId || '')}</td>
           <td><span class="tiktok-basis">${escapeHtml(productStatusLabel(row.status))}</span></td>
-          <td>${escapeHtml(productPriceLabel(row))}</td>
+          <td>${productPriceLabel(row)}</td>
           <td>${escapeHtml(formatNumber(row.skuCount))}</td>
           <td>${escapeHtml(isMissing(row.stockTotal) ? MISSING : formatNumber(row.stockTotal))}</td>
           <td>${productSkuCell(row)}</td>

@@ -211,8 +211,173 @@ function attachTikTokOrdersCny(result, rateMap) {
   return result;
 }
 
+/** TikTok 日粒度汇总行里的金额字段（经营数据 / 广告 / 诊断同源）。 */
+const TIKTOK_DAILY_MONEY_FIELDS = Object.freeze([
+  'spend', 'gmvOrderTotal', 'gmvSubtotal', 'gmvSettled', 'refunds',
+  'commission', 'shipping', 'cancellations', 'baselineNaturalGmv', 'incrementalGmv',
+]);
+
+/** TikTok 店铺表现（直播 / 视频 / 漏斗）里的金额字段。 */
+const TIKTOK_PERFORMANCE_MONEY_FIELDS = Object.freeze([
+  'gmv', 'avgOrderValue', 'refunds', 'shippingFees',
+  'liveGmv', 'liveIndirectGmv', 'liveAttributedGmv',
+  'creatorLiveGmv', 'creatorLiveIndirectGmv', 'creatorLiveAttributedGmv',
+  'sellerLiveGmv', 'sellerLiveIndirectGmv', 'sellerLiveAttributedGmv',
+  'videoGmv', 'videoIndirectGmv', 'videoAttributedGmv',
+  'creatorVideoGmv', 'creatorVideoIndirectGmv', 'creatorVideoAttributedGmv',
+  'sellerVideoGmv', 'sellerVideoAttributedGmv',
+  'searchGmv', 'shopTabGmv', 'otherTrafficGmv',
+  'sellerProductCardGmv', 'affiliateProductCardGmv',
+  'creatorGmv', 'creatorAttributedGmv',
+]);
+
+/** 给对象上存在的每个金额字段挂一个 <field>Cny；原币字段不动。 */
+function attachFieldsCny(target, fields, currency, rateMap, missing) {
+  if (!target || typeof target !== 'object') return;
+  for (const field of fields) {
+    if (!(field in target)) continue;
+    target[`${field}Cny`] = convertToCny(target[field], currency, rateMap, missing);
+  }
+}
+
+/** 从一组行里取第一个有效币种（3 位字母）。 */
+function firstCurrency(rows = []) {
+  for (const row of rows || []) {
+    const code = row && row.currency ? String(row.currency).trim().toUpperCase() : '';
+    if (/^[A-Z]{3}$/.test(code)) return code;
+  }
+  return '';
+}
+
+/**
+ * TikTok 经营数据：按口径汇总与日粒度行都换算。
+ * byBasis 每个口径各带自己的币种，绝不跨币种合计。
+ */
+function attachTikTokOverviewCny(result, rateMap) {
+  const missing = new Set();
+  for (const basis of Object.values(result.byBasis || {})) {
+    attachFieldsCny(basis, TIKTOK_DAILY_MONEY_FIELDS, basis.currency, rateMap, missing);
+  }
+  for (const row of result.daily || []) {
+    attachFieldsCny(row, TIKTOK_DAILY_MONEY_FIELDS, row.currency, rateMap, missing);
+  }
+  result.fx = fxMeta(rateMap, missing);
+  return result;
+}
+
+/** TikTok 广告日明细（/tiktok/marketing/daily）：每行按自己的币种换算。 */
+function attachTikTokDailyRowsCny(result, rateMap) {
+  const missing = new Set();
+  for (const row of result.rows || []) {
+    attachFieldsCny(row, TIKTOK_DAILY_MONEY_FIELDS, row.currency, rateMap, missing);
+  }
+  result.fx = fxMeta(rateMap, missing);
+  return result;
+}
+
+/** TikTok 商品成交排行（/products）：商品金额与折扣按订单币种换算。 */
+function attachTikTokProductSummaryCny(result, rateMap) {
+  const missing = new Set();
+  const fallbackCurrency = result.currency || firstCurrency(result.products);
+  for (const row of result.products || []) {
+    attachFieldsCny(
+      row,
+      ['gmvOrderTotal', 'gmvSubtotal', 'gmvSettled', 'grossAmount', 'discounts', 'price'],
+      row.currency || fallbackCurrency, rateMap, missing,
+    );
+  }
+  result.fx = fxMeta(rateMap, missing);
+  return result;
+}
+
+/** 经营数据页「最近订单」（/orders）：订单实付 / 货款小计 / 结算 / 运费。 */
+function attachTikTokRecentOrdersCny(result, rateMap) {
+  const missing = new Set();
+  for (const row of result.orders || []) {
+    attachFieldsCny(
+      row,
+      ['gmvOrderTotal', 'gmvSubtotal', 'gmvSettled', 'shippingFee', 'cancellations'],
+      row.currency, rateMap, missing,
+    );
+  }
+  result.fx = fxMeta(rateMap, missing);
+  return result;
+}
+
+/** TikTok 广告诊断：指标里只有金额项换算，比值不动。 */
+function attachTikTokAdsDiagnosisCny(diagnosis, rateMap, currency = '') {
+  const missing = new Set();
+  const metrics = diagnosis.metrics || {};
+  const code = String(currency || metrics.currency || '').trim().toUpperCase();
+  if (code) metrics.currency = code;
+  for (const field of ['attributedSpend', 'attributedGmv', 'paidSpend', 'netProceeds', 'settledRevenue']) {
+    if (field in metrics) metrics[`${field}Cny`] = convertToCny(metrics[field], code, rateMap, missing);
+  }
+  diagnosis.fx = fxMeta(rateMap, missing);
+  return diagnosis;
+}
+
+/** 店铺表现对象（直播 / 视频 / 漏斗与健康页共用）。 */
+function attachPerformanceCny(performance, rateMap, missing) {
+  if (!performance || typeof performance !== 'object') return;
+  attachFieldsCny(performance, TIKTOK_PERFORMANCE_MONEY_FIELDS, performance.currency, rateMap, missing);
+}
+
+/** TikTok 店铺健康：附带经营表现（performance）换算。 */
+function attachTikTokHealthCny(result, rateMap) {
+  const missing = new Set();
+  attachPerformanceCny(result.performance, rateMap, missing);
+  result.fx = fxMeta(rateMap, missing);
+  return result;
+}
+
+/** TikTok 直播与视频成交（/live）：按天行 + 区间汇总。 */
+function attachTikTokLiveCny(result, rateMap) {
+  const missing = new Set();
+  for (const row of result.rows || []) {
+    attachFieldsCny(row, TIKTOK_PERFORMANCE_MONEY_FIELDS, row.currency, rateMap, missing);
+  }
+  attachPerformanceCny(result.summary, rateMap, missing);
+  result.fx = fxMeta(rateMap, missing);
+  return result;
+}
+
+/** TikTok 达人概览（/creators）：达人行 + 汇总 + 店铺表现里的达人成交。 */
+function attachTikTokCreatorsCny(result, rateMap) {
+  const missing = new Set();
+  const rows = result.rows || [];
+  const performance = result.performance || null;
+  const currency = firstCurrency(rows) || (performance && performance.currency) || '';
+  for (const row of rows) {
+    attachFieldsCny(row, ['gmv', 'videoGmv', 'liveGmv', 'gpm', 'liveGpm', 'videoGpm'], row.currency, rateMap, missing);
+  }
+  const summary = result.summary || {};
+  if (!summary.currency && currency) summary.currency = currency;
+  summary.gmvCny = convertToCny(summary.gmv, summary.currency || currency, rateMap, missing);
+  attachPerformanceCny(performance, rateMap, missing);
+  result.fx = fxMeta(rateMap, missing);
+  return result;
+}
+
+/** TikTok 商品档案（/products/catalog）：售价区间与每个 SKU 的单价。 */
+function attachTikTokProductCatalogCny(result, rateMap) {
+  const missing = new Set();
+  for (const row of result.rows || []) {
+    attachFieldsCny(row, ['priceMin', 'priceMax', 'price'], row.currency, rateMap, missing);
+    for (const sku of row.skus || []) {
+      if (!('price' in sku)) continue;
+      sku.priceCny = convertToCny(sku.price, sku.currency || row.currency, rateMap, missing);
+    }
+  }
+  result.fx = fxMeta(rateMap, missing);
+  return result;
+}
+
 module.exports = {
-  CNY, buildRateMap, convertToCny, convertMoneyMap, fxMeta,
+  CNY, buildRateMap, convertToCny, convertMoneyMap, fxMeta, firstCurrency,
   attachSummaryCny, attachStatsCny, attachRegionsCny,
   attachCardsCny, attachListCny, attachDetailCny, attachTikTokOrdersCny,
+  attachTikTokOverviewCny, attachTikTokDailyRowsCny, attachTikTokProductSummaryCny,
+  attachTikTokRecentOrdersCny, attachTikTokAdsDiagnosisCny, attachTikTokHealthCny,
+  attachTikTokLiveCny, attachTikTokCreatorsCny, attachTikTokProductCatalogCny,
 };

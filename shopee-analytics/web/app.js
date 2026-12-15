@@ -3772,17 +3772,40 @@ $('#adGroupDropzone').addEventListener('drop', event => { state.adGroupFiles = A
 // ★ 金额口径切换器由 FxUi 渲染 —— 它排在 app.js 后面加载，
 //   所以要等 load 事件（所有 defer 脚本都跑完）再挂，避免读到还不存在的全局。
 window.addEventListener('load', () => {
+  window.FxUi?.mountAll?.();
   window.FxUi?.mountSwitcher();
   window.FxUi?.mountSwitcher('#fxSettingsMode');
   window.FxUi?.mountSwitcher('#fxModeSwitchTikTok', '#fxModeHintTikTok');
 });
 
-// 换算金额由后端随订单数据一起返回 —— 切换口径时按缓存重绘，不必重新请求平台。
+/** 切换金额口径后，按当前 TikTok 视图重新拉取并渲染（换算值由后端给）。 */
+function reloadTikTokViewForFx() {
+  if (state.view === 'tiktok') {
+    loadTikTokData().catch(() => {});
+    loadTikTokAds().catch(() => {});
+  } else if (state.view === 'tiktok-orders') {
+    loadTikTokOrders().catch(() => {});
+  } else if (state.view === 'tiktok-products') {
+    loadTikTokProductCatalog().catch(() => {});
+  } else if (state.view === 'tiktok-store') {
+    loadTikTokStoreDiagnosis().catch(() => {});
+  } else if (state.view === 'tiktok-ads') {
+    loadTikTokAdsDiagnosis().catch(() => {});
+  } else if (state.view === 'tiktok-health') {
+    loadTikTokHealth().catch(() => {});
+  } else if (state.view === 'tiktok-creators') {
+    loadTikTokCreators().catch(() => {});
+  } else if (state.view === 'tiktok-funnel') {
+    loadTikTokFunnel().catch(() => {});
+  }
+}
+
+// 换算金额由后端随数据一起返回 —— 切换口径时按缓存重绘，不必重新请求平台。
 window.addEventListener('fx:modechange', () => {
   window.ShopeeOrders?.rerender?.();
   window.OrdersInsights?.refresh?.();
   window.OrdersManage?.refresh?.();
-  if (state.view === 'tiktok-orders') loadTikTokOrders();
+  reloadTikTokViewForFx();
 });
 
 init();
