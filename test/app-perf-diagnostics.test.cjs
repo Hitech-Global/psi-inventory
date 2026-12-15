@@ -83,7 +83,7 @@ test('query opt-in records page render, navigation, and API timings without quer
   const report = win.PSIPerfDiagnostics.snapshot();
 
   assert.equal(report.enabled, true);
-  assert.equal(report.pageCoverage.configured, 37);
+  assert.equal(report.pageCoverage.configured, 38);
   assert.equal(report.pageCoverage.installed, 1);
   assert.equal(report.pageRender.length, 1);
   assert.equal(report.pageRender[0].key, 'inventory');
@@ -116,4 +116,34 @@ test('failed page render and API calls are counted and errors still propagate', 
   assert.equal(report.pageRender[0].errors, 1);
   assert.equal(report.apiByRoute[0].errors, 1);
   assert.equal(report.apiByPage[0].errors, 1);
+});
+
+test('opt-in browser observers report native event, long-task and same-origin API timings without private payloads',()=>{
+ const browser=createBrowser({search:'?perf=1'}),win=browser.sandbox,observers={};
+ win.URL=URL;
+ win.PerformanceObserver=class{
+  static supportedEntryTypes=['event','longtask','resource'];
+  constructor(callback){this.callback=callback;}
+  observe(options){observers[options.type]=this;}
+ };
+ win.renderPriceSystem=()=>{};
+ browser.fireDOMContentLoaded();
+ const emit=(type,entries)=>observers[type].callback({getEntries:()=>entries});
+ emit('event',[{name:'click',interactionId:1,duration:24,target:{textContent:'private-value'}},{name:'click',interactionId:2,duration:160},{name:'mouseover',interactionId:0,duration:200}]);
+ emit('longtask',[{duration:65},{duration:105}]);
+ emit('resource',[{name:'https://psi-inventory.onrender.com/api/inventory?keyword=secret-sku',initiatorType:'fetch',duration:45},{name:'https://elsewhere.example/api/inventory?secret=1',initiatorType:'fetch',duration:999},{name:'https://psi-inventory.onrender.com/app.js',initiatorType:'script',duration:999}]);
+ const report=win.PSIPerfDiagnostics.snapshot(),m=report.browserMeasurements;
+ assert.equal(report.pageCoverage.installed,1);
+ assert.equal(m.supported.length,3);
+ assert.equal(m.sampledInteractionEvents[0].count,2);assert.equal(m.sampledInteractionEvents[0].p95Ms,160);
+ assert.equal(m.longTasks.count,2);assert.equal(m.longTasks.maxMs,105);
+ assert.equal(m.networkByRoute.length,1);assert.equal(m.networkByRoute[0].key,'/api/inventory');assert.equal(m.networkByRoute[0].avgMs,45);
+ const serialized=JSON.stringify(report);assert.ok(!serialized.includes('secret-sku')&&!serialized.includes('private-value')&&!serialized.includes('elsewhere.example'));
+ win.PSIPerfDiagnostics.reset();assert.equal(win.PSIPerfDiagnostics.snapshot().browserMeasurements.longTasks.count,0);
+});
+test('native observers are not installed in normal use and missing browser features are harmless',()=>{
+ const browser=createBrowser(),win=browser.sandbox;let count=0;win.PerformanceObserver=class{constructor(){count++;}};
+ browser.fireDOMContentLoaded();assert.equal(count,0);
+ assert.equal(win.PSIPerfDiagnostics.snapshot().browserMeasurements.supported.length,0);
+ const enabled=createBrowser({search:'?perf=1'});enabled.fireDOMContentLoaded();assert.equal(enabled.sandbox.PSIPerfDiagnostics.snapshot().browserMeasurements.supported.length,0);
 });
