@@ -99,6 +99,9 @@ function normalizeShopPerformanceDay(data, expectedDate = null) {
   const traffic = interval.traffic || {};
   const breakdowns = interval.breakdowns || {};
   const contentBreakdown = Array.isArray(breakdowns.content_breakdown) ? breakdowns.content_breakdown : [];
+  const shopTabSearch = breakdowns.shop_tab_and_search && typeof breakdowns.shop_tab_and_search === 'object'
+    ? breakdowns.shop_tab_and_search
+    : {};
   const gmv = readMoney(sales.gmv);
   const currency = gmv.currency
     || readMoney(sales.live_gmv).currency
@@ -114,6 +117,7 @@ function normalizeShopPerformanceDay(data, expectedDate = null) {
     customersCount: toNumber(sales.customers_count),
     avgOrderValue: readMoney(sales.avg_order_value).amount,
     refunds: readMoney(sales.refunds).amount,
+    shippingFees: readMoney(sales.shipping_fees).amount,
     liveGmv: readMoney(sales.live_gmv).amount,
     liveIndirectGmv: readMoney(sales.live_indirect_gmv).amount,
     liveAttributedGmv: readMoney(sales.live_attributed_gmv).amount,
@@ -132,9 +136,18 @@ function normalizeShopPerformanceDay(data, expectedDate = null) {
     sellerVideoGmv: readMoney(sales.seller_video_gmv).amount,
     sellerVideoAttributedGmv: readMoney(sales.seller_video_attributed_gmv).amount,
     productImpressions: toNumber(traffic.product_impressions),
+    uniqueProductImpressions: toNumber(traffic.unique_product_impressions),
     productClicks: toNumber(traffic.product_clicks),
+    uniqueClicks: toNumber(traffic.unique_clicks),
     avgVisitors: toNumber(traffic.avg_visitors),
     avgPageViews: toNumber(traffic.avg_page_views),
+    avgConversationRate: toNumber(traffic.avg_conversation_rate),
+    // breakdowns：平台给的归因拆分。各字段口径不同，不能相加。
+    searchGmv: readMoney(shopTabSearch.search_attributed).amount,
+    shopTabGmv: readMoney(shopTabSearch.shop_tab_attributed).amount,
+    otherTrafficGmv: readMoney(shopTabSearch.others).amount,
+    sellerProductCardGmv: readMoney(breakdowns.seller_product_card_gmv).amount,
+    affiliateProductCardGmv: readMoney(breakdowns.affiliate_product_card_attributed_gmv).amount,
     contentBreakdown,
     latestAvailableDate: data && data.latest_available_date ? String(data.latest_available_date).slice(0, 10) : null,
     raw: data || {},
@@ -143,13 +156,15 @@ function normalizeShopPerformanceDay(data, expectedDate = null) {
 
 /** 可加总的字段。空值不参与相加；全为空时结果是 null 而不是 0。 */
 const SUMMABLE_FIELDS = Object.freeze([
-  'gmv', 'ordersCount', 'itemsSold', 'customersCount', 'refunds',
+  'gmv', 'ordersCount', 'itemsSold', 'customersCount', 'refunds', 'shippingFees',
   'liveGmv', 'liveAttributedGmv',
   'creatorLiveGmv', 'creatorLiveAttributedGmv',
   'sellerLiveGmv', 'sellerLiveAttributedGmv',
   'videoGmv', 'videoAttributedGmv',
   'creatorVideoGmv', 'creatorVideoAttributedGmv',
-  'sellerVideoGmv', 'productImpressions', 'productClicks', 'avgVisitors',
+  'sellerVideoGmv', 'productImpressions', 'uniqueProductImpressions', 'productClicks',
+  'uniqueClicks', 'avgVisitors',
+  'searchGmv', 'shopTabGmv', 'otherTrafficGmv', 'sellerProductCardGmv', 'affiliateProductCardGmv',
 ]);
 
 /** 把可空数字相加：任一为 null 时返回另一个，全为 null 时返回 null。 */
@@ -284,6 +299,7 @@ class TikTokPerformanceRepository {
       itemsSold: totals.itemsSold,
       customersCount: totals.customersCount,
       refunds: totals.refunds,
+      shippingFees: totals.shippingFees,
       liveGmv: totals.liveGmv,
       liveAttributedGmv: totals.liveAttributedGmv,
       creatorLiveGmv: creatorLive,
@@ -296,8 +312,15 @@ class TikTokPerformanceRepository {
       creatorVideoAttributedGmv: creatorAttributedVideo,
       sellerVideoGmv: totals.sellerVideoGmv,
       productImpressions: totals.productImpressions,
+      uniqueProductImpressions: totals.uniqueProductImpressions,
       productClicks: totals.productClicks,
+      uniqueClicks: totals.uniqueClicks,
       avgVisitors: totals.avgVisitors,
+      searchGmv: totals.searchGmv,
+      shopTabGmv: totals.shopTabGmv,
+      otherTrafficGmv: totals.otherTrafficGmv,
+      sellerProductCardGmv: totals.sellerProductCardGmv,
+      affiliateProductCardGmv: totals.affiliateProductCardGmv,
       creatorGmv: creatorLive === null && creatorVideo === null ? null : (creatorLive || 0) + (creatorVideo || 0),
       creatorAttributedGmv: creatorAttributedLive === null && creatorAttributedVideo === null
         ? null

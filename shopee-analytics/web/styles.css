@@ -2389,3 +2389,6 @@ tbody tr[data-campaign]:hover,.item-table-wrap tbody tr[data-item]:hover,
 .tiktok-product-skus{display:flex;flex-direction:column;gap:3px;white-space:normal;min-width:190px}
 .tiktok-product-sku-line{display:flex;gap:6px;align-items:baseline;font-size:11px;color:#6b7280}
 .tiktok-product-sku-line strong{color:#3a3a3c;font-weight:500}
+
+/* ── TikTok 漏斗：行数变多后放宽容器高度，一屏尽量多显示几组指标 ── */
+#view-tiktok-funnel .funnel-table-wrap{max-height:min(78vh,880px)}

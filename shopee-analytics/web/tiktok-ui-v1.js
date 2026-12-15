@@ -967,13 +967,46 @@
       key: 'traffic', label: '流量漏斗', kind: 'body',
       rows: [
         { key: 'productImpressions', label: '商品曝光', format: 'number' },
+        { key: 'uniqueProductImpressions', label: '独立曝光', format: 'number' },
         { key: 'productClicks', label: '商品点击', format: 'number' },
+        { key: 'uniqueClicks', label: '独立点击', format: 'number' },
         { key: 'ctr', label: '点击率', format: 'percent' },
         { key: 'avgVisitors', label: '店铺访客', format: 'number' },
         { key: 'avgPageViews', label: '浏览量', format: 'number' },
+        { key: 'avgConversationRate', label: '会话率', format: 'percent' },
         { key: 'ordersCount', label: '订单数', format: 'number' },
         { key: 'conversionRate', label: '下单转化率', format: 'percent' },
         { key: 'gmv', label: 'GMV', format: 'money' },
+      ],
+    },
+    {
+      key: 'sales', label: '成交与费用', kind: 'body',
+      rows: [
+        { key: 'itemsSold', label: '件数', format: 'number' },
+        { key: 'avgOrderValue', label: '客单价', format: 'money' },
+        { key: 'refunds', label: '退款', format: 'money' },
+        { key: 'shippingFees', label: '运费', format: 'money' },
+      ],
+    },
+    {
+      key: 'content', label: '直播与视频成交', kind: 'body',
+      rows: [
+        { key: 'liveGmv', label: '直播 GMV', format: 'money' },
+        { key: 'creatorLiveGmv', label: '达人直播 GMV', format: 'money' },
+        { key: 'sellerLiveGmv', label: '商家直播 GMV', format: 'money' },
+        { key: 'videoGmv', label: '视频 GMV', format: 'money' },
+        { key: 'creatorVideoGmv', label: '达人视频 GMV', format: 'money' },
+        { key: 'sellerVideoGmv', label: '商家视频 GMV', format: 'money' },
+      ],
+    },
+    {
+      key: 'breakdown', label: '流量来源与商品卡（breakdowns）', kind: 'body',
+      rows: [
+        { key: 'searchGmv', label: '搜索成交', format: 'money' },
+        { key: 'shopTabGmv', label: '店铺页成交', format: 'money' },
+        { key: 'otherTrafficGmv', label: '其他流量成交', format: 'money' },
+        { key: 'sellerProductCardGmv', label: '商家商品卡成交', format: 'money' },
+        { key: 'affiliateProductCardGmv', label: '达人商品卡成交', format: 'money' },
       ],
     },
   ];
@@ -985,13 +1018,24 @@
   const TIKTOK_FUNNEL_SOURCE_EXPLAIN = [
     {
       title: '店铺表现数据（TikTok Shop Open API 官方接口）',
-      text: '商品曝光、商品点击、店铺访客、浏览量、订单数与 GMV 由官方店铺表现接口按天同步；'
-        + '在「平台接入」完成 TikTok Shop 授权后自动落库，未授权或同步失败时单元格显示「未同步」，不是 0。',
+      text: 'GMV、订单数、件数、客单价、退款、运费、直播 / 视频 GMV 与达人 / 商家拆分，'
+        + '由官方店铺表现接口按天同步；在「平台接入」完成 TikTok Shop 授权后自动落库，'
+        + '未授权或同步失败时单元格显示「未同步」，不是 0。',
+    },
+    {
+      title: '流量指标',
+      text: '商品曝光、独立曝光、商品点击、独立点击、店铺访客、浏览量、会话率均来自同一份店铺表现接口；'
+        + '独立曝光 / 独立点击是平台按去重口径给的数，不是用曝光 / 点击估算的。',
     },
     {
       title: '计算指标（点击率 / 下单转化率）',
       text: '点击率 = 商品点击 ÷ 商品曝光，下单转化率 = 订单数 ÷ 店铺访客，均为同日相邻两级相除；'
-        + '分母缺失时留空，不按 0 计算。',
+        + '分母缺失时留空，不按 0 计算。客单价、会话率由平台直接给出，不自行计算。',
+    },
+    {
+      title: 'breakdowns（流量来源与商品卡）',
+      text: '搜索成交、店铺页成交、其他流量成交，以及商家 / 达人商品卡成交，是平台按各归因口径给出的拆分；'
+        + '它们彼此不包含、不能相加，也不等同于总 GMV。',
     },
     {
       title: '环比变化（A/B 标）',
@@ -999,7 +1043,7 @@
     },
     {
       title: '平台不提供的字段',
-      text: 'TikTok 开放平台不提供商品级访客与流量来源（搜索 / 推荐 / 达人分流），这部分不显示，也不估算。',
+      text: 'TikTok 开放平台不提供商品级访客与访客来源占比，这部分不显示，也不估算。',
     },
   ];
 
@@ -1051,13 +1095,31 @@
 
   const FUNNEL_EMPTY_METRICS = Object.freeze({
     productImpressions: null,
+    uniqueProductImpressions: null,
     productClicks: null,
+    uniqueClicks: null,
     ctr: null,
     avgVisitors: null,
     avgPageViews: null,
+    avgConversationRate: null,
     ordersCount: null,
     conversionRate: null,
     gmv: null,
+    itemsSold: null,
+    avgOrderValue: null,
+    refunds: null,
+    shippingFees: null,
+    liveGmv: null,
+    creatorLiveGmv: null,
+    sellerLiveGmv: null,
+    videoGmv: null,
+    creatorVideoGmv: null,
+    sellerVideoGmv: null,
+    searchGmv: null,
+    shopTabGmv: null,
+    otherTrafficGmv: null,
+    sellerProductCardGmv: null,
+    affiliateProductCardGmv: null,
   });
 
   /** 构建与 Shopee buildFunnelRows 同构的 { dates, rows, missingDates }。 */
@@ -1067,13 +1129,31 @@
       eventDate: formatDate(row.eventDate),
       metrics: {
         productImpressions: row.productImpressions,
+        uniqueProductImpressions: row.uniqueProductImpressions,
         productClicks: row.productClicks,
+        uniqueClicks: row.uniqueClicks,
         ctr: funnelRate(row.productClicks, row.productImpressions),
         avgVisitors: row.avgVisitors,
         avgPageViews: row.avgPageViews,
+        avgConversationRate: row.avgConversationRate,
         ordersCount: row.ordersCount,
         conversionRate: funnelRate(row.ordersCount, row.avgVisitors),
         gmv: row.gmv,
+        itemsSold: row.itemsSold,
+        avgOrderValue: row.avgOrderValue,
+        refunds: row.refunds,
+        shippingFees: row.shippingFees,
+        liveGmv: row.liveGmv,
+        creatorLiveGmv: row.creatorLiveGmv,
+        sellerLiveGmv: row.sellerLiveGmv,
+        videoGmv: row.videoGmv,
+        creatorVideoGmv: row.creatorVideoGmv,
+        sellerVideoGmv: row.sellerVideoGmv,
+        searchGmv: row.searchGmv,
+        shopTabGmv: row.shopTabGmv,
+        otherTrafficGmv: row.otherTrafficGmv,
+        sellerProductCardGmv: row.sellerProductCardGmv,
+        affiliateProductCardGmv: row.affiliateProductCardGmv,
       },
       currency: row.currency,
     }));
