@@ -314,7 +314,16 @@ function psUpdateFieldVisibilityUI(){
 
 function tr(k){const l=typeof getLang==='function'?getLang():'zh';return (TXT[l]&&TXT[l][k])||TXT.zh[k]||k;}
 function esc(v){return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
-function fmt(v){const n=Number(v);return v==null||v===''||!Number.isFinite(n)?'—':n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}
+// Reuse the same en-US number formatters across all rendered table cells.
+// Only the existing 0–6 decimal precision choices are used; no rounding rules change.
+const psNumberFormatters=new Map();
+function psFormatNumber(value,min,max){
+ const key=min+'|'+max;
+ let formatter=psNumberFormatters.get(key);
+ if(!formatter){formatter=new Intl.NumberFormat('en-US',{minimumFractionDigits:min,maximumFractionDigits:max});psNumberFormatters.set(key,formatter);}
+ return formatter.format(value);
+}
+function fmt(v){const n=Number(v);return v==null||v===''||!Number.isFinite(n)?'—':psFormatNumber(n,2,2);}
 function forecastAverageLabel(){return tr('forecastAvg').replace('{days}',String(state.forecastStatsDays||90));}
 const PS_SALES_PERIOD_STORAGE_KEY='ps_sales_period_range';
 function psSalesPeriodDefaultRange(){
@@ -963,7 +972,7 @@ function psBindCalculationPopover() {
  window.addEventListener('resize',function(){if(psCalculationPopoverActiveCell)psHideCalculationPopover();});
 }
 function currencySymbol(code){const raw=String(code||'').trim().toUpperCase();if(!raw)return '';const dollar=String.fromCharCode(36),overrides={RMB:'¥',SGD:'S'+dollar,AUD:'A'+dollar,HKD:'HK'+dollar,CAD:'CA'+dollar,NZD:'NZ'+dollar,TWD:'NT'+dollar};if(overrides[raw])return overrides[raw];const normalized=raw==='RMB'?'CNY':raw;try{const part=new Intl.NumberFormat('en-US',{style:'currency',currency:normalized,currencyDisplay:'narrowSymbol',minimumFractionDigits:0,maximumFractionDigits:0}).formatToParts(0).find(x=>x.type==='currency');return part&&part.value||raw;}catch(_e){return raw;}}
-function formatAmountInput(value,decimalPlaces){const n=Number(value);if(value==null||value===''||!Number.isFinite(n))return '';const p=Number.isFinite(Number(decimalPlaces))?Math.max(0,Math.min(6,Number(decimalPlaces))):2;return n.toLocaleString('en-US',{maximumFractionDigits:p});}
+function formatAmountInput(value,decimalPlaces){const n=Number(value);if(value==null||value===''||!Number.isFinite(n))return '';const p=Number.isFinite(Number(decimalPlaces))?Math.max(0,Math.min(6,Number(decimalPlaces))):2;return psFormatNumber(n,0,p);}
 const _psFieldCategoriesCache=new WeakMap();
 function cats(f){
  if(!f||typeof f!=='object')return [];
@@ -1232,7 +1241,7 @@ function fieldText(v,f){
  const format=String(f.display_format||'auto'),places=Math.max(0,Math.min(6,Number.isFinite(Number(f.decimal_places))?Number(f.decimal_places):2));
  const raw=Number(v);if(!Number.isFinite(raw))return '—';
  const valueType=f.field_type==='reference'?(f.reference_value_type||'reference'):f.field_type;
- const number=value=>value.toLocaleString('en-US',{minimumFractionDigits:places,maximumFractionDigits:places});
+ const number=value=>psFormatNumber(value,places,places);
  if(format==='percent')return number(valueType==='formula'?raw*100:raw)+'%';
  if(format==='amount')return (f.unit?esc(f.unit):currency())+' '+number(raw);
  if(format==='number')return number(raw);
@@ -1385,6 +1394,8 @@ function psApplyTableSort(table,colIndex,dir){
   const compare=psCompareSortValue(a.value,b.value,dir);
   return compare||a.originalOrder-b.originalOrder;
  });
+ // A sort on an already ordered table needs no DOM detach/reattach.
+ if(decorated.every((item,index)=>item.row===rows[index]))return;
  const fragment=document.createDocumentFragment();
  decorated.forEach(function(item){fragment.appendChild(item.row);});
  tbody.appendChild(fragment);
@@ -1394,7 +1405,7 @@ function initPriceSystemTableSort(container){
  const table=container.querySelector('.ps-table-wrap table');
  if(!table||!table.tHead||!table.tHead.rows.length)return;
  const head=table.tHead.rows[0];
- Array.prototype.forEach.call(head.cells,function(th,index){
+ Array.prototype.forEach.call(head.cells,function(th){
   if(th.querySelector('input,button,select')||th.classList.contains('ps-sort-ready'))return;
   th.classList.add('ps-sort-ready');
   th.style.cursor='pointer';
@@ -1410,6 +1421,9 @@ function initPriceSystemTableSort(container){
   th.setAttribute('aria-sort','none');
   th.addEventListener('click',function(event){
    if(event.target.closest&&event.target.closest('input,button,select'))return;
+   // Visibility changes move existing header nodes; resolve their live index on click.
+   const index=th.cellIndex;
+   if(index<0||head.cells[index]!==th)return;
    const state=_psTableSort.get(table)||{col:-1,dir:'none'};
    const next=(state.col!==index||state.dir==='none')?'desc':(state.dir==='desc'?'asc':'none');
    _psTableSort.set(table,{col:index,dir:next});
