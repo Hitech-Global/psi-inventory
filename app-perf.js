@@ -406,6 +406,7 @@ function onMutation(method, url, body) {
     dashboard: 'renderDashboard',
     skus: 'renderSKUs',
     inventory: 'renderInventory',
+    'price-system': 'renderPriceSystem',
     consignment: 'renderConsignment',
     outbound: 'renderOutbound',
     replenishment: 'renderReplenishment',
@@ -446,6 +447,10 @@ function onMutation(method, url, body) {
     pageRender: [],
     navigation: [],
     api: [],
+    interactionEvents: [],
+    longTasks: [],
+    networkResources: [],
+    observerTypes: [],
     installedPages: [],
     missingPages: []
   };
@@ -460,6 +465,40 @@ function onMutation(method, url, body) {
   function diagPush(list, item) {
     list.push(item);
     if (list.length > DIAG_SAMPLE_LIMIT) list.shift();
+  }
+  // Browser-native measurements are opt-in, bounded, and never retain DOM targets or full URLs.
+  function diagInstallObservers() {
+    var Observer=global.PerformanceObserver;
+    if(typeof Observer!=='function')return;
+    var supported=Observer.supportedEntryTypes;
+    function observe(type,options,record){
+      if(supported&&supported.indexOf(type)<0)return;
+      try{
+        var observer=new Observer(function(list){
+          list.getEntries().forEach(function(entry){try{record(entry);}catch(e){}});
+        });
+        observer.observe(options);
+        diagData.observerTypes.push(type);
+      }catch(e){}
+    }
+    function duration(entry){var n=Number(entry.duration);return Number.isFinite(n)&&n>=0?Math.round(n*10)/10:null;}
+    observe('event',{type:'event',durationThreshold:16},function(entry){
+      var ms=duration(entry);
+      if(ms===null||!entry.interactionId)return;
+      // Do not retain interaction IDs, text, selectors, input values or event target.
+      var name=/^(click|pointerdown|pointerup|keydown|keyup|mousedown|mouseup|touchstart|touchend)$/.test(entry.name)?entry.name:'other';
+      diagPush(diagData.interactionEvents,{name:name,durationMs:ms});
+    });
+    observe('longtask',{type:'longtask'},function(entry){
+      var ms=duration(entry);if(ms!==null)diagPush(diagData.longTasks,{durationMs:ms});
+    });
+    observe('resource',{type:'resource'},function(entry){
+      if(entry.initiatorType!=='fetch'&&entry.initiatorType!=='xmlhttprequest')return;
+      var url=new URL(entry.name,global.location.href);
+      if(url.origin!==new URL(global.location.href).origin||url.pathname.indexOf('/api/')!==0)return;
+      var ms=duration(entry);if(ms===null)return;
+      diagPush(diagData.networkResources,{path:diagApiPath(url.pathname),durationMs:ms});
+    });
   }
   function diagApiPath(url) {
     var path = String(url || '').split(/[?#]/)[0];
@@ -519,7 +558,7 @@ function onMutation(method, url, body) {
     var total = values.reduce(function (sum, value) { return sum + value; }, 0);
     function percentile(p) {
       if (!values.length) return 0;
-      return Math.round(values[Math.floor((values.length - 1) * p)] * 10) / 10;
+      return Math.round(values[Math.max(0,Math.ceil(values.length*p)-1)] * 10) / 10;
     }
     return {
       count: rows.length,
@@ -556,6 +595,13 @@ function onMutation(method, url, body) {
       navigation: diagGroup(diagData.navigation, function (row) { return row.page; }),
       apiByRoute: diagGroup(diagData.api, function (row) { return row.method + ' ' + row.path; }),
       apiByPage: diagGroup(diagData.api, function (row) { return row.page; }),
+      browserMeasurements: {
+        supported: diagData.observerTypes.slice(),
+        // Sampled Event Timing durations are not the web-vitals INP metric.
+        sampledInteractionEvents: diagGroup(diagData.interactionEvents,function(row){return row.name;}),
+        longTasks: diagStats(diagData.longTasks),
+        networkByRoute: diagGroup(diagData.networkResources,function(row){return row.path;})
+      },
       recentPageRender: diagData.pageRender.slice(-30),
       recentApi: diagData.api.slice(-50),
       pageCache: pageCacheStats(),
@@ -571,6 +617,8 @@ function onMutation(method, url, body) {
           global.console.table(report.navigation);
           global.console.table(report.apiByRoute);
           global.console.table(report.apiByPage);
+          global.console.table(report.browserMeasurements.sampledInteractionEvents);
+          global.console.table(report.browserMeasurements.networkByRoute);
         }
         if (typeof global.console.groupEnd === 'function') global.console.groupEnd();
       } catch (e) {}
@@ -581,6 +629,9 @@ function onMutation(method, url, body) {
     diagData.pageRender.length = 0;
     diagData.navigation.length = 0;
     diagData.api.length = 0;
+    diagData.interactionEvents.length = 0;
+    diagData.longTasks.length = 0;
+    diagData.networkResources.length = 0;
     return true;
   }
   function diagWrapRenderer(page, functionName) {
@@ -618,6 +669,7 @@ function onMutation(method, url, body) {
   }
   function diagInstall() {
     if (!PERF) return;
+    diagInstallObservers();
     Object.keys(DIAG_PAGE_RENDERERS).forEach(function (page) {
       diagWrapRenderer(page, DIAG_PAGE_RENDERERS[page]);
     });
