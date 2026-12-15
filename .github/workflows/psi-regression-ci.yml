@@ -335,6 +335,8 @@ jobs:
         run: node --test test/ci-single-date-filter.test.cjs
       - name: Test Mac-style CI expense modal and currency handling
         run: node test/ci-expense-modal-mac.test.cjs
+      - name: Test CI list asynchronous settlement equivalence
+        run: node --test test/ci-list-perf.test.cjs test/ci-payment-unify.test.cjs
       - name: Test CI freight batched reads and real API currency semantics
         run: node --test test/ci-freight-summary-bulk.test.cjs test/shared-logistics-fee-api.test.cjs
       - name: Test CI shared freight summary and detail display

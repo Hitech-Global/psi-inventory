@@ -11643,7 +11643,8 @@ function getPiTransitAssets(foreignToRmbMap, piScopeSql, piScopeParams, opts) {
   return { totalOrig, totalCny, byCountryCny, missingRates, details, detailsBySku };
 }
 
-app.get('/api/commercial-invoices', requireApiPermission('ci_view'), asyncHandler((req, res) => {
+app.get('/api/commercial-invoices', requireApiPermission('ci_view'), asyncHandler(async (req, res) => {
+  await readCIListPlan((function*(){
   const { inbound_status, logistics_display_status, keyword, related_pi, country, warehouse, brand, clearance_type, ci_status } = req.query;
   // 差异 = CI金额 - 已付定金 - 应付尾款（付款闭环校验）
   let sql = 'SELECT *, (goods_amount + COALESCE(vat_amount, 0) - COALESCE(actual_deducted_deposit, 0) - COALESCE(payable_balance, 0)) AS amount_difference FROM commercial_invoices WHERE 1=1';
@@ -11660,7 +11661,7 @@ app.get('/api/commercial-invoices', requireApiPermission('ci_view'), asyncHandle
   else if (clearance_type === 'domestic') { sql += " AND trade_mode = 'domestic'"; }
   else if (clearance_type === 'unset') { sql += " AND COALESCE(clearance_type, '') = ''"; }
   sql += ' ORDER BY created_at DESC';
-  let rows = query(sql, params).rows;
+  let rows = (yield [sql, params]).rows;
 
   // CI/PL PERF-01：列表响应剥离 base64 附件大字段（attachment/pl_attachment/shipping_attachments
   // 单个可达 10MB，列表不消费；shipping_attachments 有专属按需接口 /:id/shipping-attachments，
@@ -11669,7 +11670,7 @@ app.get('/api/commercial-invoices', requireApiPermission('ci_view'), asyncHandle
 
   // CI/PAYMENT UNIFY：运营 CI 尾款付款事实统一取自 payable_items settlement（Single Source of Truth）
   // CI/PL PERF-01：批量化（输出与单条版逐字段一致；查询数 O(1) 常数，消除 N+1）
-  const opFactsMap = computeOperatingCIBalancePaymentFactsBulk(rows.map(r => r.id));
+  const opFactsMap = yield* computeOperatingCIBalancePaymentFactsBulkPlan(rows.map(r => r.id));
   rows.forEach(r => {
     const f = opFactsMap.get(r.id);
     if (f) Object.assign(r, f);
@@ -11681,7 +11682,7 @@ app.get('/api/commercial-invoices', requireApiPermission('ci_view'), asyncHandle
   const logisticsMap = {}; // ci_id → { batch_nos: [], logistics_statuses: [] }
   if (ciIds.length > 0) {
     const placeholders = ciIds.map(() => '?').join(',');
-    const lbRows = query(`SELECT id, batch_no, related_ci_id, logistics_status FROM logistics_batches WHERE related_ci_id IN (${placeholders})`, ciIds).rows;
+    const lbRows = (yield [`SELECT id, batch_no, related_ci_id, logistics_status FROM logistics_batches WHERE related_ci_id IN (${placeholders})`, ciIds]).rows;
     lbRows.forEach(lb => {
       if (!logisticsMap[lb.related_ci_id]) logisticsMap[lb.related_ci_id] = { batch_nos: [], logistics_statuses: [] };
       logisticsMap[lb.related_ci_id].batch_nos.push(lb.batch_no);
@@ -11693,7 +11694,7 @@ app.get('/api/commercial-invoices', requireApiPermission('ci_view'), asyncHandle
   const inboundMap = {}; // ci_id → 'none' | 'partial' | 'completed'
   if (ciIds.length > 0) {
     const placeholders = ciIds.map(() => '?').join(',');
-    const itemRows = query(`SELECT ci_id, shipped_qty, inbound_qty FROM commercial_invoice_items WHERE ci_id IN (${placeholders})`, ciIds).rows;
+    const itemRows = (yield [`SELECT ci_id, shipped_qty, inbound_qty FROM commercial_invoice_items WHERE ci_id IN (${placeholders})`, ciIds]).rows;
     const ciItemMap = {}; // ci_id → { totalShipped, totalInbound }
     itemRows.forEach(it => {
       if (!ciItemMap[it.ci_id]) ciItemMap[it.ci_id] = { totalShipped: 0, totalInbound: 0 };
@@ -11742,6 +11743,7 @@ app.get('/api/commercial-invoices', requireApiPermission('ci_view'), asyncHandle
 
   if (!ciCanViewAmounts(req)) rows.forEach(r => ciRedactOperational(r, false));
   res.json(rows);
+  })());
 }));
 
 // P2-LOGISTICS-CLOSED-LOOP: 可生成 PL 的 CI 列表（CI 创建即代表出货事实成立，不依赖 ci_status=shipped）
@@ -16244,7 +16246,38 @@ function payableItemsSettledMinor(itemIds) {
 
 // Single source of truth for paid/deduction/rounding per payable item.
 // PR-level deduction and rounding are allocated across all PR items based on their remaining cents.
+// Execute the same read-only query plan with either the existing synchronous
+// adapter or the asynchronous PostgreSQL client. Financial math is shared,
+// not copied; transaction/write callers keep their original synchronous API.
+function runReadPlanSync(plan) {
+  let step=plan.next();
+  while(!step.done) {
+    let result;
+    try { result=query(...step.value); }
+    catch(e) { step=plan.throw(e); continue; }
+    step=plan.next(result);
+  }
+  return step.value;
+}
+async function runReadPlanAsync(plan, aq) {
+  let step=plan.next();
+  while(!step.done) {
+    let result;
+    try { result={rows:await aq(...step.value)}; }
+    catch(e) { step=plan.throw(e); continue; }
+    step=plan.next(result);
+  }
+  return step.value;
+}
+function readCIListPlan(plan) {
+  return (process.env.DB_DRIVER||'sqlite').toLowerCase()==='pg'
+    ? withAsyncPoolClient(aq=>runReadPlanAsync(plan,aq))
+    : Promise.resolve(runReadPlanSync(plan));
+}
 function payableItemsSettlementBreakdown(itemIds, opts) {
+  return runReadPlanSync(payableItemsSettlementBreakdownPlan(itemIds, opts));
+}
+function* payableItemsSettlementBreakdownPlan(itemIds, opts) {
   const excludeLegacy = !!(opts && opts.excludeLegacy);
   const excludeHistoricalOpening = !!(opts && opts.excludeHistoricalOpening);
   const result = new Map();
@@ -16253,7 +16286,7 @@ function payableItemsSettlementBreakdown(itemIds, opts) {
   if (!ids.length) return result;
   if (!excludeHistoricalOpening) {
     try {
-      query("SELECT pi.id, h.historical_paid_amount FROM payable_items pi JOIN historical_commercial_invoices h ON h.id = pi.source_id WHERE pi.id IN (" + ids.map(() => '?').join(',') + ") AND pi.source_type = 'historical_ci' AND COALESCE(h.historical_paid_amount, 0) > 0 AND NOT EXISTS (SELECT 1 FROM payment_requests pr WHERE pr.id = h.payment_request_id AND pr.approval_status NOT IN ('cancelled','rejected') AND pr.payment_status NOT IN ('cancelled','rejected'))", ids).rows.forEach(r => {
+      (yield ["SELECT pi.id, h.historical_paid_amount FROM payable_items pi JOIN historical_commercial_invoices h ON h.id = pi.source_id WHERE pi.id IN (" + ids.map(() => '?').join(',') + ") AND pi.source_type = 'historical_ci' AND COALESCE(h.historical_paid_amount, 0) > 0 AND NOT EXISTS (SELECT 1 FROM payment_requests pr WHERE pr.id = h.payment_request_id AND pr.approval_status NOT IN ('cancelled','rejected') AND pr.payment_status NOT IN ('cancelled','rejected'))", ids]).rows.forEach(r => {
         const item = result.get(r.id);
         if (item) item.paidMinor += amountToMinor(r.historical_paid_amount);
       });
@@ -16261,47 +16294,47 @@ function payableItemsSettlementBreakdown(itemIds, opts) {
       if (!/no such table|does not exist/i.test(String(e && e.message || e))) throw e;
     }
   }
-  const selectedPriRows = query(
+  const selectedPriRows = (yield [
     `SELECT pri.id, pri.payable_item_id, pri.payment_request_id, pri.requested_amount_minor
      FROM payment_request_items pri JOIN payment_requests pr ON pr.id = pri.payment_request_id
      WHERE pri.payable_item_id IN (${ids.map(() => '?').join(',')})
        AND pr.payment_status NOT IN ('cancelled','rejected')
        AND pr.approval_status NOT IN ('cancelled','rejected')`,
     ids
-  ).rows || [];
+  ]).rows || [];
   if (!selectedPriRows.length) return result;
   const prIds = [...new Set(selectedPriRows.map(r => r.payment_request_id))];
-  const priRows = query(
+  const priRows = (yield [
     `SELECT id, payable_item_id, payment_request_id, requested_amount_minor
      FROM payment_request_items WHERE payment_request_id IN (${prIds.map(() => '?').join(',')}) ORDER BY id`,
     prIds
-  ).rows || [];
+  ]).rows || [];
   const priIds = priRows.map(r => r.id);
   const paidByPri = new Map();
-  query(
+  (yield [
     `SELECT payment_request_item_id, SUM(allocated_amount_minor) AS paid_minor
      FROM payment_allocations WHERE status = 'reconciled'
        AND payment_request_item_id IN (${priIds.map(() => '?').join(',')})
      GROUP BY payment_request_item_id`,
     priIds
-  ).rows.forEach(r => paidByPri.set(r.payment_request_item_id, Number(r.paid_minor || 0)));
+  ]).rows.forEach(r => paidByPri.set(r.payment_request_item_id, Number(r.paid_minor || 0)));
   const legacyByPr = new Map(), eventsByPr = new Map();
   if (!excludeLegacy) {
-    query(
+    (yield [
       `SELECT payment_request_id, SUM(amount) AS amt FROM payment_settlement_logs
        WHERE status = 'applied' AND event_type = 'payment' AND is_legacy = 1
          AND payment_request_id IN (${prIds.map(() => '?').join(',')})
        GROUP BY payment_request_id`,
       prIds
-    ).rows.forEach(r => legacyByPr.set(r.payment_request_id, amountToMinor(r.amt)));
+    ]).rows.forEach(r => legacyByPr.set(r.payment_request_id, amountToMinor(r.amt)));
   }
-  query(
+  (yield [
     `SELECT payment_request_id, event_type, SUM(amount) AS amt FROM payment_settlement_logs
      WHERE status = 'applied' AND event_type IN ('deduction','rounding')
        AND payment_request_id IN (${prIds.map(() => '?').join(',')})
      GROUP BY payment_request_id, event_type`,
     prIds
-  ).rows.forEach(r => {
+  ]).rows.forEach(r => {
     if (!eventsByPr.has(r.payment_request_id)) eventsByPr.set(r.payment_request_id, { deduction: 0, rounding: 0 });
     eventsByPr.get(r.payment_request_id)[r.event_type] = amountToMinor(r.amt);
   });
@@ -17655,30 +17688,33 @@ function computeHistoricalCIPaymentFacts(hciId) {
 // payableItemsSettlementBreakdown SSOT 一次集合查询）+ pending 审批批量（按 item→hci 内存归组）。
 // 单条函数保持不动（详情接口等继续使用，口径冻结）。
 function computeHistoricalCIPaymentFactsBulk(hciIds) {
+  return runReadPlanSync(computeHistoricalCIPaymentFactsBulkPlan(hciIds));
+}
+function* computeHistoricalCIPaymentFactsBulkPlan(hciIds) {
   const ids = [...new Set((Array.isArray(hciIds) ? hciIds : []).filter(Boolean))];
   const map = new Map();
   if (!ids.length) return map;
   const ph = ids.map(() => '?').join(',');
   // 1) hci 行（一次）
-  const hciById = new Map(query(
+  const hciById = new Map((yield [
     `SELECT id, historical_paid_amount, gross_goods_amount FROM historical_commercial_invoices WHERE id IN (${ph})`,
     ids
-  ).rows.map(r => [r.id, r]));
+  ]).rows.map(r => [r.id, r]));
   // 2) 全部应付项（一次）
-  const itemRows = query(
+  const itemRows = (yield [
     `SELECT id, source_id, payable_amount_minor FROM payable_items WHERE source_type = 'historical_ci' AND source_id IN (${ph})`,
     ids
-  ).rows;
+  ]).rows;
   const itemsByHci = new Map();
   for (const it of itemRows) { if (!itemsByHci.has(it.source_id)) itemsByHci.set(it.source_id, []); itemsByHci.get(it.source_id).push(it); }
   // 3) settlement 批量（复用 SSOT payableItemsSettlementBreakdown，一次集合查询）
   const allItemIds = itemRows.map(i => i.id);
-  const bd = payableItemsSettlementBreakdown(allItemIds, { excludeLegacy: true, excludeHistoricalOpening: true });
+  const bd = yield* payableItemsSettlementBreakdownPlan(allItemIds, { excludeLegacy: true, excludeHistoricalOpening: true });
   // 4) pending 审批批量（与 hasPendingApprovalOnPayableItems 同口径，按 payable_item 归还各 hci）
   const pendingSet = new Set();
   if (allItemIds.length) {
     const phAll = allItemIds.map(() => '?').join(',');
-    query(
+    (yield [
       `SELECT pri.payable_item_id AS pid FROM payment_request_items pri
        JOIN payment_requests pr ON pr.id = pri.payment_request_id
        WHERE pri.payable_item_id IN (${phAll})
@@ -17686,7 +17722,7 @@ function computeHistoricalCIPaymentFactsBulk(hciIds) {
          AND pr.payment_status NOT IN ('cancelled','rejected')
          AND pr.approval_status NOT IN ('cancelled','rejected')`,
       allItemIds
-    ).rows.forEach(r => pendingSet.add(r.pid));
+    ]).rows.forEach(r => pendingSet.add(r.pid));
   }
   for (const hciId of ids) {
     const hci = hciById.get(hciId);
@@ -17752,16 +17788,19 @@ function computeOperatingCIBalancePaymentFacts(ciId) {
 // 查询次数从 ~7/行 降为常数 4 次：payable_items 批量 + settlement 批量（复用
 // payableItemsSettlementBreakdown SSOT）+ pending 批量 + commercial_invoices.payable_balance 批量。
 function computeOperatingCIBalancePaymentFactsBulk(ciIds) {
+  return runReadPlanSync(computeOperatingCIBalancePaymentFactsBulkPlan(ciIds));
+}
+function* computeOperatingCIBalancePaymentFactsBulkPlan(ciIds) {
   const ids = [...new Set((Array.isArray(ciIds) ? ciIds : []).filter(Boolean))];
   const map = new Map();
   if (!ids.length) return map;
   const ph = ids.map(() => '?').join(',');
   // 1) 全部 balance 应付项（一次；source 条件与单条版完全一致，无 lifecycle 过滤）
-  const itemRows = query(
+  const itemRows = (yield [
     `SELECT id, source_type, source_id, source_ci_id, payable_amount_minor FROM payable_items
      WHERE fee_type = 'balance' AND ((source_type = 'ci' AND source_id IN (${ph})) OR (source_type = 'pi' AND source_ci_id IN (${ph})))`,
     [...ids, ...ids]
-  ).rows;
+  ]).rows;
   const itemsByCi = new Map();
   for (const it of itemRows) {
     const owner = it.source_type === 'ci' ? it.source_id : it.source_ci_id;
@@ -17769,13 +17808,13 @@ function computeOperatingCIBalancePaymentFactsBulk(ciIds) {
     itemsByCi.get(owner).push(it);
   }
   // 2) settlement 批量（复用 SSOT）
-  const bd = payableItemsSettlementBreakdown(itemRows.map(i => i.id));
+  const bd = yield* payableItemsSettlementBreakdownPlan(itemRows.map(i => i.id));
   // 3) pending 审批批量（与 hasPendingApprovalOnPayableItems 同口径）
   const pendingSet = new Set();
   if (itemRows.length) {
     const allIds = itemRows.map(i => i.id);
     const phAll = allIds.map(() => '?').join(',');
-    query(
+    (yield [
       `SELECT pri.payable_item_id AS pid FROM payment_request_items pri
        JOIN payment_requests pr ON pr.id = pri.payment_request_id
        WHERE pri.payable_item_id IN (${phAll})
@@ -17783,13 +17822,13 @@ function computeOperatingCIBalancePaymentFactsBulk(ciIds) {
          AND pr.payment_status NOT IN ('cancelled','rejected')
          AND pr.approval_status NOT IN ('cancelled','rejected')`,
       allIds
-    ).rows.forEach(r => pendingSet.add(r.pid));
+    ]).rows.forEach(r => pendingSet.add(r.pid));
   }
   // 4) payable_balance 快照批量（单条版回退口径）
-  const balById = new Map(query(
+  const balById = new Map((yield [
     `SELECT id, COALESCE(payable_balance, 0) AS payable_balance FROM commercial_invoices WHERE id IN (${ph})`,
     ids
-  ).rows.map(r => [r.id, Number(r.payable_balance) || 0]));
+  ]).rows.map(r => [r.id, Number(r.payable_balance) || 0]));
   for (const ciId of ids) {
     const items = itemsByCi.get(ciId) || [];
     const pids = items.map(i => i.id);
@@ -17942,7 +17981,8 @@ function historicalCISelectSql() {
   return `SELECT h.* FROM historical_commercial_invoices h`;
 }
 
-app.get('/api/historical-commercial-invoices', requireApiPermission('ci_view'), asyncHandler((req, res) => {
+app.get('/api/historical-commercial-invoices', requireApiPermission('ci_view'), asyncHandler(async (req, res) => {
+  await readCIListPlan((function*(){
   try {
     let sql = historicalCISelectSql() + ' WHERE 1=1';
     const params = [];
@@ -17957,13 +17997,13 @@ app.get('/api/historical-commercial-invoices', requireApiPermission('ci_view'), 
     if (req.query.clearance_type === 'unset') { sql += " AND COALESCE(h.clearance_type, '') = ''"; }
     else if (req.query.clearance_type) { sql += ' AND h.clearance_type = ?'; params.push(req.query.clearance_type); }
     sql += ' ORDER BY h.ci_date DESC, h.created_at DESC';
-    const rows = query(sql, params).rows;
+    const rows = (yield [sql, params]).rows;
     // CI/PL PERF-01：列表响应剥离 base64 附件大字段（historical.attachment 为 dataUrl 数组 JSON，
     // 列表不消费；详情接口仍返回全量）
     rows.forEach(r => { delete r.attachment; });
     // CI/PAYMENT UNIFY：付款事实统一取自 payable_items settlement（Single Source of Truth）
     // CI/PL PERF-01：批量化（输出与单条版逐字段一致；查询数 O(1) 常数，消除 N+1）
-    const hciFactsMap = computeHistoricalCIPaymentFactsBulk(rows.map(r => r.id));
+    const hciFactsMap = yield* computeHistoricalCIPaymentFactsBulkPlan(rows.map(r => r.id));
     rows.forEach(r => {
       const f = hciFactsMap.get(r.id);
       if (f) Object.assign(r, f);
@@ -17973,6 +18013,7 @@ app.get('/api/historical-commercial-invoices', requireApiPermission('ci_view'), 
     if (!ciCanViewAmounts(req)) out.forEach(r => ciRedactHistorical(r, false));
     res.json(out);
   } catch (e) { res.status(500).json({ error: e.message }); }
+  })());
 }));
 
 // ==================== CI 筛选：国家字段兼容（仅查询/筛选层，不改动库与业务） ====================
@@ -18000,39 +18041,49 @@ function countryAliases(sel) {
 // CI-FILTER-OPTIONS：CI/PL 管理页联动筛选选项。
 // 仅基于当前 CI 数据实际存在值生成（不读全量主数据），不修改任何 CI 业务/状态/付款逻辑。
 // 枚举某维度时，应用「另外两个维度 + 单据类型」过滤、排除自身维度，实现联动。
-app.get('/api/ci-filter-options', requireApiPermission('ci_view'), asyncHandler((req, res) => {
+app.get('/api/ci-filter-options', requireApiPermission('ci_view'), asyncHandler(async (req, res) => {
   const mode = req.query.mode || 'all';
   const country = req.query.country || '';
   const warehouse = req.query.warehouse || '';
   const brand = req.query.brand || '';
-  const distinctOp = (dim) => {
-    let sql = `SELECT DISTINCT ${dim} FROM commercial_invoices WHERE 1=1`;
+  const queries=[];
+  const distinctOp = (dim, key) => {
+    let sql = `SELECT DISTINCT '${key}' AS dimension, ${dim} AS value FROM commercial_invoices WHERE 1=1`;
     const p = [];
     if (country && dim !== 'country') { const al = countryAliases(country); sql += ' AND country IN (' + al.map(() => '?').join(',') + ')'; al.forEach(a => p.push(a)); }
     if (warehouse && dim !== 'target_warehouse') { sql += ' AND target_warehouse = ?'; p.push(warehouse); }
     if (brand && dim !== 'brand') { sql += ' AND brand = ?'; p.push(brand); }
-    return query(sql, p).rows.map(r => r[dim]).filter(v => v != null && String(v) !== '');
+    queries.push({sql,params:p});
   };
-  const distinctHist = (dim) => {
-    let sql = `SELECT DISTINCT ${dim} FROM historical_commercial_invoices WHERE 1=1`;
+  const distinctHist = (dim, key) => {
+    let sql = `SELECT DISTINCT '${key}' AS dimension, ${dim} AS value FROM historical_commercial_invoices WHERE 1=1`;
     const p = [];
     if (country && dim !== 'country') { const al = countryAliases(country); sql += ' AND country IN (' + al.map(() => '?').join(',') + ')'; al.forEach(a => p.push(a)); }
     if (warehouse && dim !== 'target_warehouse') { sql += ' AND target_warehouse = ?'; p.push(warehouse); }
     if (brand && dim !== 'brand_name') { sql += ' AND brand_name = ?'; p.push(brand); }
-    return query(sql, p).rows.map(r => r[dim]).filter(v => v != null && String(v) !== '');
+    queries.push({sql,params:p});
   };
   const countries = new Set();
   const warehouses = new Set();
   const brands = new Set();
   if (mode === 'operational' || mode === 'all') {
-    distinctOp('country').forEach(v => countries.add(displayCountry(canonCountry(v))));
-    distinctOp('target_warehouse').forEach(v => warehouses.add(v));
-    distinctOp('brand').forEach(v => brands.add(v));
+    distinctOp('country','country');
+    distinctOp('target_warehouse','warehouse');
+    distinctOp('brand','brand');
   }
   if (mode === 'historical' || mode === 'all') {
-    distinctHist('country').forEach(v => countries.add(displayCountry(canonCountry(v))));
-    distinctHist('target_warehouse').forEach(v => warehouses.add(v));
-    distinctHist('brand_name').forEach(v => brands.add(v));
+    distinctHist('country','country');
+    distinctHist('target_warehouse','warehouse');
+    distinctHist('brand_name','brand');
+  }
+  const rows = queries.length ? await readCIListPlan((function*(){
+    return (yield [queries.map(q=>q.sql).join(' UNION ALL '),queries.flatMap(q=>q.params)]).rows;
+  })()) : [];
+  for(const row of rows){
+    const v=row.value;if(v==null||String(v)==='')continue;
+    if(row.dimension==='country')countries.add(displayCountry(canonCountry(v)));
+    else if(row.dimension==='warehouse')warehouses.add(v);
+    else if(row.dimension==='brand')brands.add(v);
   }
   const sortArr = a => Array.from(a).sort((x, y) => String(x).localeCompare(String(y)));
   res.json({ countries: sortArr(countries), warehouses: sortArr(warehouses), brands: sortArr(brands) });
@@ -25222,6 +25273,9 @@ if (require.main === module) {
 
 // PAY-CORE P0-1：供 scripts/backfill-payable-items.js 复用，不影响运行时
 module.exports = {
+  runReadPlanAsync,
+  computeOperatingCIBalancePaymentFactsBulkPlan,
+  computeHistoricalCIPaymentFactsBulkPlan,
   syncLogisticsCostFactsCore,
   createPayableItemFromSource,
   payableItemsSettlementBreakdown,
