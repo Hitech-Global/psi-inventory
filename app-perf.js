@@ -143,6 +143,8 @@
   var PAGE_MAX = 6;            // LRU 上限（无界 cache 禁止）
   var pageCache = new Map();   // pageKey -> { signature, data, fetchedAt, dirty, ttl }
   var pageBackgroundPending = new Map(); // one refresh per current page cache entry
+  var pageForegroundPending = new Map(); // one latest foreground read per cache key
+  var PAGE_PENDING_MAX = 24;
   var pageOrder = [];          // LRU 顺序（最近使用在前）
   var revalidators = new Map();// pageKey -> fn() 后台刷新成功后重渲染当前页
 
@@ -155,6 +157,7 @@
       var evicted = pageOrder.pop();
       pageCache.delete(evicted);
       pageBackgroundPending.delete(evicted);
+      pageForegroundPending.delete(evicted);
       perf('page', evicted, 'LRU-EVICT');
     }
   }
@@ -173,6 +176,7 @@
     opts = opts || {};
     var ttl = opts.ttl || PAGE_TTL_DEFAULT;
     pageBackgroundPending.delete(pageKey); // a newer foreground snapshot supersedes an older refresh
+    pageForegroundPending.delete(pageKey);
     pageCache.set(pageKey, { signature: signature, data: data, fetchedAt: nowMs(), dirty: false, ttl: ttl });
     touch(pageKey); // LRU 维护（含逐出）
     perf('page', pageKey, 'SET', { ttl: ttl });
@@ -181,19 +185,48 @@
     if (pageKey) {
       var e = pageCache.get(pageKey);
       pageBackgroundPending.delete(pageKey);
+      pageForegroundPending.delete(pageKey);
       if (e) { e.dirty = true; perf('page', pageKey, 'DIRTY'); }
     } else {
       pageBackgroundPending.clear();
+      pageForegroundPending.clear();
       pageCache.forEach(function (e, k) { e.dirty = true; perf('page', k, 'DIRTY'); });
     }
   }
   function getPage(pageKey) { return pageCache.get(pageKey) || null; }
   function onRefresh(pageKey, fn) { try { revalidators.set(pageKey, fn); } catch (e) {} }
 
+  // Cold/expired cache reads: share only the exact same URL, signature and language.
+  // Token identity protects the cache against mutations, newer loads and logout.
+  function loadPage(pageKey, signature, url, fetcher, ttl) {
+    var language = langHeader();
+    var existing = pageForegroundPending.get(pageKey);
+    if (existing && existing.signature === signature && existing.url === url && existing.language === language) {
+      perf('page', pageKey, 'FG-INFLIGHT');
+      return existing.promise;
+    }
+    pageBackgroundPending.delete(pageKey);
+    var request = { signature: signature, url: url, language: language, promise: null };
+    pageForegroundPending.delete(pageKey);
+    pageForegroundPending.set(pageKey, request);
+    while (pageForegroundPending.size > PAGE_PENDING_MAX) {
+      pageForegroundPending.delete(pageForegroundPending.keys().next().value);
+    }
+    request.promise = Promise.resolve().then(fetcher).then(function (d) {
+      if (pageForegroundPending.get(pageKey) === request && langHeader() === language && d && !d.error) {
+        setPage(pageKey, signature, d, { ttl: ttl });
+      }
+      return d;
+    }).finally(function () {
+      if (pageForegroundPending.get(pageKey) === request) pageForegroundPending.delete(pageKey);
+    });
+    return request.promise;
+  }
+
   // 后台刷新：成功则更新 cache；若仍是当前可见页且 signature 未变，调 revalidator 重渲染
   function background(pageKey, signature, fetcher, ttl) {
     var entry = peek(pageKey, signature);
-    if (!entry) return;
+    if (!entry || pageForegroundPending.has(pageKey)) return;
     var existing = pageBackgroundPending.get(pageKey);
     if (existing && existing.entry === entry) {
       perf('page', pageKey, 'BG-INFLIGHT');
@@ -324,7 +357,7 @@ function onMutation(method, url, body) {
   // ==========================================================================
   function clearSession() {
     try {
-      pageCache.clear(); pageBackgroundPending.clear(); pageOrder = []; revalidators.clear();
+      pageCache.clear(); pageBackgroundPending.clear(); pageForegroundPending.clear(); pageOrder = []; revalidators.clear();
       invalidateRef(); refBooted = false;
     } catch (e) {}
   }
@@ -625,6 +658,7 @@ function onMutation(method, url, body) {
       markDirty: markDirty,
       onRefresh: onRefresh,
       background: background,
+      load: loadPage,
       // 供 api() 使用：命中且新鲜则返回 data；否则返回 undefined（调用方走网络）
       hit: function (pageKey, signature, ttl) {
         var e = peek(pageKey, signature);
