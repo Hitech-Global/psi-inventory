@@ -80,3 +80,37 @@ test('forecast cell estimate includes grouped daily headers and never reads layo
  assert.equal(h.ctx.rpViewCellWeight({querySelector:()=>({rows})}),33066);
  assert.equal(h.ctx.rpViewCellWeight({querySelector:()=>null}),1);
 });
+
+test('forecast sort reads each live value once, batches moves, and preserves original order and ties',()=>{
+ const rows=[{v:2},{v:1},{v:2},{v:null}].map(({v},i)=>({id:i,dataset:{},children:[{v}]}));
+ let reads=0,writes=0;
+ const tbody={querySelectorAll:()=>rows.slice(),appendChild(fragment){writes++;rows.splice(0,rows.length,...fragment.children);}};
+ const ctx={rpSortCellValue:cell=>{reads++;return cell.v;},document:{createDocumentFragment:()=>({children:[],appendChild(row){this.children.push(row);}})}};
+ vm.runInNewContext(section('function rpCompareSortValue','function initRpTableSort'),ctx);
+ const table={tBodies:[tbody]};
+ ctx.rpApplyTableSort(table,0,'asc');assert.equal(reads,4);assert.equal(writes,1);assert.deepEqual(rows.map(r=>r.id),[1,0,2,3]);
+ ctx.rpApplyTableSort(table,0,'asc');assert.equal(reads,8);assert.equal(writes,1);
+ ctx.rpApplyTableSort(table,0,'desc');assert.deepEqual(rows.map(r=>r.id),[0,2,1,3]);assert.equal(writes,2);
+ ctx.rpApplyTableSort(table,0,'none');assert.deepEqual(rows.map(r=>r.id),[0,1,2,3]);assert.equal(reads,12);
+});
+test('forecast freeze scroll skips vertical events and detached lines, with no repeated selectors',()=>{
+ let reads=0,writes=0,left='';
+ const line={style:{set left(v){writes++;left=v;}},parentNode:null};
+ const container={scrollLeft:10,querySelectorAll(){reads++;return [];},appendChild(el){el.parentNode=this;},addEventListener(){},removeEventListener(){}};
+ const ctx={document:{createElement:()=>line},t:(_k,v)=>v,initFreezeLineDrag(){}};
+ vm.runInNewContext(section('function renderFreezeLine','// 冻结线拖拽逻辑'),ctx);
+ ctx.renderFreezeLine(container,'online',['sku'],0,[100],[0]);assert.equal(left,'90px');
+ for(let i=0;i<20;i++)container._rpFreezeScrollHandler();
+ assert.equal(writes,1);assert.equal(reads,1);
+ container.scrollLeft=30;container._rpFreezeScrollHandler();assert.equal(left,'70px');assert.equal(writes,2);
+ line.parentNode=null;container.scrollLeft=40;container._rpFreezeScrollHandler();assert.equal(writes,2);
+});
+test('forecast drag retry stops when detached or when retry limit is reached',()=>{
+ const queue=[];const container={isConnected:true,querySelector:()=>null};
+ const ctx={window:{},currentPage:'replenishment',setTimeout:fn=>queue.push(fn)};
+ vm.runInNewContext(section('function initRpTableDrag','async function renderReplenishment'),ctx);
+ ctx.initRpTableDrag('total',container);let calls=0;
+ while(queue.length){queue.shift()();calls++;assert.ok(calls<=10);}
+ assert.equal(calls,10);
+ ctx.initRpTableDrag('total',container);container.isConnected=false;queue.shift()();assert.equal(queue.length,0);
+});
