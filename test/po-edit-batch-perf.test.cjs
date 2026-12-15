@@ -2,10 +2,10 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const src=fs.readFileSync(path.join(__dirname,'..','server.js'),'utf8');
 const read=src.slice(src.indexOf('function readPOCreationSkuPrices('),src.indexOf('function insertPOCreationItems('));
-const edit=src.slice(src.indexOf('function poHasNoncancelledPI('),src.indexOf("app.delete('/api/purchase-orders/:id'"));
-function harness({existing=[],currency='USD',linked=false,fromSuggestion=0}={}){
+const edit=src.slice(src.indexOf('function writePOExistingRows('),src.indexOf("app.delete('/api/purchase-orders/:id'"));
+function harness({existing=[],currency='USD',linked=false,fromSuggestion=0,driver='sqlite'}={}){
  let handler,seq=0,status=200,response,reads=[],writes=[],sync=[],transit=0;
- const ctx={app:{put(_url,_perm,fn){handler=fn;}},requireApiPermission:()=>()=>{},asyncHandler:f=>f,
+ const ctx={process:{env:{DB_DRIVER:driver}},app:{put(_url,_perm,fn){handler=fn;}},requireApiPermission:()=>()=>{},asyncHandler:f=>f,
  genId:p=>p+(++seq),
  queryOne(sql,params){
    if(sql.includes('FROM purchase_orders'))return {id:params[0],currency,from_suggestion:fromSuggestion,supplier_id:'S',supplier_name:'Supplier',brand:'Brand',country:'ID',target_warehouse:'W'};
@@ -73,4 +73,38 @@ test('PO edit flushes new rows before updating existing rows and preserves histo
  assert.deepEqual(Array.from(writes[1].params),[5,2.5,12.5,2,3,'keep','old']);
  assert.deepEqual(Array.from(writes[2].params),['poi3','PO','P2','D',6,7,42,0,6,0,'']);
  assert.equal(h.writes.at(-1).params[0],96.5);
+});
+
+test('PostgreSQL batches 201 ordinary existing rows without changing historical totals or PI facts',async()=>{
+ const existing=Array.from({length:201},(_,i)=>({id:'r'+i,sku_code:'SKU'+i,unit_price:2.125,transferred_pi_qty:3}));
+ const h=harness({existing,linked:true,driver:'pg'});
+ const items=existing.map(r=>({id:r.id,sku_code:r.sku_code,po_qty:5,forecast_turnover_months:2.5,remark:'keep'}));
+ assert.equal((await h.put({items})).status,200);
+ assert.equal(h.reads.length,0);
+ const updates=h.writes.filter(w=>w.sql.startsWith('UPDATE purchase_order_items'));
+ assert.deepEqual(updates.map(w=>w.params.length),[560,560,287]);
+ assert.ok(updates.every(w=>w.sql.includes('FROM (VALUES ')));
+ assert.deepEqual(Array.from(updates[0].params.slice(0,7)),[5,2.125,10.625,2,2.5,'keep','r0']);
+ assert.deepEqual(Array.from(updates[2].params.slice(-7)),[5,2.125,10.625,2,2.5,'keep','r200']);
+ assert.equal(h.writes.at(-1).params[0],201*10.625);
+});
+test('duplicate update IDs, unusual input and new rows preserve sequential execution boundaries',async()=>{
+ const existing=['A','B','C','D','E'].map(sku_code=>({id:sku_code,sku_code,unit_price:2,transferred_pi_qty:0}));
+ const h=harness({existing,driver:'pg'});
+ const items=[{id:'A',sku_code:'A',po_qty:3},{id:'B',sku_code:'B',po_qty:4},{id:'A',sku_code:'A',po_qty:5},
+ {id:'C',sku_code:'C',po_qty:'6'},{sku_code:'NEW',po_qty:1},{id:'D',sku_code:'D',po_qty:7},{id:'E',sku_code:'E',po_qty:8}];
+ assert.equal((await h.put({items})).status,200);
+ const writes=h.writes.filter(w=>/^(INSERT INTO|UPDATE) purchase_order_items/.test(w.sql));
+ assert.equal(writes.length,5);
+ assert.deepEqual(writes.map(w=>w.params.length),[14,7,7,11,14]);
+ assert.equal(writes[1].params[6],'A');assert.equal(writes[1].params[0],5);
+ assert.equal(writes[2].params[0],'6');assert.equal(writes[2].params[6],'C');
+ assert.match(writes[3].sql,/^INSERT INTO/);
+ assert.equal(h.writes.at(-1).params[0],73);
+});
+test('SQLite keeps original update statements',async()=>{
+ const existing=['A','B'].map(sku_code=>({id:sku_code,sku_code,unit_price:2,transferred_pi_qty:0}));
+ const h=harness({existing});
+ assert.equal((await h.put({items:existing.map(r=>({id:r.id,sku_code:r.sku_code,po_qty:3}))})).status,200);
+ assert.deepEqual(h.writes.filter(w=>w.sql.startsWith('UPDATE purchase_order_items')).map(w=>w.params.length),[7,7]);
 });

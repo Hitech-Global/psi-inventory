@@ -10267,6 +10267,26 @@ app.post('/api/purchase-orders', requireApiPermission('po_create'), asyncHandler
   } catch (e) { res.status(500).json({ error: e.message }); }
 }));
 
+// Keep the original parameter values and column assignment semantics.
+ // PostgreSQL production uses typed VALUES; SQLite retains the original per-row update.
+function writePOExistingRows(rows,write,isPg) {
+  const singleSql='UPDATE purchase_order_items SET po_qty=?, unit_price=?, po_amount=?, untransferred_pi_qty=?, forecast_turnover_months=?, remark=? WHERE id=?';
+  if(!isPg||rows.length===1){
+    for(const row of rows)write(singleSql,row);
+    return;
+  }
+  const tuple='(CAST(? AS INTEGER), CAST(? AS NUMERIC), CAST(? AS NUMERIC), CAST(? AS INTEGER), CAST(? AS DOUBLE PRECISION), CAST(? AS TEXT), CAST(? AS TEXT))';
+  const sql='UPDATE purchase_order_items AS p SET po_qty=v.po_qty, unit_price=v.unit_price, po_amount=v.po_amount, untransferred_pi_qty=v.untransferred_pi_qty, forecast_turnover_months=v.forecast_turnover_months, remark=v.remark FROM (VALUES '+rows.map(()=>tuple).join(', ')+') AS v(po_qty,unit_price,po_amount,untransferred_pi_qty,forecast_turnover_months,remark,id) WHERE p.id=v.id';
+  write(sql,rows.flat());
+}
+// Only normal typed inputs take the bulk path; retain original handling for unusual input.
+function canBatchPOExistingRow(row){
+  const integer=v=>Number.isInteger(v)&&v>=-2147483648&&v<=2147483647;
+  const money=v=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<99999999999999;
+  return integer(row[0])&&money(row[1])&&money(row[2])&&integer(row[3])&&
+    typeof row[4]==='number'&&Number.isFinite(row[4])&&typeof row[5]==='string'&&
+    !row[5].includes('\u0000')&&typeof row[6]==='string'&&!row[6].includes('\u0000');
+}
 function poHasNoncancelledPI(poId){
   return !!queryOne(`SELECT 1 FROM proforma_invoices pi WHERE pi.pi_status <> 'cancelled'
     AND (pi.related_po_id=? OR EXISTS
@@ -10367,6 +10387,15 @@ app.put('/api/purchase-orders/:id', requireApiPermission('po_create'), asyncHand
       // Batch consecutive new rows, preserving the original ordering around existing
       // row updates and the preassigned IDs. 80 rows use 880 bound parameters.
       let pendingInsert = [];
+      let pendingUpdate = [];
+      const pendingUpdateIds = new Set();
+      const isPg = (process.env.DB_DRIVER || 'sqlite').toLowerCase() === 'pg';
+      function flushPendingUpdate() {
+        if (!pendingUpdate.length) return;
+        writePOExistingRows(pendingUpdate,run,isPg);
+        pendingUpdate = [];
+        pendingUpdateIds.clear();
+      }
       function flushPendingInsert() {
         if (!pendingInsert.length) return;
         const params = [];
@@ -10383,14 +10412,25 @@ app.put('/api/purchase-orders/:id', requireApiPermission('po_create'), asyncHand
         if (existMap[it.id]) {
           flushPendingInsert();
           const transferred = existMap[it.id].transferred_pi_qty || 0;
-          run('UPDATE purchase_order_items SET po_qty=?, unit_price=?, po_amount=?, untransferred_pi_qty=?, forecast_turnover_months=?, remark=? WHERE id=?',
-            [it.po_qty, it.unit_price, amount, (it.po_qty || 0) - transferred, it.forecast, it.remark, it.id]);
+          const update=[it.po_qty, it.unit_price, amount, (it.po_qty || 0) - transferred, it.forecast, it.remark, it.id];
+          if(!isPg||!canBatchPOExistingRow(update)){
+            flushPendingUpdate();
+            writePOExistingRows([update],run,isPg);
+          }else{
+            // UPDATE FROM must never see multiple source rows for the same target ID.
+            if(pendingUpdateIds.has(it.id))flushPendingUpdate();
+            pendingUpdate.push(update);
+            pendingUpdateIds.add(it.id);
+            if(pendingUpdate.length>=80)flushPendingUpdate();
+          }
         } else {
+          flushPendingUpdate();
           pendingInsert.push({item:it,amount});
           if (pendingInsert.length >= 80) flushPendingInsert();
         }
       });
       flushPendingInsert();
+      flushPendingUpdate();
       run('UPDATE purchase_orders SET total_amount = ? WHERE id = ?', [totalAmount, id]);
     }
     let forecastSync = { success: true, skipped: true };
