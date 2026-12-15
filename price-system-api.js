@@ -1825,7 +1825,9 @@ function registerPriceSystemRoutes(app, deps) {
       const sourceFieldCacheKey = sourceSchemeId + '|' + sourceFieldKey;
       let sourceFieldMetadata = referenceFieldMetadataCache.get(sourceFieldCacheKey);
       let sourceFieldMetadataMs = 0;
-      if (sourceFieldMetadata === undefined) {
+      // Raw reference metadata is only consumed by the requested SKU calculation detail.
+      // Normal scheme values and formatting already use sourceData and sourceField above.
+      if (detailSku && sourceFieldMetadata === undefined) {
         const metadataStartedAt = Date.now();
         sourceFieldMetadata = getFormulaFieldDefinition(field.source_scheme_id, sourceFieldKey);
         sourceFieldMetadataMs = Date.now() - metadataStartedAt;
