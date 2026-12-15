@@ -1023,7 +1023,16 @@ function psBindCalculationPopover() {
  document.addEventListener('scroll',function(){if(psCalculationPopoverActiveCell)psHideCalculationPopover();},true);
  window.addEventListener('resize',function(){if(psCalculationPopoverActiveCell)psHideCalculationPopover();});
 }
-function currencySymbol(code){const raw=String(code||'').trim().toUpperCase();if(!raw)return '';const dollar=String.fromCharCode(36),overrides={RMB:'¥',SGD:'S'+dollar,AUD:'A'+dollar,HKD:'HK'+dollar,CAD:'CA'+dollar,NZD:'NZ'+dollar,TWD:'NT'+dollar};if(overrides[raw])return overrides[raw];const normalized=raw==='RMB'?'CNY':raw;try{const part=new Intl.NumberFormat('en-US',{style:'currency',currency:normalized,currencyDisplay:'narrowSymbol',minimumFractionDigits:0,maximumFractionDigits:0}).formatToParts(0).find(x=>x.type==='currency');return part&&part.value||raw;}catch(_e){return raw;}}
+const psCurrencySymbols=new Map();
+function currencySymbol(code){
+ const raw=String(code||'').trim().toUpperCase();if(!raw)return '';
+ if(psCurrencySymbols.has(raw))return psCurrencySymbols.get(raw);
+ const symbol=psComputeCurrencySymbol(raw);
+ if(psCurrencySymbols.size>=32)psCurrencySymbols.delete(psCurrencySymbols.keys().next().value);
+ psCurrencySymbols.set(raw,symbol);
+ return symbol;
+}
+function psComputeCurrencySymbol(code){const raw=String(code||'').trim().toUpperCase();if(!raw)return '';const dollar=String.fromCharCode(36),overrides={RMB:'¥',SGD:'S'+dollar,AUD:'A'+dollar,HKD:'HK'+dollar,CAD:'CA'+dollar,NZD:'NZ'+dollar,TWD:'NT'+dollar};if(overrides[raw])return overrides[raw];const normalized=raw==='RMB'?'CNY':raw;try{const part=new Intl.NumberFormat('en-US',{style:'currency',currency:normalized,currencyDisplay:'narrowSymbol',minimumFractionDigits:0,maximumFractionDigits:0}).formatToParts(0).find(x=>x.type==='currency');return part&&part.value||raw;}catch(_e){return raw;}}
 function formatAmountInput(value,decimalPlaces){const n=Number(value);if(value==null||value===''||!Number.isFinite(n))return '';const p=Number.isFinite(Number(decimalPlaces))?Math.max(0,Math.min(6,Number(decimalPlaces))):2;return psFormatNumber(n,0,p);}
 const _psFieldCategoriesCache=new WeakMap();
 function cats(f){
@@ -1631,6 +1640,8 @@ function main(){
   }).join('');
   const salesRange=state.salesPeriodAvailable?psGetSalesPeriodRange():null;
   const salesLang=typeof getLang==='function'?getLang():'zh';
+  const visibleSystemKeys=new Set(visibleSystemColumns.map(column=>column.key));
+  const showForecast=visibleSystemKeys.has('__forecast_avg_sales'),showTurnover=visibleSystemKeys.has('__available_turnover'),showProjectedWac=visibleSystemKeys.has('__projected_wac'),showStock=visibleSystemKeys.has('__stock_qty'),showSales=visibleSystemKeys.has('__sales_period')||visibleSystemKeys.has('__sales_contribution');
   const rows=state.rows.map(r=>{
    const cells=visibleFields.map(f=>{
     if(!applies(f,r))return '<td class="ps-value ps-muted"'+psSortValueAttr(null)+'>&mdash;</td>';
@@ -1655,25 +1666,25 @@ function main(){
     const dirty=state.dirty[r.sku_code]&&Object.prototype.hasOwnProperty.call(state.dirty[r.sku_code],f.field_key);const shown=dirty?state.dirty[r.sku_code][f.field_key]:v;const isAmountInput=f.field_type==='amount'||(f.field_type!=='percent'&&f.display_format==='amount');const inputPlaces=f.decimal_places==null?2:Number(f.decimal_places);const inputAttrs=isAmountInput?' inputmode="decimal" data-decimal-places="'+(Number.isFinite(inputPlaces)?Math.max(0,Math.min(6,inputPlaces)):2)+'" onfocus="psPrepareAmountInput(this)" onblur="psFormatAmountInput(this)"':'';const inputValue=shown==null?'':(isAmountInput?formatAmountInput(shown,inputPlaces):String(shown));return '<td class="ps-value"'+psSortValueAttr(shown)+'><input class="ps-input '+(dirty?'dirty':'')+'" type="'+(isAmountInput?'text':'number')+'" '+(isAmountInput?'':'step="0.01" ')+inputAttrs+' value="'+esc(inputValue)+'" data-sku="'+esc(r.sku_code)+'" data-field="'+esc(f.field_key)+'" oninput="psMarkDirty(this)" aria-label="'+esc(f.field_name||f.field_key)+'">'+(f.field_type==='percent'?'<span class="ps-unit">%</span>':(f.field_type==='amount'?'<span class="ps-unit">'+esc(f.unit||scheme.currency||'')+'</span>':(f.unit?'<span class="ps-unit">'+esc(f.unit)+'</span>':'')))+'</td>';
    }).join('');
    const forecastAvg = r.forecast_avg_sales;
-   const forecastAvgText = forecastAvg == null ? '—' : Math.round(Number(forecastAvg) || 0).toLocaleString('en-US');
+   const forecastAvgText = !showForecast || forecastAvg == null ? '—' : psFormatNumber(Math.round(Number(forecastAvg) || 0),0,0);
    const availableTurnover = r.available_turnover;
-   const availableTurnoverText = availableTurnover == null ? '—' : Number(availableTurnover).toLocaleString('en-US',{minimumFractionDigits:1,maximumFractionDigits:1});
-   const projectedWacValue = r.projected_wac;
-   const projectedWacMeta = r.projected_wac_meta || {};
+   const availableTurnoverText = !showTurnover || availableTurnover == null ? '—' : psFormatNumber(Number(availableTurnover),1,1);
+   const projectedWacValue = showProjectedWac ? r.projected_wac : null;
+   const projectedWacMeta = showProjectedWac ? (r.projected_wac_meta || {}) : {};
    const projectedWacCurrency = projectedWacMeta.currency || state.scheme.currency || '';
-   const projectedWacText = projectedWacValue == null ? '—' : (projectedWacCurrency ? esc(projectedWacCurrency)+' ' : '')+Number(projectedWacValue).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+   const projectedWacText = projectedWacValue == null ? '—' : (projectedWacCurrency ? esc(projectedWacCurrency)+' ' : '')+psFormatNumber(Number(projectedWacValue),2,2);
    const projectedWacBatchCount = projectedWacMeta.inbound_batch_count != null
     ? Number(projectedWacMeta.inbound_batch_count)
     : (Array.isArray(projectedWacMeta.inbound_batches) ? projectedWacMeta.inbound_batches.length : ((projectedWacMeta.batches || []).length + (projectedWacMeta.unestimated_batches || []).length));
    const projectedWacSub = projectedWacBatchCount > 0
     ? '<div class="ps-stock-meta">'+esc(tr('projectedWacBatchCount').replace('{count}',String(projectedWacBatchCount)))+'</div>'
     : '';
-   const projectedWacCell = '<td class="ps-value ps-projected-wac" data-ps-projected-wac="1" tabindex="0" aria-haspopup="true" aria-expanded="false" aria-label="'+esc(tr('projectedWacCardTitle')+' '+r.sku_code)+'"'+psSortValueAttr(projectedWacValue)+'><div>'+projectedWacText+'</div>'+projectedWacSub+'</td>';
+   const projectedWacCell = !showProjectedWac?'':'<td class="ps-value ps-projected-wac" data-ps-projected-wac="1" tabindex="0" aria-haspopup="true" aria-expanded="false" aria-label="'+esc(tr('projectedWacCardTitle')+' '+r.sku_code)+'"'+psSortValueAttr(projectedWacValue)+'><div>'+projectedWacText+'</div>'+projectedWacSub+'</td>';
    const daysSinceInbound = r.days_since_last_inbound;
-   const inboundMeta = daysSinceInbound == null
+   const inboundMeta = !showStock ? '' : daysSinceInbound == null
     ? tr('daysSinceInboundUnknown')
-    : tr('daysSinceInbound').replace('{days}',Number(daysSinceInbound).toLocaleString('en-US'));
-   const salesMetric=psSalesPeriodMetricForRow(r);
+    : tr('daysSinceInbound').replace('{days}',psFormatNumber(Number(daysSinceInbound),0,3));
+   const salesMetric=showSales?psSalesPeriodMetricForRow(r):null;
    const salesSortValue=state.salesPeriodAvailable?Number(salesMetric&&salesMetric.current||0):null;
    const contributionSortValue=state.salesPeriodAvailable&&salesMetric&&salesMetric.sortValue!=null?salesMetric.sortValue:null;
    const systemCells=visibleSystemColumns.map(column=>psSystemColumnCellHtml(column,{row:r,salesMetric,salesSortValue,contributionSortValue,salesRange,salesLang,forecastAvg,forecastAvgText,availableTurnover,availableTurnoverText,projectedWacCell,inboundMeta})).join('');

@@ -222,3 +222,31 @@ test('sales period patch reuses date context, skips unchanged writes and address
  ctx.psUpdateSalesPeriodCells(root,metrics,true);
  assert.equal(scans,previousScans);assert.equal(writes,previousWrites);
 });
+
+test('currency symbols reuse formatter results with bounded capacity and unchanged output',()=>{
+ const original=section('function psComputeCurrencySymbol(code)','function formatAmountInput');
+ const ctx={Intl};vm.runInNewContext(section('const psCurrencySymbols=','function formatAmountInput'),ctx);
+ for(const code of ['IDR','USD','RMB','CNY','MYR','THB','SGD','EUR','JPY','bad','',null,' usd ']){
+  assert.equal(ctx.currencySymbol(code),ctx.psComputeCurrencySymbol(code));
+  assert.equal(ctx.currencySymbol(code),ctx.psComputeCurrencySymbol(code));
+ }
+ for(let i=0;i<100;i++)ctx.currencySymbol('x'+i);
+ assert.ok(vm.runInNewContext('psCurrencySymbols.size',ctx)<=32);
+ assert.equal(ctx.currencySymbol('USD'),ctx.psComputeCurrencySymbol('USD'));
+});
+test('initial render avoids formatting invisible system columns while preserving visible markup',()=>{
+ const render=section('function main(){','function updateSave()');
+ assert.match(render,/const visibleSystemKeys=new Set\(visibleSystemColumns.map/);
+ assert.match(render,/!showForecast \|\| forecastAvg == null/);
+ assert.match(render,/!showTurnover \|\| availableTurnover == null/);
+ assert.match(render,/showProjectedWac \? \(r.projected_wac_meta \|\| \{\}\) : \{\}/);
+ assert.match(render,/const projectedWacCell = !showProjectedWac\?'':/);
+ assert.match(render,/const inboundMeta = !showStock \? '' :/);
+ assert.match(render,/const salesMetric=showSales\?psSalesPeriodMetricForRow\(r\):null/);
+ const ctx={};vm.runInNewContext(section('const psNumberFormatters=','function forecastAverageLabel'),ctx);
+ for(const v of [0,1,1234.56789,-1234.56789,NaN,Infinity]){
+  assert.equal(ctx.psFormatNumber(Math.round(v||0),0,0),Math.round(v||0).toLocaleString('en-US'));
+  assert.equal(ctx.psFormatNumber(v,0,3),v.toLocaleString('en-US'));
+  for(const p of [1,2])assert.equal(ctx.psFormatNumber(v,p,p),v.toLocaleString('en-US',{minimumFractionDigits:p,maximumFractionDigits:p}));
+ }
+});
