@@ -41,17 +41,22 @@
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
-  function tagsHtmlFromOption(option) {
-    if (!option) return '';
-    const country = option.dataset.country || '';
-    const type = option.dataset.type || '';
-    const tone = option.dataset.tone || 'unknown';
+  function tagsHtmlFromDataset(dataset) {
+    const data = dataset || {};
+    const country = data.country || '';
+    const type = data.type || '';
+    const tone = data.tone || 'unknown';
     if (!country && !type) return '';
     let html = '<span class="sp-tags">';
     if (country) html += `<span class="sp-tag sp-tag-country">${esc(country)}</span>`;
     if (type) html += `<span class="sp-tag sp-tag-type" data-tone="${esc(tone)}">${esc(type)}</span>`;
     html += '</span>';
     return html;
+  }
+
+  function tagsHtmlFromOption(option) {
+    if (!option) return '';
+    return tagsHtmlFromDataset(option.dataset);
   }
 
   function ensurePanel() {
@@ -84,18 +89,26 @@
     for (const child of Array.from(select.children)) {
       if (child.tagName === 'OPTGROUP') {
         const label = child.getAttribute('label') || '';
-        if (label) html += `<div class="sp-group">${esc(label)}</div>`;
-        for (const option of Array.from(child.children)) html += optionHtml(select, option);
+        // ★ 分组标题行放国家 / 店铺类型的小字 —— 跟截图一致：
+        //   「ID · JOYPEER  [印度尼西亚] [本土店]」，下面每行只剩店名。
+        const groupTags = tagsHtmlFromDataset(child.dataset);
+        if (label || groupTags) {
+          html += `<div class="sp-group"><span class="sp-group-label">${esc(label)}</span>${groupTags}</div>`;
+        }
+        for (const option of Array.from(child.children)) {
+          html += optionHtml(select, option, Boolean(groupTags));
+        }
       } else if (child.tagName === 'OPTION') {
-        html += optionHtml(select, child);
+        html += optionHtml(select, child, false);
       }
     }
     return html;
   }
 
-  function optionHtml(select, option) {
+  function optionHtml(select, option, hideTags) {
     const main = String(option.textContent || '').trim() || '—';
-    const tags = tagsHtmlFromOption(option);
+    // 有分组小字时，选项行不再重复画国家/类型（小字已经在上一行）。
+    const tags = hideTags ? '' : tagsHtmlFromOption(option);
     const selected = option.selected ? 'true' : 'false';
     const disabled = option.disabled ? ' sp-disabled' : '';
     const title = option.title ? ` title="${esc(option.title)}"` : '';

@@ -284,26 +284,35 @@ function renderShopOptions({ preserve = true } = {}) {
   const previous = preserve ? select.value : '';
   const shops = filteredShops();
 
+  // ★ 分组按「国家 · 品牌 · 店铺类型」拆 ——
+  //   国家与店铺类型的小字标在分组标题上（例如「ID · JOYPEER [印度尼西亚][本土店]」），
+  //   同一组里的每一家店因此一定是同一个国家、同一种类型，标题不会说错话。
+  //   同一个品牌下混着本土店和 3PF 的（比如 MY · REDRAGON）会拆成两组展示。
   const groups = new Map();
   for (const shop of shops) {
-    const key = `${shop.countryCode} · ${shop.brandName || shop.brandCode}`;
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(shop);
+    const brand = shop.brandName || shop.brandCode || '';
+    const typeCode = (shop.shopType && shop.shopType.code) || 'none';
+    const key = `${shop.countryCode} · ${brand} · ${typeCode}`;
+    if (!groups.has(key)) {
+      groups.set(key, { label: `${shop.countryCode} · ${brand}`, tagsShop: shop, shops: [] });
+    }
+    groups.get(key).shops.push(shop);
   }
 
+  const tagsApi = window.ShopTags;
   let html = '<option value="">全部店铺</option>';
-  for (const [label, group] of groups.entries()) {
-    html += `<optgroup label="${escapeHtml(label)}">`;
-    html += group.map(shop => {
-      // ★ 店铺类型（本土店 / 跨境店-3PF）+ 国家 ——
-      //   依据是平台返回的 shop_info 原始字段（is_cb 等），读不到就标「类型未同步」，
-      //   不拿店名里的 "3PF" 字样反推。国家与类型画成小字标记（data-* 交给下拉组件），
-      //   店名保持干净；悬停时能看到平台履约方式的原话。
+  for (const group of groups.values()) {
+    const groupTags = tagsApi ? tagsApi.dataAttrs(group.tagsShop) : '';
+    html += `<optgroup label="${escapeHtml(group.label)}"${groupTags}>`;
+    html += group.shops.map(shop => {
+      // ★ 店铺类型（本土店 / 跨境店-3PF）依据是平台返回的 shop_info 原始字段（is_cb 等），
+      //   读不到就标「类型未同步」，不拿店名里的 "3PF" 字样反推。
+      //   小字标记画在分组标题上；选项行的 data-* 仍保留，选中后触发按钮仍能看到
+      //   这家店的国家与类型；悬停时能看到平台履约方式的原话。
       const type = shop.shopType || {};
       const typeNote = type.code === 'unknown'
         ? (type.reason || '平台未返回这家店的类型字段')
         : (type.platformFulfillment ? `平台履约方式：${type.platformFulfillment}` : '');
-      const tagsApi = window.ShopTags;
       const tip = [tagsApi ? tagsApi.metaText(shop) : '', typeNote].filter(Boolean).join(' · ');
       const title = tip ? ` title="${escapeHtml(tip)}"` : '';
       const name = shop.operatorLabel
@@ -1738,6 +1747,9 @@ async function loadTikTokOrders() {
     const range = tiktokOrdersDefaultRange();
     startInput.value = range.startDate;
     if (endInput && !endInput.value) endInput.value = range.endDate;
+    // ★ 默认区间是直接写进输入框的 —— 通知一下日期选择器，让按钮上的文字跟着变，
+    //   不然第一次进来按钮还写着「选择日期」。
+    window.dispatchEvent(new CustomEvent('shopee-date-range-sync'));
   }
   try {
     const params = new URLSearchParams();
@@ -3730,6 +3742,12 @@ $('#funnelProductsGroupToggle')?.addEventListener('click', () => {
   });
 window.addEventListener('shopee-date-range-changed', () => {
   if (state.view !== 'ads') loadCurrentView();
+});
+// ★ TikTok 订单页有自己的日期范围 —— 应用后回到第一页重新读订单。
+window.addEventListener('tiktok-orders-date-range-changed', () => {
+  if (state.view !== 'tiktok-orders') return;
+  tiktokOrdersState.page = 1;
+  loadTikTokOrders().catch(() => {});
 });
 $('#refreshStatusBtn').addEventListener('click', loadSystemStatus);
 $('#refreshStatusPortfolioBtn').addEventListener('click', loadStatusPortfolio);

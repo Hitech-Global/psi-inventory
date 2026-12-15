@@ -78,7 +78,7 @@ assert(productCard.includes('/skill-jobs/ad-groups?shop_id=${ctx.shopId}'));
 assert(httpRouter.includes("router.post('/skill-jobs/ad-groups'"));
 assert(httpRouter.includes("router.post('/skill-jobs/campaigns/:campaignId'"));
 assert(httpRouter.includes("router.get('/skill-jobs/:jobId'"));
-assert(picker.includes('draftStart = value;\n      draftEnd = value;\n      awaitingRangeEnd = true;'), 'first calendar click must form a valid single-day range');
+assert(/draftStart = value;\s*draftEnd = value;\s*awaitingRangeEnd = true;/.test(picker), 'first calendar click must form a valid single-day range');
 assert(picker.includes('已选单日；可直接应用'), 'single-day selection must be visible to the user');
 assert(!productCard.includes("$('#loadBtn')?.addEventListener('click'"), 'Product Card must not race the manual API sync button');
 assert(picker.includes("shopee-date-range-changed"), 'picker must emit committed date changes');

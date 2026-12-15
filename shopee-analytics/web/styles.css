@@ -2416,7 +2416,10 @@ tbody tr[data-campaign]:hover,.item-table-wrap tbody tr[data-item]:hover,
 .tiktok-shop-picker .sp-trigger-main{max-width:180px}
 .sp-panel{position:fixed;z-index:100000;box-sizing:border-box;background:#fff;border:1px solid #e2e2e6;border-radius:12px;box-shadow:0 12px 36px rgba(0,0,0,.18);padding:5px;overflow:auto;max-height:340px;font-size:12.5px;color:#1d1d1f;text-align:left}
 .sp-panel[hidden]{display:none!important}
-.sp-group{padding:7px 8px 3px;font-size:10.5px;font-weight:650;color:#86868b;letter-spacing:.02em;white-space:nowrap}
+.sp-group{display:flex;align-items:center;gap:6px;padding:7px 8px 3px;font-size:10.5px;font-weight:650;color:#86868b;letter-spacing:.02em;white-space:nowrap}
+.sp-group-label{flex:0 0 auto}
+.sp-group .sp-tags{gap:4px}
+.sp-group .sp-tag{font-size:9.5px;padding:0 5px;font-weight:600}
 .sp-opt{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:8px;cursor:pointer;min-width:0}
 .sp-opt:hover,.sp-opt.sp-active{background:#f0f6ff}
 .sp-opt[aria-selected="true"]{background:#eaf3ff}

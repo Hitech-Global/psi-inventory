@@ -65,16 +65,20 @@
   function fillShops(shops) {
     const current = targetSelect.value;
     shopOptions = shops || [];
+    // ★ 分组按「国家 · 品牌 · 店铺类型」拆 —— 国家与类型的小字标在分组标题上，
+    //   组里的店一定是同一国同一类型，标题不会说错话。
     const groups = new Map();
     for (const shop of shopOptions) {
-      const key = `${shop.countryCode || ''} · ${shop.brandName || shop.brandCode || ''}`;
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(shop);
+      const brand = shop.brandName || shop.brandCode || '';
+      const typeCode = (shop.shopType && shop.shopType.code) || 'none';
+      const key = `${shop.countryCode || ''} · ${brand} · ${typeCode}`;
+      if (!groups.has(key)) groups.set(key, { label: `${shop.countryCode || ''} · ${brand}`, tagsShop: shop, shops: [] });
+      groups.get(key).shops.push(shop);
     }
     let html = '<option value="">按文件名自动认店</option>';
-    for (const [label, group] of groups.entries()) {
-      html += `<optgroup label="${escapeHtml(label)}">`;
-      html += group.map(shop =>
+    for (const group of groups.values()) {
+      html += `<optgroup label="${escapeHtml(group.label)}"${tagAttrs(group.tagsShop)}>`;
+      html += group.shops.map(shop =>
         `<option value="${shop.shopId}"${tagAttrs(shop)}>${escapeHtml(shop.displayName)} (#${shop.shopId})</option>`
       ).join('');
       html += '</optgroup>';
