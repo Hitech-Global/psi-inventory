@@ -250,3 +250,28 @@ test('initial render avoids formatting invisible system columns while preserving
   for(const p of [1,2])assert.equal(ctx.psFormatNumber(v,p,p),v.toLocaleString('en-US',{minimumFractionDigits:p,maximumFractionDigits:p}));
  }
 });
+
+test('render category applicability matches original cell-by-cell checks for all row and field types',()=>{
+ const ctx={};vm.runInNewContext(section('const _psFieldCategoriesCache','function currency()'),ctx);
+ const fields=[{},null,{applicable_categories:[]},{applicable_categories:'[]'},{applicable_categories:'invalid'},{applicable_categories:['Mouse','Keyboard']},{applicable_categories:'["Mouse",""]'},{applicable_categories:[0,null,false]},{applicable_categories:[' Mouse','mouse']}];
+ const plan=ctx.psBuildRenderCategoryPlan(fields);
+ for(const category of ['Mouse',' Mouse ','Keyboard','mouse','',null,undefined,'Unknown',0,12]){
+  const row={category},specific=plan.byCategory.get(String(category||'').trim());
+  for(const field of fields)assert.equal(plan.unrestricted.has(field)||!!(specific&&specific.has(field)),ctx.applies(field,row));
+ }
+ fields[5].applicable_categories=['Other'];
+ const next=ctx.psBuildRenderCategoryPlan(fields);
+ assert.equal(next.byCategory.get('Other').has(fields[5]),true);
+ assert.equal(next.byCategory.get('Mouse')?.has(fields[5])||false,false);
+});
+test('render applicability preparation reads categories once per field rather than per SKU cell',()=>{
+ let reads=0;
+ const ctx={cats(field){reads++;return field.categories;}};
+ vm.runInNewContext(section('function psBuildRenderCategoryPlan','function currency()'),ctx);
+ const fields=Array.from({length:40},(_,i)=>({categories:i%2?['Mouse']:[]}));
+ const plan=ctx.psBuildRenderCategoryPlan(fields);
+ let applicable=0;
+ for(let i=0;i<1000;i++){const specific=plan.byCategory.get(i%2?'Mouse':'Keyboard');for(const f of fields)if(plan.unrestricted.has(f)||(specific&&specific.has(f)))applicable++;}
+ assert.equal(reads,40);assert.equal(applicable,30000);
+ assert.match(section('function main(){','function updateSave()'),/const categoryPlan=psBuildRenderCategoryPlan\(visibleFields\)/);
+});

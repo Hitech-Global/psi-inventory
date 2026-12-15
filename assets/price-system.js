@@ -1047,6 +1047,20 @@ function cats(f){
  return parsed;
 }
 function applies(f,r){const a=cats(f);return !a.length||a.includes(String(r.category||'').trim());}
+// Build an applicability plan once per render, not once per SKU/field cell.
+function psBuildRenderCategoryPlan(fields){
+ const unrestricted=new Set(),byCategory=new Map();
+ fields.forEach(field=>{
+  const categories=cats(field);
+  if(!categories.length){unrestricted.add(field);return;}
+  categories.forEach(category=>{
+   if(typeof category!=='string')return;
+   if(!byCategory.has(category))byCategory.set(category,new Set());
+   byCategory.get(category).add(field);
+  });
+ });
+ return {unrestricted,byCategory};
+}
 function currency(){return esc(state.scheme&&state.scheme.currency||'');}
 function err(e){if(typeof showToast==='function')showToast(e&&e.message||String(e),'danger');else if(typeof showFlash==='function')showFlash(e&&e.message||String(e),'danger');}
 function styles(){
@@ -1642,9 +1656,11 @@ function main(){
   const salesLang=typeof getLang==='function'?getLang():'zh';
   const visibleSystemKeys=new Set(visibleSystemColumns.map(column=>column.key));
   const showForecast=visibleSystemKeys.has('__forecast_avg_sales'),showTurnover=visibleSystemKeys.has('__available_turnover'),showProjectedWac=visibleSystemKeys.has('__projected_wac'),showStock=visibleSystemKeys.has('__stock_qty'),showSales=visibleSystemKeys.has('__sales_period')||visibleSystemKeys.has('__sales_contribution');
+  const categoryPlan=psBuildRenderCategoryPlan(visibleFields);
   const rows=state.rows.map(r=>{
+   const categoryFields=categoryPlan.byCategory.get(String(r.category||'').trim());
    const cells=visibleFields.map(f=>{
-    if(!applies(f,r))return '<td class="ps-value ps-muted"'+psSortValueAttr(null)+'>&mdash;</td>';
+    if(!categoryPlan.unrestricted.has(f)&&!(categoryFields&&categoryFields.has(f)))return '<td class="ps-value ps-muted"'+psSortValueAttr(null)+'>&mdash;</td>';
     const v=r.values?r.values[f.field_key]:null;
     if(f.field_key==='srp'){
      const dirty=state.dirty[r.sku_code]&&Object.prototype.hasOwnProperty.call(state.dirty[r.sku_code],'srp');const shown=dirty&&state.dirty[r.sku_code].srp!=null?state.dirty[r.sku_code].srp:r.srp;
