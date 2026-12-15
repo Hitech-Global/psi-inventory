@@ -141,6 +141,8 @@
   // ==========================================================================
   var PAGE_TTL_DEFAULT = 30000; // 30s
   var PAGE_MAX = 6;            // LRU 上限（无界 cache 禁止）
+  var PAGE_ESTIMATED_BYTES_MAX = 8 * 1024 * 1024;
+  var PAGE_ESTIMATE_WORK_MAX = 50000;
   var pageCache = new Map();   // pageKey -> { signature, data, fetchedAt, dirty, ttl }
   var pageBackgroundPending = new Map(); // one refresh per current page cache entry
   var pageForegroundPending = new Map(); // one latest foreground read per cache key
@@ -150,11 +152,44 @@
 
   function nowMs() { return Date.now(); }
 
+  // Conservative insertion-time estimate of JSON-shaped data, not actual JS heap bytes.
+  // Limit traversal work and avoid allocating a full JSON string or copying the payload.
+  function estimatePageBytes(data) {
+    var bytes=0,visited=0;
+    function walk(value,depth){
+      if(++visited>PAGE_ESTIMATE_WORK_MAX||depth>32){bytes=PAGE_ESTIMATED_BYTES_MAX+1;return;}
+      if(value===null||typeof value!=='object'){
+        bytes+=typeof value==='string'?24+value.length*2:16;
+        return;
+      }
+      bytes+=48;
+      if(Array.isArray(value)){
+        for(var i=0;i<value.length&&bytes<=PAGE_ESTIMATED_BYTES_MAX;i++){bytes+=8;walk(value[i],depth+1);}
+      }else{
+        for(var key in value){
+          if(!Object.prototype.hasOwnProperty.call(value,key))continue;
+          bytes+=24+key.length*2;walk(value[key],depth+1);
+          if(bytes>PAGE_ESTIMATED_BYTES_MAX)break;
+        }
+      }
+    }
+    try{walk(data,0);}catch(e){return PAGE_ESTIMATED_BYTES_MAX+1;}
+    return Math.min(bytes,PAGE_ESTIMATED_BYTES_MAX+1);
+  }
+  function pageCacheStats(){
+    var bytes=0;
+    pageCache.forEach(function(entry){bytes+=entry.estimatedBytes||0;});
+    return {entries:pageCache.size,estimatedBytes:bytes,budgetBytes:PAGE_ESTIMATED_BYTES_MAX,entryLimit:PAGE_MAX,foregroundPending:pageForegroundPending.size,backgroundPending:pageBackgroundPending.size};
+  }
   function touch(pageKey) {
     pageOrder = pageOrder.filter(function (k) { return k !== pageKey; });
     pageOrder.unshift(pageKey);
-    while (pageOrder.length > PAGE_MAX) {
+    // Retain at least the newest entry, even when it alone exceeds the estimate budget.
+    var bytes=pageCacheStats().estimatedBytes;
+    while (pageOrder.length > PAGE_MAX || (pageOrder.length > 1 && bytes > PAGE_ESTIMATED_BYTES_MAX)) {
       var evicted = pageOrder.pop();
+      var entry=pageCache.get(evicted);
+      bytes-=entry?entry.estimatedBytes||0:0;
       pageCache.delete(evicted);
       pageBackgroundPending.delete(evicted);
       pageForegroundPending.delete(evicted);
@@ -177,7 +212,7 @@
     var ttl = opts.ttl || PAGE_TTL_DEFAULT;
     pageBackgroundPending.delete(pageKey); // a newer foreground snapshot supersedes an older refresh
     pageForegroundPending.delete(pageKey);
-    pageCache.set(pageKey, { signature: signature, data: data, fetchedAt: nowMs(), dirty: false, ttl: ttl });
+    pageCache.set(pageKey, { signature: signature, data: data, fetchedAt: nowMs(), dirty: false, ttl: ttl, estimatedBytes:estimatePageBytes(data) });
     touch(pageKey); // LRU 维护（含逐出）
     perf('page', pageKey, 'SET', { ttl: ttl });
   }
@@ -522,7 +557,10 @@ function onMutation(method, url, body) {
       apiByRoute: diagGroup(diagData.api, function (row) { return row.method + ' ' + row.path; }),
       apiByPage: diagGroup(diagData.api, function (row) { return row.page; }),
       recentPageRender: diagData.pageRender.slice(-30),
-      recentApi: diagData.api.slice(-50)
+      recentApi: diagData.api.slice(-50),
+      pageCache: pageCacheStats(),
+      // Chromium-only optional estimate; never substitute server memory or invent a value.
+      browserHeap: (function(){try{var m=global.performance&&global.performance.memory;return PERF&&m&&Number.isFinite(m.usedJSHeapSize)?{usedBytes:m.usedJSHeapSize,totalBytes:m.totalJSHeapSize,limitBytes:m.jsHeapSizeLimit}:null;}catch(e){return null;}})()
     };
     if (print && global.console) {
       try {
@@ -655,6 +693,7 @@ function onMutation(method, url, body) {
       isFresh: isFresh,
       set: setPage,
       get: getPage,
+      stats: pageCacheStats,
       markDirty: markDirty,
       onRefresh: onRefresh,
       background: background,
