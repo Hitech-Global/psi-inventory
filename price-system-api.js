@@ -1534,6 +1534,16 @@ function registerPriceSystemRoutes(app, deps) {
     return map;
   }
 
+  // Share only identical read-only queries inside one authorized scheme-data request.
+  // The map is discarded with the request; no persistent or cross-user cache is introduced.
+  function readSharedSchemeRows(sharedReads, sql, params) {
+    const key = JSON.stringify([sql, params]);
+    if (sharedReads.has(key)) return sharedReads.get(key);
+    const rows = query(sql, params).rows;
+    sharedReads.set(key, rows);
+    return rows;
+  }
+
   async function getSchemeData(req, res, scheme, detailSku) {
     const requestStartedAt = Date.now();
     const accessStartedAt = Date.now();
@@ -1560,10 +1570,11 @@ function registerPriceSystemRoutes(app, deps) {
       }
     }
     const fieldLoadStartedAt = Date.now();
-    const rawFields = query(
+    const sharedReads = new Map();
+    const rawFields = readSharedSchemeRows(sharedReads,
       'SELECT * FROM price_system_fields WHERE scheme_id = ? AND is_active = 1 ORDER BY sort_order, field_name',
       [scheme.id]
-    ).rows;
+    );
     const fieldCatalogMs = Date.now() - fieldLoadStartedAt;
     const fxStartedAt = Date.now();
     const fxRates = schemeRequiresLiveExchangeRate(scheme, rawFields)
@@ -1572,7 +1583,7 @@ function registerPriceSystemRoutes(app, deps) {
     const fxResolveMs = Date.now() - fxStartedAt;
     const cache = new Map();
     const buildStartedAt = Date.now();
-    const data = buildSchemeData(req, res, scheme, [], cache, fxRates, detailSku);
+    const data = buildSchemeData(req, res, scheme, [], cache, fxRates, detailSku, sharedReads);
     const buildSchemeDataMs = Date.now() - buildStartedAt;
     const responseStartedAt = Date.now();
     if (data && res && typeof res.json === 'function') res.json(data);
@@ -1614,16 +1625,16 @@ function registerPriceSystemRoutes(app, deps) {
     return data;
   }
 
-  function buildSchemeData(req, res, scheme, referenceStack, cache, fxRates, detailSku) {
+  function buildSchemeData(req, res, scheme, referenceStack, cache, fxRates, detailSku, sharedReads = new Map()) {
     const perfStartedAt = Date.now();
     const perf = {};
     if (!scheme) throw new Error('引用的来源价格方案不存在');
     if (referenceStack.includes(String(scheme.id))) throw new Error('价格方案之间存在循环引用，请检查引用关系');
     if (cache.has(String(scheme.id))) return cache.get(String(scheme.id));
-    const rawFields = query(
+    const rawFields = readSharedSchemeRows(sharedReads,
       'SELECT * FROM price_system_fields WHERE scheme_id = ? AND is_active = 1 ORDER BY sort_order, field_name',
       [scheme.id]
-    ).rows;
+    );
     perf.fieldLoadMs = Date.now() - perfStartedAt;
     const params = [scheme.country];
     let warehouseFilter = '';
@@ -1646,7 +1657,7 @@ function registerPriceSystemRoutes(app, deps) {
       }
     }
     const detailSkuFilter = detailSku ? ' AND s.sku_code = ?' : '';
-    const skuRows = query(
+    const skuRows = readSharedSchemeRows(sharedReads,
       'SELECT s.sku_code, s.brand, s.category, s.model, s.purchase_currency, ' +
       's.standard_purchase_price, s.purchase_price_rmb, s.purchase_price_usd, s.reference_customs_rate, ' +
       'COALESCE(i.stock_qty, 0) AS stock_qty, i.last_inbound_date AS last_inbound_date ' +
@@ -1656,7 +1667,7 @@ function registerPriceSystemRoutes(app, deps) {
       ') i ON i.sku_code = s.sku_code WHERE s.brand = ? AND (COALESCE(s.status, \'normal\') NOT IN (\'stopped\', \'discontinued\') OR COALESCE(i.stock_qty, 0) > 0)' + detailSkuFilter + ' ' +
       'ORDER BY CASE WHEN COALESCE(s.category, \'\') = \'\' THEN 1 ELSE 0 END, s.category, s.sku_code',
       params.concat([scheme.brand, scheme.brand], detailSku ? [detailSku] : [])
-    ).rows;
+    );
     perf.skuInventoryMs = Date.now() - perfStartedAt - perf.fieldLoadMs;
     const forecastMetricRows = [];
     const skuCodes = skuRows.map(row => String(row.sku_code || '').trim()).filter(Boolean);
@@ -1695,7 +1706,7 @@ function registerPriceSystemRoutes(app, deps) {
       for (let offset = 0; offset < skuCodes.length; offset += 400) {
         const chunk = skuCodes.slice(offset, offset + 400);
         const historyQueryStartedAt = Date.now();
-        const historyRows = query(
+        const historyRows = readSharedSchemeRows(sharedReads,
           `SELECT sr.sku_code, ${salesDate} AS sale_date, SUM(sr.quantity) AS qty
            FROM sales_records sr
            WHERE sr.sku_code IN (${chunk.map(() => '?').join(',')})
@@ -1704,7 +1715,7 @@ function registerPriceSystemRoutes(app, deps) {
              AND sr.order_date >= ? AND sr.order_date <= ?${salesScopeFilter.sql}
            GROUP BY sr.sku_code, ${salesDate}`,
           chunk.concat([scheme.country, projectionHistoryStart, projectionHistoryEnd], salesScopeFilter.params)
-        ).rows || [];
+        ) || [];
         salesHistoryQueryMs += Date.now() - historyQueryStartedAt;
         weekdaySalesRows.push(...historyRows);
       }
@@ -1799,7 +1810,7 @@ function registerPriceSystemRoutes(app, deps) {
       if (!schemeAccess(req, res, sourceScheme)) throw new Error('没有权限读取引用来源价格方案：' + sourceScheme.id);
       const sourceCacheHit = cache.has(sourceSchemeId);
       const sourceBuildStartedAt = Date.now();
-      const sourceData = buildSchemeData(req, res, sourceScheme, referenceStack.concat(String(scheme.id)), cache, fxRates, detailSku);
+      const sourceData = buildSchemeData(req, res, sourceScheme, referenceStack.concat(String(scheme.id)), cache, fxRates, detailSku, sharedReads);
       const sourceBuildMs = Date.now() - sourceBuildStartedAt;
       const sourceFieldKey = String(field.source_field_key || '').trim();
       const sourceField = sourceData.fields.find(item => item.field_key === sourceFieldKey);
