@@ -989,7 +989,7 @@ function registerPriceSystemRoutes(app, deps) {
 
   function projectedInboundBatchesBySku(scheme, skuCodes, scopeWarehouseNames, sharedReads = new Map()) {
     const batchesBySku = new Map();
-    const countryAliases = wacCountryAliases(scheme);
+    const countryAliases = wacCountryAliases(scheme, sharedReads);
     for (let offset = 0; offset < skuCodes.length; offset += 400) {
       const chunk = skuCodes.slice(offset, offset + 400);
       let warehouseFilter = '';
@@ -1194,8 +1194,10 @@ function registerPriceSystemRoutes(app, deps) {
     return batchesBySku;
   }
 
-  function wacCountryAliases(scheme) {
-    const row = queryOne('SELECT code FROM countries WHERE name = ?', [scheme.country]);
+  function wacCountryAliases(scheme, sharedReads) {
+    const sql = 'SELECT code FROM countries WHERE name = ?';
+    const params = [scheme.country];
+    const row = sharedReads ? readSharedSchemeRow(sharedReads, sql, params) : queryOne(sql, params);
     const code = String(row && row.code || '').trim().toUpperCase();
     const aliases = {
       ID: ['ID', 'IND', 'INDONESIA', 'Indonesia', '\u5370\u5c3c', '\u5370\u5ea6\u5c3c\u897f\u4e9a', '\u5370\u5ea6\u5c3c\u897f\u4e9a\u5171\u548c\u56fd'],
@@ -1551,6 +1553,14 @@ function registerPriceSystemRoutes(app, deps) {
     return rows;
   }
 
+  function readSharedSchemeRow(sharedReads, sql, params = []) {
+    const key = JSON.stringify(['one', sql, params]);
+    if (sharedReads.has(key)) return sharedReads.get(key);
+    const row = queryOne(sql, params);
+    sharedReads.set(key, row);
+    return row;
+  }
+
   async function getSchemeData(req, res, scheme, detailSku) {
     const requestStartedAt = Date.now();
     const accessStartedAt = Date.now();
@@ -1650,10 +1660,10 @@ function registerPriceSystemRoutes(app, deps) {
     if (typeof needsDataScopeFilter === 'function' && needsDataScopeFilter(req)) {
       const scope = req.currentUserDataScope || {};
       if (Array.isArray(scope.warehouses) && scope.warehouses.length) {
-        const names = query(
+        const names = readSharedSchemeRows(sharedReads,
           'SELECT name FROM warehouses WHERE id IN (' + scope.warehouses.map(() => '?').join(',') + ')',
           scope.warehouses
-        ).rows.map(r => r.name).filter(Boolean);
+        ).map(r => r.name).filter(Boolean);
         if (!names.length) {
           warehouseFilter = ' AND 1 = 0';
           scopeWarehouseNames = [];
@@ -1745,7 +1755,7 @@ function registerPriceSystemRoutes(app, deps) {
       unestimatedInboundBatchCountBySku.set(skuCode, count);
     });
     perf.inboundProjectionMs = Date.now() - perfStartedAt - perf.fieldLoadMs - perf.skuInventoryMs - perf.forecastMs - perf.salesHistoryMs;
-    const salesStatsDaysRow = queryOne("SELECT value FROM system_config WHERE key = 'sales_stats_days'");
+    const salesStatsDaysRow = readSharedSchemeRow(sharedReads, "SELECT value FROM system_config WHERE key = 'sales_stats_days'");
     const forecastStatsDays = Math.max(1, parseInt(salesStatsDaysRow && salesStatsDaysRow.value || '90', 10) || 90);
     const categorySetupStartedAt = Date.now();
     const categoryBySku = primaryCategoryMapForSkus(skuRows, scheme.brand);
