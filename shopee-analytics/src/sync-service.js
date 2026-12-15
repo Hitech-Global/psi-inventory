@@ -14,7 +14,7 @@ const { fetchShopTraffic, fetchProductTraffic } = require('./sync-business-insig
 const { fetchVideoOverview, fetchVideoList } = require('./sync-video');
 const { fetchLiveSessions } = require('./sync-livestream');
 const { fetchAmsDay } = require('./sync-ams');
-const { fetchHealthEvents, recordViolationSnapshots } = require('./sync-account-health-events');
+const { fetchHealthEvents, recordViolationSnapshots, DETAIL_METRIC_IDS } = require('./sync-account-health-events');
 const { fetchShopLivestreamDay } = require('./sync-shop-livestream');
 const { fetchShopInfo } = require('./sync-shop');
 const { recordPages, recordSnapshot } = require('./raw-snapshot');
@@ -888,7 +888,11 @@ class ShopeeSyncService {
       // The figures say a shop's cancellation rate is this; the detail says
       // which order was cancelled and why. Both are kept.
       const metricIds = result.health.metricIds || {};
-      const wanted = Object.values(metricIds);
+      // 只给官方明确支持来源明细的 metric_id 发请求；
+      // 其余指标的上期值与达标线已在读数里，不必再打一遍接口。
+      const wanted = Object.values(metricIds)
+        .map(id => Number(id))
+        .filter(id => Number.isFinite(id) && DETAIL_METRIC_IDS.has(id));
       const events = await fetchHealthEvents({
         client,
         shopId: this.shopId,

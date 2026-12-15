@@ -50,42 +50,98 @@ const SOURCE_LISTS = Object.freeze([
   { key: 'nfr_order_list', metricKey: 'nonFulfillmentRate', label: '未履约' },
   { key: 'cancellation_order_list', metricKey: 'cancellationRate', label: '取消' },
   { key: 'return_refund_order_list', metricKey: 'returnRefundRate', label: '退货退款' },
-  { key: 'late_order_list', metricKey: 'lateShipmentRate', label: '迟发' },
+  // ★ 官方 get_metric_source_detail 对 metric_id=1 返回的是 lsr_order_list。
+  //   以前写成 late_order_list，迟发明细一条都取不到。
+  { key: 'lsr_order_list', metricKey: 'lateShipmentRate', label: '迟发' },
+  { key: 'late_order_list', metricKey: 'lateShipmentRate', label: '逾期订单' },
   { key: 'apt_order_list', metricKey: 'preparationTime', label: '备货时长' },
+  { key: 'pre_order_listing_list', metricKey: 'preOrderListingRate', label: '预售商品' },
+  { key: 'fhr_order_list', metricKey: 'sameDayHandoverRate', label: '快速交接' },
+  { key: 'violation_listing_list', metricKey: 'severeListingViolations', label: '违规商品' },
+  { key: 'sdd_listing_list', metricKey: 'sddListingRate', label: 'SDD 商品' },
+  { key: 'hd_listing_list', metricKey: 'hdListingRate', label: 'HD 商品' },
+  { key: 'spx_listing_list', metricKey: 'spxListingRate', label: 'SPX 商品' },
+  { key: 'saturday_shipment_list', metricKey: 'saturdayShipmentRate', label: '周六发货' },
+  { key: 'otdr_sl_order_list', metricKey: 'onTimeDeliverySellerLogistic', label: 'OTDR 自配送' },
+  { key: 'otdr_dd_order_list', metricKey: 'onTimeDeliveryDirectDelivery', label: 'OTDR 直送' },
 ]);
+
+// 只有这些 metric_id 在官方文档里明确支持来源明细；
+// 其余指标仍保留数值与上期值，不为它们做无谓的接口调用。
+const DETAIL_METRIC_IDS = Object.freeze(new Set([
+  1, 3, 4, 12, 15, 25, 28, 42, 43, 52, 53,
+  85, 88, 91, 92, 96, 97, 2001, 2002, 2003, 2011,
+  2030, 2031, 2032, 2033, 2034, 2035, 2036, 2037,
+]));
+
+const DETAIL_PAGE_SIZE = 100;
+const DETAIL_MAX_PAGES = 10;
+
+function describeMetricRow(row) {
+  const bits = [];
+  if (row.late_by_days !== undefined && row.late_by_days !== null) bits.push(`迟发 ${row.late_by_days} 天`);
+  for (const [field, label] of [
+    ['shipping_deadline', '应发'], ['actual_shipping_time', '实发'],
+    ['paid_time', '支付'], ['estimated_delivery_date', '预计送达'],
+    ['actual_pick_up_time', '揽收'], ['real_delivery_time', '送达'],
+  ]) {
+    const at = formatTimestamp(row[field]);
+    if (at) bits.push(`${label} ${at}`);
+  }
+  if (row.preparation_days !== undefined && row.preparation_days !== null) bits.push(`备货 ${Number(row.preparation_days).toFixed(2)} 天`);
+  if (row.non_fulfillment_type !== undefined && row.non_fulfillment_type !== null) bits.push(`类型 ${row.non_fulfillment_type}`);
+  if (row.cancellation_type !== undefined && row.cancellation_type !== null) bits.push(`类型 ${row.cancellation_type}`);
+  if (row.current_status !== undefined && row.current_status !== null) bits.push(`状态 ${row.current_status}`);
+  if (row.current_spx_status !== undefined && row.current_spx_status !== null) bits.push(`SPX 状态 ${row.current_spx_status}`);
+  if (row.item_id !== undefined && row.item_id !== null) bits.push(`商品 ${row.item_id}`);
+  if (bits.length) return bits.join(' · ');
+  return JSON.stringify(row).slice(0, 500);
+}
 
 /**
  * The events behind a metric's figure.
  */
-function normalizeMetricSource(payload, metricKey) {
+function normalizeMetricSource(payload, metricKey, offset = 0) {
   const response = unwrap(payload);
   const events = [];
-  for (const spec of SOURCE_LISTS) {
-    const rows = Array.isArray(response[spec.key]) ? response[spec.key] : [];
-    for (const row of rows) {
+  const handled = new Set();
+  const pushRows = (key, rows, mappedMetricKey, label) => {
+    handled.add(key);
+    for (let index = 0; index < rows.length; index += 1) {
+      const row = rows[index] || {};
       const orderSn = text(row.order_sn) || null;
-      const eventId = orderSn || `${spec.key}:${events.length}`;
+      const itemId = row.item_id === undefined || row.item_id === null ? null : Number(row.item_id);
+      const eventId = orderSn || (itemId ? `item:${itemId}` : `${key}:${offset + index}`);
       events.push({
         kind: 'metric_source',
         eventId,
-        metricKey: spec.metricKey,
-        label: spec.label,
-        reasonCode: text(row.detailed_reason ?? row.detailed_reason_code ?? null),
+        metricKey: mappedMetricKey,
+        label,
+        reasonCode: text(row.detailed_reason ?? row.detailed_reason_code ?? row.issue_type ?? null),
         orderSn,
-        title: row.shipping_channel ? `${row.shipping_channel}` : null,
-        detail: row.preparation_days !== undefined && row.preparation_days !== null
-          ? `备货 ${Number(row.preparation_days).toFixed(2)} 天`
-          : row.non_fulfillment_type !== undefined && row.non_fulfillment_type !== null
-            ? `类型 ${row.non_fulfillment_type}`
-            : row.cancellation_type !== undefined && row.cancellation_type !== null
-              ? `类型 ${row.cancellation_type}`
-              : null,
-        severity: null,
+        itemId,
+        title: text(row.item_name ?? row.name ?? null)
+          || (row.shipping_channel ? `${row.shipping_channel}` : null),
+        detail: describeMetricRow(row),
+        severity: text(row.severity ?? null),
         raw: row,
       });
     }
+  };
+  for (const spec of SOURCE_LISTS) {
+    const rows = Array.isArray(response[spec.key]) ? response[spec.key] : [];
+    if (rows.length) pushRows(spec.key, rows, spec.metricKey, spec.label);
   }
-  return { events, totalCount: Number(response.total_count || events.length) };
+  // 平台以后新增的列表字段也不能悄悄丢掉：按原始字段呈现，
+  // 标题写清楚是哪一个列表，明细保留原行，等以后有稳定口径再命名。
+  for (const [key, value] of Object.entries(response)) {
+    if (handled.has(key) || !Array.isArray(value) || !key.endsWith('_list')) continue;
+    const rows = value.filter(row => row && typeof row === 'object').slice(0, DETAIL_PAGE_SIZE);
+    // 用列表字段自己的名字当 key，避免把未知列表混到调用方的指标名下。
+    if (rows.length) pushRows(key, rows, key.replace(/_list$/, ''), key);
+  }
+  const total = Number(response.total_count);
+  return { events, totalCount: Number.isFinite(total) ? total : events.length };
 }
 
 /**
@@ -170,7 +226,9 @@ function normalizePunishments(payload, status) {
  */
 function normalizeListingsWithIssues(payload) {
   const response = unwrap(payload);
-  const rows = Array.isArray(response.listing_list) ? response.listing_list : [];
+  const rows = Array.isArray(response.listing_list) ? response.listing_list
+    : Array.isArray(response.listing_issue_list) ? response.listing_issue_list
+      : Array.isArray(response.issue_list) ? response.issue_list : [];
   return rows.map((row, index) => ({
     kind: 'listing_issue',
     eventId: text(row.item_id ?? row.id ?? null) || `listing:${index}`,
@@ -191,7 +249,8 @@ function normalizeListingsWithIssues(payload) {
  */
 function normalizeLateOrders(payload) {
   const response = unwrap(payload);
-  const rows = Array.isArray(response.late_order_list) ? response.late_order_list : [];
+  const rows = Array.isArray(response.late_order_list) ? response.late_order_list
+    : Array.isArray(response.late_shipment_list) ? response.late_shipment_list : [];
   return rows.map((row, index) => ({
     kind: 'late_order',
     eventId: text(row.order_sn ?? null) || `late:${index}`,
@@ -279,10 +338,32 @@ async function fetchHealthEvents({ client, shopId, accessToken, metricKeys = [] 
   await collect('listingsWithIssues', normalizeListingsWithIssues, {});
   await collect('lateOrders', normalizeLateOrders, {});
 
+  // 来源明细要翻页：官方默认每页 10 条，不翻页就只留下第一页。
   for (const metricKey of metricKeys) {
-    await collect('metricSourceDetail', response => normalizeMetricSource(response, metricKey).events, {
-      metric_id: String(metricKey),
-    });
+    let collected = 0;
+    let total = null;
+    for (let page = 1; page <= DETAIL_MAX_PAGES; page += 1) {
+      try {
+        const { response } = await fetchJson({
+          client, shopId, accessToken, endpointKey: 'metricSourceDetail',
+          query: {
+            metric_id: String(metricKey),
+            page_no: page,
+            page_size: DETAIL_PAGE_SIZE,
+          },
+        });
+        const normalized = normalizeMetricSource(response, metricKey, (page - 1) * DETAIL_PAGE_SIZE);
+        events.push(...normalized.events);
+        collected += normalized.events.length;
+        total = normalized.totalCount;
+        if (!normalized.events.length) break;
+        if (Number.isFinite(total) && collected >= total) break;
+        if (normalized.events.length < DETAIL_PAGE_SIZE) break;
+      } catch (error) {
+        errors.push({ endpointKey: 'metricSourceDetail', metricKey, message: String(error.message).slice(0, 160) });
+        break;
+      }
+    }
   }
 
   return { events, errors, violation };
@@ -321,4 +402,6 @@ module.exports = {
   normalizeLateOrders,
   formatTimestamp,
   SOURCE_LISTS,
+  DETAIL_METRIC_IDS,
+  DETAIL_PAGE_SIZE,
 };

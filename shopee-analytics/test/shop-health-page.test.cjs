@@ -174,7 +174,7 @@ test('the country is the first column', () => {
   const healthUi = fs.readFileSync(path.join(webDir, 'shop-health-ui-v1.js'), 'utf8');
   const router = fs.readFileSync(path.join(srcDir, 'http-router.js'), 'utf8');
 
-  // ★ 这一页有十三列，横向拖很长 —— 一开始就知道这家店在哪个市场，
+  // ★ 这一页有十四列，横向拖很长 —— 一开始就知道这家店在哪个市场，
   //   比先拖到最左边看店名省事，所以国家排在第一列。
   const head = healthUi.match(/<th scope="col">国家<\/th>[\s\S]*?<th scope="col">店铺<\/th>/);
   assert.ok(head, 'the country column must come before the shop column');
@@ -189,7 +189,7 @@ test('the country is the first column', () => {
   // The export says the same thing as the table.
   assert.ok(healthUi.includes("const head = ['国家', '店铺', '店铺ID', '状态'"), 'the export must start with the country');
   // And the empty-state row has to span every column, including the new one.
-  assert.ok(healthUi.includes('colspan="${measures.length + 6}"'), 'the empty row must span the country column too');
+  assert.ok(healthUi.includes('colspan="${measures.length + 7}"'), 'the empty row must span the country column too');
 });
 
 test('an empty figure says why it is empty', () => {

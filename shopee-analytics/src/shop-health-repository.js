@@ -6,6 +6,7 @@ const {
   effectiveShopTimezone,
 } = require('./shop-timezone');
 const { localIsoDate } = require('./sync-cycle-utils');
+const { normalizeAllMetrics } = require('./sync-account-health');
 
 /**
  * A shop's score and fulfilment, as it stood on a given day.
@@ -411,7 +412,7 @@ class ShopeeShopHealthRepository {
          h.severe_listing_violations, h.other_listing_violations,
          h.prohibited_listings, h.counterfeit_ip_infringement, h.spam_listings,
          h.fulfillment_failed, h.listing_failed, h.custom_service_failed,
-         h.targets_json, h.synced_at,
+         h.targets_json, h.raw_json, h.synced_at,
          p.display_name, p.operator_label, p.country_code, p.brand_code,
          p.brand_name, p.currency, p.timezone, p.import_source_shop_name
        FROM shopee_shop_health_daily h
@@ -449,6 +450,9 @@ class ShopeeShopHealthRepository {
       listingFailed: row.listing_failed === null ? null : Number(row.listing_failed),
       customServiceFailed: row.custom_service_failed === null ? null : Number(row.custom_service_failed),
       targets: row.targets_json || {},
+      // 平台本次返回的**全部**指标（含上期值、达标线和以前没呈现的项）。
+      // 从 raw_json 还原，不改表结构，历史行也能立刻看到。
+      allMetrics: normalizeAllMetrics(row.raw_json || {}),
       syncedAt: row.synced_at,
     }));
   }

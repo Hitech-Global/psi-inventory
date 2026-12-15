@@ -2590,3 +2590,17 @@ tbody tr[data-campaign]:hover,.item-table-wrap tbody tr[data-item]:hover,
 .fx-rate-input{width:150px;height:32px;padding:0 9px;border:1px solid #d9dce2;border-radius:8px;font:inherit;font-size:12px}
 .fx-sub{font-size:10px;color:var(--ink-3);margin-top:2px}
 .fx-updated{font-size:11px;color:var(--ink-2)}
+
+/* ── 店铺健康：全部指标抽屉 ─────────────────────────────────────── */
+.health-all-btn,.health-metric-detail-btn{height:25px;padding:0 10px;border:1px solid #b9d4f5;border-radius:7px;background:#fff;color:#0567c5;font-size:11px;font-weight:650;cursor:pointer;white-space:nowrap}
+.health-all-btn:hover,.health-metric-detail-btn:hover{background:#eef6ff}
+.health-all-btn.open,.health-metric-detail-btn.open{background:#e7f2ff;border-color:#7db4ee}
+.health-primary-tag{display:inline-block;margin-left:4px;padding:1px 5px;border-radius:5px;background:#eef3f8;color:#5b7187;font-size:9px;font-weight:700}
+.health-metric-status{display:inline-block;padding:2px 7px;border-radius:6px;font-size:10px;font-weight:700}
+.health-metric-status.met{color:#147a4b;background:#e9f7ee}
+.health-metric-status.breached{color:#b4232a;background:#fdeced}
+.health-metric-status.unknown{color:#6b7280;background:#f1f2f4}
+.health-all-table{width:100%;border-collapse:collapse;font-size:11px}
+.health-all-table th,.health-all-table td{padding:7px 9px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+.health-all-table th{color:var(--ink-2);font-weight:700;background:#f7f9fb}
+.health-detail-summary{margin-top:8px;padding:8px 10px;border:1px solid #e4e9ee;border-radius:8px;background:#fafbfc;color:var(--ink-2);font-size:11px;line-height:1.6}

@@ -195,6 +195,7 @@
       <th scope="col">违规</th>
       <th scope="col">数据日期</th>
       <th scope="col">数从哪来${measureTag}</th>
+      <th scope="col">全部指标</th>
     </tr>`;
   }
 
@@ -259,6 +260,8 @@
       ${violationCell}
       <td class="health-date">${row.eventDate ? escapeHtml(String(row.eventDate).slice(0, 10)) : '<span class="health-empty">—</span>'}</td>
       <td class="health-source-cell">${sourceTag(sources && sources.measures ? sources.measures.fetch : null)}</td>
+      <td class="health-all-cell"><button type="button" class="health-all-btn"
+        data-all-shop="${escapeHtml(String(row.shopId))}">查看 ${escapeHtml(String((row.allMetrics || []).length))} 项指标</button></td>
     </tr>`;
   }
 
@@ -411,7 +414,7 @@
     detailCounts = new Map([...detailGroups].map(([key, list]) => [key, list.length]));
 
     if (!rows.length) {
-      body.innerHTML = `<tr><td colspan="${measures.length + 6}" class="empty">
+      body.innerHTML = `<tr><td colspan="${measures.length + 7}" class="empty">
         当前筛选下没有店铺。先在「平台接入」页的「按店铺授权」那一块里为店铺连接 ERP，健康读数会自动开始收集。
       </td></tr>`;
     } else {
@@ -432,7 +435,7 @@
         const product = sources.productTraffic || {};
         const bits = [];
         if (measures.fetch) {
-          bits.push(`那八个度量是<strong>${escapeHtml(sourceLabel(measures.fetch))}</strong>`
+          bits.push(`这页的指标是<strong>${escapeHtml(sourceLabel(measures.fetch))}</strong>`
             + (measures.lastDataDate ? `，数据到 ${escapeHtml(measures.lastDataDate)} 为止` : ''));
         }
         if (product.fetch) {
@@ -443,6 +446,18 @@
           parts.push(`<div class="health-source-note">${bits.join('；')}。`
             + `导进来的数不会自己更新 —— 拿它跟同步来的数字比大小，比的是两个长度不一样的窗口。</div>`);
         }
+      }
+      const detailLabels = {
+        metric_source: '指标来源明细',
+        penalty_point: '绩效罚分',
+        punishment: '店铺处罚',
+        listing_issue: '问题商品刊登',
+        late_order: '逾期订单',
+      };
+      const detailSummary = data.detailSummary || [];
+      if (detailSummary.length) {
+        const shown = detailSummary.map(item => `${escapeHtml(detailLabels[item.kind] || item.kind)} ${Number(item.count) || 0} 条`).join(' · ');
+        parts.push(`<div class="health-detail-summary">已呈现的来源明细：${shown}。0 条表示平台这次没有返回这类明细，不等于问题不存在。</div>`);
       }
       if (parts.length) {
         notice.classList.remove('hidden');
@@ -461,6 +476,89 @@
       mixed: '部分导出',
       none: '没有数据',
     }[kind] || kind;
+  }
+
+  /**
+   * 平台同一批返回的全部指标。
+   *
+   * 核心表格只放八项常用指标；其余指标同样有本期、上期和平台达标线，
+   * 只是以前被丢在 raw_json 里。这里按平台原本的口径全部展开。
+   */
+  function formatMetricValue(value, kind) {
+    if (isMissing(value)) return '—';
+    const number = Number(value);
+    if (!Number.isFinite(number)) return '—';
+    if (kind === 'percent') return `${(number * 100).toFixed(2)}%`;
+    if (kind === 'hours') return `${number.toFixed(2)} 小时`;
+    if (kind === 'days') return `${number.toFixed(2)} 天`;
+    if (kind === 'seconds') return `${number.toFixed(2)} 秒`;
+    if (kind === 'count') return String(Math.round(number));
+    return String(number);
+  }
+
+  const METRIC_STATUS = {
+    met: { label: '达标', className: 'met' },
+    breached: { label: '未达标', className: 'breached' },
+    unknown: { label: '平台未给达标线', className: 'unknown' },
+  };
+
+  function renderAllMetricsTable(shopId) {
+    const row = (current && current.rows || []).find(item => String(item.shopId) === String(shopId));
+    if (!row) return '<div class="health-empty">这家店还没有读数。</div>';
+    const metrics = row.allMetrics || [];
+    if (!metrics.length) return '<div class="health-empty">平台这次没有返回指标列表。</div>';
+    const body = metrics.map(metric => {
+      const target = metric.target
+        ? `${metric.target.comparator || ''} ${formatMetricValue(metric.target.value, metric.kind)}`
+        : '—';
+      const status = METRIC_STATUS[metric.status] || METRIC_STATUS.unknown;
+      const count = ((detailGroups.get(`${shopId}|${metric.key}`)
+        || detailGroups.get(`${shopId}|${metric.metricName}`) || []).length);
+      const detail = count
+        ? `<button type="button" class="health-metric-detail-btn" data-shop="${escapeHtml(String(shopId))}"
+             data-metric="${escapeHtml(String(metric.key))}">${count} 条明细</button>`
+        : '<span class="health-empty">—</span>';
+      return `<tr>
+        <td>${escapeHtml(metric.label)}${metric.primary ? ' <span class="health-primary-tag">核心</span>' : ''}</td>
+        <td>${escapeHtml(formatMetricValue(metric.current, metric.kind))}</td>
+        <td>${escapeHtml(formatMetricValue(metric.previous, metric.kind))}</td>
+        <td>${escapeHtml(target)}</td>
+        <td><span class="health-metric-status ${status.className}">${escapeHtml(status.label)}</span></td>
+        <td>${escapeHtml(metric.metricId === null ? '—' : String(metric.metricId))}</td>
+        <td>${detail}</td>
+      </tr>`;
+    }).join('');
+    return `<table class="health-detail-table health-all-table"><thead><tr>
+      <th scope="col">指标</th><th scope="col">本期</th><th scope="col">上期</th>
+      <th scope="col">平台达标线</th><th scope="col">状态</th><th scope="col">指标 ID</th>
+      <th scope="col">来源明细</th>
+    </tr></thead><tbody>${body}</tbody></table>`;
+  }
+
+  function toggleAllMetrics(button) {
+    const shopId = button.dataset.allShop;
+    const body = document.querySelector('#healthBody');
+    if (!body || !shopId) return;
+    const key = `all|${shopId}`;
+    const existing = body.querySelector(`tr[data-detail-key="${CSS.escape(key)}"]`);
+    if (existing) {
+      existing.remove();
+      button.classList.remove('open');
+      return;
+    }
+    const row = button.closest('tr');
+    if (!row) return;
+    const detailRow = document.createElement('tr');
+    detailRow.className = 'health-detail-row';
+    detailRow.dataset.detailKey = key;
+    const columns = document.querySelectorAll('#healthHead th').length || 1;
+    const shop = (current && current.rows || []).find(item => String(item.shopId) === String(shopId));
+    detailRow.innerHTML = `<td colspan="${columns}"><div class="health-detail-box">
+      <div class="health-detail-head">${escapeHtml(shop ? shop.displayName : `Shop ${shopId}`)} · 平台返回的全部指标</div>
+      ${renderAllMetricsTable(shopId)}
+      </div></td>`;
+    row.after(detailRow);
+    button.classList.add('open');
   }
 
   /**
@@ -540,6 +638,10 @@
   }
 
   document.addEventListener('click', event => {
+    const all = event.target.closest('.health-all-btn');
+    if (all) { toggleAllMetrics(all); return; }
+    const metricDetail = event.target.closest('.health-metric-detail-btn');
+    if (metricDetail) { toggleDetail(metricDetail); return; }
     const cell = event.target.closest('.health-cell-detail');
     if (cell) toggleDetail(cell);
   });

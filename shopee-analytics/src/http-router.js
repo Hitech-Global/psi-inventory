@@ -3001,6 +3001,8 @@ function createShopeeAnalyticsRouter({
           listingFailed: reading.listingFailed,
           customServiceFailed: reading.customServiceFailed,
           measures,
+          // 平台本次返回的全部指标：本期、上期、达标线、平台指标 ID。
+          allMetrics: reading.allMetrics || [],
         };
       });
       rows.sort((a, b) => {
@@ -3070,7 +3072,16 @@ function createShopeeAnalyticsRouter({
         })),
       ];
 
-      const events = await shopHealthRepository.listEvents({ shopIds: allowed, limit: 300 });
+      // 明细补全后会翻页采集，页面一次拿到足够多的条目才能呈现完整。
+      const events = await shopHealthRepository.listEvents({ shopIds: allowed, limit: 5000 });
+      // 明细有没有、是哪几种，摆在页面上 —— 「平台这次没给」和
+      // 「我们没抓」不能靠读者点开每一格去猜。
+      const detailSummary = [
+        'metric_source', 'penalty_point', 'punishment', 'listing_issue', 'late_order',
+      ].map(kind => ({
+        kind,
+        count: events.filter(event => event.kind === kind).length,
+      }));
 
       // ★ 这一页摆着两种来源的数 ——
       //   那八个度量是 ERP 接口同步来的，
@@ -3091,6 +3102,7 @@ function createShopeeAnalyticsRouter({
         rows: allShops,
         missing,
         events,
+        detailSummary,
         // ★ 每组数是从哪来的 ——
         //   度量是接口同步的，商品明细是导出来的。
         sources: {
