@@ -224,3 +224,22 @@ test('索引迁移：db.js PG 迁移数组包含同款同名 DDL', () => {
     assert.ok(src.includes('CREATE INDEX IF NOT EXISTS ' + idx), 'db.js 缺 ' + idx);
   }
 });
+
+
+test('asynchronous read plans preserve every operational and historical settlement field', async () => {
+  const {runReadPlanAsync,computeOperatingCIBalancePaymentFactsBulkPlan,computeHistoricalCIPaymentFactsBulkPlan}=require('../server');
+  const aq=async(sql,params)=>query(sql,params).rows;
+  const ci=['CI-1','CI-2','CI-3','CI-4'],hci=['HCI-1','HCI-2','HCI-3','HCI-4','HCI-X'];
+  assert.deepEqual(await runReadPlanAsync(computeOperatingCIBalancePaymentFactsBulkPlan(ci),aq),computeOperatingCIBalancePaymentFactsBulk(ci));
+  assert.deepEqual(await runReadPlanAsync(computeHistoricalCIPaymentFactsBulkPlan(hci),aq),computeHistoricalCIPaymentFactsBulk(hci));
+});
+test('CI list routes execute read-only plans and filter dimensions use one SQL round trip',()=>{
+ const src=fs.readFileSync(path.join(__dirname,'..','server.js'),'utf8');
+ for(const endpoint of ['/api/commercial-invoices','/api/historical-commercial-invoices','/api/ci-filter-options']){
+  const start=src.indexOf("app.get('"+endpoint+"',");const end=src.indexOf('\n}));',start);
+  assert.match(src.slice(start,end),/readCIListPlan\(/);
+ }
+ const start=src.indexOf("app.get('/api/ci-filter-options',");const end=src.indexOf('\n}));',start);
+ const route=src.slice(start,end);
+ assert.match(route,/join\(' UNION ALL '\)/);assert.match(route,/queries.flatMap/);
+});
