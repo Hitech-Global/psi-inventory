@@ -25,6 +25,10 @@
   //   编辑弹窗要用它来填表单（改之前是什么样）。
   //   数据只在 loadShopeeApps 里拿一次，所以记在这里。
   let shopArchive = new Map();
+  // ★ 上一次读到的店铺 / 连接 / 状态 ——
+  //   搜索与品牌筛选直接在本地重画，不再每敲一个字就重新请求接口。
+  let lastShopeeData = null;
+  let searchTimer = 0;
   let applicationCategoriesByBackend = {};
   let applicationPartnerIds = {};
   // ★ 哪些应用授权了也拿不到数 ——
@@ -264,6 +268,7 @@ const TEXT = {
       shopeeNote: '上面显示的是整体可用性；ERP 与 Brand Portal 要按店铺逐个授权，在下面「按店铺授权」那一栏里做（默认收起，展开即可）。',
       tiktokNote: 'TikTok 的 auth_code 30 分钟内有效且只能用一次，兑换后会自动建立「店铺 ID + cipher」台账 —— cipher 是调用店铺级接口的必要凭据。',
       empty: '暂无店铺',
+      noMatch: '没有符合条件的连接 —— 换个筛选，或清空搜索。',
       // ★★★ TikTok 店铺目录（格式跟 Shopee 的应用表一致）。
       tiktokShopsTitle: '已接入的 TikTok 店铺',
       tiktokShopsSub: '授权一次建一家店的「店铺 ID + cipher」台账。下面列的是每一家店各自的状态。',
@@ -306,6 +311,30 @@ const TEXT = {
       filterUsable: '能拿到数',
       filterPlatformUnavailable: '平台上取不到',
       filterNotIntegrated: '我们还没接',
+      // ★ 顶部结论条：先给一句话的答案（还差多少、哪几家有问题），
+      //   再把「只看待处理」放在旁边 —— 读者来这儿十有八九就是为这个。
+      verdictReady: '全部已连接',
+      verdictPending: ({ count }) => `待处理 ${count} 项`,
+      verdictSummary: ({ shops, done, total }) => `${shops} 家店 · 已连 ${done} / ${total} 项`,
+      verdictMissingTz: ({ count }) => `${count} 家店缺时区`,
+      verdictAction: ({ count }) => `只看待处理 ${count} 项`,
+      verdictAttention: ({ count }) => `需处理 ${count} 项`,
+      alertExpired: ({ count }) => `${count} 项授权已失效`,
+      alertUnreturned: ({ count }) => `${count} 项授权未回跳`,
+      alertFailed: ({ count }) => `${count} 项回调失败`,
+      alertMissingTz: ({ count }) => `${count} 家店缺时区`,
+      alertExpiredShort: '授权已失效',
+      alertUnreturnedShort: '授权未回跳',
+      alertFailedShort: '回调失败',
+      alertTzShort: '缺时区',
+      alertMore: ({ count }) => `还有 ${count} 项`,
+      searchPlaceholder: '搜索店铺 / 应用 / 店号',
+      brandAll: '全部品牌',
+      advancedTitle: '高级信息',
+      advancedNote: '应用目录 · 回调域名 · 说明（一般不用看）',
+      refreshing: '刷新中…',
+      refreshedAt: ({ time }) => `刷新于 ${time}`,
+      shopGap: ({ count }) => `缺 ${count} 项`,
       groupsTitle: '这些应用的数据从哪来',
       // ★ 应用目录 ——
       //   App Category 与 partner id 是**应用的属性**，
@@ -339,8 +368,8 @@ const TEXT = {
       // ★ 卖家账号分组（3PF）——
       //   同一个卖家账号下挂着好几个不同的店号，
       //   标题行里要把账号摆出来，读者才认得出这几家是同一个账号。
-      accountGroupCount: '同账号 {size} 家',
-      accountGroupTitle: '卖家账号：{group}\n这个账号下共 {size} 家店：{names}\n'
+      accountGroupCount: ({ size }) => `同账号 ${size} 家`,
+      accountGroupTitle: ({ group, size, names }) => `卖家账号：${group}\n这个账号下共 ${size} 家店：${names}\n`
         + '★ 重新授权时要在授权页把这个账号下的店全部勾上 —— '
         + '平台一次授权返回的令牌只覆盖被勾选的店，勾漏一家那家就没令牌。',
       editShop: '编辑',
@@ -366,7 +395,7 @@ const TEXT = {
       //   在授权页只勾一家 —— 其它几家就变成「未授权」，
       //   而读者会以为是别的地方出了问题。
       //   所以点「重新授权」之前先说清该勾哪几个。
-      reauthorizeGroupWarn: '这家店属于卖家账号「{group}」，该账号下共 {size} 家店：\n{names}\n\n'
+      reauthorizeGroupWarn: ({ group, size, names }) => `这家店属于卖家账号「${group}」，该账号下共 ${size} 家店：\n${names}\n\n`
         + '★ 点了之后会跳到平台的授权页 —— 请把这个账号下的店全部勾上再确认。\n'
         + '平台一次授权只返回被勾选的店的令牌，勾漏一家，那家就仍然是「未授权」。',
       colPlatform: '平台',
@@ -385,8 +414,8 @@ const TEXT = {
       oauthNo: '未授权',
       shopConnTitle: '店铺连接',
       shopConnSub: 'Brand Portal / ERP / 视频与直播按店铺单独授权。',
-      appsTitle: '其它应用',
-      appsSub: '每个应用是独立的合作伙伴，需要按店铺单独授权。',
+      appsTitle: '店铺应用连接',
+      appsSub: '每个应用各自授权；默认只看还没连上的，可按品牌、店名或应用名搜索。',
       colCountry: '国家',
       colShop: '店铺',
       colApp: '应用名称',
@@ -426,6 +455,7 @@ const TEXT = {
       shopeeNote: 'The ERP and Brand Portal on the Shopee side are authorized shop by shop, from the shop connections panel; what is shown here is whether the side is available at all.',
       tiktokNote: "TikTok's auth_code is good for thirty minutes and can be used once; redeeming it establishes the shop and cipher ledger — the cipher is what the shop-level calls need.",
       empty: 'No shops',
+      noMatch: 'Nothing matches this filter — clear the search or pick another filter.',
       close: 'Close',
       platformName: 'Shopee',
       registerRedirect: 'Put the domain (above) into this app\'s redirect url domain box in the Shopee console — the path is not part of it',
@@ -444,6 +474,28 @@ const TEXT = {
       filterUsable: 'Fetches data',
       filterPlatformUnavailable: 'Not on the platform',
       filterNotIntegrated: 'Not integrated yet',
+      verdictReady: 'All connected',
+      verdictPending: ({ count }) => `${count} still pending`,
+      verdictSummary: ({ shops, done, total }) => `${shops} shops · ${done} / ${total} connected`,
+      verdictMissingTz: ({ count }) => `${count} shops without a timezone`,
+      verdictAction: ({ count }) => `Show pending (${count})`,
+      verdictAttention: ({ count }) => `${count} need attention`,
+      alertExpired: ({ count }) => `${count} authorizations expired`,
+      alertUnreturned: ({ count }) => `${count} never came back`,
+      alertFailed: ({ count }) => `${count} callbacks failed`,
+      alertMissingTz: ({ count }) => `${count} shops missing a timezone`,
+      alertExpiredShort: 'authorization expired',
+      alertUnreturnedShort: 'authorization never came back',
+      alertFailedShort: 'callback failed',
+      alertTzShort: 'missing timezone',
+      alertMore: ({ count }) => `${count} more`,
+      searchPlaceholder: 'Search shop / application / id',
+      brandAll: 'All brands',
+      advancedTitle: 'Advanced',
+      advancedNote: 'Application catalogue · redirect domain · notes',
+      refreshing: 'Refreshing…',
+      refreshedAt: ({ time }) => `Refreshed at ${time}`,
+      shopGap: ({ count }) => `${count} missing`,
       groupsTitle: 'Where the data comes from',
       catalogueTitle: 'Application catalogue',
       catalogueCount: ({ count }) => `${count} applications`,
@@ -462,8 +514,8 @@ const TEXT = {
       connectionsCount: ({ count }) => `${count} connections`,
       shopProgress: ({ done, total }) => `${done} / ${total} connected`,
       shopMetaMore: 'Currency · timezone · API shop name',
-      accountGroupCount: '{size} shops on this account',
-      accountGroupTitle: 'Seller account: {group}\n{size} shops on this account: {names}\n'
+      accountGroupCount: ({ size }) => `${size} shops on this account`,
+      accountGroupTitle: ({ group, size, names }) => `Seller account: ${group}\n${size} shops on this account: ${names}\n`
         + '★ When re-authorizing, tick every shop on this account — '
         + 'the token the platform returns only reaches the shops that were ticked.',
       editShop: 'Edit',
@@ -483,7 +535,7 @@ const TEXT = {
       editSaved: 'Saved',
       editFailed: 'Could not save',
       editRequired: 'This one cannot be empty',
-      reauthorizeGroupWarn: 'This shop is on the seller account "{group}", which has {size} shops:\n{names}\n\n'
+      reauthorizeGroupWarn: ({ group, size, names }) => `This shop is on the seller account "${group}", which has ${size} shops:\n${names}\n\n`
         + '★ You will be sent to the platform\'s authorization page — tick every shop on this account before confirming.\n'
         + 'The token the platform returns only reaches the shops that were ticked.',
       colPlatform: 'Platform',
@@ -502,7 +554,7 @@ const TEXT = {
       oauthNo: 'Not authorized',
       shopConnTitle: 'Shop connections',
       shopConnSub: 'Brand Portal / ERP / the videos are authorized shop by shop.',
-      appsTitle: 'Other applications',
+      appsTitle: 'Applications by shop',
       colCountry: 'Country',
       colShop: 'Shop',
       colApp: 'Application',
@@ -584,6 +636,7 @@ const TEXT = {
             <p id="platformConnectionsSub"></p>
           </div>
           <div class="connections-head-actions">
+            <span class="connections-refresh-hint" id="platformRefreshHint"></span>
             <button type="button" class="connections-refresh" id="platformConnectionsRefresh"></button>
             <!-- 放大：表格有十二列，小窗口里要横着拖才看得全。 -->
             <button type="button" class="connections-expand" id="platformConnectionsExpand"
@@ -604,7 +657,7 @@ const TEXT = {
           <div class="connect-grid">
             <section class="platform-card" data-platform="shopee">
               <div class="platform-card-head">
-                <div>
+                <div class="platform-card-title">
                   <h2 class="platform-name">Shopee Open Platform</h2>
                   <p class="platform-scope">8 种开放平台应用 · 按店铺逐个授权</p>
                 </div>
@@ -614,7 +667,10 @@ const TEXT = {
               </div>
               <div class="platform-detail">
                 <dl id="platformShopeeDetail"></dl>
-                <p class="platform-detail" id="platformShopeeNote"></p>
+                <details class="platform-help">
+                  <summary>说明</summary>
+                  <p class="platform-detail" id="platformShopeeNote"></p>
+                </details>
               </div>
               <!-- ★ 不再放第二个「刷新状态」——
                    窗口头上已经有一个了，两个按钮做同一件事。
@@ -644,6 +700,7 @@ const TEXT = {
                  两处都摊开，读者要读两遍同样的东西；
                  而上面那张表才是他要看的那一份。
                  → 折起来放在下面，要看时点开。 -->
+          <div class="apps-more" id="platformShopMore">
           <details class="apps shop-by-shop" id="platformShopByShop">
             <summary class="apps-head">
               <h3>按店铺授权（ERP · Brand Portal · 视频 · 直播）</h3>
@@ -678,6 +735,7 @@ const TEXT = {
             </div>
             <p class="connections-add-note" id="shopAddError" hidden></p>
             </details>
+          </div>
           </div>
           </div><!-- /#platformPanelShopee -->
 
@@ -1057,15 +1115,34 @@ const TEXT = {
              </div>`
           : '';
         rows.push({
-          connection, state, action, detail, pending, authorized, configured,
+          connection, state, action, detail, pending, authorized, configured, refreshBroken,
+          unreturnedFlag: Boolean(unreturned && unreturned.attempts > 0),
+          failedFlag: Boolean(failed && failed.code),
+          portalTimezoneMissing: connection.kind === 'portal' && status.timezoneConfigured === false,
           unreturnedNotice: unreturnedNotice || failedNotice,
         });
       }
-      groups.push({ shop, rows });
+      groups.push({
+        shop,
+        rows,
+        portalTimezoneMissing: rows.some(row => row.portalTimezoneMissing),
+      });
     }
 
-    // ★ 只看还没连上的 —— 读者十有八九是为这个来的。
-    const filterMode = document.querySelector('#platformAppsFilter')?.dataset.mode || 'all';
+    // ★ 第一次打开时默认只看还没连上的 —— 读者十有八九是为这个来的。
+    //   只在真实页面里这么做（loadShopeeApps 会给 dataset.autoDefault 打标），
+    //   而且读者自己点过筛选之后就不再替他做主。
+    const filterBox = document.querySelector('#platformAppsFilter');
+    if (filterBox && filterBox.dataset.autoDefault === '1' && filterBox.dataset.userPicked !== '1') {
+      const pendingTotal = groups.flatMap(group => group.rows).filter(row => row.pending).length;
+      const preferred = pendingTotal > 0 ? 'pending' : 'all';
+      filterBox.dataset.mode = preferred;
+      delete filterBox.dataset.autoDefault;
+      filterBox.querySelectorAll('[data-apps-filter]').forEach(item => {
+        item.classList.toggle('is-on', item.dataset.appsFilter === preferred);
+      });
+    }
+    const filterMode = filterBox?.dataset.mode || 'all';
     const pendingOnly = filterMode === 'pending';
     // ★ 按「数据从哪来」筛 ——
     //   读者要决定的是**值不值得去授权**，
@@ -1074,12 +1151,44 @@ const TEXT = {
       applicationAvailability[connection && connection.backend] || 'no_data';
     const wantedAvailability = ['usable', 'platform_unavailable', 'not_integrated']
       .includes(filterMode) ? filterMode : null;
+    // ★ 品牌筛选 + 搜索 ——
+    //   店多的时候（Redragon 一家就八家店）按品牌、店名、应用名找，
+    //   不用在几十行里翻。
+    const brandSelect = document.querySelector('#platformAppsBrand');
+    const currentBrand = brandSelect && brandSelect.value ? String(brandSelect.value) : '';
+    if (brandSelect) {
+      const brands = new Map();
+      for (const group of groups) {
+        const code = String(group.shop.brandCode || '').trim();
+        if (!code) continue;
+        if (!brands.has(code)) brands.set(code, group.shop.brandName || code);
+      }
+      brandSelect.innerHTML = [`<option value="">${esc(t('brandAll'))}</option>`]
+        .concat([...brands.entries()].map(([code, name]) => `<option value="${esc(code)}">${esc(name)}</option>`))
+        .join('');
+      brandSelect.value = brands.has(currentBrand) ? currentBrand : '';
+    }
+    const brandWanted = brandSelect && brandSelect.value ? String(brandSelect.value) : '';
+    const searchInput = document.querySelector('#platformAppsSearch');
+    const keyword = String((searchInput && searchInput.value) || '').trim().toLowerCase();
+    const matchesKeyword = (shop, row) => {
+      if (!keyword) return true;
+      const haystack = [
+        shop.operatorLabel, shop.displayName, shop.shopId,
+        shop.brandName, shop.brandCode,
+        applicationName(row.connection), row.connection.role, row.connection.backend,
+      ].filter(Boolean).join(' ').toLowerCase();
+      return haystack.includes(keyword);
+    };
     const visible = groups
       .map(group => ({
         ...group,
+        allRows: group.rows,
         rows: group.rows.filter(row => (
           (!pendingOnly || row.pending)
           && (!wantedAvailability || availabilityOf(row.connection) === wantedAvailability)
+          && (!brandWanted || String(group.shop.brandCode || '') === brandWanted)
+          && matchesKeyword(group.shop, row)
         )),
       }))
       .filter(group => group.rows.length);
@@ -1113,7 +1222,7 @@ const TEXT = {
         `${appCount} 个应用`,
         `${allRows.length} 项连接`,
         `已连 ${authorizedCount}`,
-        `待连 ${allRows.length - authorizedCount}`,
+        `待处理 ${allRows.filter(row => row.pending).length}`,
       ];
       // ★ 「接了也没数」这话**不能一概而论** ——
       //   有的应用是真的一点数也没有，
@@ -1141,6 +1250,8 @@ const TEXT = {
     //     而「平台上取不到」那几个按**应用**算 ——
     //     那是应用的属性，一个应用在几家店里都是同一件事。
     renderFilterCounts(groups, visible);
+    // ★ 顶部结论条：一句话说清「还差多少、哪几家有问题」，并给一个去处理的入口。
+    renderVerdictBar(groups);
 
     const head = document.querySelector('#platformAppsHead');
     if (head) {
@@ -1164,7 +1275,10 @@ const TEXT = {
     const body = [];
     for (const group of visible) {
       const shop = group.shop;
-      const span = group.rows.length;
+      // ★ 进度按这家店的全部连接算，不是按筛选后剩下的行算 ——
+      //   否则一筛「未授权」，标题就变成「0 / 3 已连」，把已经连上的也算丢了。
+      const fullRows = group.allRows || group.rows;
+      const span = fullRows.length;
       // ★ 店铺信息做成**一行分组标题**（横跨五列），
       //   而不是竖着占住第一列的合并单元格。
       //   ★ ★ 原因是一个实测出来的浏览器行为 ——
@@ -1176,7 +1290,7 @@ const TEXT = {
       //       「说明 / 授权状态 / 连接」三列全被推出屏幕。
       //     → 换成一行分组标题，宽度问题从根上没有了，
       //       而且店铺分组比竖着占一列更好认。
-      const connected = group.rows.filter(row => row.authorized).length;
+      const connected = fullRows.filter(row => row.authorized).length;
       // ★ 认店要用的三样：国家、品牌、店号 ——
       //   读者一眼要认的是「这家店」。
       // ★ 而币种、时区、API 店铺名是**低频参考** ——
@@ -1214,6 +1328,7 @@ const TEXT = {
             <div class="apps-shop-inner">
               <span class="apps-shop-name">${esc(shop.operatorLabel || shop.displayName || shop.shopId)}</span>
               <span class="apps-shop-progress${connected === span ? ' is-full' : ''}">${esc(t('shopProgress', { done: connected, total: span }))}</span>
+              ${connected < span ? `<span class="apps-shop-gap">${esc(t('shopGap', { count: span - connected }))}</span>` : ''}
               <span class="apps-shop-meta">
                 <span class="apps-country">${esc(countryOf(shop))}</span>
                 <span class="apps-brand">${esc(shop.brandName || shop.brandCode || '—')}</span>
@@ -1266,8 +1381,9 @@ const TEXT = {
       // ★ 标题行放在这一组的前面。
       body.splice(body.length - group.rows.length, 0, shopHeading);
     }
+    const filtered = keyword || brandWanted || filterMode !== 'all';
     host.innerHTML = body.join('')
-      || `<tr><td class="empty" colspan="5">${esc(t('empty'))}</td></tr>`;
+      || `<tr><td class="empty" colspan="5">${esc(filtered ? t('noMatch') : t('empty'))}</td></tr>`;
 
     renderAvailabilityGroups(groups);
     renderApplicationCatalogue(groups);
@@ -1695,6 +1811,67 @@ const TEXT = {
   }
 
   /**
+   * 顶部结论条 —— 一打开就知道「还差多少、哪几家有问题」。
+   *
+   * ★ 以前读者要自己把五十六行扫一遍才知道答案。
+   * ★ 现在先说结论：几家店、已连几项、待处理几项；
+   *   问题灯（授权失效 / 未回跳 / 回调失败 / 缺时区）直接列出来，
+   *   旁边一个「只看待处理」的入口 —— 读者十有八九就是为这个来的。
+   */
+  function renderVerdictBar(groups) {
+    const host = document.querySelector('#platformAppsVerdict');
+    if (!host) return;
+    const allRows = groups.flatMap(group => group.rows);
+    const total = allRows.length;
+    const done = allRows.filter(row => row.authorized).length;
+    const pending = allRows.filter(row => row.pending).length;
+    const missingTz = groups.filter(group => !group.shop.timezone || group.portalTimezoneMissing).length;
+    const expired = allRows.filter(row => row.refreshBroken).length;
+    const unreturned = allRows.filter(row => row.unreturnedFlag).length;
+    const failed = allRows.filter(row => row.failedFlag).length;
+    const attention = pending + missingTz + expired;
+    const clean = attention === 0;
+    const pillKind = clean ? 'good' : 'warn';
+    const pillText = clean
+      ? t('verdictReady')
+      : (pending > 0
+        ? t('verdictPending', { count: pending })
+        : t('verdictAttention', { count: missingTz + expired }));
+    // ★ 需要处理的具体店铺列成小标签 —— 读者不用自己去找是哪一家。
+    const alerts = [];
+    for (const group of groups) {
+      const shopName = group.shop.operatorLabel || group.shop.displayName || group.shop.shopId;
+      if (!group.shop.timezone || group.portalTimezoneMissing) {
+        alerts.push(`<span class="apps-alert-chip is-warn">${esc(shopName)} · ${esc(t('alertTzShort'))}</span>`);
+      }
+      for (const row of group.rows) {
+        if (row.refreshBroken) {
+          alerts.push(`<span class="apps-alert-chip is-error">${esc(shopName)} · ${esc(applicationName(row.connection))} ${esc(t('alertExpiredShort'))}</span>`);
+        } else if (row.unreturnedFlag) {
+          alerts.push(`<span class="apps-alert-chip is-warn">${esc(shopName)} · ${esc(applicationName(row.connection))} ${esc(t('alertUnreturnedShort'))}</span>`);
+        } else if (row.failedFlag) {
+          alerts.push(`<span class="apps-alert-chip is-error">${esc(shopName)} · ${esc(applicationName(row.connection))} ${esc(t('alertFailedShort'))}</span>`);
+        }
+      }
+    }
+    const shownAlerts = alerts.slice(0, 8);
+    if (alerts.length > shownAlerts.length) {
+      shownAlerts.push(`<span class="apps-alert-chip">${esc(t('alertMore', { count: alerts.length - shownAlerts.length }))}</span>`);
+    }
+    host.className = `apps-verdictbar ${clean ? 'is-clear' : 'is-attention'}`;
+    host.innerHTML = `<div class="apps-verdict-main">
+        <span class="apps-verdict-pill ${pillKind}">${esc(pillText)}</span>
+        <span class="apps-verdict-text">${esc(t('verdictSummary', { shops: groups.length, done, total }))}</span>
+        ${expired ? `<span class="apps-verdict-chip is-error">${esc(t('alertExpired', { count: expired }))}</span>` : ''}
+        ${unreturned ? `<span class="apps-verdict-chip is-warn">${esc(t('alertUnreturned', { count: unreturned }))}</span>` : ''}
+        ${failed ? `<span class="apps-verdict-chip is-error">${esc(t('alertFailed', { count: failed }))}</span>` : ''}
+        ${missingTz ? `<span class="apps-verdict-chip is-warn">${esc(t('alertMissingTz', { count: missingTz }))}</span>` : ''}
+        ${pending > 0 ? `<button type="button" class="apps-verdict-action" id="platformVerdictPending">${esc(t('verdictAction', { count: pending }))}</button>` : ''}
+      </div>
+      ${shownAlerts.length ? `<div class="apps-verdict-alerts">${shownAlerts.join('')}</div>` : ''}`;
+  }
+
+  /**
    * 「还没连」与「某个数据来源」同时选中的行数。
    *
    * ★ 这是读者最常用的一问：
@@ -1847,39 +2024,49 @@ const TEXT = {
   function ensureAppsShell(host) {
     if (host.querySelector('#platformAppsTable')) return;
     host.innerHTML = `
+      <div class="apps-verdictbar" id="platformAppsVerdict"></div>
       <div class="apps-head">
-        <h3>${esc(t('appsTitle'))}</h3>
-        <p>${esc(t('appsSub'))}</p>
-        <div class="apps-filter" id="platformAppsFilter" data-mode="all">
-          <button type="button" class="ghost is-on" data-apps-filter="all">${esc(t('filterAll'))}<span class="apps-filter-count"></span></button>
-          <button type="button" class="ghost" data-apps-filter="pending">${esc(t('filterPending'))}<span class="apps-filter-count"></span></button>
-          <button type="button" class="ghost" data-apps-filter="usable">${esc(t('filterUsable'))}<span class="apps-filter-count"></span></button>
-          <button type="button" class="ghost" data-apps-filter="platform_unavailable">${esc(t('filterPlatformUnavailable'))}<span class="apps-filter-count"></span></button>
-          <button type="button" class="ghost" data-apps-filter="not_integrated">${esc(t('filterNotIntegrated'))}<span class="apps-filter-count"></span></button>
+        <div class="apps-head-title">
+          <h3>${esc(t('appsTitle'))}</h3>
+          <p>${esc(t('appsSub'))}</p>
+        </div>
+        <div class="apps-tools">
+          <input type="search" class="apps-search" id="platformAppsSearch" placeholder="${esc(t('searchPlaceholder'))}" autocomplete="off" aria-label="${esc(t('searchPlaceholder'))}" />
+          <select class="apps-brand-filter" id="platformAppsBrand" aria-label="${esc(t('brandAll'))}"></select>
+          <div class="apps-filter" id="platformAppsFilter" data-mode="all">
+            <button type="button" class="ghost is-on" data-apps-filter="all">${esc(t('filterAll'))}<span class="apps-filter-count"></span></button>
+            <button type="button" class="ghost" data-apps-filter="pending">${esc(t('filterPending'))}<span class="apps-filter-count"></span></button>
+            <button type="button" class="ghost" data-apps-filter="usable">${esc(t('filterUsable'))}<span class="apps-filter-count"></span></button>
+            <button type="button" class="ghost" data-apps-filter="platform_unavailable">${esc(t('filterPlatformUnavailable'))}<span class="apps-filter-count"></span></button>
+            <button type="button" class="ghost" data-apps-filter="not_integrated">${esc(t('filterNotIntegrated'))}<span class="apps-filter-count"></span></button>
+          </div>
         </div>
         <p class="apps-summary" id="platformAppsSummary"></p>
       </div>
       <div class="apps-groups" id="platformAppsGroups"></div>
-      <!-- ★ 应用目录：App Category 与 partner id 在这里写**一次** ——
-           它们是应用的属性，而下面是「店铺 × 应用」的表，
-           同一个应用在 7 家店里就是同一行字写 7 遍。 -->
-      <details class="apps-catalogue" id="platformAppsCatalogue" hidden>
-        <summary class="apps-catalogue-head">
-          <strong>${esc(t('catalogueTitle'))}</strong>
-          <span id="platformAppsCatalogueCount"></span>
-          <span class="apps-catalogue-note">${esc(t('catalogueNote'))}</span>
-        </summary>
-        <div class="apps-catalogue-table" id="platformAppsCatalogueTable"></div>
-      </details>
       <div class="apps-table-wrap">
         <table class="apps-table">
           <thead id="platformAppsHead"></thead>
           <tbody id="platformAppsTable"></tbody>
         </table>
       </div>
-      <div class="apps-callback-domain hidden" id="platformAppsCallbackDomain"></div>
-      <p class="apps-note-line hidden" id="platformAppsNote"></p>
-      <p class="apps-note-line hidden" id="platformRedirectNote"></p>`;
+      <details class="apps-advanced" id="platformAdvanced">
+        <summary class="apps-advanced-head">
+          <strong>${esc(t('advancedTitle'))}</strong>
+          <span>${esc(t('advancedNote'))}</span>
+        </summary>
+        <details class="apps-catalogue" id="platformAppsCatalogue" hidden>
+          <summary class="apps-catalogue-head">
+            <strong>${esc(t('catalogueTitle'))}</strong>
+            <span id="platformAppsCatalogueCount"></span>
+            <span class="apps-catalogue-note">${esc(t('catalogueNote'))}</span>
+          </summary>
+          <div class="apps-catalogue-table" id="platformAppsCatalogueTable"></div>
+        </details>
+        <div class="apps-callback-domain hidden" id="platformAppsCallbackDomain"></div>
+        <p class="apps-note-line hidden" id="platformAppsNote"></p>
+        <p class="apps-note-line hidden" id="platformRedirectNote"></p>
+      </details>`;
   }
 
   async function loadShopeeApps() {
@@ -1929,6 +2116,23 @@ const TEXT = {
     //   功能一直是死的（筛选点了没反应，分组根本不会出现）。
     //   → 现在只搭表格的壳，其余容器保留。
     ensureAppsShell(host);
+    // ★ 第一次打开默认聚焦「未完成」——
+    //   读者来这儿十有八九是为了看还差什么。
+    //   从某家店跳进来时除外（那时要看全部，才找得到这家店）。
+    const filterBox = host.querySelector('#platformAppsFilter');
+    if (filterBox) {
+      const modal = document.getElementById('platformConnectionsModal');
+      const focusShop = modal && modal.dataset ? modal.dataset.focusShop : '';
+      if (focusShop) {
+        filterBox.dataset.mode = 'all';
+        delete filterBox.dataset.userPicked;
+        filterBox.querySelectorAll('[data-apps-filter]').forEach(item => {
+          item.classList.toggle('is-on', item.dataset.appsFilter === 'all');
+        });
+      } else if (filterBox.dataset.userPicked !== '1') {
+        filterBox.dataset.autoDefault = '1';
+      }
+    }
     let statuses = [];
     try {
       // 一次读全部店铺 —— 表格要的就是这个，而不是一个店一个店地读。
@@ -1957,6 +2161,7 @@ const TEXT = {
         active: shop.active !== false,
       });
     }
+    lastShopeeData = { statuses, shops, connections };
     renderShopeeApps(statuses, shops, connections);
     if (pendingHighlight) highlightShop(pendingHighlight);
   }
@@ -2073,6 +2278,8 @@ const TEXT = {
     if (tiktokRefresh) tiktokRefresh.textContent = t('refresh');
     if (tiktokConnect) tiktokConnect.textContent = t('connect');
     if (note) note.textContent = t('tiktokNote');
+    const search = modal.querySelector('#platformAppsSearch');
+    if (search) search.placeholder = t('searchPlaceholder');
   }
 
   /**
@@ -2111,12 +2318,22 @@ const TEXT = {
    * looking at.
    */
   function loadCurrentTab() {
-    if (currentTab() === 'tiktok') loadTiktok();
-    else {
-      loadShopee();
-      loadShopeeApps();
-      loadShopByShop();
-    }
+    // ★ 刷新给个回音 —— 以前点了按钮没有任何变化，
+    //   读者不知道是没点上还是在读。
+    const hint = document.getElementById('platformRefreshHint');
+    const refreshBtn = document.getElementById('platformConnectionsRefresh');
+    if (hint) hint.textContent = t('refreshing');
+    if (refreshBtn) refreshBtn.disabled = true;
+    const done = currentTab() === 'tiktok'
+      ? Promise.resolve(loadTiktok())
+      : Promise.all([loadShopee(), loadShopeeApps(), loadShopByShop()]);
+    return Promise.resolve(done).catch(() => {}).then(() => {
+      if (refreshBtn) refreshBtn.disabled = false;
+      const now = new Date();
+      const time = [now.getHours(), now.getMinutes()]
+        .map(value => String(value).padStart(2, '0')).join(':');
+      if (hint) hint.textContent = t('refreshedAt', { time });
+    });
   }
 
   /**
@@ -2165,6 +2382,14 @@ const TEXT = {
     const modal = ensureModal();
     label();
     modal.classList.remove('hidden');
+    // ★ 从某家店跳进来时记住它 —— 表格默认看「全部」，
+    //   高亮才找得到那一家；平常打开时回到「只看未完成」。
+    if (shopId) modal.dataset.focusShop = String(shopId);
+    else delete modal.dataset.focusShop;
+    if (!shopId) {
+      const filterBox = modal.querySelector('#platformAppsFilter');
+      if (filterBox) delete filterBox.dataset.userPicked;
+    }
     // 回到上次看的那一页；但带着店铺来的时候看的是 Shopee 那一页 ——
     // TikTok 页上没有这家店的行。
     let remembered = '';
@@ -2373,9 +2598,25 @@ const TEXT = {
       event.preventDefault();
       const box = document.querySelector('#platformAppsFilter');
       if (box) {
+        box.dataset.userPicked = '1';
         box.dataset.mode = filterBtn.dataset.appsFilter;
         box.querySelectorAll('[data-apps-filter]').forEach(item => {
           item.classList.toggle('is-on', item === filterBtn);
+        });
+      }
+      loadShopeeApps();
+      return;
+    }
+    // ★ 顶部结论条上的「只看待处理」—— 等同于点了「只看未授权」那颗筛选。
+    const verdictAction = event.target.closest('#platformVerdictPending');
+    if (verdictAction) {
+      event.preventDefault();
+      const box = document.querySelector('#platformAppsFilter');
+      if (box) {
+        box.dataset.userPicked = '1';
+        box.dataset.mode = 'pending';
+        box.querySelectorAll('[data-apps-filter]').forEach(item => {
+          item.classList.toggle('is-on', item.dataset.appsFilter === 'pending');
         });
       }
       loadShopeeApps();
@@ -2435,6 +2676,23 @@ const TEXT = {
       if (event.target === shopProfileBackdrop) closeShopProfileEditor();
     });
   }
+
+  // ★ 搜索与品牌筛选 —— 只用已经读到的那份数据重画，不再请求接口。
+  document.addEventListener('input', event => {
+    if (!event.target || !event.target.closest || !event.target.closest('#platformAppsSearch')) return;
+    if (searchTimer) clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      if (lastShopeeData) {
+        renderShopeeApps(lastShopeeData.statuses, lastShopeeData.shops, lastShopeeData.connections);
+      }
+    }, 140);
+  });
+  document.addEventListener('change', event => {
+    if (!event.target || !event.target.closest || !event.target.closest('#platformAppsBrand')) return;
+    if (lastShopeeData) {
+      renderShopeeApps(lastShopeeData.statuses, lastShopeeData.shops, lastShopeeData.connections);
+    }
+  });
 
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape') {

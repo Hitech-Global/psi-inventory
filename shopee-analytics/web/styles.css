@@ -2781,3 +2781,142 @@ tbody tr[data-campaign]:hover,.item-table-wrap tbody tr[data-item]:hover,
 #view-content .content-sub{display:block;margin-top:2px;font-size:10.5px;color:var(--ink-3);word-break:break-word}
 @media(max-width:1100px){#view-content .content-summary{grid-template-columns:repeat(3,minmax(140px,1fr))}}
 @media(max-width:680px){#view-content .content-summary{grid-template-columns:repeat(2,minmax(130px,1fr))}}
+
+/* ══════════════════════════════════════════════════════════════════
+   平台接入弹窗 · 可读性重排（P0/P1/P2）
+   ──────────────────────────────────────────────────────────────────
+   问题：一打开满屏是卡片、说明、筛选按钮与表格，
+   读者最想知道的三件事（还差多少、哪家店、点哪里）反而要自己找。
+   做法：
+     1. 顶部结论条 —— 一句话说清状态，问题灯前置，一个主入口；
+     2. 平台概览压成一行，长说明收进 ⓘ；
+     3. 默认只看未完成，搜索 + 品牌筛选放在工具条；
+     4. 店铺标题行吸顶、进度 + 缺口一起显示；
+     5. 行内「连接」降为次级按钮，主色只留给结论条上的那一个；
+     6. 应用目录 / 回调域名 / 说明收进底部「高级信息」；
+     7. 小屏把表格折成店铺卡片列表。
+   ══════════════════════════════════════════════════════════════════ */
+
+/* 窗口：桌面默认更宽一点（仍可放大到整屏） */
+.connections-modal.platform-modal{width:min(1040px,100%);max-width:100%;min-width:0;max-height:min(880px,92vh)}
+.platform-modal .connections-head{padding:18px 24px 14px;align-items:center;gap:14px}
+.platform-modal .connections-head h2{font-size:19px;letter-spacing:-.015em;margin:0 0 3px}
+.platform-modal .connections-head p{font-size:12px;line-height:1.5;color:var(--ink-3);max-width:680px}
+.connections-refresh-hint{font-size:11px;color:var(--ink-3);white-space:nowrap;margin-right:2px}
+.connections-refresh:disabled{opacity:.55;cursor:wait}
+.platform-modal .connections-body{padding:16px 24px 22px}
+.platform-modal .platform-tabs{margin:0 0 14px;padding:3px;border-radius:10px}
+.platform-modal .platform-tab{padding:7px 18px;font-size:12.5px}
+
+/* 平台概览压成一条：名称 + 状态一行，说明收进 ⓘ */
+.platform-card[data-platform="shopee"]{padding:12px 16px;gap:8px;flex-direction:row;flex-wrap:wrap;align-items:center;border-color:var(--line)}
+.platform-card[data-platform="shopee"] .platform-card-head{flex:1 1 auto;align-items:center;gap:10px;min-width:0}
+.platform-card-title{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;min-width:0}
+.platform-card[data-platform="shopee"] .platform-name{font-size:14px;font-weight:650}
+.platform-card[data-platform="shopee"] .platform-scope{font-size:11.5px;color:var(--ink-3);margin:0}
+.platform-card[data-platform="shopee"] .platform-detail{margin:0;flex:0 1 auto}
+.platform-card[data-platform="shopee"] .platform-detail dl{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline}
+.platform-card[data-platform="shopee"] .platform-detail dt{font-size:11px;color:var(--ink-3)}
+.platform-card[data-platform="shopee"] .platform-detail dd{font-size:11.5px;font-weight:600;color:var(--ink)}
+.platform-help{font-size:11px;color:var(--ink-3)}
+.platform-help>summary{cursor:pointer;list-style:none;color:var(--ink-2);padding:2px 6px;border-radius:6px;display:inline-block}
+.platform-help>summary::-webkit-details-marker{display:none}
+.platform-help>summary::before{content:"ⓘ "}
+.platform-help>summary:hover{background:var(--surface-sunk);color:var(--ink)}
+.platform-help p.platform-detail{margin-top:6px;padding:8px 10px;background:var(--surface-sunk);border:1px solid var(--line-soft);border-radius:8px;font-size:11px;line-height:1.6;color:var(--ink-2)}
+
+/* 顶部结论条 */
+.apps-verdictbar{display:flex;flex-direction:column;gap:6px;margin:0 0 12px;padding:10px 12px;border:1px solid var(--line-soft);border-radius:12px;background:var(--surface-sunk)}
+.apps-verdictbar.is-attention{background:#fffcf5;border-color:#f5e2bd}
+.apps-verdictbar.is-clear{background:#f6fcf8;border-color:#d7eedf}
+.apps-verdict-main{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.apps-verdict-pill{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;font-size:11.5px;font-weight:700;white-space:nowrap}
+.apps-verdict-pill.good{background:#e3f6ea;color:#0f7b3d}
+.apps-verdict-pill.warn{background:#fff1d6;color:#9a5b00}
+.apps-verdict-text{font-size:12px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.apps-verdict-chip{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;background:#fff;border:1px solid var(--line);color:var(--ink-2);white-space:nowrap}
+.apps-verdict-chip.is-warn{background:#fff8ec;border-color:#f3d9a8;color:#8a5200}
+.apps-verdict-chip.is-error{background:#fff3f1;border-color:#f5c9c3;color:#b42318}
+.apps-verdict-action{margin-left:auto;border:0;border-radius:8px;padding:5px 12px;background:var(--accent);color:#fff;font-size:11.5px;font-weight:650;cursor:pointer;white-space:nowrap;font-family:inherit}
+.apps-verdict-action:hover{filter:brightness(.96)}
+.apps-verdict-alerts{display:flex;flex-wrap:wrap;gap:4px 6px}
+.apps-alert-chip{display:inline-flex;align-items:center;padding:2px 8px;border-radius:6px;font-size:10.5px;line-height:1.5;background:#fff;border:1px solid var(--line-soft);color:var(--ink-2)}
+.apps-alert-chip.is-warn{background:#fff8ec;border-color:#f3d9a8;color:#8a5200}
+.apps-alert-chip.is-error{background:#fff3f1;border-color:#f5c9c3;color:#b42318}
+
+/* 应用区头部 + 工具条（搜索 · 品牌 · 筛选） */
+.platform-modal .apps{margin-top:12px;padding-top:12px;border-top:1px solid var(--line-soft)}
+.platform-modal .apps-head{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px 12px;margin-bottom:10px}
+.apps-head-title{flex:1 1 220px;min-width:0}
+.platform-modal .apps-head-title h3{margin:0;font-size:15px;font-weight:650;letter-spacing:-.01em;color:var(--ink)}
+.platform-modal .apps-head-title p{margin:2px 0 0;font-size:11.5px;color:var(--ink-3);line-height:1.5}
+.apps-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px;flex:1 1 100%;order:2}
+.apps-search{flex:1 1 180px;min-width:140px;max-width:260px;height:30px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:#fff;font:inherit;font-size:12px;color:var(--ink)}
+.apps-search::placeholder{color:var(--ink-3)}
+.apps-search:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(0,113,227,.12)}
+.apps-brand-filter{flex:0 0 auto;min-width:108px;height:30px;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:#fff;font:inherit;font-size:12px;color:var(--ink);max-width:150px}
+.platform-modal .apps-filter{margin-left:0;flex:1 1 auto;gap:4px}
+.platform-modal .apps-filter .ghost{padding:4px 9px;font-size:11.5px;border-color:var(--line);color:var(--ink-2);border-radius:7px}
+.platform-modal .apps-filter .ghost:hover{background:var(--surface-sunk);color:var(--ink)}
+.platform-modal .apps-filter .ghost.is-on{background:var(--ink);border-color:var(--ink);color:#fff}
+.platform-modal .apps-summary{flex:1 1 100%;order:3;margin:0;font-size:11.5px;color:var(--ink-3)}
+
+/* 表格：更轻、更好扫读 */
+.platform-modal .apps-table-wrap{max-height:460px;border-color:var(--line)}
+.platform-modal .apps-table{font-size:12px}
+.platform-modal .apps-table thead th{background:#f7f7f9;color:var(--ink-3);font-weight:600;font-size:11px;letter-spacing:.02em;padding:8px 10px}
+.platform-modal .apps-table tbody td{padding:8px 10px}
+.platform-modal .apps-table tbody tr.apps-shop-head-row>td{position:sticky;top:31px;z-index:2;background:#f1f2f5;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.platform-modal .apps-table tbody tr.apps-shop-head-row:hover>td.apps-shop-cell{background:#eceef2}
+.platform-modal .apps-shop-inner{gap:2px 12px;padding:2px 0}
+.platform-modal .apps-shop-name{font-size:13px;font-weight:650;letter-spacing:-.01em}
+.platform-modal .apps-shop-progress{margin-top:0}
+.apps-shop-gap{display:inline-block;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:600;background:#fff;color:var(--ink-2);border:1px solid var(--line);white-space:nowrap}
+.platform-modal .apps-shop-meta{font-size:10.5px;color:var(--ink-3);gap:0 8px}
+.platform-modal .apps-shop-edit{padding:2px 8px;font-size:10.5px;border-color:var(--line);border-radius:6px;color:var(--ink-2)}
+.platform-modal .apps-shop-edit:hover{background:var(--surface-sunk)}
+.platform-modal .apps-conn-row.is-pending{background:#fffdf8}
+.platform-modal .apps-conn-row.is-pending:hover{background:#fff9ee}
+.platform-modal .apps-app-name{font-weight:600;color:var(--ink)}
+.platform-modal .apps-note{font-size:11.5px;color:var(--ink-2);line-height:1.5}
+.platform-modal .apps-note-detail{display:inline-block;margin-top:0;font-size:10.5px;color:var(--ink-3)}
+.platform-modal .apps-verdict{margin-top:2px;padding:1px 6px;font-size:10px}
+/* 行内「连接」降为次级按钮 —— 主色只留给结论条上那一个入口 */
+.platform-modal .apps-connect{background:#fff;color:#175cd3;border:1px solid #cfdcf5;border-radius:7px;padding:3px 9px;font-size:11px;font-weight:600;line-height:1.4}
+.platform-modal .apps-connect:hover{background:#f4f8ff;border-color:#b9cdf0}
+
+/* 底部「高级信息」折叠组 */
+details.apps-advanced{margin:12px 0 0;padding-top:10px;border-top:1px solid var(--line-soft)}
+.apps-advanced-head{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;padding:6px 8px;border-radius:8px;position:relative;padding-right:22px}
+.apps-advanced-head::-webkit-details-marker{display:none}
+.apps-advanced-head::after{content:'▸';position:absolute;right:6px;top:6px;color:var(--ink-3);font-size:11px;transition:transform .15s ease}
+details.apps-advanced[open]>.apps-advanced-head::after{transform:rotate(90deg)}
+.apps-advanced-head:hover{background:var(--surface-sunk)}
+.apps-advanced-head strong{font-size:12px;color:var(--ink-2);font-weight:650}
+.apps-advanced-head span{font-size:11px;color:var(--ink-3)}
+details.apps-advanced>.apps-catalogue,
+details.apps-advanced>.apps-callback-domain,
+details.apps-advanced>.apps-note-line{margin:8px 2px 0}
+.apps-more{margin-top:12px;padding-top:4px;border-top:1px solid var(--line-soft)}
+.apps-more>details.apps{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line-soft)}
+.apps-more>details:first-child{margin-top:0;border-top:0}
+
+/* 小屏：表格折成店铺卡片列表 */
+@media(max-width:720px){
+  .platform-modal .connections-head{padding:14px 16px 10px;gap:10px}
+  .platform-modal .connections-body{padding:12px 16px 18px}
+  .connections-refresh-hint{display:none}
+  .apps-verdict-action{margin-left:0}
+  .platform-modal .apps-table{display:block;table-layout:auto}
+  .platform-modal .apps-table thead{display:none}
+  .platform-modal .apps-table tbody{display:block}
+  .platform-modal .apps-table tbody tr.apps-shop-head-row{display:block}
+  .platform-modal .apps-table tbody tr.apps-shop-head-row>td.apps-shop-cell{display:block;position:static;width:auto;padding:8px 10px}
+  .platform-modal .apps-table tbody tr.apps-conn-row{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:8px 10px;border-bottom:1px solid var(--line-soft)}
+  .platform-modal .apps-table tbody tr.apps-conn-row td{display:block;border:0;padding:0;width:auto;min-width:0;max-width:none;height:auto}
+  .platform-modal .apps-table tbody tr.apps-conn-row td.apps-row-anchor{display:none}
+  .platform-modal .apps-table tbody tr.apps-conn-row td.apps-app{grid-column:1;color:var(--ink)}
+  .platform-modal .apps-table tbody tr.apps-conn-row td.apps-state{grid-column:2;justify-self:end}
+  .platform-modal .apps-table tbody tr.apps-conn-row td.apps-note{grid-column:1 / -1}
+  .platform-modal .apps-table tbody tr.apps-conn-row td.apps-action{grid-column:1 / -1;text-align:left}
+}
