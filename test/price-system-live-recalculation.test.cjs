@@ -28,11 +28,14 @@ function createHarness(extraFields = [], sourceFields = {}, schemeOverrides = {}
     put: (route, ...handlers) => routes.set('PUT ' + route, handlers),
     delete: (route, ...handlers) => routes.set('DELETE ' + route, handlers)
   };
+  const reads = [];
   const query = (sql) => {
+    reads.push(sql);
     if (sql.includes('SELECT * FROM price_system_fields WHERE scheme_id = ? AND is_active = 1')) return { rows: fields };
     return { rows: [] };
   };
   const queryOne = (sql, params = []) => {
+    reads.push(sql);
     if (sql.includes('SELECT * FROM price_system_schemes WHERE id = ?')) return scheme;
     if (sql.includes('SELECT sku_code, brand, category FROM skus WHERE brand = ? AND sku_code = ?')) {
       return params[0] === sku.brand && params[1] === sku.sku_code ? sku : null;
@@ -74,7 +77,7 @@ function createHarness(extraFields = [], sourceFields = {}, schemeOverrides = {}
   async function invokeFormulaPreview(body, permissions = ['*']) {
     return invokeRoute('/api/price-system/schemes/:id/formula/preview', body, permissions);
   }
-  return { invoke, invokeFormulaPreview };
+  return { invoke, invokeFormulaPreview, reads };
 }
 
 test('live preview recalculates dependent formula fields in dependency order after a manual SRP edit', async () => {
@@ -450,4 +453,25 @@ test('formula preview reuses indexed SKU rows and cached DOM row/cell references
   const savedEnd=ui.indexOf('window.psSaveChanges=async function',savedStart);
   const saved=ui.slice(savedStart,savedEnd);
   assert.match(saved,/detached&&detached\.querySelector\('input\.ps-input\[data-field\]'\)/);
+});
+
+test('ordinary preview avoids unused currency metadata reads while preserving manual and formula values', async () => {
+  const h = createHarness();
+  const response = await h.invoke({sku_code:'SKU-1',manual_srp:1000,context:{landing_cost:700,shipping:10}});
+  assert.equal(response.statusCode,200);
+  assert.equal(response.body.values.profit,970);
+  assert.equal(response.body.values.profit_rate,0.97);
+  assert.ok(!h.reads.some(sql=>sql.includes('SELECT field_key, currency FROM price_system_values')));
+  assert.ok(!h.reads.some(sql=>sql.includes('SELECT currency FROM price_system_landing_costs')));
+});
+test('live exchange-rate dependency retains currency metadata reads and original missing-rate behavior', async () => {
+  const h = createHarness([
+    {id:'fx',scheme_id:'scheme-1',field_key:'fx_value',field_name:'FX Value',field_type:'formula',formula:'shipping * exchange_rate',formula_rules:'{}',applicable_categories:'[]',is_active:1}
+  ]);
+  const response = await h.invoke({sku_code:'SKU-1',manual_srp:1000,context:{landing_cost:700,shipping:10}});
+  assert.equal(response.statusCode,200);
+  assert.ok(h.reads.some(sql=>sql.includes('SELECT field_key, currency FROM price_system_values')));
+  assert.ok(h.reads.some(sql=>sql.includes('SELECT currency FROM price_system_landing_costs')));
+  assert.ok(response.body.formula_errors.fx_value);
+  assert.equal(response.body.values.fx_value,null);
 });
