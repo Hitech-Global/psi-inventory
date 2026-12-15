@@ -950,15 +950,31 @@
    */
   let currentFunnel = null;
 
-  const FUNNEL_ROWS = [
-    { key: 'productImpressions', label: '商品曝光', format: 'number' },
-    { key: 'productClicks', label: '商品点击', format: 'number' },
-    { key: 'ctr', label: '点击率', format: 'percent' },
-    { key: 'avgVisitors', label: '店铺访客', format: 'number' },
-    { key: 'avgPageViews', label: '浏览量', format: 'number' },
-    { key: 'ordersCount', label: '订单数', format: 'number' },
-    { key: 'conversionRate', label: '下单转化率', format: 'percent' },
-    { key: 'gmv', label: 'GMV', format: 'money' },
+  /**
+   * 漏斗指标定义 —— 结构与 Shopee 的 METRIC_GROUPS 同构。
+   * 商品曝光 → 商品点击 → 店铺访客 → 下单 → GMV，比率由相邻两级同日相除。
+   */
+  const TIKTOK_FUNNEL_GROUPS = [
+    {
+      key: 'change', label: '环比变化', kind: 'change',
+      rows: [
+        { key: 'orderDelta', metric: 'ordersCount', label: 'Order 环比' },
+        { key: 'gmvDelta', metric: 'gmv', label: 'GMV 环比' },
+      ],
+    },
+    {
+      key: 'traffic', label: '流量漏斗', kind: 'body',
+      rows: [
+        { key: 'productImpressions', label: '商品曝光', format: 'number' },
+        { key: 'productClicks', label: '商品点击', format: 'number' },
+        { key: 'ctr', label: '点击率', format: 'percent' },
+        { key: 'avgVisitors', label: '店铺访客', format: 'number' },
+        { key: 'avgPageViews', label: '浏览量', format: 'number' },
+        { key: 'ordersCount', label: '订单数', format: 'number' },
+        { key: 'conversionRate', label: '下单转化率', format: 'percent' },
+        { key: 'gmv', label: 'GMV', format: 'money' },
+      ],
+    },
   ];
 
   function funnelRate(numerator, denominator) {
@@ -970,78 +986,119 @@
     return n / d;
   }
 
-  function formatFunnelValue(row, value, currency) {
+  function funnelChange(current, previous) {
+    if (isMissing(current) || isMissing(previous)) return null;
+    const p = Number(previous);
+    const c = Number(current);
+    if (!Number.isFinite(p) || !Number.isFinite(c) || p === 0) return null;
+    return (c - p) / p;
+  }
+
+  /** 与 Shopee formatCell 同口径：percent 是小数，money 带币种。 */
+  function formatFunnelCell(row, value, currency) {
     if (row.format === 'money') return formatMoney(value, currency);
     if (row.format === 'percent') return formatPercent(value);
     return formatNumber(value);
   }
 
+  /** 构建与 Shopee buildFunnelRows 同构的 { dates, rows }。 */
+  function buildFunnelModel(payload) {
+    // /live 的 rows 是新到旧；翻成旧到新，跟 Shopee 一致。
+    const days = ((payload && payload.rows) || []).slice().reverse().map(row => ({
+      eventDate: formatDate(row.eventDate),
+      metrics: {
+        productImpressions: row.productImpressions,
+        productClicks: row.productClicks,
+        ctr: funnelRate(row.productClicks, row.productImpressions),
+        avgVisitors: row.avgVisitors,
+        avgPageViews: row.avgPageViews,
+        ordersCount: row.ordersCount,
+        conversionRate: funnelRate(row.ordersCount, row.avgVisitors),
+        gmv: row.gmv,
+      },
+      currency: row.currency,
+    }));
+    const rows = [];
+    for (const group of TIKTOK_FUNNEL_GROUPS) {
+      for (const def of group.rows) {
+        if (group.kind === 'change') {
+          const values = days.map((day, i) => funnelChange(
+            day.metrics[def.metric],
+            i > 0 ? days[i - 1].metrics[def.metric] : null,
+          ));
+          rows.push({
+            key: def.key, label: def.label, group: group.key, groupLabel: group.label,
+            kind: 'change', format: 'percent', values,
+          });
+        } else {
+          rows.push({
+            key: def.key, label: def.label, group: group.key, groupLabel: group.label,
+            kind: 'body', format: def.format, values: days.map(day => day.metrics[def.key]), fetch: 'api',
+          });
+        }
+      }
+    }
+    const currency = (payload && payload.summary && payload.summary.currency)
+      || (days[0] && days[0].currency) || '';
+    return { dates: days.map(day => day.eventDate), rows, currency };
+  }
+
+  function funnelDateLabel(date) {
+    const parts = String(date).split('-');
+    if (parts.length !== 3) return date;
+    return `${Number(parts[1])}/${Number(parts[2])}`;
+  }
+
+  function funnelHead(dates) {
+    const cells = dates.map(date => `<th class="funnel-date-head">${escapeHtml(funnelDateLabel(date))}</th>`).join('');
+    return `<tr><th class="funnel-metric-head">指标 / Metric</th>${cells}</tr>`;
+  }
+
+  function funnelRow(row, dates, currency) {
+    const cells = row.values
+      .map(value => `<td>${escapeHtml(isMissing(value) ? MISSING : formatFunnelCell(row, value, currency))}</td>`)
+      .join('');
+    const rowClass = row.kind === 'change' ? 'funnel-change-row' : 'funnel-metric-row';
+    return `<tr class="${rowClass}" data-metric="${escapeHtml(row.key)}"><th scope="row">${escapeHtml(row.label)}</th>${cells}</tr>`;
+  }
+
+  function funnelGroupRow(group, rows) {
+    const members = rows.filter(row => row.group === group.key);
+    return `<tr class="funnel-group-row"><th colspan="${members.length + 1}">${escapeHtml(group.label)}</th></tr>`;
+  }
+
   function renderFunnel(payload) {
     const head = document.querySelector('#tiktokFunnelHead');
     const body = document.querySelector('#tiktokFunnelBody');
-    const summaryHost = document.querySelector('#tiktokFunnelSummary');
     const notice = document.querySelector('#tiktokFunnelNotice');
+    const subtitle = document.querySelector('#tiktokFunnelSubtitle');
     const sourceNote = document.querySelector('#tiktokFunnelSourceNote');
     if (!head || !body) return;
 
-    const rows = (payload && payload.rows) || [];
-    const summary = (payload && payload.summary) || null;
-    const currency = (summary && summary.currency) || (rows[0] && rows[0].currency) || '';
-    currentFunnel = { rows, currency, startDate: payload && payload.startDate, endDate: payload && payload.endDate };
+    const model = buildFunnelModel(payload || {});
+    currentFunnel = model;
+    const { dates, rows, currency } = model;
 
-    // 日期列：新到旧（与 renderLive 的 rows 顺序一致）。
-    const dates = rows.map(row => formatDate(row.eventDate));
-
-    if (summaryHost) {
-      if (summary && Number(summary.dayCount || 0) > 0) {
-        const avgVisitors = isMissing(summary.avgVisitors) ? null : Number(summary.avgVisitors) / Number(summary.dayCount);
-        const cards = [
-          { label: '商品曝光', value: formatNumber(summary.productImpressions), hint: '区间合计' },
-          { label: '商品点击', value: formatNumber(summary.productClicks), hint: '区间合计' },
-          { label: '店铺访客', value: isMissing(avgVisitors) ? MISSING : formatNumber(avgVisitors), hint: '日均' },
-          { label: '订单数', value: formatNumber(summary.ordersCount), hint: '区间合计' },
-          { label: '下单转化率', value: formatPercent(funnelRate(summary.ordersCount, summary.avgVisitors)), hint: '订单 ÷ 访客（区间）' },
-          { label: 'GMV', value: formatMoney(summary.gmv, currency), hint: '订单口径' },
-        ];
-        summaryHost.innerHTML = cards.map(card => `
-          <div class="kpi-card">
-            <span class="kpi-label">${escapeHtml(card.label)}</span>
-            <strong class="kpi-value">${escapeHtml(card.value)}</strong>
-            <span class="kpi-hint">${escapeHtml(card.hint)}</span>
-          </div>`).join('');
-        summaryHost.classList.remove('hidden');
-      } else {
-        summaryHost.innerHTML = '';
-        summaryHost.classList.add('hidden');
-      }
+    if (subtitle) {
+      subtitle.textContent = `${formatDate(payload && payload.startDate)} 至 ${formatDate(payload && payload.endDate)}`
+        + ` · ${dates.length} 天 · 数据来自 TikTok 官方店铺表现接口（API 同步，按天落库）`;
     }
 
-    // 表头：指标 + 每个日期。
-    head.innerHTML = `<tr>
-      <th scope="col">指标</th>
-      ${dates.map(date => `<th scope="col">${escapeHtml(date)}</th>`).join('')}
-    </tr>`;
-
-    if (!rows.length) {
-      body.innerHTML = '<tr><td class="empty">还没有流量数据。点「同步流量数据」从 TikTok 拉取。</td></tr>';
+    head.innerHTML = funnelHead(dates);
+    if (!rows.length || !dates.length) {
+      body.innerHTML = `<tr><td colspan="${dates.length + 1}" class="empty">还没有流量数据。点「同步流量数据」从 TikTok 拉取。</td></tr>`;
     } else {
-      // 每行一个指标，逐日取值。比率类当场从相邻两级算，不用后端给。
-      const enriched = rows.map(row => ({
-        ...row,
-        ctr: funnelRate(row.productClicks, row.productImpressions),
-        conversionRate: funnelRate(row.ordersCount, row.avgVisitors),
-      }));
-      body.innerHTML = FUNNEL_ROWS.map(def => `<tr>
-        <td>${escapeHtml(def.label)}</td>
-        ${enriched.map(row => {
-          const value = def.key === 'gmv' ? row.gmv : row[def.key];
-          return `<td>${escapeHtml(formatFunnelValue(def, value, row.currency || currency))}</td>`;
-        }).join('')}
-      </tr>`).join('');
+      const parts = [];
+      for (const group of TIKTOK_FUNNEL_GROUPS) {
+        const groupRows = rows.filter(row => row.group === group.key);
+        if (group.kind !== 'change') parts.push(funnelGroupRow(group, rows));
+        for (const row of groupRows) parts.push(funnelRow(row, dates, currency));
+      }
+      body.innerHTML = parts.join('');
     }
 
     if (notice) {
-      if (!rows.length) {
+      if (!dates.length) {
         notice.innerHTML = '<div class="tiktok-notice">'
           + '<strong>还没有同步过流量数据。</strong>'
           + '<span>访客、浏览、曝光、点击来自 TikTok 店铺表现接口，按天落库；与直播成交共用同一个同步入口。</span></div>';
@@ -1052,35 +1109,25 @@
       }
     }
     if (sourceNote) {
-      sourceNote.textContent = '流量字段来自 TikTok 官方店铺表现接口（analytics/shop/performance），按天落库。'
-        + '点击率 = 商品点击 ÷ 商品曝光，下单转化率 = 订单数 ÷ 店铺访客，均为同日相邻两级相除；'
+      sourceNote.textContent = '点击率 = 商品点击 ÷ 商品曝光，下单转化率 = 订单数 ÷ 店铺访客，均为同日相邻两级相除；'
         + '分母缺失时留空，不当作 0。TikTok 没有开放商品级访客与流量来源，这部分拿不到。';
+      sourceNote.classList.remove('hidden');
     }
   }
 
   function exportFunnelCsv() {
-    if (!currentFunnel || !currentFunnel.rows.length) return;
-    const enriched = currentFunnel.rows.map(row => ({
-      ...row,
-      ctr: funnelRate(row.productClicks, row.productImpressions),
-      conversionRate: funnelRate(row.ordersCount, row.avgVisitors),
-    }));
-    const dates = enriched.map(row => formatDate(row.eventDate));
-    const lines = [['指标', ...dates].join(',')];
-    for (const def of FUNNEL_ROWS) {
-      const cells = enriched.map(row => {
-        const value = def.key === 'gmv' ? row.gmv : row[def.key];
-        if (isMissing(value)) return '';
-        if (def.format === 'percent') return String(Number(value));
-        return String(value);
-      });
-      lines.push([def.label, ...cells].map(cell => `"${String(cell).replaceAll('"', '""')}"`).join(','));
+    if (!currentFunnel || !currentFunnel.dates.length) return;
+    const { dates, rows } = currentFunnel;
+    const lines = [['指标 / Metric', ...dates].join(',')];
+    for (const row of rows) {
+      const cells = row.values.map(value => (isMissing(value) ? '' : String(value)));
+      lines.push([row.label, ...cells].map(cell => `"${String(cell).replaceAll('"', '""')}"`).join(','));
     }
     const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `tiktok-funnel-${formatDate(currentFunnel.startDate)}-${formatDate(currentFunnel.endDate)}.csv`;
+    link.download = `tiktok-funnel-${formatDate(currentFunnel.dates[0])}-${formatDate(currentFunnel.dates[currentFunnel.dates.length - 1])}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
