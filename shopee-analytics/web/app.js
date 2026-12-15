@@ -56,12 +56,12 @@ const state = {
 //   那份下拉框默认装的是 Shopee 店铺（按国家/品牌分组），
 //   两套 ID 体系互不相通，拿它去查 TikTok 数据只会选到不相干的店铺。
 const TIKTOK_VIEWS = Object.freeze([
-  'tiktok', 'tiktok-orders', 'tiktok-store', 'tiktok-ads', 'tiktok-health', 'tiktok-creators', 'tiktok-funnel',
+  'tiktok', 'tiktok-orders', 'tiktok-products', 'tiktok-store', 'tiktok-ads', 'tiktok-health', 'tiktok-creators', 'tiktok-funnel',
 ]);
 
 // ★ TikTok 各页签各自的店铺下拉框。
 const TIKTOK_SHOP_PICKERS = Object.freeze([
-  'tiktokShopSelect', 'tiktokOrdersSelect', 'tiktokStoreSelect', 'tiktokAdsDiagnosisSelect',
+  'tiktokShopSelect', 'tiktokOrdersSelect', 'tiktokProductsSelect', 'tiktokStoreSelect', 'tiktokAdsDiagnosisSelect',
   'tiktokHealthSelect', 'tiktokCreatorsSelect', 'tiktokFunnelSelect',
 ]);
 
@@ -1415,6 +1415,37 @@ async function loadTikTokData() {
     orders: orders.orders || [],
   });
   window.TikTokUI?.renderLive(live);
+}
+
+/**
+ * 加载 TikTok 商品基础信息（商品库当前快照）。
+ *
+ * 与经营数据页里的「TikTok 商品」表格不是一回事：那张表是区间内的成交排行，
+ * 这张是商品档案 —— 名称、状态、价格区间、SKU 与库存快照，与日期无关。
+ * 一次取全（limit=500），页内筛选不再请求后端。
+ */
+async function loadTikTokProductCatalog() {
+  const notice = document.querySelector('#tiktokProductsNotice');
+  if (!state.tiktokShopId) {
+    if (notice) {
+      notice.innerHTML = '<div class="tiktok-notice warn">'
+        + '<strong>还没有选中的 TikTok 店铺。</strong><span>先选一家已接入的店铺。</span></div>';
+      notice.classList.remove('hidden');
+    }
+    return;
+  }
+  try {
+    const data = await json(
+      `/api/shopee-analytics/tiktok/shops/${encodeURIComponent(state.tiktokShopId)}/products/catalog?limit=500`,
+    );
+    window.TikTokUI?.renderProductCatalog(data);
+  } catch (error) {
+    if (notice) {
+      notice.innerHTML = '<div class="tiktok-notice warn">'
+        + `<strong>读取商品基础信息失败。</strong><span>${escapeHtml(error.message)}</span></div>`;
+      notice.classList.remove('hidden');
+    }
+  }
 }
 
 /**
@@ -3010,6 +3041,10 @@ async function loadCurrentView({ manageButton = true } = {}) {
       await loadTikTokShopList();
       await loadTikTokOrders();
     }
+    else if (state.view === 'tiktok-products') {
+      await loadTikTokShopList();
+      await loadTikTokProductCatalog();
+    }
     else if (state.view === 'tiktok-store') {
       // ★ 店铺列表要先拿到 —— 页面自己的下拉框和顶部的「店铺」框都靠它填充。
       await loadTikTokShopList();
@@ -3264,7 +3299,7 @@ function restoreLocaleUiState() {
   if (saved.endDate) $('#endDate').value = saved.endDate;
   window.dispatchEvent(new CustomEvent('shopee-date-range-sync'));
 
-  const view = ['overview', 'store', 'ads', 'funnel', 'orders', 'erp', 'health', 'status', 'tiktok', 'tiktok-orders', 'tiktok-store', 'tiktok-ads', 'tiktok-health', 'tiktok-creators', 'tiktok-funnel'].includes(saved.view) ? saved.view : 'overview';
+  const view = ['overview', 'store', 'ads', 'funnel', 'orders', 'erp', 'health', 'status', 'tiktok', 'tiktok-orders', 'tiktok-products', 'tiktok-store', 'tiktok-ads', 'tiktok-health', 'tiktok-creators', 'tiktok-funnel'].includes(saved.view) ? saved.view : 'overview';
   const adsType = ['manual', 'auto', 'groups'].includes(saved.adsType) ? saved.adsType : 'manual';
   const adStatus = ['all', 'ongoing', 'paused', 'ended', 'deleted'].includes(saved.adStatus) ? saved.adStatus : 'all';
   state.view = view;
@@ -3610,6 +3645,10 @@ $('#funnelProductsGroupToggle')?.addEventListener('click', () => {
   $('#tiktokFunnelRefreshBtn')?.addEventListener('click', () => loadTikTokFunnel());
   $('#tiktokFunnelSyncBtn')?.addEventListener('click', () => syncTikTokFunnel());
   $('#tiktokFunnelExportBtn')?.addEventListener('click', () => window.TikTokUI?.exportFunnelCsv());
+  $('#tiktokProductsRefreshBtn')?.addEventListener('click', () => loadTikTokProductCatalog());
+  $('#tiktokProductsExportBtn')?.addEventListener('click', () => window.TikTokUI?.exportProductCatalogCsv());
+  $('#tiktokProductsSearch')?.addEventListener('input', () => window.TikTokUI?.applyProductCatalogFilter());
+  $('#tiktokProductsStatus')?.addEventListener('change', () => window.TikTokUI?.applyProductCatalogFilter());
   $('#tiktokOrdersQueryBtn')?.addEventListener('click', () => {
     tiktokOrdersState.page = 1;
     loadTikTokOrders().catch(() => {});
@@ -3662,6 +3701,7 @@ $('#funnelProductsGroupToggle')?.addEventListener('click', () => {
     ['tiktokHealthSelect', loadTikTokHealth],
     ['tiktokCreatorsSelect', loadTikTokCreators],
     ['tiktokOrdersSelect', loadTikTokOrders],
+    ['tiktokProductsSelect', loadTikTokProductCatalog],
     ['tiktokFunnelSelect', loadTikTokFunnel],
   ]) {
     $('#' + id)?.addEventListener('change', (event) => {

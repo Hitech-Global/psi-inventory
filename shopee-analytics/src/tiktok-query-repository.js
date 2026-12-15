@@ -162,6 +162,76 @@ function resolveDateRange({ startDate, endDate, today = new Date(), maxDays = 93
 }
 
 /**
+ * 把 tiktok_products 的一行（含 raw_json）整理成「商品基础信息」。
+ *
+ * 为什么不直接用归一化列：
+ *   商品接口返回的价格 / 币种 / 分类 / 库存都在 raw_json 的 skus[] 里，
+ *   归一化列 price / currency / category_id 目前是空的。页面要的是能看的
+ *   商品档案，所以从 raw_json 里把每 SKU 的价格与库存汇总出来，
+ *   同时保留归一化列作为兜底 —— 未来同步修正后结果不变。
+ */
+function mapCatalogRow(row) {
+  const raw = row.rawJson && typeof row.rawJson === 'object' ? row.rawJson : {};
+  const rawSkus = Array.isArray(raw.skus) ? raw.skus : [];
+  const fallbackCurrency = row.currency && row.currency !== 'UNKNOWN' ? String(row.currency) : null;
+
+  const skus = rawSkus.map((sku) => {
+    const priceObj = sku && typeof sku.price === 'object' ? sku.price : {};
+    const priceValue = priceObj.tax_exclusive_price !== undefined
+      ? priceObj.tax_exclusive_price
+      : (priceObj.tax_inclusive_price !== undefined ? priceObj.tax_inclusive_price : (priceObj.price !== undefined ? priceObj.price : null));
+    const price = priceValue === null || priceValue === undefined || priceValue === '' ? null : Number(priceValue);
+    const inventories = Array.isArray(sku && sku.inventory) ? sku.inventory : [];
+    const stockParts = inventories
+      .map(item => (item && item.quantity !== undefined && item.quantity !== null ? Number(item.quantity) : null))
+      .filter(value => Number.isFinite(value));
+    return {
+      skuId: sku && sku.id ? String(sku.id) : null,
+      sellerSku: sku && sku.seller_sku ? String(sku.seller_sku) : null,
+      price: Number.isFinite(price) ? price : null,
+      currency: priceObj.currency ? String(priceObj.currency) : fallbackCurrency,
+      stock: stockParts.length ? stockParts.reduce((sum, value) => sum + value, 0) : null,
+      status: sku && sku.status_info && sku.status_info.status ? String(sku.status_info.status) : null,
+    };
+  });
+
+  const prices = skus.map(sku => sku.price).filter(value => Number.isFinite(value));
+  const stocks = skus.map(sku => sku.stock).filter(value => Number.isFinite(value));
+  const firstCurrency = skus.map(sku => sku.currency).find(Boolean) || fallbackCurrency;
+
+  const toIsoFromUnix = (value) => {
+    const seconds = Number(value);
+    if (!Number.isFinite(seconds) || seconds <= 0) return null;
+    return new Date(seconds * 1000).toISOString();
+  };
+
+  return {
+    productId: String(row.productId),
+    title: String(raw.title || row.productName || `商品 ${row.productId}`),
+    status: String(raw.status || row.status || 'UNKNOWN').toUpperCase(),
+    auditStatus: raw.audit && raw.audit.status ? String(raw.audit.status) : null,
+    preApprovedReasons: raw.audit && Array.isArray(raw.audit.pre_approved_reasons)
+      ? raw.audit.pre_approved_reasons.map(String)
+      : [],
+    categoryId: raw.category_id || (raw.category && raw.category.id) || row.categoryId || null,
+    priceMin: prices.length ? Math.min(...prices) : null,
+    priceMax: prices.length ? Math.max(...prices) : null,
+    currency: firstCurrency || null,
+    skuCount: Number.isFinite(Number(row.skuCount)) ? Number(row.skuCount) : skus.length,
+    stockTotal: stocks.length ? stocks.reduce((sum, value) => sum + value, 0) : null,
+    skus,
+    hasDraft: raw.has_draft === true,
+    isNotForSale: raw.is_not_for_sale === true,
+    sellingFormat: raw.selling_format ? String(raw.selling_format) : null,
+    salesRegions: Array.isArray(raw.sales_regions) ? raw.sales_regions.map(String) : [],
+    productTags: Array.isArray(raw.product_tags) ? raw.product_tags.map(String) : [],
+    createdAt: toIsoFromUnix(raw.create_time),
+    updatedAt: toIsoFromUnix(raw.update_time),
+    syncedAt: row.syncedAt ? new Date(row.syncedAt).toISOString() : null,
+  };
+}
+
+/**
  * TikTok 数据查询。
  */
 class TikTokQueryRepository {
@@ -396,6 +466,81 @@ class TikTokQueryRepository {
       grossAmount: toNumber(row.grossAmount),
       discounts: toNumber(row.discounts),
     }));
+  }
+
+  /**
+   * 商品基础信息（商品库当前快照）。
+   *
+   * 数据来自 tiktok_products —— 由 productSearch / productDetail 落库，按商品存一行。
+   * 不依赖日期区间：它是当前状态，不是某天的成交。
+   *
+   * 筛选与分页在内存里做：一家店的商品量级（目前 147 个）远小于分页上限，
+   * 一次读全再筛，汇总（总数 / 在售 / 草稿 / SKU 数 / 库存合计）才能跟筛选项
+   * 用**同一份行**算出来，不会出现「卡片说 147、列表只剩 20」。
+   *
+   * @param {object} options
+   * @returns {Promise<{rows: Array<object>, total: number, summary: object}>}
+   */
+  async listProductCatalog({
+    regionGroup,
+    shopId,
+    status = '',
+    query = '',
+    limit = 200,
+    offset = 0,
+  } = {}) {
+    if (!regionGroup) throw new Error('regionGroup is required');
+    if (!shopId) throw new Error('shopId is required');
+    const result = await this.pool.query(
+      `SELECT product_id AS "productId",
+              product_name AS "productName",
+              status,
+              price,
+              currency,
+              sku_count AS "skuCount",
+              raw_json AS "rawJson",
+              synced_at AS "syncedAt"
+         FROM tiktok_products
+        WHERE region_group = $1
+          AND shop_id = $2
+        ORDER BY CASE WHEN raw_json->>'update_time' ~ '^[0-9]+$'
+                      THEN (raw_json->>'update_time')::bigint ELSE 0 END DESC,
+                 product_name ASC`,
+      [regionGroup, String(shopId)],
+    );
+
+    const all = result.rows.map(row => mapCatalogRow(row));
+    const wanted = String(status || '').trim().toUpperCase();
+    const needle = String(query || '').trim().toLowerCase();
+    const filtered = all.filter((row) => {
+      if (wanted && row.status !== wanted) return false;
+      if (!needle) return true;
+      if (row.title.toLowerCase().includes(needle)) return true;
+      if (row.productId.toLowerCase().includes(needle)) return true;
+      return row.skus.some(sku => String(sku.sellerSku || '').toLowerCase().includes(needle)
+        || String(sku.skuId || '').toLowerCase().includes(needle));
+    });
+
+    const safeLimit = Math.min(Math.max(Number(limit) || 200, 1), 500);
+    const safeOffset = Math.max(Number(offset) || 0, 0);
+    const rows = filtered.slice(safeOffset, safeOffset + safeLimit);
+
+    const countByStatus = (value) => all.filter(row => row.status === value).length;
+    const summary = {
+      total: all.length,
+      matched: filtered.length,
+      active: countByStatus('ACTIVATE'),
+      draft: countByStatus('DRAFT'),
+      deleted: countByStatus('DELETED'),
+      skuTotal: all.reduce((sum, row) => sum + (Number.isFinite(Number(row.skuCount)) ? Number(row.skuCount) : 0), 0),
+      stockTotal: all.some(row => row.stockTotal !== null)
+        ? all.reduce((sum, row) => sum + (row.stockTotal || 0), 0)
+        : null,
+      priced: all.filter(row => row.priceMin !== null).length,
+      lastSyncedAt: all.map(row => row.syncedAt).filter(Boolean).sort().pop() || null,
+    };
+
+    return { rows, total: filtered.length, summary };
   }
 
   /**

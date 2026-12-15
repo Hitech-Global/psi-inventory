@@ -1673,6 +1673,35 @@ function createShopeeAnalyticsRouter({
     } catch (error) { next(error); }
   });
 
+  /**
+   * TikTok 商品基础信息（商品库当前快照）。
+   *
+   * 与上面的 /products 分开：
+   *   - /products 是区间内的商品成交排行（订单侧聚合，按日期区间）；
+   *   - /products/catalog 是商品档案（商品接口落库的当前状态：名称、状态、价格、SKU、库存快照），
+   *     与日期无关，不传 start_date / end_date。
+   */
+  router.get('/tiktok/shops/:shopId/products/catalog', async (req, res, next) => {
+    try {
+      if (!tiktokQueryRepository) throw scopeError('TIKTOK_DATA_UNAVAILABLE', 'TikTok data registry is unavailable', 503);
+      const shopId = String(req.params.shopId || '').trim();
+      if (!shopId) throw scopeError('TIKTOK_SHOP_ID_REQUIRED', 'shopId is required', 400);
+      if (!canSeeTikTokShop(req, shopId)) {
+        throw scopeError('TIKTOK_SHOP_FORBIDDEN', 'This TikTok shop is not assigned to you', 403);
+      }
+      const regionGroup = String(req.query.region_group || 'ROW').trim().toUpperCase();
+      const result = await tiktokQueryRepository.listProductCatalog({
+        regionGroup,
+        shopId,
+        status: req.query.status,
+        query: req.query.q || req.query.query,
+        limit: req.query.limit,
+        offset: req.query.offset,
+      });
+      res.json({ ...result, shopId, regionGroup });
+    } catch (error) { next(error); }
+  });
+
   router.get('/tiktok/shops/:shopId/orders', async (req, res, next) => {
     try {
       if (!tiktokQueryRepository) throw scopeError('TIKTOK_DATA_UNAVAILABLE', 'TikTok data registry is unavailable', 503);

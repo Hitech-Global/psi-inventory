@@ -38,6 +38,7 @@
           <div class="side-group-title">TikTok</div>
           <button class="side-item" data-view="tiktok" type="button">经营数据</button>
           <button class="side-item" data-view="tiktok-orders" type="button">订单</button>
+          <button class="side-item" data-view="tiktok-products" type="button">商品信息</button>
           <button class="side-item" data-view="tiktok-store" type="button">店铺诊断</button>
           <button class="side-item" data-view="tiktok-ads" type="button">广告诊断</button>
           <button class="side-item" data-view="tiktok-health" type="button">店铺健康</button>
@@ -932,6 +933,46 @@
           <button id="tiktokOrdersPrevBtn" class="ghost" type="button">上一页</button>
           <span id="tiktokOrdersPageInfo">第 1 / 1 页</span>
           <button id="tiktokOrdersNextBtn" class="ghost" type="button">下一页</button>
+        </div>
+      </section>
+    </section>
+
+    <section id="view-tiktok-products" class="view-section hidden">
+      <section id="tiktokProductsPanel" class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>TikTok 商品基础信息</h2>
+            <p>商品接口落库的当前商品档案：名称、状态、售价区间、SKU 与库存快照。它不依赖日期区间 —— 看的是商品库现在长什么样。</p>
+          </div>
+          <div class="panel-actions">
+            <label class="tiktok-shop-picker">TikTok 店铺
+              <select id="tiktokProductsSelect">
+                <option value="">尚未接入店铺</option>
+              </select>
+            </label>
+            <button id="tiktokProductsRefreshBtn" class="ghost" type="button">刷新</button>
+            <button id="tiktokProductsExportBtn" class="ghost" type="button">导出 CSV</button>
+          </div>
+        </div>
+        <div id="tiktokProductsNotice" class="tiktok-notice-wrap hidden"></div>
+        <section id="tiktokProductsSummary" class="kpi-grid hidden"></section>
+        <div class="tiktok-products-toolbar">
+          <input id="tiktokProductsSearch" type="search" placeholder="搜索商品名称 / 商品 ID / SKU" autocomplete="off">
+          <label>状态
+            <select id="tiktokProductsStatus">
+              <option value="">全部状态</option>
+              <option value="ACTIVATE">在售（ACTIVATE）</option>
+              <option value="DRAFT">草稿（DRAFT）</option>
+              <option value="DELETED">已删除（DELETED）</option>
+            </select>
+          </label>
+          <span id="tiktokProductsCount" class="tiktok-products-count"></span>
+        </div>
+        <div class="table-wrap">
+          <table class="tiktok-table">
+            <thead id="tiktokProductsHead"></thead>
+            <tbody id="tiktokProductsBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+          </table>
         </div>
       </section>
     </section>

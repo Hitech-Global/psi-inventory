@@ -1,0 +1,153 @@
+'use strict';
+
+/**
+ * TikTok「商品信息」页签测试。
+ *
+ * 覆盖三件事：
+ *   1. 前端接线完整 —— 侧栏按钮、视图容器、脚本白名单、视图白名单、店铺下拉框、刷新/导出按钮；
+ *   2. 后端路由注册且保留店铺可见范围校验；
+ *   3. 商品档案映射与渲染 —— SKU 价格区间、库存合计、状态中文、筛选。
+ */
+
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+
+const root = path.join(__dirname, '..');
+const html = fs.readFileSync(path.join(root, 'web', 'index.html'), 'utf8');
+const app = fs.readFileSync(path.join(root, 'web', 'app.js'), 'utf8');
+const uiSource = fs.readFileSync(path.join(root, 'web', 'tiktok-ui-v1.js'), 'utf8');
+const router = fs.readFileSync(path.join(root, 'src', 'http-router.js'), 'utf8');
+const { TikTokQueryRepository } = require(path.join(root, 'src', 'tiktok-query-repository.js'));
+
+// ---------------------------------------------------------------------------
+// 1. 前端接线
+// ---------------------------------------------------------------------------
+assert.match(html, /data-view="tiktok-products"[^>]*>商品信息<\/button>/, '侧栏缺少商品信息页签');
+assert.match(html, /id="view-tiktok-products" class="view-section hidden"/, '缺少 #view-tiktok-products');
+for (const id of [
+  'tiktokProductsPanel', 'tiktokProductsSelect', 'tiktokProductsRefreshBtn',
+  'tiktokProductsExportBtn', 'tiktokProductsNotice', 'tiktokProductsSummary',
+  'tiktokProductsSearch', 'tiktokProductsStatus', 'tiktokProductsCount',
+  'tiktokProductsHead', 'tiktokProductsBody',
+]) {
+  assert.ok(html.includes(`id="${id}"`), `index.html 缺少 #${id}`);
+}
+assert.match(app, /'tiktok-products'/, 'app.js 的 TIKTOK_VIEWS 缺少 tiktok-products');
+assert.match(app, /const TIKTOK_SHOP_PICKERS = Object\.freeze\(\[[\s\S]*?'tiktokProductsSelect'/, '店铺下拉框清单缺少 tiktokProductsSelect');
+assert.match(app, /async function loadTikTokProductCatalog\(/, '缺少 loadTikTokProductCatalog');
+assert.match(app, /state\.view === 'tiktok-products'/, 'loadCurrentView 缺少 tiktok-products 分支');
+assert.match(app, /#tiktokProductsRefreshBtn/, '缺少刷新按钮绑定');
+assert.match(app, /#tiktokProductsExportBtn/, '缺少导出按钮绑定');
+assert.match(app, /['"]tiktokProductsSelect['"], loadTikTokProductCatalog/, '店铺选择器未绑定加载函数');
+assert.match(uiSource, /window\.TikTokUI = \{[^}]*renderProductCatalog/, 'TikTokUI 未导出 renderProductCatalog');
+assert.match(uiSource, /window\.TikTokUI = \{[^}]*exportProductCatalogCsv/, 'TikTokUI 未导出 exportProductCatalogCsv');
+
+// ---------------------------------------------------------------------------
+// 2. 后端路由
+// ---------------------------------------------------------------------------
+assert.match(
+  router,
+  /router\.get\('\/tiktok\/shops\/:shopId\/products\/catalog'/,
+  '缺少商品基础信息路由',
+);
+const route = router.match(/router\.get\('\/tiktok\/shops\/:shopId\/products\/catalog'[\s\S]*?\n  \}\);/);
+assert.ok(route, '找不到商品基础信息路由实现');
+assert.match(route[0], /canSeeTikTokShop\(req, shopId\)/, '商品基础信息路由必须校验店铺可见范围');
+assert.match(route[0], /listProductCatalog\(/, '路由必须调用 listProductCatalog');
+
+// ---------------------------------------------------------------------------
+// 3. 映射与筛选
+// ---------------------------------------------------------------------------
+const sampleRows = [
+  {
+    productId: 'P1', productName: 'Test Product', status: 'ACTIVATE', price: null, currency: 'UNKNOWN', skuCount: 2,
+    rawJson: {
+      id: 'P1', title: 'Redragon M933 Wireless Mouse', status: 'ACTIVATE', audit: { status: 'NONE' },
+      skus: [
+        { id: 'S1', seller_sku: 'RD-M933-BK', price: { currency: 'IDR', tax_exclusive_price: '189000' }, inventory: [{ quantity: 12 }, { quantity: 3 }] },
+        { id: 'S2', seller_sku: 'RD-M933-WH', price: { currency: 'IDR', tax_exclusive_price: '199000' }, inventory: [{ quantity: 8 }] },
+      ],
+      create_time: 1783066849, update_time: 1783066900, has_draft: false, is_not_for_sale: false,
+      sales_regions: ['ID'], selling_format: 'FIXED_PRICE',
+    },
+    syncedAt: '2026-12-15T04:00:00Z',
+  },
+  {
+    productId: 'P2', productName: 'Draft Thing', status: 'DRAFT', price: null, currency: 'UNKNOWN', skuCount: 0,
+    rawJson: { id: 'P2', title: 'Draft Thing', status: 'DRAFT', has_draft: true, skus: [] },
+    syncedAt: '2026-12-15T03:00:00Z',
+  },
+];
+
+(async () => {
+  const repo = new TikTokQueryRepository({ pool: { query: async () => ({ rows: sampleRows }) } });
+  const result = await repo.listProductCatalog({ regionGroup: 'ROW', shopId: '7496151954588993629' });
+  assert.strictEqual(result.summary.total, 2, '商品总数不对');
+  assert.strictEqual(result.summary.active, 1, '在售数不对');
+  assert.strictEqual(result.summary.draft, 1, '草稿数不对');
+  assert.strictEqual(result.summary.skuTotal, 2, 'SKU 总数不对');
+  assert.strictEqual(result.summary.stockTotal, 23, '库存合计不对');
+  const first = result.rows[0];
+  assert.strictEqual(first.title, 'Redragon M933 Wireless Mouse');
+  assert.strictEqual(first.priceMin, 189000, '最低价应取各 SKU 不含税价的最小值');
+  assert.strictEqual(first.priceMax, 199000, '最高价应取各 SKU 不含税价的最大值');
+  assert.strictEqual(first.currency, 'IDR', '币种应从 SKU 价格里取');
+  assert.strictEqual(first.stockTotal, 23, '库存应汇总各仓库 SKU 库存');
+  assert.strictEqual(first.skus.length, 2);
+
+  const draftOnly = await repo.listProductCatalog({ regionGroup: 'ROW', shopId: '1', status: 'draft' });
+  assert.strictEqual(draftOnly.total, 1, '按状态筛选应只留在草稿');
+  const bySku = await repo.listProductCatalog({ regionGroup: 'ROW', shopId: '1', query: 'rd-m933' });
+  assert.strictEqual(bySku.total, 1, '搜索应能匹配 SKU 编码');
+
+  // -------------------------------------------------------------------------
+  // 4. 渲染
+  // -------------------------------------------------------------------------
+  const registry = new Map();
+  const makeElement = () => {
+    const set = new Set();
+    return {
+      innerHTML: '', textContent: '', value: '',
+      classList: {
+        add(name) { set.add(name); }, remove(name) { set.delete(name); }, contains(name) { return set.has(name); },
+      },
+      addEventListener() {}, appendChild() {}, removeChild() {}, click() {},
+    };
+  };
+  const byId = (id) => { if (!registry.has(id)) registry.set(id, makeElement()); return registry.get(id); };
+  global.Blob = class { constructor(parts) { this.content = parts.join(''); } };
+  global.URL = { createObjectURL() { return 'blob:stub'; }, revokeObjectURL() {} };
+  global.document = {
+    body: makeElement(),
+    createElement: makeElement,
+    querySelector(selector) { return selector.startsWith('#') ? byId(selector.slice(1)) : null; },
+  };
+  global.window = {};
+  // eslint-disable-next-line no-new-func
+  new Function('window', 'document', 'Blob', 'URL', uiSource)(global.window, global.document, global.Blob, global.URL);
+
+  const ui = global.window.TikTokUI;
+  assert.ok(ui && ui.renderProductCatalog, 'renderProductCatalog 必须导出');
+  ui.renderProductCatalog(result);
+  const head = byId('tiktokProductsHead').innerHTML;
+  const body = byId('tiktokProductsBody').innerHTML;
+  assert.strictEqual((head.match(/<th/g) || []).length, 9, '表头应有 9 列');
+  assert.match(body, /Redragon M933 Wireless Mouse/, '应渲染商品名称');
+  assert.match(body, /在售/, '状态应显示中文「在售」');
+  assert.match(body, /189,000 – 199,000 IDR/, '售价应显示区间与币种');
+  assert.match(body, /RD-M933-BK/, '应渲染 SKU 明细');
+  assert.match(byId('tiktokProductsNotice').innerHTML, /商品接口/, '页面应说明数据来源与口径');
+
+  // 筛选：只看草稿
+  byId('tiktokProductsStatus').value = 'DRAFT';
+  ui.applyProductCatalogFilter();
+  assert.doesNotMatch(byId('tiktokProductsBody').innerHTML, /Redragon M933/, '按草稿筛选后不应出现在售商品');
+  assert.match(byId('tiktokProductsBody').innerHTML, /Draft Thing/, '按草稿筛选后应保留草稿商品');
+  assert.match(byId('tiktokProductsCount').textContent, /1 \/ 2/, '计数应反映筛选结果');
+
+  console.log('tiktok products page tests passed');
+})().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

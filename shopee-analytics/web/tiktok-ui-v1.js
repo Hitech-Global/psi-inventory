@@ -1616,5 +1616,226 @@
     URL.revokeObjectURL(url);
   }
 
-  window.TikTokUI = { render, renderDiagnosis, renderAds, renderAdsDiagnosis, renderHealth, renderCreators, renderLive, renderFunnel, exportCsv, exportFunnelCsv, renderOrders, exportOrdersCsv, openTikTokOrderDetail };
+  // ── 商品基础信息（商品库当前快照，与日期区间无关） ─────────────────────
+  let currentProductCatalog = null;
+  let currentProductCatalogRows = [];
+
+  const PRODUCT_STATUS_LABELS = Object.freeze({
+    ACTIVATE: '在售',
+    DRAFT: '草稿',
+    DELETED: '已删除',
+    UNKNOWN: '未知',
+  });
+
+  function productStatusLabel(status) {
+    const key = String(status || 'UNKNOWN').toUpperCase();
+    return PRODUCT_STATUS_LABELS[key] || key;
+  }
+
+  /** 售价区间：多个 SKU 取不含税价的最小–最大值；单个价就只显示一个数。 */
+  function productPriceLabel(row) {
+    if (isMissing(row.priceMin) && isMissing(row.priceMax)) return MISSING;
+    const currency = row.currency && row.currency !== 'UNKNOWN' ? ` ${row.currency}` : '';
+    const min = isMissing(row.priceMin) ? null : Number(row.priceMin);
+    const max = isMissing(row.priceMax) ? null : Number(row.priceMax);
+    if (min !== null && max !== null && min !== max) {
+      return `${formatNumber(min)} – ${formatNumber(max)}${currency}`;
+    }
+    return `${formatNumber(min !== null ? min : max)}${currency}`;
+  }
+
+  /** SKU 明细：每个 SKU 一行（编码、库存、单价），超过 4 个折叠成一行说明。 */
+  function productSkuCell(row) {
+    const skus = Array.isArray(row.skus) ? row.skus : [];
+    if (!skus.length) return MISSING;
+    const shown = skus.slice(0, 4).map((sku) => {
+      const name = escapeHtml(sku.sellerSku || sku.skuId || '未命名 SKU');
+      const stock = isMissing(sku.stock) ? '库存 —' : `库存 ${formatNumber(sku.stock)}`;
+      const price = isMissing(sku.price)
+        ? ''
+        : `<span>${escapeHtml(formatMoney(sku.price, sku.currency || row.currency))}</span>`;
+      return `<div class="tiktok-product-sku-line"><strong>${name}</strong><span>${escapeHtml(stock)}</span>${price}</div>`;
+    }).join('');
+    const rest = skus.length > 4
+      ? `<div class="tiktok-product-sku-line"><span>… 其余 ${skus.length - 4} 个 SKU</span></div>`
+      : '';
+    return `<div class="tiktok-product-skus">${shown}${rest}</div>`;
+  }
+
+  function filterProductCatalogRows(rows) {
+    const search = document.querySelector('#tiktokProductsSearch');
+    const statusSelect = document.querySelector('#tiktokProductsStatus');
+    const needle = search ? String(search.value || '').trim().toLowerCase() : '';
+    const wanted = statusSelect ? String(statusSelect.value || '').trim().toUpperCase() : '';
+    return rows.filter((row) => {
+      if (wanted && String(row.status || '').toUpperCase() !== wanted) return false;
+      if (!needle) return true;
+      if (String(row.title || '').toLowerCase().includes(needle)) return true;
+      if (String(row.productId || '').toLowerCase().includes(needle)) return true;
+      return (Array.isArray(row.skus) ? row.skus : []).some(sku =>
+        String(sku.sellerSku || '').toLowerCase().includes(needle)
+        || String(sku.skuId || '').toLowerCase().includes(needle));
+    });
+  }
+
+  function renderProductCatalog(payload) {
+    const head = document.querySelector('#tiktokProductsHead');
+    const body = document.querySelector('#tiktokProductsBody');
+    const notice = document.querySelector('#tiktokProductsNotice');
+    const summaryHost = document.querySelector('#tiktokProductsSummary');
+    const countHost = document.querySelector('#tiktokProductsCount');
+    if (!head || !body) return;
+
+    currentProductCatalog = payload || null;
+    const rows = (payload && payload.rows) || [];
+    const summary = (payload && payload.summary) || {};
+
+    head.innerHTML = `<tr>
+      <th scope="col">商品名称</th>
+      <th scope="col">商品 ID</th>
+      <th scope="col">状态</th>
+      <th scope="col">售价（不含税）</th>
+      <th scope="col">SKU 数</th>
+      <th scope="col">库存合计</th>
+      <th scope="col">SKU 明细</th>
+      <th scope="col">创建时间</th>
+      <th scope="col">更新时间</th>
+    </tr>`;
+
+    if (summaryHost) {
+      if (rows.length) {
+        const cards = [
+          {
+            label: '商品总数',
+            value: formatNumber(summary.total),
+            hint: summary.matched !== undefined && summary.matched !== summary.total
+              ? `当前筛选 ${formatNumber(summary.matched)} 个`
+              : `已删除 ${formatNumber(summary.deleted || 0)} 个`,
+          },
+          { label: '在售', value: formatNumber(summary.active), hint: '状态 ACTIVATE' },
+          { label: '草稿', value: formatNumber(summary.draft), hint: '状态 DRAFT' },
+          { label: 'SKU 总数', value: formatNumber(summary.skuTotal), hint: '各商品 SKU 数合计' },
+          {
+            label: '库存合计',
+            value: formatNumber(summary.stockTotal),
+            hint: 'SKU 库存快照，非库存接口实时值',
+          },
+        ];
+        summaryHost.innerHTML = cards.map(card => `
+          <div class="kpi-card">
+            <span class="kpi-label">${escapeHtml(card.label)}</span>
+            <strong class="kpi-value">${escapeHtml(card.value)}</strong>
+            <span class="kpi-hint">${escapeHtml(card.hint)}</span>
+          </div>`).join('');
+        summaryHost.classList.remove('hidden');
+      } else {
+        summaryHost.innerHTML = '';
+        summaryHost.classList.add('hidden');
+      }
+    }
+
+    const tableRows = filterProductCatalogRows(rows);
+    currentProductCatalogRows = tableRows;
+
+    if (!rows.length) {
+      body.innerHTML = '<tr><td colspan="9" class="empty">这家店还没有商品快照。请先同步 TikTok 商品（Product Basic），再回来刷新。</td></tr>';
+    } else if (!tableRows.length) {
+      body.innerHTML = '<tr><td colspan="9" class="empty">没有匹配当前筛选条件的商品。</td></tr>';
+    } else {
+      body.innerHTML = tableRows.map((row) => {
+        const tags = [];
+        if (row.hasDraft) tags.push('含草稿');
+        if (row.isNotForSale) tags.push('停售');
+        if (row.auditStatus && row.auditStatus !== 'NONE') tags.push(`审核 ${row.auditStatus}`);
+        const tagHtml = tags.map(tag => `<span class="tiktok-product-tag">${escapeHtml(tag)}</span>`).join('');
+        const created = isMissing(row.createdAt) ? MISSING : formatDate(row.createdAt);
+        const updated = isMissing(row.updatedAt) ? MISSING : formatDate(row.updatedAt);
+        return `<tr>
+          <td class="tiktok-product-title">${escapeHtml(row.title || '')}${tagHtml}</td>
+          <td>${escapeHtml(row.productId || '')}</td>
+          <td><span class="tiktok-basis">${escapeHtml(productStatusLabel(row.status))}</span></td>
+          <td>${escapeHtml(productPriceLabel(row))}</td>
+          <td>${escapeHtml(formatNumber(row.skuCount))}</td>
+          <td>${escapeHtml(isMissing(row.stockTotal) ? MISSING : formatNumber(row.stockTotal))}</td>
+          <td>${productSkuCell(row)}</td>
+          <td>${escapeHtml(created)}</td>
+          <td>${escapeHtml(updated)}</td>
+        </tr>`;
+      }).join('');
+    }
+
+    if (countHost) {
+      countHost.textContent = rows.length
+        ? `显示 ${formatNumber(tableRows.length)} / ${formatNumber(rows.length)} 个商品`
+        : '';
+    }
+
+    if (notice) {
+      const syncHint = summary.lastSyncedAt
+        ? `最近一次同步：${formatDate(summary.lastSyncedAt)}。`
+        : '';
+      if (!rows.length) {
+        notice.innerHTML = '<div class="tiktok-notice warn">'
+          + '<strong>还没有商品基础信息。</strong>'
+          + '<span>商品档案来自 TikTok 商品接口（Product Basic），按商品落库；这家店目前没有商品快照。'
+          + '请先同步商品，再回到这里刷新。</span></div>';
+      } else {
+        notice.innerHTML = '<div class="tiktok-notice">'
+          + '<strong>商品档案来自 TikTok 商品接口（Product Basic）的当前快照。</strong>'
+          + '<span>名称、状态、SKU、售价与库存都取自商品接口返回的 SKU 结构：售价是各 SKU 不含税价（tax_exclusive_price）的区间，'
+          + '库存是 SKU 库存快照、不是库存查询接口的实时值。商品数与状态按全部已落库商品统计。'
+          + escapeHtml(syncHint) + '</span></div>';
+      }
+      notice.classList.remove('hidden');
+    }
+  }
+
+  /** 筛选输入变化时只重画列表，不重新请求。 */
+  function applyProductCatalogFilter() {
+    if (currentProductCatalog) renderProductCatalog(currentProductCatalog);
+  }
+
+  function exportProductCatalogCsv() {
+    if (!currentProductCatalog) return;
+    const head = [
+      '商品名称', '商品ID', '状态', '审核状态', '最低价', '最高价', '币种',
+      'SKU数', '库存合计', 'SKU明细', '创建时间', '更新时间', '同步时间',
+    ];
+    const lines = [head.join(',')];
+    for (const row of currentProductCatalogRows) {
+      const skus = Array.isArray(row.skus) ? row.skus : [];
+      const detail = skus.map((sku) => {
+        const price = isMissing(sku.price) ? '' : `,价格${sku.price}`;
+        const stock = isMissing(sku.stock) ? '' : `,库存${sku.stock}`;
+        return `${sku.sellerSku || sku.skuId || ''}${price}${stock}`;
+      }).join(' | ');
+      const cells = [
+        row.title || '',
+        row.productId || '',
+        productStatusLabel(row.status),
+        row.auditStatus || '',
+        isMissing(row.priceMin) ? '' : String(row.priceMin),
+        isMissing(row.priceMax) ? '' : String(row.priceMax),
+        row.currency || '',
+        isMissing(row.skuCount) ? '' : String(row.skuCount),
+        isMissing(row.stockTotal) ? '' : String(row.stockTotal),
+        detail,
+        formatDate(row.createdAt),
+        formatDate(row.updatedAt),
+        formatDate(row.syncedAt),
+      ];
+      lines.push(cells.map(cell => `"${String(cell).replaceAll('"', '""')}"`).join(','));
+    }
+    const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `tiktok-products-${formatDate(new Date().toISOString())}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  }
+
+  window.TikTokUI = { render, renderDiagnosis, renderAds, renderAdsDiagnosis, renderHealth, renderCreators, renderLive, renderFunnel, exportCsv, exportFunnelCsv, renderOrders, exportOrdersCsv, openTikTokOrderDetail, renderProductCatalog, applyProductCatalogFilter, exportProductCatalogCsv };
 })();
