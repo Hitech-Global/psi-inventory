@@ -7,18 +7,18 @@ const app=fs.readFileSync(path.join(__dirname,'..','app.js'),'utf8');
 const start=app.indexOf('var _rpTableSort=new WeakMap();');
 const end=app.indexOf('// 全局 tooltip',start);
 assert(start>=0&&end>start,'RP sort source boundaries must exist');
-const ctx={WeakMap,Date,Number,String,Array};
+const ctx={WeakMap,Date,Number,String,Array,document:{createDocumentFragment(){return {fragment:true,rows:[],appendChild(row){this.rows.push(row);}};}}};
 vm.runInNewContext(app.slice(start,end),ctx,{timeout:1500});
 
 function cell(value, text='') {
   const input={value:String(value)};
-  return {input,textContent:text,querySelector(selector){
+  return {input,textContent:text,getAttribute(){return null;},querySelector(selector){
     assert.equal(selector,'input[type="number"]');
     return input;
   }};
 }
 function plain(text) {
-  return {textContent:String(text),querySelector(){return null;}};
+  return {textContent:String(text),getAttribute(){return null;},querySelector(){return null;}};
 }
 function row(id,value) {
   return {id,dataset:{},children:[plain(id),cell(value)]};
@@ -27,7 +27,7 @@ function fakeTable(initial) {
   const tbody={
     rows:initial.slice(),
     querySelectorAll(selector){assert.equal(selector,':scope > tr');return this.rows.slice();},
-    appendChild(r){const i=this.rows.indexOf(r);assert(i>=0);this.rows.splice(i,1);this.rows.push(r);}
+    appendChild(r){if(r.fragment){r.rows.forEach(row=>this.appendChild(row));return;}const i=this.rows.indexOf(r);assert(i>=0);this.rows.splice(i,1);this.rows.push(r);}
   };
   return {tBodies:[tbody],tbody};
 }
