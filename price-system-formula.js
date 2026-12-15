@@ -85,13 +85,35 @@ function getFormulaVariables(expression) {
   return Array.from(seen);
 }
 
-function evaluateFormula(expression, variables, options) {
-  const tokens = tokenize(expression);
-  const percentVariables = new Set(
+function buildPercentVariables(options) {
+  return new Set(
     options && Array.isArray(options.percentVariables)
       ? options.percentVariables.map(name => String(name || '').trim()).filter(Boolean)
       : []
   );
+}
+
+function evaluateFormula(expression, variables, options) {
+  return evaluateFormulaTokens(tokenize(expression), variables, buildPercentVariables(options));
+}
+
+// Scope the token cache to one scheme evaluation; never reuse SKU values or results.
+function createFormulaEvaluator(options) {
+  const percentVariables = buildPercentVariables(options);
+  const tokenCache = new Map();
+  const maxCachedExpressions = 256;
+  return function evaluateCachedFormula(expression, variables) {
+    let tokens = tokenCache.get(expression);
+    if (!tokens) {
+      tokens = tokenize(expression);
+      if (tokenCache.size >= maxCachedExpressions) tokenCache.delete(tokenCache.keys().next().value);
+      tokenCache.set(expression, tokens);
+    }
+    return evaluateFormulaTokens(tokens, variables, percentVariables);
+  };
+}
+
+function evaluateFormulaTokens(tokens, variables, percentVariables) {
   if (!tokens.length) throw new Error('公式不能为空');
   let cursor = 0;
   const values = variables || {};
@@ -204,5 +226,6 @@ module.exports = {
   tokenize,
   getFormulaVariables,
   evaluateFormula,
+  createFormulaEvaluator,
   validateFormula
 };
