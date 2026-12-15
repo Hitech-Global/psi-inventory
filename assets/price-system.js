@@ -107,11 +107,14 @@ function psUpdateFieldVisibilityUI(){
  });
 }
 // ==================== 价格方案瞬时切换缓存 ====================
- // 对齐订单预测：保留最近 6 个真实 DOM 视图，并缓存每个方案的数据快照。
+ // 保留最近使用的真实 DOM 视图，并对表格单元格数量设置总预算；方案数据快照独立缓存。
  // 切换时优先恢复原 DOM（含排序、横向/纵向滚动与冻结列）；未访问方案使用后台预取数据。
  const PS_SCHEME_DATA_TTL=45000;
  const PS_MAX_SCHEME_DATA=12;
  const PS_MAX_SCHEME_VIEWS=6;
+ // A cell-count proxy bounds retained table complexity without measuring layout or serializing HTML.
+ // Keep the most recent view even when that one table exceeds the budget.
+ const PS_MAX_SCHEME_VIEW_CELLS=60000;
  const PS_MAX_SCHEME_PREFETCH=8;
  window._psSchemeCache=window._psSchemeCache||{data:new Map(),pending:new Map(),views:new Map(),viewOrder:[],sequence:0,generation:0,prefetchGeneration:0,scope:''};
  window._psSalesPeriodCache=window._psSalesPeriodCache||new Map();
@@ -239,11 +242,30 @@ function psUpdateFieldVisibilityUI(){
   const scroller=view.node.querySelector('.ps-table-wrap');
   if(scroller){view.scrollTop=scroller.scrollTop;view.scrollLeft=scroller.scrollLeft;}
  }
+ function psSchemeViewCellWeight(node){
+  const table=node&&node.querySelector('.ps-table-wrap table');
+  const rows=table&&table.rows;
+  return rows&&rows.length?Math.max(1,rows.length*(rows[0].cells.length||1)):1;
+ }
+ function psPruneSchemeViews(protectedKey){
+  const cache=window._psSchemeCache;
+  let total=0;
+  cache.views.forEach(view=>{total+=view.cellWeight||1;});
+  while(cache.viewOrder.length>PS_MAX_SCHEME_VIEWS||total>PS_MAX_SCHEME_VIEW_CELLS){
+   const oldest=cache.viewOrder.find(key=>key!==protectedKey&&!(cache.views.get(key)?.node?.isConnected));
+   if(oldest===undefined)break;
+   const view=cache.views.get(oldest),entry=cache.data.get(oldest);
+   if(entry&&view&&entry.version===view.version)entry.viewScroll={top:view.scrollTop||0,left:view.scrollLeft||0};
+   total-=view?.cellWeight||1;
+   psRemoveSchemeView(oldest);
+  }
+ }
  function psStoreSchemeView(id,node){
   if(!id||!node)return;
   const cache=window._psSchemeCache,key=String(id);
   const previous=cache.views.get(key);
-  let scrollTop=previous?Number(previous.scrollTop||0):0,scrollLeft=previous?Number(previous.scrollLeft||0):0;
+  const savedScroll=cache.data.get(key)?.viewScroll;
+  let scrollTop=previous?Number(previous.scrollTop||0):Number(savedScroll?.top||0),scrollLeft=previous?Number(previous.scrollLeft||0):Number(savedScroll?.left||0);
   if(previous&&previous.node){
    const oldScroller=previous.node.querySelector('.ps-table-wrap');
    if(oldScroller){scrollTop=oldScroller.scrollTop;scrollLeft=oldScroller.scrollLeft;}
@@ -253,14 +275,10 @@ function psUpdateFieldVisibilityUI(){
   if(!data)data=psSetSchemeData(key,{scheme:state.scheme,fields:state.fields,rows:state.rows,forecast_stats_days:state.forecastStatsDays},cache.generation);
   const scroller=node.querySelector('.ps-table-wrap');
   if(scroller){scroller.scrollTop=scrollTop;scroller.scrollLeft=scrollLeft;}
-  cache.views.set(key,{node,version:data?data.version:0,scope:cache.scope,language:psSchemeViewLanguage(),scrollTop,scrollLeft});
+  cache.views.set(key,{node,version:data?data.version:0,scope:cache.scope,language:psSchemeViewLanguage(),scrollTop,scrollLeft,cellWeight:psSchemeViewCellWeight(node)});
   const index=cache.viewOrder.indexOf(key);if(index>=0)cache.viewOrder.splice(index,1);
   cache.viewOrder.push(key);
-  while(cache.viewOrder.length>PS_MAX_SCHEME_VIEWS){
-   const oldest=cache.viewOrder.shift(),view=cache.views.get(oldest);
-   if(view&&view.node&&view.node.parentNode)view.node.remove();
-   cache.views.delete(oldest);
-  }
+  psPruneSchemeViews(key);
  }
  function psApplySchemeData(data){
   state.scheme=data.scheme;state.fields=data.fields||[];state.rows=data.rows||[];state.formulaFx=data.formula_fx||{};
