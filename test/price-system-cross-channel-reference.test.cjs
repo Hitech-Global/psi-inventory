@@ -250,3 +250,32 @@ test('reference scheme and field metadata are prefetched once per reference fiel
   assert.doesNotMatch(rowBuilder, /getSchemeOrNull\(field\.source_scheme_id\)/);
   assert.doesNotMatch(rowBuilder, /getFormulaFieldDefinition\(field\.source_scheme_id/);
 });
+
+test('shared scheme reads reuse exact queries only within a single request',()=>{
+ const vm=require('node:vm'),start=api.indexOf('  function readSharedSchemeRows('),end=api.indexOf('  async function getSchemeData(',start);
+ assert.ok(start>=0&&end>start);
+ const calls=[];
+ const ctx={query(sql,params){calls.push({sql,params});return {rows:[{n:calls.length}]};}};
+ vm.runInNewContext(api.slice(start,end),ctx);
+ const cache=new Map(),read=(sql,params)=>ctx.readSharedSchemeRows(cache,sql,params);
+ const sql='SELECT sku_code FROM inventory WHERE country = ? AND warehouse = ?';
+ const a=read(sql,['ID','A']);
+ assert.equal(read(sql,['ID','A']),a);
+ assert.equal(calls.length,1);
+ assert.notEqual(read(sql,['ID','B']),a);
+ assert.notEqual(read(sql,['MY','A']),a);
+ assert.notEqual(read(sql+' AND sku_code = ?',['ID','A','SKU']),a);
+ assert.equal(calls.length,4);
+ const next=ctx.readSharedSchemeRows(new Map(),sql,['ID','A']);
+ assert.notEqual(next,a);assert.equal(calls.length,5);
+});
+test('full scheme request shares identical field, inventory and history reads with its recursive references',()=>{
+ const start=api.indexOf('  async function getSchemeData('),end=api.indexOf('    const inboundBatchesBySku = projectedInboundBatchesBySku',start);
+ assert.ok(start>=0&&end>start);
+ const part=api.slice(start,end);
+ assert.match(part,/const sharedReads = new Map\(\)/);
+ assert.match(part,/const rawFields = readSharedSchemeRows\(sharedReads,/);
+ assert.match(part,/const skuRows = readSharedSchemeRows\(sharedReads,/);
+ assert.match(part,/const historyRows = readSharedSchemeRows\(sharedReads,/);
+ assert.match(api,/buildSchemeData\(req, res, sourceScheme, referenceStack\.concat\(String\(scheme\.id\)\), cache, fxRates, detailSku, sharedReads\)/);
+});
