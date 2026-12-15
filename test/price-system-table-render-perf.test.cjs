@@ -47,3 +47,49 @@ test('header uses its current cell index after another column is hidden or resto
  h.head.cells.unshift(first);h.rows.forEach(r=>r.children.unshift(r.hidden));
  third.click(event);assert.deepEqual(h.rows.map(r=>r.children[2].getAttribute()),['3','2','1']);
 });
+
+function cacheHarness(){
+ const ctx={window:{},state:{rows:[],fields:[],scheme:null},getLang:()=> 'en'};
+ vm.runInNewContext(section(' const PS_SCHEME_DATA_TTL=',' function psApplySchemeData(data)'),ctx);
+ const cache=ctx.window._psSchemeCache;
+ function node(rows,cols){
+  const scroller={scrollTop:0,scrollLeft:0};
+  const table={rows:{length:rows,0:{cells:{length:cols}}}};
+  return {isConnected:true,removed:false,scroller,querySelector(sel){return sel==='.ps-table-wrap table'?table:scroller;},remove(){this.removed=true;this.isConnected=false;}};
+ }
+ function store(id,rows,cols){
+  if(!cache.data.has(id))ctx.psSetSchemeData(id,{rows:[],fields:[]},cache.generation);
+  const n=node(rows,cols);ctx.psStoreSchemeView(id,n);return n;
+ }
+ return {ctx,cache,store};
+}
+test('price DOM budget evicts least recent detached heavy views but retains their data and scroll',()=>{
+ const {ctx,cache,store}=cacheHarness();
+ const a=store('a',1000,30);a.scroller.scrollTop=240;a.scroller.scrollLeft=50;ctx.psCaptureSchemeView('a');a.isConnected=false;
+ const b=store('b',1000,30);b.isConnected=false;
+ ctx.psTouchSchemeView('a');
+ const c=store('c',1000,30);
+ assert.equal(b.removed,true);assert.equal(a.removed,false);assert.equal(c.removed,false);
+ assert.equal(cache.views.size,2);assert.equal(cache.data.size,3);
+ c.isConnected=false;
+ const d=store('d',1000,30);
+ assert.equal(a.removed,true);assert.equal(d.removed,false);
+ assert.equal(cache.data.get('a').viewScroll.top,240);
+ assert.equal(cache.data.get('a').viewScroll.left,50);
+ d.isConnected=false;
+ const restored=store('a',1000,30);
+ assert.equal(restored.scroller.scrollTop,240);assert.equal(restored.scroller.scrollLeft,50);
+});
+test('small views keep the original six-entry limit and an oversized current table is never removed',()=>{
+ const {cache,store}=cacheHarness();const nodes=[];
+ for(let i=0;i<7;i++){if(i)nodes[i-1].isConnected=false;nodes.push(store(String(i),10,10));}
+ assert.equal(cache.views.size,6);assert.equal(nodes[0].removed,true);
+ nodes[6].isConnected=false;
+ const large=store('large',5000,50);
+ assert.equal(cache.views.size,1);assert.equal(cache.data.size,8);assert.equal(large.removed,false);
+});
+test('view weight is based on table dimensions without measuring geometry or serializing DOM',()=>{
+ const {ctx}=cacheHarness();
+ assert.equal(ctx.psSchemeViewCellWeight({querySelector:()=>({rows:{length:501,0:{cells:{length:24}}}})}),12024);
+ assert.equal(ctx.psSchemeViewCellWeight({querySelector:()=>null}),1);
+});
