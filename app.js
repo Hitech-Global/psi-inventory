@@ -565,6 +565,8 @@ function initSidebarCollapse(){
 
 // Release transient UI resources before replacing a page, not its warm data or pending saves.
 function releasePageTransientResources(page){
+  if(page==='inventory') releaseInvLayoutResources();
+  if(page==='outbound') ++_salesLoadSeq;
   if(page==='replenishment'){
     stopRpRevisionPolling();
     rpDestroySalesPeriodPicker();
@@ -5416,6 +5418,18 @@ let invSelectAllMode = false;
 // 仅限本页面使用，不关联任何页面切换/渲染守卫（如 pageRenderSeq）。
 let _invKwTimer = null;
 let _invLoadSeq = 0;
+let _invLayoutRAF = null;
+let _invLayoutObserver = null;
+let _invLayoutTarget = null;
+let _invLayoutWidth = null;
+function releaseInvLayoutResources(){
+  ++_invLoadSeq;
+  if(_invKwTimer !== null){clearTimeout(_invKwTimer);_invKwTimer=null;}
+  if(_invLayoutRAF !== null){cancelAnimationFrame(_invLayoutRAF);_invLayoutRAF=null;}
+  if(_invLayoutObserver){_invLayoutObserver.disconnect();_invLayoutObserver=null;}
+  window.removeEventListener('resize', scheduleInvHeaderSync);
+  _invLayoutTarget=null;_invLayoutWidth=null;
+}
 function debouncedInvKeyword(){
   if(_invKwTimer) clearTimeout(_invKwTimer);
   _invKwTimer = setTimeout(loadInv, 350);
@@ -5440,9 +5454,11 @@ async function renderInventory(){
   // 这样首屏不再被 refreshInvFilterOptions 阻塞，仍保持原有筛选条件。
   let savedFilters = null;
   try{ savedFilters=JSON.parse(localStorage.getItem('psi_inv_filters_v1')||'null'); }catch(e){}
+  const invPageTable = document.getElementById('inv-table');
   const initialInventoryLoad = loadInv(savedFilters || undefined);
   // 筛选级联：根据当前已选条件动态刷新下拉可选项（仅库存总表页面）
   try{ await refreshInvFilterOptions(); }catch(e){console.warn('filter-options load failed',e)}
+  if(document.getElementById('inv-table') !== invPageTable || currentPage !== 'inventory') return;
   // 恢复库存总表保存的筛选状态（仅本页面 localStorage，不影响其他页面）
   try{
     if(savedFilters){
@@ -5454,7 +5470,7 @@ async function renderInventory(){
     }
   }catch(e){}
   // 性能层：注册库存总表后台刷新重渲染器（mutation 失效后 / TTL 到期后台刷新即时重绘当前页）
-  try{ if(window.AppStore) AppStore.page.onRefresh('inventory', function(){ try{ loadInv(); }catch(e){} }); }catch(e){}
+  try{ if(window.AppStore) AppStore.page.onRefresh('inventory', function(){ try{ if(currentPage==='inventory')loadInv(); }catch(e){} }); }catch(e){}
   // initialInventoryLoad 已并行启动，不在此处重复请求
 }
 
@@ -5597,7 +5613,7 @@ async function loadInv(filterOverride){
         }
       });
     }
-  }catch(e){showFlash(e.message,'danger')}
+  }catch(e){if(currentPage==='inventory')showFlash(e.message,'danger')}
 }
 
 // 库存总表指标卡：根据当前筛选结果实时汇总（仅本页面，复用 loadInv 已构建的 countryCurrency）
@@ -5743,32 +5759,49 @@ function _rebuildInvSelect(sel, values, current){
 }
 async function onInvFilterChange(dim){
   // 维度变化后刷新依赖下拉（保留已选有效条件），再重新拉取库存数据
+  const table=document.getElementById('inv-table');
   await refreshInvFilterOptions();
-  loadInv();
+  if(currentPage==='inventory' && table && document.getElementById('inv-table')===table)loadInv();
 }
 
+function scheduleInvHeaderSync(){
+  if(currentPage!=='inventory'||!_invLayoutTarget||_invLayoutRAF!==null)return;
+  const target=_invLayoutTarget;
+  _invLayoutRAF=requestAnimationFrame(function(){
+    _invLayoutRAF=null;
+    if(currentPage==='inventory'&&_invLayoutTarget===target&&document.getElementById('inv-table')===target)_syncInvHeaderInternal();
+  });
+}
 function syncInvHeader(){
   var bw=document.getElementById('inv-body-wrap');
   var hw=document.getElementById('inv-thead-wrap');
   var body=document.getElementById('inv-body-table');
   var head=document.getElementById('inv-head-table');
-  if(bw&&hw&&body&&head){
-    bw.onscroll=function(){ hw.scrollLeft=this.scrollLeft; };
-    // P1-2：布局稳定（字体/异步内容回流）后再次同步，消除列宽漂移
-    if(!window._invSyncRAF){
-      window._invSyncRAF=true;
-      requestAnimationFrame(function(){ window._invSyncRAF=false; _syncInvHeaderInternal(); });
-    }
-  }
-  if(!body||!head) return;
-  _syncInvHeaderInternal();
-  if(!window._invResizeBound){
-    window._invResizeBound=true;
-    window.addEventListener('resize', function(){ _syncInvHeaderInternal(); });
+  if(!bw||!hw||!body||!head)return;
+  bw.onscroll=function(){ hw.scrollLeft=this.scrollLeft; };
+  const target=document.getElementById('inv-table');
+  if(!target)return;
+  if(_invLayoutTarget!==target){
+    if(_invLayoutObserver)_invLayoutObserver.disconnect();
+    _invLayoutTarget=target;_invLayoutWidth=null;
+    window.addEventListener('resize',scheduleInvHeaderSync);
     if(typeof ResizeObserver!=='undefined'){
-      try{ var ro=new ResizeObserver(function(){ _syncInvHeaderInternal(); }); ro.observe(document.body); }catch(e){}
+      try{
+        _invLayoutObserver=new ResizeObserver(function(entries){
+          if(_invLayoutTarget!==target)return;
+          const entry=entries.find(e=>e.target===target);
+          if(!entry)return;
+          const width=entry.contentRect.width;
+          if(width===_invLayoutWidth)return;
+          _invLayoutWidth=width;scheduleInvHeaderSync();
+        });
+        _invLayoutObserver.observe(target);
+      }catch(e){}
     }
   }
+  // Retain immediate alignment; coalesce follow-up layout work into one frame.
+  _syncInvHeaderInternal();
+  scheduleInvHeaderSync();
 }
 
 // P1-2(R4)：列宽对齐核心 —— head/body 两张独立 table 共享同一份 <colgroup> 作为唯一列宽真源。
@@ -6082,14 +6115,19 @@ async function invBatchExport(ids){
 let salesDataCache = [];
 let salesAllFilteredIds = [];
 let salesSelectAllMode = false;
+let _salesLoadSeq = 0;
 
 async function renderOutbound(){
   salesDataCache = []; salesAllFilteredIds = []; salesSelectAllMode = false;
   document.getElementById('content-inner').innerHTML=
     t('html.renderOutbound', '<div id="flash-container"></div><div class="filter-bar"><div class="filter-form"><div class="filter-group"><label>来源系统</label><select id="sr-ss"><option value="">全部</option></select></div><div class="filter-group"><label>国家</label><select id="sr-co"><option value="">全部</option></select></div><div class="filter-group"><label>渠道</label><select id="sr-sp"><option value="">全部</option></select></div><div class="filter-group"><label>品牌</label><select id="sr-b"><option value="">全部</option></select></div><div class="filter-group"><label>SKU搜索</label><input type="text" id="sr-sk" class="form-control" placeholder="SKU（支持部分/大小写不敏感）"></div><div class="filter-group"><label>有效订单</label><select id="sr-iv"><option value="">全部</option><option value="1">有效</option><option value="0">无效</option></select></div><div class="filter-group"><label>开始日期</label><input type="date" id="sr-sd" class="form-control"></div><div class="filter-group"><label>结束日期</label><input type="date" id="sr-ed" class="form-control"></div><div class="filter-actions"><button class="btn btn-primary btn-sm" onclick="salesResetPage();loadSales()">搜索</button>{v1}</div></div></div><div id="sr-batch-bar" style="display:none;background:var(--bg-card,#fff);border:1px solid var(--border,#e0e0e0);border-radius:8px;padding:10px 16px;margin-bottom:12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span id="sr-batch-count" style="font-weight:600;margin-right:8px"></span>{v2}<button class="btn btn-sm btn-secondary" onclick="salesBatchExport()">📊 导出</button><button class="btn btn-sm btn-secondary" onclick="salesClearSelection()" style="margin-left:auto">取消选择</button></div><div class="table-section"><div class="table-section-title"><div class="table-section-title-left">🛒 销售明细</div></div><div id="sr-table"></div></div>', {v1: hasPermission('outbound_import')?t('gen.L3164.1','<button class="btn btn-secondary btn-sm" onclick="openSalesBatchImport()">📥 导入</button>'):'', v2: hasPermission('outbound_delete')?'<button class="btn btn-sm btn-danger" onclick="salesDeleteSelected()">🗑 删除</button>':''});
+  // Load the first page independently of filter metadata.
+  const pageTable=document.getElementById('sr-table');
+  loadSales();
   // 加载下拉选项
   try{
     const opts=await api('/api/sales-records/filter-options');
+    if(currentPage!=='outbound'||document.getElementById('sr-table')!==pageTable)return;
     const fss=document.getElementById('sr-ss'), fsp=document.getElementById('sr-sp'), fb=document.getElementById('sr-b'), fco=document.getElementById('sr-co');
     // 清除除"全部"外的旧选项，防止重复追加
     function refillSelect(el, values){
@@ -6103,7 +6141,6 @@ async function renderOutbound(){
     refillSelect(fb, opts.brands||[]);
     refillSelect(fco, opts.countries||[]);
   }catch(e){console.warn('sales filter-options load failed',e)}
-  loadSales();
 }
 
 let salesCurrentPage = 1;
@@ -6127,12 +6164,16 @@ function buildSalesFilterParams(){
 async function loadSales(opts){
   opts = opts || {};
   const preserveSelection = !!opts.preserveSelection;
+  const pageTable=document.getElementById('sr-table');
+  if(!pageTable||currentPage!=='outbound')return;
+  const requestSeq=++_salesLoadSeq;
   try{
     const offset=(salesCurrentPage-1)*SALES_PAGE_SIZE;
     const p=buildSalesFilterParams();
     p.set('limit',SALES_PAGE_SIZE);
     p.set('offset',offset);
     const resp=await api('/api/sales-records?'+p.toString());
+    if(requestSeq!==_salesLoadSeq||currentPage!=='outbound'||document.getElementById('sr-table')!==pageTable)return;
     const data=resp.rows||resp;
     const totalCount=resp.total!==undefined?resp.total:data.length;
     salesDataCache = data;
@@ -6164,7 +6205,7 @@ async function loadSales(opts){
         +'<td style="max-width:120px;overflow:hidden;text-overflow:ellipsis" title="'+esc(r.original_order_status||'')+'">'+esc(r.original_order_status||'-')+'</td>'
         +'<td style="max-width:120px;overflow:hidden;text-overflow:ellipsis" title="'+esc(r.remark||'')+'">'+esc(r.remark||'')+'</td>'
       +'</tr>').join('')})+paginationHtml;
-  }catch(e){showFlash(e.message,'danger')}
+  }catch(e){if(requestSeq===_salesLoadSeq&&currentPage==='outbound'&&document.getElementById('sr-table')===pageTable)showFlash(e.message,'danger')}
 }
 
 function salesGotoPage(page){
@@ -6258,7 +6299,7 @@ async function salesDeleteSelected(){
     resetSalesSelection();
     // §12 保留筛选条件重新加载；修正越界页（删除后当前页可能超出总页数）
     await loadSales();
-    while(salesDataCache.length===0 && salesCurrentPage>1){
+    while(currentPage==='outbound' && salesDataCache.length===0 && salesCurrentPage>1){
       salesCurrentPage = salesCurrentPage - 1;
       await loadSales();
     }
