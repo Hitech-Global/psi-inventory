@@ -232,6 +232,8 @@ async function api(url,method='GET',body=null,opts){
           window.AppStore.page.maybeBackground(opts.cacheKey, _sig, _ttl, function(){ return apiRaw(url,'GET',null); });
           return _hit;
         }
+        // Return the shared promise directly: async network failures must propagate, not retry via fallback.
+        if(typeof window.AppStore.page.load==='function')return window.AppStore.page.load(opts.cacheKey,_sig,url,function(){return apiRaw(url,'GET',null);},_ttl);
       }
     }
   }catch(e){ /* 缓存层异常 → 透传网络 */ }
