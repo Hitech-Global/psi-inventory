@@ -83,6 +83,22 @@ const test = () => {
   assert(source.includes("t('refreshedAt'"), 'the refresh time is never shown');
   assert(styles.includes('.connections-refresh-hint{'), 'the refresh hint is not styled');
 
+  // ── 新增店铺在最上方，且只占一行 ─────────────────────────────
+  const addShopAt = source.indexOf('<details class="apps shop-add" id="platformShopAdd">');
+  const appsHostAt = source.indexOf('id="platformShopeeApps"');
+  assert(addShopAt > 0, 'the add-shop block is gone');
+  assert(addShopAt < appsHostAt,
+    'add-shop must sit above the shop table so the reader does not scroll to the bottom for it');
+  assert(source.includes('id="shopAddCountry"') && source.includes('wireAddShopForm'),
+    'the add-shop form must still be wired');
+  assert(styles.includes('.platform-modal details.shop-add{'),
+    'the add-shop block has no compact top-bar styling');
+
+  // ── 结论条更紧凑：明细默认折叠 ────────────────────────────────
+  assert(source.includes('class="apps-verdict-details"'), 'the pending detail chips are not folded away');
+  assert(source.includes("t('verdictDetails'"), 'the folded details have no summary label');
+  assert(styles.includes('.apps-verdict-details>summary{'), 'the folded details are not styled');
+
   // ── 桌面更宽 · 小屏卡片 ──────────────────────────────────────
   assert(styles.includes('.connections-modal.platform-modal{width:min(1040px,100%)'),
     'the window is still squeezed into 880px on a desktop');

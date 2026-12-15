@@ -244,7 +244,7 @@ function connectUrl(connection, shopId) {
 const TEXT = {
     zh: {
       title: '平台接入',
-      sub: '分别授权 Shopee 与 TikTok Shop 的开放平台 API。授权后会记录店铺台账与令牌状态。',
+      sub: '授权 Shopee / TikTok Shop 开放平台应用；令牌状态与店铺台账一并记录。',
       checking: '检查中…',
       ready: '已连接',
       pending: '待授权',
@@ -319,6 +319,7 @@ const TEXT = {
       verdictMissingTz: ({ count }) => `${count} 家店缺时区`,
       verdictAction: ({ count }) => `只看待处理 ${count} 项`,
       verdictAttention: ({ count }) => `需处理 ${count} 项`,
+      verdictDetails: ({ count }) => `展开 ${count} 项待处理明细`,
       alertExpired: ({ count }) => `${count} 项授权已失效`,
       alertUnreturned: ({ count }) => `${count} 项授权未回跳`,
       alertFailed: ({ count }) => `${count} 项回调失败`,
@@ -480,6 +481,7 @@ const TEXT = {
       verdictMissingTz: ({ count }) => `${count} shops without a timezone`,
       verdictAction: ({ count }) => `Show pending (${count})`,
       verdictAttention: ({ count }) => `${count} need attention`,
+      verdictDetails: ({ count }) => `Show ${count} pending items`,
       alertExpired: ({ count }) => `${count} authorizations expired`,
       alertUnreturned: ({ count }) => `${count} never came back`,
       alertFailed: ({ count }) => `${count} callbacks failed`,
@@ -677,6 +679,31 @@ const TEXT = {
                    读者点上面那个就够了。 -->
             </section>
 
+          <!-- ★ 新增店铺挪到最上面、压成一行 ——
+               这一块以前收在页面最底下，找它要滚到底；
+               而「授权后自动登记店铺」是读者来这儿最常见的第二个目的。
+               默认收起、展开才出表单，所以常驻时只占一行。
+               授权后系统会自动登记该店铺并建立连接。国家决定时区与币种。 -->
+          <details class="apps shop-add" id="platformShopAdd">
+            <summary class="apps-head">
+              <h3>＋ 新增店铺</h3>
+              <p>授权后自动登记并建立连接；国家决定时区与币种。</p>
+            </summary>
+            <div class="connections-add-fields">
+              <label>国家
+                <select id="shopAddCountry"></select>
+              </label>
+              <label>品牌
+                <input type="text" id="shopAddBrand" placeholder="REDRAGON" autocomplete="off" />
+              </label>
+              <label>显示名
+                <input type="text" id="shopAddName" placeholder="Redragon Indonesia Official" autocomplete="off" />
+              </label>
+              <button type="submit" class="connections-action primary" id="shopAddSubmit">开始授权</button>
+            </div>
+            <p class="connections-add-note" id="shopAddError" hidden></p>
+          </details>
+
           <!-- ★ 这一段的内容由 ensureAppsShell 生成 ——
                模板里原来还有一份一模一样的，
                而模板先出现，构建器每次都提前返回，
@@ -708,33 +735,6 @@ const TEXT = {
             </summary>
             <div id="platformShopByShopBody"><div class="empty">读取中…</div></div>
           </details>
-
-          <!-- ★ 新增一家还没在册的店 ——
-               这一块以前在另一个窗口里，那个入口按钮不见了，
-               于是「新增店铺」也失联了。
-               授权成功后系统会自动登记该店铺并建立连接。
-               ★ ★ 现在**默认收起** ——
-                 加店是低频的事，而它原来占着首屏一大块，
-                 把「哪几家店还差什么」这个真正的问题挤到了下面。 -->
-          <details class="apps shop-add" id="platformShopAdd">
-            <summary class="apps-head">
-              <h3>新增店铺</h3>
-              <p>授权后系统会自动登记该店铺并建立连接。国家决定时区与币种。</p>
-            </summary>
-            <div class="connections-add-fields">
-              <label>国家
-                <select id="shopAddCountry"></select>
-              </label>
-              <label>品牌
-                <input type="text" id="shopAddBrand" placeholder="REDRAGON" autocomplete="off" />
-              </label>
-              <label>显示名
-                <input type="text" id="shopAddName" placeholder="Redragon Indonesia Official" autocomplete="off" />
-              </label>
-              <button type="submit" class="connections-action primary" id="shopAddSubmit">开始授权</button>
-            </div>
-            <p class="connections-add-note" id="shopAddError" hidden></p>
-            </details>
           </div>
           </div>
           </div><!-- /#platformPanelShopee -->
@@ -1224,21 +1224,17 @@ const TEXT = {
         `已连 ${authorizedCount}`,
         `待处理 ${allRows.filter(row => row.pending).length}`,
       ];
-      // ★ 「接了也没数」这话**不能一概而论** ——
-      //   有的应用是真的一点数也没有，
-      //   有的只是缺一样东西（有替代路径，授权它不是白搭）。
-      //   → 一概而论会把值得试的应用也说成白搭，
-      //     而读者正是照着这句话决定要不要去授权的。
+      // ★ 「哪些应用取不到」下面那两行分组已经说了 ——
+      //   摘要只留一行计数；更细的（有几个换条路能拿到）挂在悬停上，不占高度。
       const unusableEntries = Object.entries(applicationUnavailable || {})
         .filter(([, entry]) => entry && entry.count);
       const hopelessCount = unusableEntries.filter(([, entry]) =>
         !(entry.capabilities || []).some(capability => capability.alternative)).length;
-      if (hopelessCount) parts.push(`其中 ${hopelessCount} 个平台上取不到（接了也没数）`);
       const reroutableCount = unusableEntries.length - hopelessCount;
-      if (reroutableCount) parts.push(`${reroutableCount} 个换个应用可以拿到`);
       summaryHost.textContent = parts.join(' · ');
-      // ★ 警告色留给「真的白搭」的那几个 ——
-      //   有替代路径的不算警告：那是有解的，不是死路。
+      summaryHost.title = reroutableCount
+        ? `${hopelessCount} 个平台上取不到（接了也没数） · ${reroutableCount} 个换个应用可以拿到`
+        : (hopelessCount ? `${hopelessCount} 个平台上取不到（接了也没数）` : '');
       summaryHost.classList.toggle('is-warn', hopelessCount > 0);
     }
 
@@ -1868,7 +1864,7 @@ const TEXT = {
         ${missingTz ? `<span class="apps-verdict-chip is-warn">${esc(t('alertMissingTz', { count: missingTz }))}</span>` : ''}
         ${pending > 0 ? `<button type="button" class="apps-verdict-action" id="platformVerdictPending">${esc(t('verdictAction', { count: pending }))}</button>` : ''}
       </div>
-      ${shownAlerts.length ? `<div class="apps-verdict-alerts">${shownAlerts.join('')}</div>` : ''}`;
+      ${shownAlerts.length ? `<details class="apps-verdict-details"><summary>${esc(t('verdictDetails', { count: alerts.length }))}</summary><div class="apps-verdict-alerts">${shownAlerts.join('')}</div></details>` : ''}`;
   }
 
   /**
@@ -2029,6 +2025,7 @@ const TEXT = {
         <div class="apps-head-title">
           <h3>${esc(t('appsTitle'))}</h3>
           <p>${esc(t('appsSub'))}</p>
+          <p class="apps-summary" id="platformAppsSummary"></p>
         </div>
         <div class="apps-tools">
           <input type="search" class="apps-search" id="platformAppsSearch" placeholder="${esc(t('searchPlaceholder'))}" autocomplete="off" aria-label="${esc(t('searchPlaceholder'))}" />
@@ -2041,7 +2038,6 @@ const TEXT = {
             <button type="button" class="ghost" data-apps-filter="not_integrated">${esc(t('filterNotIntegrated'))}<span class="apps-filter-count"></span></button>
           </div>
         </div>
-        <p class="apps-summary" id="platformAppsSummary"></p>
       </div>
       <div class="apps-groups" id="platformAppsGroups"></div>
       <div class="apps-table-wrap">

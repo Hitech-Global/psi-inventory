@@ -2943,3 +2943,107 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
   display:inline-block;padding:1px 6px;border-radius:999px;background:#f2f2f4;
   color:var(--ink-2);font-size:10.5px;font-weight:550;white-space:nowrap;
 }
+
+/* ══════════════════════════════════════════════════════════════════
+   平台接入弹窗 · 紧凑版
+   ──────────────────────────────────────────────────────────────────
+   目标：一屏内看完「状态 → 待处理 → 店铺列表」。
+   · 新增店铺挪到最上方，常驻只占一行，展开才出表单；
+   · 结论条压成一行，明细默认折叠；
+   · 标题与副标题同排、数据来源分组同排、表格行距收紧。
+   ══════════════════════════════════════════════════════════════════ */
+
+/* 窗口头部：标题与副标题一行 */
+.platform-modal .connections-head{padding:12px 20px 10px;gap:12px}
+.platform-modal .connections-head>div:first-child{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;min-width:0}
+.platform-modal .connections-head h2{font-size:17px;margin:0}
+.platform-modal .connections-head p{font-size:11.5px;max-width:none;margin:0}
+.platform-modal .connections-body{padding:12px 20px 16px}
+.platform-modal .platform-tabs{margin:0 0 10px}
+
+/* 新增店铺：顶部一行，展开才出表单 */
+.platform-modal details.shop-add{
+  margin:8px 0 0;padding:0;border:1px solid var(--line-soft);border-radius:10px;background:var(--surface-sunk);
+}
+.platform-modal details.shop-add>summary.apps-head{
+  margin:0;padding:6px 24px 6px 10px;align-items:center;gap:8px;flex-wrap:nowrap;
+}
+.platform-modal details.shop-add>summary.apps-head::after{top:50%;transform:translateY(-50%)}
+.platform-modal details.shop-add[open]>summary.apps-head::after{transform:translateY(-50%) rotate(90deg)}
+.platform-modal details.shop-add>summary.apps-head h3{font-size:12px;font-weight:650;color:var(--ink);white-space:nowrap}
+.platform-modal details.shop-add>summary.apps-head p{font-size:11px;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.platform-modal details.shop-add[open]{background:#fff;border-color:var(--line)}
+.platform-modal details.shop-add[open]>summary.apps-head{border-bottom:1px solid var(--line-soft);margin-bottom:8px}
+.platform-modal details.shop-add>.connections-add-fields{margin:0 10px 10px;grid-template-columns:140px 120px minmax(160px,1fr) auto;gap:8px}
+.platform-modal details.shop-add>.connections-add-fields input,
+.platform-modal details.shop-add>.connections-add-fields select{padding:5px 8px;font-size:11.5px;border-radius:7px}
+.platform-modal details.shop-add>.connections-add-fields .connections-action{padding:6px 12px;font-size:11.5px}
+.platform-modal details.shop-add>.connections-add-note{margin:0 10px 8px}
+
+/* 平台概览：再压一档 */
+.platform-modal .platform-card[data-platform="shopee"]{padding:9px 14px;gap:6px}
+.platform-modal .platform-card[data-platform="shopee"] .platform-detail dl{gap:2px 14px}
+
+/* 结论条：主行一行，明细默认折叠 */
+.platform-modal .apps-verdictbar{padding:7px 10px;margin:8px 0 8px;border-radius:10px;gap:4px}
+.platform-modal .apps-verdict-main{gap:4px 8px}
+.platform-modal .apps-verdict-pill{padding:2px 9px;font-size:11px}
+.platform-modal .apps-verdict-text{font-size:11.5px}
+.platform-modal .apps-verdict-chip{padding:1px 7px;font-size:10.5px}
+.platform-modal .apps-verdict-action{padding:4px 10px;font-size:11px;border-radius:7px}
+.apps-verdict-details{margin-top:1px}
+.apps-verdict-details>summary{cursor:pointer;list-style:none;font-size:10.5px;color:var(--ink-2);display:inline-flex;align-items:center;gap:4px;padding:1px 4px;border-radius:5px}
+.apps-verdict-details>summary::-webkit-details-marker{display:none}
+.apps-verdict-details>summary::before{content:'▸'}
+.apps-verdict-details[open]>summary::before{content:'▾'}
+.apps-verdict-details>summary:hover{background:#fff;color:var(--ink)}
+.apps-verdict-details>.apps-verdict-alerts{margin-top:4px}
+
+/* 应用区头部 / 工具条：收紧间距 */
+.platform-modal .apps{margin-top:8px;padding-top:8px}
+.platform-modal .apps-head{gap:4px 10px;margin-bottom:6px}
+.platform-modal .apps-head-title{display:flex;align-items:baseline;gap:0 8px;flex-wrap:wrap;flex:1 1 100%}
+.platform-modal .apps-head-title h3{font-size:14px;margin:0}
+.platform-modal .apps-head-title p{margin:0;font-size:11px}
+.platform-modal .apps-head-title .apps-summary{flex:none;font-size:11px;color:var(--ink-3)}
+.platform-modal .apps-tools{flex:1 1 100%}
+/* 判定小标签与应用名同行 —— 每行从两行高降到一行 */
+.platform-modal .apps-table td.apps-app .apps-app-name{display:inline}
+.platform-modal .apps-table td.apps-app .apps-verdict{margin:0 0 0 5px;vertical-align:1px}
+.platform-modal .apps-tools{gap:5px}
+.platform-modal .apps-search,.platform-modal .apps-brand-filter{height:28px;font-size:11.5px}
+.platform-modal .apps-filter .ghost{padding:3px 8px;font-size:11px}
+.platform-modal .apps-summary{font-size:11px}
+/* 数据来源分组：一行排开 */
+.platform-modal .apps-groups{flex-direction:row;flex-wrap:wrap;align-items:center;gap:3px 6px;margin:0 0 8px}
+.platform-modal .apps-groups-title{width:100%;margin:0 0 1px;font-size:10.5px}
+.platform-modal .apps-availability-row{padding:2px 8px;font-size:11px;gap:5px;border:1px solid var(--line-soft)}
+
+/* 表格：行距再紧一档，一屏多看几行 */
+.platform-modal .apps-table{font-size:11.5px}
+.platform-modal .apps-table-wrap{max-height:520px}
+.platform-modal .apps-table thead th{padding:6px 10px;font-size:10.5px}
+.platform-modal .apps-table tbody td{padding:6px 10px}
+.platform-modal .apps-table tbody tr.apps-shop-head-row>td{padding:5px 10px;top:27px}
+.platform-modal .apps-shop-inner{gap:1px 10px}
+.platform-modal .apps-shop-name{font-size:12.5px}
+.platform-modal .apps-shop-progress,.platform-modal .apps-shop-gap{line-height:1.5}
+.platform-modal .apps-app-name{line-height:1.35}
+.platform-modal .apps-verdict{margin-top:1px}
+.platform-modal .apps-note{line-height:1.45}
+.platform-modal .apps-unreturned{margin-top:4px;padding:5px 8px;font-size:10.5px}
+
+/* 底部折叠区更轻 */
+.platform-modal details.apps-advanced{margin:8px 0 0;padding-top:6px}
+.platform-modal .apps-advanced-head{padding:4px 8px;padding-right:22px}
+.platform-modal .apps-more{margin-top:8px}
+
+@media(max-width:720px){
+  .platform-modal .connections-head{padding:10px 14px 8px}
+  .platform-modal .connections-head>div:first-child{display:block}
+  .platform-modal .connections-head h2{font-size:16px;margin-bottom:2px}
+  .platform-modal .connections-body{padding:10px 14px 14px}
+  .platform-modal details.shop-add>summary.apps-head{flex-wrap:wrap}
+  .platform-modal details.shop-add>summary.apps-head p{white-space:normal}
+  .platform-modal details.shop-add>.connections-add-fields{margin:0 8px 8px;grid-template-columns:1fr 1fr}
+}
