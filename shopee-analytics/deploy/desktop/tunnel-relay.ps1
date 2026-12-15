@@ -35,8 +35,8 @@ param(
     [Parameter(Mandatory = $true)][string]$VpsUser,
     [int]$VpsPort = 22,
     [string]$KeyFile = 'C:\Users\Administrator\.ssh\tunnel-relay-ed25519',
-    [int]$AppPort = 13090,
-    [int]$OauthPort = 13091,
+    [int]$AppPort = 13092,
+    [int]$OauthPort = 13093,
     [string]$LogPath = 'C:\cloudflared\tunnel-relay.log'
 )
 
@@ -56,7 +56,7 @@ if (-not (Test-Path -LiteralPath $KeyFile)) {
 # ── 先清掉旧的隧道进程 ────────────────────────────────────────
 # ssh -R 的端口是独占的：旧进程还在，新进程会因为「转发端口已被占用」直接失败。
 $existing = @(Get-CimInstance Win32_Process -Filter "Name='ssh.exe'" -ErrorAction SilentlyContinue |
-    Where-Object { $_.CommandLine -like ('*13090*' + $VpsHost + '*') })
+    Where-Object { $_.CommandLine -like ('*13092*' + $VpsHost + '*') })
 foreach ($p in $existing) {
     Write-RelayLog ('killing stale relay pid=' + $p.ProcessId)
     try { Stop-Process -Id $p.ProcessId -Force -ErrorAction Stop } catch { Write-RelayLog ('kill failed: ' + $_.Exception.Message) }
@@ -71,8 +71,15 @@ $sshArgs = @(
     '-R', ('{0}:127.0.0.1:3090' -f $AppPort),
     '-R', ('{0}:127.0.0.1:3091' -f $OauthPort),
     '-o', 'ExitOnForwardFailure=yes',       # 转发端口被占用就退出，不要静默挂着
-    '-o', 'ServerAliveInterval=30',         # 每 30 秒发一次心跳
-    '-o', 'ServerAliveCountMax=3',          # 连续 3 次没回应就断开（约 90 秒发现）
+    # ★ 心跳必须**比家宽 NAT 的空闲超时更短**。否则连接会被中途静默丢弃 ——
+    #   而丢弃发生在中间，两端都还以为连着：生产机侧进程活着、转发却已经 EOF
+    #   （VPS 上会留下一个 etimes 很大的 'sshd: root@notty' 残留会话，
+    #    VPS 上的 cloudflared 于是报 "Unable to reach the origin service ... EOF" ⇒ 用户 502）。
+    #   2026-12-15 实测：ServerAliveInterval=30 时隧道每分钟断一次；
+    #   改成 15 秒 + TCPKeepAlive 之后稳定。
+    '-o', 'ServerAliveInterval=15',         # 每 15 秒发一次心跳
+    '-o', 'ServerAliveCountMax=4',          # 连续 4 次没回应就断开（约 60 秒发现）
+    '-o', 'TCPKeepAlive=yes',               # 启用 TCP 层保活
     '-o', 'StrictHostKeyChecking=accept-new',# 首次连接自动接受主机密钥
     '-o', 'ConnectTimeout=15',
     '-i', $KeyFile,

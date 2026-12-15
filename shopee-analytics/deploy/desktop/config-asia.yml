@@ -8,7 +8,7 @@ edge-ip-version: "4"
 
 ingress:
   - hostname: analytics.hitechanalysis.top
-    service: http://127.0.0.1:13090
+    service: http://127.0.0.1:13092
   - hostname: auth.hitechanalysis.top
-    service: http://127.0.0.1:13091
+    service: http://127.0.0.1:13093
   - service: http_status:404

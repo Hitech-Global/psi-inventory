@@ -5,7 +5,7 @@
 #   隧道断了对生产机自己是无感知的（它有自己的 connector），所以只能靠这个探活。
 $log = 'C:\cloudflared\tunnel-relay.log'
 $alive = @(Get-CimInstance Win32_Process -Filter "Name='ssh.exe'" -ErrorAction SilentlyContinue |
-  Where-Object { $_.CommandLine -like '*13090*' })
+  Where-Object { $_.CommandLine -like '*13092*' })
 
 # ★★ 探活必须**真的走一遍转发**，不能只看 ssh 进程在不在。
 #   2026-12-15 实测：ssh 进程活着，转发却已经 EOF（家宽网络抖动后 ssh 没退出、
@@ -18,7 +18,7 @@ if ($alive.Count -gt 0) {
   $probe = & ssh.exe -i 'C:\Users\Administrator\.ssh\tunnel-relay-ed25519' -p 22 `
     -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ConnectTimeout=12 `
     'root@47.82.102.145' `
-    'curl -s -o /dev/null -w "%{http_code}" -m 10 http://127.0.0.1:13090/api/shopee-analytics/health' 2>$null
+    'curl -s -o /dev/null -w "%{http_code}" -m 10 http://127.0.0.1:13092/api/shopee-analytics/health' 2>$null
   $code = ([string]$probe).Trim()
   if ($code -eq '200') {
     $relayOk = $true
