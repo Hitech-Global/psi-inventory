@@ -124,3 +124,40 @@ test('invalidated sales period requests cannot refill cache, apply old results, 
 test('warm cached price view skips placeholder repaint when period snapshot is fresh',()=>{
  assert.match(src,/if\(!psGetCachedSalesPeriod\(psSalesPeriodCacheKey\(scheme\.id,range\)\)\)psUpdateSalesPeriodCells\(cachedView\.node,null,false\)/);
 });
+
+test('formula previews patch only changed cell content, error title and exact sort value',()=>{
+ const writes={html:0,title:0,sort:0,input:0,srpSort:0};
+ function formulaCell(){
+  let html='',title='',sort='';
+  return {get innerHTML(){return html;},set innerHTML(v){html=v;writes.html++;},get title(){return title;},set title(v){title=v;writes.title++;},getAttribute(){return sort;},setAttribute(_key,v){sort=v;writes.sort++;}};
+ }
+ const profit=formulaCell(),fee=formulaCell();
+ let srpValue='100',srpSort='100';
+ const srpCell={getAttribute:()=>srpSort,setAttribute(_k,v){srpSort=v;writes.srpSort++;}};
+ const srpInput={get value(){return srpValue;},set value(v){srpValue=v;writes.input++;},closest:()=>srpCell};
+ const row={values:{},srp:100};
+ const tableRow={querySelector:()=>srpInput};
+ const ctx={state:{fields:[{field_type:'formula',field_key:'profit',formula:'srp-fee'},{field_type:'formula',field_key:'fee',formula:'srp*0.1'}],dirty:{}},psGetCalculationRowBySku:()=>row,psGetFormulaPreviewDomRow:()=>tableRow,psGetFormulaPreviewDomCell:(_r,k)=>k==='profit'?profit:fee,isMissingConfirmedWacError:()=>false,formulaErrorStatusText:()=>'',esc:String,tr:k=>k,fieldText:v=>v==null?'—':Number(v).toFixed(2),formatAmountInput:v=>String(v),document:{activeElement:null}};
+ vm.runInNewContext(section('function updatePriceSystemFormulaPreview','async function runPriceSystemFormulaPreview'),ctx);
+ const preview={values:{profit:90,fee:10},srp:100,srp_source:'formula',formula_errors:{}};
+ ctx.updatePriceSystemFormulaPreview('sku',preview);
+ assert.deepEqual(writes,{html:2,title:2,sort:2,input:0,srpSort:0});
+ ctx.updatePriceSystemFormulaPreview('sku',preview);
+ assert.deepEqual(writes,{html:2,title:2,sort:2,input:0,srpSort:0});
+ ctx.updatePriceSystemFormulaPreview('sku',{...preview,values:{profit:90.001,fee:10}});
+ assert.equal(profit.innerHTML,'90.00');assert.equal(profit.getAttribute(),'90.001');
+ assert.deepEqual(writes,{html:2,title:2,sort:3,input:0,srpSort:0});
+ ctx.updatePriceSystemFormulaPreview('sku',{...preview,values:{profit:null,fee:10},formula_errors:{profit:'missing WAC'}});
+ assert.match(profit.innerHTML,/!/);assert.equal(profit.title,'missing WAC');assert.equal(profit.getAttribute(),'');
+ ctx.updatePriceSystemFormulaPreview('sku',preview);assert.equal(profit.innerHTML,'90.00');assert.equal(profit.title,'srp-fee');
+ assert.equal(fee.innerHTML,'10.00');assert.equal(writes.input,0);
+});
+test('save label does not replace the button content when dirty count is unchanged',()=>{
+ let disabled=true,html='',writes=0;let count=1;
+ const button={get disabled(){return disabled;},set disabled(v){disabled=v;},get innerHTML(){return html;},set innerHTML(v){html=v;writes++;}};
+ const ctx={document:{getElementById:()=>button},psDirtyCount:()=>count,tr:()=> 'Save'};
+ vm.runInNewContext(section('function updateSave()','window.psSelectScheme='),ctx);
+ ctx.updateSave();ctx.updateSave();assert.equal(writes,1);assert.equal(disabled,false);
+ count=2;ctx.updateSave();assert.equal(writes,2);assert.match(html,/\(2\)/);
+ count=0;ctx.updateSave();assert.equal(disabled,true);assert.equal(writes,3);
+});
