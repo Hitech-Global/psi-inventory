@@ -1582,6 +1582,7 @@ window.psFormatAmountInput=function(input){if(!input)return;const raw=String(inp
 const psFormulaPreviewTimers = new Map();
 const psFormulaPreviewSequences = new Map();
 const psFormulaPreviewQueue = new Map();
+const psFormulaPreviewInteractiveQueue = new Map();
 const psFormulaPreviewActive = new Set();
 const PS_FORMULA_PREVIEW_MAX_ACTIVE = 4;
 let psFormulaPreviewSequence = 0;
@@ -1622,6 +1623,7 @@ function cancelPendingPriceSystemFormulaPreviews(){
  psFormulaPreviewTimers.forEach(timer=>clearTimeout(timer));
  psFormulaPreviewTimers.clear();
  psFormulaPreviewQueue.clear();
+ psFormulaPreviewInteractiveQueue.clear();
  psFormulaPreviewSequences.clear(); // globally unique sequence IDs prevent old responses matching new tasks
 }
 function updatePriceSystemFormulaPreview(skuCode,preview){
@@ -1685,19 +1687,24 @@ async function runPriceSystemFormulaPreview(skuCode,schemeId,sequence){
  }
 }
 // Preview is read-only, but each request can perform multiple database reads.
- // Keep the latest queued edit per SKU and avoid parallel previews for that SKU.
+// Prefer interactive edits over queued post-save previews; do not scan the full bulk queue.
+function psTakeFormulaPreviewTask(queue){
+ for(const task of queue.values()){
+  if(psFormulaPreviewActive.has(task.key))continue;
+  queue.delete(task.key);
+  return task;
+ }
+ return null;
+}
 function psDrainFormulaPreviewQueue(){
  while(psFormulaPreviewActive.size<PS_FORMULA_PREVIEW_MAX_ACTIVE){
-  let next=null;
-  for(const task of psFormulaPreviewQueue.values()){
-   if(psFormulaPreviewActive.has(task.key))continue;
-   if(!next||(!next.interactive&&task.interactive))next=task;
-   if(next.interactive)break;
-  }
+  const next=psTakeFormulaPreviewTask(psFormulaPreviewInteractiveQueue)||psTakeFormulaPreviewTask(psFormulaPreviewQueue);
   if(!next)return;
   const {key,schemeId,sequence}=next;
-  psFormulaPreviewQueue.delete(key);
-  if(state.schemeId!==schemeId||psFormulaPreviewSequences.get(key)!==sequence)continue;
+  if(state.schemeId!==schemeId||psFormulaPreviewSequences.get(key)!==sequence){
+   if(psFormulaPreviewSequences.get(key)===sequence)psFormulaPreviewSequences.delete(key);
+   continue;
+  }
   psFormulaPreviewActive.add(key);
   const finish=()=>{
    psFormulaPreviewActive.delete(key);
@@ -1715,11 +1722,16 @@ function schedulePriceSystemFormulaPreview(skuCode,interactive=true){
  const previous=psFormulaPreviewTimers.get(key);
  if(previous)clearTimeout(previous);
  psFormulaPreviewQueue.delete(key);
+ psFormulaPreviewInteractiveQueue.delete(key);
  const schemeId=state.schemeId;
  const timer=setTimeout(()=>{
   psFormulaPreviewTimers.delete(key);
-  if(state.schemeId!==schemeId||psFormulaPreviewSequences.get(key)!==sequence)return;
-  psFormulaPreviewQueue.set(key,{key,schemeId,sequence,interactive});
+  if(state.schemeId!==schemeId||psFormulaPreviewSequences.get(key)!==sequence){
+   if(psFormulaPreviewSequences.get(key)===sequence)psFormulaPreviewSequences.delete(key);
+   return;
+  }
+  const queue=interactive?psFormulaPreviewInteractiveQueue:psFormulaPreviewQueue;
+  queue.set(key,{key,schemeId,sequence});
   psDrainFormulaPreviewQueue();
  },220);
  psFormulaPreviewTimers.set(key,timer);
@@ -1810,7 +1822,7 @@ window.psSaveChanges=async function(){
   });
   psSetDirtyState(state.dirty);
   psApplySavedDirtySnapshot(snapshot,schemeId);
-  Object.keys(snapshot).forEach(sku=>schedulePriceSystemFormulaPreview(sku,false));
+  Object.keys(snapshot).forEach(sku=>schedulePriceSystemFormulaPreview(sku,!!state.dirty[sku]));
   updateSave();
   const bottom=document.querySelector('#ps-root .ps-bottom span:last-child');
   if(bottom){const n=psDirtyCount();bottom.textContent=n?n+' unsaved':'';bottom.classList.toggle('ps-dirty',n>0);}
