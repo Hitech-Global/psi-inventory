@@ -13,7 +13,8 @@
  *
  * 二、没有数据和数是零不是一回事
  *   某天没订单，可能是那天真没生意，也可能是那天没同步过来。
- *   后者说明数据是缺的，不能当 0 参与计算。所以缺失一律显示"—"而不是 0。
+ *   后者说明数据是缺的，不能当 0 参与计算。所以缺失一律显示"—"而不是 0
+ *   （流量漏斗页的缺失格子按 Shopee 口径标成「未同步」标签，见 renderFunnel）。
  *
  * 广告数据不在这里：Marketing API 的鉴权方式与 Shop Open API 不兼容，
  * 尚未接通。页面会把这件事说清楚，而不是给一个空的广告表格让人猜。
@@ -945,7 +946,7 @@
    *   商品曝光 → 商品点击 → 店铺访客 → 下单 → GMV
    * 点击率、下单转化率由相邻两级同日相除得到 —— 跨天相除没有业务含义。
    *
-   * ★ 缺失与零分开：某天没同步到流量，显示破折号而不是 0；
+   * ★ 缺失与零分开：某天没同步到流量，显示「未同步」标签而不是 0；
    *   0 是平台真的返回了 0。转化率的分母缺失时也不硬算。
    */
   let currentFunnel = null;
@@ -977,6 +978,39 @@
     },
   ];
 
+  /**
+   * 漏斗页顶部说明 —— 与 Shopee 漏斗同一版式：一条一条写清每个字段组
+   * 从哪个接口来、哪些字段平台根本不给，读者不用猜「空着」是什么意思。
+   */
+  const TIKTOK_FUNNEL_SOURCE_EXPLAIN = [
+    {
+      title: '店铺表现数据（TikTok Shop Open API 官方接口）',
+      text: '商品曝光、商品点击、店铺访客、浏览量、订单数与 GMV 由官方店铺表现接口按天同步；'
+        + '在「平台接入」完成 TikTok Shop 授权后自动落库，未授权或同步失败时单元格显示「未同步」，不是 0。',
+    },
+    {
+      title: '计算指标（点击率 / 下单转化率）',
+      text: '点击率 = 商品点击 ÷ 商品曝光，下单转化率 = 订单数 ÷ 店铺访客，均为同日相邻两级相除；'
+        + '分母缺失时留空，不按 0 计算。',
+    },
+    {
+      title: '环比变化（A/B 标）',
+      text: '与前一天同口径相除得到；区间首日或前一天没数据时没有前值，不计算。',
+    },
+    {
+      title: '平台不提供的字段',
+      text: 'TikTok 开放平台不提供商品级访客与流量来源（搜索 / 推荐 / 达人分流），这部分不显示，也不估算。',
+    },
+  ];
+
+  /** 指标名下方的来源标记 —— 与 Shopee 漏斗的 metric-source 同一套样式。 */
+  function funnelFetchTag(row) {
+    if (row.kind === 'change') {
+      return '<span class="metric-source mixed" title="与前一天同口径相除，不是平台直接给的字段">A/B 标</span>';
+    }
+    return '<span class="metric-source api" title="由 TikTok 店铺表现接口同步，按天落库">API 标</span>';
+  }
+
   function funnelRate(numerator, denominator) {
     if (isMissing(numerator) || isMissing(denominator)) return null;
     const d = Number(denominator);
@@ -1001,10 +1035,35 @@
     return formatNumber(value);
   }
 
-  /** 构建与 Shopee buildFunnelRows 同构的 { dates, rows }。 */
+  /** 区间内的每一天（UTC 逐日枚举）；区间缺失或过长时返回空数组。 */
+  function funnelRangeDates(startDate, endDate, limit = 120) {
+    if (!startDate || !endDate) return [];
+    const cursor = new Date(`${startDate}T00:00:00Z`);
+    const end = new Date(`${endDate}T00:00:00Z`);
+    if (!Number.isFinite(cursor.getTime()) || !Number.isFinite(end.getTime()) || cursor > end) return [];
+    const out = [];
+    while (cursor <= end && out.length <= limit) {
+      out.push(cursor.toISOString().slice(0, 10));
+      cursor.setUTCDate(cursor.getUTCDate() + 1);
+    }
+    return out.length > limit ? [] : out;
+  }
+
+  const FUNNEL_EMPTY_METRICS = Object.freeze({
+    productImpressions: null,
+    productClicks: null,
+    ctr: null,
+    avgVisitors: null,
+    avgPageViews: null,
+    ordersCount: null,
+    conversionRate: null,
+    gmv: null,
+  });
+
+  /** 构建与 Shopee buildFunnelRows 同构的 { dates, rows, missingDates }。 */
   function buildFunnelModel(payload) {
     // /live 的 rows 是新到旧；翻成旧到新，跟 Shopee 一致。
-    const days = ((payload && payload.rows) || []).slice().reverse().map(row => ({
+    const observed = ((payload && payload.rows) || []).slice().reverse().map(row => ({
       eventDate: formatDate(row.eventDate),
       metrics: {
         productImpressions: row.productImpressions,
@@ -1018,6 +1077,17 @@
       },
       currency: row.currency,
     }));
+
+    // 区间里没同步到的日子也要占一列 —— 与 Shopee 漏斗一致：空格子标「未同步」，
+    // 读者一眼看到哪几天是空的，而不是以为那天只有 0。
+    const startDate = formatDate(payload && payload.startDate);
+    const endDate = formatDate(payload && payload.endDate);
+    const rangeDates = observed.length ? funnelRangeDates(startDate, endDate) : [];
+    const byDate = new Map(observed.map(day => [day.eventDate, day]));
+    const days = rangeDates.length
+      ? rangeDates.map(date => byDate.get(date) || { eventDate: date, metrics: FUNNEL_EMPTY_METRICS })
+      : observed;
+
     const rows = [];
     for (const group of TIKTOK_FUNNEL_GROUPS) {
       for (const def of group.rows) {
@@ -1039,8 +1109,13 @@
       }
     }
     const currency = (payload && payload.summary && payload.summary.currency)
-      || (days[0] && days[0].currency) || '';
-    return { dates: days.map(day => day.eventDate), rows, currency };
+      || (observed[0] && observed[0].currency) || '';
+    const dates = days.map(day => day.eventDate);
+    // 缺口提示按「真实落库的日期」算，不是按补齐后的日期轴。
+    const missingDates = observed.length && rangeDates.length
+      ? funnelMissingDates(observed.map(day => day.eventDate), startDate, endDate)
+      : [];
+    return { dates, rows, currency, missingDates };
   }
 
   function funnelDateLabel(date) {
@@ -1054,12 +1129,29 @@
     return `<tr><th class="funnel-metric-head">指标 / Metric</th>${cells}</tr>`;
   }
 
+  /** 区间内没有落库的日期 —— 只有真的缺了才提示。 */
+  function funnelMissingDates(dates, startDate, endDate) {
+    if (!startDate || !endDate || !dates.length) return [];
+    const have = new Set(dates);
+    const range = funnelRangeDates(startDate, endDate);
+    if (!range.length) return [];
+    return range.filter(date => !have.has(date));
+  }
+
   function funnelRow(row, dates, currency) {
     const cells = row.values
-      .map(value => `<td>${escapeHtml(isMissing(value) ? MISSING : formatFunnelCell(row, value, currency))}</td>`)
+      .map(value => {
+        if (isMissing(value)) {
+          return '<td class="funnel-empty funnel-gap funnel-gap-pending" '
+            + 'title="这一天没有同步到数据，不是 0"><span class="funnel-gap-label">未同步</span></td>';
+        }
+        return `<td>${escapeHtml(formatFunnelCell(row, value, currency))}</td>`;
+      })
       .join('');
     const rowClass = row.kind === 'change' ? 'funnel-change-row' : 'funnel-metric-row';
-    return `<tr class="${rowClass}" data-metric="${escapeHtml(row.key)}"><th scope="row">${escapeHtml(row.label)}</th>${cells}</tr>`;
+    const label = escapeHtml(row.label)
+      + `<span class="funnel-source-tag">${funnelFetchTag(row)}</span>`;
+    return `<tr class="${rowClass}" data-metric="${escapeHtml(row.key)}"><th scope="row">${label}</th>${cells}</tr>`;
   }
 
   function funnelGroupRow(group, rows) {
@@ -1098,15 +1190,33 @@
     }
 
     if (notice) {
+      const parts = [];
       if (!dates.length) {
-        notice.innerHTML = '<div class="tiktok-notice">'
+        parts.push('<div class="tiktok-notice warn">'
           + '<strong>还没有同步过流量数据。</strong>'
-          + '<span>访客、浏览、曝光、点击来自 TikTok 店铺表现接口，按天落库；与直播成交共用同一个同步入口。</span></div>';
-        notice.classList.remove('hidden');
-      } else {
-        notice.innerHTML = '';
-        notice.classList.add('hidden');
+          + '<span>访客、浏览、曝光、点击来自 TikTok 店铺表现接口，按天落库；与直播成交共用同一个同步入口。</span></div>');
       }
+      const bullets = TIKTOK_FUNNEL_SOURCE_EXPLAIN
+        .map(item => `<li><strong>${escapeHtml(item.title)}</strong>：${escapeHtml(item.text)}</li>`)
+        .join('');
+      parts.push('<div class="tiktok-notice">'
+        + '<strong>以下数据来源与口径，相关字段已标明原因：</strong>'
+        + `<ul>${bullets}</ul>`
+        + '</div>');
+
+      const missingDates = model.missingDates || [];
+      if (missingDates.length) {
+        const shown = missingDates.slice(0, 8).map(date => escapeHtml(date)).join('、');
+        const more = missingDates.length > 8 ? ` 等 ${missingDates.length} 天` : '';
+        parts.push('<div class="funnel-gap-notice">'
+          + `<strong>流量数据有 ${missingDates.length} 天没有日读数：${shown}${more}。</strong>`
+          + '<span>TikTok 店铺表现接口只回溯有限天数，且不保存历史；超出窗口的日子补不回来，'
+          + '这些格子标为「未同步」，不是 0。</span>'
+          + '<span>还在窗口内的缺口，点上方「同步流量数据」按当前区间重跑即可补回。</span>'
+          + '</div>');
+      }
+      notice.innerHTML = parts.join('');
+      notice.classList.remove('hidden');
     }
     if (sourceNote) {
       sourceNote.textContent = '点击率 = 商品点击 ÷ 商品曝光，下单转化率 = 订单数 ÷ 店铺访客，均为同日相邻两级相除；'

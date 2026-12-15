@@ -2370,3 +2370,10 @@ tbody tr[data-campaign]:hover,.item-table-wrap tbody tr[data-item]:hover,
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{transition-duration:.001ms!important;animation-duration:.001ms!important}
 }
+
+/* ── TikTok 漏斗：顶部来源说明的条目 ──────────────────────────────────
+   与 Shopee 漏斗同样的「一条一条」读法；ul 的默认缩进在这里收紧。 */
+.tiktok-notice ul{margin:8px 0 0;padding-left:18px}
+.tiktok-notice li{font-size:11px;line-height:1.65;color:#6b7280}
+.tiktok-notice li+li{margin-top:5px}
+.tiktok-notice li strong{display:inline;margin:0;font-size:11px;color:#344054}
