@@ -50,6 +50,8 @@ jobs:
           node --check i18n.js
           node --check test/domestic-trade-pi-vat.test.cjs
           node --check quotation-management.js
+      - name: Price table number formatting and dynamic sort regression
+        run: node --test test/price-system-table-render-perf.test.cjs
       - name: Formula preview queue and interactive priority
         run: node --test test/price-system-preview-queue.test.cjs
       - name: Field catalog request concurrency and modal response ordering
