@@ -426,6 +426,15 @@ function psDestroySalesPeriodPicker(){
  if(window._psSalesPeriodPicker&&typeof window._psSalesPeriodPicker.destroy==='function')window._psSalesPeriodPicker.destroy();
  window._psSalesPeriodPicker=null;
 }
+// Release transient controls before route replacement; warm scheme caches remain available.
+window.psReleasePageResources=function(){
+ psDestroySalesPeriodPicker();
+ psHideProjectedWacPopover();
+ psHideCalculationPopover();
+ cancelPendingPriceSystemFormulaPreviews();
+ psSchemeLoadSequence++;
+ window._psSchemeCache.prefetchGeneration++;
+};
 function psMountSalesPeriodPicker(root){
  if(!root||typeof window.mountCIDateRangePicker!=='function')return;
  const trigger=root.querySelector('.ps-sales-period-trigger');
