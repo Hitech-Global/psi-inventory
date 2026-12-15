@@ -101,6 +101,26 @@
     return Number(value).toFixed(2);
   }
 
+  /**
+   * A thin bar that puts the figure against its standard.
+   *
+   * ★ 数字下面加一条迷你进度条，读者不用自己算「离达标线还有多远」。
+   *   填充长度按 value / target 得出，封顶 100% —— 超标时不再变长，
+   *   而是把整条染成对应状态色。没有达标线的指标不画条。
+   *   「越小越好」的指标（comparator 是 < / <=）越接近上限越危险，
+   *   所以它的填充比例也用 value/target：填得越满越接近红线。
+   */
+  function progressBar(measure) {
+    if (isMissing(measure.value) || isMissing(measure.target)) return '';
+    const value = Number(measure.value);
+    const line = Number(measure.target);
+    if (!Number.isFinite(value) || !Number.isFinite(line) || line === 0) return '';
+    const pct = Math.max(0, Math.min(100, Math.round(value / line * 100)));
+    const tone = measure.status === 'met' ? 'met'
+      : measure.status === 'breached' ? 'breached' : 'unknown';
+    return `<span class="health-progress ${tone}"><i style="width:${pct}%"></i></span>`;
+  }
+
   function formatMeasure(measure) {
     if (isMissing(measure.value)) return '<span class="health-empty">—</span>';
     const shown = formatValue(measure.value, measure.kind);
@@ -115,12 +135,14 @@
       : measure.status === 'breached'
         ? '<span class="health-mark breached" title="未达标">!</span>'
         : '';
-    return `<span class="health-value">${escapeHtml(shown)}</span>${target}${mark}`;
+    return `<span class="health-value">${escapeHtml(shown)}</span>${target}${mark}${progressBar(measure)}`;
   }
 
   function statusPill(status) {
     const spec = STATUS_TEXT[status] || STATUS_TEXT.unknown;
-    return `<span class="${spec.className}">${escapeHtml(spec.label)}</span>`;
+    // ★ 圆点把状态从「读字」变成「看色」，扫视时更快。
+    const dot = `<span class="health-pill-dot"></span>`;
+    return `<span class="${spec.className}">${dot}${escapeHtml(spec.label)}</span>`;
   }
 
   function renderSummary(data) {
@@ -134,21 +156,39 @@
     const authorized = missing.filter(row => row.reason === 'NOT_SYNCED_YET').length;
     const lapsed = missing.filter(row => row.reason === 'AUTHORIZATION_LAPSED').length;
     const notAuthorized = missing.filter(row => row.reason === 'NOT_AUTHORIZED').length;
-    const cards = [
-      { label: '店铺总数', value: rows.length, hint: '当前筛选下的店铺' },
-      { label: '良好', value: count('good'), hint: '全部指标达标' },
-      { label: '需关注', value: count('watch'), hint: '有指标未达标' },
-      { label: '需改进', value: count('poor'), hint: '店铺评分未达标' },
-      { label: '已授权待同步', value: authorized, hint: 'ERP 授权是好的，还没取回读数' },
-      { label: '授权已过期', value: lapsed, hint: '需要重新授权' },
-      { label: '未连接 ERP', value: notAuthorized, hint: '这家店还没授权 ERP' },
+    // ★ 主状态四张一行，连接状态三张做成独立胶囊条 ——
+    //   以前七张挤进五列网格，第六七张孤零零挂在第二行，布局是失衡的。
+    //   两组各有各的语义：上面是「店做得怎么样」，下面是「店连没连上」。
+    const total = rows.length || 1;
+    const mainCards = [
+      { label: '店铺总数', value: rows.length, hint: '当前筛选下的店铺', tone: '' },
+      { label: '良好', value: count('good'), hint: '全部指标达标', tone: 'good' },
+      { label: '需关注', value: count('watch'), hint: '有指标未达标', tone: 'watch' },
+      { label: '需改进', value: count('poor'), hint: '店铺评分未达标', tone: 'poor' },
     ];
-    host.innerHTML = cards.map(card => `
-      <div class="kpi-card health-kpi">
+    const linkCards = [
+      { label: '已授权待同步', value: authorized, tone: 'info' },
+      { label: '授权已过期', value: lapsed, tone: 'watch' },
+      { label: '未连接 ERP', value: notAuthorized, tone: 'muted' },
+    ];
+    const main = mainCards.map(card => {
+      // ★ 占比条让读者一眼看出分布，不用自己拿数字去除以总数。
+      const bar = card.tone
+        ? `<span class="health-kpi-bar"><i class="${card.tone}" style="width:${Math.round(card.value / total * 100)}%"></i></span>`
+        : '';
+      return `
+      <div class="kpi-card health-kpi ${card.tone}">
         <span class="kpi-label">${escapeHtml(card.label)}</span>
         <strong class="kpi-value">${escapeHtml(String(card.value))}</strong>
         <span class="kpi-hint">${escapeHtml(card.hint)}</span>
-      </div>`).join('');
+        ${bar}
+      </div>`;
+    }).join('');
+    const links = linkCards.map(card => `
+      <span class="health-kpi-link ${card.tone}">
+        <span class="health-pill-dot"></span>${escapeHtml(card.label)} <b>${escapeHtml(String(card.value))}</b>
+      </span>`).join('');
+    host.innerHTML = `<div class="health-kpi-main">${main}</div><div class="health-kpi-links">${links}</div>`;
     host.classList.remove('hidden');
   }
 
@@ -249,11 +289,20 @@
     //   ★ 「平台没说过」和「平台说一条都没有」是两件事：
     //     前者显示「—」并说清原因，后者显示 0。
     const violationCell = renderViolationCell(row, detailCounts);
+    // ★ 店铺名列：首字头像让人一眼认出店，国家与 ID 挪到名字下方，
+    //   横向拖动时店铺这一格自己就是一张小名片。
+    const displayName = row.displayName || `Shop ${row.shopId}`;
+    const initial = escapeHtml(String(displayName).trim().charAt(0).toUpperCase() || '#');
     return `<tr class="health-row ${escapeHtml(row.status)}">
       <td class="health-country">${escapeHtml(country)}</td>
       <th scope="row">
-        <span class="health-shop-name">${escapeHtml(row.displayName || `Shop ${row.shopId}`)}</span>
-        <span class="health-shop-id">${escapeHtml(String(row.shopId))}</span>
+        <span class="health-shop-cell">
+          <span class="health-shop-avatar">${initial}</span>
+          <span class="health-shop-meta">
+            <span class="health-shop-name">${escapeHtml(displayName)}</span>
+            <span class="health-shop-id">${escapeHtml(country)} · ${escapeHtml(String(row.shopId))}</span>
+          </span>
+        </span>
       </th>
       <td>${statusPill(row.status)}${note}</td>
       ${cells}

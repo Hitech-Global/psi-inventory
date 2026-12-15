@@ -2604,3 +2604,62 @@ tbody tr[data-campaign]:hover,.item-table-wrap tbody tr[data-item]:hover,
 .health-all-table th,.health-all-table td{padding:7px 9px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
 .health-all-table th{color:var(--ink-2);font-weight:700;background:#f7f9fb}
 .health-detail-summary{margin-top:8px;padding:8px 10px;border:1px solid #e4e9ee;border-radius:8px;background:#fafbfc;color:var(--ink-2);font-size:11px;line-height:1.6}
+
+/* ── 店铺健康 · 视觉打磨（克制专业） ──────────────────────────────────
+   只改外观，不动任何数据口径。用语义色和细进度条把「读字」变成「看色」，
+   让扫视表格的人一眼看出分布与偏离，而不是逐格比对数字和达标线。 */
+/* 1) KPI：主状态四张一行 + 占比条；连接状态做成独立胶囊条。
+   老规则是 repeat(5)，七张卡会留下半空的一行 —— 这里覆盖成两段式。 */
+.kpi-grid.health-summary{display:flex;flex-direction:column;gap:10px}
+.health-kpi-main{display:grid;grid-template-columns:repeat(4,minmax(130px,1fr));gap:10px}
+.health-kpi-links{display:flex;flex-wrap:wrap;gap:8px}
+.health-kpi{position:relative;overflow:hidden;border-top:2px solid transparent}
+.health-kpi.good{border-top-color:#17b26a}
+.health-kpi.watch{border-top-color:#f79009}
+.health-kpi.poor{border-top-color:#f04438}
+.health-kpi .kpi-value{font-size:28px;line-height:1.05}
+.health-kpi.good .kpi-value{color:#067647}
+.health-kpi.watch .kpi-value{color:#b54708}
+.health-kpi.poor .kpi-value{color:#b42318}
+.health-kpi-bar{display:block;height:3px;margin-top:9px;border-radius:3px;background:#eef0f2;overflow:hidden}
+.health-kpi-bar>i{display:block;height:100%;border-radius:3px;background:#98a2b3}
+.health-kpi-bar>i.good{background:#17b26a}
+.health-kpi-bar>i.watch{background:#f79009}
+.health-kpi-bar>i.poor{background:#f04438}
+.health-kpi-link{display:inline-flex;align-items:center;gap:7px;padding:6px 11px;border:1px solid #e4e7ec;border-radius:999px;background:#fff;color:#475467;font-size:11.5px;white-space:nowrap}
+.health-kpi-link b{font-size:13px;color:#101828;font-variant-numeric:tabular-nums}
+.health-kpi-link.info .health-pill-dot{background:#1570ef}
+.health-kpi-link.watch .health-pill-dot{background:#f79009}
+.health-kpi-link.muted .health-pill-dot{background:#b0b7c3}
+/* 2) 状态胶囊里的语义圆点 */
+.health-pill{display:inline-flex;align-items:center;gap:6px}
+.health-pill-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#98a2b3;flex:none}
+.health-pill.good .health-pill-dot{background:#17b26a}
+.health-pill.watch .health-pill-dot{background:#f79009}
+.health-pill.poor .health-pill-dot{background:#f04438}
+.health-pill.unconnected .health-pill-dot{background:#c2c8d0}
+/* 3) 指标迷你进度条：达标绿、未达标红、无标准灰 */
+.health-progress{display:block;height:3px;margin-top:5px;border-radius:3px;background:#eef0f2;overflow:hidden;min-width:64px}
+.health-progress>i{display:block;height:100%;border-radius:3px;background:#98a2b3}
+.health-progress.met>i{background:#17b26a}
+.health-progress.breached>i{background:#f04438}
+.health-progress.unknown{display:none}
+/* 4) 店铺名列：首字头像 + 名字下方挂国家与 ID */
+.health-shop-cell{display:flex;align-items:center;gap:10px}
+.health-shop-avatar{
+  display:inline-flex;align-items:center;justify-content:center;flex:none;
+  width:30px;height:30px;border-radius:10px;background:#eef4ff;color:#3538cd;
+  font-size:13px;font-weight:700;
+}
+.health-shop-meta{display:flex;flex-direction:column;gap:2px;min-width:0}
+.health-shop-name{font-size:12.5px}
+.health-shop-id{margin-top:0;letter-spacing:0}
+/* 5) 首列状态竖线取代整行染色：更克制、重点更聚焦 */
+.health-table tbody tr.health-row.poor,
+.health-table tbody tr.health-row.watch{background:#fff}
+.health-table tbody tr.health-row.poor .health-country{background:#fff;box-shadow:inset 3px 0 0 #f04438}
+.health-table tbody tr.health-row.watch .health-country{background:#fff;box-shadow:inset 3px 0 0 #f79009}
+.health-table tbody tr.health-row.poor:hover .health-country,
+.health-table tbody tr.health-row.watch:hover .health-country{background:#fafbfc}
+/* 6) 「全部指标」按钮胶囊化，和整体圆角语言统一 */
+.health-all-btn,.health-metric-detail-btn{border-radius:999px;padding:0 13px}
