@@ -4,6 +4,8 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - 'price-system-api.js'
+      - 'test/price-system-cross-channel-reference.test.cjs'
       - 'app.js'
       - 'test/modal-page-navigation.test.cjs'
       - 'test/ci-logistics-status-filter.test.cjs'
