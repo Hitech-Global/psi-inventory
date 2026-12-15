@@ -399,6 +399,8 @@ jobs:
         run: node --test test/domestic-trade-pi-vat.test.cjs
       - name: Test CI domestic details and logistics editing
         run: node --test test/ci-domestic-detail-logistics.test.cjs
+      - name: Test PO creation bounded reads and inserts
+        run: node --test test/po-create-batch-perf.test.cjs test/po-currency-default.test.cjs
       - name: Test PO number date and country format
         run: node test/po-number-date-country.test.cjs
       - name: Test PO latest FOB quotation and FX pricing
