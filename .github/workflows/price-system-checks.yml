@@ -50,6 +50,8 @@ jobs:
           node --check i18n.js
           node --check test/domestic-trade-pi-vat.test.cjs
           node --check quotation-management.js
+      - name: Parallel entry and reference preview performance regression
+        run: node --test test/price-system-entry-reference-perf.test.cjs
       - name: Cross-channel reference regression test
         run: node --test test/price-system-cross-channel-reference.test.cjs
       - name: Domestic PI VAT and one-CI full-shipment regression test
