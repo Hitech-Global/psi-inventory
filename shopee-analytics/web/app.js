@@ -266,13 +266,25 @@ function renderDimensionOptions() {
       `<option value="${escapeHtml(row.code)}">${escapeHtml(row.name || row.code)}</option>`
     ).join('');
 
+  if (state.countries.some(row => row.code === existingCountry)) countrySelect.value = existingCountry;
+  else countrySelect.value = '';
+
+  // ★ 品牌只能从当前国家里挑：下拉里只列「这个国家确实有店」的品牌 ——
+  //   否则会出现「马来西亚 + Netac」这种平台上根本不存在的组合，
+  //   选完读出来一片空，看起来像筛选坏了。
+  const country = countrySelect.value;
+  const brandsInCountry = country
+    ? state.brands.filter(row => state.shops.some(shop => shop.countryCode === country && shop.brandCode === row.code))
+    : state.brands;
+
   brandSelect.innerHTML = '<option value="">全部品牌</option>' +
-    state.brands.map(row =>
+    brandsInCountry.map(row =>
       `<option value="${escapeHtml(row.code)}">${escapeHtml(row.name || row.code)}</option>`
     ).join('');
 
-  if (state.countries.some(row => row.code === existingCountry)) countrySelect.value = existingCountry;
-  if (state.brands.some(row => row.code === existingBrand)) brandSelect.value = existingBrand;
+  // ★ 原来选的品牌不在这个国家里，就退回「全部品牌」，不保留一个选不中的值。
+  if (existingBrand && brandsInCountry.some(row => row.code === existingBrand)) brandSelect.value = existingBrand;
+  else brandSelect.value = '';
 }
 
 function renderShopOptions({ preserve = true } = {}) {
@@ -3286,6 +3298,9 @@ async function readSelectedData() {
 }
 
 function onDimensionChanged() {
+  // ★ 先按新的国家重算品牌选项（品牌跟着国家走），再重算店铺选项
+  //   （店铺跟着国家 + 品牌走），三者始终是同一套级联口径。
+  renderDimensionOptions();
   renderShopOptions();
   updateSingleShopPrompts();
   // ★ 国家/品牌换了，当前视图的表格还停在旧筛选的数据上 ——
