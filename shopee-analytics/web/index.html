@@ -848,8 +848,6 @@
     </section>
 
     <section id="view-health" class="view-section hidden">
-      <section id="healthSummary" class="kpi-grid health-summary hidden"></section>
-
       <section id="healthPanel" class="panel health-panel">
         <div class="panel-head">
           <div>
@@ -861,6 +859,10 @@
             <button id="healthRefreshBtn" class="ghost" type="button">刷新</button>
           </div>
         </div>
+        <!-- ★ 概览放进面板里、和表同属一块 ——
+             原来它孤零零挂在面板外，占掉一整段高度；现在四张卡铺满左侧、
+             连接状态胶囊排在右侧同一行，说明文字紧接表头，表格能多露几行。 -->
+        <section id="healthSummary" class="kpi-grid health-summary hidden"></section>
         <div id="healthNotice" class="health-notice hidden"></div>
         <div class="table-wrap health-table-wrap">
           <table class="health-table">

@@ -2695,3 +2695,27 @@ tbody tr[data-campaign]:hover,.item-table-wrap tbody tr[data-item]:hover,
   margin-top:2px;padding:0 10px;border:0;background:transparent;
   color:#a3acb9;font-size:10px;line-height:1.55;
 }
+
+/* ── 店铺健康 · 概览并入面板（2026-12-15） ─────────────────────────────
+   四张 KPI 卡、连接状态胶囊、口径说明与来源备注原先整块挂在面板外上方：
+   既把表往下推，右侧又空着一大片。
+   现在：
+     · 概览收进健康面板顶部，四张卡与连接状态胶囊同一行左右排开；
+     · 区块标题与口径说明并成一行（窄屏自动换行）；
+     · 表前留白收紧，表格能多露几行。
+   只改位置与间距，不删任何一条信息。 */
+#healthPanel #healthSummary{
+  display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;
+  gap:8px 12px;margin:0;padding:10px 14px 4px;
+}
+#healthPanel #healthSummary .health-kpi-main{flex:1 1 420px;gap:8px;grid-template-columns:repeat(4,minmax(100px,1fr))}
+#healthPanel #healthSummary .health-kpi .kpi-value{font-size:22px}
+#healthPanel #healthSummary .health-kpi .kpi-hint{font-size:10.5px}
+#healthPanel #healthSummary .health-kpi-bar{margin-top:6px}
+#healthPanel #healthSummary .health-kpi-links{flex:0 0 auto;justify-content:flex-end;margin-left:auto}
+#healthPanel .panel-head > div:first-child{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+#healthPanel .panel-head p{margin:0}
+#healthPanel #healthNotice{margin:2px 14px 10px}
+@media(max-width:720px){
+  #healthPanel #healthSummary .health-kpi-main{grid-template-columns:repeat(2,minmax(120px,1fr))}
+}
