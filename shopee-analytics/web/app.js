@@ -1007,6 +1007,9 @@ async function loadShopContent() {
   const params = new URLSearchParams();
   if (filters.country) params.set('country', filters.country);
   if (filters.brand) params.set('brand', filters.brand);
+  // ★ 顶部「店铺」框选了某一家时，这一页也只读那一家 ——
+  //   接口早就认 shop_id，是这里没把它带上。
+  if (filters.shopId) params.set('shop_id', filters.shopId);
   const query = params.toString();
   const data = await json(`/api/shopee-analytics/shop-content${query ? `?${query}` : ''}`);
   window.ShopeeShopContent?.render(data);

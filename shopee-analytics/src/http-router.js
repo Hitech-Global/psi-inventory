@@ -88,6 +88,7 @@ const {
   attachTikTokOverviewCny, attachTikTokDailyRowsCny, attachTikTokProductSummaryCny,
   attachTikTokRecentOrdersCny, attachTikTokAdsDiagnosisCny, attachTikTokHealthCny,
   attachTikTokLiveCny, attachTikTokCreatorsCny, attachTikTokProductCatalogCny,
+  attachShopContentCny,
 } = require('./exchange-rate-service');
 const { diagnoseTikTokShop } = require('./platforms/tiktok-diagnosis');
 const { diagnoseAds: diagnoseTikTokAds } = require('./platforms/tiktok-ads-diagnosis');
@@ -2567,31 +2568,41 @@ function createShopeeAnalyticsRouter({
         : new Set(req.auth.shopIds);
       const allowed = filtered.filter(row => visible.has(row.shopId)).map(row => row.shopId);
       const limit = Math.min(Number(req.query.limit) || 100, 500);
-      const [videos, videoDaily, sessions] = await Promise.all([
+      const [videos, videoDaily, sessions, shopLivestreamDaily] = await Promise.all([
         queryRepository.listVideoPerformance({ shopIds: allowed, limit }),
         queryRepository.listVideoDaily({ shopIds: allowed, limit: 200 }),
         queryRepository.listLivestreamSessions({ shopIds: allowed, limit }),
+        queryRepository.listShopLivestreamDaily({ shopIds: allowed, limit: 200 }),
       ]);
       const byId = new Map(shops.map(row => [Number(row.shopId), row]));
-      const withShop = rows => rows.map(row => ({
-        ...row,
-        displayName: (byId.get(row.shopId) || {}).displayName || null,
-        countryCode: (byId.get(row.shopId) || {}).countryCode || null,
-        brandCode: (byId.get(row.shopId) || {}).brandCode || null,
-      }));
-      res.json({
+      const withShop = rows => rows.map(row => {
+        const shop = byId.get(row.shopId) || {};
+        return {
+          ...row,
+          displayName: shop.displayName || null,
+          countryCode: shop.countryCode || null,
+          brandCode: shop.brandCode || null,
+          // ★ 成交额是这家店自己的币种 —— 把币种跟着行一起带出去，
+          //   页面才能写成「1,234 MYR」而不是一个没有单位的数字。
+          currency: shop.currency || null,
+        };
+      });
+      const payload = {
         shops: filtered.map(row => ({
           shopId: row.shopId,
           displayName: row.displayName,
           countryCode: row.countryCode,
           brandCode: row.brandCode,
+          currency: row.currency || null,
           videoConnected: Boolean(row.videoUserId),
           livestreamConnected: Boolean(row.livestreamUserId),
         })),
         videos: withShop(videos),
         videoDaily: withShop(videoDaily),
         sessions: withShop(sessions),
-      });
+        shopLivestreamDaily: withShop(shopLivestreamDaily),
+      };
+      res.json(attachShopContentCny(payload, await rateMapForOrders()));
     } catch (error) { next(error); }
   });
 

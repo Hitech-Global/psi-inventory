@@ -246,6 +246,20 @@
     ['国家 *（例如 MY）', 'Country * (e.g. MY)'], ['品牌 *', 'Brand *'], ['内部显示名称（可选）', 'Internal Display Name (Optional)'],
   ].forEach(([zh, en]) => EXACT.set(zh, en));
 
+  // ★ 视频与直播页的列名与卡片文案 —— 原先这一页几乎一句都没进表，
+  //   切成英文时表头还是中文。表头是各自独立的文本节点，所以逐条精确匹配。
+  [
+    ['视频表现', 'Video performance'], ['视频按天', 'Video daily'], ['店铺直播日报', 'Shop livestream daily'],
+    ['视频数', 'Videos'], ['直播场次', 'Live sessions'], ['直播', 'Livestream'], ['视频', 'Video'],
+    ['数据日期', 'Data date'], ['观看', 'Views'], ['有效观看', 'Effective views'], ['访客', 'Viewers'],
+    ['平均观看', 'Avg watch time'], ['观看时长', 'Watch time'], ['点赞', 'Likes'], ['分享', 'Shares'],
+    ['评论', 'Comments'], ['买家', 'Buyers'], ['加购', 'Add to cart'], ['销量', 'Units sold'],
+    ['新增粉丝', 'New followers'], ['互动', 'Interactions'], ['总观看', 'Total views'],
+    ['峰值在线', 'Peak viewers'], ['时长', 'Duration'], ['点击', 'Clicks'],
+    ['直播时长', 'Live hours'], ['确认订单', 'Confirmed orders'], ['确认销售额', 'Confirmed sales'],
+    ['销售额（折人民币）', 'Sales (CNY)'], ['金额显示', 'Amount display'],
+  ].forEach(([zh, en]) => EXACT.set(zh, en));
+
   const PATTERNS = [
     [/^已授权店铺数 (\d+)$/, 'Authorized $1 shops'],
     [/^已连接店铺数 (\d+)$/, 'Connected $1 shops'],
@@ -270,6 +284,13 @@
     [/^当前 (\d{4}-\d{2}-\d{2}) → (\d{4}-\d{2}-\d{2})，对比上一等长周期 (\d{4}-\d{2}-\d{2}) → (\d{4}-\d{2}-\d{2})。经营信号用于定位下钻方向，不直接视为因果结论。$/, 'Current $1 → $2; previous equal-length period $3 → $4. Business signals guide drill-down and are not treated as causal conclusions.'],
     [/^已匹配当前周期 Product Card；店内总CVR中位数 (.+)，(\d+) 个商品需优先关注。$/, 'Product Card matched for the current period; shop median total CVR $1, $2 products need priority attention.'],
     [/^当前周期没有精确匹配的 Product Card；先显示 API 广告数据，(\d+) 个商品出现广告侧风险信号。$/, 'No exact Product Card match for the current period; API ad data is shown first, with $1 products showing ad-side risk signals.'],
+    // ★ 视频与直播页：面板右上角与名称列第二行的小字
+    [/^共 (\d+) 条 · 数据截至 (.+)$/, '$1 rows · latest $2'],
+    [/^共 (\d+) 条 · 数据截至 (.+) · (.+)$/, '$1 rows · latest $2 · $3'],
+    [/^状态 (.+)$/, 'Status $1'], [/^发布 (.+)$/, 'Published $1'],
+    [/^场次 (.+)$/, 'Session $1'], [/^开播 (.+)$/, 'Started $1'], [/^下播 (.+)$/, 'Ended $1'],
+    [/^视频已连 (\d+) · 直播已连 (\d+)$/, 'Video connected $1 · Livestream connected $2'],
+    [/^未配汇率：(.+)，未计入$/, 'FX missing: $1 (excluded)'],
   ];
 
   function translateCore(text) {

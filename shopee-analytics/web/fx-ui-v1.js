@@ -44,6 +44,8 @@
     ['#fxModeSwitchTkHealth', '#fxModeHintTkHealth'],
     ['#fxModeSwitchTkCreators', '#fxModeHintTkCreators'],
     ['#fxModeSwitchTkFunnel', '#fxModeHintTkFunnel'],
+    // ★ 视频与直播页的成交金额 —— 口径与订单页一致（原币 / 人民币 / 双显示）。
+    ['#contentFxSwitch', '#contentFxHint'],
   ];
 
   function mountAll() {

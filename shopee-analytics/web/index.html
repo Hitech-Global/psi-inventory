@@ -469,6 +469,12 @@
 
     <section id="view-content" class="view-section hidden">
       <section id="contentSummary" class="kpi-grid content-summary hidden"></section>
+      <div id="contentNotice" class="content-notice hidden"></div>
+      <div class="fx-mode-bar content-fx-bar">
+        <span class="fx-mode-label">金额显示</span>
+        <div class="fx-mode-switch" id="contentFxSwitch" role="group" aria-label="金额显示口径"></div>
+        <span class="fx-mode-hint" id="contentFxHint"></span>
+      </div>
       <section class="panel content-panel">
         <div class="panel-head">
           <div>
@@ -476,11 +482,11 @@
             <p>每个视频看了多少、带来多少生意。视频属于主播（user），所以授权的是 Video 应用而不是店铺应用。</p>
           </div>
           <div class="panel-actions">
+            <span class="content-meta" id="contentVideoMeta"></span>
             <button id="contentExportBtn" class="ghost" type="button">导出 CSV</button>
             <button id="contentRefreshBtn" class="ghost" type="button">刷新</button>
           </div>
         </div>
-        <div id="contentNotice" class="content-notice hidden"></div>
         <div class="table-wrap content-table-wrap">
           <table class="content-table">
             <thead id="contentVideoHead"></thead>
@@ -491,14 +497,51 @@
       <section class="panel content-panel">
         <div class="panel-head">
           <div>
+            <h2>视频按天</h2>
+            <p>一家店一天一条，视频整体的观看、互动与成交 —— 用来看看视频这几天在往上还是往下走。</p>
+          </div>
+          <div class="panel-actions">
+            <span class="content-meta" id="contentDailyMeta"></span>
+          </div>
+        </div>
+        <div class="table-wrap content-table-wrap">
+          <table class="content-table">
+            <thead id="contentDailyHead"></thead>
+            <tbody id="contentDailyBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+      <section class="panel content-panel">
+        <div class="panel-head">
+          <div>
             <h2>直播场次</h2>
             <p>每场直播的观看、停留与成交。一场直播不是一天，按它开始的那天记。</p>
+          </div>
+          <div class="panel-actions">
+            <span class="content-meta" id="contentSessionMeta"></span>
           </div>
         </div>
         <div class="table-wrap content-table-wrap">
           <table class="content-table">
             <thead id="contentSessionHead"></thead>
             <tbody id="contentSessionBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+      <section class="panel content-panel">
+        <div class="panel-head">
+          <div>
+            <h2>店铺直播日报</h2>
+            <p>Brand Portal 给的店铺级直播汇总：场次数、直播时长、观看、访客与确认成交。和上面的「直播场次」是两路数据，不混着加。</p>
+          </div>
+          <div class="panel-actions">
+            <span class="content-meta" id="contentLiveMeta"></span>
+          </div>
+        </div>
+        <div class="table-wrap content-table-wrap">
+          <table class="content-table">
+            <thead id="contentLiveHead"></thead>
+            <tbody id="contentLiveBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
           </table>
         </div>
       </section>

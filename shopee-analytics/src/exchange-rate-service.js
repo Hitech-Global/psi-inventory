@@ -374,6 +374,32 @@ function attachTikTokProductCatalogCny(result, rateMap) {
   return result;
 }
 
+/**
+ * 视频与直播（/shop-content）：视频、视频按天、直播场次、店铺直播日报的成交金额。
+ *
+ * ★ 每行的成交额是那家店自己的币种（shop_profiles.currency）——
+ *   换算挂在 salesCny / confirmedSalesCny 上，原币字段不动。
+ * ★ 视频与直播是两份数据，「视频合计」与「直播合计」各自结算，
+ *   这里只做每行的换算，合计留给页面按同一把尺子加。
+ */
+function attachShopContentCny(result, rateMap) {
+  const missing = new Set();
+  for (const row of result.videos || []) {
+    row.salesCny = convertToCny(row.sales, row.currency, rateMap, missing);
+  }
+  for (const row of result.videoDaily || []) {
+    row.salesCny = convertToCny(row.sales, row.currency, rateMap, missing);
+  }
+  for (const row of result.sessions || []) {
+    row.salesCny = convertToCny(row.sales, row.currency, rateMap, missing);
+  }
+  for (const row of result.shopLivestreamDaily || []) {
+    row.confirmedSalesCny = convertToCny(row.confirmedSales, row.currency, rateMap, missing);
+  }
+  result.fx = fxMeta(rateMap, missing);
+  return result;
+}
+
 module.exports = {
   CNY, buildRateMap, convertToCny, convertMoneyMap, fxMeta, firstCurrency,
   attachSummaryCny, attachStatsCny, attachRegionsCny,
@@ -381,4 +407,5 @@ module.exports = {
   attachTikTokOverviewCny, attachTikTokDailyRowsCny, attachTikTokProductSummaryCny,
   attachTikTokRecentOrdersCny, attachTikTokAdsDiagnosisCny, attachTikTokHealthCny,
   attachTikTokLiveCny, attachTikTokCreatorsCny, attachTikTokProductCatalogCny,
+  attachShopContentCny,
 };

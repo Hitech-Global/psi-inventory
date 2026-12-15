@@ -555,7 +555,9 @@ class ShopeeQueryRepository {
     );
     return result.rows.map(row => ({
       shopId: Number(row.shop_id),
-      videoId: Number(row.video_id),
+      // ★ 视频编号是平台给的字符串（post_id 形如 "dcLWUUBoCgBtwadaAAAAAA=="）——
+      //   Number() 会把它变成 NaN，页面上「视频 123」就成了「视频 NaN」。
+      videoId: row.video_id == null ? null : String(row.video_id),
       eventDate: row.event_date ? String(row.event_date).slice(0, 10) : null,
       title: row.title || null,
       status: row.status || null,
@@ -643,6 +645,37 @@ class ShopeeQueryRepository {
       sales: row.sales == null ? null : Number(row.sales),
       comments: row.comments == null ? null : Number(row.comments),
       shares: row.shares == null ? null : Number(row.shares),
+    }));
+  }
+
+  /**
+   * 店铺级的直播日表现（Brand Portal 口径）。
+   *
+   * ★ 和上面的「直播场次」不是同一路数据 ——
+   *   场次来自 ONLINE 应用，一场一条；
+   *   这一份来自 Brand Portal 的 get_shop_livestream_performance，一家店一天一条，
+   *   只有场次数、直播时长、观看、访客和确认成交这些汇总数，
+   *   所以两张表分开摆，不混在一起加。
+   */
+  async listShopLivestreamDaily({ shopIds = null, limit = 200 } = {}) {
+    const result = await this.pool.query(
+      `SELECT shop_id, event_date, live_sessions, live_hours, live_views, live_viewers,
+              confirmed_orders, confirmed_sales
+       FROM shopee_shop_livestream_daily
+       WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))
+       ORDER BY shop_id, event_date DESC
+       LIMIT $2`,
+      [shopIds, limit],
+    );
+    return result.rows.map(row => ({
+      shopId: Number(row.shop_id),
+      eventDate: row.event_date ? String(row.event_date).slice(0, 10) : null,
+      liveSessions: row.live_sessions == null ? null : Number(row.live_sessions),
+      liveHours: row.live_hours == null ? null : Number(row.live_hours),
+      liveViews: row.live_views == null ? null : Number(row.live_views),
+      liveViewers: row.live_viewers == null ? null : Number(row.live_viewers),
+      confirmedOrders: row.confirmed_orders == null ? null : Number(row.confirmed_orders),
+      confirmedSales: row.confirmed_sales == null ? null : Number(row.confirmed_sales),
     }));
   }
 
