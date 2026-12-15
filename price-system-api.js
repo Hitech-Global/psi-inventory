@@ -1375,7 +1375,13 @@ function registerPriceSystemRoutes(app, deps) {
     }
   }
 
-  function schemeRequiresLiveExchangeRate(scheme, fields, visited) {
+  // Reuse source scheme metadata during FX dependency inspection and rate preparation only.
+  function getFxSourceScheme(id, sourceSchemes) {
+    if (!sourceSchemes.has(id)) sourceSchemes.set(id, getSchemeOrNull(id));
+    return sourceSchemes.get(id);
+  }
+
+  function schemeRequiresLiveExchangeRate(scheme, fields, visited, sourceSchemes = new Map()) {
     if (!scheme) return false;
     const seen = visited || new Set();
     const schemeId = String(scheme.id || '');
@@ -1393,18 +1399,18 @@ function registerPriceSystemRoutes(app, deps) {
     );
     if (hasOwnFxFormula) return true;
     for (const field of currentFields.filter(item => item && item.field_type === 'reference' && item.source_scheme_id)) {
-      const sourceScheme = getSchemeOrNull(field.source_scheme_id);
-      if (!sourceScheme) continue;
+      const sourceScheme = getFxSourceScheme(field.source_scheme_id, sourceSchemes);
+      if (!sourceScheme || seen.has(String(sourceScheme.id || ''))) continue;
       const sourceFields = query(
         'SELECT * FROM price_system_fields WHERE scheme_id = ? AND is_active = 1',
         [sourceScheme.id]
       ).rows;
-      if (schemeRequiresLiveExchangeRate(sourceScheme, sourceFields, seen)) return true;
+      if (schemeRequiresLiveExchangeRate(sourceScheme, sourceFields, seen, sourceSchemes)) return true;
     }
     return false;
   }
 
-  async function resolveSchemeInventoryRates(scheme, fields) {
+  async function resolveSchemeInventoryRates(scheme, fields, sourceSchemes = new Map()) {
     const currencySet = new Set(['RMB', normalizePriceCurrencyCode(scheme && scheme.currency)]);
     query('SELECT code FROM currencies WHERE status = ?', ['active']).rows.forEach(row => {
       const code = normalizePriceCurrencyCode(row.code);
@@ -1418,7 +1424,7 @@ function registerPriceSystemRoutes(app, deps) {
       if (code) currencySet.add(code);
     });
     (fields || []).filter(field => field && field.field_type === 'reference' && field.source_scheme_id).forEach(field => {
-      const sourceScheme = getSchemeOrNull(field.source_scheme_id);
+      const sourceScheme = getFxSourceScheme(field.source_scheme_id, sourceSchemes);
       if (sourceScheme && sourceScheme.currency) currencySet.add(normalizePriceCurrencyCode(sourceScheme.currency));
     });
     const currencies = Array.from(currencySet).filter(Boolean);
@@ -1577,8 +1583,9 @@ function registerPriceSystemRoutes(app, deps) {
     );
     const fieldCatalogMs = Date.now() - fieldLoadStartedAt;
     const fxStartedAt = Date.now();
-    const fxRates = schemeRequiresLiveExchangeRate(scheme, rawFields)
-      ? await resolveSchemeInventoryRates(scheme, rawFields)
+    const fxSourceSchemes = new Map();
+    const fxRates = schemeRequiresLiveExchangeRate(scheme, rawFields, undefined, fxSourceSchemes)
+      ? await resolveSchemeInventoryRates(scheme, rawFields, fxSourceSchemes)
       : null;
     const fxResolveMs = Date.now() - fxStartedAt;
     const cache = new Map();
@@ -2910,7 +2917,8 @@ app.post('/api/price-system/schemes/:id/landing-cost/sync-wac', canWrite, canVie
         if (value !== null && !Number.isFinite(value)) throw new Error('字段不是有效数字：' + key);
         context[key] = value;
       });
-      const requiresFx = schemeRequiresLiveExchangeRate(scheme, fields);
+      const fxSourceSchemes = new Map();
+      const requiresFx = schemeRequiresLiveExchangeRate(scheme, fields, undefined, fxSourceSchemes);
       // Currency metadata is only consumed by resolveFormulaExchangeRate.
       // Keep the original reads for FX-dependent schemes; ordinary previews need neither lookup.
       const storedCurrencyBySku = requiresFx ? storedCurrencyMapForSku(scheme.id, skuCode, body.value_currencies) : new Map();
@@ -2919,7 +2927,7 @@ app.post('/api/price-system/schemes/:id/landing-cost/sync-wac', canWrite, canVie
         'SELECT currency FROM price_system_landing_costs WHERE scheme_id = ? AND sku_code = ?',
         [scheme.id, skuCode]
       ) || null) : null;
-      const fxRates = requiresFx ? await resolveSchemeInventoryRates(scheme, fields) : null;
+      const fxRates = requiresFx ? await resolveSchemeInventoryRates(scheme, fields, fxSourceSchemes) : null;
       let manualSrp = null;
       if (body.manual_srp !== null && body.manual_srp !== undefined && body.manual_srp !== '') {
         manualSrp = Number(body.manual_srp);
