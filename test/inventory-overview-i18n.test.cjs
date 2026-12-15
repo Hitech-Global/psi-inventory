@@ -12,7 +12,7 @@ async function run(lang){
   vm.runInNewContext(i18n,{window,document,localStorage});
   window.I18N.lang=lang;
   const requests=[],loads=[];
-  const ctx={window,document,localStorage,t:window.t,esc:v=>String(v??''),hasPermission:p=>p==='inventory_import',
+  const ctx={window,document,localStorage,currentPage:'inventory',t:window.t,esc:v=>String(v??''),hasPermission:p=>p==='inventory_import',
     loadInv:async filters=>loads.push(filters),api:async(url,method,body,opts)=>{requests.push([url,method,body,opts]);return {countries:['印度尼西亚'],warehouses:['Bekasi'],brands:['Netac']};},
     fmtInvCnyAmount:(v)=>String(v),fmtMoney:String,fmtDate:v=>v||'-',invStatusBadge:()=>'',console,invDataCache:[],invAllFilteredIds:[],invSelectAllMode:false};
   vm.createContext(ctx);
