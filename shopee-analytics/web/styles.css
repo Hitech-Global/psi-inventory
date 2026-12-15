@@ -2666,3 +2666,32 @@ tbody tr[data-campaign]:hover,.item-table-wrap tbody tr[data-item]:hover,
 .health-table tbody tr.health-row.watch:hover .health-country{background:#fafbfc}
 /* 6) 「全部指标」按钮胶囊化，和整体圆角语言统一 */
 .health-all-btn,.health-metric-detail-btn{border-radius:999px;padding:0 13px}
+
+/* ── 店铺健康 · 提示与备注退到次要层次 ──────────────────────────────────
+   这一页的主角是健康表（店铺 / 状态 / 各项指标 / 违规 / 数据日期）。
+   下面这些只是说明，不是结论：
+     · 区块标题下的口径说明（按 Shopee 平台自定的达标线判定…）
+     · 连接状态胶囊条（已授权待同步 / 授权已过期 / 未连接 ERP）
+     · 数据来源提醒（黄色那条「这页的指标是 API 同步…」）
+     · 已呈现的来源明细汇总
+   它们之前和表格抢同样的字重与颜色，黄色警示块尤其抢眼，进门先看到的
+   是备注而不是店的好坏。现在统一压低：字更小、色退一级、去掉底色和
+   描边，表格与状态色重新成为视线落点。只改外观，不动任何文字与口径。 */
+#view-health .panel-head h2{font-size:13px;font-weight:600;color:#667085}
+#view-health .panel-head p{font-size:10.5px;color:#98a2b3}
+#healthSummary .health-kpi-links{gap:6px}
+#healthSummary .health-kpi-link{
+  padding:4px 10px;border-color:#eef0f3;background:transparent;
+  color:#98a2b3;font-size:10.5px;gap:6px;
+}
+#healthSummary .health-kpi-link b{font-size:12px;font-weight:600;color:#7b8794}
+#healthSummary .health-kpi-link .health-pill-dot{width:6px;height:6px;opacity:.5}
+#healthNotice .health-source-note{
+  margin:6px 0 0;padding:6px 10px;border:0;border-radius:0;
+  background:transparent;color:#8a94a6;font-size:10.5px;line-height:1.6;
+}
+#healthNotice .health-source-note strong{font-weight:600;color:#7b8794}
+#healthNotice .health-detail-summary{
+  margin-top:2px;padding:0 10px;border:0;background:transparent;
+  color:#a3acb9;font-size:10px;line-height:1.55;
+}

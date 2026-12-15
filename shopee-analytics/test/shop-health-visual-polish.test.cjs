@@ -47,6 +47,21 @@ function run() {
   // still dangles on a half-empty second row.
   assert.ok(css.includes('.kpi-grid.health-summary{display:flex'), 'the five-column KPI grid is overridden');
 
+  // ★ 提示 / 备注类信息（区块口径说明、连接状态胶囊、数据来源提醒、明细
+  //   汇总）退到次要层次：字更小、色更浅、不再铺底色或描边。
+  assert.ok(css.includes('#view-health .panel-head p{'), 'the section note is quieted');
+  assert.ok(css.includes('#view-health .panel-head h2{'), 'the section title is softened');
+  assert.ok(css.includes('#healthSummary .health-kpi-link{'), 'the connection chips are quieted');
+  assert.ok(css.includes('#healthNotice .health-source-note{'), 'the source note is quieted');
+  assert.ok(css.includes('#healthNotice .health-detail-summary{'), 'the detail summary is quieted');
+  // The yellow alert block must not come back: the faded source note has no
+  // background and no border.
+  const quietNote = css.slice(css.indexOf('#healthNotice .health-source-note{'));
+  const quietNoteRule = quietNote.slice(0, quietNote.indexOf('}') + 1);
+  assert.ok(quietNoteRule.includes('background:transparent'), 'source note loses its background');
+  assert.ok(quietNoteRule.includes('border:0'), 'source note loses its border');
+  assert.ok(!quietNoteRule.includes('#fff8e8'), 'source note no longer uses the yellow alert fill');
+
   console.log('shop-health-visual-polish: ok');
 }
 
