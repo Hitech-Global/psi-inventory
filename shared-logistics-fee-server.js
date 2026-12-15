@@ -5,43 +5,43 @@ const {query,queryOne,run,transaction}=require('./db');
 const minor=n=>Math.round(Number(n)*100);
 const normalize=c=>String(c||'').toUpperCase()==='CNY'?'RMB':String(c||'').toUpperCase();
 const validCurrency=c=>/^[A-Z]{3}$/.test(c);
-function exactRate(from,to,date) {
+function exactRate(from,to,date,reads) {
   from=normalize(from);to=normalize(to);
   if(from===to)return {rate:1,date,source:'identity'};
   if(!/^\d{4}-\d{2}-\d{2}$/.test(date||''))return null;
   for(const args of [[from,to,false],[to,from,true]]) {
-    const r=queryOne("SELECT rate,rate_date,id FROM exchange_rates WHERE from_currency=? AND to_currency=? AND rate_date=? AND rate_type='realtime' AND id NOT LIKE 'fxauto_%' ORDER BY created_at DESC,id DESC LIMIT 1",[args[0],args[1],date]);
+    const r=reads?reads.rate(args[0],args[1],date,false):queryOne("SELECT rate,rate_date,id FROM exchange_rates WHERE from_currency=? AND to_currency=? AND rate_date=? AND rate_type='realtime' AND id NOT LIKE 'fxauto_%' ORDER BY created_at DESC,id DESC LIMIT 1",[args[0],args[1],date]);
     if(r&&Number(r.rate)>0) return {rate:args[2]?1/Number(r.rate):Number(r.rate),date,source:'realtime',rate_id:r.id};
   }
   return null;
 }
 // Automatic realtime quotes are admissible for *display-only* estimates, not
 // as evidence of formally confirmed freight / WAC costs.
-function referenceRate(from,to,date) {
-  const strict=exactRate(from,to,date);
+function referenceRate(from,to,date,reads) {
+  const strict=exactRate(from,to,date,reads);
   if(strict)return strict;
   from=normalize(from);to=normalize(to);
   if(!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(date||''))return null;
   for(const args of [[from,to,false],[to,from,true]]){
-    const r=queryOne("SELECT rate,id FROM exchange_rates WHERE from_currency=? AND to_currency=? AND rate_date=? AND rate_type='realtime' AND id LIKE 'fxauto_%' ORDER BY created_at DESC,id DESC LIMIT 1",
+    const r=reads?reads.rate(args[0],args[1],date,true):queryOne("SELECT rate,id FROM exchange_rates WHERE from_currency=? AND to_currency=? AND rate_date=? AND rate_type='realtime' AND id LIKE 'fxauto_%' ORDER BY created_at DESC,id DESC LIMIT 1",
       [args[0],args[1],date]);
     if(r&&Number(r.rate)>0)return {rate:args[2]?1/Number(r.rate):Number(r.rate),
       date,source:'auto_reference_only',rate_id:r.id};
   }
   return null;
 }
-function settledConversion(requestId,amountMinor,sourceCurrency,targetCurrency,requirePayment=false,referenceOnly=false){
+function settledConversion(requestId,amountMinor,sourceCurrency,targetCurrency,requirePayment=false,referenceOnly=false,reads){
   sourceCurrency=normalize(sourceCurrency);targetCurrency=normalize(targetCurrency);
   if(!validCurrency(sourceCurrency)||!validCurrency(targetCurrency))return {error:'币种代码无效'};
   if(sourceCurrency===targetCurrency&&!requirePayment)return {amount_minor:amountMinor,source:'face_currency'};
   if(!requestId)return {error:'缺少付款关联'};
-  const payment=queryOne('SELECT approval_status,payment_status FROM payment_requests WHERE id=?',[requestId]);
+  const payment=reads?reads.payment(requestId):queryOne('SELECT approval_status,payment_status FROM payment_requests WHERE id=?',[requestId]);
   if(!payment||payment.approval_status!=='approved'||
      ['cancelled','rejected','reversed','pending_approval'].includes(payment.payment_status))
     return {error:'付款申请未审批通过、已撤销或已冲销，禁止确认成本'};
   if(payment.payment_status!=='paid')
     return {error:'付款申请尚未全部付款，禁止确认成本'};
-  const rows=query("SELECT amount,original_currency,local_amount,local_currency,local_rate,local_rate_date,local_rate_type,local_rate_direction,paid_date,rmb_rate,rmb_rate_date,rmb_rate_type,rmb_rate_direction,rmb_amount FROM payment_settlement_logs WHERE payment_request_id=? AND event_type='payment' AND status='applied' AND COALESCE(reversed_at,'')='' ORDER BY paid_date,id",[requestId]).rows;
+  const rows=reads?reads.settlements(requestId):query("SELECT amount,original_currency,local_amount,local_currency,local_rate,local_rate_date,local_rate_type,local_rate_direction,paid_date,rmb_rate,rmb_rate_date,rmb_rate_type,rmb_rate_direction,rmb_amount FROM payment_settlement_logs WHERE payment_request_id=? AND event_type='payment' AND status='applied' AND COALESCE(reversed_at,'')='' ORDER BY paid_date,id",[requestId]).rows;
   if(!rows.length)return {error:'跨币种费用尚未实际结算'};
   if(Math.abs(rows.reduce((a,r)=>a+minor(r.amount||0),0)-amountMinor)>1)return {error:'实付金额尚未结清或存在超付'};
   let total=0,fx=[];
@@ -71,7 +71,7 @@ function settledConversion(requestId,amountMinor,sourceCurrency,targetCurrency,r
     const cur=normalize(log.local_currency),amt=Number(log.local_amount);
     const date=String(log.local_rate_date||'').slice(0,10);
     if(!validCurrency(cur)||!Number.isFinite(amt)||amt<=0||!(Number(log.local_rate)>0)||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(date))return {error:'付款本币金额/汇率/汇率日期快照缺失'};
-    const snap=referenceOnly?referenceRate(cur,targetCurrency,date):exactRate(cur,targetCurrency,date);
+    const snap=referenceOnly?referenceRate(cur,targetCurrency,date,reads):exactRate(cur,targetCurrency,date,reads);
     if(!snap)return {error:date+' 缺少 '+cur+'→'+targetCurrency+' 同日汇率'};
     total+=amt*snap.rate;
     fx.push({from:cur,to:targetCurrency,rate:snap.rate,rate_date:date,rate_id:snap.rate_id,local_amount:amt});
@@ -100,19 +100,19 @@ function settledConversion(requestId,amountMinor,sourceCurrency,targetCurrency,r
       rmb_amount:Number(log.rmb_amount)||0
     }))};
 }
-function referenceConversion(requestId,amountMinor,sourceCurrency,targetCurrency){
-  return settledConversion(requestId,amountMinor,sourceCurrency,targetCurrency,true,true);
+function referenceConversion(requestId,amountMinor,sourceCurrency,targetCurrency,reads){
+  return settledConversion(requestId,amountMinor,sourceCurrency,targetCurrency,true,true,reads);
 }
 function loadForCI(ciId){
   const fees=query('SELECT sf.*,pr.approval_status,pr.payment_status FROM shared_logistics_fees sf LEFT JOIN payment_requests pr ON pr.id=sf.payment_request_id WHERE sf.ci_id=? ORDER BY sf.created_at,sf.id',[ciId]).rows;
   for(const fee of fees)fee.allocations=query('SELECT sfb.*,lb.batch_no FROM shared_logistics_fee_batches sfb JOIN logistics_batches lb ON lb.id=sfb.batch_id WHERE sfb.fee_id=? ORDER BY lb.batch_no',[fee.id]).rows;
   return fees;
 }
-function sharedFeesForCost(ci,targetCurrency,requirePayment=false){
-  return loadForCI(ci.id).map(f=>{
-    const conversion=settledConversion(f.payment_request_id,Number(f.amount_minor),f.currency,targetCurrency,requirePayment);
+function sharedFeesForCost(ci,targetCurrency,requirePayment=false,reads){
+  return (reads?reads.fees(ci.id):loadForCI(ci.id)).map(f=>{
+    const conversion=settledConversion(f.payment_request_id,Number(f.amount_minor),f.currency,targetCurrency,requirePayment,false,reads);
     const reference_conversion=conversion.error?
-      referenceConversion(f.payment_request_id,Number(f.amount_minor),f.currency,targetCurrency):null;
+      referenceConversion(f.payment_request_id,Number(f.amount_minor),f.currency,targetCurrency,reads):null;
     return {...f,conversion,reference_conversion};
   });
 }
@@ -133,37 +133,79 @@ function batchesForCI(ciId,ids){
   const p=ids.map(()=>'?').join(',');
   return query('SELECT lb.id,lb.batch_no,lb.related_ci_id,lb.transport_mode,lb.forwarder_id,lb.forwarder_name,COALESCE(SUM(pli.cbm),0) AS cbm,COALESCE(SUM(pli.gross_weight),0) AS gross_weight FROM logistics_batches lb LEFT JOIN packing_lists pl ON pl.logistics_batch_id=lb.id LEFT JOIN packing_list_items pli ON pli.pl_id=pl.id WHERE lb.id IN ('+p+') GROUP BY lb.id,lb.batch_no,lb.related_ci_id,lb.transport_mode,lb.forwarder_id,lb.forwarder_name',ids).rows.filter(x=>String(x.related_ci_id)===String(ciId));
 }
-function ownFreightInRmb(batch){
+function ownFreightInRmb(batch,reads){
   const amt=Number(batch.total_freight)||0;
   if(!(amt>0))return {amount_minor:0};
   const cur=normalize(batch.freight_currency||'USD');
   if(cur==='RMB')return {amount_minor:minor(amt)};
-  const item=queryOne("SELECT payment_request_id,payable_item_id FROM ci_cost_items WHERE logistics_batch_id=? AND cost_category='warehouse_arrival' AND cost_subcategory='freight' AND include_in_landing_cost=1 ORDER BY created_at DESC LIMIT 1",[batch.id]);
+  const item=reads?reads.costItem(batch.id):queryOne("SELECT payment_request_id,payable_item_id FROM ci_cost_items WHERE logistics_batch_id=? AND cost_category='warehouse_arrival' AND cost_subcategory='freight' AND include_in_landing_cost=1 ORDER BY created_at DESC LIMIT 1",[batch.id]);
   let requestId=item&&item.payment_request_id||'';
   if(!requestId&&item&&item.payable_item_id){
-    const linked=queryOne("SELECT pri.payment_request_id AS id FROM payment_request_items pri JOIN payment_requests p ON p.id=pri.payment_request_id WHERE pri.payable_item_id=? AND p.payment_status NOT IN ('cancelled','rejected') ORDER BY p.created_at DESC LIMIT 1",[item.payable_item_id]);
+    const linked=reads?reads.linkedPayment(item.payable_item_id):queryOne("SELECT pri.payment_request_id AS id FROM payment_request_items pri JOIN payment_requests p ON p.id=pri.payment_request_id WHERE pri.payable_item_id=? AND p.payment_status NOT IN ('cancelled','rejected') ORDER BY p.created_at DESC LIMIT 1",[item.payable_item_id]);
     requestId=linked&&linked.id||'';
   }
-  return settledConversion(requestId,minor(amt),cur,'RMB');
+  return settledConversion(requestId,minor(amt),cur,'RMB',false,false,reads);
 }
 
-function ownFreightDisplay(batch){
+function ownFreightDisplay(batch,reads){
   const amount=Number(batch.total_freight)||0,cur=normalize(batch.freight_currency||'USD');
   if(!(amount>0))return {amount_minor:0,currency:cur,status:'original'};
   if(cur==='RMB')return {amount_minor:minor(amount),currency:'RMB',status:'converted'};
-  const item=queryOne("SELECT payment_request_id,payable_item_id FROM ci_cost_items WHERE logistics_batch_id=? AND cost_category='warehouse_arrival' AND cost_subcategory='freight' AND include_in_landing_cost=1 ORDER BY created_at DESC LIMIT 1",[batch.id]);
+  const item=reads?reads.costItem(batch.id):queryOne("SELECT payment_request_id,payable_item_id FROM ci_cost_items WHERE logistics_batch_id=? AND cost_category='warehouse_arrival' AND cost_subcategory='freight' AND include_in_landing_cost=1 ORDER BY created_at DESC LIMIT 1",[batch.id]);
   let requestId=item&&item.payment_request_id||'';
   if(!requestId&&item&&item.payable_item_id){
-    const linked=queryOne("SELECT pri.payment_request_id AS id FROM payment_request_items pri JOIN payment_requests p ON p.id=pri.payment_request_id WHERE pri.payable_item_id=? AND p.payment_status NOT IN ('cancelled','rejected') ORDER BY p.created_at DESC LIMIT 1",[item.payable_item_id]);
+    const linked=reads?reads.linkedPayment(item.payable_item_id):queryOne("SELECT pri.payment_request_id AS id FROM payment_request_items pri JOIN payment_requests p ON p.id=pri.payment_request_id WHERE pri.payable_item_id=? AND p.payment_status NOT IN ('cancelled','rejected') ORDER BY p.created_at DESC LIMIT 1",[item.payable_item_id]);
     requestId=linked&&linked.id||'';
   }
-  const payment=requestId?queryOne('SELECT payment_status FROM payment_requests WHERE id=?',[requestId]):null;
+  const payment=requestId?(reads?reads.payment(requestId):queryOne('SELECT payment_status FROM payment_requests WHERE id=?',[requestId])):null;
   // Before payment, preserve the entered amount and currency; do not invent an FX rate.
   if(!payment||payment.payment_status!=='paid')
     return {amount_minor:minor(amount),currency:cur,status:'original'};
-  const converted=settledConversion(requestId,minor(amount),cur,'RMB');
+  const converted=settledConversion(requestId,minor(amount),cur,'RMB',false,false,reads);
   if(converted.error)return {amount_minor:null,currency:'RMB',status:'pending_fx',error:converted.error};
   return {amount_minor:Number(converted.amount_minor),currency:'RMB',status:'converted'};
+}
+
+// Request-local batch reads for the CI list only. Detail, write and WAC paths
+// still use the original readers. The same conversion functions consume both.
+async function readFreightSummaryContext(aq,ids){
+  const ph=a=>a.map(()=>'?').join(',');
+  const unique=a=>[...new Set(a.filter(Boolean))];
+  const group=(rows,key)=>{const map=new Map();for(const r of rows){const k=r[key];if(!map.has(k))map.set(k,[]);map.get(k).push(r);}return map;};
+  const first=(rows,key)=>{const map=new Map();for(const r of rows)if(!map.has(r[key]))map.set(r[key],r);return map;};
+  const ciRows=await aq('SELECT id,ci_no,currency,goods_amount FROM commercial_invoices WHERE id IN ('+ph(ids)+')',ids);
+  const batchRows=await aq('SELECT id,related_ci_id,total_freight,freight_currency FROM logistics_batches WHERE related_ci_id IN ('+ph(ids)+')',ids);
+  const feeRows=await aq('SELECT sf.*,pr.approval_status,pr.payment_status FROM shared_logistics_fees sf LEFT JOIN payment_requests pr ON pr.id=sf.payment_request_id WHERE sf.ci_id IN ('+ph(ids)+') ORDER BY sf.created_at,sf.id',ids);
+  const feeIds=unique(feeRows.map(f=>f.id));
+  const allocations=feeIds.length?await aq('SELECT sfb.*,lb.batch_no FROM shared_logistics_fee_batches sfb JOIN logistics_batches lb ON lb.id=sfb.batch_id WHERE sfb.fee_id IN ('+ph(feeIds)+') ORDER BY lb.batch_no',feeIds):[];
+  const byFee=group(allocations,'fee_id');
+  for(const f of feeRows)f.allocations=byFee.get(f.id)||[];
+  const byCI=group(feeRows,'ci_id'),batchesByCI=group(batchRows,'related_ci_id');
+  const ownIds=unique(batchRows.filter(b=>Number(b.total_freight)>0&&normalize(b.freight_currency||'USD')!=='RMB').map(b=>b.id));
+  const costRows=ownIds.length?await aq("SELECT logistics_batch_id,payment_request_id,payable_item_id FROM ci_cost_items WHERE logistics_batch_id IN ("+ph(ownIds)+") AND cost_category='warehouse_arrival' AND cost_subcategory='freight' AND include_in_landing_cost=1 ORDER BY created_at DESC",ownIds):[];
+  const costItems=first(costRows,'logistics_batch_id');
+  const payableIds=unique([...costItems.values()].filter(x=>!x.payment_request_id).map(x=>x.payable_item_id));
+  const linkedRows=payableIds.length?await aq("SELECT pri.payable_item_id,pri.payment_request_id AS id FROM payment_request_items pri JOIN payment_requests p ON p.id=pri.payment_request_id WHERE pri.payable_item_id IN ("+ph(payableIds)+") AND p.payment_status NOT IN ('cancelled','rejected') ORDER BY p.created_at DESC",payableIds):[];
+  const linked=first(linkedRows,'payable_item_id');
+  const requestIds=unique(feeRows.map(x=>x.payment_request_id).concat([...costItems.values()].map(x=>x.payment_request_id||linked.get(x.payable_item_id)?.id)));
+  const paymentRows=requestIds.length?await aq('SELECT id,approval_status,payment_status FROM payment_requests WHERE id IN ('+ph(requestIds)+')',requestIds):[];
+  const payments=first(paymentRows,'id');
+  const paidIds=paymentRows.filter(x=>x.approval_status==='approved'&&x.payment_status==='paid').map(x=>x.id);
+  const settlementRows=paidIds.length?await aq("SELECT payment_request_id,amount,original_currency,local_amount,local_currency,local_rate,local_rate_date,local_rate_type,local_rate_direction,paid_date,rmb_rate,rmb_rate_date,rmb_rate_type,rmb_rate_direction,rmb_amount FROM payment_settlement_logs WHERE payment_request_id IN ("+ph(paidIds)+") AND event_type='payment' AND status='applied' AND COALESCE(reversed_at,'')='' ORDER BY paid_date,id",paidIds):[];
+  const byRequest=group(settlementRows,'payment_request_id');
+  // Only reference estimates can need exchange_rates. Confirmed RMB still
+  // uses the immutable settlement snapshot in settledConversion.
+  const dates=unique(settlementRows.map(x=>String(x.local_rate_date||'').slice(0,10)).filter(x=>/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(x)));
+  const currencies=unique(settlementRows.map(x=>normalize(x.local_currency)).filter(validCurrency));
+  const rates=dates.length&&currencies.length?await aq("SELECT from_currency,to_currency,rate,rate_date,id,CASE WHEN id LIKE 'fxauto_%' THEN 1 ELSE 0 END AS auto_quote FROM exchange_rates WHERE rate_type='realtime' AND rate_date IN ("+ph(dates)+") AND ((from_currency='RMB' AND to_currency IN ("+ph(currencies)+")) OR (to_currency='RMB' AND from_currency IN ("+ph(currencies)+"))) ORDER BY created_at DESC,id DESC",dates.concat(currencies,currencies)):[];
+  const rateKey=(from,to,date,auto)=>JSON.stringify([from,to,date,auto?1:0]);
+  const rateMap=new Map();
+  for(const r of rates){const k=rateKey(r.from_currency,r.to_currency,r.rate_date,Number(r.auto_quote)===1);if(!rateMap.has(k))rateMap.set(k,r);}
+  return {ciRows,batchesByCI,reads:{
+    fees:id=>byCI.get(id)||[],costItem:id=>costItems.get(id),linkedPayment:id=>linked.get(id),
+    payment:id=>payments.get(id),settlements:id=>byRequest.get(id)||[],
+    rate:(from,to,date,auto)=>rateMap.get(rateKey(from,to,date,auto))
+  }};
 }
 
 function installSharedLogisticsFeeRoutes(app,ctx) {
@@ -235,16 +277,17 @@ function installSharedLogisticsFeeRoutes(app,ctx) {
   }));
   // CI list RMB freight = sum of distinct batch freight plus actual shared bill ONCE.
   // Unknown FX is shown as pending, never added as if it were RMB.
-  app.get('/api/ci-freight-summaries',requireApiPermission('ci_view'),requireCIAmountView,asyncHandler((req,res)=>{
+  app.get('/api/ci-freight-summaries',requireApiPermission('ci_view'),requireCIAmountView,asyncHandler(async (req,res)=>{
     const ids=String(req.query.ids||'').split(',').filter(Boolean);
     if(!ids.length||ids.length>200||ids.some(x=>!/^[a-zA-Z0-9_-]{1,100}$/.test(x)))
       return res.status(400).json({error:'请提供1至200个CI ID'});
-    const ciRows=query('SELECT id,ci_no,currency,goods_amount FROM commercial_invoices WHERE id IN ('+ids.map(()=>'?').join(',')+')',ids).rows;
-    const batchRows=query('SELECT id,related_ci_id,total_freight,freight_currency FROM logistics_batches WHERE related_ci_id IN ('+ids.map(()=>'?').join(',')+')',ids).rows;
+    const load=aq=>readFreightSummaryContext(aq,ids);
+    const isPg=(process.env.DB_DRIVER||'sqlite').toLowerCase()==='pg';
+    const {ciRows,batchesByCI,reads}=isPg?await require('./pg-async').withAsyncPoolClient(load):await load(async(sql,params)=>query(sql,params).rows);
     const result={};
     for(const ci of ciRows) {
-      const own=batchRows.filter(b=>String(b.related_ci_id)===String(ci.id));
-      const fees=sharedFeesForCost(ci,'RMB');
+      const own=batchesByCI.get(ci.id)||[];
+      const fees=sharedFeesForCost(ci,'RMB',false,reads);
       const hasBatch=own.length>0||fees.length>0;
       let totalMinor=0,referenceMinor=0,errors=[],referenceErrors=[],displayPending=false;
       const displayMinorByCurrency={},batch_totals_display={};
@@ -254,10 +297,10 @@ function installSharedLogisticsFeeRoutes(app,ctx) {
         target[cur]=(target[cur]||0)+Number(amountMinor);
       };
       own.forEach(b=>{
-        const strict=ownFreightInRmb(b);
+        const strict=ownFreightInRmb(b,reads);
         if(strict.error){errors.push(b.id+': '+strict.error);}
         else{totalMinor+=Number(strict.amount_minor);referenceMinor+=Number(strict.amount_minor);}
-        const shown=ownFreightDisplay(b);
+        const shown=ownFreightDisplay(b,reads);
         if(shown.status==='pending_fx'){displayPending=true;}
         else addDisplay(displayMinorByCurrency,shown.currency,shown.amount_minor);
         batch_totals_display[b.id]={amounts_by_currency:{}};
@@ -385,4 +428,4 @@ function sharedWacParts(batchId,targetCurrency){
   return {parts:out,errors};
 }
 
-module.exports={installSharedLogisticsFeeRoutes,sharedFeesForCost,settledConversion,exactRate,loadForCI,batchesForCI,sharedWacParts};
+module.exports={readFreightSummaryContext,installSharedLogisticsFeeRoutes,sharedFeesForCost,settledConversion,exactRate,loadForCI,batchesForCI,sharedWacParts};
