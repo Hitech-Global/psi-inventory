@@ -162,7 +162,7 @@ function assertFactCaliber(fact) {
  * @param {object} options.order TikTok 订单对象
  * @returns {object} 可直接写库的行
  */
-function mapOrderRow({ regionGroup, shopId, shopCipher, order }) {
+function mapOrderRow({ regionGroup, shopId, shopCipher, order, fallbackCurrency }) {
   const fact = mapOrder({ order });
   assertFactCaliber(fact);
 
@@ -177,7 +177,16 @@ function mapOrderRow({ regionGroup, shopId, shopCipher, order }) {
     order_status: pick(order, ['order_status', 'status', 'orderStatus']),
     attribution_basis: fact.attributionBasis,
     channel: fact.channel,
-    currency: fact.currency || UNKNOWN_CURRENCY,
+    // ★ 币种的三级来源，**从真到假**：
+    //   1. 订单对象自带的币种（平台偶尔会给，给了就以它为准）；
+    //   2. 这家店在 tiktok_shop_daily 里**最近的真实币种**
+    //      —— 那是 platform report 接口给的同一个事实（TikTok 的 orders
+    //      端点不带币种，report 端点带），所以这是**搬运事实，不是推断**；
+    //   3. 都没有 → UNKNOWN（宁可标缺口，也不编一个币种）。
+    // ★ 2026-12-15 实测：orders 端点不带币种，25,890 行订单全是 UNKNOWN，
+    //   页面的币种列于是显示成一串内部占位值。而同一家店在
+    //   tiktok_shop_daily 里的币种是 IDR（platform report 接口给的）—— 一查就有。
+    currency: fact.currency || fallbackCurrency || UNKNOWN_CURRENCY,
     order_date: readUtcDate(pick(order, ['create_time', 'createTime', 'order_date', 'orderDate'])),
     units: fact.units,
     gmv_order_total: fact.gmvOrderTotal,
@@ -540,6 +549,43 @@ class TikTokDataRepository {
   }
 
   /**
+   * 查这家店**最近的真实币种**。
+   *
+   * ★ 为什么需要它
+   *   TikTok 的 orders 端点**不带币种**（2026-12-15 实测：25,890 行订单
+   *   全是 UNKNOWN），而 report 端点带 —— 同一个平台、同一家店、同一个币种。
+   *   所以这里取的是**平台自己给的事实**，不是推断：金额的单位（分）
+   *   与币种是配套的，知道这家店用 IDR，就知道这些金额是 IDR。
+   *
+   * ★ 为什么取「最近一条非 UNKNOWN」
+   *   tiktok_shop_daily 里也有少量 UNKNOWN 行（币种那个端点当时没给）。
+   *   取最近的**有值**的那条，而不是最近的那条 —— 否则一次 UNKNOWN
+   *   就会把整批订单重新染成 UNKNOWN。
+   *
+   * ★ 查不到就返回 null
+   *   调用方据此写 UNKNOWN —— 宁可标缺口，也不编。
+   *
+   * @param {string} regionGroup
+   * @param {string} shopId
+   * @returns {Promise<string|null>}
+   */
+  async resolveShopCurrency(regionGroup, shopId) {
+    const result = await this.pool.query(
+      `SELECT currency
+         FROM tiktok_shop_daily
+        WHERE region_group = $1
+          AND shop_id = $2
+          AND currency IS NOT NULL
+          AND currency <> 'UNKNOWN'
+        ORDER BY event_date DESC
+        LIMIT 1`,
+      [String(regionGroup), String(shopId)],
+    );
+    const value = result.rows[0] ? result.rows[0].currency : null;
+    return value ? String(value) : null;
+  }
+
+  /**
    * 写入订单与订单行明细。
    *
    * 幂等：按 (region_group, shop_id, order_id) 覆盖写。
@@ -557,11 +603,16 @@ class TikTokDataRepository {
     if (!shopId) throw new Error('shopId is required');
     if (!shopCipher) throw new Error('shopCipher is required: cipher and shop id are a pair');
 
+    // ★ 币种回填：一次查询，供这一页的所有订单行复用。
+    //   放在这里（而不是每行查一次）是因为一页可能有几十上百笔订单，
+    //   逐行查就是几十上百次同样的查询。
+    const fallbackCurrency = await this.resolveShopCurrency(regionGroup, shopId);
+
     const orderRows = [];
     const itemRows = [];
     for (const order of orders) {
       if (!order) continue;
-      const row = mapOrderRow({ regionGroup, shopId, shopCipher, order });
+      const row = mapOrderRow({ regionGroup, shopId, shopCipher, order, fallbackCurrency });
       orderRows.push(row);
       itemRows.push(...mapOrderItemRows({
         regionGroup, shopId, shopCipher, orderId: row.order_id, order,
