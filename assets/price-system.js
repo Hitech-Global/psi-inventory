@@ -453,7 +453,7 @@ function psDestroySalesPeriodPicker(){
 window.psReleasePageResources=function(){
  psDestroySalesPeriodPicker();
  psHideProjectedWacPopover();
- psHideCalculationPopover();
+ psReleaseCalculationPopoverResources();
  cancelPendingPriceSystemFormulaPreviews();
  psSchemeLoadSequence++;
  window._psSchemeCache.prefetchGeneration++;
@@ -971,8 +971,24 @@ function psGetCalculationFieldByKey(key){
  }
  return psCalculationFieldsByKey.get(String(key||''))||null;
 }
+// Reset transient indexes without discarding the bounded warm scheme cache.
+function psReleaseCalculationPopoverResources(){
+ psHideCalculationPopover();
+ psCalculationRowsSnapshot=null;psCalculationRowsBySku.clear();
+ psCalculationFieldsSnapshot=null;psCalculationFieldsByKey.clear();
+ const popover=document.getElementById('ps-calculation-popover');
+ if(popover)popover.replaceChildren();
+}
+function psStoreCalculationDetailResult(cache,key,request,result){
+ // A cleared/evicted request must never repopulate a cache or overwrite a newer request.
+ const pending=cache.get(key);
+ if(!pending||pending.promise!==request)return false;
+ cache.set(key,result);
+ return true;
+}
 function psShowCalculationPopover(cell) {
  if(!cell)return;
+ psEnsureCacheScope();
  const sku=String(cell.getAttribute('data-sku')||''),key=String(cell.getAttribute('data-field-key')||'');
  const row=psGetCalculationRowBySku(sku);
  const field=psGetCalculationFieldByKey(key);
@@ -994,8 +1010,8 @@ function psShowCalculationPopover(cell) {
  popover.innerHTML='<div class="ps-calc-popover-scroll">'+(cachedDetail&&cachedDetail.loading?'<div class="ps-calc-loading">'+psCalcText('loading')+'</div>':psCalculationPopoverHtml(detail,field,row,cell.getAttribute('data-calc-kind')) )+'</div>';
  if(!cachedDetail&&!row.calculation_details){
   const request=api('/api/price-system/schemes/'+encodeURIComponent(String(state.scheme&&state.scheme.id||''))+'/calculation-detail?sku='+encodeURIComponent(sku)+'&field='+encodeURIComponent(key))
-   .then(data=>{detailCache.set(cacheKey,{detail:data&&data.detail||null,error:data&&data.error||'',value:data&&data.value});while(detailCache.size>300)detailCache.delete(detailCache.keys().next().value);if(psCalculationPopoverActiveCell===cell&&cell.isConnected)psShowCalculationPopover(cell);})
-   .catch(fetchError=>{detailCache.set(cacheKey,{detail:null,error:fetchError&&fetchError.message||psCalcText('loadError')});while(detailCache.size>300)detailCache.delete(detailCache.keys().next().value);if(psCalculationPopoverActiveCell===cell&&cell.isConnected)psShowCalculationPopover(cell);});
+   .then(data=>{psEnsureCacheScope();if(psStoreCalculationDetailResult(detailCache,cacheKey,request,{detail:data&&data.detail||null,error:data&&data.error||'',value:data&&data.value})&&psCalculationPopoverActiveCell===cell&&cell.isConnected)psShowCalculationPopover(cell);})
+   .catch(fetchError=>{psEnsureCacheScope();if(psStoreCalculationDetailResult(detailCache,cacheKey,request,{detail:null,error:fetchError&&fetchError.message||psCalcText('loadError')})&&psCalculationPopoverActiveCell===cell&&cell.isConnected)psShowCalculationPopover(cell);});
   detailCache.set(cacheKey,{loading:true,promise:request});while(detailCache.size>300)detailCache.delete(detailCache.keys().next().value);
  }
  if(cachedDetail&&cachedDetail.error)error=cachedDetail.error;
@@ -1604,6 +1620,7 @@ window.psHandleLanguageChange=function(){
 function main(){
  const el=document.getElementById('ps-main');if(!el)return;
  psHideProjectedWacPopover();
+ if(psCalculationPopoverActiveCell)psHideCalculationPopover();
  psDestroySalesPeriodPicker();
  if(!state.schemes.length){el.innerHTML='<div class="ps-card"><div class="ps-empty"><strong>'+tr('emptyTitle')+'</strong>'+tr('emptyHint')+'<div style="margin-top:15px"><button class="ps-btn primary" onclick="psOpenSchemeModal()">＋ '+tr('newScheme')+'</button></div></div></div>';return;}
  const opts=state.schemes.map(s=>'<option value="'+esc(s.id)+'" '+(s.id===state.schemeId?'selected':'')+'>'+esc(schemeLabel(s))+'</option>').join('');
@@ -2961,15 +2978,19 @@ window.psCancelFieldEditor=function(){
  window.__psFieldEditorDirty=false;
  window.psOpenFieldsModal();
 };
+const psDirtyTrackingBoundModals=new WeakSet();
 function psBindFieldEditorDirtyTracking(){
  const modal=document.getElementById('modal-content');
- if(!modal)return;
+ if(!modal||psDirtyTrackingBoundModals.has(modal))return;
  const markDirty=event=>{
+  // The shared modal container survives all editors; ignore events from other dialogs.
+  if(!modal.classList.contains('modal-price-field-editor'))return;
   if(!event.target||!event.target.matches('input,select,textarea'))return;
   window.__psFieldEditorDirty=true;
  };
  modal.addEventListener('input',markDirty);
  modal.addEventListener('change',markDirty);
+ psDirtyTrackingBoundModals.add(modal);
 }
 window.psUpdateCategorySelectAll=function(){
  const checks=Array.from(document.querySelectorAll('.ps-cat-check'));const checked=checks.filter(x=>x.checked).length;const button=document.getElementById('ps-select-all-categories');
