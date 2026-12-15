@@ -10156,6 +10156,32 @@ app.get('/api/purchase-orders/:id', requireApiPermission('po_view'), asyncHandle
   res.json({ ...po, items });
 }));
 
+// PO creation only: bounded batch reads/writes, preserving each row's price,
+// quantities and order. The existing transaction still owns every write.
+function readPOCreationSkuPrices(items, priceCol, readRows) {
+  const ids=[...new Set(items.map(it=>it.sku_code).filter(v=>v!==undefined&&v!==null))];
+  const bySku=new Map();
+  for(let i=0;i<ids.length;i+=200){
+    const part=ids.slice(i,i+200);
+    const rows=readRows('SELECT sku_code'+(priceCol?', '+priceCol:'')+' FROM skus WHERE sku_code IN ('+part.map(()=>'?').join(',')+')',part);
+    for(const row of rows)bySku.set(String(row.sku_code),row);
+  }
+  return bySku;
+}
+function insertPOCreationItems(rows,poId,poNo,write,makeId) {
+  let totalAmount=0;
+  // 80 rows = 880 parameters; safe for SQLite and PostgreSQL.
+  for(let i=0;i<rows.length;i+=80){
+    const part=rows.slice(i,i+80),params=[];
+    for(const it of part){
+      const amount=(it.po_qty||0)*it.unit_price;
+      totalAmount+=amount;
+      params.push(makeId('poi'),poId,poNo,it.sku_code,it.po_qty,it.unit_price,amount,0,it.po_qty,it.forecast,it.remark);
+    }
+    write('INSERT INTO purchase_order_items (id, po_id, po_no, sku_code, po_qty, unit_price, po_amount, transferred_pi_qty, untransferred_pi_qty, forecast_turnover_months, remark) VALUES '+part.map(()=>'(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', '),params);
+  }
+  return totalAmount;
+}
 app.post('/api/purchase-orders', requireApiPermission('po_create'), asyncHandler(async (req, res) => {
   try {
     const d = req.body;
@@ -10175,8 +10201,9 @@ app.post('/api/purchase-orders', requireApiPermission('po_create'), asyncHandler
     const priceWarnings = [];
     const itemRows = [];
     if (d.items && d.items.length > 0) {
+      const skuPrices=readPOCreationSkuPrices(d.items,priceCol,(sql,params)=>query(sql,params).rows);
       for (const item of d.items) {
-        const sku = queryOne('SELECT sku_code' + (priceCol ? ', ' + priceCol : '') + ' FROM skus WHERE sku_code = ?', [item.sku_code]);
+        const sku = item.sku_code==null?null:skuPrices.get(String(item.sku_code));
         if (!sku) { invalidItems.push({ sku_code: item.sku_code, currency, reason: 'SKU不存在' }); continue; }
         const price = priceCol ? Number(sku[priceCol]) : 0;
         if (!priceCol) {
@@ -10199,12 +10226,7 @@ app.post('/api/purchase-orders', requireApiPermission('po_create'), asyncHandler
         [poId, poNo, d.supplier_id || '', d.supplier_name, d.brand || '', d.country || '', d.target_warehouse || '', poDate, d.expected_delivery || '', currency, 0, d.created_by || '', d.created_by_name || '', 'draft', 'pending', d.from_suggestion || 0, d.remark || '']);
 
       if (itemRows.length > 0) {
-        itemRows.forEach(it => {
-          const amount = (it.po_qty || 0) * it.unit_price;
-          totalAmount += amount;
-          run(`INSERT INTO purchase_order_items (id, po_id, po_no, sku_code, po_qty, unit_price, po_amount, transferred_pi_qty, untransferred_pi_qty, forecast_turnover_months, remark) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [genId('poi'), poId, poNo, it.sku_code, it.po_qty, it.unit_price, amount, 0, it.po_qty, it.forecast, it.remark]);
-        });
+        totalAmount=insertPOCreationItems(itemRows,poId,poNo,run,genId);
         run('UPDATE purchase_orders SET total_amount = ? WHERE id = ?', [totalAmount, poId]);
       }
     });
