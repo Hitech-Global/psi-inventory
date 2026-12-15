@@ -4708,7 +4708,7 @@ app.post('/api/inventory-imports/bulk-import', requireApiPermission('inventory_i
 }));
 
 // ==================== 库存总表 ====================
-// Read-only inventory/sales endpoints use the existing bounded async PG pool.
+// Read-only inventory/sales/forecast endpoints use the existing bounded async PG pool.
 // Keep the same SQL/parameters and synchronous SQLite fallback; never run a write here.
 function withInventorySalesRead(read){
   const isPg=(process.env.DB_DRIVER||'sqlite').toLowerCase()==='pg';
@@ -8124,13 +8124,13 @@ app.get('/api/replenishment-suggestions/review-lifecycle', requireApiPermission(
 }));
 
 // 补货建议汇总统计（用于SKU动销与订单预测页面顶部指标卡）
-app.get('/api/replenishment-suggestions/revision', requireApiPermission('replenishment_view'), asyncHandler((req, res) => {
+app.get('/api/replenishment-suggestions/revision', requireApiPermission('replenishment_view'), asyncHandler(async (req, res) => {
   res.set('Cache-Control', 'private, no-store, max-age=0');
-  const row = queryOne('SELECT value FROM system_config WHERE key = ?', ['__internal_replenishment_data_revision']);
+  const row = (await withInventorySalesRead(aq=>aq('SELECT value FROM system_config WHERE key = ?', ['__internal_replenishment_data_revision'])))[0];
   res.json({ revision: row && row.value ? String(row.value) : '0' });
 }));
 
-app.get('/api/replenishment-suggestions/summary', requireApiPermission('replenishment_view'), asyncHandler((req, res) => {
+app.get('/api/replenishment-suggestions/summary', requireApiPermission('replenishment_view'), asyncHandler(async (req, res) => {
   const { country, warehouse, brand, keyword, sales_status, lifecycle_status } = req.query;
   let where = '';
   const params = [];
@@ -8149,7 +8149,7 @@ app.get('/api/replenishment-suggestions/summary', requireApiPermission('replenis
     where += (where ? ' AND ' : ' WHERE ') + scopeConds;
     params.push(...rsScopeFilterSum.params);
   }
-  const rows = query(`SELECT rs.*,
+  const rows = (await withInventorySalesRead(aq=>aq(`SELECT rs.*,
       i.id AS inv_row_id,
       i.available_qty AS inv_available_qty,
       i.in_transit_qty AS inv_in_transit_qty,
@@ -8157,12 +8157,13 @@ app.get('/api/replenishment-suggestions/summary', requireApiPermission('replenis
       i.po_unconfirmed_pi_qty AS inv_po_unconfirmed_pi_qty
     FROM replenishment_suggestions rs
     LEFT JOIN skus s ON rs.sku_code = s.sku_code
-    LEFT JOIN inventory i ON rs.sku_code = i.sku_code AND rs.country = i.country AND rs.target_warehouse = i.warehouse${where}`, params).rows.map(applyLiveForecastInventory);
+    LEFT JOIN inventory i ON rs.sku_code = i.sku_code AND rs.country = i.country AND rs.target_warehouse = i.warehouse${where}`, params))).map(applyLiveForecastInventory);
   const totalSkus = rows.length;
   const totalPool = rows.reduce((s, r) => s + (r.total_inventory_pool || 0), 0);
   const totalSales4m = rows.reduce((s, r) => s + (r.sales_m1 || 0) + (r.sales_m2 || 0) + (r.sales_m3 || 0) + (r.sales_m4 || 0), 0);
   const avgSales4m = rows.length > 0 ? rows.reduce((s, r) => s + (r.avg_sales_4m || 0), 0) / rows.length : 0;
-  const salesStatsDays = parseInt(queryOne("SELECT value FROM system_config WHERE key = 'sales_stats_days'")?.value || '90');
+  const statsRow = (await withInventorySalesRead(aq=>aq("SELECT value FROM system_config WHERE key = 'sales_stats_days'", [])))[0];
+  const salesStatsDays = parseInt(statsRow?.value || '90');
   const salesPeriodMonths = salesStatsDays > 0 ? salesStatsDays / 30 : 3;
   // 顶部周期总销量与周期月均必须来自同一批预测快照：
   // 60/90/120 天总销量 = 各 SKU 周期月均之和 × 2/3/4；
@@ -8232,7 +8233,7 @@ function buildSalesPlatformStoreFilter(req, alias) {
 }
 
 // 订单预测页平台/店铺筛选选项：仅提供线上平台和线上店铺，按国家/平台级联。
-app.get('/api/replenishment-suggestions/sales-filter-options', requireApiPermission('replenishment_view'), asyncHandler((req, res) => {
+app.get('/api/replenishment-suggestions/sales-filter-options', requireApiPermission('replenishment_view'), asyncHandler(async (req, res) => {
   const country = String(req.query.country || '').trim();
   const platform = String(req.query.platform || '').trim();
   const scope = buildSalesDataScopeFilter(req, '');
@@ -8241,11 +8242,12 @@ app.get('/api/replenishment-suggestions/sales-filter-options', requireApiPermiss
   const params = [];
   if (country) { where += ' AND country = ?'; params.push(country); }
   where += scope.sql;
-  const platforms = query(
+  const result = await withInventorySalesRead(async aq => {
+  const platforms = (await aq(
     "SELECT CASE WHEN LOWER(TRIM(platform)) = 'shopee' THEN 'Shopee' WHEN LOWER(TRIM(platform)) = 'tiktok' THEN 'TikTok' WHEN LOWER(TRIM(platform)) = 'tokopedia' THEN 'Tokopedia' ELSE MIN(TRIM(platform)) END AS platform FROM sales_records" +
       where + ' GROUP BY LOWER(TRIM(platform)) ORDER BY platform',
     params.concat(scope.params)
-  ).rows.map(r => r.platform);
+  )).map(r => r.platform);
 
   let storeWhere = " WHERE platform_store IS NOT NULL AND TRIM(platform_store) != '' AND " + onlineChannel;
   const storeParams = [];
@@ -8255,15 +8257,17 @@ app.get('/api/replenishment-suggestions/sales-filter-options', requireApiPermiss
     storeParams.push(platform);
   }
   storeWhere += scope.sql;
-  const stores = query(
+  const stores = (await aq(
     'SELECT MIN(TRIM(platform_store)) AS platform_store FROM sales_records' + storeWhere +
       ' GROUP BY LOWER(TRIM(platform_store)) ORDER BY platform_store',
     storeParams.concat(scope.params)
-  ).rows.map(r => r.platform_store);
-  res.json({ platforms, stores });
+  )).map(r => r.platform_store);
+  return { platforms, stores };
+  });
+  res.json(result);
 }));
 
-app.get('/api/replenishment-suggestions/daily-sales', requireApiPermission('replenishment_view'), asyncHandler((req, res) => {
+app.get('/api/replenishment-suggestions/daily-sales', requireApiPermission('replenishment_view'), asyncHandler(async (req, res) => {
   const { country, warehouse, brand, keyword, sales_status, lifecycle_status, start, end } = req.query;
   const platformStoreFilter = buildSalesPlatformStoreFilter(req, '');
   // 日期范围：优先使用「历史销售查看范围」(start/end 为 YYYY-MM-DD)，否则默认最近30天
@@ -8308,7 +8312,7 @@ app.get('/api/replenishment-suggestions/daily-sales', requireApiPermission('repl
   const rsScopeFilter = buildReplenishmentDataScopeFilter(req);
   if (rsScopeFilter.sql) { sql += rsScopeFilter.sql; params.push(...rsScopeFilter.params); }
   sql += ' ORDER BY CASE WHEN rs.lifecycle_status IN (\'stopped\',\'discontinued\') THEN 1 ELSE 0 END, rs.sku_code';
-  const skus = query(sql, params).rows.map(applyLiveForecastInventory);
+  const skus = (await withInventorySalesRead(aq=>aq(sql,params))).map(applyLiveForecastInventory);
 
   // 每日明细仍按用户选择的日期范围展示；近7/14/30天及趋势固定以今天为截止日。
   // 查询窗口取「展示区间」与「今天往前60天」的并集，确保历史/未来日期筛选不会改变滚动指标。
@@ -8337,10 +8341,10 @@ app.get('/api/replenishment-suggestions/daily-sales', requireApiPermission('repl
   // DATA-SCOPE: 销售记录数据权限过滤
   const salesScopeFilter1 = buildSalesDataScopeFilter(req, '');
   salesParams.push(...salesScopeFilter1.params);
-  const salesRows = query(
+  const salesRows = await withInventorySalesRead(aq=>aq(
     `SELECT sku_code, ${salesDate} as normalized_order_date, SUM(quantity) as qty FROM sales_records WHERE sku_code IN (${placeholders}) AND ${salesDate} >= ? AND ${salesDate} <= ? AND is_valid_order = 1${channelFilter}${countryFilter}${platformStoreFilter.sql}${salesScopeFilter1.sql} GROUP BY sku_code, normalized_order_date`,
     salesParams
-  ).rows;
+  ));
 
   // 构建 SKU+date → qty 映射
   const salesMap = {};
@@ -8854,7 +8858,7 @@ app.get('/api/replenishment-suggestions', requireApiPermission('replenishment_vi
   sql += ' ORDER BY CASE WHEN rs.lifecycle_status IN (\'stopped\',\'discontinued\') THEN 1 ELSE 0 END, rs.sku_code';
   const today = new Date();
   const todayStr = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
-  const rows = query(sql, params).rows.map(applyLiveForecastInventory).map(r => {
+  const rows = (await withInventorySalesRead(aq=>aq(sql,params))).map(applyLiveForecastInventory).map(r => {
     let daysSince = null;
     if (r.last_inbound_date) {
       const d = new Date(r.last_inbound_date);
