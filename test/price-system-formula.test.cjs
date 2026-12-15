@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { BUILTIN_PRICE_VARIABLES, evaluateFormula, getFormulaVariables, validateFormula } = require('../price-system-formula');
+const { BUILTIN_PRICE_VARIABLES, evaluateFormula, createFormulaEvaluator, getFormulaVariables, validateFormula } = require('../price-system-formula');
 
 test('evaluates arithmetic, precedence, parentheses and unary signs', () => {
   assert.ok(Math.abs(evaluateFormula('(purchase_price_rmb + freight) * 1.08', { purchase_price_rmb: 100, freight: 20 }) - 129.6) < 1e-9);
@@ -99,4 +99,28 @@ test('does not silently convert missing formula inputs to zero', () => {
   assert.throws(() => evaluateFormula('wac_cost + 10', { wac_cost: null }), /缺少有效值/);
   assert.throws(() => evaluateFormula('wac_cost + 10', { wac_cost: '' }), /缺少有效值/);
   assert.throws(() => evaluateFormula('fob * exchange_rate', { fob: 4.38 }), /实时汇率暂不可用/);
+});
+
+test('request-local formula evaluator preserves original results and errors across SKU values and cache eviction', () => {
+  const options = { percentVariables: ['fee', ' rate ', ''] };
+  const evaluate = createFormulaEvaluator(options);
+  const cases = [
+    'ROUND(srp*(1-fee)-landing_cost,2)', '=MIN(srp*rate,MAX(5,landing_cost))',
+    'fob*exchange_rate', '10/(srp-100)', 'srp + absent', 'ROUND(1,13)',
+    '(-srp+2)*10%', 'MIN(1,)', 'srp + @', '', 'srp + landing_cost'
+  ];
+  const rows = [
+    {srp:100,fee:8,rate:3,landing_cost:60,fob:4.38,exchange_rate:18200},
+    {srp:250,fee:12,rate:1.5,landing_cost:100,fob:0,exchange_rate:1},
+    {srp:0,fee:0,rate:0,landing_cost:null,fob:4.38,exchange_rate:null}
+  ];
+  const capture=fn=>{try{return {value:fn()};}catch(error){return {error:error.message};}};
+  for(let pass=0;pass<2;pass++){
+    for(const expression of cases)for(const row of rows)
+      assert.deepEqual(capture(()=>evaluate(expression,row)),capture(()=>evaluateFormula(expression,row,options)));
+    for(let i=0;i<300;i++)assert.equal(evaluate('srp + '+i,rows[0]),100+i);
+  }
+  const other=createFormulaEvaluator({percentVariables:[]});
+  assert.equal(evaluate('srp*fee',rows[0]),8);
+  assert.equal(other('srp*fee',rows[0]),800);
 });

@@ -8,6 +8,7 @@ const { buildWeekdaySalesWeights, formatLocalYmd, shiftYmd, simulateProjectedWac
 const {
   BUILTIN_PRICE_VARIABLES,
   evaluateFormula,
+  createFormulaEvaluator,
   getFormulaVariables,
   validateFormula
 } = require('./price-system-formula');
@@ -1863,6 +1864,7 @@ function registerPriceSystemRoutes(app, deps) {
     perf.referenceDetails = referencePerfDetails;
     const formulaOptionsStartedAt = Date.now();
     const formulaOptions = formulaEvaluationOptions(fields);
+    const evaluateSchemeFormula = createFormulaEvaluator(formulaOptions);
     perf.formulaOptionsMs = Date.now() - formulaOptionsStartedAt;
     const formulaCompileStartedAt = Date.now();
     // Compile category-specific formula metadata once per scheme load, not once per SKU.
@@ -2057,7 +2059,7 @@ function registerPriceSystemRoutes(app, deps) {
             }
           });
           const uniqueCauses = Array.from(new Set(missingInputCauses.filter(Boolean)));
-          resolved[key] = missingDependencies.length ? null : (expression ? evaluateFormula(expression, vars, formulaOptions) : 0);
+          resolved[key] = missingDependencies.length ? null : (expression ? evaluateSchemeFormula(expression, vars) : 0);
           if (expression) {
             const builtinNames = {
               purchase_price_rmb: 'SKU 主数据采购价 RMB',
