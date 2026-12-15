@@ -2899,16 +2899,16 @@ app.post('/api/price-system/schemes/:id/landing-cost/sync-wac', canWrite, canVie
         if (value !== null && !Number.isFinite(value)) throw new Error('字段不是有效数字：' + key);
         context[key] = value;
       });
-      const storedCurrencyBySku = storedCurrencyMapForSku(scheme.id, skuCode, body.value_currencies);
-      const referenceCurrenciesByField = referenceCurrencyMapForSku(skuCode, body.value_currencies);
-      const landingCostRow = queryOne(
+      const requiresFx = schemeRequiresLiveExchangeRate(scheme, fields);
+      // Currency metadata is only consumed by resolveFormulaExchangeRate.
+      // Keep the original reads for FX-dependent schemes; ordinary previews need neither lookup.
+      const storedCurrencyBySku = requiresFx ? storedCurrencyMapForSku(scheme.id, skuCode, body.value_currencies) : new Map();
+      const referenceCurrenciesByField = requiresFx ? referenceCurrencyMapForSku(skuCode, body.value_currencies) : new Map();
+      const landingCost = requiresFx ? (queryOne(
         'SELECT currency FROM price_system_landing_costs WHERE scheme_id = ? AND sku_code = ?',
         [scheme.id, skuCode]
-      );
-      const landingCost = landingCostRow || null;
-      const fxRates = schemeRequiresLiveExchangeRate(scheme, fields)
-        ? await resolveSchemeInventoryRates(scheme, fields)
-        : null;
+      ) || null) : null;
+      const fxRates = requiresFx ? await resolveSchemeInventoryRates(scheme, fields) : null;
       let manualSrp = null;
       if (body.manual_srp !== null && body.manual_srp !== undefined && body.manual_srp !== '') {
         manualSrp = Number(body.manual_srp);
