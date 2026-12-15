@@ -16,6 +16,7 @@ function createHarness(){
   if(sql.includes('FROM quotation_prices q INNER JOIN skus sm')){const brand=String(params[0]).toLowerCase(),codes=new Set(params.slice(1).map(x=>String(x).toUpperCase()));const rows=quotes.filter(q=>q.brand.toLowerCase()===brand&&q.match_status!=='unlinked'&&Number(q.quote_price)>0&&String(q.currency||'').trim()&&codes.has((q.psi_sku_code||q.sku_code).toUpperCase()));rows.sort((a,b)=>String(b.quote_date).localeCompare(String(a.quote_date))||String(b.created_at).localeCompare(String(a.created_at))||String(b.id).localeCompare(String(a.id)));return{rows:rows.map(q=>({...q,matched_sku_code:q.psi_sku_code||q.sku_code}))};}
   if(sql.includes('FROM price_system_fields WHERE scheme_id IN ('))return{rows:fields.filter(x=>params.includes(x.scheme_id)&&x.is_active===1&&x.sync_quotation===1)};
   if(sql.includes('FROM price_system_fields')&&sql.includes('WHERE scheme_id'))return{rows:fields.filter(x=>x.scheme_id===params[0]&&x.is_active===1&&x.sync_quotation===1)};
+  if(sql.includes('FROM price_system_values WHERE scheme_id IN (')){const count=sql.split('scheme_id IN (')[1].split(')')[0].split(',').length;const ids=new Set(params.slice(0,count)),codes=new Set(params.slice(count));return{rows:[...values.values()].filter(x=>ids.has(x.scheme_id)&&codes.has(x.sku_code))};}
   if(sql.includes('FROM price_system_values WHERE scheme_id = ? ORDER BY'))return{rows:[...values.values()].filter(x=>x.scheme_id===params[0])};
   if(sql.includes('FROM price_system_values WHERE scheme_id')){const sid=params[0],codes=new Set(params.slice(1));return{rows:[...values.values()].filter(x=>x.scheme_id===sid&&codes.has(x.sku_code))};}
   if(sql.includes('FROM price_system_landing_costs')||sql.includes('FROM price_system_srp_values'))return{rows:[]};return{rows:[]};}
@@ -29,3 +30,15 @@ test('category-scoped quote fields only update matching SKU categories',()=>{con
 test('UI and quotation import include the automatic quote sync flow',()=>{const root=path.resolve(__dirname,'..'),ui=fs.readFileSync(path.join(root,'assets/price-system.js'),'utf8'),api=fs.readFileSync(path.join(root,'price-system-api.js'),'utf8'),fast=fs.readFileSync(path.join(root,'quotation-import-fast.js'),'utf8'),migration=fs.readFileSync(path.join(root,'migrations/price-system.js'),'utf8');assert.ok(ui.includes('syncQuotationField'));assert.ok(ui.includes('psToggleQuotationField'));assert.ok(ui.includes('r.value_currencies'));assert.ok(api.includes('sync_quotation'));assert.ok(ui.includes('currencySymbol(code)'));assert.ok(fast.includes('syncImportedQuotes(rows,mappings'));assert.ok(migration.includes('ADD COLUMN sync_quotation'));assert.ok(migration.includes('ADD COLUMN currency'));});
 
 test('active quote fields are loaded in one batch without mixing schemes or modifying non-synced fields',()=>{const db=createHarness();db.fields.push({id:'manual',scheme_id:'scheme-id',field_key:'manual_fee',sync_quotation:0,is_active:1,applicable_categories:'[]'});const sync=createPriceSystemQuotationSync(db);const keys=db.skus.map(s=>({sku_code:s.sku_code,brand:s.brand}));const result=sync(keys,{id:'operator-1',name:'Operator'},'Batch');const reads=db.queries.filter(x=>x.sql.includes('FROM price_system_fields WHERE scheme_id IN ('));assert.equal(reads.length,1);assert.deepEqual(reads[0].params,['scheme-id','scheme-my']);assert.equal(result.fields_processed,2);assert.ok(!db.runs.some(x=>x.sql.includes('INSERT INTO price_system_values')&&x.params[3]==='manual_fee'));assert.equal(result.sku_updated,8);});
+
+test('batched existing value reads preserve separate scheme values, manual fields and idempotent snapshots',()=>{
+ const db=createHarness(),sync=createPriceSystemQuotationSync(db);
+ db.values.set('scheme-id|SKU-1|manual_fee',{scheme_id:'scheme-id',sku_code:'SKU-1',field_key:'manual_fee',value:99,currency:'IDR'});
+ db.values.set('scheme-my|SKU-1|fob',{scheme_id:'scheme-my',sku_code:'SKU-1',field_key:'fob',value:12.5,currency:'RMB'});
+ const result=sync([{sku_code:'SKU-1',brand:'Netac'}],{id:'test'},'Batch');
+ const reads=db.queries.filter(x=>x.sql.includes('FROM price_system_values WHERE scheme_id IN ('));
+ assert.equal(reads.length,1);assert.deepEqual(reads[0].params,['scheme-id','scheme-my','SKU-1']);
+ assert.equal(result.existing_value_rows,3);assert.equal(result.sku_updated,1);assert.equal(result.schemes_updated,1);
+ assert.equal(db.values.get('scheme-id|SKU-1|manual_fee').value,99);assert.equal(db.versions.length,1);assert.equal(db.versions[0].scheme_id,'scheme-id');
+ assert.equal(sync([{sku_code:'SKU-1',brand:'Netac'}],{id:'test'},'Again').sku_updated,0);assert.equal(db.versions.length,1);
+});
