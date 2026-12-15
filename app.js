@@ -335,6 +335,8 @@ function doLogout(){
     // 会话级缓存清空：logout / 用户切换不得泄露旧页面数据（correctness gate C11/C12）
     try{ if(window.AppStore) window.AppStore.clearSession(); }catch(e){}
     try{ rpInvalidateWarmViews(); }catch(e){}   // RP-WARM-RETURN-P1：logout 清空补货 warm view
+    try{ releasePageTransientResources(currentPage); }catch(e){}
+    try{ _attPreviewCleanup(); }catch(e){}
     const lp=document.getElementById('login-page'); if(lp) lp.style.display='flex';
     const pp=document.getElementById('pending-page'); if(pp) pp.style.display='none';
     const app=document.getElementById('app'); if(app) app.style.display='none';
@@ -561,6 +563,14 @@ function initSidebarCollapse(){
   }
 }
 
+// Release transient UI resources before replacing a page, not its warm data or pending saves.
+function releasePageTransientResources(page){
+  if(page==='replenishment'){
+    stopRpRevisionPolling();
+    rpDestroySalesPeriodPicker();
+  }
+  if(page==='price-system'&&typeof window.psReleasePageResources==='function')window.psReleasePageResources();
+}
 // --- 页面路由 ---
 function showPage(page){
   // Phase 2: 页面级权限守卫 — 进入页面前校验对应权限
@@ -573,6 +583,7 @@ function showPage(page){
   // 页面切换时关闭页面专属弹窗，避免 CI/WAC 弹窗残留并遮挡新页面；不触发弹窗业务提交。
   const _ov=document.getElementById('modal-overlay');
   if(_ov&&(_ov.classList.contains('ci-mode')||_ov.classList.contains('wac-mode'))) closeModal();
+  if(typeof releasePageTransientResources==='function')releasePageTransientResources(currentPage);
   currentPage=page;
   // 自动切换到页面所属的模块
   const pageModule=PAGE_TO_MODULE[page];
@@ -8983,33 +8994,37 @@ var _rpRevisionPollTimer=null;
 var _rpRevisionPollBusy=false;
 var _rpRevisionRefreshBusy=false;
 
-async function rpRefreshSnapshotForExternalRevision(nextRevision){
+async function rpRefreshSnapshotForExternalRevision(nextRevision,activeTable){
+  var stillCurrent=function(){return !activeTable||document.getElementById('rp-table')===activeTable;};
   var drained=await rpDrainAllPending();
-  if(!drained)return false;
+  if(!drained||!stillCurrent())return false;
   rpInvalidateWarmViews();
   var ready=await rpBootstrapSnapshot();
-  if(!ready)return false;
+  if(!ready||!stillCurrent())return false;
   await loadRpWithHistorical();
+  if(!stillCurrent())return false;
   await loadRpSummary();
+  if(!stillCurrent())return false;
   window._rpDataRevision=String(nextRevision);
   return true;
 }
 
+function stopRpRevisionPolling(){
+  if(_rpRevisionPollTimer!==null){clearInterval(_rpRevisionPollTimer);_rpRevisionPollTimer=null;}
+}
 async function rpCheckDataRevision(){
-  if(!document.getElementById('rp-table')){
-    if(_rpRevisionPollTimer){clearInterval(_rpRevisionPollTimer);_rpRevisionPollTimer=null;}
-    return;
-  }
+  var activeTable=document.getElementById('rp-table');
+  if(!activeTable){stopRpRevisionPolling();return;}
   if(document.visibilityState==='hidden'||_rpRevisionPollBusy||_rpRevisionRefreshBusy)return;
   _rpRevisionPollBusy=true;
   try{
     var payload=await api('/api/replenishment-suggestions/revision');
-    if(!document.getElementById('rp-table'))return;
+    if(document.getElementById('rp-table')!==activeTable)return;
     var next=String(payload&&payload.revision||'0');
     if(window._rpDataRevision==null){window._rpDataRevision=next;return;}
     if(next===String(window._rpDataRevision))return;
     _rpRevisionRefreshBusy=true;
-    await rpRefreshSnapshotForExternalRevision(next);
+    await rpRefreshSnapshotForExternalRevision(next,activeTable);
   }catch(e){
     // Keep the old revision so the next poll retries without interrupting the page.
   }finally{
@@ -9019,7 +9034,7 @@ async function rpCheckDataRevision(){
 }
 
 function startRpRevisionPolling(){
-  if(_rpRevisionPollTimer){clearInterval(_rpRevisionPollTimer);_rpRevisionPollTimer=null;}
+  stopRpRevisionPolling();
   if(!document.getElementById('rp-table'))return;
   rpCheckDataRevision();
   _rpRevisionPollTimer=setInterval(rpCheckDataRevision,5000);
@@ -10026,12 +10041,14 @@ function openAttachmentPreview(files, options){
   // modal 关闭监听（覆盖遮罩点击 / 右上角关闭 / 外部 closeModal）
   var ov=document.getElementById('modal-overlay');
   if(ov && typeof MutationObserver!=='undefined'){
-    _attPreviewState._mo=new MutationObserver(function(muts){
-      for(var i=0;i<muts.length;i++){
-        if(muts[i].attributeName==='class' && !ov.classList.contains('show')){ _attPreviewCleanup(); return; }
-      }
+    var ownedState=_attPreviewState;
+    ownedState._mo=new MutationObserver(function(){
+      if(_attPreviewState!==ownedState)return;
+      if(!ov.classList.contains('show')||(ownedState._previewRoot&&!ownedState._previewRoot.isConnected))_attPreviewCleanup();
     });
-    _attPreviewState._mo.observe(ov,{attributes:true,attributeFilter:['class']});
+    ownedState._mo.observe(ov,{attributes:true,attributeFilter:['class']});
+    var content=document.getElementById('modal-content');
+    if(content)ownedState._mo.observe(content,{childList:true});
   }
   _attRenderPreview();
 }
@@ -10063,11 +10080,16 @@ function _attRenderPreview(){
     }
     tabsHtml+='</div>';
   }
+  var previousPdf=s._pdfUrl;
+  s._pdfUrl=null;
+  if(_attExcelPreviewState&&_attExcelPreviewState.dataUrl!==String(att.dataUrl||''))_attExcelPreviewState=null;
   var previewHtml=_attBuildPreviewContent(att);
   var title=opts.title||t('att.modal_title_preview','查看附件');
-  var body=topBar+tabsHtml+previewHtml;
+  var body='<div data-att-preview-root>'+topBar+tabsHtml+previewHtml+'</div>';
   var footer='<button class="btn btn-secondary" onclick="_attPreviewCleanup();closeModal()">'+t('att.close','关闭')+'</button>';
   openModal(title, body, footer, 'modal-lg');
+  s._previewRoot=document.querySelector('#modal-content [data-att-preview-root]');
+  _attRevokePreviewUrl(previousPdf);
 }
 
 
@@ -10142,6 +10164,7 @@ function _attBuildPreviewContent(att){
   // PDF：iframe 内联预览（blob URL 避免 data: 在部分浏览器受限）；固定高度避免双滚动条
   if(type==='application/pdf'||name.toLowerCase().endsWith('.pdf')){
     var pdfUrl=_attDataUrlToBlobUrl(dataUrl);
+    if(_attPreviewState&&pdfUrl!==dataUrl&&String(pdfUrl).indexOf('blob:')===0)_attPreviewState._pdfUrl=pdfUrl;
     return '<div style="width:100%;height:min(70vh,600px);"><iframe src="'+pdfUrl+'" style="width:100%;height:100%;border:0;" allowfullscreen></iframe></div>';
   }
   // Excel / CSV：在当前预览弹窗内解析并展示工作表，原始附件不做修改
@@ -10184,12 +10207,19 @@ function _attDownloadCurrent(){
   document.body.appendChild(link); link.click(); document.body.removeChild(link);
 }
 
+function _attRevokePreviewUrl(url){
+  if(url&&String(url).indexOf('blob:')===0){try{URL.revokeObjectURL(url);}catch(e){}}
+}
 function _attPreviewCleanup(){
-  if(!_attPreviewState)return;
-  if(_attPreviewState._escBound) document.removeEventListener('keydown', _attPreviewState._escBound);
-  if(_attPreviewState._mo) _attPreviewState._mo.disconnect();
+  var s=_attPreviewState;
   _attPreviewState=null;
   _attExcelPreviewState=null;
+  if(!s)return;
+  if(s._escBound) document.removeEventListener('keydown',s._escBound);
+  if(s._mo)s._mo.disconnect();
+  // Only clear the preview's own markup; a replacement modal must remain untouched.
+  if(s._previewRoot)s._previewRoot.textContent='';
+  _attRevokePreviewUrl(s._pdfUrl);
 }
 
 // ---- 通用附件上传组件 ----
