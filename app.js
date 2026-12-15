@@ -8419,7 +8419,8 @@ function rpMountSalesPeriodPicker(container){
 }
 
 // ==================== 订单预测：缓存基础设施 ====================
-var RP_MAX_DOM_VIEWS=12; // Keep two complete filter profiles warm across 3 tabs × 2 modes.
+var RP_MAX_DOM_VIEWS=12; // Keep small filter profiles warm across tabs and modes.
+var RP_MAX_DOM_VIEW_CELLS=120000; // Estimated table complexity, not a measured heap size.
 var RP_MAX_DATA_ENTRIES=20;
 window._rpCache={
   data:new Map(),
@@ -8566,6 +8567,19 @@ function rpShowView(viewKey){
   if(rpMode==='monthly') rpMountSalesPeriodPicker(target);
   else rpDestroySalesPeriodPicker();
   rpCaptureSessionState(viewKey);
+  // The previous visible table is now hidden and can be evicted safely.
+  rpEvictOldViews(viewKey);
+}
+function rpViewCellWeight(container){
+  var table=container&&container.querySelector('table');
+  var rows=table&&table.rows;
+  if(!rows||!rows.length)return 1;
+  // Daily headers and totals may contain colspan; sample the first, second and last rows.
+  var columns=1;
+  [rows[0],rows[1],rows[rows.length-1]].forEach(function(row){
+    if(row&&row.cells){var count=0;for(var i=0;i<row.cells.length;i++)count+=row.cells[i].colSpan||1;columns=Math.max(columns,count);}
+  });
+  return rows.length*columns;
 }
 function rpStoreViewNode(viewKey,container){
   var snapshot=window._rpSnapshot;
@@ -8573,7 +8587,7 @@ function rpStoreViewNode(viewKey,container){
     ? snapshot.monthlySalesFilterKey : null;
   var isMonthly=rpMode==='monthly';
   window._rpCache.views[viewKey]={
-    node:container,signature:rpSignature(viewKey),scrollTop:0,scrollLeft:0,
+    node:container,signature:rpSignature(viewKey),scrollTop:0,scrollLeft:0,cellWeight:rpViewCellWeight(container),
     monthlySales:monthlyKey?snapshot.monthlySales:null,
     monthlySalesFilterKey:monthlyKey,
     historicalSales:window._rpHistoricalSales||null,
@@ -8584,19 +8598,26 @@ function rpStoreViewNode(viewKey,container){
   var idx=window._rpCache.viewOrder.indexOf(viewKey);
   if(idx>=0)window._rpCache.viewOrder.splice(idx,1);
   window._rpCache.viewOrder.push(viewKey);
-  rpEvictOldViews();
+  rpEvictOldViews(viewKey);
   rpCaptureSessionState(viewKey);
 }
 function rpTouchView(viewKey){
   var idx=window._rpCache.viewOrder.indexOf(viewKey);
   if(idx>=0){window._rpCache.viewOrder.splice(idx,1);window._rpCache.viewOrder.push(viewKey);}
 }
-function rpEvictOldViews(){
-  while(window._rpCache.viewOrder.length>RP_MAX_DOM_VIEWS){
-    var old=window._rpCache.viewOrder.shift();
-    var v=window._rpCache.views[old];
-    if(v&&v.node)v.node.remove();
-    delete window._rpCache.views[old];
+function rpEvictOldViews(protectedKey){
+  var cache=window._rpCache;
+  var total=cache.viewOrder.reduce(function(sum,key){var v=cache.views[key];return sum+(v?v.cellWeight||1:0);},0);
+  while(cache.viewOrder.length>RP_MAX_DOM_VIEWS||total>RP_MAX_DOM_VIEW_CELLS){
+    var old=cache.viewOrder.find(function(key){
+      var v=cache.views[key],node=v&&v.node;
+      // Protect the newly built view and any still-visible table until the switch finishes.
+      return key!==protectedKey&&!(node&&node.isConnected&&node.style.display!=='none');
+    });
+    if(old===undefined)break;
+    var v=cache.views[old];
+    total-=v?v.cellWeight||1:0;
+    rpRemoveView(old);
   }
 }
 function rpRemoveView(viewKey){
