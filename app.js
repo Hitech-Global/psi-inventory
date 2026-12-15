@@ -7943,7 +7943,7 @@ async function rpRefreshMonthlySalesForFilters(tab){
   snapshot.monthlySalesRequestId=requestId;
   try{
     var result=await rpFetchCached(rpMonthlySalesUrl(targetTab));
-    if(snapshot.monthlySalesRequestId!==requestId||rpMonthlySalesFilterKey(targetTab)!==filterKey)return false;
+    if(window._rpSnapshot!==snapshot||snapshot.monthlySalesRequestId!==requestId||rpMonthlySalesFilterKey(targetTab)!==filterKey)return false;
     if(result&&result.success){
       snapshot.monthlySales=result.data||{};
       snapshot.monthlySalesFilterKey=filterKey;
@@ -8451,7 +8451,12 @@ function rpSignature(viewKey){
   return viewKey;
 }
 async function rpFetchCached(url){
-  if(window._rpCache.data.has(url)){ if(RP_PERF&&window._rpPerfP) rpPerfSet(window._rpPerfP,'data_cache','HIT'); return window._rpCache.data.get(url); }
+  if(window._rpCache.data.has(url)){
+    if(RP_PERF&&window._rpPerfP) rpPerfSet(window._rpPerfP,'data_cache','HIT');
+    var cached=window._rpCache.data.get(url);
+    window._rpCache.data.delete(url);window._rpCache.data.set(url,cached); // touch LRU on read
+    return cached;
+  }
   if(window._rpCache.pending.has(url)){return window._rpCache.pending.get(url);}
   var p=api(url);
   window._rpCache.pending.set(url,p);
@@ -8464,13 +8469,16 @@ async function rpFetchCached(url){
       else if(url.indexOf('monthly-sales')>=0) rpPerfSet(window._rpPerfP,'get_monthly_ms',_dt);
       else rpPerfSet(window._rpPerfP,'get_suggestions_ms',_dt);
     }
-    window._rpCache.data.set(url,resp);
-    if(window._rpCache.data.size>RP_MAX_DATA_ENTRIES){
-      var firstKey=window._rpCache.data.keys().next().value;
-      window._rpCache.data.delete(firstKey);
+    // An invalidation or newer same-URL request supersedes this response.
+    if(window._rpCache.pending.get(url)===p&&resp&&resp.success!==false&&!resp.error){
+      window._rpCache.data.set(url,resp);
+      while(window._rpCache.data.size>RP_MAX_DATA_ENTRIES){
+        var firstKey=window._rpCache.data.keys().next().value;
+        window._rpCache.data.delete(firstKey);
+      }
     }
     return resp;
-  }finally{window._rpCache.pending.delete(url);}
+  }finally{if(window._rpCache.pending.get(url)===p)window._rpCache.pending.delete(url);}
 }
 function rpGetViewNode(viewKey){
   var v=window._rpCache.views[viewKey];
@@ -8800,6 +8808,7 @@ async function rpBootstrapSnapshot(){
   var pMaster=_tap(api('/api/warehouses/by-country'),'get_warehouse_ms').catch(function(){ return null; });
   var pCountries=_tap(api('/api/warehouses/countries'),'get_countries_ms').catch(function(){ return null; });
   var pAll=Promise.all([pRows,pMonthly,pMaster,pCountries]).then(function(res){
+    if(window._rpSnapshot!==s||s._promise!==pAll)return false;
     var rows=res[0];
     if(!Array.isArray(rows)) throw new Error('replenishment-suggestions: unexpected response');
     var _pt=RP_PERF?performance.now():0;
@@ -8820,6 +8829,7 @@ async function rpBootstrapSnapshot(){
     rpLoadingHide();   // 数据已 ready，立即开始 fade；真实表格由 await 方随即渲染
     return true;
   }).catch(function(e){
+    if(window._rpSnapshot!==s||s._promise!==pAll)return false;
     s.status='error'; s.error=e; s._promise=null;
     rpPerfLogSnapshot({snapshot_bootstrap:'ERROR',total_ms:Math.round((performance.now()-_bt)*100)/100});
     rpLoadingError(e);
@@ -9487,6 +9497,7 @@ function rpRestoreScroll(viewKey){
 async function switchRpTab(tab){
   var _t0=performance.now();
   if(!(await rpEnsurePendingSavesBeforeViewChange())) return false;
+  rpSaveScroll(rpCurrentViewKey());
   rpTab=tab;
   document.querySelectorAll('#content-inner .tab-bar .tab-item').forEach((t,i)=>{
     const tabs=['total','online','offline'];
@@ -9500,11 +9511,7 @@ async function switchRpTab(tab){
   var viewKey=rpCurrentViewKey();
   var cached=rpGetViewNode(viewKey);
   if(cached){
-    rpSaveScroll(rpCurrentViewKey());
-    rpShowView(viewKey);
-    rpRestoreScroll(viewKey);
-    rpTouchView(viewKey);
-    rpReconcileEffectiveValues(cached.node);
+    await rpShowCachedViewOrLoad();
     updateRpFieldConfigBtn(tab);
     return;
   }
@@ -9515,6 +9522,7 @@ async function switchRpMode(mode){
   var _t0=performance.now();
   var clicked=typeof event!=='undefined'&&event?event.target:null; // 在 await 前捕获，避免异步后丢失全局 event
   if(!(await rpEnsurePendingSavesBeforeViewChange())) return false;
+  rpSaveScroll(rpCurrentViewKey());
   rpMode=mode;
   document.querySelectorAll('.rp-mode-btn').forEach(function(b){b.classList.remove('active');});
   var activeBtn=clicked&&clicked.closest?clicked.closest('.rp-mode-btn'):null;
@@ -9526,11 +9534,7 @@ async function switchRpMode(mode){
   var viewKey=rpCurrentViewKey();
   var cached=rpGetViewNode(viewKey);
   if(cached){
-    rpSaveScroll(rpCurrentViewKey());
-    rpShowView(viewKey);
-    rpRestoreScroll(viewKey);
-    rpTouchView(viewKey);
-    rpReconcileEffectiveValues(cached.node);
+    await rpShowCachedViewOrLoad();
     updateRpFieldConfigBtn(rpTab);
     return;
   }
