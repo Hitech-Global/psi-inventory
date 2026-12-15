@@ -195,3 +195,30 @@ test('unchanged field visibility returns before scanning SKU rows',()=>{
  vm.runInNewContext("psTableColumnCache.set(table,{keys:['a','b']})",ctx);
  assert.equal(ctx.psApplyTableColumnVisibility({querySelector:()=>table}),true);
 });
+
+test('sales period patch reuses date context, skips unchanged writes and addresses live visible column positions',()=>{
+ let writes=0,rangeReads=0,scans=0,sorts=0;
+ function cell(){let html='',sort='';return {get innerHTML(){return html;},set innerHTML(v){html=v;writes++;},getAttribute(){return sort;},setAttribute(_k,v){sort=v;writes++;}};}
+ const sales=cell(),contribution=cell(),other=cell();
+ const row={cells:[other,sales,contribution],getAttribute:()=> 'SKU',querySelector(){throw Error('unnecessary per-row selector');}};
+ const table={},columnKeys=['other','__sales_period','__sales_contribution'],range={from:'2026-12-01',to:'2026-12-10'};
+ const cache={keys:columnKeys};
+ const ctx={state:{scheme:{country:'ID'}},psTableColumnCache:new Map([[table,cache]]),_psTableSort:new Map([[table,{col:1,dir:'desc'}]]),psGetSalesPeriodRange(){rangeReads++;return range;},getLang:()=> 'en',psSalesPeriodCellInner(m,a,r,l){assert.equal(r,a?range:null);assert.equal(l,'en');return a?String(m?.current||0):'—';},psSalesContributionCellInner:(m,a)=>a?String(m?.contribution||0):'—',psApplyTableSort(){sorts++;}};
+ vm.runInNewContext(section('function psUpdateSalesPeriodCells','function psDestroySalesPeriodPicker'),ctx);
+ const root={querySelector:()=>table,querySelectorAll(){scans++;return [row];}};
+ const metrics={byKey:{'SKU|ID':{current:100,contribution:2.5,sortValue:2.5}}};
+ ctx.psUpdateSalesPeriodCells(root,metrics,true);
+ assert.equal(writes,4);assert.equal(rangeReads,1);assert.equal(sorts,1);
+ ctx.psUpdateSalesPeriodCells(root,metrics,true);
+ assert.equal(writes,4);assert.equal(rangeReads,2);assert.equal(sorts,2);
+ metrics.byKey['SKU|ID'].current=101;
+ ctx.psUpdateSalesPeriodCells(root,metrics,true);
+ assert.equal(writes,6);assert.equal(sales.innerHTML,'101');
+ cache.keys=['other','__sales_contribution'];row.cells=[other,contribution];
+ ctx.psUpdateSalesPeriodCells(root,null,false);
+ assert.equal(contribution.innerHTML,'—');assert.equal(sales.innerHTML,'101');
+ cache.keys=['other'];row.cells=[other];
+ const previousScans=scans,previousWrites=writes;
+ ctx.psUpdateSalesPeriodCells(root,metrics,true);
+ assert.equal(scans,previousScans);assert.equal(writes,previousWrites);
+});

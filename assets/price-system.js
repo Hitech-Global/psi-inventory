@@ -78,7 +78,7 @@ function psSystemColumnCellHtml(column,context){
  switch(String(column&&column.key||'')){
   case '__category':return '<td class="ps-category">'+(r.category?esc(psCategoryDisplayName(r.category)):'&mdash;')+'</td>';
   case '__sku':return '<td class="ps-sku">'+esc(r.sku_code)+'</td>';
-  case '__sales_period':return '<td class="ps-value ps-sales-period" data-ps-sales-period="1"'+psSortValueAttr(context.salesSortValue)+'>'+psSalesPeriodCellInner(context.salesMetric,state.salesPeriodAvailable)+'</td>';
+  case '__sales_period':return '<td class="ps-value ps-sales-period" data-ps-sales-period="1"'+psSortValueAttr(context.salesSortValue)+'>'+psSalesPeriodCellInner(context.salesMetric,state.salesPeriodAvailable,context.salesRange,context.salesLang)+'</td>';
   case '__sales_contribution':return '<td class="ps-value ps-sales-contribution" data-ps-sales-contribution="1"'+psSortValueAttr(context.contributionSortValue)+'>'+psSalesContributionCellInner(context.salesMetric,state.salesPeriodAvailable)+'</td>';
   case '__forecast_avg_sales':return '<td class="ps-value"'+psSortValueAttr(context.forecastAvg)+'>'+context.forecastAvgText+'</td>';
   case '__stock_qty':return '<td class="ps-stock '+(Number(r.stock_qty)===0?'zero':'')+'"'+psSortValueAttr(Number(r.stock_qty||0))+'>'+Number(r.stock_qty||0).toLocaleString('en-US')+'<div class="ps-stock-meta">'+esc(context.inboundMeta)+'</div></td>';
@@ -399,13 +399,13 @@ function psSalesPeriodChangeHtml(current,previous){
  if(pct<0)return '<div class="ps-sales-period-change down">↓ '+Math.abs(pct).toFixed(1)+'%</div>';
  return '<div class="ps-sales-period-change flat">→ 0.0%</div>';
 }
-function psSalesPeriodCellInner(metric,available){
+function psSalesPeriodCellInner(metric,available,range,lang){
  if(!available)return '<span class="ps-muted">—</span>';
  metric=metric||{current:0,previous:0};
  return '<div class="ps-sales-period-current">'+(Number(metric.current)||0).toLocaleString('en-US')+'</div>'+
   '<div style="display:flex;align-items:baseline;justify-content:center;white-space:nowrap">'+
   psSalesPeriodChangeHtml(metric.current||0,metric.previous||0)+
-  (window.RPSalesPeriod&&window.RPSalesPeriod.dailyAverageHtml?window.RPSalesPeriod.dailyAverageHtml(metric.current||0,psGetSalesPeriodRange(),typeof getLang==='function'?getLang():'zh'):'')+'</div>';
+  (window.RPSalesPeriod&&window.RPSalesPeriod.dailyAverageHtml?window.RPSalesPeriod.dailyAverageHtml(metric.current||0,range||psGetSalesPeriodRange(),lang||(typeof getLang==='function'?getLang():'zh')):'')+'</div>';
 }
 function psSalesContributionCellInner(metric,available){
  if(!available||!metric||metric.contribution==null)return '<span class="ps-sales-contribution flat">—</span>';
@@ -421,25 +421,28 @@ function psUpdateSalesPeriodCells(root,metrics,available){
  if(!root)return;
  const activeMetrics=metrics||state.salesPeriodMetrics;
  const isAvailable=available==null?!!state.salesPeriodAvailable:!!available;
+ const table=root.querySelector('.ps-table-wrap table');
+ const columnKeys=table&&psTableColumnCache.get(table)?.keys;
+ const salesColumnIndex=columnKeys?columnKeys.indexOf('__sales_period'):-1;
+ const contributionColumnIndex=columnKeys?columnKeys.indexOf('__sales_contribution'):-1;
+ // If both metrics are hidden, there is nothing to paint. Restoring either column refreshes it.
+ if(columnKeys&&salesColumnIndex<0&&contributionColumnIndex<0)return;
+ const range=isAvailable?psGetSalesPeriodRange():null;
+ const lang=typeof getLang==='function'?getLang():'zh';
+ const country=String(state.scheme&&state.scheme.country||'');
+ function patch(cell,html,sortValue){
+  if(cell.innerHTML!==html)cell.innerHTML=html;
+  if(cell.getAttribute('data-sort-value')!==sortValue)cell.setAttribute('data-sort-value',sortValue);
+ }
  root.querySelectorAll('tbody tr[data-sku]').forEach(tr=>{
   const sku=String(tr.getAttribute('data-sku')||'');
-  const key=sku+'|'+String(state.scheme&&state.scheme.country||'');
-  const metric=isAvailable&&activeMetrics&&activeMetrics.byKey?activeMetrics.byKey[key]||null:null;
-  const salesCell=tr.querySelector('[data-ps-sales-period]');
-  const contributionCell=tr.querySelector('[data-ps-sales-contribution]');
-  if(salesCell){
-   salesCell.innerHTML=psSalesPeriodCellInner(metric,isAvailable);
-   salesCell.setAttribute('data-sort-value',isAvailable?String(Number(metric&&metric.current)||0):'');
-  }
-  if(contributionCell){
-   contributionCell.innerHTML=psSalesContributionCellInner(metric,isAvailable);
-   contributionCell.setAttribute('data-sort-value',isAvailable&&metric&&metric.sortValue!=null?String(metric.sortValue):'');
-  }
+  const metric=isAvailable&&activeMetrics&&activeMetrics.byKey?activeMetrics.byKey[sku+'|'+country]||null:null;
+  const salesCell=columnKeys?(salesColumnIndex>=0?tr.cells[salesColumnIndex]:null):tr.querySelector('[data-ps-sales-period]');
+  const contributionCell=columnKeys?(contributionColumnIndex>=0?tr.cells[contributionColumnIndex]:null):tr.querySelector('[data-ps-sales-contribution]');
+  if(salesCell)patch(salesCell,psSalesPeriodCellInner(metric,isAvailable,range,lang),isAvailable?String(Number(metric&&metric.current)||0):'');
+  if(contributionCell)patch(contributionCell,psSalesContributionCellInner(metric,isAvailable),isAvailable&&metric&&metric.sortValue!=null?String(metric.sortValue):'');
  });
- const table=root.querySelector('.ps-table-wrap table');
  const sort=table&&_psTableSort.get(table);
- const columnKeys=table&&psTableColumnCache.get(table)?.keys||[];
- const salesColumnIndex=columnKeys.indexOf('__sales_period');
  if(sort&&sort.dir!=='none'&&salesColumnIndex>=0&&sort.col===salesColumnIndex)psApplyTableSort(table,sort.col,sort.dir);
 }
 function psDestroySalesPeriodPicker(){
@@ -1626,6 +1629,8 @@ function main(){
    const fieldHeader='<span class="ps-column-field-settings" role="button" tabindex="0" data-ps-field-settings="'+esc(f.id)+'" onclick="psOpenColumnFieldSettings(event)" onkeydown="psOpenColumnFieldSettings(event)" title="'+esc(fieldSettingsTitle)+'" style="cursor:pointer;text-decoration:underline;text-decoration-style:dotted;text-decoration-color:#b9c2ce;text-underline-offset:4px">'+esc(f.field_name)+'</span>';
    return '<th title="'+esc(f.formula||'')+'">'+fieldHeader+(fxSub||unitSub)+'</th>';
   }).join('');
+  const salesRange=state.salesPeriodAvailable?psGetSalesPeriodRange():null;
+  const salesLang=typeof getLang==='function'?getLang():'zh';
   const rows=state.rows.map(r=>{
    const cells=visibleFields.map(f=>{
     if(!applies(f,r))return '<td class="ps-value ps-muted"'+psSortValueAttr(null)+'>&mdash;</td>';
@@ -1671,7 +1676,7 @@ function main(){
    const salesMetric=psSalesPeriodMetricForRow(r);
    const salesSortValue=state.salesPeriodAvailable?Number(salesMetric&&salesMetric.current||0):null;
    const contributionSortValue=state.salesPeriodAvailable&&salesMetric&&salesMetric.sortValue!=null?salesMetric.sortValue:null;
-   const systemCells=visibleSystemColumns.map(column=>psSystemColumnCellHtml(column,{row:r,salesMetric,salesSortValue,contributionSortValue,forecastAvg,forecastAvgText,availableTurnover,availableTurnoverText,projectedWacCell,inboundMeta})).join('');
+   const systemCells=visibleSystemColumns.map(column=>psSystemColumnCellHtml(column,{row:r,salesMetric,salesSortValue,contributionSortValue,salesRange,salesLang,forecastAvg,forecastAvgText,availableTurnover,availableTurnoverText,projectedWacCell,inboundMeta})).join('');
    return '<tr data-sku="'+esc(r.sku_code)+'">'+systemCells+cells+'</tr>';
   }).join('');
  const dirtyCount=psDirtyCount();
