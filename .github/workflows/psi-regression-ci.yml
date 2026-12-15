@@ -409,6 +409,8 @@ jobs:
         run: node --test test/page-resource-lifecycle.test.cjs
       - name: Test forecast cache reentry and stale snapshot protection
         run: node --test test/rp-cache-reentry.test.cjs
+      - name: Test forecast manual input sort and cached drag listener deployment compatibility
+        run: node test/rp-manual-input-sort.test.cjs && node test/rp-sort-drag-listener.test.cjs
       - name: Test forecast nonblocking reads and inventory pool parity
         run: node --test test/forecast-page-async-read.test.cjs
       - name: Test inventory and sales nonblocking list and filter reads
