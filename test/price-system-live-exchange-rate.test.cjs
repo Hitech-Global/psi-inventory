@@ -113,6 +113,8 @@ test('FX dependency detection and currency preparation reuse source scheme metad
   query(sql,params){if(sql.includes('price_system_fields')){fieldCalls.push(params[0]);return {rows:catalogs[params[0]]||[]};}if(sql.includes('FROM currencies'))return {rows:[{code:'IDR'}]};return {rows:[{currency:'MYR'}]};},
   parseFormulaRules:()=>({}),formulaUsesLiveExchangeRate:x=>String(x).includes('exchange_rate'),
   normalizePriceCurrencyCode:x=>String(x||'').toUpperCase(),
+  fetchImpl: null,
+  queryOne:()=>{throw Error('unexpected FX fallback');},
   resolveInventoryCurrencyRates:async({currencies,today})=>{rateCalls.push(currencies);return {rates:{USD:{rate:0.14}},rate_date:today};}
  };
  vm.runInNewContext(api.slice(start,end),ctx);
