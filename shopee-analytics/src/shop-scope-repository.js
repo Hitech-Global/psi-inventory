@@ -1,6 +1,7 @@
 'use strict';
 
 const { describeShopTimezone, resolveShopTimezone } = require('./shop-timezone');
+const { buildShopType } = require('./shop-type');
 
 const IMPORT_ONLY = 'MANUAL_IMPORT';
 const API_AND_MANUAL = 'API_AND_MANUAL';
@@ -30,13 +31,16 @@ class ShopeeShopScopeRepository {
               p.country_code,p.country_name,p.brand_code,p.brand_name,p.currency,p.timezone,
               p.active,CASE WHEN o.shop_id IS NOT NULL THEN 'API_AND_MANUAL' ELSE p.data_source_capability END AS data_source_capability,
               (o.shop_id IS NOT NULL) AS oauth_authorized,
-              s.shop_name AS api_shop_name,s.region AS api_region
+              s.shop_name AS api_shop_name,s.region AS api_region,
+              s.raw_json->>'is_cb' AS shop_is_cb,
+              s.raw_json->>'is_sip' AS shop_is_sip,
+              s.raw_json->>'shop_fulfillment_flag' AS shop_fulfillment_flag
        FROM shopee_shop_profiles p
        LEFT JOIN oauth_shops o ON o.shop_id=p.shop_id
        LEFT JOIN shopee_shops s ON s.shop_id=p.shop_id
        UNION ALL
        SELECT o.shop_id,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,
-              false,'API_AND_MANUAL',true,NULL,NULL
+              false,'API_AND_MANUAL',true,NULL,NULL,NULL,NULL,NULL
        FROM oauth_shops o
        WHERE NOT EXISTS (SELECT 1 FROM shopee_shop_profiles p WHERE p.shop_id=o.shop_id)
        ORDER BY shop_id`,
@@ -58,6 +62,12 @@ class ShopeeShopScopeRepository {
       oauthAuthorized: Boolean(row.oauth_authorized),
       apiShopName: row.api_shop_name,
       apiRegion: row.api_region,
+      // ★ 店铺类型（本土店 / 跨境店-3PF）—— 跟 /shops 用同一套判定，读不到就是「类型未同步」。
+      shopType: buildShopType({
+        isCb: row.shop_is_cb,
+        isSip: row.shop_is_sip,
+        fulfillmentFlag: row.shop_fulfillment_flag,
+      }),
     }));
   }
 

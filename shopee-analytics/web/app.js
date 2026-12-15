@@ -295,19 +295,21 @@ function renderShopOptions({ preserve = true } = {}) {
   for (const [label, group] of groups.entries()) {
     html += `<optgroup label="${escapeHtml(label)}">`;
     html += group.map(shop => {
-      // ★ 店铺类型（本土店 / 跨境店-3PF）——
+      // ★ 店铺类型（本土店 / 跨境店-3PF）+ 国家 ——
       //   依据是平台返回的 shop_info 原始字段（is_cb 等），读不到就标「类型未同步」，
-      //   不拿店名里的 "3PF" 字样反推。悬停能看到平台原话。
+      //   不拿店名里的 "3PF" 字样反推。国家与类型画成小字标记（data-* 交给下拉组件），
+      //   店名保持干净；悬停时能看到平台履约方式的原话。
       const type = shop.shopType || {};
-      const typeLabel = type.label ? escapeHtml(type.label) : '';
       const typeNote = type.code === 'unknown'
         ? (type.reason || '平台未返回这家店的类型字段')
         : (type.platformFulfillment ? `平台履约方式：${type.platformFulfillment}` : '');
-      const title = typeNote ? ` title="${escapeHtml(typeNote)}"` : '';
+      const tagsApi = window.ShopTags;
+      const tip = [tagsApi ? tagsApi.metaText(shop) : '', typeNote].filter(Boolean).join(' · ');
+      const title = tip ? ` title="${escapeHtml(tip)}"` : '';
       const name = shop.operatorLabel
         ? `${shop.operatorLabel} · Shop ${shop.shopId}`
         : shop.displayName;
-      return `<option value="${shop.shopId}"${title}>[Shopee] ${typeLabel ? `${typeLabel} · ` : ''}${escapeHtml(name)}</option>`;
+      return `<option value="${shop.shopId}"${title}${tagsApi ? tagsApi.dataAttrs(shop) : ''}>[Shopee] ${escapeHtml(name)}</option>`;
     }).join('');
     html += '</optgroup>';
   }
@@ -334,11 +336,13 @@ function renderTikTokTopShopOptions({ preserve = true } = {}) {
   }
   const previous = preserve ? select.value : '';
   select.innerHTML = shops.map(shop => {
-    const label = shop.regionGroup ? `Shop ${shop.shopId}（${shop.regionGroup}）` : `Shop ${shop.shopId}`;
+    // ★ 不再带 regionGroup（ROW）—— 它只有一个取值，对读者没有信息量；
+    //   国家与店铺类型改用小字标记（/tiktok/shops 已带 countryCode / shopType）。
+    const tagsApi = window.ShopTags;
     const selectedAttr = String(shop.shopId) === String(state.tiktokShopId) ? ' selected' : '';
     // ★ 标出平台 —— 这个下拉框和 Shopee 那个长得一样，不标的话
     //   看到「Shop 1200242732」分不清它是哪个平台的店。
-    return `<option value="${escapeHtml(shop.shopId)}"${selectedAttr}>[TikTok] ${escapeHtml(label)}</option>`;
+    return `<option value="${escapeHtml(shop.shopId)}"${selectedAttr}${tagsApi ? tagsApi.dataAttrs(shop) : ''}>[TikTok] Shop ${escapeHtml(shop.shopId)}</option>`;
   }).join('');
   if (previous && shops.some(shop => String(shop.shopId) === previous)) select.value = previous;
   else select.value = state.tiktokShopId ?? '';
@@ -1350,10 +1354,11 @@ async function loadTikTokShopList({ force = false } = {}) {
   state.tiktokShopId = selected ? selected.shopId : null;
 
   const shopOptions = shops.map(shop => {
-    const label = shop.regionGroup ? `Shop ${shop.shopId}（${shop.regionGroup}）` : `Shop ${shop.shopId}`;
+    // ★ 不再拼 regionGroup（ROW）—— 国家与店铺类型交给小字标记。
+    const tagsApi = window.ShopTags;
     const selectedAttr = String(shop.shopId) === String(state.tiktokShopId) ? ' selected' : '';
     // ★ 标出平台 —— 跟顶部的「店铺」框保持一致的说法。
-    return `<option value="${escapeHtml(shop.shopId)}"${selectedAttr}>[TikTok] ${escapeHtml(label)}</option>`;
+    return `<option value="${escapeHtml(shop.shopId)}"${selectedAttr}${tagsApi ? tagsApi.dataAttrs(shop) : ''}>[TikTok] Shop ${escapeHtml(shop.shopId)}</option>`;
   }).join('');
   for (const id of TIKTOK_SHOP_PICKERS) {
     const picker = document.querySelector('#' + id);

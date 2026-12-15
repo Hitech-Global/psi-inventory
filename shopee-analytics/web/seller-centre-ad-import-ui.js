@@ -58,13 +58,20 @@
   }
 
   function fillShops(shops) {
-    shopOptions = (shops || []).map(shop => ({
-      shopId: shop.shopId,
-      label: [shop.displayName || shop.operatorLabel || shop.shopId,
-        shop.countryCode, shop.brandCode || shop.brandName].filter(Boolean).join(' · '),
-    }));
+    shopOptions = (shops || []).map(shop => {
+      const tags = window.ShopTags;
+      const main = shop.displayName || shop.operatorLabel || `Shop ${shop.shopId}`;
+      const meta = tags ? tags.metaText(shop) : '';
+      return {
+        shopId: shop.shopId,
+        label: main,
+        // ★ 国家 / 店铺类型（本土店 / 跨境店-3PF）画成小字标记，悬停可看完整说明。
+        tags: tags ? tags.dataAttrs(shop) : '',
+        tip: meta ? ` title="${escapeHtml([meta, shop.brandName || shop.brandCode].filter(Boolean).join(' · '))}"` : '',
+      };
+    });
     shopSelect.innerHTML = shopOptions
-      .map(shop => `<option value="${escapeHtml(shop.shopId)}">${escapeHtml(shop.label)}</option>`)
+      .map(shop => `<option value="${escapeHtml(shop.shopId)}"${shop.tags}${shop.tip}>${escapeHtml(shop.label)}</option>`)
       .join('');
   }
 

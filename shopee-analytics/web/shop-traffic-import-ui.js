@@ -57,6 +57,11 @@
     return Number(value).toLocaleString('zh-CN');
   }
 
+  // 店铺选项上的国家 / 类型小字标记（见 shop-tag-v1.js）。
+  function tagAttrs(shop) {
+    return window.ShopTags ? window.ShopTags.dataAttrs(shop) : '';
+  }
+
   function fillShops(shops) {
     const current = targetSelect.value;
     shopOptions = shops || [];
@@ -70,7 +75,7 @@
     for (const [label, group] of groups.entries()) {
       html += `<optgroup label="${escapeHtml(label)}">`;
       html += group.map(shop =>
-        `<option value="${shop.shopId}">${escapeHtml(shop.displayName)} (#${shop.shopId})</option>`
+        `<option value="${shop.shopId}"${tagAttrs(shop)}>${escapeHtml(shop.displayName)} (#${shop.shopId})</option>`
       ).join('');
       html += '</optgroup>';
     }
@@ -181,14 +186,14 @@
     const pickers = unresolved.map((entry, index) => {
       const options = entry.candidates.length
         ? entry.candidates.map(candidate =>
-          `<option value="${candidate.shopId}">${escapeHtml(candidate.displayName)} (#${candidate.shopId})</option>`
+          `<option value="${candidate.shopId}"${tagAttrs(candidate)}>${escapeHtml(candidate.displayName)} (#${candidate.shopId})</option>`
         ).join('')
         : shopOptions.map(shop =>
-          `<option value="${shop.shopId}">${escapeHtml(shop.displayName)} (#${shop.shopId})</option>`
+          `<option value="${shop.shopId}"${tagAttrs(shop)}>${escapeHtml(shop.displayName)} (#${shop.shopId})</option>`
         ).join('');
       return `<div class="ad-group-batch-row" style="grid-template-columns:1.6fr 1.1fr">`
         + `<span>${escapeHtml(entry.file.name)}</span>`
-        + `<select data-pick="${index}"><option value="">选一家店…</option>${options}</select></div>`;
+        + `<select data-pick="${index}" data-shop-picker="1"><option value="">选一家店…</option>${options}</select></div>`;
     });
 
     const totals = entries.filter(entry => entry.payload);

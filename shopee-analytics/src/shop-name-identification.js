@@ -185,6 +185,10 @@ function identifyShopFromFileName(fileName, shops) {
         score: Number(best.score.toFixed(3)),
         matchedBy: best.name,
         displayName: shop.displayName || String(shop.shopId),
+        // ★ 候选店铺也要带上国家与店铺类型 —— 下拉里要跟别的店铺框一样标出来。
+        countryCode: shop.countryCode || null,
+        countryName: shop.countryName || null,
+        shopType: shop.shopType || null,
       });
     }
   }

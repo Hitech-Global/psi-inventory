@@ -107,12 +107,17 @@
     if (!select) return;
     const current = Number($('#shopSelect')?.value || 0);
     const previous = select.value || (current > 0 ? String(current) : '');
+    const tags = window.ShopTags;
     select.innerHTML = '<option value="">请选择店铺…</option>'
       + batch.scopes.map(scope => {
         const id = Number(scope.shopId);
-        const label = [scope.countryName || scope.countryCode, scope.brandName || scope.brandCode,
-          scope.displayName || scope.shopId].filter(Boolean).join(' · ');
-        return `<option value="${id}">${esc(label)}</option>`;
+        const main = scope.displayName || scope.operatorLabel || `Shop ${scope.shopId}`;
+        // ★ 国家与店铺类型（本土店 / 跨境店-3PF）交给下拉组件画小字。
+        const attrs = tags ? tags.dataAttrs(scope) : '';
+        const meta = tags ? tags.metaText(scope) : '';
+        const tip = [meta, scope.brandName || scope.brandCode].filter(Boolean).join(' · ');
+        const title = tip ? ` title="${esc(tip)}"` : '';
+        return `<option value="${id}"${attrs}${title}>${esc(main)}</option>`;
       }).join('');
     if (previous && batch.scopes.some(scope => Number(scope.shopId) === Number(previous))) {
       select.value = previous;

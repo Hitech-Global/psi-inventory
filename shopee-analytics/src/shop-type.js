@@ -76,8 +76,33 @@ function buildShopType(source) {
   };
 }
 
+/**
+ * TikTok 的店铺类型：本土店 / 跨境店。
+ *
+ * 依据只有授权时平台返回的 seller_type（LOCAL / CROSS_BORDER），
+ * 读不到就如实标「类型未同步」，不猜。
+ *
+ * @param {string|null} sellerType
+ * @returns {{code:string,label:string,reason:string|null}}
+ */
+function buildTikTokShopType(sellerType) {
+  const text = String(sellerType === null || sellerType === undefined ? '' : sellerType).trim().toUpperCase();
+  if (text === 'LOCAL') {
+    return { code: TYPE_CODES.LOCAL, label: TYPE_LABELS[TYPE_CODES.LOCAL], reason: null };
+  }
+  if (text === 'CROSS_BORDER') {
+    return { code: TYPE_CODES.CROSS_BORDER, label: '跨境店', reason: null };
+  }
+  return {
+    code: TYPE_CODES.UNKNOWN,
+    label: TYPE_LABELS[TYPE_CODES.UNKNOWN],
+    reason: '平台还没返回这家店的卖家类型（seller_type）',
+  };
+}
+
 module.exports = {
   TYPE_CODES,
   TYPE_LABELS,
   buildShopType,
+  buildTikTokShopType,
 };

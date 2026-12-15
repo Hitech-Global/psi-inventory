@@ -173,7 +173,7 @@
           notConfigured:'尚未在服务端配置该平台的应用凭据。',
           shopeeNote:'Shopee 侧按店铺逐个授权 ERP / Brand Portal，入口在店铺诊断页。',
           tiktokNote:'TikTok 一次授权覆盖卖家名下全部店铺。',
-          tiktokScope:'东南亚（ROW）· Seller 授权 · GMV Max 广告',
+          tiktokScope:'东南亚 · Seller 授权 · GMV Max 广告',
           connected:'连接成功',
         },
         en: {
@@ -188,7 +188,7 @@
           notConfigured:'The app credential for this platform is not configured on the server.',
           shopeeNote:'On the Shopee side, ERP and Brand Portal are authorized per shop from the shop diagnosis view.',
           tiktokNote:'A single TikTok authorization covers every shop under the seller.',
-          tiktokScope:'Southeast Asia (ROW) · Seller authorization · GMV Max ads',
+          tiktokScope:'Southeast Asia · Seller authorization · GMV Max ads',
           connected:'Connected',
         },
       };
@@ -331,7 +331,6 @@
             [t('credential'), configured
               ? 'TIKTOK_APP_KEY / APP_SECRET / SERVICE_ID'
               : `未配置：${missing.join('、') || t('notConfigured')}`],
-            [t('region'), payload.regionGroup || 'ROW'],
             [t('shops'), shops.length ? `${shops.length}` : t('none')],
           ];
           const withToken = shops.find(shop => shop.tokenExpiresAt);

@@ -109,7 +109,7 @@ function testShopRowCarriesShopLevelAttributes() {
   assert.match(render[0], /shop\.sellerType/, '行里要显示卖家类型');
   assert.match(render[0], /shop\.cipherBound/, '行里要显示 cipher 绑定状态');
   assert.match(render[0], /shop\.tokenExpiresAt/, '行里要显示令牌到期');
-  assert.match(render[0], /shop\.regionGroup/, '行里要显示区域组');
+  assert.match(render[0], /shop\.region/, '行里要显示店铺所在国家（不留 regionGroup 的 ROW）');
   assert.match(render[0], /shop\.shopId/, '行里要显示店铺 ID');
 }
 

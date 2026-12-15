@@ -1,5 +1,8 @@
 'use strict';
 
+const { countryName } = require('./country-names');
+const { buildTikTokShopType } = require('./shop-type');
+
 /**
  * TikTok Shop 数据查询。
  *
@@ -264,6 +267,8 @@ class TikTokQueryRepository {
     const result = await this.pool.query(
       `SELECT region_group AS "regionGroup",
               shop_id AS "shopId",
+              MAX(region) AS "region",
+              MAX(seller_type) AS "sellerType",
               MAX(updated_at) AS "connectedAt",
               MAX(expires_at) AS "expiresAt",
               COUNT(*)::int AS "tokenCount"
@@ -277,6 +282,14 @@ class TikTokQueryRepository {
       regionGroup: row.regionGroup,
       // TikTok 的 shop_id 是字符串，不能转成数字 —— 超出 JS 安全整数范围会丢精度。
       shopId: String(row.shopId),
+      // ★ 国家与店铺类型 —— 下拉框里要跟 Shopee 的店一样标出「哪个国家 / 本土店还是跨境店」。
+      //   国家取授权时平台返回的 region（ID / MY / TH …），
+      //   类型取 seller_type（LOCAL / CROSS_BORDER），读不到就标「类型未同步」。
+      region: row.region || null,
+      countryCode: row.region || null,
+      countryName: countryName(row.region || null, null),
+      sellerType: row.sellerType || null,
+      shopType: buildTikTokShopType(row.sellerType),
       connectedAt: row.connectedAt ? new Date(row.connectedAt).toISOString() : null,
       expiresAt: row.expiresAt ? new Date(row.expiresAt).toISOString() : null,
       tokenCount: row.tokenCount,

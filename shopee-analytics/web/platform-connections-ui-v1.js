@@ -847,8 +847,8 @@ const TEXT = {
         : '';
       return `<tr>
         <td class="apps-col-shop">${esc(shop.shopId || '')}
-          ${shop.regionGroup ? `<small>${esc(shop.regionGroup)}</small>` : ''}</td>
-        <td class="apps-col-seller">${esc(shop.sellerType || shop.region || '—')}</td>
+          ${shop.region ? `<small>${esc(window.CountryNames ? window.CountryNames.countryLabel(shop.region) : shop.region)}</small>` : ''}</td>
+        <td class="apps-col-seller">${esc(shop.sellerType || '—')}</td>
         <td class="apps-col-cipher">${esc(shop.cipherBound ? t('tiktokCipherBound') : t('tiktokCipherMissing'))}</td>
         <td class="apps-col-expires">${detail}</td>
         <td class="apps-col-state">${state}</td>
