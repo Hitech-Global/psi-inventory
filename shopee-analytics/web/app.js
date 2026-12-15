@@ -3288,6 +3288,14 @@ async function readSelectedData() {
 function onDimensionChanged() {
   renderShopOptions();
   updateSingleShopPrompts();
+  // ★ 国家/品牌换了，当前视图的表格还停在旧筛选的数据上 ——
+  //   必须按新筛选重读一遍。之前这里只重画了下拉框、没触发读取，
+  //   于是「选了印度尼西亚，下面还是原来那些店铺」，筛选像失效了一样。
+  //   TikTok 页签的数据跟 Shopee 的国家/品牌无关，不跟着重读；
+  //   日期没填时 loadCurrentView 自己会拦住，不会白跑请求。
+  if (isTikTokView(state.view)) return;
+  state.selectedCampaignId = null;
+  loadCurrentView();
 }
 
 function onShopChanged() {
