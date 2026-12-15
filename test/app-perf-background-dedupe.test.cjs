@@ -39,3 +39,27 @@ test('failed background request releases dedupe token without replacing data',as
  await s.page.background('inventory','ID',async()=>({error:'bad'}),30000);assert.equal(s.page.get('inventory').data.v,1);
  await s.page.background('inventory','ID',async()=>({v:2}),30000);assert.equal(s.page.get('inventory').data.v,2);
 });
+
+test('shared snapshot size budget evicts least recent entry without copying payload',()=>{
+ const s=setup(),large='x'.repeat(1500000),a={large},b={large},c={large};
+ s.page.set('a','a',a);s.page.set('b','b',b);assert.equal(s.page.hit('a','a',30000),a);
+ s.page.set('c','c',c);
+ assert.equal(s.page.get('b'),null);assert.equal(s.page.get('a').data,a);assert.equal(s.page.get('c').data,c);
+ const stats=s.page.stats();assert.equal(stats.entries,2);assert.ok(stats.estimatedBytes<=stats.budgetBytes);
+});
+test('size eviction invalidates outstanding background request without affecting active consumer',async()=>{
+ const s=setup(),d=deferred();s.page.set('inventory','ID',{large:'x'.repeat(1500000)});
+ let draws=0;s.page.onRefresh('inventory',()=>draws++);
+ const p=s.page.background('inventory','ID',()=>d.promise,30000);await Promise.resolve();
+ s.page.set('b','b',{large:'b'.repeat(1500000)});s.page.set('c','c',{large:'c'.repeat(1500000)});
+ assert.equal(s.page.get('inventory'),null);d.resolve({v:2});await p;
+ assert.equal(s.page.get('inventory'),null);assert.equal(draws,0);
+});
+test('oversized newest response remains intact and bounded estimation handles complex data',()=>{
+ const s=setup();s.page.set('small','a',{v:1});const large={value:'x'.repeat(5000000)};
+ s.page.set('large','b',large);assert.equal(s.page.get('large').data,large);assert.equal(s.page.stats().entries,1);
+ assert.ok(s.page.stats().estimatedBytes>s.page.stats().budgetBytes);
+ const complex={rows:Array.from({length:60000},()=>1)};s.page.set('complex','c',complex);
+ assert.equal(s.page.stats().entries,1);assert.equal(s.page.get('complex').data,complex);
+ s.clearSession();assert.equal(s.page.stats().entries,0);assert.equal(s.page.stats().estimatedBytes,0);
+});
