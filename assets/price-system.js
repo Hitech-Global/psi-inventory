@@ -1167,7 +1167,8 @@ let psSchemeLoadSequence=0;
 async function loadData(id,options){
  const sequence=++psSchemeLoadSequence;
  const root=document.getElementById('ps-main');
- const stillCurrent=()=>sequence===psSchemeLoadSequence&&state.schemeId===id&&document.getElementById('ps-main')===root;
+ const scope=psCurrentCacheScope();
+ const stillCurrent=()=>sequence===psSchemeLoadSequence&&state.schemeId===id&&document.getElementById('ps-main')===root&&psCurrentCacheScope()===scope;
  options=options||{};
  const useCache=options.useCache!==false;
  cancelPendingPriceSystemFormulaPreviews();
@@ -3001,7 +3002,7 @@ window.psSaveField=async function(id){
   if(ownsEditor())window.__psFieldEditorDirty=false;
   const refreshed=await psRefreshSavedField(schemeId,scope);
   if(refreshed&&ownsEditor()&&!psDirtyCount())window.psOpenFieldsModal();
-  else if(!refreshed&&ownsEditor())closeModal();
+  else if(ownsEditor())closeModal();
   if(refreshed&&typeof showToast==='function')showToast(tr('fieldSaved'),'success');
  }catch(e){err(e);}
  finally{
