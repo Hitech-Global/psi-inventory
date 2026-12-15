@@ -49,14 +49,15 @@
 [CmdletBinding()]
 param(
   [string]$ProbeUrl = 'https://analytics.hitechanalysis.top/',
-  [int]$ProbeIntervalSeconds = 60,
+  [int]$ProbeIntervalSeconds = 15,
   [int]$RotateIntervalMinutes = 30,
-  [int]$FailuresBeforeRotate = 3,
+  [int]$FailuresBeforeRotate = 2,
   [string]$CloudflaredExe = 'C:\cloudflared\cloudflared.exe',
   [string]$ConfigPath = 'C:\cloudflared\.cloudflared\config.yml',
   [string]$LogPath = 'C:\cloudflared\keep-tunnel.log',
   [string]$TunnelLog = 'C:\cloudflared\tunnel-keeper.log',
-  [string]$TunnelErrLog = 'C:\cloudflared\tunnel-keeper.err.log'
+  [string]$TunnelErrLog = 'C:\cloudflared\tunnel-keeper.err.log',
+  [string]$ProbeLog = 'C:\cloudflared\probe.log'
 )
 
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -66,6 +67,13 @@ $ErrorActionPreference = 'Continue'
 function Write-TunnelLog([string]$Message) {
   $line = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + '  ' + $Message
   try { Add-Content -Path $LogPath -Value $line -Encoding UTF8 -ErrorAction Stop } catch { }
+}
+
+# Record every probe (successes included). Failures-only logs hid the fact
+# that one of four edge connections was bad and failed a share of requests.
+function Write-ProbeLog([string]$Message) {
+  $line = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + '  ' + $Message
+  try { Add-Content -Path $ProbeLog -Value $line -Encoding UTF8 -ErrorAction Stop } catch { }
 }
 
 # ── 启动一个隧道实例 ────────────────────────────────────────────
@@ -216,10 +224,24 @@ while ($true) {
   if ((Get-Date) -lt $nextProbe) { continue }
   $nextProbe = (Get-Date).AddSeconds($ProbeIntervalSeconds)
 
+  $sw = [Diagnostics.Stopwatch]::StartNew()
   $code = Test-PublicSite
+  $sw.Stop()
+  Write-ProbeLog ('code=' + $code + ' ms=' + $sw.ElapsedMilliseconds)
+
   if ($code -ge 500 -or $code -eq 0) {
-    $failures += 1
-    Write-TunnelLog ('public probe failed (code=' + $code + ') [' + $failures + '/' + $FailuresBeforeRotate + ']')
+    # One 502 can be Cloudflare's own hiccup. Confirm three seconds later
+    # before rotating a healthy tunnel: a rotation also costs ~15 s of probes.
+    Start-Sleep -Seconds 3
+    $confirm = Test-PublicSite
+    Write-ProbeLog ('confirm code=' + $confirm)
+    if ($confirm -ge 500 -or $confirm -eq 0) {
+      $failures += 1
+      Write-TunnelLog ('public probe failed (code=' + $code + '/' + $confirm + ') [' + $failures + '/' + $FailuresBeforeRotate + ']')
+    } else {
+      Write-TunnelLog ('public probe transient (code=' + $code + '), recovered on confirm')
+      $failures = 0
+    }
   } else {
     if ($failures -gt 0) { Write-TunnelLog ('public probe recovered (code=' + $code + ')') }
     $failures = 0
