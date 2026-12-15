@@ -10,6 +10,7 @@ const {
   resolveShopTimezone,
   effectiveShopTimezone,
 } = require('./shop-timezone');
+const { describeShopCurrency, resolveShopCurrency } = require('./shop-currency');
 
 function nullableNumber(value) {
   return value === null || value === undefined ? null : Number(value);
@@ -84,7 +85,12 @@ class ShopeeQueryRepository {
       countryName: countryName(row.country_code, row.country_name),
       brandCode: row.brand_code,
       brandName: row.brand_name,
-      currency: row.currency,
+      // ★ 库里多数店 currency 是空的（按店铺登记只填了国家）——
+      //   空币种让折人民币算不出来，页面却按国家显示 IDR/MYR，
+      //   于是汇率明明配好了仍报「未配置汇率」。和 timezone 一样按国家推断，
+      //   不写回数据库；推断不出来的保持 null。
+      currency: resolveShopCurrency(row),
+      currencySource: describeShopCurrency(row).source,
       // ★ 库里 7 家活跃店有 5 家没填 timezone —— 按 country_code 推断，
       //   但把来源写在旁边：推断值绝不冒充「档案里已经配好」。
       //   不写回数据库，只影响「按哪一天算」。
@@ -313,7 +319,8 @@ class ShopeeQueryRepository {
         countryName: countryName(row.country_code, row.country_name),
         brandCode: row.brand_code,
         brandName: row.brand_name,
-        currency: row.currency,
+        currency: resolveShopCurrency(row),
+        currencySource: describeShopCurrency(row).source,
         timezone: resolveShopTimezone(row),
         timezoneSource: describeShopTimezone(row).source,
         timezoneConfigured: Boolean(String(row.timezone || '').trim()),
