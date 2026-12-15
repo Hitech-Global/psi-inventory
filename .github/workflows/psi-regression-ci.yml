@@ -401,6 +401,8 @@ jobs:
         run: node --test test/ci-domestic-detail-logistics.test.cjs
       - name: Test PO creation bounded reads and inserts
         run: node --test test/po-create-batch-perf.test.cjs test/po-currency-default.test.cjs
+      - name: Test PO edit bounded reads and historical price safeguards
+        run: node --test test/po-edit-batch-perf.test.cjs
       - name: Test PO number date and country format
         run: node test/po-number-date-country.test.cjs
       - name: Test PO latest FOB quotation and FX pricing
