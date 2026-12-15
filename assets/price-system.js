@@ -116,6 +116,7 @@ function psUpdateFieldVisibilityUI(){
  window._psSchemeCache=window._psSchemeCache||{data:new Map(),pending:new Map(),views:new Map(),viewOrder:[],sequence:0,generation:0,prefetchGeneration:0,scope:''};
  window._psSalesPeriodCache=window._psSalesPeriodCache||new Map();
  window._psSalesPeriodPending=window._psSalesPeriodPending||new Map();
+ const psSchemeFieldCatalogPending=new Map();
  function psCurrentCacheScope(){
   const user=(typeof currentUser!=='undefined'&&currentUser)||window.currentUser||{};
   const permissions=Array.isArray(user.permissions)?user.permissions.slice().sort().join(','):'';
@@ -131,7 +132,7 @@ function psUpdateFieldVisibilityUI(){
  function psInvalidateAllSchemeCaches(){
   const cache=window._psSchemeCache;
   cache.generation++;cache.prefetchGeneration++;
-  cache.data.clear();cache.pending.clear();
+  cache.data.clear();cache.pending.clear();psSchemeFieldCatalogPending.clear();
   if(window._psCalculationDetailCache)window._psCalculationDetailCache.clear();
   if(window._psSalesPeriodCache)window._psSalesPeriodCache.clear();
   if(window._psSalesPeriodPending)window._psSalesPeriodPending.clear();
@@ -171,6 +172,31 @@ function psUpdateFieldVisibilityUI(){
   entry.data=nextData;
   // Invalidate any cached table view without resetting the full-data freshness timer.
   entry.version=++cache.sequence;
+ }
+ // Share simultaneous field-only reads, but retain the original fresh-read policy.
+ function psFetchSchemeFieldCatalog(id,retry){
+  psEnsureCacheScope();
+  const cache=window._psSchemeCache,key=String(id||'');
+  if(!key)return Promise.reject(new Error('Missing price scheme ID'));
+  const existing=psSchemeFieldCatalogPending.get(key);
+  if(existing)return existing;
+  const scope=cache.scope,generation=cache.generation;
+  let promise;
+  promise=api('/api/price-system/schemes/'+encodeURIComponent(key)+'/fields')
+   .then(data=>{
+    psEnsureCacheScope();
+    if(cache.scope!==scope)throw new Error(tr('saveFailed'));
+    if(cache.generation!==generation){
+     if(retry===false)throw new Error(tr('saveFailed'));
+     return psFetchSchemeFieldCatalog(key,false);
+    }
+    if(!data||data.error||!Array.isArray(data.fields))throw new Error(data&&data.error||tr('saveFailed'));
+    return data;
+   })
+   .finally(()=>{if(psSchemeFieldCatalogPending.get(key)===promise)psSchemeFieldCatalogPending.delete(key);});
+  psSchemeFieldCatalogPending.set(key,promise);
+  while(psSchemeFieldCatalogPending.size>PS_MAX_SCHEME_DATA)psSchemeFieldCatalogPending.delete(psSchemeFieldCatalogPending.keys().next().value);
+  return promise;
  }
  function psFetchSchemeData(id,force){
   psEnsureCacheScope();
@@ -1976,18 +2002,21 @@ window.psOpenFieldCopyModal=function(){
 window.psLoadFieldCopySource=async function(sourceId){
   const id=String(sourceId||'');
   if(!id)return;
+  const requestId=(Number(window.__psFieldCopySourceRequest)||0)+1,targetSchemeId=String(state.schemeId||'');
+  window.__psFieldCopySourceRequest=requestId;
+  const stillCurrent=()=>window.__psFieldCopySourceRequest===requestId&&String(state.schemeId||'')===targetSchemeId&&state.fieldCopySourceId===id&&document.getElementById('modal-content')?.classList.contains('modal-price-field-copy');
   state.fieldCopyLoading=true;
   state.fieldCopyError='';
   psRenderFieldCopyModal();
   try{
-    const data=await api('/api/price-system/schemes/'+encodeURIComponent(id)+'/fields');
-    if(state.fieldCopySourceId!==id||!document.getElementById('modal-content')?.classList.contains('modal-price-field-copy'))return;
+    const data=await psFetchSchemeFieldCatalog(id);
+    if(!stillCurrent())return;
     state.fieldCopyFields=Array.isArray(data.fields)?data.fields:[];
     state.fieldCopySelection=state.fieldCopyFields.filter(field=>!psFieldCopyExistsInTarget(field)).map(field=>String(field.field_key||'')).filter(Boolean);
     state.fieldCopyLoading=false;
     psRenderFieldCopyModal();
   }catch(error){
-    if(state.fieldCopySourceId!==id||!document.getElementById('modal-content')?.classList.contains('modal-price-field-copy'))return;
+    if(!stillCurrent())return;
     state.fieldCopyLoading=false;
     state.fieldCopyError=String(error&&error.message||error);
     psRenderFieldCopyModal();
@@ -2691,7 +2720,7 @@ window.psOpenFieldEditor=async function(id,percentDefault){
    if(cachedCatalog.data.scheme&&String(cachedCatalog.data.scheme.id||'')===schemeId)state.scheme=cachedCatalog.data.scheme;
   }else{
    try{
-    const catalog=await api('/api/price-system/schemes/'+encodeURIComponent(schemeId)+'/fields');
+    const catalog=await psFetchSchemeFieldCatalog(schemeId);
     if(requestId!==window.__psFieldEditorOpenRequest||String(state.schemeId||'')!==schemeId)return;
     if(!catalog||catalog.error||!Array.isArray(catalog.fields))throw new Error(catalog&&catalog.error||tr('saveFailed'));
     const previousByKey=new Map((state.fields||[]).map(field=>[String(field.field_key||''),field]));
@@ -2790,13 +2819,16 @@ window.psToggleQuotationField=function(){const q=document.getElementById('ps-fie
 window.psReferenceSourceChanged=async function(preserveField){
  const sourceSelect=document.getElementById('ps-reference-scheme'),fieldSelect=document.getElementById('ps-reference-field'),preview=document.getElementById('ps-reference-preview');
  if(!sourceSelect||!fieldSelect)return;
- const sourceId=String(sourceSelect.value||'');
+ const sourceId=String(sourceSelect.value||''),targetSchemeId=String(state.schemeId||'');
+ const requestId=(Number(window.__psReferenceSourceRequest)||0)+1;
+ window.__psReferenceSourceRequest=requestId;
+ const stillCurrent=()=>window.__psReferenceSourceRequest===requestId&&String(state.schemeId||'')===targetSchemeId&&document.getElementById('ps-reference-scheme')===sourceSelect&&document.getElementById('ps-reference-field')===fieldSelect&&document.getElementById('ps-reference-preview')===preview&&String(sourceSelect.value||'')===sourceId;
  if(!sourceId){fieldSelect.innerHTML='<option value="">'+tr('referenceNoFields')+'</option>';fieldSelect.disabled=true;if(preview)preview.textContent=tr('referenceNoSchemes');return;}
  fieldSelect.disabled=true;fieldSelect.innerHTML='<option value="">'+tr('referenceLoading')+'</option>';
  if(preview)preview.textContent=tr('referenceLoading');
  try{
-  const data=await api('/api/price-system/schemes/'+encodeURIComponent(sourceId)+'/fields');
-  if(!document.getElementById('ps-reference-scheme')||document.getElementById('ps-reference-scheme').value!==sourceId)return;
+  const data=await psFetchSchemeFieldCatalog(sourceId);
+  if(!stillCurrent())return;
   const fields=data.fields||[];
   window.__psReferenceFields=fields;window.__psReferenceSchemeMeta=data.scheme||{};
   const wanted=preserveField?String(window.__psReferenceFieldDraft||''):'';
@@ -2813,6 +2845,7 @@ window.psReferenceSourceChanged=async function(preserveField){
   }
   await window.psReferenceFieldChanged();
  }catch(error){
+  if(!stillCurrent())return;
   fieldSelect.disabled=true;
   if(preview)preview.textContent=String(error&&error.message||error);
  }
