@@ -10272,9 +10272,12 @@ app.put('/api/purchase-orders/:id', requireApiPermission('po_create'), asyncHand
     }
     if(Array.isArray(d.items)){
       const existingRows=query('SELECT id, sku_code, transferred_pi_qty FROM purchase_order_items WHERE po_id = ?',[id]).rows;
+      // Keep the first occurrence, exactly like Array.find, without rescanning every proposed line.
+      const proposedById = new Map();
+      for (const it of d.items) { if (!proposedById.has(it.id)) proposedById.set(it.id, it); }
       for(const row of existingRows){
         if(Number(row.transferred_pi_qty||0)<=0)continue;
-        const proposed=d.items.find(it=>it.id===row.id);
+        const proposed=proposedById.get(row.id);
         if(!proposed||proposed.sku_code!==row.sku_code||
             !Number.isSafeInteger(Number(proposed.po_qty))||
             Number(proposed.po_qty)<Number(row.transferred_pi_qty))
@@ -10306,6 +10309,12 @@ app.put('/api/purchase-orders/:id', requireApiPermission('po_create'), asyncHand
       const invalidItems = [];
       const toUpsert = [];
       const seenIds = new Set();
+      // Only new/replaced SKUs need current pricing; existing rows keep their historical snapshot.
+      const newPriceItems = Array.isArray(d.items) ? d.items.filter(item => {
+        const ex = (item.id && existMap[item.id]) ? existMap[item.id] : null;
+        return !ex || ex.sku_code !== item.sku_code;
+      }) : [];
+      const skuPrices = readPOCreationSkuPrices(newPriceItems, priceCol, (sql, params) => query(sql, params).rows);
       for (const item of d.items) {
         const ex = (item.id && existMap[item.id]) ? existMap[item.id] : null;
         let unitPrice, rowId;
@@ -10316,7 +10325,7 @@ app.put('/api/purchase-orders/:id', requireApiPermission('po_create'), asyncHand
           seenIds.add(ex.id);
         } else {
           // 新增 SKU 或 更换 SKU：按 PO 表头币种抓当前对应采购价
-          const sku = queryOne('SELECT sku_code' + (priceCol ? ', ' + priceCol : '') + ' FROM skus WHERE sku_code = ?', [item.sku_code]);
+          const sku = item.sku_code == null ? null : skuPrices.get(String(item.sku_code));
           if (!sku) { invalidItems.push({ sku_code: item.sku_code, currency: poCurrency, reason: 'SKU不存在' }); continue; }
           const price = priceCol ? Number(sku[priceCol]) : 0;
           // IDR has no SKU master purchase-price column yet; do not fall back to RMB/USD.
