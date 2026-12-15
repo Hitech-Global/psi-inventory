@@ -1384,20 +1384,21 @@
       <div class="panel-head">
         <div>
           <h2>系统设置</h2>
-          <p>汇率换算 —— 录入外币兑人民币的汇率，让订单金额可以按人民币查看。</p>
+          <p>汇率换算 —— 录入 1 人民币兑多少外币的汇率，让外币金额可以按人民币查看。</p>
         </div>
       </div>
 
       <section class="panel fx-settings-panel">
         <div class="apps-head">
           <div>
-            <h3>汇率换算（外币 → RMB）</h3>
-            <p id="fxSettingsBasis">1 单位外币 = X 人民币；历史订单按当前汇率换算。</p>
+            <h3>汇率换算（1 人民币 = ? 外币）</h3>
+            <p id="fxSettingsBasis">1 人民币（RMB） = X 外币；换算时用外币金额 ÷ 汇率。历史订单按当前汇率换算。</p>
           </div>
         </div>
 
         <div class="fx-settings-note">
-          系统不抓实时汇率，也不替你猜价：请按财务结算口径录入。未配置汇率的币种在订单页显示「—（未配置汇率）」，
+          系统不抓实时汇率，也不替你猜价：请按财务结算口径录入「1 人民币兑多少外币」（例如 1 RMB = 2200 IDR），
+          换算人民币时用外币金额 ÷ 汇率。未配置汇率的币种显示「—（未配置汇率）」，
           不会用 0 或相近币种顶替。换算结果仅供查看，不作财务结算依据；修改汇率需要超级管理员权限。
         </div>
 
@@ -1413,7 +1414,7 @@
           <table class="apps-table">
             <thead><tr>
               <th scope="col">币种</th>
-              <th scope="col">汇率（1 外币 = ? CNY）</th>
+              <th scope="col">汇率（1 RMB = ? 外币）</th>
               <th scope="col">更新时间</th>
               <th scope="col">操作</th>
             </tr></thead>

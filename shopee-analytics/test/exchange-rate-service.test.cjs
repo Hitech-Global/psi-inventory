@@ -42,25 +42,29 @@ const { mergeRates } = (() => {
   return { mergeRates: window.FxSettings.mergeRates, nodes };
 })();
 
+// 口径：1 人民币 = X 外币（IDR 1 RMB = 2000 IDR；MYR 1 RMB = 0.5 MYR）。
 const rates = buildRateMap([
-  { currency: 'IDR', rate_to_cny: '0.00045' },
-  { currency: 'MYR', rate_to_cny: '1.65' },
-  { currency: 'CNY', rate_to_cny: '1' },
-  { currency: 'BAD', rate_to_cny: '-1' },
-  { currency: '', rate_to_cny: '1' },
+  { currency: 'IDR', rate_per_cny: '2000' },
+  { currency: 'MYR', rate_per_cny: '0.5' },
+  { currency: 'CNY', rate_per_cny: '1' },
+  { currency: 'BAD', rate_per_cny: '-1' },
+  { currency: '', rate_per_cny: '1' },
 ]);
 
 // ── 1. 纯函数 ───────────────────────────────────────────
 test('汇率表：字符串转数字、CNY 与非法值不入库', () => {
-  assert.equal(rates.IDR, 0.00045);
-  assert.equal(rates.MYR, 1.65);
+  assert.equal(rates.IDR, 2000);
+  assert.equal(rates.MYR, 0.5);
   assert.equal(rates.CNY, undefined);
   assert.equal(rates.BAD, undefined);
+  // 旧口径字段（1 外币 = X 人民币）语义相反，不能被当成新口径读进来。
+  assert.equal(buildRateMap([{ currency: 'USD', rate_to_cny: '0.14' }]).USD, undefined);
 });
 
-test('单笔换算：CNY 原样、外币乘汇率、没汇率返回 null', () => {
+test('单笔换算：CNY 原样、外币除以汇率（1 RMB = X 外币）、没汇率返回 null', () => {
   const missing = new Set();
-  assert.equal(convertToCny(1000, 'IDR', rates, missing), 0.45);
+  assert.equal(convertToCny(1000, 'IDR', rates, missing), 0.5);
+  assert.equal(convertToCny(10, 'MYR', rates, missing), 20);
   assert.equal(convertToCny(125, 'CNY', rates, missing), 125);
   assert.equal(convertToCny(10, 'THB', rates, missing), null);
   assert.deepEqual(Array.from(missing), ['THB']);
@@ -70,7 +74,7 @@ test('单笔换算：CNY 原样、外币乘汇率、没汇率返回 null', () =>
 test('多币种合计：每币单独换算后相加，未配置币种只记缺失不凑数', () => {
   const missing = new Set();
   const result = convertMoneyMap({ IDR: 1000, MYR: 10, THB: 500 }, rates, missing);
-  assert.ok(Math.abs(result.amount - (0.45 + 16.5)) < 1e-9);
+  assert.ok(Math.abs(result.amount - (0.5 + 20)) < 1e-9);
   assert.deepEqual(Array.from(missing), ['THB']);
   assert.equal(convertMoneyMap({ THB: 500 }, rates, new Set()).amount, null);
 });
@@ -81,9 +85,9 @@ test('订单统计：summary / 按天 / 客单价都有换算值', () => {
     summary: { revenueOrders: 2, gmvByCurrency: { IDR: 2000, MYR: 10 } },
     byDay: [{ date: '2026-12-15', gmvByCurrency: { IDR: 2000 } }],
   }, rates);
-  assert.ok(Math.abs(result.summary.gmvCny - 17.4) < 1e-9);
+  assert.ok(Math.abs(result.summary.gmvCny - 21) < 1e-9);
   assert.equal(result.summary.aovCny, result.summary.gmvCny / 2);
-  assert.equal(result.byDay[0].gmvCny, 0.9);
+  assert.equal(result.byDay[0].gmvCny, 1);
   assert.deepEqual(result.fx.rates.CNY, 1);
 });
 
@@ -94,11 +98,11 @@ test('订单总览：每币种 / 每状态 / 每天都有换算值', () => {
     byStatus: [{ status: 'COMPLETED', currency: 'IDR', amount: 1000 }],
     byDay: [{ date: '2026-12-15', currency: 'IDR', gmv: 1000 }],
   }, rates);
-  assert.equal(result.byCurrency[0].amountCny, 0.45);
-  assert.equal(result.byCurrency[0].averageOrderValueCny, 0.225);
-  assert.equal(result.byStatus[0].amountCny, 0.45);
-  assert.equal(result.byDay[0].gmvCny, 0.45);
-  assert.equal(result.summary.gmvCny, 0.45);
+  assert.equal(result.byCurrency[0].amountCny, 0.5);
+  assert.equal(result.byCurrency[0].averageOrderValueCny, 0.25);
+  assert.equal(result.byStatus[0].amountCny, 0.5);
+  assert.equal(result.byDay[0].gmvCny, 0.5);
+  assert.equal(result.summary.gmvCny, 0.5);
 });
 
 test('订单卡片：订单总额与商品单价都换算，但不改原币金额', () => {
@@ -110,7 +114,7 @@ test('订单卡片：订单总额与商品单价都换算，但不改原币金�
   }, rates);
   assert.equal(result.rows[0].totalAmount, 552103, '原币不能被换算覆盖');
   assert.ok(result.rows[0].totalAmountCny > 0);
-  assert.equal(result.rows[0].items[0].unitPriceCny, 222900 * 0.00045);
+  assert.equal(result.rows[0].items[0].unitPriceCny, 222900 / 2000);
   assert.equal(result.rows[0].items[1].unitPriceCny, null);
 });
 
@@ -119,7 +123,7 @@ test('地区榜与 TikTok 订单：按各自币种换算', () => {
     countries: [{ moneyByCurrency: { IDR: 1000, THB: 100 } }],
     provinces: [],
   }, rates);
-  assert.equal(regions.countries[0].moneyCny, 0.45);
+  assert.equal(regions.countries[0].moneyCny, 0.5);
   assert.ok(regions.fx.missingCurrencies.includes('THB'));
 
   const tiktok = attachTikTokOrdersCny({
@@ -128,9 +132,9 @@ test('地区榜与 TikTok 订单：按各自币种换算', () => {
     byCurrency: [{ currency: 'IDR', amount: 1000, paidOrders: 2 }],
     summary: { currency: 'IDR', gmvOrderTotal: 1000, revenue: 1000 },
   }, rates);
-  assert.equal(tiktok.rows[0].gmvOrderTotalCny, 0.45);
-  assert.equal(tiktok.byStatus[0].amountCny, 0.45);
-  assert.equal(tiktok.summary.revenueCny, 0.45);
+  assert.equal(tiktok.rows[0].gmvOrderTotalCny, 0.5);
+  assert.equal(tiktok.byStatus[0].amountCny, 0.5);
+  assert.equal(tiktok.summary.revenueCny, 0.5);
 });
 
 // ── 3. 接线 ─────────────────────────────────────────────
@@ -155,17 +159,22 @@ test('系统设置页与接口接线完整', () => {
   assert.match(router, /router\.delete\('\/settings\/exchange-rates\/:currency'/);
   assert.match(router, /ROLE_SUPER_ADMIN/, '写汇率必须校验超管');
   assert.match(applySchema, /'schema-exchange-rates\.sql'/);
+  const schemaSql = fs.readFileSync(path.join(root, 'schema-exchange-rates.sql'), 'utf8');
+  assert.match(schemaSql, /rate_per_cny/, '汇率列应为 1 人民币 = X 外币（rate_per_cny）');
+  assert.doesNotMatch(schemaSql, /rate_to_cny/, '不能再保留 1 外币 = X 人民币 的旧列名');
+  assert.match(router, /ratePerCny/, '写入接口应接收 ratePerCny');
+  assert.match(html, /1 人民币/, '设置页说明应写明 1 人民币 = X 外币');
   assert.ok(fs.existsSync(path.join(root, 'schema-exchange-rates.sql')));
 });
 
 test('设置页合并：已配置 + 订单里出现但没配置的币种都会显示', () => {
   const rows = mergeRates(
-    [{ currency: 'IDR', rate_to_cny: '0.00045', updated_at: '2026-12-15T10:00:00' }],
+    [{ currency: 'IDR', rate_per_cny: '2200', updated_at: '2026-12-15T10:00:00' }],
     [{ currency: 'IDR', orders: 100 }, { currency: 'THB', orders: 5 }, { currency: 'CNY', orders: 2 }],
   );
   assert.deepEqual(Array.from(rows, row => row.currency), ['IDR', 'THB']);
-  assert.equal(rows[0].rateToCny, '0.00045');
-  assert.equal(rows[1].rateToCny, '');
+  assert.equal(rows[0].ratePerCny, '2200');
+  assert.equal(rows[1].ratePerCny, '');
   assert.equal(rows[1].orders, 5);
 });
 

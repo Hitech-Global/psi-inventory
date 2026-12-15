@@ -24,7 +24,8 @@ const {
   attachTikTokLiveCny, attachTikTokCreatorsCny, attachTikTokProductCatalogCny,
 } = require('../src/exchange-rate-service');
 
-const rates = buildRateMap([{ currency: 'IDR', rate_to_cny: '0.00045' }]);
+// 口径：1 人民币 = 2000 IDR → 外币金额 ÷ 2000 = 人民币。
+const rates = buildRateMap([{ currency: 'IDR', rate_per_cny: '2000' }]);
 
 // ── 1. 后端 attach ──────────────────────────────────────
 test('经营数据：byBasis 与 daily 都换算，原币金额不动', () => {
@@ -35,12 +36,12 @@ test('经营数据：byBasis 与 daily 都换算，原币金额不动', () => {
     daily: [{ currency: 'IDR', gmvOrderTotal: 1000, refunds: 100, incrementalGmv: 200 }],
   }, rates);
   assert.equal(result.byBasis.order_level.gmvOrderTotal, 1000, '原币金额不能被覆盖');
-  assert.equal(result.byBasis.order_level.gmvOrderTotalCny, 0.45);
-  assert.equal(result.byBasis.order_level.gmvSubtotalCny, 0.36);
+  assert.equal(result.byBasis.order_level.gmvOrderTotalCny, 0.5);
+  assert.equal(result.byBasis.order_level.gmvSubtotalCny, 0.4);
   assert.equal(result.byBasis.order_level.gmvSettledCny, null);
-  assert.equal(result.daily[0].gmvOrderTotalCny, 0.45);
-  assert.equal(result.daily[0].refundsCny, 0.045);
-  assert.equal(result.daily[0].incrementalGmvCny, 0.09);
+  assert.equal(result.daily[0].gmvOrderTotalCny, 0.5);
+  assert.equal(result.daily[0].refundsCny, 0.05);
+  assert.equal(result.daily[0].incrementalGmvCny, 0.1);
   assert.deepEqual(result.fx.missingCurrencies, []);
 });
 
@@ -57,20 +58,20 @@ test('商品排行 / 最近订单 / 广告日明细按各自币种换算', () =>
   const products = attachTikTokProductSummaryCny({
     products: [{ productId: 'P1', currency: 'IDR', grossAmount: 2000, discounts: 100 }],
   }, rates);
-  assert.equal(products.products[0].grossAmountCny, 0.9);
-  assert.equal(products.products[0].discountsCny, 0.045);
+  assert.equal(products.products[0].grossAmountCny, 1);
+  assert.equal(products.products[0].discountsCny, 0.05);
 
   const orders = attachTikTokRecentOrdersCny({
     orders: [{ orderId: 'O1', currency: 'IDR', gmvOrderTotal: 1000, shippingFee: 200 }],
   }, rates);
-  assert.equal(orders.orders[0].gmvOrderTotalCny, 0.45);
-  assert.equal(orders.orders[0].shippingFeeCny, 0.09);
+  assert.equal(orders.orders[0].gmvOrderTotalCny, 0.5);
+  assert.equal(orders.orders[0].shippingFeeCny, 0.1);
 
   const daily = attachTikTokDailyRowsCny({
     rows: [{ currency: 'IDR', attributionBasis: 'paid_only', spend: 1000, gmvOrderTotal: 4000 }],
   }, rates);
-  assert.equal(daily.rows[0].spendCny, 0.45);
-  assert.equal(daily.rows[0].gmvOrderTotalCny, 1.8);
+  assert.equal(daily.rows[0].spendCny, 0.5);
+  assert.equal(daily.rows[0].gmvOrderTotalCny, 2);
 });
 
 test('广告诊断：只换金额指标，比值与口径说明不动', () => {
@@ -80,11 +81,11 @@ test('广告诊断：只换金额指标，比值与口径说明不动', () => {
     caliberNotes: [],
   }, rates, 'IDR');
   assert.equal(result.metrics.currency, 'IDR');
-  assert.equal(result.metrics.attributedSpendCny, 0.09);
-  assert.equal(result.metrics.attributedGmvCny, 0.36);
-  assert.equal(result.metrics.paidSpendCny, 0.045);
-  assert.equal(result.metrics.netProceedsCny, 0.135);
-  assert.equal(result.metrics.settledRevenueCny, 0.18);
+  assert.equal(result.metrics.attributedSpendCny, 0.1);
+  assert.equal(result.metrics.attributedGmvCny, 0.4);
+  assert.equal(result.metrics.paidSpendCny, 0.05);
+  assert.equal(result.metrics.netProceedsCny, 0.15);
+  assert.equal(result.metrics.settledRevenueCny, 0.2);
   assert.equal(result.metrics.platformRoas, 4, '比值不应被换算');
 });
 
@@ -92,34 +93,34 @@ test('健康 / 直播 / 达人：汇总、按天行与店铺表现都挂换算�
   const health = attachTikTokHealthCny({
     performance: { currency: 'IDR', dayCount: 1, gmv: 1000, liveGmv: 400, creatorLiveGmv: 200, videoGmv: 300 },
   }, rates);
-  assert.equal(health.performance.gmvCny, 0.45);
-  assert.equal(health.performance.liveGmvCny, 0.18);
-  assert.equal(health.performance.creatorLiveGmvCny, 0.09);
-  assert.equal(health.performance.videoGmvCny, 0.135);
+  assert.equal(health.performance.gmvCny, 0.5);
+  assert.equal(health.performance.liveGmvCny, 0.2);
+  assert.equal(health.performance.creatorLiveGmvCny, 0.1);
+  assert.equal(health.performance.videoGmvCny, 0.15);
 
   const live = attachTikTokLiveCny({
     rows: [{ currency: 'IDR', liveGmv: 400, gmv: 1000, searchGmv: 100 }],
     summary: { currency: 'IDR', dayCount: 1, liveGmv: 400, liveAttributedGmv: 350, gmv: 1000 },
   }, rates);
-  assert.equal(live.rows[0].liveGmvCny, 0.18);
-  assert.equal(live.rows[0].gmvCny, 0.45);
-  assert.equal(live.rows[0].searchGmvCny, 0.045);
-  assert.equal(live.summary.liveGmvCny, 0.18);
-  assert.equal(live.summary.liveAttributedGmvCny, 0.1575);
-  assert.equal(live.summary.gmvCny, 0.45);
+  assert.equal(live.rows[0].liveGmvCny, 0.2);
+  assert.equal(live.rows[0].gmvCny, 0.5);
+  assert.equal(live.rows[0].searchGmvCny, 0.05);
+  assert.equal(live.summary.liveGmvCny, 0.2);
+  assert.equal(live.summary.liveAttributedGmvCny, 0.175);
+  assert.equal(live.summary.gmvCny, 0.5);
 
   const creators = attachTikTokCreatorsCny({
     rows: [{ creatorUserId: 'C1', currency: 'IDR', gmv: 1000, gpm: 100, videoGmv: 600, liveGmv: 400 }],
     summary: { creatorCount: 1, gmv: 1000 },
     performance: { currency: 'IDR', dayCount: 1, creatorGmv: 1000, creatorLiveGmv: 400, creatorVideoGmv: 600 },
   }, rates);
-  assert.equal(creators.rows[0].gmvCny, 0.45);
-  assert.equal(creators.rows[0].gpmCny, 0.045);
-  assert.equal(creators.rows[0].videoGmvCny, 0.27);
-  assert.equal(creators.rows[0].liveGmvCny, 0.18);
-  assert.equal(creators.summary.gmvCny, 0.45);
+  assert.equal(creators.rows[0].gmvCny, 0.5);
+  assert.equal(creators.rows[0].gpmCny, 0.05);
+  assert.equal(creators.rows[0].videoGmvCny, 0.3);
+  assert.equal(creators.rows[0].liveGmvCny, 0.2);
+  assert.equal(creators.summary.gmvCny, 0.5);
   assert.equal(creators.summary.currency, 'IDR');
-  assert.equal(creators.performance.creatorGmvCny, 0.45);
+  assert.equal(creators.performance.creatorGmvCny, 0.5);
 });
 
 test('商品档案：售价区间与 SKU 单价都换算（SKU 用自己币种）', () => {
@@ -130,9 +131,9 @@ test('商品档案：售价区间与 SKU 单价都换算（SKU 用自己币种�
     }],
   }, rates);
   const row = result.rows[0];
-  assert.equal(row.priceMinCny, 0.45);
-  assert.equal(row.priceMaxCny, 0.9);
-  assert.equal(row.skus[0].priceCny, 0.45);
+  assert.equal(row.priceMinCny, 0.5);
+  assert.equal(row.priceMaxCny, 1);
+  assert.equal(row.skus[0].priceCny, 0.5);
   assert.equal(row.skus[1].priceCny, null);
   assert.ok(result.fx.missingCurrencies.includes('MYR'));
   assert.equal(row.skus[2].priceCny, null);

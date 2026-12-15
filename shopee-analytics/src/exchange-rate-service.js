@@ -5,7 +5,8 @@
  *
  * ★ 口径写死在这里，页面 / 接口都照它执行 ——
  *   · 汇率来自 exchange_rates 表，**手工录入**，不是实时抓取；
- *   · 1 单位外币 = rate_to_cny 人民币；CNY 自身固定为 1；
+ *   · 1 人民币 = rate_per_cny 单位外币（外币金额 ÷ 汇率 = 人民币）；
+ *     CNY 自身固定为 1；
  *   · 没配汇率的币种返回 null，页面显示「—（未配置汇率）」——
  *     绝不用 0 或相近币种顶替；
  *   · 历史订单用**当前汇率**换算，不保存历史汇率快照；
@@ -21,12 +22,12 @@ function toNumber(value) {
   return Number.isFinite(n) ? n : null;
 }
 
-/** 数据库行 → { IDR: 0.00045, ... }。非法 / 非正数不进表。 */
+/** 数据库行 → { IDR: 2200, USD: 0.13, ... }（1 人民币兑多少外币）。非法 / 非正数不进表。 */
 function buildRateMap(rows = []) {
   const map = {};
   for (const row of rows || []) {
     const code = String((row && (row.currency || row.currency_code)) || '').trim().toUpperCase();
-    const rate = toNumber(row && (row.rateToCny !== undefined ? row.rateToCny : row.rate_to_cny));
+    const rate = toNumber(row && (row.ratePerCny !== undefined ? row.ratePerCny : row.rate_per_cny));
     if (!/^[A-Z]{3}$/.test(code) || rate === null || !(rate > 0)) continue;
     if (code === CNY) continue;
     map[code] = rate;
@@ -34,7 +35,7 @@ function buildRateMap(rows = []) {
   return map;
 }
 
-/** 单笔金额换算。没汇率 / 没金额 / 不是 3 位币种 → null。 */
+/** 单笔金额换算：1 人民币 = rate 外币 → 人民币金额 = 外币金额 ÷ rate。没汇率 / 没金额 → null。 */
 function convertToCny(amount, currency, rateMap, missing) {
   const code = String(currency || '').trim().toUpperCase();
   const value = toNumber(amount);
@@ -45,7 +46,7 @@ function convertToCny(amount, currency, rateMap, missing) {
     if (missing && missing instanceof Set) missing.add(code);
     return null;
   }
-  return value * rate;
+  return value / rate;
 }
 
 /**
@@ -74,7 +75,7 @@ function fxMeta(rateMap, missing) {
   return {
     rates: { ...rateMap, [CNY]: 1 },
     missingCurrencies: missing ? [...missing].sort() : [],
-    basis: '按系统设置里当前配置的汇率换算，历史订单不回溯历史汇率；结果仅供展示，不作财务结算依据。',
+    basis: '按系统设置里当前配置的汇率（1 人民币 = X 外币）换算，历史订单不回溯历史汇率；结果仅供展示，不作财务结算依据。',
   };
 }
 

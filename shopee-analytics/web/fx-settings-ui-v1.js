@@ -4,6 +4,7 @@
  * 系统设置 · 汇率换算。
  *
  * ★ 汇率由用户按自己的财务口径录入 —— 系统不抓实时汇率、不猜、不平均。
+ * ★ 口径：1 人民币 = X 外币（例如 1 RMB = 2200 IDR）；换算时用外币金额 ÷ 汇率。
  * ★ 币种列表来自订单库里真实出现过的币种，没配汇率的也会列出来（空输入框）。
  * ★ 保存动作需要超管；前端只做校验，权限由后端再判一次。
  * ★ 不在模块顶层读别的脚本的全局（FxUi 在 load() 里延迟取）。
@@ -42,7 +43,7 @@
       const stored = index.get(code) || {};
       return {
         currency: code,
-        rateToCny: stored.rate_to_cny || stored.rateToCny || '',
+        ratePerCny: stored.rate_per_cny || stored.ratePerCny || '',
         updatedAt: stored.updated_at || '',
         orders: (currencies || []).find(row => String(row.currency || '').toUpperCase() === code)?.orders || 0,
       };
@@ -59,9 +60,10 @@
       host.innerHTML = rows.map(row => (
         `<tr data-fx-currency="${esc(row.currency)}">
            <td><strong>${esc(row.currency)}</strong><div class="fx-sub">订单 ${esc(Number(row.orders).toLocaleString('zh-CN'))} 笔</div></td>
-           <td><span class="fx-prefix">1 ${esc(row.currency)} =</span>
+           <td><span class="fx-prefix">1 人民币（RMB） = ? ${esc(row.currency)}</span>
              <input type="number" class="fx-rate-input" min="0" step="any" inputmode="decimal"
-                    value="${esc(row.rateToCny)}" placeholder="未配置" aria-label="${esc(row.currency)} 兑人民币汇率"></td>
+                    value="${esc(row.ratePerCny)}" placeholder="未配置"
+                    aria-label="1 人民币兑多少 ${esc(row.currency)}"></td>
            <td class="fx-updated">${esc(row.updatedAt ? row.updatedAt.replace('T', ' ') + ' UTC' : '未配置')}</td>
            <td><button type="button" class="ghost fx-delete" data-fx-currency="${esc(row.currency)}"
                  ${row.updatedAt ? '' : 'disabled'}>删除</button></td>
@@ -109,11 +111,11 @@
         if (stored && stored.updatedAt) deletes.push(currency);
         continue;
       }
-      const rateToCny = Number(raw);
-      if (!Number.isFinite(rateToCny) || !(rateToCny > 0)) {
-        return { upserts: [], deletes: [], error: `${currency} 的汇率必须是大于 0 的数字。` };
+      const ratePerCny = Number(raw);
+      if (!Number.isFinite(ratePerCny) || !(ratePerCny > 0)) {
+        return { upserts: [], deletes: [], error: `${currency} 的汇率必须是大于 0 的数字（1 人民币兑多少 ${currency}）。` };
       }
-      upserts.push({ currency, rateToCny });
+      upserts.push({ currency, ratePerCny });
     }
     return { upserts, deletes };
   }

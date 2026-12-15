@@ -4,6 +4,7 @@
  * 汇率存取。
  *
  * ★ 只有一张表：exchange_rates（currency CHAR(3) PRIMARY KEY）。
+ * ★ 口径：1 人民币 = rate_per_cny 单位外币（换算时 外币金额 ÷ 汇率 = 人民币）。
  * ★ 读给订单接口用；写只在「系统设置」里，且需要超管。
  * ★ listCurrencies() 返回订单库里真实出现过的币种 ——
  *   设置页据此把「还没配汇率的币种」也列出来，不用用户猜。
@@ -17,7 +18,7 @@ class ExchangeRateRepository {
 
   async listRates() {
     const result = await this.pool.query(
-      `SELECT currency, rate_to_cny::text AS rate_to_cny, source,
+      `SELECT currency, rate_per_cny::text AS rate_per_cny, source,
               to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS') AS updated_at
          FROM exchange_rates
         ORDER BY currency`,
@@ -47,13 +48,13 @@ class ExchangeRateRepository {
       await client.query('BEGIN');
       for (const row of rows) {
         await client.query(
-          `INSERT INTO exchange_rates (currency, rate_to_cny, source, updated_at)
+          `INSERT INTO exchange_rates (currency, rate_per_cny, source, updated_at)
            VALUES (upper($1), $2, 'MANUAL', now())
            ON CONFLICT (currency) DO UPDATE
-             SET rate_to_cny = EXCLUDED.rate_to_cny,
+             SET rate_per_cny = EXCLUDED.rate_per_cny,
                  source = 'MANUAL',
                  updated_at = now()`,
-          [row.currency, row.rateToCny],
+          [row.currency, row.ratePerCny],
         );
       }
       await client.query('COMMIT');

@@ -3279,7 +3279,7 @@ function createShopeeAnalyticsRouter({
       res.json({
         rates: await repo.listRates(),
         currencies: await repo.listCurrencies(),
-        basis: '1 单位外币 = X 人民币；历史订单按当前汇率换算，结果仅供展示。',
+        basis: '1 人民币 = X 外币；历史订单按当前汇率换算，结果仅供展示。',
       });
     } catch (error) { next(error); }
   });
@@ -3299,16 +3299,16 @@ function createShopeeAnalyticsRouter({
       const clean = [];
       for (const row of rows) {
         const currency = String((row && row.currency) || '').trim().toUpperCase();
-        const rateToCny = Number(row && row.rateToCny);
+        const ratePerCny = Number(row && (row.ratePerCny !== undefined ? row.ratePerCny : row.rate_per_cny));
         if (!/^[A-Z]{3}$/.test(currency) || currency === 'CNY') {
           res.status(400).json({ error: 'INVALID_CURRENCY', message: '币种必须是 3 位代码；CNY 固定为 1，无需配置' });
           return;
         }
-        if (!Number.isFinite(rateToCny) || !(rateToCny > 0) || rateToCny > 1e9) {
-          res.status(400).json({ error: 'INVALID_RATE', message: `${currency} 汇率必须是大于 0 的数字` });
+        if (!Number.isFinite(ratePerCny) || !(ratePerCny > 0) || ratePerCny > 1e9) {
+          res.status(400).json({ error: 'INVALID_RATE', message: `${currency} 汇率必须是大于 0 的数字（1 人民币 = X ${currency}）` });
           return;
         }
-        clean.push({ currency, rateToCny });
+        clean.push({ currency, ratePerCny });
       }
       const repo = new ExchangeRateRepository({ pool: db });
       res.json({ rates: await repo.upsertRates(clean) });
