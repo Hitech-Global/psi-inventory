@@ -1581,6 +1581,11 @@ window.psPrepareAmountInput=function(input){if(!input)return;const before=String
 window.psFormatAmountInput=function(input){if(!input)return;const raw=String(input.value==null?'':input.value).replace(/,/g,'').trim();if(raw===''){input.value='';return;}const n=Number(raw);if(!Number.isFinite(n))return;input.value=formatAmountInput(n,input.getAttribute('data-decimal-places'));};
 const psFormulaPreviewTimers = new Map();
 const psFormulaPreviewSequences = new Map();
+const psFormulaPreviewQueue = new Map();
+const psFormulaPreviewInteractiveQueue = new Map();
+const psFormulaPreviewActive = new Set();
+const PS_FORMULA_PREVIEW_MAX_ACTIVE = 4;
+let psFormulaPreviewSequence = 0;
 const psFormulaPreviewDomRows = new WeakMap();
 const psFormulaPreviewDomCells = new WeakMap();
 function psGetFormulaPreviewDomRow(skuCode){
@@ -1617,7 +1622,9 @@ function psGetFormulaPreviewDomCell(tableRow,fieldKey){
 function cancelPendingPriceSystemFormulaPreviews(){
  psFormulaPreviewTimers.forEach(timer=>clearTimeout(timer));
  psFormulaPreviewTimers.clear();
- psFormulaPreviewSequences.forEach((seq,sku)=>psFormulaPreviewSequences.set(sku,seq+1));
+ psFormulaPreviewQueue.clear();
+ psFormulaPreviewInteractiveQueue.clear();
+ psFormulaPreviewSequences.clear(); // globally unique sequence IDs prevent old responses matching new tasks
 }
 function updatePriceSystemFormulaPreview(skuCode,preview){
  const row=psGetCalculationRowBySku(skuCode);
@@ -1661,7 +1668,7 @@ function updatePriceSystemFormulaPreview(skuCode,preview){
 }
 async function runPriceSystemFormulaPreview(skuCode,schemeId,sequence){
  if(state.schemeId!==schemeId||psFormulaPreviewSequences.get(skuCode)!==sequence)return;
- const row=state.rows.find(item=>item.sku_code===skuCode);
+ const row=psGetCalculationRowBySku(skuCode);
  if(!row)return;
  const dirty=state.dirty[skuCode]||{};
  const context=Object.assign({},row.formula_context||{},row.values||{});
@@ -1679,17 +1686,53 @@ async function runPriceSystemFormulaPreview(skuCode,schemeId,sequence){
   if(state.schemeId===schemeId&&psFormulaPreviewSequences.get(skuCode)===sequence)err(error);
  }
 }
-function schedulePriceSystemFormulaPreview(skuCode){
+// Preview is read-only, but each request can perform multiple database reads.
+// Prefer interactive edits over queued post-save previews; do not scan the full bulk queue.
+function psTakeFormulaPreviewTask(queue){
+ for(const task of queue.values()){
+  if(psFormulaPreviewActive.has(task.key))continue;
+  queue.delete(task.key);
+  return task;
+ }
+ return null;
+}
+function psDrainFormulaPreviewQueue(){
+ while(psFormulaPreviewActive.size<PS_FORMULA_PREVIEW_MAX_ACTIVE){
+  const next=psTakeFormulaPreviewTask(psFormulaPreviewInteractiveQueue)||psTakeFormulaPreviewTask(psFormulaPreviewQueue);
+  if(!next)return;
+  const {key,schemeId,sequence}=next;
+  if(state.schemeId!==schemeId||psFormulaPreviewSequences.get(key)!==sequence){
+   if(psFormulaPreviewSequences.get(key)===sequence)psFormulaPreviewSequences.delete(key);
+   continue;
+  }
+  psFormulaPreviewActive.add(key);
+  const finish=()=>{
+   psFormulaPreviewActive.delete(key);
+   if(psFormulaPreviewSequences.get(key)===sequence)psFormulaPreviewSequences.delete(key);
+   psDrainFormulaPreviewQueue();
+  };
+  runPriceSystemFormulaPreview(key,schemeId,sequence).then(finish,finish);
+ }
+}
+function schedulePriceSystemFormulaPreview(skuCode,interactive=true){
  const key=String(skuCode||'');
  if(!key||!state.schemeId||!state.fields.some(field=>field.field_type==='formula'))return;
- const sequence=(psFormulaPreviewSequences.get(key)||0)+1;
+ const sequence=++psFormulaPreviewSequence;
  psFormulaPreviewSequences.set(key,sequence);
  const previous=psFormulaPreviewTimers.get(key);
  if(previous)clearTimeout(previous);
+ psFormulaPreviewQueue.delete(key);
+ psFormulaPreviewInteractiveQueue.delete(key);
  const schemeId=state.schemeId;
  const timer=setTimeout(()=>{
   psFormulaPreviewTimers.delete(key);
-  runPriceSystemFormulaPreview(key,schemeId,sequence);
+  if(state.schemeId!==schemeId||psFormulaPreviewSequences.get(key)!==sequence){
+   if(psFormulaPreviewSequences.get(key)===sequence)psFormulaPreviewSequences.delete(key);
+   return;
+  }
+  const queue=interactive?psFormulaPreviewInteractiveQueue:psFormulaPreviewQueue;
+  queue.set(key,{key,schemeId,sequence});
+  psDrainFormulaPreviewQueue();
  },220);
  psFormulaPreviewTimers.set(key,timer);
 }
@@ -1718,7 +1761,7 @@ function psApplySavedDirtySnapshot(snapshot,schemeId){
  const savedSkus=Object.keys(snapshot||{});
  savedSkus.forEach(sku=>{
   const saved=snapshot[sku]||{};
-  const row=state.rows.find(item=>String(item.sku_code)===String(sku));
+  const row=psGetCalculationRowBySku(sku);
   if(row){
    row.values=Object.assign({},row.values||{});
    Object.keys(saved).forEach(key=>{
@@ -1730,10 +1773,12 @@ function psApplySavedDirtySnapshot(snapshot,schemeId){
   }
   const tableRow=psGetFormulaPreviewDomRow(sku);
   if(!tableRow)return;
+  const inputsByField=new Map();
+  tableRow.querySelectorAll('input.ps-input[data-field]').forEach(el=>{const key=String(el.getAttribute('data-field'));if(!inputsByField.has(key))inputsByField.set(key,el);});
   Object.keys(saved).forEach(key=>{
    const current=state.dirty[sku]||{};
    const stillDirty=Object.prototype.hasOwnProperty.call(current,key);
-   let input=Array.from(tableRow.querySelectorAll('input.ps-input[data-field]')).find(el=>String(el.getAttribute('data-field'))===String(key));
+   let input=inputsByField.get(String(key));
    if(!input){
     const field=psGetCalculationFieldByKey(key);
     const table=tableRow.closest&&tableRow.closest('table');
@@ -1744,7 +1789,7 @@ function psApplySavedDirtySnapshot(snapshot,schemeId){
    if(input){
     input.classList.toggle('dirty',stillDirty);
     if(!stillDirty){
-     const field=key==='srp'?null:state.fields.find(item=>String(item.field_key)===String(key));
+     const field=key==='srp'?null:psGetCalculationFieldByKey(key);
      const value=key==='srp'?saved[key]:saved[key];
      const places=field&&field.decimal_places!=null?Math.max(0,Math.min(6,Number(field.decimal_places)||0)):2;
      input.value=value==null?'':(field&&(field.field_type==='amount'||(field.field_type!=='percent'&&field.display_format==='amount'))?formatAmountInput(value,places):(key==='srp'?formatAmountInput(value,2):String(value)));
@@ -1777,7 +1822,7 @@ window.psSaveChanges=async function(){
   });
   psSetDirtyState(state.dirty);
   psApplySavedDirtySnapshot(snapshot,schemeId);
-  Object.keys(snapshot).forEach(sku=>schedulePriceSystemFormulaPreview(sku));
+  Object.keys(snapshot).forEach(sku=>schedulePriceSystemFormulaPreview(sku,!!state.dirty[sku]));
   updateSave();
   const bottom=document.querySelector('#ps-root .ps-bottom span:last-child');
   if(bottom){const n=psDirtyCount();bottom.textContent=n?n+' unsaved':'';bottom.classList.toggle('ps-dirty',n>0);}
