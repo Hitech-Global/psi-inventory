@@ -447,6 +447,8 @@ jobs:
         run: node test/rp-suggested-qty-wheel.test.cjs
       - name: Test manual suggested quantity save consistency
         run: node --test test/rp-manual-suggested-qty-save.test.cjs
+      - name: Test WAC matrix bulk FX exact-date parity
+        run: node --test test/wac-matrix-fx-bulk.test.cjs
       - name: Test WAC history matrix and historical import
         run: node test/wac-history-import.test.cjs
       - name: Test WAC batch exclusion and restore

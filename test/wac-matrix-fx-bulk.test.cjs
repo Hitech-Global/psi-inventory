@@ -1,0 +1,24 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+process.env.DB_DRIVER='sqlite';process.env.DB_PATH=':memory:';process.env.NODE_ENV='test';
+const db=require('../db');
+const {loadWacMatrixFxCache,resolveExactRmbToLocalRate}=require('../server');
+db.initDatabase();
+test('batch exact-date FX preserves latest/direct/reverse/missing semantics',async()=>{
+ const add=(id,from,to,date,rate,created)=>db.run('INSERT INTO exchange_rates(id,from_currency,to_currency,rate,rate_date,rate_type,created_at) VALUES (?,?,?,?,?,?,?)',[id,from,to,rate,date,'realtime',created]);
+ const d='2039-03-01',d2='2039-03-02',d3='2039-03-03',d4='2039-03-04';
+ add('bulk1','RMB','IDR',d,2500,'2039-03-01 00:00:00');
+ add('bulk2','RMB','IDR',d,2600,'2039-03-01 01:00:00');
+ add('bulk3','IDR','RMB',d,0.001,'2039-03-01 02:00:00');
+ add('bulk4','IDR','RMB',d2,0.0004,'2039-03-02 01:00:00');
+ add('bulk5','RMB','IDR',d3,2400,'2039-03-03 00:00:00');
+ add('bulk6','RMB','IDR',d3,0,'2039-03-03 01:00:00');
+ add('bulk7','IDR','RMB',d3,0.0005,'2039-03-03 01:00:00');
+ const rows=[d,d2,d3,d4].map(fx_rate_date=>({local_currency:'IDR',fx_rate_date}));
+ for(let i=0;i<46;i++)rows.push({local_currency:'IDR',fx_rate_date:new Date(Date.UTC(2039,3,i+1)).toISOString().slice(0,10)});
+ let calls=0;const cache=await loadWacMatrixFxCache(rows,async(sql,p)=>{calls++;return db.query(sql,p).rows;});
+ assert.equal(calls,1);assert.equal(cache.size,50);
+ for(const r of rows)assert.deepEqual(resolveExactRmbToLocalRate(r.local_currency,r.fx_rate_date,cache),resolveExactRmbToLocalRate(r.local_currency,r.fx_rate_date,new Map()));
+ assert.equal(cache.get('IDR|'+d).rate,2600);assert.equal(cache.get('IDR|'+d2).rate,2500);assert.equal(cache.get('IDR|'+d3).rate,2000);assert.equal(cache.get('IDR|'+d4),null);
+ const no=await loadWacMatrixFxCache([{local_currency:'IDR',fx_rate_date:d,rmb_to_local_rate:100},{local_currency:'RMB',fx_rate_date:d},{local_currency:'IDR',fx_rate_date:''}],async()=>{throw Error('unexpected read');});assert.equal(no.size,0);
+});
