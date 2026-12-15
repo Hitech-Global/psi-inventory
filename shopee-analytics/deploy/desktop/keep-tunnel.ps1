@@ -50,7 +50,14 @@
 param(
   [string]$ProbeUrl = 'https://analytics.hitechanalysis.top/',
   [int]$ProbeIntervalSeconds = 15,
-  [int]$RotateIntervalMinutes = 30,
+  # ★ 30 → 360 分钟（2026-12-15）。
+  #   每次轮换都会**杀掉当前 connector**，而边缘会缓存指向这个死 connector 的路由
+  #   ⇒ 那个边缘随后就是 502。轮换越频繁，被污染的边缘越多。
+  #   30 分钟一次太密（2026-12-15 实测每一轮都在制造新的坏边缘）。
+  #   连接老化是小时级的问题，6 小时一次足够；
+  #   而且现在**香港中转机上还有一个常驻 connector**，美西这条即便老化，
+  #   亚洲用户也照样有直连。
+  [int]$RotateIntervalMinutes = 360,
   [int]$FailuresBeforeRotate = 2,
   [string]$CloudflaredExe = 'C:\cloudflared\cloudflared.exe',
   [string]$ConfigPath = 'C:\cloudflared\.cloudflared\config.yml',
@@ -250,8 +257,26 @@ while ($true) {
   $minutesSinceRotation = ((Get-Date) - $lastRotation).TotalMinutes
   $dueForRotation = $minutesSinceRotation -ge $RotateIntervalMinutes
 
-  if ($failures -ge $FailuresBeforeRotate -or $dueForRotation) {
-    $reason = if ($failures -ge $FailuresBeforeRotate) { 'the public site is failing' } else { 'scheduled rotation' }
+  # ★★ 公网探测失败**不再**触发轮换（2026-12-15 实测出来的）。
+  #
+  #   当时的故障是：Cloudflare 的某些边缘（NRT/东京）缓存了指向**已死 connector**
+  #   的路由 ⇒ 中国用户落到那个边缘就是 502。
+  #   而这个 502 是**边缘侧**的问题，不是本机实例的问题 ——
+  #   于是旧逻辑（探测失败就轮换）做了一件最坏的事：
+  #   **轮换会杀掉当前 connector，制造一个新的死 connector**，
+  #   更多边缘于是缓存了新的死路由，探测继续失败，继续轮换 ——
+  #   「轮换 → 更多 502 → 更多轮换」的恶性循环。
+  #
+  #   ★ 实例真的死了不需要靠探测兜底：上面那段
+  #     「no instance running; starting one」已经在管了。
+  if ($failures -ge $FailuresBeforeRotate) {
+    Write-TunnelLog ('public probe keeps failing (code=' + $code + ') but NOT rotating: ' +
+      'a 502 from the public side is an edge-side problem (the edge cached a dead connector route); ' +
+      'rotating would only create another dead connector.')
+  }
+
+  if ($dueForRotation) {
+    $reason = 'scheduled rotation'
     Write-TunnelLog ('rotating the tunnel because ' + $reason)
     $current = Rotate-Tunnel $current
     $failures = 0

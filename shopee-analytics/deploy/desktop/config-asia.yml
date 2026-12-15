@@ -1,0 +1,14 @@
+tunnel: 05c600cd-10cf-4503-9488-1f0dba062df1
+credentials-file: /root/.cloudflared/05c600cd-10cf-4503-9488-1f0dba062df1.json
+protocol: http2
+# ★ 必须是**字符串**。写成 `edge-ip-version: 4`（不带引号）会被 YAML 解析成整数，
+#   cloudflared 直接拒绝启动：
+#     expected string found int for edge-ip-version
+edge-ip-version: "4"
+
+ingress:
+  - hostname: analytics.hitechanalysis.top
+    service: http://127.0.0.1:13090
+  - hostname: auth.hitechanalysis.top
+    service: http://127.0.0.1:13091
+  - service: http_status:404

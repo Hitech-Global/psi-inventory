@@ -100,6 +100,27 @@ if (-not (Test-Path $KeeperScript)) {
 }
 Write-Step ('found ' + $KeeperScript)
 
+# ★ 顺带部署**同目录**的配套脚本到 C:\cloudflared。
+#   这些脚本与 keeper 是同一套东西，缺一个整条链就不完整：
+#     tunnel-relay.ps1        建立到中转机的 ssh -R 反向隧道
+#     tunnel-relay-keeper.ps1 每分钟探活，隧道断了就重连
+#     reset-edge.ps1          应急：清掉边缘缓存的「死 connector」路由
+#   ★ 必须写成 **UTF-8 with BOM** —— PowerShell 5.1 读无 BOM 的 UTF-8 会按 ANSI 解析，
+#     中文注释会直接把语法搞崩（报「字符串缺少终止符」）。
+$scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+foreach ($companion in @('tunnel-relay.ps1', 'tunnel-relay-keeper.ps1', 'reset-edge.ps1')) {
+  $src = Join-Path $scriptDir $companion
+  if (-not (Test-Path $src)) { continue }
+  $dst = Join-Path 'C:\cloudflared' $companion
+  try {
+    $content = [IO.File]::ReadAllText($src, (New-Object System.Text.UTF8Encoding($false)))
+    [IO.File]::WriteAllText($dst, $content, (New-Object System.Text.UTF8Encoding($true)))
+    Write-Step ('deployed ' + $companion)
+  } catch {
+    Write-Step ('could not deploy ' + $companion + ': ' + $_.Exception.Message)
+  }
+}
+
 # ── 3. 注册守护计划任务 ────────────────────────────────────────
 Write-Host '[3/4] registering the keeper task' -ForegroundColor Yellow
 
