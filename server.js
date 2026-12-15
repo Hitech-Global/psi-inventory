@@ -5388,7 +5388,7 @@ function resolveWacHistoryCurrency(country, preferredCurrency) {
 }
 
 // 只读取汇率表中的精确日期快照；没有该日期记录就返回 null，绝不回退到今天/最近日期。
-function resolveExactRmbToLocalRate(localCurrency, date, cache) {
+function resolveExactRmbToLocalRate(localCurrency, date, cache, readRate = queryOne) {
   const currency = String(localCurrency || '').trim().toUpperCase();
   const rateDate = normalizeWacHistoryDate(date);
   if (!currency || !rateDate) return null;
@@ -5397,7 +5397,7 @@ function resolveExactRmbToLocalRate(localCurrency, date, cache) {
   }
   const key = currency + '|' + rateDate;
   if (cache && cache.has(key)) return cache.get(key);
-  const direct = queryOne(
+  const direct = readRate(
     'SELECT rate, rate_date FROM exchange_rates WHERE from_currency = ? AND to_currency = ? AND rate_date = ? AND rate_type = ? ORDER BY created_at DESC, id DESC LIMIT 1',
     ['RMB', currency, rateDate, 'realtime']
   );
@@ -5406,7 +5406,7 @@ function resolveExactRmbToLocalRate(localCurrency, date, cache) {
     if (cache) cache.set(key, result);
     return result;
   }
-  const reverse = queryOne(
+  const reverse = readRate(
     'SELECT rate, rate_date FROM exchange_rates WHERE from_currency = ? AND to_currency = ? AND rate_date = ? AND rate_type = ? ORDER BY created_at DESC, id DESC LIMIT 1',
     [currency, 'RMB', rateDate, 'realtime']
   );
@@ -22009,9 +22009,32 @@ app.post('/api/wac/history-import', requireApiPermission('ci_edit'), asyncHandle
 }));
 
 /* WAC历史矩阵：只读取已锁定且未冲销的历史记录；历史汇率只取保存快照或精确日期汇率。 */
-app.get('/api/wac/history-matrix', requireApiPermission('ci_view'), asyncHandler((req, res) => {
+// WAC matrix: batch exact-date fallback FX reads, using the original resolver.
+// Confirmed snapshots and import semantics remain unchanged.
+async function loadWacMatrixFxCache(rows, aq) {
+  const needed=new Map(),cache=new Map();
+  for(const r of rows){
+    const currency=String(r.local_currency||'').trim().toUpperCase();
+    const date=normalizeWacHistoryDate(r.fx_rate_date),stored=Number(r.rmb_to_local_rate);
+    if((Number.isFinite(stored)&&stored>0)||!date||!currency||currency==='RMB'||currency==='CNY')continue;
+    needed.set(currency+'|'+date,{currency,date});
+  }
+  const keys=[...needed.values()],latest=new Map();
+  const rateKey=(from,to,date)=>JSON.stringify([from,to,date]);
+  for(let i=0;i<keys.length;i+=200){
+    const part=keys.slice(i,i+200),dates=[...new Set(part.map(k=>k.date))],currencies=[...new Set(part.map(k=>k.currency))];
+    const ph=a=>a.map(()=>'?').join(',');
+    const found=await aq("SELECT from_currency,to_currency,rate,rate_date FROM exchange_rates WHERE rate_type=? AND rate_date IN ("+ph(dates)+") AND ((from_currency=? AND to_currency IN ("+ph(currencies)+")) OR (to_currency=? AND from_currency IN ("+ph(currencies)+"))) ORDER BY created_at DESC,id DESC",['realtime',...dates,'RMB',...currencies,'RMB',...currencies]);
+    for(const r of found){const k=rateKey(r.from_currency,r.to_currency,r.rate_date);if(!latest.has(k))latest.set(k,r);}
+  }
+  for(const {currency,date} of keys)resolveExactRmbToLocalRate(currency,date,cache,(_sql,p)=>latest.get(rateKey(p[0],p[1],p[2])));
+  return cache;
+}
+
+app.get('/api/wac/history-matrix', requireApiPermission('ci_view'), asyncHandler(async (req, res) => {
   try {
-    const rows = query(
+    const readMatrix=async aq=>{
+    const rows = await aq(
       "SELECT wh.sku_code, wh.model, wh.brand, wh.country, wh.warehouse, " +
       "wh.new_avg_cost, wh.original_avg_cost, wh.original_qty, wh.inbound_qty, " +
       "wh.confirmed_at, wh.version_no, wh.ci_no, wh.po_no, wh.pi_no, wh.effective_end_date, " +
@@ -22024,16 +22047,15 @@ app.get('/api/wac/history-matrix', requireApiPermission('ci_view'), asyncHandler
       "WHERE COALESCE(wh.is_locked, 0) = 1 " +
       "AND COALESCE(wh.confirmation_status, 'confirmed') NOT IN ('reversed', 'void', 'cancelled') " +
       "AND wh.confirmed_at IS NOT NULL " +
-      "ORDER BY wh.confirmed_at DESC, wh.version_no DESC LIMIT 20000"
-    ).rows;
+      "ORDER BY wh.confirmed_at DESC, wh.version_no DESC LIMIT 20000", []
+    );
 
-    const currencyRows = query('SELECT name, default_currency FROM countries').rows;
+    const currencyRows = await aq('SELECT name, default_currency FROM countries',[]);
     const currencyByCountry = new Map();
     currencyRows.forEach(r => {
       const code = String(r.default_currency || '').trim().toUpperCase();
       if (r.name && code) currencyByCountry.set(String(r.name), code === 'CNY' ? 'RMB' : code);
     });
-    const fxCache = new Map();
     rows.forEach(r => {
       const rawCountry = String(r.country || '').trim();
       const canonicalCountry = (typeof COUNTRY_ALIAS_MAP !== 'undefined' && COUNTRY_ALIAS_MAP[rawCountry]) || rawCountry;
@@ -22043,6 +22065,10 @@ app.get('/api/wac/history-matrix', requireApiPermission('ci_view'), asyncHandler
       r.last_inbound_date = String(r.last_inbound_date || '').slice(0, 10);
       const fxDate = normalizeWacHistoryDate(r.fx_rate_date) || '';
       r.fx_rate_date = fxDate;
+    });
+    const fxCache=await loadWacMatrixFxCache(rows,aq);
+    rows.forEach(r=>{
+      const fxDate=r.fx_rate_date;
       const storedRate = Number(r.rmb_to_local_rate);
       if (Number.isFinite(storedRate) && storedRate > 0) {
         r.rmb_to_local_rate = storedRate;
@@ -22055,7 +22081,10 @@ app.get('/api/wac/history-matrix', requireApiPermission('ci_view'), asyncHandler
     });
 
     const distinct = (field) => [...new Set(rows.map(r => String(r[field] || '').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
-    res.json({ rows, filters: { brands: distinct('brand'), countries: distinct('country'), warehouses: distinct('warehouse') } });
+    return { rows, filters: { brands: distinct('brand'), countries: distinct('country'), warehouses: distinct('warehouse') } };
+    };
+    const isPg=(process.env.DB_DRIVER||'sqlite').toLowerCase()==='pg';
+    res.json(isPg?await withAsyncPoolClient(readMatrix):await readMatrix(async(sql,params)=>query(sql,params||[]).rows));
   } catch (e) { res.status(500).json({ error: e.message }); }
 }));
 
@@ -25273,6 +25302,8 @@ if (require.main === module) {
 
 // PAY-CORE P0-1：供 scripts/backfill-payable-items.js 复用，不影响运行时
 module.exports = {
+  loadWacMatrixFxCache,
+  resolveExactRmbToLocalRate,
   runReadPlanAsync,
   computeOperatingCIBalancePaymentFactsBulkPlan,
   computeHistoricalCIPaymentFactsBulkPlan,
