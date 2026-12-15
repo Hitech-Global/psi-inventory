@@ -161,3 +161,37 @@ test('save label does not replace the button content when dirty count is unchang
  count=2;ctx.updateSave();assert.equal(writes,2);assert.match(html,/\(2\)/);
  count=0;ctx.updateSave();assert.equal(disabled,true);assert.equal(writes,3);
 });
+
+test('frozen cell patch avoids unchanged writes and clears stale styles after columns move',()=>{
+ let writes=0,hidden=new Set(),selected='b';
+ function makeCell(){
+  const classes=new Set();let left='';
+  return {classes,style:{get left(){return left;},set left(v){left=v;writes++;}},classList:{contains:k=>classes.has(k),add(k){classes.add(k);writes++;},remove(...ks){ks.forEach(k=>classes.delete(k));writes++;},toggle(k,on){if(on)classes.add(k);else classes.delete(k);writes++;}},getBoundingClientRect:()=>({width:100})};
+ }
+ const keys=['a','b','c','d','e'];
+ const original=Array.from({length:3},()=>keys.map(makeCell));
+ const rows=original.map(cells=>({cells:cells.slice()}));
+ const table={rows,tHead:{rows:[rows[0]]}};
+ const ctx={psFreezeColumnOptions:()=>[{key:'none'},...keys.map(key=>({key,hidden:hidden.has(key)}))],psCurrentFreezeFieldKey:()=>selected};
+ vm.runInNewContext(section('const psFrozenCellsByTable','let psProjectedWacActiveCell'),ctx);
+ const root={querySelector:()=>table};
+ function apply(){ctx.psApplyFrozenColumns(root);}
+ function visibility(){rows.forEach((r,i)=>{r.cells=original[i].filter((_,j)=>!hidden.has(keys[j]));});}
+ apply();assert.equal(original[1][0].style.left,'0px');assert.equal(original[1][1].style.left,'100px');
+ const initialWrites=writes;apply();assert.equal(writes,initialWrites);
+ hidden.add('a');visibility();apply();
+ assert.equal(original[1][0].classes.has('ps-frozen-cell'),false);assert.equal(original[1][0].style.left,'');
+ assert.equal(original[1][1].style.left,'0px');assert.equal(original[1][1].classes.has('ps-frozen-last'),true);
+ hidden.clear();visibility();selected='a';apply();
+ assert.equal(original[1][0].classes.has('ps-frozen-last'),true);assert.equal(original[1][1].classes.has('ps-frozen-cell'),false);
+ assert.equal(original[1][1].style.left,'');
+ selected='none';apply();for(const row of original)for(const cell of row){assert.equal(cell.classes.size,0);assert.equal(cell.style.left,'');}
+});
+test('unchanged field visibility returns before scanning SKU rows',()=>{
+ const table={tHead:{rows:[{}]},tBodies:[{get rows(){throw Error('unexpected row scan');}}]};
+ const ctx={state:{fields:[]},psGetVisibleSystemColumns:()=>[{key:'a'}],psGetVisibleFields:()=>[{id:'b'}]};
+ vm.runInNewContext(section('const psTableColumnCache','function psSortValueAttr'),ctx);
+ ctx.table=table;
+ vm.runInNewContext("psTableColumnCache.set(table,{keys:['a','b']})",ctx);
+ assert.equal(ctx.psApplyTableColumnVisibility({querySelector:()=>table}),true);
+});

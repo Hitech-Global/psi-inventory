@@ -577,7 +577,7 @@ function psCurrentFreezeFieldKey(){
  const key=raw==null||String(raw)===''?'__sku':String(raw);
  return psFreezeColumnOptions().some(option=>option.key===key)?key:'__sku';
 }
-const psFrozenColumnCountByTable=new WeakMap();
+const psFrozenCellsByTable=new WeakMap();
 function psApplyFrozenColumns(root){
  const table=root&&root.querySelector?root.querySelector('.ps-table-wrap table'):null;
  if(!table||!table.tHead||!table.tHead.rows.length)return;
@@ -596,7 +596,8 @@ function psApplyFrozenColumns(root){
   }
  }
  const freezeCount=targetIndex<0?0:targetIndex+1;
- const previousCount=psFrozenColumnCountByTable.get(table)||0;
+ const previousCells=psFrozenCellsByTable.get(table)||new Set();
+ const nextCells=new Set();
  const headerCells=table.tHead.rows[0].cells;
  // Measure header widths before touching table cells, avoiding layout read/write interleaving.
  const offsets=new Array(freezeCount);
@@ -606,26 +607,28 @@ function psApplyFrozenColumns(root){
   const header=headerCells[column];
   if(header)left+=header.getBoundingClientRect().width||header.offsetWidth||0;
  }
- // Visit each row once. Only columns affected by the old/new freeze boundary are touched;
- // this avoids a full-table selector scan followed by one full row scan per frozen column.
+ // Track actual cells, not their old column indexes: hiding/restoring a column moves nodes.
+ // Only write changed sticky styles; clear obsolete styles even on detached cells.
  const rows=table.rows;
- const affectedCount=Math.max(previousCount,freezeCount);
- for(let rowIndex=0;rowIndex<rows.length;rowIndex++){
+ const leftValues=offsets.map(offset=>offset+'px');
+ for(let rowIndex=0;freezeCount&&rowIndex<rows.length;rowIndex++){
   const cells=rows[rowIndex].cells;
-  for(let column=0;column<affectedCount;column++){
+  for(let column=0;column<freezeCount;column++){
    const cell=cells[column];
    if(!cell)continue;
-   if(column<freezeCount){
-    cell.classList.add('ps-frozen-cell');
-    cell.style.left=offsets[column]+'px';
-    cell.classList.toggle('ps-frozen-last',column===freezeCount-1);
-   }else{
-    cell.classList.remove('ps-frozen-cell','ps-frozen-last');
-    cell.style.left='';
-   }
+   nextCells.add(cell);
+   if(!cell.classList.contains('ps-frozen-cell'))cell.classList.add('ps-frozen-cell');
+   if(cell.style.left!==leftValues[column])cell.style.left=leftValues[column];
+   const last=column===freezeCount-1;
+   if(cell.classList.contains('ps-frozen-last')!==last)cell.classList.toggle('ps-frozen-last',last);
   }
  }
- psFrozenColumnCountByTable.set(table,freezeCount);
+ previousCells.forEach(cell=>{
+  if(nextCells.has(cell))return;
+  cell.classList.remove('ps-frozen-cell','ps-frozen-last');
+  if(cell.style.left)cell.style.left='';
+ });
+ psFrozenCellsByTable.set(table,nextCells);
 }
 let psProjectedWacActiveCell = null;
 
@@ -1366,6 +1369,7 @@ function psApplyTableColumnVisibility(root){
  if(!table||!cache||!table.tHead||!table.tHead.rows.length||!table.tBodies||!table.tBodies[0])return false;
  const desired=psGetVisibleSystemColumns().map(column=>String(column.key)).concat(psGetVisibleFields(state.fields).map(field=>String(field.id)));
  let current=cache.keys.slice();
+ if(desired.length===current.length&&desired.every((key,index)=>key===current[index]))return true;
  const bodyRows=Array.from(table.tBodies[0].rows);
  const additions=desired.filter(key=>!current.includes(key));
  const headerRow=table.tHead.rows[0];
