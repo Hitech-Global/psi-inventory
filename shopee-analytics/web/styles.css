@@ -2426,3 +2426,71 @@ tbody tr[data-campaign]:hover,.item-table-wrap tbody tr[data-item]:hover,
 .sp-opt[aria-selected="true"] .sp-opt-main{font-weight:600}
 .sp-opt.sp-disabled{opacity:.45;cursor:not-allowed}
 .sp-opt-main{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* P0–P3 优化路线图面板 */
+.opt-panel{margin-bottom:14px}
+.opt-grade{font-size:11px;color:var(--ink-2)}
+.opt-grade b{color:#0071e3}
+.matrix-table{matrix-table-layout:auto}
+.matrix-table th.matrix-domain{text-align:center;white-space:nowrap;font-size:11px}
+.matrix-cell{text-align:center!important;padding:6px!important}
+.matrix-pill{display:inline-flex;flex-direction:column;align-items:center;gap:1px;min-width:52px;border-radius:8px;padding:4px 6px;font-size:14px;line-height:1;cursor:help}
+.matrix-pill-label{font-size:9px;font-weight:600;white-space:nowrap}
+.tone-good{color:#16843c;background:#e7f7ec}
+.tone-warn{color:#966300;background:#fff4d9}
+.tone-info{color:#0567c5;background:#eef6ff}
+.matrix-shop strong{font-size:12px}
+.matrix-shop-sub{display:block;font-size:9px;color:var(--ink-3);margin-top:2px}
+.matrix-count{text-align:center!important;font-weight:700;color:var(--ink-2)}
+.opt-legend{display:flex;flex-wrap:wrap;gap:14px;padding:10px 16px;color:var(--ink-2);font-size:11px;border-top:1px solid var(--line-soft)}
+.opt-legend b{font-size:13px;margin-right:3px}
+.opt-limitation{flex:1 1 100%;color:var(--ink-3);font-size:10px}
+.opt-notice{padding:10px 13px;margin:12px 16px 0;border-radius:10px;font-size:11.5px;line-height:1.6}
+.opt-notice.info{border:1px solid #d8e8fb;background:#f4f9ff;color:#3a5c7a}
+.opt-notice.warn{border:1px solid #f2c8bf;background:#fff9f7;color:#b9361d}
+.opt-notice-title{font-weight:750;margin-bottom:3px}
+.opt-notice-body a{color:#0071e3;text-decoration:none;font-weight:650}
+.opt-metric-note{display:flex;align-items:baseline;gap:10px;margin-bottom:14px;padding:10px 13px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink-2);font-size:11px;line-height:1.6}
+.opt-metric-note-badge{flex:0 0 auto;font-size:10px;font-weight:800;letter-spacing:.05em;color:#fff;background:#0071e3;border-radius:6px;padding:2px 7px}
+
+/* ── 订单统计 / 订单地区分布 ─────────────────────────────────────────
+   与全局 view-tabs 同一套页签；趋势图是内联 SVG，地区地图用高德底图。 */
+.orders-layout-note{font-size:12px;line-height:1.6;color:#6b7280;background:#f8f9fb;border:1px solid #eceff3;border-radius:10px;padding:9px 12px;margin:0 0 14px}
+.orders-trend-panel{margin-bottom:16px}
+.orders-trend-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.orders-granularity{margin:0}
+.orders-trend{width:100%;overflow-x:auto;padding:6px 0}
+.orders-trend svg{display:block;min-width:640px}
+.orders-trend-empty{padding:36px 12px;text-align:center;color:#9aa0a6;font-size:13px}
+.orders-trend-legend{display:flex;gap:18px;flex-wrap:wrap;margin-top:6px;font-size:11px;color:#6b7280}
+.orders-trend-legend-item{display:inline-flex;align-items:center;gap:6px}
+.orders-trend-legend-item .dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+.orders-trend-legend-item .dot.blue{background:#2f6fed}
+.orders-trend-legend-item .dot.orange{background:#e8833a}
+.orders-caveat{margin-top:10px;padding:8px 11px;border-radius:8px;background:#fff8ea;border:1px solid #fedf89;color:#8a5a00;font-size:11px;line-height:1.6}
+.orders-region-toolbar{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;margin-bottom:14px}
+.orders-region-toolbar label{display:flex;flex-direction:column;gap:4px;font-size:11px;color:#6b7280}
+.orders-region-toolbar select,.orders-region-toolbar input[type="search"]{min-width:180px;padding:7px 9px;border:1px solid #d9dce2;border-radius:8px;font-size:12px;background:#fff}
+.orders-region-toolbar input[type="search"]{min-width:240px}
+.orders-region-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:1100px){.orders-region-grid{grid-template-columns:1fr}}
+.orders-region-map{width:100%;height:420px;border-radius:10px;background:#eef3f7;overflow:hidden}
+.orders-map-placeholder{display:flex;flex-direction:column;gap:8px;align-items:center;justify-content:center;height:100%;padding:24px;text-align:center;color:#6b7280}
+.orders-map-placeholder strong{font-size:14px;color:#3a3a3c}
+.orders-map-placeholder span{font-size:12px;line-height:1.6;max-width:420px}
+.orders-map-note{margin-top:9px;font-size:11px;line-height:1.6;color:#6b7280}
+.orders-map-note code{background:#f2f2f7;padding:1px 5px;border-radius:4px;font-size:10px}
+.orders-region-rank-panel .apps-table td.num{text-align:right}
+.orders-money-line{display:block;line-height:1.45;font-variant-numeric:tabular-nums}
+.orders-money-line small{font-size:10px;font-weight:500;color:#6b7280}
+
+/* P1–P3 决策面板补充样式 */
+.opt-two-col{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;padding:12px 16px 4px}
+.opt-subhead{font-size:11px;font-weight:800;letter-spacing:.03em;color:var(--ink-2);margin:12px 16px 8px;padding-left:9px;border-left:3px solid var(--accent)}
+.opt-subhead.waste{border-left-color:#b9361d;color:#b9361d}
+.opt-subhead.scale{border-left-color:#16843c;color:#16843c}
+.opt-mini-kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;padding:12px 16px}
+.opt-mini-kpi>div{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--surface-sunk)}
+.opt-mini-kpi span{display:block;font-size:10px;color:var(--ink-3)}
+.opt-mini-kpi b{display:block;font-size:20px;font-weight:600;margin-top:4px;letter-spacing:-.02em}
+.opt-limitation-inline{padding:8px 16px 14px;color:var(--ink-3);font-size:10px;line-height:1.6}

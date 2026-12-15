@@ -1,0 +1,364 @@
+/* global window, document */
+'use strict';
+
+/**
+ * 系统优化路线图（P0–P3）的前端呈现层。
+ *
+ * 不侵入 app.js —— 监听 app.js 已经派发的 shopee:view-changed，
+ * 只在对应视图动态插入面板，失败时只在本面板内报错，不影响主页面。
+ *
+ * 面板：
+ *   P0-① 数据健康度矩阵（status 视图顶部）
+ *   P0-② Brand Portal 授权引导（矩阵内 + connections 视图）
+ *   P0-③ 指标口径标签（overview KPI 区）
+ */
+
+(function () {
+  const BASE = '/api/shopee-analytics';
+
+  function esc(value) {
+    return String(value === null || value === undefined ? '' : value)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  async function getJson(url) {
+    const response = await fetch(url, { headers: { accept: 'application/json' } });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.message || payload.error || `HTTP ${response.status}`);
+    return payload;
+  }
+
+  function toneOf(status) {
+    if (status === 'ok') return 'good';
+    if (status === 'needs_brand_portal' || status === 'no_endpoint') return 'info';
+    return 'warn';
+  }
+
+  // ── P0-① 数据健康度矩阵 ────────────────────────────────────
+  function matrixHtml(payload) {
+    const domains = payload.domains || [];
+    const shops = payload.shops || [];
+    const head = domains.map(d => `<th class="matrix-domain" title="${esc(d.key)}">${esc(d.label)}</th>`).join('');
+    const rows = shops.map(shop => {
+      const cells = domains.map(d => {
+        const cell = (shop.cells || []).find(c => c.key === d.key);
+        if (!cell) return `<td class="matrix-cell"><span class="matrix-pill tone-warn">—</span></td>`;
+        const tone = toneOf(cell.status);
+        const title = `${cell.statusLabel} · ${cell.rows} 行${cell.lastDate ? ' · 至 ' + cell.lastDate : ''} · ${cell.hint}`;
+        const mark = cell.status === 'ok' ? '●' : (cell.status === 'needs_brand_portal' ? '◇' : '○');
+        return `<td class="matrix-cell"><span class="matrix-pill tone-${tone}" title="${esc(title)}">${mark}<span class="matrix-pill-label">${esc(cell.statusLabel)}</span></span></td>`;
+      }).join('');
+      return `<tr>
+        <td class="matrix-shop"><strong>${esc(shop.shopName)}</strong><span class="matrix-shop-sub">${esc(shop.countryCode)} · ${esc(shop.brandCode)}</span></td>
+        ${cells}
+        <td class="matrix-count">${shop.okCount}/${shop.cells.length}</td>
+      </tr>`;
+    }).join('');
+
+    const bpShops = shops.filter(s => (s.cells || []).some(c => c.key === 'shopBi' && c.status === 'needs_brand_portal'));
+    const bpNotice = bpShops.length
+      ? `<div class="opt-notice info">
+           <div class="opt-notice-title">◇ ${bpShops.length} 家店的访客 / 店铺 BI / 直播总览需要 Brand Portal 授权</div>
+           <div class="opt-notice-body">这些域平台只通过 Brand Portal（品牌主体）提供，未授权时无法自动同步，只能靠卖家中心导出导入。
+           「直播应用」授权了也不够——平台上没有「列出这家店播过哪几场」的端点。
+           <a href="/connections.html" target="_blank" rel="noopener">去平台接入页授权 →</a></div>
+         </div>`
+      : '';
+
+    return `<section class="panel opt-panel" id="optHealthMatrixPanel">
+      <div class="panel-head">
+        <div>
+          <h2>数据健康度矩阵</h2>
+          <p>一家店 × 一个数据域 = 一格。一眼看出哪个域有数、哪个域空着、空的原因是什么。悬停可看详情与原因。</p>
+        </div>
+        <div class="panel-head-actions">
+          <span class="opt-grade">来源等级 <b>A</b> · 数据库一手统计</span>
+          <button class="ghost" type="button" id="optMatrixRefresh">刷新</button>
+        </div>
+      </div>
+      ${bpNotice}
+      <div class="table-wrap status-table-wrap">
+        <table class="matrix-table">
+          <thead><tr><th>店铺</th>${head}<th>有数/总域</th></tr></thead>
+          <tbody>${rows || '<tr><td colspan="' + (domains.length + 2) + '" class="empty">没有已激活的店铺。</td></tr>'}</tbody>
+        </table>
+      </div>
+      <div class="opt-legend">
+        <span><b class="tone-good">●</b> 有数据</span>
+        <span><b class="tone-warn">○</b> 无数据/未同步</span>
+        <span><b class="tone-info">◇</b> 需 Brand Portal</span>
+        <span class="opt-limitation">行数只表示有落库，不代表覆盖完整日期；具体缺口见下方「全部店铺数据状态」。</span>
+      </div>
+    </section>`;
+  }
+
+  function showMatrixError(message) {
+    const host = document.getElementById('optHealthMatrixHost');
+    if (!host) return;
+    host.innerHTML = `<section class="panel opt-panel"><div class="panel-head"><h2>数据健康度矩阵</h2></div>
+      <div class="opt-notice warn"><div class="opt-notice-title">读取失败</div><div class="opt-notice-body">${esc(message)}</div></div></section>`;
+  }
+
+  let matrixLoaded = false;
+  async function loadHealthMatrix(force) {
+    const host = document.getElementById('optHealthMatrixHost');
+    if (!host) return;
+    if (matrixLoaded && !force) return;
+    try {
+      const payload = await getJson(`${BASE}/optimization/health-matrix`);
+      host.innerHTML = matrixHtml(payload);
+      matrixLoaded = true;
+      const refresh = document.getElementById('optMatrixRefresh');
+      if (refresh) refresh.addEventListener('click', () => loadHealthMatrix(true));
+    } catch (error) {
+      showMatrixError(error.message);
+    }
+  }
+
+  // 在 status 视图顶部放一个宿主容器（幂等）。
+  function ensureMatrixHost() {
+    const view = document.getElementById('view-status');
+    if (!view) return;
+    if (document.getElementById('optHealthMatrixHost')) return;
+    const host = document.createElement('div');
+    host.id = 'optHealthMatrixHost';
+    view.insertBefore(host, view.firstChild);
+  }
+
+  // ── P0-③ 指标口径标签（overview）──────────────────────────
+  function ensureMetricSourcesNote() {
+    const view = document.getElementById('view-overview');
+    if (!view || document.getElementById('optMetricSourcesNote')) return;
+    const note = document.createElement('div');
+    note.id = 'optMetricSourcesNote';
+    note.className = 'opt-metric-note';
+    note.innerHTML = `<span class="opt-metric-note-badge">口径</span>
+      总览里的销售额 / 订单来自「店铺 BI 报表或订单汇总」，访客 / 点击只有卖家中心导出才有（API 取不到）。
+      每个数都标了来源：API 同步会自己更新，导出导入只到导入那天。来源等级 A（一手）/ B（官方端点）/ C（页面核对）。`;
+    view.insertBefore(note, view.firstChild);
+  }
+
+  // ── P1-① 广告决策台（ads 视图）─────────────────────────────
+  function fmtNum(v) {
+    const n = Number(v) || 0;
+    if (n >= 1e6) return (n / 1e6).toFixed(1) + 'M';
+    if (n >= 1e3) return (n / 1e3).toFixed(1) + 'k';
+    return String(Math.round(n));
+  }
+  function fmtMoney(v) {
+    return '¥' + (Number(v) || 0).toFixed(2);
+  }
+
+  function decisionHtml(board, settings) {
+    const wasteRows = (board.waste || []).map(r =>
+      `<tr><td>${esc(r.shopId)}</td><td>${esc(r.itemId)}</td><td>${fmtMoney(r.expense)}</td><td>${fmtNum(r.clicks)}</td><td>${fmtNum(r.orders)}</td></tr>`
+    ).join('') || '<tr><td colspan="5" class="empty">近 ${board.windowDays} 天没有「花了钱零订单」的商品。</td></tr>';
+    const scaleRows = (board.scale || []).map(r =>
+      `<tr><td>${esc(r.shopId)}</td><td>${esc(r.itemId)}</td><td>${r.roas.toFixed(2)}</td><td>${fmtMoney(r.expense)}</td><td>${fmtNum(r.orders)}</td></tr>`
+    ).join('') || `<tr><td colspan="5" class="empty">近 ${board.windowDays} 天没有 ROAS ≥ 3 的商品。</td></tr>`;
+    const settingRows = (settings.campaigns || []).slice(0, 10).map(r =>
+      `<tr><td>${esc(r.shopId)}</td><td>${esc(r.campaignId)}</td><td>${r.changes}</td><td>${r.lastChangeAt ? esc(r.lastChangeAt.slice(0, 10)) : '—'}</td></tr>`
+    ).join('') || '<tr><td colspan="4" class="empty">近 30 天没有频繁改设置的广告组。</td></tr>';
+    return `<section class="panel opt-panel" id="optDecisionPanel">
+      <div class="panel-head">
+        <div>
+          <h2>广告决策台 · 可执行清单</h2>
+          <p>从近 ${board.windowDays} 天商品广告数据里直接挑出该停、该放量的商品。宽归因口径，只当线索，不当广告归因。</p>
+        </div>
+        <span class="opt-grade">来源等级 <b>A</b> · shopee_ad_item_daily</span>
+      </div>
+      <div class="opt-two-col">
+        <div>
+          <div class="opt-subhead waste">浪费花费榜 · 建议暂停/降出价</div>
+          <div class="table-wrap"><table><thead><tr><th>店铺</th><th>商品</th><th>花费</th><th>点击</th><th>订单</th></tr></thead><tbody>${wasteRows}</tbody></table></div>
+        </div>
+        <div>
+          <div class="opt-subhead scale">放量候选 · ROAS ≥ 3</div>
+          <div class="table-wrap"><table><thead><tr><th>店铺</th><th>商品</th><th>ROAS</th><th>花费</th><th>订单</th></tr></thead><tbody>${scaleRows}</tbody></table></div>
+        </div>
+      </div>
+      <div class="opt-subhead">设置变更回溯 · 频繁改设置的广告组</div>
+      <div class="table-wrap"><table><thead><tr><th>店铺</th><th>广告组</th><th>变更次数</th><th>最近变更</th></tr></thead><tbody>${settingRows}</tbody></table></div>
+      <div class="opt-limitation-inline">${esc(board.limitations[0])} ${esc(settings.hint)}</div>
+    </section>`;
+  }
+
+  async function loadDecisionBoard(force) {
+    const host = document.getElementById('optDecisionHost');
+    if (!host) return;
+    if (host.dataset.loaded && !force) return;
+    try {
+      const [board, settings] = await Promise.all([
+        getJson(`${BASE}/optimization/ad-decision/waste-scale`),
+        getJson(`${BASE}/optimization/ad-decision/settings`),
+      ]);
+      host.innerHTML = decisionHtml(board, settings);
+      host.dataset.loaded = '1';
+    } catch (error) {
+      host.innerHTML = `<section class="panel opt-panel"><div class="opt-notice warn"><div class="opt-notice-title">广告决策台读取失败</div><div class="opt-notice-body">${esc(error.message)}</div></div></section>`;
+    }
+  }
+
+  function ensureDecisionHost() {
+    const view = document.getElementById('view-ads');
+    if (!view || document.getElementById('optDecisionHost')) return;
+    const host = document.createElement('div');
+    host.id = 'optDecisionHost';
+    view.insertBefore(host, view.firstChild);
+  }
+
+  // ── P1-② 费用闭环（orders 视图）────────────────────────────
+  function feeHtml(data) {
+    const coverage = data.coverage === null ? '—' : (data.coverage * 100).toFixed(1) + '%';
+    return `<section class="panel opt-panel" id="optFeePanel">
+      <div class="panel-head">
+        <div><h2>订单费用与可算利润</h2><p>费用不是全量覆盖。只有费用齐全的订单才进利润计算，缺失的不能当 0 成本。</p></div>
+        <span class="opt-grade">来源等级 <b>A</b></span>
+      </div>
+      <div class="opt-mini-kpi">
+        <div><span>订单总数</span><b>${data.ordersCount}</b></div>
+        <div><span>有费用记录</span><b>${data.feeCount}</b></div>
+        <div><span>费用覆盖率</span><b>${coverage}</b></div>
+        <div><span>佣金合计</span><b>${fmtMoney(data.commissionTotal)}</b></div>
+      </div>
+      <div class="opt-limitation-inline">${esc(data.hint)} ${(data.limitations || []).map(esc).join(' ')}</div>
+    </section>`;
+  }
+  async function loadFeeClosure(force) {
+    const host = document.getElementById('optFeeHost');
+    if (!host) return;
+    if (host.dataset.loaded && !force) return;
+    try {
+      host.innerHTML = feeHtml(await getJson(`${BASE}/optimization/fee-closure`));
+      host.dataset.loaded = '1';
+    } catch (error) {
+      host.innerHTML = `<div class="opt-notice warn">费用闭环读取失败：${esc(error.message)}</div>`;
+    }
+  }
+  function ensureFeeHost() {
+    const view = document.getElementById('view-orders');
+    if (!view || document.getElementById('optFeeHost')) return;
+    const host = document.createElement('div');
+    host.id = 'optFeeHost';
+    view.insertBefore(host, view.firstChild);
+  }
+
+  // ── P2-① 直播分层（content 视图）───────────────────────────
+  function liveHtml(data) {
+    const tone = data.layer === 'has_data' ? 'good' : 'info';
+    return `<section class="panel opt-panel" id="optLivePanel">
+      <div class="panel-head"><div><h2>直播数据状态</h2><p>把「直播没数据」拆开：没开播、未同步，还是需要 Brand Portal。不拿空表硬充看板。</p></div></div>
+      <div class="opt-notice ${tone === 'good' ? 'info' : 'info'}">
+        <div class="opt-notice-title">${esc(data.statusLabel)}</div>
+        <div class="opt-notice-body">${esc(data.statusHint)}</div>
+      </div>
+      <div class="opt-mini-kpi">
+        <div><span>直播日记录</span><b>${data.liveDays}</b></div>
+        <div><span>场次记录</span><b>${data.sessions}</b></div>
+        <div><span>最近日期</span><b>${esc(data.lastDate || '—')}</b></div>
+      </div>
+      <div class="opt-limitation-inline">${esc(data.note)}</div>
+    </section>`;
+  }
+  async function loadLiveLayers(force) {
+    const host = document.getElementById('optLiveHost');
+    if (!host) return;
+    if (host.dataset.loaded && !force) return;
+    try {
+      host.innerHTML = liveHtml(await getJson(`${BASE}/optimization/livestream-layers`));
+      host.dataset.loaded = '1';
+    } catch (error) {
+      host.innerHTML = `<div class="opt-notice warn">直播数据状态读取失败：${esc(error.message)}</div>`;
+    }
+  }
+  function ensureLiveHost() {
+    const view = document.getElementById('view-content');
+    if (!view || document.getElementById('optLiveHost')) return;
+    const host = document.createElement('div');
+    host.id = 'optLiveHost';
+    view.insertBefore(host, view.firstChild);
+  }
+
+  // ── P3-② 数据新鲜度（status 视图）──────────────────────────
+  function freshnessHtml(data) {
+    const rows = (data.items || []).map(i => {
+      const tone = i.state === 'fresh' ? 'good' : (i.state === 'never' || i.state === 'unavailable' ? 'warn' : 'warn');
+      const label = { fresh: '新鲜', stale: '陈旧', old: '过期', never: '从未同步', unavailable: '不可查' }[i.state] || i.state;
+      return `<tr><td>${esc(i.label)}</td><td>${i.hoursAgo === null ? '—' : i.hoursAgo + ' 小时前'}</td><td><span class="matrix-pill tone-${tone}">${label}</span></td></tr>`;
+    }).join('');
+    return `<section class="panel opt-panel" id="optFreshnessPanel">
+      <div class="panel-head"><div><h2>数据新鲜度监控</h2><p>每个数据域距最近一次同步多久。阈值：≤36h 新鲜、36–96h 陈旧、>96h 过期。</p></div>
+      <span class="opt-grade">来源等级 <b>A</b> · ${data.staleCount} 个域陈旧/过期</span></div>
+      <div class="table-wrap"><table><thead><tr><th>数据域</th><th>最近同步</th><th>状态</th></tr></thead><tbody>${rows}</tbody></table></div>
+    </section>`;
+  }
+  async function loadFreshness(force) {
+    const host = document.getElementById('optFreshnessHost');
+    if (!host) return;
+    if (host.dataset.loaded && !force) return;
+    try {
+      host.innerHTML = freshnessHtml(await getJson(`${BASE}/optimization/freshness`));
+      host.dataset.loaded = '1';
+    } catch (error) {
+      host.innerHTML = `<div class="opt-notice warn">新鲜度读取失败：${esc(error.message)}</div>`;
+    }
+  }
+  function ensureFreshnessHost() {
+    const view = document.getElementById('view-status');
+    if (!view || document.getElementById('optFreshnessHost')) return;
+    const host = document.createElement('div');
+    host.id = 'optFreshnessHost';
+    // 放在健康度矩阵之后、原有状态面板之前
+    const matrix = document.getElementById('optHealthMatrixHost');
+    if (matrix && matrix.nextSibling) view.insertBefore(host, matrix.nextSibling);
+    else view.appendChild(host);
+  }
+
+  function onViewChanged(event) {
+    const view = event && event.detail && event.detail.view;
+    if (view === 'status') {
+      ensureMatrixHost();
+      ensureFreshnessHost();
+      loadHealthMatrix(false);
+      loadFreshness(false);
+    } else if (view === 'overview') {
+      ensureMetricSourcesNote();
+    } else if (view === 'ads') {
+      ensureDecisionHost();
+      loadDecisionBoard(false);
+    } else if (view === 'orders') {
+      ensureFeeHost();
+      loadFeeClosure(false);
+    } else if (view === 'content') {
+      ensureLiveHost();
+      loadLiveLayers(false);
+    }
+  }
+
+  window.addEventListener('shopee:view-changed', onViewChanged);
+
+  // app.js 可能在 optimization-ui.js 之后才完成首屏 switchView，
+  // 也可能之前就已经切到默认视图 —— 两种都覆盖：DOMContentLoaded 后再探测一次。
+  function probeInitialView() {
+    const visible = (id) => {
+      const el = document.getElementById(id);
+      return el && !el.classList.contains('hidden');
+    };
+    if (visible('view-status')) {
+      ensureMatrixHost(); ensureFreshnessHost();
+      loadHealthMatrix(false); loadFreshness(false);
+    }
+    if (visible('view-overview')) ensureMetricSourcesNote();
+    if (visible('view-ads')) { ensureDecisionHost(); loadDecisionBoard(false); }
+    if (visible('view-orders')) { ensureFeeHost(); loadFeeClosure(false); }
+    if (visible('view-content')) { ensureLiveHost(); loadLiveLayers(false); }
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => setTimeout(probeInitialView, 100));
+  } else {
+    setTimeout(probeInitialView, 100);
+  }
+
+  window.ShopeeOptimization = { loadHealthMatrix, matrixHtml };
+})();

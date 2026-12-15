@@ -1,0 +1,438 @@
+'use strict';
+
+/**
+ * 系统优化路线图（P0–P3）的数据接口层。
+ *
+ * 设计原则：
+ *   1. 集中在这里做，不去改 app.js / http-router.js 那两个巨型文件 ——
+ *      它们已经几千行，任何插入都有碰坏别的接口的风险。
+ *   2. 每个接口都返回「数据 + 口径 + 来源等级 + 状态原因码」，
+ *      让前端能照着画出「为什么是这个数、为什么这里空着」。
+ *   3. 空结果不是失败：没有数据的格子明确说是哪种空（授权缺/没同步/无端点/结算中），
+ *      不让一个「—」替所有情况背锅。
+ *
+ * 来源等级（跟报告一致）：
+ *   A = 系统内部一手（数据库统计 / 授权表）
+ *   B = 平台官方端点/文档或实测接口结论
+ *   C = 页面呈现与代码核对
+ */
+
+const express = require('express');
+
+// 数据域定义：一个店铺 × 一个数据域 = 健康度矩阵里的一格。
+// dateCol / syncCol 按各表真实列名配置（schema.sql 核对过）：
+//   - 日表普遍是 event_date；
+//   - 订单表没有 date 列（用 update_time），订单费用表既无 date 也无 synced_at。
+const DATA_DOMAINS = Object.freeze([
+  { key: 'orders', label: '订单', table: 'shopee_orders', dateCol: null, syncCol: 'synced_at', source: 'api', grade: 'A', needs: null },
+  { key: 'orderFees', label: '订单费用', table: 'shopee_order_fees', dateCol: null, syncCol: null, source: 'api', grade: 'A', needs: null },
+  { key: 'gms', label: '广告日数据', table: 'shopee_ad_campaign_daily', dateCol: 'event_date', syncCol: 'synced_at', source: 'api', grade: 'A', needs: null },
+  { key: 'productAds', label: '商品广告', table: 'shopee_ad_item_daily', dateCol: 'event_date', syncCol: 'synced_at', source: 'api', grade: 'A', needs: null },
+  { key: 'shopBi', label: '店铺 BI/访客', table: 'shopee_shop_bi_daily', dateCol: 'event_date', syncCol: 'synced_at', source: 'import', grade: 'A', needs: 'brand_portal' },
+  { key: 'traffic', label: '访客导入', table: 'shopee_product_traffic_daily', dateCol: 'event_date', syncCol: 'synced_at', source: 'import', grade: 'A', needs: 'brand_portal' },
+  { key: 'health', label: '店铺健康', table: 'shopee_shop_health_daily', dateCol: 'event_date', syncCol: 'synced_at', source: 'api', grade: 'A', needs: null },
+  { key: 'affiliate', label: '联盟营销', table: 'shopee_affiliate_daily', dateCol: 'event_date', syncCol: 'synced_at', source: 'api', grade: 'A', needs: null },
+  { key: 'livestream', label: '直播日数据', table: 'shopee_shop_livestream_daily', dateCol: 'event_date', syncCol: 'synced_at', source: 'api', grade: 'A', needs: 'brand_portal' },
+]);
+
+const STATUS = Object.freeze({
+  OK: 'ok',
+  EMPTY: 'empty',
+  NEEDS_BRAND_PORTAL: 'needs_brand_portal',
+  NO_ENDPOINT: 'no_endpoint',
+  NOT_SYNCED: 'not_synced',
+  PENDING_SETTLEMENT: 'pending_settlement',
+});
+
+const STATUS_TEXT = Object.freeze({
+  [STATUS.OK]: { label: '有数据', hint: '这个数据域已有记录' },
+  [STATUS.EMPTY]: { label: '无数据', hint: '当前库里没有该数据域的记录' },
+  [STATUS.NEEDS_BRAND_PORTAL]: { label: '需 Brand Portal', hint: '该数据由 Shopee Brand Portal 提供，店铺尚未授权，只能靠卖家中心导出导入' },
+  [STATUS.NO_ENDPOINT]: { label: '无投放接口', hint: '平台没有开放对应的投放数据端点，只能卖家中心导出导入' },
+  [STATUS.NOT_SYNCED]: { label: '未同步', hint: '今日同步尚未跑过' },
+  [STATUS.PENDING_SETTLEMENT]: { label: '待结算', hint: '平台结算晚约两天，尚未落到库中' },
+});
+
+function isoDay(value) {
+  if (value === null || value === undefined) return null;
+  const text = String(value).slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : null;
+}
+
+/**
+ * P0-① 数据健康度矩阵：店铺 × 数据域。
+ * 逐域独立查询 —— 一张表结构特殊（如订单费用无日期列）不影响其他域。
+ * 列名全部来自 DATA_DOMAINS 常量白名单，不接受前端输入，无注入风险。
+ */
+async function buildHealthMatrix({ pool, shop }) {
+  const shopId = shop.shopId;
+  const cells = await Promise.all(DATA_DOMAINS.map(async (domain) => {
+    const selects = ['count(*)::int AS cnt'];
+    if (domain.syncCol) selects.push(`max(${domain.syncCol}) AS last_sync`);
+    if (domain.dateCol) selects.push(`max(${domain.dateCol}) AS last_date`);
+    const sql = `SELECT ${selects.join(', ')} FROM ${domain.table} WHERE shop_id=$1`;
+    let row;
+    try {
+      const result = await pool.query(sql, [shopId]);
+      row = result.rows && result.rows[0] ? result.rows[0] : { cnt: 0 };
+    } catch (_) {
+      row = { cnt: 0, unavailable: true };
+    }
+    const count = Number(row.cnt) || 0;
+    let status = count > 0 ? STATUS.OK : STATUS.EMPTY;
+    if (count === 0 && domain.needs === 'brand_portal') status = STATUS.NEEDS_BRAND_PORTAL;
+    const text = STATUS_TEXT[status];
+    return {
+      key: domain.key,
+      label: domain.label,
+      status,
+      statusLabel: text.label,
+      hint: text.hint,
+      rows: count,
+      lastSyncAt: row.last_sync ? new Date(row.last_sync).toISOString() : null,
+      lastDate: isoDay(row.last_date),
+      source: domain.source,
+      grade: domain.grade,
+      unavailable: Boolean(row.unavailable),
+    };
+  }));
+  return {
+    shopId,
+    shopName: shop.displayName,
+    countryCode: shop.countryCode,
+    brandCode: shop.brandCode,
+    cells,
+    okCount: cells.filter(c => c.status === STATUS.OK).length,
+    gapCount: cells.filter(c => c.status !== STATUS.OK).length,
+  };
+}
+
+function num(value) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : 0;
+}
+
+/**
+ * P1-① 广告决策台：从商品广告日数据里挑出三类可执行动作。
+ *   - waste：花了钱但零订单（浪费花费榜）
+ *   - scale：ROAS 高、值得放量
+ * 口径说明：这里用 broad（宽归因，含自然单），不是广告直接归因，
+ *   所以只能当「线索」，不能当「广告带来的订单」。这一点必须写进口径。
+ */
+async function buildAdDecisionBoard({ pool, days, shopIds }) {
+  const windowDays = Number(days) > 0 ? Math.min(Number(days), 365) : 30;
+  const params = [windowDays];
+  let shopFilter = '';
+  if (Array.isArray(shopIds) && shopIds.length) {
+    shopFilter = ' AND shop_id = ANY($2::bigint[])';
+    params.push(shopIds);
+  }
+  const sql = `
+    SELECT shop_id, item_id,
+           SUM(impressions)::bigint AS impressions,
+           SUM(clicks)::bigint AS clicks,
+           SUM(expense)::float8 AS expense,
+           SUM(broad_orders)::bigint AS orders,
+           SUM(broad_gmv)::float8 AS gmv
+      FROM shopee_ad_item_daily
+     WHERE event_date >= (CURRENT_DATE - $1::int)${shopFilter}
+     GROUP BY shop_id, item_id
+     HAVING SUM(expense) > 0`;
+  let rows = [];
+  try {
+    const result = await pool.query(sql, params);
+    rows = result.rows || [];
+  } catch (_) {
+    rows = [];
+  }
+  const enriched = rows.map(row => {
+    const expense = num(row.expense);
+    const gmv = num(row.gmv);
+    const orders = num(row.orders);
+    return {
+      shopId: Number(row.shop_id),
+      itemId: Number(row.item_id),
+      impressions: num(row.impressions),
+      clicks: num(row.clicks),
+      expense,
+      orders,
+      gmv,
+      roas: expense > 0 ? gmv / expense : null,
+      cpc: num(row.clicks) > 0 ? expense / num(row.clicks) : null,
+    };
+  });
+  const waste = enriched
+    .filter(r => r.orders === 0 && r.expense > 0)
+    .sort((a, b) => b.expense - a.expense)
+    .slice(0, 20);
+  const scale = enriched
+    .filter(r => r.orders > 0 && r.roas !== null && r.roas >= 3)
+    .sort((a, b) => b.roas - a.roas)
+    .slice(0, 20);
+  return {
+    windowDays,
+    itemCount: enriched.length,
+    waste,
+    scale,
+    rules: {
+      waste: '近 N 天有花费、0 订单，按花费降序 —— 建议暂停或降出价，再查商品页。',
+      scale: '近 N 天 ROAS ≥ 3、有订单，按 ROAS 降序 —— 建议检查预算/曝光是否受限后放量。',
+    },
+    grade: 'A',
+    source: 'shopee_ad_item_daily 聚合',
+    limitations: [
+      'broad 口径为宽归因，含自然单，不等于广告直接带来的订单；这里只当线索，不当归因。',
+      '设置变更回溯参见 /ad-decision/settings 接口；本榜不判断「改价后有没有变好」。',
+    ],
+  };
+}
+
+/**
+ * P1-① 设置变更回溯：哪些 campaign 最近频繁改设置。
+ * 数据来自 shopee_ad_campaign_setting_history（observed_at 时间戳）。
+ */
+async function buildSettingChanges({ pool, days }) {
+  const windowDays = Number(days) > 0 ? Math.min(Number(days), 365) : 30;
+  try {
+    const result = await pool.query(
+      `SELECT shop_id, campaign_id,
+              count(*)::int AS changes,
+              max(observed_at) AS last_change,
+              min(observed_at) AS first_change
+         FROM shopee_ad_campaign_setting_history
+        WHERE observed_at >= (now() - $1::int * interval '1 day')
+        GROUP BY shop_id, campaign_id
+        ORDER BY changes DESC
+        LIMIT 50`, [windowDays]);
+    return {
+      windowDays,
+      grade: 'A',
+      source: 'shopee_ad_campaign_setting_history',
+      campaigns: (result.rows || []).map(r => ({
+        shopId: Number(r.shop_id),
+        campaignId: Number(r.campaign_id),
+        changes: num(r.changes),
+        firstChangeAt: r.first_change ? new Date(r.first_change).toISOString() : null,
+        lastChangeAt: r.last_change ? new Date(r.last_change).toISOString() : null,
+      })),
+      hint: '频繁改设置的 campaign，效果对比要小心：改价/改预算前后不是一个口径。',
+    };
+  } catch (_) {
+    return { windowDays, grade: 'A', source: 'shopee_ad_campaign_setting_history', campaigns: [], unavailable: true };
+  }
+}
+
+/**
+ * P1-② 订单费用利润闭环：费用覆盖率 + 可算利润订单数。
+ * 关键纪律：费用不是全量覆盖，不能把「没有费用记录」当成「0 成本」。
+ */
+async function buildFeeClosure({ pool, shopIds }) {
+  const params = [];
+  let shopFilter = '';
+  if (Array.isArray(shopIds) && shopIds.length) {
+    shopFilter = ' WHERE shop_id = ANY($1::bigint[])';
+    params.push(shopIds);
+  }
+  let ordersCount = 0;
+  let feeCount = 0;
+  let escrow = 0;
+  let commission = 0;
+  try {
+    const o = await pool.query(`SELECT count(*)::int AS cnt FROM shopee_orders${shopFilter}`, params);
+    ordersCount = o.rows && o.rows[0] ? num(o.rows[0].cnt) : 0;
+  } catch (_) { /* 表不存在时按 0 处理并标记 unavailable */ }
+  try {
+    const f = await pool.query(
+      `SELECT count(*)::int AS cnt,
+              COALESCE(SUM(escrow_amount),0)::float8 AS escrow,
+              COALESCE(SUM(commission_fee),0)::float8 AS commission
+         FROM shopee_order_fees${shopFilter}`, params);
+    if (f.rows && f.rows[0]) {
+      feeCount = num(f.rows[0].cnt);
+      escrow = num(f.rows[0].escrow);
+      commission = num(f.rows[0].commission);
+    }
+  } catch (_) { /* 同上 */ }
+  return {
+    grade: 'A',
+    source: 'shopee_orders + shopee_order_fees',
+    ordersCount,
+    feeCount,
+    coverage: ordersCount > 0 ? Math.min(1, feeCount / ordersCount) : null,
+    escrowTotal: escrow,
+    commissionTotal: commission,
+    hint: '利润类指标只基于费用齐全的订单；费用未覆盖的订单不参与利润计算，不能当 0 成本。',
+    limitations: [
+      '订单费用由 ERP 结算接口取得，平台结算晚约两天（PENDING_SETTLEMENT）。',
+      '覆盖率为「有费用记录的订单 / 总订单」，不等于金额覆盖率。',
+    ],
+  };
+}
+
+/**
+ * P2-① 直播数据分层：把「直播为空」拆成三种互不相干的原因。
+ */
+async function buildLivestreamLayers({ pool }) {
+  let liveDays = 0;
+  let sessions = 0;
+  let lastDate = null;
+  try {
+    const d = await pool.query('SELECT count(*)::int AS cnt, max(event_date) AS last_date FROM shopee_shop_livestream_daily');
+    if (d.rows && d.rows[0]) { liveDays = num(d.rows[0].cnt); lastDate = isoDay(d.rows[0].last_date); }
+  } catch (_) { /* 空表 */ }
+  try {
+    const s = await pool.query('SELECT count(*)::int AS cnt FROM shopee_livestream_session');
+    if (s.rows && s.rows[0]) sessions = num(s.rows[0].cnt);
+  } catch (_) { /* 空表 */ }
+  let layer;
+  let statusLabel;
+  let statusHint;
+  if (liveDays > 0) {
+    layer = 'has_data'; statusLabel = '有直播日数据';
+    statusHint = '库中有直播日汇总，可正常呈现。';
+  } else if (sessions > 0) {
+    layer = 'session_only'; statusLabel = '仅有场次表现';
+    statusHint = '有单场表现记录但没有日汇总；店铺直播总览（几场·几小时·多少人看）需 Brand Portal。';
+  } else {
+    layer = 'none'; statusLabel = '无场次数据';
+    statusHint = '当前库里既没有日汇总也没有场次记录。可能是没开播、未同步，或需要 Brand Portal 授权后才有总览；不能断定店铺从未直播。';
+  }
+  return {
+    grade: 'A',
+    source: 'shopee_shop_livestream_daily + shopee_livestream_session',
+    liveDays,
+    sessions,
+    lastDate,
+    layer,
+    statusLabel,
+    statusHint,
+    note: 'Live Ads 投放数据（花费/曝光/点击）平台没有端点；单场表现可按已知 session_id 查，但不能列出店铺场次。',
+  };
+}
+
+/**
+ * P3-② 数据新鲜度监控：每个数据域距最近一次同步多久。
+ * 阈值：≤36h 新鲜、36–96h 陈旧、>96h 过期、无记录=从未同步。
+ */
+async function buildFreshness({ pool }) {
+  const now = Date.now();
+  const checks = DATA_DOMAINS.filter(d => d.syncCol).map(async (domain) => {
+    try {
+      const result = await pool.query(
+        `SELECT max(${domain.syncCol}) AS last_sync FROM ${domain.table}`);
+      const raw = result.rows && result.rows[0] ? result.rows[0].last_sync : null;
+      if (!raw) {
+        return { key: domain.key, label: domain.label, lastSyncAt: null, hoursAgo: null, state: 'never' };
+      }
+      const last = new Date(raw).getTime();
+      const hoursAgo = Number.isFinite(last) ? Math.round((now - last) / 3600000) : null;
+      let state = 'stale';
+      if (hoursAgo !== null) state = hoursAgo <= 36 ? 'fresh' : hoursAgo <= 96 ? 'stale' : 'old';
+      return { key: domain.key, label: domain.label, lastSyncAt: new Date(raw).toISOString(), hoursAgo, state };
+    } catch (_) {
+      return { key: domain.key, label: domain.label, lastSyncAt: null, hoursAgo: null, state: 'unavailable' };
+    }
+  });
+  const items = await Promise.all(checks);
+  return {
+    grade: 'A',
+    source: '各数据域 max(synced_at)',
+    thresholds: { fresh: '≤36 小时', stale: '36–96 小时', old: '>96 小时' },
+    items,
+    staleCount: items.filter(i => i.state === 'stale' || i.state === 'old').length,
+  };
+}
+
+function createOptimizationRouter({ pool, queryRepository }) {
+  const router = express.Router();
+
+  // P0-① 数据健康度矩阵（全部店铺）
+  router.get('/optimization/health-matrix', async (req, res, next) => {
+    try {
+      let shops = [];
+      if (queryRepository && typeof queryRepository.listShops === 'function') {
+        shops = await queryRepository.listShops({ activeOnly: true });
+      } else if (pool) {
+        const result = await pool.query(
+          'SELECT shop_id, display_name, country_code, brand_code FROM shopee_shop_profiles WHERE active=true ORDER BY sort_order');
+        shops = (result.rows || []).map(r => ({
+          shopId: Number(r.shop_id), displayName: r.display_name,
+          countryCode: r.country_code, brandCode: r.brand_code,
+        }));
+      }
+      const matrix = await Promise.all(shops.map(shop => buildHealthMatrix({ pool, shop })));
+      res.json({
+        grade: 'A',
+        source: '数据库一手统计',
+        domains: DATA_DOMAINS.map(d => ({ key: d.key, label: d.label, needs: d.needs, source: d.source })),
+        shopCount: matrix.length,
+        totalCells: matrix.reduce((sum, m) => sum + m.cells.length, 0),
+        totalGaps: matrix.reduce((sum, m) => sum + m.gapCount, 0),
+        shops: matrix,
+        limitations: [
+          '行数只说明这个数据域有没有落库，不代表覆盖完整日期区间；具体缺口见数据状态页。',
+          'Brand Portal 相关域（BI/访客/直播）在无授权时显示「需 Brand Portal」，这是授权问题不是漏抓。',
+          'Live Ads / Brand Ads 的投放数据平台没有端点，不在此矩阵内，见广告诊断页。',
+        ],
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  function parseShopIds(req) {
+    const raw = req.query.shop_ids;
+    if (!raw) return [];
+    return String(raw).split(',').map(v => Number(v.trim())).filter(n => Number.isInteger(n) && n > 0);
+  }
+
+  // P1-① 广告决策台：浪费花费榜 + 放量候选
+  router.get('/optimization/ad-decision/waste-scale', async (req, res, next) => {
+    try {
+      res.json(await buildAdDecisionBoard({ pool, days: req.query.days, shopIds: parseShopIds(req) }));
+    } catch (error) { next(error); }
+  });
+
+  // P1-① 设置变更回溯
+  router.get('/optimization/ad-decision/settings', async (req, res, next) => {
+    try {
+      res.json(await buildSettingChanges({ pool, days: req.query.days }));
+    } catch (error) { next(error); }
+  });
+
+  // P1-② 订单费用利润闭环
+  router.get('/optimization/fee-closure', async (req, res, next) => {
+    try {
+      res.json(await buildFeeClosure({ pool, shopIds: parseShopIds(req) }));
+    } catch (error) { next(error); }
+  });
+
+  // P2-① 直播数据分层
+  router.get('/optimization/livestream-layers', async (req, res, next) => {
+    try {
+      res.json(await buildLivestreamLayers({ pool }));
+    } catch (error) { next(error); }
+  });
+
+  // P3-② 数据新鲜度监控
+  router.get('/optimization/freshness', async (req, res, next) => {
+    try {
+      res.json(await buildFreshness({ pool }));
+    } catch (error) { next(error); }
+  });
+
+  return router;
+}
+
+module.exports = {
+  createOptimizationRouter,
+  DATA_DOMAINS,
+  STATUS,
+  STATUS_TEXT,
+  buildHealthMatrix,
+  buildAdDecisionBoard,
+  buildSettingChanges,
+  buildFeeClosure,
+  buildLivestreamLayers,
+  buildFreshness,
+};

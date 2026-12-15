@@ -12,6 +12,7 @@ const { createProductAdSellerCentreRouter } = require('./product-ad-seller-centr
 const { createProductAdsOverviewEvidenceRouter } = require('./product-ads-overview-evidence-router');
 const { createProductAdsSourceRouter } = require('./product-ads-source-router');
 const { createManualDataSyncRouter } = require('./manual-data-sync-router');
+const { createOptimizationRouter } = require('./optimization-router');
 const { createBackupStatusProvider } = require('./backup-status');
 const { createConfiguredSkillProvider } = require('./skill-provider');
 const { createSkillRuntime } = require('./skill-runtime');
@@ -257,6 +258,7 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
   }
 
   app.use('/api/shopee-analytics', createManualDataSyncRouter({ pool }));
+  app.use('/api/shopee-analytics', createOptimizationRouter({ pool, queryRepository }));
   app.use('/api/shopee-analytics', createProductAdsV2Router({ pool }));
   app.use('/api/shopee-analytics', createProductAdSellerCentreRouter({ pool }));
   app.use('/api/shopee-analytics', createProductAdsOverviewEvidenceRouter({ pool }));
