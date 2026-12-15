@@ -1,0 +1,210 @@
+'use strict';
+
+/**
+ * 订单管理（卡片式列表）测试。
+ *
+ * 覆盖：
+ *   1. 接线：第三个页签 / 面板容器 / 脚本 / 新接口；
+ *   2. 纯函数 buildOrderCard：item_list 数组与字符串、SKU 回退、退货 / 取消件数；
+ *   3. 前端 renderCards（vm 加载真实脚本）：卡片结构、金额、转义、空态。
+ */
+
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const root = path.join(__dirname, '..');
+const html = fs.readFileSync(path.join(root, 'web/index.html'), 'utf8');
+const router = fs.readFileSync(path.join(root, 'src/http-router.js'), 'utf8');
+const repo = fs.readFileSync(path.join(root, 'src/query-repository.js'), 'utf8');
+const insights = fs.readFileSync(path.join(root, 'web/orders-insights-ui-v1.js'), 'utf8');
+const manageUi = fs.readFileSync(path.join(root, 'web/orders-manage-ui-v1.js'), 'utf8');
+const { buildOrderCard, parseItemList } = require('../src/order-cards-service');
+
+// ── 1. 接线 ─────────────────────────────────────────────
+assert.match(html, /data-orders-tab="manage"[^>]*>订单管理<\/button>/, '缺少「订单管理」页签');
+for (const id of [
+  'ordersManagePanel', 'ordersManageStatusTabs', 'ordersManageSearch', 'ordersManageQueryBtn',
+  'ordersManageNotice', 'ordersManageList', 'ordersManageInfo', 'ordersManagePrev', 'ordersManageNext',
+]) {
+  assert.ok(html.includes(`id="${id}"`), `index.html 缺少 #${id}`);
+}
+assert.match(html, /<script src="\/orders-manage-ui-v1\.js" defer><\/script>/, '缺少订单管理 UI 脚本');
+assert.match(insights, /window\.OrdersManage\?\.load\(\)/, '筛选刷新未触发订单管理模块');
+assert.match(router, /router\.get\('\/orders\/cards'/, '缺少订单卡片接口');
+assert.match(router, /buildOrderCard\(row\)/, '订单卡片接口未使用归一化函数');
+assert.match(router, /listOrderCards\(/, '订单卡片接口未调用查询');
+assert.match(repo, /async listOrderCards\(/, 'query-repository 缺少 listOrderCards');
+assert.match(manageUi, /window\.OrdersManage\s*=\s*\{/, '订单管理模块未导出全局');
+
+// ── 2. buildOrderCard ───────────────────────────────────
+const rawRow = {
+  shop_id: '1200242732',
+  order_sn: '2612150T5FCT58',
+  order_status: 'READY_TO_SHIP',
+  currency: 'IDR',
+  total_amount: '552103.000000',
+  created_at: '2026-12-15T17:01',
+  updated_at: '2026-12-15T17:30',
+  ship_by_at: '2026-12-16T23:59',
+  days_to_ship: '2',
+  cod: 'false',
+  message_to_seller: '',
+  item_list: JSON.stringify([{
+    item_name: 'Redragon M916 Mouse',
+    model_name: 'Black',
+    item_sku: 'RDM916',
+    model_sku: 'RDM916-BK',
+    model_quantity_purchased: 2,
+    model_discounted_price: 222900,
+    model_original_price: 399000,
+    image_info: { image_url: 'https://cf.shopee.co.id/file/x_tn' },
+    returned_qty: 1,
+    return_requested_qty: 0,
+    cancelled_qty: 0,
+  }]),
+};
+
+test('item_list 字符串会被解析；SKU 优先 model_sku；退货件数累加', () => {
+  const card = buildOrderCard(rawRow);
+  assert.equal(card.shopId, 1200242732);
+  assert.equal(card.orderSn, '2612150T5FCT58');
+  assert.equal(card.orderStatus, 'READY_TO_SHIP');
+  assert.equal(card.isRefundStatus, false);
+  assert.equal(card.totalAmount, 552103);
+  assert.equal(card.createdAt, '2026-12-15T17:01');
+  assert.equal(card.shipByAt, '2026-12-16T23:59');
+  assert.equal(card.daysToShip, 2);
+  assert.equal(card.isCod, false);
+  assert.equal(card.items.length, 1);
+  assert.equal(card.items[0].name, 'Redragon M916 Mouse');
+  assert.equal(card.items[0].modelName, 'Black');
+  assert.equal(card.items[0].sku, 'RDM916-BK');
+  assert.equal(card.items[0].quantity, 2);
+  assert.equal(card.items[0].unitPrice, 222900);
+  assert.equal(card.items[0].originalPrice, 399000);
+  assert.equal(card.items[0].imageUrl, 'https://cf.shopee.co.id/file/x_tn');
+  assert.equal(card.totalQuantity, 2);
+  assert.equal(card.refundQty, 1);
+  assert.equal(card.cancelledQty, 0);
+});
+
+test('model_sku 为空时回退 item_sku；TO_RETURN 标记退款状态', () => {
+  const card = buildOrderCard({
+    ...rawRow,
+    order_status: 'TO_RETURN',
+    cod: 'true',
+    item_list: [{
+      item_name: '键盘', item_sku: 'ITEM-1', model_sku: '',
+      model_quantity_purchased: 1, return_requested_qty: 3, returned_qty: 0, cancelled_qty: 2,
+    }],
+  });
+  assert.equal(card.items[0].sku, 'ITEM-1');
+  assert.equal(card.refundQty, 3);
+  assert.equal(card.cancelledQty, 2);
+  assert.equal(card.isRefundStatus, true);
+  assert.equal(card.isCod, true);
+});
+
+test('item_list 缺失 / 坏 JSON 时给空数组与 0 件，不抛错、不编数', () => {
+  assert.deepEqual(Array.from(parseItemList(null)), []);
+  assert.deepEqual(Array.from(parseItemList('{bad json')), []);
+  const card = buildOrderCard({ order_sn: 'X1', order_status: 'CANCELLED', currency: 'IDR', total_amount: null });
+  assert.equal(card.items.length, 0);
+  assert.equal(card.itemCount, 0);
+  assert.equal(card.totalQuantity, 0);
+  assert.equal(card.refundQty, 0);
+  assert.equal(card.totalAmount, null);
+});
+
+// ── 3. 前端 renderCards（vm 加载真实脚本）─────────────────
+function loadManage() {
+  const nodes = new Map();
+  const makeNode = () => ({
+    innerHTML: '', textContent: '', value: '', disabled: false,
+    classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
+    addEventListener() {}, setAttribute() {}, querySelectorAll() { return []; },
+    querySelector() { return null; },
+  });
+  const document = {
+    querySelector(selector) {
+      if (!nodes.has(selector)) nodes.set(selector, makeNode());
+      return nodes.get(selector);
+    },
+  };
+  const window = { addEventListener() {} };
+  const sandbox = { window, document, URLSearchParams, console };
+  vm.createContext(sandbox);
+  vm.runInContext(manageUi, sandbox, { filename: 'orders-manage-ui-v1.js' });
+  return { api: window.OrdersManage, nodes };
+}
+
+const { api, nodes } = loadManage();
+
+test('卡片渲染：状态、订单号、商品图、规格 / SKU、数量、金额、退货标签', () => {
+  assert.ok(api && typeof api.renderCards === 'function', 'OrdersManage.renderCards 未导出');
+  api.renderCards({
+    total: 1, page: 1, pageSize: 20,
+    statusCounts: [{ status: 'READY_TO_SHIP', count: 1 }],
+    rows: [{
+      ...buildOrderCard(rawRow),
+      shopName: 'Redragon Official ID',
+    }],
+  });
+  const out = nodes.get('#ordersManageList').innerHTML;
+  assert.match(out, /class="order-card"/);
+  assert.match(out, /待出货/, '状态应显示中文');
+  assert.match(out, /2612150T5FCT58/);
+  assert.match(out, /Redragon Official ID/);
+  assert.match(out, /下单 2026-12-15 17:01/);
+  assert.match(out, /Redragon M916 Mouse/);
+  assert.match(out, /https:\/\/cf\.shopee\.co\.id\/file\/x_tn/);
+  assert.match(out, /规格：Black/);
+  assert.match(out, /SKU：RDM916-BK/);
+  assert.match(out, /× 2/);
+  assert.match(out, /222,900/, '单价应按千分位显示');
+  assert.match(out, /552,103/);
+  assert.match(out, /IDR/);
+  assert.match(out, /退货 1 件/);
+  assert.match(out, /出货时限/);
+  assert.match(out, /2026-12-16 23:59/);
+  assert.match(out, /order-card-detail/, '卡片应有查看详情按钮');
+
+  // 状态筛选条：全部 + 待出货（计数来自接口）
+  const tabs = nodes.get('#ordersManageStatusTabs').innerHTML;
+  assert.match(tabs, /全部/);
+  assert.match(tabs, /data-manage-status="READY_TO_SHIP"/);
+  assert.match(tabs, /订单管理|待出货/);
+});
+
+test('卡片渲染：商品名里的 HTML 会被转义', () => {
+  api.renderCards({
+    total: 1, page: 1, pageSize: 20, statusCounts: [],
+    rows: [{
+      ...buildOrderCard({
+        ...rawRow,
+        item_list: [{ item_name: '<img src=x onerror=alert(1)>', model_quantity_purchased: 1 }],
+      }),
+      shopName: '<b>店</b>',
+    }],
+  });
+  const out = nodes.get('#ordersManageList').innerHTML;
+  assert.ok(!out.includes('<img src=x onerror=alert(1)>'), '商品名未转义');
+  assert.ok(out.includes('&lt;img src=x onerror=alert(1)&gt;'));
+  assert.ok(!out.includes('<b>店</b>'), '店铺名未转义');
+});
+
+test('空列表显示空态而非 0 张卡片', () => {
+  api.renderCards({ total: 0, page: 1, pageSize: 20, statusCounts: [], rows: [] });
+  const out = nodes.get('#ordersManageList').innerHTML;
+  assert.match(out, /orders-manage-empty/);
+  assert.ok(!out.includes('class="order-card"'));
+});
+
+test('statusText：已取消 / 待付款显示中文，未知状态原样返回', () => {
+  assert.equal(api.statusText('CANCELLED'), '已取消');
+  assert.equal(api.statusText('UNPAID'), '待付款');
+  assert.equal(api.statusText('SOME_NEW'), 'SOME_NEW');
+});

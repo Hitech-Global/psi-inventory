@@ -359,6 +359,8 @@
   function load() {
     loadStats();
     loadRegions();
+    // 订单管理卡片与统计同口径，一起按新筛选刷新（模块未加载时跳过）。
+    window.OrdersManage?.load();
   }
 
   // ── 事件 ────────────────────────────────────────────────

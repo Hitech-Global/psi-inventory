@@ -510,6 +510,7 @@
       <div class="view-tabs" id="ordersTabs" role="tablist" aria-label="订单页签">
         <button class="view-tab active" data-orders-tab="stats" role="tab" aria-selected="true" type="button">订单统计</button>
         <button class="view-tab" data-orders-tab="regions" role="tab" aria-selected="false" type="button">订单地区分布</button>
+        <button class="view-tab" data-orders-tab="manage" role="tab" aria-selected="false" type="button">订单管理</button>
       </div>
 
       <!-- ── Tab 1：订单统计 ───────────────────────────────── -->
@@ -664,6 +665,36 @@
               </table>
             </div>
           </section>
+        </div>
+      </div>
+
+      <!-- ── Tab 3：订单管理（卡片式）──────────────────────── -->
+      <div id="ordersManagePanel" class="hidden" data-orders-panel="manage">
+        <div class="orders-layout-note">
+          取数范围与订单统计一致（国家 / 品牌 / 店铺 / 日期筛选）。卡片只展示已同步的 Shopee 订单存档：状态、订单号、店铺、下单时间、商品图 / 名称 / 规格 / SKU / 数量 / 单价、订单金额、退货与取消件数、出货时限、买家留言。
+          这份存档里没有退款金额、运费、支付方式、物流单号 —— 卡片不显示这些字段，也不做估算。本页只读，不提供改单 / 发货操作。
+        </div>
+
+        <div class="orders-manage-toolbar">
+          <div class="orders-status-tabs" id="ordersManageStatusTabs" role="group" aria-label="订单状态筛选"></div>
+          <div class="orders-manage-search">
+            <input id="ordersManageSearch" type="search" placeholder="搜索订单号 / 商品名 / SKU" aria-label="搜索订单">
+            <button id="ordersManageQueryBtn" class="primary" type="button">搜索</button>
+          </div>
+        </div>
+
+        <div id="ordersManageNotice" class="data-sync-notice hidden" role="status"></div>
+
+        <div id="ordersManageList" class="orders-card-list">
+          <div class="orders-manage-empty">等待加载数据。</div>
+        </div>
+
+        <div class="orders-manage-pager">
+          <span id="ordersManageInfo" class="orders-manage-info">等待加载数据。</span>
+          <div class="panel-actions">
+            <button id="ordersManagePrev" class="ghost" type="button">上一页</button>
+            <button id="ordersManageNext" class="ghost" type="button">下一页</button>
+          </div>
         </div>
       </div>
     </section>
@@ -1397,6 +1428,7 @@
   <!-- 高德 Key 运行时注入脚本（可选，未配置时文件不存在；见 docs/amap-key-setup.md） -->
   <script src="/amap-key-runtime.js" defer></script>
   <script src="/orders-insights-ui-v1.js" defer></script>
+  <script src="/orders-manage-ui-v1.js" defer></script>
   <script src="/shop-connections-ui-v1.js" defer></script>
   <script src="/seller-centre-ad-import-ui.js" defer></script>
   <script src="/platform-connections-ui-v1.js" defer></script>

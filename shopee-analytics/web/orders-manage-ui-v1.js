@@ -1,0 +1,343 @@
+'use strict';
+
+/**
+ * 订单管理 —— 订单页的第三个页签：卡片式订单列表。
+ *
+ * ★ 数据来自 /orders/cards（只读已同步的 shopee_orders）：
+ *   · 卡片：状态、订单号、店铺、下单时间、商品图 + 名称 + 规格 + SKU + 数量 + 单价、
+ *     订单金额、退货 / 取消数量、出货时限、买家留言；
+ *   · 平台这份订单存档里**没有**退款金额、运费、支付方式、物流单号 ——
+ *     卡片不编这些字段，页头写明；
+ *   · 本系统只读：不提供改单 / 发货按钮，「查看详情」打开已有的订单明细弹窗。
+ * ★ 不用在模块顶层裸读别的脚本的全局 —— 全局探测测试要求延迟到调用时再取
+ *   （window.currentFilters、window.ShopeeOrders 都在函数里读）。
+ */
+
+(function () {
+  const PAGE_SIZE = 20;
+
+  const STATUS_TEXT = {
+    COMPLETED: '已完成',
+    CANCELLED: '已取消',
+    SHIPPED: '已发货',
+    TO_CONFIRM_RECEIVE: '待确认收货',
+    PROCESSED: '待发货',
+    READY_TO_SHIP: '待出货',
+    UNPAID: '待付款',
+    TO_RETURN: '待退货',
+    IN_RETURN: '退货中',
+    REFUNDED: '已退款',
+    IN_CANCEL: '取消中',
+    PENDING: '待处理',
+  };
+
+  /** 状态筛选条 —— 只列 Shopee 订单实际会出现的状态。 */
+  const STATUS_FILTERS = [
+    { key: '', label: '全部' },
+    { key: 'UNPAID', label: '待付款' },
+    { key: 'READY_TO_SHIP', label: '待出货' },
+    { key: 'PROCESSED', label: '待发货' },
+    { key: 'SHIPPED', label: '已发货' },
+    { key: 'TO_CONFIRM_RECEIVE', label: '待确认收货' },
+    { key: 'COMPLETED', label: '已完成' },
+    { key: 'TO_RETURN', label: '待退货' },
+    { key: 'CANCELLED', label: '已取消' },
+  ];
+
+  const state = { status: '', q: '', page: 1, total: 0, loaded: false, loading: false, seq: 0 };
+
+  function $(selector) { return document.querySelector(selector); }
+
+  function esc(value) {
+    return String(value === null || value === undefined ? '' : value)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  function isMissing(value) { return value === null || value === undefined || value === ''; }
+
+  function fmtNumber(value) {
+    if (isMissing(value)) return '—';
+    const n = Number(value);
+    return Number.isFinite(n) ? n.toLocaleString('zh-CN') : '—';
+  }
+
+  function fmtAmount(value) {
+    if (isMissing(value)) return '—';
+    const n = Number(value);
+    if (!Number.isFinite(n)) return '—';
+    return n.toLocaleString('zh-CN', { maximumFractionDigits: 2 });
+  }
+
+  function statusText(status) {
+    if (!status) return '—';
+    return STATUS_TEXT[status] || status;
+  }
+
+  function statusTone(status) {
+    if (status === 'CANCELLED' || status === 'TO_RETURN' || status === 'IN_RETURN'
+      || status === 'REFUNDED' || status === 'IN_CANCEL') return 'bad';
+    if (status === 'COMPLETED' || status === 'SHIPPED' || status === 'TO_CONFIRM_RECEIVE') return 'good';
+    if (status === 'UNPAID' || status === 'PENDING' || status === 'PROCESSED' || status === 'READY_TO_SHIP') return 'warn';
+    return '';
+  }
+
+  /** 店铺时区的 'YYYY-MM-DDTHH:MM' → 'YYYY-MM-DD HH:MM'，不经过浏览器时区换算。 */
+  function fmtLocal(value) {
+    if (isMissing(value)) return '—';
+    return String(value).replace('T', ' ');
+  }
+
+  /** 与订单统计页同一套筛选：国家 / 品牌 / 店铺 / 日期。 */
+  function params() {
+    const filters = window.currentFilters ? window.currentFilters() : {
+      country: $('#countryFilter')?.value || '',
+      brand: $('#brandFilter')?.value || '',
+      shopId: $('#shopSelect')?.value ? Number($('#shopSelect').value) : null,
+      startDate: $('#startDate')?.value || '',
+      endDate: $('#endDate')?.value || '',
+    };
+    const out = new URLSearchParams({
+      start_date: filters.startDate,
+      end_date: filters.endDate,
+      page: String(state.page),
+      page_size: String(PAGE_SIZE),
+    });
+    if (filters.shopId) out.set('shop_id', String(filters.shopId));
+    else {
+      if (filters.country) out.set('country', filters.country);
+      if (filters.brand) out.set('brand', filters.brand);
+    }
+    if (state.status) out.set('status', state.status);
+    if (state.q) out.set('q', state.q);
+    return out;
+  }
+
+  // ── 状态筛选条 ──────────────────────────────────────────
+  function renderStatusTabs(data) {
+    const host = $('#ordersManageStatusTabs');
+    if (!host) return;
+    const counts = new Map(((data && data.statusCounts) || []).map(row => [row.status, Number(row.count) || 0]));
+    const all = [...counts.values()].reduce((sum, n) => sum + n, 0);
+    const known = new Set(STATUS_FILTERS.map(item => item.key));
+    const tabs = STATUS_FILTERS.map(item => ({
+      key: item.key,
+      label: item.label,
+      count: item.key ? (counts.get(item.key) || 0) : all,
+    }));
+    // 计数里出现了筛选条没列的状态（比如将来新增的状态）也补一个，避免总数对不上。
+    for (const [key, count] of counts) {
+      if (!known.has(key)) tabs.push({ key, label: statusText(key), count });
+    }
+    host.innerHTML = tabs.map(tab => (
+      `<button type="button" class="orders-status-tab${tab.key === state.status ? ' active' : ''}" `
+      + `data-manage-status="${esc(tab.key)}" aria-pressed="${tab.key === state.status ? 'true' : 'false'}">`
+      + `${esc(tab.label)}<span class="orders-status-tab-count">${esc(fmtNumber(tab.count))}</span></button>`
+    )).join('');
+  }
+
+  // ── 卡片 ────────────────────────────────────────────────
+  function renderItem(item, currency) {
+    const refundQty = (Number(item.returnedQty) || 0) + (Number(item.returnRequestedQty) || 0);
+    const meta = [];
+    if (item.modelName) meta.push(`<span>规格：${esc(item.modelName)}</span>`);
+    if (item.sku) meta.push(`<span class="mono">SKU：${esc(item.sku)}</span>`);
+    if (Number(item.originalPrice) > Number(item.unitPrice || 0)) {
+      meta.push(`<span class="order-item-origin">原价 ${esc(fmtAmount(item.originalPrice))}</span>`);
+    }
+    const thumb = item.imageUrl
+      ? `<img class="order-item-thumb" src="${esc(item.imageUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.classList.add('is-broken')">`
+      : '<span class="order-item-thumb is-empty" aria-hidden="true"></span>';
+    return (
+      `<div class="order-item">
+         ${thumb}
+         <div class="order-item-main">
+           <div class="order-item-name" title="${esc(item.name)}">${esc(item.name || '（商品名未同步）')}</div>
+           <div class="order-item-meta">${meta.join('') || '<span>无规格 / SKU</span>'}</div>
+         </div>
+         <div class="order-item-num">
+           <span class="order-item-price">${esc(fmtAmount(item.unitPrice))} <small>${esc(currency)}</small></span>
+           <span class="order-item-qty">× ${esc(fmtNumber(item.quantity))}</span>
+         </div>
+         ${refundQty > 0 ? `<div class="order-item-refund"><span class="pill bad">退货 ${esc(fmtNumber(refundQty))} 件</span></div>` : ''}
+       </div>`
+    );
+  }
+
+  function renderCard(row) {
+    const currency = row.currency || '';
+    const items = Array.isArray(row.items) ? row.items : [];
+    const itemHtml = items.length
+      ? items.map(item => renderItem(item, currency)).join('')
+      : '<div class="order-item-empty">这笔订单没有已同步的商品行。</div>';
+
+    const refundQty = Number(row.refundQty) || 0;
+    const cancelledQty = Number(row.cancelledQty) || 0;
+    const flags = [];
+    if (row.isRefundStatus) flags.push(`<span class="order-card-flag bad">退款 / 退货状态</span>`);
+    if (refundQty > 0) flags.push(`<span class="order-card-flag">退货 / 退货申请 ${esc(fmtNumber(refundQty))} 件</span>`);
+    if (cancelledQty > 0) flags.push(`<span class="order-card-flag">取消 ${esc(fmtNumber(cancelledQty))} 件</span>`);
+    if (row.isCod) flags.push('<span class="order-card-flag">COD</span>');
+
+    const foot = [];
+    if (row.shipByAt) {
+      foot.push(`<span>出货时限：<b>${esc(fmtLocal(row.shipByAt))}</b>`
+        + (isMissing(row.daysToShip) ? '' : `（${esc(fmtNumber(row.daysToShip))} 天）`) + '</span>');
+    }
+    if (row.returnDueAt) foot.push(`<span>退货截止：<b>${esc(fmtLocal(row.returnDueAt))}</b></span>`);
+    if (row.messageToSeller) foot.push(`<span class="order-card-msg">买家留言：${esc(row.messageToSeller)}</span>`);
+
+    return (
+      `<article class="order-card" data-order-sn="${esc(row.orderSn)}" data-status="${esc(row.orderStatus)}">
+         <header class="order-card-head">
+           <div class="order-card-head-main">
+             <span class="pill ${esc(statusTone(row.orderStatus))}">${esc(statusText(row.orderStatus))}</span>
+             <span class="order-card-sn mono" title="订单号">${esc(row.orderSn)}</span>
+             <span class="order-card-shop">${esc(row.shopName || row.shopId || '')}</span>
+           </div>
+           <div class="order-card-head-side">
+             <span class="order-card-time">下单 ${esc(fmtLocal(row.createdAt))}</span>
+           </div>
+         </header>
+         <div class="order-card-body">
+           <div class="order-card-items">${itemHtml}</div>
+           <aside class="order-card-side">
+             <div class="order-card-total">
+               <span>订单金额</span>
+               <strong>${esc(fmtAmount(row.totalAmount))} <small>${esc(currency)}</small></strong>
+             </div>
+             <div class="order-card-count">共 ${esc(fmtNumber(row.itemCount))} 种 · ${esc(fmtNumber(row.totalQuantity))} 件</div>
+             ${flags.length ? `<div class="order-card-flags">${flags.join('')}</div>` : ''}
+             <button type="button" class="ghost order-card-detail" data-order-sn="${esc(row.orderSn)}" data-shop-id="${esc(row.shopId)}" data-shop-name="${esc(row.shopName || '')}">查看详情</button>
+           </aside>
+         </div>
+         ${foot.length ? `<footer class="order-card-foot">${foot.join('')}</footer>` : ''}
+       </article>`
+    );
+  }
+
+  function renderPager(data) {
+    const total = Number((data && data.total) || 0);
+    const page = Number((data && data.page) || 1);
+    const pageSize = Number((data && data.pageSize) || PAGE_SIZE);
+    const pages = Math.max(1, Math.ceil(total / pageSize));
+    const info = $('#ordersManageInfo');
+    if (info) {
+      const bits = [`共 ${fmtNumber(total)} 笔`, `第 ${page} / ${pages} 页`];
+      if (state.status) bits.push(`状态：${statusText(state.status)}`);
+      if (state.q) bits.push(`搜索：「${state.q}」`);
+      info.textContent = bits.join(' · ');
+    }
+    const prev = $('#ordersManagePrev');
+    const next = $('#ordersManageNext');
+    if (prev) prev.disabled = page <= 1 || state.loading;
+    if (next) next.disabled = page >= pages || state.loading;
+  }
+
+  function renderCards(data) {
+    const host = $('#ordersManageList');
+    if (!host) return;
+    const rows = (data && data.rows) || [];
+    if (!rows.length) {
+      host.innerHTML = `<div class="orders-manage-empty">${state.q || state.status
+        ? '当前筛选 / 搜索条件下没有订单。'
+        : '这个区间没有已同步的订单。'}</div>`;
+    } else {
+      host.innerHTML = rows.map(renderCard).join('');
+    }
+    renderStatusTabs(data);
+    renderPager(data);
+  }
+
+  // ── 加载 ────────────────────────────────────────────────
+  async function fetchCards() {
+    const notice = $('#ordersManageNotice');
+    const seq = ++state.seq;
+    state.loading = true;
+    try {
+      const response = await fetch(`/api/shopee-analytics/orders/cards?${params()}`, {
+        headers: { accept: 'application/json' },
+      });
+      if (seq !== state.seq) return;
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = await response.json();
+      if (seq !== state.seq) return;
+      state.total = Number(data.total) || 0;
+      state.loaded = true;
+      renderCards(data);
+      if (notice) { notice.className = 'data-sync-notice hidden'; notice.textContent = ''; }
+    } catch (error) {
+      if (seq !== state.seq) return;
+      if (notice) {
+        notice.className = 'data-sync-notice warn';
+        notice.textContent = `订单管理列表未取到：${String((error && error.message) || error)}`;
+      }
+      const host = $('#ordersManageList');
+      if (host && !state.loaded) {
+        host.innerHTML = '<div class="orders-manage-empty">订单列表未取到 —— 未展示任何估算数据。</div>';
+      }
+    } finally {
+      if (seq === state.seq) {
+        state.loading = false;
+        renderPager({ total: state.total, page: state.page, pageSize: PAGE_SIZE });
+      }
+    }
+  }
+
+  /** 筛选条件变化时调用：回到第 1 页重新取。 */
+  function load() {
+    state.page = 1;
+    return fetchCards();
+  }
+
+  /** 翻页 / 点状态：保持当前页（或指定页）重新取。 */
+  function reload(page) {
+    if (page) state.page = Math.max(1, Number(page) || 1);
+    return fetchCards();
+  }
+
+  function init() {
+    const tabs = $('#ordersManageStatusTabs');
+    tabs?.addEventListener('click', event => {
+      const button = event.target && typeof event.target.closest === 'function'
+        ? event.target.closest('[data-manage-status]') : null;
+      if (!button) return;
+      state.status = button.dataset.manageStatus || '';
+      load();
+    });
+
+    const search = $('#ordersManageSearch');
+    const applySearch = () => {
+      state.q = search ? String(search.value || '').trim().slice(0, 80) : '';
+      load();
+    };
+    $('#ordersManageQueryBtn')?.addEventListener('click', applySearch);
+    search?.addEventListener('keydown', event => {
+      if (event.key === 'Enter') { event.preventDefault(); applySearch(); }
+    });
+
+    $('#ordersManagePrev')?.addEventListener('click', () => {
+      if (state.page > 1) reload(state.page - 1);
+    });
+    $('#ordersManageNext')?.addEventListener('click', () => reload(state.page + 1));
+
+    // 事件委托：卡片翻页 / 重绘后按钮会重建，绑在容器上才不会被换掉。
+    $('#ordersManageList')?.addEventListener('click', event => {
+      const button = event.target && typeof event.target.closest === 'function'
+        ? event.target.closest('.order-card-detail') : null;
+      if (!button) return;
+      window.ShopeeOrders?.openOrderDetail(button.dataset.shopId, button.dataset.orderSn, button.dataset.shopName);
+    });
+
+    // 第一次切到「订单管理」页签时如果还没取过数，补取一次。
+    $('#ordersTabs')?.addEventListener('click', event => {
+      const button = event.target && typeof event.target.closest === 'function'
+        ? event.target.closest('[data-orders-tab]') : null;
+      if (!button || button.dataset.ordersTab !== 'manage') return;
+      if (!state.loaded && !state.loading) load();
+    });
+  }
+
+  window.addEventListener('load', init);
+  window.OrdersManage = { load, reload, renderCards, statusText };
+})();

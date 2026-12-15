@@ -764,6 +764,91 @@ class ShopeeQueryRepository {
     return { rows: rows.rows, total: Number((total.rows[0] || {}).n) || 0 };
   }
 
+  /**
+   * 订单管理卡片 —— 每单带 raw_json.item_list（商品图 / 规格 / SKU / 数量 / 单价），
+   * 以及出货时限、买家留言、退货 / 取消数量。
+   *
+   * ★ 只取当前这一页的 item_list，不整表展开；
+   *   q 搜索走订单号 + 商品名 / SKU（jsonb 数组内匹配），只在已同步订单里找。
+   * ★ 时间按店铺时区格式化成 'YYYY-MM-DD"T"HH24:MI' 字符串返回 ——
+   *   前端直接显示，不再猜时区。
+   */
+  async listOrderCards({
+    shopIds, startDate, endDate, timezone,
+    status = null, q = null, limit = 20, offset = 0,
+  }) {
+    const shops = (Array.isArray(shopIds) ? shopIds : [shopIds]).filter(Boolean).map(Number);
+    if (!shops.length) throw new Error('至少要有一个店铺');
+    const tz = timezone || 'UTC';
+    const base = [shops, startDate, endDate, tz];
+
+    const buildExtra = (params, { withStatus, withQuery }) => {
+      let clause = '';
+      if (withStatus && status) {
+        params.push(status);
+        clause += ` AND o.order_status = $${params.length}`;
+      }
+      if (withQuery && q) {
+        params.push(`%${String(q).replace(/[\\%_]/g, '\\$&')}%`);
+        const pos = params.length;
+        clause += ` AND (o.order_sn ILIKE $${pos}`
+          + ' OR EXISTS (SELECT 1 FROM jsonb_array_elements('
+          + "COALESCE(o.raw_json->'item_list', '[]'::jsonb)) it"
+          + ` WHERE it->>'item_name' ILIKE $${pos}`
+          + ` OR it->>'model_sku' ILIKE $${pos}`
+          + ` OR it->>'item_sku' ILIKE $${pos}))`;
+      }
+      return clause;
+    };
+
+    const filterParams = [...base];
+    const filterClause = buildExtra(filterParams, { withStatus: true, withQuery: true });
+    const pageParams = [...filterParams, limit, offset];
+    const columns = `SELECT o.shop_id, o.order_sn, o.order_status, o.currency, o.total_amount,
+              to_char(to_timestamp(o.create_time) AT TIME ZONE $4, 'YYYY-MM-DD"T"HH24:MI') AS created_at,
+              to_char(to_timestamp(o.update_time) AT TIME ZONE $4, 'YYYY-MM-DD"T"HH24:MI') AS updated_at,
+              to_char(to_timestamp(NULLIF(NULLIF(o.raw_json->>'ship_by_date', '')::bigint, 0))
+                AT TIME ZONE $4, 'YYYY-MM-DD"T"HH24:MI') AS ship_by_at,
+              to_char(to_timestamp(NULLIF(NULLIF(o.raw_json->>'return_request_due_date', '')::bigint, 0))
+                AT TIME ZONE $4, 'YYYY-MM-DD"T"HH24:MI') AS return_due_at,
+              o.raw_json->>'days_to_ship' AS days_to_ship,
+              o.raw_json->>'message_to_seller' AS message_to_seller,
+              o.raw_json->>'cod' AS cod,
+              o.raw_json->'item_list' AS item_list`;
+    const where = `FROM shopee_orders o
+        WHERE o.shop_id = ANY($1::bigint[])
+          AND (to_timestamp(o.create_time) AT TIME ZONE $4)::date BETWEEN $2 AND $3
+          ${filterClause}`;
+
+    const rows = await this.pool.query(
+      `${columns} ${where} ORDER BY o.create_time DESC
+        LIMIT $${filterParams.length + 1} OFFSET $${filterParams.length + 2}`,
+      pageParams,
+    );
+    const total = await this.pool.query(
+      `SELECT COUNT(*)::int AS n ${where}`,
+      filterParams,
+    );
+    // 状态计数：不受 status 筛选影响，但受搜索词影响（搜索后每个状态还剩多少单）。
+    const countParams = [...base];
+    const countClause = buildExtra(countParams, { withStatus: false, withQuery: true });
+    const counts = await this.pool.query(
+      `SELECT o.order_status AS status, COUNT(*)::int AS n
+         FROM shopee_orders o
+        WHERE o.shop_id = ANY($1::bigint[])
+          AND (to_timestamp(o.create_time) AT TIME ZONE $4)::date BETWEEN $2 AND $3
+          ${countClause}
+        GROUP BY o.order_status
+        ORDER BY n DESC`,
+      countParams,
+    );
+    return {
+      rows: rows.rows,
+      total: Number((total.rows[0] || {}).n) || 0,
+      statusCounts: counts.rows.map(row => ({ status: row.status, count: Number(row.n) || 0 })),
+    };
+  }
+
   async getShopFunnelDaily({ shopIds, startDate, endDate, timezone, orderStatus = 'PAID' }) {
     const shops = (Array.isArray(shopIds) ? shopIds : [shopIds]).filter(Boolean).map(Number);
     if (!shops.length) throw new Error('至少要有一个店铺');

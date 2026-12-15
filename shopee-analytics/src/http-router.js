@@ -79,6 +79,7 @@ const { describeTikTokConfig, shopConfigMissing } = require('./tiktok-config-rea
 const { resolveDateRange, regionTimeZone } = require('./tiktok-query-repository');
 const { loadOrderRegions } = require('./order-region-service');
 const { loadOrderStats } = require('./order-stats-service');
+const { buildOrderCard } = require('./order-cards-service');
 const { diagnoseTikTokShop } = require('./platforms/tiktok-diagnosis');
 const { diagnoseAds: diagnoseTikTokAds } = require('./platforms/tiktok-ads-diagnosis');
 const { TikTokHealthService } = require('./platforms/tiktok-health-service');
@@ -3555,6 +3556,70 @@ function createShopeeAnalyticsRouter({
           updatedAt: row.updated_at,
           itemCount: row.item_count,
           skuCount: row.skus,
+        })),
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  /**
+   * 订单管理卡片 —— 每单带商品图 / 规格 / SKU / 数量 / 单价，供卡片式列表用。
+   *
+   * ★ 只读已同步的 shopee_orders；平台这份存档里没有退款金额、运费、支付方式、
+   *   物流单号 —— 不编，卡片也不显示这些字段。
+   * ★ 筛选与 /orders/list 同口径：店铺 / 日期 / 状态 / 关键词（订单号、商品名、SKU）。
+   */
+  router.get('/orders/cards', async (req, res, next) => {
+    try {
+      const startDate = isoDate(req.query.start_date, 'start_date');
+      const endDate = isoDate(req.query.end_date, 'end_date');
+      if (startDate > endDate) throw new Error('start_date must be <= end_date');
+
+      const shops = await queryRepository.listShops({ activeOnly: false });
+      const wanted = String(req.query.shop_ids || '').trim();
+      let targets;
+      if (wanted) {
+        const ids = wanted.split(',').map(value => Number(value.trim())).filter(Boolean);
+        targets = shops.filter(row => ids.includes(row.shopId));
+      } else if (req.query.shop_id) {
+        const shopId = positiveInt(req.query.shop_id, 'shop_id');
+        targets = shops.filter(row => row.shopId === shopId);
+      } else {
+        const country = String(req.query.country || '');
+        const brand = String(req.query.brand || '');
+        targets = shops.filter(row =>
+          (!country || row.countryCode === country)
+          && (!brand || row.brandCode === brand));
+      }
+      if (!targets.length) {
+        res.status(404).json({ error: 'NO_SHOP_MATCHES', message: '没有符合筛选条件的店铺' });
+        return;
+      }
+      for (const target of targets) assertShopAccess(req, target.shopId);
+
+      const pageSize = Math.min(50, Math.max(1, Number(req.query.page_size) || 20));
+      const page = Math.max(1, Number(req.query.page) || 1);
+      const status = String(req.query.status || '').trim().toUpperCase() || null;
+      const q = String(req.query.q || '').trim().slice(0, 80) || null;
+
+      const result = await queryRepository.listOrderCards({
+        shopIds: targets.map(row => row.shopId), startDate, endDate,
+        timezone: effectiveShopTimezone(targets[0]),
+        status, q, limit: pageSize, offset: (page - 1) * pageSize,
+      });
+      const names = new Map(targets.map(row => [row.shopId, row.displayName]));
+      res.json({
+        shops: targets.map(row => ({
+          shopId: row.shopId, displayName: row.displayName,
+          countryCode: row.countryCode, brandCode: row.brandCode, timezone: effectiveShopTimezone(row),
+        })),
+        startDate, endDate, status, q, page, pageSize,
+        total: result.total,
+        statusCounts: result.statusCounts,
+        rows: result.rows.map(row => ({
+          ...buildOrderCard(row),
+          shopName: names.get(Number(row.shop_id)) || String(row.shop_id),
         })),
       });
     } catch (error) {
