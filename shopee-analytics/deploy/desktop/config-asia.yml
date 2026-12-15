@@ -1,14 +1,36 @@
-tunnel: 05c600cd-10cf-4503-9488-1f0dba062df1
-credentials-file: /root/.cloudflared/05c600cd-10cf-4503-9488-1f0dba062df1.json
+# Cloudflared tunnel config for the ASIA relay (Hong Kong VPS).
+#
+# WHY THIS FILE EXISTS
+#   The tunnel id changed from 05c600cd-10cf-4503-9488-1f0dba062df1
+#   to ec9f0c49-b503-4425-8ef8-bd7f0111847b on 2026-12-15 so that Cloudflare's edges
+#   have no stale routes pointing at dead connectors.
+#
+# INGRESS MUST MATCH THE PRODUCTION MACHINE EXACTLY
+#   Every connector of a tunnel reports its own local config.yml to the
+#   cloud (API shows source=local).  If two connectors of the same tunnel
+#   report DIFFERENT ingress rules they overwrite each other, and the edge
+#   then sends requests to a source it cannot reach -> EOF -> 502.
+#   So both sides use 3090 / 3091, and the Hong Kong side gets those ports
+#   from an ssh -R reverse tunnel that points back at the production box.
+#
+# WHY DOH IS NOT IN THIS FILE
+#   cloudflared 2026.12.0 does not honour proxy-dns from config.yml here;
+#   put it on the command line instead:
+#     --proxy-dns --proxy-dns-address https://dns.alidns.com/dns-query
+#   Reason: CN DNS returns IPv6 only for the Cloudflare hostnames and the
+#   IPv6 7844/443 path is blocked on this line.
+#
+# NOTE: this file must stay pure ASCII.  Chinese comments turn into mojibake
+#   and can swallow the following YAML keys.
+
+tunnel: ec9f0c49-b503-4425-8ef8-bd7f0111847b
+credentials-file: /root/.cloudflared/ec9f0c49-b503-4425-8ef8-bd7f0111847b.json
 protocol: http2
-# ★ 必须是**字符串**。写成 `edge-ip-version: 4`（不带引号）会被 YAML 解析成整数，
-#   cloudflared 直接拒绝启动：
-#     expected string found int for edge-ip-version
 edge-ip-version: "4"
 
 ingress:
   - hostname: analytics.hitechanalysis.top
-    service: http://127.0.0.1:13092
+    service: http://127.0.0.1:3090
   - hostname: auth.hitechanalysis.top
-    service: http://127.0.0.1:13093
+    service: http://127.0.0.1:3091
   - service: http_status:404

@@ -1,36 +1,119 @@
-﻿$ErrorActionPreference = 'Continue'
-# ★ 每分钟检查一次到中转机的 ssh -R 反向隧道，断了就重连。
-#   为什么必须有：亚洲中转机上的 cloudflared connector 是**唯一的亚洲出口**，
-#   它的源站靠生产机这条隧道。隧道一断，中转机就代理不到源站 ⇒ 全站 502。
-#   隧道断了对生产机自己是无感知的（它有自己的 connector），所以只能靠这个探活。
+﻿# ============================================================================
+#  tunnel-relay-keeper.ps1 -- asia relay self-healer (SYSTEM, every minute)
+#
+#  2026-12-15: the real cause of the 502s.
+#    (1) CN DNS returns IPv6 only for the Cloudflare hostnames and the IPv6
+#        7844/443 path is blocked here => a freshly started cloudflared cannot
+#        connect at all (est=0).  Fix: --proxy-dns with Aliyun DoH.
+#    (2) Every connector reports its LOCAL config.yml to the cloud
+#        (API shows source=local).  Two connectors with DIFFERENT ingress
+#        overwrite each other => the edge then talks to a source it cannot
+#        reach => EOF => 502.  Fix: identical ingress (3090/3091) on both ends.
+#    (3) Edges cached routes pointing at dead connectors.  Fix: a fresh tunnel id.
+#
+#  THIS SCRIPT
+#    1. makes sure the ssh -R relay (3090/3091) is running on this box
+#    2. makes sure the Hong Kong side runs cloudflared in --token mode
+#       (token mode = it never uploads a local config, so it can never
+#        overwrite the cloud tunnel config)
+#    3. probes the relay through the relay; if the relay is broken it STOPS
+#       the Hong Kong connector (it is then a poison source) and rebuilds the relay
+#
+#  IRON RULE: never stop/start a connector just to "check" it.
+#    Every stop leaves dead routes cached on the edges.  Only act when needed.
+# ============================================================================
+$ErrorActionPreference = 'Continue'
 $log = 'C:\cloudflared\tunnel-relay.log'
-$alive = @(Get-CimInstance Win32_Process -Filter "Name='ssh.exe'" -ErrorAction SilentlyContinue |
-  Where-Object { $_.CommandLine -like '*13092*' })
-
-# ★★ 探活必须**真的走一遍转发**，不能只看 ssh 进程在不在。
-#   2026-12-15 实测：ssh 进程活着，转发却已经 EOF（家宽网络抖动后 ssh 没退出、
-#   转发却死了）—— 中转机上的 cloudflared 于是报
-#     "Unable to reach the origin service ... EOF"（ingressRule=0 originService=http://127.0.0.1:13090）
-#   用户看到的就是 502。而此时 Get-Process 明明能看到 ssh 进程 ⇒ 只看进程会漏掉。
-#   ⇒ 真的从中转机发一个请求回生产机的源站，把整条隧道走一遍才算数。
-$relayOk = $false
-if ($alive.Count -gt 0) {
-  $probe = & ssh.exe -i 'C:\Users\Administrator\.ssh\tunnel-relay-ed25519' -p 22 `
-    -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ConnectTimeout=12 `
-    'root@47.82.102.145' `
-    'curl -s -o /dev/null -w "%{http_code}" -m 10 http://127.0.0.1:13092/api/shopee-analytics/health' 2>$null
-  $code = ([string]$probe).Trim()
-  if ($code -eq '200') {
-    $relayOk = $true
-  } else {
-    Add-Content -LiteralPath $log -Value ('{0}  keeper: relay forward is broken (code={1}) although the ssh process is alive; restarting' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $code) -Encoding UTF8
-  }
+function W([string]$m) {
+  Add-Content -LiteralPath $log -Value ('{0}  {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $m) -Encoding UTF8 -ErrorAction SilentlyContinue
 }
 
-if ($alive.Count -eq 0 -or -not $relayOk) {
-  Add-Content -LiteralPath $log -Value ('{0}  keeper: relay not usable; restarting' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')) -Encoding UTF8
-  # ★ 默认值就是现役的中转机；可用环境变量覆盖（换机器时不用改脚本）。
-  $relayHost = if ($env:TIKTOK_RELAY_HOST) { $env:TIKTOK_RELAY_HOST } else { '47.82.102.145' }
-  $relayUser = if ($env:TIKTOK_RELAY_USER) { $env:TIKTOK_RELAY_USER } else { 'root' }
-  & powershell.exe -NoProfile -ExecutionPolicy Bypass -File 'C:\cloudflared\tunnel-relay.ps1' -VpsHost $relayHost -VpsUser $relayUser | Out-Null
+$KeyFile  = 'C:\Users\Administrator\.ssh\tunnel-relay-ed25519'
+$Relay    = 'C:\cloudflared\tunnel-relay.ps1'
+$VpsHost_ = '47.82.102.145'
+$VpsUser_ = 'root'
+$S = @('-i', $KeyFile, '-p', '22', '-o', 'StrictHostKeyChecking=accept-new',
+       '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15', ($VpsUser_ + '@' + $VpsHost_))
+
+# -- 1. relay process on this box -------------------------------------------
+$alive = @(Get-CimInstance Win32_Process -Filter "Name='ssh.exe'" -ErrorAction SilentlyContinue |
+  Where-Object { $_.CommandLine -like '*3090*' })
+if ($alive.Count -eq 0) {
+  W 'keeper: relay process missing; restarting'
+  & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Relay -VpsHost $VpsHost_ -VpsUser $VpsUser_ | Out-Null
+  Start-Sleep -Seconds 6
+}
+
+# -- 2. Hong Kong: make sure cloudflared runs in token mode ------------------
+$credB64 = $null
+try {
+  $cj = [IO.File]::ReadAllText('C:\cloudflared\.cloudflared\ec9f0c49-b503-4425-8ef8-bd7f0111847b.json')
+  $credB64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($cj))
+} catch { W ('keeper: cannot read credentials: ' + $_.Exception.Message) }
+
+if ($credB64) {
+  $unit = @"
+[Unit]
+Description=cloudflared asia relay (token mode: never overwrites cloud tunnel config)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/cloudflared --no-autoupdate --protocol http2 --edge-ip-version 4 tunnel run --token $credB64
+Restart=always
+RestartSec=15
+StartLimitIntervalSec=0
+
+[Install]
+WantedBy=multi-user.target
+"@
+  $u64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($unit))
+  # the bash side is shipped as base64 too, so no quoting survives the trip
+  $bash = @"
+set -e
+UNIT=/etc/systemd/system/cloudflared-asia.service
+CUR=`$(grep -o 'tunnel run --token [A-Za-z0-9+/=]*' `$UNIT 2>/dev/null | head -1 || true)
+WANT='tunnel run --token $credB64'
+if [ "`$CUR" != "`$WANT" ]; then
+  echo '$u64' | base64 -d > `$UNIT
+  systemctl daemon-reload
+  systemctl restart cloudflared-asia
+  echo UNIT_UPDATED
+else
+  systemctl start cloudflared-asia || true
+  echo UNIT_OK
+fi
+sleep 15
+systemctl is-active cloudflared-asia || true
+journalctl -u cloudflared-asia --no-pager -n 40 | grep -c 'Registered tunnel connection' || true
+journalctl -u cloudflared-asia --no-pager -n 40 | grep -o 'location=[a-z0-9]*' | sort -u | tr '\n' ' ' || true
+echo
+"@
+  $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($bash))
+  $out = (& ssh.exe @S ("echo '$b64' | base64 -d > /tmp/hkg-unit.sh; bash /tmp/hkg-unit.sh") 2>&1 | Out-String).Trim()
+  W ('keeper: hkg ' + ($out -replace "`r`n", ' | '))
+}
+
+# -- 3. probe the relay for real ---------------------------------------------
+$probe = (& ssh.exe @S 'curl -s -o /dev/null -w "%{http_code}" -m 10 http://127.0.0.1:3090/api/shopee-analytics/health' 2>&1 | Out-String).Trim()
+$code = ($probe -split "`r?`n") | Select-Object -Last 1
+W ('keeper: relay probe=' + $code)
+
+if ($code -eq '200') {
+  $st = (& ssh.exe @S 'systemctl is-active cloudflared-asia' 2>&1 | Out-String).Trim()
+  if ($st -notmatch 'active') {
+    W 'keeper: relay ok but hkg connector down; starting it'
+    & ssh.exe @S 'systemctl start cloudflared-asia' 2>&1 | Out-Null
+  }
+} else {
+  W 'keeper: relay broken; stopping hkg connector (poison source) and rebuilding relay'
+  & ssh.exe @S 'systemctl stop cloudflared-asia' 2>&1 | Out-Null
+  Get-CimInstance Win32_Process -Filter "Name='ssh.exe'" -ErrorAction SilentlyContinue |
+    Where-Object { $_.CommandLine -like '*3090*' } | ForEach-Object {
+      try { Stop-Process -Id $_.ProcessId -Force -EA Stop } catch {}
+    }
+  Start-Sleep -Seconds 2
+  & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Relay -VpsHost $VpsHost_ -VpsUser $VpsUser_ | Out-Null
+  Start-Sleep -Seconds 8
 }

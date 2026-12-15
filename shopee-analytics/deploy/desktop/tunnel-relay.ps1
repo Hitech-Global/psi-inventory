@@ -35,8 +35,8 @@ param(
     [Parameter(Mandatory = $true)][string]$VpsUser,
     [int]$VpsPort = 22,
     [string]$KeyFile = 'C:\Users\Administrator\.ssh\tunnel-relay-ed25519',
-    [int]$AppPort = 13092,
-    [int]$OauthPort = 13093,
+    [int]$AppPort = 3090,
+    [int]$OauthPort = 3091,
     [string]$LogPath = 'C:\cloudflared\tunnel-relay.log'
 )
 
@@ -56,7 +56,7 @@ if (-not (Test-Path -LiteralPath $KeyFile)) {
 # ── 先清掉旧的隧道进程 ────────────────────────────────────────
 # ssh -R 的端口是独占的：旧进程还在，新进程会因为「转发端口已被占用」直接失败。
 $existing = @(Get-CimInstance Win32_Process -Filter "Name='ssh.exe'" -ErrorAction SilentlyContinue |
-    Where-Object { $_.CommandLine -like ('*13092*' + $VpsHost + '*') })
+    Where-Object { $_.CommandLine -like ('*3090*' + $VpsHost + '*') })
 foreach ($p in $existing) {
     Write-RelayLog ('killing stale relay pid=' + $p.ProcessId)
     try { Stop-Process -Id $p.ProcessId -Force -ErrorAction Stop } catch { Write-RelayLog ('kill failed: ' + $_.Exception.Message) }

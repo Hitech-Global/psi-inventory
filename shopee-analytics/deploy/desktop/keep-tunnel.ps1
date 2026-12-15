@@ -88,12 +88,26 @@ function Write-ProbeLog([string]$Message) {
 # ★ 刻意不设 HTTP_PROXY / HTTPS_PROXY。
 #   本机没有 7897 那个代理了（设了也连不上），
 #   而带着它 cloudflared 的 DNS 与出站都会失败。
-#   直连 Cloudflare 边缘（7844）与 api.cloudflare.com:443 都验证过是通的。
+#
+# ★★ 必须带 --proxy-dns（2026-12-15 实测）：
+#   这条线路（深圳电信）的 DNS 对 region1/region2.v2.argotunnel.com 与
+#   api.cloudflare.com **只返回 IPv6**，而这里的 IPv6 7844/443 是被封的
+#   ⇒ 不走 DoH 的话 cloudflared 会启动即退（est=0，连 precheck 都不打印）。
+#   阿里 DoH 国内 443 可达；Cloudflare 自己的 api.cloudflare.com:443 从这里不通。
+#   ⚠ 这两个参数**只能走命令行**，写进 config.yml 不生效（2026.12.0 会让
+#     它解析异常、连不上）；要写进 config.yml 必须用纯 ASCII 且确认被识别。
 function Start-TunnelInstance {
   Write-TunnelLog 'starting a tunnel instance'
   try {
+    $cfArgs = @(
+      '--config', $ConfigPath,
+      '--edge-ip-version', '4',
+      '--proxy-dns',
+      '--proxy-dns-address', 'https://dns.alidns.com/dns-query',
+      'tunnel', 'run'
+    )
     return Start-Process -FilePath $CloudflaredExe `
-      -ArgumentList '--config', $ConfigPath, 'tunnel', 'run' `
+      -ArgumentList $cfArgs `
       -WindowStyle Hidden `
       -RedirectStandardOutput $TunnelLog `
       -RedirectStandardError $TunnelErrLog `

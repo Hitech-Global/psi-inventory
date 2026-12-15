@@ -1,0 +1,28 @@
+# Cloudflared tunnel config for the PRODUCTION machine.
+#
+# The tunnel id changed from 05c600cd-10cf-4503-9488-1f0dba062df1
+# to ec9f0c49-b503-4425-8ef8-bd7f0111847b on 2026-12-15.
+#   Reason: Cloudflare edges cached routes pointing at dead connectors.
+#   A fresh tunnel id has no such history.
+#
+# INGRESS MUST MATCH THE ASIA RELAY EXACTLY (3090 / 3091) - see
+# config-asia.yml for the full explanation of the overwrite problem.
+#
+# DOH IS PASSED ON THE COMMAND LINE, not here:
+#   cloudflared 2026.12.0 does not honour proxy-dns from config.yml.
+#   keep-tunnel.ps1 passes:
+#     --proxy-dns --proxy-dns-address https://dns.alidns.com/dns-query
+#
+# THIS FILE MUST STAY PURE ASCII (see the note in config-asia.yml).
+
+tunnel: ec9f0c49-b503-4425-8ef8-bd7f0111847b
+credentials-file: C:\Cloudflared\.cloudflared\ec9f0c49-b503-4425-8ef8-bd7f0111847b.json
+protocol: http2
+edge-ip-version: "4"
+
+ingress:
+  - hostname: analytics.hitechanalysis.top
+    service: http://127.0.0.1:3090
+  - hostname: auth.hitechanalysis.top
+    service: http://127.0.0.1:3091
+  - service: http_status:404
