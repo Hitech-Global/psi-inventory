@@ -8991,11 +8991,12 @@ function rpWarmInvalidateForMutation(url){
 // RP-WARM-END
 
 var _rpRevisionPollTimer=null;
+var _rpRevisionPollGeneration=0;
 var _rpRevisionPollBusy=false;
 var _rpRevisionRefreshBusy=false;
 
-async function rpRefreshSnapshotForExternalRevision(nextRevision,activeTable){
-  var stillCurrent=function(){return !activeTable||document.getElementById('rp-table')===activeTable;};
+async function rpRefreshSnapshotForExternalRevision(nextRevision,activeTable,generation){
+  var stillCurrent=function(){return (!activeTable||document.getElementById('rp-table')===activeTable)&&(generation==null||generation===_rpRevisionPollGeneration);};
   var drained=await rpDrainAllPending();
   if(!drained||!stillCurrent())return false;
   rpInvalidateWarmViews();
@@ -9010,21 +9011,23 @@ async function rpRefreshSnapshotForExternalRevision(nextRevision,activeTable){
 }
 
 function stopRpRevisionPolling(){
+  _rpRevisionPollGeneration++;
   if(_rpRevisionPollTimer!==null){clearInterval(_rpRevisionPollTimer);_rpRevisionPollTimer=null;}
 }
 async function rpCheckDataRevision(){
   var activeTable=document.getElementById('rp-table');
+  var generation=_rpRevisionPollGeneration;
   if(!activeTable){stopRpRevisionPolling();return;}
   if(document.visibilityState==='hidden'||_rpRevisionPollBusy||_rpRevisionRefreshBusy)return;
   _rpRevisionPollBusy=true;
   try{
     var payload=await api('/api/replenishment-suggestions/revision');
-    if(document.getElementById('rp-table')!==activeTable)return;
+    if(document.getElementById('rp-table')!==activeTable||generation!==_rpRevisionPollGeneration)return;
     var next=String(payload&&payload.revision||'0');
     if(window._rpDataRevision==null){window._rpDataRevision=next;return;}
     if(next===String(window._rpDataRevision))return;
     _rpRevisionRefreshBusy=true;
-    await rpRefreshSnapshotForExternalRevision(next,activeTable);
+    await rpRefreshSnapshotForExternalRevision(next,activeTable,generation);
   }catch(e){
     // Keep the old revision so the next poll retries without interrupting the page.
   }finally{
