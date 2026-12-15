@@ -1121,8 +1121,8 @@ async function meta(){
  state.countries=(r[0]||[]).filter(c=>c.status!=='disabled');state.skus=r[1]||[];
  state.brands=Array.from(new Set(state.skus.map(s=>String(s.brand||'').trim()).filter(Boolean))).sort();
 }
-async function loadSchemes(preferred){
- state.schemes=await api('/api/price-system/schemes');
+async function loadSchemes(preferred,preloadedSchemes){
+ state.schemes=preloadedSchemes===undefined?await api('/api/price-system/schemes'):preloadedSchemes;
  if(preferred&&state.schemes.some(s=>s.id===preferred))state.schemeId=preferred;
  else if(!state.schemes.some(s=>s.id===state.schemeId))state.schemeId=state.schemes.length?state.schemes[0].id:'';
  if(state.schemeId)await loadData(state.schemeId);else{state.scheme=null;state.fields=[];state.rows=[];psSetDirtyState({});main();}
@@ -2821,17 +2821,24 @@ window.psReferenceFieldChanged=async function(){
  const sourceSelect=document.getElementById('ps-reference-scheme'),fieldSelect=document.getElementById('ps-reference-field'),preview=document.getElementById('ps-reference-preview');
  if(!sourceSelect||!fieldSelect||!preview)return;
  const sourceId=String(sourceSelect.value||''),fieldKey=String(fieldSelect.value||'');
+ const requestId=(Number(window.__psReferencePreviewRequest)||0)+1;
+ window.__psReferencePreviewRequest=requestId;
+ const stillCurrent=()=>window.__psReferencePreviewRequest===requestId&&document.getElementById('ps-reference-scheme')===sourceSelect&&document.getElementById('ps-reference-field')===fieldSelect&&document.getElementById('ps-reference-preview')===preview&&String(sourceSelect.value||'')===sourceId&&String(fieldSelect.value||'')===fieldKey;
  window.__psReferenceFieldDraft=fieldKey;
  const chosen=(window.__psReferenceFields||[]).find(item=>item.field_key===fieldKey);
  if(chosen){const unit=document.getElementById('ps-field-unit'),format=document.getElementById('ps-field-display-format'),places=document.getElementById('ps-field-decimal-places');const meta=window.__psReferenceSchemeMeta||{};if(unit)unit.value=chosen.unit||((chosen.field_type==='amount'||chosen.display_format==='amount')?meta.currency||'':'');if(format)format.value=chosen.display_format||'auto';if(places)places.value=chosen.decimal_places==null?2:chosen.decimal_places;}
  if(!sourceId||!fieldKey){preview.textContent=tr('referenceNoFields');return;}
  preview.textContent=tr('referenceLoading');
  try{
-  const data=await api('/api/price-system/schemes/'+encodeURIComponent(sourceId)+'/data');
-  if(!document.getElementById('ps-reference-scheme')||document.getElementById('ps-reference-scheme').value!==sourceId||document.getElementById('ps-reference-field')?.value!==fieldKey)return;
+  // Share the existing permission-scoped scheme cache and in-flight request.
+  // This is a display-only sample; server-side formula/reference calculation is unchanged.
+  const data=await psFetchSchemeData(sourceId,false);
+  if(!stillCurrent())return;
   const sourceField=(data.fields||[]).find(item=>item.field_key===fieldKey);
-  const sourceRows=new Map((data.rows||[]).map(row=>[String(row.sku_code||''),row]));
   const sample=state.rows.slice(0,3);
+  const sampleKeys=new Set(sample.map(row=>String(row.sku_code||'')));
+  const sourceRows=new Map();
+  for(const row of data.rows||[]){const key=String(row.sku_code||'');if(sampleKeys.has(key))sourceRows.set(key,row);}
   const body=sample.map(row=>{
    const sourceRow=sourceRows.get(String(row.sku_code||''));
    const value=sourceRow&&sourceRow.values?sourceRow.values[fieldKey]:null;
@@ -2839,7 +2846,7 @@ window.psReferenceFieldChanged=async function(){
    return '<tr><td>'+esc(row.sku_code)+'</td><td>'+esc(shown)+'</td></tr>';
   }).join('');
   preview.innerHTML='<div class="ps-reference-preview-title">'+tr('referencePreview')+' · '+esc((data.scheme.sales_channel||data.scheme.platform)+' / '+(sourceField?sourceField.field_name:fieldKey))+'</div><div class="ps-reference-preview-table"><table><thead><tr><th>SKU</th><th>'+esc(sourceField?sourceField.field_name:fieldKey)+'</th></tr></thead><tbody>'+(body||'<tr><td colspan="2">—</td></tr>')+'</tbody></table></div>';
- }catch(error){preview.textContent=String(error&&error.message||error);}
+ }catch(error){if(stillCurrent())preview.textContent=String(error&&error.message||error);}
 };
 window.psSaveField=async function(id){
  const saveButton=Array.from(document.querySelectorAll('#modal-footer button')).find(button=>button.getAttribute('onclick')&&button.getAttribute('onclick').includes('psSaveField('));
@@ -3110,5 +3117,10 @@ window.psConfirmDeleteScheme=async function(){
  try{await api('/api/price-system/schemes/'+encodeURIComponent(id)+'/permanent','DELETE');closeModal();state.schemeId='';await loadSchemes('');if(typeof showToast==='function')showToast(tr('schemeDeleted'),'success');}
  catch(e){err(e);}
 };
-window.renderPriceSystem=async function(){navI18n();styles();psSetDirtyState({});shell();try{await meta();await loadSchemes();}catch(e){err(e);const m=document.getElementById('ps-main');if(m)m.innerHTML='<div class="ps-card"><div class="ps-empty">'+esc(e.message||tr('saveFailed'))+'</div></div>';}};
+async function psLoadInitialData(){
+ // Independent reads: render still waits for both metadata and the scheme list.
+ const [,schemes]=await Promise.all([meta(),api('/api/price-system/schemes')]);
+ await loadSchemes(undefined,schemes);
+}
+window.renderPriceSystem=async function(){navI18n();styles();psSetDirtyState({});shell();try{await psLoadInitialData();}catch(e){err(e);const m=document.getElementById('ps-main');if(m)m.innerHTML='<div class="ps-card"><div class="ps-empty">'+esc(e.message||tr('saveFailed'))+'</div></div>';}};
 })();
