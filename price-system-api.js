@@ -986,7 +986,7 @@ function registerPriceSystemRoutes(app, deps) {
     return query('SELECT name FROM warehouses WHERE id IN (' + scope.warehouses.map(() => '?').join(',') + ')', scope.warehouses).rows.map(row => row.name).filter(Boolean);
   }
 
-  function projectedInboundBatchesBySku(scheme, skuCodes, scopeWarehouseNames) {
+  function projectedInboundBatchesBySku(scheme, skuCodes, scopeWarehouseNames, sharedReads = new Map()) {
     const batchesBySku = new Map();
     const countryAliases = wacCountryAliases(scheme);
     for (let offset = 0; offset < skuCodes.length; offset += 400) {
@@ -1000,7 +1000,7 @@ function registerPriceSystemRoutes(app, deps) {
           params.push(...scopeWarehouseNames);
         }
       }
-      const rows = query(
+      const rows = readSharedSchemeRows(sharedReads,
         'WITH ci_skus AS (' +
           'SELECT ci_id, sku_code, SUM(COALESCE(shipped_qty, 0)) AS shipped_qty ' +
           'FROM commercial_invoice_items WHERE sku_code IN (' + chunk.map(() => '?').join(',') + ') GROUP BY ci_id, sku_code' +
@@ -1030,7 +1030,7 @@ function registerPriceSystemRoutes(app, deps) {
         ' GROUP BY lb.id, lb.batch_no, COALESCE(NULLIF(CAST(lb.actual_arrival_date AS TEXT), \'\'), NULLIF(CAST(lb.eta_date AS TEXT), \'\'), \'\'), COALESCE(NULLIF(lb.target_warehouse, \'\'), ci.target_warehouse), lb.related_ci_id, ci.ci_no, cs.sku_code, cs.shipped_qty, a.arrived_qty ' +
         'ORDER BY lb.eta_date, lb.batch_no',
         params
-      ).rows || [];
+      ) || [];
 
       const unbatchedParams = chunk.concat(chunk, countryAliases);
       let unbatchedWarehouseSql = '';
@@ -1041,7 +1041,7 @@ function registerPriceSystemRoutes(app, deps) {
           unbatchedParams.push(...scopeWarehouseNames);
         }
       }
-      const unbatchedRows = query(
+      const unbatchedRows = readSharedSchemeRows(sharedReads,
         'WITH ci_skus AS (' +
           'SELECT ci_id, sku_code, SUM(COALESCE(shipped_qty, 0)) AS shipped_qty ' +
           'FROM commercial_invoice_items WHERE sku_code IN (' + chunk.map(() => '?').join(',') + ') GROUP BY ci_id, sku_code' +
@@ -1064,7 +1064,7 @@ function registerPriceSystemRoutes(app, deps) {
           unbatchedWarehouseSql +
         ' ORDER BY ci.ci_no, cs.sku_code',
         unbatchedParams
-      ).rows || [];
+      ) || [];
       unbatchedRows.forEach(row => {
         const quantity = Math.max(0, (Number(row.shipped_qty) || 0) - (Number(row.arrived_qty) || 0));
         if (quantity <= 0) return;
@@ -1089,7 +1089,7 @@ function registerPriceSystemRoutes(app, deps) {
           domesticParams.push(...scopeWarehouseNames);
         }
       }
-      const domesticRows = query(
+      const domesticRows = readSharedSchemeRows(sharedReads,
         'WITH ci_skus AS (' +
           'SELECT ci_id, sku_code, SUM(COALESCE(shipped_qty, 0)) AS shipped_qty ' +
           'FROM commercial_invoice_items WHERE sku_code IN (' + chunk.map(() => '?').join(',') + ') GROUP BY ci_id, sku_code' +
@@ -1107,7 +1107,7 @@ function registerPriceSystemRoutes(app, deps) {
           domesticWarehouseSql +
         ' ORDER BY ci.actual_arrival_date, ci.ci_no',
         domesticParams
-      ).rows || [];
+      ) || [];
       domesticRows.forEach(row => {
         const quantity = Math.max(0, Number(row.shipped_qty) || 0);
         if (quantity <= 0) return;
@@ -1727,7 +1727,7 @@ function registerPriceSystemRoutes(app, deps) {
     perf.salesHistoryRowCount = weekdaySalesRows.length;
     perf.salesHistorySkuCount = new Set(weekdaySalesRows.map(row => String(row.sku_code || '').trim()).filter(Boolean)).size;
     perf.salesHistoryMs = Date.now() - perfStartedAt - perf.fieldLoadMs - perf.skuInventoryMs - perf.forecastMs;
-    const inboundBatchesBySku = projectedInboundBatchesBySku(scheme, skuCodes, scopeWarehouseNames);
+    const inboundBatchesBySku = projectedInboundBatchesBySku(scheme, skuCodes, scopeWarehouseNames, sharedReads);
     const unestimatedInboundBatchCountBySku = new Map();
     inboundBatchesBySku.forEach((batches, skuCode) => {
       let count = 0;

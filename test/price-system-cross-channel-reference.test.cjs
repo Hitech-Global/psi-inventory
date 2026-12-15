@@ -279,3 +279,27 @@ test('full scheme request shares identical field, inventory and history reads wi
  assert.match(part,/const historyRows = readSharedSchemeRows\(sharedReads,/);
  assert.match(api,/buildSchemeData\(req, res, sourceScheme, referenceStack\.concat\(String\(scheme\.id\)\), cache, fxRates, detailSku, sharedReads\)/);
 });
+
+test('recursive price schemes reuse three identical inbound reads without changing batch allocation or crossing scope',()=>{
+ const vm=require('node:vm');
+ const start=api.indexOf('  function projectedInboundBatchesBySku('),end=api.indexOf('  function wacCountryAliases(',start);
+ const readStart=api.indexOf('  function readSharedSchemeRows('),readEnd=api.indexOf('  async function getSchemeData(',readStart);
+ assert.ok(start>=0&&end>start&&readStart>=0&&readEnd>readStart);
+ let calls=0;
+ const ctx={wacCountryAliases:s=>[s.country.toLowerCase()],query(sql){
+  calls++;
+  if(sql.includes("NOT EXISTS (SELECT 1 FROM logistics_batches"))return {rows:[{ci_id:'u',ci_no:'CI-U',sku_code:'A',warehouse:'W1',shipped_qty:8,arrived_qty:3}]};
+  if(sql.includes("ci.ci_logistics_status"))return {rows:[{batch_id:'domestic:d',batch_no:'CI-D',ci_no:'CI-D',sku_code:'A',warehouse:'W1',eta_date:'2026-12-30',shipped_qty:4}]};
+  return {rows:[{batch_id:'b',batch_no:'B',ci_id:'i',ci_no:'CI-I',sku_code:'A',warehouse:'W1',eta_date:'2027-01-02',shipped_qty:12,arrived_qty:2,packing_qty:10}]};
+ }};
+ vm.runInNewContext(api.slice(readStart,readEnd)+api.slice(start,end),ctx);
+ const shared=new Map(),run=(scheme,skus,scope,cache)=>ctx.projectedInboundBatchesBySku(scheme,skus,scope,cache);
+ const a=run({country:'ID',sales_channel:'Shopee'},['A'],['W1'],shared);
+ const b=run({country:'ID',sales_channel:'Offline'},['A'],['W1'],shared);
+ assert.equal(calls,3);assert.deepEqual(JSON.parse(JSON.stringify(a.get('A'))),JSON.parse(JSON.stringify(b.get('A'))));
+ assert.equal(a.get('A').length,3);assert.equal(a.get('A').reduce((n,r)=>n+r.quantity,0),19);
+ assert.notEqual(a,b);assert.notEqual(a.get('A'),b.get('A'));
+ run({country:'ID'},['A'],['W2'],shared);assert.equal(calls,6);
+ run({country:'MY'},['A'],['W1'],shared);assert.equal(calls,9);
+ run({country:'ID'},['A'],['W1'],new Map());assert.equal(calls,12);
+});
