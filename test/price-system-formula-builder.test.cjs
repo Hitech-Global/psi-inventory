@@ -285,7 +285,8 @@ test('formula fields support independent cell display format and decimal precisi
 
 test('all editable amount inputs display thousand separators while save values remain numeric', () => {
   assert.ok(ui.includes("function formatAmountInput(value,decimalPlaces)"));
-  assert.ok(ui.includes("n.toLocaleString('en-US',{maximumFractionDigits:p})"));
+  assert.ok(ui.includes("psFormatNumber(n,0,p)"));
+  assert.ok(ui.includes("new Intl.NumberFormat('en-US',{minimumFractionDigits:min,maximumFractionDigits:max})"));
   assert.ok(ui.includes('window.psPrepareAmountInput=function(input)'));
   assert.ok(ui.includes('window.psFormatAmountInput=function(input)'));
   assert.ok(ui.includes("replace(/,/g,'').trim()"));
