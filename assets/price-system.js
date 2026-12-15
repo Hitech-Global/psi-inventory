@@ -2978,15 +2978,19 @@ window.psCancelFieldEditor=function(){
  window.__psFieldEditorDirty=false;
  window.psOpenFieldsModal();
 };
+const psDirtyTrackingBoundModals=new WeakSet();
 function psBindFieldEditorDirtyTracking(){
  const modal=document.getElementById('modal-content');
- if(!modal)return;
+ if(!modal||psDirtyTrackingBoundModals.has(modal))return;
  const markDirty=event=>{
+  // The shared modal container survives all editors; ignore events from other dialogs.
+  if(!modal.classList.contains('modal-price-field-editor'))return;
   if(!event.target||!event.target.matches('input,select,textarea'))return;
   window.__psFieldEditorDirty=true;
  };
  modal.addEventListener('input',markDirty);
  modal.addEventListener('change',markDirty);
+ psDirtyTrackingBoundModals.add(modal);
 }
 window.psUpdateCategorySelectAll=function(){
  const checks=Array.from(document.querySelectorAll('.ps-cat-check'));const checked=checks.filter(x=>x.checked).length;const button=document.getElementById('ps-select-all-categories');
