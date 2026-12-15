@@ -4708,7 +4708,13 @@ app.post('/api/inventory-imports/bulk-import', requireApiPermission('inventory_i
 }));
 
 // ==================== 库存总表 ====================
-app.get('/api/inventory', requireApiPermission('inventory_view'), asyncHandler((req, res) => {
+// Read-only inventory/sales endpoints use the existing bounded async PG pool.
+// Keep the same SQL/parameters and synchronous SQLite fallback; never run a write here.
+function withInventorySalesRead(read){
+  const isPg=(process.env.DB_DRIVER||'sqlite').toLowerCase()==='pg';
+  return isPg?withAsyncPoolClient(read):read(async(sql,params)=>query(sql,params).rows);
+}
+app.get('/api/inventory', requireApiPermission('inventory_view'), asyncHandler(async (req, res) => {
   const { country, warehouse, brand, keyword } = req.query;
   let sql = `SELECT i.*, s.product_name, s.brand, s.category, s.model, s.lifecycle_status, s.is_new_product FROM inventory i LEFT JOIN skus s ON i.sku_code = s.sku_code WHERE 1=1`;
   const params = [];
@@ -4717,7 +4723,7 @@ app.get('/api/inventory', requireApiPermission('inventory_view'), asyncHandler((
   if (brand) { sql += ' AND s.brand = ?'; params.push(brand); }
   if (keyword) { sql += ' AND (i.sku_code LIKE ? OR s.product_name LIKE ?)'; params.push(`%${keyword}%`, `%${keyword}%`); }
   sql += ' ORDER BY i.sku_code';
-  res.json(query(sql, params).rows);
+  res.json(await withInventorySalesRead(aq=>aq(sql,params)));
 }));
 
 // 库存总表金额扩展：独立异步接口，避免 CI/PI 资产计算阻塞库存主表首屏加载。
@@ -4851,15 +4857,16 @@ app.get('/api/inventory/financial-values', requireApiPermission('inventory_view'
 }));
 
 // 库存总表筛选下拉选项（从实际数据动态聚合）
-app.get('/api/inventory/filter-options', requireApiPermission('inventory_view'), asyncHandler((req, res) => {
+app.get('/api/inventory/filter-options', requireApiPermission('inventory_view'), asyncHandler(async (req, res) => {
   const { country, warehouse, brand } = req.query;
   const c = (country || '').trim();
   const w = (warehouse || '').trim();
   const b = (brand || '').trim();
   // 各维度选项基于「其他已选维度」过滤；已选值即使不在过滤结果中也保留，避免下拉变空白
-  const countries = query(`SELECT DISTINCT country FROM inventory WHERE country IS NOT NULL AND country != ''`
+  const result = await withInventorySalesRead(async aq => {
+  const countries = (await aq(`SELECT DISTINCT country FROM inventory WHERE country IS NOT NULL AND country != ''`
     + (w ? ' AND warehouse = ?' : '') + (b ? ' AND sku_code IN (SELECT sku_code FROM skus WHERE brand = ?)' : '')
-    + ' ORDER BY country', [...(w?[w]:[]), ...(b?[b]:[])]).rows.map(r => r.country);
+    + ' ORDER BY country', [...(w?[w]:[]), ...(b?[b]:[])])).map(r => r.country);
   // 仓库选项来源：warehouses 主数据表 status='active'，不再依赖 inventory 是否有记录
   // 无品牌：返回所有启用仓库（按国家过滤）；有品牌：仅保留该品牌有库存记录的仓库
   let whSql = `SELECT DISTINCT w.name FROM warehouses w WHERE w.status = 'active' AND w.name IS NOT NULL AND w.name != ''`;
@@ -4867,15 +4874,17 @@ app.get('/api/inventory/filter-options', requireApiPermission('inventory_view'),
   if (c) { whSql += ' AND w.country_name = ?'; whParams.push(c); }
   if (b) { whSql += ' AND w.name IN (SELECT DISTINCT i.warehouse FROM inventory i JOIN skus s ON i.sku_code = s.sku_code WHERE s.brand = ? AND i.warehouse IS NOT NULL AND i.warehouse != \'\')'; whParams.push(b); }
   whSql += ' ORDER BY w.name';
-  const warehouses = query(whSql, whParams).rows.map(r => r.name);
-  const brands = query(`SELECT DISTINCT s.brand FROM inventory i JOIN skus s ON i.sku_code = s.sku_code WHERE s.brand IS NOT NULL AND s.brand != ''`
+  const warehouses = (await aq(whSql, whParams)).map(r => r.name);
+  const brands = (await aq(`SELECT DISTINCT s.brand FROM inventory i JOIN skus s ON i.sku_code = s.sku_code WHERE s.brand IS NOT NULL AND s.brand != ''`
     + (c ? ' AND i.country = ?' : '') + (w ? ' AND i.warehouse = ?' : '')
-    + ' ORDER BY s.brand', [...(c?[c]:[]), ...(w?[w]:[])]).rows.map(r => r.brand);
+    + ' ORDER BY s.brand', [...(c?[c]:[]), ...(w?[w]:[])])).map(r => r.brand);
   // 友好处理：保留当前已选值（后端 unshift），避免条件组合下下拉显示空白
   if (c && !countries.includes(c)) countries.unshift(c);
   if (w && !warehouses.includes(w)) warehouses.unshift(w);
   if (b && !brands.includes(b)) brands.unshift(b);
-  res.json({ countries, warehouses, brands });
+  return { countries, warehouses, brands };
+  });
+  res.json(result);
 }));
 
 // ==================== 寄售库存（CONSIGNMENT-INVENTORY） ====================
@@ -6946,7 +6955,7 @@ function buildSalesRecordsWhere(req) {
 }
 
 // 销售明细列表
-app.get('/api/sales-records', requireApiPermission('outbound_view'), asyncHandler((req, res) => {
+app.get('/api/sales-records', requireApiPermission('outbound_view'), asyncHandler(async (req, res) => {
   const { limit, offset } = req.query;
   let sql = `SELECT sr.*, s.product_name FROM sales_records sr LEFT JOIN skus s ON sr.sku_code = s.sku_code WHERE 1=1`;
   const { sql: whereSql, params } = buildSalesRecordsWhere(req);
@@ -6955,15 +6964,19 @@ app.get('/api/sales-records', requireApiPermission('outbound_view'), asyncHandle
   // Count total matching records (for pagination metadata)
   let countSql = sql.replace(/^SELECT sr\.\*, s\.product_name FROM/, 'SELECT COUNT(*) as total FROM');
   countSql = countSql.replace(/ LEFT JOIN skus s ON sr\.sku_code = s\.sku_code/, '');
-  const totalResult = query(countSql, params);
-  const total = totalResult.rows[0]?.total || 0;
+  // Retain the original count-before-page ordering and response types.
 
   sql += ' ORDER BY sr.order_date DESC, sr.created_at DESC';
   const pageLimit = Math.min(Math.max(parseInt(limit) || 500, 1), 10000);
   const pageOffset = Math.max(parseInt(offset) || 0, 0);
   sql += ' LIMIT ' + pageLimit + ' OFFSET ' + pageOffset;
-  const rows = query(sql, params).rows;
-  res.json({ rows, total, limit: pageLimit, offset: pageOffset });
+  const result = await withInventorySalesRead(async aq => {
+    const totalRows = await aq(countSql, params);
+    const total = totalRows[0]?.total || 0;
+    const rows = await aq(sql, params);
+    return { rows, total, limit: pageLimit, offset: pageOffset };
+  });
+  res.json(result);
 }));
 
 // 销售明细 ID 列表（全筛选结果，不分页）—— 供"全选全部"使用，复用统一筛选构造
@@ -7314,20 +7327,23 @@ app.delete('/api/sales-records', requireApiPermission('outbound_delete'), asyncH
 }));
 
 // 销售明细筛选下拉选项
-app.get('/api/sales-records/filter-options', requireApiPermission('outbound_view'), asyncHandler((req, res) => {
+app.get('/api/sales-records/filter-options', requireApiPermission('outbound_view'), asyncHandler(async (req, res) => {
   // DATA-SCOPE: 数据权限范围内构建基础 WHERE 子句
   const scopeFilter = buildSalesDataScopeFilter(req, '');
   const scopeWhere = scopeFilter.sql || '';
   const scopeParams = scopeFilter.params;
   const brandScope = buildSalesDataScopeFilter(req, 'sr');
 
-  const source_systems = query(`SELECT DISTINCT source_system FROM sales_records WHERE source_system IS NOT NULL AND source_system != ''` + scopeWhere + ` ORDER BY source_system`, scopeParams).rows.map(r => r.source_system);
-  const shop_platforms = query(`SELECT DISTINCT shop_platform FROM sales_records WHERE shop_platform IS NOT NULL AND shop_platform != ''` + scopeWhere + ` ORDER BY shop_platform`, scopeParams).rows.map(r => r.shop_platform);
+  const result = await withInventorySalesRead(async aq => {
+  const source_systems = (await aq(`SELECT DISTINCT source_system FROM sales_records WHERE source_system IS NOT NULL AND source_system != ''` + scopeWhere + ` ORDER BY source_system`, scopeParams)).map(r => r.source_system);
+  const shop_platforms = (await aq(`SELECT DISTINCT shop_platform FROM sales_records WHERE shop_platform IS NOT NULL AND shop_platform != ''` + scopeWhere + ` ORDER BY shop_platform`, scopeParams)).map(r => r.shop_platform);
   // Never populate the brand dropdown from unvalidated sales_records.brand text.
   // Only SKU master brands with accessible sales data are eligible.
-  const brands = query(`SELECT DISTINCT s.brand FROM sales_records sr JOIN skus s ON s.sku_code = sr.sku_code WHERE s.brand IS NOT NULL AND s.brand != ''` + brandScope.sql + ` ORDER BY s.brand`, brandScope.params).rows.map(r => r.brand);
-  const countries = query(`SELECT DISTINCT country FROM sales_records WHERE country IS NOT NULL AND country != ''` + scopeWhere + ` ORDER BY country`, scopeParams).rows.map(r => r.country);
-  res.json({ source_systems, shop_platforms, brands, countries });
+  const brands = (await aq(`SELECT DISTINCT s.brand FROM sales_records sr JOIN skus s ON s.sku_code = sr.sku_code WHERE s.brand IS NOT NULL AND s.brand != ''` + brandScope.sql + ` ORDER BY s.brand`, brandScope.params)).map(r => r.brand);
+  const countries = (await aq(`SELECT DISTINCT country FROM sales_records WHERE country IS NOT NULL AND country != ''` + scopeWhere + ` ORDER BY country`, scopeParams)).map(r => r.country);
+  return { source_systems, shop_platforms, brands, countries };
+  });
+  res.json(result);
 }));
 
 
