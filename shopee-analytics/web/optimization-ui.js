@@ -315,11 +315,69 @@
     else view.appendChild(host);
   }
 
+  // ── P1-③ 数据导入中心 + P0-② Brand Portal 批量引导 ──────────
+  // 平台没有 Brand Ads / Live Ads 的投放数据端点，也没有「列出直播场次」的端点；
+  // 这些只能卖家中心导出导入。这里把入口和原因集中说明，不再只藏在各页小字里。
+  function ensureImportCenter() {
+    const view = document.getElementById('view-status');
+    if (!view || document.getElementById('optImportCenter')) return;
+    const host = document.createElement('div');
+    host.id = 'optImportCenter';
+    host.innerHTML = `<section class="panel opt-panel">
+      <div class="panel-head">
+        <div>
+          <h2>数据导入中心</h2>
+          <p>平台没有接口的数据，只能卖家中心导出后从这里导入。点击按钮打开对应导入框；每一类都写明为什么必须导入。</p>
+        </div>
+      </div>
+      <div class="opt-import-grid">
+        <div class="opt-import-card">
+          <h4>访客数据</h4>
+          <p>访客 / 点击 API 取不到，需卖家中心导出导入。</p>
+          <button class="opt-import-btn" type="button" data-import-btn="openShopTrafficImportBtn">导入访客数据</button>
+        </div>
+        <div class="opt-import-card">
+          <h4>广告报告</h4>
+          <p>「加入购物车」等字段开放平台 Ads 接口没有，需导出报告。</p>
+          <button class="opt-import-btn" type="button" data-import-btn="openSellerCentreAdImportBtn">导入广告报告</button>
+        </div>
+        <div class="opt-import-card">
+          <h4>品牌 / 直播广告（Brand Ads · Live Ads）</h4>
+          <p>平台没有投放数据端点（不是权限没勾）。只能卖家中心导出；Live 单场表现需已知 session_id 才可查。</p>
+          <span class="opt-import-note">无接口 · 走导出导入</span>
+        </div>
+        <div class="opt-import-card">
+          <h4>通用数据导入</h4>
+          <p>订单 / 商品 / 其他卖家中心报表，从通用导入入口进来。</p>
+          <button class="opt-import-btn" type="button" data-import-btn="openStatusImportBtn">打开通用导入</button>
+        </div>
+      </div>
+      <div class="opt-bp-guide">
+        <div>
+          <strong>◇ Brand Portal 批量引导</strong>
+          <span>访客、店铺 BI、直播总览由 Brand Portal（品牌主体）提供；未授权时这些域只能导入、不自动更新。</span>
+        </div>
+        <a href="/connections.html" target="_blank" rel="noopener">去平台接入页完成授权 →</a>
+      </div>
+    </section>`;
+    const freshness = document.getElementById('optFreshnessHost');
+    if (freshness && freshness.nextSibling) view.insertBefore(host, freshness.nextSibling);
+    else view.appendChild(host);
+    host.querySelectorAll('[data-import-btn]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = document.getElementById(btn.dataset.importBtn);
+        if (target) target.click();
+        else btn.textContent = '入口在下方状态面板';
+      });
+    });
+  }
+
   function onViewChanged(event) {
     const view = event && event.detail && event.detail.view;
     if (view === 'status') {
       ensureMatrixHost();
       ensureFreshnessHost();
+      ensureImportCenter();
       loadHealthMatrix(false);
       loadFreshness(false);
     } else if (view === 'overview') {
@@ -346,7 +404,7 @@
       return el && !el.classList.contains('hidden');
     };
     if (visible('view-status')) {
-      ensureMatrixHost(); ensureFreshnessHost();
+      ensureMatrixHost(); ensureFreshnessHost(); ensureImportCenter();
       loadHealthMatrix(false); loadFreshness(false);
     }
     if (visible('view-overview')) ensureMetricSourcesNote();

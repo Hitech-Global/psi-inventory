@@ -2494,3 +2494,15 @@ tbody tr[data-campaign]:hover,.item-table-wrap tbody tr[data-item]:hover,
 .opt-mini-kpi span{display:block;font-size:10px;color:var(--ink-3)}
 .opt-mini-kpi b{display:block;font-size:20px;font-weight:600;margin-top:4px;letter-spacing:-.02em}
 .opt-limitation-inline{padding:8px 16px 14px;color:var(--ink-3);font-size:10px;line-height:1.6}
+
+/* P1-③ 导入中心 + P0-② Brand Portal 引导 */
+.opt-import-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;padding:12px 16px}
+.opt-import-card{border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--surface-sunk);display:flex;flex-direction:column;gap:6px}
+.opt-import-card h4{margin:0;font-size:12.5px;font-weight:700}
+.opt-import-card p{margin:0;color:var(--ink-2);font-size:11px;line-height:1.55;flex:1 1 auto}
+.opt-import-btn{align-self:flex-start;height:30px;padding:0 12px;border-radius:8px;border:1px solid #b9d4f5;background:#fff;color:#0567c5;font-weight:650;font-size:11.5px;cursor:pointer}
+.opt-import-btn:hover{background:#eef6ff}
+.opt-import-note{align-self:flex-start;font-size:10px;font-weight:700;color:#966300;background:#fff4d9;border-radius:6px;padding:2px 7px}
+.opt-bp-guide{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin:0 16px 14px;padding:11px 13px;border:1px solid #d8e8fb;border-radius:10px;background:#f4f9ff;color:#3a5c7a;font-size:11.5px}
+.opt-bp-guide strong{display:block;margin-bottom:2px;color:#24446a}
+.opt-bp-guide a{color:#0071e3;font-weight:700;text-decoration:none;white-space:nowrap}
