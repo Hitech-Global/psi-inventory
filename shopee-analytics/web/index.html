@@ -48,6 +48,7 @@
 
         <div class="side-group">
           <div class="side-group-title">设置</div>
+          <button class="side-item" data-view="settings" type="button">系统设置</button>
           <!-- 「店铺接口」与「平台接入」开的是同一个窗口 ——
                两个名字指同一件事，读者得猜哪个才是那个。
                现在只留一个名字，窗口里 Shopee 与 TikTok Shop 各占一页签。 -->
@@ -511,6 +512,12 @@
         <button class="view-tab active" data-orders-tab="stats" role="tab" aria-selected="true" type="button">订单统计</button>
         <button class="view-tab" data-orders-tab="regions" role="tab" aria-selected="false" type="button">订单地区分布</button>
         <button class="view-tab" data-orders-tab="manage" role="tab" aria-selected="false" type="button">订单管理</button>
+      </div>
+
+      <div class="fx-mode-bar">
+        <span class="fx-mode-label">金额显示</span>
+        <div class="fx-mode-switch" id="fxModeSwitch" role="group" aria-label="金额显示口径"></div>
+        <span class="fx-mode-hint" id="fxModeHint"></span>
       </div>
 
       <!-- ── Tab 1：订单统计 ───────────────────────────────── -->
@@ -989,6 +996,12 @@
         </div>
       </div>
 
+      <div class="fx-mode-bar">
+        <span class="fx-mode-label">金额显示</span>
+        <div class="fx-mode-switch" id="fxModeSwitchTikTok" role="group" aria-label="金额显示口径"></div>
+        <span class="fx-mode-hint" id="fxModeHintTikTok"></span>
+      </div>
+
       <div id="tiktokOrdersNotice" class="tiktok-notice-wrap hidden"></div>
       <section id="tiktokOrdersSummary" class="kpi-grid health-summary hidden"></section>
 
@@ -1331,6 +1344,55 @@
         <div id="systemWarnings" class="system-warnings hidden"></div>
       </section>
     </section>
+
+    <section id="view-settings" class="view-section hidden">
+      <div class="panel-head">
+        <div>
+          <h2>系统设置</h2>
+          <p>汇率换算 —— 录入外币兑人民币的汇率，让订单金额可以按人民币查看。</p>
+        </div>
+      </div>
+
+      <section class="panel fx-settings-panel">
+        <div class="apps-head">
+          <div>
+            <h3>汇率换算（外币 → RMB）</h3>
+            <p id="fxSettingsBasis">1 单位外币 = X 人民币；历史订单按当前汇率换算。</p>
+          </div>
+        </div>
+
+        <div class="fx-settings-note">
+          系统不抓实时汇率，也不替你猜价：请按财务结算口径录入。未配置汇率的币种在订单页显示「—（未配置汇率）」，
+          不会用 0 或相近币种顶替。换算结果仅供查看，不作财务结算依据；修改汇率需要超级管理员权限。
+        </div>
+
+        <div class="fx-mode-line">
+          <span class="fx-mode-label">订单页金额显示口径</span>
+          <div class="fx-mode-switch" id="fxSettingsMode" role="group" aria-label="金额显示口径"></div>
+          <span class="fx-mode-hint">原币 / 人民币 / 双显示；选择会记住，两个地方都能改。</span>
+        </div>
+
+        <div id="fxSettingsNotice" class="data-sync-notice hidden" role="status"></div>
+
+        <div class="apps-table-wrap">
+          <table class="apps-table">
+            <thead><tr>
+              <th scope="col">币种</th>
+              <th scope="col">汇率（1 外币 = ? CNY）</th>
+              <th scope="col">更新时间</th>
+              <th scope="col">操作</th>
+            </tr></thead>
+            <tbody id="fxSettingsRatesBody"><tr><td class="empty" colspan="4">等待加载数据。</td></tr></tbody>
+          </table>
+        </div>
+
+        <div class="fx-settings-actions">
+          <button id="fxSettingsSaveBtn" class="primary" type="button">保存汇率</button>
+          <button id="fxSettingsReloadBtn" class="ghost" type="button">重新读取</button>
+          <span id="fxSettingsCount" class="fx-count">—</span>
+        </div>
+      </section>
+    </section>
     </main>
   </div>
 
@@ -1424,11 +1486,13 @@
   <script src="/funnel-ui-v1.js" defer></script>
   <script src="/shop-health-ui-v1.js" defer></script>
   <script src="/shop-content-ui-v1.js" defer></script>
+  <script src="/fx-ui-v1.js" defer></script>
   <script src="/shop-orders-ui-v1.js" defer></script>
   <!-- 高德 Key 运行时注入脚本（可选，未配置时文件不存在；见 docs/amap-key-setup.md） -->
   <script src="/amap-key-runtime.js" defer></script>
   <script src="/orders-insights-ui-v1.js" defer></script>
   <script src="/orders-manage-ui-v1.js" defer></script>
+  <script src="/fx-settings-ui-v1.js" defer></script>
   <script src="/shop-connections-ui-v1.js" defer></script>
   <script src="/seller-centre-ad-import-ui.js" defer></script>
   <script src="/platform-connections-ui-v1.js" defer></script>

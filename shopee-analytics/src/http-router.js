@@ -80,6 +80,12 @@ const { resolveDateRange, regionTimeZone } = require('./tiktok-query-repository'
 const { loadOrderRegions } = require('./order-region-service');
 const { loadOrderStats } = require('./order-stats-service');
 const { buildOrderCard } = require('./order-cards-service');
+const { ExchangeRateRepository } = require('./exchange-rate-repository');
+const {
+  buildRateMap,
+  attachSummaryCny, attachStatsCny, attachRegionsCny,
+  attachCardsCny, attachListCny, attachDetailCny, attachTikTokOrdersCny,
+} = require('./exchange-rate-service');
 const { diagnoseTikTokShop } = require('./platforms/tiktok-diagnosis');
 const { diagnoseAds: diagnoseTikTokAds } = require('./platforms/tiktok-ads-diagnosis');
 const { TikTokHealthService } = require('./platforms/tiktok-health-service');
@@ -601,6 +607,21 @@ function createShopeeAnalyticsRouter({
   //   ★ 不兜底的话，访客数据的导入在生产上就是 500 ——
   //   而生产装配里并没有传 pool。
   const db = pool || (queryRepository && queryRepository.pool) || null;
+
+  /**
+   * 订单接口读汇率的唯一入口。
+   * ★ 没配表 / 读失败时返回空表 —— 订单照常显示原币，页面给出「未配置汇率」提示，
+   *   不让汇率配置的问题把整个订单页打挂。
+   */
+  async function rateMapForOrders() {
+    if (!db) return {};
+    try {
+      return buildRateMap(await new ExchangeRateRepository({ pool: db }).listRates());
+    } catch (error) {
+      console.warn('[exchange-rates] 读取汇率失败，订单金额保持原币：', error.message);
+      return {};
+    }
+  }
 
   const operationRepo = operationHistoryRepository ||
     (adPromotionRepository && adPromotionRepository.pool ? new ShopeeOperationHistoryRepository({ pool: adPromotionRepository.pool }) : null);
@@ -1758,7 +1779,8 @@ function createShopeeAnalyticsRouter({
       //   同步会写库并消耗平台额度，只有超管能触发。
       //   角色判断在后端做一次就够了，不必让前端自己猜。
       const canSync = Boolean(req.auth && req.auth.role === ROLE_SUPER_ADMIN);
-      res.json({ ...result, statuses, canSync, regionGroup, startDate, endDate });
+      const payload = { ...result, statuses, canSync, regionGroup, startDate, endDate };
+      res.json(attachTikTokOrdersCny(payload, await rateMapForOrders()));
     } catch (error) { next(error); }
   });
 
@@ -3227,6 +3249,72 @@ function createShopeeAnalyticsRouter({
   });
 
   /**
+   * 系统设置 · 汇率表。
+   *
+   * ★ 只读当前配置，不抓实时汇率 —— 汇率的口径由财务定，系统不替你猜。
+   * ★ 写操作要超管：改了汇率会影响所有人看到的订单金额。
+   */
+  router.get('/settings/exchange-rates', async (req, res, next) => {
+    try {
+      if (!db) throw scopeError('DATA_UNAVAILABLE', 'Data registry is unavailable', 503);
+      const repo = new ExchangeRateRepository({ pool: db });
+      res.json({
+        rates: await repo.listRates(),
+        currencies: await repo.listCurrencies(),
+        basis: '1 单位外币 = X 人民币；历史订单按当前汇率换算，结果仅供展示。',
+      });
+    } catch (error) { next(error); }
+  });
+
+  router.put('/settings/exchange-rates', express.json({ limit: '16kb' }), async (req, res, next) => {
+    try {
+      if (req.auth?.enabled && req.auth.role !== ROLE_SUPER_ADMIN) {
+        res.status(403).json({ error: 'SUPER_ADMIN_REQUIRED', message: '只有超管可以修改汇率' });
+        return;
+      }
+      if (!db) throw scopeError('DATA_UNAVAILABLE', 'Data registry is unavailable', 503);
+      const rows = Array.isArray(req.body && req.body.rates) ? req.body.rates : null;
+      if (!rows || !rows.length || rows.length > 40) {
+        res.status(400).json({ error: 'INVALID_RATES', message: 'rates 必须是 1–40 条汇率' });
+        return;
+      }
+      const clean = [];
+      for (const row of rows) {
+        const currency = String((row && row.currency) || '').trim().toUpperCase();
+        const rateToCny = Number(row && row.rateToCny);
+        if (!/^[A-Z]{3}$/.test(currency) || currency === 'CNY') {
+          res.status(400).json({ error: 'INVALID_CURRENCY', message: '币种必须是 3 位代码；CNY 固定为 1，无需配置' });
+          return;
+        }
+        if (!Number.isFinite(rateToCny) || !(rateToCny > 0) || rateToCny > 1e9) {
+          res.status(400).json({ error: 'INVALID_RATE', message: `${currency} 汇率必须是大于 0 的数字` });
+          return;
+        }
+        clean.push({ currency, rateToCny });
+      }
+      const repo = new ExchangeRateRepository({ pool: db });
+      res.json({ rates: await repo.upsertRates(clean) });
+    } catch (error) { next(error); }
+  });
+
+  router.delete('/settings/exchange-rates/:currency', async (req, res, next) => {
+    try {
+      if (req.auth?.enabled && req.auth.role !== ROLE_SUPER_ADMIN) {
+        res.status(403).json({ error: 'SUPER_ADMIN_REQUIRED', message: '只有超管可以修改汇率' });
+        return;
+      }
+      if (!db) throw scopeError('DATA_UNAVAILABLE', 'Data registry is unavailable', 503);
+      const currency = String(req.params.currency || '').trim().toUpperCase();
+      if (!/^[A-Z]{3}$/.test(currency)) {
+        res.status(400).json({ error: 'INVALID_CURRENCY', message: '币种格式不正确' });
+        return;
+      }
+      const repo = new ExchangeRateRepository({ pool: db });
+      res.json({ rates: await repo.deleteRate(currency) });
+    } catch (error) { next(error); }
+  });
+
+  /**
    * 订单的概览。
    *
    * ★ 金额**按币种分开** ——
@@ -3332,7 +3420,7 @@ function createShopeeAnalyticsRouter({
       }
 
       const paidOrders = revenue;
-      res.json({
+      const payload = {
         shops: targets.map(row => ({
           shopId: row.shopId, displayName: row.displayName,
           countryCode: row.countryCode, brandCode: row.brandCode, timezone: effectiveShopTimezone(row),
@@ -3366,7 +3454,8 @@ function createShopeeAnalyticsRouter({
         byDay: [...byDay.values()].sort((a, b) => (
           String(a.date).localeCompare(String(b.date)) || String(a.currency).localeCompare(String(b.currency))
         )),
-      });
+      };
+      res.json(attachSummaryCny(payload, await rateMapForOrders()));
     } catch (error) {
       next(error);
     }
@@ -3415,11 +3504,12 @@ function createShopeeAnalyticsRouter({
         shopIds: targets.map(row => row.shopId),
         startDate, endDate, timezone,
       });
-      res.json({
+      const payload = {
         startDate, endDate, timezone,
         shops: targets.map(row => ({ shopId: row.shopId, displayName: row.displayName })),
         ...result,
-      });
+      };
+      res.json(attachStatsCny(payload, await rateMapForOrders()));
     } catch (error) {
       next(error);
     }
@@ -3482,12 +3572,13 @@ function createShopeeAnalyticsRouter({
         tiktokShops,
         startDate, endDate, timezone,
       });
-      res.json({
+      const payload = {
         startDate, endDate, timezone,
         shopeeShops: targets.map(row => ({ shopId: row.shopId, displayName: row.displayName })),
         tiktokShops: tiktokShops.map(row => ({ shopId: row.shopId, regionGroup: row.regionGroup })),
         ...result,
-      });
+      };
+      res.json(attachRegionsCny(payload, await rateMapForOrders()));
     } catch (error) {
       next(error);
     }
@@ -3534,7 +3625,7 @@ function createShopeeAnalyticsRouter({
         offset: (page - 1) * pageSize,
       });
       const names = new Map(targets.map(row => [row.shopId, row.displayName]));
-      res.json({
+      const payload = {
         shops: targets.map(row => ({
           shopId: row.shopId, displayName: row.displayName,
           countryCode: row.countryCode, brandCode: row.brandCode, timezone: effectiveShopTimezone(row),
@@ -3557,7 +3648,8 @@ function createShopeeAnalyticsRouter({
           itemCount: row.item_count,
           skuCount: row.skus,
         })),
-      });
+      };
+      res.json(attachListCny(payload, await rateMapForOrders()));
     } catch (error) {
       next(error);
     }
@@ -3609,7 +3701,7 @@ function createShopeeAnalyticsRouter({
         status, q, limit: pageSize, offset: (page - 1) * pageSize,
       });
       const names = new Map(targets.map(row => [row.shopId, row.displayName]));
-      res.json({
+      const payload = {
         shops: targets.map(row => ({
           shopId: row.shopId, displayName: row.displayName,
           countryCode: row.countryCode, brandCode: row.brandCode, timezone: effectiveShopTimezone(row),
@@ -3621,7 +3713,8 @@ function createShopeeAnalyticsRouter({
           ...buildOrderCard(row),
           shopName: names.get(Number(row.shop_id)) || String(row.shop_id),
         })),
-      });
+      };
+      res.json(attachCardsCny(payload, await rateMapForOrders()));
     } catch (error) {
       next(error);
     }
@@ -3644,7 +3737,7 @@ function createShopeeAnalyticsRouter({
       }
       assertShopAccess(req, shopId);
       if (!orderDetailService) {
-        res.json({
+        res.json(attachDetailCny({
           orderSn,
           items: [],
           feeGroups: [],
@@ -3654,7 +3747,7 @@ function createShopeeAnalyticsRouter({
             source: '/api/v2/payment/get_escrow_detail',
             fetchedAt: null,
           },
-        });
+        }, await rateMapForOrders()));
         return;
       }
       const detail = await orderDetailService.loadOrder({ shopId, orderSn });
@@ -3662,7 +3755,7 @@ function createShopeeAnalyticsRouter({
         res.status(404).json({ error: 'ORDER_NOT_FOUND', message: '没有找到这笔订单' });
         return;
       }
-      res.json(detail);
+      res.json(attachDetailCny(detail, await rateMapForOrders()));
     } catch (error) {
       next(error);
     }

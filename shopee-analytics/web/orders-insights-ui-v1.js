@@ -86,6 +86,23 @@
       .join('');
   }
 
+  /**
+   * 金额合计的显示口径。
+   * ★ 换算值由后端给（gmvCny / moneyCny），前端不自己乘汇率。
+   *   没汇率时显示「未配置汇率」，原币金额在双显示里仍然保留。
+   */
+  function fxTotal(moneyMap, cnyAmount) {
+    const fx = window.FxUi;
+    if (!fx || fx.mode() === 'original') return fmtMoneyMapHtml(moneyMap);
+    if (cnyAmount === null || cnyAmount === undefined || !Number.isFinite(Number(cnyAmount))) {
+      return '<span class="fx-missing">— <small>未配置汇率</small></span>'
+        + `<span class="fx-original">${fmtMoneyMapHtml(moneyMap)}</span>`;
+    }
+    const cny = `<span class="fx-cny">¥${esc(fmtNumber(cnyAmount))}</span>`;
+    if (fx.mode() === 'both') return `${cny}<span class="fx-original">${fmtMoneyMapHtml(moneyMap)}</span>`;
+    return cny;
+  }
+
   // ── KPI 卡 ──────────────────────────────────────────────
   function renderKpis(data) {
     const host = $('#ordersSummary');
@@ -94,10 +111,10 @@
     const cards = [
       { label: '有效订单量', value: fmtNumber(summary.revenueOrders), sub: `全部订单 ${fmtNumber(summary.orders)}` },
       { label: '有效销量', value: fmtNumber(summary.revenueUnits), sub: `全部销量 ${fmtNumber(summary.units)}` },
-      { label: '有效销售额', value: fmtMoneyMapHtml(summary.gmvByCurrency), sub: '按币种分开，不相加', html: true },
+      { label: '有效销售额', value: fxTotal(summary.gmvByCurrency, summary.gmvCny), sub: '按币种分开；人民币按当前汇率换算', html: true },
       { label: '退款订单量', value: fmtNumber(summary.refundOrders), sub: `退款率 ${isMissing(summary.refundRate) ? '—' : summary.refundRate + '%'}` },
       { label: '取消订单量', value: fmtNumber(summary.cancelOrders), sub: `取消率 ${isMissing(summary.cancelRate) ? '—' : summary.cancelRate + '%'}` },
-      { label: '客单价', value: fmtMoneyMapHtml(summary.aovByCurrency), sub: '销售额 ÷ 有效订单量', html: true },
+      { label: '客单价', value: fxTotal(summary.aovByCurrency, summary.aovCny), sub: '销售额 ÷ 有效订单量', html: true },
     ];
     host.innerHTML = cards.map(card => (
       `<div class="kpi"><span class="label">${esc(card.label)}</span>`
@@ -195,7 +212,13 @@
 
   // ── 地区分布 ────────────────────────────────────────────
   function moneySummaryText(row) {
-    return fmtMoneyMap(row.moneyByCurrency);
+    return fxTotal(row.moneyByCurrency, row.moneyCny);
+  }
+
+  /** 口径切换后按缓存重绘 —— 不用重新问接口。 */
+  function refresh() {
+    if (currentStats) { renderKpis(currentStats); renderTrend(currentStats); }
+    if (currentRegions) renderRegions(currentRegions);
   }
 
   function renderRank(data) {
@@ -410,5 +433,5 @@
   }
 
   window.addEventListener('load', init);
-  window.OrdersInsights = { load, renderKpis, renderTrend, renderRegions, aggregateByGranularity, COUNTRY_CENTERS };
+  window.OrdersInsights = { load, refresh, renderKpis, renderTrend, renderRegions, aggregateByGranularity, COUNTRY_CENTERS };
 })();

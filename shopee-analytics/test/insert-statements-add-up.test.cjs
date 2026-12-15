@@ -44,6 +44,7 @@ const schemaText = [
   read('schema-product-ads-overview.sql'),
   read('schema-product-ad-source-metrics.sql'),
   read('schema-brand-portal-principal.sql'),
+  read('schema-exchange-rates.sql'),
 ].join('\n');
 
 /** 表名 → 最终列集合 */

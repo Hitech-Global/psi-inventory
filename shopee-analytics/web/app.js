@@ -3017,6 +3017,11 @@ async function loadCurrentView({ manageButton = true } = {}) {
       console.warn('TikTok 店铺列表读取失败', error);
     }
   }
+  // ★ 系统设置不读订单数据，也不需要日期 —— 别被下面的日期门禁挡住。
+  if (state.view === 'settings') {
+    window.FxSettings?.load();
+    return;
+  }
   // ★ 数据状态查的是「现在怎么样」，不查某个时间段 ——
   //   日期还没填好的时候，别把它一起挡在门外，表格会一直空着。
   if (state.view !== 'status' && (!$('#startDate').value || !$('#endDate').value)) return;
@@ -3763,5 +3768,21 @@ $('#adGroupFile').addEventListener('change', event => { state.adGroupFiles = Arr
 ['dragenter', 'dragover'].forEach(type => $('#adGroupDropzone').addEventListener(type, event => { event.preventDefault(); $('#adGroupDropzone').classList.add('dragging'); }));
 ['dragleave', 'drop'].forEach(type => $('#adGroupDropzone').addEventListener(type, event => { event.preventDefault(); $('#adGroupDropzone').classList.remove('dragging'); }));
 $('#adGroupDropzone').addEventListener('drop', event => { state.adGroupFiles = Array.from(event.dataTransfer.files || []).filter(file => /\.(csv|xlsx)$/i.test(file.name)); });
+
+// ★ 金额口径切换器由 FxUi 渲染 —— 它排在 app.js 后面加载，
+//   所以要等 load 事件（所有 defer 脚本都跑完）再挂，避免读到还不存在的全局。
+window.addEventListener('load', () => {
+  window.FxUi?.mountSwitcher();
+  window.FxUi?.mountSwitcher('#fxSettingsMode');
+  window.FxUi?.mountSwitcher('#fxModeSwitchTikTok', '#fxModeHintTikTok');
+});
+
+// 换算金额由后端随订单数据一起返回 —— 切换口径时按缓存重绘，不必重新请求平台。
+window.addEventListener('fx:modechange', () => {
+  window.ShopeeOrders?.rerender?.();
+  window.OrdersInsights?.refresh?.();
+  window.OrdersManage?.refresh?.();
+  if (state.view === 'tiktok-orders') loadTikTokOrders();
+});
 
 init();

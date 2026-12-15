@@ -38,7 +38,8 @@ const { FeishuAuthRepository, hashToken } = require('../src/feishu-auth');
     const schemaFiles = [
       'schema.sql', 'schema-import-jobs.sql', 'schema-shop-profile-corrections.sql',
       'schema-product-ads-overview.sql', 'schema-product-ad-source-metrics.sql',
-      'schema-brand-portal-principal.sql', 'schema-traffic-import-history.sql',
+      'schema-brand-portal-principal.sql',
+      'schema-exchange-rates.sql', 'schema-traffic-import-history.sql',
     ];
     const schema = schemaFiles.map(name => fs.readFileSync(path.join(__dirname, '..', name), 'utf8')).join('\n\n');
     await pool.query(schema);

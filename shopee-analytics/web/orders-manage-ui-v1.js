@@ -44,7 +44,7 @@
     { key: 'CANCELLED', label: '已取消' },
   ];
 
-  const state = { status: '', q: '', page: 1, total: 0, loaded: false, loading: false, seq: 0 };
+  const state = { status: '', q: '', page: 1, total: 0, loaded: false, loading: false, seq: 0, current: null };
 
   function $(selector) { return document.querySelector(selector); }
 
@@ -67,6 +67,13 @@
     const n = Number(value);
     if (!Number.isFinite(n)) return '—';
     return n.toLocaleString('zh-CN', { maximumFractionDigits: 2 });
+  }
+
+  /** 金额：后端给好换算值，本模块只按 FxUi 的口径显示。 */
+  function moneyHtml(amount, currency, cnyAmount, digits = 0) {
+    const fx = window.FxUi;
+    if (!fx) return `${esc(fmtAmount(amount))} <small>${esc(currency)}</small>`;
+    return fx.money(amount, currency, cnyAmount, { digits });
   }
 
   function statusText(status) {
@@ -143,7 +150,11 @@
     if (item.modelName) meta.push(`<span>规格：${esc(item.modelName)}</span>`);
     if (item.sku) meta.push(`<span class="mono">SKU：${esc(item.sku)}</span>`);
     if (Number(item.originalPrice) > Number(item.unitPrice || 0)) {
-      meta.push(`<span class="order-item-origin">原价 ${esc(fmtAmount(item.originalPrice))}</span>`);
+      const fx = window.FxUi;
+      const origin = fx
+        ? fx.money(item.originalPrice, currency, item.originalPriceCny, { digits: 2 })
+        : `${esc(fmtAmount(item.originalPrice))} <small>${esc(currency)}</small>`;
+      meta.push(`<span class="order-item-origin">原价 ${origin}</span>`);
     }
     const thumb = item.imageUrl
       ? `<img class="order-item-thumb" src="${esc(item.imageUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.classList.add('is-broken')">`
@@ -156,7 +167,7 @@
            <div class="order-item-meta">${meta.join('') || '<span>无规格 / SKU</span>'}</div>
          </div>
          <div class="order-item-num">
-           <span class="order-item-price">${esc(fmtAmount(item.unitPrice))} <small>${esc(currency)}</small></span>
+           <span class="order-item-price">${moneyHtml(item.unitPrice, currency, item.unitPriceCny, 0)}</span>
            <span class="order-item-qty">× ${esc(fmtNumber(item.quantity))}</span>
          </div>
          ${refundQty > 0 ? `<div class="order-item-refund"><span class="pill bad">退货 ${esc(fmtNumber(refundQty))} 件</span></div>` : ''}
@@ -204,7 +215,7 @@
            <aside class="order-card-side">
              <div class="order-card-total">
                <span>订单金额</span>
-               <strong>${esc(fmtAmount(row.totalAmount))} <small>${esc(currency)}</small></strong>
+               <strong>${moneyHtml(row.totalAmount, currency, row.totalAmountCny, 0)}</strong>
              </div>
              <div class="order-card-count">共 ${esc(fmtNumber(row.itemCount))} 种 · ${esc(fmtNumber(row.totalQuantity))} 件</div>
              ${flags.length ? `<div class="order-card-flags">${flags.join('')}</div>` : ''}
@@ -237,6 +248,7 @@
   function renderCards(data) {
     const host = $('#ordersManageList');
     if (!host) return;
+    state.current = data;
     const rows = (data && data.rows) || [];
     if (!rows.length) {
       host.innerHTML = `<div class="orders-manage-empty">${state.q || state.status
@@ -282,6 +294,11 @@
         renderPager({ total: state.total, page: state.page, pageSize: PAGE_SIZE });
       }
     }
+  }
+
+  /** 口径切换后按缓存重绘。 */
+  function refresh() {
+    if (state.current) renderCards(state.current);
   }
 
   /** 筛选条件变化时调用：回到第 1 页重新取。 */
@@ -339,5 +356,5 @@
   }
 
   window.addEventListener('load', init);
-  window.OrdersManage = { load, reload, renderCards, statusText };
+  window.OrdersManage = { load, reload, refresh, renderCards, statusText };
 })();

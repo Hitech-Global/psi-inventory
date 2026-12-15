@@ -22,6 +22,8 @@
 
 (function () {
   let current = null;
+  let currentDetail = null;
+  let currentDetailShopName = '';
   let currentPage = 1;
   let statusFilter = '';
   let loading = false;
@@ -42,6 +44,13 @@
     const number = Number(value);
     if (!Number.isFinite(number)) return '—';
     return number.toLocaleString('zh-CN', { maximumFractionDigits: 0 });
+  }
+
+  /** 金额显示：换算值由后端随接口返回，这里只按用户选的口径呈现。 */
+  function moneyHtml(amount, currency, cnyAmount, digits = 0) {
+    const fx = window.FxUi;
+    if (!fx) return `${esc(formatMoney(amount))} <small>${esc(currency || '')}</small>`;
+    return fx.money(amount, currency, cnyAmount, { digits });
   }
 
   function formatDay(value) {
@@ -114,8 +123,8 @@
     html += currencies.length
       ? currencies.map(row => (
         `<div class="kpi"><span class="label">营业额 · ${esc(row.currency)}</span>`
-        + `<div class="value">${esc(formatMoney(row.amount))}</div>`
-        + `<div class="kpi-sub">客单价 ${esc(formatMoney(row.averageOrderValue))} ${esc(row.currency)}</div></div>`
+        + `<div class="value">${moneyHtml(row.amount, row.currency, row.amountCny)}</div>`
+        + `<div class="kpi-sub">客单价 ${moneyHtml(row.averageOrderValue, row.currency, row.averageOrderValueCny)}</div></div>`
       )).join('')
       : '<div class="kpi"><span class="label">营业额</span>'
         + '<div class="value">—</div><div class="kpi-sub">没有拿到金额</div></div>';
@@ -156,7 +165,7 @@
          <td><button type="button" class="orders-status-filter" data-status="${esc(row.status)}">${esc(statusText(row.status))}</button></td>
          <td>${esc(row.currency || '')}</td>
          <td class="num">${esc(formatNumber(row.orders))}</td>
-         <td class="num">${esc(formatMoney(row.amount))}</td>
+         <td class="num">${moneyHtml(row.amount, row.currency, row.amountCny)}</td>
          <td class="num">${esc(row.orders && totalOrders ? `${((row.orders / totalOrders) * 100).toFixed(1)}%` : '—')}</td>
        </tr>`
     )).join('');
@@ -188,7 +197,7 @@
            <td class="num">${esc(formatNumber(orders))}</td>
            <td class="num">${esc(formatNumber(row.paidOrders))}</td>
            <td class="num">${esc(formatNumber(row.cancelledOrders))}</td>
-           <td class="num">${esc(formatMoney(row.gmv))}</td>
+           <td class="num">${moneyHtml(row.gmv, row.currency, row.gmvCny)}</td>
            <td class="orders-day-bar"><span style="width:${width}%"></span></td>
          </tr>`
       );
@@ -208,7 +217,7 @@
            <td>${esc(row.shopName || row.shopId)}</td>
            <td><span class="pill ${statusTone(row.orderStatus)}">${esc(statusText(row.orderStatus))}</span></td>
            <td>${esc(formatDateTime(row.createdAt))}</td>
-           <td class="num">${esc(isMissing(row.totalAmount) ? '—' : `${formatMoney(row.totalAmount)} ${row.currency || ''}`)}</td>
+           <td class="num">${moneyHtml(row.totalAmount, row.currency, row.totalAmountCny)}</td>
            <td class="num">${esc(formatNumber(row.itemCount))}</td>
          </tr>`
       )).join('');
@@ -270,8 +279,12 @@
     return number.toLocaleString('zh-CN', { maximumFractionDigits: 4 });
   }
 
-  function moneyCell(value, currency) {
+  function moneyCell(value, currency, cnyAmount) {
     if (isMissing(value)) return '—';
+    const fx = window.FxUi;
+    if (fx && fx.mode() !== 'original' && currency && currency !== 'CNY') {
+      return fx.money(value, currency, cnyAmount, { digits: 4 });
+    }
     const suffix = currency ? ` ${esc(currency)}` : '';
     return `${esc(formatFeeMoney(value))}${suffix}`;
   }
@@ -282,7 +295,7 @@
   }
 
   function feeValueCell(row, currency) {
-    if (row.kind === 'money') return moneyCell(row.value, currency);
+    if (row.kind === 'money') return moneyCell(row.value, currency, row.valueCny);
     if (row.kind === 'missing') return '—';
     return esc(row.value);
   }
@@ -301,7 +314,7 @@
          <td class="num">${esc(plainCell(item.quantity))}</td>
          <td class="num">${moneyCell(item.originalPrice, currency)}</td>
          <td class="num">${moneyCell(item.sellingPrice, currency)}</td>
-         <td class="num">${moneyCell(item.discountedPrice, currency)}</td>
+         <td class="num">${moneyCell(item.discountedPrice, currency, item.discountedPriceCny)}</td>
          <td class="num">${moneyCell(item.sellerDiscount, currency)}</td>
          <td class="num">${moneyCell(item.shopeeDiscount, currency)}</td>
          <td class="num">${moneyCell(item.voucherSeller, currency)}</td>
@@ -501,7 +514,7 @@
     const rows = items.map(item => (
       `<tr>
          <td><div class="order-detail-item">${thumb(item)}<div class="order-detail-item-text"><strong title="${esc(item.name)}">${esc(item.name)}</strong>${item.modelName ? `<small>${esc(item.modelName)}</small>` : ''}</div></div></td>
-         <td class="num">${moneyCell(item.discountedPrice, currency)}</td>
+         <td class="num">${moneyCell(item.discountedPrice, currency, item.discountedPriceCny)}</td>
          <td class="num">${esc(plainCell(item.quantity))}</td>
        </tr>`
     )).join('');
@@ -571,10 +584,10 @@
   /** 最终金额 —— 用平台给的订单总额，不自己加总。 */
   function renderFinalAmount(data, currency) {
     const value = data.totalAmount;
-    const shown = value === null || value === undefined ? '—' : formatFeeMoney(value, currency);
+    const shown = moneyHtml(value, currency, data.totalAmountCny, 4);
     return `<section class="order-detail-card order-detail-final">
         <div class="order-detail-card-title">最终金额</div>
-        <div class="order-detail-final-amount">${esc(shown)}</div>
+        <div class="order-detail-final-amount">${shown}</div>
       </section>`;
   }
 
@@ -615,6 +628,8 @@
     const title = document.querySelector('#orderDetailTitle');
     const source = document.querySelector('#orderDetailSource');
     if (!body) return;
+    currentDetail = data;
+    currentDetailShopName = shopName || '';
     const currency = data.currency || '';
     const fee = data.feeStatus || {};
     if (title) title.textContent = `订单明细 · ${data.orderSn || ''}`;
@@ -704,7 +719,14 @@
     loadList();
   }
 
-  window.ShopeeOrders = { render, loadList, setPage, openOrderDetail, closeOrderDetail, renderOrderDetail };
+  /** 金额口径切换后按缓存重绘，不重新问平台。 */
+  function rerender() {
+    if (current) render(current);
+    loadList();
+    if (currentDetail) renderOrderDetail(currentDetail, currentDetailShopName);
+  }
+
+  window.ShopeeOrders = { render, rerender, loadList, setPage, openOrderDetail, closeOrderDetail, renderOrderDetail };
   window.addEventListener('load', () => {
     document.querySelector('#ordersPrevPage')?.addEventListener('click', () => setPage(currentPage - 1));
     document.querySelector('#ordersNextPage')?.addEventListener('click', () => setPage(currentPage + 1));

@@ -13,6 +13,7 @@ const SCHEMA_FILES = [
   'schema-brand-portal-principal.sql',
   'schema-traffic-import-history.sql',
   'schema-review-grants.sql',
+  'schema-exchange-rates.sql',
 ];
 
 /**

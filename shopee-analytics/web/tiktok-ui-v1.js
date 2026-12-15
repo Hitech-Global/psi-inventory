@@ -68,6 +68,14 @@
     return `${formatNumber(value)}${code}`;
   }
 
+  /** 金额口径：原币 / 人民币 / 双显示。换算值由后端给，这里只显示。 */
+  function fxMoneyHtml(value, currency, cnyValue, digits = 2) {
+    const fx = window.FxUi;
+    const code = currency && currency !== 'UNKNOWN' ? currency : '';
+    if (!fx || fx.mode() === 'original' || !code) return escapeHtml(formatMoney(value, code));
+    return fx.money(value, code, cnyValue, { digits });
+  }
+
   /** 百分比展示：值是小数（0.05 = 5%）。缺失时显示破折号。 */
   function formatPercent(value) {
     if (isMissing(value)) return MISSING;
@@ -1407,8 +1415,8 @@
           ? MISSING
           : formatNumber(row.averageOrderValue) + (code ? ' ' + code : '');
         return '<div class="kpi"><span class="label">' + escapeHtml(label) + '</span>'
-          + '<div class="value">' + escapeHtml(formatNumber(row.amount)) + '</div>'
-          + '<div class="kpi-sub">客单价 ' + escapeHtml(aov) + '</div></div>';
+          + '<div class="value">' + fxMoneyHtml(row.amount, code, row.amountCny) + '</div>'
+          + '<div class="kpi-sub">客单价 ' + (window.FxUi && window.FxUi.mode() !== 'original' && code ? fxMoneyHtml(row.averageOrderValue, code, row.averageOrderValueCny) : escapeHtml(aov)) + '</div></div>';
       }).join('');
     } else {
       html += '<div class="kpi"><span class="label">营业额</span>'
@@ -1448,7 +1456,7 @@
         //   那是内部的占位值，用户看不懂；Shopee 订单页也是用「—」表示没有。
         + '<td>' + escapeHtml(row.currency && row.currency !== 'UNKNOWN' ? row.currency : MISSING) + '</td>'
         + '<td class="num">' + escapeHtml(formatNumber(row.orders)) + '</td>'
-        + '<td class="num">' + escapeHtml(formatNumber(row.amount)) + '</td>'
+        + '<td class="num">' + fxMoneyHtml(row.amount, row.currency, row.amountCny) + '</td>'
         + '<td class="num">' + escapeHtml(share) + '</td>'
         + '</tr>';
     }).join('');
@@ -1477,7 +1485,7 @@
         + '<td class="num">' + escapeHtml(formatNumber(orders)) + '</td>'
         + '<td class="num">' + escapeHtml(formatNumber(row.paidOrders)) + '</td>'
         + '<td class="num">' + escapeHtml(formatNumber(row.cancelledOrders)) + '</td>'
-        + '<td class="num">' + escapeHtml(formatNumber(row.gmv)) + '</td>'
+        + '<td class="num">' + fxMoneyHtml(row.gmv, row.currency, row.gmvCny) + '</td>'
         + '<td class="orders-day-bar"><span style="width:' + escapeHtml(width) + '%"></span></td>'
         + '</tr>';
     }).join('');
@@ -1517,7 +1525,7 @@
           + '<td><span class="pill ' + escapeHtml(orderStatusTone(row.orderStatus)) + '">'
           + escapeHtml(orderStatusText(row.orderStatus)) + '</span></td>'
           + '<td>' + escapeHtml(formatDate(row.orderDate)) + '</td>'
-          + '<td class="num">' + escapeHtml(amount) + '</td>'
+          + '<td class="num">' + fxMoneyHtml(row.gmvOrderTotal, currency, row.gmvOrderTotalCny) + '</td>'
           + '<td class="num">' + escapeHtml(formatNumber(items.length)) + '</td>'
           + '</tr>';
       }).join('');
