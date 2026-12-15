@@ -6564,13 +6564,17 @@ function rpApplyTableSort(table,colIndex,dir){
   var rows=Array.prototype.slice.call(tbody.querySelectorAll(':scope > tr'));
   if(!rows.length)return;
   rows.forEach(function(tr,i){if(tr.dataset.rpOriginalOrder==null)tr.dataset.rpOriginalOrder=String(i);});
-  rows.sort(function(a,b){
-    if(dir==='none')return Number(a.dataset.rpOriginalOrder)-Number(b.dataset.rpOriginalOrder);
-    var av=rpSortCellValue(a.children[colIndex]),bv=rpSortCellValue(b.children[colIndex]);
-    var c=rpCompareSortValue(av,bv,dir);
-    return c||Number(a.dataset.rpOriginalOrder)-Number(b.dataset.rpOriginalOrder);
+  // Snapshot live cell values once per sort; do not repeatedly read DOM in the comparator.
+  var ranked=rows.map(function(tr){return {row:tr,order:Number(tr.dataset.rpOriginalOrder),value:dir==='none'?null:rpSortCellValue(tr.children[colIndex])};});
+  ranked.sort(function(a,b){
+    if(dir==='none')return a.order-b.order;
+    return rpCompareSortValue(a.value,b.value,dir)||a.order-b.order;
   });
-  rows.forEach(function(tr){tbody.appendChild(tr);});
+  // An already sorted table needs no DOM mutation at all.
+  if(ranked.every(function(entry,i){return entry.row===rows[i];}))return;
+  var fragment=document.createDocumentFragment();
+  ranked.forEach(function(entry){fragment.appendChild(entry.row);});
+  tbody.appendChild(fragment);
 }
 function initRpTableSort(container){
   if(!container)return;
@@ -7614,12 +7618,14 @@ function initRpTableDrag(tabKey, container){
   if(window._rpHistoricalSales)return;
   container=container||rpActiveContainer();
   if(!container)return;
-  // 重试机制：等待表格渲染完成
+  // Bound delayed initialization; detached/abandoned tables must not keep polling.
+  var attempts=0;
   function tryInit(){
     var table=container.querySelector('table');
-    if(!table){setTimeout(tryInit,200);return;}
+    if(!container.isConnected||currentPage!=='replenishment')return;
+    if(!table){if(++attempts<10)setTimeout(tryInit,200);return;}
     var tr=table.querySelector('thead tr');
-    if(!tr){setTimeout(tryInit,200);return;}
+    if(!tr){if(++attempts<10)setTimeout(tryInit,200);return;}
     var ths=tr.querySelectorAll('th');
     // 给每个 th 设置 draggable 和 data-col-key
     // 先从当前渲染的 activeKeys 获取列 key 顺序
@@ -11218,16 +11224,14 @@ function renderFreezeLine(container, tabKey, activeKeys, freezeIdx, widths, left
   // 立即校正位置（考虑当前 scrollLeft）
   line.style.left=(freezeRight - container.scrollLeft)+'px';
   // 重新绑定 scroll handler：冻结线固定在视口冻结区右边界，不随横向滚动移动
+  var lastScrollLeft=container.scrollLeft;
   container._rpFreezeScrollHandler=function(){
-    // 防御：如果存在多条冻结线（异常情况），只保留最后一条，移除其余
-    var lines=container.querySelectorAll('.rp-freeze-line');
-    if(lines.length>1){
-      for(var i=0;i<lines.length-1;i++){ lines[i].remove(); }
-    }
-    var l=container.querySelector('.rp-freeze-line');
-    if(l && l._rpFreezeRight!=null){
-      l.style.left=(l._rpFreezeRight - container.scrollLeft)+'px';
-    }
+    // Vertical scroll does not change the horizontal freeze boundary.
+    // The render path already removes old lines; retain only the current node here.
+    var scrollLeft=container.scrollLeft;
+    if(scrollLeft===lastScrollLeft||line.parentNode!==container)return;
+    lastScrollLeft=scrollLeft;
+    line.style.left=(line._rpFreezeRight-scrollLeft)+'px';
   };
   container.addEventListener('scroll',container._rpFreezeScrollHandler,{passive:true});
   // 绑定拖拽
