@@ -142,6 +142,7 @@
   var PAGE_TTL_DEFAULT = 30000; // 30s
   var PAGE_MAX = 6;            // LRU 上限（无界 cache 禁止）
   var pageCache = new Map();   // pageKey -> { signature, data, fetchedAt, dirty, ttl }
+  var pageBackgroundPending = new Map(); // one refresh per current page cache entry
   var pageOrder = [];          // LRU 顺序（最近使用在前）
   var revalidators = new Map();// pageKey -> fn() 后台刷新成功后重渲染当前页
 
@@ -153,6 +154,7 @@
     while (pageOrder.length > PAGE_MAX) {
       var evicted = pageOrder.pop();
       pageCache.delete(evicted);
+      pageBackgroundPending.delete(evicted);
       perf('page', evicted, 'LRU-EVICT');
     }
   }
@@ -170,6 +172,7 @@
   function setPage(pageKey, signature, data, opts) {
     opts = opts || {};
     var ttl = opts.ttl || PAGE_TTL_DEFAULT;
+    pageBackgroundPending.delete(pageKey); // a newer foreground snapshot supersedes an older refresh
     pageCache.set(pageKey, { signature: signature, data: data, fetchedAt: nowMs(), dirty: false, ttl: ttl });
     touch(pageKey); // LRU 维护（含逐出）
     perf('page', pageKey, 'SET', { ttl: ttl });
@@ -177,8 +180,10 @@
   function markDirty(pageKey) {
     if (pageKey) {
       var e = pageCache.get(pageKey);
+      pageBackgroundPending.delete(pageKey);
       if (e) { e.dirty = true; perf('page', pageKey, 'DIRTY'); }
     } else {
+      pageBackgroundPending.clear();
       pageCache.forEach(function (e, k) { e.dirty = true; perf('page', k, 'DIRTY'); });
     }
   }
@@ -187,18 +192,36 @@
 
   // 后台刷新：成功则更新 cache；若仍是当前可见页且 signature 未变，调 revalidator 重渲染
   function background(pageKey, signature, fetcher, ttl) {
-    try {
-      fetcher().then(function (d) {
-        var cur = pageCache.get(pageKey);
-        if (cur && cur.signature === signature) {
-          setPage(pageKey, signature, d, { ttl: ttl });
-          var rv = revalidators.get(pageKey);
-          if (rv && typeof global.currentPage !== 'undefined' && global.currentPage === pageKey) {
-            try { rv(); } catch (e) { perf('page', pageKey, 'REVALIDATE-ERR', String(e && e.message)); }
-          }
-        }
-      }).catch(function (e) { perf('page', pageKey, 'BG-ERR', String(e && e.message)); });
-    } catch (e) {}
+    var entry = peek(pageKey, signature);
+    if (!entry) return;
+    var existing = pageBackgroundPending.get(pageKey);
+    if (existing && existing.entry === entry) {
+      perf('page', pageKey, 'BG-INFLIGHT');
+      return existing.promise;
+    }
+    var request = { entry: entry, promise: null };
+    pageBackgroundPending.set(pageKey, request);
+    // A mutation, replacement snapshot, eviction or logout removes the token.
+    // An obsolete response must not repopulate cache or redraw a different session.
+    function stillCurrent() {
+      return pageBackgroundPending.get(pageKey) === request && pageCache.get(pageKey) === entry;
+    }
+    request.promise = Promise.resolve().then(function () {
+      if (!stillCurrent()) return;
+      return fetcher();
+    }).then(function (d) {
+      if (!stillCurrent() || d === undefined || (d && d.error)) return;
+      setPage(pageKey, signature, d, { ttl: ttl });
+      var rv = revalidators.get(pageKey);
+      if (rv && typeof global.currentPage !== 'undefined' && global.currentPage === pageKey) {
+        try { rv(); } catch (e) { perf('page', pageKey, 'REVALIDATE-ERR', String(e && e.message)); }
+      }
+    }).catch(function (e) {
+      perf('page', pageKey, 'BG-ERR', String(e && e.message));
+    }).finally(function () {
+      if (pageBackgroundPending.get(pageKey) === request) pageBackgroundPending.delete(pageKey);
+    });
+    return request.promise;
   }
 
   // ==========================================================================
@@ -301,7 +324,7 @@ function onMutation(method, url, body) {
   // ==========================================================================
   function clearSession() {
     try {
-      pageCache.clear(); pageOrder = []; revalidators.clear();
+      pageCache.clear(); pageBackgroundPending.clear(); pageOrder = []; revalidators.clear();
       invalidateRef(); refBooted = false;
     } catch (e) {}
   }

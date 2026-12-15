@@ -385,6 +385,8 @@ jobs:
         run: node test/ci-edit-entry-supplier-column.test.cjs
       - name: Test opt-in page and API performance diagnostics
         run: node --test test/app-perf-diagnostics.test.cjs
+      - name: Test global cache background request dedupe and stale response rejection
+        run: node --test test/app-perf-background-dedupe.test.cjs
       - name: Test brand and inventory filter cache invalidation
         run: node --test test/app-perf-brand-invalidation.test.cjs
       - name: Test finance payment calendar, manual payable creation and customs duty currency defaults
