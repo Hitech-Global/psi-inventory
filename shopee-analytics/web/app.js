@@ -2112,7 +2112,10 @@ function loadCampaigns() {
 function switchAdsType(type) {
   if (!['manual', 'auto', 'groups'].includes(type)) return;
   state.adsType = type;
-  $$('.ads-type-tab').forEach(button =>
+  // ★ 只动带 data-ads-type 的广告类型页签 ——
+  //   订单页的「按日 / 按周 / 按月」也共用 .ads-type-tab 样式，
+  //   但它们没有 data-ads-type，不能跟着被摘掉 active。
+  $$('.ads-type-tab[data-ads-type]').forEach(button =>
     button.classList.toggle('active', button.dataset.adsType === type)
   );
   $('#adsGmsPanel')?.classList.remove('hidden');
@@ -3332,6 +3335,102 @@ function onShopChanged() {
   if (state.view !== 'overview') loadCurrentView();
 }
 
+/**
+ * TikTok 各页签共用的店铺选择：回到默认（已接入店铺里的第一家）。
+ * ★ 顶部「店铺」框和各页签自己的店铺下拉是同一份 state.tiktokShopId，
+ *   所以重置店铺要把它们一起改，不能只改眼前这一个下拉。
+ */
+function resetTikTokShopToDefault() {
+  const shops = state.tiktokShops || [];
+  const first = shops.length ? shops[0].shopId : null;
+  state.tiktokShopId = first;
+  for (const id of TIKTOK_SHOP_PICKERS) {
+    const picker = document.querySelector('#' + id);
+    if (picker) picker.value = first === null ? '' : String(first);
+  }
+  renderShopOptions({ preserve: false });
+}
+
+/**
+ * 顶部筛选条的重置：国家 / 品牌 / 店铺回到「全部」，日期回到默认区间。
+ * TikTok 页签里顶部「店铺」装的是 TikTok 店铺，重置为第一家已接入的店。
+ * 重置完按当前视图重新取数，而不是只把下拉框改回去。
+ */
+function resetGlobalFilters() {
+  const country = $('#countryFilter');
+  const brand = $('#brandFilter');
+  if (country) country.value = '';
+  if (brand) brand.value = '';
+  // ★ 品牌选项是跟着国家级联的：国家清空后要按「全部国家」重建品牌下拉，
+  //   否则品牌下拉里还只剩上一个国家的那几个品牌。
+  renderDimensionOptions();
+  initDates();
+  window.dispatchEvent(new CustomEvent('shopee-date-range-sync'));
+  if (isTikTokView(state.view)) {
+    resetTikTokShopToDefault();
+  } else {
+    // 先按清空后的国家 / 品牌重建店铺选项（不带旧选中），再把店铺回到「全部」。
+    renderShopOptions({ preserve: false });
+    const shop = $('#shopSelect');
+    if (shop) shop.value = '';
+  }
+  state.selectedCampaignId = null;
+  updateSingleShopPrompts();
+  loadCurrentView();
+}
+
+/**
+ * 广告诊断页的重置：类型回到单品广告、状态回到全部、清空商品链接搜索。
+ * 搜索框与状态按钮的筛选逻辑在 product-card-ui-v2.js 里，
+ * 这里用真实的 click / input 触发它们，避免把同一套筛选规则再抄一遍。
+ */
+function resetAdsFilters() {
+  const statusHost = $('#adStatusFilter');
+  if (statusHost) statusHost.dataset.adStatusValue = 'all';
+  $$('.ad-status-option').forEach(button => button.classList.toggle('active', button.dataset.adStatus === 'all'));
+  // ★ 商品链接搜索框是 product-card-ui-v2.js 运行时注入的，不在 index.html 里 ——
+  //   用 getElementById 取（$('#...') 的静态选择器会被契约测试拿去核对 index.html）。
+  const search = document.getElementById('adLinkSearchInput');
+  if (search && search.value) {
+    search.value = '';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  document.getElementById('adLinkSearchClear')?.classList.add('hidden');
+  if (state.adsType !== 'manual') switchAdsType('manual');
+  else if (state.view === 'ads') loadCurrentView();
+}
+
+/**
+ * TikTok 订单页的重置：店铺回默认、日期回近 30 天、状态与搜索清空、回第 1 页。
+ * 订单页有自己的日期区间（不跟顶部日期联动），所以这里用它的默认区间。
+ */
+function resetTikTokOrdersFilters() {
+  resetTikTokShopToDefault();
+  const range = tiktokOrdersDefaultRange();
+  const start = $('#tiktokOrdersStartDate');
+  const end = $('#tiktokOrdersEndDate');
+  if (start) start.value = range.startDate;
+  if (end) end.value = range.endDate;
+  window.dispatchEvent(new CustomEvent('shopee-date-range-sync'));
+  const status = $('#tiktokOrdersStatus');
+  if (status) status.value = '';
+  const search = $('#tiktokOrdersSearch');
+  if (search) search.value = '';
+  tiktokOrdersState.page = 1;
+  loadTikTokOrders().catch(() => {});
+}
+
+/** TikTok 商品页的重置：状态回全部、搜索清空、店铺回默认，然后重新过滤。 */
+function resetTikTokProductsFilters() {
+  resetTikTokShopToDefault();
+  const search = $('#tiktokProductsSearch');
+  if (search) search.value = '';
+  const status = $('#tiktokProductsStatus');
+  if (status) status.value = '';
+  if (state.view === 'tiktok-products') loadTikTokProductCatalog().catch(() => {});
+  else window.TikTokUI?.applyProductCatalogFilter();
+}
+
 function restoreLocaleUiState() {
   const key = 'shopee-analytics-locale-ui-state';
   const raw = sessionStorage.getItem(key);
@@ -3358,7 +3457,7 @@ function restoreLocaleUiState() {
   $$('.ad-status-option').forEach(button => button.classList.toggle('active', button.dataset.adStatus === adStatus));
   $$('.side-item[data-view]').forEach(button => button.classList.toggle('active', button.dataset.view === view));
   $$('.view-section').forEach(section => section.classList.toggle('hidden', section.id !== `view-${view}`));
-  $$('.ads-type-tab').forEach(button => button.classList.toggle('active', button.dataset.adsType === adsType));
+  $$('.ads-type-tab[data-ads-type]').forEach(button => button.classList.toggle('active', button.dataset.adsType === adsType));
   $('#adsGmsPanel')?.classList.remove('hidden');
   $('#adsGmvMaxPanel')?.classList.add('hidden');
   $('#adsManualPanel')?.classList.toggle('hidden', adsType !== 'manual');
@@ -3671,6 +3770,11 @@ $('#countryFilter').addEventListener('change', onDimensionChanged);
 $('#brandFilter').addEventListener('change', onDimensionChanged);
 $('#shopSelect').addEventListener('change', onShopChanged);
 $('#loadBtn').addEventListener('click', readSelectedData);
+// 各筛选区的「重置」—— 顶部筛选条 / 广告诊断 / TikTok 订单 / TikTok 商品。
+$('#resetFiltersBtn')?.addEventListener('click', resetGlobalFilters);
+$('#adsFilterResetBtn')?.addEventListener('click', resetAdsFilters);
+$('#tiktokOrdersResetBtn')?.addEventListener('click', resetTikTokOrdersFilters);
+$('#tiktokProductsResetBtn')?.addEventListener('click', resetTikTokProductsFilters);
 $('#funnelExportBtn')?.addEventListener('click', () => window.ShopeeFunnel?.exportCsv());
 $('#funnelProductsExportBtn')?.addEventListener('click', () => window.ShopeeFunnel?.exportProductsCsv());
 $('#funnelProductsGroupToggle')?.addEventListener('click', () => {

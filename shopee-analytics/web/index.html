@@ -99,7 +99,10 @@
       </label>
       <label>开始日期<input id="startDate" type="date"></label>
       <label>结束日期<input id="endDate" type="date"></label>
-      <button id="loadBtn" class="primary" type="button">读取数据</button>
+      <div class="filter-actions">
+        <button id="loadBtn" class="primary" type="button">读取数据</button>
+        <button id="resetFiltersBtn" class="ghost" type="button" title="清空国家 / 品牌 / 店铺，并把日期恢复为默认区间">重置</button>
+      </div>
     </section>
     <div id="dataSyncNotice" class="data-sync-notice hidden" role="status"></div>
 
@@ -316,6 +319,7 @@
           <button class="ad-status-option" data-ad-status="ended" type="button"><i class="status-dot ended"></i>已结束</button>
           <button class="ad-status-option" data-ad-status="deleted" type="button"><i class="status-dot deleted"></i>已删除</button>
         </div>
+        <button id="adsFilterResetBtn" class="ghost filter-reset-btn" type="button" title="广告类型回到单品广告、状态回到全部，并清空商品链接搜索">重置</button>
       </div>
       <div id="adsGmvMaxPanel" class="hidden">
       <section id="summary" class="kpi-grid hidden"></section>
@@ -593,6 +597,7 @@
         <div class="apps-head">
           <h3>订单明细</h3>
           <p id="ordersListInfo">等待加载数据。</p>
+          <button id="ordersStatsResetBtn" class="ghost filter-reset-btn" type="button" title="清除按状态筛选并回到第 1 页">重置</button>
         </div>
         <div class="apps-table-wrap">
           <table class="apps-table">
@@ -639,6 +644,7 @@
           </label>
           <label>搜索城市 / 地区<input id="ordersRegionSearch" type="search" placeholder="输入地区名筛选榜单"></label>
           <button id="ordersRegionQueryBtn" class="primary" type="button">查询</button>
+          <button id="ordersRegionResetBtn" class="ghost filter-reset-btn" type="button" title="地区恢复国家、指标恢复订单量、清空搜索">重置</button>
         </div>
 
         <div id="ordersRegionNotice" class="data-sync-notice hidden" role="status"></div>
@@ -688,6 +694,7 @@
           <div class="orders-manage-search">
             <input id="ordersManageSearch" type="search" placeholder="搜索订单号 / 商品名 / SKU" aria-label="搜索订单">
             <button id="ordersManageQueryBtn" class="primary" type="button">搜索</button>
+            <button id="ordersManageResetBtn" class="ghost filter-reset-btn" type="button" title="状态恢复全部、清空搜索并回到第 1 页">重置</button>
           </div>
         </div>
 
@@ -1000,6 +1007,7 @@
           </label>
           <input id="tiktokOrdersSearch" type="search" placeholder="订单号 / 商品名 / 商品ID" autocomplete="off">
           <button id="tiktokOrdersQueryBtn" class="ghost" type="button">查询</button>
+          <button id="tiktokOrdersResetBtn" class="ghost filter-reset-btn" type="button" title="店铺恢复默认、日期恢复近 30 天、清空订单状态与搜索">重置</button>
           <button id="tiktokOrdersSyncBtn" class="ghost" type="button">同步订单</button>
           <button id="tiktokOrdersExportBtn" class="ghost" type="button">导出 CSV</button>
         </div>
@@ -1112,6 +1120,7 @@
               <option value="DELETED">已删除（DELETED）</option>
             </select>
           </label>
+          <button id="tiktokProductsResetBtn" class="ghost filter-reset-btn" type="button" title="状态恢复全部、清空搜索、店铺恢复默认">重置</button>
           <span id="tiktokProductsCount" class="tiktok-products-count"></span>
         </div>
         <div class="table-wrap">

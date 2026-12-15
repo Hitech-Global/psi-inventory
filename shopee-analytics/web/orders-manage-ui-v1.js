@@ -325,6 +325,21 @@
     return load();
   }
 
+  /** 重置筛选：状态回「全部」、清空搜索框、回第 1 页重新取。 */
+  function resetFilters() {
+    state.status = '';
+    state.q = '';
+    const search = $('#ordersManageSearch');
+    if (search) search.value = '';
+    const tabs = $('#ordersManageStatusTabs');
+    tabs?.querySelectorAll('[data-manage-status]').forEach(button => {
+      const active = !button.dataset.manageStatus;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    return load();
+  }
+
   function init() {
     window.PageSize?.mount('#ordersManagePageSize', state.pageSize, setPageSize);
     const tabs = $('#ordersManageStatusTabs');
@@ -345,6 +360,7 @@
     search?.addEventListener('keydown', event => {
       if (event.key === 'Enter') { event.preventDefault(); applySearch(); }
     });
+    $('#ordersManageResetBtn')?.addEventListener('click', resetFilters);
 
     $('#ordersManagePrev')?.addEventListener('click', () => {
       if (state.page > 1) reload(state.page - 1);
@@ -369,5 +385,5 @@
   }
 
   window.addEventListener('load', init);
-  window.OrdersManage = { load, reload, refresh, renderCards, setPageSize, statusText };
+  window.OrdersManage = { load, reload, refresh, renderCards, setPageSize, resetFilters, statusText };
 })();

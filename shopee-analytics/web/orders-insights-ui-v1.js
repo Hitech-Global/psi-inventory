@@ -419,6 +419,17 @@
       if (currentRegions) renderRegions(currentRegions);
       else loadRegions();
     });
+    // 重置地区榜的筛选：地区回国家、指标回订单量、清空搜索。
+    $('#ordersRegionResetBtn')?.addEventListener('click', () => {
+      const level = $('#ordersRegionLevel');
+      if (level) level.value = 'country';
+      const metric = $('#ordersRegionMetric');
+      if (metric) metric.value = 'orders';
+      const search = $('#ordersRegionSearch');
+      if (search) search.value = '';
+      if (currentRegions) renderRegions(currentRegions);
+      else loadRegions();
+    });
     $('#ordersRegionSearch')?.addEventListener('input', () => {
       if (currentRegions) {
         renderRank(currentRegions);

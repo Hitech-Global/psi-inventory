@@ -2719,3 +2719,17 @@ tbody tr[data-campaign]:hover,.item-table-wrap tbody tr[data-item]:hover,
 @media(max-width:720px){
   #healthPanel #healthSummary .health-kpi-main{grid-template-columns:repeat(2,minmax(120px,1fr))}
 }
+
+/* ── 重置筛选 ────────────────────────────────────────────────────────────
+   凡是带筛选的区域，旁边都放一个「重置」：一次把筛选恢复默认并重新取数。
+   按钮沿用 ghost 的次级外观，不抢「查询 / 读取数据」的主按钮。
+   ★ 顶部筛选条里的「读取数据」与「重置」包在 .filter-actions 里 ——
+     日期控件（date-range-picker-v2）会把两个日期输入换成一块日期按钮，
+     筛选条按列排布，两个按钮得占同一个格子，所以要在外面再包一层。 */
+.filter-actions{display:flex;align-items:flex-end;gap:8px}
+.filter-actions .ghost{height:36px}
+.filter-reset-btn{white-space:nowrap}
+.apps-head .filter-reset-btn{margin-left:auto}
+@media(max-width:1250px){.multi-filter .filter-actions{grid-column:1/-1}}
+/* 订单「按状态」选中时给个底：重置后看得出它已回到未选 */
+.orders-status-filter.active{background:#e8f1ff;box-shadow:0 0 0 2px #e8f1ff;border-radius:4px;padding:0 3px;margin:0 -3px}

@@ -174,9 +174,32 @@
       button.addEventListener('click', () => {
         statusFilter = statusFilter === button.dataset.status ? '' : button.dataset.status;
         currentPage = 1;
+        markStatusFilter();
         loadList();
       });
     });
+    markStatusFilter();
+  }
+
+  /**
+   * 让「按状态」这一列看出当前筛的是哪个状态。
+   * ★ 状态表只在数据回来时重画；点状态只重取订单明细 ——
+   *   所以选中态要单独标，重置后也要能看见它回到未选。
+   */
+  function markStatusFilter() {
+    document.querySelectorAll('#ordersStatusTable .orders-status-filter').forEach(button => {
+      const active = Boolean(statusFilter) && button.dataset.status === statusFilter;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+  }
+
+  /** 重置订单明细的状态筛选：清掉选中状态并回到第 1 页。 */
+  function resetStatusFilter() {
+    statusFilter = '';
+    currentPage = 1;
+    markStatusFilter();
+    loadList();
   }
 
   function renderDayTable(data) {
@@ -738,11 +761,12 @@
   }
 
   window.ShopeeOrders = {
-    render, rerender, loadList, setPage, setPageSize,
+    render, rerender, loadList, setPage, setPageSize, resetStatusFilter,
     openOrderDetail, closeOrderDetail, renderOrderDetail,
   };
   window.addEventListener('load', () => {
     window.PageSize?.mount('#ordersPageSize', pageSize, setPageSize);
+    document.querySelector('#ordersStatsResetBtn')?.addEventListener('click', resetStatusFilter);
     document.querySelector('#ordersPrevPage')?.addEventListener('click', () => setPage(currentPage - 1));
     document.querySelector('#ordersNextPage')?.addEventListener('click', () => setPage(currentPage + 1));
     // 事件委托：列表翻页后按钮会重建，绑在 tbody 上才不会被换掉。
