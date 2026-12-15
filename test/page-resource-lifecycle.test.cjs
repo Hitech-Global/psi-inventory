@@ -10,7 +10,7 @@ test('route cleanup destroys only transient controls for the departing page',()=
  ctx.releasePageTransientResources('inventory');assert.deepEqual(seen,['inventory']);seen.length=0;
  ctx.releasePageTransientResources('outbound');assert.equal(ctx._salesLoadSeq,1);
  ctx.releasePageTransientResources('replenishment');ctx.releasePageTransientResources('price-system');assert.deepEqual(seen,['poll','picker','price']);
- const p={window:{_psSchemeCache:{prefetchGeneration:2}},psDestroySalesPeriodPicker:()=>seen.push('pspicker'),psHideProjectedWacPopover:()=>seen.push('wac'),psHideCalculationPopover:()=>seen.push('calc'),cancelPendingPriceSystemFormulaPreviews:()=>seen.push('preview'),psSchemeLoadSequence:5};
+ const p={window:{_psSchemeCache:{prefetchGeneration:2}},psDestroySalesPeriodPicker:()=>seen.push('pspicker'),psHideProjectedWacPopover:()=>seen.push('wac'),psReleaseCalculationPopoverResources:()=>seen.push('calc'),cancelPendingPriceSystemFormulaPreviews:()=>seen.push('preview'),psSchemeLoadSequence:5};
  vm.runInNewContext(section(price,'window.psReleasePageResources=function','function psMountSalesPeriodPicker'),p);
  p.window.psReleasePageResources();assert.deepEqual(seen.slice(-4),['pspicker','wac','calc','preview']);assert.equal(p.psSchemeLoadSequence,6);assert.equal(p.window._psSchemeCache.prefetchGeneration,3);
 });
