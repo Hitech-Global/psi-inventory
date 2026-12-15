@@ -1768,7 +1768,9 @@ async function loadTikTokOrders() {
       `/api/shopee-analytics/tiktok/shops/${encodeURIComponent(shopId)}/orders/query?${params}`,
     );
     tiktokOrdersState.page = Number(data.page || 1);
-    tiktokOrdersState.pageSize = Number(data.pageSize || 50);
+    // 后端会回显 page_size；只在它是合法选项时才采纳，避免异常响应改掉用户选择。
+    const returnedSize = Number(data.pageSize);
+    if (window.PageSize?.isAllowed(returnedSize)) tiktokOrdersState.pageSize = returnedSize;
     tiktokOrdersState.canSync = Boolean(data.canSync);
     // 状态选项来自后端（平台上真实出现过的状态），不写死在前端。
     const statusSelect = $('#tiktokOrdersStatus');
@@ -3773,6 +3775,13 @@ $('#adGroupDropzone').addEventListener('drop', event => { state.adGroupFiles = A
 //   所以要等 load 事件（所有 defer 脚本都跑完）再挂，避免读到还不存在的全局。
 window.addEventListener('load', () => {
   window.FxUi?.mountAll?.();
+  // PageSize 脚本排在 app.js 后面，等 load 之后再读，避免 defer 顺序陷阱。
+  window.PageSize?.mount('#tiktokOrdersPageSize', tiktokOrdersState.pageSize, (next) => {
+    if (!window.PageSize?.isAllowed(next) || Number(next) === tiktokOrdersState.pageSize) return;
+    tiktokOrdersState.pageSize = Number(next);
+    tiktokOrdersState.page = 1;
+    loadTikTokOrders().catch(() => {});
+  });
   window.FxUi?.mountSwitcher();
   window.FxUi?.mountSwitcher('#fxSettingsMode');
   window.FxUi?.mountSwitcher('#fxModeSwitchTikTok', '#fxModeHintTikTok');

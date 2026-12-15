@@ -25,6 +25,7 @@
   let currentDetail = null;
   let currentDetailShopName = '';
   let currentPage = 1;
+  let pageSize = 50;
   let statusFilter = '';
   let loading = false;
 
@@ -701,7 +702,7 @@
       start_date: current.startDate,
       end_date: current.endDate,
       page: String(currentPage),
-      page_size: '50',
+      page_size: String(pageSize),
     });
     const shopIds = (current.shops || []).map(row => row.shopId);
     if (shopIds.length === 1) params.set('shop_id', String(shopIds[0]));
@@ -719,6 +720,16 @@
     loadList();
   }
 
+  /** 切换每页条数：必须回到第 1 页，否则会停在新口径下不存在的高页号。 */
+  function setPageSize(next) {
+    if (!window.PageSize?.isAllowed(next)) return;
+    const size = Number(next);
+    if (size === pageSize) return;
+    pageSize = size;
+    currentPage = 1;
+    loadList();
+  }
+
   /** 金额口径切换后按缓存重绘，不重新问平台。 */
   function rerender() {
     if (current) render(current);
@@ -726,8 +737,12 @@
     if (currentDetail) renderOrderDetail(currentDetail, currentDetailShopName);
   }
 
-  window.ShopeeOrders = { render, rerender, loadList, setPage, openOrderDetail, closeOrderDetail, renderOrderDetail };
+  window.ShopeeOrders = {
+    render, rerender, loadList, setPage, setPageSize,
+    openOrderDetail, closeOrderDetail, renderOrderDetail,
+  };
   window.addEventListener('load', () => {
+    window.PageSize?.mount('#ordersPageSize', pageSize, setPageSize);
     document.querySelector('#ordersPrevPage')?.addEventListener('click', () => setPage(currentPage - 1));
     document.querySelector('#ordersNextPage')?.addEventListener('click', () => setPage(currentPage + 1));
     // 事件委托：列表翻页后按钮会重建，绑在 tbody 上才不会被换掉。

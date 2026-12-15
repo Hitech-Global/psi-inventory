@@ -14,7 +14,7 @@
  */
 
 (function () {
-  const PAGE_SIZE = 20;
+  const DEFAULT_PAGE_SIZE = 20;
 
   const STATUS_TEXT = {
     COMPLETED: '已完成',
@@ -44,7 +44,10 @@
     { key: 'CANCELLED', label: '已取消' },
   ];
 
-  const state = { status: '', q: '', page: 1, total: 0, loaded: false, loading: false, seq: 0, current: null };
+  const state = {
+    status: '', q: '', page: 1, pageSize: DEFAULT_PAGE_SIZE,
+    total: 0, loaded: false, loading: false, seq: 0, current: null,
+  };
 
   function $(selector) { return document.querySelector(selector); }
 
@@ -108,7 +111,7 @@
       start_date: filters.startDate,
       end_date: filters.endDate,
       page: String(state.page),
-      page_size: String(PAGE_SIZE),
+      page_size: String(state.pageSize),
     });
     if (filters.shopId) out.set('shop_id', String(filters.shopId));
     else {
@@ -230,7 +233,7 @@
   function renderPager(data) {
     const total = Number((data && data.total) || 0);
     const page = Number((data && data.page) || 1);
-    const pageSize = Number((data && data.pageSize) || PAGE_SIZE);
+    const pageSize = Number((data && data.pageSize) || state.pageSize);
     const pages = Math.max(1, Math.ceil(total / pageSize));
     const info = $('#ordersManageInfo');
     if (info) {
@@ -291,7 +294,7 @@
     } finally {
       if (seq === state.seq) {
         state.loading = false;
-        renderPager({ total: state.total, page: state.page, pageSize: PAGE_SIZE });
+        renderPager({ total: state.total, page: state.page, pageSize: state.pageSize });
       }
     }
   }
@@ -313,7 +316,17 @@
     return fetchCards();
   }
 
+  /** 切换每页条数：回到第 1 页重新取，避免停在新条数下不存在的页。 */
+  function setPageSize(next) {
+    if (!window.PageSize?.isAllowed(next)) return;
+    const size = Number(next);
+    if (size === state.pageSize) return;
+    state.pageSize = size;
+    return load();
+  }
+
   function init() {
+    window.PageSize?.mount('#ordersManagePageSize', state.pageSize, setPageSize);
     const tabs = $('#ordersManageStatusTabs');
     tabs?.addEventListener('click', event => {
       const button = event.target && typeof event.target.closest === 'function'
@@ -356,5 +369,5 @@
   }
 
   window.addEventListener('load', init);
-  window.OrdersManage = { load, reload, refresh, renderCards, statusText };
+  window.OrdersManage = { load, reload, refresh, renderCards, setPageSize, statusText };
 })();
