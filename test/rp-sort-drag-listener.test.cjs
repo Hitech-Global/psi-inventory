@@ -51,8 +51,8 @@ class Header {
 function dataRow(id,value){
   const input={value:String(value)};
   return {id,dataset:{},children:[
-    {textContent:id,querySelector(){return null;}},
-    {textContent:'',querySelector(selector){
+    {textContent:id,getAttribute(){return null;},querySelector(){return null;}},
+    {textContent:'',getAttribute(){return null;},querySelector(selector){
       assert.equal(selector,'input[type="number"]');
       return input;
     }}
@@ -69,6 +69,7 @@ const body={
   rows:[a,b,c],
   querySelectorAll(s){assert.equal(s,':scope > tr');return this.rows.slice();},
   appendChild(r){
+    if(r.fragment){r.rows.forEach(row=>this.appendChild(row));return;}
     const i=this.rows.indexOf(r);
     assert(i>=0);
     this.rows.splice(i,1);
@@ -80,7 +81,7 @@ const table={
   tBodies:[body],
   querySelector(s){assert.equal(s,'thead tr');return headerRow;}
 };
-const container={querySelector(s){
+const container={isConnected:true,querySelector(s){
   assert(s==='table'||s==='.rp-monthly-table, .daily-table-wrap table');
   return table;
 }};
@@ -88,8 +89,8 @@ const queue=[];
 const reorders=[];
 const ctx={
   WeakMap,Date,Number,String,Array,
-  window:{_rpHistoricalSales:false},
-  document:{createElement(tag){
+  window:{_rpHistoricalSales:false},currentPage:'replenishment',
+  document:{createDocumentFragment(){return {fragment:true,rows:[],appendChild(row){this.rows.push(row);}};},createElement(tag){
     assert.equal(tag,'span');
     return {className:'',textContent:'',style:{}};
   }},
