@@ -25,13 +25,14 @@ function createServiceAuthenticator({lookup, now = Date.now} = {}) {
         record.revoked_at !== null || !Number.isFinite(time) || !Number.isSafeInteger(record.expires_at_ms) ||
         record.expires_at_ms <= time || typeof record.client_id !== 'string' ||
         !record.client_id.trim() || record.client_id.length > 100) throw unauthorized();
-    const grant=normalizeGrant(record.scopes,record.brands,record.locations===undefined?[]:record.locations);
+    const grant=normalizeGrant(record.scopes,record.brands,record.locations===undefined?[]:record.locations,record.countries===undefined?[]:record.countries);
     if(!grant) throw new IntegrationError('FORBIDDEN',403);
     return Object.freeze({
       client_id: record.client_id,
       credential_id: record.credential_id,
       scopes: Object.freeze(grant.scopes),
       brands: Object.freeze(grant.brands),
+      ...(grant.countries.length?{countries:Object.freeze(grant.countries)}:{}),
       ...(grant.locations.length?{locations:Object.freeze(grant.locations.map(Object.freeze))}:{})
     });
   };
