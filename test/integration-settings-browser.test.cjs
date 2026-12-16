@@ -45,3 +45,30 @@ test('real Chromium interaction: keyboard navigation, narrow layout and one-time
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  assert.deepEqual(errors,[]);
 });
+
+test('real Chrome warm return renders before delayed response and removes access on 401',{skip:!process.env.PSI_BROWSER_PATH},async t=>{
+ const {chromium}=require('playwright-core');
+ const browser=await chromium.launch({executablePath:process.env.PSI_BROWSER_PATH,headless:true});t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:1280,height:800}});
+ await page.setContent('<main id="host"></main>');
+ for(const name of ['integration-settings.js','integration-page-host.js'])await page.addScriptTag({path:path.join(__dirname,'../assets',name)});
+ await page.evaluate(()=>{
+  const record={credential_id:'id1',client_id:'aftersales',active:true,expires_at_ms:Date.now()+86400000,brands:['Redragon'],scopes:['sku:read'],locations:[],countries:[]};
+  const adapter={list:()=>new Promise((resolve,reject)=>{window.resolveList=()=>resolve([record]);window.rejectList=()=>reject(Object.assign(Error('expired'),{status:401}))}),reference:async()=>({brands:['Redragon'],countries:['Indonesia'],locations:[]}),issue:async()=>{},revoke:async()=>{}};
+  window.ctl=PsiIntegrationPageHost.createController({mount:PsiIntegrationSettings.mount,createAdapter:()=>adapter,window});
+  window.enter=()=>ctl.enter({host:document.getElementById('host'),user:{id:'admin',status:'active',role_id:'role_admin',permissions:['system_config'],integration_admin_enabled:true},language:'en'});
+  enter();resolveList();
+ });
+ await page.getByRole('button',{name:'Create credential'}).waitFor();await page.waitForFunction(()=>!document.querySelector('.psi-int-primary').disabled);
+ const result=await page.evaluate(()=>{
+  ctl.release();const start=performance.now();enter();
+  return {elapsed:performance.now()-start,visible:document.querySelector('.psi-int-row')?.textContent.includes('aftersales'),disabled:document.querySelector('.psi-int-primary').disabled};
+ });
+ assert.equal(result.visible,true);assert.equal(result.disabled,true);
+ t.diagnostic('Warm cached mount (local fixture, before response): '+result.elapsed.toFixed(2)+' ms');
+ await page.getByText('Checking latest status…',{exact:true}).waitFor();
+ await page.evaluate(()=>rejectList());
+ await page.getByText('Access or session expired. Sign in again or contact an administrator.',{exact:true}).waitFor();
+ assert.equal(await page.getByText('aftersales',{exact:true}).count(),0);
+ assert.ok(await page.getByRole('button',{name:'Create credential'}).isDisabled());
+});
