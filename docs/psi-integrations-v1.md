@@ -35,7 +35,7 @@ PSI is authoritative for SKU, country/warehouse inventory, WAC, procurement, sal
 
 ## Current status
 
-The feature branch contains credential storage, service authentication, SKU, exact-location inventory, confirmed WAC history, aggregate sales and the isolated Express router. 27 integration tests passed in a temporary checkout with SQLite and real loopback HTTP. Production is unchanged; no route is mounted in server.js.
+The feature branch contains credential storage, service authentication, SKU, exact-location inventory, confirmed WAC history, aggregate sales, procurement and the isolated Express router. 31 integration tests passed in a temporary checkout with SQLite and real loopback HTTP. Production is unchanged; no route is mounted in server.js.
 
 ### Read-only REST contract (test environment)
 
@@ -48,9 +48,14 @@ Base: /api/integrations/v1. Authorization: Bearer service credential. All routes
 | /inventory/:sku_code | inventory:read | brand, country, warehouse |
 | /wac/history/:sku_code | wac:read | brand, country, warehouse; optional limit, offset |
 | /sales/summary/:sku_code | sales:read | brand, country, start, end; optional tab, platform, platform_store |
+| /procurement/pipeline/:sku_code | procurement:read | brand, country, warehouse |
+| /procurement/history/:sku_code | procurement:read | brand, country, warehouse, kind (po/pi); optional limit, offset |
+| /procurement/shipments/:sku_code | procurement:read | brand, country, warehouse; optional limit, offset |
 
 Country/warehouse grants are exact pairs, not independent lists. Each scope is explicit; inventory does not imply cost. Credential issuance uses a trusted admin callback, hashes the token, and requires nonempty locations for inventory or WAC. The location column is included in the proposed initial schema; no production migration has run. WAC history returns source records and decimal strings, not a newly calculated cost or an assertion of applicable latest WAC. Missing rows or currency remain missing; SKU aliases and latest WAC selection still require authoritative resolution. No history or inventory quantity is changed.
 
 Sales summary is country-level only (sales_records has no warehouse field). Explicit country grant required independently of warehouse access. Valid-order signed quantity, inclusive raw order_date range (maximum 366 days), and existing online/offline platform filtering semantics. Requires matching master and row brand; inconsistent or missing row-brand records are excluded. Does not expose order-level fields or revenue. This is not a guarantee of parity with all existing reports, some of which normalize legacy date formats or use a different SKU population. Reconcile representative production data before release.
 
-Still required: PostgreSQL execution, production admin permission binding, schema migration and audit/rate/timeout controls, sales reconciliation and procurement services, canonical WAC resolution, MCP, Aftersales integration, trilingual UI, regression/performance testing and controlled deployment.
+Procurement scope requires exact country/warehouse pairs and master brand. Pipeline reads stored inventory quantities without recalculation; missing inventory row is null. PO/PI history returns source lines and statuses without prices or supplier documents; PI destination fallback follows existing PO linkage. Shipment query returns linked PL quantities per batch, including completed batches, excludes cancelled CI, and preserves recorded ETA separately from actual arrival and warehouse completion. Incomplete or inconsistent CI/PL links and domestic CI-only shipments are not covered by this batch query; do not infer net in-transit quantity from batch quantities. REST and official MCP SDK loopback tests passed. Eight MCP tools are registered when all corresponding services and grants are supplied; end-to-end testing of each individual tool and production OAuth/client compatibility remain pending.
+
+Still required: PostgreSQL execution, production admin permission binding, schema migration and audit/rate/timeout controls, sales and procurement reconciliation, canonical WAC resolution, MCP, Aftersales integration, trilingual UI, regression/performance testing and controlled deployment.
