@@ -22,6 +22,7 @@
  sku:['SKU 主数据','SKU master','Master SKU'],inventory:['库存','Inventory','Stok'],wac:['WAC 成本','WAC cost','Biaya WAC'],sales:['销售数量','Sales quantity','Jumlah penjualan'],procurement:['采购及物流','Procurement & logistics','Pembelian & logistik'],
  readonly:['只读','Read-only','Hanya-baca'],expires:['到期时间','Expiry','Kedaluwarsa'],none:['无','None','Tidak ada'],referenceEmpty:['没有可授权选项','No available options','Tidak ada opsi yang tersedia'],
  draftRetained:['草稿已保留，下次创建可继续编辑。','Draft retained. Continue editing when you reopen.','Draf disimpan. Lanjutkan saat dibuka kembali.'],issueProcessed:['此请求已处理，密钥无法再次显示。请核对凭证，必要时撤销后重新创建。','This request was processed. The secret cannot be displayed again. Check the credential; revoke and recreate if needed.','Permintaan telah diproses. Rahasia tidak dapat ditampilkan lagi. Periksa kredensial; cabut dan buat ulang jika perlu.'],
+ checking:['正在核对最新状态…','Checking latest status…','Memeriksa status terbaru…'],accessLost:['权限或会话已失效，请重新登录或联系管理员。','Access or session expired. Sign in again or contact an administrator.','Akses atau sesi berakhir. Masuk kembali atau hubungi administrator.'],
  referenceLoading:['正在加载授权选项…','Loading access options…','Memuat opsi akses…'],referenceFailed:['授权选项加载失败，请重试。','Access options could not load. Retry.','Opsi akses gagal dimuat. Coba lagi.'],
  leaveSecret:['请先确认已安全保存密钥。','Confirm that you saved the secret securely.','Pastikan rahasia sudah disimpan dengan aman.'],saved:['我已安全保存密钥','I have stored the secret securely','Saya telah menyimpan rahasia dengan aman'],
  loaded:['已加载凭证','Credentials loaded','Kredensial dimuat'],filtered:['匹配结果','Matches','Hasil cocok'],scopeCount:['项权限','scopes','izin'],noAccess:['暂无可用权限','No available access','Tidak ada akses tersedia']
@@ -38,11 +39,24 @@
   if(!/^[A-Za-z0-9_-]{1,100}$/.test(draft.client_id.trim())||!scopes.length||scopes.some(s=>!Object.hasOwn(scopeKeys,s))||!brands.length||(scopes.some(s=>locScopes.has(s))&&!locations.length)||(scopes.includes('sales:read')&&!countries.length)||![7,30,90].includes(draft.days))return null;
   return {client_id:draft.client_id.trim(),scopes,brands,locations,countries,ttl_ms:draft.days*86400000};
  }
- function mount(host,{adapter,reference,language='zh',now=Date.now,clipboard,viewState}={}){
+ // Explicit metadata projection: never retain tokens, hashes, drafts or arbitrary response fields.
+ function safeRows(input){
+  if(!Array.isArray(input)||input.length>50)throw Error('INVALID_LIST');
+  const string=v=>typeof v==='string'&&v.length>0&&v.length<=150;
+  const strings=v=>Array.isArray(v)&&v.length<=100&&v.every(string);
+  return input.map(r=>{
+   if(!r||!string(r.credential_id)||!string(r.client_id)||typeof r.active!=='boolean'||!Number.isFinite(Number(r.expires_at_ms))||!strings(r.brands)||!strings(r.scopes)||!strings(r.countries||[])||!Array.isArray(r.locations||[])||(r.locations||[]).length>100||(r.locations||[]).some(l=>!l||!string(l.country)||!string(l.warehouse)))throw Error('INVALID_LIST');
+   return {credential_id:r.credential_id,client_id:r.client_id,active:r.active,expires_at_ms:Number(r.expires_at_ms),brands:[...r.brands],scopes:[...r.scopes],countries:[...(r.countries||[])],locations:(r.locations||[]).map(l=>({country:l.country,warehouse:l.warehouse}))};
+  });
+ }
+ function mount(host,{adapter,reference,language='zh',now=Date.now,clipboard,viewState,warmSnapshot}={}){
   if(!host||!adapter||['list','issue','revoke'].some(k=>typeof adapter[k]!=='function'))throw new TypeError('integration settings requires an admin adapter');
   const doc=host.ownerDocument,win=doc.defaultView;
   let lang=['en','id'].includes(language)?language:'zh',rows=[],offset=0,hasMore=false,query=typeof viewState?.query==='string'?viewState.query.slice(0,150):'',status=['all','active','expired','revoked'].includes(viewState?.status)?viewState.status:'all',loading=false,writing=false,blocked=false,destroyed=false,request=0,controller=null,lastError=false,dialogKind='',secret=null,returnFocus=null,pendingDraft=null,captureDraft=null,issueRequestId=null,uncertainDraft=false;
   let refReady=reference!==undefined,refRequest=0,refController=null;reference=reference||{};
+  let verified=false,accessLost=false,updatedAt=0,lastSignature=null;
+  if(warmSnapshot&&Number.isFinite(warmSnapshot.updatedAt)&&now()>=warmSnapshot.updatedAt&&now()-warmSnapshot.updatedAt<=30000){try{rows=safeRows(warmSnapshot.rows);offset=rows.length;hasMore=rows.length===50;updatedAt=warmSnapshot.updatedAt}catch(_){rows=[];}}
+  function loseAccess(){accessLost=true;verified=false;refReady=false;rows=[];offset=0;hasMore=false;updatedAt=0;pendingDraft=null;captureDraft=null;issueRequestId=null;uncertainDraft=false;controller?.abort();refController?.abort();request++;refRequest++;loading=false;lastError=true;refNotice.hidden=true;dialogKind='';secret=null;if(dialog.open)dialog.close();dialog.replaceChildren();renderList();setLive(t('accessLost'),true);}
   const t=k=>labels[k]?.[lang==='en'?1:lang==='id'?2:0]||k;
   const el=(tag,cls,text)=>{const n=doc.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n};
   const button=(key,fn,cls='psi-int-btn')=>{const b=el('button',cls,t(key));b.type='button';b.addEventListener('click',fn);return b};
@@ -57,9 +71,9 @@
   const more=button('loadMore',()=>load(true));more.hidden=true;root.append(more);
   const dialog=el('dialog','psi-int-dialog');dialog.setAttribute('aria-labelledby','psi-int-dialog-title');root.append(dialog);
   const setLive=(message,error=false)=>{live.textContent=message;live.classList.toggle('psi-int-error',error)};
-  function controls(){refresh.disabled=writing;create.disabled=writing||blocked||!refReady||loading&&rows.length===0;more.disabled=loading||writing;more.hidden=!hasMore;list.setAttribute('aria-busy',String(loading));}
+  function controls(){refresh.disabled=writing||accessLost;create.disabled=writing||blocked||!refReady||!verified||accessLost||loading&&rows.length===0;more.disabled=loading||writing||!verified||accessLost;for(const b of list.querySelectorAll('[data-credential-id]'))b.disabled=writing||blocked||!verified||accessLost||b.dataset.revoked==='true';more.hidden=!hasMore;list.setAttribute('aria-busy',String(loading));}
   async function loadReference(){
-   if(destroyed||typeof adapter.reference!=='function')return;
+   if(destroyed||accessLost||typeof adapter.reference!=='function')return;
    refController?.abort();refController=new win.AbortController();const seq=++refRequest;
    refReady=false;refNotice.hidden=false;refMessage.textContent=t('referenceLoading');retryRef.hidden=true;controls();
    try{
@@ -67,11 +81,13 @@
     if(destroyed||seq!==refRequest)return;
     if(!r||!Array.isArray(r.brands)||!Array.isArray(r.locations)||!Array.isArray(r.countries))throw Error('INVALID_REFERENCE');
     reference=r;refReady=true;refNotice.hidden=true;
-   }catch(e){if(destroyed||seq!==refRequest)return;refMessage.textContent=t('referenceFailed');retryRef.hidden=false;}
+   }catch(e){if(destroyed||seq!==refRequest)return;if(e?.status===401||e?.status===403){loseAccess();return}refMessage.textContent=t('referenceFailed');retryRef.hidden=false;}
    finally{if(!destroyed&&seq===refRequest)controls();}
   }
   function renderList(){
-   const matches=filterRows(rows,query,status,now());const focused=list.contains(doc.activeElement)?doc.activeElement.dataset.credentialId:null;list.replaceChildren();
+   const matches=filterRows(rows,query,status,now());const signature=JSON.stringify([matches,matches.map(r=>credentialStatus(r,now())),matches.length?null:[loading,lastError,rows.length]]);
+   const focused=list.contains(doc.activeElement)?doc.activeElement.dataset.credentialId:null;
+   if(signature!==lastSignature){lastSignature=signature;list.replaceChildren();
    if(!matches.length){list.append(el('p','psi-int-empty',t(loading?'loading':lastError?'readFailed':rows.length?'noMatch':'empty')));}
    for(const r of matches){
     const card=el('article','psi-int-row'),info=el('div','psi-int-info'),top=el('div','psi-int-row-title'),state=credentialStatus(r,now());
@@ -82,34 +98,35 @@
     if(locations.length)info.append(el('p','psi-int-meta',t('locations')+': '+locations.join(' · ')));
     if(countries.length)info.append(el('p','psi-int-meta',t('countries')+': '+countries.join(' · ')));
     const expiry=new Date(r.expires_at_ms);info.append(el('p','psi-int-meta',t('expires')+': '+(Number.isFinite(expiry.getTime())?expiry.toLocaleString(lang==='zh'?'zh-CN':lang==='id'?'id-ID':'en-GB'):'—')));
-    const revoke=button('revoke',()=>openRevoke(r),'psi-int-btn psi-int-quiet');revoke.disabled=writing||blocked||state==='revoked';revoke.setAttribute('aria-label',t('revoke')+' '+r.client_id);revoke.dataset.credentialId=r.credential_id;
+    const revoke=button('revoke',()=>openRevoke(r),'psi-int-btn psi-int-quiet');revoke.disabled=writing||blocked||state==='revoked';revoke.setAttribute('aria-label',t('revoke')+' '+r.client_id);revoke.dataset.credentialId=r.credential_id;revoke.dataset.revoked=String(state==='revoked');
     card.append(info,revoke);list.append(card);
+   }
    }
    controls();
    if(focused){const target=Array.from(list.querySelectorAll('button')).find(b=>b.dataset.credentialId===focused&&!b.disabled);(target||search).focus();}
    if(!loading&&!lastError&&!blocked)setLive(t('loaded')+' '+rows.length+' · '+t('filtered')+' '+matches.length);
   }
   async function load(append=false){
-   if(destroyed||writing||(append&&(loading||!hasMore)))return;
+   if(destroyed||accessLost||writing||(append&&(loading||!hasMore||!verified)))return;
    controller?.abort();controller=new win.AbortController();const seq=++request,start=append?offset:0;
-   loading=true;lastError=false;setLive(t('loading'));controls();if(!rows.length)renderList();
+   loading=true;lastError=false;verified=false;setLive(t(rows.length?'checking':'loading'));renderList();
    try{
     const result=await adapter.list({limit:50,offset:start,signal:controller.signal});
     if(destroyed||seq!==request)return;
-    if(!Array.isArray(result)||result.some(r=>!r||typeof r.client_id!=='string'||typeof r.credential_id!=='string'))throw Error('INVALID_LIST');
-    const next=append?[...rows,...result]:result;
-    rows=[...new Map(next.map(r=>[r.credential_id,r])).values()];offset=start+result.length;hasMore=result.length===50;blocked=false;
-   }catch(e){if(destroyed||seq!==request)return;lastError=true;setLive(t('readFailed'),true);}
+    const clean=safeRows(result);
+    const next=append?[...rows,...clean]:clean;
+    rows=[...new Map(next.map(r=>[r.credential_id,r])).values()];offset=start+result.length;hasMore=result.length===50;blocked=false;verified=true;updatedAt=now();
+   }catch(e){if(destroyed||seq!==request)return;if(e?.status===401||e?.status===403){loseAccess();return}lastError=true;setLive(t('readFailed'),true);}
    finally{if(!destroyed&&seq===request){loading=false;renderList();}}
   }
   function closeDialog(){if(writing)return;if(dialogKind==='create'&&captureDraft){pendingDraft=captureDraft();}captureDraft=null;secret=null;dialogKind='';dialog.close();dialog.replaceChildren();if(returnFocus?.isConnected)returnFocus.focus();else create.focus();}
   dialog.addEventListener('cancel',e=>{e.preventDefault();if(!writing&&dialogKind!=='secret')closeDialog();});
   function show(title,body,footer,focus){if(!dialog.open)returnFocus=doc.activeElement;dialog.replaceChildren();dialog.setAttribute('aria-busy','false');const h=el('h2','',''+title);h.id='psi-int-dialog-title';dialog.append(h,body,footer);if(!dialog.open)dialog.showModal();focus?.focus();}
   function setDialogBusy(v){writing=v;controls();for(const n of dialog.querySelectorAll('button,input,select'))n.disabled=v;dialog.setAttribute('aria-busy',String(v));}
-  function beginWrite(){controller?.abort();request++;loading=false;setDialogBusy(true)}
+  function beginWrite(){controller?.abort();request++;loading=false;verified=false;updatedAt=0;setDialogBusy(true)}
   function writeFailed(message){writing=false;blocked=true;dialogKind='';secret=null;dialog.close();dialog.replaceChildren();renderList();setLive(t(message),true);refresh.focus();}
   function openCreate(){
-   if(writing||blocked||destroyed||!refReady)return;
+   if(writing||blocked||destroyed||!refReady||!verified||accessLost)return;
    dialogKind='create';
    const form=el('form','psi-int-form'),footer=el('div','psi-int-dialog-actions');form.id='psi-int-create-form';
    form.addEventListener('submit',e=>{e.preventDefault();submit()});
@@ -145,7 +162,7 @@
    function payload(){draft.client_id=input.value;draft.days=Number(ttl.value);return buildPayload(draft)}
    function validate(){locations.hidden=!Array.from(draft.scopes).some(s=>locScopes.has(s));countries.hidden=!draft.scopes.has('sales:read');save.disabled=writing||!payload();error.textContent=save.disabled&&!writing?t('invalid'):''}
    async function submit(){
-    if(writing||destroyed)return;const data=payload();if(!data){validate();return}
+    if(writing||destroyed||!verified||accessLost)return;const data=payload();if(!data){validate();return}
     if(!issueRequestId){issueRequestId=Array.from(win.crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');}
     pendingDraft=data;captureDraft=null;beginWrite();save.textContent=t('busy');
     try{
@@ -167,10 +184,10 @@
    const done=button('done',()=>{if(check.checked){field.value='';closeDialog()}},'psi-int-btn psi-int-primary');done.disabled=true;check.addEventListener('change',()=>{done.disabled=!check.checked});footer.append(copy,done);show(t('secretTitle'),body,footer,copy);
   }
   function openRevoke(r){
-   if(writing||blocked||destroyed)return;
+   if(writing||blocked||destroyed||!verified||accessLost)return;
    dialogKind='revoke';const body=el('div','psi-int-form');body.append(el('strong','',r.client_id),el('p','psi-int-muted',t('revokeNote')));
    const footer=el('div','psi-int-dialog-actions'),cancel=button('cancel',closeDialog),confirm=button('revoke',async()=>{
-    if(writing||destroyed)return;beginWrite();confirm.textContent=t('busy');
+    if(writing||destroyed||!verified||accessLost)return;beginWrite();confirm.textContent=t('busy');
     try{await adapter.revoke(r.credential_id);if(destroyed)return;writing=false;closeDialog();await load(false)}
     catch(e){if(!destroyed)writeFailed('revokeUncertain')}
    },'psi-int-btn psi-int-danger');footer.append(cancel,confirm);show(t('revokeTitle'),body,footer,cancel);
@@ -179,7 +196,7 @@
   filter.addEventListener('change',()=>{status=filter.value;renderList()});
   root.addEventListener('keydown',e=>{if(e.key==='/'&&!dialog.open&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)){e.preventDefault();search.focus()}});
   load(false);if(!refReady)loadReference();
-  return Object.freeze({refresh:()=>load(false),getViewState:()=>({query,status}),canLeave:()=>!writing&&dialogKind!=='secret'&&dialogKind!=='create',destroy(){destroyed=true;controller?.abort();refController?.abort();request++;refRequest++;secret=null;pendingDraft=null;captureDraft=null;issueRequestId=null;if(dialog.open)dialog.close();host.replaceChildren();}});
+  return Object.freeze({refresh:()=>load(false),getViewState:()=>({query,status}),getWarmSnapshot:()=>!accessLost&&verified&&!blocked&&!writing&&!loading&&updatedAt>0&&rows.length<=50?{rows:safeRows(rows),updatedAt}:null,canLeave:()=>!writing&&dialogKind!=='secret'&&dialogKind!=='create',destroy(){destroyed=true;controller?.abort();refController?.abort();request++;refRequest++;secret=null;pendingDraft=null;captureDraft=null;issueRequestId=null;if(dialog.open)dialog.close();host.replaceChildren();}});
  }
- return {mount,buildPayload,filterRows,credentialStatus,labels};
+ return {mount,buildPayload,filterRows,credentialStatus,labels,safeRows};
 });
