@@ -4,7 +4,7 @@
  const allowed=user=>!!user&&user.status==='active'&&user.role_id==='role_admin'&&Array.isArray(user.permissions)&&user.permissions.includes('system_config')&&user.integration_admin_enabled===true;
  function createController({mount,createAdapter,window:win=globalThis}={}){
   if(typeof mount!=='function'||typeof createAdapter!=='function')throw new TypeError('integration page dependencies required');
-  let page=null,owner=null,view=null,scroll=0,scroller=null,observer=null,restoreFrame=null,restoreCleanup=null;
+  let page=null,owner=null,permissionKey=null,view=null,warm=null,scroll=0,scroller=null,observer=null,restoreFrame=null,restoreCleanup=null;
   function stopRestore(){
    observer?.disconnect();observer=null;
    if(restoreCleanup){restoreCleanup();restoreCleanup=null;}
@@ -14,11 +14,11 @@
   function release({reset=false}={}){
    stopRestore();
    if(page){
-    if(!reset){view=page.getViewState();scroll=scroller?.scrollTop||0;}
+    if(!reset){view=page.getViewState();warm=page.getWarmSnapshot?.()||null;scroll=scroller?.scrollTop||0;}
     page.destroy();page=null;
    }
    scroller=null;
-   if(reset){owner=null;view=null;scroll=0;}
+   if(reset){owner=null;permissionKey=null;view=null;warm=null;scroll=0;}
   }
   function restore(host){
    if(!scroller||scroll<=0)return;
@@ -43,10 +43,11 @@
   }
   function enter({host,user,language='zh',scrollContainer}={}){
    if(!allowed(user)||!host)throw new Error('INTEGRATION_PAGE_FORBIDDEN');
-   if(owner!==user.id)release({reset:true});
+   const key=JSON.stringify([...user.permissions].sort());
+   if(owner!==user.id||permissionKey!==key)release({reset:true});
    else if(page){if(!page.canLeave())return false;release();}
-   owner=user.id;scroller=scrollContainer||host;
-   page=mount(host,{adapter:createAdapter(),language,viewState:view});
+   owner=user.id;permissionKey=key;scroller=scrollContainer||host;
+   page=mount(host,{adapter:createAdapter(),language,viewState:view,warmSnapshot:warm});
    restore(host);
    return true;
   }
