@@ -263,12 +263,14 @@ test('查询与接口：联盟内容 / 达人明细各一个查询并在 /shop-c
   const contentFn = query.match(/async listAffiliateContent\([\s\S]*?\n  \}\n/);
   assert.ok(contentFn, '缺少 listAffiliateContent');
   assert.ok(contentFn[0].includes('FROM shopee_affiliate_content_daily'));
+  assert.match(contentFn[0], /ORDER BY event_date DESC, shop_id, views DESC/, '先按日期倒序，各店一起比');
   for (const key of ['contentId', 'channel', 'affiliateUsername', 'postTime', 'products', 'views', 'itemsSold', 'sales']) {
     assert.ok(contentFn[0].includes(`${key}:`), `listAffiliateContent 应返回 ${key}`);
   }
   const partnerFn = query.match(/async listAffiliatePartners\([\s\S]*?\n  \}\n/);
   assert.ok(partnerFn, '缺少 listAffiliatePartners');
   assert.ok(partnerFn[0].includes('FROM shopee_affiliate_partner_daily'));
+  assert.match(partnerFn[0], /ORDER BY event_date DESC, shop_id, sales DESC/, '先按日期倒序，各店一起比');
   for (const key of ['affiliateId', 'affiliateName', 'affiliateUsername', 'sales', 'orders', 'itemsSold', 'clicks', 'commission', 'roi', 'buyers', 'newBuyers']) {
     assert.ok(partnerFn[0].includes(`${key}:`), `listAffiliatePartners 应返回 ${key}`);
   }

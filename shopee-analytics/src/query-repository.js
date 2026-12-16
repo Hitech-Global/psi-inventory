@@ -778,7 +778,9 @@ class ShopeeQueryRepository {
               post_time, products, views, likes, comments, sales, orders, items_sold
        FROM shopee_affiliate_content_daily
        WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))
-       ORDER BY shop_id, event_date DESC, views DESC NULLS LAST, content_id
+       -- ★ 先按日期倒序（各店一起比），再看同一天的播放 ——
+       --   若先按店铺排，行数一多就只剩头几家店的日子。
+       ORDER BY event_date DESC, shop_id, views DESC NULLS LAST, content_id
        LIMIT $2`,
       [shopIds, limit],
     );
@@ -815,7 +817,7 @@ class ShopeeQueryRepository {
               sales, orders, items_sold, clicks, est_commission, roi, total_buyers, new_buyers
        FROM shopee_affiliate_partner_daily
        WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))
-       ORDER BY shop_id, event_date DESC, sales DESC NULLS LAST, affiliate_id
+       ORDER BY event_date DESC, shop_id, sales DESC NULLS LAST, affiliate_id
        LIMIT $2`,
       [shopIds, limit],
     );
