@@ -35,7 +35,7 @@ PSI is authoritative for SKU, country/warehouse inventory, WAC, procurement, sal
 
 ## Current status
 
-The feature branch contains credential storage, service authentication, SKU, exact-location inventory, confirmed WAC history, aggregate sales, procurement and the isolated Express router. 31 integration tests passed in a temporary checkout with SQLite and real loopback HTTP. Production is unchanged; no route is mounted in server.js.
+The feature branch contains credential storage, service authentication, SKU, exact-location inventory, confirmed WAC history, aggregate sales, procurement and the isolated Express router. 37 integration tests passed in a temporary checkout with SQLite and real loopback HTTP. Production is unchanged; no route is mounted in server.js.
 
 ### Read-only REST contract (test environment)
 
@@ -59,3 +59,9 @@ Sales summary is country-level only (sales_records has no warehouse field). Expl
 Procurement scope requires exact country/warehouse pairs and master brand. Pipeline reads stored inventory quantities without recalculation; missing inventory row is null. PO/PI history returns source lines and statuses without prices or supplier documents; PI destination fallback follows existing PO linkage. Shipment query returns linked PL quantities per batch, including completed batches, excludes cancelled CI, and preserves recorded ETA separately from actual arrival and warehouse completion. Incomplete or inconsistent CI/PL links and domestic CI-only shipments are not covered by this batch query; do not infer net in-transit quantity from batch quantities. REST and official MCP SDK loopback tests passed. Eight MCP tools are registered when all corresponding services and grants are supplied; end-to-end testing of each individual tool and production OAuth/client compatibility remain pending.
 
 Still required: PostgreSQL execution, production admin permission binding, schema migration and audit/rate/timeout controls, sales and procurement reconciliation, canonical WAC resolution, MCP, Aftersales integration, trilingual UI, regression/performance testing and controlled deployment.
+
+### Integration settings UI
+
+Standalone frontend component: assets/integration-settings.js and assets/integration-settings.css. The host must supply a trusted admin adapter (list, issue, revoke) plus authorized reference choices. No production navigation, admin API, or credentials are wired by this component. Language is supplied at mount time (zh/en/id). Local search applies to loaded records only; pagination is explicit. Refresh preserves displayed rows and ignores stale replies, create strips unnecessary access boundaries, mutation uncertainty blocks retries until refresh, and an unconfirmed non-secret draft is restored. Secret is displayed once in the component, requires explicit acknowledgement, and is removed on close/destroy. Native dialog focus, keyboard access, responsive styling and reduced motion are supported.
+
+Tested in jsdom (5 tests) and real local Chrome via playwright-core (1 test, narrow viewport and keyboard/modal flow). All 37 integration tests passed in the temporary checkout. UI adapters in those tests use fixtures; no live credentials were created. Host admin API/CSRF binding, reference authorization, integration with actual PSI navigation/language lifecycle, real data, desktop/mobile visual review and measured performance targets still require verification.
