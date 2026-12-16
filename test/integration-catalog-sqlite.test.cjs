@@ -7,7 +7,7 @@ const {DatabaseSync}=require('node:sqlite');
 const {createCatalogService}=require('../integrations/catalog-service');
 test('catalog queries work against the repository SQLite SKU schema', async()=>{
   const source=fs.readFileSync(path.join(__dirname,'../db-sqlite.js'),'utf8');
-  const ddl=source.match(/CREATE TABLE IF NOT EXISTS skus\s*\([\s\S]*?\);/);
+  const ddl=source.match(/CREATE TABLE IF NOT EXISTS skus\s*\([\s\S]*?\n\s{4}\)/);
   assert.ok(ddl,'SKU schema not found');
   const db=new DatabaseSync(':memory:');
   try {
