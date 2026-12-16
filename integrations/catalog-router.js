@@ -4,12 +4,13 @@ const {IntegrationError} = require('./catalog-service');
 
 // Dedicated router only. It is intentionally NOT mounted on the production app.
 // authenticate must validate a service token independently of browser sessions.
-function createCatalogRouter({express, authenticate, catalog, stockCost, sales, audit = () => {}, maxConcurrent = 8} = {}) {
+function createCatalogRouter({express, authenticate, catalog, stockCost, sales, procurement, audit = () => {}, maxConcurrent = 8} = {}) {
   if (!express || typeof authenticate !== 'function' || typeof catalog?.searchSku !== 'function' ||
       typeof catalog?.getSkuDetail !== 'function' || typeof audit !== 'function' ||
       !Number.isInteger(maxConcurrent) || maxConcurrent < 1 || maxConcurrent > 64) throw new TypeError('invalid integration dependencies');
   if(stockCost!==undefined && (typeof stockCost?.getInventory!=='function'||typeof stockCost?.getConfirmedWacHistory!=='function')) throw new TypeError('invalid stock cost service');
   if(sales!==undefined && typeof sales?.getSalesSummary!=='function') throw new TypeError('invalid sales service');
+  if(procurement!==undefined && ['getPurchasePipeline','listPurchaseHistory','listShipmentBatches'].some(k=>typeof procurement?.[k]!=='function')) throw new TypeError('invalid procurement service');
   const router = express.Router();
   let inFlight = 0;
   router.use((req,res,next) => {
@@ -78,6 +79,15 @@ function createCatalogRouter({express, authenticate, catalog, stockCost, sales, 
       const q=queryFields(req,['brand','country','start','end','tab','platform','platform_store']);
       return {...q,sku_code:req.params.sku_code};
     },(g,a)=>sales.getSalesSummary(g,a)));
+  }
+  if(procurement){
+    const args=(req,paginated,history=false)=>{
+      const q=queryFields(req,['brand','country','warehouse',...(paginated?['limit','offset']:[]),...(history?['kind']:[])]);
+      return {...q,sku_code:req.params.sku_code,...(paginated?{limit:integer(q.limit),offset:integer(q.offset)}:{})};
+    };
+    router.all('/procurement/pipeline/:sku_code',endpoint('get_purchase_pipeline',req=>args(req,false),(g,a)=>procurement.getPurchasePipeline(g,a)));
+    router.all('/procurement/history/:sku_code',endpoint('list_purchase_history',req=>args(req,true,true),(g,a)=>procurement.listPurchaseHistory(g,a)));
+    router.all('/procurement/shipments/:sku_code',endpoint('list_shipment_batches',req=>args(req,true),(g,a)=>procurement.listShipmentBatches(g,a)));
   }
   router.use((req,res)=>reject(res,404,'NOT_FOUND'));
   router.use((err,req,res,next)=>{
