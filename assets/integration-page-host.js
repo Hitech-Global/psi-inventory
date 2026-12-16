@@ -4,9 +4,10 @@
  const allowed=user=>!!user&&user.status==='active'&&user.role_id==='role_admin'&&Array.isArray(user.permissions)&&user.permissions.includes('system_config')&&user.integration_admin_enabled===true;
  function createController({mount,createAdapter,window:win=globalThis}={}){
   if(typeof mount!=='function'||typeof createAdapter!=='function')throw new TypeError('integration page dependencies required');
-  let page=null,owner=null,view=null,scroll=0,scroller=null,observer=null,restoreFrame=null;
+  let page=null,owner=null,view=null,scroll=0,scroller=null,observer=null,restoreFrame=null,restoreCleanup=null;
   function stopRestore(){
    observer?.disconnect();observer=null;
+   if(restoreCleanup){restoreCleanup();restoreCleanup=null;}
    if(restoreFrame!==null&&typeof win.cancelAnimationFrame==='function')win.cancelAnimationFrame(restoreFrame);
    restoreFrame=null;
   }
@@ -23,17 +24,19 @@
    if(!scroller||scroll<=0)return;
    const wanted=scroll;
    // Wait for the async list, but never fight a user's own scroll.
-   const done=()=>{stopRestore();scroller?.removeEventListener('wheel',done);scroller?.removeEventListener('touchstart',done);};
+   const done=()=>stopRestore();
    function attempt(){
     if(!page||!host.isConnected){done();return;}
     if(host.querySelector('.psi-int-list[aria-busy="true"]'))return;
     if(scroller)scroller.scrollTop=wanted;
     done();
    }
-   const cleanup=()=>{scroller?.removeEventListener('wheel',done);scroller?.removeEventListener('touchstart',done);};
-   scroller.addEventListener('wheel',done,{once:true,passive:true});scroller.addEventListener('touchstart',done,{once:true,passive:true});
+   const target=scroller;
+   restoreCleanup=()=>{target.removeEventListener('wheel',done);target.removeEventListener('touchstart',done);target.removeEventListener('keydown',cancelOnKey);};
+   const cancelOnKey=e=>{if(['ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' '].includes(e.key))done()};
+   target.addEventListener('wheel',done,{once:true,passive:true});target.addEventListener('touchstart',done,{once:true,passive:true});target.addEventListener('keydown',cancelOnKey);
    if(typeof win.MutationObserver==='function'){
-    observer=new win.MutationObserver(()=>{attempt();if(!observer)cleanup()});
+    observer=new win.MutationObserver(attempt);
     observer.observe(host,{subtree:true,childList:true,attributes:true,attributeFilter:['aria-busy']});
    }
    if(typeof win.requestAnimationFrame==='function')restoreFrame=win.requestAnimationFrame(attempt);else attempt();
