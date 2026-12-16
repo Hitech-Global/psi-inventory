@@ -594,7 +594,7 @@
     const body = document.querySelector('#contentLiveBody');
     if (!head || !body) return;
     const columns = [
-      { label: '店铺' }, { label: '日期' },
+      { label: '店铺' }, { label: '日期' }, { label: '来源' },
       { label: '直播场次', num: true },
       { label: '直播时长', num: true },
       { label: '观看', num: true, group: 'watch' },
@@ -606,13 +606,14 @@
     const rows = data.shopLivestreamDaily || [];
     renderMeta('#contentLiveMeta', rows, 'Brand Portal 口径');
     if (!rows.length) {
-      body.innerHTML = `<tr><td class="empty" colspan="${columns.length}">还没有店铺直播日报。Brand Portal 同步直播表现后会显示在这里。</td></tr>`;
+      body.innerHTML = `<tr><td class="empty" colspan="${columns.length}">还没有店铺直播日报。Brand Portal 同步直播表现、或从「数据状态 → 导入直播报表」导入卖家中心报表后会显示在这里。</td></tr>`;
       return;
     }
     body.innerHTML = rows.map(row => `
       <tr>
         <td>${escapeHtml(shopTitle(row.shopId))}</td>
         <td>${escapeHtml(row.eventDate || '—')}</td>
+        <td><span class="content-src">${escapeHtml(sourceLabel(row.dataSource))}</span></td>
         <td class="num">${escapeHtml(formatNumber(row.liveSessions))}</td>
         <td class="num">${escapeHtml(formatHours(row.liveHours))}</td>
         <td class="num">${escapeHtml(formatNumber(row.liveViews))}</td>
@@ -962,11 +963,12 @@
     }
     lines.push('');
     lines.push('店铺直播日报');
-    lines.push(csvRow(['店铺', '日期', '直播场次', '直播时长小时', '观看', '访客',
+    lines.push(csvRow(['店铺', '日期', '来源', '直播场次', '直播时长小时', '观看', '访客',
       '确认订单', '确认销售额', '币种', '折人民币']));
     for (const row of data.shopLivestreamDaily || []) {
       lines.push(csvRow([
-        shopTitle(row.shopId), row.eventDate, row.liveSessions, row.liveHours,
+        shopTitle(row.shopId), row.eventDate, sourceLabel(row.dataSource),
+        row.liveSessions, row.liveHours,
         row.liveViews, row.liveViewers, row.confirmedOrders, row.confirmedSales,
         rowCurrency(row), row.confirmedSalesCny,
       ]));

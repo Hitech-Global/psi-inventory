@@ -273,6 +273,8 @@
     ['社媒', 'Social media'], ['视频链接', 'Video link'], ['确认销量', 'Confirmed units'],
     ['平均完播率', 'Avg. completion rate'], ['联盟营销达人明细', 'Affiliate partners'],
     ['联盟营销内容明细', 'Affiliate content'],
+    ['导入直播报表', 'Import livestream report'], ['直播报表导入历史', 'Livestream report import history'],
+    ['直播报表', 'Livestream report'],
   ].forEach(([zh, en]) => EXACT.set(zh, en));
 
   const PATTERNS = [

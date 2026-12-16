@@ -20,6 +20,7 @@ const {
 } = require('./shop-traffic-import');
 const { identifyShopFromFileName } = require('./shop-name-identification');
 const { recordImport, readImportHistory } = require('./shop-traffic-import');
+const livestreamImport = require('./shop-livestream-import');
 const {
   BACKEND_APPLICATIONS,
   ROLE_TO_BACKEND,
@@ -4325,6 +4326,150 @@ function createShopeeAnalyticsRouter({
         //   数已经写进去了，为一个记不下来的记录把它说成失败，
         //   他会以为没导，再导一遍 —— 那就盖了两次。
         console.error('traffic import history could not be written:', error.message);
+      }
+
+      res.json({
+        ok: true,
+        persisted: true,
+        targetShopId,
+        writtenDays: written.length,
+        written: written.slice(0, 40),
+        firstDate: preview.firstDate,
+        lastDate: preview.lastDate,
+        willOverwrite: preview.willOverwrite,
+        historyEntry,
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  /**
+   * 直播报表的导入历史。
+   *
+   * ★ 平台把店铺级直播日报只给了 Brand Portal（品牌主体），
+   *   普通店拿不到 —— 只能从卖家中心导出直播报表后导入。
+   *   数一旦看着不对，第一个要问的是「是哪一次导入把它放进去的」。
+   */
+  router.get('/shop-livestream/imports', async (req, res, next) => {
+    try {
+      const shopId = req.query.shop_id === undefined || req.query.shop_id === ''
+        ? null
+        : positiveInt(req.query.shop_id, 'shop_id');
+      if (shopId) assertShopAccess(req, shopId);
+      const limit = req.query.limit === undefined ? 40 : positiveInt(req.query.limit, 'limit');
+      const entries = await livestreamImport.readImportHistory({ db, shopId, limit });
+      res.json({ ok: true, entries });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  /**
+   * 上传卖家中心导出的直播报表。
+   *
+   * ★ 先预览、后写入（confirm=YES）——
+   *   导入是**覆盖**那几天的，预览要把「哪几天会变、哪几天是新的」摆出来。
+   */
+  router.post('/shop-livestream/import', express.raw({
+    type: [
+      'text/csv',
+      'application/csv',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'application/octet-stream',
+    ],
+    limit: '16mb',
+  }), async (req, res, next) => {
+    try {
+      if (!req.body || !Buffer.isBuffer(req.body) || !req.body.length) {
+        throw scopeError('REPORT_REQUIRED', '要上传卖家中心导出的直播报表', 400);
+      }
+      const filename = String(req.query.filename || req.headers['x-filename'] || 'shop-livestream.xlsx');
+      if (!db) throw new Error('the database is not available for the livestream import');
+
+      const shopList = await listShopsForIdentification(req);
+      let targetShopId = null;
+      let identified = null;
+      if (req.query.target_shop_id !== undefined && req.query.target_shop_id !== '') {
+        targetShopId = positiveInt(req.query.target_shop_id, 'target_shop_id');
+        assertShopAccess(req, targetShopId);
+      } else {
+        identified = identifyShopFromFileName(filename, shopList);
+        if (!identified.shopId) {
+          const error = scopeError(
+            'SHOP_NOT_RECOGNISED',
+            `认不出这份报表是哪家店的（文件名说的是「${identified.token || '没说'}」）`
+            + '—— 请在下拉里选一家',
+            422,
+          );
+          error.candidates = shopList.map(shop => ({
+            shopId: shop.shopId,
+            displayName: shop.displayName,
+            countryCode: shop.countryCode || null,
+            brandName: shop.brandName || null,
+          }));
+          throw error;
+        }
+        targetShopId = identified.shopId;
+        assertShopAccess(req, targetShopId);
+      }
+
+      let preview;
+      try {
+        preview = await livestreamImport.previewLivestreamReport({
+          db, shopId: targetShopId, buffer: req.body, fileName: filename,
+        });
+      } catch (error) {
+        if (['REPORT_NOT_READABLE', 'REPORT_HAS_NO_LIVESTREAM_SHEET', 'REPORT_HAS_NO_LIVESTREAM_ROWS'].includes(error.code)) {
+          throw scopeError(error.code, error.message, 422);
+        }
+        throw error;
+      }
+
+      // ★ 一个直播指标都没有的报表 —— 多半是导错了表。
+      if (!preview.looksLikeLivestream) {
+        throw scopeError(
+          'REPORT_HAS_NO_LIVESTREAM',
+          '这份报表里没有任何直播指标（场次、时长、观看、订单、销售额）—— '
+          + '要传卖家中心后台导出的直播报表，不是广告或订单报表',
+          422,
+        );
+      }
+
+      const persist = req.query.confirm === 'YES';
+      const recognition = identified
+        ? { byFileName: true, confidence: identified.confidence, matchedBy: identified.matchedBy }
+        : { byFileName: false, confidence: null, matchedBy: null };
+      if (!persist) {
+        res.json({ ok: true, persisted: false, targetShopId, recognition, ...preview });
+        return;
+      }
+
+      const importedBy = req.auth?.user?.name || req.auth?.user?.email || null;
+      const written = await livestreamImport.writeLivestreamReport({
+        db, shopId: targetShopId, days: preview.days, fileName: filename, importedBy,
+      });
+
+      let historyEntry = null;
+      try {
+        historyEntry = await livestreamImport.recordImport({
+          db,
+          entry: {
+            shopId: targetShopId,
+            filename,
+            recognisedByFilename: Boolean(identified),
+            recognitionConfidence: identified ? identified.confidence : null,
+            firstDate: preview.firstDate,
+            lastDate: preview.lastDate,
+            dayCount: preview.dayCount,
+            overwrittenDays: (preview.willOverwrite || []).length,
+            addedDays: (preview.willAdd || []).length,
+            importedBy,
+          },
+        });
+      } catch (error) {
+        // 记历史失败不能让导入失败 —— 数已经写进去了。
+        console.error('livestream import history could not be written:', error.message);
       }
 
       res.json({

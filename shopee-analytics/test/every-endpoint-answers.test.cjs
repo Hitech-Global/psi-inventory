@@ -138,6 +138,7 @@ async function call(base, method, path) {
       ['GET', '/erp-capability'],
       ['GET', '/app/status-all'],
       ['GET', '/shop-traffic/imports?limit=5'],
+      ['GET', '/shop-livestream/imports?limit=5'],
       ['GET', `/shop-content?shop_id=1&${DATES}`],
       ['GET', `/shop-health?shop_id=1&${DATES}`],
       ['GET', `/campaigns?shop_id=1&${DATES}`],

@@ -3769,6 +3769,12 @@ $('#openStatusImportBtn')?.addEventListener('click', openImportDialog);
 $('#openShopTrafficImportBtn')?.addEventListener('click', () => {
   window.ShopeeTrafficImport?.open(state.shops);
 });
+// ★ 直播报表的导入 ——
+//   店铺级直播日报只有 Brand Portal（品牌主体）能给，普通店拿不到；
+//   只能从卖家中心后台导出后导进来。
+$('#openShopLivestreamImportBtn')?.addEventListener('click', () => {
+  window.ShopeeLivestreamImport?.open(state.shops);
+});
 // ★ 广告报告的导入 ——
 //   「加入购物车」与「加入购物车车频率」只有卖家中心导出的那份报告里有，
 //   而开放平台的 Ads 接口不给这两个字段。

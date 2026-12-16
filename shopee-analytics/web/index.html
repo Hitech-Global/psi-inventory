@@ -555,7 +555,7 @@
           <div class="panel-head">
             <div>
               <h2>店铺直播日报</h2>
-              <p>Brand Portal 给的店铺级直播汇总：场次数、直播时长、观看、访客与确认成交。和上面的「直播场次」是两路数据，不混着加。这一份要先在「平台接入」授权 Brand Portal 主体才会有数。</p>
+              <p>Brand Portal 给的店铺级直播汇总：场次数、直播时长、观看、访客与确认成交。和上面的「直播场次」是两路数据，不混着加。Brand Portal 只对官方店 / Mall 开放 —— 普通店可以在「数据状态 → 导入直播报表」导入卖家中心导出的直播报表。</p>
             </div>
             <div class="panel-actions">
               <span class="content-meta" id="contentLiveMeta"></span>
@@ -1491,6 +1491,10 @@
             <!-- 访客数据的导入是另一件事 ——
                  平台的接口取不到它，只能从卖家中心的导出进来。 -->
             <button id="openShopTrafficImportBtn" class="ghost" type="button">导入访客数据</button>
+            <!-- 直播报表的导入 ——
+                 店铺级直播日报只有 Brand Portal（品牌主体）的接口能给，
+                 普通店拿不到；只能从卖家中心后台导出后从这里进来。 -->
+            <button id="openShopLivestreamImportBtn" class="ghost" type="button">导入直播报表</button>
             <!-- 广告报告的导入 ——
                  「加入购物车」与「加入购物车车频率」开放平台的 Ads 接口里没有
                  （2026-12-06 逐个端点实测过），
@@ -1544,6 +1548,38 @@
               </tr>
             </thead>
             <tbody id="trafficImportHistoryRows">
+              <tr><td colspan="8" class="empty">还没有导入记录。</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- 直播报表的导入历史 ——
+             平台把店铺级直播日报只给了 Brand Portal（品牌主体），
+             普通店只能从卖家中心导出后导入。 -->
+        <div class="panel-head">
+          <div>
+            <h2>直播报表导入历史</h2>
+            <p>店铺级直播日报只有 Brand Portal 的接口能给，普通店只能从卖家中心导出后导入。这里记着每一次导入：哪个文件、哪一家店、盖掉了多少天。</p>
+          </div>
+          <div class="panel-head-actions">
+            <button id="refreshLivestreamImportHistoryBtn" class="ghost" type="button">刷新</button>
+          </div>
+        </div>
+        <div class="table-wrap status-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>时间</th>
+                <th>店铺</th>
+                <th>文件</th>
+                <th>认店方式</th>
+                <th>覆盖区间</th>
+                <th>天数</th>
+                <th>覆盖 / 新增</th>
+                <th>导入人</th>
+              </tr>
+            </thead>
+            <tbody id="livestreamImportHistoryRows">
               <tr><td colspan="8" class="empty">还没有导入记录。</td></tr>
             </tbody>
           </table>
@@ -1734,6 +1770,7 @@
   <script src="/tiktok-ui-v1.js" defer></script>
   <script src="/ad-group-import-async.js" defer></script>
   <script src="/shop-traffic-import-ui.js" defer></script>
+  <script src="/shop-livestream-import-ui.js" defer></script>
   <script src="/docs-menu-v1.js" defer></script>
   <script src="/optimization-ui.js" defer></script>
   <!-- 点订单号弹窗：订单信息 + 商品明细 + 费用拆分。
@@ -1832,6 +1869,37 @@
       </div>
       <div id="shopTrafficPreview" class="ad-group-batch-list empty-inline">尚未选择文件。预览不会写入数据。</div>
       <div id="shopTrafficResult" class="product-ad-detail empty-inline"></div>
+    </section>
+  </div>
+
+  <!-- 直播报表的导入 ——
+       店铺级直播日报只有 Brand Portal（品牌主体）的接口能给，
+       普通店只能从卖家中心后台导出直播报表再导入。 -->
+  <div id="shopLivestreamImportModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="导入直播报表">
+    <section class="ad-group-modal">
+      <div class="panel-head">
+        <div>
+          <h2>导入直播报表</h2>
+          <p>上传卖家中心后台导出的直播数据报表 —— 日期（或开播时间）、直播场次、时长、观看次数 / 人数、订单、销售额都会自动认列。可以一次选好几份，先逐份预览、认店，确认了才写入。</p>
+        </div>
+        <button id="closeShopLivestreamImportBtn" class="ghost" type="button">关闭</button>
+      </div>
+      <div class="ad-group-target">
+        <label for="shopLivestreamTargetShop">导入到哪个店铺</label>
+        <select id="shopLivestreamTargetShop">
+          <option value="">按文件名自动认店</option>
+        </select>
+        <p class="ad-group-target-note">★ 卖家中心的直播报表里不一定带店铺 ID ——
+          <strong>默认按文件名认店</strong>，认得出就自己认，认不出会让你选。
+          在这里选了店就是「都导到这一家」。导入是<strong>覆盖</strong>那几天的。</p>
+      </div>
+      <label id="shopLivestreamDropzone" class="ad-group-dropzone">拖拽或选择直播报表（XLSX / CSV）——<strong>可以一次选好几份</strong><input id="shopLivestreamFile" type="file" multiple accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
+      <div class="ad-group-import-controls">
+        <button id="shopLivestreamPreviewBtn" class="ghost" type="button">预览</button>
+        <button id="shopLivestreamImportBtn" class="primary" type="button" disabled>确认导入</button>
+      </div>
+      <div id="shopLivestreamPreview" class="ad-group-batch-list empty-inline">尚未选择文件。预览不会写入数据。</div>
+      <div id="shopLivestreamResult" class="product-ad-detail empty-inline"></div>
     </section>
   </div>
 

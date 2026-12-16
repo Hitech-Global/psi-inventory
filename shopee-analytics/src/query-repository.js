@@ -691,23 +691,33 @@ class ShopeeQueryRepository {
   async listShopLivestreamDaily({ shopIds = null, limit = 200 } = {}) {
     const result = await this.pool.query(
       `SELECT shop_id, event_date, live_sessions, live_hours, live_views, live_viewers,
-              confirmed_orders, confirmed_sales
+              confirmed_orders, confirmed_sales, raw_json
        FROM shopee_shop_livestream_daily
        WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))
        ORDER BY shop_id, event_date DESC
        LIMIT $2`,
       [shopIds, limit],
     );
-    return result.rows.map(row => ({
-      shopId: Number(row.shop_id),
-      eventDate: row.event_date ? String(row.event_date).slice(0, 10) : null,
-      liveSessions: row.live_sessions == null ? null : Number(row.live_sessions),
-      liveHours: row.live_hours == null ? null : Number(row.live_hours),
-      liveViews: row.live_views == null ? null : Number(row.live_views),
-      liveViewers: row.live_viewers == null ? null : Number(row.live_viewers),
-      confirmedOrders: row.confirmed_orders == null ? null : Number(row.confirmed_orders),
-      confirmedSales: row.confirmed_sales == null ? null : Number(row.confirmed_sales),
-    }));
+    return result.rows.map(row => {
+      const raw = row.raw_json && typeof row.raw_json === 'object' ? row.raw_json : {};
+      // ★ 这一张表有两个来源 ——
+      //   Brand Portal 同步的行（raw_json 是接口原样），
+      //   与卖家中心导出导入的行（data_source = SELLER_CENTRE_EXPORT）。
+      const dataSource = raw.data_source === 'SELLER_CENTRE_EXPORT'
+        ? 'SELLER_EXPORT'
+        : (Object.keys(raw).length ? 'PLATFORM_API' : null);
+      return {
+        shopId: Number(row.shop_id),
+        eventDate: row.event_date ? String(row.event_date).slice(0, 10) : null,
+        liveSessions: row.live_sessions == null ? null : Number(row.live_sessions),
+        liveHours: row.live_hours == null ? null : Number(row.live_hours),
+        liveViews: row.live_views == null ? null : Number(row.live_views),
+        liveViewers: row.live_viewers == null ? null : Number(row.live_viewers),
+        confirmedOrders: row.confirmed_orders == null ? null : Number(row.confirmed_orders),
+        confirmedSales: row.confirmed_sales == null ? null : Number(row.confirmed_sales),
+        dataSource,
+      };
+    });
   }
 
   /**
