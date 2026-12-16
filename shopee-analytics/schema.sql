@@ -295,6 +295,70 @@ BEGIN
 END $$;
 
 
+-- 每个视频的卡片信息与更多口径（封面、视频链接、时长、完播率、销量、确认口径）。
+--
+-- ★ 这些字段平台的 get_video_performance_list 一直在返回，
+--   只是以前只挑了观看 / 点赞 / 评论 / 订单 / 销售额写进列，其余留在 raw_json 里。
+--   现在单独成列：页面要显示封面缩略图、时长、完播率，CSV 也要带上。
+-- ★ 时间字段都是**毫秒**（duration 例 16067、avg_views_duration 例 4525）——
+--   watch_duration_seconds 这一列的名字说的是秒，这里就存秒（除以 1000），
+--   页面读出来不用再判断单位。
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_tables WHERE schemaname = 'public' AND tablename = 'shopee_video_item'
+  ) THEN
+    ALTER TABLE shopee_video_item
+      ADD COLUMN IF NOT EXISTS cover_image_url TEXT,
+      ADD COLUMN IF NOT EXISTS video_url TEXT,
+      ADD COLUMN IF NOT EXISTS duration_seconds NUMERIC(20,3),
+      ADD COLUMN IF NOT EXISTS completion_rate NUMERIC(20,8),
+      ADD COLUMN IF NOT EXISTS post_type BIGINT,
+      ADD COLUMN IF NOT EXISTS units_sold BIGINT,
+      ADD COLUMN IF NOT EXISTS confirmed_orders BIGINT,
+      ADD COLUMN IF NOT EXISTS confirmed_sales NUMERIC(20,6),
+      ADD COLUMN IF NOT EXISTS confirmed_units BIGINT;
+  END IF;
+END $$;
+
+-- 历史行从 raw_json 回填（幂等：只补空着的列；按 post_id / video_upload_id 对上那条）。
+-- 用子查询把 raw_json->'list' 展开成一行行（目标表的别名不能在 FROM 的函数参数里直接引）。
+UPDATE shopee_video_item v
+   SET cover_image_url = COALESCE(v.cover_image_url, s.e->>'cover_image_url'),
+       video_url = COALESCE(v.video_url, s.e->>'video_url'),
+       duration_seconds = COALESCE(v.duration_seconds, NULLIF(s.e->>'duration', '')::numeric / 1000),
+       completion_rate = COALESCE(v.completion_rate, NULLIF(s.e->>'completion_rate', '')::numeric),
+       post_type = COALESCE(v.post_type, NULLIF(s.e->>'post_type', '')::bigint),
+       units_sold = COALESCE(v.units_sold, NULLIF(s.e->>'placed_item_sold', '')::bigint),
+       confirmed_orders = COALESCE(v.confirmed_orders, NULLIF(s.e->>'confirmed_orders', '')::bigint),
+       confirmed_sales = COALESCE(v.confirmed_sales, NULLIF(s.e->>'confirmed_sales', '')::numeric),
+       confirmed_units = COALESCE(v.confirmed_units, NULLIF(s.e->>'confirmed_item_sold', '')::bigint),
+       watch_duration_seconds = CASE
+         WHEN (s.e ? 'avg_views_duration') AND NULLIF(s.e->>'avg_views_duration', '') IS NOT NULL
+           THEN NULLIF(s.e->>'avg_views_duration', '')::numeric / 1000
+         ELSE v.watch_duration_seconds
+       END
+  FROM (
+    SELECT v2.shop_id, v2.video_id, v2.event_date,
+           jsonb_array_elements(
+             CASE WHEN jsonb_typeof(v2.raw_json->'list') = 'array' THEN v2.raw_json->'list' ELSE '[]'::jsonb END
+           ) AS e
+      FROM shopee_video_item v2
+  ) s
+ WHERE s.shop_id = v.shop_id
+   AND s.video_id = v.video_id
+   AND s.event_date = v.event_date
+   AND (s.e->>'post_id' = v.video_id OR s.e->>'video_upload_id' = v.video_id);
+
+-- 视频按天的「观看时长」以前一直是空的：平台给的字段叫 avg_view_duration（毫秒），
+-- 代码的候选名里写的是 avg_watch_duration，没对上。历史行同样从 raw 回填。
+UPDATE shopee_video_daily d
+   SET watch_duration_seconds = NULLIF(d.raw_json->'key_metric'->>'avg_view_duration', '')::numeric / 1000
+ WHERE d.watch_duration_seconds IS NULL
+   AND jsonb_typeof(d.raw_json->'key_metric') = 'object'
+   AND NULLIF(d.raw_json->'key_metric'->>'avg_view_duration', '') IS NOT NULL;
+
+
 -- A profile is also the canonical shop-scope registry.  Import-only shops may
 -- legitimately have no API-reported country, currency, or timezone yet; those
 -- facts must remain unavailable rather than being guessed during CSV import.
@@ -714,6 +778,60 @@ CREATE TABLE IF NOT EXISTS shopee_affiliate_daily (
   synced_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (shop_id, event_date)
 );
+
+-- 联盟营销 · 每条内容（视频 / 直播）按天的表现。
+--
+-- AMS 的 get_content_performance 是**每条内容一行**（content_id、渠道、标题、
+-- 带货达人与账号、商品数、播放、点赞、评论、订单、销量、销售额）。
+-- 上面那张按天表只存了加总的数；这张把每一条也留下，回答「哪条内容在带量」。
+CREATE TABLE IF NOT EXISTS shopee_affiliate_content_daily (
+  shop_id BIGINT NOT NULL,
+  event_date DATE NOT NULL,
+  content_id TEXT NOT NULL,
+  channel TEXT,
+  title TEXT,
+  affiliate_name TEXT,
+  affiliate_username TEXT,
+  post_time TIMESTAMPTZ,
+  products BIGINT,
+  views BIGINT,
+  likes BIGINT,
+  comments BIGINT,
+  sales NUMERIC(20,6),
+  orders BIGINT,
+  items_sold BIGINT,
+  raw_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+  synced_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (shop_id, event_date, content_id)
+);
+CREATE INDEX IF NOT EXISTS idx_shopee_affiliate_content_daily_date
+  ON shopee_affiliate_content_daily (shop_id, event_date DESC);
+
+-- 联盟营销 · 每个达人按天的表现。
+--
+-- AMS 的 get_affiliate_performance 是**每个达人一行**（达人编号、名字、账号、
+-- 销售额、销量、订单、点击、预估佣金、ROI、买家、新买家）。
+-- 用来回答「哪些达人在带量、佣金花在谁身上」。
+CREATE TABLE IF NOT EXISTS shopee_affiliate_partner_daily (
+  shop_id BIGINT NOT NULL,
+  event_date DATE NOT NULL,
+  affiliate_id TEXT NOT NULL,
+  affiliate_name TEXT,
+  affiliate_username TEXT,
+  sales NUMERIC(20,6),
+  orders BIGINT,
+  items_sold BIGINT,
+  clicks BIGINT,
+  est_commission NUMERIC(20,6),
+  roi NUMERIC(20,8),
+  total_buyers BIGINT,
+  new_buyers BIGINT,
+  raw_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+  synced_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (shop_id, event_date, affiliate_id)
+);
+CREATE INDEX IF NOT EXISTS idx_shopee_affiliate_partner_daily_date
+  ON shopee_affiliate_partner_daily (shop_id, event_date DESC);
 
 -- 卖家中心导出的广告数据：整个区间的汇总，不是按天的。
 --

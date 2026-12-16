@@ -403,6 +403,14 @@ function attachShopContentCny(result, rateMap) {
     row.affiliateSalesCny = convertToCny(row.affiliateSales, row.currency, rateMap, missing);
     row.affiliateCommissionCny = convertToCny(row.affiliateCommission, row.currency, rateMap, missing);
   }
+  // 联盟营销明细：每条内容的销售额；每个达人的销售额与预估佣金。
+  for (const row of result.affiliateContent || []) {
+    row.salesCny = convertToCny(row.sales, row.currency, rateMap, missing);
+  }
+  for (const row of result.affiliatePartners || []) {
+    row.salesCny = convertToCny(row.sales, row.currency, rateMap, missing);
+    row.commissionCny = convertToCny(row.commission, row.currency, rateMap, missing);
+  }
   result.fx = fxMeta(rateMap, missing);
   return result;
 }

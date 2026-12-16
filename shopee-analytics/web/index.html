@@ -491,7 +491,7 @@
           <div class="panel-head">
             <div>
               <h2>视频表现</h2>
-              <p>每个视频看了多少、带来多少生意。视频属于主播（user），所以授权的是 Video 应用而不是店铺应用。</p>
+              <p>每个视频看了多少、带来多少生意，带封面缩略图、时长与完播率。视频属于主播（user），所以授权的是 Video 应用而不是店铺应用。</p>
             </div>
             <div class="panel-actions">
               <span class="content-meta" id="contentVideoMeta"></span>
@@ -544,7 +544,7 @@
           <div class="panel-head">
             <div>
               <h2>店铺直播日报</h2>
-              <p>Brand Portal 给的店铺级直播汇总：场次数、直播时长、观看、访客与确认成交。和上面的「直播场次」是两路数据，不混着加。</p>
+              <p>Brand Portal 给的店铺级直播汇总：场次数、直播时长、观看、访客与确认成交。和上面的「直播场次」是两路数据，不混着加。这一份要先在「平台接入」授权 Brand Portal 主体才会有数。</p>
             </div>
             <div class="panel-actions">
               <span class="content-meta" id="contentLiveMeta"></span>
@@ -573,6 +573,40 @@
             <table class="content-table content-table--wide">
               <thead id="contentAffiliateHead"></thead>
               <tbody id="contentAffiliateBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+            </table>
+          </div>
+        </section>
+        <section class="panel content-panel">
+          <div class="panel-head">
+            <div>
+              <h2>达人明细</h2>
+              <p>每个达人每天带来了多少销售、订单、点击与预估佣金（AMS 的 get_affiliate_performance，一个达人一天一行）。用来回答：佣金花在了谁身上、谁在带量。</p>
+            </div>
+            <div class="panel-actions">
+              <span class="content-meta" id="contentAffiliatePartnerMeta"></span>
+            </div>
+          </div>
+          <div class="table-wrap content-table-wrap">
+            <table class="content-table">
+              <thead id="contentAffiliatePartnerHead"></thead>
+              <tbody id="contentAffiliatePartnerBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+            </table>
+          </div>
+        </section>
+        <section class="panel content-panel">
+          <div class="panel-head">
+            <div>
+              <h2>内容明细</h2>
+              <p>每条联盟内容（短视频 / 直播）每天的表现：播放、点赞、评论、订单、销量与销售额（AMS 的 get_content_performance，一条内容一天一行）。用来回答：哪条内容在带量。</p>
+            </div>
+            <div class="panel-actions">
+              <span class="content-meta" id="contentAffiliateContentMeta"></span>
+            </div>
+          </div>
+          <div class="table-wrap content-table-wrap">
+            <table class="content-table">
+              <thead id="contentAffiliateContentHead"></thead>
+              <tbody id="contentAffiliateContentBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
             </table>
           </div>
         </section>

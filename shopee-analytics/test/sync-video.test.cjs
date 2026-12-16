@@ -132,9 +132,14 @@ const test = () => {
   assert.strictEqual(items.items[0].detail.likes, 40);
   assert.strictEqual(items.items[0].detail.shares, 3);
   assert.strictEqual(items.items[0].detail.comments, 2);
-  assert.strictEqual(items.items[0].detail.watchDurationSeconds, 6031);
+  // ★ 平均观看时长平台给的是毫秒（6031）—— 这一列存的是秒，所以是 6.031。
+  assert.strictEqual(items.items[0].detail.watchDurationSeconds, 6.031);
   assert.strictEqual(items.items[0].detail.orders, 6);
   assert.strictEqual(items.items[0].detail.sales, 1500000);
+  // ★ 销量、确认口径也要取出来（以前 unitsSold 没映射，视频永远没有销量）。
+  assert.strictEqual(items.items[0].detail.unitsSold, 6);
+  assert.strictEqual(items.items[0].detail.confirmedOrders, 3);
+  assert.strictEqual(items.items[0].detail.confirmedSales, 811391);
 
   // ── 时间戳：平台给的是毫秒 ────────────────────────────────────
   //   2026-12-05 实测 post_time=1793958916884（13 位 = 毫秒），

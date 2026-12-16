@@ -85,10 +85,36 @@
     if (isMissing(value)) return '—';
     const seconds = Number(value);
     if (!Number.isFinite(seconds) || seconds <= 0) return '—';
+    // ★ 短视频的时长 / 平均观看常常不到一分钟（16 秒、4.5 秒）——
+    //   以前一律写成「0 分」，等于把数抹掉了。一分钟以下按秒写。
+    if (seconds < 60) return `${Math.round(seconds)} 秒`;
     const hours = Math.floor(seconds / 3600);
     const minutes = Math.floor((seconds % 3600) / 60);
     if (!hours) return `${minutes} 分`;
     return `${hours} 小时 ${minutes} 分`;
+  }
+
+  /** 一个比例（0.1564）写成百分比（15.6%）。 */
+  function formatPercent(value) {
+    if (isMissing(value)) return '—';
+    const number = Number(value);
+    if (!Number.isFinite(number)) return '—';
+    return `${(number * 100).toLocaleString('zh-CN', { maximumFractionDigits: 1 })}%`;
+  }
+
+  /** 联盟内容的渠道：平台的枚举 → 中文。 */
+  function channelLabel(channel) {
+    if (channel === 'ShopeeVideo') return '视频';
+    if (channel === 'LiveStreaming') return '直播';
+    if (channel === 'SocialMedia') return '社媒';
+    return channel || '—';
+  }
+
+  /** 视频封面缩略图。没有封面时留一个同尺寸的占位块，表格不跳动。 */
+  function thumbCell(row) {
+    const url = row.coverImageUrl;
+    if (isMissing(url)) return '<td class="content-thumb-cell"><span class="content-thumb content-thumb--empty"></span></td>';
+    return `<td class="content-thumb-cell"><img class="content-thumb" src="${escapeHtml(url)}" alt="" loading="lazy" referrerpolicy="no-referrer"></td>`;
   }
 
   function formatHours(value) {
@@ -247,16 +273,27 @@
     const videos = data.videos || [];
     const videoDaily = data.videoDaily || [];
     const interactions = sumOfKeys(videos, ['likes', 'shares', 'comments']);
+    // ★ 视频列表接口不返回「有效观看 / 访客 / 买家 / 加购」（那是按天汇总才有的）——
+    //   数字卡以前摆着这几项，永远是破折号；换成接口真给了的：完播率、平均观看。
+    const mean = (rows, key) => {
+      const values = [];
+      for (const row of rows) {
+        if (isMissing(row[key])) continue;
+        const value = Number(row[key]);
+        if (Number.isFinite(value)) values.push(value);
+      }
+      return values.length ? values.reduce((total, value) => total + value, 0) / values.length : null;
+    };
     return [
       { label: '店铺', value: formatNumber(shops.length), hint: `视频已连 ${shops.filter(shop => shop.videoConnected).length}` },
       { label: '视频数', value: formatNumber(videos.length), hint: '按视频 × 日期计' },
       { label: '观看', value: formatNumber(sumOf(videos, 'views')), hint: '视频合计' },
-      { label: '有效观看', value: formatNumber(sumOf(videos, 'effectiveViews')), hint: '视频有效观看' },
-      { label: '访客', value: formatNumber(sumOf(videos, 'viewers')), hint: '视频合计' },
+      { label: '平均完播率', value: formatPercent(mean(videos, 'completionRate')), hint: '各视频完播率的平均' },
+      { label: '平均观看', value: formatDuration(mean(videos, 'watchDurationSeconds')), hint: '每个视频的平均观看时长' },
       { label: '互动', value: formatNumber(interactions), hint: '点赞、分享与评论' },
       { label: '新增粉丝', value: formatNumber(sumOf(videoDaily, 'newFollowers')), hint: '视频按天合计' },
       { label: '订单', value: formatNumber(sumOf(videos, 'orders')), hint: '视频带来' },
-      { label: '销量', value: formatNumber(sumOf(videoDaily, 'unitsSold')), hint: '视频按天合计' },
+      { label: '销量', value: formatNumber(sumOf(videos, 'unitsSold')), hint: '视频合计' },
       { label: '销售额（折人民币）', value: cnyCell(sumCny(videos, 'salesCny')), hint: fxHint },
     ];
   }
@@ -351,17 +388,20 @@
     const head = document.querySelector('#contentVideoHead');
     const body = document.querySelector('#contentVideoBody');
     if (!head || !body) return;
+    // ★ 视频列表接口（get_video_performance_list）真实给的字段才摆出来：
+    //   封面、标题、日期、时长、观看、完播率、平均观看、点赞 / 分享 / 评论、销量、订单、销售额。
+    //   以前摆的「有效观看 / 访客 / 买家 / 加购」这个接口不返回 ——
+    //   四列永远是「—」，现在拿掉，免得读者以为没数据。
     const columns = [
-      { label: '店铺' }, { label: '视频' }, { label: '数据日期' },
+      { label: '封面' }, { label: '视频' }, { label: '数据日期' },
+      { label: '时长', num: true },
       { label: '观看', num: true, group: 'watch' },
-      { label: '有效观看', num: true },
-      { label: '访客', num: true },
+      { label: '完播率', num: true },
       { label: '平均观看', num: true },
       { label: '点赞', num: true, group: 'engage' },
       { label: '分享', num: true },
       { label: '评论', num: true },
-      { label: '买家', num: true, group: 'convert' },
-      { label: '加购', num: true },
+      { label: '销量', num: true, group: 'convert' },
       { label: '订单', num: true },
       { label: '销售额', num: true, group: 'money' },
     ];
@@ -375,23 +415,27 @@
     body.innerHTML = rows.map(row => {
       const sub = videoSubline(row);
       const fallbackTitle = row.videoId ? `视频 ${row.videoId}` : '视频';
+      const title = escapeHtml(row.title || fallbackTitle);
+      // 有原视频链接就把标题做成外链（平台给的 video_url，新窗口打开）。
+      const titleCell = isMissing(row.videoUrl)
+        ? `<strong>${title}</strong>`
+        : `<strong><a class="content-video-link" href="${escapeHtml(row.videoUrl)}" target="_blank" rel="noopener noreferrer">${title}</a></strong>`;
       return `
       <tr>
-        <td>${escapeHtml(shopTitle(row.shopId))}</td>
+        ${thumbCell(row)}
         <td class="content-title-cell">
-          <strong>${escapeHtml(row.title || fallbackTitle)}</strong>
+          ${titleCell}
           ${sub ? `<small class="content-sub">${sub}</small>` : ''}
         </td>
         <td>${escapeHtml(row.eventDate || '—')}</td>
+        <td class="num">${escapeHtml(formatDuration(row.durationSeconds))}</td>
         <td class="num">${escapeHtml(formatNumber(row.views))}</td>
-        <td class="num">${escapeHtml(formatNumber(row.effectiveViews))}</td>
-        <td class="num">${escapeHtml(formatNumber(row.viewers))}</td>
+        <td class="num">${escapeHtml(formatPercent(row.completionRate))}</td>
         <td class="num">${escapeHtml(formatDuration(row.watchDurationSeconds))}</td>
         <td class="num">${escapeHtml(formatNumber(row.likes))}</td>
         <td class="num">${escapeHtml(formatNumber(row.shares))}</td>
         <td class="num">${escapeHtml(formatNumber(row.comments))}</td>
-        <td class="num">${escapeHtml(formatNumber(row.buyers))}</td>
-        <td class="num">${escapeHtml(formatNumber(row.addToCart))}</td>
+        <td class="num">${escapeHtml(formatNumber(row.unitsSold))}</td>
         <td class="num">${escapeHtml(formatNumber(row.orders))}</td>
         <td class="num">${moneyCell(row.sales, rowCurrency(row), row.salesCny)}</td>
       </tr>`;
@@ -402,9 +446,9 @@
     const head = document.querySelector('#contentDailyHead');
     const body = document.querySelector('#contentDailyBody');
     if (!head || !body) return;
+    // ★ 「视频数」这一列去掉了：平台这个接口不返回当天有几个视频（以前恒为「—」）。
     const columns = [
       { label: '店铺' }, { label: '日期' },
-      { label: '视频数', num: true },
       { label: '观看', num: true, group: 'watch' },
       { label: '有效观看', num: true },
       { label: '访客', num: true },
@@ -430,7 +474,6 @@
       <tr>
         <td>${escapeHtml(shopTitle(row.shopId))}</td>
         <td>${escapeHtml(row.eventDate || '—')}</td>
-        <td class="num">${escapeHtml(formatNumber(row.videos))}</td>
         <td class="num">${escapeHtml(formatNumber(row.views))}</td>
         <td class="num">${escapeHtml(formatNumber(row.effectiveViews))}</td>
         <td class="num">${escapeHtml(formatNumber(row.viewers))}</td>
@@ -607,6 +650,108 @@
   }
 
   /**
+   * 联盟营销 · 达人明细（一个达人一天一行）。
+   */
+  function renderAffiliatePartnerTable(data) {
+    const head = document.querySelector('#contentAffiliatePartnerHead');
+    const body = document.querySelector('#contentAffiliatePartnerBody');
+    if (!head || !body) return;
+    const columns = [
+      { label: '店铺' }, { label: '日期' }, { label: '达人' },
+      { label: '销售额', num: true, group: 'watch' },
+      { label: '订单', num: true },
+      { label: '销量', num: true },
+      { label: '点击', num: true },
+      { label: '预估佣金', num: true, group: 'money' },
+      { label: 'ROI', num: true },
+      { label: '买家', num: true, group: 'convert' },
+      { label: '新买家', num: true },
+    ];
+    renderHead(head, columns);
+    const rows = data.affiliatePartners || [];
+    renderMeta('#contentAffiliatePartnerMeta', rows);
+    if (!rows.length) {
+      body.innerHTML = `<tr><td class="empty" colspan="${columns.length}">还没有达人明细。授权 Affiliate Marketing 应用并同步后，这里会显示每个达人每天带来的销售与佣金。</td></tr>`;
+      return;
+    }
+    body.innerHTML = rows.map(row => {
+      const name = row.affiliateName || row.affiliateUsername || row.affiliateId || '达人';
+      const subParts = [];
+      if (row.affiliateUsername) subParts.push(`@${escapeHtml(String(row.affiliateUsername))}`);
+      if (row.affiliateId) subParts.push(`ID ${escapeHtml(String(row.affiliateId))}`);
+      return `
+      <tr>
+        <td>${escapeHtml(shopTitle(row.shopId))}</td>
+        <td>${escapeHtml(row.eventDate || '—')}</td>
+        <td class="content-title-cell">
+          <strong>${escapeHtml(name)}</strong>
+          ${subParts.length ? `<small class="content-sub">${subParts.join(' · ')}</small>` : ''}
+        </td>
+        <td class="num">${moneyCell(row.sales, rowCurrency(row), row.salesCny)}</td>
+        <td class="num">${escapeHtml(formatNumber(row.orders))}</td>
+        <td class="num">${escapeHtml(formatNumber(row.itemsSold))}</td>
+        <td class="num">${escapeHtml(formatNumber(row.clicks))}</td>
+        <td class="num">${moneyCell(row.commission, rowCurrency(row), row.commissionCny)}</td>
+        <td class="num">${escapeHtml(formatRoi(row.roi))}</td>
+        <td class="num">${escapeHtml(formatNumber(row.buyers))}</td>
+        <td class="num">${escapeHtml(formatNumber(row.newBuyers))}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  /**
+   * 联盟营销 · 内容明细（一条内容一天一行）。
+   */
+  function renderAffiliateContentTable(data) {
+    const head = document.querySelector('#contentAffiliateContentHead');
+    const body = document.querySelector('#contentAffiliateContentBody');
+    if (!head || !body) return;
+    const columns = [
+      { label: '店铺' }, { label: '日期' }, { label: '渠道' }, { label: '内容' },
+      { label: '发布', num: true },
+      { label: '视频', num: true, group: 'watch' },
+      { label: '点赞', num: true },
+      { label: '评论', num: true },
+      { label: '订单', num: true, group: 'convert' },
+      { label: '销量', num: true },
+      { label: '销售额', num: true, group: 'money' },
+    ];
+    renderHead(head, columns);
+    const rows = data.affiliateContent || [];
+    renderMeta('#contentAffiliateContentMeta', rows);
+    if (!rows.length) {
+      body.innerHTML = `<tr><td class="empty" colspan="${columns.length}">还没有内容明细。授权 Affiliate Marketing 应用并同步后，这里会显示每条联盟内容（视频 / 直播）每天的播放与成交。</td></tr>`;
+      return;
+    }
+    body.innerHTML = rows.map(row => {
+      const title = row.title || `内容 ${row.contentId || ''}`.trim();
+      const subParts = [];
+      if (row.contentId) subParts.push(`ID ${escapeHtml(String(row.contentId))}`);
+      if (row.affiliateName || row.affiliateUsername) {
+        subParts.push(`达人 ${escapeHtml(String(row.affiliateName || row.affiliateUsername))}`);
+      }
+      if (!isMissing(row.products)) subParts.push(`商品 ${escapeHtml(formatNumber(row.products))}`);
+      return `
+      <tr>
+        <td>${escapeHtml(shopTitle(row.shopId))}</td>
+        <td>${escapeHtml(row.eventDate || '—')}</td>
+        <td><span class="content-src">${escapeHtml(channelLabel(row.channel))}</span></td>
+        <td class="content-title-cell">
+          <strong>${escapeHtml(title)}</strong>
+          ${subParts.length ? `<small class="content-sub">${subParts.join(' · ')}</small>` : ''}
+        </td>
+        <td class="num">${escapeHtml(row.postTime ? formatDateTime(row.postTime) : '—')}</td>
+        <td class="num">${escapeHtml(formatNumber(row.views))}</td>
+        <td class="num">${escapeHtml(formatNumber(row.likes))}</td>
+        <td class="num">${escapeHtml(formatNumber(row.comments))}</td>
+        <td class="num">${escapeHtml(formatNumber(row.orders))}</td>
+        <td class="num">${escapeHtml(formatNumber(row.itemsSold))}</td>
+        <td class="num">${moneyCell(row.sales, rowCurrency(row), row.salesCny)}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  /**
    * 金额口径切换器与「金额显示方式改了」的重绘。
    * 汇率脚本晚于本脚本加载，所以每次渲染时都看一眼它到了没有。
    */
@@ -678,6 +823,8 @@
     renderSessionTable(current);
     renderShopLiveTable(current);
     renderAffiliateTable(current);
+    renderAffiliatePartnerTable(current);
+    renderAffiliateContentTable(current);
     applyTab();
   }
 
@@ -692,24 +839,27 @@
     const data = current || {};
     const lines = [];
     lines.push('视频表现');
-    lines.push(csvRow(['店铺', '视频 ID', '视频', '状态', '发布时间', '数据日期',
-      '观看', '有效观看', '访客', '平均观看秒', '点赞', '分享', '评论',
-      '买家', '加购', '订单', '销售额', '币种', '折人民币']));
+    lines.push(csvRow(['店铺', '视频 ID', '视频', '封面', '视频链接', '状态', '发布时间', '数据日期',
+      '时长秒', '观看', '完播率', '平均观看秒', '点赞', '分享', '评论',
+      '销量', '订单', '销售额', '确认订单', '确认销量', '确认销售额', '币种', '折人民币']));
     for (const row of data.videos || []) {
       lines.push(csvRow([
-        shopTitle(row.shopId), row.videoId, row.title, row.status, row.publishedAt, row.eventDate,
-        row.views, row.effectiveViews, row.viewers, row.watchDurationSeconds,
-        row.likes, row.shares, row.comments, row.buyers, row.addToCart,
-        row.orders, row.sales, rowCurrency(row), row.salesCny,
+        shopTitle(row.shopId), row.videoId, row.title, row.coverImageUrl, row.videoUrl,
+        row.status, row.publishedAt, row.eventDate,
+        row.durationSeconds, row.views, row.completionRate, row.watchDurationSeconds,
+        row.likes, row.shares, row.comments,
+        row.unitsSold, row.orders, row.sales,
+        row.confirmedOrders, row.confirmedUnits, row.confirmedSales,
+        rowCurrency(row), row.salesCny,
       ]));
     }
     lines.push('');
     lines.push('视频按天');
-    lines.push(csvRow(['店铺', '日期', '视频数', '观看', '有效观看', '访客', '观看时长秒',
+    lines.push(csvRow(['店铺', '日期', '观看', '有效观看', '访客', '观看时长秒',
       '点赞', '分享', '评论', '新增粉丝', '买家', '加购', '订单', '销量', '销售额', '币种', '折人民币']));
     for (const row of data.videoDaily || []) {
       lines.push(csvRow([
-        shopTitle(row.shopId), row.eventDate, row.videos, row.views, row.effectiveViews,
+        shopTitle(row.shopId), row.eventDate, row.views, row.effectiveViews,
         row.viewers, row.watchDurationSeconds, row.likes, row.shares, row.comments,
         row.newFollowers, row.buyers, row.addToCart, row.orders, row.unitsSold,
         row.sales, rowCurrency(row), row.salesCny,
@@ -755,6 +905,30 @@
         row.contentComments, row.contentOrders, row.contentItemsSold,
         row.affiliateCount, row.affiliateSales, row.affiliateSalesCny,
         row.affiliateOrders, row.affiliateClicks, row.affiliateCommission, row.affiliateCommissionCny,
+      ]));
+    }
+    lines.push('');
+    lines.push('联盟营销达人明细');
+    lines.push(csvRow(['店铺', '日期', '达人', '账号', '达人 ID', '销售额', '币种', '折人民币',
+      '订单', '销量', '点击', '预估佣金', '折人民币', 'ROI', '买家', '新买家']));
+    for (const row of data.affiliatePartners || []) {
+      lines.push(csvRow([
+        shopTitle(row.shopId), row.eventDate, row.affiliateName, row.affiliateUsername, row.affiliateId,
+        row.sales, rowCurrency(row), row.salesCny,
+        row.orders, row.itemsSold, row.clicks, row.commission, row.commissionCny,
+        row.roi, row.buyers, row.newBuyers,
+      ]));
+    }
+    lines.push('');
+    lines.push('联盟营销内容明细');
+    lines.push(csvRow(['店铺', '日期', '渠道', '内容 ID', '标题', '达人', '商品数', '发布',
+      '播放', '点赞', '评论', '订单', '销量', '销售额', '币种', '折人民币']));
+    for (const row of data.affiliateContent || []) {
+      lines.push(csvRow([
+        shopTitle(row.shopId), row.eventDate, channelLabel(row.channel), row.contentId, row.title,
+        row.affiliateName || row.affiliateUsername, row.products, row.postTime,
+        row.views, row.likes, row.comments, row.orders, row.itemsSold,
+        row.sales, rowCurrency(row), row.salesCny,
       ]));
     }
     const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });

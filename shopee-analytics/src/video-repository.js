@@ -59,13 +59,21 @@ class ShopeeVideoRepository {
     await this.pool.query(
       `INSERT INTO shopee_video_item
        (shop_id, video_id, event_date, title, status, published_at,
-        views, effective_views, viewers, watch_duration_seconds,
-        likes, shares, comments, buyers, add_to_cart, orders, sales, raw_json, synced_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18::jsonb,now())
+        cover_image_url, video_url, duration_seconds, completion_rate, post_type,
+        views, effective_views, viewers, watch_duration_seconds, likes, shares, comments,
+        buyers, add_to_cart, orders, units_sold, sales,
+        confirmed_orders, confirmed_sales, confirmed_units,
+        raw_json, synced_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27::jsonb,now())
        ON CONFLICT (shop_id, video_id, event_date) DO UPDATE SET
         title=EXCLUDED.title,
         status=EXCLUDED.status,
         published_at=EXCLUDED.published_at,
+        cover_image_url=EXCLUDED.cover_image_url,
+        video_url=EXCLUDED.video_url,
+        duration_seconds=EXCLUDED.duration_seconds,
+        completion_rate=EXCLUDED.completion_rate,
+        post_type=EXCLUDED.post_type,
         views=EXCLUDED.views,
         effective_views=EXCLUDED.effective_views,
         viewers=EXCLUDED.viewers,
@@ -76,15 +84,22 @@ class ShopeeVideoRepository {
         buyers=EXCLUDED.buyers,
         add_to_cart=EXCLUDED.add_to_cart,
         orders=EXCLUDED.orders,
+        units_sold=EXCLUDED.units_sold,
         sales=EXCLUDED.sales,
+        confirmed_orders=EXCLUDED.confirmed_orders,
+        confirmed_sales=EXCLUDED.confirmed_sales,
+        confirmed_units=EXCLUDED.confirmed_units,
         raw_json=EXCLUDED.raw_json,
         synced_at=now()`,
       [
         shopId, videoId, eventDate, title, status, publishedAt,
+        detail.coverImageUrl ?? null, detail.videoUrl ?? null,
+        detail.durationSeconds ?? null, detail.completionRate ?? null, detail.postType ?? null,
         detail.views, detail.effectiveViews, detail.viewers,
         detail.watchDurationSeconds, detail.likes, detail.shares,
         detail.comments, detail.buyers, detail.addToCart, detail.orders,
-        detail.sales,
+        detail.unitsSold ?? null, detail.sales,
+        detail.confirmedOrders ?? null, detail.confirmedSales ?? null, detail.confirmedUnits ?? null,
         JSON.stringify(detail.raw || {}),
       ],
     );

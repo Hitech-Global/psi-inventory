@@ -96,6 +96,122 @@ class ShopeeAffiliateRepository {
   }
 
   /**
+   * 这一天的明细（每条内容 / 每个达人）有没有同步过。
+   *
+   * ★ 按天表在明细表之前就有了 —— 老行只有加总、没有明细。
+   *   明细有没有落过，记在 raw_json.details_synced 上（只标记 PLATFORM_API 的行）。
+   */
+  async detailsSynced({ shopId, eventDate }) {
+    const result = await this.pool.query(
+      `SELECT 1 AS present
+         FROM shopee_affiliate_daily
+        WHERE shop_id=$1 AND event_date=$2
+          AND raw_json->>'data_source'='PLATFORM_API'
+          AND raw_json->>'details_synced'='true'
+        LIMIT 1`,
+      [shopId, eventDate],
+    );
+    return Boolean(result.rows && result.rows.length);
+  }
+
+  /**
+   * 一家店一天的内容明细（每条内容一行）。
+   *
+   * ★ 整天的明细一次换掉，而不是一条条加 —— 平台某天重算后，
+   *   前一天还在榜上的内容可能不在了；只增不减会留下幽灵行。
+   */
+  async replaceContentRows({ shopId, eventDate, rows }) {
+    await this.pool.query(
+      'DELETE FROM shopee_affiliate_content_daily WHERE shop_id=$1 AND event_date=$2',
+      [shopId, eventDate],
+    );
+    for (const row of rows || []) {
+      const contentId = String(row.content_id ?? row.contentId ?? '');
+      if (!contentId) continue;
+      const postTime = Number(row.post_time);
+      await this.pool.query(
+        `INSERT INTO shopee_affiliate_content_daily
+         (shop_id, event_date, content_id, channel, title, affiliate_name, affiliate_username,
+          post_time, products, views, likes, comments, sales, orders, items_sold, raw_json, synced_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16::jsonb,now())
+         ON CONFLICT (shop_id, event_date, content_id) DO UPDATE SET
+          channel=EXCLUDED.channel, title=EXCLUDED.title,
+          affiliate_name=EXCLUDED.affiliate_name, affiliate_username=EXCLUDED.affiliate_username,
+          post_time=EXCLUDED.post_time, products=EXCLUDED.products,
+          views=EXCLUDED.views, likes=EXCLUDED.likes, comments=EXCLUDED.comments,
+          sales=EXCLUDED.sales, orders=EXCLUDED.orders, items_sold=EXCLUDED.items_sold,
+          raw_json=EXCLUDED.raw_json, synced_at=now()`,
+        [
+          shopId, eventDate, contentId,
+          row.channel == null ? null : String(row.channel),
+          row.content_title == null ? null : String(row.content_title),
+          row.affiliate_name == null ? null : String(row.affiliate_name),
+          row.affiliate_username == null ? null : String(row.affiliate_username),
+          Number.isFinite(postTime) && postTime > 0 ? new Date(postTime * 1000).toISOString() : null,
+          numberOrNull(row.products), numberOrNull(row.views),
+          numberOrNull(row.likes), numberOrNull(row.comments),
+          numberOrNull(row.sales), numberOrZero(row.orders), numberOrZero(row.items_sold),
+          JSON.stringify(row),
+        ],
+      );
+    }
+    return (rows || []).length;
+  }
+
+  /**
+   * 一家店一天的达人明细（每个达人一行）。
+   */
+  async replacePartnerRows({ shopId, eventDate, rows }) {
+    await this.pool.query(
+      'DELETE FROM shopee_affiliate_partner_daily WHERE shop_id=$1 AND event_date=$2',
+      [shopId, eventDate],
+    );
+    for (const row of rows || []) {
+      const affiliateId = String(row.affiliate_id ?? row.affiliateId ?? '');
+      if (!affiliateId) continue;
+      await this.pool.query(
+        `INSERT INTO shopee_affiliate_partner_daily
+         (shop_id, event_date, affiliate_id, affiliate_name, affiliate_username,
+          sales, orders, items_sold, clicks, est_commission, roi, total_buyers, new_buyers,
+          raw_json, synced_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,now())
+         ON CONFLICT (shop_id, event_date, affiliate_id) DO UPDATE SET
+          affiliate_name=EXCLUDED.affiliate_name, affiliate_username=EXCLUDED.affiliate_username,
+          sales=EXCLUDED.sales, orders=EXCLUDED.orders, items_sold=EXCLUDED.items_sold,
+          clicks=EXCLUDED.clicks, est_commission=EXCLUDED.est_commission, roi=EXCLUDED.roi,
+          total_buyers=EXCLUDED.total_buyers, new_buyers=EXCLUDED.new_buyers,
+          raw_json=EXCLUDED.raw_json, synced_at=now()`,
+        [
+          shopId, eventDate, affiliateId,
+          row.affiliate_name == null ? null : String(row.affiliate_name),
+          row.affiliate_username == null ? null : String(row.affiliate_username),
+          numberOrNull(row.sales), numberOrZero(row.orders), numberOrZero(row.items_sold),
+          numberOrZero(row.clicks), numberOrNull(row.est_commission), numberOrNull(row.roi),
+          numberOrNull(row.total_buyers), numberOrNull(row.new_buyers),
+          JSON.stringify(row),
+        ],
+      );
+    }
+    return (rows || []).length;
+  }
+
+  /**
+   * 记下这一天已经落过明细（只动接口同步来的那一行；导出导入的行不碰）。
+   */
+  async markDetailsSynced({ shopId, eventDate, contentCount, partnerCount }) {
+    await this.pool.query(
+      `UPDATE shopee_affiliate_daily
+          SET raw_json = raw_json || jsonb_build_object(
+                'details_synced', true,
+                'detail_content_rows', $3::int,
+                'detail_affiliate_rows', $4::int)
+        WHERE shop_id=$1 AND event_date=$2
+          AND raw_json->>'data_source'='PLATFORM_API'`,
+      [shopId, eventDate, Number(contentCount) || 0, Number(partnerCount) || 0],
+    );
+  }
+
+  /**
    * 这家店的联盟营销数据覆盖到哪天。
    */
   async coverage({ shopIds = null } = {}) {

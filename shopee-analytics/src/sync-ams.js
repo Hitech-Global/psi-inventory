@@ -199,12 +199,45 @@ function isDataNotReadyYet(error) {
 }
 
 /**
+ * 平台一页最多给 20 条 —— 实测 page_size=50 / 100 都答 invalid page_size。
+ *
+ * ★ 以前内容和达人都只抓第 1 页（20 条）就去加总 ——
+ *   2026-12-16 实测某店 12-14 的达人有 30 个（total_count=30，has_more=true），
+ *   只加前 20 个，达人销售额 / 佣金 / 达人数就少算了三分之一。
+ *   所以这里按 has_more 一页页翻到底（给个上限防失控）。
+ */
+const AMS_PAGE_SIZE = 20;
+const AMS_MAX_PAGES = 25;
+
+async function fetchAmsPages({ client, shopId, accessToken, path, method = 'GET', baseQuery }) {
+  const rows = [];
+  let pageNo = 1;
+  let hasMore = false;
+  let totalCount = null;
+  for (; pageNo <= AMS_MAX_PAGES; pageNo += 1) {
+    const payload = await client.shopRequest({
+      path, shopId, accessToken, method,
+      query: { ...baseQuery, page_no: pageNo, page_size: AMS_PAGE_SIZE },
+    });
+    const response = unwrap(payload);
+    const list = Array.isArray(response.list) ? response.list : [];
+    rows.push(...list);
+    hasMore = response.has_more === true;
+    if (response.total_count !== undefined && response.total_count !== null && Number.isFinite(Number(response.total_count))) {
+      totalCount = Number(response.total_count);
+    }
+    if (!hasMore || !list.length) break;
+  }
+  return { rows, totalCount, truncated: hasMore && pageNo > AMS_MAX_PAGES };
+}
+
+/**
  * 一天的联盟营销数据。
  *
  * 三个来源合起来：
  *   · 店铺整体     —— 销售、订单、点击、佣金、ROI
- *   · 内容         —— 播放、点赞、评论
- *   · 达人         —— 人数与各自的量
+ *   · 内容         —— 播放、点赞、评论（逐条也留着）
+ *   · 达人         —— 人数与各自的量（逐个也留着）
  *
  * ★ 「AMS Free Sample」（样品数）这一档平台**没有**给：
  *   转化报告里也没有样品这一项。
@@ -232,33 +265,40 @@ async function fetchAmsDay({ client, shopId, accessToken, date }) {
   }
   const shopResponse = unwrap(shopPayload);
 
-  const contentPayload = await client.shopRequest({
+  const contentPages = await fetchAmsPages({
+    client, shopId, accessToken,
     path: ENDPOINTS.amsContentPerformance.path,
-    shopId,
-    accessToken,
     method: ENDPOINTS.amsContentPerformance.method,
-    query: { ...base, page_no: 1, page_size: 20 },
+    baseQuery: base,
   });
-  const contentResponse = unwrap(contentPayload);
-
-  const affiliatePayload = await client.shopRequest({
+  const affiliatePages = await fetchAmsPages({
+    client, shopId, accessToken,
     path: ENDPOINTS.amsAffiliatePerformance.path,
-    shopId,
-    accessToken,
     method: ENDPOINTS.amsAffiliatePerformance.method,
-    query: { ...base, page_no: 1, page_size: 20 },
+    baseQuery: base,
   });
-  const affiliateResponse = unwrap(affiliatePayload);
 
   return {
     date,
     shop: normalizeShopPerformance(shopResponse, date),
-    content: normalizeContentPerformance(contentResponse.list),
-    affiliate: normalizeAffiliatePerformance(affiliateResponse.list),
+    content: {
+      ...normalizeContentPerformance(contentPages.rows),
+      totalCount: contentPages.totalCount,
+      truncated: contentPages.truncated,
+    },
+    affiliate: {
+      ...normalizeAffiliatePerformance(affiliatePages.rows),
+      totalCount: affiliatePages.totalCount,
+      truncated: affiliatePages.truncated,
+    },
+    // ★ 逐条明细：每条内容 / 每个达人各一行 —— 按天表里存的是加总，
+    //   这两份存进各自的明细表。
+    contentRows: contentPages.rows,
+    affiliateRows: affiliatePages.rows,
     raw: {
       shop: shopPayload,
-      content: contentPayload,
-      affiliate: affiliatePayload,
+      content: contentPages.rows,
+      affiliate: affiliatePages.rows,
     },
   };
 }

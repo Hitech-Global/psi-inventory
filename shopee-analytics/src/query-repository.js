@@ -543,6 +543,11 @@ class ShopeeQueryRepository {
               v.title,
               v.status,
               v.published_at,
+              v.cover_image_url,
+              v.video_url,
+              v.duration_seconds,
+              v.completion_rate,
+              v.post_type,
               v.views,
               v.effective_views,
               v.viewers,
@@ -553,7 +558,11 @@ class ShopeeQueryRepository {
               v.buyers,
               v.add_to_cart,
               v.orders,
+              v.units_sold,
               v.sales,
+              v.confirmed_orders,
+              v.confirmed_sales,
+              v.confirmed_units,
               v.synced_at
        FROM shopee_video_item v
        WHERE ($1::bigint[] IS NULL OR v.shop_id = ANY($1::bigint[]))
@@ -570,6 +579,12 @@ class ShopeeQueryRepository {
       title: row.title || null,
       status: row.status || null,
       publishedAt: row.published_at || null,
+      // ★ 视频的卡片信息：封面、原视频链接、时长（秒）、完播率、类型。
+      coverImageUrl: row.cover_image_url || null,
+      videoUrl: row.video_url || null,
+      durationSeconds: row.duration_seconds == null ? null : Number(row.duration_seconds),
+      completionRate: row.completion_rate == null ? null : Number(row.completion_rate),
+      postType: row.post_type == null ? null : Number(row.post_type),
       views: row.views == null ? null : Number(row.views),
       effectiveViews: row.effective_views == null ? null : Number(row.effective_views),
       viewers: row.viewers == null ? null : Number(row.viewers),
@@ -580,7 +595,11 @@ class ShopeeQueryRepository {
       buyers: row.buyers == null ? null : Number(row.buyers),
       addToCart: row.add_to_cart == null ? null : Number(row.add_to_cart),
       orders: row.orders == null ? null : Number(row.orders),
+      unitsSold: row.units_sold == null ? null : Number(row.units_sold),
       sales: row.sales == null ? null : Number(row.sales),
+      confirmedOrders: row.confirmed_orders == null ? null : Number(row.confirmed_orders),
+      confirmedSales: row.confirmed_sales == null ? null : Number(row.confirmed_sales),
+      confirmedUnits: row.confirmed_units == null ? null : Number(row.confirmed_units),
     }));
   }
 
@@ -746,6 +765,80 @@ class ShopeeQueryRepository {
         syncedAt: row.synced_at ? new Date(row.synced_at).toISOString() : null,
       };
     });
+  }
+
+  /**
+   * 联盟营销 · 每条内容（视频 / 直播）的按天明细。
+   *
+   * 同一套口径：一家店一天一条内容一行，最近的天在前、同一天里播放高的在前。
+   */
+  async listAffiliateContent({ shopIds = null, limit = 400 } = {}) {
+    const result = await this.pool.query(
+      `SELECT shop_id, event_date, content_id, channel, title, affiliate_name, affiliate_username,
+              post_time, products, views, likes, comments, sales, orders, items_sold
+       FROM shopee_affiliate_content_daily
+       WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))
+       ORDER BY shop_id, event_date DESC, views DESC NULLS LAST, content_id
+       LIMIT $2`,
+      [shopIds, limit],
+    );
+    const optional = value => {
+      if (value === null || value === undefined || value === '') return null;
+      const number = Number(value);
+      return Number.isFinite(number) ? number : null;
+    };
+    return result.rows.map(row => ({
+      shopId: Number(row.shop_id),
+      eventDate: row.event_date ? String(row.event_date).slice(0, 10) : null,
+      contentId: row.content_id == null ? null : String(row.content_id),
+      channel: row.channel || null,
+      title: row.title || null,
+      affiliateName: row.affiliate_name || null,
+      affiliateUsername: row.affiliate_username || null,
+      postTime: row.post_time ? new Date(row.post_time).toISOString() : null,
+      products: optional(row.products),
+      views: optional(row.views),
+      likes: optional(row.likes),
+      comments: optional(row.comments),
+      sales: optional(row.sales),
+      orders: optional(row.orders),
+      itemsSold: optional(row.items_sold),
+    }));
+  }
+
+  /**
+   * 联盟营销 · 每个达人的按天明细。
+   */
+  async listAffiliatePartners({ shopIds = null, limit = 400 } = {}) {
+    const result = await this.pool.query(
+      `SELECT shop_id, event_date, affiliate_id, affiliate_name, affiliate_username,
+              sales, orders, items_sold, clicks, est_commission, roi, total_buyers, new_buyers
+       FROM shopee_affiliate_partner_daily
+       WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))
+       ORDER BY shop_id, event_date DESC, sales DESC NULLS LAST, affiliate_id
+       LIMIT $2`,
+      [shopIds, limit],
+    );
+    const optional = value => {
+      if (value === null || value === undefined || value === '') return null;
+      const number = Number(value);
+      return Number.isFinite(number) ? number : null;
+    };
+    return result.rows.map(row => ({
+      shopId: Number(row.shop_id),
+      eventDate: row.event_date ? String(row.event_date).slice(0, 10) : null,
+      affiliateId: row.affiliate_id == null ? null : String(row.affiliate_id),
+      affiliateName: row.affiliate_name || null,
+      affiliateUsername: row.affiliate_username || null,
+      sales: optional(row.sales),
+      orders: optional(row.orders),
+      itemsSold: optional(row.items_sold),
+      clicks: optional(row.clicks),
+      commission: optional(row.est_commission),
+      roi: optional(row.roi),
+      buyers: optional(row.total_buyers),
+      newBuyers: optional(row.new_buyers),
+    }));
   }
 
   async getShopConnectionCoverage() {

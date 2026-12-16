@@ -2570,12 +2570,16 @@ function createShopeeAnalyticsRouter({
       const limit = Math.min(Number(req.query.limit) || 100, 500);
       // ★ 联盟营销的按天行往往比视频 / 直播多（一家店一份日报，回填能到一个月以上），
       //   上限给到 500，免得筛选多家店时只看到最近几条。
-      const [videos, videoDaily, sessions, shopLivestreamDaily, affiliateDaily] = await Promise.all([
+      const [videos, videoDaily, sessions, shopLivestreamDaily, affiliateDaily,
+        affiliateContent, affiliatePartners] = await Promise.all([
         queryRepository.listVideoPerformance({ shopIds: allowed, limit }),
         queryRepository.listVideoDaily({ shopIds: allowed, limit: 200 }),
         queryRepository.listLivestreamSessions({ shopIds: allowed, limit }),
         queryRepository.listShopLivestreamDaily({ shopIds: allowed, limit: 200 }),
         queryRepository.listAffiliateDaily({ shopIds: allowed, limit: 500 }),
+        // ★ 联盟营销的逐条明细：每条内容、每个达人各一张。
+        queryRepository.listAffiliateContent({ shopIds: allowed, limit: 400 }),
+        queryRepository.listAffiliatePartners({ shopIds: allowed, limit: 400 }),
       ]);
       const byId = new Map(shops.map(row => [Number(row.shopId), row]));
       const withShop = rows => rows.map(row => {
@@ -2608,6 +2612,8 @@ function createShopeeAnalyticsRouter({
         sessions: withShop(sessions),
         shopLivestreamDaily: withShop(shopLivestreamDaily),
         affiliateDaily: withShop(affiliateDaily),
+        affiliateContent: withShop(affiliateContent),
+        affiliatePartners: withShop(affiliatePartners),
       };
       res.json(attachShopContentCny(payload, await rateMapForOrders()));
     } catch (error) { next(error); }

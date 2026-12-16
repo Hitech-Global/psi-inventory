@@ -599,7 +599,15 @@ class ShopeeSyncService {
           title: item.title,
           status: item.status,
           publishedAt: item.publishedAt,
-          detail: { ...item.detail, raw: list.raw },
+          detail: {
+            ...item.detail,
+            coverImageUrl: item.coverImageUrl,
+            videoUrl: item.videoUrl,
+            durationSeconds: item.durationSeconds,
+            completionRate: item.completionRate,
+            postType: item.postType,
+            raw: list.raw,
+          },
         });
       }
     }
@@ -796,6 +804,7 @@ class ShopeeSyncService {
   async syncAffiliateDay({ eventDate, lookbackDays = 3 }) {
     const { client, accessToken } = await resolveRole(this.roleClients, 'MARKETING', this.shopId);
     const written = [];
+    const detailed = [];
     const notReady = [];
     const existing = [];
     const errors = [];
@@ -803,11 +812,20 @@ class ShopeeSyncService {
     for (let offset = 0; offset < Math.max(1, lookbackDays); offset += 1) {
       const day = offset === 0 ? eventDate : addDaysIso(eventDate, -offset);
       // ★ 库里有的日子不重抓：AMS 的真值不会变，重抓只是覆盖同样的数。
+      // ★ 但只落过「按天汇总」的老行（明细表是后加的）还缺每条内容 / 每位达人 ——
+      //   这种日子再抓一次，只补明细、不重写按天的数。
+      let detailsOnly = false;
       if (this.affiliateRepository && typeof this.affiliateRepository.hasDaily === 'function') {
         const has = await this.affiliateRepository.hasDaily({ shopId: this.shopId, eventDate: day });
         if (has) {
-          existing.push(day);
-          continue;
+          const synced = typeof this.affiliateRepository.detailsSynced === 'function'
+            ? await this.affiliateRepository.detailsSynced({ shopId: this.shopId, eventDate: day })
+            : true;
+          if (synced) {
+            existing.push(day);
+            continue;
+          }
+          detailsOnly = true;
         }
       }
       let result;
@@ -835,30 +853,53 @@ class ShopeeSyncService {
         responseJson: result.raw.shop,
       });
       if (this.affiliateRepository) {
-        await this.affiliateRepository.upsertDaily({
-          shopId: this.shopId,
-          eventDate: day,
-          shop: result.shop,
-          content: result.content,
-          affiliate: result.affiliate,
-        });
+        if (!detailsOnly) {
+          await this.affiliateRepository.upsertDaily({
+            shopId: this.shopId,
+            eventDate: day,
+            shop: result.shop,
+            content: result.content,
+            affiliate: result.affiliate,
+          });
+        }
+        // ★ 逐条明细（每条内容 / 每个达人）+ 记下这一天已经落过明细。
+        if (typeof this.affiliateRepository.replaceContentRows === 'function') {
+          const contentCount = await this.affiliateRepository.replaceContentRows({
+            shopId: this.shopId,
+            eventDate: day,
+            rows: result.contentRows || [],
+          });
+          const partnerCount = await this.affiliateRepository.replacePartnerRows({
+            shopId: this.shopId,
+            eventDate: day,
+            rows: result.affiliateRows || [],
+          });
+          await this.affiliateRepository.markDetailsSynced({
+            shopId: this.shopId,
+            eventDate: day,
+            contentCount,
+            partnerCount,
+          });
+        }
       }
-      written.push(day);
+      if (detailsOnly) detailed.push(day);
+      else written.push(day);
     }
     // ★ 一天都没写成、而是因为端点真出错 —— 失败要看得见。
-    if (!written.length && errors.length) {
+    if (!written.length && !detailed.length && errors.length) {
       const first = errors[0];
       throw new Error(`AMS 联盟营销取数失败：${first.message}`);
     }
     return {
       written,
+      detailed,
       notReady,
       existing,
       errors,
       // ★ 平台还没数 ≠ 失败：回填的续传游标不能因为它跳过这一段，
       //   否则以后就再也不会回头取它了。
       notReadyYet: !written.length && notReady.length > 0,
-      eventDate: written[0] || lastNotReady,
+      eventDate: written[0] || detailed[0] || lastNotReady,
     };
   }
 

@@ -268,6 +268,11 @@
     ['达人佣金', 'Affiliate commission'], ['API 同步', 'API sync'], ['导出导入', 'Export import'],
     ['直播天数', 'Live days'], ['单场峰值最高', 'Highest peak viewers'],
     ['联盟 GMV（折人民币）', 'Affiliate GMV (CNY)'], ['预估佣金（折人民币）', 'Est. commission (CNY)'],
+    ['封面', 'Cover'], ['完播率', 'Completion rate'], ['发布', 'Posted'], ['渠道', 'Channel'],
+    ['内容', 'Content'], ['达人', 'Affiliate'], ['达人明细', 'By affiliate'], ['内容明细', 'By content'],
+    ['社媒', 'Social media'], ['视频链接', 'Video link'], ['确认销量', 'Confirmed units'],
+    ['平均完播率', 'Avg. completion rate'], ['联盟营销达人明细', 'Affiliate partners'],
+    ['联盟营销内容明细', 'Affiliate content'],
   ].forEach(([zh, en]) => EXACT.set(zh, en));
 
   const PATTERNS = [

@@ -71,7 +71,7 @@ const OVERVIEW_FIELDS = Object.freeze({
   views: ['total_views', 'views', 'view_count'],
   effectiveViews: ['effective_views', 'effective_view', 'total_effective_views'],
   viewers: ['viewers', 'total_viewers', 'total_viewer', 'unique_viewers'],
-  watchDurationSeconds: ['watch_duration', 'avg_watch_duration', 'average_watch_duration', 'total_watch_duration'],
+  watchDurationSeconds: ['avg_view_duration', 'watch_duration', 'avg_watch_duration', 'average_watch_duration', 'total_watch_duration'],
   likes: ['total_likes', 'likes', 'like_count'],
   shares: ['total_shares', 'shares', 'share_count'],
   comments: ['total_comments', 'comments', 'comment_count'],
@@ -87,15 +87,35 @@ const ITEM_FIELDS = Object.freeze({
   views: ['views', 'total_views', 'view_count'],
   effectiveViews: ['effective_views', 'effective_view', 'total_effective_views'],
   viewers: ['viewers', 'total_viewer', 'unique_viewers'],
-  watchDurationSeconds: ['watch_duration', 'avg_views_duration', 'avg_watch_duration', 'average_watch_duration'],
+  watchDurationSeconds: ['avg_views_duration', 'avg_watch_duration', 'average_watch_duration'],
   likes: ['likes', 'total_likes', 'like_count'],
   shares: ['shares', 'total_shares', 'share_count'],
   comments: ['comments', 'total_comments', 'comment_count'],
   buyers: ['buyers', 'placed_buyers', 'confirmed_buyers', 'total_buyers', 'unique_buyers'],
   addToCart: ['add_to_cart', 'atc', 'total_atc', 'add_to_cart_count'],
   orders: ['placed_orders', 'orders', 'total_orders', 'total_order'],
+  // ★ 以前这一项漏了 —— 视频列表接口给的是 placed_item_sold（销量），
+  //   没取就永远空着。
+  unitsSold: ['placed_item_sold', 'units_sold', 'item_sold'],
   sales: ['placed_sales', 'confirmed_sales', 'sales', 'total_sales', 'gmv', 'revenue'],
+  confirmedOrders: ['confirmed_orders'],
+  confirmedSales: ['confirmed_sales'],
+  confirmedUnits: ['confirmed_item_sold'],
 });
+
+/**
+ * 毫秒 → 秒。
+ *
+ * ★ 平台的时长类字段是**毫秒**（2026-12-05 实测：duration=16067、
+ *   avg_views_duration=4525、avg_view_duration=6362），
+ *   而这一列的名字说的是秒。以前直接把毫秒数存进秒的列，
+ *   页面按秒一除，16 秒的视频显示成 4 小时 28 分。
+ */
+function millisToSeconds(value) {
+  const number = numberOrNull(value);
+  if (number === null || number < 0) return null;
+  return Math.round((number / 1000) * 1000) / 1000;
+}
 
 function pickFields(row, spec) {
   const out = {};
@@ -179,13 +199,19 @@ function normalizeOverview(payload, fallbackDate) {
       ...(response.engagement || {}),
       ...(response.conversion || {}),
     };
-    // 平台自己说了这段数据是哪一天 —— 用它，而不是我们请求的那一天。
+    // ★ 平台自己说了这段数据是哪一天 —— 用它，而不是我们请求的那一天。
     const fetched = response.fetched_date_range;
     const eventDate = typeof fetched === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(fetched)
       ? fetched
       : fallbackDate;
+    const detail = pickFields(merged, OVERVIEW_FIELDS);
+    // ★ 概览里「平均观看时长」叫 avg_view_duration（毫秒）——
+    //   这是 platform 的写法，和视频列表的 avg_views_duration 差一个 s。
+    //   以前候选名里没有它，这一列（观看时长）就永远是空的。
+    const avgViewMs = pick(merged, ['avg_view_duration', 'avg_views_duration']);
+    if (avgViewMs !== null) detail.watchDurationSeconds = millisToSeconds(avgViewMs);
     return {
-      rows: [{ eventDate, detail: pickFields(merged, OVERVIEW_FIELDS) }],
+      rows: [{ eventDate, detail }],
       raw: response,
     };
   }
@@ -220,13 +246,32 @@ function normalizeVideoItem(payload, fallbackDate) {
     const title = pick(row, ['caption', 'title', 'video_title', 'name']);
     const status = pick(row, ['status', 'video_status']);
     const publishedAt = pick(row, ['post_time', 'publish_time', 'published_at', 'create_time']);
+    const detail = pickFields(row, ITEM_FIELDS);
+    // ★ 平均观看时长：接口给的是 avg_views_duration，单位**毫秒**。
+    const avgMs = pick(row, ['avg_views_duration']);
+    if (avgMs !== null) detail.watchDurationSeconds = millisToSeconds(avgMs);
+    // ★ 卡片信息：封面、视频原文件、时长（毫秒 → 秒）、完播率、类型。
+    //   2026-12-05 真实返回的样子：
+    //     cover_image_url  "https://down-tx-id.img.susercontent.com/id-..."
+    //     video_url        "https://down-tx-id.vod.susercontent.com/.../xxx.mp4"
+    //     duration         "16067"（毫秒）
+    //     completion_rate  0.1564（完播率，小数）
+    //     post_type        0
+    const cover = pick(row, ['cover_image_url', 'cover_url', 'thumbnail_url', 'cover']);
+    const videoUrl = pick(row, ['video_url', 'video_link', 'play_url']);
+    const durationMs = pick(row, ['duration', 'video_duration', 'duration_ms']);
     out.push({
       videoId: String(videoId),
       eventDate: rowDate(row, fallbackDate),
       title: title === null ? null : String(title),
       status: status === null ? null : String(status),
       publishedAt: toIsoTimestamp(publishedAt),
-      detail: pickFields(row, ITEM_FIELDS),
+      coverImageUrl: cover === null ? null : String(cover),
+      videoUrl: videoUrl === null ? null : String(videoUrl),
+      durationSeconds: millisToSeconds(durationMs),
+      completionRate: toRate(pick(row, ['completion_rate', 'completionRate'])),
+      postType: numberOrNull(pick(row, ['post_type', 'postType'])),
+      detail,
     });
   }
   return { items: out, raw: response };
@@ -292,6 +337,7 @@ module.exports = {
   pick,
   rowDate,
   toIsoTimestamp,
+  millisToSeconds,
   pickFields,
   normalizeOverview,
   normalizeVideoItem,
