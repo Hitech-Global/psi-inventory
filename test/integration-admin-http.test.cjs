@@ -27,7 +27,8 @@ test('admin session and reference boundary through real HTTP and frontend adapte
   return createAdapter({fetch:(path,options)=>fetch(origin+path,{...options,headers:{...options.headers,Cookie:session,...(requestOrigin?{Origin:requestOrigin}:{})}})});
  }
  const admin=adapter('test=admin'),operator=adapter('test=operator');
- const ref=await admin.reference();assert.deepEqual(ref,{brands:['Redragon'],locations:[{country:'Indonesia',warehouse:'Bekasi'}],countries:['Indonesia','Singapore']});
+ const ref=await admin.reference();assert.deepEqual(ref,{brands:['Redragon'],locations:[{country:'Indonesia',warehouse:'Bekasi'}],countries:['Indonesia','Singapore'],available_scopes:['sku:read','inventory:read','wac:read','sales:read','procurement:read']});
+ assert.ok(!(await adapter('test=no-cost').reference()).available_scopes.includes('wac:read'));
  await assert.rejects(operator.list(),{status:403});
  await assert.rejects(adapter('').list(),{status:401});
  const payload={client_id:'aftersales',scopes:['wac:read'],brands:['Redragon'],locations:ref.locations,countries:[],ttl_ms:60000};
