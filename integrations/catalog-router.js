@@ -1,0 +1,71 @@
+'use strict';
+const {randomUUID} = require('node:crypto');
+const {IntegrationError} = require('./catalog-service');
+
+// Dedicated router only. It is intentionally NOT mounted on the production app.
+// authenticate must validate a service token independently of browser sessions.
+function createCatalogRouter({express, authenticate, catalog, audit = () => {}, maxConcurrent = 8} = {}) {
+  if (!express || typeof authenticate !== 'function' || typeof catalog?.searchSku !== 'function' ||
+      typeof catalog?.getSkuDetail !== 'function' || typeof audit !== 'function' ||
+      !Number.isInteger(maxConcurrent) || maxConcurrent < 1 || maxConcurrent > 64) throw new TypeError('invalid integration dependencies');
+  const router = express.Router();
+  let inFlight = 0;
+  router.use((req,res,next) => {
+    res.set('Cache-Control','private, no-store');
+    res.set('X-Content-Type-Options','nosniff');
+    res.locals.integrationRequestId = randomUUID();
+    res.set('X-Request-Id',res.locals.integrationRequestId);
+    next();
+  });
+  function reject(res, status, code) {
+    return res.status(status).json({error:{code,request_id:res.locals.integrationRequestId}});
+  }
+  function endpoint(operation, parse, invoke) {
+    return async (req,res) => {
+      if (req.method !== 'GET') {res.set('Allow','GET');return reject(res,405,'METHOD_NOT_ALLOWED');}
+      if (inFlight >= maxConcurrent) {res.set('Retry-After','1');return reject(res,503,'BUSY');}
+      inFlight++;
+      const start = Date.now();
+      let grant, status=500, code='INTERNAL_ERROR';
+      try {
+        grant = await authenticate(req.get('Authorization'));
+        const result = await invoke(grant,parse(req));
+        status=200;code='OK';
+        return res.json({data:result,request_id:res.locals.integrationRequestId});
+      } catch (err) {
+        if (err instanceof IntegrationError && [400,401,403,404,409].includes(err.status)) {status=err.status;code=err.code;}
+        if (status===401) res.set('WWW-Authenticate','Bearer');
+        return reject(res,status,code);
+      } finally {
+        inFlight--;
+        // Do not log raw authorization, URL, query arguments, response or exception.
+        try { await audit({request_id:res.locals.integrationRequestId,operation,client_id:grant?.client_id ?? null,status,code,duration_ms:Date.now()-start}); } catch (_) {}
+      }
+    };
+  }
+  function queryFields(req, allowed) {
+    const q=req.query;
+    if(Object.keys(q).some(k=>!allowed.includes(k)||typeof q[k]!=='string')) throw new IntegrationError('INVALID_INPUT',400);
+    return q;
+  }
+  function integer(value) {
+    if(value===undefined) return undefined;
+    if(!/^\d{1,5}$/.test(value)) throw new IntegrationError('INVALID_INPUT',400);
+    return Number(value);
+  }
+  router.all('/skus',endpoint('search_sku',req=>{
+    const q=queryFields(req,['keyword','brand','limit','offset']);
+    return {keyword:q.keyword,brand:q.brand,limit:integer(q.limit),offset:integer(q.offset)};
+  },(g,a)=>catalog.searchSku(g,a)));
+  router.all('/skus/:sku_code',endpoint('get_sku_detail',req=>{
+    const q=queryFields(req,['brand']);
+    return {sku_code:req.params.sku_code,brand:q.brand};
+  },(g,a)=>catalog.getSkuDetail(g,a)));
+  router.use((req,res)=>reject(res,404,'NOT_FOUND'));
+  router.use((err,req,res,next)=>{
+    if(res.headersSent) return next(err);
+    return reject(res,err instanceof URIError?400:500,err instanceof URIError?'INVALID_INPUT':'INTERNAL_ERROR');
+  });
+  return router;
+}
+module.exports = {createCatalogRouter};
