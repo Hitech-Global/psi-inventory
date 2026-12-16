@@ -24,6 +24,7 @@ function setup(t){
  for(const name of ['skus','inventory','purchase_orders','purchase_order_items','proforma_invoices','proforma_invoice_items','commercial_invoices','logistics_batches','packing_lists','packing_list_items']){
   const ddl=source.match(new RegExp('CREATE TABLE IF NOT EXISTS '+name+'\\s*\\([\\s\\S]*?\\n\\s{4}\\)'));assert.ok(ddl,name);db.exec(ddl[0]);
  }
+ db.exec("ALTER TABLE packing_lists ADD COLUMN logistics_batch_id TEXT DEFAULT ''");
  db.exec(`
  INSERT INTO skus(id,sku_code,brand) VALUES('s','RDM724','Redragon');
  INSERT INTO inventory(id,sku_code,country,warehouse,po_unconfirmed_pi_qty,pi_confirmed_unshipped_qty,in_transit_qty,weighted_avg_cost) VALUES('i','RDM724','Indonesia','Bekasi',7,11,13,999);
