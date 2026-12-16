@@ -175,7 +175,7 @@ test('does not silently map a supplier model when the IN sheet maps it to multip
 test('parses Netac-style ITEM/PART NO invoices with dual USD/CNY prices and no EAN column',()=>{
   const workbook={SheetNames:['PL','PI'],Sheets:{
     PL:{rows:[['PACKING LIST']]},
-    PI:{rows:[['NETAC TECHNOLOGY CO., LTD.'],['PROFORMA INVOICE'],[],['Marks& NOS.','ITEM/PART NO.','Description','QTY. (PCS)','Unit Price (US$)','Unit Price (CNY)','Amount (US$)','Amount (CNY)','HS CODE'],['N/M','NT02P500PRO-032G-R','P500 Extreme Pro 32GB',20,4.88,32.74,'','',85235111],['N/M','NT02P500STN-016G-S','P500 Standard 16GB',120,4.15,27.84,'','',85235111],['TOTAL:','','',140,'','','','','']] }
+    PI:{rows:[['NETAC TECHNOLOGY CO., LTD.'],['COMMERCIAL INVOICE'],[],['Marks& NOS.','ITEM/PART NO.','Description','QTY. (PCS)','Unit Price (US$)','Unit Price (CNY)','Amount (US$)','Amount (CNY)','HS CODE'],['N/M','NT02P500PRO-032G-R','P500 Extreme Pro 32GB',20,4.88,32.74,'','',85235111],['N/M','NT02P500STN-016G-S','P500 Standard 16GB',120,4.15,27.84,'','',85235111],['TOTAL:','','',140,'','','','','']] }
   }};
   const parsed=parser.parseSupplierInvoiceWorkbook(workbook,fakeXlsx());
   assert.equal(parsed.sheet_name,'PI');assert.deepEqual(parsed.currencies,['USD','RMB']);assert.equal(parsed.currency,'');

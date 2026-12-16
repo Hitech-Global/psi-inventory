@@ -27,7 +27,7 @@ test('supplier PI preview aligns all source, EAN, SKU and quantity columns to th
   assert.ok(renderer.includes('record.discount'));
 });
 
-test('supplier PI importer parses IN EAN, loads SKU master, and maps invoice quantity and unit price',()=>{
+test('supplier PI importer selects the matching source currency and maps invoice quantity and unit price',()=>{
   const handlerStart=app.indexOf('async function handleSupplierPIFile(file){');
   const handlerEnd=app.indexOf('\nfunction updateSupplierPIManualSku',handlerStart);
   const handler=app.slice(handlerStart,handlerEnd);
@@ -38,10 +38,12 @@ test('supplier PI importer parses IN EAN, loads SKU master, and maps invoice qua
   assert.ok(handler.includes('row.brand||\'\''));
   assert.ok(handler.includes('mapSupplierInvoiceItemsToSkus'));
   assert.ok(handler.includes('pi_confirmed_qty:Number(item.total_qty)'));
-  assert.ok(handler.includes('unit_price:Number(item.unit_price)'));
-  assert.ok(handler.includes('currencySelect.value=invoice.currency'));
-  assert.ok(handler.includes('if(!supported)currencyError='));
+  assert.ok(handler.includes('selectSupplierInvoicePrice'));
+  assert.ok(handler.includes('unit_price:Number(selectedPrice.unit_price)||0'));
+  assert.ok(handler.includes('currencySelect.value=targetCurrency'));
+  assert.ok(handler.includes('currencyOptions.includes(targetCurrency)'));
   assert.ok(app.includes('function refreshSupplierPICurrencyValidation()'));
+  assert.ok(app.includes('selectSupplierInvoicePrice'));
   assert.ok(app.includes('recomputeCmpFooter();refreshSupplierPICurrencyValidation()'));
 });
 
