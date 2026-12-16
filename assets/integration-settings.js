@@ -1,0 +1,157 @@
+/* Isolated integration settings component. Host supplies authenticated admin adapter and reference options. */
+(function(root,factory){if(typeof module==='object'&&module.exports)module.exports=factory();else root.PsiIntegrationSettings=factory()})(typeof globalThis!=='undefined'?globalThis:this,function(){
+ 'use strict';
+ const labels={
+ title:['系统集成','Integrations','Integrasi'],subtitle:['管理系统访问凭证与只读权限','Manage service credentials and read-only access','Kelola kredensial dan akses hanya-baca'],
+ create:['创建凭证','Create credential','Buat kredensial'],refresh:['刷新','Refresh','Muat ulang'],search:['搜索已加载的凭证','Search loaded credentials','Cari kredensial yang dimuat'],
+ all:['全部状态','All statuses','Semua status'],active:['有效','Active','Aktif'],expired:['已过期','Expired','Kedaluwarsa'],revoked:['已撤销','Revoked','Dicabut'],
+ loading:['加载中…','Loading…','Memuat…'],empty:['暂无凭证','No credentials yet','Belum ada kredensial'],noMatch:['没有匹配的凭证','No matching credentials','Tidak ada kredensial yang cocok'],
+ retry:['重试','Retry','Coba lagi'],readFailed:['加载失败，已有数据保留。','Could not load. Existing data is retained.','Gagal memuat. Data sebelumnya tetap tersedia.'],
+ loadMore:['加载更多','Load more','Muat lagi'],client:['系统标识','System identifier','ID sistem'],scopes:['数据权限','Data permissions','Izin data'],
+ brands:['品牌','Brands','Merek'],locations:['国家与仓库','Country & warehouse','Negara & gudang'],countries:['销售数据国家权限','Sales country access','Akses negara penjualan'],
+ ttl:['有效期','Expires in','Masa berlaku'],days:['天','days','hari'],cancel:['取消','Cancel','Batal'],issue:['确认创建','Create','Buat'],
+ revoke:['撤销','Revoke','Cabut'],revokeTitle:['撤销凭证？','Revoke credential?','Cabut kredensial?'],revokeNote:['撤销后该凭证将立即失效，此操作不可恢复。','Access ends immediately. This cannot be undone.','Akses segera berakhir. Tindakan ini tidak dapat dibatalkan.'],
+ secretTitle:['凭证已创建','Credential created','Kredensial dibuat'],secretNote:['密钥仅显示一次。请保存到接入系统的安全配置中，不要发给其他人。','Shown once. Store it in the connected system’s secure configuration. Do not share it.','Ditampilkan sekali. Simpan di konfigurasi aman sistem terhubung. Jangan bagikan.'],
+ copy:['复制密钥','Copy secret','Salin rahasia'],copied:['已复制','Copied','Disalin'],copyFailed:['复制失败，请手动选中复制。','Copy failed. Select and copy manually.','Gagal menyalin. Pilih dan salin manual.'],
+ done:['完成','Done','Selesai'],busy:['处理中…','Working…','Memproses…'],invalid:['请填写系统标识并选择所需的数据、品牌及范围。','Enter a system ID and select the required scopes, brands and access boundaries.','Isi ID sistem dan pilih izin, merek, serta batas akses.'],
+ uncertain:['操作结果未确认。请先刷新并检查记录，不要重复创建。','Outcome unconfirmed. Refresh and check the list before repeating.','Hasil belum dikonfirmasi. Muat ulang dan periksa daftar sebelum mengulangi.'],
+ revokeUncertain:['撤销结果未确认，请刷新核对。','Revocation unconfirmed. Refresh to verify.','Pencabutan belum dikonfirmasi. Muat ulang untuk memeriksa.'],
+ costHint:['敏感成本数据，独立授权。','Sensitive cost data; separate permission.','Data biaya sensitif; izin terpisah.'],
+ salesHint:['销售数据按国家授权，仓库权限不等于销售权限。','Sales access is country-level, independent of warehouse access.','Akses penjualan berdasarkan negara, terpisah dari akses gudang.'],
+ locationHint:['按国家与仓库组合授权。','Grant access by exact country and warehouse pair.','Berikan akses berdasarkan pasangan negara dan gudang.'],
+ sku:['SKU 主数据','SKU master','Master SKU'],inventory:['库存','Inventory','Stok'],wac:['WAC 成本','WAC cost','Biaya WAC'],sales:['销售数量','Sales quantity','Jumlah penjualan'],procurement:['采购及物流','Procurement & logistics','Pembelian & logistik'],
+ readonly:['只读','Read-only','Hanya-baca'],expires:['到期时间','Expiry','Kedaluwarsa'],none:['无','None','Tidak ada'],referenceEmpty:['没有可授权选项','No available options','Tidak ada opsi yang tersedia'],
+ leaveSecret:['请先确认已安全保存密钥。','Confirm that you saved the secret securely.','Pastikan rahasia sudah disimpan dengan aman.'],saved:['我已安全保存密钥','I have stored the secret securely','Saya telah menyimpan rahasia dengan aman'],
+ loaded:['已加载凭证','Credentials loaded','Kredensial dimuat'],filtered:['匹配结果','Matches','Hasil cocok'],scopeCount:['项权限','scopes','izin'],noAccess:['暂无可用权限','No available access','Tidak ada akses tersedia']
+ };
+ const scopeKeys={'sku:read':'sku','inventory:read':'inventory','wac:read':'wac','sales:read':'sales','procurement:read':'procurement'};
+ const locScopes=new Set(['inventory:read','wac:read','procurement:read']);
+ function credentialStatus(r,now){return r.active!==true?'revoked':Number(r.expires_at_ms)<=now?'expired':'active'}
+ function filterRows(rows,search,status,now){
+  const q=search.trim().toLowerCase();
+  return rows.filter(r=>(status==='all'||credentialStatus(r,now)===status)&&(!q||[r.client_id,r.credential_id,...(r.brands||[]),...(r.scopes||[])].join(' ').toLowerCase().includes(q)));
+ }
+ function buildPayload(draft){
+  const scopes=[...draft.scopes],brands=[...draft.brands],locations=scopes.some(s=>locScopes.has(s))?[...draft.locations]:[],countries=scopes.includes('sales:read')?[...draft.countries]:[];
+  if(!/^[A-Za-z0-9_-]{1,100}$/.test(draft.client_id.trim())||!scopes.length||scopes.some(s=>!Object.hasOwn(scopeKeys,s))||!brands.length||(scopes.some(s=>locScopes.has(s))&&!locations.length)||(scopes.includes('sales:read')&&!countries.length)||![7,30,90].includes(draft.days))return null;
+  return {client_id:draft.client_id.trim(),scopes,brands,locations,countries,ttl_ms:draft.days*86400000};
+ }
+ function mount(host,{adapter,reference={},language='zh',now=Date.now,clipboard}={}){
+  if(!host||!adapter||['list','issue','revoke'].some(k=>typeof adapter[k]!=='function'))throw new TypeError('integration settings requires an admin adapter');
+  const doc=host.ownerDocument,win=doc.defaultView;
+  let lang=['en','id'].includes(language)?language:'zh',rows=[],offset=0,hasMore=false,query='',status='all',loading=false,writing=false,blocked=false,destroyed=false,request=0,controller=null,lastError=false,dialogKind='',secret=null,returnFocus=null;
+  const t=k=>labels[k]?.[lang==='en'?1:lang==='id'?2:0]||k;
+  const el=(tag,cls,text)=>{const n=doc.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n};
+  const button=(key,fn,cls='psi-int-btn')=>{const b=el('button',cls,t(key));b.type='button';b.addEventListener('click',fn);return b};
+  const root=el('section','psi-int');root.setAttribute('aria-label',t('title'));host.replaceChildren(root);
+  const header=el('header','psi-int-header'),heading=el('div');heading.append(el('h1','',t('title')),el('p','psi-int-muted',t('subtitle')));header.append(heading);
+  const actions=el('div','psi-int-actions'),refresh=button('refresh',()=>load(false)),create=button('create',openCreate,'psi-int-btn psi-int-primary');actions.append(refresh,create);header.append(actions);root.append(header);
+  const tools=el('div','psi-int-toolbar'),search=el('input','psi-int-search');search.type='search';search.placeholder=t('search');search.setAttribute('aria-label',t('search'));
+  const filter=el('select','psi-int-select');filter.setAttribute('aria-label',t('all'));for(const k of ['all','active','expired','revoked']){const o=el('option','',t(k));o.value=k;filter.append(o)}tools.append(search,filter);root.append(tools);
+  const live=el('div','psi-int-live');live.setAttribute('role','status');live.setAttribute('aria-live','polite');root.append(live);
+  const list=el('div','psi-int-list');list.setAttribute('aria-busy','false');root.append(list);
+  const more=button('loadMore',()=>load(true));more.hidden=true;root.append(more);
+  const dialog=el('dialog','psi-int-dialog');dialog.setAttribute('aria-labelledby','psi-int-dialog-title');root.append(dialog);
+  const setLive=(message,error=false)=>{live.textContent=message;live.classList.toggle('psi-int-error',error)};
+  function controls(){refresh.disabled=writing;create.disabled=writing||blocked||loading&&rows.length===0;more.disabled=loading||writing;more.hidden=!hasMore;list.setAttribute('aria-busy',String(loading));}
+  function renderList(){
+   const matches=filterRows(rows,query,status,now());list.replaceChildren();
+   if(!matches.length){list.append(el('p','psi-int-empty',t(loading?'loading':lastError?'readFailed':rows.length?'noMatch':'empty')));}
+   for(const r of matches){
+    const card=el('article','psi-int-row'),info=el('div','psi-int-info'),top=el('div','psi-int-row-title'),state=credentialStatus(r,now());
+    top.append(el('strong','',r.client_id),el('span','psi-int-status psi-int-status-'+state,t(state)));info.append(top);
+    const scopeText=(r.scopes||[]).map(s=>t(scopeKeys[s]||s)).join(' · ');
+    info.append(el('p','psi-int-muted',scopeText||t('noAccess')),el('p','psi-int-meta',(r.brands||[]).join(' · ')));
+    const locations=(r.locations||[]).map(l=>l.country+' / '+l.warehouse),countries=r.countries||[];
+    if(locations.length)info.append(el('p','psi-int-meta',t('locations')+': '+locations.join(' · ')));
+    if(countries.length)info.append(el('p','psi-int-meta',t('countries')+': '+countries.join(' · ')));
+    const expiry=new Date(r.expires_at_ms);info.append(el('p','psi-int-meta',t('expires')+': '+(Number.isFinite(expiry.getTime())?expiry.toLocaleString(lang==='zh'?'zh-CN':lang==='id'?'id-ID':'en-GB'):'—')));
+    const revoke=button('revoke',()=>openRevoke(r),'psi-int-btn psi-int-quiet');revoke.disabled=writing||blocked||state==='revoked';revoke.setAttribute('aria-label',t('revoke')+' '+r.client_id);
+    card.append(info,revoke);list.append(card);
+   }
+   controls();
+   if(!loading&&!lastError&&!blocked)setLive(t('loaded')+' '+rows.length+' · '+t('filtered')+' '+matches.length);
+  }
+  async function load(append=false){
+   if(destroyed||writing||(append&&(loading||!hasMore)))return;
+   controller?.abort();controller=new win.AbortController();const seq=++request,start=append?offset:0;
+   loading=true;lastError=false;setLive(t('loading'));controls();if(!rows.length)renderList();
+   try{
+    const result=await adapter.list({limit:50,offset:start,signal:controller.signal});
+    if(destroyed||seq!==request)return;
+    if(!Array.isArray(result)||result.some(r=>!r||typeof r.client_id!=='string'||typeof r.credential_id!=='string'))throw Error('INVALID_LIST');
+    const next=append?[...rows,...result]:result;
+    rows=[...new Map(next.map(r=>[r.credential_id,r])).values()];offset=start+result.length;hasMore=result.length===50;blocked=false;
+   }catch(e){if(destroyed||seq!==request)return;lastError=true;setLive(t('readFailed'),true);}
+   finally{if(!destroyed&&seq===request){loading=false;renderList();}}
+  }
+  function closeDialog(){if(writing)return;secret=null;dialogKind='';dialog.close();dialog.replaceChildren();if(returnFocus?.isConnected)returnFocus.focus();else create.focus();}
+  dialog.addEventListener('cancel',e=>{e.preventDefault();if(!writing&&dialogKind!=='secret')closeDialog();});
+  function show(title,body,footer,focus){if(!dialog.open)returnFocus=doc.activeElement;dialog.replaceChildren();const h=el('h2','',''+title);h.id='psi-int-dialog-title';dialog.append(h,body,footer);if(!dialog.open)dialog.showModal();focus?.focus();}
+  function setDialogBusy(v){writing=v;controls();for(const n of dialog.querySelectorAll('button,input,select'))n.disabled=v;dialog.setAttribute('aria-busy',String(v));}
+  function beginWrite(){controller?.abort();request++;loading=false;setDialogBusy(true)}
+  function writeFailed(message){writing=false;blocked=true;dialogKind='';secret=null;dialog.close();dialog.replaceChildren();renderList();setLive(t(message),true);refresh.focus();}
+  function openCreate(){
+   if(writing||blocked||destroyed)return;
+   dialogKind='create';
+   const form=el('form','psi-int-form'),footer=el('div','psi-int-dialog-actions');
+   form.addEventListener('submit',e=>{e.preventDefault();submit()});
+   const input=el('input','psi-int-input');input.maxLength=100;input.autocomplete='off';input.spellcheck=false;input.required=true;input.id='psi-int-client';
+   const label=el('label','psi-int-label',t('client'));label.htmlFor=input.id;form.append(label,input);
+   const draft={client_id:'',scopes:new Set(),brands:new Set(),locations:new Set(),countries:new Set(),days:30};
+   const group=(name,options,selection,describe)=>{
+    const f=el('fieldset','psi-int-fieldset');f.append(el('legend','',t(name)));
+    if(!options.length)f.append(el('p','psi-int-muted',t('referenceEmpty')));
+    for(const option of options){
+     const lab=el('label','psi-int-check'),box=el('input');box.type='checkbox';const desc=el('span');desc.append(el('span','',option.label));if(describe&&option.hint)desc.append(el('small','psi-int-muted',option.hint));
+     lab.append(box,desc);f.append(lab);box.addEventListener('change',()=>{if(box.checked)selection.add(option.value);else selection.delete(option.value);validate()});
+    }return f;
+   };
+   const scopes=group('scopes',Object.entries(scopeKeys).map(([value,k])=>({value,label:t(k),hint:k==='wac'?t('costHint'):''})),draft.scopes,true);form.append(scopes);
+   const brands=group('brands',(reference.brands||[]).map(v=>({value:v,label:v})),draft.brands);form.append(brands);
+   const locations=group('locations',(reference.locations||[]).map(v=>({value:v,label:v.country+' / '+v.warehouse})),draft.locations);locations.append(el('p','psi-int-muted',t('locationHint')));form.append(locations);
+   const countries=group('countries',(reference.countries||[]).map(v=>({value:v,label:v})),draft.countries);countries.append(el('p','psi-int-muted',t('salesHint')));form.append(countries);
+   const ttl=el('select','psi-int-select');ttl.id='psi-int-ttl';for(const d of [7,30,90]){const o=el('option','',d+' '+t('days'));o.value=String(d);ttl.append(o)}ttl.value='30';const ttlLabel=el('label','psi-int-label',t('ttl'));ttlLabel.htmlFor=ttl.id;form.append(ttlLabel,ttl);
+   const error=el('p','psi-int-muted');error.setAttribute('aria-live','polite');form.append(error);
+   const cancel=button('cancel',closeDialog),save=button('issue',submit,'psi-int-btn psi-int-primary');footer.append(cancel,save);
+   input.addEventListener('input',validate);ttl.addEventListener('change',validate);
+   function payload(){draft.client_id=input.value;draft.days=Number(ttl.value);return buildPayload(draft)}
+   function validate(){locations.hidden=!Array.from(draft.scopes).some(s=>locScopes.has(s));countries.hidden=!draft.scopes.has('sales:read');save.disabled=writing||!payload();error.textContent=save.disabled&&!writing?t('invalid'):''}
+   async function submit(){
+    if(writing||destroyed)return;const data=payload();if(!data){validate();return}
+    beginWrite();save.textContent=t('busy');
+    try{
+     const result=await adapter.issue(data);
+     if(destroyed)return;
+     if(!result||typeof result.token!=='string'||!result.token||typeof result.credential_id!=='string')throw Error('INVALID_ISSUE_RESULT');
+     writing=false;controls();openSecret(result.token);
+     await load(false);
+    }catch(e){if(!destroyed)writeFailed('uncertain')}
+   }
+   show(t('create'),form,footer,input);validate();
+  }
+  function openSecret(token){
+   dialogKind='secret';secret=token;const body=el('div','psi-int-form');body.append(el('p','psi-int-muted',t('secretNote')));
+   const field=el('textarea','psi-int-secret');field.readOnly=true;field.rows=3;field.value=secret;field.setAttribute('aria-label',t('secretTitle'));field.autocomplete='off';field.spellcheck=false;body.append(field);
+   const feedback=el('p','psi-int-muted');feedback.setAttribute('role','status');body.append(feedback);
+   const label=el('label','psi-int-check'),check=el('input');check.type='checkbox';label.append(check,el('span','',t('saved')));body.append(label);
+   const footer=el('div','psi-int-dialog-actions'),copy=button('copy',async()=>{try{const fn=clipboard||(v=>win.navigator.clipboard.writeText(v));await fn(secret);if(!destroyed&&dialogKind==='secret')feedback.textContent=t('copied')}catch(e){if(!destroyed&&dialogKind==='secret'){feedback.textContent=t('copyFailed');field.focus();field.select()}}});
+   const done=button('done',()=>{if(check.checked){field.value='';closeDialog()}},'psi-int-btn psi-int-primary');done.disabled=true;check.addEventListener('change',()=>{done.disabled=!check.checked});footer.append(copy,done);show(t('secretTitle'),body,footer,copy);
+  }
+  function openRevoke(r){
+   if(writing||blocked||destroyed)return;
+   dialogKind='revoke';const body=el('div','psi-int-form');body.append(el('strong','',r.client_id),el('p','psi-int-muted',t('revokeNote')));
+   const footer=el('div','psi-int-dialog-actions'),cancel=button('cancel',closeDialog),confirm=button('revoke',async()=>{
+    if(writing||destroyed)return;beginWrite();confirm.textContent=t('busy');
+    try{await adapter.revoke(r.credential_id);if(destroyed)return;writing=false;closeDialog();await load(false)}
+    catch(e){if(!destroyed)writeFailed('revokeUncertain')}
+   },'psi-int-btn psi-int-danger');footer.append(cancel,confirm);show(t('revokeTitle'),body,footer,cancel);
+  }
+  search.addEventListener('input',()=>{query=search.value;renderList()});
+  filter.addEventListener('change',()=>{status=filter.value;renderList()});
+  root.addEventListener('keydown',e=>{if(e.key==='/'&&!dialog.open&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)){e.preventDefault();search.focus()}});
+  load(false);
+  return Object.freeze({refresh:()=>load(false),destroy(){destroyed=true;controller?.abort();request++;secret=null;if(dialog.open)dialog.close();host.replaceChildren();}});
+ }
+ return {mount,buildPayload,filterRows,credentialStatus,labels};
+});
