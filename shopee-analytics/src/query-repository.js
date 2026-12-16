@@ -319,8 +319,9 @@ class ShopeeQueryRepository {
         countryName: countryName(row.country_code, row.country_name),
         brandCode: row.brand_code,
         brandName: row.brand_name,
-        currency: resolveShopCurrency(row),
-        currencySource: describeShopCurrency(row).source,
+        // ★ 这里不推断币种：经营概览按币种分桶，档案没填的店就得单独落一桶
+        //   （dimensions.currencies 里的 null），不能被算进某个市场的币种里。
+        currency: row.currency,
         timezone: resolveShopTimezone(row),
         timezoneSource: describeShopTimezone(row).source,
         timezoneConfigured: Boolean(String(row.timezone || '').trim()),

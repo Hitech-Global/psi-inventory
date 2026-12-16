@@ -109,11 +109,15 @@ test('视频与直播：空币种的店按国家推币种后，折人民币算�
   assert.ok(Math.abs(out.affiliateDaily[0].commissionCny - 10) < 0.01);
 });
 
-test('查询层：两处店铺币种都走推断，不再直接把空值传下去', () => {
+test('查询层：listShops 走推断；经营概览仍按原始档案币种分桶（缺的单独一桶）', () => {
   assert.ok(query.includes("require('./shop-currency')"), 'query-repository 要引推断模块');
   const mapped = query.match(/currency: resolveShopCurrency\(row\)/g) || [];
-  assert.equal(mapped.length, 2, 'listShops 与经营汇总两处都要推断');
+  assert.equal(mapped.length, 1, 'listShops 的店铺币种要推断');
   assert.ok(query.includes('currencySource: describeShopCurrency(row).source'), '要如实标出币种来源');
+  // getPortfolioOverview 的 dimensions.currencies 靠原始 row.currency 里的 null 说明「有店没填币种」，
+  // postgres.integration.cjs 也锁着这个口径 —— 那里不能改成推断值。
+  const overview = query.match(/getPortfolioOverview[\s\S]*?\n  \}\n/)[0];
+  assert.ok(overview.includes('currency: row.currency,'), '经营概览的币种分组保持原始值');
 });
 
 test('接口：/shop-content 仍按店铺币种带出并折算', () => {
