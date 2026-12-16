@@ -80,3 +80,22 @@ test('reference failure is independent of list and can be retried without losing
  Array.from(host.querySelectorAll('button')).find(b=>b.textContent==='Retry').click();await tick();
  assert.equal(calls,2);assert.equal(create.disabled,false);assert.match(host.textContent,/aftersales/);
 });
+
+test('cancel retains incomplete draft, navigation guard and restored filters exclude secrets',async t=>{
+ const a=setup(t,{list:async()=>[sample],issue:async()=>{},revoke:async()=>{}});
+ await tick();a.change(a.q('input[type=search]'),'after');a.change(a.q('.psi-int-toolbar select'),'active');
+ assert.deepEqual(a.ui.getViewState(),{query:'after',status:'active'});
+ assert.equal(a.ui.canLeave(),true);a.click('Create credential');assert.equal(a.ui.canLeave(),false);
+ a.change(a.q('#psi-int-client'),'unfinished');a.change(a.fieldset('Data permissions').querySelector('input'),true);
+ a.click('Cancel',a.q('dialog'));assert.equal(a.ui.canLeave(),true);
+ a.click('Create credential');assert.equal(a.q('#psi-int-client').value,'unfinished');assert.ok(a.fieldset('Data permissions').querySelector('input').checked);
+});
+test('uncertain issuance preserves the same request identity across retry and does not replay secret',async t=>{
+ const ids=[];
+ const a=setup(t,{list:async()=>[sample],issue:async data=>{ids.push(data.issue_request_id);if(ids.length===1)throw Error('timeout');throw Object.assign(Error('already processed'),{code:'ISSUE_ALREADY_PROCESSED'})},revoke:async()=>{}});
+ await tick();a.click('Create credential');a.change(a.q('#psi-int-client'),'draft-1');a.change(a.fieldset('Data permissions').querySelector('input'),true);a.change(a.fieldset('Brands').querySelector('input'),true);
+ a.click('Create',a.q('dialog'));await tick();a.click('Refresh');await tick();
+ a.click('Create credential');a.click('Create',a.q('dialog'));await tick();
+ assert.equal(ids.length,2);assert.match(ids[0],/^[a-f0-9]{32}$/);assert.equal(ids[0],ids[1]);assert.match(a.host.textContent,/This request was processed/);
+ assert.equal(a.q('textarea'),null);
+});
