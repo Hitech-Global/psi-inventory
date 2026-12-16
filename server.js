@@ -2135,6 +2135,9 @@ function adaptScopeToLots(dsfInv) {
 
 // 所有 /api 路由需要认证（公共鉴权前缀已在 apiAuth 内放行）
 app.use('/api', asyncHandler(apiAuth));
+// Integration admin preview is explicitly opt-in and remains behind the original session middleware.
+const integrationAdminRuntime = require('./integrations/admin-runtime').createAdminRuntime({express,sqliteRead:(s,p)=>query(s,p).rows,sqliteWrite:(s,p)=>run(s,p),audit:e=>console.info('[INTEGRATION-ADMIN]',JSON.stringify(e))});
+integrationAdminRuntime.mount(app);
 
 // 价格体系 API：独立维护国家/品牌/平台/店铺价格配置，不改动库存与 WAC 业务逻辑。
 priceSystemApi.registerPriceSystemRoutes(app, {
@@ -2246,7 +2249,7 @@ app.post('/api/auth/local/login', asyncHandler((req, res) => {
   createSessionForUser(res, user, ua, ip);
   const role = queryOne('SELECT * FROM roles WHERE id=?', [user.role_id]);
   const perms = role ? JSON.parse(role.permissions || '[]') : [];
-  res.json({ id: user.id, username: user.username, name: user.name, role_id: user.role_id, role_name: role ? role.name : '', status: user.status, permissions: perms, language_preference: normalizeLanguage(user.language_preference) });
+  res.json({ id: user.id, username: user.username, name: user.name, role_id: user.role_id, role_name: role ? role.name : '', status: user.status, permissions: perms, language_preference: normalizeLanguage(user.language_preference), integration_admin_enabled: integrationAdminRuntime.capability({id:user.id,status:user.status,role_id:user.role_id,permissions:perms}) });
 }));
 
 // 当前登录用户（pending 仅返回自身状态，业务接口由 apiAuth 拦截）
@@ -2261,7 +2264,8 @@ app.get('/api/me', asyncHandler((req, res) => {
     status: user.status, email: user.email, auth_source: user.auth_source,
     language_preference: normalizeLanguage(user.language_preference),
     permissions: req.currentUserPermissions || (role ? JSON.parse(role.permissions || '[]') : []),
-    data_scope: req.currentUserDataScope || null
+    data_scope: req.currentUserDataScope || null,
+    integration_admin_enabled: integrationAdminRuntime.capability({id:user.id,status:user.status,role_id:user.role_id,permissions:req.currentUserPermissions})
   });
 }));
 

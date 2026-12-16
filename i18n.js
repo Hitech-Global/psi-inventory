@@ -7496,3 +7496,7 @@ Object.assign(window.I18N.dict.id, {
   "inv.adapter.zhisu_parse_failed": "Penguraian file stok Zhisu gagal.",
   "inv.adapter.zhisu_read_failed": "File stok Zhisu tidak dapat dibaca. Unggah ulang."
 });
+
+// Integration admin navigation label (feature gated).
+window.I18N.dict.en['nav.integrations']='Integrations';
+window.I18N.dict.id['nav.integrations']='Integrasi';
