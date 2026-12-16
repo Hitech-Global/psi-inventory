@@ -35,7 +35,7 @@ PSI is authoritative for SKU, country/warehouse inventory, WAC, procurement, sal
 
 ## Current status
 
-The feature branch contains credential storage, service authentication, SKU, exact-location inventory, confirmed WAC history, aggregate sales, procurement and the isolated Express router. 37 integration tests passed in a temporary checkout with SQLite and real loopback HTTP. Production is unchanged; no route is mounted in server.js.
+The feature branch contains credential storage, service authentication, SKU, exact-location inventory, confirmed WAC history, aggregate sales, procurement and the isolated Express router. 40 integration tests passed in a temporary checkout with SQLite and real loopback HTTP. Production is unchanged; no route is mounted in server.js.
 
 ### Read-only REST contract (test environment)
 
@@ -64,4 +64,8 @@ Still required: PostgreSQL execution, production admin permission binding, schem
 
 Standalone frontend component: assets/integration-settings.js and assets/integration-settings.css. The host must supply a trusted admin adapter (list, issue, revoke) plus authorized reference choices. No production navigation, admin API, or credentials are wired by this component. Language is supplied at mount time (zh/en/id). Local search applies to loaded records only; pagination is explicit. Refresh preserves displayed rows and ignores stale replies, create strips unnecessary access boundaries, mutation uncertainty blocks retries until refresh, and an unconfirmed non-secret draft is restored. Secret is displayed once in the component, requires explicit acknowledgement, and is removed on close/destroy. Native dialog focus, keyboard access, responsive styling and reduced motion are supported.
 
-Tested in jsdom (5 tests) and real local Chrome via playwright-core (1 test, narrow viewport and keyboard/modal flow). All 37 integration tests passed in the temporary checkout. UI adapters in those tests use fixtures; no live credentials were created. Host admin API/CSRF binding, reference authorization, integration with actual PSI navigation/language lifecycle, real data, desktop/mobile visual review and measured performance targets still require verification.
+Tested in jsdom (5 tests) and real local Chrome via playwright-core (1 test, narrow viewport and keyboard/modal flow). All 40 integration tests passed in the temporary checkout. UI adapters in those tests use fixtures; no live credentials were created. Host admin API/CSRF binding, reference authorization, integration with actual PSI navigation/language lifecycle, real data, desktop/mobile visual review and measured performance targets still require verification.
+
+### Admin API and independent reference loading
+
+Standalone admin router at the proposed /api/integrations/admin/v1 namespace uses trusted session request fields, requires role_admin and system_config, and additionally requires cost_view for WAC grants. Mutations require an explicitly allowed Origin, and grants are revalidated against source reference data. The browser adapter uses same-origin credentials, no-store, abortable reads and a 10-second request deadline, without mutation retries. Reference choices load separately from the credential list and can be retried independently; native Enter submission verified in real Chrome. The complete integration suite passed 40/40 in the temporary environment. The session middleware in admin HTTP tests is a fixture, not the production PSI session stack. No routes, migration, live credentials or navigation are enabled in production. Production identity binding, durable audit, duplicate issuance protection across sessions, PostgreSQL and actual browser navigation lifecycle still require verification.
