@@ -1,0 +1,38 @@
+# PSI Integrations v1 / 系统集成规范
+
+Status: foundation in development; not enabled in production.
+
+## Architecture
+
+PSI is authoritative for SKU, country/warehouse inventory, WAC, procurement, sales and incoming stock. Aftersales owns RMA and service records. Other systems consume PSI through a versioned HTTPS REST API; AI clients use a remote MCP server. Both adapters must call the same scoped read services. No direct database access by consumers, no duplication of business formulas.
+
+## Security gates
+
+- Explicit server-side service identities; per-client credentials, hashed at rest, expiration and revocation. No browser-stored service secret, no X-User-* impersonation and no admin session reuse.
+- Explicit nonempty scopes and data allowlists; deny by default. SKU catalog is global and brand-scoped; country/warehouse-scoped data requires separate checks. Cost and monetary fields require separate permission; no raw SELECT * response.
+- v1 is read-only. No create, update, delete or arbitrary SQL tools. Do not expose credentials, personal data, customer-level sales or full supplier documents.
+- Redacted audit trail, bounded rate/concurrency, request timeout, pagination, stable error codes and request IDs. No sensitive values in logs. Credential management must use existing admin permissions and CSRF protections.
+- REST /api/integrations/v1 is a proposed namespace; MCP transport and authentication are to be implemented using a supported SDK and verified client compatibility. No public endpoint before authorization and integration tests pass.
+- Existing PSI business computations, routes, import logic and permission semantics stay unchanged.
+
+## Implementation order
+
+1. Scoped catalog service (search_sku, get_sku_detail); first verify real SQLite and PostgreSQL queries and schema.
+2. Scoped service identity and REST adapters with authentication, revocation, auditing and cross-scope tests.
+3. Inventory, WAC and aggregate sales read services using existing definitions. Inventory uses exact warehouse and SKU; WAC uses authoritative country/warehouse/time keys, currency and confirmed records. Missing cost is null, never zero. No guessed exchange rate or averaging.
+4. MCP adapter and protocol/client tests; only approved read tools.
+5. Aftersales server-side adapter. Interactive SKU search with stale-response cancellation; existing record remains usable when PSI unavailable. Capture cost snapshot and source date upon confirmed financial posting; never overwrite historical cost.
+6. Integrations admin UI, Chinese/English/Indonesian, then production canary and rollback checks.
+
+## Shared Mac-level experience standard
+
+- Efficiency first: primary action visible, no redundant confirmations for safe actions; destructive actions require confirmation and permission.
+- Consistent components, typography, spacing, field validation, keyboard focus, search and shortcuts; no unexpected reload or jumping layout.
+- Render shell immediately; defer heavy or sensitive data, cache only with correct identity and scope, deduplicate requests, cancel stale searches. Show localized loading, empty, error and retry states; retain user input.
+- Proposed acceptance targets (measure under representative warm conditions, not promises): interaction acknowledgement within 100 ms, simple cached navigation within 200 ms, common read endpoints p95 within 500 ms where infrastructure permits. Record baseline and regression metrics, distinguish cold starts.
+- Integrations UI: list connected systems, status and last call, scopes, countries, brands, warehouses, token creation/rotation/revocation, redacted call history and test connection. Credentials are displayed only once; cost controls separate. Respect three languages, keyboard and accessibility.
+- Release gates: authorization tests, no financial/import formula regressions, browser interaction tests, cold/warm performance, no leaked secrets, verified production commit, rollback path.
+
+## Current status
+
+The standalone scoped SKU catalog service and mock-adapter unit tests are present on the feature branch. They are not mounted as HTTP routes, not a running MCP server, and do not connect to Aftersales yet. Production is unchanged.
