@@ -13663,7 +13663,7 @@ function openSupplierPIImport(){
         '<div style="margin-top:12px;padding:12px 14px;background:#f0f5ff;border:1px solid #adc6ff;border-radius:6px;font-size:12px;color:#333">'+
           t('gen.L5579.1','<div style="font-weight:600;margin-bottom:6px">导入说明</div>')+
           '<div style="line-height:1.8">'+
-            t('procurement.supplier_pi.import_hint','• 支持标准模板（SKU、PI确认数量、PI确认单价、PI折扣），也支持供应商CI/IN文件（Model No.、EAN CODE、Total Qty、Unit Price）；导入CI/IN前请先选择PI品牌')+'<br>'+
+            t('procurement.supplier_pi.import_hint','• 支持标准模板，也支持供应商原始PI/IN/CI单据（ITEM/PART NO.、Part No.、Model No.、QTY/Quantity、Unit Price）；支持USD/CNY双币种单价，EAN不是必填项。双币种按当前PI币种读取；导入前请先选择PI品牌并核对币种')+'<br>'+
             t('gen.L5582.1','• 系统按 <b>SKU</b> 与下方「PO vs PI 合并对比」表匹配：已存在的 SKU 直接回填 PI 列，未匹配的 SKU 作为新增行加入<br>')+
             t('gen.L5583.1','• 导入仅在当前新建 PI 弹窗内填充，不会单独入库；点「创建」后才落库<br>')+
             t('gen.L5584.1','• 与 PO 的差异将自动重算')+
@@ -13732,7 +13732,7 @@ function validateSupplierPIImportRecord(record){
     errors.push(t("app.935", "PI折扣需在 0~1 之间"));
   }
   if(window._supplierPiImportSource==='supplier_invoice'&&record._hasUnitPrice===false){
-    errors.push('供应商IN/CI单价为空，请核对原始文件');
+    errors.push('供应商原始单据单价为空，请核对原始文件');
   }
   if(record._currencyError)errors.push(record._currencyError);
   record._errors=errors;
@@ -13857,7 +13857,7 @@ async function submitSupplierPIImport(){
   if(!valid.length){showToast(t('gen.L5657.1','没有可导入的有效数据'),'danger');return;}
   if(window._supplierPiImportSource==='supplier_invoice'){
     if(records.some(record=>record._errors.length)){
-      showToast('供应商IN/CI文件仍有未匹配或异常行，请先完成全部SKU匹配；系统不会静默跳过商品','warning');
+      showToast('供应商原始单据仍有未匹配或异常行，请先完成全部SKU匹配；系统不会静默跳过商品','warning');
       return;
     }
     const seen=new Set();
@@ -13868,7 +13868,7 @@ async function submitSupplierPIImport(){
       return false;
     });
     if(duplicate){
-      showToast('同一内部SKU在供应商IN/CI中出现多行，请先核对并合并后再导入：'+duplicate.sku_code,'warning');
+      showToast('同一内部SKU在供应商原始单据中出现多行，请先核对并合并后再导入：'+duplicate.sku_code,'warning');
       return;
     }
   }
