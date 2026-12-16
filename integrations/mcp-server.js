@@ -5,7 +5,7 @@ const {IntegrationError}=require('./catalog-service');
 const txt=z.string().trim().min(1).max(150);
 const limit=z.number().int().min(1).max(50).optional(),offset=z.number().int().min(0).max(5000).optional();
 const location={sku_code:txt,brand:txt,country:txt,warehouse:txt};
-function createPsiMcpServer({grant,catalog,stockCost,sales,audit=()=>{}}={}){
+function createPsiMcpServer({grant,catalog,stockCost,sales,procurement,audit=()=>{}}={}){
  if(!grant||!Array.isArray(grant.scopes)||!catalog||!stockCost||!sales)throw new TypeError('authenticated grant and read services required');
  const server=new McpServer({name:'psi-integrations',version:'1.0.0'},{maxToolInputElements:30});
  const register=(scope,name,description,inputSchema,invoke)=>{
@@ -27,6 +27,11 @@ function createPsiMcpServer({grant,catalog,stockCost,sales,audit=()=>{}}={}){
  register('inventory:read','get_inventory','Read recorded available and in-transit quantities for one exact country/warehouse/SKU. Not a reservation or stock movement.',location,(g,a)=>stockCost.getInventory(g,a));
  register('wac:read','get_confirmed_wac_history','Read confirmed WAC history, source ID, currency and dates for an exact location and SKU. Records are not an authoritative applicable-cost selection; do not use missing or ambiguous results for financial posting.',{...location,limit,offset},(g,a)=>stockCost.getConfirmedWacHistory(g,a));
  register('sales:read','get_sales_summary','Read aggregated valid-order quantity for authorized country and brand; no individual orders. Platform/store filters leave offline sales unaffected in total view.',{sku_code:txt,brand:txt,country:txt,start:txt,end:txt,tab:z.enum(['total','online','offline']).optional(),platform:txt.optional(),platform_store:txt.optional()},(g,a)=>sales.getSalesSummary(g,a));
+ if(procurement){
+  register('procurement:read','get_purchase_pipeline','Read stored PO-unconfirmed, PI-unshipped and in-transit quantities. Missing inventory row is null; no recalculation.',location,(g,a)=>procurement.getPurchasePipeline(g,a));
+  register('procurement:read','list_purchase_history','Read scoped PO or PI source lines and status, without financial amounts.',{...location,kind:z.enum(['po','pi']),limit,offset},(g,a)=>procurement.listPurchaseHistory(g,a));
+  register('procurement:read','list_shipment_batches','Read recorded logistics ETA and batch PL SKU quantities. Batch quantity is not remaining in-transit stock; ETA is not a promised warehouse arrival.',{...location,limit,offset},(g,a)=>procurement.listShipmentBatches(g,a));
+ }
  return server;
 }
 module.exports={createPsiMcpServer};
