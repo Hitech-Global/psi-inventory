@@ -21,6 +21,7 @@
  locationHint:['按国家与仓库组合授权。','Grant access by exact country and warehouse pair.','Berikan akses berdasarkan pasangan negara dan gudang.'],
  sku:['SKU 主数据','SKU master','Master SKU'],inventory:['库存','Inventory','Stok'],wac:['WAC 成本','WAC cost','Biaya WAC'],sales:['销售数量','Sales quantity','Jumlah penjualan'],procurement:['采购及物流','Procurement & logistics','Pembelian & logistik'],
  readonly:['只读','Read-only','Hanya-baca'],expires:['到期时间','Expiry','Kedaluwarsa'],none:['无','None','Tidak ada'],referenceEmpty:['没有可授权选项','No available options','Tidak ada opsi yang tersedia'],
+ draftRetained:['草稿已保留，下次创建可继续编辑。','Draft retained. Continue editing when you reopen.','Draf disimpan. Lanjutkan saat dibuka kembali.'],issueProcessed:['此请求已处理，密钥无法再次显示。请核对凭证，必要时撤销后重新创建。','This request was processed. The secret cannot be displayed again. Check the credential; revoke and recreate if needed.','Permintaan telah diproses. Rahasia tidak dapat ditampilkan lagi. Periksa kredensial; cabut dan buat ulang jika perlu.'],
  referenceLoading:['正在加载授权选项…','Loading access options…','Memuat opsi akses…'],referenceFailed:['授权选项加载失败，请重试。','Access options could not load. Retry.','Opsi akses gagal dimuat. Coba lagi.'],
  leaveSecret:['请先确认已安全保存密钥。','Confirm that you saved the secret securely.','Pastikan rahasia sudah disimpan dengan aman.'],saved:['我已安全保存密钥','I have stored the secret securely','Saya telah menyimpan rahasia dengan aman'],
  loaded:['已加载凭证','Credentials loaded','Kredensial dimuat'],filtered:['匹配结果','Matches','Hasil cocok'],scopeCount:['项权限','scopes','izin'],noAccess:['暂无可用权限','No available access','Tidak ada akses tersedia']
@@ -37,10 +38,10 @@
   if(!/^[A-Za-z0-9_-]{1,100}$/.test(draft.client_id.trim())||!scopes.length||scopes.some(s=>!Object.hasOwn(scopeKeys,s))||!brands.length||(scopes.some(s=>locScopes.has(s))&&!locations.length)||(scopes.includes('sales:read')&&!countries.length)||![7,30,90].includes(draft.days))return null;
   return {client_id:draft.client_id.trim(),scopes,brands,locations,countries,ttl_ms:draft.days*86400000};
  }
- function mount(host,{adapter,reference,language='zh',now=Date.now,clipboard}={}){
+ function mount(host,{adapter,reference,language='zh',now=Date.now,clipboard,viewState}={}){
   if(!host||!adapter||['list','issue','revoke'].some(k=>typeof adapter[k]!=='function'))throw new TypeError('integration settings requires an admin adapter');
   const doc=host.ownerDocument,win=doc.defaultView;
-  let lang=['en','id'].includes(language)?language:'zh',rows=[],offset=0,hasMore=false,query='',status='all',loading=false,writing=false,blocked=false,destroyed=false,request=0,controller=null,lastError=false,dialogKind='',secret=null,returnFocus=null,pendingDraft=null;
+  let lang=['en','id'].includes(language)?language:'zh',rows=[],offset=0,hasMore=false,query=typeof viewState?.query==='string'?viewState.query.slice(0,150):'',status=['all','active','expired','revoked'].includes(viewState?.status)?viewState.status:'all',loading=false,writing=false,blocked=false,destroyed=false,request=0,controller=null,lastError=false,dialogKind='',secret=null,returnFocus=null,pendingDraft=null,captureDraft=null,issueRequestId=null,uncertainDraft=false;
   let refReady=reference!==undefined,refRequest=0,refController=null;reference=reference||{};
   const t=k=>labels[k]?.[lang==='en'?1:lang==='id'?2:0]||k;
   const el=(tag,cls,text)=>{const n=doc.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n};
@@ -48,8 +49,8 @@
   const root=el('section','psi-int');root.setAttribute('aria-label',t('title'));host.replaceChildren(root);
   const header=el('header','psi-int-header'),heading=el('div');heading.append(el('h1','',t('title')),el('p','psi-int-muted',t('subtitle')));header.append(heading);
   const actions=el('div','psi-int-actions'),refresh=button('refresh',()=>load(false)),create=button('create',openCreate,'psi-int-btn psi-int-primary');actions.append(refresh,create);header.append(actions);root.append(header);
-  const tools=el('div','psi-int-toolbar'),search=el('input','psi-int-search');search.type='search';search.placeholder=t('search');search.setAttribute('aria-label',t('search'));
-  const filter=el('select','psi-int-select');filter.setAttribute('aria-label',t('all'));for(const k of ['all','active','expired','revoked']){const o=el('option','',t(k));o.value=k;filter.append(o)}tools.append(search,filter);root.append(tools);
+  const tools=el('div','psi-int-toolbar'),search=el('input','psi-int-search');search.type='search';search.value=query;search.maxLength=150;search.placeholder=t('search');search.setAttribute('aria-label',t('search'));
+  const filter=el('select','psi-int-select');filter.setAttribute('aria-label',t('all'));for(const k of ['all','active','expired','revoked']){const o=el('option','',t(k));o.value=k;filter.append(o)}filter.value=status;tools.append(search,filter);root.append(tools);
   const live=el('div','psi-int-live');live.setAttribute('role','status');live.setAttribute('aria-live','polite');root.append(live);
   const refNotice=el('div','psi-int-live');refNotice.setAttribute('role','status');refNotice.hidden=true;const refMessage=el('span');const retryRef=button('retry',()=>loadReference());retryRef.hidden=true;refNotice.append(refMessage,retryRef);root.append(refNotice);
   const list=el('div','psi-int-list');list.setAttribute('aria-busy','false');root.append(list);
@@ -101,7 +102,7 @@
    }catch(e){if(destroyed||seq!==request)return;lastError=true;setLive(t('readFailed'),true);}
    finally{if(!destroyed&&seq===request){loading=false;renderList();}}
   }
-  function closeDialog(){if(writing)return;secret=null;dialogKind='';dialog.close();dialog.replaceChildren();if(returnFocus?.isConnected)returnFocus.focus();else create.focus();}
+  function closeDialog(){if(writing)return;if(dialogKind==='create'&&captureDraft){pendingDraft=captureDraft();}captureDraft=null;secret=null;dialogKind='';dialog.close();dialog.replaceChildren();if(returnFocus?.isConnected)returnFocus.focus();else create.focus();}
   dialog.addEventListener('cancel',e=>{e.preventDefault();if(!writing&&dialogKind!=='secret')closeDialog();});
   function show(title,body,footer,focus){if(!dialog.open)returnFocus=doc.activeElement;dialog.replaceChildren();dialog.setAttribute('aria-busy','false');const h=el('h2','',''+title);h.id='psi-int-dialog-title';dialog.append(h,body,footer);if(!dialog.open)dialog.showModal();focus?.focus();}
   function setDialogBusy(v){writing=v;controls();for(const n of dialog.querySelectorAll('button,input,select'))n.disabled=v;dialog.setAttribute('aria-busy',String(v));}
@@ -115,7 +116,7 @@
    const input=el('input','psi-int-input');input.maxLength=100;input.autocomplete='off';input.spellcheck=false;input.required=true;input.id='psi-int-client';
    const label=el('label','psi-int-label',t('client'));label.htmlFor=input.id;form.append(label,input);
    const saved=pendingDraft;pendingDraft=null;
-   if(saved)form.append(el('p','psi-int-error',t('uncertain')));
+   if(saved&&uncertainDraft)form.append(el('p','psi-int-error',t('uncertain')));
    const draft={client_id:saved?.client_id||'',scopes:new Set(saved?.scopes||[]),brands:new Set(saved?.brands||[]),locations:new Set(),countries:new Set(saved?.countries||[]),days:saved?.ttl_ms? saved.ttl_ms/86400000:30};
    input.value=draft.client_id;
    for(const l of reference.locations||[])if(saved?.locations.some(s=>s.country===l.country&&s.warehouse===l.warehouse))draft.locations.add(l);
@@ -135,18 +136,21 @@
    const error=el('p','psi-int-muted');error.setAttribute('aria-live','polite');form.append(error);
    const cancel=button('cancel',closeDialog),save=button('issue',()=>{},'psi-int-btn psi-int-primary');save.type='submit';save.setAttribute('form',form.id);footer.append(cancel,save);
    input.addEventListener('input',validate);ttl.addEventListener('change',validate);
+   function snapshot(){return {client_id:input.value,scopes:[...draft.scopes],brands:[...draft.brands],locations:[...draft.locations],countries:[...draft.countries],ttl_ms:Number(ttl.value)*86400000}}
+   captureDraft=snapshot;
    function payload(){draft.client_id=input.value;draft.days=Number(ttl.value);return buildPayload(draft)}
    function validate(){locations.hidden=!Array.from(draft.scopes).some(s=>locScopes.has(s));countries.hidden=!draft.scopes.has('sales:read');save.disabled=writing||!payload();error.textContent=save.disabled&&!writing?t('invalid'):''}
    async function submit(){
     if(writing||destroyed)return;const data=payload();if(!data){validate();return}
-    pendingDraft=data;beginWrite();save.textContent=t('busy');
+    if(!issueRequestId){issueRequestId=Array.from(win.crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');}
+    pendingDraft=data;captureDraft=null;beginWrite();save.textContent=t('busy');
     try{
-     const result=await adapter.issue(data);
+     const result=await adapter.issue({...data,issue_request_id:issueRequestId});
      if(destroyed)return;
      if(!result||typeof result.token!=='string'||!result.token||typeof result.credential_id!=='string')throw Error('INVALID_ISSUE_RESULT');
-     pendingDraft=null;writing=false;controls();openSecret(result.token);
+     pendingDraft=null;issueRequestId=null;uncertainDraft=false;writing=false;controls();openSecret(result.token);
      await load(false);
-    }catch(e){if(!destroyed)writeFailed('uncertain')}
+    }catch(e){if(!destroyed){uncertainDraft=true;if(e?.code==='ISSUE_ALREADY_PROCESSED'){pendingDraft=null;issueRequestId=null;uncertainDraft=false;writeFailed('issueProcessed')}else writeFailed('uncertain')}}
    }
    show(t('create'),form,footer,input);validate();
   }
@@ -171,7 +175,7 @@
   filter.addEventListener('change',()=>{status=filter.value;renderList()});
   root.addEventListener('keydown',e=>{if(e.key==='/'&&!dialog.open&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)){e.preventDefault();search.focus()}});
   load(false);if(!refReady)loadReference();
-  return Object.freeze({refresh:()=>load(false),destroy(){destroyed=true;controller?.abort();refController?.abort();request++;refRequest++;secret=null;pendingDraft=null;if(dialog.open)dialog.close();host.replaceChildren();}});
+  return Object.freeze({refresh:()=>load(false),getViewState:()=>({query,status}),canLeave:()=>!writing&&dialogKind!=='secret'&&dialogKind!=='create',destroy(){destroyed=true;controller?.abort();refController?.abort();request++;refRequest++;secret=null;pendingDraft=null;captureDraft=null;issueRequestId=null;if(dialog.open)dialog.close();host.replaceChildren();}});
  }
  return {mount,buildPayload,filterRows,credentialStatus,labels};
 });
