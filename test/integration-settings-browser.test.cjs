@@ -32,7 +32,7 @@ test('real Chromium interaction: keyboard navigation, narrow layout and one-time
  await dialog.getByLabel('Redragon',{exact:true}).check();
  await dialog.getByLabel('Indonesia / Bekasi',{exact:true}).check();
  assert.ok(await dialog.getByRole('button',{name:'Create',exact:true}).isEnabled());
- await dialog.getByRole('button',{name:'Create',exact:true}).click();
+ await dialog.getByLabel('System identifier').focus();await page.keyboard.press('Enter');
  await dialog.getByRole('heading',{name:'Credential created'}).waitFor();
  assert.equal(await page.evaluate(()=>window.issueCount),1);
  await page.keyboard.press('Escape');assert.ok(await dialog.isVisible());
