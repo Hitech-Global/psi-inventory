@@ -59,7 +59,7 @@ test('supplier PI import blocks unresolved EAN rows and exposes manual SKU corre
   assert.ok(submit.includes("window._supplierPiImportSource==='supplier_invoice'"));
   assert.ok(submit.includes('records.some(record=>record._errors.length)'));
   assert.ok(submit.includes('不会静默跳过商品'));
-  assert.ok(submit.includes('同一内部SKU在供应商IN/CI中出现多行'));
+  assert.ok(submit.includes('同一内部SKU在供应商原始单据中出现多行'));
 });
 
 test('keeps the existing standard supplier PI template import path intact',()=>{
