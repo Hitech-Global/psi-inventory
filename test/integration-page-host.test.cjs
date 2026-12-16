@@ -35,3 +35,39 @@ test('host restores only nonsecret view state, scroll and blocks unsafe page tra
  assert.equal(host.querySelector('input[type=search]').value,'');assert.equal(host.querySelector('select').value,'all');
  controller.reset();assert.equal(host.children.length,0);
 });
+
+test('warm return shows only projected metadata, verifies before mutations, clears after authorization loss',async t=>{
+ const dom=new JSDOM('<main id="host"></main>',{url:'https://psi.example.test'});
+ const w=dom.window,host=w.document.getElementById('host'),pending=[];
+ const adapter={list:()=>new Promise((resolve,reject)=>pending.push({resolve,reject})),reference:async()=>reference,issue:async()=>{},revoke:async()=>{}};
+ const controller=createController({mount,createAdapter:()=>adapter,window:w});
+ t.after(()=>{controller.reset();w.close()});
+ const enter=(u=user)=>controller.enter({host,user:u,language:'en'});
+ const create=()=>Array.from(host.querySelectorAll('button')).find(b=>b.textContent==='Create credential');
+ enter();pending.shift().resolve([{...record,token:'fixture-secret',token_hash:'fixture-hash'}]);await tick();
+ assert.equal(create().disabled,false);controller.release();enter();
+ assert.match(host.textContent,/aftersales/);assert.match(host.textContent,/Checking latest status/);
+ assert.equal(create().disabled,true);assert.equal(host.querySelector('[data-credential-id]').disabled,true);
+ assert.doesNotMatch(host.textContent,/fixture-secret|fixture-hash/);
+ const original=host.querySelector('.psi-int-row');pending.shift().resolve([record]);await tick();
+ assert.equal(host.querySelector('.psi-int-row'),original);assert.equal(create().disabled,false);
+ controller.release();enter();pending.shift().reject(Object.assign(Error('network'),{status:503}));await tick();
+ assert.match(host.textContent,/aftersales/);assert.equal(create().disabled,true);
+ controller.release();enter();assert.doesNotMatch(host.textContent,/aftersales/);
+ pending.shift().resolve([record]);await tick();controller.release();enter();
+ pending.shift().reject(Object.assign(Error('forbidden'),{status:403}));await tick();
+ assert.doesNotMatch(host.textContent,/aftersales/);assert.match(host.textContent,/Access or session expired/);
+ assert.equal(create().disabled,true);
+ controller.release();enter({...user,permissions:['system_config','cost_view']});
+ assert.doesNotMatch(host.textContent,/aftersales/);pending.shift().resolve([]);await tick();
+});
+test('warm snapshots expire after 30 seconds and exclude every unknown field',async t=>{
+ const dom=new JSDOM('<main id="host"></main>',{url:'https://psi.example.test'}),host=dom.window.document.getElementById('host');
+ const pending=[];const adapter={list:()=>new Promise(resolve=>pending.push(resolve)),issue:async()=>{},revoke:async()=>{}};
+ let now=1000;let ui=mount(host,{adapter,reference,language:'en',now:()=>now});
+ t.after(()=>{ui.destroy();dom.window.close()});pending.shift()([{...record,token:'fixture-secret',extra:'private'}]);await tick();
+ const snapshot=ui.getWarmSnapshot();assert.ok(snapshot);assert.ok(!JSON.stringify(snapshot).includes('fixture-secret'));assert.ok(!JSON.stringify(snapshot).includes('private'));
+ ui.destroy();now=31001;
+ ui=mount(host,{adapter,reference,language:'en',now:()=>now,warmSnapshot:snapshot});
+ assert.doesNotMatch(host.textContent,/aftersales/);pending.shift()([]);await tick();
+});
