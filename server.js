@@ -385,8 +385,8 @@ async function notifyFeishuGroupsCard(zhCard, enCard) {
 // lang: 'zh' | 'en'；mode: 'manual'（手动提醒/创建同步）| 'owner_added'（编辑新增负责人）。
 // 群通知按群语言分别构造中文/英文正文，个人通知按收件人 language_preference 走同一函数，互不干扰。
 const LISTING_BLOCK_FIELDS = {
-  zh: { batch: '物流批次', brand: '品牌', country: '国家', warehouse: '仓库', cargo: '货物信息', batchQty: '批次总数量', ciQty: '关联CI总数量', qtyUnit: 'PCS', cartons: '总箱数', weight: '总重量', cbm: '总体积', ci: '关联CI', owners: '当前负责人', status: '当前状态', cartonUnit: '箱', weightUnit: 'KG', cbmUnit: 'CBM' },
-  en: { batch: 'Logistics Batch', brand: 'Brand', country: 'Country', warehouse: 'Warehouse', cargo: 'Cargo Info', batchQty: 'Batch Qty', ciQty: 'Related CI Qty', qtyUnit: 'PCS', cartons: 'Total Cartons', weight: 'Total Weight', cbm: 'Total Volume', ci: 'Related CI', owners: 'Current Owners', status: 'Current Status', cartonUnit: 'ctns', weightUnit: 'KG', cbmUnit: 'CBM' }
+  zh: { batch: '物流批次', brand: '品牌', country: '国家', warehouse: '仓库', eta: '预计到港时间', etaTbd: '待确认', cargo: '货物信息', batchQty: '批次总数量', ciQty: '关联CI总数量', qtyUnit: 'PCS', cartons: '总箱数', weight: '总重量', cbm: '总体积', ci: '关联CI', owners: '当前负责人', status: '当前状态', cartonUnit: '箱', weightUnit: 'KG', cbmUnit: 'CBM' },
+  en: { batch: 'Logistics Batch', brand: 'Brand', country: 'Country', warehouse: 'Warehouse', eta: 'Estimated Arrival (ETA)', etaTbd: 'TBD', cargo: 'Cargo Info', batchQty: 'Batch Qty', ciQty: 'Related CI Qty', qtyUnit: 'PCS', cartons: 'Total Cartons', weight: 'Total Weight', cbm: 'Total Volume', ci: 'Related CI', owners: 'Current Owners', status: 'Current Status', cartonUnit: 'ctns', weightUnit: 'KG', cbmUnit: 'CBM' }
 };
 const LISTING_BLOCK_I18N = {
   zh: {
@@ -406,6 +406,7 @@ function buildListingNotifyBlock(batchNo, ctx, lang, mode) {
   const brand = (ctx && ctx.brand) || '-';
   const country = (ctx && ctx.country) || '-';
   const warehouse = (ctx && ctx.warehouse) || '-';
+  const eta = String((ctx && ctx.plan_date) || '').trim() || F.etaTbd;
   const batchQty = (ctx && ctx.batch_total_quantity != null) ? (ctx.batch_total_quantity + ' ' + F.qtyUnit) : '—';
   const ciQty = (ctx && ctx.related_ci_total_quantity != null) ? (ctx.related_ci_total_quantity + ' ' + F.qtyUnit) : '—';
   const cartons = (ctx && typeof ctx.total_cartons !== 'undefined') ? (ctx.total_cartons || 0) : '-';
@@ -422,6 +423,7 @@ function buildListingNotifyBlock(batchNo, ctx, lang, mode) {
     + '\n\n' + F.ciQty + '：\n' + ciQty
     + '\n\n' + F.country + '：\n' + country
     + '\n\n' + F.warehouse + '：\n' + warehouse
+    + '\n\n' + F.eta + '：\n' + eta
     + '\n\n' + F.cargo + '：\n' + F.cartons + '：' + cartons + ' ' + F.cartonUnit + '\n' + F.weight + '：' + weight + ' ' + F.weightUnit + '\n' + F.cbm + '：' + cbm + ' ' + F.cbmUnit
     + '\n\n' + F.owners + '：\n' + owners
     + '\n\n' + F.status + '：\n' + status
@@ -436,7 +438,7 @@ function buildListingNotifyTexts(batchNo, ctx) {
 }
 
 // Listing 上架通知 interactive card（飞书卡片）。与 buildListingNotifyBlock 同源 ctx，字段完全一致：
-// Logistics Batch / Brand / Country / Warehouse / Cargo Info(总箱数·总重量·总体积) / Related CI / Current Owners / Current Status。
+// Logistics Batch / Brand / Country / Warehouse / Estimated Arrival (ETA) / Cargo Info(总箱数·总重量·总体积) / Related CI / Current Owners / Current Status。
 // 国家按 lang 调 countryLabel（中文明文、英文 Indonesia），状态按 lang 调 listingStatusLabel（不显示 DB 原值）。
 // 底部 View Logistics Detail 按钮：仅当 APP_BASE_URL 配置时生成（不硬编码域名；未配置则卡片不含按钮，URL 用内部 id 深链 ?page=logistics&batch=<id>）。
 // statusChange（可选）：状态变化通知专用，{ statusType: 'logistics'|'listing', oldStatus: <展示键>, newStatus: <展示键> }。
@@ -448,6 +450,7 @@ function buildListingNotifyCard(batchNo, ctx, lang, mode, statusChange) {
   const brand = (ctx && ctx.brand) || '-';
   const country = (ctx && ctx.country) ? countryLabel(lang, ctx.country) : '-';
   const warehouse = (ctx && ctx.warehouse) || '-';
+  const eta = String((ctx && ctx.plan_date) || '').trim() || F.etaTbd;
   const batchQty = (ctx && ctx.batch_total_quantity != null) ? (ctx.batch_total_quantity + ' ' + F.qtyUnit) : '—';
   const ciQty = (ctx && ctx.related_ci_total_quantity != null) ? (ctx.related_ci_total_quantity + ' ' + F.qtyUnit) : '—';
   const cartons = (ctx && typeof ctx.total_cartons !== 'undefined') ? (ctx.total_cartons || 0) : '-';
@@ -503,6 +506,7 @@ function buildListingNotifyCard(batchNo, ctx, lang, mode, statusChange) {
     [F.ciQty, ciQty, false],
     [F.country, country, false],
     [F.warehouse, warehouse, false],
+    [F.eta, eta, true],
     [F.cartons, cartons + ' ' + F.cartonUnit, false],
     [F.weight, weight + ' ' + F.weightUnit, false],
     [F.cbm, cbm + ' ' + F.cbmUnit, false],

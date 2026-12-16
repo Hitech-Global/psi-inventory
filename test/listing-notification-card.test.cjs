@@ -38,26 +38,26 @@ function rows(card){
   return card.body.elements.filter(element=>element.tag==='column_set');
 }
 const sample={
-  id:'logistics-id-1',brand:'Redragon',country:'印度尼西亚',warehouse:'Bekasi Warehouse',
+  id:'logistics-id-1',brand:'Redragon',country:'印度尼西亚',warehouse:'Bekasi Warehouse',plan_date:'2027-01-08',
   batch_total_quantity:4160,related_ci_total_quantity:5880,total_cartons:77,
   total_weight:709.19,total_cbm:4.06,related_ci:'HIT20260912-1',
   listing_status:'preparing',current_owners:'张哲源Mei、Leo'
 };
 
-test('Listing notification card uses a compact two-column row layout for all 12 business fields',()=>{
+test('Listing notification card uses a compact two-column row layout for all 13 business fields',()=>{
   const card=buildCard('SZIS0015360',sample);
   assert.equal(card.schema,'2.0');
   assert.equal(card.config.update_multi,true);
   assert.ok(!Object.prototype.hasOwnProperty.call(card,'elements'),'Card 2.0 content must live under body.elements');
   const fieldRows=rows(card);
-  assert.equal(fieldRows.length,12);
+  assert.equal(fieldRows.length,13);
   assert.deepEqual(fieldRows.map(row=>cell(row,0)),[
-    '物流批次','品牌','批次总数量','关联CI','关联CI总数量','国家','仓库',
+    '物流批次','品牌','批次总数量','关联CI','关联CI总数量','国家','仓库','预计到港时间',
     '总箱数','总重量','总体积','当前负责人','当前状态'
   ]);
   assert.deepEqual(fieldRows.map(row=>cell(row,1)),[
     'SZIS0015360','Redragon','4160 PCS','HIT20260912-1','5880 PCS','印度尼西亚',
-    'Bekasi Warehouse','77 箱','709.19 KG','4.06 CBM','张哲源Mei、Leo','准备中'
+    'Bekasi Warehouse','2027-01-08','77 箱','709.19 KG','4.06 CBM','张哲源Mei、Leo','准备中'
   ]);
   assert.ok(fieldRows.every(row=>row.flex_mode==='none'&&row.columns.length===2));
   assert.ok(fieldRows.every(row=>row.columns[0].weight===1&&row.columns[1].weight===3));
@@ -75,7 +75,7 @@ test('Status change is displayed as a separate section with previous and new sta
   assert.equal(cell(elements[titleIndex+1],1),'待出运');
   assert.equal(cell(elements[titleIndex+2],0),'新状态');
   assert.equal(cell(elements[titleIndex+2],1),'清关中');
-  assert.equal(rows(card).length,14);
+  assert.equal(rows(card).length,15);
 });
 
 test('English Listing cards preserve English labels and localized country/status values',()=>{
@@ -84,7 +84,9 @@ test('English Listing cards preserve English labels and localized country/status
   assert.equal(cell(fieldRows[0],0),'Logistics Batch');
   assert.equal(cell(fieldRows[1],0),'Brand');
   assert.equal(cell(fieldRows[5],1),'Indonesia');
-  assert.equal(cell(fieldRows[11],1),'Preparing');
+  assert.equal(cell(fieldRows[7],0),'Estimated Arrival (ETA)');
+  assert.equal(cell(fieldRows[7],1),'2027-01-08');
+  assert.equal(cell(fieldRows[12],1),'Preparing');
   assert.match(card.header.title.content,/Listing Preparation Reminder/);
 });
 
@@ -104,6 +106,7 @@ test('Card fallback renders every Listing row as a readable label-value pair inc
   assert.ok(fallback.includes('物流批次 | SZIS0015360'));
   assert.ok(fallback.includes('品牌 | Redragon'));
   assert.ok(fallback.includes('批次总数量 | 4160 PCS'));
+  assert.ok(fallback.includes('预计到港时间 | 2027-01-08'));
   assert.ok(fallback.includes('当前负责人 | 张哲源Mei、Leo'));
   assert.ok(fallback.includes('状态更新'));
   assert.ok(fallback.includes('原状态 | 待出运'));
@@ -111,4 +114,14 @@ test('Card fallback renders every Listing row as a readable label-value pair inc
   assert.ok(fallback.includes('请关注该物流单进度'));
   assert.ok(!fallback.includes('<font'));
   assert.ok(!fallback.includes('**'));
+});
+
+test('Listing reminder displays localized TBD when ETA is missing in every reminder mode',()=>{
+  for(const mode of ['manual','created','owner_added']){
+    for(const [lang,label,value] of [['zh','预计到港时间','待确认'],['en','Estimated Arrival (ETA)','TBD']]){
+      const row=rows(buildCard('SZIS0015360',{...sample,plan_date:''},lang,mode)).find(r=>cell(r,0)===label);
+      assert.ok(row);
+      assert.equal(cell(row,1),value);
+    }
+  }
 });
