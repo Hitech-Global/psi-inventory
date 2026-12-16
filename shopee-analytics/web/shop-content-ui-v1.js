@@ -17,6 +17,14 @@
   let tabsBound = false;
   let activeTab = 'video';
   const TABS = ['video', 'live', 'affiliate'];
+  // ★ 短视频的两张表（视频表现 / 视频按天）数据一次取全，在前端翻页。
+  //   每页条数走全系统统一的 10 / 20 / 50（PageSize），默认 20。
+  const PAGER_DEFAULT_SIZE = 20;
+  const pager = {
+    videos: { page: 1, size: PAGER_DEFAULT_SIZE },
+    daily: { page: 1, size: PAGER_DEFAULT_SIZE },
+  };
+  let pagersBound = false;
 
   function escapeHtml(value) {
     return String(value == null ? '' : value)
@@ -359,7 +367,27 @@
     }).join('')}</tr>`;
   }
 
-  function renderMeta(selector, rows, extra) {
+  /**
+   * 一张表的当前页：页号越界就夹回范围内，给出这一页要切的行与页码。
+   * 数据刷新后条数可能变少（比如筛掉了几家店），夹一下避免停在空页。
+   */
+  function pageSlice(state, total) {
+    const pages = Math.max(1, Math.ceil(total / state.size));
+    if (state.page > pages) state.page = pages;
+    if (state.page < 1) state.page = 1;
+    const start = (state.page - 1) * state.size;
+    return { page: state.page, pages, start, end: start + state.size };
+  }
+
+  /** 翻页按钮的可用状态：首页禁用「上一页」，末页禁用「下一页」。 */
+  function renderPager(prefix, info) {
+    const prev = document.querySelector(`#${prefix}Prev`);
+    const next = document.querySelector(`#${prefix}Next`);
+    if (prev) prev.disabled = info.page <= 1;
+    if (next) next.disabled = info.page >= info.pages;
+  }
+
+  function renderMeta(selector, rows, extra, pageInfo) {
     const host = document.querySelector(selector);
     if (!host) return;
     if (!rows.length) {
@@ -367,7 +395,8 @@
       return;
     }
     const latest = rows.reduce((max, row) => (row.eventDate && (!max || String(row.eventDate) > max) ? String(row.eventDate) : max), '');
-    host.textContent = `共 ${rows.length} 条${latest ? ` · 数据截至 ${latest}` : ''}${extra ? ` · ${extra}` : ''}`;
+    const pageText = pageInfo ? ` · 第 ${pageInfo.page} / ${pageInfo.pages} 页` : '';
+    host.textContent = `共 ${rows.length} 条${latest ? ` · 数据截至 ${latest}` : ''}${extra ? ` · ${extra}` : ''}${pageText}`;
   }
 
   function videoSubline(row) {
@@ -406,12 +435,15 @@
       { label: '销售额', num: true, group: 'money' },
     ];
     renderHead(head, columns);
-    const rows = data.videos || [];
-    renderMeta('#contentVideoMeta', rows);
-    if (!rows.length) {
+    const allRows = data.videos || [];
+    const info = pageSlice(pager.videos, allRows.length);
+    renderPager('contentVideo', info);
+    renderMeta('#contentVideoMeta', allRows, '', info);
+    if (!allRows.length) {
       body.innerHTML = `<tr><td class="empty" colspan="${columns.length}">还没有视频读数。授权 Video 应用并同步后，这里会显示每个视频的表现。</td></tr>`;
       return;
     }
+    const rows = allRows.slice(info.start, info.end);
     body.innerHTML = rows.map(row => {
       const sub = videoSubline(row);
       const fallbackTitle = row.videoId ? `视频 ${row.videoId}` : '视频';
@@ -464,12 +496,15 @@
       { label: '销售额', num: true, group: 'money' },
     ];
     renderHead(head, columns);
-    const rows = data.videoDaily || [];
-    renderMeta('#contentDailyMeta', rows);
-    if (!rows.length) {
+    const allRows = data.videoDaily || [];
+    const info = pageSlice(pager.daily, allRows.length);
+    renderPager('contentDaily', info);
+    renderMeta('#contentDailyMeta', allRows, '', info);
+    if (!allRows.length) {
       body.innerHTML = `<tr><td class="empty" colspan="${columns.length}">还没有视频按天汇总。视频应用按天同步后会显示在这里。</td></tr>`;
       return;
     }
+    const rows = allRows.slice(info.start, info.end);
     body.innerHTML = rows.map(row => `
       <tr>
         <td>${escapeHtml(shopTitle(row.shopId))}</td>
@@ -814,10 +849,57 @@
     return activeTab;
   }
 
+  /** 只重画某一张表（翻页 / 改每页条数时不用把整个页签重刷一遍）。 */
+  function paintTable(name) {
+    if (!current) return;
+    if (name === 'videos') renderVideoTable(current);
+    else renderDailyTable(current);
+  }
+
+  function setPage(name, page) {
+    const state = pager[name];
+    if (!state) return;
+    const next = Math.round(Number(page));
+    if (!Number.isFinite(next) || next === state.page) return;
+    state.page = next;
+    paintTable(name);
+  }
+
+  /** 切换每页条数：回到第 1 页，否则会停在新条数下不存在的页号。 */
+  function setPageSize(name, next) {
+    const api = window.PageSize;
+    if (api && typeof api.isAllowed === 'function' && !api.isAllowed(next)) return;
+    const size = Number(next);
+    if (!Number.isFinite(size) || size <= 0) return;
+    const state = pager[name];
+    if (!state || state.size === size) return;
+    state.size = size;
+    state.page = 1;
+    paintTable(name);
+  }
+
+  function mountPageSizes() {
+    const api = window.PageSize;
+    if (!api || typeof api.mount !== 'function') return;
+    api.mount('#contentVideoPageSize', pager.videos.size, size => setPageSize('videos', size));
+    api.mount('#contentDailyPageSize', pager.daily.size, size => setPageSize('daily', size));
+  }
+
+  function bindPagers() {
+    if (pagersBound) return;
+    pagersBound = true;
+    document.querySelector('#contentVideoPrev')?.addEventListener('click', () => setPage('videos', pager.videos.page - 1));
+    document.querySelector('#contentVideoNext')?.addEventListener('click', () => setPage('videos', pager.videos.page + 1));
+    document.querySelector('#contentDailyPrev')?.addEventListener('click', () => setPage('daily', pager.daily.page - 1));
+    document.querySelector('#contentDailyNext')?.addEventListener('click', () => setPage('daily', pager.daily.page + 1));
+    mountPageSizes();
+  }
+
   function render(data) {
     current = data || {};
     bindFx();
     bindTabs();
+    bindPagers();
     renderVideoTable(current);
     renderDailyTable(current);
     renderSessionTable(current);
@@ -940,4 +1022,6 @@
   }
 
   window.ShopeeShopContent = { render, exportCsv, switchTab };
+  // 脚本是 defer 的，执行到这里 DOM 已就绪：先把两张表的每页条数选择器挂上。
+  bindPagers();
 })();
