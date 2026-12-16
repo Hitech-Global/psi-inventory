@@ -52,3 +52,18 @@ test('browser transport sends no auth header, no-store, and cancels stale read',
  const waiting=createAdapter({fetch:(u,o)=>new Promise((resolve,reject)=>o.signal.addEventListener('abort',()=>reject(Error('aborted')),{once:true}))});
  const pending=waiting.list({signal:caller.signal});caller.abort();await assert.rejects(pending,/aborted/);
 });
+
+test('same issuance key cannot create two credentials or replay a secret, even across stores',async t=>{
+ const db=new DatabaseSync(':memory:');t.after(()=>db.close());db.exec(SCHEMA);
+ const deps={read:async(s,p)=>db.prepare(s).all(...p),write:async(s,p)=>db.prepare(s).run(...p),authorizeAdmin:()=>true};
+ const a=createCredentialStore(deps),b=createCredentialStore(deps);
+ const payload={client_id:'aftersales',scopes:['sku:read'],brands:['Redragon'],ttl_ms:60000,issue_request_id:'0123456789abcdef0123456789abcdef'};
+ const results=await Promise.allSettled([a.issue({id:'one'},payload),b.issue({id:'two'},payload)]);
+ assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
+ assert.equal(results.find(r=>r.status==='rejected').reason.code,'ISSUE_ALREADY_PROCESSED');
+ assert.equal((await a.list({id:'one'})).length,1);
+ await assert.rejects(b.issue({id:'two'},{...payload,client_id:'changed'}),{code:'ISSUE_ALREADY_PROCESSED'});
+ await a.revoke({id:'one'},results.find(r=>r.status==='fulfilled').value.credential_id);
+ await assert.rejects(b.issue({id:'two'},payload),{code:'ISSUE_ALREADY_PROCESSED'});
+ assert.equal((await a.list({id:'one'})).length,1);
+});
