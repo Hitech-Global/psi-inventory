@@ -1,0 +1,53 @@
+/* Page lifecycle bridge for PSI integration settings. Keep only non-secret view preferences in memory. */
+(function(root,factory){if(typeof module==='object'&&module.exports)module.exports=factory();else root.PsiIntegrationPageHost=factory()})(typeof globalThis!=='undefined'?globalThis:this,function(){
+ 'use strict';
+ const allowed=user=>!!user&&user.status==='active'&&user.role_id==='role_admin'&&Array.isArray(user.permissions)&&user.permissions.includes('system_config')&&user.integration_admin_enabled===true;
+ function createController({mount,createAdapter,window:win=globalThis}={}){
+  if(typeof mount!=='function'||typeof createAdapter!=='function')throw new TypeError('integration page dependencies required');
+  let page=null,owner=null,view=null,scroll=0,scroller=null,observer=null,restoreFrame=null;
+  function stopRestore(){
+   observer?.disconnect();observer=null;
+   if(restoreFrame!==null&&typeof win.cancelAnimationFrame==='function')win.cancelAnimationFrame(restoreFrame);
+   restoreFrame=null;
+  }
+  function release({reset=false}={}){
+   stopRestore();
+   if(page){
+    if(!reset){view=page.getViewState();scroll=scroller?.scrollTop||0;}
+    page.destroy();page=null;
+   }
+   scroller=null;
+   if(reset){owner=null;view=null;scroll=0;}
+  }
+  function restore(host){
+   if(!scroller||scroll<=0)return;
+   const wanted=scroll;
+   // Wait for the async list, but never fight a user's own scroll.
+   const done=()=>{stopRestore();scroller?.removeEventListener('wheel',done);scroller?.removeEventListener('touchstart',done);};
+   function attempt(){
+    if(!page||!host.isConnected){done();return;}
+    if(host.querySelector('.psi-int-list[aria-busy="true"]'))return;
+    if(scroller)scroller.scrollTop=wanted;
+    done();
+   }
+   const cleanup=()=>{scroller?.removeEventListener('wheel',done);scroller?.removeEventListener('touchstart',done);};
+   scroller.addEventListener('wheel',done,{once:true,passive:true});scroller.addEventListener('touchstart',done,{once:true,passive:true});
+   if(typeof win.MutationObserver==='function'){
+    observer=new win.MutationObserver(()=>{attempt();if(!observer)cleanup()});
+    observer.observe(host,{subtree:true,childList:true,attributes:true,attributeFilter:['aria-busy']});
+   }
+   if(typeof win.requestAnimationFrame==='function')restoreFrame=win.requestAnimationFrame(attempt);else attempt();
+  }
+  function enter({host,user,language='zh',scrollContainer}={}){
+   if(!allowed(user)||!host)throw new Error('INTEGRATION_PAGE_FORBIDDEN');
+   if(owner!==user.id)release({reset:true});
+   else if(page){if(!page.canLeave())return false;release();}
+   owner=user.id;scroller=scrollContainer||host;
+   page=mount(host,{adapter:createAdapter(),language,viewState:view});
+   restore(host);
+   return true;
+  }
+  return Object.freeze({enter,canLeave:()=>!page||page.canLeave(),release,reset:()=>release({reset:true})});
+ }
+ return {allowed,createController};
+});
