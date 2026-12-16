@@ -39,7 +39,7 @@
  function mount(host,{adapter,reference={},language='zh',now=Date.now,clipboard}={}){
   if(!host||!adapter||['list','issue','revoke'].some(k=>typeof adapter[k]!=='function'))throw new TypeError('integration settings requires an admin adapter');
   const doc=host.ownerDocument,win=doc.defaultView;
-  let lang=['en','id'].includes(language)?language:'zh',rows=[],offset=0,hasMore=false,query='',status='all',loading=false,writing=false,blocked=false,destroyed=false,request=0,controller=null,lastError=false,dialogKind='',secret=null,returnFocus=null;
+  let lang=['en','id'].includes(language)?language:'zh',rows=[],offset=0,hasMore=false,query='',status='all',loading=false,writing=false,blocked=false,destroyed=false,request=0,controller=null,lastError=false,dialogKind='',secret=null,returnFocus=null,pendingDraft=null;
   const t=k=>labels[k]?.[lang==='en'?1:lang==='id'?2:0]||k;
   const el=(tag,cls,text)=>{const n=doc.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n};
   const button=(key,fn,cls='psi-int-btn')=>{const b=el('button',cls,t(key));b.type='button';b.addEventListener('click',fn);return b};
@@ -55,7 +55,7 @@
   const setLive=(message,error=false)=>{live.textContent=message;live.classList.toggle('psi-int-error',error)};
   function controls(){refresh.disabled=writing;create.disabled=writing||blocked||loading&&rows.length===0;more.disabled=loading||writing;more.hidden=!hasMore;list.setAttribute('aria-busy',String(loading));}
   function renderList(){
-   const matches=filterRows(rows,query,status,now());list.replaceChildren();
+   const matches=filterRows(rows,query,status,now());const focused=list.contains(doc.activeElement)?doc.activeElement.dataset.credentialId:null;list.replaceChildren();
    if(!matches.length){list.append(el('p','psi-int-empty',t(loading?'loading':lastError?'readFailed':rows.length?'noMatch':'empty')));}
    for(const r of matches){
     const card=el('article','psi-int-row'),info=el('div','psi-int-info'),top=el('div','psi-int-row-title'),state=credentialStatus(r,now());
@@ -66,10 +66,11 @@
     if(locations.length)info.append(el('p','psi-int-meta',t('locations')+': '+locations.join(' · ')));
     if(countries.length)info.append(el('p','psi-int-meta',t('countries')+': '+countries.join(' · ')));
     const expiry=new Date(r.expires_at_ms);info.append(el('p','psi-int-meta',t('expires')+': '+(Number.isFinite(expiry.getTime())?expiry.toLocaleString(lang==='zh'?'zh-CN':lang==='id'?'id-ID':'en-GB'):'—')));
-    const revoke=button('revoke',()=>openRevoke(r),'psi-int-btn psi-int-quiet');revoke.disabled=writing||blocked||state==='revoked';revoke.setAttribute('aria-label',t('revoke')+' '+r.client_id);
+    const revoke=button('revoke',()=>openRevoke(r),'psi-int-btn psi-int-quiet');revoke.disabled=writing||blocked||state==='revoked';revoke.setAttribute('aria-label',t('revoke')+' '+r.client_id);revoke.dataset.credentialId=r.credential_id;
     card.append(info,revoke);list.append(card);
    }
    controls();
+   if(focused){const target=Array.from(list.querySelectorAll('button')).find(b=>b.dataset.credentialId===focused&&!b.disabled);(target||search).focus();}
    if(!loading&&!lastError&&!blocked)setLive(t('loaded')+' '+rows.length+' · '+t('filtered')+' '+matches.length);
   }
   async function load(append=false){
@@ -87,7 +88,7 @@
   }
   function closeDialog(){if(writing)return;secret=null;dialogKind='';dialog.close();dialog.replaceChildren();if(returnFocus?.isConnected)returnFocus.focus();else create.focus();}
   dialog.addEventListener('cancel',e=>{e.preventDefault();if(!writing&&dialogKind!=='secret')closeDialog();});
-  function show(title,body,footer,focus){if(!dialog.open)returnFocus=doc.activeElement;dialog.replaceChildren();const h=el('h2','',''+title);h.id='psi-int-dialog-title';dialog.append(h,body,footer);if(!dialog.open)dialog.showModal();focus?.focus();}
+  function show(title,body,footer,focus){if(!dialog.open)returnFocus=doc.activeElement;dialog.replaceChildren();dialog.setAttribute('aria-busy','false');const h=el('h2','',''+title);h.id='psi-int-dialog-title';dialog.append(h,body,footer);if(!dialog.open)dialog.showModal();focus?.focus();}
   function setDialogBusy(v){writing=v;controls();for(const n of dialog.querySelectorAll('button,input,select'))n.disabled=v;dialog.setAttribute('aria-busy',String(v));}
   function beginWrite(){controller?.abort();request++;loading=false;setDialogBusy(true)}
   function writeFailed(message){writing=false;blocked=true;dialogKind='';secret=null;dialog.close();dialog.replaceChildren();renderList();setLive(t(message),true);refresh.focus();}
@@ -98,12 +99,16 @@
    form.addEventListener('submit',e=>{e.preventDefault();submit()});
    const input=el('input','psi-int-input');input.maxLength=100;input.autocomplete='off';input.spellcheck=false;input.required=true;input.id='psi-int-client';
    const label=el('label','psi-int-label',t('client'));label.htmlFor=input.id;form.append(label,input);
-   const draft={client_id:'',scopes:new Set(),brands:new Set(),locations:new Set(),countries:new Set(),days:30};
+   const saved=pendingDraft;pendingDraft=null;
+   if(saved)form.append(el('p','psi-int-error',t('uncertain')));
+   const draft={client_id:saved?.client_id||'',scopes:new Set(saved?.scopes||[]),brands:new Set(saved?.brands||[]),locations:new Set(),countries:new Set(saved?.countries||[]),days:saved?.ttl_ms? saved.ttl_ms/86400000:30};
+   input.value=draft.client_id;
+   for(const l of reference.locations||[])if(saved?.locations.some(s=>s.country===l.country&&s.warehouse===l.warehouse))draft.locations.add(l);
    const group=(name,options,selection,describe)=>{
     const f=el('fieldset','psi-int-fieldset');f.append(el('legend','',t(name)));
     if(!options.length)f.append(el('p','psi-int-muted',t('referenceEmpty')));
     for(const option of options){
-     const lab=el('label','psi-int-check'),box=el('input');box.type='checkbox';const desc=el('span');desc.append(el('span','',option.label));if(describe&&option.hint)desc.append(el('small','psi-int-muted',option.hint));
+     const lab=el('label','psi-int-check'),box=el('input');box.type='checkbox';box.checked=selection.has(option.value);const desc=el('span');desc.append(el('span','',option.label));if(describe&&option.hint)desc.append(el('small','psi-int-muted',option.hint));
      lab.append(box,desc);f.append(lab);box.addEventListener('change',()=>{if(box.checked)selection.add(option.value);else selection.delete(option.value);validate()});
     }return f;
    };
@@ -111,7 +116,7 @@
    const brands=group('brands',(reference.brands||[]).map(v=>({value:v,label:v})),draft.brands);form.append(brands);
    const locations=group('locations',(reference.locations||[]).map(v=>({value:v,label:v.country+' / '+v.warehouse})),draft.locations);locations.append(el('p','psi-int-muted',t('locationHint')));form.append(locations);
    const countries=group('countries',(reference.countries||[]).map(v=>({value:v,label:v})),draft.countries);countries.append(el('p','psi-int-muted',t('salesHint')));form.append(countries);
-   const ttl=el('select','psi-int-select');ttl.id='psi-int-ttl';for(const d of [7,30,90]){const o=el('option','',d+' '+t('days'));o.value=String(d);ttl.append(o)}ttl.value='30';const ttlLabel=el('label','psi-int-label',t('ttl'));ttlLabel.htmlFor=ttl.id;form.append(ttlLabel,ttl);
+   const ttl=el('select','psi-int-select');ttl.id='psi-int-ttl';for(const d of [7,30,90]){const o=el('option','',d+' '+t('days'));o.value=String(d);ttl.append(o)}ttl.value=String(draft.days);const ttlLabel=el('label','psi-int-label',t('ttl'));ttlLabel.htmlFor=ttl.id;form.append(ttlLabel,ttl);
    const error=el('p','psi-int-muted');error.setAttribute('aria-live','polite');form.append(error);
    const cancel=button('cancel',closeDialog),save=button('issue',submit,'psi-int-btn psi-int-primary');footer.append(cancel,save);
    input.addEventListener('input',validate);ttl.addEventListener('change',validate);
@@ -119,12 +124,12 @@
    function validate(){locations.hidden=!Array.from(draft.scopes).some(s=>locScopes.has(s));countries.hidden=!draft.scopes.has('sales:read');save.disabled=writing||!payload();error.textContent=save.disabled&&!writing?t('invalid'):''}
    async function submit(){
     if(writing||destroyed)return;const data=payload();if(!data){validate();return}
-    beginWrite();save.textContent=t('busy');
+    pendingDraft=data;beginWrite();save.textContent=t('busy');
     try{
      const result=await adapter.issue(data);
      if(destroyed)return;
      if(!result||typeof result.token!=='string'||!result.token||typeof result.credential_id!=='string')throw Error('INVALID_ISSUE_RESULT');
-     writing=false;controls();openSecret(result.token);
+     pendingDraft=null;writing=false;controls();openSecret(result.token);
      await load(false);
     }catch(e){if(!destroyed)writeFailed('uncertain')}
    }
@@ -151,7 +156,7 @@
   filter.addEventListener('change',()=>{status=filter.value;renderList()});
   root.addEventListener('keydown',e=>{if(e.key==='/'&&!dialog.open&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)){e.preventDefault();search.focus()}});
   load(false);
-  return Object.freeze({refresh:()=>load(false),destroy(){destroyed=true;controller?.abort();request++;secret=null;if(dialog.open)dialog.close();host.replaceChildren();}});
+  return Object.freeze({refresh:()=>load(false),destroy(){destroyed=true;controller?.abort();request++;secret=null;pendingDraft=null;if(dialog.open)dialog.close();host.replaceChildren();}});
  }
  return {mount,buildPayload,filterRows,credentialStatus,labels};
 });
