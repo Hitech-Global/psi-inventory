@@ -56,7 +56,7 @@
   let refReady=reference!==undefined,refRequest=0,refController=null;reference=reference||{};
   let verified=false,accessLost=false,updatedAt=0,lastSignature=null;
   if(warmSnapshot&&Number.isFinite(warmSnapshot.updatedAt)&&now()>=warmSnapshot.updatedAt&&now()-warmSnapshot.updatedAt<=30000){try{rows=safeRows(warmSnapshot.rows);offset=rows.length;hasMore=rows.length===50;updatedAt=warmSnapshot.updatedAt}catch(_){rows=[];}}
-  function loseAccess(){accessLost=true;verified=false;refReady=false;rows=[];offset=0;hasMore=false;updatedAt=0;pendingDraft=null;captureDraft=null;issueRequestId=null;uncertainDraft=false;controller?.abort();refController?.abort();request++;refRequest++;loading=false;lastError=true;refNotice.hidden=true;dialogKind='';secret=null;if(dialog.open)dialog.close();dialog.replaceChildren();renderList();setLive(t('accessLost'),true);}
+  function loseAccess(){accessLost=true;writing=false;verified=false;refReady=false;rows=[];offset=0;hasMore=false;updatedAt=0;pendingDraft=null;captureDraft=null;issueRequestId=null;uncertainDraft=false;controller?.abort();refController?.abort();request++;refRequest++;loading=false;lastError=true;refNotice.hidden=true;dialogKind='';secret=null;if(dialog.open)dialog.close();dialog.replaceChildren();renderList();setLive(t('accessLost'),true);}
   const t=k=>labels[k]?.[lang==='en'?1:lang==='id'?2:0]||k;
   const el=(tag,cls,text)=>{const n=doc.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n};
   const button=(key,fn,cls='psi-int-btn')=>{const b=el('button',cls,t(key));b.type='button';b.addEventListener('click',fn);return b};
@@ -167,11 +167,11 @@
     pendingDraft=data;captureDraft=null;beginWrite();save.textContent=t('busy');
     try{
      const result=await adapter.issue({...data,issue_request_id:issueRequestId});
-     if(destroyed)return;
+     if(destroyed||accessLost)return;
      if(!result||typeof result.token!=='string'||!result.token||typeof result.credential_id!=='string')throw Error('INVALID_ISSUE_RESULT');
      pendingDraft=null;issueRequestId=null;uncertainDraft=false;writing=false;controls();openSecret(result.token);
      await load(false);
-    }catch(e){if(!destroyed){uncertainDraft=true;if(e?.code==='ISSUE_ALREADY_PROCESSED'){pendingDraft=null;issueRequestId=null;uncertainDraft=false;writeFailed('issueProcessed')}else writeFailed('uncertain')}}
+    }catch(e){if(!destroyed&&!accessLost){if(e?.status===401||e?.status===403){loseAccess();return}uncertainDraft=true;if(e?.code==='ISSUE_ALREADY_PROCESSED'){pendingDraft=null;issueRequestId=null;uncertainDraft=false;writeFailed('issueProcessed')}else writeFailed('uncertain')}}
    }
    show(t('create'),form,footer,input);validate();
   }
@@ -188,8 +188,8 @@
    dialogKind='revoke';const body=el('div','psi-int-form');body.append(el('strong','',r.client_id),el('p','psi-int-muted',t('revokeNote')));
    const footer=el('div','psi-int-dialog-actions'),cancel=button('cancel',closeDialog),confirm=button('revoke',async()=>{
     if(writing||destroyed||!verified||accessLost)return;beginWrite();confirm.textContent=t('busy');
-    try{await adapter.revoke(r.credential_id);if(destroyed)return;writing=false;closeDialog();await load(false)}
-    catch(e){if(!destroyed)writeFailed('revokeUncertain')}
+    try{await adapter.revoke(r.credential_id);if(destroyed||accessLost)return;writing=false;closeDialog();await load(false)}
+    catch(e){if(!destroyed&&!accessLost){if(e?.status===401||e?.status===403)loseAccess();else writeFailed('revokeUncertain')}}
    },'psi-int-btn psi-int-danger');footer.append(cancel,confirm);show(t('revokeTitle'),body,footer,cancel);
   }
   search.addEventListener('input',()=>{query=search.value;renderList()});
