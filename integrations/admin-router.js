@@ -36,13 +36,14 @@ function createIntegrationAdminRouter({express,store,loadReference,allowedOrigin
  }));
  router.post('/credentials',express.json({limit:'32kb',strict:true}),route('issue',async(req,actor)=>{
   const b=req.body;
-  if(!b||Array.isArray(b)||Object.keys(b).some(k=>!['client_id','scopes','brands','locations','countries','ttl_ms'].includes(k)))throw new IntegrationError('INVALID_INPUT',400);
+  if(!b||Array.isArray(b)||Object.keys(b).some(k=>!['client_id','scopes','brands','locations','countries','ttl_ms','issue_request_id'].includes(k)))throw new IntegrationError('INVALID_INPUT',400);
+  if(typeof b.issue_request_id!=='string'||!(/^[a-f0-9]{32}$/i.test(b.issue_request_id)||/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(b.issue_request_id)))throw new IntegrationError('INVALID_INPUT',400);
   const grant=normalizeGrant(b.scopes,b.brands,b.locations??[],b.countries??[]);
   if(!grant)throw new IntegrationError('INVALID_INPUT',400);
   if(grant.scopes.includes('wac:read')&&!actor.canGrantCost)throw new IntegrationError('FORBIDDEN',403);
   const ref=await loadReference(actor);
   if(grant.brands.some(b=>!ref.brands.some(v=>v.trim().toLowerCase()===b))||grant.locations.some(l=>!ref.locations.some(v=>v.country===l.country&&v.warehouse===l.warehouse))||grant.countries.some(c=>!ref.countries.includes(c)))throw new IntegrationError('INVALID_REFERENCE',400);
-  return store.issue(actor,{client_id:b.client_id,ttl_ms:b.ttl_ms,...grant});
+  return store.issue(actor,{client_id:b.client_id,ttl_ms:b.ttl_ms,issue_request_id:b.issue_request_id.toLowerCase(),...grant});
  }));
  router.post('/credentials/:id/revoke',route('revoke',async(req,actor)=>{
   await store.revoke(actor,req.params.id);return {revoked:true};
