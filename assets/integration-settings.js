@@ -128,7 +128,11 @@
      lab.append(box,desc);f.append(lab);box.addEventListener('change',()=>{if(box.checked)selection.add(option.value);else selection.delete(option.value);validate()});
     }return f;
    };
-   const scopes=group('scopes',Object.entries(scopeKeys).map(([value,k])=>({value,label:t(k),hint:k==='wac'?t('costHint'):''})),draft.scopes,true);form.append(scopes);
+   const allowedScopes=Array.isArray(reference.available_scopes)?new Set(reference.available_scopes):new Set(Object.keys(scopeKeys));
+   for(const s of draft.scopes)if(!allowedScopes.has(s))draft.scopes.delete(s);
+   for(const b of draft.brands)if(!(reference.brands||[]).includes(b))draft.brands.delete(b);
+   for(const country of draft.countries)if(!(reference.countries||[]).includes(country))draft.countries.delete(country);
+   const scopes=group('scopes',Object.entries(scopeKeys).filter(([value])=>allowedScopes.has(value)).map(([value,k])=>({value,label:t(k),hint:k==='wac'?t('costHint'):''})),draft.scopes,true);form.append(scopes);
    const brands=group('brands',(reference.brands||[]).map(v=>({value:v,label:v})),draft.brands);form.append(brands);
    const locations=group('locations',(reference.locations||[]).map(v=>({value:v,label:v.country+' / '+v.warehouse})),draft.locations);locations.append(el('p','psi-int-muted',t('locationHint')));form.append(locations);
    const countries=group('countries',(reference.countries||[]).map(v=>({value:v,label:v})),draft.countries);countries.append(el('p','psi-int-muted',t('salesHint')));form.append(countries);
