@@ -175,32 +175,6 @@ test('does not silently map a supplier model when the IN sheet maps it to multip
 test('parses Netac-style ITEM/PART NO invoices with dual USD/CNY prices and no EAN column',()=>{
   const workbook={SheetNames:['PL','PI'],Sheets:{
     PL:{rows:[['PACKING LIST']]},
-    PI:{rows:[['NETAC TECHNOLOGY CO., LTD.'],['COMMERCIAL INVOICE'],[],['Marks& NOS.','ITEM/PART NO.','Description','QTY. (PCS)','Unit Price (US$)','Unit Price (CNY)','Amount (US$)','Amount (CNY)','HS CODE'],['N/M','NT02P500PRO-032G-R','P500 Extreme Pro 32GB',20,4.88,32.74,'','',85235111],['N/M','NT02P500STN-016G-S','P500 Standard 16GB',120,4.15,27.84,'','',85235111],['TOTAL:','','',140,'','','','','']] }
-  }};
-  const parsed=parser.parseSupplierInvoiceWorkbook(workbook,fakeXlsx());
-  assert.equal(parsed.sheet_name,'PI');assert.deepEqual(parsed.currencies,['USD','RMB']);assert.equal(parsed.currency,'');
-  assert.equal(parsed.items.length,2);assert.equal(parsed.items[0].ean_code,'');assert.equal(parsed.items[0].model,'NT02P500PRO-032G-R');
-  assert.deepEqual(parsed.items[0].unit_prices,{USD:4.88,RMB:32.74});assert.equal(parsed.items[0].has_unit_price,false);
-  assert.deepEqual(parser.selectSupplierInvoicePrice(parsed.items[0],'USD'),{unit_price:4.88,has_unit_price:true,currency:'USD'});
-  assert.deepEqual(parser.selectSupplierInvoicePrice(parsed.items[0],'CNY'),{unit_price:32.74,has_unit_price:true,currency:'RMB'});
-  assert.equal(parser.selectSupplierInvoicePrice(parsed.items[0],'IDR').has_unit_price,false);
-});
-
-test('maps Netac ITEM/PART NO exactly to internal SKU when EAN is absent',()=>{
-  const items=[{model:'NT02P500PRO-032G-R',ean_code:'',total_qty:20,unit_prices:{USD:4.88,RMB:32.74}},{model:'NT02P500STN-016G-S',ean_code:'',total_qty:120,unit_prices:{USD:4.15,RMB:27.84}}];
-  const mapped=parser.mapSupplierInvoiceItemsToSkus(items,[{sku_code:'NT02P500PRO-032G-R'},{sku_code:'NT02P500STN-016G-S'}]);
-  assert.deepEqual(mapped.map(item=>item.sku_code),['NT02P500PRO-032G-R','NT02P500STN-016G-S']);
-  assert.ok(mapped.every(item=>item.match_status==='matched'));assert.ok(mapped.every(item=>item.match_method==='内部SKU精确匹配'));
-});
-
-test('supports Part No and US$ labels without confusing USD and CNY unit prices',()=>{
-  const parsed=parser.parseSupplierInvoiceRows([['Part No.','Description','Quantity (PCS)','Unit price US$','Unit price CNY'],['NT-SKU-1','Sample',5,1.25,8.4]],
-    {headerIndex:0,headerRowSpan:1,currency:'',currencies:['USD','RMB'],currencyAmbiguous:false,columns:{model:0,description:1,qty:2,price:3,priceColumns:[{index:3,currency:'USD'},{index:4,currency:'RMB'}],ean:-1}},'PI');
-  assert.deepEqual(parsed.items[0].unit_prices,{USD:1.25,RMB:8.4});assert.equal(parser.selectSupplierInvoicePrice(parsed.items[0],'RMB').unit_price,8.4);
-});
-test('parses Netac-style ITEM/PART NO invoices with dual USD/CNY prices and no EAN column',()=>{
-  const workbook={SheetNames:['PL','PI'],Sheets:{
-    PL:{rows:[['PACKING LIST']]},
     PI:{rows:[['NETAC TECHNOLOGY CO., LTD.'],['PROFORMA INVOICE'],[],['Marks& NOS.','ITEM/PART NO.','Description','QTY. (PCS)','Unit Price (US$)','Unit Price (CNY)','Amount (US$)','Amount (CNY)','HS CODE'],['N/M','NT02P500PRO-032G-R','P500 Extreme Pro 32GB',20,4.88,32.74,'','',85235111],['N/M','NT02P500STN-016G-S','P500 Standard 16GB',120,4.15,27.84,'','',85235111],['TOTAL:','','',140,'','','','','']] }
   }};
   const parsed=parser.parseSupplierInvoiceWorkbook(workbook,fakeXlsx());
