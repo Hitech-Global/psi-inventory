@@ -71,3 +71,19 @@ test('warm snapshots expire after 30 seconds and exclude every unknown field',as
  ui=mount(host,{adapter,reference,language:'en',now:()=>now,warmSnapshot:snapshot});
  assert.doesNotMatch(host.textContent,/aftersales/);pending.shift()([]);await tick();
 });
+
+test('changed list updates only affected rows, preserving unchanged row identity and server order',async t=>{
+ const dom=new JSDOM('<main id="host"></main>',{url:'https://psi.example.test'}),host=dom.window.document.getElementById('host');
+ const second={...record,credential_id:'two',client_id:'ecommerce'};
+ const third={...record,credential_id:'three',client_id:'distribution'};
+ const pending=[];const ui=mount(host,{adapter:{list:()=>new Promise(resolve=>pending.push(resolve)),issue:async()=>{},revoke:async()=>{}},reference,language:'en'});
+ t.after(()=>{ui.destroy();dom.window.close()});pending.shift()([record,second,third]);await tick();
+ const row=id=>host.querySelector('[data-credential-id="'+id+'"]')?.closest('article');
+ const a=row('one'),b=row('two'),c=row('three');
+ ui.refresh();pending.shift()([third,{...second,active:false},record]);await tick();
+ assert.equal(row('one'),a);assert.equal(row('three'),c);assert.notEqual(row('two'),b);
+ assert.deepEqual([...host.querySelectorAll('[data-credential-id]')].map(x=>x.dataset.credentialId),['three','two','one']);
+ assert.equal(row('two').querySelector('button').disabled,true);
+ ui.refresh();pending.shift()([record]);await tick();
+ assert.equal(row('one'),a);assert.equal(row('two'),undefined);assert.equal(row('three'),undefined);
+});
