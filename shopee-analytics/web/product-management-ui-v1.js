@@ -103,8 +103,8 @@
       { label: '商品总数', value: formatNumber(summary.itemCount), hint: '当前筛选下的商品' },
       { label: '在售商品', value: formatNumber(summary.normalItemCount), hint: '状态为在售' },
       { label: 'SKU 数', value: formatNumber(summary.skuCount), hint: '规格总数' },
-      { label: '库存合计', value: formatNumber(summary.stockTotal), hint: '所有 SKU 加起来' },
-      { label: '缺货 SKU', value: formatNumber(summary.outOfStockSkuCount), hint: '库存为 0 的规格' },
+      { label: '库存合计', value: formatNumber(summary.stockTotal), hint: '所有 SKU 加起来 · 平台没报库存时为 —' },
+      { label: '缺货 SKU', value: formatNumber(summary.outOfStockSkuCount), hint: '库存为 0 的规格 · 同样是 —' },
       { label: '已接应用', value: `${formatNumber(summary.authorizedShopCount)} / ${formatNumber(summary.shopCount)}`, hint: '连了 Product Management 的店' },
     ];
     host.innerHTML = cards.map(card => `

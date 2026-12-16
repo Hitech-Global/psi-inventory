@@ -2703,10 +2703,26 @@ function createShopeeAnalyticsRouter({
         acc.itemCount += row.summary.itemCount || 0;
         acc.normalItemCount += row.summary.normalItemCount || 0;
         acc.skuCount += row.summary.skuCount || 0;
-        acc.stockTotal += row.summary.stockTotal || 0;
-        acc.outOfStockSkuCount += row.summary.outOfStockSkuCount || 0;
+        // ★ 库存是「不知道」还是「真的是 0」——
+        //   平台没报库存的店不算 0，它的数要单独记着，
+        //   一家都没报的时候整体也报「不知道」，不报 0。
+        if (row.summary.stockTotal === null || row.summary.stockTotal === undefined) {
+          acc.stockUnknown += 1;
+        } else {
+          acc.stockTotal += row.summary.stockTotal;
+        }
+        if (row.summary.outOfStockSkuCount === null || row.summary.outOfStockSkuCount === undefined) {
+          acc.outOfStockUnknown += 1;
+        } else {
+          acc.outOfStockSkuCount += row.summary.outOfStockSkuCount;
+        }
         return acc;
-      }, { itemCount: 0, normalItemCount: 0, skuCount: 0, stockTotal: 0, outOfStockSkuCount: 0 });
+      }, {
+        itemCount: 0, normalItemCount: 0, skuCount: 0,
+        stockTotal: 0, outOfStockSkuCount: 0, stockUnknown: 0, outOfStockUnknown: 0,
+      });
+      if (totals.stockUnknown === shopRows.length && shopRows.length) totals.stockTotal = null;
+      if (totals.outOfStockUnknown === shopRows.length && shopRows.length) totals.outOfStockSkuCount = null;
       const authorizedShopCount = shopRows.filter(row =>
         row.productApp && row.productApp.tokenPresent && !row.productApp.tokenRefreshError).length;
       res.json({

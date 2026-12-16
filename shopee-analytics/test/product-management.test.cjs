@@ -198,6 +198,28 @@ test('同步步骤：每日同步里跑这一步，没授权就跳过', () => {
   assert.ok(runner.includes('NO_PRODUCT_CLIENT'));
 });
 
+test('库存是「不知道」还是「真的是 0」——要分得清', async () => {
+  const pool = {
+    async query(sql) {
+      if (/count\(\*\)/.test(sql)) return { rows: [{ total: 1 }] };
+      return {
+        rows: [{
+          shop_id: 1, item_id: 100, item_name: '鼠标', item_sku: 'SKU-1',
+          item_status: 'NORMAL', category_id: 101, update_time: 1796813724,
+          synced_at: new Date('2026-12-15T10:00:00Z'),
+          sku_count: 3, stock_total: null, out_of_stock_sku_count: null,
+          price_min: 10, price_max: 12,
+        }],
+      };
+    },
+  };
+  const repo = new ProductManagementRepository({ pool });
+  const result = await repo.listItems({ shopIds: [1] });
+  // ★ 平台没报库存的时候，写 0 会让读者以为卖光了 ——
+  assert.equal(result.rows[0].stockTotal, null);
+  assert.equal(result.rows[0].outOfStockSkuCount, null);
+});
+
 test('字段认得：平台把价格与库存放在不同地方，都要认出来', () => {
   const a = normalizeListingItem({
     item_id: 1,

@@ -30,8 +30,12 @@ class ProductManagementRepository {
               count(p.item_id) AS item_count,
               count(p.item_id) FILTER (WHERE p.item_status = 'NORMAL') AS normal_item_count,
               count(m.model_id) AS sku_count,
-              COALESCE(sum(m.stock), 0) AS stock_total,
-              count(m.model_id) FILTER (WHERE m.stock = 0) AS out_of_stock_sku_count,
+              -- ★ 库存是**不知道**还是「真的是 0」，这两件事要分开 ——
+              --   平台没报库存的时候，写成 0 会让读者以为卖光了，
+              --   于是这里写成 null（页面显示「—」）。
+              CASE WHEN count(m.stock) = 0 THEN NULL ELSE COALESCE(sum(m.stock), 0) END AS stock_total,
+              CASE WHEN count(m.stock) = 0 THEN NULL
+                   ELSE count(m.model_id) FILTER (WHERE m.stock = 0) END AS out_of_stock_sku_count,
               max(p.synced_at) AS last_synced_at
          FROM shopee_products p
          LEFT JOIN shopee_product_models m
@@ -46,8 +50,9 @@ class ProductManagementRepository {
       itemCount: Number(row.item_count || 0),
       normalItemCount: Number(row.normal_item_count || 0),
       skuCount: Number(row.sku_count || 0),
-      stockTotal: Number(row.stock_total || 0),
-      outOfStockSkuCount: Number(row.out_of_stock_sku_count || 0),
+      stockTotal: row.stock_total === null || row.stock_total === undefined ? null : Number(row.stock_total),
+      outOfStockSkuCount: row.out_of_stock_sku_count === null || row.out_of_stock_sku_count === undefined
+        ? null : Number(row.out_of_stock_sku_count),
       lastSyncedAt: row.last_synced_at ? new Date(row.last_synced_at).toISOString() : null,
     }));
   }
@@ -85,8 +90,9 @@ class ProductManagementRepository {
                 p.update_time,
                 p.synced_at,
                 count(m.model_id) AS sku_count,
-                COALESCE(sum(m.stock), 0) AS stock_total,
-                count(m.model_id) FILTER (WHERE m.stock = 0) AS out_of_stock_sku_count,
+                CASE WHEN count(m.stock) = 0 THEN NULL ELSE COALESCE(sum(m.stock), 0) END AS stock_total,
+                CASE WHEN count(m.stock) = 0 THEN NULL
+                     ELSE count(m.model_id) FILTER (WHERE m.stock = 0) END AS out_of_stock_sku_count,
                 min(m.current_price) AS price_min,
                 max(m.current_price) AS price_max
            FROM shopee_products p
@@ -118,8 +124,9 @@ class ProductManagementRepository {
         updateTime: row.update_time === null || row.update_time === undefined ? null : Number(row.update_time),
         syncedAt: row.synced_at ? new Date(row.synced_at).toISOString() : null,
         skuCount: Number(row.sku_count || 0),
-        stockTotal: Number(row.stock_total || 0),
-        outOfStockSkuCount: Number(row.out_of_stock_sku_count || 0),
+        stockTotal: row.stock_total === null || row.stock_total === undefined ? null : Number(row.stock_total),
+        outOfStockSkuCount: row.out_of_stock_sku_count === null || row.out_of_stock_sku_count === undefined
+          ? null : Number(row.out_of_stock_sku_count),
         priceMin: row.price_min === null || row.price_min === undefined ? null : Number(row.price_min),
         priceMax: row.price_max === null || row.price_max === undefined ? null : Number(row.price_max),
       })),
