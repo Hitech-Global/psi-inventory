@@ -4,10 +4,11 @@ const {IntegrationError} = require('./catalog-service');
 
 // Dedicated router only. It is intentionally NOT mounted on the production app.
 // authenticate must validate a service token independently of browser sessions.
-function createCatalogRouter({express, authenticate, catalog, audit = () => {}, maxConcurrent = 8} = {}) {
+function createCatalogRouter({express, authenticate, catalog, stockCost, audit = () => {}, maxConcurrent = 8} = {}) {
   if (!express || typeof authenticate !== 'function' || typeof catalog?.searchSku !== 'function' ||
       typeof catalog?.getSkuDetail !== 'function' || typeof audit !== 'function' ||
       !Number.isInteger(maxConcurrent) || maxConcurrent < 1 || maxConcurrent > 64) throw new TypeError('invalid integration dependencies');
+  if(stockCost!==undefined && (typeof stockCost?.getInventory!=='function'||typeof stockCost?.getConfirmedWacHistory!=='function')) throw new TypeError('invalid stock cost service');
   const router = express.Router();
   let inFlight = 0;
   router.use((req,res,next) => {
@@ -61,6 +62,16 @@ function createCatalogRouter({express, authenticate, catalog, audit = () => {}, 
     const q=queryFields(req,['brand']);
     return {sku_code:req.params.sku_code,brand:q.brand};
   },(g,a)=>catalog.getSkuDetail(g,a)));
+  if(stockCost){
+    function locationArgs(req,paginated){
+      const q=queryFields(req,paginated?['brand','country','warehouse','limit','offset']:['brand','country','warehouse']);
+      const args={sku_code:req.params.sku_code,brand:q.brand,country:q.country,warehouse:q.warehouse};
+      if(paginated){args.limit=integer(q.limit);args.offset=integer(q.offset);}
+      return args;
+    }
+    router.all('/inventory/:sku_code',endpoint('get_inventory',req=>locationArgs(req,false),(g,a)=>stockCost.getInventory(g,a)));
+    router.all('/wac/history/:sku_code',endpoint('get_confirmed_wac_history',req=>locationArgs(req,true),(g,a)=>stockCost.getConfirmedWacHistory(g,a)));
+  }
   router.use((req,res)=>reject(res,404,'NOT_FOUND'));
   router.use((err,req,res,next)=>{
     if(res.headersSent) return next(err);
