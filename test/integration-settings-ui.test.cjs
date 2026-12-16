@@ -99,3 +99,12 @@ test('uncertain issuance preserves the same request identity across retry and do
  assert.equal(ids.length,2);assert.match(ids[0],/^[a-f0-9]{32}$/);assert.equal(ids[0],ids[1]);assert.match(a.host.textContent,/This request was processed/);
  assert.equal(a.q('textarea'),null);
 });
+
+test('cost scope is not offered when the server withholds authorization',async t=>{
+ const dom=new JSDOM('<main id="host"></main>',{url:'https://psi.example.test'}),host=dom.window.document.getElementById('host');
+ dom.window.HTMLDialogElement.prototype.showModal=function(){this.setAttribute('open','')};dom.window.HTMLDialogElement.prototype.close=function(){this.removeAttribute('open')};
+ const ui=mount(host,{language:'en',reference:{...reference,available_scopes:['sku:read','inventory:read']},adapter:{list:async()=>[sample],issue:async()=>{},revoke:async()=>{}},now:()=>1000});
+ t.after(()=>{ui.destroy();dom.window.close()});await tick();
+ Array.from(host.querySelectorAll('button')).find(b=>b.textContent==='Create credential').click();
+ assert.doesNotMatch(host.querySelector('dialog').textContent,/WAC cost/);assert.match(host.querySelector('dialog').textContent,/SKU master/);
+});
