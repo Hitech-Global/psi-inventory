@@ -68,3 +68,15 @@ test('revoke confirmation focuses cancel; no mutation until confirmation; langua
  await tick();assert.match(a.host.textContent,/Integrasi/);a.click('Cabut');assert.equal(a.w.document.activeElement.textContent,'Batal');assert.equal(revoked,0);
  a.click('Batal',a.q('dialog'));assert.equal(revoked,0);a.click('Cabut');a.click('Cabut',a.q('dialog'));await tick();assert.equal(revoked,1);
 });
+
+test('reference failure is independent of list and can be retried without losing visible data',async t=>{
+ const dom=new JSDOM('<main id="host"></main>',{url:'https://psi.example.test'});
+ const host=dom.window.document.getElementById('host');let calls=0;
+ const ui=mount(host,{language:'en',adapter:{list:async()=>[sample],reference:async()=>{calls++;if(calls===1)throw Error('offline');return reference},issue:async()=>{},revoke:async()=>{}},now:()=>1000});
+ t.after(()=>{ui.destroy();dom.window.close()});
+ await tick();
+ const create=Array.from(host.querySelectorAll('button')).find(b=>b.textContent==='Create credential');
+ assert.ok(create.disabled);assert.match(host.textContent,/aftersales/);assert.match(host.textContent,/Access options could not load/);
+ Array.from(host.querySelectorAll('button')).find(b=>b.textContent==='Retry').click();await tick();
+ assert.equal(calls,2);assert.equal(create.disabled,false);assert.match(host.textContent,/aftersales/);
+});
