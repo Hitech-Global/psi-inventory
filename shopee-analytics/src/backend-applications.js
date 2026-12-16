@@ -91,6 +91,15 @@ const BACKEND_APPLICATIONS = Object.freeze({
     livePartnerId: '2041187',
     testPartnerId: '1240406',
   },
+  // ★ 后台叫 Product Management（商品管理），是「商品刊登」那一类 ——
+  //   它管商品本身：商品列表、刊登状态、类目、SKU 价格与库存。
+  //   ★ 官方边界：拿不到订单、流量、广告、联盟、直播数据。
+  PRODUCT: {
+    backendName: 'Product Management',
+    appCategory: 'Product Management',
+    livePartnerId: '2058445',
+    testPartnerId: '1258023',
+  },
 });
 
 /**
@@ -107,6 +116,8 @@ const ROLE_TO_BACKEND = Object.freeze({
   VIDEO: 'VIDEO',
   ONLINE: 'ONLINE',
   ORDER_ANALYSIS: 'ORDER_ANALYSIS',
+  // ★ 商品管理（后台 Product Management，2058445）。
+  PRODUCT: 'PRODUCT',
   // ★ 系统里的 MARKETING 用的是 2045585 —— 后台那是 Affiliate Marketing。
   MARKETING: 'AFFILIATE',
   // ★ 系统里的 STORE_OPS_BRAIN 用的是 2041936 —— 后台那是 Marketing，
@@ -200,6 +211,8 @@ const ROLE_CAPABILITIES = Object.freeze({
   ONLINE: ['livestream-performance'],
   BRAND_PORTAL: ['brand-performance'],
   ORDER_ANALYSIS: ['order-performance'],
+  // ★ 商品管理 —— 商品列表、刊登状态、价格与库存。
+  PRODUCT: ['product-management'],
 });
 
 /**
@@ -268,6 +281,8 @@ const ROLE_LABELS = Object.freeze({
   VIDEO: '视频应用',
   ONLINE: '直播应用',
   ORDER_ANALYSIS: '订单分析',
+  // ★ 商品管理应用（后台叫 Product Management）。
+  PRODUCT: '商品管理应用',
 });
 
 /**
@@ -551,6 +566,16 @@ const CAPABILITY_ENDPOINTS = Object.freeze({
     path: '/api/v2/order_analysis/get_order_analysis',
     permissionPool: 'ORDER_ANALYSIS',
     note: '订单表现与分析',
+  },
+  // ★ 商品管理 —— 商品列表、刊登状态、类目、SKU 价格与库存。
+  'product-management': {
+    path: '/api/v2/product/get_product_list',
+    additionalPaths: [
+      '/api/v2/product/get_product_item_list',
+      '/api/v2/product/get_category',
+    ],
+    permissionPool: 'PRODUCT',
+    note: '商品列表、刊登状态、类目与 SKU 价格库存',
   },
 });
 

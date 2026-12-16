@@ -31,6 +31,7 @@
           <button class="side-item" data-view="erp" type="button">ERP 数据</button>
       <button class="side-item" data-view="health" type="button">店铺健康</button>
       <button class="side-item" data-view="content" type="button">视频与直播</button>
+      <button class="side-item" data-view="products" type="button">产品管理</button>
           <button class="side-item" data-view="status" type="button">数据状态</button>
         </div>
 
@@ -617,6 +618,69 @@
             <table class="content-table">
               <thead id="contentAffiliateContentHead"></thead>
               <tbody id="contentAffiliateContentBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <section id="view-products" class="view-section hidden">
+      <div class="content-toolbar">
+        <div class="content-tabs" role="tablist" aria-label="产品管理">
+          <button class="content-tab active" type="button" role="tab" aria-selected="true" data-products-tab="items">商品明细</button>
+          <button class="content-tab" type="button" role="tab" aria-selected="false" data-products-tab="shops">按店铺看</button>
+        </div>
+        <div class="panel-actions content-toolbar-actions">
+          <input type="search" id="productsSearch" class="apps-search" placeholder="搜商品名或 SKU" aria-label="搜索商品" />
+          <select id="productsStatusFilter" class="apps-brand-filter" aria-label="商品状态">
+            <option value="">全部状态</option>
+            <option value="NORMAL">在售</option>
+            <option value="BANNED">被封禁</option>
+            <option value="UNLIST">已下架</option>
+            <option value="DISPLAY_HIDDEN">展示中隐藏</option>
+            <option value="DELETED">已删除</option>
+          </select>
+          <button id="productsRefreshBtn" class="ghost" type="button">刷新</button>
+        </div>
+      </div>
+      <section id="productsSummary" class="kpi-grid content-summary hidden"></section>
+      <div id="productsNotice" class="content-notice hidden"></div>
+      <div class="content-tab-panel" data-products-panel="items">
+        <section class="panel content-panel">
+          <div class="panel-head">
+            <div>
+              <h2>商品明细</h2>
+              <p>每家店在架与已下架的商品：状态、类目、价格区间与库存。商品状态与库存以 Product Management 应用（后台 Product Management）为准。</p>
+            </div>
+            <div class="panel-actions">
+              <span class="content-meta" id="productsMeta"></span>
+            </div>
+          </div>
+          <div class="table-wrap content-table-wrap">
+            <table class="content-table">
+              <thead id="productsHead"></thead>
+              <tbody id="productsBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+            </table>
+          </div>
+          <div class="products-pager">
+            <button id="productsPrevBtn" class="ghost" type="button">上一页</button>
+            <span class="content-meta" id="productsPageInfo">—</span>
+            <button id="productsNextBtn" class="ghost" type="button">下一页</button>
+          </div>
+        </section>
+      </div>
+      <div class="content-tab-panel hidden" data-products-panel="shops">
+        <section class="panel content-panel">
+          <div class="panel-head">
+            <div>
+              <h2>按店铺看</h2>
+              <p>每家店有多少商品、多少在售、库存还剩多少，以及 Product Management 应用在这家店连上没有。</p>
+            </div>
+          </div>
+          <div class="table-wrap content-table-wrap">
+            <table class="content-table">
+              <thead id="productsShopHead"></thead>
+              <tbody id="productsShopBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
             </table>
           </div>
         </section>
@@ -1656,6 +1720,7 @@
   <script src="/funnel-ui-v1.js" defer></script>
   <script src="/shop-health-ui-v1.js" defer></script>
   <script src="/shop-content-ui-v1.js" defer></script>
+  <script src="/product-management-ui-v1.js" defer></script>
   <script src="/fx-ui-v1.js" defer></script>
   <script src="/shop-orders-ui-v1.js" defer></script>
   <!-- 高德 Key 运行时注入脚本（可选，未配置时文件不存在；见 docs/amap-key-setup.md） -->

@@ -112,6 +112,12 @@
     category: '直播表现', kind: 'app' },
   { role: 'ORDER_ANALYSIS', backend: 'ORDER_ANALYSIS', name: 'Order Analysis', nameEn: 'Order Analysis',
     category: '订单表现与分析', kind: 'app' },
+  // ★ 后台叫 Product Management（商品管理），是「商品刊登」那一类 ——
+  //   它管商品本身：商品列表、刊登状态、类目、SKU 价格与库存。
+  //   ★ 官方边界：拿不到订单、流量、广告、联盟、直播数据 ——
+  //     所以这一行只写商品，不写「顺带也能拿订单」。
+  { role: 'PRODUCT', backend: 'PRODUCT', name: 'Product Management', nameEn: 'Product Management',
+    category: '商品列表、刊登状态、类目与 SKU 价格库存', kind: 'app' },
   { role: 'ADS', backend: 'ADS', name: 'Shopee Ads', nameEn: 'Shopee Ads',
     category: '广告投放、系列与效果', kind: 'app' },
 ];
@@ -142,6 +148,7 @@ let APPLICATION_DISPLAY_NAMES = {
   VIDEO: 'Video',
   ONLINE: 'Livestream',
   ORDER_ANALYSIS: 'Order Analysis',
+  PRODUCT: 'Product Management',
   ERP: 'Shopee ERP',
   BRAND_PORTAL: 'Shopee Brand Portal',
 };
@@ -163,6 +170,9 @@ const BACKEND_REDIRECT_DOMAINS = {
   VIDEO: 'analytics.hitechanalysis.top',
   ONLINE: 'analytics.hitechanalysis.top',
   ORDER_ANALYSIS: 'analytics.hitechanalysis.top',
+  // ★ 商品管理（Product Management）登记的也是同一个域名 ——
+  //   它走应用授权那条路（/app/oauth/callback），域名与其它应用一致。
+  PRODUCT: 'analytics.hitechanalysis.top',
 };
 
 const ERP_REDIRECT_PATH = '/api/shopee-analytics/erp/oauth/callback';

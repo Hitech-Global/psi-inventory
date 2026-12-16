@@ -1076,6 +1076,7 @@ let APPLICATION_DISPLAY_NAMES = {
   VIDEO: 'Video',
   ONLINE: 'Livestream',
   ORDER_ANALYSIS: 'Order Analysis',
+  PRODUCT: 'Product Management',
   ADS: 'Shopee Ads',
   ERP: 'Shopee ERP',
   BRAND_PORTAL: 'Shopee Brand Portal',
@@ -1090,6 +1091,7 @@ let APPLICATION_CATEGORY_LABELS = {
   VIDEO: 'Shopee Video Management',
   ONLINE: 'Livestream Management',
   ORDER_ANALYSIS: 'Order Management',
+  PRODUCT: 'Product Management',
 };
 
 /**
@@ -3044,7 +3046,9 @@ async function loadCurrentView({ manageButton = true } = {}) {
   }
   // ★ 数据状态查的是「现在怎么样」，不查某个时间段 ——
   //   日期还没填好的时候，别把它一起挡在门外，表格会一直空着。
-  if (state.view !== 'status' && (!$('#startDate').value || !$('#endDate').value)) return;
+  // ★ 产品管理也一样 —— 它看的是商品档案的**当前状态**，
+  //   不是某个区间的成交，所以不该被日期门禁挡住。
+  if (!['status', 'products'].includes(state.view) && (!$('#startDate').value || !$('#endDate').value)) return;
 
   const button = $('#loadBtn');
   if (manageButton) {
@@ -3073,6 +3077,11 @@ async function loadCurrentView({ manageButton = true } = {}) {
     }
     else if (state.view === 'content') {
       await loadShopContent();
+    }
+    else if (state.view === 'products') {
+      // ★ 产品管理页：商品档案的当前状态 —— 不读日期区间。
+      window.ShopeeProductManagement?.bind();
+      await window.ShopeeProductManagement?.load();
     }
     else if (state.view === 'tiktok') {
       await loadTikTokData();
@@ -3450,7 +3459,7 @@ function restoreLocaleUiState() {
   if (saved.endDate) $('#endDate').value = saved.endDate;
   window.dispatchEvent(new CustomEvent('shopee-date-range-sync'));
 
-  const view = ['overview', 'store', 'ads', 'funnel', 'orders', 'erp', 'health', 'status', 'tiktok', 'tiktok-orders', 'tiktok-products', 'tiktok-store', 'tiktok-ads', 'tiktok-health', 'tiktok-creators', 'tiktok-funnel'].includes(saved.view) ? saved.view : 'overview';
+  const view = ['overview', 'store', 'ads', 'funnel', 'orders', 'erp', 'health', 'content', 'products', 'status', 'tiktok', 'tiktok-orders', 'tiktok-products', 'tiktok-store', 'tiktok-ads', 'tiktok-health', 'tiktok-creators', 'tiktok-funnel'].includes(saved.view) ? saved.view : 'overview';
   const adsType = ['manual', 'auto', 'groups'].includes(saved.adsType) ? saved.adsType : 'manual';
   const adStatus = ['all', 'ongoing', 'paused', 'ended', 'deleted'].includes(saved.adStatus) ? saved.adStatus : 'all';
   state.view = view;

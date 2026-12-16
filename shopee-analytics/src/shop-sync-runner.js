@@ -6,6 +6,7 @@ const { ShopeeSyncService } = require('./sync-service');
 const { syncGmsWindow } = require('./sync-window');
 const { discoverGmsCampaign } = require('./sync-gms');
 const { syncProductAdsOverviewWindow } = require('./sync-product-ads-overview');
+const { syncProductManagement } = require('./sync-product-management');
 const {
   localIsoDate,
   addDays,
@@ -296,6 +297,30 @@ async function runShopSyncCycle({
       updateTimeFrom: nowEpoch - 3 * 86400,
       updateTimeTo: nowEpoch,
     }), { role: 'ADS' });
+
+    // ★ 商品管理应用（后台 Product Management，Live 2058445）——
+    //   商品的**权威状态**走这一组接口：商品列表、刊登状态、类目、SKU 价格库存。
+    //   ★ 上面那一步（ADS 的 get_item_list）是广告应用顺带给的商品读数，
+    //     它给的是 item 与 model；刊登状态与类目以这一组为准。
+    //   ★ 没接这个应用就跳过 —— 那不是失败，
+    //     这家店本来就没有这一份数据。
+    const product = runtime.roleClients.PRODUCT;
+    if (product) {
+      await run('product-management', async () => {
+        const accessToken = await product.getAccessToken(shopId);
+        return syncProductManagement({
+          client: product.client,
+          accessToken,
+          shopId,
+          productRepository: runtime.productRepository,
+          rawRepository: runtime.rawRepository,
+          updateTimeFrom: nowEpoch - 7 * 86400,
+          updateTimeTo: nowEpoch,
+        });
+      }, { required: false, role: 'PRODUCT' });
+    } else {
+      summary.steps.push({ name: 'product-management', ok: true, required: false, skipped: 'NO_PRODUCT_CLIENT' });
+    }
 
     // ★ 促销（优惠券 / 折扣）走 ERP 应用（后台 ERP System，2045604）。
     //   以前这里判的是 roleClients.STORE_OPS —— 而 STORE_OPS 是个从不存在的角色：

@@ -20,8 +20,9 @@ const app = fs.readFileSync(path.join(root, 'web/app.js'), 'utf8');
 
 const test = () => {
   // ── 状态表不受日期限制 ────────────────────────────────────────
+  // ★ 产品管理页看的是商品档案的**当前状态**，也一样不受日期限制。
   assert(
-    app.includes("state.view !== 'status' && (!$('#startDate').value"),
+    app.includes("!['status', 'products'].includes(state.view) && (!$('#startDate').value"),
     'the status table is still held back by the date check',
   );
 

@@ -92,6 +92,9 @@ const ENDPOINT_KEYS = {
   // ★ 品牌主体：访客、浏览、点击、转化率与直播总览都来自它 ——
   //   官方公告写明 Indonesia 在支持站点内。
   'brand-performance': 'shopSalesPerformance',
+  // ★ 商品管理（2026-12-16 接入）——
+  //   商品列表、刊登状态、类目、SKU 价格与库存。
+  'product-management': 'productListing',
 };
 for (const [key, info] of Object.entries(CAPABILITY_ENDPOINTS)) {
   const endpointKey = ENDPOINT_KEYS[key];

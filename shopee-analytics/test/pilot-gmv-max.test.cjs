@@ -39,7 +39,7 @@ assert.strictEqual(validateDesktopEnv(pilotEnv).ok, true);
 // partner of its own, and the advertising may be held under more than one.
 assert.deepStrictEqual(rolesForDeploymentMode({}), [
   'ADS', 'STORE_OPS', 'ERP', 'BRAND_PORTAL',
-  'MARKETING', 'VIDEO', 'ONLINE', 'STORE_OPS_BRAIN', 'ORDER_ANALYSIS',
+  'MARKETING', 'VIDEO', 'ONLINE', 'STORE_OPS_BRAIN', 'ORDER_ANALYSIS', 'PRODUCT',
 ]);
 assert.doesNotThrow(() => assertRoleAllowed('BRAND_PORTAL', { SHOPEE_ANALYTICS_DEPLOYMENT_MODE: PRODUCTION }));
 assert.deepStrictEqual(rolesForDeploymentMode(pilotEnv), ['ADS']);

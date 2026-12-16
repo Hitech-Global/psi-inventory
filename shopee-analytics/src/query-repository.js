@@ -46,6 +46,9 @@ class ShopeeQueryRepository {
          EXISTS (SELECT 1 FROM shopee_app_tokens t WHERE t.app_role='ADS' AND t.shop_id=p.shop_id) AS oauth_authorized,
          EXISTS (SELECT 1 FROM shopee_app_tokens t WHERE t.app_role='ERP' AND t.shop_id=p.shop_id) AS erp_authorized,
          EXISTS (SELECT 1 FROM shopee_app_tokens t WHERE t.app_role='MARKETING' AND t.shop_id=p.shop_id) AS marketing_authorized,
+         -- ★ 商品管理（Product Management）——
+         --   商品列表、刊登状态、类目与 SKU 价格库存走它。
+         EXISTS (SELECT 1 FROM shopee_app_tokens t WHERE t.app_role='PRODUCT' AND t.shop_id=p.shop_id) AS product_authorized,
          -- The backend's Marketing app (Live 2041936) is the one that may read the shop's own traffic; the MARKETING role is the affiliate app (Live 2045585), which may not.
          EXISTS (SELECT 1 FROM shopee_app_tokens t WHERE t.app_role='STORE_OPS_BRAIN' AND t.shop_id=p.shop_id) AS store_ops_brain_authorized,
          -- ★ Brand Portal 的令牌记在**品牌主体**上，不是记在店铺上 ——
@@ -121,6 +124,7 @@ class ShopeeQueryRepository {
       marketingAuthorized: Boolean(row.marketing_authorized),
       storeOpsBrainAuthorized: Boolean(row.store_ops_brain_authorized),
       brandPortalAuthorized: Boolean(row.brand_portal_authorized),
+      productAuthorized: Boolean(row.product_authorized),
     }));
   }
 

@@ -14,6 +14,18 @@ const ENDPOINTS = Object.freeze({
   productBaseInfo: { app: 'ADS', method: 'GET', path: '/api/v2/product/get_item_base_info' },
   productModels: { app: 'ADS', method: 'GET', path: '/api/v2/product/get_model_list' },
   productPromotions: { app: 'ADS', method: 'GET', path: '/api/v2/product/get_item_promotion' },
+  // ★ 商品管理（Product Management，Live 2058445）这一类的商品接口 ——
+  //   它管的是**商品本身**：商品列表、刊登状态、类目、SKU 价格与库存。
+  //   ★ 与上面那几个 ADS 类接口的区别 ——
+  //     ADS 那三个（get_item_list / get_item_base_info / get_model_list）
+  //     是广告应用顺带给的商品读数：能拿到 item 与 model，
+  //     但拿不到完整的刊登状态与类目。
+  //     Product Management 类是「商品刊登」那一类，
+  //     官方边界写明它能管商品列表、类目、属性、批量上下架 ——
+  //     所以商品的**权威状态**要用这一组接口取。
+  productListing: { app: 'PRODUCT', method: 'GET', path: '/api/v2/product/get_product_list' },
+  productListingItems: { app: 'PRODUCT', method: 'GET', path: '/api/v2/product/get_product_item_list' },
+  productCategory: { app: 'PRODUCT', method: 'GET', path: '/api/v2/product/get_category' },
   orders: { app: 'ADS', method: 'GET', path: '/api/v2/order/get_order_list' },
   orderDetail: { app: 'ADS', method: 'GET', path: '/api/v2/order/get_order_detail' },
   shopInfo: { app: 'ADS', method: 'GET', path: '/api/v2/shop/get_shop_info' },

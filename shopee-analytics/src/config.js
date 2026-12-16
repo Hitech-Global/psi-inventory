@@ -71,6 +71,16 @@ const APP_ENV = Object.freeze({
     refreshToken: 'SHOPEE_ORDER_ANALYSIS_REFRESH_TOKEN',
     tokenExpiresAt: 'SHOPEE_ORDER_ANALYSIS_TOKEN_EXPIRES_AT',
   },
+  // ★ 商品管理（后台 App List 上的 Product Management，Live 2058445）——
+  //   它管的是商品本身：商品列表、刊登状态、类目、SKU 价格与库存。
+  //   官方 App Category 边界写得很清楚：它**拿不到**订单、流量、广告、联盟、直播。
+  PRODUCT: {
+    partnerId: 'SHOPEE_PRODUCT_PARTNER_ID',
+    partnerKey: 'SHOPEE_PRODUCT_PARTNER_KEY',
+    accessToken: 'SHOPEE_PRODUCT_ACCESS_TOKEN',
+    refreshToken: 'SHOPEE_PRODUCT_REFRESH_TOKEN',
+    tokenExpiresAt: 'SHOPEE_PRODUCT_TOKEN_EXPIRES_AT',
+  },
 });
 
 /**

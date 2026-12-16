@@ -81,6 +81,7 @@ const { loadOrderRegions } = require('./order-region-service');
 const { loadOrderStats } = require('./order-stats-service');
 const { buildOrderCard } = require('./order-cards-service');
 const { ExchangeRateRepository } = require('./exchange-rate-repository');
+const { ProductManagementRepository } = require('./product-management-repository');
 const {
   buildRateMap, firstCurrency,
   attachSummaryCny, attachStatsCny, attachRegionsCny,
@@ -499,6 +500,9 @@ function createShopeeAnalyticsRouter({
   tiktokOAuthService = null,
   shopHealthRepository = null,
   shopBiRepository = null,
+  // ★ 产品管理页要读的商品档案 ——
+  //   没注入就从 pool 建一个（跟汇率仓储一样的做法）。
+  productManagementRepository = null,
   returnRepository = null,
   shopeeTokenRepository = null,
   tiktokQueryRepository = null,
@@ -2616,6 +2620,108 @@ function createShopeeAnalyticsRouter({
         affiliatePartners: withShop(affiliatePartners),
       };
       res.json(attachShopContentCny(payload, await rateMapForOrders()));
+    } catch (error) { next(error); }
+  });
+
+  /**
+   * 产品管理：这家店有哪些商品、上没上架、价格与库存是多少。
+   *
+   * ★ 商品档案来自 Product Management 应用（后台 Product Management · Live 2058445）——
+   *   官方那一类管的是商品本身：商品列表、刊登状态、类目、SKU 价格与库存。
+   * ★ 没连那个应用也不要紧：库里已经有 ADS 拉来的那部分 item 与 model，
+   *   页面照常摆数，同时把「这个应用还没授权」写在页头，
+   *   而不是让读者以为这里没有商品。
+   * ★ 每家店分开算 —— 同一个商品在不同市场是不同的钱。
+   */
+  router.get('/product-management', async (req, res, next) => {
+    try {
+      const shops = await queryRepository.listShops({ activeOnly: false });
+      const filtered = shops.filter(row => {
+        if (req.query.country && row.countryCode !== req.query.country) return false;
+        if (req.query.brand && row.brandCode !== req.query.brand) return false;
+        if (req.query.shop_id && Number(row.shopId) !== Number(req.query.shop_id)) return false;
+        return true;
+      });
+      const visible = !req.auth || !req.auth.enabled || req.auth.role === ROLE_SUPER_ADMIN
+        ? new Set(filtered.map(row => row.shopId))
+        : new Set(req.auth.shopIds);
+      const allowed = filtered.filter(row => visible.has(row.shopId)).map(row => row.shopId);
+      const repo = productManagementRepository
+        || (db ? new ProductManagementRepository({ pool: db }) : null);
+      if (!repo) throw scopeError('PRODUCT_MANAGEMENT_UNAVAILABLE', 'Product management registry is unavailable', 503);
+      const limit = Math.min(Number(req.query.limit) || 50, 200);
+      const offset = Math.max(0, Number(req.query.offset) || 0);
+      const [items, summaries, categories] = await Promise.all([
+        repo.listItems({
+          shopIds: allowed,
+          status: req.query.status,
+          query: req.query.q || req.query.query,
+          limit,
+          offset,
+        }),
+        repo.shopSummaries({ shopIds: allowed }),
+        repo.listCategories({ shopIds: allowed, limit: 50 }),
+      ]);
+      const summaryByShop = new Map(summaries.map(row => [Number(row.shopId), row]));
+      // ★ 这个应用每家店连上没有 ——
+      //   页面要能说清「为什么这家店一个商品都没有」。
+      const appByShop = new Map();
+      for (const shop of filtered) {
+        let status = null;
+        if (appOAuthService) {
+          try {
+            status = await appOAuthService.status({ role: 'PRODUCT', shopId: shop.shopId });
+          } catch (error) {
+            status = {
+              role: 'PRODUCT',
+              shopId: shop.shopId,
+              credentialConfigured: false,
+              tokenPresent: false,
+              error: String((error && error.message) || error).slice(0, 200),
+            };
+          }
+        }
+        appByShop.set(Number(shop.shopId), status);
+      }
+      const emptySummary = {
+        itemCount: 0, normalItemCount: 0, skuCount: 0,
+        stockTotal: 0, outOfStockSkuCount: 0, lastSyncedAt: null,
+      };
+      const shopRows = filtered.map(shop => ({
+        shopId: shop.shopId,
+        displayName: shop.displayName,
+        countryCode: shop.countryCode,
+        countryName: countryName(shop.countryCode, shop.countryName),
+        brandCode: shop.brandCode,
+        brandName: shop.brandName,
+        currency: shop.currency || null,
+        summary: summaryByShop.get(Number(shop.shopId)) || emptySummary,
+        productApp: appByShop.get(Number(shop.shopId)) || null,
+      }));
+      const totals = shopRows.reduce((acc, row) => {
+        acc.itemCount += row.summary.itemCount || 0;
+        acc.normalItemCount += row.summary.normalItemCount || 0;
+        acc.skuCount += row.summary.skuCount || 0;
+        acc.stockTotal += row.summary.stockTotal || 0;
+        acc.outOfStockSkuCount += row.summary.outOfStockSkuCount || 0;
+        return acc;
+      }, { itemCount: 0, normalItemCount: 0, skuCount: 0, stockTotal: 0, outOfStockSkuCount: 0 });
+      const authorizedShopCount = shopRows.filter(row =>
+        row.productApp && row.productApp.tokenPresent && !row.productApp.tokenRefreshError).length;
+      res.json({
+        shops: shopRows,
+        items: items.rows,
+        categories,
+        total: items.total,
+        limit,
+        offset,
+        summary: {
+          ...totals,
+          shopCount: shopRows.length,
+          authorizedShopCount,
+          credentialConfigured: shopRows.some(row => row.productApp && row.productApp.credentialConfigured),
+        },
+      });
     } catch (error) { next(error); }
   });
 

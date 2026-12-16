@@ -146,11 +146,13 @@ assert.ok(
 
 // ── 未接入的类别也要能被认出来 ──────────────────────────────
 //
-// ★ 4 个类别我们后台没有对应应用 ——
+// ★ 3 个类别我们后台没有对应应用 ——
 //   读者在后台看得见它们，页面上也必须列出来，
 //   并标明「本系统未接入」，而不是让读者以为系统漏了同步。
+// ★ Product Management 不在其中了 ——
+//   2026-12-16 起系统接入了后台那个 Product Management（Live 2058445），
+//   商品列表、刊登状态、类目与 SKU 价格库存走它。
 const NOT_INTEGRATED = [
-  'Product Management',
   'Accounting And Finance',
   'Consignment Service System',
   'Seller Logistics',
@@ -159,7 +161,7 @@ for (const category of NOT_INTEGRATED) {
   assert.strictEqual(backend.applicationForCategory(category), null,
     `${category} has no application in our console — it must not be matched to one`);
 }
-for (const category of ['ERP System', 'Marketing', 'Ads Service', 'Brand Portal Service']) {
+for (const category of ['ERP System', 'Marketing', 'Ads Service', 'Brand Portal Service', 'Product Management']) {
   assert.ok(backend.applicationForCategory(category),
     `${category} does have an application in our console — it must be matched`);
 }

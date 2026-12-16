@@ -19,6 +19,8 @@ const PRODUCTION_ROLES = Object.freeze([
   'ONLINE',
   'STORE_OPS_BRAIN',
   'ORDER_ANALYSIS',
+  // ★ 商品管理 —— 商品列表、刊登状态、价格与库存。
+  'PRODUCT',
 ]);
 
 function resolveDeploymentMode(env = process.env) {

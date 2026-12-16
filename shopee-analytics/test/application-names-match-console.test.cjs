@@ -18,7 +18,7 @@
  *   它跟后台 App List 的截图一一对应，
  *   后台改了名，改这里，页面跟着变。
  *
- * ★ 截图上八个应用（2026-12-03）：
+ * ★ 截图上九个应用（2026-12-03 八个，2026-12-16 加上 Product Management）：
  *   Shopee ERP            1244829 / 2045604  ERP System
  *   Shopee Brand Portal   1244922 / 2045597  Brand Portal Service
  *   Affiliate Marketing  1244910 / 2045585  Affiliate Marketing Solution Management
@@ -27,6 +27,7 @@
  *   Livestream            1241853 / 2042602  Livestream Management
  *   Marketing              1241171 / 2041936  Marketing
  *   Order Analysis         1240406 / 2041187  Order Management
+ *   Product Management     1258023 / 2058445  Product Management
  */
 
 const assert = require('assert');
@@ -51,6 +52,9 @@ const BACKEND_APP_LIST = [
   { backend: 'ONLINE', name: 'Livestream', category: 'Livestream Management', live: '2042602', test: '1241853' },
   { backend: 'MARKETING', name: 'Marketing', category: 'Marketing', live: '2041936', test: '1241171' },
   { backend: 'ORDER_ANALYSIS', name: 'Order Analysis', category: 'Order Management', live: '2041187', test: '1240406' },
+  // ★ 2026-12-16：后台 App List 上多了 Product Management（商品管理）——
+  //   它是「商品刊登」那一类，系统从这一天起接入它。
+  { backend: 'PRODUCT', name: 'Product Management', category: 'Product Management', live: '2058445', test: '1258023' },
 ];
 
 // ── 名字只有一处，而那一处跟后台一致 ──
@@ -71,7 +75,7 @@ for (const expected of BACKEND_APP_LIST) {
 assert.equal(
   Object.keys(backend.BACKEND_APPLICATIONS).length,
   BACKEND_APP_LIST.length,
-  'the console has eight applications — there must be eight here',
+  'the console has nine applications — there must be nine here',
 );
 
 // ── 系统角色到后台应用的对应没变 ──
