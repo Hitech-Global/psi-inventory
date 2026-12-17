@@ -13207,9 +13207,12 @@ function renderPIReadonlyByPO(rows){
 async function viewPI(id, backPay, backMode){
   // 先开弹窗骨架 + Loading（立即响应，不等接口）
   openModal(t('modal.title.viewPI','PI详情'),'<div style="padding:40px;text-align:center"><div style="font-size:32px;color:#1890ff;margin-bottom:8px">⏳</div><div style="color:#666">'+t('common.loading','加载中…')+'</div></div>','','modal-pi');
+  const loadingBody=document.querySelector('#modal-content>.modal-body');
+  const stillViewing=()=>!!loadingBody&&loadingBody.isConnected&&document.getElementById('modal-overlay')?.classList.contains('show')&&document.querySelector('#modal-content>.modal-body')===loadingBody;
   try{const pi=await api('/api/proforma-invoices/'+id);
-    if(!document.getElementById('modal-overlay').classList.contains('show'))return; // 用户在 Loading 期间关闭了弹窗
+    if(!stillViewing())return;
     let poRef=[];try{poRef=await piLoadRelatedPOItems(pi);}catch(e){}
+    if(!stillViewing())return;
     const multiNames=(()=>{try{return JSON.parse(pi.related_po_nos||'[]')}catch(e){return []}})();
     if(multiNames.length>1)pi.related_po_no=multiNames.join('、');
     // PI rows below show exact PO sources. Shipped quantities cannot be
@@ -13222,10 +13225,11 @@ async function viewPI(id, backPay, backMode){
     // 若来自付款申请详情，提供【← 返回付款申请详情】入口，保留原上下文（含 mode）
     const backFooter=backPay?'<button class="btn btn-secondary" onclick="viewPayment(\''+backPay+'\',\''+(backMode||'view')+t('gen.L5449.1','\')">← 返回付款申请详情</button><button class="btn btn-secondary" onclick="closeModal()">关闭</button>'):'';
     openModal(t('modal.title.viewPI', 'PI详情 - {v1}', {v1: pi.pi_no}),t('modal.body.viewPI', '<div class="detail-card" style="box-shadow:none;padding:0"><div class="detail-section"><h3>基本信息</h3><div class="detail-grid detail-grid-pi">{v1}{v2}</div></div><div class="detail-section"><h3>PI明细</h3><div class="pi-table-scroll"><table class="data-table pi-items-table"><thead><tr><th style="text-align:left">PO号</th><th>SKU</th><th>PO数量</th><th>PI确认</th><th>单价</th><th>折扣</th><th>金额</th><th>已发货</th><th>未发货</th></tr></thead><tbody>{v3}</tbody></table></div></div><div class="detail-section"><h3>PO vs PI 差异对比</h3>{v4}</div></div>', {v1: [{f:'pi_no',l:t('col.pi_no','PI号')},{f:'related_po_no',l:t('col.related_po','关联PO')},{f:'supplier_name',l:t('pi.field.supplier','供应商')},{f:'brand',l:t('app.112','品牌')},{f:'country',l:t('app.113','国家')},{f:'target_warehouse',l:t('app.114','仓库')},{f:'pi_date',l:t('pi.field.date','PI日期')},{f:'currency',l:t('html.pay.th.currency','币种')},{f:'trade_mode',l:t('pi.trade_mode','贸易模式')},{f:'vat_amount',l:t('pi.vat_amount','VAT费用')},{f:'total_amount',l:t('pi.field.total_amount','总金额')},{f:'payment_terms',l:t('nav.payment_terms','付款条件')},{f:'need_deposit',l:t('col.is_deposit','是否定金')},{f:'deposit_ratio',l:t('col.deposit_ratio','定金比例')},{f:'payable_deposit',l:t('col.deposit_amount','定金金额')},{f:'expected_delivery',l:t('pi.field.expected_delivery','预计交期')},{f:'pi_status',l:t('pi.field.status','PI状态')}].filter(o=>o.f!=='vat_amount'||String(pi.trade_mode||'international')==='domestic').map(o=>'<div class="detail-item"><span class="detail-label">'+o.l+'</span><span class="detail-value">'+(o.f==='need_deposit'?(piNeedsDeposit(pi[o.f])?t('gen.L5450.1','是'):t('gen.L5450.2','否')):(o.f==='pi_status'?esc(formatPIStatus(pi.pi_status)):(o.f==='deposit_ratio'?(pi[o.f]||0)+'%':(o.f==='total_amount'||o.f==='payable_deposit'||o.f==='vat_amount'?(pi.currency?pi.currency+' ':'')+fmtMoney(pi[o.f]):(o.f==='trade_mode'?(String(pi.trade_mode||'international')==='domestic'?t('pi.trade_mode.domestic','国内贸易'):t('pi.trade_mode.international','国际贸易')):esc(pi[o.f]))))))+'</span></div>').join(''), v2: attachmentHtml('pi',pi.id,'attachment',pi.attachment,t("pi.field.attachment", "PI\u9644\u4ef6")), v3: piDetailRows.map(i=>'<tr><td class="cell-id" style="text-align:left">'+esc(i.po_no||'-')+'</td><td class="cell-id">'+esc(i.sku_code)+'</td><td class="text-right">'+i.po_qty+'</td><td class="text-right">'+i.pi_confirmed_qty+'</td><td class="text-right">'+fmtMoney(i.unit_price)+'</td><td class="text-right">'+((i.discount||0)*100)+'%</td><td class="text-right">'+fmtMoney(i.pi_amount)+'</td><td class="text-right">'+(i.shipped_qty==null?'—':i.shipped_qty)+'</td><td class="text-right">'+(i.unshipped_qty==null?'—':i.unshipped_qty)+'</td></tr>').join(''), v4: diffHtml.replace('class="table-container"','class="pi-table-scroll"')}),backFooter,'modal-pi');
+    document.getElementById('modal-content')?.classList.add('modal-pi-readonly');
     // PI-TABLE-ALIGN-01 R4: 给 i18n 渲染的 Items 表补 pi-items-readonly class + 像素 colgroup（8列总宽1165px）
     const _piItemsTbl=document.querySelector('.modal-pi .pi-table-scroll .data-table:not(.pi-cmp-table)');
     // Existing translated HTML templates may still have the old 8-column head.
-    if(_piItemsTbl?.tHead?.rows?.[0]&&!_piItemsTbl.tHead.textContent.includes('PO号'))
+    if(_piItemsTbl?.tHead?.rows?.[0]?.cells.length===8)
       _piItemsTbl.tHead.rows[0].insertAdjacentHTML('afterbegin','<th style="text-align:left">'+t('procurement.po_number','PO号')+'</th>');
     if(_piItemsTbl){if(!_piItemsTbl.classList.contains('pi-items-readonly'))_piItemsTbl.classList.add('pi-items-readonly');if(!_piItemsTbl.querySelector('colgroup')){_piItemsTbl.insertAdjacentHTML('afterbegin','<colgroup><col style="width:180px"><col style="width:230px"><col style="width:125px"><col style="width:170px"><col style="width:130px"><col style="width:110px"><col style="width:140px"><col style="width:120px"><col style="width:140px"></colgroup>');}}
     insertPIDetailSummaryRow(_piItemsTbl,pi.items||[]);
@@ -18266,7 +18270,7 @@ function toggleWacBatchSelection(batchId,checked){
   if(!(window._wacSelectedBatchIds instanceof Set))window._wacSelectedBatchIds=new Set();
   if(checked)window._wacSelectedBatchIds.add(id);
   else window._wacSelectedBatchIds.delete(id);
-  filterWacBatches();
+  refreshWacBatchSelectionView();
 }
 
 function toggleWacBatchSelectAll(checked){
@@ -18277,7 +18281,21 @@ function toggleWacBatchSelectAll(checked){
     if(checked)window._wacSelectedBatchIds.add(id);
     else window._wacSelectedBatchIds.delete(id);
   });
+  refreshWacBatchSelectionView();
+}
+
+// Only checkbox-driven re-renders retain the exact viewport and keyboard focus.
+function refreshWacBatchSelectionView(){
+  const host=document.getElementById('wac-table');
+  const before=host?.querySelector('.table-container');
+  const top=before?.scrollTop||0,left=before?.scrollLeft||0;
+  const boxes=Array.from(before?.querySelectorAll('input[type="checkbox"]')||[]);
+  const focusIndex=boxes.indexOf(document.activeElement);
   filterWacBatches();
+  const after=host?.querySelector('.table-container');
+  if(!after)return;
+  if(focusIndex>=0)after.querySelectorAll('input[type="checkbox"]')[focusIndex]?.focus({preventScroll:true});
+  after.scrollTop=top;after.scrollLeft=left;
 }
 
 function renderWacBatchRows(data){
