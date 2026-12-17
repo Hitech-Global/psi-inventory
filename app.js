@@ -1682,8 +1682,18 @@ function renderApprovalCenter(){
 }
 let _approvalTab='mine';
 let _approvalListData=[];
+let _approvalListSeq=0;
+function beginApprovalListRead(){
+  const host=document.getElementById('approval-list');
+  const tab=_approvalTab,seq=++_approvalListSeq;
+  return {host,tab,active:()=>!!host&&host.isConnected&&document.getElementById('approval-list')===host&&_approvalTab===tab&&_approvalListSeq===seq};
+}
 function switchApprovalTab(tab){
   _approvalTab=tab;
+  ++_approvalListSeq;
+  const list=document.getElementById('approval-list');
+  if(!list)return;
+  list.innerHTML='<div class="empty-state" role="status">'+esc(t('common.loading','加载中…'))+'</div>';
   document.querySelectorAll('#approval-tabs .approval-tab').forEach(el=>el.classList.toggle('active',el.dataset.tab===tab));
   // 待我审批 / 全部待审批 / 采购类审批 → PO 待审列表；财务类审批 → 付款申请待审列表；库存审批 → 占位
   if(tab==='mine'||tab==='all'||tab==='purchase'){
@@ -1698,10 +1708,11 @@ function switchApprovalTab(tab){
 }
 // 财务类审批：加载付款申请待审列表（GET /api/payment-requests/pending），点击 👁️ 复用 viewPayment(id,'finance')
 async function loadFinanceApprovalList(){
-  const wrap=document.getElementById('approval-list');
-  if(!wrap)return;
+  const read=beginApprovalListRead(),wrap=read.host;
+  if(!wrap||read.tab!=='finance')return;
   try{
     const data=await api('/api/payment-requests/pending');
+    if(!read.active())return;
     if(!data.length){wrap.innerHTML=t('gen.L804.1','<div class="empty-state"><div class="empty-icon">✅</div>暂无待审付款申请</div>');return}
     const canApprove=hasPermission('payment_approve');
     // 财务类审批列表状态标签：pending=待审批；approved 且未 paid=待付款确认（付款确认中）
@@ -1747,13 +1758,16 @@ async function loadFinanceApprovalList(){
     // text cells. Applies after translated HTML so English/Indonesian keep the fix.
     const financeTable=wrap.querySelector('.data-table');
     if(financeTable)financeTable.classList.add('finance-approval-left');
-  }catch(e){showFlash(e.message,'danger')}
+  }catch(e){if(read.active()){wrap.innerHTML='<div class="empty-state" role="alert">'+esc(e.message)+'</div>';showFlash(e.message,'danger')}}
 }
 function tabLabel(id){const m={mine:t("app.378", "\u5f85\u6211\u5ba1\u6279"),all:t("app.379", "\u5168\u90e8\u5f85\u5ba1\u6279"),purchase:t("app.380", "\u91c7\u8d2d\u5ba1\u6279"),finance:t("app.381", "\u4ed8\u6b3e\u5ba1\u6279"),check:t("app.1200", "\u5e93\u5b58\u5ba1\u6279"),confirm:t("app.382", "\u786e\u8ba4\u4efb\u52a1"),cc:t("app.383", "\u6284\u9001\u6211\u7684"),done:t("app.384", "\u5df2\u5904\u7406")};return m[id]||id;}
 async function loadApprovalCenterList(){
+  const read=beginApprovalListRead();
+  if(!read.host||!['mine','all','purchase'].includes(read.tab))return;
   try{
     // M3: 待我审批 tab 按当前用户过滤；其余 tab 保持原逻辑
-    const data=await api('/api/purchase-orders/pending-approval' + (_approvalTab === 'mine' ? '?mine=1' : ''));
+    const data=await api('/api/purchase-orders/pending-approval' + (read.tab === 'mine' ? '?mine=1' : ''));
+    if(!read.active())return;
     _approvalListData=data;
     const html=!data.length?t('gen.L834.1','<div class="empty-state"><div class="empty-icon">✅</div>暂无待审批 PO</div>'):
       '<div class="table-container"><table class="data-table"><thead><tr>'+
@@ -1774,8 +1788,8 @@ async function loadApprovalCenterList(){
           '<button class="action-btn" onclick="rejectPO(\''+r.po_id+t('gen.L850.1','\')" title="\u9a73\u56de">⛔ 驳回</button>')+
         '</td>'+
       '</tr>').join('')+'</tbody></table></div>';
-    document.getElementById('approval-list').innerHTML=html;
-  }catch(e){showFlash(e.message,'danger')}
+    read.host.innerHTML=html;
+  }catch(e){if(read.active()){read.host.innerHTML='<div class="empty-state" role="alert">'+esc(e.message)+'</div>';showFlash(e.message,'danger')}}
 }
 async function approvePO(id){
   const r=_approvalListData.find(x=>x.po_id===id);
