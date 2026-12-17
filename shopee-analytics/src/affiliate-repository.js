@@ -209,6 +209,81 @@ class ShopeeAffiliateRepository {
   }
 
   /**
+   * 还没有封面的视频内容（每个内容一条）。
+   *
+   * ★ 只看 ShopeeVideo 且编号是纯数字的行 —— 直播内容没有分享页封面；
+   *   失败过的（not_found）隔几天再试，别每次都去敲平台。
+   */
+  async listContentCoverCandidates({ shopIds = null, limit = 50 } = {}) {
+    const result = await this.pool.query(
+      `SELECT DISTINCT ON (c.content_id)
+              c.content_id, c.shop_id, c.channel, c.affiliate_username
+         FROM shopee_affiliate_content_daily c
+         LEFT JOIN shopee_affiliate_content_media m ON m.content_id = c.content_id
+        WHERE ($1::bigint[] IS NULL OR c.shop_id = ANY($1::bigint[]))
+          AND c.channel = 'ShopeeVideo'
+          AND c.content_id ~ '^[0-9]{1,20}$'
+          AND (
+            m.content_id IS NULL
+            OR (m.cover_image_url IS NULL AND (
+              (m.status = 'failed' AND m.checked_at < now() - interval '1 day')
+              OR (m.status <> 'failed' AND m.checked_at < now() - interval '7 days')
+            ))
+          )
+        ORDER BY c.content_id, c.event_date DESC
+        LIMIT $2`,
+      [shopIds, Math.max(1, Number(limit) || 50)],
+    );
+    return result.rows.map(row => ({
+      contentId: String(row.content_id),
+      shopId: row.shop_id == null ? null : Number(row.shop_id),
+      channel: row.channel || null,
+      affiliateUsername: row.affiliate_username || null,
+    }));
+  }
+
+  /**
+   * 记下一条内容的封面解析结果。
+   * 已经拿到封面的，后续解析失败也不覆盖掉（COALESCE 保留旧图）。
+   */
+  async saveContentCover({
+    contentId,
+    shopId = null,
+    channel = null,
+    coverImageUrl = null,
+    status = 'resolved',
+    error = null,
+  }) {
+    const id = String(contentId == null ? '' : contentId).trim();
+    if (!id) return;
+    await this.pool.query(
+      `INSERT INTO shopee_affiliate_content_media
+         (content_id, shop_id, channel, cover_image_url, source, status, error, resolved_at, checked_at)
+       VALUES ($1,$2,$3,$4,'SHOPEE_SHARE_PAGE',$5,$6,
+               CASE WHEN $5 = 'resolved' THEN now() ELSE NULL END, now())
+       ON CONFLICT (content_id) DO UPDATE SET
+         shop_id = COALESCE(EXCLUDED.shop_id, shopee_affiliate_content_media.shop_id),
+         channel = COALESCE(EXCLUDED.channel, shopee_affiliate_content_media.channel),
+         cover_image_url = COALESCE(EXCLUDED.cover_image_url, shopee_affiliate_content_media.cover_image_url),
+         status = CASE
+                    WHEN shopee_affiliate_content_media.cover_image_url IS NOT NULL THEN shopee_affiliate_content_media.status
+                    ELSE EXCLUDED.status
+                  END,
+         error = EXCLUDED.error,
+         resolved_at = COALESCE(EXCLUDED.resolved_at, shopee_affiliate_content_media.resolved_at),
+         checked_at = now()`,
+      [
+        id,
+        shopId == null ? null : Number(shopId),
+        channel == null ? null : String(channel),
+        coverImageUrl || null,
+        status,
+        error == null ? null : String(error).slice(0, 200),
+      ],
+    );
+  }
+
+  /**
    * 记下这一天已经落过明细（只动接口同步来的那一行；导出导入的行不碰）。
    */
   async markDetailsSynced({ shopId, eventDate, contentCount, partnerCount }) {

@@ -16,6 +16,7 @@ const SCHEMA_FILES = [
   'schema-review-grants.sql',
   'schema-exchange-rates.sql',
   'schema-affiliate-media.sql',
+  'schema-affiliate-content-media.sql',
 ];
 
 /**

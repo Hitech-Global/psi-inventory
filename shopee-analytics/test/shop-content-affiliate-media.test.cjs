@@ -79,10 +79,10 @@ test('查询：历史合作记录按店铺 + 达人查全部日期，内容按�
   assert.match(calls[0].sql, /ORDER BY event_date DESC/);
   assert.deepEqual(calls[0].params, [1, 'budi', '9', null, 400]);
   assert.match(calls[1].sql, /FROM shopee_affiliate_content_daily/);
-  assert.match(calls[1].sql, /lower\(affiliate_username\) = lower\(\$2\)/, '内容按达人账号关联');
-  assert.match(calls[1].sql, /GROUP BY content_id/);
-  assert.match(calls[1].sql, /max\(views\) AS views/, '播放 / 点赞是快照，取最新值');
-  assert.match(calls[1].sql, /sum\(sales\) AS sales/, '订单与销售额按天合计');
+  assert.match(calls[1].sql, /lower\(c\.affiliate_username\) = lower\(\$2\)/, '内容按达人账号关联');
+  assert.match(calls[1].sql, /GROUP BY c\.content_id/);
+  assert.match(calls[1].sql, /max\(c\.views\) AS views/, '播放 / 点赞是快照，取最新值');
+  assert.match(calls[1].sql, /sum\(c\.sales\) AS sales/, '订单与销售额按天合计');
 
   assert.equal(history.partner.affiliateName, 'Budi');
   assert.equal(history.partner.affiliateUsername, 'budi');

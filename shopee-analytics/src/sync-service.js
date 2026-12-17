@@ -14,6 +14,7 @@ const { fetchShopTraffic, fetchProductTraffic } = require('./sync-business-insig
 const { fetchVideoOverview, fetchVideoList } = require('./sync-video');
 const { fetchLiveSessions } = require('./sync-livestream');
 const { fetchAmsDay } = require('./sync-ams');
+const { backfillAffiliateContentCovers } = require('./affiliate-content-cover');
 const { fetchHealthEvents, recordViolationSnapshots, DETAIL_METRIC_IDS } = require('./sync-account-health-events');
 const { fetchShopLivestreamDay } = require('./sync-shop-livestream');
 const { fetchShopInfo } = require('./sync-shop');
@@ -918,6 +919,28 @@ class ShopeeSyncService {
       notReadyYet: !written.length && notReady.length > 0,
       eventDate: written[0] || detailed[0] || lastNotReady,
     };
+  }
+
+  /**
+   * 给这家店还没封面的联盟内容补齐封面。
+   *
+   * AMS 不返回封面，封面从 Shopee Video 公开分享页读 og:image（见
+   * affiliate-content-cover.js）。单独一步、限条数、失败不影响主同步：
+   * 每天新增的内容不多，每次同步顺手补几条就够，历史存量用回填脚本。
+   */
+  async syncAffiliateCovers({ limit = 12, delayMs = 900, fetchImpl = undefined } = {}) {
+    if (!this.affiliateRepository
+      || typeof this.affiliateRepository.listContentCoverCandidates !== 'function'
+      || typeof this.affiliateRepository.saveContentCover !== 'function') {
+      return { total: 0, checked: 0, resolved: 0, notFound: 0, failed: 0, skipped: 'NO_AFFILIATE_REPOSITORY' };
+    }
+    return backfillAffiliateContentCovers({
+      repository: this.affiliateRepository,
+      shopIds: [this.shopId],
+      limit,
+      delayMs,
+      fetchImpl: fetchImpl || fetch,
+    });
   }
 
   /**

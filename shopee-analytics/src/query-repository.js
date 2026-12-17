@@ -837,25 +837,29 @@ class ShopeeQueryRepository {
    */
   async listAffiliateContent({ shopIds = null, limit = 400, startDate = null, endDate = null } = {}) {
     const params = [shopIds, limit];
-    const dateSql = contentDateSql('event_date', startDate, endDate, params);
+    const dateSql = contentDateSql('c.event_date', startDate, endDate, params);
     const result = await this.pool.query(
       `SELECT COUNT(*) OVER() AS total_count,
-              shop_id, event_date, content_id, channel, title, affiliate_name, affiliate_username,
-              post_time, products, views, likes, comments, sales, orders, items_sold,
+              c.shop_id, c.event_date, c.content_id, c.channel, c.title, c.affiliate_name, c.affiliate_username,
+              c.post_time, c.products, c.views, c.likes, c.comments, c.sales, c.orders, c.items_sold,
               COALESCE(
-                NULLIF(cover_image_url, ''),
-                NULLIF(raw_json->>'cover_image_url', ''),
-                NULLIF(raw_json->>'cover_image', ''),
-                NULLIF(raw_json->>'content_cover', ''),
-                NULLIF(raw_json->>'cover', ''),
-                NULLIF(raw_json->>'content_image', ''),
-                NULLIF(raw_json->>'thumbnail', '')
+                NULLIF(c.cover_image_url, ''),
+                NULLIF(m.cover_image_url, ''),
+                NULLIF(c.raw_json->>'cover_image_url', ''),
+                NULLIF(c.raw_json->>'cover_image', ''),
+                NULLIF(c.raw_json->>'content_cover', ''),
+                NULLIF(c.raw_json->>'cover', ''),
+                NULLIF(c.raw_json->>'content_image', ''),
+                NULLIF(c.raw_json->>'thumbnail', '')
               ) AS cover_image_url
-       FROM shopee_affiliate_content_daily
-       WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))${dateSql}
+       FROM shopee_affiliate_content_daily c
+       -- ★ 封面缓存在单独的表里（明细每天重写，不能把封面放行上）；
+       --   这里把解析到的封面接回来。
+       LEFT JOIN shopee_affiliate_content_media m ON m.content_id = c.content_id
+       WHERE ($1::bigint[] IS NULL OR c.shop_id = ANY($1::bigint[]))${dateSql}
        -- ★ 先按日期倒序（各店一起比），再看同一天的播放 ——
        --   若先按店铺排，行数一多就只剩头几家店的日子。
-       ORDER BY event_date DESC, shop_id, views DESC NULLS LAST, content_id
+       ORDER BY c.event_date DESC, c.shop_id, c.views DESC NULLS LAST, c.content_id
        LIMIT $2`,
       params,
     );
@@ -981,38 +985,40 @@ class ShopeeQueryRepository {
     );
 
     const contentResult = await this.pool.query(
-      `SELECT content_id,
-              max(channel) AS channel,
-              max(title) AS title,
-              max(affiliate_name) AS affiliate_name,
-              max(affiliate_username) AS affiliate_username,
-              max(post_time) AS post_time,
+      `SELECT c.content_id,
+              max(c.channel) AS channel,
+              max(c.title) AS title,
+              max(c.affiliate_name) AS affiliate_name,
+              max(c.affiliate_username) AS affiliate_username,
+              max(c.post_time) AS post_time,
               max(COALESCE(
-                NULLIF(cover_image_url, ''),
-                NULLIF(raw_json->>'cover_image_url', ''),
-                NULLIF(raw_json->>'cover_image', ''),
-                NULLIF(raw_json->>'content_cover', ''),
-                NULLIF(raw_json->>'cover', ''),
-                NULLIF(raw_json->>'content_image', ''),
-                NULLIF(raw_json->>'thumbnail', '')
+                NULLIF(c.cover_image_url, ''),
+                NULLIF(m.cover_image_url, ''),
+                NULLIF(c.raw_json->>'cover_image_url', ''),
+                NULLIF(c.raw_json->>'cover_image', ''),
+                NULLIF(c.raw_json->>'content_cover', ''),
+                NULLIF(c.raw_json->>'cover', ''),
+                NULLIF(c.raw_json->>'content_image', ''),
+                NULLIF(c.raw_json->>'thumbnail', '')
               )) AS cover_image_url,
               count(*)::int AS days,
-              min(event_date)::text AS first_date,
-              max(event_date)::text AS last_date,
-              max(views) AS views,
-              max(likes) AS likes,
-              max(comments) AS comments,
-              sum(sales) AS sales,
-              sum(orders) AS orders,
-              sum(items_sold) AS items_sold
-       FROM shopee_affiliate_content_daily
-       WHERE shop_id = $1
+              min(c.event_date)::text AS first_date,
+              max(c.event_date)::text AS last_date,
+              max(c.views) AS views,
+              max(c.likes) AS likes,
+              max(c.comments) AS comments,
+              sum(c.sales) AS sales,
+              sum(c.orders) AS orders,
+              sum(c.items_sold) AS items_sold
+       FROM shopee_affiliate_content_daily c
+       LEFT JOIN shopee_affiliate_content_media m ON m.content_id = c.content_id
+       WHERE c.shop_id = $1
          AND (
-           ($2::text IS NOT NULL AND lower(affiliate_username) = lower($2))
-           OR ($2::text IS NULL AND lower(affiliate_name) = lower($3))
+           ($2::text IS NOT NULL AND lower(c.affiliate_username) = lower($2))
+           OR ($2::text IS NULL AND lower(c.affiliate_name) = lower($3))
          )
-       GROUP BY content_id
-       ORDER BY max(event_date) DESC, sum(sales) DESC NULLS LAST, content_id
+       GROUP BY c.content_id
+       ORDER BY max(c.event_date) DESC, sum(c.sales) DESC NULLS LAST, c.content_id
        LIMIT 200`,
       [numericShopId, username, name],
     );
