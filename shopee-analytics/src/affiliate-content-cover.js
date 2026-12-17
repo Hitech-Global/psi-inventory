@@ -13,8 +13,21 @@
  * 怎么存、什么时候跑，留给仓储和同步/回填脚本来定。
  */
 
-const SHARE_BASE = 'https://sv.shopee.co.id/share-video/';
-const BRIDGE_BASE = 'https://shopee.co.id/universal-link?redir=';
+// 分享页按站点分域名：同一串 post_id 只有在该站点才能打开对应视频，
+// 拿印尼站去查马来/泰国的视频，页面标题是「undefined on Shopee Video」。
+// 查不到站点时退回印尼站（最早接入、也是内容最多的站）。
+const REGION_HOSTS = {
+  ID: { shop: 'shopee.co.id', share: 'sv.shopee.co.id' },
+  MY: { shop: 'shopee.com.my', share: 'sv.shopee.com.my' },
+  TH: { shop: 'shopee.co.th', share: 'sv.shopee.co.th' },
+  SG: { shop: 'shopee.sg', share: 'sv.shopee.sg' },
+  PH: { shop: 'shopee.ph', share: 'sv.shopee.ph' },
+  VN: { shop: 'shopee.vn', share: 'sv.shopee.vn' },
+  BR: { shop: 'shopee.com.br', share: 'sv.shopee.com.br' },
+  TW: { shop: 'shopee.tw', share: 'sv.shopee.tw' },
+};
+const SHARE_BASE = `https://${REGION_HOSTS.ID.share}/share-video/`;
+const BRIDGE_BASE = `https://${REGION_HOSTS.ID.shop}/universal-link?redir=`;
 const DEFAULT_USER_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) '
   + 'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
@@ -34,11 +47,26 @@ function postIdForContentId(contentId) {
   return buffer.toString('base64');
 }
 
-/** 内容编号 → Shopee 公开分享页地址（经 universal-link 跳转，sv.shopee.co.id 只认这个入口）。 */
-function shareUrlForContentId(contentId) {
+/** 站点代码 → 分享页 / 跳转域名；不认识的站点按印尼站处理。 */
+function hostsForRegion(region) {
+  const key = String(region === null || region === undefined ? '' : region).trim().toUpperCase();
+  return REGION_HOSTS[key] || REGION_HOSTS.ID;
+}
+
+function shareBaseForRegion(region = 'ID') {
+  return `https://${hostsForRegion(region).share}/share-video/`;
+}
+
+function bridgeBaseForRegion(region = 'ID') {
+  return `https://${hostsForRegion(region).shop}/universal-link?redir=`;
+}
+
+/** 内容编号 → Shopee 公开分享页地址（经对应站点的 universal-link 跳转，sv.* 只认这个入口）。 */
+function shareUrlForContentId(contentId, { region = 'ID' } = {}) {
   const postId = postIdForContentId(contentId);
   if (!postId) return null;
-  return `${BRIDGE_BASE}${encodeURIComponent(`${SHARE_BASE}${postId}`)}`;
+  const shareBase = shareBaseForRegion(region);
+  return `${bridgeBaseForRegion(region)}${encodeURIComponent(`${shareBase}${postId}`)}`;
 }
 
 /** 封面只要 suusercontent 图床上的地址；分享页的默认占位图（cf.shopee.co.id/file/…）不要。 */
@@ -101,12 +129,13 @@ function sleep(ms) {
  */
 async function resolveContentCover({
   contentId,
+  region = 'ID',
   expectedUsername = null,
   fetchImpl = fetch,
   timeoutMs = 15000,
   retryDelayMs = 1200,
 } = {}) {
-  const url = shareUrlForContentId(contentId);
+  const url = shareUrlForContentId(contentId, { region });
   if (!url) return { status: 'not_found', coverImageUrl: null, error: 'INVALID_CONTENT_ID' };
   let lastError = null;
   for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -174,6 +203,7 @@ async function backfillAffiliateContentCovers({
   shopIds = null,
   limit = 50,
   delayMs = 900,
+  retry = false,
   timeoutMs = 15000,
   fetchImpl = fetch,
   sleepFn = sleep,
@@ -182,12 +212,13 @@ async function backfillAffiliateContentCovers({
   if (!repository || typeof repository.listContentCoverCandidates !== 'function') {
     throw new Error('repository.listContentCoverCandidates is required');
   }
-  const candidates = await repository.listContentCoverCandidates({ shopIds, limit });
+  const candidates = await repository.listContentCoverCandidates({ shopIds, limit, retry });
   const summary = { total: candidates.length, checked: 0, resolved: 0, notFound: 0, failed: 0, items: [] };
   for (let index = 0; index < candidates.length; index += 1) {
     const candidate = candidates[index];
     const result = await resolveContentCover({
       contentId: candidate.contentId,
+      region: candidate.region || 'ID',
       expectedUsername: candidate.affiliateUsername || null,
       fetchImpl,
       timeoutMs,
@@ -221,6 +252,10 @@ async function backfillAffiliateContentCovers({
 module.exports = {
   postIdForContentId,
   shareUrlForContentId,
+  hostsForRegion,
+  shareBaseForRegion,
+  bridgeBaseForRegion,
+  REGION_HOSTS,
   normalizeCoverUrl,
   parseSharePage,
   resolveContentCover,

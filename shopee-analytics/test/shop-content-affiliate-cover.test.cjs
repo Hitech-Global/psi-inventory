@@ -194,3 +194,77 @@ test('仓储与同步：候选查询挑没封面的视频内容；同步服务�
   const skipped = await noRepo.syncAffiliateCovers();
   assert.equal(skipped.skipped, 'NO_AFFILIATE_REPOSITORY');
 });
+
+test('分享页按店铺站点选域名：马来/泰国视频不能被当成「不存在」', async () => {
+  const myUrl = shareUrlForContentId('2678424211653891', { region: 'MY' });
+  assert.match(myUrl, /^https:\/\/shopee\.com\.my\/universal-link\?redir=/);
+  assert.match(decodeURIComponent(myUrl), /https:\/\/sv\.shopee\.com\.my\/share-video\/A4WxOwOECQAAAAAAAAAAAA==$/);
+
+  const thUrl = shareUrlForContentId('2747349147665093', { region: 'th' });
+  assert.match(thUrl, /^https:\/\/shopee\.co\.th\/universal-link\?redir=/);
+  assert.match(decodeURIComponent(thUrl), /https:\/\/sv\.shopee\.co\.th\/share-video\/xUIFErPCCQAAAAAAAAAAAA==$/);
+
+  // 未知站点退回印尼站，避免整类店铺取不到封面
+  assert.match(shareUrlForContentId('2314809238749651', { region: 'XX' }), /^https:\/\/shopee\.co\.id\/universal-link\?redir=/);
+  assert.match(shareUrlForContentId('2314809238749651'), /^https:\/\/shopee\.co\.id\/universal-link\?redir=/);
+
+  const seen = [];
+  const result = await resolveContentCover({
+    contentId: '2678424211653891',
+    region: 'MY',
+    expectedUsername: 'muhdadibzawawi',
+    fetchImpl: async (url) => {
+      seen.push(url);
+      return response(`<title>muhdadibzawawi on Shopee Video</title><meta property="og:image" content="https://mms.img.susercontent.com/my-11134114-820le@resize_l500" />`);
+    },
+  });
+  assert.equal(result.status, 'resolved');
+  assert.equal(result.coverImageUrl, 'https://mms.img.susercontent.com/my-11134114-820le');
+  assert.match(seen[0], /shopee\.com\.my/);
+  assert.doesNotMatch(seen[0], /shopee\.co\.id/);
+});
+
+test('候选查询带出店铺站点，回填按站点逐条取封面', async () => {
+  const queries = [];
+  const pool = {
+    async query(sql, params) {
+      queries.push({ sql, params });
+      return {
+        rows: [{ content_id: '2678424211653891', shop_id: 1760289140, channel: 'ShopeeVideo', affiliate_username: 'muhdadibzawawi', region: 'MY' }],
+      };
+    },
+  };
+  const repo = new ShopeeAffiliateRepository({ pool });
+  const rows = await repo.listContentCoverCandidates({ limit: 5, retry: true });
+  assert.match(queries[0].sql, /LEFT JOIN shopee_shops s ON s\.shop_id = c\.shop_id/);
+  assert.match(queries[0].sql, /UPPER\(COALESCE\(s\.region, 'ID'\)\) AS region/);
+  assert.equal(queries[0].params[2], true, 'retry 透传为 $3');
+  assert.equal(rows[0].region, 'MY');
+
+  const saved = [];
+  const urls = [];
+  const repository = {
+    async listContentCoverCandidates() {
+      return [
+        { contentId: '2678424211653891', shopId: 1760289140, channel: 'ShopeeVideo', affiliateUsername: 'muhdadibzawawi', region: 'MY' },
+        { contentId: '2747349147665093', shopId: 1802203712, channel: 'ShopeeVideo', affiliateUsername: 'cungmu876', region: 'TH' },
+      ];
+    },
+    async saveContentCover(row) { saved.push(row); },
+  };
+  const summary = await backfillAffiliateContentCovers({
+    repository,
+    limit: 2,
+    delayMs: 0,
+    fetchImpl: async (url) => {
+      urls.push(url);
+      if (url.includes('shopee.com.my')) return response('<title>muhdadibzawawi on Shopee Video</title><meta property="og:image" content="https://mms.img.susercontent.com/my-1" />');
+      return response('<title>cungmu876 on Shopee Video</title><meta property="og:image" content="https://mms.img.susercontent.com/th-1" />');
+    },
+  });
+  assert.equal(summary.resolved, 2);
+  assert.match(urls[0], /shopee\.com\.my/);
+  assert.match(urls[1], /shopee\.co\.th/);
+  assert.equal(saved[0].coverImageUrl, 'https://mms.img.susercontent.com/my-1');
+  assert.equal(saved[1].coverImageUrl, 'https://mms.img.susercontent.com/th-1');
+});

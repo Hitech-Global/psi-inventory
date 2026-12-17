@@ -214,31 +214,35 @@ class ShopeeAffiliateRepository {
    * ★ 只看 ShopeeVideo 且编号是纯数字的行 —— 直播内容没有分享页封面；
    *   失败过的（not_found）隔几天再试，别每次都去敲平台。
    */
-  async listContentCoverCandidates({ shopIds = null, limit = 50 } = {}) {
+  async listContentCoverCandidates({ shopIds = null, limit = 50, retry = false } = {}) {
     const result = await this.pool.query(
       `SELECT DISTINCT ON (c.content_id)
-              c.content_id, c.shop_id, c.channel, c.affiliate_username
+              c.content_id, c.shop_id, c.channel, c.affiliate_username,
+              UPPER(COALESCE(s.region, 'ID')) AS region
          FROM shopee_affiliate_content_daily c
          LEFT JOIN shopee_affiliate_content_media m ON m.content_id = c.content_id
+         LEFT JOIN shopee_shops s ON s.shop_id = c.shop_id
         WHERE ($1::bigint[] IS NULL OR c.shop_id = ANY($1::bigint[]))
           AND c.channel = 'ShopeeVideo'
           AND c.content_id ~ '^[0-9]{1,20}$'
           AND (
             m.content_id IS NULL
             OR (m.cover_image_url IS NULL AND (
-              (m.status = 'failed' AND m.checked_at < now() - interval '1 day')
+              $3::boolean
+              OR (m.status = 'failed' AND m.checked_at < now() - interval '1 day')
               OR (m.status <> 'failed' AND m.checked_at < now() - interval '7 days')
             ))
           )
         ORDER BY c.content_id, c.event_date DESC
         LIMIT $2`,
-      [shopIds, Math.max(1, Number(limit) || 50)],
+      [shopIds, Math.max(1, Number(limit) || 50), retry === true],
     );
     return result.rows.map(row => ({
       contentId: String(row.content_id),
       shopId: row.shop_id == null ? null : Number(row.shop_id),
       channel: row.channel || null,
       affiliateUsername: row.affiliate_username || null,
+      region: row.region ? String(row.region).toUpperCase() : 'ID',
     }));
   }
 

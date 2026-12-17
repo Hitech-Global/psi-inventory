@@ -19,10 +19,11 @@ const { ShopeeAffiliateRepository } = require('../src/affiliate-repository');
 const { backfillAffiliateContentCovers } = require('../src/affiliate-content-cover');
 
 function parseArgs(argv) {
-  const args = { limit: 200, shopId: null, delay: 900, run: false };
+  const args = { limit: 200, shopId: null, delay: 900, run: false, retry: false };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--run') args.run = true;
+    else if (arg === '--retry') args.retry = true;
     else if (arg === '--limit') { args.limit = Math.max(1, Number(argv[i + 1]) || 200); i += 1; }
     else if (arg === '--shop') { args.shopId = Number(argv[i + 1]) || null; i += 1; }
     else if (arg === '--delay') { args.delay = Math.max(0, Number(argv[i + 1]) || 0); i += 1; }
@@ -37,10 +38,10 @@ async function main() {
     const repository = new ShopeeAffiliateRepository({ pool });
     const shopIds = args.shopId ? [args.shopId] : null;
     if (!args.run) {
-      const candidates = await repository.listContentCoverCandidates({ shopIds, limit: args.limit });
-      console.log(`[affiliate-covers] 待补封面 ${candidates.length} 条（上限 ${args.limit}${args.shopId ? `，店铺 ${args.shopId}` : ''}）`);
+      const candidates = await repository.listContentCoverCandidates({ shopIds, limit: args.limit, retry: args.retry });
+      console.log(`[affiliate-covers] 待补封面 ${candidates.length} 条（上限 ${args.limit}${args.shopId ? `，店铺 ${args.shopId}` : ''}${args.retry ? '，忽略重试间隔' : ''}）`);
       for (const row of candidates.slice(0, 20)) {
-        console.log(`  ${row.shopId} ${row.contentId} ${row.channel || ''} @${row.affiliateUsername || '-'}`);
+        console.log(`  ${row.shopId} ${row.region || 'ID'} ${row.contentId} ${row.channel || ''} @${row.affiliateUsername || '-'}`);
       }
       console.log('未带 --run，只预览，不联网、不写库。');
       return;
@@ -50,6 +51,7 @@ async function main() {
       shopIds,
       limit: args.limit,
       delayMs: args.delay,
+      retry: args.retry,
       onResult: item => {
         const tail = item.status === 'resolved' ? item.coverImageUrl : (item.error || '');
         console.log(`  ${item.shopId} ${item.contentId} ${item.status} ${tail}`);
