@@ -1683,9 +1683,10 @@ function renderApprovalCenter(){
 let _approvalTab='mine';
 let _approvalListData=[];
 let _approvalListSeq=0;
-function beginApprovalListRead(){
-  const host=document.getElementById('approval-list');
-  const tab=_approvalTab,seq=++_approvalListSeq;
+function beginApprovalListRead(allowedTabs){
+  const tab=_approvalTab;
+  const host=allowedTabs.includes(tab)?document.getElementById('approval-list'):null;
+  const seq=host?++_approvalListSeq:_approvalListSeq;
   return {host,tab,active:()=>!!host&&host.isConnected&&document.getElementById('approval-list')===host&&_approvalTab===tab&&_approvalListSeq===seq};
 }
 function switchApprovalTab(tab){
@@ -1708,7 +1709,7 @@ function switchApprovalTab(tab){
 }
 // 财务类审批：加载付款申请待审列表（GET /api/payment-requests/pending），点击 👁️ 复用 viewPayment(id,'finance')
 async function loadFinanceApprovalList(){
-  const read=beginApprovalListRead(),wrap=read.host;
+  const read=beginApprovalListRead(['finance']),wrap=read.host;
   if(!wrap||read.tab!=='finance')return;
   try{
     const data=await api('/api/payment-requests/pending');
@@ -1762,8 +1763,8 @@ async function loadFinanceApprovalList(){
 }
 function tabLabel(id){const m={mine:t("app.378", "\u5f85\u6211\u5ba1\u6279"),all:t("app.379", "\u5168\u90e8\u5f85\u5ba1\u6279"),purchase:t("app.380", "\u91c7\u8d2d\u5ba1\u6279"),finance:t("app.381", "\u4ed8\u6b3e\u5ba1\u6279"),check:t("app.1200", "\u5e93\u5b58\u5ba1\u6279"),confirm:t("app.382", "\u786e\u8ba4\u4efb\u52a1"),cc:t("app.383", "\u6284\u9001\u6211\u7684"),done:t("app.384", "\u5df2\u5904\u7406")};return m[id]||id;}
 async function loadApprovalCenterList(){
-  const read=beginApprovalListRead();
-  if(!read.host||!['mine','all','purchase'].includes(read.tab))return;
+  const read=beginApprovalListRead(['mine','all','purchase']);
+  if(!read.host)return;
   try{
     // M3: 待我审批 tab 按当前用户过滤；其余 tab 保持原逻辑
     const data=await api('/api/purchase-orders/pending-approval' + (read.tab === 'mine' ? '?mine=1' : ''));
@@ -18811,8 +18812,15 @@ function hideWacCalcSubTooltip(event){
 
 // WAC确认弹窗：展示PL明细与成本计算详情。
 async function wacConfirm(batchId){
+  const wacPreviewLoadToken=(window.__wacPreviewLoadToken||0)+1;
+  window.__wacPreviewLoadToken=wacPreviewLoadToken;
+  const sourcePage=currentPage,sourceBody=document.querySelector('#modal-content>.modal-body');
+  const overlay=document.getElementById('modal-overlay');
+  const wasOpen=!!overlay?.classList.contains('show');
+  const previewActive=()=>window.__wacPreviewLoadToken===wacPreviewLoadToken&&currentPage===sourcePage&&document.querySelector('#modal-content>.modal-body')===sourceBody&&!!overlay?.classList.contains('show')===wasOpen;
   try{
     const p=await api('/api/wac/preview/'+batchId);
+    if(!previewActive())return;
     window._wacPreview=p;
     const m=p.meta||{};
     const blockers=p.blockers||[];
@@ -18825,8 +18833,6 @@ async function wacConfirm(batchId){
     window._wacSkuIndex=skuIndex;
 
     // Feishu recipients/history are auxiliary UI data. They must not delay the WAC cost preview.
-    const wacPreviewLoadToken=(window.__wacPreviewLoadToken||0)+1;
-    window.__wacPreviewLoadToken=wacPreviewLoadToken;
 
     // ── Blocker panel (if any) ──
     let blockerHtml='';
@@ -19025,32 +19031,34 @@ async function wacConfirm(batchId){
       head,
       footerBtns,
     'modal-wac');
+    const detailBody=document.querySelector('#modal-content>.modal-body');
+    const detailActive=()=>window.__wacPreviewLoadToken===wacPreviewLoadToken&&!!overlay?.classList.contains('show')&&!!detailBody&&detailBody.isConnected&&document.querySelector('#modal-content>.modal-body')===detailBody;
     if(blockers.length===0&&!m.already_confirmed) wacValidateInputs();
 
     // Optional Feishu recipient list loads after the modal is visible; failures never block WAC.
     if(blockers.length===0&&!m.already_confirmed){
       Promise.resolve().then(function(){return api('/api/wac/cc-candidates');}).then(function(users){
-        if(window.__wacPreviewLoadToken!==wacPreviewLoadToken)return;
+        if(!detailActive())return;
         const target=document.getElementById('wac-cc-list');
         if(target)target.innerHTML=userChecklist(Array.isArray(users)?users:[],[],'wac-cc-cb');
       }).catch(function(e){
-        if(window.__wacPreviewLoadToken!==wacPreviewLoadToken)return;
+        if(!detailActive())return;
         const target=document.getElementById('wac-cc-list');
         if(target)target.innerHTML='<span style="font-size:12px;color:#cf1322">' + esc(t("wac.detail.cc_failed","抄送人员加载失败：{message}。不影响 WAC 确认。",{message:e&&e.message||t("wac.detail.unknown","未知错误")})) + '</span>';
       });
     }else if(m.already_confirmed){
       window._wacNotificationRetryBatchId=String(batchId||'');
       Promise.resolve().then(function(){return api('/api/wac/notifications/'+encodeURIComponent(batchId));}).then(function(data){
-        if(window.__wacPreviewLoadToken!==wacPreviewLoadToken)return;
+        if(!detailActive())return;
         const target=document.getElementById('wac-notification-history');
         if(target)target.innerHTML=renderWacNotificationHistory(data,batchId);
       }).catch(function(e){
-        if(window.__wacPreviewLoadToken!==wacPreviewLoadToken)return;
+        if(!detailActive())return;
         const target=document.getElementById('wac-notification-history');
         if(target)target.innerHTML=renderWacNotificationHistory({logs:[],error:e&&e.message||t("wac.detail.notification_failed","通知记录加载失败")},batchId);
       });
     }
-  }catch(e){showToast(e.message,'danger')}
+  }catch(e){if(window.__wacPreviewLoadToken===wacPreviewLoadToken&&(previewActive()||currentPage===sourcePage))showToast(e.message,'danger')}
 }
 
 
