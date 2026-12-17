@@ -97,9 +97,11 @@ test('联盟三张表：国家列在店铺列之前，显示中文国家名', ()
     const shopAt = head.indexOf('店铺');
     assert.ok(countryAt >= 0, `${id} 要有国家列`);
     assert.ok(shopAt > countryAt, `${id} 国家列要排在店铺列前面`);
+    assert.match(head, /^<tr><th scope="col">(<button[^>]*>)?国家/, `${id} 国家列必须是首列`);
   }
   const video = document.querySelector('#contentVideoBody').innerHTML;
-  assert.match(video, /<td>印度尼西亚<\/td><td>ID Store<\/td>/, '视频表现也带国家');
+  assert.match(video, /^<tr><td>印度尼西亚<\/td>/, '视频表现首列是国家');
+  assert.ok(video.includes('<td>ID Store</td>'), '视频表现仍带店铺列');
   const videoDailyBody = document.querySelector('#contentDailyBody').innerHTML;
   assert.match(videoDailyBody, /<td>马来西亚<\/td><td>MY Store<\/td>/);
   const sessionBody = document.querySelector('#contentSessionBody').innerHTML;

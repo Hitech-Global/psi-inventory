@@ -71,6 +71,7 @@ test('vm：视频表现表 表头列数 = 每行单元格数，且没有嵌套 t
     assert.equal((row.match(/<td\b/g) || []).length, thCount, '每行的单元格数要和表头列数一致');
   }
   assert.ok(!/<td[^>]*>\s*<td/.test(body), '不能出现 <td><td> 嵌套（浏览器会多拆出一个单元格）');
-  assert.match(rows[0], /^<tr><td class="content-thumb-cell"><a class="content-thumb-link"/, '封面内容要落在第一个 <td> 里');
-  assert.match(rows[1], /^<tr><td class="content-thumb-cell"><span class="content-thumb content-thumb--empty"><\/span><\/td>/, '没有封面时占位块也在第一个 <td> 里');
+  assert.match(rows[0], /^<tr><td>—<\/td><td class="content-thumb-cell"><a class="content-thumb-link"/, '首列是国家，封面内容落在第二个 <td> 里');
+  assert.match(rows[1], /^<tr><td>—<\/td><td class="content-thumb-cell"><span class="content-thumb content-thumb--empty"><\/span><\/td>/, '没有封面时占位块也在第二个 <td> 里');
+  assert.equal((head.match(/<th\b/g) || []).length, 15, '表头列数 = 15（国家 + 封面 + 视频 + 店铺 + 其余可见列）');
 });

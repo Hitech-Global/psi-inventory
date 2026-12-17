@@ -1036,6 +1036,7 @@
   };
 
   const videoColumns = [
+    COUNTRY_COLUMN,
     { key: 'cover', label: '封面', sortable: false, cellClass: 'content-thumb-cell', cell: row => thumbCell(row), exportValue: row => row.coverImageUrl, csvLabel: '封面' },
     {
       key: 'title', label: '视频', csvLabel: '视频', sortValue: row => row.title || row.videoId || '',
@@ -1051,7 +1052,6 @@
       },
       exportValue: row => row.title,
     },
-    COUNTRY_COLUMN,
     { key: 'shopId', label: '店铺', csvLabel: '店铺', sortValue: row => shopTitle(row.shopId), cell: row => escapeHtml(shopTitle(row.shopId)), exportValue: row => shopTitle(row.shopId) },
     { key: 'videoId', label: '视频 ID', visible: false, csvLabel: '视频 ID', exportValue: row => row.videoId },
     { key: 'videoUrl', label: '视频链接', visible: false, csvLabel: '视频链接', exportValue: row => row.videoUrl },
