@@ -36,4 +36,4 @@ function createStockCostService({read}={}){
   }
  });
 }
-module.exports={createStockCostService};
+module.exports={createStockCostService,scoped};
