@@ -2,7 +2,12 @@
 (function(root,factory){if(typeof module==='object'&&module.exports)module.exports=factory();else root.PsiIntegrationSettings=factory()})(typeof globalThis!=='undefined'?globalThis:this,function(){
  'use strict';
  const labels={
- title:['系统集成','Integrations','Integrasi'],subtitle:['管理系统访问凭证与只读权限','Manage service credentials and read-only access','Kelola kredensial dan akses hanya-baca'],
+ title:['MCP 连接中心','MCP connections','MCP · Integrasi'],subtitle:['将 PSI 数据安全连接到业务系统与 AI 工具','Securely connect PSI data to your apps and AI tools','Hubungkan data PSI ke aplikasi dan alat AI dengan aman'],
+ capabilities:['数据能力','Data capabilities','Kapabilitas data'],connections:['应用访问凭证','App credentials','Kredensial aplikasi'],endpoint:['服务地址','Server endpoint','Alamat server'],copyEndpoint:['复制地址','Copy URL','Salin URL'],
+ serviceChecking:['正在检查服务…','Checking service…','Memeriksa layanan…'],serviceReady:['网关在线','Gateway online','Gateway online'],serviceStandby:['网关待命','Gateway on standby','Gateway siaga'],serviceUnknown:['暂无法确认状态','Status unavailable','Status tidak tersedia'],
+ copyConfig:['复制接入配置','Copy connection config','Salin konfigurasi'],configHint:['适用于支持 HTTP MCP 和自定义请求头的客户端。配置含访问密钥，请仅粘贴到受信任的客户端安全设置，不要发送到聊天中。','For clients supporting HTTP MCP with custom headers. Includes your secret; paste only into trusted client settings, never into chat.','Untuk klien HTTP MCP dengan header khusus. Berisi rahasia; tempel hanya di pengaturan klien tepercaya, jangan kirim ke chat.'],
+ catalogDetail:['SKU · EAN · 品牌 · 类目','SKU · EAN · brand · category','SKU · EAN · merek · kategori'],inventoryDetail:['可用库存 · 在途库存','Available · in transit','Tersedia · dalam perjalanan'],wacDetail:['有效期间 · 历史成本 · 币种','Effective period · history · currency','Periode efektif · riwayat · mata uang'],salesDetail:['按国家汇总 · 平台 · 店铺','Country totals · platform · store','Total negara · platform · toko'],procurementDetail:['PO · PI · 批次 · ETA','PO · PI · batches · ETA','PO · PI · batch · ETA'],
+
  create:['创建凭证','Create credential','Buat kredensial'],refresh:['刷新','Refresh','Muat ulang'],search:['搜索已加载的凭证','Search loaded credentials','Cari kredensial yang dimuat'],
  all:['全部状态','All statuses','Semua status'],active:['有效','Active','Aktif'],expired:['已过期','Expired','Kedaluwarsa'],revoked:['已撤销','Revoked','Dicabut'],
  loading:['加载中…','Loading…','Memuat…'],empty:['暂无凭证','No credentials yet','Belum ada kredensial'],noMatch:['没有匹配的凭证','No matching credentials','Tidak ada kredensial yang cocok'],
@@ -28,6 +33,11 @@
  loaded:['已加载凭证','Credentials loaded','Kredensial dimuat'],filtered:['匹配结果','Matches','Hasil cocok'],scopeCount:['项权限','scopes','izin'],noAccess:['暂无可用权限','No available access','Tidak ada akses tersedia']
  };
  const scopeKeys={'sku:read':'sku','inventory:read':'inventory','wac:read':'wac','sales:read':'sales','procurement:read':'procurement'};
+ const MCP_URL='https://psi-mcp-gateway.onrender.com/mcp';
+ function buildConnectionConfig(token){
+  if(typeof token!=='string'||!/^psi_v1\.[A-Za-z0-9_-]{16,64}\.[A-Za-z0-9_-]{43}$/.test(token))throw Error('INVALID_TOKEN');
+  return JSON.stringify({mcpServers:{psi:{type:'http',url:MCP_URL,headers:{Authorization:'Bearer '+token}}}},null,2);
+ }
  const locScopes=new Set(['inventory:read','wac:read','procurement:read']);
  function credentialStatus(r,now){return r.active!==true?'revoked':Number(r.expires_at_ms)<=now?'expired':'active'}
  function filterRows(rows,search,status,now){
@@ -54,16 +64,41 @@
   const doc=host.ownerDocument,win=doc.defaultView;
   let lang=['en','id'].includes(language)?language:'zh',rows=[],offset=0,hasMore=false,query=typeof viewState?.query==='string'?viewState.query.slice(0,150):'',status=['all','active','expired','revoked'].includes(viewState?.status)?viewState.status:'all',loading=false,writing=false,blocked=false,destroyed=false,request=0,controller=null,lastError=false,dialogKind='',secret=null,returnFocus=null,pendingDraft=null,captureDraft=null,issueRequestId=null,uncertainDraft=false;
   let refReady=reference!==undefined,refRequest=0,refController=null;reference=reference||{};
-  let verified=false,accessLost=false,updatedAt=0,lastSignature=null;
+  let verified=false,accessLost=false,updatedAt=0,lastSignature=null,healthController=null,healthSeq=0;
   const rowNodes=new Map();
   if(warmSnapshot&&Number.isFinite(warmSnapshot.updatedAt)&&now()>=warmSnapshot.updatedAt&&now()-warmSnapshot.updatedAt<=30000){try{rows=safeRows(warmSnapshot.rows);offset=rows.length;hasMore=rows.length===50;updatedAt=warmSnapshot.updatedAt}catch(_){rows=[];}}
-  function loseAccess(){accessLost=true;writing=false;verified=false;refReady=false;rows=[];offset=0;hasMore=false;updatedAt=0;pendingDraft=null;captureDraft=null;issueRequestId=null;uncertainDraft=false;controller?.abort();refController?.abort();request++;refRequest++;loading=false;lastError=true;refNotice.hidden=true;dialogKind='';secret=null;if(dialog.open)dialog.close();dialog.replaceChildren();renderList();setLive(t('accessLost'),true);}
+  function loseAccess(){accessLost=true;writing=false;verified=false;refReady=false;rows=[];offset=0;hasMore=false;updatedAt=0;pendingDraft=null;captureDraft=null;issueRequestId=null;uncertainDraft=false;controller?.abort();refController?.abort();healthController?.abort();healthSeq++;request++;refRequest++;loading=false;lastError=true;refNotice.hidden=true;dialogKind='';secret=null;if(dialog.open)dialog.close();dialog.replaceChildren();renderList();setLive(t('accessLost'),true);}
   const t=k=>labels[k]?.[lang==='en'?1:lang==='id'?2:0]||k;
   const el=(tag,cls,text)=>{const n=doc.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n};
   const button=(key,fn,cls='psi-int-btn')=>{const b=el('button',cls,t(key));b.type='button';b.addEventListener('click',fn);return b};
   const root=el('section','psi-int');root.setAttribute('aria-label',t('title'));host.replaceChildren(root);
   const header=el('header','psi-int-header'),heading=el('div');heading.append(el('h1','',t('title')),el('p','psi-int-muted',t('subtitle')));header.append(heading);
-  const actions=el('div','psi-int-actions'),refresh=button('refresh',()=>load(false)),create=button('create',openCreate,'psi-int-btn psi-int-primary');actions.append(refresh,create);header.append(actions);root.append(header);
+  const actions=el('div','psi-int-actions'),refresh=button('refresh',()=>load(false)),create=button('create',openCreate,'psi-int-btn psi-int-primary');actions.append(refresh);header.append(actions);root.append(header);
+  const service=el('div','psi-int-service'),serviceInfo=el('div','psi-int-service-info'),serviceLabel=el('span','psi-int-service-state',t('serviceChecking'));
+  serviceLabel.setAttribute('role','status');serviceLabel.dataset.state='unknown';serviceInfo.append(serviceLabel,el('span','psi-int-muted',t('endpoint')),el('code','psi-int-endpoint',MCP_URL));
+  const endpointCopy=button('copyEndpoint',async()=>{try{await (clipboard||(v=>win.navigator.clipboard.writeText(v)))(MCP_URL);if(!destroyed&&!accessLost)endpointCopy.textContent=t('copied')}catch(_){if(!destroyed&&!accessLost)endpointCopy.textContent=t('copyFailed')}});
+  service.append(serviceInfo,endpointCopy);root.append(service);
+  const caps=el('section','psi-int-capabilities');caps.append(el('h3','psi-int-section-title',t('capabilities')));
+  const capabilityList=el('div','psi-int-capability-list');caps.append(capabilityList);root.append(caps);
+  const detailKeys={sku:'catalogDetail',inventory:'inventoryDetail',wac:'wacDetail',sales:'salesDetail',procurement:'procurementDetail'};
+  function renderCapabilities(){
+   capabilityList.replaceChildren();
+   const allowed=Array.isArray(reference.available_scopes)?reference.available_scopes:refReady?Object.keys(scopeKeys):[];
+   for(const [scope,key] of Object.entries(scopeKeys)){if(!allowed.includes(scope))continue;const line=el('div','psi-int-capability'),info=el('div');info.append(el('strong','',t(key)),el('p','psi-int-muted',t(detailKeys[key])));line.append(info,el('span','psi-int-meta',t('readonly')));capabilityList.append(line);}
+   caps.hidden=!capabilityList.childElementCount;
+  }
+  renderCapabilities();
+  const connectionHeader=el('div','psi-int-connection-header');connectionHeader.append(el('h3','psi-int-section-title',t('connections')),create);root.append(connectionHeader);
+  async function checkHealth(){
+   if(destroyed||accessLost)return;
+   healthController?.abort();healthController=new win.AbortController();const seq=++healthSeq;
+   serviceLabel.textContent=t('serviceChecking');serviceLabel.dataset.state='unknown';
+   try{const result=typeof adapter.health==='function'?await adapter.health({signal:healthController.signal}):null;
+    if(destroyed||accessLost||seq!==healthSeq)return;
+    const state=['ok','standby'].includes(result?.status)?result.status:'unknown';serviceLabel.dataset.state=state;serviceLabel.textContent=t(state==='ok'?'serviceReady':state==='standby'?'serviceStandby':'serviceUnknown');
+   }catch(_){if(!destroyed&&!accessLost&&seq===healthSeq){serviceLabel.dataset.state='unknown';serviceLabel.textContent=t('serviceUnknown')}}
+  }
+  refresh.addEventListener('click',checkHealth);
   const tools=el('div','psi-int-toolbar'),search=el('input','psi-int-search');search.type='search';search.value=query;search.maxLength=150;search.placeholder=t('search');search.setAttribute('aria-label',t('search'));
   const filter=el('select','psi-int-select');filter.setAttribute('aria-label',t('all'));for(const k of ['all','active','expired','revoked']){const o=el('option','',t(k));o.value=k;filter.append(o)}filter.value=status;tools.append(search,filter);root.append(tools);
   const live=el('div','psi-int-live');live.setAttribute('role','status');live.setAttribute('aria-live','polite');root.append(live);
@@ -81,7 +116,7 @@
     const r=await adapter.reference({signal:refController.signal});
     if(destroyed||seq!==refRequest)return;
     if(!r||!Array.isArray(r.brands)||!Array.isArray(r.locations)||!Array.isArray(r.countries))throw Error('INVALID_REFERENCE');
-    reference=r;refReady=true;refNotice.hidden=true;
+    reference=r;refReady=true;refNotice.hidden=true;renderCapabilities();
    }catch(e){if(destroyed||seq!==refRequest)return;if(e?.status===401||e?.status===403){loseAccess();return}refMessage.textContent=t('referenceFailed');retryRef.hidden=false;}
    finally{if(!destroyed&&seq===refRequest)controls();}
   }
@@ -195,10 +230,11 @@
   function openSecret(token){
    dialogKind='secret';secret=token;const body=el('div','psi-int-form');body.append(el('p','psi-int-muted',t('secretNote')));
    const field=el('textarea','psi-int-secret');field.readOnly=true;field.rows=3;field.value=secret;field.setAttribute('aria-label',t('secretTitle'));field.autocomplete='off';field.spellcheck=false;body.append(field);
-   const feedback=el('p','psi-int-muted');feedback.setAttribute('role','status');body.append(feedback);
+   const feedback=el('p','psi-int-muted');feedback.setAttribute('role','status');body.append(el('p','psi-int-muted',t('configHint')),feedback);
    const label=el('label','psi-int-check'),check=el('input');check.type='checkbox';label.append(check,el('span','',t('saved')));body.append(label);
    const footer=el('div','psi-int-dialog-actions'),copy=button('copy',async()=>{try{const fn=clipboard||(v=>win.navigator.clipboard.writeText(v));await fn(secret);if(!destroyed&&dialogKind==='secret')feedback.textContent=t('copied')}catch(e){if(!destroyed&&dialogKind==='secret'){feedback.textContent=t('copyFailed');field.focus();field.select()}}});
-   const done=button('done',()=>{if(check.checked){field.value='';closeDialog()}},'psi-int-btn psi-int-primary');done.disabled=true;check.addEventListener('change',()=>{done.disabled=!check.checked});footer.append(copy,done);show(t('secretTitle'),body,footer,copy);
+   const done=button('done',()=>{if(check.checked){field.value='';closeDialog()}},'psi-int-btn psi-int-primary');done.disabled=true;check.addEventListener('change',()=>{done.disabled=!check.checked});const copyConfig=button('copyConfig',async()=>{try{const config=buildConnectionConfig(secret);await (clipboard||(v=>win.navigator.clipboard.writeText(v)))(config);if(!destroyed&&dialogKind==='secret')feedback.textContent=t('copied')}catch(_){if(!destroyed&&dialogKind==='secret'){feedback.textContent=t('copyFailed');try{field.value=buildConnectionConfig(secret)}catch(_){field.value=secret}field.focus();field.select()}}});
+   footer.append(copy,copyConfig,done);show(t('secretTitle'),body,footer,copyConfig);
   }
   function openRevoke(r){
    if(writing||blocked||destroyed||!verified||accessLost)return;
@@ -212,8 +248,8 @@
   search.addEventListener('input',()=>{query=search.value;renderList()});
   filter.addEventListener('change',()=>{status=filter.value;renderList()});
   root.addEventListener('keydown',e=>{if(e.key==='/'&&!dialog.open&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)){e.preventDefault();search.focus()}});
-  load(false);if(!refReady)loadReference();
-  return Object.freeze({refresh:()=>load(false),getViewState:()=>({query,status}),getWarmSnapshot:()=>!accessLost&&verified&&!blocked&&!writing&&!loading&&updatedAt>0&&rows.length<=50?{rows:safeRows(rows),updatedAt}:null,canLeave:()=>!writing&&dialogKind!=='secret'&&dialogKind!=='create',destroy(){destroyed=true;controller?.abort();refController?.abort();request++;refRequest++;secret=null;pendingDraft=null;captureDraft=null;issueRequestId=null;if(dialog.open)dialog.close();rowNodes.clear();host.replaceChildren();}});
+  load(false);if(!refReady)loadReference();checkHealth();
+  return Object.freeze({refresh:()=>load(false),getViewState:()=>({query,status}),getWarmSnapshot:()=>!accessLost&&verified&&!blocked&&!writing&&!loading&&updatedAt>0&&rows.length<=50?{rows:safeRows(rows),updatedAt}:null,canLeave:()=>!writing&&dialogKind!=='secret'&&dialogKind!=='create',destroy(){destroyed=true;controller?.abort();refController?.abort();healthController?.abort();healthSeq++;request++;refRequest++;secret=null;pendingDraft=null;captureDraft=null;issueRequestId=null;if(dialog.open)dialog.close();rowNodes.clear();host.replaceChildren();}});
  }
- return {mount,buildPayload,filterRows,credentialStatus,labels,safeRows};
+ return {mount,buildPayload,filterRows,credentialStatus,labels,safeRows,buildConnectionConfig,MCP_URL};
 });
