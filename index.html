@@ -1182,6 +1182,11 @@ body:has(.sidebar.collapsed) .drawer-overlay{left:var(--sidebar-collapsed-width)
   #wac-table>.table-container{max-height:55vh;min-height:160px}
   #modal-content.modal-pi-readonly .pi-table-scroll{max-height:55vh}
 }
+/* CI detail only, preserve independent editing/approval modal layouts. */
+#modal-content.modal-ci-detail-view>.modal-body{min-height:0;padding:16px 20px}
+#modal-content.modal-ci-detail-view>.modal-body>.detail-card>.detail-section>.detail-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px 18px}
+#modal-content.modal-ci-detail-view>.modal-body>.detail-card>.detail-section{margin-bottom:16px}
+#modal-content.modal-ci-detail-view .data-table .text-right{font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body>
