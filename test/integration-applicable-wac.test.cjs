@@ -1,0 +1,63 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {DatabaseSync}=require('node:sqlite');
+const {once}=require('node:events');
+const express=require('express');
+const {Client}=require('@modelcontextprotocol/sdk/client/index.js');
+const {StreamableHTTPClientTransport}=require('@modelcontextprotocol/sdk/client/streamableHttp.js');
+const {createApplicableWacService}=require('../integrations/applicable-wac-service');
+const {createCatalogRouter}=require('../integrations/catalog-router');
+const {createMcpRouter}=require('../integrations/mcp-router');
+const {createCatalogService}=require('../integrations/catalog-service');
+const {createStockCostService}=require('../integrations/stock-cost-service');
+const {createSalesService}=require('../integrations/sales-service');
+const {createServiceAuthenticator,hashToken}=require('../integrations/service-auth');
+const fs=require('node:fs'),path=require('node:path');
+const key={sku_code:'RDM724',brand:'Redragon',country:'Indonesia',warehouse:'Bekasi'};
+const grant={scopes:['wac:read'],brands:['redragon'],locations:[{country:'Indonesia',warehouse:'Bekasi'}]};
+function setup(t){
+ const db=new DatabaseSync(':memory:');t.after(()=>db.close());
+ const source=fs.readFileSync(path.join(__dirname,'../db-sqlite.js'),'utf8');
+ for(const name of ['skus','wac_history'])db.exec(source.match(new RegExp('CREATE TABLE IF NOT EXISTS '+name+'\\s*\\([\\s\\S]*?\\n\\s{4}\\)'))[0]);
+ db.exec("INSERT INTO skus(id,sku_code,brand) VALUES('s','RDM724','Redragon')");
+ const insert=db.prepare("INSERT INTO wac_history(id,version_no,sku_code,brand,country,warehouse,new_avg_cost,local_currency,confirmed_at,effective_end_date,is_locked,confirmation_status) VALUES(?,1,'RDM724','Redragon','Indonesia',?,?,?,?,?,?,?)");
+ const add=(id,start,end='',cost=100,currency='IDR',warehouse='Bekasi',locked=1,status='confirmed')=>insert.run(id,warehouse,cost,currency,start,end,locked,status);
+ add('a','2026-11-01','',100);add('b','2026-12-01','2026-12-10',123.25);
+ add('future','2026-12-20','',200);add('reversed','2026-12-05','',999,'IDR','Bekasi',1,'reversed');
+ add('other','2026-12-04','',999,'IDR','Medan');add('unlocked','2026-12-03','',999,'IDR','Bekasi',0);
+ const read=async(s,p)=>db.prepare(s).all(...p);
+ return {add,read,service:createApplicableWacService({read})};
+}
+test('exact date matches stored source, respects gaps and future records, never falls back to expired cost',async t=>{
+ const {service}=setup(t),get=date=>service.getApplicableWac(grant,{...key,as_of_date:date});
+ let r=await get('2026-11-30');assert.equal(r.cost.wac_history_id,'a');assert.equal(r.cost.effective_end_exclusive,'2026-12-01');
+ r=await get('2026-12-10');assert.equal(r.status,'matched');assert.equal(r.cost.new_avg_cost,'123.25');assert.equal(r.cost.wac_history_id,'b');
+ r=await get('2026-12-11');assert.equal(r.status,'missing');assert.equal(r.cost,null);
+ r=await get('2026-12-20');assert.equal(r.cost.wac_history_id,'future');
+ await assert.rejects(get('2026-02-30'),{code:'INVALID_INPUT'});
+ await assert.rejects(service.getApplicableWac(grant,{...key,warehouse:'Medan',as_of_date:'2026-12-10'}),{code:'FORBIDDEN'});
+});
+test('same-day ambiguity, overlap and missing cost currency are explicit review states',async t=>{
+ const {service,add}=setup(t),get=date=>service.getApplicableWac(grant,{...key,as_of_date:date});
+ add('zero','2026-12-12','2026-12-15',0,'');let r=await get('2026-12-12');assert.equal(r.reason,'INCOMPLETE_COST');assert.equal(r.cost,null);
+ add('overlap','2026-12-03','2026-12-09',999);r=await get('2026-12-05');assert.equal(r.reason,'OVERLAPPING_RECORDS');
+ add('same-day','2026-12-20','',201);r=await get('2026-12-21');assert.equal(r.reason,'OVERLAPPING_RECORDS');
+});
+test('date-specific WAC tool works over actual MCP and REST with exact scoped credentials',async t=>{
+ const {service,read}=setup(t);
+ const id='credential_12345678',token='psi_v1.'+id+'.'+'a'.repeat(43);
+ const record={credential_id:id,client_id:'aftersales',token_hash:hashToken(token),active:true,revoked_at:null,expires_at_ms:Date.now()+60000,...grant};
+ const authenticate=createServiceAuthenticator({lookup:async k=>k===id?record:null});
+ const services={catalog:createCatalogService({read}),stockCost:createStockCostService({read}),sales:createSalesService({read}),applicableWac:service};
+ const app=express(),http=app.listen(0,'127.0.0.1');t.after(()=>new Promise(r=>http.close(r)));await once(http,'listening');
+ const host='127.0.0.1:'+http.address().port;
+ app.use('/mcp',createMcpRouter({express,authenticate,services,allowedHosts:[host]}));app.use('/rest',createCatalogRouter({express,authenticate,...services}));
+ const client=new Client({name:'test',version:'1.0.0'});t.after(()=>client.close());
+ await client.connect(new StreamableHTTPClientTransport(new URL('http://'+host+'/mcp'),{requestInit:{headers:{Authorization:'Bearer '+token}}}));
+ assert.ok((await client.listTools()).tools.some(x=>x.name==='get_applicable_wac'));
+ const args={...key,as_of_date:'2026-12-10'};
+ const r=await client.callTool({name:'get_applicable_wac',arguments:args});assert.equal(r.structuredContent.data.cost.wac_history_id,'b');
+ const res=await fetch('http://'+host+'/rest/wac/applicable/RDM724?brand=Redragon&country=Indonesia&warehouse=Bekasi&as_of_date=2026-12-10',{headers:{Authorization:'Bearer '+token}});
+ assert.equal(res.status,200);assert.deepEqual((await res.json()).data,r.structuredContent.data);
+});
