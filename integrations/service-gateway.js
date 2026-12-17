@@ -1,0 +1,64 @@
+'use strict';
+const {createCredentialStore}=require('./credential-store');
+const {createServiceAuthenticator}=require('./service-auth');
+const {createCatalogService}=require('./catalog-service');
+const {createStockCostService}=require('./stock-cost-service');
+const {createApplicableWacService}=require('./applicable-wac-service');
+const {createSalesService}=require('./sales-service');
+const {createProcurementService}=require('./procurement-service');
+// Separate machine-to-machine application: no browser session or business mutation routes.
+function createServiceGateway({express,read,allowedHosts,audit=()=>{}}={}){
+ if(!express||typeof read!=='function'||!Array.isArray(allowedHosts)||!allowedHosts.length||allowedHosts.some(h=>typeof h!=='string'||!/^([a-z0-9.-]+)(:\d{1,5})?$/i.test(h)))throw new TypeError('explicit gateway host and read adapter required');
+ const hosts=new Set(allowedHosts.map(h=>h.toLowerCase()));
+ const app=express();app.disable('x-powered-by');app.set('strict routing',true);
+ app.use((req,res,next)=>{
+  res.set('Cache-Control','private, no-store');res.set('X-Content-Type-Options','nosniff');
+  if(req.get('Origin')!==undefined||!hosts.has(String(req.get('Host')||'').toLowerCase()))return res.status(403).json({error:{code:'FORBIDDEN'}});
+  next();
+ });
+ const store=createCredentialStore({read,write:async()=>{throw Error('READ_ONLY')},authorizeAdmin:()=>false});
+ const authenticate=createServiceAuthenticator({lookup:store.lookup});
+ const services={catalog:createCatalogService({read}),stockCost:createStockCostService({read}),applicableWac:createApplicableWacService({read}),sales:createSalesService({read}),procurement:createProcurementService({read})};
+ app.get('/healthz',(_req,res)=>res.json({status:'ok'}));
+ app.use('/mcp',require('./mcp-router').createMcpRouter({express,authenticate,services,allowedHosts,audit}));
+ app.use('/api/integrations/v1',require('./catalog-router').createCatalogRouter({express,authenticate,...services,audit}));
+ app.use((_req,res)=>res.status(404).json({error:{code:'NOT_FOUND'}}));
+ return app;
+}
+// Independent network pool with explicit dedicated read-only database credentials.
+// Do not use the PSI primary admin DATABASE_URL as a fallback.
+function createReadPool({env=process.env,Pool}={}){
+ const raw=env.PSI_INTEGRATIONS_DATABASE_URL;
+ if(!raw)throw Error('PSI_INTEGRATIONS_DATABASE_URL required');
+ const url=new URL(raw);
+ if(!['postgres:','postgresql:'].includes(url.protocol)||!url.username||!url.password||!url.hostname||!url.pathname||url.search||url.hash)throw Error('Invalid dedicated database URL');
+ const pool=new (Pool||require('pg').Pool)({connectionString:raw,ssl:{rejectUnauthorized:true,...(env.PSI_INTEGRATIONS_DATABASE_CA?{ca:env.PSI_INTEGRATIONS_DATABASE_CA}:{})},max:2,connectionTimeoutMillis:3000,idleTimeoutMillis:10000,statement_timeout:4000,query_timeout:5000,options:'-c default_transaction_read_only=on'});
+ pool.on('error',()=>{});let pending=0,closed=false;
+ async function read(sql,params){
+  if(closed||pending>=8)throw Error('GATEWAY_BUSY');
+  if(typeof sql!=='string'||!/^SELECT\s/i.test(sql.trim())||sql.includes(';')||!Array.isArray(params))throw Error('READ_ONLY');
+  let n=0;const translated=sql.replace(/\?/g,()=>'$'+(++n));
+  if(n!==params.length)throw Error('PARAMETER_MISMATCH');
+  pending++;
+  try{return (await pool.query(translated,params)).rows}finally{pending--}
+ }
+ return {read,async close(){closed=true;await pool.end()}};
+}
+async function startGateway(env=process.env){
+ if(env.PSI_INTEGRATIONS_GATEWAY_ENABLED!=='1')throw Error('Gateway explicitly disabled');
+ const hosts=(env.PSI_INTEGRATIONS_GATEWAY_HOSTS||'').split(',').map(v=>v.trim()).filter(Boolean);
+ const port=Number(env.PORT||3001);if(!Number.isInteger(port)||port<1||port>65535)throw Error('Invalid port');
+ const db=createReadPool({env});
+ try{
+  // Check the required schema without reading or logging any credential record.
+  await db.read('SELECT credential_id, token_hash, locations_json, countries_json FROM integration_credentials LIMIT 0',[]);
+  const app=createServiceGateway({express:require('express'),read:db.read,allowedHosts:hosts,audit:e=>console.info('[PSI-GATEWAY]',JSON.stringify(e))});
+  const server=app.listen(port,'0.0.0.0');
+  server.on('error',()=>{db.close().finally(()=>{process.exitCode=1})});
+  const shutdown=()=>server.close(()=>db.close());
+  process.once('SIGTERM',shutdown);process.once('SIGINT',shutdown);
+  return server;
+ }catch(e){await db.close();throw e}
+}
+if(require.main===module)startGateway().catch(()=>{console.error('PSI gateway startup failed; check dedicated connection, schema and configuration');process.exitCode=1});
+module.exports={createServiceGateway,createReadPool,startGateway};
