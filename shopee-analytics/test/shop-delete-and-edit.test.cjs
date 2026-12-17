@@ -174,6 +174,18 @@ function fakePool({ tables, failOn = null } = {}) {
     assert.ok(!CASCADE_TABLES.some(t => t.startsWith('tiktok_')), 'no tiktok tables');
   }
 
+  // ---------- 9. 停用/删除后的店铺不能再出现在健康页 ----------
+  {
+    const router = fs.readFileSync(path.join(__dirname, '..', 'src', 'http-router.js'), 'utf8');
+    const healthRoute = router.slice(router.indexOf("router.get('/shop-health'"));
+    const body = healthRoute.slice(0, healthRoute.indexOf('router.get(', 10));
+    assert.ok(/listShops\(\{\s*activeOnly:\s*true\s*\}\)/.test(body),
+      'shop-health must only list active shops');
+    const ui = fs.readFileSync(path.join(__dirname, '..', 'web', 'platform-connections-ui-v1.js'), 'utf8');
+    assert.ok(ui.includes('/api/shopee-analytics/shops?include_inactive=1'),
+      'connections panel must load inactive shops so they can still be edited or deleted');
+  }
+
   console.log('shop delete + enhanced edit tests: ok');
 })().catch(error => {
   console.error(error);

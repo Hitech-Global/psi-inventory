@@ -3188,7 +3188,9 @@ function createShopeeAnalyticsRouter({
 
   router.get('/shop-health', async (req, res, next) => {
     try {
-      const shops = await queryRepository.listShops({ activeOnly: false });
+      // ★ 只取启用的店 —— 停用/已删除的店不能继续出现在健康页里。
+      //   健康数据是按历史保留的，单看读数表分不出这家店还在不在用。
+      const shops = await queryRepository.listShops({ activeOnly: true });
       const filtered = shops.filter(row => {
         if (req.query.country && row.countryCode !== req.query.country) return false;
         if (req.query.brand && row.brandCode !== req.query.brand) return false;

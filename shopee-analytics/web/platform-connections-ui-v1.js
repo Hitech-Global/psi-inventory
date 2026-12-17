@@ -2132,7 +2132,7 @@ const TEXT = {
     let shops = [];
     let connections = [];
     try {
-      const payload = await request('/api/shopee-analytics/shops');
+      const payload = await request('/api/shopee-analytics/shops?include_inactive=1');
       shops = Array.isArray(payload && payload.shops) ? payload.shops : [];
     } catch (error) {
       host.innerHTML = `<p class="apps-empty">${esc(String(error.message || error))}</p>`;
