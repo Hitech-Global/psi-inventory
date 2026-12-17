@@ -611,6 +611,9 @@ function createShopeeAnalyticsRouter({
   //   ★ 不兜底的话，访客数据的导入在生产上就是 500 ——
   //   而生产装配里并没有传 pool。
   const db = pool || (queryRepository && queryRepository.pool) || null;
+  // 生产装配只传 queryRepository；老路由仍直接引用 pool。
+  // 在这里统一回填，避免“仓储可用但订单接口 503”的分裂状态。
+  pool = db;
 
   /**
    * 订单接口读汇率的唯一入口。
