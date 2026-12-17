@@ -115,13 +115,16 @@
       { label: '取消率', value: isMissing(summary.cancelRate) ? '—' : `${summary.cancelRate}%` },
     ];
 
-    let html = cards.map(card => (
+    // ★ 两组渲染：订单量指标一行、营业额指标一行，各自铺满容器。
+    //   原容器误用了 health-summary（店铺健康页的纵向 flex 规则），
+    //   卡片因此竖排成窄条、右侧大片留白 —— 这里改为分组网格。
+    const countsHtml = cards.map(card => (
       `<div class="kpi"><span class="label">${esc(card.label)}</span>`
       + `<div class="value">${esc(card.value)}</div></div>`
     )).join('');
 
     // ★ 金额按币种分开 —— 一家店一个货币，加起来没有意义。
-    html += currencies.length
+    const revenueHtml = currencies.length
       ? currencies.map(row => (
         `<div class="kpi"><span class="label">营业额 · ${esc(row.currency)}</span>`
         + `<div class="value">${moneyHtml(row.amount, row.currency, row.amountCny)}</div>`
@@ -130,7 +133,8 @@
       : '<div class="kpi"><span class="label">营业额</span>'
         + '<div class="value">—</div><div class="kpi-sub">没有拿到金额</div></div>';
 
-    host.innerHTML = html;
+    host.innerHTML = `<div class="kpi-count-row">${countsHtml}</div>`
+      + `<div class="kpi-revenue-row">${revenueHtml}</div>`;
     host.classList.remove('hidden');
 
     // ★ 有多少笔真的拿到了金额 ——
