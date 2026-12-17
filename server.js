@@ -1675,6 +1675,13 @@ function sendNoCacheHtml(res, fileName) {
 
 app.get('/', asyncHandler((req, res) => sendNoCacheHtml(res, 'index.html')));
 app.get('/index.html', asyncHandler((req, res) => sendNoCacheHtml(res, 'index.html')));
+// Server-only MCP internals are never browser assets, including encoded path variants.
+app.use((req,res,next)=>{
+  let decoded;
+  try{decoded=path.posix.normalize(decodeURIComponent(req.path).replace(/\\/g,'/'))}catch(_){return res.sendStatus(400)}
+  if(/^\/(?:integrations(?:\/|$)|test\/integration-[^/]+\.test\.cjs$|docs\/psi-integrations-v1\.md$)/i.test(decoded))return res.sendStatus(404);
+  next();
+});
 app.use(express.static(path.join(__dirname), {
   index: false,
   // 所有静态资源（含 app.js / db.js / index.html）一律禁用缓存，
