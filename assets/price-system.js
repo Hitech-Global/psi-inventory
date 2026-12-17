@@ -1103,6 +1103,7 @@ function styles(){
  '#ps-root .ps-actions-menu-wrap{position:relative;display:inline-flex}#ps-root .ps-actions-toggle{display:inline-flex;align-items:center;gap:10px}#ps-root .ps-actions-caret{font-size:11px;color:inherit;transition:transform .15s}#ps-root .ps-actions-toggle[aria-expanded="true"] .ps-actions-caret{transform:rotate(180deg)}#ps-root .ps-actions-menu{position:absolute;top:calc(100% + 7px);right:0;z-index:40;min-width:205px;max-height:min(70vh,560px);overflow-y:auto;padding:5px;background:#fff;border:1px solid #e5e7eb;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.12)}#ps-root .ps-actions-menu[hidden]{display:none}#ps-root .ps-actions-menu button{display:flex;align-items:center;gap:10px;width:100%;height:36px;padding:0 10px;border:0;border-radius:7px;background:#fff;color:#30343b;text-align:left;font:inherit;cursor:pointer}#ps-root .ps-actions-menu button:hover{background:#f2f6fb}#ps-root .ps-actions-menu button:disabled{opacity:.4;cursor:not-allowed}#ps-root .ps-actions-menu button.danger{color:#d93025}#ps-root .ps-actions-menu button.danger:hover{background:#fff2f0}#ps-root .ps-actions-menu .ps-menu-divider{height:1px;margin:5px 4px;background:#ececf0}#ps-root .ps-actions-menu .ps-menu-icon{width:16px;color:#727b87;text-align:center}#ps-root .ps-actions-menu button.danger .ps-menu-icon{color:#d93025}',
  '#ps-root .ps-meta{display:flex;align-items:center;gap:clamp(8px,1vw,14px);flex:1 1 auto;min-width:0;flex-wrap:nowrap;margin:0;overflow:hidden}#ps-root .ps-pill{background:transparent;color:#555;border-radius:0;padding:0;font-size:12px;white-space:nowrap}',
  '#ps-root .ps-channel-switcher{display:flex;align-items:center;gap:8px;flex:0 0 auto;flex-wrap:nowrap;margin:0 0 0 auto;padding:0;border:0;background:transparent}.ps-channel-switch-label{color:#707987;font-size:12px;white-space:nowrap}.ps-channel-buttons{display:flex;align-items:center;gap:6px;flex-wrap:nowrap}.ps-channel-button{height:30px;padding:0 13px;border:1px solid #dfe3e9;border-radius:999px;background:#fff;color:#4b5563;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}.ps-channel-button:hover{background:#f6f8fb}.ps-channel-button.active{border-color:#8bb7f2;background:#eef5ff;color:#1769c2;font-weight:650}.ps-channel-add{height:30px;margin-left:6px;padding:0 10px;border:0;border-radius:7px;background:transparent;color:#1769c2;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}.ps-channel-add:hover{background:#f2f7ff}@media(max-width:1600px){#ps-root .ps-toolbar{flex-wrap:wrap}#ps-root .ps-meta{order:3;flex:1 1 100%;min-width:100%;padding-top:4px}#ps-root .ps-channel-switcher{margin-left:auto}}@media(max-width:760px){#ps-root .ps-toolbar-primary{flex-wrap:wrap;width:100%}#ps-root .ps-meta{flex-wrap:wrap;overflow:visible;min-width:0}#ps-root .ps-channel-switcher{margin-left:0;flex-wrap:wrap}}',
+ '#ps-root .ps-workspace-group-select{height:32px;max-width:155px;border:1px solid #d2d2d7;border-radius:6px;background:#fff;padding:0 7px;color:#444;font:inherit}#ps-root tr[data-ps-group-label] td{border-top:1px solid #d8dce2}#ps-root tr[data-ps-group-label] td.ps-category{font-weight:650;color:#34373d}', 
  '#ps-root .ps-card{background:#fff;border:1px solid #e8e8ed;border-radius:10px;overflow:hidden}#ps-root .ps-table-wrap{overflow:auto;max-height:calc(100vh - 270px);min-height:180px}',
  '#ps-root table{border-collapse:separate;border-spacing:0;width:max-content;min-width:0;table-layout:auto;font-size:12px}',
  '#ps-root th{position:sticky;top:0;z-index:2;background:#f7f7f9;color:#666;font-weight:600;text-align:center;padding:10px 9px;border-bottom:1px solid #e8e8ed;white-space:nowrap}',
@@ -1488,6 +1489,11 @@ function psApplyTableColumnVisibility(root){
  return true;
 }
 function psSortValueAttr(value){return ' data-sort-value="'+esc(value==null?'':value)+'"';}
+window.psSetWorkspaceGrouping=function(value){
+ if(!state.schemeId)return;
+ psWorkspaceGroupingByScheme.set(String(state.schemeId),value==='category'?'category':'none');
+ psApplyWorkspaceGrouping(document.getElementById('ps-root'));
+};
 function psSortCellValue(td){
  if(!td)return null;
  // Most cells, including editable values, carry a normalized sort value. Read it first
@@ -1525,19 +1531,59 @@ function psCompareSortValue(a,b,dir){
   :psSortCollator.compare(String(a),String(b));
  return dir==='desc'?-compare:compare;
 }
+// View-only grouping: keep the existing SKU rows and all editable cell nodes intact.
+const psWorkspaceGroupingByScheme=new Map();
+function psWorkspaceGroupingText(){
+ const lang=typeof getLang==='function'?getLang():'zh';
+ return ({zh:['分组','不分组','按品类'],en:['Group by','None','Category'],id:['Kelompokkan','Tanpa kelompok','Kategori']})[lang]||['Group by','None','Category'];
+}
+function psWorkspaceGroupingControl(scheme){
+ if(!scheme||!state.rows.length)return '';
+ const labels=psWorkspaceGroupingText(),mode=psWorkspaceGroupingByScheme.get(String(scheme.id))||'none';
+ return '<select class="ps-workspace-group-select" aria-label="'+esc(labels[0])+'" title="'+esc(labels[0])+'" onchange="psSetWorkspaceGrouping(this.value)"><option value="none" '+(mode==='none'?'selected':'')+'>'+esc(labels[1])+'</option><option value="category" '+(mode==='category'?'selected':'')+'>'+esc(labels[2])+'</option></select>';
+}
+function psApplyWorkspaceGrouping(root){
+ const table=root&&root.querySelector('.ps-table-wrap table');
+ if(!table)return;
+ const mode=psWorkspaceGroupingByScheme.get(String(state.schemeId))||'none';
+ if((table.dataset.psWorkspaceGrouping||'none')===mode)return;
+ table.dataset.psWorkspaceGrouping=mode;
+ const sort=_psTableSort.get(table)||{col:-1,dir:'none'};
+ psApplyTableSort(table,sort.col,sort.dir);
+}
 function psApplyTableSort(table,colIndex,dir){
  if(!table||!table.tBodies||!table.tBodies[0])return;
  const tbody=table.tBodies[0];
  const rows=Array.prototype.slice.call(tbody.querySelectorAll(':scope > tr'));
  if(!rows.length)return;
+ const grouped=!!(table.dataset&&table.dataset.psWorkspaceGrouping==='category');
  const decorated=rows.map(function(row,index){
   if(row.dataset.psOriginalOrder==null)row.dataset.psOriginalOrder=String(index);
   return {row,originalOrder:Number(row.dataset.psOriginalOrder),value:dir==='none'?null:psSortCellValue(row.children[colIndex])};
  });
  decorated.sort(function(a,b){
+  if(grouped){
+   const ca=a.row.dataset.psCategory||'',cb=b.row.dataset.psCategory||'';
+   if(ca!==cb){
+    if(!ca||ca==='未分类')return 1;
+    if(!cb||cb==='未分类')return -1;
+    const byCategory=psSortCollator.compare(ca,cb);
+    if(byCategory)return byCategory;
+    return ca<cb?-1:1;
+   }
+  }
   if(dir==='none')return a.originalOrder-b.originalOrder;
   const compare=psCompareSortValue(a.value,b.value,dir);
   return compare||a.originalOrder-b.originalOrder;
+ });
+ // A group heading is a presentation attribute on the existing first SKU row,
+ // never a synthetic row that can break formula previews or column visibility.
+ let previousCategory=null;
+ decorated.forEach(item=>{
+  const data=item.row.dataset,category=data.psCategory||'未分类';
+  if(grouped&&category!==previousCategory)data.psGroupLabel=data.psCategoryLabel||category;
+  else if(data.psGroupLabel!==undefined)delete data.psGroupLabel;
+  previousCategory=category;
  });
  // A sort on an already ordered table needs no DOM detach/reattach.
  if(decorated.every((item,index)=>item.row===rows[index]))return;
@@ -1636,7 +1682,7 @@ function main(){
  const scheme=state.scheme;
  const visibleFields=psGetVisibleFields(state.fields);
  const visibleSystemColumns=psGetVisibleSystemColumns();
-  const acts='<button class="ps-btn" onclick="psOpenFieldsModal()" '+(!scheme?'disabled':'')+'>'+tr('fields')+'</button><button type="button" class="ps-btn primary ps-save-action" id="ps-save-btn" onclick="psSaveChanges()" disabled>'+tr('save')+'</button><div class="ps-actions-menu-wrap"><button type="button" class="ps-btn ps-actions-toggle" aria-haspopup="true" aria-expanded="false" onclick="psToggleActionsMenu(event)">'+tr('actions')+' <span class="ps-actions-caret">⌄</span></button><div class="ps-actions-menu" id="ps-actions-menu" hidden><button type="button" onclick="psCloseActionsMenu();psOpenSchemeModal()"><span class="ps-menu-icon">＋</span>'+tr('newScheme')+'</button><div class="ps-menu-divider"></div><button type="button" onclick="psCloseActionsMenu();psOpenVersionsModal()" '+(!scheme?'disabled':'')+'><span class="ps-menu-icon">◷</span>'+tr('history')+'</button><button type="button" onclick="psCloseActionsMenu();psDeactivateScheme()" '+(!scheme?'disabled':'')+'><span class="ps-menu-icon">Ⅱ</span>'+tr('stop')+'</button><div class="ps-menu-divider"></div><button type="button" onclick="psCloseActionsMenu();psClickImport()" '+(!scheme?'disabled':'')+'><span class="ps-menu-icon">↑</span>'+tr('import')+'</button><button type="button" onclick="psCloseActionsMenu();psDownloadImportTemplate()" '+(!scheme||!state.rows.length?'disabled':'')+'><span class="ps-menu-icon">↓</span>'+tr('downloadTemplate')+'</button><button type="button" onclick="psCloseActionsMenu();psExportExcel()" '+(!scheme||!state.rows.length?'disabled':'')+'><span class="ps-menu-icon">⇩</span>'+tr('export')+'</button><div class="ps-menu-divider"></div><button type="button" class="danger" onclick="psCloseActionsMenu();psDeleteScheme()" '+(!scheme?'disabled':'')+'><span class="ps-menu-icon">×</span>'+tr('deleteScheme')+'</button></div></div>';
+  const acts=psWorkspaceGroupingControl(scheme)+'<button class="ps-btn" onclick="psOpenFieldsModal()" '+(!scheme?'disabled':'')+'>'+tr('fields')+'</button><button type="button" class="ps-btn primary ps-save-action" id="ps-save-btn" onclick="psSaveChanges()" disabled>'+tr('save')+'</button><div class="ps-actions-menu-wrap"><button type="button" class="ps-btn ps-actions-toggle" aria-haspopup="true" aria-expanded="false" onclick="psToggleActionsMenu(event)">'+tr('actions')+' <span class="ps-actions-caret">⌄</span></button><div class="ps-actions-menu" id="ps-actions-menu" hidden><button type="button" onclick="psCloseActionsMenu();psOpenSchemeModal()"><span class="ps-menu-icon">＋</span>'+tr('newScheme')+'</button><div class="ps-menu-divider"></div><button type="button" onclick="psCloseActionsMenu();psOpenVersionsModal()" '+(!scheme?'disabled':'')+'><span class="ps-menu-icon">◷</span>'+tr('history')+'</button><button type="button" onclick="psCloseActionsMenu();psDeactivateScheme()" '+(!scheme?'disabled':'')+'><span class="ps-menu-icon">Ⅱ</span>'+tr('stop')+'</button><div class="ps-menu-divider"></div><button type="button" onclick="psCloseActionsMenu();psClickImport()" '+(!scheme?'disabled':'')+'><span class="ps-menu-icon">↑</span>'+tr('import')+'</button><button type="button" onclick="psCloseActionsMenu();psDownloadImportTemplate()" '+(!scheme||!state.rows.length?'disabled':'')+'><span class="ps-menu-icon">↓</span>'+tr('downloadTemplate')+'</button><button type="button" onclick="psCloseActionsMenu();psExportExcel()" '+(!scheme||!state.rows.length?'disabled':'')+'><span class="ps-menu-icon">⇩</span>'+tr('export')+'</button><div class="ps-menu-divider"></div><button type="button" class="danger" onclick="psCloseActionsMenu();psDeleteScheme()" '+(!scheme?'disabled':'')+'><span class="ps-menu-icon">×</span>'+tr('deleteScheme')+'</button></div></div>';
  let html='<div class="ps-toolbar"><div class="ps-toolbar-primary"><label>'+tr('scheme')+'</label><select class="ps-select" onchange="psSelectScheme(this.value)">'+opts+'</select><div class="ps-actions">'+acts+'</div></div>';
  if(!scheme){html+='</div><div class="ps-card"><div class="ps-empty">'+tr('loading')+'</div></div>';el.innerHTML=html;return;}
  html+='<div class="ps-meta"><span class="ps-pill">'+tr('country')+': '+esc(psCountryDisplayName(scheme.country))+'</span><span class="ps-pill">'+tr('brand')+': '+esc(scheme.brand)+'</span><span class="ps-pill">'+tr('platform')+': '+esc(scheme.sales_channel||scheme.platform)+'</span>'+(scheme.shop_name?'<span class="ps-pill">'+tr('shop')+': '+esc(scheme.shop_name)+'</span>':'')+'<span class="ps-pill">'+tr('currency')+': '+esc(scheme.currency||'')+'</span><span class="ps-pill">'+state.rows.length+' SKU</span></div>';
@@ -1658,6 +1704,7 @@ function main(){
   const host=el.querySelector('#ps-scheme-view-host');
   if(host)host.appendChild(cachedView.node);
   psTouchSchemeView(scheme.id);
+  psApplyWorkspaceGrouping(cachedView.node);
   const range=psGetSalesPeriodRange();
   // A fresh metric snapshot is applied synchronously by refresh; avoid painting placeholders first.
   if(!psGetCachedSalesPeriod(psSalesPeriodCacheKey(scheme.id,range)))psUpdateSalesPeriodCells(cachedView.node,null,false);
@@ -1730,11 +1777,12 @@ function main(){
    const salesSortValue=state.salesPeriodAvailable?Number(salesMetric&&salesMetric.current||0):null;
    const contributionSortValue=state.salesPeriodAvailable&&salesMetric&&salesMetric.sortValue!=null?salesMetric.sortValue:null;
    const systemCells=visibleSystemColumns.map(column=>psSystemColumnCellHtml(column,{row:r,salesMetric,salesSortValue,contributionSortValue,salesRange,salesLang,forecastAvg,forecastAvgText,availableTurnover,availableTurnoverText,projectedWacCell,inboundMeta})).join('');
-   return '<tr data-sku="'+esc(r.sku_code)+'">'+systemCells+cells+'</tr>';
+   const groupCategory=String(r.category||'').trim()||'未分类';
+   return '<tr data-sku="'+esc(r.sku_code)+'" data-ps-category="'+esc(groupCategory)+'" data-ps-category-label="'+esc(psCategoryDisplayName(groupCategory))+'">'+systemCells+cells+'</tr>';
   }).join('');
  const dirtyCount=psDirtyCount();
  html+='<div class="ps-card"><div class="ps-table-wrap"><table><thead><tr>'+head+'</tr></thead><tbody>'+rows+'</tbody></table></div><div class="ps-bottom"><span>'+tr('importHint')+'</span><span class="'+(dirtyCount?'ps-dirty':'')+'">'+(dirtyCount?dirtyCount+' unsaved':'')+'</span></div></div></div></div>';
- el.innerHTML=html;psBindProjectedWacPopover();psBindCalculationPopover();const viewNode=el.querySelector('#ps-scheme-view-host .ps-scheme-view');const viewTable=viewNode&&viewNode.querySelector('.ps-table-wrap table');if(viewTable)psTableColumnCache.set(viewTable,{keys:visibleSystemColumns.map(column=>String(column.key)).concat(visibleFields.map(field=>String(field.id))),headers:new Map(),cells:new WeakMap()});psStoreSchemeView(scheme.id,viewNode);initPriceSystemTableSort(viewNode);psApplyFrozenColumns(viewNode);psMountSalesPeriodPicker(viewNode);psRefreshSalesPeriodMetrics(scheme.id,psGetSalesPeriodRange(),viewNode);updateSave();
+ el.innerHTML=html;psBindProjectedWacPopover();psBindCalculationPopover();const viewNode=el.querySelector('#ps-scheme-view-host .ps-scheme-view');const viewTable=viewNode&&viewNode.querySelector('.ps-table-wrap table');if(viewTable)psTableColumnCache.set(viewTable,{keys:visibleSystemColumns.map(column=>String(column.key)).concat(visibleFields.map(field=>String(field.id))),headers:new Map(),cells:new WeakMap()});psStoreSchemeView(scheme.id,viewNode);initPriceSystemTableSort(viewNode);psApplyWorkspaceGrouping(viewNode);psApplyFrozenColumns(viewNode);psMountSalesPeriodPicker(viewNode);psRefreshSalesPeriodMetrics(scheme.id,psGetSalesPeriodRange(),viewNode);updateSave();
 }
 function updateSave(){const b=document.getElementById('ps-save-btn');if(!b)return;const n=psDirtyCount(),saving=!!state.saveSaving,label=saving?tr('saving'):tr('save')+(n?' ('+n+')':'');const disabled=saving||!n;if(b.disabled!==disabled)b.disabled=disabled;if(b.textContent!==label)b.textContent=label;b.setAttribute('aria-busy',String(saving));}
 window.psSelectScheme=async function(id){
