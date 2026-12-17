@@ -774,7 +774,7 @@
       <section class="affiliate-history-section">
         <h3>每日明细（${escapeHtml(formatNumber(daily.length))} 天）</h3>
         <div class="table-wrap"><table class="content-table">
-          <thead><tr><th>日期</th><th class="num">销售额</th><th class="num">订单</th><th class="num">销量</th><th class="num">点击</th><th class="num">预估佣金</th><th class="num">ROI</th><th class="num">买家</th><th class="num">新买家</th></tr></thead>
+          <thead><tr><th scope="col" data-no-sort>日期</th><th scope="col" class="num" data-no-sort>销售额</th><th scope="col" class="num" data-no-sort>订单</th><th scope="col" class="num" data-no-sort>销量</th><th scope="col" class="num" data-no-sort>点击</th><th scope="col" class="num" data-no-sort>预估佣金</th><th scope="col" class="num" data-no-sort>ROI</th><th scope="col" class="num" data-no-sort>买家</th><th scope="col" class="num" data-no-sort>新买家</th></tr></thead>
           <tbody>${dailyRows || '<tr><td class="empty" colspan="9">暂无逐天记录。</td></tr>'}</tbody>
         </table></div>
       </section>`;

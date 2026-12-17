@@ -332,6 +332,7 @@ test('vm：点击达人打开历史合作弹窗 → 请求历史接口 → 渲�
   assert.match(body, /合作内容（1 条）/);
   assert.ok(body.includes('Clip &lt;b&gt;x&lt;/b&gt;'), '标题要转义');
   assert.match(body, /每日明细（2 天）/);
+  assert.match(body, /data-no-sort>日期<\/th>/, '弹窗表格不需要全局排序箭头');
   assert.match(body, /2026-12-14/);
   assert.match(body, /2026-12-12/);
   assert.match(body, /IDR/);
