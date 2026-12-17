@@ -14,8 +14,8 @@
  * 所以这里**不共用** Shop 的任何配置项 ——
  * 混用会得到 40005（app 无效）或 40001（凭据无效），而不是"权限不足"。
  *
- * ★ token 只有 24 小时
- * Marketing 的 access_token 固定 24 小时过期，refresh_token 有效期长得多。
+ * ★ v2.0 明确申请短期 token（24 小时）
+ * Marketing v2.0 默认返回无 refresh_token 的长期 token；本服务显式选择短期模式，兼容现有加密存储与刷新调度。
  * 所以刷新是**例行任务**而不是例外 —— 调度必须每天至少跑一次。
  * 而 Shop 的 7 天 token 不需要这么频繁。
  *
@@ -30,8 +30,8 @@ const crypto = require('crypto');
 const MARKETING_AUTHORIZE_URL = 'https://ads.tiktok.com/marketing_api/auth';
 
 /** token 交换与刷新端点。 */
-const MARKETING_TOKEN_URL = 'https://business-api.tiktok.com/open_api/v1.3/oauth2/access_token/';
-const MARKETING_REFRESH_URL = 'https://business-api.tiktok.com/open_api/v1.3/oauth2/refresh_token/';
+const MARKETING_TOKEN_URL = 'https://business-api.tiktok.com/open_api/v2.0/oauth2/access_token/';
+const MARKETING_REFRESH_URL = 'https://business-api.tiktok.com/open_api/v2.0/oauth2/refresh_token/';
 
 /** state cookie 的名字。与 Shop 的分开，避免互相覆盖。 */
 const TIKTOK_MARKETING_COOKIE = 'shopee_tiktok_marketing_oauth_state';
@@ -279,6 +279,8 @@ class TikTokMarketingOAuthService {
       app_id: this.appId(),
       secret: this.appSecret(),
       auth_code: authCode,
+      is_long_term: false,
+      return_advertiser_ids: true,
     });
     const parsed = parseTokenPayload(payload);
 
@@ -331,7 +333,7 @@ class TikTokMarketingOAuthService {
       app_id: appIdValue,
       secret: this.appSecret(),
       refresh_token: existing.refreshToken,
-    });
+    }, existing.accessToken);
     const parsed = parseTokenPayload({
       data: {
         access_token: payload.access_token || payload.data?.access_token,
@@ -414,12 +416,15 @@ class TikTokMarketingOAuthService {
    * @param {object} body
    * @returns {Promise<object>}
    */
-  async _post(url, body) {
+  async _post(url, body, accessToken = null) {
     let response;
     try {
       response = await this.fetch(url, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        headers: {
+          'content-type': 'application/json', accept: 'application/json',
+          ...(accessToken ? { 'Access-Token': accessToken } : {}),
+        },
         body: JSON.stringify(body),
       });
     } catch (error) {
