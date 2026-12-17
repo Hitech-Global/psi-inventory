@@ -726,7 +726,12 @@
           取数范围：上方「国家 / 品牌 / 店铺 / 开始日期 / 结束日期」筛选。销售额只算已付款完成的订单，且按币种分开显示 —— 不同币种不相加。
         </div>
         <div id="ordersNotice" class="data-sync-notice hidden" role="status"></div>
+        <!-- 两组汇总并列显示，不再互相覆盖：口径不同，各自标注。 -->
+        <div class="orders-kpi-group-title">订单与营业额 · 平台订单全量口径（金额按币种分开，不相加）</div>
         <section id="ordersSummary" class="orders-summary-grid hidden"></section>
+
+        <div class="orders-kpi-group-title">有效订单口径 · 仅营收订单（退款 / 取消单列，金额按币种分开）</div>
+        <section id="ordersInsightsSummary" class="orders-summary-grid hidden"></section>
 
         <section class="panel orders-trend-panel">
           <div class="apps-head orders-trend-head">

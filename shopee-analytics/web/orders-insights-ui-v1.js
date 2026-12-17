@@ -105,22 +105,30 @@
 
   // ── KPI 卡 ──────────────────────────────────────────────
   function renderKpis(data) {
-    const host = $('#ordersSummary');
+    // ★ 渲染到独立容器，不再覆盖 #ordersSummary（那组是全量口径，
+    //   由 ShopeeOrders 渲染）。两组口径不同，各自标注、并列显示。
+    const host = $('#ordersInsightsSummary');
     if (!host) return;
     const summary = (data && data.summary) || {};
-    const cards = [
+    // 数字卡：一行 4 列，铺满。
+    const countCards = [
       { label: '有效订单量', value: fmtNumber(summary.revenueOrders), sub: `全部订单 ${fmtNumber(summary.orders)}` },
       { label: '有效销量', value: fmtNumber(summary.revenueUnits), sub: `全部销量 ${fmtNumber(summary.units)}` },
-      { label: '有效销售额', value: fxTotal(summary.gmvByCurrency, summary.gmvCny), sub: '按币种分开；人民币按当前汇率换算', html: true },
       { label: '退款订单量', value: fmtNumber(summary.refundOrders), sub: `退款率 ${isMissing(summary.refundRate) ? '—' : summary.refundRate + '%'}` },
       { label: '取消订单量', value: fmtNumber(summary.cancelOrders), sub: `取消率 ${isMissing(summary.cancelRate) ? '—' : summary.cancelRate + '%'}` },
-      { label: '客单价', value: fxTotal(summary.aovByCurrency, summary.aovCny), sub: '销售额 ÷ 有效订单量', html: true },
     ];
-    host.innerHTML = cards.map(card => (
+    // 金额卡：按币种分开，一行自适应铺满；金额含 HTML（多币种分行 / 换算口径）。
+    const moneyCards = [
+      { label: '有效销售额', value: fxTotal(summary.gmvByCurrency, summary.gmvCny), sub: '按币种分开；人民币按当前汇率换算' },
+      { label: '客单价', value: fxTotal(summary.aovByCurrency, summary.aovCny), sub: '销售额 ÷ 有效订单量' },
+    ];
+    const cardHtml = card => (
       `<div class="kpi"><span class="label">${esc(card.label)}</span>`
-      + `<div class="value">${card.html ? card.value : esc(card.value)}</div>`
+      + `<div class="value">${card.value}</div>`
       + `<div class="kpi-sub">${esc(card.sub)}</div></div>`
-    )).join('');
+    );
+    host.innerHTML = `<div class="kpi-count-row">${countCards.map(cardHtml).join('')}</div>`
+      + `<div class="kpi-revenue-row">${moneyCards.map(cardHtml).join('')}</div>`;
     host.classList.remove('hidden');
   }
 
