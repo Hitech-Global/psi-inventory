@@ -13,6 +13,10 @@
 
   const EXACT = new Map([
     ['电商运营系统', 'E-Commerce Operations System'],
+    ['收起', 'Collapse'],
+    ['展开', 'Expand'],
+    ['紧凑', 'Compact'],
+    ['舒适', 'Comfortable'],
     ['国家 × 品牌 × 店铺统一管理；先看经营，再下钻广告组与 SKU。', 'Country × Brand × Shop management; start with business performance, then drill down to ads and SKUs.'],
     ['检查数据源…', 'Checking data sources…'],
     ['经营总览', 'Business Overview'],

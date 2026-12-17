@@ -3584,3 +3584,80 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
   .affiliate-history-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
   .affiliate-history-cards{grid-template-columns:1fr}
 }
+
+/* ══════════════════════════════════════════════════════════════════
+   工作区偏好 · 紧凑苹果风（2026-12-17）
+   只调整呈现层：侧栏可收起、表格密度可切换、筛选栏吸顶。
+   业务逻辑、数据口径与接口契约不变。
+   ══════════════════════════════════════════════════════════════════ */
+.sidebar-brand-row{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0}
+.sidebar-brand-row h1{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sidebar-collapse{
+  flex:0 0 auto;width:26px;height:26px;padding:0;border:0;border-radius:7px;
+  display:inline-flex;align-items:center;justify-content:center;gap:2px;
+  background:transparent;color:var(--ink-3);cursor:pointer;
+  transition:background-color .16s var(--ap-ease),color .16s var(--ap-ease);
+}
+.sidebar-collapse:hover{background:rgba(0,0,0,.055);color:var(--ink)}
+.sidebar-collapse-icon{font-size:19px;font-weight:400;line-height:1;transform:translateY(-1px)}
+.sidebar-collapse-label{display:none;font-size:10px;font-weight:600}
+.sidebar:hover .sidebar-collapse-label{display:inline}
+
+.density-switch{
+  display:inline-flex;align-items:center;gap:2px;padding:2px;
+  border-radius:8px;background:rgba(0,0,0,.055);flex:none;
+}
+.density-switch button{
+  height:26px;padding:0 8px;border:0;border-radius:6px;background:transparent;
+  color:var(--ink-2);font:inherit;font-size:11px;font-weight:600;cursor:pointer;
+  transition:background-color .16s var(--ap-ease),color .16s var(--ap-ease),box-shadow .16s var(--ap-ease);
+}
+.density-switch button:hover{color:var(--ink)}
+.density-switch button.active{
+  background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12),0 0 0 .5px rgba(0,0,0,.04);
+}
+
+/* 筛选栏跟随页头吸顶，长页面下钻时不必回到顶部改条件。 */
+@media (min-width:1101px){
+  .filter-card{position:sticky;top:52px;z-index:20}
+}
+
+/* 收起导航后把宽度让给数据区；小屏仍使用横向导航。 */
+@media (min-width:1101px){
+  body.sidebar-collapsed .app-layout{grid-template-columns:64px minmax(0,1fr)}
+  body.sidebar-collapsed .sidebar{padding:10px 8px 8px}
+  body.sidebar-collapsed .sidebar-brand{padding:0 0 8px}
+  body.sidebar-collapsed .sidebar-brand .eyebrow,
+  body.sidebar-collapsed .sidebar-brand-row h1,
+  body.sidebar-collapsed .side-group-title,
+  body.sidebar-collapsed .side-item-label{display:none}
+  body.sidebar-collapsed .sidebar-brand-row{justify-content:center}
+  body.sidebar-collapsed .sidebar-collapse{width:32px;height:30px}
+  body.sidebar-collapsed .sidebar-collapse-label{display:none!important}
+  body.sidebar-collapsed .side-group+.side-group{margin-top:6px;padding-top:6px}
+  body.sidebar-collapsed .side-item{
+    position:relative;display:flex;align-items:center;justify-content:center;
+    width:100%;height:34px;padding:0;font-size:12px;font-weight:600;
+  }
+  body.sidebar-collapsed .side-item::before{content:attr(data-short)}
+}
+
+/* 舒适密度只扩大阅读空间，不改变表格结构或列宽。 */
+body[data-density="comfortable"] .view-section table{font-size:13px}
+body[data-density="comfortable"] .view-section thead th{padding:9px 12px;font-size:12px}
+body[data-density="comfortable"] .view-section tbody td{padding:10px 12px}
+body[data-density="comfortable"] .view-section .kpi{padding:13px 14px}
+body[data-density="comfortable"] .view-section .panel-head{padding:13px 16px}
+body[data-density="comfortable"] .view-section .panel{margin-bottom:14px}
+
+@media (max-width:1100px){
+  .sidebar-collapse{display:none}
+  .sidebar-brand-row h1{white-space:normal;overflow:visible}
+  .filter-card{position:static}
+}
+@media (max-width:680px){
+  .app-topbar-tools{gap:6px}
+  .density-switch button{padding:0 7px}
+  body[data-density="comfortable"] .view-section thead th,
+  body[data-density="comfortable"] .view-section tbody td{padding-left:9px;padding-right:9px}
+}
