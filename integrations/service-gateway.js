@@ -88,5 +88,14 @@ async function startGateway(env=process.env){
   return server;
  }catch(e){await db.close();throw e}
 }
-if(require.main===module)startGateway().catch(()=>{console.error('PSI gateway startup failed; check dedicated connection, schema and configuration');process.exitCode=1});
-module.exports={createServiceGateway,createStandbyGateway,createReadPool,verifyGatewayDatabase,startGateway};
+// Log only a fixed allowlist of diagnostic codes; never log URLs, messages or stack traces.
+function startupFailureCode(error){
+ const code=error?.code;
+ if(['28P01','28000','42501','42P01','42703','0A000','08P01','08006','08001','53300','57P03','ECONNREFUSED','ECONNRESET','ENETUNREACH','ENOTFOUND','EAI_AGAIN','ETIMEDOUT','SELF_SIGNED_CERT_IN_CHAIN','DEPTH_ZERO_SELF_SIGNED_CERT','UNABLE_TO_VERIFY_LEAF_SIGNATURE','UNABLE_TO_GET_ISSUER_CERT_LOCALLY','CERT_HAS_EXPIRED','ERR_TLS_CERT_ALTNAME_INVALID','ERR_INVALID_URL'].includes(code))return code;
+ if(error?.message==='GATEWAY_DATABASE_ROLE_UNSAFE')return 'UNSAFE_ROLE';
+ if(error?.message==='Invalid dedicated database URL')return 'INVALID_DATABASE_URL';
+ if(error?.message==='PSI_INTEGRATIONS_DATABASE_URL required')return 'MISSING_DATABASE_URL';
+ return 'UNKNOWN_STARTUP_FAILURE';
+}
+if(require.main===module)startGateway().catch(error=>{console.error('PSI gateway startup failed: '+startupFailureCode(error));process.exitCode=1});
+module.exports={createServiceGateway,createStandbyGateway,createReadPool,verifyGatewayDatabase,startGateway,startupFailureCode};
