@@ -26,7 +26,7 @@ function encryptTokenBundle(bundle, key) {
   };
 }
 
-function decryptTokenBundle({ tokenBlob, tokenIv, tokenTag }, key) {
+function decryptTokenBundle({ tokenBlob, tokenIv, tokenTag }, key, options = {}) {
   if (!key || key.length !== 32) throw new Error('32-byte encryption key is required');
   const decipher = crypto.createDecipheriv(
     'aes-256-gcm',
@@ -39,7 +39,7 @@ function decryptTokenBundle({ tokenBlob, tokenIv, tokenTag }, key) {
     decipher.final(),
   ]);
   const bundle = JSON.parse(decrypted.toString('utf8'));
-  if (!bundle.accessToken || !bundle.refreshToken) {
+  if (!bundle.accessToken || (!options.allowMissingRefreshToken && !bundle.refreshToken)) {
     throw new Error('Encrypted token bundle is incomplete');
   }
   return bundle;

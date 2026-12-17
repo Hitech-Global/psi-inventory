@@ -304,6 +304,57 @@ class TikTokMarketingClient {
     });
   }
 
+  /** GMV Max 可用店铺；报表 store_ids 的权威来源。 */
+  async gmvMaxStoreList({ accessToken, advertiserId, page = 1, pageSize = 100 }) {
+    if (!advertiserId) throw new Error('advertiserId is required');
+    return this.request({
+      path: '/gmv_max/store/list/', accessToken, method: 'GET',
+      query: { advertiser_id: advertiserId, page, page_size: pageSize },
+    });
+  }
+
+  /** 广告计划（经典 Campaign）；Smart+ 使用独立端点，不能混查。 */
+  async campaigns({ accessToken, advertiserId, page = 1, pageSize = 100, filtering = {} }) {
+    if (!advertiserId) throw new Error('advertiserId is required');
+    return this.request({
+      path: '/campaign/get/', accessToken, method: 'GET',
+      query: { advertiser_id: advertiserId, page, page_size: pageSize, filtering },
+    });
+  }
+
+  /** GMV Max 商品 SPU 列表。 */
+  async storeProducts({ accessToken, advertiserId, storeId, page = 1, pageSize = 100 }) {
+    if (!advertiserId || !storeId) throw new Error('advertiserId and storeId are required');
+    return this.request({
+      path: '/store/product/get/', accessToken, method: 'GET',
+      query: {
+        advertiser_id: advertiserId, store_id: storeId, ad_creation_eligible: 'GMV_MAX',
+        page, page_size: pageSize,
+      },
+    });
+  }
+
+  /** 已授权给广告账户的 Spark Ads 帖子。 */
+  async sparkAdsVideos({ accessToken, advertiserId, page = 1, pageSize = 20 }) {
+    if (!advertiserId) throw new Error('advertiserId is required');
+    return this.request({
+      path: '/tt_video/list/', accessToken, method: 'GET',
+      query: { advertiser_id: advertiserId, page, page_size: pageSize },
+    });
+  }
+
+  /** 广告视频表现；dimensions/metrics 由调用方按已批准权限显式指定。 */
+  async videoPerformance({ accessToken, advertiserId, dimensions, metrics, startDate, endDate, page = 1, pageSize = 100 }) {
+    if (!advertiserId || !startDate || !endDate) throw new Error('advertiserId, startDate and endDate are required');
+    return this.request({
+      path: '/report/video_performance/get/', accessToken, method: 'GET',
+      query: {
+        advertiser_id: advertiserId, dimensions, metrics,
+        start_date: startDate, end_date: endDate, page, page_size: pageSize,
+      },
+    });
+  }
+
   /**
    * 广告账户信息 —— 用来验证 token 与 advertiser_id 是否匹配。
    *

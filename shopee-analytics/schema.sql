@@ -144,12 +144,14 @@ CREATE TABLE IF NOT EXISTS tiktok_marketing_tokens (
   token_blob TEXT NOT NULL,
   token_iv TEXT NOT NULL,
   token_tag TEXT NOT NULL,
-  expires_at TIMESTAMPTZ NOT NULL,
+  expires_at TIMESTAMPTZ,
   last_refresh_at TIMESTAMPTZ,
   refresh_error TEXT,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (app_id, advertiser_id)
 );
+-- 官方 Marketing 广告主 token 可能为长期 token；旧库兼容迁移。
+ALTER TABLE tiktok_marketing_tokens ALTER COLUMN expires_at DROP NOT NULL;
 
 -- 原始 API 快照：对齐 shopee_raw_api_snapshots 的结构，复用查询与回放工具
 -- 与 Shopee 版的差异：店铺标识是 (shop_id, shop_cipher) 二元组，
@@ -183,6 +185,38 @@ CREATE TABLE IF NOT EXISTS tiktok_oauth_states (
 );
 CREATE INDEX IF NOT EXISTS idx_tiktok_oauth_states_expiry
   ON tiktok_oauth_states(expires_at);
+
+-- Marketing / Accounts OAuth 的服务端一次性 state。
+-- 不存明文；跨 analytics/auth 子域也不依赖 cookie。
+CREATE TABLE IF NOT EXISTS tiktok_business_oauth_states (
+  state_hash TEXT PRIMARY KEY,
+  provider TEXT NOT NULL CHECK (provider IN ('marketing','account')),
+  redirect_uri TEXT NOT NULL,
+  context_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at TIMESTAMPTZ NOT NULL,
+  consumed_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_tiktok_business_oauth_states_expiry
+  ON tiktok_business_oauth_states(expires_at);
+
+-- Accounts API（TikTok 自有账号）独立凭据分区。
+CREATE TABLE IF NOT EXISTS tiktok_account_tokens (
+  client_id TEXT NOT NULL,
+  open_id TEXT NOT NULL,
+  token_blob TEXT NOT NULL,
+  token_iv TEXT NOT NULL,
+  token_tag TEXT NOT NULL,
+  scopes TEXT[] NOT NULL DEFAULT '{}',
+  expires_at TIMESTAMPTZ NOT NULL,
+  refresh_expires_at TIMESTAMPTZ,
+  last_refresh_at TIMESTAMPTZ,
+  refresh_error TEXT,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (client_id, open_id)
+);
+CREATE INDEX IF NOT EXISTS idx_tiktok_account_tokens_expiry
+  ON tiktok_account_tokens(expires_at);
 
 CREATE TABLE IF NOT EXISTS shopee_app_tokens (
   app_role TEXT NOT NULL,
@@ -1111,7 +1145,7 @@ CREATE TABLE IF NOT EXISTS shopee_oauth_states (
   state_hash TEXT PRIMARY KEY,
   app_role TEXT NOT NULL CHECK (app_role IN (
     'ADS', 'ERP', 'BRAND_PORTAL', 'MARKETING', 'STORE_OPS_BRAIN',
-    'ORDER_ANALYSIS', 'VIDEO', 'ONLINE')),
+    'ORDER_ANALYSIS', 'VIDEO', 'ONLINE', 'PRODUCT')),
   expected_shop_id BIGINT NOT NULL,
   redirect_uri TEXT NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -1154,7 +1188,7 @@ ALTER TABLE shopee_oauth_states
   ADD CONSTRAINT shopee_oauth_states_app_role_check
   CHECK (app_role IN (
     'ADS', 'ERP', 'BRAND_PORTAL', 'MARKETING', 'STORE_OPS_BRAIN',
-    'ORDER_ANALYSIS', 'VIDEO', 'ONLINE'));
+    'ORDER_ANALYSIS', 'VIDEO', 'ONLINE', 'PRODUCT'));
 
 CREATE INDEX IF NOT EXISTS idx_shopee_oauth_states_expiry
   ON shopee_oauth_states(expires_at) WHERE consumed_at IS NULL;

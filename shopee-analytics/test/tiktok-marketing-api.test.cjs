@@ -26,11 +26,9 @@ const {
   ACCESS_TOKEN_TTL_SECONDS,
   TikTokMarketingOAuthService,
   buildAuthorizationUrl,
-  clearStateCookie,
   marketingError,
   parseTokenPayload,
   resolveMarketingRedirectUrl,
-  stateCookie,
 } = require('../src/tiktok-marketing-oauth-service');
 const {
   MARKETING_TOKEN_TTL_SECONDS,
@@ -53,6 +51,7 @@ const app = fs.readFileSync(path.join(webDir, 'app.js'), 'utf8');
 const tiktokUi = fs.readFileSync(path.join(webDir, 'tiktok-ui-v1.js'), 'utf8');
 const router = fs.readFileSync(path.join(__dirname, '..', 'src', 'http-router.js'), 'utf8');
 const server = fs.readFileSync(path.join(__dirname, '..', 'src', 'standalone-server.js'), 'utf8');
+const oauthServer = fs.readFileSync(path.join(__dirname, '..', 'src', 'oauth-server.js'), 'utf8');
 
 // ---------------------------------------------------------------------------
 // 1. 客户端的鉴权边界
@@ -288,21 +287,21 @@ function testTokenPayloadValidation() {
   assert.deepStrictEqual(good.advertiserIds, ['1', '2']);
   assert.strictEqual(good.expiresIn, 86400);
 
-  // 没有 advertiser_ids → 这个 token 什么都查不了，必须让授权方知道
-  assert.throws(
-    () => parseTokenPayload({ access_token: 'AT', refresh_token: 'RT', advertiser_ids: [] }),
-    /no advertiser ids/,
+  // 没有 advertiser_ids 时允许先换 token，再由 advertiser/get 补全授权账户。
+  assert.deepStrictEqual(
+    parseTokenPayload({ access_token: 'AT', refresh_token: 'RT', advertiser_ids: [] }).advertiserIds,
+    [],
   );
-  // 缺 refresh_token → 24 小时的 token 就没法自动续期
-  assert.throws(
-    () => parseTokenPayload({ access_token: 'AT', advertiser_ids: ['1'] }),
-    /no refresh_token/,
-  );
+  // 官方广告主长期 token 可以没有 refresh_token 与 expires_in。
+  const longLived = parseTokenPayload({ access_token: 'AT', advertiser_ids: ['1'] });
+  assert.strictEqual(longLived.refreshToken, null);
+  assert.strictEqual(longLived.expiresIn, 0);
 }
 
 async function testStateMismatchIsRejected() {
   const service = new TikTokMarketingOAuthService({
-    tokenRepository: { async save() {} },
+    tokenRepository: { async saveMany() {} },
+    stateRepository: { consume: async () => null },
     env: {
       TIKTOK_MARKETING_APP_ID: 'a', TIKTOK_MARKETING_APP_SECRET: 's',
       TIKTOK_MARKETING_REDIRECT_URL: 'https://x.test/cb',
@@ -316,19 +315,20 @@ async function testStateMismatchIsRejected() {
   // ★ state 不匹配必须被拒 —— 否则别人能用他自己的授权码换一个 token。
   await assert.rejects(
     () => service.completeAuthorization({ state: 'other', authCode: 'AC', expectedState: 'mine' }),
-    /state does not match/,
+    /state is expired, invalid or already used/,
   );
   // 缺 state 也要被拒
   await assert.rejects(
     () => service.completeAuthorization({ state: '', authCode: 'AC', expectedState: 'mine' }),
-    /state is missing/,
+    /state is expired, invalid or already used/,
   );
 }
 
 async function testEachAdvertiserGetsItsOwnRow() {
   const saved = [];
   const service = new TikTokMarketingOAuthService({
-    tokenRepository: { async save(row) { saved.push(row); } },
+    tokenRepository: { async saveMany(rows) { saved.push(...rows); } },
+    stateRepository: { consume: async () => ({ redirectUri: 'https://x.test/cb', context: { appId: 'app' } }) },
     env: {
       TIKTOK_MARKETING_APP_ID: 'app', TIKTOK_MARKETING_APP_SECRET: 'sec',
       TIKTOK_MARKETING_REDIRECT_URL: 'https://x.test/cb',
@@ -344,7 +344,7 @@ async function testEachAdvertiserGetsItsOwnRow() {
     }),
   });
 
-  const result = await service.completeAuthorization({ state: 's', authCode: 'AC', expectedState: 's' });
+  const result = await service.completeAuthorization({ state: 's', authCode: 'AC' });
   assert.strictEqual(result.advertiserCount, 2);
   assert.strictEqual(saved.length, 2, '每个广告主一行 —— 一个 token 覆盖多个广告账户');
   assert.deepStrictEqual(saved.map(row => row.advertiserId).sort(), ['111', '222']);
@@ -352,14 +352,10 @@ async function testEachAdvertiserGetsItsOwnRow() {
   assert.strictEqual(saved[0].accessToken, saved[1].accessToken);
 }
 
-function testMarketingCookieIsSeparateFromShopCookie() {
-  const cookie = stateCookie('STATE', 600);
-  assert.match(cookie, /shopee_tiktok_marketing_oauth_state/);
-  assert.match(cookie, /HttpOnly/);
-  assert.match(cookie, /Path=\/api\/shopee-analytics\/tiktok\/marketing\/oauth/);
-  // Shop 侧用的是另一个 cookie 名 —— 两者不能互相覆盖
-  assert.ok(!/shopee_tiktok_oauth_state=/.test(cookie));
-  assert.match(clearStateCookie(), /Max-Age=0/);
+function testMarketingStateIsServerSide() {
+  assert.match(server, /TikTokBusinessOAuthStateRepository/);
+  assert.match(server, /stateRepository: tiktokBusinessOAuthStateRepository/);
+  assert.ok(!/parseMarketingCookie/.test(router), '跨域回调不得依赖 analytics 子域 cookie');
 }
 
 // ---------------------------------------------------------------------------
@@ -392,6 +388,10 @@ function testBackendRoutesRegistered() {
   assert.match(router, /router\.get\('\/tiktok\/marketing\/oauth\/callback'/, '缺少授权回调路由');
   assert.match(router, /router\.post\('\/tiktok\/marketing\/sync'/, '缺少广告同步路由');
   assert.match(router, /router\.get\('\/tiktok\/marketing\/daily'/, '缺少广告数据查询路由');
+  assert.match(router, /router\.get\('\/tiktok\/account\/status'/, '缺少 Accounts 状态路由');
+  assert.match(router, /router\.get\('\/tiktok\/account\/oauth\/start'/, '缺少 Accounts 授权起点');
+  assert.match(oauthServer, /\/api\/shopee-analytics\/tiktok\/marketing\/oauth\/callback/, '3091 缺少 Marketing 回调');
+  assert.match(oauthServer, /\/api\/shopee-analytics\/tiktok\/account\/oauth\/callback/, '3091 缺少 Accounts 回调');
 
   // 授权与同步只能 super admin 做
   assert.match(router, /tiktok\/marketing\/oauth\/start[\s\S]{0,400}ROLE_SUPER_ADMIN/,
@@ -413,6 +413,21 @@ function testFrontendWiring() {
   assert.match(app, /async function syncTikTokAds/, 'app.js 缺少 syncTikTokAds');
   assert.match(app, /tiktok\/marketing\/daily/, 'app.js 缺少广告数据请求');
   assert.match(tiktokUi, /window\.TikTokUI\s*=\s*\{[^}]*renderAds/, 'tiktok-ui-v1.js 必须导出 renderAds');
+}
+
+async function testMissingStoreMappingIsRejected() {
+  const runner = new TikTokMarketingSyncRunner({
+    pool: { query: async () => ({ rows: [] }) },
+    tokenRepository: {},
+    env: { TIKTOK_MARKETING_APP_ID: 'app' },
+  });
+  await assert.rejects(
+    runner.syncAdvertiser({
+      advertiserId: '111', storeIds: [], shopCipher: 'cipher',
+      startDate: '2026-11-01', endDate: '2026-11-02',
+    }),
+    { code: 'TIKTOK_MARKETING_STORE_MAPPING_MISSING' },
+  );
 }
 
 function testMetricsListsAreDistinct() {
@@ -442,10 +457,11 @@ const tests = [
   ['token 响应校验', testTokenPayloadValidation],
   ['state 不匹配被拒（防重放）', testStateMismatchIsRejected],
   ['每个广告主各存一行', testEachAdvertiserGetsItsOwnRow],
-  ['Marketing cookie 与 Shop 分开', testMarketingCookieIsSeparateFromShopCookie],
+  ['Marketing state 由服务端保存', testMarketingStateIsServerSide],
   ['24 小时 token 过期可识别', testTokenExpiryIsRecognised],
   ['后端路由已注册且权限受限', testBackendRoutesRegistered],
   ['前端接入完整', testFrontendWiring],
+  ['缺少店铺映射时拒绝写库', testMissingStoreMappingIsRejected],
   ['两组指标互不混用', testMetricsListsAreDistinct],
 ];
 
