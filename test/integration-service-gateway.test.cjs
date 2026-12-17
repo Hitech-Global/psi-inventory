@@ -1,0 +1,44 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),{once}=require('node:events');
+const express=require('express');
+const {DatabaseSync}=require('node:sqlite');
+const {Client}=require('@modelcontextprotocol/sdk/client/index.js');
+const {StreamableHTTPClientTransport}=require('@modelcontextprotocol/sdk/client/streamableHttp.js');
+const {SCHEMA,createCredentialStore}=require('../integrations/credential-store');
+const {createServiceGateway,createReadPool,startGateway}=require('../integrations/service-gateway');
+test('standalone gateway shares credentials with admin store, exposes only read endpoints and revokes access immediately',async t=>{
+ const db=new DatabaseSync(':memory:');t.after(()=>db.close());db.exec(SCHEMA);
+ db.exec("CREATE TABLE skus(id TEXT,sku_code TEXT,product_name TEXT,brand TEXT,category TEXT,model TEXT,barcode TEXT,status TEXT,lifecycle_status TEXT); INSERT INTO skus VALUES('1','RDM724','Mouse','Redragon','Mouse','M724','00123','active','active')");
+ const read=async(s,p)=>db.prepare(s).all(...p),write=async(s,p)=>db.prepare(s).run(...p);
+ const store=createCredentialStore({read,write,authorizeAdmin:()=>true});
+ const cred=await store.issue('admin',{client_id:'aftersales',scopes:['sku:read'],brands:['Redragon'],ttl_ms:60000});
+ const parent=express(),http=parent.listen(0,'127.0.0.1');t.after(()=>new Promise(r=>http.close(r)));await once(http,'listening');
+ const host='127.0.0.1:'+http.address().port,url='http://'+host;
+ const events=[];parent.use(createServiceGateway({express,read,allowedHosts:[host],audit:e=>events.push(e)}));
+ const client=new Client({name:'aftersales-test',version:'1.0.0'});t.after(()=>client.close());
+ await client.connect(new StreamableHTTPClientTransport(new URL(url+'/mcp'),{requestInit:{headers:{Authorization:'Bearer '+cred.token}}}));
+ assert.deepEqual((await client.listTools()).tools.map(x=>x.name).sort(),['get_sku_detail','search_sku']);
+ const result=await client.callTool({name:'get_sku_detail',arguments:{sku_code:'RDM724',brand:'Redragon'}});
+ assert.equal(result.structuredContent.data.barcode,'00123');
+ const headers={Authorization:'Bearer '+cred.token};
+ let r=await fetch(url+'/api/integrations/v1/skus/RDM724?brand=Redragon',{headers});assert.equal(r.status,200);
+ r=await fetch(url+'/api/integrations/admin/v1/credentials',{headers});assert.equal(r.status,404);
+ r=await fetch(url+'/api/integrations/v1/skus/RDM724',{method:'DELETE',headers});assert.equal(r.status,405);
+ r=await fetch(url+'/api/integrations/v1/skus/RDM724',{headers:{...headers,Origin:'https://other.test'}});assert.equal(r.status,403);
+ await store.revoke('admin',cred.credential_id);
+ await assert.rejects(client.listTools(),/401|UNAUTHENTICATED/i);
+ r=await fetch(url+'/api/integrations/v1/skus/RDM724',{headers});assert.equal(r.status,401);
+ assert.ok(!JSON.stringify(events).includes(cred.token));
+});
+test('gateway requires independent database URL and rejects writes, mismatched parameters, and disabled startup',async()=>{
+ await assert.rejects(startGateway({}),/disabled/);
+ assert.throws(()=>createReadPool({env:{DATABASE_URL:'postgres://admin:secret@localhost/db'}}),/required/);
+ let options,queries=[],ended=false;
+ class FakePool{constructor(o){options=o}on(){}async query(s,p){queries.push([s,p]);return {rows:[{ok:true}]}}async end(){ended=true}}
+ const db=createReadPool({env:{PSI_INTEGRATIONS_DATABASE_URL:'postgres://readonly:fixture@localhost/db'},Pool:FakePool});
+ assert.equal(options.max,2);assert.match(options.options,/default_transaction_read_only=on/);assert.equal(options.ssl.rejectUnauthorized,true);
+ assert.deepEqual(await db.read('SELECT ? AS ok',[1]),[{ok:true}]);assert.equal(queries[0][0],'SELECT $1 AS ok');
+ await assert.rejects(db.read('DELETE FROM skus',[]),/READ_ONLY/);
+ await assert.rejects(db.read('SELECT ?',[]),/PARAMETER_MISMATCH/);
+ await db.close();assert.equal(ended,true);await assert.rejects(db.read('SELECT 1',[]),/BUSY/);
+});
