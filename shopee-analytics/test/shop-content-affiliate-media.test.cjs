@@ -138,6 +138,9 @@ test('页面：达人明细带头像与历史入口，内容明细带封面并�
   assert.match(page, /content\/affiliate-partner-history/);
   assert.match(page, /function bindHistory\(/);
   assert.match(page, /openPartnerHistory, closePartnerHistory/);
+  // 封面图片要盖住占位图标，加载失败时图片隐藏、露出占位
+  assert.match(css, /affiliate-cover img\{[\s\S]*?z-index:1/);
+  assert.match(css, /\.affiliate-cover img\.is-failed\{display:none\}/);
   for (const needle of ['.affiliate-avatar{', '.affiliate-cover{', '.affiliate-history-modal{', '.affiliate-partner-button{']) {
     assert.ok(css.includes(needle), `styles.css 缺少 ${needle}`);
   }

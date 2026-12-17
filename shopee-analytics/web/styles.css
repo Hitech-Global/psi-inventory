@@ -3399,8 +3399,11 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
 .affiliate-cover.channel-SocialMedia{background:linear-gradient(150deg,#eaf7f1,#d6efe2 55%,#f1fbf6);color:#217a52}
 .affiliate-cover img{
   position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#fff;
+  /* ★ 图片要压在占位图标上面 —— 占位在 DOM 里排在图片后面且 z-index:0，
+     不给图片 z-index 的话占位图标会盖在封面上（缩略图中间多个播放三角）。 */
+  z-index:1;
 }
-.affiliate-cover.is-failed img{display:none}
+.affiliate-cover img.is-failed{display:none}
 .affiliate-cover-fallback{position:relative;z-index:0;display:flex;flex-direction:column;align-items:center;gap:4px}
 .affiliate-cover-icon{
   width:0;height:0;border-style:solid;border-width:5px 0 5px 8px;
