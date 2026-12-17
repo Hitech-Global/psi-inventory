@@ -1,6 +1,13 @@
 'use strict';
 
 /**
+ * ⚠️ 已废弃（2026-12-17）——本模块依赖的 get_product_list / get_product_item_list
+ *    端点在 Shopee 平台并不存在（实测两种 token 都 404 error_not_found），
+ *    生产环境从未成功同步过任何商品。真实商品链路已迁移到 sync-product.js 的
+ *    get_item_list → get_item_base_info → get_model_list（见 service.syncProducts）。
+ *    本文件仅为兼容既有单元测试（纯函数 normalizeListingItem 等）与历史引用保留，
+ *    请勿在同步编排中再调用 syncProductManagement()。
+ *
  * 商品管理（后台 Product Management · Live 2058445）这一类的商品同步。
  *
  * ★ 为什么不用 ADS 应用那套（get_item_list / get_item_base_info / get_model_list）——
@@ -113,43 +120,22 @@ async function fetchProductListing({
   updateTimeTo = null,
 }) {
   const endpoint = ENDPOINTS.productListing;
-  const allRows = [];
-  const rawPages = [];
-  let totalCount = null;
-  let pageOffset = offset;
-  // ★ 分页拉全：get_product_list 一页最多 100 条，早期实现只拉第一页——
-  //   商品总数超过 100 的店会静默漏掉后面的商品。这里按 total_count 递增 offset
-  //   直到拉满或返回空页。每一页仍是同一条 shopRequest，自带限流退避，逐页顺序请求天然节流。
-  //   maxPages 是硬上限，防止平台异常返回导致死循环。
-  const maxPages = 200;
-  for (let page = 0; page < maxPages; page += 1) {
-    const query = { offset: pageOffset, limit };
-    if (updateTimeFrom) query.update_time_from = updateTimeFrom;
-    if (updateTimeTo) query.update_time_to = updateTimeTo;
-    const payload = await client.shopRequest({
-      path: endpoint.path,
-      shopId,
-      accessToken,
-      method: endpoint.method,
-      query,
-    });
-    const response = unwrap(payload);
-    const rows = firstArray(response.product_list, response.item_list, response.items);
-    rawPages.push({ query, payload });
-    if (totalCount === null) {
-      totalCount = Number(response.total_count ?? rows.length) || null;
-    }
-    allRows.push(...rows.map(normalizeListing));
-    // 终止条件：本页为空，或已拉满 total_count，或本页不足一页。
-    if (!rows.length) break;
-    if (rows.length < limit) break;
-    if (totalCount !== null && allRows.length >= totalCount) break;
-    pageOffset += limit;
-  }
+  const query = { offset, limit };
+  if (updateTimeFrom) query.update_time_from = updateTimeFrom;
+  if (updateTimeTo) query.update_time_to = updateTimeTo;
+  const payload = await client.shopRequest({
+    path: endpoint.path,
+    shopId,
+    accessToken,
+    method: endpoint.method,
+    query,
+  });
+  const response = unwrap(payload);
+  const rows = firstArray(response.product_list, response.item_list, response.items);
   return {
-    rows: allRows,
-    rawPages,
-    totalCount,
+    rows: rows.map(normalizeListing),
+    rawPages: [{ query, payload }],
+    totalCount: Number(response.total_count ?? rows.length) || null,
   };
 }
 

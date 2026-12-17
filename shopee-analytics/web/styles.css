@@ -3105,6 +3105,98 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
 #view-products .content-table-wrap{max-height:520px;overflow:auto}
 #view-products .content-table{width:100%;min-width:940px}
 #view-products .content-table thead th{white-space:nowrap}
+/* 商品主图缩略图：固定 48×48 裁切填满，避免原图铺满撑爆表格。
+   占位/加载失败时套 content-thumb--empty 显示灰块，不留破图。 */
+#view-products .content-thumb-cell{width:56px;padding:6px 8px 6px 12px}
+#view-products .content-thumb{
+  display:block;width:48px;height:48px;border-radius:7px;object-fit:cover;
+  background:#f2f2f4;border:1px solid var(--line-soft);
+}
+#view-products .content-thumb--empty{background:#f6f6f8}
+/* 多规格商品的子 SKU 价格：区间在右，下面一行「N 个规格价格」点开
+   浮出逐个 SKU 的 规格名/SKU/价格/库存；不点开不占行高。 */
+#view-products .price-cell{position:relative}
+#view-products .sku-prices{margin-top:2px}
+#view-products .sku-prices>summary{
+  cursor:pointer;font-size:10.5px;color:#175cd3;list-style:none;
+  user-select:none;white-space:nowrap;
+}
+#view-products .sku-prices>summary::-webkit-details-marker{display:none}
+#view-products .sku-prices>summary::before{content:'▸ ';font-size:9px}
+#view-products .sku-prices[open]>summary::before{content:'▾ '}
+#view-products .sku-prices>summary:hover{text-decoration:underline}
+#view-products .sku-price-list{
+  list-style:none;margin:4px 0 0;padding:5px 0;text-align:left;
+  position:absolute;right:12px;top:100%;z-index:6;min-width:260px;max-width:340px;
+  max-height:220px;overflow:auto;background:#fff;border:1px solid var(--line-soft);
+  border-radius:9px;box-shadow:0 8px 22px rgba(16,24,40,.14);
+}
+#view-products .sku-price-list li{
+  display:flex;align-items:baseline;gap:8px;padding:4px 10px;font-size:11.5px;
+  white-space:normal;line-height:1.4;
+}
+#view-products .sku-price-list li+li{border-top:1px solid #f3f4f6}
+#view-products .sku-price-name{flex:1 1 auto;min-width:0;color:#344054;word-break:break-word}
+#view-products .sku-price-sku{display:block;font-size:10px;color:var(--ink-3)}
+#view-products .sku-price-value{flex:0 0 auto;font-weight:600;font-variant-numeric:tabular-nums;color:#101828}
+#view-products .sku-price-stock{flex:0 0 auto;font-size:10px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+/* 商品详情：商品标题是个按钮，点了打开详情弹窗 */
+#view-products .product-detail-link{
+  display:inline;padding:0;border:0;background:none;font:inherit;color:inherit;
+  text-align:left;cursor:pointer;
+}
+#view-products .product-detail-link:hover strong{color:#175cd3;text-decoration:underline}
+.product-detail-modal{
+  width:min(900px,100%);max-height:calc(100vh - 48px);
+  display:flex;flex-direction:column;overflow:hidden;
+}
+.product-detail-modal .panel-head{flex:0 0 auto;padding:16px 20px;border-bottom:1px solid var(--line-soft)}
+.product-detail-head h2{margin:0;font-size:15px;line-height:1.4;word-break:break-word}
+.product-detail-head p{margin:4px 0 0;font-size:11.5px;color:var(--ink-3);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.product-detail-body{flex:1 1 auto;overflow:auto;padding:16px 20px 22px}
+.product-detail-gallery{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap;margin-bottom:4px}
+.product-detail-hero{
+  flex:0 0 220px;width:220px;height:220px;display:block;overflow:hidden;
+  border:1px solid var(--line-soft);border-radius:12px;background:#f6f6f8;
+}
+.product-detail-hero img{width:100%;height:100%;object-fit:contain;display:block}
+.product-detail-thumbs{flex:1 1 260px;display:flex;flex-wrap:wrap;gap:6px;align-content:flex-start}
+.product-detail-thumb{
+  width:52px;height:52px;padding:0;overflow:hidden;cursor:pointer;
+  border:1px solid var(--line-soft);border-radius:8px;background:#fff;
+}
+.product-detail-thumb.active{border-color:#175cd3;box-shadow:0 0 0 2px rgba(23,92,211,.18)}
+.product-detail-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.product-detail-video{flex:1 1 100%;display:inline-flex;align-items:center;gap:8px;font-size:12px;color:#175cd3;text-decoration:none}
+.product-detail-video img{width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--line-soft)}
+.product-detail-section{margin-top:16px}
+.product-detail-section>h3{margin:0 0 8px;font-size:12.5px;color:#101828;display:flex;align-items:center;gap:8px}
+.product-detail-facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
+.product-detail-fact{border:1px solid var(--line-soft);border-radius:9px;padding:7px 10px;background:#fafbfc;min-width:0}
+.product-detail-fact-label{font-size:10.5px;color:var(--ink-3);margin-bottom:2px}
+.product-detail-fact-value{font-size:12px;color:#101828;font-weight:600;word-break:break-word}
+.product-detail-table-wrap{border:1px solid var(--line-soft);border-radius:10px;overflow:auto;max-height:260px}
+.product-detail-sku-table{width:100%;border-collapse:collapse;font-size:11.5px}
+.product-detail-sku-table th,.product-detail-sku-table td{padding:6px 10px;border-bottom:1px solid #f3f4f6;text-align:left;vertical-align:top}
+.product-detail-sku-table th{position:sticky;top:0;background:#fafbfc;font-weight:600;color:#475467;white-space:nowrap}
+.product-detail-sku-table .num{text-align:right!important;font-variant-numeric:tabular-nums;white-space:nowrap}
+.product-detail-sku-table tr:last-child td{border-bottom:0}
+.product-detail-attrs{margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:0 16px}
+.product-detail-attr{display:flex;gap:8px;padding:5px 0;border-bottom:1px dashed #eef0f3;font-size:11.5px;min-width:0}
+.product-detail-attr dt{flex:0 0 38%;margin:0;color:var(--ink-3)}
+.product-detail-attr dd{flex:1 1 auto;margin:0;color:#101828;word-break:break-word}
+.product-detail-desc{
+  white-space:pre-wrap;word-break:break-word;font-size:12px;line-height:1.6;color:#344054;
+  max-height:260px;overflow:auto;background:#fafbfc;border:1px solid var(--line-soft);
+  border-radius:10px;padding:10px 12px;
+}
+.product-detail-chips{display:flex;flex-wrap:wrap;gap:6px}
+.product-detail-chip{font-size:11px;padding:3px 8px;border-radius:999px;background:#f2f4f7;color:#344054}
+.product-detail-foot{margin:16px 0 0}
+@media(max-width:640px){
+  .product-detail-hero{flex:1 1 100%;width:100%;height:200px}
+  .product-detail-attrs{grid-template-columns:1fr}
+}
 #view-products .content-table th.num,
 #view-products .content-table td.num{text-align:right!important;font-variant-numeric:tabular-nums}
 #view-products .content-title-cell{max-width:320px;white-space:normal!important;line-height:1.35}

@@ -2817,6 +2817,41 @@ function createShopeeAnalyticsRouter({
   });
 
   /**
+   * 商品详情：一只商品的完整档案（图片/视频/描述/属性/规格价格与库存）。
+   * ★ 只读已入库的数据，权限口径与商品列表一致：
+   *   只能看自己可见店铺里的商品，越权当「不存在」处理（不泄露别家商品）。
+   */
+  router.get('/product-management/item-detail', async (req, res, next) => {
+    try {
+      const shopId = Number(req.query.shop_id);
+      const itemId = Number(req.query.item_id);
+      if (!Number.isSafeInteger(shopId) || shopId <= 0 || !Number.isSafeInteger(itemId) || itemId <= 0) {
+        throw scopeError('INVALID_ITEM_REF', 'shop_id 与 item_id 必须是正整数', 400);
+      }
+      const shops = await queryRepository.listShops({ activeOnly: false });
+      const visible = !req.auth || !req.auth.enabled || req.auth.role === ROLE_SUPER_ADMIN
+        ? new Set(shops.map(row => row.shopId))
+        : new Set(req.auth.shopIds);
+      const allowed = shops.filter(row => visible.has(row.shopId)).map(row => row.shopId);
+      const repo = productManagementRepository
+        || (db ? new ProductManagementRepository({ pool: db }) : null);
+      if (!repo) throw scopeError('PRODUCT_MANAGEMENT_UNAVAILABLE', 'Product management registry is unavailable', 503);
+      const item = await repo.getItemDetail({ shopIds: allowed, shopId, itemId });
+      if (!item) throw scopeError('ITEM_NOT_FOUND', '商品不存在或当前账号无权查看', 404);
+      const shop = shops.find(row => Number(row.shopId) === shopId) || null;
+      res.json({
+        item,
+        shop: shop ? {
+          shopId: shop.shopId,
+          displayName: shop.displayName,
+          countryCode: shop.countryCode,
+          currency: shop.currency || null,
+        } : null,
+      });
+    } catch (error) { next(error); }
+  });
+
+  /**
    * What the ERP application can give us, and how much of it we have.
    *
    * ★ ERP 那一套是店铺经营数据的来源 ——
