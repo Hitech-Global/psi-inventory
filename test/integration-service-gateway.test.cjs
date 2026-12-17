@@ -62,3 +62,20 @@ test('standby has no data routes, no login and cannot accept database configurat
  await assert.rejects(startGateway({PSI_INTEGRATIONS_GATEWAY_STANDBY:'1',PSI_INTEGRATIONS_GATEWAY_ENABLED:'1'}),/Conflicting/);
  await assert.rejects(startGateway({PSI_INTEGRATIONS_GATEWAY_STANDBY:'1',PSI_INTEGRATIONS_DATABASE_URL:'fixture'}),/must not receive/);
 });
+
+test('separate dedicated database fields preserve password punctuation without URI parsing',async()=>{
+ const env={PSI_INTEGRATIONS_DB_HOST:'aws-1-ap-northeast-2.pooler.supabase.com',PSI_INTEGRATIONS_DB_USER:'psi_mcp_reader.dpddstdurvcjqgjlukuj',PSI_INTEGRATIONS_DB_PASSWORD:'fixture:@#%/?&[]'};
+ let options;
+ class FakePool{constructor(o){options=o}on(){}async end(){}}
+ const db=createReadPool({env,Pool:FakePool});
+ assert.equal(options.user,env.PSI_INTEGRATIONS_DB_USER);
+ assert.equal(options.host,env.PSI_INTEGRATIONS_DB_HOST);
+ assert.equal(options.password,env.PSI_INTEGRATIONS_DB_PASSWORD);
+ assert.equal(options.port,5432);assert.equal(options.database,'postgres');
+ assert.equal(options.connectionString,undefined);assert.equal(options.ssl.rejectUnauthorized,true);
+ await db.close();
+ assert.throws(()=>createReadPool({env:{...env,PSI_INTEGRATIONS_DATABASE_URL:'postgres://fixture:fixture@localhost/db'},Pool:FakePool}),/Conflicting/);
+ assert.throws(()=>createReadPool({env:{...env,PSI_INTEGRATIONS_DB_USER:'postgres.dpddstdurvcjqgjlukuj'},Pool:FakePool}),/Invalid dedicated database fields/);
+ assert.throws(()=>createReadPool({env:{...env,PSI_INTEGRATIONS_DB_HOST:'other.example.com'},Pool:FakePool}),/Invalid dedicated database fields/);
+ await assert.rejects(startGateway({PSI_INTEGRATIONS_GATEWAY_STANDBY:'1',...env}),/must not receive/);
+});
