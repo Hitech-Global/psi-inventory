@@ -1498,19 +1498,25 @@ function psWorkspaceRefreshControls(){
  if(!select)return;
  const wrap=document.createElement('div');
  wrap.innerHTML=psWorkspaceGroupingControl(state.scheme);
- const parent=select.parentNode;
- parent.querySelectorAll('.ps-band-settings,.ps-band-refresh').forEach(el=>el.remove());
- const nodes=Array.from(wrap.children);
- nodes.forEach(node=>parent.insertBefore(node,select));
- select.remove();
+ const parent=select.parentNode,nextSelect=wrap.querySelector('select');
+ if(!nextSelect)return;
+ // Keep the live select and its keyboard focus; only replace the options if availability changed.
+ if(select.innerHTML!==nextSelect.innerHTML)select.innerHTML=nextSelect.innerHTML;
+ select.value=nextSelect.value;
+ const nextButtons=Array.from(wrap.querySelectorAll('button'));
+ const currentButtons=Array.from(parent.querySelectorAll('.ps-band-settings,.ps-band-refresh'));
+ if(currentButtons.length===nextButtons.length&&currentButtons.every((button,i)=>button.outerHTML===nextButtons[i].outerHTML))return;
+ currentButtons.forEach(el=>el.remove());
+ let anchor=select.nextSibling;
+ nextButtons.forEach(node=>parent.insertBefore(node,anchor));
 }
 window.psSetWorkspaceGrouping=function(value){
  if(!state.schemeId)return;
- if((value==='band'||psWorkspaceGroupingByScheme.get(psWorkspaceGroupingKey(state.scheme))==='band')&&psDirtyCount()){
+ if((value==='band'||psWorkspaceGroupingPreference(state.scheme)==='band')&&psDirtyCount()){
   err(psWorkspaceGroupingText()[9]);psWorkspaceRefreshControls();return;
  }
  const mode=value==='band'&&psWorkspaceBandAllowed()?'band':value==='category'?'category':'none';
- psWorkspaceGroupingByScheme.set(psWorkspaceGroupingKey(state.scheme),mode);
+ psRememberWorkspaceGrouping(state.scheme,mode);
  psApplyWorkspaceGrouping(document.getElementById('ps-root'));
  psWorkspaceRefreshControls();
 };
@@ -1587,6 +1593,23 @@ const psWorkspaceGroupHeadingCells=new WeakMap();
 function psWorkspaceGroupingKey(scheme){
  return JSON.stringify([psCurrentCacheScope(),String(scheme&&scheme.id||''),String(scheme&&scheme.currency||'')]);
 }
+function psWorkspaceGroupingPreference(scheme){
+ const key=psWorkspaceGroupingKey(scheme);
+ if(psWorkspaceGroupingByScheme.has(key))return psWorkspaceGroupingByScheme.get(key);
+ let mode='none';
+ try{
+  const saved=localStorage.getItem('psi.price-workspace-grouping.v1:'+key);
+  if(saved==='category'||saved==='band')mode=saved;
+ }catch(e){}
+ psWorkspaceGroupingByScheme.set(key,mode);
+ return mode;
+}
+function psRememberWorkspaceGrouping(scheme,mode){
+ const key=psWorkspaceGroupingKey(scheme);
+ const safeMode=mode==='category'||mode==='band'?mode:'none';
+ psWorkspaceGroupingByScheme.set(key,safeMode);
+ try{localStorage.setItem('psi.price-workspace-grouping.v1:'+key,safeMode);}catch(e){}
+}
 function psWorkspaceBandKey(scheme){
  return 'psi.price-workspace-bands.v1:'+psWorkspaceGroupingKey(scheme);
 }
@@ -1628,15 +1651,15 @@ function psWorkspaceGroupingText(){
 function psWorkspaceGroupingControl(scheme){
  if(!scheme||!state.rows.length)return '';
  const labels=psWorkspaceGroupingText(),allowed=psWorkspaceBandAllowed();
- const preference=psWorkspaceGroupingByScheme.get(psWorkspaceGroupingKey(scheme))||'none',mode=preference==='band'&&!allowed?'category':preference;
+ const preference=psWorkspaceGroupingPreference(scheme),mode=preference==='band'&&!allowed?'category':preference;
  return '<select class="ps-workspace-group-select" aria-label="'+esc(labels[0])+'" title="'+esc(labels[0])+'" onchange="psSetWorkspaceGrouping(this.value)"><option value="none" '+(mode==='none'?'selected':'')+'>'+esc(labels[1])+'</option><option value="category" '+(mode==='category'?'selected':'')+'>'+esc(labels[2])+'</option>'+(allowed?'<option value="band" '+(mode==='band'?'selected':'')+'>'+esc(labels[3])+'</option>':'')+'</select>'+(allowed&&mode==='band'?'<button type="button" class="ps-btn ps-band-settings" onclick="psOpenWorkspaceBands()" title="'+esc(labels[4])+'">'+esc(labels[4])+'</button><button type="button" class="ps-btn ps-band-refresh" onclick="psRefreshWorkspaceBands()" title="'+esc(labels[10])+'" aria-label="'+esc(labels[10])+'">↻</button>':'');
 }
 function psApplyWorkspaceGrouping(root){
  const table=root&&root.querySelector('.ps-table-wrap table');
  if(!table)return;
- let mode=psWorkspaceGroupingByScheme.get(psWorkspaceGroupingKey(state.scheme))||'none';
+ let mode=psWorkspaceGroupingPreference(state.scheme);
  if(mode==='band'&&!psWorkspaceBandAllowed()){
-  mode='category';psWorkspaceGroupingByScheme.set(psWorkspaceGroupingKey(state.scheme),mode);
+  mode='category';
  }
  if(mode==='band'&&psDirtyCount()){
   if(table.dataset.psWorkspaceGrouping==='band')return;
