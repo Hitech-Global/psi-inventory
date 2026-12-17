@@ -1120,6 +1120,7 @@ body:has(.sidebar.collapsed) .drawer-overlay{left:var(--sidebar-collapsed-width)
 #content-inner:has(>.table-section>#po-table)>:not(.table-section),#content-inner:has(>.table-section>#pi-table)>:not(.table-section),#content-inner:has(>.table-section>#ci-table)>:not(.table-section){flex:0 0 auto}
 #content-inner>.table-section:has(>#po-table),#content-inner>.table-section:has(>#pi-table),#content-inner>.table-section:has(>#ci-table){display:flex;flex-direction:column;flex:1 1 auto;min-width:0;min-height:180px;margin-bottom:0}
 #po-table,#pi-table,#ci-table{display:flex;flex-direction:column;flex:1 1 auto;min-width:0;min-height:0}
+#content-inner>.table-section:has(>#po-table)>:not(#po-table),#content-inner>.table-section:has(>#pi-table)>:not(#pi-table),#content-inner>.table-section:has(>#ci-table)>:not(#ci-table){flex:0 0 auto}
 #po-table>.table-container,#pi-table>.table-container,#ci-table>.ci-unified-scroll-container{flex:1 1 auto;min-height:0;max-height:none;overflow:auto;overscroll-behavior:contain;margin-bottom:0}
 #po-table>.table-container>.data-table,#pi-table>.table-container>.data-table{border-collapse:separate;border-spacing:0}
 #po-table>.table-container>.data-table thead th,#pi-table>.table-container>.data-table thead th{position:sticky;top:0;z-index:3;background:#fafbfc;border-bottom:1px solid var(--border)}
