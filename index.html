@@ -1187,6 +1187,32 @@ body:has(.sidebar.collapsed) .drawer-overlay{left:var(--sidebar-collapsed-width)
 #modal-content.modal-ci-detail-view>.modal-body>.detail-card>.detail-section>.detail-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px 18px}
 #modal-content.modal-ci-detail-view>.modal-body>.detail-card>.detail-section{margin-bottom:16px}
 #modal-content.modal-ci-detail-view .data-table .text-right{font-variant-numeric:tabular-nums}
+/* Finance and approval lists: retain the existing business and role-specific actions. */
+#content-inner:has(>.table-section>#pay-table),#content-inner:has(>.table-section>#approval-list),#content-inner:has(>.payl-page){height:100%;display:flex;flex-direction:column}
+#content-inner:has(>.table-section>#pay-table)>:not(.table-section),#content-inner:has(>.table-section>#approval-list)>:not(.table-section),#content-inner:has(>.payl-page)>#flash-container{flex:0 0 auto}
+#content-inner>.table-section:has(>#pay-table),#content-inner>.table-section:has(>#approval-list),#pay-table,#approval-list{display:flex;flex-direction:column;flex:1 1 auto;min-width:0;min-height:0}
+#content-inner>.table-section:has(>#pay-table),#content-inner>.table-section:has(>#approval-list){min-height:180px;margin-bottom:0}
+#content-inner>.table-section:has(>#pay-table)>.table-section-title,#content-inner>.table-section:has(>#approval-list)>.table-section-title,#approval-tabs{flex:0 0 auto;flex-wrap:wrap;gap:8px}
+#approval-tabs{padding:8px 12px 0}
+#approval-tabs .approval-tab{font-size:13px;padding:7px 11px}
+#approval-tabs .approval-tab.active{border-color:var(--border);border-bottom-color:var(--card-bg)}
+#pay-table>.table-container,#approval-list>.table-container{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;margin-bottom:0}
+#pay-table>.table-container>.data-table,#approval-list>.table-container>.data-table{border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums}
+#pay-table>.table-container>.data-table thead th,#approval-list>.table-container>.data-table thead th{position:sticky;top:0;z-index:3;background:#fafbfc;border-bottom:1px solid var(--border)}
+#pay-table>.table-container>.data-table thead th:first-child,#approval-list>.table-container>.data-table thead th:first-child{left:0;z-index:5;box-shadow:1px 0 var(--border)}
+#pay-table>.table-container>.data-table tbody tr.clickable-detail-row>td:first-child,#approval-list>.table-container>.data-table tbody tr.clickable-detail-row>td:first-child{position:sticky;left:0;z-index:2;background:var(--card-bg,#fff);box-shadow:1px 0 var(--border)}
+#pay-table>.table-container>.data-table tbody tr.clickable-detail-row:hover>td:first-child,#approval-list>.table-container>.data-table tbody tr.clickable-detail-row:hover>td:first-child{background:#f0f7ff}
+#content-inner>.payl-page{height:auto;flex:1 1 auto;min-height:420px}
+#content-inner>.payl-page .table-section{min-height:220px;margin-bottom:0}
+#content-inner>.payl-page .table-section-title{flex-wrap:wrap;gap:8px}
+#content-inner>.payl-page .payl-table-scroll{font-variant-numeric:tabular-nums;overscroll-behavior:contain}
+#modal-content.modal-wac .wac-table-scroll>.data-table{border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums}
+#modal-content.modal-wac .wac-table-scroll{scrollbar-gutter:stable;overscroll-behavior:contain}
+@media(max-height:520px){
+  #content-inner:has(>.table-section>#pay-table),#content-inner:has(>.table-section>#approval-list),#content-inner:has(>.payl-page){height:auto}
+  #pay-table>.table-container,#approval-list>.table-container{max-height:55vh;min-height:160px}
+  #content-inner>.payl-page .payl-table-scroll{max-height:55vh}
+}
 </style>
 </head>
 <body>
