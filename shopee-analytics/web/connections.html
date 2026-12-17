@@ -140,6 +140,38 @@
           <button type="button" class="ghost" id="tiktokRefresh">刷新状态</button>
         </div>
       </section>
+
+      <!-- TikTok Marketing API -->
+      <section class="platform-card" data-platform="tiktok-marketing">
+        <div class="platform-card-head">
+          <div>
+            <h2 class="platform-name">TikTok Marketing API</h2>
+            <p class="platform-scope">广告主授权 · GMV Max / 整合报表</p>
+          </div>
+          <span class="platform-state off" id="tiktokMarketingState"><span class="dot"></span><span class="label">检查中…</span></span>
+        </div>
+        <div class="platform-detail"><dl id="tiktokMarketingDetail"></dl></div>
+        <div class="platform-actions">
+          <button type="button" class="primary" id="tiktokMarketingConnect">连接广告账户</button>
+          <button type="button" class="ghost" id="tiktokMarketingRefresh">刷新状态</button>
+        </div>
+      </section>
+
+      <!-- TikTok Accounts API -->
+      <section class="platform-card" data-platform="tiktok-account">
+        <div class="platform-card-head">
+          <div>
+            <h2 class="platform-name">TikTok Accounts API</h2>
+            <p class="platform-scope">自有账号授权 · 账号与作品洞察</p>
+          </div>
+          <span class="platform-state off" id="tiktokAccountState"><span class="dot"></span><span class="label">检查中…</span></span>
+        </div>
+        <div class="platform-detail"><dl id="tiktokAccountDetail"></dl></div>
+        <div class="platform-actions">
+          <button type="button" class="primary" id="tiktokAccountConnect">连接自有账号</button>
+          <button type="button" class="ghost" id="tiktokAccountRefresh">刷新状态</button>
+        </div>
+      </section>
     </div>
 
     <p class="connect-note" id="pageNote">
@@ -163,11 +195,13 @@
       const dict = {
         zh: {
           title:'平台接入',
-          sub:'分别授权 Shopee 与 TikTok Shop 的开放平台 API。授权后会记录店铺台账与令牌状态，便于排查同步失败。',
+          sub:'分别管理 Shopee、TikTok Shop、TikTok Marketing 与 TikTok Accounts 授权。令牌状态集中展示，便于排查同步失败。',
           note:'授权链接会跳转到平台官方页面。TikTok 的 auth_code 30 分钟内有效且只能用一次，兑换后会自动建立「店铺 ID + cipher」台账 —— cipher 是调用店铺级接口的必要凭据。',
           back:'← 返回电商运营系统',
           checking:'检查中…', ready:'已连接', pending:'待授权', off:'未配置', error:'异常',
           connect:'连接店铺', refresh:'刷新状态',
+          connectAds:'连接广告账户', connectAccount:'连接自有账号',
+          advertisers:'已授权广告账户', accounts:'已授权自有账号', appId:'应用 ID',
           credential:'应用凭据', shops:'已授权店铺', token:'令牌状态', expires:'令牌到期',
           region:'区域组', sellerType:'卖家类型', cipher:'cipher 绑定', none:'（无）',
           notConfigured:'尚未在服务端配置该平台的应用凭据。',
@@ -178,11 +212,13 @@
         },
         en: {
           title:'Platform Connections',
-          sub:'Authorize the Shopee and TikTok Shop open platform APIs separately. The page records the shop ledger and token state so sync failures can be traced.',
+          sub:'Manage Shopee, TikTok Shop, TikTok Marketing and TikTok Accounts authorizations separately, with token state in one place for troubleshooting.',
           note:'The authorization link opens the official platform page. The TikTok auth_code is valid for thirty minutes and can be used once; redeeming it builds a shop id and cipher ledger, and the cipher is required by every shop-scoped call.',
           back:'← Back to operations',
           checking:'Checking…', ready:'Connected', pending:'Not authorized', off:'Not configured', error:'Error',
           connect:'Connect shops', refresh:'Refresh',
+          connectAds:'Connect ad accounts', connectAccount:'Connect owned account',
+          advertisers:'Authorized advertisers', accounts:'Authorized owned accounts', appId:'App ID',
           credential:'App credential', shops:'Authorized shops', token:'Token', expires:'Token expiry',
           region:'Region group', sellerType:'Seller type', cipher:'Cipher binding', none:'(none)',
           notConfigured:'The app credential for this platform is not configured on the server.',
@@ -206,6 +242,10 @@
         document.getElementById('tiktokConnect').textContent = t('connect');
         document.getElementById('shopeeRefresh').textContent = t('refresh');
         document.getElementById('tiktokRefresh').textContent = t('refresh');
+        document.getElementById('tiktokMarketingConnect').textContent = t('connectAds');
+        document.getElementById('tiktokMarketingRefresh').textContent = t('refresh');
+        document.getElementById('tiktokAccountConnect').textContent = t('connectAccount');
+        document.getElementById('tiktokAccountRefresh').textContent = t('refresh');
         document.querySelectorAll('[data-lang]').forEach(btn => {
           btn.classList.toggle('active', btn.dataset.lang === locale);
         });
@@ -368,10 +408,66 @@
         }
       }
 
+      async function loadTiktokMarketing() {
+        const state = document.getElementById('tiktokMarketingState');
+        const connect = document.getElementById('tiktokMarketingConnect');
+        setState(state, 'off', t('checking'));
+        try {
+          const payload = await request('/api/shopee-analytics/tiktok/marketing/status');
+          const count = Number(payload.advertiserCount || 0);
+          if (!payload.configured) setState(state, 'off', t('off'));
+          else setState(state, count ? 'ready' : 'pending', count ? t('ready') : t('pending'));
+          connect.disabled = !payload.configured;
+          const advertisers = Array.isArray(payload.advertisers) ? payload.advertisers : [];
+          const withToken = advertisers.find(item => item.expiresAt);
+          renderRows(document.getElementById('tiktokMarketingDetail'), [
+            [t('appId'), payload.appId || t('notConfigured')],
+            [t('advertisers'), count ? String(count) : t('none')],
+            ...(withToken ? [[t('expires'), new Date(withToken.expiresAt).toLocaleString()]] : []),
+          ]);
+        } catch (error) {
+          setState(state, 'error', t('error'));
+          connect.disabled = true;
+          renderRows(document.getElementById('tiktokMarketingDetail'), [[t('token'), error.message]]);
+        }
+      }
+
+      async function loadTiktokAccount() {
+        const state = document.getElementById('tiktokAccountState');
+        const connect = document.getElementById('tiktokAccountConnect');
+        setState(state, 'off', t('checking'));
+        try {
+          const payload = await request('/api/shopee-analytics/tiktok/account/status');
+          const count = Number(payload.accountCount || 0);
+          if (!payload.configured) setState(state, 'off', t('off'));
+          else setState(state, count ? 'ready' : 'pending', count ? t('ready') : t('pending'));
+          connect.disabled = !payload.configured;
+          const accounts = Array.isArray(payload.accounts) ? payload.accounts : [];
+          const withToken = accounts.find(item => item.expiresAt);
+          renderRows(document.getElementById('tiktokAccountDetail'), [
+            [t('appId'), payload.clientId || t('notConfigured')],
+            [t('accounts'), count ? String(count) : t('none')],
+            ...(withToken ? [[t('expires'), new Date(withToken.expiresAt).toLocaleString()]] : []),
+          ]);
+        } catch (error) {
+          setState(state, 'error', t('error'));
+          connect.disabled = true;
+          renderRows(document.getElementById('tiktokAccountDetail'), [[t('token'), error.message]]);
+        }
+      }
+
       document.getElementById('tiktokConnect').addEventListener('click', () => {
         location.href = '/api/shopee-analytics/tiktok/oauth/start';
       });
       document.getElementById('tiktokRefresh').addEventListener('click', loadTiktok);
+      document.getElementById('tiktokMarketingConnect').addEventListener('click', () => {
+        location.href = '/api/shopee-analytics/tiktok/marketing/oauth/start';
+      });
+      document.getElementById('tiktokMarketingRefresh').addEventListener('click', loadTiktokMarketing);
+      document.getElementById('tiktokAccountConnect').addEventListener('click', () => {
+        location.href = '/api/shopee-analytics/tiktok/account/oauth/start';
+      });
+      document.getElementById('tiktokAccountRefresh').addEventListener('click', loadTiktokAccount);
       document.getElementById('shopeeRefresh').addEventListener('click', loadShopee);
       document.querySelectorAll('[data-lang]').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -380,6 +476,8 @@
           applyLocale();
           loadShopee();
           loadTiktok();
+          loadTiktokMarketing();
+          loadTiktokAccount();
         });
       });
 
@@ -401,6 +499,12 @@
       if (params.get('tiktok') === 'connected') {
         showBanner(`${t('connected')} · ${params.get('shops') || 0} ${t('shops')}`);
       }
+      if (params.get('tiktok_marketing') === 'connected') {
+        showBanner(`${t('connected')} · ${params.get('advertisers') || 0} ${t('advertisers')}`);
+      }
+      if (params.get('tiktok_account') === 'connected') {
+        showBanner(`${t('connected')} · ${params.get('accounts') || 0} ${t('accounts')}`);
+      }
       if (params.get('reason')) showError(params.get('reason'));
       // 参数消费掉后从地址栏移除，避免刷新时重复提示。
       if ([...params.keys()].length) {
@@ -410,6 +514,8 @@
       applyLocale();
       loadShopee();
       loadTiktok();
+      loadTiktokMarketing();
+      loadTiktokAccount();
     })();
   </script>
 </body>

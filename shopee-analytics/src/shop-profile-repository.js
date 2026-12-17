@@ -311,6 +311,10 @@ class ShopeeShopProfileRepository {
     //   country_code 推一个出来。显式填了时区才算「钉死」。
     if (patch.timezone !== undefined) {
       const timezone = String(patch.timezone || '').trim();
+      if (timezone) {
+        try { new Intl.DateTimeFormat('en-US', { timeZone: timezone }).format(new Date()); }
+        catch { throw new Error('timezone must be a valid IANA timezone'); }
+      }
       push('timezone', timezone);
     }
     if (patch.sortOrder !== undefined) {
@@ -331,8 +335,13 @@ class ShopeeShopProfileRepository {
     }
     if (patch.analyticsStartDate !== undefined) {
       const analyticsStartDate = String(patch.analyticsStartDate || '').trim();
-      if (analyticsStartDate && !/^\d{4}-\d{2}-\d{2}$/.test(analyticsStartDate)) {
-        throw new Error('analyticsStartDate must be YYYY-MM-DD');
+      if (analyticsStartDate) {
+        const parsed = new Date(`${analyticsStartDate}T00:00:00Z`);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(analyticsStartDate)
+          || !Number.isFinite(parsed.getTime())
+          || parsed.toISOString().slice(0, 10) !== analyticsStartDate) {
+          throw new Error('analyticsStartDate must be a valid YYYY-MM-DD date');
+        }
       }
       push('analytics_start_date', analyticsStartDate || null);
     }
@@ -456,7 +465,7 @@ class ShopeeShopProfileRepository {
    */
   async countShopData(shopId) {
     const id = positiveShopId(shopId);
-    const existing = await this.#existingTables(CASCADE_TABLES);
+    const existing = await this.#shopDataTables(this.pool);
     const counts = {};
     for (const table of existing) {
       const result = await this.pool.query(
@@ -490,8 +499,9 @@ class ShopeeShopProfileRepository {
     const dir = backupDir
       || process.env.SHOPEE_SHOP_BACKUP_DIR
       || path.join(process.cwd(), 'delete-backups');
-    fs.mkdirSync(dir, { recursive: true });
-    const existing = await this.#existingTables(CASCADE_TABLES);
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    fs.chmodSync(dir, 0o700);
+    const existing = await this.#shopDataTables(this.pool);
     const snapshot = {
       shopId: id,
       backedUpAt: new Date().toISOString(),
@@ -518,7 +528,8 @@ class ShopeeShopProfileRepository {
     } catch (error) { /* 老库没有这两张表时跳过 */ }
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     const file = path.join(dir, `shop-${id}-${stamp}.json`);
-    fs.writeFileSync(file, JSON.stringify(snapshot, null, 2), 'utf8');
+    fs.writeFileSync(file, JSON.stringify(snapshot, null, 2), { encoding: 'utf8', mode: 0o600 });
+    fs.chmodSync(file, 0o600);
     return { file, tables: Object.keys(snapshot.tables).length, bytes: fs.statSync(file).size };
   }
 
@@ -544,7 +555,7 @@ class ShopeeShopProfileRepository {
           [id],
         );
       } catch (error) { /* 老库没这两张表时忽略 */ }
-      const existing = await this.#existingTablesWith(client, CASCADE_TABLES);
+      const existing = await this.#shopDataTables(client);
       for (const table of existing) {
         await client.query(`DELETE FROM ${table} WHERE shop_id=$1`, [id]);
       }
@@ -556,6 +567,30 @@ class ShopeeShopProfileRepository {
     } finally {
       client.release();
     }
+  }
+
+  /**
+   * 动态发现所有带 shop_id 的 shopee_* 数据表。
+   * 静态清单用于保证删除顺序与兼容老库；动态发现用于兜住后来新增的
+   * 直播/流量/商品广告历史表，避免删店后残留业务数据。
+   */
+  async #shopDataTables(runner) {
+    const result = await runner.query(
+      `SELECT table_name
+         FROM information_schema.columns
+        WHERE table_schema='public'
+          AND table_name LIKE 'shopee\\_%' ESCAPE '\\'
+          AND column_name='shop_id'`,
+    ).catch(() => ({ rows: [] }));
+    const discovered = new Set((result.rows || []).map(row => row.table_name));
+    if (!discovered.size) return this.#existingTablesWith(runner, CASCADE_TABLES);
+
+    const ordered = CASCADE_TABLES.filter(table => discovered.has(table));
+    for (const table of discovered) {
+      if (!ordered.includes(table) && table !== 'shopee_shop_profiles') ordered.push(table);
+    }
+    if (discovered.has('shopee_shop_profiles')) ordered.push('shopee_shop_profiles');
+    return ordered;
   }
 
   /** 过滤出真实存在的表（用普通 pool）。 */

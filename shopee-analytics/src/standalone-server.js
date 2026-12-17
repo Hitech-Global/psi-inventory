@@ -33,6 +33,9 @@ const { TikTokOAuthService } = require('./tiktok-oauth-service');
 const { TikTokMarketingTokenRepository } = require('./tiktok-marketing-token-repository');
 const { TikTokMarketingOAuthService } = require('./tiktok-marketing-oauth-service');
 const { TikTokMarketingSyncRunner } = require('./tiktok-marketing-sync-runner');
+const { TikTokBusinessOAuthStateRepository } = require('./tiktok-business-oauth-state-repository');
+const { TikTokAccountTokenRepository } = require('./tiktok-account-token-repository');
+const { TikTokAccountOAuthService } = require('./tiktok-account-oauth-service');
 const { TikTokClient } = require('./tiktok-client');
 const { TikTokTokenRepository } = require('./tiktok-token-repository');
 const { TikTokCreatorRepository, TikTokCreatorSyncRunner } = require('./tiktok-creator-repository');
@@ -144,9 +147,16 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
 
   // TikTok Marketing API（广告线）：与 Shop 侧完全独立的凭据域。
   // 独立的应用 ID/密钥、独立的授权流程、独立的 24 小时 token 与刷新调度。
+  const tiktokBusinessOAuthStateRepository = new TikTokBusinessOAuthStateRepository({ pool });
   const tiktokMarketingTokenRepository = new TikTokMarketingTokenRepository({ pool });
   const tiktokMarketingOAuthService = new TikTokMarketingOAuthService({
     tokenRepository: tiktokMarketingTokenRepository,
+    stateRepository: tiktokBusinessOAuthStateRepository,
+  });
+  const tiktokAccountTokenRepository = new TikTokAccountTokenRepository({ pool });
+  const tiktokAccountOAuthService = new TikTokAccountOAuthService({
+    tokenRepository: tiktokAccountTokenRepository,
+    stateRepository: tiktokBusinessOAuthStateRepository,
   });
   const tiktokMarketingSyncRunner = new TikTokMarketingSyncRunner({
     pool,
@@ -288,6 +298,7 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
     shopeeTokenRepository,
     tiktokQueryRepository,
     tiktokMarketingOAuthService,
+    tiktokAccountOAuthService,
     tiktokMarketingTokenRepository,
     tiktokMarketingSyncRunner,
     tiktokHealthService,

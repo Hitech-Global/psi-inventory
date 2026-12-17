@@ -434,6 +434,7 @@ const PUBLIC_API_PATHS = new Set([
   //   2026-12-14 扫路由时才发现它也漏了：授权照样在平台侧成功，
   //   我们这边一个广告账户台账都建不出来。
   '/tiktok/marketing/oauth/callback',
+  '/tiktok/account/oauth/callback',
 ]);
 
 /**
@@ -457,6 +458,8 @@ const OAUTH_START_PATHS = new Set([
   '/erp/oauth/start',
   '/brand-portal/oauth/start',
   '/tiktok/oauth/start',
+  '/tiktok/marketing/oauth/start',
+  '/tiktok/account/oauth/start',
 ]);
 
 function createAuthContext(session, config) {

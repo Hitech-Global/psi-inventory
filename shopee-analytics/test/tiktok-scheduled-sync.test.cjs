@@ -91,8 +91,8 @@ const enabledNoMap = planTiktokScheduledSync(
 assert.strictEqual(enabledNoMap.enabled, true);
 assert.deepStrictEqual(
   enabledNoMap.jobs.map(j => j.name),
-  ['shop-data', 'marketing-token-refresh'],
-  '缺映射时仍跑 Shop 数据与 token 刷新，但不跑报表',
+  ['shop-data', 'marketing-token-refresh', 'account-token-refresh'],
+  '缺映射时仍跑 Shop 数据与两类 token 刷新，但不跑报表',
 );
 const reportSkip = enabledNoMap.skips.find(s => s.name === 'marketing-reports');
 assert.ok(reportSkip, '报表必须有显式跳过项');
@@ -150,7 +150,7 @@ const withMap = planTiktokScheduledSync(
 );
 assert.deepStrictEqual(
   withMap.jobs.map(j => j.name),
-  ['shop-data', 'marketing-token-refresh', 'marketing-reports'],
+  ['shop-data', 'marketing-token-refresh', 'account-token-refresh', 'marketing-reports'],
 );
 assert.deepStrictEqual(withMap.advertiserStoreMap, validParsed.map);
 

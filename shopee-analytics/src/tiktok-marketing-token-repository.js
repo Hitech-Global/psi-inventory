@@ -10,9 +10,9 @@
  *   - 身份维度不同：Shop 是 (app_key, region_group, shop_id)，
  *     Marketing 是 (app_id, advertiser_id)。一个广告主 token 可能覆盖多个广告账户，
  *     而一个卖家 token 也可能覆盖多个店铺 —— 但它们不是同一个东西。
- *   - 有效期不同：Shop token 7 天，Marketing token **24 小时**。
- *     放在同一张表里，刷新调度会把两个当成同一种节奏，
- *     结果是 Marketing token 总是过期，而 Shop token 被无谓地刷新。
+ *   - 生命周期不同：Shop token 7 天；Marketing 官方广告主 token 通常为长期，
+ *     某些授权模式才返回 24 小时短期 token 与 refresh_token。
+ *     刷新调度必须按 token 实际是否可刷新决定，不能一律套 24 小时规则。
  *   - 授权来源不同：Shop 是卖家授权，Marketing 是广告主授权。
  *     一个店铺可能没有对应的广告主（没投过广告），反之亦然。
  *
@@ -26,7 +26,7 @@
 
 const { decryptTokenBundle, encryptTokenBundle, loadMasterKey } = require('./token-crypto');
 
-/** Marketing token 的有效期：24 小时。 */
+/** 短期 Marketing token 的已知有效期；长期 token 不设置到期时间。 */
 const MARKETING_TOKEN_TTL_SECONDS = 24 * 60 * 60;
 
 /**
@@ -75,10 +75,8 @@ class TikTokMarketingTokenRepository {
     if (!appId) throw new Error('appId is required');
     if (!advertiserId) throw new Error('advertiserId is required');
     if (!accessToken) throw new Error('accessToken is required');
-    if (!refreshToken) throw new Error('refreshToken is required');
-    if (!expiresAt) throw new Error('expiresAt is required');
-
-    const encrypted = encryptTokenBundle({ accessToken, refreshToken }, this.masterKey);
+    // 官方 Marketing 广告主 token 可为长期 token；只有短期模式才返回 refresh_token。
+    const encrypted = encryptTokenBundle({ accessToken, refreshToken: refreshToken || null }, this.masterKey);
     await this.pool.query(
       `INSERT INTO tiktok_marketing_tokens
        (app_id, advertiser_id, token_blob, token_iv, token_tag,
@@ -98,6 +96,62 @@ class TikTokMarketingTokenRepository {
         expiresAt, lastRefreshAt,
       ],
     );
+  }
+
+  /**
+   * 原子保存同一授权返回的一组广告主凭据。
+   *
+   * Marketing 的一次授权可能覆盖多个 advertiser。逐行写入一旦中途失败，
+   * 会留下“部分账户已更新、部分仍使用旧 token”的半套状态，因此必须同事务。
+   *
+   * @param {Array<object>} credentials
+   * @returns {Promise<void>}
+   */
+  async saveMany(credentials) {
+    if (!Array.isArray(credentials) || !credentials.length) throw new Error('credentials are required');
+    const encryptedRows = credentials.map(item => {
+      if (!item.appId || !item.advertiserId || !item.accessToken) {
+        throw new Error('each credential requires appId, advertiserId and accessToken');
+      }
+      return { ...item, encrypted: encryptTokenBundle(
+        { accessToken: item.accessToken, refreshToken: item.refreshToken || null }, this.masterKey,
+      ) };
+    });
+
+    if (typeof this.pool.connect !== 'function') {
+      // 轻量测试适配器没有事务能力；真实 pg.Pool 始终走下面的 connect 分支。
+      for (const item of encryptedRows) await this.save(item);
+      return;
+    }
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      for (const item of encryptedRows) {
+        await client.query(
+          `INSERT INTO tiktok_marketing_tokens
+           (app_id, advertiser_id, token_blob, token_iv, token_tag,
+            expires_at, last_refresh_at, refresh_error, updated_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,NULL,now())
+           ON CONFLICT (app_id, advertiser_id) DO UPDATE SET
+            token_blob=EXCLUDED.token_blob,
+            token_iv=EXCLUDED.token_iv,
+            token_tag=EXCLUDED.token_tag,
+            expires_at=EXCLUDED.expires_at,
+            last_refresh_at=EXCLUDED.last_refresh_at,
+            refresh_error=NULL,
+            updated_at=now()`,
+          [item.appId, item.advertiserId, item.encrypted.tokenBlob,
+            item.encrypted.tokenIv, item.encrypted.tokenTag, item.expiresAt, item.lastRefreshAt || null],
+        );
+      }
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 
   /**
@@ -132,6 +186,7 @@ class TikTokMarketingTokenRepository {
       bundle = decryptTokenBundle(
         { tokenBlob: row.tokenBlob, tokenIv: row.tokenIv, tokenTag: row.tokenTag },
         this.masterKey,
+        { allowMissingRefreshToken: true },
       );
     } catch (error) {
       // 解不开说明密文与主密钥不匹配（例如换了 master key）。
@@ -149,7 +204,8 @@ class TikTokMarketingTokenRepository {
       appId: row.appId,
       advertiserId: row.advertiserId,
       accessToken: bundle.accessToken,
-      refreshToken: bundle.refreshToken,
+      refreshToken: bundle.refreshToken || null,
+      refreshable: Boolean(bundle.refreshToken),
       expiresAt: row.expiresAt,
       lastRefreshAt: row.lastRefreshAt,
       refreshError: row.refreshError,

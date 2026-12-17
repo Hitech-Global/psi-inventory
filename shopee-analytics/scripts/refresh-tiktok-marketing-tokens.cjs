@@ -22,6 +22,7 @@ const { createAnalyticsPool } = require('../src/pg');
 const { loadMasterKey } = require('../src/token-crypto');
 const { TikTokMarketingTokenRepository } = require('../src/tiktok-marketing-token-repository');
 const { TikTokMarketingOAuthService } = require('../src/tiktok-marketing-oauth-service');
+const { TikTokBusinessOAuthStateRepository } = require('../src/tiktok-business-oauth-state-repository');
 const { assertOnlineOperationAllowed } = require('../src/deployment-mode');
 const { SCHEDULED_SYNC_ENABLE_KEY } = require('../src/tiktok-scheduled-sync');
 
@@ -58,7 +59,11 @@ async function main() {
       return;
     }
 
-    const service = new TikTokMarketingOAuthService({ tokenRepository, env: process.env });
+    const service = new TikTokMarketingOAuthService({
+      tokenRepository,
+      stateRepository: new TikTokBusinessOAuthStateRepository({ pool }),
+      env: process.env,
+    });
     const result = await service.refreshExpiring({ appId });
     console.log(JSON.stringify({
       event: 'tiktok-marketing-token-refresh-complete',

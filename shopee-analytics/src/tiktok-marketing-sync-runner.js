@@ -209,8 +209,16 @@ class TikTokMarketingSyncRunner {
     endDate,
   }) {
     if (!advertiserId) throw new Error('advertiserId is required');
+    const mappedStoreIds = Array.isArray(storeIds)
+      ? storeIds.map(id => String(id == null ? '' : id).trim()).filter(Boolean) : [];
+    if (!mappedStoreIds.length) {
+      const error = new Error('storeIds[0] is required: refusing to use advertiserId as shopId');
+      error.code = 'TIKTOK_MARKETING_STORE_MAPPING_MISSING';
+      throw error;
+    }
     if (!shopCipher) throw new Error('shopCipher is required: cipher and shop id are a pair');
     if (!startDate || !endDate) throw new Error('startDate and endDate are required');
+    storeIds = mappedStoreIds;
 
     const appId = this.appId();
     const credential = await this.tokenRepository.load({ appId, advertiserId });
@@ -221,7 +229,7 @@ class TikTokMarketingSyncRunner {
     }
     // 过期就刷新一次 —— 24 小时的 token 很容易在同步时刚好过期。
     let accessToken = credential.accessToken;
-    if (isExpired(credential.expiresAt, this.now().getTime())) {
+    if (credential.refreshable && isExpired(credential.expiresAt, this.now().getTime())) {
       accessToken = await this._refreshAccessToken({ appId, advertiserId, credential });
     }
 
@@ -255,7 +263,7 @@ class TikTokMarketingSyncRunner {
         summary.written += await this._persistGmvMax({
           rows: gmvMax,
           regionGroup,
-          shopId: (storeIds[0] || advertiserId),
+          shopId: storeIds[0],
           shopCipher,
         });
       } catch (error) {
@@ -279,7 +287,7 @@ class TikTokMarketingSyncRunner {
         summary.written += await this._persistIntegrated({
           rows: integrated,
           regionGroup,
-          shopId: (storeIds[0] || advertiserId),
+          shopId: storeIds[0],
           shopCipher,
         });
       } catch (error) {

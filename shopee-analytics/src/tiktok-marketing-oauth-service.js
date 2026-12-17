@@ -2,57 +2,29 @@
 
 /**
  * TikTok Marketing API 授权（广告线）。
- * ============================================================================================
- * ★ 与 Shop 侧授权是完全独立的一套
- * ----------------------------------
- * Shop 侧是「卖家授权」：店铺主授权后拿到 shop_id 与 shop_cipher。
- * Marketing 侧是「广告主授权」：广告账户管理员授权后拿到 access_token
- * 与 advertiser_ids（一个 token 可能覆盖多个广告账户）。
  *
- * 两边的应用凭据也不同：Shop 用 app_key/app_secret，
- * Marketing 用 TikTok for Business 应用的 app_id/secret。
- * 所以这里**不共用** Shop 的任何配置项 ——
- * 混用会得到 40005（app 无效）或 40001（凭据无效），而不是"权限不足"。
+ * 与 TikTok Shop、Accounts API 使用完全独立的应用凭据和 token 存储。
+ * 端点以 TikTok 官方 business-api SDK 当前公开的 /open_api/v1.3 契约为准；
+ * 如平台后续开放新版本，可通过 TIKTOK_MARKETING_API_VERSION 显式覆盖。
  *
- * ★ token 只有 24 小时
- * Marketing 的 access_token 固定 24 小时过期，refresh_token 有效期长得多。
- * 所以刷新是**例行任务**而不是例外 —— 调度必须每天至少跑一次。
- * 而 Shop 的 7 天 token 不需要这么频繁。
- *
- * ★ 授权码是一次性的
- * auth_code 只能用一次，重复使用会拿到 40105。
- * 回调处理必须防重放 —— 下面的 completeAuthorization 只接受未被消费过的 state。
+ * 安全约束：
+ * - state 由服务端生成、只存哈希、10 分钟过期、原子一次性消费；
+ * - 不依赖 analytics 与 auth 子域之间的 cookie；
+ * - 一个 token 覆盖的多个 advertiser 必须同事务更新；
+ * - 日志与响应不输出 token、secret 或授权码。
  */
 
 const crypto = require('crypto');
 
-/** Marketing 授权页。广告主在这里登录并同意授权。 */
 const MARKETING_AUTHORIZE_URL = 'https://ads.tiktok.com/marketing_api/auth';
-
-/** token 交换与刷新端点。 */
-const MARKETING_TOKEN_URL = 'https://business-api.tiktok.com/open_api/v1.3/oauth2/access_token/';
-const MARKETING_REFRESH_URL = 'https://business-api.tiktok.com/open_api/v1.3/oauth2/refresh_token/';
-
-/** state cookie 的名字。与 Shop 的分开，避免互相覆盖。 */
-const TIKTOK_MARKETING_COOKIE = 'shopee_tiktok_marketing_oauth_state';
-
-/** state cookie 的作用路径。 */
-const MARKETING_COOKIE_PATH = '/api/shopee-analytics/tiktok/marketing/oauth';
-
-/** 回调路径。必须在 TikTok 应用后台登记。 */
+const MARKETING_API_VERSION = String(process.env.TIKTOK_MARKETING_API_VERSION || 'v1.3').trim();
+const MARKETING_TOKEN_URL = `https://business-api.tiktok.com/open_api/${MARKETING_API_VERSION}/oauth2/access_token/`;
+const MARKETING_REFRESH_URL = `https://business-api.tiktok.com/open_api/${MARKETING_API_VERSION}/oauth2/refresh_token/`;
+const MARKETING_ADVERTISER_URL = `https://business-api.tiktok.com/open_api/${MARKETING_API_VERSION}/oauth2/advertiser/get/`;
 const TIKTOK_MARKETING_CALLBACK_PATH = '/api/shopee-analytics/tiktok/marketing/oauth/callback';
-
-/** access_token 有效期：24 小时。 */
 const ACCESS_TOKEN_TTL_SECONDS = 24 * 60 * 60;
+const STATE_TTL_SECONDS = 600;
 
-/**
- * 构造错误。
- *
- * @param {string} code
- * @param {string} message
- * @param {number} [status]
- * @returns {Error}
- */
 function marketingError(code, message, status = 400) {
   const error = new Error(message);
   error.code = code;
@@ -60,14 +32,6 @@ function marketingError(code, message, status = 400) {
   return error;
 }
 
-/**
- * 解析回调地址。
- *
- * 默认用站点自己的域名 + 固定回调路径。
- *
- * @param {object} env
- * @returns {string}
- */
 function resolveMarketingRedirectUrl(env = process.env) {
   const explicit = String(env.TIKTOK_MARKETING_REDIRECT_URL || '').trim();
   if (explicit) return explicit;
@@ -83,74 +47,16 @@ function resolveMarketingRedirectUrl(env = process.env) {
   return `${base.replace(/\/$/, '')}${TIKTOK_MARKETING_CALLBACK_PATH}`;
 }
 
-/**
- * state cookie。
- *
- * @param {string} state
- * @param {number} ttlSeconds
- * @returns {string}
- */
-function stateCookie(state, ttlSeconds) {
-  return `${TIKTOK_MARKETING_COOKIE}=${encodeURIComponent(state)}; Max-Age=${ttlSeconds}; Path=${MARKETING_COOKIE_PATH}; HttpOnly; Secure; SameSite=Lax`;
-}
-
-/**
- * 清除 state cookie。
- *
- * @returns {string}
- */
-function clearStateCookie() {
-  return `${TIKTOK_MARKETING_COOKIE}=; Max-Age=0; Path=${MARKETING_COOKIE_PATH}; HttpOnly; Secure; SameSite=Lax`;
-}
-
-/**
- * 从 cookie 头里取一个值。
- *
- * @param {string} header
- * @param {string} name
- * @returns {string}
- */
-function parseCookie(header, name) {
-  for (const pair of String(header || '').split(';')) {
-    const index = pair.indexOf('=');
-    if (index < 1 || pair.slice(0, index).trim() !== name) continue;
-    try { return decodeURIComponent(pair.slice(index + 1).trim()); } catch { return ''; }
-  }
-  return '';
-}
-
-/**
- * 构造授权链接。
- *
- * 参数与 TikTok 官方 OAuth 一致：
- *   app_id       应用 ID
- *   state        防 CSRF 的随机串，回调时要对上
- *   redirect_uri 回调地址，必须与应用后台登记的完全一致
- *   rid          授权请求的唯一标识
- *
- * @param {object} options
- * @returns {string}
- */
 function buildAuthorizationUrl({ appId, redirectUri, state, rid }) {
-  if (!appId) throw new Error('appId is required');
-  if (!redirectUri) throw new Error('redirectUri is required');
-  if (!state) throw new Error('state is required');
-
+  if (!appId || !redirectUri || !state) throw new Error('appId, redirectUri and state are required');
   const url = new URL(MARKETING_AUTHORIZE_URL);
   url.searchParams.set('app_id', appId);
   url.searchParams.set('redirect_uri', redirectUri);
   url.searchParams.set('state', state);
-  // rid 是这次授权请求的唯一标识。用 state 派生，避免多存一个字段。
-  url.searchParams.set('rid', rid || state.slice(0, 36));
+  url.searchParams.set('rid', rid || crypto.randomUUID());
   return url.toString();
 }
 
-/**
- * 从 token 响应里取出凭据。
- *
- * @param {object} payload 响应体的 data 字段
- * @returns {object}
- */
 function parseTokenPayload(payload) {
   const source = payload && payload.data ? payload.data : payload;
   if (!source || typeof source !== 'object') {
@@ -160,170 +66,112 @@ function parseTokenPayload(payload) {
   const refreshToken = source.refresh_token || source.refreshToken;
   const advertiserIds = source.advertiser_ids || source.advertiserIds || [];
   const expiresIn = Number(source.expires_in || source.expiresIn || 0);
-
   if (!accessToken) {
     throw marketingError('TIKTOK_MARKETING_TOKEN_MISSING', 'Marketing token response has no access_token', 502);
   }
-  if (!refreshToken) {
-    throw marketingError('TIKTOK_MARKETING_REFRESH_TOKEN_MISSING', 'Marketing token response has no refresh_token', 502);
-  }
-  if (!Array.isArray(advertiserIds) || !advertiserIds.length) {
-    // 没有 advertiser_ids 说明这个 token 什么都查不了 —— 必须让授权方知道，
-    // 否则会以为"授权成功了但没数据"。
-    throw marketingError(
-      'TIKTOK_MARKETING_NO_ADVERTISERS',
-      'Marketing authorization returned no advertiser ids — the app was not granted any ad account',
-      502,
-    );
-  }
-
   return {
     accessToken,
-    refreshToken,
-    advertiserIds: advertiserIds.map(String),
-    // 平台没给 expires_in 时按 24 小时算 —— 那是已知的固定值。
-    expiresIn: expiresIn > 0 ? expiresIn : ACCESS_TOKEN_TTL_SECONDS,
+    refreshToken: refreshToken || null,
+    refreshable: Boolean(refreshToken),
+    advertiserIds: Array.isArray(advertiserIds) ? advertiserIds.map(String).filter(Boolean) : [],
+    // 官方广告主长期 token 不返回 expires_in；不要编造 24 小时到期时间。
+    expiresIn: expiresIn > 0 ? expiresIn : 0,
   };
 }
 
-/**
- * TikTok Marketing 授权服务。
- */
+function tokenFingerprint(accessToken, refreshToken) {
+  return crypto.createHash('sha256')
+    .update(String(accessToken || '')).update('\n').update(String(refreshToken || ''))
+    .digest('hex');
+}
+
 class TikTokMarketingOAuthService {
-  /**
-   * @param {object} options
-   * @param {object} options.tokenRepository
-   * @param {object} [options.env]
-   * @param {Function} [options.fetchImpl]
-   * @param {Function} [options.now]
-   */
-  constructor({
-    tokenRepository,
-    env = process.env,
-    fetchImpl = global.fetch,
-    now = () => new Date(),
-  }) {
+  constructor({ tokenRepository, stateRepository, client = null, env = process.env, fetchImpl = global.fetch, now = () => new Date() }) {
     if (!tokenRepository) throw new Error('tokenRepository is required');
+    if (!stateRepository) throw new Error('stateRepository is required');
     if (!fetchImpl) throw new Error('fetch implementation is required');
     this.tokenRepository = tokenRepository;
+    this.stateRepository = stateRepository;
+    this.client = client || new (require('./tiktok-marketing-client').TikTokMarketingClient)({ fetchImpl });
     this.env = env;
     this.fetch = fetchImpl;
     this.now = now;
   }
 
-  /** 应用 ID。Marketing 用 app_id，与 Shop 的 app_key 不是一回事。 */
   appId() {
     const value = String(this.env.TIKTOK_MARKETING_APP_ID || '').trim();
-    if (!value) {
-      throw marketingError(
-        'TIKTOK_MARKETING_APP_ID_MISSING',
-        'TIKTOK_MARKETING_APP_ID is required — it is the TikTok for Business app id, not the Shop app key',
-        500,
-      );
-    }
+    if (!value) throw marketingError('TIKTOK_MARKETING_APP_ID_MISSING', 'TIKTOK_MARKETING_APP_ID is required', 500);
     return value;
   }
 
-  /** 应用密钥。 */
   appSecret() {
     const value = String(this.env.TIKTOK_MARKETING_APP_SECRET || '').trim();
-    if (!value) {
-      throw marketingError(
-        'TIKTOK_MARKETING_APP_SECRET_MISSING',
-        'TIKTOK_MARKETING_APP_SECRET is required',
-        500,
-      );
-    }
+    if (!value) throw marketingError('TIKTOK_MARKETING_APP_SECRET_MISSING', 'TIKTOK_MARKETING_APP_SECRET is required', 500);
     return value;
   }
 
-  /**
-   * 开始授权：生成 state 与授权链接。
-   *
-   * @returns {Promise<{state: string, authorizationUrl: string, ttlSeconds: number}>}
-   */
   async beginAuthorization() {
     const appId = this.appId();
     const redirectUri = resolveMarketingRedirectUrl(this.env);
-    // state 同时做 CSRF 防护与防重放：回调时必须原样带回。
-    const state = crypto.randomBytes(24).toString('hex');
-    const authorizationUrl = buildAuthorizationUrl({
-      appId, redirectUri, state, rid: crypto.randomUUID(),
+    const saved = await this.stateRepository.create({
+      provider: 'marketing', redirectUri, context: { appId }, ttlSeconds: STATE_TTL_SECONDS,
     });
-    return { state, authorizationUrl, ttlSeconds: 600 };
+    return {
+      state: saved.state,
+      authorizationUrl: buildAuthorizationUrl({ appId, redirectUri, state: saved.state, rid: crypto.randomUUID() }),
+      ttlSeconds: saved.ttlSeconds,
+    };
   }
 
-  /**
-   * 完成授权：换 token 并落库。
-   *
-   * @param {object} options
-   * @param {string} options.state      回调带回的 state
-   * @param {string} options.authCode   回调带回的授权码
-   * @param {string} options.expectedState cookie 里存的 state
-   * @returns {Promise<object>} 授权结果
-   */
-  async completeAuthorization({ state, authCode, expectedState }) {
-    if (!expectedState || !state) {
-      throw marketingError('TIKTOK_MARKETING_STATE_MISSING', 'Authorization state is missing', 400);
-    }
-    // ★ 防重放：授权码只能用一次，state 也只能用一次。
-    //   不校验 state 的话，别人可以拿自己的授权码来换一个 token。
-    if (String(state) !== String(expectedState)) {
-      throw marketingError('TIKTOK_MARKETING_STATE_MISMATCH', 'Authorization state does not match', 400);
-    }
-    if (!authCode) {
-      throw marketingError('TIKTOK_MARKETING_AUTH_CODE_MISSING', 'auth_code is missing', 400);
-    }
+  async completeAuthorization({ state, authCode, providerError }) {
+    if (providerError) throw marketingError('TIKTOK_MARKETING_PROVIDER_ERROR', String(providerError), 400);
+    const savedState = await this.stateRepository.consume({ provider: 'marketing', state });
+    if (!savedState) throw marketingError('TIKTOK_MARKETING_STATE_INVALID', 'Authorization state is expired, invalid or already used', 400);
+    if (!authCode) throw marketingError('TIKTOK_MARKETING_AUTH_CODE_MISSING', 'auth_code is missing', 400);
 
+    const appId = this.appId();
+    if (savedState.context.appId && savedState.context.appId !== appId) {
+      throw marketingError('TIKTOK_MARKETING_APP_CHANGED', 'Marketing app changed during authorization', 400);
+    }
     const payload = await this._post(MARKETING_TOKEN_URL, {
-      app_id: this.appId(),
+      app_id: appId,
       secret: this.appSecret(),
       auth_code: authCode,
     });
     const parsed = parseTokenPayload(payload);
+    let advertiserIds = parsed.advertiserIds;
+    if (!advertiserIds.length) advertiserIds = await this._listAdvertiserIds(parsed.accessToken);
 
-    const expiresAt = new Date(this.now().getTime() + parsed.expiresIn * 1000);
-    const appId = this.appId();
-    // 一个 token 覆盖多个广告账户 —— 逐个存，每个广告主一行。
-    for (const advertiserId of parsed.advertiserIds) {
-      await this.tokenRepository.save({
-        appId,
-        advertiserId,
-        accessToken: parsed.accessToken,
-        refreshToken: parsed.refreshToken,
-        expiresAt,
-        lastRefreshAt: this.now(),
-      });
+    if (!advertiserIds.length) {
+      throw marketingError(
+        'TIKTOK_MARKETING_NO_ADVERTISERS',
+        'Marketing authorization returned no advertiser ids; no ad account was granted',
+        502,
+      );
     }
 
-    return {
-      advertiserIds: parsed.advertiserIds,
-      advertiserCount: parsed.advertiserIds.length,
-      expiresAt,
-      expiresIn: parsed.expiresIn,
-    };
+    const now = this.now();
+    const expiresAt = parsed.expiresIn > 0 ? new Date(now.getTime() + parsed.expiresIn * 1000) : null;
+    await this.tokenRepository.saveMany(advertiserIds.map(advertiserId => ({
+      appId, advertiserId, accessToken: parsed.accessToken, refreshToken: parsed.refreshToken,
+      expiresAt, lastRefreshAt: now,
+    })));
+    return { advertiserIds, advertiserCount: advertiserIds.length, expiresAt, expiresIn: parsed.expiresIn };
   }
 
-  /**
-   * 刷新一个广告主的凭据。
-   *
-   * ★ Marketing 的刷新有个硬约束：refresh_token 只能在原 access_token
-   *   **还没过期**的时候用来延长。若 access_token 已经过期，
-   *   就只能用 refresh_token 换新 token（若平台允许），否则必须重新授权。
-   *   这里优先用 refresh_token 换（更稳），失败时如实报错，让调用方去走重新授权。
-   *
-   * @param {object} options
-   * @returns {Promise<object>}
-   */
   async refresh({ appId, advertiserId }) {
     if (!advertiserId) throw new Error('advertiserId is required');
     const appIdValue = appId || this.appId();
-    const existing = await this.tokenRepository.load({ appId: appIdValue, advertiserId });
+    const group = await this._loadSharedGroup({ appId: appIdValue, advertiserId });
+    const existing = group.credentials.find(item => item.advertiserId === String(advertiserId));
     if (!existing) {
+      throw marketingError('TIKTOK_MARKETING_CREDENTIAL_MISSING', `No credential for advertiser ${advertiserId}`, 404);
+    }
+    if (!existing.refreshToken) {
       throw marketingError(
-        'TIKTOK_MARKETING_CREDENTIAL_MISSING',
-        `No marketing credential stored for advertiser ${advertiserId}`,
-        404,
+        'TIKTOK_MARKETING_REFRESH_NOT_REQUIRED',
+        'This Marketing credential is a long-term token and must not be refreshed',
+        409,
       );
     }
 
@@ -331,37 +179,23 @@ class TikTokMarketingOAuthService {
       app_id: appIdValue,
       secret: this.appSecret(),
       refresh_token: existing.refreshToken,
-    });
-    const parsed = parseTokenPayload({
-      data: {
-        access_token: payload.access_token || payload.data?.access_token,
-        refresh_token: payload.refresh_token || payload.data?.refresh_token || existing.refreshToken,
-        advertiser_ids: payload.advertiser_ids || payload.data?.advertiser_ids || [advertiserId],
-        expires_in: payload.expires_in || payload.data?.expires_in,
-      },
-    });
-
-    const expiresAt = new Date(this.now().getTime() + parsed.expiresIn * 1000);
-    await this.tokenRepository.save({
+    }, existing.accessToken);
+    const parsed = parseTokenPayload(payload);
+    if (!parsed.refreshToken) parsed.refreshToken = existing.refreshToken;
+    const now = this.now();
+    const expiresAt = parsed.expiresIn > 0 ? new Date(now.getTime() + parsed.expiresIn * 1000) : null;
+    // 刷新可能轮换 refresh_token；同一授权的全部 advertiser 必须一起替换。
+    await this.tokenRepository.saveMany(group.credentials.map(item => ({
       appId: appIdValue,
-      advertiserId,
+      advertiserId: item.advertiserId,
       accessToken: parsed.accessToken,
       refreshToken: parsed.refreshToken,
       expiresAt,
-      lastRefreshAt: this.now(),
-    });
-    return { advertiserId, expiresAt, expiresIn: parsed.expiresIn };
+      lastRefreshAt: now,
+    })));
+    return { advertiserIds: group.credentials.map(item => item.advertiserId), expiresAt, expiresIn: parsed.expiresIn };
   }
 
-  /**
-   * 刷新所有临近过期的凭据。
-   *
-   * 单个广告主刷新失败**不中断整批** —— 一个广告主撤了授权，
-   * 不该让其他广告主的凭据也得不到刷新。
-   *
-   * @param {object} [options]
-   * @returns {Promise<{refreshed: Array<object>, failed: Array<object>}>}
-   */
   async refreshExpiring(options = {}) {
     const appId = options.appId || this.appId();
     const marginSeconds = options.marginSeconds;
@@ -369,74 +203,136 @@ class TikTokMarketingOAuthService {
       ? await this.tokenRepository.listExpiring({ appId })
       : await this.tokenRepository.listExpiring({ appId, marginSeconds });
 
-    const refreshed = [];
-    const failed = [];
+    const groups = new Map();
     for (const entry of expiring) {
       try {
-        const result = await this.refresh({ appId, advertiserId: entry.advertiserId });
-        refreshed.push(result);
+        const credential = await this.tokenRepository.load({ appId, advertiserId: entry.advertiserId });
+        if (!credential) continue;
+        const fingerprint = tokenFingerprint(credential.accessToken, credential.refreshToken);
+        if (!groups.has(fingerprint)) groups.set(fingerprint, credential.advertiserId);
       } catch (error) {
-        // 记下失败原因，别把还能用的凭据覆盖掉。
-        await this.tokenRepository.markRefreshError({
-          appId,
-          advertiserId: entry.advertiserId,
-          error,
-        }).catch(() => {});
-        failed.push({ advertiserId: entry.advertiserId, error: error.message });
+        await this.tokenRepository.markRefreshError({ appId, advertiserId: entry.advertiserId, error }).catch(() => {});
+      }
+    }
+
+    const refreshed = [];
+    const failed = [];
+    for (const advertiserId of groups.values()) {
+      try {
+        refreshed.push(await this.refresh({ appId, advertiserId }));
+      } catch (error) {
+        const group = await this._loadSharedGroup({ appId, advertiserId }).catch(() => null);
+        for (const item of group ? group.credentials : [{ advertiserId }]) {
+          await this.tokenRepository.markRefreshError({ appId, advertiserId: item.advertiserId, error }).catch(() => {});
+        }
+        failed.push({ advertiserId, error: error.message });
       }
     }
     return { refreshed, failed };
   }
 
-  /**
-   * 授权状态概览。
-   *
-   * @returns {Promise<object>}
-   */
-  async status() {
-    const appId = String(this.env.TIKTOK_MARKETING_APP_ID || '').trim();
-    if (!appId) {
-      return { configured: false, appId: null, advertisers: [] };
-    }
+  async _loadSharedGroup({ appId, advertiserId }) {
     const advertisers = await this.tokenRepository.listAdvertisers({ appId });
+    const credentials = [];
+    for (const entry of advertisers) {
+      const credential = await this.tokenRepository.load({ appId, advertiserId: entry.advertiserId });
+      if (credential) credentials.push(credential);
+    }
+    const selected = credentials.find(item => item.advertiserId === String(advertiserId));
+    if (!selected) return { credentials: [] };
+    const fingerprint = tokenFingerprint(selected.accessToken, selected.refreshToken);
     return {
-      configured: true,
-      appId,
-      advertiserCount: advertisers.length,
-      advertisers,
+      credentials: credentials.filter(item =>
+        tokenFingerprint(item.accessToken, item.refreshToken) === fingerprint),
     };
   }
 
-  /**
-   * POST 一个 JSON 并解析响应。
-   *
-   * @param {string} url
-   * @param {object} body
-   * @returns {Promise<object>}
-   */
-  async _post(url, body) {
+  async _listAdvertiserIds(accessToken) {
+    const appId = this.appId();
+    const url = new URL(MARKETING_ADVERTISER_URL);
+    url.searchParams.set('app_id', appId);
+    url.searchParams.set('secret', this.appSecret());
+    let response;
+    try {
+      response = await this.fetch(url, { headers: { accept: 'application/json', 'Access-Token': accessToken } });
+    } catch (error) {
+      throw marketingError('TIKTOK_MARKETING_NETWORK_ERROR', `Marketing advertiser endpoint unreachable: ${error.message}`, 502);
+    }
+    const text = await response.text();
+    let payload;
+    try { payload = text ? JSON.parse(text) : {}; }
+    catch { throw marketingError('TIKTOK_MARKETING_ADVERTISER_NON_JSON', 'Marketing advertiser endpoint returned non-JSON', 502); }
+    if (!response.ok || (typeof payload.code === 'number' && payload.code !== 0)) {
+      throw marketingError('TIKTOK_MARKETING_ADVERTISER_FAILED', payload.message || `HTTP ${response.status}`, 502);
+    }
+    const data = payload.data || {};
+    const list = data.list || data.advertiser_ids || data.advertiserIds || [];
+    return Array.isArray(list)
+      ? list.map(item => String((item && typeof item === 'object' ? item.advertiser_id : item) || '')).filter(Boolean)
+      : [];
+  }
+
+  async _validAccessToken({ advertiserId }) {
+    const appId = this.appId();
+    const credential = await this.tokenRepository.load({ appId, advertiserId });
+    if (!credential) throw marketingError('TIKTOK_MARKETING_CREDENTIAL_MISSING', `No credential for advertiser ${advertiserId}`, 404);
+    if (credential.refreshable && credential.expiresAt
+      && new Date(credential.expiresAt).getTime() - 60 * 1000 <= this.now().getTime()) {
+      await this.refresh({ appId, advertiserId });
+      return (await this.tokenRepository.load({ appId, advertiserId })).accessToken;
+    }
+    return credential.accessToken;
+  }
+
+  async advertiserInfo({ advertiserId }) {
+    return this.client.advertiserInfo({ accessToken: await this._validAccessToken({ advertiserId }), advertiserId });
+  }
+
+  async gmvMaxStores({ advertiserId, page, pageSize }) {
+    return this.client.gmvMaxStoreList({ accessToken: await this._validAccessToken({ advertiserId }), advertiserId, page, pageSize });
+  }
+
+  async campaigns({ advertiserId, page, pageSize, filtering }) {
+    return this.client.campaigns({ accessToken: await this._validAccessToken({ advertiserId }), advertiserId, page, pageSize, filtering });
+  }
+
+  async storeProducts({ advertiserId, storeId, page, pageSize }) {
+    return this.client.storeProducts({ accessToken: await this._validAccessToken({ advertiserId }), advertiserId, storeId, page, pageSize });
+  }
+
+  async sparkAdsVideos({ advertiserId, page, pageSize }) {
+    return this.client.sparkAdsVideos({ accessToken: await this._validAccessToken({ advertiserId }), advertiserId, page, pageSize });
+  }
+
+  async status() {
+    const appId = String(this.env.TIKTOK_MARKETING_APP_ID || '').trim();
+    if (!appId) return { configured: false, appId: null, advertisers: [] };
+    const advertisers = await this.tokenRepository.listAdvertisers({ appId });
+    return { configured: true, appId, advertiserCount: advertisers.length, advertisers };
+  }
+
+  async _post(url, body, accessToken = null) {
     let response;
     try {
       response = await this.fetch(url, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        headers: {
+          'content-type': 'application/json', accept: 'application/json',
+          ...(accessToken ? { 'Access-Token': accessToken } : {}),
+        },
         body: JSON.stringify(body),
       });
     } catch (error) {
       throw marketingError('TIKTOK_MARKETING_NETWORK_ERROR', `Marketing token endpoint unreachable: ${error.message}`, 502);
     }
-
     const text = await response.text();
     let payload;
     try { payload = text ? JSON.parse(text) : {}; }
     catch { throw marketingError('TIKTOK_MARKETING_TOKEN_ENDPOINT_NON_JSON', 'Marketing token endpoint returned non-JSON', 502); }
-
     if (!response.ok || (typeof payload.code === 'number' && payload.code !== 0)) {
       const code = typeof payload.code === 'number' ? payload.code : null;
-      const message = payload.message || `Marketing token endpoint HTTP ${response.status}`;
-      const error = marketingError('TIKTOK_MARKETING_TOKEN_ENDPOINT_FAILED', message, 502);
+      const error = marketingError('TIKTOK_MARKETING_TOKEN_ENDPOINT_FAILED', payload.message || `HTTP ${response.status}`, 502);
       error.platformCode = code;
-      // 40001/40105 要能被上层区别对待：前者是凭据过期，后者是授权码问题。
       if (code === 40001) error.code = 'TIKTOK_MARKETING_TOKEN_INVALID';
       if (code === 40105) error.code = 'TIKTOK_MARKETING_AUTH_CODE_INVALID';
       throw error;
@@ -447,18 +343,16 @@ class TikTokMarketingOAuthService {
 
 module.exports = {
   ACCESS_TOKEN_TTL_SECONDS,
+  MARKETING_ADVERTISER_URL,
   MARKETING_AUTHORIZE_URL,
-  MARKETING_COOKIE_PATH,
   MARKETING_REFRESH_URL,
   MARKETING_TOKEN_URL,
+  STATE_TTL_SECONDS,
   TIKTOK_MARKETING_CALLBACK_PATH,
-  TIKTOK_MARKETING_COOKIE,
   TikTokMarketingOAuthService,
   buildAuthorizationUrl,
-  clearStateCookie,
   marketingError,
-  parseCookie,
   parseTokenPayload,
   resolveMarketingRedirectUrl,
-  stateCookie,
+  tokenFingerprint,
 };

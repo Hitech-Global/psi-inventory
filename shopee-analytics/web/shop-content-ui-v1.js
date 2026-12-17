@@ -650,9 +650,9 @@
     });
   }
 
-  function filterInputsTableNames(name) {
-    if (name === 'videos' || name === 'daily') return ['videos', 'daily'];
-    if (name === 'sessions' || name === 'live') return ['sessions', 'live'];
+  function activeGroupTables() {
+    if (activeTab === 'video') return ['videos', 'daily'];
+    if (activeTab === 'live') return ['sessions', 'live'];
     return ['affiliate', 'partners', 'contents'];
   }
 
@@ -679,7 +679,7 @@
         node.addEventListener(eventName, () => {
           apply(node.value == null ? '' : String(node.value));
           if (current) {
-            resetPages(filterInputsTableNames(currentTabTable()));
+            resetPages(activeGroupTables());
             repaintGroup(activeTab);
           }
         });
@@ -693,10 +693,6 @@
     bindValue('#contentAffiliateSearch', ['input'], value => { filters.affiliateQuery = value; });
     bindValue('#contentAffiliateChannel', ['change'], value => { filters.affiliateChannel = value; });
     bindValue('#contentAffiliateSource', ['change'], value => { filters.affiliateSource = value; });
-  }
-
-  function currentTabTable() {
-    return activeTab === 'video' ? 'videos' : activeTab === 'live' ? 'sessions' : 'affiliate';
   }
 
   function populateStatusOptions(data) {
