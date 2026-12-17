@@ -51,10 +51,31 @@ async function verifyGatewayDatabase(read){
  if(!r||r.role_name!=='psi_mcp_reader'||r.read_only!=='on'||r.rolcanlogin!==true||r.wac_access!==true||['rolsuper','rolbypassrls','rolcreatedb','rolcreaterole','rolreplication','rolinherit','has_parent_roles','can_write','purchase_price_access','order_number_access'].some(k=>r[k]!==false))throw Error('GATEWAY_DATABASE_ROLE_UNSAFE');
  await read('SELECT credential_id, token_hash, locations_json, countries_json FROM integration_credentials LIMIT 0',[]);
 }
+// Deployment shell only: no database adapter, credentials, tool registration, or business data.
+// Explicit standby is separate from readiness; release smoke expects status "ok", not "standby".
+function createStandbyGateway(express){
+ const app=express();app.disable('x-powered-by');
+ app.use((req,res,next)=>{
+  res.set('Cache-Control','private, no-store');res.set('X-Content-Type-Options','nosniff');
+  if(req.get('Origin')!==undefined)return res.status(403).json({error:{code:'FORBIDDEN'}});
+  next();
+ });
+ app.get('/healthz',(_req,res)=>res.json({status:'standby',ready:false}));
+ app.use((_req,res)=>res.status(503).json({error:{code:'GATEWAY_NOT_ENABLED'}}));
+ return app;
+}
 async function startGateway(env=process.env){
- if(env.PSI_INTEGRATIONS_GATEWAY_ENABLED!=='1')throw Error('Gateway explicitly disabled');
+ const enabled=env.PSI_INTEGRATIONS_GATEWAY_ENABLED==='1',standby=env.PSI_INTEGRATIONS_GATEWAY_STANDBY==='1';
+ if(!enabled&&!standby)throw Error('Gateway explicitly disabled');
+ if(enabled&&standby)throw Error('Conflicting gateway modes');
  const hosts=(env.PSI_INTEGRATIONS_GATEWAY_HOSTS||'').split(',').map(v=>v.trim()).filter(Boolean);
  const port=Number(env.PORT||3001);if(!Number.isInteger(port)||port<1||port>65535)throw Error('Invalid port');
+ if(standby){
+  if(env.PSI_INTEGRATIONS_DATABASE_URL)throw Error('Standby must not receive database credentials');
+  const server=createStandbyGateway(require('express')).listen(port,'0.0.0.0');
+  process.once('SIGTERM',()=>server.close());process.once('SIGINT',()=>server.close());
+  return server;
+ }
  const db=createReadPool({env});
  try{
   // Check the required schema without reading or logging any credential record.
@@ -68,4 +89,4 @@ async function startGateway(env=process.env){
  }catch(e){await db.close();throw e}
 }
 if(require.main===module)startGateway().catch(()=>{console.error('PSI gateway startup failed; check dedicated connection, schema and configuration');process.exitCode=1});
-module.exports={createServiceGateway,createReadPool,verifyGatewayDatabase,startGateway};
+module.exports={createServiceGateway,createStandbyGateway,createReadPool,verifyGatewayDatabase,startGateway};
