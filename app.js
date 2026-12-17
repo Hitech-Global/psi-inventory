@@ -520,7 +520,15 @@ function renderIntegrationSettingsPage(){
   window.PsiIntegrationNavigation.enter({host,user:currentUser,language:typeof getLang==='function'?getLang():'zh',scrollContainer:document.querySelector('.content'),isCurrent:()=>currentPage==='integration-settings'&&window.PsiIntegrationNavigation.allowed(currentUser)});
 }
 // --- 顶部导航 ---
+function syncMcpTopEntry(){
+  const entry=document.getElementById('mcp-top-entry');
+  if(!entry)return;
+  entry.hidden=!(window.PsiIntegrationNavigation?.allowed(currentUser)===true);
+  if(currentPage==='integration-settings'&&!entry.hidden)entry.setAttribute('aria-current','page');
+  else entry.removeAttribute('aria-current');
+}
 function renderTopNav(){
+  syncMcpTopEntry();
   let html='';
   NAV_MODULES.forEach(m=>{
     // 只显示有权限访问至少一项的模块
@@ -603,6 +611,7 @@ function showPage(page){
   if(_ov&&(_ov.classList.contains('ci-mode')||_ov.classList.contains('wac-mode'))) closeModal();
   if(typeof releasePageTransientResources==='function')releasePageTransientResources(currentPage);
   currentPage=page;
+  syncMcpTopEntry();
   // 自动切换到页面所属的模块
   const pageModule=PAGE_TO_MODULE[page];
   if(pageModule&&pageModule!==currentModule){
