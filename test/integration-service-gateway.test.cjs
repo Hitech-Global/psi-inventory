@@ -5,7 +5,7 @@ const {DatabaseSync}=require('node:sqlite');
 const {Client}=require('@modelcontextprotocol/sdk/client/index.js');
 const {StreamableHTTPClientTransport}=require('@modelcontextprotocol/sdk/client/streamableHttp.js');
 const {SCHEMA,createCredentialStore}=require('../integrations/credential-store');
-const {createServiceGateway,createReadPool,verifyGatewayDatabase,startGateway}=require('../integrations/service-gateway');
+const {createServiceGateway,createStandbyGateway,createReadPool,verifyGatewayDatabase,startGateway}=require('../integrations/service-gateway');
 test('standalone gateway shares credentials with admin store, exposes only read endpoints and revokes access immediately',async t=>{
  const db=new DatabaseSync(':memory:');t.after(()=>db.close());db.exec(SCHEMA);
  db.exec("CREATE TABLE skus(id TEXT,sku_code TEXT,product_name TEXT,brand TEXT,category TEXT,model TEXT,barcode TEXT,status TEXT,lifecycle_status TEXT); INSERT INTO skus VALUES('1','RDM724','Mouse','Redragon','Mouse','M724','00123','active','active')");
@@ -49,4 +49,16 @@ test('gateway startup fails closed if database identity, privileges or transacti
  for(const change of [{role_name:'postgres'},{read_only:'off'},{rolcanlogin:false},{rolbypassrls:true},{has_parent_roles:true},{can_write:true},{purchase_price_access:true},{order_number_access:true},{wac_access:false}]){
   let n=0;await assert.rejects(verifyGatewayDatabase(async()=>{n++;return [{...row,...change}]}),/GATEWAY_DATABASE_ROLE_UNSAFE/);assert.equal(n,1);
  }
+});
+
+test('standby has no data routes, no login and cannot accept database configuration',async t=>{
+ const app=createStandbyGateway(express),http=app.listen(0,'127.0.0.1');t.after(()=>new Promise(r=>http.close(r)));await once(http,'listening');
+ const url='http://127.0.0.1:'+http.address().port;
+ let r=await fetch(url+'/healthz');assert.equal(r.status,200);assert.deepEqual(await r.json(),{status:'standby',ready:false});
+ for(const route of ['/mcp','/api/integrations/v1/skus','/api/integrations/admin/v1/credentials']){
+  r=await fetch(url+route);assert.equal(r.status,503);assert.deepEqual(await r.json(),{error:{code:'GATEWAY_NOT_ENABLED'}});
+ }
+ r=await fetch(url+'/healthz',{headers:{Origin:'https://untrusted.example'}});assert.equal(r.status,403);
+ await assert.rejects(startGateway({PSI_INTEGRATIONS_GATEWAY_STANDBY:'1',PSI_INTEGRATIONS_GATEWAY_ENABLED:'1'}),/Conflicting/);
+ await assert.rejects(startGateway({PSI_INTEGRATIONS_GATEWAY_STANDBY:'1',PSI_INTEGRATIONS_DATABASE_URL:'fixture'}),/must not receive/);
 });
