@@ -141,3 +141,31 @@ test('first connection workflow loads independently while gateway health is pend
  assert.ok(a.q('.psi-int-list').compareDocumentPosition(a.q('.psi-int-capabilities'))&a.w.Node.DOCUMENT_POSITION_FOLLOWING);
  resolveHealth({status:'ok'});await tick();assert.equal(a.q('.psi-int-service-state').dataset.state,'ok');
 });
+
+test('app preset recommends only SKU; brand search retains selected brands and explicit authorization summary',async t=>{
+ let issued;
+ const a=setup(t,{list:async()=>[],issue:async data=>{issued=data;return {token:'fixture',credential_id:'new'}},revoke:async()=>{}});
+ await tick();assert.match(a.host.textContent,/Create your first independent connection/);
+ a.click('Create credential');
+ const dlg=a.q('dialog');
+ a.click('After-sales',dlg);
+ assert.equal(a.q('#psi-int-client').value,'aftersales-catalog');
+ const fields=a.fieldset('Data permissions');
+ assert.equal(fields.querySelectorAll('input:checked').length,1);
+ assert.equal(fields.querySelector('input:checked').dataset.scope,'sku:read');
+ assert.equal(a.fieldset('Country & warehouse').hidden,true);
+ assert.equal(a.button('Create',dlg).disabled,true);
+ assert.match(dlg.textContent,/Select the authorized brands/);
+ const brands=a.fieldset('Brands');
+ const brandInputs=brands.querySelectorAll('input[type=checkbox]');
+ a.change(brandInputs[0],true);
+ const search=brands.querySelector('input[type=search]');
+ a.change(search,'netac');
+ assert.equal(brandInputs[0].closest('label').hidden,false);
+ assert.equal(brandInputs[1].closest('label').hidden,false);
+ assert.match(a.q('.psi-int-summary').textContent,/Redragon/);
+ assert.match(a.q('.psi-int-summary').textContent,/Read-only/);
+ assert.equal(a.button('Create',dlg).disabled,false);
+ a.click('Create',dlg);await tick();
+ assert.deepEqual(issued.scopes,['sku:read']);assert.deepEqual(issued.brands,['Redragon']);assert.deepEqual(issued.locations,[]);
+});
