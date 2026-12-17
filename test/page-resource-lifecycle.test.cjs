@@ -67,10 +67,10 @@ test('sales page starts data read before filter metadata resolves',async()=>{
  const calls=[],table={},d=deferred();
  const ctx={currentPage:'outbound',document:{getElementById:id=>id==='sr-table'?table:id==='content-inner'?{}:null},
  t:(_k,v)=>v,hasPermission:()=>false,api(url){calls.push(url);return d.promise;},
- loadSales(){calls.push('list');},console};
+ updateSalesBatchBar(){calls.push('selection');},loadSales(){calls.push('list');},console};
  vm.runInNewContext(section(app,'let salesDataCache = [];','let salesCurrentPage = 1;'),ctx);
  const p=ctx.renderOutbound();
- assert.deepEqual(calls,['list','/api/sales-records/filter-options']);
+ assert.deepEqual(calls,['selection','list','/api/sales-records/filter-options']);
  d.resolve({});await p;
 });
 test('older sales responses and responses for departed pages cannot overwrite current table',async()=>{
