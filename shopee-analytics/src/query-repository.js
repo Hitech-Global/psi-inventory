@@ -890,6 +890,50 @@ class ShopeeQueryRepository {
   }
 
   /**
+   * 联盟营销 · 内容快照合计（播放 / 点赞 / 评论按内容去重后的口径）。
+   *
+   * ★ AMS 的 get_content_performance 里，同一条内容的 views / likes / comments
+   *   跨天是同一个数 —— 那是「截至统计日的累计快照」，不是当天新增；
+   *   只有订单、销量、销售额是按天发生的。
+   *   ★ 所以「内容播放」不能拿每天的行相加（同一条内容会被重复计好几次），
+   *   要把每条内容取日期范围内的最新一天，再合计。
+   */
+  async getAffiliateContentSnapshot({ shopIds = null, startDate = null, endDate = null } = {}) {
+    const params = [shopIds];
+    const dateSql = contentDateSql('c.event_date', startDate, endDate, params);
+    const result = await this.pool.query(
+      `WITH latest AS (
+         SELECT DISTINCT ON (c.shop_id, c.content_id)
+                c.shop_id, c.content_id, c.event_date, c.views, c.likes, c.comments
+         FROM shopee_affiliate_content_daily c
+         WHERE ($1::bigint[] IS NULL OR c.shop_id = ANY($1::bigint[]))${dateSql}
+         ORDER BY c.shop_id, c.content_id, c.event_date DESC
+       )
+       SELECT count(*)::int AS contents,
+              SUM(latest.views) AS views,
+              SUM(latest.likes) AS likes,
+              SUM(latest.comments) AS comments,
+              max(latest.event_date)::text AS latest_date
+       FROM latest`,
+      params,
+    );
+    const row = result.rows[0] || {};
+    const optional = value => {
+      if (value === null || value === undefined || value === '') return null;
+      const number = Number(value);
+      return Number.isFinite(number) ? number : null;
+    };
+    const contents = Number(row.contents) || 0;
+    return {
+      contents,
+      views: contents ? optional(row.views) : 0,
+      likes: contents ? optional(row.likes) : 0,
+      comments: contents ? optional(row.comments) : 0,
+      latestDate: row.latest_date ? String(row.latest_date).slice(0, 10) : null,
+    };
+  }
+
+  /**
    * 联盟营销 · 每个达人的按天明细。
    */
   async listAffiliatePartners({ shopIds = null, limit = 400, startDate = null, endDate = null } = {}) {

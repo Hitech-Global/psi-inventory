@@ -2758,7 +2758,7 @@ function createShopeeAnalyticsRouter({
       const limitFor = (fallback, cap) => Math.min(requested || fallback, cap);
       // ★ 每张表的条数上限给足，页面在前端翻页；真不够时接口会带回 total 让页面明说被截断。
       const [videos, videoDaily, sessions, shopLivestreamDaily, affiliateDaily,
-        affiliateContent, affiliatePartners, coverage] = await Promise.all([
+        affiliateContent, affiliatePartners, coverage, affiliateContentSnapshot] = await Promise.all([
         queryRepository.listVideoPerformance({ shopIds: allowed, limit: limitFor(1000, 3000), startDate, endDate }),
         queryRepository.listVideoDaily({ shopIds: allowed, limit: limitFor(1000, 3000), startDate, endDate }),
         queryRepository.listLivestreamSessions({ shopIds: allowed, limit: limitFor(1000, 3000), startDate, endDate }),
@@ -2769,6 +2769,11 @@ function createShopeeAnalyticsRouter({
         queryRepository.listAffiliatePartners({ shopIds: allowed, limit: limitFor(5000, 10000), startDate, endDate }),
         // ★ 不受日期筛选影响的库内日期覆盖 —— 当前区间为空时用来解释「数据没丢，只是不在这几天」。
         queryRepository.getShopContentCoverage({ shopIds: allowed }),
+        // ★ 内容播放的去重口径：同一条内容的 views 跨天是同一个快照，
+        //   按天相加会重复计，所以由库里按内容取最新一天再合计。
+        typeof queryRepository.getAffiliateContentSnapshot === 'function'
+          ? queryRepository.getAffiliateContentSnapshot({ shopIds: allowed, startDate, endDate })
+          : Promise.resolve(null),
       ]);
       const byId = new Map(shops.map(row => [Number(row.shopId), row]));
       const totalOf = rows => (rows && Number.isFinite(rows.total) ? rows.total : (rows ? rows.length : 0));
@@ -2803,6 +2808,8 @@ function createShopeeAnalyticsRouter({
         shopLivestreamDaily: withShop(shopLivestreamDaily),
         affiliateDaily: withShop(affiliateDaily),
         affiliateContent: withShop(affiliateContent),
+        // ★ 内容播放的快照合计（按内容去重），页面顶部「内容播放」用它，不再拿按天的 content_views 相加。
+        affiliateContentSnapshot: affiliateContentSnapshot || null,
         affiliatePartners: withShop(affiliatePartners),
         // ★ 库里的真实总条数；列表条数 < total 就说明这次只载入了最近的一部分，
         //   页面要把它说出来，不能让读者把截断后的条数当成全部。

@@ -261,7 +261,7 @@
     // ★ 三个页签与联盟营销页签
     ['短视频', 'Short Videos'], ['联盟营销', 'Affiliate Marketing'], ['联盟营销日报', 'Affiliate daily'],
     ['来源', 'Source'], ['联盟 GMV', 'Affiliate GMV'], ['预估佣金', 'Est. commission'],
-    ['新买家', 'New buyers'], ['内容数', 'Content items'], ['内容播放', 'Content views'],
+    ['新买家', 'New buyers'], ['内容数', 'Content items'], ['内容播放', 'Content views'], ['播放', 'Views'],
     ['内容观众', 'Content viewers'], ['内容点赞', 'Content likes'], ['内容评论', 'Content comments'],
     ['内容订单', 'Content orders'], ['内容销量', 'Content units'], ['达人人数', 'Affiliates'],
     ['达人销售额', 'Affiliate sales'], ['达人订单', 'Affiliate orders'], ['达人点击', 'Affiliate clicks'],

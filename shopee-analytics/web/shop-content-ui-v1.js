@@ -433,6 +433,33 @@
     return seen.size || rows.length;
   }
 
+  /**
+   * 内容播放（按内容去重的快照口径）。
+   *
+   * ★ AMS 内容表现里的 views 是同一条内容截至统计日的累计播放快照 ——
+   *   同一条内容在多天各有一行、数值跨天几乎不变，拿每天的 content_views
+   *   相加会把同一条内容重复计好几次。
+   *   优先用接口给的快照合计（库里每条内容取最新一天再合计）；
+   *   没有这个字段时退回页面上的内容明细，按店铺 + 内容 ID 去重取最新一天。
+   */
+  function affiliateContentViews(data) {
+    const snapshot = data && data.affiliateContentSnapshot;
+    if (snapshot && snapshot.views !== undefined) {
+      return isMissing(snapshot.views) ? null : Number(snapshot.views);
+    }
+    const latest = new Map();
+    for (const row of (data && data.affiliateContent) || []) {
+      if (isMissing(row.views)) continue;
+      const key = `${row.shopId || ''}|${row.contentId || ''}`;
+      const prev = latest.get(key);
+      if (!prev || String(row.eventDate || '') > String(prev.eventDate || '')) latest.set(key, row);
+    }
+    if (!latest.size) return null;
+    let total = 0;
+    for (const row of latest.values()) total += Number(row.views) || 0;
+    return total;
+  }
+
   function summaryCards(data, tab) {
     const shops = data.shops || [];
     const missingFx = (data.fx && data.fx.missingCurrencies) || [];
@@ -479,7 +506,7 @@
         { label: '买家', value: formatNumber(sumOf(rows, 'buyers')), hint: '来自 AMS 同步的行' },
         { label: '新买家', value: formatNumber(sumOf(rows, 'newBuyers')), hint: '来自 AMS 同步的行' },
         { label: '商品点击', value: formatNumber(sumOf(rows, 'productClicks')), hint: '联盟推广带来的点击' },
-        { label: '内容播放', value: formatNumber(sumOf(rows, 'contentViews')), hint: '内容（视频 / 直播）' },
+        { label: '内容播放', value: formatNumber(affiliateContentViews(data)), hint: '每条内容取最新快照合计，不按天累加' },
         { label: '内容订单', value: formatNumber(sumOf(rows, 'contentOrders')), hint: '内容带来的订单' },
       ];
     }
@@ -1104,7 +1131,7 @@
     { key: 'newBuyers', label: '新买家', num: true, sortValue: row => row.newBuyers, cell: row => escapeHtml(formatNumber(row.newBuyers)), exportValue: row => row.newBuyers },
     { key: 'productClicks', label: '商品点击', num: true, group: 'convert', sortValue: row => row.productClicks, cell: row => escapeHtml(formatNumber(row.productClicks)), exportValue: row => row.productClicks },
     { key: 'contentCount', label: '内容数', num: true, sortValue: row => row.contentCount, cell: row => escapeHtml(formatNumber(row.contentCount)), exportValue: row => row.contentCount },
-    { key: 'contentViews', label: '内容播放', num: true, sortValue: row => row.contentViews, cell: row => escapeHtml(formatNumber(row.contentViews)), exportValue: row => row.contentViews },
+    { key: 'contentViews', label: '内容播放', num: true, title: '当天有表现的内容各自的累计播放相加（同一条内容跨天会重复，不能按天累加）', sortValue: row => row.contentViews, cell: row => escapeHtml(formatNumber(row.contentViews)), exportValue: row => row.contentViews },
     { key: 'contentViewers', label: '内容观众', num: true, sortValue: row => row.contentViewers, cell: row => escapeHtml(formatNumber(row.contentViewers)), exportValue: row => row.contentViewers },
     { key: 'contentLikes', label: '内容点赞', num: true, sortValue: row => row.contentLikes, cell: row => escapeHtml(formatNumber(row.contentLikes)), exportValue: row => row.contentLikes },
     { key: 'contentComments', label: '内容评论', num: true, sortValue: row => row.contentComments, cell: row => escapeHtml(formatNumber(row.contentComments)), exportValue: row => row.contentComments },
@@ -1176,7 +1203,7 @@
     { key: 'affiliateName', label: '达人', visible: false, csvLabel: '达人', exportValue: row => row.affiliateName || row.affiliateUsername },
     { key: 'products', label: '商品数', visible: false, csvLabel: '商品数', exportValue: row => row.products },
     { key: 'postTime', label: '发布', num: true, csvLabel: '发布', sortValue: row => row.postTime || '', cell: row => escapeHtml(row.postTime ? formatDateTime(row.postTime) : '—'), exportValue: row => row.postTime },
-    { key: 'views', label: '视频', num: true, group: 'watch', csvLabel: '播放', sortValue: row => row.views, cell: row => escapeHtml(formatNumber(row.views)), exportValue: row => row.views },
+    { key: 'views', label: '播放', num: true, group: 'watch', csvLabel: '播放', title: 'AMS views：该内容截至统计日的累计播放次数（不是曝光数，也不是当天新增）', sortValue: row => row.views, cell: row => escapeHtml(formatNumber(row.views)), exportValue: row => row.views },
     { key: 'likes', label: '点赞', num: true, sortValue: row => row.likes, cell: row => escapeHtml(formatNumber(row.likes)), exportValue: row => row.likes },
     { key: 'comments', label: '评论', num: true, sortValue: row => row.comments, cell: row => escapeHtml(formatNumber(row.comments)), exportValue: row => row.comments },
     { key: 'orders', label: '订单', num: true, group: 'convert', sortValue: row => row.orders, cell: row => escapeHtml(formatNumber(row.orders)), exportValue: row => row.orders },
@@ -1221,7 +1248,8 @@
     contents: {
       columns: contentColumns, head: '#contentAffiliateContentHead', body: '#contentAffiliateContentBody',
       meta: '#contentAffiliateContentMeta', pagerPrefix: 'contentAffiliateContent', totalKey: 'affiliateContent',
-      empty: '还没有内容明细。授权 Affiliate Marketing 应用并同步后，这里会显示每条联盟内容（视频 / 直播）每天的播放与成交。',
+      metaExtra: () => '播放 / 点赞 / 评论为内容累计快照，跨天不要相加',
+      empty: '还没有内容明细。授权 Affiliate Marketing 应用并同步后，这里会显示每条联盟内容（视频 / 直播）的播放与成交。',
     },
   };
 
