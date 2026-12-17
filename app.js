@@ -5495,7 +5495,6 @@ async function loadInv(filterOverride){
     invDataCache = data;
     invAllFilteredIds = data.map(d=>d.id);
     invSelectAllMode = false;
-    updateInvBatchBar();
 
     // 构建国家→货币信息映射
     // 后端 rate 现在是 cnyToForeign（1 CNY = X 本国货币）
@@ -5600,6 +5599,7 @@ async function loadInv(filterOverride){
     const invTable=document.getElementById('inv-table');
     if(!invTable) return; // 竞态/页面切换时容器可能已不存在，静默退出避免 null 报错
     invTable.innerHTML = buildInvTableHTML(data, cols, invAllFilteredIds.length, fmtLocalMoney, fmtCnyMoney);
+    updateInvBatchBar();
     syncInvHeader();
     renderInvCards(data, countryCurrency, c);
     window._invFinancialLoadPromise = loadInvFinancialValues(_invUrl, mySeq, data, countryCurrency, c);
@@ -6121,6 +6121,8 @@ async function renderOutbound(){
   salesDataCache = []; salesAllFilteredIds = []; salesSelectAllMode = false;
   document.getElementById('content-inner').innerHTML=
     t('html.renderOutbound', '<div id="flash-container"></div><div class="filter-bar"><div class="filter-form"><div class="filter-group"><label>来源系统</label><select id="sr-ss"><option value="">全部</option></select></div><div class="filter-group"><label>国家</label><select id="sr-co"><option value="">全部</option></select></div><div class="filter-group"><label>渠道</label><select id="sr-sp"><option value="">全部</option></select></div><div class="filter-group"><label>品牌</label><select id="sr-b"><option value="">全部</option></select></div><div class="filter-group"><label>SKU搜索</label><input type="text" id="sr-sk" class="form-control" placeholder="SKU（支持部分/大小写不敏感）"></div><div class="filter-group"><label>有效订单</label><select id="sr-iv"><option value="">全部</option><option value="1">有效</option><option value="0">无效</option></select></div><div class="filter-group"><label>开始日期</label><input type="date" id="sr-sd" class="form-control"></div><div class="filter-group"><label>结束日期</label><input type="date" id="sr-ed" class="form-control"></div><div class="filter-actions"><button class="btn btn-primary btn-sm" onclick="salesResetPage();loadSales()">搜索</button>{v1}</div></div></div><div id="sr-batch-bar" style="display:none;background:var(--bg-card,#fff);border:1px solid var(--border,#e0e0e0);border-radius:8px;padding:10px 16px;margin-bottom:12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span id="sr-batch-count" style="font-weight:600;margin-right:8px"></span>{v2}<button class="btn btn-sm btn-secondary" onclick="salesBatchExport()">📊 导出</button><button class="btn btn-sm btn-secondary" onclick="salesClearSelection()" style="margin-left:auto">取消选择</button></div><div class="table-section"><div class="table-section-title"><div class="table-section-title-left">🛒 销售明细</div></div><div id="sr-table"></div></div>', {v1: hasPermission('outbound_import')?t('gen.L3164.1','<button class="btn btn-secondary btn-sm" onclick="openSalesBatchImport()">📥 导入</button>'):'', v2: hasPermission('outbound_delete')?'<button class="btn btn-sm btn-danger" onclick="salesDeleteSelected()">🗑 删除</button>':''});
+  // Normalize the localized template's initial bulk-toolbar visibility.
+  updateSalesBatchBar();
   // Load the first page independently of filter metadata.
   const pageTable=document.getElementById('sr-table');
   loadSales();
@@ -6182,7 +6184,6 @@ async function loadSales(opts){
       salesAllFilteredIds = data.map(d=>d.id);
       salesSelectAllMode = false;
     }
-    updateSalesBatchBar();
     const cols = [t("po.018", "来源系统"),t("po.019", "订单号"),t("col.order_date", "下单日期"),t("col.country", "国家"),t("col.channel", "渠道"),t("app.112", "\u54c1\u724c"),'SKU',t("app.232", "\u4ea7\u54c1\u540d"),t("col.quantity", "数量"),t("app.640", "\u6709\u6548\u8ba2\u5355"),t("po.022", "\u539f\u59cb\u8ba2\u5355\u72b6\u6001"),t("col.remark", "备注")];
     const _srTable=document.getElementById('sr-table'); if(!_srTable) return;
     const totalPages=Math.ceil(totalCount/SALES_PAGE_SIZE);
@@ -6205,6 +6206,7 @@ async function loadSales(opts){
         +'<td style="max-width:120px;overflow:hidden;text-overflow:ellipsis" title="'+esc(r.original_order_status||'')+'">'+esc(r.original_order_status||'-')+'</td>'
         +'<td style="max-width:120px;overflow:hidden;text-overflow:ellipsis" title="'+esc(r.remark||'')+'">'+esc(r.remark||'')+'</td>'
       +'</tr>').join('')})+paginationHtml;
+    updateSalesBatchBar();
   }catch(e){if(requestSeq===_salesLoadSeq&&currentPage==='outbound'&&document.getElementById('sr-table')===pageTable)showFlash(e.message,'danger')}
 }
 
