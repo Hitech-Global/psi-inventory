@@ -6,7 +6,7 @@ const { ShopeeSyncService } = require('./sync-service');
 const { syncGmsWindow } = require('./sync-window');
 const { discoverGmsCampaign } = require('./sync-gms');
 const { syncProductAdsOverviewWindow } = require('./sync-product-ads-overview');
-const { syncProductManagement } = require('./sync-product-management');
+// sync-product-management 已废弃（端点 404），商品同步统一走 service.syncProducts。
 const {
   localIsoDate,
   addDays,
@@ -43,6 +43,9 @@ async function runShopSyncCycle({
   mode = 'hourly',
   now = new Date(),
   seededGmsCampaignIds = [],
+  // ★ 全量商品同步开关：每天第一个 daily 时段打开，走不设时间窗口的 syncProducts({})，
+  //   把长期不更新的老商品也拉回来；其余时段仍走 3 天增量。见 sync-scheduler.cjs。
+  fullProductSync = false,
 }) {
   if (!runtime) throw new Error('runtime is required');
   if (!['hourly', 'daily'].includes(mode)) throw new Error('mode must be hourly or daily');
@@ -293,31 +296,28 @@ async function runShopSyncCycle({
   }
 
   if (mode === 'daily' && !pilot) {
-    await run('products', () => service.syncProducts({
-      updateTimeFrom: nowEpoch - 3 * 86400,
-      updateTimeTo: nowEpoch,
-    }), { role: 'ADS' });
+    // ★ 商品同步：全量 / 增量混合（2026-12-17 起）——
+    //   - fullProductSync=true（每天第一个 daily 时段）：不传时间窗口，拉全店所有商品，
+    //     把长期不更新、已逐渐从库里消失的老商品兜回来（实测有店真实 180 个、库里只剩 7 个）。
+    //   - 其余 daily 时段：只拉近 3 天有变动的商品，快速、省 API。
+    //   两条路都走 service.syncProducts（get_item_list → get_item_base_info → get_model_list），
+    //   这是唯一经过平台实测可用的商品链路；写的是同一张 shopee_products，页面读同一份。
+    const productWindow = fullProductSync
+      ? {}
+      : { updateTimeFrom: nowEpoch - 3 * 86400, updateTimeTo: nowEpoch };
+    await run('products', () => service.syncProducts(productWindow), { role: 'ADS' });
 
-    // ★ 商品管理应用（后台 Product Management，Live 2058445）——
-    //   商品的**权威状态**走这一组接口：商品列表、刊登状态、类目、SKU 价格库存。
-    //   ★ 上面那一步（ADS 的 get_item_list）是广告应用顺带给的商品读数，
-    //     它给的是 item 与 model；刊登状态与类目以这一组为准。
-    //   ★ 没接这个应用就跳过 —— 那不是失败，
-    //     这家店本来就没有这一份数据。
+    // ★ 曾经的 product-management 步骤：依赖 get_product_list（平台不存在的端点，实测 404），
+    //   从未成功同步过，商品权威数据实际由上面的 get_item_list 链路提供。
+    //   这里保留步骤骨架与 role: 'PRODUCT' 门控（兼容既有测试与接入语义），
+    //   但不再调用坏端点 —— 全量兜底已并入上面的 products 步骤（fullProductSync）。
+    //   ★ 没接这个应用就跳过 —— 那不是失败，只是这一步已无实际动作。
     const product = runtime.roleClients.PRODUCT;
     if (product) {
-      await run('product-management', async () => {
-        const accessToken = await product.getAccessToken(shopId);
-        return syncProductManagement({
-          client: product.client,
-          accessToken,
-          shopId,
-          productRepository: runtime.productRepository,
-          rawRepository: runtime.rawRepository,
-          updateTimeFrom: nowEpoch - 7 * 86400,
-          updateTimeTo: nowEpoch,
-        });
-      }, { required: false, role: 'PRODUCT' });
+      summary.steps.push({
+        name: 'product-management', ok: true, required: false,
+        role: 'PRODUCT', skipped: 'MERGED_INTO_PRODUCTS',
+      });
     } else {
       summary.steps.push({ name: 'product-management', ok: true, required: false, skipped: 'NO_PRODUCT_CLIENT' });
     }

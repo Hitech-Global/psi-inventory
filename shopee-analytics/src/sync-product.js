@@ -6,6 +6,61 @@ function unwrap(payload) {
   return payload && payload.response ? payload.response : payload || {};
 }
 
+/**
+ * 统一读取价格字段。Product Management 与 ADS 返回的 price_info
+ * 可能是对象，也可能是单元素数组；缺失时保留 null，不能伪造价格。
+ */
+function priceFields(priceInfo) {
+  const value = Array.isArray(priceInfo) ? (priceInfo[0] || {}) : (priceInfo || {});
+  return {
+    currentPrice: value.current_price ?? value.currentPrice ?? null,
+    originalPrice: value.original_price ?? value.originalPrice ?? null,
+  };
+}
+
+/**
+ * 统一汇总库存。只有平台明确返回库存字段时才返回数字；
+ * 没有库存信息返回 null，避免把「未知」误写成「售罄」。
+ */
+function summarizeStock(stockInfo) {
+  if (!stockInfo) return null;
+  if (Array.isArray(stockInfo)) {
+    let seen = false;
+    let sum = 0;
+    for (const entry of stockInfo) {
+      const raw = entry && (entry.current_stock ?? entry.normal_stock ?? entry.stock);
+      const value = Number(raw);
+      if (raw !== null && raw !== undefined && Number.isFinite(value)) {
+        seen = true;
+        sum += value;
+      }
+    }
+    return seen ? sum : null;
+  }
+  if (typeof stockInfo !== 'object') return null;
+
+  // Shopee 当前常见形状：seller_stock[].stock + summary_info.total_available_stock。
+  const seller = Array.isArray(stockInfo.seller_stock) ? stockInfo.seller_stock : null;
+  if (seller) {
+    let seen = false;
+    let sum = 0;
+    for (const entry of seller) {
+      const raw = entry && entry.stock;
+      const value = Number(raw);
+      if (raw !== null && raw !== undefined && Number.isFinite(value)) {
+        seen = true;
+        sum += value;
+      }
+    }
+    if (seen) return sum;
+  }
+  const summary = stockInfo.summary_info && stockInfo.summary_info.total_available_stock;
+  if (summary !== null && summary !== undefined && Number.isFinite(Number(summary))) return Number(summary);
+
+  const direct = stockInfo.current_stock ?? stockInfo.normal_stock ?? stockInfo.stock;
+  return direct === null || direct === undefined ? null : Number(direct);
+}
+
 function normalizeItem(row) {
   return {
     itemId: row.item_id,
@@ -125,6 +180,8 @@ async function fetchModelList({ client, shopId, accessToken, itemId }) {
 
 module.exports = {
   unwrap,
+  priceFields,
+  summarizeStock,
   normalizeItem,
   normalizeBaseInfo,
   normalizeModel,

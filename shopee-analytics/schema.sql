@@ -446,6 +446,21 @@ CREATE TABLE IF NOT EXISTS shopee_products (
   PRIMARY KEY (shop_id, item_id)
 );
 
+-- 商品主图（从 raw_json 提取，页面显示缩略图）与类目名称（由类目树映射）。
+-- 用 ADD COLUMN IF NOT EXISTS，已有库重建 schema 时幂等。
+ALTER TABLE shopee_products
+  ADD COLUMN IF NOT EXISTS image_urls JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE shopee_products
+  ADD COLUMN IF NOT EXISTS category_name TEXT;
+
+-- 类目树：get_category 拍平后的 category_id → 名称，供商品明细显示。
+CREATE TABLE IF NOT EXISTS shopee_categories (
+  category_id BIGINT PRIMARY KEY,
+  category_name TEXT,
+  parent_category_id BIGINT,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS shopee_product_models (
   shop_id BIGINT NOT NULL,
   item_id BIGINT NOT NULL,

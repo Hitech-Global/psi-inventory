@@ -400,6 +400,31 @@ const TEXT = {
       editSaved: '已保存',
       editFailed: '保存失败',
       editRequired: '这一项不能为空',
+      // ★ 增强编辑字段
+      editCurrency: '币种',
+      editSortOrder: '排序',
+      editTimezone: '时区',
+      editTimezoneHint: '留空 = 按国家自动推断时区；填了（如 Asia/Jakarta）就钉死为这个值。',
+      editOperatorLabel: '运营标签（API 店铺名）',
+      editImportSourceShopName: '导入源店铺名',
+      editAnalyticsStartDate: '分析起始日期',
+      editCurrencyHint: '三位字母代码，如 IDR / MYR / THB',
+      // ★ 彻底删除店铺
+      deleteShop: '删除',
+      deleteTitle: '彻底删除店铺',
+      deleteSub: '会永久删除这家店在本系统里的全部数据，不可撤销。',
+      deleteWarning: '⚠️ 此操作不可逆：这家店的档案、授权令牌、以及所有历史数据都会从数据库永久清除。',
+      deleteImpactTotal: ({ rows, tables }) => `将删除 ${tables} 张表、共 ${rows} 条记录：`,
+      deleteImpactEmpty: '这家店在系统里没有查到关联数据（仅删除档案本身）。',
+      deleteConfirmLabel: ({ name }) => `请输入店名「${name}」以确认删除：`,
+      deleteConfirmPlaceholder: '输入店名',
+      deleteConfirmBtn: '彻底删除',
+      deleteCancel: '取消',
+      deleteDeleting: '正在删除…',
+      deleteDone: '已删除',
+      deleteFailed: '删除失败',
+      deleteNeedMatch: '店名不一致，无法删除',
+      deleteBackupNote: ({ file }) => `删除前已备份：delete-backups/${file}`,
       // ★ 3PF 重新授权的提醒 ——
       //   平台一次授权返回的令牌**只覆盖被勾选的店**。
       //   同一个卖家账号下挂着好几家店时，
@@ -547,6 +572,31 @@ const TEXT = {
       editSaved: 'Saved',
       editFailed: 'Could not save',
       editRequired: 'This one cannot be empty',
+      // Enhanced edit fields
+      editCurrency: 'Currency',
+      editSortOrder: 'Sort order',
+      editTimezone: 'Timezone',
+      editTimezoneHint: 'Leave empty to infer the timezone from the country; fill it in (e.g. Asia/Jakarta) to pin it.',
+      editOperatorLabel: 'Operator label (API shop name)',
+      editImportSourceShopName: 'Import source shop name',
+      editAnalyticsStartDate: 'Analytics start date',
+      editCurrencyHint: 'Three-letter code, e.g. IDR / MYR / THB',
+      // Permanent shop deletion
+      deleteShop: 'Delete',
+      deleteTitle: 'Delete this shop permanently',
+      deleteSub: 'Permanently removes every record of this shop in this system. This cannot be undone.',
+      deleteWarning: '⚠️ This is irreversible: the shop profile, its authorization tokens and all historical data are permanently erased from the database.',
+      deleteImpactTotal: ({ rows, tables }) => `This will delete ${rows} rows across ${tables} tables:`,
+      deleteImpactEmpty: 'No related data was found for this shop (only the profile itself will be removed).',
+      deleteConfirmLabel: ({ name }) => `Type the shop name "${name}" to confirm:`,
+      deleteConfirmPlaceholder: 'Shop name',
+      deleteConfirmBtn: 'Delete permanently',
+      deleteCancel: 'Cancel',
+      deleteDeleting: 'Deleting…',
+      deleteDone: 'Deleted',
+      deleteFailed: 'Could not delete',
+      deleteNeedMatch: 'The name does not match',
+      deleteBackupNote: ({ file }) => `Backed up before deletion: delete-backups/${file}`,
       reauthorizeGroupWarn: ({ group, size, names }) => `This shop is on the seller account "${group}", which has ${size} shops:\n${names}\n\n`
         + '★ You will be sent to the platform\'s authorization page — tick every shop on this account before confirming.\n'
         + 'The token the platform returns only reaches the shops that were ticked.',
@@ -1351,6 +1401,7 @@ const TEXT = {
                   <span class="apps-shop-account-count">${esc(t('accountGroupCount', { size: shop.accountGroupSize || 1 }))}</span>
                 </span>` : ''}
               <button type="button" class="apps-shop-edit" data-shop-edit="${esc(shop.shopId)}">${esc(t('editShop'))}</button>
+              <button type="button" class="apps-shop-delete" data-shop-delete="${esc(shop.shopId)}">${esc(t('deleteShop'))}</button>
             </div>
           </td>
         </tr>`;
@@ -2165,6 +2216,15 @@ const TEXT = {
         accountGroupSize: (row && row.accountGroupSize) || 0,
         note: shop.note || '',
         active: shop.active !== false,
+        // ★ 增强编辑字段 —— /shops 接口已经带回来了。
+        currency: shop.currency || '',
+        timezone: shop.timezoneConfigured ? (shop.timezone || '') : '',
+        timezoneConfigured: Boolean(shop.timezoneConfigured),
+        timezoneInferred: shop.timezone || '',
+        sortOrder: shop.sortOrder != null ? shop.sortOrder : 0,
+        operatorLabel: shop.operatorLabel || '',
+        importSourceShopName: shop.importSourceShopName || '',
+        analyticsStartDate: shop.analyticsStartDate || '',
       });
     }
     lastShopeeData = { statuses, shops, connections };
@@ -2186,16 +2246,50 @@ const TEXT = {
       const node = document.getElementById(id);
       if (node) node.value = value == null ? '' : String(value);
     };
+    const setText = (id, text) => {
+      const node = document.getElementById(id);
+      if (node) node.textContent = text;
+    };
     const title = document.getElementById('shopProfileEditTitle');
     const sub = document.getElementById('shopProfileEditSub');
     const status = document.getElementById('shopProfileEditStatus');
     if (title) title.textContent = `${t('editShopTitle')} · ${record.displayName || record.shopId}`;
     if (sub) sub.textContent = t('editShopSub');
     if (status) { status.textContent = ''; status.className = 'shop-profile-edit-status'; }
+    // ★ 标签用当前语言重写一遍 —— 原来这些写在 HTML 里是中文写死的。
+    setText('shopProfileEditLabelDisplayName', t('editDisplayName'));
+    setText('shopProfileEditLabelBrandCode', t('editBrandCode'));
+    setText('shopProfileEditLabelBrandName', t('editBrandName'));
+    setText('shopProfileEditLabelCountryCode', t('editCountryCode'));
+    setText('shopProfileEditLabelCurrency', t('editCurrency'));
+    setText('shopProfileEditLabelSortOrder', t('editSortOrder'));
+    setText('shopProfileEditLabelTimezone', t('editTimezone'));
+    setText('shopProfileEditLabelOperatorLabel', t('editOperatorLabel'));
+    setText('shopProfileEditLabelImportSourceShopName', t('editImportSourceShopName'));
+    setText('shopProfileEditLabelAnalyticsStartDate', t('editAnalyticsStartDate'));
+    setText('shopProfileEditLabelAccountGroup', t('editAccountGroup'));
+    setText('shopProfileEditLabelNote', t('editNote'));
+    setText('shopProfileEditLabelActive', t('editActive'));
     set('shopProfileEditDisplayName', record.displayName);
     set('shopProfileEditBrandCode', record.brandCode);
     set('shopProfileEditBrandName', record.brandName);
     set('shopProfileEditCountryCode', record.countryCode);
+    set('shopProfileEditCurrency', record.currency);
+    setText('shopProfileEditCurrencyHint', t('editCurrencyHint'));
+    set('shopProfileEditSortOrder', record.sortOrder != null ? record.sortOrder : 0);
+    // ★ 时区：只有档案里真的钉死了才预填写回值；
+    //   没钉死的留空，让读者知道「留空=按国家推断」，placeholder 给推断值。
+    set('shopProfileEditTimezone', record.timezoneConfigured ? record.timezone : '');
+    const tzHint = document.getElementById('shopProfileEditTimezoneHint');
+    if (tzHint) {
+      tzHint.textContent = t('editTimezoneHint')
+        + (record.timezoneInferred ? ` （当前推断：${record.timezoneInferred}）` : '');
+    }
+    const tzInput = document.getElementById('shopProfileEditTimezone');
+    if (tzInput) tzInput.placeholder = record.timezoneInferred || 'Asia/Jakarta';
+    set('shopProfileEditOperatorLabel', record.operatorLabel);
+    set('shopProfileEditImportSourceShopName', record.importSourceShopName);
+    set('shopProfileEditAnalyticsStartDate', record.analyticsStartDate);
     set('shopProfileEditAccountGroup', record.accountGroup);
     set('shopProfileEditNote', record.note);
     const active = document.getElementById('shopProfileEditActive');
@@ -2242,6 +2336,13 @@ const TEXT = {
       accountGroup: value('shopProfileEditAccountGroup'),
       note: value('shopProfileEditNote'),
       active: activeNode ? Boolean(activeNode.checked) : true,
+      // ★ 增强编辑字段
+      currency: value('shopProfileEditCurrency').toUpperCase(),
+      timezone: value('shopProfileEditTimezone'),
+      sortOrder: value('shopProfileEditSortOrder'),
+      operatorLabel: value('shopProfileEditOperatorLabel'),
+      importSourceShopName: value('shopProfileEditImportSourceShopName'),
+      analyticsStartDate: value('shopProfileEditAnalyticsStartDate'),
     };
     const setStatus = (text, cls) => {
       if (!status) return;
@@ -2265,6 +2366,107 @@ const TEXT = {
       setStatus(message || t('editFailed'), 'error');
     } finally {
       if (saveBtn) saveBtn.disabled = false;
+    }
+  }
+
+  // ★ 彻底删除店铺 ——
+  //   1) 先读影响面（会删多少张表多少行），摆给操作人看；
+  //   2) 强制输入店名，名字对不上「彻底删除」按钮不可点 —— 防误触；
+  //   3) 后端还会再校验一遍名字 + 超管权限，并先备份再删。
+  let pendingDelete = { shopId: null, expected: '' };
+
+  async function openShopDeleteModal(shopId) {
+    const modal = document.getElementById('shopDeleteModal');
+    if (!modal) return;
+    const record = shopArchive.get(Number(shopId));
+    const status = document.getElementById('shopDeleteStatus');
+    if (status) { status.textContent = ''; status.className = 'shop-profile-edit-status'; }
+    const title = document.getElementById('shopDeleteTitle');
+    const sub = document.getElementById('shopDeleteSub');
+    const warn = document.getElementById('shopDeleteWarning');
+    const labelNode = document.getElementById('shopDeleteConfirmLabel');
+    const input = document.getElementById('shopDeleteConfirmInput');
+    const confirmBtn = document.getElementById('shopDeleteConfirmBtn');
+    if (title) title.textContent = t('deleteTitle');
+    if (sub) sub.textContent = t('deleteSub');
+    if (warn) warn.textContent = t('deleteWarning');
+    if (input) input.value = '';
+    if (confirmBtn) confirmBtn.disabled = true;
+    pendingDelete = { shopId: Number(shopId), expected: record ? (record.displayName || '') : '' };
+    // 先用本地已知的店名占位；影响面接口回来后以服务端为准再刷新一遍。
+    if (labelNode) labelNode.textContent = t('deleteConfirmLabel', { name: pendingDelete.expected });
+    if (input) input.placeholder = t('deleteConfirmPlaceholder');
+    if (confirmBtn) confirmBtn.textContent = t('deleteConfirmBtn');
+    modal.classList.remove('hidden');
+    modal.dataset.shopId = String(shopId);
+    // 读取影响面
+    const impactBox = document.getElementById('shopDeleteImpact');
+    if (impactBox) impactBox.innerHTML = '<span class="muted">…</span>';
+    try {
+      const impact = await request(`${API}/shop-connections/${encodeURIComponent(shopId)}/impact`);
+      // ★ 以服务端算出的店名为准（跟它删除时比对的是同一个字段）。
+      pendingDelete.expected = impact.displayName || pendingDelete.expected;
+      if (labelNode) labelNode.textContent = t('deleteConfirmLabel', { name: pendingDelete.expected });
+      if (input) input.placeholder = t('deleteConfirmPlaceholder');
+      if (confirmBtn) confirmBtn.textContent = t('deleteConfirmBtn');
+      // 以服务端店名为准后，重算一次按钮状态，避免用旧名字点开。
+      if (confirmBtn && input) confirmBtn.disabled = input.value.trim() !== pendingDelete.expected;
+      if (impactBox) {
+        const tables = Object.entries(impact.tables || {}).filter(([, n]) => n > 0)
+          .sort((a, b) => b[1] - a[1]);
+        if (!impact.totalRows) {
+          impactBox.innerHTML = `<div class="impact-total">${esc(t('deleteImpactEmpty'))}</div>`;
+        } else {
+          impactBox.innerHTML = `<div class="impact-total">${esc(t('deleteImpactTotal', {
+            rows: impact.totalRows, tables: tables.length,
+          }))}</div><div class="impact-table">${tables.map(([name, n]) =>
+            `<code>${esc(name)}</code><span>${esc(String(n))}</span>`).join('')}</div>`;
+        }
+      }
+    } catch (error) {
+      if (impactBox) impactBox.innerHTML = `<div class="impact-total">${esc(String(error.message || error))}</div>`;
+    }
+  }
+
+  function closeShopDeleteModal() {
+    const modal = document.getElementById('shopDeleteModal');
+    if (!modal) return;
+    modal.classList.add('hidden');
+    delete modal.dataset.shopId;
+    pendingDelete = { shopId: null, expected: '' };
+  }
+
+  async function confirmShopDelete() {
+    const modal = document.getElementById('shopDeleteModal');
+    if (!modal || !pendingDelete.shopId) return;
+    const input = document.getElementById('shopDeleteConfirmInput');
+    const status = document.getElementById('shopDeleteStatus');
+    const confirmBtn = document.getElementById('shopDeleteConfirmBtn');
+    const typing = input ? input.value.trim() : '';
+    if (typing !== pendingDelete.expected) {
+      if (status) { status.textContent = t('deleteNeedMatch'); status.className = 'shop-profile-edit-status is-error'; }
+      return;
+    }
+    if (status) { status.textContent = t('deleteDeleting'); status.className = 'shop-profile-edit-status'; }
+    if (confirmBtn) confirmBtn.disabled = true;
+    try {
+      const result = await request(`${API}/shop-connections/${encodeURIComponent(pendingDelete.shopId)}`, {
+        method: 'DELETE',
+        body: JSON.stringify({ confirm: typing }),
+      });
+      const backupName = result && result.backup && result.backup.file;
+      closeShopDeleteModal();
+      await loadShopeeApps();
+      // ★ 删完给个回音 —— 顺带告诉读者备份落在哪，删错了还能找回来。
+      const hint = document.getElementById('platformRefreshHint');
+      if (hint) {
+        hint.textContent = t('deleteDone')
+          + (backupName ? ` · ${t('deleteBackupNote', { file: backupName })}` : '');
+      }
+    } catch (error) {
+      const message = String((error && error.message) || error);
+      if (status) { status.textContent = message || t('deleteFailed'); status.className = 'shop-profile-edit-status is-error'; }
+      if (confirmBtn) confirmBtn.disabled = false;
     }
   }
 
@@ -2563,6 +2765,13 @@ const TEXT = {
       openShopProfileEditor(editTrigger.dataset.shopEdit);
       return;
     }
+    // ★ 删除店铺按钮
+    const deleteTrigger = event.target.closest('[data-shop-delete]');
+    if (deleteTrigger) {
+      event.preventDefault();
+      openShopDeleteModal(deleteTrigger.dataset.shopDelete);
+      return;
+    }
     if (event.target.closest('#platformConnectionsClose')) {
       close();
       return;
@@ -2683,6 +2892,31 @@ const TEXT = {
     });
   }
 
+  // ★ 删除确认弹窗的事件 ——
+  const shopDeleteConfirmInput = document.getElementById('shopDeleteConfirmInput');
+  if (shopDeleteConfirmInput) {
+    // 输入和店名一致才放开「彻底删除」按钮 —— 防误触的第一道闸。
+    shopDeleteConfirmInput.addEventListener('input', () => {
+      const confirmBtn = document.getElementById('shopDeleteConfirmBtn');
+      if (!confirmBtn) return;
+      confirmBtn.disabled = shopDeleteConfirmInput.value.trim() !== pendingDelete.expected;
+    });
+  }
+  const shopDeleteConfirmBtn = document.getElementById('shopDeleteConfirmBtn');
+  if (shopDeleteConfirmBtn) {
+    shopDeleteConfirmBtn.addEventListener('click', confirmShopDelete);
+  }
+  const shopDeleteCloseBtn = document.getElementById('closeShopDeleteBtn');
+  if (shopDeleteCloseBtn) shopDeleteCloseBtn.addEventListener('click', closeShopDeleteModal);
+  const shopDeleteCancelBtn = document.getElementById('shopDeleteCancelBtn');
+  if (shopDeleteCancelBtn) shopDeleteCancelBtn.addEventListener('click', closeShopDeleteModal);
+  const shopDeleteBackdrop = document.getElementById('shopDeleteModal');
+  if (shopDeleteBackdrop) {
+    shopDeleteBackdrop.addEventListener('click', event => {
+      if (event.target === shopDeleteBackdrop) closeShopDeleteModal();
+    });
+  }
+
   // ★ 搜索与品牌筛选 —— 只用已经读到的那份数据重画，不再请求接口。
   document.addEventListener('input', event => {
     if (!event.target || !event.target.closest || !event.target.closest('#platformAppsSearch')) return;
@@ -2702,6 +2936,12 @@ const TEXT = {
 
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape') {
+      // ★ 删除弹窗在最上层：它开着时 Esc 先关它，别把下面的窗口一起关了。
+      const deleteModal = document.getElementById('shopDeleteModal');
+      if (deleteModal && !deleteModal.classList.contains('hidden')) {
+        closeShopDeleteModal();
+        return;
+      }
       const modal = document.getElementById('platformConnectionsModal');
       if (modal && !modal.classList.contains('hidden')) close();
     }

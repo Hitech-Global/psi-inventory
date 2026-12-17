@@ -32,11 +32,38 @@ class ShopeeProductRepository {
     this.pool = pool;
   }
 
+  /**
+   * 从平台原始返回里提取商品主图 URL 列表。
+   *
+   * ★ 各来源的形状不一样，一律按几种常见结构都认：
+   *   ADS 的 get_item_base_info  → raw.base_info.image.image_url_list
+   *   Product Management 的 item → raw.image.image_url_list / raw.image_url_list
+   * 认不出来就退回空数组 —— 不因为多一个字段把整条商品写坏。
+   */
+  extractImageUrls(raw) {
+    const r = raw || {};
+    const candidates = [
+      r.base_info && r.base_info.image && r.base_info.image.image_url_list,
+      r.image && r.image.image_url_list,
+      r.image_url_list,
+      r.image_list,
+    ];
+    for (const list of candidates) {
+      if (Array.isArray(list)) {
+        const urls = list.map(v => (typeof v === 'string' ? v : (v && (v.url || v.image_url)) || null))
+          .filter(Boolean);
+        if (urls.length) return urls;
+      }
+    }
+    return [];
+  }
+
   async upsertItem({ shopId, item }) {
+    const imageUrls = this.extractImageUrls(item && item.raw);
     await this.pool.query(
       `INSERT INTO shopee_products
-       (shop_id, item_id, item_name, item_sku, item_status, category_id, update_time, raw_json, synced_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,now())
+       (shop_id, item_id, item_name, item_sku, item_status, category_id, update_time, raw_json, image_urls, synced_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,now())
        ON CONFLICT (shop_id, item_id) DO UPDATE SET
         item_name=COALESCE(EXCLUDED.item_name,shopee_products.item_name),
         item_sku=COALESCE(EXCLUDED.item_sku,shopee_products.item_sku),
@@ -44,11 +71,13 @@ class ShopeeProductRepository {
         category_id=COALESCE(EXCLUDED.category_id,shopee_products.category_id),
         update_time=COALESCE(EXCLUDED.update_time,shopee_products.update_time),
         raw_json=CASE WHEN EXCLUDED.raw_json='{}'::jsonb THEN shopee_products.raw_json ELSE EXCLUDED.raw_json END,
+        image_urls=CASE WHEN jsonb_array_length(EXCLUDED.image_urls)>0 THEN EXCLUDED.image_urls ELSE shopee_products.image_urls END,
         synced_at=now()`,
       [
         shopId, item.itemId, item.itemName || null, item.itemSku || null,
         item.itemStatus || null, item.categoryId ?? null, item.updateTime ?? null,
         JSON.stringify(item.raw || {}),
+        JSON.stringify(imageUrls),
       ],
     );
   }

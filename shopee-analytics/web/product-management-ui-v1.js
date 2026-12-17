@@ -29,6 +29,29 @@
     return value === null || value === undefined || value === '';
   }
 
+  /**
+   * 商品主图缩略图。取 image_urls 的第一张；没有就画一个占位块。
+   * ★ 图片是 Shopee CDN 直链；加载失败时把这一张藏掉，不留破图。
+   */
+  function thumbCell(row) {
+    const urls = Array.isArray(row.imageUrls) ? row.imageUrls : [];
+    const first = urls.find(u => typeof u === 'string' && u.trim());
+    if (!first) return '<td class="content-thumb-cell"><span class="content-thumb content-thumb--empty"></span></td>';
+    const safe = escapeHtml(first);
+    return `<td class="content-thumb-cell"><img class="content-thumb" src="${safe}" alt="" loading="lazy" `
+      + `onerror="this.classList.add('content-thumb--empty');this.removeAttribute('src');"></td>`;
+  }
+
+  /** 类目单元格：有名称显示名称（ID 作小字），没有就只显示 ID。 */
+  function categoryCell(row) {
+    const id = row.categoryId ? String(row.categoryId) : '';
+    if (!id) return '<td class="num">—</td>';
+    if (row.categoryName) {
+      return `<td>${escapeHtml(row.categoryName)}<small class="content-sub">${escapeHtml(id)}</small></td>`;
+    }
+    return `<td class="num">${escapeHtml(id)}</td>`;
+  }
+
   function formatNumber(value) {
     if (isMissing(value)) return '—';
     const number = Number(value);
@@ -138,7 +161,7 @@
     const body = document.querySelector('#productsBody');
     const meta = document.querySelector('#productsMeta');
     if (!head || !body) return;
-    const columns = ['店铺', '商品', 'SKU', '状态', '类目', '价格', '库存', '更新时间'];
+    const columns = ['图片', '店铺', '商品', 'SKU', '状态', '类目', '价格', '库存', '更新时间'];
     head.innerHTML = `<tr>${columns.map(label => `<th>${escapeHtml(label)}</th>`).join('')}</tr>`;
     const rows = data.items || [];
     if (meta) {
@@ -157,6 +180,7 @@
       const name = row.itemName || `商品 ${row.itemId}`;
       return `
       <tr>
+        ${thumbCell(row)}
         <td>${escapeHtml(shopTitle(row.shopId))}</td>
         <td class="content-title-cell">
           <strong>${escapeHtml(name)}</strong>
@@ -164,7 +188,7 @@
         </td>
         <td class="num">${escapeHtml(formatNumber(row.skuCount))}</td>
         <td>${statusPill(row.itemStatus)}</td>
-        <td class="num">${escapeHtml(row.categoryId ? String(row.categoryId) : '—')}</td>
+        ${categoryCell(row)}
         <td class="num">${priceRange({ ...row, currency })}</td>
         <td class="num">${escapeHtml(formatNumber(row.stockTotal))}</td>
         <td class="num">${escapeHtml(updated)}</td>

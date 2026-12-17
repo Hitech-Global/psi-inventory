@@ -1631,6 +1631,31 @@ tbody td{font-weight:400}
   font-family:inherit;line-height:1.5;align-self:center;
 }
 .apps-shop-edit:hover{background:#f2f4f7;border-color:#c4c7ce;color:#101828}
+/* ★ 删除按钮 —— 紧挨编辑按钮右侧，红色描边，危险操作要一眼认出。 */
+.apps-shop-delete{
+  display:inline-flex;align-items:center;gap:4px;
+  margin-top:0;flex:none;white-space:nowrap;
+  border:1px solid #f0b4ae;border-radius:8px;background:#fff;
+  padding:2px 9px;font-size:10.5px;color:#b42318;cursor:pointer;
+  font-family:inherit;line-height:1.5;align-self:center;
+}
+.apps-shop-delete:hover{background:#fff1f0;border-color:#e08178;color:#912018}
+/* ★ 删除确认弹窗 —— 和编辑弹窗同一层（压过平台接入大窗口）。 */
+#shopDeleteModal{z-index:1200}
+.shop-delete-modal{width:min(560px,100%)}
+.shop-delete-body{padding:0 18px 18px;display:grid;gap:12px}
+.shop-delete-warning{margin:0;font-size:12.5px;line-height:1.65;color:#b42318;font-weight:600}
+.shop-delete-impact{font-size:12px;line-height:1.7;color:#344054;background:#f8f9fb;border:1px solid #ececef;border-radius:10px;padding:10px 12px;max-height:180px;overflow:auto}
+.shop-delete-impact .impact-total{font-weight:650;margin-bottom:4px}
+.shop-delete-impact .impact-table{display:grid;grid-template-columns:1fr auto;gap:2px 14px}
+.shop-delete-impact .impact-table span{color:#6e6e73}
+.shop-delete-confirm-label{display:grid;gap:5px;font-size:11.5px;font-weight:650;color:#344054}
+.shop-delete-confirm-label input{width:100%;border:1px solid #d0d5dd;border-radius:8px;padding:7px 10px;font-size:12.5px;font-family:inherit;color:#101828}
+.shop-delete-confirm-label input:focus{outline:none;border-color:#1677ff;box-shadow:0 0 0 3px rgba(22,119,255,.12)}
+.shop-delete-body .shop-profile-edit-actions{padding:0}
+.shop-delete-body button.danger{background:#d92d20;border-color:#d92d20;color:#fff;font-weight:600}
+.shop-delete-body button.danger:hover{background:#b42318}
+.shop-delete-body button.danger:disabled{background:#f0b4ae;border-color:#f0b4ae;cursor:not-allowed;opacity:.8}
 /* ★ 编辑店铺档案弹窗 ——
    ★ 它是**从「平台接入」那个大窗口里打开的**，而大窗口是 JS 动态
      追加到 body 末尾的 `.connections-backdrop`（z-index:60）。
@@ -1649,13 +1674,18 @@ tbody td{font-weight:400}
 .shop-profile-edit-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 14px;align-content:start}
 .shop-profile-edit-grid>label{display:grid;gap:5px;min-width:0}
 .shop-profile-edit-grid label>span{font-size:11.5px;font-weight:650;color:#344054}
-.shop-profile-edit-grid input[type=text]{
+.shop-profile-edit-grid input[type=text],
+.shop-profile-edit-grid input[type=number],
+.shop-profile-edit-grid input[type=date]{
   height:36px;border:1px solid #d0d5dd;border-radius:9px;padding:0 10px;
   font:inherit;font-size:12.5px;background:#fff;color:#101828;
 }
-.shop-profile-edit-grid input[type=text]:focus{outline:none;border-color:#1677ff;box-shadow:0 0 0 3px rgba(22,119,255,.12)}
+.shop-profile-edit-grid input[type=text]:focus,
+.shop-profile-edit-grid input[type=number]:focus,
+.shop-profile-edit-grid input[type=date]:focus{outline:none;border-color:#1677ff;box-shadow:0 0 0 3px rgba(22,119,255,.12)}
 .shop-profile-edit-wide{grid-column:1 / -1}
 .shop-profile-edit-wide small{font-size:10.5px;color:#6e6e73;line-height:1.55}
+.shop-profile-edit-grid label>small{font-size:10.5px;color:#6e6e73;line-height:1.55}
 .shop-profile-edit-check{grid-column:1 / -1;display:flex!important;flex-direction:row;justify-content:start;align-items:center;gap:8px}
 .shop-profile-edit-check input{width:15px;height:15px;margin:0}
 .shop-profile-edit-actions{
@@ -2875,6 +2905,8 @@ tbody tr[data-campaign]:hover,.item-table-wrap tbody tr[data-item]:hover,
 .platform-modal .apps-shop-meta{font-size:10.5px;color:var(--ink-3);gap:0 8px}
 .platform-modal .apps-shop-edit{padding:2px 8px;font-size:10.5px;border-color:var(--line);border-radius:6px;color:var(--ink-2)}
 .platform-modal .apps-shop-edit:hover{background:var(--surface-sunk)}
+.platform-modal .apps-shop-delete{padding:2px 8px;font-size:10.5px;border-color:#f0b4ae;border-radius:6px;color:#b42318}
+.platform-modal .apps-shop-delete:hover{background:#fff1f0}
 .platform-modal .apps-conn-row.is-pending{background:#fffdf8}
 .platform-modal .apps-conn-row.is-pending:hover{background:#fff9ee}
 .platform-modal .apps-app-name{font-weight:600;color:var(--ink)}
@@ -3073,6 +3105,14 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
 #view-products .content-table-wrap{max-height:520px;overflow:auto}
 #view-products .content-table{width:100%;min-width:940px}
 #view-products .content-table thead th{white-space:nowrap}
+/* 商品主图缩略图：固定 48×48 裁切填满，避免原图铺满撑爆表格。
+   占位/加载失败时套 content-thumb--empty 显示灰块，不留破图。 */
+#view-products .content-thumb-cell{width:56px;padding:6px 8px 6px 12px}
+#view-products .content-thumb{
+  display:block;width:48px;height:48px;border-radius:7px;object-fit:cover;
+  background:#f2f2f4;border:1px solid var(--line-soft);
+}
+#view-products .content-thumb--empty{background:#f6f6f8}
 #view-products .content-table th.num,
 #view-products .content-table td.num{text-align:right!important;font-variant-numeric:tabular-nums}
 #view-products .content-title-cell{max-width:320px;white-space:normal!important;line-height:1.35}

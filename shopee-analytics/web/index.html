@@ -1803,6 +1803,20 @@
             <input id="shopProfileEditBrandName" name="brandName" type="text" maxlength="80"></label>
           <label><span id="shopProfileEditLabelCountryCode">国家/地区代码</span>
             <input id="shopProfileEditCountryCode" name="countryCode" type="text" maxlength="2" required></label>
+          <label><span id="shopProfileEditLabelCurrency">币种</span>
+            <input id="shopProfileEditCurrency" name="currency" type="text" maxlength="3" placeholder="IDR">
+            <small id="shopProfileEditCurrencyHint"></small></label>
+          <label><span id="shopProfileEditLabelSortOrder">排序</span>
+            <input id="shopProfileEditSortOrder" name="sortOrder" type="number" step="1"></label>
+          <label class="shop-profile-edit-wide"><span id="shopProfileEditLabelTimezone">时区</span>
+            <input id="shopProfileEditTimezone" name="timezone" type="text" maxlength="64" placeholder="Asia/Jakarta">
+            <small id="shopProfileEditTimezoneHint"></small></label>
+          <label class="shop-profile-edit-wide"><span id="shopProfileEditLabelOperatorLabel">运营标签（API 店铺名）</span>
+            <input id="shopProfileEditOperatorLabel" name="operatorLabel" type="text" maxlength="120"></label>
+          <label><span id="shopProfileEditLabelImportSourceShopName">导入源店铺名</span>
+            <input id="shopProfileEditImportSourceShopName" name="importSourceShopName" type="text" maxlength="120"></label>
+          <label><span id="shopProfileEditLabelAnalyticsStartDate">分析起始日期</span>
+            <input id="shopProfileEditAnalyticsStartDate" name="analyticsStartDate" type="date"></label>
           <label class="shop-profile-edit-wide"><span id="shopProfileEditLabelAccountGroup">卖家账号分组</span>
             <input id="shopProfileEditAccountGroup" name="accountGroup" type="text" maxlength="120"
                    placeholder="redragonos3pf.my">
@@ -1818,6 +1832,29 @@
           <button type="submit" id="shopProfileEditSaveBtn" class="primary">保存</button>
         </div>
       </form>
+    </section>
+  </div>
+
+  <!-- 彻底删除店铺（不可逆）—— 二次确认：显示影响面 + 强制输入店名 -->
+  <div id="shopDeleteModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="彻底删除店铺">
+    <section class="ad-group-modal shop-profile-edit-modal shop-delete-modal">
+      <div class="panel-head">
+        <div><h2 id="shopDeleteTitle">彻底删除店铺</h2><p id="shopDeleteSub"></p></div>
+        <button id="closeShopDeleteBtn" class="ghost" type="button">关闭</button>
+      </div>
+      <div class="shop-delete-body">
+        <p class="shop-delete-warning" id="shopDeleteWarning"></p>
+        <div class="shop-delete-impact" id="shopDeleteImpact"></div>
+        <label class="shop-delete-confirm-label">
+          <span id="shopDeleteConfirmLabel"></span>
+          <input id="shopDeleteConfirmInput" type="text" autocomplete="off" />
+        </label>
+        <div class="shop-profile-edit-actions">
+          <span id="shopDeleteStatus" class="shop-profile-edit-status"></span>
+          <button type="button" id="shopDeleteCancelBtn" class="ghost">取消</button>
+          <button type="button" id="shopDeleteConfirmBtn" class="danger" disabled>彻底删除</button>
+        </div>
+      </div>
     </section>
   </div>
 

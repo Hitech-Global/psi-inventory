@@ -87,6 +87,8 @@ class ProductManagementRepository {
                 p.item_sku,
                 p.item_status,
                 p.category_id,
+                COALESCE(p.category_name, c.category_name) AS category_name,
+                p.image_urls,
                 p.update_time,
                 p.synced_at,
                 count(m.model_id) AS sku_count,
@@ -98,9 +100,12 @@ class ProductManagementRepository {
            FROM shopee_products p
            LEFT JOIN shopee_product_models m
                   ON m.shop_id = p.shop_id AND m.item_id = p.item_id
+           LEFT JOIN shopee_categories c
+                  ON c.category_id = p.category_id
           WHERE ${whereSql}
           GROUP BY p.shop_id, p.item_id, p.item_name, p.item_sku, p.item_status,
-                   p.category_id, p.update_time, p.synced_at
+                   p.category_id, p.category_name, c.category_name, p.image_urls,
+                   p.update_time, p.synced_at
           ORDER BY p.synced_at DESC, p.item_id
           LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
         [...params, size, skip],
@@ -121,6 +126,8 @@ class ProductManagementRepository {
         itemSku: row.item_sku || null,
         itemStatus: row.item_status || null,
         categoryId: row.category_id === null || row.category_id === undefined ? null : Number(row.category_id),
+        categoryName: row.category_name || null,
+        imageUrls: Array.isArray(row.image_urls) ? row.image_urls : [],
         updateTime: row.update_time === null || row.update_time === undefined ? null : Number(row.update_time),
         syncedAt: row.synced_at ? new Date(row.synced_at).toISOString() : null,
         skuCount: Number(row.sku_count || 0),
@@ -143,11 +150,13 @@ class ProductManagementRepository {
     const result = await this.pool.query(
       `SELECT p.shop_id,
               p.category_id,
+              COALESCE(p.category_name, c.category_name) AS category_name,
               count(*)::int AS item_count
          FROM shopee_products p
+         LEFT JOIN shopee_categories c ON c.category_id = p.category_id
         WHERE p.shop_id = ANY($1::bigint[])
           AND p.category_id IS NOT NULL
-        GROUP BY p.shop_id, p.category_id
+        GROUP BY p.shop_id, p.category_id, p.category_name, c.category_name
         ORDER BY item_count DESC, p.category_id
         LIMIT $2`,
       [ids, Math.max(1, Math.min(Number(limit) || 20, 200))],
@@ -155,6 +164,7 @@ class ProductManagementRepository {
     return result.rows.map(row => ({
       shopId: Number(row.shop_id),
       categoryId: Number(row.category_id),
+      categoryName: row.category_name || null,
       itemCount: Number(row.item_count || 0),
     }));
   }

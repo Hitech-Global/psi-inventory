@@ -1,6 +1,13 @@
 'use strict';
 
 /**
+ * ⚠️ 已废弃（2026-12-17）——本模块依赖的 get_product_list / get_product_item_list
+ *    端点在 Shopee 平台并不存在（实测两种 token 都 404 error_not_found），
+ *    生产环境从未成功同步过任何商品。真实商品链路已迁移到 sync-product.js 的
+ *    get_item_list → get_item_base_info → get_model_list（见 service.syncProducts）。
+ *    本文件仅为兼容既有单元测试（纯函数 normalizeListingItem 等）与历史引用保留，
+ *    请勿在同步编排中再调用 syncProductManagement()。
+ *
  * 商品管理（后台 Product Management · Live 2058445）这一类的商品同步。
  *
  * ★ 为什么不用 ADS 应用那套（get_item_list / get_item_base_info / get_model_list）——
@@ -20,6 +27,7 @@
 
 const { ENDPOINTS } = require('./catalog');
 const { recordPages } = require('./raw-snapshot');
+const { summarizeStock, priceFields } = require('./sync-product');
 
 function unwrap(payload) {
   return payload && payload.response ? payload.response : payload || {};
@@ -55,20 +63,38 @@ function normalizeListing(row) {
 /** 一条商品（item 级）—— 带 SKU 的价格与库存。 */
 function normalizeListingItem(row) {
   const models = firstArray(row.models, row.model_list, row.modelList).map(model => {
-    const priceInfo = Array.isArray(model.price_info) ? model.price_info[0] || {} : (model.price_info || {});
-    const stockInfo = Array.isArray(model.stock_info_v2)
-      ? model.stock_info_v2.reduce((sum, s) => sum + Number(s.current_stock ?? s.normal_stock ?? 0), 0)
-      : null;
+    const price = priceFields(model.price_info);
+    const stock = summarizeStock(model.stock_info_v2);
     return {
       modelId: toId(model.model_id ?? model.modelId),
       modelName: model.model_name ?? model.modelName ?? null,
       modelSku: model.model_sku ?? model.modelSku ?? null,
-      currentPrice: priceInfo.current_price ?? model.current_price ?? model.price ?? null,
-      originalPrice: priceInfo.original_price ?? model.original_price ?? null,
-      stock: stockInfo ?? (model.stock ?? model.stock_info?.stock ?? null),
+      currentPrice: price.currentPrice ?? model.current_price ?? model.price ?? null,
+      originalPrice: price.originalPrice ?? model.original_price ?? null,
+      stock: stock ?? (model.stock ?? model.stock_info?.stock ?? null),
       raw: model,
     };
   }).filter(model => model.modelId);
+
+  // ★ 单规格商品没有 models —— 价格与库存在 item 级；合成一条 model_id=0 的规格行，
+  //   页面聚合才有价可读、有库存可算（和 ADS 路径的合成规则一致）。
+  if (!models.length) {
+    const price = priceFields(row.price_info);
+    const stock = summarizeStock(row.stock_info_v2);
+    const currentPrice = price.currentPrice ?? row.current_price ?? null;
+    const originalPrice = price.originalPrice ?? row.original_price ?? null;
+    if (currentPrice !== null || stock !== null) {
+      models.push({
+        modelId: 0,
+        modelName: null,
+        modelSku: row.item_sku ?? row.itemSku ?? null,
+        currentPrice,
+        originalPrice,
+        stock,
+        raw: { synthetic: true, source: 'product_management_item', has_model: false },
+      });
+    }
+  }
 
   return {
     itemId: toId(row.item_id ?? row.itemId),

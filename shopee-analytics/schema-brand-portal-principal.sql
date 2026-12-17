@@ -24,4 +24,4 @@ ALTER TABLE shopee_oauth_states
   ADD CONSTRAINT shopee_oauth_states_app_role_check
   CHECK (app_role IN (
     'ADS', 'ERP', 'BRAND_PORTAL', 'MARKETING', 'STORE_OPS_BRAIN',
-    'ORDER_ANALYSIS', 'VIDEO', 'ONLINE'));
+    'ORDER_ANALYSIS', 'VIDEO', 'ONLINE', 'PRODUCT'));

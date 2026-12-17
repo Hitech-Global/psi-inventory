@@ -125,6 +125,9 @@ async function main() {
         shop,
         mode,
         seededGmsCampaignIds: shopGmsSeeds,
+        // 每天第一个 daily 时段由 scheduler 置 SHOPEE_PRODUCT_FULL_SYNC=YES，
+        // 触发一次全量商品同步，兜回长期未更新的老商品。
+        fullProductSync: String(process.env.SHOPEE_PRODUCT_FULL_SYNC || '').toUpperCase() === 'YES',
       });
       if (!pilot) {
         try {
