@@ -147,6 +147,17 @@ test('商品档案：按状态与关键词筛，并按 SKU 汇总价格与库存
   assert.deepEqual(itemQuery.params.slice(0, 3), [[1], 'NORMAL', '%鼠标%']);
 });
 
+test('回调域名预检：要查所有能授权的应用，不能漏掉新加的那个', () => {
+  // ★ 这条曾经漏过 ——
+  //   名单写死在接口里，加了 Product Management 之后没跟着改，
+  //   于是密钥写错时平台答「Wrong sign.」，
+  //   而页面上那句「回调域名对不上」压根不会显示。
+  const route = router.match(/router\.get\('\/app\/redirect-domains'[\s\S]*?\n  \}\);/)[0];
+  assert.ok(route.includes('const roles = SUPPORTED_ROLES;'), '预检名单要跟着支持的应用走');
+  assert.ok(!/const roles = \[[^\]]*\]/.test(route), '不能写死一份名单');
+  assert.ok(SUPPORTED_ROLES.includes('PRODUCT'), 'Product Management 要在预检名单里');
+});
+
 test('同步：Product Management 应用的商品落进既有的商品表', async () => {
   const upserted = [];
   const models = [];

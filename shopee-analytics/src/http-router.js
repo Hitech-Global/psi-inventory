@@ -1282,7 +1282,13 @@ function createShopeeAnalyticsRouter({
   router.get('/app/redirect-domains', async (req, res, next) => {
     try {
       if (!appOAuthService) throw Object.assign(new Error('App OAuth service is unavailable'), { status: 503 });
-      const roles = ['ADS', 'MARKETING', 'STORE_OPS_BRAIN', 'VIDEO', 'ONLINE', 'ORDER_ANALYSIS'];
+      // ★ 用 SUPPORTED_ROLES，不写死一份名单 ——
+      //   写死过一次：新加的应用（Product Management）没被查，
+      //   于是密钥写错时平台答「Wrong sign.」，
+      //   而页面上那句「回调域名对不上」压根不会显示 ——
+      //   读者只看见点「连接」之后没反应。
+      //   → 名单跟着支持的应用走，新增的应用自动被查。
+      const roles = SUPPORTED_ROLES;
       const checks = [];
       for (const role of roles) {
         try {
