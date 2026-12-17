@@ -121,9 +121,30 @@ class ProductManagementRepository {
   }
 
   /**
-   * 商品明细（带 SKU 汇总：价格区间、库存、SKU 数）。
+   * 排序白名单：前端传的是语义名（name/updated/price/...），
+   * 这里映射成固定的 SQL 片段 —— 绝不把用户输入拼进 ORDER BY（防注入）。
+   * ★ 聚合别名（sku_count/stock_total/price_min）可以直接 ORDER BY；
+   *   NULL 统一排最后，免得「没报库存」的商品插在最前面。
    */
-  async listItems({ shopIds, status = '', query = '', limit = 50, offset = 0 }) {
+  static get SORT_COLUMNS() {
+    return Object.freeze({
+      name: 'p.item_name',
+      updated: 'p.update_time',
+      synced: 'p.synced_at',
+      sku: 'sku_count',
+      stock: 'stock_total',
+      price: 'price_min',
+    });
+  }
+
+  /**
+   * 商品明细（带 SKU 汇总：价格区间、库存、SKU 数）。
+   * ★ 支持：状态/关键词/类目筛选、白名单排序、可调单页上限（导出时放大）。
+   */
+  async listItems({
+    shopIds, status = '', query = '', categoryId = null,
+    sortBy = '', sortDir = '', limit = 50, offset = 0, maxLimit = 200,
+  }) {
     const ids = (shopIds || []).map(Number).filter(Number.isSafeInteger);
     if (!ids.length) return { rows: [], total: 0 };
     const params = [ids];
@@ -138,8 +159,18 @@ class ProductManagementRepository {
       params.push(`%${keyword}%`);
       where.push(`(p.item_name ILIKE $${params.length} OR p.item_sku ILIKE $${params.length})`);
     }
+    // ★ 类目筛选放在关键词之后，保证前三个参数口径不变（status、q 的位置固定）。
+    const category = Number(categoryId);
+    if (Number.isSafeInteger(category) && category > 0) {
+      params.push(category);
+      where.push(`p.category_id = $${params.length}`);
+    }
     const whereSql = where.join(' AND ');
-    const size = Math.max(1, Math.min(Number(limit) || 50, 200));
+    const sortColumn = ProductManagementRepository.SORT_COLUMNS[String(sortBy || '')] || 'p.synced_at';
+    const sortDirection = String(sortDir || '').toLowerCase() === 'asc' ? 'ASC' : 'DESC';
+    const orderBy = `${sortColumn} ${sortDirection} NULLS LAST, p.item_id`;
+    const cap = Math.max(1, Number(maxLimit) || 200);
+    const size = Math.max(1, Math.min(Number(limit) || 50, cap));
     const skip = Math.max(0, Number(offset) || 0);
 
     const [rowsResult, totalResult] = await Promise.all([
@@ -183,7 +214,7 @@ class ProductManagementRepository {
           GROUP BY p.shop_id, p.item_id, p.item_name, p.item_sku, p.item_status,
                    p.category_id, p.category_name, c.category_name, p.image_urls,
                    p.update_time, p.synced_at
-          ORDER BY p.synced_at DESC, p.item_id
+          ORDER BY ${orderBy}
           LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
         [...params, size, skip],
       ),
@@ -223,6 +254,86 @@ class ProductManagementRepository {
       })),
       total: Number((totalResult.rows[0] || {}).total || 0),
     };
+  }
+
+  /**
+   * 商品风险清单 —— 只返回【数据事实】，不在此处下结论、不给建议。
+   * ★ 规则（全部基于已入库字段，缺数据就不报，不编造）：
+   *   - OUT_OF_STOCK   : 有 SKU 库存为 0（平台报了库存才判，没报=不算风险）
+   *   - STALE          : synced_at 早于 staleDays 天以前（默认 7 天）
+   *   - BAD_STATUS     : 被封禁 / 审核中 / 待上架 / 展示中隐藏
+   *   - PRICE_OUTLIER  : 同一商品多规格最高价 >= 最低价 × priceRatio（默认 5），最低价>0
+   * ★ 建议动作在前端规则库里生成，并明确标成「AI 推测建议」——事实与推测分开。
+   */
+  async listRiskItems({ shopIds, staleDays = 7, priceRatio = 5, limit = 200 }) {
+    const ids = (shopIds || []).map(Number).filter(Number.isSafeInteger);
+    if (!ids.length) return [];
+    const days = Math.max(1, Math.min(Number(staleDays) || 7, 365));
+    const ratio = Math.max(1, Math.min(Number(priceRatio) || 5, 1000));
+    const cap = Math.max(1, Math.min(Number(limit) || 200, 500));
+    const result = await this.pool.query(
+      `SELECT p.shop_id,
+              p.item_id,
+              p.item_name,
+              p.item_sku,
+              p.item_status,
+              COALESCE(p.category_name, c.category_name) AS category_name,
+              p.synced_at,
+              count(m.model_id) AS sku_count,
+              CASE WHEN count(m.stock) = 0 THEN NULL
+                   ELSE count(m.model_id) FILTER (WHERE m.stock = 0) END AS out_of_stock_sku_count,
+              CASE WHEN count(m.stock) = 0 THEN NULL ELSE COALESCE(sum(m.stock), 0) END AS stock_total,
+              min(m.current_price) AS price_min,
+              max(m.current_price) AS price_max
+         FROM shopee_products p
+         LEFT JOIN shopee_product_models m
+                ON m.shop_id = p.shop_id AND m.item_id = p.item_id
+         LEFT JOIN shopee_categories c ON c.category_id = p.category_id
+        WHERE p.shop_id = ANY($1::bigint[])
+        GROUP BY p.shop_id, p.item_id, p.item_name, p.item_sku, p.item_status,
+                 p.category_name, c.category_name, p.synced_at
+       HAVING count(m.model_id) FILTER (WHERE m.stock = 0) > 0
+           OR upper(p.item_status) IN ('BANNED', 'IN_REVIEW', 'PENDING', 'DISPLAY_HIDDEN')
+           OR (p.synced_at IS NOT NULL AND p.synced_at < now() - ($2::int * interval '1 day'))
+           OR (min(m.current_price) > 0 AND max(m.current_price) >= min(m.current_price) * $3::numeric)
+        ORDER BY p.synced_at DESC NULLS LAST, p.item_id
+        LIMIT $4`,
+      [ids, days, ratio, cap],
+    );
+    return result.rows.map(row => {
+      const risks = [];
+      const out = row.out_of_stock_sku_count === null || row.out_of_stock_sku_count === undefined
+        ? null : Number(row.out_of_stock_sku_count);
+      if (out && out > 0) {
+        risks.push({ code: 'OUT_OF_STOCK', severity: 'high', fact: `${out} 个规格库存为 0` });
+      }
+      const badStatuses = ['BANNED', 'IN_REVIEW', 'PENDING', 'DISPLAY_HIDDEN'];
+      const state = String(row.item_status || '').toUpperCase();
+      if (badStatuses.includes(state)) {
+        risks.push({ code: 'BAD_STATUS', severity: state === 'BANNED' ? 'high' : 'medium', fact: `商品状态为 ${state}` });
+      }
+      if (row.synced_at) {
+        const ageDays = Math.floor((Date.now() - new Date(row.synced_at).getTime()) / 86400000);
+        if (ageDays >= days) {
+          risks.push({ code: 'STALE', severity: 'low', fact: `已 ${ageDays} 天未同步` });
+        }
+      }
+      const min = row.price_min === null || row.price_min === undefined ? null : Number(row.price_min);
+      const max = row.price_max === null || row.price_max === undefined ? null : Number(row.price_max);
+      if (min && max && min > 0 && max >= min * ratio) {
+        risks.push({ code: 'PRICE_OUTLIER', severity: 'medium', fact: `规格价差 ${(max / min).toFixed(1)} 倍（${min} ~ ${max}）` });
+      }
+      return {
+        shopId: Number(row.shop_id),
+        itemId: Number(row.item_id),
+        itemName: row.item_name || `商品 ${row.item_id}`,
+        itemSku: row.item_sku || null,
+        itemStatus: row.item_status || null,
+        categoryName: row.category_name || null,
+        syncedAt: row.synced_at ? new Date(row.synced_at).toISOString() : null,
+        risks,
+      };
+    });
   }
 
   /**

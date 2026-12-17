@@ -248,3 +248,94 @@ test('字段认得：平台把价格与库存放在不同地方，都要认出�
   assert.equal(b.models[0].currentPrice, 8);
   assert.equal(b.models[0].stock, 2);
 });
+
+test('第二轮：类目筛选 + 白名单排序进 SQL，排序方向不拼进用户输入', async () => {
+  const calls = [];
+  const pool = {
+    async query(sql, params) {
+      calls.push({ sql, params });
+      if (/count\(\*\)/.test(sql)) return { rows: [{ total: 0 }] };
+      return { rows: [] };
+    },
+  };
+  const repo = new ProductManagementRepository({ pool });
+  await repo.listItems({
+    shopIds: [1], status: 'NORMAL', query: '鼠标', categoryId: 101,
+    sortBy: 'price', sortDir: 'asc', limit: 20, offset: 0,
+  });
+  const itemQuery = calls.find(call => /FROM shopee_products p/.test(call.sql) && /LIMIT/.test(call.sql));
+  assert.ok(itemQuery.sql.includes('p.category_id = $4'), '类目参数要进 SQL');
+  assert.deepEqual(itemQuery.params.slice(0, 4), [[1], 'NORMAL', '%鼠标%', 101]);
+  assert.ok(itemQuery.sql.includes('ORDER BY price_min ASC NULLS LAST'), '白名单排序片段要进 SQL');
+  // 恶意 sortBy 不能进 ORDER BY——只允许白名单列，攻击串一律退回默认排序。
+  const calls2 = [];
+  const pool2 = {
+    async query(sql) {
+      calls2.push(sql);
+      if (/count\(\*\)/.test(sql)) return { rows: [{ total: 0 }] };
+      return { rows: [] };
+    },
+  };
+  const repo2 = new ProductManagementRepository({ pool: pool2 });
+  await repo2.listItems({ shopIds: [1], sortBy: 'price; DROP TABLE x--', sortDir: 'asc' });
+  const q2 = calls2.find(sql => /ORDER BY/.test(sql));
+  assert.ok(/ORDER BY p\.synced_at (ASC|DESC) NULLS LAST/.test(q2), '非法排序列要回落到默认列，不能注入');
+  assert.ok(!q2.includes('DROP TABLE'), 'SQL 里绝不能出现注入串');
+});
+
+test('第二轮：导出 / 风险诊断两个接口都注册了，且权限与列表同源', () => {
+  assert.ok(router.includes("router.get('/product-management/export'"), '要有导出接口');
+  assert.ok(router.includes("router.get('/product-management/risks'"), '要有风险诊断接口');
+  const exportRoute = router.match(/router\.get\('\/product-management\/export'[\s\S]*?\n  \}\);/)[0];
+  assert.ok(exportRoute.includes('req.auth.shopIds'), '导出接口要按可见店铺过滤');
+  assert.ok(exportRoute.includes('maxLimit: EXPORT_CAP'), '导出要放大单页上限');
+  assert.ok(exportRoute.includes('truncated'), '超上限要回传截断标记');
+  const riskRoute = router.match(/router\.get\('\/product-management\/risks'[\s\S]*?\n  \}\);/)[0];
+  assert.ok(riskRoute.includes('listRiskItems'), '风险接口要读风险清单');
+  assert.ok(riskRoute.includes('req.auth.shopIds'), '风险接口要按可见店铺过滤');
+});
+
+test('第二轮：风险清单只返回事实，四类规则齐全且阈值被钳制', async () => {
+  const calls = [];
+  const pool = {
+    async query(sql, params) {
+      calls.push({ sql, params });
+      return {
+        rows: [{
+          shop_id: 1, item_id: 100, item_name: '鼠标', item_sku: 'S1',
+          item_status: 'BANNED', category_name: '配件',
+          synced_at: new Date('2026-12-01T00:00:00Z'),
+          sku_count: 3, out_of_stock_sku_count: 2, stock_total: 5,
+          price_min: 2, price_max: 20,
+        }],
+      };
+    },
+  };
+  const repo = new ProductManagementRepository({ pool });
+  const items = await repo.listRiskItems({ shopIds: [1], staleDays: 7, priceRatio: 5 });
+  assert.equal(items.length, 1);
+  const codes = items[0].risks.map(r => r.code).sort();
+  assert.deepEqual(codes, ['BAD_STATUS', 'OUT_OF_STOCK', 'PRICE_OUTLIER', 'STALE']);
+  assert.ok(items[0].risks.every(r => typeof r.fact === 'string' && r.fact.length > 0), '每条风险都要有数据事实');
+  assert.ok(items[0].risks.every(r => !('advice' in r)), '后端不下建议/不下结论');
+  // 阈值钳制：传入极端值不能原样进 SQL。
+  assert.ok(calls[0].params[1] >= 1 && calls[0].params[1] <= 365, '未同步天数要被钳制');
+  assert.ok(calls[0].params[2] >= 1 && calls[0].params[2] <= 1000, '价差倍数要被钳制');
+});
+
+test('第二轮：前端有类目/排序/导出/分页/诊断控件，事实与建议分开显示', () => {
+  for (const id of [
+    'productsCategoryFilter', 'productsExportBtn', 'productsPageSize',
+    'productsStaleDays', 'productsPriceRatio', 'productsRiskRefreshBtn',
+    'productsRiskSummary', 'productsRiskHead', 'productsRiskBody', 'productsToast',
+  ]) {
+    assert.ok(html.includes(`id="${id}"`), `页面少了控件：${id}`);
+  }
+  assert.ok(html.includes('data-products-tab="risks"'), '要有风险诊断 tab');
+  assert.ok(page.includes('data-sort-by='), '表头排序按钮要在');
+  assert.ok(page.includes('/product-management/export'), '前端要调导出接口');
+  assert.ok(page.includes('/product-management/risks'), '前端要调风险接口');
+  assert.ok(page.includes('RISK_RULES'), '前端要有建议规则库');
+  assert.ok(page.includes('建议动作（推测）'), '建议要明确标注是推测');
+  assert.ok(page.includes('window.PageSize.mount'), '每页条数走通用组件');
+});

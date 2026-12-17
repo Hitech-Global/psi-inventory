@@ -13,11 +13,17 @@
  */
 
 (function () {
-  const PAGE_SIZE = 20;
+  const DEFAULT_PAGE_SIZE = 20;
+  let pageSize = DEFAULT_PAGE_SIZE;   // 每页条数，可由 page-size-ui 控件改（10/20/50）
   let current = null;
   let page = 1;
   let total = 0;
   let detailBound = false;
+  let risksLoaded = false;   // 风险诊断按需加载一次；阈值变更后由重诊断刷新
+  // 排序：column 是给后端的语义名（白名单映射在后端），dir 为 ''/asc/desc
+  let sortBy = '';
+  let sortDir = '';
+  let toastTimer = 0;
 
   function escapeHtml(value) {
     return String(value == null ? '' : value)
@@ -30,6 +36,79 @@
     return value === null || value === undefined || value === '';
   }
 
+  /** 轻量提示条：加载失败 / 导出结果都走这里，不静默吞错。 */
+  function toast(message, kind) {
+    const host = document.querySelector('#productsToast');
+    if (!host) return;
+    host.textContent = String(message || '');
+    host.classList.toggle('products-toast--error', kind === 'error');
+    host.classList.remove('hidden');
+    clearTimeout(toast._timer);
+    toast._timer = setTimeout(() => host.classList.add('hidden'), 3200);
+  }
+
+  /** 关键词高亮：命中搜索词就包一层 <mark>；对原文切片后逐段转义，防 XSS。 */
+  function highlight(text, keyword) {
+    const raw = String(text == null ? '' : text);
+    const term = String(keyword || '').trim();
+    if (!term) return escapeHtml(raw);
+    const index = raw.toLowerCase().indexOf(term.toLowerCase());
+    if (index < 0) return escapeHtml(raw);
+    return escapeHtml(raw.slice(0, index))
+      + '<mark class="products-hit">' + escapeHtml(raw.slice(index, index + term.length)) + '</mark>'
+      + escapeHtml(raw.slice(index + term.length));
+  }
+
+  /** 当前搜索词（供高亮用）。 */
+  function currentKeyword() {
+    const search = document.querySelector('#productsSearch');
+    return search ? search.value.trim() : '';
+  }
+
+  /**
+   * 库存健康度单元格。
+   * ★ 「平台没报库存」(null) 和「真的缺货」(0) 是两回事：
+   *   没报 → 灰色「未上报」；缺货 SKU>0 -> 红色；有库存但偏低（合计<=10）→ 黄色；否则正常。
+   */
+  function stockCell(row) {
+    const out = row.outOfStockSkuCount;
+    const total = row.stockTotal;
+    if (total === null || total === undefined) {
+      return '<td class="num"><span class="stock-tag stock-tag--unknown">未上报</span></td>';
+    }
+    if (Number(out) > 0) {
+      return `<td class="num"><span class="stock-tag stock-tag--out">${escapeHtml(formatNumber(total))}</span>`
+        + `<small class="content-sub stock-sub">${escapeHtml(formatNumber(out))} 个规格缺货</small></td>`;
+    }
+    if (Number(total) <= 10) {
+      return `<td class="num"><span class="stock-tag stock-tag--low">${escapeHtml(formatNumber(total))}</span></td>`;
+    }
+    return `<td class="num">${escapeHtml(formatNumber(total))}</td>`;
+  }
+
+  /** 更新时间单元格：超过 7 天没同步的打「数据陈旧」标记，避免拿旧数当现状。 */
+  function updatedCell(row) {
+    const base = row.updateTime
+      ? new Date(Number(row.updateTime) * 1000).toLocaleString('zh-CN', { hour12: false })
+      : (row.syncedAt ? String(row.syncedAt).slice(0, 16).replace('T', ' ') : '—');
+    if (!row.syncedAt) return `<td class="num">${escapeHtml(base)}</td>`;
+    const ageDays = Math.floor((Date.now() - new Date(row.syncedAt).getTime()) / 86400000);
+    const stale = ageDays >= 7
+      ? '<small class="content-sub content-stale">数据陈旧</small>' : '';
+    return `<td class="num">${escapeHtml(base)}${stale}</td>`;
+  }
+
+  /** 可排序表头：点击列头切换 asc/desc，服务端全量排序（不是只排当前页）。 */
+  function sortableHead(columns) {
+    return `<tr>${columns.map(col => {
+      if (!col.key) return `<th>${escapeHtml(col.label)}</th>`;
+      const active = sortBy === col.key;
+      const arrow = active ? (sortDir === 'asc' ? ' ↑' : ' ↓') : '';
+      const cls = active ? ' sort-active' : '';
+      return `<th class="sortable${cls}"><button type="button" class="sort-btn" data-sort-by="${col.key}" `
+        + `title="点击按${escapeHtml(col.label)}排序">${escapeHtml(col.label)}${arrow}</button></th>`;
+    }).join('')}</tr>`;
+  }
   /**
    * 商品主图缩略图。取 image_urls 的第一张；没有就画一个占位块。
    * ★ 图片是 Shopee CDN 直链；加载失败时把这一张藏掉，不留破图。
@@ -198,8 +277,20 @@
     const body = document.querySelector('#productsBody');
     const meta = document.querySelector('#productsMeta');
     if (!head || !body) return;
-    const columns = ['图片', '店铺', '商品', 'SKU', '状态', '类目', '价格', '库存', '更新时间'];
-    head.innerHTML = `<tr>${columns.map(label => `<th>${escapeHtml(label)}</th>`).join('')}</tr>`;
+    // ★ 只有后端排序白名单里有的列才可点（name/sku/price/stock/synced），
+    //   店铺、状态、类目列保持静态，避免表头高亮与实际排序不符。
+    const columns = [
+      { label: '图片' },
+      { label: '店铺' },
+      { label: '商品', key: 'name' },
+      { label: 'SKU', key: 'sku' },
+      { label: '状态' },
+      { label: '类目' },
+      { label: '价格', key: 'price' },
+      { label: '库存', key: 'stock' },
+      { label: '更新时间', key: 'synced' },
+    ];
+    head.innerHTML = sortableHead(columns);
     const rows = data.items || [];
     if (meta) {
       meta.textContent = `${formatNumber(data.total || 0)} 个商品 · 第 ${page} 页`;
@@ -211,24 +302,22 @@
     body.innerHTML = rows.map(row => {
       const shop = shopOf(row.shopId);
       const currency = (shop && shop.currency) || '';
-      const updated = row.updateTime
-        ? new Date(Number(row.updateTime) * 1000).toLocaleString('zh-CN', { hour12: false })
-        : (row.syncedAt ? String(row.syncedAt).slice(0, 16).replace('T', ' ') : '—');
       const name = row.itemName || `商品 ${row.itemId}`;
+      const keyword = currentKeyword();
       return `
       <tr>
         ${thumbCell(row)}
         <td>${escapeHtml(shopTitle(row.shopId))}</td>
         <td class="content-title-cell">
-          <button type="button" class="product-detail-link" data-product-detail="${escapeHtml(row.shopId)}:${escapeHtml(row.itemId)}" title="查看商品详情"><strong>${escapeHtml(name)}</strong></button>
-          ${row.itemSku ? `<small class="content-sub">${escapeHtml(row.itemSku)}</small>` : ''}
+          <button type="button" class="product-detail-link" data-product-detail="${escapeHtml(row.shopId)}:${escapeHtml(row.itemId)}" title="查看商品详情"><strong>${highlight(name, keyword)}</strong></button>
+          ${row.itemSku ? `<small class="content-sub">${highlight(row.itemSku, keyword)}</small>` : ''}
         </td>
         <td class="num">${escapeHtml(formatNumber(row.skuCount))}</td>
         <td>${statusPill(row.itemStatus)}</td>
         ${categoryCell(row)}
         ${priceCell(row, currency)}
-        <td class="num">${escapeHtml(formatNumber(row.stockTotal))}</td>
-        <td class="num">${escapeHtml(updated)}</td>
+        ${stockCell(row)}
+        ${updatedCell(row)}
       </tr>`;
     }).join('');
   }
@@ -264,12 +353,132 @@
     }).join('');
   }
 
+  /* ───────────────────────── 风险诊断 ─────────────────────────
+   * ★ 【数据事实】来自后端基于已入库字段算出的 risks[].fact；
+   *   【建议动作】来自下面的规则库，属于 AI 推测，需人工判断 —— 页面上分开呈现。
+   */
+  const RISK_RULES = {
+    OUT_OF_STOCK: { label: '库存断货', advice: '核对仓库实物库存，及时补货或下架缺货规格，避免买家下单后无法发货。' },
+    BAD_STATUS: { label: '状态异常', advice: '到卖家中心确认被封禁/审核/隐藏的具体原因，按平台要求整改后恢复上架。' },
+    STALE: { label: '数据陈旧', advice: '检查该店铺 Product Management 授权是否失效、同步任务是否卡住，必要时手动触发一次同步。' },
+    PRICE_OUTLIER: { label: '规格价差过大', advice: '核对各规格价格是否录错（小数点点错、单位不一致），异常高价会吓退买家并影响类目均价。' },
+  };
+  const SEVERITY_LABEL = { high: '高', medium: '中', low: '低' };
+
+  function renderRiskSummary(data) {
+    const host = document.querySelector('#productsRiskSummary');
+    if (!host) return;
+    const items = Array.isArray(data.items) ? data.items : [];
+    const byCode = {};
+    for (const item of items) {
+      for (const risk of item.risks || []) {
+        byCode[risk.code] = (byCode[risk.code] || 0) + 1;
+      }
+    }
+    const cards = [
+      { label: '异常商品', value: items.length, hint: '命中至少一条风险' },
+      { label: '库存断货', value: byCode.OUT_OF_STOCK || 0, hint: '有规格库存为 0' },
+      { label: '状态异常', value: byCode.BAD_STATUS || 0, hint: '封禁/审核/待上架/隐藏' },
+      { label: '数据陈旧', value: byCode.STALE || 0, hint: '超过阈值未同步' },
+      { label: '规格价差', value: byCode.PRICE_OUTLIER || 0, hint: '最高价≥最低价×阈值' },
+    ];
+    host.innerHTML = cards.map(card => `
+      <div class="kpi"><div class="label">${escapeHtml(card.label)}</div>
+        <div class="value">${escapeHtml(String(card.value))}</div>
+        <div class="kpi-sub">${escapeHtml(card.hint)}</div></div>`).join('');
+    host.classList.remove('hidden');
+  }
+
+  function renderRisks(data) {
+    const head = document.querySelector('#productsRiskHead');
+    const body = document.querySelector('#productsRiskBody');
+    if (!head || !body) return;
+    const columns = ['级别', '店铺', '商品', '类目', '风险类型', '数据事实', '建议动作（推测）'];
+    head.innerHTML = `<tr>${columns.map(label => `<th>${escapeHtml(label)}</th>`).join('')}</tr>`;
+    const items = Array.isArray(data.items) ? data.items : [];
+    if (!items.length) {
+      body.innerHTML = `<tr><td class="empty" colspan="${columns.length}">未发现异常。当前筛选下的商品都没有命中风险规则（阈值可在右上角调整）。</td></tr>`;
+      return;
+    }
+    const flat = [];
+    for (const item of items) {
+      for (const risk of item.risks || []) flat.push({ item, risk });
+    }
+    flat.sort((a, b) => {
+      const order = { high: 0, medium: 1, low: 2 };
+      return (order[a.risk.severity] ?? 9) - (order[b.risk.severity] ?? 9);
+    });
+    body.innerHTML = flat.map(({ item, risk }) => {
+      const rule = RISK_RULES[risk.code] || { label: risk.code, advice: '请人工核查该异常。' };
+      const sev = SEVERITY_LABEL[risk.severity] || '—';
+      const sevCls = risk.severity === 'high' ? 'high' : (risk.severity === 'medium' ? 'medium' : 'low');
+      const detail = String(item.shopId) + ':' + String(item.itemId);
+      return `<tr>
+        <td><span class="risk-sev risk-sev--${sevCls}">${sev}</span></td>
+        <td>${escapeHtml(shopTitle(item.shopId))}</td>
+        <td class="content-title-cell"><button type="button" class="product-detail-link" data-product-detail="${escapeHtml(detail)}"><strong>${escapeHtml(item.itemName)}</strong></button></td>
+        <td>${escapeHtml(item.categoryName || '—')}</td>
+        <td><span class="risk-tag">${escapeHtml(rule.label)}</span></td>
+        <td class="risk-fact">${escapeHtml(risk.fact)}</td>
+        <td class="risk-advice">${escapeHtml(rule.advice)}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  async function loadRisks() {
+    const body = document.querySelector('#productsRiskBody');
+    if (body) body.innerHTML = '<tr><td class="empty">诊断中…</td></tr>';
+    try {
+      const stale = document.querySelector('#productsStaleDays');
+      const ratio = document.querySelector('#productsPriceRatio');
+      const params = new URLSearchParams();
+      if (stale && stale.value) params.set('stale_days', stale.value);
+      if (ratio && ratio.value) params.set('price_ratio', ratio.value);
+      const suffix = params.toString();
+      const data = await json(`/api/shopee-analytics/product-management/risks${suffix ? '?' + suffix : ''}`);
+      renderRiskSummary(data);
+      renderRisks(data);
+      risksLoaded = true;
+      const notice = document.querySelector('#productsRiskNotice');
+      if (notice) {
+        notice.innerHTML = `<p>诊断阈值：未同步 ≥ ${escapeHtml(String(data.thresholds.staleDays))} 天 · 价差 ≥ ${escapeHtml(String(data.thresholds.priceRatio))} 倍。数据生成于 ${escapeHtml(String(data.generatedAt || '').slice(0, 19).replace('T', ' '))}。「数据事实」来自平台原始字段，「建议动作」为规则库推测，请人工判断。</p>`;
+        notice.classList.remove('hidden');
+      }
+    } catch (error) {
+      if (body) body.innerHTML = `<tr><td class="empty">诊断失败：${escapeHtml((error && error.message) || '未知错误')}</td></tr>`;
+      toast(`风险诊断失败：${(error && error.message) || '未知错误'}`, 'error');
+    }
+  }
+
   /* ───────────────────────── 商品详情弹窗 ─────────────────────────
    * ★ 点商品标题打开，读 /product-management/item-detail 的已入库数据：
    *   图片/视频/描述/属性/规格价格库存 —— 不再另外调平台接口。
    * ★ 所有文本一律 escapeHtml；图片只取 http(s) 直链。
    */
   let detailSeq = 0;
+  let detailImages = [];   // 当前弹窗的图片 URL 列表
+  let detailIndex = 0;     // 当前主图下标
+
+  /** 切换详情弹窗主图（idx 为图片下标，循环到头尾不越界）。 */
+  function setDetailImage(idx) {
+    if (!detailImages.length) return;
+    detailIndex = (idx + detailImages.length) % detailImages.length;
+    const url = detailImages[detailIndex];
+    const hero = document.getElementById('productDetailHeroImg');
+    const link = document.getElementById('productDetailHeroLink');
+    if (hero) { hero.classList.remove('content-thumb--empty'); hero.src = url; }
+    if (link) link.href = url;
+    const counter = document.getElementById('productDetailImgCounter');
+    if (counter) counter.textContent = `${detailIndex + 1} / ${detailImages.length}`;
+    document.querySelectorAll('#productDetailBody .product-detail-thumb').forEach((node, i) => {
+      node.classList.toggle('active', i === detailIndex);
+    });
+  }
+
+  /** ←/→ 翻一张图。 */
+  function stepDetailImage(delta) {
+    if (detailImages.length > 1) setDetailImage(detailIndex + delta);
+  }
 
   function detailFact(label, html) {
     return `<div class="product-detail-fact"><div class="product-detail-fact-label">${escapeHtml(label)}</div>`
@@ -302,15 +511,24 @@
     // 图片 + 视频
     const images = (Array.isArray(item.images) ? item.images : [])
       .filter(url => typeof url === 'string' && /^https?:\/\//i.test(url));
+    detailImages = images;
+    detailIndex = 0;
     const main = images[0] || '';
     const video = item.video && item.video.url && /^https?:\/\//i.test(item.video.url) ? item.video : null;
+    const imageNav = images.length > 1 ? `
+      <div class="product-detail-nav">
+        <button type="button" class="product-detail-nav-btn" data-detail-step="-1" title="上一张 (←)">‹</button>
+        <span class="product-detail-img-counter" id="productDetailImgCounter">1 / ${images.length}</span>
+        <button type="button" class="product-detail-nav-btn" data-detail-step="1" title="下一张 (→)">›</button>
+      </div>` : '';
     const gallery = (images.length || video) ? `
       <div class="product-detail-gallery">
         ${main ? `<a class="product-detail-hero" id="productDetailHeroLink" href="${escapeHtml(main)}" target="_blank" rel="noopener">
           <img id="productDetailHeroImg" src="${escapeHtml(main)}" alt="" onerror="this.classList.add('content-thumb--empty');this.removeAttribute('src');">
         </a>` : '<span class="product-detail-hero content-thumb--empty"></span>'}
+        ${imageNav}
         ${images.length > 1 ? `<div class="product-detail-thumbs">${images.map((url, idx) =>
-          `<button type="button" class="product-detail-thumb${idx === 0 ? ' active' : ''}" data-detail-image="${escapeHtml(url)}" title="查看第 ${idx + 1} 张">
+          `<button type="button" class="product-detail-thumb${idx === 0 ? ' active' : ''}" data-detail-index="${idx}" title="查看第 ${idx + 1} 张">
             <img src="${escapeHtml(url)}" alt="" loading="lazy" onerror="this.parentElement.classList.add('hidden');this.removeAttribute('src');">
           </button>`).join('')}</div>` : ''}
         ${video ? `<a class="product-detail-video" href="${escapeHtml(video.url)}" target="_blank" rel="noopener" title="在新窗口打开视频">
@@ -431,8 +649,38 @@
   function renderPageInfo() {
     const info = document.querySelector('#productsPageInfo');
     if (!info) return;
-    const pages = Math.max(1, Math.ceil((total || 0) / PAGE_SIZE));
+    const pages = Math.max(1, Math.ceil((total || 0) / pageSize));
     info.textContent = `第 ${page} / ${pages} 页 · 共 ${formatNumber(total)} 个商品`;
+  }
+
+  /** 类目下拉：后端已返回 categories（带商品数），归集同名类目后填充。保留当前选中值。 */
+  function renderCategoryOptions(data) {
+    const select = document.querySelector('#productsCategoryFilter');
+    if (!select) return;
+    const categories = Array.isArray(data.categories) ? data.categories : [];
+    const byId = new Map();
+    for (const cat of categories) {
+      const id = cat.categoryId;
+      if (id === null || id === undefined) continue;
+      const prev = byId.get(String(id));
+      const name = cat.categoryName || `类目 ${id}`;
+      if (prev) prev.count += Number(cat.itemCount || 0);
+      else byId.set(String(id), { id, name, count: Number(cat.itemCount || 0) });
+    }
+    const kept = select.value;
+    const options = ['<option value="">全部类目</option>']
+      .concat(Array.from(byId.values())
+        .sort((a, b) => b.count - a.count)
+        .map(cat => `<option value="${escapeHtml(cat.id)}">${escapeHtml(cat.name)}（${cat.count}）</option>`));
+    select.innerHTML = options.join('');
+    // 原选中类目若还在列表里就恢复，否则回到「全部」并回第一页重取。
+    if (kept && Array.from(byId.keys()).includes(String(kept))) {
+      select.value = kept;
+    } else if (kept) {
+      select.value = '';
+      page = 1;
+      load().catch(() => {});
+    }
   }
 
   function render(data) {
@@ -440,6 +688,7 @@
     total = Number((current && current.total) || 0);
     renderSummary((current && current.summary) || {});
     renderNotice(current || {});
+    renderCategoryOptions(current || {});
     renderItems(current || {});
     renderShops(current || {});
     renderPageInfo();
@@ -455,17 +704,89 @@
     if (shop && shop.value) params.set('shop_id', shop.value);
     const status = document.querySelector('#productsStatusFilter');
     if (status && status.value) params.set('status', status.value);
+    const category = document.querySelector('#productsCategoryFilter');
+    if (category && category.value) params.set('category_id', category.value);
     const search = document.querySelector('#productsSearch');
     if (search && search.value.trim()) params.set('q', search.value.trim());
-    params.set('limit', String(PAGE_SIZE));
-    params.set('offset', String((page - 1) * PAGE_SIZE));
+    if (sortBy) params.set('sort_by', sortBy);
+    if (sortDir) params.set('sort_dir', sortDir);
+    params.set('limit', String(pageSize));
+    params.set('offset', String((page - 1) * pageSize));
     return params;
   }
 
+  /** 切换筛选时的轻量加载态：把表体盖住，避免用户盯着旧数据以为没生效。 */
+  function showLoading(on) {
+    const body = document.querySelector('#productsBody');
+    if (!body) return;
+    if (on) {
+      body.dataset.loading = '1';
+      body.setAttribute('aria-busy', 'true');
+    } else {
+      delete body.dataset.loading;
+      body.removeAttribute('aria-busy');
+    }
+  }
+
+  /** CSV 单元格转义：引号翻倍，含逗号/引号/换行的用双引号包起来。 */
+  function csvCell(value) {
+    const s = String(value == null ? '' : value);
+    return /[",\n\r]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
+  }
+
+  /**
+   * 导出 CSV：调后端 /export 拿【当前筛选下全量】数据，在浏览器里拼 CSV。
+   * ★ 后端有 5000 行上限，截断时明确提示，不假装导全了。
+   */
+  async function exportCsv() {
+    toast('正在导出…');
+    try {
+      const params = readFilters();
+      params.delete('limit');
+      params.delete('offset');
+      const data = await json(`/api/shopee-analytics/product-management/export?${params.toString()}`);
+      const rows = Array.isArray(data.rows) ? data.rows : [];
+      if (!rows.length) {
+        toast('当前筛选下没有商品可导出', 'error');
+        return;
+      }
+      const header = ['店铺ID', '商品ID', '商品名', 'SKU', '状态', '类目', '规格数', '价格最低', '价格最高', '币种', '库存合计', '缺货SKU数', '同步时间'];
+      const lines = [header.map(csvCell).join(',')];
+      for (const row of rows) {
+        lines.push([
+          row.shopId, row.itemId, row.itemName, row.itemSku, row.itemStatus,
+          row.categoryName, row.skuCount, row.priceMin, row.priceMax,
+          row.currency, row.stockTotal, row.outOfStockSkuCount,
+          row.syncedAt ? String(row.syncedAt).slice(0, 19).replace('T', ' ') : '',
+        ].map(csvCell).join(','));
+      }
+      const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = `商品清单-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      const truncated = data.truncated ? `（注意：超过 5000 行上限，已截断，共 ${data.total} 条）` : '';
+      toast(`已导出 ${rows.length} 条商品${truncated}`);
+    } catch (error) {
+      toast(`导出失败：${(error && error.message) || '未知错误'}`, 'error');
+    }
+  }
+
   async function load() {
-    const params = readFilters();
-    const data = await json(`/api/shopee-analytics/product-management?${params.toString()}`);
-    render(data);
+    showLoading(true);
+    try {
+      const params = readFilters();
+      const data = await json(`/api/shopee-analytics/product-management?${params.toString()}`);
+      render(data);
+      showLoading(false);
+    } catch (error) {
+      showLoading(false);
+      toast(`商品加载失败：${(error && error.message) || '未知错误'}`, 'error');
+      throw error;
+    }
   }
 
   function bind() {
@@ -532,18 +853,16 @@
           if (shopId && itemId) openProductDetail(shopId, itemId);
           return;
         }
-        const thumb = event.target.closest('[data-detail-image]');
+        const thumb = event.target.closest('[data-detail-index]');
         if (thumb) {
-          const url = thumb.dataset.detailImage || '';
-          const hero = document.getElementById('productDetailHeroImg');
-          const heroLink = document.getElementById('productDetailHeroLink');
-          if (url && hero) {
-            hero.src = url;
-            hero.classList.remove('content-thumb--empty');
-          }
-          if (url && heroLink) heroLink.href = url;
-          const rail = thumb.parentElement;
-          if (rail) rail.querySelectorAll('.product-detail-thumb').forEach(node => node.classList.toggle('active', node === thumb));
+          const idx = Number(thumb.dataset.detailIndex);
+          if (Number.isInteger(idx)) setDetailImage(idx);
+          return;
+        }
+        const step = event.target.closest('[data-detail-step]');
+        if (step) {
+          const delta = Number(step.dataset.detailStep);
+          if (Number.isInteger(delta)) stepDetailImage(delta);
         }
       });
       const detailModal = document.getElementById('productDetailModal');
@@ -555,9 +874,11 @@
         });
       }
       document.addEventListener('keydown', event => {
-        if (event.key !== 'Escape') return;
         const node = document.getElementById('productDetailModal');
-        if (node && !node.classList.contains('hidden')) closeProductDetail();
+        if (!node || node.classList.contains('hidden')) return;
+        if (event.key === 'Escape') { closeProductDetail(); return; }
+        if (event.key === 'ArrowLeft') { event.preventDefault(); stepDetailImage(-1); }
+        else if (event.key === 'ArrowRight') { event.preventDefault(); stepDetailImage(1); }
       });
     }
     document.querySelectorAll('[data-products-tab]').forEach(button => {
@@ -573,8 +894,65 @@
         document.querySelectorAll('[data-products-panel]').forEach(panel => {
           panel.classList.toggle('hidden', panel.dataset.productsPanel !== tab);
         });
+        // ★ 切到「风险诊断」时按需拉取（只在首次或显式重诊断时请求，避免每次切页都打接口）。
+        if (tab === 'risks' && !risksLoaded) loadRisks();
       });
     });
+
+    // 类目筛选：切换后回第一页重取。
+    const category = document.querySelector('#productsCategoryFilter');
+    if (category && !category.dataset.bound) {
+      category.dataset.bound = '1';
+      category.addEventListener('change', () => { page = 1; load().catch(() => {}); });
+    }
+
+    // 导出 CSV：当前筛选下的全量商品。
+    const exportBtn = document.querySelector('#productsExportBtn');
+    if (exportBtn && !exportBtn.dataset.bound) {
+      exportBtn.dataset.bound = '1';
+      exportBtn.addEventListener('click', () => { exportCsv().catch(() => {}); });
+    }
+
+    // 表头排序：点击在 升序→降序→取消 之间循环，回第一页重取（服务端全量排序）。
+    const head = document.querySelector('#productsHead');
+    if (head && !head.dataset.bound) {
+      head.dataset.bound = '1';
+      head.addEventListener('click', event => {
+        const btn = event.target.closest('[data-sort-by]');
+        if (!btn) return;
+        const col = btn.dataset.sortBy;
+        if (sortBy === col) {
+          if (sortDir === 'asc') sortDir = 'desc';
+          else if (sortDir === 'desc') { sortBy = ''; sortDir = ''; }
+          else sortDir = 'asc';
+        } else {
+          sortBy = col;
+          sortDir = 'asc';
+        }
+        page = 1;
+        load().catch(() => {});
+      });
+    }
+
+    // 每页条数：复用全系统通用的 page-size-ui（10/20/50），切换后回第一页。
+    const pageSizeHost = document.querySelector('#productsPageSize');
+    if (pageSizeHost && !pageSizeHost.dataset.bound && window.PageSize?.mount) {
+      pageSizeHost.dataset.bound = '1';
+      window.PageSize.mount('#productsPageSize', pageSize, next => {
+        const n = Number(next);
+        if (!window.PageSize.isAllowed(n) || n === pageSize) return;
+        pageSize = n;
+        page = 1;
+        load().catch(() => {});
+      });
+    }
+
+    // 风险诊断：重诊断按钮 + 阈值变更（变更后手动点重诊断，避免改一次打一次接口）。
+    const riskRefresh = document.querySelector('#productsRiskRefreshBtn');
+    if (riskRefresh && !riskRefresh.dataset.bound) {
+      riskRefresh.dataset.bound = '1';
+      riskRefresh.addEventListener('click', () => { loadRisks().catch(() => {}); });
+    }
   }
 
   window.ShopeeProductManagement = {

@@ -267,6 +267,13 @@
     ['达人销售额', 'Affiliate sales'], ['达人订单', 'Affiliate orders'], ['达人点击', 'Affiliate clicks'],
     ['达人佣金', 'Affiliate commission'], ['API 同步', 'API sync'], ['导出导入', 'Export import'],
     ['直播天数', 'Live days'], ['单场峰值最高', 'Highest peak viewers'],
+    ['全部状态', 'All statuses'], ['有订单', 'Has orders'], ['无订单', 'No orders'],
+    ['全部渠道', 'All channels'], ['全部来源', 'All sources'], ['在售', 'Live'],
+    ['按视频 ID 去重', 'Unique by video ID'], ['按观看量加权', 'Weighted by views'],
+    ['日报覆盖的不同日期数', 'Distinct days covered by the daily report'],
+    ['没有符合筛选条件的记录。', 'No rows match the current filters.'],
+    ['没有符合筛选条件的记录', 'No rows match the current filters.'],
+
     ['联盟 GMV（折人民币）', 'Affiliate GMV (CNY)'], ['预估佣金（折人民币）', 'Est. commission (CNY)'],
     ['封面', 'Cover'], ['完播率', 'Completion rate'], ['发布', 'Posted'], ['渠道', 'Channel'],
     ['内容', 'Content'], ['达人', 'Affiliate'], ['达人明细', 'By affiliate'], ['内容明细', 'By content'],

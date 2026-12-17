@@ -1002,6 +1002,7 @@ async function loadOrders() {
   window.OrdersInsights?.load();
 }
 
+let shopContentRequestSeq = 0;
 async function loadShopContent() {
   const filters = currentFilters();
   const params = new URLSearchParams();
@@ -1010,9 +1011,29 @@ async function loadShopContent() {
   // ★ 顶部「店铺」框选了某一家时，这一页也只读那一家 ——
   //   接口早就认 shop_id，是这里没把它带上。
   if (filters.shopId) params.set('shop_id', filters.shopId);
+  // ★ 顶部日期范围也要带上 —— 以前这一页完全无视日期选择，总是读全部历史。
+  if (filters.startDate) params.set('start_date', filters.startDate);
+  if (filters.endDate) params.set('end_date', filters.endDate);
   const query = params.toString();
-  const data = await json(`/api/shopee-analytics/shop-content${query ? `?${query}` : ''}`);
-  window.ShopeeShopContent?.render(data);
+  const seq = ++shopContentRequestSeq;
+  const refreshBtn = $('#contentRefreshBtn');
+  if (refreshBtn) {
+    refreshBtn.disabled = true;
+    refreshBtn.classList.add('is-loading');
+    refreshBtn.setAttribute('aria-busy', 'true');
+  }
+  try {
+    const data = await json(`/api/shopee-analytics/shop-content${query ? `?${query}` : ''}`);
+    // 连点刷新时只让最后一次请求的结果落地，旧响应不能盖掉新数据。
+    if (seq !== shopContentRequestSeq) return;
+    window.ShopeeShopContent?.render(data);
+  } finally {
+    if (seq === shopContentRequestSeq && refreshBtn) {
+      refreshBtn.disabled = false;
+      refreshBtn.classList.remove('is-loading');
+      refreshBtn.removeAttribute('aria-busy');
+    }
+  }
 }
 
 async function loadShopHealth() {
@@ -3144,13 +3165,12 @@ async function loadCurrentView({ manageButton = true } = {}) {
       const body = $('#healthBody');
       if (body) body.innerHTML = `<tr><td class="empty">读取失败：${escapeHtml(error.message)}</td></tr>`;
     } else if (state.view === 'content') {
-      // 同样地：失败要说出来，否则两张表一直停在「等待加载数据」，
-      // 用户只看到一片空白，不知道是没数据还是出错了。
-      const videoBody = $('#contentVideoBody');
-      const sessionBody = $('#contentSessionBody');
+      // 失败要说出来 —— 这个页签有 7 张表，每一张都要写明读取失败，
+      // 只改两张的话其余表会一直停在「等待加载数据」。
       const message = `<tr><td class="empty">读取失败：${escapeHtml(error.message)}</td></tr>`;
-      if (videoBody) videoBody.innerHTML = message;
-      if (sessionBody) sessionBody.innerHTML = message;
+      ['contentVideoBody', 'contentDailyBody', 'contentSessionBody', 'contentLiveBody',
+        'contentAffiliateBody', 'contentAffiliatePartnerBody', 'contentAffiliateContentBody']
+        .forEach(id => { const body = document.getElementById(id); if (body) body.innerHTML = message; });
     } else if (state.view === 'tiktok') {
       // 同样地，页面必须说清哪里出了问题 —— 否则表格一直显示"等待加载数据"，
       // 用户只看到一片空白，不知道是没数据还是出错了。

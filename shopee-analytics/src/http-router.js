@@ -2635,7 +2635,8 @@ function createShopeeAnalyticsRouter({
    */
   router.get('/shop-content', async (req, res, next) => {
     try {
-      const shops = await queryRepository.listShops({ activeOnly: false });
+      // ★ 只读启用的店 —— 停用 / 已删除的店不能继续出现在内容页里。
+      const shops = await queryRepository.listShops({ activeOnly: true });
       const filtered = shops.filter(row => {
         if (req.query.country && row.countryCode !== req.query.country) return false;
         if (req.query.brand && row.brandCode !== req.query.brand) return false;
@@ -2646,21 +2647,28 @@ function createShopeeAnalyticsRouter({
         ? new Set(filtered.map(row => row.shopId))
         : new Set(req.auth.shopIds);
       const allowed = filtered.filter(row => visible.has(row.shopId)).map(row => row.shopId);
-      const limit = Math.min(Number(req.query.limit) || 100, 500);
-      // ★ 联盟营销的按天行往往比视频 / 直播多（一家店一份日报，回填能到一个月以上），
-      //   上限给到 500，免得筛选多家店时只看到最近几条。
+      // ★ 顶部日期范围要生效 —— 不传时保持全量，传了按 event_date 过滤。
+      const startDate = req.query.start_date ? isoDate(req.query.start_date, 'start_date') : null;
+      const endDate = req.query.end_date ? isoDate(req.query.end_date, 'end_date') : null;
+      if (startDate && endDate && startDate > endDate) {
+        throw new Error('start_date must be <= end_date');
+      }
+      const requested = Number(req.query.limit) > 0 ? Number(req.query.limit) : 0;
+      const limitFor = (fallback, cap) => Math.min(requested || fallback, cap);
+      // ★ 每张表的条数上限给足，页面在前端翻页；真不够时接口会带回 total 让页面明说被截断。
       const [videos, videoDaily, sessions, shopLivestreamDaily, affiliateDaily,
         affiliateContent, affiliatePartners] = await Promise.all([
-        queryRepository.listVideoPerformance({ shopIds: allowed, limit }),
-        queryRepository.listVideoDaily({ shopIds: allowed, limit: 200 }),
-        queryRepository.listLivestreamSessions({ shopIds: allowed, limit }),
-        queryRepository.listShopLivestreamDaily({ shopIds: allowed, limit: 200 }),
-        queryRepository.listAffiliateDaily({ shopIds: allowed, limit: 500 }),
+        queryRepository.listVideoPerformance({ shopIds: allowed, limit: limitFor(1000, 3000), startDate, endDate }),
+        queryRepository.listVideoDaily({ shopIds: allowed, limit: limitFor(1000, 3000), startDate, endDate }),
+        queryRepository.listLivestreamSessions({ shopIds: allowed, limit: limitFor(1000, 3000), startDate, endDate }),
+        queryRepository.listShopLivestreamDaily({ shopIds: allowed, limit: limitFor(1000, 3000), startDate, endDate }),
+        queryRepository.listAffiliateDaily({ shopIds: allowed, limit: limitFor(2000, 5000), startDate, endDate }),
         // ★ 联盟营销的逐条明细：每条内容、每个达人各一张。
-        queryRepository.listAffiliateContent({ shopIds: allowed, limit: 400 }),
-        queryRepository.listAffiliatePartners({ shopIds: allowed, limit: 400 }),
+        queryRepository.listAffiliateContent({ shopIds: allowed, limit: limitFor(2000, 5000), startDate, endDate }),
+        queryRepository.listAffiliatePartners({ shopIds: allowed, limit: limitFor(5000, 10000), startDate, endDate }),
       ]);
       const byId = new Map(shops.map(row => [Number(row.shopId), row]));
+      const totalOf = rows => (rows && Number.isFinite(rows.total) ? rows.total : (rows ? rows.length : 0));
       const withShop = rows => rows.map(row => {
         const shop = byId.get(row.shopId) || {};
         return {
@@ -2693,6 +2701,18 @@ function createShopeeAnalyticsRouter({
         affiliateDaily: withShop(affiliateDaily),
         affiliateContent: withShop(affiliateContent),
         affiliatePartners: withShop(affiliatePartners),
+        // ★ 库里的真实总条数；列表条数 < total 就说明这次只载入了最近的一部分，
+        //   页面要把它说出来，不能让读者把截断后的条数当成全部。
+        totals: {
+          videos: totalOf(videos),
+          videoDaily: totalOf(videoDaily),
+          sessions: totalOf(sessions),
+          shopLivestreamDaily: totalOf(shopLivestreamDaily),
+          affiliateDaily: totalOf(affiliateDaily),
+          affiliateContent: totalOf(affiliateContent),
+          affiliatePartners: totalOf(affiliatePartners),
+        },
+        dateRange: { startDate, endDate },
       };
       res.json(attachShopContentCny(payload, await rateMapForOrders()));
     } catch (error) { next(error); }
@@ -2731,6 +2751,9 @@ function createShopeeAnalyticsRouter({
           shopIds: allowed,
           status: req.query.status,
           query: req.query.q || req.query.query,
+          categoryId: req.query.category_id,
+          sortBy: req.query.sort_by,
+          sortDir: req.query.sort_dir,
           limit,
           offset,
         }),
@@ -2812,6 +2835,89 @@ function createShopeeAnalyticsRouter({
           authorizedShopCount,
           credentialConfigured: shopRows.some(row => row.productApp && row.productApp.credentialConfigured),
         },
+      });
+    } catch (error) { next(error); }
+  });
+
+  /**
+   * 商品清单导出（CSV 数据源）：返回当前筛选下的【全量】商品，交给前端拼 CSV。
+   * ★ 权限口径与 /product-management 完全一致 —— 只给可见店铺，越权的店不掺进来。
+   * ★ 上限保护：最多 5000 行，超出时截断并回传 truncated=true，避免一次拉爆内存。
+   *   前端拿到后自己在浏览器里生成 CSV（和站内其它页 exportCsv 一个套路）。
+   */
+  router.get('/product-management/export', async (req, res, next) => {
+    try {
+      const EXPORT_CAP = 5000;
+      const shops = await queryRepository.listShops({ activeOnly: false });
+      const filtered = shops.filter(row => {
+        if (req.query.country && row.countryCode !== req.query.country) return false;
+        if (req.query.brand && row.brandCode !== req.query.brand) return false;
+        if (req.query.shop_id && Number(row.shopId) !== Number(req.query.shop_id)) return false;
+        return true;
+      });
+      const visible = !req.auth || !req.auth.enabled || req.auth.role === ROLE_SUPER_ADMIN
+        ? new Set(filtered.map(row => row.shopId))
+        : new Set(req.auth.shopIds);
+      const allowed = filtered.filter(row => visible.has(row.shopId)).map(row => row.shopId);
+      const repo = productManagementRepository
+        || (db ? new ProductManagementRepository({ pool: db }) : null);
+      if (!repo) throw scopeError('PRODUCT_MANAGEMENT_UNAVAILABLE', 'Product management registry is unavailable', 503);
+      const shopCurrency = new Map(shops.map(row => [Number(row.shopId), row.currency || '']));
+      const { rows } = await repo.listItems({
+        shopIds: allowed,
+        status: req.query.status,
+        query: req.query.q || req.query.query,
+        categoryId: req.query.category_id,
+        sortBy: req.query.sort_by,
+        sortDir: req.query.sort_dir,
+        limit: EXPORT_CAP,
+        offset: 0,
+        maxLimit: EXPORT_CAP,
+      });
+      const total = await repo.listItems({
+        shopIds: allowed,
+        status: req.query.status,
+        query: req.query.q || req.query.query,
+        categoryId: req.query.category_id,
+        limit: 1, offset: 0,
+      });
+      res.json({
+        rows: rows.map(row => ({ ...row, currency: shopCurrency.get(Number(row.shopId)) || '' })),
+        total: Number((total && total.total) || rows.length),
+        truncated: rows.length >= EXPORT_CAP,
+        exportedAt: new Date().toISOString(),
+      });
+    } catch (error) { next(error); }
+  });
+
+  /**
+   * 商品风险清单（诊断数据源）：只返回基于已入库数据的事实，不给结论、不调平台。
+   * ★ 权限口径同列表；阈值可用查询参数覆盖，且后端做上下限钳制，防滥用。
+   */
+  router.get('/product-management/risks', async (req, res, next) => {
+    try {
+      const shops = await queryRepository.listShops({ activeOnly: false });
+      const visible = !req.auth || !req.auth.enabled || req.auth.role === ROLE_SUPER_ADMIN
+        ? new Set(shops.map(row => row.shopId))
+        : new Set(req.auth.shopIds);
+      const allowed = shops.filter(row => visible.has(row.shopId)).map(row => row.shopId);
+      const repo = productManagementRepository
+        || (db ? new ProductManagementRepository({ pool: db }) : null);
+      if (!repo) throw scopeError('PRODUCT_MANAGEMENT_UNAVAILABLE', 'Product management registry is unavailable', 503);
+      const items = await repo.listRiskItems({
+        shopIds: allowed,
+        staleDays: req.query.stale_days,
+        priceRatio: req.query.price_ratio,
+        limit: 200,
+      });
+      res.json({
+        items,
+        total: items.length,
+        thresholds: {
+          staleDays: Math.max(1, Math.min(Number(req.query.stale_days) || 7, 365)),
+          priceRatio: Math.max(1, Math.min(Number(req.query.price_ratio) || 5, 1000)),
+        },
+        generatedAt: new Date().toISOString(),
       });
     } catch (error) { next(error); }
   });

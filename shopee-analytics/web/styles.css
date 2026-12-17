@@ -3219,3 +3219,107 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
 @media(max-width:1180px){#view-products .content-summary{grid-template-columns:repeat(3,minmax(140px,1fr))}}
 @media(max-width:1100px){#view-products .content-summary{grid-template-columns:repeat(3,minmax(140px,1fr))}}
 @media(max-width:680px){#view-products .content-summary{grid-template-columns:repeat(2,minmax(130px,1fr))}}
+
+/* ── 产品管理 · 第二轮优化：类目筛选 / 排序 / 库存健康度 / 导出 / 风险诊断 ── */
+#view-products .content-toolbar-actions select.apps-brand-filter{max-width:190px}
+#view-products .content-table tbody[data-loading="1"]{opacity:.45;pointer-events:none}
+#view-products .sortable .sort-btn{
+  border:0;background:transparent;color:var(--ink-2);font-size:inherit;font-weight:inherit;
+  cursor:pointer;padding:0;white-space:nowrap;
+}
+#view-products .sortable .sort-btn:hover{color:#175cd3}
+#view-products th.sort-active .sort-btn{color:#175cd3}
+#view-products .products-hit{background:#fff1c2;color:#101828;border-radius:2px;padding:0 1px}
+#view-products .products-page-size{margin-right:auto}
+#view-products .page-size-label{font-size:11.5px;color:var(--ink-3);margin-right:6px}
+#view-products .page-size-select{
+  border:1px solid var(--ap-hairline);border-radius:6px;background:#fff;color:var(--ink-2);
+  font-size:12px;padding:3px 6px;
+}
+/* 库存健康度 */
+#view-products .stock-tag{
+  display:inline-block;padding:1px 7px;border-radius:10px;font-size:11px;font-weight:600;
+  font-variant-numeric:tabular-nums;
+}
+#view-products .stock-tag--out{background:#fee4e2;color:#b42318}
+#view-products .stock-tag--low{background:#fffaeb;color:#b54708}
+#view-products .stock-tag--unknown{background:#f2f4f7;color:#667085}
+#view-products .stock-sub{color:#b42318}
+#view-products .content-stale{color:#b54708}
+/* 轻量提示条 */
+#view-products .products-toast{
+  margin:0 0 10px;padding:8px 12px;border:1px solid #abefc6;border-radius:8px;
+  background:#ecfdf3;color:#067647;font-size:12px;
+}
+#view-products .products-toast--error{border-color:#fecdca;background:#fef3f2;color:#b42318}
+/* 风险诊断 */
+#view-products .products-risk-threshold{font-size:11.5px;color:var(--ink-3);white-space:nowrap}
+#view-products .products-risk-threshold select{
+  border:1px solid var(--ap-hairline);border-radius:6px;background:#fff;color:var(--ink-2);
+  font-size:12px;padding:3px 6px;margin-left:4px;
+}
+#view-products .risk-sev{
+  display:inline-block;min-width:20px;text-align:center;padding:1px 7px;border-radius:10px;
+  font-size:11px;font-weight:700;
+}
+#view-products .risk-sev--high{background:#fee4e2;color:#b42318}
+#view-products .risk-sev--medium{background:#fffaeb;color:#b54708}
+#view-products .risk-sev--low{background:#f2f4f7;color:#475467}
+#view-products .risk-tag{display:inline-block;padding:1px 7px;border-radius:6px;background:#eef4ff;color:#3538cd;font-size:11px;white-space:nowrap}
+#view-products .risk-fact{color:#344054;font-size:11.5px;max-width:220px;white-space:normal}
+#view-products .risk-advice{color:#475467;font-size:11.5px;max-width:320px;white-space:normal}
+/* 详情弹窗翻图控件 */
+#view-products .product-detail-nav{display:flex;align-items:center;justify-content:center;gap:12px;margin:6px 0}
+#view-products .product-detail-nav-btn{
+  border:1px solid var(--ap-hairline);background:#fff;color:var(--ink-2);border-radius:50%;
+  width:28px;height:28px;font-size:18px;line-height:1;cursor:pointer;
+}
+#view-products .product-detail-nav-btn:hover{color:#175cd3;border-color:#175cd3}
+#view-products .product-detail-img-counter{font-size:11.5px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+@media(max-width:680px){
+  #view-products .content-toolbar-actions select.apps-brand-filter{max-width:130px}
+  #view-products .risk-fact,#view-products .risk-advice{max-width:none}
+}
+
+/* ── 视频与直播 · 第二轮优化：筛选条 / 可排序表头 / 粘性表头与首列 / 刷新态 ── */
+#view-content .content-filters{
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px;
+  padding:8px 12px;border:1px solid var(--ap-hairline);border-radius:var(--ap-radius-card);background:#fff;
+}
+#view-content .content-filters .content-search{min-width:220px;flex:0 1 280px}
+#view-content .content-filter-date{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-2)}
+#view-content .content-table thead th{
+  position:sticky;top:0;z-index:2;background:#fafafa;
+}
+#view-content .content-table tbody td:first-child,
+#view-content .content-table thead th:first-child{
+  position:sticky;left:0;background:#fff;z-index:1;
+}
+#view-content .content-table thead th:first-child{z-index:3;background:#fafafa}
+#view-content .content-table thead th.group-watch{background:#f3f7ff}
+#view-content .content-table thead th.group-engage{background:#f5f3ff}
+#view-content .content-table thead th.group-convert{background:#f2fbf6}
+#view-content .content-table thead th.group-money{background:#fff8ef}
+#view-content .content-table thead th.group-watch,
+#view-content .content-table thead th.group-engage,
+#view-content .content-table thead th.group-convert,
+#view-content .content-table thead th.group-money{border-left:1px solid var(--line)}
+#view-content .content-sort{
+  display:inline-flex;align-items:center;gap:3px;padding:0;border:0;background:transparent;
+  color:inherit;font:inherit;font-weight:600;cursor:pointer;white-space:nowrap;
+}
+#view-content .content-sort:hover{color:var(--accent)}
+#view-content .content-sort-arrow{font-size:9px;color:var(--ink-3);line-height:1}
+#view-content .content-table th[aria-sort] .content-sort-arrow{color:var(--accent)}
+#view-content .content-thumb-link{display:block;border-radius:8px;line-height:0}
+#view-content .content-thumb-link:hover .content-thumb{border-color:var(--accent)}
+#view-content .content-thumb--failed{visibility:hidden}
+#view-content .content-table-wrap{scrollbar-gutter:stable}
+#contentRefreshBtn.is-loading{position:relative;cursor:progress;opacity:.75}
+#contentRefreshBtn.is-loading::after{
+  content:'';display:inline-block;width:10px;height:10px;margin-left:6px;vertical-align:-1px;
+  border:1.5px solid currentColor;border-right-color:transparent;border-radius:50%;
+  animation:content-spin .7s linear infinite;
+}
+@keyframes content-spin{to{transform:rotate(360deg)}}
+#view-content .content-pager .page-size-host{display:inline-flex;align-items:center}

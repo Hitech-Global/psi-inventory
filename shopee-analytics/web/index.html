@@ -471,9 +471,9 @@
     <section id="view-content" class="view-section hidden">
       <div class="content-toolbar">
         <div class="content-tabs" role="tablist" aria-label="视频与直播">
-          <button class="content-tab active" type="button" role="tab" aria-selected="true" data-content-tab="video">短视频</button>
-          <button class="content-tab" type="button" role="tab" aria-selected="false" data-content-tab="live">直播</button>
-          <button class="content-tab" type="button" role="tab" aria-selected="false" data-content-tab="affiliate">联盟营销</button>
+          <button class="content-tab active" type="button" role="tab" id="contentTabVideo" aria-controls="contentPanelVideo" aria-selected="true" data-content-tab="video">短视频</button>
+          <button class="content-tab" type="button" role="tab" id="contentTabLive" aria-controls="contentPanelLive" aria-selected="false" tabindex="-1" data-content-tab="live">直播</button>
+          <button class="content-tab" type="button" role="tab" id="contentTabAffiliate" aria-controls="contentPanelAffiliate" aria-selected="false" tabindex="-1" data-content-tab="affiliate">联盟营销</button>
         </div>
         <div class="panel-actions content-toolbar-actions">
           <button id="contentExportBtn" class="ghost" type="button">导出 CSV</button>
@@ -487,7 +487,18 @@
         <div class="fx-mode-switch" id="contentFxSwitch" role="group" aria-label="金额显示口径"></div>
         <span class="fx-mode-hint" id="contentFxHint"></span>
       </div>
-      <div class="content-tab-panel" data-content-panel="video">
+      <div class="content-tab-panel" data-content-panel="video" id="contentPanelVideo" role="tabpanel" aria-labelledby="contentTabVideo">
+        <div class="content-filters" role="search" aria-label="筛选短视频">
+          <input type="search" id="contentVideoSearch" class="apps-search content-search" placeholder="搜视频标题 / ID / 状态" aria-label="搜索短视频" />
+          <select id="contentVideoStatus" class="apps-brand-filter" aria-label="视频状态">
+            <option value="">全部状态</option>
+          </select>
+          <select id="contentVideoConverted" class="apps-brand-filter" aria-label="是否带货">
+            <option value="">全部</option>
+            <option value="yes">有订单</option>
+            <option value="no">无订单</option>
+          </select>
+        </div>
         <section class="panel content-panel">
           <div class="panel-head">
             <div>
@@ -533,7 +544,11 @@
           </div>
         </section>
       </div>
-      <div class="content-tab-panel hidden" data-content-panel="live">
+      <div class="content-tab-panel hidden" data-content-panel="live" id="contentPanelLive" role="tabpanel" aria-labelledby="contentTabLive">
+        <div class="content-filters" role="search" aria-label="筛选直播">
+          <input type="search" id="contentLiveSearch" class="apps-search content-search" placeholder="搜直播标题 / 场次 / 店铺" aria-label="搜索直播" />
+          <label class="content-filter-date">日期<input id="contentLiveDate" type="date" aria-label="按直播日期筛选" /></label>
+        </div>
         <section class="panel content-panel">
           <div class="panel-head">
             <div>
@@ -549,6 +564,11 @@
               <thead id="contentSessionHead"></thead>
               <tbody id="contentSessionBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
             </table>
+          </div>
+                  <div class="panel-actions content-pager">
+            <span id="contentSessionPageSize" class="page-size-host"></span>
+            <button id="contentSessionPrev" class="ghost" type="button">上一页</button>
+            <button id="contentSessionNext" class="ghost" type="button">下一页</button>
           </div>
         </section>
         <section class="panel content-panel">
@@ -567,9 +587,28 @@
               <tbody id="contentLiveBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
             </table>
           </div>
+                  <div class="panel-actions content-pager">
+            <span id="contentLivePageSize" class="page-size-host"></span>
+            <button id="contentLivePrev" class="ghost" type="button">上一页</button>
+            <button id="contentLiveNext" class="ghost" type="button">下一页</button>
+          </div>
         </section>
       </div>
-      <div class="content-tab-panel hidden" data-content-panel="affiliate">
+      <div class="content-tab-panel hidden" data-content-panel="affiliate" id="contentPanelAffiliate" role="tabpanel" aria-labelledby="contentTabAffiliate">
+        <div class="content-filters" role="search" aria-label="筛选联盟营销">
+          <input type="search" id="contentAffiliateSearch" class="apps-search content-search" placeholder="搜店铺 / 达人 / 内容标题" aria-label="搜索联盟营销" />
+          <select id="contentAffiliateChannel" class="apps-brand-filter" aria-label="内容渠道">
+            <option value="">全部渠道</option>
+            <option value="ShopeeVideo">视频</option>
+            <option value="LiveStreaming">直播</option>
+            <option value="SocialMedia">社媒</option>
+          </select>
+          <select id="contentAffiliateSource" class="apps-brand-filter" aria-label="数据来源">
+            <option value="">全部来源</option>
+            <option value="PLATFORM_API">API 同步</option>
+            <option value="SELLER_EXPORT">导出导入</option>
+          </select>
+        </div>
         <section class="panel content-panel">
           <div class="panel-head">
             <div>
@@ -585,6 +624,11 @@
               <thead id="contentAffiliateHead"></thead>
               <tbody id="contentAffiliateBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
             </table>
+          </div>
+                  <div class="panel-actions content-pager">
+            <span id="contentAffiliatePageSize" class="page-size-host"></span>
+            <button id="contentAffiliatePrev" class="ghost" type="button">上一页</button>
+            <button id="contentAffiliateNext" class="ghost" type="button">下一页</button>
           </div>
         </section>
         <section class="panel content-panel">
@@ -603,6 +647,11 @@
               <tbody id="contentAffiliatePartnerBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
             </table>
           </div>
+                  <div class="panel-actions content-pager">
+            <span id="contentAffiliatePartnerPageSize" class="page-size-host"></span>
+            <button id="contentAffiliatePartnerPrev" class="ghost" type="button">上一页</button>
+            <button id="contentAffiliatePartnerNext" class="ghost" type="button">下一页</button>
+          </div>
         </section>
         <section class="panel content-panel">
           <div class="panel-head">
@@ -620,6 +669,11 @@
               <tbody id="contentAffiliateContentBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
             </table>
           </div>
+                  <div class="panel-actions content-pager">
+            <span id="contentAffiliateContentPageSize" class="page-size-host"></span>
+            <button id="contentAffiliateContentPrev" class="ghost" type="button">上一页</button>
+            <button id="contentAffiliateContentNext" class="ghost" type="button">下一页</button>
+          </div>
         </section>
       </div>
     </section>
@@ -629,6 +683,7 @@
         <div class="content-tabs" role="tablist" aria-label="产品管理">
           <button class="content-tab active" type="button" role="tab" aria-selected="true" data-products-tab="items">商品明细</button>
           <button class="content-tab" type="button" role="tab" aria-selected="false" data-products-tab="shops">按店铺看</button>
+          <button class="content-tab" type="button" role="tab" aria-selected="false" data-products-tab="risks">风险诊断</button>
         </div>
         <div class="panel-actions content-toolbar-actions">
           <input type="search" id="productsSearch" class="apps-search" placeholder="搜商品名或 SKU" aria-label="搜索商品" />
@@ -638,13 +693,20 @@
             <option value="BANNED">被封禁</option>
             <option value="UNLIST">已下架</option>
             <option value="DISPLAY_HIDDEN">展示中隐藏</option>
+            <option value="IN_REVIEW">审核中</option>
+            <option value="PENDING">待上架</option>
             <option value="DELETED">已删除</option>
           </select>
+          <select id="productsCategoryFilter" class="apps-brand-filter" aria-label="商品类目">
+            <option value="">全部类目</option>
+          </select>
+          <button id="productsExportBtn" class="ghost" type="button" title="导出当前筛选下的全量商品为 CSV">导出 CSV</button>
           <button id="productsRefreshBtn" class="ghost" type="button">刷新</button>
         </div>
       </div>
       <section id="productsSummary" class="kpi-grid content-summary hidden"></section>
       <div id="productsNotice" class="content-notice hidden"></div>
+      <div id="productsToast" class="products-toast hidden" role="status" aria-live="polite"></div>
       <div class="content-tab-panel" data-products-panel="items">
         <section class="panel content-panel">
           <div class="panel-head">
@@ -663,6 +725,7 @@
             </table>
           </div>
           <div class="products-pager">
+            <span id="productsPageSize" class="products-page-size"></span>
             <button id="productsPrevBtn" class="ghost" type="button">上一页</button>
             <span class="content-meta" id="productsPageInfo">—</span>
             <button id="productsNextBtn" class="ghost" type="button">下一页</button>
@@ -681,6 +744,42 @@
             <table class="content-table">
               <thead id="productsShopHead"></thead>
               <tbody id="productsShopBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+      <div class="content-tab-panel hidden" data-products-panel="risks">
+        <section class="panel content-panel">
+          <div class="panel-head">
+            <div>
+              <h2>风险诊断</h2>
+              <p>基于已入库商品数据识别的异常：缺货、长期未同步、状态异常、规格价差过大。<strong>「数据事实」来自平台原始字段；「建议动作」是规则库给出的推测，需人工判断后执行。</strong></p>
+            </div>
+            <div class="panel-actions">
+              <label class="products-risk-threshold">未同步天数
+                <select id="productsStaleDays" aria-label="未同步天数阈值">
+                  <option value="3">3 天</option>
+                  <option value="7" selected>7 天</option>
+                  <option value="14">14 天</option>
+                  <option value="30">30 天</option>
+                </select>
+              </label>
+              <label class="products-risk-threshold">价差倍数
+                <select id="productsPriceRatio" aria-label="价差倍数阈值">
+                  <option value="3">3 倍</option>
+                  <option value="5" selected>5 倍</option>
+                  <option value="10">10 倍</option>
+                </select>
+              </label>
+              <button id="productsRiskRefreshBtn" class="ghost" type="button">重新诊断</button>
+            </div>
+          </div>
+          <section id="productsRiskSummary" class="kpi-grid content-summary hidden"></section>
+          <div id="productsRiskNotice" class="content-notice hidden"></div>
+          <div class="table-wrap content-table-wrap">
+            <table class="content-table">
+              <thead id="productsRiskHead"></thead>
+              <tbody id="productsRiskBody"><tr><td class="empty">切到本页后自动诊断，或点「重新诊断」。</td></tr></tbody>
             </table>
           </div>
         </section>

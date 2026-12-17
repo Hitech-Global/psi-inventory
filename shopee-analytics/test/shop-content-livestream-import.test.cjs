@@ -264,10 +264,10 @@ test('静态：接口、页面入口、弹窗、历史表、脚本、服务白�
 
   // 直播日报表加来源列，查询里能区分导入与平台同步
   assert.match(queryRepo, /raw\.data_source === 'SELLER_CENTRE_EXPORT'/);
-  const liveFn = page.match(/function renderShopLiveTable\(data\) \{[\s\S]*?\n  \}\n/)[0];
-  assert.ok(liveFn.includes("{ label: '来源' }"), '直播日报要有来源列');
-  assert.ok(liveFn.includes('sourceLabel(row.dataSource)'));
-  assert.ok(page.includes("'店铺', '日期', '来源', '直播场次'"), 'CSV 也要带来源');
+  const liveColumns = page.match(/const liveColumns = \[[\s\S]*?\n  \];/)[0];
+  assert.ok(liveColumns.includes("label: '来源'"), '直播日报要有来源列');
+  assert.ok(liveColumns.includes('sourceLabel(row.dataSource)'));
+  assert.ok(liveColumns.includes("csvLabel: '来源'"), 'CSV 也要带来源');
 });
 
 // ── HTTP：从页面到库 ────────────────────────────────────────────

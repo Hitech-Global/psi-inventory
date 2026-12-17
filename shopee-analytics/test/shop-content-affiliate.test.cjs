@@ -95,7 +95,7 @@ test('查询：listAffiliateDaily 读 shopee_affiliate_daily，并把 raw_json �
 
 test('接口：/shop-content 返回 affiliateDaily 与店铺的 affiliateConnected', () => {
   const route = router.match(/router\.get\('\/shop-content'[\s\S]*?\n  \}\);/)[0];
-  assert.ok(route.includes('queryRepository.listAffiliateDaily({ shopIds: allowed, limit: 500 })'), '路由要读联盟营销日报');
+  assert.match(route, /queryRepository\.listAffiliateDaily\(\{[^}]*shopIds: allowed[^}]*limit: limitFor\(2000, 5000\)/);
   assert.ok(route.includes('affiliateDaily: withShop(affiliateDaily)'), '返回体里要有 affiliateDaily');
   assert.ok(route.includes('affiliateConnected: Boolean(row.marketingAuthorized)'), '店铺要带联盟应用是否已授权（MARKETING 角色）');
 });

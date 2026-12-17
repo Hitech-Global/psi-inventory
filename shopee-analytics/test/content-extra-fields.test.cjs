@@ -275,8 +275,8 @@ test('查询与接口：联盟内容 / 达人明细各一个查询并在 /shop-c
     assert.ok(partnerFn[0].includes(`${key}:`), `listAffiliatePartners 应返回 ${key}`);
   }
   const route = router.match(/router\.get\('\/shop-content'[\s\S]*?\n  \}\);/)[0];
-  assert.ok(route.includes('queryRepository.listAffiliateContent({ shopIds: allowed, limit: 400 })'));
-  assert.ok(route.includes('queryRepository.listAffiliatePartners({ shopIds: allowed, limit: 400 })'));
+  assert.match(route, /queryRepository\.listAffiliateContent\(\{[^}]*shopIds: allowed[^}]*limit: limitFor\(2000, 5000\)/);
+  assert.match(route, /queryRepository\.listAffiliatePartners\(\{[^}]*shopIds: allowed[^}]*limit: limitFor\(5000, 10000\)/);
   assert.ok(route.includes('affiliateContent: withShop(affiliateContent)'));
   assert.ok(route.includes('affiliatePartners: withShop(affiliatePartners)'));
 });
@@ -439,14 +439,18 @@ test('vm：CSV 带上视频封面 / 链接 / 时长 / 完播率 / 确认口径�
   const { window, getCaptured } = vmSandbox();
   window.ShopeeShopContent.render(FIXTURE);
   window.ShopeeShopContent.exportCsv();
+  const videoCsv = getCaptured().parts.join('');
+  assert.ok(videoCsv.includes('https://down-tx-id.img.susercontent.com'), 'CSV 要带封面链接');
+  assert.ok(videoCsv.includes('https://down-tx-id.vod.susercontent.com/x.mp4'), 'CSV 要带视频链接');
+  assert.ok(videoCsv.includes('16.067'), 'CSV 要带时长秒');
+  assert.ok(videoCsv.includes('0.1564'), 'CSV 要带完播率');
+  // 联盟明细在「联盟营销」页签导出，不再混进短视频页签的 CSV。
+  window.ShopeeShopContent.switchTab('affiliate');
+  window.ShopeeShopContent.exportCsv();
   const csv = getCaptured().parts.join('');
   for (const title of ['联盟营销达人明细', '联盟营销内容明细']) {
     assert.ok(csv.includes(title), `CSV 缺少「${title}」`);
   }
-  assert.ok(csv.includes('cover_image_url') || csv.includes('https://down-tx-id.img.susercontent.com'), 'CSV 要带封面链接');
-  assert.ok(csv.includes('https://down-tx-id.vod.susercontent.com/x.mp4'), 'CSV 要带视频链接');
-  assert.ok(csv.includes('16.067'), 'CSV 要带时长秒');
-  assert.ok(csv.includes('0.1564'), 'CSV 要带完播率');
   assert.ok(csv.includes('As&#039;ad') === false && csv.includes("As'ad Prasetyawan"), '达人名字原样导出');
   assert.ok(csv.includes('11330970202'));
   assert.ok(csv.includes('Racun Shopee payday'));

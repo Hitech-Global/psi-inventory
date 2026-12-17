@@ -20,6 +20,35 @@ function directMetricComplete(value) {
   return value === true || value === 't' || value === 1 || value === '1';
 }
 
+/**
+ * 内容页查询的日期区间条件与总条数。
+ *
+ * ★ 日期用参数化条件动态拼，没传日期时 SQL 与参数保持原样（既有调用方不受影响）。
+ * ★ 总条数用 COUNT(*) OVER() 在 LIMIT 之前算出来，页面才能如实说
+ *   「库里共 N 条、这次只载入了最近的 M 条」，而不是把截断后的条数当成全部。
+ */
+function contentDateSql(column, startDate, endDate, params) {
+  let sql = '';
+  if (startDate) {
+    params.push(startDate);
+    sql += ` AND ${column} >= $${params.length}::date`;
+  }
+  if (endDate) {
+    params.push(endDate);
+    sql += ` AND ${column} <= $${params.length}::date`;
+  }
+  return sql;
+}
+
+function withTotal(rows, rawRows) {
+  if (!Array.isArray(rows)) return rows;
+  const total = rawRows && rawRows.length
+    ? (Number(rawRows[0].total_count) || rows.length)
+    : 0;
+  Object.defineProperty(rows, 'total', { value: total, enumerable: false, configurable: true });
+  return rows;
+}
+
 class ShopeeQueryRepository {
   constructor({ pool }) {
     if (!pool || typeof pool.query !== 'function') throw new Error('pg pool/query adapter is required');
@@ -539,9 +568,12 @@ class ShopeeQueryRepository {
    * did, so the ones with no readings at all are left out rather than
    * shown as a row of nothing.
    */
-  async listVideoPerformance({ shopIds = null, limit = 100 } = {}) {
+  async listVideoPerformance({ shopIds = null, limit = 100, startDate = null, endDate = null } = {}) {
+    const params = [shopIds, limit];
+    const dateSql = contentDateSql('v.event_date', startDate, endDate, params);
     const result = await this.pool.query(
-      `SELECT v.shop_id,
+      `SELECT COUNT(*) OVER() AS total_count,
+              v.shop_id,
               v.video_id,
               v.event_date,
               v.title,
@@ -569,12 +601,12 @@ class ShopeeQueryRepository {
               v.confirmed_units,
               v.synced_at
        FROM shopee_video_item v
-       WHERE ($1::bigint[] IS NULL OR v.shop_id = ANY($1::bigint[]))
-       ORDER BY v.shop_id, v.event_date DESC, v.views DESC NULLS LAST
+       WHERE ($1::bigint[] IS NULL OR v.shop_id = ANY($1::bigint[]))${dateSql}
+       ORDER BY v.event_date DESC, v.shop_id, v.views DESC NULLS LAST
        LIMIT $2`,
-      [shopIds, limit],
+      params,
     );
-    return result.rows.map(row => ({
+    const rows = result.rows.map(row => ({
       shopId: Number(row.shop_id),
       // ★ 视频编号是平台给的字符串（post_id 形如 "dcLWUUBoCgBtwadaAAAAAA=="）——
       //   Number() 会把它变成 NaN，页面上「视频 123」就成了「视频 NaN」。
@@ -605,25 +637,29 @@ class ShopeeQueryRepository {
       confirmedSales: row.confirmed_sales == null ? null : Number(row.confirmed_sales),
       confirmedUnits: row.confirmed_units == null ? null : Number(row.confirmed_units),
     }));
+    return withTotal(rows, result.rows);
   }
 
   /**
    * The shop's videos day by day, so that a reader can see the trend.
    */
-  async listVideoDaily({ shopIds = null, limit = 200 } = {}) {
+  async listVideoDaily({ shopIds = null, limit = 200, startDate = null, endDate = null } = {}) {
+    const params = [shopIds, limit];
+    const dateSql = contentDateSql('event_date', startDate, endDate, params);
     const result = await this.pool.query(
-      `SELECT shop_id,
+      `SELECT COUNT(*) OVER() AS total_count,
+              shop_id,
               event_date,
               videos, views, effective_views, viewers,
               watch_duration_seconds, likes, shares, comments, new_followers,
               buyers, add_to_cart, orders, units_sold, sales
        FROM shopee_video_daily
-       WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))
-       ORDER BY shop_id, event_date DESC
+       WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))${dateSql}
+       ORDER BY event_date DESC, shop_id
        LIMIT $2`,
-      [shopIds, limit],
+      params,
     );
-    return result.rows.map(row => ({
+    const rows = result.rows.map(row => ({
       shopId: Number(row.shop_id),
       eventDate: row.event_date ? String(row.event_date).slice(0, 10) : null,
       videos: row.videos == null ? null : Number(row.videos),
@@ -641,23 +677,27 @@ class ShopeeQueryRepository {
       unitsSold: row.units_sold == null ? null : Number(row.units_sold),
       sales: row.sales == null ? null : Number(row.sales),
     }));
+    return withTotal(rows, result.rows);
   }
 
   /**
    * The livestreams of each shop, most recent first.
    */
-  async listLivestreamSessions({ shopIds = null, limit = 100 } = {}) {
+  async listLivestreamSessions({ shopIds = null, limit = 100, startDate = null, endDate = null } = {}) {
+    const params = [shopIds, limit];
+    const dateSql = contentDateSql('event_date', startDate, endDate, params);
     const result = await this.pool.query(
-      `SELECT shop_id, session_id, event_date, title, started_at, ended_at,
+      `SELECT COUNT(*) OVER() AS total_count,
+              shop_id, session_id, event_date, title, started_at, ended_at,
               views, viewers, peak_viewers, watch_duration_seconds, clicks,
               add_to_cart, orders, units_sold, buyers, sales, comments, shares
        FROM shopee_livestream_session
-       WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))
-       ORDER BY shop_id, event_date DESC, started_at DESC NULLS LAST
+       WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))${dateSql}
+       ORDER BY event_date DESC, shop_id, started_at DESC NULLS LAST
        LIMIT $2`,
-      [shopIds, limit],
+      params,
     );
-    return result.rows.map(row => ({
+    const rows = result.rows.map(row => ({
       shopId: Number(row.shop_id),
       sessionId: Number(row.session_id),
       eventDate: row.event_date ? String(row.event_date).slice(0, 10) : null,
@@ -677,6 +717,7 @@ class ShopeeQueryRepository {
       comments: row.comments == null ? null : Number(row.comments),
       shares: row.shares == null ? null : Number(row.shares),
     }));
+    return withTotal(rows, result.rows);
   }
 
   /**
@@ -688,17 +729,20 @@ class ShopeeQueryRepository {
    *   只有场次数、直播时长、观看、访客和确认成交这些汇总数，
    *   所以两张表分开摆，不混在一起加。
    */
-  async listShopLivestreamDaily({ shopIds = null, limit = 200 } = {}) {
+  async listShopLivestreamDaily({ shopIds = null, limit = 200, startDate = null, endDate = null } = {}) {
+    const params = [shopIds, limit];
+    const dateSql = contentDateSql('event_date', startDate, endDate, params);
     const result = await this.pool.query(
-      `SELECT shop_id, event_date, live_sessions, live_hours, live_views, live_viewers,
+      `SELECT COUNT(*) OVER() AS total_count,
+              shop_id, event_date, live_sessions, live_hours, live_views, live_viewers,
               confirmed_orders, confirmed_sales, raw_json
        FROM shopee_shop_livestream_daily
-       WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))
-       ORDER BY shop_id, event_date DESC
+       WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))${dateSql}
+       ORDER BY event_date DESC, shop_id
        LIMIT $2`,
-      [shopIds, limit],
+      params,
     );
-    return result.rows.map(row => {
+    const rows = result.rows.map(row => {
       const raw = row.raw_json && typeof row.raw_json === 'object' ? row.raw_json : {};
       // ★ 这一张表有两个来源 ——
       //   Brand Portal 同步的行（raw_json 是接口原样），
@@ -718,6 +762,7 @@ class ShopeeQueryRepository {
         dataSource,
       };
     });
+    return withTotal(rows, result.rows);
   }
 
   /**
@@ -730,22 +775,25 @@ class ShopeeQueryRepository {
    *     有内容观众（content_viewers）和样品数（free_samples），但没有佣金与达人拆分。
    *   没有的字段一律回 null（不知道），不是 0。
    */
-  async listAffiliateDaily({ shopIds = null, limit = 500 } = {}) {
+  async listAffiliateDaily({ shopIds = null, limit = 500, startDate = null, endDate = null } = {}) {
+    const params = [shopIds, limit];
+    const dateSql = contentDateSql('event_date', startDate, endDate, params);
     const result = await this.pool.query(
-      `SELECT shop_id, event_date, gmv, orders, units, commission, free_samples,
+      `SELECT COUNT(*) OVER() AS total_count,
+              shop_id, event_date, gmv, orders, units, commission, free_samples,
               content_views, content_viewers, product_clicks, raw_json, synced_at
        FROM shopee_affiliate_daily
-       WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))
-       ORDER BY shop_id, event_date DESC
+       WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))${dateSql}
+       ORDER BY event_date DESC, shop_id
        LIMIT $2`,
-      [shopIds, limit],
+      params,
     );
     const optional = value => {
       if (value === null || value === undefined || value === '') return null;
       const number = Number(value);
       return Number.isFinite(number) ? number : null;
     };
-    return result.rows.map(row => {
+    const rows = result.rows.map(row => {
       const raw = row.raw_json && typeof row.raw_json === 'object' ? row.raw_json : {};
       const hasRaw = Object.keys(raw).length > 0;
       const dataSource = raw.data_source === 'PLATFORM_API'
@@ -779,6 +827,7 @@ class ShopeeQueryRepository {
         syncedAt: row.synced_at ? new Date(row.synced_at).toISOString() : null,
       };
     });
+    return withTotal(rows, result.rows);
   }
 
   /**
@@ -786,24 +835,27 @@ class ShopeeQueryRepository {
    *
    * 同一套口径：一家店一天一条内容一行，最近的天在前、同一天里播放高的在前。
    */
-  async listAffiliateContent({ shopIds = null, limit = 400 } = {}) {
+  async listAffiliateContent({ shopIds = null, limit = 400, startDate = null, endDate = null } = {}) {
+    const params = [shopIds, limit];
+    const dateSql = contentDateSql('event_date', startDate, endDate, params);
     const result = await this.pool.query(
-      `SELECT shop_id, event_date, content_id, channel, title, affiliate_name, affiliate_username,
+      `SELECT COUNT(*) OVER() AS total_count,
+              shop_id, event_date, content_id, channel, title, affiliate_name, affiliate_username,
               post_time, products, views, likes, comments, sales, orders, items_sold
        FROM shopee_affiliate_content_daily
-       WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))
+       WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))${dateSql}
        -- ★ 先按日期倒序（各店一起比），再看同一天的播放 ——
        --   若先按店铺排，行数一多就只剩头几家店的日子。
        ORDER BY event_date DESC, shop_id, views DESC NULLS LAST, content_id
        LIMIT $2`,
-      [shopIds, limit],
+      params,
     );
     const optional = value => {
       if (value === null || value === undefined || value === '') return null;
       const number = Number(value);
       return Number.isFinite(number) ? number : null;
     };
-    return result.rows.map(row => ({
+    const rows = result.rows.map(row => ({
       shopId: Number(row.shop_id),
       eventDate: row.event_date ? String(row.event_date).slice(0, 10) : null,
       contentId: row.content_id == null ? null : String(row.content_id),
@@ -820,27 +872,31 @@ class ShopeeQueryRepository {
       orders: optional(row.orders),
       itemsSold: optional(row.items_sold),
     }));
+    return withTotal(rows, result.rows);
   }
 
   /**
    * 联盟营销 · 每个达人的按天明细。
    */
-  async listAffiliatePartners({ shopIds = null, limit = 400 } = {}) {
+  async listAffiliatePartners({ shopIds = null, limit = 400, startDate = null, endDate = null } = {}) {
+    const params = [shopIds, limit];
+    const dateSql = contentDateSql('event_date', startDate, endDate, params);
     const result = await this.pool.query(
-      `SELECT shop_id, event_date, affiliate_id, affiliate_name, affiliate_username,
+      `SELECT COUNT(*) OVER() AS total_count,
+              shop_id, event_date, affiliate_id, affiliate_name, affiliate_username,
               sales, orders, items_sold, clicks, est_commission, roi, total_buyers, new_buyers
        FROM shopee_affiliate_partner_daily
-       WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))
+       WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))${dateSql}
        ORDER BY event_date DESC, shop_id, sales DESC NULLS LAST, affiliate_id
        LIMIT $2`,
-      [shopIds, limit],
+      params,
     );
     const optional = value => {
       if (value === null || value === undefined || value === '') return null;
       const number = Number(value);
       return Number.isFinite(number) ? number : null;
     };
-    return result.rows.map(row => ({
+    const rows = result.rows.map(row => ({
       shopId: Number(row.shop_id),
       eventDate: row.event_date ? String(row.event_date).slice(0, 10) : null,
       affiliateId: row.affiliate_id == null ? null : String(row.affiliate_id),
@@ -855,6 +911,7 @@ class ShopeeQueryRepository {
       buyers: optional(row.total_buyers),
       newBuyers: optional(row.new_buyers),
     }));
+    return withTotal(rows, result.rows);
   }
 
   async getShopConnectionCoverage() {

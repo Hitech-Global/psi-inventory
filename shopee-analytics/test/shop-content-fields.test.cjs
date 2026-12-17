@@ -38,7 +38,7 @@ test('查询：视频编号按字符串回（平台给的是 post_id 字符串�
 });
 
 test('查询：新增店铺直播日报（Brand Portal 口径，shopee_shop_livestream_daily）', () => {
-  assert.match(query, /async listShopLivestreamDaily\(\{[\s\S]*?\}\) \{[\s\S]*?FROM shopee_shop_livestream_daily[\s\S]*?ORDER BY shop_id, event_date DESC/);
+  assert.match(query, /async listShopLivestreamDaily\(\{[\s\S]*?\}\) \{[\s\S]*?FROM shopee_shop_livestream_daily[\s\S]*?ORDER BY event_date DESC, shop_id/);
   const fn = query.match(/async listShopLivestreamDaily\([\s\S]*?\n  \}\n/);
   assert.ok(fn, '缺少 listShopLivestreamDaily');
   for (const key of ['liveSessions', 'liveHours', 'liveViews', 'liveViewers', 'confirmedOrders', 'confirmedSales']) {
@@ -47,7 +47,7 @@ test('查询：新增店铺直播日报（Brand Portal 口径，shopee_shop_live
 });
 
 test('接口：/shop-content 多回店铺直播日报、每行带币种，并挂上折人民币字段', () => {
-  assert.match(router, /router\.get\('\/shop-content'[\s\S]*?listShopLivestreamDaily\(\{ shopIds: allowed, limit: 200 \}\)/,
+  assert.match(router, /router\.get\('\/shop-content'[\s\S]*?listShopLivestreamDaily\(\{[^}]*shopIds: allowed[^}]*limit: limitFor\(1000, 3000\)/,
     '路由必须读店铺直播日报');
   const route = router.match(/router\.get\('\/shop-content'[\s\S]*?\n  \}\);/)[0];
   assert.ok(route.includes('shopLivestreamDaily: withShop(shopLivestreamDaily)'), '返回体里要有 shopLivestreamDaily');
@@ -309,16 +309,24 @@ test('vm：没有行时合计显示破折号，不是 0', () => {
   assert.match(summary, /<strong class="kpi-value">—<\/strong>/, '没有读数时该是破折号');
 });
 
-test('vm：导出 CSV 含四张表', () => {
+test('vm：导出 CSV 按页签分开，当前页签的表格与折人民币列都导出', () => {
   const { window, getCaptured } = vmSandbox();
   window.ShopeeShopContent.render(FIXTURE);
   window.ShopeeShopContent.exportCsv();
-  const csv = getCaptured().parts.join('');
-  for (const title of ['视频表现', '视频按天', '直播场次', '店铺直播日报']) {
-    assert.ok(csv.includes(title), `CSV 缺少「${title}」`);
+  const videoCsv = getCaptured().parts.join('');
+  for (const title of ['视频表现', '视频按天']) {
+    assert.ok(videoCsv.includes(title), `CSV 缺少「${title}」`);
   }
-  assert.ok(csv.includes('Test video'));
-  assert.ok(csv.includes('dcLWUUBoCgBtwadaAAAAAA=='));
-  assert.ok(csv.includes('Live one'));
-  assert.ok(csv.includes('2056.67'), 'CSV 要带折人民币列');
+  assert.ok(videoCsv.includes('Test video'));
+  assert.ok(videoCsv.includes('dcLWUUBoCgBtwadaAAAAAA=='));
+  assert.ok(videoCsv.includes('2056.67'), 'CSV 要带折人民币列');
+  assert.ok(!videoCsv.includes('店铺直播日报'), '短视频页签不再混入直播表');
+
+  window.ShopeeShopContent.switchTab('live');
+  window.ShopeeShopContent.exportCsv();
+  const liveCsv = getCaptured().parts.join('');
+  for (const title of ['直播场次', '店铺直播日报']) {
+    assert.ok(liveCsv.includes(title), `CSV 缺少「${title}」`);
+  }
+  assert.ok(liveCsv.includes('Live one'));
 });
