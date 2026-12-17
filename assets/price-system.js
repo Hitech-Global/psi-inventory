@@ -1103,7 +1103,7 @@ function styles(){
  '#ps-root .ps-actions-menu-wrap{position:relative;display:inline-flex}#ps-root .ps-actions-toggle{display:inline-flex;align-items:center;gap:10px}#ps-root .ps-actions-caret{font-size:11px;color:inherit;transition:transform .15s}#ps-root .ps-actions-toggle[aria-expanded="true"] .ps-actions-caret{transform:rotate(180deg)}#ps-root .ps-actions-menu{position:absolute;top:calc(100% + 7px);right:0;z-index:40;min-width:205px;max-height:min(70vh,560px);overflow-y:auto;padding:5px;background:#fff;border:1px solid #e5e7eb;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.12)}#ps-root .ps-actions-menu[hidden]{display:none}#ps-root .ps-actions-menu button{display:flex;align-items:center;gap:10px;width:100%;height:36px;padding:0 10px;border:0;border-radius:7px;background:#fff;color:#30343b;text-align:left;font:inherit;cursor:pointer}#ps-root .ps-actions-menu button:hover{background:#f2f6fb}#ps-root .ps-actions-menu button:disabled{opacity:.4;cursor:not-allowed}#ps-root .ps-actions-menu button.danger{color:#d93025}#ps-root .ps-actions-menu button.danger:hover{background:#fff2f0}#ps-root .ps-actions-menu .ps-menu-divider{height:1px;margin:5px 4px;background:#ececf0}#ps-root .ps-actions-menu .ps-menu-icon{width:16px;color:#727b87;text-align:center}#ps-root .ps-actions-menu button.danger .ps-menu-icon{color:#d93025}',
  '#ps-root .ps-meta{display:flex;align-items:center;gap:clamp(8px,1vw,14px);flex:1 1 auto;min-width:0;flex-wrap:nowrap;margin:0;overflow:hidden}#ps-root .ps-pill{background:transparent;color:#555;border-radius:0;padding:0;font-size:12px;white-space:nowrap}',
  '#ps-root .ps-channel-switcher{display:flex;align-items:center;gap:8px;flex:0 0 auto;flex-wrap:nowrap;margin:0 0 0 auto;padding:0;border:0;background:transparent}.ps-channel-switch-label{color:#707987;font-size:12px;white-space:nowrap}.ps-channel-buttons{display:flex;align-items:center;gap:6px;flex-wrap:nowrap}.ps-channel-button{height:30px;padding:0 13px;border:1px solid #dfe3e9;border-radius:999px;background:#fff;color:#4b5563;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}.ps-channel-button:hover{background:#f6f8fb}.ps-channel-button.active{border-color:#8bb7f2;background:#eef5ff;color:#1769c2;font-weight:650}.ps-channel-add{height:30px;margin-left:6px;padding:0 10px;border:0;border-radius:7px;background:transparent;color:#1769c2;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}.ps-channel-add:hover{background:#f2f7ff}@media(max-width:1600px){#ps-root .ps-toolbar{flex-wrap:wrap}#ps-root .ps-meta{order:3;flex:1 1 100%;min-width:100%;padding-top:4px}#ps-root .ps-channel-switcher{margin-left:auto}}@media(max-width:760px){#ps-root .ps-toolbar-primary{flex-wrap:wrap;width:100%}#ps-root .ps-meta{flex-wrap:wrap;overflow:visible;min-width:0}#ps-root .ps-channel-switcher{margin-left:0;flex-wrap:wrap}}',
- '#ps-root .ps-workspace-group-select{height:32px;max-width:155px;border:1px solid #d2d2d7;border-radius:6px;background:#fff;padding:0 7px;color:#444;font:inherit}#ps-root tr[data-ps-group-label] td{border-top:1px solid #d8dce2}#ps-root tr[data-ps-group-label] td.ps-category{font-weight:650;color:#34373d}', 
+ '#ps-root .ps-workspace-group-select{height:32px;max-width:155px;border:1px solid #d2d2d7;border-radius:6px;background:#fff;padding:0 7px;color:#444;font:inherit}#ps-root tr[data-ps-group-label] td{border-top:1px solid #d8dce2}#ps-root tr[data-ps-group-label] td.ps-category{font-weight:650;color:#34373d}#ps-root td[data-ps-group-heading]::before{content:attr(data-ps-group-heading);display:block;font-size:10px;font-weight:600;color:#626b78;white-space:normal;margin-bottom:4px;text-align:left}.ps-band-config{display:grid;gap:10px}.ps-band-config p{font-size:12px;color:#626b78;margin:0}.ps-band-config-row{display:grid;grid-template-columns:minmax(100px,1fr) minmax(140px,2fr);gap:12px;align-items:center}.ps-band-config-row input{border:1px solid #d2d2d7;border-radius:6px;padding:7px;font:inherit;width:100%;box-sizing:border-box}', 
  '#ps-root .ps-card{background:#fff;border:1px solid #e8e8ed;border-radius:10px;overflow:hidden}#ps-root .ps-table-wrap{overflow:auto;max-height:calc(100vh - 270px);min-height:180px}',
  '#ps-root table{border-collapse:separate;border-spacing:0;width:max-content;min-width:0;table-layout:auto;font-size:12px}',
  '#ps-root th{position:sticky;top:0;z-index:2;background:#f7f7f9;color:#666;font-weight:600;text-align:center;padding:10px 9px;border-bottom:1px solid #e8e8ed;white-space:nowrap}',
@@ -1486,13 +1486,63 @@ function psApplyTableColumnVisibility(root){
  if(psProjectedWacActiveCell&&!psProjectedWacActiveCell.isConnected)psHideProjectedWacPopover();
  psApplyFrozenColumns(root);
  if(refreshSalesMetrics)psUpdateSalesPeriodCells(root,state.salesPeriodMetrics,state.salesPeriodAvailable);
+ if(typeof psApplyWorkspaceGrouping==='function'&&table.dataset&&table.dataset.psWorkspaceGrouping==='band'&&!psWorkspaceBandAllowed()){
+  psApplyWorkspaceGrouping(root);psWorkspaceRefreshControls();
+ }
+ if(typeof psUpdateWorkspaceGroupHeading==='function'&&table.dataset&&table.dataset.psWorkspaceGrouping&&table.dataset.psWorkspaceGrouping!=='none')bodyRows.forEach(psUpdateWorkspaceGroupHeading);
  return true;
 }
 function psSortValueAttr(value){return ' data-sort-value="'+esc(value==null?'':value)+'"';}
+function psWorkspaceRefreshControls(){
+ const select=document.querySelector('#ps-root .ps-workspace-group-select');
+ if(!select)return;
+ const wrap=document.createElement('div');
+ wrap.innerHTML=psWorkspaceGroupingControl(state.scheme);
+ const parent=select.parentNode;
+ parent.querySelectorAll('.ps-band-settings,.ps-band-refresh').forEach(el=>el.remove());
+ const nodes=Array.from(wrap.children);
+ nodes.forEach(node=>parent.insertBefore(node,select));
+ select.remove();
+}
 window.psSetWorkspaceGrouping=function(value){
  if(!state.schemeId)return;
- psWorkspaceGroupingByScheme.set(String(state.schemeId),value==='category'?'category':'none');
+ if((value==='band'||psWorkspaceGroupingByScheme.get(psWorkspaceGroupingKey(state.scheme))==='band')&&psDirtyCount()){
+  err(psWorkspaceGroupingText()[9]);psWorkspaceRefreshControls();return;
+ }
+ const mode=value==='band'&&psWorkspaceBandAllowed()?'band':value==='category'?'category':'none';
+ psWorkspaceGroupingByScheme.set(psWorkspaceGroupingKey(state.scheme),mode);
  psApplyWorkspaceGrouping(document.getElementById('ps-root'));
+ psWorkspaceRefreshControls();
+};
+window.psRefreshWorkspaceBands=function(){
+ if(psDirtyCount()||state.saveSaving){err(psWorkspaceGroupingText()[9]);return;}
+ psApplyWorkspaceGrouping(document.getElementById('ps-root'));
+};
+window.psOpenWorkspaceBands=function(){
+ if(!psWorkspaceBandAllowed())return;
+ if(psDirtyCount()||state.saveSaving){err(psWorkspaceGroupingText()[9]);return;}
+ const labels=psWorkspaceGroupingText(),settings=psWorkspaceBandSettings(state.scheme);
+ const categories=Array.from(new Set(state.rows.map(r=>String(r.category||'').trim()||'未分类'))).sort(psSortCollator.compare);
+ const categoryRows=categories.map(category=>{
+  const values=Object.prototype.hasOwnProperty.call(settings,category)&&Array.isArray(settings[category])?settings[category].join(' '):'';
+  return '<label class="ps-band-config-row"><span>'+esc(psCategoryDisplayName(category))+'</span><input type="text" data-ps-band-category="'+esc(category)+'" value="'+esc(values)+'" placeholder="100000 200000 350000" aria-label="'+esc(psCategoryDisplayName(category))+'"></label>';
+ }).join('');
+ const body='<div class="ps-band-config"><p>'+esc(labels[5])+' ('+esc(state.scheme.currency)+')</p>'+categoryRows+'<p>'+esc(labels[11])+'</p><div role="alert" id="ps-band-config-error" style="color:#b42318"></div></div>';
+ const key=psWorkspaceBandKey(state.scheme);
+ openModal(labels[4],body,'<button class="btn btn-secondary" onclick="closeModal()">'+tr('cancel')+'</button><button id="ps-band-config-save" class="btn btn-primary">'+tr('save')+'</button>');
+ const button=document.getElementById('ps-band-config-save');
+ if(button)button.onclick=()=>{
+  if(key!==psWorkspaceBandKey(state.scheme)||psDirtyCount()||state.saveSaving){err(labels[9]);return;}
+  const next=Object.create(null);
+  const inputs=document.querySelectorAll('.ps-band-config [data-ps-band-category]');
+  for(const input of inputs){
+   const values=psParseWorkspaceBandThresholds(input.value);
+   if(values===null){document.getElementById('ps-band-config-error').textContent=labels[6];input.focus();return;}
+   if(values.length)next[input.dataset.psBandCategory]=values;
+  }
+  try{localStorage.setItem(key,JSON.stringify(next));}catch(e){err(e);return;}
+  closeModal();window.psRefreshWorkspaceBands();
+ };
 };
 function psSortCellValue(td){
  if(!td)return null;
@@ -1533,30 +1583,97 @@ function psCompareSortValue(a,b,dir){
 }
 // View-only grouping: keep the existing SKU rows and all editable cell nodes intact.
 const psWorkspaceGroupingByScheme=new Map();
+const psWorkspaceGroupHeadingCells=new WeakMap();
+function psWorkspaceGroupingKey(scheme){
+ return JSON.stringify([psCurrentCacheScope(),String(scheme&&scheme.id||''),String(scheme&&scheme.currency||'')]);
+}
+function psWorkspaceBandKey(scheme){
+ return 'psi.price-workspace-bands.v1:'+psWorkspaceGroupingKey(scheme);
+}
+function psWorkspaceBandSettings(scheme){
+ try{
+  const raw=JSON.parse(localStorage.getItem(psWorkspaceBandKey(scheme))||'{}');
+  return raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:{};
+ }catch(e){return {};}
+}
+function psParseWorkspaceBandThresholds(value){
+ const raw=String(value||'').trim();
+ if(!raw)return [];
+ const parts=raw.split(/[;；\s]+/);
+ const amounts=parts.map(part=>/^\d+(?:\.\d+)?$/.test(part)?Number(part):NaN);
+ if(amounts.length>12||amounts.some((n,i)=>!Number.isFinite(n)||n<=0||n>Number.MAX_SAFE_INTEGER||(i>0&&n<=amounts[i-1])))return null;
+ return amounts;
+}
+function psWorkspaceBandForPrice(raw,thresholds){
+ if(raw==null||String(raw).trim()===''||!Number.isFinite(Number(raw))||Number(raw)<=0)return {rank:1000,lower:null,upper:null};
+ if(!Array.isArray(thresholds)||!thresholds.length)return {rank:999,lower:null,upper:null};
+ const price=Number(raw),index=thresholds.findIndex(n=>price<n);
+ const rank=index<0?thresholds.length:index;
+ return {rank,lower:rank===0?null:thresholds[rank-1],upper:rank===thresholds.length?null:thresholds[rank]};
+}
+function psWorkspaceBandAllowed(){
+ const srp=psGetVisibleFields(state.fields).find(f=>f.field_key==='srp');
+ return !!(srp&&state.scheme&&state.scheme.currency&&srp.field_type!=='reference'&&srp.display_format!=='percent'&&srp.display_format!=='number'&&srp.field_type!=='percent');
+}
+function psWorkspaceBandLabel(band,labels){
+ if(band.rank===1000)return labels[7];
+ if(band.rank===999)return labels[8];
+ const n=value=>psFormatNumber(value,0,6);
+ return band.lower===null?'＜ '+n(band.upper):band.upper===null?'≥ '+n(band.lower):n(band.lower)+' – ＜ '+n(band.upper);
+}
 function psWorkspaceGroupingText(){
  const lang=typeof getLang==='function'?getLang():'zh';
- return ({zh:['分组','不分组','按品类'],en:['Group by','None','Category'],id:['Kelompokkan','Tanpa kelompok','Kategori']})[lang]||['Group by','None','Category'];
+ return ({zh:['分组','不分组','按品类','品类 → 价位段','设置价位段','输入递增的分界价格，使用空格或分号分隔；留空取消该品类的价位段。','请输入最多12个严格递增的正数（不带千分位）。','未定价','未设置价位段','请先保存或撤销价格修改，再调整价位段。','按已保存价格重新分组','设置仅保存在此浏览器，不影响业务价格。'],en:['Group by','None','Category','Category → Price band','Price band settings','Enter ascending boundaries separated by spaces or semicolons. Leave blank to remove bands for this category.','Enter up to 12 strictly increasing positive numbers without thousands separators.','Unpriced','No bands configured','Save or discard your price edits before changing bands.','Regroup by saved prices','Settings are stored in this browser only; business prices are unchanged.'],id:['Kelompokkan','Tanpa kelompok','Kategori','Kategori → Rentang harga','Pengaturan rentang harga','Masukkan batas harga berurutan, dipisahkan spasi atau titik koma. Kosongkan untuk menghapus rentang kategori.','Masukkan maksimal 12 angka positif berurutan tanpa pemisah ribuan.','Belum diberi harga','Rentang belum diatur','Simpan atau batalkan perubahan harga sebelum mengubah rentang.','Kelompokkan ulang berdasarkan harga tersimpan','Pengaturan tersimpan di browser ini saja; harga bisnis tidak berubah.']})[lang]||['Group by','None','Category','Category → Price band','Price band settings','Enter ascending boundaries separated by spaces or semicolons. Leave blank to remove bands for this category.','Enter up to 12 strictly increasing positive numbers without thousands separators.','Unpriced','No bands configured','Save or discard your price edits before changing bands.','Regroup by saved prices','Settings are stored in this browser only; business prices are unchanged.'];
 }
 function psWorkspaceGroupingControl(scheme){
  if(!scheme||!state.rows.length)return '';
- const labels=psWorkspaceGroupingText(),mode=psWorkspaceGroupingByScheme.get(String(scheme.id))||'none';
- return '<select class="ps-workspace-group-select" aria-label="'+esc(labels[0])+'" title="'+esc(labels[0])+'" onchange="psSetWorkspaceGrouping(this.value)"><option value="none" '+(mode==='none'?'selected':'')+'>'+esc(labels[1])+'</option><option value="category" '+(mode==='category'?'selected':'')+'>'+esc(labels[2])+'</option></select>';
+ const labels=psWorkspaceGroupingText(),allowed=psWorkspaceBandAllowed();
+ const preference=psWorkspaceGroupingByScheme.get(psWorkspaceGroupingKey(scheme))||'none',mode=preference==='band'&&!allowed?'category':preference;
+ return '<select class="ps-workspace-group-select" aria-label="'+esc(labels[0])+'" title="'+esc(labels[0])+'" onchange="psSetWorkspaceGrouping(this.value)"><option value="none" '+(mode==='none'?'selected':'')+'>'+esc(labels[1])+'</option><option value="category" '+(mode==='category'?'selected':'')+'>'+esc(labels[2])+'</option>'+(allowed?'<option value="band" '+(mode==='band'?'selected':'')+'>'+esc(labels[3])+'</option>':'')+'</select>'+(allowed&&mode==='band'?'<button type="button" class="ps-btn ps-band-settings" onclick="psOpenWorkspaceBands()" title="'+esc(labels[4])+'">'+esc(labels[4])+'</button><button type="button" class="ps-btn ps-band-refresh" onclick="psRefreshWorkspaceBands()" title="'+esc(labels[10])+'" aria-label="'+esc(labels[10])+'">↻</button>':'');
 }
 function psApplyWorkspaceGrouping(root){
  const table=root&&root.querySelector('.ps-table-wrap table');
  if(!table)return;
- const mode=psWorkspaceGroupingByScheme.get(String(state.schemeId))||'none';
- if((table.dataset.psWorkspaceGrouping||'none')===mode)return;
+ let mode=psWorkspaceGroupingByScheme.get(psWorkspaceGroupingKey(state.scheme))||'none';
+ if(mode==='band'&&!psWorkspaceBandAllowed()){
+  mode='category';psWorkspaceGroupingByScheme.set(psWorkspaceGroupingKey(state.scheme),mode);
+ }
+ if(mode==='band'&&psDirtyCount()){
+  if(table.dataset.psWorkspaceGrouping==='band')return;
+  mode='category'; // A rebuilt table must not classify uncommitted preview prices.
+ }
+ if(mode==='band'){
+  const settings=psWorkspaceBandSettings(state.scheme),labels=psWorkspaceGroupingText(),bySku=new Map(state.rows.map(r=>[String(r.sku_code),r]));
+  table.querySelectorAll('tbody tr[data-sku]').forEach(tr=>{
+   const r=bySku.get(String(tr.dataset.sku)),category=tr.dataset.psCategory||'未分类';
+   // The caller only refreshes band membership with no unsaved changes.
+   const thresholds=Object.prototype.hasOwnProperty.call(settings,category)&&Array.isArray(settings[category])?psParseWorkspaceBandThresholds(settings[category].join(' ')):null;
+   const band=psWorkspaceBandForPrice(r&&r.srp,thresholds);
+   tr.dataset.psBandRank=String(band.rank);
+   tr.dataset.psBandLabel=psWorkspaceBandLabel(band,labels);
+  });
+ }
+ if((table.dataset.psWorkspaceGrouping||'none')===mode&&mode!=='band')return;
  table.dataset.psWorkspaceGrouping=mode;
  const sort=_psTableSort.get(table)||{col:-1,dir:'none'};
  psApplyTableSort(table,sort.col,sort.dir);
+}
+function psUpdateWorkspaceGroupHeading(row){
+ const previous=psWorkspaceGroupHeadingCells.get(row),label=row.dataset.psGroupLabel;
+ const cell=label&&row.cells&&row.cells[0];
+ if(previous&&previous!==cell&&previous.dataset)delete previous.dataset.psGroupHeading;
+ if(cell&&cell.dataset){
+  if(cell.dataset.psGroupHeading!==label)cell.dataset.psGroupHeading=label;
+  psWorkspaceGroupHeadingCells.set(row,cell);
+ }else if(previous)psWorkspaceGroupHeadingCells.delete(row);
 }
 function psApplyTableSort(table,colIndex,dir){
  if(!table||!table.tBodies||!table.tBodies[0])return;
  const tbody=table.tBodies[0];
  const rows=Array.prototype.slice.call(tbody.querySelectorAll(':scope > tr'));
  if(!rows.length)return;
- const grouped=!!(table.dataset&&table.dataset.psWorkspaceGrouping==='category');
+ const banded=!!(table.dataset&&table.dataset.psWorkspaceGrouping==='band');
+ const grouped=banded||!!(table.dataset&&table.dataset.psWorkspaceGrouping==='category');
  const decorated=rows.map(function(row,index){
   if(row.dataset.psOriginalOrder==null)row.dataset.psOriginalOrder=String(index);
   return {row,originalOrder:Number(row.dataset.psOriginalOrder),value:dir==='none'?null:psSortCellValue(row.children[colIndex])};
@@ -1572,18 +1689,23 @@ function psApplyTableSort(table,colIndex,dir){
     return ca<cb?-1:1;
    }
   }
+  if(banded){
+   const byBand=Number(a.row.dataset.psBandRank||999)-Number(b.row.dataset.psBandRank||999);
+   if(byBand)return byBand;
+  }
   if(dir==='none')return a.originalOrder-b.originalOrder;
   const compare=psCompareSortValue(a.value,b.value,dir);
   return compare||a.originalOrder-b.originalOrder;
  });
  // A group heading is a presentation attribute on the existing first SKU row,
  // never a synthetic row that can break formula previews or column visibility.
- let previousCategory=null;
+ let previousCategory=null,previousBand=null;
  decorated.forEach(item=>{
-  const data=item.row.dataset,category=data.psCategory||'未分类';
-  if(grouped&&category!==previousCategory)data.psGroupLabel=data.psCategoryLabel||category;
+  const data=item.row.dataset,category=data.psCategory||'未分类',band=data.psBandRank||'999';
+  if(grouped&&(category!==previousCategory||(banded&&band!==previousBand)))data.psGroupLabel=(data.psCategoryLabel||category)+(banded?' · '+(data.psBandLabel||'—'):'');
   else if(data.psGroupLabel!==undefined)delete data.psGroupLabel;
-  previousCategory=category;
+  previousCategory=category;previousBand=band;
+  psUpdateWorkspaceGroupHeading(item.row);
  });
  // A sort on an already ordered table needs no DOM detach/reattach.
  if(decorated.every((item,index)=>item.row===rows[index]))return;
