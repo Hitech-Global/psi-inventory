@@ -12,12 +12,18 @@
        于是出过这样的事：服务端早就改好，页面还在用旧的那份，
        读者按按钮看到的是几天前的提示，还以为没改好。
        HTML 通常不被这样缓存，所以这个标记多半是最新的那一份。 -->
-  <meta name="app-script-revision" content="2026-12-03-erp-page-sources">
+  <meta name="app-script-revision" content="2026-12-17-compact-apple-preferences">
   <div class="shell app-layout">
     <aside class="sidebar" aria-label="主导航">
       <div class="sidebar-brand">
         <div class="eyebrow">E-COMMERCE · MULTI-STORE OPERATIONS</div>
-        <h1>电商运营系统</h1>
+        <div class="sidebar-brand-row">
+          <h1>电商运营系统</h1>
+          <button id="sidebarCollapseBtn" class="sidebar-collapse" type="button" aria-label="收起导航" aria-expanded="true" title="收起导航">
+            <span class="sidebar-collapse-icon" aria-hidden="true">‹</span>
+            <span class="sidebar-collapse-label">收起</span>
+          </button>
+        </div>
       </div>
 
       <nav class="side-nav">
@@ -79,6 +85,10 @@
           <div id="languageSwitch" class="language-switch" role="group" aria-label="Language">
             <button type="button" data-locale="zh">中文</button>
             <button type="button" data-locale="en">EN</button>
+          </div>
+          <div id="densitySwitch" class="density-switch" role="group" aria-label="表格密度">
+            <button type="button" data-density="compact" aria-pressed="true">紧凑</button>
+            <button type="button" data-density="comfortable" aria-pressed="false">舒适</button>
           </div>
         </div>
       </div>
@@ -1862,6 +1872,7 @@
     </div>
   </template>
 
+  <script src="/workspace-preferences-ui-v1.js" defer></script>
   <script src="/i18n-v1.js" defer></script>
   <script src="/shopee-metric-labels.js" defer></script>
   <script src="/currency-format-v1.js" defer></script>
