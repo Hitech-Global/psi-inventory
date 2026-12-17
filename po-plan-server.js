@@ -30,7 +30,7 @@ module.exports=function installPOPlan(deps){
   function skuPriceMap(items,currency){
     const skus=[...new Set(items.map(x=>x.sku_code))];
     if(!skus.length)return new Map();
-    const col=currency==='USD'?'purchase_price_usd':'purchase_price_rmb';
+    const col=currency==='USD'?'purchase_price_usd':currency==='RMB'?'purchase_price_rmb':'0';
     const rows=query(`SELECT sku_code,${col} AS price FROM skus WHERE sku_code IN (${skus.map(()=>'?').join(',')})`,skus).rows;
     const map=new Map(rows.map(r=>[String(r.sku_code),Number(r.price)||0]));
     const missing=skus.filter(s=>!map.has(s));
@@ -83,6 +83,7 @@ module.exports=function installPOPlan(deps){
           unit_price:finalPrice,amount:finalPrice==null?null:round4(finalPrice*it.po_qty)
         };
       }
+      if(target==='IDR'){const e=new Error('SKU '+it.sku_code+' 缺少有效FOB报价；IDR不能使用RMB或USD的SKU主数据价格。');e.status=409;throw e;}
       const finalPrice=round4(master.get(it.sku_code)||0);
       return {
         sku_code:it.sku_code,po_qty:it.po_qty,price_source:'sku_master',
@@ -157,7 +158,7 @@ module.exports=function installPOPlan(deps){
     try{
       const d=req.body||{},brand=String(d.brand||'').trim(),currency=String(d.currency||'RMB').trim().toUpperCase();
       if(!brand)return res.status(400).json({error:'请选择品牌'});
-      if(!['RMB','USD'].includes(currency))return res.status(400).json({error:'PO最终币种仅支持RMB或USD'});
+      if(!['RMB','USD','IDR'].includes(currency))return res.status(400).json({error:'PO最终币种仅支持RMB、USD或IDR'});
       const items=normalizeItems(d.items);
       res.json(resolvePOPricing(brand,items,currency,d.exchange_rate));
     }catch(e){res.status(e.status||500).json({error:e.message});}
@@ -167,7 +168,7 @@ module.exports=function installPOPlan(deps){
     try{
       const d=req.body||{},items=normalizeItems(d.items),supplier=String(d.supplier_name||'').trim(),brand=String(d.brand||'').trim(),country=String(d.country||'').trim(),warehouse=String(d.target_warehouse||'').trim(),currency=String(d.currency||'RMB').toUpperCase();
       if(!supplier||!brand||!country||!warehouse)return res.status(400).json({error:'供应商、品牌、国家、仓库不能为空'});
-      if(!['RMB','USD'].includes(currency))return res.status(400).json({error:'PO最终币种仅支持RMB或USD'});
+      if(!['RMB','USD','IDR'].includes(currency))return res.status(400).json({error:'PO最终币种仅支持RMB、USD或IDR'});
       const pricing=resolvePOPricing(brand,items,currency,d.exchange_rate);
       if(pricing.currency_mismatch){
         const detail=pricing.currency_mismatch_items.map(x=>x.sku_code+'（'+x.currency+'）').join('、');

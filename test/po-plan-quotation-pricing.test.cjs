@@ -222,5 +222,26 @@ test('PO creation UI exports one PO in the original factory Excel format',()=>{
   assert.match(exportFn,/XLSX\.utils\.book_append_sheet\(wb,autoFitSheet\(detailRows\)/);
   assert.match(exportFn,/XLSX\.writeFile\(wb,'PO_'\+po\.po_no\+'\.xlsx'\)/);
   assert.doesNotMatch(exportFn,/报价FOB|最终FOB|po_amount|换算汇率/);
-  assert.match(boot,/ASSET_VERSION='20261211-po-export-layout-1'/);
+  assert.match(boot,/ASSET_VERSION='20261217-po-currency-1'/);
+});
+
+test('IDR quote keeps native price and rate 1 instead of RMB SKU master',async()=>{
+  const h=harness({skus:baseSkus,quotes:[{...quote('M724',350000,'IDR','2026-12-10'),brand:'GoPro'}]});
+  const body=createBody({brand:'GoPro',currency:'IDR',quote_currency:'IDR'});
+  const preview=await call(h,'POST','/api/po-plans/price-preview',body);
+  assert.equal(preview.statusCode,200);
+  assert.equal(preview.body.exchange_rate,1);
+  assert.equal(preview.body.total_amount,700000);
+  const created=await call(h,'POST','/api/po-plans',body);
+  assert.equal(created.statusCode,200);
+  assert.equal(h.writes.find(x=>x.sql.startsWith('INSERT INTO purchase_order_items')).args[5],350000);
+});
+test('IDR missing FOB cannot silently reuse foreign SKU price',async()=>{
+  const h=harness({skus:baseSkus,quotes:[]});
+  const body=createBody({brand:'GoPro',currency:'IDR'});
+  const preview=await call(h,'POST','/api/po-plans/price-preview',body);
+  assert.equal(preview.statusCode,409);
+  const created=await call(h,'POST','/api/po-plans',body);
+  assert.equal(created.statusCode,409);
+  assert.equal(h.writes.length,0);
 });

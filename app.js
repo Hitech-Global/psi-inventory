@@ -12814,11 +12814,21 @@ async function genPOModal(){
     window._genPOFiltered=filtered;
   }catch(e){showToast(e.message,'danger')}
 }
+// Keep creation defaults consistent across PO entry points. Existing PO currencies remain locked.
+function resolveNewPOCurrency(brands, rows, supplierCurrency){
+  const allowed=['RMB','USD','IDR'];
+  const norm=v=>String(v||'').trim().toUpperCase();
+  const map=new Map((rows||[]).map(r=>[String(r.brand||'').trim().toLowerCase(),norm(r.currency)]));
+  const fallback=norm(supplierCurrency);
+  const preferred=(brands||[]).map(b=>map.get(String(b||'').trim().toLowerCase())||fallback||'USD');
+  const distinct=[...new Set(preferred.length?preferred:[fallback||'USD'])];
+  return distinct.length===1&&allowed.includes(distinct[0])?distinct[0]:'';
+}
 async function continueGenPO(){
   try{
     const filtered=window._genPOFiltered||[];
     if(!filtered.length){closeModal();return;}
-    const suppliers=await api('/api/suppliers');
+    const [suppliers,brandCurrencyRows]=await Promise.all([api('/api/suppliers'),api('/api/po-currency-defaults')]);
     const items=filtered.map(r=>({id:r.id,sku_code:r.sku_code,brand:r.brand||'',po_qty:r.suggested_qty||0,country:r.country||'',target_warehouse:r.target_warehouse||''}));
     const brands=[...new Set(items.map(i=>i.brand).filter(Boolean))];
     if(!items.length || items.some(i=>!i.brand)){
@@ -12845,8 +12855,9 @@ async function continueGenPO(){
     const country=document.getElementById('rp-c')?.value || items[0]?.country || '';
     const warehouse=document.getElementById('rp-w')?.value || items[0]?.target_warehouse || '';
     const brandText=brands.join(', ');
+    const preferredCurrency=resolveNewPOCurrency(brands,brandCurrencyRows,supplier.default_currency);
     const totalQty=items.reduce((s,i)=>s+(parseInt(i.po_qty)||0),0);
-    openModal(t('gen.L5307.1','生成PO'),t('modal.body.continueGenPO', '<div class="form-card" style="box-shadow:none;padding:0"><div class="form-grid"><div class="form-group"><label>'+t('common.supplier','供应商')+'</label><input type="text" id="po-supplier-name" value="{v1}" readonly></div><div class="form-group"><label>品牌</label><input type="text" id="po-brand" value="{v2}" readonly></div><div class="form-group"><label>国家</label><input type="text" id="po-country" value="{v3}" readonly></div><div class="form-group"><label>仓库</label><input type="text" id="po-wh" value="{v4}" readonly></div><div class="form-group"><label>币种</label><select id="po-cur">{v5}</select></div><div class="form-group"><label>PO日期</label><input type="date" id="po-date" value="{v6}"></div></div><h4 style="margin:16px 0 8px">SKU明细（可编辑数量）</h4><div class="table-container"><table class="data-table"><thead><tr><th>SKU</th><th class="text-right">数量</th></tr></thead><tbody>{v7}</tbody></table></div><div style="display:flex;gap:24px;justify-content:flex-end;margin-top:10px;font-weight:600"><span>合计 SKU：<b id="po-sku-total">{v8}</b> 个</span><span>合计数量：<b id="po-qty-total">{v9}</b> 件</span></div></div>', {v1: esc(supplier.name), v2: esc(brandText), v3: esc(country), v4: esc(warehouse), v5: ['RMB','USD'].map(c=>'<option value="'+c+'"'+((supplier.default_currency||'USD')===c?' selected':'')+'>'+c+'</option>').join(''), v6: todayStr(), v7: items.map((it,i)=>'<tr><td class="cell-id">'+esc(it.sku_code)+'</td><td class="text-right"><input type="number" min="0" id="po-qty-'+i+'" value="'+(parseInt(it.po_qty)||0)+'" oninput="updateGenPOSummary()" style="width:100px;padding:4px;text-align:right"></td></tr>').join(''), v8: items.length, v9: totalQty}),
+    openModal(t('gen.L5307.1','生成PO'),t('modal.body.continueGenPO', '<div class="form-card" style="box-shadow:none;padding:0"><div class="form-grid"><div class="form-group"><label>'+t('common.supplier','供应商')+'</label><input type="text" id="po-supplier-name" value="{v1}" readonly></div><div class="form-group"><label>品牌</label><input type="text" id="po-brand" value="{v2}" readonly></div><div class="form-group"><label>国家</label><input type="text" id="po-country" value="{v3}" readonly></div><div class="form-group"><label>仓库</label><input type="text" id="po-wh" value="{v4}" readonly></div><div class="form-group"><label>币种</label><select id="po-cur">{v5}</select></div><div class="form-group"><label>PO日期</label><input type="date" id="po-date" value="{v6}"></div></div><h4 style="margin:16px 0 8px">SKU明细（可编辑数量）</h4><div class="table-container"><table class="data-table"><thead><tr><th>SKU</th><th class="text-right">数量</th></tr></thead><tbody>{v7}</tbody></table></div><div style="display:flex;gap:24px;justify-content:flex-end;margin-top:10px;font-weight:600"><span>合计 SKU：<b id="po-sku-total">{v8}</b> 个</span><span>合计数量：<b id="po-qty-total">{v9}</b> 件</span></div></div>', {v1: esc(supplier.name), v2: esc(brandText), v3: esc(country), v4: esc(warehouse), v5: ('<option value=""'+(!preferredCurrency?' selected':'')+'>'+esc(t('common.select','请选择'))+'</option>'+['RMB','USD','IDR'].map(c=>'<option value="'+c+'"'+(preferredCurrency===c?' selected':'')+'>'+c+'</option>').join('')), v6: todayStr(), v7: items.map((it,i)=>'<tr><td class="cell-id">'+esc(it.sku_code)+'</td><td class="text-right"><input type="number" min="0" id="po-qty-'+i+'" value="'+(parseInt(it.po_qty)||0)+'" oninput="updateGenPOSummary()" style="width:100px;padding:4px;text-align:right"></td></tr>').join(''), v8: items.length, v9: totalQty}),
       t('gen.L5308.1','<button class="btn btn-secondary" onclick="closeModal()">取消</button><button class="btn btn-primary" onclick="saveGenPO()">创建PO</button>'));
     window._poMeta={supplier_id:supplier.id,supplier_name:supplier.name,brand:brandText,country,target_warehouse:warehouse};
     window._poItems=items;
@@ -12858,6 +12869,7 @@ function updateGenPOSummary(){
   const el=document.getElementById('po-qty-total'); if(el) el.textContent=total;
 }
 async function saveGenPO(){
+  if(!document.getElementById('po-cur')?.value){showToast(t('po.currency_select_required','请选择采购币种'),'warning');return;}
   const meta=window._poMeta||{};
   const d={...meta,currency:document.getElementById('po-cur').value,po_date:document.getElementById('po-date').value,from_suggestion:1,items:(window._poItems||[]).map((it,i)=>({sku_code:it.sku_code,po_qty:parseInt(document.getElementById('po-qty-'+i)?.value)||0}))};
   try{
@@ -12954,24 +12966,21 @@ async function viewPO(id){
 }
 async function createPO(){
   const [suppliers,brandCurrencyRows]=await Promise.all([api('/api/suppliers'),api('/api/po-currency-defaults')]);
-  window._poBrandCurrencyMap=new Map((brandCurrencyRows||[]).map(row=>[String(row.brand||'').trim().toLowerCase(),String(row.currency||'').trim().toUpperCase()]));
-  openModal(t("system.013", "\\u65b0\\u5efaPO"),t('modal.body.createPO', '<div class="form-card" style="box-shadow:none;padding:0"><div class="form-grid"><div class="form-group"><label>供应商 <span class="required">*</span></label><select id="npo-sup">{v1}</select></div><div class="form-group"><label>品牌</label><input type="text" id="npo-brand"></div><div class="form-group"><label>国家</label><input type="text" id="npo-country"></div><div class="form-group"><label>仓库</label><input type="text" id="npo-wh"></div><div class="form-group"><label>PO日期</label><input type="date" id="npo-date" value="{v2}"></div><div class="form-group"><label>币种</label><select id="npo-cur"><option value="RMB">RMB</option><option value="USD">USD</option><option value="IDR">IDR</option></select></div></div><h4 style="margin:16px 0 8px">明细 <button class="btn btn-secondary btn-sm" onclick="addPORow()">➕ 添加</button></h4><div id="po-items"></div></div>', {v1: suppliers.map(s=>'<option value="'+s.id+'" data-name="'+esc(s.name)+'" data-currency="'+esc(String(s.default_currency||'USD').toUpperCase())+'">'+esc(s.name)+'</option>').join(''), v2: todayStr()}),'<button class="btn btn-secondary" onclick="closeModal()">'+t("common.cancel","取消")+'</button><button class="btn btn-primary" onclick="saveNewPO()">'+t("action.create","创建")+'</button>');
+  openModal(t("system.013", "\\u65b0\\u5efaPO"),t('modal.body.createPO', '<div class="form-card" style="box-shadow:none;padding:0"><div class="form-grid"><div class="form-group"><label>供应商 <span class="required">*</span></label><select id="npo-sup">{v1}</select></div><div class="form-group"><label>品牌</label><input type="text" id="npo-brand"></div><div class="form-group"><label>国家</label><input type="text" id="npo-country"></div><div class="form-group"><label>仓库</label><input type="text" id="npo-wh"></div><div class="form-group"><label>PO日期</label><input type="date" id="npo-date" value="{v2}"></div><div class="form-group"><label>币种</label><select id="npo-cur"><option value="">—</option><option value="RMB">RMB</option><option value="USD">USD</option><option value="IDR">IDR</option></select></div></div><h4 style="margin:16px 0 8px">明细 <button class="btn btn-secondary btn-sm" onclick="addPORow()">➕ 添加</button></h4><div id="po-items"></div></div>', {v1: suppliers.map(s=>'<option value="'+s.id+'" data-name="'+esc(s.name)+'" data-currency="'+esc(String(s.default_currency||'USD').toUpperCase())+'">'+esc(s.name)+'</option>').join(''), v2: todayStr()}),'<button class="btn btn-secondary" onclick="closeModal()">'+t("common.cancel","取消")+'</button><button class="btn btn-primary" onclick="saveNewPO()">'+t("action.create","创建")+'</button>');
   const applyDefault=()=>{
     const supplierSelect=document.getElementById('npo-sup'),brandInput=document.getElementById('npo-brand'),currencySelect=document.getElementById('npo-cur');
     if(!supplierSelect||!brandInput||!currencySelect)return;
-    const brandCurrency=window._poBrandCurrencyMap.get(String(brandInput.value||'').trim().toLowerCase())||'';
     const supplierCurrency=String(supplierSelect.options[supplierSelect.selectedIndex]?.dataset.currency||'').toUpperCase();
-    const preferred=brandCurrency||supplierCurrency||'USD';
-    if(Array.from(currencySelect.options).some(option=>option.value===preferred))currencySelect.value=preferred;
+    currencySelect.value=resolveNewPOCurrency([brandInput.value],brandCurrencyRows,supplierCurrency);
   };
   document.getElementById('npo-sup').addEventListener('change',applyDefault);
   document.getElementById('npo-brand').addEventListener('change',applyDefault);
-  document.getElementById('npo-brand').addEventListener('blur',applyDefault);
   applyDefault();
   window._poR=0;addPORow();
 }
 function addPORow(){const c=document.getElementById('po-items');const i=window._poR++;c.innerHTML+=t('html.addPORow', `<div class="flex gap-8 mb-8" id="po-r-{v1}"><input type="text" placeholder="SKU" id="po-rs-{v2}" style="flex:1"><input type="number" placeholder="数量" id="po-rq-{v3}" style="width:100px"><button class="btn btn-danger btn-sm" onclick="document.getElementById('po-r-{v4}').remove()">🗑️</button></div>`, {v1: i, v2: i, v3: i, v4: i})}
 async function saveNewPO(){
+  if(!document.getElementById('npo-cur')?.value){showToast(t('po.currency_select_required','请选择采购币种'),'warning');return;}
   const sel=document.getElementById('npo-sup');const items=[];
   for(let i=0;i<window._poR;i++){const sku=document.getElementById('po-rs-'+i)?.value;if(sku)items.push({sku_code:sku,po_qty:parseInt(document.getElementById('po-rq-'+i).value)||0})}
   const d={supplier_id:sel.value,supplier_name:sel.options[sel.selectedIndex].dataset.name,brand:document.getElementById('npo-brand').value,country:document.getElementById('npo-country').value,target_warehouse:document.getElementById('npo-wh').value,po_date:document.getElementById('npo-date').value,currency:document.getElementById('npo-cur').value,items};

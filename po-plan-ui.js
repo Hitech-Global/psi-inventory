@@ -125,18 +125,21 @@ function drawPOPlan(data){
 async function createPOPlan(){
   global.openModal(L('modal.create_title','新建PO采购计划'),'<div style="padding:40px;text-align:center">⏳ '+E(L('common.loading','加载中…'))+'</div>');
   try{
-    const m=typeof global._getMaster==='function'?await global._getMaster(['suppliers','countries','brands']):{suppliers:await apiCall('/api/suppliers'),countries:[],brands:[]};
+    const [m,brandCurrencyRows]=await Promise.all([
+      typeof global._getMaster==='function'?global._getMaster(['suppliers','countries','brands']):apiCall('/api/suppliers').then(suppliers=>({suppliers,countries:[],brands:[]})),
+      apiCall('/api/po-currency-defaults')
+    ]);
     if(!$('#modal-overlay')?.classList.contains('show'))return;
     const countries=(m.countries||[]).filter(x=>!x.status||x.status==='active');
     const body='<div class="form-card" style="box-shadow:none;padding:0">'+
       '<div class="po-plan-hint">'+E(L('hint.create','有最新报价时自动抓取报价日期最新的FOB；无报价SKU沿用SKU主数据价格。PO会锁定原始报价、报价日期和汇率快照。'))+'</div>'+
       '<div class="form-grid">'+
-      '<div class="form-group"><label>'+E(L('field.supplier','供应商'))+' *</label><select id="pp-sup">'+(m.suppliers||[]).map(x=>'<option value="'+E(x.id)+'" data-name="'+E(x.name)+'">'+E(x.name)+'</option>').join('')+'</select></div>'+
+      '<div class="form-group"><label>'+E(L('field.supplier','供应商'))+' *</label><select id="pp-sup">'+(m.suppliers||[]).map(x=>'<option value="'+E(x.id)+'" data-name="'+E(x.name)+'" data-currency="'+E(x.default_currency||'')+'">'+E(x.name)+'</option>').join('')+'</select></div>'+
       '<div class="form-group"><label>'+E(L('field.brand','品牌'))+' *</label><select id="pp-brand"><option value="">'+E(L('common.select','请选择'))+'</option>'+(m.brands||[]).map(x=>'<option>'+E(x)+'</option>').join('')+'</select></div>'+
       '<div class="form-group"><label>'+E(L('field.country','国家'))+' *</label><select id="pp-country"><option value="">'+E(L('common.select','请选择'))+'</option>'+countries.map(x=>'<option value="'+E(x.name)+'">'+E(displayCountry(x.name))+'</option>').join('')+'</select></div>'+
       '<div class="form-group"><label>'+E(L('field.warehouse','仓库'))+' *</label><input id="pp-wh"></div>'+
       '<div class="form-group"><label>'+E(L('field.po_date','PO日期'))+'</label><input type="date" id="pp-date" value="'+new Date().toISOString().slice(0,10)+'"></div>'+
-      '<div class="form-group"><label>'+E(L('field.final_currency','最终币种'))+'</label><select id="pp-cur"><option value="RMB">RMB</option><option value="USD">USD</option></select></div>'+
+      '<div class="form-group"><label>'+E(L('field.final_currency','最终币种'))+'</label><select id="pp-cur"><option value="">'+E(L('common.select','请选择'))+'</option><option value="RMB">RMB</option><option value="USD">USD</option><option value="IDR">IDR</option></select></div>'+
       '</div>'+
       '<div class="pp-fx-grid">'+
       '<div class="pp-fx-field"><label>'+E(L('field.quote_currency_auto','报价原币种（自动识别）'))+'</label><div class="pp-fx-value" id="pp-quote-currency">'+E(L('field.quote_currency_select_hint','选择品牌和SKU后自动识别'))+'</div></div>'+
@@ -148,10 +151,17 @@ async function createPOPlan(){
       '<div id="pp-price-preview" class="pp-price-preview"><div class="pp-price-empty">'+E(L('price.preview.waiting','等待读取报价…'))+'</div></div>'+
       '</div>';
     global.openModal(L('modal.create_title','新建PO采购计划'),body,'<button class="btn btn-secondary" onclick="closeModal()">'+E(L('common.cancel','取消'))+'</button><button class="btn btn-primary" id="pp-save-new" disabled>'+E(L('common.create_plan','创建计划'))+'</button>');
-    global._ppCreateRows=[{sku:'',qty:1}];global._ppPricePreview=null;global._ppPricePreviewError='';global._ppPricePreviewEpoch=0;
+    global._ppCreateRows=[{sku:'',qty:1}];global._ppPricePreview=null;global._ppPricePreviewError='';global._ppPricePreviewEpoch=(global._ppPricePreviewEpoch||0)+1;
     renderCreateRows();
     $('#pp-add').onclick=()=>{syncCreateRowsFromForm();global._ppCreateRows.push({sku:'',qty:1});renderCreateRows();loadCreatePricePreview();};
-    $('#pp-brand').onchange=()=>{$('#pp-rate').value='';loadCreatePricePreview();};
+    const applyDefaultCurrency=()=>{
+      const sup=$('#pp-sup'),brand=$('#pp-brand')?.value||'';
+      $('#pp-cur').value=global.resolveNewPOCurrency(brand?[brand]:[],brandCurrencyRows,sup?.options[sup.selectedIndex]?.dataset.currency||'');
+      $('#pp-rate').value='';
+    };
+    applyDefaultCurrency();
+    $('#pp-brand').onchange=()=>{applyDefaultCurrency();loadCreatePricePreview();};
+    $('#pp-sup').onchange=()=>{applyDefaultCurrency();loadCreatePricePreview();};
     $('#pp-cur').onchange=()=>{$('#pp-rate').value='';loadCreatePricePreview();};
     $('#pp-rate').oninput=renderCreatePricePreview;$('#pp-save-new').onclick=saveNewPOPlan;renderCreatePricePreview();
   }catch(e){global.showToast(e.message,'danger')}
@@ -177,12 +187,12 @@ function renderCreateRows(){
 }
 async function loadCreatePricePreview(){
   syncCreateRowsFromForm();
-  const brand=String($('#pp-brand')?.value||'').trim(),currency=String($('#pp-cur')?.value||'RMB').trim().toUpperCase(),items=createPOItems();
-  if(!brand||!items.length){
+  const brand=String($('#pp-brand')?.value||'').trim(),currency=String($('#pp-cur')?.value||'').trim().toUpperCase(),items=createPOItems();
+  const epoch=(global._ppPricePreviewEpoch||0)+1;global._ppPricePreviewEpoch=epoch;
+  if(!brand||!currency||!items.length){
     global._ppPricePreview=null;global._ppPricePreviewError='';
     renderCreatePricePreview();return;
   }
-  const epoch=(global._ppPricePreviewEpoch||0)+1;global._ppPricePreviewEpoch=epoch;
   const previous=global._ppPricePreview;
   global._ppPricePreview=null;global._ppPricePreviewError='';
   const button=$('#pp-save-new');if(button)button.disabled=true;
@@ -243,7 +253,8 @@ function renderCreatePricePreview(){
   box.innerHTML=html;if(button)button.disabled=mismatch||!rateValid||!rowsValid;
 }
 async function saveNewPOPlan(){
-  const rows=createPOItems(),sup=$('#pp-sup'),preview=global._ppPricePreview,currency=String($('#pp-cur')?.value||'RMB').toUpperCase();
+  const rows=createPOItems(),sup=$('#pp-sup'),preview=global._ppPricePreview,currency=String($('#pp-cur')?.value||'').toUpperCase();
+  if(!currency||preview&&preview.currency!==currency){global.showToast(L('toast.preview_required','请先完成报价预览'),'danger');return;}
   if(!preview){global.showToast(global._ppPricePreviewError||L('toast.preview_required','请先完成报价预览'),'danger');return;}
   if(preview.currency_mismatch){global.showToast(L('toast.currency_mismatch','同一张PO的最新报价币种不一致，请先统一报价币种'),'danger');return;}
   const quoteCurrency=String(preview.quote_currency||'').toUpperCase(),rateRequired=!!quoteCurrency&&quoteCurrency!==currency,exchangeRate=rateRequired?Number($('#pp-rate')?.value):1;
