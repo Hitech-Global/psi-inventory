@@ -219,8 +219,8 @@ function vmSandbox({ FxUi } = {}) {
       return nodes.get(selector);
     },
     querySelectorAll(selector) {
-      if (selector === '.content-tab[data-content-tab]') return buttons;
-      if (selector === '.content-tab-panel[data-content-panel]') return panels;
+      if (selector === '#view-content .content-tab[data-content-tab]') return buttons;
+      if (selector === '#view-content .content-tab-panel[data-content-panel]') return panels;
       return [];
     },
     createElement() { return makeNode(); },

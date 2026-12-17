@@ -373,6 +373,35 @@ test('vm：服务端截断会明说，筛选无结果给出提示', () => {
   assert.match(nodes.get('#contentVideoBody').innerHTML, /没有符合筛选条件的记录/);
 });
 
+
+test('日期范围内无数据时说明数据落在别的日期，并可一键跳到覆盖区间', async () => {
+  const { repo, calls } = captureQuery([{ tab: 'video', min_date: '2026-11-25', max_date: '2026-12-03', row_count: 14 }]);
+  const coverage = await repo.getShopContentCoverage({ shopIds: [1] });
+  assert.equal(coverage.video.rows, 14);
+  assert.equal(coverage.video.minDate, '2026-11-25');
+  assert.equal(coverage.video.maxDate, '2026-12-03');
+  assert.equal(coverage.live.rows, 0, '没数据的页签也要有兜底结构');
+  assert.match(calls[0].sql, /shopee_video_item/);
+
+  const route = router.match(/router\.get\('\/shop-content'[\s\S]*?\n  \}\);/)[0];
+  assert.match(route, /getShopContentCoverage\(\{ shopIds: allowed \}\)/);
+  assert.match(route, /coverage,/);
+
+  const { window, nodes } = vmSandbox();
+  const data = fixture({
+    videos: [], videoDaily: [],
+    dateRange: { startDate: '2026-12-10', endDate: '2026-12-16' },
+    coverage: { video: { minDate: '2026-11-25', maxDate: '2026-12-03', rows: 14 }, live: { rows: 0 }, affiliate: { rows: 0 } },
+  });
+  window.ShopeeShopContent.render(data);
+  const notice = nodes.get('#contentNotice').innerHTML;
+  assert.match(notice, /当前日期范围（2026-12-10 ~ 2026-12-16）内没有短视频数据/);
+  assert.match(notice, /数据没有丢/);
+  assert.match(notice, /2026-11-25 ~ 2026-12-03/);
+  assert.match(notice, /data-content-coverage-action="view-all"/);
+  assert.match(page, /function bindCoverageAction\(\)[\s\S]*shopee-date-range-changed/);
+});
+
 test('vm：页签键盘左右切换、状态记住并带 aria-selected', () => {
   const { window, nodes, buttons, store } = vmSandbox();
   window.ShopeeShopContent.render(fixture());

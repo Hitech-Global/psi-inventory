@@ -273,11 +273,19 @@
     }
   }
   function ensureLiveHost() {
-    const view = document.getElementById('view-content');
-    if (!view || document.getElementById('optLiveHost')) return;
+    if (document.getElementById('optLiveHost')) return;
     const host = document.createElement('div');
     host.id = 'optLiveHost';
-    view.insertBefore(host, view.firstChild);
+    // ★「直播数据状态」只属于「直播」页签 ——
+    //   以前挂在 view-content 最前面，切到短视频/联盟营销也一直显示，
+    //   看着像短视频页也带了直播看板。挂进直播面板里就会跟着页签显示/隐藏。
+    const livePanel = document.getElementById('contentPanelLive');
+    if (livePanel) {
+      livePanel.insertBefore(host, livePanel.firstChild);
+      return;
+    }
+    const view = document.getElementById('view-content');
+    if (view) view.insertBefore(host, view.firstChild);
   }
 
   // ── P3-② 数据新鲜度（status 视图）──────────────────────────

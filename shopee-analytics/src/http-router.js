@@ -2758,7 +2758,7 @@ function createShopeeAnalyticsRouter({
       const limitFor = (fallback, cap) => Math.min(requested || fallback, cap);
       // ★ 每张表的条数上限给足，页面在前端翻页；真不够时接口会带回 total 让页面明说被截断。
       const [videos, videoDaily, sessions, shopLivestreamDaily, affiliateDaily,
-        affiliateContent, affiliatePartners] = await Promise.all([
+        affiliateContent, affiliatePartners, coverage] = await Promise.all([
         queryRepository.listVideoPerformance({ shopIds: allowed, limit: limitFor(1000, 3000), startDate, endDate }),
         queryRepository.listVideoDaily({ shopIds: allowed, limit: limitFor(1000, 3000), startDate, endDate }),
         queryRepository.listLivestreamSessions({ shopIds: allowed, limit: limitFor(1000, 3000), startDate, endDate }),
@@ -2767,6 +2767,8 @@ function createShopeeAnalyticsRouter({
         // ★ 联盟营销的逐条明细：每条内容、每个达人各一张。
         queryRepository.listAffiliateContent({ shopIds: allowed, limit: limitFor(2000, 5000), startDate, endDate }),
         queryRepository.listAffiliatePartners({ shopIds: allowed, limit: limitFor(5000, 10000), startDate, endDate }),
+        // ★ 不受日期筛选影响的库内日期覆盖 —— 当前区间为空时用来解释「数据没丢，只是不在这几天」。
+        queryRepository.getShopContentCoverage({ shopIds: allowed }),
       ]);
       const byId = new Map(shops.map(row => [Number(row.shopId), row]));
       const totalOf = rows => (rows && Number.isFinite(rows.total) ? rows.total : (rows ? rows.length : 0));
@@ -2814,6 +2816,7 @@ function createShopeeAnalyticsRouter({
           affiliatePartners: totalOf(affiliatePartners),
         },
         dateRange: { startDate, endDate },
+        coverage,
       };
       res.json(attachShopContentCny(payload, await rateMapForOrders()));
     } catch (error) { next(error); }

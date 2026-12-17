@@ -20,6 +20,7 @@
   let tabsBound = false;
   let filtersBound = false;
   let sortDelegationBound = false;
+  let coverageActionBound = false;
   const TABS = ['video', 'live', 'affiliate'];
   const TAB_LABELS = { video: '短视频', live: '直播', affiliate: '联盟营销' };
   const PAGER_DEFAULT_SIZE = 20;
@@ -527,13 +528,49 @@
         lines.push(`数据量超过单次载入上限，已截断：${truncated.join('；')}。请缩小日期范围后查看全部。`);
       }
     }
+    let extraHtml = '';
+    const range = data.dateRange || null;
+    if (range && range.startDate && range.endDate && !anyFilterActive(activeTab)) {
+      const tabCounts = {
+        video: (data.videos || []).length + (data.videoDaily || []).length,
+        live: (data.sessions || []).length + (data.shopLivestreamDaily || []).length,
+        affiliate: (data.affiliateDaily || []).length + (data.affiliatePartners || []).length + (data.affiliateContent || []).length,
+      };
+      const cov = data.coverage && data.coverage[activeTab];
+      if (tabCounts[activeTab] === 0 && cov && cov.rows > 0 && cov.minDate && cov.maxDate) {
+        lines.push(`当前日期范围（${range.startDate} ~ ${range.endDate}）内没有${TAB_LABELS[activeTab]}数据 —— 数据没有丢，只是落在别的日期：库中共 ${formatNumber(cov.rows)} 条，覆盖 ${cov.minDate} ~ ${cov.maxDate}。`);
+        extraHtml = `<p><button type="button" class="ghost content-coverage-more" data-content-coverage-action="view-all">查看有数据的日期（${escapeHtml(cov.minDate)} ~ ${escapeHtml(cov.maxDate)}）</button></p>`;
+      }
+    }
     if (!lines.length) {
       host.classList.add('hidden');
       host.innerHTML = '';
       return;
     }
-    host.innerHTML = lines.map(line => `<p>${escapeHtml(line)}</p>`).join('');
+    host.innerHTML = lines.map(line => `<p>${escapeHtml(line)}</p>`).join('') + extraHtml;
     host.classList.remove('hidden');
+  }
+
+  function bindCoverageAction() {
+    if (coverageActionBound) return;
+    coverageActionBound = true;
+    if (typeof document.addEventListener !== 'function') return;
+    document.addEventListener('click', event => {
+      const target = event && event.target && typeof event.target.closest === 'function'
+        ? event.target.closest('[data-content-coverage-action]')
+        : null;
+      if (!target) return;
+      const cov = current && current.coverage && current.coverage[activeTab];
+      if (!cov || !cov.minDate || !cov.maxDate) return;
+      const start = document.querySelector('#startDate');
+      const end = document.querySelector('#endDate');
+      if (start) start.value = cov.minDate;
+      if (end) end.value = cov.maxDate;
+      if (typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+        window.dispatchEvent(new CustomEvent('shopee-date-range-sync'));
+        window.dispatchEvent(new CustomEvent('shopee-date-range-changed'));
+      }
+    });
   }
 
   // ── 通用表格：列定义 / 表头 / 排序 / 筛选 / 分页 ─────────────
@@ -1258,6 +1295,7 @@
   }
 
   window.ShopeeShopContent = { render, exportCsv, switchTab };
+  bindCoverageAction();
   bindPagers();
   // ★ 页签点击在脚本加载时就绑好，不能等 render() ——
   //   render() 要等 /shop-content 返回，接口慢或失败时页签一直点不动，

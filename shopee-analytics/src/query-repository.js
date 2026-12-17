@@ -914,6 +914,47 @@ class ShopeeQueryRepository {
     return withTotal(rows, result.rows);
   }
 
+  /**
+   * 内容页三类数据的日期覆盖（不受当前筛选日期影响）。
+   * 当前日期范围内查不到行时，页面要能说清「库里其实有数据，只是落在别的日期」，
+   * 并给出一键跳到有数据区间的入口。
+   */
+  async getShopContentCoverage({ shopIds = null } = {}) {
+    const result = await this.pool.query(
+      `WITH cov AS (
+         SELECT 'video' AS tab, event_date FROM shopee_video_item WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))
+         UNION ALL SELECT 'video', event_date FROM shopee_video_daily WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))
+         UNION ALL SELECT 'live', event_date FROM shopee_livestream_session WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))
+         UNION ALL SELECT 'live', event_date FROM shopee_shop_livestream_daily WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))
+         UNION ALL SELECT 'affiliate', event_date FROM shopee_affiliate_daily WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))
+         UNION ALL SELECT 'affiliate', event_date FROM shopee_affiliate_content_daily WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))
+         UNION ALL SELECT 'affiliate', event_date FROM shopee_affiliate_partner_daily WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))
+       )
+       SELECT tab,
+              to_char(min(event_date), 'YYYY-MM-DD') AS min_date,
+              to_char(max(event_date), 'YYYY-MM-DD') AS max_date,
+              count(*)::int AS row_count
+       FROM cov
+       WHERE event_date IS NOT NULL
+       GROUP BY tab`,
+      [shopIds],
+    );
+    const coverage = {
+      video: { minDate: null, maxDate: null, rows: 0 },
+      live: { minDate: null, maxDate: null, rows: 0 },
+      affiliate: { minDate: null, maxDate: null, rows: 0 },
+    };
+    for (const row of result.rows) {
+      if (!coverage[row.tab]) continue;
+      coverage[row.tab] = {
+        minDate: row.min_date || null,
+        maxDate: row.max_date || null,
+        rows: Number(row.row_count) || 0,
+      };
+    }
+    return coverage;
+  }
+
   async getShopConnectionCoverage() {
     const result = await this.pool.query(
       `SELECT p.shop_id,
