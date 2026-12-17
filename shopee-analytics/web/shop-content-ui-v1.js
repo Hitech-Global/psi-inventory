@@ -157,13 +157,21 @@
     return /^https?:\/\//i.test(text) ? text : '';
   }
 
-  /** 视频封面缩略图。点击打开原图（有视频链接时打开视频）；没有封面留同尺寸占位块。 */
+  /**
+   * 视频封面缩略图。点击打开原图（有视频链接时打开视频）；没有封面留同尺寸占位块。
+   *
+   * ★ 这里只返回 <td> 里面的内容 —— 单元格的 <td> 由 renderTable 统一包一层。
+   *   以前这里自带 <td class="content-thumb-cell">，renderTable 又包了一层，
+   *   变成 <td><td>…</td></td>：浏览器解析时会把每行拆成多一个单元格，
+   *   整张表的数据比表头往右错一列（表头和内容就对不上了）。
+   *   列宽 / 内边距改由列定义上的 cellClass 挂到外层 <td> 上。
+   */
   function thumbCell(row) {
     const url = safeHttpUrl(row.coverImageUrl);
-    if (!url) return '<td class="content-thumb-cell"><span class="content-thumb content-thumb--empty"></span></td>';
+    if (!url) return '<span class="content-thumb content-thumb--empty"></span>';
     const href = safeHttpUrl(row.videoUrl) || url;
     const label = escapeHtml(row.title || '视频封面');
-    return `<td class="content-thumb-cell"><a class="content-thumb-link" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer" title="${label}"><img class="content-thumb" src="${escapeHtml(url)}" alt="${label}" loading="lazy" referrerpolicy="no-referrer" onerror="this.classList.add('content-thumb--failed')"></a></td>`;
+    return `<a class="content-thumb-link" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer" title="${label}"><img class="content-thumb" src="${escapeHtml(url)}" alt="${label}" loading="lazy" referrerpolicy="no-referrer" onerror="this.classList.add('content-thumb--failed')"></a>`;
   }
 
   /** 稳定地把一段文本映射成 0–359 的色相：同一个达人每次打开都是同一个颜色。 */
@@ -1011,7 +1019,7 @@
   // ── 列定义（页面表格与 CSV 共用） ────────────────────────────
 
   const videoColumns = [
-    { key: 'cover', label: '封面', sortable: false, cell: row => thumbCell(row), exportValue: row => row.coverImageUrl, csvLabel: '封面' },
+    { key: 'cover', label: '封面', sortable: false, cellClass: 'content-thumb-cell', cell: row => thumbCell(row), exportValue: row => row.coverImageUrl, csvLabel: '封面' },
     {
       key: 'title', label: '视频', csvLabel: '视频', sortValue: row => row.title || row.videoId || '',
       cell: row => {
@@ -1304,8 +1312,8 @@
     const pageRows = rows.slice(info.start, info.end);
     const visibleColumns = def.columns.filter(column => column.visible !== false);
     body.innerHTML = pageRows.map(row => `<tr>${visibleColumns.map(column => {
-      const cls = column.num ? ' class="num"' : '';
-      return `<td${cls}>${column.cell(row, data)}</td>`;
+      const classes = [column.num ? 'num' : '', column.cellClass || ''].filter(Boolean).join(' ');
+      return `<td${classes ? ` class="${classes}"` : ''}>${column.cell(row, data)}</td>`;
     }).join('')}</tr>`).join('');
   }
 
