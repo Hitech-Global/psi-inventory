@@ -6,7 +6,7 @@
   async function request(path,{method='GET',body,signal}={}){
    const abort=new AbortController(),cancel=()=>abort.abort();
    if(signal?.aborted)abort.abort();else signal?.addEventListener('abort',cancel,{once:true});
-   const timer=setTimeout(cancel,timeoutMs);
+   const timer=setTimeout(cancel,path==='/health'?60000:timeoutMs);
    try{
     const response=await fetcher('/api/integrations/admin/v1'+path,{method,credentials:'same-origin',cache:'no-store',redirect:'error',signal:abort.signal,headers:{Accept:'application/json',...(body!==undefined?{'Content-Type':'application/json'}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{})});
     const data=await response.json();

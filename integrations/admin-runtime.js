@@ -36,11 +36,11 @@ function createAdminRuntime({env=process.env,express,sqliteRead,sqliteWrite,pgFa
  // Fixed trusted target, bounded fetch, no client-supplied URL or credential.
  let healthPending=null,healthCached=null;
  async function checkHealth(){
-  if(healthCached&&Date.now()-healthCached.at<15000)return healthCached.value;
+  if(healthCached&&Date.now()-healthCached.at<(healthCached.value.status==='unknown'?2000:15000))return healthCached.value;
   if(!healthPending)healthPending=(async()=>{
    let value={status:'unknown'};
    try{
-    const response=await fetch('https://psi-mcp-gateway.onrender.com/healthz',{method:'GET',redirect:'error',signal:AbortSignal.timeout(4500),headers:{Accept:'application/json'}});
+    const response=await fetch('https://psi-mcp-gateway.onrender.com/healthz',{method:'GET',redirect:'error',signal:AbortSignal.timeout(55000),headers:{Accept:'application/json'}});
     if(response.ok){const data=await response.json();if(['ok','standby'].includes(data?.status))value={status:data.status}}
    }catch(_){}
    healthCached={at:Date.now(),value};return value;
