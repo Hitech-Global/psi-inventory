@@ -1486,6 +1486,10 @@ function psApplyTableColumnVisibility(root){
  if(psProjectedWacActiveCell&&!psProjectedWacActiveCell.isConnected)psHideProjectedWacPopover();
  psApplyFrozenColumns(root);
  if(refreshSalesMetrics)psUpdateSalesPeriodCells(root,state.salesPeriodMetrics,state.salesPeriodAvailable);
+ if(typeof psApplyWorkspaceGrouping==='function'&&table.dataset&&table.dataset.psWorkspaceGrouping==='band'&&!psWorkspaceBandAllowed()){
+  psApplyWorkspaceGrouping(root);psWorkspaceRefreshControls();
+ }
+ if(typeof psUpdateWorkspaceGroupHeading==='function'&&table.dataset&&table.dataset.psWorkspaceGrouping&&table.dataset.psWorkspaceGrouping!=='none')bodyRows.forEach(psUpdateWorkspaceGroupHeading);
  return true;
 }
 function psSortValueAttr(value){return ' data-sort-value="'+esc(value==null?'':value)+'"';}
@@ -1579,6 +1583,7 @@ function psCompareSortValue(a,b,dir){
 }
 // View-only grouping: keep the existing SKU rows and all editable cell nodes intact.
 const psWorkspaceGroupingByScheme=new Map();
+const psWorkspaceGroupHeadingCells=new WeakMap();
 function psWorkspaceGroupingKey(scheme){
  return JSON.stringify([psCurrentCacheScope(),String(scheme&&scheme.id||''),String(scheme&&scheme.currency||'')]);
 }
@@ -1594,7 +1599,7 @@ function psWorkspaceBandSettings(scheme){
 function psParseWorkspaceBandThresholds(value){
  const raw=String(value||'').trim();
  if(!raw)return [];
- const parts=raw.split(/[;,，\s]+/);
+ const parts=raw.split(/[;；\s]+/);
  const amounts=parts.map(part=>/^\d+(?:\.\d+)?$/.test(part)?Number(part):NaN);
  if(amounts.length>12||amounts.some((n,i)=>!Number.isFinite(n)||n<=0||n>Number.MAX_SAFE_INTEGER||(i>0&&n<=amounts[i-1])))return null;
  return amounts;
@@ -1622,14 +1627,21 @@ function psWorkspaceGroupingText(){
 }
 function psWorkspaceGroupingControl(scheme){
  if(!scheme||!state.rows.length)return '';
- const labels=psWorkspaceGroupingText(),mode=psWorkspaceGroupingByScheme.get(psWorkspaceGroupingKey(scheme))||'none',allowed=psWorkspaceBandAllowed();
+ const labels=psWorkspaceGroupingText(),allowed=psWorkspaceBandAllowed();
+ const preference=psWorkspaceGroupingByScheme.get(psWorkspaceGroupingKey(scheme))||'none',mode=preference==='band'&&!allowed?'category':preference;
  return '<select class="ps-workspace-group-select" aria-label="'+esc(labels[0])+'" title="'+esc(labels[0])+'" onchange="psSetWorkspaceGrouping(this.value)"><option value="none" '+(mode==='none'?'selected':'')+'>'+esc(labels[1])+'</option><option value="category" '+(mode==='category'?'selected':'')+'>'+esc(labels[2])+'</option>'+(allowed?'<option value="band" '+(mode==='band'?'selected':'')+'>'+esc(labels[3])+'</option>':'')+'</select>'+(allowed&&mode==='band'?'<button type="button" class="ps-btn ps-band-settings" onclick="psOpenWorkspaceBands()" title="'+esc(labels[4])+'">'+esc(labels[4])+'</button><button type="button" class="ps-btn ps-band-refresh" onclick="psRefreshWorkspaceBands()" title="'+esc(labels[10])+'" aria-label="'+esc(labels[10])+'">↻</button>':'');
 }
 function psApplyWorkspaceGrouping(root){
  const table=root&&root.querySelector('.ps-table-wrap table');
  if(!table)return;
  let mode=psWorkspaceGroupingByScheme.get(psWorkspaceGroupingKey(state.scheme))||'none';
- if(mode==='band'&&!psWorkspaceBandAllowed())mode='category';
+ if(mode==='band'&&!psWorkspaceBandAllowed()){
+  mode='category';psWorkspaceGroupingByScheme.set(psWorkspaceGroupingKey(state.scheme),mode);
+ }
+ if(mode==='band'&&psDirtyCount()){
+  if(table.dataset.psWorkspaceGrouping==='band')return;
+  mode='category'; // A rebuilt table must not classify uncommitted preview prices.
+ }
  if(mode==='band'){
   const settings=psWorkspaceBandSettings(state.scheme),labels=psWorkspaceGroupingText(),bySku=new Map(state.rows.map(r=>[String(r.sku_code),r]));
   table.querySelectorAll('tbody tr[data-sku]').forEach(tr=>{
@@ -1645,6 +1657,15 @@ function psApplyWorkspaceGrouping(root){
  table.dataset.psWorkspaceGrouping=mode;
  const sort=_psTableSort.get(table)||{col:-1,dir:'none'};
  psApplyTableSort(table,sort.col,sort.dir);
+}
+function psUpdateWorkspaceGroupHeading(row){
+ const previous=psWorkspaceGroupHeadingCells.get(row),label=row.dataset.psGroupLabel;
+ const cell=label&&row.cells&&row.cells[0];
+ if(previous&&previous!==cell&&previous.dataset)delete previous.dataset.psGroupHeading;
+ if(cell&&cell.dataset){
+  if(cell.dataset.psGroupHeading!==label)cell.dataset.psGroupHeading=label;
+  psWorkspaceGroupHeadingCells.set(row,cell);
+ }else if(previous)psWorkspaceGroupHeadingCells.delete(row);
 }
 function psApplyTableSort(table,colIndex,dir){
  if(!table||!table.tBodies||!table.tBodies[0])return;
@@ -1684,13 +1705,7 @@ function psApplyTableSort(table,colIndex,dir){
   if(grouped&&(category!==previousCategory||(banded&&band!==previousBand)))data.psGroupLabel=(data.psCategoryLabel||category)+(banded?' · '+(data.psBandLabel||'—'):'');
   else if(data.psGroupLabel!==undefined)delete data.psGroupLabel;
   previousCategory=category;previousBand=band;
-  if(item.row.cells){
-   Array.from(item.row.cells).forEach((cell,index)=>{
-    if(!cell.dataset)return;
-    if(index===0&&data.psGroupLabel)cell.dataset.psGroupHeading=data.psGroupLabel;
-    else if(cell.dataset.psGroupHeading!==undefined)delete cell.dataset.psGroupHeading;
-   });
-  }
+  psUpdateWorkspaceGroupHeading(item.row);
  });
  // A sort on an already ordered table needs no DOM detach/reattach.
  if(decorated.every((item,index)=>item.row===rows[index]))return;
