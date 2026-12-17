@@ -230,13 +230,13 @@
    */
   function coverHtml(row) {
     const url = safeHttpUrl(row.coverImageUrl || row.cover_image_url);
-    const label = escapeHtml(coverChannelLabel(row.channel));
-    const fallback = `<span class="affiliate-cover-fallback" aria-hidden="true"><span class="affiliate-cover-icon"></span>${label}</span>`;
+    const channel = escapeHtml(String(row.channel || 'other'));
+    const fallback = '<span class="affiliate-cover-fallback" aria-hidden="true"><span class="affiliate-cover-icon"></span><span class="affiliate-cover-status">暂无封面</span></span>';
     if (url) {
       const alt = escapeHtml(row.title || '内容封面');
-      return `<span class="affiliate-cover has-image channel-${escapeHtml(String(row.channel || 'other'))}"><img src="${escapeHtml(url)}" alt="${alt}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.classList.add('is-failed')" />${fallback}</span>`;
+      return `<span class="affiliate-cover has-image channel-${channel}" title="封面加载失败时显示占位提示"><img src="${escapeHtml(url)}" alt="${alt}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.classList.add('is-failed')" />${fallback}</span>`;
     }
-    return `<span class="affiliate-cover is-placeholder channel-${escapeHtml(String(row.channel || 'other'))}">${fallback}</span>`;
+    return `<span class="affiliate-cover is-placeholder channel-${channel}" role="img" aria-label="暂无封面，系统会定期重试" title="公开视频页暂未提供封面，系统会定期重试">${fallback}</span>`;
   }
 
   /** 点开达人历史记录所需的 data-* 属性。 */

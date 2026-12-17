@@ -273,6 +273,8 @@ test('vm：头像有 URL 显示图片，没 URL 用首字母色块；封面同�
   const contentBody = nodes.get('#contentAffiliateContentBody').innerHTML;
   assert.match(contentBody, /<img src="https:\/\/img\.example\/cover\.jpg"/);
   assert.match(contentBody, /affiliate-cover is-placeholder channel-LiveStreaming/);
+  assert.match(contentBody, /暂无封面/);
+  assert.match(contentBody, /系统会定期重试/);
   assert.match(contentBody, /class="affiliate-inline-link"[^>]*data-affiliate-username="budi"/, '内容明细的达人可点开历史');
 });
 

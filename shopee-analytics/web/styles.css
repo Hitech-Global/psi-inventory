@@ -3537,6 +3537,7 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
 }
 .affiliate-cover img.is-failed{display:none}
 .affiliate-cover-fallback{position:relative;z-index:0;display:flex;flex-direction:column;align-items:center;gap:4px}
+.affiliate-cover-status{font-size:10px;line-height:1.2;font-weight:600;white-space:nowrap}
 .affiliate-cover-icon{
   width:0;height:0;border-style:solid;border-width:5px 0 5px 8px;
   border-color:transparent transparent transparent currentColor;opacity:.75;
