@@ -312,3 +312,31 @@ test('uncategorized SKUs remain visible at the end of a grouped table',()=>{
  assert.deepEqual(h.rows,[original[2],original[1],original[0]]);
  assert.equal(original[0].dataset.psGroupLabel,'未分类');
 });
+
+test('band boundaries are strictly increasing, positive and not comma formatted',()=>{
+ const h=setup(),parse=h.ctx.psParseWorkspaceBandThresholds;
+ assert.deepEqual(Array.from(parse('100000 200000;350000')),[100000,200000,350000]);
+ assert.deepEqual(Array.from(parse('')),[]);
+ for(const value of ['200000 100000','100000 100000','0 100','1,500','100K','Infinity','-1','1.2.3'])assert.equal(parse(value),null,value);
+});
+test('band classification uses inclusive lower and exclusive upper bounds and keeps missing prices distinct',()=>{
+ const h=setup(),band=h.ctx.psWorkspaceBandForPrice;
+ for(const [price,rank] of [[99999,0],[100000,1],[199999,1],[200000,2],[350000,3],[null,1000],['',1000],[0,1000],[-1,1000],['bad',1000]])assert.equal(band(price,[100000,200000,350000]).rank,rank);
+ assert.equal(band(100000,[]).rank,999);
+});
+test('category and price band grouping preserves row nodes and only sorts within a band',()=>{
+ const h=setup(),original=h.rows.slice();
+ for(const [i,rank] of [[0,2],[1,1],[2,1]]){
+  original[i].dataset.psCategory='A';
+  original[i].dataset.psBandRank=String(rank);
+  original[i].dataset.psBandLabel='Band '+rank;
+ }
+ h.table.dataset={psWorkspaceGrouping:'band'};
+ h.ctx.psApplyTableSort(h.table,1,'desc');
+ assert.deepEqual(h.rows,[original[2],original[1],original[0]]);
+ assert.equal(original[2].dataset.psGroupLabel,'A · Band 1');
+ assert.equal(original[0].dataset.psGroupLabel,'A · Band 2');
+ h.table.dataset.psWorkspaceGrouping='none';h.ctx.psApplyTableSort(h.table,-1,'none');
+ assert.deepEqual(h.rows,original);
+ assert.ok(original.every(r=>r.dataset.psGroupLabel===undefined));
+});
