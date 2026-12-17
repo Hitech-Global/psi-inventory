@@ -279,3 +279,36 @@ test('render applicability preparation reads categories once per field rather th
  assert.equal(reads,40);assert.equal(applicable,30000);
  assert.match(section('function main(){','function updateSave()'),/const categoryPlan=psBuildRenderCategoryPlan\(visibleFields\)/);
 });
+
+test('optional category grouping keeps SKU row identities, sorts within groups and restores the ungrouped order',()=>{
+ const h=setup();
+ const original=h.rows.slice();
+ original[0].dataset.psCategory='B';
+ original[1].dataset.psCategory='A';
+ original[2].dataset.psCategory='A';
+ h.table.dataset={psWorkspaceGrouping:'category'};
+ h.ctx.psApplyTableSort(h.table,1,'desc');
+ assert.deepEqual(h.rows,[original[2],original[1],original[0]]);
+ assert.equal(original[2].dataset.psGroupLabel,'A');
+ assert.equal(original[1].dataset.psGroupLabel,undefined);
+ assert.equal(original[0].dataset.psGroupLabel,'B');
+ h.ctx.psApplyTableSort(h.table,1,'asc');
+ assert.deepEqual(h.rows,[original[1],original[2],original[0]]);
+ assert.equal(original[2].dataset.psGroupLabel,undefined);
+ assert.equal(original[1].dataset.psGroupLabel,'A');
+ h.table.dataset.psWorkspaceGrouping='none';
+ h.ctx.psApplyTableSort(h.table,-1,'none');
+ assert.deepEqual(h.rows,original);
+ assert.ok(original.every(r=>r.dataset.psGroupLabel===undefined));
+});
+test('uncategorized SKUs remain visible at the end of a grouped table',()=>{
+ const h=setup();
+ const original=h.rows.slice();
+ original[0].dataset.psCategory='未分类';
+ original[1].dataset.psCategory='B';
+ original[2].dataset.psCategory='A';
+ h.table.dataset={psWorkspaceGrouping:'category'};
+ h.ctx.psApplyTableSort(h.table,-1,'none');
+ assert.deepEqual(h.rows,[original[2],original[1],original[0]]);
+ assert.equal(original[0].dataset.psGroupLabel,'未分类');
+});
