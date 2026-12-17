@@ -15025,6 +15025,8 @@ async function viewCI(id, backPay, backMode){
       });return buf;
     })(ci._v1fields||['ci_no','related_pi_no','supplier_name','brand','country','target_warehouse','ci_date','payable_date','currency','trade_mode','ci_total_qty','goods_amount','vat_amount','ci_total_amount','pi_total_amount','amount_difference','difference_reason','actual_deducted_deposit','balance_gross_amount','balance_paid_amount','balance_unpaid_amount','transport_basis','import_duty_total','ci_logistics_status','actual_arrival_date','ci_status','balance_payment_status']), v2: !ci.actual_ship_date?' text-warning':'', v3: ci.actual_ship_date?esc(fmtDate(ci.actual_ship_date)):t("app.998", "\u5f85\u8865\u5145"), v4: hasPermission('ci_edit')?'<div class="detail-item" style="grid-column:1/-1"><button class="btn btn-secondary btn-sm" onclick="editActualShipDate(\'commercial\',\''+ci.id+'\',\''+(ci.actual_ship_date||'')+t('gen.L5837.1','\')">补充/更正实际出货日期</button></div>'):'', v5: '<div class="detail-item" style="grid-column:1/-1"><span class="detail-label">'+t("ci.attachments", "CI / PL 附件")+'</span><span class="detail-value">'+ciUnifiedAttachmentHtml(ci)+'</span></div>', v6: '<div class="detail-item"><span class="detail-label">'+t('ci.clearance.filter','Clearance Method')+'</span><span class="detail-value">'+ciClearanceLabelForCI(ci.clearance_type,ci.trade_mode)+'</span></div>', v7: '', v8: plItems.length?t('gen.L5837.2','<div class="table-container"><table class="data-table"><thead><tr><th>SKU</th><th>每箱数量</th><th>箱数</th><th>总数量</th><th>总毛重</th><th>总净重</th><th>总体积</th></tr></thead><tbody>')+plItems.map(i=>'<tr><td class="cell-id">'+esc(i.sku_code)+'</td><td class="text-right">'+i.qty_per_carton+'</td><td class="text-right">'+i.cartons+'</td><td class="text-right">'+i.total_qty+'</td><td class="text-right">'+i.gross_weight+'</td><td class="text-right">'+i.net_weight+'</td><td class="text-right">'+i.cbm+'</td></tr>').join('')+'</tbody></table></div>':t('gen.L5837.3','<div class="empty-state"><div class="empty-icon">📦</div>暂无PL明细</div>')}),ciBackFooter,'modal-ci-create');
     const _ciShellMb=document.querySelector('#modal-content .modal-body');
+    document.getElementById('modal-content')?.classList.add('modal-ci-detail-view');
+    const stillViewingCI=()=>!!_ciShellMb&&_ciShellMb.isConnected&&document.getElementById('modal-overlay')?.classList.contains('show')&&document.querySelector('#modal-content .modal-body')===_ciShellMb;
     if(_ciShellMb)_ciShellMb.insertAdjacentHTML('beforeend', renderCIItemsShell(ci)+renderCIPLShell(ci)+renderCILogisticsShell(id));
     refreshCISharedFeeAction(id); // fire-and-forget; authoritative /api/me permissions, no modal loading delay
     // CI DETAIL PAY RECORDS：付款记录分区（先注入，置于上架准备分区之前；只读，不改任何现有分区）
@@ -15032,8 +15034,10 @@ async function viewCI(id, backPay, backMode){
     if(payMb) payMb.insertAdjacentHTML('beforeend', renderCIPaymentRecords(ci.payment_records||[], id, 'operating'));
     // PUR-OPS-COLLAB-01：注入上架准备分区（DOM 注入，避免改动上方大字符串）
     let opsState=null; try{ opsState=await api('/api/commercial-invoices/'+id+'/ops-prep'); }catch(e){ opsState=null; }
+    if(!stillViewingCI())return;
     let opsCands=[]; try{ opsCands=await api('/api/cc-candidates'); }catch(e){ opsCands=[]; }
-    const opsMb=document.querySelector('#modal-content .modal-body');
+    if(!stillViewingCI())return;
+    const opsMb=_ciShellMb;
     if(opsMb) opsMb.insertAdjacentHTML('beforeend', renderOpsPrepSection(ci.id, opsState, opsCands));
     // CI/PL × 物流合并 PHASE A：物流批次异步加载（绝不 await，不阻塞 modal）
     loadCILogistics(id).catch(err=>{ console.error('[CI-logi] load failed', err); });
