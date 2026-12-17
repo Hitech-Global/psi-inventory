@@ -1160,6 +1160,28 @@ body:has(.sidebar.collapsed) .drawer-overlay{left:var(--sidebar-collapsed-width)
   #content-inner:has(>.wac-history-page){height:auto}
   #content-inner>.wac-history-page #wac-matrix-table>.wac-history-table-wrap{max-height:55vh!important;min-height:160px}
 }
+/* WAC batch workspace and PI view-only detail: no global/modal editor changes. */
+#content-inner:has(>.table-section>#wac-table){height:100%;display:flex;flex-direction:column}
+#content-inner:has(>.table-section>#wac-table)>:not(.table-section){flex:0 0 auto}
+#content-inner>.table-section:has(>#wac-table),#content-inner>.table-section>#wac-table{display:flex;flex-direction:column;flex:1 1 auto;min-width:0;min-height:0}
+#content-inner>.table-section:has(>#wac-table){margin-bottom:0;min-height:180px}
+#content-inner>.table-section:has(>#wac-table)>.table-section-title{flex:0 0 auto;flex-wrap:wrap;gap:8px}
+#wac-batch-count{flex-wrap:wrap;min-width:0}
+#wac-table>.table-container{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;margin-bottom:0}
+#wac-table>.table-container>.data-table{border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums}
+#wac-table>.table-container>.data-table thead th{position:sticky;top:0;z-index:3;background:#fafbfc;border-bottom:1px solid var(--border)}
+#modal-content.modal-pi-readonly>.modal-body{min-height:0;padding:16px 20px}
+#modal-content.modal-pi-readonly .detail-grid.detail-grid-pi{grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px 18px}
+#modal-content.modal-pi-readonly .detail-section{margin-bottom:16px}
+#modal-content.modal-pi-readonly .detail-section:last-child{margin-bottom:0}
+#modal-content.modal-pi-readonly .pi-table-scroll{max-height: min(46vh,460px);overflow:auto;scrollbar-gutter:stable}
+#modal-content.modal-pi-readonly .pi-table-scroll>.data-table{border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums}
+#modal-content.modal-pi-readonly .pi-table-scroll>.data-table thead th{position:sticky;top:0;background:#fafbfc;z-index:3;border-bottom:1px solid var(--border)}
+@media(max-height:520px){
+  #content-inner:has(>.table-section>#wac-table){height:auto}
+  #wac-table>.table-container{max-height:55vh;min-height:160px}
+  #modal-content.modal-pi-readonly .pi-table-scroll{max-height:55vh}
+}
 </style>
 </head>
 <body>
