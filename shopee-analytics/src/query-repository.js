@@ -21,6 +21,55 @@ function directMetricComplete(value) {
 }
 
 /**
+ * get_product_level_campaign_setting_info 的原始快照里，除了状态/预算/ROAS，
+ * 还带着关键词出价、发现广告位出价和投放起止时间。这里统一解析，接口与页面共用。
+ */
+function settingRawDetails(rawJson) {
+  const raw = rawJson && typeof rawJson === 'object' ? rawJson : {};
+  const common = raw.common_info && typeof raw.common_info === 'object' ? raw.common_info : {};
+  const manual = raw.manual_bidding_info && typeof raw.manual_bidding_info === 'object' ? raw.manual_bidding_info : {};
+  const auto = raw.auto_bidding_info && typeof raw.auto_bidding_info === 'object' ? raw.auto_bidding_info : {};
+  const num = value => (value === null || value === undefined || value === '' || !Number.isFinite(Number(value)) ? null : Number(value));
+  const selectedKeywords = (Array.isArray(manual.selected_keywords) ? manual.selected_keywords : [])
+    .filter(row => row && typeof row === 'object')
+    .map(row => ({
+      keyword: row.keyword === undefined ? null : String(row.keyword),
+      matchType: row.match_type === undefined ? null : String(row.match_type),
+      bidPricePerClick: num(row.bid_price_per_click),
+      status: row.status === undefined ? null : String(row.status),
+    }));
+  const discoveryAdLocations = (Array.isArray(manual.discovery_ads_locations) ? manual.discovery_ads_locations : [])
+    .filter(row => row && typeof row === 'object')
+    .map(row => ({
+      location: row.location === undefined ? null : String(row.location),
+      bidPrice: num(row.bid_price),
+      status: row.status === undefined ? null : String(row.status),
+    }));
+  const durationSource = common.campaign_duration && typeof common.campaign_duration === 'object'
+    ? common.campaign_duration
+    : null;
+  const campaignDuration = durationSource
+    ? {
+      startTime: num(durationSource.start_time),
+      endTime: num(durationSource.end_time),
+    }
+    : null;
+  let enhancedCpc = null;
+  if (manual.enhanced_cpc === true || manual.enhanced_cpc === 'true') enhancedCpc = true;
+  else if (manual.enhanced_cpc === false || manual.enhanced_cpc === 'false') enhancedCpc = false;
+  return {
+    adName: common.ad_name || null,
+    campaignPlacement: common.campaign_placement || null,
+    campaignDuration,
+    enhancedCpc,
+    selectedKeywords,
+    discoveryAdLocations,
+    selectedKeywordCount: selectedKeywords.length,
+    targetRoasFromAuto: num(auto.roas_target),
+  };
+}
+
+/**
  * 内容页查询的日期区间条件与总条数。
  *
  * ★ 日期用参数化条件动态拼，没传日期时 SQL 与参数保持原样（既有调用方不受影响）。
@@ -1914,30 +1963,28 @@ class ShopeeQueryRepository {
   async getCampaignSettingHistory({ shopId, campaignId, limit = 40 }) {
     const safeLimit = Math.min(Math.max(Number(limit) || 40, 1), 200);
     const result = await this.pool.query(
-      `SELECT observed_at,status,bidding_method,campaign_budget,target_roas,
-              raw_json->'common_info'->>'ad_name' AS ad_name,
-              raw_json->'common_info'->>'campaign_placement' AS campaign_placement,
-              raw_json->'manual_bidding_info'->>'enhanced_cpc' AS enhanced_cpc,
-              CASE WHEN jsonb_typeof(raw_json->'manual_bidding_info'->'selected_keywords')='array'
-                   THEN jsonb_array_length(raw_json->'manual_bidding_info'->'selected_keywords')
-                   ELSE 0 END AS selected_keyword_count
+      `SELECT observed_at,status,bidding_method,campaign_budget,target_roas,raw_json
        FROM shopee_ad_campaign_setting_history
        WHERE shop_id=$1 AND campaign_id=$2
        ORDER BY observed_at DESC
        LIMIT $3`,
       [shopId, campaignId, safeLimit],
     );
-    const rows = result.rows.map(row => ({
-      observedAt: row.observed_at,
-      status: row.status,
-      biddingMethod: row.bidding_method,
-      campaignBudget: row.campaign_budget === null ? null : Number(row.campaign_budget),
-      targetRoas: row.target_roas === null ? null : Number(row.target_roas),
-      adName: row.ad_name || null,
-      campaignPlacement: row.campaign_placement || null,
-      enhancedCpc: row.enhanced_cpc === null || row.enhanced_cpc === undefined ? null : Number(row.enhanced_cpc),
-      selectedKeywordCount: Number(row.selected_keyword_count || 0),
-    }));
+    const rows = result.rows.map(row => {
+      const details = settingRawDetails(row.raw_json || {});
+      return {
+        observedAt: row.observed_at,
+        status: row.status,
+        biddingMethod: row.bidding_method,
+        campaignBudget: row.campaign_budget === null ? null : Number(row.campaign_budget),
+        targetRoas: row.target_roas === null ? null : Number(row.target_roas),
+        adName: details.adName,
+        campaignPlacement: details.campaignPlacement,
+        enhancedCpc: details.enhancedCpc,
+        selectedKeywordCount: details.selectedKeywordCount,
+        discoveryAdLocationCount: details.discoveryAdLocations.length,
+      };
+    });
     // 时间正序比较，给每条变化标出「改了什么」。
     const chronological = rows.slice().reverse();
     const changedByIndex = new Map();
@@ -1950,6 +1997,7 @@ class ShopeeQueryRepository {
         if (String(previous.biddingMethod ?? '') !== String(current.biddingMethod ?? '')) changed.push('biddingMethod');
         if (String(previous.campaignBudget ?? '') !== String(current.campaignBudget ?? '')) changed.push('campaignBudget');
         if (String(previous.targetRoas ?? '') !== String(current.targetRoas ?? '')) changed.push('targetRoas');
+        if (Number(previous.selectedKeywordCount || 0) !== Number(current.selectedKeywordCount || 0)) changed.push('selectedKeywordCount');
       }
       changedByIndex.set(current.observedAt instanceof Date ? current.observedAt.getTime() : String(current.observedAt), changed);
     }
@@ -1967,8 +2015,10 @@ class ShopeeQueryRepository {
               SUM(expense) AS expense,
               SUM(broad_gmv) AS broad_gmv,
               SUM(broad_orders)::bigint AS broad_orders,
+              SUM(COALESCE(broad_units,0))::bigint AS broad_units,
               SUM(direct_gmv) AS direct_gmv,
               SUM(direct_orders)::bigint AS direct_orders,
+              SUM(COALESCE(direct_units,0))::bigint AS direct_units,
               MAX(event_date)::text AS latest_event_date,
               MAX(synced_at) AS last_synced_at
        FROM shopee_ad_campaign_hourly
@@ -1994,10 +2044,18 @@ class ShopeeQueryRepository {
         cpc: expense != null && clicks ? expense / clicks : null,
         broadGmv,
         broadOrders,
+        broadUnits: Number(row.broad_units || 0),
         broadRoas: expense && broadGmv != null ? broadGmv / expense : null,
+        broadCvr: clicks ? broadOrders / clicks : null,
+        broadAcos: expense != null && broadGmv ? expense / broadGmv : null,
         directGmv,
         directOrders,
+        directUnits: Number(row.direct_units || 0),
         directRoas: expense && directGmv != null ? directGmv / expense : null,
+        directCvr: clicks ? directOrders / clicks : null,
+        directAcos: expense != null && directGmv ? expense / directGmv : null,
+        costPerConversion: expense != null && broadOrders ? expense / broadOrders : null,
+        costPerDirectConversion: expense != null && directOrders ? expense / directOrders : null,
         latestEventDate: row.latest_event_date || null,
         lastSyncedAt: row.last_synced_at || null,
       };
@@ -2119,6 +2177,7 @@ class ShopeeQueryRepository {
     );
     const row = result.rows[0];
     if (!row) return null;
+    const details = settingRawDetails(row.raw_json || {});
     return {
       status: row.status,
       biddingMethod: row.bidding_method,
@@ -2126,6 +2185,13 @@ class ShopeeQueryRepository {
       targetRoas: row.target_roas === null ? null : Number(row.target_roas),
       observedAt: row.observed_at,
       raw: row.raw_json || {},
+      adName: details.adName,
+      campaignPlacement: details.campaignPlacement,
+      campaignDuration: details.campaignDuration,
+      enhancedCpc: details.enhancedCpc,
+      selectedKeywords: details.selectedKeywords,
+      discoveryAdLocations: details.discoveryAdLocations,
+      selectedKeywordCount: details.selectedKeywordCount,
     };
   }
 

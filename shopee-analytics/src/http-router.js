@@ -5050,12 +5050,13 @@ function createShopeeAnalyticsRouter({
           campaignBudget: latestSetting.campaignBudget,
           targetRoas: latestSetting.targetRoas,
           observedAt: latestSetting.observedAt,
-          adName: raw.common_info && raw.common_info.ad_name || campaign.adName || null,
-          campaignPlacement: raw.common_info && raw.common_info.campaign_placement || campaign.campaignPlacement || null,
-          enhancedCpc: raw.manual_bidding_info && raw.manual_bidding_info.enhanced_cpc,
-          selectedKeywordCount: Array.isArray(raw.manual_bidding_info && raw.manual_bidding_info.selected_keywords)
-            ? raw.manual_bidding_info.selected_keywords.length
-            : 0,
+          adName: latestSetting.adName || campaign.adName || null,
+          campaignPlacement: latestSetting.campaignPlacement || campaign.campaignPlacement || null,
+          campaignDuration: latestSetting.campaignDuration || null,
+          enhancedCpc: latestSetting.enhancedCpc ?? null,
+          selectedKeywordCount: latestSetting.selectedKeywordCount || 0,
+          selectedKeywords: latestSetting.selectedKeywords || [],
+          discoveryAdLocations: latestSetting.discoveryAdLocations || [],
         } : null,
         diagnosis,
         items: detailedItems,
@@ -5372,6 +5373,9 @@ function serializeHourlyRow(row) {
   const expense = row.expense == null ? null : Number(row.expense);
   const broadGmv = row.broad_gmv == null ? null : Number(row.broad_gmv);
   const directGmv = row.direct_gmv == null ? null : Number(row.direct_gmv);
+  const broadOrders = Number(row.broad_orders || 0);
+  const directOrders = Number(row.direct_orders || 0);
+  const optNum = value => (value == null ? null : Number(value));
   return {
     eventDate: String(row.event_date || '').slice(0, 10),
     hour: Number(row.hour),
@@ -5381,13 +5385,21 @@ function serializeHourlyRow(row) {
     expense,
     cpc: expense != null && clicks ? expense / clicks : null,
     broadGmv,
-    broadOrders: Number(row.broad_orders || 0),
+    broadOrders,
+    broadUnits: optNum(row.broad_units),
     broadRoas: expense && broadGmv != null ? broadGmv / expense : null,
+    broadCvr: optNum(row.broad_cvr) ?? (clicks ? broadOrders / clicks : null),
+    broadAcos: optNum(row.broad_acos) ?? (expense != null && broadGmv ? expense / broadGmv : null),
     directGmv,
-    directOrders: Number(row.direct_orders || 0),
+    directOrders,
+    directUnits: optNum(row.direct_units),
     directRoas: row.direct_roas != null
       ? Number(row.direct_roas)
       : (expense && directGmv != null ? directGmv / expense : null),
+    directCvr: optNum(row.direct_cvr) ?? (clicks ? directOrders / clicks : null),
+    directAcos: optNum(row.direct_acos) ?? (directGmv != null && expense != null && directGmv ? expense / directGmv : null),
+    costPerConversion: optNum(row.cost_per_conversion) ?? (expense != null && broadOrders ? expense / broadOrders : null),
+    costPerDirectConversion: optNum(row.cost_per_direct_conversion) ?? (expense != null && directOrders ? expense / directOrders : null),
     syncedAt: row.synced_at || null,
   };
 }

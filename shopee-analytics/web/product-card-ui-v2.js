@@ -144,8 +144,11 @@
   const HOURLY_OVERVIEW_METRICS = [
     ['impressions','impressions',int],['clicks','clicks',int],['ctr','ctr',pct2],
     ['conversions','broadOrders',int],['directConversions','directOrders',int],
+    ['itemsSold','broadUnits',int],['directItemsSold','directUnits',int],
+    ['conversionRate','broadCvr',pct2],['directConversionRate','directCvr',pct2],
     ['gmv','broadGmv',money2],['directGmv','directGmv',money2],['expense','expense',money2],
-    ['cpc','cpc',money2],['roas','broadRoas',fixed2],['directRoas','directRoas',fixed2],
+    ['cpc','cpc',money2],['costPerConversion','costPerConversion',money2],['costPerDirectConversion','costPerDirectConversion',money2],
+    ['roas','broadRoas',fixed2],['directRoas','directRoas',fixed2],['acos','broadAcos',pct2],['directAcos','directAcos',pct2],
   ];
   const SUPPLEMENTAL_OVERVIEW_KEYS = new Set(['voucherAmount','voucheredSales','addToCart','addToCartRate']);
   function supplementalStatus(data, key) {
@@ -1244,8 +1247,9 @@
     const exact = roi.exact && roi.exact.value;
     const upper = roi.upper && roi.upper.value;
     if (!present(lower) && !present(exact) && !present(upper)) return '—';
-    const range = `${present(lower) ? fixed2(lower) : '—'} ~ ${present(upper) ? fixed2(upper) : '—'}`;
-    return present(exact) ? `${range} <small class="muted">(${fixed2(exact)})</small>` : range;
+    const pct = p => (present(p) ? ` <small class="muted">P${esc(String(p))}</small>` : '');
+    const range = `${present(lower) ? fixed2(lower) : '—'}${pct(roi.lower && roi.lower.percentile)} ~ ${present(upper) ? fixed2(upper) : '—'}${pct(roi.upper && roi.upper.percentile)}`;
+    return present(exact) ? `${range} <small class="muted">(${fixed2(exact)}${present(roi.exact && roi.exact.percentile) ? ` · P${esc(String(roi.exact.percentile))}` : ''})</small>` : range;
   }
 
   function detailSection(title, subtitle, body) {
@@ -1255,13 +1259,49 @@
     </section>`;
   }
 
+  function epochTimeText(seconds) {
+    if (!present(seconds) || Number(seconds) <= 0) return '—';
+    const date = new Date(Number(seconds) * 1000);
+    if (Number.isNaN(date.getTime())) return '—';
+    const pad = value => String(value).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  }
+
+  function campaignDurationText(duration) {
+    if (!duration) return '—';
+    const start = epochTimeText(duration.startTime);
+    const end = present(duration.endTime) && Number(duration.endTime) > 0 ? epochTimeText(duration.endTime) : '长期';
+    return `${start} → ${end}`;
+  }
+
+  function keywordTable(rows) {
+    if (!rows.length) return '<div class="empty-inline">当前设置未返回已选关键词。</div>';
+    return `<div class="table-wrap"><table><thead><tr>
+      <th>关键词</th><th>匹配方式</th><th>单次点击出价</th><th>状态</th>
+    </tr></thead><tbody>${rows.map(row => `<tr>
+      <td>${esc(row.keyword || '—')}</td><td>${esc(row.matchType || '—')}</td>
+      ${plainTd(row.bidPricePerClick, money2)}<td>${esc(row.status || '—')}</td>
+    </tr>`).join('')}</tbody></table></div>`;
+  }
+
+  function discoveryLocationTable(rows) {
+    if (!rows.length) return '<div class="empty-inline">当前设置未返回发现广告位出价。</div>';
+    const labels = { daily_discover: 'Daily Discover', you_may_also_like: 'You May Also Like' };
+    return `<div class="table-wrap"><table><thead><tr>
+      <th>广告位</th><th>出价</th><th>状态</th>
+    </tr></thead><tbody>${rows.map(row => `<tr>
+      <td>${esc(labels[row.location] || row.location || '—')}</td>
+      ${plainTd(row.bidPrice, money2)}<td>${esc(row.status || '—')}</td>
+    </tr>`).join('')}</tbody></table></div>`;
+  }
+
   function plainTd(value, formatter) {
     return `<td data-sort-value="${present(value) ? Number(value) : ''}">${formatter(value)}</td>`;
   }
 
   function settingHistoryTable(rows) {
     if (!rows.length) return '<div class="empty-inline">暂无设置变更历史。</div>';
-    const fieldLabels = { status: '状态', biddingMethod: '竞价方式', campaignBudget: '日预算', targetRoas: '目标 ROAS' };
+    const fieldLabels = { status: '状态', biddingMethod: '竞价方式', campaignBudget: '日预算', targetRoas: '目标 ROAS', selectedKeywordCount: '关键词数' };
     return `<div class="table-wrap"><table><thead><tr>
       <th>时间</th><th>状态</th><th>${sl('biddingMethod')}</th><th>${sl('dailyBudget')}</th><th>${sl('targetRoas')}</th>
       <th>增强 CPC</th><th>已选关键词数</th><th>变更</th>
@@ -1271,7 +1311,7 @@
       <td>${esc(row.biddingMethod || '—')}</td>
       <td>${plainTd(row.campaignBudget, money2)}</td>
       <td>${plainTd(row.targetRoas, fixed2)}</td>
-      <td>${row.enhancedCpc == null ? '—' : esc(fixed2(row.enhancedCpc))}</td>
+      <td>${row.enhancedCpc === true ? '是' : row.enhancedCpc === false ? '否' : '—'}</td>
       <td>${int(row.selectedKeywordCount)}</td>
       <td>${row.changedFields && row.changedFields.length ? esc(row.changedFields.map(key => fieldLabels[key] || key).join('、')) : '—'}</td>
     </tr>`).join('')}</tbody></table></div>`;
@@ -1302,13 +1342,17 @@
     if (!rows.length) return '<div class="empty-inline">当前周期暂无小时级表现数据。</div>';
     return `<div class="table-wrap"><table><thead><tr>
       <th>日期</th><th>${sl('hour')}</th><th>${sl('impressions')}</th><th>${sl('clicks')}</th><th>${sl('ctr')}</th>
-      <th>${sl('conversions')}</th><th>${sl('directConversions')}</th><th>${sl('gmv')}</th><th>${sl('directGmv')}</th>
-      <th>${sl('expense')}</th><th>CPC</th><th>${sl('roas')}</th><th>${sl('directRoas')}</th>
+      <th>${sl('conversions')}</th><th>${sl('directConversions')}</th><th>${sl('conversionRate')}</th><th>${sl('directConversionRate')}</th>
+      <th>${sl('itemsSold')}</th><th>${sl('directItemsSold')}</th><th>${sl('gmv')}</th><th>${sl('directGmv')}</th>
+      <th>${sl('expense')}</th><th>CPC</th><th>${sl('costPerConversion')}</th><th>${sl('costPerDirectConversion')}</th>
+      <th>${sl('roas')}</th><th>${sl('directRoas')}</th><th>${sl('acos')}</th><th>${sl('directAcos')}</th>
     </tr></thead><tbody>${rows.map(row => `<tr>
       <td>${esc(row.eventDate || '—')}</td><td>${String(row.hour).padStart(2, '0')}:00</td>
       ${plainTd(row.impressions, int)}${plainTd(row.clicks, int)}${plainTd(row.ctr, pct2)}
-      ${plainTd(row.broadOrders, int)}${plainTd(row.directOrders, int)}${plainTd(row.broadGmv, money2)}${plainTd(row.directGmv, money2)}
-      ${plainTd(row.expense, money2)}${plainTd(row.cpc, money2)}${plainTd(row.broadRoas, fixed2)}${plainTd(row.directRoas, fixed2)}</tr>`).join('')}</tbody></table></div>`;
+      ${plainTd(row.broadOrders, int)}${plainTd(row.directOrders, int)}${plainTd(row.broadCvr, pct2)}${plainTd(row.directCvr, pct2)}
+      ${plainTd(row.broadUnits, int)}${plainTd(row.directUnits, int)}${plainTd(row.broadGmv, money2)}${plainTd(row.directGmv, money2)}
+      ${plainTd(row.expense, money2)}${plainTd(row.cpc, money2)}${plainTd(row.costPerConversion, money2)}${plainTd(row.costPerDirectConversion, money2)}
+      ${plainTd(row.broadRoas, fixed2)}${plainTd(row.directRoas, fixed2)}${plainTd(row.broadAcos, pct2)}${plainTd(row.directAcos, pct2)}</tr>`).join('')}</tbody></table></div>`;
   }
 
   async function loadProductAdDetailV2(type, campaignId, opener = null) {
@@ -1351,10 +1395,13 @@
       [sl('targetRoas'), fixed2(setting.targetRoas ?? p.targetRoas)],
       [sl('placement'), setting.campaignPlacement || data.campaign?.campaignPlacement || '—'],
       setting.enhancedCpc !== undefined && setting.enhancedCpc !== null
-        ? ['增强 CPC', String(setting.enhancedCpc)]
+        ? ['增强 CPC', setting.enhancedCpc === true ? '是' : setting.enhancedCpc === false ? '否' : String(setting.enhancedCpc)]
         : null,
       setting.selectedKeywordCount !== undefined && setting.selectedKeywordCount !== null
         ? ['已选关键词数', int(setting.selectedKeywordCount)]
+        : null,
+      setting.campaignDuration
+        ? ['投放周期', campaignDurationText(setting.campaignDuration)]
         : null,
       p.breakEvenRoas || d.breakEvenRoas
         ? [sl('breakEvenRoas'), fixed2(p.breakEvenRoas || d.breakEvenRoas)]
@@ -1363,6 +1410,12 @@
         ? ['设置更新时间', String(setting.observedAt).slice(0, 19).replace('T', ' ')]
         : null,
     ].filter(Boolean);
+    const selectedKeywords = setting.selectedKeywords || [];
+    const discoveryAdLocations = setting.discoveryAdLocations || [];
+    const keywordsHtml = selectedKeywords.length || discoveryAdLocations.length
+      ? detailSection('关键词与发现广告位', `Shopee API · 手动出价设置 · ${int(selectedKeywords.length)} 个关键词 / ${int(discoveryAdLocations.length)} 个广告位`,
+        `${keywordTable(selectedKeywords)}${discoveryAdLocations.length ? `<div class="ad-group-detail-meta">${esc(sl('placement'))}出价</div>${discoveryLocationTable(discoveryAdLocations)}` : ''}`)
+      : '';
     const settingHtml = `<div class="product-ad-settings-grid">${settingFields.map(([label, value]) => `<div class="product-ad-setting">${esc(label)}<strong>${esc(value)}</strong></div>`).join('')}</div>`;
     const metricCards = [
       kpi(sl('conversions'), int(p.broadOrders), `${sl('directConversions')} ${int(p.directOrders)}`),
@@ -1407,6 +1460,7 @@
       <div class="product-ad-detail-metrics">${metricCards}</div>
       <div class="product-ad-action"><strong>下一步</strong><span>${esc(type === 'auto' ? (primaryAction?.action || '继续观察。') : (d.action || '继续观察。'))}</span></div>
       ${detailSection('设置详情', 'Shopee API · get_product_level_campaign_setting_info', settingHtml)}
+      ${keywordsHtml}
       ${type === 'manual' ? detailSection(sl('itemList'), `Shopee API · 关联商品与建议 ROAS · ${int(detailItems.length)} 个`, manualItemsTable) : ''}
       ${detailSection(sl('dailyPerformance'), `${ctx.startDate} → ${ctx.endDate}`, dailyTable(daily))}
       ${detailSection(sl('hourlyPerformance'), `Shopee API · get_product_campaign_hourly_performance · ${int(hourly.length)} 条`, hourlyTable(hourly))}

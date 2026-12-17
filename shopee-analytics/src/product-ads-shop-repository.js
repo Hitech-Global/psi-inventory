@@ -104,8 +104,10 @@ class ShopeeProductAdsShopRepository {
               SUM(expense) AS expense,
               SUM(broad_gmv) AS broad_gmv,
               SUM(broad_orders)::bigint AS broad_orders,
+              SUM(COALESCE(broad_units,0))::bigint AS broad_units,
               SUM(direct_gmv) AS direct_gmv,
               SUM(direct_orders)::bigint AS direct_orders,
+              SUM(COALESCE(direct_units,0))::bigint AS direct_units,
               MAX(event_date)::text AS latest_event_date,
               MAX(synced_at) AS last_synced_at
        FROM shopee_ad_campaign_hourly
@@ -120,6 +122,8 @@ class ShopeeProductAdsShopRepository {
       const expense = row.expense == null ? null : Number(row.expense);
       const broadGmv = row.broad_gmv == null ? null : Number(row.broad_gmv);
       const directGmv = row.direct_gmv == null ? null : Number(row.direct_gmv);
+      const broadOrders = Number(row.broad_orders || 0);
+      const directOrders = Number(row.direct_orders || 0);
       return {
         hour: Number(row.hour),
         impressions,
@@ -128,11 +132,19 @@ class ShopeeProductAdsShopRepository {
         expense,
         cpc: expense != null && clicks ? expense / clicks : null,
         broadGmv,
-        broadOrders: Number(row.broad_orders || 0),
+        broadOrders,
+        broadUnits: Number(row.broad_units || 0),
         broadRoas: expense && broadGmv != null ? broadGmv / expense : null,
+        broadCvr: clicks ? broadOrders / clicks : null,
+        broadAcos: expense != null && broadGmv ? expense / broadGmv : null,
         directGmv,
-        directOrders: Number(row.direct_orders || 0),
+        directOrders,
+        directUnits: Number(row.direct_units || 0),
         directRoas: expense && directGmv != null ? directGmv / expense : null,
+        directCvr: clicks ? directOrders / clicks : null,
+        directAcos: expense != null && directGmv ? expense / directGmv : null,
+        costPerConversion: expense != null && broadOrders ? expense / broadOrders : null,
+        costPerDirectConversion: expense != null && directOrders ? expense / directOrders : null,
         latestEventDate: row.latest_event_date || null,
         lastSyncedAt: row.last_synced_at || null,
       };

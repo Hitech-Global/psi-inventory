@@ -203,8 +203,11 @@ class ShopeeAnalyticsRepository {
     await queryable.query(
       `INSERT INTO shopee_ad_campaign_hourly
        (shop_id, campaign_id, event_date, hour, impressions, clicks, expense,
-        broad_gmv, broad_orders, direct_gmv, direct_orders, direct_roas, raw_json, synced_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,now())
+        broad_gmv, broad_orders, direct_gmv, direct_orders, direct_roas,
+        broad_units, direct_units, broad_cvr, direct_cvr,
+        cost_per_conversion, cost_per_direct_conversion, broad_acos, direct_acos,
+        raw_json, synced_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21::jsonb,now())
        ON CONFLICT (shop_id, campaign_id, event_date, hour) DO UPDATE SET
         impressions=EXCLUDED.impressions,
         clicks=EXCLUDED.clicks,
@@ -214,12 +217,24 @@ class ShopeeAnalyticsRepository {
         direct_gmv=EXCLUDED.direct_gmv,
         direct_orders=EXCLUDED.direct_orders,
         direct_roas=EXCLUDED.direct_roas,
+        broad_units=EXCLUDED.broad_units,
+        direct_units=EXCLUDED.direct_units,
+        broad_cvr=EXCLUDED.broad_cvr,
+        direct_cvr=EXCLUDED.direct_cvr,
+        cost_per_conversion=EXCLUDED.cost_per_conversion,
+        cost_per_direct_conversion=EXCLUDED.cost_per_direct_conversion,
+        broad_acos=EXCLUDED.broad_acos,
+        direct_acos=EXCLUDED.direct_acos,
         raw_json=EXCLUDED.raw_json,
         synced_at=now()`,
       [
         shopId, campaignId, eventDate, hour,
         p.impressions || 0, p.clicks || 0, p.expense || 0,
         p.broadGmv ?? 0, p.broadOrders || 0, p.directGmv ?? null, p.directOrders || 0, p.directRoas ?? null,
+        p.broadUnits ?? null, p.directUnits ?? null,
+        p.broadCvr ?? null, p.directCvr ?? null,
+        p.costPerConversion ?? null, p.costPerDirectConversion ?? null,
+        p.broadAcos ?? null, p.directAcos ?? null,
         JSON.stringify(rawJson || {}),
       ],
     );

@@ -109,6 +109,9 @@ assert.strictEqual(hourlyRows[0].performance.directGmv, 178900);
   const serialized = serializeHourlyRow({
     event_date: '2026-12-16', hour: 13, impressions: 126, clicks: 8, expense: 4378,
     broad_gmv: 178900, broad_orders: 1, direct_gmv: 178900, direct_orders: 1, direct_roas: '40.86',
+    broad_units: 2, direct_units: 1, broad_cvr: '0.125', direct_cvr: '0.125',
+    cost_per_conversion: '4378', cost_per_direct_conversion: '4378',
+    broad_acos: '0.02447', direct_acos: '0.02447',
   });
   assert.strictEqual(serialized.eventDate, '2026-12-16');
   assert.strictEqual(serialized.hour, 13);
@@ -116,6 +119,12 @@ assert.strictEqual(hourlyRows[0].performance.directGmv, 178900);
   assert.strictEqual(serialized.cpc, 4378 / 8);
   assert.strictEqual(serialized.broadRoas, 178900 / 4378);
   assert.strictEqual(serialized.directRoas, 40.86);
+  assert.strictEqual(serialized.broadUnits, 2);
+  assert.strictEqual(serialized.directUnits, 1);
+  assert.strictEqual(serialized.broadCvr, 0.125);
+  assert.strictEqual(serialized.costPerConversion, 4378);
+  assert.strictEqual(serialized.costPerDirectConversion, 4378);
+  assert(serialized.broadAcos > 0);
 
   // 5) 前端展示契约：总览展示直接指标/分时/归因证据；详情展示设置、商品、
   //    建议 ROAS、每日/小时表现、设置变更历史、已删除商品；广告组展示备注与质量标记。
@@ -126,6 +135,8 @@ assert.strictEqual(hourlyRows[0].performance.directGmv, 178900);
     'recommendedRoiCell', 'settingHistoryTable', 'dailyTable', 'hourlyTable',
     'enhancedCpc', 'selectedKeywordCount', 'membershipState', 'deletedItems',
     'remark', 'quality_flags', 'product-ad-settings-grid', 'productCardHourlyCoverageV2',
+    'keywordTable', 'discoveryLocationTable', 'campaignDurationText', 'selectedKeywords',
+    'discoveryAdLocations', 'broadUnits', 'costPerConversion', 'P${',
   ]) assert(ui.includes(token), `Product Card UI missing ${token}`);
   for (const key of ['summaryDirectOrders', 'summaryDirectGmv', 'summaryDirectRoas', 'summaryCpc', 'summaryVoucherAmount']) {
     assert(ui.includes(`'${key}'`), `direct metric summary card missing ${key}`);
@@ -141,8 +152,16 @@ assert.strictEqual(hourlyRows[0].performance.directGmv, 178900);
   assert(v2.includes('hourlySummary'), 'overview must return hourly summary');
   const schema = read('schema-ad-gms-deleted-items.sql');
   assert(schema.includes('shopee_ad_gms_deleted_items'));
+  const hourlySchema = read('schema-ad-campaign-hourly-metrics.sql');
+  assert(hourlySchema.includes('broad_units'));
+  assert(hourlySchema.includes('cost_per_conversion'));
   const apply = read('scripts/apply-schema.cjs');
   assert(apply.includes('schema-ad-gms-deleted-items.sql'));
+  assert(apply.includes('schema-ad-campaign-hourly-metrics.sql'));
+  const queryRepo = read('src/query-repository.js');
+  assert(queryRepo.includes('selectedKeywords'));
+  assert(queryRepo.includes('discoveryAdLocations'));
+  assert(queryRepo.includes('campaignDuration'));
   const runner = read('src/shop-sync-runner.js');
   assert(runner.includes('product-ads-hourly-2d'));
   assert(runner.includes('gms-deleted-items'));
