@@ -44,7 +44,7 @@ test('creation defaults to no scopes, conditional access, blocks duplicates, cle
  assert.ok(a.button('Create',dialog).disabled);
  assert.ok(a.fieldset('Country & warehouse').hidden);assert.ok(a.fieldset('Sales country access').hidden);
  a.change(a.q('#psi-int-client'),'new-system');a.change(a.fieldset('Data permissions').querySelectorAll('input')[2],true);
- a.change(a.fieldset('Brands').querySelector('input'),true);
+ a.change(a.fieldset('Brands').querySelector('input[type=checkbox]'),true);
  assert.ok(!a.fieldset('Country & warehouse').hidden);assert.ok(a.button('Create',dialog).disabled);
  a.change(a.fieldset('Country & warehouse').querySelector('input'),true);assert.ok(!a.button('Create',dialog).disabled);
  const save=a.click('Create',dialog);save.click();assert.equal(issued,1);
@@ -58,7 +58,7 @@ test('creation defaults to no scopes, conditional access, blocks duplicates, cle
 });
 test('unconfirmed create blocks repetition until refresh and preserves non-secret draft',async t=>{
  const a=setup(t,{list:async()=>[sample],issue:async()=>{throw Error('network')},revoke:async()=>{}});
- await tick();a.click('Create credential');a.change(a.q('#psi-int-client'),'draft-1');a.change(a.fieldset('Data permissions').querySelector('input'),true);a.change(a.fieldset('Brands').querySelector('input'),true);
+ await tick();a.click('Create credential');a.change(a.q('#psi-int-client'),'draft-1');a.change(a.fieldset('Data permissions').querySelector('input'),true);a.change(a.fieldset('Brands').querySelector('input[type=checkbox]'),true);
  a.click('Create',a.q('dialog'));await tick();assert.ok(a.button('Create credential').disabled);assert.match(a.host.textContent,/Outcome unconfirmed/);
  a.click('Refresh');await tick();a.click('Create credential');assert.equal(a.q('#psi-int-client').value,'draft-1');assert.ok(a.fieldset('Data permissions').querySelector('input').checked);
 });
@@ -93,7 +93,7 @@ test('cancel retains incomplete draft, navigation guard and restored filters exc
 test('uncertain issuance preserves the same request identity across retry and does not replay secret',async t=>{
  const ids=[];
  const a=setup(t,{list:async()=>[sample],issue:async data=>{ids.push(data.issue_request_id);if(ids.length===1)throw Error('timeout');throw Object.assign(Error('already processed'),{code:'ISSUE_ALREADY_PROCESSED'})},revoke:async()=>{}});
- await tick();a.click('Create credential');a.change(a.q('#psi-int-client'),'draft-1');a.change(a.fieldset('Data permissions').querySelector('input'),true);a.change(a.fieldset('Brands').querySelector('input'),true);
+ await tick();a.click('Create credential');a.change(a.q('#psi-int-client'),'draft-1');a.change(a.fieldset('Data permissions').querySelector('input'),true);a.change(a.fieldset('Brands').querySelector('input[type=checkbox]'),true);
  a.click('Create',a.q('dialog'));await tick();a.click('Refresh');await tick();
  a.click('Create credential');a.click('Create',a.q('dialog'));await tick();
  assert.equal(ids.length,2);assert.match(ids[0],/^[a-f0-9]{32}$/);assert.equal(ids[0],ids[1]);assert.match(a.host.textContent,/This request was processed/);
@@ -118,7 +118,7 @@ test('MCP HTTP configuration is generated only from a valid one-time token and u
  let copied=[];
  const a=setup(t,{list:async()=>[sample],health:async()=>({status:'ok'}),issue:async()=>({token:fixture,credential_id:'id2'}),revoke:async()=>{}},'en',async value=>copied.push(value));
  await tick();assert.equal(a.q('.psi-int-service-state').dataset.state,'ok');a.click('Copy URL');await tick();assert.equal(copied[0],MCP_URL);
- a.click('Create credential');a.change(a.q('#psi-int-client'),'new-app');a.change(a.fieldset('Data permissions').querySelector('input'),true);a.change(a.fieldset('Brands').querySelector('input'),true);a.click('Create',a.q('dialog'));await tick();
+ a.click('Create credential');a.change(a.q('#psi-int-client'),'new-app');a.change(a.fieldset('Data permissions').querySelector('input'),true);a.change(a.fieldset('Brands').querySelector('input[type=checkbox]'),true);a.click('Create',a.q('dialog'));await tick();
  a.click('Copy connection config',a.q('dialog'));await tick();assert.deepEqual(JSON.parse(copied[1]),config);
  a.change(a.q('dialog input[type=checkbox]'),true);a.click('Done',a.q('dialog'));
  assert.equal(a.q('textarea'),null);assert.doesNotMatch(a.host.innerHTML,new RegExp(fixture));assert.doesNotMatch(JSON.stringify(a.ui.getWarmSnapshot()),new RegExp(fixture));
@@ -140,4 +140,32 @@ test('first connection workflow loads independently while gateway health is pend
  assert.equal(a.q('.psi-int-toolbar').hidden,true);
  assert.ok(a.q('.psi-int-list').compareDocumentPosition(a.q('.psi-int-capabilities'))&a.w.Node.DOCUMENT_POSITION_FOLLOWING);
  resolveHealth({status:'ok'});await tick();assert.equal(a.q('.psi-int-service-state').dataset.state,'ok');
+});
+
+test('app preset recommends only SKU; brand search retains selected brands and explicit authorization summary',async t=>{
+ let issued;
+ const a=setup(t,{list:async()=>[],issue:async data=>{issued=data;return {token:'fixture',credential_id:'new'}},revoke:async()=>{}});
+ await tick();assert.match(a.host.textContent,/Create your first independent connection/);
+ a.click('Create credential');
+ const dlg=a.q('dialog');
+ a.click('After-sales',dlg);
+ assert.equal(a.q('#psi-int-client').value,'aftersales-catalog');
+ const fields=a.fieldset('Data permissions');
+ assert.equal(fields.querySelectorAll('input:checked').length,1);
+ assert.equal(fields.querySelector('input:checked').dataset.scope,'sku:read');
+ assert.equal(a.fieldset('Country & warehouse').hidden,true);
+ assert.equal(a.button('Create',dlg).disabled,true);
+ assert.match(dlg.textContent,/Select the authorized brands/);
+ const brands=a.fieldset('Brands');
+ const brandInputs=brands.querySelectorAll('input[type=checkbox]');
+ a.change(brandInputs[0],true);
+ const search=brands.querySelector('input[type=search]');
+ a.change(search,'netac');
+ assert.equal(brandInputs[0].closest('label').hidden,false);
+ assert.equal(brandInputs[1].closest('label').hidden,false);
+ assert.match(a.q('.psi-int-summary').textContent,/Redragon/);
+ assert.match(a.q('.psi-int-summary').textContent,/Read-only/);
+ assert.equal(a.button('Create',dlg).disabled,false);
+ a.click('Create',dlg);await tick();
+ assert.deepEqual(issued.scopes,['sku:read']);assert.deepEqual(issued.brands,['Redragon']);assert.deepEqual(issued.locations,[]);
 });

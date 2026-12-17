@@ -72,3 +72,22 @@ test('real Chrome warm return renders before delayed response and removes access
  assert.equal(await page.getByText('aftersales',{exact:true}).count(),0);
  assert.ok(await page.getByRole('button',{name:'Create credential'}).isDisabled());
 });
+
+test('desktop connection sheet shows every scope without nested scrolling',{skip:!process.env.PSI_BROWSER_PATH},async t=>{
+ const {chromium}=require('playwright-core');const browser=await chromium.launch({executablePath:process.env.PSI_BROWSER_PATH,headless:true});t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'});
+ await page.setContent('<main id="host"></main>');
+ await page.addStyleTag({path:path.join(__dirname,'../assets/integration-settings.css')});
+ await page.addScriptTag({path:path.join(__dirname,'../assets/integration-settings.js')});
+ await page.evaluate(()=>PsiIntegrationSettings.mount(document.getElementById('host'),{language:'en',reference:{brands:['Bebird','BOYA','DIONA','GoPro','Joypeer','Netac','Redragon','SJCAM','Redmagic'],countries:['Indonesia'],locations:[{country:'Indonesia',warehouse:'Bekasi'}]},adapter:{list:async()=>[],issue:async()=>{},revoke:async()=>{}}}));
+ await page.getByRole('button',{name:'Create credential',exact:true}).click();
+ const dialog=page.getByRole('dialog');await dialog.getByRole('button',{name:'After-sales',exact:true}).click();
+ assert.equal(await dialog.locator('input[data-scope]:checked').count(),1);
+ assert.equal(await dialog.locator('input[data-scope]').count(),5);
+ assert.ok(await dialog.getByRole('button',{name:'Create',exact:true}).isDisabled());
+ const bounds=await dialog.evaluate(d=>({nested:Array.from(d.querySelectorAll('fieldset')).filter(x=>!x.hidden&&getComputedStyle(x).overflowY==='auto').length,horizontal:d.scrollWidth>d.clientWidth,scopeHeight:d.querySelector('.psi-int-fieldset-scopes').scrollHeight,scopeClient:d.querySelector('.psi-int-fieldset-scopes').clientHeight}));
+ assert.equal(bounds.nested,0);assert.equal(bounds.horizontal,false);assert.ok(bounds.scopeHeight<=bounds.scopeClient,'scope fieldset must not overflow vertically');
+ await dialog.getByRole('searchbox',{name:'Search brands'}).fill('Netac');await dialog.getByLabel('Netac',{exact:true}).check();
+ assert.match(await dialog.locator('.psi-int-summary').innerText(),/Netac/);
+ assert.ok(await dialog.getByRole('button',{name:'Create',exact:true}).isEnabled());
+});

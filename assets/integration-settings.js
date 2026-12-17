@@ -8,13 +8,13 @@
  copyConfig:['复制接入配置','Copy connection config','Salin konfigurasi'],configHint:['适用于支持 HTTP MCP 和自定义请求头的客户端。配置含访问密钥，请仅粘贴到受信任的客户端安全设置，不要发送到聊天中。','For clients supporting HTTP MCP with custom headers. Includes your secret; paste only into trusted client settings, never into chat.','Untuk klien HTTP MCP dengan header khusus. Berisi rahasia; tempel hanya di pengaturan klien tepercaya, jangan kirim ke chat.'],
  catalogDetail:['SKU · EAN · 品牌 · 类目','SKU · EAN · brand · category','SKU · EAN · merek · kategori'],inventoryDetail:['可用库存 · 在途库存','Available · in transit','Tersedia · dalam perjalanan'],wacDetail:['有效期间 · 历史成本 · 币种','Effective period · history · currency','Periode efektif · riwayat · mata uang'],salesDetail:['按国家汇总 · 平台 · 店铺','Country totals · platform · store','Total negara · platform · toko'],procurementDetail:['PO · PI · 批次 · ETA','PO · PI · batches · ETA','PO · PI · batch · ETA'],
 
- create:['创建凭证','Create credential','Buat kredensial'],refresh:['刷新','Refresh','Muat ulang'],search:['搜索已加载的凭证','Search loaded credentials','Cari kredensial yang dimuat'],
+ create:['新建连接','Create credential','Buat kredensial'],refresh:['刷新','Refresh','Muat ulang'],search:['搜索已加载的凭证','Search loaded credentials','Cari kredensial yang dimuat'],
  all:['全部状态','All statuses','Semua status'],active:['有效','Active','Aktif'],expired:['已过期','Expired','Kedaluwarsa'],revoked:['已撤销','Revoked','Dicabut'],
  loading:['加载中…','Loading…','Memuat…'],empty:['暂无凭证','No credentials yet','Belum ada kredensial'],noMatch:['没有匹配的凭证','No matching credentials','Tidak ada kredensial yang cocok'],
  retry:['重试','Retry','Coba lagi'],readFailed:['加载失败，已有数据保留。','Could not load. Existing data is retained.','Gagal memuat. Data sebelumnya tetap tersedia.'],
  loadMore:['加载更多','Load more','Muat lagi'],client:['系统标识','System identifier','ID sistem'],scopes:['数据权限','Data permissions','Izin data'],
  brands:['品牌','Brands','Merek'],locations:['国家与仓库','Country & warehouse','Negara & gudang'],countries:['销售数据国家权限','Sales country access','Akses negara penjualan'],
- ttl:['有效期','Expires in','Masa berlaku'],days:['天','days','hari'],cancel:['取消','Cancel','Batal'],issue:['确认创建','Create','Buat'],
+ ttl:['有效期','Expires in','Masa berlaku'],days:['天','days','hari'],cancel:['取消','Cancel','Batal'],issue:['创建连接','Create','Buat'],
  revoke:['撤销','Revoke','Cabut'],revokeTitle:['撤销凭证？','Revoke credential?','Cabut kredensial?'],revokeNote:['撤销后该凭证将立即失效，此操作不可恢复。','Access ends immediately. This cannot be undone.','Akses segera berakhir. Tindakan ini tidak dapat dibatalkan.'],
  secretTitle:['凭证已创建','Credential created','Kredensial dibuat'],secretNote:['密钥仅显示一次。请保存到接入系统的安全配置中，不要发给其他人。','Shown once. Store it in the connected system’s secure configuration. Do not share it.','Ditampilkan sekali. Simpan di konfigurasi aman sistem terhubung. Jangan bagikan.'],
  copy:['复制密钥','Copy secret','Salin rahasia'],copied:['已复制','Copied','Disalin'],copyFailed:['复制失败，请手动选中复制。','Copy failed. Select and copy manually.','Gagal menyalin. Pilih dan salin manual.'],
@@ -32,6 +32,20 @@
  leaveSecret:['请先确认已安全保存密钥。','Confirm that you saved the secret securely.','Pastikan rahasia sudah disimpan dengan aman.'],saved:['我已安全保存密钥','I have stored the secret securely','Saya telah menyimpan rahasia dengan aman'],
  loaded:['已加载凭证','Credentials loaded','Kredensial dimuat'],filtered:['匹配结果','Matches','Hasil cocok'],scopeCount:['项权限','scopes','izin'],noAccess:['暂无可用权限','No available access','Tidak ada akses tersedia']
  };
+ const extraLabels={
+ newConnection:['新建 MCP 连接','New MCP connection','Koneksi MCP baru'],
+ formIntro:['为应用分配独立的只读数据访问权限。','Grant an app its own read-only access.','Berikan akses hanya-baca tersendiri untuk aplikasi.'],
+ appChoice:['接入应用','Connect an app','Hubungkan aplikasi'],
+ aftersales:['售后系统','After-sales','Purnajual'],ecommerce:['电商系统','E-commerce','E-commerce'],aiTool:['AI 工具','AI tool','Alat AI'],customApp:['自定义','Custom','Kustom'],
+ brandSearch:['搜索品牌','Search brands','Cari merek'],selected:['已选','Selected','Dipilih'],
+ summary:['授权摘要','Access summary','Ringkasan akses'],chooseId:['请填写系统标识（英文字母、数字、下划线或连字符）。','Enter a system ID using letters, numbers, underscores or hyphens.','Isi ID sistem dengan huruf, angka, garis bawah atau tanda hubung.'],
+ chooseScope:['至少选择一项数据权限。','Select at least one data permission.','Pilih minimal satu izin data.'],
+ chooseBrand:['请选择授权品牌。','Select the authorized brands.','Pilih merek yang diizinkan.'],
+ chooseLocation:['请选择授权国家及仓库。','Select the authorized country and warehouse pairs.','Pilih pasangan negara dan gudang.'],
+ chooseCountry:['请选择销售数据国家。','Select the countries for sales data.','Pilih negara untuk data penjualan.'],
+ emptyGuide:['为售后、电商或 AI 工具创建第一个独立连接。','Create your first independent connection for an app or AI tool.','Buat koneksi mandiri pertama untuk aplikasi atau alat AI.']
+ };
+ Object.assign(labels,extraLabels);
  const scopeKeys={'sku:read':'sku','inventory:read':'inventory','wac:read':'wac','sales:read':'sales','procurement:read':'procurement'};
  const MCP_URL='https://psi-mcp-gateway.onrender.com/mcp';
  function buildConnectionConfig(token){
@@ -106,7 +120,7 @@
   const list=el('div','psi-int-list');list.setAttribute('aria-busy','false');root.append(list);
   const more=button('loadMore',()=>load(true));more.hidden=true;root.append(more,caps);
   const dialog=el('dialog','psi-int-dialog');dialog.setAttribute('aria-labelledby','psi-int-dialog-title');root.append(dialog);
-  const setLive=(message,error=false)=>{live.textContent=message;live.classList.toggle('psi-int-error',error)};
+  const setLive=(message,error=false)=>{live.hidden=!message;live.textContent=message;live.classList.toggle('psi-int-error',error)};
   function controls(){refresh.disabled=writing||accessLost;create.disabled=writing||blocked||!refReady||!verified||accessLost||loading&&rows.length===0;more.disabled=loading||writing||!verified||accessLost;for(const b of list.querySelectorAll('[data-credential-id]'))b.disabled=writing||blocked||!verified||accessLost||b.dataset.revoked==='true';more.hidden=!hasMore;list.setAttribute('aria-busy',String(loading));}
   async function loadReference(){
    if(destroyed||accessLost||typeof adapter.reference!=='function')return;
@@ -130,6 +144,7 @@
    if(!matches.length){
     const message=t(loading?'loading':lastError?'readFailed':rows.length?'noMatch':'empty');
     if(empty)empty.textContent=message;else list.append(el('p','psi-int-empty',message));
+    if(verified&&!rows.length&&!lastError&&!loading){const target=list.querySelector('.psi-int-empty');target.replaceChildren(el('span','',message),el('small','psi-int-empty-guide',t('emptyGuide')))}
    }else if(empty)empty.remove();
    let cursor=list.firstElementChild;
    for(const r of matches){
@@ -156,12 +171,12 @@
    }
    tools.hidden=verified&&!rows.length&&!lastError;controls();
    if(focused){const target=Array.from(list.querySelectorAll('button')).find(b=>b.dataset.credentialId===focused&&!b.disabled);(target||search).focus();}
-   if(!loading&&!lastError&&!blocked)setLive(t('loaded')+' '+rows.length+' · '+t('filtered')+' '+matches.length);
+   if(!loading&&!lastError&&!blocked){setLive(rows.length?(query||status!=='all'?t('filtered')+' '+matches.length+' / '+rows.length:t('loaded')+' '+rows.length):'');live.hidden=!live.textContent;}
   }
   async function load(append=false){
    if(destroyed||accessLost||writing||(append&&(loading||!hasMore||!verified)))return;
    controller?.abort();controller=new win.AbortController();const seq=++request,start=append?offset:0;
-   loading=true;lastError=false;verified=false;setLive(t(rows.length?'checking':'loading'));renderList();
+   loading=true;lastError=false;verified=false;live.hidden=false;setLive(t(rows.length?'checking':'loading'));renderList();
    try{
     const result=await adapter.list({limit:50,offset:start,signal:controller.signal});
     if(destroyed||seq!==request)return;
@@ -180,39 +195,78 @@
   function openCreate(){
    if(writing||blocked||destroyed||!refReady||!verified||accessLost)return;
    dialogKind='create';
-   const form=el('form','psi-int-form'),footer=el('div','psi-int-dialog-actions');form.id='psi-int-create-form';
+   dialog.classList.add('psi-int-create-dialog');
+   const form=el('form','psi-int-form'),footer=el('div','psi-int-dialog-actions');form.id='psi-int-create-form';form.classList.add('psi-int-create-form');
    form.addEventListener('submit',e=>{e.preventDefault();submit()});
    const input=el('input','psi-int-input');input.maxLength=100;input.autocomplete='off';input.spellcheck=false;input.required=true;input.id='psi-int-client';
-   const label=el('label','psi-int-label',t('client'));label.htmlFor=input.id;form.append(label,input);
+   const label=el('label','psi-int-label',t('client'));label.htmlFor=input.id;
+   form.append(el('p','psi-int-muted psi-int-intro',t('formIntro')));
+   const presetSection=el('div','psi-int-presets-section'),presetLabel=el('div','psi-int-label',t('appChoice')),presets=el('div','psi-int-presets');
+   presetSection.append(presetLabel,presets);form.append(presetSection);
+   const identity=el('div','psi-int-identity');identity.append(label,input);form.append(identity);input.placeholder='aftersales-catalog';
    const saved=pendingDraft;pendingDraft=null;
    if(saved&&uncertainDraft)form.append(el('p','psi-int-error',t('uncertain')));
    const draft={client_id:saved?.client_id||'',scopes:new Set(saved?.scopes||[]),brands:new Set(saved?.brands||[]),locations:new Set(),countries:new Set(saved?.countries||[]),days:saved?.ttl_ms? saved.ttl_ms/86400000:30};
    input.value=draft.client_id;
    for(const l of reference.locations||[])if(saved?.locations.some(s=>s.country===l.country&&s.warehouse===l.warehouse))draft.locations.add(l);
    const group=(name,options,selection,describe)=>{
-    const f=el('fieldset','psi-int-fieldset');f.append(el('legend','',t(name)));
+    const f=el('fieldset','psi-int-fieldset psi-int-fieldset-'+name);f.append(el('legend','',t(name)));
+    const grid=el('div','psi-int-options psi-int-options-'+name),entries=[];
+    if(name==='brands'){
+     const search=el('input','psi-int-input psi-int-brand-search');search.type='search';search.placeholder=t('brandSearch');search.setAttribute('aria-label',t('brandSearch'));
+     const filter=()=>{const q=search.value.trim().toLowerCase();let visible=0;for(const entry of entries){entry.node.hidden=!!q&&!entry.text.includes(q)&&!entry.box.checked;if(!entry.node.hidden)visible++}emptySearch.hidden=visible!==0;};
+     const emptySearch=el('p','psi-int-muted psi-int-search-empty',t('noMatch'));emptySearch.hidden=true;
+     search.addEventListener('input',filter);f.append(search,emptySearch);
+    }
+    f.append(grid);
     if(!options.length)f.append(el('p','psi-int-muted',t('referenceEmpty')));
     for(const option of options){
      const lab=el('label','psi-int-check'),box=el('input');box.type='checkbox';box.checked=selection.has(option.value);const desc=el('span');desc.append(el('span','',option.label));if(describe&&option.hint)desc.append(el('small','psi-int-muted',option.hint));
-     lab.append(box,desc);f.append(lab);box.addEventListener('change',()=>{if(box.checked)selection.add(option.value);else selection.delete(option.value);validate()});
+     lab.append(box,desc);grid.append(lab);entries.push({node:lab,text:option.label.toLowerCase(),box});box.addEventListener('change',()=>{if(box.checked)selection.add(option.value);else selection.delete(option.value);validate()});
     }return f;
    };
    const allowedScopes=Array.isArray(reference.available_scopes)?new Set(reference.available_scopes):new Set(Object.keys(scopeKeys));
    for(const s of draft.scopes)if(!allowedScopes.has(s))draft.scopes.delete(s);
    for(const b of draft.brands)if(!(reference.brands||[]).includes(b))draft.brands.delete(b);
    for(const country of draft.countries)if(!(reference.countries||[]).includes(country))draft.countries.delete(country);
-   const scopes=group('scopes',Object.entries(scopeKeys).filter(([value])=>allowedScopes.has(value)).map(([value,k])=>({value,label:t(k),hint:k==='wac'?t('costHint'):''})),draft.scopes,true);form.append(scopes);
+   const presetDefs=[['aftersales','aftersales-catalog'],['ecommerce','ecommerce'],['aiTool','ai-tool'],['customApp','']];
+   let chosen=presetDefs.find(([k,id])=>id&&id===input.value)?.[0]||'';
+   const presetButtons=new Map();
+   function syncPreset(){for(const [key,b] of presetButtons)b.setAttribute('aria-pressed',String(key===chosen))}
+   for(const [key,id] of presetDefs){
+    const b=button(key,()=>{
+     chosen=key;if(id)input.value=id;
+     // Suggest only a nonfinancial SKU grant, and only if no grants have been selected.
+     if(id&&!draft.scopes.size&&allowedScopes.has('sku:read')){draft.scopes.add('sku:read');const first=scopes.querySelector('[data-scope="sku:read"]');if(first)first.checked=true;}
+     if(!id)input.focus();syncPreset();validate();
+    },'psi-int-preset');presetButtons.set(key,b);presets.append(b);
+   }
+   syncPreset();
+   const hints={sku:'catalogDetail',inventory:'inventoryDetail',wac:'costHint',sales:'salesDetail',procurement:'procurementDetail'};
+   const scopeOptions=Object.entries(scopeKeys).filter(([value])=>allowedScopes.has(value)).map(([value,k])=>({value,label:t(k),hint:t(hints[k])}));
+   const scopes=group('scopes',scopeOptions,draft.scopes,true);
+   Array.from(scopes.querySelectorAll('input[type=checkbox]')).forEach((box,i)=>box.dataset.scope=scopeOptions[i].value);
+   form.append(scopes);
    const brands=group('brands',(reference.brands||[]).map(v=>({value:v,label:v})),draft.brands);form.append(brands);
    const locations=group('locations',(reference.locations||[]).map(v=>({value:v,label:v.country+' / '+v.warehouse})),draft.locations);locations.append(el('p','psi-int-muted',t('locationHint')));form.append(locations);
    const countries=group('countries',(reference.countries||[]).map(v=>({value:v,label:v})),draft.countries);countries.append(el('p','psi-int-muted',t('salesHint')));form.append(countries);
-   const ttl=el('select','psi-int-select');ttl.id='psi-int-ttl';for(const d of [7,30,90]){const o=el('option','',d+' '+t('days'));o.value=String(d);ttl.append(o)}ttl.value=String(draft.days);const ttlLabel=el('label','psi-int-label',t('ttl'));ttlLabel.htmlFor=ttl.id;form.append(ttlLabel,ttl);
-   const error=el('p','psi-int-muted');error.setAttribute('aria-live','polite');form.append(error);
+   const ttl=el('select','psi-int-select');ttl.id='psi-int-ttl';for(const d of [7,30,90]){const o=el('option','',d+' '+t('days'));o.value=String(d);ttl.append(o)}ttl.value=String(draft.days);const ttlLabel=el('label','psi-int-label',t('ttl'));ttlLabel.htmlFor=ttl.id;const validity=el('div','psi-int-validity');validity.append(ttlLabel,ttl);form.append(validity);
+   const summary=el('div','psi-int-summary'),summaryTitle=el('strong','',t('summary')),summaryText=el('p','psi-int-muted');summary.append(summaryTitle,summaryText);summary.setAttribute('aria-live','polite');form.append(summary);const error=el('p','psi-int-muted psi-int-validation');error.setAttribute('aria-live','polite');form.append(error);
    const cancel=button('cancel',closeDialog),save=button('issue',()=>{},'psi-int-btn psi-int-primary');save.type='submit';save.setAttribute('form',form.id);footer.append(cancel,save);
-   input.addEventListener('input',validate);ttl.addEventListener('change',validate);
+   input.addEventListener('input',()=>{chosen=presetDefs.find(([k,id])=>id&&id===input.value)?.[0]||'customApp';syncPreset();validate()});ttl.addEventListener('change',validate);
    function snapshot(){return {client_id:input.value,scopes:[...draft.scopes],brands:[...draft.brands],locations:[...draft.locations],countries:[...draft.countries],ttl_ms:Number(ttl.value)*86400000}}
    captureDraft=snapshot;
    function payload(){draft.client_id=input.value;draft.days=Number(ttl.value);return buildPayload(draft)}
-   function validate(){locations.hidden=!Array.from(draft.scopes).some(s=>locScopes.has(s));countries.hidden=!draft.scopes.has('sales:read');save.disabled=writing||!payload();error.textContent=save.disabled&&!writing?t('invalid'):''}
+   function validate(){
+    locations.hidden=!Array.from(draft.scopes).some(s=>locScopes.has(s));countries.hidden=!draft.scopes.has('sales:read');
+    const data=payload();save.disabled=writing||!data;
+    const parts=[input.value.trim()||t('none'),[...draft.scopes].map(s=>t(scopeKeys[s])).join('、')||t('none'),t('brands')+': '+([...draft.brands].join(', ')||t('none'))];
+    if(!locations.hidden)parts.push(t('locations')+': '+([...draft.locations].map(l=>l.country+' / '+l.warehouse).join(', ')||t('none')));
+    if(!countries.hidden)parts.push(t('countries')+': '+([...draft.countries].join(', ')||t('none')));
+    parts.push(ttl.value+' '+t('days'),t('readonly'));summaryText.textContent=parts.join(' · ');
+    const reason=!/^[A-Za-z0-9_-]{1,100}$/.test(input.value.trim())?'chooseId':!draft.scopes.size?'chooseScope':!draft.brands.size?'chooseBrand':!locations.hidden&&!draft.locations.size?'chooseLocation':!countries.hidden&&!draft.countries.size?'chooseCountry':!data?'invalid':'';
+    error.textContent=reason&&!writing&&(input.value||draft.scopes.size||draft.brands.size)?t(reason):'';error.hidden=!error.textContent;
+   }
    async function submit(){
     if(writing||destroyed||!verified||accessLost)return;const data=payload();if(!data){validate();return}
     if(!issueRequestId){issueRequestId=Array.from(win.crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');}
@@ -225,10 +279,10 @@
      await load(false);
     }catch(e){if(!destroyed&&!accessLost){if(e?.status===401||e?.status===403){loseAccess();return}uncertainDraft=true;if(e?.code==='ISSUE_ALREADY_PROCESSED'){pendingDraft=null;issueRequestId=null;uncertainDraft=false;writeFailed('issueProcessed')}else writeFailed('uncertain')}}
    }
-   show(t('create'),form,footer,input);validate();
+   show(t('newConnection'),form,footer,input);validate();
   }
   function openSecret(token){
-   dialogKind='secret';secret=token;const body=el('div','psi-int-form');body.append(el('p','psi-int-muted',t('secretNote')));
+   dialog.classList.remove('psi-int-create-dialog');dialogKind='secret';secret=token;const body=el('div','psi-int-form');body.append(el('p','psi-int-muted',t('secretNote')));
    const field=el('textarea','psi-int-secret');field.readOnly=true;field.rows=3;field.value=secret;field.setAttribute('aria-label',t('secretTitle'));field.autocomplete='off';field.spellcheck=false;body.append(field);
    const feedback=el('p','psi-int-muted');feedback.setAttribute('role','status');body.append(el('p','psi-int-muted',t('configHint')),feedback);
    const label=el('label','psi-int-check'),check=el('input');check.type='checkbox';label.append(check,el('span','',t('saved')));body.append(label);
@@ -238,7 +292,7 @@
   }
   function openRevoke(r){
    if(writing||blocked||destroyed||!verified||accessLost)return;
-   dialogKind='revoke';const body=el('div','psi-int-form');body.append(el('strong','',r.client_id),el('p','psi-int-muted',t('revokeNote')));
+   dialog.classList.remove('psi-int-create-dialog');dialogKind='revoke';const body=el('div','psi-int-form');body.append(el('strong','',r.client_id),el('p','psi-int-muted',t('revokeNote')));
    const footer=el('div','psi-int-dialog-actions'),cancel=button('cancel',closeDialog),confirm=button('revoke',async()=>{
     if(writing||destroyed||!verified||accessLost)return;beginWrite();confirm.textContent=t('busy');
     try{await adapter.revoke(r.credential_id);if(destroyed||accessLost)return;writing=false;closeDialog();await load(false)}
