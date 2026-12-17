@@ -108,3 +108,25 @@ test('cost scope is not offered when the server withholds authorization',async t
  Array.from(host.querySelectorAll('button')).find(b=>b.textContent==='Create credential').click();
  assert.doesNotMatch(host.querySelector('dialog').textContent,/WAC cost/);assert.match(host.querySelector('dialog').textContent,/SKU master/);
 });
+
+test('MCP HTTP configuration is generated only from a valid one-time token and uses the fixed endpoint',async t=>{
+ const {buildConnectionConfig,MCP_URL}=require('../assets/integration-settings');
+ const fixture='psi_v1.'+'a'.repeat(24)+'.'+'b'.repeat(43);
+ const config=JSON.parse(buildConnectionConfig(fixture));
+ assert.deepEqual(config,{mcpServers:{psi:{type:'http',url:MCP_URL,headers:{Authorization:'Bearer '+fixture}}}});
+ assert.throws(()=>buildConnectionConfig('invalid'),/INVALID_TOKEN/);
+ let copied=[];
+ const a=setup(t,{list:async()=>[sample],health:async()=>({status:'ok'}),issue:async()=>({token:fixture,credential_id:'id2'}),revoke:async()=>{}},'en',async value=>copied.push(value));
+ await tick();assert.equal(a.q('.psi-int-service-state').dataset.state,'ok');a.click('Copy URL');await tick();assert.equal(copied[0],MCP_URL);
+ a.click('Create credential');a.change(a.q('#psi-int-client'),'new-app');a.change(a.fieldset('Data permissions').querySelector('input'),true);a.change(a.fieldset('Brands').querySelector('input'),true);a.click('Create',a.q('dialog'));await tick();
+ a.click('Copy connection config',a.q('dialog'));await tick();assert.deepEqual(JSON.parse(copied[1]),config);
+ a.change(a.q('dialog input[type=checkbox]'),true);a.click('Done',a.q('dialog'));
+ assert.equal(a.q('textarea'),null);assert.doesNotMatch(a.host.innerHTML,new RegExp(fixture));assert.doesNotMatch(JSON.stringify(a.ui.getWarmSnapshot()),new RegExp(fixture));
+});
+test('MCP service failure is independent of the credential list and missing cost grant hides WAC capability',async t=>{
+ const dom=new JSDOM('<main id="host"></main>',{url:'https://psi.example.test'}),host=dom.window.document.getElementById('host');
+ const ui=mount(host,{language:'en',reference:{...reference,available_scopes:['sku:read']},adapter:{list:async()=>[sample],health:async()=>{throw Error('offline')},issue:async()=>{},revoke:async()=>{}},now:()=>1000});
+ t.after(()=>{ui.destroy();dom.window.close()});await tick();
+ assert.match(host.textContent,/Status unavailable/);assert.match(host.textContent,/aftersales/);assert.doesNotMatch(host.querySelector('.psi-int-capabilities').textContent,/WAC cost/);
+ assert.equal(host.querySelector('.psi-int-primary').disabled,false);
+});
