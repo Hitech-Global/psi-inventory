@@ -154,12 +154,16 @@ test('formula previews patch only changed cell content, error title and exact so
 });
 test('save label does not replace the button content when dirty count is unchanged',()=>{
  let disabled=true,html='',writes=0;let count=1;
- const button={get disabled(){return disabled;},set disabled(v){disabled=v;},get innerHTML(){return html;},set innerHTML(v){html=v;writes++;}};
- const ctx={document:{getElementById:()=>button},psDirtyCount:()=>count,tr:()=> 'Save'};
+ const attributes={};
+ const button={get disabled(){return disabled;},set disabled(v){disabled=v;},get textContent(){return html;},set textContent(v){html=v;writes++;},setAttribute(k,v){attributes[k]=v;}};
+ const state={saveSaving:false};
+ const ctx={document:{getElementById:()=>button},state,psDirtyCount:()=>count,tr:key=>key==='saving'?'Saving…':'Save'};
  vm.runInNewContext(section('function updateSave()','window.psSelectScheme='),ctx);
  ctx.updateSave();ctx.updateSave();assert.equal(writes,1);assert.equal(disabled,false);
  count=2;ctx.updateSave();assert.equal(writes,2);assert.match(html,/\(2\)/);
  count=0;ctx.updateSave();assert.equal(disabled,true);assert.equal(writes,3);
+ count=2;state.saveSaving=true;ctx.updateSave();assert.equal(disabled,true);assert.equal(html,'Saving…');assert.equal(attributes['aria-busy'],'true');
+ state.saveSaving=false;ctx.updateSave();assert.equal(disabled,false);assert.match(html,/\(2\)/);assert.equal(attributes['aria-busy'],'false');
 });
 
 test('frozen cell patch avoids unchanged writes and clears stale styles after columns move',()=>{
