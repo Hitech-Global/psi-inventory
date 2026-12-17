@@ -968,12 +968,80 @@ function createShopeeAnalyticsRouter({
         accountGroup: req.body && req.body.accountGroup,
         note: req.body && req.body.note,
         active: req.body && req.body.active,
+        // ★ 增强编辑字段
+        currency: req.body && req.body.currency,
+        timezone: req.body && req.body.timezone,
+        sortOrder: req.body && req.body.sortOrder,
+        operatorLabel: req.body && req.body.operatorLabel,
+        importSourceShopName: req.body && req.body.importSourceShopName,
+        analyticsStartDate: req.body && req.body.analyticsStartDate,
       });
       if (!updated) {
         res.status(404).json({ error: 'SHOP_NOT_CONFIGURED', message: 'This shop is not on file.' });
         return;
       }
       res.json({ shop: updated });
+    } catch (error) { next(error); }
+  });
+
+  /**
+   * ★ 删除一家店之前先看影响面 ——
+   *   页面要拿这个数字去做二次确认，让操作人知道自己会删掉多少数据。
+   *   只读，同样限超管。
+   */
+  router.get('/shop-connections/:shopId/impact', async (req, res, next) => {
+    try {
+      const shopId = positiveInt(req.params.shopId, 'shopId');
+      assertShopAccess(req, shopId);
+      if (req.auth?.enabled && req.auth.role !== ROLE_SUPER_ADMIN) {
+        res.status(403).json({
+          error: 'SUPER_ADMIN_REQUIRED',
+          message: 'Only super admins can view deletion impact.',
+        });
+        return;
+      }
+      const profileRepository = new ShopeeShopProfileRepository({ pool: db });
+      const impact = await profileRepository.countShopData(shopId);
+      res.json(impact);
+    } catch (error) { next(error); }
+  });
+
+  /**
+   * ★ 彻底删除一家店（不可逆）——
+   *   1) 超管权限 + 二次确认令牌（confirm=店名，由页面输入，防误触）；
+   *   2) 先把这家店所有数据备份到服务端磁盘，备份失败就不删；
+   *   3) 事务内按 shop_id 清干净所有 shopee_* 表。
+   * ★ 只删 Shopee 的数据 —— TikTok 那套是另一套 id，绝不碰。
+   */
+  router.delete('/shop-connections/:shopId', express.json({ limit: '16kb' }), async (req, res, next) => {
+    try {
+      const shopId = positiveInt(req.params.shopId, 'shopId');
+      assertShopAccess(req, shopId);
+      if (req.auth?.enabled && req.auth.role !== ROLE_SUPER_ADMIN) {
+        res.status(403).json({
+          error: 'SUPER_ADMIN_REQUIRED',
+          message: 'Only super admins can delete a shop.',
+        });
+        return;
+      }
+      const profileRepository = new ShopeeShopProfileRepository({ pool: db });
+      const impact = await profileRepository.countShopData(shopId);
+      // ★ 二次确认：必须把店名原样传回来，少一个字都不放行。
+      const confirm = String(req.body && req.body.confirm || '').trim();
+      if (!confirm || confirm !== impact.displayName) {
+        res.status(422).json({
+          error: 'CONFIRM_NAME_MISMATCH',
+          message: `Please type the shop name exactly: ${impact.displayName}`,
+          expected: impact.displayName,
+        });
+        return;
+      }
+      // ★ 先备份，备份失败 → 抛错 → 不删。
+      const backup = await profileRepository.backupShop(shopId);
+      const deleted = await profileRepository.cascadeDeleteShop(shopId);
+      // 只回传文件名，不暴露服务端磁盘的绝对路径。
+      const backupName = String(backup.file).split(/[\\/]/).pop();
+      res.json({ deleted, backup: { file: backupName, bytes: backup.bytes }, impact });
     } catch (error) { next(error); }
   });
 

@@ -1,7 +1,69 @@
 'use strict';
 
+const fs = require('fs');
+const path = require('path');
 const { countryName } = require('./country-names');
 const { resolveShopTimezone } = require('./shop-timezone');
+
+/**
+ * ★ 级联删除时要清掉的 shopee_* 表 ——
+ *   它们都带 shop_id，按这家店的编号存数据。
+ * ★ 全部是 shopee 前缀：**不含任何 tiktok_* 表** ——
+ *   TikTok 的 shop_id 是字符串，跟这里数字的店铺号是两套东西，
+ *   拿数字店号去删会删错（或者删不到）。
+ * ★ shopee_diagnosis_results 没有 shop_id，它通过 cycle_id
+ *   挂在 shopee_analysis_cycles 上（ON DELETE CASCADE），
+ *   所以删掉 cycles 时会自动跟着删，不必单列。
+ * ★ shopee_event_calendar 是全局日历，不带 shop_id，不能删。
+ */
+const CASCADE_TABLES = [
+  'shopee_video_daily',
+  'shopee_video_item',
+  'shopee_livestream_session',
+  'shopee_shop_livestream_daily',
+  'shopee_app_tokens',
+  'shopee_raw_api_snapshots',
+  'shopee_shops',
+  'shopee_products',
+  'shopee_product_models',
+  'shopee_ad_campaigns',
+  'shopee_ad_campaign_setting_history',
+  'shopee_ad_campaign_membership_daily',
+  'shopee_ad_campaign_daily',
+  'shopee_ad_campaign_hourly',
+  'shopee_ad_item_daily',
+  'shopee_recommended_roi_history',
+  'shopee_orders',
+  'shopee_order_items',
+  'shopee_vouchers',
+  'shopee_voucher_items',
+  'shopee_discounts',
+  'shopee_discount_items',
+  'shopee_returns',
+  'shopee_return_items',
+  'shopee_shop_bi_daily',
+  'shopee_product_traffic_daily',
+  'shopee_affiliate_daily',
+  'shopee_affiliate_content_daily',
+  'shopee_affiliate_partner_daily',
+  'shopee_seller_centre_ads_period',
+  'shopee_shop_health_daily',
+  'shopee_shop_health_events',
+  'shopee_product_card_period',
+  'shopee_product_card_daily',
+  'shopee_shop_strategy_config',
+  'shopee_item_strategy_config',
+  'shopee_operation_history',
+  'shopee_analysis_cycles',
+  'shopee_skill_reports',
+  'shopee_sync_state',
+  'shopee_ad_promotion_daily',
+  'shopee_ad_promotion_item_daily',
+  'shopee_user_shops',
+  'shopee_order_fees',
+  // ★ 主表最后删 —— 上面的数据都清完再删档案本身。
+  'shopee_shop_profiles',
+];
 
 /**
  * A shop's number, as a number.
@@ -237,6 +299,43 @@ class ShopeeShopProfileRepository {
     if (patch.active !== undefined) {
       push('active', Boolean(patch.active));
     }
+    // ★ 增强编辑字段 —— 都是档案里本来就有的列，
+    //   原来编辑弹窗没放进去，只能改数据库。现在放到页面上。
+    if (patch.currency !== undefined) {
+      const currency = String(patch.currency || '').trim().toUpperCase();
+      if (!/^[A-Z]{3}$/.test(currency)) throw new Error('currency must be a three-letter code');
+      push('currency', currency);
+    }
+    // ★ 时区：空字符串 = 恢复「按国家自动推断」——
+    //   档案里 timezone 那列存空，读的时候 resolveShopTimezone 会按
+    //   country_code 推一个出来。显式填了时区才算「钉死」。
+    if (patch.timezone !== undefined) {
+      const timezone = String(patch.timezone || '').trim();
+      push('timezone', timezone);
+    }
+    if (patch.sortOrder !== undefined) {
+      const sortOrder = Number(patch.sortOrder);
+      if (!Number.isFinite(sortOrder) || !Number.isInteger(sortOrder)) {
+        throw new Error('sortOrder must be an integer');
+      }
+      push('sort_order', sortOrder);
+    }
+    // ★ 运营标签 —— 3PF 场景下平台接口返回的店铺名， readers 认的是它。
+    if (patch.operatorLabel !== undefined) {
+      const operatorLabel = String(patch.operatorLabel || '').trim();
+      push('operator_label', operatorLabel || null);
+    }
+    if (patch.importSourceShopName !== undefined) {
+      const importSourceShopName = String(patch.importSourceShopName || '').trim();
+      push('import_source_shop_name', importSourceShopName || null);
+    }
+    if (patch.analyticsStartDate !== undefined) {
+      const analyticsStartDate = String(patch.analyticsStartDate || '').trim();
+      if (analyticsStartDate && !/^\d{4}-\d{2}-\d{2}$/.test(analyticsStartDate)) {
+        throw new Error('analyticsStartDate must be YYYY-MM-DD');
+      }
+      push('analytics_start_date', analyticsStartDate || null);
+    }
     if (!sets.length) throw new Error('nothing to update');
 
     // ★ 改了国家就可能改了时区 ——
@@ -246,7 +345,10 @@ class ShopeeShopProfileRepository {
     //   但档案里原本填死了时区的那几家，改国家后要提醒一句 ——
     //   否则读者会看到「改了国家，时区却没变」。
     const countryChanged = sets.some(set => set.startsWith('country_code='));
-    if (countryChanged) {
+    // ★ 本次编辑里用户已经显式处理了时区（填值或清空），
+    //   就说明他清楚时区的事，不必再用 pinned 挡一下。
+    const timezoneTouched = sets.some(set => set.startsWith('timezone='));
+    if (countryChanged && !timezoneTouched) {
       const tz = await this.pool.query(
         'SELECT timezone FROM shopee_shop_profiles WHERE shop_id=$1',
         [id],
@@ -342,6 +444,134 @@ class ShopeeShopProfileRepository {
       brandPortalAuthorized: Boolean(row.brand_portal_authorized),
     }));
   }
+
+  /**
+   * ★ 删除一家店之前，先数清楚会波及多少数据 ——
+   *   页面上要把这个数字摆给操作人看，
+   *   他才知道自己按下去会删掉什么。
+   * ★ 只数真实存在的表（老库可能缺某张表），缺的当 0。
+   * ★ BRAND_PORTAL 令牌是按 principal_id 记的 ——
+   *   如果这家店正好是某个品牌的主体，令牌不在它自己的 shop_id 下，
+   *   这里单独数一份，避免「删了店却留着主体令牌」的悬空。
+   */
+  async countShopData(shopId) {
+    const id = positiveShopId(shopId);
+    const existing = await this.#existingTables(CASCADE_TABLES);
+    const counts = {};
+    for (const table of existing) {
+      const result = await this.pool.query(
+        `SELECT count(*)::int AS n FROM ${table} WHERE shop_id=$1`,
+        [id],
+      );
+      counts[table] = Number(result.rows[0] && result.rows[0].n || 0);
+    }
+    // 主体令牌：品牌主体 id 恰好是这家店，但令牌行的 shop_id 就是主体 id，
+    // 已在上面对 shopee_app_tokens 的数里覆盖；这里只做提示，不重复计。
+    const profile = await this.pool.query(
+      'SELECT display_name,operator_label FROM shopee_shop_profiles WHERE shop_id=$1',
+      [id],
+    );
+    return {
+      shopId: id,
+      displayName: String(profile.rows[0] && (profile.rows[0].operator_label || profile.rows[0].display_name) || id),
+      tables: counts,
+      totalRows: Object.values(counts).reduce((sum, n) => sum + n, 0),
+    };
+  }
+
+  /**
+   * ★ 删除前的兜底备份 ——
+   *   「彻底清除」不可逆，所以删之前把这家店在每张表里的原始行
+   *   原样导出成一份 JSON 落到服务端磁盘，万一删错还能照着恢复。
+   * ★ 备份失败就让删除失败 —— 宁可不删，也不能没备份就删。
+   */
+  async backupShop(shopId, { backupDir } = {}) {
+    const id = positiveShopId(shopId);
+    const dir = backupDir
+      || process.env.SHOPEE_SHOP_BACKUP_DIR
+      || path.join(process.cwd(), 'delete-backups');
+    fs.mkdirSync(dir, { recursive: true });
+    const existing = await this.#existingTables(CASCADE_TABLES);
+    const snapshot = {
+      shopId: id,
+      backedUpAt: new Date().toISOString(),
+      note: 'Full row-level backup taken before a permanent shop deletion.',
+      tables: {},
+    };
+    for (const table of existing) {
+      const result = await this.pool.query(
+        `SELECT * FROM ${table} WHERE shop_id=$1`,
+        [id],
+      );
+      snapshot.tables[table] = result.rows;
+    }
+    // ★ 诊断结果是挂在 cycle 上的，没有 shop_id ——
+    //   顺着这家店的 cycle 把诊断也备份下来，否则删了找不回。
+    try {
+      const diag = await this.pool.query(
+        `SELECT d.* FROM shopee_diagnosis_results d
+         JOIN shopee_analysis_cycles c ON c.id=d.cycle_id
+         WHERE c.shop_id=$1`,
+        [id],
+      );
+      snapshot.tables.shopee_diagnosis_results = diag.rows;
+    } catch (error) { /* 老库没有这两张表时跳过 */ }
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const file = path.join(dir, `shop-${id}-${stamp}.json`);
+    fs.writeFileSync(file, JSON.stringify(snapshot, null, 2), 'utf8');
+    return { file, tables: Object.keys(snapshot.tables).length, bytes: fs.statSync(file).size };
+  }
+
+  /**
+   * ★ 彻底删除一家店 ——
+   *   在一个事务里把它在所有 shopee_* 表里的数据按 shop_id 清干净，
+   *   任何一步失败就整体回滚，绝不留半删状态。
+   * ★ 调用方必须**先** backupShop 成功，再调这个方法。
+   */
+  async cascadeDeleteShop(shopId) {
+    const id = positiveShopId(shopId);
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      // ★ 诊断结果没有 shop_id，挂在 cycle 上。
+      //   必须在删 cycles **之前** 按 cycle 归属补删一遍 ——
+      //   外键 CASCADE 会随 cycles 删，但老库若没建外键，
+      //   这一步就是唯一能把它删掉的兜底（放到 cycles 删完后再跑就晚了）。
+      try {
+        await client.query(
+          `DELETE FROM shopee_diagnosis_results d USING shopee_analysis_cycles c
+           WHERE d.cycle_id=c.id AND c.shop_id=$1`,
+          [id],
+        );
+      } catch (error) { /* 老库没这两张表时忽略 */ }
+      const existing = await this.#existingTablesWith(client, CASCADE_TABLES);
+      for (const table of existing) {
+        await client.query(`DELETE FROM ${table} WHERE shop_id=$1`, [id]);
+      }
+      await client.query('COMMIT');
+      return { shopId: id, deletedTables: existing.length };
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  /** 过滤出真实存在的表（用普通 pool）。 */
+  async #existingTables(tables) {
+    return this.#existingTablesWith(this.pool, tables);
+  }
+
+  /** 过滤出真实存在的表（可传事务里的 client）。 */
+  async #existingTablesWith(runner, tables) {
+    const result = await runner.query(
+      `SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename = ANY($1::text[])`,
+      [tables],
+    );
+    const present = new Set(result.rows.map(row => row.tablename));
+    return tables.filter(table => present.has(table));
+  }
 }
 
-module.exports = { ShopeeShopProfileRepository };
+module.exports = { ShopeeShopProfileRepository, CASCADE_TABLES };

@@ -42,3 +42,6 @@ shopee-analytics/.harness/
 生产机-*.cmd
 # 同理，任何名字里带「粘贴执行」的投放文件
 *粘贴执行*.txt
+
+# ★ 彻底删除店铺前的全量备份（含令牌密文字段）—— 绝不进仓库
+delete-backups/
