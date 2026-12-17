@@ -24,6 +24,7 @@
 
 const { resolveTikTokRedirectUrl } = require('./tiktok-oauth-service');
 const { resolveMarketingRedirectUrl } = require('./tiktok-marketing-oauth-service');
+const { resolveAccountRedirectUrl, resolveAccountAuthorizeUrl } = require('./tiktok-account-oauth-service');
 
 /**
  * Shop 侧回调地址状态。
@@ -83,6 +84,24 @@ function marketingRedirectStatus(env = process.env) {
   }
 }
 
+function accountRedirectStatus(env = process.env) {
+  try {
+    resolveAccountRedirectUrl(env);
+    return { configured: true, reason: null };
+  } catch (error) {
+    return { configured: false, reason: error.message };
+  }
+}
+
+function accountAuthorizeUrlStatus(env = process.env) {
+  try {
+    resolveAccountAuthorizeUrl(env);
+    return { configured: true, reason: null };
+  } catch (error) {
+    return { configured: false, reason: error.message };
+  }
+}
+
 /** Shop 侧必填变量（回调地址单独由 shopRedirectStatus 判定）。 */
 const SHOP_CREDENTIAL_KEYS = Object.freeze([
   'TIKTOK_APP_KEY',
@@ -94,6 +113,12 @@ const SHOP_CREDENTIAL_KEYS = Object.freeze([
 const MARKETING_CREDENTIAL_KEYS = Object.freeze([
   'TIKTOK_MARKETING_APP_ID',
   'TIKTOK_MARKETING_APP_SECRET',
+]);
+
+const ACCOUNT_CREDENTIAL_KEYS = Object.freeze([
+  'TIKTOK_ACCOUNTS_CLIENT_ID',
+  'TIKTOK_ACCOUNTS_CLIENT_SECRET',
+  'TIKTOK_ACCOUNTS_AUTHORIZE_URL',
 ]);
 
 /**
@@ -119,6 +144,8 @@ function shopConfigMissing(env = process.env) {
 function describeTikTokConfig(env = process.env) {
   const shopRedirect = shopRedirectStatus(env);
   const marketingRedirect = marketingRedirectStatus(env);
+  const accountRedirect = accountRedirectStatus(env);
+  const accountAuthorize = accountAuthorizeUrlStatus(env);
 
   const shop = [
     {
@@ -167,6 +194,28 @@ function describeTikTokConfig(env = process.env) {
     },
   ];
 
+  const account = [
+    {
+      key: 'TIKTOK_ACCOUNTS_CLIENT_ID', label: 'Accounts 应用 Client ID',
+      where: 'TikTok API for Business → My Apps → Accounts API',
+      note: '与 Marketing app_id 分开配置。',
+    },
+    {
+      key: 'TIKTOK_ACCOUNTS_CLIENT_SECRET', label: 'Accounts 应用 Client Secret',
+      where: '同上', note: '仅存服务端 runtime/.env，不进入 Git 或响应。',
+    },
+    {
+      key: 'TIKTOK_ACCOUNTS_AUTHORIZE_URL', label: '账号持有人授权 URL',
+      where: '开发者门户 → App Detail → Basic Information',
+      note: '直接使用门户生成的完整 URL；系统只补一次性 state。',
+    },
+    {
+      key: 'TIKTOK_ACCOUNTS_REDIRECT_URL', label: 'Accounts 授权回调地址',
+      where: '开发者门户 → 已登记的 redirect URL',
+      note: '必须与门户登记值完全一致。',
+    },
+  ];
+
   // ★ 回调地址这一项不看「变量在不在」，而看「解析函数能不能算出合法地址」。
   //   其余项仍只回「配没配」布尔，绝不把 env 的值放进响应。
   const describe = (items, redirect) => items.map(item => ({
@@ -174,13 +223,20 @@ function describeTikTokConfig(env = process.env) {
     label: item.label,
     where: item.where,
     note: item.note,
-    configured: item.key === 'TIKTOK_REDIRECT_URL' || item.key === 'TIKTOK_MARKETING_REDIRECT_URL'
-      ? redirect.configured
-      : Boolean(String(env[item.key] || '').trim()),
+    configured: item.key === 'TIKTOK_REDIRECT_URL'
+      ? shopRedirect.configured
+      : item.key === 'TIKTOK_MARKETING_REDIRECT_URL'
+        ? marketingRedirect.configured
+        : item.key === 'TIKTOK_ACCOUNTS_REDIRECT_URL'
+          ? accountRedirect.configured
+          : item.key === 'TIKTOK_ACCOUNTS_AUTHORIZE_URL'
+            ? accountAuthorize.configured
+            : Boolean(String(env[item.key] || '').trim()),
   }));
 
   const shopItems = describe(shop, shopRedirect);
   const marketingItems = describe(marketing, marketingRedirect);
+  const accountItems = describe(account, accountRedirect);
   return {
     shop: {
       items: shopItems,
@@ -194,10 +250,18 @@ function describeTikTokConfig(env = process.env) {
       missing: marketingItems.filter(item => !item.configured).map(item => item.key),
       redirect: marketingRedirect,
     },
+    account: {
+      items: accountItems,
+      ready: accountItems.every(item => item.configured),
+      missing: accountItems.filter(item => !item.configured).map(item => item.key),
+      redirect: accountRedirect,
+      authorizeUrl: accountAuthorize,
+    },
   };
 }
 
 module.exports = {
+  ACCOUNT_CREDENTIAL_KEYS,
   MARKETING_CREDENTIAL_KEYS,
   SHOP_CREDENTIAL_KEYS,
   describeTikTokConfig,

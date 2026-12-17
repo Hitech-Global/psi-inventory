@@ -5,8 +5,8 @@
  * ============================================================================================
  * ★ 数据真实性铁律在这一条链上最吃紧
  *   TikTokMarketingSyncRunner.syncAll() 需要 advertiserId → (storeIds, shopCipher)。
- *   系统授权时只保存了 advertiser_id，没有持久化 shop_cipher —— runner 内部在
- *   storeIds 为空时会**退回用 advertiserId 当 shopId**，那会把广告账户 ID 写成店铺 ID。
+ *   系统授权时只保存了 advertiser_id，没有持久化 shop_cipher —— runner 在
+ *   storeIds 为空时会显式拒绝，绝不能把广告账户 ID 写成店铺 ID。
  *   而且 syncAll 会遍历**所有**已授权广告主，无映射的那些会拿到空 shopCipher，
  *   被记成「失败」，把「缺口」误报成「故障」。
  *

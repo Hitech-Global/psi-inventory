@@ -54,7 +54,11 @@ function buildService(runtime, shopId) {
 }
 
 async function main() {
-  const onlyShopId = Number(arg('shop-id', null));
+  const rawShopId = arg('shop-id', null);
+  const onlyShopId = rawShopId === null ? null : Number(rawShopId);
+  if (onlyShopId !== null && (!Number.isSafeInteger(onlyShopId) || onlyShopId <= 0)) {
+    throw new Error('--shop-id must be a positive integer');
+  }
   const dryRun = process.argv.includes('--dry-run');
   const pool = createAnalyticsPool();
   try {
@@ -63,7 +67,7 @@ async function main() {
     const shops = await profileRepo.list({ activeOnly: true });
 
     const targets = shops
-      .filter(shop => !onlyShopId || Number(shop.shopId) === onlyShopId)
+      .filter(shop => onlyShopId === null || Number(shop.shopId) === onlyShopId)
       .map(shop => ({ shopId: Number(shop.shopId), displayName: shop.displayName || shop.shopName || '' }));
 
     console.log(JSON.stringify({

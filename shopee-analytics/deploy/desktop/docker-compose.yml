@@ -80,6 +80,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      schema:
+        condition: service_completed_successfully
 
   oauth:
     build:
@@ -119,6 +121,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      schema:
+        condition: service_completed_successfully
 
   worker:
     build:
@@ -148,6 +152,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      schema:
+        condition: service_completed_successfully
 
   ad-group-import-worker:
     build:
@@ -177,9 +183,10 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      schema:
+        condition: service_completed_successfully
 
   schema:
-    profiles: ["tools"]
     build:
       context: ../../..
       dockerfile: shopee-analytics/deploy/desktop/Dockerfile

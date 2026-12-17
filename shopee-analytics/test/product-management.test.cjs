@@ -212,6 +212,17 @@ test('同步步骤：商品走全量/增量混合，坏的 product-management �
   assert.ok(!runner.includes('syncProductManagement('), '坏端点不能再被编排调用');
 });
 
+test('全量商品同步：失败不消耗当天重试机会', () => {
+  const scheduler = read('scripts/sync-scheduler.cjs');
+  const decision = scheduler.indexOf('const doFullProductSync');
+  const log = scheduler.indexOf('console.log(JSON.stringify({', decision);
+  const run = scheduler.indexOf('const outcome = await runSync', decision);
+  const mark = scheduler.indexOf('state.productFullSyncDate = todayKey', run);
+  assert.ok(decision >= 0 && log > decision && run > log && mark > run, '成功标记必须放在同步执行之后');
+  assert.match(scheduler.slice(decision, log), /state\.productFullSyncDate !== todayKey/);
+  assert.doesNotMatch(scheduler.slice(decision, log), /job\.primary === true/, '第二时段必须能重试失败的全量同步');
+});
+
 test('库存是「不知道」还是「真的是 0」——要分得清', async () => {
   const pool = {
     async query(sql) {
@@ -247,4 +258,28 @@ test('字段认得：平台把价格与库存放在不同地方，都要认出�
   });
   assert.equal(b.models[0].currentPrice, 8);
   assert.equal(b.models[0].stock, 2);
+});
+
+test('库存认得平台真实对象形状，且未知库存仍为 null', () => {
+  const item = normalizeListingItem({
+    item_id: 1,
+    models: [{
+      model_id: 2,
+      price_info: [{ current_price: 9 }],
+      stock_info_v2: {
+        seller_stock: [{ stock: 18 }, { stock: 2 }],
+        summary_info: { total_available_stock: 20 },
+      },
+    }],
+  });
+  assert.equal(item.models[0].stock, 20);
+  const unknown = normalizeListingItem({ item_id: 1, models: [{ model_id: 2, stock_info_v2: {} }] });
+  assert.equal(unknown.models[0].stock, null);
+});
+
+test('商品回填脚本：无效 shop-id 必须报错，不能悄悄变成全店回填', () => {
+  const script = read('scripts/backfill-product-management.cjs');
+  assert.match(script, /rawShopId === null \? null : Number\(rawShopId\)/);
+  assert.match(script, /--shop-id must be a positive integer/);
+  assert.match(script, /onlyShopId === null \|\| Number\(shop\.shopId\) === onlyShopId/);
 });

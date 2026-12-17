@@ -85,6 +85,8 @@ function fakePool({ tables, failOn = null } = {}) {
     const repo = new ShopeeShopProfileRepository({ pool });
     await assert.rejects(repo.updateProfile(1, { currency: 'RUPIAH' }), /currency/);
     await assert.rejects(repo.updateProfile(1, { analyticsStartDate: '01/01/2026' }), /analyticsStartDate/);
+    await assert.rejects(repo.updateProfile(1, { analyticsStartDate: '2026-02-30' }), /analyticsStartDate/);
+    await assert.rejects(repo.updateProfile(1, { timezone: 'Mars/Olympus' }), /timezone/);
     await assert.rejects(repo.updateProfile(1, { sortOrder: '1.5' }), /sortOrder/);
   }
 
@@ -119,6 +121,27 @@ function fakePool({ tables, failOn = null } = {}) {
     assert.ok(!('shopee_products' in impact.tables), 'missing tables should not be counted');
   }
 
+  // ---------- 4b. 动态发现新增历史表，避免删店残留 ----------
+  {
+    const { pool } = fakePool();
+    pool.query = async sql => {
+      if (/FROM information_schema\.columns/.test(sql)) {
+        return { rows: [
+          { table_name: 'shopee_shop_profiles' },
+          { table_name: 'shopee_product_ads_shop_daily' },
+          { table_name: 'shopee_traffic_import_history' },
+        ] };
+      }
+      if (/SELECT count\(\*\)::int/.test(sql)) return { rows: [{ n: 2 }] };
+      if (/SELECT display_name,operator_label/.test(sql)) return { rows: [{ display_name: 'Shop', operator_label: null }] };
+      return { rows: [] };
+    };
+    const repo = new ShopeeShopProfileRepository({ pool });
+    const impact = await repo.countShopData(1);
+    assert.strictEqual(impact.tables.shopee_product_ads_shop_daily, 2);
+    assert.strictEqual(impact.tables.shopee_traffic_import_history, 2);
+  }
+
   // ---------- 5. 备份落盘 ----------
   {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shop-del-test-'));
@@ -127,6 +150,7 @@ function fakePool({ tables, failOn = null } = {}) {
     const repo = new ShopeeShopProfileRepository({ pool });
     const result = await repo.backupShop(1, { backupDir: dir });
     assert.ok(fs.existsSync(result.file), 'backup file should exist');
+    assert.strictEqual(fs.statSync(result.file).mode & 0o777, 0o600, 'backup file must be owner-only');
     const snapshot = JSON.parse(fs.readFileSync(result.file, 'utf8'));
     assert.strictEqual(snapshot.shopId, 1);
     assert.ok(Array.isArray(snapshot.tables.shopee_orders));

@@ -17,7 +17,7 @@
  *   3. 尊重部署模式：只有 PRODUCTION 才允许；OFFLINE_BASELINE / PILOT_* 一律跳过。
  *   4. Marketing 报表需要 advertiserId → (shopId, shopCipher) 的真实映射。
  *      系统授权时只保存了 advertiser_id，没有持久化 shop_cipher。
- *      ★ 绝不拿 advertiserId 冒充 shopId 写库 —— 映射缺失就显式跳过并告警。
+ *      ★ 绝不拿 advertiserId 冒充 shopId 写库 —— runner 自身也会拒绝缺失映射。
  *   5. 人工配置的映射必须能被识别为「人工来源」，日志里标注，不冒充 API 抓取结果。
  */
 
@@ -39,8 +39,8 @@ const MAPPING_SOURCE = `${ADVERTISER_STORE_MAP_KEY} (manual operator config, not
  *   { "<advertiserId>": { "storeIds": ["<shopId>"], "shopCipher": "<cipher>", "regionGroup": "ROW" } }
  *
  * ★ 任何一条缺 shopCipher 或 storeIds[0] 都会被跳过并产出 warning ——
- *   TikTokMarketingSyncRunner 内部在 storeIds 为空时会退回用 advertiserId 当 shopId，
- *   那会把广告账户 ID 写成店铺 ID，属于伪造口径，必须在这里挡住。
+ *   TikTokMarketingSyncRunner 在 storeIds 为空时会显式报错；这里提前拦截，
+ *   是为了把配置缺口与真实 API 故障分开记录。
  *
  * @param {string} raw JSON 文本
  * @returns {{map: object, warnings: Array<object>, error: string|null, configured: boolean}}
@@ -162,6 +162,7 @@ function planTiktokScheduledSync(env = process.env, options = {}) {
   // 5. Marketing token 刷新：24 小时 token 是例行维护，只换凭据、不写业务数据。
   //    没授权广告主时脚本会显式跳过，不报错。
   result.jobs.push({ name: 'marketing-token-refresh', script: 'refresh-tiktok-marketing-tokens.cjs' });
+  result.jobs.push({ name: 'account-token-refresh', script: 'refresh-tiktok-account-tokens.cjs' });
 
   // 6. Marketing 报表同步：必须有真实的人工映射才跑。
   const mapping = parseAdvertiserStoreMap(env[ADVERTISER_STORE_MAP_KEY]);

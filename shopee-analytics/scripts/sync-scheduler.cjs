@@ -247,12 +247,12 @@ async function main() {
         slotIndex: job.slotIndex === undefined ? null : job.slotIndex,
         startedAt: startedAt.toISOString(),
       }));
-      // ★ 全量商品兜底：每天第一个 daily 时段（primary，slotIndex 0）做一次全量拉取，
-      //   用 productFullSyncDate 去重，保证同一天只做一次（即使 worker 重启也不重复到下一轮）。
+      // ★ 全量商品兜底：每天第一次成功跑完的 daily 做一次全量拉取。
+      //   失败或部分失败不标记日期，当天第二个 daily 时段可以重试；
+      //   成功后由 productFullSyncDate 去重。状态仍在内存中，worker 重启后可能重跑一次。
       const todayKey = utcKeys(startedAt).date;
       const doFullProductSync = job.mode === 'daily' && !isPilotGmvMax()
-        && job.primary === true && state.productFullSyncDate !== todayKey;
-      if (doFullProductSync) state.productFullSyncDate = todayKey;
+        && state.productFullSyncDate !== todayKey;
       console.log(JSON.stringify({
         event: 'product-full-sync-decision',
         mode: job.mode,
@@ -261,6 +261,9 @@ async function main() {
         date: todayKey,
       }));
       const outcome = await runSync(job.mode, { fullProductSync: doFullProductSync });
+      if (doFullProductSync && !(outcome && outcome.partialFailure)) {
+        state.productFullSyncDate = todayKey;
+      }
       if (job.mode === 'daily') {
         markDailySlot(state, job.key, startedAt);
         state.lastHourlyKey = utcKeys(startedAt).hourKey;

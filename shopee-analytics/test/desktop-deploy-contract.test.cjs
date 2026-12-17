@@ -48,6 +48,15 @@ assert(
   compose.includes('command: ["node", "shopee-analytics/scripts/sync-scheduler.cjs"]'),
   'worker must use the recurring sync scheduler',
 );
+for (const service of ['app', 'oauth', 'worker', 'ad-group-import-worker']) {
+  const start = compose.indexOf(`\n  ${service}:`);
+  const rest = compose.slice(start + 1);
+  const nextMatch = rest.match(/\n  [a-z0-9-]+:\n/);
+  const section = nextMatch ? rest.slice(0, nextMatch.index) : rest;
+  assert.match(section, /schema:\s*\n\s*condition: service_completed_successfully/, `${service} must wait for schema migration`);
+}
+const schemaSection = compose.slice(compose.indexOf('\n  schema:'), compose.indexOf('\n  preflight:'));
+assert(!schemaSection.includes('profiles:'), 'schema migration must run as a normal dependency, not only in tools profile');
 assert(
   compose.includes('command: ["node", "shopee-analytics/scripts/deployment-preflight.cjs"]'),
   'desktop stack must expose the explicit deployment preflight gate',

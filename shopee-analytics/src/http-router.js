@@ -70,12 +70,6 @@ const {
   parseCookie: parseShopCookie,
 } = require('./shop-oauth-service');
 const { TIKTOK_COOKIE, stateCookie: tiktokStateCookie, clearStateCookie: clearTikTokStateCookie, parseCookie: parseTikTokCookie } = require('./tiktok-oauth-service');
-const {
-  TIKTOK_MARKETING_COOKIE,
-  clearStateCookie: clearMarketingStateCookie,
-  parseCookie: parseMarketingCookie,
-  stateCookie: marketingStateCookie,
-} = require('./tiktok-marketing-oauth-service');
 const { describeTikTokConfig, shopConfigMissing } = require('./tiktok-config-readiness');
 const { resolveDateRange, regionTimeZone } = require('./tiktok-query-repository');
 const { loadOrderRegions } = require('./order-region-service');
@@ -508,6 +502,7 @@ function createShopeeAnalyticsRouter({
   shopeeTokenRepository = null,
   tiktokQueryRepository = null,
   tiktokMarketingOAuthService = null,
+  tiktokAccountOAuthService = null,
   tiktokMarketingTokenRepository = null,
   tiktokMarketingSyncRunner = null,
   tiktokCreatorRepository = null,
@@ -1965,6 +1960,52 @@ function createShopeeAnalyticsRouter({
     } catch (error) { next(error); }
   });
 
+  router.get('/tiktok/marketing/advertiser-info', async (req, res, next) => {
+    try {
+      if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) throw scopeError('SUPER_ADMIN_REQUIRED', 'Super admin required', 403);
+      const advertiserId = String(req.query.advertiser_id || '').trim();
+      if (!advertiserId) throw scopeError('TIKTOK_ADVERTISER_ID_REQUIRED', 'advertiser_id is required', 400);
+      res.json(await tiktokMarketingOAuthService.advertiserInfo({ advertiserId }));
+    } catch (error) { next(error); }
+  });
+
+  router.get('/tiktok/marketing/stores', async (req, res, next) => {
+    try {
+      if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) throw scopeError('SUPER_ADMIN_REQUIRED', 'Super admin required', 403);
+      const advertiserId = String(req.query.advertiser_id || '').trim();
+      if (!advertiserId) throw scopeError('TIKTOK_ADVERTISER_ID_REQUIRED', 'advertiser_id is required', 400);
+      res.json(await tiktokMarketingOAuthService.gmvMaxStores({ advertiserId }));
+    } catch (error) { next(error); }
+  });
+
+  router.get('/tiktok/marketing/campaigns', async (req, res, next) => {
+    try {
+      if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) throw scopeError('SUPER_ADMIN_REQUIRED', 'Super admin required', 403);
+      const advertiserId = String(req.query.advertiser_id || '').trim();
+      if (!advertiserId) throw scopeError('TIKTOK_ADVERTISER_ID_REQUIRED', 'advertiser_id is required', 400);
+      res.json(await tiktokMarketingOAuthService.campaigns({ advertiserId }));
+    } catch (error) { next(error); }
+  });
+
+  router.get('/tiktok/marketing/products', async (req, res, next) => {
+    try {
+      if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) throw scopeError('SUPER_ADMIN_REQUIRED', 'Super admin required', 403);
+      const advertiserId = String(req.query.advertiser_id || '').trim();
+      const storeId = String(req.query.store_id || '').trim();
+      if (!advertiserId || !storeId) throw scopeError('TIKTOK_STORE_ID_REQUIRED', 'advertiser_id and store_id are required', 400);
+      res.json(await tiktokMarketingOAuthService.storeProducts({ advertiserId, storeId }));
+    } catch (error) { next(error); }
+  });
+
+  router.get('/tiktok/marketing/videos', async (req, res, next) => {
+    try {
+      if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) throw scopeError('SUPER_ADMIN_REQUIRED', 'Super admin required', 403);
+      const advertiserId = String(req.query.advertiser_id || '').trim();
+      if (!advertiserId) throw scopeError('TIKTOK_ADVERTISER_ID_REQUIRED', 'advertiser_id is required', 400);
+      res.json(await tiktokMarketingOAuthService.sparkAdsVideos({ advertiserId }));
+    } catch (error) { next(error); }
+  });
+
   router.get('/tiktok/marketing/oauth/start', async (req, res, next) => {
     try {
       if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) {
@@ -1975,7 +2016,6 @@ function createShopeeAnalyticsRouter({
         throw scopeError('TIKTOK_MARKETING_UNAVAILABLE', 'TikTok Marketing service is unavailable', 503);
       }
       const result = await tiktokMarketingOAuthService.beginAuthorization();
-      res.setHeader('Set-Cookie', marketingStateCookie(result.state, result.ttlSeconds));
       res.redirect(302, result.authorizationUrl);
     } catch (error) { next(error); }
   });
@@ -1989,18 +2029,76 @@ function createShopeeAnalyticsRouter({
       if (!tiktokMarketingOAuthService) {
         throw scopeError('TIKTOK_MARKETING_UNAVAILABLE', 'TikTok Marketing service is unavailable', 503);
       }
-      const state = parseMarketingCookie(req.headers.cookie, TIKTOK_MARKETING_COOKIE);
       const result = await tiktokMarketingOAuthService.completeAuthorization({
         state: typeof req.query.state === 'string' ? req.query.state : '',
         authCode: typeof req.query.auth_code === 'string' ? req.query.auth_code : '',
-        expectedState: state,
+        providerError: req.query.error ? String(req.query.error) : null,
       });
-      res.setHeader('Set-Cookie', clearMarketingStateCookie());
       res.redirect(302, '/connections?tiktok_marketing=connected&advertisers=' + encodeURIComponent(result.advertiserCount));
     } catch (error) {
-      res.setHeader('Set-Cookie', clearMarketingStateCookie());
       next(error);
     }
+  });
+
+  // ---- TikTok Accounts API（自有账号）----
+  // 与 Marketing、TikTok Shop 是独立凭据域；只读取已授权自有账号。
+  router.get('/tiktok/account/status', async (req, res, next) => {
+    try {
+      if (!tiktokAccountOAuthService) throw scopeError('TIKTOK_ACCOUNT_UNAVAILABLE', 'TikTok Accounts service is unavailable', 503);
+      res.json(await tiktokAccountOAuthService.status());
+    } catch (error) { next(error); }
+  });
+
+  router.get('/tiktok/account/insights', async (req, res, next) => {
+    try {
+      if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) throw scopeError('SUPER_ADMIN_REQUIRED', 'Super admin required', 403);
+      const openId = String(req.query.open_id || '').trim();
+      if (!openId) throw scopeError('TIKTOK_OPEN_ID_REQUIRED', 'open_id is required', 400);
+      const { startDate, endDate } = resolveTikTokDateRange(req.query);
+      let fields;
+      if (req.query.fields) {
+        try { fields = JSON.parse(String(req.query.fields)); }
+        catch { throw scopeError('TIKTOK_FIELDS_INVALID', 'fields must be a JSON array', 400); }
+        if (!Array.isArray(fields)) throw scopeError('TIKTOK_FIELDS_INVALID', 'fields must be a JSON array', 400);
+      }
+      res.json(await tiktokAccountOAuthService.getBusinessInsights({ openId, fields, startDate, endDate }));
+    } catch (error) { next(error); }
+  });
+
+  router.get('/tiktok/account/videos', async (req, res, next) => {
+    try {
+      if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) throw scopeError('SUPER_ADMIN_REQUIRED', 'Super admin required', 403);
+      const openId = String(req.query.open_id || '').trim();
+      if (!openId) throw scopeError('TIKTOK_OPEN_ID_REQUIRED', 'open_id is required', 400);
+      res.json(await tiktokAccountOAuthService.listBusinessVideos({
+        openId, cursor: req.query.cursor ? String(req.query.cursor) : undefined,
+        pageSize: req.query.page_size ? positiveInt(req.query.page_size, 'page_size') : 20,
+      }));
+    } catch (error) { next(error); }
+  });
+
+  router.get('/tiktok/account/oauth/start', async (req, res, next) => {
+    try {
+      if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) {
+        res.status(403).json({ error: 'SUPER_ADMIN_REQUIRED', message: 'Only super admins can connect a TikTok account.' });
+        return;
+      }
+      if (!tiktokAccountOAuthService) throw scopeError('TIKTOK_ACCOUNT_UNAVAILABLE', 'TikTok Accounts service is unavailable', 503);
+      const result = await tiktokAccountOAuthService.beginAuthorization();
+      res.redirect(302, result.authorizationUrl);
+    } catch (error) { next(error); }
+  });
+
+  router.get('/tiktok/account/oauth/callback', async (req, res, next) => {
+    try {
+      if (!tiktokAccountOAuthService) throw scopeError('TIKTOK_ACCOUNT_UNAVAILABLE', 'TikTok Accounts service is unavailable', 503);
+      const result = await tiktokAccountOAuthService.completeAuthorization({
+        state: typeof req.query.state === 'string' ? req.query.state : '',
+        authCode: typeof req.query.auth_code === 'string' ? req.query.auth_code : '',
+        providerError: req.query.error ? String(req.query.error) : null,
+      });
+      res.redirect(302, '/connections?tiktok_account=connected&accounts=1');
+    } catch (error) { next(error); }
   });
 
   /**
