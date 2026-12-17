@@ -29,10 +29,21 @@ function createServiceGateway({express,read,allowedHosts,audit=()=>{}}={}){
 // Do not use the PSI primary admin DATABASE_URL as a fallback.
 function createReadPool({env=process.env,Pool}={}){
  const raw=env.PSI_INTEGRATIONS_DATABASE_URL;
- if(!raw)throw Error('PSI_INTEGRATIONS_DATABASE_URL required');
- const url=new URL(raw);
- if(!['postgres:','postgresql:'].includes(url.protocol)||!url.username||!url.password||!url.hostname||!url.pathname||url.search||url.hash)throw Error('Invalid dedicated database URL');
- const pool=new (Pool||require('pg').Pool)({connectionString:raw,ssl:{rejectUnauthorized:true,...(env.PSI_INTEGRATIONS_DATABASE_CA?{ca:env.PSI_INTEGRATIONS_DATABASE_CA}:{})},max:2,connectionTimeoutMillis:3000,idleTimeoutMillis:10000,statement_timeout:4000,query_timeout:5000,options:'-c default_transaction_read_only=on'});
+ const host=env.PSI_INTEGRATIONS_DB_HOST,user=env.PSI_INTEGRATIONS_DB_USER,password=env.PSI_INTEGRATIONS_DB_PASSWORD;
+ const fields=[host,user,password].some(v=>v!==undefined&&v!=='');
+ let connection;
+ if(fields){
+  if(raw)throw Error('Conflicting database configuration');
+  if(typeof host!=='string'||!/^[a-z0-9.-]+\.pooler\.supabase\.com$/i.test(host)||typeof user!=='string'||!/^psi_mcp_reader\.[a-z0-9]{20}$/.test(user)||typeof password!=='string'||password.length===0)throw Error('Invalid dedicated database fields');
+  // Raw password is passed as a field, not interpolated into a URI. No percent encoding.
+  connection={host,user,password,port:5432,database:'postgres'};
+ }else{
+  if(!raw)throw Error('PSI_INTEGRATIONS_DATABASE_URL required');
+  const url=new URL(raw);
+  if(!['postgres:','postgresql:'].includes(url.protocol)||!url.username||!url.password||!url.hostname||!url.pathname||url.search||url.hash)throw Error('Invalid dedicated database URL');
+  connection={connectionString:raw};
+ }
+ const pool=new (Pool||require('pg').Pool)({...connection,ssl:{rejectUnauthorized:true,...(env.PSI_INTEGRATIONS_DATABASE_CA?{ca:env.PSI_INTEGRATIONS_DATABASE_CA}:{})},max:2,connectionTimeoutMillis:3000,idleTimeoutMillis:10000,statement_timeout:4000,query_timeout:5000,options:'-c default_transaction_read_only=on'});
  pool.on('error',()=>{});let pending=0,closed=false;
  async function read(sql,params){
   if(closed||pending>=8)throw Error('GATEWAY_BUSY');
@@ -71,7 +82,7 @@ async function startGateway(env=process.env){
  const hosts=(env.PSI_INTEGRATIONS_GATEWAY_HOSTS||'').split(',').map(v=>v.trim()).filter(Boolean);
  const port=Number(env.PORT||3001);if(!Number.isInteger(port)||port<1||port>65535)throw Error('Invalid port');
  if(standby){
-  if(env.PSI_INTEGRATIONS_DATABASE_URL)throw Error('Standby must not receive database credentials');
+  if(env.PSI_INTEGRATIONS_DATABASE_URL||env.PSI_INTEGRATIONS_DB_PASSWORD)throw Error('Standby must not receive database credentials');
   const server=createStandbyGateway(require('express')).listen(port,'0.0.0.0');
   process.once('SIGTERM',()=>server.close());process.once('SIGINT',()=>server.close());
   return server;
@@ -94,6 +105,8 @@ function startupFailureCode(error){
  if(['28P01','28000','42501','42P01','42703','0A000','08P01','08006','08001','53300','57P03','ECONNREFUSED','ECONNRESET','ENETUNREACH','ENOTFOUND','EAI_AGAIN','ETIMEDOUT','SELF_SIGNED_CERT_IN_CHAIN','DEPTH_ZERO_SELF_SIGNED_CERT','UNABLE_TO_VERIFY_LEAF_SIGNATURE','UNABLE_TO_GET_ISSUER_CERT_LOCALLY','CERT_HAS_EXPIRED','ERR_TLS_CERT_ALTNAME_INVALID','ERR_INVALID_URL'].includes(code))return code;
  if(error?.message==='GATEWAY_DATABASE_ROLE_UNSAFE')return 'UNSAFE_ROLE';
  if(error?.message==='Invalid dedicated database URL')return 'INVALID_DATABASE_URL';
+ if(error?.message==='Invalid dedicated database fields')return 'INVALID_DATABASE_FIELDS';
+ if(error?.message==='Conflicting database configuration')return 'CONFLICTING_DATABASE_CONFIG';
  if(error?.message==='PSI_INTEGRATIONS_DATABASE_URL required')return 'MISSING_DATABASE_URL';
  return 'UNKNOWN_STARTUP_FAILURE';
 }
