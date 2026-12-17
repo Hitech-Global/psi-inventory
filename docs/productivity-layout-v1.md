@@ -40,3 +40,9 @@ Price toolbar change is isolated in this branch. Syntax and six button-state tra
 - CI ops-prep and CC candidates responses are guarded by the original detail body identity and open overlay; closing or switching documents prevents stale section insertion. Compact detail grid scoped to the CI detail class.
 - WAC batch list fills remaining space with sticky header; checkbox-driven re-render preserves both scroll offsets and checkbox focus, without modifying selection IDs or batch status.
 - JavaScript syntax, 4 WAC selection viewport mocks, 4 PI modal identity mocks, 4 CI modal identity mocks passed, plus PI header static inspection. These are isolated checks, not authenticated browser tests. Browser/three-language and full regression remain pending; no deployment.
+
+## Finance, approval and WAC confirmation refinement
+- Approval list reads capture current tab, host identity and sequence; late responses cannot replace another tab. Loading state shown on tab switch; obsolete errors ignored. Existing permission gates and API endpoints preserved.
+- WAC preview request token assigned before awaiting the API; guard against a changed page or modal context. CC and notification results additionally check detail body identity and open state. Existing preview calculations and confirmation payload unchanged.
+- Payment and approval tables use a scoped remaining-height workspace, sticky headers and first document column; payable ledger retains its native one-table scroll architecture, with available-height and wrapping refinements. WAC detail table uses stable scrolling and tabular numerals.
+- Executed JavaScript syntax check, 8 approval identity checks, 10 WAC preview/detail identity checks using isolated mocks; forecast source segment compared identical to main. Real browser, three-language and full business/permission regression not executed in this round. No merge or deployment.
