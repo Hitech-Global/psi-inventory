@@ -5,7 +5,7 @@ const {DatabaseSync}=require('node:sqlite');
 const {Client}=require('@modelcontextprotocol/sdk/client/index.js');
 const {StreamableHTTPClientTransport}=require('@modelcontextprotocol/sdk/client/streamableHttp.js');
 const {SCHEMA,createCredentialStore}=require('../integrations/credential-store');
-const {createServiceGateway,createReadPool,startGateway}=require('../integrations/service-gateway');
+const {createServiceGateway,createReadPool,verifyGatewayDatabase,startGateway}=require('../integrations/service-gateway');
 test('standalone gateway shares credentials with admin store, exposes only read endpoints and revokes access immediately',async t=>{
  const db=new DatabaseSync(':memory:');t.after(()=>db.close());db.exec(SCHEMA);
  db.exec("CREATE TABLE skus(id TEXT,sku_code TEXT,product_name TEXT,brand TEXT,category TEXT,model TEXT,barcode TEXT,status TEXT,lifecycle_status TEXT); INSERT INTO skus VALUES('1','RDM724','Mouse','Redragon','Mouse','M724','00123','active','active')");
@@ -41,4 +41,12 @@ test('gateway requires independent database URL and rejects writes, mismatched p
  await assert.rejects(db.read('DELETE FROM skus',[]),/READ_ONLY/);
  await assert.rejects(db.read('SELECT ?',[]),/PARAMETER_MISMATCH/);
  await db.close();assert.equal(ended,true);await assert.rejects(db.read('SELECT 1',[]),/BUSY/);
+});
+
+test('gateway startup fails closed if database identity, privileges or transaction mode are unsafe',async()=>{
+ const row={role_name:'psi_mcp_reader',read_only:'on',rolcanlogin:true,rolsuper:false,rolbypassrls:false,rolcreatedb:false,rolcreaterole:false,rolreplication:false,rolinherit:false,has_parent_roles:false,can_write:false,purchase_price_access:false,order_number_access:false,wac_access:true};
+ let calls=0;await verifyGatewayDatabase(async()=>{calls++;return calls===1?[row]:[]});assert.equal(calls,2);
+ for(const change of [{role_name:'postgres'},{read_only:'off'},{rolcanlogin:false},{rolbypassrls:true},{has_parent_roles:true},{can_write:true},{purchase_price_access:true},{order_number_access:true},{wac_access:false}]){
+  let n=0;await assert.rejects(verifyGatewayDatabase(async()=>{n++;return [{...row,...change}]}),/GATEWAY_DATABASE_ROLE_UNSAFE/);assert.equal(n,1);
+ }
 });
