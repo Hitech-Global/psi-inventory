@@ -62,7 +62,18 @@ const FIXTURE = {
     { shopId: 2, displayName: 'MY Store', countryCode: 'MY', currency: 'MYR' },
   ],
   fx: { missingCurrencies: [] },
-  videos: [], videoDaily: [], sessions: [], shopLivestreamDaily: [],
+  videos: [
+    { shopId: 1, eventDate: '2026-12-14', videoId: 'v1', title: 'Product video', views: 10, currency: 'IDR' },
+  ],
+  videoDaily: [
+    { shopId: 2, eventDate: '2026-12-14', views: 20, currency: 'MYR' },
+  ],
+  sessions: [
+    { shopId: 2, eventDate: '2026-12-14', sessionId: 's1', title: 'Live session', views: 5, currency: 'MYR' },
+  ],
+  shopLivestreamDaily: [
+    { shopId: 1, eventDate: '2026-12-14', dataSource: 'PLATFORM_API', liveSessions: 1, currency: 'IDR' },
+  ],
   affiliateDaily: [
     { shopId: 1, eventDate: '2026-12-14', gmv: 1000, orders: 1, units: 1, dataSource: 'PLATFORM_API', currency: 'IDR' },
     { shopId: 2, eventDate: '2026-12-14', gmv: 200, orders: 1, units: 1, dataSource: 'PLATFORM_API', currency: 'MYR' },
@@ -77,13 +88,24 @@ const FIXTURE = {
 
 test('联盟三张表：国家列在店铺列之前，显示中文国家名', () => {
   const { document } = renderFixture(FIXTURE);
-  for (const id of ['#contentAffiliateHead', '#contentAffiliatePartnerHead', '#contentAffiliateContentHead']) {
+  for (const id of [
+    '#contentVideoHead', '#contentDailyHead', '#contentSessionHead', '#contentLiveHead',
+    '#contentAffiliateHead', '#contentAffiliatePartnerHead', '#contentAffiliateContentHead',
+  ]) {
     const head = document.querySelector(id).innerHTML;
     const countryAt = head.indexOf('国家');
     const shopAt = head.indexOf('店铺');
     assert.ok(countryAt >= 0, `${id} 要有国家列`);
     assert.ok(shopAt > countryAt, `${id} 国家列要排在店铺列前面`);
   }
+  const video = document.querySelector('#contentVideoBody').innerHTML;
+  assert.match(video, /<td>印度尼西亚<\/td><td>ID Store<\/td>/, '视频表现也带国家');
+  const videoDailyBody = document.querySelector('#contentDailyBody').innerHTML;
+  assert.match(videoDailyBody, /<td>马来西亚<\/td><td>MY Store<\/td>/);
+  const sessionBody = document.querySelector('#contentSessionBody').innerHTML;
+  assert.match(sessionBody, /<td>马来西亚<\/td><td>MY Store<\/td>/);
+  const liveBody = document.querySelector('#contentLiveBody').innerHTML;
+  assert.match(liveBody, /<td>印度尼西亚<\/td><td>ID Store<\/td>/);
   const daily = document.querySelector('#contentAffiliateBody').innerHTML;
   assert.match(daily, /<td>印度尼西亚<\/td><td>ID Store<\/td>/, '日报行按国家 + 店铺显示');
   assert.match(daily, /<td>马来西亚<\/td><td>MY Store<\/td>/);

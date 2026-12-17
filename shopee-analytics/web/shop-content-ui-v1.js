@@ -1030,6 +1030,11 @@
 
   // ── 列定义（页面表格与 CSV 共用） ────────────────────────────
 
+  const COUNTRY_COLUMN = {
+    key: 'country', label: '国家', csvLabel: '国家',
+    sortValue: row => countryOf(row), cell: row => escapeHtml(countryOf(row) || '—'), exportValue: row => countryOf(row),
+  };
+
   const videoColumns = [
     { key: 'cover', label: '封面', sortable: false, cellClass: 'content-thumb-cell', cell: row => thumbCell(row), exportValue: row => row.coverImageUrl, csvLabel: '封面' },
     {
@@ -1046,6 +1051,7 @@
       },
       exportValue: row => row.title,
     },
+    COUNTRY_COLUMN,
     { key: 'shopId', label: '店铺', csvLabel: '店铺', sortValue: row => shopTitle(row.shopId), cell: row => escapeHtml(shopTitle(row.shopId)), exportValue: row => shopTitle(row.shopId) },
     { key: 'videoId', label: '视频 ID', visible: false, csvLabel: '视频 ID', exportValue: row => row.videoId },
     { key: 'videoUrl', label: '视频链接', visible: false, csvLabel: '视频链接', exportValue: row => row.videoUrl },
@@ -1070,6 +1076,7 @@
   ];
 
   const dailyColumns = [
+    COUNTRY_COLUMN,
     { key: 'shopId', label: '店铺', csvLabel: '店铺', sortValue: row => shopTitle(row.shopId), cell: row => escapeHtml(shopTitle(row.shopId)), exportValue: row => shopTitle(row.shopId) },
     { key: 'eventDate', label: '日期', csvLabel: '日期', sortValue: row => row.eventDate || '', cell: row => escapeHtml(row.eventDate || '—'), exportValue: row => row.eventDate },
     { key: 'views', label: '观看', num: true, group: 'watch', sortValue: row => row.views, cell: row => escapeHtml(formatNumber(row.views)), exportValue: row => row.views },
@@ -1090,6 +1097,7 @@
   ];
 
   const sessionColumns = [
+    COUNTRY_COLUMN,
     { key: 'shopId', label: '店铺', csvLabel: '店铺', sortValue: row => shopTitle(row.shopId), cell: row => escapeHtml(shopTitle(row.shopId)), exportValue: row => shopTitle(row.shopId) },
     {
       key: 'title', label: '直播', csvLabel: '直播', sortValue: row => row.title || row.sessionId || '',
@@ -1122,6 +1130,7 @@
   ];
 
   const liveColumns = [
+    COUNTRY_COLUMN,
     { key: 'shopId', label: '店铺', csvLabel: '店铺', sortValue: row => shopTitle(row.shopId), cell: row => escapeHtml(shopTitle(row.shopId)), exportValue: row => shopTitle(row.shopId) },
     { key: 'eventDate', label: '日期', csvLabel: '日期', sortValue: row => row.eventDate || '', cell: row => escapeHtml(row.eventDate || '—'), exportValue: row => row.eventDate },
     { key: 'dataSource', label: '来源', csvLabel: '来源', sortValue: row => sourceLabel(row.dataSource), cell: row => `<span class="content-src">${escapeHtml(sourceLabel(row.dataSource))}</span>`, exportValue: row => sourceLabel(row.dataSource) },
@@ -1134,11 +1143,6 @@
     { key: 'currency', label: '币种', visible: false, csvLabel: '币种', exportValue: row => rowCurrency(row) },
     { key: 'confirmedSalesCny', label: '折人民币', visible: false, csvLabel: '折人民币', exportValue: row => row.confirmedSalesCny },
   ];
-
-  const COUNTRY_COLUMN = {
-    key: 'country', label: '国家', csvLabel: '国家',
-    sortValue: row => countryOf(row), cell: row => escapeHtml(countryOf(row) || '—'), exportValue: row => countryOf(row),
-  };
 
   const affiliateColumns = [
     COUNTRY_COLUMN,
