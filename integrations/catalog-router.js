@@ -4,7 +4,7 @@ const {IntegrationError} = require('./catalog-service');
 
 // Dedicated router only. It is intentionally NOT mounted on the production app.
 // authenticate must validate a service token independently of browser sessions.
-function createCatalogRouter({express, authenticate, catalog, stockCost, sales, procurement, audit = () => {}, maxConcurrent = 8} = {}) {
+function createCatalogRouter({express, authenticate, catalog, stockCost, sales, procurement, applicableWac, audit = () => {}, maxConcurrent = 8} = {}) {
   if (!express || typeof authenticate !== 'function' || typeof catalog?.searchSku !== 'function' ||
       typeof catalog?.getSkuDetail !== 'function' || typeof audit !== 'function' ||
       !Number.isInteger(maxConcurrent) || maxConcurrent < 1 || maxConcurrent > 64) throw new TypeError('invalid integration dependencies');
@@ -74,6 +74,7 @@ function createCatalogRouter({express, authenticate, catalog, stockCost, sales, 
     router.all('/inventory/:sku_code',endpoint('get_inventory',req=>locationArgs(req,false),(g,a)=>stockCost.getInventory(g,a)));
     router.all('/wac/history/:sku_code',endpoint('get_confirmed_wac_history',req=>locationArgs(req,true),(g,a)=>stockCost.getConfirmedWacHistory(g,a)));
   }
+  if(applicableWac)router.all('/wac/applicable/:sku_code',endpoint('get_applicable_wac',req=>({...queryFields(req,['brand','country','warehouse','as_of_date']),sku_code:req.params.sku_code}),(g,a)=>applicableWac.getApplicableWac(g,a)));
   if(sales){
     router.all('/sales/summary/:sku_code',endpoint('get_sales_summary',req=>{
       const q=queryFields(req,['brand','country','start','end','tab','platform','platform_store']);
