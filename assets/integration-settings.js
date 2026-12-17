@@ -4,7 +4,7 @@
  const labels={
  title:['MCP 连接中心','MCP connections','MCP · Integrasi'],subtitle:['将 PSI 数据安全连接到业务系统与 AI 工具','Securely connect PSI data to your apps and AI tools','Hubungkan data PSI ke aplikasi dan alat AI dengan aman'],
  capabilities:['数据能力','Data capabilities','Kapabilitas data'],connections:['应用访问凭证','App credentials','Kredensial aplikasi'],endpoint:['服务地址','Server endpoint','Alamat server'],copyEndpoint:['复制地址','Copy URL','Salin URL'],
- serviceChecking:['正在检查服务…','Checking service…','Memeriksa layanan…'],serviceReady:['网关在线','Gateway online','Gateway online'],serviceStandby:['网关待命','Gateway on standby','Gateway siaga'],serviceUnknown:['暂无法确认状态','Status unavailable','Status tidak tersedia'],
+ serviceChecking:['正在检查服务，休眠时可能需要唤醒…','Checking service; waking it if asleep…','Memeriksa layanan; mengaktifkan jika tertidur…'],serviceReady:['网关在线','Gateway online','Gateway online'],serviceStandby:['网关待命','Gateway on standby','Gateway siaga'],serviceUnknown:['状态暂未确认，点击刷新重试','Status unavailable','Status tidak tersedia'],
  copyConfig:['复制接入配置','Copy connection config','Salin konfigurasi'],configHint:['适用于支持 HTTP MCP 和自定义请求头的客户端。配置含访问密钥，请仅粘贴到受信任的客户端安全设置，不要发送到聊天中。','For clients supporting HTTP MCP with custom headers. Includes your secret; paste only into trusted client settings, never into chat.','Untuk klien HTTP MCP dengan header khusus. Berisi rahasia; tempel hanya di pengaturan klien tepercaya, jangan kirim ke chat.'],
  catalogDetail:['SKU · EAN · 品牌 · 类目','SKU · EAN · brand · category','SKU · EAN · merek · kategori'],inventoryDetail:['可用库存 · 在途库存','Available · in transit','Tersedia · dalam perjalanan'],wacDetail:['有效期间 · 历史成本 · 币种','Effective period · history · currency','Periode efektif · riwayat · mata uang'],salesDetail:['按国家汇总 · 平台 · 店铺','Country totals · platform · store','Total negara · platform · toko'],procurementDetail:['PO · PI · 批次 · ETA','PO · PI · batches · ETA','PO · PI · batch · ETA'],
 
@@ -75,11 +75,11 @@
   const header=el('header','psi-int-header'),heading=el('div');heading.append(el('h1','',t('title')),el('p','psi-int-muted',t('subtitle')));header.append(heading);
   const actions=el('div','psi-int-actions'),refresh=button('refresh',()=>load(false)),create=button('create',openCreate,'psi-int-btn psi-int-primary');actions.append(refresh);header.append(actions);root.append(header);
   const service=el('div','psi-int-service'),serviceInfo=el('div','psi-int-service-info'),serviceLabel=el('span','psi-int-service-state',t('serviceChecking'));
-  serviceLabel.setAttribute('role','status');serviceLabel.dataset.state='unknown';serviceInfo.append(serviceLabel,el('span','psi-int-muted',t('endpoint')),el('code','psi-int-endpoint',MCP_URL));
+  serviceLabel.setAttribute('role','status');serviceLabel.dataset.state='checking';serviceInfo.append(serviceLabel,el('span','psi-int-muted',t('endpoint')),el('code','psi-int-endpoint',MCP_URL));
   const endpointCopy=button('copyEndpoint',async()=>{try{await (clipboard||(v=>win.navigator.clipboard.writeText(v)))(MCP_URL);if(!destroyed&&!accessLost)endpointCopy.textContent=t('copied')}catch(_){if(!destroyed&&!accessLost)endpointCopy.textContent=t('copyFailed')}});
   service.append(serviceInfo,endpointCopy);root.append(service);
   const caps=el('section','psi-int-capabilities');caps.append(el('h3','psi-int-section-title',t('capabilities')));
-  const capabilityList=el('div','psi-int-capability-list');caps.append(capabilityList);root.append(caps);
+  const capabilityList=el('div','psi-int-capability-list');caps.append(capabilityList);
   const detailKeys={sku:'catalogDetail',inventory:'inventoryDetail',wac:'wacDetail',sales:'salesDetail',procurement:'procurementDetail'};
   function renderCapabilities(){
    capabilityList.replaceChildren();
@@ -92,7 +92,7 @@
   async function checkHealth(){
    if(destroyed||accessLost)return;
    healthController?.abort();healthController=new win.AbortController();const seq=++healthSeq;
-   serviceLabel.textContent=t('serviceChecking');serviceLabel.dataset.state='unknown';
+   serviceLabel.textContent=t('serviceChecking');serviceLabel.dataset.state='checking';
    try{const result=typeof adapter.health==='function'?await adapter.health({signal:healthController.signal}):null;
     if(destroyed||accessLost||seq!==healthSeq)return;
     const state=['ok','standby'].includes(result?.status)?result.status:'unknown';serviceLabel.dataset.state=state;serviceLabel.textContent=t(state==='ok'?'serviceReady':state==='standby'?'serviceStandby':'serviceUnknown');
@@ -104,7 +104,7 @@
   const live=el('div','psi-int-live');live.setAttribute('role','status');live.setAttribute('aria-live','polite');root.append(live);
   const refNotice=el('div','psi-int-live');refNotice.setAttribute('role','status');refNotice.hidden=true;const refMessage=el('span');const retryRef=button('retry',()=>loadReference());retryRef.hidden=true;refNotice.append(refMessage,retryRef);root.append(refNotice);
   const list=el('div','psi-int-list');list.setAttribute('aria-busy','false');root.append(list);
-  const more=button('loadMore',()=>load(true));more.hidden=true;root.append(more);
+  const more=button('loadMore',()=>load(true));more.hidden=true;root.append(more,caps);
   const dialog=el('dialog','psi-int-dialog');dialog.setAttribute('aria-labelledby','psi-int-dialog-title');root.append(dialog);
   const setLive=(message,error=false)=>{live.textContent=message;live.classList.toggle('psi-int-error',error)};
   function controls(){refresh.disabled=writing||accessLost;create.disabled=writing||blocked||!refReady||!verified||accessLost||loading&&rows.length===0;more.disabled=loading||writing||!verified||accessLost;for(const b of list.querySelectorAll('[data-credential-id]'))b.disabled=writing||blocked||!verified||accessLost||b.dataset.revoked==='true';more.hidden=!hasMore;list.setAttribute('aria-busy',String(loading));}
@@ -154,7 +154,7 @@
     cursor=card.nextElementSibling;
    }
    }
-   controls();
+   tools.hidden=verified&&!rows.length&&!lastError;controls();
    if(focused){const target=Array.from(list.querySelectorAll('button')).find(b=>b.dataset.credentialId===focused&&!b.disabled);(target||search).focus();}
    if(!loading&&!lastError&&!blocked)setLive(t('loaded')+' '+rows.length+' · '+t('filtered')+' '+matches.length);
   }
