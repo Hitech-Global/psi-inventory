@@ -144,7 +144,7 @@
    if(!matches.length){
     const message=t(loading?'loading':lastError?'readFailed':rows.length?'noMatch':'empty');
     if(empty)empty.textContent=message;else list.append(el('p','psi-int-empty',message));
-    if(verified&&!rows.length&&!lastError&&!loading){const target=list.querySelector('.psi-int-empty');target.append(el('small','psi-int-empty-guide',t('emptyGuide')))}
+    if(verified&&!rows.length&&!lastError&&!loading){const target=list.querySelector('.psi-int-empty');target.replaceChildren(el('span','',message),el('small','psi-int-empty-guide',t('emptyGuide')))}
    }else if(empty)empty.remove();
    let cursor=list.firstElementChild;
    for(const r of matches){
