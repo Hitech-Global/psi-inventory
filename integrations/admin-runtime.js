@@ -33,7 +33,21 @@ function createAdminRuntime({env=process.env,express,sqliteRead,sqliteWrite,pgFa
  if(!pg&&[sqliteRead,sqliteWrite].some(f=>typeof f!=='function'))throw new TypeError('SQLite adapter required');
  const read=(sql,p)=>execute(sql,p),write=(sql,p)=>execute(sql,p,true);
  const store=createCredentialStore({read,write,authorizeAdmin:a=>!!a&&typeof a.id==='string'});
- const router=createIntegrationAdminRouter({express,store,loadReference:createReferenceLoader({read}),allowedOrigins:origins,audit});
+ // Fixed trusted target, bounded fetch, no client-supplied URL or credential.
+ let healthPending=null,healthCached=null;
+ async function checkHealth(){
+  if(healthCached&&Date.now()-healthCached.at<15000)return healthCached.value;
+  if(!healthPending)healthPending=(async()=>{
+   let value={status:'unknown'};
+   try{
+    const response=await fetch('https://psi-mcp-gateway.onrender.com/healthz',{method:'GET',redirect:'error',signal:AbortSignal.timeout(4500),headers:{Accept:'application/json'}});
+    if(response.ok){const data=await response.json();if(['ok','standby'].includes(data?.status))value={status:data.status}}
+   }catch(_){}
+   healthCached={at:Date.now(),value};return value;
+  })().finally(()=>{healthPending=null});
+  return healthPending;
+ }
+ const router=createIntegrationAdminRouter({checkHealth,express,store,loadReference:createReferenceLoader({read}),allowedOrigins:origins,audit});
  return Object.freeze({enabled:true,capability:user=>user?.status==='active'&&!!adminActor({currentUserId:user.id,currentUserRole:user.role_id,currentUserPermissions:user.permissions}),mount(app){app.use('/api/integrations/admin/v1',router)},async close(){closed=true;if(pool)await pool.end()}});
 }
 module.exports={createAdminRuntime};
