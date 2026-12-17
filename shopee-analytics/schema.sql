@@ -1111,7 +1111,7 @@ CREATE TABLE IF NOT EXISTS shopee_oauth_states (
   state_hash TEXT PRIMARY KEY,
   app_role TEXT NOT NULL CHECK (app_role IN (
     'ADS', 'ERP', 'BRAND_PORTAL', 'MARKETING', 'STORE_OPS_BRAIN',
-    'ORDER_ANALYSIS', 'VIDEO', 'ONLINE')),
+    'ORDER_ANALYSIS', 'VIDEO', 'ONLINE', 'PRODUCT')),
   expected_shop_id BIGINT NOT NULL,
   redirect_uri TEXT NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -1154,7 +1154,7 @@ ALTER TABLE shopee_oauth_states
   ADD CONSTRAINT shopee_oauth_states_app_role_check
   CHECK (app_role IN (
     'ADS', 'ERP', 'BRAND_PORTAL', 'MARKETING', 'STORE_OPS_BRAIN',
-    'ORDER_ANALYSIS', 'VIDEO', 'ONLINE'));
+    'ORDER_ANALYSIS', 'VIDEO', 'ONLINE', 'PRODUCT'));
 
 CREATE INDEX IF NOT EXISTS idx_shopee_oauth_states_expiry
   ON shopee_oauth_states(expires_at) WHERE consumed_at IS NULL;
