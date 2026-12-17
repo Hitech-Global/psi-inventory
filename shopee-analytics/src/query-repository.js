@@ -1009,12 +1009,12 @@ class ShopeeQueryRepository {
        WHERE shop_id = $1
          AND (
            ($2::text IS NOT NULL AND lower(affiliate_username) = lower($2))
-           OR ($2::text IS NULL AND lower(affiliate_name) = lower($4))
+           OR ($2::text IS NULL AND lower(affiliate_name) = lower($3))
          )
        GROUP BY content_id
        ORDER BY max(event_date) DESC, sum(sales) DESC NULLS LAST, content_id
        LIMIT 200`,
-      [numericShopId, username, partnerId, name],
+      [numericShopId, username, name],
     );
 
     const optional = value => {
