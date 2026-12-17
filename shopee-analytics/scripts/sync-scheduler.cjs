@@ -38,10 +38,12 @@ function runNodeScript(scriptName, args = [], envExtra = {}) {
   });
 }
 
-function runSync(mode) {
-  return runNodeScript('sync-all-shops.cjs', [mode], {
-    SHOPEE_ANALYTICS_ENABLE_SYNC_ALL_SHOPS: 'YES',
-  });
+function runSync(mode, { fullProductSync = false } = {}) {
+  const envExtra = { SHOPEE_ANALYTICS_ENABLE_SYNC_ALL_SHOPS: 'YES' };
+  // ★ 每天一次的全量商品兜底：仅在被判定为该日首次 daily 时置位。
+  //   sync-all-shops 把它传给 runner 的 fullProductSync 开关（不设时间窗口拉全量）。
+  if (fullProductSync) envExtra.SHOPEE_PRODUCT_FULL_SYNC = 'YES';
+  return runNodeScript('sync-all-shops.cjs', [mode], envExtra);
 }
 
 async function processProductCardInbox() {
@@ -219,6 +221,8 @@ async function main() {
     lastDailyDate: null,
     // Skill 报告每天只出一份，跟当天第一次跑完的 daily。
     skillReportDate: null,
+    // 全量商品兜底每天只做一次，跟当天第一次跑完的 daily（复用 reportDate 判定）。
+    productFullSyncDate: null,
     running: false,
   };
 
@@ -243,7 +247,20 @@ async function main() {
         slotIndex: job.slotIndex === undefined ? null : job.slotIndex,
         startedAt: startedAt.toISOString(),
       }));
-      const outcome = await runSync(job.mode);
+      // ★ 全量商品兜底：每天第一个 daily 时段（primary，slotIndex 0）做一次全量拉取，
+      //   用 productFullSyncDate 去重，保证同一天只做一次（即使 worker 重启也不重复到下一轮）。
+      const todayKey = utcKeys(startedAt).date;
+      const doFullProductSync = job.mode === 'daily' && !isPilotGmvMax()
+        && job.primary === true && state.productFullSyncDate !== todayKey;
+      if (doFullProductSync) state.productFullSyncDate = todayKey;
+      console.log(JSON.stringify({
+        event: 'product-full-sync-decision',
+        mode: job.mode,
+        primary: job.primary === true,
+        doFullProductSync,
+        date: todayKey,
+      }));
+      const outcome = await runSync(job.mode, { fullProductSync: doFullProductSync });
       if (job.mode === 'daily') {
         markDailySlot(state, job.key, startedAt);
         state.lastHourlyKey = utcKeys(startedAt).hourKey;

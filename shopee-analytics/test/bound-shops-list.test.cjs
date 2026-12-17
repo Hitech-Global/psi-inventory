@@ -101,7 +101,7 @@ const test = () => {
   assert(source.includes('function connectUrl('), 'there is no way to work out where to send the reader');
 
   // ── 数据源 ────────────────────────────────────────────────────
-  assert(source.includes("request('/api/shopee-analytics/shops')"), 'the table is not read from the shops');
+  assert(/request\('\/api\/shopee-analytics\/shops(?:\?[^']*)?'\)/.test(source), 'the table is not read from the shops');
 
   // ── 那张单独的表已经撤了 ──────────────────────────────────────
   assert(!source.includes('platformBoundShopsBody'), 'the separate bound-shops table is still there');

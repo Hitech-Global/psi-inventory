@@ -23,6 +23,11 @@ const ENDPOINTS = Object.freeze({
   //     Product Management 类是「商品刊登」那一类，
   //     官方边界写明它能管商品列表、类目、属性、批量上下架 ——
   //     所以商品的**权威状态**要用这一组接口取。
+  // ★ 2026-12-17 标记废弃：get_product_list / get_product_item_list 这两个路径在 Shopee 平台
+  //   并不存在（实测 404 error_not_found，PRODUCT 与 ADS 两种 token 都调不通），
+  //   依赖它们的 sync-product-management 同步从未成功过。真实商品链路是上面的
+  //   products / productBaseInfo / productModels（get_item_list 那组）。
+  //   生产里的 daily 商品同步已改为走 service.syncProducts()，这两个常量仅为兼容旧测试保留。
   productListing: { app: 'PRODUCT', method: 'GET', path: '/api/v2/product/get_product_list' },
   productListingItems: { app: 'PRODUCT', method: 'GET', path: '/api/v2/product/get_product_item_list' },
   productCategory: { app: 'PRODUCT', method: 'GET', path: '/api/v2/product/get_category' },
