@@ -36,6 +36,8 @@ test('host source binds feature capability after session auth and guards navigat
  assert.match(app,/PsiIntegrationNavigation\?\.release\(true\)/);
  assert.ok(html.indexOf('assets/integration-navigation.js')<html.indexOf('src="app.js"'));
  assert.doesNotMatch(html,/src="assets\/integration-settings\.js"/);
+ assert.match(html,/id="mcp-top-entry"[^>]*hidden onclick="showPage\('integration-settings'\)"/);
+ assert.match(app,/entry\.hidden=!\(window\.PsiIntegrationNavigation\?\.allowed\(currentUser\)===true\)/);
 });
 test('Chrome lazy assets load only when entering and stale mount is cancelled',{skip:!process.env.PSI_BROWSER_PATH},async t=>{
  const {chromium}=require('playwright-core');
@@ -43,6 +45,7 @@ test('Chrome lazy assets load only when entering and stale mount is cancelled',{
  app.use((req,res,next)=>{requests.push(req.path);next()});
  app.use('/assets',express.static(path.join(__dirname,'../assets')));
  app.get('/',(req,res)=>res.send('<main id="host"></main><script src="/assets/integration-navigation.js?v=fixture"></script>'));
+ app.get('/api/integrations/admin/v1/health',(req,res)=>res.json({data:{status:'ok'}}));
  app.get('/api/integrations/admin/v1/reference',(req,res)=>res.json({data:{brands:['Redragon'],countries:['Indonesia'],locations:[]}}));
  app.get('/api/integrations/admin/v1/credentials',(req,res)=>res.json({data:[]}));
  const http=app.listen(0,'127.0.0.1');t.after(()=>new Promise(r=>http.close(r)));await once(http,'listening');
@@ -54,7 +57,9 @@ test('Chrome lazy assets load only when entering and stale mount is cancelled',{
  await page.waitForFunction(()=>window.PsiIntegrationSettings&&window.PsiIntegrationPageHost&&window.PsiIntegrationAdminAdapter);
  assert.equal(await page.locator('#host').textContent(),'Other page');
  await page.evaluate(()=>PsiIntegrationNavigation.enter({host:document.getElementById('host'),user:window.u,language:'en'}));
- await page.getByRole('heading',{name:'Integrations'}).waitFor();
+ await page.getByRole('heading',{name:'MCP connections'}).waitFor();
  await page.getByText('No credentials yet',{exact:true}).waitFor();
+ await page.getByText('Gateway online',{exact:true}).waitFor();
+ assert.ok(requests.includes('/api/integrations/admin/v1/health'));
  assert.equal(requests.filter(p=>p==='/assets/integration-settings.js').length,1);
 });
