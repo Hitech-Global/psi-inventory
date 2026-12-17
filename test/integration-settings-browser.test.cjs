@@ -86,7 +86,7 @@ test('desktop connection sheet shows every scope without nested scrolling',{skip
  assert.equal(await dialog.locator('input[data-scope]').count(),5);
  assert.ok(await dialog.getByRole('button',{name:'Create',exact:true}).isDisabled());
  const bounds=await dialog.evaluate(d=>({nested:Array.from(d.querySelectorAll('fieldset')).filter(x=>!x.hidden&&getComputedStyle(x).overflowY==='auto').length,horizontal:d.scrollWidth>d.clientWidth,scopeHeight:d.querySelector('.psi-int-fieldset-scopes').scrollHeight,scopeClient:d.querySelector('.psi-int-fieldset-scopes').clientHeight}));
- assert.equal(bounds.nested,0);assert.equal(bounds.horizontal,false);assert.equal(bounds.scopeHeight,bounds.scopeClient);
+ assert.equal(bounds.nested,0);assert.equal(bounds.horizontal,false);assert.ok(bounds.scopeHeight<=bounds.scopeClient,'scope fieldset must not overflow vertically');
  await dialog.getByRole('searchbox',{name:'Search brands'}).fill('Netac');await dialog.getByLabel('Netac',{exact:true}).check();
  assert.match(await dialog.locator('.psi-int-summary').innerText(),/Netac/);
  assert.ok(await dialog.getByRole('button',{name:'Create',exact:true}).isEnabled());
