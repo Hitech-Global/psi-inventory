@@ -67,7 +67,7 @@ test('解析分享页：账号名 + 封面原图（去掉缩放/水印变换）'
   assert.equal(normalizeCoverUrl('https://down-id.img.susercontent.com/id-2@resize_l500'), 'https://down-id.img.susercontent.com/id-2');
 });
 
-test('取封面：成功；账号名对不上不收；404/undefined 记为不存在；429 重试后放弃', async () => {
+test('取封面：成功；达人改名仍收封面；404/undefined 记为不存在；429 重试后放弃', async () => {
   const calls = [];
   const ok = await resolveContentCover({
     contentId: '2314809238749651',
@@ -83,9 +83,9 @@ test('取封面：成功；账号名对不上不收；404/undefined 记为不存
     expectedUsername: 'someone_else',
     fetchImpl: async () => response(COVER_PAGE),
   });
-  assert.equal(mismatch.status, 'failed');
-  assert.equal(mismatch.error, 'USERNAME_MISMATCH');
-  assert.equal(mismatch.coverImageUrl, null);
+  assert.equal(mismatch.status, 'resolved', '达人改名（账号名对不上）不影响封面归属');
+  assert.equal(mismatch.error, 'USERNAME_CHANGED');
+  assert.equal(mismatch.coverImageUrl, 'https://mms.img.susercontent.com/id-11134114-81zti-mexwj5n8sc1t35');
 
   let shellCalls = 0;
   const notFound = await resolveContentCover({

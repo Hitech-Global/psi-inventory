@@ -174,20 +174,14 @@ async function resolveContentCover({
       if (!parsed.coverImageUrl) {
         return { status: 'failed', coverImageUrl: null, error: 'NO_COVER_IN_PAGE' };
       }
+      // 账号名只用于记录；达人改名后用户名会对不上，不能因此把封面丢掉 ——
+      // 内容编号本身就是这条视频的唯一标识，页面上拿到的就是它。
       const expected = expectedUsername ? String(expectedUsername).trim().toLowerCase() : null;
-      if (expected && parsed.username.toLowerCase() !== expected) {
-        return {
-          status: 'failed',
-          coverImageUrl: null,
-          username: parsed.username,
-          error: 'USERNAME_MISMATCH',
-        };
-      }
       return {
         status: 'resolved',
         coverImageUrl: parsed.coverImageUrl,
         username: parsed.username,
-        error: null,
+        error: expected && parsed.username.toLowerCase() !== expected ? 'USERNAME_CHANGED' : null,
       };
     } catch (error) {
       lastError = String((error && error.message) || error).slice(0, 160);
