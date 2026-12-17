@@ -2,7 +2,7 @@
 
 const { fetchCampaignIds, fetchCampaignSettings } = require('./sync-campaigns');
 const { fetchProductCampaignDailyPerformance, campaignFamilyForAdType } = require('./sync-product-ads');
-const { fetchItemList, fetchItemBaseInfo, fetchModelList } = require('./sync-product');
+const { fetchItemList, fetchItemBaseInfo, fetchModelList, summarizeStock, priceFields } = require('./sync-product');
 const { fetchRecommendedRoi } = require('./sync-roi');
 const { fetchAllVoucherDetails } = require('./sync-voucher');
 const { fetchAllDiscountDetails } = require('./sync-discount');
@@ -313,11 +313,28 @@ class ShopeeSyncService {
         requestJson: models.query,
         responseJson: models.payload,
       });
+      // ★ 单规格商品（has_model=false）get_model_list 返回空数组 ——
+      //   不是「没数据」，价格和库存在 get_item_base_info 的 item 级字段里。
+      //   合成一条 model_id=0 的规格行，页面按规格聚合时才有价可读、有库存可算；
+      //   否则这类商品的 SKU 数、价格、库存全是「—」。
+      let modelRows = models.rows;
+      if (!modelRows.length && base && base.hasModel === false) {
+        const basePrice = priceFields(base.raw && base.raw.price_info);
+        modelRows = [{
+          modelId: 0,
+          modelName: null,
+          modelSku: base.itemSku || null,
+          currentPrice: base.currentPrice ?? basePrice.currentPrice ?? null,
+          originalPrice: base.originalPrice ?? basePrice.originalPrice ?? null,
+          stock: base.stock ?? summarizeStock(base.raw && base.raw.stock_info_v2) ?? null,
+          raw: { synthetic: true, source: 'item_base_info', has_model: false },
+        }];
+      }
       if (this.productRepository) {
         await this.productRepository.replaceModels({
           shopId: this.shopId,
           itemId: item.itemId,
-          models: models.rows,
+          models: modelRows,
         });
       }
     }

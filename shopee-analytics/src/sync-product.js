@@ -6,6 +6,52 @@ function unwrap(payload) {
   return payload && payload.response ? payload.response : payload || {};
 }
 
+/**
+ * 库存汇总：平台返回的 stock_info_v2 实际是**对象**——
+ *   { seller_stock: [{ stock: 18, ... }], shopee_stock: [...], summary_info: { total_available_stock: 18 } }
+ * 旧代码把它当数组（current_stock/normal_stock）去 reduce，永远是 null，
+ * 于是页面库存一列全是「—」。两种形状都认：
+ *   - 对象：优先 seller_stock[].stock 求和，其次 summary_info.total_available_stock
+ *   - 数组（旧形状）：current_stock / normal_stock / stock 求和
+ * 都认不出来返回 null（「不知道」和「真的是 0」不能混）。
+ */
+function summarizeStock(stockInfoV2) {
+  if (!stockInfoV2) return null;
+  if (Array.isArray(stockInfoV2)) {
+    let seen = false;
+    let sum = 0;
+    for (const entry of stockInfoV2) {
+      const value = Number(entry && (entry.current_stock ?? entry.normal_stock ?? entry.stock));
+      if (Number.isFinite(value)) { seen = true; sum += value; }
+    }
+    return seen ? sum : null;
+  }
+  if (typeof stockInfoV2 === 'object') {
+    const seller = Array.isArray(stockInfoV2.seller_stock) ? stockInfoV2.seller_stock : null;
+    if (seller) {
+      let seen = false;
+      let sum = 0;
+      for (const entry of seller) {
+        const value = Number(entry && entry.stock);
+        if (Number.isFinite(value)) { seen = true; sum += value; }
+      }
+      if (seen) return sum;
+    }
+    const summary = stockInfoV2.summary_info && stockInfoV2.summary_info.total_available_stock;
+    const total = Number(summary);
+    if (summary !== undefined && summary !== null && Number.isFinite(total)) return total;
+  }
+  return null;
+}
+
+function priceFields(priceInfo) {
+  const info = Array.isArray(priceInfo) ? (priceInfo[0] || {}) : (priceInfo || {});
+  return {
+    currentPrice: info.current_price ?? null,
+    originalPrice: info.original_price ?? null,
+  };
+}
+
 function normalizeItem(row) {
   return {
     itemId: row.item_id,
@@ -16,28 +62,34 @@ function normalizeItem(row) {
 }
 
 function normalizeBaseInfo(row) {
+  const price = priceFields(row.price_info);
   return {
     itemId: row.item_id,
     itemName: row.item_name || null,
     itemSku: row.item_sku || null,
     categoryId: row.category_id ?? null,
     updateTime: row.update_time ?? null,
+    // ★ 单规格商品（has_model=false）没有 model 行，价格与库存挂在 item 级 ——
+    //   把 item 级读数一并带出来，同步时合成一条 model_id=0 的规格行，
+    //   否则这类商品的 SKU 数、价格、库存全是「—」。
+    hasModel: row.has_model === true,
+    currentPrice: price.currentPrice,
+    originalPrice: price.originalPrice,
+    stock: summarizeStock(row.stock_info_v2),
     raw: row,
   };
 }
 
 function normalizeModel(row) {
-  const priceInfo = Array.isArray(row.price_info) ? row.price_info[0] || {} : (row.price_info || {});
-  const stockInfo = Array.isArray(row.stock_info_v2)
-    ? row.stock_info_v2.reduce((sum, s) => sum + Number(s.current_stock || s.normal_stock || 0), 0)
-    : null;
+  const price = priceFields(row.price_info);
+  const stock = summarizeStock(row.stock_info_v2);
   return {
     modelId: row.model_id,
     modelName: row.model_name || null,
     modelSku: row.model_sku || null,
-    currentPrice: priceInfo.current_price ?? row.current_price ?? null,
-    originalPrice: priceInfo.original_price ?? row.original_price ?? null,
-    stock: stockInfo,
+    currentPrice: price.currentPrice ?? row.current_price ?? null,
+    originalPrice: price.originalPrice ?? row.original_price ?? null,
+    stock: stock ?? (row.stock ?? row.stock_info?.stock ?? null),
     raw: row,
   };
 }
@@ -125,6 +177,8 @@ async function fetchModelList({ client, shopId, accessToken, itemId }) {
 
 module.exports = {
   unwrap,
+  summarizeStock,
+  priceFields,
   normalizeItem,
   normalizeBaseInfo,
   normalizeModel,

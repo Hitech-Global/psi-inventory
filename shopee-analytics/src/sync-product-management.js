@@ -20,6 +20,7 @@
 
 const { ENDPOINTS } = require('./catalog');
 const { recordPages } = require('./raw-snapshot');
+const { summarizeStock, priceFields } = require('./sync-product');
 
 function unwrap(payload) {
   return payload && payload.response ? payload.response : payload || {};
@@ -55,20 +56,38 @@ function normalizeListing(row) {
 /** 一条商品（item 级）—— 带 SKU 的价格与库存。 */
 function normalizeListingItem(row) {
   const models = firstArray(row.models, row.model_list, row.modelList).map(model => {
-    const priceInfo = Array.isArray(model.price_info) ? model.price_info[0] || {} : (model.price_info || {});
-    const stockInfo = Array.isArray(model.stock_info_v2)
-      ? model.stock_info_v2.reduce((sum, s) => sum + Number(s.current_stock ?? s.normal_stock ?? 0), 0)
-      : null;
+    const price = priceFields(model.price_info);
+    const stock = summarizeStock(model.stock_info_v2);
     return {
       modelId: toId(model.model_id ?? model.modelId),
       modelName: model.model_name ?? model.modelName ?? null,
       modelSku: model.model_sku ?? model.modelSku ?? null,
-      currentPrice: priceInfo.current_price ?? model.current_price ?? model.price ?? null,
-      originalPrice: priceInfo.original_price ?? model.original_price ?? null,
-      stock: stockInfo ?? (model.stock ?? model.stock_info?.stock ?? null),
+      currentPrice: price.currentPrice ?? model.current_price ?? model.price ?? null,
+      originalPrice: price.originalPrice ?? model.original_price ?? null,
+      stock: stock ?? (model.stock ?? model.stock_info?.stock ?? null),
       raw: model,
     };
   }).filter(model => model.modelId);
+
+  // ★ 单规格商品没有 models —— 价格与库存在 item 级；合成一条 model_id=0 的规格行，
+  //   页面聚合才有价可读、有库存可算（和 ADS 路径的合成规则一致）。
+  if (!models.length) {
+    const price = priceFields(row.price_info);
+    const stock = summarizeStock(row.stock_info_v2);
+    const currentPrice = price.currentPrice ?? row.current_price ?? null;
+    const originalPrice = price.originalPrice ?? row.original_price ?? null;
+    if (currentPrice !== null || stock !== null) {
+      models.push({
+        modelId: 0,
+        modelName: null,
+        modelSku: row.item_sku ?? row.itemSku ?? null,
+        currentPrice,
+        originalPrice,
+        stock,
+        raw: { synthetic: true, source: 'product_management_item', has_model: false },
+      });
+    }
+  }
 
   return {
     itemId: toId(row.item_id ?? row.itemId),
@@ -94,22 +113,43 @@ async function fetchProductListing({
   updateTimeTo = null,
 }) {
   const endpoint = ENDPOINTS.productListing;
-  const query = { offset, limit };
-  if (updateTimeFrom) query.update_time_from = updateTimeFrom;
-  if (updateTimeTo) query.update_time_to = updateTimeTo;
-  const payload = await client.shopRequest({
-    path: endpoint.path,
-    shopId,
-    accessToken,
-    method: endpoint.method,
-    query,
-  });
-  const response = unwrap(payload);
-  const rows = firstArray(response.product_list, response.item_list, response.items);
+  const allRows = [];
+  const rawPages = [];
+  let totalCount = null;
+  let pageOffset = offset;
+  // ★ 分页拉全：get_product_list 一页最多 100 条，早期实现只拉第一页——
+  //   商品总数超过 100 的店会静默漏掉后面的商品。这里按 total_count 递增 offset
+  //   直到拉满或返回空页。每一页仍是同一条 shopRequest，自带限流退避，逐页顺序请求天然节流。
+  //   maxPages 是硬上限，防止平台异常返回导致死循环。
+  const maxPages = 200;
+  for (let page = 0; page < maxPages; page += 1) {
+    const query = { offset: pageOffset, limit };
+    if (updateTimeFrom) query.update_time_from = updateTimeFrom;
+    if (updateTimeTo) query.update_time_to = updateTimeTo;
+    const payload = await client.shopRequest({
+      path: endpoint.path,
+      shopId,
+      accessToken,
+      method: endpoint.method,
+      query,
+    });
+    const response = unwrap(payload);
+    const rows = firstArray(response.product_list, response.item_list, response.items);
+    rawPages.push({ query, payload });
+    if (totalCount === null) {
+      totalCount = Number(response.total_count ?? rows.length) || null;
+    }
+    allRows.push(...rows.map(normalizeListing));
+    // 终止条件：本页为空，或已拉满 total_count，或本页不足一页。
+    if (!rows.length) break;
+    if (rows.length < limit) break;
+    if (totalCount !== null && allRows.length >= totalCount) break;
+    pageOffset += limit;
+  }
   return {
-    rows: rows.map(normalizeListing),
-    rawPages: [{ query, payload }],
-    totalCount: Number(response.total_count ?? rows.length) || null,
+    rows: allRows,
+    rawPages,
+    totalCount,
   };
 }
 
