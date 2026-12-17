@@ -10,7 +10,7 @@ const I18N = path.join(ROOT, 'i18n.js');
 const API_MODULE = path.join(ROOT, 'ci-inbound-export-api.js');
 const REQUIRE_LINE = "require('./ci-inbound-export-api.js')({ app, query, queryOne, asyncHandler, requireApiPermission });";
 const SERVER_ANCHOR = "app.get('/api/skus', requireApiPermission('sku_view'), asyncHandler((req, res) => {";
-const SCRIPT_TAG = '<script src="assets/ci-inbound-export.js?v=20261201-2"></script>';
+const SCRIPT_TAG = '<script src="assets/ci-inbound-export.js?v=20261217-1"></script>';
 const I18N_MARKER = '// CI_INBOUND_EXPORT_I18N_V1';
 
 const TRANSLATIONS = [

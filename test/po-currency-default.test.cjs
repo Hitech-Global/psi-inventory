@@ -20,7 +20,7 @@ test('PO currency defaults expose only brand currency settings to logged-in user
 test('new PO defaults to brand currency first, then supplier currency',()=>{
   assert.match(createUi,/api\('\/api\/po-currency-defaults'\)/);
   assert.match(createUi,/data-currency=.*default_currency/);
-  assert.match(createUi,/brandCurrency\|\|supplierCurrency\|\|'USD'/);
+  assert.match(createUi,/resolveNewPOCurrency\(/);
   assert.match(createUi,/option value="IDR"/);
   assert.match(app,/IDR采购单价暂未接入SKU主数据/);
 });
@@ -36,3 +36,20 @@ test('editing an IDR PO does not fall back to a foreign-currency SKU price',()=>
   assert.match(editRoute,/const priceCol = poCurrency === 'RMB' \? 'purchase_price_rmb' : \(poCurrency === 'USD' \? 'purchase_price_usd' : null\)/);
   assert.match(editRoute,/const price = priceCol \? Number\(sku\[priceCol\]\) : 0/);
 });
+
+test('all PO entry points use the shared brand-first currency resolution',()=>{
+  const vm=require('node:vm');
+  const source=app.slice(app.indexOf('function resolveNewPOCurrency('),app.indexOf('async function continueGenPO(){'));
+  const ctx={};vm.createContext(ctx);vm.runInContext(source,ctx);
+  const rows=[{brand:' GoPro ',currency:'idr'},{brand:'Redragon',currency:'RMB'}];
+  assert.equal(ctx.resolveNewPOCurrency(['gopro'],rows,'RMB'),'IDR');
+  assert.equal(ctx.resolveNewPOCurrency(['Netac'],rows,'USD'),'USD');
+  assert.equal(ctx.resolveNewPOCurrency(['GoPro','Redragon'],rows,'RMB'),'');
+  assert.equal(ctx.resolveNewPOCurrency(['GoPro'],[{brand:'GoPro',currency:'THB'}],'RMB'),'');
+  assert.match(app.slice(app.indexOf('async function continueGenPO(){'),app.indexOf('function updateGenPOSummary()')),/resolveNewPOCurrency\(brands,brandCurrencyRows,supplier.default_currency\)/);
+  const ui=fs.readFileSync(path.join(root,'po-plan-ui.js'),'utf8');
+  assert.match(ui,/global.resolveNewPOCurrency/);
+  assert.match(ui,/<option value="IDR">IDR<\/option>/);
+});
+
+test('English manual PO template also exposes IDR',()=>{const i=fs.readFileSync(path.join(root,'i18n.js'),'utf8').split('\n').find(l=>l.includes('modal.body.createPO')&&l.includes('npo-cur'));assert.ok(i&&i.includes('IDR'));});

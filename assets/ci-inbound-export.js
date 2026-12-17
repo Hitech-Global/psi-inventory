@@ -16,6 +16,15 @@
     return !['cancelled', 'reversed'].includes(String(ci.ci_status || '').toLowerCase());
   }
 
+  // Bind each action to the operational row's identity, not its position.
+  function rowCIId(row) {
+    if (!row || !row.classList.contains('clickable-detail-row') ||
+        row.classList.contains('ci-list-logi-row')) return '';
+    const handler = String(row.getAttribute('onclick') || '');
+    const match = handler.match(/^rowClickView\(\s*event\s*,\s*['"]viewCI['"]\s*,\s*(['"])([^'"]+)\1\s*\)\s*;?$/);
+    return match ? match[2] : '';
+  }
+
   function round2(value) {
     return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
   }
@@ -220,16 +229,25 @@
     if (!Array.isArray(data) || !data.length || !html || html.indexOf('<tbody') < 0) return html;
     const container = root.document.createElement('div');
     container.innerHTML = html;
-    const rows = container.querySelectorAll('tbody tr');
-    data.forEach((ci, index) => {
-      if (!isSupportedCI(ci)) return;
-      const row = rows[index];
-      if (!row) return;
+    const byId = new Map();
+    const duplicateIds = new Set();
+    data.forEach(ci => {
+      if (!ci || ci.id == null || String(ci.id) === '') return;
+      const id = String(ci.id);
+      if (byId.has(id)) duplicateIds.add(id);
+      else byId.set(id, ci);
+    });
+    const rows = container.querySelectorAll('tbody tr.clickable-detail-row');
+    rows.forEach(row => {
+      const id = rowCIId(row);
+      const ci = byId.get(id);
       const actionCell = row.querySelector('td.cell-actions');
-      if (!actionCell || actionCell.querySelector('[data-ci-inbound-export]')) return;
+      if (!actionCell) return;
+      actionCell.querySelectorAll('[data-ci-inbound-export]').forEach(button => button.remove());
+      if (!id || duplicateIds.has(id) || !isSupportedCI(ci)) return;
       const button = '<button type="button" class="action-btn ci-inbound-export-btn" ' +
         'data-ci-inbound-export="' + escapeAttribute(ci.id) + '" ' +
-        'title="' + escapeAttribute(typeof root.t === 'function' ? root.t('ci.inbound_export_title', '导出至速仓入库单') : '导出至速仓入库单') + '">' +
+        'title="' + escapeAttribute(tr('ci.inbound_export_title', '导出至速仓入库单') + (ci.ci_no ? ' · ' + ci.ci_no : '')) + '">' +
         escapeAttribute(typeof root.t === 'function' ? root.t('ci.inbound_export_button', '导出入库单') : '导出入库单') + '</button>';
       const editButton = Array.from(actionCell.querySelectorAll('button'))
         .find(node => String(node.getAttribute('onclick') || '').includes('editCI('));
@@ -295,12 +313,16 @@
     if (button) {
       button.dataset.exporting = '1';
       button.disabled = true;
+      button.setAttribute('aria-busy', 'true');
       button.textContent = typeof root.t === 'function' ? root.t('ci.inbound_export_loading', '导出中…') : '导出中…';
     }
     try {
       if (typeof root.api !== 'function') throw new Error(tr('ci.inbound_export_api_not_ready', 'The system API is not ready. Refresh the page and try again.'));
       const payload = await root.api('/api/commercial-invoices/' +
         encodeURIComponent(ciId) + '/inbound-export-data');
+      if (!payload || !payload.ci || String(payload.ci.id) !== String(ciId)) {
+        throw new Error(tr('ci.inbound_export_identity_mismatch', 'CI不匹配，已停止导出。请刷新页面后重试。'));
+      }
       const ExcelJS = await loadExcelJS();
       const workbook = await buildWorkbook(ExcelJS, payload);
       const buffer = await workbook.xlsx.writeBuffer();
@@ -325,6 +347,7 @@
     } finally {
       if (button) {
         button.disabled = false;
+        button.removeAttribute('aria-busy');
         button.textContent = originalLabel;
         button.dataset.exporting = '0';
       }
@@ -348,7 +371,12 @@
     if (!button) return;
     event.preventDefault();
     event.stopPropagation();
-    exportInboundForm(button.getAttribute('data-ci-inbound-export'), button);
+    const id = button.getAttribute('data-ci-inbound-export');
+    if (!id || rowCIId(button.closest('tr')) !== id) {
+      notify(tr('ci.inbound_export_identity_mismatch', 'CI不匹配，已停止导出。请刷新页面后重试。'), 'error');
+      return;
+    }
+    exportInboundForm(id, button);
   }, true);
 
   root.exportCiInboundForm = exportInboundForm;

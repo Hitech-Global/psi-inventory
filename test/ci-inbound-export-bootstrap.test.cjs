@@ -25,7 +25,7 @@ try {
   const i18n = fs.readFileSync(path.join(temp, 'i18n.js'), 'utf8');
   const requireLine = "require('./ci-inbound-export-api.js')({ app, query, queryOne, asyncHandler, requireApiPermission });";
   assert.equal(server.split(requireLine).length - 1, 1);
-  assert.equal((index.match(/assets\/ci-inbound-export\.js\?v=20261201-2/g) || []).length, 1);
+  assert.equal((index.match(/assets\/ci-inbound-export\.js\?v=20261217-1/g) || []).length, 1);
   assert.ok(index.indexOf('assets/ci-inbound-export.js') > index.indexOf('app.js'));
   assert.equal((i18n.match(/CI_INBOUND_EXPORT_I18N_V1/g) || []).length, 1);
   assert.ok(i18n.includes("I18N.dict.en['ci.inbound_export_button'] = 'Export Inbound Form';"));
