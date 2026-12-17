@@ -87,11 +87,15 @@ test('取封面：成功；账号名对不上不收；404/undefined 记为不存
   assert.equal(mismatch.error, 'USERNAME_MISMATCH');
   assert.equal(mismatch.coverImageUrl, null);
 
+  let shellCalls = 0;
   const notFound = await resolveContentCover({
     contentId: '2314809238749651',
-    fetchImpl: async () => response('<title>undefined on Shopee Video</title>'),
+    retryDelayMs: 0,
+    fetchImpl: async () => { shellCalls += 1; return response('<title>undefined on Shopee Video</title>'); },
   });
   assert.equal(notFound.status, 'not_found');
+  assert.equal(notFound.error, 'NO_VIDEO_ON_PAGE');
+  assert.equal(shellCalls, 2, '通用壳页重试一次再判定');
 
   const gone = await resolveContentCover({
     contentId: '2314809238749651',

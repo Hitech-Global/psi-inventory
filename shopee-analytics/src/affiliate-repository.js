@@ -230,6 +230,7 @@ class ShopeeAffiliateRepository {
             OR (m.cover_image_url IS NULL AND (
               $3::boolean
               OR (m.status = 'failed' AND m.checked_at < now() - interval '1 day')
+              OR (m.error = 'NO_VIDEO_ON_PAGE' AND m.checked_at < now() - interval '1 day')
               OR (m.status <> 'failed' AND m.checked_at < now() - interval '7 days')
             ))
           )

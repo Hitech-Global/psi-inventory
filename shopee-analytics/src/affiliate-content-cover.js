@@ -165,7 +165,11 @@ async function resolveContentCover({
       const html = await response.text();
       const parsed = parseSharePage(html);
       if (!parsed.username || /^undefined$/i.test(parsed.username)) {
-        return { status: 'not_found', coverImageUrl: null, error: 'NO_VIDEO_ON_PAGE' };
+        // 分享页偶尔会先吐一版通用壳（标题 undefined），不一定是视频不存在；
+        // 隔一下再取一次，仍取不到才记为不存在。
+        lastError = 'NO_VIDEO_ON_PAGE';
+        if (attempt === 0) { await sleep(retryDelayMs); continue; }
+        return { status: 'not_found', coverImageUrl: null, error: lastError };
       }
       if (!parsed.coverImageUrl) {
         return { status: 'failed', coverImageUrl: null, error: 'NO_COVER_IN_PAGE' };
