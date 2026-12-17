@@ -8,7 +8,7 @@ function adminActor(req){
  if(typeof req.currentUserId!=='string'||!req.currentUserId||req.currentUserRole!=='role_admin'||!Array.isArray(p)||!p.includes('system_config'))return null;
  return Object.freeze({id:req.currentUserId,canGrantCost:p.includes('cost_view')});
 }
-function createIntegrationAdminRouter({express,store,loadReference,allowedOrigins,audit=()=>{}}={}){
+function createIntegrationAdminRouter({express,store,loadReference,allowedOrigins,checkHealth=async()=>({status:'unknown'}),audit=()=>{}}={}){
  if(!express||!store||['list','issue','revoke'].some(k=>typeof store[k]!=='function')||typeof loadReference!=='function'||!Array.isArray(allowedOrigins)||!allowedOrigins.length||typeof audit!=='function')throw new TypeError('admin dependencies required');
  const origins=new Set(allowedOrigins.map(x=>{const u=new URL(x);if(!['https:','http:'].includes(u.protocol)||u.origin!==x)throw new TypeError('exact origin required');return x}));
  const router=express.Router();
@@ -28,6 +28,10 @@ function createIntegrationAdminRouter({express,store,loadReference,allowedOrigin
   finally{try{await audit({request_id:res.locals.id,actor_id:res.locals.actor.id,operation:op,status,code});}catch(_){}}
  }}
  function int(v,fallback,max){if(v===undefined)return fallback;if(typeof v!=='string'||!/^\d{1,5}$/.test(v)||Number(v)>max)throw new IntegrationError('INVALID_INPUT',400);return Number(v)}
+ router.get('/health',route('health',async()=>{
+  const health=await checkHealth();
+  return {status:['ok','standby'].includes(health?.status)?health.status:'unknown'};
+ }));
  router.get('/reference',route('reference',async(req,actor)=>({...await loadReference(actor),available_scopes:['sku:read','inventory:read',...(actor.canGrantCost?['wac:read']:[]),'sales:read','procurement:read']})));
  router.get('/credentials',route('list',async(req,actor)=>{
   if(Object.keys(req.query).some(k=>!['limit','offset'].includes(k)))throw new IntegrationError('INVALID_INPUT',400);
