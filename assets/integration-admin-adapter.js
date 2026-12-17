@@ -15,6 +15,7 @@
    }finally{clearTimeout(timer);signal?.removeEventListener('abort',cancel)}
   }
   return Object.freeze({
+   health:({signal}={})=>request('/health',{signal}),
    reference:({signal}={})=>request('/reference',{signal}),
    list:({limit=50,offset=0,signal}={})=>request('/credentials?limit='+encodeURIComponent(limit)+'&offset='+encodeURIComponent(offset),{signal}),
    issue:data=>request('/credentials',{method:'POST',body:{...data,issue_request_id:data.issue_request_id||globalThis.crypto.randomUUID()}}),
