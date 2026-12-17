@@ -227,6 +227,21 @@
     return shop ? (shop.displayName || shop.shopId) : shopId;
   }
 
+  /**
+   * 国家标签单元格：优先中文国名，退回国家代码；都没有就显示「—」。
+   * ★ 只从店铺资料里已经落库的 countryName / countryCode 推断，不编造。
+   *   样式复用 .orders-country-tag（与订单各表口径一致）。
+   */
+  function countryCell(shopId) {
+    const shop = shopOf(shopId);
+    const name = (shop && (shop.countryName || shop.countryCode)) || '';
+    if (!name) return '<td><span class="health-empty">—</span></td>';
+    const code = shop && shop.countryCode ? String(shop.countryCode).trim().toUpperCase() : '';
+    const label = escapeHtml(name);
+    const badge = code ? `<b>${escapeHtml(code)}</b> ` : '';
+    return `<td><span class="orders-country-tag" title="${label}">${badge}${label}</span></td>`;
+  }
+
   function appStateLabel(app) {
     if (!app) return '<span class="health-empty">—</span>';
     if (!app.credentialConfigured) return '<span class="health-pill poor"><span class="health-pill-dot"></span>未配置凭据</span>';
@@ -278,10 +293,12 @@
     const meta = document.querySelector('#productsMeta');
     if (!head || !body) return;
     // ★ 只有后端排序白名单里有的列才可点（name/sku/price/stock/synced），
-    //   店铺、状态、类目列保持静态，避免表头高亮与实际排序不符。
+    //   国家、图片、店铺、状态、类目列保持静态，避免表头高亮与实际排序不符。
+    // ★ 列顺序：国家（首列）→ 店铺 → 图片 → 商品 …；图片从原首位移到店铺之后。
     const columns = [
-      { label: '图片' },
+      { label: '国家' },
       { label: '店铺' },
+      { label: '图片' },
       { label: '商品', key: 'name' },
       { label: 'SKU', key: 'sku' },
       { label: '状态' },
@@ -306,8 +323,9 @@
       const keyword = currentKeyword();
       return `
       <tr>
-        ${thumbCell(row)}
+        ${countryCell(row.shopId)}
         <td>${escapeHtml(shopTitle(row.shopId))}</td>
+        ${thumbCell(row)}
         <td class="content-title-cell">
           <button type="button" class="product-detail-link" data-product-detail="${escapeHtml(row.shopId)}:${escapeHtml(row.itemId)}" title="查看商品详情"><strong>${highlight(name, keyword)}</strong></button>
           ${row.itemSku ? `<small class="content-sub">${highlight(row.itemSku, keyword)}</small>` : ''}
@@ -393,7 +411,7 @@
     const head = document.querySelector('#productsRiskHead');
     const body = document.querySelector('#productsRiskBody');
     if (!head || !body) return;
-    const columns = ['级别', '店铺', '商品', '类目', '风险类型', '数据事实', '建议动作（推测）'];
+    const columns = ['图片', '级别', '店铺', '商品', '类目', '风险类型', '数据事实', '建议动作（推测）'];
     head.innerHTML = `<tr>${columns.map(label => `<th>${escapeHtml(label)}</th>`).join('')}</tr>`;
     const items = Array.isArray(data.items) ? data.items : [];
     if (!items.length) {
@@ -414,6 +432,7 @@
       const sevCls = risk.severity === 'high' ? 'high' : (risk.severity === 'medium' ? 'medium' : 'low');
       const detail = String(item.shopId) + ':' + String(item.itemId);
       return `<tr>
+        ${thumbCell(item)}
         <td><span class="risk-sev risk-sev--${sevCls}">${sev}</span></td>
         <td>${escapeHtml(shopTitle(item.shopId))}</td>
         <td class="content-title-cell"><button type="button" class="product-detail-link" data-product-detail="${escapeHtml(detail)}"><strong>${escapeHtml(item.itemName)}</strong></button></td>
@@ -750,11 +769,14 @@
         toast('当前筛选下没有商品可导出', 'error');
         return;
       }
-      const header = ['店铺ID', '商品ID', '商品名', 'SKU', '状态', '类目', '规格数', '价格最低', '价格最高', '币种', '库存合计', '缺货SKU数', '同步时间'];
+      const header = ['国家', '店铺ID', '商品ID', '商品名', 'SKU', '状态', '类目', '规格数', '价格最低', '价格最高', '币种', '库存合计', '缺货SKU数', '同步时间'];
       const lines = [header.map(csvCell).join(',')];
       for (const row of rows) {
+        // 国家口径与页面一致：优先中文国名，退回国家代码；不编造。
+        const shop = shopOf(row.shopId);
+        const country = (shop && (shop.countryName || shop.countryCode)) || '';
         lines.push([
-          row.shopId, row.itemId, row.itemName, row.itemSku, row.itemStatus,
+          country, row.shopId, row.itemId, row.itemName, row.itemSku, row.itemStatus,
           row.categoryName, row.skuCount, row.priceMin, row.priceMax,
           row.currency, row.stockTotal, row.outOfStockSkuCount,
           row.syncedAt ? String(row.syncedAt).slice(0, 19).replace('T', ' ') : '',
@@ -822,7 +844,7 @@
     if (next && !next.dataset.bound) {
       next.dataset.bound = '1';
       next.addEventListener('click', () => {
-        const pages = Math.max(1, Math.ceil((total || 0) / PAGE_SIZE));
+        const pages = Math.max(1, Math.ceil((total || 0) / pageSize));
         if (page >= pages) return;
         page += 1;
         load().catch(() => {});

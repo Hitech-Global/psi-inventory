@@ -2501,6 +2501,27 @@ tbody tr[data-campaign]:hover,.item-table-wrap tbody tr[data-item]:hover,
 .orders-trend-legend-item .dot.blue{background:#2f6fed}
 .orders-trend-legend-item .dot.orange{background:#e8833a}
 .orders-caveat{margin-top:10px;padding:8px 11px;border-radius:8px;background:#fff8ea;border:1px solid #fedf89;color:#8a5a00;font-size:11px;line-height:1.6}
+/* 月度明细表（按月视图专用）：与上方趋势同面板，视觉上分隔。 */
+.orders-monthly-panel{margin-top:16px;padding-top:14px;border-top:1px dashed #e3e6ec}
+.orders-monthly-panel.hidden{display:none}
+.orders-monthly-head{margin-bottom:8px}
+.orders-monthly-table td{vertical-align:top;line-height:1.6;white-space:normal}
+/* 金额单元格：人民币合计与多币种原币逐行堆叠。
+   ★ 旧写法 .fx-original 用 inline-flex，会 shrink-to-fit 溢出到相邻单元格，
+     把「客单价」的数字压到「取消率」列上 —— 截图里的文字叠加就是这么来的。
+     改成 block 分行后行高由内容撑开，不再相互覆盖。 */
+.orders-monthly-table td .fx-cny{display:block;margin-left:0;white-space:nowrap}
+.orders-monthly-table td .fx-original{display:block;margin-left:0}
+.orders-monthly-table td .fx-original .orders-money-line{display:block;white-space:nowrap}
+/* 月度表首列的国家集合：一行是多国聚合，逐标签换行展示。 */
+.orders-monthly-table .orders-country-set{display:inline-flex;flex-wrap:wrap;gap:4px 6px;max-width:160px}
+/* 「按状态」表的国家标签：代码徽标 + 中文名，紧凑不换行。 */
+.orders-country-tag{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;color:var(--ink-2);font-size:12px}
+.orders-country-tag b{display:inline-block;min-width:20px;padding:1px 5px;border-radius:4px;background:#eef2ff;color:#3654c8;font-size:10px;font-weight:700;text-align:center;line-height:1.5}
+/* 「按状态」表的国家分组行：国家 + 该组合计独占一行，组内状态行紧随其后。 */
+.apps-table tbody tr.orders-status-group-row td{background:#f4f5f8;border-top:1px solid #e8e8eb}
+.orders-status-group{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.orders-status-group-meta{font-size:11px;color:var(--ink-3);font-weight:500}
 .orders-region-toolbar{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;margin-bottom:14px}
 .orders-region-toolbar label{display:flex;flex-direction:column;gap:4px;font-size:11px;color:#6b7280}
 .orders-region-toolbar select,.orders-region-toolbar input[type="search"]{min-width:180px;padding:7px 9px;border:1px solid #d9dce2;border-radius:8px;font-size:12px;background:#fff}
@@ -2588,6 +2609,7 @@ tbody tr[data-campaign]:hover,.item-table-wrap tbody tr[data-item]:hover,
 .opt-mini-kpi>div{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--surface-sunk)}
 .opt-mini-kpi span{display:block;font-size:10px;color:var(--ink-3)}
 .opt-mini-kpi b{display:block;font-size:20px;font-weight:600;margin-top:4px;letter-spacing:-.02em}
+.opt-mini-kpi .opt-kpi-note{display:block;margin-top:4px;font-size:10px;line-height:1.5;color:var(--ink-3);font-weight:400;white-space:normal}
 .opt-limitation-inline{padding:8px 16px 14px;color:var(--ink-3);font-size:10px;line-height:1.6}
 
 /* P1-③ 导入中心 + P0-② Brand Portal 引导 */
@@ -3105,11 +3127,17 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
 #view-products .content-table-wrap{max-height:520px;overflow:auto}
 #view-products .content-table{width:100%;min-width:940px}
 #view-products .content-table thead th{white-space:nowrap}
+/* ★ 表格信息统一居中：所有表头/单元格水平居中 + 垂直居中。
+   原先数字列右对齐（.num!important）、图片与商品名左对齐，行内参差；
+   这里统一覆盖为居中读法。作用域限定 #view-products，不影响其它页面表格。 */
+#view-products .content-table th,
+#view-products .content-table td{text-align:center!important;vertical-align:middle}
 /* 商品主图缩略图：固定 48×48 裁切填满，避免原图铺满撑爆表格。
    占位/加载失败时套 content-thumb--empty 显示灰块，不留破图。 */
-#view-products .content-thumb-cell{width:56px;padding:6px 8px 6px 12px}
+#view-products .content-thumb-cell{width:56px;padding:6px 8px}
 #view-products .content-thumb{
   display:block;width:48px;height:48px;border-radius:7px;object-fit:cover;
+  margin:0 auto;
   background:#f2f2f4;border:1px solid var(--line-soft);
 }
 #view-products .content-thumb--empty{background:#f6f6f8}
@@ -3142,8 +3170,8 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
 #view-products .sku-price-stock{flex:0 0 auto;font-size:10px;color:var(--ink-3);font-variant-numeric:tabular-nums}
 /* 商品详情：商品标题是个按钮，点了打开详情弹窗 */
 #view-products .product-detail-link{
-  display:inline;padding:0;border:0;background:none;font:inherit;color:inherit;
-  text-align:left;cursor:pointer;
+  display:block;width:100%;padding:0;border:0;background:none;font:inherit;color:inherit;
+  text-align:center;cursor:pointer;line-height:1.5;
 }
 #view-products .product-detail-link:hover strong{color:#175cd3;text-decoration:underline}
 .product-detail-modal{
@@ -3198,13 +3226,67 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
   .product-detail-attrs{grid-template-columns:1fr}
 }
 #view-products .content-table th.num,
-#view-products .content-table td.num{text-align:right!important;font-variant-numeric:tabular-nums}
-#view-products .content-title-cell{max-width:320px;white-space:normal!important;line-height:1.35}
+#view-products .content-table td.num{text-align:center!important;font-variant-numeric:tabular-nums}
+
+/* ── 商品明细表：固定列宽 + 横向滚动 + 冻结关键列 ─────────────────────
+   ★ 用户要「左右移动」且商品名被挤成多行：
+     1) table-layout:fixed + 逐列宽度，商品名列加宽到 264px，减少换行；
+     2) 表总宽 1360px，超出容器时横向滚动（左右移动）；
+     3) 表头已全局 sticky top，这里再冻结左侧国家/店铺列，滚动时不迷路；
+     4) 斑马纹 + hover 高亮 + 呼吸感 padding。
+   ★ 列顺序：国家 / 店铺 / 图片 / 商品 / SKU / 状态 / 类目 / 价格 / 库存 / 更新时间
+   ★ 用 :has(#productsHead) 精确限定商品明细表，不动「按店铺看 / 风险诊断」。 */
+#view-products .content-table:has(#productsHead){table-layout:fixed;min-width:1360px}
+/* 逐列宽度：国家 / 店铺 / 图片 / 商品 / SKU / 状态 / 类目 / 价格 / 库存 / 更新时间 */
+#view-products .content-table:has(#productsHead) th:nth-child(1),
+#view-products .content-table:has(#productsHead) td:nth-child(1){width:120px}
+#view-products .content-table:has(#productsHead) th:nth-child(2),
+#view-products .content-table:has(#productsHead) td:nth-child(2){width:132px}
+/* 店铺名完整显示：在列宽内自然换行，不省略；字号略小避免过高 */
+#view-products .content-table:has(#productsHead) td:nth-child(2){white-space:normal;word-break:break-word;font-size:11.5px;line-height:1.4}
+#view-products .content-table:has(#productsHead) th:nth-child(3),
+#view-products .content-table:has(#productsHead) td:nth-child(3){width:66px}
+#view-products .content-table:has(#productsHead) th:nth-child(4),
+#view-products .content-table:has(#productsHead) td:nth-child(4){width:264px}
+#view-products .content-table:has(#productsHead) th:nth-child(5),
+#view-products .content-table:has(#productsHead) td:nth-child(5){width:64px}
+#view-products .content-table:has(#productsHead) th:nth-child(6),
+#view-products .content-table:has(#productsHead) td:nth-child(6){width:76px}
+#view-products .content-table:has(#productsHead) th:nth-child(7),
+#view-products .content-table:has(#productsHead) td:nth-child(7){width:150px}
+/* 类目名完整显示：长类目名在列宽内换行，不溢出盖住价格列 */
+#view-products .content-table:has(#productsHead) td:nth-child(7){white-space:normal;word-break:break-word;line-height:1.35;font-size:12px}
+#view-products .content-table:has(#productsHead) th:nth-child(8),
+#view-products .content-table:has(#productsHead) td:nth-child(8){width:190px}
+#view-products .content-table:has(#productsHead) th:nth-child(9),
+#view-products .content-table:has(#productsHead) td:nth-child(9){width:120px}
+#view-products .content-table:has(#productsHead) th:nth-child(10),
+#view-products .content-table:has(#productsHead) td:nth-child(10){width:178px}
+/* 冻结左侧国家列、店铺列；表头交叉处层级最高 */
+#view-products .content-table:has(#productsHead) thead th:nth-child(1),
+#view-products .content-table:has(#productsHead) tbody td:nth-child(1){position:sticky;left:0;z-index:3;background:#fff}
+#view-products .content-table:has(#productsHead) thead th:nth-child(2),
+#view-products .content-table:has(#productsHead) tbody td:nth-child(2){position:sticky;left:120px;z-index:3;background:#fff;box-shadow:1px 0 0 var(--line-soft)}
+/* 表头行整体高于数据冻结列，纵向滚动时表头始终可见 */
+#view-products .content-table:has(#productsHead) thead th{z-index:5}
+#view-products .content-table:has(#productsHead) thead th:nth-child(1),
+#view-products .content-table:has(#productsHead) thead th:nth-child(2){z-index:6}
+/* 呼吸感 + 斑马纹 + hover；冻结列同步着色，盖住斑马纹 */
+#view-products .content-table:has(#productsHead) th,
+#view-products .content-table:has(#productsHead) td{padding:10px 12px}
+#view-products .content-table:has(#productsHead) tbody tr:nth-child(even) td{background:#fcfcfd}
+#view-products .content-table:has(#productsHead) tbody tr:hover td{background:#f4f9ff}
+#view-products .content-table:has(#productsHead) tbody tr:nth-child(even) td:nth-child(1),
+#view-products .content-table:has(#productsHead) tbody tr:nth-child(even) td:nth-child(2){background:#fcfcfd}
+#view-products .content-table:has(#productsHead) tbody tr:hover td:nth-child(1),
+#view-products .content-table:has(#productsHead) tbody tr:hover td:nth-child(2){background:#f4f9ff}
+#view-products .content-title-cell{max-width:320px;white-space:normal!important;line-height:1.45;vertical-align:middle}
+/* 商品名完整显示：去掉 line-clamp，自然换行 + word-break，不截断不加省略号 */
 #view-products .content-title-cell strong{
-  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
-  font-size:12.5px;font-weight:600;color:#2b2b2f;
+  display:block;white-space:normal;word-break:break-word;
+  font-size:11.5px;line-height:1.45;font-weight:600;color:#2b2b2f;
 }
-#view-products .content-sub{display:block;margin-top:2px;font-size:10.5px;color:var(--ink-3);word-break:break-word}
+#view-products .content-sub{display:block;margin-top:4px;font-size:10.5px;line-height:1.35;color:var(--ink-3);word-break:break-word}
 #view-products .content-notice{
   margin:0 0 12px;padding:10px 12px;border:1px solid var(--line);
   border-radius:12px;background:#fff;font-size:11.5px;line-height:1.65;color:var(--ink-2);
@@ -3216,6 +3298,8 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
 }
 #view-products .products-pager .content-meta{color:var(--ink-3)}
 #view-products .content-summary{grid-template-columns:repeat(6,minmax(130px,1fr))}
+/* KPI 汇总卡：数字与标题一并居中，与表格读法统一 */
+#view-products .content-summary .kpi{text-align:center}
 @media(max-width:1180px){#view-products .content-summary{grid-template-columns:repeat(3,minmax(140px,1fr))}}
 @media(max-width:1100px){#view-products .content-summary{grid-template-columns:repeat(3,minmax(140px,1fr))}}
 @media(max-width:680px){#view-products .content-summary{grid-template-columns:repeat(2,minmax(130px,1fr))}}
@@ -3280,6 +3364,35 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
   #view-products .content-toolbar-actions select.apps-brand-filter{max-width:130px}
   #view-products .risk-fact,#view-products .risk-advice{max-width:none}
 }
+
+/* ── 产品管理 · 字号优化（三张表 + tab）──────────────────────────────
+   ★ 全局把表格/表头定在 12.5/12px、辅助文字 10~11.5px，屏幕上看偏小。
+     这里在 #view-products 作用域内整体上调一档，形成协调的字号阶梯：
+     正文 > 表头 > 标签 > 辅助说明，KPI 主数字更醒目。
+     作用域限定产品管理页，不影响其它页面共享的 .content-tab / .kpi。 */
+/* tab 切换（.content-tab 是全局共享类，这里只放大产品管理页的） */
+#view-products .content-tab{font-size:13.5px;height:34px;padding:0 16px}
+/* 表格正文与表头 */
+#view-products .content-table{font-size:13.5px}
+#view-products .content-table thead th{font-size:13.5px;font-weight:600}
+/* 商品名 / 副标题 / SKU 明细（完整显示：不截断，字号缩小靠换行展示全） */
+#view-products .content-title-cell strong{font-size:11.5px;line-height:1.45;white-space:normal}
+#view-products .content-sub{font-size:10.5px;line-height:1.35;margin-top:4px}
+#view-products .sku-prices>summary{font-size:12px}
+#view-products .sku-price-list li{font-size:13px}
+#view-products .sku-price-sku,#view-products .sku-price-stock{font-size:11.5px}
+/* 工具栏 / 分页 / 下拉 / 提示 */
+#view-products .page-size-label,#view-products .products-risk-threshold{font-size:12.5px}
+#view-products .page-size-select,#view-products .products-risk-threshold select{font-size:13px;padding:4px 8px}
+#view-products .products-toast,#view-products .content-notice{font-size:13px}
+#view-products .products-pager .content-meta{font-size:12.5px}
+/* 状态 / 库存 / 风险标签 */
+#view-products .stock-tag,#view-products .risk-sev,#view-products .risk-tag{font-size:12.5px;padding:2px 9px}
+#view-products .risk-fact,#view-products .risk-advice{font-size:13px;line-height:1.5}
+/* KPI 汇总卡：标题 / 数字 / 说明 */
+#view-products .content-summary .kpi .label{font-size:12.5px}
+#view-products .content-summary .kpi .value{font-size:28px}
+#view-products .content-summary .kpi .kpi-sub{font-size:12px}
 
 /* ── 视频与直播 · 第二轮优化：筛选条 / 可排序表头 / 粘性表头与首列 / 刷新态 ── */
 #view-content .content-filters{
@@ -3346,6 +3459,25 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
 /* 营业额卡：金额更醒目、细体副标题放客单价，避免主次不分 */
 #ordersSummary .kpi-revenue-row .kpi .value,
 #ordersInsightsSummary .kpi-revenue-row .kpi .value{font-size:24px}
+/* ★ 双显示金额排版（作用域限定订单页，不碰 FxUi 全局、不影响其它页面）：
+   FxUi 双显示把 ¥换算(<span class=fx-cny>)与原币(<span class=fx-original>)拼在同一行，
+   窄卡片下币种掉行、两个金额挤作一团。这里让两者分行、各归其位：
+   - 通用：¥与原币分行，副行原币取消全局 margin-left、缩为小字；
+   - 单币种营业额卡(全量口径)：业务按币种分开，原币为主(上)、¥换算作副行(下)；
+   - 多币种合计卡(有效口径)：¥合计为主(上)、原币明细作副行(下)。
+   三种 FX 模式（原币/人民币/双显示）均兼容：单一 span 时 flex 布局无副作用。 */
+#ordersSummary .kpi .value,
+#ordersInsightsSummary .kpi .value{display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+#ordersSummary .kpi .value .fx-original,
+#ordersInsightsSummary .kpi .value .fx-original{margin-left:0;font-size:15px;font-weight:600;color:var(--ink-2);line-height:1.3}
+#ordersSummary .kpi .value .fx-cny,
+#ordersInsightsSummary .kpi .value .fx-cny{font-size:14px;font-weight:600}
+#ordersSummary .kpi-revenue-row .kpi .value{flex-direction:column-reverse}
+#ordersSummary .kpi-revenue-row .kpi .value .fx-original{font-size:22px;font-weight:700;color:var(--ink)}
+#ordersSummary .kpi-revenue-row .kpi .value .fx-cny{font-size:13px}
+/* 客单价副标题(kpi-sub)内的双显示：保持单行、缩小字号，避免撑高卡片 */
+#ordersSummary .kpi .kpi-sub .fx-original,
+#ordersInsightsSummary .kpi .kpi-sub .fx-original{margin-left:4px;font-size:.9em}
 @media(max-width:1100px){
   #ordersSummary .kpi-count-row,
   #ordersInsightsSummary .kpi-count-row{grid-template-columns:repeat(2,minmax(120px,1fr))}

@@ -54,6 +54,45 @@
     return fx.money(amount, currency, cnyAmount, { digits });
   }
 
+  /**
+   * 币种 → 国家。
+   * ★ Shopee 东南亚站点币种与国家严格一一对应（IDR=ID, MYR=MY, THB=TH, SGD=SG, PHP=PH, VND=VN）。
+   *   优先用后端 data.shops 里各店铺 countryCode 反推：若当前筛选只剩某国，映射更贴合实际。
+   *   映射不到时回落到内置表 —— 不编造：认不出就返回空，页面显示「—」。
+   */
+  const CURRENCY_COUNTRY = Object.freeze({
+    IDR: 'ID', MYR: 'MY', THB: 'TH', SGD: 'SG', PHP: 'PH', VND: 'VN',
+    CNY: 'CN', BRL: 'BR', MXN: 'MX', RUB: 'RU', TWD: 'TW',
+  });
+  const COUNTRY_LABEL = Object.freeze({
+    ID: '印度尼西亚', MY: '马来西亚', TH: '泰国', SG: '新加坡', PH: '菲律宾',
+    VN: '越南', CN: '中国', BR: '巴西', MX: '墨西哥', RU: '俄罗斯', TW: '中国台湾',
+  });
+
+  function countryOfCurrency(currency, data) {
+    const code = String(currency || '').trim().toUpperCase();
+    if (!code) return null;
+    // 优先：从当前返回数据里的店铺国家收敛出该币种对应的国家（多店同币种取第一个）。
+    const shops = (data && data.shops) || [];
+    for (const shop of shops) {
+      const shopCurrency = (shop && (shop.currency || shop.currencyCode)) || '';
+      if (String(shopCurrency).toUpperCase() === code && shop.countryCode) {
+        return { code: shop.countryCode, name: COUNTRY_LABEL[shop.countryCode] || shop.countryName || shop.countryCode };
+      }
+    }
+    // 回落：内置币种→国家表。
+    const fallback = CURRENCY_COUNTRY[code];
+    if (!fallback) return null;
+    return { code: fallback, name: COUNTRY_LABEL[fallback] || fallback };
+  }
+
+  /** 国家标签 HTML：代码徽标 + 中文名；认不出显示「—」。 */
+  function countryHtml(currency, data) {
+    const c = countryOfCurrency(currency, data);
+    if (!c) return '—';
+    return `<span class="orders-country-tag" title="${esc(c.name)}"><b>${esc(c.code)}</b> ${esc(c.name)}</span>`;
+  }
+
   function formatDay(value) {
     if (isMissing(value)) return '—';
     const date = new Date(value);
@@ -157,7 +196,7 @@
     if (!host) return;
     const rows = (data && data.byStatus) || [];
     if (!rows.length) {
-      host.innerHTML = '<tr><td class="empty" colspan="4">这个区间没有订单。</td></tr>';
+      host.innerHTML = '<tr><td class="empty" colspan="6">这个区间没有订单。</td></tr>';
       return;
     }
     // ★ 每一行带自己的币种 ——
@@ -165,15 +204,44 @@
     //   而状态与币种的组合可能不止一种，
     //   所以同一状态会出现好几行。
     const totalOrders = rows.reduce((sum, r) => sum + (Number(r.orders) || 0), 0);
-    host.innerHTML = rows.map(row => (
-      `<tr>
+    // ★ 按国家分组：同一国家的状态行排在一起，组头写国家 + 该组合计；
+    //   组按订单数降序。此前各国状态按订单数混排（ID/MY/TH 交错），
+    //   看不出某个国家内部各状态各占多少。
+    const groups = new Map();
+    rows.forEach(row => {
+      const country = countryOfCurrency(row.currency, data);
+      const key = country ? country.code : '__unknown__';
+      if (!groups.has(key)) {
+        groups.set(key, { key, currency: row.currency || '', rows: [], orders: 0, amountCny: 0, hasCny: false });
+      }
+      const group = groups.get(key);
+      group.rows.push(row);
+      group.orders += Number(row.orders) || 0;
+      if (row.amountCny !== null && row.amountCny !== undefined && Number.isFinite(Number(row.amountCny))) {
+        group.amountCny += Number(row.amountCny);
+        group.hasCny = true;
+      }
+    });
+    const ordered = [...groups.values()].sort((a, b) => b.orders - a.orders);
+    host.innerHTML = ordered.map(group => {
+      const head = `<tr class="orders-status-group-row">
+         <td colspan="6"><div class="orders-status-group">
+           ${group.key === '__unknown__' ? '—' : countryHtml(group.currency, data)}
+           <span class="orders-status-group-meta">${esc(group.currency || '未识别币种')} · 合计 ${esc(formatNumber(group.orders))} 单 · 折人民币 ${group.hasCny ? '¥' + esc(formatMoney(group.amountCny)) : '—'}</span>
+         </div></td>
+       </tr>`;
+      const body = group.rows.map(row => (
+        `<tr>
+         <td>${countryHtml(row.currency, data)}</td>
          <td><button type="button" class="orders-status-filter" data-status="${esc(row.status)}">${esc(statusText(row.status))}</button></td>
          <td>${esc(row.currency || '')}</td>
          <td class="num">${esc(formatNumber(row.orders))}</td>
          <td class="num">${moneyHtml(row.amount, row.currency, row.amountCny)}</td>
          <td class="num">${esc(row.orders && totalOrders ? `${((row.orders / totalOrders) * 100).toFixed(1)}%` : '—')}</td>
        </tr>`
-    )).join('');
+      )).join('');
+      return head + body;
+    }).join('');
     host.querySelectorAll('.orders-status-filter').forEach(button => {
       button.addEventListener('click', () => {
         statusFilter = statusFilter === button.dataset.status ? '' : button.dataset.status;
@@ -211,7 +279,7 @@
     if (!host) return;
     const rows = (data && data.byDay) || [];
     if (!rows.length) {
-      host.innerHTML = '<tr><td class="empty" colspan="5">这个区间没有订单。</td></tr>';
+      host.innerHTML = '<tr><td class="empty" colspan="8">这个区间没有订单。</td></tr>';
       return;
     }
     const peak = rows.reduce((max, row) => Math.max(max, Number(row.orders) || 0), 0);
@@ -220,6 +288,7 @@
       const width = peak ? Math.round((orders / peak) * 100) : 0;
       return (
         `<tr>
+           <td>${countryHtml(row.currency, data)}</td>
            <td>${esc(row.date)}</td>
            <td>${esc(row.currency || '')}</td>
            <td class="num">${esc(formatNumber(orders))}</td>
@@ -237,10 +306,11 @@
     if (!host) return;
     const rows = (data && data.rows) || [];
     if (!rows.length) {
-      host.innerHTML = '<tr><td class="empty" colspan="7">这个区间没有订单。</td></tr>';
+      host.innerHTML = '<tr><td class="empty" colspan="8">这个区间没有订单。</td></tr>';
     } else {
       host.innerHTML = rows.map(row => (
         `<tr>
+           <td>${countryHtml(row.currency, data)}</td>
            <td class="mono"><button type="button" class="orders-detail-link" data-order-sn="${esc(row.orderSn)}" data-shop-id="${esc(row.shopId)}" data-shop-name="${esc(row.shopName || '')}" title="查看订单明细与费用拆分">${esc(row.orderSn)}</button></td>
            <td>${esc(row.shopName || row.shopId)}</td>
            <td><span class="pill ${statusTone(row.orderStatus)}">${esc(statusText(row.orderStatus))}</span></td>
@@ -273,6 +343,7 @@
     renderDayTable(data);
     renderList(data);
   }
+  // 注：renderDayTable/renderList 已能收到 data（含 shops），国家列据此反推真实国家。
 
   function renderListOnly(data) {
     current = { ...(current || {}), ...(data || {}) };
@@ -340,14 +411,14 @@
          <td><div class="order-detail-item">${item.imageUrl ? `<img class="order-detail-item-thumb" src="${esc(item.imageUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}<div class="order-detail-item-text"><strong title="${esc(item.name)}">${esc(item.name)}</strong>${item.modelName ? `<small>${esc(item.modelName)}</small>` : ''}</div></div></td>
          <td class="mono">${esc(item.modelSku || item.itemSku || '—')}</td>
          <td class="num">${esc(plainCell(item.quantity))}</td>
-         <td class="num">${moneyCell(item.originalPrice, currency)}</td>
-         <td class="num">${moneyCell(item.sellingPrice, currency)}</td>
+         <td class="num">${moneyCell(item.originalPrice, currency, item.originalPriceCny)}</td>
+         <td class="num">${moneyCell(item.sellingPrice, currency, item.sellingPriceCny)}</td>
          <td class="num">${moneyCell(item.discountedPrice, currency, item.discountedPriceCny)}</td>
-         <td class="num">${moneyCell(item.sellerDiscount, currency)}</td>
-         <td class="num">${moneyCell(item.shopeeDiscount, currency)}</td>
-         <td class="num">${moneyCell(item.voucherSeller, currency)}</td>
-         <td class="num">${moneyCell(item.voucherShopee, currency)}</td>
-         <td class="num">${moneyCell(item.amsCommission, currency)}</td>
+         <td class="num">${moneyCell(item.sellerDiscount, currency, item.sellerDiscountCny)}</td>
+         <td class="num">${moneyCell(item.shopeeDiscount, currency, item.shopeeDiscountCny)}</td>
+         <td class="num">${moneyCell(item.voucherSeller, currency, item.voucherSellerCny)}</td>
+         <td class="num">${moneyCell(item.voucherShopee, currency, item.voucherShopeeCny)}</td>
+         <td class="num">${moneyCell(item.amsCommission, currency, item.amsCommissionCny)}</td>
          <td>${item.activityType ? esc(item.activityType) : '—'}</td>
        </tr>`
     )).join('');
@@ -373,7 +444,10 @@
     const rows = [];
     for (const group of groups || []) {
       for (const row of (group && group.rows) || []) {
-        rows.push({ key: row.key, label: row.label, value: row.value, kind: row.kind, group: group.label });
+        // ★ 必须透传后端 attachDetailCny 算好的 valueCny ——
+        //   否则费用行显示时 feeValueCell 拿不到换算值，
+        //   明明汇率已配好，整列却误报「未配置汇率」。
+        rows.push({ key: row.key, label: row.label, value: row.value, valueCny: row.valueCny, kind: row.kind, group: group.label });
       }
     }
     return rows;

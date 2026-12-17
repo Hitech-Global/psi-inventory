@@ -149,14 +149,31 @@
   function fmtMoney(v) {
     return '¥' + (Number(v) || 0).toFixed(2);
   }
+  function fmtAmount(v) {
+    return Number(v || 0).toLocaleString('zh-CN', { maximumFractionDigits: 2 });
+  }
+  // 广告花费：人民币折算值是主值，原币写在第二行方便核对；缺汇率显示「—」而不是 ¥0.00。
+  function moneyCell(row) {
+    const original = row.currency
+      ? `${fmtAmount(row.expense)} ${esc(row.currency)}`
+      : fmtAmount(row.expense);
+    if (row.expenseCny === null || row.expenseCny === undefined) {
+      return `<td>—<div class="opt-kpi-note">${original}（未配置汇率）</div></td>`;
+    }
+    return `<td>${fmtMoney(row.expenseCny)}<div class="opt-kpi-note">${original}</div></td>`;
+  }
 
   function decisionHtml(board, settings) {
     const wasteRows = (board.waste || []).map(r =>
-      `<tr><td>${esc(r.shopId)}</td><td>${esc(r.itemId)}</td><td>${fmtMoney(r.expense)}</td><td>${fmtNum(r.clicks)}</td><td>${fmtNum(r.orders)}</td></tr>`
-    ).join('') || '<tr><td colspan="5" class="empty">近 ${board.windowDays} 天没有「花了钱零订单」的商品。</td></tr>';
+      `<tr><td>${esc(r.shopId)}</td><td>${esc(r.itemId)}</td>${moneyCell(r)}<td>${fmtNum(r.clicks)}</td><td>${fmtNum(r.orders)}</td></tr>`
+    ).join('') || `<tr><td colspan="5" class="empty">近 ${board.windowDays} 天没有「花了钱零订单」的商品。</td></tr>`;
     const scaleRows = (board.scale || []).map(r =>
-      `<tr><td>${esc(r.shopId)}</td><td>${esc(r.itemId)}</td><td>${r.roas.toFixed(2)}</td><td>${fmtMoney(r.expense)}</td><td>${fmtNum(r.orders)}</td></tr>`
+      `<tr><td>${esc(r.shopId)}</td><td>${esc(r.itemId)}</td><td>${r.roas.toFixed(2)}</td>${moneyCell(r)}<td>${fmtNum(r.orders)}</td></tr>`
     ).join('') || `<tr><td colspan="5" class="empty">近 ${board.windowDays} 天没有 ROAS ≥ 3 的商品。</td></tr>`;
+    const missingCurrencies = (board.fx && board.fx.missingCurrencies) || [];
+    const missingNote = missingCurrencies.length
+      ? `<div class="opt-kpi-note">未配置汇率：${missingCurrencies.map(esc).join('、')}（这些币种的花费未折算，显示原币）</div>`
+      : '';
     const settingRows = (settings.campaigns || []).slice(0, 10).map(r =>
       `<tr><td>${esc(r.shopId)}</td><td>${esc(r.campaignId)}</td><td>${r.changes}</td><td>${r.lastChangeAt ? esc(r.lastChangeAt.slice(0, 10)) : '—'}</td></tr>`
     ).join('') || '<tr><td colspan="4" class="empty">近 30 天没有频繁改设置的广告组。</td></tr>';
@@ -171,15 +188,16 @@
       <div class="opt-two-col">
         <div>
           <div class="opt-subhead waste">浪费花费榜 · 建议暂停/降出价</div>
-          <div class="table-wrap"><table><thead><tr><th>店铺</th><th>商品</th><th>花费</th><th>点击</th><th>订单</th></tr></thead><tbody>${wasteRows}</tbody></table></div>
+          <div class="table-wrap"><table><thead><tr><th>店铺</th><th>商品</th><th>花费（折人民币）</th><th>点击</th><th>订单</th></tr></thead><tbody>${wasteRows}</tbody></table></div>
         </div>
         <div>
           <div class="opt-subhead scale">放量候选 · ROAS ≥ 3</div>
-          <div class="table-wrap"><table><thead><tr><th>店铺</th><th>商品</th><th>ROAS</th><th>花费</th><th>订单</th></tr></thead><tbody>${scaleRows}</tbody></table></div>
+          <div class="table-wrap"><table><thead><tr><th>店铺</th><th>商品</th><th>ROAS</th><th>花费（折人民币）</th><th>订单</th></tr></thead><tbody>${scaleRows}</tbody></table></div>
         </div>
       </div>
       <div class="opt-subhead">设置变更回溯 · 频繁改设置的广告组</div>
       <div class="table-wrap"><table><thead><tr><th>店铺</th><th>广告组</th><th>变更次数</th><th>最近变更</th></tr></thead><tbody>${settingRows}</tbody></table></div>
+      ${missingNote}
       <div class="opt-limitation-inline">${esc(board.limitations[0])} ${esc(settings.hint)}</div>
     </section>`;
   }
@@ -211,6 +229,22 @@
   // ── P1-② 费用闭环（orders 视图）────────────────────────────
   function feeHtml(data) {
     const coverage = data.coverage === null ? '—' : (data.coverage * 100).toFixed(1) + '%';
+    // ★ 佣金合计 = 逐币种按当前汇率折算后的人民币合计；
+    //   null 表示没有任何币种能折算（汇率没配），显示「—」而不是 0。
+    const commission = (data.commissionTotal === null || data.commissionTotal === undefined)
+      ? '—'
+      : fmtMoney(data.commissionTotal);
+    // 原币明细：方便核对人民币合计是怎么来的（按金额从大到小）。
+    const byCur = data.commissionByCurrency || {};
+    const parts = Object.keys(byCur)
+      .filter(code => Number(byCur[code]) !== 0)
+      .sort((a, b) => Number(byCur[b]) - Number(byCur[a]))
+      .map(code => `${Number(byCur[code]).toLocaleString('zh-CN', { maximumFractionDigits: 2 })} ${esc(code)}`);
+    const detail = parts.length ? `<div class="opt-kpi-note">${parts.join(' · ')}</div>` : '';
+    const missingCurrencies = (data.fx && data.fx.missingCurrencies) || [];
+    const missingNote = missingCurrencies.length
+      ? `<div class="opt-kpi-note">未配置汇率：${missingCurrencies.map(esc).join('、')}（未计入合计）</div>`
+      : '';
     return `<section class="panel opt-panel" id="optFeePanel">
       <div class="panel-head">
         <div><h2>订单费用与可算利润</h2><p>费用不是全量覆盖。只有费用齐全的订单才进利润计算，缺失的不能当 0 成本。</p></div>
@@ -220,7 +254,7 @@
         <div><span>订单总数</span><b>${data.ordersCount}</b></div>
         <div><span>有费用记录</span><b>${data.feeCount}</b></div>
         <div><span>费用覆盖率</span><b>${coverage}</b></div>
-        <div><span>佣金合计</span><b>${fmtMoney(data.commissionTotal)}</b></div>
+        <div><span>佣金合计（折人民币）</span><b>${commission}</b>${detail}${missingNote}</div>
       </div>
       <div class="opt-limitation-inline">${esc(data.hint)} ${(data.limitations || []).map(esc).join(' ')}</div>
     </section>`;

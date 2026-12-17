@@ -70,6 +70,21 @@
     ['summaryAdSpendRate','broadAcos',pct2,null,'pp','lower'],
     ['summaryAov','aov',money2,null,'relative','higher'],
   ];
+  const SUMMARY_DIRECT_METRICS = [
+    ['summaryDirectOrders','directOrders',int,int,'relative','higher'],
+    ['summaryDirectUnits','directUnits',int,int,'relative','higher'],
+    ['summaryDirectGmv','directGmv',money2,money2,'relative','higher'],
+    ['summaryDirectRoas','directRoas',fixed2,null,'absolute','higher'],
+    ['summaryDirectCvr','directCvr',pct2,null,'pp','higher'],
+    ['summaryDirectAcos','directAcos',pct2,null,'pp','lower'],
+  ];
+  const SUMMARY_EXTRA_METRICS = [
+    ['summaryCpc','cpc',money2,null,'relative','lower'],
+    ['summaryCostPerConversion','costPerConversion',money2,null,'relative','lower'],
+    ['summaryCostPerDirectConversion','costPerDirectConversion',money2,null,'relative','lower'],
+    ['summaryVoucherAmount','voucherAmount',money2,null,'relative','higher'],
+    ['summaryVoucheredSales','voucheredSales',money2,null,'relative','higher'],
+  ];
 
   function summaryModel(raw = {}) {
     const orders = present(raw.broadOrders) ? Number(raw.broadOrders) : null;
@@ -119,8 +134,18 @@
 
   const OVERVIEW_METRICS = [
     ['impressions','impressions',int],['clicks','clicks',int],['ctr','ctr',pct2],['conversions','broadOrders',int],
-    ['itemsSold','broadUnits',int],['gmv','broadGmv',money2],['expense','expense',money2],['roas','broadRoas',fixed2],
+    ['itemsSold','broadUnits',int],['directConversions','directOrders',int],['directItemsSold','directUnits',int],
+    ['gmv','broadGmv',money2],['directGmv','directGmv',money2],['expense','expense',money2],['cpc','cpc',money2],
+    ['roas','broadRoas',fixed2],['directRoas','directRoas',fixed2],['acos','broadAcos',pct2],['directAcos','directAcos',pct2],
+    ['costPerConversion','costPerConversion',money2],['costPerDirectConversion','costPerDirectConversion',money2],
     ['voucherAmount','voucherAmount',money2],['voucheredSales','voucheredSales',money2],['addToCart','addToCart',int],['addToCartRate','addToCartRate',pct2],
+  ];
+  const OVERVIEW_COLS = OVERVIEW_METRICS.length + 1;
+  const HOURLY_OVERVIEW_METRICS = [
+    ['impressions','impressions',int],['clicks','clicks',int],['ctr','ctr',pct2],
+    ['conversions','broadOrders',int],['directConversions','directOrders',int],
+    ['gmv','broadGmv',money2],['directGmv','directGmv',money2],['expense','expense',money2],
+    ['cpc','cpc',money2],['roas','broadRoas',fixed2],['directRoas','directRoas',fixed2],
   ];
   const SUPPLEMENTAL_OVERVIEW_KEYS = new Set(['voucherAmount','voucheredSales','addToCart','addToCartRate']);
   function supplementalStatus(data, key) {
@@ -269,6 +294,17 @@
       .product-card-detail-modal-body .ad-group-modal-content .table-wrap{max-height:56vh;overflow:auto;border:1px solid #ececef;border-radius:12px}
       .ad-group-item-name{display:flex;flex-direction:column;gap:2px;min-width:190px;text-align:left}.ad-group-item-name strong{font-size:12px}.ad-group-item-name small{font-size:10px;color:#86868b;white-space:normal}
       .product-card-source{font-size:10px;color:#86868b}.ads-type-tabs{margin-bottom:10px}
+      .product-ad-detail-section{margin-top:18px}
+      .product-ad-detail-section .panel-head{padding:0 0 8px;border-bottom:1px solid #ececef;margin-bottom:10px}
+      .product-ad-detail-section .panel-head h4{margin:0;font-size:13px}
+      .product-ad-detail-section .panel-head p{margin:2px 0 0;font-size:10px;color:#86868b}
+      .product-ad-detail-section .table-wrap{max-height:320px;overflow:auto;border:1px solid #ececef;border-radius:10px}
+      .product-ad-settings-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px 16px}
+      .product-ad-setting{font-size:11px;color:#6e6e73}
+      .product-ad-setting strong{display:block;color:#1d1d1f;font-size:12px;font-weight:600;margin-top:2px;word-break:break-word}
+      .product-ad-detail-modal-body .product-ad-detail-section .table-wrap{max-height:320px}
+      .ad-group-detail-meta{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0 0 10px;font-size:11px;color:#6e6e73}
+      .ad-group-detail-meta strong{color:#1d1d1f}
       @media(max-width:800px){.product-card-parent{align-items:flex-start;flex-direction:column}.product-card-summary .kpi-grid{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}.product-card-detail-modal-backdrop{padding:12px}.product-card-detail-modal,.product-card-detail-modal[data-detail-variant="group"]{width:100%;max-height:86vh;border-radius:16px}.product-card-detail-modal-body{padding:14px}}
     `;
     document.head.appendChild(style);
@@ -387,6 +423,7 @@
       overview.className = 'product-card-overview';
       overview.innerHTML = `
         <section id="productCardSummaryV2" class="product-card-summary"></section>
+        <div id="productCardEvidenceV2" class="product-card-source"></div>
         <section class="product-card-daily-panel">
           <div class="panel-head">
             <div><h2>每日明细</h2><p>店铺级 Product Ads 汇总 · 环比上一日</p></div>
@@ -394,7 +431,17 @@
           </div>
           <div class="table-wrap"><table>
             <thead><tr><th>日期</th>${OVERVIEW_METRICS.map(([labelKey]) => `<th>${esc(sl(labelKey))}</th>`).join('')}</tr></thead>
-            <tbody id="productCardDailyRowsV2"><tr><td colspan="13" class="empty">选择店铺后读取 Product Card 总览。</td></tr></tbody>
+            <tbody id="productCardDailyRowsV2"><tr><td colspan="${OVERVIEW_COLS}" class="empty">选择店铺后读取 Product Card 总览。</td></tr></tbody>
+          </table></div>
+        </section>
+        <section class="product-card-daily-panel">
+          <div class="panel-head">
+            <div><h2>分时表现</h2><p>按小时汇总 · 店铺内单品广告 · 所选周期</p></div>
+            <span id="productCardHourlyCoverageV2" class="pill neutral">等待数据</span>
+          </div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>${esc(sl('hour'))}</th>${HOURLY_OVERVIEW_METRICS.map(([labelKey]) => `<th>${esc(sl(labelKey))}</th>`).join('')}</tr></thead>
+            <tbody id="productCardHourlyRowsV2"><tr><td colspan="${HOURLY_OVERVIEW_METRICS.length + 1}" class="empty">选择店铺后读取分时表现。</td></tr></tbody>
           </table></div>
         </section>`;
       gmsPanel.insertBefore(overview, gmsPanel.firstChild);
@@ -980,10 +1027,16 @@
     const summary = $('#productCardSummaryV2');
     const rowsEl = $('#productCardDailyRowsV2');
     const coverage = $('#productCardCoverageV2');
+    const evidenceEl = $('#productCardEvidenceV2');
+    const hourlyRowsEl = $('#productCardHourlyRowsV2');
+    const hourlyCoverage = $('#productCardHourlyCoverageV2');
     if (!summary || !rowsEl || !coverage) return;
     if (!ctx.shopId || !ctx.startDate || !ctx.endDate) {
       summary.innerHTML = '';
-      rowsEl.innerHTML = '<tr><td colspan="13" class="empty">请选择单个店铺与日期范围。</td></tr>';
+      if (evidenceEl) evidenceEl.textContent = '';
+      rowsEl.innerHTML = `<tr><td colspan="${OVERVIEW_COLS}" class="empty">请选择单个店铺与日期范围。</td></tr>`;
+      if (hourlyRowsEl) hourlyRowsEl.innerHTML = `<tr><td colspan="${HOURLY_OVERVIEW_METRICS.length + 1}" class="empty">请选择单个店铺与日期范围。</td></tr>`;
+      if (hourlyCoverage) hourlyCoverage.textContent = '等待店铺';
       coverage.textContent = '等待店铺';
       return;
     }
@@ -1008,12 +1061,43 @@
     const efficiencyCards = SUMMARY_EFFICIENCY_METRICS
       .map(config => summaryCardHtml(config, current, previous, days, data))
       .join('');
+    const directCards = SUMMARY_DIRECT_METRICS
+      .map(config => summaryCardHtml(config, current, previous, days, data))
+      .join('');
+    const extraCards = SUMMARY_EXTRA_METRICS
+      .map(config => summaryCardHtml(config, current, previous, days, data))
+      .join('');
     summary.innerHTML = `
       <div class="kpi-grid product-card-primary-metrics">${primaryCards}</div>
       <div class="product-card-summary-divider" aria-hidden="true"></div>
-      <div class="kpi-grid product-card-efficiency-metrics">${efficiencyCards}</div>`;
+      <div class="kpi-grid product-card-efficiency-metrics">${efficiencyCards}</div>
+      <div class="product-card-summary-divider" aria-hidden="true"></div>
+      <div class="kpi-grid product-card-efficiency-metrics">${directCards}${extraCards}</div>`;
+    if (evidenceEl) {
+      const attribution = data.attribution || {};
+      const ev = data.exactEvidence;
+      const parts = [
+        `数据口径：${data.sourceEndpoint || data.source || '—'}`,
+        `商品广告花费 ${money2(attribution.productAds?.expense)}`,
+        `全店推花费 ${money2(attribution.gms?.expense)}`,
+        `未归因花费 ${money2(attribution.unattributed?.expense)}`,
+        `未归因曝光 ${int(attribution.unattributed?.impressions)}`,
+      ];
+      if (ev) parts.push(`补充证据：${ev.sourceFormat || '—'}${ev.sourceRef ? `（${ev.sourceRef}）` : ''}`);
+      evidenceEl.textContent = parts.join(' · ');
+    }
+    const hourly = data.hourly || [];
+    if (hourlyCoverage) {
+      hourlyCoverage.textContent = hourly.length ? `${hourly.length} 个时段` : '暂无分时数据';
+      hourlyCoverage.className = `pill ${hourly.length ? 'good' : 'warn'}`;
+    }
+    if (hourlyRowsEl) {
+      hourlyRowsEl.innerHTML = hourly.length
+        ? hourly.map(row => `<tr><td>${String(row.hour).padStart(2, '0')}:00</td>${HOURLY_OVERVIEW_METRICS.map(([, key, formatter]) => metricTd(row[key], formatter)).join('')}</tr>`).join('')
+        : `<tr><td colspan="${HOURLY_OVERVIEW_METRICS.length + 1}" class="empty">当前周期暂无小时级广告表现（同步任务运行后展示）。</td></tr>`;
+    }
     if (!data.dataAvailable) {
-      rowsEl.innerHTML = '<tr><td colspan="13" class="empty">当前周期暂无 Product Card 店铺级汇总。</td></tr>';
+      rowsEl.innerHTML = `<tr><td colspan="${OVERVIEW_COLS}" class="empty">当前周期暂无 Product Card 店铺级汇总。</td></tr>`;
       return;
     }
     const dayMap = new Map([...priorDaily, ...daily].map(row => [row.eventDate, row]));
@@ -1154,6 +1238,76 @@
     }
   }
 
+  function recommendedRoiCell(roi) {
+    if (!roi) return '—';
+    const lower = roi.lower && roi.lower.value;
+    const exact = roi.exact && roi.exact.value;
+    const upper = roi.upper && roi.upper.value;
+    if (!present(lower) && !present(exact) && !present(upper)) return '—';
+    const range = `${present(lower) ? fixed2(lower) : '—'} ~ ${present(upper) ? fixed2(upper) : '—'}`;
+    return present(exact) ? `${range} <small class="muted">(${fixed2(exact)})</small>` : range;
+  }
+
+  function detailSection(title, subtitle, body) {
+    return `<section class="product-ad-detail-section">
+      <div class="panel-head"><div><h4>${esc(title)}</h4>${subtitle ? `<p>${esc(subtitle)}</p>` : ''}</div></div>
+      ${body}
+    </section>`;
+  }
+
+  function plainTd(value, formatter) {
+    return `<td data-sort-value="${present(value) ? Number(value) : ''}">${formatter(value)}</td>`;
+  }
+
+  function settingHistoryTable(rows) {
+    if (!rows.length) return '<div class="empty-inline">暂无设置变更历史。</div>';
+    const fieldLabels = { status: '状态', biddingMethod: '竞价方式', campaignBudget: '日预算', targetRoas: '目标 ROAS' };
+    return `<div class="table-wrap"><table><thead><tr>
+      <th>时间</th><th>状态</th><th>${sl('biddingMethod')}</th><th>${sl('dailyBudget')}</th><th>${sl('targetRoas')}</th><th>变更</th>
+    </tr></thead><tbody>${rows.map(row => `<tr>
+      <td>${esc(String(row.observedAt || '').slice(0, 19).replace('T', ' '))}</td>
+      <td>${esc(row.status || '—')}</td>
+      <td>${esc(row.biddingMethod || '—')}</td>
+      <td>${plainTd(row.campaignBudget, money2)}</td>
+      <td>${plainTd(row.targetRoas, fixed2)}</td>
+      <td>${row.changedFields && row.changedFields.length ? esc(row.changedFields.map(key => fieldLabels[key] || key).join('、')) : '—'}</td>
+    </tr>`).join('')}</tbody></table></div>`;
+  }
+
+  function dailyTable(rows) {
+    if (!rows.length) return '<div class="empty-inline">当前周期暂无每日表现数据。</div>';
+    return `<div class="table-wrap"><table><thead><tr>
+      <th>日期</th><th>${sl('impressions')}</th><th>${sl('clicks')}</th><th>${sl('ctr')}</th>
+      <th>${sl('conversions')}</th><th>${sl('directConversions')}</th><th>${sl('conversionRate')}</th><th>${sl('directConversionRate')}</th>
+      <th>${sl('itemsSold')}</th><th>${sl('directItemsSold')}</th><th>${sl('gmv')}</th><th>${sl('directGmv')}</th>
+      <th>${sl('expense')}</th><th>CPC</th><th>${sl('costPerConversion')}</th><th>${sl('costPerDirectConversion')}</th>
+      <th>${sl('roas')}</th><th>${sl('directRoas')}</th><th>${sl('acos')}</th><th>${sl('directAcos')}</th>
+      <th>${sl('addToCart')}</th><th>${sl('addToCartRate')}</th><th>${sl('voucherAmount')}</th><th>${sl('voucheredSales')}</th>
+    </tr></thead><tbody>${rows.map(row => {
+      const r = row.performance || row;
+      return `<tr><td>${esc(row.eventDate || row.event_date || '—')}</td>
+        ${plainTd(r.impressions, int)}${plainTd(r.clicks, int)}${plainTd(r.ctr, pct2)}
+        ${plainTd(r.broadOrders, int)}${plainTd(r.directOrders, int)}${plainTd(r.broadCvr, pct2)}${plainTd(r.directCvr, pct2)}
+        ${plainTd(r.broadUnits, int)}${plainTd(r.directUnits, int)}${plainTd(r.broadGmv, money2)}${plainTd(r.directGmv, money2)}
+        ${plainTd(r.expense, money2)}${plainTd(r.cpc, money2)}${plainTd(r.costPerConversion, money2)}${plainTd(r.costPerDirectConversion, money2)}
+        ${plainTd(r.broadRoas, fixed2)}${plainTd(r.directRoas, fixed2)}${plainTd(r.broadAcos, pct2)}${plainTd(r.directAcos, pct2)}
+        ${plainTd(r.addToCart, int)}${plainTd(r.addToCartRate, pct2)}${plainTd(r.voucherAmount, money2)}${plainTd(r.voucheredSales, money2)}</tr>`;
+    }).join('')}</tbody></table></div>`;
+  }
+
+  function hourlyTable(rows) {
+    if (!rows.length) return '<div class="empty-inline">当前周期暂无小时级表现数据。</div>';
+    return `<div class="table-wrap"><table><thead><tr>
+      <th>日期</th><th>${sl('hour')}</th><th>${sl('impressions')}</th><th>${sl('clicks')}</th><th>${sl('ctr')}</th>
+      <th>${sl('conversions')}</th><th>${sl('directConversions')}</th><th>${sl('gmv')}</th><th>${sl('directGmv')}</th>
+      <th>${sl('expense')}</th><th>CPC</th><th>${sl('roas')}</th><th>${sl('directRoas')}</th>
+    </tr></thead><tbody>${rows.map(row => `<tr>
+      <td>${esc(row.eventDate || '—')}</td><td>${String(row.hour).padStart(2, '0')}:00</td>
+      ${plainTd(row.impressions, int)}${plainTd(row.clicks, int)}${plainTd(row.ctr, pct2)}
+      ${plainTd(row.broadOrders, int)}${plainTd(row.directOrders, int)}${plainTd(row.broadGmv, money2)}${plainTd(row.directGmv, money2)}
+      ${plainTd(row.expense, money2)}${plainTd(row.cpc, money2)}${plainTd(row.broadRoas, fixed2)}${plainTd(row.directRoas, fixed2)}</tr>`).join('')}</tbody></table></div>`;
+  }
+
   async function loadProductAdDetailV2(type, campaignId, opener = null) {
     const ctx = selectedContext();
     if (!ctx.shopId) return;
@@ -1182,6 +1336,64 @@
     const p = type === 'manual' ? (d.performance || {}) : (d.campaign || {});
     const setting = data.latestSetting || {};
     const primaryAction = Array.isArray(d.actions) ? d.actions[0] : null;
+    const detailItems = type === 'manual' ? (data.items || []) : (d.items || []);
+    const daily = data.daily || [];
+    const hourly = data.hourly || [];
+    const settingHistory = data.settingHistory || [];
+    const deletedItems = data.deletedItems || [];
+    const settingFields = [
+      ['状态', setting.status || '—'],
+      [sl('biddingMethod'), setting.biddingMethod || data.campaign?.biddingMethod || '—'],
+      [sl('dailyBudget'), money2(setting.campaignBudget)],
+      [sl('targetRoas'), fixed2(setting.targetRoas ?? p.targetRoas)],
+      [sl('placement'), setting.campaignPlacement || data.campaign?.campaignPlacement || '—'],
+      setting.enhancedCpc !== undefined && setting.enhancedCpc !== null
+        ? ['增强 CPC', String(setting.enhancedCpc)]
+        : null,
+      setting.selectedKeywordCount !== undefined && setting.selectedKeywordCount !== null
+        ? ['已选关键词数', int(setting.selectedKeywordCount)]
+        : null,
+      p.breakEvenRoas || d.breakEvenRoas
+        ? [sl('breakEvenRoas'), fixed2(p.breakEvenRoas || d.breakEvenRoas)]
+        : null,
+      setting.observedAt
+        ? ['设置更新时间', String(setting.observedAt).slice(0, 19).replace('T', ' ')]
+        : null,
+    ].filter(Boolean);
+    const settingHtml = `<div class="product-ad-settings-grid">${settingFields.map(([label, value]) => `<div class="product-ad-setting">${esc(label)}<strong>${esc(value)}</strong></div>`).join('')}</div>`;
+    const metricCards = [
+      kpi(sl('conversions'), int(p.broadOrders), `${sl('directConversions')} ${int(p.directOrders)}`),
+      kpi(sl('roas'), fixed2(p.broadRoas), `${sl('directRoas')} ${fixed2(p.directRoas)}`),
+      kpi(sl('ctr'), pct2(p.ctr), `${int(p.clicks)} ${sl('clicks')}`),
+      kpi(sl('conversionRate'), pct2(p.broadCvr), `${sl('directConversionRate')} ${pct2(p.directCvr)}`),
+      kpi(sl('expense'), money2(p.expense), `${ctx.startDate} → ${ctx.endDate}`),
+      kpi('CPC', money2(p.cpc), `${sl('clicks')} ${int(p.clicks)}`),
+      kpi(sl('costPerConversion'), money2(p.costPerConversion), `${sl('costPerDirectConversion')} ${money2(p.costPerDirectConversion)}`),
+      kpi(sl('itemsSold'), int(p.broadUnits), `${sl('directItemsSold')} ${int(p.directUnits)}`),
+      kpi(sl('gmv'), money2(p.broadGmv), `${sl('directGmv')} ${money2(p.directGmv)}`),
+      kpi(sl('acos'), pct2(p.broadAcos), `${sl('directAcos')} ${pct2(p.directAcos)}`),
+      kpi(sl('addToCart'), int(p.addToCart), `${sl('addToCartRate')} ${pct2(p.addToCartRate)}`),
+      kpi(sl('voucherAmount'), money2(p.voucherAmount), `${sl('voucheredSales')} ${money2(p.voucheredSales)}`),
+      kpi(sl('targetRoas'), type === 'auto' ? (p.targetRoas == null ? '—' : fixed2(p.targetRoas)) : (setting.targetRoas == null ? '—' : fixed2(setting.targetRoas))),
+    ].join('');
+    const manualItemsTable = detailItems.length ? `<div class="table-wrap"><table><thead><tr>
+        <th>${sl('productId')}</th><th>${sl('productName')}</th><th>SKU</th><th>${sl('membershipState')}</th>
+        <th>${sl('recommendedRoi')}</th><th>${sl('breakEvenRoas')}</th><th>${sl('status')}</th>
+      </tr></thead><tbody>${detailItems.map(item => `<tr>
+        <td>${esc(item.itemId)}</td><td>${esc(item.itemName || '—')}</td><td>${esc(item.itemSku || '—')}</td>
+        <td>${esc(item.membershipState || '—')}${item.eventDate ? `<small class="muted"> ${esc(String(item.eventDate).slice(0, 10))}</small>` : ''}</td>
+        <td>${recommendedRoiCell(item.recommendedRoi)}</td>
+        <td>${present(item.breakEvenRoas) && Number(item.breakEvenRoas) > 0 ? fixed2(item.breakEvenRoas) : '—'}</td>
+        <td>${esc(item.autoProductStatus || '—')}</td>
+      </tr>`).join('')}</tbody></table></div>`
+      : '<div class="empty-inline">当前周期没有关联商品记录。</div>';
+    const deletedHtml = type === 'auto' && deletedItems.length
+      ? detailSection(sl('deletedItems'), 'GMS API · list_gms_user_deleted_item', `<div class="table-wrap"><table><thead><tr>
+          <th>${sl('productId')}</th><th>${sl('productName')}</th><th>SKU</th><th>${sl('status')}</th>
+        </tr></thead><tbody>${deletedItems.map(item => `<tr>
+          <td>${esc(item.itemId)}</td><td>${esc(item.itemName || '—')}</td><td>${esc(item.itemSku || '—')}</td>
+          <td>已从全店推移除</td></tr>`).join('')}</tbody></table></div>`)
+      : '';
     const detailHtml = `
       <div class="product-ad-detail-head">
         <div><div class="section-label">${type === 'manual' ? 'SINGLE PRODUCT AD' : 'SHOP-WIDE PRODUCT AD'}</div>
@@ -1189,15 +1401,14 @@
           <p>${type === 'auto' ? 'GMV Max · GMS API' : (esc(setting.campaignPlacement || data.campaign?.campaignPlacement || '—') + ' · ' + esc(setting.biddingMethod || data.campaign?.biddingMethod || '—'))}</p>
         </div><span class="pill neutral">${esc(d.primarySignal || primaryAction?.title || '—')}</span>
       </div>
-      <div class="product-ad-detail-metrics">
-        ${kpi(sl('conversions'), int(p.broadOrders), `${sl('directConversions')} ${int(p.directOrders)}`)}
-        ${kpi(sl('roas'), fixed2(p.broadRoas), `${sl('directRoas')} ${fixed2(p.directRoas)}`)}
-        ${kpi(sl('ctr'), pct2(p.ctr), `${int(p.clicks)} ${sl('clicks')}`)}
-        ${kpi(sl('conversionRate'), pct2(p.broadCvr), `${sl('directConversionRate')} ${pct2(p.directCvr)}`)}
-        ${kpi(sl('expense'), money2(p.expense), `${ctx.startDate} → ${ctx.endDate}`)}
-        ${kpi('Target ROAS', type === 'auto' ? (p.targetRoas == null ? '—' : fixed2(p.targetRoas)) : (setting.targetRoas == null ? '—' : fixed2(setting.targetRoas)))}
-      </div>
+      <div class="product-ad-detail-metrics">${metricCards}</div>
       <div class="product-ad-action"><strong>下一步</strong><span>${esc(type === 'auto' ? (primaryAction?.action || '继续观察。') : (d.action || '继续观察。'))}</span></div>
+      ${detailSection('设置详情', 'Shopee API · get_product_level_campaign_setting_info', settingHtml)}
+      ${type === 'manual' ? detailSection(sl('itemList'), `Shopee API · 关联商品与建议 ROAS · ${int(detailItems.length)} 个`, manualItemsTable) : ''}
+      ${detailSection(sl('dailyPerformance'), `${ctx.startDate} → ${ctx.endDate}`, dailyTable(daily))}
+      ${detailSection(sl('hourlyPerformance'), `Shopee API · get_product_campaign_hourly_performance · ${int(hourly.length)} 条`, hourlyTable(hourly))}
+      ${detailSection(sl('settingHistory'), `Shopee API · get_product_level_campaign_setting_info 快照 · ${int(settingHistory.length)} 条`, settingHistoryTable(settingHistory))}
+      ${deletedHtml}
       ${type === 'auto' ? `<div class="skill-analysis-toolbar"><button type="button" class="primary" data-generate-skill-analysis="${campaignId}">生成分析</button></div><div class="skill-report-host"></div>` : ''}`;
     if (type === 'manual') {
       openDetailModal({
@@ -1221,6 +1432,7 @@
           <th>${sl('costPerConversion')}</th><th>${sl('costPerDirectConversion')}</th><th>${sl('itemsSold')}</th><th>${sl('directItemsSold')}</th>
           <th>${sl('gmv')}</th><th>${sl('directGmv')}</th><th>${sl('expense')}</th><th>${sl('roas')}</th><th>${sl('directRoas')}</th><th>${sl('acos')}</th><th>${sl('directAcos')}</th>
           <th>${sl('voucherAmount')}</th><th>${sl('voucheredSales')}</th>
+          <th>${sl('recommendedRoi')}</th><th>${sl('breakEvenRoas')}</th>
         </tr></thead><tbody>${items.map((item, itemIndex) => {
           const q = previousMap.get(Number(item.itemId)) || {};
           return `<tr><td>${int(itemIndex + 1)}</td><td><div class="ad-group-item-name"><strong>${esc(item.itemName || ('#' + item.itemId))}</strong><small>${esc(item.itemSku || '')}</small></div></td><td>${esc(item.itemId)}</td>
@@ -1229,7 +1441,9 @@
             ${metricTd(item.costPerConversion, money2, q.costPerConversion)}${metricTd(item.costPerDirectConversion, money2, q.costPerDirectConversion)}
             ${metricTd(item.broadUnits, int, q.broadUnits)}${metricTd(item.directUnits, int, q.directUnits)}${metricTd(item.broadGmv, money2, q.broadGmv)}${metricTd(item.directGmv, money2, q.directGmv)}
             ${metricTd(item.expense, money2, q.expense)}${metricTd(item.broadRoas, fixed2, q.broadRoas)}${metricTd(item.directRoas, fixed2, q.directRoas)}${metricTd(item.broadAcos, pct2, q.broadAcos)}${metricTd(item.directAcos, pct2, q.directAcos)}
-            ${metricTd(item.voucherAmount, money2, q.voucherAmount)}${metricTd(item.voucheredSales, money2, q.voucheredSales)}</tr>`;
+            ${metricTd(item.voucherAmount, money2, q.voucherAmount)}${metricTd(item.voucheredSales, money2, q.voucheredSales)}
+            <td>${recommendedRoiCell(item.recommendedRoi)}</td>
+            <td>${present(item.breakEvenRoas) && Number(item.breakEvenRoas) > 0 ? fixed2(item.breakEvenRoas) : '—'}</td></tr>`;
         }).join('')}</tbody></table></div>`
         : '<div class="empty-inline">当前周期没有 GMS 商品层表现。</div>';
     }
@@ -1247,9 +1461,18 @@
           <button type="button" class="primary" data-generate-ad-group-skill="${esc(promotionKey)}">生成分析</button>
         </div><div class="skill-report-host" data-skill-promotion-key="${esc(promotionKeyRaw)}"></div>`
       : '';
-    if (!items.length) return `<div class="ad-group-modal-content">${analysisToolbar}<div class="empty-inline">这个广告组没有保存商品层明细。</div></div>`;
+    const qualityFlags = Array.isArray(row.quality_flags)
+      ? row.quality_flags.filter(Boolean).join(', ')
+      : (row.quality_flags ? String(row.quality_flags) : '');
+    const extraMeta = [
+      row.remark ? `<span>备注：<strong>${esc(row.remark)}</strong></span>` : '',
+      qualityFlags ? `<span>质量标记：<strong>${esc(qualityFlags)}</strong></span>` : '',
+      row.estimated_roas != null ? `<span>预估 ROAS：<strong>${esc(fixed2(row.estimated_roas))}</strong></span>` : '',
+    ].filter(Boolean).join('');
+    const metaHtml = extraMeta ? `<div class="ad-group-detail-meta">${extraMeta}</div>` : '';
+    if (!items.length) return `<div class="ad-group-modal-content">${analysisToolbar}${metaHtml}<div class="empty-inline">这个广告组没有保存商品层明细。</div></div>`;
     const previousMap = new Map((previousRow?.items || []).map(item => [Number(item.itemId), item]));
-    return `<div class="ad-group-modal-content">${analysisToolbar}<div class="table-wrap"><table><thead><tr>
+    return `<div class="ad-group-modal-content">${analysisToolbar}${metaHtml}<div class="table-wrap"><table><thead><tr>
         <th>${sl('sequence')}</th><th>${sl('adProductName')}</th><th>${sl('productId')}</th><th>${sl('impressions')}</th><th>${sl('clicks')}</th><th>${sl('ctr')}</th>
         <th>${sl('conversions')}</th><th>${sl('directConversions')}</th><th>${sl('conversionRate')}</th><th>${sl('directConversionRate')}</th>
         <th>${sl('costPerConversion')}</th><th>${sl('costPerDirectConversion')}</th><th>${sl('itemsSold')}</th><th>${sl('directItemsSold')}</th>

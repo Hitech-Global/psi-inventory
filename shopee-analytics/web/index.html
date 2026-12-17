@@ -847,17 +847,41 @@
           <div id="ordersTrend" class="orders-trend" aria-label="订单趋势折线图"></div>
           <div id="ordersTrendLegend" class="orders-trend-legend"></div>
           <div class="orders-caveat">投放类指标（广告花费 / 广告销售额 / ROAS）属于广告接口，订单数据里没有，本页不显示估算值。</div>
+          <!-- 按月视图专用：全历史月度明细表，数据来自 /orders/stats 的真实按月聚合。 -->
+          <div id="ordersMonthlyPanel" class="orders-monthly-panel hidden">
+            <div class="apps-head orders-monthly-head">
+              <h3>月度明细（全历史）</h3>
+              <p id="ordersMonthlyInfo">每月一行，金额按币种分开、不相加；人民币为按当前汇率换算值。与上方近 7 天 KPI 口径不同。</p>
+            </div>
+            <div class="apps-table-wrap">
+              <table class="apps-table orders-monthly-table">
+                <thead>
+                  <tr>
+                    <th scope="col">国家</th>
+                    <th scope="col">月份</th>
+                    <th scope="col">订单量</th>
+                    <th scope="col">有效订单</th>
+                    <th scope="col">销售额（按币种）</th>
+                    <th scope="col">客单价</th>
+                    <th scope="col">取消率</th>
+                  </tr>
+                </thead>
+                <tbody id="ordersMonthlyTableBody"><tr><td class="empty" colspan="7">等待加载数据。</td></tr></tbody>
+              </table>
+            </div>
+          </div>
         </section>
 
         <section class="panel">
           <div class="apps-head">
             <h3>按状态</h3>
-          <p>点一个状态，下面的订单明细就只看它。金额那一列是这个状态自己的金额 —— 取消掉的订单金额也在里面，但它不算营业额。</p>
+          <p>按国家分组，组头是那个国家的合计。点一个状态，下面的订单明细就只看它。金额那一列是这个状态自己的金额 —— 取消掉的订单金额也在里面，但它不算营业额。</p>
         </div>
         <div class="apps-table-wrap">
           <table class="apps-table">
             <thead>
               <tr>
+                <th scope="col">国家</th>
                 <th scope="col">状态</th>
                 <th scope="col">币种</th>
                 <th scope="col">订单数</th>
@@ -879,6 +903,7 @@
           <table class="apps-table">
             <thead>
               <tr>
+                <th scope="col">国家</th>
                 <th scope="col">日期</th>
                 <th scope="col">币种</th>
                 <th scope="col">订单数</th>
@@ -903,6 +928,7 @@
           <table class="apps-table">
             <thead>
               <tr>
+                <th scope="col">国家</th>
                 <th scope="col">订单号</th>
                 <th scope="col">店铺</th>
                 <th scope="col">状态</th>
@@ -967,6 +993,7 @@
             <div class="apps-table-wrap">
               <table class="apps-table">
                 <thead><tr>
+                  <th scope="col">国家</th>
                   <th scope="col">排名</th>
                   <th scope="col">地区</th>
                   <th scope="col">订单量</th>
@@ -975,7 +1002,7 @@
                   <th scope="col">销售额</th>
                   <th scope="col">取消率</th>
                 </tr></thead>
-                <tbody id="ordersRegionRankBody"><tr><td class="empty" colspan="7">等待加载数据。</td></tr></tbody>
+                <tbody id="ordersRegionRankBody"><tr><td class="empty" colspan="8">等待加载数据。</td></tr></tbody>
               </table>
             </div>
           </section>

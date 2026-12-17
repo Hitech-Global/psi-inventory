@@ -28,10 +28,46 @@
     SG: [103.8, 1.35], PH: [122.0, 12.0], VN: [106.0, 16.0],
     BR: [-51.9, -14.2], MX: [-102.5, 23.6], RU: [95.0, 61.0],
   };
+  // 国家标签：与 shop-orders-ui-v1.js 同一套口径。
+  // ★ 币种→国家是 Shopee 东南亚站点的真实一一对应；认不出就显示「—」，不编造。
+  const CURRENCY_COUNTRY = Object.freeze({
+    IDR: 'ID', MYR: 'MY', THB: 'TH', SGD: 'SG', PHP: 'PH', VND: 'VN',
+    CNY: 'CN', BRL: 'BR', MXN: 'MX', RUB: 'RU', TWD: 'TW',
+  });
+  const COUNTRY_LABEL = Object.freeze({
+    ID: '印度尼西亚', MY: '马来西亚', TH: '泰国', SG: '新加坡', PH: '菲律宾',
+    VN: '越南', CN: '中国', BR: '巴西', MX: '墨西哥', RU: '俄罗斯', TW: '中国台湾',
+  });
+
+  /** 单个国家代码 → 标签 HTML（code 徽标 + 中文名）。 */
+  function countryTag(code) {
+    const c = String(code || '').trim().toUpperCase();
+    if (!c || !COUNTRY_LABEL[c]) return '—';
+    return `<span class="orders-country-tag" title="${esc(COUNTRY_LABEL[c])}"><b>${esc(c)}</b> ${esc(COUNTRY_LABEL[c])}</span>`;
+  }
+
+  /** 单个币种 → 国家标签。 */
+  function countryOfCurrency(currency) {
+    const code = CURRENCY_COUNTRY[String(currency || '').trim().toUpperCase()];
+    return code ? countryTag(code) : '—';
+  }
+
+  /** 一组币种（按月聚合的多币种 map）→ 去重后的国家标签集合。 */
+  function countrySetOfCurrencies(currencyMap) {
+    const codes = [...new Set(Object.keys(currencyMap || {})
+      .map(c => CURRENCY_COUNTRY[String(c).trim().toUpperCase()]).filter(Boolean))].sort();
+    if (!codes.length) return '—';
+    return `<span class="orders-country-set">${codes.map(countryTag).join('')}</span>`;
+  }
 
   let currentStats = null;
   let currentRegions = null;
   let granularity = 'day';
+  // ★ 全历史数据缓存：默认区间只有近 7 天，"按月"要展示库里所有月份，
+  //   所以按月时单独拉一份全历史（start=固定早日期, end=今天），与当前区间数据分开缓存。
+  //   key 为筛选签名，筛选变化时缓存自动失效重新拉。
+  let fullHistoryStats = null;
+  let fullHistoryKey = '';
   let mapInstance = null;
   let mapMarkers = [];
   let sdkRequested = false;
@@ -162,12 +198,67 @@
     return [...out.values()].sort((a, b) => String(a.key).localeCompare(String(b.key)));
   }
 
+  /**
+   * ★ 月度明细聚合（与 aggregateByGranularity 同源，字段更全，供明细表用）。
+   *   · 按 YYYY-MM 归组；金额按币种分开累加，不跨币种相加；
+   *   · gmvCny 是后端已换算好的人民币值，同样按月累加（口径与后端一致，前端不乘汇率）；
+   *   · 客单价 = 当月营收额 ÷ 当月有效订单量，按币种分别算。
+   */
+  function aggregateMonthly(days) {
+    const out = new Map();
+    for (const day of days || []) {
+      if (!day || !day.date) continue;
+      const key = day.date.slice(0, 7); // YYYY-MM
+      const row = out.get(key) || {
+        key, orders: 0, revenueOrders: 0, cancelOrders: 0, refundOrders: 0,
+        units: 0, revenueUnits: 0, gmvByCurrency: {}, gmvCny: null,
+      };
+      row.orders += Number(day.orders) || 0;
+      row.revenueOrders += Number(day.revenueOrders) || 0;
+      row.cancelOrders += Number(day.cancelOrders) || 0;
+      row.refundOrders += Number(day.refundOrders) || 0;
+      row.units += Number(day.units) || 0;
+      row.revenueUnits += Number(day.revenueUnits) || 0;
+      for (const [currency, amount] of Object.entries(day.gmvByCurrency || {})) {
+        row.gmvByCurrency[currency] = Number.isFinite(row.gmvByCurrency[currency])
+          ? row.gmvByCurrency[currency] + Number(amount) : Number(amount);
+      }
+      // gmvCny：后端逐日换算好；只要当月有一天有值就累加，全部缺汇率则保持 null。
+      const cny = Number(day.gmvCny);
+      if (Number.isFinite(cny)) row.gmvCny = (row.gmvCny || 0) + cny;
+      out.set(key, row);
+    }
+    const rows = [...out.values()].sort((a, b) => String(a.key).localeCompare(String(b.key)));
+    for (const row of rows) {
+      row.aovByCurrency = {};
+      for (const [currency, amount] of Object.entries(row.gmvByCurrency)) {
+        row.aovByCurrency[currency] = row.revenueOrders
+          ? Number((amount / row.revenueOrders).toFixed(2)) : null;
+      }
+      row.aovCny = row.gmvCny !== null && row.revenueOrders
+        ? row.gmvCny / row.revenueOrders : null;
+    }
+    return rows;
+  }
+
   /** 纯 SVG 折线图 —— 不引第三方图表库，离线也能画。 */
   function renderTrend(data) {
     const host = $('#ordersTrend');
     const legend = $('#ordersTrendLegend');
     if (!host) return;
-    const rows = aggregateByGranularity((data && data.byDay) || [], granularity);
+    // ★ 按月用全历史数据，按日/周用当前筛选区间数据。
+    const source = granularity === 'month' && fullHistoryStats ? fullHistoryStats : data;
+    const rows = aggregateByGranularity((source && source.byDay) || [], granularity);
+    // 口径提示：按月明确标注"全历史"，与上方近 7 天 KPI 卡区分，避免误读。
+    const hint = $('#ordersTrendHint');
+    if (hint) {
+      if (granularity === 'month') {
+        const span = rows.length ? `${rows[0].key} ~ ${rows[rows.length - 1].key}` : '';
+        hint.textContent = `按月汇总 · 全历史订单（${span}）；与上方近 7 天 KPI 口径不同，请勿混读。金额按币种分开，不相加。`;
+      } else {
+        hint.textContent = '有效订单量按所选粒度汇总；切换日 / 周 / 月只改变横轴聚合，不改数据口径。';
+      }
+    }
     if (!rows.length) {
       host.innerHTML = '<div class="orders-trend-empty">这个区间没有订单数据。</div>';
       if (legend) legend.innerHTML = '';
@@ -218,14 +309,67 @@
     }
   }
 
+  /**
+   * ★ 月度明细表 —— 每月一行，纯展示全历史真实数据，不估算、不编造。
+   *   列：月份 / 订单量 / 有效订单 / 销售额(按币种分开) / 客单价 / 取消率。
+   *   金额沿用 FxUi 三态口径：金额按币种分行，人民币作副行（与 KPI 卡一致）。
+   */
+  function renderMonthlyTable(data) {
+    const panel = $('#ordersMonthlyPanel');
+    const host = $('#ordersMonthlyTableBody');
+    const info = $('#ordersMonthlyInfo');
+    if (!panel || !host) return;
+    // 只有"按月"才显示这张表；按日/周隐藏，避免与主区间口径混淆。
+    if (granularity !== 'month') {
+      panel.classList.add('hidden');
+      return;
+    }
+    panel.classList.remove('hidden');
+    const rows = aggregateMonthly((data && data.byDay) || []);
+    if (!rows.length) {
+      host.innerHTML = '<tr><td class="empty" colspan="7">全历史没有订单数据。</td></tr>';
+      if (info) info.textContent = '共 0 个月';
+      return;
+    }
+    host.innerHTML = rows.map(row => {
+      const moneyCell = fxTotal(row.gmvByCurrency, row.gmvCny);
+      const aovCell = fxTotal(row.aovByCurrency, row.aovCny);
+      const cancelRate = row.orders ? ((row.cancelOrders / row.orders) * 100).toFixed(2) : '0.00';
+      // ★ 一行=一个月，聚合了多国金额 —— 首列展示该月涉及的国家标签集合（按真实币种推断）。
+      return `<tr>
+        <td>${countrySetOfCurrencies(row.gmvByCurrency)}</td>
+        <td class="num">${esc(row.key)}</td>
+        <td class="num">${fmtNumber(row.orders)}</td>
+        <td class="num">${fmtNumber(row.revenueOrders)}</td>
+        <td>${moneyCell}</td>
+        <td>${aovCell}</td>
+        <td class="num">${esc(cancelRate)}%</td>
+      </tr>`;
+    }).join('');
+    if (info) {
+      info.textContent = `共 ${rows.length} 个月 · ${rows[0].key} ~ ${rows[rows.length - 1].key} · 全历史口径`;
+    }
+  }
+
   // ── 地区分布 ────────────────────────────────────────────
   function moneySummaryText(row) {
     return fxTotal(row.moneyByCurrency, row.moneyCny);
+  }
+  /** 纯文本版（alert 与 title 用）：去掉 fxTotal 返回的 span 标签。 */
+  function moneySummaryTextPlain(row) {
+    return moneySummaryText(row).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
   }
 
   /** 口径切换后按缓存重绘 —— 不用重新问接口。 */
   function refresh() {
     if (currentStats) { renderKpis(currentStats); renderTrend(currentStats); }
+    if (granularity === 'month') {
+      // 筛选可能变了：按月时强制重拉全历史，保证表格/趋势与当前店铺筛选一致。
+      fullHistoryKey = '';
+      loadFullHistory();
+    } else if (currentStats) {
+      renderMonthlyTable(currentStats); // 隐藏月度表面板
+    }
     if (currentRegions) renderRegions(currentRegions);
   }
 
@@ -239,18 +383,19 @@
     if (query) rows = rows.filter(row => String(row.label).toLowerCase().includes(query));
 
     if (!rows.length) {
-      host.innerHTML = `<tr><td class="empty" colspan="7">${level === 'province' ? '省份数据只有 TikTok 订单提供，当前区间没有。' : '这个区间没有订单地区数据。'}</td></tr>`;
+      host.innerHTML = `<tr><td class="empty" colspan="8">${level === 'province' ? '省份数据只有 TikTok 订单提供，当前区间没有。' : '这个区间没有订单地区数据。'}</td></tr>`;
       if (info) info.textContent = '共 0 条';
       return rows;
     }
     host.innerHTML = rows.map((row, index) => (
       `<tr>
+        <td>${countryTag(row.countryCode)}</td>
         <td class="num">${index + 1}</td>
         <td>${esc(row.label)}</td>
         <td class="num">${fmtNumber(row.orders)}</td>
         <td class="num">${fmtNumber(row.units)}</td>
         <td class="num">${fmtNumber(row.revenueOrders)}</td>
-        <td class="num">${esc(moneySummaryText(row))}</td>
+        <td class="num">${moneySummaryText(row)}</td>
         <td class="num">${isMissing(row.cancelRate) ? '—' : row.cancelRate + '%'}</td>
       </tr>`
     )).join('');
@@ -316,7 +461,7 @@
         });
         marker.on('click', () => {
           // eslint-disable-next-line no-alert
-          window.alert(`${row.label}\n订单 ${fmtNumber(row.orders)} · 销量 ${fmtNumber(row.units)}\n销售额 ${moneySummaryText(row)}`);
+          window.alert(`${row.label}\n订单 ${fmtNumber(row.orders)} · 销量 ${fmtNumber(row.units)}\n销售额 ${moneySummaryTextPlain(row)}`);
         });
         mapMarkers.push(marker);
       }
@@ -333,7 +478,10 @@
   }
 
   // ── 加载 ────────────────────────────────────────────────
-  function params() {
+  /**
+   * @param {object} [dateOverride] 覆盖日期区间（按月拉全历史时用），如 {startDate,endDate}
+   */
+  function params(dateOverride) {
     const filters = window.currentFilters ? window.currentFilters() : {
       country: $('#countryFilter')?.value || '',
       brand: $('#brandFilter')?.value || '',
@@ -342,8 +490,8 @@
       endDate: $('#endDate')?.value || '',
     };
     const out = new URLSearchParams({
-      start_date: filters.startDate,
-      end_date: filters.endDate,
+      start_date: (dateOverride && dateOverride.startDate) || filters.startDate,
+      end_date: (dateOverride && dateOverride.endDate) || filters.endDate,
     });
     if (filters.shopId) out.set('shop_id', String(filters.shopId));
     else {
@@ -371,6 +519,34 @@
     }
   }
 
+  /**
+   * ★ 拉全历史订单统计（按月视图专用）。
+   *   · 只覆盖日期为"很早 ~ 今天"，店铺/国家/品牌筛选沿用当前选择，口径与 KPI 卡一致；
+   *   · 用筛选签名做缓存，同一筛选下只拉一次；切换店铺/国家/品牌后自动失效重拉。
+   */
+  async function loadFullHistory() {
+    const today = new Date().toISOString().slice(0, 10);
+    const override = { startDate: '2000-01-01', endDate: today };
+    const key = params(override).toString();
+    if (fullHistoryStats && fullHistoryKey === key) {
+      renderTrend(fullHistoryStats);
+      renderMonthlyTable(fullHistoryStats);
+      return;
+    }
+    try {
+      const response = await fetch(`/api/shopee-analytics/orders/stats?${params(override)}`, { headers: { accept: 'application/json' } });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = await response.json();
+      fullHistoryStats = data;
+      fullHistoryKey = key;
+      renderTrend(data);
+      renderMonthlyTable(data);
+    } catch (error) {
+      const host = $('#ordersTrend');
+      if (host) host.innerHTML = `<div class="orders-trend-empty">全历史趋势未取到：${esc(String((error && error.message) || error))}</div>`;
+    }
+  }
+
   async function loadRegions() {
     const notice = $('#ordersRegionNotice');
     try {
@@ -390,6 +566,9 @@
   function load() {
     loadStats();
     loadRegions();
+    // ★ 后台预拉全历史，供"按月"即时切换；与当前区间数据并行，互不影响。
+    //   失败也不影响主流程（按月时 loadFullHistory 会再试一次）。
+    loadFullHistory();
     // 订单管理卡片与统计同口径，一起按新筛选刷新（模块未加载时跳过）。
     window.OrdersManage?.load();
   }
@@ -420,7 +599,14 @@
       $('#ordersGranularity').querySelectorAll('[data-granularity]').forEach(el => {
         el.classList.toggle('active', el === button);
       });
-      if (currentStats) renderTrend(currentStats);
+      if (granularity === 'month') {
+        // 按月：用全历史数据重绘趋势 + 月度明细表（缓存命中则不重复请求）。
+        loadFullHistory();
+      } else {
+        // 按日/周：用当前区间数据，隐藏月度明细表。
+        if (currentStats) renderTrend(currentStats);
+        renderMonthlyTable(currentStats);
+      }
     });
 
     $('#ordersRegionQueryBtn')?.addEventListener('click', () => {
@@ -452,5 +638,5 @@
   }
 
   window.addEventListener('load', init);
-  window.OrdersInsights = { load, refresh, renderKpis, renderTrend, renderRegions, aggregateByGranularity, COUNTRY_CENTERS };
+  window.OrdersInsights = { load, refresh, renderKpis, renderTrend, renderMonthlyTable, renderRegions, aggregateByGranularity, aggregateMonthly, loadFullHistory, COUNTRY_CENTERS };
 })();
