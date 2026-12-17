@@ -130,3 +130,14 @@ test('MCP service failure is independent of the credential list and missing cost
  assert.match(host.textContent,/Status unavailable/);assert.match(host.textContent,/aftersales/);assert.doesNotMatch(host.querySelector('.psi-int-capabilities').textContent,/WAC cost/);
  assert.equal(host.querySelector('.psi-int-primary').disabled,false);
 });
+
+test('first connection workflow loads independently while gateway health is pending',async t=>{
+ let resolveHealth;
+ const a=setup(t,{list:async()=>[],health:()=>new Promise(r=>{resolveHealth=r}),issue:async()=>{},revoke:async()=>{}});
+ await tick();
+ assert.equal(a.q('.psi-int-service-state').dataset.state,'checking');
+ assert.equal(a.button('Create credential').disabled,false);
+ assert.equal(a.q('.psi-int-toolbar').hidden,true);
+ assert.ok(a.q('.psi-int-list').compareDocumentPosition(a.q('.psi-int-capabilities'))&a.w.Node.DOCUMENT_POSITION_FOLLOWING);
+ resolveHealth({status:'ok'});await tick();assert.equal(a.q('.psi-int-service-state').dataset.state,'ok');
+});
