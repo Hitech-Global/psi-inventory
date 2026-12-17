@@ -20,8 +20,9 @@ const meta={batch_no:'LOG-2',ci_no:'CI-1',local_currency:'IDR',ci_currency:'RMB'
 const item={sku_code:'SKU-1',batch_qty:10,gross_weight:2,old_qty:5,original_avg_cost:100,original_inventory_value:500,new_wac:80,weighted_purchase_unit_price:2,product_cost_local:500,unit_landing_cost:70,total_landing_cost_local:700};
 async function run(lang){
   const boxes={};
-  const title={};
-  const document={documentElement:{},querySelectorAll:()=>[],querySelector:()=>title,getElementById:id=>boxes[id]||(boxes[id]={value:''})};
+  const title={};let modalBody=null,modalOpen=false;
+  const overlay={classList:{contains:k=>k==='show'&&modalOpen}};
+  const document={documentElement:{},querySelectorAll:()=>[],querySelector:q=>q==='#modal-content>.modal-body'?modalBody:title,getElementById:id=>id==='modal-overlay'?overlay:boxes[id]||(boxes[id]={value:'',querySelector:()=>null})};
   const window={};
   vm.runInNewContext(i18n,{window,document,localStorage:{getItem:()=>null}});
   window.I18N.lang=lang;
@@ -35,9 +36,9 @@ async function run(lang){
     if(url.includes('/preview/'))return {meta,items:[item],blockers:[],warnings:[]};
     return {};
   };
-  const ctx={window,document,t:window.t,getLang:window.getLang,esc:v=>String(v??''),api,
+  const ctx={window,document,currentPage:'inbound',t:window.t,getLang:window.getLang,esc:v=>String(v??''),api,
     b64EncodeUnicode:String,b64DecodeUnicode:String,fmtDate:v=>String(v||'—'),fmtMoney:(v,c)=>String(v||0)+' '+(c||''),
-    openModal:(...args)=>{modal=args.join(' ');},closeModal:()=>{},showToast:(...args)=>notices.push(args),
+    openModal:(...args)=>{if(modalBody)modalBody.isConnected=false;modal=args.join(' ');modalBody={isConnected:true};modalOpen=true;},closeModal:()=>{modalOpen=false;},showToast:(...args)=>notices.push(args),
     wacCalcFmtMoney:v=>String(v),wacCalcHover:v=>{costs.push(v);return v;},wacCalcBuildTips:()=>({}),
     wacValidateInputs:()=>{},renderWacNotificationHistory:()=>'',userChecklist:()=>''};
   vm.createContext(ctx);
