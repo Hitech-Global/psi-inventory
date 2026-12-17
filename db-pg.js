@@ -2212,6 +2212,8 @@ async function initDatabase() {
   await exec("ALTER TABLE wac_history ADD COLUMN IF NOT EXISTS logistics_batch_id TEXT");
   // WAC-HISTORY-IMPORT-01：为历史导入及汇率快照增加可选元数据列（幂等迁移）。
   await exec("ALTER TABLE wac_history ADD COLUMN IF NOT EXISTS last_inbound_date TEXT DEFAULT ''");
+  // Match the existing SQLite WAC date field; additive schema compatibility only.
+  await exec("ALTER TABLE wac_history ADD COLUMN IF NOT EXISTS effective_end_date TEXT DEFAULT ''");
   await exec("ALTER TABLE wac_history ADD COLUMN IF NOT EXISTS local_currency TEXT DEFAULT ''");
   await exec("ALTER TABLE wac_history ADD COLUMN IF NOT EXISTS rmb_to_local_rate NUMERIC(24,8)");
   await exec("ALTER TABLE wac_history ADD COLUMN IF NOT EXISTS fx_rate_date TEXT DEFAULT ''");

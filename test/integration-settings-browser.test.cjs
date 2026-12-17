@@ -1,0 +1,74 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const path=require('node:path');
+test('real Chromium interaction: keyboard navigation, narrow layout and one-time secret',{skip:!process.env.PSI_BROWSER_PATH},async t=>{
+ const {chromium}=require('playwright-core');
+ const browser=await chromium.launch({executablePath:process.env.PSI_BROWSER_PATH,headless:true});
+ t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:390,height:700},reducedMotion:'reduce'});
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.setContent('<html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><main id="host"></main></body></html>');
+ await page.addStyleTag({path:path.join(__dirname,'../assets/integration-settings.css')});
+ await page.addScriptTag({path:path.join(__dirname,'../assets/integration-settings.js')});
+ await page.evaluate(()=>{
+  window.issueCount=0;window.revokeCount=0;
+  const record={credential_id:'one',client_id:'aftersales',active:true,expires_at_ms:Date.now()+86400000,brands:['Redragon'],scopes:['sku:read'],locations:[],countries:[]};
+  PsiIntegrationSettings.mount(document.getElementById('host'),{language:'en',reference:{brands:['Redragon'],countries:['Indonesia'],locations:[{country:'Indonesia',warehouse:'Bekasi'}]},adapter:{list:async()=>[record],issue:async()=>{window.issueCount++;return {credential_id:'two',token:'fixture-not-a-real-secret'}},revoke:async()=>{window.revokeCount++}},clipboard:async()=>{}});
+ });
+ await page.getByText('aftersales',{exact:true}).waitFor();
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ await page.getByRole('button',{name:'Create credential',exact:true}).focus();
+ await page.keyboard.press('/');
+ assert.equal(await page.evaluate(()=>document.activeElement.type),'search');
+ await page.getByRole('searchbox').fill('unmatched');await page.getByText('No matching credentials',{exact:true}).waitFor();
+ await page.getByRole('searchbox').fill('');
+ await page.getByRole('button',{name:'Create credential',exact:true}).click();
+ const dialog=page.getByRole('dialog');await dialog.waitFor();
+ assert.equal(await page.evaluate(()=>document.activeElement.id),'psi-int-client');
+ assert.ok(await dialog.getByRole('button',{name:'Create',exact:true}).isDisabled());
+ await dialog.getByLabel('System identifier').fill('new-system');
+ await dialog.getByLabel('WAC cost').check();
+ await dialog.getByLabel('Redragon',{exact:true}).check();
+ await dialog.getByLabel('Indonesia / Bekasi',{exact:true}).check();
+ assert.ok(await dialog.getByRole('button',{name:'Create',exact:true}).isEnabled());
+ await dialog.getByLabel('System identifier').focus();await page.keyboard.press('Enter');
+ await dialog.getByRole('heading',{name:'Credential created'}).waitFor();
+ assert.equal(await page.evaluate(()=>window.issueCount),1);
+ await page.keyboard.press('Escape');assert.ok(await dialog.isVisible());
+ await dialog.getByLabel('I have stored the secret securely').check();await dialog.getByRole('button',{name:'Done'}).click();
+ assert.equal(await page.locator('textarea').count(),0);
+ assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Create credential');
+ await page.getByRole('button',{name:'Revoke aftersales'}).click();
+ assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Cancel');
+ await page.keyboard.press('Escape');assert.equal(await page.evaluate(()=>window.revokeCount),0);
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ assert.deepEqual(errors,[]);
+});
+
+test('real Chrome warm return renders before delayed response and removes access on 401',{skip:!process.env.PSI_BROWSER_PATH},async t=>{
+ const {chromium}=require('playwright-core');
+ const browser=await chromium.launch({executablePath:process.env.PSI_BROWSER_PATH,headless:true});t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:1280,height:800}});
+ await page.setContent('<main id="host"></main>');
+ for(const name of ['integration-settings.js','integration-page-host.js'])await page.addScriptTag({path:path.join(__dirname,'../assets',name)});
+ await page.evaluate(()=>{
+  const record={credential_id:'id1',client_id:'aftersales',active:true,expires_at_ms:Date.now()+86400000,brands:['Redragon'],scopes:['sku:read'],locations:[],countries:[]};
+  const adapter={list:()=>new Promise((resolve,reject)=>{window.resolveList=()=>resolve([record]);window.rejectList=()=>reject(Object.assign(Error('expired'),{status:401}))}),reference:async()=>({brands:['Redragon'],countries:['Indonesia'],locations:[]}),issue:async()=>{},revoke:async()=>{}};
+  window.ctl=PsiIntegrationPageHost.createController({mount:PsiIntegrationSettings.mount,createAdapter:()=>adapter,window});
+  window.enter=()=>ctl.enter({host:document.getElementById('host'),user:{id:'admin',status:'active',role_id:'role_admin',permissions:['system_config'],integration_admin_enabled:true},language:'en'});
+  enter();resolveList();
+ });
+ await page.getByRole('button',{name:'Create credential'}).waitFor();await page.waitForFunction(()=>!document.querySelector('.psi-int-primary').disabled);
+ const result=await page.evaluate(()=>{
+  ctl.release();const start=performance.now();enter();
+  return {elapsed:performance.now()-start,visible:document.querySelector('.psi-int-row')?.textContent.includes('aftersales'),disabled:document.querySelector('.psi-int-primary').disabled};
+ });
+ assert.equal(result.visible,true);assert.equal(result.disabled,true);
+ t.diagnostic('Warm cached mount (local fixture, before response): '+result.elapsed.toFixed(2)+' ms');
+ await page.getByText('Checking latest status…',{exact:true}).waitFor();
+ await page.evaluate(()=>rejectList());
+ await page.getByText('Access or session expired. Sign in again or contact an administrator.',{exact:true}).waitFor();
+ assert.equal(await page.getByText('aftersales',{exact:true}).count(),0);
+ assert.ok(await page.getByRole('button',{name:'Create credential'}).isDisabled());
+});

@@ -1,0 +1,66 @@
+'use strict';
+
+// Shared, transport-independent catalog service for REST and MCP.
+// No writes, no raw row serialization, no implicit unrestricted grants.
+// read(sql, params) must return an array (existing bounded async PG read adapter).
+const FIELDS = 'id, sku_code, product_name, model, barcode, brand, category, status, lifecycle_status';
+class IntegrationError extends Error {
+  constructor(code, status) { super(code); this.code = code; this.status = status; }
+}
+function textInput(value, max, required = false) {
+  if (value == null && !required) return '';
+  if (typeof value !== 'string') throw new IntegrationError('INVALID_INPUT', 400);
+  const text = value.trim();
+  if (text.length > max || (required && !text)) throw new IntegrationError('INVALID_INPUT', 400);
+  return text;
+}
+function permittedBrands(grant) {
+  if (!grant || !Array.isArray(grant.scopes) || !grant.scopes.includes('sku:read') ||
+      !Array.isArray(grant.brands) || !grant.brands.length || grant.brands.length > 100 ||
+      grant.brands.some(b => typeof b !== 'string' || !b.trim() || b.trim().length > 100)) {
+    throw new IntegrationError('FORBIDDEN', 403);
+  }
+  return [...new Set(grant.brands.map(b => b.trim().toLowerCase()))];
+}
+function scopeFilter(grant, brand) {
+  const brands = permittedBrands(grant);
+  const requested = textInput(brand, 100).toLowerCase();
+  if (requested && !brands.includes(requested)) throw new IntegrationError('FORBIDDEN', 403);
+  const allowed = requested ? [requested] : brands;
+  return { sql: 'LOWER(TRIM(brand)) IN (' + allowed.map(() => '?').join(',') + ')', params: allowed };
+}
+function project(row) {
+  const {id, sku_code, product_name, model, barcode, brand, category, status, lifecycle_status} = row;
+  return {id, sku_code, product_name, model, barcode, brand, category, status, lifecycle_status};
+}
+function literalLike(s) { return '%' + s.replace(/[!%_]/g, ch => '!' + ch) + '%'; }
+function createCatalogService({read}) {
+  if (typeof read !== 'function') throw new TypeError('read adapter required');
+  return Object.freeze({
+    async searchSku(grant, args = {}) {
+      const filter = scopeFilter(grant, args.brand);
+      const q = textInput(args.keyword, 100, true).toLowerCase();
+      const limit = args.limit === undefined ? 20 : args.limit;
+      const offset = args.offset === undefined ? 0 : args.offset;
+      if (!Number.isInteger(limit) || limit < 1 || limit > 50 ||
+          !Number.isInteger(offset) || offset < 0 || offset > 5000) {
+        throw new IntegrationError('INVALID_INPUT', 400);
+      }
+      const match = literalLike(q);
+      const sql = 'SELECT ' + FIELDS + ' FROM skus WHERE ' + filter.sql +
+        " AND (LOWER(sku_code) LIKE ? ESCAPE '!' OR LOWER(product_name) LIKE ? ESCAPE '!' OR LOWER(model) LIKE ? ESCAPE '!' OR LOWER(barcode) LIKE ? ESCAPE '!')" +
+        ' ORDER BY CASE WHEN LOWER(sku_code) = ? THEN 0 ELSE 1 END, sku_code, id LIMIT ? OFFSET ?';
+      const rows = await read(sql, [...filter.params, match, match, match, match, q, limit + 1, offset]);
+      return {items: rows.slice(0, limit).map(project), has_more: rows.length > limit, next_offset: rows.length > limit && offset + limit <= 5000 ? offset + limit : null};
+    },
+    async getSkuDetail(grant, args = {}) {
+      const filter = scopeFilter(grant, args.brand);
+      const sku = textInput(args.sku_code, 100, true);
+      const rows = await read('SELECT ' + FIELDS + ' FROM skus WHERE ' + filter.sql +
+        ' AND sku_code = ? LIMIT 2', [...filter.params, sku]);
+      if (rows.length !== 1) throw new IntegrationError(rows.length ? 'AMBIGUOUS_SKU' : 'NOT_FOUND', rows.length ? 409 : 404);
+      return project(rows[0]);
+    }
+  });
+}
+module.exports = {createCatalogService, IntegrationError};
