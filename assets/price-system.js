@@ -1489,6 +1489,11 @@ function psApplyTableColumnVisibility(root){
  return true;
 }
 function psSortValueAttr(value){return ' data-sort-value="'+esc(value==null?'':value)+'"';}
+window.psSetWorkspaceGrouping=function(value){
+ if(!state.schemeId)return;
+ psWorkspaceGroupingByScheme.set(String(state.schemeId),value==='category'?'category':'none');
+ psApplyWorkspaceGrouping(document.getElementById('ps-root'));
+};
 function psSortCellValue(td){
  if(!td)return null;
  // Most cells, including editable values, carry a normalized sort value. Read it first
@@ -1546,11 +1551,6 @@ function psApplyWorkspaceGrouping(root){
  const sort=_psTableSort.get(table)||{col:-1,dir:'none'};
  psApplyTableSort(table,sort.col,sort.dir);
 }
-window.psSetWorkspaceGrouping=function(value){
- if(!state.schemeId)return;
- psWorkspaceGroupingByScheme.set(String(state.schemeId),value==='category'?'category':'none');
- psApplyWorkspaceGrouping(document.getElementById('ps-root'));
-};
 function psApplyTableSort(table,colIndex,dir){
  if(!table||!table.tBodies||!table.tBodies[0])return;
  const tbody=table.tBodies[0];
