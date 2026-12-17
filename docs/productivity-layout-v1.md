@@ -19,3 +19,8 @@ Across all other pages, preserve business calculations, import mapping, permissi
 
 ## Current status
 Price toolbar change is isolated in this branch. Syntax and six button-state transitions checked in an isolated JavaScript environment with a mock button. Real browser, full regression and production deployment not yet performed.
+
+## Workspace and selection refinement
+- Price table now uses remaining shell space via a selector matching only the price root; toolbar metadata wraps rather than being clipped; header and footer remain outside the table's scrolling surface. Very short windows allow outer scrolling to preserve access to controls.
+- Chromium fixture with the proposed CSS and representative shell/table (not authenticated PSI) checked 1920x1080, 1366x768, 1024x576, 860x500 and 800x440. Table viewport heights: 856, 544, 352, 236, 242 CSS px. First four had no outer vertical scroll and visible footer, last used fallback outer scroll. All five supported vertical/horizontal table scrolling without toolbar overflow. A forecast fixture without the price root retained its normal block layout. Actual PSI browser validation and all three languages remain required.
+- Inventory initially declared both display:none and display:flex on its batch bar. Removed the conflicting display:flex only; original updateInvBatchBar selection logic is unchanged. Three mocked selection transitions and app.js syntax checked. No forecast source changes: exact reversal of this one inventory-specific string reproduces the original app.js byte-for-byte.
