@@ -21,6 +21,8 @@
   let filtersBound = false;
   let sortDelegationBound = false;
   let coverageActionBound = false;
+  let historyBound = false;
+  let historyRequestSeq = 0;
   const TABS = ['video', 'live', 'affiliate'];
   const TAB_LABELS = { video: '短视频', live: '直播', affiliate: '联盟营销' };
   const PAGER_DEFAULT_SIZE = 20;
@@ -162,6 +164,64 @@
     const href = safeHttpUrl(row.videoUrl) || url;
     const label = escapeHtml(row.title || '视频封面');
     return `<td class="content-thumb-cell"><a class="content-thumb-link" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer" title="${label}"><img class="content-thumb" src="${escapeHtml(url)}" alt="${label}" loading="lazy" referrerpolicy="no-referrer" onerror="this.classList.add('content-thumb--failed')"></a></td>`;
+  }
+
+  /** 稳定地把一段文本映射成 0–359 的色相：同一个达人每次打开都是同一个颜色。 */
+  function hashHue(text) {
+    let hash = 0;
+    for (const ch of String(text || '')) hash = (hash * 31 + ch.codePointAt(0)) % 360;
+    return Math.abs(hash) % 360;
+  }
+
+  /** 没有头像 URL 时的首字母（最多两个字符，中文取首字）。 */
+  function initialsFor(row) {
+    const raw = String(row.affiliateName || row.affiliateUsername || row.affiliateId || '?').trim();
+    const words = raw.split(/\s+/).filter(Boolean);
+    if (words.length >= 2) return (words[0][0] + words[1][0]).toUpperCase();
+    return raw.slice(0, 2).toUpperCase();
+  }
+
+  /**
+   * 达人头像：有 avatarUrl 就显示图片，加载失败或无 URL 时用首字母色块兜底。
+   * 平台接口目前不返回头像 URL，所以多数行会是首字母头像；字段一到位就会自动换图。
+   */
+  function avatarHtml(row, extraClass) {
+    const url = safeHttpUrl(row.avatarUrl || row.avatar_url);
+    const hue = hashHue(row.affiliateUsername || row.affiliateId || row.affiliateName);
+    const initials = escapeHtml(initialsFor(row || {}));
+    const cls = `affiliate-avatar${extraClass ? ` ${extraClass}` : ''}`;
+    const fallback = `<span class="affiliate-avatar-fallback" aria-hidden="true">${initials}</span>`;
+    if (url) {
+      return `<span class="${cls} has-image" style="--avatar-hue:${hue}"><img src="${escapeHtml(url)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none'" />${fallback}</span>`;
+    }
+    return `<span class="${cls} is-fallback" style="--avatar-hue:${hue}" aria-hidden="true">${fallback}</span>`;
+  }
+
+  /** 渠道 → 占位封面上的短标签。 */
+  function coverChannelLabel(channel) {
+    if (channel === 'LiveStreaming') return '直播';
+    if (channel === 'ShopeeVideo') return '视频';
+    if (channel === 'SocialMedia') return '社媒';
+    return channelLabel(channel);
+  }
+
+  /**
+   * 内容封面：有 coverImageUrl 显示缩略图，没有或失败时用渠道色块占位（不留白）。
+   */
+  function coverHtml(row) {
+    const url = safeHttpUrl(row.coverImageUrl || row.cover_image_url);
+    const label = escapeHtml(coverChannelLabel(row.channel));
+    const fallback = `<span class="affiliate-cover-fallback" aria-hidden="true"><span class="affiliate-cover-icon"></span>${label}</span>`;
+    if (url) {
+      const alt = escapeHtml(row.title || '内容封面');
+      return `<span class="affiliate-cover has-image channel-${escapeHtml(String(row.channel || 'other'))}"><img src="${escapeHtml(url)}" alt="${alt}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.classList.add('is-failed')" />${fallback}</span>`;
+    }
+    return `<span class="affiliate-cover is-placeholder channel-${escapeHtml(String(row.channel || 'other'))}">${fallback}</span>`;
+  }
+
+  /** 点开达人历史记录所需的 data-* 属性。 */
+  function historyAttrs(row) {
+    return `data-affiliate-history data-shop-id="${escapeHtml(row.shopId)}" data-affiliate-id="${escapeHtml(row.affiliateId || '')}" data-affiliate-username="${escapeHtml(row.affiliateUsername || '')}" data-affiliate-name="${escapeHtml(row.affiliateName || row.affiliateUsername || '')}"`;
   }
 
   function formatHours(value) {
@@ -573,6 +633,178 @@
     });
   }
 
+  // ── 达人历史合作记录弹窗 ──────────────────────────────────────
+  //
+  // ★ 达人明细的「日期范围内逐天」和「历史合作」是两回事：
+  //   弹窗里的数据来自 /shop-content/affiliate-partner-history，
+  //   不跟着页面日期筛选走，显示的是一次合作以来的全部内容与每日明细。
+  // ★ 内容明细里的达人账号可以直接点开同一个弹窗，两张表就串起来了。
+
+  function closePartnerHistory() {
+    const modal = document.querySelector('#affiliatePartnerHistoryModal');
+    if (modal) modal.classList.add('hidden');
+  }
+
+  function historyAttribute(target, name) {
+    if (!target) return '';
+    if (typeof target.getAttribute === 'function') {
+      const value = target.getAttribute(name);
+      if (value != null) return String(value);
+    }
+    if (target.dataset && target.dataset[name] !== undefined) return String(target.dataset[name]);
+    return '';
+  }
+
+  function partnerHistoryUrl({ shopId, affiliateUsername, affiliateId, affiliateName }) {
+    const parts = [`shop_id=${encodeURIComponent(shopId)}`];
+    if (affiliateUsername) parts.push(`affiliate_username=${encodeURIComponent(affiliateUsername)}`);
+    if (affiliateId) parts.push(`affiliate_id=${encodeURIComponent(affiliateId)}`);
+    if (affiliateName) parts.push(`affiliate_name=${encodeURIComponent(affiliateName)}`);
+    return `/api/shopee-analytics/shop-content/affiliate-partner-history?${parts.join('&')}`;
+  }
+
+  function openPartnerHistory(target) {
+    const modal = document.querySelector('#affiliatePartnerHistoryModal');
+    if (!modal) return;
+    const shopId = historyAttribute(target, 'data-shop-id');
+    const affiliateId = historyAttribute(target, 'data-affiliate-id');
+    const affiliateUsername = historyAttribute(target, 'data-affiliate-username');
+    const affiliateName = historyAttribute(target, 'data-affiliate-name');
+    if (!shopId || (!affiliateId && !affiliateUsername && !affiliateName)) return;
+    const titleNode = document.querySelector('#affiliatePartnerHistoryTitle');
+    const subNode = document.querySelector('#affiliatePartnerHistorySub');
+    const body = document.querySelector('#affiliatePartnerHistoryBody');
+    const displayName = affiliateName || affiliateUsername || affiliateId;
+    if (titleNode) titleNode.textContent = '达人历史合作记录';
+    if (subNode) subNode.textContent = `正在读取 ${displayName} 的全部合作记录…`;
+    if (body) body.innerHTML = '<p class="empty">加载中…</p>';
+    modal.classList.remove('hidden');
+    const seq = ++historyRequestSeq;
+    if (typeof window.fetch !== 'function') {
+      if (body) body.innerHTML = '<p class="empty">当前环境不支持读取历史合作记录。</p>';
+      return;
+    }
+    const url = partnerHistoryUrl({ shopId, affiliateUsername, affiliateId, affiliateName });
+    window.fetch(url, { headers: { accept: 'application/json' }, credentials: 'same-origin' })
+      .then(response => {
+        if (!response || !response.ok) throw new Error(`HTTP ${response ? response.status : '??'}`);
+        return response.json();
+      })
+      .then(data => {
+        if (seq !== historyRequestSeq) return;
+        renderPartnerHistory(data || {});
+      })
+      .catch(error => {
+        if (seq !== historyRequestSeq) return;
+        if (body) body.innerHTML = `<p class="empty">读取失败：${escapeHtml(error && error.message ? error.message : error)}</p>`;
+      });
+  }
+
+  function renderPartnerHistory(data) {
+    const shop = data.shop || {};
+    const partner = data.partner || {};
+    const summary = data.summary || {};
+    const contents = data.contents || [];
+    const daily = data.daily || [];
+    const currency = data.currency || shop.currency || '';
+    const titleNode = document.querySelector('#affiliatePartnerHistoryTitle');
+    const subNode = document.querySelector('#affiliatePartnerHistorySub');
+    const body = document.querySelector('#affiliatePartnerHistoryBody');
+    if (titleNode) titleNode.textContent = '达人历史合作记录';
+    const name = partner.affiliateName || partner.affiliateUsername || partner.affiliateId || '达人';
+    const identityParts = [];
+    if (partner.affiliateUsername) identityParts.push(`@${escapeHtml(String(partner.affiliateUsername))}`);
+    if (partner.affiliateId) identityParts.push(`ID ${escapeHtml(String(partner.affiliateId))}`);
+    if (shop.displayName) identityParts.push(escapeHtml(shop.displayName));
+    if (subNode) {
+      subNode.innerHTML = `<span class="affiliate-history-identity">${avatarHtml(partner, 'affiliate-avatar--lg')}<span class="affiliate-history-identity-text"><strong>${escapeHtml(name)}</strong>${identityParts.length ? `<small>${identityParts.join(' · ')}</small>` : ''}</span></span>`;
+    }
+    if (!body) return;
+    const rangeText = summary.firstDate && summary.lastDate ? `${summary.firstDate} ~ ${summary.lastDate}` : '—';
+    const kpis = [
+      ['合作销售额', formatMoney(summary.sales, currency)],
+      ['订单', formatNumber(summary.orders)],
+      ['销量', formatNumber(summary.itemsSold)],
+      ['预估佣金', formatMoney(summary.commission, currency)],
+      ['ROI', formatRoi(summary.roi)],
+      ['合作内容', formatNumber(summary.contentCount)],
+      ['活跃天数', formatNumber(summary.activeDays)],
+      ['合作区间', rangeText],
+    ];
+    const contentCards = contents.length ? contents.map(item => {
+      const title = item.title || `内容 ${item.contentId || ''}`.trim();
+      const range = item.firstDate && item.lastDate ? `${item.firstDate} ~ ${item.lastDate}` : '';
+      const metaParts = [coverChannelLabel(item.channel)];
+      if (item.contentId) metaParts.push(`ID ${item.contentId}`);
+      if (range) metaParts.push(range);
+      if (item.days) metaParts.push(`${formatNumber(item.days)} 天`);
+      return `<article class="affiliate-history-card">
+        ${coverHtml(item)}
+        <div class="affiliate-history-card-body">
+          <strong>${escapeHtml(title)}</strong>
+          <small class="content-sub">${escapeHtml(metaParts.filter(Boolean).join(' · '))}</small>
+          <div class="affiliate-history-card-metrics">
+            <span>播放 <b>${escapeHtml(formatNumber(item.views))}</b></span>
+            <span>点赞 <b>${escapeHtml(formatNumber(item.likes))}</b></span>
+            <span>评论 <b>${escapeHtml(formatNumber(item.comments))}</b></span>
+            <span>订单 <b>${escapeHtml(formatNumber(item.orders))}</b></span>
+            <span>销售额 <b>${escapeHtml(formatMoney(item.sales, currency))}</b></span>
+          </div>
+        </div>
+      </article>`;
+    }).join('') : '<p class="empty">这个达人在库里还没有关联到内容（内容明细按达人账号关联）。</p>';
+    const dailyRows = daily.map(row => `<tr>
+      <td>${escapeHtml(row.eventDate || '—')}</td>
+      <td class="num">${escapeHtml(formatMoney(row.sales, currency))}</td>
+      <td class="num">${escapeHtml(formatNumber(row.orders))}</td>
+      <td class="num">${escapeHtml(formatNumber(row.itemsSold))}</td>
+      <td class="num">${escapeHtml(formatNumber(row.clicks))}</td>
+      <td class="num">${escapeHtml(formatMoney(row.commission, currency))}</td>
+      <td class="num">${escapeHtml(formatRoi(row.roi))}</td>
+      <td class="num">${escapeHtml(formatNumber(row.buyers))}</td>
+      <td class="num">${escapeHtml(formatNumber(row.newBuyers))}</td>
+    </tr>`).join('');
+    body.innerHTML = `
+      <div class="affiliate-history-kpis">${kpis.map(([label, value]) => `<div class="affiliate-history-kpi"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`).join('')}</div>
+      <section class="affiliate-history-section">
+        <h3>合作内容（${escapeHtml(formatNumber(contents.length))} 条）</h3>
+        <p class="affiliate-history-note">播放 / 点赞 / 评论是平台快照（取最新一天），订单与销售额按天合计。</p>
+        <div class="affiliate-history-cards">${contentCards}</div>
+      </section>
+      <section class="affiliate-history-section">
+        <h3>每日明细（${escapeHtml(formatNumber(daily.length))} 天）</h3>
+        <div class="table-wrap"><table class="content-table">
+          <thead><tr><th>日期</th><th class="num">销售额</th><th class="num">订单</th><th class="num">销量</th><th class="num">点击</th><th class="num">预估佣金</th><th class="num">ROI</th><th class="num">买家</th><th class="num">新买家</th></tr></thead>
+          <tbody>${dailyRows || '<tr><td class="empty" colspan="9">暂无逐天记录。</td></tr>'}</tbody>
+        </table></div>
+      </section>`;
+  }
+
+  function bindHistory() {
+    if (historyBound) return;
+    historyBound = true;
+    if (typeof document.addEventListener !== 'function') return;
+    document.addEventListener('click', event => {
+      const target = event && event.target && typeof event.target.closest === 'function' ? event.target : null;
+      if (!target) return;
+      const trigger = target.closest('[data-affiliate-history]');
+      if (trigger) {
+        if (typeof event.preventDefault === 'function') event.preventDefault();
+        openPartnerHistory(trigger);
+        return;
+      }
+      if (target.closest('[data-affiliate-history-close]')) {
+        closePartnerHistory();
+        return;
+      }
+      const modal = document.querySelector('#affiliatePartnerHistoryModal');
+      if (modal && target === modal) closePartnerHistory();
+    });
+    document.addEventListener('keydown', event => {
+      if (event && event.key === 'Escape') closePartnerHistory();
+    });
+  }
+
   // ── 通用表格：列定义 / 表头 / 排序 / 筛选 / 分页 ─────────────
 
   const GROUP_CLASS = { watch: 'group-watch', engage: 'group-engage', convert: 'group-convert', money: 'group-money' };
@@ -897,7 +1129,7 @@
         const subParts = [];
         if (row.affiliateUsername) subParts.push(`@${escapeHtml(String(row.affiliateUsername))}`);
         if (row.affiliateId) subParts.push(`ID ${escapeHtml(String(row.affiliateId))}`);
-        return `<strong>${escapeHtml(name)}</strong>${subParts.length ? `<small class="content-sub">${subParts.join(' · ')}</small>` : ''}`;
+        return `<button type="button" class="affiliate-partner-button" ${historyAttrs(row)} title="点击查看该达人的历史合作记录">${avatarHtml(row)}<span class="affiliate-partner-main"><strong>${escapeHtml(name)}</strong>${subParts.length ? `<small class="content-sub">${subParts.join(' · ')}</small>` : ''}<span class="affiliate-history-hint">历史合作 ›</span></span></button>`;
       },
       exportValue: row => row.affiliateName,
     },
@@ -926,11 +1158,17 @@
         const title = row.title || `内容 ${row.contentId || ''}`.trim();
         const subParts = [];
         if (row.contentId) subParts.push(`ID ${escapeHtml(String(row.contentId))}`);
-        if (row.affiliateName || row.affiliateUsername) {
-          subParts.push(`达人 ${escapeHtml(String(row.affiliateName || row.affiliateUsername))}`);
+        const partnerLabel = row.affiliateName || row.affiliateUsername;
+        if (partnerLabel) {
+          const partnerText = `达人 ${escapeHtml(String(partnerLabel))}`;
+          if (row.affiliateUsername || row.affiliateId) {
+            subParts.push(`<button type="button" class="affiliate-inline-link" ${historyAttrs(row)} title="查看该达人的历史合作记录">${partnerText}</button>`);
+          } else {
+            subParts.push(partnerText);
+          }
         }
         if (!isMissing(row.products)) subParts.push(`商品 ${escapeHtml(formatNumber(row.products))}`);
-        return `<strong>${escapeHtml(title)}</strong>${subParts.length ? `<small class="content-sub">${subParts.join(' · ')}</small>` : ''}`;
+        return `<span class="affiliate-content-cell">${coverHtml(row)}<span class="affiliate-content-main"><strong>${escapeHtml(title)}</strong>${subParts.length ? `<small class="content-sub">${subParts.join(' · ')}</small>` : ''}</span></span>`;
       },
       exportValue: row => row.title,
     },
@@ -1294,8 +1532,9 @@
     }
   }
 
-  window.ShopeeShopContent = { render, exportCsv, switchTab };
+  window.ShopeeShopContent = { render, exportCsv, switchTab, openPartnerHistory, closePartnerHistory };
   bindCoverageAction();
+  bindHistory();
   bindPagers();
   // ★ 页签点击在脚本加载时就绑好，不能等 render() ——
   //   render() 要等 /shop-content 返回，接口慢或失败时页签一直点不动，

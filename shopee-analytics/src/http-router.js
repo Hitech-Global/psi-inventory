@@ -2823,6 +2823,53 @@ function createShopeeAnalyticsRouter({
   });
 
   /**
+   * 联盟营销 · 一个达人的历史合作记录（全文日期，不受页面日期筛选限制）。
+   *
+   * ★ 页面上的达人明细是「日期范围内逐天」的；点开某个达人时要看的是
+   *   他从第一次合作到现在的全部记录，所以这里不带 start_date / end_date。
+   * ★ 权限与 /shop-content 一致：只能看启用且自己有权看的店铺。
+   */
+  router.get('/shop-content/affiliate-partner-history', async (req, res, next) => {
+    try {
+      const shopId = Number(req.query.shop_id);
+      if (!Number.isFinite(shopId) || shopId <= 0) {
+        throw scopeError('AFFILIATE_HISTORY_SHOP_REQUIRED', 'shop_id is required', 400);
+      }
+      const shops = await queryRepository.listShops({ activeOnly: true });
+      const shop = shops.find(row => Number(row.shopId) === shopId);
+      if (!shop) throw scopeError('SHOP_NOT_FOUND', 'Shop not found or inactive', 404);
+      const visible = !req.auth || !req.auth.enabled || req.auth.role === ROLE_SUPER_ADMIN
+        || (Array.isArray(req.auth.shopIds) && req.auth.shopIds.map(Number).includes(shopId));
+      if (!visible) throw scopeError('SHOP_FORBIDDEN', 'This shop is not assigned to you', 403);
+      const affiliateUsername = req.query.affiliate_username
+        ? String(req.query.affiliate_username).trim().slice(0, 120) : null;
+      const affiliateId = req.query.affiliate_id
+        ? String(req.query.affiliate_id).trim().slice(0, 64) : null;
+      const affiliateName = req.query.affiliate_name
+        ? String(req.query.affiliate_name).trim().slice(0, 160) : null;
+      if (!affiliateUsername && !affiliateId && !affiliateName) {
+        throw scopeError('AFFILIATE_HISTORY_IDENTITY_REQUIRED', 'affiliate identity is required', 400);
+      }
+      if (typeof queryRepository.getAffiliatePartnerHistory !== 'function') {
+        throw scopeError('AFFILIATE_HISTORY_UNAVAILABLE', 'Affiliate history is unavailable', 503);
+      }
+      const history = await queryRepository.getAffiliatePartnerHistory({
+        shopId, affiliateUsername, affiliateId, affiliateName,
+      });
+      res.json({
+        ...history,
+        shop: {
+          shopId,
+          displayName: shop.displayName || null,
+          countryCode: shop.countryCode || null,
+          currency: shop.currency || null,
+        },
+        currency: shop.currency || null,
+      });
+    } catch (error) { next(error); }
+  });
+
+  /**
    * 产品管理：这家店有哪些商品、上没上架、价格与库存是多少。
    *
    * ★ 商品档案来自 Product Management 应用（后台 Product Management · Live 2058445）——

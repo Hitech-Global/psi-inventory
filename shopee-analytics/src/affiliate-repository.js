@@ -13,6 +13,14 @@
 
 const { numberOrNull, numberOrZero } = require('./sync-ams');
 
+/** 接口字段里第一个像 URL 的值；平台不返回时就是 null。 */
+function firstUrl(...values) {
+  for (const value of values) {
+    if (typeof value === 'string' && /^https?:\/\//i.test(value.trim())) return value.trim();
+  }
+  return null;
+}
+
 class ShopeeAffiliateRepository {
   constructor({ pool }) {
     if (!pool || typeof pool.query !== 'function') throw new Error('pg pool/query adapter is required');
@@ -132,14 +140,16 @@ class ShopeeAffiliateRepository {
       await this.pool.query(
         `INSERT INTO shopee_affiliate_content_daily
          (shop_id, event_date, content_id, channel, title, affiliate_name, affiliate_username,
-          post_time, products, views, likes, comments, sales, orders, items_sold, raw_json, synced_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16::jsonb,now())
+          post_time, products, views, likes, comments, sales, orders, items_sold, cover_image_url,
+          raw_json, synced_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::jsonb,now())
          ON CONFLICT (shop_id, event_date, content_id) DO UPDATE SET
           channel=EXCLUDED.channel, title=EXCLUDED.title,
           affiliate_name=EXCLUDED.affiliate_name, affiliate_username=EXCLUDED.affiliate_username,
           post_time=EXCLUDED.post_time, products=EXCLUDED.products,
           views=EXCLUDED.views, likes=EXCLUDED.likes, comments=EXCLUDED.comments,
           sales=EXCLUDED.sales, orders=EXCLUDED.orders, items_sold=EXCLUDED.items_sold,
+          cover_image_url=COALESCE(EXCLUDED.cover_image_url, shopee_affiliate_content_daily.cover_image_url),
           raw_json=EXCLUDED.raw_json, synced_at=now()`,
         [
           shopId, eventDate, contentId,
@@ -151,6 +161,7 @@ class ShopeeAffiliateRepository {
           numberOrNull(row.products), numberOrNull(row.views),
           numberOrNull(row.likes), numberOrNull(row.comments),
           numberOrNull(row.sales), numberOrZero(row.orders), numberOrZero(row.items_sold),
+          firstUrl(row.cover_image_url, row.cover_image, row.content_cover, row.cover, row.content_image, row.thumbnail),
           JSON.stringify(row),
         ],
       );
@@ -172,14 +183,15 @@ class ShopeeAffiliateRepository {
       await this.pool.query(
         `INSERT INTO shopee_affiliate_partner_daily
          (shop_id, event_date, affiliate_id, affiliate_name, affiliate_username,
-          sales, orders, items_sold, clicks, est_commission, roi, total_buyers, new_buyers,
+          sales, orders, items_sold, clicks, est_commission, roi, total_buyers, new_buyers, avatar_url,
           raw_json, synced_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,now())
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,now())
          ON CONFLICT (shop_id, event_date, affiliate_id) DO UPDATE SET
           affiliate_name=EXCLUDED.affiliate_name, affiliate_username=EXCLUDED.affiliate_username,
           sales=EXCLUDED.sales, orders=EXCLUDED.orders, items_sold=EXCLUDED.items_sold,
           clicks=EXCLUDED.clicks, est_commission=EXCLUDED.est_commission, roi=EXCLUDED.roi,
           total_buyers=EXCLUDED.total_buyers, new_buyers=EXCLUDED.new_buyers,
+          avatar_url=COALESCE(EXCLUDED.avatar_url, shopee_affiliate_partner_daily.avatar_url),
           raw_json=EXCLUDED.raw_json, synced_at=now()`,
         [
           shopId, eventDate, affiliateId,
@@ -188,6 +200,7 @@ class ShopeeAffiliateRepository {
           numberOrNull(row.sales), numberOrZero(row.orders), numberOrZero(row.items_sold),
           numberOrZero(row.clicks), numberOrNull(row.est_commission), numberOrNull(row.roi),
           numberOrNull(row.total_buyers), numberOrNull(row.new_buyers),
+          firstUrl(row.avatar_url, row.affiliate_avatar, row.affiliate_avatar_url, row.avatar),
           JSON.stringify(row),
         ],
       );

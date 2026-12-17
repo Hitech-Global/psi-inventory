@@ -150,7 +150,7 @@ test('页面：联盟营销字段全部呈现 + 页签切换导出', () => {
   ]) {
     assert.ok(page.includes(needle), `shop-content-ui-v1.js 没用到 ${needle}`);
   }
-  assert.ok(page.includes('window.ShopeeShopContent = { render, exportCsv, switchTab }'), '要导出 switchTab');
+  assert.ok(page.includes('window.ShopeeShopContent = { render, exportCsv, switchTab, openPartnerHistory, closePartnerHistory }'), '要导出 switchTab 与历史合作弹窗');
   const csvFn = page.match(/function exportCsv\(\) \{[\s\S]*?\n  \}\n/);
   assert.ok(csvFn[0].includes("lines.push('联盟营销日报')"), 'CSV 要含联盟营销日报');
 });

@@ -841,7 +841,16 @@ class ShopeeQueryRepository {
     const result = await this.pool.query(
       `SELECT COUNT(*) OVER() AS total_count,
               shop_id, event_date, content_id, channel, title, affiliate_name, affiliate_username,
-              post_time, products, views, likes, comments, sales, orders, items_sold
+              post_time, products, views, likes, comments, sales, orders, items_sold,
+              COALESCE(
+                NULLIF(cover_image_url, ''),
+                NULLIF(raw_json->>'cover_image_url', ''),
+                NULLIF(raw_json->>'cover_image', ''),
+                NULLIF(raw_json->>'content_cover', ''),
+                NULLIF(raw_json->>'cover', ''),
+                NULLIF(raw_json->>'content_image', ''),
+                NULLIF(raw_json->>'thumbnail', '')
+              ) AS cover_image_url
        FROM shopee_affiliate_content_daily
        WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))${dateSql}
        -- ★ 先按日期倒序（各店一起比），再看同一天的播放 ——
@@ -871,6 +880,7 @@ class ShopeeQueryRepository {
       sales: optional(row.sales),
       orders: optional(row.orders),
       itemsSold: optional(row.items_sold),
+      coverImageUrl: row.cover_image_url || null,
     }));
     return withTotal(rows, result.rows);
   }
@@ -884,7 +894,14 @@ class ShopeeQueryRepository {
     const result = await this.pool.query(
       `SELECT COUNT(*) OVER() AS total_count,
               shop_id, event_date, affiliate_id, affiliate_name, affiliate_username,
-              sales, orders, items_sold, clicks, est_commission, roi, total_buyers, new_buyers
+              sales, orders, items_sold, clicks, est_commission, roi, total_buyers, new_buyers,
+              COALESCE(
+                NULLIF(avatar_url, ''),
+                NULLIF(raw_json->>'avatar_url', ''),
+                NULLIF(raw_json->>'affiliate_avatar', ''),
+                NULLIF(raw_json->>'affiliate_avatar_url', ''),
+                NULLIF(raw_json->>'avatar', '')
+              ) AS avatar_url
        FROM shopee_affiliate_partner_daily
        WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))${dateSql}
        ORDER BY event_date DESC, shop_id, sales DESC NULLS LAST, affiliate_id
@@ -910,8 +927,177 @@ class ShopeeQueryRepository {
       roi: optional(row.roi),
       buyers: optional(row.total_buyers),
       newBuyers: optional(row.new_buyers),
+      avatarUrl: row.avatar_url || null,
     }));
     return withTotal(rows, result.rows);
+  }
+
+  /**
+   * 一个达人的历史合作记录（不受当前日期筛选影响）。
+   *
+   * ★ 内容明细表只有 affiliate_username / affiliate_name，没有 affiliate_id；
+   *   同一家店里两者按 affiliate_username 能一一对上（实测 153/153），
+   *   所以内容按账号关联，账号缺失时退回名字精确匹配。
+   * ★ 内容表的 views / likes / comments 是快照（跨天不变），取 MAX；
+   *   订单、销量、销售额是按天发生的，求和。
+   */
+  async getAffiliatePartnerHistory({
+    shopId,
+    affiliateUsername = null,
+    affiliateId = null,
+    affiliateName = null,
+    limit = 400,
+  } = {}) {
+    const numericShopId = Number(shopId);
+    if (!Number.isFinite(numericShopId) || numericShopId <= 0) {
+      throw new Error('shopId is required');
+    }
+    const username = affiliateUsername == null ? null : String(affiliateUsername).trim() || null;
+    const partnerId = affiliateId == null ? null : String(affiliateId).trim() || null;
+    const name = affiliateName == null ? null : String(affiliateName).trim() || null;
+    if (!username && !partnerId && !name) throw new Error('affiliate identity is required');
+
+    const partnerResult = await this.pool.query(
+      `SELECT COUNT(*) OVER() AS total_count,
+              shop_id, event_date, affiliate_id, affiliate_name, affiliate_username,
+              sales, orders, items_sold, clicks, est_commission, roi, total_buyers, new_buyers,
+              COALESCE(
+                NULLIF(avatar_url, ''),
+                NULLIF(raw_json->>'avatar_url', ''),
+                NULLIF(raw_json->>'affiliate_avatar', ''),
+                NULLIF(raw_json->>'affiliate_avatar_url', ''),
+                NULLIF(raw_json->>'avatar', '')
+              ) AS avatar_url
+       FROM shopee_affiliate_partner_daily
+       WHERE shop_id = $1
+         AND (
+           ($2::text IS NOT NULL AND lower(affiliate_username) = lower($2))
+           OR ($2::text IS NULL AND $3::text IS NOT NULL AND affiliate_id = $3::text)
+           OR ($2::text IS NULL AND $3::text IS NULL AND lower(affiliate_name) = lower($4))
+         )
+       ORDER BY event_date DESC
+       LIMIT $5`,
+      [numericShopId, username, partnerId, name, limit],
+    );
+
+    const contentResult = await this.pool.query(
+      `SELECT content_id,
+              max(channel) AS channel,
+              max(title) AS title,
+              max(affiliate_name) AS affiliate_name,
+              max(affiliate_username) AS affiliate_username,
+              max(post_time) AS post_time,
+              max(COALESCE(
+                NULLIF(cover_image_url, ''),
+                NULLIF(raw_json->>'cover_image_url', ''),
+                NULLIF(raw_json->>'cover_image', ''),
+                NULLIF(raw_json->>'content_cover', ''),
+                NULLIF(raw_json->>'cover', ''),
+                NULLIF(raw_json->>'content_image', ''),
+                NULLIF(raw_json->>'thumbnail', '')
+              )) AS cover_image_url,
+              count(*)::int AS days,
+              min(event_date)::text AS first_date,
+              max(event_date)::text AS last_date,
+              max(views) AS views,
+              max(likes) AS likes,
+              max(comments) AS comments,
+              sum(sales) AS sales,
+              sum(orders) AS orders,
+              sum(items_sold) AS items_sold
+       FROM shopee_affiliate_content_daily
+       WHERE shop_id = $1
+         AND (
+           ($2::text IS NOT NULL AND lower(affiliate_username) = lower($2))
+           OR ($2::text IS NULL AND lower(affiliate_name) = lower($4))
+         )
+       GROUP BY content_id
+       ORDER BY max(event_date) DESC, sum(sales) DESC NULLS LAST, content_id
+       LIMIT 200`,
+      [numericShopId, username, partnerId, name],
+    );
+
+    const optional = value => {
+      if (value === null || value === undefined || value === '') return null;
+      const number = Number(value);
+      return Number.isFinite(number) ? number : null;
+    };
+    const dailyRows = partnerResult.rows.map(row => ({
+      shopId: Number(row.shop_id),
+      eventDate: row.event_date ? String(row.event_date).slice(0, 10) : null,
+      affiliateId: row.affiliate_id == null ? null : String(row.affiliate_id),
+      affiliateName: row.affiliate_name || null,
+      affiliateUsername: row.affiliate_username || null,
+      avatarUrl: row.avatar_url || null,
+      sales: optional(row.sales),
+      orders: optional(row.orders),
+      itemsSold: optional(row.items_sold),
+      clicks: optional(row.clicks),
+      commission: optional(row.est_commission),
+      roi: optional(row.roi),
+      buyers: optional(row.total_buyers),
+      newBuyers: optional(row.new_buyers),
+    }));
+    const contentRows = contentResult.rows.map(row => ({
+      shopId: numericShopId,
+      contentId: row.content_id == null ? null : String(row.content_id),
+      channel: row.channel || null,
+      title: row.title || null,
+      affiliateName: row.affiliate_name || null,
+      affiliateUsername: row.affiliate_username || null,
+      postTime: row.post_time ? new Date(row.post_time).toISOString() : null,
+      coverImageUrl: row.cover_image_url || null,
+      days: Number(row.days) || 0,
+      firstDate: row.first_date ? String(row.first_date).slice(0, 10) : null,
+      lastDate: row.last_date ? String(row.last_date).slice(0, 10) : null,
+      views: optional(row.views),
+      likes: optional(row.likes),
+      comments: optional(row.comments),
+      sales: optional(row.sales),
+      orders: optional(row.orders),
+      itemsSold: optional(row.items_sold),
+    }));
+
+    const sumField = key => {
+      let total = null;
+      for (const row of dailyRows) {
+        if (row[key] === null || row[key] === undefined) continue;
+        total = (total === null ? 0 : total) + Number(row[key]);
+      }
+      return total;
+    };
+    const dates = Array.from(new Set(dailyRows.map(row => row.eventDate).filter(Boolean))).sort();
+    const firstFromContents = contentRows.map(row => row.firstDate).filter(Boolean).sort()[0] || null;
+    const lastFromContents = contentRows.map(row => row.lastDate).filter(Boolean).sort().slice(-1)[0] || null;
+    const firstDate = dates[0] || firstFromContents;
+    const lastDate = dates[dates.length - 1] || lastFromContents;
+    const sales = sumField('sales');
+    const commission = sumField('commission');
+    const identity = dailyRows[0] || contentRows[0] || {};
+    const partner = {
+      shopId: numericShopId,
+      affiliateId: partnerId || identity.affiliateId || null,
+      affiliateName: name || identity.affiliateName || null,
+      affiliateUsername: username || identity.affiliateUsername || null,
+      avatarUrl: dailyRows.find(row => row.avatarUrl)?.avatarUrl || null,
+    };
+    return {
+      partner,
+      summary: {
+        firstDate,
+        lastDate,
+        activeDays: dates.length,
+        sales,
+        orders: sumField('orders'),
+        itemsSold: sumField('itemsSold'),
+        clicks: sumField('clicks'),
+        commission,
+        roi: sales !== null && commission !== null && commission > 0 ? sales / commission : null,
+        contentCount: contentRows.length,
+      },
+      daily: dailyRows,
+      contents: contentRows,
+    };
   }
 
   /**
