@@ -1,7 +1,15 @@
 'use strict';
 
+const { countryName } = require('./country-names');
+const { buildShopType } = require('./shop-type');
 const { normalizePerformance } = require('./metrics');
 const { sumSourceAwarePerformance } = require('./source-aware-metrics');
+const {
+  COUNTRY_TIMEZONES,
+  describeShopTimezone,
+  resolveShopTimezone,
+  effectiveShopTimezone,
+} = require('./shop-timezone');
 
 function nullableNumber(value) {
   return value === null || value === undefined ? null : Number(value);
@@ -22,10 +30,32 @@ class ShopeeQueryRepository {
       `SELECT
          p.shop_id,p.display_name,p.country_code,p.country_name,p.brand_code,p.brand_name,
          p.currency,p.timezone,p.brand_portal_timezone,p.brand_portal_principal_id,p.marketplace_region,
+         p.video_user_id,p.livestream_user_id,
          to_char(p.analytics_start_date,'YYYY-MM-DD') AS analytics_start_date,
          p.active,p.sort_order,p.note,p.updated_at,p.operator_label,p.import_source_shop_name,p.data_source_capability,
+         -- ★ 卖家账号分组（3PF）—— 一个账号下面挂着好几个不同的 shop_id。
+         p.account_group,
          s.shop_name AS api_shop_name,s.region AS api_region,s.status AS api_status,s.synced_at AS api_synced_at,
-         EXISTS (SELECT 1 FROM shopee_app_tokens t WHERE t.app_role='ADS' AND t.shop_id=p.shop_id) AS oauth_authorized
+         -- ★ 店铺类型（本土店 / 跨境店-3PF）——
+         --   判定依据只有平台返回的 shop_info 原始字段（存在 raw_json 里）。
+         --   没有这些字段时不要猜，见 buildShopType。
+         s.raw_json->>'is_cb' AS shop_is_cb,
+         s.raw_json->>'is_sip' AS shop_is_sip,
+         s.raw_json->>'shop_fulfillment_flag' AS shop_fulfillment_flag,
+         EXISTS (SELECT 1 FROM shopee_app_tokens t WHERE t.app_role='ADS' AND t.shop_id=p.shop_id) AS oauth_authorized,
+         EXISTS (SELECT 1 FROM shopee_app_tokens t WHERE t.app_role='ERP' AND t.shop_id=p.shop_id) AS erp_authorized,
+         EXISTS (SELECT 1 FROM shopee_app_tokens t WHERE t.app_role='MARKETING' AND t.shop_id=p.shop_id) AS marketing_authorized,
+         -- The backend's Marketing app (Live 2041936) is the one that may read the shop's own traffic; the MARKETING role is the affiliate app (Live 2045585), which may not.
+         EXISTS (SELECT 1 FROM shopee_app_tokens t WHERE t.app_role='STORE_OPS_BRAIN' AND t.shop_id=p.shop_id) AS store_ops_brain_authorized,
+         -- ★ Brand Portal 的令牌记在**品牌主体**上，不是记在店铺上 ——
+         --   所以这里比的是 principal_id，不是 shop_id。
+         -- ★ 而店铺的访客/浏览/点击/转化率就来自这一类应用
+         --   （v2.principal.get_shop_sales_performance_detail），
+         --   不是来自后台那个 Marketing 应用（它实测调不通）。
+         EXISTS (SELECT 1 FROM shopee_app_tokens t
+                  WHERE t.app_role='BRAND_PORTAL'
+                    AND p.brand_portal_principal_id IS NOT NULL
+                    AND t.shop_id = p.brand_portal_principal_id) AS brand_portal_authorized
        FROM shopee_shop_profiles p
        LEFT JOIN shopee_shops s ON s.shop_id=p.shop_id
        WHERE ($1::boolean=false OR p.active=true)
@@ -37,15 +67,36 @@ class ShopeeQueryRepository {
       displayName: row.operator_label || row.display_name,
       operatorLabel: row.operator_label,
       importSourceShopName: row.import_source_shop_name,
+      // ★ 卖家账号分组（3PF）——
+      //   同一个卖家账号下面挂着好几个不同的 shop_id，
+      //   页面上要把它们归到一起，读者才认得出哪几家是同一个账号。
+      accountGroup: row.account_group || null,
+      // ★ 店铺类型（本土店 / 跨境店-3PF）——
+      //   依据是平台返回的 shop_info 原始字段（is_cb 等），
+      //   读不到时如实标「类型未同步」，不拿店名反推。
+      shopType: buildShopType({
+        isCb: row.shop_is_cb,
+        isSip: row.shop_is_sip,
+        fulfillmentFlag: row.shop_fulfillment_flag,
+      }),
       dataSourceCapability: row.data_source_capability,
       countryCode: row.country_code,
-      countryName: row.country_name,
+      countryName: countryName(row.country_code, row.country_name),
       brandCode: row.brand_code,
       brandName: row.brand_name,
       currency: row.currency,
-      timezone: row.timezone,
+      // ★ 库里 7 家活跃店有 5 家没填 timezone —— 按 country_code 推断，
+      //   但把来源写在旁边：推断值绝不冒充「档案里已经配好」。
+      //   不写回数据库，只影响「按哪一天算」。
+      timezone: resolveShopTimezone(row),
+      timezoneSource: describeShopTimezone(row).source,
+      timezoneConfigured: Boolean(String(row.timezone || '').trim()),
       brandPortalTimezone: row.brand_portal_timezone,
       brandPortalPrincipalId: row.brand_portal_principal_id == null ? null : Number(row.brand_portal_principal_id),
+      // The videos and the livestreams belong to the person behind the
+      // shop, and that person's number is what the calls are made in.
+      videoUserId: row.video_user_id == null ? null : Number(row.video_user_id),
+      livestreamUserId: row.livestream_user_id == null ? null : Number(row.livestream_user_id),
       marketplaceRegion: row.marketplace_region,
       analyticsStartDate: row.analytics_start_date ? String(row.analytics_start_date).slice(0, 10) : null,
       active: row.active,
@@ -57,23 +108,38 @@ class ShopeeQueryRepository {
       apiStatus: row.api_status,
       apiSyncedAt: row.api_synced_at,
       oauthAuthorized: Boolean(row.oauth_authorized),
+      // 每个应用各自有没有接上 ——
+      //   广告、退货与评分、经营数据分属不同的应用类别，
+      //   一家的店可能只接了其中一两个。
+      erpAuthorized: Boolean(row.erp_authorized),
+      marketingAuthorized: Boolean(row.marketing_authorized),
+      storeOpsBrainAuthorized: Boolean(row.store_ops_brain_authorized),
+      brandPortalAuthorized: Boolean(row.brand_portal_authorized),
     }));
   }
 
 
   async loadCampaignOperations({ shopId, campaignId, startDate, endDate }) {
+    // ★ 时区先按档案取、缺了按 country_code 推断，再作为参数交给 SQL ——
+    //   以前 SQL 里直接 COALESCE(p.timezone,'UTC')，档案没填就静默按 UTC
+    //   算日子，UTC 16:00–24:00 那一段会和雅加达日历差一天。
+    const profileResult = await this.pool.query(
+      `SELECT timezone,country_code,marketplace_region
+         FROM shopee_shop_profiles WHERE shop_id=$1 LIMIT 1`,
+      [shopId],
+    );
+    const timezone = effectiveShopTimezone(profileResult.rows[0] || null);
     const result = await this.pool.query(
       `SELECT o.operation_type,o.reason,o.before_json,o.after_json,o.effective_from,o.effective_to,o.item_id,
               o.actor_type,o.operator_raw,o.platform_raw,o.event_type_raw,o.source_format,
-              to_char((o.effective_from AT TIME ZONE COALESCE(p.timezone,'UTC')),'YYYY-MM-DD') AS effective_date,
-              to_char((o.effective_from AT TIME ZONE COALESCE(p.timezone,'UTC')),'HH24:MI:SS') AS effective_time
+              to_char((o.effective_from AT TIME ZONE $5),'YYYY-MM-DD') AS effective_date,
+              to_char((o.effective_from AT TIME ZONE $5),'HH24:MI:SS') AS effective_time
        FROM shopee_operation_history o
-       LEFT JOIN shopee_shop_profiles p ON p.shop_id=o.shop_id
        WHERE o.shop_id=$1 AND o.campaign_id=$2
-         AND (o.effective_from AT TIME ZONE COALESCE(p.timezone,'UTC'))::date >= $3::date
-         AND (o.effective_from AT TIME ZONE COALESCE(p.timezone,'UTC'))::date <= $4::date
+         AND (o.effective_from AT TIME ZONE $5)::date >= $3::date
+         AND (o.effective_from AT TIME ZONE $5)::date <= $4::date
        ORDER BY o.effective_from ASC`,
-      [shopId, campaignId, startDate, endDate],
+      [shopId, campaignId, startDate, endDate, timezone],
     );
     return result.rows.map(row => ({
       operationType: row.operation_type,
@@ -181,7 +247,12 @@ class ShopeeQueryRepository {
            COALESCE(SUM(r.refund_amount),0) AS refund_amount
          FROM shopee_returns r
          JOIN selected s ON s.shop_id=r.shop_id
-         WHERE (to_timestamp(r.create_time) AT TIME ZONE s.timezone)::date BETWEEN $1 AND $2
+         -- ★ 档案没填 timezone 时按 country_code 查同一张映射表（$6），
+         --   而不是让 AT TIME ZONE NULL 把这一天的退货悄悄过滤掉。
+         WHERE (to_timestamp(r.create_time) AT TIME ZONE COALESCE(
+                  NULLIF(btrim(s.timezone),''),
+                  ($6::jsonb ->> upper(s.country_code)),
+                  'UTC'))::date BETWEEN $1 AND $2
          GROUP BY r.shop_id
        )
        SELECT
@@ -223,6 +294,7 @@ class ShopeeQueryRepository {
         countryCode || null,
         brandCode || null,
         ids,
+        JSON.stringify(COUNTRY_TIMEZONES),
       ],
     );
 
@@ -238,11 +310,13 @@ class ShopeeQueryRepository {
         shopId: Number(row.shop_id),
         displayName: row.display_name,
         countryCode: row.country_code,
-        countryName: row.country_name,
+        countryName: countryName(row.country_code, row.country_name),
         brandCode: row.brand_code,
         brandName: row.brand_name,
         currency: row.currency,
-        timezone: row.timezone,
+        timezone: resolveShopTimezone(row),
+        timezoneSource: describeShopTimezone(row).source,
+        timezoneConfigured: Boolean(String(row.timezone || '').trim()),
         marketplaceRegion: row.marketplace_region,
         adSpendRatioLimit: Number(row.ad_spend_ratio_limit || 0.15),
         shopBiAvailable: shopBiDays > 0,
@@ -423,6 +497,590 @@ class ShopeeQueryRepository {
         directOrders: shops.reduce((sum, shop) => sum + shop.directOrders, 0),
         returnCount: shops.reduce((sum, shop) => sum + shop.returnCount, 0),
       },
+    };
+  }
+
+  /**
+   * Daily traffic funnel for one shop.
+   *
+   * The shop's own reporting row carries the traffic half of the funnel and
+   * the order records carry the sales half. They are read side by side so
+   * that a day with only one of them still produces a row, with the half
+   * that is missing left empty.
+   *
+   * Refunds and cancellations are counted by the day they happened, in the
+   * shop's own timezone, because a report that mixes timezones moves a
+   * day's refunds onto the wrong side of midnight.
+   */
+  /**
+   * How far each source has been filled in, for every shop at once.
+   *
+   * The connection page asks about several sources per shop, so the counts
+   * are gathered in one pass rather than a query each. Only the most recent
+   * day matters to a reader: it says whether the source is current, and how
+   * far back it reaches.
+   */
+  /**
+   * The videos of each shop, most recent first.
+   *
+   * A reader wants to see the videos that were published and how they
+   * did, so the ones with no readings at all are left out rather than
+   * shown as a row of nothing.
+   */
+  async listVideoPerformance({ shopIds = null, limit = 100 } = {}) {
+    const result = await this.pool.query(
+      `SELECT v.shop_id,
+              v.video_id,
+              v.event_date,
+              v.title,
+              v.status,
+              v.published_at,
+              v.views,
+              v.effective_views,
+              v.viewers,
+              v.watch_duration_seconds,
+              v.likes,
+              v.shares,
+              v.comments,
+              v.buyers,
+              v.add_to_cart,
+              v.orders,
+              v.sales,
+              v.synced_at
+       FROM shopee_video_item v
+       WHERE ($1::bigint[] IS NULL OR v.shop_id = ANY($1::bigint[]))
+       ORDER BY v.shop_id, v.event_date DESC, v.views DESC NULLS LAST
+       LIMIT $2`,
+      [shopIds, limit],
+    );
+    return result.rows.map(row => ({
+      shopId: Number(row.shop_id),
+      videoId: Number(row.video_id),
+      eventDate: row.event_date ? String(row.event_date).slice(0, 10) : null,
+      title: row.title || null,
+      status: row.status || null,
+      publishedAt: row.published_at || null,
+      views: row.views == null ? null : Number(row.views),
+      effectiveViews: row.effective_views == null ? null : Number(row.effective_views),
+      viewers: row.viewers == null ? null : Number(row.viewers),
+      watchDurationSeconds: row.watch_duration_seconds == null ? null : Number(row.watch_duration_seconds),
+      likes: row.likes == null ? null : Number(row.likes),
+      shares: row.shares == null ? null : Number(row.shares),
+      comments: row.comments == null ? null : Number(row.comments),
+      buyers: row.buyers == null ? null : Number(row.buyers),
+      addToCart: row.add_to_cart == null ? null : Number(row.add_to_cart),
+      orders: row.orders == null ? null : Number(row.orders),
+      sales: row.sales == null ? null : Number(row.sales),
+    }));
+  }
+
+  /**
+   * The shop's videos day by day, so that a reader can see the trend.
+   */
+  async listVideoDaily({ shopIds = null, limit = 200 } = {}) {
+    const result = await this.pool.query(
+      `SELECT shop_id,
+              event_date,
+              videos, views, effective_views, viewers,
+              watch_duration_seconds, likes, shares, comments, new_followers,
+              buyers, add_to_cart, orders, units_sold, sales
+       FROM shopee_video_daily
+       WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))
+       ORDER BY shop_id, event_date DESC
+       LIMIT $2`,
+      [shopIds, limit],
+    );
+    return result.rows.map(row => ({
+      shopId: Number(row.shop_id),
+      eventDate: row.event_date ? String(row.event_date).slice(0, 10) : null,
+      videos: row.videos == null ? null : Number(row.videos),
+      views: row.views == null ? null : Number(row.views),
+      effectiveViews: row.effective_views == null ? null : Number(row.effective_views),
+      viewers: row.viewers == null ? null : Number(row.viewers),
+      watchDurationSeconds: row.watch_duration_seconds == null ? null : Number(row.watch_duration_seconds),
+      likes: row.likes == null ? null : Number(row.likes),
+      shares: row.shares == null ? null : Number(row.shares),
+      comments: row.comments == null ? null : Number(row.comments),
+      newFollowers: row.new_followers == null ? null : Number(row.new_followers),
+      buyers: row.buyers == null ? null : Number(row.buyers),
+      addToCart: row.add_to_cart == null ? null : Number(row.add_to_cart),
+      orders: row.orders == null ? null : Number(row.orders),
+      unitsSold: row.units_sold == null ? null : Number(row.units_sold),
+      sales: row.sales == null ? null : Number(row.sales),
+    }));
+  }
+
+  /**
+   * The livestreams of each shop, most recent first.
+   */
+  async listLivestreamSessions({ shopIds = null, limit = 100 } = {}) {
+    const result = await this.pool.query(
+      `SELECT shop_id, session_id, event_date, title, started_at, ended_at,
+              views, viewers, peak_viewers, watch_duration_seconds, clicks,
+              add_to_cart, orders, units_sold, buyers, sales, comments, shares
+       FROM shopee_livestream_session
+       WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))
+       ORDER BY shop_id, event_date DESC, started_at DESC NULLS LAST
+       LIMIT $2`,
+      [shopIds, limit],
+    );
+    return result.rows.map(row => ({
+      shopId: Number(row.shop_id),
+      sessionId: Number(row.session_id),
+      eventDate: row.event_date ? String(row.event_date).slice(0, 10) : null,
+      title: row.title || null,
+      startedAt: row.started_at || null,
+      endedAt: row.ended_at || null,
+      views: row.views == null ? null : Number(row.views),
+      viewers: row.viewers == null ? null : Number(row.viewers),
+      peakViewers: row.peak_viewers == null ? null : Number(row.peak_viewers),
+      watchDurationSeconds: row.watch_duration_seconds == null ? null : Number(row.watch_duration_seconds),
+      clicks: row.clicks == null ? null : Number(row.clicks),
+      addToCart: row.add_to_cart == null ? null : Number(row.add_to_cart),
+      orders: row.orders == null ? null : Number(row.orders),
+      unitsSold: row.units_sold == null ? null : Number(row.units_sold),
+      buyers: row.buyers == null ? null : Number(row.buyers),
+      sales: row.sales == null ? null : Number(row.sales),
+      comments: row.comments == null ? null : Number(row.comments),
+      shares: row.shares == null ? null : Number(row.shares),
+    }));
+  }
+
+  async getShopConnectionCoverage() {
+    const result = await this.pool.query(
+      `SELECT p.shop_id,
+              (SELECT COUNT(*) FROM shopee_shop_bi_daily b WHERE b.shop_id=p.shop_id)::int AS bi_days,
+              (SELECT MAX(b.event_date) FROM shopee_shop_bi_daily b WHERE b.shop_id=p.shop_id) AS bi_latest,
+              (SELECT COUNT(*) FROM shopee_shop_livestream_daily l WHERE l.shop_id=p.shop_id)::int AS livestream_days,
+              (SELECT MAX(l.event_date) FROM shopee_shop_livestream_daily l WHERE l.shop_id=p.shop_id) AS livestream_latest,
+              (SELECT COUNT(*) FROM shopee_returns r WHERE r.shop_id=p.shop_id)::int AS return_rows,
+              (SELECT MAX(r.create_time) FROM shopee_returns r WHERE r.shop_id=p.shop_id) AS return_latest
+       FROM shopee_shop_profiles p
+       ORDER BY p.country_code, p.brand_code, p.display_name`,
+    );
+    return result.rows.map(row => ({
+      shopId: Number(row.shop_id),
+      biDays: Number(row.bi_days || 0),
+      biLatest: row.bi_latest ? String(row.bi_latest).slice(0, 10) : null,
+      livestreamDays: Number(row.livestream_days || 0),
+      livestreamLatest: row.livestream_latest ? String(row.livestream_latest).slice(0, 10) : null,
+      returnRows: Number(row.return_rows || 0),
+      returnLatest: row.return_latest ? new Date(Number(row.return_latest) * 1000).toISOString().slice(0, 10) : null,
+    }));
+  }
+
+  /**
+   * The funnel for one shop, or for all of them.
+   *
+   * The shops are given as a list even when there is only one of them, so
+   * that the figures for several shops are worked out the same way as the
+   * figures for one: what can be added is added, and what is a rate is
+   * worked out from the totals rather than added.
+   */
+  /**
+   * 订单的概览：多少单、多少钱、取消了多少、按天怎么走。
+   *
+   * ★ 金额**按币种分开** ——
+   *   几家店的货币不同，把它们加在一起得到的那个数
+   *   什么都不是。
+   * ★ 已付款与已取消分开算 ——
+   *   取消率是其中一个除以总数，
+   *   而金额呢？取消掉的那些不该算进营业额。
+   * ★ 「有多少笔有金额」也报出来 ——
+   *   平台只在明确要求时才给金额，
+   *   而以前没有要求，于是每一笔的金额都是空的。
+   *   读者看见「金额 0」时，
+   *   得知道这是「没有金额」而不是「没有订单」。
+   */
+  async getOrderSummary({ shopIds, startDate, endDate, timezone }) {
+    const shops = (Array.isArray(shopIds) ? shopIds : [shopIds]).filter(Boolean).map(Number);
+    if (!shops.length) throw new Error('至少要有一个店铺');
+    const result = await this.pool.query(
+      `SELECT
+         (to_timestamp(create_time) AT TIME ZONE $4)::date AS event_date,
+         order_status,
+         currency,
+         COUNT(*)::int AS orders,
+         COUNT(*) FILTER (WHERE total_amount IS NOT NULL)::int AS with_amount,
+         COALESCE(SUM(total_amount), 0) AS amount
+       FROM shopee_orders
+       WHERE shop_id = ANY($1::bigint[])
+         AND (to_timestamp(create_time) AT TIME ZONE $4)::date BETWEEN $2 AND $3
+       GROUP BY 1, 2, 3
+       ORDER BY 1`,
+      [shops, startDate, endDate, timezone || 'UTC'],
+    );
+    return result.rows;
+  }
+
+  /**
+   * 订单明细。
+   *
+   * ★ 一行一笔订单，带它自己的货币 ——
+   *   不同店的货币不同，
+   *   所以「金额」那一列不能在没有货币的情况下相加。
+   */
+  async listOrders({
+    shopIds, startDate, endDate, timezone,
+    status = null, limit = 50, offset = 0,
+  }) {
+    const shops = (Array.isArray(shopIds) ? shopIds : [shopIds]).filter(Boolean).map(Number);
+    if (!shops.length) throw new Error('至少要有一个店铺');
+    const params = [shops, startDate, endDate, timezone || 'UTC'];
+    let statusClause = '';
+    if (status) {
+      params.push(status);
+      statusClause = ` AND order_status = $${params.length}`;
+    }
+    params.push(limit, offset);
+    const limitPos = params.length - 1;
+    const offsetPos = params.length;
+
+    const rows = await this.pool.query(
+      `SELECT o.shop_id, o.order_sn, o.order_status, o.currency, o.total_amount,
+              to_timestamp(o.create_time) AT TIME ZONE $4 AS created_at,
+              to_timestamp(o.update_time) AT TIME ZONE $4 AS updated_at,
+              (SELECT COUNT(*)::int FROM shopee_order_items i
+                WHERE i.shop_id=o.shop_id AND i.order_sn=o.order_sn) AS item_count,
+              (SELECT COUNT(*)::int FROM shopee_order_items i
+                WHERE i.shop_id=o.shop_id AND i.order_sn=o.order_sn
+                  AND i.model_sku <> '' AND i.model_sku IS NOT NULL) AS skus
+         FROM shopee_orders o
+        WHERE o.shop_id = ANY($1::bigint[])
+          AND (to_timestamp(o.create_time) AT TIME ZONE $4)::date BETWEEN $2 AND $3
+          ${statusClause}
+        ORDER BY o.create_time DESC
+        LIMIT $${limitPos} OFFSET $${offsetPos}`,
+      params,
+    );
+    const total = await this.pool.query(
+      `SELECT COUNT(*)::int AS n
+         FROM shopee_orders o
+        WHERE o.shop_id = ANY($1::bigint[])
+          AND (to_timestamp(o.create_time) AT TIME ZONE $4)::date BETWEEN $2 AND $3
+          ${statusClause}`,
+      params.slice(0, status ? params.length - 2 : params.length - 2),
+    );
+    return { rows: rows.rows, total: Number((total.rows[0] || {}).n) || 0 };
+  }
+
+  async getShopFunnelDaily({ shopIds, startDate, endDate, timezone, orderStatus = 'PAID' }) {
+    const shops = (Array.isArray(shopIds) ? shopIds : [shopIds]).filter(Boolean).map(Number);
+    if (!shops.length) throw new Error('至少要有一个店铺');
+    const oneShop = shops.length === 1;
+    const result = await this.pool.query(
+      `WITH dates AS (
+         SELECT generate_series($2::date,$3::date,interval '1 day')::date AS event_date
+       ),
+       bi AS (
+         SELECT event_date,
+                SUM(sales) AS sales, SUM(orders) AS orders,
+                SUM(product_clicks) AS product_clicks,
+                SUM(product_views) AS product_views,
+                SUM(unique_visitors) AS unique_visitors,
+                -- A rate is not added: the conversion of several shops
+                -- together is their orders over their visitors, and the
+                -- funnel works that out from the totals.
+                CASE WHEN $6::int = 1 THEN MAX(order_conversion_rate) ELSE NULL END
+                  AS order_conversion_rate,
+                -- ★ 这一天的数是从哪儿来的 ——
+                --   访客、点击、转化率与销售额平台取不到，
+                --   只能从卖家中心导出的报表里带进来。
+                --   ★ 页面要告诉读者这个 ——
+                --   导入的只到导入那天为止，同步的每天都有。
+                --   多店时有的店导入、有的店同步，
+                --   所以两样都要：来源是什么、有几个来源。
+                COALESCE(
+                  (array_agg(DISTINCT data_source)
+                     FILTER (WHERE data_source <> 'UNKNOWN'))[1],
+                  'UNKNOWN') AS bi_data_source,
+                count(DISTINCT data_source)
+                  FILTER (WHERE data_source <> 'UNKNOWN')::int AS bi_source_count,
+                -- 这一天到底有没有记录 —— 用来把「没数」和「没接入」分开。
+                COUNT(*)::int AS bi_row_count
+         FROM shopee_shop_bi_daily
+         WHERE shop_id = ANY($1::bigint[]) AND event_date BETWEEN $2 AND $3
+           AND order_status=$5
+         GROUP BY event_date
+       ),
+       ads AS (
+         SELECT event_date,
+                COALESCE(SUM(expense),0) AS expense,
+                COALESCE(SUM(impressions),0) AS ad_impressions,
+                COALESCE(SUM(clicks),0) AS ad_clicks,
+                COALESCE(SUM(broad_gmv),0) AS ad_gmv,
+                COALESCE(SUM(broad_orders),0) AS ad_orders,
+                COALESCE(SUM(direct_gmv),0) AS ad_direct_gmv,
+                COALESCE(SUM(direct_orders),0) AS ad_direct_orders
+         FROM shopee_ad_campaign_daily
+         WHERE shop_id = ANY($1::bigint[]) AND event_date BETWEEN $2 AND $3
+         GROUP BY event_date
+       ),
+       affiliate AS (
+         SELECT event_date,
+                -- ★ 那天**有没有**联盟营销的行（有没有 ≠ 是不是 0）
+                COUNT(*)::int AS affiliate_rows_on_day,
+                COALESCE(SUM(afd.gmv),0) AS affiliate_gmv,
+                COALESCE(SUM(afd.orders),0) AS affiliate_orders,
+                COALESCE(SUM(afd.units),0) AS affiliate_units,
+                COALESCE(SUM(afd.content_views),0) AS affiliate_content_views,
+                -- ★ 这三项**不**加 COALESCE ——
+                --   SUM 遇到全是 NULL 的一组，返回的就是 NULL，
+                --   那正是我们要的：「这一项平台（或那份报表）没给」。
+                --   ★ 加了 COALESCE 就变成 0，
+                --   而 0 会被读成「那天没有样品 / 没有人看 / 没有佣金」——
+                --   真相是「这一项根本没有」。
+                SUM(afd.content_viewers) AS affiliate_content_viewers,
+                COALESCE(SUM(afd.product_clicks),0) AS affiliate_product_clicks,
+                SUM(afd.commission) AS affiliate_commission,
+                SUM(afd.free_samples) AS affiliate_free_samples
+         FROM shopee_affiliate_daily afd
+         WHERE afd.shop_id = ANY($1::bigint[]) AND afd.event_date BETWEEN $2 AND $3
+         GROUP BY afd.event_date
+       ),
+       orders_agg AS (
+         SELECT (to_timestamp(create_time) AT TIME ZONE $4)::date AS event_date,
+                COUNT(*) FILTER (WHERE order_status <> 'CANCELLED')::int AS paid_orders,
+                COUNT(*) FILTER (WHERE order_status = 'CANCELLED')::int AS cancelled_orders,
+                COALESCE(SUM(total_amount) FILTER (WHERE order_status <> 'CANCELLED'),0) AS order_gmv,
+                COALESCE(SUM(total_amount) FILTER (WHERE order_status = 'CANCELLED'),0) AS cancelled_sales
+         FROM shopee_orders
+         WHERE shop_id = ANY($1::bigint[])
+           AND (to_timestamp(create_time) AT TIME ZONE $4)::date BETWEEN $2 AND $3
+         GROUP BY 1
+       ),
+       live AS (
+         SELECT event_date,
+                COALESCE(SUM(live_sessions),0) AS live_sessions,
+                COALESCE(SUM(live_hours),0) AS live_hours,
+                COALESCE(SUM(live_views),0) AS live_views,
+                COALESCE(SUM(live_viewers),0) AS live_viewers,
+                COALESCE(SUM(confirmed_orders),0) AS live_confirmed_orders,
+                COALESCE(SUM(confirmed_sales),0) AS live_confirmed_sales,
+                COUNT(*)::int AS live_row_count
+         FROM shopee_shop_livestream_daily
+         WHERE shop_id = ANY($1::bigint[]) AND event_date BETWEEN $2 AND $3
+         GROUP BY event_date
+       ),
+       returns_agg AS (
+         SELECT (to_timestamp(create_time) AT TIME ZONE $4)::date AS event_date,
+                COUNT(*)::int AS refund_orders,
+                COALESCE(SUM(refund_amount),0) AS refund_amount
+         FROM shopee_returns
+         WHERE shop_id = ANY($1::bigint[])
+           AND (to_timestamp(create_time) AT TIME ZONE $4)::date BETWEEN $2 AND $3
+         GROUP BY 1
+       ),
+       health AS (
+         SELECT event_date,
+                -- The score is one number for a shop, so several shops are
+                -- averaged. The rates below are each a shop's own rate,
+                -- and there is no sound way to add them up, so with more
+                -- than one shop they are left out rather than guessed at.
+                CASE WHEN $6::int = 1 THEN MAX(shop_rating)
+                     ELSE AVG(shop_rating) END AS shop_rating,
+                CASE WHEN $6::int = 1 THEN MAX(return_refund_rate) ELSE NULL END
+                  AS return_refund_rate,
+                CASE WHEN $6::int = 1 THEN MAX(cancellation_rate) ELSE NULL END
+                  AS cancellation_rate,
+                CASE WHEN $6::int = 1 THEN MAX(late_shipment_rate) ELSE NULL END
+                  AS late_shipment_rate,
+                CASE WHEN $6::int = 1 THEN MAX(csat_rate) ELSE NULL END AS csat_rate,
+                CASE WHEN $6::int = 1 THEN MAX(response_rate) ELSE NULL END AS response_rate,
+                CASE WHEN $6::int = 1 THEN MAX(preparation_time) ELSE NULL END
+                  AS preparation_time,
+                COUNT(*)::int AS health_row_count
+         FROM shopee_shop_health_daily
+         WHERE shop_id = ANY($1::bigint[]) AND event_date BETWEEN $2 AND $3
+         GROUP BY event_date
+       )
+       SELECT d.event_date,
+              bi.sales, bi.orders, bi.product_clicks, bi.product_views,
+              bi.unique_visitors, bi.order_conversion_rate,
+              bi.bi_data_source, bi.bi_source_count,
+              COALESCE(bi.bi_row_count,0) AS bi_rows_on_day,
+              COALESCE(a.expense,0) AS ads_expense,
+              COALESCE(a.ad_impressions,0) AS ad_impressions,
+              COALESCE(a.ad_clicks,0) AS ad_clicks,
+              COALESCE(a.ad_gmv,0) AS ad_gmv,
+              COALESCE(a.ad_orders,0) AS ad_orders,
+              COALESCE(a.ad_direct_gmv,0) AS ad_direct_gmv,
+              COALESCE(a.ad_direct_orders,0) AS ad_direct_orders,
+              -- ★ 联盟营销这一组**不加 COALESCE** ——
+              --   那一天没有这一组的数，就该显示「—」，
+              --   而不是 0 ——
+              --   0 会被读成「那天联盟没带来任何东西」，
+              --   而真相是「那天没有这一组的记录」。
+              --   ★ 平台没给的那两项（样品数、内容观看人数）也保持 NULL：
+              --     SUM 遇到全是 NULL 的一组，返回的就是 NULL。
+              -- ★ 那天**有没有**联盟营销的行 ——
+              --   「有这一组但某项平台没给」与「这一天完全没有这一组」是两回事，
+              --   前者显示「—」并写明原因，后者才叫没同步。
+              COALESCE(af.affiliate_rows_on_day,0) AS affiliate_rows_on_day,
+              af.affiliate_gmv AS affiliate_gmv,
+              af.affiliate_orders AS affiliate_orders,
+              af.affiliate_units AS affiliate_units,
+              af.affiliate_content_views AS affiliate_content_views,
+              af.affiliate_content_viewers AS affiliate_content_viewers,
+              af.affiliate_product_clicks AS affiliate_product_clicks,
+              af.affiliate_commission AS affiliate_commission,
+              af.affiliate_free_samples AS affiliate_free_samples,
+              COALESCE(o.paid_orders,0) AS paid_orders,
+              COALESCE(o.cancelled_orders,0) AS cancelled_orders,
+              COALESCE(o.order_gmv,0) AS order_gmv,
+              COALESCE(o.cancelled_sales,0) AS cancelled_sales,
+              COALESCE(r.refund_orders,0) AS refund_orders,
+              COALESCE(r.refund_amount,0) AS refund_amount,
+              COALESCE(l.live_sessions,0) AS live_sessions,
+              COALESCE(l.live_hours,0) AS live_hours,
+              COALESCE(l.live_views,0) AS live_views,
+              COALESCE(l.live_viewers,0) AS live_viewers,
+              COALESCE(l.live_confirmed_orders,0) AS live_confirmed_orders,
+              COALESCE(l.live_confirmed_sales,0) AS live_confirmed_sales,
+              COALESCE(l.live_row_count,0) AS live_rows_on_day,
+              (SELECT COUNT(*) FROM shopee_shop_bi_daily
+                WHERE shop_id = ANY($1::bigint[]) AND event_date BETWEEN $2 AND $3
+                  AND order_status=$5) AS shop_report_rows,
+              (SELECT COUNT(*) FROM shopee_returns
+                WHERE shop_id = ANY($1::bigint[])
+                  AND (to_timestamp(create_time) AT TIME ZONE $4)::date BETWEEN $2 AND $3) AS return_rows,
+              (SELECT COUNT(total_amount) FROM shopee_orders
+                WHERE shop_id = ANY($1::bigint[])
+                  AND (to_timestamp(create_time) AT TIME ZONE $4)::date BETWEEN $2 AND $3) AS order_amount_rows,
+              (SELECT COUNT(*) FROM shopee_shop_livestream_daily
+                WHERE shop_id = ANY($1::bigint[]) AND event_date BETWEEN $2 AND $3) AS livestream_rows,
+              h.shop_rating, h.return_refund_rate, h.cancellation_rate,
+              h.late_shipment_rate, h.csat_rate, h.response_rate, h.preparation_time,
+              COALESCE(h.health_row_count,0) AS health_rows_on_day,
+              -- 这家店第一次抓到健康读数的日子：在那之前的空白不是缺口。
+              (SELECT MIN(event_date)::text FROM shopee_shop_health_daily
+                WHERE shop_id = ANY($1::bigint[])) AS first_health_date,
+              (SELECT COUNT(*) FROM shopee_shop_health_daily
+                WHERE shop_id = ANY($1::bigint[]) AND event_date BETWEEN $2 AND $3) AS shop_health_rows,
+              (SELECT COUNT(*) FROM shopee_affiliate_daily
+                WHERE shop_id = ANY($1::bigint[]) AND event_date BETWEEN $2 AND $3) AS affiliate_rows,
+              -- ★ 联盟营销这一组现在有两个来源：
+              --   AMS 应用接口同步来的，和卖家中心导出后导入的。
+              --   同一张表里都有，所以按行分清。
+              (SELECT count(*) FILTER (WHERE raw_json->>'data_source'='SELLER_CENTRE_EXPORT')::int
+                 FROM shopee_affiliate_daily
+                WHERE shop_id = ANY($1::bigint[]) AND event_date BETWEEN $2 AND $3) AS affiliate_export_rows,
+              (SELECT count(*) FILTER (WHERE raw_json->>'data_source'='PLATFORM_API')::int
+                 FROM shopee_affiliate_daily
+                WHERE shop_id = ANY($1::bigint[]) AND event_date BETWEEN $2 AND $3) AS affiliate_api_rows,
+              -- ★ 平台把 AMS 结算到哪一天了 ——
+              --   AMS 的数比日历晚约两天才落库，晚于这一天的格子
+              --   是「平台还没算」，不是「漏抓」。
+              (SELECT MAX(event_date)::text FROM shopee_affiliate_daily
+                WHERE shop_id = ANY($1::bigint[])) AS affiliate_latest_date
+       FROM dates d
+       LEFT JOIN bi ON bi.event_date=d.event_date
+       LEFT JOIN ads a ON a.event_date=d.event_date
+       LEFT JOIN affiliate af ON af.event_date=d.event_date
+       LEFT JOIN orders_agg o ON o.event_date=d.event_date
+       LEFT JOIN returns_agg r ON r.event_date=d.event_date
+       LEFT JOIN health h ON h.event_date=d.event_date
+       LEFT JOIN live l ON l.event_date=d.event_date
+       ORDER BY d.event_date`,
+      [shops, startDate, endDate, timezone || 'UTC', orderStatus, oneShop ? 1 : 0],
+    );
+
+    // Whether a source has anything in it at all, as opposed to having
+    // nothing on a particular day. A source that has never been filled in
+    // must not be reported as a day of zero.
+    const first = result.rows[0] || {};
+    const sources = {
+      shopReport: Number(first.shop_report_rows || 0) > 0,
+      returns: Number(first.return_rows || 0) > 0,
+      orderAmounts: Number(first.order_amount_rows || 0) > 0,
+      livestream: Number(first.livestream_rows || 0) > 0,
+      shopHealth: Number(first.shop_health_rows || 0) > 0,
+      affiliate: Number(first.affiliate_rows || 0) > 0,
+      // ★ 联盟营销这一组现在有两个来源 ——
+      //   同步来的（AMS 应用）与导进来的（卖家中心报表）。
+      //   页面要按行标出来，不能笼统地说一个。
+      affiliateExported: Number(first.affiliate_export_rows || 0) > 0,
+      affiliateApi: Number(first.affiliate_api_rows || 0) > 0,
+    };
+
+    const days = result.rows.map(row => ({
+      eventDate: String(row.event_date).slice(0, 10),
+      sales: row.sales === null ? null : Number(row.sales),
+      orders: row.orders === null ? null : Number(row.orders),
+      productClicks: row.product_clicks === null ? null : Number(row.product_clicks),
+      productViews: row.product_views === null ? null : Number(row.product_views),
+      uniqueVisitors: row.unique_visitors === null ? null : Number(row.unique_visitors),
+      orderConversionRate: row.order_conversion_rate === null ? null : Number(row.order_conversion_rate),
+      // ★ 这一天的数是从哪儿来的 ——
+      //   'SELLER_CENTRE_EXPORT' 是从卖家中心导出的报表带进来的，
+      //   'PLATFORM_API' 是平台同步来的（访客这一组从来没有过）。
+      dataSource: row.bi_data_source || 'UNKNOWN',
+      dataSourceCount: Number(row.bi_source_count || 0),
+      visitorPresent: Number(row.bi_rows_on_day || 0) > 0,
+      livePresent: Number(row.live_rows_on_day || 0) > 0,
+      healthPresent: Number(row.health_rows_on_day || 0) > 0,
+      affiliatePresent: Number(row.affiliate_rows_on_day || 0) > 0,
+      adsExpense: Number(row.ads_expense || 0),
+      // The names here are the ones the common table expressions gave
+      // their columns: a name given inside them is the name that comes
+      // out, with or without a table in front of it.
+      adsImpressions: Number(row.ad_impressions || 0),
+      adsClicks: Number(row.ad_clicks || 0),
+      adsGmv: Number(row.ad_gmv || 0),
+      adsOrders: Number(row.ad_orders || 0),
+      adsDirectGmv: Number(row.ad_direct_gmv || 0),
+      adsDirectOrders: Number(row.ad_direct_orders || 0),
+      // ★ 联盟营销这一组：**那天没有记录**与**那天真的是 0**是两件事。
+      //   || 0 会把前者变成后者 ——
+      //   而「那天没有记录」的意思是「平台还没算到那一天」。
+      //   → 所以这里保留 null，让页面显示「—」。
+      affiliateGmv: row.affiliate_gmv === null ? null : Number(row.affiliate_gmv),
+      affiliateOrders: row.affiliate_orders === null ? null : Number(row.affiliate_orders),
+      affiliateUnits: row.affiliate_units === null ? null : Number(row.affiliate_units),
+      affiliateContentViews: row.affiliate_content_views === null
+        ? null
+        : Number(row.affiliate_content_views),
+      // ★ 平台没给「内容观看人数」——它给的是播放量。
+      //   0 会被读成「那天没有人看」，
+      //   而真相是「这一项平台根本没有」。
+      affiliateContentViewers: row.affiliate_content_viewers === null
+        ? null
+        : Number(row.affiliate_content_viewers),
+      affiliateProductClicks: row.affiliate_product_clicks === null
+        ? null
+        : Number(row.affiliate_product_clicks),
+      affiliateCommission: row.affiliate_commission === null ? null : Number(row.affiliate_commission),
+      affiliateFreeSamples: row.affiliate_free_samples === null ? null : Number(row.affiliate_free_samples),
+      paidOrders: Number(row.paid_orders || 0),
+      cancelledOrders: Number(row.cancelled_orders || 0),
+      orderGmv: Number(row.order_gmv || 0),
+      cancelledSales: Number(row.cancelled_sales || 0),
+      refundOrders: Number(row.refund_orders || 0),
+      refundAmount: Number(row.refund_amount || 0),
+      liveSessions: Number(row.live_sessions || 0),
+      liveHours: Number(row.live_hours || 0),
+      liveViews: Number(row.live_views || 0),
+      liveViewers: Number(row.live_viewers || 0),
+      liveConfirmedOrders: Number(row.live_confirmed_orders || 0),
+      liveConfirmedSales: Number(row.live_confirmed_sales || 0),
+      shopRating: row.shop_rating === null ? null : Number(row.shop_rating),
+      returnRefundRate: row.return_refund_rate === null ? null : Number(row.return_refund_rate),
+      cancellationRate: row.cancellation_rate === null ? null : Number(row.cancellation_rate),
+      lateShipmentRate: row.late_shipment_rate === null ? null : Number(row.late_shipment_rate),
+      csatRate: row.csat_rate === null ? null : Number(row.csat_rate),
+      responseRate: row.response_rate === null ? null : Number(row.response_rate),
+      preparationTime: row.preparation_time === null ? null : Number(row.preparation_time),
+    }));
+
+    return {
+      days,
+      sources,
+      firstHealthDate: first.first_health_date
+        ? String(first.first_health_date).slice(0, 10) : null,
+      // ★ 平台把 AMS 结算到哪一天 ——
+      //   晚于这一天的格子是「平台还没算」，不是「漏抓」。
+      affiliateLatestDate: first.affiliate_latest_date
+        ? String(first.affiliate_latest_date).slice(0, 10) : null,
     };
   }
 
@@ -1065,7 +1723,7 @@ class ShopeeQueryRepository {
   }
 
   async getSystemStatus({ shopId }) {
-    const [sourcesResult, tokensResult, syncResult] = await Promise.all([
+    const [sourcesResult, tokensResult, syncResult, healthResult] = await Promise.all([
       this.pool.query(
         `SELECT source, last_synced_at, latest_data_date
          FROM (
@@ -1092,13 +1750,20 @@ class ShopeeQueryRepository {
                   to_char(to_timestamp(MAX(update_time)), 'YYYY-MM-DD')
            FROM shopee_products WHERE shop_id=$1
            UNION ALL
+           -- ★ 促销的「最新数据」取的是**活动开始日**，不是活动结束日。
+           --   券是一段活动区间（start_time ~ end_time），
+           --   拿 end_time 会显示「最远的一张券到什么时候结束」——
+           --   那可能是个未来日期（实测有到 2027-02 的），
+           --   看着像「数据是 2027 年的」，其实只是某张券还没到期。
+           --   start_time 回答的是「这份数据里最新的一张券从哪天开始」，
+           --   落在合理区间内，不会误导。
            SELECT 'PROMOTIONS', MAX(synced_at),
-                  to_char(to_timestamp(GREATEST(MAX(voucher_end),MAX(discount_end))), 'YYYY-MM-DD')
+                  to_char(to_timestamp(GREATEST(MAX(voucher_start),MAX(discount_start))), 'YYYY-MM-DD')
            FROM (
-             SELECT MAX(synced_at) AS synced_at, MAX(end_time) AS voucher_end, NULL::bigint AS discount_end
+             SELECT MAX(synced_at) AS synced_at, MAX(start_time) AS voucher_start, NULL::bigint AS discount_start
              FROM shopee_vouchers WHERE shop_id=$1
              UNION ALL
-             SELECT MAX(synced_at), NULL::bigint, MAX(end_time)
+             SELECT MAX(synced_at), NULL::bigint, MAX(start_time)
              FROM shopee_discounts WHERE shop_id=$1
            ) p
          ) s
@@ -1119,9 +1784,32 @@ class ShopeeQueryRepository {
          ORDER BY app_role,endpoint_key`,
         [shopId],
       ),
+      // ★ 店铺健康漏抓一天就永久丢一天 —— 状态页要能当天发现。
+      //   时区也从档案里带出来：按店铺自己的「今天 / 昨天」算，
+      //   不能用服务器的日期，否则跨时区的店会误报。
+      this.pool.query(
+        `SELECT p.timezone, p.country_code, p.marketplace_region,
+                h.event_date::text AS event_date
+         FROM (SELECT $1::bigint AS shop_id) s
+         LEFT JOIN shopee_shop_profiles p ON p.shop_id = s.shop_id
+         LEFT JOIN shopee_shop_health_daily h ON h.shop_id = s.shop_id
+         ORDER BY h.event_date`,
+        [shopId],
+      ),
     ]);
 
+    const healthRows = healthResult.rows || [];
+    // ★ 漏抓告警的「昨天」必须按店铺当地日历算。档案没填就按
+    //   country_code 推断；连国家都没有才落 UTC，并把 source 交出去告警。
+    const healthProfile = healthRows[0] || null;
     return {
+      healthCoverageRaw: {
+        timezone: effectiveShopTimezone(healthProfile),
+        timezoneSource: describeShopTimezone(healthProfile).source,
+        presentDates: healthRows
+          .map(row => row.event_date ? String(row.event_date).slice(0, 10) : null)
+          .filter(Boolean),
+      },
       sources: sourcesResult.rows.map(row => ({
         source: row.source,
         lastSyncedAt: row.last_synced_at,

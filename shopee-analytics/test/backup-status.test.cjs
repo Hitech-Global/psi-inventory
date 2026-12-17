@@ -33,6 +33,22 @@ const { createBackupStatusProvider } = require('../src/backup-status');
   assert.strictEqual(broken.ok, false);
   assert(broken.error);
 
+  // ★ 带 BOM 的状态文件必须照样读得出来。
+  //   PowerShell 5.1 的 Set-Content -Encoding UTF8 会写 BOM，
+  //   Node 的 readFile(..., 'utf8') 会把它留在字符串开头，
+  //   JSON.parse 见到就抛 "Unexpected token" ——
+  //   结果是备份明明成功，面板却显示「失败 / 最近成功: 从未」。
+  fs.writeFileSync(file, '\uFEFF' + JSON.stringify({
+    ok: true,
+    completedAt: '2026-12-13T03:30:29Z',
+    fileName: 'shopee-analytics-20261213-033002.dump',
+    sizeBytes: 282256229,
+  }));
+  const withBom = await provider();
+  assert.strictEqual(withBom.ok, true, '带 BOM 的状态文件不应被判为失败');
+  assert.strictEqual(withBom.fileName, 'shopee-analytics-20261213-033002.dump');
+  assert.strictEqual(withBom.sizeBytes, 282256229);
+
   fs.rmSync(dir, { recursive: true, force: true });
   console.log('shopee backup status tests: ok');
 })().catch(error => {

@@ -44,7 +44,30 @@ const state = {
   adGroupBatch: [],
   adGroupFiles: [],
   shopScopes: [],
+  // TikTok 页当前看的店铺。它的 ID 是字符串，与 Shopee 的数字 shopId 不是一回事，
+  // 所以单独记一份，不与 state.shops 混用。
+  tiktokShopId: null,
+  // ★ TikTok **已接入**的店铺列表（后端返回的，ID 是字符串）。
+  tiktokShops: [],
 };
+
+// ★ TikTok 的五个页签。
+//   顶部的「店铺」下拉框在这五个页签里要显示 TikTok 店铺 ——
+//   那份下拉框默认装的是 Shopee 店铺（按国家/品牌分组），
+//   两套 ID 体系互不相通，拿它去查 TikTok 数据只会选到不相干的店铺。
+const TIKTOK_VIEWS = Object.freeze([
+  'tiktok', 'tiktok-store', 'tiktok-ads', 'tiktok-health', 'tiktok-creators',
+]);
+
+// ★ TikTok 五个页签各自的店铺下拉框。
+const TIKTOK_SHOP_PICKERS = Object.freeze([
+  'tiktokShopSelect', 'tiktokStoreSelect', 'tiktokAdsDiagnosisSelect',
+  'tiktokHealthSelect', 'tiktokCreatorsSelect',
+]);
+
+function isTikTokView(view) {
+  return TIKTOK_VIEWS.includes(view);
+}
 
 function moneyCompact(value) {
   const n = Number(value || 0);
@@ -197,9 +220,12 @@ async function postJson(url, body) {
 async function checkHealth() {
   const badge = $('#healthBadge');
   try {
-    await json('/api/shopee-analytics/health');
+    const health = await json('/api/shopee-analytics/health');
     badge.textContent = '只读分析服务正常';
     badge.className = 'health ok';
+    // 服务器说了它这一版是哪一版，页面拿它跟自己比 ——
+    // 对不上就说明浏览器给的是缓存里的旧脚本。
+    warnIfPageIsStale(health && health.scriptRevision);
   } catch {
     badge.textContent = '分析服务不可用';
     badge.className = 'health bad';
@@ -250,6 +276,10 @@ function renderDimensionOptions() {
 }
 
 function renderShopOptions({ preserve = true } = {}) {
+  // ★ TikTok 页签里，顶部这个「店铺」框装的是 TikTok 店铺 ——
+  //   别让 Shopee 那份覆盖掉它。两套 ID 体系互不相通，
+  //   在 TikTok 板块里选 Shopee 店铺，选中的是查不到数据的那一家。
+  if (isTikTokView(state.view)) { renderTikTokTopShopOptions({ preserve }); return; }
   const select = $('#shopSelect');
   const previous = preserve ? select.value : '';
   const shops = filteredShops();
@@ -264,15 +294,54 @@ function renderShopOptions({ preserve = true } = {}) {
   let html = '<option value="">全部店铺</option>';
   for (const [label, group] of groups.entries()) {
     html += `<optgroup label="${escapeHtml(label)}">`;
-    html += group.map(shop =>
-      `<option value="${shop.shopId}">${escapeHtml(shop.operatorLabel ? `${shop.operatorLabel} · Shop ${shop.shopId} (operator label)` : shop.displayName)}</option>`
-    ).join('');
+    html += group.map(shop => {
+      // ★ 店铺类型（本土店 / 跨境店-3PF）——
+      //   依据是平台返回的 shop_info 原始字段（is_cb 等），读不到就标「类型未同步」，
+      //   不拿店名里的 "3PF" 字样反推。悬停能看到平台原话。
+      const type = shop.shopType || {};
+      const typeLabel = type.label ? escapeHtml(type.label) : '';
+      const typeNote = type.code === 'unknown'
+        ? (type.reason || '平台未返回这家店的类型字段')
+        : (type.platformFulfillment ? `平台履约方式：${type.platformFulfillment}` : '');
+      const title = typeNote ? ` title="${escapeHtml(typeNote)}"` : '';
+      const name = shop.operatorLabel
+        ? `${shop.operatorLabel} · Shop ${shop.shopId}`
+        : shop.displayName;
+      return `<option value="${shop.shopId}"${title}>[Shopee] ${typeLabel ? `${typeLabel} · ` : ''}${escapeHtml(name)}</option>`;
+    }).join('');
     html += '</optgroup>';
   }
   select.innerHTML = html;
 
   if (previous && shops.some(shop => String(shop.shopId) === previous)) select.value = previous;
   else select.value = '';
+}
+
+/**
+ * 顶部「店铺」下拉框的 TikTok 形态 —— 只列**已接入的 TikTok 店铺**。
+ *
+ * ★ 没有已接入的店铺时，选项要写清楚是「没接入」而不是留空 ——
+ *   留空看起来像控件坏了，读者会以为页面出错。
+ */
+function renderTikTokTopShopOptions({ preserve = true } = {}) {
+  const select = $('#shopSelect');
+  if (!select) return;
+  const shops = state.tiktokShops || [];
+  if (!shops.length) {
+    select.innerHTML = '<option value="">尚未接入 TikTok 店铺</option>';
+    select.value = '';
+    return;
+  }
+  const previous = preserve ? select.value : '';
+  select.innerHTML = shops.map(shop => {
+    const label = shop.regionGroup ? `Shop ${shop.shopId}（${shop.regionGroup}）` : `Shop ${shop.shopId}`;
+    const selectedAttr = String(shop.shopId) === String(state.tiktokShopId) ? ' selected' : '';
+    // ★ 标出平台 —— 这个下拉框和 Shopee 那个长得一样，不标的话
+    //   看到「Shop 1200242732」分不清它是哪个平台的店。
+    return `<option value="${escapeHtml(shop.shopId)}"${selectedAttr}>[TikTok] ${escapeHtml(label)}</option>`;
+  }).join('');
+  if (previous && shops.some(shop => String(shop.shopId) === previous)) select.value = previous;
+  else select.value = state.tiktokShopId ?? '';
 }
 
 async function loadShopDirectory() {
@@ -285,19 +354,26 @@ async function loadShopDirectory() {
 
   if (!state.shops.length) {
     $('#portfolioRows').innerHTML =
-      '<tr><td colspan="14" class="empty">尚未配置店铺档案。先配置国家 / 品牌 / 店铺后即可使用多店总览。</td></tr>';
+      '<tr><td colspan="15" class="empty">尚未配置店铺档案。先配置国家 / 品牌 / 店铺后即可使用多店总览。</td></tr>';
   }
 }
 
 function switchView(view) {
   state.view = view;
-  $$('.view-tab').forEach(button =>
+  $$('.side-item[data-view]').forEach(button =>
     button.classList.toggle('active', button.dataset.view === view)
   );
   $$('.view-section').forEach(section => section.classList.add('hidden'));
   $(`#view-${view}`).classList.remove('hidden');
+  // ★ 顶部「店铺」框的内容跟着页签换 ——
+  //   Shopee 页签是 Shopee 店铺，TikTok 页签是已接入的 TikTok 店铺。
+  renderShopOptions();
   updateSingleShopPrompts();
   loadCurrentView();
+  // ★ 告诉别的模块「切页了」——
+  //   有些表是按页读的（访客数据的导入历史就在数据状态页里），
+  //   它们自己决定要不要跟着读一次。
+  window.dispatchEvent(new CustomEvent('shopee:view-changed', { detail: { view } }));
 }
 
 function updateSingleShopPrompts() {
@@ -309,6 +385,9 @@ function updateSingleShopPrompts() {
   $('#adsShopPrompt').classList.toggle('hidden', Boolean(shop));
   $('#adsGrid').classList.toggle('hidden', !shop);
 
+  $('#funnelShopPrompt').classList.toggle('hidden', Boolean(shop));
+  $('#funnelPanel').classList.toggle('hidden', !shop);
+
   if (shop) {
     $('#statusPortfolioPanel').classList.add('hidden');
     $('#statusPortfolioSummary').classList.add('hidden');
@@ -318,14 +397,65 @@ function updateSingleShopPrompts() {
   }
 }
 
-function portfolioKpi(label, value, sub = '') {
-  return `<div class="kpi"><div class="label">${label}</div><div class="value">${value}</div>${sub ? `<div class="kpi-sub">${escapeHtml(sub)}</div>` : ''}</div>`;
+/**
+ * 一个数从哪来的，标在它旁边。
+ *
+ * ★ 读者看着一个数，要能知道它是实时取的还是某天导进来的 ——
+ *   不然「这周比上周涨了 20%」可能只是因为
+ *   两边覆盖的天数不一样，或者其中一边是导入的。
+ */
+function metricSourceTag(kind = 'none', labels = {}) {
+  const text = labels[kind] || kind;
+  const hint = labels[`${kind}_hint`] || '';
+  return `<span class="metric-source ${kind}" title="${escapeHtml(hint)}">${escapeHtml(text)}</span>`;
+}
+
+function portfolioKpi(label, value, sub = '', source = null, labels = {}) {
+  const tag = source ? metricSourceTag(source, labels) : '';
+  return `<div class="kpi"><div class="label">${label}</div><div class="value">${value}</div>${sub ? `<div class="kpi-sub">${escapeHtml(sub)}</div>` : ''}${tag ? `<div class="kpi-source">${tag}</div>` : ''}</div>`;
+}
+
+/**
+ * 一家店的数是从哪来的。
+ *
+ * ★ 这张表把不同来源的数字并排放着 ——
+ *   销售额与访客来自店铺报表，
+ *   广告费与 ROAS 来自广告接口，
+ *   退货来自 ERP。
+ *   ★ 而店铺报表那几列，
+ *   有些店是应用同步来的，有些店是导出导入的 ——
+ *   导出导入的只到导入那天为止，
+ *   拿它跟同步来的数字比大小，比的是两个长度不一样的窗口。
+ */
+function portfolioSourceCell(shop) {
+  const sources = shop.metricSources || {};
+  const summary = shop.metricSourceSummary || null;
+  const label = (kind) => ({
+    api: 'API 同步',
+    import: '导出导入',
+    mixed: '部分导出',
+    none: '没有数据',
+  }[kind] || kind);
+  const hint = (kind) => ({
+    api: '由应用同步取得，会自己更新',
+    import: '由卖家中心导出后导入，只到导入那天为止',
+    mixed: '一部分来自导出，一部分来自同步',
+    none: '这一项现在没有数',
+  }[kind] || '');
+  const kind = summary ? summary.kind : (sources.sales || 'none');
+  return `<span class="metric-source ${escapeHtml(kind)}" title="${escapeHtml(hint(kind))}">`
+    + `${escapeHtml(label(kind))}</span>`;
 }
 
 function renderPortfolio(data) {
   const totals = data.totals || {};
   const dimensions = data.dimensions || {};
   const shops = data.shops || [];
+  // ★ 后台的应用名到了 —— 用它换掉兜底的那份。
+  const portfolioFirst = shops[0] || null;
+  if (portfolioFirst) {
+    applyApplicationNames(portfolioFirst.applicationNames, portfolioFirst.applicationCategories);
+  }
   const comparison = data.comparison || { shops: [], businessGroups: [] };
   const shopDiagnosisMap = new Map(
     (comparison.shops || []).map(row => [String(row.shopId), row.diagnosis])
@@ -401,15 +531,15 @@ function renderPortfolio(data) {
         return `<tr data-diagnosis-shop="${shop.shopId}">
           <td><div class="shop-cell"><strong>${escapeHtml(shop.displayName)}</strong><small>${escapeHtml(shop.countryCode)} · ${escapeHtml(shop.brandName || shop.brandCode)}</small></div></td>
           <td class="${changeClass(changes.sales)}">${changePct(changes.sales)}</td>
-          <td class="${changeClass(changes.productClicks)}">${changePct(changes.productClicks)}</td>
+          <td class="metric-secondary ${changeClass(changes.productClicks)}">${changePct(changes.productClicks)}</td>
           <td class="${changeClass(changes.clickToOrder)}">${changePct(changes.clickToOrder)}</td>
-          <td class="${changeClass(changes.aov)}">${changePct(changes.aov)}</td>
-          <td class="${changeClass(changes.estimatedNaturalSales)}">${changePct(changes.estimatedNaturalSales)}</td>
+          <td class="metric-secondary ${changeClass(changes.aov)}">${changePct(changes.aov)}</td>
+          <td class="metric-secondary ${changeClass(changes.estimatedNaturalSales)}">${changePct(changes.estimatedNaturalSales)}</td>
           <td class="${changeClass(changes.broadGmv)}">${changePct(changes.broadGmv)}</td>
           <td title="${escapeHtml(signal && signal.detail || '')}"><span class="pill ${signalClass(signal)}">${escapeHtml(signal && signal.title || '等待数据')}</span></td>
         </tr>`;
       }).join('')
-    : '<tr><td colspan="8" class="empty">当前筛选没有店铺诊断数据。</td></tr>';
+    : `<tr><td colspan="${secondaryMetricsVisible() ? 8 : 5}" class="empty">当前筛选没有店铺诊断数据。</td></tr>`;
 
   $$('[data-diagnosis-shop]').forEach(row => {
     row.addEventListener('click', () => {
@@ -427,7 +557,7 @@ function renderPortfolio(data) {
         const salesChange = diagnosis && diagnosis.changes && diagnosis.changes.sales;
         const signal = diagnosis && diagnosis.primarySignal;
         return `<tr data-business-country="${escapeHtml(group.countryCode)}" data-business-brand="${escapeHtml(group.brandCode)}">
-          <td>${escapeHtml(group.countryName || group.countryCode)}</td>
+          <td>${escapeHtml(countryLabel(group.countryCode, group.countryName))}</td>
           <td>${escapeHtml(group.brandName || group.brandCode)}</td>
           <td>${num(group.shopCount)}</td>
           <td>${escapeHtml(group.currency)}</td>
@@ -456,7 +586,7 @@ function renderPortfolio(data) {
 
   $('#portfolioRows').innerHTML = shops.length
     ? shops.map(shop => `<tr data-portfolio-shop="${shop.shopId}">
-        <td>${escapeHtml(shop.countryName || shop.countryCode)}</td>
+        <td>${escapeHtml(countryLabel(shop.countryCode, shop.countryName))}</td>
         <td>${escapeHtml(shop.brandName || shop.brandCode)}</td>
         <td><div class="shop-cell"><strong>${escapeHtml(shop.displayName)}</strong><small>#${shop.shopId}</small></div></td>
         <td>${escapeHtml(shop.currency)}</td>
@@ -470,8 +600,9 @@ function renderPortfolio(data) {
         <td>${num(shop.directOrders)}</td>
         <td>${formatMoney(shop.refundAmount, shop.currency)}</td>
         <td>${num(shop.returnCount)}</td>
+        <td>${portfolioSourceCell(shop)}</td>
       </tr>`).join('')
-    : '<tr><td colspan="14" class="empty">当前筛选没有店铺数据。</td></tr>';
+    : '<tr><td colspan="15" class="empty">当前筛选没有店铺数据。</td></tr>';
 
   $$('[data-portfolio-shop]').forEach(row => {
     row.addEventListener('click', () => {
@@ -529,78 +660,6 @@ function contributionList(title, rows, currency, tone) {
   return `<article class="store-contribution-card ${tone}"><h3>${title}</h3><div class="store-contribution-list">${rows.slice(0,3).map(item => `<div><span><strong>${escapeHtml(item.itemSku || ('#' + item.itemId))}</strong><small>${escapeHtml(item.itemName || '')}</small></span><b class="${Number(item.salesDelta) >= 0 ? 'positive' : 'negative'}">${Number(item.salesDelta) >= 0 ? '+' : ''}${formatMoney(item.salesDelta, currency)}</b></div>`).join('')}</div></article>`;
 }
 
-async function renderErpAction(shopId) {
-  const button = $('#storeErpAction');
-  if (!button) return;
-  button.classList.remove('connected', 'hidden');
-  button.disabled = true;
-  button.onclick = null;
-  button.textContent = '检查 ERP…';
-  try {
-    const status = await json(`/api/shopee-analytics/erp/status?shop_id=${encodeURIComponent(shopId)}`);
-    if (status.tokenPresent) {
-      button.textContent = 'ERP 已连接';
-      button.classList.add('connected');
-      button.title = status.tokenRefreshError ? 'ERP Token 最近刷新失败，系统会继续重试。' : 'ERP 退货/退款数据授权已连接。';
-      return;
-    }
-    if (!status.credentialConfigured) {
-      button.textContent = '需配置 ERP App';
-      button.title = '先配置 Shopee ERP Live Partner ID / Key。';
-      return;
-    }
-    if (!status.redirectUrl) {
-      button.textContent = '需配置 ERP 回调';
-      button.title = 'ERP OAuth 回调地址尚未配置。';
-      return;
-    }
-    button.textContent = '连接 ERP';
-    button.disabled = false;
-    button.title = '授权后系统会自动同步退货/退款数据。';
-    button.onclick = () => { location.href = `/api/shopee-analytics/erp/oauth/start?shop_id=${encodeURIComponent(shopId)}`; };
-  } catch (error) {
-    button.textContent = 'ERP 状态不可用';
-    button.title = error.message || String(error);
-  }
-}
-
-async function renderBrandPortalAction(shopId, shopBiAvailable) {
-  const button = $('#storeBrandPortalAction');
-  if (!button) return;
-  button.classList.remove('connected');
-  button.classList.remove('hidden');
-  button.disabled = true;
-  button.onclick = null;
-  button.textContent = '检查 Brand Portal…';
-  try {
-    const status = await json(`/api/shopee-analytics/brand-portal/status?shop_id=${encodeURIComponent(shopId)}`);
-    if (status.tokenPresent && status.principalId) {
-      button.textContent = 'Brand Portal 已连接';
-      button.classList.add('connected');
-      button.title = `Principal ID ${status.principalId}`;
-      if (shopBiAvailable) button.classList.add('hidden');
-      return;
-    }
-    if (!status.credentialConfigured) {
-      button.textContent = '需配置 Brand Portal App';
-      button.title = '先在 Shopee Open Platform 创建 Brand Portal Service App 并配置 Partner ID / Key。';
-      return;
-    }
-    if (!status.redirectUrl) {
-      button.textContent = '需配置回调地址';
-      button.title = 'Brand Portal OAuth 回调地址尚未配置。';
-      return;
-    }
-    button.textContent = '连接 Brand Portal';
-    button.disabled = false;
-    button.title = '授权后系统会自动同步店铺 Business Insights。';
-    button.onclick = () => { location.href = `/api/shopee-analytics/brand-portal/oauth/start?shop_id=${encodeURIComponent(shopId)}`; };
-  } catch (error) {
-    button.textContent = 'Brand Portal 状态不可用';
-    button.title = error.message || String(error);
-  }
-}
-
 function renderStoreDetail(data) {
   const shop = data.shop;
   const current = data.current || {};
@@ -610,7 +669,7 @@ function renderStoreDetail(data) {
   const availability = data.dataAvailability || {};
   const primarySignal = diagnosis.primarySignal || null;
 
-  $('#storeTitle').textContent = `${shop.countryName || shop.countryCode} · ${shop.brandName || shop.brandCode} · ${shop.displayName}`;
+  $('#storeTitle').textContent = `${countryLabel(shop.countryCode, shop.countryName)} · ${shop.brandName || shop.brandCode} · ${shop.displayName}`;
   const storeContext = data.comparisonContext || {};
   $('#storeCompareSubtitle').textContent =
     `当前 ${data.startDate} → ${data.endDate}，对比上一等长周期 ${data.previousStartDate} → ${data.previousEndDate}。` +
@@ -620,16 +679,59 @@ function renderStoreDetail(data) {
   if (biStatus) {
     biStatus.textContent = availability.shopBi ? `BI 已覆盖 ${num(availability.shopBiDays)} 天` : '店铺 BI 未同步';
     biStatus.className = `pill ${availability.shopBi ? 'good' : 'warn'}`;
+    // The label says the shop's figures are incomplete. Clicking it takes
+    // the reader to where that can be put right, rather than leaving them
+    // to look for it.
+    biStatus.classList.add('is-actionable');
+    biStatus.setAttribute('role', 'button');
+    biStatus.setAttribute('tabindex', '0');
+    biStatus.title = '打开平台接入设置';
+    biStatus.onclick = () => goToPlatformConnections();
+    biStatus.onkeydown = event => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        goToPlatformConnections();
+      }
+    };
   }
   $('#storePrimarySignal').textContent = primarySignal ? primarySignal.title : '等待诊断';
   $('#storePrimarySignal').className = `pill ${signalClass(primarySignal)}`;
 
+  // ★ 数据是导进来的，要说清楚覆盖到哪天 ——
+  //   读者拿它跟昨天比，比的是两个不同长度的窗口。
+  const biFacts = data.biImportFacts || null;
+  const sourceNote = document.querySelector('#storeSourceNote');
+  if (sourceNote) {
+    if (biFacts && biFacts.imported) {
+      const until = biFacts.lastDataDate || '—';
+      sourceNote.innerHTML = `<strong>这些数是导进来的</strong> —— 数据到 <strong>${escapeHtml(until)}</strong> 为止，`
+        + `之后没有新的。导进来的数不会自己更新，`
+        + `拿它跟同步来的数字比大小，结论会站不住。`
+        + (biFacts.rows ? `（共 ${escapeHtml(String(biFacts.rows))} 行）` : '');
+      sourceNote.className = 'store-data-note';
+      sourceNote.classList.remove('hidden');
+    } else {
+      sourceNote.classList.add('hidden');
+      sourceNote.innerHTML = '';
+    }
+  }
+
+  // ★ 每个数标出来源 ——
+  //   「API 同步」与「导出导入」的覆盖面不一样，
+  //   拿它们比大小，结论会站不住。
+  const srcLabels = data.metricSourceLabels || {};
+  const srcHints = data.metricSourceHints || {};
+  const labelWithHint = { ...srcLabels };
+  for (const key of Object.keys(srcLabels)) labelWithHint[`${key}_hint`] = srcHints[key];
+  const metricSrc = data.metricSources || {};
+  const src = key => metricSrc[key] || 'none';
+
   $('#storeSummary').innerHTML = [
-    portfolioKpi('销售额', moneyOrDash(metrics.sales, shop.currency), `较上期 ${changePct(changes.sales)}`),
-    portfolioKpi('订单', numOrDash(metrics.orders), `较上期 ${changePct(changes.orders)}`),
-    portfolioKpi('流量 · 商品点击', numOrDash(metrics.productClicks), `较上期 ${changePct(changes.productClicks)}`),
-    portfolioKpi('点击→订单', pctOrDash(metrics.clickToOrder), `较上期 ${changePct(changes.clickToOrder)}`),
-    portfolioKpi('客单价', moneyOrDash(metrics.aov, shop.currency), `较上期 ${changePct(changes.aov)}`),
+    portfolioKpi('销售额', moneyOrDash(metrics.sales, shop.currency), `较上期 ${changePct(changes.sales)}`, src('sales'), labelWithHint),
+    portfolioKpi('订单', numOrDash(metrics.orders), `较上期 ${changePct(changes.orders)}`, src('orders'), labelWithHint),
+    portfolioKpi('流量 · 商品点击', numOrDash(metrics.productClicks), `较上期 ${changePct(changes.productClicks)}`, src('productClicks'), labelWithHint),
+    portfolioKpi('点击→订单', pctOrDash(metrics.clickToOrder), `较上期 ${changePct(changes.clickToOrder)}`, src('clickToOrder'), labelWithHint),
+    portfolioKpi('客单价', moneyOrDash(metrics.aov, shop.currency), `较上期 ${changePct(changes.aov)}`, src('aov'), labelWithHint),
   ].join('');
 
   const driverRows = [
@@ -721,10 +823,6 @@ async function loadStoreDetail() {
   });
   const data = await json(`/api/shopee-analytics/shops/${shop.shopId}/detail?${params}`);
   renderStoreDetail(data);
-  await Promise.all([
-    renderErpAction(shop.shopId),
-    renderBrandPortalAction(shop.shopId, Boolean(data.dataAvailability && data.dataAvailability.shopBi)),
-  ]);
 }
 
 function renderCampaignSummary(campaigns, shop) {
@@ -756,7 +854,7 @@ function renderCampaigns(data, shop) {
   const rows = data.campaigns || [];
   $('#campaignCount').textContent = rows.length;
   $('#campaignSubtitle').textContent =
-    `${shop.countryName || shop.countryCode} · ${shop.brandName || shop.brandCode} · ${shop.displayName}`;
+    `${countryLabel(shop.countryCode, shop.countryName)} · ${shop.brandName || shop.brandCode} · ${shop.displayName}`;
   renderCampaignSummary(rows, shop);
 
   if (!rows.length) {
@@ -796,7 +894,816 @@ async function loadGmvMaxCampaigns() {
   renderCampaigns(data, shop);
 }
 
-async function loadCampaigns() {
+// Whether the products are read one at a time or gathered under the parent
+// they share.
+let productGroupMode = 'item';
+
+async function loadFunnel() {
+  const shop = selectedShop();
+  const filters = currentFilters();
+  // With no shop chosen the funnel reads every shop the filters pick out,
+  // which is what the reader is asking for by leaving the shop alone. One
+  // shop is read exactly as it was before.
+  const params = new URLSearchParams({
+    start_date: filters.startDate,
+    end_date: filters.endDate,
+  });
+  if (shop) params.set('shop_id', String(shop.shopId));
+  else {
+    if (filters.country) params.set('country', filters.country);
+    if (filters.brand) params.set('brand', filters.brand);
+  }
+  const data = await json(`/api/shopee-analytics/funnel?${params}`);
+  window.ShopeeFunnel?.render(data);
+
+  // What the products drew is asked for separately, and asked for
+  // afterwards: the shop's own figures are worth showing even when the
+  // products' are not, and the other way round.
+  try {
+    const shopIds = shop
+      ? String(shop.shopId)
+      : (data.shops || []).map(row => String(row.shopId)).join(',');
+    if (!shopIds) {
+      window.ShopeeFunnel?.renderProducts(null);
+      return;
+    }
+    const products = await json(
+      `/api/shopee-analytics/product-traffic?shop_ids=${encodeURIComponent(shopIds)}&limit=300`
+      + `${productGroupMode === 'parent' ? '&by_parent=1' : ''}`,
+    );
+    window.ShopeeFunnel?.renderProducts({
+      ...products, currency: shop ? shop.currency : null, byParent: productGroupMode === 'parent',
+    });
+  } catch (error) {
+    window.ShopeeFunnel?.renderProducts(null);
+  }
+}
+
+/**
+ * How each shop is being run.
+ *
+ * The page shows every shop the reader may see, not one shop at a time:
+ * the point of it is to see which shop needs attention, which only shows
+ * if they are all beside each other.
+ */
+/**
+ * The videos and the livestreams of the shops.
+ */
+/**
+ * 订单。
+ *
+ * ★ 概览与明细分开问 ——
+ *   明细有自己的筛选（按状态）和翻页，
+ *   而概览每次都要重算。
+ * ★ 没选店时读筛选出来的那些店 ——
+ *   跟漏斗一样：读者留下空店就是想问这些店。
+ */
+async function loadOrders() {
+  const shop = selectedShop();
+  const filters = currentFilters();
+  const params = new URLSearchParams({
+    start_date: filters.startDate,
+    end_date: filters.endDate,
+  });
+  if (shop) params.set('shop_id', String(shop.shopId));
+  else {
+    if (filters.country) params.set('country', filters.country);
+    if (filters.brand) params.set('brand', filters.brand);
+  }
+  const data = await json(`/api/shopee-analytics/orders/summary?${params}`);
+  window.ShopeeOrders?.render(data);
+  await window.ShopeeOrders?.loadList();
+}
+
+async function loadShopContent() {
+  const filters = currentFilters();
+  const params = new URLSearchParams();
+  if (filters.country) params.set('country', filters.country);
+  if (filters.brand) params.set('brand', filters.brand);
+  const query = params.toString();
+  const data = await json(`/api/shopee-analytics/shop-content${query ? `?${query}` : ''}`);
+  window.ShopeeShopContent?.render(data);
+}
+
+async function loadShopHealth() {
+  const filters = currentFilters();
+  const params = new URLSearchParams();
+  if (filters.country) params.set('country', filters.country);
+  if (filters.brand) params.set('brand', filters.brand);
+  const query = params.toString();
+  const data = await json(`/api/shopee-analytics/shop-health${query ? `?${query}` : ''}`);
+  window.ShopeeShopHealth?.render(data);
+}
+
+/**
+ * 读 ERP 那一套能拿到的数据。
+ *
+ * ★ 读的是「能力清单 + 各店现在有的数」两样 ——
+ *   前者说 Shopee 给得出什么，后者说我们实际拿到了多少。
+ *   两者分开摆着，缺的是授权还是同步才看得出来。
+ */
+async function loadErpCapability() {
+  const filters = currentFilters();
+  const params = new URLSearchParams();
+  if (filters.country) params.set('country', filters.country);
+  if (filters.brand) params.set('brand', filters.brand);
+  const query = params.toString();
+  const data = await json(`/api/shopee-analytics/erp-capability${query ? `?${query}` : ''}`);
+  renderErpCapability(data);
+}
+
+// Shopee 官方的应用类别名 —— 页面上照平台的说法写，
+// 读者才能在自己的后台里对上号。
+//
+// ★ 这里是按**后台类别**写的，不是按系统角色 ——
+//   系统角色 MARKETING 用的是后台的 Affiliate 应用（联盟类），
+//   STORE_OPS_BRAIN 用的才是后台的 Marketing（营销类）。
+//   两边的名字挨着像，读的人很容易搞反。
+// ★ 名字照后台 App List 写 ——
+//   读者要能在自己的后台里对上号。
+//   后台 App List 上：
+//     Marketing            Live 2041936  App Category: Marketing
+//     Affiliate Marketing  Live 2045585  App Category: Affiliate Marketing Solution Management
+//   系统里的 MARKETING 用的是 2045585（Affiliate），
+//   STORE_OPS_BRAIN 用的是 2041936（Marketing，能拿店铺流量）。
+/**
+ * 应用的名字只有一处 —— 后端 `src/backend-applications.js`。
+ *
+ * ★ 以前名字在三个地方各写一遍 ——
+ *   改一处就漏一处，
+ *   而读者要在自己的后台里对上号，
+ *   名字对不上他就去错的应用里改了。
+ *   后台把应用改了名（2026-12-03 那个「运营大脑」改成了 Marketing），
+ *   这里就跟着变，不用改三处。
+ *
+ * ★ 这两份是**兜底** ——
+ *   接口回来之前页面先渲染一次，用的是这份；
+ *   回来之后就被接口里的替换掉。
+ */
+let APPLICATION_DISPLAY_NAMES = {
+  MARKETING: 'Affiliate Marketing',
+  STORE_OPS_BRAIN: 'Marketing',
+  VIDEO: 'Video',
+  ONLINE: 'Livestream',
+  ORDER_ANALYSIS: 'Order Analysis',
+  ADS: 'Shopee Ads',
+  ERP: 'Shopee ERP',
+  BRAND_PORTAL: 'Shopee Brand Portal',
+};
+
+let APPLICATION_CATEGORY_LABELS = {
+  ERP: 'ERP System',
+  MARKETING: 'Affiliate Marketing Solution Management',
+  STORE_OPS_BRAIN: 'Marketing',
+  ADS: 'Ads Service',
+  BRAND_PORTAL: 'Brand Portal Service',
+  VIDEO: 'Shopee Video Management',
+  ONLINE: 'Livestream Management',
+  ORDER_ANALYSIS: 'Order Management',
+};
+
+/**
+ * 接口把后台的名字带回来了 —— 用它换掉兜底的那份。
+ */
+function applyApplicationNames(names, categories) {
+  if (names && typeof names === 'object') {
+    APPLICATION_DISPLAY_NAMES = { ...APPLICATION_DISPLAY_NAMES, ...names };
+  }
+  if (categories && typeof categories === 'object') {
+    APPLICATION_CATEGORY_LABELS = { ...APPLICATION_CATEGORY_LABELS, ...categories };
+  }
+}
+
+const ERP_EVENT_LABELS = {
+  metric_source: '指标来源',
+  penalty_point: '罚分',
+  punishment: '处罚',
+  listing_issue: '商品问题',
+  late_order: '迟发订单',
+};
+
+function renderErpCapability(data) {
+  const capabilities = data.capabilities || [];
+  const shops = data.shops || [];
+  const totals = data.totals || {};
+  // ★ 后台的应用名到了 —— 用它换掉兜底的那份。
+  //   名字只有一处，后台改了名这里就跟着变。
+  const firstShop = shops[0] || null;
+  if (firstShop) {
+    applyApplicationNames(firstShop.applicationNames, firstShop.applicationCategories);
+  }
+
+  // ── 概览 ──────────────────────────────────────────────────
+  const summary = document.querySelector('#erpSummary');
+  if (summary) {
+    const got = capabilities.filter(item => Number(item.totalDays) > 0).length;
+    summary.innerHTML = [
+      portfolioKpi('店铺', num(totals.shops)),
+      portfolioKpi('有经营数据', num(totals.shopsWithBi)),
+      portfolioKpi('能力项', `${got} / ${capabilities.length}`, '已拿到 / 能拿到'),
+      portfolioKpi('退货单', num(totals.returnCount)),
+      portfolioKpi('绩效事件', num(totals.eventCount)),
+    ].join('');
+    summary.classList.remove('hidden');
+  }
+
+  // ── 能力清单 ──────────────────────────────────────────────
+  // ★ 每一项都要说清「归哪个应用」——
+  //   Shopee 的授权是按应用类别给的。
+  //   「这一项归 Marketing 类，ERP System 类拿不到」是平台的事实，
+  //   与有没有授权无关；「实际拿到了多少」才是我们的同步状况。
+  //   以前这两件事混在一起，读者只看到满屏横杠，
+  //   分不清缺的是授权、缺的是同步，还是这个类别本来就没有。
+  const capabilityRows = document.querySelector('#erpCapabilityRows');
+  if (capabilityRows) {
+    capabilityRows.innerHTML = capabilities.map(item => {
+      const has = Number(item.totalDays) > 0;
+      const amount = item.key === 'shop-traffic' ? `${item.shopsWithData} 家 · ${item.totalDays} 天`
+        : item.key === 'account-health' ? `${item.shopsWithData} 家 · ${item.totalDays} 天`
+        : item.key === 'returns' ? `${item.shopsWithData} 家 · ${item.totalDays} 单`
+        : `${item.shopsWithData} 家 · ${item.totalDays} 条`;
+      const application = item.application || null;
+      const label = application
+        ? (APPLICATION_CATEGORY_LABELS[application] || item.applicationCategory || application)
+        : '';
+      // ★ 「还没有数」的时候，读者要能分得出三种 ——
+      //   缺接口权限（去后台勾上就有）、
+      //   平台上压根没这个端点（勾了也没有）、
+      //   或者只是还没同步（等一天就好）。
+      //   不分清楚，读者只能一次次去后台试。
+      const info = item.endpointInfo || null;
+      let remedy = '—';
+      if (info && info.unavailable) {
+        remedy = `<span class="bound-tag manual">平台上没有这个端点</span>`
+          + `<br /><span class="apps-note-detail">${escapeHtml(info.note || '')}</span>`;
+      } else if (info && info.permissionPool) {
+        remedy = `<span class="bound-tag manual">要勾接口权限</span>`
+          + `<br /><span class="apps-note-detail">后台勾上 <code>${escapeHtml(info.permissionPool.toLowerCase())}</code></span>`;
+      }
+      return `<tr>
+        <td class="apps-app">${escapeHtml(item.name)}
+          <small>${escapeHtml(item.source)}</small></td>
+        <td class="apps-note">${label
+          ? `<span class="bound-tag api">${escapeHtml(label)} 类</span>`
+          : '<span class="apps-note-detail">—</span>'}</td>
+        <td class="apps-note"><code>${escapeHtml(item.endpoint)}</code></td>
+        <td class="apps-note">${escapeHtml((item.fields || []).join('、'))}</td>
+        <td>${has ? `<span class="bound-tag api">${escapeHtml(amount)}</span>` : '<span class="bound-tag manual">还没有</span>'}</td>
+        <td>${item.lastDate ? escapeHtml(item.lastDate) : '—'}</td>
+        <td class="apps-note">${remedy}</td>
+      </tr>`;
+    }).join('') || '<tr><td class="empty" colspan="7">没有可显示的能力项。</td></tr>';
+  }
+
+  // ── 应用类别的能力边界 ────────────────────────────────────
+  // ★ 写出来，是为了让人知道「这一栏拿不到」是平台定的事 ——
+  //   ERP System 类就是拿不到 Business Insights 流量，
+  //   Marketing 类就是拿不到 AMS 联盟佣金。
+  //   不写出来，读者只看到横杠，会以为是自己哪里没配好。
+  //
+  // ★★ 现在列的是官方对照表上的**全部 12 个**类别 ——
+  //   以前只列我们后台有的那 8 个，
+  //   读者在后台看到「Accounting And Finance」，
+  //   到页面上却查不到它是什么、能不能拿。
+  // ★★ 而「能拿什么」这一列是**新增**的 ——
+  //   以前只写「不能拿什么」，读者就只知道边界在哪，
+  //   不知道授权这个类别能得到什么。
+  const limitsHost = document.querySelector('#erpApplicationLimits');
+  if (limitsHost) {
+    const scopes = data.applicationCategoryScopes || [];
+    // 官方对照表没下发时，退回旧的 applicationLimits ——
+    // 那一份只有 8 个角色、只有「不能拿什么」，
+    // 但形状对得上，页面不至于空着。
+    const rows = scopes.length
+      ? scopes.map(scope => ({
+        category: scope.category,
+        purpose: scope.purpose,
+        canGet: scope.canGet || [],
+        cannotGet: scope.cannotGet || [],
+        integrated: scope.integrated !== false,
+        used: scope.usedCapabilities || [],
+        backendName: scope.backendName,
+      }))
+      : Object.entries(data.applicationLimits || {}).map(([application, info]) => ({
+        category: info.category || application,
+        purpose: '',
+        canGet: [],
+        cannotGet: info.cannotGet || [],
+        integrated: true,
+        used: capabilities.filter(item => item.application === application).map(item => item.name),
+        backendName: info.backendName,
+      }));
+
+    limitsHost.innerHTML = rows.length
+      ? `<table class="apps-table apps-cat-table">
+          <thead><tr>
+            <th scope="col">应用类别</th>
+            <th scope="col">核心用途</th>
+            <th scope="col">这个类别能拿到</th>
+            <th scope="col">这个类别拿不到</th>
+            <th scope="col">本系统用它取</th>
+          </tr></thead>
+          <tbody>${rows.map(row => {
+            // ★ 官方类别的名字就是英文的（ERP System、Marketing）——
+            //   而 APPLICATION_CATEGORY_LABELS 是按**系统角色**建的键
+            //   （ERP、STORE_OPS_BRAIN），两套键对不上，
+            //   拿它去查官方类别名会全部落空。
+            //   → 这里直接用官方类别名，一个字都不改 ——
+            //     读者在自己的后台里看到的就是它。
+            const label = row.category;
+            return `<tr${row.integrated ? '' : ' class="is-not-integrated"'}>
+              <td class="apps-app">${escapeHtml(label)}
+                ${row.backendName ? `<small>后台应用：${escapeHtml(row.backendName)}</small>` : '<small class="apps-app-warn">本系统未接入这个类别</small>'}</td>
+              <td class="apps-note">${escapeHtml(row.purpose || '—')}</td>
+              <td class="apps-note">${escapeHtml(row.canGet.join('、') || '—')}</td>
+              <td class="apps-note">${escapeHtml(row.cannotGet.join('、') || '—')}</td>
+              <td class="apps-note">${escapeHtml(row.used.join('、') || '—')}</td>
+            </tr>`;
+          }).join('')}</tbody>
+        </table>`
+      : '<div class="apps-note">没有可显示的应用类别。</div>';
+  }
+
+  // ── 各店现在有的数 ────────────────────────────────────────
+  const shopRows = document.querySelector('#erpShopRows');
+  if (shopRows) {
+    // ★ 授权状态单独一列 ——
+    //   不然「全是横杠」这一眼看去像是没接上，
+    //   而其实多数是接好了、只是数还没取回来。
+    const ERP_STATE_TEXT = {
+      valid: { label: '已授权', tag: 'api' },
+      expired: { label: '授权过期', tag: 'manual' },
+      none: { label: '未授权', tag: 'manual' },
+      unknown: { label: '未知', tag: 'manual' },
+    };
+    // ★ 列按这家店接了哪些应用来决定 ——
+    //   营业额与访客归后台的 Marketing 类应用，店铺评分与退货归 ERP System 类。
+    //   两类授权是分开的：接了 ERP 的店未必接了 Marketing。
+    //   所以一栏一栏地看这家店有没有那个应用 ——
+    //   没有就不显示那一栏，而不是显示一个永远的空格子。
+    //   （横杠的意思本来该是「没数」，不该是「这个类别拿不到」。）
+    //
+    // ★ 看的是 STORE_OPS_BRAIN，不是 MARKETING ——
+    //   后台 App List 上：
+    //     Marketing            Live 2041936  ← 能拿店铺流量
+    //     Affiliate Marketing  Live 2045585  ← 联盟类，拿不到
+    //   系统里的 MARKETING 用的是 2045585，
+    //   STORE_OPS_BRAIN 用的才是 2041936。
+    const hasMarketing = shops.some(shop => {
+      const apps = shop.applications || {};
+      return apps.STORE_OPS_BRAIN && apps.STORE_OPS_BRAIN !== 'none';
+    });
+    const hasErp = shops.some(shop => {
+      const apps = shop.applications || {};
+      return apps.ERP && apps.ERP !== 'none';
+    });
+    const columns = [
+      { key: 'country', label: '国家' },
+      { key: 'brand', label: '品牌' },
+      { key: 'shop', label: '店铺' },
+      { key: 'apps', label: '已接应用' },
+      ...(hasMarketing ? [
+        { key: 'sales', label: '营业额' },
+        { key: 'visitors', label: '访客' },
+        { key: 'conversion', label: '下单转化率' },
+      ] : []),
+      ...(hasErp ? [
+        { key: 'rating', label: '店铺评分' },
+        { key: 'late', label: '迟发率' },
+        { key: 'returns', label: '退货单' },
+      ] : []),
+      { key: 'date', label: '数据日期' },
+    ];
+
+    shopRows.innerHTML = shops.map(shop => {
+      const bi = shop.bi || null;
+      const health = shop.health || null;
+      const name = shop.operatorLabel || shop.displayName || shop.shopId;
+      const date = (bi && bi.eventDate) || (health && health.eventDate) || null;
+      const apps = shop.applications || {};
+      // 显示后台的应用名 —— 读者要能在自己的后台里对上号。
+      const connected = Object.entries(apps)
+        .filter(([, state]) => state === 'valid' || state === 'expired')
+        .map(([role]) => APPLICATION_DISPLAY_NAMES[role] || role);
+      const cells = {
+        country: escapeHtml(shop.countryCode || ''),
+        brand: escapeHtml(shop.brandName || shop.brandCode || '—'),
+        shop: `<span class="apps-app">${escapeHtml(name)}<small>#${escapeHtml(shop.shopId)}</small></span>`,
+        apps: connected.length
+          ? connected.map(role => `<span class="bound-tag api">${escapeHtml(role)}</span>`).join(' ')
+          : '<span class="bound-tag manual">未接</span>',
+        sales: bi && bi.sales !== null ? escapeHtml(String(bi.sales)) : '—',
+        visitors: bi ? numOrDash(bi.uniqueVisitors) : '—',
+        conversion: bi ? pctOrDash(bi.orderConversionRate) : '—',
+        rating: health ? numOrDash(health.shopRating) : '—',
+        late: health ? pctOrDash(health.lateShipmentRate) : '—',
+        returns: shop.returns ? num(shop.returns.returnCount) : '—',
+        date: date ? escapeHtml(String(date).slice(0, 10)) : '—',
+      };
+      return `<tr data-erp-shop="${escapeHtml(shop.shopId)}">${
+        columns.map(column => `<td>${cells[column.key]}</td>`).join('')
+      }</tr>`;
+    }).join('') || `<tr><td class="empty" colspan="${columns.length}">当前筛选没有店铺。</td></tr>`;
+
+    // 表头跟着列走 —— 少了哪一栏，标题也少一栏。
+    const head = document.querySelector('#erpShopHead');
+    if (head) {
+      head.innerHTML = `<tr>${columns.map(column =>
+        `<th scope="col">${escapeHtml(column.label)}</th>`).join('')}</tr>`;
+    }
+  }
+
+  // ── 绩效与违规事件 ────────────────────────────────────────
+  const eventRows = document.querySelector('#erpEventRows');
+  if (eventRows) {
+    const shopName = new Map(shops.map(shop => [Number(shop.shopId), shop.operatorLabel || shop.displayName]));
+    const events = data.events || [];
+    eventRows.innerHTML = events.map(event => `<tr>
+      <td>${escapeHtml(shopName.get(Number(event.shopId)) || event.shopId)}</td>
+      <td>${escapeHtml(String(event.eventDate).slice(0, 10))}</td>
+      <td>${escapeHtml(ERP_EVENT_LABELS[event.kind] || event.kind)}</td>
+      <td>${escapeHtml(event.metricKey || '—')}</td>
+      <td>${escapeHtml(event.reasonCode || event.detail || '—')}</td>
+      <td>${escapeHtml(event.orderSn || (event.itemId ? `#${event.itemId}` : event.title || '—'))}</td>
+      <td>${escapeHtml(event.severity || '—')}</td>
+    </tr>`).join('') || '<tr><td class="empty" colspan="7">还没有记下绩效或违规事件。</td></tr>';
+  }
+}
+
+/**
+ * 载入 TikTok **已接入**的店铺列表，并填进五个页签各自的店铺下拉框。
+ *
+ * ★ 五个 TikTok 页签都要这份列表 ——
+ *   之前只有「经营数据」会调它，「店铺诊断」「广告诊断」这些页签
+ *   从来不去读列表，下拉框一直停在初始文案「尚未接入店铺」，
+ *   看着像没接入店铺，其实是压根没去读。
+ */
+async function loadTikTokShopList({ force = false } = {}) {
+  if (!force && state.tiktokShops.length) return state.tiktokShops;
+  const list = await json('/api/shopee-analytics/tiktok/shops');
+  const shops = list.shops || [];
+  state.tiktokShops = shops;
+
+  // 记住上次看的店铺；没有就取第一家。
+  const previous = state.tiktokShopId;
+  const selected = shops.find(shop => String(shop.shopId) === String(previous)) || shops[0];
+  state.tiktokShopId = selected ? selected.shopId : null;
+
+  const shopOptions = shops.map(shop => {
+    const label = shop.regionGroup ? `Shop ${shop.shopId}（${shop.regionGroup}）` : `Shop ${shop.shopId}`;
+    const selectedAttr = String(shop.shopId) === String(state.tiktokShopId) ? ' selected' : '';
+    // ★ 标出平台 —— 跟顶部的「店铺」框保持一致的说法。
+    return `<option value="${escapeHtml(shop.shopId)}"${selectedAttr}>[TikTok] ${escapeHtml(label)}</option>`;
+  }).join('');
+  for (const id of TIKTOK_SHOP_PICKERS) {
+    const picker = document.querySelector('#' + id);
+    if (picker) picker.innerHTML = shopOptions || '<option value="">尚未接入店铺</option>';
+  }
+  // 顶部那个「店铺」框在 TikTok 页签里也跟着换 —— 它默认装的是 Shopee 店铺。
+  renderShopOptions();
+  return shops;
+}
+
+/**
+ * 加载 TikTok 经营数据。
+ *
+ * 与 Shopee 侧不同：TikTok 的店铺是**另一批店铺**，有自己的 ID 体系
+ * （字符串，不是数字），所以不能复用顶部的店铺下拉框。
+ * 这里先取 TikTok 已接入的店铺列表，再取选中店铺的数据。
+ */
+async function loadTikTokData() {
+  const shopsHost = document.querySelector('#tiktokSummary');
+  const shops = await loadTikTokShopList();
+
+  if (!shops.length) {
+    // 一家店都没接入 —— 页面要说清原因和下一步，而不是给一张空表。
+    const notice = document.querySelector('#tiktokNotice');
+    if (notice) {
+      notice.innerHTML = '<div class="tiktok-notice warn">'
+        + '<strong>还没有接入任何 TikTok 店铺。</strong>'
+        + '<span>请先在「平台接入」里完成 TikTok Shop 授权，再回到这里查看数据。</span></div>';
+      notice.classList.remove('hidden');
+    }
+    if (shopsHost) {
+      shopsHost.innerHTML = '';
+      shopsHost.classList.add('hidden');
+    }
+    ['tiktokDailyBody', 'tiktokProductBody', 'tiktokOrderBody'].forEach(id => {
+      const body = document.querySelector(`#${id}`);
+      if (body) body.innerHTML = '<tr><td class="empty">尚未接入 TikTok 店铺。</td></tr>';
+    });
+    return;
+  }
+
+  const filters = currentFilters();
+  const params = new URLSearchParams();
+  if (filters.startDate) params.set('start_date', filters.startDate);
+  if (filters.endDate) params.set('end_date', filters.endDate);
+
+  const [overview, products, orders] = await Promise.all([
+    json(`/api/shopee-analytics/tiktok/shops/${encodeURIComponent(selected.shopId)}/overview?${params}`),
+    json(`/api/shopee-analytics/tiktok/shops/${encodeURIComponent(selected.shopId)}/products?${params}`),
+    json(`/api/shopee-analytics/tiktok/shops/${encodeURIComponent(selected.shopId)}/orders?${params}`),
+  ]);
+
+  window.TikTokUI?.render({
+    ...overview,
+    products: products.products || [],
+    orders: orders.orders || [],
+  });
+}
+
+/**
+ * 加载 TikTok 广告数据。
+ *
+ * 广告数据与经营数据分开取 —— 它们的口径不同，混在一个请求里
+ * 容易让人把平台归因的 GMV 与纯付费的花费当成一组数看。
+ */
+async function loadTikTokAds() {
+  const notice = document.querySelector('#tiktokAdsNotice');
+  if (!state.tiktokShopId) {
+    if (notice) {
+      notice.innerHTML = '<div class="tiktok-notice warn">'
+        + '<strong>还没有选中的 TikTok 店铺。</strong><span>先选一家已接入的店铺。</span></div>';
+      notice.classList.remove('hidden');
+    }
+    return;
+  }
+  try {
+    const filters = currentFilters();
+    const params = new URLSearchParams();
+    params.set('shop_id', String(state.tiktokShopId));
+    if (filters.startDate) params.set('start_date', filters.startDate);
+    if (filters.endDate) params.set('end_date', filters.endDate);
+    const data = await json(`/api/shopee-analytics/tiktok/marketing/daily?${params}`);
+    window.TikTokUI?.renderAds(data);
+  } catch (error) {
+    if (notice) {
+      notice.innerHTML = '<div class="tiktok-notice warn">'
+        + `<strong>读取广告数据失败。</strong><span>${escapeHtml(error.message)}</span></div>`;
+      notice.classList.remove('hidden');
+    }
+  }
+}
+
+/**
+ * 手动触发广告数据同步。
+ *
+ * 只有 super admin 能跑 —— 它会用应用的广告账户凭据去拉平台数据。
+ */
+async function syncTikTokAds() {
+  const button = document.querySelector('#tiktokAdsSyncBtn');
+  const notice = document.querySelector('#tiktokAdsNotice');
+  if (button) {
+    button.disabled = true;
+    button.textContent = '同步中…';
+  }
+  try {
+    const filters = currentFilters();
+    const body = {};
+    if (filters.startDate) body.start_date = filters.startDate;
+    if (filters.endDate) body.end_date = filters.endDate;
+    const result = await fetch('/api/shopee-analytics/tiktok/marketing/sync', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const payload = await result.json().catch(() => ({}));
+    if (!result.ok) {
+      throw new Error(payload.message || `同步失败（HTTP ${result.status}）`);
+    }
+    if (notice) {
+      const failed = payload.failedCount || 0;
+      notice.innerHTML = failed
+        ? `<div class="tiktok-notice warn"><strong>同步完成，但有 ${failed} 个广告主失败。</strong>`
+          + `<span>成功写入 ${payload.written || 0} 行。失败原因见同步结果。</span></div>`
+        : `<div class="tiktok-notice"><strong>同步完成。</strong>`
+          + `<span>成功写入 ${payload.written || 0} 行，广告主 ${payload.advertiserCount || 0} 个。</span></div>`;
+      notice.classList.remove('hidden');
+    }
+    await loadTikTokAds();
+  } catch (error) {
+    if (notice) {
+      notice.innerHTML = '<div class="tiktok-notice warn">'
+        + `<strong>广告同步失败。</strong><span>${escapeHtml(error.message)}</span></div>`;
+      notice.classList.remove('hidden');
+    }
+  } finally {
+    if (button) {
+      button.disabled = false;
+      button.textContent = '同步广告数据';
+    }
+  }
+}
+
+
+/**
+ * 加载 TikTok 店铺诊断（独立页签）。
+ *
+ * 与经营数据页签里的诊断是同一套结论，只是换了个位置显示 ——
+ * 经营数据页签看的是数，诊断页签看的是结论。
+ */
+async function loadTikTokStoreDiagnosis() {
+  const button = document.querySelector('#tiktokStoreDiagnosisBtn');
+  const notice = document.querySelector('#tiktokStoreNotice');
+  if (!state.tiktokShopId) {
+    if (notice) {
+      notice.innerHTML = '<div class="tiktok-notice warn">'
+        + '<strong>还没有选中的 TikTok 店铺。</strong><span>先选一家已接入的店铺。</span></div>';
+      notice.classList.remove('hidden');
+    }
+    return;
+  }
+  if (button) {
+    button.disabled = true;
+    button.textContent = '诊断中…';
+  }
+  try {
+    const filters = currentFilters();
+    const params = new URLSearchParams();
+    if (filters.startDate) params.set('start_date', filters.startDate);
+    if (filters.endDate) params.set('end_date', filters.endDate);
+    const diagnosis = await json(
+      `/api/shopee-analytics/tiktok/shops/${encodeURIComponent(state.tiktokShopId)}/diagnosis?${params}`,
+    );
+    window.TikTokUI?.renderDiagnosis(diagnosis, {
+      prefix: {
+        notice: 'tiktokStoreNotice',
+        signals: 'tiktokStoreSignals',
+        unavailable: 'tiktokStoreUnavailable',
+      },
+    });
+  } catch (error) {
+    if (notice) {
+      notice.innerHTML = '<div class="tiktok-notice warn">'
+        + `<strong>诊断失败。</strong><span>${escapeHtml(error.message)}</span></div>`;
+      notice.classList.remove('hidden');
+    }
+  } finally {
+    if (button) {
+      button.disabled = false;
+      button.textContent = '运行诊断';
+    }
+  }
+}
+
+/**
+ * 加载 TikTok 广告诊断。
+ */
+async function loadTikTokAdsDiagnosis() {
+  const button = document.querySelector('#tiktokAdsDiagnosisBtn');
+  const notice = document.querySelector('#tiktokAdsDiagnosisNotice');
+  if (!state.tiktokShopId) {
+    if (notice) {
+      notice.innerHTML = '<div class="tiktok-notice warn">'
+        + '<strong>还没有选中的 TikTok 店铺。</strong><span>先选一家已接入的店铺。</span></div>';
+      notice.classList.remove('hidden');
+    }
+    return;
+  }
+  if (button) {
+    button.disabled = true;
+    button.textContent = '诊断中…';
+  }
+  try {
+    const filters = currentFilters();
+    const params = new URLSearchParams();
+    if (filters.startDate) params.set('start_date', filters.startDate);
+    if (filters.endDate) params.set('end_date', filters.endDate);
+    const diagnosis = await json(
+      `/api/shopee-analytics/tiktok/shops/${encodeURIComponent(state.tiktokShopId)}/ads-diagnosis?${params}`,
+    );
+    window.TikTokUI?.renderAdsDiagnosis(diagnosis);
+  } catch (error) {
+    if (notice) {
+      notice.innerHTML = '<div class="tiktok-notice warn">'
+        + `<strong>广告诊断失败。</strong><span>${escapeHtml(error.message)}</span></div>`;
+      notice.classList.remove('hidden');
+    }
+  } finally {
+    if (button) {
+      button.disabled = false;
+      button.textContent = '运行诊断';
+    }
+  }
+}
+
+/**
+ * 读取 TikTok 店铺健康（SPS）。
+ *
+ * 健康数据是平台的实时评估，所以进页签就拉一次，不做缓存。
+ */
+async function loadTikTokHealth() {
+  const notice = document.querySelector('#tiktokHealthNotice');
+  if (!state.tiktokShopId) {
+    if (notice) {
+      notice.innerHTML = '<div class="tiktok-notice warn">'
+        + '<strong>还没有选中的 TikTok 店铺。</strong><span>先选一家已接入的店铺。</span></div>';
+      notice.classList.remove('hidden');
+    }
+    return;
+  }
+  try {
+    const health = await json(
+      `/api/shopee-analytics/tiktok/shops/${encodeURIComponent(state.tiktokShopId)}/health`,
+    );
+    window.TikTokUI?.renderHealth(health);
+  } catch (error) {
+    if (notice) {
+      notice.innerHTML = '<div class="tiktok-notice warn">'
+        + `<strong>读取店铺健康失败。</strong><span>${escapeHtml(error.message)}</span></div>`;
+      notice.classList.remove('hidden');
+    }
+  }
+}
+
+/**
+ * 加载 TikTok 达人概览。
+ */
+async function loadTikTokCreators() {
+  const notice = document.querySelector('#tiktokCreatorsNotice');
+  if (!state.tiktokShopId) {
+    if (notice) {
+      notice.innerHTML = '<div class="tiktok-notice warn">'
+        + '<strong>还没有选中的 TikTok 店铺。</strong><span>先选一家已接入的店铺。</span></div>';
+      notice.classList.remove('hidden');
+    }
+    return;
+  }
+  try {
+    const filters = currentFilters();
+    const params = new URLSearchParams();
+    if (filters.startDate) params.set('start_date', filters.startDate);
+    if (filters.endDate) params.set('end_date', filters.endDate);
+    const data = await json(
+      `/api/shopee-analytics/tiktok/shops/${encodeURIComponent(state.tiktokShopId)}/creators?${params}`,
+    );
+    window.TikTokUI?.renderCreators(data);
+  } catch (error) {
+    if (notice) {
+      notice.innerHTML = '<div class="tiktok-notice warn">'
+        + `<strong>读取达人数据失败。</strong><span>${escapeHtml(error.message)}</span></div>`;
+      notice.classList.remove('hidden');
+    }
+  }
+}
+
+/**
+ * 同步 TikTok 达人数据。
+ */
+async function syncTikTokCreators() {
+  const button = document.querySelector('#tiktokCreatorsSyncBtn');
+  const notice = document.querySelector('#tiktokCreatorsNotice');
+  if (!state.tiktokShopId) {
+    if (notice) {
+      notice.innerHTML = '<div class="tiktok-notice warn">'
+        + '<strong>还没有选中的 TikTok 店铺。</strong><span>先选一家已接入的店铺。</span></div>';
+      notice.classList.remove('hidden');
+    }
+    return;
+  }
+  if (button) {
+    button.disabled = true;
+    button.textContent = '同步中…';
+  }
+  try {
+    const result = await fetch(
+      `/api/shopee-analytics/tiktok/shops/${encodeURIComponent(state.tiktokShopId)}/creators/sync`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({}),
+      },
+    );
+    const payload = await result.json().catch(() => ({}));
+    if (!result.ok) {
+      throw new Error(payload.message || `同步失败（HTTP ${result.status}）`);
+    }
+    if (notice) {
+      const failed = (payload.errors || []).length;
+      notice.innerHTML = failed
+        ? `<div class="tiktok-notice warn"><strong>同步完成，但有 ${failed} 项失败。</strong>`
+          + `<span>写入 ${payload.written || 0} 行，搜到 ${payload.searched || 0} 个达人。</span></div>`
+        : `<div class="tiktok-notice"><strong>同步完成。</strong>`
+          + `<span>写入 ${payload.written || 0} 行，搜到 ${payload.searched || 0} 个达人。</span></div>`;
+      notice.classList.remove('hidden');
+    }
+    await loadTikTokCreators();
+  } catch (error) {
+    if (notice) {
+      notice.innerHTML = '<div class="tiktok-notice warn">'
+        + `<strong>达人同步失败。</strong><span>${escapeHtml(error.message)}</span></div>`;
+      notice.classList.remove('hidden');
+    }
+  } finally {
+    if (button) {
+      button.disabled = false;
+      button.textContent = '同步达人';
+    }
+  }
+}
+
+function loadCampaigns() {
   return loadGmvMaxCampaigns();
 }
 
@@ -1329,23 +2236,58 @@ function renderStatusPortfolio(data) {
   ].join('');
   $('#statusPortfolioSummary').classList.remove('hidden');
 
+  // ★ 一行一家店，说清楚它是谁、数据从哪来、授权建起来没有，
+  //   以及要补数据时按哪个键。
   $('#statusPortfolioRows').innerHTML = statuses.length
-    ? statuses.map(row => `<tr data-status-shop="${row.shop.shopId}">
-        <td>${escapeHtml(row.shop.countryName || row.shop.countryCode)}</td>
-        <td>${escapeHtml(row.shop.brandName || row.shop.brandCode)}</td>
-        <td><div class="shop-cell"><strong>${escapeHtml(row.shop.displayName)}</strong><small>#${row.shop.shopId}</small></div></td>
-        <td><span class="pill ${row.ok ? 'good' : 'bad'}">${row.ok ? '正常' : '需处理'}</span></td>
-        <td>${escapeHtml(formatDateTime(row.lastAnySyncAt))}</td>
-        <td class="${row.errorCount ? 'negative' : ''}">${num(row.errorCount)}</td>
-        <td>${num(row.warningCount)}</td>
-      </tr>`).join('')
-    : '<tr><td colspan="7" class="empty">当前筛选没有店铺。</td></tr>';
+    ? statuses.map(row => {
+      const shop = row.shop || {};
+      const shopId = shop.shopId;
+      const name = shop.operatorLabel || shop.displayName || shopId;
+      const manual = shop.dataSourceCapability === 'MANUAL_IMPORT';
+      const type = manual ? '只能手工导入' : 'API + 手工导入';
+      const authorized = shop.oauthAuthorized !== false;
+      return `<tr data-status-shop="${escapeHtml(shopId)}">
+        <td>${escapeHtml(countryLabel(shop.countryCode, shop.countryName))}</td>
+        <td>${escapeHtml(shop.brandName || shop.brandCode || '—')}</td>
+        <td><div class="shop-cell"><strong>${escapeHtml(name)}</strong><small>#${escapeHtml(shopId)}</small></div></td>
+        <td><span class="bound-tag ${manual ? 'manual' : 'api'}">${escapeHtml(type)}</span></td>
+        <td><span class="bound-tag ${authorized ? 'api' : 'manual'}">${escapeHtml(authorized ? '已授权' : '未授权')}</span>${
+          authorized ? '' : `<button type="button" class="ghost status-authorize" data-authorize-shop="${escapeHtml(shopId)}">去授权</button>`
+        }</td>
+        <td class="status-actions">
+          <button type="button" class="ghost status-import" data-import-shop="${escapeHtml(shopId)}" data-import-shop-name="${escapeHtml(name)}">数据导入</button>
+        </td>
+      </tr>`;
+    }).join('')
+    : '<tr><td colspan="6" class="empty">当前筛选没有店铺。</td></tr>';
 
   $$('[data-status-shop]').forEach(row => {
-    row.addEventListener('click', () => {
+    row.addEventListener('click', event => {
+      // 「去授权」这一下不是下钻，是去把授权补上 —— 别让它顺带改了筛选。
+      if (event.target.closest('[data-authorize-shop]')) return;
       $('#shopSelect').value = row.dataset.statusShop;
       updateSingleShopPrompts();
       loadSystemStatus();
+    });
+  });
+  // 「去授权」：打开平台接入的窗口，并指着那一家 —— 读者不必自己在一张
+  // 几十行的表里找是哪几行。
+  $$('[data-authorize-shop]').forEach(button => {
+    button.addEventListener('click', event => {
+      event.stopPropagation();
+      const opener = window.ShopeePlatformConnections?.open;
+      if (opener) opener(Number(button.dataset.authorizeShop));
+    });
+  });
+  // 「数据导入」：打开导入的窗口，并把这家店预选上。
+  // ★ 从这家店的行上点进来，导的就是这家店 —— 不用再在窗口里选一遍。
+  $$('[data-import-shop]').forEach(button => {
+    button.addEventListener('click', event => {
+      event.stopPropagation();
+      window.ShopeeAdGroupImport?.openForShop?.(
+        Number(button.dataset.importShop),
+        button.dataset.importShopName || '',
+      );
     });
   });
 }
@@ -1361,9 +2303,55 @@ async function loadStatusPortfolio() {
   try {
     const data = await json(`/api/shopee-analytics/status/portfolio?${params}`);
     renderStatusPortfolio(data);
+  } catch (error) {
+    // ★ 出错要把话说出来。
+    //   原来这里只有 finally —— 异常往外一冒，表格就永远停在
+    //   「读取店铺状态中…」，读者看到的是一直读不完，而不是读错了。
+    $('#statusPortfolioRows').innerHTML =
+      `<tr><td colspan="7" class="empty negative">读取店铺状态失败：${escapeHtml(error.message)}</td></tr>`;
   } finally {
     if (button) button.disabled = false;
   }
+}
+
+/**
+ * 自动刷新计划：只展示后端下发的配置摘要，不假装知道 worker 此刻是否活着。
+ */
+function renderScheduleInfo(data) {
+  const host = $('#scheduleInfo');
+  if (!host) return;
+  const text = data && data.schedule && data.schedule.text ? data.schedule.text : '';
+  host.textContent = text;
+  if (text) host.classList.remove('hidden');
+  else host.classList.add('hidden');
+}
+
+/**
+ * 店铺时区从哪来 —— 档案里填的、按 country_code 推断的，还是连国家都没
+ * 有只能 UTC 兜底。只展示后端下发的事实，不在这里猜时区。
+ */
+function renderTimezoneInfo(data) {
+  const host = $('#timezoneInfo');
+  if (!host) return;
+  const tz = data && data.timezone ? data.timezone : null;
+  if (!tz || !tz.value) {
+    host.textContent = '';
+    host.classList.add('hidden');
+    host.classList.remove('is-warning');
+    return;
+  }
+  let sourceText;
+  if (tz.source === 'country_code') {
+    sourceText = `按 country_code 推断（${tz.countryCode || '—'}）`;
+  } else if (tz.source === 'profile') {
+    sourceText = '店铺档案已配置';
+  } else {
+    sourceText = 'country_code 缺失，按 UTC 兜底（可能与当地日历差一天）';
+  }
+  const region = tz.marketplaceRegion ? ` · 档案标注 ${tz.marketplaceRegion}` : '';
+  host.textContent = `店铺时区 · ${tz.value} · ${sourceText}${region}`;
+  host.classList.toggle('is-warning', tz.source === 'unresolved');
+  host.classList.remove('hidden');
 }
 
 function renderSystemStatus(data) {
@@ -1378,6 +2366,9 @@ function renderSystemStatus(data) {
     ? '同步链路无严重错误；仍请关注单个数据源的新鲜度。'
     : '发现需要处理的数据连接问题，诊断结论可能不完整。';
 
+  renderScheduleInfo(data);
+  renderTimezoneInfo(data);
+
   $('#sourceStatusGrid').innerHTML = sources.map(source => {
     const cls = freshnessClass(source.lastSyncedAt);
     return `<div class="source-card ${cls}">
@@ -1390,7 +2381,14 @@ function renderSystemStatus(data) {
     </div>`;
   }).join('');
 
-  const requiredRoles = ['ADS', 'STORE_OPS', 'ERP', 'BRAND_PORTAL'];
+  // ★ 令牌卡片只列**后台真实存在的应用**。
+  //   以前这里写着 STORE_OPS —— 而 Shopee 后台里根本没有这个应用：
+  //   没有 partner、没有令牌、不在 ROLE_TO_BACKEND 里。
+  //   于是页面上永远挂着一张「STORE_OPS Token 未配置」的卡片，
+  //   读者以为要去配置点什么，其实那个角色压根不存在。
+  //   促销（优惠券 / 折扣）现在走 ERP 应用（后台 ERP System，2045604），
+  //   它的令牌状态由下面这张 ERP Token 卡片如实呈现。
+  const requiredRoles = ['ADS', 'ERP', 'BRAND_PORTAL'];
   $('#sourceStatusGrid').insertAdjacentHTML('beforeend', backupStatusCard(data.backup));
 
   $('#sourceStatusGrid').insertAdjacentHTML('beforeend', requiredRoles.map(role => {
@@ -1499,12 +2497,68 @@ function showDataSyncNotice(message, tone = 'warn') {
   notice.className = `data-sync-notice ${tone}${message ? '' : ' hidden'}`;
 }
 
+/**
+ * 这个页面是不是最新的一份。
+ *
+ * ★ 为什么要有这个 ——
+ *   浏览器会缓存 app.js，而页面自己没法知道自己拿的是哪一份。
+ *   于是出过这样的事：服务端早就修好了，页面却还在用旧的那份，
+ *   读者按按钮看到的是几天前的提示，还以为没改好。
+ *
+ * ★ 怎么认 ——
+ *   服务器在两个地方说了自己这一版是哪一版：
+ *   页面里那个标记，和 health 接口。
+ *   脚本拿到 health 里的版本，跟页面里的标记比 ——
+ *   对不上，就是缓存里的旧脚本，于是直接说「请强制刷新」。
+ */
+function pageScriptIsCurrent(serverRevision) {
+  const meta = document.querySelector('meta[name="app-script-revision"]');
+  const pageRevision = meta ? String(meta.getAttribute('content') || '') : '';
+  if (!pageRevision || !serverRevision) return true;   // 没有标记就不判断，不拦着读者
+  return pageRevision === String(serverRevision);
+}
+
+function warnIfPageIsStale(serverRevision) {
+  if (pageScriptIsCurrent(serverRevision)) return;
+  const notice = $('#dataSyncNotice');
+  if (!notice) return;
+  notice.textContent = '这个页面用的是浏览器缓存里的旧版本，功能与服务器不一致。请按 Ctrl+Shift+R（Mac 上是 Command+Shift+R）强制刷新。';
+  notice.className = 'data-sync-notice warn';
+}
+
+/**
+ * 把平台那句原文说成一句人话。
+ *
+ * ★ 「授权」和「权限」是两件事 ——
+ *   授权失效了要重新授权（在接入页点一下），
+ *   而权限没有是要去找平台开那个接口的权限。
+ * ★ 以前它们被合成了同一句「授权失效或接口权限不足」，
+ *   读者看完不知道该做什么 ——
+ *   而这两个的处理方式完全相反。
+ */
 function humanizeSyncError(raw) {
   const text = String(raw || '').trim();
   if (!text) return 'Shopee API 没有返回具体失败原因。';
   if (/429|too many|rate.?limit|frequency/i.test(text)) return 'Shopee API 请求频率受限，请稍后再试。';
   if (/timeout|timed out|ETIMEDOUT|AbortError/i.test(text)) return 'Shopee API 请求超时，请稍后重试。';
-  if (/401|403|unauthor|token|permission|access denied/i.test(text)) return 'Shopee 授权失效或接口权限不足，请检查店铺授权。';
+  // ★ 令牌本身废了 ——
+  //   平台不认它了：要么过期，要么被一次新的授权顶掉了。
+  //   「重新授权」这个词在平台那边有个说法：
+  //   同一个店重新授权一个应用，会让其它应用的旧令牌一起作废。
+  if (/refresh token or shop_id is wrong|invalid access_?token|token expired|invalid_grant/i.test(text)) {
+    return '这个应用的授权已失效，需要重新授权一次。';
+  }
+  // ★ 平台说这个应用跟这个店没有关联 ——
+  //   那是授权关系没有了，重新授权能解决。
+  if (/shop_no_linked|no linked|not linked|partner and shop has no/i.test(text)) {
+    return '这个应用与该店铺的授权关系已经断开，需要重新授权一次。';
+  }
+  // ★ 平台说这个应用没有这个接口的权限 ——
+  //   重新授权没有用，得去开放平台申请那个接口。
+  if (/permission|access denied|not authorized|error_not_authorized|no permission|not supported/i.test(text)) {
+    return '这个应用没有该接口的权限，需要去开放平台为它申请。';
+  }
+  if (/401|403/i.test(text)) return 'Shopee 拒绝了这次调用，请检查该店铺的授权状态。';
   if (/invalid.*date|date.*range|period/i.test(text)) return 'Shopee API 不接受当前日期范围，请缩短日期范围后重试。';
   return text;
 }
@@ -1564,7 +2618,20 @@ async function waitForDataSyncJob(jobId, button) {
 
 async function loadCurrentView({ manageButton = true } = {}) {
   updateSingleShopPrompts();
-  if (!$('#startDate').value || !$('#endDate').value) return;
+  // ★ TikTok 页签的**店铺列表**跟日期无关 —— 不能再被下面的日期门禁挡住。
+  //   否则日期没填时列表永远读不出来，下拉框就一直停在「尚未接入店铺」，
+  //   看着像没接入店铺，其实是压根没去读。
+  if (isTikTokView(state.view)) {
+    try {
+      await loadTikTokShopList();
+    } catch (error) {
+      // 列表读不到不该挡住整个页面 —— 后面的诊断自己会说明读不到的原因。
+      console.warn('TikTok 店铺列表读取失败', error);
+    }
+  }
+  // ★ 数据状态查的是「现在怎么样」，不查某个时间段 ——
+  //   日期还没填好的时候，别把它一起挡在门外，表格会一直空着。
+  if (state.view !== 'status' && (!$('#startDate').value || !$('#endDate').value)) return;
 
   const button = $('#loadBtn');
   if (manageButton) {
@@ -1579,6 +2646,44 @@ async function loadCurrentView({ manageButton = true } = {}) {
       await window.loadCampaigns?.();
       await (window.loadProductAds || loadProductAds)(state.adsType);
     }
+    else if (state.view === 'funnel' && selectedShop()) {
+      await loadFunnel();
+    }
+    else if (state.view === 'orders') {
+      await loadOrders();
+    }
+    else if (state.view === 'health') {
+      await loadShopHealth();
+    }
+    else if (state.view === 'erp') {
+      await loadErpCapability();
+    }
+    else if (state.view === 'content') {
+      await loadShopContent();
+    }
+    else if (state.view === 'tiktok') {
+      await loadTikTokData();
+      // 广告数据与经营数据一起读 —— 但它们是两个独立口径，
+      // 渲染时分开呈现，不合并。
+      await loadTikTokAds();
+    }
+    else if (state.view === 'tiktok-store') {
+      // ★ 店铺列表要先拿到 —— 页面自己的下拉框和顶部的「店铺」框都靠它填充。
+      await loadTikTokShopList();
+      await loadTikTokStoreDiagnosis();
+    }
+    else if (state.view === 'tiktok-ads') {
+      await loadTikTokShopList();
+      await loadTikTokAdsDiagnosis();
+    }
+    else if (state.view === 'tiktok-health') {
+      await loadTikTokShopList();
+      await loadTikTokHealth();
+    }
+    else if (state.view === 'tiktok-creators') {
+      await loadTikTokShopList();
+      await loadTikTokCreators();
+    }
     else if (state.view === 'status') {
       if (selectedShop()) await loadSystemStatus();
       else await loadStatusPortfolio();
@@ -1586,10 +2691,44 @@ async function loadCurrentView({ manageButton = true } = {}) {
   } catch (error) {
     if (state.view === 'overview') {
       $('#portfolioRows').innerHTML =
-        `<tr><td colspan="14" class="empty">${escapeHtml(error.message)}</td></tr>`;
+        `<tr><td colspan="15" class="empty">${escapeHtml(error.message)}</td></tr>`;
     } else if (state.view === 'ads' && state.adsType !== 'groups') {
       const target = state.adsType === 'manual' ? '#manualAdRows' : '#autoAdRows';
       $(target).innerHTML = `<tr><td colspan="11" class="empty">${escapeHtml(error.message)}</td></tr>`;
+    } else if (state.view === 'status') {
+      // 同样：失败要说出来，否则表格一直停在「读取店铺状态中…」，
+      // 读者只看到一片空白。
+      const rows = $('#statusPortfolioRows');
+      if (rows) {
+        rows.innerHTML = `<tr><td colspan="7" class="empty negative">读取店铺状态失败：${escapeHtml(error.message)}</td></tr>`;
+      }
+    } else if (state.view === 'health') {
+      // The page must say what went wrong here: otherwise the table keeps
+      // saying it is waiting for data, and the reader is left with a blank
+      // panel and no idea why.
+      const body = $('#healthBody');
+      if (body) body.innerHTML = `<tr><td class="empty">读取失败：${escapeHtml(error.message)}</td></tr>`;
+    } else if (state.view === 'content') {
+      // 同样地：失败要说出来，否则两张表一直停在「等待加载数据」，
+      // 用户只看到一片空白，不知道是没数据还是出错了。
+      const videoBody = $('#contentVideoBody');
+      const sessionBody = $('#contentSessionBody');
+      const message = `<tr><td class="empty">读取失败：${escapeHtml(error.message)}</td></tr>`;
+      if (videoBody) videoBody.innerHTML = message;
+      if (sessionBody) sessionBody.innerHTML = message;
+    } else if (state.view === 'tiktok') {
+      // 同样地，页面必须说清哪里出了问题 —— 否则表格一直显示"等待加载数据"，
+      // 用户只看到一片空白，不知道是没数据还是出错了。
+      const notice = document.querySelector('#tiktokNotice');
+      if (notice) {
+        notice.innerHTML = '<div class="tiktok-notice warn">'
+          + `<strong>读取 TikTok 数据失败。</strong><span>${escapeHtml(error.message)}</span></div>`;
+        notice.classList.remove('hidden');
+      }
+      ['tiktokDailyBody', 'tiktokProductBody', 'tiktokOrderBody'].forEach(id => {
+        const cell = document.querySelector(`#${id}`);
+        if (cell) cell.innerHTML = `<tr><td class="empty">读取失败：${escapeHtml(error.message)}</td></tr>`;
+      });
     } else {
       $('#statusSubtitle').textContent = error.message;
     }
@@ -1599,6 +2738,82 @@ async function loadCurrentView({ manageButton = true } = {}) {
       button.textContent = '读取数据';
     }
   }
+}
+
+// ★ 这一页要取哪些数据 ——
+//   依据是 Shopee 官方的 App Category 能力表：
+//   广告归 Ads Service，退货与店铺评分归 ERP System，
+//   店铺经营数据（Business Insights）归 Marketing。
+const APPLICATION_NAMES = Object.freeze({
+  ADS: 'ADS API',
+  ERP: 'ERP API',
+  MARKETING: 'Marketing API',
+  BRAND_PORTAL: 'Brand Portal',
+});
+
+const APPLICATION_FOR_SOURCES = Object.freeze({
+  'product-ads': 'ADS',
+  gms: 'ADS',
+  returns: 'ERP',
+  'shop-health': 'ERP',
+  // ★ 店铺的访客/浏览/点击/转化率来自**品牌主体**那一类应用 ——
+  //   v2.principal.get_shop_sales_performance_detail。
+  //   ★ 后台那个叫 Marketing 的应用（STORE_OPS_BRAIN，Live 2041936）
+  //     实测取不到 —— 别再把这一组指向它。
+  'shop-bi': 'BRAND_PORTAL',
+});
+
+/**
+ * 在哪一页，就取那一页的数据。
+ *
+ * ★ ERP 页面只取 **ERP 数据** —— 退货与店铺评分。
+ *   经营数据（Business Insights）归 Marketing 类应用，
+ *   它在 ERP 页面上是另一列，不是这一列。
+ *   ★ 而且不能因为一家店没接 Marketing 就整个不让读 ——
+ *   没接的那个来源单独跳过，其余照取。
+ */
+function dataSourcesForView() {
+  if (state.view === 'erp') return ['returns', 'shop-health'];
+  if (state.view === 'health') return ['shop-health'];
+  // ★ 漏斗这一页有两组要接口同步 ——
+  //   「联盟营销」来自 AMS 应用接口；
+  //   「访客/浏览/点击/转化率」来自品牌主体（Brand Portal）。
+  //   ★ 所以这一页要能触发**两者的**同步。
+  if (state.view === 'funnel') return ['affiliate', 'shop-bi'];
+  return ['product-ads', 'gms'];
+}
+
+/**
+ * 这些来源里，哪些这家店接得上。
+ *
+ * 接不上的那些不是错，是这家店没有那个应用 —— 跳过就好，
+ * 不该把整次读取挡在门外。
+ */
+function availableSourcesFor(sources, shop) {
+  // ★ 按角色查，不能靠兜底 ——
+  //   shop.marketingAuthorized 查的是 app_role='MARKETING' 的令牌，
+  //   那是后台的 Affiliate Marketing（联盟类）。
+  //   能拿店铺流量的是后台的 Marketing 应用，
+  //   系统里叫 STORE_OPS_BRAIN —— 两者是不同的令牌。
+  //   兜底会把联盟的令牌当成流量的令牌，于是「有授权」是假的。
+  const authorizedFor = application => {
+    if (application === 'ADS') return shop.oauthAuthorized;
+    if (application === 'ERP') return shop.erpAuthorized;
+    if (application === 'STORE_OPS_BRAIN') return shop.storeOpsBrainAuthorized;
+    if (application === 'MARKETING') return shop.marketingAuthorized;
+    // ★ Brand Portal 的令牌记在**品牌主体**上（principal_id）——
+    //   所以它有自己的标志位，不能拿店铺的任何一个令牌顶替。
+    if (application === 'BRAND_PORTAL') return shop.brandPortalAuthorized;
+    return false;
+  };
+  const available = [];
+  const missing = [];
+  for (const source of sources) {
+    const application = APPLICATION_FOR_SOURCES[source];
+    if (!application || authorizedFor(application)) available.push(source);
+    else missing.push({ source, application });
+  }
+  return { available, missing };
 }
 
 async function readSelectedData() {
@@ -1612,11 +2827,28 @@ async function readSelectedData() {
     await loadCurrentView();
     return;
   }
-  if (!shop.oauthAuthorized || shop.dataSourceCapability === 'MANUAL_IMPORT_ONLY') {
-    showDataSyncNotice('这个店铺没有可用的 Shopee ADS API 授权；当前只读取数据库中已有数据。', 'warn');
+
+  // ★ 在哪一页，就取那一页的数据 ——
+  //   ERP 页面要的是店铺自己的数（退货、评分），
+  //   这些归 ERP 应用，跟广告授权没关系。
+  //   以前一刀切地要 ADS 授权，于是 ERP 页面上的「读取数据」
+  //   对五家只接了 ERP 的店按不动 —— 它们要取的正是 ERP 的数。
+  //
+  // ★ 而且是逐个来源看 ——
+  //   这家店接了哪个应用，就能取那个应用的数；
+  //   没接的那个来源跳过就是，不该把整次读取挡在门外。
+  const wanted = dataSourcesForView();
+  const { available, missing } = availableSourcesFor(wanted, shop);
+  if (!available.length) {
+    const names = [...new Set(missing.map(item => item.application))].join('、');
+    showDataSyncNotice(
+      `这个店铺没有可用的 Shopee ${names} 授权；当前只读取数据库中已有数据。`,
+      'warn',
+    );
     await loadCurrentView();
     return;
   }
+  const sources = available;
 
   button.disabled = true;
   button.textContent = '读取中 0%';
@@ -1626,7 +2858,7 @@ async function readSelectedData() {
       shop_id: shop.shopId,
       start_date: filters.startDate,
       end_date: filters.endDate,
-      sources: ['product-ads', 'gms'],
+      sources,
     });
     const job = await waitForDataSyncJob(started.jobId, button);
     await loadCurrentView({ manageButton: false });
@@ -1651,6 +2883,19 @@ function onDimensionChanged() {
 }
 
 function onShopChanged() {
+  // ★ TikTok 页签里，顶部这个「店铺」框选的是 TikTok 店铺 ——
+  //   走 TikTok 那条路：改当前店铺、同步五个页签各自的下拉框、按新店铺重读。
+  //   不能走 Shopee 那条（它会按数字店铺 ID 去查，跟 TikTok 无关）。
+  if (isTikTokView(state.view)) {
+    const value = $('#shopSelect').value;
+    state.tiktokShopId = value || null;
+    for (const id of TIKTOK_SHOP_PICKERS) {
+      const picker = document.querySelector('#' + id);
+      if (picker) picker.value = value;
+    }
+    loadCurrentView();
+    return;
+  }
   state.selectedCampaignId = null;
   updateSingleShopPrompts();
   if (state.view !== 'overview') loadCurrentView();
@@ -1672,7 +2917,7 @@ function restoreLocaleUiState() {
   if (saved.endDate) $('#endDate').value = saved.endDate;
   window.dispatchEvent(new CustomEvent('shopee-date-range-sync'));
 
-  const view = ['overview', 'store', 'ads', 'status'].includes(saved.view) ? saved.view : 'overview';
+  const view = ['overview', 'store', 'ads', 'funnel', 'orders', 'erp', 'health', 'status', 'tiktok', 'tiktok-store', 'tiktok-ads', 'tiktok-health', 'tiktok-creators'].includes(saved.view) ? saved.view : 'overview';
   const adsType = ['manual', 'auto', 'groups'].includes(saved.adsType) ? saved.adsType : 'manual';
   const adStatus = ['all', 'ongoing', 'paused', 'ended', 'deleted'].includes(saved.adStatus) ? saved.adStatus : 'all';
   state.view = view;
@@ -1680,7 +2925,7 @@ function restoreLocaleUiState() {
   const adStatusHost = $('#adStatusFilter');
   if (adStatusHost) adStatusHost.dataset.adStatusValue = adStatus;
   $$('.ad-status-option').forEach(button => button.classList.toggle('active', button.dataset.adStatus === adStatus));
-  $$('.view-tab').forEach(button => button.classList.toggle('active', button.dataset.view === view));
+  $$('.side-item[data-view]').forEach(button => button.classList.toggle('active', button.dataset.view === view));
   $$('.view-section').forEach(section => section.classList.toggle('hidden', section.id !== `view-${view}`));
   $$('.ads-type-tab').forEach(button => button.classList.toggle('active', button.dataset.adsType === adsType));
   $('#adsGmsPanel')?.classList.remove('hidden');
@@ -1694,6 +2939,8 @@ function restoreLocaleUiState() {
   return true;
 }
 
+// 各应用在界面上叫什么 —— 授权回调用它说「谁连上了」，
+// 与「平台接入」页上的名字保持一致，免得两处叫法不一样。
 /**
  * 展示 OAuth 回调结果。
  *
@@ -1701,6 +2948,43 @@ function restoreLocaleUiState() {
  * 在此之前这些参数从未被读取，回调后的成功或失败提示会直接丢失，
  * 用户只能靠观察数据是否刷新来猜测授权有没有生效。
  */
+/**
+ * 把一个授权错误码说成一句人话。
+ *
+ * ★ 码的形状是 `{前缀}_OAUTH_{原因}`，
+ *   所以认**原因**就够了 ——
+ *   视频直播、ERP、品牌门户、应用授权用的是同几个原因，
+ *   而每个前缀各写一遍的话，
+ *   哪天多了一种应用，那句话就没人写了。
+ *
+ * @param {string} code
+ * @returns {string} 空字符串表示「这种错误我们没准备过一句话」。
+ */
+function oauthErrorSpoken(code) {
+  // ★ 先按整码找 —— 有些错误只属于一个应用，说法不一样。
+  const exact = {
+    SUPER_ADMIN_REQUIRED: '你的登录状态已过期，请重新登录后再授权',
+    SHOP_OAUTH_CREDENTIALS_NOT_CONFIGURED: '这个应用还没有配置 partner id / partner key',
+    SHOP_OAUTH_UNKNOWN_APPLICATION: '不知道这个应用',
+    APP_REDIRECT_DOMAIN_MISMATCH: '这个应用在后台登记的回调域名不是我们的',
+    OAUTH_DISABLED: '这个应用的授权被停用了',
+  };
+  if (exact[code]) return exact[code];
+  // ★ 再按原因找 ——
+  const reasons = {
+    INVALID_OR_EXPIRED_STATE: '授权链接已过期，请重新点一次「连接」',
+    INVALID_OR_REPLAYED_STATE: '这个授权链接已经用过了，请重新点一次「连接」',
+    INVALID_STATE: '这个授权链接对不上，请重新点一次「连接」',
+    MISSING_CODE: '平台没有把授权码送回来',
+    PROVIDER_ERROR: 'Shopee 拒绝了这次授权',
+    INVALID_TOKEN_RESPONSE: 'Shopee 返回的授权结果无法识别',
+    TOKEN_EXCHANGE_FAILED: '用授权码换取令牌时失败',
+    SHOP_NOT_ALLOWED: '授权的店铺与本系统已配置的店铺不一致',
+  };
+  const reason = String(code).split('_').slice(-3).join('_');
+  return reasons[reason] || reasons[String(code).split('_').pop()] || '';
+}
+
 function showOauthCallbackNotice() {
   const params = new URLSearchParams(window.location.search);
   if (![...params.keys()].length) return;
@@ -1708,9 +2992,22 @@ function showOauthCallbackNotice() {
   const notices = [];
   if (params.get('erp') === 'connected') {
     notices.push({ tone: 'good', text: 'ERP 已连接' });
+    // 店铺数单独一行：i18n 的翻译表是整串精确匹配，
+    // 拼在同一个文本节点里的后缀不会被翻译。
+    const erpShops = params.get('shops');
+    if (erpShops) notices.push({ tone: 'good', text: `已连接店铺数 ${erpShops}` });
   }
   if (params.get('brand_portal') === 'connected') {
     notices.push({ tone: 'good', text: 'Brand Portal 已连接' });
+  }
+  // ★ 应用授权（Affiliate Marketing / Marketing / Video / Livestream / Order Analysis）——
+  //   照应用的名字说，读者才知道自己刚连上了哪一个。
+  if (params.get('app_connected')) {
+    const role = String(params.get('app') || '').toUpperCase();
+    const label = APPLICATION_DISPLAY_NAMES[role] || role || '应用';
+    notices.push({ tone: 'good', text: `${label} 已连接` });
+    const shops = params.get('shops');
+    if (shops) notices.push({ tone: 'good', text: `已授权店铺数 ${shops}` });
   }
   if (params.get('tiktok') === 'connected') {
     // 店铺数单独一行：i18n 的翻译表是整串精确匹配，
@@ -1723,6 +3020,19 @@ function showOauthCallbackNotice() {
   if (reason) {
     notices.push({ tone: 'bad', text: '授权未完成' });
     notices.push({ tone: 'bad', text: reason });
+  }
+  // ★ 授权这一步出错了 ——
+  //   后端把**错误码**带回来，不带原文：
+  //   原文是英文的，而这句话是要给读者看的，
+  //   说给他听的那一句得由我们自己说。
+  // ★ 每一条单独一行 ——
+  //   i18n 的对照表是整串精确匹配，
+  //   拼在同一个文本节点里的后缀不会被翻译。
+  const oauthError = params.get('oauth_error');
+  if (oauthError) {
+    notices.push({ tone: 'bad', text: '授权未完成' });
+    const spoken = oauthErrorSpoken(String(oauthError).toUpperCase());
+    if (spoken) notices.push({ tone: 'bad', text: spoken });
   }
   if (!notices.length) return;
 
@@ -1738,25 +3048,186 @@ function showOauthCallbackNotice() {
     .join('');
 
   // 参数消费掉后从地址栏移除，避免刷新时重复提示。
-  window.history.replaceState({}, '', window.location.pathname + window.location.hash);
+  // ★ 但「平台接入」那个参数要留着 ——
+  //   面板是靠它在 URL 里开的，去了它，读者就被送回首页，
+  //   刚授权完却看不见自己刚连上了哪一个。
+  const cleanUrl = new URL(window.location.href);
+  for (const key of ['erp', 'brand_portal', 'tiktok', 'app', 'app_connected', 'shop', 'shop_id', 'shops', 'reason', 'expected', 'oauth_error']) {
+    cleanUrl.searchParams.delete(key);
+  }
+  window.history.replaceState({}, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+}
+
+/**
+ * Where every platform is connected.
+ *
+ * It opens over the application rather than sending the reader away:
+ * the point of it is to connect something and then carry on working,
+ * and a page they have to come back from breaks that.
+ */
+function goToPlatformConnections() {
+  const opener = window.ShopeePlatformConnections?.open;
+  if (opener) {
+    opener();
+    return;
+  }
+  // ★ 全局还没就绪 —— 不要再跳走。
+  //   index.html 里 app.js 的 defer 标签排在 platform-connections-ui-v1.js 之前，
+  //   页面刚解析完的那一瞬它确实还不存在。以前这里直接跳 /connections.html?legacy=1，
+  //   而那个页面只加载 shop-connections-ui-v1.js，平台接入的窗口根本不在里面 ——
+  //   于是「点击平台接入」表现为没反应。
+  //   现在等全局就绪再开；DOMContentLoaded 之后 defer 脚本必然都跑完了。
+  const waitForOpener = () => {
+    const ready = window.ShopeePlatformConnections?.open;
+    if (ready) {
+      ready();
+      return;
+    }
+    // 真的不在（老版本构建、脚本没加载）—— 那才退到独立页。
+    try {
+      sessionStorage.setItem('platformConnectionsReturn', window.location.pathname + window.location.search);
+    } catch (error) { /* a browser that will not remember still gets there */ }
+    location.href = '/connections.html?legacy=1';
+  };
+  document.addEventListener('DOMContentLoaded', waitForOpener, { once: true });
+  window.addEventListener('load', waitForOpener, { once: true });
+}
+
+function reopenConnectionsAfterAuthorization() {
+  const params = new URLSearchParams(window.location.search);
+  const connected = params.get('erp') === 'connected'
+    || params.get('brand_portal') === 'connected'
+    || params.get('app') === 'connected';
+  if (!connected) return;
+  // 授权是从 Shopee 的页面跳回来的，读者看到的是首页而不是他刚才离开的
+  // 那个地方。带他回平台接入页，他刚建立的那条连接就在那里等着他。
+  goToPlatformConnections();
+}
+
+/**
+ * ★ 那张诊断表有八列，
+ *   而常见宽度下放不下 ——
+ *   得横着拖才看得全，
+ *   而拖表格是最容易让人放弃看数据的动作。
+ * ★ 所以次要的三列（商品点击、客单价、非广告归因销售）
+ *   收起来，只留：店铺、销售额、转化、广告GMV、主要信号。
+ * ★ 它们没有丢 ——
+ *   点一下「显示全部指标」就出来，
+ *   而且**记住这个选择**：
+ *   看过一遍全的，下回就还是全的。
+ */
+const SECONDARY_METRICS_KEY = 'shopee-analytics-secondary-metrics';
+
+function secondaryMetricsVisible() {
+  try {
+    return localStorage.getItem(SECONDARY_METRICS_KEY) === 'show';
+  } catch {
+    return false;
+  }
+}
+
+function applySecondaryMetrics(show) {
+  try { localStorage.setItem(SECONDARY_METRICS_KEY, show ? 'show' : 'hide'); } catch {}
+  const table = document.getElementById('portfolioDiagnosisTable');
+  if (table) table.classList.toggle('show-secondary', show);
+  const button = document.getElementById('portfolioMetricsToggle');
+  if (button) {
+    button.setAttribute('aria-expanded', show ? 'true' : 'false');
+    button.textContent = show ? '收起次要指标' : '显示全部指标';
+  }
+}
+
+function initSecondaryMetrics() {
+  // ★ 次要列默认收起，但记住上次的选择 ——
+  applySecondaryMetrics(secondaryMetricsVisible());
+  $('#portfolioMetricsToggle')?.addEventListener('click', () => {
+    applySecondaryMetrics(!secondaryMetricsVisible());
+    // ★ 展开/收起之后行数没变，
+    //   但空状态那行的 colspan 得跟着改 ——
+    const empty = document.querySelector('#portfolioDiagnosisRows .empty');
+    if (empty) empty.setAttribute('colspan', secondaryMetricsVisible() ? '8' : '5');
+  });
 }
 
 async function init() {
   initDates();
   showOauthCallbackNotice();
+  initSecondaryMetrics();
+  // checkHealth 顺带核对页面是不是最新的一份 ——
+  // 浏览器可能给的是缓存里的旧脚本，那时要说的是「请刷新」，
+  // 而不是让人对着几句早已改掉的提示猜是不是没改好。
   await checkHealth();
+  // 授权是从 Shopee 的页面跳回来的，读者看到的是首页而不是他刚才离开的面板。
+  // 把面板重新打开并重新读取，读者才会看到刚建立的那条连接，而不是
+  // 授权之前就已经在屏幕上的那份旧数据。
+  reopenConnectionsAfterAuthorization();
   try {
     await loadShopDirectory();
     restoreLocaleUiState();
     await loadCurrentView();
   } catch (error) {
     $('#portfolioRows').innerHTML =
-      `<tr><td colspan="14" class="empty">${escapeHtml(error.message)}</td></tr>`;
+      `<tr><td colspan="15" class="empty">${escapeHtml(error.message)}</td></tr>`;
   }
 }
 
-$$('.view-tab').forEach(button => {
+$$('.side-item[data-view]').forEach(button => {
   button.addEventListener('click', () => switchView(button.dataset.view));
+});
+// 「店铺接口」与「平台接入」开的是同一个窗口 —— Shopee 与 TikTok 各占一页签。
+$$('.side-item[data-side-action="shop-connections"]').forEach(button => {
+  button.addEventListener('click', () => goToPlatformConnections());
+});
+
+// 从 /connections 过来的人 —— 那个地址现在把人送回首页并打开这个窗口。
+// 打开之后就把地址改回干净的那个，免得再刷新一次又弹一遍。
+//
+// ★ 为什么不能在这里直接执行
+//   index.html 里 app.js 的 defer 标签排在 platform-connections-ui-v1.js **之前**
+//   （defer 按顺序执行），所以本段代码跑的时候 window.ShopeePlatformConnections
+//   还没有挂上去。以前这里直接 `if (!opener) return;` —— 于是从 /connections
+//   跳过来的人看到的是「点了没反应」：地址变了，窗口没弹出来。
+//   现在改成等全局就绪再开，并且带一次兜底重试。
+(function openConnectionsPanelFromUrl() {
+  if (!new URLSearchParams(location.search).get('panel')) return;
+
+  const tryOpen = () => {
+    const opener = window.ShopeePlatformConnections?.open;
+    if (!opener) return false;
+    opener();
+    const url = new URL(location.href);
+    url.searchParams.delete('panel');
+    history.replaceState({}, '', url.pathname + url.search + url.hash);
+    return true;
+  };
+
+  if (tryOpen()) return;
+  // 全局还没就绪 —— 等它。DOMContentLoaded 之后 defer 脚本必然都已执行完，
+  // 所以那时再试一次一定成功；这里只是提前一搏，不成功就交给那一刻。
+  document.addEventListener('DOMContentLoaded', () => { tryOpen(); }, { once: true });
+  window.addEventListener('load', () => { tryOpen(); }, { once: true });
+})();
+// 「导入数据」在数据状态页里 —— 那是读者查完同步状态后，
+// 最可能想到要补一份数据的地方。对话框盖在状态表之上，
+// 导完就能接着看这张表。
+const openImportDialog = () => {
+  const modal = document.getElementById('adGroupImportModal');
+  if (!modal) return;
+  modal.classList.remove('hidden');
+  document.getElementById('adGroupFile')?.focus();
+};
+$('#openStatusImportBtn')?.addEventListener('click', openImportDialog);
+// ★ 访客数据的导入 ——
+//   平台的接口取不到它（实测过两个应用类别），
+//   所以只能从卖家中心的导出进来。
+$('#openShopTrafficImportBtn')?.addEventListener('click', () => {
+  window.ShopeeTrafficImport?.open(state.shops);
+});
+// ★ 广告报告的导入 ——
+//   「加入购物车」与「加入购物车车频率」只有卖家中心导出的那份报告里有，
+//   而开放平台的 Ads 接口不给这两个字段。
+$('#openSellerCentreAdImportBtn')?.addEventListener('click', () => {
+  window.ShopeeSellerCentreAdImport?.open(state.shops);
 });
 $$('.ads-type-tab').forEach(button => {
   button.addEventListener('click', () => switchAdsType(button.dataset.adsType));
@@ -1765,6 +3236,50 @@ $('#countryFilter').addEventListener('change', onDimensionChanged);
 $('#brandFilter').addEventListener('change', onDimensionChanged);
 $('#shopSelect').addEventListener('change', onShopChanged);
 $('#loadBtn').addEventListener('click', readSelectedData);
+$('#funnelExportBtn')?.addEventListener('click', () => window.ShopeeFunnel?.exportCsv());
+$('#funnelProductsExportBtn')?.addEventListener('click', () => window.ShopeeFunnel?.exportProductsCsv());
+$('#funnelProductsGroupToggle')?.addEventListener('click', () => {
+  productGroupMode = productGroupMode === 'parent' ? 'item' : 'parent';
+  loadFunnel();
+});
+  $('#healthExportBtn')?.addEventListener('click', () => window.ShopeeShopHealth?.exportCsv());
+  $('#healthRefreshBtn')?.addEventListener('click', () => loadShopHealth());
+  $('#erpRefreshBtn')?.addEventListener('click', () => loadErpCapability());
+  $('#contentRefreshBtn')?.addEventListener('click', () => loadShopContent());
+  $('#contentExportBtn')?.addEventListener('click', () => window.ShopeeShopContent?.exportCsv());
+  $('#tiktokExportBtn')?.addEventListener('click', () => window.TikTokUI?.exportCsv());
+  $('#tiktokRefreshBtn')?.addEventListener('click', () => loadTikTokData());
+  $('#tiktokStoreDiagnosisBtn')?.addEventListener('click', () => loadTikTokStoreDiagnosis());
+  $('#tiktokAdsDiagnosisBtn')?.addEventListener('click', () => loadTikTokAdsDiagnosis());
+  $('#tiktokHealthRefreshBtn')?.addEventListener('click', () => loadTikTokHealth());
+  $('#tiktokCreatorsRefreshBtn')?.addEventListener('click', () => loadTikTokCreators());
+  $('#tiktokCreatorsSyncBtn')?.addEventListener('click', () => syncTikTokCreators());
+  // 四个新页签的店铺选择器：换了店就重新读该页签的数据。
+  for (const [id, loader] of [
+    ['tiktokStoreSelect', loadTikTokStoreDiagnosis],
+    ['tiktokAdsDiagnosisSelect', loadTikTokAdsDiagnosis],
+    ['tiktokHealthSelect', loadTikTokHealth],
+    ['tiktokCreatorsSelect', loadTikTokCreators],
+  ]) {
+    $('#' + id)?.addEventListener('change', (event) => {
+      state.tiktokShopId = event.target.value;
+      loader().catch(() => {});
+    });
+  }
+  $('#tiktokAdsRefreshBtn')?.addEventListener('click', () => loadTikTokAds());
+  $('#tiktokAdsSyncBtn')?.addEventListener('click', () => syncTikTokAds());
+  // 切换 TikTok 店铺：记住选择并重新读数据。
+  $('#tiktokShopSelect')?.addEventListener('change', (event) => {
+    state.tiktokShopId = event.target.value;
+    loadTikTokData().catch((error) => {
+      const notice = document.querySelector('#tiktokNotice');
+      if (notice) {
+        notice.innerHTML = '<div class="tiktok-notice warn">'
+          + `<strong>读取 TikTok 数据失败。</strong><span>${escapeHtml(error.message)}</span></div>`;
+        notice.classList.remove('hidden');
+      }
+    });
+  });
 window.addEventListener('shopee-date-range-changed', () => {
   if (state.view !== 'ads') loadCurrentView();
 });

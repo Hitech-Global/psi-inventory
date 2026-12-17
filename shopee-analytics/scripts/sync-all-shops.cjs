@@ -6,6 +6,7 @@ const { ShopeeShopProfileRepository } = require('../src/shop-profile-repository'
 const { runShopSyncCycle } = require('../src/shop-sync-runner');
 const { ensureAutomaticHistory } = require('../src/history-repair');
 const { parseCampaignIds } = require('../src/sync-cycle-utils');
+const { PARTIAL_FAILURE_EXIT, summariseOutcome } = require('../src/sync-outcome');
 const {
   assertOnlineOperationAllowed,
   isPilotGmvMax,
@@ -32,13 +33,30 @@ function selectPilotShop(shops, pilotConfig) {
   return matches;
 }
 
+/**
+ * 哪些店该进这一轮同步。
+ *
+ * ★ 一家店接了哪个应用，就该同步哪个应用给得出的数 ——
+ *   以前这道门只看 ADS（广告）授权：没有广告令牌的店，整家跳过。
+ *   于是七家店里接了 ERP 的五家从没进来过 ——
+ *   退货、店铺评分、店铺流量一天也没取过，
+ *   页面上却写着「缺少 ERP 连接」，而 ERP 授权明明是好的。
+ *
+ * ★ 所以现在分两层：
+ *   进不进来 —— 有任何一个应用的授权就进来；
+ *   进来之后 —— 每一步各自看自己那个应用的令牌，没有就跳过那一步。
+ */
 function selectProductionApiShops(shops) {
   const skippedShops = [];
   const eligible = [];
   for (const shop of shops || []) {
-    if (!shop.oauthAuthorized) skippedShops.push({ shopId: shop.shopId, reason: 'NO_ADS_TOKEN' });
-    else if (!shop.timezone) skippedShops.push({ shopId: shop.shopId, reason: 'NO_TIMEZONE' });
-    else eligible.push(shop);
+    if (!shop.oauthAuthorized && !shop.erpAuthorized) {
+      skippedShops.push({ shopId: shop.shopId, reason: 'NO_API_TOKEN' });
+    } else if (!shop.timezone) {
+      skippedShops.push({ shopId: shop.shopId, reason: 'NO_TIMEZONE' });
+    } else {
+      eligible.push(shop);
+    }
   }
   return { shops: eligible, skippedShops };
 }
@@ -129,16 +147,33 @@ async function main() {
     }
 
     const failed = summaries.filter(summary => !summary.ok);
+    const outcome = summariseOutcome(summaries);
+    // ★ 把是哪家店、哪几个步骤失败，明明白白写进输出里。
+    //   以前只有一句 "exited with code 1"，看到日志的人得自己翻几百行 JSON。
+    const failedShops = failed.map(summary => ({
+      shopId: summary.shopId,
+      displayName: summary.displayName,
+      failedSteps: (summary.steps || [])
+        .filter(step => step && step.ok === false)
+        .map(step => ({ name: step.name, error: step.error || null })),
+    }));
     console.log(JSON.stringify({
       mode,
-      shopCount: summaries.length,
-      okShopCount: summaries.length - failed.length,
-      failedShopCount: failed.length,
+      shopCount: outcome.shopCount,
+      okShopCount: outcome.okShopCount,
+      failedShopCount: outcome.failedShopCount,
+      partialFailure: outcome.partialFailure,
+      failedShops,
       skippedShops,
       summaries,
     }, null, 2));
 
-    if (failed.length) process.exitCode = 1;
+    // ★ 一家店失败，不再把整轮判成失败。
+    //   其余店的数据已经写进库里了 —— 整轮判死只会让人误以为白跑了一轮。
+    //   部分失败用单独的退出码，调度器照样会记一条 partial-failure，告警不丢。
+    if (outcome.failedShopCount) {
+      process.exitCode = outcome.partialFailure ? PARTIAL_FAILURE_EXIT : 1;
+    }
   } finally {
     await pool.end();
   }

@@ -1,5 +1,7 @@
 'use strict';
 
+const { effectiveShopTimezone } = require('./shop-timezone');
+
 class ShopeeOperationHistoryRepository {
   constructor({ pool }) {
     if (!pool || typeof pool.query !== 'function') throw new Error('pg pool/query adapter is required');
@@ -9,10 +11,12 @@ class ShopeeOperationHistoryRepository {
   async saveImportedOperations({ shopId, campaignId, operations = [], queryable = this.pool }) {
     if (!operations.length) return { inserted: 0, skipped: 0 };
     const timezoneResult = await queryable.query(
-      'SELECT timezone FROM shopee_shop_profiles WHERE shop_id=$1 LIMIT 1',
+      'SELECT timezone,country_code,marketplace_region FROM shopee_shop_profiles WHERE shop_id=$1 LIMIT 1',
       [shopId],
     );
-    const timezone = timezoneResult.rows[0]?.timezone || 'UTC';
+    // ★ 导入操作记录的「本地时间」也要按店铺当地时区落 —— 档案没填就
+    //   按 country_code 推断，不能静默用 UTC 写时间戳。
+    const timezone = effectiveShopTimezone(timezoneResult.rows[0] || null);
     let inserted = 0;
     let skipped = 0;
     for (const row of operations) {

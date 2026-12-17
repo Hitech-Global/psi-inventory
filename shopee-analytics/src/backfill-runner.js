@@ -1,5 +1,7 @@
 'use strict';
 
+const { resolveShopTimezone } = require('./shop-timezone');
+
 const { ShopeeSyncService } = require('./sync-service');
 const { syncGmsWindow } = require('./sync-window');
 const { discoverGmsCampaign } = require('./sync-gms');
@@ -14,6 +16,8 @@ const {
 const { isPilotGmvMax } = require('./deployment-mode');
 
 function serviceFor(runtime, shopId) {
+  // ★ 与每日同步一样，每一个落库的仓库都要传进来 ——
+  //   少了任何一个，回填就只是把数取出来又丢掉。
   return new ShopeeSyncService({
     shopId,
     roleClients: runtime.roleClients,
@@ -24,6 +28,11 @@ function serviceFor(runtime, shopId) {
     orderRepository: runtime.orderRepository,
     returnRepository: runtime.returnRepository,
     shopBiRepository: runtime.shopBiRepository,
+    shopLivestreamRepository: runtime.shopLivestreamRepository,
+    shopHealthRepository: runtime.shopHealthRepository,
+    videoRepository: runtime.videoRepository,
+    livestreamRepository: runtime.livestreamRepository,
+    affiliateRepository: runtime.affiliateRepository,
     shopRepository: runtime.shopRepository,
   });
 }
@@ -66,6 +75,18 @@ async function runChunked({
   for (const chunk of chunks) {
     try {
       const result = await runner(chunk);
+      // ★ 平台还没算到的那一天 ——
+      //   那一块**没有数**，所以不能算作完成：
+      //   把它记成成功会让续传的游标跳过这段，
+      //   以后就再也不会回头去取它了。
+      if (result && result.notReadyYet) {
+        results.push({ ...chunk, ok: true, skipped: 'NOT_READY_YET', result });
+        if (onProgress) onProgress({
+          type: 'chunk-complete', endpointKey, totalChunks: chunks.length,
+          completedChunks: results.length, chunk, skipped: 'NOT_READY_YET',
+        });
+        continue;
+      }
       await runtime.rawRepository.markSyncSuccess({
         appRole,
         endpointKey,
@@ -94,11 +115,19 @@ async function runChunked({
     }
   }
 
+  // ★ 走到哪儿了 ——
+  //   「平台还没算到的那一天」不算完成，
+  //   所以游标停在最后一个真正取到数的那天。
+  const completedChunks = results.filter(row => row.ok && row.skipped !== 'NOT_READY_YET');
+  const lastCompletedDate = completedChunks.length
+    ? completedChunks[completedChunks.length - 1].endDate
+    : null;
+
   return {
     endpointKey,
     resumed: Boolean(resumeThrough),
     resumedFrom: resumeThrough,
-    completedThrough: requestedEndDate,
+    completedThrough: lastCompletedDate || requestedEndDate,
     chunks: results.length,
     results,
   };
@@ -118,18 +147,44 @@ async function runBackfillShop({
 }) {
   if (!runtime) throw new Error('runtime is required');
   if (!shop || !shop.shopId) throw new Error('shop is required');
-  if (!shop.timezone) throw new Error(`Shop ${shop.shopId} timezone is required`);
 
   const shopId = Number(shop.shopId);
+  // A shop whose timezone cannot be worked out has no days to count. That
+  // is this shop's problem, not the batch's: carrying on with the rest is
+  // better than fetching nothing because one shop is incomplete.
+  const timezone = resolveShopTimezone(shop);
+  if (!timezone) {
+    return {
+      shopId,
+      displayName: shop.displayName || null,
+      countryCode: shop.countryCode || null,
+      brandCode: shop.brandCode || null,
+      timezone: null,
+      startDate,
+      endDate,
+      days: daysInclusive(startDate, endDate),
+      ok: false,
+      steps: [{
+        name: 'timezone',
+        ok: false,
+        required: true,
+        error: `Shop ${shopId} has no timezone and its country does not fix one`,
+      }],
+      failedRequiredSteps: ['timezone'],
+      failedOptionalSteps: [],
+      shopBiDayCoverage: false,
+    };
+  }
+
   const sourceSet = new Set(sources || []);
   const service = serviceFor(runtime, shopId);
-  const today = localIsoDate(now, shop.timezone);
+  const today = localIsoDate(now, timezone);
   const summary = {
     shopId,
     displayName: shop.displayName || null,
     countryCode: shop.countryCode || null,
     brandCode: shop.brandCode || null,
-    timezone: shop.timezone,
+    timezone,
     startDate,
     endDate,
     days: daysInclusive(startDate, endDate),
@@ -304,7 +359,7 @@ async function runBackfillShop({
       requestedEndDate: endDate,
       chunkDays: 14,
       runner: async chunk => {
-        const epoch = localDateRangeEpoch(chunk.startDate, chunk.endDate, shop.timezone);
+        const epoch = localDateRangeEpoch(chunk.startDate, chunk.endDate, timezone);
         return service.syncOrders({
           timeFrom: epoch.timeFrom,
           timeTo: epoch.timeTo,
@@ -324,12 +379,62 @@ async function runBackfillShop({
       requestedEndDate: endDate,
       chunkDays: 7,
       runner: async chunk => {
-        const epoch = localDateRangeEpoch(chunk.startDate, chunk.endDate, shop.timezone);
+        const epoch = localDateRangeEpoch(chunk.startDate, chunk.endDate, timezone);
         return service.syncReturns({
           createTimeFrom: epoch.timeFrom,
           createTimeTo: epoch.timeTo,
         });
       },
+    }));
+  }
+
+  if (sourceSet.has('shop-health')) {
+    // ★ 端点只有「当期 / 上期」两个滚动读数。
+    //   实测传 date / start_date / period_type / period 全被服务端忽略，
+    //   响应里也没有任何周期起止日期；重抓回来的还是「此刻」。
+    //   → 把当期读数写进 endDate（一个历史日期）等于造假：
+    //     11-30、12-02 那两行「假历史」就是这么来的
+    //     （synced_at 晚于 event_date，且哈希与后来某天完全相同）。
+    //   → 只允许写「今天」这一行；历史区间明确记为不可回填。
+    if (endDate < today) {
+      summary.steps.push({
+        name: 'shop-health-history',
+        ok: true,
+        required: false,
+        skipped: 'ENDPOINT_HAS_NO_HISTORY',
+        requestedStartDate: startDate,
+        requestedEndDate: endDate,
+      });
+      summary.warnings.push({
+        code: 'SHOP_HEALTH_HISTORY_NOT_BACKFILLABLE',
+        message: `店铺健康端点只返回当期/上期读数，不接受日期参数且不保存历史；`
+          + `${startDate} 至 ${endDate} 的真实日读数无法回溯，系统不会把今天的读数倒填到过去。`,
+      });
+    }
+    await run('shop-health', () => service.syncShopHealth({ eventDate: today }), { required: false });
+  }
+
+  if (sourceSet.has('affiliate')) {
+    // 联盟营销：一天一行，所以按天分块回填。
+    //
+    // ★ AMS 的「Day」这一档要求 start_date 与 end_date 同一天，
+    //   所以 chunkDays 必须是 1。
+    // ★ 平台的数据比订单晚一天落库，
+    //   所以最后一天是 endDate 而不是 endDate 减一天 —— 这里取的是平台有的那天。
+    await run('affiliate-history', () => runChunk({
+      runtime,
+      shopId,
+      appRole: 'MARKETING',
+      endpointKey: 'BACKFILL_AMS',
+      requestedStartDate: startDate,
+      requestedEndDate: endDate,
+      chunkDays: 1,
+      // ★ 回填要的是**指定那一天**的真值 ——
+      //   往前试只会把更早日期的数又写一遍（值是真的，但不是这一天），
+      //   指定的那一天照样空着；平台晚出数的那一天还会被它挡住。
+      //   所以这里只取这一天，没出数就记成「平台还没算」，
+      //   续传游标不跳过它（见 runChunk 里 NOT_READY_YET 的处理）。
+      runner: chunk => service.syncAffiliateDay({ eventDate: chunk.startDate, lookbackDays: 1 }),
     }));
   }
 
@@ -352,6 +457,21 @@ async function runBackfillShop({
         requestedEndDate: endDate,
         chunkDays: 1,
         runner: chunk => service.syncShopBiDay({
+          date: chunk.startDate,
+          timezone: shop.brandPortalTimezone,
+          principalId: shop.brandPortalPrincipalId,
+        }),
+      }));
+
+      await run('shop-livestream-history', () => runChunk({
+        runtime,
+        shopId,
+        appRole: 'BRAND_PORTAL',
+        endpointKey: 'BACKFILL_SHOP_LIVESTREAM',
+        requestedStartDate: startDate,
+        requestedEndDate: endDate,
+        chunkDays: 1,
+        runner: chunk => service.syncShopLivestreamDay({
           date: chunk.startDate,
           timezone: shop.brandPortalTimezone,
           principalId: shop.brandPortalPrincipalId,
@@ -397,7 +517,7 @@ async function runBackfillShop({
       shopId,
       startDate,
       endDate,
-      timezone: shop.timezone,
+      timezone,
     }),
     { required: false },
   );

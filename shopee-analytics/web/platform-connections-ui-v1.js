@@ -1,0 +1,2451 @@
+'use strict';
+
+/**
+ * The platform connections, in a window over the page.
+ *
+ * They were a page of their own, reached by leaving the system and coming
+ * back afterwards — for a thing the reader only wants to glance at: which
+ * platforms are connected, and which one is not. The shop connections
+ * beside it are already a window over the page, and these belong with
+ * them.
+ *
+ * The page is still there for the one moment that needs a page of its
+ * own: coming back from the platform's own authorization page.
+ */
+(() => {
+  const API = '/api/shopee-analytics';
+
+  // ★ 后台 App List 的原样 —— 名字、类别、partner id。
+  //   接口带来的，**按后台的应用**作键。
+  //   ★ 跟 APPLICATION_DISPLAY_NAMES 不是一回事 ——
+  //   那份是按**系统的角色**写的。
+  //   ★ 两者混起来，就会把两个不同的应用显示成同一个名字。
+  let applicationNamesByBackend = {};
+  // ★ 店铺档案的当前值 ——
+  //   编辑弹窗要用它来填表单（改之前是什么样）。
+  //   数据只在 loadShopeeApps 里拿一次，所以记在这里。
+  let shopArchive = new Map();
+  let applicationCategoriesByBackend = {};
+  let applicationPartnerIds = {};
+  // ★ 哪些应用授权了也拿不到数 ——
+  //   它的能力在平台上压根没有端点，
+  //   或者这个应用类别没有那个权限。
+  let applicationUnavailable = {};
+  // ★ 每个应用的数据从哪来 ——
+  //   'usable' 授权后就能拿到数
+  //   'platform_unavailable' 平台上实测取不到
+  //   'not_integrated' 端点在，我们还没接
+  let applicationAvailability = {};
+  // ★ 角色在界面上的中文名 ——
+  //   系统里的角色名是英文缩写（STORE_OPS_BRAIN），
+  //   读者看到一串缩写不知道那是什么。
+  let roleLabels = {};
+  // ★ 回调域名 ——
+  //   **从后端的配置里来**，
+  //   不是从「他正在访问的地址」来 ——
+  //   他可能通过 IP 或别名访问，
+  //   照着显示的填就跟后台登记的对不上了。
+  let callbackDomains = {};
+
+  /**
+ * The applications the shop holds beyond the shop side and the ERP.
+ *
+ * Each is a partner of its own, so each has its own line: whether its
+ * credentials are set, and whether a shop has been authorized for it.
+ */
+  /**
+ * Every connection a shop can have.
+ *
+ * ★ 以前这里有两套：一套是五个「应用角色」，另一套在下面那张卡片里
+ *   （ERP、Brand Portal、视频、直播）。两套各说各的，同一家店出现两遍，
+ *   视频与直播更是两边都有 —— 读者得自己在心里把它们对上。
+ * ★ 现在是一套。每一行都是「一家店 × 一种连接」，
+ *   说清楚它是什么、授权建起来没有、以及怎么把它连上。
+ *
+ * ★ 授权是怎么记的（两种粒度）：
+ *   · 店铺级 —— 按 (app_role, shop_id) 记在 shopee_app_tokens。
+ *     ERP、ADS、以及五个应用角色都是这一种。
+ *   · 主体级 —— Brand Portal 授权给的是「品牌主体」而不是某一家店，
+ *     记在 (BRAND_PORTAL, brand_portal_principal_id) 上。
+ *     所以它的连接是给整个品牌用的，不是给单店。
+ */
+  const SHOPEE_CONNECTIONS = [
+  // ★ 每一行写的都要是「这个类别真的拿得到的东西」——
+  //   ERP System 类拿得到退货与绩效，但**拿不到** Business Insights 流量
+  //   （官方 App Category 能力表如此写）。所以访客与转化率不在这一行里。
+  // ★ ★ 而且名字一律照后台 App List 写 ——
+  //   读者要能在自己的后台里对上号。
+  //   后台 App List 上：
+  //     Shopee ERP              Live 2045604  ERP System
+  //     Shopee Brand Portal     Live 2045597  Brand Portal Service
+  //     Affiliate Marketing    Live 2045585  Affiliate Marketing Solution Management
+  //     Shopee Ads              Live 2045578  Ads Service
+  //     Video                   Live 2042665  Shopee Video Management
+  //     Livestream              Live 2042602  Livestream Management
+  //     Marketing               Live 2041936  Marketing
+  //     Order Analysis          Live 2041187  Order Management
+  { role: 'ERP', backend: 'ERP', name: 'Shopee ERP', nameEn: 'Shopee ERP',
+    category: '店铺评分与履约质量、退货退款、罚分与违规', kind: 'erp' },
+  { role: 'BRAND_PORTAL', backend: 'BRAND_PORTAL', name: 'Shopee Brand Portal', nameEn: 'Brand Portal',
+    category: '品牌主体级：品牌活动与品牌后台数据', kind: 'portal' },
+  // ★ 后台叫 Affiliate Marketing，是联盟类 ——
+  //   它管联盟活动、达人、佣金，**拿不到**店铺自然流量。
+  { role: 'MARKETING', backend: 'AFFILIATE', name: 'Affiliate Marketing', nameEn: 'Affiliate Marketing',
+    category: '联盟活动、达人列表、联盟渠道成交、联盟佣金与报表', kind: 'app' },
+  // ★ 后台叫 Marketing，是营销类 ——
+  //   它**原本**是能拿店铺流量（Business Insights）的那个应用，
+  //   ★ 但实测（2026-12-03，真令牌）平台上取不到：
+  //   一个端点压根不存在，另一个这个应用类别没有它的权限。
+  //   → 所以说明不能写成「它能给你访客」，
+  //     旁边已经标了「平台上没有这个端点」，
+  //     这里再说一遍能拿，就是自己跟自己打架。
+  { role: 'STORE_OPS_BRAIN', backend: 'MARKETING', name: 'Marketing', nameEn: 'Marketing',
+    category: '原本是拿店铺流量（访客·转化率）的那个应用，但平台上取不到 —— 访客数据请连 Brand Portal',
+    kind: 'app' },
+  { role: 'VIDEO', backend: 'VIDEO', name: 'Video', nameEn: 'Video',
+    category: '视频与直播表现', kind: 'app' },
+  { role: 'ONLINE', backend: 'ONLINE', name: 'Livestream', nameEn: 'Livestream',
+    category: '直播表现', kind: 'app' },
+  { role: 'ORDER_ANALYSIS', backend: 'ORDER_ANALYSIS', name: 'Order Analysis', nameEn: 'Order Analysis',
+    category: '订单表现与分析', kind: 'app' },
+  { role: 'ADS', backend: 'ADS', name: 'Shopee Ads', nameEn: 'Shopee Ads',
+    category: '广告投放、系列与效果', kind: 'app' },
+];
+
+/**
+ * 每种连接在 Shopee 开放平台上登记的回调地址。
+ *
+ * ★ Shopee 只把授权结果送回「登记过的那个地址」——
+ *   登记的域名和路径都得一模一样，差一个斜杠也不行。
+ *   没登记就点「连接」，会走到 Shopee 的一句
+ *   「回调地址的域名与后台声明的不一致」，看的人一头雾水。
+ * ★ 所以在「连接」之前就告诉读者要去后台登记哪一个。
+ */
+/**
+ * 系统角色 → 界面上显示的名字。
+ *
+ * ★ 名字照后台 App List 写 —— 读者要能在自己的后台里对上号。
+ *   系统里的 MARKETING 用的是后台的 Affiliate Marketing（2045585）；
+ *   STORE_OPS_BRAIN 用的才是后台的 Marketing（2041936）。
+ *
+ * ★ 这是**兜底** —— 接口回来之前页面先渲染一次；
+ *   回来之后就被接口里的替换掉（后台改了名，这里跟着变）。
+ */
+let APPLICATION_DISPLAY_NAMES = {
+  ADS: 'Shopee Ads',
+  MARKETING: 'Affiliate Marketing',
+  STORE_OPS_BRAIN: 'Marketing',
+  VIDEO: 'Video',
+  ONLINE: 'Livestream',
+  ORDER_ANALYSIS: 'Order Analysis',
+  ERP: 'Shopee ERP',
+  BRAND_PORTAL: 'Shopee Brand Portal',
+};
+
+/**
+ * 系统角色 → 后台 App List 上登记的 Redirect URL Domain。
+ *
+ * ★ 每个应用在后台**各自**登记一个域名 ——
+ *   而我们发给平台的回调地址只有一个，
+ * *   所以有的应用认，有的不认。
+ */
+const BACKEND_REDIRECT_DOMAINS = {
+  // ★ Ads 原来登记的是 auth.hitechanalysis.top ——
+  //   那是旧架构时代的回调地址，那套服务已经停用。
+  //   2026-12-03 改成 analytics，与它的业务地址和其余应用一致。
+  ADS: 'analytics.hitechanalysis.top',
+  MARKETING: 'analytics.hitechanalysis.top',
+  STORE_OPS_BRAIN: 'analytics.hitechanalysis.top',
+  VIDEO: 'analytics.hitechanalysis.top',
+  ONLINE: 'analytics.hitechanalysis.top',
+  ORDER_ANALYSIS: 'analytics.hitechanalysis.top',
+};
+
+const ERP_REDIRECT_PATH = '/api/shopee-analytics/erp/oauth/callback';
+const PORTAL_REDIRECT_PATH = '/api/shopee-analytics/brand-portal/oauth/callback';
+const SHOP_REDIRECT_PATH = '/api/shopee-analytics/shop/oauth/callback';
+const APP_REDIRECT_PATH = '/api/shopee-analytics/app/oauth/callback';
+
+function redirectPathFor(connection) {
+  if (connection.kind === 'erp') return ERP_REDIRECT_PATH;
+  if (connection.kind === 'portal') return PORTAL_REDIRECT_PATH;
+  if (connection.role === 'VIDEO' || connection.role === 'ONLINE') return SHOP_REDIRECT_PATH;
+  return APP_REDIRECT_PATH;
+}
+
+/**
+ * 回调**域名** —— 开放平台里那个框要的就是这个。
+ *
+ * ★ ★ 别给完整的一串 ——
+ *   那个框叫「Redirect URL **Domain**」，
+ *   填带路径的会答
+ *   「Invalid redirect url domain, please fill in a valid domain」。
+ *   ★ 那是**一次真实的填错** ——
+ *     照着「域名 + 路径」去填，平台不认。
+ *   ★ Test 与 Live 两个框都填**这一个**。
+ *
+ * ★ 路径不是不填，是**填在别处** ——
+ *   我们发给 Shopee 的 redirect_uri 是完整的一串（域名 + 路径），
+ *   而它只要**域名部分**跟这个框一致。
+ *   ★ 那串我们自己在配置里就是同一个域名 ✅
+ *   → 域名对了，路径自然就对得上。
+ */
+function redirectDomain() {
+  // ★ 从配置里来的那一份 ——
+  //   它跟真正发给 Shopee 的 redirect_uri 同一个来源，
+  //   所以域名必然一致。
+  //   ★ 拿不到就退回他正在看的地址 ——
+  //     总比什么都不给强。
+  const known = Object.values(callbackDomains || {});
+  if (known.length) {
+    // ★ 八个应用一般是同一个域名 ——
+    //   不一样的话就不在这里给一个笼统的了。
+    const first = known[0];
+    if (known.every(value => value === first)) return first;
+  }
+  const origin = typeof location !== 'undefined' && location.origin
+    ? String(location.origin).replace(/\/$/, '')
+    : '';
+  return origin;
+}
+
+/**
+ * Where to send the reader to make the connection.
+ *
+ * 每种连接各有各的入口 —— ERP 与 Brand Portal 走各自的，
+ * 五个应用角色走应用授权那条。
+ */
+function connectUrl(connection, shopId) {
+  const id = encodeURIComponent(shopId);
+  if (connection.kind === 'erp') return `/api/shopee-analytics/erp/oauth/start?shop_id=${id}`;
+  if (connection.kind === 'portal') return `/api/shopee-analytics/brand-portal/oauth/start?shop_id=${id}`;
+  // ★ 视频与直播、短视频走它们自己的那条路。
+  //   这两种连接在别处也是由那套服务管的（状态是那边读的），
+  //   授权却指向了另一套 —— 读者点下去，进的不是那条路。
+  if (connection.role === 'VIDEO' || connection.role === 'ONLINE') {
+    return `/api/shopee-analytics/shop/oauth/start?app=${encodeURIComponent(connection.role)}&shop_id=${id}`;
+  }
+  return `/api/shopee-analytics/app/oauth/start?app=${encodeURIComponent(connection.role)}&shop_id=${id}`;
+}
+
+// ★ 这里原来还有一份应用清单（SHOPEE_APPS）——
+//   定义了却从未被用过，而它里面的 ORDER_ANALYSIS 还写着「订单分析」，
+//   那是后台改名前的旧称。后台叫 Order Analysis。
+//   留着它，哪天有人用了它，
+//   页面上的名字就跟后台对不上了 ——
+//   读者要去错的应用里改。
+//   ★ 应用的名字只有一处：后端 src/backend-applications.js，
+//   接口把它带过来。
+
+const TEXT = {
+    zh: {
+      title: '平台接入',
+      sub: '分别授权 Shopee 与 TikTok Shop 的开放平台 API。授权后会记录店铺台账与令牌状态。',
+      checking: '检查中…',
+      ready: '已连接',
+      pending: '待授权',
+      off: '未配置',
+      error: '异常',
+      connect: '连接店铺',
+      refresh: '刷新状态',
+      credential: '应用凭据',
+      shops: '已授权店铺',
+      token: '令牌状态',
+      expires: '令牌到期',
+      region: '区域组',
+      sellerType: '卖家类型',
+      cipher: 'cipher 绑定',
+      none: '（无）',
+      notConfigured: '尚未在服务端配置该平台的应用凭据。',
+      // ★ 「凭据已配置」——
+      //   以前这里写的是 ADS / STORE_OPS / ERP / BRAND_PORTAL，
+      //   那是系统内部的角色代号，读者在后台 App List 上找不到。
+      credentialReady: '已配置 · 8 种应用',
+      shopeeNote: '上面显示的是整体可用性；ERP 与 Brand Portal 要按店铺逐个授权，在下面「按店铺授权」那一栏里做（默认收起，展开即可）。',
+      tiktokNote: 'TikTok 的 auth_code 30 分钟内有效且只能用一次，兑换后会自动建立「店铺 ID + cipher」台账 —— cipher 是调用店铺级接口的必要凭据。',
+      empty: '暂无店铺',
+      // ★★★ TikTok 店铺目录（格式跟 Shopee 的应用表一致）。
+      tiktokShopsTitle: '已接入的 TikTok 店铺',
+      tiktokShopsSub: '授权一次建一家店的「店铺 ID + cipher」台账。下面列的是每一家店各自的状态。',
+      tiktokColShop: '店铺',
+      tiktokColSellerType: '卖家类型',
+      tiktokColCipher: 'cipher 绑定',
+      tiktokColExpires: '令牌到期',
+      tiktokColState: '状态',
+      tiktokCipherBound: '已绑定',
+      tiktokCipherMissing: '未绑定',
+      tiktokAuthorized: '已授权',
+      tiktokAuthorizationExpired: '令牌失效',
+      tiktokNoShops: '还没有接入任何 TikTok 店铺 —— 点上面的「连接店铺」走一次授权，系统会自动建好这家店的台账。',
+      close: '关闭',
+      platformName: 'Shopee',
+      registerRedirect: '要在 Shopee 开放平台这个应用的回调域名框里登记（域名见上方，路径不用填）',
+      // ★ 授权发起了，平台却没把人送回来 ——
+      //   这跟「还没授权」是两回事，
+      //   而页面上光看「未授权」是看不出来的。
+      unreturnedTitle: '授权没有走完 —— 浏览器没有回到这个系统',
+      unreturnedCount: '尝试授权次数：{count}',
+      unreturnedBody: '每一次浏览器都停在别处，没有回到我们的回调地址。如果它停在开放平台的页面上，说明那个应用在后台登记的「Redirect URL」不是我们的地址，它没地方可回。请把这个应用的「Redirect URL」登记成：',
+      unreturnedNote: '（这里填完整地址，不是上面那个只填域名的框；域名在上方那个「回调域名」里。）',
+      // ★ 回调回来了，我们自己没接住 ——
+      //   跟上面那一类要分开说：上面是浏览器没回来，
+      //   这一类是回来了而我们没接住，
+      //   而它败在哪一步，后台记下来了。
+      failedTitle: '授权回来了，但没有接住',
+      failedBody: '浏览器回到了我们的回调地址，是我们这边没接住 —— 失败的环节：{code}。点「连接」重走一次。',
+      callbackDomainTitle: '回调域名 —— 每个应用都是这一个',
+      callbackDomainNote: '在 Shopee 开放平台这个应用的「Test Redirect URL Domain」与「Live Redirect URL Domain」两个框里，都填上面这个域名。框里只有域名，路径不填 —— 填了带路径的，平台会答「Invalid redirect url domain」。',
+      callbackDomainNoteEn: 'Put the domain above into both the "Test Redirect URL Domain" and "Live Redirect URL Domain" boxes of this application in the Shopee console. The box takes the domain only — a path in it is refused with "Invalid redirect url domain".',
+      neverAuthorizedNote: '每个应用在后台的 partner id 写在上面的「应用目录」里 —— 去后台的 App List 上核对这一个号。'
+        + '（正式号是 204xxxx；测试号 124xxxx 在正式环境不能用，partner key 也要跟着换。）',
+      filterAll: '全部',
+      filterPending: '只看未授权',
+      // ★ 按「数据从哪来」分三组 ——
+      //   读者要决定的是「值不值得去授权」，
+      //   而不是「授权了没有」。
+      filterUsable: '能拿到数',
+      filterPlatformUnavailable: '平台上取不到',
+      filterNotIntegrated: '我们还没接',
+      groupsTitle: '这些应用的数据从哪来',
+      // ★ 应用目录 ——
+      //   App Category 与 partner id 是**应用的属性**，
+      //   而下面是「店铺 × 应用」的表 ——
+      //   同一个应用在 7 家店里就是同一行字写 7 遍。
+      //   → 每个应用写一次，收在这里。
+      catalogueTitle: '应用目录',
+      catalogueCount: ({ count }) => `${count} 个应用`,
+      catalogueNote: '每个应用的后台类别与 partner id —— 去后台 App List 核对号时用这里。',
+      catColApp: '应用',
+      catColScope: '覆盖什么',
+      catColCategory: '后台类别',
+      catColPartner: 'partner id',
+      catColAvailability: '授权后能拿到什么',
+      groupsUsable: '授权后就能拿到数',
+      groupsUsableNote: '端点在，这个应用类别也有它的权限。值得去授权。',
+      groupsPlatformUnavailable: '平台上实测取不到',
+      groupsPlatformUnavailableNote: '端点压根不存在，或者这个应用类别没有它的权限 —— 勾权限也没用，不用去授权。',
+      groupsNotIntegrated: '我们还没接',
+      groupsNotIntegratedNote: '端点在 catalog 里，但我们还没写同步器 —— 这是我们的活，不是你的。授权之后可以试。',
+      connectionsCount: ({ count }) => `${count} 种连接`,
+      // ★ 这一家店连上了几样 ——
+      //   读者来这里只有一个问题：**这家店还差哪几个**。
+      //   以前要一行行数过去才知道。
+      shopProgress: ({ done, total }) => `${done} / ${total} 已连`,
+      // ★ 币种、时区、API 店铺名收在这里 ——
+      //   它们各自都不短，而它们不换行，
+      //   于是把店铺那一列撑到 718px，
+      //   整张表比窗口宽一倍多。
+      shopMetaMore: '币种 · 时区 · API 店铺名',
+      // ★ 卖家账号分组（3PF）——
+      //   同一个卖家账号下挂着好几个不同的店号，
+      //   标题行里要把账号摆出来，读者才认得出这几家是同一个账号。
+      accountGroupCount: '同账号 {size} 家',
+      accountGroupTitle: '卖家账号：{group}\n这个账号下共 {size} 家店：{names}\n'
+        + '★ 重新授权时要在授权页把这个账号下的店全部勾上 —— '
+        + '平台一次授权返回的令牌只覆盖被勾选的店，勾漏一家那家就没令牌。',
+      editShop: '编辑',
+      editShopTitle: '编辑这家店的档案',
+      editShopSub: '改的是系统里记着的东西，不动平台上的店铺与授权。',
+      editDisplayName: '显示名称',
+      editBrandCode: '品牌代码',
+      editBrandName: '品牌名称',
+      editCountryCode: '国家/地区代码',
+      editAccountGroup: '卖家账号分组',
+      editAccountGroupHint: '3PF 场景：同一个卖家账号（同一套用户名密码）下的几家店填同一个值，'
+        + '页面就会把它们归到一起。留空表示它不属于自己的账号分组。',
+      editNote: '备注',
+      editActive: '启用这家店',
+      editSave: '保存',
+      editCancel: '取消',
+      editSaved: '已保存',
+      editFailed: '保存失败',
+      editRequired: '这一项不能为空',
+      // ★ 3PF 重新授权的提醒 ——
+      //   平台一次授权返回的令牌**只覆盖被勾选的店**。
+      //   同一个卖家账号下挂着好几家店时，
+      //   在授权页只勾一家 —— 其它几家就变成「未授权」，
+      //   而读者会以为是别的地方出了问题。
+      //   所以点「重新授权」之前先说清该勾哪几个。
+      reauthorizeGroupWarn: '这家店属于卖家账号「{group}」，该账号下共 {size} 家店：\n{names}\n\n'
+        + '★ 点了之后会跳到平台的授权页 —— 请把这个账号下的店全部勾上再确认。\n'
+        + '平台一次授权只返回被勾选的店的令牌，勾漏一家，那家就仍然是「未授权」。',
+      colPlatform: '平台',
+      boundShopsTitle: '已绑定的店铺',
+      boundShopsSub: '系统里记着的每一家店：它在哪个国家哪个品牌、用什么币种和时区、数据是从 API 来的还是只能手工导入、授权有没有建起来。点一行，下面那张应用表就跳到这家店。',
+      colShopId: '店铺号',
+      colBrand: '品牌',
+      colCurrency: '币种',
+      colTimezone: '时区',
+      colSource: '数据来源',
+      colOauth: '授权',
+      colApiShop: 'API 店铺',
+      sourceApi: 'API + 手工导入',
+      sourceManual: '只能手工导入',
+      oauthYes: '已授权',
+      oauthNo: '未授权',
+      shopConnTitle: '店铺连接',
+      shopConnSub: 'Brand Portal / ERP / 视频与直播按店铺单独授权。',
+      appsTitle: '其它应用',
+      appsSub: '每个应用是独立的合作伙伴，需要按店铺单独授权。',
+      colCountry: '国家',
+      colShop: '店铺',
+      colApp: '应用名称',
+      colScope: '说明',
+      colState: '授权状态',
+      colAction: '连接',
+      pickShop: '选择店铺',
+      connect: '连接',
+      notConfigured: '未配置凭据',
+      notAuthorized: '未授权',
+      authorized: '已授权',
+      // ★ 令牌在，但平台不认它了 —— 要重新授权，不是「已授权」。
+      authorizationExpired: '授权已失效',
+      reconnect: '重新授权',
+      needToken: '需先在开放平台上线该应用',
+    },
+    en: {
+      title: 'Platform connections',
+      sub: 'Authorize the Shopee and TikTok Shop open platform APIs separately. The ledger and the tokens are recorded so that a failed sync can be traced.',
+      checking: 'Checking…',
+      ready: 'Connected',
+      pending: 'Pending',
+      off: 'Not configured',
+      error: 'Error',
+      connect: 'Connect shop',
+      refresh: 'Refresh',
+      credential: 'Credentials',
+      shops: 'Authorized shops',
+      token: 'Token',
+      expires: 'Token expires',
+      region: 'Region',
+      sellerType: 'Seller type',
+      cipher: 'Cipher',
+      none: '(none)',
+      notConfigured: 'The credentials for this platform have not been configured on the server.',
+      credentialReady: 'Configured · 8 applications',
+      shopeeNote: 'The ERP and Brand Portal on the Shopee side are authorized shop by shop, from the shop connections panel; what is shown here is whether the side is available at all.',
+      tiktokNote: "TikTok's auth_code is good for thirty minutes and can be used once; redeeming it establishes the shop and cipher ledger — the cipher is what the shop-level calls need.",
+      empty: 'No shops',
+      close: 'Close',
+      platformName: 'Shopee',
+      registerRedirect: 'Put the domain (above) into this app\'s redirect url domain box in the Shopee console — the path is not part of it',
+      unreturnedTitle: 'The authorization did not finish — the browser never came back',
+      unreturnedCount: 'Authorization attempts: {count}',
+      unreturnedBody: 'Each time the browser ended somewhere else instead of at our callback. If it ended on the platform\'s own page, the "Redirect URL" registered for this application is not our address, so it had nowhere to send you. Register this in the application\'s "Redirect URL" box:',
+      unreturnedNote: '(The full address goes here — not in the domain-only box above; the domain is the one shown further up.)',
+      failedTitle: 'The authorization came back, but it was not accepted',
+      failedBody: 'The browser did reach our callback — we did not take it. The step that failed: {code}. Click "Connect" once more.',
+      callbackDomainTitle: 'Redirect domain — the same one for every application',
+      callbackDomainNoteEn: 'Put the domain above into both the "Test Redirect URL Domain" and "Live Redirect URL Domain" boxes of this application in the Shopee console. The box takes the domain only — a path in it is refused with "Invalid redirect url domain".',
+      neverAuthorizedNote: 'Each application\'s partner id is in the catalogue above — check that one against the App List in the console. '
+        + '(The live ones are 204xxxx; the test ones, 124xxxx, do not work in production, and the partner key has to change with it.)',
+      filterAll: 'All',
+      filterPending: 'Not authorized yet',
+      filterUsable: 'Fetches data',
+      filterPlatformUnavailable: 'Not on the platform',
+      filterNotIntegrated: 'Not integrated yet',
+      groupsTitle: 'Where the data comes from',
+      catalogueTitle: 'Application catalogue',
+      catalogueCount: ({ count }) => `${count} applications`,
+      catalogueNote: 'The console category and partner id of each application — use it to check the number against the App List.',
+      catColApp: 'Application',
+      catColScope: 'What it covers',
+      catColCategory: 'Console category',
+      catColPartner: 'partner id',
+      catColAvailability: 'What it fetches',
+      groupsUsable: 'Fetches data once authorised',
+      groupsUsableNote: 'The endpoint is there and this category of application may use it. Worth authorising.',
+      groupsPlatformUnavailable: 'Not on the platform',
+      groupsPlatformUnavailableNote: 'There is no such endpoint, or this category of application has no permission for it — granting it changes nothing.',
+      groupsNotIntegrated: 'Not integrated yet',
+      groupsNotIntegratedNote: 'The endpoint is in the catalogue but we have not written the synchronisation for it — that is our work, not yours.',
+      connectionsCount: ({ count }) => `${count} connections`,
+      shopProgress: ({ done, total }) => `${done} / ${total} connected`,
+      shopMetaMore: 'Currency · timezone · API shop name',
+      accountGroupCount: '{size} shops on this account',
+      accountGroupTitle: 'Seller account: {group}\n{size} shops on this account: {names}\n'
+        + '★ When re-authorizing, tick every shop on this account — '
+        + 'the token the platform returns only reaches the shops that were ticked.',
+      editShop: 'Edit',
+      editShopTitle: 'Edit this shop record',
+      editShopSub: 'This changes what we keep on file. It does not touch the shop or its authorization.',
+      editDisplayName: 'Display name',
+      editBrandCode: 'Brand code',
+      editBrandName: 'Brand name',
+      editCountryCode: 'Country code',
+      editAccountGroup: 'Seller account group',
+      editAccountGroupHint: 'For 3PF shops: give every shop under the same seller account the same value '
+        + 'and the page will group them together. Leave it empty if the shop is not part of a group.',
+      editNote: 'Note',
+      editActive: 'This shop is active',
+      editSave: 'Save',
+      editCancel: 'Cancel',
+      editSaved: 'Saved',
+      editFailed: 'Could not save',
+      editRequired: 'This one cannot be empty',
+      reauthorizeGroupWarn: 'This shop is on the seller account "{group}", which has {size} shops:\n{names}\n\n'
+        + '★ You will be sent to the platform\'s authorization page — tick every shop on this account before confirming.\n'
+        + 'The token the platform returns only reaches the shops that were ticked.',
+      colPlatform: 'Platform',
+      boundShopsTitle: 'Bound shops',
+      boundShopsSub: 'Every shop on file: the country and brand, the currency and timezone, whether the figures come from the API or can only be imported, and whether it is authorized. Click a row and the table below jumps to that shop.',
+      colShopId: 'Shop ID',
+      colBrand: 'Brand',
+      colCurrency: 'Currency',
+      colTimezone: 'Timezone',
+      colSource: 'Source',
+      colOauth: 'Authorized',
+      colApiShop: 'API shop',
+      sourceApi: 'API + manual import',
+      sourceManual: 'Manual import only',
+      oauthYes: 'Authorized',
+      oauthNo: 'Not authorized',
+      shopConnTitle: 'Shop connections',
+      shopConnSub: 'Brand Portal / ERP / the videos are authorized shop by shop.',
+      appsTitle: 'Other applications',
+      colCountry: 'Country',
+      colShop: 'Shop',
+      colApp: 'Application',
+      colScope: 'What it covers',
+      colState: 'Authorized',
+      colAction: 'Connect',
+      appsSub: 'Each application is a partner of its own and needs the shop authorized for it.',
+      pickShop: 'Choose a shop',
+      connect: 'Connect',
+      notConfigured: 'Credentials not set',
+      notAuthorized: 'Not authorized',
+      authorized: 'Authorized',
+      // ★ The token is there, but the platform no longer honours it —
+      //   that needs another authorization, not a green dot.
+      authorizationExpired: 'Authorization expired',
+      reconnect: 'Authorize again',
+      needToken: 'The application must be live on the platform first',
+    },
+  };
+
+  function locale() {
+    const saved = localStorage.getItem('shopee-analytics-locale');
+    return saved === 'en' ? 'en' : 'zh';
+  }
+
+  /**
+   * 一句文案。
+   *
+   * ★ 有些话里要带数字（「7 种连接」）—— 那样的文案在表里是一个函数，
+   *   不是一段文字。直接取值会把函数本身显示出来：
+   *   「({ count }) => `${count} 种连接`」就这么印在表格里了。
+   * ★ 所以这里认得函数：给它变量，把它算成一句话再交出去。
+   */
+  function t(key, vars) {
+    const pack = TEXT[locale()];
+    const value = pack[key] !== undefined ? pack[key] : TEXT.zh[key];
+    if (value === undefined) return key;
+    return typeof value === 'function' ? value(vars || {}) : value;
+  }
+
+  function esc(value) {
+    return String(value ?? '').replace(/[&<>"']/g, character => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    })[character]);
+  }
+
+  async function request(path, options) {
+    const response = await fetch(path, {
+      headers: {
+        accept: 'application/json',
+        // ★ 带 body 的请求要声明类型 ——
+        //   后端 express.json() 只在 Content-Type 是 json 时才解析，
+        //   不写这一行的话 body 读出来是空的，
+        //   表现是「保存了但什么都没改」。
+        ...(options && options.body ? { 'content-type': 'application/json' } : {}),
+      },
+      ...options,
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.message || payload.error || `HTTP ${response.status}`);
+    return payload;
+  }
+
+  /**
+   * The window itself.
+   */
+  function ensureModal() {
+    let modal = document.getElementById('platformConnectionsModal');
+    if (modal) return modal;
+    modal = document.createElement('div');
+    modal.id = 'platformConnectionsModal';
+    modal.className = 'connections-backdrop hidden';
+    modal.innerHTML = `
+      <div class="connections-modal platform-modal" role="dialog" aria-modal="true"
+           aria-labelledby="platformConnectionsTitle">
+        <div class="connections-head">
+          <div>
+            <h2 id="platformConnectionsTitle"></h2>
+            <p id="platformConnectionsSub"></p>
+          </div>
+          <div class="connections-head-actions">
+            <button type="button" class="connections-refresh" id="platformConnectionsRefresh"></button>
+            <!-- 放大：表格有十二列，小窗口里要横着拖才看得全。 -->
+            <button type="button" class="connections-expand" id="platformConnectionsExpand"
+                    aria-label="放大显示" title="放大显示">⛶</button>
+            <button type="button" class="connections-close" id="platformConnectionsClose" aria-label="关闭">✕</button>
+          </div>
+        </div>
+        <div class="connections-body" id="platformConnectionsBody">
+          <!-- 两个平台各占一页：它们各有各的应用、各有各的凭据，
+               并排放在一起时每一边都被压得很窄，而读者一次只会接一个。 -->
+          <div class="platform-tabs" role="tablist" aria-label="选择平台">
+            <button type="button" class="platform-tab is-active" role="tab" id="platformTabShopee"
+                    data-platform-tab="shopee" aria-selected="true" aria-controls="platformPanelShopee">Shopee</button>
+            <button type="button" class="platform-tab" role="tab" id="platformTabTiktok"
+                    data-platform-tab="tiktok" aria-selected="false" aria-controls="platformPanelTiktok">TikTok Shop</button>
+          </div>
+          <div class="platform-panel" role="tabpanel" id="platformPanelShopee" data-platform-panel="shopee">
+          <div class="connect-grid">
+            <section class="platform-card" data-platform="shopee">
+              <div class="platform-card-head">
+                <div>
+                  <h2 class="platform-name">Shopee Open Platform</h2>
+                  <p class="platform-scope">8 种开放平台应用 · 按店铺逐个授权</p>
+                </div>
+                <span class="platform-state off" id="platformShopeeState">
+                  <span class="dot"></span><span class="label"></span>
+                </span>
+              </div>
+              <div class="platform-detail">
+                <dl id="platformShopeeDetail"></dl>
+                <p class="platform-detail" id="platformShopeeNote"></p>
+              </div>
+              <!-- ★ 不再放第二个「刷新状态」——
+                   窗口头上已经有一个了，两个按钮做同一件事。
+                   读者点上面那个就够了。 -->
+            </section>
+
+          <!-- ★ 这一段的内容由 ensureAppsShell 生成 ——
+               模板里原来还有一份一模一样的，
+               而模板先出现，构建器每次都提前返回，
+               于是两份各写一遍，改一处就有一处对不上。
+               → 这里只留一个空容器。 -->
+          <div class="apps" id="platformShopeeApps"></div>
+
+          <!-- ★★★ 按店铺授权的那一块 ——
+               上面的「其它应用」是**应用级**的（一次授权，所有店）；
+               而 ERP、Brand Portal、视频、直播是**按店铺**授权的
+               （令牌只覆盖授权页里勾选的那些店），
+               两者必须分开 —— 混在一起，读者就找不到该点哪个按钮。
+               ★ 以前这一块在另一个窗口里（店铺接口页），
+                 而那个窗口的入口按钮在 HTML 里不见了，
+                 那个页面的地址又被重定向回首页 ——
+                 于是「新增店铺」和逐店授权的按钮**全部失联**，
+                 而页面上还有五处文案把人指过去。
+               ★ ★ 现在**默认收起** ——
+                 这一块与上面那张表说的是同一批店、同一批连接，
+                 只是多给了「同步到哪天了」这类进度。
+                 两处都摊开，读者要读两遍同样的东西；
+                 而上面那张表才是他要看的那一份。
+                 → 折起来放在下面，要看时点开。 -->
+          <details class="apps shop-by-shop" id="platformShopByShop">
+            <summary class="apps-head">
+              <h3>按店铺授权（ERP · Brand Portal · 视频 · 直播）</h3>
+              <p>这四个要逐个店铺授权：令牌只覆盖授权页里勾选的店铺。上面那张表里也有它们 —— 这里多给的是每家店已同步到哪天、以及授权没走完的原因。</p>
+            </summary>
+            <div id="platformShopByShopBody"><div class="empty">读取中…</div></div>
+          </details>
+
+          <!-- ★ 新增一家还没在册的店 ——
+               这一块以前在另一个窗口里，那个入口按钮不见了，
+               于是「新增店铺」也失联了。
+               授权成功后系统会自动登记该店铺并建立连接。
+               ★ ★ 现在**默认收起** ——
+                 加店是低频的事，而它原来占着首屏一大块，
+                 把「哪几家店还差什么」这个真正的问题挤到了下面。 -->
+          <details class="apps shop-add" id="platformShopAdd">
+            <summary class="apps-head">
+              <h3>新增店铺</h3>
+              <p>授权后系统会自动登记该店铺并建立连接。国家决定时区与币种。</p>
+            </summary>
+            <div class="connections-add-fields">
+              <label>国家
+                <select id="shopAddCountry"></select>
+              </label>
+              <label>品牌
+                <input type="text" id="shopAddBrand" placeholder="REDRAGON" autocomplete="off" />
+              </label>
+              <label>显示名
+                <input type="text" id="shopAddName" placeholder="Redragon Indonesia Official" autocomplete="off" />
+              </label>
+              <button type="submit" class="connections-action primary" id="shopAddSubmit">开始授权</button>
+            </div>
+            <p class="connections-add-note" id="shopAddError" hidden></p>
+            </details>
+          </div>
+          </div><!-- /#platformPanelShopee -->
+
+          <div class="platform-panel hidden" role="tabpanel" id="platformPanelTiktok" data-platform-panel="tiktok">
+            <div class="connect-grid">
+            <section class="platform-card" data-platform="tiktok">
+              <div class="platform-card-head">
+                <div>
+                  <h2 class="platform-name">TikTok Shop Open API</h2>
+                  <p class="platform-scope" id="platformTiktokScope"></p>
+                </div>
+                <span class="platform-state off" id="platformTiktokState">
+                  <span class="dot"></span><span class="label"></span>
+                </span>
+              </div>
+              <div class="platform-detail">
+                <dl id="platformTiktokDetail"></dl>
+                <div id="platformTiktokConfig" class="platform-config hidden"></div>
+              </div>
+              <div class="platform-actions">
+                <button type="button" class="primary" id="platformTiktokConnect"></button>
+                <button type="button" class="ghost" id="platformTiktokRefresh"></button>
+              </div>
+            </section>
+            </div>
+
+            <!-- ★★★ 已接入的 TikTok 店铺 —— 和 Shopee 那一栏是同一种格式：
+                 一家店一行，看得到它是谁、绑没绑上 cipher、令牌到哪天、
+                 现在是什么状态、点哪里能重新授权。
+                 ★ 以前这里只有一个空的 ul（写着「暂无店铺」），
+                   而「区域组 / 卖家类型 / cipher 绑定」这三项是**每家店**的属性，
+                   却挂在**应用级**卡片上显示 —— 显示成「（无）」会让人以为没配好，
+                   其实是那张空列表里根本没东西可显示。
+                   → 属性挪到每家店那一行去，应用级卡片只留整体状态。 -->
+            <div class="apps" id="platformTiktokApps"></div>
+          </div>
+          <p class="connect-note" id="platformConnectionsNote"></p>
+        </div>
+      </div>`;
+    document.body.appendChild(modal);
+    wireAddShopForm();
+    return modal;
+  }
+
+  /**
+   * 显示 TikTok 的配置清单。
+   *
+   * ★ 只显示「配没配」，不显示值 —— 密钥不能出现在页面上。
+   *
+   * @param {object} config /tiktok/config 的返回
+   */
+  function renderTiktokConfig(config) {
+    const host = document.getElementById('platformTiktokConfig');
+    if (!host) return;
+    const shop = (config && config.shop) || {};
+    const items = shop.items || [];
+    const missing = shop.missing || [];
+    if (!items.length || !missing.length) {
+      host.innerHTML = '';
+      host.classList.add('hidden');
+      return;
+    }
+    const lines = items.map(item => `
+      <li class="${item.configured ? 'ok' : 'missing'}">
+        <span class="platform-config-key">${escapeHtml(item.key)}</span>
+        <span class="platform-config-label">${escapeHtml(item.label)}</span>
+        <span class="platform-config-where">${escapeHtml(item.where)}</span>
+        <span class="platform-config-note">${escapeHtml(item.note || '')}</span>
+      </li>`).join('');
+    host.innerHTML = '<div class="platform-config-box">'
+      + '<strong>店铺授权还差 ' + missing.length + ' 项配置</strong>'
+      + '<p class="platform-config-lead">这些值要填进生产机 runtime/.env，然后重启 app 容器。填齐之前点「授权」只会报错。</p>'
+      + '<ul class="platform-config-list">' + lines + '</ul>'
+      + '</div>';
+    host.classList.remove('hidden');
+  }
+
+  /**
+   * 转义 HTML。
+   *
+   * ★ 本文件自带，不依赖别处的全局版本 ——
+   *   app.js 里的 escapeHtml 是模块内的局部函数，没挂到 window，
+   *   跨文件用它是未定义引用（会在渲染时才炸）。
+   *
+   * @param {*} value
+   * @returns {string}
+   */
+  function escapeHtml(value) {
+    if (value === null || value === undefined) return '';
+    return String(value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function setState(element, kind, label) {
+    if (!element) return;
+    element.className = `platform-state ${kind}`;
+    const text = element.querySelector('.label');
+    if (text) text.textContent = label;
+  }
+
+  function renderRows(target, rows) {
+    if (!target) return;
+    target.innerHTML = rows
+      .filter(row => row && row[1] !== null && row[1] !== undefined && row[1] !== '')
+      .map(([label, value]) => `<dt>${esc(label)}</dt><dd>${esc(value)}</dd>`)
+      .join('');
+  }
+
+  async function loadShopee() {
+    const state = document.getElementById('platformShopeeState');
+    setState(state, 'off', t('checking'));
+    try {
+      const payload = await request(`${API}/shops`).catch(() => null);
+      const shops = payload && Array.isArray(payload.shops) ? payload.shops : [];
+      const configured = shops.length > 0;
+      setState(state, configured ? 'ready' : 'pending', configured ? t('ready') : t('pending'));
+      // ★ 这一块原来写的是「ADS / STORE_OPS / ERP / BRAND_PORTAL」——
+      //   那是**系统内部的角色代号**，读者在后台 App List 上找不到它们，
+      //   而后台上的名字是「Shopee Ads / Shopee Brand Portal / …」。
+      //   → 换成读者认得的说法：8 种应用，凭据已配好。
+      //   ★ 而且它跟上面那行 scope 是同一件事 ——
+      //     以前两处都写「可用范围」，现在上面说「8 种开放平台应用」，
+      //     这里说「凭据已配置」，各说各的，不重复。
+      renderRows(document.getElementById('platformShopeeDetail'), [
+        [t('shops'), configured ? String(shops.length) : t('none')],
+        [t('credential'), configured ? t('credentialReady') : t('notConfigured')],
+      ]);
+      const note = document.getElementById('platformShopeeNote');
+      if (note) note.textContent = t('shopeeNote');
+    } catch (error) {
+      setState(state, 'error', t('error'));
+      renderRows(document.getElementById('platformShopeeDetail'), [[t('token'), error.message]]);
+    }
+  }
+
+  /**
+   * 已接入的 TikTok 店铺 —— 一家店一行。
+   *
+   * ★ 格式跟 Shopee 那一栏的应用表一致（同一套 class、同一套列的排法），
+   *   所以两个页签读起来是一套东西，不用重新学。
+   * ★ 卖家类型、cipher 绑定、令牌到期这三项**每家店各有一份**，
+   *   所以放在行里，不放在上面的应用级卡片上。
+   */
+  function renderTiktokShops(shops) {
+    const host = document.getElementById('platformTiktokApps');
+    if (!host) return;
+    const list = Array.isArray(shops) ? shops : [];
+    if (!list.length) {
+      host.innerHTML = `<div class="apps-head"><h3>${esc(t('tiktokShopsTitle'))}</h3></div>`
+        + `<p class="apps-empty">${esc(t('tiktokNoShops'))}</p>`;
+      return;
+    }
+    const rows = list.map(shop => {
+      const broken = Boolean(shop.refreshError);
+      const state = broken
+        ? stateBadge(t('tiktokAuthorizationExpired'), 'error')
+        : stateBadge(t('tiktokAuthorized'), 'ready');
+      const detail = shop.tokenExpiresAt && !broken
+        ? esc(formatDay(shop.tokenExpiresAt))
+        : (broken ? esc(String(shop.refreshError).slice(0, 60)) : '—');
+      const action = broken
+        ? `<button type="button" class="apps-connect" data-tiktok-authorize="1">${esc(t('reconnect'))}</button>`
+        : '';
+      return `<tr>
+        <td class="apps-col-shop">${esc(shop.shopId || '')}
+          ${shop.regionGroup ? `<small>${esc(shop.regionGroup)}</small>` : ''}</td>
+        <td class="apps-col-seller">${esc(shop.sellerType || shop.region || '—')}</td>
+        <td class="apps-col-cipher">${esc(shop.cipherBound ? t('tiktokCipherBound') : t('tiktokCipherMissing'))}</td>
+        <td class="apps-col-expires">${detail}</td>
+        <td class="apps-col-state">${state}</td>
+        <td class="apps-col-action">${action}</td>
+      </tr>`;
+    }).join('');
+    host.innerHTML = `<div class="apps-head">
+        <h3>${esc(t('tiktokShopsTitle'))}</h3>
+        <p>${esc(t('tiktokShopsSub'))}</p>
+      </div>
+      <div class="apps-table-wrap">
+        <table class="apps-table tiktok-apps-table">
+          <thead><tr>
+            <th scope="col" class="apps-col-shop">${esc(t('tiktokColShop'))}</th>
+            <th scope="col" class="apps-col-seller">${esc(t('tiktokColSellerType'))}</th>
+            <th scope="col" class="apps-col-cipher">${esc(t('tiktokColCipher'))}</th>
+            <th scope="col" class="apps-col-expires">${esc(t('tiktokColExpires'))}</th>
+            <th scope="col" class="apps-col-state">${esc(t('tiktokColState'))}</th>
+            <th scope="col" class="apps-col-action">${esc(t('colAction'))}</th>
+          </tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>`;
+  }
+
+  async function loadTiktok() {
+    const state = document.getElementById('platformTiktokState');
+    setState(state, 'off', t('checking'));
+    try {
+      // 配置清单与状态一起取 —— 状态说「有没有授权过」，
+      // 配置清单说「还缺什么才能授权」，两件事都要看得见。
+      const [payload, config] = await Promise.all([
+        request(`${API}/tiktok/status`),
+        request(`${API}/tiktok/config`).catch(() => null),
+      ]);
+      const shops = payload.shops || [];
+      const configured = Boolean(payload.credentialsConfigured);
+      setState(state, configured ? 'ready' : 'off', configured ? t('ready') : t('off'));
+      const scope = document.getElementById('platformTiktokScope');
+      if (scope) scope.textContent = payload.scope || '';
+      // ★ 应用级卡片只说整体：授权了几家、凭据配了没有。
+      //   区域组 / 卖家类型 / cipher 绑定是**每家店**的属性，
+      //   放在这里会显示成「（无）」—— 读者会以为没配好，
+      //   其实是那些属性在下面每一家店那一行里。
+      renderRows(document.getElementById('platformTiktokDetail'), [
+        [t('shops'), shops.length ? String(shops.length) : t('none')],
+        [t('credential'), configured ? (payload.credentialLabel || '') : t('notConfigured')],
+      ]);
+      renderTiktokShops(shops);
+      if (config) renderTiktokConfig(config);
+    } catch (error) {
+      setState(state, 'error', t('error'));
+      renderRows(document.getElementById('platformTiktokDetail'), [[t('token'), error.message]]);
+    }
+  }
+
+  /**
+   * The applications beyond the shop side, one line each.
+   *
+   * The state says three things: whether the partner's credentials are
+   * set here at all, whether this shop has been authorized for it, and
+   * whether it is worth authorizing — an application that has not gone
+   * live on the platform cannot be, whatever is set here.
+   */
+  /**
+   * The little badge that says how an application stands.
+   */
+  function stateBadge(label, tone) {
+    return `<span class="platform-state ${esc(tone)}"><span class="dot"></span>`
+      + `<span class="label">${esc(label)}</span></span>`;
+  }
+
+  /**
+   * Every shop this system knows about, and how it is bound.
+   *
+   * ★ 这是「绑定的店铺」的全貌 —— 一家店是谁、在哪个国家哪个品牌、
+   *   用什么币种和时区、数据是从 API 来的还是只能手工导入、
+   *   授权有没有建起来。
+   * ★ 点一行，下面那张应用表就跳到这家店的行上 —— 两张表说的是
+   *   同一批店，一上一下，不必自己对着 shop_id 找。
+   */
+  /**
+   * Every application, for every shop, in one table.
+   *
+   * The rows are shop by shop and application by application, so that a
+   * reader can see at a glance which shop is missing which connection
+   * without having to pick a shop first and read one application at a
+   * time.
+   *
+   * The columns are the country, the shop, the application, what it
+   * covers, whether it is authorized, and the door to make it so.
+   */
+  /**
+   * The shop connections of the Shopee side.
+   *
+   * Brand Portal, ERP, the videos and the livestreams are each
+   * authorized shop by shop. The reading comes from the same place the
+   * panel over the application uses, so the two cannot drift apart.
+   */
+  /**
+   * 那张卡片区不再单独渲染。
+   *
+   * ★ 它说的内容（ERP、Brand Portal、视频、直播）现在都在下面那张表里 ——
+   *   同一批店铺、两套展示，读的人得自己在心里把它们对上。
+   * ★ 状态本身还在读（loadShopeeApps 会读那个接口），只是不再画一遍。
+   */
+
+  function renderShopeeApps(statuses, shops, connections) {
+    const host = document.querySelector('#platformAppsTable');
+    if (!host) return;
+    const shopList = shops || [];
+    const byShopRole = new Map((statuses || []).map(entry => [`${entry.shopId}:${entry.role}`, entry]));
+    // 卡片区那套连接的状态 —— ERP、Brand Portal、视频、直播。
+    const byShopConnection = new Map();
+    for (const row of connections || []) {
+      for (const key of ['erp', 'brandPortal', 'video', 'online']) {
+        if (row[key]) byShopConnection.set(`${row.shopId}:${key}`, row[key]);
+      }
+    }
+    const countryOf = shop => (window.CountryNames
+      ? window.CountryNames.countryLabel(shop.countryCode, shop.countryName)
+      : (shop.countryName || shop.countryCode || ''));
+
+    // ★ 早先这里收集「有没有哪一种连接成功授权过」，
+    //   用来推断「partner id 还只是测试号」。
+    //   ★ 推断的依据不成立 ——
+    //   配的号本来就是正式号（204xxxx），
+    //   没授权只是因为**还没点「连接」**。
+    //   → 现在号直接显示在每个应用名下面，
+    //   读者拿着它去后台 App List 上核对，
+    //   那是能核对的事，不是猜。
+
+    // ★ 一家店一块。
+    //   以前这家店的七行平铺在表里，读者要自己看哪几行是一家的 ——
+    //   店铺那几列于是每行都重复一遍，又宽又难读。
+    //   现在店铺的信息写在分组标题上，只出现一次。
+    const groups = [];
+    for (const shop of shopList) {
+      const rows = [];
+      for (const connection of SHOPEE_CONNECTIONS) {
+        let status = {};
+        if (connection.kind === 'erp') status = byShopConnection.get(`${shop.shopId}:erp`) || {};
+        else if (connection.kind === 'portal') status = byShopConnection.get(`${shop.shopId}:brandPortal`) || {};
+        else status = byShopRole.get(`${shop.shopId}:${connection.role}`) || {};
+        const configured = status.credentialConfigured !== false;
+        const authorized = Boolean(status.tokenPresent);
+        // ★ 令牌刷不动，就不能说「已授权」——
+        //   那颗绿点会让人以为一切正常，
+        //   直到抓数据失败才看见一句含糊的「权限不足」。
+        // ★ 而且它不是「权限不够」：
+        //   那是令牌本身废了 —— 平台不认它了。
+        //   这两件事的处理完全不同：
+        //   权限不够要去找平台开，令牌废了要重新授权。
+        const refreshBroken = Boolean(status.tokenRefreshError);
+        let state = stateBadge(t('notAuthorized'), 'off');
+        if (!configured) state = stateBadge(t('notConfigured'), 'error');
+        else if (refreshBroken) state = stateBadge(t('authorizationExpired'), 'error');
+        else if (authorized) state = stateBadge(t('authorized'), 'ready');
+        // ★ 令牌废了的话，「连接」按钮要留着 ——
+        //   读者要能就地重新授权，
+        //   而不是先在别处找到那个应用、点授权、再回来。
+        const pending = configured && (!authorized || refreshBroken);
+        // ★ 重新授权的链接改成按钮 ——
+        //   3PF 场景下同一个卖家账号挂着好几家店，
+        //   而平台一次授权只覆盖被勾选的店。
+        //   直接跳转的话，读者在授权页只勾了当前这家，
+        //   回去一看同账号的其它家还是「未授权」，
+        //   而页面上没有任何地方说明这是为什么。
+        //   → 所以先说清该勾哪几个，再放他去。
+        const isReconnect = Boolean(refreshBroken);
+        const action = pending
+          ? (isReconnect
+            ? `<button type="button" class="apps-connect" data-reconnect-shop="${esc(shop.shopId)}" data-reconnect-url="${esc(connectUrl(connection, shop.shopId))}" data-reconnect-app="${esc(connection.role || connection.kind || '')}">${esc(t('reconnect'))}</button>`
+            : `<a class="apps-connect" href="${esc(connectUrl(connection, shop.shopId))}">${esc(t('connect'))}</a>`)
+          : '';
+        const detail = status.tokenExpiresAt && !refreshBroken
+          ? `${esc(t('expires'))} ${esc(formatDay(status.tokenExpiresAt))}`
+          : (status.tokenRefreshError ? esc(String(status.tokenRefreshError).slice(0, 60)) : '');
+        // ★ 「授权发起了，平台却没把人送回来」——
+        //   这跟「还没授权」不是一回事，
+        //   而只看「未授权」这三个字是看不出区别的：
+        //   读者会以为是自己没点到，或者以为自己弄错了，
+        //   于是再点一次，再停在平台的页面上。
+        // ★ 所以这一行要把发生过的事说出来，
+        //   并且把他该去后台填的那一串地址给出来。
+        const unreturned = status.authorizationUnreturned;
+        const unreturnedNotice = (!authorized && unreturned && unreturned.attempts > 0)
+          ? `<div class="apps-unreturned">
+               <strong>${esc(t('unreturnedTitle'))}</strong>
+               <span class="apps-unreturned-count">${esc(t('unreturnedCount').replace('{count}', String(unreturned.attempts)))}</span>
+               <span>${esc(t('unreturnedBody'))}</span>
+               ${status.redirectUrl ? `<code class="apps-unreturned-url">${esc(status.redirectUrl)}</code>` : ''}
+               <span class="apps-unreturned-note">${esc(t('unreturnedNote'))}</span>
+             </div>`
+          : '';
+        // ★ 「回调回来了，我们没接住」——
+        //   跟上面那一类不是一回事：
+        //   上面是浏览器根本没回到我们这儿，
+        //   这一类是回到了，是我们自己没接住 ——
+        //   哪一个步骤败了，后台记下来了。
+        const failed = status.authorizationFailed;
+        const failedNotice = (!authorized && failed && failed.code)
+          ? `<div class="apps-unreturned">
+               <strong>${esc(t('failedTitle'))}</strong>
+               <span>${esc(t('failedBody').replace('{code}', String(failed.code)))}</span>
+             </div>`
+          : '';
+        rows.push({
+          connection, state, action, detail, pending, authorized, configured,
+          unreturnedNotice: unreturnedNotice || failedNotice,
+        });
+      }
+      groups.push({ shop, rows });
+    }
+
+    // ★ 只看还没连上的 —— 读者十有八九是为这个来的。
+    const filterMode = document.querySelector('#platformAppsFilter')?.dataset.mode || 'all';
+    const pendingOnly = filterMode === 'pending';
+    // ★ 按「数据从哪来」筛 ——
+    //   读者要决定的是**值不值得去授权**，
+    //   不是「授权了没有」。
+    const availabilityOf = connection =>
+      applicationAvailability[connection && connection.backend] || 'no_data';
+    const wantedAvailability = ['usable', 'platform_unavailable', 'not_integrated']
+      .includes(filterMode) ? filterMode : null;
+    const visible = groups
+      .map(group => ({
+        ...group,
+        rows: group.rows.filter(row => (
+          (!pendingOnly || row.pending)
+          && (!wantedAvailability || availabilityOf(row.connection) === wantedAvailability)
+        )),
+      }))
+      .filter(group => group.rows.length);
+
+    // ★ 十二列挤在一个 880px 的窗口里 —— 读者要横着拖才看得全，
+    //   所以窗口里放了一个「放大」按钮。
+    //   ★ 真正要改的是**列**：
+    //   平台、币种、时区、API 店铺这几列，在一张只有 Shopee 的表里
+    //   每行都重复一遍，却占掉了大半的宽度。
+    //   → 店铺那一套（国家·品牌·店号·币种·时区·API 店铺）收进
+    //     店铺单元格里的小字，表格缩到五列，不用横着拖了。
+    // ★ 一句话的结论放在表格上面 ——
+    //   读者最想知道的是两件事：还剩几件没做，
+    //   以及哪几件做了也没用。
+    const summaryHost = document.querySelector('#platformAppsSummary');
+    // ★ 摘要按**应用**说，不按**连接项**说 ——
+    //   8 个应用 × 7 家店 = 56 行，
+    //   以前写「56 个应用」，读者以为后台有 56 个应用 ——
+    //   而后台 App List 上只有 8 个。
+    //   → 一句话里两种口径分开写：「8 个应用 · 56 项连接」。
+    //   ★ 下面那个 unusableEntries 数的是**应用**（同一个应用在几家店里只算一次），
+    //   而以前这里数的是**行** ——
+    //   一个应用出现在 7 家店里就是 7 行。
+    //   两者含义不同，混用会让警告色判断失准。
+    //   → 摘要一律按**应用**说，读者看的也是应用。
+    if (summaryHost) {
+      const allRows = groups.flatMap(group => group.rows);
+      const authorizedCount = allRows.filter(row => row.authorized).length;
+      const appCount = new Set(groups.flatMap(group => group.rows.map(row => row.connection.backend))).size;
+      const parts = [
+        `${appCount} 个应用`,
+        `${allRows.length} 项连接`,
+        `已连 ${authorizedCount}`,
+        `待连 ${allRows.length - authorizedCount}`,
+      ];
+      // ★ 「接了也没数」这话**不能一概而论** ——
+      //   有的应用是真的一点数也没有，
+      //   有的只是缺一样东西（有替代路径，授权它不是白搭）。
+      //   → 一概而论会把值得试的应用也说成白搭，
+      //     而读者正是照着这句话决定要不要去授权的。
+      const unusableEntries = Object.entries(applicationUnavailable || {})
+        .filter(([, entry]) => entry && entry.count);
+      const hopelessCount = unusableEntries.filter(([, entry]) =>
+        !(entry.capabilities || []).some(capability => capability.alternative)).length;
+      if (hopelessCount) parts.push(`其中 ${hopelessCount} 个平台上取不到（接了也没数）`);
+      const reroutableCount = unusableEntries.length - hopelessCount;
+      if (reroutableCount) parts.push(`${reroutableCount} 个换个应用可以拿到`);
+      summaryHost.textContent = parts.join(' · ');
+      // ★ 警告色留给「真的白搭」的那几个 ——
+      //   有替代路径的不算警告：那是有解的，不是死路。
+      summaryHost.classList.toggle('is-warn', hopelessCount > 0);
+    }
+
+    // ★ 筛选按钮上带**计数** ——
+    //   以前读者点下去才知道会看到几行，
+    //   而点错了还得再点回来。
+    //   → 每个按钮右边写清楚「点它会看到几行」。
+    //   ★ 计数按**连接项**算（跟表里看到的行一一对应），
+    //     而「平台上取不到」那几个按**应用**算 ——
+    //     那是应用的属性，一个应用在几家店里都是同一件事。
+    renderFilterCounts(groups, visible);
+
+    const head = document.querySelector('#platformAppsHead');
+    if (head) {
+      // ★ ★ 每一列的宽度写在这里 ——
+      //   ★ 因为表格是 table-layout:fixed，
+      //     宽度只由**表头**决定（数据行的 width 不算数）。
+      //   ★ 五列加起来 832px —— 正好是 880 的窗口减去内边距，
+      //     不用横着拖。
+      //   ★ 第一列是**店铺分组** ——
+      //     店名与进度写在每组的标题行里（见下），
+      //     这一列表头只是标出「下面这些行属于哪家店」。
+      head.innerHTML = `<tr>
+        <th scope="col" class="apps-col-shop">${esc(t('colShop'))}</th>
+        <th scope="col" class="apps-col-app">${esc(t('colApp'))}</th>
+        <th scope="col" class="apps-col-note">${esc(t('colScope'))}</th>
+        <th scope="col" class="apps-col-state">${esc(t('colState'))}</th>
+        <th scope="col" class="apps-col-action">${esc(t('colAction'))}</th>
+      </tr>`;
+    }
+
+    const body = [];
+    for (const group of visible) {
+      const shop = group.shop;
+      const span = group.rows.length;
+      // ★ 店铺信息做成**一行分组标题**（横跨五列），
+      //   而不是竖着占住第一列的合并单元格。
+      //   ★ ★ 原因是一个实测出来的浏览器行为 ——
+      //     表格是 table-layout:auto，列宽由内容决定；
+      //     而一个**跨行**的合并单元格，
+      //     浏览器会让**表头那一行**去吸收它跨行期间的宽度需求：
+      //       表头「店铺」那格被撑到 714px，
+      //       整张表 1133px，比 832px 的窗口宽一倍多，
+      //       「说明 / 授权状态 / 连接」三列全被推出屏幕。
+      //     → 换成一行分组标题，宽度问题从根上没有了，
+      //       而且店铺分组比竖着占一列更好认。
+      const connected = group.rows.filter(row => row.authorized).length;
+      // ★ 认店要用的三样：国家、品牌、店号 ——
+      //   读者一眼要认的是「这家店」。
+      // ★ 而币种、时区、API 店铺名是**低频参考** ——
+      //   它们各自都不短（`Asia/Kuala_Lumpur` 有 18 个字符），
+      //   而它们**不换行**，于是把这一列撑到 718px ——
+      //   整张表比窗口宽一倍多，
+      //   「说明 / 授权状态 / 连接」三列全被推出了屏幕，
+      //   读者要横着拖才看得见「连接」按钮。
+      //   → 三样低频的收进 title（鼠标停一下就有）。
+      // ★ 时区若是从 country_code 推出来的，要说出来源 ——
+      //   不然读者会以为档案里已经配好了 timezone（其实那列还是空的）。
+      const timezoneMeta = shop.timezone
+        ? `${shop.timezone}${shop.timezoneSource === 'country_code'
+            ? ` · 按 country_code 推断（${shop.countryCode || '—'}）`
+            : ''}`
+        : '—';
+      const shopMetaLow = [
+        shop.currency || '—',
+        timezoneMeta,
+        shop.apiShopName || '—',
+      ].join(' · ');
+      // ★ 标题行用**五个格子**，不是 colspan ——
+      //   ★ 一个 colspan 的行不是跨行合并单元格，
+      //     浏览器不会拿它去重算表头宽度；
+      //     而跨行（rowspan）的合并单元格会 ——
+      //     表头「店铺」那格被撑到 714px，
+      //     整张表 1133px，比 832px 的窗口宽一倍多，
+      //     「说明 / 授权状态 / 连接」三列全被推出屏幕。
+      //   → 标题行第一格放店铺信息（与表头「店铺」列对齐），
+      //     其余四格留空。
+      //   ★ 数据行于是只有四个格子（应用/说明/状态/连接），
+      //     落在第 2~5 列上 —— 第一列让给标题行用。
+      const shopHeading = `<tr class="apps-shop-head-row" data-shop-id="${esc(shop.shopId)}">
+          <td class="apps-shop-cell" colspan="5" title="${esc(t('connectionsCount', { count: span }))}">
+            <div class="apps-shop-inner">
+              <span class="apps-shop-name">${esc(shop.operatorLabel || shop.displayName || shop.shopId)}</span>
+              <span class="apps-shop-progress${connected === span ? ' is-full' : ''}">${esc(t('shopProgress', { done: connected, total: span }))}</span>
+              <span class="apps-shop-meta">
+                <span class="apps-country">${esc(countryOf(shop))}</span>
+                <span class="apps-brand">${esc(shop.brandName || shop.brandCode || '—')}</span>
+                <span class="apps-shop-id">${esc(shop.shopId)}</span>
+                <span class="apps-shop-extra" title="${esc(shopMetaLow)}">${esc(t('shopMetaMore'))}</span>
+              </span>
+              ${shop.accountGroup ? `
+                <span class="apps-shop-account" title="${esc(t('accountGroupTitle', {
+                  group: shop.accountGroup,
+                  size: shop.accountGroupSize || 1,
+                  names: (shop.accountGroupShops || []).map(item => item.displayName || item.shopId).join('、'),
+                }))}">
+                  <b>${esc(shop.accountGroup)}</b>
+                  <span class="apps-shop-account-count">${esc(t('accountGroupCount', { size: shop.accountGroupSize || 1 }))}</span>
+                </span>` : ''}
+              <button type="button" class="apps-shop-edit" data-shop-edit="${esc(shop.shopId)}">${esc(t('editShop'))}</button>
+            </div>
+          </td>
+        </tr>`;
+      group.rows.forEach(row => {
+        // ★ 应用列里**不再**写 App Category 与 partner id ——
+        //   那是应用的属性，同一个应用在 7 家店里是同一行字写 7 遍，
+        //   而那两行把这一列撑得很宽，
+        //   「说明 / 授权状态 / 连接」三列被推出了屏幕。
+        //   → 都收进上面的「应用目录」，每个应用写一次。
+        //   ★ 这里留下的是**每家店不同**的东西：
+        //     名字（读者认的是它）、角色（排查时用）、判定（值不值得连）。
+        // ★ 说明列里只留**每家店不同**的东西 ——
+        //   ★ 「这个应用覆盖什么」是**应用**的属性，
+        //     而表是「店铺 × 应用」——
+        //     同一句话在 7 家店里写 7 遍，
+        //     而它是这一列最长的内容，行高被它撑到 84px。
+        //   → 收到「应用目录」里，每个应用写一次。
+        //   ★ 「要去后台登记回调域名」也是一样 ——
+        //     八个应用共用同一个域名框，
+        //     说三十八遍只是噪音。
+        //   → 目录里说一次，这里只留「未授权」三个字与「连接」按钮。
+        body.push(`<tr data-shop-id="${esc(shop.shopId)}" data-role="${esc(row.connection.role)}" class="apps-conn-row${row.pending ? ' is-pending' : ''}">
+          <td class="apps-shop-cell apps-row-anchor"></td>
+          <td class="apps-app"><span class="apps-app-name" title="${esc(roleTitleOf(row.connection))}">${esc(applicationName(row.connection))}</span>${
+              availabilityMarkup(row.connection)
+            }</td>
+          <td class="apps-note" title="${esc(row.connection.category)}">${row.detail ? `<span class="apps-note-detail">${row.detail}</span>` : ''}${
+            row.unreturnedNotice || unavailableShortOf(row.connection)
+          }</td>
+          <td class="apps-state">${row.state}</td>
+          <td class="apps-action">${row.action}</td>
+        </tr>`);
+      });
+      // ★ 标题行放在这一组的前面。
+      body.splice(body.length - group.rows.length, 0, shopHeading);
+    }
+    host.innerHTML = body.join('')
+      || `<tr><td class="empty" colspan="5">${esc(t('empty'))}</td></tr>`;
+
+    renderAvailabilityGroups(groups);
+    renderApplicationCatalogue(groups);
+    renderCallbackDomain();
+
+    // ★ 「partner id 待确认」这个标记是什么意思、该怎么做 ——
+    //   在表格上说一次，而不是每行都写一遍。
+    const note = document.querySelector('#platformAppsNote');
+    if (note) {
+      // ★ 那个标记早先说的是「partner id 待确认」，
+      //   靠「有没有授权过」去推断「partner id 填错了」。
+      //   ★ 推断的依据不成立 ——
+      //   配的号本来就是正式号，没授权只是因为还没点「连接」。
+      //   → 现在号直接显示在应用名下面，
+      //   说明也改成实话：**去后台 App List 上核对这一个号**。
+      const needsCheck = visible.some(group => group.rows.some(row =>
+        !row.authorized && applicationPartnerId(row.connection)));
+      note.classList.toggle('hidden', !needsCheck);
+      note.textContent = needsCheck ? t('neverAuthorizedNote') : '';
+    }
+
+    // ★ 回调域名对不上的应用，要在他点「连接」之前就摆出来 ——
+    //   不然他点了，只看到平台一屏英文的 JSON，
+    //   不知道该去后台改哪个应用。
+    // ★ 查不出来不算失败 —— 这一段是提示，不是主表，
+    //   它挂了就让它安静待着，别把整张表拖垮。
+    if (typeof checkRedirectDomains === 'function') checkRedirectDomains();
+  }
+
+  /**
+   * 每个应用在后台登记的回调域名，跟我们发的是不是同一个。
+   *
+   * ★ 后台给每个应用**各自**登记了一个 Redirect URL Domain，
+   *   而我们发给平台的回调地址只有一个 ——
+   *   有的应用认，有的不认。
+   *
+   * ★ 不认的时候，平台是在登录页上回一句英文的 JSON：
+   *   「The domain of redirect is not consistent with the Redirect URL
+   *   Domain declared in console.」
+   *   读者看到一屏英文，不知道该去后台改哪个应用、改成什么。
+   *   所以这件事要在点「连接」之前就摆出来。
+   */
+  async function checkRedirectDomains() {
+    const note = document.querySelector('#platformRedirectNote');
+    if (!note) return;
+    let checks = [];
+    try {
+      const payload = await request('/api/shopee-analytics/app/redirect-domains');
+      checks = (payload && payload.checks) || [];
+    } catch (error) {
+      note.classList.add('hidden');
+      return;
+    }
+    const wrong = checks.filter(item => item.ok === false);
+    if (!wrong.length) {
+      note.classList.add('hidden');
+      note.innerHTML = '';
+      return;
+    }
+    // ★ 说清是哪个应用、它要哪个域名、我们现在发的是哪个 ——
+    //   这三样齐了，读者去后台改一次就好。
+    const items = wrong.map(item => {
+      const name = APPLICATION_DISPLAY_NAMES[item.role] || item.role;
+      const backendDomain = BACKEND_REDIRECT_DOMAINS[item.role] || null;
+      return `<li><strong>${esc(name)}</strong>`
+        + ` —— 后台登记的回调域名是 <code>${esc(backendDomain || '(未知)')}</code>，`
+        + `而我们发的是 <code>${esc(item.ourDomain || '(未配置)')}</code>，`
+        + `点「连接」会被平台拦下。`
+        + `去开放平台 → App Management → App List → 点开这个应用 → `
+        + `把 <strong>Redirect URL Domain</strong> 改成 <code>${esc(item.ourDomain || '')}</code>。`
+        + `</li>`;
+    });
+    note.innerHTML = `<strong>这几个应用的回调域名对不上</strong> —— `
+      + `点「连接」会被平台拦下，页面只回一句英文的 JSON。`
+      + `<ul class="redirect-domain-list">${items.join('')}</ul>`;
+    note.classList.remove('hidden');
+  }
+
+  /**
+   * 一个应用叫什么。
+   *
+   * ★ 名字从接口来 —— 接口那份是从后端 src/backend-applications.js 拿的，
+   *   那里记着后台 App List 的原样。
+   *   后台把应用改了名（2026-12-03 那个「运营大脑」改成了 Marketing），
+   *   这里就跟着变，不用改三处。
+   * ★ 接口还没回来时用兜底的那份 —— 页面先渲染出来，
+   *   名字回来再换掉。
+   */
+  function applicationName(connection) {
+    const backend = connection && connection.backend;
+    // ★ 名字从接口来 ——
+    //   接口那份是**按后台的应用**给的（BACKEND_APPLICATIONS 的键）。
+    //   ★ 不能用 APPLICATION_DISPLAY_NAMES ——
+    //   那份是按**系统的角色**写的：
+    //   系统的 MARKETING 角色对应后台的 Affiliate Marketing，
+    //   而 STORE_OPS_BRAIN 角色对应后台的 Marketing。
+    //   ★ 拿错就变成两个「Affiliate Marketing」——
+    //   而它们在后台里是两个不同的应用。
+    const fromBackend = backend && applicationNamesByBackend[backend];
+    if (locale() === 'en') {
+      return (fromBackend && connection.nameEn) || connection.nameEn || connection.name;
+    }
+    return fromBackend || connection.name;
+  }
+
+  /**
+   * 这个角色在界面上叫什么。
+   *
+   * ★ 两个都给出 ——
+   *   中文名说清它是什么（营销类应用），
+   *   系统角色名说清是哪一条（排查时日志与令牌表里都是它）。
+   *   ★ 中文名**不写「运营大脑」** ——
+   *     后台 2026-12-03 已经改叫 Marketing 了，
+   *     页面再写旧名，读者会以为自己看错了。
+   */
+  function roleLabelOf(connection) {
+    const role = connection && connection.role;
+    if (!role) return '';
+    const label = roleLabels[role];
+    return label ? `${label} · ${role}` : role;
+  }
+
+  /**
+   * 角色名的悬停提示。
+   *
+   * ★ 页面上不写长句子 ——
+   *   那八行下面已经有很多字了。
+   *   ★ 但读者看到「STORE_OPS_BRAIN」会问那是什么 ——
+   *   所以把答案挂在悬停上：
+   *   要问的时候鼠标停一下就有，
+   *   不用问人的时候不占地方。
+   */
+  function roleTitleOf(connection) {
+    const role = connection && connection.role;
+    if (!role) return '';
+    const label = roleLabels[role];
+    const application = connection && connection.backend
+      ? applicationNamesByBackend[connection.backend]
+      : null;
+    const parts = [];
+    if (label) parts.push(label);
+    if (application) parts.push(`后台那个应用叫「${application}」`);
+    parts.push('这一行是系统内部的标识，Shopee 后台里没有它 —— 排查时要用');
+    return parts.join(' · ');
+  }
+
+  /**
+   * 这个应用在后台的 partner id 是多少。
+   *
+   * ★ 早先这里写的是「partner id 待确认」——
+   *   那是靠「有没有授权过」去推断「partner id 填错了」。
+   *   ★ 推断的依据不成立：
+   *   配的号本来就是正式号（204xxxx），
+   *   没授权只是因为**还没点「连接」**。
+   *   ★ 而且那个标记出现在**每一行** ——
+   *   包括那些压根还没授权的。
+   *   → 现在直接把号显示出来：
+   *   读者拿着它去后台 App List 上一眼能对上。
+   */
+  function applicationPartnerId(connection) {
+    const backend = connection && connection.backend;
+    const ids = backend && applicationPartnerIds[backend];
+    return ids ? ids.live : null;
+  }
+
+  /**
+   * 应用名下面那行小字：它在后台的 partner id。
+   *
+   * ★ 显示号而不是「待确认」——
+   *   「待确认」是猜的，而号是可以核对的：
+   *   拿着它去后台 App List 上一眼能对上。
+   * ★ 授权了的不用再显示 ——
+   *   授权过了就说明这个号是对的。
+   */
+  function partnerIdMarkup(connection) {
+    // ★ 不管授权了没有都要显示 ——
+    //   ★ partner id 是**这个应用的属性**，
+    //   不是授权状态的一部分。
+    //   ★ 早先「授权了就不显示」——
+    //   于是已授权的那几行（Shopee Ads、ERP）partner id 是空的，
+    //   而那恰恰是最该核对的地方。
+    const partnerId = applicationPartnerId(connection);
+    if (!partnerId) return '';
+    // ★ 说清是**正式号** ——
+    //   后台上有两个号：测试号（124xxxx）与正式号（204xxxx）。
+    //   生产上用的是正式号。
+    return `<small>live partner id ${esc(partnerId)}</small>`;
+  }
+
+  /**
+   * 这个应用在后台的类别（App Category）。
+   *
+   * ★ 后台的 App List 上写着这一项 ——
+   *   它决定这个应用能拿到什么：
+   *   ERP System 那一类拿得到退货与绩效，
+   *   而 Marketing 那一类**没有**店铺访客的接口。
+   */
+  function applicationCategoryMarkup(connection) {
+    const backend = connection && connection.backend;
+    const category = backend && applicationCategoriesByBackend[backend];
+    if (!category) return '';
+    return `<small>App Category: ${esc(category)}</small>`;
+  }
+
+  /**
+   * 这个应用授权了也拿不到数 —— 说清楚。
+   *
+   * ★ 有些能力在平台上压根没有那个端点，
+   *   或者这个应用类别没有它的权限。
+   *   ★ 那时候「已授权」会误导 ——
+   *   读者以为是自己哪里配错了，
+   *   而实际上授权与不授权拿到的东西**一样**。
+   */
+  /**
+   * 这个应用授权了以后能拿到什么 —— 一句话的结论。
+   *
+   * ★ 「平台取不到」这一类最要紧 ——
+   *   读者若不知道，就会花时间去授权一个拿不到数的应用，
+   *   然后发现数据还是不来，以为自己做错了什么。
+   *   → 结论直接写在应用名下面，不必往下翻。
+   */
+  function availabilityMarkup(connection) {
+    const backend = connection && connection.backend;
+    const availability = backend && applicationAvailability[backend];
+    if (availability === 'platform_unavailable') {
+      // ★ 「接了也没数」这话**不能一概而论** ——
+      //   有的应用是真的一点数也没有，
+      //   有的只是缺一样东西（有替代路径，授权它也不是白搭）。
+      //   ★ 一概而论会把「值得试」的应用也说成白搭，
+      //     而读者正是照着这句话决定要不要去授权的。
+      //   → 有替代路径的，说清楚「走哪条路」；
+      //     真的没有替代路径的，才说「接了也没数」。
+      const entry = backend && applicationUnavailable[backend];
+      const alternatives = (entry && entry.capabilities || [])
+        .map(capability => capability.alternative)
+        .filter(Boolean);
+      if (alternatives.length) {
+        return '<span class="apps-verdict warn">这一项拿不到 · 走别的应用可以</span>';
+      }
+      return '<span class="apps-verdict warn">平台上取不到 · 接了也没数</span>';
+    }
+    if (availability === 'not_integrated') {
+      return '<span class="apps-verdict pending">我们还没接 · 授权后可以试</span>';
+    }
+    if (availability === 'usable') {
+      return '<span class="apps-verdict good">授权后就能拿到数</span>';
+    }
+    return '';
+  }
+
+  function unavailableMarkup(connection) {
+    const backend = connection && connection.backend;
+    const entry = backend && applicationUnavailable[backend];
+    if (!entry || !entry.count) return '';
+    const parts = entry.capabilities.map(capability => {
+      // ★ 原因分三种，不是两种 ——
+      //   「平台上没有这个端点」与「这个类别没权限」
+      //   不是一回事，读者该知道的也不同。
+      //
+      // ★★ 而 note 要**优先**于这两句 ——
+      //   那里面写着准确的说法（端点其实在、只是缺什么、
+      //   或者该走哪条路），
+      //   只显示「平台上没有这个端点」会把话说得太满：
+      //   比如直播那个应用，它其实**能**按 session_id 查单场，
+      //   只是列不出场次 —— 说成「没有这个端点」就不准了。
+      if (capability.note) return capability.note;
+      if (capability.reason === 'NO_SUCH_ENDPOINT') {
+        return '平台上没有这个端点';
+      }
+      if (capability.reason === 'APP_CATEGORY_HAS_NO_PERMISSION') {
+        return '这个应用类别没有它的权限';
+      }
+      return '平台上取不到';
+    });
+    // ★ 有替代路径就明说 ——
+    //   读者看到「拿不到」时最想知道的是「那怎么办」，
+    //   答案就在后端给的 alternative 里。
+    const alternatives = [...new Set(entry.capabilities
+      .map(capability => capability.alternative)
+      .filter(Boolean))];
+    const tail = alternatives.length
+      ? ` —— 拿不到这 ${entry.count} 项，但走「${alternatives.join('、')}」可以`
+      : ` —— 授权它也拿不到这 ${entry.count} 项`;
+    return `<small class="apps-app-warn">${esc(parts.join('、'))}${esc(tail)}</small>`;
+  }
+
+  /**
+   * 表格里用的一行短说法。
+   *
+   * ★ 完整的那一段有好几行 ——
+   *   「平台上没有面向单店的访客接口；这一项由品牌主体（Brand Portal）
+   *   的 get_shop_sales_performance_detail 提供，拿到品牌授权后自动取……」
+   *   ★ 而它对八个应用里只有两个有意义 ——
+   *   放进表格里，它把两行撑成八行高，
+   *   而它本来就是**应用级**的说明。
+   *   → 表格里只留一句「这一项拿不到」，
+   *     完整的那一段在「应用目录」里（每个应用写一次）。
+   */
+  function unavailableShortOf(connection) {
+    const backend = connection && connection.backend;
+    const entry = backend && applicationUnavailable[backend];
+    if (!entry || !entry.count) return '';
+    const alternatives = [...new Set(entry.capabilities
+      .map(capability => capability.alternative)
+      .filter(Boolean))];
+    const text = alternatives.length
+      ? `这 ${entry.count} 项拿不到 · 走「${alternatives.join('、')}」可以`
+      : `这 ${entry.count} 项拿不到 · 授权它也拿不到`;
+    return `<small class="apps-app-warn">${esc(text)}</small>`;
+  }
+
+  /**
+   * 这些应用的数据从哪来 —— 三组。
+   *
+   * ★ 读者要决定的是**值不值得去授权**：
+   *   拿到数的值得去，平台给的不用去，
+   *   ★ 而我们还没接的，**那是我们的活** ——
+   *   让他知道差在哪，比让他白跑一趟强。
+   *
+   * ★ ★ 现在是**一行一组**，不是一张卡片一组 ——
+   *   以前每组是一张卡：标题一行、名字一行、说明一行，
+   *   三组摆下来占掉一百多像素，把下面那张表推到了屏幕外。
+   *   ★ 而读者来这里最想看的是**哪几家店还差什么**——
+   *     那张表才是答案。
+   *   → 一行一组：哪一组、几个、都是谁。
+   *     「为什么」挂在悬停上（title）——
+   *     想知道的人鼠标停一下就有，不用的时候不占地方。
+   */
+  function renderAvailabilityGroups(groups) {
+    const host = document.querySelector('#platformAppsGroups');
+    if (!host) return;
+    const availabilityOf = connection =>
+      applicationAvailability[connection && connection.backend] || 'no_data';
+    // ★ 每个应用只列一次 —— 一个应用在几家店里都是同一件事。
+    const byBackend = new Map();
+    for (const group of groups) {
+      for (const row of group.rows) {
+        const backend = row.connection && row.connection.backend;
+        if (!backend || byBackend.has(backend)) continue;
+        byBackend.set(backend, { connection: row.connection, availability: availabilityOf(row.connection) });
+      }
+    }
+    const GROUPS = [
+      { key: 'usable', title: 'groupsUsable', note: 'groupsUsableNote', cls: 'good' },
+      { key: 'platform_unavailable', title: 'groupsPlatformUnavailable', note: 'groupsPlatformUnavailableNote', cls: 'warn' },
+      { key: 'not_integrated', title: 'groupsNotIntegrated', note: 'groupsNotIntegratedNote', cls: 'pending' },
+    ];
+    const parts = [`<div class="apps-groups-title">${esc(t('groupsTitle'))}</div>`];
+    for (const group of GROUPS) {
+      const members = [...byBackend.values()].filter(entry => entry.availability === group.key);
+      if (!members.length) continue;
+      const names = members.map(entry => applicationName(entry.connection)).join('、');
+      // ★ 说明挂在悬停上 ——
+      //   它回答的是「为什么」，而读者多数时候不需要它；
+      //   把它常驻在页面上，等于每组再占两行。
+      parts.push(`<div class="apps-availability-row ${group.cls}" title="${esc(t(group.note))}">
+        <span class="apps-group-dot"></span>
+        <span class="apps-group-card-title">${esc(t(group.title))}</span>
+        <span class="apps-group-card-count">${members.length}</span>
+        <span class="apps-group-card-names">${esc(names)}</span>
+      </div>`);
+    }
+    host.innerHTML = parts.join('');
+    host.classList.toggle('hidden', parts.length <= 1);
+  }
+
+  /**
+   * 筛选按钮上的计数 —— 点之前就知道会看到几行。
+   *
+   * ★ 口径与摘要一致 ——
+   *   「全部」「只看未授权」数的是**连接项**（表里的行），
+   *   「能拿到数」「平台上取不到」「我们还没接」数的是**应用**
+   *   （同一个应用在几家店里是同一件事，数行会重复计）。
+   * ★ 三个「数据来源」是**互斥**的 ——
+   *   一个应用只落在一组里，所以它们的和正好等于应用总数。
+   */
+  function renderFilterCounts(groups, visible) {
+    const host = document.querySelector('#platformAppsFilter');
+    if (!host) return;
+    const allRows = groups.flatMap(group => group.rows);
+    const availabilityOf = connection =>
+      applicationAvailability[connection && connection.backend] || 'no_data';
+    const counts = {
+      all: allRows.length,
+      pending: allRows.filter(row => row.pending).length,
+      usable: 0,
+      platform_unavailable: 0,
+      not_integrated: 0,
+    };
+    // 应用只算一次 ——
+    const seen = new Set();
+    for (const row of allRows) {
+      const backend = row.connection && row.connection.backend;
+      if (!backend || seen.has(backend)) continue;
+      seen.add(backend);
+      const availability = availabilityOf(row.connection);
+      if (availability === 'usable') counts.usable += 1;
+      else if (availability === 'platform_unavailable') counts.platform_unavailable += 1;
+      else if (availability === 'not_integrated') counts.not_integrated += 1;
+    }
+    host.querySelectorAll('[data-apps-filter]').forEach(button => {
+      const mode = button.dataset.appsFilter;
+      const count = counts[mode];
+      const slot = button.querySelector('.apps-filter-count');
+      if (!slot) return;
+      // ★ 「只看未授权」与三个「数据来源」是**两个维度** ——
+      //   它们可以叠着看（哪些是还没连、且值得连的）。
+      //   而「数据来源」那三个互斥，不能同时选两个。
+      //   → 计数按**当前选中状态**算，
+      //     读者看到的数字就是他点下去会看到的行数。
+      const current = document.querySelector('#platformAppsFilter')?.dataset.mode || 'all';
+      const availabilityModes = ['usable', 'platform_unavailable', 'not_integrated'];
+      let shown = count;
+      if (current !== 'all' && current !== mode) {
+        if (availabilityModes.includes(current) && availabilityModes.includes(mode)) {
+          // 两个互斥的来源同时选中 → 结果为空。
+          shown = 0;
+        } else if (current === 'pending' && availabilityModes.includes(mode)) {
+          // 「还没连」×「某个来源」——
+          shown = visibleCount(groups, current, mode);
+        }
+      }
+      slot.textContent = shown === undefined ? '' : String(shown);
+    });
+  }
+
+  /**
+   * 「还没连」与「某个数据来源」同时选中的行数。
+   *
+   * ★ 这是读者最常用的一问：
+   *   **哪些应用我还没连，而且连了确实有数** ——
+   *   「能拿到数」那一组里还没连上的那些。
+   */
+  function visibleCount(groups, pendingMode, availabilityMode) {
+    const availabilityOf = connection =>
+      applicationAvailability[connection && connection.backend] || 'no_data';
+    return groups.flatMap(group => group.rows)
+      .filter(row => row.pending && availabilityOf(row.connection) === availabilityMode).length;
+  }
+
+  /**
+   * 应用目录 —— 每个应用**一次**，不是每家店一次。
+   *
+   * ★ ★ 这是这一页最大的重复 ——
+   *   `App Category: ERP System` 与 `live partner id 2045604`
+   *   是**应用的属性**，而表是「店铺 × 应用」——
+   *   同一个应用在 7 家店里，就是同一行字写 7 遍。
+   *   ★ 而那两行字还把应用列撑得很宽，
+   *     于是「说明 / 授权状态 / 连接」三列被推出了屏幕 ——
+   *     读者要横着拖才看得见「连接」按钮。
+   *
+   *   → 把它们收到这里：一个应用一行，写一次。
+   *     表格里只留**每家店不同**的东西：名字、角色、状态、按钮。
+   *
+   * ★ 为什么读者还需要这些 ——
+   *   他要去后台 App List 上核对那一个号（partner id 是要去核对的），
+   *   而 App Category 决定这个应用能拿到什么。
+   *   所以不能删，只是不能写七遍。
+   */
+  function renderApplicationCatalogue(groups) {
+    const host = document.querySelector('#platformAppsCatalogueTable');
+    const panel = document.querySelector('#platformAppsCatalogue');
+    if (!host || !panel) return;
+    const availabilityOf = connection =>
+      applicationAvailability[connection && connection.backend] || 'no_data';
+    // ★ 每个应用只列一次 —— 一个应用在几家店里都是同一件事。
+    const byBackend = new Map();
+    for (const group of groups) {
+      for (const row of group.rows) {
+        const backend = row.connection && row.connection.backend;
+        if (!backend || byBackend.has(backend)) continue;
+        byBackend.set(backend, { connection: row.connection, availability: availabilityOf(row.connection) });
+      }
+    }
+    if (!byBackend.size) {
+      panel.classList.add('hidden');
+      if (typeof panel.setAttribute === 'function') panel.setAttribute('hidden', '');
+      return;
+    }
+    // ★ ★ 要把 **hidden 属性**也去掉 ——
+    //   模板里那一处是 `<details ... hidden>`，
+    //   而 hidden 是 HTML 属性，不是 class ——
+    //   只去掉 class 上的 hidden，它仍然 display:none，
+    //   整个目录在页面上根本不存在。
+    panel.classList.remove('hidden');
+    if (typeof panel.removeAttribute === 'function') panel.removeAttribute('hidden');
+    // ★ 收起的时候，读者也该知道里面有几个应用 ——
+    //   否则那行字只是个标题，不知道点开值不值。
+    const countSlot = document.querySelector('#platformAppsCatalogueCount');
+    if (countSlot) countSlot.textContent = t('catalogueCount', { count: byBackend.size });
+    const rows = [...byBackend.values()].map(entry => {
+      const row = entry;
+      const connection = row.connection;
+      return `<tr>
+        <td class="apps-cat-name">${esc(applicationName(connection))}
+          <small>${esc(roleLabelOf(connection))}</small></td>
+        <td class="apps-cat-scope">${esc(connection.category || '—')}</td>
+        <td class="apps-cat-category">${esc(applicationCategoriesByBackend[connection.backend] || '—')}</td>
+        <td class="apps-cat-partner">${partnerIdMarkup(connection)}</td>
+        <td class="apps-cat-availability">${availabilityMarkup(connection)}${unavailableMarkup(row.connection)}</td>
+      </tr>`;
+    }).join('');
+    host.innerHTML = `<p class="apps-cat-note">${esc(t('registerRedirect'))}</p>
+      <table class="apps-cat-table">
+      <thead><tr>
+        <th scope="col">${esc(t('catColApp'))}</th>
+        <th scope="col">${esc(t('catColScope'))}</th>
+        <th scope="col">${esc(t('catColCategory'))}</th>
+        <th scope="col">${esc(t('catColPartner'))}</th>
+        <th scope="col">${esc(t('catColAvailability'))}</th>
+      </tr></thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+  }
+
+  /**
+   * 回调域名 —— 一个，所有应用都是这一个。
+   *
+   * ★ 开放平台里每个应用都有两个框：
+   *   Test Redirect URL Domain 与 Live Redirect URL Domain，
+   *   ★ 两个都填**这一个域名**。
+   *   ★ **框里只有域名，路径不填** ——
+   *     填带路径的，平台答
+   *     「Invalid redirect url domain, please fill in a valid domain」。
+   *   ★ 而我们发给 Shopee 的 redirect_uri 是完整的一串，
+   *     它只要域名部分跟这里一致 ——
+   *     而那串就在配置里，域名本来就是同一个。
+   *
+   * ★ 为什么值得单独写一块 ——
+   *   八个应用八个框，全是同一个域名。
+   *   每行都写一遍是八份噪音，
+   *   而读者真正需要的只有一份：填哪个。
+   */
+  function renderCallbackDomain() {
+    const host = document.querySelector('#platformAppsCallbackDomain');
+    if (!host) return;
+    const domain = redirectDomain();
+    if (!domain) { host.classList.add('hidden'); return; }
+    host.classList.remove('hidden');
+    host.innerHTML = `<div class="apps-callback-domain-title">${esc(t('callbackDomainTitle'))}</div>
+      <div class="apps-callback-domain-value"><code>${esc(domain)}</code></div>
+      <div class="apps-callback-domain-note">${esc(t('callbackDomainNote'))}</div>`;
+  }
+
+  function formatDay(value) {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return String(value || '');
+    return date.toISOString().slice(0, 10);
+  }
+
+  /**
+   * The shops the reader may connect an application for, and the state of
+   * each application for the shop chosen.
+   */
+  /**
+   * 搭「其它应用」这一段的表格外壳。
+   *
+   * ★ 只搭一次 ——
+   *   筛选按钮在哪个模式、能力分组写了什么、告警说了什么，
+   *   都在这些容器里；每次刷新都重建它们，
+   *   等于每次都把读者刚才的筛选与提示清掉。
+   *
+   * ★ ★ 这一段现在是**唯一的**来源 ——
+   *   窗口模板里原来还有一份一模一样的内容，
+   *   而模板先于构建器出现，
+   *   于是构建器每次都提前返回（它看见表已经在那里了）——
+   *   两份各写一遍，改一处就有一处对不上。
+   *   → 模板里只留一个空容器，内容全在这里生成。
+   *
+   * ★ 顺序也是这里定的 ——
+   *   筛选与摘要（读者要找的东西）在上，
+   *   表（真正的答案）在中，
+   *   能力分组与回调域名（参考与配置）在下。
+   *   以前回调域名夹在分组与表之间，
+   *   把答案推到了屏幕外面。
+   */
+  function ensureAppsShell(host) {
+    if (host.querySelector('#platformAppsTable')) return;
+    host.innerHTML = `
+      <div class="apps-head">
+        <h3>${esc(t('appsTitle'))}</h3>
+        <p>${esc(t('appsSub'))}</p>
+        <div class="apps-filter" id="platformAppsFilter" data-mode="all">
+          <button type="button" class="ghost is-on" data-apps-filter="all">${esc(t('filterAll'))}<span class="apps-filter-count"></span></button>
+          <button type="button" class="ghost" data-apps-filter="pending">${esc(t('filterPending'))}<span class="apps-filter-count"></span></button>
+          <button type="button" class="ghost" data-apps-filter="usable">${esc(t('filterUsable'))}<span class="apps-filter-count"></span></button>
+          <button type="button" class="ghost" data-apps-filter="platform_unavailable">${esc(t('filterPlatformUnavailable'))}<span class="apps-filter-count"></span></button>
+          <button type="button" class="ghost" data-apps-filter="not_integrated">${esc(t('filterNotIntegrated'))}<span class="apps-filter-count"></span></button>
+        </div>
+        <p class="apps-summary" id="platformAppsSummary"></p>
+      </div>
+      <div class="apps-groups" id="platformAppsGroups"></div>
+      <!-- ★ 应用目录：App Category 与 partner id 在这里写**一次** ——
+           它们是应用的属性，而下面是「店铺 × 应用」的表，
+           同一个应用在 7 家店里就是同一行字写 7 遍。 -->
+      <details class="apps-catalogue" id="platformAppsCatalogue" hidden>
+        <summary class="apps-catalogue-head">
+          <strong>${esc(t('catalogueTitle'))}</strong>
+          <span id="platformAppsCatalogueCount"></span>
+          <span class="apps-catalogue-note">${esc(t('catalogueNote'))}</span>
+        </summary>
+        <div class="apps-catalogue-table" id="platformAppsCatalogueTable"></div>
+      </details>
+      <div class="apps-table-wrap">
+        <table class="apps-table">
+          <thead id="platformAppsHead"></thead>
+          <tbody id="platformAppsTable"></tbody>
+        </table>
+      </div>
+      <div class="apps-callback-domain hidden" id="platformAppsCallbackDomain"></div>
+      <p class="apps-note-line hidden" id="platformAppsNote"></p>
+      <p class="apps-note-line hidden" id="platformRedirectNote"></p>`;
+  }
+
+  async function loadShopeeApps() {
+    const host = document.querySelector('#platformShopeeApps');
+    if (!host) return;
+    let shops = [];
+    let connections = [];
+    try {
+      const payload = await request('/api/shopee-analytics/shops');
+      shops = Array.isArray(payload && payload.shops) ? payload.shops : [];
+    } catch (error) {
+      host.innerHTML = `<p class="apps-empty">${esc(String(error.message || error))}</p>`;
+      return;
+    }
+    // ★ ERP、Brand Portal、视频、直播这四种连接的状态在另一个接口里 ——
+    //   现在和五种应用角色合成一张表，那个接口也得读。
+    try {
+      const payload = await request('/api/shopee-analytics/shop-connections');
+      connections = Array.isArray(payload && payload.shops) ? payload.shops : [];
+      // ★ 后台的应用名到了 ——
+      //   名字只有一处（后端 src/backend-applications.js），
+      //   后台改了名这里就跟着变。
+      const named = connections.find(row => row && row.applicationNames);
+      if (named) {
+        // ★ 按**后台的应用**作键 ——
+        //   这跟 APPLICATION_DISPLAY_NAMES（按系统角色）不是一回事。
+        applicationNamesByBackend = { ...applicationNamesByBackend, ...named.applicationNames };
+        applicationCategoriesByBackend = {
+          ...applicationCategoriesByBackend, ...(named.applicationCategories || {}),
+        };
+        applicationPartnerIds = { ...applicationPartnerIds, ...(named.applicationPartnerIds || {}) };
+        applicationUnavailable = { ...applicationUnavailable, ...(named.applicationUnavailable || {}) };
+        applicationAvailability = { ...applicationAvailability, ...(named.applicationAvailability || {}) };
+        roleLabels = { ...roleLabels, ...(named.roleLabels || {}) };
+        callbackDomains = { ...callbackDomains, ...(named.callbackDomains || {}) };
+      }
+    } catch (error) {
+      connections = [];
+    }
+    if (!shops.length) {
+      host.innerHTML = `<p class="apps-empty">${esc(t('empty'))}</p>`;
+      return;
+    }
+    // ★ 这一段以前是把整个区块**覆盖**掉 ——
+    //   于是模板里的筛选按钮、能力分组、回调域名与两条提示
+    //   全被删掉了：代码都写着，页面上一个都没有，
+    //   功能一直是死的（筛选点了没反应，分组根本不会出现）。
+    //   → 现在只搭表格的壳，其余容器保留。
+    ensureAppsShell(host);
+    let statuses = [];
+    try {
+      // 一次读全部店铺 —— 表格要的就是这个，而不是一个店一个店地读。
+      const payload = await request('/api/shopee-analytics/app/status-all');
+      statuses = (payload && payload.apps) || [];
+    } catch (error) {
+      statuses = [];
+    }
+    // ★ 记下每家店的档案 —— 编辑弹窗要用它填表单。
+    shopArchive = new Map();
+    for (const shop of shops) {
+      const row = connections.find(item => Number(item.shopId) === Number(shop.shopId));
+      shopArchive.set(Number(shop.shopId), {
+        shopId: Number(shop.shopId),
+        displayName: shop.displayName || '',
+        brandCode: shop.brandCode || '',
+        brandName: shop.brandName || '',
+        countryCode: shop.countryCode || '',
+        // ★ 账号分组优先取连接接口那份 ——
+        //   那是聚合过的（连同同账号下的其它店），
+        //   /shops 那个接口不带这部分。
+        accountGroup: (row && row.accountGroup) || shop.accountGroup || '',
+        accountGroupShops: (row && row.accountGroupShops) || [],
+        accountGroupSize: (row && row.accountGroupSize) || 0,
+        note: shop.note || '',
+        active: shop.active !== false,
+      });
+    }
+    renderShopeeApps(statuses, shops, connections);
+    if (pendingHighlight) highlightShop(pendingHighlight);
+  }
+
+  // ★ 编辑店铺档案 ——
+  //   3PF 场景下同一个卖家账号挂着好几家店，
+  //   而显示名、品牌、账号分组都是我们自己记的 ——
+  //   记错了只能改数据库，读者在页面上没法自己纠正。
+  // ★ 改的是档案，不动平台上的店铺与授权。
+  function openShopProfileEditor(shopId) {
+    const modal = document.getElementById('shopProfileEditModal');
+    if (!modal) return;
+    const record = shopArchive.get(Number(shopId));
+    if (!record) return;
+    const set = (id, value) => {
+      const node = document.getElementById(id);
+      if (node) node.value = value == null ? '' : String(value);
+    };
+    const title = document.getElementById('shopProfileEditTitle');
+    const sub = document.getElementById('shopProfileEditSub');
+    const status = document.getElementById('shopProfileEditStatus');
+    if (title) title.textContent = `${t('editShopTitle')} · ${record.displayName || record.shopId}`;
+    if (sub) sub.textContent = t('editShopSub');
+    if (status) { status.textContent = ''; status.className = 'shop-profile-edit-status'; }
+    set('shopProfileEditDisplayName', record.displayName);
+    set('shopProfileEditBrandCode', record.brandCode);
+    set('shopProfileEditBrandName', record.brandName);
+    set('shopProfileEditCountryCode', record.countryCode);
+    set('shopProfileEditAccountGroup', record.accountGroup);
+    set('shopProfileEditNote', record.note);
+    const active = document.getElementById('shopProfileEditActive');
+    if (active) active.checked = record.active !== false;
+    // ★ 账号分组那一栏的说明 ——
+    //   这条提示是 3PF 场景的关键：
+    //   同一账号下的几家店填同一个值，重新授权时才知道该勾哪几个。
+    const hint = document.getElementById('shopProfileEditAccountGroupHint');
+    if (hint) {
+      const siblings = (record.accountGroupShops || [])
+        .map(item => item.displayName || item.shopId).join('、');
+      hint.textContent = t('editAccountGroupHint')
+        + (siblings ? `\n当前分组里的其它店：${siblings}` : '');
+    }
+    modal.classList.remove('hidden');
+    modal.dataset.shopId = String(record.shopId);
+  }
+
+  function closeShopProfileEditor() {
+    const modal = document.getElementById('shopProfileEditModal');
+    if (!modal) return;
+    modal.classList.add('hidden');
+    delete modal.dataset.shopId;
+  }
+
+  async function saveShopProfile(event) {
+    event.preventDefault();
+    const modal = document.getElementById('shopProfileEditModal');
+    const status = document.getElementById('shopProfileEditStatus');
+    if (!modal) return;
+    const shopId = Number(modal.dataset.shopId);
+    if (!Number.isSafeInteger(shopId) || shopId <= 0) return;
+    const value = id => {
+      const node = document.getElementById(id);
+      return node ? node.value.trim() : '';
+    };
+    const activeNode = document.getElementById('shopProfileEditActive');
+    const payload = {
+      shopId,
+      displayName: value('shopProfileEditDisplayName'),
+      brandCode: value('shopProfileEditBrandCode'),
+      brandName: value('shopProfileEditBrandName'),
+      countryCode: value('shopProfileEditCountryCode').toUpperCase(),
+      accountGroup: value('shopProfileEditAccountGroup'),
+      note: value('shopProfileEditNote'),
+      active: activeNode ? Boolean(activeNode.checked) : true,
+    };
+    const setStatus = (text, cls) => {
+      if (!status) return;
+      status.textContent = text;
+      status.className = 'shop-profile-edit-status' + (cls ? ` is-${cls}` : '');
+    };
+    const saveBtn = document.getElementById('shopProfileEditSaveBtn');
+    if (saveBtn) saveBtn.disabled = true;
+    try {
+      await request(`${API}/shop-connections/profile`, {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      });
+      setStatus(t('editSaved'), 'ok');
+      closeShopProfileEditor();
+      // ★ 立刻重画 —— 读者改完要马上看到结果，
+      //   而不是关掉弹窗发现什么都没变。
+      await loadShopeeApps();
+    } catch (error) {
+      const message = String((error && error.message) || error);
+      setStatus(message || t('editFailed'), 'error');
+    } finally {
+      if (saveBtn) saveBtn.disabled = false;
+    }
+  }
+
+  function label() {
+    const modal = ensureModal();
+    const title = modal.querySelector('#platformConnectionsTitle');
+    const sub = modal.querySelector('#platformConnectionsSub');
+    const refresh = modal.querySelector('#platformConnectionsRefresh');
+    const shopeeRefresh = modal.querySelector('#platformShopeeRefresh');
+    const tiktokRefresh = modal.querySelector('#platformTiktokRefresh');
+    const tiktokConnect = modal.querySelector('#platformTiktokConnect');
+    const note = modal.querySelector('#platformConnectionsNote');
+    if (title) title.textContent = t('title');
+    if (sub) sub.textContent = t('sub');
+    if (refresh) refresh.textContent = t('refresh');
+    if (shopeeRefresh) shopeeRefresh.textContent = t('refresh');
+    if (tiktokRefresh) tiktokRefresh.textContent = t('refresh');
+    if (tiktokConnect) tiktokConnect.textContent = t('connect');
+    if (note) note.textContent = t('tiktokNote');
+  }
+
+  /**
+   * Which platform's page is being read.
+   *
+   * The last one read is remembered, so a reader who came to connect
+   * TikTok yesterday finds TikTok there today rather than being put
+   * back on the other platform.
+   */
+  function currentTab() {
+    const active = document.querySelector('.platform-tab.is-active');
+    return active ? active.dataset.platformTab : 'shopee';
+  }
+
+  /**
+   * Show one platform's page.
+   */
+  function showTab(name) {
+    const tab = name === 'tiktok' ? 'tiktok' : 'shopee';
+    document.querySelectorAll('.platform-tab').forEach(button => {
+      const on = button.dataset.platformTab === tab;
+      button.classList.toggle('is-active', on);
+      button.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    document.querySelectorAll('.platform-panel').forEach(panel => {
+      panel.classList.toggle('hidden', panel.dataset.platformPanel !== tab);
+    });
+    try { sessionStorage.setItem('platformConnectionsTab', tab); } catch (error) { /* a browser that will not remember still gets a page */ }
+  }
+
+  /**
+   * Read what the page being looked at holds.
+   *
+   * Only the page in front is read: the other one is not needed yet, and
+   * asking for it would make the reader wait for something they are not
+   * looking at.
+   */
+  function loadCurrentTab() {
+    if (currentTab() === 'tiktok') loadTiktok();
+    else {
+      loadShopee();
+      loadShopeeApps();
+      loadShopByShop();
+    }
+  }
+
+  /**
+   * 按店铺授权的那一块 —— ERP、Brand Portal、视频、直播。
+   *
+   * ★ 渲染用的是**店铺接口页那一套**（window.ShopeeShopConnections.renderBody），
+   *   不在这里重写一遍 ——
+   *   两处各写一遍，迟早会写出两套不一样的。
+   *   connections.html 那个页面也是用同一个函数渲染的。
+   *
+   * ★ 按钮的点击由这个窗口自己处理（见下面的委托）——
+   *   那些按钮带 data-connect / data-connect-app，
+   *   而这一块的 DOM 是别人的渲染器产的，
+   *   所以事件要委托到窗口上。
+   */
+  async function loadShopByShop() {
+    const host = document.querySelector('#platformShopByShopBody');
+    if (!host) return;
+    try {
+      const response = await fetch('/api/shopee-analytics/shop-connections', {
+        headers: { accept: 'application/json' },
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (response.status === 401) {
+        location.href = `/login?return=${encodeURIComponent(location.pathname + location.search)}`;
+        return;
+      }
+      if (!response.ok) throw new Error(payload.message || `HTTP ${response.status}`);
+      const render = window.ShopeeShopConnections && window.ShopeeShopConnections.renderBody;
+      host.innerHTML = render
+        ? render(payload)
+        : '<p class="apps-note-line">读取中…</p>';
+    } catch (error) {
+      host.innerHTML = `<p class="apps-note-line">读取失败：${esc(error.message)}</p>`;
+    }
+  }
+
+  /**
+   * 打开这个窗口。
+   *
+   * ★ 给一个店铺号，就把那一家的那几行指出来 ——
+   *   读者是从「这家店需要授权」走到这里的，一上来就该看见要连的是哪一家，
+   *   而不是自己在一张几十行的表里找。
+   */
+  function open(shopId) {
+    const modal = ensureModal();
+    label();
+    modal.classList.remove('hidden');
+    // 回到上次看的那一页；但带着店铺来的时候看的是 Shopee 那一页 ——
+    // TikTok 页上没有这家店的行。
+    let remembered = '';
+    try { remembered = sessionStorage.getItem('platformConnectionsTab') || ''; } catch (error) { remembered = ''; }
+    showTab(shopId ? 'shopee' : (remembered === 'tiktok' ? 'tiktok' : 'shopee'));
+    loadCurrentTab();
+    if (shopId) {
+      pendingHighlight = Number(shopId);
+      // 表格是异步读出来的，读完再指。
+      setTimeout(() => highlightShop(pendingHighlight), 400);
+    }
+  }
+
+  /** 要指出来的那家店，等表格读出来再用。 */
+  let pendingHighlight = 0;
+
+  /**
+   * 把某一家店的那些行指出来。
+   *
+   * 不用滚动 —— 表格可能还没读完；行先染上颜色，读完再滚过去。
+   */
+  function highlightShop(shopId) {
+    const id = Number(shopId);
+    if (!id) return;
+    const rows = document.querySelectorAll('#platformAppsTable tr[data-shop-id]');
+    let found = false;
+    rows.forEach(row => {
+      const match = Number(row.dataset.shopId) === id;
+      row.classList.toggle('is-highlighted', match);
+      if (match && !found) { found = true; row.scrollIntoView({ block: 'center' }); }
+    });
+    if (found) pendingHighlight = 0;
+  }
+
+  /**
+   * The markets a shop may trade in.
+   *
+   * ★ 与店铺接口页用的是同一份清单 ——
+   *   两处各写一遍，迟早会写出两套不一样的国家。
+   */
+  const MARKETS = [
+    { code: 'ID', label: '印度尼西亚' },
+    { code: 'MY', label: '马来西亚' },
+    { code: 'TH', label: '泰国' },
+    { code: 'VN', label: '越南' },
+    { code: 'PH', label: '菲律宾' },
+    { code: 'SG', label: '新加坡' },
+    { code: 'TW', label: '中国台湾' },
+    { code: 'BR', label: '巴西' },
+    { code: 'MX', label: '墨西哥' },
+  ];
+
+  /**
+   * 新增一家还没在册的店。
+   *
+   * ★ 走的是 ERP 的授权链接（shopId=0 + register）——
+   *   那一条路上，店铺编号要等授权码换回来才知道，
+   *   所以表单里的国家、品牌、显示名一路带着走。
+   */
+  function wireAddShopForm() {
+    const country = document.querySelector('#shopAddCountry');
+    const brand = document.querySelector('#shopAddBrand');
+    const name = document.querySelector('#shopAddName');
+    const submit = document.querySelector('#shopAddSubmit');
+    const error = document.querySelector('#shopAddError');
+    if (!country || !brand || !name || !submit || !error) return;
+    if (!country.options.length) {
+      country.innerHTML = MARKETS
+        .map(market => `<option value="${esc(market.code)}">${esc(market.label)}（${esc(market.code)}）</option>`)
+        .join('');
+    }
+    submit.addEventListener('click', async event => {
+      event.preventDefault();
+      const payload = {
+        country_code: (country.value || '').trim(),
+        brand_code: (brand.value || '').trim(),
+        display_name: (name.value || '').trim(),
+      };
+      if (!payload.country_code || !payload.brand_code || !payload.display_name) {
+        error.hidden = false;
+        error.textContent = '国家、品牌与显示名都要填。';
+        return;
+      }
+      error.hidden = true;
+      submit.disabled = true;
+      submit.textContent = '正在跳转…';
+      try {
+        const response = await fetch('/api/shopee-analytics/shop-connections/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(body.message || body.error || `HTTP ${response.status}`);
+        location.href = body.authorizationUrl;
+      } catch (submitError) {
+        error.hidden = false;
+        error.textContent = submitError.message || String(submitError);
+        submit.disabled = false;
+        submit.textContent = '开始授权';
+      }
+    });
+  }
+
+  function close() {
+    const modal = document.getElementById('platformConnectionsModal');
+    if (modal) modal.classList.add('hidden');
+  }
+
+  document.addEventListener('click', event => {
+    // One entry opens both platforms: the window shows each of them, so
+    // two entries would have opened the same window twice.
+    const trigger = event.target.closest('[data-open-platform-connections]');
+    if (trigger) {
+      event.preventDefault();
+      open();
+      return;
+    }
+    // 放大 / 还原
+    const expandBtn = event.target.closest('#platformConnectionsExpand');
+    if (expandBtn) {
+      event.preventDefault();
+      const backdrop = document.getElementById('platformConnectionsModal');
+      if (!backdrop) return;
+      const expanded = backdrop.classList.toggle('is-expanded');
+      expandBtn.textContent = expanded ? '⤡' : '⛶';
+      expandBtn.setAttribute('aria-label', expanded ? '还原显示' : '放大显示');
+      expandBtn.title = expanded ? '还原显示' : '放大显示';
+      return;
+    }
+    // ★ 重新授权（令牌已失效）——
+    //   先说清 3PF 账号下该勾哪几个店，再让他去平台页。
+    const reconnectTrigger = event.target.closest('[data-reconnect-shop]');
+    if (reconnectTrigger) {
+      event.preventDefault();
+      const shopId = Number(reconnectTrigger.dataset.reconnectShop);
+      const url = reconnectTrigger.dataset.reconnectUrl;
+      const record = shopArchive.get(shopId);
+      const siblings = record && record.accountGroup && (record.accountGroupShops || []).length
+        ? record.accountGroupShops
+        : null;
+      if (siblings) {
+        const names = [record.displayName || shopId]
+          .concat(siblings.map(item => item.displayName || item.shopId)).join('、');
+        const message = t('reauthorizeGroupWarn', {
+          group: record.accountGroup,
+          size: (record.accountGroupSize || siblings.length + 1),
+          names,
+        });
+        // ★ 用系统自带的确认框 —— 页面上没有自己的弹窗控件，
+        //   自己写一个反而多一套要维护的东西。
+        if (window.confirm(message)) {
+          window.location.href = url;
+        }
+        return;
+      }
+      window.location.href = url;
+      return;
+    }
+    // ★ 编辑店铺档案 ——
+    //   标题行里的「编辑」按钮。
+    const editTrigger = event.target.closest('[data-shop-edit]');
+    if (editTrigger) {
+      event.preventDefault();
+      openShopProfileEditor(editTrigger.dataset.shopEdit);
+      return;
+    }
+    if (event.target.closest('#platformConnectionsClose')) {
+      close();
+      return;
+    }
+    if (event.target.closest('[data-platform-tab]')) {
+      event.preventDefault();
+      showTab(event.target.closest('[data-platform-tab]').dataset.platformTab);
+      loadCurrentTab();
+      return;
+    }
+    if (event.target.closest('#platformConnectionsRefresh, #platformShopeeRefresh, #platformTiktokRefresh')) {
+      event.preventDefault();
+      loadCurrentTab();
+      return;
+    }
+    // ★ 「按店铺授权」那一块里的连接按钮 ——
+    //   那些按钮是**店铺接口页的渲染器**产的，
+    //   所以这一块自己处理不了它们的点击，
+    //   得在这里接住 —— 不然点了没反应，
+    //   而读者只会以为是自己点错了地方。
+    const shopConnect = event.target.closest('#platformShopByShop [data-connect], #platformShopByShop [data-connect-app]');
+    if (shopConnect) {
+      event.preventDefault();
+      const shopId = shopConnect.dataset.shopId;
+      if (!shopId) return;
+      if (shopConnect.dataset.connectApp) {
+        location.href = `/api/shopee-analytics/shop/oauth/start?app=${encodeURIComponent(shopConnect.dataset.connectApp)}`
+          + `&shop_id=${encodeURIComponent(shopId)}`;
+      } else if (shopConnect.dataset.connect === 'erp') {
+        location.href = `/api/shopee-analytics/erp/oauth/start?shop_id=${encodeURIComponent(shopId)}`;
+      } else {
+        location.href = `/api/shopee-analytics/brand-portal/oauth/start?shop_id=${encodeURIComponent(shopId)}`;
+      }
+      return;
+    }
+    // 筛选：全部 / 只看还没连上的
+    const filterBtn = event.target.closest('[data-apps-filter]');
+    if (filterBtn) {
+      event.preventDefault();
+      const box = document.querySelector('#platformAppsFilter');
+      if (box) {
+        box.dataset.mode = filterBtn.dataset.appsFilter;
+        box.querySelectorAll('[data-apps-filter]').forEach(item => {
+          item.classList.toggle('is-on', item === filterBtn);
+        });
+      }
+      loadShopeeApps();
+      return;
+    }
+    // ★ 店铺目录里的「重新授权」—— 点它等于点上面那颗「连接店铺」，
+    //   走的是同一条路（先自检配置齐不齐，再跳授权）。
+    //   不复用的话，这一颗会跳过自检，读者点了只拿到一个读不懂的错误码。
+    if (event.target.closest('[data-tiktok-authorize]')) {
+      event.preventDefault();
+      const trigger = document.getElementById('platformTiktokConnect');
+      if (trigger) trigger.click();
+      return;
+    }
+    if (event.target.closest('#platformTiktokConnect')) {
+      event.preventDefault();
+      // ★ 先看配置齐不齐。
+      //   缺配置时留在这里、把缺哪几项和去哪拿说清楚 ——
+      //   跳到平台的授权页只会得到一个读不懂的错误码。
+      request(`${API}/tiktok/config`)
+        .then(config => {
+          const shop = (config && config.shop) || {};
+          if (shop.ready) {
+            // The platform's own authorization page is somewhere else entirely,
+            // so where to come back to is kept before leaving.
+            try {
+              sessionStorage.setItem('platformConnectionsReturn', location.pathname + location.hash);
+            } catch (error) { /* a browser that will not remember is not a reason to stop */ }
+            location.href = `${API}/tiktok/oauth/start`;
+            return;
+          }
+          renderTiktokConfig(config);
+        })
+        .catch(() => {
+          // 连配置都取不到时不拦着 —— 让平台自己回错误，比这里猜要准。
+          location.href = `${API}/tiktok/oauth/start`;
+        });
+    }
+  });
+
+  // ★ 编辑档案弹窗的事件 ——
+  const shopProfileForm = document.getElementById('shopProfileEditForm');
+  if (shopProfileForm) {
+    shopProfileForm.addEventListener('submit', saveShopProfile);
+  }
+  const shopProfileCloseBtn = document.getElementById('closeShopProfileEditBtn');
+  if (shopProfileCloseBtn) {
+    shopProfileCloseBtn.addEventListener('click', closeShopProfileEditor);
+  }
+  const shopProfileCancelBtn = document.getElementById('shopProfileEditCancelBtn');
+  if (shopProfileCancelBtn) {
+    shopProfileCancelBtn.addEventListener('click', closeShopProfileEditor);
+  }
+  const shopProfileBackdrop = document.getElementById('shopProfileEditModal');
+  if (shopProfileBackdrop) {
+    shopProfileBackdrop.addEventListener('click', event => {
+      if (event.target === shopProfileBackdrop) closeShopProfileEditor();
+    });
+  }
+
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape') {
+      const modal = document.getElementById('platformConnectionsModal');
+      if (modal && !modal.classList.contains('hidden')) close();
+    }
+  });
+
+  // ★ 名单上每一个都得真的存在。
+  //   写一个没有定义的名字，整个文件在读到这一行时就抛错，
+  //   window.ShopeePlatformConnections 从来没有被赋值 ——
+  //   点「平台接入」毫无反应，而且看不出哪里不对。
+  window.ShopeePlatformConnections = { open, close, showTab, currentTab, loadShopee, highlightShop, loadTiktok };
+})();

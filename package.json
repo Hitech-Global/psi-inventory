@@ -43,5 +43,8 @@
     "glob": "14.0.6",
     "readdir-glob": "4.0.0",
     "minimatch": "11.0.12"
+  },
+  "devDependencies": {
+    "acorn": "^8.19.2"
   }
 }

@@ -3,34 +3,80 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Shopee 运营分析</title>
+  <title>电商运营系统</title>
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-  <div class="shell">
-    <header class="topbar">
-      <div>
-        <div class="eyebrow">SHOPEE · MULTI-STORE OPERATIONS</div>
-        <h1>Shopee 运营分析</h1>
-        <p class="subtitle">国家 × 品牌 × 店铺统一管理；先看经营，再下钻广告组与 SKU。</p>
+  <!-- ★ 页面自己带一个版本号，脚本拿来比对自己 ——
+       浏览器会缓存 app.js，页面却不知道自己拿的是哪一份。
+       于是出过这样的事：服务端早就改好，页面还在用旧的那份，
+       读者按按钮看到的是几天前的提示，还以为没改好。
+       HTML 通常不被这样缓存，所以这个标记多半是最新的那一份。 -->
+  <meta name="app-script-revision" content="2026-12-03-erp-page-sources">
+  <div class="shell app-layout">
+    <aside class="sidebar" aria-label="主导航">
+      <div class="sidebar-brand">
+        <div class="eyebrow">E-COMMERCE · MULTI-STORE OPERATIONS</div>
+        <h1>电商运营系统</h1>
       </div>
-      <div class="topbar-tools">
-        <div id="languageSwitch" class="language-switch" role="group" aria-label="Language">
-          <button type="button" data-locale="zh">中文</button>
-          <button type="button" data-locale="en">EN</button>
+
+      <nav class="side-nav">
+        <div class="side-group">
+          <div class="side-group-title">Shopee</div>
+          <button class="side-item active" data-view="overview" type="button">经营总览</button>
+          <button class="side-item" data-view="store" type="button">店铺诊断</button>
+          <button class="side-item" data-view="ads" type="button">广告诊断</button>
+          <button class="side-item" data-view="funnel" type="button">流量漏斗</button>
+          <button class="side-item" data-view="orders" type="button">订单</button>
+          <button class="side-item" data-view="erp" type="button">ERP 数据</button>
+      <button class="side-item" data-view="health" type="button">店铺健康</button>
+      <button class="side-item" data-view="content" type="button">视频与直播</button>
+          <button class="side-item" data-view="status" type="button">数据状态</button>
         </div>
-        <a id="connectionsLink" class="health topbar-link" href="/connections" title="平台接入">平台接入</a>
-        <div class="health" id="healthBadge">检查数据源…</div>
+
+        <div class="side-group">
+          <div class="side-group-title">TikTok</div>
+          <button class="side-item" data-view="tiktok" type="button">经营数据</button>
+          <button class="side-item" data-view="tiktok-store" type="button">店铺诊断</button>
+          <button class="side-item" data-view="tiktok-ads" type="button">广告诊断</button>
+          <button class="side-item" data-view="tiktok-health" type="button">店铺健康</button>
+          <button class="side-item" data-view="tiktok-creators" type="button">达人概览</button>
+        </div>
+
+        <div class="side-group">
+          <div class="side-group-title">设置</div>
+          <!-- 「店铺接口」与「平台接入」开的是同一个窗口 ——
+               两个名字指同一件事，读者得猜哪个才是那个。
+               现在只留一个名字，窗口里 Shopee 与 TikTok Shop 各占一页签。 -->
+          <button class="side-item" type="button" data-open-platform-connections>平台接入</button>
+          <button class="side-item" data-admin-action="users" type="button" hidden>用户管理</button>
+          <button class="side-item" data-admin-action="roles" type="button" hidden>角色管理</button>
+        </div>
+      </nav>
+
+    </aside>
+
+    <main class="app-main">
+      <div class="app-topbar">
+        <p class="app-intro">国家 × 品牌 × 店铺统一管理；先看经营，再下钻广告组与 SKU。</p>
+        <div class="app-topbar-tools" id="appTopTools">
+          <div class="health" id="healthBadge">检查数据源…</div>
+          <!-- ★「显示说明」下拉 ——
+               放在右上角工具区里，Privacy Policy 是它的一项。
+               这个下拉用项目已有的 popover 模式（hover / focus-within 展开），
+               与右上角的账号菜单同一套交互。 -->
+          <div class="docs-menu-wrap">
+            <button type="button" class="docs-trigger" id="docsMenuTrigger" aria-haspopup="true" aria-expanded="false">显示说明<span class="docs-chevron">⌄</span></button>
+            <div class="docs-popover" role="menu" aria-labelledby="docsMenuTrigger">
+              <a class="docs-item" role="menuitem" href="/Privacy">Privacy Policy</a>
+            </div>
+          </div>
+          <div id="languageSwitch" class="language-switch" role="group" aria-label="Language">
+            <button type="button" data-locale="zh">中文</button>
+            <button type="button" data-locale="en">EN</button>
+          </div>
+        </div>
       </div>
-    </header>
-
-    <nav class="view-tabs" aria-label="Shopee analytics views">
-      <button class="view-tab active" data-view="overview" type="button">经营总览</button>
-      <button class="view-tab" data-view="store" type="button">店铺诊断</button>
-      <button class="view-tab" data-view="ads" type="button">广告诊断</button>
-      <button class="view-tab" data-view="status" type="button">数据状态</button>
-    </nav>
-
     <section class="filter-card multi-filter">
       <label>国家
         <select id="countryFilter">
@@ -64,18 +110,28 @@
             <h2>经营变化诊断</h2>
             <p id="portfolioCompareSubtitle">与上一等长周期比较；这里显示经营信号，不把相关变化直接当作因果。</p>
           </div>
-          <span id="portfolioIssueCount" class="pill neutral">0 需关注</span>
+          <span class="portfolio-head-tools">
+            <button id="portfolioMetricsToggle" class="ghost subtle" type="button"
+                    aria-expanded="false" aria-controls="portfolioDiagnosisTable">显示全部指标</button>
+            <span id="portfolioIssueCount" class="pill neutral">0 需关注</span>
+          </span>
         </div>
         <div class="table-wrap portfolio-diagnosis-table-wrap">
-          <table>
+          <table id="portfolioDiagnosisTable">
             <thead>
               <tr>
                 <th>店铺</th>
                 <th>销售额变化</th>
-                <th>商品点击变化</th>
+                <!-- ★ 这三列收起来了 ——
+                     八列在常见宽度下放不下，
+                     得横着拖才看得全 ——
+                     而拖表格是最容易让人放弃看数据的动作。
+                     ★ 它们还在，
+                       点一下「显示全部指标」就出来。 -->
+                <th class="metric-secondary">商品点击变化</th>
                 <th>点击→订单</th>
-                <th>客单价变化</th>
-                <th>估算非广告归因销售变化</th>
+                <th class="metric-secondary">客单价变化</th>
+                <th class="metric-secondary">估算非广告归因销售变化</th>
                 <th>广告GMV变化</th>
                 <th>主要信号</th>
               </tr>
@@ -148,10 +204,11 @@
                 <th data-shopee-metric="directConversions">直接转化</th>
                 <th>退款金额</th>
                 <th>退货/退款</th>
+                <th>数从哪来</th>
               </tr>
             </thead>
             <tbody id="portfolioRows">
-              <tr><td colspan="14" class="empty">正在读取店铺配置…</td></tr>
+              <tr><td colspan="15" class="empty">正在读取店铺配置…</td></tr>
             </tbody>
           </table>
         </div>
@@ -171,13 +228,14 @@
               <h2 id="storeTitle">店铺诊断</h2>
               <p id="storeCompareSubtitle">与上一等长周期比较。</p>
             </div>
-            <div class="store-context-actions"><span id="storeBiStatus" class="pill neutral">数据检查中</span><button id="storeErpAction" class="store-app-action hidden" type="button"></button><button id="storeBrandPortalAction" class="store-app-action hidden" type="button"></button></div>
+            <div class="store-context-actions"><span id="storeBiStatus" class="pill neutral">数据检查中</span></div>
           </div>
         </section>
 
         <section class="store-stage-section">
           <div class="store-stage-heading"><div><span class="store-stage-index">01</span><h2>经营结果</h2><p>先看店铺结果：销售、订单、流量、转化和客单价。</p></div></div>
           <section id="storeSummary" class="kpi-grid store-outcome-grid"></section>
+          <div id="storeSourceNote" class="store-data-note hidden"></div>
         </section>
 
         <section class="panel store-driver-panel">
@@ -236,7 +294,7 @@
     <section id="view-ads" class="view-section hidden">
       <div id="adsShopPrompt" class="selection-prompt hidden">
         <strong>广告诊断需要选择单个店铺</strong>
-        <span>国家/品牌可以先筛选，再从“店铺”选择具体店铺。</span>
+        <span>默认显示筛选范围内的全部店铺；从“店铺”选择一家则只看那一家。</span>
       </div>
 
       <div id="adsGmsPanel"></div>
@@ -350,15 +408,522 @@
         <div class="table-wrap"><table><thead><tr><th>日期</th><th>广告组</th><th>状态</th><th>商品数</th><th data-shopee-metric="impressions">展示次数</th><th data-shopee-metric="clicks">点击数</th><th data-shopee-metric="ctr">点击率</th><th data-shopee-metric="conversions">转化</th><th data-shopee-metric="gmv">销售金额</th><th data-shopee-metric="expense">花费</th><th data-shopee-metric="roas">广告支出回报率</th><th data-shopee-metric="directGmv">直接销售金额</th><th data-shopee-metric="directRoas">直接广告支出回报率</th><th>数据质量</th></tr></thead><tbody id="adGroupRows"><tr><td colspan="14" class="empty">选择店铺后读取广告组数据。</td></tr></tbody></table></div>
         <div id="adGroupEmptyState" class="product-ad-detail empty-inline hidden">当前周期暂无广告组数据。可以通过右上角【批量导入】上传 Shopee Seller Centre 报表。</div>
       </section>
-      <div id="adGroupImportModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="批量导入广告组">
-        <section class="ad-group-modal"><div class="panel-head"><div><h2>批量导入广告组</h2><p>支持广告组 Performance 报表和 Operation Log 操作记录（中/英文），可混合选择；先 Preview，全部通过范围校验后再确认。</p></div><button id="closeAdGroupImportBtn" class="ghost" type="button">关闭</button></div>
-          <label id="adGroupDropzone" class="ad-group-dropzone">拖拽或选择 Performance / Operation Log CSV / XLSX 文件<input id="adGroupFile" type="file" multiple accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
-          <div class="ad-group-import-controls"><button id="adGroupPreviewBtn" class="ghost" type="button">Preview 全部文件</button><button id="adGroupImportBtn" class="primary" type="button" disabled>确认批量导入</button><button id="adGroupResumeBtn" class="ghost hidden" type="button">继续导入未完成文件</button></div>
-          <div id="adGroupBatchRows" class="ad-group-batch-list empty-inline">尚未选择文件。Preview 不会写入数据。</div>
-          <div id="adGroupOnboarding" class="ad-group-scope-gate hidden"><strong>注册新店铺 · Manual Import Only</strong><p id="adGroupScopeNotice"></p><div class="ad-group-scope-controls"><input id="adGroupCountry" placeholder="国家 *（例如 MY）"><input id="adGroupBrand" placeholder="品牌 *"><input id="adGroupOperatorLabel" placeholder="内部显示名称（可选）"><button id="adGroupRegisterImportOnlyBtn" class="ghost" type="button">注册店铺并继续</button></div></div>
-          <div id="adGroupImportResult" class="product-ad-detail empty-inline"></div>
-        </section>
+      
+    </section>
+
+    <section id="view-funnel" class="view-section hidden">
+      <div id="funnelShopPrompt" class="selection-prompt hidden">
+        <strong>没有符合筛选条件的店铺</strong>
+        <span>国家/品牌可以先筛选，再从“店铺”选择具体店铺。</span>
       </div>
+
+      <section id="funnelPanel" class="panel funnel-panel hidden">
+        <div class="panel-head">
+          <div>
+            <h2>每日流量漏斗</h2>
+            <p id="funnelSubtitle">按天记录店铺流量与成交的变化。</p>
+          </div>
+          <div class="panel-actions">
+            <button id="funnelExportBtn" class="ghost" type="button">导出 CSV</button>
+          </div>
+        </div>
+        <div id="funnelMissing" class="data-sync-notice hidden" role="status"></div>
+        <div id="funnelSourceNote" class="store-data-note hidden"></div>
+        <div class="table-wrap funnel-table-wrap">
+          <table class="funnel-table">
+            <thead id="funnelHead"></thead>
+            <tbody id="funnelBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="funnelProductsPanel" class="panel funnel-products-panel hidden">
+        <div class="panel-head">
+          <div>
+            <h2>商品表现</h2>
+            <p id="funnelProductsSubtitle">访客、浏览、收藏与加购 —— 这些数只有卖家中心的导出里有。</p>
+          </div>
+          <div class="panel-actions">
+            <button id="funnelProductsGroupToggle" class="ghost" type="button" data-mode="parent">按父 SKU 聚合</button>
+            <button id="funnelProductsExportBtn" class="ghost" type="button">导出 CSV</button>
+          </div>
+        </div>
+        <div id="funnelProductsSummary" class="kpi-grid funnel-products-summary hidden"></div>
+        <div id="funnelDropoffs" class="funnel-dropoffs hidden"></div>
+        <div class="table-wrap funnel-products-table-wrap">
+          <table class="funnel-products-table">
+            <thead id="funnelProductsHead"></thead>
+            <tbody id="funnelProductsBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+
+    <section id="view-content" class="view-section hidden">
+      <section id="contentSummary" class="kpi-grid content-summary hidden"></section>
+      <section class="panel content-panel">
+        <div class="panel-head">
+          <div>
+            <h2>视频表现</h2>
+            <p>每个视频看了多少、带来多少生意。视频属于主播（user），所以授权的是 Video 应用而不是店铺应用。</p>
+          </div>
+          <div class="panel-actions">
+            <button id="contentExportBtn" class="ghost" type="button">导出 CSV</button>
+            <button id="contentRefreshBtn" class="ghost" type="button">刷新</button>
+          </div>
+        </div>
+        <div id="contentNotice" class="content-notice hidden"></div>
+        <div class="table-wrap content-table-wrap">
+          <table class="content-table">
+            <thead id="contentVideoHead"></thead>
+            <tbody id="contentVideoBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+      <section class="panel content-panel">
+        <div class="panel-head">
+          <div>
+            <h2>直播场次</h2>
+            <p>每场直播的观看、停留与成交。一场直播不是一天，按它开始的那天记。</p>
+          </div>
+        </div>
+        <div class="table-wrap content-table-wrap">
+          <table class="content-table">
+            <thead id="contentSessionHead"></thead>
+            <tbody id="contentSessionBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+
+    <section id="view-orders" class="view-section hidden">
+      <div class="panel-head">
+        <div>
+          <h2>订单</h2>
+          <p>平台上给到的订单 —— 多少单、多少钱、取消了多少，按天和按状态分开看。</p>
+        </div>
+      </div>
+
+      <div id="ordersNotice" class="data-sync-notice hidden" role="status"></div>
+      <section id="ordersSummary" class="kpi-grid health-summary hidden"></section>
+
+      <section class="panel">
+        <div class="apps-head">
+          <h3>按状态</h3>
+          <p>点一个状态，下面的订单明细就只看它。金额那一列是这个状态自己的金额 —— 取消掉的订单金额也在里面，但它不算营业额。</p>
+        </div>
+        <div class="apps-table-wrap">
+          <table class="apps-table">
+            <thead>
+              <tr>
+                <th scope="col">状态</th>
+                <th scope="col">币种</th>
+                <th scope="col">订单数</th>
+                <th scope="col">金额</th>
+                <th scope="col">占比</th>
+              </tr>
+            </thead>
+            <tbody id="ordersStatusTable"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="apps-head">
+          <h3>按天</h3>
+          <p>取消掉的、还没付的、要退的都不算营业额，所以金额那一列只算真的收到了钱的那些。</p>
+        </div>
+        <div class="apps-table-wrap">
+          <table class="apps-table">
+            <thead>
+              <tr>
+                <th scope="col">日期</th>
+                <th scope="col">币种</th>
+                <th scope="col">订单数</th>
+                <th scope="col">已付款</th>
+                <th scope="col">已取消</th>
+                <th scope="col">营业额</th>
+                <th scope="col">量</th>
+              </tr>
+            </thead>
+            <tbody id="ordersDayTable"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="apps-head">
+          <h3>订单明细</h3>
+          <p id="ordersListInfo">等待加载数据。</p>
+        </div>
+        <div class="apps-table-wrap">
+          <table class="apps-table">
+            <thead>
+              <tr>
+                <th scope="col">订单号</th>
+                <th scope="col">店铺</th>
+                <th scope="col">状态</th>
+                <th scope="col">下单时间</th>
+                <th scope="col">金额</th>
+                <th scope="col">商品数</th>
+              </tr>
+            </thead>
+            <tbody id="ordersListTable"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+          </table>
+        </div>
+        <div class="panel-actions">
+          <button id="ordersPrevPage" class="ghost" type="button">上一页</button>
+          <button id="ordersNextPage" class="ghost" type="button">下一页</button>
+        </div>
+      </section>
+    </section>
+
+    <section id="view-erp" class="view-section hidden">
+      <div class="panel-head">
+        <div>
+          <h2>ERP 数据</h2>
+          <p>Shopee 的 ERP 应用能拿到什么，我们实际拿到了多少 —— 分开放，才能看出缺的是授权还是同步。</p>
+        </div>
+        <div class="panel-head-actions">
+          <button class="ghost" id="erpRefreshBtn" type="button">刷新</button>
+        </div>
+      </div>
+
+      <section id="erpSummary" class="kpi-grid health-summary hidden"></section>
+
+      <section class="panel">
+        <div class="apps-head">
+          <h3>能获取的信息</h3>
+          <p>每一项对应 Shopee 的一个接口。「已拿到」是实际落库的量，「最近」是最后一条数据的日期 —— 两栏之间差得多，说明该补的是同步。</p>
+        </div>
+        <div class="apps-table-wrap">
+          <table class="apps-table">
+            <thead>
+              <tr>
+                <th scope="col">能力</th>
+                <th scope="col">应用类别</th>
+                <th scope="col">Shopee 接口</th>
+                <th scope="col">给出的字段</th>
+                <th scope="col">已拿到</th>
+                <th scope="col">最近</th>
+                <th scope="col">缺了怎么办</th>
+              </tr>
+            </thead>
+            <tbody id="erpCapabilityRows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="apps-head">
+          <h3>各店现在有的数</h3>
+          <p>每家店最新一天的值，以及它是哪一天的 —— 停更的店一眼看得出。</p>
+        </div>
+        <div class="apps-table-wrap">
+          <table class="apps-table">
+            <!-- ★ 表头由脚本按「这些店接了哪些应用」生成 ——
+                 营业额与访客归 Marketing 类，评分与退货归 ERP System 类，
+                 两类授权分开接。没有那个应用的栏不出现，
+                 而不是出现一个永远空着的格子。 -->
+            <thead id="erpShopHead">
+              <tr>
+                <th scope="col">国家</th>
+                <th scope="col">品牌</th>
+                <th scope="col">店铺</th>
+                <th scope="col">已接应用</th>
+                <th scope="col">营业额</th>
+                <th scope="col">访客</th>
+                <th scope="col">下单转化率</th>
+                <th scope="col">店铺评分</th>
+                <th scope="col">迟发率</th>
+                <th scope="col">退货单</th>
+                <th scope="col">数据日期</th>
+              </tr>
+            </thead>
+            <tbody id="erpShopRows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="apps-head">
+          <h3>应用类别的能力边界</h3>
+          <p>Shopee 的授权是按应用类别给的，不是按接口给的。表格里的横杠分三种：没授权、没同步、以及这个类别本来就拿不到 —— 下面写着哪些是第三种。下面是官方的完整对照表（12 个类别，含本系统未接入的）。</p>
+        </div>
+        <div id="erpApplicationLimits" class="apps-table-wrap"></div>
+      </section>
+
+      <section class="panel">
+        <div class="apps-head">
+          <h3>缺了数怎么办</h3>
+          <p>授权分两层：应用类别决定这个应用能碰哪一类数据，接口权限决定具体能调哪几个端点。类别对了而接口没勾，平台会答「端点在，你没勾它」—— 这时要自己去后台勾。下面是具体怎么走。</p>
+        </div>
+        <ol class="how-to-list">
+          <li>
+            <strong>登录开放平台</strong>
+            —— <a href="https://open.shopee.com/app-management" target="_blank" rel="noopener">open.shopee.com</a>
+            → 左侧 <strong>App Management → App List</strong>
+          </li>
+          <li>
+            <strong>点开要改的那个应用的名字</strong>
+            —— 按下面表里的 Partner ID 认，别按名字认：
+            系统里叫「运营大脑」的那个，后台叫 <strong>Marketing</strong>，Live Partner ID <strong>2041936</strong>
+          </li>
+          <li>
+            <strong>应用详情页往下找到 <em>API Permissions</em></strong>
+            每一类接口前面都有勾选框。勾上表格里写着的那一项（下面第三张表里的权限包名），保存
+          </li>
+          <li>
+            <strong>可能要重新提交审核</strong> —— 改接口权限后要再走一次 Go Live 审核，24 小时左右通过。通过后回到本页点「刷新状态」
+          </li>
+          <li>
+            <strong>店铺还要重新授权</strong> —— 接口权限变了之后，之前拿到的令牌可能已经不带新权限，要回到「平台接入」重新连一次
+          </li>
+        </ol>
+        <p class="apps-note">
+          ★ 官方公告（2026-09-24）里，Business Insights 只新增了 Buybox / Hot Listing 那一项接口。
+          <strong>「店铺营业额·访客·转化率」这一项，平台上没有对应的端点</strong> —— 勾权限也没有，它只能从卖家中心导出后导入。
+        </p>
+        <p class="apps-note">
+          ★ ★ 已用真令牌实测过两个应用类别（2026-12-03）：
+          后台的 <strong>Marketing</strong> 类应用答「这个应用类别没有这个接口的权限」，
+          <strong>ERP System</strong> 类答 404（这个接口的适用范围是巴西，我们的店在印尼与马来西亚）。
+          <strong>所以访客数据目前没有任何能取它的接口</strong> —— 这不是勾权限能解决的，
+          也换别的应用类别没用。只能从卖家中心导出后导入。
+        </p>
+      </section>
+
+      <section class="panel">
+        <div class="apps-head">
+          <h3>绩效与违规事件</h3>
+          <p>罚分、处罚、有问题的商品、迟发订单 —— 平台记下来的每一件事。</p>
+        </div>
+        <div class="apps-table-wrap">
+          <table class="apps-table">
+            <thead>
+              <tr>
+                <th scope="col">店铺</th>
+                <th scope="col">日期</th>
+                <th scope="col">类型</th>
+                <th scope="col">指标</th>
+                <th scope="col">原因</th>
+                <th scope="col">订单 / 商品</th>
+                <th scope="col">严重程度</th>
+              </tr>
+            </thead>
+            <tbody id="erpEventRows"></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+
+    <section id="view-health" class="view-section hidden">
+      <section id="healthSummary" class="kpi-grid health-summary hidden"></section>
+
+      <section id="healthPanel" class="panel health-panel">
+        <div class="panel-head">
+          <div>
+            <h2>店铺健康状态</h2>
+            <p>按 Shopee 平台自定的达标线判定：店铺评分、退货退款率、取消率、迟发率、客服满意率等。</p>
+          </div>
+          <div class="panel-actions">
+            <button id="healthExportBtn" class="ghost" type="button">导出 CSV</button>
+            <button id="healthRefreshBtn" class="ghost" type="button">刷新</button>
+          </div>
+        </div>
+        <div id="healthNotice" class="health-notice hidden"></div>
+        <div class="table-wrap health-table-wrap">
+          <table class="health-table">
+            <thead id="healthHead"></thead>
+            <tbody id="healthBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+
+    <section id="view-tiktok" class="view-section hidden">
+      <section id="tiktokSummary" class="kpi-grid hidden"></section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>TikTok 广告数据</h2>
+            <p>GMV Max（平台归因）与整合报表（纯付费）口径不同，各占一行。两者相加没有业务含义 —— 平台归因的 GMV 含自然流量。</p>
+          </div>
+          <div class="panel-actions">
+            <button id="tiktokAdsSyncBtn" class="ghost" type="button">同步广告数据</button>
+            <button id="tiktokAdsRefreshBtn" class="ghost" type="button">刷新</button>
+          </div>
+        </div>
+        <div id="tiktokAdsNotice" class="tiktok-notice-wrap hidden"></div>
+        <div id="tiktokAdsSummary" class="kpi-grid hidden"></div>
+        <div class="table-wrap">
+          <table class="tiktok-table">
+            <thead id="tiktokAdsHead"></thead>
+            <tbody id="tiktokAdsBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>TikTok 经营数据</h2>
+            <p>按 TikTok 官方口径分别展示：订单实付、货款小计、结算收入三者互不推导，因此各占一行，不做合计。</p>
+          </div>
+          <div class="panel-actions">
+            <label class="tiktok-shop-picker">TikTok 店铺
+              <select id="tiktokShopSelect">
+                <option value="">尚未接入店铺</option>
+              </select>
+            </label>
+            <button id="tiktokExportBtn" class="ghost" type="button">导出 CSV</button>
+            <button id="tiktokRefreshBtn" class="ghost" type="button">刷新</button>
+          </div>
+        </div>
+        <div id="tiktokNotice" class="tiktok-notice-wrap hidden"></div>
+        <div class="table-wrap">
+          <table class="tiktok-table">
+            <thead id="tiktokDailyHead"></thead>
+            <tbody id="tiktokDailyBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>TikTok 商品</h2>
+            <p>商品级金额来自订单侧，因此没有结算口径一列 —— 结算只到订单与账单层。</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="tiktok-table">
+            <thead id="tiktokProductHead"></thead>
+            <tbody id="tiktokProductBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>TikTok 最近订单</h2>
+            <p>最近 50 笔订单。订单级没有流量来源字段，渠道一栏在 TikTok 侧不存在。</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="tiktok-table">
+            <thead id="tiktokOrderHead"></thead>
+            <tbody id="tiktokOrderBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+
+    <section id="view-tiktok-store" class="view-section hidden">
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>TikTok 店铺诊断</h2>
+            <p>按 TikTok 能算得出的口径给结论：结算净收益与净 ROAS、增量 ROAS、花费占比、订单事实。拿不到的结论会说明原因。</p>
+          </div>
+          <div class="panel-actions">
+            <label class="tiktok-shop-picker">TikTok 店铺
+              <select id="tiktokStoreSelect">
+                <option value="">尚未接入店铺</option>
+              </select>
+            </label>
+
+            <button id="tiktokStoreDiagnosisBtn" class="ghost" type="button">运行诊断</button>
+          </div>
+        </div>
+        <div id="tiktokStoreNotice" class="tiktok-notice-wrap hidden"></div>
+        <div id="tiktokStoreUnavailable" class="tiktok-unavailable hidden"></div>
+        <div id="tiktokStoreSignals" class="tiktok-signals hidden"></div>
+      </section>
+    </section>
+
+    <section id="view-tiktok-ads" class="view-section hidden">
+      <section id="tiktokAdsDiagnosisSummary" class="kpi-grid hidden"></section>
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>TikTok 广告诊断</h2>
+            <p>平台归因 ROI、花费占 GMV 比例、结算净 ROAS —— 三个数分属不同口径，页面会标明每个数怎么算出来的。</p>
+          </div>
+          <div class="panel-actions">
+            <label class="tiktok-shop-picker">TikTok 店铺
+              <select id="tiktokAdsDiagnosisSelect">
+                <option value="">尚未接入店铺</option>
+              </select>
+            </label>
+
+            <button id="tiktokAdsDiagnosisBtn" class="ghost" type="button">运行诊断</button>
+          </div>
+        </div>
+        <div id="tiktokAdsDiagnosisNotice" class="tiktok-notice-wrap hidden"></div>
+        <div id="tiktokAdsCalibers" class="tiktok-calibers hidden"></div>
+        <div id="tiktokAdsDiagnosisSignals" class="tiktok-signals hidden"></div>
+      </section>
+    </section>
+
+    <section id="view-tiktok-health" class="view-section hidden">
+      <section id="tiktokHealthSummary" class="kpi-grid hidden"></section>
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>TikTok 店铺健康</h2>
+            <p>用 TikTok 官方的 SPS 体系：总分、层级、同层级百分位，以及平台直接给出的达标线。平台没给数据的指标会标为未知。</p>
+          </div>
+          <div class="panel-actions">
+            <label class="tiktok-shop-picker">TikTok 店铺
+              <select id="tiktokHealthSelect">
+                <option value="">尚未接入店铺</option>
+              </select>
+            </label>
+
+            <button id="tiktokHealthRefreshBtn" class="ghost" type="button">读取健康</button>
+          </div>
+        </div>
+        <div id="tiktokHealthNotice" class="tiktok-notice-wrap hidden"></div>
+        <div id="tiktokHealthSignals" class="tiktok-signals hidden"></div>
+        <div class="table-wrap">
+          <table class="tiktok-table">
+            <thead id="tiktokHealthHead"></thead>
+            <tbody id="tiktokHealthBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+
+    <section id="view-tiktok-creators" class="view-section hidden">
+      <section id="tiktokCreatorsSummary" class="kpi-grid hidden"></section>
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>TikTok 达人概览</h2>
+            <p>达人的粉丝数、带来的 GMV 与 GPM。GPM 是效率指标 —— 达人体量差很多，只看绝对值会误判。</p>
+          </div>
+          <div class="panel-actions">
+            <label class="tiktok-shop-picker">TikTok 店铺
+              <select id="tiktokCreatorsSelect">
+                <option value="">尚未接入店铺</option>
+              </select>
+            </label>
+
+            <button id="tiktokCreatorsSyncBtn" class="ghost" type="button">同步达人</button>
+            <button id="tiktokCreatorsRefreshBtn" class="ghost" type="button">刷新</button>
+          </div>
+        </div>
+        <div id="tiktokCreatorsNotice" class="tiktok-notice-wrap hidden"></div>
+        <div class="table-wrap">
+          <table class="tiktok-table">
+            <thead id="tiktokCreatorsHead"></thead>
+            <tbody id="tiktokCreatorsBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+          </table>
+        </div>
+      </section>
     </section>
 
     <section id="view-status" class="view-section hidden">
@@ -370,7 +935,20 @@
             <h2>全部店铺数据状态</h2>
             <p>先看哪个国家 / 品牌 / 店铺出现同步或 Token 异常，再下钻单店详情。</p>
           </div>
-          <button id="refreshStatusPortfolioBtn" class="ghost" type="button">刷新全部</button>
+          <div class="panel-head-actions">
+            <!-- 导入是一件事，不是一个页面：它盖在数据状态之上，
+                 读者导完就回到这份状态表继续看。 -->
+            <button id="openStatusImportBtn" class="primary" type="button">导入数据</button>
+            <!-- 访客数据的导入是另一件事 ——
+                 平台的接口取不到它，只能从卖家中心的导出进来。 -->
+            <button id="openShopTrafficImportBtn" class="ghost" type="button">导入访客数据</button>
+            <!-- 广告报告的导入 ——
+                 「加入购物车」与「加入购物车车频率」开放平台的 Ads 接口里没有
+                 （2026-12-06 逐个端点实测过），
+                 只有卖家中心导出的那份报告里有。 -->
+            <button id="openSellerCentreAdImportBtn" class="ghost" type="button">导入广告报告</button>
+            <button id="refreshStatusPortfolioBtn" class="ghost" type="button">刷新全部</button>
+          </div>
         </div>
         <div class="table-wrap status-table-wrap">
           <table>
@@ -378,15 +956,46 @@
               <tr>
                 <th>国家</th>
                 <th>品牌</th>
-                <th>店铺</th>
-                <th>状态</th>
-                <th>最后同步</th>
-                <th>错误</th>
-                <th>提醒</th>
+                <th>店铺名称</th>
+                <th>类型</th>
+                <th>授权状态</th>
+                <th>操作</th>
               </tr>
             </thead>
             <tbody id="statusPortfolioRows">
-              <tr><td colspan="7" class="empty">读取店铺状态中…</td></tr>
+              <tr><td colspan="6" class="empty">读取店铺状态中…</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- 访客数据的导入历史 ——
+             数一旦看着不对，第一个要问的是「是哪一次导入把它放进去的」。
+             这一块答的就是那个。 -->
+        <div class="panel-head">
+          <div>
+            <h2>访客数据导入历史</h2>
+            <p>访客数据只能从卖家中心的导出进来 —— 平台的接口取不到。这里记着每一次导入：哪个文件、哪一家店、盖掉了多少天。</p>
+          </div>
+          <div class="panel-head-actions">
+            <button id="refreshTrafficImportHistoryBtn" class="ghost" type="button">刷新</button>
+          </div>
+        </div>
+        <div class="table-wrap status-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>时间</th>
+                <th>店铺</th>
+                <th>文件</th>
+                <th>认店方式</th>
+                <th>覆盖区间</th>
+                <th>天数</th>
+                <th>覆盖 / 新增</th>
+                <th>导入人</th>
+              </tr>
+            </thead>
+            <tbody id="trafficImportHistoryRows">
+              <tr><td colspan="8" class="empty">还没有导入记录。</td></tr>
             </tbody>
           </table>
         </div>
@@ -401,6 +1010,8 @@
           </div>
           <button id="refreshStatusBtn" class="ghost" type="button">刷新单店</button>
         </div>
+        <div id="scheduleInfo" class="schedule-info hidden"></div>
+        <div id="timezoneInfo" class="schedule-info hidden"></div>
         <div id="sourceStatusGrid" class="source-status-grid"></div>
 
         <div class="history-coverage-head">
@@ -416,6 +1027,7 @@
         <div id="systemWarnings" class="system-warnings hidden"></div>
       </section>
     </section>
+    </main>
   </div>
 
   <template id="diagnosisTemplate">
@@ -501,7 +1113,151 @@
   <script src="/i18n-v1.js" defer></script>
   <script src="/shopee-metric-labels.js" defer></script>
   <script src="/currency-format-v1.js" defer></script>
+  <script src="/country-names-v1.js" defer></script>
   <script src="/app.js" defer></script>
+  <script src="/funnel-ui-v1.js" defer></script>
+  <script src="/shop-health-ui-v1.js" defer></script>
+  <script src="/shop-content-ui-v1.js" defer></script>
+  <script src="/shop-orders-ui-v1.js" defer></script>
+  <script src="/shop-connections-ui-v1.js" defer></script>
+  <script src="/seller-centre-ad-import-ui.js" defer></script>
+  <script src="/platform-connections-ui-v1.js" defer></script>
+  <script src="/tiktok-ui-v1.js" defer></script>
   <script src="/ad-group-import-async.js" defer></script>
+  <script src="/shop-traffic-import-ui.js" defer></script>
+  <script src="/docs-menu-v1.js" defer></script>
+  <!-- 点订单号弹窗：订单信息 + 商品明细 + 费用拆分。
+       费用是点开时由后端实时向 Shopee ERP 结算接口取的，抓不到只写原因。 -->
+  <div id="orderDetailModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="订单明细">
+    <section class="ad-group-modal order-detail-modal">
+      <div class="panel-head">
+        <div><h2 id="orderDetailTitle">订单明细</h2><p id="orderDetailSource">正在向平台取数…</p></div>
+        <button id="closeOrderDetailBtn" class="ghost" type="button">关闭</button>
+      </div>
+      <div id="orderDetailBody" class="order-detail-body"></div>
+    </section>
+  </div>
+
+  <!-- 编辑店铺档案（3PF 场景：区分同账号下的多家店）。
+       改的是系统里记着的东西，不动平台上的店铺与授权。 -->
+  <div id="shopProfileEditModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="编辑店铺档案">
+    <section class="ad-group-modal shop-profile-edit-modal">
+      <div class="panel-head">
+        <div><h2 id="shopProfileEditTitle">编辑店铺档案</h2><p id="shopProfileEditSub"></p></div>
+        <button id="closeShopProfileEditBtn" class="ghost" type="button">关闭</button>
+      </div>
+      <form id="shopProfileEditForm" class="shop-profile-edit-form">
+        <div class="shop-profile-edit-grid">
+          <label><span id="shopProfileEditLabelDisplayName">显示名称</span>
+            <input id="shopProfileEditDisplayName" name="displayName" type="text" maxlength="120" required></label>
+          <label><span id="shopProfileEditLabelBrandCode">品牌代码</span>
+            <input id="shopProfileEditBrandCode" name="brandCode" type="text" maxlength="40" required></label>
+          <label><span id="shopProfileEditLabelBrandName">品牌名称</span>
+            <input id="shopProfileEditBrandName" name="brandName" type="text" maxlength="80"></label>
+          <label><span id="shopProfileEditLabelCountryCode">国家/地区代码</span>
+            <input id="shopProfileEditCountryCode" name="countryCode" type="text" maxlength="2" required></label>
+          <label class="shop-profile-edit-wide"><span id="shopProfileEditLabelAccountGroup">卖家账号分组</span>
+            <input id="shopProfileEditAccountGroup" name="accountGroup" type="text" maxlength="120"
+                   placeholder="redragonos3pf.my">
+            <small id="shopProfileEditAccountGroupHint"></small></label>
+          <label class="shop-profile-edit-wide"><span id="shopProfileEditLabelNote">备注</span>
+            <input id="shopProfileEditNote" name="note" type="text" maxlength="200"></label>
+          <label class="shop-profile-edit-check"><input id="shopProfileEditActive" name="active" type="checkbox">
+            <span id="shopProfileEditLabelActive">启用这家店</span></label>
+        </div>
+        <div class="shop-profile-edit-actions">
+          <span id="shopProfileEditStatus" class="shop-profile-edit-status"></span>
+          <button type="button" id="shopProfileEditCancelBtn" class="ghost">取消</button>
+          <button type="submit" id="shopProfileEditSaveBtn" class="primary">保存</button>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <div id="adGroupImportModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="批量导入广告组">
+        <section class="ad-group-modal"><div class="panel-head"><div><h2>批量导入广告组</h2><p>支持广告组 Performance 报表和 Operation Log 操作记录（中/英文），可混合选择；先 Preview，全部通过范围校验后再确认。</p></div><button id="closeAdGroupImportBtn" class="ghost" type="button">关闭</button></div>
+          <!-- 导入必须落到一个具体的店铺上。
+               原来这里没有选择，脚本读页面上的店铺下拉；读不到就退化成
+               shop_id=1 —— 数据会悄悄进到别的店里。 -->
+          <div class="ad-group-target">
+            <label for="adGroupTargetShop">导入到哪个店铺</label>
+            <select id="adGroupTargetShop">
+              <option value="">请选择店铺…</option>
+            </select>
+            <p class="ad-group-target-note" id="adGroupTargetNote">选中的店铺决定这份数据记在谁的名下。</p>
+          </div>
+          <label id="adGroupDropzone" class="ad-group-dropzone">拖拽或选择 Performance / Operation Log CSV / XLSX 文件<input id="adGroupFile" type="file" multiple accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
+          <div class="ad-group-import-controls"><button id="adGroupPreviewBtn" class="ghost" type="button">Preview 全部文件</button><button id="adGroupImportBtn" class="primary" type="button" disabled>确认批量导入</button><button id="adGroupResumeBtn" class="ghost hidden" type="button">继续导入未完成文件</button></div>
+          <div id="adGroupBatchRows" class="ad-group-batch-list empty-inline">尚未选择文件。Preview 不会写入数据。</div>
+          <div id="adGroupOnboarding" class="ad-group-scope-gate hidden"><strong>注册新店铺 · Manual Import Only</strong><p id="adGroupScopeNotice"></p><div class="ad-group-scope-controls"><input id="adGroupCountry" placeholder="国家 *（例如 MY）"><input id="adGroupBrand" placeholder="品牌 *"><input id="adGroupOperatorLabel" placeholder="内部显示名称（可选）"><button id="adGroupRegisterImportOnlyBtn" class="ghost" type="button">注册店铺并继续</button></div></div>
+          <div id="adGroupImportResult" class="product-ad-detail empty-inline"></div>
+        </section>
+      </div>
+
+  <!-- 访客数据的导入 ——
+       平台的开放接口取不到访客（实测过两个应用类别），
+       所以它只能从卖家中心的导出进来。 -->
+  <div id="shopTrafficImportModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="导入访客数据">
+    <section class="ad-group-modal">
+      <div class="panel-head">
+        <div>
+          <h2>导入访客数据</h2>
+          <p>上传卖家中心的「店铺数据（Shop Statistics）」报表 —— 访客数、商品点击、转化率在里面。可以一次选好几份，先逐份预览、认店，确认了才写入。</p>
+        </div>
+        <button id="closeShopTrafficImportBtn" class="ghost" type="button">关闭</button>
+      </div>
+      <div class="ad-group-target">
+        <label for="shopTrafficTargetShop">导入到哪个店铺</label>
+        <select id="shopTrafficTargetShop">
+          <option value="">按文件名自动认店</option>
+        </select>
+        <p class="ad-group-target-note">★ 卖家中心的店铺数据报表里没有店铺 ID，店名只在文件名里 ——
+          <strong>所以默认按文件名认</strong>，认得出就自己认，认不出会让你选。
+          在这里选了店就是「都导到这一家」。</p>
+      </div>
+      <label id="shopTrafficDropzone" class="ad-group-dropzone">拖拽或选择店铺数据报表（XLSX / CSV）——<strong>可以一次选好几份</strong><input id="shopTrafficFile" type="file" multiple accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
+      <div class="ad-group-import-controls">
+        <button id="shopTrafficPreviewBtn" class="ghost" type="button">预览</button>
+        <button id="shopTrafficImportBtn" class="primary" type="button" disabled>确认导入</button>
+      </div>
+      <div id="shopTrafficPreview" class="ad-group-batch-list empty-inline">尚未选择文件。预览不会写入数据。</div>
+      <div id="shopTrafficResult" class="product-ad-detail empty-inline"></div>
+    </section>
+  </div>
+
+  <div id="sellerCentreAdImportModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="导入广告报告">
+    <section class="ad-group-modal">
+      <div class="panel-head">
+        <div>
+          <h2>导入广告报告</h2>
+          <p>上传卖家中心导出的广告报告 —— <strong>「加入购物车」与「加入购物车车频率」只有这份报告里有</strong>
+            （开放平台的 Ads 接口不给这两个字段，2026-12-06 逐个端点实测过）。先预览核对，确认了才写入。</p>
+        </div>
+        <button id="closeSellerCentreAdImportBtn" class="ghost" type="button">关闭</button>
+      </div>
+      <div class="ad-group-target">
+        <label for="sellerCentreAdShop">导入到哪个店铺</label>
+        <select id="sellerCentreAdShop"></select>
+        <label for="sellerCentreAdReport">是哪一种报告</label>
+        <select id="sellerCentreAdReport">
+          <option value="gms">全店推（GMS）广告报告</option>
+          <option value="product">商品广告报告（按广告组）</option>
+          <option value="overview">广告总览报告</option>
+        </select>
+        <label for="sellerCentreAdCampaign">Campaign 号</label>
+        <input id="sellerCentreAdCampaign" type="text" inputmode="numeric" placeholder="文件名里也有，可以直接抄" autocomplete="off" />
+        <p class="ad-group-target-note">★ 文件名里带着店号与 campaign 号，所以<strong>先预览、后写入</strong> ——
+          预览会核对一遍，对不上就写不进去。导入是<strong>覆盖</strong>那几天的。</p>
+      </div>
+      <label id="sellerCentreAdDropzone" class="ad-group-dropzone">选择卖家中心导出的广告报告（XLSX / CSV）<input id="sellerCentreAdFile" type="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
+      <div class="ad-group-import-controls">
+        <button id="sellerCentreAdPreviewBtn" class="ghost" type="button">预览</button>
+        <button id="sellerCentreAdImportBtn" class="primary" type="button" disabled>确认导入</button>
+      </div>
+      <div id="sellerCentreAdPreview" class="ad-group-batch-list empty-inline">尚未选择文件。预览不会写入数据。</div>
+      <div id="sellerCentreAdResult" class="product-ad-detail empty-inline"></div>
+    </section>
+  </div>
+
 </body>
 </html>

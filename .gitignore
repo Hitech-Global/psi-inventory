@@ -31,3 +31,9 @@ shopee-analytics/deploy/desktop/*.dump
 
 # 嵌入式 PostgreSQL 测试运行时（zonky pg16-binaries），约 1.3GB 可再生成的下载产物
 .pgtest/
+
+# ★ 生产机自助命令的投放文件 —— 可能内嵌凭据，绝不能进仓库
+生产机-*.txt
+生产机-*.cmd
+# 同理，任何名字里带「粘贴执行」的投放文件
+*粘贴执行*.txt

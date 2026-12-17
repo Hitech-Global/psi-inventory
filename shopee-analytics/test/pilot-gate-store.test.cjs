@@ -79,7 +79,12 @@ assert.deepStrictEqual(artifact.failedGates, []);
 
 const written = writePilotGateArtifact(artifact, { dir: tmpDir });
 assert.ok(fs.existsSync(written), 'artifact 必须落盘');
-assert.strictEqual(fs.statSync(written).mode & 0o777, 0o600, 'artifact 必须 0600 权限');
+// ★ 只在 POSIX 平台断言 0600 —— Windows 没有 POSIX 权限位，
+//   fs.statSync().mode 在那里不反映 chmod 的语义（实测返回 0666），
+//   断言必然失败。CI 在 Ubuntu 上跑，会真正校验这一条。
+if (process.platform !== 'win32') {
+  assert.strictEqual(fs.statSync(written).mode & 0o777, 0o600, 'artifact 必须 0600 权限');
+}
 const readBack = readPilotGateArtifact(111, { dir: tmpDir });
 assert.strictEqual(readBack.shopId, 111);
 assert.strictEqual(readBack.pass, true);

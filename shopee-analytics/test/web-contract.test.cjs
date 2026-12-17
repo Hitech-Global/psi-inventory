@@ -41,8 +41,9 @@ for (const required of [
   'shopSelect',
   'portfolioDiagnosisRows',
   'storeSummary',
-  'storeErpAction',
-  'storeBrandPortalAction',
+  'storeBiStatus',
+  'funnelHead',
+  'funnelBody',
   'storeTrendRows',
   'storeSkuRows',
   'campaignRows',
@@ -116,6 +117,50 @@ assert(app.includes('当前卡点'), 'maturity UI must explain blockers');
 assert(app.includes('主力连续率'), 'maturity UI must expose leader continuity');
 assert(app.includes('扩量 ROAS 保持'), 'maturity UI must expose scale resilience');
 assert(app.includes("maturityEvidence['") === false, 'maturity evidence should use explicit helper keys, not dynamic unsafe selector logic');
+
+// ── 店铺下拉的文案 ────────────────────────────────────────────
+//
+// ★ 平台标记要在 —— 两个平台的店铺 ID 体系不同，
+//   不标出来，读者看到「Shop 1200242732」分不清它是哪个平台的店。
+assert(app.includes('[Shopee] '), 'shop dropdown must tag the platform of each shop');
+// ★ 但**不能**显示内部字段来源标注（「(operator label)」）——
+//   operator_label 是「运营方自己给店起的名字」这个实现细节，
+//   读者要的是店名和 Shop ID，不是这个名是从哪个字段来的。
+assert(!app.includes('(operator label)'), 'shop dropdown must not expose internal field-source notes');
+
+
+// ── 数据健康页的令牌卡片 ─────────────────────────────────────
+//
+// ★ 卡片只列**后台真实存在的应用**。
+//   以前列着 STORE_OPS —— 而 Shopee 后台里没有这个应用：
+//   没有 partner、没有令牌、不在 ROLE_TO_BACKEND 里。
+//   于是页面上永远挂着一张「STORE_OPS Token 未配置」，
+//   读者以为要去配置点什么，其实那个角色压根不存在。
+const { ROLE_TO_BACKEND } = require('../src/backend-applications');
+const roleListMatch = app.match(/const requiredRoles = \[([^\]]+)\];/);
+assert(roleListMatch, 'the data-health page must list the roles it shows token cards for');
+const shownRoles = roleListMatch[1].split(',').map(part => part.trim().replace(/^['"]|['"]$/g, ''));
+for (const role of shownRoles) {
+  assert.ok(ROLE_TO_BACKEND[role],
+    `the token card list must not show ${role}: it is not an application on the platform`);
+}
+assert(!shownRoles.includes('STORE_OPS'),
+  'STORE_OPS is not an application on the platform; a card for it can only mislead');
+
+
+// ── 促销的「最新数据」不能是未来日期 ──────────────────────────
+//
+// ★ 券是一段活动区间（start_time ~ end_time）。
+//   拿 end_time 会显示「最远的一张券到什么时候结束」——
+//   实测有券的活动到 2027-02，于是「最新数据」写着 2027-02-28，
+//   看着像数据是 2027 年的，其实只是某张券还没到期。
+//   改成活动**开始**日就落在合理区间里，也不会误导。
+const queryRepository = fs.readFileSync(
+  path.join(__dirname, '..', 'src', 'query-repository.js'), 'utf8');
+assert(!/MAX\(voucher_end\)/.test(queryRepository),
+  "the promotion card must not report the latest voucher END date — it can be a future date");
+assert(queryRepository.includes('MAX(voucher_start)'),
+  'the promotion card must report the latest voucher START date');
 
 console.log(
   `shopee web contract tests: ok (${htmlIds.size} ids, ${staticIdSelectors.size} static selectors)`,

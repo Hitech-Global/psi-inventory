@@ -5,6 +5,7 @@ const fsp = fs.promises;
 const os = require('os');
 const path = require('path');
 const { createAnalyticsPool } = require('./pg');
+const { maintenanceRequested } = require('./deploy-maintenance');
 const { ShopeeAdPromotionRepository } = require('./ad-promotion-repository');
 const { ShopeeShopScopeRepository } = require('./shop-scope-repository');
 const { ShopeeAdGroupImportJobRepository } = require('./ad-group-import-job-repository');
@@ -163,6 +164,7 @@ async function runWorker({ env = process.env } = {}) {
   console.log(`[Ad Group Import Worker] ready pid=${process.pid} concurrency=1 tmp=${tmpDir}`);
   try {
     while (!stopping) {
+      if (maintenanceRequested('ad-import-worker')) { await sleep(pollMs); continue; }
       const now = Date.now();
       if (now - lastCleanup > 15 * 60 * 1000) {
         await cleanupTemp({ jobRepository, tmpDir }).catch(error => console.warn('[Ad Group Import Worker] cleanup failed:', error.message));

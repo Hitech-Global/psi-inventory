@@ -183,6 +183,57 @@ assert(
     '非法退避参数必须报错'
   );
 
+  // ---- 网络层的失败也要重试 ------------------------------------------------
+  //
+  // ★ 这是被一次真事故逼出来的 ——
+  //   2026-12-06 给 Redragon Indonesia OS 补联盟历史时，
+  //   30 天的活跑到第 31 天，一个 fetch failed，整段中断。
+  //   而 fetch 抛出来的网络错误**没有 status**，
+  //   原来的判定 `!Number.isFinite(status) → false`
+  //   于是它不重试 —— 直接把剩下的天全丢了。
+  //
+  // ★ 请求压根没发出去，重发一次是安全的。
+  for (const message of [
+    'fetch failed',
+    'read ECONNRESET',
+    'connect ECONNREFUSED 127.0.0.1:443',
+    'ETIMEDOUT',
+    'socket hang up',
+  ]) {
+    assert.strictEqual(isRetryableError(new Error(message)), true,
+      `网络层的失败必须重试：${message}`);
+  }
+
+  // ★ 但平台自己的错误不能重试 ——
+  //   它们带着 kind 与 code，重发没有意义。
+  assert.strictEqual(isRetryableError(Object.assign(new Error('forbidden'), {
+    status: 403, code: 'forbidden', kind: 'SHOPEE_API_ERROR',
+  })), false, '平台拒绝的请求不得重试');
+
+  assert.strictEqual(isRetryableError(Object.assign(new Error('bad param'), {
+    status: 400, code: 'error_param', kind: 'SHOPEE_API_ERROR',
+  })), false, '参数不对不得重试');
+
+  // ★ 而「没有状态也没有消息」的也当作网络问题 ——
+  //   宁可多重试一次，也不要因为一个说不清的错误把几十天的回填打断。
+  assert.strictEqual(isRetryableError(new Error('')), true,
+    '说不清的失败宁可重试');
+
+  // ★ 4xx 与 5xx 的老规矩不变
+  assert.strictEqual(isRetryableError(Object.assign(new Error('x'), { status: 429 })), true);
+  assert.strictEqual(isRetryableError(Object.assign(new Error('x'), { status: 503 })), true);
+  assert.strictEqual(isRetryableError(Object.assign(new Error('x'), { status: 404 })), false);
+
+  // ★ 真的重试一次看看
+  let attempts = 0;
+  const recovered = await withRateLimitRetry(async () => {
+    attempts += 1;
+    if (attempts < 3) throw new Error('fetch failed');
+    return 'ok';
+  }, { baseDelayMs: 1, maxDelayMs: 5, random: () => 0 });
+  assert.strictEqual(recovered, 'ok', '网络失败后应当重试到成功');
+  assert.strictEqual(attempts, 3, '应当重试到第三次才成功');
+
   assert.strictEqual(DEFAULT_MAX_ATTEMPTS, 4, '默认尝试次数必须是 4');
   console.log('shopee rate limit retry tests: ok');
 })().catch(error => {

@@ -5,6 +5,7 @@ const path = require('path');
 const express = require('express');
 const { createAnalyticsPool } = require('./pg');
 const { createShopeeAnalyticsRouter } = require('./http-router');
+const { readDeployStatus } = require('./deploy-status');
 const { createAdGroupImportAsyncRouter } = require('./ad-group-import-async-router');
 const { createProductAdsV2Router } = require('./product-ads-v2-router');
 const { createProductAdSellerCentreRouter } = require('./product-ad-seller-centre-router');
@@ -15,10 +16,28 @@ const { createBackupStatusProvider } = require('./backup-status');
 const { createConfiguredSkillProvider } = require('./skill-provider');
 const { createSkillRuntime } = require('./skill-runtime');
 const { ShopeeShopScopeRepository } = require('./shop-scope-repository');
+const { ShopeeShopHealthRepository } = require('./shop-health-repository');
+const { ShopeeShopBiRepository } = require('./shop-bi-repository');
+const { ShopeeReturnRepository } = require('./return-repository');
+const { ShopeeTokenRepository } = require('./token-repository');
+const { ShopeeOrderDetailService } = require('./order-detail-service');
+const { ShopeeOrderFeeRepository } = require('./order-fee-repository');
+const { TikTokQueryRepository } = require('./tiktok-query-repository');
 const { createFeishuAuth } = require('./feishu-auth');
 const { BrandPortalOAuthService } = require('./brand-portal-oauth-service');
+const { AppOAuthService } = require('./app-oauth-service');
 const { ErpOAuthService } = require('./erp-oauth-service');
+const { ShopOAuthService } = require('./shop-oauth-service');
 const { TikTokOAuthService } = require('./tiktok-oauth-service');
+const { TikTokMarketingTokenRepository } = require('./tiktok-marketing-token-repository');
+const { TikTokMarketingOAuthService } = require('./tiktok-marketing-oauth-service');
+const { TikTokMarketingSyncRunner } = require('./tiktok-marketing-sync-runner');
+const { TikTokClient } = require('./tiktok-client');
+const { TikTokTokenRepository } = require('./tiktok-token-repository');
+const { TikTokCreatorRepository, TikTokCreatorSyncRunner } = require('./tiktok-creator-repository');
+const { TikTokHealthService } = require('./platforms/tiktok-health-service');
+const { loadMasterKey } = require('./token-crypto');
+const { loadTikTokRateLimitRetryOptions } = require('./tiktok-token-manager');
 const { createReviewerAuth, ROLE_REVIEWER } = require('./reviewer-auth');
 
 function resolveBindAddress(env = process.env) {
@@ -38,6 +57,38 @@ function resolvePort(env = process.env) {
   return value;
 }
 
+/**
+ * Write the revision into the page.
+ *
+ * The page carries a mark saying which revision of the script it is for,
+ * and the script compares that with what the server reports. When they
+ * differ, the browser is holding a cached copy and the page says so.
+ *
+ * The two attributes of the tag may be written in either order, and no
+ * single pattern covers both — so the tag is found by name and its
+ * content is rewritten wherever it sits. That is not fussiness: it was
+ * written one way here and the other way in the file, and the mark
+ * silently stayed as it was.
+ *
+ * @param {string} html the page
+ * @param {string} revision the revision this server is running
+ * @returns {string} the page with the mark written in
+ */
+function writeScriptRevision(html, revision) {
+  let out = String(html || '').replace(
+    /<meta\b[^>]*\bname="app-script-revision"[^>]*>/i,
+    tag => tag.replace(/(\bcontent=")[^"]*(")/i, `$1${revision}$2`),
+  );
+  // A page without the mark cannot be compared with anything.
+  if (!/name="app-script-revision"/i.test(out)) {
+    out = out.replace(
+      /(<body[^>]*>)/i,
+      `$1<meta name="app-script-revision" content="${revision}">`,
+    );
+  }
+  return out;
+}
+
 function createApp({ pool, skillProvider = null, importJobPool = null }) {
   const app = express();
   app.disable('x-powered-by');
@@ -52,21 +103,136 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
     runAdGroupSkillAnalysis,
   } = createSkillRuntime({ pool, skillProvider });
   const shopScopeRepository = new ShopeeShopScopeRepository({ pool });
+  const shopHealthRepository = new ShopeeShopHealthRepository({ pool });
+  // ERP 那一套的读：店铺经营数据与退货。
+  const shopBiRepository = new ShopeeShopBiRepository({ pool });
+  const returnRepository = new ShopeeReturnRepository({ pool });
+  // 令牌表 —— 页面要能说出「这家店到底接没接这个应用」，
+  // 就得去问令牌本身，而不是拿「有没有读数」当答案。
+  const shopeeTokenRepository = new ShopeeTokenRepository({
+    pool,
+    masterKey: loadMasterKey(process.env),
+  });
+  // 订单明细弹窗：费用拆分走 ERP 的结算接口 ——
+  //   先读每日抓存的那份（shopee_order_fees），读不到才现抓一次。
+  const orderFeeRepository = new ShopeeOrderFeeRepository({ pool });
+  const orderDetailService = new ShopeeOrderDetailService({
+    pool,
+    tokenRepository: shopeeTokenRepository,
+    feeRepository: orderFeeRepository,
+  });
+  // TikTok 数据查询：落库层只管写，查询要单独一个 repository。
+  const tiktokQueryRepository = new TikTokQueryRepository({ pool });
   const backupStatusProvider = createBackupStatusProvider();
-  const reviewerAuth = createReviewerAuth();
+  // ★ 通行证要在库里查 ——
+  //   所以这个得拿到 pool。
+  const reviewerAuth = createReviewerAuth({ pool });
   const feishuAuth = createFeishuAuth({ pool, reviewerAuth });
   const brandPortalOAuthService = new BrandPortalOAuthService({ pool });
+  // The applications that came after the shop side and the ERP: the
+  // affiliate marketing, the videos, the online shops, the operations
+  // brain and the order analysis. They are authorized the same way, so
+  // one service does it for whichever one asked.
+  const appOAuthService = new AppOAuthService({ pool });
   const erpOAuthService = new ErpOAuthService({ pool });
+  // The videos and the livestreams: each its own partner, each connected
+  // the way a shop is connected to the returns role.
+  const shopOAuthService = new ShopOAuthService({ pool });
   const tiktokOAuthService = new TikTokOAuthService({ pool });
+
+  // TikTok Marketing API（广告线）：与 Shop 侧完全独立的凭据域。
+  // 独立的应用 ID/密钥、独立的授权流程、独立的 24 小时 token 与刷新调度。
+  const tiktokMarketingTokenRepository = new TikTokMarketingTokenRepository({ pool });
+  const tiktokMarketingOAuthService = new TikTokMarketingOAuthService({
+    tokenRepository: tiktokMarketingTokenRepository,
+  });
+  const tiktokMarketingSyncRunner = new TikTokMarketingSyncRunner({
+    pool,
+    tokenRepository: tiktokMarketingTokenRepository,
+  });
+
+  // TikTok Shop Open API 侧的服务：健康（SPS）与达人（Affiliate）。
+  // ★ 与上面的 Marketing API 是两套凭据 —— 这里的客户端要签名、
+  //   头是 x-tts-access-token，走的是 app_key/app_secret。
+  const tiktokTokenRepository = new TikTokTokenRepository({ pool, masterKey: loadMasterKey(process.env) });
+  const tiktokShopClient = new TikTokClient({
+    appKey: String(process.env.TIKTOK_APP_KEY || ''),
+    appSecret: String(process.env.TIKTOK_APP_SECRET || ''),
+    retryOptions: loadTikTokRateLimitRetryOptions(process.env),
+  });
+  const tiktokHealthService = new TikTokHealthService({
+    client: tiktokShopClient,
+    tokenRepository: tiktokTokenRepository,
+  });
+  const tiktokCreatorRepository = new TikTokCreatorRepository({ pool });
+  const tiktokCreatorSyncRunner = new TikTokCreatorSyncRunner({
+    pool,
+    creatorRepository: tiktokCreatorRepository,
+    client: tiktokShopClient,
+    tokenRepository: tiktokTokenRepository,
+  });
+
+  // The version this server is running.
+  //
+  // It has to be settled before the routes are mounted, because the
+  // health endpoint answers with it — and the page compares that answer
+  // against the mark in the page to tell whether the script the browser
+  // has is the current one.
+  //
+  // A browser caches the script, and the page has no way of telling that
+  // it is looking at yesterday's copy. Without this it would show a
+  // message that was changed days ago and leave the reader to guess
+  // whether anything had been done at all.
+  const assetVersion = Date.now().toString(36);
+  const scriptRevision = assetVersion;
 
   // Docker/host health checks must remain available before auth middleware.
   // This endpoint exposes no shop, user, or business data.
   app.get('/api/shopee-analytics/health', (req, res) => {
-    res.json({ ok: true, module: 'shopee-analytics', mode: 'read-only' });
+    // The revision this server is running. The page compares it with the
+    // mark in the page to tell whether the script the browser has is the
+    // current one — a cached script cannot tell that by itself.
+    res.json({
+      ok: true,
+      module: 'shopee-analytics',
+      mode: 'read-only',
+      scriptRevision,
+    });
   });
+  // ★ 介绍页的短地址 ——
+  //   后台那个框里登记「产品网址」时，
+  //   一个不带 .html 的地址比带后缀的更像产品网址。
+  app.get('/about', (req, res) => {
+    res.set('Cache-Control', 'no-cache');
+    res.redirect(301, '/about.html');
+  });
+
   app.get('/review', reviewerAuth.handleEntry);
   app.use('/api/shopee-review', reviewerAuth.router);
   app.use('/api/shopee-auth', feishuAuth.router);
+  // ★ 部署状态：**挂在登录墙外面** ——
+  //   它的用途正是「远程通道坏了的时候还能问一句线上到哪了」，
+  //   所以它必须在那条通道坏了之后依然可达。
+  // ★ 为什么可以放在墙外 ——
+  //   它只返回：部署到哪个 commit、最后一次部署的时间、部署日志的末尾若干行。
+  //   全都是**部署过程的元信息**，不含任何业务数据、店铺名、金额、令牌。
+  //   （对比：/shops、/funnel 那些仍然在墙后 —— 那些是业务数据。）
+  // ★ 刻意**没有**「从这里触发部署」——
+  //   那等于在公网上开一个能被猜到的远程执行入口。
+  app.get('/api/shopee-analytics/deploy/status', (req, res) => {
+    const status = readDeployStatus();
+    res.set('Cache-Control', 'no-cache');
+    res.json({
+      ok: true,
+      module: 'shopee-analytics',
+      deployed: Boolean(status.lastDeployedCommit),
+      lastDeployedCommit: status.lastDeployedCommit,
+      runningCommit: status.runningCommit,
+      lastLogAt: status.lastLogAt,
+      logTail: status.logTail,
+    });
+  });
+
   app.use('/api/shopee-analytics', feishuAuth.requireApiSession, feishuAuth.enforceShopAccess, (req, res, next) => {
     if (req.auth?.role === ROLE_REVIEWER && !['GET','HEAD','OPTIONS'].includes(req.method)) {
       res.status(403).json({ error:'REVIEW_READ_ONLY', message:'Shopee reviewer access is read-only.' });
@@ -91,6 +257,7 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
     repository,
     strategyRepository,
     queryRepository,
+    scriptRevision,
     adPromotionRepository,
     shopScopeRepository,
     backupStatusProvider,
@@ -98,19 +265,54 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
     runSkillAnalysis,
     runAdGroupSkillAnalysis,
     brandPortalOAuthService,
+    appOAuthService,
     erpOAuthService,
+    shopOAuthService,
     tiktokOAuthService,
+    shopHealthRepository,
+    shopBiRepository,
+    returnRepository,
+    shopeeTokenRepository,
+    tiktokQueryRepository,
+    tiktokMarketingOAuthService,
+    tiktokMarketingTokenRepository,
+    tiktokMarketingSyncRunner,
+    tiktokHealthService,
+    tiktokCreatorRepository,
+    tiktokTokenRepository,
+    tiktokCreatorSyncRunner,
+    orderDetailService,
   }));
 
   const webDir = path.join(__dirname, '..', 'web');
   const indexPath = path.join(webDir, 'index.html');
   const loginPath = path.join(webDir, 'login.html');
   const connectionsPath = path.join(webDir, 'connections.html');
-  const assetVersion = Date.now().toString(36);
   let indexHtml = fs.readFileSync(indexPath, 'utf8');
   const loginHtml = fs.readFileSync(loginPath, 'utf8');
   const connectionsHtml = fs.readFileSync(connectionsPath, 'utf8');
-  for (const asset of ['/styles.css', '/shopee-metric-labels.js', '/app.js', '/ad-group-import-async.js']) {
+  // Put this version into the page, so the script can compare it with the
+  // one the server reports and say when the copy in the browser is old.
+  indexHtml = writeScriptRevision(indexHtml, scriptRevision);
+  // Every local script and stylesheet carries the version, so that a
+  // change to one of them is picked up rather than served from a
+  // browser's cache.
+  //
+  // The files the page leans on are named here, and the page is read as
+  // well: a file named in one place but missing from the other is a file
+  // the reader sees yesterday's version of, without knowing why.
+  const LOCAL_ASSETS = [
+    '/styles.css', '/i18n-v1.js', '/currency-format-v1.js',
+    '/shopee-metric-labels.js', '/app.js', '/ad-group-import-async.js',
+    '/shop-traffic-import-ui.js',
+    '/funnel-ui-v1.js', '/shop-health-ui-v1.js', '/shop-connections-ui-v1.js',
+    '/platform-connections-ui-v1.js', '/tiktok-ui-v1.js',
+  ];
+  const assets = new Set(LOCAL_ASSETS);
+  for (const match of indexHtml.matchAll(/(?:src|href)="(\/[a-z0-9._\/-]+\.(?:js|css))"/gi)) {
+    assets.add(match[1]);
+  }
+  for (const asset of assets) {
     indexHtml = indexHtml.replace(asset, `${asset}?v=${assetVersion}`);
   }
   const injectedScripts = [
@@ -121,6 +323,15 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
   ].map(src => `  <script src="${src}?v=${assetVersion}" defer></script>`).join('\n');
   indexHtml = indexHtml.replace('</body>', `${injectedScripts}\n</body>`);
 
+  // ★ 隐私政策的固定地址 /Privacy ——
+  //   应用审核（TikTok Shop 后台要登记这个 URL）、商户以及数据主体都必须能在
+  //   不登录的情况下读到它，所以这条路由挂在登录墙外面，并且保持这个地址本身，
+  //   不做重定向。内容是纯静态文档 web/privacy.html，没有业务数据、没有脚本。
+  app.get(['/Privacy', '/privacy'], (req, res) => {
+    res.set('Cache-Control', 'no-cache');
+    res.type('html').sendFile(path.join(webDir, 'privacy.html'));
+  });
+
   app.get('/login', (req, res) => {
     res.set('Cache-Control', 'no-store');
     res.type('html').send(loginHtml);
@@ -128,11 +339,23 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
   app.get('/auth/feishu/login', feishuAuth.handleLogin);
   app.get('/auth/feishu/callback', feishuAuth.handleCallback);
 
-  // 平台接入页：Shopee 与 TikTok 的开放平台授权入口。
-  // 与首页一样要求已登录，否则无法知道谁在操作授权。
+  // 平台接入：Shopee 与 TikTok 的开放平台授权入口。
+  //
+  // ★ 曾经这里是一整个独立页面 —— 读者要看授权状态，得离开正在看的东西，
+  //   走一个来回，回来时又是另一个页面。
+  // ★ 现在授权是在首页的一个窗口里做的：两个平台各占一页签，
+  //   看完关掉，人还在原来那页上。
+  //   这个地址仍然留着 —— 别人给过它一个链接 —— 但它把人送回首页，
+  //   顺便把那个窗口打开。
   app.get('/connections', feishuAuth.requireWebSession, (req, res) => {
     res.set('Cache-Control', 'no-store');
-    res.type('html').send(connectionsHtml);
+    // ★ 带 legacy 来的，是首页那个窗口根本不在时的兜底 ——
+    //   那时再把人送回首页只会绕圈，所以这一趟给回原来那个页面。
+    if (req.query.legacy) {
+      res.type('html').send(connectionsHtml);
+      return;
+    }
+    res.redirect(302, '/?panel=connections');
   });
 
   app.get(['/', '/index.html'], feishuAuth.requireWebSession, (req, res) => {
@@ -140,12 +363,40 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
     res.type('html').send(indexHtml);
   });
 
+  // ★★ 静态资源缓存（2026-12-14 实测优化）
+  //   之前所有静态资源都是 `Cache-Control: no-cache`，
+  //   于是**每次打开页面都要重新下载全部 716 KB 脚本**（16 个文件），
+  //   哪怕内容一个字都没变 —— 跨境链路上这一下就是好几秒。
+  //
+  //   为什么现在可以放心地长缓存：
+  //   index.html 里的静态资源引用**已经带版本号** `?v=<assetVersion>`，
+  //   而 assetVersion = Date.now().toString(36) —— **每次服务器启动都变**。
+  //   也就是说：文件内容变了 ⇒ 进程重启了 ⇒ 版本号变了 ⇒ URL 变了
+  //   ⇒ 浏览器必然重新下载。URL 没变就说明文件没变，缓存命中是对的。
+  //
+  //   ★ 只对**带 ?v= 的请求**开长缓存：
+  //     HTML 页面（about/privacy/login/connections）不带版本号，
+  //     它们的内容会随部署变，必须保持 no-cache，
+  //     否则用户会拿到旧页面引用旧脚本。
+  app.use((req, res, next) => {
+    const versioned = Boolean(req.query && req.query.v);
+    const isAsset = /\.(js|css|png|jpe?g|gif|svg|ico|woff2?|ttf|map)$/i.test(req.path);
+    if (versioned && isAsset) {
+      res.set('Cache-Control', 'public, max-age=31536000, immutable');
+    }
+    next();
+  });
+
   app.use(express.static(webDir, {
     etag: true,
     maxAge: 0,
     index: 'index.html',
     setHeaders(res) {
-      res.set('Cache-Control', 'no-cache');
+      // ★ 只在**还没设过**的时候才写 no-cache ——
+      //   上面那个中间件给带版本号的资源设了长缓存，这里不能把它覆盖掉。
+      if (!res.getHeader('Cache-Control')) {
+        res.set('Cache-Control', 'no-cache');
+      }
     },
   }));
 
@@ -199,4 +450,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { createApp, resolveBindAddress, resolvePort };
+module.exports = { createApp, resolveBindAddress, resolvePort, writeScriptRevision };
