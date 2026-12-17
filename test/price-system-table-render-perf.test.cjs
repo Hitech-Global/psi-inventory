@@ -340,3 +340,27 @@ test('category and price band grouping preserves row nodes and only sorts within
  assert.deepEqual(h.rows,original);
  assert.ok(original.every(r=>r.dataset.psGroupLabel===undefined));
 });
+
+test('grouping preference survives a fresh workspace and is isolated by user, scheme and currency',()=>{
+ const storage=new Map(),localStorage={getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,value)};
+ const first=setup(),second=setup();
+ const scheme={id:'redragon-shopee',currency:'IDR'};
+ for(const h of [first,second]){h.ctx.localStorage=localStorage;h.ctx.psCurrentCacheScope=()=> 'user-a';}
+ assert.equal(first.ctx.psWorkspaceGroupingPreference(scheme),'none');
+ first.ctx.psRememberWorkspaceGrouping(scheme,'band');
+ assert.equal(second.ctx.psWorkspaceGroupingPreference(scheme),'band');
+ assert.equal(second.ctx.psWorkspaceGroupingPreference({...scheme,id:'netac-shopee'}),'none');
+ assert.equal(second.ctx.psWorkspaceGroupingPreference({...scheme,currency:'THB'}),'none');
+ second.ctx.psCurrentCacheScope=()=> 'user-b';
+ assert.equal(second.ctx.psWorkspaceGroupingPreference(scheme),'none');
+ second.ctx.psRememberWorkspaceGrouping(scheme,'invalid');
+ assert.equal(second.ctx.psWorkspaceGroupingPreference(scheme),'none');
+});
+test('grouping preference works in memory if browser storage is unavailable',()=>{
+ const h=setup();h.ctx.psCurrentCacheScope=()=> 'user-a';
+ h.ctx.localStorage={getItem(){throw Error('blocked');},setItem(){throw Error('blocked');}};
+ const scheme={id:'test',currency:'IDR'};
+ assert.equal(h.ctx.psWorkspaceGroupingPreference(scheme),'none');
+ h.ctx.psRememberWorkspaceGrouping(scheme,'category');
+ assert.equal(h.ctx.psWorkspaceGroupingPreference(scheme),'category');
+});
