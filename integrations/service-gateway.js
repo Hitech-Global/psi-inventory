@@ -44,6 +44,13 @@ function createReadPool({env=process.env,Pool}={}){
  }
  return {read,async close(){closed=true;await pool.end()}};
 }
+// Fail closed on a misconfigured owner/service-role connection, even if its URL is supplied under the dedicated name.
+async function verifyGatewayDatabase(read){
+ const rows=await read("SELECT current_user AS role_name, current_setting('transaction_read_only') AS read_only, r.rolcanlogin, r.rolsuper, r.rolbypassrls, r.rolcreatedb, r.rolcreaterole, r.rolreplication, r.rolinherit, EXISTS(SELECT 1 FROM pg_auth_members m WHERE m.member=r.oid) AS has_parent_roles, EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p','v','m','f') AND (has_table_privilege(r.rolname,c.oid,'INSERT,UPDATE,DELETE,TRUNCATE') OR has_any_column_privilege(r.rolname,c.oid,'INSERT,UPDATE'))) AS can_write, has_column_privilege(r.rolname,'public.skus','standard_purchase_price','SELECT') AS purchase_price_access, has_column_privilege(r.rolname,'public.sales_records','order_no','SELECT') AS order_number_access, has_column_privilege(r.rolname,'public.wac_history','new_avg_cost','SELECT') AS wac_access FROM pg_roles r WHERE r.rolname=current_user",[]);
+ const r=rows.length===1?rows[0]:null;
+ if(!r||r.role_name!=='psi_mcp_reader'||r.read_only!=='on'||r.rolcanlogin!==true||r.wac_access!==true||['rolsuper','rolbypassrls','rolcreatedb','rolcreaterole','rolreplication','rolinherit','has_parent_roles','can_write','purchase_price_access','order_number_access'].some(k=>r[k]!==false))throw Error('GATEWAY_DATABASE_ROLE_UNSAFE');
+ await read('SELECT credential_id, token_hash, locations_json, countries_json FROM integration_credentials LIMIT 0',[]);
+}
 async function startGateway(env=process.env){
  if(env.PSI_INTEGRATIONS_GATEWAY_ENABLED!=='1')throw Error('Gateway explicitly disabled');
  const hosts=(env.PSI_INTEGRATIONS_GATEWAY_HOSTS||'').split(',').map(v=>v.trim()).filter(Boolean);
@@ -51,7 +58,7 @@ async function startGateway(env=process.env){
  const db=createReadPool({env});
  try{
   // Check the required schema without reading or logging any credential record.
-  await db.read('SELECT credential_id, token_hash, locations_json, countries_json FROM integration_credentials LIMIT 0',[]);
+  await verifyGatewayDatabase(db.read);
   const app=createServiceGateway({express:require('express'),read:db.read,allowedHosts:hosts,audit:e=>console.info('[PSI-GATEWAY]',JSON.stringify(e))});
   const server=app.listen(port,'0.0.0.0');
   server.on('error',()=>{db.close().finally(()=>{process.exitCode=1})});
@@ -61,4 +68,4 @@ async function startGateway(env=process.env){
  }catch(e){await db.close();throw e}
 }
 if(require.main===module)startGateway().catch(()=>{console.error('PSI gateway startup failed; check dedicated connection, schema and configuration');process.exitCode=1});
-module.exports={createServiceGateway,createReadPool,startGateway};
+module.exports={createServiceGateway,createReadPool,verifyGatewayDatabase,startGateway};
