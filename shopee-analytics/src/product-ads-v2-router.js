@@ -207,11 +207,12 @@ function createProductAdsV2Router({ pool }) {
       const startDate = requireIsoDate(req.query.start_date, 'start_date');
       const endDate = requireIsoDate(req.query.end_date, 'end_date');
       if (startDate > endDate) throw new Error('start_date must be <= end_date');
-      const [dbRows, evidenceRows, exactEvidence, attribution] = await Promise.all([
+      const [dbRows, evidenceRows, exactEvidence, attribution, hourly] = await Promise.all([
         repository.list({ shopId, startDate, endDate }),
         evidenceRepository.list({ shopId, startDate, endDate }),
         evidenceRepository.findExact({ shopId, startDate, endDate }),
         repository.attribution({ shopId, startDate, endDate }),
+        repository.hourlySummary({ shopId, startDate, endDate }),
       ]);
       const priority = { SHOPEE_PRODUCT_ADS_OVERVIEW_EXPORT: 1, USER_VERIFIED_SCREENSHOT: 2 };
       const dailyEvidence = new Map();
@@ -254,6 +255,7 @@ function createProductAdsV2Router({ pool }) {
         exactEvidence: exactEvidence ? { sourceFormat: exactEvidence.source_format, sourceRef: exactEvidence.source_ref, importedAt: exactEvidence.imported_at } : null,
         attribution: { ...attributed, unattributed },
         daily: rows,
+        hourly,
         summary,
       });
     } catch (error) {

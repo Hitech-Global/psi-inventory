@@ -96,6 +96,49 @@ class ShopeeProductAdsShopRepository {
     return { rowCount: rows.length };
   }
 
+  async hourlySummary({ shopId, startDate, endDate }) {
+    const result = await this.pool.query(
+      `SELECT hour,
+              SUM(impressions)::bigint AS impressions,
+              SUM(clicks)::bigint AS clicks,
+              SUM(expense) AS expense,
+              SUM(broad_gmv) AS broad_gmv,
+              SUM(broad_orders)::bigint AS broad_orders,
+              SUM(direct_gmv) AS direct_gmv,
+              SUM(direct_orders)::bigint AS direct_orders,
+              MAX(event_date)::text AS latest_event_date,
+              MAX(synced_at) AS last_synced_at
+       FROM shopee_ad_campaign_hourly
+       WHERE shop_id=$1 AND event_date BETWEEN $2 AND $3
+       GROUP BY hour
+       ORDER BY hour`,
+      [shopId, startDate, endDate],
+    );
+    return result.rows.map(row => {
+      const impressions = Number(row.impressions || 0);
+      const clicks = Number(row.clicks || 0);
+      const expense = row.expense == null ? null : Number(row.expense);
+      const broadGmv = row.broad_gmv == null ? null : Number(row.broad_gmv);
+      const directGmv = row.direct_gmv == null ? null : Number(row.direct_gmv);
+      return {
+        hour: Number(row.hour),
+        impressions,
+        clicks,
+        ctr: impressions ? clicks / impressions : 0,
+        expense,
+        cpc: expense != null && clicks ? expense / clicks : null,
+        broadGmv,
+        broadOrders: Number(row.broad_orders || 0),
+        broadRoas: expense && broadGmv != null ? broadGmv / expense : null,
+        directGmv,
+        directOrders: Number(row.direct_orders || 0),
+        directRoas: expense && directGmv != null ? directGmv / expense : null,
+        latestEventDate: row.latest_event_date || null,
+        lastSyncedAt: row.last_synced_at || null,
+      };
+    });
+  }
+
   async list({ shopId, startDate, endDate }) {
     const result = await this.pool.query(
       `SELECT shop_id,event_date::text AS event_date,impressions,clicks,ctr,direct_orders,broad_orders,direct_units,broad_units,direct_cvr,broad_cvr,direct_gmv,broad_gmv,expense,cpc,cost_per_conversion,cost_per_direct_conversion,direct_roas,broad_roas,direct_acos,broad_acos,raw_json,synced_at

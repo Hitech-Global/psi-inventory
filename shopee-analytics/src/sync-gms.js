@@ -264,6 +264,36 @@ async function syncGmsDay({ client, shopId, accessToken, campaignId, date, membe
   };
 }
 
+async function fetchGmsDeletedItems({ client, shopId, accessToken, pageSize = 100 }) {
+  if (!client || typeof client.shopRequest !== 'function') throw new Error('client.shopRequest is required');
+  const items = [];
+  let campaignId = null;
+  let pageNo = 1;
+  let pages = 0;
+  for (;;) {
+    const body = { page_no: pageNo, page_size: pageSize };
+    const payload = await client.shopRequest({
+      path: ENDPOINTS.adsDeletedGmsItems.path,
+      shopId: Number(shopId),
+      accessToken,
+      method: ENDPOINTS.adsDeletedGmsItems.method,
+      body,
+    });
+    pages += 1;
+    const response = unwrapResponse(payload);
+    if (response.campaign_id != null && campaignId == null) campaignId = Number(response.campaign_id);
+    const ids = Array.isArray(response.item_id_list) ? response.item_id_list : [];
+    items.push(...ids.map(Number).filter(id => Number.isSafeInteger(id) && id > 0));
+    if (!response.has_next_page || pages >= 50) break;
+    pageNo += 1;
+  }
+  return {
+    campaignId,
+    itemIds: Array.from(new Set(items)),
+    payload: { item_id_list: Array.from(new Set(items)) },
+  };
+}
+
 module.exports = {
   GMS_COST_FIXED_POINT_SCALE,
   toShopeeDate,
@@ -282,5 +312,6 @@ module.exports = {
   fetchAllGmsItemPerformanceWithRaw,
   fetchGmsCampaignPerformance,
   fetchGmsCampaignPerformanceWithRaw,
+  fetchGmsDeletedItems,
   syncGmsDay,
 };

@@ -1911,6 +1911,99 @@ class ShopeeQueryRepository {
     });
   }
 
+  async getCampaignSettingHistory({ shopId, campaignId, limit = 40 }) {
+    const safeLimit = Math.min(Math.max(Number(limit) || 40, 1), 200);
+    const result = await this.pool.query(
+      `SELECT observed_at,status,bidding_method,campaign_budget,target_roas,
+              raw_json->'common_info'->>'ad_name' AS ad_name,
+              raw_json->'common_info'->>'campaign_placement' AS campaign_placement,
+              raw_json->'manual_bidding_info'->>'enhanced_cpc' AS enhanced_cpc,
+              CASE WHEN jsonb_typeof(raw_json->'manual_bidding_info'->'selected_keywords')='array'
+                   THEN jsonb_array_length(raw_json->'manual_bidding_info'->'selected_keywords')
+                   ELSE 0 END AS selected_keyword_count
+       FROM shopee_ad_campaign_setting_history
+       WHERE shop_id=$1 AND campaign_id=$2
+       ORDER BY observed_at DESC
+       LIMIT $3`,
+      [shopId, campaignId, safeLimit],
+    );
+    const rows = result.rows.map(row => ({
+      observedAt: row.observed_at,
+      status: row.status,
+      biddingMethod: row.bidding_method,
+      campaignBudget: row.campaign_budget === null ? null : Number(row.campaign_budget),
+      targetRoas: row.target_roas === null ? null : Number(row.target_roas),
+      adName: row.ad_name || null,
+      campaignPlacement: row.campaign_placement || null,
+      enhancedCpc: row.enhanced_cpc === null || row.enhanced_cpc === undefined ? null : Number(row.enhanced_cpc),
+      selectedKeywordCount: Number(row.selected_keyword_count || 0),
+    }));
+    // 时间正序比较，给每条变化标出「改了什么」。
+    const chronological = rows.slice().reverse();
+    const changedByIndex = new Map();
+    for (let index = 0; index < chronological.length; index += 1) {
+      const current = chronological[index];
+      const previous = index > 0 ? chronological[index - 1] : null;
+      const changed = [];
+      if (previous) {
+        if (String(previous.status ?? '') !== String(current.status ?? '')) changed.push('status');
+        if (String(previous.biddingMethod ?? '') !== String(current.biddingMethod ?? '')) changed.push('biddingMethod');
+        if (String(previous.campaignBudget ?? '') !== String(current.campaignBudget ?? '')) changed.push('campaignBudget');
+        if (String(previous.targetRoas ?? '') !== String(current.targetRoas ?? '')) changed.push('targetRoas');
+      }
+      changedByIndex.set(current.observedAt instanceof Date ? current.observedAt.getTime() : String(current.observedAt), changed);
+    }
+    return rows.map(row => ({
+      ...row,
+      changedFields: changedByIndex.get(row.observedAt instanceof Date ? row.observedAt.getTime() : String(row.observedAt)) || [],
+    }));
+  }
+
+  async getShopHourlySummary({ shopId, startDate, endDate }) {
+    const result = await this.pool.query(
+      `SELECT hour,
+              SUM(impressions)::bigint AS impressions,
+              SUM(clicks)::bigint AS clicks,
+              SUM(expense) AS expense,
+              SUM(broad_gmv) AS broad_gmv,
+              SUM(broad_orders)::bigint AS broad_orders,
+              SUM(direct_gmv) AS direct_gmv,
+              SUM(direct_orders)::bigint AS direct_orders,
+              MAX(event_date)::text AS latest_event_date,
+              MAX(synced_at) AS last_synced_at
+       FROM shopee_ad_campaign_hourly
+       WHERE shop_id=$1 AND event_date BETWEEN $2 AND $3
+       GROUP BY hour
+       ORDER BY hour`,
+      [shopId, startDate, endDate],
+    );
+    return result.rows.map(row => {
+      const impressions = Number(row.impressions || 0);
+      const clicks = Number(row.clicks || 0);
+      const expense = row.expense == null ? null : Number(row.expense);
+      const broadGmv = row.broad_gmv == null ? null : Number(row.broad_gmv);
+      const broadOrders = Number(row.broad_orders || 0);
+      const directGmv = row.direct_gmv == null ? null : Number(row.direct_gmv);
+      const directOrders = Number(row.direct_orders || 0);
+      return {
+        hour: Number(row.hour),
+        impressions,
+        clicks,
+        ctr: impressions ? clicks / impressions : 0,
+        expense,
+        cpc: expense != null && clicks ? expense / clicks : null,
+        broadGmv,
+        broadOrders,
+        broadRoas: expense && broadGmv != null ? broadGmv / expense : null,
+        directGmv,
+        directOrders,
+        directRoas: expense && directGmv != null ? directGmv / expense : null,
+        latestEventDate: row.latest_event_date || null,
+        lastSyncedAt: row.last_synced_at || null,
+      };
+    });
+  }
+
   async listCampaignOverview({ shopId, startDate, endDate, campaignTypeNormalized = null }) {
     const result = await this.pool.query(
       `SELECT

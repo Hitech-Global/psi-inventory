@@ -4983,14 +4983,23 @@ function createShopeeAnalyticsRouter({
         return;
       }
 
-      const [latestSetting, items, daily, shopStrategy] = await Promise.all([
+      const [latestSetting, items, daily, hourly, settingHistory, shopStrategy] = await Promise.all([
         queryRepository.getLatestCampaignSetting({ shopId, campaignId }),
         queryRepository.listProductAdItems({ shopId, campaignId, endDate }),
         repository.loadCampaignDaily({ shopId, campaignId, startDate, endDate }),
+        typeof repository.loadCampaignHourly === 'function'
+          ? repository.loadCampaignHourly({ shopId, campaignId, startDate, endDate })
+          : Promise.resolve([]),
+        typeof queryRepository.getCampaignSettingHistory === 'function'
+          ? queryRepository.getCampaignSettingHistory({ shopId, campaignId })
+          : Promise.resolve([]),
         strategyRepository && typeof strategyRepository.getShopStrategy === 'function'
           ? strategyRepository.getShopStrategy(shopId)
           : Promise.resolve({ weeklyOrderReference: 25 }),
       ]);
+      const recommendedRoiMap = items.length && typeof queryRepository.getLatestRecommendedRoiMap === 'function'
+        ? await queryRepository.getLatestRecommendedRoiMap({ shopId, itemIds: items.map(item => item.itemId) })
+        : new Map();
 
       let breakEvenRoas = 0;
       let breakEvenByItem = {};
@@ -5014,6 +5023,7 @@ function createShopeeAnalyticsRouter({
         ...item,
         autoProductStatus: autoStatusMap.get(String(item.itemId)) || null,
         breakEvenRoas: breakEvenByItem[String(item.itemId)] || 0,
+        recommendedRoi: recommendedRoiMap.get(String(item.itemId)) || null,
       }));
 
       const performance = sumPerformance(daily);
@@ -5049,10 +5059,12 @@ function createShopeeAnalyticsRouter({
         } : null,
         diagnosis,
         items: detailedItems,
+        settingHistory: Array.isArray(settingHistory) ? settingHistory : [],
         daily: daily.map(row => ({
           eventDate: String(row.event_date).slice(0, 10),
           performance: sumPerformance([row]),
         })),
+        hourly: (Array.isArray(hourly) ? hourly : []).map(serializeHourlyRow),
         itemPerformanceAvailable: false,
         itemPerformanceNote: adType === 'auto'
           ? '当前接入的 Product Ads 日表现接口提供 Campaign 级数据；自动选品只展示真实 Membership/状态，不伪造 SKU 贡献。'
@@ -5091,7 +5103,7 @@ function createShopeeAnalyticsRouter({
       });
 
       const ids = analysis.diagnosis.items.map(item => item.itemId).filter(Boolean);
-      const [names, recommended, productCard, coverageContext, sellerEvidenceRows] = await Promise.all([
+      const [names, recommended, productCard, coverageContext, sellerEvidenceRows, dailyRows, hourlyRows, settingHistory, deletedItems] = await Promise.all([
         queryRepository.getCampaignItemNames({ shopId, itemIds: ids }),
         queryRepository.getLatestRecommendedRoiMap({ shopId, itemIds: ids }),
         queryRepository.getProductCardPeriodMap({ shopId, startDate, endDate, itemIds: ids }),
@@ -5099,6 +5111,16 @@ function createShopeeAnalyticsRouter({
         adPromotionRepository
           ? adPromotionRepository.list({ shopId, startDate, endDate, promotionType: 'SHOP_GMV_MAX', dataSource: 'MANUAL_IMPORT' })
           : [],
+        repository.loadCampaignDaily({ shopId, campaignId, startDate, endDate }),
+        typeof repository.loadCampaignHourly === 'function'
+          ? repository.loadCampaignHourly({ shopId, campaignId, startDate, endDate })
+          : Promise.resolve([]),
+        typeof queryRepository.getCampaignSettingHistory === 'function'
+          ? queryRepository.getCampaignSettingHistory({ shopId, campaignId })
+          : Promise.resolve([]),
+        typeof repository.loadGmsDeletedItems === 'function'
+          ? repository.loadGmsDeletedItems({ shopId })
+          : Promise.resolve([]),
       ]);
       const campaignSellerEvidence = aggregateGmsSellerEvidence(sellerEvidenceRows, startDate, endDate).get(campaignId) || null;
       const evidenceItems = campaignSellerEvidence?.items || {};
@@ -5126,6 +5148,14 @@ function createShopeeAnalyticsRouter({
         performanceItemCount: coverageContext.performanceItemCount,
       });
       analysis.dataQuality.storedItemCount = coverageContext.storedItemCount;
+      analysis.daily = (Array.isArray(dailyRows) ? dailyRows : []).map(row => ({
+        eventDate: String(row.event_date).slice(0, 10),
+        performance: sumPerformance([row]),
+      }));
+      analysis.hourly = (Array.isArray(hourlyRows) ? hourlyRows : []).map(serializeHourlyRow);
+      analysis.settingHistory = Array.isArray(settingHistory) ? settingHistory : [];
+      analysis.deletedItems = (Array.isArray(deletedItems) ? deletedItems : [])
+        .filter(item => item.campaignId == null || Number(item.campaignId) === campaignId);
       res.json(analysis);
     } catch (error) {
       next(error);
@@ -5336,6 +5366,32 @@ function createShopeeAnalyticsRouter({
   return router;
 }
 
+function serializeHourlyRow(row) {
+  const impressions = Number(row.impressions || 0);
+  const clicks = Number(row.clicks || 0);
+  const expense = row.expense == null ? null : Number(row.expense);
+  const broadGmv = row.broad_gmv == null ? null : Number(row.broad_gmv);
+  const directGmv = row.direct_gmv == null ? null : Number(row.direct_gmv);
+  return {
+    eventDate: String(row.event_date || '').slice(0, 10),
+    hour: Number(row.hour),
+    impressions,
+    clicks,
+    ctr: impressions ? clicks / impressions : 0,
+    expense,
+    cpc: expense != null && clicks ? expense / clicks : null,
+    broadGmv,
+    broadOrders: Number(row.broad_orders || 0),
+    broadRoas: expense && broadGmv != null ? broadGmv / expense : null,
+    directGmv,
+    directOrders: Number(row.direct_orders || 0),
+    directRoas: row.direct_roas != null
+      ? Number(row.direct_roas)
+      : (expense && directGmv != null ? directGmv / expense : null),
+    syncedAt: row.synced_at || null,
+  };
+}
+
 module.exports = {
   positiveInt,
   isoDate,
@@ -5349,5 +5405,6 @@ module.exports = {
   storeDetailMetrics,
   addSkuPeriodComparison,
   skuContributionSummary,
+  serializeHourlyRow,
   createShopeeAnalyticsRouter,
 };

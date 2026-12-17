@@ -32,6 +32,7 @@ const CASCADE_TABLES = [
   'shopee_ad_campaign_daily',
   'shopee_ad_campaign_hourly',
   'shopee_ad_item_daily',
+  'shopee_ad_gms_deleted_items',
   'shopee_recommended_roi_history',
   'shopee_orders',
   'shopee_order_items',

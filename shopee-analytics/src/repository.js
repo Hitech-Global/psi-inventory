@@ -198,6 +198,48 @@ class ShopeeAnalyticsRepository {
     );
   }
 
+  async upsertCampaignHourly({ shopId, campaignId, eventDate, hour, performance, rawJson = {}, queryable = this.pool }) {
+    const p = performance || {};
+    await queryable.query(
+      `INSERT INTO shopee_ad_campaign_hourly
+       (shop_id, campaign_id, event_date, hour, impressions, clicks, expense,
+        broad_gmv, broad_orders, direct_gmv, direct_orders, direct_roas, raw_json, synced_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,now())
+       ON CONFLICT (shop_id, campaign_id, event_date, hour) DO UPDATE SET
+        impressions=EXCLUDED.impressions,
+        clicks=EXCLUDED.clicks,
+        expense=EXCLUDED.expense,
+        broad_gmv=EXCLUDED.broad_gmv,
+        broad_orders=EXCLUDED.broad_orders,
+        direct_gmv=EXCLUDED.direct_gmv,
+        direct_orders=EXCLUDED.direct_orders,
+        direct_roas=EXCLUDED.direct_roas,
+        raw_json=EXCLUDED.raw_json,
+        synced_at=now()`,
+      [
+        shopId, campaignId, eventDate, hour,
+        p.impressions || 0, p.clicks || 0, p.expense || 0,
+        p.broadGmv ?? 0, p.broadOrders || 0, p.directGmv ?? null, p.directOrders || 0, p.directRoas ?? null,
+        JSON.stringify(rawJson || {}),
+      ],
+    );
+  }
+
+  async replaceGmsDeletedItems({ shopId, campaignId = null, itemIds = [], rawJson = {}, queryable = this.pool }) {
+    await queryable.query('DELETE FROM shopee_ad_gms_deleted_items WHERE shop_id=$1', [shopId]);
+    const ids = Array.from(new Set((itemIds || []).map(Number).filter(id => Number.isSafeInteger(id) && id > 0)));
+    for (const itemId of ids) {
+      await queryable.query(
+        `INSERT INTO shopee_ad_gms_deleted_items (shop_id, campaign_id, item_id, raw_json, synced_at)
+         VALUES ($1,$2,$3,$4::jsonb,now())
+         ON CONFLICT (shop_id, item_id) DO UPDATE SET
+          campaign_id=EXCLUDED.campaign_id, raw_json=EXCLUDED.raw_json, synced_at=now()`,
+        [shopId, campaignId, itemId, JSON.stringify(rawJson || {})],
+      );
+    }
+    return { itemCount: ids.length };
+  }
+
   async upsertItemDaily({ shopId, campaignId, itemId, eventDate, performance, rawJson = {}, queryable = this.pool }) {
     const p = performance || {};
     await queryable.query(
@@ -318,6 +360,34 @@ class ShopeeAnalyticsRepository {
       [shopId, campaignId, startDate, endDate],
     );
     return result.rows;
+  }
+
+  async loadCampaignHourly({ shopId, campaignId, startDate, endDate }) {
+    const result = await this.pool.query(
+      `SELECT * FROM shopee_ad_campaign_hourly
+       WHERE shop_id=$1 AND campaign_id=$2 AND event_date BETWEEN $3 AND $4
+       ORDER BY event_date ASC, hour ASC`,
+      [shopId, campaignId, startDate, endDate],
+    );
+    return result.rows;
+  }
+
+  async loadGmsDeletedItems({ shopId }) {
+    const result = await this.pool.query(
+      `SELECT d.item_id, d.campaign_id, d.synced_at, p.item_name, p.item_sku
+       FROM shopee_ad_gms_deleted_items d
+       LEFT JOIN shopee_products p ON p.shop_id=d.shop_id AND p.item_id=d.item_id
+       WHERE d.shop_id=$1
+       ORDER BY d.item_id`,
+      [shopId],
+    );
+    return result.rows.map(row => ({
+      itemId: Number(row.item_id),
+      campaignId: row.campaign_id == null ? null : Number(row.campaign_id),
+      itemName: row.item_name || null,
+      itemSku: row.item_sku || null,
+      syncedAt: row.synced_at,
+    }));
   }
 
   async loadMembershipItemIds({ shopId, campaignId, eventDate }) {

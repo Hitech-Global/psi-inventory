@@ -165,6 +165,83 @@ async function fetchProductCampaignDailyPerformance({
   return { rows, rawPages };
 }
 
+/**
+ * 小时级广告表现（get_product_campaign_hourly_performance）。
+ *
+ * ★ 这个端点和日表现在同一条 Product Ads 接口族里，但参数不一样 ——
+ *   它按 `performance_date`（单天）取，不是 start_date/end_date 区间。
+ * ★ 返回的 metrics_list 每条带 `hour`（0–23）与 `date`；
+ *   其余字段与日表现同名字段一致，所以复用同一套 normalizeCampaignMetric。
+ */
+function normalizeProductCampaignHourlyPayload(payload) {
+  const rows = [];
+  for (const response of unwrapResponseList(payload)) {
+    for (const campaign of Array.isArray(response.campaign_list) ? response.campaign_list : []) {
+      const campaignId = Number(campaign.campaign_id);
+      if (!Number.isSafeInteger(campaignId) || campaignId <= 0) continue;
+      const adType = campaign.ad_type ? normalizeProductAdType(campaign.ad_type) : null;
+      for (const metric of Array.isArray(campaign.metrics_list) ? campaign.metrics_list : []) {
+        const hour = Number(metric.hour);
+        if (!Number.isSafeInteger(hour) || hour < 0 || hour > 23) continue;
+        rows.push({
+          campaignId,
+          adType,
+          campaignFamily: adType ? campaignFamilyForAdType(adType) : null,
+          adName: campaign.ad_name || null,
+          campaignPlacement: campaign.campaign_placement || null,
+          eventDate: toIsoDate(metric.date),
+          hour,
+          performance: normalizeCampaignMetric(metric),
+          raw: { campaign: { ...campaign, metrics_list: undefined }, metric },
+        });
+      }
+    }
+  }
+  return rows;
+}
+
+async function fetchProductCampaignHourlyPerformance({
+  client,
+  shopId,
+  accessToken,
+  campaignIds,
+  dates = [],
+  date,
+  chunkSize = 100,
+}) {
+  if (!client || typeof client.shopRequest !== 'function') throw new Error('client.shopRequest is required');
+  const ids = Array.from(new Set((campaignIds || []).map(Number).filter(id => Number.isSafeInteger(id) && id > 0)));
+  if (!ids.length) return { rows: [], rawPages: [] };
+  if (!Number.isSafeInteger(chunkSize) || chunkSize < 1 || chunkSize > 100) {
+    throw new Error('chunkSize must be 1..100');
+  }
+  const dateList = Array.from(new Set([...(Array.isArray(dates) ? dates : []), ...(date ? [date] : [])]))
+    .filter(Boolean);
+  if (!dateList.length) throw new Error('dates or date is required');
+
+  const rows = [];
+  const rawPages = [];
+  for (const performanceDate of dateList) {
+    for (let i = 0; i < ids.length; i += chunkSize) {
+      const chunk = ids.slice(i, i + chunkSize);
+      const query = {
+        campaign_id_list: chunk.join(','),
+        performance_date: toShopeeAdsDate(performanceDate),
+      };
+      const payload = await client.shopRequest({
+        path: ENDPOINTS.adsHourlyPerformance.path,
+        shopId,
+        accessToken,
+        method: ENDPOINTS.adsHourlyPerformance.method,
+        query,
+      });
+      rawPages.push({ query, payload });
+      rows.push(...normalizeProductCampaignHourlyPayload(payload));
+    }
+  }
+  return { rows, rawPages };
+}
+
 module.exports = {
   toShopeeAdsDate,
   toIsoDate,
@@ -176,4 +253,6 @@ module.exports = {
   normalizeCampaignMetric,
   normalizeProductCampaignDailyPayload,
   fetchProductCampaignDailyPerformance,
+  normalizeProductCampaignHourlyPayload,
+  fetchProductCampaignHourlyPerformance,
 };

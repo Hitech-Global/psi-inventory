@@ -237,6 +237,21 @@ async function runShopSyncCycle({
     });
   }
 
+  // 小时级广告表现：端点按天返回 24 小时数据，只在 hourly/daily 周期抓
+  // 最近两天（昨天与今天），够页面展示分时走势。
+  if (apiCapable) {
+    if (pilot) assertPilotIdentityShopAllowed(shopId);
+    await run('product-ads-hourly-2d', () => service.syncProductAdsHourly({
+      dates: [addDays(today, -1), today],
+      adTypes: ['manual'],
+    }), { required: false });
+  }
+
+  // GMS 已删除商品清单（店铺级，变化慢，daily 抓一次即可）。
+  if (mode === 'daily' && adsToken) {
+    await run('gms-deleted-items', () => service.syncGmsDeletedItems(), { required: false });
+  }
+
   // Product Card is the shop-level Product Ads total. Refresh the recent daily
   // window on hourly as well as daily cycles so its total stays aligned with
   // Seller Centre instead of lagging behind the campaign-level views.

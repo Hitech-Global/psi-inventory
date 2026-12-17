@@ -1,7 +1,12 @@
 'use strict';
 
 const { fetchCampaignIds, fetchCampaignSettings } = require('./sync-campaigns');
-const { fetchProductCampaignDailyPerformance, campaignFamilyForAdType } = require('./sync-product-ads');
+const {
+  fetchProductCampaignDailyPerformance,
+  fetchProductCampaignHourlyPerformance,
+  campaignFamilyForAdType,
+} = require('./sync-product-ads');
+const { fetchGmsDeletedItems } = require('./sync-gms');
 const { fetchItemList, fetchItemBaseInfo, fetchModelList, summarizeStock, priceFields } = require('./sync-product');
 const { fetchRecommendedRoi } = require('./sync-roi');
 const { fetchAllVoucherDetails } = require('./sync-voucher');
@@ -258,6 +263,114 @@ class ShopeeSyncService {
       };
     }
     return summary;
+  }
+
+  /**
+   * 小时级广告表现（get_product_campaign_hourly_performance）。
+   *
+   * ★ 这个端点按单天取（performance_date），不是区间 ——
+   *   所以按日期逐天调用。它是 Product Ads 唯一能拿到的分时数据。
+   */
+  async syncProductAdsHourly({
+    dates = [],
+    startDate = null,
+    endDate = null,
+    adTypes = ['manual', 'auto'],
+  } = {}) {
+    const requestedTypes = Array.from(new Set((adTypes || []).map(value => String(value || '').toLowerCase())));
+    if (!requestedTypes.length || requestedTypes.some(value => !['manual', 'auto'].includes(value))) {
+      throw new Error('adTypes must contain manual and/or auto');
+    }
+    const dateList = Array.from(new Set(Array.isArray(dates) ? dates.filter(Boolean) : []));
+    if (!dateList.length && startDate && endDate) {
+      for (let date = String(startDate); date <= String(endDate); date = addDaysIso(date, 1)) dateList.push(date);
+    }
+    if (!dateList.length) throw new Error('dates or startDate/endDate are required');
+
+    const { client, accessToken } = await resolveRole(this.roleClients, 'ADS', this.shopId);
+    const summary = { dates: dateList, campaignCount: 0, hourlyRowCount: 0, byType: {} };
+
+    for (const adType of requestedTypes) {
+      const list = await fetchCampaignIds({ client, shopId: this.shopId, accessToken, adType });
+      await recordPages({
+        repository: this.rawRepository,
+        appRole: 'ADS',
+        endpointKey: `adsCampaignIds:${adType}`,
+        shopId: this.shopId,
+        pages: list.rawPages,
+      });
+      const campaignIds = list.rows
+        .filter(row => String(row.adType || '').toLowerCase() === adType)
+        .map(row => Number(row.campaignId))
+        .filter(Number.isSafeInteger);
+
+      if (!campaignIds.length) {
+        summary.byType[adType] = { campaignCount: 0, hourlyRowCount: 0 };
+        continue;
+      }
+
+      const hourly = await fetchProductCampaignHourlyPerformance({
+        client,
+        shopId: this.shopId,
+        accessToken,
+        campaignIds,
+        dates: dateList,
+      });
+      await recordPages({
+        repository: this.rawRepository,
+        appRole: 'ADS',
+        endpointKey: `adsHourlyPerformance:${adType}`,
+        shopId: this.shopId,
+        pages: hourly.rawPages,
+      });
+
+      for (const row of hourly.rows) {
+        if (!this.rawRepository) continue;
+        await this.rawRepository.upsertCampaignHourly({
+          shopId: this.shopId,
+          campaignId: row.campaignId,
+          eventDate: row.eventDate,
+          hour: row.hour,
+          performance: row.performance,
+          rawJson: row.raw,
+        });
+      }
+
+      summary.campaignCount += campaignIds.length;
+      summary.hourlyRowCount += hourly.rows.length;
+      summary.byType[adType] = { campaignCount: campaignIds.length, hourlyRowCount: hourly.rows.length };
+    }
+    return summary;
+  }
+
+  /**
+   * GMS 已删除/被移除商品清单（list_gms_user_deleted_item）。
+   * 该端点返回的是店铺级清单（包含 campaign_id），不是 API 表现数据。
+   */
+  async syncGmsDeletedItems() {
+    const { client, accessToken } = await resolveRole(this.roleClients, 'ADS', this.shopId);
+    const result = await fetchGmsDeletedItems({
+      client,
+      shopId: this.shopId,
+      accessToken,
+    });
+    await recordSnapshot({
+      repository: this.rawRepository,
+      appRole: 'ADS',
+      endpointKey: 'adsDeletedGmsItems',
+      shopId: this.shopId,
+      requestJson: {},
+      responseJson: result.payload,
+    });
+    if (this.rawRepository && typeof this.rawRepository.replaceGmsDeletedItems === 'function') {
+      await this.rawRepository.replaceGmsDeletedItems({
+        shopId: this.shopId,
+        campaignId: result.campaignId,
+        itemIds: result.itemIds,
+        rawJson: result.payload,
+      });
+    }
+    return { campaignId: result.campaignId, itemCount: result.itemIds.length };
   }
 
   async syncProducts({

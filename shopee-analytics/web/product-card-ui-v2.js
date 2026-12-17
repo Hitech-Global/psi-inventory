@@ -1263,13 +1263,16 @@
     if (!rows.length) return '<div class="empty-inline">暂无设置变更历史。</div>';
     const fieldLabels = { status: '状态', biddingMethod: '竞价方式', campaignBudget: '日预算', targetRoas: '目标 ROAS' };
     return `<div class="table-wrap"><table><thead><tr>
-      <th>时间</th><th>状态</th><th>${sl('biddingMethod')}</th><th>${sl('dailyBudget')}</th><th>${sl('targetRoas')}</th><th>变更</th>
+      <th>时间</th><th>状态</th><th>${sl('biddingMethod')}</th><th>${sl('dailyBudget')}</th><th>${sl('targetRoas')}</th>
+      <th>增强 CPC</th><th>已选关键词数</th><th>变更</th>
     </tr></thead><tbody>${rows.map(row => `<tr>
       <td>${esc(String(row.observedAt || '').slice(0, 19).replace('T', ' '))}</td>
       <td>${esc(row.status || '—')}</td>
       <td>${esc(row.biddingMethod || '—')}</td>
       <td>${plainTd(row.campaignBudget, money2)}</td>
       <td>${plainTd(row.targetRoas, fixed2)}</td>
+      <td>${row.enhancedCpc == null ? '—' : esc(fixed2(row.enhancedCpc))}</td>
+      <td>${int(row.selectedKeywordCount)}</td>
       <td>${row.changedFields && row.changedFields.length ? esc(row.changedFields.map(key => fieldLabels[key] || key).join('、')) : '—'}</td>
     </tr>`).join('')}</tbody></table></div>`;
   }
