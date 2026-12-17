@@ -175,8 +175,8 @@ function vmSandbox({ storedTab = null } = {}) {
       return nodes.get(selector);
     },
     querySelectorAll(selector) {
-      if (selector === '.content-tab[data-content-tab]') return buttons;
-      if (selector === '.content-tab-panel[data-content-panel]') return panels;
+      if (selector === '#view-content .content-tab[data-content-tab]') return buttons;
+      if (selector === '#view-content .content-tab-panel[data-content-panel]') return panels;
       return [];
     },
     createElement() { return makeNode(); },
@@ -387,6 +387,19 @@ test('vm：页签键盘左右切换、状态记住并带 aria-selected', () => {
   const restored = vmSandbox({ storedTab: 'affiliate' });
   restored.window.ShopeeShopContent.render(fixture());
   assert.equal(restored.buttons[2].attrs['aria-selected'], 'true');
+});
+
+test('页签：脚本加载即绑定（接口失败/未返回也能切），选择器限定在视频与直播页内', () => {
+  const { buttons, panels } = vmSandbox();
+  // 还没调用 render()，点击页签就应生效 —— 否则 /shop-content 慢或失败时页签点不动。
+  assert.equal(typeof buttons[0].handlers.click[0], 'function', '加载后就应挂上点击处理');
+  buttons[1].handlers.click[0]();
+  assert.equal(buttons[1].attrs['aria-selected'], 'true');
+  assert.ok(!panels[1].classList.contains('hidden'), '直播面板切出来');
+  assert.ok(panels[0].classList.contains('hidden'), '短视频面板收起');
+  assert.match(page, /querySelectorAll\('#view-content \.content-tab\[data-content-tab\]'\)/);
+  assert.match(page, /querySelectorAll\('#view-content \.content-tab-panel\[data-content-panel\]'\)/);
+  assert.match(page, /bindPagers\(\);\s*\/\/[\s\S]*?bindTabs\(\);\s*\}\)\(\);/);
 });
 
 test('vm：按页签导出 CSV，文件名带页签名且只含当前页签的表', () => {

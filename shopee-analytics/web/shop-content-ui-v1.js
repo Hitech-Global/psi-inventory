@@ -1049,12 +1049,16 @@
 
   function tabButtons() {
     if (typeof document.querySelectorAll !== 'function') return [];
-    return Array.from(document.querySelectorAll('.content-tab[data-content-tab]'));
+    // ★ 只在「视频与直播」页内找页签 ——
+    //   产品管理页也用 .content-tab / .content-tab-panel 这套样式类，
+    //   全局选择会把两个页的页签面板串在一起：切一次视频页签，
+    //   产品管理的三个面板会被一起加上 hidden，点过去一片空白。
+    return Array.from(document.querySelectorAll('#view-content .content-tab[data-content-tab]'));
   }
 
   function tabPanels() {
     if (typeof document.querySelectorAll !== 'function') return [];
-    return Array.from(document.querySelectorAll('.content-tab-panel[data-content-panel]'));
+    return Array.from(document.querySelectorAll('#view-content .content-tab-panel[data-content-panel]'));
   }
 
   function tabIdFor(tab) {
@@ -1255,4 +1259,8 @@
 
   window.ShopeeShopContent = { render, exportCsv, switchTab };
   bindPagers();
+  // ★ 页签点击在脚本加载时就绑好，不能等 render() ——
+  //   render() 要等 /shop-content 返回，接口慢或失败时页签一直点不动，
+  //   用户看到的就是「点导航栏没反应」。绑好后即使数据还没回来也能先切面板。
+  bindTabs();
 })();
