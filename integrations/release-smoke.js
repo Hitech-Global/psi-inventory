@@ -20,7 +20,7 @@ async function runSmoke({base,token,key},{fetchImpl=fetch,makeClient,timeoutMs=8
   let r=await request('/healthz');assert.equal(r.status,200);assert.equal((await r.json()).status,'ok');
   stage='unauthenticated';r=await request('/api/integrations/v1/skus/'+encodeURIComponent(key.sku_code));assert.equal(r.status,401);
   stage='browser_origin';r=await request('/healthz',{headers:{Origin:'https://untrusted.example'}});assert.equal(r.status,403);
-  stage='no_write';r=await request('/api/integrations/v1/skus/'+encodeURIComponent(key.sku_code),{method:'DELETE',headers});assert.equal(r.status,405);
+  stage='no_write';r=await request('/api/integrations/v1/skus/__psi_release_probe_nonexistent__',{method:'DELETE',headers});assert.equal(r.status,405);
   stage='no_admin';r=await request('/api/integrations/admin/v1/credentials',{headers});assert.equal(r.status,404);
   stage='mcp_connect';
   client=makeClient?await makeClient(new URL('/mcp',base),headers):new Client({name:'psi-release-smoke',version:'1.0.0'});
