@@ -1568,6 +1568,10 @@ function asyncHandler(fn) {
   };
 }
 
+// Machine-only REST: explicit opt-in, independent read-only pool, before session/body parsing.
+const warmRestRuntime = require('./integrations/warm-rest-runtime').createWarmRestRuntime({express,audit:e=>console.info('[PSI-WARM-REST]',JSON.stringify(e))});
+warmRestRuntime.mount(app);
+
 // ==================== Wave 0A：批量导入 Guardrails（Stability > Correctness > Performance） ====================
 // (1) Pre-parse body 上限：8 条重导入路由在全局 50mb parser 之前挂 10mb json parser。
 //     注册顺序 = 执行顺序：本中间件注册于下方 express.json(50mb) 之前，命中路径时由 10mb parser
