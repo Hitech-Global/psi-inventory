@@ -3165,10 +3165,10 @@ function createShopeeAnalyticsRouter({
       const allowed = filtered.filter(row => visible.has(row.shopId));
       const page = Math.max(1, Math.floor(Number(req.query.page) || 1));
       const pageSize = Math.max(1, Math.min(100, Math.floor(Number(req.query.page_size) || 20)));
-      const dateRanges = startDate && endDate ? allowed.map(shop => ({
-        shopId: shop.shopId,
-        ...localDateRangeEpoch(startDate, endDate, effectiveShopTimezone(shop)),
-      })) : [];
+      const dateRanges = startDate && endDate ? allowed.map(shop => {
+        const range = localDateRangeEpoch(startDate, endDate, effectiveShopTimezone(shop));
+        return { shopId: shop.shopId, start: range.timeFrom, end: range.timeTo };
+      }) : [];
       const search = String(req.query.search || '').trim().slice(0, 100);
       const status = String(req.query.status || '').trim();
       const result = await returnRepository.listDetailsPage({
