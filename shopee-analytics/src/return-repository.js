@@ -164,11 +164,14 @@ class ShopeeReturnRepository {
       params.push(shopIds);
       conditions.push(`r.shop_id = ANY($${params.length}::bigint[])`);
     }
+    const dateConditions = [];
     for (const range of dateRanges || []) {
       params.push(Number(range.shopId), Number(range.start), Number(range.end));
       const base = params.length - 2;
-      conditions.push(`(r.shop_id = $${base} AND r.create_time BETWEEN $${base + 1} AND $${base + 2})`);
+      dateConditions.push(`(r.shop_id = $${base} AND r.create_time BETWEEN $${base + 1} AND $${base + 2})`);
     }
+    // 多店日期边界必须 OR；若直接 AND，没有任何一行能同时属于所有店铺。
+    if (dateConditions.length) conditions.push(`(${dateConditions.join(' OR ')})`);
     if (status) {
       params.push(status);
       conditions.push(`r.status = $${params.length}`);

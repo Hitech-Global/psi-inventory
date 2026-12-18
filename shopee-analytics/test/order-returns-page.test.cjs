@@ -67,6 +67,21 @@ test('退货分页仓储复用筛选条件计数，并映射商品行', async ()
   assert.deepEqual(calls[1].params.slice(-2), [20, 20]);
 });
 
+test('多店日期范围用 OR 组合，避免查询恒为空', async () => {
+  const { ShopeeReturnRepository } = require('../src/return-repository');
+  let where = '';
+  const pool = {
+    async query(sql) {
+      if (sql.includes('count(*)')) { where = sql.slice(sql.indexOf('WHERE')); return { rows: [{ total: 0 }] }; }
+      return { rows: [] };
+    },
+    async connect() {},
+  };
+  await new ShopeeReturnRepository({ pool }).listDetailsPage({ shopIds: [1, 2], dateRanges: [{ shopId: 1, start: 10, end: 20 }, { shopId: 2, start: 30, end: 40 }] });
+  assert.match(where, /\) OR \(r\.shop_id = \$5/);
+  assert.doesNotMatch(where, /AND \(r\.shop_id = \$5/);
+});
+
 test('CSV 导出防公式注入并正确转义引号', () => {
   const source = read('web/order-returns-ui-v1.js');
   const context = { window: { addEventListener() {} }, document: {}, URL, Blob, setTimeout, console };
