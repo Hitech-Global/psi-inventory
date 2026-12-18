@@ -1446,50 +1446,54 @@ class ShopeeQueryRepository {
           AND (to_timestamp(o.create_time) AT TIME ZONE $4)::date BETWEEN $2 AND $3
           ${filterClause}`;
 
-    const rows = await this.pool.query(
-      `${columns} ${where} ORDER BY o.create_time DESC
-        LIMIT $${filterParams.length + 1} OFFSET $${filterParams.length + 2}`,
-      pageParams,
-    );
-    const total = await this.pool.query(
-      `SELECT COUNT(*)::int AS n ${where}`,
-      filterParams,
-    );
-    // 状态计数：不受 status 筛选影响，但受搜索词与当前售后筛选影响。
+    // 一次分组统计同时得到各状态数量与售后数量，避免重复扫描订单表。
+    // 状态计数不受当前状态筛选影响；售后计数不受当前售后筛选影响。
     const countParams = [...base];
-    const countClause = buildExtra(countParams, { withStatus: false, withQuery: true, withReturnFilter: true });
-    const counts = await this.pool.query(
-      `SELECT o.order_status AS status, COUNT(*)::int AS n
-         FROM shopee_orders o
+    const countClause = buildExtra(countParams, { withStatus: false, withQuery: true, withReturnFilter: false });
+    const countWhere = `FROM shopee_orders o
         WHERE o.shop_id = ANY($1::bigint[])
           AND (to_timestamp(o.create_time) AT TIME ZONE $4)::date BETWEEN $2 AND $3
-          ${countClause}
-        GROUP BY o.order_status
-        ORDER BY n DESC`,
-      countParams,
-    );
-    // 售后筛选计数：不受订单状态与当前售后筛选影响，只受顶部范围和搜索词影响。
-    const returnCountParams = [...base];
-    const returnCountClause = buildExtra(returnCountParams, { withStatus: false, withQuery: true, withReturnFilter: false });
-    const returnCounts = await this.pool.query(
-      `SELECT COUNT(*)::int AS all_count,
-              COUNT(*) FILTER (WHERE ${returnExists})::int AS with_returns,
-              COUNT(*) FILTER (WHERE NOT ${returnExists})::int AS without_returns
-         FROM shopee_orders o
-        WHERE o.shop_id = ANY($1::bigint[])
-          AND (to_timestamp(o.create_time) AT TIME ZONE $4)::date BETWEEN $2 AND $3
-          ${returnCountClause}`,
-      returnCountParams,
-    );
-    const rc = returnCounts.rows[0] || {};
+          ${countClause}`;
+    countParams.push(status || null, returnFilter || 'all');
+    const statusParam = countParams.length - 1;
+    const returnParam = countParams.length;
+    const [rows, counts] = await Promise.all([
+      this.pool.query(
+        `${columns} ${where} ORDER BY o.create_time DESC
+          LIMIT $${filterParams.length + 1} OFFSET $${filterParams.length + 2}`,
+        pageParams,
+      ),
+      this.pool.query(
+        `WITH scoped AS MATERIALIZED (
+           SELECT o.order_status, ${returnExists} AS has_return ${countWhere}
+         ), filtered AS (
+           SELECT * FROM scoped
+            WHERE ($${statusParam}::text IS NULL OR order_status = $${statusParam})
+              AND ($${returnParam}::text <> 'with_returns' OR has_return)
+              AND ($${returnParam}::text <> 'without_returns' OR NOT has_return)
+         ), status_counts AS (
+           SELECT order_status AS status, COUNT(*)::int AS n FROM filtered GROUP BY order_status
+         )
+         SELECT COALESCE(json_agg(row_to_json(s) ORDER BY s.n DESC), '[]'::json) AS statuses,
+                (SELECT COUNT(*)::int FROM filtered) AS total,
+                (SELECT COUNT(*)::int FROM scoped) AS all_count,
+                (SELECT COUNT(*)::int FROM scoped WHERE has_return) AS with_returns,
+                (SELECT COUNT(*)::int FROM scoped WHERE NOT has_return) AS without_returns
+           FROM status_counts s`,
+        countParams,
+      ),
+    ]);
+    const summary = counts.rows[0] || {};
+    const statusCounts = (Array.isArray(summary.statuses) ? summary.statuses : [])
+      .map(row => ({ status: row.status, count: Number(row.n) || 0 }));
     return {
       rows: rows.rows,
-      total: Number((total.rows[0] || {}).n) || 0,
-      statusCounts: counts.rows.map(row => ({ status: row.status, count: Number(row.n) || 0 })),
+      total: Number(summary.total) || 0,
+      statusCounts,
       returnCounts: {
-        all: Number(rc.all_count) || 0,
-        withReturns: Number(rc.with_returns) || 0,
-        withoutReturns: Number(rc.without_returns) || 0,
+        all: Number(summary.all_count) || 0,
+        withReturns: Number(summary.with_returns) || 0,
+        withoutReturns: Number(summary.without_returns) || 0,
       },
     };
   }

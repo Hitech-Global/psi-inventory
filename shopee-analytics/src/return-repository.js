@@ -185,7 +185,12 @@ class ShopeeReturnRepository {
     const safeOffset = Math.max(0, Number(offset) || 0);
     const countResult = await this.pool.query(`SELECT count(*)::int AS total FROM shopee_returns r ${where}`, params);
     const result = await this.pool.query(
-      `SELECT r.shop_id, r.return_sn, r.order_sn, r.status, r.reason, r.currency, r.refund_amount,
+      `WITH page AS MATERIALIZED (
+         SELECT r.* ${where}
+          ORDER BY r.create_time DESC NULLS LAST, r.return_sn DESC
+          LIMIT $${params.length + 1} OFFSET $${params.length + 2}
+       )
+       SELECT r.shop_id, r.return_sn, r.order_sn, r.status, r.reason, r.currency, r.refund_amount,
               r.create_time, r.update_time,
               r.raw_json->>'text_reason' AS text_reason,
               r.raw_json->>'return_solution' AS return_solution,
@@ -194,21 +199,19 @@ class ShopeeReturnRepository {
               r.raw_json->>'logistics_status' AS logistics_status,
               r.raw_json->>'needs_logistics' AS needs_logistics,
               COALESCE(it.items, '[]'::json) AS items
-       FROM shopee_returns r
-       LEFT JOIN (
-         SELECT shop_id, return_sn,
-                json_agg(json_build_object(
-                  'itemId', item_id, 'modelId', model_id, 'quantity', quantity,
-                  'itemPrice', item_price, 'refundAmount', refund_amount,
-                  'name', raw_json->>'name',
-                  'itemSku', raw_json->>'item_sku',
-                  'variationSku', raw_json->>'variation_sku'
-                ) ORDER BY item_id, model_id) AS items
-         FROM shopee_return_items GROUP BY shop_id, return_sn
-       ) it ON it.shop_id = r.shop_id AND it.return_sn = r.return_sn
-       ${where}
-       ORDER BY r.create_time DESC NULLS LAST, r.return_sn DESC
-       LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+         FROM page r
+         LEFT JOIN LATERAL (
+           SELECT json_agg(json_build_object(
+             'itemId', item_id, 'modelId', model_id, 'quantity', quantity,
+             'itemPrice', item_price, 'refundAmount', refund_amount,
+             'name', raw_json->>'name',
+             'itemSku', raw_json->>'item_sku',
+             'variationSku', raw_json->>'variation_sku'
+           ) ORDER BY item_id, model_id) AS items
+           FROM shopee_return_items ri
+           WHERE ri.shop_id = r.shop_id AND ri.return_sn = r.return_sn
+         ) it ON true
+        ORDER BY r.create_time DESC NULLS LAST, r.return_sn DESC`,
       [...params, safeLimit, safeOffset],
     );
     return {

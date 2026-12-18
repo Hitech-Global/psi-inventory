@@ -20,6 +20,7 @@ const SCHEMA_FILES = [
   'schema-affiliate-conversions.sql',
   'schema-ad-gms-deleted-items.sql',
   'schema-ad-campaign-hourly-metrics.sql',
+  'schema-performance-indexes.sql',
 ];
 
 /**
