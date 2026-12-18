@@ -8,8 +8,8 @@ const { test } = require('node:test');
 
 const appSource = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
 
-function extractShowPage(source) {
-  const start = source.indexOf('function showPage(page){');
+function extractFunction(source, signature) {
+  const start = source.indexOf(signature);
   assert.notEqual(start, -1, 'showPage must exist');
   const end = source.indexOf('\n}\n', start);
   assert.notEqual(end, -1, 'showPage must have a top-level closing brace');
@@ -34,6 +34,9 @@ function runNavigationWithModal(mode) {
     NAV_MODULES: [],
     PAGE_TO_MODULE: { inventory: 'inventory' },
     currentPage: 'inbound',
+    currentUser: { id: 'fixture' },
+    window: { PsiIntegrationNavigation: { allowed: () => false, canLeave: () => true } },
+    renderIntegrationSettingsPage: () => { throw Error('unexpected integration navigation'); },
     currentModule: 'inventory',
     hasPermission: () => true,
     showToast: () => {},
@@ -66,7 +69,12 @@ function runNavigationWithModal(mode) {
     'renderTopNav','renderSidebar'
   ].forEach(name => { context[name] = context[name] || (() => {}); });
 
-  vm.runInNewContext(extractShowPage(appSource) + '\n;globalThis.__showPage = showPage;', context);
+  vm.runInNewContext([
+    extractFunction(appSource, 'function integrationNavigationGuard(){'),
+    extractFunction(appSource, 'function syncMcpTopEntry(){'),
+    extractFunction(appSource, 'function showPage(page){'),
+    ';globalThis.__showPage = showPage;'
+  ].join('\n'), context);
   context.__showPage('inventory');
 
   return {
