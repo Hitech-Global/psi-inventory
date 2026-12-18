@@ -299,7 +299,7 @@
     //   这家店有事件时，末列给一个入口：切过去并只看这家店（顶部店铺筛选一起带过去）。
     const eventCount = shopEventCounts.get(String(row.shopId)) || 0;
     const eventsBtn = eventCount
-      ? `<button type="button" class="health-events-btn" data-health-events-shop="${escapeHtml(String(row.shopId))}" title="到「绩效与违规事件」页签查看这家店的全部事件">事件 ${eventCount} 条 →</button>`
+      ? `<button type="button" class="health-events-btn" data-health-events-shop="${escapeHtml(String(row.shopId))}" title="弹窗查看这家店的绩效与违规事件">事件 ${eventCount} 条 →</button>`
       : '';
     return `<tr class="health-row ${escapeHtml(row.status)}">
       <td class="health-country">${escapeHtml(country)}</td>

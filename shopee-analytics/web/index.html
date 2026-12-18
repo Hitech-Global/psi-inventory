@@ -2205,6 +2205,47 @@
   <script src="/optimization-ui.js" defer></script>
   <!-- 点订单号弹窗：订单信息 + 商品明细 + 费用拆分。
        费用是点开时由后端实时向 Shopee ERP 结算接口取的，抓不到只写原因。 -->
+  <!-- 健康表「事件 N 条 →」：点开用弹窗看这家店的绩效与违规事件，不切页签、不改顶部筛选。 -->
+  <div id="healthEventsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="healthEventsModalTitle">
+    <section class="ad-group-modal health-events-modal">
+      <div class="panel-head">
+        <div><h2 id="healthEventsModalTitle">绩效与违规事件</h2><p id="healthEventsModalSource">正在读取事件…</p></div>
+        <button id="closeHealthEventsModalBtn" class="ghost" type="button">关闭</button>
+      </div>
+      <div class="erp-toolbar health-events-modal-toolbar">
+        <input type="search" id="healthEventsModalSearch" class="erp-search" placeholder="搜标题 / 订单号 / 原因码" aria-label="搜索绩效事件" autocomplete="off" />
+        <select id="healthEventsModalFilter" class="apps-brand-filter" aria-label="事件类型筛选">
+          <option value="all">全部类型</option>
+        </select>
+        <button class="ghost" id="healthEventsModalExportBtn" type="button">导出 CSV</button>
+      </div>
+      <div id="healthEventsModalNotice" class="erp-notice hidden" role="status" aria-live="polite"></div>
+      <div class="apps-table-wrap health-events-modal-table">
+        <table class="apps-table">
+          <thead>
+            <tr>
+              <th scope="col">日期</th>
+              <th scope="col">类型</th>
+              <th scope="col">指标</th>
+              <th scope="col">原因</th>
+              <th scope="col">订单 / 商品</th>
+              <th scope="col">严重程度</th>
+            </tr>
+          </thead>
+          <tbody id="healthEventsModalRows"></tbody>
+        </table>
+      </div>
+      <div class="erp-pager">
+        <span id="healthEventsModalPagerInfo" class="erp-pager-info">—</span>
+        <div class="panel-actions">
+          <span id="healthEventsModalPageSize" class="page-size-host"></span>
+          <button class="ghost" id="healthEventsModalPrev" type="button">上一页</button>
+          <button class="ghost" id="healthEventsModalNext" type="button">下一页</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
   <div id="orderDetailModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="订单明细">
     <section class="ad-group-modal order-detail-modal">
       <div class="panel-head">

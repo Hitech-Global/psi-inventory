@@ -4104,3 +4104,12 @@ body[data-density="comfortable"] .view-section .panel{margin-bottom:14px}
 .conversion-items-rate{display:block;color:#667085;font-size:10px;margin-top:2px}
 .conversion-items-table tfoot td{position:sticky;bottom:0;background:#f4f7ff;font-weight:700;color:#344054;border-top:2px solid color-mix(in srgb,var(--accent,#1570ef) 30%,#eaecf0)}
 @media(max-width:680px){.conversion-items-modal-body{padding:0 12px 16px}}
+
+/* ── 健康页「事件 N 条」弹窗 ──────────────────────────────── */
+.health-events-modal{width:min(1040px,96vw);max-height:calc(100vh - 48px);display:flex;flex-direction:column;overflow:hidden}
+.health-events-modal .panel-head{padding:18px 18px 12px;flex:0 0 auto}
+.health-events-modal-toolbar{margin:0;padding:0 18px 10px;flex:0 0 auto}
+.health-events-modal .erp-notice{margin:0 18px 10px}
+.health-events-modal-table{flex:1 1 auto;min-height:0;max-height:none;overflow:auto;margin:0 18px;border:1px solid #ececef;border-radius:12px}
+.health-events-modal .erp-pager{margin:0;padding:12px 18px 16px;border-top:0;flex:0 0 auto}
+@media(max-width:680px){.health-events-modal{width:100%;max-height:calc(100vh - 24px)}.health-events-modal-toolbar{padding:0 12px 10px}.health-events-modal-table{margin:0 12px}.health-events-modal .erp-pager{padding:10px 12px 14px}}

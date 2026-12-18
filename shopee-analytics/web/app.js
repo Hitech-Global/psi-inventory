@@ -2196,22 +2196,279 @@ function renderErpEvents(data) {
   if (count) {
     count.textContent = `${erpRangeLabel(healthEventRange())} · 当前筛选 ${erpNumber(data.total || 0, 0)} 条`;
   }
-  host.innerHTML = rows.map(event => `<tr>
-      <td>${escapeHtml(ctx.name(event.shopId))}</td>
-      <td>${escapeHtml(String(event.eventDate || '').slice(0, 10))}</td>
-      <td>${escapeHtml(ERP_EVENT_LABELS[event.kind] || event.kind)}</td>
-      <td>${event.title
-        ? `<span class="erp-cell-stack"><span>${escapeHtml(event.metricKey || '—')}</span><small>${escapeHtml(event.title)}</small></span>`
-        : escapeHtml(event.metricKey || '—')}</td>
-      <td>${event.reasonCode || event.detail
-        ? `<span class="erp-cell-stack">${event.reasonCode ? `<span>原因码 ${escapeHtml(event.reasonCode)}</span>` : ''}${event.detail ? `<small>${escapeHtml(event.detail)}</small>` : ''}</span>`
-        : '—'}</td>
-      <td>${escapeHtml(event.orderSn || (event.itemId ? `#${event.itemId}` : '—'))}</td>
-      <td>${escapeHtml(event.severity || '—')}</td>
-    </tr>`).join('') || erpSectionPlaceholder(data, ids.colspan, ids.empty);
+  host.innerHTML = rows.map(event => erpEventRowHtml(event, ctx, true)).join('')
+    || erpSectionPlaceholder(data, ids.colspan, ids.empty);
   erpApplyPager('events', data);
   erpSyncSortHeaders('events');
   erpBindSectionControls('events');
+}
+
+/** 单条事件 → 表格行。事件页签与健康表的「事件 N 条」弹窗共用同一套渲染。 */
+function erpEventRowHtml(event, ctx, showShop = true) {
+  const cells = [];
+  if (showShop) cells.push(`<td>${escapeHtml(ctx.name(event.shopId))}</td>`);
+  cells.push(
+    `<td>${escapeHtml(String(event.eventDate || '').slice(0, 10))}</td>`,
+    `<td>${escapeHtml(ERP_EVENT_LABELS[event.kind] || event.kind)}</td>`,
+    `<td>${event.title
+      ? `<span class="erp-cell-stack"><span>${escapeHtml(event.metricKey || '—')}</span><small>${escapeHtml(event.title)}</small></span>`
+      : escapeHtml(event.metricKey || '—')}</td>`,
+    `<td>${event.reasonCode || event.detail
+      ? `<span class="erp-cell-stack">${event.reasonCode ? `<span>原因码 ${escapeHtml(event.reasonCode)}</span>` : ''}${event.detail ? `<small>${escapeHtml(event.detail)}</small>` : ''}</span>`
+      : '—'}</td>`,
+    `<td>${escapeHtml(event.orderSn || (event.itemId ? `#${event.itemId}` : '—'))}</td>`,
+    `<td>${escapeHtml(event.severity || '—')}</td>`,
+  );
+  return `<tr>${cells.join('')}</tr>`;
+}
+
+// ── 绩效与违规事件弹窗（健康表「事件 N 条 →」） ────────────────
+// ★ 点健康表里某家店的「事件 N 条」不再跳到「绩效与违规事件」页签 ——
+//   以前跳页签会顺手把顶部店铺筛选也换掉，看一眼事件却把整页上下文改了。
+//   现在弹窗按这家店 + 当前顶部日期区间 / 国家 / 品牌去读，关闭后健康总览原样不动。
+const erpEventModal = {
+  shopId: null,
+  page: 0, size: 20, q: '', kind: 'all',
+  sort: 'eventDate', order: 'desc',
+  rows: [], total: 0, loading: false, error: null, requestId: 0,
+};
+
+/** 弹窗查询参数：顶部筛选（国家 / 品牌 / 日期）之上叠加 clicked 店铺与该弹窗自己的搜索 / 类型 / 排序 / 分页。 */
+function erpEventModalParams() {
+  const params = erpFilterParams();
+  params.set('section', 'events');
+  if (erpEventModal.shopId !== null && erpEventModal.shopId !== undefined) {
+    params.set('shop_id', String(erpEventModal.shopId));
+  }
+  params.set('limit', String(erpEventModal.size));
+  params.set('offset', String(erpEventModal.page * erpEventModal.size));
+  if (erpEventModal.q) params.set('q', erpEventModal.q);
+  if (erpEventModal.kind && erpEventModal.kind !== 'all') params.set('kind', erpEventModal.kind);
+  if (erpEventModal.sort) params.set('sort', erpEventModal.sort);
+  if (erpEventModal.order) params.set('order', erpEventModal.order);
+  return params;
+}
+
+/** 这家店各类型事件的条数（取自 /shop-health 已读到的 events，不额外发请求）。 */
+function erpEventModalKinds(shopId) {
+  const events = lastHealthData && Array.isArray(lastHealthData.events) ? lastHealthData.events : [];
+  const counts = new Map();
+  for (const event of events) {
+    if (String(event.shopId) !== String(shopId)) continue;
+    const kind = event.kind || 'other';
+    counts.set(kind, (counts.get(kind) || 0) + 1);
+  }
+  return [...counts.entries()]
+    .map(([kind, count]) => ({ kind, count }))
+    .sort((a, b) => b.count - a.count);
+}
+
+/** 画弹窗当前状态（表头说明 / 筛选下拉 / 表格 / 分页条），不负责取数。 */
+function renderErpEventModal() {
+  const state = erpEventModal;
+  const title = document.querySelector('#healthEventsModalTitle');
+  const source = document.querySelector('#healthEventsModalSource');
+  const host = document.querySelector('#healthEventsModalRows');
+  if (!host) return;
+  const ctx = erpShopContext(healthEventShops());
+  const shops = healthEventShops();
+  const shop = (shops || []).find(row => String(row.shopId) === String(state.shopId));
+  const shopName = shop ? (shop.operatorLabel || shop.displayName || `Shop ${shop.shopId}`) : `店铺 #${state.shopId}`;
+  if (title) title.textContent = `绩效与违规事件 · ${shopName}`;
+  if (source) {
+    const filters = currentFilters();
+    const range = erpRangeLabel({
+      startDate: filters.startDate || null,
+      endDate: filters.endDate || null,
+      shopId: state.shopId,
+    });
+    const countText = state.loading && !state.rows.length ? '读取中…' : `共 ${erpNumber(state.total, 0)} 条`;
+    source.textContent = `${range} · ${countText}`;
+  }
+  const select = document.querySelector('#healthEventsModalFilter');
+  if (select) {
+    const kinds = erpEventModalKinds(state.shopId);
+    if (state.kind !== 'all' && !kinds.some(entry => entry.kind === state.kind)) state.kind = 'all';
+    const total = kinds.reduce((sum, entry) => sum + entry.count, 0);
+    select.innerHTML = [`<option value="all">全部类型（${erpNumber(total, 0)}）</option>`]
+      .concat(kinds.map(entry => `<option value="${escapeHtml(entry.kind)}">${escapeHtml(ERP_EVENT_LABELS[entry.kind] || entry.kind)}（${erpNumber(entry.count, 0)}）</option>`))
+      .join('');
+    select.value = state.kind;
+    select.onchange = () => {
+      state.kind = select.value;
+      state.page = 0;
+      loadErpEventModal();
+    };
+  }
+  host.innerHTML = (state.rows || []).map(event => erpEventRowHtml(event, ctx, false)).join('')
+    || erpSectionPlaceholder(state, 6, '这家店当前筛选没有绩效或违规事件。');
+  const size = Number(state.size) || 20;
+  const total = Number(state.total) || 0;
+  const start = total ? Math.min(state.page * size + 1, total) : 0;
+  const end = Math.min(total, (state.page + 1) * size);
+  const info = document.querySelector('#healthEventsModalPagerInfo');
+  if (info) {
+    info.textContent = state.loading
+      ? '读取中…'
+      : (total ? `第 ${erpNumber(start, 0)}–${erpNumber(end, 0)} 条 · 共 ${erpNumber(total, 0)} 条` : '共 0 条');
+  }
+  const prev = document.querySelector('#healthEventsModalPrev');
+  const next = document.querySelector('#healthEventsModalNext');
+  if (prev) prev.disabled = state.loading || state.page <= 0;
+  if (next) next.disabled = state.loading || (state.page + 1) * size >= total;
+  window.PageSize?.mount('#healthEventsModalPageSize', size, value => {
+    if (state.size === value) return;
+    state.size = value;
+    state.page = 0;
+    loadErpEventModal();
+  });
+}
+
+/** 取弹窗当前页；requestId 防并发（连点分页 / 切筛选时丢弃过期响应）。 */
+async function loadErpEventModal() {
+  const state = erpEventModal;
+  const requestId = (state.requestId || 0) + 1;
+  state.requestId = requestId;
+  state.loading = true;
+  state.error = null;
+  renderErpEventModal();
+  try {
+    const data = await json(`/api/shopee-analytics/erp-capability/details?${erpEventModalParams().toString()}`);
+    if (state.requestId !== requestId) return;
+    state.rows = Array.isArray(data.rows) ? data.rows : [];
+    state.total = Number(data.total) || 0;
+    const maxPage = Math.max(0, Math.ceil(state.total / state.size) - 1);
+    if (state.page > maxPage) {
+      state.page = maxPage;
+      state.loading = false;
+      return loadErpEventModal();
+    }
+  } catch (error) {
+    if (state.requestId !== requestId) return;
+    state.error = error && error.message ? error.message : String(error);
+    state.rows = [];
+    state.total = 0;
+  } finally {
+    if (state.requestId === requestId) {
+      state.loading = false;
+      renderErpEventModal();
+    }
+  }
+}
+
+/** 打开弹窗：只看这家店，筛选 / 搜索 / 页码重置。 */
+function openHealthEventsModal(shopId) {
+  const modal = document.querySelector('#healthEventsModal');
+  if (!modal) return;
+  erpEventModal.shopId = shopId === null || shopId === undefined ? null : String(shopId);
+  erpEventModal.page = 0;
+  erpEventModal.size = 20;
+  erpEventModal.q = '';
+  erpEventModal.kind = 'all';
+  erpEventModal.sort = 'eventDate';
+  erpEventModal.order = 'desc';
+  erpEventModal.rows = [];
+  erpEventModal.total = 0;
+  erpEventModal.error = null;
+  erpEventModal.loading = true;
+  modal.classList.remove('hidden');
+  const search = document.querySelector('#healthEventsModalSearch');
+  if (search) search.value = '';
+  erpClearNotice('#healthEventsModalNotice');
+  renderErpEventModal();
+  loadErpEventModal().catch(() => {});
+}
+
+/** 关闭弹窗：隐藏并作废在途响应（避免关闭后回调又画回旧数据）。 */
+function closeHealthEventsModal() {
+  const modal = document.querySelector('#healthEventsModal');
+  if (!modal) return;
+  modal.classList.add('hidden');
+  erpEventModal.requestId = (erpEventModal.requestId || 0) + 1;
+  erpEventModal.loading = false;
+}
+
+/** 弹窗导出 CSV：按弹窗当前店铺 + 搜索 + 类型筛选分页取完。 */
+async function erpExportEventModal() {
+  const btn = document.querySelector('#healthEventsModalExportBtn');
+  const noticeHost = '#healthEventsModalNotice';
+  if (btn) { btn.disabled = true; btn.textContent = '导出中…'; }
+  erpClearNotice(noticeHost);
+  try {
+    const pageSize = 500;
+    const maxRows = 5000;
+    const rows = [];
+    let offset = 0;
+    let total = 0;
+    while (rows.length < maxRows) {
+      const params = erpEventModalParams();
+      params.set('limit', String(pageSize));
+      params.set('offset', String(offset));
+      const data = await json(`/api/shopee-analytics/erp-capability/details?${params.toString()}`);
+      const batch = Array.isArray(data.rows) ? data.rows : [];
+      total = Number(data.total) || 0;
+      rows.push(...batch);
+      offset += batch.length;
+      if (!batch.length || offset >= total) break;
+    }
+    const capped = total > maxRows;
+    const table = erpExportTable('events', rows.slice(0, maxRows));
+    const stamp = new Date().toISOString().slice(0, 10);
+    erpDownloadCsv(`ERP-绩效事件-店铺${erpEventModal.shopId}-${stamp}.csv`, table.head, table.body);
+    if (capped) {
+      erpShowNotice(`导出已截断：本次导出前 ${erpNumber(rows.length, 0)} 条，筛选内共 ${erpNumber(total, 0)} 条。请缩小日期区间或加搜索词后再导出。`, 'warn', noticeHost);
+    } else {
+      erpShowNotice(`已导出 ${erpNumber(rows.length, 0)} 条（ERP-绩效事件）。`, 'ok', noticeHost);
+    }
+  } catch (error) {
+    erpShowNotice(`导出失败：${error && error.message ? error.message : error}`, 'bad', noticeHost);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '导出 CSV'; }
+  }
+}
+
+/** 弹窗内控件（关闭 / 遮罩点击 / ESC / 搜索 / 分页 / 导出）—— 初始化时绑一次。 */
+function bindHealthEventsModal() {
+  const modal = document.querySelector('#healthEventsModal');
+  if (!modal) return;
+  const closeBtn = document.querySelector('#closeHealthEventsModalBtn');
+  if (closeBtn) closeBtn.onclick = () => closeHealthEventsModal();
+  modal.addEventListener('click', event => {
+    if (event.target === modal) closeHealthEventsModal();
+  });
+  const search = document.querySelector('#healthEventsModalSearch');
+  if (search) {
+    let timer = null;
+    search.oninput = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const next = search.value.trim();
+        if (next === erpEventModal.q) return;
+        erpEventModal.q = next;
+        erpEventModal.page = 0;
+        loadErpEventModal();
+      }, 300);
+    };
+  }
+  const prev = document.querySelector('#healthEventsModalPrev');
+  if (prev) prev.onclick = () => {
+    if (erpEventModal.page > 0 && !erpEventModal.loading) {
+      erpEventModal.page -= 1;
+      loadErpEventModal();
+    }
+  };
+  const next = document.querySelector('#healthEventsModalNext');
+  if (next) next.onclick = () => {
+    if (!erpEventModal.loading && (erpEventModal.page + 1) * erpEventModal.size < erpEventModal.total) {
+      erpEventModal.page += 1;
+      loadErpEventModal();
+    }
+  };
+  const exportBtn = document.querySelector('#healthEventsModalExportBtn');
+  if (exportBtn) exportBtn.onclick = () => erpExportEventModal();
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !modal.classList.contains('hidden')) closeHealthEventsModal();
+  });
 }
 
 // ── 导出 CSV（跟随当前筛选：搜索 / 状态 / 排序 / 日期区间） ──────────
@@ -2372,10 +2629,10 @@ function erpViewClick(event) {
     return;
   }
 
-  // 健康表某店的「事件 N 条」→ 切到事件页签并只看这家店。
+  // 健康表某店的「事件 N 条」→ 弹窗看这家店的事件（不切页签、不改顶部筛选）。
   const shopEventsBtn = target.closest('[data-health-events-shop]');
   if (shopEventsBtn) {
-    openHealthEvents({ kind: null, shopId: shopEventsBtn.getAttribute('data-health-events-shop') });
+    openHealthEventsModal(shopEventsBtn.getAttribute('data-health-events-shop'));
     return;
   }
 
@@ -4906,6 +5163,8 @@ $('#funnelProductsGroupToggle')?.addEventListener('click', () => {
   // ERP 页 / 健康页内的点击联动（排序 / 页签 / 跳转 / 按店铺筛选 / 展开原因）—— 一处委托。
   document.querySelector('#view-erp')?.addEventListener('click', erpViewClick);
   document.querySelector('#view-health')?.addEventListener('click', erpViewClick);
+  // 健康表「事件 N 条」弹窗：关闭 / 遮罩 / ESC / 搜索 / 分页 / 导出。
+  bindHealthEventsModal();
   $('#contentRefreshBtn')?.addEventListener('click', () => loadShopContent());
   $('#contentExportBtn')?.addEventListener('click', () => window.ShopeeShopContent?.exportCsv());
   $('#tiktokExportBtn')?.addEventListener('click', () => window.TikTokUI?.exportCsv());

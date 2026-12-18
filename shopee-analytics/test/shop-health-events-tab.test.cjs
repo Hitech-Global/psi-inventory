@@ -171,6 +171,8 @@ test('页签与钻取行为（沙箱执行 app.js 里的真实函数）', async 
     loadCurrentView: () => calls.push(['loadCurrentView']),
     switchView: view => { sandbox.state.view = view; calls.push(['switchView', view]); },
     loadErpDetail: async section => { calls.push(['loadErpDetail', section]); },
+    // 健康表「事件 N 条」现在走弹窗，不切页签 —— 这里只记下调用。
+    openHealthEventsModal: shopId => calls.push(['openEventModal', shopId]),
     erpScrollToPanel: panel => calls.push(['scroll', panel]),
     erpClearNotice: host => calls.push(['clearNotice', host]),
     erpShowNotice: (msg, tone, host) => calls.push(['notice', tone, host]),
@@ -234,9 +236,10 @@ test('页签与钻取行为（沙箱执行 app.js 里的真实函数）', async 
   assert.deepEqual(plain(api.healthEventShops()), [{ shopId: 2 }]);
   assert.deepEqual(plain(api.healthEventKinds()), [{ kind: 'penalty_point', count: 5 }]);
 
-  // 7) 点击委托：页签按钮 → setHealthTab；钻取按钮 → openHealthEvents
+  // 7) 点击委托：页签按钮 → setHealthTab；钻取按钮 → 打开事件弹窗（不切页签、不改顶部筛选）
   sandbox.state.view = 'health';
   sandbox.lastHealthData = { rows: [], detailSummary: [] };
+  shopSelect.value = '';
   calls.length = 0;
   const tabClickTarget = { closest: selector => (selector === '[data-health-tab]' ? { getAttribute: () => 'overview' } : null) };
   api.erpViewClick({ target: tabClickTarget });
@@ -244,9 +247,9 @@ test('页签与钻取行为（沙箱执行 app.js 里的真实函数）', async 
 
   const drillTarget = { closest: selector => (selector === '[data-health-events-shop]' ? { getAttribute: () => '77' } : null) };
   api.erpViewClick({ target: drillTarget });
-  assert.equal(shopSelect.value, '77');
-  assert.equal(sandbox.healthTab, 'events');
-  assert.equal(calls.some(([name]) => name === 'loadCurrentView'), true);
+  assert.equal(shopSelect.value, '', '弹窗不应改动顶部店铺筛选');
+  assert.equal(sandbox.healthTab, 'overview', '点「事件 N 条」不应切到事件页签');
+  assert.deepEqual(calls.shift(), ['openEventModal', '77'], '应打开这家店的事件弹窗');
 });
 
 test('三份仓库副本同步：页签结构与事件面板位置一致', () => {
