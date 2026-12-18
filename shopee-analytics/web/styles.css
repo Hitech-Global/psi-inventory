@@ -3113,7 +3113,12 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
   display:block;width:56px;height:56px;border-radius:8px;object-fit:cover;
   background:#f2f2f4;border:1px solid var(--line-soft);
 }
-#view-content .content-thumb--empty{background:#f6f6f8}
+/* 封面拿不到时的占位：小字居中提示「暂无封面」，说明是平台未提供而非同步遗漏 */
+#view-content .content-thumb--empty{
+  display:flex;align-items:center;justify-content:center;
+  background:#f6f6f8;color:#98a2b3;font-size:9px;line-height:1.25;
+  text-align:center;padding:0 3px;box-sizing:border-box;
+}
 #view-content a.content-video-link{color:inherit;text-decoration:none;border-bottom:1px dashed rgba(0,0,0,.22)}
 #view-content a.content-video-link:hover{color:var(--accent);border-bottom-color:var(--accent)}
 #view-content .content-pager{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:8px 14px 10px;border-top:1px solid var(--line-soft)}
@@ -3458,8 +3463,11 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
 #view-content .content-sort:hover{color:var(--accent)}
 #view-content .content-sort-arrow{font-size:9px;color:var(--ink-3);line-height:1}
 #view-content .content-table th[aria-sort] .content-sort-arrow{color:var(--accent)}
-#view-content .content-thumb-link{display:block;border-radius:8px;line-height:0}
+#view-content .content-thumb-link{position:relative;display:block;border-radius:8px;line-height:0}
 #view-content .content-thumb-link:hover .content-thumb{border-color:var(--accent)}
+/* 图片盖在「暂无封面」占位之上；加载失败时图片透明，露出下面的小字说明 */
+#view-content .content-thumb-link .content-thumb--empty{position:absolute;inset:0;z-index:0}
+#view-content .content-thumb-link img.content-thumb{position:relative;z-index:1}
 #view-content .content-thumb--failed{visibility:hidden}
 #view-content .content-table-wrap{scrollbar-gutter:stable}
 #contentRefreshBtn.is-loading{position:relative;cursor:progress;opacity:.75}

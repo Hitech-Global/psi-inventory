@@ -367,3 +367,25 @@ test('vm：历史接口失败时弹窗内给出错误，不显示旧数据', asy
   await new Promise(r => setImmediate(r));
   assert.match(nodes.get('#affiliatePartnerHistoryBody').innerHTML, /读取失败：HTTP 500/);
 });
+
+test('vm：视频封面拿不到时显示「暂无封面」小字，有 URL 加载失败时图底下也有兜底说明', () => {
+  const { window, nodes } = vmSandbox();
+  const data = fixture();
+  data.videos = [{
+    shopId: 1, eventDate: '2026-12-14', videoId: 'v1', title: 'No cover', views: 10,
+  }, {
+    shopId: 1, eventDate: '2026-12-14', videoId: 'v2', title: 'With cover',
+    coverImageUrl: 'https://img.example/c.jpg', views: 20,
+  }];
+  window.ShopeeShopContent.render(data);
+  const videoBody = nodes.get('#contentVideoBody').innerHTML;
+  // 没有封面的行：占位块里直接带小字说明（不再留空灰块）
+  assert.match(videoBody, /content-thumb content-thumb--empty" title="[^"]*">暂无封面<\/span>/);
+  // 有封面的行：图片在下层占位之上，onerror 后露出「暂无封面」
+  assert.match(videoBody, /<img class="content-thumb" src="https:\/\/img\.example\/c\.jpg"[^>]*onerror="this\.classList\.add\('content-thumb--failed'\)"><\/a>/);
+  assert.ok(videoBody.includes('暂无封面</span><img class="content-thumb"'), '图片前垫着「暂无封面」占位');
+  // 样式：占位小字 + 图片盖在上层 + 失败后透明
+  assert.match(css, /#view-content \.content-thumb--empty\{[\s\S]*?font-size:9px[\s\S]*?\}/);
+  assert.match(css, /#view-content \.content-thumb-link img\.content-thumb\{position:relative;z-index:1\}/);
+  assert.match(css, /#view-content \.content-thumb--failed\{visibility:hidden\}/);
+});

@@ -172,7 +172,8 @@
   }
 
   /**
-   * 视频封面缩略图。点击打开原图（有视频链接时打开视频）；没有封面留同尺寸占位块。
+   * 视频封面缩略图。点击打开原图（有视频链接时打开视频）；
+   * 没有封面 / 加载失败时用同尺寸占位块显示「暂无封面」小字，避免留白让人误以为同步漏了。
    *
    * ★ 这里只返回 <td> 里面的内容 —— 单元格的 <td> 由 renderTable 统一包一层。
    *   以前这里自带 <td class="content-thumb-cell">，renderTable 又包了一层，
@@ -182,10 +183,13 @@
    */
   function thumbCell(row) {
     const url = safeHttpUrl(row.coverImageUrl);
-    if (!url) return '<span class="content-thumb content-thumb--empty"></span>';
+    // 平台没给封面时给个小字占位，别留一个让人误以为同步漏了的空灰块。
+    // 有 URL 时占位垫在图片底下，图片加载失败（onerror）后露出来的还是这句说明。
+    const placeholder = '<span class="content-thumb content-thumb--empty" title="平台暂未提供封面，系统后续会重试">暂无封面</span>';
+    if (!url) return placeholder;
     const href = safeHttpUrl(row.videoUrl) || url;
     const label = escapeHtml(row.title || '视频封面');
-    return `<a class="content-thumb-link" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer" title="${label}"><img class="content-thumb" src="${escapeHtml(url)}" alt="${label}" loading="lazy" referrerpolicy="no-referrer" onerror="this.classList.add('content-thumb--failed')"></a>`;
+    return `<a class="content-thumb-link" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer" title="${label}">${placeholder}<img class="content-thumb" src="${escapeHtml(url)}" alt="${label}" loading="lazy" referrerpolicy="no-referrer" onerror="this.classList.add('content-thumb--failed')"></a>`;
   }
 
   /** 稳定地把一段文本映射成 0–359 的色相：同一个达人每次打开都是同一个颜色。 */
