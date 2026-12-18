@@ -7,7 +7,7 @@ const {
   campaignFamilyForAdType,
 } = require('./sync-product-ads');
 const { fetchGmsDeletedItems } = require('./sync-gms');
-const { fetchItemList, fetchItemBaseInfo, fetchModelList, summarizeStock, priceFields } = require('./sync-product');
+const { fetchItemList, fetchItemBaseInfo, fetchModelList, fetchItemPromotions, summarizeStock, priceFields } = require('./sync-product');
 const { fetchRecommendedRoi } = require('./sync-roi');
 const { fetchAllVoucherDetails } = require('./sync-voucher');
 const { fetchAllDiscountDetails } = require('./sync-discount');
@@ -18,7 +18,8 @@ const { fetchShopHealth } = require('./sync-account-health');
 const { fetchShopTraffic, fetchProductTraffic } = require('./sync-business-insights');
 const { fetchVideoOverview, fetchVideoList } = require('./sync-video');
 const { fetchLiveSessions } = require('./sync-livestream');
-const { fetchAmsDay } = require('./sync-ams');
+const { fetchAmsDay, fetchAmsConversionRange } = require('./sync-ams');
+const { localDateRangeEpoch } = require('./backfill-utils');
 const { backfillAffiliateContentCovers } = require('./affiliate-content-cover');
 const { fetchHealthEvents, recordViolationSnapshots, DETAIL_METRIC_IDS } = require('./sync-account-health-events');
 const { fetchShopLivestreamDay } = require('./sync-shop-livestream');
@@ -69,6 +70,7 @@ class ShopeeSyncService {
     videoRepository,
     livestreamRepository,
     affiliateRepository,
+    affiliateConversionRepository,
     shopRepository,
   }) {
     this.shopId = shopId;
@@ -85,6 +87,7 @@ class ShopeeSyncService {
     this.videoRepository = videoRepository;
     this.livestreamRepository = livestreamRepository;
     this.affiliateRepository = affiliateRepository;
+    this.affiliateConversionRepository = affiliateConversionRepository;
     this.shopRepository = shopRepository;
   }
 
@@ -405,6 +408,28 @@ class ShopeeSyncService {
     });
 
     const baseById = new Map(baseInfo.rows.map(item => [String(item.itemId), item]));
+    // 商品级促销活动（get_item_promotion）：目录里列了但此前从没调用过。
+    // ★ 拿不到（无权限/限流/超时）不拖垮整轮商品同步：跳过促销，商品本体照常入库；
+    //   拉取失败的商品不出现在 promotionsByItem 里，因此不会清掉已有促销记录。
+    let promotionsByItem = new Map();
+    try {
+      const promotions = await fetchItemPromotions({
+        client, shopId: this.shopId, accessToken, itemIds,
+      });
+      for (const page of promotions.rawPages) {
+        await recordSnapshot({
+          repository: this.rawRepository,
+          appRole: 'ADS',
+          endpointKey: 'productPromotions',
+          shopId: this.shopId,
+          requestJson: page.query,
+          responseJson: page.payload,
+        });
+      }
+      promotionsByItem = new Map(promotions.rows.map(row => [String(row.itemId), row.promotions]));
+    } catch (error) {
+      console.warn(`[sync-products] promotions skipped for shop ${this.shopId}: ${error && error.message}`);
+    }
     for (const item of list.rows) {
       const base = baseById.get(String(item.itemId));
       const merged = {
@@ -415,6 +440,14 @@ class ShopeeSyncService {
         raw: { item_list: item.raw, base_info: base && base.raw },
       };
       if (this.productRepository) await this.productRepository.upsertItem({ shopId: this.shopId, item: merged });
+      if (this.productRepository && typeof this.productRepository.replacePromotions === 'function'
+        && promotionsByItem.has(String(item.itemId))) {
+        await this.productRepository.replacePromotions({
+          shopId: this.shopId,
+          itemId: item.itemId,
+          promotions: promotionsByItem.get(String(item.itemId)) || [],
+        });
+      }
       if (!includeModels || !item.itemId) continue;
       const models = await fetchModelList({
         client, shopId: this.shopId, accessToken, itemId: item.itemId,
@@ -1032,6 +1065,50 @@ class ShopeeSyncService {
       notReadyYet: !written.length && notReady.length > 0,
       eventDate: written[0] || detailed[0] || lastNotReady,
     };
+  }
+
+  /**
+   * AMS order-level conversion report. The report is independent from the
+   * daily performance aggregates, so a conversion failure must not roll back
+   * an otherwise successful affiliate day.
+   */
+  async syncAffiliateConversions({ startDate, endDate, timezone }) {
+    if (!this.affiliateConversionRepository) {
+      return { written: 0, skipped: 'NO_AFFILIATE_CONVERSION_REPOSITORY' };
+    }
+    if (!timezone) throw new Error('timezone is required for affiliate conversions');
+    if (startDate > endDate) throw new Error('startDate must be <= endDate');
+    const { client, accessToken } = await resolveRole(this.roleClients, 'MARKETING', this.shopId);
+    const range = localDateRangeEpoch(startDate, endDate, timezone);
+    const result = await fetchAmsConversionRange({
+      client,
+      shopId: this.shopId,
+      accessToken,
+      startDate: range.timeFrom,
+      endDate: range.timeTo,
+    });
+    if (result.truncated) throw new Error('AMS conversion report exceeded the pagination safety limit');
+    const formatter = new Intl.DateTimeFormat('en-CA', {
+      timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit',
+    });
+    const rows = result.rows.map(row => {
+      const rawTime = row.place_order_time;
+      let orderedAt = null;
+      if (typeof rawTime === 'number' && Number.isFinite(rawTime)) {
+        orderedAt = new Date(rawTime * 1000);
+      } else if (rawTime !== null && rawTime !== undefined && rawTime !== '') {
+        const text = String(rawTime).trim().replace(' ', 'T');
+        orderedAt = new Date(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(text) ? text : `${text}Z`);
+      }
+      const eventDate = orderedAt && !Number.isNaN(orderedAt.getTime())
+        ? formatter.format(orderedAt)
+        : startDate;
+      return { ...row, eventDate };
+    }).filter(row => row.eventDate >= startDate && row.eventDate <= endDate);
+    const written = await this.affiliateConversionRepository.upsertRange({
+      shopId: this.shopId, rows,
+    });
+    return { written, fetched: result.rows.length, totalCount: result.totalCount };
   }
 
   /**

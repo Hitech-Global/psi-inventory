@@ -856,12 +856,32 @@
           </div>
           <div id="ordersTrend" class="orders-trend" aria-label="订单趋势折线图"></div>
           <div id="ordersTrendLegend" class="orders-trend-legend"></div>
+          <details class="orders-daily-metrics" id="ordersDailyMetricsPanel">
+            <summary>指标明细（订单 / 销量 / 取消 / 退款 / 取消率 / 退款率 / 客单价，按当前粒度）</summary>
+            <div class="apps-table-wrap">
+              <table class="apps-table orders-daily-table">
+                <thead><tr>
+                  <th scope="col">日期</th>
+                  <th scope="col">订单量</th>
+                  <th scope="col">有效订单</th>
+                  <th scope="col">销量（有效 / 全部）</th>
+                  <th scope="col">取消订单</th>
+                  <th scope="col">退款订单</th>
+                  <th scope="col">取消率</th>
+                  <th scope="col">退款率</th>
+                  <th scope="col">销售额</th>
+                  <th scope="col">客单价</th>
+                </tr></thead>
+                <tbody id="ordersDailyMetricsBody"><tr><td class="empty" colspan="10">等待加载数据。</td></tr></tbody>
+              </table>
+            </div>
+          </details>
           <div class="orders-caveat">投放类指标（广告花费 / 广告销售额 / ROAS）属于广告接口，订单数据里没有，本页不显示估算值。</div>
           <!-- 按月视图专用：全历史月度明细表，数据来自 /orders/stats 的真实按月聚合。 -->
           <div id="ordersMonthlyPanel" class="orders-monthly-panel hidden">
             <div class="apps-head orders-monthly-head">
               <h3>月度明细（全历史）</h3>
-              <p id="ordersMonthlyInfo">每月一行，金额按币种分开、不相加；人民币为按当前汇率换算值。与上方近 7 天 KPI 口径不同。</p>
+              <p id="ordersMonthlyInfo">每月一行，含销量（有效 / 全部）与退款率；金额按币种分开、不相加；人民币为按当前汇率换算值。与上方近 7 天 KPI 口径不同。</p>
             </div>
             <div class="apps-table-wrap">
               <table class="apps-table orders-monthly-table">
@@ -871,12 +891,14 @@
                     <th scope="col">月份</th>
                     <th scope="col">订单量</th>
                     <th scope="col">有效订单</th>
+                    <th scope="col">销量（有效 / 全部）</th>
                     <th scope="col">销售额（按币种）</th>
                     <th scope="col">客单价</th>
                     <th scope="col">取消率</th>
+                    <th scope="col">退款率</th>
                   </tr>
                 </thead>
-                <tbody id="ordersMonthlyTableBody"><tr><td class="empty" colspan="7">等待加载数据。</td></tr></tbody>
+                <tbody id="ordersMonthlyTableBody"><tr><td class="empty" colspan="9">等待加载数据。</td></tr></tbody>
               </table>
             </div>
           </div>
@@ -943,8 +965,10 @@
                 <th scope="col">店铺</th>
                 <th scope="col">状态</th>
                 <th scope="col">下单时间</th>
+                <th scope="col">更新时间</th>
                 <th scope="col">金额</th>
                 <th scope="col">商品数</th>
+                <th scope="col">SKU 数</th>
               </tr>
             </thead>
             <tbody id="ordersListTable"><tr><td class="empty">等待加载数据。</td></tr></tbody>
@@ -1009,10 +1033,11 @@
                   <th scope="col">订单量</th>
                   <th scope="col">销量</th>
                   <th scope="col">有效订单</th>
+                  <th scope="col">取消订单</th>
                   <th scope="col">销售额</th>
                   <th scope="col">取消率</th>
                 </tr></thead>
-                <tbody id="ordersRegionRankBody"><tr><td class="empty" colspan="8">等待加载数据。</td></tr></tbody>
+                <tbody id="ordersRegionRankBody"><tr><td class="empty" colspan="9">等待加载数据。</td></tr></tbody>
               </table>
             </div>
           </section>
@@ -1111,10 +1136,97 @@
                 <th scope="col">店铺评分</th>
                 <th scope="col">迟发率</th>
                 <th scope="col">退货单</th>
+                <th scope="col">退款金额</th>
+                <th scope="col">优惠券</th>
+                <th scope="col">折扣活动</th>
+                <th scope="col">绩效事件</th>
                 <th scope="col">数据日期</th>
               </tr>
             </thead>
             <tbody id="erpShopRows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="apps-head">
+          <h3>退货退款明细 <span id="erpReturnCount" class="apps-note"></span></h3>
+          <p>ERP 同步下来的每一单退货：退货单号、订单号、原因、退款金额（按当前汇率折人民币，口径跟随右上角设置）、退了哪些商品。</p>
+        </div>
+        <div class="apps-table-wrap">
+          <table class="apps-table">
+            <thead>
+              <tr>
+                <th scope="col">国家</th>
+                <th scope="col">店铺</th>
+                <th scope="col">退货单 / 订单</th>
+                <th scope="col">状态</th>
+                <th scope="col">原因</th>
+                <th scope="col">退款金额</th>
+                <th scope="col">退货商品</th>
+                <th scope="col">申请 / 更新</th>
+              </tr>
+            </thead>
+            <tbody id="erpReturnRows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="apps-head">
+          <h3>优惠券 <span id="erpVoucherCount" class="apps-note"></span></h3>
+          <p>ERP 同步下来的优惠券：店铺券 / 商品券、面额或折扣、门槛与上限、有效期、发放量与已用量。</p>
+          <select id="erpVoucherFilter" class="apps-brand-filter" aria-label="优惠券时间筛选">
+            <option value="all">全部</option>
+            <option value="ongoing">进行中</option>
+            <option value="upcoming">未开始</option>
+            <option value="ended">已结束</option>
+          </select>
+        </div>
+        <div class="apps-table-wrap">
+          <table class="apps-table">
+            <thead>
+              <tr>
+                <th scope="col">国家</th>
+                <th scope="col">店铺</th>
+                <th scope="col">类型</th>
+                <th scope="col">券名 / 券码</th>
+                <th scope="col">面额 / 折扣</th>
+                <th scope="col">最低消费 / 上限</th>
+                <th scope="col">有效期</th>
+                <th scope="col">发放 / 已用</th>
+                <th scope="col">适用商品</th>
+              </tr>
+            </thead>
+            <tbody id="erpVoucherRows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="apps-head">
+          <h3>折扣活动 <span id="erpDiscountCount" class="apps-note"></span></h3>
+          <p>ERP 同步下来的折扣活动：状态、起止时间、覆盖的商品与规格数，以及原价 → 促销价示例。</p>
+          <select id="erpDiscountFilter" class="apps-brand-filter" aria-label="折扣活动状态筛选">
+            <option value="all">全部</option>
+            <option value="ongoing">进行中</option>
+            <option value="expired">已结束</option>
+          </select>
+        </div>
+        <div class="apps-table-wrap">
+          <table class="apps-table">
+            <thead>
+              <tr>
+                <th scope="col">国家</th>
+                <th scope="col">店铺</th>
+                <th scope="col">活动名</th>
+                <th scope="col">状态</th>
+                <th scope="col">起止时间</th>
+                <th scope="col">商品 / 规格</th>
+                <th scope="col">示例（原价 → 促销价）</th>
+              </tr>
+            </thead>
+            <tbody id="erpDiscountRows"></tbody>
           </table>
         </div>
       </section>
@@ -1169,8 +1281,11 @@
 
       <section class="panel">
         <div class="apps-head">
-          <h3>绩效与违规事件</h3>
-          <p>罚分、处罚、有问题的商品、迟发订单 —— 平台记下来的每一件事。</p>
+          <h3>绩效与违规事件 <span id="erpEventCount" class="apps-note"></span></h3>
+          <p>罚分、处罚、有问题的商品、迟发订单、指标来源明细 —— 平台记下来的每一件事，全部列出（不分页、不截断），可按类型筛选。</p>
+          <select id="erpEventFilter" class="apps-brand-filter" aria-label="事件类型筛选">
+            <option value="all">全部类型</option>
+          </select>
         </div>
         <div class="apps-table-wrap">
           <table class="apps-table">
@@ -1910,7 +2025,7 @@
   <script src="/shop-select-ui-v2.js" defer></script>
   <script src="/funnel-ui-v1.js" defer></script>
   <script src="/shop-health-ui-v1.js" defer></script>
-  <script src="/shop-content-ui-v1.js?v=20261218-partner-history" defer></script>
+  <script src="/shop-content-ui-v1.js?v=20261218-conversion-history" defer></script>
   <script src="/product-management-ui-v1.js" defer></script>
   <script src="/fx-ui-v1.js" defer></script>
   <script src="/shop-orders-ui-v1.js" defer></script>

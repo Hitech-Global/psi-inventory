@@ -1117,6 +1117,24 @@ class ShopeeQueryRepository {
       [numericShopId, username, name],
     );
 
+    const conversionResult = await this.pool.query(
+      `SELECT channel,
+              count(DISTINCT order_sn)::int AS orders,
+              sum(order_brand_commission) AS commission,
+              min(event_date)::text AS first_date,
+              max(event_date)::text AS last_date
+         FROM shopee_affiliate_conversion
+        WHERE shop_id = $1
+          AND (
+            ($2::text IS NOT NULL AND lower(affiliate_username) = lower($2))
+            OR ($2::text IS NULL AND $3::text IS NOT NULL AND affiliate_id = $3::text)
+            OR ($2::text IS NULL AND $3::text IS NULL AND lower(affiliate_name) = lower($4))
+          )
+        GROUP BY channel
+        ORDER BY count(DISTINCT order_sn) DESC, channel NULLS LAST`,
+      [numericShopId, username, partnerId, name],
+    );
+
     const optional = value => {
       if (value === null || value === undefined || value === '') return null;
       const number = Number(value);
@@ -1173,6 +1191,13 @@ class ShopeeQueryRepository {
     const lastDate = dates[dates.length - 1] || lastFromContents;
     const sales = sumField('sales');
     const commission = sumField('commission');
+    const conversionRows = conversionResult.rows.map(row => ({
+      channel: row.channel || null,
+      orders: Number(row.orders) || 0,
+      commission: optional(row.commission),
+      firstDate: row.first_date || null,
+      lastDate: row.last_date || null,
+    }));
     const identity = dailyRows[0] || contentRows[0] || {};
     const partner = {
       shopId: numericShopId,
@@ -1194,9 +1219,11 @@ class ShopeeQueryRepository {
         commission,
         roi: sales !== null && commission !== null && commission > 0 ? sales / commission : null,
         contentCount: contentRows.length,
+        conversionOrderCount: conversionRows.reduce((total, row) => total + row.orders, 0),
       },
       daily: dailyRows,
       contents: contentRows,
+      conversions: conversionRows,
     };
   }
 
@@ -1292,7 +1319,7 @@ class ShopeeQueryRepository {
     if (!shops.length) throw new Error('至少要有一个店铺');
     const result = await this.pool.query(
       `SELECT
-         (to_timestamp(create_time) AT TIME ZONE $4)::date AS event_date,
+         to_char((to_timestamp(create_time) AT TIME ZONE $4)::date, 'YYYY-MM-DD') AS event_date,
          order_status,
          currency,
          COUNT(*)::int AS orders,

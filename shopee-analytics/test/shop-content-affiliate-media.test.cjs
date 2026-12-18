@@ -71,9 +71,12 @@ test('查询：历史合作记录按店铺 + 达人查全部日期，内容按�
     [
       { content_id: 'c1', channel: 'ShopeeVideo', title: 'Clip', affiliate_name: 'Budi', affiliate_username: 'budi', post_time: '2026-12-01T00:00:00.000Z', cover_image_url: 'https://img.example/c.jpg', days: 3, first_date: '2026-12-12', last_date: '2026-12-14', views: '500', likes: '9', comments: '2', sales: '300', orders: '4', items_sold: '4' },
     ],
+    [
+      { channel: 'Facebook', orders: 1, commission: '4', first_date: '2026-12-12', last_date: '2026-12-12' },
+    ],
   ]);
   const history = await repo.getAffiliatePartnerHistory({ shopId: 1, affiliateUsername: 'budi', affiliateId: '9' });
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 3);
   assert.match(calls[0].sql, /FROM shopee_affiliate_partner_daily/);
   assert.doesNotMatch(calls[0].sql, /event_date >=/, '历史合作不带日期过滤');
   assert.match(calls[0].sql, /ORDER BY event_date DESC/);
@@ -101,6 +104,9 @@ test('查询：历史合作记录按店铺 + 达人查全部日期，内容按�
   assert.equal(history.contents[0].coverImageUrl, 'https://img.example/c.jpg');
   assert.equal(history.contents[0].days, 3);
   assert.equal(history.contents[0].views, 500);
+  assert.match(calls[2].sql, /FROM shopee_affiliate_conversion/);
+  assert.deepEqual(history.conversions, [{ channel: 'Facebook', orders: 1, commission: 4, firstDate: '2026-12-12', lastDate: '2026-12-12' }]);
+  assert.equal(history.summary.conversionOrderCount, 1);
 });
 
 test('接口：/shop-content/affiliate-partner-history 校验店铺权限、只读启用店', () => {

@@ -33,6 +33,7 @@ function serviceFor(runtime, shopId) {
     videoRepository: runtime.videoRepository,
     livestreamRepository: runtime.livestreamRepository,
     affiliateRepository: runtime.affiliateRepository,
+    affiliateConversionRepository: runtime.affiliateConversionRepository,
     shopRepository: runtime.shopRepository,
   });
 }
@@ -435,6 +436,23 @@ async function runBackfillShop({
       //   所以这里只取这一天，没出数就记成「平台还没算」，
       //   续传游标不跳过它（见 runChunk 里 NOT_READY_YET 的处理）。
       runner: chunk => service.syncAffiliateDay({ eventDate: chunk.startDate, lookbackDays: 1 }),
+    }));
+  }
+
+  if (sourceSet.has('affiliate-conversions')) {
+    await run('affiliate-conversions-history', () => runChunked({
+      runtime,
+      shopId,
+      appRole: 'MARKETING',
+      endpointKey: 'BACKFILL_AMS_CONVERSIONS',
+      requestedStartDate: startDate,
+      requestedEndDate: endDate,
+      chunkDays: 7,
+      runner: chunk => service.syncAffiliateConversions({
+        startDate: chunk.startDate,
+        endDate: chunk.endDate,
+        timezone: resolveShopTimezone(shop),
+      }),
     }));
   }
 

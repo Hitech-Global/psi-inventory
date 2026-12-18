@@ -21,6 +21,7 @@ const { ShopeeQueryRepository } = require('./query-repository');
 const { ShopeeAdPromotionRepository } = require('./ad-promotion-repository');
 const { ShopeeProductAdsShopRepository } = require('./product-ads-shop-repository');
 const { ShopeeAffiliateRepository } = require('./affiliate-repository');
+const { ShopeeAffiliateConversionRepository } = require('./affiliate-conversion-repository');
 const { ShopeeOrderFeeRepository } = require('./order-fee-repository');
 const { ShopeeOrderFeeService } = require('./order-fee-service');
 const { rolesForDeploymentMode } = require('./deployment-mode');
@@ -84,6 +85,7 @@ function createSyncRuntime({
     adPromotionRepository: new ShopeeAdPromotionRepository({ pool }),
     productAdsShopRepository: new ShopeeProductAdsShopRepository({ pool }),
     affiliateRepository: new ShopeeAffiliateRepository({ pool }),
+    affiliateConversionRepository: new ShopeeAffiliateConversionRepository({ pool }),
   };
   // ★ 订单费用明细：每日抓一次存进库（2026-12-07 起）。
   //   抓取与读取都走 ERP 应用 —— ADS 应用对结算接口没有权限。

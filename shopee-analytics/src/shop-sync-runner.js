@@ -471,6 +471,11 @@ async function runShopSyncCycle({
           eventDate: yesterday,
           lookbackDays: 7,
         }), { required: false });
+        await run('affiliate-conversions', () => service.syncAffiliateConversions({
+          startDate: yesterday,
+          endDate: yesterday,
+          timezone: profile.timezone,
+        }), { required: false });
         // ★ 顺带补几条内容封面：AMS 不给封面，得从分享页拿（见 affiliate-content-cover.js）。
         //   限条数、失败不影响主同步，历史存量由回填脚本处理。
         await run('affiliate-covers', () => service.syncAffiliateCovers({ limit: 12 }), { required: false });

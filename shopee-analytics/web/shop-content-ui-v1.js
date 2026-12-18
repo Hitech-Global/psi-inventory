@@ -159,6 +159,8 @@
     if (channel === 'ShopeeVideo') return '视频';
     if (channel === 'LiveStreaming') return '直播';
     if (channel === 'SocialMedia') return '社媒';
+    if (channel === 'Shopeevideo-Shopee') return 'Shopee 视频';
+    if (channel === 'Shopeelive-Shopee') return 'Shopee 直播';
     return channel || '—';
   }
 
@@ -752,6 +754,7 @@
     const partner = data.partner || {};
     const summary = data.summary || {};
     const contents = data.contents || [];
+    const conversions = data.conversions || [];
     const daily = data.daily || [];
     const currency = data.currency || shop.currency || '';
     const titleNode = document.querySelector('#affiliatePartnerHistoryTitle');
@@ -792,6 +795,7 @@
       ['预估佣金', formatMoney(summary.commission, currency)],
       ['ROI', formatRoi(summary.roi)],
       ['合作内容', formatNumber(summary.contentCount)],
+      ['成交订单（转化报告）', formatNumber(summary.conversionOrderCount)],
       ['活跃天数', formatNumber(summary.activeDays)],
       ['合作区间', rangeText],
       ['买家（日累计）', formatNumber(totalBuyers)],
@@ -824,7 +828,16 @@
           </div>
         </div>
       </article>`;
-    }).join('') : '<p class="empty">这个达人在库里还没有关联到内容（内容明细按达人账号关联）。</p>';
+    }).join('') : `<p class="empty">${conversions.some(row => {
+      const channel = String(row.channel || '').toLowerCase();
+      return channel && !channel.includes('shopeevideo') && !channel.includes('livestream') && !channel.includes('shopeelive');
+    })
+      ? '该达人的成交来自站外渠道，Shopee 未提供对应的视频或直播内容编号。'
+      : '这个达人在库里还没有关联到内容（内容明细按达人账号关联）。'}</p>`;
+    const conversionRows = conversions.map(row => {
+      const range = row.firstDate && row.lastDate ? `${row.firstDate} ~ ${row.lastDate}` : '—';
+      return `<tr><td>${escapeHtml(channelLabel(row.channel))}</td><td class="num">${escapeHtml(formatNumber(row.orders))}</td><td class="num">${escapeHtml(formatMoney(row.commission, currency))}</td><td>${escapeHtml(range)}</td></tr>`;
+    }).join('');
     const dailyRows = daily.map(row => `<tr>
       <td>${escapeHtml(row.eventDate || '—')}</td>
       <td class="num">${escapeHtml(formatMoney(row.sales, currency))}</td>
@@ -839,6 +852,14 @@
     body.innerHTML = `
       <div class="affiliate-history-kpis">${kpis.map(([label, value]) => `<div class="affiliate-history-kpi"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`).join('')}</div>
       <p class="affiliate-history-note">买家与新买家按每日记录相加，同一买家跨天可能重复；客单价、件单价、点击转化率、日均销售额和佣金率均由上方汇总数据计算。</p>
+      <section class="affiliate-history-section">
+        <h3>成交来源</h3>
+        <p class="affiliate-history-note">来自 AMS 订单级转化报告；Facebook 等站外渠道没有 Shopee 内容编号，不能关联到视频或直播。</p>
+        <div class="table-wrap"><table class="content-table">
+          <thead><tr><th scope="col" data-no-sort>来源</th><th scope="col" class="num" data-no-sort>订单</th><th scope="col" class="num" data-no-sort>佣金</th><th scope="col" data-no-sort>日期范围</th></tr></thead>
+          <tbody>${conversionRows || '<tr><td class="empty" colspan="4">暂无转化明细，请先执行历史回填。</td></tr>'}</tbody>
+        </table></div>
+      </section>
       <section class="affiliate-history-section">
         <h3>合作内容（${escapeHtml(formatNumber(contents.length))} 条）</h3>
         <p class="affiliate-history-note">播放 / 点赞 / 评论是平台快照（取最新一天），订单与销售额按天合计。</p>

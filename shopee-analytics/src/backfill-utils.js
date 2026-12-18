@@ -103,6 +103,8 @@ function parseSources(value) {
     'products',
     'promotions',
     'roi',
+    'affiliate',
+    'affiliate-conversions',
   ]);
   const requested = String(value || '')
     .split(',')

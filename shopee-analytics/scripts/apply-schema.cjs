@@ -17,6 +17,7 @@ const SCHEMA_FILES = [
   'schema-exchange-rates.sql',
   'schema-affiliate-media.sql',
   'schema-affiliate-content-media.sql',
+  'schema-affiliate-conversions.sql',
   'schema-ad-gms-deleted-items.sql',
   'schema-ad-campaign-hourly-metrics.sql',
 ];

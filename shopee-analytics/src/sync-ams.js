@@ -71,6 +71,7 @@ function compactDate(date) {
  */
 function toUnixSeconds(value) {
   if (value === null || value === undefined || value === '') return null;
+  if (typeof value === 'number' && Number.isFinite(value)) return Math.floor(value);
   const date = value instanceof Date ? value : new Date(value);
   const time = date.getTime();
   if (!Number.isFinite(time)) return null;
@@ -335,6 +336,21 @@ async function fetchAmsConversion({ client, shopId, accessToken, startDate, endD
   };
 }
 
+async function fetchAmsConversionRange({ client, shopId, accessToken, startDate, endDate, pageSize = 100, maxPages = 100 }) {
+  const rows = [];
+  let totalCount = null;
+  let pageNo = 1;
+  let hasMore = false;
+  for (; pageNo <= maxPages; pageNo += 1) {
+    const page = await fetchAmsConversion({ client, shopId, accessToken, startDate, endDate, pageNo, pageSize });
+    rows.push(...page.rows);
+    totalCount = page.totalCount || totalCount;
+    hasMore = page.hasMore;
+    if (!hasMore || !page.rows.length) break;
+  }
+  return { rows, totalCount, hasMore, truncated: hasMore && pageNo > maxPages };
+}
+
 module.exports = {
   unwrap,
   numberOrNull,
@@ -348,4 +364,5 @@ module.exports = {
   isDataNotReadyYet,
   fetchAmsDay,
   fetchAmsConversion,
+  fetchAmsConversionRange,
 };
