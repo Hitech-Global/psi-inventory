@@ -2928,13 +2928,17 @@ function createShopeeAnalyticsRouter({
           currency: shop.currency || null,
         };
       });
+      // ★ 转化订单的金额（品牌佣金 / 成交 / 退款 / 佣金 / 服务费及商品明细）
+      //   也要折人民币 —— 口径与 /shop-content 里同名字段一致。
+      const withFx = attachShopContentCny({ affiliateConversions: rows }, await rateMapForOrders());
       res.json({
-        rows,
+        rows: withFx.affiliateConversions,
         total: Number(result.total) || 0,
         page,
         pageSize,
         search,
         dateRange: { startDate, endDate },
+        fx: withFx.fx,
       });
     } catch (error) { next(error); }
   });

@@ -390,35 +390,53 @@ function attachTikTokProductCatalogCny(result, rateMap) {
  *   换算挂在 salesCny / confirmedSalesCny 上，原币字段不动。
  * ★ 视频与直播是两份数据，「视频合计」与「直播合计」各自结算，
  *   这里只做每行的换算，合计留给页面按同一把尺子加。
+ * ★ 视频按天有 6 列金额（下单 / 确认 / 转化单 / 确认转化单 / 发现场 / 确认发现场销售额），
+ *   每列都是一个独立口径的金额，必须各自换算 —— 漏一个，页面就把它显示成
+ *   「未配置汇率」，即使系统设置里汇率已经配好。转化订单明细的订单金额与
+ *   每条商品金额同理。
  */
 function attachShopContentCny(result, rateMap) {
   const missing = new Set();
   for (const row of result.videos || []) {
-    row.salesCny = convertToCny(row.sales, row.currency, rateMap, missing);
+    attachFieldsCny(row, ['sales', 'confirmedSales'], row.currency, rateMap, missing);
   }
   for (const row of result.videoDaily || []) {
-    row.salesCny = convertToCny(row.sales, row.currency, rateMap, missing);
+    attachFieldsCny(row, [
+      'sales', 'confirmedSales',
+      'placedConversionSales', 'confirmedConversionSales',
+      'placedDiscoverySales', 'confirmedDiscoverySales',
+    ], row.currency, rateMap, missing);
   }
   for (const row of result.sessions || []) {
-    row.salesCny = convertToCny(row.sales, row.currency, rateMap, missing);
+    attachFieldsCny(row, ['sales'], row.currency, rateMap, missing);
   }
   for (const row of result.shopLivestreamDaily || []) {
-    row.confirmedSalesCny = convertToCny(row.confirmedSales, row.currency, rateMap, missing);
+    attachFieldsCny(row, ['confirmedSales'], row.currency, rateMap, missing);
   }
   // 联盟营销：GMV、预估佣金，以及达人那两列金额（达人销售额、达人佣金）。
   for (const row of result.affiliateDaily || []) {
-    row.gmvCny = convertToCny(row.gmv, row.currency, rateMap, missing);
-    row.commissionCny = convertToCny(row.commission, row.currency, rateMap, missing);
-    row.affiliateSalesCny = convertToCny(row.affiliateSales, row.currency, rateMap, missing);
-    row.affiliateCommissionCny = convertToCny(row.affiliateCommission, row.currency, rateMap, missing);
+    attachFieldsCny(row, ['gmv', 'commission', 'affiliateSales', 'affiliateCommission'], row.currency, rateMap, missing);
   }
   // 联盟营销明细：每条内容的销售额；每个达人的销售额与预估佣金。
   for (const row of result.affiliateContent || []) {
-    row.salesCny = convertToCny(row.sales, row.currency, rateMap, missing);
+    attachFieldsCny(row, ['sales'], row.currency, rateMap, missing);
   }
   for (const row of result.affiliatePartners || []) {
-    row.salesCny = convertToCny(row.sales, row.currency, rateMap, missing);
-    row.commissionCny = convertToCny(row.commission, row.currency, rateMap, missing);
+    attachFieldsCny(row, ['sales', 'commission'], row.currency, rateMap, missing);
+  }
+  // 联盟营销 · 订单级转化明细：订单级的品牌佣金 / 成交 / 退款 / 佣金 / 服务费，
+  // 以及订单里每条商品各自的金额。
+  for (const row of result.affiliateConversions || []) {
+    attachFieldsCny(row, [
+      'brandCommission', 'purchaseValue', 'refundAmount',
+      'affiliateCommission', 'mcnCommission', 'serviceFee',
+    ], row.currency, rateMap, missing);
+    for (const item of row.items || []) {
+      attachFieldsCny(item, [
+        'price', 'purchaseValue', 'refundAmount', 'brandCommission',
+        'commissionToAffiliate', 'commissionToMcn', 'serviceFee',
+      ], row.currency, rateMap, missing);
+    }
   }
   result.fx = fxMeta(rateMap, missing);
   return result;
