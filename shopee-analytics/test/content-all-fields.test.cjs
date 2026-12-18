@@ -115,7 +115,8 @@ test('查询：联盟日报带出 ctr；视频表现带出上传 ID', async () =
   const daily = query.match(/async listAffiliateDaily\([\s\S]*?\n  \}\n/)[0];
   assert.ok(daily.includes('ctr: optional(raw.ctr)'), '联盟日报要回 ctr');
   const videoFn = query.match(/async listVideoPerformance\([\s\S]*?\n  \}\n/)[0];
-  assert.ok(videoFn.includes("raw_json->>'video_upload_id' AS video_upload_id"));
+  assert.ok(videoFn.includes("AS video_upload_id"));
+  assert.ok(videoFn.includes("jsonb_array_elements(COALESCE(v.raw_json->'list'"));
   assert.ok(videoFn.includes('videoUploadId: row.video_upload_id'));
 });
 

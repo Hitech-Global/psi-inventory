@@ -748,7 +748,11 @@ class ShopeeQueryRepository {
               v.confirmed_orders,
               v.confirmed_sales,
               v.confirmed_units,
-              v.raw_json->>'video_upload_id' AS video_upload_id,
+              -- raw_json 存的是整次接口响应（{list:[...]}），上传 ID 要从 list 里按 post_id 取。
+              (SELECT item->>'video_upload_id'
+                 FROM jsonb_array_elements(COALESCE(v.raw_json->'list', '[]'::jsonb)) AS item
+                WHERE item->>'post_id' = v.video_id
+                LIMIT 1) AS video_upload_id,
               v.synced_at
        FROM shopee_video_item v
        WHERE ($1::bigint[] IS NULL OR v.shop_id = ANY($1::bigint[]))${dateSql}
