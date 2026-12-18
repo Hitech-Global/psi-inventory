@@ -44,7 +44,7 @@ const { previousPeriod, diagnosePortfolio, diagnoseRow } = require('./portfolio-
 const { diagnoseStoreSkus } = require('./store-sku-diagnosis');
 const { localIsoDate, addDays } = require('./sync-cycle-utils');
 const { effectiveShopTimezone, timezoneSourceOf } = require('./shop-timezone');
-const { daysInclusive } = require('./backfill-utils');
+const { daysInclusive, localDateRangeEpoch } = require('./backfill-utils');
 const { sumPerformance } = require('./metrics');
 const { productAdDiagnosis } = require('./product-ads-diagnosis');
 const { normalizeManualPromotion, normalizeManualItem } = require('./manual-ad-group');
@@ -3135,6 +3135,59 @@ function createShopeeAnalyticsRouter({
           countryCode: shop.countryCode,
           currency: shop.currency || null,
         } : null,
+      });
+    } catch (error) { next(error); }
+  });
+
+  /** 订单页「退货退款」：只读明细，日期按申请时间与各店本地时区过滤。 */
+  router.get('/order-returns', async (req, res, next) => {
+    try {
+      if (!returnRepository || typeof returnRepository.listDetailsPage !== 'function') {
+        throw scopeError('ORDER_RETURNS_UNAVAILABLE', 'Return repository is unavailable', 503);
+      }
+      const startDate = req.query.start_date ? String(req.query.start_date) : null;
+      const endDate = req.query.end_date ? String(req.query.end_date) : null;
+      const validDate = value => !value || (/^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(new Date(`${value}T00:00:00Z`).getTime()) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value);
+      if (!validDate(startDate) || !validDate(endDate)) {
+        throw scopeError('INVALID_RETURN_DATE', 'start_date/end_date must be valid YYYY-MM-DD dates', 400);
+      }
+      if (startDate && endDate && startDate > endDate) throw scopeError('INVALID_RETURN_DATE_RANGE', 'start_date must not exceed end_date', 400);
+      const shops = await queryRepository.listShops({ activeOnly: false });
+      const filtered = shops.filter(row => {
+        if (req.query.country && row.countryCode !== req.query.country) return false;
+        if (req.query.brand && row.brandCode !== req.query.brand) return false;
+        if (req.query.shop_id && Number(row.shopId) !== Number(req.query.shop_id)) return false;
+        return true;
+      });
+      const visible = !req.auth || !req.auth.enabled || req.auth.role === ROLE_SUPER_ADMIN
+        ? new Set(filtered.map(row => row.shopId))
+        : new Set(req.auth.shopIds);
+      const allowed = filtered.filter(row => visible.has(row.shopId));
+      const page = Math.max(1, Math.floor(Number(req.query.page) || 1));
+      const pageSize = Math.max(1, Math.min(100, Math.floor(Number(req.query.page_size) || 20)));
+      const dateRanges = startDate && endDate ? allowed.map(shop => ({
+        shopId: shop.shopId,
+        ...localDateRangeEpoch(startDate, endDate, effectiveShopTimezone(shop)),
+      })) : [];
+      const search = String(req.query.search || '').trim().slice(0, 100);
+      const status = String(req.query.status || '').trim();
+      const result = await returnRepository.listDetailsPage({
+        shopIds: allowed.map(row => row.shopId),
+        dateRanges, search, status, limit: pageSize, offset: (page - 1) * pageSize,
+      });
+      const shopById = new Map(allowed.map(row => [row.shopId, row]));
+      const rateMap = await rateMapForOrders();
+      const fxMissing = new Set();
+      const returns = result.rows.map(row => {
+        const currency = row.currency || resolveShopCurrency(shopById.get(Number(row.shopId))) || null;
+        return { ...row, currency, refundCny: convertToCny(row.refundAmount, currency, rateMap, fxMissing) };
+      });
+      res.json({
+        shops: allowed,
+        returns,
+        fx: { missingCurrencies: [...fxMissing] },
+        pagination: { page, pageSize, total: result.total, totalPages: Math.max(1, Math.ceil(result.total / pageSize)) },
+        filters: { startDate, endDate, search, status },
       });
     } catch (error) { next(error); }
   });

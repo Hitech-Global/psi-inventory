@@ -153,6 +153,85 @@ class ShopeeReturnRepository {
     }));
   }
 
+  /**
+   * 订单页专用：按申请日期（各店本地时区）、状态与关键词分页查询。
+   * 日期边界由路由按店铺时区换算成 epoch，避免跨店日期口径不一致。
+   */
+  async listDetailsPage({ shopIds = null, dateRanges = [], status = '', search = '', limit = 20, offset = 0 } = {}) {
+    const conditions = [];
+    const params = [];
+    if (shopIds) {
+      params.push(shopIds);
+      conditions.push(`r.shop_id = ANY($${params.length}::bigint[])`);
+    }
+    for (const range of dateRanges || []) {
+      params.push(Number(range.shopId), Number(range.start), Number(range.end));
+      const base = params.length - 2;
+      conditions.push(`(r.shop_id = $${base} AND r.create_time BETWEEN $${base + 1} AND $${base + 2})`);
+    }
+    if (status) {
+      params.push(status);
+      conditions.push(`r.status = $${params.length}`);
+    }
+    if (search) {
+      params.push(`%${search}%`);
+      conditions.push(`(r.return_sn ILIKE $${params.length} OR r.order_sn ILIKE $${params.length})`);
+    }
+    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+    const safeLimit = Math.max(1, Math.min(100, Number(limit) || 20));
+    const safeOffset = Math.max(0, Number(offset) || 0);
+    const countResult = await this.pool.query(`SELECT count(*)::int AS total FROM shopee_returns r ${where}`, params);
+    const result = await this.pool.query(
+      `SELECT r.shop_id, r.return_sn, r.order_sn, r.status, r.reason, r.currency, r.refund_amount,
+              r.create_time, r.update_time,
+              r.raw_json->>'text_reason' AS text_reason,
+              r.raw_json->>'return_solution' AS return_solution,
+              r.raw_json->>'return_refund_type' AS return_refund_type,
+              r.raw_json->>'tracking_number' AS tracking_number,
+              r.raw_json->>'logistics_status' AS logistics_status,
+              r.raw_json->>'needs_logistics' AS needs_logistics,
+              COALESCE(it.items, '[]'::json) AS items
+       FROM shopee_returns r
+       LEFT JOIN (
+         SELECT shop_id, return_sn,
+                json_agg(json_build_object(
+                  'itemId', item_id, 'modelId', model_id, 'quantity', quantity,
+                  'itemPrice', item_price, 'refundAmount', refund_amount,
+                  'name', raw_json->>'name',
+                  'itemSku', raw_json->>'item_sku',
+                  'variationSku', raw_json->>'variation_sku'
+                ) ORDER BY item_id, model_id) AS items
+         FROM shopee_return_items GROUP BY shop_id, return_sn
+       ) it ON it.shop_id = r.shop_id AND it.return_sn = r.return_sn
+       ${where}
+       ORDER BY r.create_time DESC NULLS LAST, r.return_sn DESC
+       LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+      [...params, safeLimit, safeOffset],
+    );
+    return {
+      total: countResult.rows[0].total,
+      rows: result.rows.map(row => ({
+        shopId: Number(row.shop_id), returnSn: row.return_sn, orderSn: row.order_sn,
+        status: row.status, reason: row.reason, currency: row.currency,
+        refundAmount: row.refund_amount === null ? null : Number(row.refund_amount),
+        createTime: row.create_time === null ? null : Number(row.create_time),
+        updateTime: row.update_time === null ? null : Number(row.update_time),
+        textReason: row.text_reason || null, returnSolution: row.return_solution || null,
+        returnRefundType: row.return_refund_type || null, trackingNumber: row.tracking_number || null,
+        logisticsStatus: row.logistics_status || null,
+        needsLogistics: row.needs_logistics === null ? null : String(row.needs_logistics) === 'true',
+        items: Array.isArray(row.items) ? row.items.map(item => ({
+          itemId: item.itemId === null || item.itemId === undefined ? null : Number(item.itemId),
+          modelId: item.modelId === null || item.modelId === undefined ? null : Number(item.modelId),
+          quantity: item.quantity === null || item.quantity === undefined ? null : Number(item.quantity),
+          itemPrice: item.itemPrice === null || item.itemPrice === undefined ? null : Number(item.itemPrice),
+          refundAmount: item.refundAmount === null || item.refundAmount === undefined ? null : Number(item.refundAmount),
+          name: item.name || null, itemSku: item.itemSku || null, variationSku: item.variationSku || null,
+        })) : [],
+      })),
+    };
+  }
+
   /** 最近若干条退货明细 —— 拿来看「都是些什么理由退的」。 */
   async listRecent({ shopIds = null, limit = 60 } = {}) {
     const result = await this.pool.query(

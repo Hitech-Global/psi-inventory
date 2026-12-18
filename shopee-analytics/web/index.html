@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>电商运营系统</title>
-  <link rel="stylesheet" href="/styles.css?v=20261218-region-rank">
+  <link rel="stylesheet" href="/styles.css?v=20261218-order-returns">
 </head>
 <body>
   <!-- ★ 页面自己带一个版本号，脚本拿来比对自己 ——
@@ -821,6 +821,7 @@
         <button class="view-tab active" data-orders-tab="stats" role="tab" aria-selected="true" type="button">订单统计</button>
         <button class="view-tab" data-orders-tab="regions" role="tab" aria-selected="false" type="button">订单地区分布</button>
         <button class="view-tab" data-orders-tab="manage" role="tab" aria-selected="false" type="button">订单管理</button>
+        <button class="view-tab" data-orders-tab="returns" role="tab" aria-selected="false" type="button">退货退款</button>
       </div>
 
       <div class="fx-mode-bar">
@@ -1087,6 +1088,55 @@
           </div>
         </div>
       </div>
+
+      <!-- ── Tab 4：退货退款（原 ERP 明细合并至订单页）──────────── -->
+      <div id="ordersReturnsPanel" class="hidden" data-orders-panel="returns">
+        <div class="orders-layout-note">
+          数据来自 Shopee ERP 退货接口，日期按退货申请时间、各店铺本地时区筛选。退款金额按原币展示，并附当前汇率折算的人民币；不同币种不直接合计。
+        </div>
+        <div class="orders-manage-toolbar orders-returns-toolbar">
+          <label>开始日期 <input id="ordersReturnStart" type="date"></label>
+          <label>结束日期 <input id="ordersReturnEnd" type="date"></label>
+          <input id="ordersReturnSearch" type="search" placeholder="退货单号 / 订单号" aria-label="搜索退货单">
+          <select id="ordersReturnStatus" aria-label="退货状态">
+            <option value="">全部状态</option>
+            <option value="ACCEPTED">已接受</option>
+            <option value="PROCESSING">处理中</option>
+            <option value="COMPLETED">已完成</option>
+            <option value="CANCELLED">已取消</option>
+            <option value="CLOSED">已关闭</option>
+            <option value="JUDGING">判定中</option>
+          </select>
+          <button id="ordersReturnQueryBtn" class="primary" type="button">查询</button>
+          <button id="ordersReturnResetBtn" class="ghost filter-reset-btn" type="button">重置</button>
+          <button id="ordersReturnExportBtn" class="ghost" type="button">导出 CSV</button>
+        </div>
+        <div id="ordersReturnNotice" class="data-sync-notice hidden" role="status"></div>
+        <section class="panel">
+          <div class="apps-head">
+            <h3>退货退款明细 <span id="erpReturnCount" class="apps-note"></span></h3>
+            <p>逐单展示退货状态、平台原因、退款金额、退货商品与申请 / 更新时间。</p>
+          </div>
+          <div class="apps-table-wrap">
+            <table class="apps-table">
+              <thead><tr>
+                <th scope="col">国家</th><th scope="col">店铺</th><th scope="col">退货单 / 订单</th>
+                <th scope="col">状态</th><th scope="col">原因</th><th scope="col">退款金额</th>
+                <th scope="col">退货商品</th><th scope="col">申请 / 更新</th>
+              </tr></thead>
+              <tbody id="erpReturnRows"><tr><td class="empty" colspan="8">等待加载数据。</td></tr></tbody>
+            </table>
+          </div>
+          <div class="panel-actions orders-returns-pager">
+            <span id="ordersReturnInfo" class="apps-note">等待加载数据。</span>
+            <div class="panel-actions">
+              <span id="ordersReturnPageSize" class="page-size-host"></span>
+              <button id="ordersReturnPrev" class="ghost" type="button">上一页</button>
+              <button id="ordersReturnNext" class="ghost" type="button">下一页</button>
+            </div>
+          </div>
+        </section>
+      </div>
     </section>
 
     <section id="view-erp" class="view-section hidden">
@@ -1156,30 +1206,6 @@
               </tr>
             </thead>
             <tbody id="erpShopRows"></tbody>
-          </table>
-        </div>
-      </section>
-
-      <section class="panel">
-        <div class="apps-head">
-          <h3>退货退款明细 <span id="erpReturnCount" class="apps-note"></span></h3>
-          <p>ERP 同步下来的每一单退货：退货单号、订单号、原因、退款金额（按当前汇率折人民币，口径跟随右上角设置）、退了哪些商品。</p>
-        </div>
-        <div class="apps-table-wrap">
-          <table class="apps-table">
-            <thead>
-              <tr>
-                <th scope="col">国家</th>
-                <th scope="col">店铺</th>
-                <th scope="col">退货单 / 订单</th>
-                <th scope="col">状态</th>
-                <th scope="col">原因</th>
-                <th scope="col">退款金额</th>
-                <th scope="col">退货商品</th>
-                <th scope="col">申请 / 更新</th>
-              </tr>
-            </thead>
-            <tbody id="erpReturnRows"></tbody>
           </table>
         </div>
       </section>
@@ -2045,6 +2071,7 @@
   <script src="/amap-key-runtime.js" defer></script>
   <script src="/orders-insights-ui-v1.js?v=20261218-region-rank" defer></script>
   <script src="/orders-manage-ui-v1.js" defer></script>
+  <script src="/order-returns-ui-v1.js?v=20261218-order-returns" defer></script>
   <script src="/fx-settings-ui-v1.js" defer></script>
   <script src="/shop-connections-ui-v1.js" defer></script>
   <script src="/seller-centre-ad-import-ui.js" defer></script>

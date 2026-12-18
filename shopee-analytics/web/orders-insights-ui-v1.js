@@ -721,6 +721,8 @@
     loadFullHistory();
     // 订单管理卡片与统计同口径，一起按新筛选刷新（模块未加载时跳过）。
     window.OrdersManage?.load();
+    // 退货退款与订单统计使用同一组国家 / 品牌 / 店铺 / 日期筛选。
+    window.OrderReturns?.load(typeof currentFilters === 'function' ? currentFilters() : {});
   }
 
   // ── 事件 ────────────────────────────────────────────────

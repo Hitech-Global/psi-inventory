@@ -4365,6 +4365,7 @@ window.addEventListener('fx:modechange', () => {
   window.ShopeeOrders?.rerender?.();
   window.OrdersInsights?.refresh?.();
   window.OrdersManage?.refresh?.();
+  window.OrderReturns?.rerender?.();
   reloadTikTokViewForFx();
   // ERP 页的退款金额也按口径显示 —— 用缓存重绘，不重新请求接口。
   if (lastErpData) renderErpCapability(lastErpData);
