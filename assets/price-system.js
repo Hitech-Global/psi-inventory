@@ -1238,6 +1238,7 @@ function styles(){
  '#ps-projected-wac-popover .ps-wac-empty{padding:12px 8px;border:1px dashed #d9dee7;border-radius:8px;color:#858d98;text-align:center;font-size:11px}#ps-projected-wac-popover .ps-wac-cost-source{padding-top:5px;color:#9aa1aa;font-size:10px}',
  '@media(max-width:480px){#ps-projected-wac-popover{width:min(340px,calc(100vw - 16px))}#ps-projected-wac-popover .ps-wac-popover-scroll{padding:13px 13px 12px}}',
  "#ps-root .ps-compare-controls{display:inline-flex;align-items:center;gap:6px}#ps-root .ps-compare-open[hidden]{display:none}#ps-root .ps-compare-toggle[aria-pressed=\"true\"]{background:#f5f7fa;color:#34516c;border-color:#ccd6e1}#ps-root .ps-compare-open:not(:disabled){color:#0068d2;border-color:#9dc7f5;background:#f0f7ff}#ps-root .ps-compare-choice{appearance:auto;accent-color:#0071e3;width:14px;height:14px;margin:0 7px 0 0;vertical-align:-2px;cursor:pointer}#ps-root td.ps-sku:has(>.ps-compare-choice){text-align:left}#ps-root .ps-compare-choice:disabled{cursor:not-allowed;opacity:.4}#ps-root .ps-compare-choice:focus-visible,#ps-root .ps-compare-dialog button:focus-visible,#ps-root .ps-compare-dialog input:focus-visible{outline:2px solid #0071e3;outline-offset:3px}#ps-root .ps-compare-dialog{box-sizing:border-box;width:min(1040px,calc(100vw - 32px));max-width:none;max-height:calc(100vh - 40px);padding:0;overflow:hidden;border:1px solid #e0e2e7;border-radius:16px;background:#fff;color:#1d1d1f;box-shadow:0 22px 70px rgba(22,31,49,.22);margin:auto}#ps-root .ps-compare-dialog::backdrop{background:rgba(27,39,54,.30)}#ps-root .ps-compare-header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 20px 14px;border-bottom:1px solid #eceef2}#ps-root .ps-compare-header h2{margin:0 0 4px;font-size:19px;font-weight:680;letter-spacing:-.02em}#ps-root .ps-compare-context{font-size:12px;color:#686f79;overflow-wrap:anywhere}#ps-root .ps-compare-options{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:11px 20px;color:#6b7280;font-size:12px}#ps-root .ps-compare-options label{display:flex;align-items:center;gap:6px;color:#303a48;white-space:nowrap;cursor:pointer}#ps-root .ps-compare-options input{accent-color:#0071e3}#ps-root .ps-compare-scroll{max-height:min(67vh,640px);overflow:auto;overscroll-behavior:contain;margin:0 16px 18px;border:1px solid #e7e9ed;border-radius:10px;outline-offset:2px}#ps-root .ps-compare-dialog table{width:100%;min-width:100%;table-layout:auto;font-size:13px;border-collapse:separate;border-spacing:0}#ps-root .ps-compare-dialog th,#ps-root .ps-compare-dialog td{width:auto;min-width:138px;max-width:240px;padding:10px 14px;white-space:normal;overflow-wrap:anywhere;text-align:left;vertical-align:top;font-variant-numeric:tabular-nums}#ps-root .ps-compare-dialog thead th{position:sticky;top:0;background:#f5f6f8;z-index:3;color:#27303a;font-weight:650}#ps-root .ps-compare-dialog th:first-child{left:0;min-width:170px;max-width:260px}#ps-root .ps-compare-dialog tbody th{position:sticky;top:auto;left:0;z-index:2;background:#fff;color:#515d6b;font-weight:550}#ps-root .ps-compare-dialog thead th:first-child{z-index:4}#ps-root .ps-compare-dialog tbody td{color:#20252c}#ps-root .ps-compare-value{font-weight:550}#ps-root .ps-compare-detail{font-size:11px;color:#747e8b;margin-top:3px;line-height:1.4}#ps-root .ps-compare-dialog tbody tr:hover td,#ps-root .ps-compare-dialog tbody tr:hover th{background:#f8faff}#ps-root .ps-compare-dialog tr:last-child td,#ps-root .ps-compare-dialog tr:last-child th{border-bottom:none}#ps-root .ps-compare-matrix[data-ps-differences=\"true\"] tr[data-ps-compare-equal=\"1\"]{display:none}#ps-root .ps-compare-empty{padding:24px;color:#626b78;text-align:center}#ps-root .ps-compare-empty[hidden]{display:none}@media(max-width:600px){#ps-root .ps-compare-dialog{width:calc(100vw - 16px);max-height:calc(100vh - 20px)}#ps-root .ps-compare-header{padding:14px 12px}#ps-root .ps-compare-options{padding:10px 12px}#ps-root .ps-compare-scroll{margin:0 8px 10px;max-height:59vh}#ps-root .ps-compare-dialog th,#ps-root .ps-compare-dialog td{min-width:120px;padding:9px 10px}#ps-root .ps-compare-dialog th:first-child{min-width:115px;max-width:155px}}",
+ "#ps-root .ps-focus-controls{display:inline-flex;align-items:center;gap:6px}#ps-root .ps-focus-only[hidden]{display:none}#ps-root .ps-focus-toggle[aria-pressed=\"true\"]{background:#f5f7fa;color:#34516c;border-color:#ccd6e1}#ps-root .ps-focus-only[aria-pressed=\"true\"]{color:#0068d2;border-color:#9dc7f5;background:#f0f7ff}#ps-root tr[data-ps-focus-hidden=\"1\"]{display:none!important}#ps-root .ps-focus-star{float:right;display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;width:20px;height:20px;margin-left:4px;padding:0;border:0;border-radius:5px;background:transparent;color:#8b96a5;font:inherit;line-height:1;flex-shrink:0}#ps-root .ps-focus-star::before{content:\"☆\";font-size:17px;line-height:1}#ps-root .ps-focus-star[data-marked=\"true\"]{color:#b77918}#ps-root .ps-focus-star[data-marked=\"true\"]::before{content:\"★\"}#ps-root button.ps-focus-star{cursor:pointer}#ps-root button.ps-focus-star:hover{background:#f3f5f8;color:#a36b11}#ps-root button.ps-focus-star:focus-visible,#ps-root .ps-focus-controls button:focus-visible{outline:2px solid #0071e3;outline-offset:2px}#ps-root table[data-ps-focus-decorated=\"1\"] td.ps-sku{text-align:left}",
  '@media(prefers-reduced-motion:reduce){#ps-projected-wac-popover{transition:none}}',
  ].join('');
  document.head.appendChild(s);
@@ -1492,6 +1493,7 @@ function psApplyTableColumnVisibility(root){
   psWorkspaceRefreshControls();
  }
  if(typeof psUpdateWorkspaceGroupHeading==='function'&&table.dataset&&table.dataset.psWorkspaceGrouping&&table.dataset.psWorkspaceGrouping!=='none')bodyRows.forEach(psUpdateWorkspaceGroupHeading);
+ if(typeof psFocusSync==='function'&&psFocusSync(table))psApplyFrozenColumns(root);
  if(typeof psCompareSync==='function')psCompareSync(table);
  return true;
 }
@@ -1513,6 +1515,8 @@ function psWorkspaceRefreshControls(){
  let anchor=select.nextSibling;
  nextButtons.forEach(node=>parent.insertBefore(node,anchor));
 }
+window.psToggleFocusMode=psToggleFocusMode;
+window.psToggleFocusOnly=psToggleFocusOnly;
 window.psToggleSkuCompare=psToggleSkuCompare;
 window.psOpenSkuCompare=psOpenSkuCompare;
 window.psSetWorkspaceGrouping=function(value){
@@ -1693,6 +1697,137 @@ function psApplyWorkspaceGrouping(root){
  const sort=_psTableSort.get(table)||{col:-1,dir:'none'};
  psApplyTableSort(table,sort.col,sort.dir);
 }
+// Personal focus markers are local view preferences, not shared merchandise classifications.
+const psFocusMarksByScope=new Map();
+const psFocusTableEntries=new WeakMap();
+let psFocusSession={key:'',active:false,only:false,marks:new Set()};
+function psFocusLabels(){
+ const lang=typeof getLang==='function'?getLang():'zh';
+ return ({zh:['我的重点','退出重点','仅看重点','个人标记，仅保存在此浏览器，不改变团队主推状态或业务数据。','仅筛选当前视图，不改变导出范围。','重点 SKU','请先保存或撤销未保存的修改。','请先显示 SKU 列。','浏览器存储不可用，标记仅在本次会话有效。'],en:['My focus','Exit focus','Focused only','Personal markers, stored in this browser only; shared product status and business data are unchanged.','Filters this view only; export scope is unchanged.','Focus SKU','Save or discard unsaved edits first.','Show the SKU column first.','Browser storage is unavailable; markers are kept for this session only.'],id:['Fokus saya','Keluar dari fokus','Hanya fokus','Penanda pribadi tersimpan di browser ini saja; status produk tim dan data bisnis tidak berubah.','Hanya menyaring tampilan ini; cakupan ekspor tidak berubah.','SKU fokus','Simpan atau batalkan perubahan terlebih dahulu.','Tampilkan kolom SKU terlebih dahulu.','Penyimpanan browser tidak tersedia; penanda hanya berlaku dalam sesi ini.']})[lang]||['My focus','Exit focus','Focused only','Personal markers, stored in this browser only; shared product status and business data are unchanged.','Filters this view only; export scope is unchanged.','Focus SKU','Save or discard unsaved edits first.','Show the SKU column first.','Browser storage is unavailable; markers are kept for this session only.'];
+}
+function psFocusStorageKey(scheme){return 'psi.price-workspace-focus.v1:'+psWorkspaceGroupingKey(scheme);}
+function psFocusGetSession(scheme){
+ const key=scheme?psFocusStorageKey(scheme):'';
+ if(psFocusSession.key===key)return psFocusSession;
+ let marks=psFocusMarksByScope.get(key);
+ if(!marks){
+  marks=new Set();
+  if(key)try{const saved=JSON.parse(localStorage.getItem(key)||'[]');if(Array.isArray(saved))for(const sku of saved)if(typeof sku==='string'&&sku)marks.add(sku);}catch(e){}
+  psFocusMarksByScope.set(key,marks);
+ }
+ psFocusSession={key,active:false,only:false,marks};
+ return psFocusSession;
+}
+function psFocusSave(session){
+ if(!session.key)return false;
+ try{localStorage.setItem(session.key,JSON.stringify(Array.from(session.marks)));return true;}catch(e){return false;}
+}
+function psFocusRowHidden(row){return !!(row&&row.dataset&&row.dataset.psFocusHidden==='1');}
+function psFocusToolbarHtml(scheme){
+ if(!scheme||!state.rows.length)return '';
+ const labels=psFocusLabels();
+ return '<span class="ps-focus-controls"><button type="button" class="ps-btn ps-focus-toggle" onclick="psToggleFocusMode()" title="'+esc(labels[3])+'">'+esc(labels[0])+'</button><button type="button" class="ps-btn ps-focus-only" onclick="psToggleFocusOnly()" title="'+esc(labels[4])+'" hidden disabled>'+esc(labels[2])+'</button></span>';
+}
+function psFocusUpdateControls(session,available,count){
+ const root=document.getElementById('ps-root');if(!root)return;
+ const labels=psFocusLabels(),toggle=root.querySelector('.ps-focus-toggle'),only=root.querySelector('.ps-focus-only');
+ if(toggle){const text=(session.active?labels[1]:labels[0])+(!session.active&&count?' ('+count+')':'');if(toggle.textContent!==text)toggle.textContent=text;toggle.disabled=!available;toggle.title=available?labels[3]:labels[7];toggle.setAttribute('aria-pressed',String(session.active));}
+ if(only){const text=labels[2]+' ('+count+')';if(only.textContent!==text)only.textContent=text;only.hidden=!session.active;only.disabled=!count;only.setAttribute('aria-pressed',String(session.only));}
+}
+function psFocusRemoveMarker(entry){
+ if(!entry.marker)return false;entry.marker.remove();entry.marker=null;return true;
+}
+function psFocusClearTable(table){
+ const cached=psFocusTableEntries.get(table);let changed=false,layoutChanged=false;
+ if(cached){
+  for(const entry of cached.entries.values()){
+   if(psFocusRemoveMarker(entry))layoutChanged=true;
+   if(psFocusRowHidden(entry.row)){delete entry.row.dataset.psFocusHidden;changed=true;}
+  }
+  psFocusTableEntries.delete(table);
+ }
+ if(table.dataset){delete table.dataset.psFocusVisibleCount;delete table.dataset.psFocusDecorated;}
+ if(changed)psUpdateWorkspaceGroupHeadings(Array.from(table.tBodies[0].rows),table.dataset.psWorkspaceGrouping);
+ return changed||layoutChanged;
+}
+function psFocusUpdateMarker(entry,session,table,labels){
+ const marked=session.marks.has(entry.sku),interactive=session.active;
+ if(!interactive&&!marked)return psFocusRemoveMarker(entry);
+ let layoutChanged=false;
+ const tag=interactive?'BUTTON':'SPAN';
+ if(entry.marker&&entry.marker.tagName!==tag)layoutChanged=psFocusRemoveMarker(entry);
+ if(!entry.marker){
+  const node=document.createElement(interactive?'button':'span');
+  node.className='ps-focus-star';
+  node.setAttribute('aria-label',labels[5]+' '+entry.sku);
+  node.title=labels[5]+' · '+labels[3];
+  if(interactive){node.type='button';node.addEventListener('click',()=>psToggleFocusSku(table,entry.sku,session.key));}
+  else node.setAttribute('role','img');
+  entry.cell.appendChild(node);entry.marker=node;layoutChanged=true;
+ }
+ const value=String(marked);
+ if(entry.marker.getAttribute('data-marked')!==value)entry.marker.setAttribute('data-marked',value);
+ if(interactive&&entry.marker.getAttribute('aria-pressed')!==value)entry.marker.setAttribute('aria-pressed',value);
+ return layoutChanged;
+}
+function psFocusSync(table){
+ const root=document.getElementById('ps-root');
+ if(!root||!table||!table.tBodies||!table.tBodies[0])return false;
+ const session=psFocusGetSession(state.scheme),columnCache=psTableColumnCache.get(table),skuIndex=columnCache?columnCache.keys.indexOf('__sku'):-1;
+ const rows=table.tBodies[0].rows,available=!!(state.scheme&&rows.length&&skuIndex>=0);
+ let changed=false,layoutChanged=false,cached=psFocusTableEntries.get(table);
+ if(!available){session.active=false;session.only=false;changed=psFocusClearTable(table);psFocusUpdateControls(session,false,0);return changed;}
+ if(!session.active&&!session.marks.size){changed=psFocusClearTable(table);psFocusUpdateControls(session,true,0);return changed;}
+ if(!cached||cached.skuIndex!==skuIndex||cached.rowCount!==rows.length||cached.key!==session.key){
+  if(cached)changed=psFocusClearTable(table);
+  const entries=new Map();
+  for(const row of rows){const sku=String(row.dataset.sku||''),cell=row.cells[skuIndex];if(sku&&cell)entries.set(sku,{sku,row,cell,marker:null});}
+  cached={key:session.key,skuIndex,rowCount:rows.length,entries};psFocusTableEntries.set(table,cached);
+ }
+ let count=0;for(const sku of cached.entries.keys())if(session.marks.has(sku))count++;
+ if(!count)session.only=false;
+ if(session.active||count)table.dataset.psFocusDecorated='1';else delete table.dataset.psFocusDecorated;
+ if(session.only)table.dataset.psFocusVisibleCount=String(count);else delete table.dataset.psFocusVisibleCount;
+ const labels=psFocusLabels();
+ for(const entry of cached.entries.values()){
+  if(psFocusUpdateMarker(entry,session,table,labels))layoutChanged=true;
+  const hidden=session.only&&!session.marks.has(entry.sku);
+  if(hidden!==psFocusRowHidden(entry.row)){if(hidden)entry.row.dataset.psFocusHidden='1';else delete entry.row.dataset.psFocusHidden;changed=true;}
+ }
+ if(changed)psUpdateWorkspaceGroupHeadings(Array.from(rows),table.dataset.psWorkspaceGrouping);
+ psFocusUpdateControls(session,true,count);
+ return changed||layoutChanged;
+}
+function psFocusRefresh(table){if(psFocusSync(table)){psApplyFrozenColumns(document.getElementById('ps-root'));psCompareSync(table);}}
+function psFocusCurrentTable(){return document.querySelector('#ps-root .ps-table-wrap table');}
+function psToggleFocusMode(){
+ const table=psFocusCurrentTable(),cache=table&&psTableColumnCache.get(table);
+ if(!cache||!cache.keys.includes('__sku'))return;
+ const session=psFocusGetSession(state.scheme);
+ session.active=!session.active;if(!session.active)session.only=false;
+ psFocusRefresh(table);
+}
+function psToggleFocusOnly(){
+ const table=psFocusCurrentTable(),session=psFocusGetSession(state.scheme);
+ if(!table||!session.active||!session.marks.size)return;
+ if(!session.only&&(psDirtyCount()||state.saveSaving)){err(psFocusLabels()[6]);return;}
+ session.only=!session.only;
+ psFocusRefresh(table);
+}
+function psToggleFocusSku(table,sku,key){
+ const session=psFocusGetSession(state.scheme),cached=psFocusTableEntries.get(table),entry=cached&&cached.entries.get(sku);
+ if(!session.active||session.key!==key||!table.isConnected||table!==psFocusCurrentTable()||!entry)return;
+ const marked=session.marks.has(sku);
+ if(marked&&session.only&&(psDirtyCount()||state.saveSaving)){err(psFocusLabels()[6]);return;}
+ if(marked)session.marks.delete(sku);else session.marks.add(sku);
+ if(!psFocusSave(session)&&typeof showToast==='function')showToast(psFocusLabels()[8],'warning');
+ const focused=document.activeElement===entry.marker;
+ psFocusRefresh(table);
+ if(focused&&psFocusRowHidden(entry.row)){
+  const next=table.querySelector('tr:not([data-ps-focus-hidden]) button.ps-focus-star')||document.querySelector('#ps-root .ps-focus-toggle');
+  if(next)next.focus({preventScroll:true});
+ }
+}
 // Optional, read-only SKU comparison. Selection is scoped to the active workspace.
 const PS_COMPARE_MAX=4;
 let psCompareSession={key:'',active:false,selected:new Set()};
@@ -1708,7 +1843,8 @@ function psCompareGetSession(scheme){
 }
 function psCompareAvailable(table){
  const cache=table&&psTableColumnCache.get(table);
- return !!(state.scheme&&state.rows.length>=2&&cache&&cache.keys.includes('__sku'));
+ const count=table&&table.dataset&&table.dataset.psFocusVisibleCount!=null?Number(table.dataset.psFocusVisibleCount):state.rows.length;
+ return !!(state.scheme&&count>=2&&cache&&cache.keys.includes('__sku'));
 }
 function psCompareToolbarHtml(scheme){
  if(!scheme||state.rows.length<2)return '';
@@ -1750,7 +1886,7 @@ function psCompareSync(table){
    input.type='checkbox';input.className='ps-compare-choice';input.setAttribute('aria-label',labels[9]+' '+sku);
    input.addEventListener('change',()=>{
     const current=psCompareGetSession(state.scheme);
-    if(!current.active||current!==session||!table.isConnected||!psCompareAvailable(table)){input.checked=false;return;}
+    if(!current.active||current!==session||!table.isConnected||psFocusRowHidden(row)||!psCompareAvailable(table)){input.checked=false;return;}
     if(input.checked&&current.selected.size<PS_COMPARE_MAX)current.selected.add(sku);
     else if(!input.checked)current.selected.delete(sku);
     psCompareUpdateControls(current,true,table);
@@ -1758,7 +1894,7 @@ function psCompareSync(table){
    cell.prepend(input);inputs.set(sku,input);
   }
  }
- for(const sku of session.selected)if(!inputs.has(sku))session.selected.delete(sku);
+ for(const sku of session.selected)if(!inputs.has(sku)||psFocusRowHidden(inputs.get(sku).closest('tr')))session.selected.delete(sku);
  psCompareUpdateControls(session,available,table);
 }
 function psToggleSkuCompare(){
@@ -1796,7 +1932,7 @@ function psCompareSnapshot(table,session){
  const skus=Array.from(session.selected);
  if(skus.length<2||skus.length>PS_COMPARE_MAX||headers.length!==cache.keys.length)return null;
  const rows=skus.map(sku=>inputs.get(sku)?.closest('tr'));
- if(rows.some((row,i)=>!row||row.dataset.sku!==skus[i]||row.cells.length!==headers.length))return null;
+ if(rows.some((row,i)=>!row||psFocusRowHidden(row)||row.dataset.sku!==skus[i]||row.cells.length!==headers.length))return null;
  const metrics=[];
  for(let i=0;i<headers.length;i++){
   if(cache.keys[i]==='__sku')continue;
@@ -1830,12 +1966,31 @@ function psOpenSkuCompare(){
 }
 function psUpdateWorkspaceGroupHeading(row){
  const previous=psWorkspaceGroupHeadingCells.get(row),label=row.dataset.psGroupLabel;
- const cell=label&&row.cells&&row.cells[0];
+ const first=label&&row.cells&&row.cells[0];
+ // If the visible category cell already names the category, the separator and weight suffice.
+ const duplicate=first&&first.classList&&first.classList.contains('ps-category')&&label===(row.dataset.psCategoryLabel||row.dataset.psCategory||'');
+ const cell=duplicate?null:first;
  if(previous&&previous!==cell&&previous.dataset)delete previous.dataset.psGroupHeading;
  if(cell&&cell.dataset){
   if(cell.dataset.psGroupHeading!==label)cell.dataset.psGroupHeading=label;
   psWorkspaceGroupHeadingCells.set(row,cell);
  }else if(previous)psWorkspaceGroupHeadingCells.delete(row);
+}
+// Group captions belong to the first currently visible SKU, without adding synthetic rows.
+function psUpdateWorkspaceGroupHeadings(rows,mode){
+ const banded=mode==='band',grouped=banded||mode==='category';
+ let previousCategory=null,previousBand=null;
+ for(const row of rows){
+  const data=row.dataset,category=data.psCategory||'',band=data.psBandRank||'999';
+  if(psFocusRowHidden(row)){
+   if(data.psGroupLabel!==undefined)delete data.psGroupLabel;
+   psUpdateWorkspaceGroupHeading(row);continue;
+  }
+  if(grouped&&(category!==previousCategory||(banded&&band!==previousBand)))data.psGroupLabel=(data.psCategoryLabel||category)+(banded?' · '+(data.psBandLabel||'—'):'');
+  else if(data.psGroupLabel!==undefined)delete data.psGroupLabel;
+  previousCategory=category;previousBand=band;
+  psUpdateWorkspaceGroupHeading(row);
+ }
 }
 function psApplyTableSort(table,colIndex,dir){
  if(!table||!table.tBodies||!table.tBodies[0])return;
@@ -1867,16 +2022,7 @@ function psApplyTableSort(table,colIndex,dir){
   const compare=psCompareSortValue(a.value,b.value,dir);
   return compare||a.originalOrder-b.originalOrder;
  });
- // A group heading is a presentation attribute on the existing first SKU row,
- // never a synthetic row that can break formula previews or column visibility.
- let previousCategory=null,previousBand=null;
- decorated.forEach(item=>{
-  const data=item.row.dataset,category=data.psCategory||'未分类',band=data.psBandRank||'999';
-  if(grouped&&(category!==previousCategory||(banded&&band!==previousBand)))data.psGroupLabel=(data.psCategoryLabel||category)+(banded?' · '+(data.psBandLabel||'—'):'');
-  else if(data.psGroupLabel!==undefined)delete data.psGroupLabel;
-  previousCategory=category;previousBand=band;
-  psUpdateWorkspaceGroupHeading(item.row);
- });
+ psUpdateWorkspaceGroupHeadings(decorated.map(item=>item.row),table.dataset&&table.dataset.psWorkspaceGrouping);
  // A sort on an already ordered table needs no DOM detach/reattach.
  if(decorated.every((item,index)=>item.row===rows[index]))return;
  const fragment=document.createDocumentFragment();
@@ -1974,7 +2120,7 @@ function main(){
  const scheme=state.scheme;
  const visibleFields=psGetVisibleFields(state.fields);
  const visibleSystemColumns=psGetVisibleSystemColumns();
-  const acts=psWorkspaceGroupingControl(scheme)+psCompareToolbarHtml(scheme)+'<button class="ps-btn" onclick="psOpenFieldsModal()" '+(!scheme?'disabled':'')+'>'+tr('fields')+'</button><button type="button" class="ps-btn primary ps-save-action" id="ps-save-btn" onclick="psSaveChanges()" disabled>'+tr('save')+'</button><div class="ps-actions-menu-wrap"><button type="button" class="ps-btn ps-actions-toggle" aria-haspopup="true" aria-expanded="false" onclick="psToggleActionsMenu(event)">'+tr('actions')+' <span class="ps-actions-caret">⌄</span></button><div class="ps-actions-menu" id="ps-actions-menu" hidden><button type="button" onclick="psCloseActionsMenu();psOpenSchemeModal()"><span class="ps-menu-icon">＋</span>'+tr('newScheme')+'</button><div class="ps-menu-divider"></div><button type="button" onclick="psCloseActionsMenu();psOpenVersionsModal()" '+(!scheme?'disabled':'')+'><span class="ps-menu-icon">◷</span>'+tr('history')+'</button><button type="button" onclick="psCloseActionsMenu();psDeactivateScheme()" '+(!scheme?'disabled':'')+'><span class="ps-menu-icon">Ⅱ</span>'+tr('stop')+'</button><div class="ps-menu-divider"></div><button type="button" onclick="psCloseActionsMenu();psClickImport()" '+(!scheme?'disabled':'')+'><span class="ps-menu-icon">↑</span>'+tr('import')+'</button><button type="button" onclick="psCloseActionsMenu();psDownloadImportTemplate()" '+(!scheme||!state.rows.length?'disabled':'')+'><span class="ps-menu-icon">↓</span>'+tr('downloadTemplate')+'</button><button type="button" onclick="psCloseActionsMenu();psExportExcel()" '+(!scheme||!state.rows.length?'disabled':'')+'><span class="ps-menu-icon">⇩</span>'+tr('export')+'</button><div class="ps-menu-divider"></div><button type="button" class="danger" onclick="psCloseActionsMenu();psDeleteScheme()" '+(!scheme?'disabled':'')+'><span class="ps-menu-icon">×</span>'+tr('deleteScheme')+'</button></div></div>';
+  const acts=psWorkspaceGroupingControl(scheme)+psFocusToolbarHtml(scheme)+psCompareToolbarHtml(scheme)+'<button class="ps-btn" onclick="psOpenFieldsModal()" '+(!scheme?'disabled':'')+'>'+tr('fields')+'</button><button type="button" class="ps-btn primary ps-save-action" id="ps-save-btn" onclick="psSaveChanges()" disabled>'+tr('save')+'</button><div class="ps-actions-menu-wrap"><button type="button" class="ps-btn ps-actions-toggle" aria-haspopup="true" aria-expanded="false" onclick="psToggleActionsMenu(event)">'+tr('actions')+' <span class="ps-actions-caret">⌄</span></button><div class="ps-actions-menu" id="ps-actions-menu" hidden><button type="button" onclick="psCloseActionsMenu();psOpenSchemeModal()"><span class="ps-menu-icon">＋</span>'+tr('newScheme')+'</button><div class="ps-menu-divider"></div><button type="button" onclick="psCloseActionsMenu();psOpenVersionsModal()" '+(!scheme?'disabled':'')+'><span class="ps-menu-icon">◷</span>'+tr('history')+'</button><button type="button" onclick="psCloseActionsMenu();psDeactivateScheme()" '+(!scheme?'disabled':'')+'><span class="ps-menu-icon">Ⅱ</span>'+tr('stop')+'</button><div class="ps-menu-divider"></div><button type="button" onclick="psCloseActionsMenu();psClickImport()" '+(!scheme?'disabled':'')+'><span class="ps-menu-icon">↑</span>'+tr('import')+'</button><button type="button" onclick="psCloseActionsMenu();psDownloadImportTemplate()" '+(!scheme||!state.rows.length?'disabled':'')+'><span class="ps-menu-icon">↓</span>'+tr('downloadTemplate')+'</button><button type="button" onclick="psCloseActionsMenu();psExportExcel()" '+(!scheme||!state.rows.length?'disabled':'')+'><span class="ps-menu-icon">⇩</span>'+tr('export')+'</button><div class="ps-menu-divider"></div><button type="button" class="danger" onclick="psCloseActionsMenu();psDeleteScheme()" '+(!scheme?'disabled':'')+'><span class="ps-menu-icon">×</span>'+tr('deleteScheme')+'</button></div></div>';
  let html='<div class="ps-toolbar"><div class="ps-toolbar-primary"><label>'+tr('scheme')+'</label><select class="ps-select" onchange="psSelectScheme(this.value)">'+opts+'</select><div class="ps-actions">'+acts+'</div></div>';
  if(!scheme){html+='</div><div class="ps-card"><div class="ps-empty">'+tr('loading')+'</div></div>';el.innerHTML=html;return;}
  html+='<div class="ps-meta"><span class="ps-pill">'+tr('country')+': '+esc(psCountryDisplayName(scheme.country))+'</span><span class="ps-pill">'+tr('brand')+': '+esc(scheme.brand)+'</span><span class="ps-pill">'+tr('platform')+': '+esc(scheme.sales_channel||scheme.platform)+'</span>'+(scheme.shop_name?'<span class="ps-pill">'+tr('shop')+': '+esc(scheme.shop_name)+'</span>':'')+'<span class="ps-pill">'+tr('currency')+': '+esc(scheme.currency||'')+'</span><span class="ps-pill">'+state.rows.length+' SKU</span></div>';
@@ -1998,6 +2144,7 @@ function main(){
   psTouchSchemeView(scheme.id);
   psApplyWorkspaceGrouping(cachedView.node);
   psWorkspaceRefreshControls();
+  if(psFocusSync(cachedView.node.querySelector('.ps-table-wrap table')))psApplyFrozenColumns(cachedView.node);
   psCompareSync(cachedView.node.querySelector('.ps-table-wrap table'));
   const range=psGetSalesPeriodRange();
   // A fresh metric snapshot is applied synchronously by refresh; avoid painting placeholders first.
@@ -2076,7 +2223,7 @@ function main(){
   }).join('');
  const dirtyCount=psDirtyCount();
  html+='<div class="ps-card"><div class="ps-table-wrap"><table><thead><tr>'+head+'</tr></thead><tbody>'+rows+'</tbody></table></div><div class="ps-bottom"><span>'+tr('importHint')+'</span><span class="'+(dirtyCount?'ps-dirty':'')+'">'+(dirtyCount?dirtyCount+' unsaved':'')+'</span></div></div></div></div>';
- el.innerHTML=html;psBindProjectedWacPopover();psBindCalculationPopover();const viewNode=el.querySelector('#ps-scheme-view-host .ps-scheme-view');const viewTable=viewNode&&viewNode.querySelector('.ps-table-wrap table');if(viewTable)psTableColumnCache.set(viewTable,{keys:visibleSystemColumns.map(column=>String(column.key)).concat(visibleFields.map(field=>String(field.id))),headers:new Map(),cells:new WeakMap()});psStoreSchemeView(scheme.id,viewNode);initPriceSystemTableSort(viewNode);psApplyWorkspaceGrouping(viewNode);psWorkspaceRefreshControls();psCompareSync(viewTable);psApplyFrozenColumns(viewNode);psMountSalesPeriodPicker(viewNode);psRefreshSalesPeriodMetrics(scheme.id,psGetSalesPeriodRange(),viewNode);updateSave();
+ el.innerHTML=html;psBindProjectedWacPopover();psBindCalculationPopover();const viewNode=el.querySelector('#ps-scheme-view-host .ps-scheme-view');const viewTable=viewNode&&viewNode.querySelector('.ps-table-wrap table');if(viewTable)psTableColumnCache.set(viewTable,{keys:visibleSystemColumns.map(column=>String(column.key)).concat(visibleFields.map(field=>String(field.id))),headers:new Map(),cells:new WeakMap()});psStoreSchemeView(scheme.id,viewNode);initPriceSystemTableSort(viewNode);psApplyWorkspaceGrouping(viewNode);psWorkspaceRefreshControls();psFocusSync(viewTable);psCompareSync(viewTable);psApplyFrozenColumns(viewNode);psMountSalesPeriodPicker(viewNode);psRefreshSalesPeriodMetrics(scheme.id,psGetSalesPeriodRange(),viewNode);updateSave();
 }
 function updateSave(){const b=document.getElementById('ps-save-btn');if(!b)return;const n=psDirtyCount(),saving=!!state.saveSaving,label=saving?tr('saving'):tr('save')+(n?' ('+n+')':'');const disabled=saving||!n;if(b.disabled!==disabled)b.disabled=disabled;if(b.textContent!==label)b.textContent=label;b.setAttribute('aria-busy',String(saving));}
 window.psSelectScheme=async function(id){

@@ -434,6 +434,9 @@ test('SKU comparison uses only live visible cells and display text, not stored o
  assert.equal(c.psCompareCellDisplay(price('')).value,'—');
  const matrix=c.psCompareMatrixHtml({skus:['<A>','B'],metrics:[{label:'Stock',values:['0','0'],equal:true}]});
  assert.match(matrix,/data-ps-compare-equal="1"/);assert.match(matrix,/&lt;A>/);
+ a.dataset.psFocusHidden='1';
+ assert.equal(c.psCompareSnapshot(table,{selected:new Set(['A','B'])}),null);
+ delete a.dataset.psFocusHidden;
  c.psTableColumnCache.set(table,{keys:['__sku','srp']});
  assert.equal(c.psCompareSnapshot(table,{selected:new Set(['A','B'])}),null);
 });
@@ -448,4 +451,72 @@ test('comparison separates visible stock and WAC metadata from the primary numbe
  const wac={childNodes:[cost,date],querySelector:selector=>selector==='.ps-landing-value,.ps-sales-period-current'?cost:null};
  const displayed=c.psCompareCellDisplay(wac);
  assert.equal(displayed.value,'50,000 IDR');assert.equal(displayed.detail,'2026-12-12');
+});
+
+test('personal focus marks survive reload without crossing account, scheme or currency scope',()=>{
+ const one=setup(),two=setup(),storage=new Map(),scheme={id:'redragon-shopee',currency:'IDR'};
+ const localStorage={getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,value)};
+ for(const h of [one,two]){h.ctx.psCurrentCacheScope=()=> 'user-a';h.ctx.localStorage=localStorage;}
+ const session=one.ctx.psFocusGetSession(scheme);
+ session.active=true;session.only=true;session.marks.add('M724');
+ assert.equal(one.ctx.psFocusSave(session),true);
+ const reloaded=two.ctx.psFocusGetSession(scheme);
+ assert.deepEqual(Array.from(reloaded.marks),['M724']);
+ assert.equal(reloaded.active,false);assert.equal(reloaded.only,false);
+ assert.equal(two.ctx.psFocusGetSession({...scheme,id:'netac-shopee'}).marks.size,0);
+ assert.equal(two.ctx.psFocusGetSession({...scheme,currency:'THB'}).marks.size,0);
+ two.ctx.psCurrentCacheScope=()=> 'user-b';
+ assert.equal(two.ctx.psFocusGetSession(scheme).marks.size,0);
+ two.ctx.psCurrentCacheScope=()=> 'user-a';
+ assert.deepEqual(Array.from(two.ctx.psFocusGetSession(scheme).marks),['M724']);
+});
+test('focus markers fall back to session memory when browser storage is unavailable',()=>{
+ const h=setup(),c=h.ctx,scheme={id:'x',currency:'IDR'};
+ c.psCurrentCacheScope=()=> 'user-a';
+ c.localStorage={getItem(){throw Error('blocked');},setItem(){throw Error('blocked');}};
+ const session=c.psFocusGetSession(scheme);
+ session.marks.add('A');assert.equal(c.psFocusSave(session),false);
+ assert.equal(c.psFocusGetSession(scheme).marks.has('A'),true);
+});
+test('focus filtering assigns group caption to next visible SKU without moving rows or editing values',()=>{
+ const h=setup(),c=h.ctx;
+ const original=h.rows.slice();h.table.dataset={psWorkspaceGrouping:'band'};
+ original.forEach((row,i)=>{row.dataset.psCategory='Mouse';row.dataset.psBandRank=i===2?'1':'0';row.dataset.psBandLabel=i===2?'High':'Low';});
+ c.psApplyTableSort(h.table,-1,'none');
+ assert.equal(original[0].dataset.psGroupLabel,'Mouse · Low');
+ original[0].dataset.psFocusHidden='1';
+ c.psUpdateWorkspaceGroupHeadings(h.rows,'band');
+ assert.equal(original[0].dataset.psGroupLabel,undefined);
+ assert.equal(original[1].dataset.psGroupLabel,'Mouse · Low');
+ assert.equal(original[2].dataset.psGroupLabel,'Mouse · High');
+ assert.equal(h.moves,0);assert.deepEqual(h.rows,original);
+ c.psApplyTableSort(h.table,0,'desc');
+ assert.equal(original[0].dataset.psGroupLabel,undefined);
+ delete original[0].dataset.psFocusHidden;
+ c.psUpdateWorkspaceGroupHeadings(h.rows,'band');
+ assert.equal(h.rows.length,3);
+});
+test('compare availability follows the visible focus count instead of the full scheme size',()=>{
+ const h=setup(),c=h.ctx;
+ c.state={scheme:{id:'a'},rows:[{},{},{}]};
+ c.psTableColumnCache=new Map([[h.table,{keys:['__sku','srp']}]]);
+ h.table.dataset={psFocusVisibleCount:'1'};
+ assert.equal(c.psCompareAvailable(h.table),false);
+ h.table.dataset.psFocusVisibleCount='2';
+ assert.equal(c.psCompareAvailable(h.table),true);
+ delete h.table.dataset.psFocusVisibleCount;
+ assert.equal(c.psCompareAvailable(h.table),true);
+});
+
+test('category-only grouping avoids duplicating the label on an already visible category cell',()=>{
+ const h=setup(),c=h.ctx,cell={dataset:{},classList:{contains:k=>k==='ps-category'}};
+ const row={dataset:{psCategory:'Mouse',psCategoryLabel:'Mouse',psGroupLabel:'Mouse'},cells:[cell]};
+ c.psUpdateWorkspaceGroupHeading(row);
+ assert.equal(cell.dataset.psGroupHeading,undefined);
+ row.dataset.psGroupLabel='Mouse · Low';
+ c.psUpdateWorkspaceGroupHeading(row);
+ assert.equal(cell.dataset.psGroupHeading,'Mouse · Low');
+ row.dataset.psGroupLabel='Mouse';
+ c.psUpdateWorkspaceGroupHeading(row);
+ assert.equal(cell.dataset.psGroupHeading,undefined);
 });
