@@ -1452,7 +1452,7 @@
       <td class="num">${moneyCell(item.commissionToAffiliate, currency, item.commissionToAffiliateCny)}${conversionItemRate(item.affiliateCommissionRate)}</td>
       <td class="num">${moneyCell(item.commissionToMcn, currency, item.commissionToMcnCny)}${conversionItemRate(item.mcnCommissionRate)}</td>
       <td class="num">${moneyCell(item.serviceFee, currency, item.serviceFeeCny)}${conversionItemRate(item.serviceFeeRate)}</td>
-      <td>${escapeHtml(item.sellerCampaignType || '—')}</td>
+      <td class="conversion-items-campaign">${escapeHtml(item.sellerCampaignType || '—')}</td>
     </tr>`;
   }
 
@@ -1486,6 +1486,18 @@
         const rowsHtml = items.map(item => conversionItemRowHtml(item, currency)).join('');
         const totalQty = items.reduce((sum, item) => sum + (Number.isFinite(Number(item.qty)) ? Number(item.qty) : 0), 0);
         body.innerHTML = `<div class="table-wrap"><table class="conversion-items-table">
+          <colgroup>
+            <col class="col-name">
+            <col class="col-qty">
+            <col class="col-money">
+            <col class="col-money">
+            <col class="col-money">
+            <col class="col-money">
+            <col class="col-money">
+            <col class="col-money">
+            <col class="col-money">
+            <col class="col-campaign">
+          </colgroup>
           <thead><tr>
             <th scope="col">商品</th>
             <th scope="col" class="num">数量</th>
@@ -1500,7 +1512,7 @@
           </tr></thead>
           <tbody>${rowsHtml}</tbody>
           <tfoot><tr>
-            <td>合计（${formatNumber(items.length)} 件商品）</td>
+            <td class="conversion-items-name conversion-items-total-label">合计（${formatNumber(items.length)} 件商品）</td>
             <td class="num">${escapeHtml(formatNumber(totalQty))}</td>
             <td class="num">—</td>
             <td class="num">${moneyCell(row.purchaseValue, currency, row.purchaseValueCny)}</td>

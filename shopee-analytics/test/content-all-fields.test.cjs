@@ -220,6 +220,13 @@ test('页面：视频按天 / 视频表现 / 联盟日报新列与转化订单�
   assert.match(css, /\.content-trend\{/);
   assert.match(css, /\.conversion-items-trigger\{/);
   assert.match(css, /\.conversion-items-modal\{/);
+  // 弹窗表格用固定列宽 + colgroup，长商品名只在首列换行，金额列不能被压窄重叠
+  assert.match(css, /\.conversion-items-table\{[^}]*table-layout:fixed/);
+  assert.match(css, /\.conversion-items-table td\.conversion-items-name\{[^}]*white-space:normal/);
+  assert.match(css, /\.conversion-items-table td\.num \.fx-original\{[^}]*display:block/);
+  assert.match(css, /\.conversion-items-table col\.col-money\{width:/);
+  assert.ok(page.includes('<colgroup>'), '弹窗表格要有 colgroup 固定列宽');
+  assert.ok(page.includes('<col class="col-name">'), '弹窗表格要有商品名列');
   for (const id of ['conversionItemsModal', 'conversionItemsModalTitle', 'conversionItemsModalSub', 'conversionItemsModalBody', 'conversionItemsModalClose']) {
     assert.ok(html.includes(`id="${id}"`), `index.html 缺少 #${id}`);
   }
