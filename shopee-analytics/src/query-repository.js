@@ -99,6 +99,105 @@ function withTotal(rows, rawRows) {
   return rows;
 }
 
+/** 平台数字可能是字符串或 "--" —— 不是有限数就当没有。 */
+function contentNumberOrNull(value) {
+  if (value === null || value === undefined || value === '' || value === '--') return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+/** 平台的小时趋势数组 → 只保留已知字段，数值统一转成 number。 */
+function normalizeTrendSeries(list, keys) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter(row => row && typeof row === 'object')
+    .map(row => {
+      const out = { dateTime: row.dateTime == null ? null : String(row.dateTime) };
+      for (const [alias, source] of Object.entries(keys)) out[alias] = contentNumberOrNull(row[source]);
+      return out;
+    });
+}
+
+function textOrNull(value) {
+  if (value === null || value === undefined) return null;
+  const text = String(value);
+  return text === '' ? null : text;
+}
+
+/** AMS 转化报告里的商品明细（items[] 的一项）。 */
+function mapConversionItem(item) {
+  return {
+    itemId: textOrNull(item.item_id),
+    itemName: textOrNull(item.item_name),
+    modelId: textOrNull(item.model_id),
+    qty: contentNumberOrNull(item.qty),
+    price: contentNumberOrNull(item.price),
+    purchaseValue: contentNumberOrNull(item.purchase_value),
+    refundAmount: contentNumberOrNull(item.refund_amount),
+    brandCommission: contentNumberOrNull(item.item_brand_commission),
+    commissionToAffiliate: contentNumberOrNull(item.item_brand_commission_to_affiliate),
+    commissionToMcn: contentNumberOrNull(item.item_brand_commission_to_mcn),
+    affiliateCommissionRate: textOrNull(item.item_brand_commission_rate_to_affiliate),
+    mcnCommissionRate: textOrNull(item.item_brand_commission_rate_to_mcn),
+    serviceFee: contentNumberOrNull(item.seller_service_fee),
+    serviceFeeRate: textOrNull(item.seller_service_fee_rate),
+    sellerCampaignType: textOrNull(item.seller_campaign_type),
+    attrCampaignId: textOrNull(item.attr_campaign_id),
+    promotionId: textOrNull(item.promotion_id),
+    l1CategoryId: textOrNull(item.l1_category_id),
+    l2CategoryId: textOrNull(item.l2_category_id),
+    l3CategoryId: textOrNull(item.l3_category_id),
+  };
+}
+
+/** shopee_affiliate_conversion 的一行 → 接口给页面的形状（含商品明细与合计）。 */
+function mapConversionRow(row) {
+  const items = (Array.isArray(row.items) ? row.items : [])
+    .filter(item => item && typeof item === 'object')
+    .map(mapConversionItem);
+  const sumItems = key => {
+    let total = null;
+    for (const item of items) {
+      if (item[key] === null || item[key] === undefined) continue;
+      total = (total === null ? 0 : total) + Number(item[key]);
+    }
+    return total;
+  };
+  const iso = value => {
+    if (!value) return null;
+    const date = value instanceof Date ? value : new Date(value);
+    return Number.isNaN(date.getTime()) ? null : date.toISOString();
+  };
+  const brandCommission = contentNumberOrNull(row.order_brand_commission);
+  return {
+    shopId: Number(row.shop_id),
+    eventDate: row.event_date ? String(row.event_date).slice(0, 10) : null,
+    orderSn: row.order_sn == null ? null : String(row.order_sn),
+    affiliateId: row.affiliate_id == null ? null : String(row.affiliate_id),
+    affiliateName: row.affiliate_name || null,
+    affiliateUsername: row.affiliate_username || null,
+    channel: row.channel || null,
+    orderType: row.order_type || null,
+    orderStatus: row.order_status || null,
+    verifiedStatus: row.verified_status || null,
+    buyerStatus: row.buyer_status || null,
+    placeOrderTime: iso(row.place_order_time),
+    orderCompletedTime: iso(row.order_completed_time),
+    conversionCompletedTime: iso(row.conversion_completed_time),
+    brandCommission: brandCommission !== null ? brandCommission : sumItems('brandCommission'),
+    linkedMcn: row.linked_mcn || null,
+    campaignPartner: row.campaign_partner || null,
+    items,
+    itemCount: items.length,
+    units: sumItems('qty'),
+    purchaseValue: sumItems('purchaseValue'),
+    refundAmount: sumItems('refundAmount'),
+    affiliateCommission: sumItems('commissionToAffiliate'),
+    mcnCommission: sumItems('commissionToMcn'),
+    serviceFee: sumItems('serviceFee'),
+  };
+}
+
 class ShopeeQueryRepository {
   constructor({ pool }) {
     if (!pool || typeof pool.query !== 'function') throw new Error('pg pool/query adapter is required');
@@ -649,6 +748,7 @@ class ShopeeQueryRepository {
               v.confirmed_orders,
               v.confirmed_sales,
               v.confirmed_units,
+              v.raw_json->>'video_upload_id' AS video_upload_id,
               v.synced_at
        FROM shopee_video_item v
        WHERE ($1::bigint[] IS NULL OR v.shop_id = ANY($1::bigint[]))${dateSql}
@@ -686,6 +786,7 @@ class ShopeeQueryRepository {
       confirmedOrders: row.confirmed_orders == null ? null : Number(row.confirmed_orders),
       confirmedSales: row.confirmed_sales == null ? null : Number(row.confirmed_sales),
       confirmedUnits: row.confirmed_units == null ? null : Number(row.confirmed_units),
+      videoUploadId: row.video_upload_id || null,
     }));
     return withTotal(rows, result.rows);
   }
@@ -702,31 +803,77 @@ class ShopeeQueryRepository {
               event_date,
               videos, views, effective_views, viewers,
               watch_duration_seconds, likes, shares, comments, new_followers,
-              buyers, add_to_cart, orders, units_sold, sales
+              buyers, add_to_cart, orders, units_sold, sales, raw_json
        FROM shopee_video_daily
        WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))${dateSql}
        ORDER BY event_date DESC, shop_id
        LIMIT $2`,
       params,
     );
-    const rows = result.rows.map(row => ({
-      shopId: Number(row.shop_id),
-      eventDate: row.event_date ? String(row.event_date).slice(0, 10) : null,
-      videos: row.videos == null ? null : Number(row.videos),
-      views: row.views == null ? null : Number(row.views),
-      effectiveViews: row.effective_views == null ? null : Number(row.effective_views),
-      viewers: row.viewers == null ? null : Number(row.viewers),
-      watchDurationSeconds: row.watch_duration_seconds == null ? null : Number(row.watch_duration_seconds),
-      likes: row.likes == null ? null : Number(row.likes),
-      shares: row.shares == null ? null : Number(row.shares),
-      comments: row.comments == null ? null : Number(row.comments),
-      newFollowers: row.new_followers == null ? null : Number(row.new_followers),
-      buyers: row.buyers == null ? null : Number(row.buyers),
-      addToCart: row.add_to_cart == null ? null : Number(row.add_to_cart),
-      orders: row.orders == null ? null : Number(row.orders),
-      unitsSold: row.units_sold == null ? null : Number(row.units_sold),
-      sales: row.sales == null ? null : Number(row.sales),
-    }));
+    const rows = result.rows.map(row => {
+      // ★ 平台概览接口在 raw_json 里还给了很多按天指标 —— 确认口径、转化率、
+      //   ABS / GPM、转化单与发现场单拆分、带货视频数、小时趋势 —— 以前只落了
+      //   基础列，前端看不到。这里直接从 raw_json 摊平出来，不改表结构。
+      const raw = row.raw_json && typeof row.raw_json === 'object' ? row.raw_json : {};
+      const keyMetric = raw.key_metric && typeof raw.key_metric === 'object' ? raw.key_metric : {};
+      const conversion = raw.conversion && typeof raw.conversion === 'object' ? raw.conversion : {};
+      return {
+        shopId: Number(row.shop_id),
+        eventDate: row.event_date ? String(row.event_date).slice(0, 10) : null,
+        videos: row.videos == null ? null : Number(row.videos),
+        views: row.views == null ? null : Number(row.views),
+        effectiveViews: row.effective_views == null ? null : Number(row.effective_views),
+        viewers: row.viewers == null ? null : Number(row.viewers),
+        watchDurationSeconds: row.watch_duration_seconds == null ? null : Number(row.watch_duration_seconds),
+        likes: row.likes == null ? null : Number(row.likes),
+        shares: row.shares == null ? null : Number(row.shares),
+        comments: row.comments == null ? null : Number(row.comments),
+        newFollowers: row.new_followers == null ? null : Number(row.new_followers),
+        buyers: row.buyers == null ? null : Number(row.buyers),
+        addToCart: row.add_to_cart == null ? null : Number(row.add_to_cart),
+        orders: row.orders == null ? null : Number(row.orders),
+        unitsSold: row.units_sold == null ? null : Number(row.units_sold),
+        sales: row.sales == null ? null : Number(row.sales),
+        // 确认口径（平台按「确认订单」结算口径另算一份）
+        confirmedOrders: contentNumberOrNull(keyMetric.confirmed_orders),
+        confirmedSales: contentNumberOrNull(keyMetric.confirmed_sales),
+        confirmedUnits: contentNumberOrNull(keyMetric.confirmed_item_sold),
+        // 转化与效率（raw_json->conversion / engagement 原样取出）
+        confirmedBuyers: contentNumberOrNull(conversion.confirmed_buyers),
+        ctr: contentNumberOrNull(conversion.ctr),
+        placedCoRate: contentNumberOrNull(conversion.placed_co_rate),
+        confirmedCoRate: contentNumberOrNull(conversion.confirmed_co_rate),
+        placedAbs: contentNumberOrNull(conversion.placed_abs),
+        confirmedAbs: contentNumberOrNull(conversion.confirmed_abs),
+        placedGpm: contentNumberOrNull(conversion.placed_gpm),
+        confirmedGpm: contentNumberOrNull(conversion.confirmed_gpm),
+        placedRevenueGeneratingVideos: contentNumberOrNull(conversion.placed_revenue_generating_videos),
+        confirmedRevenueGeneratingVideos: contentNumberOrNull(conversion.confirmed_revenue_generating_videos),
+        videoWithProducts: contentNumberOrNull(conversion.video_with_products),
+        // 转化单 vs 发现场单拆分
+        placedConversionOrders: contentNumberOrNull(keyMetric.placed_conversion_orders),
+        placedConversionSales: contentNumberOrNull(keyMetric.placed_conversion_sales),
+        confirmedConversionOrders: contentNumberOrNull(keyMetric.confirmed_conversion_orders),
+        confirmedConversionSales: contentNumberOrNull(keyMetric.confirmed_conversion_sales),
+        placedDiscoveryOrders: contentNumberOrNull(keyMetric.placed_discovery_orders),
+        placedDiscoverySales: contentNumberOrNull(keyMetric.placed_discovery_sales),
+        confirmedDiscoveryOrders: contentNumberOrNull(keyMetric.confirmed_discovery_orders),
+        confirmedDiscoverySales: contentNumberOrNull(keyMetric.confirmed_discovery_sales),
+        // 小时趋势（4 小时一桶）
+        orderTrends: normalizeTrendSeries(keyMetric.order_trends, {
+          placedOrders: 'placedOrders',
+          confirmedOrders: 'confirmedOrders',
+          placedDiscoveryOrders: 'placedDiscoveryOrders',
+          confirmedDiscoveryOrders: 'confirmedDiscoveryOrders',
+        }),
+        salesTrends: normalizeTrendSeries(keyMetric.sales_trends, {
+          placedSales: 'placedSales',
+          confirmedSales: 'confirmedSales',
+          placedDiscoverySales: 'placedDiscoverySales',
+          confirmedDiscoverySales: 'confirmedDiscoverySales',
+        }),
+      };
+    });
     return withTotal(rows, result.rows);
   }
 
@@ -868,6 +1015,7 @@ class ShopeeQueryRepository {
         contentOrders: optional(raw.content_orders),
         contentItemsSold: optional(raw.content_items_sold),
         contentCount: optional(raw.content_count),
+        ctr: optional(raw.ctr),
         affiliateCount: optional(raw.affiliate_count),
         affiliateSales: optional(raw.affiliate_sales),
         affiliateOrders: optional(raw.affiliate_orders),
@@ -878,6 +1026,56 @@ class ShopeeQueryRepository {
       };
     });
     return withTotal(rows, result.rows);
+  }
+
+  /**
+   * 联盟营销 · 订单级转化明细（AMS get_conversion_report）。
+   *
+   * ★ 一笔订单 × 一个达人一行（主键 shop_id, order_sn, affiliate_id）；
+   *   items 是这笔订单里的商品明细 JSON 数组。
+   * ★ 服务端分页 + 搜索：全库七千多行，不能像按天表那样整表塞进页面。
+   */
+  async listAffiliateConversions({
+    shopIds = null,
+    startDate = null,
+    endDate = null,
+    search = null,
+    limit = 20,
+    offset = 0,
+  } = {}) {
+    const params = [shopIds];
+    const dateSql = contentDateSql('event_date', startDate, endDate, params);
+    const keyword = search == null ? '' : String(search).trim().slice(0, 120);
+    let searchSql = '';
+    if (keyword) {
+      params.push(`%${keyword}%`);
+      const idx = params.length;
+      searchSql = ` AND (order_sn ILIKE $${idx}
+        OR coalesce(affiliate_name, '') ILIKE $${idx}
+        OR coalesce(affiliate_username, '') ILIKE $${idx}
+        OR coalesce(linked_mcn, '') ILIKE $${idx}
+        OR coalesce(campaign_partner, '') ILIKE $${idx}
+        OR items::text ILIKE $${idx})`;
+    }
+    params.push(Math.min(Math.max(Number(limit) || 20, 1), 100));
+    const limitIdx = params.length;
+    params.push(Math.max(Number(offset) || 0, 0));
+    const offsetIdx = params.length;
+    const result = await this.pool.query(
+      `SELECT COUNT(*) OVER() AS total_count,
+              shop_id, event_date, order_sn, affiliate_id, affiliate_name, affiliate_username,
+              channel, order_type, order_status, verified_status, buyer_status,
+              place_order_time, order_completed_time, conversion_completed_time,
+              order_brand_commission, linked_mcn, campaign_partner, items
+       FROM shopee_affiliate_conversion
+       WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))${dateSql}${searchSql}
+       ORDER BY place_order_time DESC NULLS LAST, event_date DESC, order_sn DESC
+       LIMIT $${limitIdx} OFFSET $${offsetIdx}`,
+      params,
+    );
+    const rows = result.rows.map(mapConversionRow);
+    const total = result.rows.length ? (Number(result.rows[0].total_count) || rows.length) : 0;
+    return { rows, total };
   }
 
   /**
@@ -1135,6 +1333,24 @@ class ShopeeQueryRepository {
       [numericShopId, username, partnerId, name],
     );
 
+    // ★ 订单级明细（最近 100 笔）：弹窗里除了按渠道汇总，还能看到每笔订单。
+    const orderResult = await this.pool.query(
+      `SELECT shop_id, event_date, order_sn, affiliate_id, affiliate_name, affiliate_username,
+              channel, order_type, order_status, verified_status, buyer_status,
+              place_order_time, order_completed_time, conversion_completed_time,
+              order_brand_commission, linked_mcn, campaign_partner, items
+         FROM shopee_affiliate_conversion
+        WHERE shop_id = $1
+          AND (
+            ($2::text IS NOT NULL AND lower(affiliate_username) = lower($2))
+            OR ($2::text IS NULL AND $3::text IS NOT NULL AND affiliate_id = $3::text)
+            OR ($2::text IS NULL AND $3::text IS NULL AND lower(affiliate_name) = lower($4))
+          )
+        ORDER BY place_order_time DESC NULLS LAST, event_date DESC, order_sn DESC
+        LIMIT 100`,
+      [numericShopId, username, partnerId, name],
+    );
+
     const optional = value => {
       if (value === null || value === undefined || value === '') return null;
       const number = Number(value);
@@ -1224,6 +1440,7 @@ class ShopeeQueryRepository {
       daily: dailyRows,
       contents: contentRows,
       conversions: conversionRows,
+      orders: orderResult.rows.map(mapConversionRow),
     };
   }
 

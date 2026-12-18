@@ -72,6 +72,6 @@ test('vm：视频表现表 表头列数 = 每行单元格数，且没有嵌套 t
   }
   assert.ok(!/<td[^>]*>\s*<td/.test(body), '不能出现 <td><td> 嵌套（浏览器会多拆出一个单元格）');
   assert.match(rows[0], /^<tr><td>—<\/td><td class="content-thumb-cell"><a class="content-thumb-link"/, '首列是国家，封面内容落在第二个 <td> 里');
-  assert.match(rows[1], /^<tr><td>—<\/td><td class="content-thumb-cell"><span class="content-thumb content-thumb--empty"><\/span><\/td>/, '没有封面时占位块也在第二个 <td> 里');
-  assert.equal((head.match(/<th\b/g) || []).length, 15, '表头列数 = 15（国家 + 封面 + 视频 + 店铺 + 其余可见列）');
+  assert.match(rows[1], /^<tr><td>—<\/td><td class="content-thumb-cell"><span class="content-thumb content-thumb--empty" title="[^"]*">暂无封面<\/span><\/td>/, '没有封面时占位块也在第二个 <td> 里，并显示「暂无封面」小字');
+  assert.equal((head.match(/<th\b/g) || []).length, 19, '表头列数 = 19（国家 + 封面 + 视频 + 店铺 + 数据日期 + 时长/观看/完播/平均观看 + 点赞/分享/评论 + 销量/订单/销售额 + 确认订单/确认销量/确认销售额 + 类型）');
 });

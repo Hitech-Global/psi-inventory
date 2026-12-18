@@ -759,6 +759,7 @@
     const summary = data.summary || {};
     const contents = data.contents || [];
     const conversions = data.conversions || [];
+    const orders = Array.isArray(data.orders) ? data.orders : [];
     const daily = data.daily || [];
     const currency = data.currency || shop.currency || '';
     const titleNode = document.querySelector('#affiliatePartnerHistoryTitle');
@@ -847,6 +848,20 @@
       const range = row.firstDate && row.lastDate ? `${row.firstDate} ~ ${row.lastDate}` : '—';
       return `<tr><td>${escapeHtml(channelLabel(row.channel))}</td><td class="num">${escapeHtml(formatNumber(row.orders))}</td><td class="num">${escapeHtml(formatMoney(row.commission, currency))}</td><td>${escapeHtml(range)}</td></tr>`;
     }).join('');
+    const orderRows = orders.map(row => {
+      const items = Array.isArray(row.items) ? row.items : [];
+      const itemText = items.map(item => `${item.itemName || item.itemId || '商品'}${item.qty == null ? '' : ` ×${item.qty}`}`).join('；');
+      return `<tr>
+        <td>${escapeHtml(row.eventDate || '—')}</td>
+        <td><span class="conversion-order-sn" title="${escapeHtml(row.orderSn || '')}">${escapeHtml(row.orderSn || '—')}</span></td>
+        <td>${escapeHtml(channelLabel(row.channel))}</td>
+        <td>${escapeHtml(row.orderStatus || '—')}</td>
+        <td class="num">${escapeHtml(formatMoney(row.purchaseValue, currency))}</td>
+        <td class="num">${escapeHtml(formatMoney(row.brandCommission, currency))}</td>
+        <td class="num">${escapeHtml(formatNumber(row.units))}</td>
+        <td><small title="${escapeHtml(itemText)}">${escapeHtml(itemText || '—')}</small></td>
+      </tr>`;
+    }).join('');
     const dailyRows = daily.map(row => `<tr>
       <td>${escapeHtml(row.eventDate || '—')}</td>
       <td class="num">${escapeHtml(formatMoney(row.sales, currency))}</td>
@@ -878,6 +893,13 @@
         <div class="table-wrap"><table class="content-table">
           <thead><tr><th scope="col" data-no-sort>来源</th><th scope="col" class="num" data-no-sort>订单</th><th scope="col" class="num" data-no-sort>佣金</th><th scope="col" data-no-sort>日期范围</th></tr></thead>
           <tbody>${conversionRows || '<tr><td class="empty" colspan="4">暂无转化明细，请先执行历史回填。</td></tr>'}</tbody>
+        </table></div>
+      </section>
+      <section class="affiliate-history-section">
+        <h3>成交订单明细（最近 ${escapeHtml(formatNumber(orders.length))} 笔）</h3>
+        <div class="table-wrap"><table class="content-table">
+          <thead><tr><th scope="col" data-no-sort>日期</th><th scope="col" data-no-sort>订单号</th><th scope="col" data-no-sort>渠道</th><th scope="col" data-no-sort>订单状态</th><th scope="col" class="num" data-no-sort>成交金额</th><th scope="col" class="num" data-no-sort>品牌佣金</th><th scope="col" class="num" data-no-sort>件数</th><th scope="col" data-no-sort>商品</th></tr></thead>
+          <tbody>${orderRows || '<tr><td class="empty" colspan="8">转化报告里暂无该达人的订单明细。</td></tr>'}</tbody>
         </table></div>
       </section>
       <section class="affiliate-history-section">
@@ -1097,6 +1119,43 @@
 
   // ── 列定义（页面表格与 CSV 共用） ────────────────────────────
 
+  /** 视频按天的小时趋势（4 小时一桶）：画一条迷你柱状图，悬停看每个时段数值。 */
+  function trendCell(series, valueKeys, label) {
+    if (!Array.isArray(series) || !series.length) return '—';
+    const rows = series.filter(row => row && typeof row === 'object');
+    if (!rows.length) return '—';
+    const primary = valueKeys[0];
+    const values = rows.map(row => Number(row[primary]) || 0);
+    const max = Math.max(1, ...values);
+    const width = 14;
+    const height = 24;
+    const gap = 2;
+    const totalWidth = rows.length * (width + gap) - gap;
+    const bars = rows.map((row, index) => {
+      const value = values[index];
+      const barHeight = Math.max(value > 0 ? 2 : 0, Math.round((value / max) * (height - 2)));
+      const x = index * (width + gap);
+      const y = height - barHeight;
+      const time = String(row.dateTime || '').slice(11, 16) || `#${index + 1}`;
+      return `<rect x="${x}" y="${y}" width="${width}" height="${barHeight}" rx="1.5" fill="${value > 0 ? 'currentColor' : 'transparent'}" opacity="${value > 0 ? '0.85' : '0'}"></rect><text x="${x + width / 2}" y="${height + 8}" text-anchor="middle" font-size="7" fill="currentColor" opacity="0.7">${escapeHtml(time)}</text>`;
+    }).join('');
+    const tip = rows.map(row => {
+      const time = String(row.dateTime || '').slice(11, 16) || '—';
+      const parts = valueKeys.map(key => `${formatNumber(row[key])}`).join(' / ');
+      return `${time} ${parts}`;
+    }).join(' · ');
+    const title = `${label || '趋势'}：${tip}`;
+    return `<span class="content-trend" title="${escapeHtml(title)}"><svg viewBox="0 0 ${totalWidth} ${height + 11}" width="${totalWidth}" height="${height + 11}" role="img" aria-label="${escapeHtml(title)}">${bars}</svg></span>`;
+  }
+
+  function trendCsv(series, valueKeys) {
+    if (!Array.isArray(series) || !series.length) return '';
+    return series.map(row => {
+      const time = String(row && row.dateTime || '').slice(11, 16);
+      return `${time}:${valueKeys.map(key => (row && row[key] == null ? '' : row[key])).join('/')}`;
+    }).join('|');
+  }
+
   const COUNTRY_COLUMN = {
     key: 'country', label: '国家', csvLabel: '国家',
     sortValue: row => countryOf(row), cell: row => escapeHtml(countryOf(row) || '—'), exportValue: row => countryOf(row),
@@ -1135,9 +1194,11 @@
     { key: 'unitsSold', label: '销量', num: true, group: 'convert', sortValue: row => row.unitsSold, cell: row => escapeHtml(formatNumber(row.unitsSold)), exportValue: row => row.unitsSold },
     { key: 'orders', label: '订单', num: true, sortValue: row => row.orders, cell: row => escapeHtml(formatNumber(row.orders)), exportValue: row => row.orders },
     { key: 'sales', label: '销售额', num: true, group: 'money', sortValue: row => row.sales, cell: row => moneyCell(row.sales, rowCurrency(row), row.salesCny), exportValue: row => row.sales },
-    { key: 'confirmedOrders', label: '确认订单', visible: false, csvLabel: '确认订单', exportValue: row => row.confirmedOrders },
-    { key: 'confirmedUnits', label: '确认销量', visible: false, csvLabel: '确认销量', exportValue: row => row.confirmedUnits },
-    { key: 'confirmedSales', label: '确认销售额', visible: false, csvLabel: '确认销售额', exportValue: row => row.confirmedSales },
+    { key: 'confirmedOrders', label: '确认订单', num: true, csvLabel: '确认订单', sortValue: row => row.confirmedOrders, cell: row => escapeHtml(formatNumber(row.confirmedOrders)), exportValue: row => row.confirmedOrders },
+    { key: 'confirmedUnits', label: '确认销量', num: true, csvLabel: '确认销量', sortValue: row => row.confirmedUnits, cell: row => escapeHtml(formatNumber(row.confirmedUnits)), exportValue: row => row.confirmedUnits },
+    { key: 'confirmedSales', label: '确认销售额', num: true, group: 'money', csvLabel: '确认销售额', sortValue: row => row.confirmedSales, cell: row => moneyCell(row.confirmedSales, rowCurrency(row), row.confirmedSalesCny), exportValue: row => row.confirmedSales },
+    { key: 'postType', label: '类型', num: true, title: '平台字段 post_type', sortValue: row => row.postType, cell: row => escapeHtml(row.postType === null || row.postType === undefined ? '—' : String(row.postType)), exportValue: row => row.postType },
+    { key: 'videoUploadId', label: '上传 ID', visible: false, csvLabel: '上传 ID', exportValue: row => row.videoUploadId },
     { key: 'currency', label: '币种', visible: false, csvLabel: '币种', exportValue: row => rowCurrency(row) },
     { key: 'salesCny', label: '折人民币', visible: false, csvLabel: '折人民币', exportValue: row => row.salesCny },
   ];
@@ -1146,19 +1207,49 @@
     COUNTRY_COLUMN,
     { key: 'shopId', label: '店铺', csvLabel: '店铺', sortValue: row => shopTitle(row.shopId), cell: row => escapeHtml(shopTitle(row.shopId)), exportValue: row => shopTitle(row.shopId) },
     { key: 'eventDate', label: '日期', csvLabel: '日期', sortValue: row => row.eventDate || '', cell: row => escapeHtml(row.eventDate || '—'), exportValue: row => row.eventDate },
+    // 流量与互动
     { key: 'views', label: '观看', num: true, group: 'watch', sortValue: row => row.views, cell: row => escapeHtml(formatNumber(row.views)), exportValue: row => row.views },
     { key: 'effectiveViews', label: '有效观看', num: true, sortValue: row => row.effectiveViews, cell: row => escapeHtml(formatNumber(row.effectiveViews)), exportValue: row => row.effectiveViews },
     { key: 'viewers', label: '访客', num: true, sortValue: row => row.viewers, cell: row => escapeHtml(formatNumber(row.viewers)), exportValue: row => row.viewers },
-    { key: 'watchDurationSeconds', label: '观看时长', num: true, csvLabel: '观看时长秒', sortValue: row => row.watchDurationSeconds, cell: row => escapeHtml(formatDuration(row.watchDurationSeconds)), exportValue: row => row.watchDurationSeconds },
+    { key: 'watchDurationSeconds', label: '平均观看', num: true, csvLabel: '平均观看秒', title: '平台 avg_view_duration', sortValue: row => row.watchDurationSeconds, cell: row => escapeHtml(formatDuration(row.watchDurationSeconds)), exportValue: row => row.watchDurationSeconds },
     { key: 'likes', label: '点赞', num: true, group: 'engage', sortValue: row => row.likes, cell: row => escapeHtml(formatNumber(row.likes)), exportValue: row => row.likes },
     { key: 'shares', label: '分享', num: true, sortValue: row => row.shares, cell: row => escapeHtml(formatNumber(row.shares)), exportValue: row => row.shares },
     { key: 'comments', label: '评论', num: true, sortValue: row => row.comments, cell: row => escapeHtml(formatNumber(row.comments)), exportValue: row => row.comments },
     { key: 'newFollowers', label: '新增粉丝', num: true, sortValue: row => row.newFollowers, cell: row => escapeHtml(formatNumber(row.newFollowers)), exportValue: row => row.newFollowers },
-    { key: 'buyers', label: '买家', num: true, group: 'convert', sortValue: row => row.buyers, cell: row => escapeHtml(formatNumber(row.buyers)), exportValue: row => row.buyers },
+    // 转化：下单口径 / 确认口径
+    { key: 'buyers', label: '下单买家', num: true, group: 'convert', csvLabel: '下单买家', sortValue: row => row.buyers, cell: row => escapeHtml(formatNumber(row.buyers)), exportValue: row => row.buyers },
+    { key: 'confirmedBuyers', label: '确认买家', num: true, sortValue: row => row.confirmedBuyers, cell: row => escapeHtml(formatNumber(row.confirmedBuyers)), exportValue: row => row.confirmedBuyers },
     { key: 'addToCart', label: '加购', num: true, sortValue: row => row.addToCart, cell: row => escapeHtml(formatNumber(row.addToCart)), exportValue: row => row.addToCart },
-    { key: 'orders', label: '订单', num: true, sortValue: row => row.orders, cell: row => escapeHtml(formatNumber(row.orders)), exportValue: row => row.orders },
-    { key: 'unitsSold', label: '销量', num: true, sortValue: row => row.unitsSold, cell: row => escapeHtml(formatNumber(row.unitsSold)), exportValue: row => row.unitsSold },
-    { key: 'sales', label: '销售额', num: true, group: 'money', sortValue: row => row.sales, cell: row => moneyCell(row.sales, rowCurrency(row), row.salesCny), exportValue: row => row.sales },
+    { key: 'orders', label: '下单订单', num: true, csvLabel: '下单订单', sortValue: row => row.orders, cell: row => escapeHtml(formatNumber(row.orders)), exportValue: row => row.orders },
+    { key: 'unitsSold', label: '下单销量', num: true, csvLabel: '下单销量', sortValue: row => row.unitsSold, cell: row => escapeHtml(formatNumber(row.unitsSold)), exportValue: row => row.unitsSold },
+    { key: 'sales', label: '下单销售额', num: true, group: 'money', csvLabel: '下单销售额', sortValue: row => row.sales, cell: row => moneyCell(row.sales, rowCurrency(row), row.salesCny), exportValue: row => row.sales },
+    { key: 'confirmedOrders', label: '确认订单', num: true, sortValue: row => row.confirmedOrders, cell: row => escapeHtml(formatNumber(row.confirmedOrders)), exportValue: row => row.confirmedOrders },
+    { key: 'confirmedUnits', label: '确认销量', num: true, csvLabel: '确认销量', sortValue: row => row.confirmedUnits, cell: row => escapeHtml(formatNumber(row.confirmedUnits)), exportValue: row => row.confirmedUnits },
+    { key: 'confirmedSales', label: '确认销售额', num: true, group: 'money', sortValue: row => row.confirmedSales, cell: row => moneyCell(row.confirmedSales, rowCurrency(row), row.confirmedSalesCny), exportValue: row => row.confirmedSales },
+    // 效率
+    { key: 'ctr', label: '点击率', num: true, csvLabel: '点击率', title: '平台 ctr', sortValue: row => row.ctr, cell: row => escapeHtml(formatPercent(row.ctr)), exportValue: row => row.ctr },
+    { key: 'placedCoRate', label: '下单转化率', num: true, csvLabel: '下单转化率', title: '平台 placed_co_rate', sortValue: row => row.placedCoRate, cell: row => escapeHtml(formatPercent(row.placedCoRate)), exportValue: row => row.placedCoRate },
+    { key: 'confirmedCoRate', label: '确认转化率', num: true, csvLabel: '确认转化率', title: '平台 confirmed_co_rate', sortValue: row => row.confirmedCoRate, cell: row => escapeHtml(formatPercent(row.confirmedCoRate)), exportValue: row => row.confirmedCoRate },
+    { key: 'placedAbs', label: '下单 ABS', num: true, csvLabel: '下单 ABS', sortValue: row => row.placedAbs, cell: row => escapeHtml(formatNumber(row.placedAbs)), exportValue: row => row.placedAbs },
+    { key: 'confirmedAbs', label: '确认 ABS', num: true, csvLabel: '确认 ABS', sortValue: row => row.confirmedAbs, cell: row => escapeHtml(formatNumber(row.confirmedAbs)), exportValue: row => row.confirmedAbs },
+    { key: 'placedGpm', label: '下单 GPM', num: true, csvLabel: '下单 GPM', sortValue: row => row.placedGpm, cell: row => escapeHtml(formatNumber(row.placedGpm)), exportValue: row => row.placedGpm },
+    { key: 'confirmedGpm', label: '确认 GPM', num: true, csvLabel: '确认 GPM', sortValue: row => row.confirmedGpm, cell: row => escapeHtml(formatNumber(row.confirmedGpm)), exportValue: row => row.confirmedGpm },
+    // 转化单 vs 发现场单拆分
+    { key: 'placedConversionOrders', label: '转化单', num: true, csvLabel: '转化单', sortValue: row => row.placedConversionOrders, cell: row => escapeHtml(formatNumber(row.placedConversionOrders)), exportValue: row => row.placedConversionOrders },
+    { key: 'placedConversionSales', label: '转化单销售额', num: true, csvLabel: '转化单销售额', sortValue: row => row.placedConversionSales, cell: row => moneyCell(row.placedConversionSales, rowCurrency(row)), exportValue: row => row.placedConversionSales },
+    { key: 'confirmedConversionOrders', label: '确认转化单', num: true, csvLabel: '确认转化单', sortValue: row => row.confirmedConversionOrders, cell: row => escapeHtml(formatNumber(row.confirmedConversionOrders)), exportValue: row => row.confirmedConversionOrders },
+    { key: 'confirmedConversionSales', label: '确认转化单销售额', num: true, csvLabel: '确认转化单销售额', sortValue: row => row.confirmedConversionSales, cell: row => moneyCell(row.confirmedConversionSales, rowCurrency(row)), exportValue: row => row.confirmedConversionSales },
+    { key: 'placedDiscoveryOrders', label: '发现场单', num: true, csvLabel: '发现场单', sortValue: row => row.placedDiscoveryOrders, cell: row => escapeHtml(formatNumber(row.placedDiscoveryOrders)), exportValue: row => row.placedDiscoveryOrders },
+    { key: 'placedDiscoverySales', label: '发现场销售额', num: true, csvLabel: '发现场销售额', sortValue: row => row.placedDiscoverySales, cell: row => moneyCell(row.placedDiscoverySales, rowCurrency(row)), exportValue: row => row.placedDiscoverySales },
+    { key: 'confirmedDiscoveryOrders', label: '确认发现场单', num: true, csvLabel: '确认发现场单', sortValue: row => row.confirmedDiscoveryOrders, cell: row => escapeHtml(formatNumber(row.confirmedDiscoveryOrders)), exportValue: row => row.confirmedDiscoveryOrders },
+    { key: 'confirmedDiscoverySales', label: '确认发现场销售额', num: true, csvLabel: '确认发现场销售额', sortValue: row => row.confirmedDiscoverySales, cell: row => moneyCell(row.confirmedDiscoverySales, rowCurrency(row)), exportValue: row => row.confirmedDiscoverySales },
+    // 带货视频
+    { key: 'placedRevenueGeneratingVideos', label: '带货视频', num: true, csvLabel: '带货视频', title: '平台 placed_revenue_generating_videos', sortValue: row => row.placedRevenueGeneratingVideos, cell: row => escapeHtml(formatNumber(row.placedRevenueGeneratingVideos)), exportValue: row => row.placedRevenueGeneratingVideos },
+    { key: 'confirmedRevenueGeneratingVideos', label: '确认带货视频', num: true, csvLabel: '确认带货视频', sortValue: row => row.confirmedRevenueGeneratingVideos, cell: row => escapeHtml(formatNumber(row.confirmedRevenueGeneratingVideos)), exportValue: row => row.confirmedRevenueGeneratingVideos },
+    { key: 'videoWithProducts', label: '挂车视频', num: true, csvLabel: '挂车视频', title: '平台 video_with_products', sortValue: row => row.videoWithProducts, cell: row => escapeHtml(formatNumber(row.videoWithProducts)), exportValue: row => row.videoWithProducts },
+    // 小时趋势（4 小时一桶）：柱状图 + 悬停明细
+    { key: 'orderTrends', label: '订单趋势', sortable: false, title: '平台 order_trends：4 小时一桶的下单 / 确认 / 发现场订单', cell: row => trendCell(row.orderTrends, ['placedOrders', 'confirmedOrders', 'placedDiscoveryOrders', 'confirmedDiscoveryOrders'], '订单趋势'), exportValue: row => trendCsv(row.orderTrends, ['placedOrders', 'confirmedOrders', 'placedDiscoveryOrders', 'confirmedDiscoveryOrders']), csvLabel: '订单趋势（时段:下单/确认/发现场下单/确认发现场）' },
+    { key: 'salesTrends', label: '销售趋势', sortable: false, title: '平台 sales_trends：4 小时一桶的下单 / 确认 / 发现场销售额', cell: row => trendCell(row.salesTrends, ['placedSales', 'confirmedSales', 'placedDiscoverySales', 'confirmedDiscoverySales'], '销售趋势'), exportValue: row => trendCsv(row.salesTrends, ['placedSales', 'confirmedSales', 'placedDiscoverySales', 'confirmedDiscoverySales']), csvLabel: '销售趋势（时段:下单/确认/发现场下单/确认发现场）' },
     { key: 'currency', label: '币种', visible: false, csvLabel: '币种', exportValue: row => rowCurrency(row) },
     { key: 'salesCny', label: '折人民币', visible: false, csvLabel: '折人民币', exportValue: row => row.salesCny },
   ];
@@ -1227,6 +1318,7 @@
     { key: 'buyers', label: '买家', num: true, sortValue: row => row.buyers, cell: row => escapeHtml(formatNumber(row.buyers)), exportValue: row => row.buyers },
     { key: 'newBuyers', label: '新买家', num: true, sortValue: row => row.newBuyers, cell: row => escapeHtml(formatNumber(row.newBuyers)), exportValue: row => row.newBuyers },
     { key: 'productClicks', label: '商品点击', num: true, group: 'convert', sortValue: row => row.productClicks, cell: row => escapeHtml(formatNumber(row.productClicks)), exportValue: row => row.productClicks },
+    { key: 'ctr', label: '点击率', num: true, csvLabel: '点击率', title: '平台 ctr（优先接口返回；旧导出报表没有该字段为 —）', sortValue: row => row.ctr, cell: row => escapeHtml(formatPercent(row.ctr)), exportValue: row => row.ctr },
     { key: 'contentCount', label: '内容数', num: true, sortValue: row => row.contentCount, cell: row => escapeHtml(formatNumber(row.contentCount)), exportValue: row => row.contentCount },
     { key: 'contentViews', label: '内容播放', num: true, title: '当天有表现的内容各自的累计播放相加（同一条内容跨天会重复，不能按天累加）', sortValue: row => row.contentViews, cell: row => escapeHtml(formatNumber(row.contentViews)), exportValue: row => row.contentViews },
     { key: 'contentViewers', label: '内容观众', num: true, sortValue: row => row.contentViewers, cell: row => escapeHtml(formatNumber(row.contentViewers)), exportValue: row => row.contentViewers },
@@ -1311,6 +1403,227 @@
     { key: 'currency', label: '币种', visible: false, csvLabel: '币种', exportValue: row => rowCurrency(row) },
     { key: 'salesCny', label: '折人民币', visible: false, csvLabel: '折人民币', exportValue: row => row.salesCny },
   ];
+
+  // ── 联盟营销 · 订单级转化明细（AMS get_conversion_report） ─────
+
+  function conversionItemsCell(row) {
+    const items = Array.isArray(row.items) ? row.items : [];
+    if (!items.length) return '—';
+    const currency = rowCurrency(row);
+    const lines = items.map(item => {
+      const name = item.itemName || `商品 ${item.itemId || ''}`.trim();
+      const facts = [];
+      if (!isMissing(item.qty)) facts.push(`数量 ×${formatNumber(item.qty)}`);
+      if (!isMissing(item.price)) facts.push(`单价 ${formatMoney(item.price, currency)}`);
+      if (!isMissing(item.purchaseValue)) facts.push(`成交 ${formatMoney(item.purchaseValue, currency)}`);
+      if (!isMissing(item.refundAmount)) facts.push(`退款 ${formatMoney(item.refundAmount, currency)}`);
+      if (!isMissing(item.brandCommission)) facts.push(`品牌佣金 ${formatMoney(item.brandCommission, currency)}`);
+      if (!isMissing(item.commissionToAffiliate)) {
+        facts.push(`达人佣金 ${formatMoney(item.commissionToAffiliate, currency)}${item.affiliateCommissionRate ? `（${item.affiliateCommissionRate}）` : ''}`);
+      }
+      if (!isMissing(item.commissionToMcn)) {
+        facts.push(`MCN 佣金 ${formatMoney(item.commissionToMcn, currency)}${item.mcnCommissionRate ? `（${item.mcnCommissionRate}）` : ''}`);
+      }
+      if (!isMissing(item.serviceFee)) {
+        facts.push(`服务费 ${formatMoney(item.serviceFee, currency)}${item.serviceFeeRate ? `（${item.serviceFeeRate}）` : ''}`);
+      }
+      if (item.sellerCampaignType) facts.push(item.sellerCampaignType);
+      const meta = [];
+      if (item.itemId) meta.push(`item ${item.itemId}`);
+      if (item.modelId) meta.push(`model ${item.modelId}`);
+      if (item.promotionId) meta.push(`promo ${item.promotionId}`);
+      if (item.attrCampaignId) meta.push(`活动 ${item.attrCampaignId}`);
+      const category = [item.l1CategoryId, item.l2CategoryId, item.l3CategoryId].filter(Boolean).join('/');
+      if (category) meta.push(`类目 ${category}`);
+      return `<li><strong title="${escapeHtml(name)}">${escapeHtml(name)}</strong><small class="content-sub">${escapeHtml([...meta, ...facts].join(' · '))}</small></li>`;
+    }).join('');
+    return `<details class="conversion-items"><summary>${formatNumber(items.length)} 件商品</summary><ul>${lines}</ul></details>`;
+  }
+
+  function conversionItemText(item) {
+    const facts = [
+      item.itemName || item.itemId || '',
+      `数量${item.qty == null ? '' : `×${item.qty}`}`,
+      item.price == null ? '' : `单价${item.price}`,
+      item.purchaseValue == null ? '' : `成交${item.purchaseValue}`,
+      item.refundAmount == null ? '' : `退款${item.refundAmount}`,
+      item.brandCommission == null ? '' : `品牌佣金${item.brandCommission}`,
+      item.commissionToAffiliate == null ? '' : `达人佣金${item.commissionToAffiliate}${item.affiliateCommissionRate ? `(${item.affiliateCommissionRate})` : ''}`,
+      item.commissionToMcn == null ? '' : `MCN佣金${item.commissionToMcn}${item.mcnCommissionRate ? `(${item.mcnCommissionRate})` : ''}`,
+      item.serviceFee == null ? '' : `服务费${item.serviceFee}${item.serviceFeeRate ? `(${item.serviceFeeRate})` : ''}`,
+      item.sellerCampaignType || '',
+    ].filter(Boolean);
+    return facts.join(' ');
+  }
+
+  const conversionColumns = [
+    COUNTRY_COLUMN,
+    { key: 'shopId', label: '店铺', exportValue: row => shopTitle(row.shopId), cell: row => escapeHtml(shopTitle(row.shopId)) },
+    { key: 'eventDate', label: '日期', exportValue: row => row.eventDate, cell: row => escapeHtml(row.eventDate || '—') },
+    {
+      key: 'orderSn', label: '订单号', exportValue: row => row.orderSn,
+      cell: row => `<span class="conversion-order-sn" title="${escapeHtml(row.orderSn || '')}">${escapeHtml(row.orderSn || '—')}</span>`,
+    },
+    {
+      key: 'affiliate', label: '达人', exportValue: row => [row.affiliateName, row.affiliateUsername, row.affiliateId].filter(Boolean).join(' / '),
+      cell: row => {
+        const name = row.affiliateName || row.affiliateUsername || row.affiliateId || '—';
+        const sub = [];
+        if (row.affiliateUsername) sub.push(`@${escapeHtml(String(row.affiliateUsername))}`);
+        if (row.affiliateId) sub.push(`ID ${escapeHtml(String(row.affiliateId))}`);
+        return `<strong>${escapeHtml(name)}</strong>${sub.length ? `<small class="content-sub">${sub.join(' · ')}</small>` : ''}`;
+      },
+    },
+    { key: 'channel', label: '渠道', exportValue: row => channelLabel(row.channel), cell: row => escapeHtml(channelLabel(row.channel)) },
+    { key: 'orderStatus', label: '订单状态', exportValue: row => row.orderStatus, cell: row => escapeHtml(row.orderStatus || '—') },
+    { key: 'verifiedStatus', label: '核验状态', exportValue: row => row.verifiedStatus, cell: row => escapeHtml(row.verifiedStatus || '—') },
+    { key: 'buyerStatus', label: '买家状态', exportValue: row => row.buyerStatus, cell: row => escapeHtml(row.buyerStatus || '—') },
+    { key: 'orderType', label: '订单类型', exportValue: row => row.orderType, cell: row => escapeHtml(row.orderType || '—') },
+    { key: 'brandCommission', label: '品牌佣金', num: true, exportValue: row => row.brandCommission, cell: row => moneyCell(row.brandCommission, rowCurrency(row)) },
+    { key: 'placeOrderTime', label: '下单时间', exportValue: row => row.placeOrderTime, cell: row => escapeHtml(formatDateTime(row.placeOrderTime)) },
+    { key: 'orderCompletedTime', label: '完成时间', exportValue: row => row.orderCompletedTime, cell: row => escapeHtml(formatDateTime(row.orderCompletedTime)) },
+    { key: 'conversionCompletedTime', label: '转化完成时间', exportValue: row => row.conversionCompletedTime, cell: row => escapeHtml(formatDateTime(row.conversionCompletedTime)) },
+    { key: 'linkedMcn', label: '关联 MCN', exportValue: row => row.linkedMcn, cell: row => escapeHtml(row.linkedMcn || '—') },
+    { key: 'campaignPartner', label: '活动合作方', exportValue: row => row.campaignPartner, cell: row => escapeHtml(row.campaignPartner || '—') },
+    { key: 'itemCount', label: '商品数', num: true, exportValue: row => row.itemCount, cell: row => escapeHtml(formatNumber(row.itemCount)) },
+    { key: 'units', label: '件数', num: true, exportValue: row => row.units, cell: row => escapeHtml(formatNumber(row.units)) },
+    { key: 'purchaseValue', label: '成交金额', num: true, exportValue: row => row.purchaseValue, cell: row => moneyCell(row.purchaseValue, rowCurrency(row)) },
+    { key: 'refundAmount', label: '退款', num: true, exportValue: row => row.refundAmount, cell: row => moneyCell(row.refundAmount, rowCurrency(row)) },
+    { key: 'affiliateCommission', label: '达人佣金', num: true, exportValue: row => row.affiliateCommission, cell: row => moneyCell(row.affiliateCommission, rowCurrency(row)) },
+    { key: 'mcnCommission', label: 'MCN 佣金', num: true, exportValue: row => row.mcnCommission, cell: row => moneyCell(row.mcnCommission, rowCurrency(row)) },
+    { key: 'serviceFee', label: '服务费', num: true, exportValue: row => row.serviceFee, cell: row => moneyCell(row.serviceFee, rowCurrency(row)) },
+    {
+      key: 'items', label: '商品明细', sortable: false,
+      exportValue: row => (Array.isArray(row.items) ? row.items : []).map(conversionItemText).join(' | '),
+      cell: row => conversionItemsCell(row),
+    },
+  ];
+
+  const conversionState = {
+    page: 1, size: 20, total: 0, rows: [], q: '', seq: 0, source: null,
+  };
+  let conversionControlsBound = false;
+  let conversionSearchTimer = null;
+
+  function renderConversionTable() {
+    const head = document.querySelector('#contentAffiliateConversionHead');
+    const body = document.querySelector('#contentAffiliateConversionBody');
+    const meta = document.querySelector('#contentAffiliateConversionMeta');
+    if (!head || !body) return;
+    const cols = conversionColumns.filter(column => column.visible !== false);
+    // 转化订单表由服务端按时间倒序分页，不接全局排序（不传 tableName）。
+    renderHead(head, cols, null);
+    const pages = Math.max(1, Math.ceil((conversionState.total || 0) / conversionState.size));
+    const prev = document.querySelector('#contentAffiliateConversionPrev');
+    const next = document.querySelector('#contentAffiliateConversionNext');
+    if (prev) prev.disabled = conversionState.page <= 1;
+    if (next) next.disabled = conversionState.page >= pages;
+    const sizeHost = document.querySelector('#contentAffiliateConversionPageSize');
+    if (sizeHost) sizeHost.textContent = `每页 ${conversionState.size} 条`;
+    if (meta) {
+      meta.textContent = conversionState.total
+        ? `共 ${formatNumber(conversionState.total)} 笔订单 · 第 ${conversionState.page} / ${pages} 页${conversionState.q ? ` · 搜索「${conversionState.q}」` : ''}`
+        : '';
+    }
+    if (!conversionState.rows.length) {
+      const message = conversionState.q
+        ? '没有符合搜索条件的转化订单。'
+        : '还没有联盟转化订单明细。授权 Affiliate Marketing 应用并同步转化报告后，这里会显示每一笔订单与商品明细。';
+      body.innerHTML = `<tr><td class="empty" colspan="${cols.length}">${escapeHtml(message)}</td></tr>`;
+      return;
+    }
+    body.innerHTML = conversionState.rows.map(row => `<tr>${cols.map(column => {
+      const classes = [column.num ? 'num' : '', column.cellClass || ''].filter(Boolean).join(' ');
+      return `<td${classes ? ` class="${classes}"` : ''}>${column.cell(row)}</td>`;
+    }).join('')}</tr>`).join('');
+  }
+
+  function conversionQuery() {
+    const data = current || {};
+    const params = new URLSearchParams();
+    const shopIds = (data.shops || []).map(shop => Number(shop.shopId)).filter(value => Number.isFinite(value));
+    if (shopIds.length) params.set('shop_ids', shopIds.join(','));
+    const range = data.dateRange || {};
+    if (range.startDate) params.set('start_date', range.startDate);
+    if (range.endDate) params.set('end_date', range.endDate);
+    params.set('page', String(conversionState.page));
+    params.set('page_size', String(conversionState.size));
+    if (conversionState.q) params.set('q', conversionState.q);
+    return `/api/shopee-analytics/shop-content/affiliate-conversions?${params.toString()}`;
+  }
+
+  function loadConversions({ page, q } = {}) {
+    if (page !== undefined) conversionState.page = Math.max(1, Math.round(Number(page)) || 1);
+    if (q !== undefined) conversionState.q = String(q == null ? '' : q).trim().slice(0, 120);
+    const body = document.querySelector('#contentAffiliateConversionBody');
+    const meta = document.querySelector('#contentAffiliateConversionMeta');
+    // ★ 当前筛选下没有可见店铺时，不要发不带 shop_ids 的请求 ——
+    //   否则接口会把「所有有权限的店」都当成范围，筛出来的结果反而变多。
+    const shopsInView = current && Array.isArray(current.shops) ? current.shops : null;
+    if (shopsInView && !shopsInView.length) {
+      conversionState.rows = [];
+      conversionState.total = 0;
+      conversionState.seq += 1;
+      renderConversionTable();
+      return Promise.resolve();
+    }
+    if (typeof window.fetch !== 'function') {
+      renderConversionTable();
+      return Promise.resolve();
+    }
+    const seq = ++conversionState.seq;
+    if (meta) meta.textContent = '加载中…';
+    if (body) body.classList.add('is-loading');
+    return window.fetch(conversionQuery(), { headers: { accept: 'application/json' }, credentials: 'same-origin' })
+      .then(response => {
+        if (!response || !response.ok) throw new Error(`HTTP ${response ? response.status : '??'}`);
+        return response.json();
+      })
+      .then(result => {
+        if (seq !== conversionState.seq) return;
+        conversionState.rows = Array.isArray(result && result.rows) ? result.rows : [];
+        conversionState.total = Number(result && result.total) || conversionState.rows.length;
+        conversionState.page = Number(result && result.page) || conversionState.page;
+        conversionState.size = Number(result && result.pageSize) || conversionState.size;
+        conversionState.source = 'api';
+        renderConversionTable();
+      })
+      .catch(error => {
+        if (seq !== conversionState.seq) return;
+        conversionState.rows = [];
+        conversionState.total = 0;
+        const cols = conversionColumns.filter(column => column.visible !== false);
+        if (body) body.innerHTML = `<tr><td class="empty" colspan="${cols.length}">读取失败：${escapeHtml(error && error.message ? error.message : error)}</td></tr>`;
+        if (meta) meta.textContent = '';
+      })
+      .finally(() => {
+        if (body) body.classList.remove('is-loading');
+      });
+  }
+
+  function bindConversionControls() {
+    if (conversionControlsBound) return;
+    conversionControlsBound = true;
+    document.querySelector('#contentAffiliateConversionPrev')?.addEventListener('click', () => {
+      if (conversionState.page > 1) loadConversions({ page: conversionState.page - 1 });
+    });
+    document.querySelector('#contentAffiliateConversionNext')?.addEventListener('click', () => {
+      const pages = Math.max(1, Math.ceil((conversionState.total || 0) / conversionState.size));
+      if (conversionState.page < pages) loadConversions({ page: conversionState.page + 1 });
+    });
+    const search = document.querySelector('#contentConversionSearch');
+    if (search) {
+      const run = () => {
+        if (conversionSearchTimer) clearTimeout(conversionSearchTimer);
+        conversionSearchTimer = setTimeout(() => {
+          conversionSearchTimer = null;
+          loadConversions({ page: 1, q: search.value || '' });
+        }, 350);
+      };
+      search.addEventListener('input', run);
+      search.addEventListener('search', run);
+    }
+  }
 
   const TABLES = {
     videos: {
@@ -1588,6 +1901,7 @@
     bindFilters();
     bindSortDelegation();
     bindPagers();
+    bindConversionControls();
     populateStatusOptions(current);
     renderVideoTable(current);
     renderDailyTable(current);
@@ -1596,8 +1910,26 @@
     renderAffiliateTable(current);
     renderAffiliatePartnerTable(current);
     renderAffiliateContentTable(current);
+    // ★ 转化订单明细：第一页随 /shop-content 带回；翻页 / 搜索走独立接口。
+    //   同一份数据对象重绘（切换金额口径）时不重置页码与搜索词。
+    if (current !== lastRenderData) {
+      lastRenderData = current;
+      const rows = Array.isArray(current.affiliateConversions) ? current.affiliateConversions : [];
+      const totalRaw = current.totals && current.totals.affiliateConversions != null
+        ? Number(current.totals.affiliateConversions) : rows.length;
+      conversionState.rows = rows;
+      conversionState.page = 1;
+      conversionState.size = 20;
+      conversionState.q = '';
+      conversionState.total = Number.isFinite(totalRaw) ? totalRaw : rows.length;
+      conversionState.seq += 1;
+      const search = document.querySelector('#contentConversionSearch');
+      if (search && 'value' in search) search.value = '';
+    }
+    renderConversionTable();
     applyTab();
   }
+  let lastRenderData = null;
 
   // ── CSV 导出（当前页签，复用表格列定义） ─────────────────────
 
@@ -1646,6 +1978,14 @@
       lines.push('');
       lines.push('联盟营销内容明细');
       pushCsvTable(lines, 'contents', data);
+      lines.push('');
+      lines.push(`联盟营销转化订单明细（共 ${conversionState.total} 笔，导出当前页 ${conversionState.rows.length} 笔）`);
+      lines.push(csvRow(conversionColumns.map(column => column.csvLabel || column.label)));
+      for (const row of conversionState.rows) {
+        lines.push(csvRow(conversionColumns.map(column => (
+          typeof column.exportValue === 'function' ? column.exportValue(row) : row[column.key]
+        ))));
+      }
     }
     const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
     const link = document.createElement('a');
@@ -1660,8 +2000,10 @@
   }
 
   window.ShopeeShopContent = { render, exportCsv, switchTab, openPartnerHistory, closePartnerHistory };
+  window.ShopeeShopContent.loadConversions = loadConversions;
   bindCoverageAction();
   bindHistory();
+  bindConversionControls();
   bindPagers();
   // ★ 页签点击在脚本加载时就绑好，不能等 render() ——
   //   render() 要等 /shop-content 返回，接口慢或失败时页签一直点不动，

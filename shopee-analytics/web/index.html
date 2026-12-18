@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>电商运营系统</title>
-  <link rel="stylesheet" href="/styles.css?v=20261218-content-compact">
+  <link rel="stylesheet" href="/styles.css?v=20261218-all-fields">
 </head>
 <body>
   <!-- ★ 页面自己带一个版本号，脚本拿来比对自己 ——
@@ -683,6 +683,29 @@
             <span id="contentAffiliateContentPageSize" class="page-size-host"></span>
             <button id="contentAffiliateContentPrev" class="ghost" type="button">上一页</button>
             <button id="contentAffiliateContentNext" class="ghost" type="button">下一页</button>
+          </div>
+        </section>
+        <section class="panel content-panel" id="affiliateConversionsPanel">
+          <div class="panel-head">
+            <div>
+              <h2>转化订单明细</h2>
+              <p>AMS 订单级转化报告（get_conversion_report）：每笔成交订单的订单号、达人、渠道、状态与时间、品牌佣金、MCN / 活动归属，以及逐商品的单价、数量、成交额、退款、达人佣金、MCN 佣金与服务费。按订单下单时间倒序，服务端分页。</p>
+            </div>
+            <div class="panel-actions">
+              <input type="search" id="contentConversionSearch" class="apps-search content-search" placeholder="搜订单号 / 达人 / 商品 / MCN / 活动" aria-label="搜索转化订单" />
+              <span class="content-meta" id="contentAffiliateConversionMeta"></span>
+            </div>
+          </div>
+          <div class="table-wrap content-table-wrap">
+            <table class="content-table content-conversion-table">
+              <thead id="contentAffiliateConversionHead"></thead>
+              <tbody id="contentAffiliateConversionBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+            </table>
+          </div>
+          <div class="panel-actions content-pager">
+            <span id="contentAffiliateConversionPageSize" class="page-size-host"></span>
+            <button id="contentAffiliateConversionPrev" class="ghost" type="button">上一页</button>
+            <button id="contentAffiliateConversionNext" class="ghost" type="button">下一页</button>
           </div>
         </section>
       </div>
@@ -2107,7 +2130,7 @@
   <script src="/shop-select-ui-v2.js" defer></script>
   <script src="/funnel-ui-v1.js" defer></script>
   <script src="/shop-health-ui-v1.js" defer></script>
-  <script src="/shop-content-ui-v1.js?v=20261218-conversion-history" defer></script>
+  <script src="/shop-content-ui-v1.js?v=20261218-all-fields" defer></script>
   <script src="/product-management-ui-v1.js" defer></script>
   <script src="/fx-ui-v1.js" defer></script>
   <script src="/shop-orders-ui-v1.js" defer></script>

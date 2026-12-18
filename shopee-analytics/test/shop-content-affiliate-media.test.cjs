@@ -74,9 +74,19 @@ test('查询：历史合作记录按店铺 + 达人查全部日期，内容按�
     [
       { channel: 'Facebook', orders: 1, commission: '4', first_date: '2026-12-12', last_date: '2026-12-12' },
     ],
+    [
+      {
+        shop_id: '1', event_date: '2026-12-14', order_sn: 'SN-1', affiliate_id: '9',
+        affiliate_name: 'Budi', affiliate_username: 'budi', channel: 'Facebook',
+        order_type: 'NORMAL', order_status: 'COMPLETED', verified_status: 'VERIFIED', buyer_status: 'NEW',
+        place_order_time: '2026-12-14T03:00:00.000Z', order_brand_commission: '4',
+        linked_mcn: null, campaign_partner: null,
+        items: [{ item_id: 1001, item_name: 'Mouse', qty: 2, price: '50', purchase_value: '100', refund_amount: '0', item_brand_commission: '4', item_brand_commission_to_affiliate: '4', item_brand_commission_to_mcn: '0', seller_service_fee: '0' }],
+      },
+    ],
   ]);
   const history = await repo.getAffiliatePartnerHistory({ shopId: 1, affiliateUsername: 'budi', affiliateId: '9' });
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 4);
   assert.match(calls[0].sql, /FROM shopee_affiliate_partner_daily/);
   assert.doesNotMatch(calls[0].sql, /event_date >=/, '历史合作不带日期过滤');
   assert.match(calls[0].sql, /ORDER BY event_date DESC/);
@@ -107,6 +117,14 @@ test('查询：历史合作记录按店铺 + 达人查全部日期，内容按�
   assert.match(calls[2].sql, /FROM shopee_affiliate_conversion/);
   assert.deepEqual(history.conversions, [{ channel: 'Facebook', orders: 1, commission: 4, firstDate: '2026-12-12', lastDate: '2026-12-12' }]);
   assert.equal(history.summary.conversionOrderCount, 1);
+  assert.match(calls[3].sql, /FROM shopee_affiliate_conversion/);
+  assert.match(calls[3].sql, /ORDER BY place_order_time DESC/);
+  assert.equal(history.orders.length, 1);
+  assert.equal(history.orders[0].orderSn, 'SN-1');
+  assert.equal(history.orders[0].purchaseValue, 100);
+  assert.equal(history.orders[0].units, 2);
+  assert.equal(history.orders[0].items[0].itemName, 'Mouse');
+  assert.equal(history.orders[0].affiliateCommission, 4);
 });
 
 test('接口：/shop-content/affiliate-partner-history 校验店铺权限、只读启用店', () => {
