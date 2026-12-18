@@ -475,15 +475,27 @@ async function main() {
     console.log(`Ad Group imports: ${asyncImports ? 'dedicated-worker' : 'legacy-inline'}`);
   });
 
+  // ★ 退出要快：部署时 docker compose 会先 SIGTERM 再等容器退出，
+  //   如果还挂着 keep-alive / 长查询连接，容器会拖到被强杀，页面在这段时间全是 502。
+  //   先关空闲连接，最多等 2 秒让在途请求收尾，然后强制断开并退出。
   const close = async signal => {
     console.log(`\nReceived ${signal}, shutting down...`);
-    server.close(async () => {
+    let finished = false;
+    const shutdown = async () => {
+      if (finished) return;
+      finished = true;
       await Promise.all([
-        pool.end(),
-        importJobPool ? importJobPool.end() : Promise.resolve(),
+        pool.end().catch(() => {}),
+        importJobPool ? importJobPool.end().catch(() => {}) : Promise.resolve(),
       ]);
       process.exit(0);
-    });
+    };
+    server.close(() => { shutdown(); });
+    if (typeof server.closeIdleConnections === 'function') server.closeIdleConnections();
+    setTimeout(() => {
+      if (typeof server.closeAllConnections === 'function') server.closeAllConnections();
+      shutdown();
+    }, 2000).unref();
   };
   process.on('SIGTERM', () => close('SIGTERM'));
   process.on('SIGINT', () => close('SIGINT'));
