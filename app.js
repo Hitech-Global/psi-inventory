@@ -3271,13 +3271,58 @@ async function renderOperationLogs(){
     document.getElementById('op-logs-table').innerHTML=html;
   }catch(e){showFlash(e.message,'danger')}
 }
+function skuConnText(key){
+  const labels={
+    label:['连接方式','Connectivity','Konektivitas'],all:['全部连接方式','All connectivity','Semua konektivitas'],
+    category:['品类','Category','Kategori'],allCategory:['全部品类','All categories','Semua kategori'],
+    wired:['有线','Wired','Kabel'],wired_only:['仅有线','Wired only','Hanya kabel'],
+    wireless:['无线','Wireless','Nirkabel'],wireless_only:['仅无线','Wireless only','Hanya nirkabel'],
+    supports_wireless:['支持无线','Supports wireless','Mendukung nirkabel'],
+    dual:['双模','Dual-mode','Mode ganda'],tri:['三模','Tri-mode','Tiga mode'],multi:['多模','Multi-mode','Multi-mode'],
+    unverified:['待确认','Unverified','Belum diverifikasi'],na:['不适用','N/A','Tidak berlaku'],
+    usb:['USB','USB','USB'],aux:['3.5 mm','3.5 mm','3.5 mm'],rf24:['2.4 GHz','2.4 GHz','2.4 GHz'],
+    bt:['Bluetooth','Bluetooth','Bluetooth'],
+    protocols:['连接协议','Protocols','Protokol'],source:['来源','Source','Sumber'],manual:['人工维护','Manual entry','Input manual'],
+    verified:['核实日期','Verified on','Tanggal verifikasi'],noSource:['尚无规格来源','No specification source','Belum ada sumber spesifikasi'],
+    close:['关闭','Close','Tutup'],keep:['保持不变','Keep unchanged','Tidak diubah'],
+    batch:['修改连接方式','Change connectivity','Ubah konektivitas'],invalid:['无效的连接方式','Invalid connectivity','Konektivitas tidak valid']
+  };
+  const lang=typeof getLang==='function'?getLang():'zh';
+  return (labels[key]||[key,key,key])[lang==='en'?1:lang==='id'?2:0];
+}
+function skuConnModeLabel(value){
+  const x=SkuConnectivity.info(value);
+  return x.modes.length?x.modes.map(skuConnText).join(' + '):skuConnText(x.kind);
+}
+function skuConnOptions(){
+  return SkuConnectivity.options.map(v=>({v,l:skuConnModeLabel(v)}));
+}
+function skuConnCell(s){
+  const x=SkuConnectivity.info(s.connectivity_modes);
+  if(x.kind==='unverified'&&String(s.brand||'').trim().toLowerCase()!=='redragon')return '<span style="color:var(--text-secondary,#86868b)" title="'+esc(skuConnText('unverified'))+'">—</span>';
+  return '<button type="button" data-sku-id="'+esc(s.id)+'" onclick="showSkuConnectivity(this.dataset.skuId)" style="font:inherit;border:0;background:none;padding:2px 0;cursor:pointer;color:'+((x.kind==='unverified'||x.kind==='na')?'var(--text-secondary,#86868b)':'inherit')+';white-space:nowrap" title="'+esc(skuConnModeLabel(x.value))+'">'+esc(skuConnText(x.kind))+'</button>';
+}
+function showSkuConnectivity(id){
+  const s=(window._skuData||[]).find(r=>String(r.id)===String(id));if(!s)return;
+  const x=SkuConnectivity.info(s.connectivity_modes);
+  let src=String(s.connectivity_source||'');
+  let link=esc(src==='manual'?skuConnText('manual'):skuConnText('noSource'));
+  if(src.startsWith('https://')){
+    try{const u=new URL(src);if(u.protocol==='https:')link='<a href="'+esc(u.href)+'" target="_blank" rel="noopener noreferrer">'+esc(u.hostname)+'</a>';}catch(e){}
+  }
+  const row=(label,value)=>'<div style="display:flex;justify-content:space-between;gap:16px;align-items:baseline;padding:9px 0;border-bottom:1px solid var(--border,#e5e5e5)"><span style="color:var(--text-secondary,#86868b)">'+esc(label)+'</span><span style="text-align:right">'+value+'</span></div>';
+  const body='<div style="font-size:13px"><div style="font-weight:600;margin-bottom:10px">'+esc(s.sku_code)+'</div>'+row(skuConnText('label'),esc(skuConnText(x.kind)))+row(skuConnText('protocols'),esc(skuConnModeLabel(x.value)))+row(skuConnText('source'),link)+(s.connectivity_checked_at?row(skuConnText('verified'),esc(s.connectivity_checked_at)):'')+'</div>';
+  openModal(skuConnText('label'),body,'<button class="btn btn-secondary" onclick="closeModal()">'+esc(skuConnText('close'))+'</button>');
+}
 async function renderSKUs(){
   // 动态从已有SKU中提取品牌、生命周期、状态选项
+  let categories=[];
   let brandOpts = t('gen.L1895.1','<option value="">全部品牌</option>');
   let lcOpts = t('gen.L1896.1','<option value="">全部生命周期</option>');
   let stOpts = t('gen.L1897.1','<option value="">全部状态</option>');
   try {
     const all = await api('/api/skus');
+    categories=[...new Set(all.map(s=>String(s.category||'').trim()).filter(Boolean))].sort();
     const brands = [...new Set(all.map(s => s.brand).filter(b => b && b.trim()))].sort();
     brands.forEach(b => { brandOpts += '<option value="' + esc(b) + '">' + esc(b) + '</option>'; });
     const lcLabels = {'new_test':t("app.547", "\u65b0\u54c1\u5bfc\u5165"),'new_launch':t("app.548", "\u65b0\u54c1\u542f\u52a8"),'growth':t("app.549", "\u6210\u957f\u671f"),'stable':t("app.550", "\u6210\u719f\u671f"),'slow':t("app.551", "\u8870\u9000\u671f"),'stagnant':t("app.552", "\u6ede\u9500"),'clearance':t("app.553", "\u6e05\u4ed3\u671f"),'stopped':t("app.554", "\u505c\u91c7/\u505c\u4ea7"),'discontinued':t("app.554", "\u505c\u91c7/\u505c\u4ea7")};
@@ -3300,8 +3345,15 @@ async function renderSKUs(){
   document.getElementById('content-inner').innerHTML=t('html.renderSKUs', `<div id="flash-container"></div><div class="filter-bar"><div class="filter-form"><div class="filter-group"><label>关键词</label><input type="text" id="sku-kw" placeholder="SKU/产品名/Model/EAN" onkeypress="if(event.key==='Enter')loadSKUs()"></div><div class="filter-group"><label>品牌</label><select id="sku-brand">{v1}</select></div><div class="filter-group"><label>状态</label><select id="sku-st">{v2}</select></div><div class="filter-group"><label>生命周期</label><select id="sku-lc">{v3}</select></div><div class="filter-actions"><button class="btn btn-primary btn-sm" onclick="loadSKUs()">搜索</button></div></div></div><div class="table-section"><div class="table-section-title"><div class="table-section-title-left">🏷️ SKU列表</div><div class="table-section-actions"><div style="position:relative;display:inline-block">{v4}</div>{v5}</div></div><div id="sku-batch-bar" style="display:none"></div><div id="sku-table"></div></div>`, {v1: brandOpts, v2: stOpts, v3: lcOpts, v4: hasPermission('sku_import')?t('gen.L1919.1','<button class="btn btn-secondary btn-sm" id="sku-import-trigger" onclick="toggleSkuImportMenu(event)">📥 导入/更新SKU ▾</button>'):'', v5: hasPermission('sku_create')?t('gen.L1919.2','<button class="btn btn-primary btn-sm" onclick="editSKU()">➕ 新增SKU</button>'):''});
   // 将下拉菜单挂到 body，避免被父容器 overflow:hidden 截断
   ensureSkuImportMenu();
+  const anchor=document.getElementById('sku-brand')?.closest('.filter-group');
+  if(anchor){
+    const group=document.createElement('div');group.className='filter-group';
+    group.innerHTML='<label>'+esc(skuConnText('label'))+'</label><select id="sku-conn">'+['','wired_only','supports_wireless','wireless_only','dual','tri','multi','unverified','na'].map(v=>'<option value="'+v+'">'+esc(skuConnText(v||'all'))+'</option>').join('')+'</select>';
+    anchor.insertAdjacentElement('afterend',group);
+    const cat=document.createElement('div');cat.className='filter-group';cat.innerHTML='<label for="sku-cat">'+esc(skuConnText('category'))+'</label><select id="sku-cat"><option value="">'+esc(skuConnText('allCategory'))+'</option>'+categories.map(v=>'<option value="'+esc(v)+'">'+esc(v)+'</option>').join('')+'</select>';anchor.insertAdjacentElement('afterend',cat);
+  }
   // SKU 筛选即时生效；不依赖各语言模板的内联事件。
-  ['sku-brand','sku-st','sku-lc'].forEach(function(id){
+  ['sku-brand','sku-st','sku-lc','sku-cat','sku-conn'].forEach(function(id){
     const el=document.getElementById(id);
     if(el) el.addEventListener('change',loadSKUs);
   });
@@ -3378,6 +3430,10 @@ async function loadSKUs(forceFresh){
     if(st) filters.set('status',st);
     if(br) filters.set('brand',br);
     if(lc) filters.set('lifecycle_status',lc);
+    const conn=document.getElementById('sku-conn')?.value||'';
+    const category=document.getElementById('sku-cat')?.value||'';
+    if(category)filters.set('category',category);
+    if(conn)filters.set('connectivity',conn);
     const query=filters.toString();
     const url='/api/skus'+(query?'?'+query:'');
     // Saving an SKU must read through to the database, not a reference cache
@@ -3392,6 +3448,7 @@ async function loadSKUs(forceFresh){
     var thead='<thead><tr>'+
       '<th style="width:36px"><input type="checkbox" onchange="toggleAllSku(this)"></th>'+
       t('gen.L1995.1','<th>品牌</th><th>Category</th><th>Model</th><th>SKU</th><th>产品名称</th><th>EAN</th>')+
+      '<th>'+esc(skuConnText('label'))+'</th>'+
       t('gen.L1996.1','<th>状态</th><th>生命周期</th><th>是否停采</th><th>创建时间</th><th>更新时间</th><th>操作</th>')+
       '</tr></thead>';
     var tbody=data.map(function(s){
@@ -3407,6 +3464,7 @@ async function loadSKUs(forceFresh){
           '<td class="cell-id">'+esc(s.sku_code)+'</td>'+
           '<td>'+esc(s.product_name||'-')+'</td>'+
           '<td>'+esc(s.barcode||'-')+'</td>'+
+          '<td>'+skuConnCell(s)+'</td>'+
           '<td><span class="status-badge '+(isEnabled?'status-normal':'status-danger')+'">'+(isEnabled?t('gen.L2011.1','启用'):t("common.disable", "\u505c\u7528"))+'</span></td>'+
           '<td><span class="status-badge '+lcCls+'">'+lcText+'</span></td>'+
           '<td>'+(isStopped?t('gen.L2013.1','<span style="color:#ff4d4f">是</span>'):t("action.no", "否"))+'</td>'+
@@ -3418,7 +3476,7 @@ async function loadSKUs(forceFresh){
     var emptyTip=t('gen.L2019.1','<tr><td colspan="13" style="text-align:center;color:#999;padding:40px">📭 暂无SKU数据，点击右上角"导入/更新SKU"或"\u65b0\u589eSKU"开始</td></tr>');
     const table=document.getElementById('sku-table');
     if(!table || requestSeq!==_skuLoadSeq) return;
-    table.innerHTML='<div class="table-container" style="box-shadow:none;border-radius:0"><table class="data-table">'+thead+'<tbody>'+(tbody||emptyTip)+'</tbody></table></div>';
+    table.innerHTML='<div class="table-container" style="box-shadow:none;border-radius:0"><table class="data-table">'+thead+'<tbody>'+(tbody||emptyTip.replace(/colspan="\d+"/,'colspan="14"'))+'</tbody></table></div>';
     updateSkuBatchBar();
     return true;
   }catch(e){
@@ -3447,14 +3505,17 @@ function updateSkuBatchBar(){
   bar.style.borderRadius='4px';
   bar.style.marginBottom='8px';
   bar.innerHTML=t('html.updateSkuBatchBar', '<span style="font-size:13px;font-weight:600;margin-right:16px">已选择 {v1} 个SKU</span>{v2}{v3}{v4}{v5}{v6}{v7}{v8}<button class="btn btn-sm btn-secondary" style="margin-right:6px" onclick="batchSkuExport()">📤 批量导出</button>{v9}', {v1: count, v2: hasPermission('sku_edit')?t('gen.L2044.1','<button class="btn btn-sm btn-secondary" style="margin-right:6px" onclick="batchSkuUpdate(\'status\',\'启用\')">✅ 批量启用</button>'):'', v3: hasPermission('sku_edit')?t('gen.L2044.2','<button class="btn btn-sm btn-secondary" style="margin-right:6px" onclick="batchSkuUpdate(\'status\',\'停用\')">⏸️ 批量停用</button>'):'', v4: hasPermission('sku_edit')?t('gen.L2044.3','<button class="btn btn-sm btn-secondary" style="margin-right:6px" onclick="openBatchSkuEditModal(\'brand\')">批量修改品牌</button>'):'', v5: hasPermission('sku_edit')?t('gen.L2044.4','<button class="btn btn-sm btn-secondary" style="margin-right:6px" onclick="openBatchSkuEditModal(\'category\')">批量修改Category</button>'):'', v6: hasPermission('sku_edit')?t('gen.L2044.5','<button class="btn btn-sm btn-secondary" style="margin-right:6px" onclick="openBatchSkuEditModal(\'model\')">批量修改Model</button>'):'', v7: hasPermission('sku_edit')?t('gen.L2044.6','<button class="btn btn-sm btn-secondary" style="margin-right:6px" onclick="openBatchSkuEditModal(\'lifecycle_status\')">批量修改生命周期</button>'):'', v8: hasPermission('sku_edit')?t('gen.L2044.7','<button class="btn btn-sm btn-secondary" style="margin-right:6px" onclick="openBatchSkuEditModal(\'status\')">批量修改状态</button>'):'', v9: hasPermission('sku_delete')?t('gen.L2044.8','<button class="btn btn-sm" style="margin-right:6px;background:#ff4d4f;color:#fff;border:none" onclick="batchSkuDelete()">🗑️ 批量删除</button>'):''});
+  if(hasPermission('sku_edit'))bar.insertAdjacentHTML('beforeend','<button class="btn btn-sm btn-secondary" style="margin-right:6px" onclick="openBatchSkuEditModal(\'connectivity_modes\')">'+esc(skuConnText('batch'))+'</button>');
 }
 function openBatchSkuEditModal(field){
   var count=Object.keys(window._skuSelected||{}).length;
   if(count===0)return;
   var fieldLabels={'brand':t("app.112", "\u54c1\u724c"),'category':'Category','model':'Model','lifecycle_status':t("app.559", "\u751f\u547d\u5468\u671f"),'status':t("status.label", "\u72b6\u6001")};
-  var label=fieldLabels[field]||field;
+  var label=field==='connectivity_modes'?skuConnText('label'):fieldLabels[field]||field;
   var options='';
-  if(field==='lifecycle_status'){
+  if(field==='connectivity_modes'){
+    options='<select name="val" style="width:100%;padding:6px"><option value="">'+esc(skuConnText('keep'))+'</option>'+skuConnOptions().map(o=>'<option value="'+esc(o.v)+'">'+esc(o.l)+'</option>').join('')+'</select>';
+  }else if(field==='lifecycle_status'){
     options=t('gen.L2053.1','<select name="val" style="width:100%;padding:6px"><option value="new_test">新品导入</option><option value="new_launch">新品启动</option><option value="growth">成长期</option><option value="stable">成熟期</option><option value="slow">衰退期</option><option value="stagnant">滞销</option><option value="clearance">清仓期</option><option value="stopped">停采/停产</option></select>');
   }else if(field==='status'){
     options=t('gen.L2055.1','<select name="val" style="width:100%;padding:6px"><option value="启用">启用</option><option value="停用">停用</option><option value="清仓">清仓</option><option value="停产">停产</option></select>');
@@ -3476,8 +3537,8 @@ function confirmBatchSkuUpdate(field){
   var data={};data[field]=val;
   api('/api/skus/batch-update','POST',{ids:ids,data:data}).then(function(res){
     closeModal();
-    showToast(t('toast.skuUpdated','已更新{count}个SKU',{count:res.updated||ids.length}),'success');
-    loadSKUs();
+    showToast(t('toast.skuUpdated','已更新{count}个SKU',{count:res.updated??ids.length}),'success');
+    loadSKUs(field==='connectivity_modes');
   }).catch(function(e){showToast(e.message,'danger')});
 }
 function batchSkuUpdate(field,val){
@@ -3527,15 +3588,18 @@ function batchSkuDelete(){
 }
 function editSKU(id){
   const F=[{n:'sku_code',l:t("app.583", "SKU\u7f16\u7801"),r:1},{n:'product_name',l:t("app.566", "\u4ea7\u54c1\u540d\u79f0")},{n:'brand',l:t("app.112", "\u54c1\u724c"),r:1},{n:'category',l:t('gen.L2124.1','类目')},{n:'model',l:t("app.584", "\u578b\u53f7")},{n:'color_spec',l:t("app.585", "\u989c\u8272/\u89c4\u683c")},{n:'barcode',l:t("app.586", "EAN/\u6761\u7801")},{n:'purchase_price_rmb',l:t("app.587", "RMB\u91c7\u8d2d\u5355\u4ef7"),t:'num'},{n:'purchase_price_usd',l:t("app.588", "USD\u91c7\u8d2d\u5355\u4ef7"),t:'num'},{n:'carton_spec',l:t("app.589", "\u7bb1\u89c4")},{n:'qty_per_carton',l:t("app.590", "\u5355\u7bb1\u6570\u91cf"),t:'num'},{n:'unit_weight',l:t("app.591", "\u5355\u4f4d\u91cd\u91cf(KG)"),t:'num'},{n:'unit_cbm',l:t("app.592", "\u5355\u4f4d\u4f53\u79ef(CBM)"),t:'num'},{n:'is_new_product',l:t("app.593", "\u662f\u5426\u65b0\u54c1"),t:'sel',o:[{v:0,l:t("action.no", "否")},{v:1,l:t("action.yes", "是")}]},{n:'launch_date',l:t("app.594", "\u4e0a\u5e02\u65e5\u671f"),t:'date'},{n:'new_product_protection_days',l:t("app.595", "\u65b0\u54c1\u4fdd\u62a4\u671f(\u5929)"),t:'num'},{n:'lifecycle_status',l:t("app.559", "\u751f\u547d\u5468\u671f"),t:'sel',o:[{v:'new_test',l:t("app.547", "\u65b0\u54c1\u5bfc\u5165")},{v:'new_launch',l:t("app.548", "\u65b0\u54c1\u542f\u52a8")},{v:'growth',l:t("app.549", "\u6210\u957f\u671f")},{v:'stable',l:t("app.550", "\u6210\u719f\u671f")},{v:'slow',l:t("app.551", "\u8870\u9000\u671f")},{v:'stagnant',l:t("app.552", "\u6ede\u9500")},{v:'clearance',l:t("app.553", "\u6e05\u4ed3\u671f")},{v:'stopped',l:t("app.554", "\u505c\u91c7/\u505c\u4ea7")}]},{n:'auto_replenish',l:t("app.596", "\u5141\u8bb8\u81ea\u52a8\u8865\u8d27"),t:'sel',o:[{v:1,l:t("action.yes", "是")},{v:0,l:t("action.no", "否")}]},{n:'status',l:t("status.label", "\u72b6\u6001"),t:'sel',o:[{v:'normal',l:t("common.enable", "\u542f\u7528")},{v:'stopped',l:t("common.disable", "\u505c\u7528")},{v:'clearance',l:t("app.555", "\u6e05\u4ed3")},{v:'discontinued',l:t("app.556", "\u505c\u4ea7")}]},{n:'remark',l:t("app.025", "\u5907\u6ce8"),t:'area',f:1}];
+  F.splice(F.findIndex(f=>f.n==='barcode')+1,0,{n:'connectivity_modes',l:skuConnText('label'),t:'sel',o:skuConnOptions()});
   let body='<div class="form-card" style="box-shadow:none;padding:0"><div class="form-grid">';
   F.forEach(f=>{const inp=f.t==='area'?'<textarea name="'+f.n+'" rows="2"></textarea>':f.t==='sel'?'<select name="'+f.n+'">'+(f.o||[]).map(o=>{const v=typeof o==='object'?o.v:o;const l=typeof o==='object'?o.l:o;return '<option value="'+v+'">'+l+'</option>'}).join('')+'</select>':f.t==='date'?'<input type="date" name="'+f.n+'">':f.t==='num'?'<input type="number" step="0.0001" name="'+f.n+'">':'<input type="text" name="'+f.n+'"'+(id&&f.n==='sku_code'?' readonly title="SKU编码不可直接修改，以免影响关联单据"':'')+'>';body+='<div class="form-group '+(f.f?'form-group-full':'')+'"><label>'+f.l+(f.r?' <span class="required">*</span>':'')+'</label>'+inp+'</div>'});
   body+='</div></div>';
   openModal(id?t('gen.L2128.1','编辑SKU'):t("app.598", "\u65b0\u589eSKU"),body,t('modal.footer.editSKU', `<button class="btn btn-secondary" onclick="closeModal()">取消</button><button class="btn btn-primary" onclick="saveSKU('{v1}')">保存</button>`, {v1: id||''}));
-  if(id)api('/api/skus/'+id).then(s=>{F.forEach(f=>{const el=document.querySelector('[name="'+f.n+'"]');if(el)el.value=s[f.n]!==undefined?s[f.n]:''})}).catch(()=>{});
+  const connEl=document.querySelector('[name="connectivity_modes"]');
+  if(id&&connEl)connEl.disabled=true;
+  if(id)api('/api/skus/'+id).then(s=>{if(connEl&&!connEl.isConnected)return;F.forEach(f=>{const el=document.querySelector('[name="'+f.n+'"]');if(el)el.value=f.n==='connectivity_modes'?SkuConnectivity.info(s[f.n]).value:(s[f.n]!==undefined?s[f.n]:'')});if(connEl)connEl.disabled=false;}).catch(()=>{});
 }
 async function saveSKU(id){
   const form=document.querySelector('.form-grid');const data={};
-  form.querySelectorAll('input,select,textarea').forEach(el=>{if(el.name)data[el.name]=el.value});
+  form.querySelectorAll('input,select,textarea').forEach(el=>{if(el.name&&!(el.name==='connectivity_modes'&&el.disabled))data[el.name]=el.value});
   data.purchase_price_rmb=parseFloat(data.purchase_price_rmb)||0;
   data.purchase_price_usd=parseFloat(data.purchase_price_usd)||0;
   data.qty_per_carton=parseInt(data.qty_per_carton)||0;data.unit_weight=parseFloat(data.unit_weight)||0;data.unit_cbm=parseFloat(data.unit_cbm)||0;
@@ -3569,6 +3633,7 @@ function importFile(url,callback){
 
 // ==================== SKU批量导入 ====================
 const SKU_IMPORT_COLUMNS=[
+  {key:'connectivity_modes',label:skuConnText('label'),aliases:['Connectivity','Konektivitas','连接方式']},
   {key:'sku_code',label:t("app.583", "SKU\u7f16\u7801"),required:true},
   {key:'product_name',label:t("app.566", "\u4ea7\u54c1\u540d\u79f0")},
   {key:'brand',label:t("app.112", "\u54c1\u724c")},
@@ -3644,6 +3709,7 @@ function handleSkuFile(file){
           }
         });
         // 校验必填
+        if(rec.connectivity_modes!==undefined){try{rec.connectivity_modes=SkuConnectivity.normalize(rec.connectivity_modes);}catch(e){rec._errors.push(skuConnText('invalid'));}}
         if(!rec.sku_code||!String(rec.sku_code).trim())rec._errors.push(t("toast.sku_code_required", "SKU编码不能为空"));
         // 映射生命周期
         if(rec.lifecycle_status&&typeof rec.lifecycle_status==='string'){
@@ -3674,7 +3740,7 @@ function renderSkuPreview(records){
   var valid=records.filter(function(r){return r._errors.length===0}).length;
   var invalid=records.length-valid;
   var html=t('gen.L2264.1','<div style="background:#f0f8ff;padding:10px 14px;border-radius:6px;margin-bottom:10px;font-size:13px"><b>共 ')+records.length+t('gen.L2264.2',' 条数据</b>，<span style="color:#52c41a">有效 ')+valid+t('gen.L2264.3',' 条</span>')+(invalid>0?t('gen.L2264.4','，<span style="color:#ff4d4f">无效 ')+invalid+t('gen.L2264.5',' 条</span>'):'')+'</div>';
-  html+='<div class="table-container" style="max-height:300px;overflow:auto;box-shadow:none;border:1px solid #f0f0f0"><table class="data-table"><thead><tr><th>'+t("col.row", "行")+'</th><th>'+t("col.sku_code", "SKU编码")+'</th><th>'+t("col.product_name", "产品名称")+'</th><th>'+t("app.112", "品牌")+'</th><th>'+t("col.model", "型号")+'</th><th>'+t("app.559", "生命周期")+'</th><th>'+t("col.status", "状态")+'</th><th>'+t("col.verify", "校验")+'</th></tr></thead><tbody>';
+  html+='<div class="table-container" style="max-height:300px;overflow:auto;box-shadow:none;border:1px solid #f0f0f0"><table class="data-table"><thead><tr><th>'+t("col.row", "行")+'</th><th>'+t("col.sku_code", "SKU编码")+'</th><th>'+t("col.product_name", "产品名称")+'</th><th>'+t("app.112", "品牌")+'</th><th>'+t("col.model", "型号")+'</th><th>'+esc(skuConnText('label'))+'</th><th>'+t("app.559", "生命周期")+'</th><th>'+t("col.status", "状态")+'</th><th>'+t("col.verify", "校验")+'</th></tr></thead><tbody>';
   var preview=records.slice(0,20);
   preview.forEach(function(r){
     var ok=r._errors.length===0;
@@ -3684,12 +3750,13 @@ function renderSkuPreview(records){
       '<td>'+esc(r.product_name||'-')+'</td>'+
       '<td>'+esc(r.brand||'-')+'</td>'+
       '<td>'+esc(r.model||'-')+'</td>'+
+      '<td>'+esc(r.connectivity_modes?skuConnModeLabel(r.connectivity_modes):skuConnText('keep'))+'</td>'+
       '<td>'+esc(r.lifecycle_status||'-')+'</td>'+
       '<td>'+esc(r.status||'-')+'</td>'+
       '<td>'+(ok?'<span class="status-badge status-completed">✓</span>':'<span class="status-badge status-danger" title="'+esc(r._errors.join('; '))+'">✗ '+r._errors.length+'</span>')+'</td>'+
     '</tr>';
   });
-  if(records.length>20)html+=t('gen.L2280.1','<tr><td colspan="8" style="text-align:center;color:#999;padding:8px">... 还有 ')+(records.length-20)+t('gen.L2280.2',' 条</td></tr>');
+  if(records.length>20)html+=t('gen.L2280.1','<tr><td colspan="9" style="text-align:center;color:#999;padding:8px">... 还有 ')+(records.length-20)+t('gen.L2280.2',' 条</td></tr>');
   html+='</tbody></table></div>';
   if(invalid>0){
     html+='<div style="margin-top:10px;padding:10px;background:#fffbe6;border-radius:4px;font-size:12px;color:#666"><b>'+t("html.preview.invalid_detail", "无效行明细：")+'</b><br>'+

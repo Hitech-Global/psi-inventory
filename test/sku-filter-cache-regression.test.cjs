@@ -37,18 +37,19 @@ test('reference cache routes only unfiltered master-data GETs',async()=>{
 function setup() {
   const requests=[];
   const fixtures=[
-    {id:'1',sku_code:'M724',brand:'Redragon',product_name:'Gaming Mouse',status:'normal',lifecycle_status:'stable'},
-    {id:'2',sku_code:'M816',brand:'Redragon',product_name:'RGB Mouse',status:'normal',lifecycle_status:'new_launch'},
+    {id:'1',sku_code:'M724',brand:'Redragon',category:'Mouse',connectivity_modes:'usb',product_name:'Gaming Mouse',status:'normal',lifecycle_status:'stable'},
+    {id:'2',sku_code:'M816',brand:'Redragon',category:'Mouse',connectivity_modes:'usb,rf24,bt',product_name:'RGB Mouse',status:'normal',lifecycle_status:'new_launch'},
     {id:'3',sku_code:'NT-U1',brand:'Netac',product_name:'USB Drive',status:'stopped',lifecycle_status:'clearance'}
   ];
   const elements={};
-  for(const id of ['content-inner','sku-kw','sku-brand','sku-st','sku-lc','sku-table','sku-batch-bar']) {
+  for(const id of ['content-inner','sku-kw','sku-brand','sku-st','sku-lc','sku-conn','sku-cat','sku-table','sku-batch-bar']) {
     elements[id]={id,value:'',innerHTML:'',listeners:{},
       addEventListener(name,fn){this.listeners[name]=fn;}};
   }
-  const document={getElementById:id=>elements[id]||null};
+  elements['sku-brand'].closest=()=>({insertAdjacentElement(){}});
+  const document={getElementById:id=>elements[id]||null,createElement:()=>({})};
   const window={};
-  const c={document,window,URLSearchParams,
+  const c={document,window,URLSearchParams,SkuConnectivity:require('../assets/sku-connectivity'),
     hasPermission:()=>false,
     ensureSkuImportMenu:()=>{},
     updateSkuBatchBar:()=>{},
@@ -64,11 +65,13 @@ function setup() {
         return (!kw||[s.sku_code,s.product_name].some(v=>v.toLowerCase().includes(kw)))
           &&(!params.get('brand')||params.get('brand')===s.brand)
           &&(!params.get('status')||params.get('status')===s.status)
+          &&(!params.get('connectivity')||c.SkuConnectivity.filterValues(params.get('connectivity')).includes(s.connectivity_modes))
+          &&(!params.get('category')||params.get('category')===s.category)
           &&(!params.get('lifecycle_status')||params.get('lifecycle_status')===s.lifecycle_status);
       });
     }
   };
-  vm.runInNewContext(section('async function renderSKUs(){','function ensureSkuImportMenu(){')+
+  vm.runInNewContext(section('function skuConnText(','function ensureSkuImportMenu(){')+
     '\n'+section('let _skuLoadSeq=0;','function toggleAllSku(cb){'),c);
   return {c,window,elements,requests};
 }
@@ -121,3 +124,5 @@ test('earlier slow result cannot overwrite later filter selection',async()=>{
   assert.doesNotMatch(x.elements['sku-table'].innerHTML,/REDRAGON-OLD/);
   assert.equal(x.window._skuData[0].brand,'Netac');
 });
+
+test('wireless includes tri-mode and composes with brand',async()=>{const x=setup();await x.c.renderSKUs();x.elements['sku-brand'].value='Redragon';x.elements['sku-conn'].value='supports_wireless';await x.elements['sku-conn'].listeners.change();assert.match(x.requests.at(-1),/brand=Redragon/);assert.match(x.requests.at(-1),/connectivity=supports_wireless/);assert.match(x.elements['sku-table'].innerHTML,/M816/);assert.doesNotMatch(x.elements['sku-table'].innerHTML,/M724/);});

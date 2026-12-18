@@ -30,6 +30,7 @@ const crypto = require('crypto');
 const { query, queryOne, run, transaction, genId, initDatabase } = require('./db');
 const priceSystemApi = require('./price-system-api');
 const { resolveSkuMasterCategory } = require('./sku-category');
+const skuConnectivity = require('./assets/sku-connectivity');
 const { resolveLogisticsDutyDisplay } = require('./logistics-ci-duty-display');
 const syncPriceSystemLandingCostsForWacKeys = priceSystemApi.createPriceSystemWacSync({ query, queryOne, run, genId });
 const { withGenerateClient, withAsyncPoolClient } = require('./pg-async'); // 专用异步 Pool：generate / 销售导入库存重算不阻塞主线程
@@ -3947,7 +3948,7 @@ function resolveSkuMasterCategoryFromSources(brand, skuCode, currentCategory) {
 }
 
 app.get('/api/skus', requireApiPermission('sku_view'), asyncHandler((req, res) => {
-  const { keyword, status, brand, lifecycle_status, category } = req.query;
+  const { keyword, status, brand, lifecycle_status, category, connectivity } = req.query;
   let sql = 'SELECT * FROM skus WHERE 1=1';
   const params = [];
   if (keyword) { sql += ' AND (sku_code LIKE ? OR product_name LIKE ? OR model LIKE ? OR barcode LIKE ?)'; params.push(`%${keyword}%`, `%${keyword}%`, `%${keyword}%`, `%${keyword}%`); }
@@ -3955,6 +3956,10 @@ app.get('/api/skus', requireApiPermission('sku_view'), asyncHandler((req, res) =
   if (brand) { sql += ' AND brand = ?'; params.push(brand); }
   if (lifecycle_status) { sql += ' AND lifecycle_status = ?'; params.push(lifecycle_status); }
   if (category) { sql += ' AND category = ?'; params.push(category); }
+  if(connectivity){
+    let values; try{values=skuConnectivity.filterValues(connectivity);}catch(e){return res.status(400).json({error:e.message});}
+    sql += ' AND connectivity_modes IN ('+values.map(()=>'?').join(',')+')'; params.push(...values);
+  }
   sql += ' ORDER BY created_at DESC';
   res.json(query(sql, params).rows);
 }));
@@ -3983,8 +3988,9 @@ app.post('/api/skus', requireApiPermission('sku_create'), asyncHandler((req, res
     }
     const sId = d.id || genId('sku');
     const category = resolveSkuMasterCategoryFromSources(d.brand, d.sku_code, d.category || '');
-    run(`INSERT INTO skus (id, sku_code, product_name, brand, category, model, color_spec, barcode, default_supplier_id, default_supplier_name, purchase_currency, standard_purchase_price, purchase_price_rmb, purchase_price_usd, reference_customs_rate, carton_spec, qty_per_carton, unit_weight, unit_cbm, is_new_product, launch_date, new_product_protection_days, lifecycle_status, auto_replenish, status, remark) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [sId, d.sku_code, d.product_name || '', d.brand || '', category, d.model || '', d.color_spec || '', d.barcode || '', d.default_supplier_id || '', d.default_supplier_name || '', d.purchase_currency || 'USD', d.standard_purchase_price || 0, parseFloat(d.purchase_price_rmb) || 0, parseFloat(d.purchase_price_usd) || 0, d.reference_customs_rate === '' || d.reference_customs_rate == null ? null : Number(d.reference_customs_rate), d.carton_spec || '', d.qty_per_carton || 0, d.unit_weight || 0, d.unit_cbm || 0, d.is_new_product || 0, d.launch_date || '', d.new_product_protection_days || 90, d.lifecycle_status || 'new_test', d.auto_replenish !== undefined ? d.auto_replenish : 1, d.status || 'normal', d.remark || '']);
+    let conn; try{conn=skuConnectivity.manualFields(d.connectivity_modes);}catch(e){return res.status(400).json({error:e.message});}
+    run(`INSERT INTO skus (id, sku_code, product_name, brand, category, model, color_spec, barcode, default_supplier_id, default_supplier_name, purchase_currency, standard_purchase_price, purchase_price_rmb, purchase_price_usd, reference_customs_rate, carton_spec, qty_per_carton, unit_weight, unit_cbm, is_new_product, launch_date, new_product_protection_days, lifecycle_status, auto_replenish, status, remark, connectivity_modes, connectivity_source, connectivity_checked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [sId, d.sku_code, d.product_name || '', d.brand || '', category, d.model || '', d.color_spec || '', d.barcode || '', d.default_supplier_id || '', d.default_supplier_name || '', d.purchase_currency || 'USD', d.standard_purchase_price || 0, parseFloat(d.purchase_price_rmb) || 0, parseFloat(d.purchase_price_usd) || 0, d.reference_customs_rate === '' || d.reference_customs_rate == null ? null : Number(d.reference_customs_rate), d.carton_spec || '', d.qty_per_carton || 0, d.unit_weight || 0, d.unit_cbm || 0, d.is_new_product || 0, d.launch_date || '', d.new_product_protection_days || 90, d.lifecycle_status || 'new_test', d.auto_replenish !== undefined ? d.auto_replenish : 1, d.status || 'normal', d.remark || '', conn.connectivity_modes, conn.connectivity_source, conn.connectivity_checked_at]);
     res.json({ id: sId, ...d, category });
   } catch (e) { res.status(500).json({ error: e.message }); }
 }));
@@ -3993,7 +3999,7 @@ app.put('/api/skus/:id', requireApiPermission('sku_edit'), asyncHandler((req, re
   try {
     const d = req.body;
     const { id } = req.params;
-    const existingSku = queryOne('SELECT sku_code, brand, category FROM skus WHERE id = ?', [id]);
+    const existingSku = queryOne('SELECT sku_code, brand, category, connectivity_modes FROM skus WHERE id = ?', [id]);
     if (!existingSku) return res.status(404).json({ error: 'SKU不存在' });
     const effectiveBrand = d.brand !== undefined ? d.brand : existingSku.brand;
     const effectiveCategory = d.category !== undefined ? d.category : existingSku.category;
@@ -4018,6 +4024,10 @@ app.put('/api/skus/:id', requireApiPermission('sku_edit'), asyncHandler((req, re
         fields.push(`${f} = ?`); values.push(val);
       }
     });
+    if(d.connectivity_modes!==undefined){
+      let conn; try{conn=skuConnectivity.manualFields(d.connectivity_modes,existingSku);}catch(e){return res.status(400).json({error:e.message});}
+      Object.entries(conn).forEach(([key,value])=>{fields.push(key+' = ?');values.push(value);});
+    }
     fields.push(`updated_at = datetime('now')`);
     values.push(id);
     run(`UPDATE skus SET ${fields.join(', ')} WHERE id = ?`, values);
@@ -4096,14 +4106,18 @@ app.post('/api/skus/bulk-import', requireApiPermission('sku_import'), asyncHandl
           const status = STATUS_MAP[String(item.status||'').trim()] || (item.status || 'normal');
           const category = resolveSkuMasterCategoryFromSources(item.brand, sku, item.category || '');
 
-          const exist = queryOne('SELECT id FROM skus WHERE sku_code = ?', [sku]);
+          const exist = queryOne('SELECT id, connectivity_modes FROM skus WHERE sku_code = ?', [sku]);
+          // Missing/blank import cells never overwrite an existing verified attribute.
+          const conn = item.connectivity_modes!=null && String(item.connectivity_modes).trim()!=='' ? skuConnectivity.manualFields(item.connectivity_modes,exist) : {};
           if (exist) {
             run(`UPDATE skus SET product_name=?, brand=?, category=?, model=?, color_spec=?, barcode=?, purchase_price_rmb=?, purchase_price_usd=?, carton_spec=?, qty_per_carton=?, unit_weight=?, unit_cbm=?, lifecycle_status=?, launch_date=?, remark=?, status=?, updated_at=datetime('now') WHERE id=?`,
               [item.product_name || '', item.brand || '', category, item.model || '', item.color_spec || '', item.barcode || '', parseFloat(item.purchase_price_rmb) || 0, parseFloat(item.purchase_price_usd) || 0, item.carton_spec || '', parseInt(item.qty_per_carton) || 0, parseFloat(item.unit_weight) || 0, parseFloat(item.unit_cbm) || 0, lifecycle, item.launch_date || '', item.remark || '', status, exist.id]);
+            if(Object.keys(conn).length) run('UPDATE skus SET connectivity_modes=?, connectivity_source=?, connectivity_checked_at=? WHERE id=?',[conn.connectivity_modes,conn.connectivity_source,conn.connectivity_checked_at,exist.id]);
             result.updated++;
           } else {
             run(`INSERT INTO skus (id, sku_code, product_name, brand, category, model, color_spec, barcode, purchase_price_rmb, purchase_price_usd, carton_spec, qty_per_carton, unit_weight, unit_cbm, lifecycle_status, launch_date, remark, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
               [genId('sku'), sku, item.product_name || '', item.brand || '', category, item.model || '', item.color_spec || '', item.barcode || '', parseFloat(item.purchase_price_rmb) || 0, parseFloat(item.purchase_price_usd) || 0, item.carton_spec || '', parseInt(item.qty_per_carton) || 0, parseFloat(item.unit_weight) || 0, parseFloat(item.unit_cbm) || 0, lifecycle, item.launch_date || '', item.remark || '', status]);
+            if(Object.keys(conn).length) run('UPDATE skus SET connectivity_modes=?, connectivity_source=?, connectivity_checked_at=? WHERE sku_code=?',[conn.connectivity_modes,conn.connectivity_source,conn.connectivity_checked_at,sku]);
             result.created++;
           }
         } catch (e) { result.failed++; result.errors.push({ row: i + 2, reason: e.message }); }
@@ -4119,6 +4133,13 @@ app.post('/api/skus/batch-update', requireApiPermission('sku_edit'), asyncHandle
     const { ids, data } = req.body;
     if (!ids || !Array.isArray(ids) || ids.length === 0) return res.status(400).json({ error: '未选择SKU' });
     if (!data || Object.keys(data).length === 0) return res.status(400).json({ error: '无更新字段' });
+    if(Object.prototype.hasOwnProperty.call(data,'connectivity_modes')){
+      if(Object.keys(data).length!==1) return res.status(400).json({error:'Connectivity batch update must be separate'});
+      let conn; try{conn=skuConnectivity.manualFields(data.connectivity_modes);}catch(e){return res.status(400).json({error:e.message});}
+      const marks=ids.map(()=>'?').join(',');
+      const result=run('UPDATE skus SET connectivity_modes=?, connectivity_source=?, connectivity_checked_at=? WHERE id IN ('+marks+') AND connectivity_modes<>?',[conn.connectivity_modes,conn.connectivity_source,conn.connectivity_checked_at,...ids,conn.connectivity_modes]);
+      return res.json({success:true,updated:result.changes||0});
+    }
     const allowed = ['product_name', 'brand', 'category', 'model', 'color_spec', 'barcode', 'lifecycle_status', 'status', 'auto_replenish'];
     const fields = [];
     const values = [];

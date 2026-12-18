@@ -626,6 +626,9 @@ function initDatabase() {
       model TEXT DEFAULT '',
       color_spec TEXT DEFAULT '',
       barcode TEXT DEFAULT '',
+      connectivity_modes TEXT NOT NULL DEFAULT 'unverified',
+      connectivity_source TEXT NOT NULL DEFAULT '',
+      connectivity_checked_at TEXT NOT NULL DEFAULT '',
       default_supplier_id TEXT DEFAULT '',
       default_supplier_name TEXT DEFAULT '',
       purchase_currency TEXT DEFAULT 'USD',
@@ -2482,7 +2485,10 @@ function initDatabase() {
       }
     };
     addColumns('skus', [
-      { name: 'reference_customs_rate', sql: 'REAL DEFAULT NULL' }
+      { name: 'reference_customs_rate', sql: 'REAL DEFAULT NULL' },
+      { name: "connectivity_modes", sql: "TEXT NOT NULL DEFAULT 'unverified'" },
+      { name: "connectivity_source", sql: "TEXT NOT NULL DEFAULT ''" },
+      { name: "connectivity_checked_at", sql: "TEXT NOT NULL DEFAULT ''" }
     ]);
     addColumns('commercial_invoices', [
       { name: 'transport_basis', sql: 'TEXT DEFAULT NULL' },

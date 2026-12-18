@@ -825,6 +825,9 @@ async function initDatabase() {
       model TEXT DEFAULT '',
       color_spec TEXT DEFAULT '',
       barcode TEXT DEFAULT '',
+      connectivity_modes TEXT NOT NULL DEFAULT 'unverified',
+      connectivity_source TEXT NOT NULL DEFAULT '',
+      connectivity_checked_at TEXT NOT NULL DEFAULT '',
       default_supplier_id TEXT DEFAULT '',
       default_supplier_name TEXT DEFAULT '',
       purchase_currency TEXT DEFAULT 'USD',
@@ -848,6 +851,10 @@ async function initDatabase() {
       updated_at TEXT DEFAULT NOW()
     )
   `);
+  await exec("ALTER TABLE skus ADD COLUMN IF NOT EXISTS connectivity_modes TEXT NOT NULL DEFAULT 'unverified'");
+  await exec("ALTER TABLE skus ADD COLUMN IF NOT EXISTS connectivity_source TEXT NOT NULL DEFAULT ''");
+  await exec("ALTER TABLE skus ADD COLUMN IF NOT EXISTS connectivity_checked_at TEXT NOT NULL DEFAULT ''");
+
 
   await exec(`
     CREATE TABLE IF NOT EXISTS inventory_imports (
