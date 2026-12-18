@@ -587,13 +587,14 @@
         <td>${escapeHtml(target)}</td>
         <td><span class="health-metric-status ${status.className}">${escapeHtml(status.label)}</span></td>
         <td>${escapeHtml(metric.metricId === null ? '—' : String(metric.metricId))}</td>
+        <td>${escapeHtml(metric.exemptionEndDate || '—')}</td>
         <td>${detail}</td>
       </tr>`;
     }).join('');
     return `<table class="health-detail-table health-all-table"><thead><tr>
       <th scope="col">指标</th><th scope="col">本期</th><th scope="col">上期</th>
       <th scope="col">平台达标线</th><th scope="col">状态</th><th scope="col">指标 ID</th>
-      <th scope="col">来源明细</th>
+      <th scope="col">豁免到期</th><th scope="col">来源明细</th>
     </tr></thead><tbody>${body}</tbody></table>`;
   }
 

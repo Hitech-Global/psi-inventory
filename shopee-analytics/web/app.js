@@ -1187,6 +1187,51 @@ function erpOriginalMoney(value, currency) {
   return `${escapeHtml(erpNumber(value))}${currency ? ` ${escapeHtml(currency)}` : ''}`;
 }
 
+/**
+ * 店铺经营 BI 字段全集 —— 后端 /erp-capability 的 shop.bi 已返回 13 项，
+ * 主表只放营业额 / 访客 / 下单转化率三项，其余十项在这里集中展开，
+ * 避免把已经压过好多轮宽度的主表再撑开。
+ * kind: money=原币金额 / pct=百分比 / count=计数。
+ * ★ 这批数来自品牌主体（Brand Portal）的 principal 接口，不是 ERP 应用本身给的，
+ *   展示时标注来源，免得读者误以为是 ERP 应用提供的。
+ */
+const ERP_BI_FIELDS = [
+  { key: 'sales', label: '营业额', kind: 'money' },
+  { key: 'orders', label: '订单数', kind: 'count' },
+  { key: 'unitsSold', label: '销量', kind: 'count' },
+  { key: 'productClicks', label: '商品点击', kind: 'count' },
+  { key: 'productViews', label: '商品浏览', kind: 'count' },
+  { key: 'uniqueVisitors', label: '访客数', kind: 'count' },
+  { key: 'itemConversionRate', label: '商品转化率', kind: 'pct' },
+  { key: 'orderConversionRate', label: '下单转化率', kind: 'pct' },
+  { key: 'voucherSales', label: '优惠券销售额', kind: 'money' },
+  { key: 'voucherBuyers', label: '用券买家数', kind: 'count' },
+  { key: 'voucherUsageRate', label: '用券率', kind: 'pct' },
+  { key: 'voucherCir', label: '券折扣率', kind: 'pct' },
+  { key: 'voucherCost', label: '券成本', kind: 'money' },
+];
+
+/** 单个 BI 值按口径格式化：金额带原币、百分比、计数。 */
+function erpBiValue(bi, field, currency) {
+  const value = bi ? bi[field.key] : null;
+  if (value === null || value === undefined || value === '') return '—';
+  if (field.kind === 'money') return erpOriginalMoney(value, currency);
+  if (field.kind === 'pct') return pctOrDash(value);
+  return numOrDash(value);
+}
+
+/** 一张「经营明细」展开面板：13 项 BI 全列，标注来源为品牌主体接口。 */
+function erpBiDetailHtml(bi, currency) {
+  if (!bi) return '<span class="apps-note-detail">这家店还没有经营数据</span>';
+  const filled = ERP_BI_FIELDS.filter(field => {
+    const value = bi[field.key];
+    return value !== null && value !== undefined && value !== '';
+  });
+  if (!filled.length) return '<span class="apps-note-detail">这家店还没有经营数据</span>';
+  const cells = filled.map(field => `<div class="erp-bi-row"><span>${escapeHtml(field.label)}</span><strong>${erpBiValue(bi, field, currency)}</strong></div>`).join('');
+  return `<div class="erp-bi-panel"><div class="erp-bi-grid">${cells}</div><small class="erp-bi-source">数据来源：品牌主体（Brand Portal）经营接口，非 ERP 应用提供</small></div>`;
+}
+
 /** 优惠券按当前时间落在哪个阶段（start_time / end_time 是 unix 秒）。 */
 function erpVoucherState(voucher, nowSeconds) {
   const start = Number(voucher.startTime);
@@ -1767,6 +1812,7 @@ function renderErpCapability(data) {
         { key: 'sales', label: '营业额' },
         { key: 'visitors', label: '访客' },
         { key: 'conversion', label: '下单转化率' },
+        { key: 'biDetail', label: '经营明细' },
       ] : []),
       ...(hasErp ? [
         { key: 'rating', label: '店铺评分' },
@@ -1808,6 +1854,10 @@ function renderErpCapability(data) {
           : '—',
         visitors: bi ? numOrDash(bi.uniqueVisitors) : '—',
         conversion: bi ? pctOrDash(bi.orderConversionRate) : '—',
+        // 经营明细：13 项 BI 里主表已放 3 项，这里用原生 details 展开其余 10 项，不撑宽主表。
+        biDetail: bi
+          ? `<details class="erp-bi-details"><summary title="订单/销量/点击/浏览/转化率/优惠券等 13 项完整经营数据">展开 ${ERP_BI_FIELDS.length} 项</summary>${erpBiDetailHtml(bi, shop.currency)}</details>`
+          : '—',
         rating: erpReady ? (health ? numOrDash(health.shopRating) : '—') : erpDash,
         late: erpReady ? (health ? pctOrDash(health.lateShipmentRate) : '—') : erpDash,
         returns: erpReady
@@ -1875,9 +1925,11 @@ function renderErpReturns(data) {
         const name = item.name || (item.itemId ? `#${item.itemId}` : '—');
         const sku = item.variationSku || item.itemSku || '';
         const qty = item.quantity === null || item.quantity === undefined ? '—' : `${item.quantity} 件`;
+        const price = item.itemPrice !== null && item.itemPrice !== undefined
+          ? `<span class="erp-item-price">单价 ${escapeHtml(erpOriginalMoney(item.itemPrice, currency))}</span>` : '';
         const amount = item.refundAmount !== null && item.refundAmount !== undefined
           ? `<em>${erpOriginalMoney(item.refundAmount, currency)}</em>` : '';
-        return `<div class="erp-return-item"><strong>${escapeHtml(name)}</strong>${sku ? `<small>${escapeHtml(sku)}</small>` : ''}<span>× ${escapeHtml(qty)}</span>${amount}</div>`;
+        return `<div class="erp-return-item"><strong>${escapeHtml(name)}</strong>${sku ? `<small>${escapeHtml(sku)}</small>` : ''}<span>× ${escapeHtml(qty)}</span>${price}${amount}</div>`;
       }).join('')}</div>`
       : '<span class="apps-note-detail">没有商品行</span>';
     const logisticsBits = [
@@ -1940,7 +1992,7 @@ function erpItemsPanelHtml(kind, items, currency) {
       ${item.modelName || (item.modelId && Number(item.modelId) !== 0) ? `<small>${escapeHtml(item.modelName || `规格 #${item.modelId}`)}</small>` : ''}
       ${item.itemSku ? `<small>SKU ${escapeHtml(item.itemSku)}</small>` : ''}
       <span>${erpOriginalMoney(item.originalPrice, currency)} → ${erpOriginalMoney(item.promotionPrice, currency)}</span>
-      <small>促销库存 ${item.promotionStock === null || item.promotionStock === undefined ? '—' : escapeHtml(erpNumber(item.promotionStock))} · 常规库存 ${item.normalStock === null || item.normalStock === undefined ? '—' : escapeHtml(erpNumber(item.normalStock))}</small>
+      <small>促销库存 ${item.promotionStock === null || item.promotionStock === undefined ? '—' : escapeHtml(erpNumber(item.promotionStock))} · 常规库存 ${item.normalStock === null || item.normalStock === undefined ? '—' : escapeHtml(erpNumber(item.normalStock))}${item.purchaseLimit !== null && item.purchaseLimit !== undefined ? ` · 限购 ${escapeHtml(erpNumber(item.purchaseLimit, 0))}` : ''}</small>
     </div>`).join('')}</div>`;
 }
 
@@ -2011,6 +2063,9 @@ function renderErpVouchers(data) {
       || (voucher.voucherType ? `类型 ${voucher.voucherType}` : '—');
     const rewardLabel = ERP_REWARD_TYPE_LABELS[voucher.rewardType]
       || (voucher.rewardType ? `奖励 ${voucher.rewardType}` : '—');
+    // 平台券（管理员创建）与卖家自建券要分开 —— 后端 isAdmin 已带出。
+    const adminTag = voucher.isAdmin === true
+      ? '<span class="bound-tag api" title="平台/管理员创建的券">平台券</span>' : '';
     let face;
     if (voucher.rewardType === 1) face = `立减 ${erpOriginalMoney(voucher.discountAmount, currency)}`;
     else if (voucher.percentage !== null && voucher.percentage !== undefined) face = `${erpNumber(voucher.percentage)}% 折扣`;
@@ -2027,7 +2082,7 @@ function renderErpVouchers(data) {
     return `<tr>
       <td>${ctx.country(voucher.shopId)}</td>
       <td><span class="apps-app">${escapeHtml(ctx.name(voucher.shopId))}<small>#${escapeHtml(voucher.shopId)}</small></span></td>
-      <td><span class="erp-cell-stack">${escapeHtml(typeLabel)}<small>${escapeHtml(rewardLabel)}</small></span></td>
+      <td><span class="erp-cell-stack">${escapeHtml(typeLabel)}<small>${escapeHtml(rewardLabel)}</small>${adminTag}</span></td>
       <td><span class="erp-cell-stack"><strong>${escapeHtml(voucher.voucherName || '（未命名）')}</strong><small>${escapeHtml(voucher.voucherCode || `#${voucher.voucherId}`)}</small></span></td>
       <td><span class="erp-cell-stack"><strong>${face}</strong></span></td>
       <td><span class="erp-cell-stack"><span>${escapeHtml(minBasket)}</span>${cap ? `<small>${escapeHtml(cap)}</small>` : ''}</span></td>
@@ -2133,8 +2188,10 @@ function renderErpEvents(data) {
       <td>${event.title
         ? `<span class="erp-cell-stack"><span>${escapeHtml(event.metricKey || '—')}</span><small>${escapeHtml(event.title)}</small></span>`
         : escapeHtml(event.metricKey || '—')}</td>
-      <td>${escapeHtml(event.reasonCode || event.detail || '—')}</td>
-      <td>${escapeHtml(event.orderSn || (event.itemId ? `#${event.itemId}` : event.title || '—'))}</td>
+      <td>${event.reasonCode || event.detail
+        ? `<span class="erp-cell-stack">${event.reasonCode ? `<span>原因码 ${escapeHtml(event.reasonCode)}</span>` : ''}${event.detail ? `<small>${escapeHtml(event.detail)}</small>` : ''}</span>`
+        : '—'}</td>
+      <td>${escapeHtml(event.orderSn || (event.itemId ? `#${event.itemId}` : '—'))}</td>
       <td>${escapeHtml(event.severity || '—')}</td>
     </tr>`).join('') || erpSectionPlaceholder(data, ids.colspan, ids.empty);
   erpApplyPager('events', data);
@@ -2183,7 +2240,7 @@ function erpExportTable(section, rows) {
   const ctx = erpShopContext(section === 'events' ? healthEventShops() : ((lastErpData && lastErpData.shops) || []));
   if (section === 'returns') {
     return {
-      head: ['国家', '店铺', '店铺ID', '退货单号', '订单号', '状态', '原因', '退款金额', '币种', '退款折人民币', '原因说明', '商品', '申请时间', '更新时间', '物流单号'],
+      head: ['国家', '店铺', '店铺ID', '退货单号', '订单号', '状态', '原因', '退款金额', '币种', '退款折人民币', '原因说明', '商品', '商品单价', '申请时间', '更新时间', '物流单号'],
       body: rows.map(row => {
         const tz = ctx.timezone(row.shopId);
         return [
@@ -2195,6 +2252,7 @@ function erpExportTable(section, rows) {
           row.refundCny === null || row.refundCny === undefined ? '' : Number(row.refundCny).toFixed(2),
           row.textReason || '',
           (row.items || []).map(item => `${item.name || `#${item.itemId}`} × ${item.quantity === null ? '-' : item.quantity}`).join('；'),
+          (row.items || []).map(item => item.itemPrice === null || item.itemPrice === undefined ? '' : item.itemPrice).join('；'),
           erpDate(row.createTime, tz), erpDate(row.updateTime, tz), row.trackingNumber || '',
         ];
       }),
@@ -2203,7 +2261,7 @@ function erpExportTable(section, rows) {
   if (section === 'vouchers') {
     const now = Math.floor(Date.now() / 1000);
     return {
-      head: ['国家', '店铺', '店铺ID', '券名', '券码', '类型', '奖励类型', '面额/折扣', '最低消费', '上限', '生效日期', '失效日期', '状态', '发放量', '已用', '适用商品数'],
+      head: ['国家', '店铺', '店铺ID', '券名', '券码', '类型', '奖励类型', '平台券', '面额/折扣', '最低消费', '上限', '生效日期', '失效日期', '状态', '发放量', '已用', '适用商品数'],
       body: rows.map(v => {
         const tz = ctx.timezone(v.shopId);
         const rowState = v.state || erpVoucherState(v, now);
@@ -2212,6 +2270,7 @@ function erpExportTable(section, rows) {
           v.voucherName || '', v.voucherCode || '',
           ERP_VOUCHER_TYPE_LABELS[v.voucherType] || v.voucherType || '',
           ERP_REWARD_TYPE_LABELS[v.rewardType] || v.rewardType || '',
+          v.isAdmin === true ? '平台券' : '',
           v.rewardType === 1 ? v.discountAmount : (v.percentage === null || v.percentage === undefined ? '' : `${v.percentage}%`),
           v.minBasketPrice, v.maxPrice,
           erpDate(v.startTime, tz), erpDate(v.endTime, tz),
@@ -2239,13 +2298,13 @@ function erpExportTable(section, rows) {
     };
   }
   return {
-    head: ['店铺', '店铺ID', '日期', '类型', '指标', '标题', '原因码/详情', '订单号/商品', '严重程度'],
+    head: ['店铺', '店铺ID', '日期', '类型', '指标', '标题', '原因码', '详情', '订单号/商品', '严重程度'],
     body: rows.map(event => [
       ctx.text(event.shopId).name, event.shopId,
       String(event.eventDate || '').slice(0, 10),
       ERP_EVENT_LABELS[event.kind] || event.kind,
       event.metricKey || '', event.title || '',
-      event.reasonCode || event.detail || '',
+      event.reasonCode || '', event.detail || '',
       event.orderSn || (event.itemId ? `#${event.itemId}` : ''),
       event.severity || '',
     ]),

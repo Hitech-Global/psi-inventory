@@ -3940,3 +3940,20 @@ body[data-density="comfortable"] .view-section .panel{margin-bottom:14px}
 .health-events-btn{display:block;width:100%;margin-top:4px;padding:0;border:0;background:transparent;color:#0567c5;font:inherit;font-size:11px;font-weight:600;cursor:pointer;text-align:center;white-space:nowrap}
 .health-events-btn:hover{text-decoration:underline}
 .health-events-btn:focus-visible{outline:2px solid rgba(53,56,205,.35);outline-offset:2px;border-radius:4px}
+
+/* ── ERP 数据页补全展示：经营明细展开面板 / 退货商品单价 ─────────────────
+   ★ 经营明细用原生 details，不撑宽主表；13 项 BI 分两列铺开，标注来源为品牌主体接口。 */
+.erp-bi-details{position:relative}
+.erp-bi-details>summary{cursor:pointer;color:#0567c5;font-size:11px;font-weight:600;white-space:nowrap;list-style:none}
+.erp-bi-details>summary::-webkit-details-marker{display:none}
+.erp-bi-details>summary:before{content:'▸ ';font-size:10px}
+.erp-bi-details[open]>summary:before{content:'▾ '}
+.erp-bi-details>summary:hover{text-decoration:underline}
+.erp-bi-details>summary:focus-visible{outline:2px solid rgba(53,56,205,.35);outline-offset:2px;border-radius:4px}
+.erp-bi-panel{margin-top:6px;padding:8px 10px;background:#f8f9fc;border:1px solid #eaecf0;border-radius:6px;min-width:230px;text-align:left}
+.erp-bi-grid{display:grid;grid-template-columns:1fr 1fr;gap:3px 14px}
+.erp-bi-row{display:flex;justify-content:space-between;gap:10px;font-size:11px;line-height:1.5}
+.erp-bi-row>span{color:#667085}
+.erp-bi-row>strong{color:#101828;font-weight:600;white-space:nowrap}
+.erp-bi-source{display:block;margin-top:6px;padding-top:5px;border-top:1px dashed #eaecf0;color:#98a2b3;font-size:10px;line-height:1.4}
+.erp-item-price{color:#667085;font-size:11px;margin-left:6px}
