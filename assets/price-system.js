@@ -1626,6 +1626,8 @@ window.psHandleLanguageChange=function(){
  return true;
 };
 
+// Read-only snapshot for the smart price-band workbench. Never exposes edit methods.
+window.psSmartBandSnapshot=function(){return state.scheme?{scheme:state.scheme,rows:state.rows}:null;};
 function main(){
  const el=document.getElementById('ps-main');if(!el)return;
  psHideProjectedWacPopover();
