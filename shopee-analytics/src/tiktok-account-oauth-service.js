@@ -88,11 +88,14 @@ class TikTokAccountOAuthService {
     const clientId = this.clientId();
     const redirectUri = resolveAccountRedirectUrl(this.env);
     const url = resolveAccountAuthorizeUrl(this.env);
-    // 门户生成的 URL 可能已带 client_id/redirect_uri；只补 state，避免改写平台签名参数。
-    if (url.searchParams.has('client_id') && url.searchParams.get('client_id') !== clientId) {
-      throw accountError('TIKTOK_ACCOUNTS_CLIENT_MISMATCH', 'Authorization URL client_id does not match configured client_id', 500);
+    // 门户生成的 URL 可能已带 client_key/client_id/redirect_uri；只补 state，避免改写平台参数。
+    // TikTok Login/Accounts 门户用 client_key，旧版业务门户用 client_id；两者都视为已携带应用标识，
+    // 避免在 client_key 已存在时再注入一个多余的 client_id 参数。
+    const urlClientId = url.searchParams.get('client_key') || url.searchParams.get('client_id');
+    if (urlClientId && urlClientId !== clientId) {
+      throw accountError('TIKTOK_ACCOUNTS_CLIENT_MISMATCH', 'Authorization URL client_key/client_id does not match configured client_id', 500);
     }
-    if (!url.searchParams.has('client_id')) url.searchParams.set('client_id', clientId);
+    if (!urlClientId) url.searchParams.set('client_id', clientId);
     if (!url.searchParams.has('redirect_uri')) url.searchParams.set('redirect_uri', redirectUri);
     const saved = await this.stateRepository.create({
       provider: 'account', redirectUri, context: { clientId }, ttlSeconds: STATE_TTL_SECONDS,

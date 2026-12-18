@@ -67,6 +67,36 @@ function recordingFetch(payload = { code: 0, data: { list: [] } }) {
   return { calls, fetchImpl };
 }
 
+async function testIntegratedReportSendsDataLevel() {
+  // ★ 官方 /report/integrated/get/ 的 data_level 是必填项 ——
+  //   缺了会回 code 40002，同步 runner 拉纯付费报表就会一直失败。
+  //   这条测试锁住：默认带上 AUCTION_ADVERTISER，且可显式覆盖。
+  const { calls, fetchImpl } = recordingFetch();
+  const client = new TikTokMarketingClient({ fetchImpl });
+  await client.integratedReport({
+    accessToken: 'MARKETING_TOKEN',
+    advertiserId: '123456',
+    metrics: ['spend'],
+    dimensions: ['stat_time_day'],
+    startDate: '2026-11-19',
+    endDate: '2026-12-18',
+  });
+  const params = new URL(calls[0].url).searchParams;
+  assert.strictEqual(params.get('data_level'), 'AUCTION_ADVERTISER',
+    '整合报表必须默认带 data_level=AUCTION_ADVERTISER');
+
+  // 显式覆盖也要生效（计划级报表）。
+  const { calls: calls2, fetchImpl: fetchImpl2 } = recordingFetch();
+  const client2 = new TikTokMarketingClient({ fetchImpl: fetchImpl2 });
+  await client2.integratedReport({
+    accessToken: 'MARKETING_TOKEN', advertiserId: '123456',
+    dataLevel: 'AUCTION_CAMPAIGN', metrics: ['spend'],
+    startDate: '2026-11-19', endDate: '2026-12-18',
+  });
+  assert.strictEqual(new URL(calls2[0].url).searchParams.get('data_level'), 'AUCTION_CAMPAIGN',
+    'data_level 应可被显式覆盖');
+}
+
 async function testClientUsesAccessTokenAndNoSignature() {
   const { calls, fetchImpl } = recordingFetch();
   const client = new TikTokMarketingClient({ fetchImpl });
@@ -444,7 +474,70 @@ function testMetricsListsAreDistinct() {
 // 装配
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// 广告账户列表带店铺名称（/advertiser/info/ 补全 + 缓存 + 失败降级）
+// ---------------------------------------------------------------------------
+async function testStatusEnrichesAdvertiserNames() {
+  let infoCalls = 0;
+  const service = new TikTokMarketingOAuthService({
+    env: { TIKTOK_MARKETING_APP_ID: 'app' },
+    stateRepository: {},
+    tokenRepository: {
+      async listAdvertisers() {
+        return [{ appId: 'app', advertiserId: '111' }, { appId: 'app', advertiserId: '222' }];
+      },
+      async load({ advertiserId }) {
+        return {
+          appId: 'app', advertiserId, accessToken: 'AT', refreshToken: 'RT',
+          expiresAt: new Date(Date.now() + 86400000),
+        };
+      },
+    },
+    fetchImpl: async (url) => {
+      infoCalls += 1;
+      const id = String(url).includes('111') ? '111' : '222';
+      const name = id === '111' ? 'Redragon THShop' : 'th 本土';
+      return {
+        ok: true, status: 200,
+        async text() {
+          return JSON.stringify({ code: 0, data: { list: [{ advertiser_id: id, name, country: 'TH' }] } });
+        },
+      };
+    },
+  });
+  const first = await service.status();
+  assert.strictEqual(first.advertiserCount, 2);
+  const byId = Object.fromEntries(first.advertisers.map(a => [a.advertiserId, a]));
+  assert.strictEqual(byId['111'].name, 'Redragon THShop');
+  assert.strictEqual(byId['222'].name, 'th 本土');
+  assert.strictEqual(byId['222'].country, 'TH');
+  assert.strictEqual(infoCalls, 2, '每个广告账户查一次名称');
+  // 二次读取走缓存，不再打平台接口
+  const second = await service.status();
+  assert.strictEqual(infoCalls, 2, '缓存命中不应再次请求 /advertiser/info/');
+  assert.strictEqual(second.advertisers[0].name, first.advertisers[0].name);
+}
+
+async function testStatusSurvivesAdvertiserInfoFailure() {
+  const service = new TikTokMarketingOAuthService({
+    env: { TIKTOK_MARKETING_APP_ID: 'app' },
+    stateRepository: {},
+    tokenRepository: {
+      async listAdvertisers() { return [{ appId: 'app', advertiserId: '111' }]; },
+      async load() { throw new Error('no credential'); },
+    },
+    fetchImpl: async () => assert.fail('unexpected request'),
+  });
+  const status = await service.status();
+  assert.strictEqual(status.advertiserCount, 1);
+  assert.strictEqual(status.advertisers[0].advertiserId, '111');
+  assert.strictEqual(status.advertisers[0].name, null, '取不到名称时回退 null，不让状态接口失败');
+}
+
 const tests = [
+  ['状态列表带广告账户店铺名称并缓存', testStatusEnrichesAdvertiserNames],
+  ['名称补全失败不拖垮状态接口', testStatusSurvivesAdvertiserInfoFailure],
+  ['整合报表必带 data_level', testIntegratedReportSendsDataLevel],
   ['客户端用 Access-Token 头且不签名', testClientUsesAccessTokenAndNoSignature],
   ['客户端拒绝 Shop 路径', testClientRefusesShopPaths],
   ['客户端识别过期 token（40001）', testClientIdentifiesExpiredToken],

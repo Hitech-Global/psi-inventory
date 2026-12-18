@@ -68,3 +68,31 @@ test('Accounts authorization rejects non-TikTok authorization hosts', async () =
   });
   await assert.rejects(service.beginAuthorization(), { code: 'TIKTOK_ACCOUNTS_AUTHORIZE_URL_INVALID' });
 });
+
+test('Accounts authorization keeps client_key URL intact and only appends state', async () => {
+  const service = new TikTokAccountOAuthService({
+    env: {
+      ...env,
+      TIKTOK_ACCOUNTS_AUTHORIZE_URL:
+        'https://www.tiktok.com/v2/auth/authorize?client_key=client-1&scope=user.info.basic%2Cvideo.list&response_type=code',
+    },
+    stateRepository, tokenRepository: {}, fetchImpl: async () => assert.fail('unexpected request'),
+  });
+  const result = await service.beginAuthorization();
+  const url = new URL(result.authorizationUrl);
+  assert.equal(url.searchParams.get('client_key'), 'client-1');
+  assert.equal(url.searchParams.has('client_id'), false, 'must not inject client_id when client_key exists');
+  assert.equal(url.searchParams.get('scope'), 'user.info.basic,video.list');
+  assert.equal(url.searchParams.get('state'), 'server-state');
+});
+
+test('Accounts authorization rejects client_key mismatch against configured client id', async () => {
+  const service = new TikTokAccountOAuthService({
+    env: {
+      ...env,
+      TIKTOK_ACCOUNTS_AUTHORIZE_URL: 'https://www.tiktok.com/v2/auth/authorize?client_key=other-app',
+    },
+    stateRepository, tokenRepository: {}, fetchImpl: async () => assert.fail('unexpected request'),
+  });
+  await assert.rejects(service.beginAuthorization(), { code: 'TIKTOK_ACCOUNTS_CLIENT_MISMATCH' });
+});

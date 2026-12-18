@@ -96,6 +96,8 @@ class TikTokMarketingOAuthService {
     this.env = env;
     this.fetch = fetchImpl;
     this.now = now;
+    // 广告账户名称缓存：advertiserId -> { value: { name, country }, expiresAt }
+    this._advertiserMetaCache = new Map();
   }
 
   appId() {
@@ -304,11 +306,49 @@ class TikTokMarketingOAuthService {
     return this.client.sparkAdsVideos({ accessToken: await this._validAccessToken({ advertiserId }), advertiserId, page, pageSize });
   }
 
+  /**
+   * 已授权广告账户列表。
+   *
+   * 除了 advertiserId 还补上广告账户的店铺名称（name）与国家（country），供后台
+   * 「已授权广告账户」直接展示名称而不是只给一个数字。名称来自官方 /advertiser/info/：
+   * - 成功结果按 advertiserId 缓存 10 分钟，避免每次打开弹窗都打平台接口；
+   * - 取不到名称时只回退为 null（前端回退显示 advertiserId），绝不让状态接口失败。
+   *
+   * @returns {Promise<{configured: boolean, appId: string|null, advertiserCount?: number, advertisers: Array<object>}>}
+   */
   async status() {
     const appId = String(this.env.TIKTOK_MARKETING_APP_ID || '').trim();
     if (!appId) return { configured: false, appId: null, advertisers: [] };
     const advertisers = await this.tokenRepository.listAdvertisers({ appId });
-    return { configured: true, appId, advertiserCount: advertisers.length, advertisers };
+    const enriched = await Promise.all(advertisers.map(async (advertiser) => {
+      const meta = await this._advertiserMeta(advertiser.advertiserId);
+      return { ...advertiser, name: meta.name, country: meta.country };
+    }));
+    return { configured: true, appId, advertiserCount: advertisers.length, advertisers: enriched };
+  }
+
+  /**
+   * 读取并缓存单个广告账户的名称/国家。
+   */
+  async _advertiserMeta(advertiserId) {
+    const now = this.now().getTime();
+    const cached = this._advertiserMetaCache.get(advertiserId);
+    if (cached && cached.expiresAt > now) return cached.value;
+    let value = { name: null, country: null };
+    let ttlMs = 60 * 1000; // 失败只缓存 1 分钟：下次刷新状态可重新尝试
+    try {
+      const info = await this.advertiserInfo({ advertiserId });
+      const item = info && Array.isArray(info.list) ? info.list[0] : null;
+      const name = item && (item.name || item.advertiser_name);
+      if (name) {
+        value = { name: String(name), country: item.country ? String(item.country) : null };
+        ttlMs = 10 * 60 * 1000;
+      }
+    } catch (error) {
+      // 名称补全失败不能拖垮状态接口：退回只显示 advertiserId
+    }
+    this._advertiserMetaCache.set(advertiserId, { value, expiresAt: now + ttlMs });
+    return value;
   }
 
   async _post(url, body, accessToken = null) {

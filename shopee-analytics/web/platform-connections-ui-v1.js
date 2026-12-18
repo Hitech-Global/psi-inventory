@@ -262,6 +262,17 @@ const TEXT = {
       error: '异常',
       connect: '连接店铺',
       refresh: '刷新状态',
+      // ★ Marketing / Accounts 两张授权卡片（与店铺授权是三套独立凭据）。
+      marketingName: 'TikTok Marketing API',
+      marketingScope: '广告主授权 · 用 TikTok for Business 账号登录，拿 GMV Max / 广告报表',
+      marketingConnect: '连接广告账户',
+      accountName: 'TikTok Accounts API',
+      accountScope: '自有账号授权 · 用你自己的 TikTok 账号登录，拿作品 / 自然流量洞察',
+      accountConnect: '连接自有账号',
+      advertisers: '已授权广告账户',
+      advertiserStores: '店铺名称',
+      accounts: '已授权自有账号',
+      configuredYes: '已配置',
       credential: '应用凭据',
       shops: '已授权店铺',
       token: '令牌状态',
@@ -478,6 +489,16 @@ const TEXT = {
       error: 'Error',
       connect: 'Connect shop',
       refresh: 'Refresh',
+      marketingName: 'TikTok Marketing API',
+      marketingScope: 'Advertiser auth · sign in with your TikTok for Business account for GMV Max / ad reports',
+      marketingConnect: 'Connect ad account',
+      accountName: 'TikTok Accounts API',
+      accountScope: 'Own-account auth · sign in with your own TikTok account for videos / organic insights',
+      accountConnect: 'Connect own account',
+      advertisers: 'Authorized ad accounts',
+      advertiserStores: 'Store names',
+      accounts: 'Authorized own accounts',
+      configuredYes: 'Configured',
       credential: 'Credentials',
       shops: 'Authorized shops',
       token: 'Token',
@@ -822,6 +843,51 @@ const TEXT = {
             </section>
             </div>
 
+            <!-- ★★ Marketing / Accounts 两张独立授权卡片 ——
+                 与上面的 TikTok Shop 是三套互不相通的凭据：
+                 Shop 用 app_key 签名，Marketing 用 Access-Token（广告线），
+                 Accounts 用自有账号 tt_user（内容线）。各自登录、各自连。
+                 这一块和 Shop 卡片一样走 /tiktok/config 自检 + oauth/start。 -->
+            <div class="connect-grid">
+            <section class="platform-card" data-platform="tiktok-marketing">
+              <div class="platform-card-head">
+                <div>
+                  <h2 class="platform-name" id="platformMarketingName"></h2>
+                  <p class="platform-scope" id="platformMarketingScope"></p>
+                </div>
+                <span class="platform-state off" id="platformMarketingState">
+                  <span class="dot"></span><span class="label"></span>
+                </span>
+              </div>
+              <div class="platform-detail">
+                <dl id="platformMarketingDetail"></dl>
+                <div id="platformMarketingConfig" class="platform-config hidden"></div>
+              </div>
+              <div class="platform-actions">
+                <button type="button" class="primary" id="platformMarketingConnect"></button>
+              </div>
+            </section>
+
+            <section class="platform-card" data-platform="tiktok-account">
+              <div class="platform-card-head">
+                <div>
+                  <h2 class="platform-name" id="platformAccountName"></h2>
+                  <p class="platform-scope" id="platformAccountScope"></p>
+                </div>
+                <span class="platform-state off" id="platformAccountState">
+                  <span class="dot"></span><span class="label"></span>
+                </span>
+              </div>
+              <div class="platform-detail">
+                <dl id="platformAccountDetail"></dl>
+                <div id="platformAccountConfig" class="platform-config hidden"></div>
+              </div>
+              <div class="platform-actions">
+                <button type="button" class="primary" id="platformAccountConnect"></button>
+              </div>
+            </section>
+            </div>
+
             <!-- ★★★ 已接入的 TikTok 店铺 —— 和 Shopee 那一栏是同一种格式：
                  一家店一行，看得到它是谁、绑没绑上 cipher、令牌到哪天、
                  现在是什么状态、点哪里能重新授权。
@@ -848,11 +914,26 @@ const TEXT = {
    * @param {object} config /tiktok/config 的返回
    */
   function renderTiktokConfig(config) {
-    const host = document.getElementById('platformTiktokConfig');
+    // ★ 三块配置各渲染各的 —— Shop、Marketing、Accounts 是三套独立凭据。
+    //   哪一缺就只在那一块下面显示清单，不混到别处。
+    renderConfigBlock('platformTiktokConfig', config && config.shop, '店铺授权');
+    renderConfigBlock('platformMarketingConfig', config && config.marketing, '广告账户授权');
+    renderConfigBlock('platformAccountConfig', config && config.account, '自有账号授权');
+  }
+
+  /**
+   * 把一个平台的配置清单画进指定的容器。
+   *
+   * @param {string} hostId 容器的 DOM id
+   * @param {object} block  /tiktok/config 中 shop/marketing/account 其中一块
+   * @param {string} label  这一块的名字，只用于提示文字
+   */
+  function renderConfigBlock(hostId, block, label) {
+    const host = document.getElementById(hostId);
     if (!host) return;
-    const shop = (config && config.shop) || {};
-    const items = shop.items || [];
-    const missing = shop.missing || [];
+    const items = (block && block.items) || [];
+    const missing = (block && block.missing) || [];
+    // ★ 配齐了就不占地方 —— 缺项才有必要展开清单。
     if (!items.length || !missing.length) {
       host.innerHTML = '';
       host.classList.add('hidden');
@@ -866,7 +947,7 @@ const TEXT = {
         <span class="platform-config-note">${escapeHtml(item.note || '')}</span>
       </li>`).join('');
     host.innerHTML = '<div class="platform-config-box">'
-      + '<strong>店铺授权还差 ' + missing.length + ' 项配置</strong>'
+      + '<strong>' + escapeHtml(label) + '还差 ' + missing.length + ' 项配置</strong>'
       + '<p class="platform-config-lead">这些值要填进生产机 runtime/.env，然后重启 app 容器。填齐之前点「授权」只会报错。</p>'
       + '<ul class="platform-config-list">' + lines + '</ul>'
       + '</div>';
@@ -998,9 +1079,13 @@ const TEXT = {
     try {
       // 配置清单与状态一起取 —— 状态说「有没有授权过」，
       // 配置清单说「还缺什么才能授权」，两件事都要看得见。
-      const [payload, config] = await Promise.all([
+      // ★ 三套凭据一起读：Shop 店铺、Marketing 广告账户、Accounts 自有账号。
+      //   Marketing / Accounts 的 status 是超管接口，取不到就当「没连」，不拖垮整页。
+      const [payload, config, marketingStatus, accountStatus] = await Promise.all([
         request(`${API}/tiktok/status`),
         request(`${API}/tiktok/config`).catch(() => null),
+        request(`${API}/tiktok/marketing/status`).catch(() => null),
+        request(`${API}/tiktok/account/status`).catch(() => null),
       ]);
       const shops = payload.shops || [];
       const configured = Boolean(payload.credentialsConfigured);
@@ -1016,11 +1101,52 @@ const TEXT = {
         [t('credential'), configured ? (payload.credentialLabel || '') : t('notConfigured')],
       ]);
       renderTiktokShops(shops);
+      // ★ 广告线 / 账号线各自的状态与详情 —— 与店铺状态互不干扰。
+      renderBusinessStatus(marketingStatus, config, 'platformMarketingState', 'platformMarketingDetail');
+      renderBusinessStatus(accountStatus, config, 'platformAccountState', 'platformAccountDetail');
       if (config) renderTiktokConfig(config);
     } catch (error) {
       setState(state, 'error', t('error'));
       renderRows(document.getElementById('platformTiktokDetail'), [[t('token'), error.message]]);
     }
+  }
+
+  /**
+   * 渲染一条「业务线」（Marketing 或 Accounts）的连接状态与详情。
+   *
+   * status 接口返回 { configured, advertiserCount/accountCount, ... }；
+   * configured 来自服务端有没有配 app_id/client_id，count 是已授权账户数 ——
+   * 两者分开显示：配了凭据 ≠ 已授权账户，读者最容易被这一点绕晕。
+   *
+   * @param {object|null} status  /tiktok/marketing/status 或 /tiktok/account/status 的返回
+   * @param {object|null} config  /tiktok/config 的返回（取对应块的 ready）
+   * @param {string} stateId  状态徽标 DOM id
+   * @param {string} detailId 详情 dl DOM id
+   */
+  function renderBusinessStatus(status, config, stateId, detailId) {
+    const state = document.getElementById(stateId);
+    const isMarketing = detailId === 'platformMarketingDetail';
+    const ready = Boolean(config && config[isMarketing ? 'marketing' : 'account']
+      && config[isMarketing ? 'marketing' : 'account'].ready);
+    const configured = Boolean(status && status.configured) || ready;
+    const count = Number((status && (isMarketing ? status.advertiserCount : status.accountCount)) || 0);
+    const connected = configured && count > 0;
+    setState(state, connected ? 'ready' : (configured ? 'pending' : 'off'),
+      connected ? t('ready') : (configured ? t('pending') : t('off')));
+    const rows = [
+      [t('credential'), configured ? t('configuredYes') : t('notConfigured')],
+      [isMarketing ? t('advertisers') : t('accounts'), String(count)],
+    ];
+    // ★ 营销卡：把已授权广告账户的店铺名称列出来（status.advertisers[].name/country）。
+    //   名称是后端 /advertiser/info/ 补的；取不到时退回显示 advertiserId，不让这一行消失。
+    const advertisers = isMarketing && status && Array.isArray(status.advertisers) ? status.advertisers : [];
+    if (advertisers.length) {
+      rows.push([t('advertiserStores'), advertisers.map((adv) => {
+        const label = adv.name || adv.advertiserName || adv.advertiserId;
+        return adv.country ? `${label}（${adv.country}）` : String(label);
+      }).join('、')]);
+    }
+    renderRows(document.getElementById(detailId), rows);
   }
 
   /**
@@ -2478,6 +2604,12 @@ const TEXT = {
     const shopeeRefresh = modal.querySelector('#platformShopeeRefresh');
     const tiktokRefresh = modal.querySelector('#platformTiktokRefresh');
     const tiktokConnect = modal.querySelector('#platformTiktokConnect');
+    const marketingConnect = modal.querySelector('#platformMarketingConnect');
+    const accountConnect = modal.querySelector('#platformAccountConnect');
+    const marketingName = modal.querySelector('#platformMarketingName');
+    const marketingScope = modal.querySelector('#platformMarketingScope');
+    const accountName = modal.querySelector('#platformAccountName');
+    const accountScope = modal.querySelector('#platformAccountScope');
     const note = modal.querySelector('#platformConnectionsNote');
     if (title) title.textContent = t('title');
     if (sub) sub.textContent = t('sub');
@@ -2485,6 +2617,12 @@ const TEXT = {
     if (shopeeRefresh) shopeeRefresh.textContent = t('refresh');
     if (tiktokRefresh) tiktokRefresh.textContent = t('refresh');
     if (tiktokConnect) tiktokConnect.textContent = t('connect');
+    if (marketingConnect) marketingConnect.textContent = t('marketingConnect');
+    if (accountConnect) accountConnect.textContent = t('accountConnect');
+    if (marketingName) marketingName.textContent = t('marketingName');
+    if (marketingScope) marketingScope.textContent = t('marketingScope');
+    if (accountName) accountName.textContent = t('accountName');
+    if (accountScope) accountScope.textContent = t('accountScope');
     if (note) note.textContent = t('tiktokNote');
     const search = modal.querySelector('#platformAppsSearch');
     if (search) search.placeholder = t('searchPlaceholder');
@@ -2870,7 +3008,44 @@ const TEXT = {
           location.href = `${API}/tiktok/oauth/start`;
         });
     }
+    // ★ 广告线「连接广告账户」—— 与店铺线同款自检：
+    //   先看 config.marketing.ready，配齐才跳 oauth/start，缺项就展开清单。
+    if (event.target.closest('#platformMarketingConnect')) {
+      event.preventDefault();
+      beginBusinessOAuth('marketing', '/tiktok/marketing/oauth/start');
+    }
+    // ★ 账号线「连接自有账号」—— 同上，只是用 account 那一块配置。
+    if (event.target.closest('#platformAccountConnect')) {
+      event.preventDefault();
+      beginBusinessOAuth('account', '/tiktok/account/oauth/start');
+    }
   });
+
+  /**
+   * 业务线授权入口的统一自检 + 跳转。
+   *
+   * ★ 配置齐了才把人送去平台的授权页；缺配置时留在本页、展开清单，
+   *   因为跳过去只会拿到一个读者看不懂的平台错误码。
+   *   config 取不到时不拦 —— 让平台自己回错误，比这里猜要准。
+   *
+   * @param {'marketing'|'account'} key  config 中对应的配置块
+   * @param {string} startPath oauth/start 的接口路径
+   */
+  function beginBusinessOAuth(key, startPath) {
+    request(`${API}/tiktok/config`)
+      .then(config => {
+        const block = (config && config[key]) || {};
+        if (block.ready) {
+          try {
+            sessionStorage.setItem('platformConnectionsReturn', location.pathname + location.hash);
+          } catch (error) { /* a browser that will not remember is not a reason to stop */ }
+          location.href = `${API}${startPath}`;
+          return;
+        }
+        renderTiktokConfig(config);
+      })
+      .catch(() => { location.href = `${API}${startPath}`; });
+  }
 
   // ★ 编辑档案弹窗的事件 ——
   const shopProfileForm = document.getElementById('shopProfileEditForm');

@@ -278,6 +278,13 @@ class TikTokMarketingClient {
     accessToken,
     advertiserId,
     reportType = 'BASIC',
+    // ★ data_level 是官方 /report/integrated/get/ 的必填参数 ——
+    //   缺了平台回 code 40002 "Missing required field(s): data_level"。
+    //   这个系统拉的是广告账户级付费漏斗（spend/impressions/clicks），
+    //   默认 AUCTION_ADVERTISER；需要计划级时可显式传 AUCTION_CAMPAIGN。
+    //   2026-12-18 真实 token 实测：AUCTION_ADVERTISER + stat_time_day
+    //   在合法的 30 天窗口内返回真实 spend/impressions 数据。
+    dataLevel = 'AUCTION_ADVERTISER',
     dimensions = [],
     metrics = [],
     startDate,
@@ -287,6 +294,7 @@ class TikTokMarketingClient {
   }) {
     if (!advertiserId) throw new Error('advertiserId is required');
     if (!startDate || !endDate) throw new Error('startDate and endDate are required');
+    if (!dataLevel) throw new Error('dataLevel is required for the integrated report');
     return this.request({
       path: '/report/integrated/get/',
       accessToken,
@@ -294,6 +302,7 @@ class TikTokMarketingClient {
       query: {
         report_type: reportType,
         advertiser_id: advertiserId,
+        data_level: dataLevel,
         dimensions,
         metrics,
         start_date: startDate,
