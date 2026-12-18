@@ -1046,8 +1046,8 @@
         const title = escapeHtml(row.title || fallbackTitle);
         const link = safeHttpUrl(row.videoUrl);
         const titleCell = !link
-          ? `<strong>${title}</strong>`
-          : `<strong><a class="content-video-link" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">${title}</a></strong>`;
+          ? `<strong title="${title}">${title}</strong>`
+          : `<strong title="${title}"><a class="content-video-link" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">${title}</a></strong>`;
         return `${titleCell}${sub ? `<small class="content-sub">${sub}</small>` : ''}`;
       },
       exportValue: row => row.title,
@@ -1227,7 +1227,7 @@
           }
         }
         if (!isMissing(row.products)) subParts.push(`商品 ${escapeHtml(formatNumber(row.products))}`);
-        return `<span class="affiliate-content-cell">${coverHtml(row)}<span class="affiliate-content-main"><strong>${escapeHtml(title)}</strong>${subParts.length ? `<small class="content-sub">${subParts.join(' · ')}</small>` : ''}</span></span>`;
+        return `<span class="affiliate-content-cell">${coverHtml(row)}<span class="affiliate-content-main"><strong title="${escapeHtml(title)}">${escapeHtml(title)}</strong>${subParts.length ? `<small class="content-sub">${subParts.join(' · ')}</small>` : ''}</span></span>`;
       },
       exportValue: row => row.title,
     },

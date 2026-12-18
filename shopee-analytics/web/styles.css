@@ -3549,6 +3549,32 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
   width:8px;height:8px;border:0;border-radius:50%;box-shadow:8px 0 0 currentColor;transform:translateX(-4px);
 }
 
+/* 内容看板紧凑表格：限制长标题列宽，次要信息单行省略，悬停可查看完整标题。 */
+#view-content .content-table{font-size:11.5px}
+#view-content .content-table th,
+#view-content .content-table td{padding:7px 9px;line-height:1.35}
+#contentVideoBody td:nth-child(3),
+#contentSessionBody td:nth-child(3){width:270px;max-width:270px}
+#contentAffiliateContentBody td:nth-child(5){width:350px;max-width:350px}
+#contentVideoBody td:nth-child(3) strong,
+#contentSessionBody td:nth-child(3) strong,
+#contentAffiliateContentBody td:nth-child(5) strong{
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+  overflow:hidden;white-space:normal;word-break:break-word;font-size:11.5px;line-height:1.4;
+}
+#contentVideoBody td:nth-child(3) .content-sub,
+#contentSessionBody td:nth-child(3) .content-sub,
+#contentAffiliateContentBody td:nth-child(5) .content-sub{
+  display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;
+}
+#contentAffiliateContentBody td:nth-child(5) .affiliate-content-main{flex:1;width:calc(100% - 64px)}
+#contentAffiliateContentBody .affiliate-cover{width:48px;height:64px;flex-basis:48px}
+@media(max-width:680px){
+  #contentVideoBody td:nth-child(3),
+  #contentSessionBody td:nth-child(3){width:230px;max-width:230px}
+  #contentAffiliateContentBody td:nth-child(5){width:280px;max-width:280px}
+}
+
 .affiliate-history-modal{width:min(980px,100%);max-height:calc(100vh - 48px);overflow:auto}
 .affiliate-history-body{padding:0 18px 20px}
 .affiliate-history-identity{display:inline-flex;align-items:center;gap:10px;text-align:left}
