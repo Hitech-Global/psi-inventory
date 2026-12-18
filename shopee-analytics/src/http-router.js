@@ -71,6 +71,7 @@ const {
 } = require('./shop-oauth-service');
 const { TIKTOK_COOKIE, stateCookie: tiktokStateCookie, clearStateCookie: clearTikTokStateCookie, parseCookie: parseTikTokCookie } = require('./tiktok-oauth-service');
 const { describeTikTokConfig, shopConfigMissing } = require('./tiktok-config-readiness');
+const { ADVERTISER_STORE_MAP_KEY, parseAdvertiserStoreMap } = require('./tiktok-scheduled-sync');
 const { resolveDateRange, regionTimeZone } = require('./tiktok-query-repository');
 const { loadOrderRegions } = require('./order-region-service');
 const { loadOrderStats } = require('./order-stats-service');
@@ -2157,8 +2158,16 @@ function createShopeeAnalyticsRouter({
       }
       const body = req.body || {};
       const { startDate, endDate } = resolveTikTokDateRange(body);
+      // 页面上的「同步广告数据」只传日期；advertiserId → (shopId, shopCipher)
+      // 是人工配置在 env 里的映射（授权响应里拿不到 shop_cipher）。
+      // body 显式带了映射时优先（脚本/联调），否则读 env。
+      let storeIdsByAdvertiser = body.storeIdsByAdvertiser;
+      if (!storeIdsByAdvertiser || !Object.keys(storeIdsByAdvertiser).length) {
+        const parsedMapping = parseAdvertiserStoreMap(process.env[ADVERTISER_STORE_MAP_KEY]);
+        storeIdsByAdvertiser = parsedMapping.error ? {} : parsedMapping.map;
+      }
       const result = await tiktokMarketingSyncRunner.syncAll({
-        storeIdsByAdvertiser: body.storeIdsByAdvertiser || {},
+        storeIdsByAdvertiser,
         startDate,
         endDate,
         regionGroup: String(body.region_group || 'ROW').trim().toUpperCase(),

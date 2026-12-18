@@ -167,7 +167,9 @@ function mapIntegratedRow({ metrics = {}, dimensions = {} } = {}) {
     spend: pickNumber(metrics, ['spend']),
 
     // conversions 是平台归因的转化数，订单口径，不与 GMV Max 的 orders 混用。
-    orders: pickNumber(metrics, ['conversions']),
+    // 整合报表请求的参数名是 conversion（单数），接口原样返回为 conversion；
+    // conversions 是旧字段名，两个都认，避免订单数永远落成 null。
+    orders: pickNumber(metrics, ['conversions', 'conversion']),
     units: null,
 
     gmvOrderTotal: null,

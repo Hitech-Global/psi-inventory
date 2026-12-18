@@ -94,31 +94,23 @@ async function main() {
     const orphanMappings = Object.keys(mapping.map)
       .filter(advertiserId => !authorizedIds.has(advertiserId));
 
-    const summaries = [];
+    // 同一家店可能绑多个广告账户，交给 runner 批量同步并在落库前按主键汇总，
+    // 避免后写的账户覆盖先写的同一天数据。
+    const entries = [];
     for (const [advertiserId, entry] of Object.entries(mapping.map)) {
       if (!authorizedIds.has(advertiserId)) continue;
-      try {
-        summaries.push(await runner.syncAdvertiser({
-          advertiserId,
-          storeIds: entry.storeIds,
-          shopCipher: entry.shopCipher,
-          regionGroup: entry.regionGroup,
-          startDate,
-          endDate,
-        }));
-      } catch (error) {
-        // 单个广告主失败不中断整批，如实记录原因。
-        summaries.push({
-          advertiserId,
-          ok: false,
-          error: error && error.message ? error.message : String(error),
-          written: 0,
-        });
-      }
+      entries.push({
+        advertiserId,
+        storeIds: entry.storeIds,
+        shopCipher: entry.shopCipher,
+        regionGroup: entry.regionGroup,
+      });
     }
+    const batch = await runner.syncAdvertisers({ entries, startDate, endDate });
+    const summaries = batch.summaries;
 
     const failed = summaries.filter(item => item.error);
-    const written = summaries.reduce((sum, item) => sum + (item.written || 0), 0);
+    const written = batch.written;
     console.log(JSON.stringify({
       event: 'tiktok-marketing-reports-complete',
       startDate,

@@ -37,14 +37,29 @@ const MAX_WINDOW_DAYS = 30;
 /** 一次拉一页的条数上限。 */
 const PAGE_SIZE = 1000;
 
-/** GMV Max 报表要的指标。 */
+/**
+ * GMV Max 报表要的指标。
+ *
+ * ★ 官方对 GMV Max 报表只接受 cost / gross_revenue / orders 这组基础指标；
+ *   请求 product_impressions / product_clicks 会被拒：
+ *   `40002 Invalid metric(s): '[product_impressions product_clicks]'`。
+ *   所以这里不再请求它们，展示字段留 null —— 不编造。
+ */
 const GMV_MAX_METRICS = Object.freeze([
   'cost',
   'gross_revenue',
   'orders',
-  'product_impressions',
-  'product_clicks',
 ]);
+
+/**
+ * GMV Max 报表的主维度。
+ *
+ * ★ 官方要求除 stat_time_day 外必须带 1-3 个主维度：
+ *   只传 stat_time_day 会报 `40002 GMV Max Report must have 1-3 main dimensions`。
+ *   这里取 campaign_id（最细粒度），落库前按天汇总（mergeFactRows），
+ *   否则同一天多个计划的数会在同一个主键上互相覆盖。
+ */
+const GMV_MAX_DIMENSIONS = Object.freeze(['stat_time_day', 'campaign_id']);
 
 /** 整合报表要的指标（纯付费漏斗）。 */
 const INTEGRATED_METRICS = Object.freeze([
@@ -151,6 +166,67 @@ function readDate(dimensions = {}) {
 }
 
 /**
+ * 落库时需要在同一主键内相加的数值列。
+ * 主键是 (region_group, shop_id, event_date, attribution_basis, source, currency)，
+ * 同一天的多条事实（多计划、多广告账户）只能汇总成一行，不能后写覆盖前写。
+ */
+const FACT_SUM_FIELDS = Object.freeze([
+  'orders', 'units', 'spend', 'impressions', 'clicks',
+  'gmv_order_total', 'gmv_subtotal', 'gmv_settled',
+  'refunds', 'commission', 'shipping', 'cancellations',
+  'baseline_natural_gmv', 'incremental_gmv',
+]);
+
+/** 事实行的落库主键。 */
+function factRowKey(row) {
+  return [
+    row.region_group, row.shop_id, row.event_date,
+    row.attribution_basis, row.source, row.currency,
+  ].join('|');
+}
+
+/**
+ * 合并同一主键的事实行。
+ *
+ * - 数值列逐项求和（null + null 仍为 null，不把「没有值」变成 0）；
+ * - raw_json 保留每条原始行，便于追溯是怎么汇总出来的。
+ *
+ * @param {Array<object>} rows
+ * @returns {Array<object>}
+ */
+function mergeFactRows(rows = []) {
+  const merged = new Map();
+  for (const row of rows) {
+    const key = factRowKey(row);
+    const existing = merged.get(key);
+    if (!existing) {
+      merged.set(key, { ...row, _rawRows: [row.raw_json] });
+      continue;
+    }
+    for (const field of FACT_SUM_FIELDS) {
+      const a = existing[field];
+      const b = row[field];
+      if (a == null && b == null) continue;
+      existing[field] = Number(a || 0) + Number(b || 0);
+    }
+    existing._rawRows.push(row.raw_json);
+  }
+  const out = [];
+  for (const row of merged.values()) {
+    const { _rawRows, ...rest } = row;
+    rest.raw_json = _rawRows.length > 1
+      ? JSON.stringify({
+        aggregated_rows: _rawRows.map((raw) => {
+          try { return JSON.parse(raw); } catch { return raw; }
+        }),
+      })
+      : _rawRows[0];
+    out.push(rest);
+  }
+  return out;
+}
+
+/**
  * TikTok 广告同步。
  */
 class TikTokMarketingSyncRunner {
@@ -208,6 +284,99 @@ class TikTokMarketingSyncRunner {
     startDate,
     endDate,
   }) {
+    const { summary, facts } = await this._collectAdvertiserFacts({
+      advertiserId, storeIds, shopCipher, regionGroup, startDate, endDate,
+    });
+    const merged = mergeFactRows(facts);
+    if (merged.length) await this.dataRepository.upsertShopDaily({ rows: merged });
+    summary.written = merged.length;
+    return summary;
+  }
+
+  /**
+   * 同步所有已授权的广告主。
+   *
+   * ★ 单个广告主失败不中断整批 —— 一个撤了授权不该让其他广告主也拉不到。
+   *
+   * @param {object} options
+   * @returns {Promise<object>}
+   */
+  async syncAll({ storeIdsByAdvertiser = {}, startDate, endDate, regionGroup = 'ROW' }) {
+    const appId = this.appId();
+    const advertisers = await this.tokenRepository.listAdvertisers({ appId });
+    const entries = advertisers.map((entry) => {
+      const mapping = storeIdsByAdvertiser[entry.advertiserId] || {};
+      return {
+        advertiserId: entry.advertiserId,
+        storeIds: mapping.storeIds || [],
+        shopCipher: mapping.shopCipher,
+        regionGroup: mapping.regionGroup || regionGroup,
+      };
+    });
+    const result = await this.syncAdvertisers({ entries, startDate, endDate });
+    return {
+      advertiserCount: advertisers.length,
+      okCount: result.summaries.filter(item => !item.error).length,
+      failedCount: result.summaries.filter(item => item.error).length,
+      written: result.written,
+      summaries: result.summaries,
+    };
+  }
+
+  /**
+   * 批量同步多个「广告主 → 店铺」映射，落库前按主键跨广告主汇总。
+   *
+   * ★ 同一个店铺可能绑了多个广告账户（例如 GMV Max 户 + 手动广告户）。
+   *   两户的整合报表都是同一家店的付费花费，必须在写库前相加；
+   *   如果各自 upsert，后写的那户会把先写的同一天同币种的行覆盖掉。
+   *
+   * @param {object} options
+   * @param {Array<{advertiserId:string,storeIds:Array<string>,shopCipher:string,regionGroup?:string}>} options.entries
+   * @returns {Promise<{summaries: Array<object>, written: number}>}
+   */
+  async syncAdvertisers({ entries = [], startDate, endDate }) {
+    const summaries = [];
+    const allFacts = [];
+    for (const entry of entries) {
+      try {
+        const { summary, facts } = await this._collectAdvertiserFacts({
+          advertiserId: entry.advertiserId,
+          storeIds: entry.storeIds || [],
+          shopCipher: entry.shopCipher,
+          regionGroup: entry.regionGroup || 'ROW',
+          startDate,
+          endDate,
+        });
+        allFacts.push(...facts);
+        summaries.push({ ...summary, written: mergeFactRows(facts).length });
+      } catch (error) {
+        summaries.push({
+          advertiserId: entry.advertiserId,
+          ok: false,
+          error: error && error.message ? error.message : String(error),
+          written: 0,
+        });
+      }
+    }
+    const merged = mergeFactRows(allFacts);
+    if (merged.length) await this.dataRepository.upsertShopDaily({ rows: merged });
+    return { summaries, written: merged.length };
+  }
+
+  /**
+   * 拉取一个广告主在区间内的两种口径事实（尚未落库）。
+   *
+   * @param {object} options
+   * @returns {Promise<{summary: object, facts: Array<object>}>}
+   */
+  async _collectAdvertiserFacts({
+    advertiserId,
+    storeIds = [],
+    shopCipher,
+    regionGroup = 'ROW',
+    startDate,
+    endDate,
+  }) {
     if (!advertiserId) throw new Error('advertiserId is required');
     const mappedStoreIds = Array.isArray(storeIds)
       ? storeIds.map(id => String(id == null ? '' : id).trim()).filter(Boolean) : [];
@@ -218,7 +387,7 @@ class TikTokMarketingSyncRunner {
     }
     if (!shopCipher) throw new Error('shopCipher is required: cipher and shop id are a pair');
     if (!startDate || !endDate) throw new Error('startDate and endDate are required');
-    storeIds = mappedStoreIds;
+    const shopId = mappedStoreIds[0];
 
     const appId = this.appId();
     const credential = await this.tokenRepository.load({ appId, advertiserId });
@@ -233,6 +402,16 @@ class TikTokMarketingSyncRunner {
       accessToken = await this._refreshAccessToken({ appId, advertiserId, credential });
     }
 
+    // 报表行本身不带币种；用广告账户的结算币种兜底（取不到记 UNKNOWN，不猜）。
+    let accountCurrency = null;
+    try {
+      if (typeof this.client.advertiserInfo === 'function') {
+        const info = await this.client.advertiserInfo({ accessToken, advertiserId });
+        const first = (info && (info.list || info.advertisers || []))[0] || {};
+        if (first.currency) accountCurrency = String(first.currency);
+      }
+    } catch { /* 币种兜底失败不影响拉数 */ }
+
     const windows = splitIntoWindows({ startDate, endDate });
     const summary = {
       advertiserId,
@@ -242,17 +421,18 @@ class TikTokMarketingSyncRunner {
       written: 0,
       errors: [],
     };
+    const facts = [];
 
     for (const window of windows) {
-      // ★ 两张报表分别拉、分别落。它们的口径不同，绝不能混成一批。
+      // ★ 两张报表分别拉、分别记口径。它们的口径不同，绝不能混成一批。
       try {
         const gmvMax = await this._fetchAll({
           fetchOne: (page) => this.client.gmvMaxReport({
             accessToken,
             advertiserId,
-            storeIds,
+            storeIds: mappedStoreIds,
             metrics: GMV_MAX_METRICS,
-            dimensions: ['stat_time_day'],
+            dimensions: GMV_MAX_DIMENSIONS,
             startDate: window.startDate,
             endDate: window.endDate,
             page,
@@ -260,12 +440,9 @@ class TikTokMarketingSyncRunner {
           }),
         });
         summary.gmvMaxRows += gmvMax.length;
-        summary.written += await this._persistGmvMax({
-          rows: gmvMax,
-          regionGroup,
-          shopId: storeIds[0],
-          shopCipher,
-        });
+        facts.push(...this._buildGmvMaxFacts({
+          rows: gmvMax, regionGroup, shopId, shopCipher, accountCurrency,
+        }));
       } catch (error) {
         summary.errors.push({ report: 'gmv_max', window, message: error.message });
       }
@@ -284,59 +461,15 @@ class TikTokMarketingSyncRunner {
           }),
         });
         summary.integratedRows += integrated.length;
-        summary.written += await this._persistIntegrated({
-          rows: integrated,
-          regionGroup,
-          shopId: storeIds[0],
-          shopCipher,
-        });
+        facts.push(...this._buildIntegratedFacts({
+          rows: integrated, regionGroup, shopId, shopCipher, accountCurrency,
+        }));
       } catch (error) {
         summary.errors.push({ report: 'integrated', window, message: error.message });
       }
     }
 
-    return summary;
-  }
-
-  /**
-   * 同步所有已授权的广告主。
-   *
-   * ★ 单个广告主失败不中断整批 —— 一个撤了授权不该让其他广告主也拉不到。
-   *
-   * @param {object} options
-   * @returns {Promise<object>}
-   */
-  async syncAll({ storeIdsByAdvertiser = {}, startDate, endDate, regionGroup = 'ROW' }) {
-    const appId = this.appId();
-    const advertisers = await this.tokenRepository.listAdvertisers({ appId });
-    const summaries = [];
-    for (const entry of advertisers) {
-      const mapping = storeIdsByAdvertiser[entry.advertiserId] || {};
-      try {
-        summaries.push(await this.syncAdvertiser({
-          advertiserId: entry.advertiserId,
-          storeIds: mapping.storeIds || [],
-          shopCipher: mapping.shopCipher,
-          regionGroup: mapping.regionGroup || regionGroup,
-          startDate,
-          endDate,
-        }));
-      } catch (error) {
-        summaries.push({
-          advertiserId: entry.advertiserId,
-          ok: false,
-          error: error.message,
-          written: 0,
-        });
-      }
-    }
-    return {
-      advertiserCount: advertisers.length,
-      okCount: summaries.filter(item => !item.error).length,
-      failedCount: summaries.filter(item => item.error).length,
-      written: summaries.reduce((sum, item) => sum + (item.written || 0), 0),
-      summaries,
-    };
+    return { summary, facts };
   }
 
   /**
@@ -363,12 +496,15 @@ class TikTokMarketingSyncRunner {
   }
 
   /**
-   * 落 GMV Max 报表（平台归因口径）。
+   * 把 GMV Max 报表行转成平台归因口径的事实行。
+   *
+   * ★ 报表按 campaign_id 拉，同一天可能有多行；这里不落库，
+   *   统一交给 mergeFactRows 按 (店/日/口径/币种) 汇总后一次写入。
    *
    * @param {object} options
-   * @returns {Promise<number>} 写入行数
+   * @returns {Array<object>}
    */
-  async _persistGmvMax({ rows, regionGroup, shopId, shopCipher }) {
+  _buildGmvMaxFacts({ rows, regionGroup, shopId, shopCipher, accountCurrency = null }) {
     const factRows = [];
     for (const row of rows) {
       const { metrics, dimensions } = splitRow(row);
@@ -383,7 +519,7 @@ class TikTokMarketingSyncRunner {
         attribution_basis: fact.attributionBasis,
         source: fact.source,
         channel: fact.channel,
-        currency: fact.currency || 'UNKNOWN',
+        currency: fact.currency || accountCurrency || 'UNKNOWN',
         orders: fact.orders,
         units: fact.units,
         spend: fact.spend,
@@ -403,18 +539,16 @@ class TikTokMarketingSyncRunner {
         raw_json: JSON.stringify(row),
       });
     }
-    if (!factRows.length) return 0;
-    await this.dataRepository.upsertShopDaily({ rows: factRows });
-    return factRows.length;
+    return factRows;
   }
 
   /**
-   * 落整合报表（纯付费口径）。
+   * 把整合报表行转成纯付费口径的事实行。
    *
    * @param {object} options
-   * @returns {Promise<number>} 写入行数
+   * @returns {Array<object>}
    */
-  async _persistIntegrated({ rows, regionGroup, shopId, shopCipher }) {
+  _buildIntegratedFacts({ rows, regionGroup, shopId, shopCipher, accountCurrency = null }) {
     const factRows = [];
     for (const row of rows) {
       const { metrics, dimensions } = splitRow(row);
@@ -429,7 +563,7 @@ class TikTokMarketingSyncRunner {
         attribution_basis: fact.attributionBasis,
         source: fact.source,
         channel: fact.channel,
-        currency: fact.currency || 'UNKNOWN',
+        currency: fact.currency || accountCurrency || 'UNKNOWN',
         orders: fact.orders,
         units: fact.units,
         spend: fact.spend,
@@ -449,9 +583,7 @@ class TikTokMarketingSyncRunner {
         raw_json: JSON.stringify(row),
       });
     }
-    if (!factRows.length) return 0;
-    await this.dataRepository.upsertShopDaily({ rows: factRows });
-    return factRows.length;
+    return factRows;
   }
 
   /**
@@ -485,12 +617,14 @@ class TikTokMarketingSyncRunner {
 }
 
 module.exports = {
+  GMV_MAX_DIMENSIONS,
   GMV_MAX_METRICS,
   INTEGRATED_METRICS,
   MAX_WINDOW_DAYS,
   PAGE_SIZE,
   TikTokMarketingSyncRunner,
   extractRows,
+  mergeFactRows,
   readDate,
   splitIntoWindows,
   splitRow,

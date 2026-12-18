@@ -35,11 +35,13 @@ const {
   isExpired,
 } = require('../src/tiktok-marketing-token-repository');
 const {
+  GMV_MAX_DIMENSIONS,
   GMV_MAX_METRICS,
   INTEGRATED_METRICS,
   MAX_WINDOW_DAYS,
   TikTokMarketingSyncRunner,
   extractRows,
+  mergeFactRows,
   readDate,
   splitIntoWindows,
   splitRow,
@@ -534,7 +536,140 @@ async function testStatusSurvivesAdvertiserInfoFailure() {
   assert.strictEqual(status.advertisers[0].name, null, '取不到名称时回退 null，不让状态接口失败');
 }
 
+// ---------------------------------------------------------------------------
+// 6. GMV Max 参数与同日/同店聚合（按真实 API 40002 反馈修复）
+// ---------------------------------------------------------------------------
+
+async function testGmvMaxReportUsesValidParams() {
+  const calls = [];
+  const written = [];
+  const runner = new TikTokMarketingSyncRunner({
+    pool: { query: async () => ({ rows: [] }) },
+    tokenRepository: {
+      async load() {
+        return { appId: 'a', advertiserId: '111', accessToken: 'AT', expiresAt: new Date(Date.now() + 86400000) };
+      },
+    },
+    dataRepository: { async upsertShopDaily({ rows }) { written.push(...rows); return rows.length; } },
+    env: { TIKTOK_MARKETING_APP_ID: 'a' },
+    client: {
+      async advertiserInfo() { return { list: [{ advertiser_id: '111', currency: 'THB' }] }; },
+      async gmvMaxReport(args) {
+        calls.push(args);
+        return {
+          list: [{
+            dimensions: { stat_time_day: '2026-12-08 00:00:00', campaign_id: 'c1' },
+            metrics: { cost: '100', gross_revenue: '500', orders: '2' },
+          }],
+        };
+      },
+      async integratedReport() { return { list: [] }; },
+    },
+  });
+  await runner.syncAdvertiser({
+    advertiserId: '111', storeIds: ['shop1'], shopCipher: 'cipher1',
+    startDate: '2026-12-08', endDate: '2026-12-08',
+  });
+  assert.deepStrictEqual(calls[0].dimensions, ['stat_time_day', 'campaign_id'],
+    'GMV Max 必须带主维度 campaign_id（只传 stat_time_day 会被 40002 拒绝）');
+  assert.ok(!calls[0].metrics.includes('product_impressions'), 'GMV Max 不接受 product_impressions');
+  assert.ok(!calls[0].metrics.includes('product_clicks'), 'GMV Max 不接受 product_clicks');
+  const row = written.find(r => r.attribution_basis === 'platform_attributed');
+  assert.ok(row, '应落平台归因行');
+  assert.strictEqual(row.currency, 'THB', '报表行不带币种时用广告账户币种兜底');
+}
+
+async function testSameDayCampaignRowsAreSummed() {
+  const written = [];
+  const runner = new TikTokMarketingSyncRunner({
+    pool: { query: async () => ({ rows: [] }) },
+    tokenRepository: {
+      async load() {
+        return { appId: 'a', advertiserId: '111', accessToken: 'AT', expiresAt: new Date(Date.now() + 86400000) };
+      },
+    },
+    dataRepository: { async upsertShopDaily({ rows }) { written.push(...rows); return rows.length; } },
+    env: { TIKTOK_MARKETING_APP_ID: 'a' },
+    client: {
+      async gmvMaxReport() {
+        return {
+          list: [
+            { dimensions: { stat_time_day: '2026-12-08 00:00:00', campaign_id: 'c1' }, metrics: { cost: '100', gross_revenue: '500', orders: '2' } },
+            { dimensions: { stat_time_day: '2026-12-08 00:00:00', campaign_id: 'c2' }, metrics: { cost: '50', gross_revenue: '250', orders: '1' } },
+          ],
+        };
+      },
+      async integratedReport() { return { list: [] }; },
+    },
+  });
+  await runner.syncAdvertiser({
+    advertiserId: '111', storeIds: ['shop1'], shopCipher: 'cipher1',
+    startDate: '2026-12-08', endDate: '2026-12-08',
+  });
+  const attributed = written.filter(r => r.attribution_basis === 'platform_attributed');
+  assert.strictEqual(attributed.length, 1, '同一天多计划必须汇总成一行，否则会互相覆盖');
+  assert.strictEqual(attributed[0].spend, 150);
+  assert.strictEqual(attributed[0].gmv_order_total, 750);
+  assert.strictEqual(attributed[0].orders, 3);
+  assert.ok(attributed[0].raw_json.includes('aggregated_rows'), '原始行保留在 raw_json 里可追溯');
+}
+
+async function testAdvertisersSharingStoreAreSummed() {
+  const written = [];
+  const runner = new TikTokMarketingSyncRunner({
+    pool: { query: async () => ({ rows: [] }) },
+    tokenRepository: {
+      async listAdvertisers() { return [{ advertiserId: '111' }, { advertiserId: '222' }]; },
+      async load({ advertiserId }) {
+        return { appId: 'a', advertiserId, accessToken: `AT-${advertiserId}`, expiresAt: new Date(Date.now() + 86400000) };
+      },
+    },
+    dataRepository: { async upsertShopDaily({ rows }) { written.push(...rows); return rows.length; } },
+    env: { TIKTOK_MARKETING_APP_ID: 'a' },
+    client: {
+      async advertiserInfo() { return { list: [{ currency: 'THB' }] }; },
+      async gmvMaxReport() { return { list: [] }; },
+      async integratedReport({ advertiserId }) {
+        return {
+          list: [{
+            dimensions: { stat_time_day: '2026-12-08' },
+            metrics: {
+              spend: advertiserId === '111' ? '100' : '50',
+              impressions: '1000', clicks: '20', conversion: '1',
+            },
+          }],
+        };
+      },
+    },
+  });
+  const mapping = {
+    '111': { storeIds: ['shop1'], shopCipher: 'cipher1', regionGroup: 'ROW' },
+    '222': { storeIds: ['shop1'], shopCipher: 'cipher1', regionGroup: 'ROW' },
+  };
+  const result = await runner.syncAll({
+    storeIdsByAdvertiser: mapping,
+    startDate: '2026-12-08', endDate: '2026-12-08',
+  });
+  const paid = written.filter(r => r.attribution_basis === 'paid_only');
+  assert.strictEqual(paid.length, 1, '同一店铺的多个广告账户必须合并成一行，否则后写覆盖先写');
+  assert.strictEqual(paid[0].spend, 150, '纯付费花费应为两户之和');
+  assert.strictEqual(paid[0].orders, 2, 'conversion（单数）也要能映射成订单数');
+  assert.strictEqual(result.written, 1);
+}
+
+function testManualSyncUsesEnvMapping() {
+  assert.match(
+    router,
+    /parseAdvertiserStoreMap\(process\.env\[ADVERTISER_STORE_MAP_KEY\]\)/,
+    '手动同步路由应读取 env 中的人工映射（前端按钮只传日期）',
+  );
+}
+
 const tests = [
+  ['GMV Max 报表带主维度且不请求非法指标', testGmvMaxReportUsesValidParams],
+  ['同一天多计划汇总为一行', testSameDayCampaignRowsAreSummed],
+  ['同店多广告账户合并付费行', testAdvertisersSharingStoreAreSummed],
+  ['手动同步路由读取 env 映射', testManualSyncUsesEnvMapping],
   ['状态列表带广告账户店铺名称并缓存', testStatusEnrichesAdvertiserNames],
   ['名称补全失败不拖垮状态接口', testStatusSurvivesAdvertiserInfoFailure],
   ['整合报表必带 data_level', testIntegratedReportSendsDataLevel],
