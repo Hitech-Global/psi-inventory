@@ -43,6 +43,8 @@ test('性能索引迁移已接入且可重复执行', () => {
 test('退货商品聚合只处理当前页，避免全表预聚合', () => {
   const source = fs.readFileSync(path.join(root, 'src/return-repository.js'), 'utf8');
   assert.match(source, /WITH page AS MATERIALIZED/);
+  assert.match(source, /SELECT p\.\* FROM shopee_returns p/);
+  assert.match(source, /where\.replace\(\/\\br\\\.\/g, 'p\.'\)/);
   assert.match(source, /LEFT JOIN LATERAL/);
   assert.doesNotMatch(source, /FROM shopee_return_items GROUP BY shop_id, return_sn/);
 });

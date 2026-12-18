@@ -184,10 +184,11 @@ class ShopeeReturnRepository {
     const safeLimit = Math.max(1, Math.min(100, Number(limit) || 20));
     const safeOffset = Math.max(0, Number(offset) || 0);
     const countResult = await this.pool.query(`SELECT count(*)::int AS total FROM shopee_returns r ${where}`, params);
+    const pageWhere = where.replace(/\br\./g, 'p.');
     const result = await this.pool.query(
       `WITH page AS MATERIALIZED (
-         SELECT r.* ${where}
-          ORDER BY r.create_time DESC NULLS LAST, r.return_sn DESC
+         SELECT p.* FROM shopee_returns p ${pageWhere}
+          ORDER BY p.create_time DESC NULLS LAST, p.return_sn DESC
           LIMIT $${params.length + 1} OFFSET $${params.length + 2}
        )
        SELECT r.shop_id, r.return_sn, r.order_sn, r.status, r.reason, r.currency, r.refund_amount,
