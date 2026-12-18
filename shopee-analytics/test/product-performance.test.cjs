@@ -203,6 +203,50 @@ test('商品扩展信息（官方 get_item_extra_info）：累计销量/浏览/�
   assert.match(ui, /shopee_official/, '评价来源显示为官方');
 });
 
+test('详情：广告表现 / 折扣活动 / 优惠券 / 联盟成交（官方接口已入库数据）', async () => {
+  assert.match(repoSource, /async latestAds/, '仓储有商品级广告汇总');
+  assert.match(repoSource, /shopee_ad_item_daily/, '广告来自官方 Ads 商品日表');
+  assert.match(repoSource, /async itemDiscounts/, '仓储有折扣查询');
+  assert.match(repoSource, /shopee_discount_items/, '折扣来自官方 Discount 接口入库表');
+  assert.match(repoSource, /async itemVouchers/, '仓储有优惠券查询');
+  assert.match(repoSource, /shopee_voucher_items/, '优惠券来自官方 Voucher 接口入库表');
+  assert.match(repoSource, /async itemAffiliateSummary/, '仓储有联盟成交汇总');
+  assert.match(repoSource, /shopee_affiliate_conversion/, '联盟成交来自官方 Conversion 接口入库表');
+
+  const pool = {
+    async query(sql) {
+      if (sql.includes('shopee_ad_item_daily')) {
+        return { rows: [{ shop_id: 1, item_id: 2, ad_impressions: 1000, ad_clicks: 50,
+          ad_expense: '250', ad_broad_gmv: '1000', ad_broad_orders: 4, ad_direct_orders: 3,
+          ad_direct_gmv: '800', ad_latest_date: new Date('2026-12-18') }] };
+      }
+      return { rows: [] };
+    },
+  };
+  const repo = new ProductManagementRepository({ pool });
+  const map = await repo.latestAds([1], [2]);
+  const ads = map.get('1:2');
+  assert.ok(ads, '按 shop:item 能取到广告汇总');
+  assert.equal(ads.impressions, 1000);
+  assert.equal(ads.clicks, 50);
+  assert.equal(ads.expense, 250);
+  assert.equal(ads.broadGmv, 1000);
+  assert.equal(ads.broadOrders, 4);
+  assert.equal(ads.ctr, 0.05, 'CTR = 点击 / 曝光');
+  assert.equal(ads.roas, 4, 'ROAS = 广告 GMV / 花费');
+  assert.equal(ads.latestDate, '2026-12-18');
+
+  assert.match(ui, /广告表现/, '详情展示广告表现区块');
+  assert.match(ui, /广告曝光/, '广告曝光');
+  assert.match(ui, /折扣活动/, '详情展示折扣活动');
+  assert.match(ui, /可用优惠券/, '详情展示可用优惠券');
+  assert.match(ui, /联盟成交订单（近30天）/, '经营表现补联盟成交汇总');
+  assert.match(ui, /item\.ads/, '详情读取广告数据');
+  assert.match(ui, /item\.discounts/, '详情读取折扣数据');
+  assert.match(ui, /item\.vouchers/, '详情读取优惠券数据');
+  assert.match(ui, /item\.affiliate/, '详情读取联盟成交数据');
+});
+
 test('商品评价（第三方聚合服务）：表 / 解析器 / 同步脚本 / 前后端展示', () => {
   // 表结构：商品级评分，官方 Seller API 不提供，来自第三方聚合服务。
   assert.match(schemaReviews, /CREATE TABLE IF NOT EXISTS shopee_product_reviews/, '评价表存在');

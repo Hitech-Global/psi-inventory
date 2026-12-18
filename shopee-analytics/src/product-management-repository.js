@@ -461,6 +461,140 @@ class ProductManagementRepository {
   }
 
   /**
+   * 商品级广告表现（官方 Ads 接口，shopee_ad_item_daily）：近 7 天汇总。
+   * 返回曝光/点击/花费/广告 GMV/订单，CTR 与 ROAS 由 SQL 原值算出。
+   */
+  async latestAds(shopIds = [], itemIds = []) {
+    const shops = (shopIds || []).map(Number).filter(Number.isSafeInteger);
+    if (!shops.length) return new Map();
+    const items = (itemIds || []).map(Number).filter(Number.isSafeInteger);
+    const params = [shops];
+    let itemClause = '';
+    if (items.length) {
+      params.push(items);
+      itemClause = ' AND item_id = ANY($2::bigint[])';
+    }
+    const sql = `
+      SELECT shop_id, item_id,
+             COALESCE(SUM(impressions), 0)::bigint AS ad_impressions,
+             COALESCE(SUM(clicks), 0)::bigint AS ad_clicks,
+             COALESCE(SUM(expense), 0)::numeric AS ad_expense,
+             COALESCE(SUM(broad_gmv), 0)::numeric AS ad_broad_gmv,
+             COALESCE(SUM(broad_orders), 0)::bigint AS ad_broad_orders,
+             COALESCE(SUM(direct_orders), 0)::bigint AS ad_direct_orders,
+             COALESCE(SUM(direct_gmv), 0)::numeric AS ad_direct_gmv,
+             MAX(event_date) AS ad_latest_date
+        FROM shopee_ad_item_daily
+       WHERE shop_id = ANY($1::bigint[])${itemClause}
+         AND event_date >= CURRENT_DATE - 6
+       GROUP BY shop_id, item_id
+    `;
+    const result = await this.pool.query(sql, params);
+    const map = new Map();
+    const num = v => (v === null || v === undefined ? null : Number(v));
+    const fmtDate = v => (v ? new Date(v).toISOString().slice(0, 10) : null);
+    for (const row of result.rows) {
+      const impressions = num(row.ad_impressions);
+      const clicks = num(row.ad_clicks);
+      const expense = num(row.ad_expense);
+      const broadGmv = num(row.ad_broad_gmv);
+      map.set(`${Number(row.shop_id)}:${Number(row.item_id)}`, {
+        impressions,
+        clicks,
+        expense,
+        broadGmv,
+        broadOrders: num(row.ad_broad_orders),
+        directOrders: num(row.ad_direct_orders),
+        directGmv: num(row.ad_direct_gmv),
+        ctr: impressions ? clicks / impressions : null,
+        roas: expense ? broadGmv / expense : null,
+        latestDate: fmtDate(row.ad_latest_date),
+        days: 7,
+      });
+    }
+    return map;
+  }
+
+  /** 商品当前/即将生效的折扣活动（官方 Discount 接口）。 */
+  async itemDiscounts(shopId, itemId) {
+    const sql = `
+      SELECT d.discount_id, d.discount_name, d.status, d.start_time, d.end_time,
+             di.model_id, di.original_price, di.promotion_price
+        FROM shopee_discount_items di
+        JOIN shopee_discounts d
+          ON d.shop_id = di.shop_id AND d.discount_id = di.discount_id
+       WHERE di.shop_id = $1 AND di.item_id = $2
+         AND d.status IN ('ongoing', 'upcoming')
+       ORDER BY d.end_time DESC NULLS LAST, d.discount_id, di.model_id
+    `;
+    const result = await this.pool.query(sql, [shopId, itemId]);
+    const num = v => (v === null || v === undefined || v === '' ? null : Number(v));
+    return result.rows.map(row => ({
+      discountId: row.discount_id ? String(row.discount_id) : null,
+      discountName: row.discount_name || null,
+      status: row.status || null,
+      startTime: num(row.start_time),
+      endTime: num(row.end_time),
+      modelId: num(row.model_id),
+      originalPrice: num(row.original_price),
+      promotionPrice: num(row.promotion_price),
+    }));
+  }
+
+  /** 商品当前可用的优惠券（官方 Voucher 接口，通过 voucher_items 关联）。 */
+  async itemVouchers(shopId, itemId) {
+    const sql = `
+      SELECT v.voucher_id, v.voucher_code, v.voucher_name, v.voucher_type, v.reward_type,
+             v.percentage, v.discount_amount, v.min_basket_price, v.max_price,
+             v.start_time, v.end_time, v.usage_quantity, v.current_usage
+        FROM shopee_voucher_items vi
+        JOIN shopee_vouchers v
+          ON v.shop_id = vi.shop_id AND v.voucher_id = vi.voucher_id
+       WHERE vi.shop_id = $1 AND vi.item_id = $2
+         AND v.end_time > EXTRACT(EPOCH FROM now())
+       ORDER BY v.end_time
+    `;
+    const result = await this.pool.query(sql, [shopId, itemId]);
+    const num = v => (v === null || v === undefined || v === '' ? null : Number(v));
+    return result.rows.map(row => ({
+      voucherId: row.voucher_id ? String(row.voucher_id) : null,
+      code: row.voucher_code || null,
+      name: row.voucher_name || null,
+      voucherType: num(row.voucher_type),
+      rewardType: num(row.reward_type),
+      percentage: num(row.percentage),
+      discountAmount: num(row.discount_amount),
+      minBasketPrice: num(row.min_basket_price),
+      maxPrice: num(row.max_price),
+      startTime: num(row.start_time),
+      endTime: num(row.end_time),
+      usageQuantity: num(row.usage_quantity),
+      currentUsage: num(row.current_usage),
+    }));
+  }
+
+  /** 商品近 30 天联盟成交汇总（官方 Affiliate Conversion 明细）。 */
+  async itemAffiliateSummary(shopId, itemId) {
+    const sql = `
+      SELECT COUNT(DISTINCT ac.order_sn)::int AS orders,
+             COALESCE(SUM((it->>'qty')::numeric), 0)::int AS units,
+             COALESCE(SUM((it->>'item_brand_commission')::numeric), 0)::numeric AS commission
+        FROM shopee_affiliate_conversion ac
+        CROSS JOIN LATERAL jsonb_array_elements(COALESCE(ac.items, '[]'::jsonb)) it
+       WHERE ac.shop_id = $1
+         AND (it->>'item_id')::bigint = $2
+         AND ac.event_date >= CURRENT_DATE - 29
+    `;
+    const result = await this.pool.query(sql, [shopId, itemId]);
+    const row = (result.rows && result.rows[0]) || {};
+    return {
+      orders: Number(row.orders || 0),
+      units: Number(row.units || 0),
+      commission: row.commission === null || row.commission === undefined ? null : Number(row.commission),
+    };
+  }
+
+  /**
    * 每家店的商品概览：多少个商品、多少个在线、多少 SKU、库存多少、最近同步到什么时候。
    */
   async shopSummaries({ shopIds }) {
@@ -939,6 +1073,32 @@ class ProductManagementRepository {
     } catch (error) {
       ratings = officialRating(extra);
     }
+    // ★ 广告表现 / 折扣 / 优惠券 / 联盟成交（均为官方接口已入库数据），失败不影响详情主体。
+    let ads = null;
+    try {
+      const adsMap = await this.latestAds([sid], [iid]);
+      ads = adsMap.get(`${sid}:${iid}`) || null;
+    } catch (error) {
+      ads = null;
+    }
+    let discounts = [];
+    try {
+      discounts = await this.itemDiscounts(sid, iid);
+    } catch (error) {
+      discounts = [];
+    }
+    let vouchers = [];
+    try {
+      vouchers = await this.itemVouchers(sid, iid);
+    } catch (error) {
+      vouchers = [];
+    }
+    let affiliate = null;
+    try {
+      affiliate = await this.itemAffiliateSummary(sid, iid);
+    } catch (error) {
+      affiliate = null;
+    }
     return {
       shopId: Number(row.shop_id),
       itemId: Number(row.item_id),
@@ -1005,6 +1165,10 @@ class ProductManagementRepository {
       stockTotal: stocks.length ? stocks.reduce((sum, value) => sum + value, 0) : null,
       performance,
       ratings,
+      ads,
+      discounts,
+      vouchers,
+      affiliate,
     };
   }
 }

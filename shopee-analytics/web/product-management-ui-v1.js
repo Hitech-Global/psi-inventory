@@ -885,6 +885,7 @@
 
     // 经营表现：订单口径（全渠道近7天）+ AMS 联盟口径 + 卖家中心口径，缺数据就是「—」。
     const perf = item.performance;
+    const affiliate = item.affiliate;
     const pct = v => (v !== null && v !== undefined ? `${(Number(v) * 100).toFixed(1)}%` : '—');
     const perfSection = perf ? `
       <section class="product-detail-section">
@@ -912,6 +913,9 @@
           ${detailFact('销售额', perf.amsSales !== null && perf.amsSales !== undefined
             ? escapeHtml(formatPrice(perf.amsSales, currency))
             : (perf.trafficSales !== null && perf.trafficSales !== undefined ? escapeHtml(formatPrice(perf.trafficSales, currency)) : '—'))}
+          ${detailFact('联盟成交订单（近30天）', affiliate ? escapeHtml(formatNumber(affiliate.orders)) : '—')}
+          ${detailFact('联盟成交件数（近30天）', affiliate ? escapeHtml(formatNumber(affiliate.units)) : '—')}
+          ${detailFact('联盟品牌佣金（近30天）', affiliate && affiliate.commission !== null ? escapeHtml(formatPrice(affiliate.commission, currency)) : '—')}
         </div>
         <p class="content-meta product-detail-perf-note">近7天销量 / 订单数来自官方订单接口（全渠道，不含已取消/未付款订单）；累计销量 / 浏览量 / 点赞数来自官方商品扩展信息（get_item_extra_info，平台累计口径）；联盟销量 / 订单 / 点击 / ROI 来自联盟营销（AMS）官方接口；曝光 / 加购 / 转化率来自卖家中心导出。各口径独立，缺失显示「—」。</p>
       </section>` : '';
@@ -948,6 +952,72 @@
         })()
       : '';
 
+    // 广告表现（官方 Ads 接口，商品级近 7 天汇总）
+    const ads = item.ads;
+    const adsSection = ads && ((ads.impressions || 0) > 0 || (ads.clicks || 0) > 0 || (ads.expense || 0) > 0)
+      ? `<section class="product-detail-section">
+          <h3>广告表现 <span class="content-meta">近7天${ads.latestDate ? ` · 最近 ${escapeHtml(ads.latestDate.slice(5))}` : ''}</span></h3>
+          <div class="product-detail-facts">
+            ${detailFact('广告曝光', escapeHtml(formatNumber(ads.impressions)))}
+            ${detailFact('广告点击', escapeHtml(formatNumber(ads.clicks)))}
+            ${detailFact('广告点击率', pct(ads.ctr))}
+            ${detailFact('广告花费', escapeHtml(formatPrice(ads.expense, currency)))}
+            ${detailFact('广告 GMV', escapeHtml(formatPrice(ads.broadGmv, currency)))}
+            ${detailFact('广告订单', escapeHtml(formatNumber(ads.broadOrders)))}
+            ${detailFact('直接订单', escapeHtml(formatNumber(ads.directOrders)))}
+            ${detailFact('ROAS', ads.roas !== null && ads.roas !== undefined ? escapeHtml(Number(ads.roas).toFixed(2)) : '—')}
+          </div>
+          <p class="content-meta product-detail-perf-note">来自官方广告接口的商品级近 7 天汇总（广告推广口径，不含自然流量）；曝光/点击/花费/GMV/订单均为广告带来的结果。</p>
+        </section>` : '';
+
+    // 折扣活动（官方 Discount 接口，进行中/待开始）
+    const discounts = Array.isArray(item.discounts) ? item.discounts : [];
+    const discountSection = discounts.length ? `
+      <section class="product-detail-section">
+        <h3>折扣活动 <span class="content-meta">${discounts.length} 条</span></h3>
+        <div class="product-detail-table-wrap">
+          <table class="product-detail-sku-table">
+            <thead><tr><th>折扣名称</th><th>规格</th><th>状态</th><th class="num">原价</th><th class="num">折后价</th><th>开始</th><th>结束</th></tr></thead>
+            <tbody>${discounts.map(d => `<tr>
+              <td>${escapeHtml(d.discountName || '—')}</td>
+              <td>${d.modelId && Number(d.modelId) > 0 ? `规格 ${escapeHtml(String(d.modelId))}` : '默认'}</td>
+              <td>${escapeHtml(d.status === 'ongoing' ? '进行中' : (d.status === 'upcoming' ? '未开始' : (d.status || '—')))}</td>
+              <td class="num">${formatPrice(d.originalPrice, currency)}</td>
+              <td class="num">${formatPrice(d.promotionPrice, currency)}</td>
+              <td>${formatTime(d.startTime)}</td>
+              <td>${formatTime(d.endTime)}</td>
+            </tr>`).join('')}</tbody>
+          </table>
+        </div>
+        <p class="content-meta product-detail-perf-note">来自官方折扣接口（get_discount_list / get_discount 的 item 列表）。</p>
+      </section>` : '';
+
+    // 可用优惠券（官方 Voucher 接口，商品关联的未过期券）
+    const vouchers = Array.isArray(item.vouchers) ? item.vouchers : [];
+    const voucherSection = vouchers.length ? `
+      <section class="product-detail-section">
+        <h3>可用优惠券 <span class="content-meta">${vouchers.length} 张</span></h3>
+        <div class="product-detail-table-wrap">
+          <table class="product-detail-sku-table">
+            <thead><tr><th>券名称</th><th>券码</th><th>优惠</th><th class="num">最低消费</th><th>结束时间</th><th class="num">已用 / 总量</th></tr></thead>
+            <tbody>${vouchers.map(v => {
+              const benefit = v.percentage !== null && v.percentage !== undefined && Number(v.percentage) > 0
+                ? `${escapeHtml(String(v.percentage))}%`
+                : (v.discountAmount !== null && v.discountAmount !== undefined ? formatPrice(v.discountAmount, currency) : '—');
+              return `<tr>
+              <td>${escapeHtml(v.name || '—')}</td>
+              <td>${escapeHtml(v.code || '—')}</td>
+              <td>${benefit}</td>
+              <td class="num">${formatPrice(v.minBasketPrice, currency)}</td>
+              <td>${formatTime(v.endTime)}</td>
+              <td class="num">${escapeHtml(formatNumber(v.currentUsage))} / ${escapeHtml(formatNumber(v.usageQuantity))}</td>
+            </tr>`;
+            }).join('')}</tbody>
+          </table>
+        </div>
+        <p class="content-meta product-detail-perf-note">来自官方优惠券接口（get_voucher_list / get_voucher），仅列出未过期且关联该商品的券。</p>
+      </section>` : '';
+
     body.innerHTML = `
       ${gallery}
       <section class="product-detail-section">
@@ -956,6 +1026,9 @@
       </section>
       ${promoSection}
       ${promotionsSection}
+      ${discountSection}
+      ${voucherSection}
+      ${adsSection}
       ${skuSection}
       ${wholesaleSection}
       ${attrSection}
