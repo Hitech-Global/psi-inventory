@@ -810,6 +810,13 @@
       ['日均销售额', formatMoney(ratio(summary.sales, summary.activeDays), currency)],
       ['佣金率', formatPercent(ratio(summary.commission, summary.sales))],
     ];
+    // 内容明细来自平台「内容表现」接口：只有成交经由平台收录的视频/直播内容归因时才会有内容行。
+    // 达人通过站外渠道、推广直链或未挂载内容的推广成交时，平台不会下发内容明细——并非同步遗漏。
+    const emptyContentHtml = `<div class="affiliate-history-empty-content">
+      <div class="affiliate-history-empty-title">暂无关联内容</div>
+      <p>该达人本周期有 ${escapeHtml(formatNumber(summary.orders))} 笔合作成交，但 Shopee 未下发对应的视频或直播内容明细。</p>
+      <p class="affiliate-history-empty-note">原因：Shopee 的「内容表现」数据只记录经由平台收录的视频/直播内容产生归因的成交。若成交来自站外渠道（如 Facebook）、达人推广直链或未挂载内容的推广，就不会生成内容行。这属于平台数据口径，并非同步遗漏；成交金额与订单仍可在上方指标及「成交来源」中查看。</p>
+    </div>`;
     const contentCards = contents.length ? contents.map(item => {
       const title = item.title || `内容 ${item.contentId || ''}`.trim();
       const range = item.firstDate && item.lastDate ? `${item.firstDate} ~ ${item.lastDate}` : '';
@@ -831,12 +838,7 @@
           </div>
         </div>
       </article>`;
-    }).join('') : `<p class="empty">${conversions.some(row => {
-      const channel = String(row.channel || '').toLowerCase();
-      return channel && !channel.includes('shopeevideo') && !channel.includes('livestream') && !channel.includes('shopeelive');
-    })
-      ? '该达人的成交来自站外渠道，Shopee 未提供对应的视频或直播内容编号。'
-      : '这个达人在库里还没有关联到内容（内容明细按达人账号关联）。'}</p>`;
+    }).join('') : emptyContentHtml;
     const conversionRows = conversions.map(row => {
       const range = row.firstDate && row.lastDate ? `${row.firstDate} ~ ${row.lastDate}` : '—';
       return `<tr><td>${escapeHtml(channelLabel(row.channel))}</td><td class="num">${escapeHtml(formatNumber(row.orders))}</td><td class="num">${escapeHtml(formatMoney(row.commission, currency))}</td><td>${escapeHtml(range)}</td></tr>`;

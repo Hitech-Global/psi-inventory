@@ -112,4 +112,21 @@ test('CSS：主指标突出、口径折叠、合计行吸底、响应式两列',
   assert.match(css, /\.affiliate-history-total td\{[^}]*position:sticky;bottom:0/, '合计行吸底');
   assert.match(css, /\.affiliate-history-body \.table-wrap--cards\{max-height:none/, '内容卡片区无固定高度');
   assert.match(css, /@media\(max-width:680px\)\{[\s\S]*?\.affiliate-history-hero-kpis\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)\}/, '小屏主指标两列');
+  assert.match(css, /\.affiliate-history-empty-content\{[^}]*border:1px dashed/, '空内容说明用虚线框突出');
+});
+
+test('空内容：有成交但无内容时给出平台口径说明，而非含糊占位', async () => {
+  const { window, nodes } = vmSandbox({ ...payload, contents: [] });
+  window.ShopeeShopContent.openPartnerHistory({
+    getAttribute(name) { return ({ 'data-shop-id': '1', 'data-affiliate-username': 'budi' })[name] || null; },
+  });
+  await new Promise(r => setImmediate(r));
+  const body = nodes.get('#affiliatePartnerHistoryBody').innerHTML;
+  assert.match(body, /class="affiliate-history-empty-content"/, '须渲染结构化空状态，而非旧 .empty 占位');
+  assert.match(body, /暂无关联内容/, '须有明确标题');
+  assert.match(body, /内容表现.*只记录经由平台收录的视频\/直播内容产生归因的成交/, '须说明平台口径');
+  assert.match(body, /站外渠道.*达人推广直链或未挂载内容/, '须列举未下发内容的常见原因');
+  assert.match(body, /并非同步遗漏/, '须澄清不是同步丢失');
+  assert.match(body, /3 笔合作成交/, '须带出该达人的成交笔数');
+  assert.ok(!body.includes('这个达人在库里还没有关联到内容'), '不应再出现旧的含糊文案');
 });
