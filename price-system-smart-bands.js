@@ -57,4 +57,6 @@ function buildPriceBandGroups(rows, boundaries) {
   }
   return { groups, unpriced };
 }
-module.exports = { recommendPriceBands, recommendCategoryPriceBands, classifyPriceBand, validatePriceBands, buildPriceBandGroups };
+const api = { recommendPriceBands, recommendCategoryPriceBands, classifyPriceBand, validatePriceBands, buildPriceBandGroups };
+if (typeof module !== 'undefined' && module.exports) module.exports = api;
+if (typeof window !== 'undefined') window.PSPriceBands = api;
