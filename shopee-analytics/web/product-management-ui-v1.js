@@ -114,7 +114,9 @@
       : (perf.itemsSold !== null && perf.itemsSold !== undefined ? formatNumber(perf.itemsSold) : '—');
     const views = perf.pageViews !== null && perf.pageViews !== undefined
       ? formatNumber(perf.pageViews)
-      : (perf.visitors !== null && perf.visitors !== undefined ? formatNumber(perf.visitors) : '—');
+      : (perf.visitors !== null && perf.visitors !== undefined
+        ? formatNumber(perf.visitors)
+        : (perf.officialViews !== null && perf.officialViews !== undefined ? formatNumber(perf.officialViews) : '—'));
     const cvr = perf.conversionRate !== null && perf.conversionRate !== undefined
       ? `${(Number(perf.conversionRate) * 100).toFixed(1)}%` : '—';
     const date = hasOrders
@@ -137,10 +139,11 @@
       return '<td class="num"><span class="content-sub">—</span></td>';
     }
     const star = r.ratingStar !== null && r.ratingStar !== undefined
-      ? `★ ${escapeHtml(Number(r.ratingStar).toFixed(1))}` : '—';
+      ? `★ ${escapeHtml(Number(r.ratingStar).toFixed(1))}` : '暂无评价';
     const count = r.ratingCount !== null && r.ratingCount !== undefined
       ? `${escapeHtml(formatNumber(r.ratingCount))} 条` : '—';
-    const src = r.source ? `<small class="content-sub">${escapeHtml(r.source)}</small>` : '';
+    const srcLabel = r.source === 'shopee_official' ? '官方' : r.source;
+    const src = srcLabel ? `<small class="content-sub">${escapeHtml(srcLabel)}</small>` : '';
     return `<td class="num"><span class="perf-cell">
       <span class="perf-main">${star}</span>
       <small class="content-sub">${escapeHtml(count)}</small>${src}
@@ -896,7 +899,11 @@
             : (perf.trafficClicks !== null && perf.trafficClicks !== undefined ? escapeHtml(formatNumber(perf.trafficClicks)) : '—'))}
           ${detailFact('浏览量', perf.pageViews !== null && perf.pageViews !== undefined
             ? escapeHtml(formatNumber(perf.pageViews))
-            : (perf.visitors !== null && perf.visitors !== undefined ? escapeHtml(formatNumber(perf.visitors)) : '—'))}
+            : (perf.visitors !== null && perf.visitors !== undefined
+              ? escapeHtml(formatNumber(perf.visitors))
+              : (perf.officialViews !== null && perf.officialViews !== undefined ? escapeHtml(formatNumber(perf.officialViews)) : '—')))}
+          ${detailFact('累计销量（件）', perf.officialSale !== null && perf.officialSale !== undefined ? escapeHtml(formatNumber(perf.officialSale)) : '—')}
+          ${detailFact('点赞数', perf.officialLikes !== null && perf.officialLikes !== undefined ? escapeHtml(formatNumber(perf.officialLikes)) : '—')}
           ${detailFact('曝光量', perf.impressions !== null && perf.impressions !== undefined ? escapeHtml(formatNumber(perf.impressions)) : '—')}
           ${detailFact('加购件数', perf.addToCart !== null && perf.addToCart !== undefined ? escapeHtml(formatNumber(perf.addToCart)) : '—')}
           ${detailFact('点击率（CTR）', pct(perf.ctr))}
@@ -906,7 +913,7 @@
             ? escapeHtml(formatPrice(perf.amsSales, currency))
             : (perf.trafficSales !== null && perf.trafficSales !== undefined ? escapeHtml(formatPrice(perf.trafficSales, currency)) : '—'))}
         </div>
-        <p class="content-meta product-detail-perf-note">近7天销量 / 订单数来自官方订单接口（全渠道，不含已取消/未付款订单）；联盟销量 / 订单 / 点击 / ROI 来自联盟营销（AMS）官方接口；浏览 / 曝光 / 加购 / 转化率来自卖家中心导出（开放平台不提供访客行为数据）。各口径独立，缺失显示「—」。</p>
+        <p class="content-meta product-detail-perf-note">近7天销量 / 订单数来自官方订单接口（全渠道，不含已取消/未付款订单）；累计销量 / 浏览量 / 点赞数来自官方商品扩展信息（get_item_extra_info，平台累计口径）；联盟销量 / 订单 / 点击 / ROI 来自联盟营销（AMS）官方接口；曝光 / 加购 / 转化率来自卖家中心导出。各口径独立，缺失显示「—」。</p>
       </section>` : '';
 
     // 商品评价（第三方聚合服务）：官方 Seller API 不提供商品级评价数据。
@@ -926,7 +933,7 @@
           }).join('');
           const hasBreakdown = b.some(v => v !== null && v !== undefined);
           return `<section class="product-detail-section">
-            <h3>商品评价 <span class="content-meta">${rating.source ? escapeHtml(rating.source) : '第三方聚合'}${rating.syncedAt ? ` · ${escapeHtml(String(rating.syncedAt).slice(0, 10))}` : ''}</span></h3>
+            <h3>商品评价 <span class="content-meta">${rating.source ? escapeHtml(rating.source === 'shopee_official' ? '官方 get_item_extra_info' : rating.source) : '第三方聚合'}${rating.syncedAt ? ` · ${escapeHtml(String(rating.syncedAt).slice(0, 10))}` : ''}</span></h3>
             <div class="product-detail-facts">
               ${detailFact('平均评分', rating.ratingStar !== null && rating.ratingStar !== undefined
                 ? `★ ${escapeHtml(Number(rating.ratingStar).toFixed(1))} / 5` : '—')}
@@ -934,7 +941,9 @@
                 ? `${escapeHtml(formatNumber(rating.ratingCount))} 条` : '—')}
             </div>
             ${hasBreakdown ? `<div class="rating-breakdown">${bars}</div>` : ''}
-            <p class="content-meta product-detail-perf-note">商品级评价数据来自第三方聚合服务（Shopee 官方 Seller API 不提供商品评价）。未配置服务或未拉到数据显示「—」。</p>
+            <p class="content-meta product-detail-perf-note">${rating.source === 'shopee_official'
+              ? '平均评分与评价总数来自官方商品扩展信息接口（get_item_extra_info）；官方不提供星级分布，故不显示分布条。'
+              : '商品级评价数据来自第三方聚合服务（Shopee 官方 Seller API 不提供商品评价）。未配置服务或未拉到数据显示「—」。'}</p>
           </section>`;
         })()
       : '';

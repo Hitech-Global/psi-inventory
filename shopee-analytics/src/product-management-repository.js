@@ -217,9 +217,52 @@ function emptyPerformanceSnapshot() {
     roi: null, estCommission: null, totalBuyers: null, newBuyers: null,
     pageViews: null, visitors: null, impressions: null, trafficClicks: null,
     ctr: null, addToCart: null, addToCartRate: null, conversionRate: null, likes: null,
+    // 官方 get_item_extra_info（累计口径）：销量/浏览/点赞
+    officialSale: null, officialViews: null, officialLikes: null, extraSyncedAt: null,
     orderUnits: 0, orderCount: 0,
     orderWindowStart: win.start, orderWindowEnd: win.end,
   };
+}
+
+/** 把官方扩展信息（累计销量/浏览/点赞）并进经营指标快照。 */
+function attachExtra(perf, extra) {
+  if (!extra) return perf;
+  return {
+    ...perf,
+    officialSale: extra.sale,
+    officialViews: extra.views,
+    officialLikes: extra.likes,
+    extraSyncedAt: extra.syncedAt,
+  };
+}
+
+/**
+ * 官方评分/评价数 → 与 latestRatings 同结构。
+ * ★ rating_star 为 0 且 comment_count 为 0 表示真的没有评价：给 0 条，
+ *   评分留 null（不拿 0.0 星冒充）。
+ */
+function officialRating(extra) {
+  if (!extra || extra.commentCount === null || extra.commentCount === undefined) return null;
+  const count = Number(extra.commentCount);
+  const star = extra.ratingStar !== null && extra.ratingStar !== undefined && Number(extra.ratingStar) > 0
+    ? Number(extra.ratingStar) : null;
+  return {
+    ratingStar: count > 0 ? star : null,
+    ratingCount: count,
+    breakdown: null,
+    source: 'shopee_official',
+    site: null,
+    syncedAt: extra.syncedAt || null,
+  };
+}
+
+/** 优先官方评价；官方没有该商品记录时退回第三方服务的数据。 */
+function pickRatings(official, thirdParty) {
+  if (official && (official.ratingCount === null || official.ratingCount > 0 || official.ratingStar !== null)) {
+    return official;
+  }
+  if (thirdParty) return thirdParty;
+  return official || null;
 }
 
 class ProductManagementRepository {
@@ -340,8 +383,46 @@ class ProductManagementRepository {
   }
 
   /**
+   * 批量取官方商品扩展信息（get_item_extra_info）：
+   * sale（累计销量）/ views（浏览量）/ likes（点赞）/ rating_star / comment_count。
+   * ★ 缺数据的商品不进 Map。
+   */
+  async latestExtra(shopIds = [], itemIds = []) {
+    const shops = (shopIds || []).map(Number).filter(Number.isSafeInteger);
+    if (!shops.length) return new Map();
+    const items = (itemIds || []).map(Number).filter(Number.isSafeInteger);
+    const params = [shops];
+    let itemClause = '';
+    if (items.length) {
+      params.push(items);
+      itemClause = ' AND item_id = ANY($2::bigint[])';
+    }
+    const sql = `
+      SELECT shop_id, item_id, sale, views, likes, rating_star, comment_count, synced_at
+        FROM shopee_product_extra
+       WHERE shop_id = ANY($1::bigint[])${itemClause}
+    `;
+    const result = await this.pool.query(sql, params);
+    const map = new Map();
+    const num = v => (v === null || v === undefined ? null : Number(v));
+    for (const row of result.rows) {
+      map.set(`${Number(row.shop_id)}:${Number(row.item_id)}`, {
+        sale: num(row.sale),
+        views: num(row.views),
+        likes: num(row.likes),
+        ratingStar: num(row.rating_star),
+        commentCount: num(row.comment_count),
+        syncedAt: row.synced_at ? new Date(row.synced_at).toISOString() : null,
+      });
+    }
+    return map;
+  }
+
+  /**
    * 批量取商品级评价数/评分，按 (shopId, itemId) 归并成 Map。
-   * ★ 数据来自第三方聚合服务（shopee_product_reviews），官方 Seller API 不提供商品级评价。
+   * ★ 数据来自 shopee_product_reviews（第三方聚合服务，填写了 token 才有）。
+   *   商品级评价的官方来源是 get_item_extra_info（见 latestExtra）；调用方用
+   *   pickRatings() 让官方优先，这里的数据作为补充。
    *   没有数据的商品不在 Map 里 —— 上层显示「—」，不编造。
    */
   async latestRatings(shopIds = [], itemIds = []) {
@@ -528,6 +609,16 @@ class ProductManagementRepository {
       ids,
       rowsResult.rows.map(row => Number(row.item_id)),
     );
+    // ★ 商品扩展信息（官方 get_item_extra_info）：累计销量/浏览/点赞/评分/评价数。
+    let extraMap = new Map();
+    try {
+      extraMap = await this.latestExtra(
+        ids,
+        rowsResult.rows.map(row => Number(row.item_id)),
+      );
+    } catch (error) {
+      extraMap = new Map();
+    }
     // ★ 商品评价（第三方服务）：表可能尚未建/未配置，失败不影响列表主体。
     let ratingMap = new Map();
     try {
@@ -540,7 +631,10 @@ class ProductManagementRepository {
     }
 
     return {
-      rows: rowsResult.rows.map(row => ({
+      rows: rowsResult.rows.map(row => {
+        const key = `${Number(row.shop_id)}:${Number(row.item_id)}`;
+        const extra = extraMap.get(key) || null;
+        return {
         shopId: Number(row.shop_id),
         itemId: Number(row.item_id),
         itemName: row.item_name || null,
@@ -557,8 +651,8 @@ class ProductManagementRepository {
           ? null : Number(row.out_of_stock_sku_count),
         priceMin: row.price_min === null || row.price_min === undefined ? null : Number(row.price_min),
         priceMax: row.price_max === null || row.price_max === undefined ? null : Number(row.price_max),
-        performance: perfMap.get(`${Number(row.shop_id)}:${Number(row.item_id)}`) || emptyPerformanceSnapshot(),
-        ratings: ratingMap.get(`${Number(row.shop_id)}:${Number(row.item_id)}`) || null,
+        performance: attachExtra(perfMap.get(key) || emptyPerformanceSnapshot(), extra),
+        ratings: pickRatings(officialRating(extra), ratingMap.get(key) || null),
         models: (Array.isArray(row.models) ? row.models : []).map(model => ({
           modelId: model.modelId === null || model.modelId === undefined ? null : Number(model.modelId),
           modelName: model.modelName || null,
@@ -566,7 +660,8 @@ class ProductManagementRepository {
           currentPrice: model.currentPrice === null || model.currentPrice === undefined ? null : Number(model.currentPrice),
           stock: model.stock === null || model.stock === undefined ? null : Number(model.stock),
         })),
-      })),
+        };
+      }),
       total: Number((totalResult.rows[0] || {}).total || 0),
     };
   }
@@ -820,21 +915,29 @@ class ProductManagementRepository {
     const inflatedEntry = priceInfo.find(price => price.inflatedPrice !== null && price.currentPrice !== null && price.inflatedPrice !== price.currentPrice)
       || priceInfo.find(price => price.inflatedPrice !== null) || null;
     const purchaseLimitInfo = base.purchase_limit_info && typeof base.purchase_limit_info === 'object' ? base.purchase_limit_info : null;
+    // ★ 官方扩展信息（累计销量/浏览/点赞/评分/评价数），失败不影响详情主体。
+    let extra = null;
+    try {
+      const extraMap = await this.latestExtra([sid], [iid]);
+      extra = extraMap.get(`${sid}:${iid}`) || null;
+    } catch (error) {
+      extra = null;
+    }
     // ★ 最近一天的经营指标（AMS + 卖家中心），失败不影响详情主体。
     let performance = null;
     try {
       const perfMap = await this.latestPerformance([sid], [iid]);
-      performance = perfMap.get(`${sid}:${iid}`) || emptyPerformanceSnapshot();
+      performance = attachExtra(perfMap.get(`${sid}:${iid}`) || emptyPerformanceSnapshot(), extra);
     } catch (error) {
-      performance = null;
+      performance = extra ? attachExtra(emptyPerformanceSnapshot(), extra) : null;
     }
-    // ★ 商品评价（第三方服务），失败不影响详情主体。
+    // ★ 商品评价：官方 get_item_extra_info 优先，第三方服务兜底。
     let ratings = null;
     try {
       const ratingMap = await this.latestRatings([sid], [iid]);
-      ratings = ratingMap.get(`${sid}:${iid}`) || null;
+      ratings = pickRatings(officialRating(extra), ratingMap.get(`${sid}:${iid}`) || null);
     } catch (error) {
-      ratings = null;
+      ratings = officialRating(extra);
     }
     return {
       shopId: Number(row.shop_id),

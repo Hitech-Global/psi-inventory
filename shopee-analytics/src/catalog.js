@@ -14,6 +14,13 @@ const ENDPOINTS = Object.freeze({
   productBaseInfo: { app: 'ADS', method: 'GET', path: '/api/v2/product/get_item_base_info' },
   productModels: { app: 'ADS', method: 'GET', path: '/api/v2/product/get_model_list' },
   productPromotions: { app: 'ADS', method: 'GET', path: '/api/v2/product/get_item_promotion' },
+  // ★ 商品扩展信息（2026-12-18 实测，ADS/PRODUCT/MARKETING 三类 token 都通）：
+  //   /api/v2/product/get_item_extra_info 一次最多 50 个 item_id，返回
+  //   sale（累计销量）/ views（浏览量）/ likes（点赞）/ rating_star（平均评分）
+  //   / comment_count（评价数）。
+  //   ★ 这是**官方**的商品级评分与评价数来源 —— 不需要第三方 token。
+  //   ★ 注意：sale / views 是平台累计口径，不是「近7天」；界面标注单独口径。
+  productExtraInfo: { app: 'ADS', method: 'GET', path: '/api/v2/product/get_item_extra_info' },
   // ★ 商品管理（Product Management，Live 2058445）这一类的商品接口 ——
   //   它管的是**商品本身**：商品列表、刊登状态、类目、SKU 价格与库存。
   //   ★ 与上面那几个 ADS 类接口的区别 ——
@@ -227,6 +234,7 @@ const SYNC_POLICY = Object.freeze({
   productBaseInfo: { minutes: 360 },
   productModels: { minutes: 360 },
   productPromotions: { minutes: 60 },
+  productExtraInfo: { minutes: 360 },
   orders: { minutes: 15, refreshDays: 15 },
   vouchers: { minutes: 60 },
   discounts: { minutes: 60 },

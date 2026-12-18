@@ -155,6 +155,54 @@ test('样式：经营指标列与详情说明有样式', () => {
   assert.ok(/min-width:1600px/.test(styles), '表格总宽含经营指标列与评价列');
 });
 
+test('商品扩展信息（官方 get_item_extra_info）：累计销量/浏览/点赞/评分/评价数', async () => {
+  const schema = read('schema-product-extra.sql');
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS shopee_product_extra/);
+  assert.match(schema, /rating_star\s+NUMERIC/);
+  assert.match(schema, /comment_count\s+BIGINT/);
+  assert.match(schema, /PRIMARY KEY \(shop_id, item_id\)/);
+  assert.ok(read('scripts/apply-schema.cjs').includes('schema-product-extra.sql'), 'apply-schema 注册扩展信息表');
+  const { ENDPOINTS } = require('../src/catalog');
+  assert.equal(ENDPOINTS.productExtraInfo.path, '/api/v2/product/get_item_extra_info');
+  const sync = read('scripts/sync-product-extra.cjs');
+  assert.match(sync, /productExtraInfo\.path/, '调用官方扩展信息接口');
+  assert.match(sync, /item_id_list/, '批量传 item_id_list');
+  assert.match(sync, /ON CONFLICT \(shop_id, item_id\) DO UPDATE/, '幂等 upsert');
+
+  const pool = {
+    async query(sql) {
+      if (sql.includes('AS total')) return { rows: [{ total: 1 }] };
+      if (sql.includes('shopee_product_extra')) {
+        return { rows: [{
+          shop_id: 1, item_id: 2, sale: 149, views: 804, likes: 227,
+          rating_star: '4.93', comment_count: 15, synced_at: new Date('2026-12-18T00:00:00Z'),
+        }] };
+      }
+      if (sql.includes('shopee_product_performance_daily')) return { rows: [] };
+      if (sql.includes('shopee_product_reviews')) return { rows: [] };
+      return { rows: [{
+        shop_id: 1, item_id: 2, item_name: 'M711', item_sku: 'M711W', item_status: 'NORMAL',
+        category_id: 1, category_name: null, image_urls: [], update_time: null,
+        synced_at: new Date('2026-12-18T00:00:00Z'), sku_count: 1, stock_total: 10,
+        out_of_stock_sku_count: 0, price_min: '559', price_max: '559', models: [],
+      }] };
+    },
+  };
+  const repo = new ProductManagementRepository({ pool });
+  const result = await repo.listItems({ shopIds: [1], limit: 20, offset: 0 });
+  const row = result.rows[0];
+  assert.equal(row.performance.officialSale, 149, '累计销量');
+  assert.equal(row.performance.officialViews, 804, '官方浏览量');
+  assert.equal(row.performance.officialLikes, 227, '点赞数');
+  assert.ok(row.ratings, '官方评分已附加');
+  assert.equal(row.ratings.ratingStar, 4.93, '平均评分');
+  assert.equal(row.ratings.ratingCount, 15, '评价数');
+  assert.equal(row.ratings.source, 'shopee_official', '来源标记为官方');
+  assert.match(ui, /officialViews/, '列表浏览量回落到官方 views');
+  assert.match(ui, /officialSale/, '详情展示累计销量');
+  assert.match(ui, /shopee_official/, '评价来源显示为官方');
+});
+
 test('商品评价（第三方聚合服务）：表 / 解析器 / 同步脚本 / 前后端展示', () => {
   // 表结构：商品级评分，官方 Seller API 不提供，来自第三方聚合服务。
   assert.match(schemaReviews, /CREATE TABLE IF NOT EXISTS shopee_product_reviews/, '评价表存在');
