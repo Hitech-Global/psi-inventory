@@ -33,7 +33,7 @@ test('订单统计刷新会同步刷新退货退款，并挂载资源版本', ()
   assert.match(insights, /window\.OrderReturns\?\.load/);
   const html = read('web/index.html');
   assert.match(html, /order-returns-ui-v1\.js\?v=20261218-order-returns/);
-  assert.match(html, /styles\.css\?v=20261218-return-modal/);
+  assert.match(html, /styles\.css\?v=20261218-return-status/);
 });
 
 test('订单退货接口包含权限、日期、状态、搜索与分页', () => {
@@ -96,4 +96,21 @@ test('CSV 导出防公式注入并正确转义引号', () => {
   assert.equal(context.window.OrderReturns.csvCell('=SUM(A1)'), '"\'=SUM(A1)"');
   assert.equal(context.window.OrderReturns.csvCell('a"b'), '"a""b"');
   assert.equal(context.window.OrderReturns.csvCell(null), '""');
+});
+
+test('订单明细表不再单设「退货」列，退货以「状态」列的状态标签展示', () => {
+  const html = read('web/index.html');
+  const shopUi = read('web/shop-orders-ui-v1.js');
+  const css = read('web/styles.css');
+  // 表头只剩 9 列，没有单独的「退货」列；空态也用 9 列。
+  assert.doesNotMatch(html, /<th scope="col">退货<\/th>/);
+  assert.match(html, /<tbody id="ordersListTable"><tr><td class="empty" colspan="9">/);
+  // 有退货的订单在状态格里多挂一个退货状态标签（带订单号，点击看明细）。
+  assert.match(shopUi, /<td class="orders-status-cell"><span class="pill \$\{statusTone\(row\.orderStatus\)\}">/);
+  assert.match(shopUi, /class="pill bad orders-return-pill" data-return-order-sn="\$\{esc\(row\.orderSn\)\}"/);
+  assert.match(shopUi, /closest\('\.orders-return-pill'\)/);
+  assert.match(shopUi, /colspan="9">这个区间没有订单。/);
+  // 旧的独立列样式应当退场，新标签样式存在。
+  assert.doesNotMatch(css, /\.orders-return-link\{/);
+  assert.match(css, /\.orders-return-pill\{/);
 });

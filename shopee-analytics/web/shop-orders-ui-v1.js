@@ -334,24 +334,25 @@
     if (!host) return;
     const rows = (data && data.rows) || [];
     if (!rows.length) {
-      host.innerHTML = '<tr><td class="empty" colspan="10">这个区间没有订单。</td></tr>';
+      host.innerHTML = '<tr><td class="empty" colspan="9">这个区间没有订单。</td></tr>';
     } else {
       host.innerHTML = rows.map(row => {
+        // ★ 退货不再单占一列：有退货的订单在「状态」列多挂一个退货状态标签，
+        //   和订单状态并排显示；点它仍直接弹该订单的退货明细。
         const returnCount = Number(row.returnCount) || 0;
-        const returnCell = returnCount > 0
-          ? `<button type="button" class="orders-return-link" data-return-order-sn="${esc(row.orderSn)}" title="查看该订单的退货退款明细">退货 ${esc(formatNumber(returnCount))} 笔</button>`
-          : '<span class="orders-return-none">—</span>';
+        const returnPill = returnCount > 0
+          ? `<button type="button" class="pill bad orders-return-pill" data-return-order-sn="${esc(row.orderSn)}" title="该订单有 ${esc(formatNumber(returnCount))} 笔退货，点击查看明细">退货 ${esc(formatNumber(returnCount))} 笔</button>`
+          : '';
         return `<tr>
            <td>${countryHtml(row.currency, data)}</td>
            <td class="mono"><button type="button" class="orders-detail-link" data-order-sn="${esc(row.orderSn)}" data-shop-id="${esc(row.shopId)}" data-shop-name="${esc(row.shopName || '')}" title="查看订单明细与费用拆分">${esc(row.orderSn)}</button></td>
            <td>${esc(row.shopName || row.shopId)}</td>
-           <td><span class="pill ${statusTone(row.orderStatus)}">${esc(statusText(row.orderStatus))}</span></td>
+           <td class="orders-status-cell"><span class="pill ${statusTone(row.orderStatus)}">${esc(statusText(row.orderStatus))}</span>${returnPill}</td>
            <td>${esc(formatDateTime(row.createdAt))}</td>
            <td>${esc(formatDateTime(row.updatedAt))}</td>
            <td class="num">${moneyHtml(row.totalAmount, row.currency, row.totalAmountCny)}</td>
            <td class="num">${esc(formatNumber(row.itemCount))}</td>
            <td class="num">${esc(formatNumber(row.skuCount))}</td>
-           <td>${returnCell}</td>
          </tr>`;
       }).join('');
     }
@@ -974,9 +975,9 @@
     document.querySelector('#ordersNextPage')?.addEventListener('click', () => setPage(currentPage + 1));
     // 事件委托：列表翻页后按钮会重建，绑在 tbody 上才不会被换掉。
     document.querySelector('#ordersListTable')?.addEventListener('click', event => {
-      // 退货标记：直接弹窗看该订单的退货明细（与订单管理卡片同一个弹窗）。
+      // 状态列里的退货标签：直接弹窗看该订单的退货明细（与订单管理卡片同一个弹窗）。
       const returnLink = event.target && typeof event.target.closest === 'function'
-        ? event.target.closest('.orders-return-link')
+        ? event.target.closest('.orders-return-pill')
         : null;
       if (returnLink) {
         const sn = returnLink.dataset.returnOrderSn || '';

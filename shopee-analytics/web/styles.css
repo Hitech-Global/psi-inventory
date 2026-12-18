@@ -4063,7 +4063,7 @@ body[data-density="comfortable"] .view-section .panel{margin-bottom:14px}
 .order-return-item-name{font-size:12px;font-weight:600;color:var(--ink)}
 .order-return-item .order-item-meta{display:inline-flex;gap:8px;font-size:11px;color:var(--ink-2)}
 
-/* 订单统计 · 订单明细表的退货标记列 */
-.orders-return-link{display:inline-flex;align-items:center;height:24px;padding:0 9px;border:1px solid #ffcdc0;border-radius:999px;background:#fff4f1;color:#b42318;font-size:11px;font-weight:600;cursor:pointer;white-space:nowrap}
-.orders-return-link:hover{background:#ffe9e3;border-color:#ffb3a1}
-.orders-return-none{color:#98a2b3}
+/* 订单统计 · 订单明细表「状态」列里的退货状态标签（点击看该订单退货明细） */
+.orders-status-cell .orders-return-pill{margin-left:5px}
+.orders-return-pill{border:0;font-family:inherit;cursor:pointer}
+.orders-return-pill:hover{filter:brightness(.96)}
