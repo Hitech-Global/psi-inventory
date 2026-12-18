@@ -4,7 +4,8 @@
  * 订单地区分布的口径测试。
  *
  * ★ Shopee 只有国家码，TikTok 才有省 —— 省份榜不能凭空生出来。
- * ★ 金额按币种分开；取消单不算营业额；没地区的订单计入 unknown，不丢。
+ * ★ 金额按币种分开；取消单不算营业额；没地区的订单计入 unknown，不丢；
+ *   TikTok 收货地址被清空时按店铺国家回填。
  */
 
 const assert = require('node:assert/strict');
@@ -67,6 +68,35 @@ test('省份榜只来自 TikTok，Shopee 不会凭空长出省份', () => {
   assert.ok(result.provinces.every(row => row.label.includes('·')));
   assert.equal(result.coverage.shopeeOrders, 1);
   assert.equal(result.coverage.tiktokOrders, 2);
+});
+
+test('TikTok 收货地址被平台清空时按店铺国家回填，不再落「未标注地区」', () => {
+  const shop = { regionGroup: 'ROW', shopId: '7494470188527944708', region: 'ID' };
+  const cancelled = tiktokOrder(null, null, 'CANCELLED', 'IDR', 0, 1);
+  cancelled.region_group = shop.regionGroup;
+  cancelled.shop_id = shop.shopId;
+  const result = aggregateOrderRegions({ tiktokRows: [cancelled], tiktokShops: [shop] });
+  const id = result.countries.find(row => row.countryCode === 'ID');
+  assert.ok(id, '应归到印尼而不是未标注');
+  assert.equal(id.orders, 1);
+  assert.equal(id.cancelledOrders, 1);
+  assert.equal(result.countries.some(row => row.countryCode === null), false);
+  assert.equal(result.coverage.tiktokFilledByShopRegion, 1);
+  assert.equal(result.coverage.tiktokWithoutCountry, 0);
+});
+
+test('店铺也没有国家时仍计入「未标注地区」', () => {
+  const row = tiktokOrder(null, null, 'UNPAID', 'IDR', 0, 1);
+  row.region_group = 'ROW';
+  row.shop_id = '7494470188527944708';
+  const result = aggregateOrderRegions({
+    tiktokRows: [row],
+    tiktokShops: [{ regionGroup: 'ROW', shopId: '7494470188527944708', region: null }],
+  });
+  const unknown = result.countries.find(row => row.countryCode === null);
+  assert.equal(unknown.orders, 1);
+  assert.equal(result.coverage.tiktokWithoutCountry, 1);
+  assert.equal(result.coverage.tiktokFilledByShopRegion, 0);
 });
 
 test('没给地区的订单计入「未标注地区」，不丢单', () => {

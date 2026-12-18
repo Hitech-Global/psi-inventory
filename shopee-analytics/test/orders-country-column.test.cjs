@@ -5,7 +5,7 @@
  *
  * 锁四件事：
  *   1. 月度表首列 = 该月涉及的国家标签集合（按真实币种推断，多国去重现行）；
- *   2. 地区榜首列 = 国家标签（国家榜取 countryCode，省份榜取所属 countryCode）；
+ *   2. 地区榜地区列 = 国家标签（国家榜取 countryCode，省份榜取所属 countryCode）；
  *   3. 按天表 / 订单明细表首列 = 国家标签（复用 shop-orders 的 countryHtml）；
  *   4. 月度表金额单元格 CSS 由 inline-flex 改为 block 分行，杜绝溢出到相邻列造成文字叠加。
  *
@@ -35,6 +35,7 @@ function loadInsights() {
     querySelector(sel) {
       if (!nodes.has(sel)) nodes.set(sel, makeNode());
       if (sel === '#ordersRegionLevel') nodes.get(sel).value = 'country';
+      if (sel === '#ordersRegionMetric' && !nodes.get(sel).value) nodes.get(sel).value = 'orders';
       return nodes.get(sel);
     },
   };
@@ -42,18 +43,18 @@ function loadInsights() {
   const sandbox = { window, document, URLSearchParams, console };
   vm.createContext(sandbox);
   vm.runInContext(uiSrc, sandbox, { filename: 'orders-insights-ui-v1.js' });
-  return { api: window.OrdersInsights, nodes };
+  return { api: window.OrdersInsights, nodes, document };
 }
 
-// ── 1. HTML 表头：四类表格都加了「国家」首列 ──────────────
-test('订单统计与地区榜表头都新增国家首列，colspan 同步 +1', () => {
-  assert.match(html, /id="ordersMonthlyTableBody"><tr><td class="empty" colspan="7"/, '月度表空态 colspan 应为 7');
+// ── 1. HTML 表头：订单表保留国家首列，地区榜改为「排名 + 地区」 ─────────
+test('订单统计与地区榜表头接线正确，空态列数同步', () => {
+  assert.match(html, /id="ordersMonthlyTableBody"><tr><td class="empty" colspan="9"/, '月度表空态 colspan 应为 9');
   assert.match(html, /id="ordersRegionRankBody"><tr><td class="empty" colspan="8"/, '地区榜空态 colspan 应为 8');
-  // 四个表头里，「国家」必须紧跟各自第一列表头
   assert.match(html, /<th scope="col">国家<\/th>\s*<th scope="col">月份<\/th>/, '月度表缺国家首列');
   assert.match(html, /<th scope="col">国家<\/th>\s*<th scope="col">日期<\/th>/, '按天表缺国家首列');
   assert.match(html, /<th scope="col">国家<\/th>\s*<th scope="col">订单号<\/th>/, '订单明细表缺国家首列');
-  assert.match(html, /<th scope="col">国家<\/th>\s*<th scope="col">排名<\/th>/, '地区榜缺国家首列');
+  assert.match(html, /<th scope="col">排名<\/th>\s*<th scope="col">地区<\/th>/, '地区榜应为排名 + 地区');
+  assert.match(html, /id="ordersRegionRankMetric"/, '地区榜缺少当前排序指标提示');
 });
 
 // ── 2. 月度表：多国币种 map → 去重国家标签集合 ────────────
@@ -75,8 +76,8 @@ test('月度表首列渲染多国标签集合，去重且映射真实', () => {
   assert.ok(nodes, '沙箱 DOM 就绪');
 });
 
-// ── 3. 地区榜：首列国家标签（真实 countryCode）────────────
-test('地区榜首列按 countryCode 渲染国家标签', async () => {
+// ── 3. 地区榜：排名徽标 + 地区列国家标签（真实 countryCode）──────
+test('地区榜按 countryCode 渲染国家标签，并把排名放在首列', async () => {
   const { api, nodes } = loadInsights();
   api.renderRegions({
     countries: [
@@ -87,10 +88,27 @@ test('地区榜首列按 countryCode 渲染国家标签', async () => {
     coverage: { shopeeOrders: 8, tiktokOrders: 0 },
   });
   const htmlOut = nodes.get('#ordersRegionRankBody').innerHTML;
-  assert.match(htmlOut, /<b>ID<\/b> 印度尼西亚/, '国家榜首列应有 ID 标签');
-  assert.match(htmlOut, /<b>MY<\/b> 马来西亚/, '国家榜首列应有 MY 标签');
-  // 国家标签排在排名数字之前
-  assert.ok(htmlOut.indexOf('orders-country-tag') < htmlOut.indexOf('>1<'), '国家列应在排名列之前');
+  assert.match(htmlOut, /<b>ID<\/b> 印度尼西亚/, '地区列应有 ID 标签');
+  assert.match(htmlOut, /<b>MY<\/b> 马来西亚/, '地区列应有 MY 标签');
+  assert.ok(htmlOut.indexOf('orders-rank-badge') < htmlOut.indexOf('orders-country-tag'), '排名徽标应在地区标签之前');
+  assert.match(nodes.get('#ordersRegionRankMetric').textContent, /按订单量排序/, '应显示当前排序指标');
+});
+
+test('地区榜按所选指标重新排名，并只在该指标列显示占比条', () => {
+  const { api, nodes, document } = loadInsights();
+  document.querySelector('#ordersRegionMetric').value = 'units';
+  api.renderRegions({
+    countries: [
+      { countryCode: 'ID', label: '印度尼西亚', orders: 5, units: 6, revenueOrders: 4, cancelledOrders: 1, moneyByCurrency: { IDR: 100 }, moneyCny: 1, cancelRate: 20 },
+      { countryCode: 'MY', label: '马来西亚', orders: 3, units: 9, revenueOrders: 2, cancelledOrders: 0, moneyByCurrency: { MYR: 50 }, moneyCny: 2, cancelRate: 0 },
+    ],
+    provinces: [],
+    coverage: { shopeeOrders: 8, tiktokOrders: 0 },
+  });
+  const htmlOut = nodes.get('#ordersRegionRankBody').innerHTML;
+  assert.match(nodes.get('#ordersRegionRankMetric').textContent, /按销量排序/, '应显示按销量排序');
+  assert.ok(htmlOut.indexOf('<b>MY</b>') < htmlOut.indexOf('<b>ID</b>'), '销量更高的 MY 应排在前');
+  assert.equal((htmlOut.match(/orders-region-bar/g) || []).length, 2, '每行只在当前排序指标列显示一条占比条');
 });
 
 // ── 4. 按天表 / 订单明细表：复用 countryHtml ───────────────

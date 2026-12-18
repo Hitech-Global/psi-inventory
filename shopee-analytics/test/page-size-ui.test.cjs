@@ -102,9 +102,11 @@ test('订单列表 / 订单管理 / TikTok 订单：请求条数来自状态而�
   assert.doesNotMatch(appJs, /tiktokOrdersState\.pageSize = Number\(data\.pageSize \|\| 50\)/);
 });
 
-test('后端三个分页接口都接受 page_size，且上限覆盖 50', () => {
+test('后端四个分页接口（含退货退款）都接受 page_size，且上限覆盖 50', () => {
   const router = fs.readFileSync(path.join(root, 'src/http-router.js'), 'utf8');
   const sizes = [...router.matchAll(/pageSize = [^\n]*Number\(req\.query\.page_size\)[^\n]*/g)].map(m => m[0]);
-  assert.equal(sizes.length, 3, `应有 3 个分页接口，实际 ${sizes.length}`);
+  // 订单列表 / 订单管理 / TikTok 订单 / 退货退款 四个分页接口；主线后续还可能新增更多。
+  assert.ok(sizes.length >= 4, `至少应有 4 个分页接口，实际 ${sizes.length}`);
+  assert.match(router, /router\.get\('\/order-returns'/);
   for (const line of sizes) assert.match(line, /page_size/);
 });

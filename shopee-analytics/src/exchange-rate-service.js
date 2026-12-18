@@ -147,6 +147,9 @@ function attachCardsCny(result, rateMap) {
       item.unitPriceCny = convertToCny(item.unitPrice, row.currency, rateMap, missing);
       item.originalPriceCny = convertToCny(item.originalPrice, row.currency, rateMap, missing);
     }
+    for (const refund of row.returnSummary?.refunds || []) {
+      refund.amountCny = refund.hasAmount ? convertToCny(refund.amount, refund.currency, rateMap, missing) : null;
+    }
   }
   result.fx = fxMeta(rateMap, missing);
   return result;

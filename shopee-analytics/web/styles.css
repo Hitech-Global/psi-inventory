@@ -2540,6 +2540,10 @@ tbody tr[data-campaign]:hover,.item-table-wrap tbody tr[data-item]:hover,
 
 /* ── 订单管理（卡片式列表）────────────────────────────────────────── */
 .orders-manage-toolbar{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.orders-manage-filter-stack{display:flex;flex-direction:column;gap:8px;min-width:0}
+.orders-return-tabs{padding-bottom:8px;border-bottom:1px solid var(--line-soft)}
+.orders-return-tabs .orders-status-tab.active{background:#fff0ed;border-color:#ffc9bd;color:#b9361d}
+.orders-return-tabs .orders-status-tab.active .orders-status-tab-count{background:rgba(185,54,29,.1)}
 .orders-status-tabs{display:flex;flex-wrap:wrap;gap:6px}
 .orders-status-tab{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 11px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink-2);font-size:12px;font-weight:650;cursor:pointer;white-space:nowrap}
 .orders-status-tab:hover{border-color:#c7c7cc;color:var(--ink)}
@@ -2583,6 +2587,12 @@ tbody tr[data-campaign]:hover,.item-table-wrap tbody tr[data-item]:hover,
 .order-card-flags{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end}
 .order-card-flag{font-size:10.5px;font-weight:650;padding:2px 7px;border-radius:999px;background:#f0f0f2;color:var(--ink-2)}
 .order-card-flag.bad{background:#fff0ed;color:#b9361d}
+.order-card-return-summary{display:flex;flex-direction:column;gap:5px;padding:9px 10px;border:1px solid #ffd8cf;border-radius:10px;background:#fff7f5;text-align:right}
+.order-card-return-title{display:flex;flex-direction:column;align-items:flex-end;gap:3px}
+.order-card-return-title small{font-size:10.5px;color:var(--ink-2)}
+.order-card-return-money{display:flex;flex-direction:column;gap:2px;font-size:11.5px;font-weight:650;color:#a8331c;font-variant-numeric:tabular-nums}
+.order-card-return-money small{font-size:10px;font-weight:500;color:var(--ink-2)}
+.order-card-returns{height:30px;font-size:11px}
 .order-card-detail{margin-top:auto;width:100%}
 .order-card-foot{display:flex;flex-wrap:wrap;gap:6px 18px;padding:9px 14px;border-top:1px solid var(--line-soft);font-size:11px;color:var(--ink-2);background:var(--surface)}
 .order-card-foot b{font-weight:650;color:var(--ink)}
@@ -3921,26 +3931,76 @@ body[data-density="comfortable"] .view-section .panel{margin-bottom:14px}
 @keyframes erpPanelFlash{0%{box-shadow:0 0 0 2px rgba(53,56,205,.45)}100%{box-shadow:0 0 0 2px rgba(53,56,205,0)}}
 @media(prefers-reduced-motion:reduce){.erp-panel-flash{animation:none}}
 
-/* ── 地区排名：与地图左右两栏（地图 320px + 排名自适应）──────────────
-   固定布局下 9 列平分会把销售额 / 国家列挤窄（金额溢到取消率、徽标被裁），
-   所以列宽交给 index.html 的 colgroup 按内容分配；表格 100% 宽、不再设
-   min-width，横向不出现滚动条；金额块级分行（人民币在上、原币在下）。 */
-.orders-region-rank-panel .apps-table-wrap{overflow-x:hidden;overflow-y:auto}
-.orders-region-rank-panel .apps-table{min-width:0}
-.orders-region-rank-panel .apps-table thead th{padding:8px 8px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.orders-region-rank-panel .apps-table tbody td{padding:8px 8px;font-size:12px;vertical-align:middle;overflow:hidden}
-.orders-region-rank-panel .apps-table tbody td:first-child,
-.orders-region-rank-panel .apps-table tbody td:nth-child(3){white-space:nowrap;text-overflow:ellipsis}
-.orders-region-rank-panel .apps-table tbody td:nth-child(2){white-space:nowrap}
-.orders-region-rank-panel .apps-table tbody td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
-.orders-region-rank-panel .apps-table td .fx-cny{display:block;margin-left:0;white-space:nowrap}
-.orders-region-rank-panel .apps-table td .fx-original{display:block;margin-left:0;margin-top:2px;font-size:11px;color:var(--ink-3);white-space:nowrap}
-.orders-region-rank-panel .apps-table td .orders-money-line + .orders-money-line{margin-top:2px}
+/* ── 地区排名：地图可用时左右布局，不可用时榜单独占整行 ─────────────
+   排名与地区合并为紧凑的双层信息，数值列保持右对齐；当前排序指标用
+   迷你条形图强调，取消率用药丸区分风险，金额继续按币种块级分行。 */
+.orders-rank-head{align-items:center;padding:2px 2px 0}
+.orders-rank-head .orders-rank-title{display:flex;align-items:center;gap:8px;min-width:0}
+.orders-rank-head .orders-rank-title h3{margin:0}
+.orders-rank-head .orders-rank-metric{display:inline-flex;align-items:center;min-height:22px;padding:2px 8px;border-radius:999px;background:var(--surface-sunk);color:var(--ink-2);font-size:10.5px;font-weight:600;white-space:nowrap}
+.orders-rank-head>p{flex:1 1 100%;margin:0;color:var(--ink-3);font-size:10.5px;line-height:1.55}
+.orders-region-rank-panel .apps-table-wrap{max-height:520px;overflow-x:auto;overflow-y:auto;border-color:var(--line-soft);border-radius:10px;scrollbar-width:thin}
+.orders-region-rank-panel .apps-table{min-width:760px}
+.orders-region-rank-panel .apps-table thead th{padding:8px 10px;font-size:10.5px;color:var(--ink-3);white-space:nowrap;background:var(--surface-sunk)}
+.orders-region-rank-panel .apps-table thead th.num{text-align:right}
+.orders-region-rank-panel .apps-table tbody td{padding:9px 10px;font-size:12px;vertical-align:middle;border-bottom-color:var(--line-soft)}
+.orders-region-rank-panel .apps-table tbody tr:last-child td{border-bottom:0}
+.orders-region-rank-panel .apps-table tbody tr:hover td{background:#f8f9fb}
+.orders-region-rank-panel .apps-table tbody tr.is-top-rank td{background:#fcfcfd}
+.orders-region-rank-panel .apps-table tbody tr.is-top-rank:hover td{background:#f7f8fa}
+.orders-region-rank-panel .apps-table tbody td.num{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+.orders-region-rank-panel .apps-table tbody td:nth-child(2){white-space:normal}
+.orders-rank-badge{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:8px;background:var(--surface-sunk);color:var(--ink-2);font-size:11px;font-weight:700;font-variant-numeric:tabular-nums}
+.is-top-rank .orders-rank-badge{background:#eef4ff;color:#245fc2}
+.is-top-rank:nth-child(1) .orders-rank-badge{background:#fff3dc;color:#9a6200}
+.is-top-rank:nth-child(2) .orders-rank-badge{background:#eef1f5;color:#596579}
+.is-top-rank:nth-child(3) .orders-rank-badge{background:#f8eee7;color:#99613d}
+.orders-region-primary{display:block;color:var(--ink);font-size:12px;font-weight:600;line-height:1.4}
+.orders-region-secondary{display:block;margin-top:2px;color:var(--ink-3);font-size:10.5px;line-height:1.35}
+.orders-region-secondary .orders-country-tag{font-size:10.5px}
+.orders-region-secondary .orders-country-tag b{min-width:18px;padding:0 4px;font-size:9px}
+.orders-region-value{display:block;color:var(--ink);font-weight:600;line-height:1.35}
+.orders-region-bar{display:block;width:100%;max-width:72px;height:3px;margin:4px 0 0 auto;border-radius:999px;background:var(--line-soft);overflow:hidden}
+.orders-region-bar i{display:block;height:100%;border-radius:inherit;background:var(--accent);opacity:.72}
+.orders-region-rank-panel .apps-table td .fx-cny{display:block;margin-left:0;color:var(--ink);font-weight:650;white-space:nowrap}
+.orders-region-rank-panel .apps-table td .fx-original{display:block;margin-left:0;margin-top:2px;font-size:10.5px;color:var(--ink-3);white-space:nowrap}
+.orders-region-rank-panel .apps-table td .orders-money-line + .orders-money-line{margin-top:1px}
 .orders-region-rank-panel .apps-table td .fx-missing small{display:block;margin-left:0}
+.orders-cancel-rate{display:inline-flex;align-items:center;justify-content:center;min-width:52px;padding:3px 7px;border-radius:999px;font-size:10.5px;font-weight:650;font-variant-numeric:tabular-nums}
+.orders-cancel-rate.is-low{background:#edf7ef;color:#287a3f}
+.orders-cancel-rate.is-medium{background:#fff6e5;color:#966300}
+.orders-cancel-rate.is-high{background:#fff0ed;color:#b42318}
+.orders-cancel-rate.is-na{background:var(--surface-sunk);color:var(--ink-3)}
 .orders-country-tag.is-unknown{color:var(--ink-3);font-size:11px}
-.orders-country-tag.is-unknown b{background:#f0f0f2;color:var(--ink-3)}
+.orders-country-tag.is-unknown b{background:var(--surface-sunk);color:var(--ink-3)}
+.orders-region-grid.is-map-unavailable{grid-template-columns:minmax(0,1fr)}
+.orders-region-grid.is-map-unavailable .orders-map-panel .apps-head,
+.orders-region-grid.is-map-unavailable .orders-map-note{display:none}
+.orders-region-grid.is-map-unavailable .orders-region-map{height:58px;border-radius:8px;background:var(--surface-sunk)}
+.orders-region-grid.is-map-unavailable .orders-map-placeholder{flex-direction:row;gap:10px;padding:12px 16px}
+.orders-region-grid.is-map-unavailable .orders-map-placeholder strong{font-size:12px;white-space:nowrap}
+.orders-region-grid.is-map-unavailable .orders-map-placeholder span{max-width:none;font-size:11px;text-align:left}
 @media(max-width:900px){
-  .orders-region-rank-panel .apps-table-wrap{overflow-x:auto}
+  .orders-region-rank-panel .apps-table{min-width:720px}
+  .orders-rank-head>p{flex-basis:100%}
+}
+@media(max-width:560px){
+  .orders-rank-head .orders-rank-title{flex-wrap:wrap}
+  .orders-region-grid.is-map-unavailable .orders-map-placeholder{align-items:flex-start;flex-direction:column;gap:3px}
+}
+
+/* 订单页退货退款：沿用紧凑工具栏，窄屏允许换行。 */
+.orders-returns-toolbar{flex-wrap:wrap;gap:8px}
+.orders-returns-toolbar label{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-2);white-space:nowrap}
+.orders-returns-toolbar input,.orders-returns-toolbar select{min-height:32px;font-size:12px}
+.orders-returns-toolbar input[type="date"]{width:142px}
+.orders-returns-toolbar input[type="search"]{width:190px}
+.orders-returns-pager{flex-wrap:wrap;gap:10px}
+.orders-returns-pager>.apps-note{margin-right:auto}
+@media(max-width:700px){
+  .orders-returns-toolbar input[type="search"]{width:100%}
+  .orders-returns-toolbar label{flex:1 1 45%}
+  .orders-returns-toolbar label input{width:100%}
 }
 
 /* ★ 店铺健康页页签（健康总览 / 绩效与违规事件）与「事件 N 条 →」钻取按钮 */
@@ -3952,6 +4012,27 @@ body[data-density="comfortable"] .view-section .panel{margin-bottom:14px}
 .health-events-btn{display:block;width:100%;margin-top:4px;padding:0;border:0;background:transparent;color:#0567c5;font:inherit;font-size:11px;font-weight:600;cursor:pointer;text-align:center;white-space:nowrap}
 .health-events-btn:hover{text-decoration:underline}
 .health-events-btn:focus-visible{outline:2px solid rgba(53,56,205,.35);outline-offset:2px;border-radius:4px}
+
+
+/* ── 地区排名表布局优化：消除地区名与数值粘连、统一行高与对齐 ──────────
+   ★ 以下规则针对线上新版地区榜（8 列：排名/地区/订单量/销量/有效订单/取消订单/销售额/取消率）。
+     本地副本如仍是旧版 9 列结构，这些选择器不匹配、不影响旧版；线上以容器文件为准。 */
+.orders-region-table col:nth-child(1){width:7%!important}
+.orders-region-table col:nth-child(2){width:18%!important}
+.orders-region-table col:nth-child(3){width:12%!important}
+.orders-region-table col:nth-child(4){width:10%!important}
+.orders-region-table col:nth-child(5){width:11%!important}
+.orders-region-table col:nth-child(6){width:10%!important}
+.orders-region-table col:nth-child(7){width:21%!important}
+.orders-region-table col:nth-child(8){width:11%!important}
+.orders-region-rank-panel .apps-table thead th{padding:8px 12px}
+.orders-region-rank-panel .apps-table tbody td{padding:7px 12px}
+.orders-region-rank-panel .apps-table tbody td.num{padding-right:18px}
+.orders-region-rank-panel .apps-table tbody td:nth-child(2)>.orders-country-tag{display:inline-flex;flex-direction:column;align-items:flex-start;gap:1px;line-height:1.2;white-space:nowrap;vertical-align:middle}
+.orders-region-rank-panel .apps-table tbody td:nth-child(2)>.orders-country-tag b{min-width:24px;padding:1px 5px}
+.orders-region-bar{margin-top:3px;width:56px;max-width:56px}
+.orders-region-rank-panel .apps-table td .fx-original{margin-top:1px;font-size:10px}
+.orders-region-rank-panel .apps-table tbody td:last-child{text-align:center;padding-right:12px}
 
 /* ── ERP 数据页补全展示：经营明细展开面板 / 退货商品单价 ─────────────────
    ★ 经营明细用原生 details，不撑宽主表；13 项 BI 分两列铺开，标注来源为品牌主体接口。 */
@@ -3969,3 +4050,20 @@ body[data-density="comfortable"] .view-section .panel{margin-bottom:14px}
 .erp-bi-row>strong{color:#101828;font-weight:600;white-space:nowrap}
 .erp-bi-source{display:block;margin-top:6px;padding-top:5px;border-top:1px dashed #eaecf0;color:#98a2b3;font-size:10px;line-height:1.4}
 .erp-item-price{color:#667085;font-size:11px;margin-left:6px}
+
+/* ── 订单退货明细弹窗（点卡片「查看退货明细」/ 订单明细表「退货 N 笔」）── */
+.order-returns-modal{width:min(760px,100%)}
+.order-return-entry{display:flex;flex-direction:column;gap:8px;padding:12px 14px;border:1px solid #ffd8cf;border-radius:12px;background:#fffaf8}
+.order-return-entry-head{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:11.5px;color:var(--ink-2)}
+.order-return-entry-head .mono{font-weight:650;color:var(--ink)}
+.order-return-entry-meta{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:11.5px;color:var(--ink-2)}
+.order-return-entry-meta b{color:#a8331c;font-variant-numeric:tabular-nums}
+.order-return-items{display:flex;flex-direction:column;gap:6px}
+.order-return-item{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding-top:6px;border-top:1px dashed #f0d9d2}
+.order-return-item-name{font-size:12px;font-weight:600;color:var(--ink)}
+.order-return-item .order-item-meta{display:inline-flex;gap:8px;font-size:11px;color:var(--ink-2)}
+
+/* 订单统计 · 订单明细表的退货标记列 */
+.orders-return-link{display:inline-flex;align-items:center;height:24px;padding:0 9px;border:1px solid #ffcdc0;border-radius:999px;background:#fff4f1;color:#b42318;font-size:11px;font-weight:600;cursor:pointer;white-space:nowrap}
+.orders-return-link:hover{background:#ffe9e3;border-color:#ffb3a1}
+.orders-return-none{color:#98a2b3}

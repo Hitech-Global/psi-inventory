@@ -90,6 +90,7 @@
     script.async = true;
     script.onload = () => { if (window.AMap) onReady(); };
     script.onerror = () => {
+      setMapUnavailable(true);
       const host = $('#ordersRegionMap');
       if (host) host.innerHTML = '<div class="orders-map-placeholder"><strong>高德 SDK 加载失败</strong>'
         + '<span>请检查 Key 是否有效、域名白名单是否包含本站。</span></div>';
@@ -485,44 +486,72 @@
     const info = $('#ordersRegionRankInfo');
     if (!host) return;
     const level = $('#ordersRegionLevel')?.value || 'country';
+    const metric = $('#ordersRegionMetric')?.value || 'orders';
+    const metricLabels = { orders: '订单量', units: '销量', revenueOrders: '有效订单' };
+    const metricLabel = metricLabels[metric] || metricLabels.orders;
+    const metricValue = row => Number(row[metric]) || 0;
     const query = ($('#ordersRegionSearch')?.value || '').trim().toLowerCase();
     let rows = level === 'province' ? ((data && data.provinces) || []) : ((data && data.countries) || []);
     if (query) rows = rows.filter(row => String(row.label).toLowerCase().includes(query));
+    rows = rows.slice().sort((a, b) => metricValue(b) - metricValue(a));
+    const rankMetric = $('#ordersRegionRankMetric');
+    if (rankMetric) rankMetric.textContent = `按${metricLabel}排序`;
 
     if (!rows.length) {
-      host.innerHTML = `<tr><td class="empty" colspan="9">${level === 'province' ? '省份数据只有 TikTok 订单提供，当前区间没有。' : '这个区间没有订单地区数据。'}</td></tr>`;
+      host.innerHTML = `<tr><td class="empty" colspan="8">${level === 'province' ? '省份数据只有 TikTok 订单提供，当前区间没有。' : '这个区间没有订单地区数据。'}</td></tr>`;
       if (info) info.textContent = '共 0 条';
       return rows;
     }
-    host.innerHTML = rows.map((row, index) => (
-      `<tr>
-        <td>${countryTag(row.countryCode)}</td>
-        <td class="num">${index + 1}</td>
-        <td>${esc(row.label)}</td>
-        <td class="num">${fmtNumber(row.orders)}</td>
-        <td class="num">${fmtNumber(row.units)}</td>
-        <td class="num">${fmtNumber(row.revenueOrders)}</td>
+
+    const maxMetric = Math.max(1, ...rows.map(metricValue));
+    const metricCell = (row, key) => {
+      const value = `<span class="orders-region-value">${fmtNumber(row[key])}</span>`;
+      if (key !== metric) return value;
+      const share = Math.max(0, Math.min(100, (metricValue(row) / maxMetric) * 100));
+      return value + `<span class="orders-region-bar" aria-hidden="true"><i style="width:${share.toFixed(1)}%"></i></span>`;
+    };
+    const regionCell = row => level === 'province'
+      ? `<span class="orders-region-primary">${esc(row.label || '未标注地区')}</span>`
+        + `<span class="orders-region-secondary">${countryTag(row.countryCode)}</span>`
+      : countryTag(row.countryCode);
+
+    host.innerHTML = rows.map((row, index) => {
+      const rate = Number(row.cancelRate);
+      const cancelClass = !Number.isFinite(rate) ? 'is-na' : (rate >= 20 ? 'is-high' : (rate >= 10 ? 'is-medium' : 'is-low'));
+      return `<tr class="${index < 3 ? 'is-top-rank' : ''}">
+        <td class="num"><span class="orders-rank-badge">${index + 1}</span></td>
+        <td>${regionCell(row)}</td>
+        <td class="num">${metricCell(row, 'orders')}</td>
+        <td class="num">${metricCell(row, 'units')}</td>
+        <td class="num">${metricCell(row, 'revenueOrders')}</td>
         <td class="num">${fmtNumber(row.cancelledOrders)}</td>
         <td class="num">${moneySummaryText(row)}</td>
-        <td class="num">${isMissing(row.cancelRate) ? '—' : row.cancelRate + '%'}</td>
-      </tr>`
-    )).join('');
+        <td class="num"><span class="orders-cancel-rate ${cancelClass}">${isMissing(row.cancelRate) ? '—' : esc(row.cancelRate + '%')}</span></td>
+      </tr>`;
+    }).join('');
     if (info) {
       const cover = (data && data.coverage) || {};
-      // ★ 覆盖率：没标注地区的 Shopee 单、缺省/市的 TikTok 单也报出来 ——
-      //   它们已归到「未标注地区」行，不是丢了，但读者要知道占比。
+      // ★ 覆盖率：真正没国家的单才归「未标注地区」；TikTok 收货地址被平台清空的取消 /
+      //   未付款单已按店铺国家回填，单独说明，避免读者以为这些单没归到具体国家。
       const missingBits = [];
       if (Number(cover.shopeeWithoutRegion) > 0) {
         missingBits.push(`Shopee 未标注地区 ${fmtNumber(cover.shopeeWithoutRegion)} 单`);
       }
-      if (Number(cover.tiktokWithoutDistrict) > 0) {
-        missingBits.push(`TikTok 缺省/市 ${fmtNumber(cover.tiktokWithoutDistrict)} 单`);
+      if (Number(cover.tiktokWithoutCountry) > 0) {
+        missingBits.push(`TikTok 未标注国家 ${fmtNumber(cover.tiktokWithoutCountry)} 单`);
       }
+      const filled = Number(cover.tiktokFilledByShopRegion) || 0;
       info.textContent = `共 ${rows.length} 条 · Shopee ${fmtNumber(cover.shopeeOrders)} 单 / TikTok ${fmtNumber(cover.tiktokOrders)} 单`
         + (missingBits.length ? ` · 未计入具体地区（已归入「未标注地区」）：${missingBits.join('、')}` : ' · 地区字段完整')
+        + (filled ? ` · TikTok 收货地址被平台清空、已按店铺国家回填 ${fmtNumber(filled)} 单` : '')
         + (level === 'province' ? ' · 省份榜仅 TikTok' : '');
     }
     return rows;
+  }
+
+  /** 地图不可用时把右侧榜单展开为整行，避免 320px 空地图挤压表格。 */
+  function setMapUnavailable(unavailable) {
+    document.querySelector('.orders-region-grid')?.classList.toggle('is-map-unavailable', unavailable);
   }
 
   function renderMapNote(level, rows) {
@@ -541,8 +570,9 @@
     const host = $('#ordersRegionMap');
     if (!host) return;
     if (amapKey() === AMAP_KEY_PLACEHOLDER) {
+      setMapUnavailable(true);
       host.innerHTML = '<div class="orders-map-placeholder"><strong>地图未启用</strong>'
-        + '<span>需配置高德 Web 端 JS API Key（占位符尚未替换）。右侧排名表包含同样的数据。</span></div>';
+        + '<span>配置高德 JS API Key 后显示；地区排名已自动展开，数据不受影响。</span></div>';
       renderMapNote($('#ordersRegionLevel')?.value || 'country', rows);
       return;
     }
@@ -553,6 +583,7 @@
       return;
     }
     try {
+      setMapUnavailable(false);
       if (!mapInstance) {
         mapInstance = new window.AMap.Map(host, { zoom: 4, center: [105, 5], viewMode: '2D' });
       }
@@ -585,6 +616,7 @@
       }
       renderMapNote(level, rows);
     } catch (error) {
+      setMapUnavailable(true);
       host.innerHTML = `<div class="orders-map-placeholder"><strong>地图加载失败</strong><span>${esc(String((error && error.message) || error))}</span></div>`;
     }
   }
@@ -691,6 +723,8 @@
     loadFullHistory();
     // 订单管理卡片与统计同口径，一起按新筛选刷新（模块未加载时跳过）。
     window.OrdersManage?.load();
+    // 退货退款与订单统计使用同一组国家 / 品牌 / 店铺 / 日期筛选。
+    window.OrderReturns?.load(typeof currentFilters === 'function' ? currentFilters() : {});
   }
 
   // ── 事件 ────────────────────────────────────────────────

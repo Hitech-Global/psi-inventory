@@ -44,7 +44,7 @@ const { previousPeriod, diagnosePortfolio, diagnoseRow } = require('./portfolio-
 const { diagnoseStoreSkus } = require('./store-sku-diagnosis');
 const { localIsoDate, addDays } = require('./sync-cycle-utils');
 const { effectiveShopTimezone, timezoneSourceOf } = require('./shop-timezone');
-const { daysInclusive } = require('./backfill-utils');
+const { daysInclusive, localDateRangeEpoch } = require('./backfill-utils');
 const { sumPerformance } = require('./metrics');
 const { productAdDiagnosis } = require('./product-ads-diagnosis');
 const { normalizeManualPromotion, normalizeManualItem } = require('./manual-ad-group');
@@ -3229,6 +3229,59 @@ function createShopeeAnalyticsRouter({
     } catch (error) { next(error); }
   });
 
+  /** 订单页「退货退款」：只读明细，日期按申请时间与各店本地时区过滤。 */
+  router.get('/order-returns', async (req, res, next) => {
+    try {
+      if (!returnRepository || typeof returnRepository.listDetailsPage !== 'function') {
+        throw scopeError('ORDER_RETURNS_UNAVAILABLE', 'Return repository is unavailable', 503);
+      }
+      const startDate = req.query.start_date ? String(req.query.start_date) : null;
+      const endDate = req.query.end_date ? String(req.query.end_date) : null;
+      const validDate = value => !value || (/^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(new Date(`${value}T00:00:00Z`).getTime()) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value);
+      if (!validDate(startDate) || !validDate(endDate)) {
+        throw scopeError('INVALID_RETURN_DATE', 'start_date/end_date must be valid YYYY-MM-DD dates', 400);
+      }
+      if (startDate && endDate && startDate > endDate) throw scopeError('INVALID_RETURN_DATE_RANGE', 'start_date must not exceed end_date', 400);
+      const shops = await queryRepository.listShops({ activeOnly: false });
+      const filtered = shops.filter(row => {
+        if (req.query.country && row.countryCode !== req.query.country) return false;
+        if (req.query.brand && row.brandCode !== req.query.brand) return false;
+        if (req.query.shop_id && Number(row.shopId) !== Number(req.query.shop_id)) return false;
+        return true;
+      });
+      const visible = !req.auth || !req.auth.enabled || req.auth.role === ROLE_SUPER_ADMIN
+        ? new Set(filtered.map(row => row.shopId))
+        : new Set(req.auth.shopIds);
+      const allowed = filtered.filter(row => visible.has(row.shopId));
+      const page = Math.max(1, Math.floor(Number(req.query.page) || 1));
+      const pageSize = Math.max(1, Math.min(100, Math.floor(Number(req.query.page_size) || 20)));
+      const dateRanges = startDate && endDate ? allowed.map(shop => {
+        const range = localDateRangeEpoch(startDate, endDate, effectiveShopTimezone(shop));
+        return { shopId: shop.shopId, start: range.timeFrom, end: range.timeTo };
+      }) : [];
+      const search = String(req.query.search || '').trim().slice(0, 100);
+      const status = String(req.query.status || '').trim();
+      const result = await returnRepository.listDetailsPage({
+        shopIds: allowed.map(row => row.shopId),
+        dateRanges, search, status, limit: pageSize, offset: (page - 1) * pageSize,
+      });
+      const shopById = new Map(allowed.map(row => [row.shopId, row]));
+      const rateMap = await rateMapForOrders();
+      const fxMissing = new Set();
+      const returns = result.rows.map(row => {
+        const currency = row.currency || resolveShopCurrency(shopById.get(Number(row.shopId))) || null;
+        return { ...row, currency, refundCny: convertToCny(row.refundAmount, currency, rateMap, fxMissing) };
+      });
+      res.json({
+        shops: allowed,
+        returns,
+        fx: { missingCurrencies: [...fxMissing] },
+        pagination: { page, pageSize, total: result.total, totalPages: Math.max(1, Math.ceil(result.total / pageSize)) },
+        filters: { startDate, endDate, search, status },
+      });
+    } catch (error) { next(error); }
+  });
+
   /**
    * ── ERP 数据页 ───────────────────────────────────────────────
    *
@@ -4539,7 +4592,10 @@ function createShopeeAnalyticsRouter({
         const all = await tiktokQueryRepository.listShops();
         tiktokShops = all
           .filter(shop => canSeeTikTokShop(req, shop.shopId))
-          .map(shop => ({ regionGroup: shop.regionGroup, shopId: shop.shopId }));
+          .map(shop => ({
+            regionGroup: shop.regionGroup, shopId: shop.shopId,
+            region: shop.region || shop.countryCode || null,
+          }));
       }
 
       const timezone = targets.length ? effectiveShopTimezone(targets[0]) : 'UTC';
@@ -4624,6 +4680,8 @@ function createShopeeAnalyticsRouter({
           updatedAt: row.updated_at,
           itemCount: row.item_count,
           skuCount: row.skus,
+          // ★ 该订单关联的退货退款笔数（来自 shopee_returns），供订单明细表打「退货」标记。
+          returnCount: Number(row.return_count) || 0,
         })),
       };
       res.json(attachListCny(payload, await rateMapForOrders()));
@@ -4671,25 +4729,62 @@ function createShopeeAnalyticsRouter({
       const page = Math.max(1, Number(req.query.page) || 1);
       const status = String(req.query.status || '').trim().toUpperCase() || null;
       const q = String(req.query.q || '').trim().slice(0, 80) || null;
+      const requestedReturnFilter = String(req.query.return_filter || 'all').trim().toLowerCase();
+      const returnFilter = ['all', 'with_returns', 'without_returns'].includes(requestedReturnFilter)
+        ? requestedReturnFilter : 'all';
 
       const result = await queryRepository.listOrderCards({
         shopIds: targets.map(row => row.shopId), startDate, endDate,
         timezone: effectiveShopTimezone(targets[0]),
-        status, q, limit: pageSize, offset: (page - 1) * pageSize,
+        status, q, returnFilter, limit: pageSize, offset: (page - 1) * pageSize,
       });
+      const returnRows = returnRepository && typeof returnRepository.listForOrderCards === 'function'
+        ? await returnRepository.listForOrderCards(result.rows.map(row => ({ shopId: Number(row.shop_id), orderSn: row.order_sn })))
+        : [];
+      const returnsByOrder = new Map();
+      for (const row of returnRows) {
+        const key = `${row.shopId}:${row.orderSn}`;
+        if (!returnsByOrder.has(key)) returnsByOrder.set(key, []);
+        returnsByOrder.get(key).push(row);
+      }
       const names = new Map(targets.map(row => [row.shopId, row.displayName]));
       const payload = {
         shops: targets.map(row => ({
           shopId: row.shopId, displayName: row.displayName,
           countryCode: row.countryCode, brandCode: row.brandCode, timezone: effectiveShopTimezone(row),
         })),
-        startDate, endDate, status, q, page, pageSize,
+        startDate, endDate, status, q, returnFilter, page, pageSize,
         total: result.total,
         statusCounts: result.statusCounts,
-        rows: result.rows.map(row => ({
-          ...buildOrderCard(row),
-          shopName: names.get(Number(row.shop_id)) || String(row.shop_id),
-        })),
+        returnCounts: result.returnCounts || { all: result.total, withReturns: 0, withoutReturns: result.total },
+        rows: result.rows.map(row => {
+          const key = `${Number(row.shop_id)}:${row.order_sn}`;
+          const linkedReturns = returnsByOrder.get(key) || [];
+          const byCurrency = new Map();
+          const statuses = [];
+          for (const item of linkedReturns) {
+            if (item.status && !statuses.includes(item.status)) statuses.push(item.status);
+            const currency = item.currency || '';
+            if (!byCurrency.has(currency)) byCurrency.set(currency, { currency, amount: 0, hasAmount: false });
+            const bucket = byCurrency.get(currency);
+            if (item.refundAmount !== null && item.refundAmount !== undefined) {
+              bucket.amount += item.refundAmount;
+              bucket.hasAmount = true;
+            }
+          }
+          return {
+            ...buildOrderCard(row),
+            shopName: names.get(Number(row.shop_id)) || String(row.shop_id),
+            returnSummary: linkedReturns.length ? {
+              count: linkedReturns.length,
+              statuses,
+              latestReturnSn: linkedReturns[0].returnSn,
+              latestStatus: linkedReturns[0].status,
+              latestCreateTime: linkedReturns[0].createTime,
+              refunds: [...byCurrency.values()],
+            } : null,
+          };
+        }),
       };
       res.json(attachCardsCny(payload, await rateMapForOrders()));
     } catch (error) {

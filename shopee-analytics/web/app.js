@@ -1896,17 +1896,31 @@ function renderErpCapability(data) {
 
 // ── 退货退款明细 ────────────────────────────────────────────
 function renderErpReturns(data) {
-  const host = document.querySelector('#erpReturnRows');
+  return renderErpReturnsInto(data, {});
+}
+
+// options.standalone=true 时给「订单页 · 退货退款」页签单独渲染一份：
+// 用它自己的表体 / 计数节点，且不触碰 ERP 页的分页、排序与控件绑定。
+function renderErpReturnsInto(data, options = {}) {
+  const standalone = options.standalone === true;
+  const host = document.querySelector(options.rowsSelector || '#erpReturnRows');
   if (!host) return;
   const ids = ERP_SECTION_IDS.returns;
-  const ctx = erpShopContext((lastErpData && lastErpData.shops) || []);
-  const rows = data.rows || [];
-  const count = document.querySelector('#erpReturnCount');
+  const ctx = erpShopContext(standalone ? (data.shops || []) : ((lastErpData && lastErpData.shops) || []));
+  const rows = data.rows || data.returns || [];
+  const count = document.querySelector(options.countSelector || '#erpReturnCount');
   if (count) {
-    const applied = (lastErpData && lastErpData.appliedFilters) || {};
-    const missing = ((lastErpData && lastErpData.totals && lastErpData.totals.fx) || {}).missingCurrencies || [];
-    count.textContent = `${erpRangeLabel(applied)} · 当前筛选 ${erpNumber(data.total || rows.length, 0)} 单`
-      + (missing.length ? ` · 未配置汇率：${missing.join('、')}（这些币种只显示原币）` : '');
+    if (standalone) {
+      const fx = (data.totals && data.totals.fx) || data.fx || {};
+      const missing = fx.missingCurrencies || [];
+      count.textContent = `共 ${erpNumber(data.total || rows.length, 0)} 单`
+        + (missing.length ? ` · 未配置汇率：${missing.join('、')}（这些币种只显示原币）` : '');
+    } else {
+      const applied = (lastErpData && lastErpData.appliedFilters) || {};
+      const missing = ((lastErpData && lastErpData.totals && lastErpData.totals.fx) || {}).missingCurrencies || [];
+      count.textContent = `${erpRangeLabel(applied)} · 当前筛选 ${erpNumber(data.total || rows.length, 0)} 单`
+        + (missing.length ? ` · 未配置汇率：${missing.join('、')}（这些币种只显示原币）` : '');
+    }
   }
   host.innerHTML = rows.map(row => {
     const timezone = ctx.timezone(row.shopId);
@@ -1954,6 +1968,7 @@ function renderErpReturns(data) {
       <td><span class="erp-cell-stack"><span>${escapeHtml(erpDate(row.createTime, timezone))}</span><small>更新 ${escapeHtml(erpDate(row.updateTime, timezone))}</small></span></td>
     </tr>`;
   }).join('') || erpSectionPlaceholder(data, ids.colspan, ids.empty);
+  if (standalone) return;
   erpApplyPager('returns', data);
   erpSyncSortHeaders('returns');
   erpBindSectionControls('returns');
@@ -5048,6 +5063,7 @@ window.addEventListener('fx:modechange', () => {
   window.ShopeeOrders?.rerender?.();
   window.OrdersInsights?.refresh?.();
   window.OrdersManage?.refresh?.();
+  window.OrderReturns?.rerender?.();
   reloadTikTokViewForFx();
   // ERP 页的退款金额也按口径显示 —— 用缓存重绘，不重新请求接口。
   if (lastErpData) renderErpCapability(lastErpData);

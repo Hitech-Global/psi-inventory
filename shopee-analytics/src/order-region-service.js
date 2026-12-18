@@ -10,7 +10,8 @@
  *     所以「省份」这一层只有 TikTok 的数据。
  *   · 两个平台的订单数、销量可以相加（都是「笔 / 件」）；
  *     **销售额按币种分开** —— IDR 加 MYR 什么都不是。
- *   · 没拿到地区的订单不丢，单独计入 unknown，页面会说明「平台没给地区」。
+ *   · 没拿到收货地区的 TikTok 订单（取消 / 未付款单平台会清空地址），用店铺 region 兜底；
+ *     店铺也没国家才计入 unknown，页面会说明回填与未标注各有多少。
  *
  * ★ 本模块只做「读 + 聚合」，不写库，也不猜任何字段。
  */
@@ -111,12 +112,24 @@ function tiktokDistrict(raw) {
  * @param {Array<object>} options.tiktokRows TikTok 订单（order_date / order_status / currency / gmv_order_total / units / raw_json）
  * @returns {object} { countries, provinces, coverage }
  */
-function aggregateOrderRegions({ shopeeRows = [], tiktokRows = [] } = {}) {
+function aggregateOrderRegions({ shopeeRows = [], tiktokRows = [], tiktokShops = [] } = {}) {
   const countries = new Map();   // key: 国家码
   const provinces = new Map();   // key: `国家|省份`
+  // ★ 店铺国家兜底：取消 / 未付款的 TikTok 订单，平台会把 recipient_address 整个清空
+  //   （region_code、district_info 全为空），但授权店铺本身带 region（ID / MY / TH…）。
+  //   这类单按店铺国家归回对应市场，不再错误地落进「未标注地区」。
+  const shopRegions = new Map(
+    tiktokShops
+      .filter(shop => shop && /^[A-Z]{2}$/.test(String(shop.region || shop.countryCode || '').trim().toUpperCase()))
+      .map(shop => [
+        `${String(shop.regionGroup || 'ROW')}|${String(shop.shopId)}`,
+        String(shop.region || shop.countryCode).trim().toUpperCase(),
+      ]),
+  );
   const coverage = {
     shopeeOrders: 0, tiktokOrders: 0,
     shopeeWithoutRegion: 0, tiktokWithoutDistrict: 0,
+    tiktokFilledByShopRegion: 0, tiktokWithoutCountry: 0,
   };
 
   // ---- Shopee：只有国家级 ----
@@ -144,7 +157,13 @@ function aggregateOrderRegions({ shopeeRows = [], tiktokRows = [] } = {}) {
   // ---- TikTok：国家级 + 省级 ----
   for (const row of tiktokRows) {
     coverage.tiktokOrders += 1;
-    const { country, province } = tiktokDistrict(row.raw_json);
+    const { country: addressCountry, province } = tiktokDistrict(row.raw_json);
+    // 优先用订单里的收货国家；平台没给（取消 / 未付款单常见）时用店铺国家兜底。
+    const shopRegion = shopRegions.get(`${String(row.region_group || 'ROW')}|${String(row.shop_id)}`)
+      || String(row.shopRegion || '').trim().toUpperCase();
+    const country = addressCountry || (/^[A-Z]{2}$/.test(shopRegion) ? shopRegion : null);
+    if (!addressCountry && country) coverage.tiktokFilledByShopRegion += 1;
+    if (!country) coverage.tiktokWithoutCountry += 1;
     const status = String(row.order_status || '').toUpperCase();
     const isRevenue = TIKTOK_REVENUE_STATUSES.has(status);
     const isCancelled = TIKTOK_CANCELLED_STATUSES.has(status);
@@ -233,7 +252,7 @@ async function loadOrderRegions({ pool, shopIds = [], tiktokShops = [], startDat
     const groups = [...new Set(tuples.map(t => t[0]))];
     const ids = [...new Set(tuples.map(t => t[1]))];
     const result = await pool.query(
-      `SELECT order_status, currency, gmv_order_total, units, raw_json
+      `SELECT region_group, shop_id, order_status, currency, gmv_order_total, units, raw_json
          FROM tiktok_orders
         WHERE region_group = ANY($1::text[])
           AND shop_id = ANY($2::text[])
@@ -243,7 +262,7 @@ async function loadOrderRegions({ pool, shopIds = [], tiktokShops = [], startDat
     tiktokRows = result.rows;
   }
 
-  return aggregateOrderRegions({ shopeeRows, tiktokRows });
+  return aggregateOrderRegions({ shopeeRows, tiktokRows, tiktokShops });
 }
 
 module.exports = {
