@@ -1237,6 +1237,7 @@ function styles(){
  '#ps-projected-wac-popover .ps-wac-unmet{margin-top:7px;padding:7px 9px;border-radius:8px;background:#fff6e7;color:#9a650d;font-size:10px}#ps-projected-wac-popover .ps-wac-unmet strong{font-variant-numeric:tabular-nums}',
  '#ps-projected-wac-popover .ps-wac-empty{padding:12px 8px;border:1px dashed #d9dee7;border-radius:8px;color:#858d98;text-align:center;font-size:11px}#ps-projected-wac-popover .ps-wac-cost-source{padding-top:5px;color:#9aa1aa;font-size:10px}',
  '@media(max-width:480px){#ps-projected-wac-popover{width:min(340px,calc(100vw - 16px))}#ps-projected-wac-popover .ps-wac-popover-scroll{padding:13px 13px 12px}}',
+ "#ps-root .ps-compare-controls{display:inline-flex;align-items:center;gap:6px}#ps-root .ps-compare-open[hidden]{display:none}#ps-root .ps-compare-toggle[aria-pressed=\"true\"]{background:#f5f7fa;color:#34516c;border-color:#ccd6e1}#ps-root .ps-compare-open:not(:disabled){color:#0068d2;border-color:#9dc7f5;background:#f0f7ff}#ps-root .ps-compare-choice{appearance:auto;accent-color:#0071e3;width:14px;height:14px;margin:0 7px 0 0;vertical-align:-2px;cursor:pointer}#ps-root td.ps-sku:has(>.ps-compare-choice){text-align:left}#ps-root .ps-compare-choice:disabled{cursor:not-allowed;opacity:.4}#ps-root .ps-compare-choice:focus-visible,#ps-root .ps-compare-dialog button:focus-visible,#ps-root .ps-compare-dialog input:focus-visible{outline:2px solid #0071e3;outline-offset:3px}#ps-root .ps-compare-dialog{box-sizing:border-box;width:min(1040px,calc(100vw - 32px));max-width:none;max-height:calc(100vh - 40px);padding:0;overflow:hidden;border:1px solid #e0e2e7;border-radius:16px;background:#fff;color:#1d1d1f;box-shadow:0 22px 70px rgba(22,31,49,.22);margin:auto}#ps-root .ps-compare-dialog::backdrop{background:rgba(27,39,54,.30)}#ps-root .ps-compare-header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 20px 14px;border-bottom:1px solid #eceef2}#ps-root .ps-compare-header h2{margin:0 0 4px;font-size:19px;font-weight:680;letter-spacing:-.02em}#ps-root .ps-compare-context{font-size:12px;color:#686f79;overflow-wrap:anywhere}#ps-root .ps-compare-options{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:11px 20px;color:#6b7280;font-size:12px}#ps-root .ps-compare-options label{display:flex;align-items:center;gap:6px;color:#303a48;white-space:nowrap;cursor:pointer}#ps-root .ps-compare-options input{accent-color:#0071e3}#ps-root .ps-compare-scroll{max-height:min(67vh,640px);overflow:auto;overscroll-behavior:contain;margin:0 16px 18px;border:1px solid #e7e9ed;border-radius:10px;outline-offset:2px}#ps-root .ps-compare-dialog table{width:100%;min-width:100%;table-layout:auto;font-size:13px;border-collapse:separate;border-spacing:0}#ps-root .ps-compare-dialog th,#ps-root .ps-compare-dialog td{width:auto;min-width:138px;max-width:240px;padding:10px 14px;white-space:normal;overflow-wrap:anywhere;text-align:left;vertical-align:top;font-variant-numeric:tabular-nums}#ps-root .ps-compare-dialog thead th{position:sticky;top:0;background:#f5f6f8;z-index:3;color:#27303a;font-weight:650}#ps-root .ps-compare-dialog th:first-child{left:0;min-width:170px;max-width:260px}#ps-root .ps-compare-dialog tbody th{position:sticky;top:auto;left:0;z-index:2;background:#fff;color:#515d6b;font-weight:550}#ps-root .ps-compare-dialog thead th:first-child{z-index:4}#ps-root .ps-compare-dialog tbody td{color:#20252c}#ps-root .ps-compare-value{font-weight:550}#ps-root .ps-compare-detail{font-size:11px;color:#747e8b;margin-top:3px;line-height:1.4}#ps-root .ps-compare-dialog tbody tr:hover td,#ps-root .ps-compare-dialog tbody tr:hover th{background:#f8faff}#ps-root .ps-compare-dialog tr:last-child td,#ps-root .ps-compare-dialog tr:last-child th{border-bottom:none}#ps-root .ps-compare-matrix[data-ps-differences=\"true\"] tr[data-ps-compare-equal=\"1\"]{display:none}#ps-root .ps-compare-empty{padding:24px;color:#626b78;text-align:center}#ps-root .ps-compare-empty[hidden]{display:none}@media(max-width:600px){#ps-root .ps-compare-dialog{width:calc(100vw - 16px);max-height:calc(100vh - 20px)}#ps-root .ps-compare-header{padding:14px 12px}#ps-root .ps-compare-options{padding:10px 12px}#ps-root .ps-compare-scroll{margin:0 8px 10px;max-height:59vh}#ps-root .ps-compare-dialog th,#ps-root .ps-compare-dialog td{min-width:120px;padding:9px 10px}#ps-root .ps-compare-dialog th:first-child{min-width:115px;max-width:155px}}",
  '@media(prefers-reduced-motion:reduce){#ps-projected-wac-popover{transition:none}}',
  ].join('');
  document.head.appendChild(s);
@@ -1491,6 +1492,7 @@ function psApplyTableColumnVisibility(root){
   psWorkspaceRefreshControls();
  }
  if(typeof psUpdateWorkspaceGroupHeading==='function'&&table.dataset&&table.dataset.psWorkspaceGrouping&&table.dataset.psWorkspaceGrouping!=='none')bodyRows.forEach(psUpdateWorkspaceGroupHeading);
+ if(typeof psCompareSync==='function')psCompareSync(table);
  return true;
 }
 function psSortValueAttr(value){return ' data-sort-value="'+esc(value==null?'':value)+'"';}
@@ -1511,6 +1513,8 @@ function psWorkspaceRefreshControls(){
  let anchor=select.nextSibling;
  nextButtons.forEach(node=>parent.insertBefore(node,anchor));
 }
+window.psToggleSkuCompare=psToggleSkuCompare;
+window.psOpenSkuCompare=psOpenSkuCompare;
 window.psSetWorkspaceGrouping=function(value){
  if(!state.schemeId)return;
  if((value==='band'||psWorkspaceGroupingPreference(state.scheme)==='band')&&psWorkspaceBandBusy()){
@@ -1689,6 +1693,141 @@ function psApplyWorkspaceGrouping(root){
  const sort=_psTableSort.get(table)||{col:-1,dir:'none'};
  psApplyTableSort(table,sort.col,sort.dir);
 }
+// Optional, read-only SKU comparison. Selection is scoped to the active workspace.
+const PS_COMPARE_MAX=4;
+let psCompareSession={key:'',active:false,selected:new Set()};
+const psCompareInputs=new WeakMap();
+function psCompareLabels(){
+ const lang=typeof getLang==='function'?getLang():'zh';
+ return ({zh:['对比 SKU','退出选择','对比','选择 2–4 个 SKU','SKU 对比','仅显示差异','字段','所有可见字段的显示值均相同。','当前方案的可见字段；仅比较显示值。','选择','请先显示 SKU 列。','请先保存或撤销价格修改，再进行对比。'],en:['Compare SKUs','Exit selection','Compare','Select 2–4 SKUs','SKU comparison','Differences only','Field','All visible fields show the same values.','Visible fields in this scheme; compares displayed values only.','Select','Show the SKU column first.','Save or discard price edits before comparing.'],id:['Bandingkan SKU','Keluar dari pilihan','Bandingkan','Pilih 2–4 SKU','Perbandingan SKU','Hanya perbedaan','Kolom','Semua kolom terlihat memiliki nilai tampilan yang sama.','Kolom yang terlihat dalam skema ini; hanya membandingkan nilai tampilan.','Pilih','Tampilkan kolom SKU terlebih dahulu.','Simpan atau batalkan perubahan harga sebelum membandingkan.']})[lang]||['Compare SKUs','Exit selection','Compare','Select 2–4 SKUs','SKU comparison','Differences only','Field','All visible fields show the same values.','Visible fields in this scheme; compares displayed values only.','Select','Show the SKU column first.','Save or discard price edits before comparing.'];
+}
+function psCompareGetSession(scheme){
+ const key=scheme?psWorkspaceGroupingKey(scheme):'';
+ if(psCompareSession.key!==key)psCompareSession={key,active:false,selected:new Set()};
+ return psCompareSession;
+}
+function psCompareAvailable(table){
+ const cache=table&&psTableColumnCache.get(table);
+ return !!(state.scheme&&state.rows.length>=2&&cache&&cache.keys.includes('__sku'));
+}
+function psCompareToolbarHtml(scheme){
+ if(!scheme||state.rows.length<2)return '';
+ const labels=psCompareLabels();
+ return '<span class="ps-compare-controls"><button type="button" class="ps-btn ps-compare-toggle" onclick="psToggleSkuCompare()">'+esc(labels[0])+'</button><button type="button" class="ps-btn ps-compare-open" onclick="psOpenSkuCompare()" hidden disabled>'+esc(labels[2])+'</button></span>';
+}
+function psCompareUpdateControls(session,available,table){
+ const labels=psCompareLabels(),root=document.getElementById('ps-root');
+ if(!root)return;
+ const toggle=root.querySelector('.ps-compare-toggle'),open=root.querySelector('.ps-compare-open');
+ if(toggle){toggle.disabled=!available;toggle.title=available?(session.active?labels[1]:labels[3]):labels[10];const text=session.active?labels[1]:labels[0];if(toggle.textContent!==text)toggle.textContent=text;toggle.setAttribute('aria-pressed',String(session.active));}
+ if(open){open.hidden=!session.active;open.disabled=session.selected.size<2;open.title=labels[3];const text=labels[2]+' ('+session.selected.size+'/'+PS_COMPARE_MAX+')';if(open.textContent!==text)open.textContent=text;}
+ const inputs=table&&psCompareInputs.get(table);
+ if(inputs)for(const [sku,input] of inputs){
+  const selected=session.selected.has(sku),disabled=!selected&&session.selected.size>=PS_COMPARE_MAX;
+  if(input.checked!==selected)input.checked=selected;
+  if(input.disabled!==disabled)input.disabled=disabled;
+ }
+}
+function psCompareClearTable(table){
+ const inputs=table&&psCompareInputs.get(table);
+ if(inputs){inputs.forEach(input=>input.remove());psCompareInputs.delete(table);}
+}
+function psCompareSync(table){
+ const root=document.getElementById('ps-root');
+ if(!root||!table)return;
+ const dialog=root.querySelector('.ps-compare-dialog');if(dialog&&dialog.open)dialog.close();
+ const session=psCompareGetSession(state.scheme),available=psCompareAvailable(table);
+ if(!available){session.active=false;session.selected.clear();}
+ if(!session.active){psCompareClearTable(table);psCompareUpdateControls(session,available,table);return;}
+ let inputs=psCompareInputs.get(table);
+ if(!inputs){
+  inputs=new Map();psCompareInputs.set(table,inputs);
+  const labels=psCompareLabels();
+  for(const row of table.tBodies[0].rows){
+   const sku=String(row.dataset.sku||''),cell=row.querySelector('td.ps-sku');
+   if(!sku||!cell)continue;
+   const input=document.createElement('input');
+   input.type='checkbox';input.className='ps-compare-choice';input.setAttribute('aria-label',labels[9]+' '+sku);
+   input.addEventListener('change',()=>{
+    const current=psCompareGetSession(state.scheme);
+    if(!current.active||current!==session||!table.isConnected||!psCompareAvailable(table)){input.checked=false;return;}
+    if(input.checked&&current.selected.size<PS_COMPARE_MAX)current.selected.add(sku);
+    else if(!input.checked)current.selected.delete(sku);
+    psCompareUpdateControls(current,true,table);
+   });
+   cell.prepend(input);inputs.set(sku,input);
+  }
+ }
+ for(const sku of session.selected)if(!inputs.has(sku))session.selected.delete(sku);
+ psCompareUpdateControls(session,available,table);
+}
+function psToggleSkuCompare(){
+ const table=document.querySelector('#ps-root .ps-table-wrap table');
+ if(!psCompareAvailable(table))return;
+ const session=psCompareGetSession(state.scheme);
+ session.active=!session.active;session.selected.clear();
+ psCompareSync(table);
+}
+function psCompareText(value){return String(value==null?'':value).replace(/\s+/g,' ').trim();}
+function psCompareNodeText(node){
+ if(!node)return '';
+ return Array.from(node.childNodes||[]).filter(child=>!(child.classList&&child.classList.contains('ps-sort-indicator'))).map(child=>psCompareText(child.textContent)).filter(Boolean).join(' ');
+}
+function psCompareCellDisplay(cell){
+ if(!cell)return {value:'—',detail:''};
+ const input=cell.querySelector('input.ps-input');
+ if(input){const value=psCompareText(input.value),unit=cell.querySelector('.ps-unit');return {value:value?[value,psCompareText(unit&&unit.textContent)].filter(Boolean).join(' '):'—',detail:''};}
+ const primary=cell.querySelector('.ps-landing-value,.ps-sales-period-current'),meta=cell.querySelector('.ps-stock-meta,.ps-landing-meta');
+ const nodes=Array.from(cell.childNodes||[]);
+ const join=items=>items.map(child=>psCompareNodeText(child)||psCompareText(child.textContent)).filter(Boolean).join(' ');
+ if(primary)return {value:psCompareText(primary.textContent)||'—',detail:join(nodes.filter(child=>child!==primary))};
+ if(meta)return {value:join(nodes.filter(child=>child!==meta))||'—',detail:psCompareText(meta.textContent)};
+ return {value:psCompareNodeText(cell)||'—',detail:''};
+}
+function psCompareHeaderText(cell){
+ const periodTitle=cell.querySelector('.ps-sales-period-title'),periodRange=cell.querySelector('.ps-sales-period-range');
+ if(periodTitle)return [psCompareText(periodTitle.textContent),psCompareText(periodRange&&periodRange.textContent)].filter(Boolean).join(' · ');
+ return psCompareNodeText(cell);
+}
+function psCompareSnapshot(table,session){
+ const cache=psTableColumnCache.get(table),inputs=psCompareInputs.get(table);
+ if(!cache||!inputs||!table.tHead||!table.tHead.rows.length)return null;
+ const headers=Array.from(table.tHead.rows[0].cells);
+ const skus=Array.from(session.selected);
+ if(skus.length<2||skus.length>PS_COMPARE_MAX||headers.length!==cache.keys.length)return null;
+ const rows=skus.map(sku=>inputs.get(sku)?.closest('tr'));
+ if(rows.some((row,i)=>!row||row.dataset.sku!==skus[i]||row.cells.length!==headers.length))return null;
+ const metrics=[];
+ for(let i=0;i<headers.length;i++){
+  if(cache.keys[i]==='__sku')continue;
+  const label=psCompareHeaderText(headers[i]);
+  if(!label)continue;
+  const display=rows.map(row=>psCompareCellDisplay(row.cells[i])),values=display.map(item=>item.value),details=display.map(item=>item.detail);
+  metrics.push({label,values,details,equal:values.every((value,index)=>value===values[0]&&details[index]===details[0])});
+ }
+ return {skus,metrics};
+}
+function psCompareMatrixHtml(snapshot){
+ const labels=psCompareLabels();
+ return '<div class="ps-compare-scroll" tabindex="0"><table class="ps-compare-matrix"><thead><tr><th scope="col">'+esc(labels[6])+'</th>'+snapshot.skus.map(sku=>'<th scope="col">'+esc(sku)+'</th>').join('')+'</tr></thead><tbody>'+snapshot.metrics.map(metric=>'<tr data-ps-compare-equal="'+(metric.equal?'1':'0')+'"><th scope="row">'+esc(metric.label)+'</th>'+metric.values.map((value,index)=>'<td><div class="ps-compare-value">'+esc(value)+'</div>'+((metric.details||[])[index]?'<div class="ps-compare-detail">'+esc(metric.details[index])+'</div>':'')+'</td>').join('')+'</tr>').join('')+'</tbody></table><div class="ps-compare-empty" hidden>'+esc(labels[7])+'</div></div>';
+}
+function psOpenSkuCompare(){
+ const root=document.getElementById('ps-root'),table=root&&root.querySelector('.ps-table-wrap table');
+ const session=psCompareGetSession(state.scheme);
+ if(!session.active||!psCompareAvailable(table))return;
+ if(psWorkspaceBandBusy()){err(psDirtyCount()?psCompareLabels()[11]:tr('loading'));return;}
+ const snapshot=psCompareSnapshot(table,session);
+ if(!snapshot)return;
+ const existing=root.querySelector('.ps-compare-dialog');if(existing)return;
+ const labels=psCompareLabels(),dialog=document.createElement('dialog');
+ dialog.className='ps-compare-dialog';dialog.setAttribute('aria-labelledby','ps-compare-title');
+ dialog.innerHTML='<div class="ps-compare-header"><div><h2 id="ps-compare-title">'+esc(labels[4])+'</h2><div class="ps-compare-context">'+esc(schemeLabel(state.scheme))+' · '+esc(state.scheme.currency||'')+'</div></div><button type="button" class="ps-btn ps-compare-close" aria-label="'+esc(tr('close'))+'">'+esc(tr('close'))+'</button></div><div class="ps-compare-options"><span>'+esc(labels[8])+'</span><label><input type="checkbox" class="ps-compare-differences"> '+esc(labels[5])+'</label></div>'+psCompareMatrixHtml(snapshot);
+ const close=dialog.querySelector('.ps-compare-close'),filter=dialog.querySelector('.ps-compare-differences'),matrix=dialog.querySelector('.ps-compare-matrix'),empty=dialog.querySelector('.ps-compare-empty');
+ close.addEventListener('click',()=>dialog.close());
+ filter.addEventListener('change',()=>{matrix.dataset.psDifferences=String(filter.checked);empty.hidden=!(filter.checked&&snapshot.metrics.every(metric=>metric.equal));});
+ dialog.addEventListener('close',()=>{dialog.remove();const button=root.querySelector('.ps-compare-open');if(button&&button.isConnected&&!button.disabled)button.focus({preventScroll:true});},{once:true});
+ root.appendChild(dialog);dialog.showModal();
+}
 function psUpdateWorkspaceGroupHeading(row){
  const previous=psWorkspaceGroupHeadingCells.get(row),label=row.dataset.psGroupLabel;
  const cell=label&&row.cells&&row.cells[0];
@@ -1835,7 +1974,7 @@ function main(){
  const scheme=state.scheme;
  const visibleFields=psGetVisibleFields(state.fields);
  const visibleSystemColumns=psGetVisibleSystemColumns();
-  const acts=psWorkspaceGroupingControl(scheme)+'<button class="ps-btn" onclick="psOpenFieldsModal()" '+(!scheme?'disabled':'')+'>'+tr('fields')+'</button><button type="button" class="ps-btn primary ps-save-action" id="ps-save-btn" onclick="psSaveChanges()" disabled>'+tr('save')+'</button><div class="ps-actions-menu-wrap"><button type="button" class="ps-btn ps-actions-toggle" aria-haspopup="true" aria-expanded="false" onclick="psToggleActionsMenu(event)">'+tr('actions')+' <span class="ps-actions-caret">⌄</span></button><div class="ps-actions-menu" id="ps-actions-menu" hidden><button type="button" onclick="psCloseActionsMenu();psOpenSchemeModal()"><span class="ps-menu-icon">＋</span>'+tr('newScheme')+'</button><div class="ps-menu-divider"></div><button type="button" onclick="psCloseActionsMenu();psOpenVersionsModal()" '+(!scheme?'disabled':'')+'><span class="ps-menu-icon">◷</span>'+tr('history')+'</button><button type="button" onclick="psCloseActionsMenu();psDeactivateScheme()" '+(!scheme?'disabled':'')+'><span class="ps-menu-icon">Ⅱ</span>'+tr('stop')+'</button><div class="ps-menu-divider"></div><button type="button" onclick="psCloseActionsMenu();psClickImport()" '+(!scheme?'disabled':'')+'><span class="ps-menu-icon">↑</span>'+tr('import')+'</button><button type="button" onclick="psCloseActionsMenu();psDownloadImportTemplate()" '+(!scheme||!state.rows.length?'disabled':'')+'><span class="ps-menu-icon">↓</span>'+tr('downloadTemplate')+'</button><button type="button" onclick="psCloseActionsMenu();psExportExcel()" '+(!scheme||!state.rows.length?'disabled':'')+'><span class="ps-menu-icon">⇩</span>'+tr('export')+'</button><div class="ps-menu-divider"></div><button type="button" class="danger" onclick="psCloseActionsMenu();psDeleteScheme()" '+(!scheme?'disabled':'')+'><span class="ps-menu-icon">×</span>'+tr('deleteScheme')+'</button></div></div>';
+  const acts=psWorkspaceGroupingControl(scheme)+psCompareToolbarHtml(scheme)+'<button class="ps-btn" onclick="psOpenFieldsModal()" '+(!scheme?'disabled':'')+'>'+tr('fields')+'</button><button type="button" class="ps-btn primary ps-save-action" id="ps-save-btn" onclick="psSaveChanges()" disabled>'+tr('save')+'</button><div class="ps-actions-menu-wrap"><button type="button" class="ps-btn ps-actions-toggle" aria-haspopup="true" aria-expanded="false" onclick="psToggleActionsMenu(event)">'+tr('actions')+' <span class="ps-actions-caret">⌄</span></button><div class="ps-actions-menu" id="ps-actions-menu" hidden><button type="button" onclick="psCloseActionsMenu();psOpenSchemeModal()"><span class="ps-menu-icon">＋</span>'+tr('newScheme')+'</button><div class="ps-menu-divider"></div><button type="button" onclick="psCloseActionsMenu();psOpenVersionsModal()" '+(!scheme?'disabled':'')+'><span class="ps-menu-icon">◷</span>'+tr('history')+'</button><button type="button" onclick="psCloseActionsMenu();psDeactivateScheme()" '+(!scheme?'disabled':'')+'><span class="ps-menu-icon">Ⅱ</span>'+tr('stop')+'</button><div class="ps-menu-divider"></div><button type="button" onclick="psCloseActionsMenu();psClickImport()" '+(!scheme?'disabled':'')+'><span class="ps-menu-icon">↑</span>'+tr('import')+'</button><button type="button" onclick="psCloseActionsMenu();psDownloadImportTemplate()" '+(!scheme||!state.rows.length?'disabled':'')+'><span class="ps-menu-icon">↓</span>'+tr('downloadTemplate')+'</button><button type="button" onclick="psCloseActionsMenu();psExportExcel()" '+(!scheme||!state.rows.length?'disabled':'')+'><span class="ps-menu-icon">⇩</span>'+tr('export')+'</button><div class="ps-menu-divider"></div><button type="button" class="danger" onclick="psCloseActionsMenu();psDeleteScheme()" '+(!scheme?'disabled':'')+'><span class="ps-menu-icon">×</span>'+tr('deleteScheme')+'</button></div></div>';
  let html='<div class="ps-toolbar"><div class="ps-toolbar-primary"><label>'+tr('scheme')+'</label><select class="ps-select" onchange="psSelectScheme(this.value)">'+opts+'</select><div class="ps-actions">'+acts+'</div></div>';
  if(!scheme){html+='</div><div class="ps-card"><div class="ps-empty">'+tr('loading')+'</div></div>';el.innerHTML=html;return;}
  html+='<div class="ps-meta"><span class="ps-pill">'+tr('country')+': '+esc(psCountryDisplayName(scheme.country))+'</span><span class="ps-pill">'+tr('brand')+': '+esc(scheme.brand)+'</span><span class="ps-pill">'+tr('platform')+': '+esc(scheme.sales_channel||scheme.platform)+'</span>'+(scheme.shop_name?'<span class="ps-pill">'+tr('shop')+': '+esc(scheme.shop_name)+'</span>':'')+'<span class="ps-pill">'+tr('currency')+': '+esc(scheme.currency||'')+'</span><span class="ps-pill">'+state.rows.length+' SKU</span></div>';
@@ -1859,6 +1998,7 @@ function main(){
   psTouchSchemeView(scheme.id);
   psApplyWorkspaceGrouping(cachedView.node);
   psWorkspaceRefreshControls();
+  psCompareSync(cachedView.node.querySelector('.ps-table-wrap table'));
   const range=psGetSalesPeriodRange();
   // A fresh metric snapshot is applied synchronously by refresh; avoid painting placeholders first.
   if(!psGetCachedSalesPeriod(psSalesPeriodCacheKey(scheme.id,range)))psUpdateSalesPeriodCells(cachedView.node,null,false);
@@ -1936,7 +2076,7 @@ function main(){
   }).join('');
  const dirtyCount=psDirtyCount();
  html+='<div class="ps-card"><div class="ps-table-wrap"><table><thead><tr>'+head+'</tr></thead><tbody>'+rows+'</tbody></table></div><div class="ps-bottom"><span>'+tr('importHint')+'</span><span class="'+(dirtyCount?'ps-dirty':'')+'">'+(dirtyCount?dirtyCount+' unsaved':'')+'</span></div></div></div></div>';
- el.innerHTML=html;psBindProjectedWacPopover();psBindCalculationPopover();const viewNode=el.querySelector('#ps-scheme-view-host .ps-scheme-view');const viewTable=viewNode&&viewNode.querySelector('.ps-table-wrap table');if(viewTable)psTableColumnCache.set(viewTable,{keys:visibleSystemColumns.map(column=>String(column.key)).concat(visibleFields.map(field=>String(field.id))),headers:new Map(),cells:new WeakMap()});psStoreSchemeView(scheme.id,viewNode);initPriceSystemTableSort(viewNode);psApplyWorkspaceGrouping(viewNode);psWorkspaceRefreshControls();psApplyFrozenColumns(viewNode);psMountSalesPeriodPicker(viewNode);psRefreshSalesPeriodMetrics(scheme.id,psGetSalesPeriodRange(),viewNode);updateSave();
+ el.innerHTML=html;psBindProjectedWacPopover();psBindCalculationPopover();const viewNode=el.querySelector('#ps-scheme-view-host .ps-scheme-view');const viewTable=viewNode&&viewNode.querySelector('.ps-table-wrap table');if(viewTable)psTableColumnCache.set(viewTable,{keys:visibleSystemColumns.map(column=>String(column.key)).concat(visibleFields.map(field=>String(field.id))),headers:new Map(),cells:new WeakMap()});psStoreSchemeView(scheme.id,viewNode);initPriceSystemTableSort(viewNode);psApplyWorkspaceGrouping(viewNode);psWorkspaceRefreshControls();psCompareSync(viewTable);psApplyFrozenColumns(viewNode);psMountSalesPeriodPicker(viewNode);psRefreshSalesPeriodMetrics(scheme.id,psGetSalesPeriodRange(),viewNode);updateSave();
 }
 function updateSave(){const b=document.getElementById('ps-save-btn');if(!b)return;const n=psDirtyCount(),saving=!!state.saveSaving,label=saving?tr('saving'):tr('save')+(n?' ('+n+')':'');const disabled=saving||!n;if(b.disabled!==disabled)b.disabled=disabled;if(b.textContent!==label)b.textContent=label;b.setAttribute('aria-busy',String(saving));}
 window.psSelectScheme=async function(id){
