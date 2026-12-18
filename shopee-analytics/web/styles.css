@@ -2540,6 +2540,10 @@ tbody tr[data-campaign]:hover,.item-table-wrap tbody tr[data-item]:hover,
 
 /* ── 订单管理（卡片式列表）────────────────────────────────────────── */
 .orders-manage-toolbar{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.orders-manage-filter-stack{display:flex;flex-direction:column;gap:8px;min-width:0}
+.orders-return-tabs{padding-bottom:8px;border-bottom:1px solid var(--line-soft)}
+.orders-return-tabs .orders-status-tab.active{background:#fff0ed;border-color:#ffc9bd;color:#b9361d}
+.orders-return-tabs .orders-status-tab.active .orders-status-tab-count{background:rgba(185,54,29,.1)}
 .orders-status-tabs{display:flex;flex-wrap:wrap;gap:6px}
 .orders-status-tab{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 11px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink-2);font-size:12px;font-weight:650;cursor:pointer;white-space:nowrap}
 .orders-status-tab:hover{border-color:#c7c7cc;color:var(--ink)}
@@ -2583,6 +2587,12 @@ tbody tr[data-campaign]:hover,.item-table-wrap tbody tr[data-item]:hover,
 .order-card-flags{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end}
 .order-card-flag{font-size:10.5px;font-weight:650;padding:2px 7px;border-radius:999px;background:#f0f0f2;color:var(--ink-2)}
 .order-card-flag.bad{background:#fff0ed;color:#b9361d}
+.order-card-return-summary{display:flex;flex-direction:column;gap:5px;padding:9px 10px;border:1px solid #ffd8cf;border-radius:10px;background:#fff7f5;text-align:right}
+.order-card-return-title{display:flex;flex-direction:column;align-items:flex-end;gap:3px}
+.order-card-return-title small{font-size:10.5px;color:var(--ink-2)}
+.order-card-return-money{display:flex;flex-direction:column;gap:2px;font-size:11.5px;font-weight:650;color:#a8331c;font-variant-numeric:tabular-nums}
+.order-card-return-money small{font-size:10px;font-weight:500;color:var(--ink-2)}
+.order-card-returns{height:30px;font-size:11px}
 .order-card-detail{margin-top:auto;width:100%}
 .order-card-foot{display:flex;flex-wrap:wrap;gap:6px 18px;padding:9px 14px;border-top:1px solid var(--line-soft);font-size:11px;color:var(--ink-2);background:var(--surface)}
 .order-card-foot b{font-weight:650;color:var(--ink)}

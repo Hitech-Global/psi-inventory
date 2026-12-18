@@ -26,17 +26,24 @@ const { buildOrderCard, parseItemList } = require('../src/order-cards-service');
 // ── 1. 接线 ─────────────────────────────────────────────
 assert.match(html, /data-orders-tab="manage"[^>]*>订单管理<\/button>/, '缺少「订单管理」页签');
 for (const id of [
-  'ordersManagePanel', 'ordersManageStatusTabs', 'ordersManageSearch', 'ordersManageQueryBtn',
+  'ordersManagePanel', 'ordersManageReturnTabs', 'ordersManageStatusTabs', 'ordersManageSearch', 'ordersManageQueryBtn',
   'ordersManageNotice', 'ordersManageList', 'ordersManageInfo', 'ordersManagePrev', 'ordersManageNext',
 ]) {
   assert.ok(html.includes(`id="${id}"`), `index.html 缺少 #${id}`);
 }
-assert.match(html, /<script src="\/orders-manage-ui-v1\.js" defer><\/script>/, '缺少订单管理 UI 脚本');
+assert.match(html, /<script src="\/orders-manage-ui-v1\.js\?v=20261218-order-return-filter" defer><\/script>/, '缺少订单管理 UI 脚本或缓存版本');
 assert.match(insights, /window\.OrdersManage\?\.load\(\)/, '筛选刷新未触发订单管理模块');
 assert.match(router, /router\.get\('\/orders\/cards'/, '缺少订单卡片接口');
 assert.match(router, /buildOrderCard\(row\)/, '订单卡片接口未使用归一化函数');
 assert.match(router, /listOrderCards\(/, '订单卡片接口未调用查询');
 assert.match(repo, /async listOrderCards\(/, 'query-repository 缺少 listOrderCards');
+assert.match(repo, /returnFilter === 'with_returns'/, '订单查询缺少有退货退款筛选');
+assert.match(repo, /returnFilter === 'without_returns'/, '订单查询缺少无退货退款筛选');
+assert.match(repo, /returnCounts:/, '订单查询缺少售后筛选计数');
+assert.match(router, /return_filter/, '订单卡片接口未接收售后筛选');
+assert.match(router, /listForOrderCards\(/, '订单卡片接口未加载退货摘要');
+const returnRepo = fs.readFileSync(path.join(root, 'src/return-repository.js'), 'utf8');
+assert.match(returnRepo, /async listForOrderCards\(/, '退货仓库缺少订单卡片摘要查询');
 assert.match(manageUi, /window\.OrdersManage\s*=\s*\{/, '订单管理模块未导出全局');
 
 // ── 2. buildOrderCard ───────────────────────────────────
@@ -167,7 +174,7 @@ test('卡片渲染：状态、订单号、商品图、规格 / SKU、数量、�
   assert.match(out, /222,900/, '单价应按千分位显示');
   assert.match(out, /552,103/);
   assert.match(out, /IDR/);
-  assert.match(out, /退货 1 件/);
+  assert.match(out, /已退 1 件/);
   assert.match(out, /出货时限/);
   assert.match(out, /2026-12-16 23:59/);
   assert.match(out, /order-card-detail/, '卡片应有查看详情按钮');
@@ -207,4 +214,45 @@ test('statusText：已取消 / 待付款显示中文，未知状态原样返回'
   assert.equal(api.statusText('CANCELLED'), '已取消');
   assert.equal(api.statusText('UNPAID'), '待付款');
   assert.equal(api.statusText('SOME_NEW'), 'SOME_NEW');
+});
+
+test('售后筛选条显示全部 / 有退货退款 / 无退货退款及接口计数', () => {
+  api.renderCards({
+    total: 1, page: 1, pageSize: 20, statusCounts: [], rows: [],
+    returnCounts: { all: 9, withReturns: 4, withoutReturns: 5 },
+  });
+  const out = nodes.get('#ordersManageReturnTabs').innerHTML;
+  assert.match(out, /全部订单/);
+  assert.match(out, /data-manage-return="with_returns"/);
+  assert.match(out, /data-manage-return="without_returns"/);
+  assert.match(out, />4<\/span>/);
+  assert.match(out, />5<\/span>/);
+});
+
+test('订单卡片展示关联退货单数、状态、分币种退款金额与明细入口', () => {
+  api.renderCards({
+    total: 1, page: 1, pageSize: 20, statusCounts: [], returnCounts: { all: 1, withReturns: 1, withoutReturns: 0 },
+    rows: [{
+      ...buildOrderCard(rawRow),
+      shopName: 'Redragon Official ID',
+      returnSummary: {
+        count: 2,
+        statuses: ['COMPLETED', 'ACCEPTED'],
+        latestReturnSn: 'RET-2',
+        latestStatus: 'COMPLETED',
+        refunds: [
+          { currency: 'IDR', amount: 125000, amountCny: 56.25, hasAmount: true },
+          { currency: 'MYR', amount: 20, amountCny: 30, hasAmount: true },
+        ],
+      },
+    }],
+  });
+  const out = nodes.get('#ordersManageList').innerHTML;
+  assert.match(out, /关联退货 2 笔/);
+  assert.match(out, /退货退款 2 笔/);
+  assert.match(out, /已完成 \/ 已接受/);
+  assert.match(out, /125,000/);
+  assert.match(out, /MYR/);
+  assert.match(out, /order-card-returns/);
+  assert.match(out, /data-return-order-sn="2612150T5FCT58"/);
 });

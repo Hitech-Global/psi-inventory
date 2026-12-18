@@ -235,6 +235,35 @@ class ShopeeReturnRepository {
     };
   }
 
+  /** 订单管理当前页的退货摘要：只查这一页订单关联的退货单，避免整表扫描。 */
+  async listForOrderCards(orderKeys = []) {
+    const keys = (Array.isArray(orderKeys) ? orderKeys : [])
+      .map(row => ({ shopId: Number(row && row.shopId), orderSn: String(row && row.orderSn || '') }))
+      .filter(row => row.shopId > 0 && row.orderSn);
+    if (!keys.length) return [];
+    const params = [];
+    const conditions = keys.map(row => {
+      params.push(row.shopId, row.orderSn);
+      const base = params.length - 1;
+      return `(r.shop_id = $${base} AND r.order_sn = $${base + 1})`;
+    });
+    const result = await this.pool.query(
+      `SELECT r.shop_id, r.return_sn, r.order_sn, r.status, r.currency,
+              r.refund_amount, r.create_time, r.update_time
+         FROM shopee_returns r
+        WHERE ${conditions.join(' OR ')}
+        ORDER BY r.create_time DESC NULLS LAST, r.return_sn DESC`,
+      params,
+    );
+    return result.rows.map(row => ({
+      shopId: Number(row.shop_id), returnSn: row.return_sn, orderSn: row.order_sn,
+      status: row.status, currency: row.currency,
+      refundAmount: row.refund_amount === null ? null : Number(row.refund_amount),
+      createTime: row.create_time === null ? null : Number(row.create_time),
+      updateTime: row.update_time === null ? null : Number(row.update_time),
+    }));
+  }
+
   /** 最近若干条退货明细 —— 拿来看「都是些什么理由退的」。 */
   async listRecent({ shopIds = null, limit = 60 } = {}) {
     const result = await this.pool.query(

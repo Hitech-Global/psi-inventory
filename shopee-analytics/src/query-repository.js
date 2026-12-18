@@ -1397,14 +1397,16 @@ class ShopeeQueryRepository {
    */
   async listOrderCards({
     shopIds, startDate, endDate, timezone,
-    status = null, q = null, limit = 20, offset = 0,
+    status = null, q = null, returnFilter = 'all', limit = 20, offset = 0,
   }) {
     const shops = (Array.isArray(shopIds) ? shopIds : [shopIds]).filter(Boolean).map(Number);
     if (!shops.length) throw new Error('至少要有一个店铺');
     const tz = timezone || 'UTC';
     const base = [shops, startDate, endDate, tz];
+    const returnExists = `EXISTS (SELECT 1 FROM shopee_returns r
+      WHERE r.shop_id = o.shop_id AND r.order_sn = o.order_sn)`;
 
-    const buildExtra = (params, { withStatus, withQuery }) => {
+    const buildExtra = (params, { withStatus, withQuery, withReturnFilter }) => {
       let clause = '';
       if (withStatus && status) {
         params.push(status);
@@ -1420,11 +1422,13 @@ class ShopeeQueryRepository {
           + ` OR it->>'model_sku' ILIKE $${pos}`
           + ` OR it->>'item_sku' ILIKE $${pos}))`;
       }
+      if (withReturnFilter && returnFilter === 'with_returns') clause += ` AND ${returnExists}`;
+      if (withReturnFilter && returnFilter === 'without_returns') clause += ` AND NOT ${returnExists}`;
       return clause;
     };
 
     const filterParams = [...base];
-    const filterClause = buildExtra(filterParams, { withStatus: true, withQuery: true });
+    const filterClause = buildExtra(filterParams, { withStatus: true, withQuery: true, withReturnFilter: true });
     const pageParams = [...filterParams, limit, offset];
     const columns = `SELECT o.shop_id, o.order_sn, o.order_status, o.currency, o.total_amount,
               to_char(to_timestamp(o.create_time) AT TIME ZONE $4, 'YYYY-MM-DD"T"HH24:MI') AS created_at,
@@ -1451,9 +1455,9 @@ class ShopeeQueryRepository {
       `SELECT COUNT(*)::int AS n ${where}`,
       filterParams,
     );
-    // 状态计数：不受 status 筛选影响，但受搜索词影响（搜索后每个状态还剩多少单）。
+    // 状态计数：不受 status 筛选影响，但受搜索词与当前售后筛选影响。
     const countParams = [...base];
-    const countClause = buildExtra(countParams, { withStatus: false, withQuery: true });
+    const countClause = buildExtra(countParams, { withStatus: false, withQuery: true, withReturnFilter: true });
     const counts = await this.pool.query(
       `SELECT o.order_status AS status, COUNT(*)::int AS n
          FROM shopee_orders o
@@ -1464,10 +1468,29 @@ class ShopeeQueryRepository {
         ORDER BY n DESC`,
       countParams,
     );
+    // 售后筛选计数：不受订单状态与当前售后筛选影响，只受顶部范围和搜索词影响。
+    const returnCountParams = [...base];
+    const returnCountClause = buildExtra(returnCountParams, { withStatus: false, withQuery: true, withReturnFilter: false });
+    const returnCounts = await this.pool.query(
+      `SELECT COUNT(*)::int AS all_count,
+              COUNT(*) FILTER (WHERE ${returnExists})::int AS with_returns,
+              COUNT(*) FILTER (WHERE NOT ${returnExists})::int AS without_returns
+         FROM shopee_orders o
+        WHERE o.shop_id = ANY($1::bigint[])
+          AND (to_timestamp(o.create_time) AT TIME ZONE $4)::date BETWEEN $2 AND $3
+          ${returnCountClause}`,
+      returnCountParams,
+    );
+    const rc = returnCounts.rows[0] || {};
     return {
       rows: rows.rows,
       total: Number((total.rows[0] || {}).n) || 0,
       statusCounts: counts.rows.map(row => ({ status: row.status, count: Number(row.n) || 0 })),
+      returnCounts: {
+        all: Number(rc.all_count) || 0,
+        withReturns: Number(rc.with_returns) || 0,
+        withoutReturns: Number(rc.without_returns) || 0,
+      },
     };
   }
 

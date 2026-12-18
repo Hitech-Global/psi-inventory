@@ -4458,25 +4458,62 @@ function createShopeeAnalyticsRouter({
       const page = Math.max(1, Number(req.query.page) || 1);
       const status = String(req.query.status || '').trim().toUpperCase() || null;
       const q = String(req.query.q || '').trim().slice(0, 80) || null;
+      const requestedReturnFilter = String(req.query.return_filter || 'all').trim().toLowerCase();
+      const returnFilter = ['all', 'with_returns', 'without_returns'].includes(requestedReturnFilter)
+        ? requestedReturnFilter : 'all';
 
       const result = await queryRepository.listOrderCards({
         shopIds: targets.map(row => row.shopId), startDate, endDate,
         timezone: effectiveShopTimezone(targets[0]),
-        status, q, limit: pageSize, offset: (page - 1) * pageSize,
+        status, q, returnFilter, limit: pageSize, offset: (page - 1) * pageSize,
       });
+      const returnRows = returnRepository && typeof returnRepository.listForOrderCards === 'function'
+        ? await returnRepository.listForOrderCards(result.rows.map(row => ({ shopId: Number(row.shop_id), orderSn: row.order_sn })))
+        : [];
+      const returnsByOrder = new Map();
+      for (const row of returnRows) {
+        const key = `${row.shopId}:${row.orderSn}`;
+        if (!returnsByOrder.has(key)) returnsByOrder.set(key, []);
+        returnsByOrder.get(key).push(row);
+      }
       const names = new Map(targets.map(row => [row.shopId, row.displayName]));
       const payload = {
         shops: targets.map(row => ({
           shopId: row.shopId, displayName: row.displayName,
           countryCode: row.countryCode, brandCode: row.brandCode, timezone: effectiveShopTimezone(row),
         })),
-        startDate, endDate, status, q, page, pageSize,
+        startDate, endDate, status, q, returnFilter, page, pageSize,
         total: result.total,
         statusCounts: result.statusCounts,
-        rows: result.rows.map(row => ({
-          ...buildOrderCard(row),
-          shopName: names.get(Number(row.shop_id)) || String(row.shop_id),
-        })),
+        returnCounts: result.returnCounts || { all: result.total, withReturns: 0, withoutReturns: result.total },
+        rows: result.rows.map(row => {
+          const key = `${Number(row.shop_id)}:${row.order_sn}`;
+          const linkedReturns = returnsByOrder.get(key) || [];
+          const byCurrency = new Map();
+          const statuses = [];
+          for (const item of linkedReturns) {
+            if (item.status && !statuses.includes(item.status)) statuses.push(item.status);
+            const currency = item.currency || '';
+            if (!byCurrency.has(currency)) byCurrency.set(currency, { currency, amount: 0, hasAmount: false });
+            const bucket = byCurrency.get(currency);
+            if (item.refundAmount !== null && item.refundAmount !== undefined) {
+              bucket.amount += item.refundAmount;
+              bucket.hasAmount = true;
+            }
+          }
+          return {
+            ...buildOrderCard(row),
+            shopName: names.get(Number(row.shop_id)) || String(row.shop_id),
+            returnSummary: linkedReturns.length ? {
+              count: linkedReturns.length,
+              statuses,
+              latestReturnSn: linkedReturns[0].returnSn,
+              latestStatus: linkedReturns[0].status,
+              latestCreateTime: linkedReturns[0].createTime,
+              refunds: [...byCurrency.values()],
+            } : null,
+          };
+        }),
       };
       res.json(attachCardsCny(payload, await rateMapForOrders()));
     } catch (error) {

@@ -44,8 +44,19 @@
     { key: 'CANCELLED', label: '已取消' },
   ];
 
+  const RETURN_FILTERS = [
+    { key: 'all', label: '全部订单' },
+    { key: 'with_returns', label: '有退货退款' },
+    { key: 'without_returns', label: '无退货退款' },
+  ];
+  const RETURN_STATUS_TEXT = {
+    ACCEPTED: '已接受', CANCELLED: '已取消', PROCESSING: '处理中',
+    CLOSED: '已关闭', JUDGING: '判定中', REQUESTED: '已申请',
+    RETURN_SHIPPING: '退货寄送中', DISPUTE: '争议中', COMPLETED: '已完成',
+  };
+
   const state = {
-    status: '', q: '', page: 1, pageSize: DEFAULT_PAGE_SIZE,
+    status: '', q: '', returnFilter: 'all', page: 1, pageSize: DEFAULT_PAGE_SIZE,
     total: 0, loaded: false, loading: false, seq: 0, current: null,
   };
 
@@ -92,6 +103,24 @@
     return '';
   }
 
+  function returnStatusText(status) {
+    if (!status) return '状态未知';
+    return RETURN_STATUS_TEXT[status] || status;
+  }
+
+  function returnSummaryHtml(summary, orderSn) {
+    if (!summary || !Number(summary.count)) return '';
+    const statuses = (summary.statuses || []).map(returnStatusText);
+    const statusLine = statuses.length ? `最近状态：${esc(statuses.join(' / '))}` : '最近状态未知';
+    const refunds = (summary.refunds || []).filter(item => item.hasAmount).map(item =>
+      `<span>${moneyHtml(item.amount, item.currency, item.amountCny, 2)}</span>`).join('');
+    return `<div class="order-card-return-summary">
+      <div class="order-card-return-title"><span class="pill bad">退货退款 ${esc(fmtNumber(summary.count))} 笔</span><small>${statusLine}</small></div>
+      ${refunds ? `<div class="order-card-return-money">${refunds}</div>` : '<div class="order-card-return-money">退款金额未提供</div>'}
+      <button type="button" class="ghost order-card-returns" data-return-order-sn="${esc(orderSn || '')}">查看退货明细</button>
+    </div>`;
+  }
+
   /** 店铺时区的 'YYYY-MM-DDTHH:MM' → 'YYYY-MM-DD HH:MM'，不经过浏览器时区换算。 */
   function fmtLocal(value) {
     if (isMissing(value)) return '—';
@@ -120,7 +149,23 @@
     }
     if (state.status) out.set('status', state.status);
     if (state.q) out.set('q', state.q);
+    if (state.returnFilter && state.returnFilter !== 'all') out.set('return_filter', state.returnFilter);
     return out;
+  }
+
+  // ── 退货退款筛选条 ──────────────────────────────────────
+  function renderReturnTabs(data) {
+    const host = $('#ordersManageReturnTabs');
+    if (!host) return;
+    const counts = (data && data.returnCounts) || {};
+    host.innerHTML = RETURN_FILTERS.map(item => {
+      const count = item.key === 'with_returns' ? counts.withReturns
+        : item.key === 'without_returns' ? counts.withoutReturns : counts.all;
+      const active = item.key === state.returnFilter;
+      return `<button type="button" class="orders-status-tab${active ? ' active' : ''}" `
+        + `data-manage-return="${esc(item.key)}" aria-pressed="${active ? 'true' : 'false'}">`
+        + `${esc(item.label)}<span class="orders-status-tab-count">${esc(fmtNumber(count || 0))}</span></button>`;
+    }).join('');
   }
 
   // ── 状态筛选条 ──────────────────────────────────────────
@@ -197,6 +242,7 @@
     const cancelledQty = Number(row.cancelledQty) || 0;
     const flags = [];
     if (row.isRefundStatus) flags.push(`<span class="order-card-flag bad">退款 / 退货状态</span>`);
+    if (row.returnSummary?.count) flags.push(`<span class="order-card-flag bad">关联退货 ${esc(fmtNumber(row.returnSummary.count))} 笔</span>`);
     if (refundQty > 0) flags.push(`<span class="order-card-flag">退货 / 退货申请 ${esc(fmtNumber(refundQty))} 件</span>`);
     if (cancelledQty > 0) flags.push(`<span class="order-card-flag">取消 ${esc(fmtNumber(cancelledQty))} 件</span>`);
     if (row.isCod) flags.push('<span class="order-card-flag">COD</span>');
@@ -231,6 +277,7 @@
              </div>
              <div class="order-card-count">共 ${esc(fmtNumber(row.itemCount))} 种 · ${esc(fmtNumber(row.totalQuantity))} 件</div>
              ${flags.length ? `<div class="order-card-flags">${flags.join('')}</div>` : ''}
+             ${returnSummaryHtml(row.returnSummary, row.orderSn)}
              <button type="button" class="ghost order-card-detail" data-order-sn="${esc(row.orderSn)}" data-shop-id="${esc(row.shopId)}" data-shop-name="${esc(row.shopName || '')}">查看详情</button>
            </aside>
          </div>
@@ -248,6 +295,7 @@
     if (info) {
       const bits = [`共 ${fmtNumber(total)} 笔`, `第 ${page} / ${pages} 页`];
       if (state.status) bits.push(`状态：${statusText(state.status)}`);
+      if (state.returnFilter !== 'all') bits.push(`售后：${RETURN_FILTERS.find(item => item.key === state.returnFilter)?.label || state.returnFilter}`);
       if (state.q) bits.push(`搜索：「${state.q}」`);
       info.textContent = bits.join(' · ');
     }
@@ -263,12 +311,13 @@
     state.current = data;
     const rows = (data && data.rows) || [];
     if (!rows.length) {
-      host.innerHTML = `<div class="orders-manage-empty">${state.q || state.status
+      host.innerHTML = `<div class="orders-manage-empty">${state.q || state.status || state.returnFilter !== 'all'
         ? '当前筛选 / 搜索条件下没有订单。'
         : '这个区间没有已同步的订单。'}</div>`;
     } else {
       host.innerHTML = rows.map(renderCard).join('');
     }
+    renderReturnTabs(data);
     renderStatusTabs(data);
     renderPager(data);
   }
@@ -325,6 +374,14 @@
     return fetchCards();
   }
 
+  /** 切换售后筛选：回到第 1 页重新取。 */
+  function setReturnFilter(next) {
+    const value = RETURN_FILTERS.some(item => item.key === next) ? next : 'all';
+    if (value === state.returnFilter) return Promise.resolve();
+    state.returnFilter = value;
+    return load();
+  }
+
   /** 切换每页条数：回到第 1 页重新取，避免停在新条数下不存在的页。 */
   function setPageSize(next) {
     if (!window.PageSize?.isAllowed(next)) return;
@@ -338,6 +395,7 @@
   function resetFilters() {
     state.status = '';
     state.q = '';
+    state.returnFilter = 'all';
     const search = $('#ordersManageSearch');
     if (search) search.value = '';
     const tabs = $('#ordersManageStatusTabs');
@@ -346,11 +404,24 @@
       button.classList.toggle('active', active);
       button.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
+    $('#ordersManageReturnTabs')?.querySelectorAll('[data-manage-return]').forEach(button => {
+      const active = button.dataset.manageReturn === 'all';
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
     return load();
   }
 
   function init() {
     window.PageSize?.mount('#ordersManagePageSize', state.pageSize, setPageSize);
+    const returnTabs = $('#ordersManageReturnTabs');
+    returnTabs?.addEventListener('click', event => {
+      const button = event.target && typeof event.target.closest === 'function'
+        ? event.target.closest('[data-manage-return]') : null;
+      if (!button) return;
+      state.returnFilter = button.dataset.manageReturn || 'all';
+      load();
+    });
     const tabs = $('#ordersManageStatusTabs');
     tabs?.addEventListener('click', event => {
       const button = event.target && typeof event.target.closest === 'function'
@@ -378,6 +449,16 @@
 
     // 事件委托：卡片翻页 / 重绘后按钮会重建，绑在容器上才不会被换掉。
     $('#ordersManageList')?.addEventListener('click', event => {
+      const returnButton = event.target && typeof event.target.closest === 'function'
+        ? event.target.closest('.order-card-returns') : null;
+      if (returnButton) {
+        const filters = window.currentFilters ? window.currentFilters() : {};
+        $('#ordersReturnSearch') && ($('#ordersReturnSearch').value = returnButton.dataset.returnOrderSn || '');
+        $('#ordersReturnStatus') && ($('#ordersReturnStatus').value = '');
+        document.querySelector('[data-orders-tab="returns"]')?.click();
+        window.OrderReturns?.load(filters, { page: 1, search: returnButton.dataset.returnOrderSn || '', status: '' });
+        return;
+      }
       const button = event.target && typeof event.target.closest === 'function'
         ? event.target.closest('.order-card-detail') : null;
       if (!button) return;
@@ -394,5 +475,5 @@
   }
 
   window.addEventListener('load', init);
-  window.OrdersManage = { load, reload, refresh, renderCards, setPageSize, resetFilters, statusText };
+  window.OrdersManage = { load, reload, refresh, renderCards, setPageSize, setReturnFilter, resetFilters, statusText };
 })();

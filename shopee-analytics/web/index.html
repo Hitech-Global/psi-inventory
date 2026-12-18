@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>电商运营系统</title>
-  <link rel="stylesheet" href="/styles.css?v=20261218-order-returns">
+  <link rel="stylesheet" href="/styles.css?v=20261218-order-return-filter">
 </head>
 <body>
   <!-- ★ 页面自己带一个版本号，脚本拿来比对自己 ——
@@ -1060,12 +1060,14 @@
       <!-- ── Tab 3：订单管理（卡片式）──────────────────────── -->
       <div id="ordersManagePanel" class="hidden" data-orders-panel="manage">
         <div class="orders-layout-note">
-          取数范围与订单统计一致（国家 / 品牌 / 店铺 / 日期筛选）。卡片只展示已同步的 Shopee 订单存档：状态、订单号、店铺、下单时间、商品图 / 名称 / 规格 / SKU / 数量 / 单价、订单金额、退货与取消件数、出货时限、买家留言。
-          这份存档里没有退款金额、运费、支付方式、物流单号 —— 卡片不显示这些字段，也不做估算。本页只读，不提供改单 / 发货操作。
+          取数范围与订单统计一致（国家 / 品牌 / 店铺 / 日期筛选）。售后筛选按订单是否已关联退货退款记录判断，日期仍按下单日期；卡片上的退款金额来自 ERP 退货明细，按原币展示并附人民币折算。本页只读，不提供改单 / 发货操作。
         </div>
 
         <div class="orders-manage-toolbar">
-          <div class="orders-status-tabs" id="ordersManageStatusTabs" role="group" aria-label="订单状态筛选"></div>
+          <div class="orders-manage-filter-stack">
+            <div class="orders-status-tabs orders-return-tabs" id="ordersManageReturnTabs" role="group" aria-label="退货退款筛选"></div>
+            <div class="orders-status-tabs" id="ordersManageStatusTabs" role="group" aria-label="订单状态筛选"></div>
+          </div>
           <div class="orders-manage-search">
             <input id="ordersManageSearch" type="search" placeholder="搜索订单号 / 商品名 / SKU" aria-label="搜索订单">
             <button id="ordersManageQueryBtn" class="primary" type="button">搜索</button>
@@ -2070,7 +2072,7 @@
   <!-- 高德 Key 运行时注入脚本（可选，未配置时文件不存在；见 docs/amap-key-setup.md） -->
   <script src="/amap-key-runtime.js" defer></script>
   <script src="/orders-insights-ui-v1.js?v=20261218-region-rank" defer></script>
-  <script src="/orders-manage-ui-v1.js" defer></script>
+  <script src="/orders-manage-ui-v1.js?v=20261218-order-return-filter" defer></script>
   <script src="/order-returns-ui-v1.js?v=20261218-order-returns" defer></script>
   <script src="/fx-settings-ui-v1.js" defer></script>
   <script src="/shop-connections-ui-v1.js" defer></script>
