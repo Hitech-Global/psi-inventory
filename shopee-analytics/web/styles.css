@@ -4131,3 +4131,5 @@ body[data-density="comfortable"] .view-section .panel{margin-bottom:14px}
 .tiktok-ads-kv span{display:block;font-size:11px;color:#667085;margin-bottom:3px}
 .tiktok-ads-kv strong{display:block;font-size:12.5px;color:#101828;font-weight:600;overflow-wrap:anywhere}
 .tiktok-ads-campaign-name{white-space:normal!important;min-width:180px;max-width:320px;line-height:1.4}
+/* 订单明细 · 「只看退货退款」筛选按钮选中态 */
+.orders-return-only-btn.active{background:#fde8e4;border-color:#f7b4a6;color:#b42318}

@@ -114,3 +114,47 @@ test('订单明细表不再单设「退货」列，退货以「状态」列的�
   assert.doesNotMatch(css, /\.orders-return-link\{/);
   assert.match(css, /\.orders-return-pill\{/);
 });
+
+test('订单明细提供「只看退货退款」筛选，状态标签明确写「退货退款」', () => {
+  const html = read('web/index.html');
+  const shopUi = read('web/shop-orders-ui-v1.js');
+  const router = read('src/http-router.js');
+  const repo = read('src/query-repository.js');
+  // 明细表头有开关按钮。
+  assert.match(html, /id="ordersReturnsOnlyBtn"[^>]*>只看退货退款</);
+  // 前端：开关状态写进每次请求，标签文案是「退货退款 N 笔」。
+  assert.match(shopUi, /let returnsOnly = false;/);
+  assert.match(shopUi, /if \(returnsOnly\) params\.set\('returns', 'only'\);/);
+  assert.match(shopUi, /toggleReturnsOnly/);
+  assert.match(shopUi, /退货退款 \$\{esc\(formatNumber\(returnCount\)\)\} 笔/);
+  assert.match(shopUi, /这个区间没有退货退款订单。/);
+  // 后端：/orders/list 读取 returns=only 并传给 listOrders；SQL 用 EXISTS 子查询过滤。
+  assert.match(router, /req\.query\.returns/);
+  assert.match(router, /returnsOnly/);
+  assert.match(repo, /returnsOnly = false/);
+  assert.match(repo, /AND EXISTS \(SELECT 1 FROM shopee_returns r/);
+});
+
+test('listOrders 仅在 returnsOnly 时追加退货 EXISTS 过滤', async () => {
+  const { ShopeeQueryRepository } = require('../src/query-repository.js');
+  const calls = [];
+  const pool = {
+    query: async (sql, params) => { calls.push({ sql, params }); return { rows: [], total: 0 }; },
+  };
+  const repo = new ShopeeQueryRepository({ pool });
+  const base = { shopIds: [1], startDate: '2026-12-11', endDate: '2026-12-17', timezone: 'Asia/Jakarta', limit: 50, offset: 0 };
+
+  await repo.listOrders(base);
+  assert.equal(calls.length, 2);
+  assert.doesNotMatch(calls[0].sql, /EXISTS \(SELECT 1 FROM shopee_returns/);
+  assert.doesNotMatch(calls[1].sql, /EXISTS \(SELECT 1 FROM shopee_returns/);
+
+  calls.length = 0;
+  await repo.listOrders({ ...base, returnsOnly: true });
+  assert.equal(calls.length, 2);
+  assert.match(calls[0].sql, /AND EXISTS \(SELECT 1 FROM shopee_returns r/);
+  assert.match(calls[1].sql, /AND EXISTS \(SELECT 1 FROM shopee_returns r/);
+  // 过滤不带新占位符：总数查询仍然只取前 4 个参数。
+  assert.equal(calls[0].params.length, 6);
+  assert.equal(calls[1].params.length, 4);
+});

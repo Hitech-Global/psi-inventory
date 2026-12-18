@@ -4750,11 +4750,14 @@ function createShopeeAnalyticsRouter({
       const pageSize = Math.min(200, Math.max(1, Number(req.query.page_size) || 50));
       const page = Math.max(1, Number(req.query.page) || 1);
       const status = String(req.query.status || '').trim().toUpperCase() || null;
+      // 「只看退货退款」：订单明细只看有 shopee_returns 记录的订单。
+      const returnsOnly = String(req.query.returns || '').trim().toLowerCase() === 'only';
 
       const result = await queryRepository.listOrders({
         shopIds: targets.map(row => row.shopId), startDate, endDate,
         timezone: effectiveShopTimezone(targets[0]),
         status,
+        returnsOnly,
         limit: pageSize,
         offset: (page - 1) * pageSize,
       });

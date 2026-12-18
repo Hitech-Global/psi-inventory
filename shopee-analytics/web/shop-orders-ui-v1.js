@@ -27,6 +27,8 @@
   let currentPage = 1;
   let pageSize = 50;
   let statusFilter = '';
+  // 只看有退货退款记录的订单（订单明细表头的「只看退货退款」开关）。
+  let returnsOnly = false;
   let loading = false;
 
   function isMissing(value) {
@@ -294,11 +296,28 @@
     });
   }
 
-  /** 重置订单明细的状态筛选：清掉选中状态并回到第 1 页。 */
+  /** 「只看退货退款」开关的选中态，逻辑和状态筛选保持一致。 */
+  function markReturnsOnly() {
+    const button = document.querySelector('#ordersReturnsOnlyBtn');
+    if (!button) return;
+    button.classList.toggle('active', returnsOnly);
+    button.setAttribute('aria-pressed', returnsOnly ? 'true' : 'false');
+  }
+
+  function toggleReturnsOnly() {
+    returnsOnly = !returnsOnly;
+    currentPage = 1;
+    markReturnsOnly();
+    loadList();
+  }
+
+  /** 重置订单明细的状态 / 退货退款筛选：清掉选中状态并回到第 1 页。 */
   function resetStatusFilter() {
     statusFilter = '';
+    returnsOnly = false;
     currentPage = 1;
     markStatusFilter();
+    markReturnsOnly();
     loadList();
   }
 
@@ -334,14 +353,16 @@
     if (!host) return;
     const rows = (data && data.rows) || [];
     if (!rows.length) {
-      host.innerHTML = '<tr><td class="empty" colspan="9">这个区间没有订单。</td></tr>';
+      host.innerHTML = returnsOnly
+        ? '<tr><td class="empty" colspan="9">这个区间没有退货退款订单。</td></tr>'
+        : '<tr><td class="empty" colspan="9">这个区间没有订单。</td></tr>';
     } else {
       host.innerHTML = rows.map(row => {
         // ★ 退货不再单占一列：有退货的订单在「状态」列多挂一个退货状态标签，
         //   和订单状态并排显示；点它仍直接弹该订单的退货明细。
         const returnCount = Number(row.returnCount) || 0;
         const returnPill = returnCount > 0
-          ? `<button type="button" class="pill bad orders-return-pill" data-return-order-sn="${esc(row.orderSn)}" title="该订单有 ${esc(formatNumber(returnCount))} 笔退货，点击查看明细">退货 ${esc(formatNumber(returnCount))} 笔</button>`
+          ? `<button type="button" class="pill bad orders-return-pill" data-return-order-sn="${esc(row.orderSn)}" title="该订单有 ${esc(formatNumber(returnCount))} 笔退货退款，点击查看明细">退货退款 ${esc(formatNumber(returnCount))} 笔</button>`
           : '';
         return `<tr>
            <td>${countryHtml(row.currency, data)}</td>
@@ -364,7 +385,8 @@
     const info = document.querySelector('#ordersListInfo');
     if (info) {
       info.textContent = `共 ${formatNumber(total)} 笔 · 第 ${page} / ${pages} 页`
-        + (statusFilter ? ` · 状态：${statusText(statusFilter)}` : '');
+        + (statusFilter ? ` · 状态：${statusText(statusFilter)}` : '')
+        + (returnsOnly ? ' · 仅看退货退款' : '');
     }
     const prev = document.querySelector('#ordersPrevPage');
     const next = document.querySelector('#ordersNextPage');
@@ -935,6 +957,7 @@
     if (shopIds.length === 1) params.set('shop_id', String(shopIds[0]));
     else if (shopIds.length) params.set('shop_ids', shopIds.join(','));
     if (statusFilter) params.set('status', statusFilter);
+    if (returnsOnly) params.set('returns', 'only');
     const response = await fetch(`/api/shopee-analytics/orders/list?${params}`, {
       headers: { accept: 'application/json' },
     });
@@ -967,10 +990,12 @@
   window.ShopeeOrders = {
     render, rerender, loadList, setPage, setPageSize, resetStatusFilter,
     openOrderDetail, closeOrderDetail, renderOrderDetail,
+    toggleReturnsOnly, markReturnsOnly,
   };
   window.addEventListener('load', () => {
     window.PageSize?.mount('#ordersPageSize', pageSize, setPageSize);
     document.querySelector('#ordersStatsResetBtn')?.addEventListener('click', resetStatusFilter);
+    document.querySelector('#ordersReturnsOnlyBtn')?.addEventListener('click', toggleReturnsOnly);
     document.querySelector('#ordersPrevPage')?.addEventListener('click', () => setPage(currentPage - 1));
     document.querySelector('#ordersNextPage')?.addEventListener('click', () => setPage(currentPage + 1));
     // 事件委托：列表翻页后按钮会重建，绑在 tbody 上才不会被换掉。

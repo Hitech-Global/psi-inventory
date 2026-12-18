@@ -1565,7 +1565,7 @@ class ShopeeQueryRepository {
    */
   async listOrders({
     shopIds, startDate, endDate, timezone,
-    status = null, limit = 50, offset = 0,
+    status = null, returnsOnly = false, limit = 50, offset = 0,
   }) {
     const shops = (Array.isArray(shopIds) ? shopIds : [shopIds]).filter(Boolean).map(Number);
     if (!shops.length) throw new Error('至少要有一个店铺');
@@ -1575,6 +1575,12 @@ class ShopeeQueryRepository {
       params.push(status);
       statusClause = ` AND order_status = $${params.length}`;
     }
+    // 只看有退货退款记录的订单（订单明细的「只看退货退款」开关）。
+    const returnsClause = returnsOnly
+      ? `
+          AND EXISTS (SELECT 1 FROM shopee_returns r
+                WHERE r.shop_id=o.shop_id AND r.order_sn=o.order_sn)`
+      : '';
     params.push(limit, offset);
     const limitPos = params.length - 1;
     const offsetPos = params.length;
@@ -1593,7 +1599,7 @@ class ShopeeQueryRepository {
          FROM shopee_orders o
         WHERE o.shop_id = ANY($1::bigint[])
           AND (to_timestamp(o.create_time) AT TIME ZONE $4)::date BETWEEN $2 AND $3
-          ${statusClause}
+          ${statusClause}${returnsClause}
         ORDER BY o.create_time DESC
         LIMIT $${limitPos} OFFSET $${offsetPos}`,
       params,
@@ -1603,7 +1609,7 @@ class ShopeeQueryRepository {
          FROM shopee_orders o
         WHERE o.shop_id = ANY($1::bigint[])
           AND (to_timestamp(o.create_time) AT TIME ZONE $4)::date BETWEEN $2 AND $3
-          ${statusClause}`,
+          ${statusClause}${returnsClause}`,
       params.slice(0, status ? params.length - 2 : params.length - 2),
     );
     return { rows: rows.rows, total: Number((total.rows[0] || {}).n) || 0 };
