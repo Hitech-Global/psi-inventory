@@ -461,6 +461,39 @@ class ProductManagementRepository {
   }
 
   /**
+   * 商品评论详情（官方 get_comment 已同步到 shopee_product_comments）。
+   * 返回最近 limit 条，按评论时间倒序；附图片/视频、规格 ID、买家名。
+   * 表为空或尚未同步时返回空数组，不编造。
+   */
+  async itemComments(shopId, itemId, limit = 20) {
+    const sid = Number(shopId);
+    const iid = Number(itemId);
+    if (!Number.isSafeInteger(sid) || !Number.isSafeInteger(iid)) return [];
+    const max = Math.min(100, Math.max(1, Number(limit) || 20));
+    const result = await this.pool.query(
+      `SELECT comment_id, rating_star, comment, buyer_username, order_sn,
+              model_id, media, comment_time, hidden
+         FROM shopee_product_comments
+        WHERE shop_id = $1 AND item_id = $2
+        ORDER BY comment_time DESC NULLS LAST, comment_id DESC
+        LIMIT $3`,
+      [sid, iid, max],
+    );
+    return result.rows.map(row => ({
+      commentId: Number(row.comment_id),
+      ratingStar: row.rating_star === null || row.rating_star === undefined ? null : Number(row.rating_star),
+      comment: row.comment || '',
+      buyerUsername: row.buyer_username || null,
+      orderSn: row.order_sn || null,
+      modelId: row.model_id === null || row.model_id === undefined ? null : Number(row.model_id),
+      images: row.media && Array.isArray(row.media.images) ? row.media.images : [],
+      videos: row.media && Array.isArray(row.media.videos) ? row.media.videos : [],
+      createdAt: row.comment_time ? new Date(row.comment_time).toISOString() : null,
+      hidden: row.hidden === null || row.hidden === undefined ? null : Boolean(row.hidden),
+    }));
+  }
+
+  /**
    * 商品级广告表现（官方 Ads 接口，shopee_ad_item_daily）：近 7 天汇总。
    * 返回曝光/点击/花费/广告 GMV/订单，CTR 与 ROAS 由 SQL 原值算出。
    */
@@ -1073,6 +1106,13 @@ class ProductManagementRepository {
     } catch (error) {
       ratings = officialRating(extra);
     }
+    // ★ 商品评论详情（官方 get_comment，最近 20 条），失败不影响详情主体。
+    let comments = [];
+    try {
+      comments = await this.itemComments(sid, iid, 20);
+    } catch (error) {
+      comments = [];
+    }
     // ★ 广告表现 / 折扣 / 优惠券 / 联盟成交（均为官方接口已入库数据），失败不影响详情主体。
     let ads = null;
     try {
@@ -1165,6 +1205,7 @@ class ProductManagementRepository {
       stockTotal: stocks.length ? stocks.reduce((sum, value) => sum + value, 0) : null,
       performance,
       ratings,
+      comments,
       ads,
       discounts,
       vouchers,

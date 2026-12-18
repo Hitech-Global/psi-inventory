@@ -936,6 +936,43 @@
               + `<span class="rating-bar-count">${cnt ? escapeHtml(formatNumber(cnt)) : '—'}</span></div>`;
           }).join('');
           const hasBreakdown = b.some(v => v !== null && v !== undefined);
+          // ★ 评论详情（官方 get_comment 同步）：最近 20 条，含星级/买家/时间/文字/图片视频。
+          const comments = Array.isArray(item.comments) ? item.comments : [];
+          const modelNameById = new Map((Array.isArray(item.models) ? item.models : [])
+            .filter(m => m && m.modelId !== null && m.modelId !== undefined)
+            .map(m => [String(m.modelId), m.modelName || '']));
+          const maskBuyer = name => {
+            if (!name) return '匿名买家';
+            const s = String(name);
+            return s.length <= 2 ? `${s[0] || ''}***` : `${s.slice(0, 2)}***`;
+          };
+          const commentList = comments.length ? `
+            <div class="comment-list">
+              <p class="content-meta comment-list-head">已同步最近 ${escapeHtml(formatNumber(comments.length))} 条评论${total > comments.length ? `（评价总数 ${escapeHtml(formatNumber(total))} 条，展示最近部分）` : ''}</p>
+              ${comments.map(c => {
+                const starNum = c.ratingStar !== null && c.ratingStar !== undefined ? Number(c.ratingStar) : null;
+                const stars = starNum !== null
+                  ? `<span class="comment-stars" aria-label="${escapeHtml(String(starNum))} 星">${'★'.repeat(Math.max(0, Math.min(5, Math.round(starNum))))}${'☆'.repeat(5 - Math.max(0, Math.min(5, Math.round(starNum))))}</span>`
+                  : '';
+                const modelName = c.modelId ? (modelNameById.get(String(c.modelId)) || '') : '';
+                const metaParts = [];
+                if (starNum !== null) metaParts.push(`${starNum.toFixed(0)} 星`);
+                if (modelName) metaParts.push(modelName);
+                if (c.createdAt) metaParts.push(String(c.createdAt).slice(0, 10));
+                const media = Array.isArray(c.images) && c.images.length
+                  ? `<div class="comment-media">${c.images.slice(0, 6).map(url => `<a href="${escapeHtml(url)}" target="_blank" rel="noopener"><img src="${escapeHtml(url)}" loading="lazy" alt="评论图片"></a>`).join('')}${Array.isArray(c.videos) && c.videos.length ? `<span class="comment-video">含 ${c.videos.length} 个视频</span>` : ''}</div>`
+                  : (Array.isArray(c.videos) && c.videos.length ? `<div class="comment-media"><span class="comment-video">含 ${c.videos.length} 个视频</span></div>` : '');
+                return `<div class="comment-item">
+                  <div class="comment-head">
+                    <span class="comment-buyer">${escapeHtml(maskBuyer(c.buyerUsername))}</span>
+                    ${stars}
+                    <span class="comment-meta">${escapeHtml(metaParts.join(' · '))}</span>
+                  </div>
+                  ${c.comment && String(c.comment).trim() ? `<div class="comment-text">${escapeHtml(c.comment)}</div>` : '<div class="comment-text comment-empty">买家未填写文字评价</div>'}
+                  ${media}
+                </div>`;
+              }).join('')}
+            </div>` : '';
           return `<section class="product-detail-section">
             <h3>商品评价 <span class="content-meta">${rating.source ? escapeHtml(rating.source === 'shopee_official' ? '官方 get_item_extra_info' : rating.source) : '第三方聚合'}${rating.syncedAt ? ` · ${escapeHtml(String(rating.syncedAt).slice(0, 10))}` : ''}</span></h3>
             <div class="product-detail-facts">
@@ -945,8 +982,9 @@
                 ? `${escapeHtml(formatNumber(rating.ratingCount))} 条` : '—')}
             </div>
             ${hasBreakdown ? `<div class="rating-breakdown">${bars}</div>` : ''}
+            ${commentList}
             <p class="content-meta product-detail-perf-note">${rating.source === 'shopee_official'
-              ? '平均评分与评价总数来自官方商品扩展信息接口（get_item_extra_info）；官方不提供星级分布，故不显示分布条。'
+              ? '平均评分与评价总数来自官方商品扩展信息接口（get_item_extra_info）；评论内容来自官方 get_comment 接口（最近同步的部分）。官方不提供星级分布，故不显示分布条。'
               : '商品级评价数据来自第三方聚合服务（Shopee 官方 Seller API 不提供商品评价）。未配置服务或未拉到数据显示「—」。'}</p>
           </section>`;
         })()

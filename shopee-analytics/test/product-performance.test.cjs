@@ -22,6 +22,8 @@ const { ProductManagementRepository } = require('../src/product-management-repos
 const repoSource = read('src/product-management-repository.js');
 const ui = read('web/product-management-ui-v1.js');
 const styles = read('web/styles.css');
+const schemaComments = read('schema-product-comments.sql');
+const syncComments = read('scripts/sync-product-comments.cjs');
 const schemaReviews = read('schema-product-reviews.sql');
 const syncReviews = read('scripts/sync-product-reviews.cjs');
 const { normalizeRating } = require('../src/product-review-normalizer');
@@ -245,6 +247,24 @@ test('详情：广告表现 / 折扣活动 / 优惠券 / 联盟成交（官方�
   assert.match(ui, /item\.discounts/, '详情读取折扣数据');
   assert.match(ui, /item\.vouchers/, '详情读取优惠券数据');
   assert.match(ui, /item\.affiliate/, '详情读取联盟成交数据');
+});
+
+test('商品评论详情（官方 get_comment）：表 / 同步脚本 / 仓储 / 详情展示', () => {
+  assert.match(schemaComments, /CREATE TABLE IF NOT EXISTS shopee_product_comments/, '评论表存在');
+  assert.match(schemaComments, /PRIMARY KEY \(shop_id, item_id, comment_id\)/, '按评论去重');
+  assert.match(schemaComments, /media\s+JSONB/, '存图片/视频');
+  assert.match(syncComments, /get_comment|productComments/, '调用官方 get_comment');
+  assert.match(syncComments, /ON CONFLICT \(shop_id, item_id, comment_id\) DO UPDATE/, '幂等 upsert');
+  assert.match(syncComments, /next_cursor/, '游标翻页');
+  assert.match(syncComments, /comment_count > 0/, '只同步有评论的商品');
+  assert.match(repoSource, /async itemComments/, '仓储有评论查询方法');
+  assert.match(repoSource, /shopee_product_comments/, '仓储读取评论表');
+  assert.match(repoSource, /comments,/, '详情返回 comments');
+  assert.match(ui, /item\.comments/, '详情读取评论');
+  assert.match(ui, /comment-list/, '详情渲染评论列表');
+  assert.match(ui, /comment-media/, '评论图片/视频');
+  assert.match(styles, /\.comment-item/, '评论样式');
+  assert.match(ui, /get_comment/, '评价区块标注官方评论来源');
 });
 
 test('商品评价（第三方聚合服务）：表 / 解析器 / 同步脚本 / 前后端展示', () => {

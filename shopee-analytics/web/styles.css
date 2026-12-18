@@ -3271,6 +3271,18 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
 .rating-bar-track{flex:1;height:7px;background:#eaecf0;border-radius:4px;overflow:hidden}
 .rating-bar-fill{display:block;height:100%;background:#f79009;border-radius:4px}
 .rating-bar-count{width:52px;flex:none;text-align:right;font-variant-numeric:tabular-nums;color:#101828}
+.comment-list{margin-top:14px;display:flex;flex-direction:column;gap:8px}
+.comment-list-head{margin:0 0 2px}
+.comment-item{border:1px solid #eaecf0;border-radius:8px;padding:10px 12px;background:#fcfcfd}
+.comment-head{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:12px;line-height:1.4}
+.comment-buyer{font-weight:600;color:#101828}
+.comment-stars{color:#f79009;letter-spacing:1px;font-size:12px}
+.comment-meta{color:#667085;font-size:11px}
+.comment-text{margin-top:6px;font-size:12px;line-height:1.55;color:#344054;white-space:pre-wrap;word-break:break-word}
+.comment-text.comment-empty{color:#98a2b3;font-style:italic}
+.comment-media{margin-top:8px;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.comment-media img{width:56px;height:56px;object-fit:cover;border-radius:6px;border:1px solid #eaecf0;display:block}
+.comment-video{font-size:11px;color:#475467;background:#f2f4f7;border-radius:6px;padding:2px 6px}
 .product-detail-foot{margin:16px 0 0}
 @media(max-width:640px){
   .product-detail-hero{flex:1 1 100%;width:100%;height:200px}

@@ -21,6 +21,10 @@ const ENDPOINTS = Object.freeze({
   //   ★ 这是**官方**的商品级评分与评价数来源 —— 不需要第三方 token。
   //   ★ 注意：sale / views 是平台累计口径，不是「近7天」；界面标注单独口径。
   productExtraInfo: { app: 'ADS', method: 'GET', path: '/api/v2/product/get_item_extra_info' },
+  // ★ 商品评论详情（2026-12-18 实测：PRODUCT / ERP 类型 token 有权限，
+  //   ADS / MARKETING 无权限）。参数 item_id + page_size(1~100) + cursor，
+  //   返回 item_comment_list / more / next_cursor。
+  productComments: { app: 'PRODUCT', method: 'GET', path: '/api/v2/product/get_comment' },
   // ★ 商品管理（Product Management，Live 2058445）这一类的商品接口 ——
   //   它管的是**商品本身**：商品列表、刊登状态、类目、SKU 价格与库存。
   //   ★ 与上面那几个 ADS 类接口的区别 ——
@@ -235,6 +239,7 @@ const SYNC_POLICY = Object.freeze({
   productModels: { minutes: 360 },
   productPromotions: { minutes: 60 },
   productExtraInfo: { minutes: 360 },
+  productComments: { minutes: 360 },
   orders: { minutes: 15, refreshDays: 15 },
   vouchers: { minutes: 60 },
   discounts: { minutes: 60 },

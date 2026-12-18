@@ -22,6 +22,7 @@ const SCHEMA_FILES = [
   'schema-ad-campaign-hourly-metrics.sql',
   'schema-product-performance.sql',
   'schema-product-extra.sql',
+  'schema-product-comments.sql',
   'schema-product-reviews.sql',
 ];
 
