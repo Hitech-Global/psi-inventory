@@ -1,0 +1,17 @@
+'use strict';
+const assert = require('node:assert/strict');
+const { recommendPriceBands, classifyPriceBand, validatePriceBands } = require('../price-system-smart-bands');
+const sample = [99000,129000,149000,179000,199000,249000,299000,329000,359000,429000,499000,599000];
+const result = recommendPriceBands(sample);
+assert.equal(result.count, sample.length);
+assert.ok(validatePriceBands(result.boundaries));
+assert.ok(result.boundaries.length > 0);
+assert.equal(classifyPriceBand(null, result.boundaries), -1);
+assert.equal(classifyPriceBand('', result.boundaries), -1);
+assert.equal(classifyPriceBand(0, result.boundaries), -1);
+assert.equal(classifyPriceBand(100000000, result.boundaries), result.boundaries.length);
+assert.deepEqual(recommendPriceBands([100,100,100]).boundaries, []);
+assert.equal(validatePriceBands([200,100]), false);
+assert.equal(validatePriceBands([200,350,500]), true);
+assert.deepEqual(recommendPriceBands(sample.slice().reverse()).boundaries, result.boundaries);
+console.log('price-system-smart-bands: OK');
