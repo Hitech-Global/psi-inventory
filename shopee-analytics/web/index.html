@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>电商运营系统</title>
-  <link rel="stylesheet" href="/styles.css?v=20261218-content-compact">
+  <link rel="stylesheet" href="/styles.css?v=20261218-region-rank">
 </head>
 <body>
   <!-- ★ 页面自己带一个版本号，脚本拿来比对自己 ——
@@ -1020,35 +1020,36 @@
           </section>
 
           <section class="panel orders-region-rank-panel">
-            <div class="apps-head">
-              <h3>地区排名</h3>
+            <div class="apps-head orders-rank-head">
+              <div class="orders-rank-title">
+                <h3>地区排名</h3>
+                <span id="ordersRegionRankMetric" class="orders-rank-metric">按订单量排序</span>
+              </div>
               <p id="ordersRegionRankInfo">等待加载数据。</p>
             </div>
             <div class="apps-table-wrap">
               <table class="apps-table orders-region-table">
                 <colgroup>
-                  <col style="width:15.5%">
                   <col style="width:6%">
-                  <col style="width:12.5%">
-                  <col style="width:8.5%">
-                  <col style="width:7.5%">
-                  <col style="width:9.5%">
-                  <col style="width:9.5%">
-                  <col style="width:22%">
-                  <col style="width:9%">
+                  <col style="width:20%">
+                  <col style="width:10%">
+                  <col style="width:8%">
+                  <col style="width:10%">
+                  <col style="width:10%">
+                  <col style="width:24%">
+                  <col style="width:12%">
                 </colgroup>
                 <thead><tr>
-                  <th scope="col">国家</th>
                   <th scope="col">排名</th>
                   <th scope="col">地区</th>
-                  <th scope="col">订单量</th>
-                  <th scope="col">销量</th>
-                  <th scope="col">有效订单</th>
-                  <th scope="col">取消订单</th>
-                  <th scope="col">销售额</th>
-                  <th scope="col">取消率</th>
+                  <th scope="col" class="num">订单量</th>
+                  <th scope="col" class="num">销量</th>
+                  <th scope="col" class="num">有效订单</th>
+                  <th scope="col" class="num">取消订单</th>
+                  <th scope="col" class="num">销售额</th>
+                  <th scope="col" class="num">取消率</th>
                 </tr></thead>
-                <tbody id="ordersRegionRankBody"><tr><td class="empty" colspan="9">等待加载数据。</td></tr></tbody>
+                <tbody id="ordersRegionRankBody"><tr><td class="empty" colspan="8">等待加载数据。</td></tr></tbody>
               </table>
             </div>
           </section>
@@ -2042,7 +2043,7 @@
   <script src="/shop-orders-ui-v1.js" defer></script>
   <!-- 高德 Key 运行时注入脚本（可选，未配置时文件不存在；见 docs/amap-key-setup.md） -->
   <script src="/amap-key-runtime.js" defer></script>
-  <script src="/orders-insights-ui-v1.js" defer></script>
+  <script src="/orders-insights-ui-v1.js?v=20261218-region-rank" defer></script>
   <script src="/orders-manage-ui-v1.js" defer></script>
   <script src="/fx-settings-ui-v1.js" defer></script>
   <script src="/shop-connections-ui-v1.js" defer></script>

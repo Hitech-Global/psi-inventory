@@ -34,7 +34,7 @@ for (const id of [
 ]) {
   assert.ok(html.includes(`id="${id}"`), `index.html 缺少 #${id}`);
 }
-assert.match(html, /<script src="\/orders-insights-ui-v1\.js" defer><\/script>/, '缺少订单统计 UI 脚本');
+assert.match(html, /<script src="\/orders-insights-ui-v1\.js(?:\?[^"]*)?" defer><\/script>/, '缺少订单统计 UI 脚本');
 assert.match(html, /<script src="\/amap-key-runtime\.js" defer><\/script>/, '缺少高德 Key 运行时注入脚本引用');
 const keyRuntime = fs.readFileSync(path.join(root, 'web/amap-key-runtime.js'), 'utf8');
 assert.match(keyRuntime, /window\.__AMAP_KEY__\s*=\s*''/, '默认 Key 必须是空串，不能入库真实 Key');
