@@ -1,0 +1,18 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const root=path.join(__dirname,'..');
+const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+const main=fs.readFileSync(path.join(root,'assets/price-system.js'),'utf8');
+const ui=fs.readFileSync(path.join(root,'assets/price-system-smart-bands-ui.js'),'utf8');
+assert.match(html,/src="price-system-smart-bands\.js\?v=/);
+assert.match(html,/src="assets\/price-system-smart-bands-ui\.js\?v=/);
+assert.ok(html.indexOf('price-system-smart-bands.js?v=')<html.indexOf('price-system-smart-bands-ui.js?v='));
+assert.match(main,/window\.psSmartBandSnapshot=function\(\)/);
+assert.match(ui,/data-band-category/);
+assert.match(ui,/data-band-choice/);
+assert.match(ui,/localStorage\.setItem/);
+assert.match(ui,/tr\.hidden=/);
+assert.doesNotMatch(ui,/fetch\(|XMLHttpRequest|\.innerHTML\s*=\s*.*ps-table-wrap/);
+console.log('price-system-smart-bands-ui integration: OK');
