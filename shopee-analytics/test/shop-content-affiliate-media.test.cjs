@@ -334,6 +334,9 @@ test('vm：点击达人打开历史合作弹窗 → 请求历史接口 → 渲�
   assert.ok(!nodes.get('#affiliatePartnerHistoryModal').classList.contains('hidden'));
   const body = nodes.get('#affiliatePartnerHistoryBody').innerHTML;
   assert.match(body, /合作销售额/);
+  for (const label of ['买家（日累计）', '新买家（日累计）', '点击', '客单价', '件单价', '点击转化率', '日均销售额', '佣金率']) {
+    assert.ok(body.includes(label), `历史合作缺少指标：${label}`);
+  }
   assert.match(body, /合作内容（1 条）/);
   assert.ok(body.includes('Clip &lt;b&gt;x&lt;/b&gt;'), '标题要转义');
   assert.match(body, /每日明细（2 天）/);

@@ -768,6 +768,23 @@
     }
     if (!body) return;
     const rangeText = summary.firstDate && summary.lastDate ? `${summary.firstDate} ~ ${summary.lastDate}` : '—';
+    const sumDaily = key => {
+      let total = null;
+      for (const row of daily) {
+        if (isMissing(row[key])) continue;
+        total = (total === null ? 0 : total) + Number(row[key]);
+      }
+      return total;
+    };
+    const totalBuyers = sumDaily('buyers');
+    const totalNewBuyers = sumDaily('newBuyers');
+    const totalClicks = !isMissing(summary.clicks) ? summary.clicks : sumDaily('clicks');
+    const ratio = (numerator, denominator) => {
+      if (isMissing(numerator) || isMissing(denominator)) return null;
+      const top = Number(numerator);
+      const bottom = Number(denominator);
+      return Number.isFinite(top) && Number.isFinite(bottom) && bottom > 0 ? top / bottom : null;
+    };
     const kpis = [
       ['合作销售额', formatMoney(summary.sales, currency)],
       ['订单', formatNumber(summary.orders)],
@@ -777,6 +794,14 @@
       ['合作内容', formatNumber(summary.contentCount)],
       ['活跃天数', formatNumber(summary.activeDays)],
       ['合作区间', rangeText],
+      ['买家（日累计）', formatNumber(totalBuyers)],
+      ['新买家（日累计）', formatNumber(totalNewBuyers)],
+      ['点击', formatNumber(totalClicks)],
+      ['客单价', formatMoney(ratio(summary.sales, summary.orders), currency)],
+      ['件单价', formatMoney(ratio(summary.sales, summary.itemsSold), currency)],
+      ['点击转化率', formatPercent(ratio(summary.orders, totalClicks))],
+      ['日均销售额', formatMoney(ratio(summary.sales, summary.activeDays), currency)],
+      ['佣金率', formatPercent(ratio(summary.commission, summary.sales))],
     ];
     const contentCards = contents.length ? contents.map(item => {
       const title = item.title || `内容 ${item.contentId || ''}`.trim();
@@ -813,6 +838,7 @@
     </tr>`).join('');
     body.innerHTML = `
       <div class="affiliate-history-kpis">${kpis.map(([label, value]) => `<div class="affiliate-history-kpi"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`).join('')}</div>
+      <p class="affiliate-history-note">买家与新买家按每日记录相加，同一买家跨天可能重复；客单价、件单价、点击转化率、日均销售额和佣金率均由上方汇总数据计算。</p>
       <section class="affiliate-history-section">
         <h3>合作内容（${escapeHtml(formatNumber(contents.length))} 条）</h3>
         <p class="affiliate-history-note">播放 / 点赞 / 评论是平台快照（取最新一天），订单与销售额按天合计。</p>
