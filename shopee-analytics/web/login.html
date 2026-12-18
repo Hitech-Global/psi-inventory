@@ -24,6 +24,15 @@
     .login{width:100%;border:0;border-radius:var(--radius-sm);padding:11px 16px;font-size:14px;font-weight:600;background:var(--accent);color:#fff;cursor:pointer;transition:background .12s ease}
     .login:hover{background:#0077ed}
     .note{font-size:12px;color:var(--ink-3);line-height:1.65;margin:16px 0 0}
+    .divider{display:flex;align-items:center;gap:10px;margin:18px 0 14px;color:var(--ink-3);font-size:12px}
+    .divider::before,.divider::after{content:"";flex:1;height:1px;background:var(--line)}
+    .local-form{display:flex;flex-direction:column;gap:10px}
+    .local-form label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--ink-2);font-weight:600}
+    .local-form input{height:38px;border:1px solid var(--line);border-radius:var(--radius-sm);padding:0 12px;font:inherit;font-size:13.5px;color:var(--ink);background:#fff}
+    .local-form input:focus{outline:2px solid color-mix(in srgb,var(--accent) 35%,transparent);outline-offset:1px;border-color:var(--accent)}
+    .local-form button{border:0;border-radius:var(--radius-sm);padding:10px 16px;font-size:13.5px;font-weight:600;background:#1d1d1f;color:#fff;cursor:pointer}
+    .local-form button:hover{background:#333}
+    .local-form button:disabled{opacity:.6;cursor:wait}
     .error{display:none;margin:0 0 16px;padding:10px 12px;border-radius:var(--radius-sm);background:#fff0ed;color:#b9361d;font-size:12.5px}
     .lang{display:flex;justify-content:flex-end;gap:4px;margin-bottom:16px}
     .lang button{border:0;background:transparent;color:var(--ink-3);cursor:pointer;padding:4px 7px;font-size:12.5px;border-radius:6px}
@@ -39,13 +48,44 @@
     <p class="sub" data-zh="使用公司飞书账号登录。首次授权后，本浏览器会保持登录状态。" data-en="Sign in with your company Feishu account. After the first authorization, this browser stays signed in.">使用公司飞书账号登录。首次授权后，本浏览器会保持登录状态。</p>
     <div id="error" class="error"></div>
     <button id="login" class="login" data-zh="使用飞书登录" data-en="Sign in with Feishu">使用飞书登录</button>
+    <div class="divider" data-zh="或使用账号密码登录" data-en="or sign in with username and password">或使用账号密码登录</div>
+    <form id="localLoginForm" class="local-form" autocomplete="off">
+      <label>
+        <span data-zh="用户名" data-en="Username">用户名</span>
+        <input id="localUsername" name="username" type="text" autocapitalize="none" autocomplete="username" required>
+      </label>
+      <label>
+        <span data-zh="密码" data-en="Password">密码</span>
+        <input id="localPassword" name="password" type="password" autocomplete="current-password" required>
+      </label>
+      <button id="localLoginSubmit" type="submit" data-zh="登录" data-en="Sign in">登录</button>
+    </form>
     <p class="note" data-zh="首次登录会登记飞书身份；超级管理员启用并分配店铺后即可进入。运营账号只能访问被分配的店铺。" data-en="Your first sign-in registers your Feishu identity. A super admin must enable the account and assign shops before access is granted.">首次登录会登记飞书身份；超级管理员启用并分配店铺后即可进入。运营账号只能访问被分配的店铺。</p>
   </main>
   <script>
     const params=new URLSearchParams(location.search);const returnPath=params.get('return')||'/';
     const reasons={unauthorized:'你的飞书账号已登记，但尚未启用或分配店铺。请联系超级管理员。',invalid_state:'登录状态已过期，请重新登录。',invalid_callback:'飞书登录回调无效，请重新登录。'};
-    const error=document.getElementById('error');if(reasons[params.get('reason')]){error.textContent=reasons[params.get('reason')];error.style.display='block'}
+    const error=document.getElementById('error');
+    function showError(message){error.textContent=message;error.style.display='block'}
+    if(reasons[params.get('reason')]){showError(reasons[params.get('reason')])}
     document.getElementById('login').addEventListener('click',()=>{location.href='/auth/feishu/login?return='+encodeURIComponent(returnPath)});
+    // 本地/测试账号：用户名 + 密码登录（与飞书登录共用同一个会话 Cookie）
+    const localForm=document.getElementById('localLoginForm');
+    const localSubmit=document.getElementById('localLoginSubmit');
+    localForm.addEventListener('submit',async event=>{
+      event.preventDefault();
+      error.style.display='none';
+      const username=document.getElementById('localUsername').value.trim();
+      const password=document.getElementById('localPassword').value;
+      if(!username||!password){showError('请输入用户名和密码。');return}
+      localSubmit.disabled=true;
+      try{
+        const response=await fetch('/api/shopee-auth/login',{method:'POST',headers:{'content-type':'application/json',accept:'application/json'},body:JSON.stringify({username,password,return:returnPath})});
+        const payload=await response.json().catch(()=>({}));
+        if(!response.ok){showError(payload.message||'登录失败，请检查用户名和密码。');return}
+        location.href=payload.returnPath||returnPath;
+      }catch(e){showError('网络异常，请稍后再试。')}finally{localSubmit.disabled=false}
+    });
     document.querySelectorAll('[data-lang]').forEach(btn=>btn.addEventListener('click',()=>{const lang=btn.dataset.lang;document.documentElement.lang=lang==='en'?'en':'zh-CN';document.querySelectorAll('[data-lang]').forEach(x=>x.classList.toggle('active',x===btn));document.querySelectorAll('[data-zh]').forEach(el=>{el.textContent=el.dataset[lang]||el.dataset.zh})}));
   </script>
 </body>

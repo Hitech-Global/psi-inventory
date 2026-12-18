@@ -71,6 +71,39 @@ function hashToken(value) {
   return crypto.createHash('sha256').update(String(value || '')).digest('hex');
 }
 
+/**
+ * 本地账号（测试账号）的用户名与密码。
+ *
+ * ★ 用户名统一转小写后比较；密码只保存 scrypt 派生值，格式
+ *   `scrypt$<saltBase64>$<hashBase64>`。校验用 timingSafeEqual，
+ *   不因为比较耗时泄露差异。
+ */
+function normalizeUsername(value) {
+  return String(value || '').trim().toLowerCase();
+}
+
+function isValidUsername(value) {
+  return /^[a-z0-9][a-z0-9._-]{2,31}$/.test(String(value || ''));
+}
+
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16);
+  const derived = crypto.scryptSync(String(password || ''), salt, 64);
+  return 'scrypt$' + salt.toString('base64') + '$' + derived.toString('base64');
+}
+
+function verifyPassword(password, stored) {
+  const parts = String(stored || '').split('$');
+  if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
+  const salt = Buffer.from(parts[1], 'base64');
+  const expected = Buffer.from(parts[2], 'base64');
+  if (salt.length < 16 || expected.length !== 64) return false;
+  let derived;
+  try { derived = crypto.scryptSync(String(password || ''), salt, 64); } catch { return false; }
+  if (derived.length !== expected.length) return false;
+  return crypto.timingSafeEqual(derived, expected);
+}
+
 function parseCookies(header) {
   const result = {};
   for (const part of String(header || '').split(';')) {
@@ -294,44 +327,95 @@ class FeishuAuthRepository {
 
   async listUsers() {
     const result = await this.pool.query(
-      `SELECT u.id,u.feishu_open_id,u.feishu_user_id,u.email,u.name,u.avatar_url,u.role,u.status,u.last_login_at,u.created_at,
+      `SELECT u.id,u.feishu_open_id,u.feishu_user_id,u.email,u.username,u.name,u.avatar_url,u.role,u.status,u.last_login_at,u.created_at,
+              (u.password_hash IS NOT NULL AND u.password_hash <> '') AS has_password,
               COALESCE(array_agg(us.shop_id ORDER BY us.shop_id) FILTER (WHERE us.shop_id IS NOT NULL),'{}') AS shop_ids
        FROM shopee_users u LEFT JOIN shopee_user_shops us ON us.user_id=u.id
        GROUP BY u.id ORDER BY CASE WHEN u.role='SUPER_ADMIN' THEN 0 ELSE 1 END,u.name,u.id`,
     );
     return result.rows.map(row => ({
       id: Number(row.id), openId: row.feishu_open_id, userId: row.feishu_user_id,
-      email: row.email, name: row.name, avatarUrl: row.avatar_url, role: row.role,
+      email: row.email, username: row.username || null, hasPassword: Boolean(row.has_password),
+      name: row.name, avatarUrl: row.avatar_url, role: row.role,
       status: row.status, lastLoginAt: row.last_login_at, createdAt: row.created_at,
       shopIds: (row.shop_ids || []).map(Number),
     }));
   }
 
-  async saveUser({ id = null, name, email = null, openId = null, role, status, shopIds = [] }) {
+  /** 用户名 + 密码校验（本地测试账号）。成功时记录登录时间并返回用户。 */
+  async authenticatePasswordUser(username, password) {
+    const clean = normalizeUsername(username);
+    if (!clean || !password) return null;
+    const result = await this.pool.query(
+      `SELECT id,feishu_open_id,feishu_user_id,email,username,name,avatar_url,role,status,password_hash
+       FROM shopee_users
+       WHERE username IS NOT NULL AND username <> '' AND lower(username)=lower($1)
+       LIMIT 1`,
+      [clean],
+    );
+    const row = result.rows[0];
+    if (!row || !row.password_hash || row.status !== STATUS_ACTIVE) return null;
+    if (!verifyPassword(password, row.password_hash)) return null;
+    await this.pool.query('UPDATE shopee_users SET last_login_at=now(),updated_at=now() WHERE id=$1', [row.id]);
+    return {
+      id: Number(row.id), openId: row.feishu_open_id, userId: row.feishu_user_id,
+      email: row.email, username: row.username, name: row.name, avatarUrl: row.avatar_url,
+      role: row.role, status: row.status,
+    };
+  }
+
+  async saveUser({ id = null, name, email = null, openId = null, role, status, shopIds = [], username = null, password = null }) {
     const cleanRole = role === ROLE_SUPER_ADMIN ? ROLE_SUPER_ADMIN : ROLE_OPERATOR;
     const cleanStatus = status === STATUS_DISABLED ? STATUS_DISABLED : STATUS_ACTIVE;
     const shops = Array.from(new Set(shopIds.map(toShopId).filter(Boolean)));
+    const cleanUsername = normalizeUsername(username);
+    const rawPassword = String(password || '');
     if (!String(name || '').trim()) throw new Error('name is required');
-    if (!String(email || '').trim() && !String(openId || '').trim()) throw new Error('email or Feishu open_id is required');
+    if (cleanUsername && !isValidUsername(cleanUsername)) {
+      const error = new Error('用户名需为 3-32 位小写字母、数字或 . _ -，且以字母或数字开头'); error.status = 422; throw error;
+    }
+    if (rawPassword && rawPassword.length < 8) {
+      const error = new Error('密码至少 8 位'); error.status = 422; throw error;
+    }
+    if (!id && cleanUsername && !rawPassword) {
+      const error = new Error('设置用户名时必须同时设置密码'); error.status = 422; throw error;
+    }
+    if (!id && rawPassword && !cleanUsername) {
+      const error = new Error('设置密码时必须同时设置用户名'); error.status = 422; throw error;
+    }
     if (cleanRole === ROLE_OPERATOR && shops.length === 0) {
       const error = new Error('Operator must be assigned at least one shop'); error.status = 422; throw error;
     }
+    const newPasswordHash = rawPassword ? hashPassword(rawPassword) : null;
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
       let userId = id ? Number(id) : null;
       if (userId) {
+        const existing = await client.query('SELECT username,password_hash FROM shopee_users WHERE id=$1', [userId]);
+        if (!existing.rows.length) { const error = new Error('User not found'); error.status = 404; throw error; }
+        const existingRow = existing.rows[0];
+        const finalUsername = cleanUsername || existingRow.username || '';
+        const finalPasswordHash = newPasswordHash || existingRow.password_hash || '';
+        if (!String(email || '').trim() && !String(openId || '').trim() && !(finalUsername && finalPasswordHash)) {
+          const error = new Error('请填写邮箱、飞书 Open ID，或同时设置用户名和密码'); error.status = 422; throw error;
+        }
         const updated = await client.query(
-          `UPDATE shopee_users SET name=$2,email=NULLIF($3,''),feishu_open_id=COALESCE(NULLIF($4,''),feishu_open_id),role=$5,status=$6,updated_at=now()
+          `UPDATE shopee_users SET name=$2,email=NULLIF($3,''),feishu_open_id=COALESCE(NULLIF($4,''),feishu_open_id),role=$5,status=$6,
+                  username=COALESCE(NULLIF($7,''),username),password_hash=COALESCE(NULLIF($8,''),password_hash),updated_at=now()
            WHERE id=$1 RETURNING id`,
-          [userId, String(name).trim(), String(email || '').trim(), String(openId || '').trim(), cleanRole, cleanStatus],
+          [userId, String(name).trim(), String(email || '').trim(), String(openId || '').trim(), cleanRole, cleanStatus,
+            cleanUsername, newPasswordHash || ''],
         );
         if (!updated.rows.length) { const error = new Error('User not found'); error.status = 404; throw error; }
       } else {
+        if (!String(email || '').trim() && !String(openId || '').trim() && !(cleanUsername && newPasswordHash)) {
+          const error = new Error('请填写邮箱、飞书 Open ID，或同时设置用户名和密码'); error.status = 422; throw error;
+        }
         const inserted = await client.query(
-          `INSERT INTO shopee_users(name,email,feishu_open_id,role,status)
-           VALUES ($1,NULLIF($2,''),NULLIF($3,''),$4,$5) RETURNING id`,
-          [String(name).trim(), String(email || '').trim(), String(openId || '').trim(), cleanRole, cleanStatus],
+          `INSERT INTO shopee_users(name,email,feishu_open_id,role,status,username,password_hash)
+           VALUES ($1,NULLIF($2,''),NULLIF($3,''),$4,$5,NULLIF($6,''),NULLIF($7,'')) RETURNING id`,
+          [String(name).trim(), String(email || '').trim(), String(openId || '').trim(), cleanRole, cleanStatus, cleanUsername, newPasswordHash || ''],
         );
         userId = Number(inserted.rows[0].id);
       }
@@ -346,7 +430,7 @@ class FeishuAuthRepository {
     } catch (error) {
       await client.query('ROLLBACK').catch(() => {});
       if (error.code === '23505') {
-        const conflict = new Error('该飞书账号或邮箱已经绑定其他用户'); conflict.status = 409; conflict.code = 'USER_IDENTITY_CONFLICT'; throw conflict;
+        const conflict = new Error('该飞书账号、邮箱或用户名已经被其他用户使用'); conflict.status = 409; conflict.code = 'USER_IDENTITY_CONFLICT'; throw conflict;
       }
       throw error;
     } finally {
@@ -583,6 +667,42 @@ function createFeishuAuth({ pool, env = process.env, reviewerAuth = null } = {})
   const router = express.Router();
   router.use(express.json({ limit: '128kb' }));
 
+  // 本地测试账号：用户名 + 密码登录。
+  // ★ 和飞书登录走同一张会话表、同一个 Cookie —— 后续权限判断不用分两套。
+  //   同一 IP 连续失败 10 次锁 15 分钟，避免公网被撞库。
+  const loginFailures = new Map();
+  router.post('/login', async (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+      if (!config.enabled) { res.status(404).json({ error: 'AUTH_DISABLED', message: '登录未启用。' }); return; }
+      const key = String(req.ip || req.socket?.remoteAddress || 'unknown');
+      const ts = Date.now();
+      const entry = loginFailures.get(key) || { count: 0, resetAt: 0 };
+      if (entry.resetAt > ts && entry.count >= 10) {
+        res.status(429).json({ error: 'TOO_MANY_ATTEMPTS', message: '尝试次数过多，请 15 分钟后再试。' });
+        return;
+      }
+      const username = String(req.body?.username || '').trim();
+      const password = String(req.body?.password || '');
+      const user = username && password ? await repository.authenticatePasswordUser(username, password) : null;
+      if (!user) {
+        loginFailures.set(key, { count: (entry.resetAt > ts ? entry.count : 0) + 1, resetAt: ts + 15 * 60 * 1000 });
+        res.status(401).json({ error: 'INVALID_CREDENTIALS', message: '用户名或密码错误，或账号未启用。' });
+        return;
+      }
+      loginFailures.delete(key);
+      const token = randomToken(32);
+      await repository.createSession({
+        userId: user.id, tokenHash: hashToken(token),
+        sessionDays: config.sessionDays, absoluteDays: config.absoluteDays,
+      });
+      res.setHeader('Set-Cookie', cookieHeader(config.cookieName, token, {
+        secure: config.cookieSecure, maxAgeSeconds: config.sessionDays * 86400,
+      }));
+      res.json({ ok: true, returnPath: normalizeReturnPath(req.body?.return) });
+    } catch (error) { next(error); }
+  });
+
   router.get('/me', async (req, res, next) => {
     try {
       const session = await resolveRequestSession(req);
@@ -665,6 +785,7 @@ function createFeishuAuth({ pool, env = process.env, reviewerAuth = null } = {})
       const userId = await repository.saveUser({
         id, name: req.body && req.body.name, email: req.body && req.body.email,
         openId: req.body && req.body.openId, role, status,
+        username: req.body && req.body.username, password: req.body && req.body.password,
         shopIds: Array.isArray(req.body && req.body.shopIds) ? req.body.shopIds : [],
       });
       const user = (await repository.listUsers()).find(row => row.id === userId);
@@ -740,6 +861,10 @@ module.exports = {
   STATUS_ACTIVE,
   STATUS_DISABLED,
   FeishuAuthRepository,
+  normalizeUsername,
+  isValidUsername,
+  hashPassword,
+  verifyPassword,
   authEnabled,
   loadFeishuAuthConfig,
   normalizeReturnPath,

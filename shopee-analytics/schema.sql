@@ -1360,6 +1360,13 @@ CREATE TABLE IF NOT EXISTS shopee_users (
 CREATE UNIQUE INDEX IF NOT EXISTS idx_shopee_users_email_ci
   ON shopee_users(lower(email)) WHERE email IS NOT NULL AND email <> '';
 
+-- 本地账号（测试账号）：用户名 + 密码登录，可与飞书登录并存。
+-- 密码只保存 scrypt 派生值（scrypt$<salt>$<hash>），不存明文。
+ALTER TABLE shopee_users ADD COLUMN IF NOT EXISTS username TEXT;
+ALTER TABLE shopee_users ADD COLUMN IF NOT EXISTS password_hash TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_shopee_users_username_ci
+  ON shopee_users(lower(username)) WHERE username IS NOT NULL AND username <> '';
+
 CREATE TABLE IF NOT EXISTS shopee_user_shops (
   user_id BIGINT NOT NULL REFERENCES shopee_users(id) ON DELETE CASCADE,
   shop_id BIGINT NOT NULL,

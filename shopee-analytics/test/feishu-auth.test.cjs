@@ -151,3 +151,97 @@ for (const route of callbackRoutes) {
   assert.strictEqual(invalidFeishu.user.role, ROLE_REVIEWER, 'invalid feishu cookie must fall back to review session');
   console.log('Feishu auth and shop authorization contract: ok');
 })().catch(error => { console.error(error); process.exit(1); });
+
+// ── 本地测试账号：用户名 + 密码登录 ────────────────────────────────
+(async () => {
+  const {
+    createFeishuAuth, hashPassword, verifyPassword, isValidUsername, normalizeUsername,
+    STATUS_ACTIVE,
+  } = require('../src/feishu-auth');
+  // 密码哈希不可逆、加盐、错密码必须拒绝
+  const stored = hashPassword('TestPass123');
+  assert.ok(stored.startsWith('scrypt$'), '密码必须以 scrypt 派生值保存');
+  assert.ok(!stored.includes('TestPass123'), '不能保存明文密码');
+  assert.notStrictEqual(stored, hashPassword('TestPass123'), '同一密码两次加盐结果必须不同');
+  assert.strictEqual(verifyPassword('TestPass123', stored), true);
+  assert.strictEqual(verifyPassword('WrongPass123', stored), false);
+  assert.strictEqual(verifyPassword('TestPass123', 'plain-text'), false);
+  assert.strictEqual(normalizeUsername('  Test.User '), 'test.user');
+  assert.strictEqual(isValidUsername('test.user'), true);
+  assert.strictEqual(isValidUsername('ab'), false);
+  assert.strictEqual(isValidUsername('中文名'), false);
+
+  // 登录接口：正确密码 → 建会话 + 写 Cookie；错误密码 → 401
+  const localHash = hashPassword('TestPass123');
+  const executed = [];
+  const fakePool = {
+    async query(sql, params) {
+      executed.push({ sql, params });
+      if (/FROM shopee_users/.test(sql) && /lower\(username\)/i.test(sql)) {
+        return {
+          rows: params[0] === 'test'
+            ? [{ id: 9, feishu_open_id: null, feishu_user_id: null, email: null, username: 'test', name: '测试账号', avatar_url: null, role: ROLE_SUPER_ADMIN, status: STATUS_ACTIVE, password_hash: localHash }]
+            : [],
+        };
+      }
+      return { rows: [] };
+    },
+  };
+  const auth = createFeishuAuth({
+    pool: fakePool,
+    env: {
+      FEISHU_AUTH_ENABLE: 'YES', FEISHU_APP_ID: 'cli_test', FEISHU_APP_SECRET: 'secret',
+      FEISHU_EXTERNAL_BASE_URL: 'https://analytics.example.com',
+    },
+  });
+  const loginLayer = auth.router.stack.find(layer => layer.route && layer.route.path === '/login' && layer.route.methods.post);
+  assert.ok(loginLayer, '必须提供 POST /api/shopee-auth/login');
+  const handler = loginLayer.route.stack[0].handle;
+
+  async function callLogin(body, ip = '127.0.0.1') {
+    const result = { status: 200, headers: {}, body: null };
+    const res = {
+      set() { return this; },
+      setHeader(key, value) { result.headers[String(key).toLowerCase()] = value; return this; },
+      status(code) { result.status = code; return this; },
+      json(payload) { result.body = payload; return this; },
+    };
+    await handler({ ip, body, headers: {} }, res, error => { throw error; });
+    return result;
+  }
+
+  executed.length = 0;
+  const ok = await callLogin({ username: ' TEST ', password: 'TestPass123', return: '/ads' });
+  assert.strictEqual(ok.status, 200);
+  assert.strictEqual(ok.body.ok, true);
+  assert.strictEqual(ok.body.returnPath, '/ads');
+  const setCookie = String(ok.headers['set-cookie'] || '');
+  assert.ok(setCookie.startsWith('shopee_ops_session='), '登录成功必须写入与飞书登录相同的会话 Cookie');
+  assert.ok(/HttpOnly/.test(setCookie), '会话 Cookie 必须 HttpOnly');
+  assert.ok(executed.some(q => /INSERT INTO shopee_auth_sessions/.test(q.sql)), '登录成功必须落一条会话记录');
+  assert.ok(executed.some(q => /SET last_login_at=now\(\)/.test(q.sql)), '登录成功必须更新 last_login_at');
+
+  const wrong = await callLogin({ username: 'test', password: 'WrongPass123' }, '10.0.0.2');
+  assert.strictEqual(wrong.status, 401);
+  assert.strictEqual(wrong.body.error, 'INVALID_CREDENTIALS');
+  assert.strictEqual(wrong.headers['set-cookie'], undefined, '密码错误不能发 Cookie');
+  const unknown = await callLogin({ username: 'nobody', password: 'TestPass123' }, '10.0.0.3');
+  assert.strictEqual(unknown.status, 401);
+
+  // 用户管理 UI：可填写用户名 / 密码，列表显示 @username
+  const ui = fs.readFileSync(path.join(root, 'web', 'auth-ui-v1.js'), 'utf8');
+  assert.ok(ui.includes('name="username"'), '用户管理表单必须有用户名输入');
+  assert.ok(ui.includes('name="password"'), '用户管理表单必须有密码输入');
+  assert.ok(ui.includes('user.username'), '用户列表必须展示本地账号用户名');
+  assert.ok(ui.includes('hasPassword'), '编辑时需知道是否已设置密码');
+  // 登录页：提供账号密码表单并提交到新接口
+  const loginPage = fs.readFileSync(path.join(root, 'web', 'login.html'), 'utf8');
+  assert.ok(loginPage.includes('id="localLoginForm"'), '登录页必须有账号密码表单');
+  assert.ok(loginPage.includes('/api/shopee-auth/login'), '登录页必须提交到账号密码登录接口');
+  // schema：用户名、密码哈希列与唯一索引
+  const schema = fs.readFileSync(path.join(root, 'schema.sql'), 'utf8');
+  assert.ok(schema.includes('ADD COLUMN IF NOT EXISTS username TEXT'));
+  assert.ok(schema.includes('ADD COLUMN IF NOT EXISTS password_hash TEXT'));
+  assert.ok(schema.includes('idx_shopee_users_username_ci'));
+  console.log('Local test account (username + password) contract: ok');
+})().catch(error => { console.error(error); process.exit(1); });
