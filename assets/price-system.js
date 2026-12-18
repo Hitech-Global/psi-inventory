@@ -1544,7 +1544,7 @@ window.psOpenWorkspaceBands=function(){
   const count=state.rows.filter(r=>(String(r.category||'').trim()||'未分类')===category).length;
   const lang=typeof getLang==='function'?getLang():'zh';
   const suggestLabel=lang==='id'?'Sarankan':lang==='en'?'Suggest':'智能推荐';
-  return '<label class="ps-band-config-row"><span>'+esc(psCategoryDisplayName(category))+' <small style="color:#86868b;font-weight:400">'+count+' SKU</small></span><span style="display:flex;gap:6px;align-items:center"><input type="text" data-ps-band-category="'+esc(category)+'" value="'+esc(values)+'" placeholder="100000 200000 350000" aria-label="'+esc(psCategoryDisplayName(category))+'" style="flex:1;min-width:0"><button type="button" class="ps-btn" data-ps-band-suggest="'+esc(category)+'" title="'+esc(suggestLabel)+'" style="white-space:nowrap">'+esc(suggestLabel)+'</button></span></label>';
+  return '<div class="ps-band-config-row"><span>'+esc(psCategoryDisplayName(category))+' <small style="color:#86868b;font-weight:400">'+count+' SKU</small></span><span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><input type="text" data-ps-band-category="'+esc(category)+'" value="'+esc(values)+'" placeholder="100000 200000 350000" aria-label="'+esc(psCategoryDisplayName(category))+'" style="flex:1;min-width:0"><button type="button" class="ps-btn" data-ps-band-suggest="'+esc(category)+'" title="'+esc(suggestLabel)+'" style="white-space:nowrap">'+esc(suggestLabel)+'</button><small data-ps-band-feedback="'+esc(category)+'" role="status" aria-live="polite" style="display:none;flex-basis:100%;color:#667085"></small></span></div>';
  }).join('');
  const body='<div class="ps-band-config"><p>'+esc(labels[5])+' ('+esc(state.scheme.currency)+')</p>'+categoryRows+'<p>'+esc(labels[11])+'</p><div role="alert" id="ps-band-config-error" style="color:#b42318"></div></div>';
  const key=psWorkspaceBandKey(state.scheme);
@@ -1552,14 +1552,22 @@ window.psOpenWorkspaceBands=function(){
  document.querySelectorAll('.ps-band-config [data-ps-band-suggest]').forEach(control=>{
   control.addEventListener('click',event=>{
    event.preventDefault();
-   if(key!==psWorkspaceBandKey(state.scheme)||psWorkspaceBandBusy())return;
    const category=control.dataset.psBandSuggest;
    const input=Array.from(document.querySelectorAll('.ps-band-config [data-ps-band-category]')).find(el=>el.dataset.psBandCategory===category);
    const engine=window.PSPriceBands;
-   if(!input||!engine)return;
+   const feedback=Array.from(document.querySelectorAll('.ps-band-config [data-ps-band-feedback]')).find(el=>el.dataset.psBandFeedback===category);
+   const lang=typeof getLang==='function'?getLang():'zh';
+   const messages=lang==='id'?['Harga SRP belum cukup beragam untuk membuat rekomendasi.','Rekomendasi sama dengan batas saat ini.','Batas rekomendasi terisi. Tinjau lalu simpan.','Simpan atau batalkan perubahan harga terlebih dahulu.','Fitur rekomendasi belum dimuat.']:lang==='en'?['Not enough distinct priced SRPs to suggest boundaries.','Suggested boundaries match the current values.','Suggested boundaries filled in. Review and save.','Save or discard price edits first.','Recommendation engine did not load.']:['有效 SRP 价位不足，无法生成可靠分界线。','推荐结果与当前分界线相同。','已填入建议分界线，请确认后保存。','请先保存或撤销价格修改。','推荐模块未加载，请刷新页面。'];
+   const show=message=>{if(feedback){feedback.textContent=message;feedback.style.display='block';}};
+   if(key!==psWorkspaceBandKey(state.scheme)||psWorkspaceBandBusy()){show(messages[3]);return;}
+   if(!input||!engine){show(messages[4]);return;}
    const recommendation=engine.recommendCategoryPriceBands(state.rows.map(r=>({...r,category:String(r.category||'').trim()||'未分类'})),category);
-   if(!recommendation.boundaries.length)return;
-   input.value=recommendation.boundaries.join(' ');
+   if(!recommendation.boundaries.length){show(messages[0]);return;}
+   const suggested=recommendation.boundaries.join(' ');
+   const same=psParseWorkspaceBandThresholds(input.value);
+   if(same&&same.join(' ')===suggested){show(messages[1]);return;}
+   input.value=suggested;
+   show(messages[2]);
    input.focus();
   });
  });
