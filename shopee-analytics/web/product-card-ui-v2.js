@@ -1726,13 +1726,14 @@
 
   function dailyTable(rows) {
     if (!rows.length) return '<div class="empty-inline">当前周期暂无每日表现数据。</div>';
+    // 加购与优惠券四项不在 Shopee Ads API 的每日表现里，只有卖家中心导出可补；
+    // 这里只展示接口真实返回的指标，避免整列「—」误导为同步漏数。
     return `<div class="table-wrap"><table><thead><tr>
       <th>日期</th><th>${sl('impressions')}</th><th>${sl('clicks')}</th><th>${sl('ctr')}</th>
       <th>${sl('conversions')}</th><th>${sl('directConversions')}</th><th>${sl('conversionRate')}</th><th>${sl('directConversionRate')}</th>
       <th>${sl('itemsSold')}</th><th>${sl('directItemsSold')}</th><th>${sl('gmv')}</th><th>${sl('directGmv')}</th>
       <th>${sl('expense')}</th><th>CPC</th><th>${sl('costPerConversion')}</th><th>${sl('costPerDirectConversion')}</th>
       <th>${sl('roas')}</th><th>${sl('directRoas')}</th><th>${sl('acos')}</th><th>${sl('directAcos')}</th>
-      <th>${sl('addToCart')}</th><th>${sl('addToCartRate')}</th><th>${sl('voucherAmount')}</th><th>${sl('voucheredSales')}</th>
     </tr></thead><tbody>${rows.map(row => {
       const r = row.performance || row;
       return `<tr><td>${esc(row.eventDate || row.event_date || '—')}</td>
@@ -1740,8 +1741,7 @@
         ${plainTd(r.broadOrders, int)}${plainTd(r.directOrders, int)}${plainTd(r.broadCvr, pct2)}${plainTd(r.directCvr, pct2)}
         ${plainTd(r.broadUnits, int)}${plainTd(r.directUnits, int)}${plainTd(r.broadGmv, money2)}${plainTd(r.directGmv, money2)}
         ${plainTd(r.expense, money2)}${plainTd(r.cpc, money2)}${plainTd(r.costPerConversion, money2)}${plainTd(r.costPerDirectConversion, money2)}
-        ${plainTd(r.broadRoas, fixed2)}${plainTd(r.directRoas, fixed2)}${plainTd(r.broadAcos, pct2)}${plainTd(r.directAcos, pct2)}
-        ${plainTd(r.addToCart, int)}${plainTd(r.addToCartRate, pct2)}${plainTd(r.voucherAmount, money2)}${plainTd(r.voucheredSales, money2)}</tr>`;
+        ${plainTd(r.broadRoas, fixed2)}${plainTd(r.directRoas, fixed2)}${plainTd(r.broadAcos, pct2)}${plainTd(r.directAcos, pct2)}</tr>`;
     }).join('')}</tbody></table></div>`;
   }
 
