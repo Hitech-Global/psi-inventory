@@ -486,14 +486,24 @@ function createFeishuAuth({ pool, env = process.env, reviewerAuth = null } = {})
   const shopScopeRepository = new ShopeeShopScopeRepository({ pool });
 
   const resolveRequestSession = async req => {
+    // ★ 先认飞书登录会话，再退回审阅会话。
+    //   2026-12-18 的真事：浏览器里残留的 shopee_review_session
+    //   （有效期最长 14 天）把已登录的飞书超管降级成了只读 REVIEWER，
+    //   点「连接自有账号」直接 403 SUPER_ADMIN_REQUIRED。
+    //   审阅者本来就没有飞书账号，所以反过来先认飞书不会影响他们。
+    if (config.enabled) {
+      const token = sessionTokenFromRequest(req, config);
+      if (token) {
+        const session = await repository.resolveSession(hashToken(token));
+        if (session) {
+          repository.touchSession(session.tokenHash, { sessionDays: config.sessionDays }).catch(() => {});
+          return session;
+        }
+      }
+    }
     const reviewSession = reviewerAuth && reviewerAuth.resolveSession ? reviewerAuth.resolveSession(req) : null;
     if (reviewSession) return reviewSession;
-    if (!config.enabled) return null;
-    const token = sessionTokenFromRequest(req, config);
-    if (!token) return null;
-    const session = await repository.resolveSession(hashToken(token));
-    if (session) repository.touchSession(session.tokenHash, { sessionDays: config.sessionDays }).catch(() => {});
-    return session;
+    return null;
   };
 
   /**

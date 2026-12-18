@@ -93,4 +93,61 @@ for (const route of callbackRoutes) {
     `${route} is a callback — it belongs in PUBLIC_API_PATHS, not in OAUTH_START_PATHS`);
 }
 
-console.log('Feishu auth and shop authorization contract: ok');
+// ── 会话优先级：飞书登录必须压过残留的审阅 Cookie ──
+// ★ 2026-12-18 的真事：浏览器里还留着 shopee_review_session（最长 14 天），
+//   已登录飞书的超管被当成只读 REVIEWER，点「连接自有账号」直接 403。
+(async () => {
+  const { createFeishuAuth, ROLE_REVIEWER } = require('../src/feishu-auth');
+  const feishuToken = 'feishu-session-token';
+  const fakePool = {
+    async query(sql, params) {
+      if (/FROM shopee_auth_sessions s/.test(sql)) {
+        if (params[0] !== hashToken(feishuToken)) return { rows: [] };
+        return {
+          rows: [{
+            token_hash: params[0],
+            expires_at: new Date(Date.now() + 86400000),
+            absolute_expires_at: new Date(Date.now() + 86400000),
+            last_seen_at: new Date(),
+            id: 1, feishu_open_id: 'ou_test', feishu_union_id: null, feishu_user_id: 'u1',
+            email: 'martin@example.com', name: 'Martin', avatar_url: null,
+            role: ROLE_SUPER_ADMIN, status: 'ACTIVE', shop_ids: [],
+          }],
+        };
+      }
+      return { rows: [] };
+    },
+  };
+  const reviewSession = {
+    tokenHash: null,
+    user: {
+      id: null, name: 'Shopee Reviewer', email: null, avatarUrl: null,
+      role: ROLE_REVIEWER, status: 'ACTIVE', shopIds: [1326456001], tiktokShopIds: [],
+    },
+  };
+  const auth = createFeishuAuth({
+    pool: fakePool,
+    env: {
+      FEISHU_AUTH_ENABLE: 'YES', FEISHU_APP_ID: 'cli_test', FEISHU_APP_SECRET: 'secret',
+      FEISHU_EXTERNAL_BASE_URL: 'https://analytics.example.com',
+    },
+    reviewerAuth: { config: { enabled: true }, resolveSession: () => reviewSession },
+  });
+  const cookieName = auth.config.cookieName;
+  // 1) 飞书会话有效 + 残留审阅 Cookie → 必须认出飞书超管
+  const both = await auth.resolveRequestSession({
+    headers: { cookie: `${cookieName}=${feishuToken}; shopee_review_session=stale-review` },
+  });
+  assert.strictEqual(both.user.role, ROLE_SUPER_ADMIN, 'feishu session must win over a stale review cookie');
+  // 2) 只有审阅 Cookie（审阅者本来没有飞书账号）→ 照旧按审阅角色放行
+  const reviewOnly = await auth.resolveRequestSession({
+    headers: { cookie: 'shopee_review_session=stale-review' },
+  });
+  assert.strictEqual(reviewOnly.user.role, ROLE_REVIEWER, 'reviewer without feishu login must still get the review session');
+  // 3) 飞书 Cookie 无效/已撤销 → 退回审阅会话
+  const invalidFeishu = await auth.resolveRequestSession({
+    headers: { cookie: `${cookieName}=revoked-token; shopee_review_session=stale-review` },
+  });
+  assert.strictEqual(invalidFeishu.user.role, ROLE_REVIEWER, 'invalid feishu cookie must fall back to review session');
+  console.log('Feishu auth and shop authorization contract: ok');
+})().catch(error => { console.error(error); process.exit(1); });
