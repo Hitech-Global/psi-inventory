@@ -94,6 +94,17 @@ function writeScriptRevision(html, revision) {
   return out;
 }
 
+// The local scripts / stylesheets the page always leans on. Also tells the
+// server's source check which files are allowed to be served from the page —
+// e.g. '/shop-livestream-import-ui.js' is the import dialog's script.
+const LOCAL_ASSETS = [
+  '/styles.css', '/i18n-v1.js', '/currency-format-v1.js',
+  '/shopee-metric-labels.js', '/app.js', '/ad-group-import-async.js',
+  '/shop-traffic-import-ui.js', '/shop-livestream-import-ui.js',
+  '/funnel-ui-v1.js', '/shop-health-ui-v1.js', '/shop-connections-ui-v1.js',
+  '/platform-connections-ui-v1.js', '/tiktok-ui-v1.js',
+];
+
 /**
  * Give every local script / stylesheet in the page the running version.
  *
@@ -103,10 +114,21 @@ function writeScriptRevision(html, revision) {
  *   这里把旧的 ?v= 一并换成每次启动生成的 assetVersion。
  */
 function versionLocalAssets(html, assetVersion) {
-  return String(html || '').replace(
-    /((?:src|href)=")(\/[a-z0-9._\/-]+\.(?:js|css))(?:\?[^"]*)?(")/gi,
-    (match, prefix, asset, suffix) => `${prefix}${asset}?v=${assetVersion}${suffix}`,
-  );
+  const source = String(html || '');
+  const assets = new Set(LOCAL_ASSETS);
+  for (const match of source.matchAll(/(?:src|href)="(\/[a-z0-9._\/-]+\.(?:js|css))(?:[?#][^"]*)?"/gi)) {
+    assets.add(match[1]);
+  }
+  let out = source;
+  for (const asset of assets) {
+    const escaped = asset.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const pattern = new RegExp(
+      `((?:src|href)=")${escaped}(?:\\?[^"]*)?(")`,
+      'gi',
+    );
+    out = out.replace(pattern, (match, prefix, suffix) => `${prefix}${asset}?v=${assetVersion}${suffix}`);
+  }
+  return out;
 }
 
 function createApp({ pool, skillProvider = null, importJobPool = null }) {

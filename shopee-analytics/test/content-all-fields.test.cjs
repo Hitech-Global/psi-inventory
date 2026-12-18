@@ -218,7 +218,14 @@ test('页面：视频按天 / 视频表现 / 联盟日报新列与转化订单�
   const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
   assert.equal(new Set(ids).size, ids.length, 'index.html 不能有重复 id');
   assert.match(css, /\.content-trend\{/);
-  assert.match(css, /\.conversion-items summary\{/);
+  assert.match(css, /\.conversion-items-trigger\{/);
+  assert.match(css, /\.conversion-items-modal\{/);
+  for (const id of ['conversionItemsModal', 'conversionItemsModalTitle', 'conversionItemsModalSub', 'conversionItemsModalBody', 'conversionItemsModalClose']) {
+    assert.ok(html.includes(`id="${id}"`), `index.html 缺少 #${id}`);
+  }
+  assert.match(page, /data-conversion-items=/);
+  assert.match(page, /function openConversionItems\(/);
+  assert.match(page, /function closeConversionItems\(/);
 });
 
 test('页面：达人历史弹窗新增成交订单明细分节', () => {
@@ -345,9 +352,30 @@ test('vm：联盟转化订单表渲染订单 + 商品明细；翻页与搜索走
   };
   const { document, window } = renderFixture(FIXTURE, fetchImpl);
   const body = document.querySelector('#contentAffiliateConversionBody').innerHTML;
-  for (const text of ['261214ABCD', 'Budi', '@budi', 'Facebook', 'COMPLETED', 'VERIFIED', 'NEW', 'NORMAL', 'MCN-A', 'Open Campaign', 'Redragon Mouse', '6.00%', 'Seller Open Campaign', '136776152', '1 件商品']) {
+  for (const text of ['261214ABCD', 'Budi', '@budi', 'Facebook', 'COMPLETED', 'VERIFIED', 'NEW', 'NORMAL', 'MCN-A', 'Open Campaign', '1 件商品', 'conversion-items-trigger']) {
     assert.ok(body.includes(text), `转化订单表缺内容：${text}`);
   }
+  assert.ok(!body.includes('<details'), '商品明细不再在单元格内折叠展开，改为弹窗');
+  assert.ok(body.includes('data-conversion-items="261214ABCD"'), '商品明细按钮要带订单号触发器');
+  // 点「1 件商品」→ 打开商品明细弹窗，逐商品展示金额、佣金比例、活动与类目
+  window.ShopeeShopContent.openConversionItems({
+    getAttribute(name) {
+      if (name === 'data-conversion-items') return '261214ABCD';
+      if (name === 'data-conversion-shop') return '1';
+      return null;
+    },
+  });
+  const modalTitle = document.querySelector('#conversionItemsModalTitle').textContent;
+  const modalSub = document.querySelector('#conversionItemsModalSub').textContent;
+  const modalBody = document.querySelector('#conversionItemsModalBody').innerHTML;
+  assert.match(modalTitle, /商品明细（1 件商品）/);
+  assert.match(modalSub, /订单 261214ABCD/);
+  assert.match(modalSub, /ID Store/);
+  assert.match(modalSub, /Budi/);
+  for (const text of ['conversion-items-table', 'Redragon Mouse', 'item 41321430003', 'model 281748127750', '6.00%', 'Seller Open Campaign', '136776152', '类目 100644/101941/101998', '合计（1 件商品）']) {
+    assert.ok(modalBody.includes(text), `商品明细弹窗缺内容：${text}`);
+  }
+  window.ShopeeShopContent.closeConversionItems();
   const head = document.querySelector('#contentAffiliateConversionHead').innerHTML;
   for (const label of ['国家', '店铺', '日期', '订单号', '达人', '渠道', '订单状态', '核验状态', '买家状态', '订单类型', '品牌佣金', '下单时间', '完成时间', '转化完成时间', '关联 MCN', '活动合作方', '商品数', '件数', '成交金额', '退款', '达人佣金', 'MCN 佣金', '服务费', '商品明细']) {
     assert.ok(head.includes(label), `转化订单表头缺：${label}`);

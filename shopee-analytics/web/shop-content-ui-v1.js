@@ -1409,35 +1409,138 @@
   function conversionItemsCell(row) {
     const items = Array.isArray(row.items) ? row.items : [];
     if (!items.length) return '—';
+    const orderSn = row.orderSn == null ? '' : String(row.orderSn);
+    const shopId = row.shopId == null ? '' : String(row.shopId);
+    return `<button type="button" class="conversion-items-trigger" data-conversion-items="${escapeHtml(orderSn)}" data-conversion-shop="${escapeHtml(shopId)}" title="点击弹窗查看该订单的商品明细">${formatNumber(items.length)} 件商品</button>`;
+  }
+
+  // ── 联盟营销 · 转化订单商品明细弹窗 ──────────────────────────────
+  //
+  // ★ 商品明细字段多（单价 / 成交 / 退款 / 品牌佣金 / 达人佣金 / MCN 佣金 /
+  //   服务费 / 活动 / 类目），塞在表格单元格里展开会把行高撑爆、与相邻列挤在
+  //   一起；改为点「N 件商品」弹出独立弹窗，按商品逐行列表格展示。
+  function closeConversionItems() {
+    const modal = document.querySelector('#conversionItemsModal');
+    if (modal) modal.classList.add('hidden');
+  }
+
+  function conversionItemMetaText(item) {
+    const meta = [];
+    if (item.itemId) meta.push(`item ${item.itemId}`);
+    if (item.modelId) meta.push(`model ${item.modelId}`);
+    if (item.promotionId) meta.push(`promo ${item.promotionId}`);
+    if (item.attrCampaignId) meta.push(`活动 ${item.attrCampaignId}`);
+    const category = [item.l1CategoryId, item.l2CategoryId, item.l3CategoryId].filter(Boolean).join('/');
+    if (category) meta.push(`类目 ${category}`);
+    return meta.join(' · ');
+  }
+
+  function conversionItemRate(rate) {
+    return rate ? `<small class="conversion-items-rate">${escapeHtml(String(rate))}</small>` : '';
+  }
+
+  function conversionItemRowHtml(item, currency) {
+    const name = item.itemName || `商品 ${item.itemId || ''}`.trim();
+    const meta = conversionItemMetaText(item);
+    return `<tr>
+      <td class="conversion-items-name"><strong title="${escapeHtml(name)}">${escapeHtml(name)}</strong>${meta ? `<small>${escapeHtml(meta)}</small>` : ''}</td>
+      <td class="num">${escapeHtml(formatNumber(item.qty))}</td>
+      <td class="num">${moneyCell(item.price, currency, item.priceCny)}</td>
+      <td class="num">${moneyCell(item.purchaseValue, currency, item.purchaseValueCny)}</td>
+      <td class="num">${moneyCell(item.refundAmount, currency, item.refundAmountCny)}</td>
+      <td class="num">${moneyCell(item.brandCommission, currency, item.brandCommissionCny)}</td>
+      <td class="num">${moneyCell(item.commissionToAffiliate, currency, item.commissionToAffiliateCny)}${conversionItemRate(item.affiliateCommissionRate)}</td>
+      <td class="num">${moneyCell(item.commissionToMcn, currency, item.commissionToMcnCny)}${conversionItemRate(item.mcnCommissionRate)}</td>
+      <td class="num">${moneyCell(item.serviceFee, currency, item.serviceFeeCny)}${conversionItemRate(item.serviceFeeRate)}</td>
+      <td>${escapeHtml(item.sellerCampaignType || '—')}</td>
+    </tr>`;
+  }
+
+  function openConversionItems(trigger) {
+    const modal = document.querySelector('#conversionItemsModal');
+    if (!modal) return;
+    const orderSn = historyAttribute(trigger, 'data-conversion-items');
+    const shopId = historyAttribute(trigger, 'data-conversion-shop');
+    const row = (conversionState.rows || []).find(candidate => String(candidate.orderSn == null ? '' : candidate.orderSn) === orderSn
+      && String(candidate.shopId == null ? '' : candidate.shopId) === shopId);
+    if (!row) return;
+    const items = Array.isArray(row.items) ? row.items : [];
     const currency = rowCurrency(row);
-    const lines = items.map(item => {
-      const name = item.itemName || `商品 ${item.itemId || ''}`.trim();
-      const facts = [];
-      if (!isMissing(item.qty)) facts.push(`数量 ×${formatNumber(item.qty)}`);
-      if (!isMissing(item.price)) facts.push(`单价 ${formatMoney(item.price, currency)}`);
-      if (!isMissing(item.purchaseValue)) facts.push(`成交 ${formatMoney(item.purchaseValue, currency)}`);
-      if (!isMissing(item.refundAmount)) facts.push(`退款 ${formatMoney(item.refundAmount, currency)}`);
-      if (!isMissing(item.brandCommission)) facts.push(`品牌佣金 ${formatMoney(item.brandCommission, currency)}`);
-      if (!isMissing(item.commissionToAffiliate)) {
-        facts.push(`达人佣金 ${formatMoney(item.commissionToAffiliate, currency)}${item.affiliateCommissionRate ? `（${item.affiliateCommissionRate}）` : ''}`);
+    const title = document.querySelector('#conversionItemsModalTitle');
+    const sub = document.querySelector('#conversionItemsModalSub');
+    const body = document.querySelector('#conversionItemsModalBody');
+    if (title) title.textContent = `商品明细（${formatNumber(items.length)} 件商品）`;
+    if (sub) {
+      const parts = [];
+      if (row.orderSn) parts.push(`订单 ${row.orderSn}`);
+      parts.push(shopTitle(row.shopId));
+      if (row.eventDate) parts.push(row.eventDate);
+      const affiliate = row.affiliateName || row.affiliateUsername || row.affiliateId;
+      if (affiliate) parts.push(`达人 ${affiliate}`);
+      sub.textContent = parts.join(' · ');
+    }
+    if (body) {
+      if (!items.length) {
+        body.innerHTML = '<p class="empty">这笔订单暂无商品明细。</p>';
+      } else {
+        const rowsHtml = items.map(item => conversionItemRowHtml(item, currency)).join('');
+        const totalQty = items.reduce((sum, item) => sum + (Number.isFinite(Number(item.qty)) ? Number(item.qty) : 0), 0);
+        body.innerHTML = `<div class="table-wrap"><table class="conversion-items-table">
+          <thead><tr>
+            <th scope="col">商品</th>
+            <th scope="col" class="num">数量</th>
+            <th scope="col" class="num">单价</th>
+            <th scope="col" class="num">成交金额</th>
+            <th scope="col" class="num">退款</th>
+            <th scope="col" class="num">品牌佣金</th>
+            <th scope="col" class="num">达人佣金</th>
+            <th scope="col" class="num">MCN 佣金</th>
+            <th scope="col" class="num">服务费</th>
+            <th scope="col">活动类型</th>
+          </tr></thead>
+          <tbody>${rowsHtml}</tbody>
+          <tfoot><tr>
+            <td>合计（${formatNumber(items.length)} 件商品）</td>
+            <td class="num">${escapeHtml(formatNumber(totalQty))}</td>
+            <td class="num">—</td>
+            <td class="num">${moneyCell(row.purchaseValue, currency, row.purchaseValueCny)}</td>
+            <td class="num">${moneyCell(row.refundAmount, currency, row.refundAmountCny)}</td>
+            <td class="num">${moneyCell(row.brandCommission, currency, row.brandCommissionCny)}</td>
+            <td class="num">${moneyCell(row.affiliateCommission, currency, row.affiliateCommissionCny)}</td>
+            <td class="num">${moneyCell(row.mcnCommission, currency, row.mcnCommissionCny)}</td>
+            <td class="num">${moneyCell(row.serviceFee, currency, row.serviceFeeCny)}</td>
+            <td>—</td>
+          </tr></tfoot>
+        </table></div>`;
       }
-      if (!isMissing(item.commissionToMcn)) {
-        facts.push(`MCN 佣金 ${formatMoney(item.commissionToMcn, currency)}${item.mcnCommissionRate ? `（${item.mcnCommissionRate}）` : ''}`);
+    }
+    modal.classList.remove('hidden');
+  }
+
+  let conversionItemsBound = false;
+  function bindConversionItems() {
+    if (conversionItemsBound) return;
+    conversionItemsBound = true;
+    if (typeof document.addEventListener !== 'function') return;
+    document.addEventListener('click', event => {
+      const target = event && event.target && typeof event.target.closest === 'function' ? event.target : null;
+      if (!target) return;
+      const trigger = target.closest('[data-conversion-items]');
+      if (trigger) {
+        if (typeof event.preventDefault === 'function') event.preventDefault();
+        openConversionItems(trigger);
+        return;
       }
-      if (!isMissing(item.serviceFee)) {
-        facts.push(`服务费 ${formatMoney(item.serviceFee, currency)}${item.serviceFeeRate ? `（${item.serviceFeeRate}）` : ''}`);
+      if (target.closest('[data-conversion-items-close]')) {
+        closeConversionItems();
+        return;
       }
-      if (item.sellerCampaignType) facts.push(item.sellerCampaignType);
-      const meta = [];
-      if (item.itemId) meta.push(`item ${item.itemId}`);
-      if (item.modelId) meta.push(`model ${item.modelId}`);
-      if (item.promotionId) meta.push(`promo ${item.promotionId}`);
-      if (item.attrCampaignId) meta.push(`活动 ${item.attrCampaignId}`);
-      const category = [item.l1CategoryId, item.l2CategoryId, item.l3CategoryId].filter(Boolean).join('/');
-      if (category) meta.push(`类目 ${category}`);
-      return `<li><strong title="${escapeHtml(name)}">${escapeHtml(name)}</strong><small class="content-sub">${escapeHtml([...meta, ...facts].join(' · '))}</small></li>`;
-    }).join('');
-    return `<details class="conversion-items"><summary>${formatNumber(items.length)} 件商品</summary><ul>${lines}</ul></details>`;
+      const modal = document.querySelector('#conversionItemsModal');
+      if (modal && target === modal) closeConversionItems();
+    });
+    document.addEventListener('keydown', event => {
+      if (event && event.key === 'Escape') closeConversionItems();
+    });
   }
 
   function conversionItemText(item) {
@@ -1604,6 +1707,7 @@
   function bindConversionControls() {
     if (conversionControlsBound) return;
     conversionControlsBound = true;
+    bindConversionItems();
     document.querySelector('#contentAffiliateConversionPrev')?.addEventListener('click', () => {
       if (conversionState.page > 1) loadConversions({ page: conversionState.page - 1 });
     });
@@ -2001,6 +2105,8 @@
 
   window.ShopeeShopContent = { render, exportCsv, switchTab, openPartnerHistory, closePartnerHistory };
   window.ShopeeShopContent.loadConversions = loadConversions;
+  window.ShopeeShopContent.openConversionItems = openConversionItems;
+  window.ShopeeShopContent.closeConversionItems = closeConversionItems;
   bindCoverageAction();
   bindHistory();
   bindConversionControls();
