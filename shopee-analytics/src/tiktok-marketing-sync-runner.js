@@ -27,7 +27,7 @@
  */
 
 const { resolveMarketingEndpoint } = require('./tiktok-catalog');
-const { mapGmvMaxRow, mapIntegratedRow } = require('./platforms/tiktok-adapter');
+const { mapGmvMaxRow, mapIntegratedRow, pickNumber } = require('./platforms/tiktok-adapter');
 const { TikTokMarketingClient } = require('./tiktok-marketing-client');
 const { isExpired } = require('./tiktok-marketing-token-repository');
 
@@ -61,14 +61,45 @@ const GMV_MAX_METRICS = Object.freeze([
  */
 const GMV_MAX_DIMENSIONS = Object.freeze(['stat_time_day', 'campaign_id']);
 
-/** 整合报表要的指标（纯付费漏斗）。 */
+/**
+ * 整合报表要的指标（纯付费口径的全部可用字段）。
+ *
+ * ★ 21 个指标都经真实 token 实测可同时请求（AUCTION_ADVERTISER 与
+ *   AUCTION_CAMPAIGN 两个层级都支持）：
+ *   12 个效果指标 + 9 个互动指标。
+ *   写进 tiktok_shop_daily 的仍只有 spend/impressions/clicks/conversion 这几列，
+ *   其余指标落到 tiktok_ads_daily / tiktok_ads_campaign_daily 供诊断页全量展示。
+ */
 const INTEGRATED_METRICS = Object.freeze([
   'spend',
   'impressions',
   'clicks',
+  'ctr',
+  'cpc',
+  'cpm',
+  'reach',
+  'frequency',
   'conversion',
+  'cost_per_conversion',
+  'conversion_rate',
   'total_purchase_value',
+  'video_play_actions',
+  'video_watched_2s',
+  'video_watched_6s',
+  'likes',
+  'comments',
+  'shares',
+  'follows',
+  'profile_visits',
+  'live_views',
 ]);
+
+/**
+ * 整合报表的计划级维度（AUCTION_CAMPAIGN）。
+ * 真实 token 实测：data_level=AUCTION_CAMPAIGN + stat_time_day + campaign_id
+ * 能返回计划 × 日 的 21 个指标。
+ */
+const INTEGRATED_CAMPAIGN_DIMENSIONS = Object.freeze(['stat_time_day', 'campaign_id']);
 
 /**
  * 算出一个日期区间需要分成几个窗口。
@@ -157,9 +188,11 @@ function splitRow(row = {}) {
 function readDate(dimensions = {}) {
   const raw = dimensions.stat_time_day || dimensions.date || dimensions.stat_time;
   if (!raw) return null;
-  // 报表的日期是 'YYYY-MM-DD' 或时间戳，统一成日期。
+  // 报表的日期是 'YYYY-MM-DD' 或 'YYYY-MM-DD 00:00:00'：直接取日期部分。
+  // ★ 不能交给 new Date() 再 toISOString —— 在 UTC+ 时区会把 00:00:00 读到前一天。
   const text = String(raw);
-  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
+  const datePrefix = text.match(/^(\d{4}-\d{2}-\d{2})(?:$|[ T])/);
+  if (datePrefix) return datePrefix[1];
   const parsed = new Date(text);
   if (Number.isNaN(parsed.getTime())) return null;
   return parsed.toISOString().slice(0, 10);
@@ -227,6 +260,125 @@ function mergeFactRows(rows = []) {
 }
 
 /**
+ * 从整合报表的一行 metrics 里读出 21 个指标（落库列名）。
+ *
+ * 缺哪个字段就留 null，不用 0 顶替 —— 「没有」和「是零」必须分得开。
+ *
+ * @param {object} metrics
+ * @returns {object}
+ */
+function readIntegratedMetricColumns(metrics = {}) {
+  return {
+    spend: pickNumber(metrics, ['spend']),
+    impressions: pickNumber(metrics, ['impressions']),
+    clicks: pickNumber(metrics, ['clicks']),
+    reach: pickNumber(metrics, ['reach']),
+    frequency: pickNumber(metrics, ['frequency']),
+    ctr: pickNumber(metrics, ['ctr']),
+    cpc: pickNumber(metrics, ['cpc']),
+    cpm: pickNumber(metrics, ['cpm']),
+    conversion: pickNumber(metrics, ['conversion', 'conversions']),
+    cost_per_conversion: pickNumber(metrics, ['cost_per_conversion']),
+    conversion_rate: pickNumber(metrics, ['conversion_rate']),
+    total_purchase_value: pickNumber(metrics, ['total_purchase_value']),
+    video_play_actions: pickNumber(metrics, ['video_play_actions']),
+    video_watched_2s: pickNumber(metrics, ['video_watched_2s']),
+    video_watched_6s: pickNumber(metrics, ['video_watched_6s']),
+    likes: pickNumber(metrics, ['likes']),
+    comments: pickNumber(metrics, ['comments']),
+    shares: pickNumber(metrics, ['shares']),
+    follows: pickNumber(metrics, ['follows']),
+    profile_visits: pickNumber(metrics, ['profile_visits']),
+    live_views: pickNumber(metrics, ['live_views']),
+  };
+}
+
+/** 整合报表的指标列全为 null 的模板（GMV Max 行用）。 */
+function emptyIntegratedMetricColumns() {
+  const out = {};
+  for (const key of Object.keys(readIntegratedMetricColumns({}))) out[key] = null;
+  return out;
+}
+
+/** 取行里的 campaign_id；没有就 null（账户级行 / 计划级缺维度）。 */
+function readCampaignId(dimensions = {}) {
+  const value = dimensions.campaign_id || dimensions.campaignId;
+  if (value === null || value === undefined || value === '') return null;
+  return String(value);
+}
+
+/**
+ * 明细表（tiktok_ads_daily / tiktok_ads_campaign_daily）里可以相加的指标列。
+ * 比率列不在其中：合并后要置空，由聚合层用「汇总后的分子 ÷ 分母」重算。
+ */
+const DETAIL_ADDITIVE_COLUMNS = Object.freeze([
+  'spend', 'impressions', 'clicks', 'reach', 'conversion', 'total_purchase_value',
+  'video_play_actions', 'video_watched_2s', 'video_watched_6s',
+  'likes', 'comments', 'shares', 'follows', 'profile_visits', 'live_views',
+  'gross_revenue', 'orders',
+]);
+
+/** 明细表里的比率列：只对单行有意义，多行合并后置空。 */
+const DETAIL_RATIO_COLUMNS = Object.freeze([
+  'frequency', 'ctr', 'cpc', 'cpm', 'cost_per_conversion', 'conversion_rate',
+]);
+
+/** null 安全的相加：两边都没有值仍为 null，不把「没有」变成 0。 */
+function addNullable(a, b) {
+  if (a === null || a === undefined) {
+    if (b === null || b === undefined) return null;
+    return Number(b);
+  }
+  if (b === null || b === undefined) return Number(a);
+  return Number(a) + Number(b);
+}
+
+/**
+ * 把一行明细指标按主键合并进 map。
+ * 同一主键出现多行（同日多行）时相加可加列、置空比率列、原始行保留在 raw_json。
+ */
+function mergeDetailMetrics(map, key, baseFields, metricColumns, raw) {
+  const existing = map.get(key);
+  if (!existing) {
+    map.set(key, {
+      row: { ...baseFields, ...metricColumns },
+      rawRows: [raw],
+    });
+    return;
+  }
+  for (const column of DETAIL_ADDITIVE_COLUMNS) {
+    if (!(column in metricColumns) && !(column in existing.row)) continue;
+    existing.row[column] = addNullable(existing.row[column], metricColumns[column]);
+  }
+  for (const column of DETAIL_RATIO_COLUMNS) {
+    if (column in existing.row) existing.row[column] = null;
+  }
+  existing.rawRows.push(raw);
+}
+
+/** 把合并后的 map 收成可落库的行，raw_json 记录全部原始行。 */
+function collectMergedRows(map) {
+  const out = [];
+  for (const { row, rawRows } of map.values()) {
+    const rawJson = rawRows.length > 1
+      ? JSON.stringify({ aggregated_rows: rawRows })
+      : JSON.stringify(rawRows[0] || {});
+    out.push({ ...row, raw_json: rawJson });
+  }
+  return out;
+}
+
+/** 按主键去重（同一批 upsert 里同一主键出现两次会让 PostgreSQL 报错）。 */
+function dedupeRows(rows = [], keyFn) {
+  const map = new Map();
+  for (const row of rows) {
+    if (!row) continue;
+    map.set(keyFn(row), row);
+  }
+  return [...map.values()];
+}
+
+/**
  * TikTok 广告同步。
  */
 class TikTokMarketingSyncRunner {
@@ -243,6 +395,7 @@ class TikTokMarketingSyncRunner {
     pool,
     tokenRepository,
     dataRepository = null,
+    adsRepository = null,
     client = null,
     env = process.env,
     fetchImpl = global.fetch,
@@ -261,6 +414,12 @@ class TikTokMarketingSyncRunner {
       this.dataRepository = new TikTokDataRepository({ pool });
     } else {
       this.dataRepository = dataRepository;
+    }
+    if (!adsRepository) {
+      const { TikTokAdsRepository } = require('./tiktok-ads-repository');
+      this.adsRepository = new TikTokAdsRepository({ pool });
+    } else {
+      this.adsRepository = adsRepository;
     }
   }
 
@@ -284,12 +443,14 @@ class TikTokMarketingSyncRunner {
     startDate,
     endDate,
   }) {
-    const { summary, facts } = await this._collectAdvertiserFacts({
+    const collected = await this._collectAdvertiserFacts({
       advertiserId, storeIds, shopCipher, regionGroup, startDate, endDate,
     });
+    const { summary, facts } = collected;
     const merged = mergeFactRows(facts);
     if (merged.length) await this.dataRepository.upsertShopDaily({ rows: merged });
     summary.written = merged.length;
+    await this._persistAdsDetails(collected);
     return summary;
   }
 
@@ -337,9 +498,13 @@ class TikTokMarketingSyncRunner {
   async syncAdvertisers({ entries = [], startDate, endDate }) {
     const summaries = [];
     const allFacts = [];
+    const allAdsDaily = [];
+    const allCampaignDaily = [];
+    const allCampaigns = [];
+    const allAdvertisers = [];
     for (const entry of entries) {
       try {
-        const { summary, facts } = await this._collectAdvertiserFacts({
+        const collected = await this._collectAdvertiserFacts({
           advertiserId: entry.advertiserId,
           storeIds: entry.storeIds || [],
           shopCipher: entry.shopCipher,
@@ -347,7 +512,12 @@ class TikTokMarketingSyncRunner {
           startDate,
           endDate,
         });
+        const { summary, facts } = collected;
         allFacts.push(...facts);
+        allAdsDaily.push(...(collected.adsDaily || []));
+        allCampaignDaily.push(...(collected.campaignDaily || []));
+        allCampaigns.push(...(collected.campaigns || []));
+        if (collected.advertiser) allAdvertisers.push(collected.advertiser);
         summaries.push({ ...summary, written: mergeFactRows(facts).length });
       } catch (error) {
         summaries.push({
@@ -360,14 +530,28 @@ class TikTokMarketingSyncRunner {
     }
     const merged = mergeFactRows(allFacts);
     if (merged.length) await this.dataRepository.upsertShopDaily({ rows: merged });
+    await this._persistAdsDetails({
+      summary: { errors: [] },
+      adsDaily: allAdsDaily,
+      campaignDaily: allCampaignDaily,
+      campaigns: allCampaigns,
+      advertisers: allAdvertisers,
+    });
     return { summaries, written: merged.length };
   }
 
   /**
-   * 拉取一个广告主在区间内的两种口径事实（尚未落库）。
+   * 拉取一个广告主在区间内的全部数据（尚未落库）。
    *
    * @param {object} options
-   * @returns {Promise<{summary: object, facts: Array<object>}>}
+   * @returns {Promise<{
+   *   summary: object,
+   *   facts: Array<object>,
+   *   adsDaily: Array<object>,
+   *   campaignDaily: Array<object>,
+   *   campaigns: Array<object>,
+   *   advertiser: object|null,
+   * }>}
    */
   async _collectAdvertiserFacts({
     advertiserId,
@@ -402,15 +586,34 @@ class TikTokMarketingSyncRunner {
       accessToken = await this._refreshAccessToken({ appId, advertiserId, credential });
     }
 
-    // 报表行本身不带币种；用广告账户的结算币种兜底（取不到记 UNKNOWN，不猜）。
+    // 广告账户信息：币种兜底 + 诊断页展示（名称/公司/国家/时区/状态/余额）。
+    // ★ 失败不影响拉数 —— 账户信息只是补充展示。
     let accountCurrency = null;
+    let advertiserRow = null;
     try {
       if (typeof this.client.advertiserInfo === 'function') {
         const info = await this.client.advertiserInfo({ accessToken, advertiserId });
-        const first = (info && (info.list || info.advertisers || []))[0] || {};
+        const list = info && (info.list || info.advertisers);
+        const items = Array.isArray(list) ? list : (info && (info.advertiser_id || info.advertiserId) ? [info] : []);
+        const first = items.find((item) => String((item && (item.advertiser_id || item.advertiserId)) || '') === String(advertiserId))
+          || items[0] || {};
         if (first.currency) accountCurrency = String(first.currency);
+        if (Object.keys(first).length) {
+          advertiserRow = {
+            advertiser_id: String(advertiserId),
+            name: first.name || first.advertiser_name || null,
+            company: first.company || null,
+            country: first.country || null,
+            currency: first.currency ? String(first.currency) : null,
+            timezone: first.timezone || null,
+            status: first.status || null,
+            account_type: first.advertiser_account_type || first.account_type || null,
+            balance: pickNumber(first, ['balance']),
+            raw_json: JSON.stringify(first),
+          };
+        }
       }
-    } catch { /* 币种兜底失败不影响拉数 */ }
+    } catch { /* 币种兜底/账户信息失败不影响拉数 */ }
 
     const windows = splitIntoWindows({ startDate, endDate });
     const summary = {
@@ -418,13 +621,19 @@ class TikTokMarketingSyncRunner {
       windows: windows.length,
       gmvMaxRows: 0,
       integratedRows: 0,
+      integratedCampaignRows: 0,
+      campaignCount: 0,
       written: 0,
       errors: [],
     };
     const facts = [];
+    const adsDaily = [];
+    const campaignDaily = [];
+    const campaigns = [];
 
     for (const window of windows) {
       // ★ 两张报表分别拉、分别记口径。它们的口径不同，绝不能混成一批。
+      // ★ 账户级整合报表 → tiktok_shop_daily（经营口径事实）+ tiktok_ads_daily（全量指标）
       try {
         const gmvMax = await this._fetchAll({
           fetchOne: (page) => this.client.gmvMaxReport({
@@ -443,6 +652,11 @@ class TikTokMarketingSyncRunner {
         facts.push(...this._buildGmvMaxFacts({
           rows: gmvMax, regionGroup, shopId, shopCipher, accountCurrency,
         }));
+        const gmvDetails = this._buildGmvMaxDetailRows({
+          rows: gmvMax, regionGroup, shopId, advertiserId, accountCurrency,
+        });
+        adsDaily.push(...gmvDetails.accountRows);
+        campaignDaily.push(...gmvDetails.campaignRows);
       } catch (error) {
         summary.errors.push({ report: 'gmv_max', window, message: error.message });
       }
@@ -452,6 +666,7 @@ class TikTokMarketingSyncRunner {
           fetchOne: (page) => this.client.integratedReport({
             accessToken,
             advertiserId,
+            dataLevel: 'AUCTION_ADVERTISER',
             metrics: INTEGRATED_METRICS,
             dimensions: ['stat_time_day'],
             startDate: window.startDate,
@@ -464,12 +679,61 @@ class TikTokMarketingSyncRunner {
         facts.push(...this._buildIntegratedFacts({
           rows: integrated, regionGroup, shopId, shopCipher, accountCurrency,
         }));
+        adsDaily.push(...this._buildIntegratedDetailRows({
+          rows: integrated, regionGroup, shopId, advertiserId, accountCurrency, withCampaign: false,
+        }));
       } catch (error) {
         summary.errors.push({ report: 'integrated', window, message: error.message });
       }
+
+      // 计划级整合报表（AUCTION_CAMPAIGN）：只进明细表，不碰经营口径事实，
+      // 否则同一笔花费会在 tiktok_shop_daily 里被账户级 + 计划级重复计入。
+      try {
+        const integratedCampaign = await this._fetchAll({
+          fetchOne: (page) => this.client.integratedReport({
+            accessToken,
+            advertiserId,
+            dataLevel: 'AUCTION_CAMPAIGN',
+            metrics: INTEGRATED_METRICS,
+            dimensions: INTEGRATED_CAMPAIGN_DIMENSIONS,
+            startDate: window.startDate,
+            endDate: window.endDate,
+            page,
+            pageSize: PAGE_SIZE,
+          }),
+        });
+        summary.integratedCampaignRows += integratedCampaign.length;
+        campaignDaily.push(...this._buildIntegratedDetailRows({
+          rows: integratedCampaign, regionGroup, shopId, advertiserId, accountCurrency, withCampaign: true,
+        }));
+      } catch (error) {
+        summary.errors.push({ report: 'integrated_campaign', window, message: error.message });
+      }
     }
 
-    return { summary, facts };
+    // 计划元数据（名称/目标/状态/预算）：一个广告账户拉一次，失败不影响报表落库。
+    try {
+      if (typeof this.client.campaigns === 'function') {
+        const meta = await this._fetchAll({
+          fetchOne: (page) => this.client.campaigns({
+            accessToken, advertiserId, page, pageSize: PAGE_SIZE,
+          }),
+        });
+        campaigns.push(...this._buildCampaignMetaRows({ rows: meta, advertiserId }));
+        summary.campaignCount = campaigns.length;
+      }
+    } catch (error) {
+      summary.errors.push({ report: 'campaigns', message: error.message });
+    }
+
+    return {
+      summary,
+      facts,
+      adsDaily,
+      campaignDaily,
+      campaigns,
+      advertiser: advertiserRow,
+    };
   }
 
   /**
@@ -587,6 +851,202 @@ class TikTokMarketingSyncRunner {
   }
 
   /**
+   * 把 GMV Max 报表行拆成两张明细表要写的行（账户级 + 计划级）。
+   *
+   * ★ 账户级表没有 campaign_id 主键，同一天多计划必须按 (日, 币种) 合并；
+   *   计划级按 (日, campaign_id, 币种) 各占一行。
+   * ★ 只有 cost / gross_revenue / orders 三个指标；整合报表的 21 列一律 null。
+   *
+   * @param {object} options
+   * @returns {{accountRows: Array<object>, campaignRows: Array<object>}}
+   */
+  _buildGmvMaxDetailRows({ rows = [], regionGroup, shopId, advertiserId, accountCurrency = null }) {
+    const accountMap = new Map();
+    const campaignMap = new Map();
+    for (const raw of rows) {
+      const { metrics, dimensions } = splitRow(raw);
+      const eventDate = readDate(dimensions);
+      if (!eventDate) continue;
+      const currency = (dimensions && dimensions.currency ? String(dimensions.currency) : null)
+        || accountCurrency || 'UNKNOWN';
+      const metricColumns = {
+        ...emptyIntegratedMetricColumns(),
+        spend: pickNumber(metrics, ['cost', 'spend']),
+        gross_revenue: pickNumber(metrics, ['gross_revenue', 'grossRevenue']),
+        orders: pickNumber(metrics, ['orders']),
+      };
+      const base = {
+        region_group: regionGroup,
+        shop_id: String(shopId),
+        advertiser_id: String(advertiserId),
+        event_date: eventDate,
+        attribution_basis: 'platform_attributed',
+        source: 'gmv_max_report',
+        currency,
+      };
+      mergeDetailMetrics(accountMap, `${eventDate}|${currency}`, base, metricColumns, raw);
+      const campaignId = readCampaignId(dimensions);
+      if (campaignId) {
+        mergeDetailMetrics(
+          campaignMap,
+          `${eventDate}|${campaignId}|${currency}`,
+          { ...base, campaign_id: campaignId },
+          metricColumns,
+          raw,
+        );
+      }
+    }
+    return {
+      accountRows: collectMergedRows(accountMap),
+      campaignRows: collectMergedRows(campaignMap),
+    };
+  }
+
+  /**
+   * 把整合报表行转成 tiktok_ads_daily / tiktok_ads_campaign_daily 行。
+   *
+   * @param {object} options
+   * @param {boolean} options.withCampaign true 时只保留带 campaign_id 的行（计划级报表）；
+   *   false 时写账户级表（经营口径账户级报表）。
+   * @returns {Array<object>}
+   */
+  _buildIntegratedDetailRows({ rows = [], regionGroup, shopId, advertiserId, accountCurrency = null, withCampaign = false }) {
+    const map = new Map();
+    for (const raw of rows) {
+      const { metrics, dimensions } = splitRow(raw);
+      const eventDate = readDate(dimensions);
+      if (!eventDate) continue;
+      const campaignId = readCampaignId(dimensions);
+      if (withCampaign && !campaignId) continue;
+      const currency = (dimensions && dimensions.currency ? String(dimensions.currency) : null)
+        || accountCurrency || 'UNKNOWN';
+      const metricColumns = {
+        ...readIntegratedMetricColumns(metrics),
+        gross_revenue: null,
+        orders: null,
+      };
+      const base = {
+        region_group: regionGroup,
+        shop_id: String(shopId),
+        advertiser_id: String(advertiserId),
+        event_date: eventDate,
+        attribution_basis: 'paid_only',
+        source: 'integrated_report',
+        currency,
+      };
+      if (withCampaign) {
+        mergeDetailMetrics(
+          map,
+          `${eventDate}|${campaignId}|${currency}`,
+          { ...base, campaign_id: campaignId },
+          metricColumns,
+          raw,
+        );
+      } else {
+        mergeDetailMetrics(map, `${eventDate}|${currency}`, base, metricColumns, raw);
+      }
+    }
+    return collectMergedRows(map);
+  }
+
+  /**
+   * 把 /campaign/get/ 的返回整理成 tiktok_ads_campaigns 行。
+   *
+   * @param {object} options
+   * @returns {Array<object>}
+   */
+  _buildCampaignMetaRows({ rows = [], advertiserId }) {
+    const map = new Map();
+    for (const row of rows) {
+      if (!row || typeof row !== 'object') continue;
+      const campaignId = row.campaign_id || row.campaignId;
+      if (campaignId === null || campaignId === undefined || campaignId === '') continue;
+      const id = String(campaignId);
+      map.set(id, {
+        advertiser_id: String(advertiserId),
+        campaign_id: id,
+        campaign_name: row.campaign_name || row.campaignName || null,
+        objective_type: row.objective_type || row.objectiveType || null,
+        operation_status: row.operation_status || row.operationStatus || null,
+        secondary_status: row.secondary_status || row.secondaryStatus || null,
+        campaign_type: row.campaign_type || row.campaignType || null,
+        budget: pickNumber(row, ['budget']),
+        budget_mode: row.budget_mode || row.budgetMode || null,
+        create_time: row.create_time ? String(row.create_time) : null,
+        modify_time: row.modify_time ? String(row.modify_time) : null,
+        raw_json: JSON.stringify(row),
+      });
+    }
+    return [...map.values()];
+  }
+
+  /**
+   * 把全量广告明细落库（四张表各自独立，单表失败不影响其他表与经营口径）。
+   *
+   * @param {object} options
+   * @param {object} [options.summary] 同步摘要，失败会追加到 summary.errors
+   * @param {Array<object>} [options.adsDaily]
+   * @param {Array<object>} [options.campaignDaily]
+   * @param {Array<object>} [options.campaigns]
+   * @param {Array<object>} [options.advertisers]
+   * @param {object} [options.advertiser] 单个广告账户行
+   * @returns {Promise<object>}
+   */
+  async _persistAdsDetails({
+    summary = null,
+    adsDaily = [],
+    campaignDaily = [],
+    campaigns = [],
+    advertisers = [],
+    advertiser = null,
+  } = {}) {
+    const repo = this.adsRepository;
+    if (!repo) return {};
+    const advertiserRows = Array.isArray(advertisers) && advertisers.length
+      ? advertisers
+      : (advertiser ? [advertiser] : []);
+    const normalized = {
+      adsDaily: dedupeRows(adsDaily, row => [
+        row.region_group, row.shop_id, row.advertiser_id, row.event_date,
+        row.attribution_basis, row.source, row.currency,
+      ].join('|')),
+      campaignDaily: dedupeRows(campaignDaily, row => [
+        row.region_group, row.shop_id, row.advertiser_id, row.event_date, row.campaign_id,
+        row.attribution_basis, row.source, row.currency,
+      ].join('|')),
+      campaigns: dedupeRows(campaigns, row => `${row.advertiser_id}|${row.campaign_id}`),
+      advertisers: dedupeRows(advertiserRows, row => String(row.advertiser_id)),
+    };
+    const tasks = [
+      ['ads_daily', () => repo.upsertAdvertiserDaily({ rows: normalized.adsDaily }), normalized.adsDaily.length],
+      ['ads_campaign_daily', () => repo.upsertCampaignDaily({ rows: normalized.campaignDaily }), normalized.campaignDaily.length],
+      ['ads_campaigns', () => repo.upsertCampaigns({ rows: normalized.campaigns }), normalized.campaigns.length],
+      ['ads_advertisers', () => repo.upsertAdvertisers({ rows: normalized.advertisers }), normalized.advertisers.length],
+    ];
+    const persisted = {};
+    for (const [key, run, count] of tasks) {
+      if (!count) {
+        persisted[key] = 0;
+        continue;
+      }
+      try {
+        await run();
+        persisted[key] = count;
+      } catch (error) {
+        persisted[key] = 0;
+        if (summary && Array.isArray(summary.errors)) {
+          summary.errors.push({
+            report: key,
+            message: error && error.message ? error.message : String(error),
+          });
+        }
+      }
+    }
+    if (summary && typeof summary === 'object') summary.detailsWritten = persisted;
+    return persisted;
+  }
+
+  /**
    * 刷新一次凭据并返回新的 access token。
    *
    * @param {object} options
@@ -619,13 +1079,16 @@ class TikTokMarketingSyncRunner {
 module.exports = {
   GMV_MAX_DIMENSIONS,
   GMV_MAX_METRICS,
+  INTEGRATED_CAMPAIGN_DIMENSIONS,
   INTEGRATED_METRICS,
   MAX_WINDOW_DAYS,
   PAGE_SIZE,
   TikTokMarketingSyncRunner,
   extractRows,
   mergeFactRows,
+  readCampaignId,
   readDate,
+  readIntegratedMetricColumns,
   splitIntoWindows,
   splitRow,
 };

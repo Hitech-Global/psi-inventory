@@ -552,6 +552,396 @@
   }
 
 
+  // ---------------------------------------------------------------------------
+  // 广告全量数据（接口能拿到的全部广告字段）
+  // ---------------------------------------------------------------------------
+
+  /**
+   * 整合报表（纯付费）的 21 个指标列：key 与后端 details 的驼峰字段一一对应。
+   * kind: money 走汇率显示；percent 是接口原样的「百分比数值」（0.01 表示 0.01%）。
+   */
+  const ADS_PAID_METRICS = [
+    { key: 'spend', label: '花费', kind: 'money' },
+    { key: 'impressions', label: '曝光' },
+    { key: 'clicks', label: '点击' },
+    { key: 'ctr', label: 'CTR', kind: 'percent' },
+    { key: 'cpc', label: 'CPC', kind: 'money' },
+    { key: 'cpm', label: 'CPM', kind: 'money' },
+    { key: 'reach', label: '触达' },
+    { key: 'frequency', label: '频次' },
+    { key: 'conversion', label: '转化数' },
+    { key: 'costPerConversion', label: '单次转化成本', kind: 'money' },
+    { key: 'conversionRate', label: '转化率', kind: 'percent' },
+    { key: 'totalPurchaseValue', label: '总购买价值', kind: 'money' },
+    { key: 'videoPlayActions', label: '视频播放' },
+    { key: 'videoWatched2s', label: '视频≥2s' },
+    { key: 'videoWatched6s', label: '视频≥6s' },
+    { key: 'likes', label: '点赞' },
+    { key: 'comments', label: '评论' },
+    { key: 'shares', label: '分享' },
+    { key: 'follows', label: '关注' },
+    { key: 'profileVisits', label: '主页访问' },
+    { key: 'liveViews', label: '直播观看' },
+  ];
+
+  /** GMV Max（平台归因）的指标列。 */
+  const ADS_GMV_METRICS = [
+    { key: 'spend', label: '花费(cost)', kind: 'money' },
+    { key: 'grossRevenue', label: '归因 GMV', kind: 'money' },
+    { key: 'orders', label: '订单(orders)' },
+    { key: 'roas', label: 'ROAS' },
+  ];
+
+  /** 缺失值统一显示破折号；金额走汇率工具（后端给 *Cny）。 */
+  function adsMoneyCell(metrics, key, currency) {
+    if (!metrics) return MISSING;
+    const value = metrics[key];
+    if (isMissing(value)) return MISSING;
+    return fxMoneyHtml(value, currency, metrics[`${key}Cny`], 2);
+  }
+
+  /**
+   * 百分比数值展示（接口原样：0.01 表示 0.01%）。
+   * ★ 广告 CTR 常常小于 0.01%，只保留两位会把 0.0015% 显示成 0% —— 小值多留 4 位。
+   */
+  function formatAdsPercentValue(value) {
+    const num = Number(value);
+    if (!Number.isFinite(num)) return MISSING;
+    const digits = num !== 0 && Math.abs(num) < 0.01 ? 4 : 2;
+    return `${num.toLocaleString('zh-CN', { maximumFractionDigits: digits })}%`;
+  }
+
+  /** 一个指标格子的 HTML：金额 / 百分比数值 / 普通数字。 */
+  function adsMetricCellHtml(metrics, metric, currency) {
+    if (!metrics) return `<td>${MISSING}</td>`;
+    if (metric.kind === 'money') return `<td>${adsMoneyCell(metrics, metric.key, currency)}</td>`;
+    const value = metrics[metric.key];
+    if (isMissing(value)) return `<td>${MISSING}</td>`;
+    if (metric.kind === 'percent') return `<td>${escapeHtml(formatAdsPercentValue(value))}</td>`;
+    return `<td>${escapeHtml(formatNumber(value))}</td>`;
+  }
+
+  /** 一行 21 个 paid 指标格子。 */
+  function adsPaidCells(metrics, currency) {
+    return ADS_PAID_METRICS.map(metric => adsMetricCellHtml(metrics, metric, currency)).join('');
+  }
+
+  /** 一行 4 个 GMV Max 指标格子。 */
+  function adsGmvCells(metrics, currency) {
+    return ADS_GMV_METRICS.map(metric => adsMetricCellHtml(metrics, metric, currency)).join('');
+  }
+
+  /** 统一的明细表格：横向可滚动，表头不换行（列很多）。 */
+  function adsTableHtml(headers, bodyRows, emptyText) {
+    const head = headers.map(label => `<th scope="col">${escapeHtml(label)}</th>`).join('');
+    const colSpan = Math.max(headers.length, 1);
+    const body = bodyRows.length
+      ? bodyRows.join('')
+      : `<tr><td colspan="${colSpan}" class="empty">${escapeHtml(emptyText)}</td></tr>`;
+    return '<div class="table-wrap tiktok-ads-table-wrap"><table class="tiktok-table">'
+      + `<thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+  }
+
+  /** 同步时间展示（带时区换算，读不出就给原串）。 */
+  function formatSyncedAt(value) {
+    if (isMissing(value)) return MISSING;
+    const parsed = new Date(value);
+    if (Number.isNaN(parsed.getTime())) return String(value);
+    return parsed.toLocaleString('zh-CN', { hour12: false });
+  }
+
+  /** 广告账户信息（/advertiser/info/ 落库的字段）。 */
+  function adsAccountInfoHtml(advertiser) {
+    const items = [
+      ['广告账户 ID', escapeHtml(advertiser.advertiserId || MISSING)],
+      ['账户名称', escapeHtml(advertiser.name || MISSING)],
+      ['公司', escapeHtml(advertiser.company || MISSING)],
+      ['国家/地区', escapeHtml(advertiser.country || MISSING)],
+      ['币种', escapeHtml(advertiser.currency || MISSING)],
+      ['时区', escapeHtml(advertiser.timezone || MISSING)],
+      ['账户状态', escapeHtml(advertiser.status || MISSING)],
+      ['账户类型', escapeHtml(advertiser.accountType || MISSING)],
+      ['账户余额', isMissing(advertiser.balance) ? MISSING : fxMoneyHtml(advertiser.balance, advertiser.currency, advertiser.balanceCny)],
+      ['最近同步', escapeHtml(formatSyncedAt(advertiser.syncedAt))],
+    ];
+    return `<div class="tiktok-ads-kv">${items.map(([label, value]) => (
+      `<div><span>${escapeHtml(label)}</span><strong>${value}</strong></div>`
+    )).join('')}</div>`;
+  }
+
+  /** 纯付费区间汇总表（一行）。 */
+  function adsPaidTotalsTableHtml(label, metrics, currency, emptyText) {
+    const headers = ['口径', ...ADS_PAID_METRICS.map(metric => metric.label)];
+    const rows = metrics
+      ? [`<tr><td>${escapeHtml(label)}</td>${adsPaidCells(metrics, currency)}</tr>`]
+      : [];
+    return adsTableHtml(headers, rows, emptyText);
+  }
+
+  /** GMV Max 区间汇总表（一行）。 */
+  function adsGmvTotalsTableHtml(label, metrics, currency, emptyText) {
+    const headers = ['口径', ...ADS_GMV_METRICS.map(metric => metric.label)];
+    const rows = metrics
+      ? [`<tr><td>${escapeHtml(label)}</td>${adsGmvCells(metrics, currency)}</tr>`]
+      : [];
+    return adsTableHtml(headers, rows, emptyText);
+  }
+
+  /** 判断一组指标是不是全空（全空就不渲染这张表）。 */
+  function adsHasAnyMetric(metrics, fields) {
+    if (!metrics) return false;
+    return fields.some(field => !isMissing(metrics[field]));
+  }
+
+  /**
+   * 渲染「广告全量数据」区块。
+   *
+   * ★ 口径纪律：paid_only（整合报表 21 指标）与 platform_attributed（GMV Max）分表展示，
+   *   不提供任何跨口径的合计；比值缺失就显示「—」，不补 0。
+   *
+   * @param {object} diagnosis /tiktok/shops/:shopId/ads-diagnosis 的返回
+   */
+  function renderAdsDetails(diagnosis) {
+    const notice = document.querySelector('#tiktokAdsDetailsNotice');
+    const summaryHost = document.querySelector('#tiktokAdsDetailsSummary');
+    const bodyHost = document.querySelector('#tiktokAdsDetailsBody');
+    const metaHost = document.querySelector('#tiktokAdsDetailsMeta');
+    if (!summaryHost || !bodyHost) return;
+
+    const details = (diagnosis && diagnosis.details) || null;
+    const detailsError = diagnosis && diagnosis.detailsError;
+
+    const showNotice = (kind, title, text) => {
+      if (!notice) return;
+      notice.innerHTML = `<div class="tiktok-notice ${kind}"><strong>${escapeHtml(title)}</strong><span>${escapeHtml(text)}</span></div>`;
+      notice.classList.remove('hidden');
+    };
+    const hideNotice = () => {
+      if (!notice) return;
+      notice.innerHTML = '';
+      notice.classList.add('hidden');
+    };
+
+    if (detailsError) {
+      summaryHost.innerHTML = '';
+      bodyHost.innerHTML = '';
+      if (metaHost) metaHost.textContent = '';
+      showNotice('warn', '全量广告明细暂时读不到。', detailsError);
+      return;
+    }
+    if (!details) {
+      summaryHost.innerHTML = '';
+      bodyHost.innerHTML = '';
+      if (metaHost) metaHost.textContent = '';
+      showNotice('warn', '还没有全量广告明细。', '先运行一次广告诊断；若仍为空，请到「TikTok 广告数据」页点同步广告数据。');
+      return;
+    }
+
+    if (metaHost) {
+      metaHost.textContent = `区间 ${formatDate(details.startDate)} ~ ${formatDate(details.endDate)}`
+        + ` · 最近同步 ${formatSyncedAt(details.syncedAt)}`
+        + ` · 广告账户 ${formatNumber(details.advertiserCount)} · 计划 ${formatNumber(details.campaignCount)}`;
+    }
+
+    if (!details.hasData) {
+      summaryHost.innerHTML = '';
+      bodyHost.innerHTML = '';
+      showNotice(
+        'warn',
+        '这个区间还没有全量广告明细。',
+        '全量明细来自已落库的 Marketing API 报表（整合报表 21 项指标 + GMV Max + 账户信息 + 计划元数据）。请到「TikTok 广告数据」页同步广告数据后，再回来运行诊断。',
+      );
+      return;
+    }
+    hideNotice();
+
+    const currency = details.currency || '';
+    const paidTotals = details.totals && details.totals.paid;
+    const gmvTotals = details.totals && details.totals.gmvMax;
+    const paidTotalsHasData = adsHasAnyMetric(paidTotals, ADS_PAID_METRICS.map(m => m.key));
+    const gmvTotalsHasData = adsHasAnyMetric(gmvTotals, ['spend', 'grossRevenue', 'orders']);
+
+    // 顶部汇总卡片：两套口径分开标。
+    const cards = [
+      { label: '广告账户', value: formatNumber(details.advertiserCount), hint: '已授权并落库的广告账户' },
+      { label: '广告计划', value: formatNumber(details.campaignCount), hint: '计划元数据来自 /campaign/get/' },
+      {
+        label: '纯付费花费',
+        valueHtml: details.currencyMixed ? MISSING : fxMoneyHtml(paidTotals && paidTotals.spend, currency, paidTotals && paidTotals.spendCny),
+        hint: '整合报表 · 21 项指标',
+      },
+      {
+        label: '纯付费转化数',
+        value: details.currencyMixed ? MISSING : formatNumber(paidTotals && paidTotals.conversion),
+        hint: `转化率 ${isMissing(paidTotals && paidTotals.conversionRate) ? MISSING : formatAdsPercentValue(paidTotals.conversionRate)}`,
+      },
+      {
+        label: '平台归因 GMV',
+        valueHtml: details.currencyMixed ? MISSING : fxMoneyHtml(gmvTotals && gmvTotals.grossRevenue, currency, gmvTotals && gmvTotals.grossRevenueCny),
+        hint: 'GMV Max · 含自然流量',
+      },
+      {
+        label: '平台归因 ROAS',
+        value: details.currencyMixed ? MISSING : formatNumber(gmvTotals && gmvTotals.roas),
+        hint: '归因 GMV ÷ GMV Max 花费',
+      },
+    ];
+
+    let summaryHtml = '';
+    if (details.currencyMixed) {
+      summaryHtml += '<div class="tiktok-notice warn"><strong>该店铺关联了不同币种的广告账户。</strong>'
+        + '<span>跨账户合计没有意义，下面只按广告账户分别展示，不做跨账户汇总。</span></div>';
+    } else {
+      summaryHtml += `<section class="kpi-grid tiktok-ads-kpi">${kpiCardsHtml(cards)}</section>`;
+      summaryHtml += '<div class="tiktok-ads-sub">区间汇总 · 纯付费口径（整合报表，全部广告账户）</div>';
+      summaryHtml += adsPaidTotalsTableHtml(
+        `纯付费 · ${formatDate(details.startDate)} ~ ${formatDate(details.endDate)}`,
+        paidTotalsHasData ? paidTotals : null,
+        currency,
+        '这个区间没有纯付费（整合报表）数据。',
+      );
+      summaryHtml += '<div class="tiktok-ads-sub">区间汇总 · 平台归因口径（GMV Max，全部广告账户）</div>';
+      summaryHtml += adsGmvTotalsTableHtml(
+        `平台归因 · ${formatDate(details.startDate)} ~ ${formatDate(details.endDate)}`,
+        gmvTotalsHasData ? gmvTotals : null,
+        currency,
+        '这个区间没有 GMV Max（平台归因）数据。',
+      );
+    }
+    summaryHost.innerHTML = summaryHtml;
+
+    // 每个广告账户一个区块：账户信息 + 账户级汇总 + 每日明细 + 计划明细。
+    const blocks = (details.advertisers || []).map((advertiser) => {
+      const accCurrency = advertiser.currency || currency;
+      const paidAcc = advertiser.totals && advertiser.totals.paid;
+      const gmvAcc = advertiser.totals && advertiser.totals.gmvMax;
+      const paidAccHasData = adsHasAnyMetric(paidAcc, ADS_PAID_METRICS.map(m => m.key));
+      const gmvAccHasData = adsHasAnyMetric(gmvAcc, ['spend', 'grossRevenue', 'orders']);
+
+      const parts = [];
+      parts.push('<article class="tiktok-ads-account">');
+      parts.push('<header class="tiktok-ads-account-head">'
+        + `<h3>${escapeHtml(advertiser.name || `广告账户 ${advertiser.advertiserId}`)}</h3>`
+        + `<span class="muted">ID ${escapeHtml(advertiser.advertiserId)} · ${escapeHtml(accCurrency || MISSING)}</span>`
+        + '</header>');
+      parts.push(adsAccountInfoHtml(advertiser));
+
+      parts.push('<div class="tiktok-ads-sub">账户级区间汇总 · 纯付费（整合报表）</div>');
+      parts.push(adsPaidTotalsTableHtml(
+        `账户 ${advertiser.advertiserId}`,
+        paidAccHasData ? paidAcc : null,
+        accCurrency,
+        '该账户区间内没有纯付费数据。',
+      ));
+      parts.push('<div class="tiktok-ads-sub">账户级区间汇总 · 平台归因（GMV Max）</div>');
+      parts.push(adsGmvTotalsTableHtml(
+        `账户 ${advertiser.advertiserId}`,
+        gmvAccHasData ? gmvAcc : null,
+        accCurrency,
+        '该账户区间内没有 GMV Max 数据。',
+      ));
+
+      // 账户级每日明细
+      const daily = advertiser.daily || [];
+      const paidDailyRows = daily.filter(day => day.paid).map(day => (
+        `<tr><td>${escapeHtml(formatDate(day.eventDate))}</td>`
+        + `<td>${escapeHtml(day.currency || accCurrency || MISSING)}</td>`
+        + `${adsPaidCells(day.paid, day.currency || accCurrency)}</tr>`
+      ));
+      const gmvDailyRows = daily.filter(day => day.gmvMax).map(day => (
+        `<tr><td>${escapeHtml(formatDate(day.eventDate))}</td>`
+        + `<td>${escapeHtml(day.currency || accCurrency || MISSING)}</td>`
+        + `${adsGmvCells(day.gmvMax, day.currency || accCurrency)}</tr>`
+      ));
+      parts.push('<div class="tiktok-ads-sub">账户级每日明细 · 纯付费（整合报表 21 指标）</div>');
+      parts.push(adsTableHtml(
+        ['日期', '币种', ...ADS_PAID_METRICS.map(m => m.label)],
+        paidDailyRows,
+        '没有纯付费每日明细。',
+      ));
+      parts.push('<div class="tiktok-ads-sub">账户级每日明细 · 平台归因（GMV Max）</div>');
+      parts.push(adsTableHtml(
+        ['日期', '币种', ...ADS_GMV_METRICS.map(m => m.label)],
+        gmvDailyRows,
+        '没有 GMV Max 每日明细。',
+      ));
+
+      // 计划元数据 + 区间汇总
+      const campaigns = advertiser.campaigns || [];
+      const campaignSummaryHeaders = [
+        '计划 ID', '计划名称', '计划类型', '投放目标', '运行状态', '二级状态', '预算', '预算模式',
+        ...ADS_PAID_METRICS.map(m => `纯付费·${m.label}`),
+        ...ADS_GMV_METRICS.map(m => `GMV Max·${m.label}`),
+      ];
+      const campaignRows = campaigns.map((campaign) => {
+        const campaignCurrency = campaign.currency || accCurrency;
+        const budgetHtml = isMissing(campaign.budget)
+          ? MISSING
+          : fxMoneyHtml(campaign.budget, campaignCurrency, campaign.budgetCny);
+        const paidCells = adsHasAnyMetric(campaign.totals && campaign.totals.paid, ADS_PAID_METRICS.map(m => m.key))
+          ? adsPaidCells(campaign.totals.paid, campaignCurrency)
+          : ADS_PAID_METRICS.map(() => `<td>${MISSING}</td>`).join('');
+        const gmvCells = adsHasAnyMetric(campaign.totals && campaign.totals.gmvMax, ['spend', 'grossRevenue', 'orders'])
+          ? adsGmvCells(campaign.totals.gmvMax, campaignCurrency)
+          : ADS_GMV_METRICS.map(() => `<td>${MISSING}</td>`).join('');
+        return `<tr>`
+          + `<td>${escapeHtml(campaign.campaignId)}</td>`
+          + `<td class="tiktok-ads-campaign-name">${escapeHtml(campaign.campaignName || MISSING)}</td>`
+          + `<td>${escapeHtml(campaign.campaignType || MISSING)}</td>`
+          + `<td>${escapeHtml(campaign.objectiveType || MISSING)}</td>`
+          + `<td>${escapeHtml(campaign.operationStatus || MISSING)}</td>`
+          + `<td>${escapeHtml(campaign.secondaryStatus || MISSING)}</td>`
+          + `<td>${budgetHtml}</td>`
+          + `<td>${escapeHtml(campaign.budgetMode || MISSING)}</td>`
+          + `${paidCells}${gmvCells}</tr>`;
+      });
+      parts.push(`<div class="tiktok-ads-sub">广告计划（${campaigns.length}）· 元数据 + 区间汇总</div>`);
+      parts.push(adsTableHtml(campaignSummaryHeaders, campaignRows, '该账户没有计划数据（可能没有计划级报表或计划元数据尚未同步）。'));
+
+      // 计划 × 日 明细：纯付费与 GMV Max 各占一行，用「口径」列区分，绝不把两行并成一个数。
+      const campaignDailyHeaders = [
+        '计划', '日期', '口径', '币种', ...ADS_PAID_METRICS.map(m => m.label),
+        'GMV Max 花费', 'GMV Max 归因 GMV', 'GMV Max 订单', 'GMV Max ROAS',
+      ];
+      const campaignDailyRows = [];
+      for (const campaign of campaigns) {
+        const campaignName = campaign.campaignName || campaign.campaignId;
+        for (const day of campaign.daily || []) {
+          const dayCurrency = day.currency || campaign.currency || accCurrency;
+          if (day.paid) {
+            campaignDailyRows.push(
+              `<tr><td class="tiktok-ads-campaign-name">${escapeHtml(campaignName)}</td>`
+              + `<td>${escapeHtml(formatDate(day.eventDate))}</td>`
+              + '<td><span class="tiktok-basis paid">纯付费</span></td>'
+              + `<td>${escapeHtml(dayCurrency || MISSING)}</td>`
+              + `${adsPaidCells(day.paid, dayCurrency)}`
+              + ADS_GMV_METRICS.map(() => `<td>${MISSING}</td>`).join('')
+              + '</tr>',
+            );
+          }
+          if (day.gmvMax) {
+            campaignDailyRows.push(
+              `<tr><td class="tiktok-ads-campaign-name">${escapeHtml(campaignName)}</td>`
+              + `<td>${escapeHtml(formatDate(day.eventDate))}</td>`
+              + '<td><span class="tiktok-basis attributed">平台归因</span></td>'
+              + `<td>${escapeHtml(dayCurrency || MISSING)}</td>`
+              + ADS_PAID_METRICS.map(() => `<td>${MISSING}</td>`).join('')
+              + `${adsGmvCells(day.gmvMax, dayCurrency)}`
+              + '</tr>',
+            );
+          }
+        }
+      }
+      parts.push('<div class="tiktok-ads-sub">计划每日明细（计划 × 日 × 口径）</div>');
+      parts.push(adsTableHtml(campaignDailyHeaders, campaignDailyRows, '没有计划每日明细。'));
+
+      parts.push('</article>');
+      return parts.join('');
+    });
+
+    bodyHost.innerHTML = blocks.join('');
+  }
+
   /**
    * 渲染广告诊断。
    *
@@ -632,6 +1022,9 @@
       </article>`;
     }).join('');
     signalsHost.classList.remove('hidden');
+
+    // 全量广告数据（账户信息 + 两套口径全部指标 + 每日明细 + 计划明细）。
+    renderAdsDetails(diagnosis);
   }
 
   /**
@@ -2000,5 +2393,5 @@
     URL.revokeObjectURL(url);
   }
 
-  window.TikTokUI = { render, renderDiagnosis, renderAds, renderAdsDiagnosis, renderHealth, renderCreators, renderLive, renderFunnel, exportCsv, exportFunnelCsv, renderOrders, exportOrdersCsv, openTikTokOrderDetail, renderProductCatalog, applyProductCatalogFilter, exportProductCatalogCsv };
+  window.TikTokUI = { render, renderDiagnosis, renderAds, renderAdsDiagnosis, renderAdsDetails, renderHealth, renderCreators, renderLive, renderFunnel, exportCsv, exportFunnelCsv, renderOrders, exportOrdersCsv, openTikTokOrderDetail, renderProductCatalog, applyProductCatalogFilter, exportProductCatalogCsv };
 })();

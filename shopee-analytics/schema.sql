@@ -1545,6 +1545,137 @@ CREATE TABLE IF NOT EXISTS tiktok_shop_daily (
 CREATE INDEX IF NOT EXISTS idx_tiktok_shop_daily_lookup
   ON tiktok_shop_daily(region_group, shop_id, event_date DESC, attribution_basis);
 
+-- ============================================================================================
+-- TikTok 广告全量明细（Marketing API 原始指标）
+-- ============================================================================================
+-- ★ 为什么不复用 tiktok_shop_daily
+--   tiktok_shop_daily 是「店铺经营口径」表：主键按 (店/日/口径/来源/币种) 汇总，
+--   指标列只有 spend/impressions/clicks/orders 几个基础字段。
+--   Marketing API 实际能给出的远不止这些 —— 整合报表有 21 个指标（12 效果 + 9 互动），
+--   且能下钻到 campaign 级别；GMV Max 也要按 campaign 拆开才能追溯到具体计划。
+--   硬塞进 tiktok_shop_daily 会破坏它「一店主键」的口径纪律。
+--   所以另开明细表，按广告账户 / 计划保存 API 原值，不动原有经营口径。
+--
+-- 两张明细表都同时保存两种口径，互不混算：
+--   paid_only (整合报表)        → source = 'integrated_report'
+--   platform_attributed (GMV Max) → source = 'gmv_max_report'
+-- 两套口径的指标列不同 —— 这是有意的，和 tiktok_shop_daily 一样的口径纪律。
+CREATE TABLE IF NOT EXISTS tiktok_ads_daily (
+  region_group TEXT NOT NULL,
+  shop_id TEXT NOT NULL,
+  advertiser_id TEXT NOT NULL,
+  event_date DATE NOT NULL,
+  attribution_basis TEXT NOT NULL,
+  source TEXT NOT NULL,
+  currency TEXT NOT NULL DEFAULT 'UNKNOWN',
+  -- 整合报表指标（纯付费）
+  spend NUMERIC(20,6),
+  impressions NUMERIC(20,6),
+  clicks NUMERIC(20,6),
+  reach NUMERIC(20,6),
+  frequency NUMERIC(20,6),
+  ctr NUMERIC(20,6),
+  cpc NUMERIC(20,6),
+  cpm NUMERIC(20,6),
+  conversion NUMERIC(20,6),
+  cost_per_conversion NUMERIC(20,6),
+  conversion_rate NUMERIC(20,6),
+  total_purchase_value NUMERIC(20,6),
+  video_play_actions NUMERIC(20,6),
+  video_watched_2s NUMERIC(20,6),
+  video_watched_6s NUMERIC(20,6),
+  likes NUMERIC(20,6),
+  comments NUMERIC(20,6),
+  shares NUMERIC(20,6),
+  follows NUMERIC(20,6),
+  profile_visits NUMERIC(20,6),
+  live_views NUMERIC(20,6),
+  -- GMV Max 指标（平台归因）；整合报表行里为 NULL
+  gross_revenue NUMERIC(20,6),
+  orders NUMERIC(20,6),
+  raw_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+  synced_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (region_group, shop_id, advertiser_id, event_date, attribution_basis, source, currency),
+  CONSTRAINT tiktok_ads_daily_basis_known CHECK (attribution_basis IN ('paid_only','platform_attributed')),
+  CONSTRAINT tiktok_ads_daily_source_known CHECK (source IN ('gmv_max_report','integrated_report'))
+);
+CREATE INDEX IF NOT EXISTS idx_tiktok_ads_daily_lookup
+  ON tiktok_ads_daily(region_group, shop_id, event_date DESC, attribution_basis);
+
+CREATE TABLE IF NOT EXISTS tiktok_ads_campaign_daily (
+  region_group TEXT NOT NULL,
+  shop_id TEXT NOT NULL,
+  advertiser_id TEXT NOT NULL,
+  event_date DATE NOT NULL,
+  campaign_id TEXT NOT NULL,
+  attribution_basis TEXT NOT NULL,
+  source TEXT NOT NULL,
+  currency TEXT NOT NULL DEFAULT 'UNKNOWN',
+  spend NUMERIC(20,6),
+  impressions NUMERIC(20,6),
+  clicks NUMERIC(20,6),
+  reach NUMERIC(20,6),
+  frequency NUMERIC(20,6),
+  ctr NUMERIC(20,6),
+  cpc NUMERIC(20,6),
+  cpm NUMERIC(20,6),
+  conversion NUMERIC(20,6),
+  cost_per_conversion NUMERIC(20,6),
+  conversion_rate NUMERIC(20,6),
+  total_purchase_value NUMERIC(20,6),
+  video_play_actions NUMERIC(20,6),
+  video_watched_2s NUMERIC(20,6),
+  video_watched_6s NUMERIC(20,6),
+  likes NUMERIC(20,6),
+  comments NUMERIC(20,6),
+  shares NUMERIC(20,6),
+  follows NUMERIC(20,6),
+  profile_visits NUMERIC(20,6),
+  live_views NUMERIC(20,6),
+  gross_revenue NUMERIC(20,6),
+  orders NUMERIC(20,6),
+  raw_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+  synced_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (region_group, shop_id, advertiser_id, event_date, campaign_id, attribution_basis, source, currency),
+  CONSTRAINT tiktok_ads_campaign_daily_basis_known CHECK (attribution_basis IN ('paid_only','platform_attributed')),
+  CONSTRAINT tiktok_ads_campaign_daily_source_known CHECK (source IN ('gmv_max_report','integrated_report'))
+);
+CREATE INDEX IF NOT EXISTS idx_tiktok_ads_campaign_daily_lookup
+  ON tiktok_ads_campaign_daily(region_group, shop_id, event_date DESC, campaign_id);
+
+-- 广告计划元数据（/campaign/get/）：诊断页要把计划 ID 还原成可读名字。
+CREATE TABLE IF NOT EXISTS tiktok_ads_campaigns (
+  advertiser_id TEXT NOT NULL,
+  campaign_id TEXT NOT NULL,
+  campaign_name TEXT,
+  objective_type TEXT,
+  operation_status TEXT,
+  secondary_status TEXT,
+  campaign_type TEXT,
+  budget NUMERIC(20,6),
+  budget_mode TEXT,
+  create_time TEXT,
+  modify_time TEXT,
+  raw_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+  synced_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (advertiser_id, campaign_id)
+);
+
+-- 广告账户信息（/advertiser/info/）：名称、币种、时区、状态、余额等。
+CREATE TABLE IF NOT EXISTS tiktok_ads_advertisers (
+  advertiser_id TEXT PRIMARY KEY,
+  name TEXT,
+  company TEXT,
+  country TEXT,
+  currency TEXT,
+  timezone TEXT,
+  status TEXT,
+  account_type TEXT,
+  balance NUMERIC(20,6),
+  raw_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+  synced_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- 同步游标：TikTok 是 page_token 游标分页，不是时间戳增量。
 -- 因此这里存的是"下一次要用的 page_token"以及它所属的窗口，
 -- 断点续传时按 (region_group, endpoint_key, shop_id) 取回游标继续翻页。

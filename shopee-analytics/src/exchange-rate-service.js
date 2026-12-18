@@ -317,7 +317,58 @@ function attachTikTokRecentOrdersCny(result, rateMap) {
   return result;
 }
 
-/** TikTok 广告诊断：指标里只有金额项换算，比值不动。 */
+/** 广告明细里需要换算的金额字段（比值如 CTR/ROAS 不换算）。 */
+const TIKTOK_ADS_DETAIL_PAID_MONEY_FIELDS = Object.freeze([
+  'spend', 'cpc', 'cpm', 'costPerConversion', 'totalPurchaseValue',
+]);
+const TIKTOK_ADS_DETAIL_GMV_MONEY_FIELDS = Object.freeze(['spend', 'grossRevenue']);
+
+/** 只接受 3 位币种代码，UNKNOWN / 空值不参与换算也不进缺失币种列表。 */
+function normalizeCurrencyCode(currency) {
+  const code = String(currency || '').trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(code) ? code : '';
+}
+
+/**
+ * TikTok 广告全量明细（/ads-diagnosis 的 details）：账户、每日、计划、汇总的金额补 *Cny。
+ * ★ 两套口径各自换算自己的币种，绝不相加。
+ * @param {object} details buildAdsDetails 的输出
+ * @param {object} rateMap
+ * @param {Set<string>} missing
+ */
+function attachTikTokAdsDetailsCny(details, rateMap, missing) {
+  if (!details || typeof details !== 'object') return details;
+  const convertTotals = (totals, currency) => {
+    if (!totals) return;
+    const code = normalizeCurrencyCode(currency);
+    attachFieldsCny(totals.paid, TIKTOK_ADS_DETAIL_PAID_MONEY_FIELDS, code, rateMap, missing);
+    attachFieldsCny(totals.gmvMax, TIKTOK_ADS_DETAIL_GMV_MONEY_FIELDS, code, rateMap, missing);
+  };
+  const convertDaily = (daily, currency) => {
+    for (const day of daily || []) {
+      const code = normalizeCurrencyCode(day.currency || currency);
+      attachFieldsCny(day.paid, TIKTOK_ADS_DETAIL_PAID_MONEY_FIELDS, code, rateMap, missing);
+      attachFieldsCny(day.gmvMax, TIKTOK_ADS_DETAIL_GMV_MONEY_FIELDS, code, rateMap, missing);
+    }
+  };
+  convertTotals(details.totals, details.currency);
+  for (const advertiser of details.advertisers || []) {
+    const currency = normalizeCurrencyCode(advertiser.currency || details.currency);
+    convertTotals(advertiser.totals, currency);
+    if ('balance' in advertiser) advertiser.balanceCny = convertToCny(advertiser.balance, currency, rateMap, missing);
+    if ('budget' in advertiser) advertiser.budgetCny = convertToCny(advertiser.budget, currency, rateMap, missing);
+    convertDaily(advertiser.daily, currency);
+    for (const campaign of advertiser.campaigns || []) {
+      const campaignCurrency = normalizeCurrencyCode(campaign.currency || currency);
+      convertTotals(campaign.totals, campaignCurrency);
+      if ('budget' in campaign) campaign.budgetCny = convertToCny(campaign.budget, campaignCurrency, rateMap, missing);
+      convertDaily(campaign.daily, campaignCurrency);
+    }
+  }
+  return details;
+}
+
+/** TikTok 广告诊断：指标里只有金额项换算，比值不动；全量明细一并换算。 */
 function attachTikTokAdsDiagnosisCny(diagnosis, rateMap, currency = '') {
   const missing = new Set();
   const metrics = diagnosis.metrics || {};
@@ -326,6 +377,7 @@ function attachTikTokAdsDiagnosisCny(diagnosis, rateMap, currency = '') {
   for (const field of ['attributedSpend', 'attributedGmv', 'paidSpend', 'netProceeds', 'settledRevenue']) {
     if (field in metrics) metrics[`${field}Cny`] = convertToCny(metrics[field], code, rateMap, missing);
   }
+  if (diagnosis.details) attachTikTokAdsDetailsCny(diagnosis.details, rateMap, missing);
   diagnosis.fx = fxMeta(rateMap, missing);
   return diagnosis;
 }
@@ -450,7 +502,7 @@ module.exports = {
   attachSummaryCny, attachStatsCny, attachRegionsCny,
   attachCardsCny, attachListCny, attachDetailCny, attachTikTokOrdersCny,
   attachTikTokOverviewCny, attachTikTokDailyRowsCny, attachTikTokProductSummaryCny,
-  attachTikTokRecentOrdersCny, attachTikTokAdsDiagnosisCny, attachTikTokHealthCny,
+  attachTikTokRecentOrdersCny, attachTikTokAdsDiagnosisCny, attachTikTokAdsDetailsCny, attachTikTokHealthCny,
   attachTikTokLiveCny, attachTikTokCreatorsCny, attachTikTokProductCatalogCny,
   attachShopContentCny,
 };

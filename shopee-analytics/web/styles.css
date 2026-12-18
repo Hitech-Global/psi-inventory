@@ -4113,3 +4113,21 @@ body[data-density="comfortable"] .view-section .panel{margin-bottom:14px}
 .health-events-modal-table{flex:1 1 auto;min-height:0;max-height:none;overflow:auto;margin:0 18px;border:1px solid #ececef;border-radius:12px}
 .health-events-modal .erp-pager{margin:0;padding:12px 18px 16px;border-top:0;flex:0 0 auto}
 @media(max-width:680px){.health-events-modal{width:100%;max-height:calc(100vh - 24px)}.health-events-modal-toolbar{padding:0 12px 10px}.health-events-modal-table{margin:0 12px}.health-events-modal .erp-pager{padding:10px 12px 14px}}
+
+/* TikTok 广告诊断 · 全量广告数据（接口能拿到的全部字段） */
+#tiktokAdsDetailsPanel{padding-bottom:6px}
+.tiktok-ads-details-summary{padding:14px 16px 4px}
+.tiktok-ads-details-body{padding:0 16px 16px;display:flex;flex-direction:column;gap:14px}
+.tiktok-ads-details-summary .tiktok-ads-kpi{margin-bottom:12px}
+.tiktok-ads-sub{font-size:12px;font-weight:700;color:#344054;margin:14px 0 6px}
+.tiktok-ads-table-wrap{max-height:460px;border:1px solid #ececef;border-radius:10px}
+.tiktok-ads-table-wrap .tiktok-table{font-size:12px}
+.tiktok-ads-table-wrap thead th{position:sticky;top:0}
+.tiktok-ads-account{border:1px solid #e4e7ec;border-radius:12px;padding:14px;background:#fff}
+.tiktok-ads-account-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:10px}
+.tiktok-ads-account-head h3{margin:0;font-size:14px;color:#101828}
+.tiktok-ads-kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px 14px;margin-bottom:4px}
+.tiktok-ads-kv div{border:1px solid #f0f1f3;border-radius:9px;padding:8px 10px;background:#fafbfc;min-width:0}
+.tiktok-ads-kv span{display:block;font-size:11px;color:#667085;margin-bottom:3px}
+.tiktok-ads-kv strong{display:block;font-size:12.5px;color:#101828;font-weight:600;overflow-wrap:anywhere}
+.tiktok-ads-campaign-name{white-space:normal!important;min-width:180px;max-width:320px;line-height:1.4}

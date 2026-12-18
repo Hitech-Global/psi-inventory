@@ -1736,6 +1736,21 @@ function createShopeeAnalyticsRouter({
   }
 
   /**
+   * TikTok 广告全量明细仓储。
+   *
+   * ★ 和订单同步执行器一样：只需要 pool，而 pool 能从查询仓储拿到，
+   *   不必为一个读接口改服务器装配代码。
+   *
+   * @returns {object|null} 拿不到 pool 时返回 null（诊断接口降级，不报错）
+   */
+  function resolveTikTokAdsRepository() {
+    const pool = tiktokQueryRepository && tiktokQueryRepository.pool;
+    if (!pool) return null;
+    const { TikTokAdsRepository } = require('./tiktok-ads-repository');
+    return new TikTokAdsRepository({ pool });
+  }
+
+  /**
    * 按 shop_id 查出该店的 shop_cipher。
    *
    * ★ cipher 是凭据的一部分，不该由前端传 ——
@@ -2266,9 +2281,55 @@ function createShopeeAnalyticsRouter({
         settledNetRoasLimit: readThreshold(req.query.settled_net_roas_limit, 1),
       };
       const diagnosis = diagnoseTikTokAds({ rows, thresholds });
+      // 全量广告明细（接口能拿到的全部字段）：账户信息 + 账户级/计划级 21 项整合报表指标
+      // + GMV Max 计划级指标 + 计划元数据。读的是已落库的明细表，不实时打平台。
+      // ★ 明细取不到时只降级这一段，诊断主体照常返回（detailsError 让页面如实说明）。
+      let details = null;
+      let detailsError = null;
+      try {
+        const adsRepository = resolveTikTokAdsRepository();
+        if (adsRepository) {
+          const [advertiserRows, campaignDailyRows] = await Promise.all([
+            adsRepository.listAdvertiserDaily({ regionGroup, shopId, startDate, endDate }),
+            adsRepository.listCampaignDaily({ regionGroup, shopId, startDate, endDate }),
+          ]);
+          const advertiserIds = [...new Set([
+            ...advertiserRows.map(row => String(row.advertiserId)),
+            ...campaignDailyRows.map(row => String(row.advertiserId)),
+          ])];
+          const [campaigns, advertisers] = await Promise.all([
+            adsRepository.listCampaigns({ advertiserIds }),
+            adsRepository.listAdvertisers({ advertiserIds }),
+          ]);
+          const { buildAdsDetails } = require('./tiktok-ads-details');
+          details = buildAdsDetails({
+            advertiserRows,
+            campaignDailyRows,
+            campaigns,
+            advertisers,
+            startDate,
+            endDate,
+          });
+        }
+      } catch (error) {
+        details = null;
+        detailsError = '全量广告明细暂时读取失败，请先同步 TikTok 广告数据或稍后重试';
+        if (typeof console !== 'undefined' && console.error) {
+          console.error('[tiktok-ads-diagnosis] details unavailable:', error && error.message ? error.message : error);
+        }
+      }
       // 诊断里的金额指标按行的币种换算（诊断本身已按区间汇总，这里只补展示值）。
+      const payload = {
+        ...diagnosis,
+        startDate,
+        endDate,
+        details,
+        ...(detailsError ? { detailsError } : {}),
+      };
       res.json(attachTikTokAdsDiagnosisCny(
-        { ...diagnosis, startDate, endDate }, await rateMapForOrders(), firstCurrency(rows),
+        payload,
+        await rateMapForOrders(),
+        firstCurrency(rows) || (details && details.currency) || '',
       ));
     } catch (error) { next(error); }
   });
