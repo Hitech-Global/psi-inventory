@@ -364,3 +364,37 @@ test('grouping preference works in memory if browser storage is unavailable',()=
  h.ctx.psRememberWorkspaceGrouping(scheme,'category');
  assert.equal(h.ctx.psWorkspaceGroupingPreference(scheme),'category');
 });
+
+test('remembered price band falls back while SRP is hidden and restores without changing preference',()=>{
+ const h=setup(),c=h.ctx,scheme={id:'a',currency:'IDR'};
+ c.psCurrentCacheScope=()=> 'user-a';c.state={scheme,rows:[{}],fields:[]};c.esc=String;
+ let allowed=true,dirty=0;
+ c.psWorkspaceBandAllowed=()=>allowed;c.psDirtyCount=()=>dirty;
+ c.psRememberWorkspaceGrouping(scheme,'band');h.table.dataset={psWorkspaceGrouping:'band'};
+ assert.equal(c.psWorkspaceGroupingMode(scheme,h.table),'band');
+ allowed=false;assert.equal(c.psWorkspaceGroupingMode(scheme,h.table),'category');
+ assert.equal(c.psWorkspaceGroupingPreference(scheme),'band');
+ assert.doesNotMatch(c.psWorkspaceGroupingControl(scheme,h.table),/value="band"/);
+ h.table.dataset.psWorkspaceGrouping='category';allowed=true;
+ assert.equal(c.psWorkspaceGroupingMode(scheme,h.table),'band');
+ dirty=1;assert.equal(c.psWorkspaceGroupingMode(scheme,h.table),'category');
+ const control=c.psWorkspaceGroupingControl(scheme,h.table);
+ assert.match(control,/value="category" selected/);assert.match(control,/ps-band-refresh/);
+ h.table.dataset.psWorkspaceGrouping='band';
+ assert.equal(c.psWorkspaceGroupingMode(scheme,h.table),'band');
+ dirty=0;c.state.saveSaving=true;h.table.dataset.psWorkspaceGrouping='category';
+ assert.equal(c.psWorkspaceGroupingMode(scheme,h.table),'category');
+ c.state.saveSaving=false;
+ c.psFormulaPreviewSequences=new Map([['sku',1]]);
+ assert.equal(c.psWorkspaceGroupingMode(scheme,h.table),'category');
+ c.psFormulaPreviewSequences.clear();
+ assert.equal(c.psWorkspaceGroupingMode(scheme,h.table),'band');
+ c.psRememberWorkspaceGrouping(scheme,'none');
+ assert.equal(c.psWorkspaceGroupingMode(scheme,h.table),'none');
+});
+test('column changes synchronize the effective grouping and controls without rewriting saved preference',()=>{
+ const code=section('function psApplyTableColumnVisibility','function psSortValueAttr');
+ assert.match(code,/psWorkspaceGroupingMode\(state.scheme,table\)\)psApplyWorkspaceGrouping\(root\)/);
+ assert.match(code,/psWorkspaceRefreshControls\(\)/);
+ assert.doesNotMatch(code,/psRememberWorkspaceGrouping/);
+});

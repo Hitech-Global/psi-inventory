@@ -1486,8 +1486,9 @@ function psApplyTableColumnVisibility(root){
  if(psProjectedWacActiveCell&&!psProjectedWacActiveCell.isConnected)psHideProjectedWacPopover();
  psApplyFrozenColumns(root);
  if(refreshSalesMetrics)psUpdateSalesPeriodCells(root,state.salesPeriodMetrics,state.salesPeriodAvailable);
- if(typeof psApplyWorkspaceGrouping==='function'&&table.dataset&&table.dataset.psWorkspaceGrouping==='band'&&!psWorkspaceBandAllowed()){
-  psApplyWorkspaceGrouping(root);psWorkspaceRefreshControls();
+ if(typeof psWorkspaceGroupingMode==='function'&&table.dataset){
+  if((table.dataset.psWorkspaceGrouping||'none')!==psWorkspaceGroupingMode(state.scheme,table))psApplyWorkspaceGrouping(root);
+  psWorkspaceRefreshControls();
  }
  if(typeof psUpdateWorkspaceGroupHeading==='function'&&table.dataset&&table.dataset.psWorkspaceGrouping&&table.dataset.psWorkspaceGrouping!=='none')bodyRows.forEach(psUpdateWorkspaceGroupHeading);
  return true;
@@ -1497,7 +1498,7 @@ function psWorkspaceRefreshControls(){
  const select=document.querySelector('#ps-root .ps-workspace-group-select');
  if(!select)return;
  const wrap=document.createElement('div');
- wrap.innerHTML=psWorkspaceGroupingControl(state.scheme);
+ wrap.innerHTML=psWorkspaceGroupingControl(state.scheme,document.querySelector('#ps-root .ps-table-wrap table'));
  const parent=select.parentNode,nextSelect=wrap.querySelector('select');
  if(!nextSelect)return;
  // Keep the live select and its keyboard focus; only replace the options if availability changed.
@@ -1512,8 +1513,8 @@ function psWorkspaceRefreshControls(){
 }
 window.psSetWorkspaceGrouping=function(value){
  if(!state.schemeId)return;
- if((value==='band'||psWorkspaceGroupingPreference(state.scheme)==='band')&&psDirtyCount()){
-  err(psWorkspaceGroupingText()[9]);psWorkspaceRefreshControls();return;
+ if((value==='band'||psWorkspaceGroupingPreference(state.scheme)==='band')&&psWorkspaceBandBusy()){
+  err(psDirtyCount()?psWorkspaceGroupingText()[9]:tr('loading'));psWorkspaceRefreshControls();return;
  }
  const mode=value==='band'&&psWorkspaceBandAllowed()?'band':value==='category'?'category':'none';
  psRememberWorkspaceGrouping(state.scheme,mode);
@@ -1521,12 +1522,13 @@ window.psSetWorkspaceGrouping=function(value){
  psWorkspaceRefreshControls();
 };
 window.psRefreshWorkspaceBands=function(){
- if(psDirtyCount()||state.saveSaving){err(psWorkspaceGroupingText()[9]);return;}
+ if(psWorkspaceBandBusy()){err(psDirtyCount()?psWorkspaceGroupingText()[9]:tr('loading'));return;}
  psApplyWorkspaceGrouping(document.getElementById('ps-root'));
+ psWorkspaceRefreshControls();
 };
 window.psOpenWorkspaceBands=function(){
  if(!psWorkspaceBandAllowed())return;
- if(psDirtyCount()||state.saveSaving){err(psWorkspaceGroupingText()[9]);return;}
+ if(psWorkspaceBandBusy()){err(psDirtyCount()?psWorkspaceGroupingText()[9]:tr('loading'));return;}
  const labels=psWorkspaceGroupingText(),settings=psWorkspaceBandSettings(state.scheme);
  const categories=Array.from(new Set(state.rows.map(r=>String(r.category||'').trim()||'未分类'))).sort(psSortCollator.compare);
  const categoryRows=categories.map(category=>{
@@ -1538,7 +1540,8 @@ window.psOpenWorkspaceBands=function(){
  openModal(labels[4],body,'<button class="btn btn-secondary" onclick="closeModal()">'+tr('cancel')+'</button><button id="ps-band-config-save" class="btn btn-primary">'+tr('save')+'</button>');
  const button=document.getElementById('ps-band-config-save');
  if(button)button.onclick=()=>{
-  if(key!==psWorkspaceBandKey(state.scheme)||psDirtyCount()||state.saveSaving){err(labels[9]);return;}
+  if(key!==psWorkspaceBandKey(state.scheme)||psDirtyCount()){err(labels[9]);return;}
+  if(psWorkspaceBandBusy()){err(tr('loading'));return;}
   const next=Object.create(null);
   const inputs=document.querySelectorAll('.ps-band-config [data-ps-band-category]');
   for(const input of inputs){
@@ -1648,23 +1651,28 @@ function psWorkspaceGroupingText(){
  const lang=typeof getLang==='function'?getLang():'zh';
  return ({zh:['分组','不分组','按品类','品类 → 价位段','设置价位段','输入递增的分界价格，使用空格或分号分隔；留空取消该品类的价位段。','请输入最多12个严格递增的正数（不带千分位）。','未定价','未设置价位段','请先保存或撤销价格修改，再调整价位段。','按已保存价格重新分组','设置仅保存在此浏览器，不影响业务价格。'],en:['Group by','None','Category','Category → Price band','Price band settings','Enter ascending boundaries separated by spaces or semicolons. Leave blank to remove bands for this category.','Enter up to 12 strictly increasing positive numbers without thousands separators.','Unpriced','No bands configured','Save or discard your price edits before changing bands.','Regroup by saved prices','Settings are stored in this browser only; business prices are unchanged.'],id:['Kelompokkan','Tanpa kelompok','Kategori','Kategori → Rentang harga','Pengaturan rentang harga','Masukkan batas harga berurutan, dipisahkan spasi atau titik koma. Kosongkan untuk menghapus rentang kategori.','Masukkan maksimal 12 angka positif berurutan tanpa pemisah ribuan.','Belum diberi harga','Rentang belum diatur','Simpan atau batalkan perubahan harga sebelum mengubah rentang.','Kelompokkan ulang berdasarkan harga tersimpan','Pengaturan tersimpan di browser ini saja; harga bisnis tidak berubah.']})[lang]||['Group by','None','Category','Category → Price band','Price band settings','Enter ascending boundaries separated by spaces or semicolons. Leave blank to remove bands for this category.','Enter up to 12 strictly increasing positive numbers without thousands separators.','Unpriced','No bands configured','Save or discard your price edits before changing bands.','Regroup by saved prices','Settings are stored in this browser only; business prices are unchanged.'];
 }
-function psWorkspaceGroupingControl(scheme){
+function psWorkspaceBandBusy(){
+ return !!(psDirtyCount()||state.saveSaving||(typeof psFormulaPreviewSequences!=='undefined'&&psFormulaPreviewSequences.size));
+}
+function psWorkspaceGroupingMode(scheme,table){
+ const preference=psWorkspaceGroupingPreference(scheme);
+ if(preference!=='band')return preference;
+ if(!psWorkspaceBandAllowed())return 'category';
+ if(psWorkspaceBandBusy()&&(!table||table.dataset.psWorkspaceGrouping!=='band'))return 'category';
+ return 'band';
+}
+function psWorkspaceGroupingControl(scheme,table){
  if(!scheme||!state.rows.length)return '';
  const labels=psWorkspaceGroupingText(),allowed=psWorkspaceBandAllowed();
- const preference=psWorkspaceGroupingPreference(scheme),mode=preference==='band'&&!allowed?'category':preference;
- return '<select class="ps-workspace-group-select" aria-label="'+esc(labels[0])+'" title="'+esc(labels[0])+'" onchange="psSetWorkspaceGrouping(this.value)"><option value="none" '+(mode==='none'?'selected':'')+'>'+esc(labels[1])+'</option><option value="category" '+(mode==='category'?'selected':'')+'>'+esc(labels[2])+'</option>'+(allowed?'<option value="band" '+(mode==='band'?'selected':'')+'>'+esc(labels[3])+'</option>':'')+'</select>'+(allowed&&mode==='band'?'<button type="button" class="ps-btn ps-band-settings" onclick="psOpenWorkspaceBands()" title="'+esc(labels[4])+'">'+esc(labels[4])+'</button><button type="button" class="ps-btn ps-band-refresh" onclick="psRefreshWorkspaceBands()" title="'+esc(labels[10])+'" aria-label="'+esc(labels[10])+'">↻</button>':'');
+ const preference=psWorkspaceGroupingPreference(scheme),mode=psWorkspaceGroupingMode(scheme,table);
+ return '<select class="ps-workspace-group-select" aria-label="'+esc(labels[0])+'" title="'+esc(labels[0])+'" onchange="psSetWorkspaceGrouping(this.value)"><option value="none" '+(mode==='none'?'selected':'')+'>'+esc(labels[1])+'</option><option value="category" '+(mode==='category'?'selected':'')+'>'+esc(labels[2])+'</option>'+(allowed?'<option value="band" '+(mode==='band'?'selected':'')+'>'+esc(labels[3])+'</option>':'')+'</select>'+(allowed&&preference==='band'?'<button type="button" class="ps-btn ps-band-settings" onclick="psOpenWorkspaceBands()" title="'+esc(labels[4])+'">'+esc(labels[4])+'</button><button type="button" class="ps-btn ps-band-refresh" onclick="psRefreshWorkspaceBands()" title="'+esc(labels[10])+'" aria-label="'+esc(labels[10])+'">↻</button>':'');
 }
 function psApplyWorkspaceGrouping(root){
  const table=root&&root.querySelector('.ps-table-wrap table');
  if(!table)return;
- let mode=psWorkspaceGroupingPreference(state.scheme);
- if(mode==='band'&&!psWorkspaceBandAllowed()){
-  mode='category';
- }
- if(mode==='band'&&psDirtyCount()){
-  if(table.dataset.psWorkspaceGrouping==='band')return;
-  mode='category'; // A rebuilt table must not classify uncommitted preview prices.
- }
+ const mode=psWorkspaceGroupingMode(state.scheme,table);
+ // Keep existing band membership until edits and recalculation have finished.
+ if(mode==='band'&&psWorkspaceBandBusy())return;
  if(mode==='band'){
   const settings=psWorkspaceBandSettings(state.scheme),labels=psWorkspaceGroupingText(),bySku=new Map(state.rows.map(r=>[String(r.sku_code),r]));
   table.querySelectorAll('tbody tr[data-sku]').forEach(tr=>{
@@ -1850,6 +1858,7 @@ function main(){
   if(host)host.appendChild(cachedView.node);
   psTouchSchemeView(scheme.id);
   psApplyWorkspaceGrouping(cachedView.node);
+  psWorkspaceRefreshControls();
   const range=psGetSalesPeriodRange();
   // A fresh metric snapshot is applied synchronously by refresh; avoid painting placeholders first.
   if(!psGetCachedSalesPeriod(psSalesPeriodCacheKey(scheme.id,range)))psUpdateSalesPeriodCells(cachedView.node,null,false);
@@ -1927,7 +1936,7 @@ function main(){
   }).join('');
  const dirtyCount=psDirtyCount();
  html+='<div class="ps-card"><div class="ps-table-wrap"><table><thead><tr>'+head+'</tr></thead><tbody>'+rows+'</tbody></table></div><div class="ps-bottom"><span>'+tr('importHint')+'</span><span class="'+(dirtyCount?'ps-dirty':'')+'">'+(dirtyCount?dirtyCount+' unsaved':'')+'</span></div></div></div></div>';
- el.innerHTML=html;psBindProjectedWacPopover();psBindCalculationPopover();const viewNode=el.querySelector('#ps-scheme-view-host .ps-scheme-view');const viewTable=viewNode&&viewNode.querySelector('.ps-table-wrap table');if(viewTable)psTableColumnCache.set(viewTable,{keys:visibleSystemColumns.map(column=>String(column.key)).concat(visibleFields.map(field=>String(field.id))),headers:new Map(),cells:new WeakMap()});psStoreSchemeView(scheme.id,viewNode);initPriceSystemTableSort(viewNode);psApplyWorkspaceGrouping(viewNode);psApplyFrozenColumns(viewNode);psMountSalesPeriodPicker(viewNode);psRefreshSalesPeriodMetrics(scheme.id,psGetSalesPeriodRange(),viewNode);updateSave();
+ el.innerHTML=html;psBindProjectedWacPopover();psBindCalculationPopover();const viewNode=el.querySelector('#ps-scheme-view-host .ps-scheme-view');const viewTable=viewNode&&viewNode.querySelector('.ps-table-wrap table');if(viewTable)psTableColumnCache.set(viewTable,{keys:visibleSystemColumns.map(column=>String(column.key)).concat(visibleFields.map(field=>String(field.id))),headers:new Map(),cells:new WeakMap()});psStoreSchemeView(scheme.id,viewNode);initPriceSystemTableSort(viewNode);psApplyWorkspaceGrouping(viewNode);psWorkspaceRefreshControls();psApplyFrozenColumns(viewNode);psMountSalesPeriodPicker(viewNode);psRefreshSalesPeriodMetrics(scheme.id,psGetSalesPeriodRange(),viewNode);updateSave();
 }
 function updateSave(){const b=document.getElementById('ps-save-btn');if(!b)return;const n=psDirtyCount(),saving=!!state.saveSaving,label=saving?tr('saving'):tr('save')+(n?' ('+n+')':'');const disabled=saving||!n;if(b.disabled!==disabled)b.disabled=disabled;if(b.textContent!==label)b.textContent=label;b.setAttribute('aria-busy',String(saving));}
 window.psSelectScheme=async function(id){
