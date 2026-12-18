@@ -1,3 +1,4 @@
+(function(root){
 'use strict';
 
 // Read-only, deterministic SRP price-band recommendations.
@@ -59,4 +60,5 @@ function buildPriceBandGroups(rows, boundaries) {
 }
 const api = { recommendPriceBands, recommendCategoryPriceBands, classifyPriceBand, validatePriceBands, buildPriceBandGroups };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
-if (typeof window !== 'undefined') window.PSPriceBands = api;
+if (root) root.PSPriceBands = api;
+})(typeof window !== 'undefined' ? window : null);
