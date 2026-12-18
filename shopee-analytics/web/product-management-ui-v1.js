@@ -106,14 +106,20 @@
   function performanceCell(row) {
     const perf = row.performance;
     if (!perf) return '<td class="num"><span class="content-sub">—</span></td>';
-    const sold = perf.itemsSold !== null && perf.itemsSold !== undefined
-      ? formatNumber(perf.itemsSold) : '—';
+    // ★ 销量优先取官方订单口径（全渠道近 7 天，所有商品都有，没卖就是真实 0）；
+    //   没有订单口径字段时再退回 AMS 联盟营销的 itemsSold。
+    const hasOrders = perf.orderUnits !== null && perf.orderUnits !== undefined;
+    const sold = hasOrders
+      ? formatNumber(perf.orderUnits)
+      : (perf.itemsSold !== null && perf.itemsSold !== undefined ? formatNumber(perf.itemsSold) : '—');
     const views = perf.pageViews !== null && perf.pageViews !== undefined
       ? formatNumber(perf.pageViews)
       : (perf.visitors !== null && perf.visitors !== undefined ? formatNumber(perf.visitors) : '—');
     const cvr = perf.conversionRate !== null && perf.conversionRate !== undefined
       ? `${(Number(perf.conversionRate) * 100).toFixed(1)}%` : '—';
-    const date = perf.date ? `<small class="content-sub">${escapeHtml(perf.date.slice(5))}</small>` : '';
+    const date = hasOrders
+      ? '<small class="content-sub">近7日</small>'
+      : (perf.date ? `<small class="content-sub">${escapeHtml(perf.date.slice(5))}</small>` : '');
     return `<td class="num"><span class="perf-cell">
       <span class="perf-main">销 ${escapeHtml(sold)} · 览 ${escapeHtml(views)}</span>
       <small class="content-sub">转化 ${escapeHtml(cvr)}</small>${date}
@@ -874,15 +880,17 @@
           </div>`).join('')}</div>
       </section>` : '';
 
-    // 经营表现（最近一天）：AMS 口径 + 卖家中心口径，缺数据就是「—」。
+    // 经营表现：订单口径（全渠道近7天）+ AMS 联盟口径 + 卖家中心口径，缺数据就是「—」。
     const perf = item.performance;
     const pct = v => (v !== null && v !== undefined ? `${(Number(v) * 100).toFixed(1)}%` : '—');
     const perfSection = perf ? `
       <section class="product-detail-section">
-        <h3>经营表现 <span class="content-meta">最近一天${perf.amsDate ? ` · 联盟 ${escapeHtml(perf.amsDate.slice(5))}` : ''}${perf.trafficDate ? ` · 卖家中心 ${escapeHtml(perf.trafficDate.slice(5))}` : ''}</span></h3>
+        <h3>经营表现 <span class="content-meta">${perf.orderWindowStart ? `订单近7天 ${escapeHtml(perf.orderWindowStart.slice(5))}~${escapeHtml((perf.orderWindowEnd || '').slice(5))}` : ''}${perf.amsDate ? ` · 联盟 ${escapeHtml(perf.amsDate.slice(5))}` : ''}${perf.trafficDate ? ` · 卖家中心 ${escapeHtml(perf.trafficDate.slice(5))}` : ''}</span></h3>
         <div class="product-detail-facts">
-          ${detailFact('销量（件）', perf.itemsSold !== null && perf.itemsSold !== undefined ? escapeHtml(formatNumber(perf.itemsSold)) : '—')}
-          ${detailFact('订单数', perf.orders !== null && perf.orders !== undefined ? escapeHtml(formatNumber(perf.orders)) : '—')}
+          ${detailFact('近7天销量（件）', perf.orderUnits !== null && perf.orderUnits !== undefined ? escapeHtml(formatNumber(perf.orderUnits)) : '—')}
+          ${detailFact('近7天订单数', perf.orderCount !== null && perf.orderCount !== undefined ? escapeHtml(formatNumber(perf.orderCount)) : '—')}
+          ${detailFact('联盟销量（件）', perf.itemsSold !== null && perf.itemsSold !== undefined ? escapeHtml(formatNumber(perf.itemsSold)) : '—')}
+          ${detailFact('联盟订单数', perf.orders !== null && perf.orders !== undefined ? escapeHtml(formatNumber(perf.orders)) : '—')}
           ${detailFact('点击数', perf.amsClicks !== null && perf.amsClicks !== undefined
             ? escapeHtml(formatNumber(perf.amsClicks))
             : (perf.trafficClicks !== null && perf.trafficClicks !== undefined ? escapeHtml(formatNumber(perf.trafficClicks)) : '—'))}
@@ -898,7 +906,7 @@
             ? escapeHtml(formatPrice(perf.amsSales, currency))
             : (perf.trafficSales !== null && perf.trafficSales !== undefined ? escapeHtml(formatPrice(perf.trafficSales, currency)) : '—'))}
         </div>
-        <p class="content-meta product-detail-perf-note">销量 / 订单 / 点击来自联盟营销（AMS）官方接口；浏览 / 曝光 / 加购 / 转化率来自卖家中心导出（开放平台不提供访客行为数据）。两种口径各自独立，均为最近一天已入库数据，缺失显示「—」。</p>
+        <p class="content-meta product-detail-perf-note">近7天销量 / 订单数来自官方订单接口（全渠道，不含已取消/未付款订单）；联盟销量 / 订单 / 点击 / ROI 来自联盟营销（AMS）官方接口；浏览 / 曝光 / 加购 / 转化率来自卖家中心导出（开放平台不提供访客行为数据）。各口径独立，缺失显示「—」。</p>
       </section>` : '';
 
     // 商品评价（第三方聚合服务）：官方 Seller API 不提供商品级评价数据。

@@ -59,6 +59,7 @@ test('仓储：latestPerformance 合并 AMS + 卖家中心，按 (shop,item) 建
           units_sold: 40, product_impression: 5000, product_clicks: 200, ctr: '0.04',
           product_visitors: 300, product_page_views: 900, add_to_cart_units: 25,
           add_to_cart_rate: '0.08', order_conversion_rate: '0.04', likes: 12,
+          order_units: 5, order_count: 3,
         }] };
       }
       return { rows: [] };
@@ -76,7 +77,41 @@ test('仓储：latestPerformance 合并 AMS + 卖家中心，按 (shop,item) 建
   assert.equal(perf.impressions, 5000);
   assert.equal(perf.conversionRate, 0.04);
   assert.equal(perf.date, '2026-12-16');
+  assert.equal(perf.orderUnits, 5, '订单口径（全渠道近7天）销量');
+  assert.equal(perf.orderCount, 3, '订单口径订单数');
+  assert.match(perf.orderWindowStart, /^\d{4}-\d{2}-\d{2}$/, '订单窗口起始日');
+  assert.match(perf.orderWindowEnd, /^\d{4}-\d{2}-\d{2}$/, '订单窗口结束日');
   assert.ok(calls[0].sql.includes('FULL JOIN'), '两来源用 FULL JOIN 合并');
+  assert.ok(calls[0].sql.includes('shopee_order_items'), '并入官方订单口径（全渠道近7天）');
+  assert.ok(calls[0].sql.includes('order_units'), 'SQL 输出订单成交量');
+  assert.ok(/order_status NOT IN/.test(calls[0].sql), '订单口径排除已取消/未付款');
+});
+
+test('仓储：无任何经营数据的商品仍返回缺省快照 —— 订单口径为真实 0，其余 null', async () => {
+  const pool = {
+    async query(sql) {
+      if (sql.includes('AS total')) return { rows: [{ total: 1 }] };
+      if (sql.includes('shopee_product_performance_daily')) return { rows: [] };
+      if (sql.includes('shopee_product_reviews')) return { rows: [] };
+      return {
+        rows: [{
+          shop_id: 1763801092, item_id: 55416564974, item_name: 'K617', item_sku: 'K617Series',
+          item_status: 'NORMAL', category_id: 100017, category_name: null, image_urls: [],
+          update_time: null, synced_at: new Date('2026-12-17T00:00:00Z'),
+          sku_count: 1, stock_total: 10, out_of_stock_sku_count: 0,
+          price_min: '789', price_max: '789', models: [],
+        }],
+      };
+    },
+  };
+  const repo = new ProductManagementRepository({ pool });
+  const result = await repo.listItems({ shopIds: [1763801092], limit: 20, offset: 0 });
+  const perf = result.rows[0].performance;
+  assert.ok(perf, '缺数据也返回经营指标快照（列表不再整格空白）');
+  assert.equal(perf.orderUnits, 0, '近7天无订单就是真实 0');
+  assert.equal(perf.orderCount, 0);
+  assert.equal(perf.itemsSold, null, 'AMS 口径缺失仍是 null，不冒充 0');
+  assert.equal(perf.pageViews, null, '浏览缺失仍是 null');
 });
 
 test('仓储：缺数据时 performance 为 null，不编造 0', async () => {
@@ -110,6 +145,8 @@ test('前端：列表经营指标列 + 详情经营表现区块 + 边角字段',
   assert.match(ui, /Shopee履约/, '规格表展示 Shopee 履约');
   assert.match(ui, /履约计划/, '规格表展示履约计划');
   assert.match(ui, /item\.performance/, '详情读取经营指标');
+  assert.match(ui, /orderUnits/, '列表/详情优先展示订单口径销量');
+  assert.match(ui, /近7天销量/, '详情展示近7天全渠道销量');
 });
 
 test('样式：经营指标列与详情说明有样式', () => {

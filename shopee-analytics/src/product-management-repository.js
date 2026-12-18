@@ -193,6 +193,35 @@ function extractPlanId(value) {
   return !text || text === '0' ? null : text;
 }
 
+/**
+ * 订单口径「近 7 天」窗口：UTC 今天零点往前推 7 天。
+ * ★ 与 latestPerformance SQL 里的 date_trunc('day', now()) 窗口对齐。
+ */
+function orderWindow() {
+  const now = new Date();
+  const endTs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const fmt = ts => new Date(ts).toISOString().slice(0, 10);
+  return { start: fmt(endTs - 7 * 86400000), end: fmt(endTs) };
+}
+
+/**
+ * 没有任何经营数据时的缺省结构。
+ * ★ 订单口径（全渠道近 7 天）是真实的 0 —— 订单数据覆盖全部店铺，没订单就是没卖；
+ *   其余来源缺失一律 null（界面显示「—」），不拿 0 冒充。
+ */
+function emptyPerformanceSnapshot() {
+  const win = orderWindow();
+  return {
+    date: null, amsDate: null, trafficDate: null,
+    itemsSold: null, orders: null, amsClicks: null, amsSales: null,
+    roi: null, estCommission: null, totalBuyers: null, newBuyers: null,
+    pageViews: null, visitors: null, impressions: null, trafficClicks: null,
+    ctr: null, addToCart: null, addToCartRate: null, conversionRate: null, likes: null,
+    orderUnits: 0, orderCount: 0,
+    orderWindowStart: win.start, orderWindowEnd: win.end,
+  };
+}
+
 class ProductManagementRepository {
   constructor({ pool }) {
     if (!pool || typeof pool.query !== 'function') throw new Error('pg pool/query adapter is required');
@@ -234,22 +263,40 @@ class ProductManagementRepository {
          WHERE row_kind = 'PRODUCT'
            AND shop_id = ANY($1::bigint[])${itemClause}
          ORDER BY shop_id, item_id, event_date DESC
+      ),
+      orders AS (
+        SELECT oi.shop_id, oi.item_id,
+               SUM(oi.quantity)::int AS order_units,
+               COUNT(DISTINCT oi.order_sn)::int AS order_count
+          FROM shopee_order_items oi
+          JOIN shopee_orders o
+            ON o.shop_id = oi.shop_id AND o.order_sn = oi.order_sn
+         WHERE o.shop_id = ANY($1::bigint[])${itemClause}
+           AND o.order_status NOT IN ('CANCELLED','UNPAID','IN_CANCEL')
+           AND o.create_time >= EXTRACT(EPOCH FROM (date_trunc('day', now()) - interval '7 days'))
+           AND o.create_time <  EXTRACT(EPOCH FROM date_trunc('day', now()))
+         GROUP BY oi.shop_id, oi.item_id
       )
-      SELECT COALESCE(a.shop_id, t.shop_id) AS shop_id,
-             COALESCE(a.item_id, t.item_id) AS item_id,
+      SELECT COALESCE(a.shop_id, t.shop_id, od.shop_id) AS shop_id,
+             COALESCE(a.item_id, t.item_id, od.item_id) AS item_id,
              a.event_date AS ams_date, a.sales AS ams_sales, a.items_sold, a.orders,
              a.clicks AS ams_clicks, a.est_commission, a.roi, a.total_buyers, a.new_buyers,
              t.event_date AS traffic_date, t.sales AS traffic_sales, t.units_sold,
              t.product_impression, t.product_clicks, t.ctr,
              t.product_visitors, t.product_page_views, t.add_to_cart_units,
-             t.add_to_cart_rate, t.order_conversion_rate, t.likes
+             t.add_to_cart_rate, t.order_conversion_rate, t.likes,
+             od.order_units, od.order_count
         FROM ams a
         FULL JOIN traffic t
           ON t.shop_id = a.shop_id AND t.item_id = a.item_id
+        FULL JOIN orders od
+          ON od.shop_id = COALESCE(a.shop_id, t.shop_id)
+         AND od.item_id = COALESCE(a.item_id, t.item_id)
     `;
     const result = await this.pool.query(sql, params);
     const map = new Map();
     const num = v => (v === null || v === undefined ? null : Number(v));
+    const orderWin = orderWindow();
     for (const row of result.rows) {
       const sid = Number(row.shop_id);
       const iid = Number(row.item_id);
@@ -263,6 +310,11 @@ class ProductManagementRepository {
         // ★ 两个来源的日期各自独立，避免用 AMS 日期冒充浏览数据的日期。
         amsDate,
         trafficDate,
+        // 订单口径（全渠道近 7 天，官方订单数据；与 AMS 联盟口径相互独立）
+        orderUnits: num(row.order_units),
+        orderCount: num(row.order_count),
+        orderWindowStart: orderWin.start,
+        orderWindowEnd: orderWin.end,
         // AMS 口径（联盟营销）
         itemsSold: num(row.items_sold),
         orders: num(row.orders),
@@ -505,7 +557,7 @@ class ProductManagementRepository {
           ? null : Number(row.out_of_stock_sku_count),
         priceMin: row.price_min === null || row.price_min === undefined ? null : Number(row.price_min),
         priceMax: row.price_max === null || row.price_max === undefined ? null : Number(row.price_max),
-        performance: perfMap.get(`${Number(row.shop_id)}:${Number(row.item_id)}`) || null,
+        performance: perfMap.get(`${Number(row.shop_id)}:${Number(row.item_id)}`) || emptyPerformanceSnapshot(),
         ratings: ratingMap.get(`${Number(row.shop_id)}:${Number(row.item_id)}`) || null,
         models: (Array.isArray(row.models) ? row.models : []).map(model => ({
           modelId: model.modelId === null || model.modelId === undefined ? null : Number(model.modelId),
@@ -772,7 +824,7 @@ class ProductManagementRepository {
     let performance = null;
     try {
       const perfMap = await this.latestPerformance([sid], [iid]);
-      performance = perfMap.get(`${sid}:${iid}`) || null;
+      performance = perfMap.get(`${sid}:${iid}`) || emptyPerformanceSnapshot();
     } catch (error) {
       performance = null;
     }
