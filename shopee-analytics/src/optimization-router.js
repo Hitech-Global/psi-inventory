@@ -18,6 +18,9 @@
  */
 
 const express = require('express');
+const { buildRateMap, convertToCny, convertMoneyMap, fxMeta } = require('./exchange-rate-service');
+const { ExchangeRateRepository } = require('./exchange-rate-repository');
+const { resolveShopCurrency } = require('./shop-currency');
 
 // 数据域定义：一个店铺 × 一个数据域 = 健康度矩阵里的一格。
 // dateCol / syncCol 按各表真实列名配置（schema.sql 核对过）：
@@ -145,7 +148,7 @@ async function buildAdDecisionBoard({ pool, days, shopIds, startDate, endDate })
   }
   let shopFilter = '';
   if (Array.isArray(shopIds) && shopIds.length) {
-    shopFilter = ` AND shop_id = ANY(${params.length + 1}::bigint[])`;
+    shopFilter = ` AND shop_id = ANY($${params.length + 1}::bigint[])`;
     params.push(shopIds);
   }
   const sql = `
@@ -166,25 +169,49 @@ async function buildAdDecisionBoard({ pool, days, shopIds, startDate, endDate })
   } catch (_) {
     rows = [];
   }
+  // ★ 花费是店铺所在市场的原币（IDR 店的两千万 ≠ 人民币两千万）：
+  //   先按店铺档案推币种（档案没填就按国家推，见 shop-currency.js），
+  //   再用系统设置里的汇率逐行折成人民币；没配汇率的保留原币、人民币记 null。
+  const shopById = new Map();
+  try {
+    const shopFilterSql = Array.isArray(shopIds) && shopIds.length ? ' WHERE shop_id = ANY($1::bigint[])' : '';
+    const s = await pool.query(
+      `SELECT shop_id, country_code, currency FROM shopee_shop_profiles${shopFilterSql}`,
+      shopFilterSql ? [shopIds] : []);
+    for (const row of (s.rows || [])) shopById.set(Number(row.shop_id), row);
+  } catch (_) { /* 店铺档案读不到 → 币种未知，不折算 */ }
+  let rateMap = {};
+  try {
+    rateMap = buildRateMap(await new ExchangeRateRepository({ pool }).listRates());
+  } catch (_) { /* 汇率表读不到 → 全部按未配置处理，显示原币 */ }
+  const missing = new Set();
+  let unknownCurrencyCount = 0;
   const enriched = rows.map(row => {
     const expense = num(row.expense);
     const gmv = num(row.gmv);
     const orders = num(row.orders);
+    const shopId = Number(row.shop_id);
+    const currency = resolveShopCurrency(shopById.get(shopId)) || null;
+    if (!currency) unknownCurrencyCount += 1;
     return {
-      shopId: Number(row.shop_id),
+      shopId,
       itemId: Number(row.item_id),
       impressions: num(row.impressions),
       clicks: num(row.clicks),
       expense,
+      expenseCny: currency ? convertToCny(expense, currency, rateMap, missing) : null,
+      currency,
       orders,
       gmv,
       roas: expense > 0 ? gmv / expense : null,
       cpc: num(row.clicks) > 0 ? expense / num(row.clicks) : null,
     };
   });
+  // 跨币种不能直接比原币数字：按折人民币后的花费降序，折不出来的排最后。
+  const expenseRank = r => (r.expenseCny === null || r.expenseCny === undefined ? -Infinity : r.expenseCny);
   const waste = enriched
     .filter(r => r.orders === 0 && r.expense > 0)
-    .sort((a, b) => b.expense - a.expense)
+    .sort((a, b) => expenseRank(b) - expenseRank(a))
     .slice(0, 20);
   const scale = enriched
     .filter(r => r.orders > 0 && r.roas !== null && r.roas >= 3)
@@ -204,9 +231,12 @@ async function buildAdDecisionBoard({ pool, days, shopIds, startDate, endDate })
     },
     grade: 'A',
     source: 'shopee_ad_item_daily 聚合',
+    fx: fxMeta(rateMap, missing),
+    unknownCurrencyCount,
     limitations: [
       'broad 口径为宽归因，含自然单，不等于广告直接带来的订单；这里只当线索，不当归因。',
       '设置变更回溯参见 /ad-decision/settings 接口；本榜不判断「改价后有没有变好」。',
+      '花费按店铺所在市场币种（无币种时按国家推断）逐行折算为人民币；未配置汇率的币种不折算，显示原币。',
     ],
   };
 }
@@ -318,46 +348,79 @@ async function buildSettingChanges({ pool, days, shopIds, startDate, endDate }) 
 /**
  * P1-② 订单费用利润闭环：费用覆盖率 + 可算利润订单数。
  * 关键纪律：费用不是全量覆盖，不能把「没有费用记录」当成「0 成本」。
+ * ★ 金额纪律：费用表里各订单币种不同（IDR / THB / MYR / SGD），
+ *   不能把原币直接 SUM —— 那会把 9 千万印尼盾显示成 9 千万人民币。
+ *   这里按（费用行币种 → 店铺所在市场币种）逐币种分组，再按当前汇率折成人民币相加。
  */
 async function buildFeeClosure({ pool, shopIds }) {
   const params = [];
-  let shopFilter = '';
+  let ordersFilter = '';
+  let feesFilter = '';
   if (Array.isArray(shopIds) && shopIds.length) {
-    shopFilter = ' WHERE shop_id = ANY($1::bigint[])';
+    ordersFilter = ' WHERE shop_id = ANY($1::bigint[])';
+    feesFilter = ' WHERE f.shop_id = ANY($1::bigint[])';
     params.push(shopIds);
   }
   let ordersCount = 0;
   let feeCount = 0;
-  let escrow = 0;
-  let commission = 0;
+  const commissionByCurrency = {};
+  const escrowByCurrency = {};
+  let unknownCurrencyCount = 0;
   try {
-    const o = await pool.query(`SELECT count(*)::int AS cnt FROM shopee_orders${shopFilter}`, params);
+    const o = await pool.query(`SELECT count(*)::int AS cnt FROM shopee_orders${ordersFilter}`, params);
     ordersCount = o.rows && o.rows[0] ? num(o.rows[0].cnt) : 0;
   } catch (_) { /* 表不存在时按 0 处理并标记 unavailable */ }
   try {
+    // 每笔费用先归到币种：费用行自带 currency 优先，没有再按店铺市场币种推（不编造）。
     const f = await pool.query(
-      `SELECT count(*)::int AS cnt,
-              COALESCE(SUM(escrow_amount),0)::float8 AS escrow,
-              COALESCE(SUM(commission_fee),0)::float8 AS commission
-         FROM shopee_order_fees${shopFilter}`, params);
-    if (f.rows && f.rows[0]) {
-      feeCount = num(f.rows[0].cnt);
-      escrow = num(f.rows[0].escrow);
-      commission = num(f.rows[0].commission);
+      `SELECT f.shop_id,
+              f.currency AS fee_currency,
+              count(*)::int AS cnt,
+              COALESCE(SUM(f.escrow_amount), 0)::float8 AS escrow,
+              COALESCE(SUM(f.commission_fee), 0)::float8 AS commission
+         FROM shopee_order_fees f${feesFilter}
+        GROUP BY f.shop_id, f.currency`, params);
+    const shopById = new Map();
+    try {
+      const shopFilterSql = Array.isArray(shopIds) && shopIds.length ? ' WHERE shop_id = ANY($1::bigint[])' : '';
+      const s = await pool.query(
+        `SELECT shop_id, country_code, currency FROM shopee_shop_profiles${shopFilterSql}`, params);
+      for (const row of (s.rows || [])) shopById.set(Number(row.shop_id), row);
+    } catch (_) { /* 店铺档案读不到时退回只用费用行币种 */ }
+    for (const row of (f.rows || [])) {
+      feeCount += num(row.cnt);
+      const raw = String(row.fee_currency || '').trim().toUpperCase();
+      let code = /^[A-Z]{3}$/.test(raw) ? raw : null;
+      if (!code) code = resolveShopCurrency(shopById.get(Number(row.shop_id))) || null;
+      if (!code) { unknownCurrencyCount += num(row.cnt); continue; }
+      commissionByCurrency[code] = (commissionByCurrency[code] || 0) + num(row.commission);
+      escrowByCurrency[code] = (escrowByCurrency[code] || 0) + num(row.escrow);
     }
   } catch (_) { /* 同上 */ }
+  let rateMap = {};
+  try {
+    rateMap = buildRateMap(await new ExchangeRateRepository({ pool }).listRates());
+  } catch (_) { /* 汇率表读不到 → 全部按未配置处理，显示「—」而不是 0 */ }
+  const missing = new Set();
+  const commission = convertMoneyMap(commissionByCurrency, rateMap, missing);
+  const escrow = convertMoneyMap(escrowByCurrency, rateMap, missing);
   return {
     grade: 'A',
     source: 'shopee_orders + shopee_order_fees',
     ordersCount,
     feeCount,
     coverage: ordersCount > 0 ? Math.min(1, feeCount / ordersCount) : null,
-    escrowTotal: escrow,
-    commissionTotal: commission,
+    escrowByCurrency,
+    commissionByCurrency,
+    escrowTotal: escrow.amount,      // 人民币合计（逐币种换算后相加；缺汇率的币种不计入）
+    commissionTotal: commission.amount,
+    fx: fxMeta(rateMap, missing),
+    unknownCurrencyCount,
     hint: '利润类指标只基于费用齐全的订单；费用未覆盖的订单不参与利润计算，不能当 0 成本。',
     limitations: [
       '订单费用由 ERP 结算接口取得，平台结算晚约两天（PENDING_SETTLEMENT）。',
       '覆盖率为「有费用记录的订单 / 总订单」，不等于金额覆盖率。',
+      '佣金合计按当前汇率逐币种折算为人民币后相加；未配置汇率的币种不计入合计。',
     ],
   };
 }

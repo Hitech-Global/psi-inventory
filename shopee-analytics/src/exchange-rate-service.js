@@ -100,8 +100,12 @@ function attachSummaryCny(result, rateMap) {
   );
   const summary = result.summary || {};
   summary.gmvCny = gmv.amount;
-  summary.aovCny = gmv.amount !== null && summary.revenueOrders
-    ? gmv.amount / Number(summary.revenueOrders) : null;
+  // ★ /orders/summary 的汇总里字段叫 paidOrders（营收订单数），/orders/stats 叫 revenueOrders；
+  //   两套口径都要认，否则总览的 aovCny 会永远是 null。
+  const paidCount = summary.revenueOrders !== undefined && summary.revenueOrders !== null
+    ? Number(summary.revenueOrders) : Number(summary.paidOrders);
+  summary.aovCny = gmv.amount !== null && Number.isFinite(paidCount) && paidCount > 0
+    ? gmv.amount / paidCount : null;
   result.fx = fxMeta(rateMap, missing);
   return result;
 }
@@ -163,6 +167,11 @@ function attachDetailCny(detail, rateMap) {
   const missing = new Set();
   const currency = detail.currency || '';
   detail.totalAmountCny = convertToCny(detail.totalAmount, currency, rateMap, missing);
+  // ★ 订单详情里的运费（预估 / 实际 / 逆向）也要折人民币 ——
+  //   页面把这三个字段摆出来时，口径要跟其它金额一致。
+  for (const key of ['estimatedShippingFee', 'actualShippingFee', 'reverseShippingFee']) {
+    detail[`${key}Cny`] = convertToCny(detail[key], currency, rateMap, missing);
+  }
   for (const item of detail.items || []) {
     const keys = [
       'originalPrice', 'sellingPrice', 'discountedPrice', 'sellerDiscount',

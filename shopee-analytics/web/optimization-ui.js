@@ -295,16 +295,33 @@
     const missingNote = missingCurrencies.length
       ? `<div class="opt-kpi-note">未配置汇率：${missingCurrencies.map(esc).join('、')}（未计入合计）</div>`
       : '';
+    // ★ 托管金额（订单结算 escrow_amount）—— 后端已经逐币种折算好了，
+    //   以前前端只渲染了佣金合计，托管金额完全没摆出来。
+    const escrow = (data.escrowTotal === null || data.escrowTotal === undefined)
+      ? '—'
+      : fmtMoney(data.escrowTotal);
+    const escrowByCur = data.escrowByCurrency || {};
+    const escrowParts = Object.keys(escrowByCur)
+      .filter(code => Number(escrowByCur[code]) !== 0)
+      .sort((a, b) => Number(escrowByCur[b]) - Number(escrowByCur[a]))
+      .map(code => `${Number(escrowByCur[code]).toLocaleString('zh-CN', { maximumFractionDigits: 2 })} ${esc(code)}`);
+    const escrowDetail = escrowParts.length
+      ? `<div class="opt-kpi-note">${escrowParts.join(' · ')}</div>` : '';
+    const unknownCurrency = Number(data.unknownCurrencyCount) || 0;
+    const unknownNote = unknownCurrency > 0
+      ? `<div class="opt-kpi-note">另有 ${unknownCurrency.toLocaleString('zh-CN')} 条费用缺币种，未计入合计</div>`
+      : '';
     return `<section class="panel opt-panel" id="optFeePanel">
       <div class="panel-head">
         <div><h2>订单费用与可算利润</h2><p>费用不是全量覆盖。只有费用齐全的订单才进利润计算，缺失的不能当 0 成本。</p></div>
         <span class="opt-grade">来源等级 <b>A</b></span>
       </div>
       <div class="opt-mini-kpi">
-        <div><span>订单总数</span><b>${data.ordersCount}</b></div>
-        <div><span>有费用记录</span><b>${data.feeCount}</b></div>
-        <div><span>费用覆盖率</span><b>${coverage}</b></div>
+        <div><span>订单总数</span><b>${data.ordersCount}</b><div class="opt-kpi-note">当前筛选区间内已同步的订单</div></div>
+        <div><span>有费用记录</span><b>${data.feeCount}</b><div class="opt-kpi-note">已抓到结算费用的订单</div></div>
+        <div><span>费用覆盖率</span><b>${coverage}</b><div class="opt-kpi-note">有费用记录 ÷ 订单总数</div></div>
         <div><span>佣金合计（折人民币）</span><b>${commission}</b>${detail}${missingNote}</div>
+        <div><span>托管金额（折人民币）</span><b>${escrow}</b>${escrowDetail}${missingNote}${unknownNote}</div>
       </div>
       <div class="opt-limitation-inline">${esc(data.hint)} ${(data.limitations || []).map(esc).join(' ')}</div>
     </section>`;

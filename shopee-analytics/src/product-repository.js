@@ -151,6 +151,58 @@ class ShopeeProductRepository {
     }
   }
 
+  /**
+   * 商品级促销活动整组替换（get_item_promotion 同步结果）。
+   * ★ 只有本次真的从接口拉到该商品（成功列表里）才调用 —— 拉取失败的商品不删旧数据。
+   */
+  async replacePromotions({ shopId, itemId, promotions }) {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        'DELETE FROM shopee_product_promotions WHERE shop_id=$1 AND item_id=$2',
+        [shopId, itemId],
+      );
+      for (const promo of promotions || []) {
+        const promotionId = Number(promo.promotionId ?? promo.promotion_id);
+        if (!Number.isSafeInteger(promotionId) || promotionId <= 0) continue;
+        const rawModelId = Number(promo.modelId ?? promo.model_id);
+        const modelId = Number.isSafeInteger(rawModelId) && rawModelId > 0 ? rawModelId : 0;
+        await client.query(
+          `INSERT INTO shopee_product_promotions
+           (shop_id, item_id, promotion_id, model_id, promotion_type, start_time, end_time,
+            promotion_staging, promotion_price, reserved_stock, raw_json, synced_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,now())
+           ON CONFLICT (shop_id, item_id, promotion_id, model_id) DO UPDATE SET
+            promotion_type=EXCLUDED.promotion_type,
+            start_time=EXCLUDED.start_time,
+            end_time=EXCLUDED.end_time,
+            promotion_staging=EXCLUDED.promotion_staging,
+            promotion_price=EXCLUDED.promotion_price,
+            reserved_stock=EXCLUDED.reserved_stock,
+            raw_json=EXCLUDED.raw_json,
+            synced_at=now()`,
+          [
+            shopId, itemId, promotionId, modelId,
+            promo.promotionType ?? null,
+            promo.startTime ?? null,
+            promo.endTime ?? null,
+            promo.staging ?? null,
+            promo.promotionPrice ?? null,
+            promo.reservedStock ?? null,
+            JSON.stringify(promo.raw || promo || {}),
+          ],
+        );
+      }
+      await client.query('COMMIT');
+    } catch (error) {
+      try { await client.query('ROLLBACK'); } catch {}
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
   async insertRecommendedRoi({ shopId, itemId, observedAt = new Date(), recommendation }) {
     await this.pool.query(
       `INSERT INTO shopee_recommended_roi_history

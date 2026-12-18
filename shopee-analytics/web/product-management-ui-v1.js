@@ -504,6 +504,18 @@
       + `<div class="product-detail-fact-value">${html}</div></div>`;
   }
 
+  /** 三态布尔：true → 是、false → 否、没报 → —。 */
+  function triBool(value, yes = '是', no = '否') {
+    return value === true ? yes : (value === false ? no : '—');
+  }
+
+  /** 尺寸（cm）：宽高长全是 0/缺失显示 —。 */
+  function detailDimensionText(dim) {
+    if (!dim || typeof dim !== 'object') return '—';
+    const parts = [dim.length, dim.width, dim.height].map(v => (isMissing(v) ? 0 : Number(v)));
+    return parts.some(v => v > 0) ? `${parts.join(' × ')} cm` : '—';
+  }
+
   function conditionLabel(condition) {
     if (!condition) return '—';
     const key = String(condition).toUpperCase();
@@ -557,41 +569,190 @@
         </a>` : ''}
       </div>` : '';
 
-    // 关键事实
-    const dim = item.dimension || {};
-    const dimParts = [dim.length, dim.width, dim.height].map(v => (isMissing(v) ? 0 : Number(v)));
-    const dimText = dimParts.some(v => v > 0) ? `${dimParts.join(' × ')} cm` : '—';
+    // 关键事实（含此前未展示的已入库字段：条码/危险品/限购/划线价/促销 ID/库存细分/品牌 ID/类目路径等）
+    const dimensionText = detailDimensionText(item.dimension);
+    const brandHtml = item.brandName
+      ? `${escapeHtml(item.brandName)}${item.brandId !== null && item.brandId !== undefined ? ` <small class="content-sub">ID ${escapeHtml(String(item.brandId))}</small>` : ''}`
+      : (item.brandId !== null && item.brandId !== undefined ? escapeHtml(String(item.brandId)) : '—');
+    const categoryPath = Array.isArray(item.categoryPath) ? item.categoryPath : [];
+    const categoryPathText = categoryPath.length
+      ? categoryPath.map(node => node.categoryName || String(node.categoryId)).join(' > ')
+      : (item.categoryName || null);
+    const categoryHtml = categoryPathText
+      ? `${escapeHtml(categoryPathText)}${item.categoryId ? ` <small class="content-sub">${escapeHtml(String(item.categoryId))}</small>` : ''}`
+      : (item.categoryId ? escapeHtml(String(item.categoryId)) : '—');
+    const purchaseLimit = item.purchaseLimit;
+    const purchaseLimitText = purchaseLimit && (purchaseLimit.minPurchaseLimit !== null || purchaseLimit.maxPurchaseLimit !== null)
+      ? `最少 ${escapeHtml(formatNumber(purchaseLimit.minPurchaseLimit))} 件`
+        + (purchaseLimit.maxPurchaseLimit !== null && purchaseLimit.maxPurchaseLimit !== undefined
+          ? ` · 最多 ${escapeHtml(formatNumber(purchaseLimit.maxPurchaseLimit))} 件` : '')
+      : '—';
+    const inflated = item.inflatedPrice;
+    const inflatedHtml = inflated && inflated.inflatedPrice !== null && inflated.inflatedPrice !== undefined
+      ? `${escapeHtml(formatPrice(inflated.inflatedPrice, inflated.currency || currency))}`
+        + (inflated.currentPrice !== null && inflated.currentPrice !== undefined
+          ? ` <small class="content-sub">现价 ${escapeHtml(formatPrice(inflated.currentPrice, inflated.currency || currency))}</small>` : '')
+      : '—';
+    const breakdown = item.stockBreakdown;
+    const breakdownHtml = breakdown ? [
+      `卖家仓 ${escapeHtml(formatNumber(breakdown.sellerStock))}`,
+      `Shopee 仓 ${escapeHtml(formatNumber(breakdown.shopeeStock))}`,
+      `预留 ${escapeHtml(formatNumber(breakdown.reservedStock))}`,
+      `可用 ${escapeHtml(formatNumber(breakdown.availableStock))}`,
+      `在途可售 ${escapeHtml(formatNumber(breakdown.advanceSellableStock))}`,
+      `在途运输 ${escapeHtml(formatNumber(breakdown.advanceInTransitStock))}`,
+    ].join(' · ') : '—';
+    const promotionHtml = item.hasPromotion === true
+      ? `有${item.promotionId ? ` <small class="content-sub">ID ${escapeHtml(String(item.promotionId))}</small>` : ''}`
+      : (item.hasPromotion === false ? '无' : '—');
     const facts = [
       detailFact('价格区间', escapeHtml(priceRange({ priceMin: item.priceMin, priceMax: item.priceMax, currency }))),
+      detailFact('划线价（膨胀价）', inflatedHtml),
       detailFact('库存合计', escapeHtml(formatNumber(item.stockTotal))),
+      detailFact('库存细分', breakdownHtml),
       detailFact('规格数', escapeHtml(formatNumber((item.models || []).length))),
-      detailFact('品牌', escapeHtml(item.brandName || '—')),
-      detailFact('类目', item.categoryName
-        ? `${escapeHtml(item.categoryName)}${item.categoryId ? ` <small class="content-sub">${escapeHtml(String(item.categoryId))}</small>` : ''}`
-        : (item.categoryId ? escapeHtml(String(item.categoryId)) : '—')),
+      detailFact('是否多规格', triBool(item.hasModel)),
+      detailFact('品牌', brandHtml),
+      detailFact('品牌 ID', isMissing(item.brandId) ? '—' : escapeHtml(String(item.brandId))),
+      detailFact('授权品牌 ID', isMissing(item.authorisedBrandId) || Number(item.authorisedBrandId) === 0
+        ? '无（0）' : escapeHtml(String(item.authorisedBrandId))),
+      detailFact('类目路径', categoryHtml),
       detailFact('成色', conditionLabel(item.condition)),
       detailFact('重量', isMissing(item.weight) ? '—' : `${escapeHtml(formatPrice(item.weight, ''))} kg`),
-      detailFact('包装尺寸', escapeHtml(dimText)),
+      detailFact('包装尺寸', escapeHtml(dimensionText)),
+      detailFact('商品条码（GTIN）', item.gtinCode ? escapeHtml(item.gtinCode) : '—'),
+      detailFact('危险品', triBool(item.itemDangerous)),
+      detailFact('限购', purchaseLimitText),
       detailFact('预购', item.preOrder ? `是${item.daysToShip ? `（${escapeHtml(String(item.daysToShip))} 天发货）` : ''}` : '否'),
-      detailFact('促销', item.hasPromotion === true ? '有' : (item.hasPromotion === false ? '无' : '—')),
+      detailFact('促销', promotionHtml),
       detailFact('创建时间', escapeHtml(formatTime(item.createTime))),
       detailFact('更新时间', escapeHtml(formatTime(item.updateTime))),
+      detailFact('Shopee 履约', triBool(item.isFulfillmentByShopee)),
+      detailFact('搜索降权（deboost）', triBool(item.deboost)),
+      detailFact('标签（tag）', item.tag && typeof item.tag === 'object' ? escapeHtml(JSON.stringify(item.tag)) : '—'),
+      detailFact('尺码表 ID', item.sizeChartId ? escapeHtml(item.sizeChartId) : '—'),
+      detailFact('默认规格 ID', isMissing(item.defaultModelId) ? '—' : escapeHtml(String(item.defaultModelId))),
     ].join('');
 
-    // 规格价格表
+    // 规格价格表（含规格级：状态/促销/预购/划线价/条码/尺寸/重量/库存细分）
     const models = Array.isArray(item.models) ? item.models : [];
+    const modelStatusLabel = status => {
+      if (!status) return '—';
+      const key = String(status).toUpperCase();
+      if (key === 'MODEL_NORMAL') return '正常';
+      if (key === 'MODEL_UNAVAILABLE') return '不可售';
+      return status;
+    };
     const skuSection = models.length ? `
       <section class="product-detail-section">
         <h3>规格与价格 <span class="content-meta">${models.length} 个规格</span></h3>
         <div class="product-detail-table-wrap">
           <table class="product-detail-sku-table">
-            <thead><tr><th>规格</th><th>SKU</th><th class="num">现价</th><th class="num">原价</th><th class="num">库存</th></tr></thead>
-            <tbody>${models.map(model => `<tr>
-              <td>${escapeHtml(model.modelName || (Number(model.modelId) === 0 ? '默认规格（无多规格）' : `规格 ${model.modelId}`))}</td>
+            <thead><tr>
+              <th>规格</th><th>SKU</th><th>状态</th><th>促销</th><th>预购</th>
+              <th class="num">现价</th><th class="num">划线价</th><th class="num">原价</th>
+              <th class="num">库存</th><th>条码</th><th>尺寸</th><th class="num">重量</th>
+            </tr></thead>
+            <tbody>${models.map(model => {
+              const label = model.modelName || (Number(model.modelId) === 0 ? '默认规格（无多规格）' : `规格 ${model.modelId}`);
+              const tier = model.tierIndex ? ` <small class="content-sub">层级 ${escapeHtml(String(model.tierIndex))}</small>` : '';
+              const promo = model.hasPromotion === true
+                ? `有${model.promotionId ? ` <small class="content-sub">ID ${escapeHtml(String(model.promotionId))}</small>` : ''}`
+                : (model.hasPromotion === false ? '无' : '—');
+              const pre = model.preOrder ? `是${model.daysToShip ? `（${escapeHtml(String(model.daysToShip))} 天）` : ''}` : '否';
+              const inflated = model.inflatedPrice !== null && model.inflatedPrice !== undefined
+                && Number(model.inflatedPrice) !== Number(model.currentPrice)
+                ? formatPrice(model.inflatedPrice, currency) : '—';
+              const breakdown = model.stockBreakdown;
+              const stockHtml = escapeHtml(formatNumber(model.stock))
+                + (breakdown
+                  ? `<small class="content-sub">卖 ${escapeHtml(formatNumber(breakdown.sellerStock))} / 仓 ${escapeHtml(formatNumber(breakdown.shopeeStock))}</small>`
+                  : '');
+              return `<tr>
+              <td>${escapeHtml(label)}${tier}</td>
               <td>${escapeHtml(model.modelSku || '—')}</td>
+              <td>${escapeHtml(modelStatusLabel(model.modelStatus))}</td>
+              <td>${promo}</td>
+              <td>${pre}</td>
               <td class="num">${formatPrice(model.currentPrice, currency)}</td>
+              <td class="num">${inflated}</td>
               <td class="num">${formatPrice(model.originalPrice, currency)}</td>
-              <td class="num">${escapeHtml(formatNumber(model.stock))}</td>
+              <td class="num">${stockHtml}</td>
+              <td>${model.gtinCode ? escapeHtml(model.gtinCode) : '—'}</td>
+              <td>${escapeHtml(detailDimensionText(model.dimension))}</td>
+              <td class="num">${isMissing(model.weight) ? '—' : `${escapeHtml(formatNumber(model.weight))} kg`}</td>
+            </tr>`;
+            }).join('')}</tbody>
+          </table>
+        </div>
+      </section>` : '';
+
+    // 批发阶梯价（有数据才显示）
+    const wholesales = Array.isArray(item.wholesales) ? item.wholesales : [];
+    const wholesaleSection = wholesales.length ? `
+      <section class="product-detail-section">
+        <h3>批发阶梯价 <span class="content-meta">${wholesales.length} 档</span></h3>
+        <div class="product-detail-table-wrap">
+          <table class="product-detail-sku-table">
+            <thead><tr><th>起购数量</th><th>上限数量</th><th class="num">单价</th></tr></thead>
+            <tbody>${wholesales.map(entry => `<tr>
+              <td>${escapeHtml(formatNumber(entry.minCount))} 件</td>
+              <td>${escapeHtml(formatNumber(entry.maxCount))}${entry.maxCount !== null && entry.maxCount >= 1000 ? '+' : ''}</td>
+              <td class="num">${formatPrice(entry.unitPrice, currency)}</td>
+            </tr>`).join('')}</tbody>
+          </table>
+        </div>
+      </section>` : '';
+
+    // 促销活动（有促销 ID 或促销图才显示）
+    const promoImage = typeof item.promotionImage === 'string' && /^https?:\/\//i.test(item.promotionImage)
+      ? item.promotionImage : null;
+    const promoSection = (item.promotionId || promoImage) ? `
+      <section class="product-detail-section">
+        <h3>促销活动</h3>
+        <div class="product-detail-promo">
+          ${promoImage ? `<a class="product-detail-promo-img" href="${escapeHtml(promoImage)}" target="_blank" rel="noopener">
+            <img src="${escapeHtml(promoImage)}" alt="促销图片" loading="lazy" onerror="this.parentElement.remove();">
+          </a>` : ''}
+          <div class="product-detail-promo-meta">
+            ${detailFact('促销 ID', item.promotionId ? escapeHtml(String(item.promotionId)) : '—')}
+            ${detailFact('参与促销', item.hasPromotion === true ? '是' : (item.hasPromotion === false ? '否' : '—'))}
+          </div>
+        </div>
+      </section>` : '';
+
+    // 促销活动明细（get_item_promotion 同步到库：类型/ID/状态/起止时间/活动价/预留库存）
+    const promotions = Array.isArray(item.promotions) ? item.promotions : [];
+    const stagingLabel = staging => {
+      const key = String(staging || '').toLowerCase();
+      if (key === 'ongoing') return '进行中';
+      if (key === 'upcoming' || key === 'not_started') return '未开始';
+      if (key === 'ended') return '已结束';
+      return staging ? String(staging) : '—';
+    };
+    const modelLabelFor = modelId => {
+      if (!modelId) return '全部规格';
+      const found = models.find(model => Number(model.modelId) === Number(modelId));
+      return found ? (found.modelName || found.modelSku || `规格 ${modelId}`) : `规格 ${modelId}`;
+    };
+    const promotionsSection = promotions.length ? `
+      <section class="product-detail-section">
+        <h3>促销活动明细 <span class="content-meta">${promotions.length} 条活动</span></h3>
+        <div class="product-detail-table-wrap">
+          <table class="product-detail-sku-table">
+            <thead><tr>
+              <th>活动类型</th><th>活动 ID</th><th>适用规格</th><th>状态</th><th>开始时间</th><th>结束时间</th>
+              <th class="num">活动价</th><th class="num">预留库存</th>
+            </tr></thead>
+            <tbody>${promotions.map(promo => `<tr>
+              <td>${escapeHtml(promo.promotionType || '—')}</td>
+              <td>${escapeHtml(String(promo.promotionId))}</td>
+              <td>${escapeHtml(modelLabelFor(promo.modelId))}</td>
+              <td>${escapeHtml(stagingLabel(promo.staging))}</td>
+              <td>${escapeHtml(formatTime(promo.startTime))}</td>
+              <td>${escapeHtml(formatTime(promo.endTime))}</td>
+              <td class="num">${formatPrice(promo.promotionPrice, currency)}</td>
+              <td class="num">${escapeHtml(formatNumber(promo.reservedStock))}</td>
             </tr>`).join('')}</tbody>
           </table>
         </div>
@@ -606,19 +767,58 @@
           `<div class="product-detail-attr"><dt>${escapeHtml(attr.name)}</dt><dd>${escapeHtml(attr.value)}</dd></div>`).join('')}</dl>
       </section>` : '';
 
-    // 描述
-    const descSection = item.description ? `
+    // 描述：按原文顺序渲染段落 + 图片（连续图片并排成一组，点击看原图）
+    const descBlocks = Array.isArray(item.descriptionBlocks) ? item.descriptionBlocks : [];
+    const descImageCount = descBlocks.filter(block => block.type === 'image' && /^https?:\/\//i.test(block.url || '')).length;
+    let descHtml = '';
+    let pendingImgs = [];
+    const flushDescImgs = () => {
+      if (!pendingImgs.length) return;
+      descHtml += `<div class="product-detail-desc-imgs">${pendingImgs.map(url =>
+        `<a href="${escapeHtml(url)}" target="_blank" rel="noopener" title="查看原图">
+          <img src="${escapeHtml(url)}" alt="商品描述图片" loading="lazy" onerror="this.parentElement.remove();">
+        </a>`).join('')}</div>`;
+      pendingImgs = [];
+    };
+    for (const block of descBlocks) {
+      if (block && block.type === 'image' && /^https?:\/\//i.test(block.url || '')) {
+        pendingImgs.push(block.url);
+        continue;
+      }
+      flushDescImgs();
+      if (block && block.type === 'text' && block.text) {
+        descHtml += `<div class="product-detail-desc-text">${escapeHtml(block.text)}</div>`;
+      }
+    }
+    flushDescImgs();
+    const descSection = (descHtml || item.description) ? `
       <section class="product-detail-section">
-        <h3>商品描述</h3>
-        <div class="product-detail-desc">${escapeHtml(item.description)}</div>
+        <h3>商品描述${descImageCount ? ` <span class="content-meta">${descImageCount} 张图</span>` : ''}</h3>
+        <div class="product-detail-desc">${descHtml || escapeHtml(item.description || '')}</div>
       </section>` : '';
 
-    // 物流
-    const logistics = Array.isArray(item.logistics) ? item.logistics : [];
+    // 物流：名称 + 是否启用 / 免运费 / 上门取件 / 预估运费
+    const logisticsDetail = Array.isArray(item.logisticsDetail) ? item.logisticsDetail : [];
+    const logistics = logisticsDetail.length
+      ? logisticsDetail
+      : (Array.isArray(item.logistics) ? item.logistics.map(name => ({ name, enabled: null })) : []);
+    const enabledLogistics = logistics.filter(entry => entry.enabled === true).length;
     const logisticSection = logistics.length ? `
       <section class="product-detail-section">
-        <h3>可用物流 <span class="content-meta">${logistics.length} 种</span></h3>
-        <div class="product-detail-chips">${logistics.map(text => `<span class="product-detail-chip">${escapeHtml(text)}</span>`).join('')}</div>
+        <h3>可用物流 <span class="content-meta">${logistics.length} 种${logisticsDetail.length ? ` · 启用 ${enabledLogistics} 种` : ''}</span></h3>
+        <div class="product-detail-logistics">${logistics.map(entry => `
+          <div class="product-detail-logistic${entry.enabled === true ? ' is-enabled' : ''}">
+            <div class="product-detail-logistic-head">
+              <strong>${escapeHtml(entry.name || '—')}</strong>
+              ${entry.enabled === true ? '<span class="product-detail-logistic-tag is-on">启用</span>' : ''}
+              ${entry.enabled === false ? '<span class="product-detail-logistic-tag is-off">停用</span>' : ''}
+              ${entry.isFree === true ? '<span class="product-detail-logistic-tag is-info">免运费</span>' : ''}
+              ${entry.includePickup === true ? '<span class="product-detail-logistic-tag is-info">上门取件</span>' : ''}
+            </div>
+            <div class="content-meta product-detail-logistic-meta">
+              ${entry.logisticId !== null && entry.logisticId !== undefined ? `物流 ID ${escapeHtml(String(entry.logisticId))} · ` : ''}预估运费 ${entry.estimatedShippingFee !== null && entry.estimatedShippingFee !== undefined ? escapeHtml(formatPrice(entry.estimatedShippingFee, currency)) : '—'}
+            </div>
+          </div>`).join('')}</div>
       </section>` : '';
 
     body.innerHTML = `
@@ -627,7 +827,10 @@
         <h3>基本信息</h3>
         <div class="product-detail-facts">${facts}</div>
       </section>
+      ${promoSection}
+      ${promotionsSection}
       ${skuSection}
+      ${wholesaleSection}
       ${attrSection}
       ${descSection}
       ${logisticSection}

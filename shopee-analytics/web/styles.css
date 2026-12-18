@@ -2526,9 +2526,9 @@ tbody tr[data-campaign]:hover,.item-table-wrap tbody tr[data-item]:hover,
 .orders-region-toolbar label{display:flex;flex-direction:column;gap:4px;font-size:11px;color:#6b7280}
 .orders-region-toolbar select,.orders-region-toolbar input[type="search"]{min-width:180px;padding:7px 9px;border:1px solid #d9dce2;border-radius:8px;font-size:12px;background:#fff}
 .orders-region-toolbar input[type="search"]{min-width:240px}
-.orders-region-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;align-items:start}
+.orders-region-grid{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:16px;align-items:start}
 @media(max-width:1100px){.orders-region-grid{grid-template-columns:1fr}}
-.orders-region-map{width:100%;height:420px;border-radius:10px;background:#eef3f7;overflow:hidden}
+.orders-region-map{width:100%;height:320px;border-radius:10px;background:#eef3f7;overflow:hidden}
 .orders-map-placeholder{display:flex;flex-direction:column;gap:8px;align-items:center;justify-content:center;height:100%;padding:24px;text-align:center;color:#6b7280}
 .orders-map-placeholder strong{font-size:14px;color:#3a3a3c}
 .orders-map-placeholder span{font-size:12px;line-height:1.6;max-width:420px}
@@ -2572,7 +2572,7 @@ tbody tr[data-campaign]:hover,.item-table-wrap tbody tr[data-item]:hover,
 .order-item-price{font-size:12.5px;font-weight:650;color:var(--ink);white-space:nowrap}
 .order-item-price small{font-size:10px;font-weight:500;color:var(--ink-3)}
 .order-item-qty{font-size:11.5px;color:var(--ink-2)}
-.order-item-refund{white-space:nowrap}
+.order-item-refund{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end;white-space:nowrap}
 .order-item-empty{padding:16px 14px;font-size:12px;color:var(--ink-3)}
 .order-card-side{display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-left:1px solid var(--line-soft);background:var(--surface-sunk)}
 .order-card-total{display:flex;flex-direction:column;gap:2px;text-align:right}
@@ -2605,11 +2605,14 @@ tbody tr[data-campaign]:hover,.item-table-wrap tbody tr[data-item]:hover,
 .opt-subhead{font-size:11px;font-weight:800;letter-spacing:.03em;color:var(--ink-2);margin:12px 16px 8px;padding-left:9px;border-left:3px solid var(--accent)}
 .opt-subhead.waste{border-left-color:#b9361d;color:#b9361d}
 .opt-subhead.scale{border-left-color:#16843c;color:#16843c}
-.opt-mini-kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;padding:12px 16px}
-.opt-mini-kpi>div{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--surface-sunk)}
+.opt-mini-kpi{display:flex;flex-wrap:wrap;gap:10px;padding:12px 16px;align-items:stretch}
+/* ★ 等宽 + 等高：flex:1 1 150px、min-width:0（旧 grid 的 1fr 最小 auto，
+   多币种明细会把后两张卡撑宽）；卡内纵向 flex，数值在上、备注沉底对齐，
+   短卡（订单总数 / 有费用记录 / 费用覆盖率）底部不再空一截。 */
+.opt-mini-kpi>div{flex:1 1 150px;min-width:0;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--surface-sunk)}
 .opt-mini-kpi span{display:block;font-size:10px;color:var(--ink-3)}
-.opt-mini-kpi b{display:block;font-size:20px;font-weight:600;margin-top:4px;letter-spacing:-.02em}
-.opt-mini-kpi .opt-kpi-note{display:block;margin-top:4px;font-size:10px;line-height:1.5;color:var(--ink-3);font-weight:400;white-space:normal}
+.opt-mini-kpi b{display:block;font-size:20px;font-weight:600;margin-top:4px;letter-spacing:-.02em;font-variant-numeric:tabular-nums;margin-bottom:auto}
+.opt-mini-kpi .opt-kpi-note{display:block;margin-top:4px;font-size:10px;line-height:1.5;color:var(--ink-3);font-weight:400;white-space:normal;overflow-wrap:anywhere}
 .opt-limitation-inline{padding:8px 16px 14px;color:var(--ink-3);font-size:10px;line-height:1.6}
 
 /* P1-③ 导入中心 + P0-② Brand Portal 引导 */
@@ -3220,6 +3223,37 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
 }
 .product-detail-chips{display:flex;flex-wrap:wrap;gap:6px}
 .product-detail-chip{font-size:11px;padding:3px 8px;border-radius:999px;background:#f2f4f7;color:#344054}
+/* 详情弹窗新增：描述图、促销图、物流详情 */
+.product-detail-desc-text{white-space:pre-wrap}
+.product-detail-desc-imgs{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.product-detail-desc-imgs a{
+  display:block;width:110px;height:110px;overflow:hidden;border-radius:8px;
+  border:1px solid var(--line-soft);background:#fff;flex:0 0 auto;
+}
+.product-detail-desc-imgs img{width:100%;height:100%;object-fit:cover;display:block}
+.product-detail-promo{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.product-detail-promo-img{
+  display:block;width:96px;height:96px;overflow:hidden;border-radius:10px;
+  border:1px solid var(--line-soft);background:#fff;flex:0 0 auto;
+}
+.product-detail-promo-img img{width:100%;height:100%;object-fit:cover;display:block}
+.product-detail-promo-meta{flex:1 1 260px;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.product-detail-logistics{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px}
+.product-detail-logistic{
+  border:1px solid var(--line-soft);border-radius:9px;padding:8px 10px;
+  background:#fafbfc;min-width:0;
+}
+.product-detail-logistic.is-enabled{background:#f6fbf7;border-color:#cde8d4}
+.product-detail-logistic-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.product-detail-logistic-head strong{font-size:12px;color:#101828}
+.product-detail-logistic-tag{
+  font-size:10.5px;line-height:1.4;padding:1px 6px;border-radius:999px;
+  background:#f2f4f7;color:#475467;white-space:nowrap;
+}
+.product-detail-logistic-tag.is-on{background:#dcfae6;color:#067647}
+.product-detail-logistic-tag.is-off{background:#fee4e2;color:#b42318}
+.product-detail-logistic-tag.is-info{background:#e8f1ff;color:#175cd3}
+.product-detail-logistic-meta{margin-top:4px;line-height:1.45}
 .product-detail-foot{margin:16px 0 0}
 @media(max-width:640px){
   .product-detail-hero{flex:1 1 100%;width:100%;height:200px}
@@ -3450,12 +3484,24 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
 #ordersSummary + .orders-kpi-group-title{margin-top:16px}
 #ordersSummary .kpi-count-row,
 #ordersInsightsSummary .kpi-count-row{
-  display:grid;grid-template-columns:repeat(4,minmax(120px,1fr));gap:10px;align-items:start;
+  display:flex;flex-wrap:wrap;gap:10px;align-items:stretch;
 }
+/* ★ 等宽卡片：flex:1 1 0 + min-width:0，同一行按容器均分。
+   旧写法 grid 的 1fr 最小值是 auto，金额 / 多币种长内容会把列撑得宽窄不一。 */
+#ordersSummary .kpi-count-row > .kpi,
+#ordersInsightsSummary .kpi-count-row > .kpi{flex:1 1 0;min-width:0}
 #ordersSummary .kpi-revenue-row,
 #ordersInsightsSummary .kpi-revenue-row{
-  display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;align-items:start;
+  display:flex;flex-wrap:wrap;gap:10px;align-items:stretch;
 }
+#ordersSummary .kpi-revenue-row > .kpi,
+#ordersInsightsSummary .kpi-revenue-row > .kpi{flex:1 1 170px;min-width:0}
+/* ★ 卡内纵向排布：标签/数值在上、副行沉底 —— 每张卡都有副行后，
+   短卡底部不再留一截空框，同一行卡片高度、基线都对齐。 */
+#ordersSummary .kpi,
+#ordersInsightsSummary .kpi{display:flex;flex-direction:column}
+#ordersSummary .kpi .value,
+#ordersInsightsSummary .kpi .value{margin-bottom:auto}
 /* 营业额卡：金额更醒目、细体副标题放客单价，避免主次不分 */
 #ordersSummary .kpi-revenue-row .kpi .value,
 #ordersInsightsSummary .kpi-revenue-row .kpi .value{font-size:24px}
@@ -3479,14 +3525,14 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
 #ordersSummary .kpi .kpi-sub .fx-original,
 #ordersInsightsSummary .kpi .kpi-sub .fx-original{margin-left:4px;font-size:.9em}
 @media(max-width:1100px){
-  #ordersSummary .kpi-count-row,
-  #ordersInsightsSummary .kpi-count-row{grid-template-columns:repeat(2,minmax(120px,1fr))}
+  #ordersSummary .kpi-count-row > .kpi,
+  #ordersInsightsSummary .kpi-count-row > .kpi{flex-basis:calc(50% - 5px)}
 }
 @media(max-width:680px){
-  #ordersSummary .kpi-count-row,
-  #ordersSummary .kpi-revenue-row,
-  #ordersInsightsSummary .kpi-count-row,
-  #ordersInsightsSummary .kpi-revenue-row{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #ordersSummary .kpi-count-row > .kpi,
+  #ordersSummary .kpi-revenue-row > .kpi,
+  #ordersInsightsSummary .kpi-count-row > .kpi,
+  #ordersInsightsSummary .kpi-revenue-row > .kpi{flex-basis:calc(50% - 5px)}
   #ordersSummary .kpi-revenue-row .kpi .value,
   #ordersInsightsSummary .kpi-revenue-row .kpi .value{font-size:20px}
 }
@@ -3537,7 +3583,6 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
 }
 .affiliate-cover img.is-failed{display:none}
 .affiliate-cover-fallback{position:relative;z-index:0;display:flex;flex-direction:column;align-items:center;gap:4px}
-.affiliate-cover-status{font-size:10px;line-height:1.2;font-weight:600;white-space:nowrap}
 .affiliate-cover-icon{
   width:0;height:0;border-style:solid;border-width:5px 0 5px 8px;
   border-color:transparent transparent transparent currentColor;opacity:.75;
@@ -3718,6 +3763,28 @@ body[data-density="comfortable"] .view-section .panel{margin-bottom:14px}
   body[data-density="comfortable"] .view-section tbody td{padding-left:9px;padding-right:9px}
 }
 
+/* ★ ERP 数据页：券 / 折扣 / 退货明细单元格内的小字与状态标签 */
+.erp-cell-stack{display:flex;flex-direction:column;gap:2px}
+.erp-cell-stack small{font-size:11px;color:#6e6e73}
+.erp-return-items{display:flex;flex-direction:column;gap:4px;white-space:normal}
+.erp-return-item{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;font-size:12px;color:#1d2939}
+.erp-return-item small{font-size:11px;color:#6e6e73}
+.erp-return-item em{font-style:normal;color:#475467}
+.erp-note-clamp{display:block;max-width:260px;white-space:normal;font-size:11px;color:#6e6e73;line-height:1.45}
+.erp-pill{display:inline-block;width:max-content;padding:1px 6px;border-radius:999px;font-size:11px;line-height:18px;background:#eef2f6;color:#344054}
+.erp-pill.good{background:#e7f6ec;color:#166534}
+.erp-pill.muted{background:#f2f4f7;color:#667085}
+
+/* ★ ERP 数据页：券 / 折扣的完整适用商品清单（点开时按需加载） */
+.erp-expand-btn{border:1px solid #d0d5dd;background:#fff;color:#344054;border-radius:6px;padding:2px 8px;font-size:11px;line-height:18px;cursor:pointer;width:max-content}
+.erp-expand-btn:hover{background:#f9fafb}
+.erp-expand-btn:disabled{opacity:.6;cursor:progress}
+.erp-items-panel{margin-top:6px;max-width:420px}
+.erp-item-list{display:flex;flex-direction:column;gap:4px;max-height:240px;overflow:auto;padding:6px 8px;border:1px solid #eaecf0;border-radius:6px;background:#fcfcfd;white-space:normal}
+.erp-item-row{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;font-size:12px;color:#1d2939;padding-bottom:4px;border-bottom:1px dashed #eaecf0}
+.erp-item-row:last-child{border-bottom:0;padding-bottom:0}
+.erp-item-row small{font-size:11px;color:#6e6e73}
+
 /* ★ 广告决策台：移到广告页底部并折叠成摘要条，跟随顶部店铺/日期筛选 */
 .opt-decision-panel{padding:0;overflow:hidden}
 .opt-decision-details>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 18px}
@@ -3733,3 +3800,66 @@ body[data-density="comfortable"] .view-section .panel{margin-bottom:14px}
 .opt-decision-range{font-size:11px;color:var(--ink-3)}
 .opt-decision-body{padding:0 18px 16px;border-top:1px solid var(--line)}
 .opt-decision-note{padding:10px 0 0;font-size:11px;color:var(--ink-3)}
+
+/* ★ 订单页有效口径两张金额卡（有效销售额 / 客单价）：
+   原币明细改成横向方格铺满卡片宽度，消除卡片右侧大片留白。 */
+#ordersInsightsSummary .kpi-revenue-row .kpi{min-width:0}
+#ordersInsightsSummary .kpi-revenue-row .kpi .value{width:100%}
+#ordersInsightsSummary .kpi-revenue-row .kpi .value > .fx-original{display:block;width:100%;margin-top:4px}
+#ordersInsightsSummary .orders-money-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:6px 10px;width:100%}
+#ordersInsightsSummary .orders-money-tile{display:flex;flex-direction:column;gap:1px;min-width:0;padding:5px 8px;border:1px solid #eaecf0;border-radius:8px;background:#fafafa}
+#ordersInsightsSummary .orders-money-tile b{font-size:14px;font-weight:650;line-height:1.3;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ordersInsightsSummary .orders-money-tile small{font-size:10px;font-weight:600;color:#6b7280;letter-spacing:.02em}
+@media(max-width:680px){
+  #ordersInsightsSummary .orders-money-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+
+/* ★ ERP 数据页：筛选条 / 分页 / 排序表头 / 提示条 / 联动按钮 / 原因展开 */
+.erp-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}
+.erp-search{flex:0 1 260px;min-width:220px;padding:5px 10px;border:1px solid #d0d5dd;border-radius:8px;font-size:12px;background:transparent;color:inherit}
+.erp-search:focus{outline:2px solid rgba(53,56,205,.25);outline-offset:1px}
+.erp-pager{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-top:1px solid #eaecf0}
+.erp-pager-info{font-size:11px;color:#6e6e73;font-variant-numeric:tabular-nums}
+.erp-pager .panel-actions{display:flex;align-items:center;gap:6px}
+.erp-pager button:disabled{opacity:.45;cursor:not-allowed}
+.erp-sort-btn{display:inline-flex;align-items:center;gap:4px;padding:0;border:0;background:transparent;color:inherit;font:inherit;cursor:pointer;white-space:nowrap}
+.erp-sort-btn:hover{color:#101828}
+.erp-sort-btn .erp-sort-arrow{font-size:10px;opacity:.7}
+.erp-sort-btn:focus-visible{outline:2px solid rgba(53,56,205,.35);outline-offset:2px;border-radius:4px}
+.erp-notice{margin:0 0 10px;padding:8px 12px;border-radius:8px;font-size:12px;line-height:1.6;border:1px solid transparent}
+.erp-notice.hidden{display:none}
+.erp-notice.info{background:#eef4ff;color:#3538cd;border-color:#c7d7fe}
+.erp-notice.ok{background:#e7f6ec;color:#166534;border-color:#b7e4c7}
+.erp-notice.warn{background:#fff8e6;color:#8a5a00;border-color:#f5d68a}
+.erp-notice.bad{background:#fef3f2;color:#b42318;border-color:#fecdca}
+.erp-link-btn{padding:0;border:0;background:transparent;color:inherit;font:inherit;text-decoration:underline;text-decoration-color:rgba(16,24,40,.25);text-underline-offset:2px;cursor:pointer;text-align:left}
+.erp-link-btn:hover{text-decoration-color:currentColor}
+.erp-link-btn:focus-visible{outline:2px solid rgba(53,56,205,.35);outline-offset:2px;border-radius:4px}
+.erp-note-toggle{display:block;max-width:260px;padding:0;border:0;background:transparent;color:#6e6e73;font:inherit;font-size:11px;line-height:1.45;text-align:left;white-space:normal;cursor:pointer}
+.erp-note-toggle:hover{color:#344054}
+.erp-note-more{color:#3538cd;white-space:nowrap}
+.erp-panel-flash{animation:erpPanelFlash 1.2s ease-out}
+@keyframes erpPanelFlash{0%{box-shadow:0 0 0 2px rgba(53,56,205,.45)}100%{box-shadow:0 0 0 2px rgba(53,56,205,0)}}
+@media(prefers-reduced-motion:reduce){.erp-panel-flash{animation:none}}
+
+/* ── 地区排名：与地图左右两栏（地图 320px + 排名自适应）──────────────
+   固定布局下 9 列平分会把销售额 / 国家列挤窄（金额溢到取消率、徽标被裁），
+   所以列宽交给 index.html 的 colgroup 按内容分配；表格 100% 宽、不再设
+   min-width，横向不出现滚动条；金额块级分行（人民币在上、原币在下）。 */
+.orders-region-rank-panel .apps-table-wrap{overflow-x:hidden;overflow-y:auto}
+.orders-region-rank-panel .apps-table{min-width:0}
+.orders-region-rank-panel .apps-table thead th{padding:8px 8px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.orders-region-rank-panel .apps-table tbody td{padding:8px 8px;font-size:12px;vertical-align:middle;overflow:hidden}
+.orders-region-rank-panel .apps-table tbody td:first-child,
+.orders-region-rank-panel .apps-table tbody td:nth-child(3){white-space:nowrap;text-overflow:ellipsis}
+.orders-region-rank-panel .apps-table tbody td:nth-child(2){white-space:nowrap}
+.orders-region-rank-panel .apps-table tbody td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.orders-region-rank-panel .apps-table td .fx-cny{display:block;margin-left:0;white-space:nowrap}
+.orders-region-rank-panel .apps-table td .fx-original{display:block;margin-left:0;margin-top:2px;font-size:11px;color:var(--ink-3);white-space:nowrap}
+.orders-region-rank-panel .apps-table td .orders-money-line + .orders-money-line{margin-top:2px}
+.orders-region-rank-panel .apps-table td .fx-missing small{display:block;margin-left:0}
+.orders-country-tag.is-unknown{color:var(--ink-3);font-size:11px}
+.orders-country-tag.is-unknown b{background:#f0f0f2;color:var(--ink-3)}
+@media(max-width:900px){
+  .orders-region-rank-panel .apps-table-wrap{overflow-x:auto}
+}

@@ -78,7 +78,14 @@ const { buildOrderCard } = require('./order-cards-service');
 const { ExchangeRateRepository } = require('./exchange-rate-repository');
 const { ProductManagementRepository } = require('./product-management-repository');
 const {
-  buildRateMap, firstCurrency,
+  listVouchersForErp,
+  listDiscountsForErp,
+  listVoucherItemsForErp,
+  listDiscountItemsForErp,
+} = require('./promotion-repository');
+const { resolveShopCurrency } = require('./shop-currency');
+const {
+  buildRateMap, firstCurrency, convertToCny, fxMeta,
   attachSummaryCny, attachStatsCny, attachRegionsCny,
   attachCardsCny, attachListCny, attachDetailCny, attachTikTokOrdersCny,
   attachTikTokOverviewCny, attachTikTokDailyRowsCny, attachTikTokProductSummaryCny,
@@ -467,6 +474,23 @@ function authorizationCodeFrom(req) {
 function logOAuthCallback(kind, { state = null, code = null, result = 'ok' } = {}) {
   const flag = value => (value ? 'yes' : 'no');
   console.log(`[oauth-callback] ${kind} state=${flag(state)} code=${flag(code)} result=${String(result || 'ok').slice(0, 80)}`);
+}
+
+/**
+ * 日期列只取 YYYY-MM-DD。
+ * ★ pg 把 DATE 列读成 Date 对象，直接 String(date).slice(0,10)
+ *   会得到 "Thu Dec 17" 这种星期缩写，前端再 slice(0,10) 就显示成星期。
+ *   这里统一转成 ISO 日期。
+ */
+function dateOnly(value) {
+  if (value === null || value === undefined || value === '') return null;
+  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  const text = String(value);
+  const match = text.match(/^\d{4}-\d{2}-\d{2}/);
+  if (match) return match[0];
+  const parsed = new Date(text);
+  if (!Number.isNaN(parsed.getTime())) return parsed.toISOString().slice(0, 10);
+  return text.slice(0, 10);
 }
 
 function createShopeeAnalyticsRouter({
@@ -3143,28 +3167,79 @@ function createShopeeAnalyticsRouter({
         : new Set(req.auth.shopIds);
       const allowed = filtered.filter(row => visible.has(row.shopId)).map(row => row.shopId);
 
-      const [biLatest, biCoverage, healthReadings, returnSummary, events, recentReturns] = await Promise.all([
+      // ★ 优惠券 / 折扣活动 / 退货明细 —— 库里已经有同步落库的数据，
+      //   以前这个接口只报了「有多少单退货」，券、折扣与逐单明细完全没读。
+      //   这里把这些表里实际落库的行一并读出来给页面展示（只读，不写库）。
+      const promotionReadable = db && typeof db.query === 'function';
+      const [biLatest, biCoverage, healthReadings, returnSummary, events, returnRowsRaw, vouchers, discounts, rateMap] = await Promise.all([
         shopBiRepository.listLatest({ shopIds: allowed }),
         shopBiRepository.coverage({ shopIds: allowed }),
         shopHealthRepository ? shopHealthRepository.listWithShops({ shopIds: allowed }) : [],
         returnRepository ? returnRepository.summarise({ shopIds: allowed }) : [],
-        shopHealthRepository ? shopHealthRepository.listEvents({ shopIds: allowed, limit: 200 }) : [],
-        returnRepository ? returnRepository.listRecent({ shopIds: allowed, limit: 60 }) : [],
+        // ★ limit=null：绩效事件不截断 —— 库里 5000+ 条，以前只取 200 条，页面只显示了一小截。
+        shopHealthRepository ? shopHealthRepository.listEvents({ shopIds: allowed, limit: null }) : [],
+        returnRepository && typeof returnRepository.listDetails === 'function'
+          ? returnRepository.listDetails({ shopIds: allowed, limit: 500 }) : [],
+        promotionReadable ? listVouchersForErp(db, { shopIds: allowed, limit: 2000 }) : [],
+        promotionReadable ? listDiscountsForErp(db, { shopIds: allowed, limit: 500 }) : [],
+        rateMapForOrders(),
       ]);
 
       const biByShop = new Map(biLatest.map(row => [row.shopId, row]));
       const coverageByShop = new Map(biCoverage.map(row => [row.shopId, row]));
       const healthByShop = new Map(healthReadings.map(row => [row.shopId, row]));
       const returnsByShop = new Map(returnSummary.map(row => [row.shopId, row]));
+      const shopById = new Map(filtered.map(row => [row.shopId, row]));
+      const fxMissing = new Set();
+      const returnRows = returnRowsRaw.map(row => {
+        const currency = row.currency || resolveShopCurrency(shopById.get(Number(row.shopId))) || null;
+        const refundCny = convertToCny(row.refundAmount, currency, rateMap, fxMissing);
+        return { ...row, currency, refundCny };
+      });
+      // 每家店的退款合计（按当前汇率折人民币；没有可折算的币种则为 null，不显示 0）。
+      const refundCnyByShop = new Map();
+      for (const row of returnRows) {
+        if (row.refundCny === null || row.refundCny === undefined) continue;
+        const entry = refundCnyByShop.get(row.shopId) || { total: 0, converted: 0 };
+        entry.total += Number(row.refundCny) || 0;
+        entry.converted += 1;
+        refundCnyByShop.set(row.shopId, entry);
+      }
+      const refundConvertedRows = returnRows.filter(row =>
+        row.refundCny !== null && row.refundCny !== undefined && row.refundAmount !== null);
+      const returnRefundCnyTotal = refundConvertedRows.length
+        ? refundConvertedRows.reduce((sum, row) => sum + Number(row.refundCny), 0)
+        : null;
+
+      const voucherByShop = new Map();
+      let voucherUsedTotal = 0;
+      for (const voucher of vouchers) {
+        const entry = voucherByShop.get(voucher.shopId) || { count: 0, used: 0, items: 0 };
+        entry.count += 1;
+        entry.used += Number(voucher.currentUsage) || 0;
+        entry.items += Number(voucher.itemCount) || 0;
+        voucherByShop.set(voucher.shopId, entry);
+        voucherUsedTotal += Number(voucher.currentUsage) || 0;
+      }
+      const discountByShop = new Map();
+      for (const discount of discounts) {
+        const entry = discountByShop.get(discount.shopId) || { count: 0, ongoing: 0, items: 0 };
+        entry.count += 1;
+        if (discount.status === 'ongoing') entry.ongoing += 1;
+        entry.items += Number(discount.itemCount) || 0;
+        discountByShop.set(discount.shopId, entry);
+      }
+      const eventByShop = new Map();
       const eventKinds = new Map();
       for (const event of events) {
+        eventByShop.set(event.shopId, (eventByShop.get(event.shopId) || 0) + 1);
         const key = event.kind;
         if (!eventKinds.has(key)) eventKinds.set(key, { count: 0, lastDate: null, shops: new Set() });
         const entry = eventKinds.get(key);
         entry.count += 1;
         entry.shops.add(event.shopId);
-        const date = String(event.eventDate).slice(0, 10);
-        if (!entry.lastDate || date > entry.lastDate) entry.lastDate = date;
+        const date = dateOnly(event.eventDate);
+        if (date && (!entry.lastDate || date > entry.lastDate)) entry.lastDate = date;
       }
 
       // ★ 能力清单：每一项都是 Shopee 的一个端点。
@@ -3191,7 +3266,24 @@ function createShopeeAnalyticsRouter({
           name: '退货退款明细',
           endpoint: '/api/v2/returns/get_return_list',
           source: 'shopee_returns',
-          fields: ['退货单号', '订单号', '状态', '原因', '币种', '退款金额', '申请时间', '更新时间'],
+          fields: ['退货单号', '订单号', '状态', '原因', '原因说明', '币种', '退款金额', '申请时间', '更新时间',
+            '退货商品编号', '规格', '数量', '商品单价', '商品退款金额', '退货物流单号'],
+        },
+        {
+          key: 'vouchers',
+          name: '优惠券',
+          endpoint: '/api/v2/voucher/get_voucher_list',
+          source: 'shopee_vouchers',
+          fields: ['优惠券编号', '券码', '券名', '券类型', '奖励类型', '面额 / 折扣', '最低消费', '折扣上限',
+            '发放量', '已使用量', '生效时间', '失效时间', '适用商品'],
+        },
+        {
+          key: 'discounts',
+          name: '折扣活动',
+          endpoint: '/api/v2/discount/get_discount_list',
+          source: 'shopee_discounts',
+          fields: ['折扣活动编号', '活动名', '状态', '开始时间', '结束时间', '适用商品数', '适用规格数',
+            '原价', '促销价', '促销库存'],
         },
         {
           key: 'penalty',
@@ -3254,32 +3346,61 @@ function createShopeeAnalyticsRouter({
         //   「平台上没这个端点」勾了也没有。
         //   这两件事要分开写，读者才知道该不该去后台。
         const endpoint = endpointForCapability(capability.key);
+        // ★ application / applicationCategory 每个分支都要带上 ——
+        //   以前只有最后兜底那个分支带了它们，
+        //   营业额、评分、退货这些分支把 application 丢了，
+        //   页面「应用类别」那一列于是空着。
+        const base = {
+          ...capability,
+          application,
+          applicationCategory: appCategoryForRole(application) || null,
+        };
         if (capability.key === 'shop-traffic') {
           const days = biCoverage.reduce((sum, row) => sum + row.days, 0);
-          const dates = biCoverage.map(row => String(row.lastDate).slice(0, 10)).sort();
+          const dates = biCoverage.map(row => dateOnly(row.lastDate)).filter(Boolean).sort();
           return {
-            ...capability,
+            ...base,
             shopsWithData: biCoverage.length,
             totalDays: days,
             lastDate: dates.length ? dates[dates.length - 1] : null,
           };
         }
         if (capability.key === 'account-health') {
-          const dates = healthReadings.map(row => String(row.eventDate).slice(0, 10)).sort();
+          const dates = healthReadings.map(row => dateOnly(row.eventDate)).filter(Boolean).sort();
           return {
-            ...capability,
+            ...base,
             shopsWithData: new Set(healthReadings.map(row => row.shopId)).size,
-            totalDays: new Set(healthReadings.map(row => String(row.eventDate).slice(0, 10))).size,
+            totalDays: new Set(healthReadings.map(row => dateOnly(row.eventDate)).filter(Boolean)).size,
             lastDate: dates.length ? dates[dates.length - 1] : null,
           };
         }
         if (capability.key === 'returns') {
-          const dates = recentReturns.map(row => row.createTime).filter(Boolean).map(value =>
+          const dates = returnRows.map(row => row.createTime).filter(Boolean).map(value =>
             new Date(Number(value) * 1000).toISOString().slice(0, 10)).sort();
           return {
-            ...capability,
-            shopsWithData: returnsByShop.size,
+            ...base,
+            shopsWithData: new Set(returnRows.map(row => row.shopId)).size || returnsByShop.size,
             totalDays: returnSummary.reduce((sum, row) => sum + row.returnCount, 0),
+            lastDate: dates.length ? dates[dates.length - 1] : null,
+          };
+        }
+        if (capability.key === 'vouchers') {
+          const dates = vouchers.map(row => row.syncedAt).filter(Boolean)
+            .map(value => String(value).slice(0, 10)).sort();
+          return {
+            ...base,
+            shopsWithData: new Set(vouchers.map(row => row.shopId)).size,
+            totalDays: vouchers.length,
+            lastDate: dates.length ? dates[dates.length - 1] : null,
+          };
+        }
+        if (capability.key === 'discounts') {
+          const dates = discounts.map(row => row.syncedAt).filter(Boolean)
+            .map(value => String(value).slice(0, 10)).sort();
+          return {
+            ...base,
+            shopsWithData: new Set(discounts.map(row => row.shopId)).size,
+            totalDays: discounts.length,
             lastDate: dates.length ? dates[dates.length - 1] : null,
           };
         }
@@ -3288,16 +3409,14 @@ function createShopeeAnalyticsRouter({
           //   库里实际有哪几种也一并报出来，免得清单上写的和库里对不上。
           const entry = eventKinds.get(capability.eventKind);
           return {
-            ...capability,
+            ...base,
             shopsWithData: entry ? entry.shops.size : 0,
             totalDays: entry ? entry.count : 0,
             lastDate: entry ? entry.lastDate : null,
           };
         }
         return {
-          ...capability,
-          application,
-          applicationCategory: appCategoryForRole(application) || null,
+          ...base,
           shopsWithData: 0, totalDays: 0, lastDate: null,
         };
       });
@@ -3386,8 +3505,18 @@ function createShopeeAnalyticsRouter({
           biFirstDate: coverage ? String(coverage.firstDate).slice(0, 10) : null,
           health,
           returns: returns
-            ? { returnCount: returns.returnCount, refundTotal: returns.refundTotal, lastUpdate: returns.lastUpdate }
+            ? {
+              returnCount: returns.returnCount,
+              refundTotal: returns.refundTotal,
+              refundTotalCny: (refundCnyByShop.get(row.shopId) || {}).converted
+                ? refundCnyByShop.get(row.shopId).total : null,
+              lastUpdate: returns.lastUpdate,
+            }
             : null,
+          // ★ 每家店的券 / 折扣 / 绩效事件数量 —— 各店表现在也摆得出来。
+          vouchers: voucherByShop.get(row.shopId) || { count: 0, used: 0, items: 0 },
+          discounts: discountByShop.get(row.shopId) || { count: 0, ongoing: 0, items: 0 },
+          eventCount: eventByShop.get(row.shopId) || 0,
         };
       });
 
@@ -3433,7 +3562,10 @@ function createShopeeAnalyticsRouter({
             integrated: Boolean(application),
           };
         }),
-        returns: recentReturns,
+        // ★ 退货退款逐单明细（含商品行、原因原文、折人民币金额）。
+        returns: returnRows,
+        vouchers,
+        discounts,
         events,
         // 库里实际有哪几种事件 —— 清单上写的那几种之外，还有的也报出来。
         eventKinds: Array.from(eventKinds.entries()).map(([kind, entry]) => ({
@@ -3444,9 +3576,48 @@ function createShopeeAnalyticsRouter({
           shopsWithBi: biLatest.length,
           shopsWithHealth: healthReadings.length,
           returnCount: returnSummary.reduce((sum, row) => sum + row.returnCount, 0),
+          returnRefundCny: returnRefundCnyTotal,
+          voucherCount: vouchers.length,
+          voucherUsed: voucherUsedTotal,
+          discountCount: discounts.length,
+          discountOngoing: discounts.filter(row => row.status === 'ongoing').length,
           eventCount: events.length,
+          fx: fxMeta(rateMap, fxMissing),
         },
       });
+    } catch (error) { next(error); }
+  });
+
+  /**
+   * 优惠券 / 折扣活动的完整适用商品清单（点开时再取）。
+   *
+   * ★ 主接口里每张券 / 每个活动只带「多少个商品」计数与示例；
+   *   券明细 1,894 行、折扣明细 6,492 行，一次全塞进去太重。
+   *   这里按店铺 + 券/活动编号取完整清单，权限口径与 /erp-capability 一致。
+   */
+  router.get('/erp-capability/items', async (req, res, next) => {
+    try {
+      if (!db || typeof db.query !== 'function') {
+        throw scopeError('ERP_CAPABILITY_UNAVAILABLE', 'Promotion detail storage is unavailable', 503);
+      }
+      const kind = String(req.query.kind || '');
+      if (kind !== 'voucher' && kind !== 'discount') {
+        throw scopeError('ERP_ITEM_KIND_INVALID', 'kind must be voucher or discount', 400);
+      }
+      const shopId = Number(req.query.shop_id);
+      const targetId = String(req.query.id || '').trim();
+      if (!Number.isFinite(shopId) || !shopId || !targetId) {
+        throw scopeError('ERP_ITEM_TARGET_REQUIRED', 'shop_id and id are required', 400);
+      }
+      const shops = await queryRepository.listShops({ activeOnly: false });
+      const visible = !req.auth || !req.auth.enabled || req.auth.role === ROLE_SUPER_ADMIN
+        ? new Set(shops.map(row => row.shopId))
+        : new Set(req.auth.shopIds);
+      const allowed = visible.has(shopId) ? [shopId] : [];
+      const items = kind === 'voucher'
+        ? await listVoucherItemsForErp(db, { shopIds: allowed, shopId, voucherId: targetId })
+        : await listDiscountItemsForErp(db, { shopIds: allowed, shopId, discountId: targetId });
+      res.json({ kind, shopId, id: targetId, items });
     } catch (error) { next(error); }
   });
 
@@ -3595,7 +3766,7 @@ function createShopeeAnalyticsRouter({
       ];
 
       // 明细补全后会翻页采集，页面一次拿到足够多的条目才能呈现完整。
-      const events = await shopHealthRepository.listEvents({ shopIds: allowed, limit: 5000 });
+      const events = await shopHealthRepository.listEvents({ shopIds: allowed, limit: null });
       // 明细有没有、是哪几种，摆在页面上 —— 「平台这次没给」和
       // 「我们没抓」不能靠读者点开每一格去猜。
       const detailSummary = [

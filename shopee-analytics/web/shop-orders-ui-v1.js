@@ -47,6 +47,14 @@
     return number.toLocaleString('zh-CN', { maximumFractionDigits: 0 });
   }
 
+  /** 人民币合计：后端按当前汇率把各币种折算后相加（summary.gmvCny / aovCny）。 */
+  function formatCny(value) {
+    if (isMissing(value)) return '—';
+    const number = Number(value);
+    if (!Number.isFinite(number)) return '—';
+    return `¥${number.toLocaleString('zh-CN', { maximumFractionDigits: 2 })}`;
+  }
+
   /** 金额显示：换算值由后端随接口返回，这里只按用户选的口径呈现。 */
   function moneyHtml(amount, currency, cnyAmount, digits = 0) {
     const fx = window.FxUi;
@@ -147,11 +155,20 @@
     const summary = (data && data.summary) || {};
     const currencies = (data && data.byCurrency) || [];
 
+    // ★ 有金额 / 无金额订单数（ordersWithAmount / ordersWithoutAmount）——
+    //   以前只在无金额 > 0 时用后者写提示，前者一直没摆出来；这里挂在「订单总数」卡副行。
+    const amountSub = isMissing(summary.ordersWithAmount) ? ''
+      : `有金额 ${formatNumber(summary.ordersWithAmount)} 单`
+        + (Number(summary.ordersWithoutAmount) > 0 ? ` · 无金额 ${formatNumber(summary.ordersWithoutAmount)} 单` : '');
+    // ★ 每张卡都带一行副说明（占订单比 / 分母），四张卡结构与高度对齐，
+    //   不再出现「有金额…」一张卡有副行、其余三张空着的情况。
+    const totalOrders = Number(summary.orders) || 0;
+    const share = count => (totalOrders > 0 ? `${(((Number(count) || 0) / totalOrders) * 100).toFixed(1)}%` : '—');
     const cards = [
-      { label: '订单总数', value: formatNumber(summary.orders) },
-      { label: '已付款', value: formatNumber(summary.paidOrders) },
-      { label: '已取消', value: formatNumber(summary.cancelledOrders) },
-      { label: '取消率', value: isMissing(summary.cancelRate) ? '—' : `${summary.cancelRate}%` },
+      { label: '订单总数', value: formatNumber(summary.orders), sub: amountSub },
+      { label: '已付款', value: formatNumber(summary.paidOrders), sub: `占订单 ${share(summary.paidOrders)}` },
+      { label: '已取消', value: formatNumber(summary.cancelledOrders), sub: `占订单 ${share(summary.cancelledOrders)}` },
+      { label: '取消率', value: isMissing(summary.cancelRate) ? '—' : `${summary.cancelRate}%`, sub: '已取消 ÷ 订单总数' },
     ];
 
     // ★ 两组渲染：订单量指标一行、营业额指标一行，各自铺满容器。
@@ -159,16 +176,27 @@
     //   卡片因此竖排成窄条、右侧大片留白 —— 这里改为分组网格。
     const countsHtml = cards.map(card => (
       `<div class="kpi"><span class="label">${esc(card.label)}</span>`
-      + `<div class="value">${esc(card.value)}</div></div>`
+      + `<div class="value">${esc(card.value)}</div>`
+      + (card.sub ? `<div class="kpi-sub">${esc(card.sub)}</div>` : '')
+      + '</div>'
     )).join('');
 
     // ★ 金额按币种分开 —— 一家店一个货币，加起来没有意义。
+    // ★ 跨币种合计也要有：后端按当前汇率把每个币种折成人民币后相加
+    //   （summary.gmvCny / aovCny）；缺汇率时是 null → 显示「—」，不用 0 顶替。
+    const cnyTotalCard = currencies.length
+      ? `<div class="kpi"><span class="label">营业额合计（折人民币）</span>`
+        + `<div class="value">${esc(formatCny(summary.gmvCny))}</div>`
+        + `<div class="kpi-sub">客单价 ${esc(formatCny(summary.aovCny))}</div>`
+        + `<div class="kpi-sub">各币种按当前汇率折算后相加</div></div>`
+      : '';
     const revenueHtml = currencies.length
       ? currencies.map(row => (
         `<div class="kpi"><span class="label">营业额 · ${esc(row.currency)}</span>`
         + `<div class="value">${moneyHtml(row.amount, row.currency, row.amountCny)}</div>`
+        + `<div class="kpi-sub">订单 ${esc(formatNumber(row.orders))} · 已付款 ${esc(formatNumber(row.paidOrders))}</div>`
         + `<div class="kpi-sub">客单价 ${moneyHtml(row.averageOrderValue, row.currency, row.averageOrderValueCny)}</div></div>`
-      )).join('')
+      )).join('') + cnyTotalCard
       : '<div class="kpi"><span class="label">营业额</span>'
         + '<div class="value">—</div><div class="kpi-sub">没有拿到金额</div></div>';
 
@@ -306,7 +334,7 @@
     if (!host) return;
     const rows = (data && data.rows) || [];
     if (!rows.length) {
-      host.innerHTML = '<tr><td class="empty" colspan="8">这个区间没有订单。</td></tr>';
+      host.innerHTML = '<tr><td class="empty" colspan="9">这个区间没有订单。</td></tr>';
     } else {
       host.innerHTML = rows.map(row => (
         `<tr>
@@ -315,8 +343,10 @@
            <td>${esc(row.shopName || row.shopId)}</td>
            <td><span class="pill ${statusTone(row.orderStatus)}">${esc(statusText(row.orderStatus))}</span></td>
            <td>${esc(formatDateTime(row.createdAt))}</td>
+           <td>${esc(formatDateTime(row.updatedAt))}</td>
            <td class="num">${moneyHtml(row.totalAmount, row.currency, row.totalAmountCny)}</td>
            <td class="num">${esc(formatNumber(row.itemCount))}</td>
+           <td class="num">${esc(formatNumber(row.skuCount))}</td>
          </tr>`
       )).join('');
     }
@@ -525,6 +555,67 @@
         <span class="order-detail-row-label">店铺</span>
         <span class="order-detail-row-value">${esc(shopName || data.shopId || '—')}</span>
       </div>`);
+    // ★ 平台给的订单创建 / 更新时间（unix 秒）—— 后端早已返回 createTime / updateTime，
+    //   弹窗以前没摆出来；按平台原值转 UTC 显示，没给就写「—」。
+    rows.push(`<div class="order-detail-row">
+        <span class="order-detail-row-label">下单时间</span>
+        <span class="order-detail-row-value">${esc(formatUnixDateTime(data.createTime))}</span>
+      </div>`);
+    rows.push(`<div class="order-detail-row">
+        <span class="order-detail-row-label">更新时间</span>
+        <span class="order-detail-row-value">${esc(formatUnixDateTime(data.updateTime))}</span>
+      </div>`);
+
+    // ★ 下面这些字段后端早就返回了，但弹窗一直没渲染 ——
+    //   它们都在订单详情接口里，这里按平台原值摆出来；平台没给就写「—」，不猜。
+    const currency = data.currency || '';
+    const regionCode = data.region ? String(data.region).trim().toUpperCase() : '';
+    const regionText = regionCode
+      ? `${COUNTRY_LABEL[regionCode] || regionCode}${COUNTRY_LABEL[regionCode] ? ` (${regionCode})` : ''}`
+      : '';
+    const payTimeText = data.payTime ? formatUnixDateTime(data.payTime) : '';
+    const fulfillmentFlag = data.fulfillmentFlag ? String(data.fulfillmentFlag) : '';
+    const codText = data.cod === null || data.cod === undefined || data.cod === ''
+      ? '' : (data.cod === true || String(data.cod) === 'true' ? '是（货到付款）' : '否');
+    rows.push(`<div class="order-detail-row">
+        <span class="order-detail-row-label">地区</span>
+        <span class="order-detail-row-value">${esc(regionText || '—')}</span>
+      </div>`);
+    rows.push(`<div class="order-detail-row">
+        <span class="order-detail-row-label">付款时间</span>
+        <span class="order-detail-row-value">${esc(payTimeText || '—')}</span>
+      </div>`);
+    rows.push(`<div class="order-detail-row">
+        <span class="order-detail-row-label">履约方式</span>
+        <span class="order-detail-row-value">${esc(fulfillmentFlag || '—')}</span>
+      </div>`);
+    rows.push(`<div class="order-detail-row">
+        <span class="order-detail-row-label">货到付款</span>
+        <span class="order-detail-row-value">${esc(codText || '—')}</span>
+      </div>`);
+    rows.push(`<div class="order-detail-row">
+        <span class="order-detail-row-label">预估运费</span>
+        <span class="order-detail-row-value">${moneyCell(data.estimatedShippingFee, currency, data.estimatedShippingFeeCny)}</span>
+      </div>`);
+    rows.push(`<div class="order-detail-row">
+        <span class="order-detail-row-label">实际运费</span>
+        <span class="order-detail-row-value">${moneyCell(data.actualShippingFee, currency, data.actualShippingFeeCny)}</span>
+      </div>`);
+    rows.push(`<div class="order-detail-row">
+        <span class="order-detail-row-label">逆向运费</span>
+        <span class="order-detail-row-value">${moneyCell(data.reverseShippingFee, currency, data.reverseShippingFeeCny)}</span>
+      </div>`);
+    const cancelBits = [
+      data.cancelReason ? `取消原因 ${esc(String(data.cancelReason))}` : '',
+      data.cancelBy ? `取消方 ${esc(String(data.cancelBy))}` : '',
+      data.buyerCancelReason ? `买家取消原因 ${esc(String(data.buyerCancelReason))}` : '',
+    ].filter(Boolean);
+    if (cancelBits.length) {
+      rows.push(`<div class="order-detail-row">
+        <span class="order-detail-row-label">取消信息</span>
+        <span class="order-detail-row-value">${cancelBits.join(' · ')}</span>
+      </div>`);
+    }
 
     const carrier = logistics.carrier || '';
     const packages = logistics.packages || [];
@@ -647,6 +738,34 @@
     const incomeRow = income[0] || null;
     const incomeValue = incomeRow && incomeRow.kind !== 'missing' ? incomeRow.value : null;
 
+    // ★ 费用字段不止上面精选的这些 —— 平台 order_income 还会返回商品成本、
+    //   平台运费补贴、各类券、逆向运费税、保障费、分期方案等；
+    //   buildFeeGroups 已把未登记字段放进「其他平台字段」分组，
+    //   以前弹窗只渲染 goodsKeys，其余分组（含「其他平台字段」）整块没显示。
+    //   这里把不在精选清单、也不在「买家付款」清单里的字段全部列出来，
+    //   按平台分组折叠展示，金额行同样带 valueCny（双口径折人民币）。
+    const shownKeys = new Set(goodsKeys.concat(['escrow_amount', 'escrow_amount_after_adjustment']));
+    const buyerShownKeys = new Set([
+      'order_discounted_price', 'buyer_paid_shipping_fee',
+      'voucher_from_shopee', 'voucher_from_seller', 'voucher_from_external_party',
+      'seller_discount', 'order_seller_discount',
+      'payment_promotion', 'credit_card_promotion', 'pix_discount', 'coins',
+      'buyer_service_fee', 'buyer_transaction_fee', 'credit_card_transaction_fee',
+      'buyer_total_amount',
+    ]);
+    const extraFeeGroups = [];
+    for (const group of data.feeGroups || []) {
+      const rest = (group.rows || []).filter(row => !shownKeys.has(row.key) && !buyerShownKeys.has(row.key));
+      if (rest.length) extraFeeGroups.push({ label: group.label, rows: rest });
+    }
+    const extraFeeCount = extraFeeGroups.reduce((sum, group) => sum + group.rows.length, 0);
+    const extraFeeBlock = extraFeeCount
+      ? `<details class="order-detail-more order-detail-fee-extra">
+          <summary>其余平台费用字段（${esc(String(extraFeeCount))} 项：商品成本、运费补贴、各类券、税费、保障、分期等）</summary>
+          ${extraFeeGroups.map(group => renderFeeLineList(group.rows, currency, { title: group.label })).join('')}
+        </details>`
+      : '';
+
     const feeBlock = data.feeStatus && data.feeStatus.ok
       ? renderFeeLineList(pickFeeRows(rows, goodsKeys), currency, {
         highlight: incomeValue === null ? null : formatFeeMoney(incomeValue, currency),
@@ -663,6 +782,7 @@
         <div class="order-detail-card-title">付款信息</div>
         ${renderItemsCompact(data.items || [], currency)}
         ${feeBlock}
+        ${extraFeeBlock}
         <details class="order-detail-more">
           <summary>完整商品明细（逐项价格、折扣与佣金）</summary>
           ${renderItems(data.items || [], currency)}

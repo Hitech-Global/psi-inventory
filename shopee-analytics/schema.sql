@@ -475,6 +475,25 @@ CREATE TABLE IF NOT EXISTS shopee_product_models (
   PRIMARY KEY (shop_id, item_id, model_id)
 );
 
+-- 商品级促销活动（get_item_promotion 的 success_list[].promotion[]）：
+-- 一次同步拿到的活动类型/起止时间/活动价/预留库存；每次同步按商品整组替换。
+-- ★ 同一 promotion_id 会按规格（model_id）分别返回、活动价不同，model_id=0 表示商品级（不限规格）。
+CREATE TABLE IF NOT EXISTS shopee_product_promotions (
+  shop_id BIGINT NOT NULL,
+  item_id BIGINT NOT NULL,
+  promotion_id BIGINT NOT NULL,
+  model_id BIGINT NOT NULL DEFAULT 0,
+  promotion_type TEXT,
+  start_time BIGINT,
+  end_time BIGINT,
+  promotion_staging TEXT,
+  promotion_price NUMERIC(20,6),
+  reserved_stock INTEGER,
+  raw_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+  synced_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (shop_id, item_id, promotion_id, model_id)
+);
+
 CREATE TABLE IF NOT EXISTS shopee_ad_campaigns (
   shop_id BIGINT NOT NULL,
   campaign_id BIGINT NOT NULL,

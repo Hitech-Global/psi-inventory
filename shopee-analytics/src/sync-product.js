@@ -175,6 +175,69 @@ async function fetchModelList({ client, shopId, accessToken, itemId }) {
   return { rows: rows.map(normalizeModel), query, payload };
 }
 
+function normalizePromotion(row) {
+  const promotionId = Number(row && row.promotion_id);
+  if (!Number.isSafeInteger(promotionId) || promotionId <= 0) return null;
+  const priceInfo = Array.isArray(row.promotion_price_info) ? row.promotion_price_info[0] : null;
+  const summary = row.promotion_stock_info_v2 && row.promotion_stock_info_v2.summary_info
+    ? row.promotion_stock_info_v2.summary_info : null;
+  const promotionPrice = priceInfo && priceInfo.promotion_price !== undefined && priceInfo.promotion_price !== null
+    ? Number(priceInfo.promotion_price) : null;
+  const reservedStock = summary && summary.total_reserved_stock !== undefined && summary.total_reserved_stock !== null
+    ? Number(summary.total_reserved_stock) : null;
+  // ★ 同一促销活动会按规格分别返回（带 model_id、活动价不同）；无 model_id 即商品级，记 0。
+  const rawModelId = Number(row.model_id);
+  const modelId = row.model_id !== null && row.model_id !== undefined
+    && Number.isSafeInteger(rawModelId) && rawModelId > 0 ? rawModelId : 0;
+  return {
+    promotionId,
+    modelId,
+    promotionType: row.promotion_type ? String(row.promotion_type) : null,
+    startTime: row.start_time === null || row.start_time === undefined ? null : Number(row.start_time),
+    endTime: row.end_time === null || row.end_time === undefined ? null : Number(row.end_time),
+    staging: row.promotion_staging ? String(row.promotion_staging) : null,
+    promotionPrice: Number.isFinite(promotionPrice) ? promotionPrice : null,
+    reservedStock: Number.isFinite(reservedStock) ? reservedStock : null,
+    raw: row,
+  };
+}
+
+/**
+ * 商品级促销活动（get_item_promotion）：
+ *   入参 item_id_list 分批（每批 50），响应 success_list[].promotion[]。
+ *   ★ 返回 rows:[{ itemId, promotions:[...] }] + 每批原始响应 rawPages（留档可回溯）。
+ *   ★ failure_list 里的商品不产出 row —— 调用方据此跳过替换，不拿「没拉到」当「没有活动」。
+ */
+async function fetchItemPromotions({ client, shopId, accessToken, itemIds, chunkSize = 50 }) {
+  const endpoint = ENDPOINTS.productPromotions;
+  const ids = Array.from(new Set((itemIds || []).map(Number).filter(Number.isSafeInteger)));
+  const rows = [];
+  const rawPages = [];
+  for (let i = 0; i < ids.length; i += chunkSize) {
+    const chunk = ids.slice(i, i + chunkSize);
+    const query = { item_id_list: chunk };
+    const payload = await client.shopRequest({
+      path: endpoint.path,
+      shopId,
+      accessToken,
+      method: endpoint.method,
+      query,
+    });
+    rawPages.push({ query, payload });
+    const response = unwrap(payload);
+    const successList = Array.isArray(response.success_list) ? response.success_list : [];
+    for (const entry of successList) {
+      const itemId = Number(entry && entry.item_id);
+      if (!Number.isSafeInteger(itemId)) continue;
+      const promotions = (Array.isArray(entry.promotion) ? entry.promotion : [])
+        .map(normalizePromotion)
+        .filter(Boolean);
+      rows.push({ itemId, promotions });
+    }
+  }
+  return { rows, rawPages };
+}
+
 module.exports = {
   unwrap,
   summarizeStock,
@@ -182,7 +245,9 @@ module.exports = {
   normalizeItem,
   normalizeBaseInfo,
   normalizeModel,
+  normalizePromotion,
   fetchItemList,
   fetchItemBaseInfo,
   fetchModelList,
+  fetchItemPromotions,
 };

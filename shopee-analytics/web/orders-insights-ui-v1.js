@@ -42,7 +42,13 @@
   /** 单个国家代码 → 标签 HTML（code 徽标 + 中文名）。 */
   function countryTag(code) {
     const c = String(code || '').trim().toUpperCase();
-    if (!c || !COUNTRY_LABEL[c]) return '—';
+    // ★ 没回填国家 / 地区的订单（Shopee 缺 region、TikTok 缺省 / 市）会归到
+    //   「未标注地区」行，countryCode 为 null —— 以前输出一个破折号，在地区榜
+    //   里看着就是「国家列空白」。这里显式标成「? 未标注」并给出原因提示。
+    if (!c || !COUNTRY_LABEL[c]) {
+      return '<span class="orders-country-tag is-unknown" title="订单未回填国家 / 地区（Shopee 缺 region、TikTok 缺省 / 市），已归入「未标注地区」">'
+        + '<b>?</b> 未标注</span>';
+    }
     return `<span class="orders-country-tag" title="${esc(COUNTRY_LABEL[c])}"><b>${esc(c)}</b> ${esc(COUNTRY_LABEL[c])}</span>`;
   }
 
@@ -123,6 +129,32 @@
   }
 
   /**
+   * KPI 卡专用：每个币种一块小方格（金额在上、币种在下）。
+   * ★ 有效销售额 / 客单价是两张宽卡，原币明细若竖排在左侧，
+   *   卡片右侧会空出一大截。改成方格后横向铺满卡片宽度。
+   */
+  function fmtMoneyTilesHtml(map) {
+    if (!map || !Object.keys(map).length) return '—';
+    return '<span class="orders-money-tiles">' + Object.entries(map)
+      .sort((a, b) => b[1] - a[1])
+      .map(([currency, amount]) => `<span class="orders-money-tile"><b>${esc(fmtNumber(amount))}</b><small>${esc(currency)}</small></span>`)
+      .join('') + '</span>';
+  }
+
+  /** 与 fxTotal 同口径，但原币明细用方格铺满。 */
+  function fxTotalKpi(moneyMap, cnyAmount) {
+    const fx = window.FxUi;
+    if (!fx || fx.mode() === 'original') return fmtMoneyTilesHtml(moneyMap);
+    if (cnyAmount === null || cnyAmount === undefined || !Number.isFinite(Number(cnyAmount))) {
+      return '<span class="fx-missing">— <small>未配置汇率</small></span>'
+        + `<span class="fx-original">${fmtMoneyTilesHtml(moneyMap)}</span>`;
+    }
+    const cny = `<span class="fx-cny">¥${esc(fmtNumber(cnyAmount))}</span>`;
+    if (fx.mode() === 'both') return `${cny}<span class="fx-original">${fmtMoneyTilesHtml(moneyMap)}</span>`;
+    return cny;
+  }
+
+  /**
    * 金额合计的显示口径。
    * ★ 换算值由后端给（gmvCny / moneyCny），前端不自己乘汇率。
    *   没汇率时显示「未配置汇率」，原币金额在双显示里仍然保留。
@@ -155,8 +187,8 @@
     ];
     // 金额卡：按币种分开，一行自适应铺满；金额含 HTML（多币种分行 / 换算口径）。
     const moneyCards = [
-      { label: '有效销售额', value: fxTotal(summary.gmvByCurrency, summary.gmvCny), sub: '按币种分开；人民币按当前汇率换算' },
-      { label: '客单价', value: fxTotal(summary.aovByCurrency, summary.aovCny), sub: '销售额 ÷ 有效订单量' },
+      { label: '有效销售额', value: fxTotalKpi(summary.gmvByCurrency, summary.gmvCny), sub: '按币种分开；人民币按当前汇率换算' },
+      { label: '客单价', value: fxTotalKpi(summary.aovByCurrency, summary.aovCny), sub: '销售额 ÷ 有效订单量' },
     ];
     const cardHtml = card => (
       `<div class="kpi"><span class="label">${esc(card.label)}</span>`
@@ -186,16 +218,38 @@
     for (const day of days || []) {
       const key = bucketKey(day.date, granularityMode);
       if (!key) continue;
-      const row = out.get(key) || { key, revenueOrders: 0, revenueUnits: 0, gmvByCurrency: {} };
+      const row = out.get(key) || {
+        key, orders: 0, revenueOrders: 0, cancelOrders: 0, refundOrders: 0,
+        units: 0, revenueUnits: 0, gmvByCurrency: {}, gmvCny: null,
+      };
+      row.orders += Number(day.orders) || 0;
       row.revenueOrders += Number(day.revenueOrders) || 0;
+      row.cancelOrders += Number(day.cancelOrders) || 0;
+      row.refundOrders += Number(day.refundOrders) || 0;
+      row.units += Number(day.units) || 0;
       row.revenueUnits += Number(day.revenueUnits) || 0;
       for (const [currency, amount] of Object.entries(day.gmvByCurrency || {})) {
         row.gmvByCurrency[currency] = Number.isFinite(row.gmvByCurrency[currency])
           ? row.gmvByCurrency[currency] + Number(amount) : Number(amount);
       }
+      // gmvCny 是后端按当前汇率折算好的值：有一天有值就累加，全缺则保持 null。
+      if (day.gmvCny !== null && day.gmvCny !== undefined && Number.isFinite(Number(day.gmvCny))) {
+        row.gmvCny = (row.gmvCny || 0) + Number(day.gmvCny);
+      }
       out.set(key, row);
     }
-    return [...out.values()].sort((a, b) => String(a.key).localeCompare(String(b.key)));
+    const rows = [...out.values()].sort((a, b) => String(a.key).localeCompare(String(b.key)));
+    for (const row of rows) {
+      row.cancelRate = row.orders ? Number(((row.cancelOrders / row.orders) * 100).toFixed(2)) : 0;
+      row.refundRate = row.orders ? Number(((row.refundOrders / row.orders) * 100).toFixed(2)) : 0;
+      // 客单价 = 桶内该币种营收额 ÷ 有效订单数（与 /orders/stats 的逐日口径一致）。
+      row.aovByCurrency = {};
+      for (const [currency, amount] of Object.entries(row.gmvByCurrency)) {
+        row.aovByCurrency[currency] = row.revenueOrders
+          ? Number((Number(amount) / row.revenueOrders).toFixed(2)) : null;
+      }
+    }
+    return rows;
   }
 
   /**
@@ -249,15 +303,55 @@
     // ★ 按月用全历史数据，按日/周用当前筛选区间数据。
     const source = granularity === 'month' && fullHistoryStats ? fullHistoryStats : data;
     const rows = aggregateByGranularity((source && source.byDay) || [], granularity);
+    // ★ 销售额折线按用户当前的汇率口径：
+    //   · 人民币 / 双显口径且后端已给 gmvCny → 画折人民币金额（各币种先折算后相加）；
+    //   · 原文口径或区间内没有任何换算值 → 退回「当日最大币种」并如实标注，不冒充人民币。
+    const fx = window.FxUi;
+    const fxMode = fx && typeof fx.mode === 'function' ? fx.mode() : 'original';
+    const useCny = fxMode !== 'original'
+      && rows.some(row => row.gmvCny !== null && Number.isFinite(Number(row.gmvCny)));
+    const gmvOf = row => {
+      if (useCny) return Number.isFinite(Number(row.gmvCny)) ? Number(row.gmvCny) : 0;
+      const values = Object.values(row.gmvByCurrency || {});
+      return values.length ? Math.max(...values) : 0;
+    };
+    const gmvLabel = useCny ? '销售额（折人民币）' : '销售额（原币口径，仅当日最大币种示意）';
     // 口径提示：按月明确标注"全历史"，与上方近 7 天 KPI 卡区分，避免误读。
     const hint = $('#ordersTrendHint');
     if (hint) {
       if (granularity === 'month') {
         const span = rows.length ? `${rows[0].key} ~ ${rows[rows.length - 1].key}` : '';
-        hint.textContent = `按月汇总 · 全历史订单（${span}）；与上方近 7 天 KPI 口径不同，请勿混读。金额按币种分开，不相加。`;
+        hint.textContent = `按月汇总 · 全历史订单（${span}）；与上方近 7 天 KPI 口径不同，请勿混读。`
+          + (useCny ? '销售额折线按当前汇率折人民币（各币种先折算后相加）。' : '当前为原币口径，销售额折线仅示意的当日最大币种，不跨币种相加。');
+      } else if (useCny) {
+        hint.textContent = '有效订单量按所选粒度汇总；销售额折线按当前汇率折人民币（各币种先折算后相加）；切换日 / 周 / 月只改变横轴聚合，不改数据口径。';
       } else {
-        hint.textContent = '有效订单量按所选粒度汇总；切换日 / 周 / 月只改变横轴聚合，不改数据口径。';
+        hint.textContent = '有效订单量按所选粒度汇总；当前为原币口径，销售额折线仅示意的当日最大币种；切换日 / 周 / 月只改变横轴聚合，不改数据口径。';
       }
+    }
+    // ★ 指标明细表：/orders/stats 按日返回的销量 / 取消 / 退款 / 取消率 / 退款率 /
+    //   每日客单价，以前除了折线只画了有效订单量以外都没用上；
+    //   这里按当前粒度逐行摆出来，数据与折线同源（同一份 rows）。
+    const dailyHost = $('#ordersDailyMetricsBody');
+    if (dailyHost) {
+      dailyHost.innerHTML = !rows.length
+        ? '<tr><td class="empty" colspan="10">这个区间没有订单数据。</td></tr>'
+        : rows.map(row => {
+          const aovCny = row.gmvCny !== null && row.revenueOrders
+            ? row.gmvCny / row.revenueOrders : null;
+          return `<tr>
+            <td class="num">${esc(String(row.key))}</td>
+            <td class="num">${fmtNumber(row.orders)}</td>
+            <td class="num">${fmtNumber(row.revenueOrders)}</td>
+            <td class="num">${fmtNumber(row.revenueUnits)} / ${fmtNumber(row.units)}</td>
+            <td class="num">${fmtNumber(row.cancelOrders)}</td>
+            <td class="num">${fmtNumber(row.refundOrders)}</td>
+            <td class="num">${isMissing(row.cancelRate) ? '—' : row.cancelRate + '%'}</td>
+            <td class="num">${isMissing(row.refundRate) ? '—' : row.refundRate + '%'}</td>
+            <td>${fxTotal(row.gmvByCurrency, row.gmvCny)}</td>
+            <td>${fxTotal(row.aovByCurrency, aovCny)}</td>
+          </tr>`;
+        }).join('');
     }
     if (!rows.length) {
       host.innerHTML = '<div class="orders-trend-empty">这个区间没有订单数据。</div>';
@@ -268,10 +362,7 @@
     const innerW = width - padL - padR;
     const innerH = height - padT - padB;
     const maxOrders = Math.max(1, ...rows.map(row => row.revenueOrders));
-    const maxGmv = Math.max(1, ...rows.map(row => {
-      const values = Object.values(row.gmvByCurrency || {});
-      return values.length ? Math.max(...values) : 0;
-    }));
+    const maxGmv = Math.max(1, ...rows.map(gmvOf));
     const x = i => padL + (rows.length === 1 ? innerW / 2 : (i / (rows.length - 1)) * innerW);
     const yOrders = v => padT + innerH - (v / maxOrders) * innerH;
     const yGmv = v => padT + innerH - (v / maxGmv) * innerH;
@@ -284,11 +375,7 @@
     }).join('');
 
     const orderPts = rows.map((row, i) => `${x(i)},${yOrders(row.revenueOrders)}`).join(' ');
-    const gmvPts = rows.map((row, i) => {
-      const values = Object.values(row.gmvByCurrency || {});
-      const gmv = values.length ? Math.max(...values) : 0;
-      return `${x(i)},${yGmv(gmv)}`;
-    }).join(' ');
+    const gmvPts = rows.map((row, i) => `${x(i)},${yGmv(gmvOf(row))}`).join(' ');
 
     const xLabels = rows.map((row, i) => {
       if (rows.length > 12 && i % Math.ceil(rows.length / 10) !== 0 && i !== rows.length - 1) return '';
@@ -296,16 +383,32 @@
       return `<text x="${x(i)}" y="${height - 16}" text-anchor="middle" fill="#9aa0a6" font-size="10">${esc(label)}</text>`;
     }).join('');
 
+    // 悬停提示：把 /orders/stats 按日返回的全部指标都摆出来（订单/销量/取消/退款/销售额/率）。
+    const tooltipOf = row => {
+      const gmvText = useCny
+        ? (row.gmvCny !== null && Number.isFinite(Number(row.gmvCny)) ? `¥${fmtNumber(row.gmvCny)}` : '未配置汇率')
+        : fmtMoneyMap(row.gmvByCurrency);
+      const cancelRate = row.orders ? ((row.cancelOrders / row.orders) * 100).toFixed(2) : '0.00';
+      const refundRate = row.orders ? ((row.refundOrders / row.orders) * 100).toFixed(2) : '0.00';
+      return `${row.key} · 订单 ${fmtNumber(row.orders)} 单（有效 ${fmtNumber(row.revenueOrders)}）`
+        + ` · 销量 ${fmtNumber(row.revenueUnits)} / ${fmtNumber(row.units)} 件`
+        + ` · 取消 ${fmtNumber(row.cancelOrders)} 单（${cancelRate}%）`
+        + ` · 退款 ${fmtNumber(row.refundOrders)} 单（${refundRate}%）`
+        + ` · 销售额 ${gmvText}`
+        + ` · 客单价 ${fmtMoneyMap(row.aovByCurrency)}`;
+    };
+
     host.innerHTML = `<svg viewBox="0 0 ${width} ${height}" width="100%" height="${height}" role="img" aria-label="订单趋势折线图">
       ${gridLines}
       <polyline points="${orderPts}" fill="none" stroke="#2f6fed" stroke-width="2.5" stroke-linejoin="round"/>
       <polyline points="${gmvPts}" fill="none" stroke="#e8833a" stroke-width="2" stroke-dasharray="5 4" stroke-linejoin="round"/>
-      ${rows.map((row, i) => `<circle cx="${x(i)}" cy="${yOrders(row.revenueOrders)}" r="3" fill="#2f6fed"><title>${esc(row.key)} · ${fmtNumber(row.revenueOrders)} 单</title></circle>`).join('')}
+      ${rows.map((row, i) => `<circle cx="${x(i)}" cy="${yOrders(row.revenueOrders)}" r="3" fill="#2f6fed"><title>${esc(tooltipOf(row))}</title></circle>`).join('')}
+      ${rows.map((row, i) => `<circle cx="${x(i)}" cy="${yOrders(row.revenueOrders)}" r="10" fill="transparent"><title>${esc(tooltipOf(row))}</title></circle>`).join('')}
       ${xLabels}
     </svg>`;
     if (legend) {
       legend.innerHTML = '<span class="orders-trend-legend-item"><i class="dot blue"></i>有效订单量</span>'
-        + '<span class="orders-trend-legend-item"><i class="dot orange"></i>销售额（仅主币种，右轴按比例示意）</span>';
+        + `<span class="orders-trend-legend-item"><i class="dot orange"></i>${esc(gmvLabel)}</span>`;
     }
   }
 
@@ -327,7 +430,7 @@
     panel.classList.remove('hidden');
     const rows = aggregateMonthly((data && data.byDay) || []);
     if (!rows.length) {
-      host.innerHTML = '<tr><td class="empty" colspan="7">全历史没有订单数据。</td></tr>';
+      host.innerHTML = '<tr><td class="empty" colspan="9">全历史没有订单数据。</td></tr>';
       if (info) info.textContent = '共 0 个月';
       return;
     }
@@ -335,15 +438,19 @@
       const moneyCell = fxTotal(row.gmvByCurrency, row.gmvCny);
       const aovCell = fxTotal(row.aovByCurrency, row.aovCny);
       const cancelRate = row.orders ? ((row.cancelOrders / row.orders) * 100).toFixed(2) : '0.00';
+      const refundRate = row.orders ? ((row.refundOrders / row.orders) * 100).toFixed(2) : '0.00';
       // ★ 一行=一个月，聚合了多国金额 —— 首列展示该月涉及的国家标签集合（按真实币种推断）。
+      // ★ 销量列：有效销量 / 全部销量；退款率 = 退款单 ÷ 全部订单，与 KPI 卡同口径。
       return `<tr>
         <td>${countrySetOfCurrencies(row.gmvByCurrency)}</td>
         <td class="num">${esc(row.key)}</td>
         <td class="num">${fmtNumber(row.orders)}</td>
         <td class="num">${fmtNumber(row.revenueOrders)}</td>
+        <td class="num">${fmtNumber(row.revenueUnits)} / ${fmtNumber(row.units)}</td>
         <td>${moneyCell}</td>
         <td>${aovCell}</td>
         <td class="num">${esc(cancelRate)}%</td>
+        <td class="num">${esc(refundRate)}%</td>
       </tr>`;
     }).join('');
     if (info) {
@@ -383,7 +490,7 @@
     if (query) rows = rows.filter(row => String(row.label).toLowerCase().includes(query));
 
     if (!rows.length) {
-      host.innerHTML = `<tr><td class="empty" colspan="8">${level === 'province' ? '省份数据只有 TikTok 订单提供，当前区间没有。' : '这个区间没有订单地区数据。'}</td></tr>`;
+      host.innerHTML = `<tr><td class="empty" colspan="9">${level === 'province' ? '省份数据只有 TikTok 订单提供，当前区间没有。' : '这个区间没有订单地区数据。'}</td></tr>`;
       if (info) info.textContent = '共 0 条';
       return rows;
     }
@@ -395,13 +502,24 @@
         <td class="num">${fmtNumber(row.orders)}</td>
         <td class="num">${fmtNumber(row.units)}</td>
         <td class="num">${fmtNumber(row.revenueOrders)}</td>
+        <td class="num">${fmtNumber(row.cancelledOrders)}</td>
         <td class="num">${moneySummaryText(row)}</td>
         <td class="num">${isMissing(row.cancelRate) ? '—' : row.cancelRate + '%'}</td>
       </tr>`
     )).join('');
     if (info) {
       const cover = (data && data.coverage) || {};
+      // ★ 覆盖率：没标注地区的 Shopee 单、缺省/市的 TikTok 单也报出来 ——
+      //   它们已归到「未标注地区」行，不是丢了，但读者要知道占比。
+      const missingBits = [];
+      if (Number(cover.shopeeWithoutRegion) > 0) {
+        missingBits.push(`Shopee 未标注地区 ${fmtNumber(cover.shopeeWithoutRegion)} 单`);
+      }
+      if (Number(cover.tiktokWithoutDistrict) > 0) {
+        missingBits.push(`TikTok 缺省/市 ${fmtNumber(cover.tiktokWithoutDistrict)} 单`);
+      }
       info.textContent = `共 ${rows.length} 条 · Shopee ${fmtNumber(cover.shopeeOrders)} 单 / TikTok ${fmtNumber(cover.tiktokOrders)} 单`
+        + (missingBits.length ? ` · 未计入具体地区（已归入「未标注地区」）：${missingBits.join('、')}` : ' · 地区字段完整')
         + (level === 'province' ? ' · 省份榜仅 TikTok' : '');
     }
     return rows;
@@ -461,7 +579,7 @@
         });
         marker.on('click', () => {
           // eslint-disable-next-line no-alert
-          window.alert(`${row.label}\n订单 ${fmtNumber(row.orders)} · 销量 ${fmtNumber(row.units)}\n销售额 ${moneySummaryTextPlain(row)}`);
+          window.alert(`${row.label}\n订单 ${fmtNumber(row.orders)} · 销量 ${fmtNumber(row.units)} · 取消 ${fmtNumber(row.cancelledOrders)} 单\n销售额 ${moneySummaryTextPlain(row)}`);
         });
         mapMarkers.push(marker);
       }
@@ -473,6 +591,8 @@
 
   function renderRegions(data) {
     currentRegions = data;
+    // 布局固定「左地图 + 右排名」两栏（左栏 320px 定宽）。排名表不再横向滚动：
+    // 列宽由 index.html 的 colgroup 按内容分配，长文本省略号截断，金额块级分行。
     const rows = renderRank(data);
     renderMap(data, rows);
   }

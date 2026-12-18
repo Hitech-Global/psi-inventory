@@ -321,6 +321,9 @@ class ShopeeShopHealthRepository {
    * The events behind a shop's figures, most recent first.
    */
   async listEvents({ shopIds = null, limit = 200 } = {}) {
+    // ★ limit = null 表示**不截断** —— 传进 SQL 就是 LIMIT NULL（PostgreSQL 里即无上限）。
+    //   绩效页以前只取 200 条（库里实际有 5000+ 条），
+    //   页面上就只显示了一小截；要展示 ERP 拿到的全部事件，就得允许不限量。
     const result = await this.pool.query(
       `SELECT e.shop_id, e.event_date, e.event_kind, e.event_id, e.metric_key,
               e.reason_code, e.order_sn, e.item_id, e.title, e.detail, e.severity
@@ -328,16 +331,18 @@ class ShopeeShopHealthRepository {
        WHERE ($1::bigint[] IS NULL OR e.shop_id = ANY($1::bigint[]))
        ORDER BY e.shop_id, e.event_date DESC, e.event_kind, e.event_id
        LIMIT $2`,
-      [shopIds, limit],
+      [shopIds, limit === undefined ? 200 : limit],
     );
     // ★ 同一笔记录会被反复同步 —— 罚分是「本季度累计」，
     //   平台每次都把整份清单给回来，我们每次都存一遍。
-    //   按 (kind, event_id) 去重，只留最新那次，
+    //   按 (shop, kind, event_id) 去重，只留最新那次，
     //   否则「几笔罚分」会一天一天地涨。
+    // ★ 去重键必须带 shop_id：两家店可能拿到同一个 event_id（平台按主体下发），
+    //   不带店铺会把另一家店的记录吞掉。
     const seen = new Set();
     const rows = [];
     for (const row of result.rows) {
-      const key = `${row.event_kind}|${row.event_id}`;
+      const key = `${row.shop_id}|${row.event_kind}|${row.event_id}`;
       if (seen.has(key)) continue;
       seen.add(key);
       rows.push(row);

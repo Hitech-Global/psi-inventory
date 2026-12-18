@@ -141,7 +141,7 @@ async function loadOrderStats({ pool, shopIds = [], startDate, endDate, timezone
   if (!startDate || !endDate) throw new Error('startDate / endDate are required');
   if (!shopIds.length) return { byDay: [], summary: aggregateOrderStats([]).summary };
   const result = await pool.query(
-    `SELECT (to_timestamp(create_time) AT TIME ZONE $2)::date AS date,
+    `SELECT to_char((to_timestamp(create_time) AT TIME ZONE $2)::date, 'YYYY-MM-DD') AS date,
             order_status, currency, total_amount, raw_json
        FROM shopee_orders
       WHERE shop_id = ANY($1::bigint[])

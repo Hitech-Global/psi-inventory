@@ -188,7 +188,7 @@ function displayNameForRole(role) {
  *   联盟（AMS）归 Affiliate 类，二者不能一个应用通吃。
  */
 const ROLE_CAPABILITIES = Object.freeze({
-  ERP: ['account-health', 'returns', 'penalty', 'punishment', 'listings-with-issues', 'late-orders', 'metric-source'],
+  ERP: ['account-health', 'returns', 'vouchers', 'discounts', 'penalty', 'punishment', 'listings-with-issues', 'late-orders', 'metric-source'],
   // ★ 能拿店铺流量的那个 —— 后台的 Marketing 类。
   STORE_OPS_BRAIN: ['shop-traffic', 'product-traffic'],
   // ★ 联盟类 —— 拿联盟活动、达人、佣金，**拿不到**店铺自然流量。
@@ -490,6 +490,16 @@ const CAPABILITY_ENDPOINTS = Object.freeze({
   returns: {
     path: '/api/v2/returns/get_return_list',
     permissionPool: 'RETURNS',
+  },
+  // ★ 优惠券与折扣活动 —— ERP 应用能拿到，库里也已经有同步的数据。
+  //   以前能力清单里没有登记这两项，页面上就看不到它们。
+  vouchers: {
+    path: '/api/v2/voucher/get_voucher_list',
+    permissionPool: 'VOUCHER',
+  },
+  discounts: {
+    path: '/api/v2/discount/get_discount_list',
+    permissionPool: 'DISCOUNT',
   },
   penalty: {
     path: '/api/v2/account_health/get_penalty_point_history',

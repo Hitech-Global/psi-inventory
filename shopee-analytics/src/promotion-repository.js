@@ -291,6 +291,168 @@ class ShopeePromotionRepository {
   }
 }
 
+/**
+ * ERP 页面读优惠券 / 折扣活动 —— 只读查询，不走写入事务。
+ *
+ * ★ 以前这个文件只有 upsert，没有任何读取方法 ——
+ *   数据明明已经落库（shopee_vouchers / shopee_discounts），
+ *   页面上却完全没有入口。这里把已落库的行读出来给页面展示。
+ */
+function toNumberOrNull(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+async function listVouchersForErp(pool, { shopIds = null, limit = 2000 } = {}) {
+  const result = await pool.query(
+    `SELECT v.shop_id, v.voucher_id, v.voucher_code, v.voucher_name, v.voucher_type, v.reward_type,
+            v.start_time, v.end_time, v.percentage, v.discount_amount, v.max_price, v.min_basket_price,
+            v.usage_quantity, v.current_usage, v.is_admin, v.synced_at,
+            COALESCE(i.item_count, 0)::int AS item_count
+     FROM shopee_vouchers v
+     LEFT JOIN (
+       SELECT shop_id, voucher_id, count(*)::int AS item_count
+       FROM shopee_voucher_items
+       WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))
+       GROUP BY shop_id, voucher_id
+     ) i ON i.shop_id = v.shop_id AND i.voucher_id = v.voucher_id
+     WHERE ($1::bigint[] IS NULL OR v.shop_id = ANY($1::bigint[]))
+     ORDER BY v.end_time DESC NULLS LAST, v.shop_id, v.voucher_id
+     LIMIT $2`,
+    [shopIds, limit],
+  );
+  return (result.rows || []).map(row => ({
+    shopId: Number(row.shop_id),
+    voucherId: String(row.voucher_id),
+    voucherCode: row.voucher_code || null,
+    voucherName: row.voucher_name || null,
+    voucherType: toNumberOrNull(row.voucher_type),
+    rewardType: toNumberOrNull(row.reward_type),
+    startTime: toNumberOrNull(row.start_time),
+    endTime: toNumberOrNull(row.end_time),
+    percentage: toNumberOrNull(row.percentage),
+    discountAmount: toNumberOrNull(row.discount_amount),
+    maxPrice: toNumberOrNull(row.max_price),
+    minBasketPrice: toNumberOrNull(row.min_basket_price),
+    usageQuantity: toNumberOrNull(row.usage_quantity),
+    currentUsage: toNumberOrNull(row.current_usage),
+    isAdmin: row.is_admin === null || row.is_admin === undefined ? null : Boolean(row.is_admin),
+    itemCount: Number(row.item_count) || 0,
+    syncedAt: row.synced_at ? new Date(row.synced_at).toISOString() : null,
+  }));
+}
+
+async function listDiscountsForErp(pool, { shopIds = null, limit = 500 } = {}) {
+  const result = await pool.query(
+    `SELECT d.shop_id, d.discount_id, d.discount_name, d.status, d.start_time, d.end_time, d.source,
+            d.synced_at,
+            COALESCE(s.item_count, 0)::int AS item_count,
+            COALESCE(s.sku_count, 0)::int AS sku_count,
+            COALESCE(s.sample, '[]'::json) AS sample
+     FROM shopee_discounts d
+     LEFT JOIN (
+       SELECT x.shop_id, x.discount_id,
+              count(*)::int AS item_count,
+              count(DISTINCT x.item_id)::int AS sku_count,
+              json_agg(x.sample_row ORDER BY x.item_id, x.model_id) FILTER (WHERE x.rn <= 3) AS sample
+       FROM (
+         SELECT i.shop_id, i.discount_id, i.item_id, i.model_id,
+                json_build_object(
+                  'itemId', i.item_id, 'modelId', i.model_id,
+                  'name', i.raw_json->>'item_name',
+                  'modelName', i.raw_json->>'model_name',
+                  'originalPrice', i.original_price,
+                  'promotionPrice', i.promotion_price,
+                  'normalStock', i.raw_json->>'normal_stock'
+                ) AS sample_row,
+                row_number() OVER (PARTITION BY i.shop_id, i.discount_id ORDER BY i.item_id, i.model_id) AS rn
+         FROM shopee_discount_items i
+         WHERE ($1::bigint[] IS NULL OR i.shop_id = ANY($1::bigint[]))
+       ) x
+       GROUP BY x.shop_id, x.discount_id
+     ) s ON s.shop_id = d.shop_id AND s.discount_id = d.discount_id
+     WHERE ($1::bigint[] IS NULL OR d.shop_id = ANY($1::bigint[]))
+     ORDER BY d.end_time DESC NULLS LAST, d.shop_id, d.discount_id
+     LIMIT $2`,
+    [shopIds, limit],
+  );
+  return (result.rows || []).map(row => ({
+    shopId: Number(row.shop_id),
+    discountId: String(row.discount_id),
+    name: row.discount_name || null,
+    status: row.status || null,
+    startTime: toNumberOrNull(row.start_time),
+    endTime: toNumberOrNull(row.end_time),
+    source: row.source === null || row.source === undefined ? null : String(row.source),
+    itemCount: Number(row.item_count) || 0,
+    skuCount: Number(row.sku_count) || 0,
+    sample: Array.isArray(row.sample) ? row.sample.map(item => ({
+      itemId: toNumberOrNull(item.itemId),
+      modelId: toNumberOrNull(item.modelId),
+      name: item.name || null,
+      modelName: item.modelName || null,
+      originalPrice: toNumberOrNull(item.originalPrice),
+      promotionPrice: toNumberOrNull(item.promotionPrice),
+      normalStock: toNumberOrNull(item.normalStock),
+    })) : [],
+    syncedAt: row.synced_at ? new Date(row.synced_at).toISOString() : null,
+  }));
+}
+
+async function listVoucherItemsForErp(pool, { shopIds = null, shopId = null, voucherId } = {}) {
+  const result = await pool.query(
+    `SELECT vi.shop_id, vi.voucher_id, vi.item_id,
+            p.item_name, p.item_sku, p.item_status
+     FROM shopee_voucher_items vi
+     LEFT JOIN shopee_products p ON p.shop_id = vi.shop_id AND p.item_id = vi.item_id
+     WHERE vi.shop_id::bigint = ANY($1::bigint[])
+       AND vi.shop_id::bigint = $2::bigint
+       AND vi.voucher_id::text = $3
+     ORDER BY vi.item_id
+     LIMIT 2000`,
+    [shopIds, shopId, voucherId],
+  );
+  return (result.rows || []).map(row => ({
+    itemId: toNumberOrNull(row.item_id),
+    itemName: row.item_name || null,
+    itemSku: row.item_sku || null,
+    itemStatus: row.item_status || null,
+  }));
+}
+
+async function listDiscountItemsForErp(pool, { shopIds = null, shopId = null, discountId } = {}) {
+  const result = await pool.query(
+    `SELECT i.shop_id, i.discount_id, i.item_id, i.model_id,
+            i.original_price, i.promotion_price, i.promotion_stock,
+            i.raw_json->>'item_name' AS item_name,
+            i.raw_json->>'model_name' AS model_name,
+            i.raw_json->>'normal_stock' AS normal_stock,
+            i.raw_json->>'purchase_limit' AS purchase_limit,
+            p.item_name AS product_name, p.item_sku
+     FROM shopee_discount_items i
+     LEFT JOIN shopee_products p ON p.shop_id = i.shop_id AND p.item_id = i.item_id
+     WHERE i.shop_id::bigint = ANY($1::bigint[])
+       AND i.shop_id::bigint = $2::bigint
+       AND i.discount_id::text = $3
+     ORDER BY i.item_id, i.model_id
+     LIMIT 5000`,
+    [shopIds, shopId, discountId],
+  );
+  return (result.rows || []).map(row => ({
+    itemId: toNumberOrNull(row.item_id),
+    modelId: toNumberOrNull(row.model_id),
+    itemName: row.item_name || row.product_name || null,
+    modelName: row.model_name || null,
+    itemSku: row.item_sku || null,
+    originalPrice: toNumberOrNull(row.original_price),
+    promotionPrice: toNumberOrNull(row.promotion_price),
+    promotionStock: toNumberOrNull(row.promotion_stock),
+    normalStock: toNumberOrNull(row.normal_stock),
+    purchaseLimit: toNumberOrNull(row.purchase_limit),
+  }));
+}
+
 module.exports = {
   comparableVoucher,
   voucherChangedFields,
@@ -299,4 +461,8 @@ module.exports = {
   groupDiscountRows,
   discountHeaderChanged,
   ShopeePromotionRepository,
+  listVouchersForErp,
+  listDiscountsForErp,
+  listVoucherItemsForErp,
+  listDiscountItemsForErp,
 };

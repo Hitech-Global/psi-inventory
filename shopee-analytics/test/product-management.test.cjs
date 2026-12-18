@@ -349,6 +349,18 @@ test('第二轮：前端有类目/排序/导出/分页/诊断控件，事实与�
   assert.ok(page.includes('RISK_RULES'), '前端要有建议规则库');
   assert.ok(page.includes('建议动作（推测）'), '建议要明确标注是推测');
   assert.ok(page.includes('window.PageSize.mount'), '每页条数走通用组件');
+  assert.ok(page.includes("'图片', '级别', '店铺', '商品'"), '风险诊断表首列要是商品图片');
+  assert.ok(page.includes('${thumbCell(item)}'), '风险诊断图片列复用商品缩略图渲染');
+});
+
+test('第三轮：产品管理三张表居中用 !important 覆盖全局左对齐；风险项带图片', () => {
+  const css = require('fs').readFileSync(require('path').join(__dirname, '..', 'web', 'styles.css'), 'utf8');
+  assert.ok(
+    /#view-products \.content-table th,\s*#view-products \.content-table td\{text-align:center!important;vertical-align:middle\}/.test(css),
+    '三张表要 text-align:center!important 才能压过全局 left!important',
+  );
+  const repo = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'product-management-repository.js'), 'utf8');
+  assert.ok(repo.includes('imageUrls: Array.isArray(row.image_urls) ? row.image_urls : []'), '风险查询要带出 imageUrls');
 });
 
 test('库存认得平台真实对象形状，且未知库存仍为 null', () => {
@@ -373,4 +385,12 @@ test('商品回填脚本：无效 shop-id 必须报错，不能悄悄变成全�
   assert.match(script, /rawShopId === null \? null : Number\(rawShopId\)/);
   assert.match(script, /--shop-id must be a positive integer/);
   assert.match(script, /onlyShopId === null \|\| Number\(shop\.shopId\) === onlyShopId/);
+});
+
+test('分页：下一页/上一页用 pageSize 计算总页数，不能引用已废弃的 PAGE_SIZE', () => {
+  const ui = read('web/product-management-ui-v1.js');
+  // PAGE_SIZE 常量已在第二轮优化中改名为 pageSize；若按钮处理器里残留旧名，
+  // 点击会因 ReferenceError 静默失败（.catch 吞掉），表现为「下一页没反应」。
+  assert.ok(!/\bPAGE_SIZE\b/.test(ui), '源码里不得残留未定义的 PAGE_SIZE 常量引用');
+  assert.match(ui, /const pages = Math\.max\(1, Math\.ceil\(\(total \|\| 0\) \/ pageSize\)\);[\s\S]{0,120}if \(page >= pages\) return;/, '下一页必须按 pageSize 算总页数并到末页停住');
 });

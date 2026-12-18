@@ -148,7 +148,11 @@
 
   // ── 卡片 ────────────────────────────────────────────────
   function renderItem(item, currency) {
-    const refundQty = (Number(item.returnedQty) || 0) + (Number(item.returnRequestedQty) || 0);
+    // ★ 逐项区分「已退 / 退货申请 / 取消」件数 —— 以前把 returnedQty + returnRequestedQty
+    //   加成一个「退货 N 件」，且商品行自己的 cancelledQty 没渲染（只显示整单取消件数）。
+    const returnedQty = Number(item.returnedQty) || 0;
+    const requestedQty = Number(item.returnRequestedQty) || 0;
+    const itemCancelledQty = Number(item.cancelledQty) || 0;
     const meta = [];
     if (item.modelName) meta.push(`<span>规格：${esc(item.modelName)}</span>`);
     if (item.sku) meta.push(`<span class="mono">SKU：${esc(item.sku)}</span>`);
@@ -173,7 +177,11 @@
            <span class="order-item-price">${moneyHtml(item.unitPrice, currency, item.unitPriceCny, 0)}</span>
            <span class="order-item-qty">× ${esc(fmtNumber(item.quantity))}</span>
          </div>
-         ${refundQty > 0 ? `<div class="order-item-refund"><span class="pill bad">退货 ${esc(fmtNumber(refundQty))} 件</span></div>` : ''}
+         ${(returnedQty + requestedQty + itemCancelledQty) > 0 ? `<div class="order-item-refund">${[
+           returnedQty > 0 ? `<span class="pill bad">已退 ${esc(fmtNumber(returnedQty))} 件</span>` : '',
+           requestedQty > 0 ? `<span class="pill">退货申请 ${esc(fmtNumber(requestedQty))} 件</span>` : '',
+           itemCancelledQty > 0 ? `<span class="pill">取消 ${esc(fmtNumber(itemCancelledQty))} 件</span>` : '',
+         ].join('')}</div>` : ''}
        </div>`
     );
   }
@@ -211,6 +219,7 @@
            </div>
            <div class="order-card-head-side">
              <span class="order-card-time">下单 ${esc(fmtLocal(row.createdAt))}</span>
+             ${row.updatedAt ? `<span class="order-card-time">更新 ${esc(fmtLocal(row.updatedAt))}</span>` : ''}
            </div>
          </header>
          <div class="order-card-body">

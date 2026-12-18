@@ -76,6 +76,116 @@ function extractVideo(base) {
   };
 }
 
+/** 数字或 null：空串 / 非数字一律视作「没报」，不拿 0 冒充。 */
+function numberOrNull(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+/** 描述块：按原文顺序保留段落与图片（Shopee 新版 extended_description.field_list）。 */
+function extractDescriptionBlocks(base) {
+  const info = (base && base.description_info) || {};
+  const ext = info.extended_description;
+  const blocks = [];
+  if (ext && Array.isArray(ext.field_list)) {
+    for (const field of ext.field_list) {
+      if (!field || typeof field !== 'object') continue;
+      if (field.field_type === 'image') {
+        const url = textOrNull(field.image_info && field.image_info.image_url);
+        if (url && /^https?:\/\//i.test(url)) blocks.push({ type: 'image', url });
+        continue;
+      }
+      const text = typeof field.text === 'string' ? field.text.trim() : '';
+      if (text) blocks.push({ type: 'text', text });
+    }
+  }
+  if (!blocks.length) {
+    const fallback = extractDescription(base);
+    if (fallback) blocks.push({ type: 'text', text: fallback });
+  }
+  return blocks;
+}
+
+/** 价格明细：现价 / 原价 / 划线价（平台给的膨胀价，inflated_price_of_current_price）。 */
+function extractPriceInfo(base) {
+  const list = Array.isArray(base && base.price_info) ? base.price_info : [];
+  return list.map(item => ({
+    currency: textOrNull(item && item.currency),
+    currentPrice: numberOrNull(item && item.current_price),
+    originalPrice: numberOrNull(item && item.original_price),
+    inflatedPrice: numberOrNull(item && item.inflated_price_of_current_price),
+  })).filter(price => price.currentPrice !== null || price.originalPrice !== null || price.inflatedPrice !== null);
+}
+
+/** 物流详情：名称之外，带上是否启用、是否免运费、是否上门取件、预估运费。 */
+function extractLogisticsDetail(base) {
+  const list = Array.isArray(base && base.logistic_info) ? base.logistic_info : [];
+  return list.map(item => {
+    if (!item || typeof item !== 'object') return null;
+    const name = textOrNull(item.logistic_name);
+    if (!name) return null;
+    return {
+      logisticId: numberOrNull(item.logistic_id),
+      name,
+      enabled: item.enabled === true,
+      isFree: item.is_free === true,
+      includePickup: item.include_pickup === true,
+      estimatedShippingFee: numberOrNull(item.estimated_shipping_fee),
+    };
+  }).filter(Boolean);
+}
+
+/** 批发阶梯价：[{ minCount, maxCount, unitPrice }]。 */
+function extractWholesales(base) {
+  const list = Array.isArray(base && base.wholesales) ? base.wholesales : [];
+  return list.map(item => ({
+    minCount: numberOrNull(item && item.min_count),
+    maxCount: numberOrNull(item && item.max_count),
+    unitPrice: numberOrNull(item && item.unit_price),
+  })).filter(entry => entry.unitPrice !== null);
+}
+
+/** 库存细分（stock_info_v2）：卖家仓 / Shopee 仓 / 预留 / 可用 / 在途（可售、运输中）。 */
+function extractStockBreakdown(info) {
+  if (!info || typeof info !== 'object') return null;
+  const sum = list => (Array.isArray(list)
+    ? list.reduce((total, entry) => total + (numberOrNull(entry && entry.stock) || 0), 0)
+    : 0);
+  const summary = info.summary_info && typeof info.summary_info === 'object' ? info.summary_info : {};
+  const advance = info.advance_stock && typeof info.advance_stock === 'object' ? info.advance_stock : {};
+  return {
+    sellerStock: sum(info.seller_stock),
+    shopeeStock: sum(info.shopee_stock),
+    reservedStock: numberOrNull(summary.total_reserved_stock),
+    availableStock: numberOrNull(summary.total_available_stock),
+    advanceSellableStock: numberOrNull(advance.sellable_advance_stock),
+    advanceInTransitStock: numberOrNull(advance.in_transit_advance_stock),
+  };
+}
+
+/** 促销图：promotion_image.image_url_list 取第一张 http(s) 直链。 */
+function extractPromotionImage(base) {
+  const image = base && base.promotion_image;
+  if (!image || typeof image !== 'object') return null;
+  const list = Array.isArray(image.image_url_list) ? image.image_url_list : [];
+  return list.find(url => typeof url === 'string' && /^https?:\/\//i.test(url)) || null;
+}
+
+/** 促销 ID：0 或空都视作「没有活动」。 */
+function extractPromotionId(value) {
+  if (value === null || value === undefined) return null;
+  const text = String(value).trim();
+  return !text || text === '0' ? null : text;
+}
+
+/** 布尔三态：平台没给就是 null，不编造「否」。 */
+function booleanOrNull(value) {
+  if (value === true || value === 1 || value === '1' || value === 'true') return true;
+  if (value === false || value === 0 || value === '0' || value === 'false') return false;
+  return null;
+}
+
 class ProductManagementRepository {
   constructor({ pool }) {
     if (!pool || typeof pool.query !== 'function') throw new Error('pg pool/query adapter is required');
@@ -278,6 +388,7 @@ class ProductManagementRepository {
               p.item_sku,
               p.item_status,
               COALESCE(p.category_name, c.category_name) AS category_name,
+              p.image_urls,
               p.synced_at,
               count(m.model_id) AS sku_count,
               CASE WHEN count(m.stock) = 0 THEN NULL
@@ -291,7 +402,7 @@ class ProductManagementRepository {
          LEFT JOIN shopee_categories c ON c.category_id = p.category_id
         WHERE p.shop_id = ANY($1::bigint[])
         GROUP BY p.shop_id, p.item_id, p.item_name, p.item_sku, p.item_status,
-                 p.category_name, c.category_name, p.synced_at
+                 p.category_name, c.category_name, p.image_urls, p.synced_at
        HAVING count(m.model_id) FILTER (WHERE m.stock = 0) > 0
            OR upper(p.item_status) IN ('BANNED', 'IN_REVIEW', 'PENDING', 'DISPLAY_HIDDEN')
            OR (p.synced_at IS NOT NULL AND p.synced_at < now() - ($2::int * interval '1 day'))
@@ -330,6 +441,7 @@ class ProductManagementRepository {
         itemSku: row.item_sku || null,
         itemStatus: row.item_status || null,
         categoryName: row.category_name || null,
+        imageUrls: Array.isArray(row.image_urls) ? row.image_urls : [],
         syncedAt: row.synced_at ? new Date(row.synced_at).toISOString() : null,
         risks,
       };
@@ -375,7 +487,7 @@ class ProductManagementRepository {
     const iid = Number(itemId);
     if (!ids.length || !Number.isSafeInteger(sid) || !Number.isSafeInteger(iid)) return null;
     if (!ids.includes(sid)) return null;
-    const [productResult, modelsResult] = await Promise.all([
+    const [productResult, modelsResult, promotionsResult] = await Promise.all([
       this.pool.query(
         `SELECT p.shop_id,
                 p.item_id,
@@ -395,33 +507,109 @@ class ProductManagementRepository {
         [sid, iid],
       ),
       this.pool.query(
-        `SELECT model_id, model_name, model_sku, current_price, original_price, stock
+        `SELECT model_id, model_name, model_sku, current_price, original_price, stock, raw_json
            FROM shopee_product_models
           WHERE shop_id = $1 AND item_id = $2
           ORDER BY current_price NULLS LAST, model_id`,
         [sid, iid],
       ),
+      this.pool.query(
+        `SELECT promotion_id, model_id, promotion_type, start_time, end_time, promotion_staging,
+                promotion_price, reserved_stock
+           FROM shopee_product_promotions
+          WHERE shop_id = $1 AND item_id = $2
+          ORDER BY start_time DESC NULLS LAST, promotion_id, model_id`,
+        [sid, iid],
+      ),
     ]);
     const row = productResult.rows[0];
     if (!row) return null;
+
+    // 类目层级路径：shopee_categories 只有父指针，递归向上拼出「大类 > … > 当前类目」。
+    // ★ 单独查（失败不影响详情）：这条仅用于展示可读路径，不是详情存活的必要条件。
+    let categoryPath = [];
+    if (row.category_id !== null && row.category_id !== undefined) {
+      try {
+        const pathResult = await this.pool.query(
+          `WITH RECURSIVE chain AS (
+             SELECT category_id, category_name, parent_category_id, 0 AS depth
+               FROM shopee_categories
+              WHERE category_id = $1
+             UNION ALL
+             SELECT c.category_id, c.category_name, c.parent_category_id, chain.depth + 1
+               FROM shopee_categories c
+               JOIN chain ON c.category_id = chain.parent_category_id
+              WHERE chain.depth < 8
+           )
+           SELECT category_id, category_name FROM chain ORDER BY depth DESC`,
+          [Number(row.category_id)],
+        );
+        categoryPath = (pathResult.rows || [])
+          .filter(item => item && item.category_id !== null && item.category_id !== undefined)
+          .map(item => ({ categoryId: Number(item.category_id), categoryName: textOrNull(item.category_name) }));
+      } catch (error) {
+        categoryPath = [];
+      }
+    }
+
     const raw = row.raw_json && typeof row.raw_json === 'object' ? row.raw_json : {};
     const base = raw.base_info && typeof raw.base_info === 'object' ? raw.base_info : raw;
-    const models = modelsResult.rows.map(model => ({
-      modelId: Number(model.model_id),
-      modelName: model.model_name || null,
-      modelSku: model.model_sku || null,
-      currentPrice: model.current_price === null || model.current_price === undefined ? null : Number(model.current_price),
-      originalPrice: model.original_price === null || model.original_price === undefined ? null : Number(model.original_price),
-      stock: model.stock === null || model.stock === undefined ? null : Number(model.stock),
-    }));
+    const models = modelsResult.rows.map(model => {
+      const modelRaw = model.raw_json && typeof model.raw_json === 'object' ? model.raw_json : {};
+      const modelDimension = modelRaw.dimension && typeof modelRaw.dimension === 'object' ? modelRaw.dimension : {};
+      const modelPreOrder = modelRaw.pre_order && typeof modelRaw.pre_order === 'object' ? modelRaw.pre_order : {};
+      const modelPrice = Array.isArray(modelRaw.price_info) && modelRaw.price_info[0] ? modelRaw.price_info[0] : {};
+      return {
+        modelId: Number(model.model_id),
+        modelName: model.model_name || null,
+        modelSku: model.model_sku || null,
+        currentPrice: model.current_price === null || model.current_price === undefined ? null : Number(model.current_price),
+        originalPrice: model.original_price === null || model.original_price === undefined ? null : Number(model.original_price),
+        stock: model.stock === null || model.stock === undefined ? null : Number(model.stock),
+        // ★ 以下来自规格自己的 raw_json（get_model_list 原样入库）：
+        inflatedPrice: numberOrNull(modelPrice.inflated_price_of_current_price),
+        gtinCode: textOrNull(modelRaw.gtin_code),
+        modelStatus: textOrNull(modelRaw.model_status),
+        hasPromotion: booleanOrNull(modelRaw.has_promotion),
+        promotionId: extractPromotionId(modelRaw.promotion_id),
+        preOrder: modelPreOrder.is_pre_order === true,
+        daysToShip: numberOrNull(modelPreOrder.days_to_ship),
+        weight: numberOrNull(modelRaw.weight),
+        dimension: {
+          length: numberOrNull(modelDimension.package_length),
+          width: numberOrNull(modelDimension.package_width),
+          height: numberOrNull(modelDimension.package_height),
+        },
+        tierIndex: Array.isArray(modelRaw.tier_index) ? modelRaw.tier_index.join(',') : null,
+        stockBreakdown: extractStockBreakdown(modelRaw.stock_info_v2),
+      };
+    });
     const prices = models.map(model => model.currentPrice).filter(value => value !== null && Number.isFinite(value));
     const stocks = models.map(model => model.stock).filter(value => value !== null && Number.isFinite(value));
+    const promotions = (promotionsResult && Array.isArray(promotionsResult.rows) ? promotionsResult.rows : [])
+      .filter(entry => entry && entry.promotion_id !== null && entry.promotion_id !== undefined)
+      .map(entry => ({
+        promotionId: Number(entry.promotion_id),
+        modelId: numberOrNull(entry.model_id) || 0,
+        promotionType: entry.promotion_type || null,
+        startTime: numberOrNull(entry.start_time),
+        endTime: numberOrNull(entry.end_time),
+        staging: entry.promotion_staging || null,
+        promotionPrice: numberOrNull(entry.promotion_price),
+        reservedStock: numberOrNull(entry.reserved_stock),
+      }));
     const brand = base.brand && typeof base.brand === 'object' ? base.brand : {};
     const dimension = base.dimension && typeof base.dimension === 'object' ? base.dimension : {};
     const preOrder = base.pre_order && typeof base.pre_order === 'object' ? base.pre_order : {};
-    const logisticList = Array.isArray(base.logistic_info) ? base.logistic_info : [];
+    const logisticsDetail = extractLogisticsDetail(base);
     const toNumber = value => (value === null || value === undefined || value === '' || !Number.isFinite(Number(value))
       ? null : Number(value));
+    const descriptionBlocks = extractDescriptionBlocks(base);
+    const priceInfo = extractPriceInfo(base);
+    // 划线价：平台给的 inflated price（促销划线价），挑第一条与现价不同的；没有就 null。
+    const inflatedEntry = priceInfo.find(price => price.inflatedPrice !== null && price.currentPrice !== null && price.inflatedPrice !== price.currentPrice)
+      || priceInfo.find(price => price.inflatedPrice !== null) || null;
+    const purchaseLimitInfo = base.purchase_limit_info && typeof base.purchase_limit_info === 'object' ? base.purchase_limit_info : null;
     return {
       shopId: Number(row.shop_id),
       itemId: Number(row.item_id),
@@ -430,10 +618,13 @@ class ProductManagementRepository {
       itemStatus: row.item_status || null,
       categoryId: row.category_id === null || row.category_id === undefined ? null : Number(row.category_id),
       categoryName: row.category_name || null,
+      categoryPath,
       brandName: textOrNull(brand.original_brand_name),
       brandId: toNumber(brand.brand_id),
+      authorisedBrandId: toNumber(base.authorised_brand_id),
       condition: textOrNull(base.condition),
       hasModel: base.has_model === true || base.has_model === 'true' ? true : (base.has_model === false || base.has_model === 'false' ? false : null),
+      defaultModelId: toNumber(base.default_model_id),
       weight: toNumber(base.weight),
       dimension: {
         length: toNumber(dimension.package_length),
@@ -443,16 +634,40 @@ class ProductManagementRepository {
       preOrder: Boolean(preOrder.is_pre_order),
       daysToShip: toNumber(preOrder.days_to_ship),
       hasPromotion: base.has_promotion === true ? true : (base.has_promotion === false ? false : null),
+      promotionId: extractPromotionId(base.promotion_id),
+      promotionImage: extractPromotionImage(base),
+      // get_item_promotion 同步到的活动明细（类型/起止时间/活动价/预留库存/状态）
+      promotions,
       createTime: toNumber(base.create_time),
       updateTime: toNumber(row.update_time) === null ? toNumber(base.update_time) : toNumber(row.update_time),
       syncedAt: row.synced_at ? new Date(row.synced_at).toISOString() : null,
       images: extractImages(base, row.image_urls),
       video: extractVideo(base),
       description: extractDescription(base),
+      descriptionBlocks,
+      descriptionImages: descriptionBlocks.filter(block => block.type === 'image').map(block => block.url),
       attributes: extractAttributes(base),
-      logistics: logisticList
-        .map(item => textOrNull(item && item.logistic_name))
-        .filter(Boolean),
+      logistics: logisticsDetail.map(item => item.name),
+      logisticsDetail,
+      priceInfo,
+      inflatedPrice: inflatedEntry ? {
+        currentPrice: inflatedEntry.currentPrice,
+        inflatedPrice: inflatedEntry.inflatedPrice,
+        currency: inflatedEntry.currency,
+      } : null,
+      // ★ 以下为「已入库但此前前端没展示」的平台字段：
+      gtinCode: textOrNull(base.gtin_code),
+      itemDangerous: booleanOrNull(base.item_dangerous),
+      purchaseLimit: purchaseLimitInfo ? {
+        minPurchaseLimit: toNumber(purchaseLimitInfo.min_purchase_limit),
+        maxPurchaseLimit: toNumber(purchaseLimitInfo.max_purchase_limit),
+      } : null,
+      wholesales: extractWholesales(base),
+      stockBreakdown: extractStockBreakdown(base.stock_info_v2),
+      deboost: booleanOrNull(base.deboost),
+      isFulfillmentByShopee: booleanOrNull(base.is_fulfillment_by_shopee),
+      tag: base.tag && typeof base.tag === 'object' ? base.tag : null,
+      sizeChartId: textOrNull(base.size_chart_id),
       models,
       priceMin: prices.length ? Math.min(...prices) : null,
       priceMax: prices.length ? Math.max(...prices) : null,
