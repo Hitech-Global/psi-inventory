@@ -3662,3 +3662,19 @@ body[data-density="comfortable"] .view-section .panel{margin-bottom:14px}
   body[data-density="comfortable"] .view-section thead th,
   body[data-density="comfortable"] .view-section tbody td{padding-left:9px;padding-right:9px}
 }
+
+/* ★ 广告决策台：移到广告页底部并折叠成摘要条，跟随顶部店铺/日期筛选 */
+.opt-decision-panel{padding:0;overflow:hidden}
+.opt-decision-details>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 18px}
+.opt-decision-details>summary::-webkit-details-marker{display:none}
+.opt-decision-summary-main{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.opt-decision-summary-main strong{font-size:14px}
+.opt-decision-summary-main>strong::before{content:'▸ ';color:var(--ink-3)}
+.opt-decision-details[open] .opt-decision-summary-main>strong::before{content:'▾ '}
+.opt-decision-chip{display:inline-flex;align-items:center;padding:2px 9px;border-radius:999px;font-size:11px;line-height:18px;font-weight:600}
+.opt-decision-chip.warn{background:#fff1ed;color:#c4320a}
+.opt-decision-chip.good{background:#e7f6ec;color:#166534}
+.opt-decision-chip.info{background:#eef4ff;color:#3538cd}
+.opt-decision-range{font-size:11px;color:var(--ink-3)}
+.opt-decision-body{padding:0 18px 16px;border-top:1px solid var(--line)}
+.opt-decision-note{padding:10px 0 0;font-size:11px;color:var(--ink-3)}

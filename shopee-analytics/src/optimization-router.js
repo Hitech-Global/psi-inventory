@@ -119,12 +119,33 @@ function num(value) {
  * 口径说明：这里用 broad（宽归因，含自然单），不是广告直接归因，
  *   所以只能当「线索」，不能当「广告带来的订单」。这一点必须写进口径。
  */
-async function buildAdDecisionBoard({ pool, days, shopIds }) {
-  const windowDays = Number(days) > 0 ? Math.min(Number(days), 365) : 30;
-  const params = [windowDays];
+function parseDateParam(value) {
+  const text = String(value || '').trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : null;
+}
+
+async function buildAdDecisionBoard({ pool, days, shopIds, startDate, endDate }) {
+  const start = parseDateParam(startDate);
+  const end = parseDateParam(endDate);
+  const useRange = Boolean(start && end && start <= end);
+  const rangeDays = useRange
+    ? Math.round((new Date(`${end}T00:00:00Z`) - new Date(`${start}T00:00:00Z`)) / 86400000) + 1
+    : null;
+  const windowDays = useRange
+    ? rangeDays
+    : (Number(days) > 0 ? Math.min(Number(days), 365) : 30);
+  const params = [];
+  let dateClause;
+  if (useRange) {
+    dateClause = 'event_date BETWEEN $1::date AND $2::date';
+    params.push(start, end);
+  } else {
+    dateClause = 'event_date >= (CURRENT_DATE - $1::int)';
+    params.push(windowDays);
+  }
   let shopFilter = '';
   if (Array.isArray(shopIds) && shopIds.length) {
-    shopFilter = ' AND shop_id = ANY($2::bigint[])';
+    shopFilter = ` AND shop_id = ANY(${params.length + 1}::bigint[])`;
     params.push(shopIds);
   }
   const sql = `
@@ -135,7 +156,7 @@ async function buildAdDecisionBoard({ pool, days, shopIds }) {
            SUM(broad_orders)::bigint AS orders,
            SUM(broad_gmv)::float8 AS gmv
       FROM shopee_ad_item_daily
-     WHERE event_date >= (CURRENT_DATE - $1::int)${shopFilter}
+     WHERE ${dateClause}${shopFilter}
      GROUP BY shop_id, item_id
      HAVING SUM(expense) > 0`;
   let rows = [];
@@ -171,6 +192,9 @@ async function buildAdDecisionBoard({ pool, days, shopIds }) {
     .slice(0, 20);
   return {
     windowDays,
+    windowStart: useRange ? start : null,
+    windowEnd: useRange ? end : null,
+    shopIds: Array.isArray(shopIds) ? shopIds : [],
     itemCount: enriched.length,
     waste,
     scale,
@@ -191,34 +215,103 @@ async function buildAdDecisionBoard({ pool, days, shopIds }) {
  * P1-① 设置变更回溯：哪些 campaign 最近频繁改设置。
  * 数据来自 shopee_ad_campaign_setting_history（observed_at 时间戳）。
  */
-async function buildSettingChanges({ pool, days }) {
-  const windowDays = Number(days) > 0 ? Math.min(Number(days), 365) : 30;
+async function buildSettingChanges({ pool, days, shopIds, startDate, endDate }) {
+  const start = parseDateParam(startDate);
+  const end = parseDateParam(endDate);
+  const useRange = Boolean(start && end && start <= end);
+  const windowDays = useRange
+    ? Math.round((new Date(`${end}T00:00:00Z`) - new Date(`${start}T00:00:00Z`)) / 86400000) + 1
+    : (Number(days) > 0 ? Math.min(Number(days), 365) : 30);
+  const params = [];
+  let dateFilter;
+  if (useRange) {
+    dateFilter = 'observed_at >= $1::date AND observed_at < ($2::date + 1)';
+    params.push(start, end);
+  } else {
+    dateFilter = 'observed_at >= (now() - $1::int * interval \'1 day\')';
+    params.push(windowDays);
+  }
+  let shopFilter = '';
+  if (Array.isArray(shopIds) && shopIds.length) {
+    shopFilter = ` AND shop_id = ANY($${params.length + 1}::bigint[])`;
+    params.push(shopIds);
+  }
   try {
+    // ★ 只统计相邻快照之间「真的变了」的次数：
+    //   设置同步每次都会写一条历史快照，count(*) 会把快照条数当成变更次数
+    //   （实测某 campaign 958 条快照其实只有 1 种配置、一次没改）。
     const result = await pool.query(
-      `SELECT shop_id, campaign_id,
-              count(*)::int AS changes,
-              max(observed_at) AS last_change,
-              min(observed_at) AS first_change
-         FROM shopee_ad_campaign_setting_history
-        WHERE observed_at >= (now() - $1::int * interval '1 day')
+      `WITH base AS (
+         SELECT shop_id, campaign_id, observed_at, status, bidding_method, campaign_budget, target_roas,
+                COALESCE(raw_json->'manual_bidding_info'->>'enhanced_cpc', '') AS enhanced_cpc,
+                CASE WHEN jsonb_typeof(raw_json->'manual_bidding_info'->'selected_keywords') = 'array'
+                     THEN jsonb_array_length(raw_json->'manual_bidding_info'->'selected_keywords')
+                     ELSE 0 END AS keyword_count
+           FROM shopee_ad_campaign_setting_history
+          WHERE ${dateFilter}${shopFilter}
+       ),
+       marked AS (
+         SELECT b.*,
+                ROW_NUMBER() OVER w AS rn,
+                LAG(status) OVER w AS p_status,
+                LAG(bidding_method) OVER w AS p_bidding_method,
+                LAG(campaign_budget) OVER w AS p_campaign_budget,
+                LAG(target_roas) OVER w AS p_target_roas,
+                LAG(enhanced_cpc) OVER w AS p_enhanced_cpc,
+                LAG(keyword_count) OVER w AS p_keyword_count
+           FROM base b
+         WINDOW w AS (PARTITION BY shop_id, campaign_id ORDER BY observed_at)
+       ),
+       diffed AS (
+         SELECT *,
+                (rn > 1 AND (
+                   status IS DISTINCT FROM p_status
+                   OR bidding_method IS DISTINCT FROM p_bidding_method
+                   OR campaign_budget IS DISTINCT FROM p_campaign_budget
+                   OR target_roas IS DISTINCT FROM p_target_roas
+                   OR enhanced_cpc IS DISTINCT FROM p_enhanced_cpc
+                   OR keyword_count IS DISTINCT FROM p_keyword_count
+                )) AS changed,
+                trim(both ',' FROM concat_ws(',',
+                  CASE WHEN rn > 1 AND status IS DISTINCT FROM p_status THEN 'status' END,
+                  CASE WHEN rn > 1 AND bidding_method IS DISTINCT FROM p_bidding_method THEN 'biddingMethod' END,
+                  CASE WHEN rn > 1 AND campaign_budget IS DISTINCT FROM p_campaign_budget THEN 'campaignBudget' END,
+                  CASE WHEN rn > 1 AND target_roas IS DISTINCT FROM p_target_roas THEN 'targetRoas' END,
+                  CASE WHEN rn > 1 AND enhanced_cpc IS DISTINCT FROM p_enhanced_cpc THEN 'enhancedCpc' END,
+                  CASE WHEN rn > 1 AND keyword_count IS DISTINCT FROM p_keyword_count THEN 'selectedKeywordCount' END
+                )) AS changed_fields
+           FROM marked
+       )
+       SELECT shop_id, campaign_id,
+              count(*) FILTER (WHERE changed)::int AS changes,
+              count(*)::int AS snapshots,
+              max(observed_at) FILTER (WHERE changed) AS last_change,
+              min(observed_at) FILTER (WHERE changed) AS first_change,
+              (array_agg(changed_fields ORDER BY observed_at DESC) FILTER (WHERE changed))[1] AS last_changed_fields
+         FROM diffed
         GROUP BY shop_id, campaign_id
-        ORDER BY changes DESC
-        LIMIT 50`, [windowDays]);
+       HAVING count(*) FILTER (WHERE changed) > 0
+        ORDER BY changes DESC, last_change DESC NULLS LAST
+        LIMIT 50`, params);
     return {
       windowDays,
+      windowStart: useRange ? start : null,
+      windowEnd: useRange ? end : null,
       grade: 'A',
       source: 'shopee_ad_campaign_setting_history',
       campaigns: (result.rows || []).map(r => ({
         shopId: Number(r.shop_id),
         campaignId: Number(r.campaign_id),
         changes: num(r.changes),
+        snapshots: num(r.snapshots),
+        lastChangedFields: r.last_changed_fields ? String(r.last_changed_fields).split(',').filter(Boolean) : [],
         firstChangeAt: r.first_change ? new Date(r.first_change).toISOString() : null,
         lastChangeAt: r.last_change ? new Date(r.last_change).toISOString() : null,
       })),
-      hint: '频繁改设置的 campaign，效果对比要小心：改价/改预算前后不是一个口径。',
+      hint: '按相邻快照真实变化的字段统计（不是快照条数）。频繁改设置的 campaign，效果对比要小心：改价/改预算前后不是一个口径。',
     };
   } catch (_) {
-    return { windowDays, grade: 'A', source: 'shopee_ad_campaign_setting_history', campaigns: [], unavailable: true };
+    return { windowDays, windowStart: useRange ? start : null, windowEnd: useRange ? end : null, grade: 'A', source: 'shopee_ad_campaign_setting_history', campaigns: [], unavailable: true };
   }
 }
 
@@ -389,14 +482,20 @@ function createOptimizationRouter({ pool, queryRepository }) {
   // P1-① 广告决策台：浪费花费榜 + 放量候选
   router.get('/optimization/ad-decision/waste-scale', async (req, res, next) => {
     try {
-      res.json(await buildAdDecisionBoard({ pool, days: req.query.days, shopIds: parseShopIds(req) }));
+      res.json(await buildAdDecisionBoard({
+        pool, days: req.query.days, shopIds: parseShopIds(req),
+        startDate: req.query.start_date, endDate: req.query.end_date,
+      }));
     } catch (error) { next(error); }
   });
 
   // P1-① 设置变更回溯
   router.get('/optimization/ad-decision/settings', async (req, res, next) => {
     try {
-      res.json(await buildSettingChanges({ pool, days: req.query.days }));
+      res.json(await buildSettingChanges({
+        pool, days: req.query.days, shopIds: parseShopIds(req),
+        startDate: req.query.start_date, endDate: req.query.end_date,
+      }));
     } catch (error) { next(error); }
   });
 

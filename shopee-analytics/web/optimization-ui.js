@@ -163,56 +163,105 @@
     return `<td>${fmtMoney(row.expenseCny)}<div class="opt-kpi-note">${original}</div></td>`;
   }
 
-  function decisionHtml(board, settings) {
-    const wasteRows = (board.waste || []).map(r =>
+  function decisionFilterContext() {
+    const shopValue = document.getElementById('shopSelect')?.value || '';
+    const shopId = Number(shopValue);
+    const startDate = document.getElementById('startDate')?.value || '';
+    const endDate = document.getElementById('endDate')?.value || '';
+    return {
+      shopIds: Number.isInteger(shopId) && shopId > 0 ? [shopId] : [],
+      startDate: /^\d{4}-\d{2}-\d{2}$/.test(startDate) ? startDate : '',
+      endDate: /^\d{4}-\d{2}-\d{2}$/.test(endDate) ? endDate : '',
+    };
+  }
+
+  function decisionQueryString(ctx) {
+    const params = new URLSearchParams();
+    if (ctx.shopIds.length) params.set('shop_ids', ctx.shopIds.join(','));
+    if (ctx.startDate && ctx.endDate) {
+      params.set('start_date', ctx.startDate);
+      params.set('end_date', ctx.endDate);
+    } else {
+      params.set('days', '30');
+    }
+    return params.toString();
+  }
+
+  const SETTING_FIELD_LABELS = {
+    status: '状态', biddingMethod: '竞价方式', campaignBudget: '日预算',
+    targetRoas: 'Target ROAS', enhancedCpc: '增强 CPC', selectedKeywordCount: '关键词数',
+  };
+
+  function decisionHtml(board, settings, ctx) {
+    const rangeLabel = board.windowStart && board.windowEnd
+      ? `${board.windowStart} → ${board.windowEnd}（${board.windowDays} 天）`
+      : `近 ${board.windowDays} 天`;
+    const scopeLabel = board.shopIds && board.shopIds.length
+      ? `店铺 ${board.shopIds.join('、')}`
+      : '全部店铺';
+    const wasteList = board.waste || [];
+    const scaleList = board.scale || [];
+    const settingList = settings.campaigns || [];
+    const wasteRows = wasteList.map(r =>
       `<tr><td>${esc(r.shopId)}</td><td>${esc(r.itemId)}</td>${moneyCell(r)}<td>${fmtNum(r.clicks)}</td><td>${fmtNum(r.orders)}</td></tr>`
-    ).join('') || `<tr><td colspan="5" class="empty">近 ${board.windowDays} 天没有「花了钱零订单」的商品。</td></tr>`;
-    const scaleRows = (board.scale || []).map(r =>
+    ).join('') || `<tr><td colspan="5" class="empty">${esc(rangeLabel)}没有「花了钱零订单」的商品。</td></tr>`;
+    const scaleRows = scaleList.map(r =>
       `<tr><td>${esc(r.shopId)}</td><td>${esc(r.itemId)}</td><td>${r.roas.toFixed(2)}</td>${moneyCell(r)}<td>${fmtNum(r.orders)}</td></tr>`
-    ).join('') || `<tr><td colspan="5" class="empty">近 ${board.windowDays} 天没有 ROAS ≥ 3 的商品。</td></tr>`;
+    ).join('') || `<tr><td colspan="5" class="empty">${esc(rangeLabel)}没有 ROAS ≥ 3 的商品。</td></tr>`;
     const missingCurrencies = (board.fx && board.fx.missingCurrencies) || [];
     const missingNote = missingCurrencies.length
       ? `<div class="opt-kpi-note">未配置汇率：${missingCurrencies.map(esc).join('、')}（这些币种的花费未折算，显示原币）</div>`
       : '';
-    const settingRows = (settings.campaigns || []).slice(0, 10).map(r =>
-      `<tr><td>${esc(r.shopId)}</td><td>${esc(r.campaignId)}</td><td>${r.changes}</td><td>${r.lastChangeAt ? esc(r.lastChangeAt.slice(0, 10)) : '—'}</td></tr>`
-    ).join('') || '<tr><td colspan="4" class="empty">近 30 天没有频繁改设置的广告组。</td></tr>';
-    return `<section class="panel opt-panel" id="optDecisionPanel">
-      <div class="panel-head">
-        <div>
-          <h2>广告决策台 · 可执行清单</h2>
-          <p>从近 ${board.windowDays} 天商品广告数据里直接挑出该停、该放量的商品。宽归因口径，只当线索，不当广告归因。</p>
+    const settingRows = settingList.slice(0, 10).map(r => {
+      const fields = (r.lastChangedFields || []).map(key => SETTING_FIELD_LABELS[key] || key).join('、');
+      return `<tr><td>${esc(r.shopId)}</td><td>${esc(r.campaignId)}</td><td>${r.changes}</td><td>${r.snapshots == null ? '—' : r.snapshots}</td><td>${r.lastChangeAt ? esc(r.lastChangeAt.slice(0, 10)) : '—'}</td><td>${esc(fields || '—')}</td></tr>`;
+    }).join('') || `<tr><td colspan="6" class="empty">${esc(rangeLabel)}没有实际发生设置变更的 Campaign。</td></tr>`;
+    return `<section class="panel opt-panel opt-decision-panel" id="optDecisionPanel">
+      <details class="opt-decision-details">
+        <summary class="opt-decision-summary">
+          <span class="opt-decision-summary-main">
+            <strong>广告决策台 · 可执行清单</strong>
+            <span class="opt-decision-chip warn">浪费花费 ${wasteList.length}</span>
+            <span class="opt-decision-chip good">放量候选 ${scaleList.length}</span>
+            <span class="opt-decision-chip info">设置变更 ${settingList.length}</span>
+          </span>
+          <span class="opt-decision-range">${esc(rangeLabel)} · ${esc(scopeLabel)} · 点击展开</span>
+        </summary>
+        <div class="opt-decision-body">
+          <div class="opt-decision-note">宽归因口径，只当线索，不当广告归因。来源等级 <b>A</b> · shopee_ad_item_daily · 随顶部店铺/日期筛选。</div>
+          <div class="opt-two-col">
+            <div>
+              <div class="opt-subhead waste">浪费花费榜 · 建议暂停/降出价</div>
+              <div class="table-wrap"><table><thead><tr><th>店铺</th><th>商品</th><th>花费（折人民币）</th><th>点击</th><th>订单</th></tr></thead><tbody>${wasteRows}</tbody></table></div>
+            </div>
+            <div>
+              <div class="opt-subhead scale">放量候选 · ROAS ≥ 3</div>
+              <div class="table-wrap"><table><thead><tr><th>店铺</th><th>商品</th><th>ROAS</th><th>花费（折人民币）</th><th>订单</th></tr></thead><tbody>${scaleRows}</tbody></table></div>
+            </div>
+          </div>
+          <div class="opt-subhead">设置变更回溯 · 实际发生变更的 Campaign</div>
+          <div class="table-wrap"><table><thead><tr><th>店铺</th><th>Campaign</th><th>实际变更次数</th><th>快照数</th><th>最近变更</th><th>变更字段</th></tr></thead><tbody>${settingRows}</tbody></table></div>
+          ${missingNote}
+          <div class="opt-limitation-inline">${esc(board.limitations[0])} ${esc(settings.hint)}</div>
         </div>
-        <span class="opt-grade">来源等级 <b>A</b> · shopee_ad_item_daily</span>
-      </div>
-      <div class="opt-two-col">
-        <div>
-          <div class="opt-subhead waste">浪费花费榜 · 建议暂停/降出价</div>
-          <div class="table-wrap"><table><thead><tr><th>店铺</th><th>商品</th><th>花费（折人民币）</th><th>点击</th><th>订单</th></tr></thead><tbody>${wasteRows}</tbody></table></div>
-        </div>
-        <div>
-          <div class="opt-subhead scale">放量候选 · ROAS ≥ 3</div>
-          <div class="table-wrap"><table><thead><tr><th>店铺</th><th>商品</th><th>ROAS</th><th>花费（折人民币）</th><th>订单</th></tr></thead><tbody>${scaleRows}</tbody></table></div>
-        </div>
-      </div>
-      <div class="opt-subhead">设置变更回溯 · 频繁改设置的广告组</div>
-      <div class="table-wrap"><table><thead><tr><th>店铺</th><th>广告组</th><th>变更次数</th><th>最近变更</th></tr></thead><tbody>${settingRows}</tbody></table></div>
-      ${missingNote}
-      <div class="opt-limitation-inline">${esc(board.limitations[0])} ${esc(settings.hint)}</div>
+      </details>
     </section>`;
   }
 
   async function loadDecisionBoard(force) {
     const host = document.getElementById('optDecisionHost');
     if (!host) return;
-    if (host.dataset.loaded && !force) return;
+    const ctx = decisionFilterContext();
+    const query = decisionQueryString(ctx);
+    if (host.dataset.loaded && host.dataset.key === query && !force) return;
     try {
       const [board, settings] = await Promise.all([
-        getJson(`${BASE}/optimization/ad-decision/waste-scale`),
-        getJson(`${BASE}/optimization/ad-decision/settings`),
+        getJson(`${BASE}/optimization/ad-decision/waste-scale?${query}`),
+        getJson(`${BASE}/optimization/ad-decision/settings?${query}`),
       ]);
-      host.innerHTML = decisionHtml(board, settings);
+      host.innerHTML = decisionHtml(board, settings, ctx);
       host.dataset.loaded = '1';
+      host.dataset.key = query;
     } catch (error) {
       host.innerHTML = `<section class="panel opt-panel"><div class="opt-notice warn"><div class="opt-notice-title">广告决策台读取失败</div><div class="opt-notice-body">${esc(error.message)}</div></div></section>`;
     }
@@ -223,7 +272,8 @@
     if (!view || document.getElementById('optDecisionHost')) return;
     const host = document.createElement('div');
     host.id = 'optDecisionHost';
-    view.insertBefore(host, view.firstChild);
+    // ★ 放到 Product Card / 各广告页签之后，折叠为摘要条：不占首屏，也不脱离顶部店铺和日期筛选。
+    view.appendChild(host);
   }
 
   // ── P1-② 费用闭环（orders 视图）────────────────────────────
@@ -437,6 +487,17 @@
   }
 
   window.addEventListener('shopee:view-changed', onViewChanged);
+
+  // 决策台跟随顶部店铺 / 日期筛选：变更时按新条件重新读取（同一条件缓存复用）。
+  function refreshDecisionOnFilterChange() {
+    if (!document.getElementById('optDecisionHost')) return;
+    if (document.getElementById('view-ads')?.classList.contains('hidden')) return;
+    loadDecisionBoard(false).catch(() => {});
+  }
+  window.addEventListener('shopee-date-range-changed', refreshDecisionOnFilterChange);
+  document.addEventListener('change', event => {
+    if (event.target && event.target.id === 'shopSelect') refreshDecisionOnFilterChange();
+  });
 
   // app.js 可能在 optimization-ui.js 之后才完成首屏 switchView，
   // 也可能之前就已经切到默认视图 —— 两种都覆盖：DOMContentLoaded 后再探测一次。
