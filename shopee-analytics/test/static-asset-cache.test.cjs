@@ -115,5 +115,30 @@ function testRealCacheHeaders() {
   });
 }
 
+// ── 回归：HTML 里写死的旧 ?v= 也必须换成当前运行版本 ─────────────────
+//   旧实现只识别「不带查询串」的 src/href，于是像
+//   `/shop-content-ui-v1.js?v=20261218-all-fields` 这样的引用永远拿不到
+//   assetVersion —— 浏览器按 immutable 缓存旧脚本一年，后端修好了页面
+//   还是旧行为（内容页「未配置汇率」即由此复现）。
+function testHardCodedVersionIsReplaced() {
+  const { versionLocalAssets } = require('../src/standalone-server');
+  const html = [
+    '<link rel="stylesheet" href="/styles.css?v=20261218-all-fields">',
+    '<script src="/shop-content-ui-v1.js?v=20261218-all-fields" defer></script>',
+    '<script src="/app.js?v=old"></script>',
+    '<script src="/plain.js"></script>',
+    '<script src="https://cdn.example.com/x.js?v=1"></script>',
+  ].join('\n');
+  const out = versionLocalAssets(html, 'run42');
+  assert.ok(out.includes('/styles.css?v=run42"'), '写死版本号的样式必须替换为运行版本');
+  assert.ok(out.includes('/shop-content-ui-v1.js?v=run42"'), '写死版本号的脚本必须换成运行版本 —— 否则浏览器一年都拿旧 JS');
+  assert.ok(out.includes('/app.js?v=run42"'));
+  assert.ok(out.includes('/plain.js?v=run42"'));
+  assert.ok(!out.includes('20261218-all-fields'), '旧版本号不能残留在 URL 中');
+  assert.ok(!out.includes('?v=run42?v='), '不能拼出双重查询串');
+  assert.ok(out.includes('https://cdn.example.com/x.js?v=1'), '外链资源不该被改写');
+}
+testHardCodedVersionIsReplaced();
+
 testSourceContract();
 testRealCacheHeaders();

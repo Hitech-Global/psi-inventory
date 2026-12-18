@@ -94,6 +94,21 @@ function writeScriptRevision(html, revision) {
   return out;
 }
 
+/**
+ * Give every local script / stylesheet in the page the running version.
+ *
+ * ★ 引用里可能已经写死旧版本号（例如 `?v=20261218-all-fields`）。
+ *   只给不带查询串的引用补版本号会漏掉它们：浏览器拿着 immutable 的旧脚本
+ *   缓存一年，后端修好了页面仍是旧行为（「未配置汇率」就是这么来的）。
+ *   这里把旧的 ?v= 一并换成每次启动生成的 assetVersion。
+ */
+function versionLocalAssets(html, assetVersion) {
+  return String(html || '').replace(
+    /((?:src|href)=")(\/[a-z0-9._\/-]+\.(?:js|css))(?:\?[^"]*)?(")/gi,
+    (match, prefix, asset, suffix) => `${prefix}${asset}?v=${assetVersion}${suffix}`,
+  );
+}
+
 function createApp({ pool, skillProvider = null, importJobPool = null }) {
   const app = express();
   app.disable('x-powered-by');
@@ -320,28 +335,10 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
   // Put this version into the page, so the script can compare it with the
   // one the server reports and say when the copy in the browser is old.
   indexHtml = writeScriptRevision(indexHtml, scriptRevision);
-  // Every local script and stylesheet carries the version, so that a
-  // change to one of them is picked up rather than served from a
-  // browser's cache.
-  //
-  // The files the page leans on are named here, and the page is read as
-  // well: a file named in one place but missing from the other is a file
-  // the reader sees yesterday's version of, without knowing why.
-  const LOCAL_ASSETS = [
-    '/styles.css', '/i18n-v1.js', '/currency-format-v1.js',
-    '/shopee-metric-labels.js', '/app.js', '/ad-group-import-async.js',
-    '/shop-traffic-import-ui.js',
-    '/shop-livestream-import-ui.js',
-    '/funnel-ui-v1.js', '/shop-health-ui-v1.js', '/shop-connections-ui-v1.js',
-    '/platform-connections-ui-v1.js', '/tiktok-ui-v1.js',
-  ];
-  const assets = new Set(LOCAL_ASSETS);
-  for (const match of indexHtml.matchAll(/(?:src|href)="(\/[a-z0-9._\/-]+\.(?:js|css))"/gi)) {
-    assets.add(match[1]);
-  }
-  for (const asset of assets) {
-    indexHtml = indexHtml.replace(asset, `${asset}?v=${assetVersion}`);
-  }
+  // Every local script and stylesheet carries the running version, so a
+  // change to one of them is picked up rather than served from a browser's
+  // cache — including references that already carry a hard-coded ?v=.
+  indexHtml = versionLocalAssets(indexHtml, assetVersion);
   const injectedScripts = [
     '/date-range-picker-v2.js',
     '/product-card-ui-v2.js', '/product-card-copy-v2.js', '/ad-channel-ui-v3.js',
@@ -477,4 +474,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { createApp, resolveBindAddress, resolvePort, writeScriptRevision };
+module.exports = { createApp, resolveBindAddress, resolvePort, writeScriptRevision, versionLocalAssets };
