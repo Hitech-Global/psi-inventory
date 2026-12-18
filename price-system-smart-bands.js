@@ -37,4 +37,24 @@ function validatePriceBands(boundaries) {
     boundaries.every((value, index) => Number.isFinite(value) && value > 0 &&
       (index === 0 || value > boundaries[index - 1]));
 }
-module.exports = { recommendPriceBands, classifyPriceBand, validatePriceBands };
+// Group within a stable country/brand/category scope. The caller supplies the
+// complete SKU dataset, not the currently filtered/visible table rows.
+function recommendCategoryPriceBands(rows, category, options = {}) {
+  const scope = String(category || '').trim();
+  const matching = (Array.isArray(rows) ? rows : []).filter(row =>
+    String(row && row.category || '').trim() === scope);
+  return recommendPriceBands(matching, options);
+}
+// A price edit never reorders DOM rows. Consumers can apply this result only
+// after an explicit user action, keeping existing editor focus and dirty state.
+function buildPriceBandGroups(rows, boundaries) {
+  if (!validatePriceBands(boundaries)) throw new TypeError('Invalid price-band boundaries');
+  const groups = Array.from({ length: boundaries.length + 1 }, () => []);
+  const unpriced = [];
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const index = classifyPriceBand(row && row.srp, boundaries);
+    (index < 0 ? unpriced : groups[index]).push(row);
+  }
+  return { groups, unpriced };
+}
+module.exports = { recommendPriceBands, recommendCategoryPriceBands, classifyPriceBand, validatePriceBands, buildPriceBandGroups };
