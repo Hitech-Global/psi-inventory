@@ -67,7 +67,7 @@ for (const d of COPIES) {
 for (const d of ['psi-inventory', 'psi-inventory-tiktok-marketing']) {
   test(`[${d}] CSS 列宽与冻结列按新列顺序重排`, () => {
     const css = cssOf(d);
-    assert.ok(css.includes('min-width:1360px'), `${d}: 表总宽应随国家列扩到 1360px`);
+    assert.ok(/min-width:1(360|490|600)px/.test(css), `${d}: 表总宽应至少 1360px（含经营指标列 1490px、评价列 1600px）`);
     // 国家(120) → 店铺(132) → 图片(66)
     const w1 = css.match(/th:nth-child\(1\)[\s\S]{0,120}?width:120px/);
     const w2 = css.match(/th:nth-child\(2\)[\s\S]{0,120}?width:132px/);

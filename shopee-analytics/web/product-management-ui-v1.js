@@ -98,6 +98,49 @@
     return `<td class="num">${escapeHtml(base)}${stale}</td>`;
   }
 
+  /**
+   * 经营指标单元格（销量 / 浏览 / 转化率）。
+   * ★ 数据来自最近一天，缺数据一律显示「—」，不拿 0 冒充。
+   *   浏览/访客只有卖家中心导出才有，AMS 只有销量/订单/点击，两者互补。
+   */
+  function performanceCell(row) {
+    const perf = row.performance;
+    if (!perf) return '<td class="num"><span class="content-sub">—</span></td>';
+    const sold = perf.itemsSold !== null && perf.itemsSold !== undefined
+      ? formatNumber(perf.itemsSold) : '—';
+    const views = perf.pageViews !== null && perf.pageViews !== undefined
+      ? formatNumber(perf.pageViews)
+      : (perf.visitors !== null && perf.visitors !== undefined ? formatNumber(perf.visitors) : '—');
+    const cvr = perf.conversionRate !== null && perf.conversionRate !== undefined
+      ? `${(Number(perf.conversionRate) * 100).toFixed(1)}%` : '—';
+    const date = perf.date ? `<small class="content-sub">${escapeHtml(perf.date.slice(5))}</small>` : '';
+    return `<td class="num"><span class="perf-cell">
+      <span class="perf-main">销 ${escapeHtml(sold)} · 览 ${escapeHtml(views)}</span>
+      <small class="content-sub">转化 ${escapeHtml(cvr)}</small>${date}
+    </span></td>`;
+  }
+
+  /**
+   * 商品评价单元格（平均评分 / 评价数）。
+   * ★ 来自第三方聚合服务，官方 Seller API 不提供商品级评价。
+   *   没有数据一律显示「—」，不编造。
+   */
+  function ratingCell(row) {
+    const r = row.ratings;
+    if (!r || (r.ratingStar === null && r.ratingCount === null)) {
+      return '<td class="num"><span class="content-sub">—</span></td>';
+    }
+    const star = r.ratingStar !== null && r.ratingStar !== undefined
+      ? `★ ${escapeHtml(Number(r.ratingStar).toFixed(1))}` : '—';
+    const count = r.ratingCount !== null && r.ratingCount !== undefined
+      ? `${escapeHtml(formatNumber(r.ratingCount))} 条` : '—';
+    const src = r.source ? `<small class="content-sub">${escapeHtml(r.source)}</small>` : '';
+    return `<td class="num"><span class="perf-cell">
+      <span class="perf-main">${star}</span>
+      <small class="content-sub">${escapeHtml(count)}</small>${src}
+    </span></td>`;
+  }
+
   /** 可排序表头：点击列头切换 asc/desc，服务端全量排序（不是只排当前页）。 */
   function sortableHead(columns) {
     return `<tr>${columns.map(col => {
@@ -305,6 +348,8 @@
       { label: '类目' },
       { label: '价格', key: 'price' },
       { label: '库存', key: 'stock' },
+      { label: '经营指标' },
+      { label: '评价' },
       { label: '更新时间', key: 'synced' },
     ];
     head.innerHTML = sortableHead(columns);
@@ -335,6 +380,8 @@
         ${categoryCell(row)}
         ${priceCell(row, currency)}
         ${stockCell(row)}
+        ${performanceCell(row)}
+        ${ratingCell(row)}
         ${updatedCell(row)}
       </tr>`;
     }).join('');
@@ -618,6 +665,8 @@
         ? '无（0）' : escapeHtml(String(item.authorisedBrandId))),
       detailFact('类目路径', categoryHtml),
       detailFact('成色', conditionLabel(item.condition)),
+      detailFact('描述类型', item.descriptionType === 'extended' ? '图文混排（extended）'
+        : (item.descriptionType === 'normal' ? '纯文本（normal）' : (item.descriptionType ? escapeHtml(String(item.descriptionType)) : '—'))),
       detailFact('重量', isMissing(item.weight) ? '—' : `${escapeHtml(formatPrice(item.weight, ''))} kg`),
       detailFact('包装尺寸', escapeHtml(dimensionText)),
       detailFact('商品条码（GTIN）', item.gtinCode ? escapeHtml(item.gtinCode) : '—'),
@@ -652,6 +701,7 @@
               <th>规格</th><th>SKU</th><th>状态</th><th>促销</th><th>预购</th>
               <th class="num">现价</th><th class="num">划线价</th><th class="num">原价</th>
               <th class="num">库存</th><th>条码</th><th>尺寸</th><th class="num">重量</th>
+              <th>Shopee履约</th><th>履约计划</th>
             </tr></thead>
             <tbody>${models.map(model => {
               const label = model.modelName || (Number(model.modelId) === 0 ? '默认规格（无多规格）' : `规格 ${model.modelId}`);
@@ -681,6 +731,9 @@
               <td>${model.gtinCode ? escapeHtml(model.gtinCode) : '—'}</td>
               <td>${escapeHtml(detailDimensionText(model.dimension))}</td>
               <td class="num">${isMissing(model.weight) ? '—' : `${escapeHtml(formatNumber(model.weight))} kg`}</td>
+              <td>${triBool(model.isFulfillmentByShopee)}</td>
+              <td>${model.sspId || model.csspId
+                ? escapeHtml(`SSP ${model.sspId || '—'} / CSSP ${model.csspId || '—'}`) : '—'}</td>
             </tr>`;
             }).join('')}</tbody>
           </table>
@@ -821,6 +874,63 @@
           </div>`).join('')}</div>
       </section>` : '';
 
+    // 经营表现（最近一天）：AMS 口径 + 卖家中心口径，缺数据就是「—」。
+    const perf = item.performance;
+    const pct = v => (v !== null && v !== undefined ? `${(Number(v) * 100).toFixed(1)}%` : '—');
+    const perfSection = perf ? `
+      <section class="product-detail-section">
+        <h3>经营表现 <span class="content-meta">最近一天${perf.amsDate ? ` · 联盟 ${escapeHtml(perf.amsDate.slice(5))}` : ''}${perf.trafficDate ? ` · 卖家中心 ${escapeHtml(perf.trafficDate.slice(5))}` : ''}</span></h3>
+        <div class="product-detail-facts">
+          ${detailFact('销量（件）', perf.itemsSold !== null && perf.itemsSold !== undefined ? escapeHtml(formatNumber(perf.itemsSold)) : '—')}
+          ${detailFact('订单数', perf.orders !== null && perf.orders !== undefined ? escapeHtml(formatNumber(perf.orders)) : '—')}
+          ${detailFact('点击数', perf.amsClicks !== null && perf.amsClicks !== undefined
+            ? escapeHtml(formatNumber(perf.amsClicks))
+            : (perf.trafficClicks !== null && perf.trafficClicks !== undefined ? escapeHtml(formatNumber(perf.trafficClicks)) : '—'))}
+          ${detailFact('浏览量', perf.pageViews !== null && perf.pageViews !== undefined
+            ? escapeHtml(formatNumber(perf.pageViews))
+            : (perf.visitors !== null && perf.visitors !== undefined ? escapeHtml(formatNumber(perf.visitors)) : '—'))}
+          ${detailFact('曝光量', perf.impressions !== null && perf.impressions !== undefined ? escapeHtml(formatNumber(perf.impressions)) : '—')}
+          ${detailFact('加购件数', perf.addToCart !== null && perf.addToCart !== undefined ? escapeHtml(formatNumber(perf.addToCart)) : '—')}
+          ${detailFact('点击率（CTR）', pct(perf.ctr))}
+          ${detailFact('转化率', pct(perf.conversionRate))}
+          ${detailFact('ROI', perf.roi !== null && perf.roi !== undefined ? escapeHtml(String(perf.roi)) : '—')}
+          ${detailFact('销售额', perf.amsSales !== null && perf.amsSales !== undefined
+            ? escapeHtml(formatPrice(perf.amsSales, currency))
+            : (perf.trafficSales !== null && perf.trafficSales !== undefined ? escapeHtml(formatPrice(perf.trafficSales, currency)) : '—'))}
+        </div>
+        <p class="content-meta product-detail-perf-note">销量 / 订单 / 点击来自联盟营销（AMS）官方接口；浏览 / 曝光 / 加购 / 转化率来自卖家中心导出（开放平台不提供访客行为数据）。两种口径各自独立，均为最近一天已入库数据，缺失显示「—」。</p>
+      </section>` : '';
+
+    // 商品评价（第三方聚合服务）：官方 Seller API 不提供商品级评价数据。
+    const rating = item.ratings;
+    const ratingSection = rating && (rating.ratingStar !== null || rating.ratingCount !== null)
+      ? (() => {
+          const b = Array.isArray(rating.breakdown) ? rating.breakdown : [null, null, null, null, null];
+          const total = rating.ratingCount !== null && rating.ratingCount !== undefined
+            ? Number(rating.ratingCount)
+            : b.reduce((s, v) => s + (v || 0), 0);
+          const bars = b.map((n, i) => {
+            const cnt = n !== null && n !== undefined ? Number(n) : 0;
+            const pct = total > 0 ? Math.round((cnt / total) * 100) : 0;
+            return `<div class="rating-bar-row"><span class="rating-bar-label">${i + 1}★</span>`
+              + `<span class="rating-bar-track"><span class="rating-bar-fill" style="width:${pct}%"></span></span>`
+              + `<span class="rating-bar-count">${cnt ? escapeHtml(formatNumber(cnt)) : '—'}</span></div>`;
+          }).join('');
+          const hasBreakdown = b.some(v => v !== null && v !== undefined);
+          return `<section class="product-detail-section">
+            <h3>商品评价 <span class="content-meta">${rating.source ? escapeHtml(rating.source) : '第三方聚合'}${rating.syncedAt ? ` · ${escapeHtml(String(rating.syncedAt).slice(0, 10))}` : ''}</span></h3>
+            <div class="product-detail-facts">
+              ${detailFact('平均评分', rating.ratingStar !== null && rating.ratingStar !== undefined
+                ? `★ ${escapeHtml(Number(rating.ratingStar).toFixed(1))} / 5` : '—')}
+              ${detailFact('评价总数', rating.ratingCount !== null && rating.ratingCount !== undefined
+                ? `${escapeHtml(formatNumber(rating.ratingCount))} 条` : '—')}
+            </div>
+            ${hasBreakdown ? `<div class="rating-breakdown">${bars}</div>` : ''}
+            <p class="content-meta product-detail-perf-note">商品级评价数据来自第三方聚合服务（Shopee 官方 Seller API 不提供商品评价）。未配置服务或未拉到数据显示「—」。</p>
+          </section>`;
+        })()
+      : '';
+
     body.innerHTML = `
       ${gallery}
       <section class="product-detail-section">
@@ -834,6 +944,8 @@
       ${attrSection}
       ${descSection}
       ${logisticSection}
+      ${perfSection}
+      ${ratingSection}
       <p class="content-meta product-detail-foot">数据来自已入库的商品档案${item.syncedAt ? ` · 同步于 ${escapeHtml(String(item.syncedAt).slice(0, 16).replace('T', ' '))}` : ''} · 不实时调平台接口</p>
     `;
   }

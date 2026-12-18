@@ -61,6 +61,10 @@ test('真实查询：models 聚合返回每个规格的价格（fake pool 断言
     async query(sql, params) {
       calls.push({ sql, params });
       if (sql.includes('AS total')) return { rows: [{ total: 1 }] };
+      // 经营指标查询：本测试聚焦 models 聚合，返回空集即可。
+      if (sql.includes('shopee_product_performance_daily')) return { rows: [] };
+      // 商品评价查询：同样返回空集。
+      if (sql.includes('shopee_product_reviews')) return { rows: [] };
       return {
         rows: [{
           shop_id: 1763801092, item_id: 55416564974, item_name: 'K617', item_sku: 'K617Series',
@@ -78,7 +82,7 @@ test('真实查询：models 聚合返回每个规格的价格（fake pool 断言
   };
   const repo = new ProductManagementRepository({ pool });
   const result = await repo.listItems({ shopIds: [1763801092], limit: 20, offset: 0 });
-  assert.equal(calls.length, 2);
+  assert.ok(calls.length >= 2, '至少含列表聚合 + 总数两次查询');
   assert.match(calls[0].sql, /AS models/);
   const item = result.rows[0];
   assert.equal(item.models.length, 2);

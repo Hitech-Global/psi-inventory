@@ -1,0 +1,149 @@
+'use strict';
+
+/**
+ * 商品经营指标 + 详情边角字段：
+ *   · 经营指标来自 AMS get_product_performance（销量/订单/点击/ROI）与
+ *     卖家中心 shopee_product_traffic_daily（浏览/曝光/加购/转化率），按商品最近一天展示。
+ *   · 边角字段来自 get_item_base_info / get_model_list 原始返回：
+ *     description_type、规格级 is_fulfillment_by_shopee、ssp_id / cssp_id。
+ *
+ * ★ 缺数据一律 null / 「—」，不拿 0 冒充 —— 这是数据事实，不是编造。
+ */
+
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const root = path.join(__dirname, '..');
+const read = name => fs.readFileSync(path.join(root, name), 'utf8');
+const { ProductManagementRepository } = require('../src/product-management-repository');
+
+const repoSource = read('src/product-management-repository.js');
+const ui = read('web/product-management-ui-v1.js');
+const styles = read('web/styles.css');
+const schemaReviews = read('schema-product-reviews.sql');
+const syncReviews = read('scripts/sync-product-reviews.cjs');
+const { normalizeRating } = require('../src/product-review-normalizer');
+
+test('schema：商品绩效日表存在，按 (shop,item,date) 去重', () => {
+  const schema = read('schema-product-performance.sql');
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS shopee_product_performance_daily/);
+  assert.match(schema, /items_sold\s+BIGINT/);
+  assert.match(schema, /PRIMARY KEY \(shop_id, item_id, event_date\)/);
+  const apply = read('scripts/apply-schema.cjs');
+  assert.ok(apply.includes('schema-product-performance.sql'), 'apply-schema 注册了新表');
+});
+
+test('同步脚本：接 get_product_performance，带分页与 T+N 退避，幂等写入', () => {
+  const sync = read('scripts/sync-product-performance.cjs');
+  assert.match(sync, /amsProductPerformance\.path/, '调用 AMS 商品绩效接口');
+  assert.match(sync, /page_no/, '分页翻页');
+  assert.match(sync, /isDataNotReady/, '平台未出数的日期跳过，不写 0');
+  assert.match(sync, /ON CONFLICT \(shop_id, item_id, event_date\) DO UPDATE/, '幂等 upsert');
+  assert.match(sync, /est_commission/, '写入预估佣金');
+});
+
+test('仓储：latestPerformance 合并 AMS + 卖家中心，按 (shop,item) 建 Map', async () => {
+  const calls = [];
+  const pool = {
+    async query(sql, params) {
+      calls.push({ sql, params });
+      if (sql.includes('shopee_product_performance_daily')) {
+        return { rows: [{
+          shop_id: 1, item_id: 2,
+          ams_date: new Date('2026-12-16'), ams_sales: '3599100',
+          items_sold: 35, orders: 12, ams_clicks: 43, est_commission: '287928',
+          roi: '12.5', total_buyers: 10, new_buyers: 3,
+          traffic_date: new Date('2026-10-01'), traffic_sales: '3600000',
+          units_sold: 40, product_impression: 5000, product_clicks: 200, ctr: '0.04',
+          product_visitors: 300, product_page_views: 900, add_to_cart_units: 25,
+          add_to_cart_rate: '0.08', order_conversion_rate: '0.04', likes: 12,
+        }] };
+      }
+      return { rows: [] };
+    },
+  };
+  const repo = new ProductManagementRepository({ pool });
+  const map = await repo.latestPerformance([1], [2]);
+  const perf = map.get('1:2');
+  assert.ok(perf, '按 shop:item 能取到');
+  assert.equal(perf.itemsSold, 35);
+  assert.equal(perf.orders, 12);
+  assert.equal(perf.amsClicks, 43);
+  assert.equal(perf.roi, 12.5);
+  assert.equal(perf.pageViews, 900);
+  assert.equal(perf.impressions, 5000);
+  assert.equal(perf.conversionRate, 0.04);
+  assert.equal(perf.date, '2026-12-16');
+  assert.ok(calls[0].sql.includes('FULL JOIN'), '两来源用 FULL JOIN 合并');
+});
+
+test('仓储：缺数据时 performance 为 null，不编造 0', async () => {
+  const pool = {
+    async query(sql) {
+      if (sql.includes('shopee_product_performance_daily')) return { rows: [] };
+      return { rows: [] };
+    },
+  };
+  const repo = new ProductManagementRepository({ pool });
+  const map = await repo.latestPerformance([9], [9]);
+  assert.equal(map.size, 0);
+});
+
+test('详情边角字段：description_type / 规格履约 / ssp_id / cssp_id 都被解析', async () => {
+  assert.match(repoSource, /descriptionType: textOrNull\(base\.description_type\)/, '解析描述类型');
+  assert.match(repoSource, /isFulfillmentByShopee: booleanOrNull\(modelRaw\.is_fulfillment_by_shopee\)/, '规格级履约');
+  assert.match(repoSource, /sspId: extractPlanId\(modelRaw\.ssp_id\)/, '规格 SSP ID');
+  assert.match(repoSource, /csspId: extractPlanId\(modelRaw\.cssp_id\)/, '规格 CSSP ID');
+  assert.match(repoSource, /function extractPlanId/, '履约 ID 有 0→null 处理');
+});
+
+test('前端：列表经营指标列 + 详情经营表现区块 + 边角字段', () => {
+  assert.match(ui, /\{ label: '经营指标' \}/, '列表新增经营指标列');
+  assert.match(ui, /function performanceCell/, '列表单元格渲染');
+  assert.match(ui, /row\.performance/, '读取 performance');
+  assert.match(ui, /经营表现/, '详情经营表现区块');
+  assert.match(ui, /联盟营销/, '标注 AMS 口径');
+  assert.match(ui, /卖家中心导出/, '标注卖家中心口径');
+  assert.match(ui, /描述类型/, '详情展示描述类型');
+  assert.match(ui, /Shopee履约/, '规格表展示 Shopee 履约');
+  assert.match(ui, /履约计划/, '规格表展示履约计划');
+  assert.match(ui, /item\.performance/, '详情读取经营指标');
+});
+
+test('样式：经营指标列与详情说明有样式', () => {
+  assert.match(styles, /\.perf-cell\{/, '列表指标单元格样式');
+  assert.match(styles, /\.product-detail-perf-note\{/, '详情口径说明样式');
+  assert.ok(/min-width:1600px/.test(styles), '表格总宽含经营指标列与评价列');
+});
+
+test('商品评价（第三方聚合服务）：表 / 解析器 / 同步脚本 / 前后端展示', () => {
+  // 表结构：商品级评分，官方 Seller API 不提供，来自第三方聚合服务。
+  assert.match(schemaReviews, /CREATE TABLE IF NOT EXISTS shopee_product_reviews/, '评价表存在');
+  assert.match(schemaReviews, /rating_star\s+NUMERIC/, '平均评分字段');
+  assert.match(schemaReviews, /rating_count\s+BIGINT/, '评价总数字段');
+  assert.match(schemaReviews, /PRIMARY KEY \(shop_id, item_id\)/, '按商品主键去重');
+  // 解析器：容错提取评分，业务失败码返回 null。
+  assert.equal(typeof normalizeRating, 'function', '解析器可调用');
+  const justoneLike = { code: 0, data: { item: { item_rating: { rating_star: 4.8, rating_count: [2, 3, 5, 40, 120] } } } };
+  const parsed = normalizeRating(justoneLike);
+  assert.ok(parsed && parsed.ratingStar === 4.8, '解析平均评分');
+  assert.ok(parsed && parsed.ratingCount === 170, '数组分布求和为评价总数');
+  assert.equal(normalizeRating({ code: 601 }), null, '余额不足等失败码不解析');
+  assert.equal(normalizeRating(null), null, '空响应返回 null');
+  // 同步脚本：token 可配置、不写死、站点可配置、幂等。
+  assert.match(syncReviews, /SHOPEE_ITEM_REVIEW_API_TOKEN/, 'token 走环境变量');
+  assert.match(syncReviews, /SHOPEE_ITEM_REVIEW_SITES/, '站点可配置');
+  assert.match(syncReviews, /ON CONFLICT \(shop_id, item_id\) DO UPDATE/, '幂等 upsert');
+  assert.match(syncReviews, /未配置.*不编造|不拉商品评价/, '无 token 时优雅跳过、不编造');
+  // 仓储：批量取评价，缺数据不进 Map。
+  assert.match(repoSource, /async latestRatings/, '仓储有批量取评价方法');
+  assert.match(repoSource, /ratings:/, '列表/详情附加 ratings');
+  // 前端：列表评价列 + 详情评分区块 + 样式。
+  assert.match(ui, /\{ label: '评价' \}/, '列表新增评价列');
+  assert.match(ui, /function ratingCell/, '评价单元格渲染');
+  assert.match(ui, /item\.ratings/, '详情读取评价数据');
+  assert.match(ui, /rating-breakdown/, '详情星级分布区块');
+  assert.match(styles, /rating-bar-fill/, '星级分布条样式');
+});

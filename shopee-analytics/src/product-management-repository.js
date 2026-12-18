@@ -186,10 +186,145 @@ function booleanOrNull(value) {
   return null;
 }
 
+/** 履约计划 ID：null / 空 / 0 都视作「没有计划」，避免拿 0 冒充真实 ID。 */
+function extractPlanId(value) {
+  if (value === null || value === undefined) return null;
+  const text = String(value).trim();
+  return !text || text === '0' ? null : text;
+}
+
 class ProductManagementRepository {
   constructor({ pool }) {
     if (!pool || typeof pool.query !== 'function') throw new Error('pg pool/query adapter is required');
     this.pool = pool;
+  }
+
+  /**
+   * 批量取商品最近一天的经营指标，按 (shopId, itemId) 归并成一个 Map。
+   * ★ 两个来源互补，缺哪个就留空，不拿 0 冒充：
+   *   · AMS 商品绩效（官方接口，联盟口径）：销量/订单/点击/销售额/ROI/佣金
+   *   · 卖家中心商品流量（导出导入，全口径）：浏览/访客/曝光/加购/CTR/转化率
+   * ★ 用 DISTINCT ON 取每个商品最近一天，一次查询搞定，避免逐商品 N+1。
+   */
+  async latestPerformance(shopIds = [], itemIds = []) {
+    const shops = (shopIds || []).map(Number).filter(Number.isSafeInteger);
+    if (!shops.length) return new Map();
+    const items = (itemIds || []).map(Number).filter(Number.isSafeInteger);
+    const params = [shops];
+    let itemClause = '';
+    if (items.length) {
+      params.push(items);
+      itemClause = ' AND item_id = ANY($2::bigint[])';
+    }
+    const sql = `
+      WITH ams AS (
+        SELECT DISTINCT ON (shop_id, item_id)
+               shop_id, item_id, event_date, sales, items_sold, orders, clicks,
+               est_commission, roi, total_buyers, new_buyers
+          FROM shopee_product_performance_daily
+         WHERE shop_id = ANY($1::bigint[])${itemClause}
+         ORDER BY shop_id, item_id, event_date DESC
+      ),
+      traffic AS (
+        SELECT DISTINCT ON (shop_id, item_id)
+               shop_id, item_id, event_date, sales, units_sold, product_impression,
+               product_clicks, ctr, product_visitors, product_page_views,
+               add_to_cart_units, add_to_cart_rate, order_conversion_rate, likes
+          FROM shopee_product_traffic_daily
+         WHERE row_kind = 'PRODUCT'
+           AND shop_id = ANY($1::bigint[])${itemClause}
+         ORDER BY shop_id, item_id, event_date DESC
+      )
+      SELECT COALESCE(a.shop_id, t.shop_id) AS shop_id,
+             COALESCE(a.item_id, t.item_id) AS item_id,
+             a.event_date AS ams_date, a.sales AS ams_sales, a.items_sold, a.orders,
+             a.clicks AS ams_clicks, a.est_commission, a.roi, a.total_buyers, a.new_buyers,
+             t.event_date AS traffic_date, t.sales AS traffic_sales, t.units_sold,
+             t.product_impression, t.product_clicks, t.ctr,
+             t.product_visitors, t.product_page_views, t.add_to_cart_units,
+             t.add_to_cart_rate, t.order_conversion_rate, t.likes
+        FROM ams a
+        FULL JOIN traffic t
+          ON t.shop_id = a.shop_id AND t.item_id = a.item_id
+    `;
+    const result = await this.pool.query(sql, params);
+    const map = new Map();
+    const num = v => (v === null || v === undefined ? null : Number(v));
+    for (const row of result.rows) {
+      const sid = Number(row.shop_id);
+      const iid = Number(row.item_id);
+      const key = `${sid}:${iid}`;
+      const fmtDate = v => (v ? new Date(v).toISOString().slice(0, 10) : null);
+      const amsDate = fmtDate(row.ams_date);
+      const trafficDate = fmtDate(row.traffic_date);
+      const date = amsDate || trafficDate || null;
+      map.set(key, {
+        date,
+        // ★ 两个来源的日期各自独立，避免用 AMS 日期冒充浏览数据的日期。
+        amsDate,
+        trafficDate,
+        // AMS 口径（联盟营销）
+        itemsSold: num(row.items_sold),
+        orders: num(row.orders),
+        amsClicks: num(row.ams_clicks),
+        amsSales: num(row.ams_sales),
+        roi: num(row.roi),
+        estCommission: num(row.est_commission),
+        totalBuyers: num(row.total_buyers),
+        newBuyers: num(row.new_buyers),
+        // 卖家中心口径（全口径）
+        pageViews: num(row.product_page_views),
+        visitors: num(row.product_visitors),
+        impressions: num(row.product_impression),
+        trafficClicks: num(row.product_clicks),
+        ctr: num(row.ctr),
+        addToCart: num(row.add_to_cart_units),
+        addToCartRate: num(row.add_to_cart_rate),
+        conversionRate: num(row.order_conversion_rate),
+        likes: num(row.likes),
+      });
+    }
+    return map;
+  }
+
+  /**
+   * 批量取商品级评价数/评分，按 (shopId, itemId) 归并成 Map。
+   * ★ 数据来自第三方聚合服务（shopee_product_reviews），官方 Seller API 不提供商品级评价。
+   *   没有数据的商品不在 Map 里 —— 上层显示「—」，不编造。
+   */
+  async latestRatings(shopIds = [], itemIds = []) {
+    const shops = (shopIds || []).map(Number).filter(Number.isSafeInteger);
+    if (!shops.length) return new Map();
+    const items = (itemIds || []).map(Number).filter(Number.isSafeInteger);
+    const params = [shops];
+    let itemClause = '';
+    if (items.length) {
+      params.push(items);
+      itemClause = ' AND item_id = ANY($2::bigint[])';
+    }
+    const sql = `
+      SELECT shop_id, item_id, rating_star, rating_count,
+             rating_1, rating_2, rating_3, rating_4, rating_5,
+             source, site, synced_at
+        FROM shopee_product_reviews
+       WHERE shop_id = ANY($1::bigint[])${itemClause}
+    `;
+    const result = await this.pool.query(sql, params);
+    const map = new Map();
+    const num = v => (v === null || v === undefined ? null : Number(v));
+    for (const row of result.rows) {
+      const key = `${Number(row.shop_id)}:${Number(row.item_id)}`;
+      const breakdown = [1, 2, 3, 4, 5].map(i => num(row[`rating_${i}`]));
+      map.set(key, {
+        ratingStar: num(row.rating_star),
+        ratingCount: num(row.rating_count),
+        breakdown,
+        source: row.source || null,
+        site: row.site || null,
+        syncedAt: row.synced_at ? new Date(row.synced_at).toISOString() : null,
+      });
+    }
+    return map;
   }
 
   /**
@@ -336,6 +471,22 @@ class ProductManagementRepository {
       ),
     ]);
 
+    // ★ 经营指标：一次批量取回本页所有商品最近一天的数据（缺数据就是 null）。
+    const perfMap = await this.latestPerformance(
+      ids,
+      rowsResult.rows.map(row => Number(row.item_id)),
+    );
+    // ★ 商品评价（第三方服务）：表可能尚未建/未配置，失败不影响列表主体。
+    let ratingMap = new Map();
+    try {
+      ratingMap = await this.latestRatings(
+        ids,
+        rowsResult.rows.map(row => Number(row.item_id)),
+      );
+    } catch (error) {
+      ratingMap = new Map();
+    }
+
     return {
       rows: rowsResult.rows.map(row => ({
         shopId: Number(row.shop_id),
@@ -354,6 +505,8 @@ class ProductManagementRepository {
           ? null : Number(row.out_of_stock_sku_count),
         priceMin: row.price_min === null || row.price_min === undefined ? null : Number(row.price_min),
         priceMax: row.price_max === null || row.price_max === undefined ? null : Number(row.price_max),
+        performance: perfMap.get(`${Number(row.shop_id)}:${Number(row.item_id)}`) || null,
+        ratings: ratingMap.get(`${Number(row.shop_id)}:${Number(row.item_id)}`) || null,
         models: (Array.isArray(row.models) ? row.models : []).map(model => ({
           modelId: model.modelId === null || model.modelId === undefined ? null : Number(model.modelId),
           modelName: model.modelName || null,
@@ -582,6 +735,11 @@ class ProductManagementRepository {
         },
         tierIndex: Array.isArray(modelRaw.tier_index) ? modelRaw.tier_index.join(',') : null,
         stockBreakdown: extractStockBreakdown(modelRaw.stock_info_v2),
+        // ★ 规格级 Shopee 履约 / 履约计划 ID（get_model_list 原始返回里确有，此前未解析展示）。
+        //   0 视作「没有计划」，与 promotion_id=0 同口径 —— 不拿 0 冒充一个真实计划。
+        isFulfillmentByShopee: booleanOrNull(modelRaw.is_fulfillment_by_shopee),
+        sspId: extractPlanId(modelRaw.ssp_id),
+        csspId: extractPlanId(modelRaw.cssp_id),
       };
     });
     const prices = models.map(model => model.currentPrice).filter(value => value !== null && Number.isFinite(value));
@@ -610,6 +768,22 @@ class ProductManagementRepository {
     const inflatedEntry = priceInfo.find(price => price.inflatedPrice !== null && price.currentPrice !== null && price.inflatedPrice !== price.currentPrice)
       || priceInfo.find(price => price.inflatedPrice !== null) || null;
     const purchaseLimitInfo = base.purchase_limit_info && typeof base.purchase_limit_info === 'object' ? base.purchase_limit_info : null;
+    // ★ 最近一天的经营指标（AMS + 卖家中心），失败不影响详情主体。
+    let performance = null;
+    try {
+      const perfMap = await this.latestPerformance([sid], [iid]);
+      performance = perfMap.get(`${sid}:${iid}`) || null;
+    } catch (error) {
+      performance = null;
+    }
+    // ★ 商品评价（第三方服务），失败不影响详情主体。
+    let ratings = null;
+    try {
+      const ratingMap = await this.latestRatings([sid], [iid]);
+      ratings = ratingMap.get(`${sid}:${iid}`) || null;
+    } catch (error) {
+      ratings = null;
+    }
     return {
       shopId: Number(row.shop_id),
       itemId: Number(row.item_id),
@@ -644,6 +818,8 @@ class ProductManagementRepository {
       images: extractImages(base, row.image_urls),
       video: extractVideo(base),
       description: extractDescription(base),
+      // ★ 描述类型：extended（图文混排）/ normal（纯文本），get_item_base_info 原始返回里确有。
+      descriptionType: textOrNull(base.description_type),
       descriptionBlocks,
       descriptionImages: descriptionBlocks.filter(block => block.type === 'image').map(block => block.url),
       attributes: extractAttributes(base),
@@ -672,6 +848,8 @@ class ProductManagementRepository {
       priceMin: prices.length ? Math.min(...prices) : null,
       priceMax: prices.length ? Math.max(...prices) : null,
       stockTotal: stocks.length ? stocks.reduce((sum, value) => sum + value, 0) : null,
+      performance,
+      ratings,
     };
   }
 }

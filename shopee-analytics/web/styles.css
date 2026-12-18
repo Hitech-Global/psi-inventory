@@ -3259,6 +3259,18 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
 .product-detail-logistic-tag.is-off{background:#fee4e2;color:#b42318}
 .product-detail-logistic-tag.is-info{background:#e8f1ff;color:#175cd3}
 .product-detail-logistic-meta{margin-top:4px;line-height:1.45}
+/* 商品经营指标：列表单元格 + 详情说明。缺数据显示「—」，保留两行紧凑排布。 */
+.perf-cell{display:inline-flex;flex-direction:column;align-items:center;gap:1px;line-height:1.35;white-space:nowrap}
+.perf-cell .perf-main{font-size:11px;font-weight:600;color:#101828}
+.perf-cell .content-sub{font-size:10px}
+.product-detail-perf-note{margin:8px 0 0;line-height:1.5;font-size:10.5px}
+/* 商品评价（第三方聚合服务）：星级分布条。 */
+.rating-breakdown{margin-top:12px;display:flex;flex-direction:column;gap:4px}
+.rating-bar-row{display:flex;align-items:center;gap:8px;font-size:11px;color:#475467}
+.rating-bar-label{width:26px;flex:none;text-align:right;font-variant-numeric:tabular-nums}
+.rating-bar-track{flex:1;height:7px;background:#eaecf0;border-radius:4px;overflow:hidden}
+.rating-bar-fill{display:block;height:100%;background:#f79009;border-radius:4px}
+.rating-bar-count{width:52px;flex:none;text-align:right;font-variant-numeric:tabular-nums;color:#101828}
 .product-detail-foot{margin:16px 0 0}
 @media(max-width:640px){
   .product-detail-hero{flex:1 1 100%;width:100%;height:200px}
@@ -3275,7 +3287,7 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
      4) 斑马纹 + hover 高亮 + 呼吸感 padding。
    ★ 列顺序：国家 / 店铺 / 图片 / 商品 / SKU / 状态 / 类目 / 价格 / 库存 / 更新时间
    ★ 用 :has(#productsHead) 精确限定商品明细表，不动「按店铺看 / 风险诊断」。 */
-#view-products .content-table:has(#productsHead){table-layout:fixed;min-width:1360px}
+#view-products .content-table:has(#productsHead){table-layout:fixed;min-width:1600px}
 /* 逐列宽度：国家 / 店铺 / 图片 / 商品 / SKU / 状态 / 类目 / 价格 / 库存 / 更新时间 */
 #view-products .content-table:has(#productsHead) th:nth-child(1),
 #view-products .content-table:has(#productsHead) td:nth-child(1){width:120px}
@@ -3300,7 +3312,11 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
 #view-products .content-table:has(#productsHead) th:nth-child(9),
 #view-products .content-table:has(#productsHead) td:nth-child(9){width:120px}
 #view-products .content-table:has(#productsHead) th:nth-child(10),
-#view-products .content-table:has(#productsHead) td:nth-child(10){width:178px}
+#view-products .content-table:has(#productsHead) td:nth-child(10){width:130px}
+#view-products .content-table:has(#productsHead) th:nth-child(11),
+#view-products .content-table:has(#productsHead) td:nth-child(11){width:110px}
+#view-products .content-table:has(#productsHead) th:nth-child(12),
+#view-products .content-table:has(#productsHead) td:nth-child(12){width:178px}
 /* 冻结左侧国家列、店铺列；表头交叉处层级最高 */
 #view-products .content-table:has(#productsHead) thead th:nth-child(1),
 #view-products .content-table:has(#productsHead) tbody td:nth-child(1){position:sticky;left:0;z-index:3;background:#fff}
