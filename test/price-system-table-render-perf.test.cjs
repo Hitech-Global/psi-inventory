@@ -398,3 +398,54 @@ test('column changes synchronize the effective grouping and controls without rew
  assert.match(code,/psWorkspaceRefreshControls\(\)/);
  assert.doesNotMatch(code,/psRememberWorkspaceGrouping/);
 });
+
+test('SKU compare selection resets on scheme or permission scope change',()=>{
+ const h=setup(),c=h.ctx,scheme={id:'a',currency:'IDR'};
+ c.psCurrentCacheScope=()=> 'user-a';
+ const one=c.psCompareGetSession(scheme);
+ one.active=true;one.selected.add('A');
+ assert.equal(c.psCompareGetSession(scheme),one);
+ const two=c.psCompareGetSession({...scheme,id:'b'});
+ assert.equal(two.active,false);assert.equal(two.selected.size,0);
+ assert.equal(c.psCompareGetSession(scheme).selected.size,0);
+ c.psCompareGetSession(scheme).selected.add('A');
+ c.psCurrentCacheScope=()=> 'user-b';
+ assert.equal(c.psCompareGetSession(scheme).selected.size,0);
+});
+test('SKU comparison uses only live visible cells and display text, not stored or hidden values',()=>{
+ const h=setup(),c=h.ctx;
+ c.psTableColumnCache=new Map();c.esc=v=>String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+ const node=textContent=>({textContent});
+ const cell=(text,selector={})=>({childNodes:[node(text)],querySelector:key=>selector[key]||null});
+ const price=value=>cell('ignored',{'input.ps-input':{value},'.ps-unit':{textContent:'IDR'}});
+ const header=cell('SRP');header.childNodes.push({textContent:'↕',classList:{contains:key=>key==='ps-sort-indicator'}});
+ const a={dataset:{sku:'A'},cells:[cell('A'),price('200,000'),cell('0'),cell('Keyboard')]};
+ const b={dataset:{sku:'B'},cells:[cell('B'),price('100,000'),cell('0'),cell('Keyboard')]};
+ const table={tHead:{rows:[{cells:[cell('SKU'),header,cell('Stock'),cell('Category')]}]}};
+ c.psTableColumnCache.set(table,{keys:['__sku','srp','__stock_qty','__category']});
+ c.table2=table;c.inputs2=new Map([['A',{closest:()=>a}],['B',{closest:()=>b}]]);
+ vm.runInNewContext('psCompareInputs.set(table2,inputs2)',c);
+ const snapshot=c.psCompareSnapshot(table,{selected:new Set(['B','A'])});
+ assert.deepEqual(Array.from(snapshot.skus),['B','A']);
+ assert.deepEqual(Array.from(snapshot.metrics,m=>m.label),['SRP','Stock','Category']);
+ assert.deepEqual(Array.from(snapshot.metrics[0].values),['100,000 IDR','200,000 IDR']);
+ assert.equal(snapshot.metrics[0].equal,false);
+ assert.equal(snapshot.metrics[1].equal,true);
+ assert.equal(c.psCompareCellDisplay(price('')).value,'—');
+ const matrix=c.psCompareMatrixHtml({skus:['<A>','B'],metrics:[{label:'Stock',values:['0','0'],equal:true}]});
+ assert.match(matrix,/data-ps-compare-equal="1"/);assert.match(matrix,/&lt;A>/);
+ c.psTableColumnCache.set(table,{keys:['__sku','srp']});
+ assert.equal(c.psCompareSnapshot(table,{selected:new Set(['A','B'])}),null);
+});
+
+test('comparison separates visible stock and WAC metadata from the primary number',()=>{
+ const h=setup(),c=h.ctx;
+ const meta={textContent:'12 days'};
+ const stock={childNodes:[{textContent:'120'},meta],querySelector:selector=>selector==='.ps-stock-meta,.ps-landing-meta'?meta:null};
+ const shown=c.psCompareCellDisplay(stock);
+ assert.equal(shown.value,'120');assert.equal(shown.detail,'12 days');
+ const cost={textContent:'50,000 IDR'},date={textContent:'2026-12-12'};
+ const wac={childNodes:[cost,date],querySelector:selector=>selector==='.ps-landing-value,.ps-sales-period-current'?cost:null};
+ const displayed=c.psCompareCellDisplay(wac);
+ assert.equal(displayed.value,'50,000 IDR');assert.equal(displayed.detail,'2026-12-12');
+});
