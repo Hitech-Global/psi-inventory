@@ -14,6 +14,25 @@ const { TikTokMarketingOAuthService } = require('./tiktok-marketing-oauth-servic
 const { TikTokAccountTokenRepository } = require('./tiktok-account-token-repository');
 const { TikTokAccountOAuthService } = require('./tiktok-account-oauth-service');
 
+/**
+ * 取 TikTok 回调里的授权码 —— 平台送回来时有两个名字，两个都收。
+ *
+ * ★ 新版 Login Kit（https://www.tiktok.com/v2/auth/authorize）回 `code`；
+ *   老版 Business API 授权页回 `auth_code`。
+ *   之前这里只认 auth_code，账号线用新版授权页走完，
+ *   到这儿被当成「平台没给码」，页面只剩一行 TIKTOK_ACCOUNT_AUTH_CODE_MISSING。
+ *
+ * @param {Record<string, unknown>} [query]
+ * @returns {string}
+ */
+function authorizationCodeFromQuery(query = {}) {
+  for (const name of ['code', 'auth_code']) {
+    const value = query && query[name];
+    if (typeof value === 'string' && value.trim()) return value.trim();
+  }
+  return '';
+}
+
 function resolveOAuthBindAddress(env = process.env) {
   const requested = env.SHOPEE_OAUTH_HOST || '127.0.0.1';
   const isLoopback = requested === '127.0.0.1' || requested === 'localhost' || requested === '::1';
@@ -62,17 +81,34 @@ function createOAuthApp({ pool, env = process.env, logger = console, fetchImpl =
   });
   const appBase = String(env.PUBLIC_BASE_URL || env.FEISHU_EXTERNAL_BASE_URL || '').trim().replace(/\/$/, '');
   const successRedirect = path => appBase ? `${appBase}${path}` : path;
+  /**
+   * 授权失败后把浏览器送回前端首页（顺手打开「平台接入」窗口），
+   * 只带错误码，不带平台原文 —— 中文说法由前端 oauthErrorSpoken 负责。
+   * ★ 以前这里回一坨 JSON，读者在页面上只看到 {"error":"..."}，
+   *   授权到底哪一步没走通，除了翻日志没有别的办法。
+   */
+  const failureRedirect = (path, code, error) => {
+    const params = new URLSearchParams({ panel: 'connections', oauth_error: code });
+    const label = error && error.code ? `${path} ${error.code}` : path;
+    console.log(`[oauth-callback] ${label} result=${String(code).slice(0, 80)}`);
+    const target = `/?${params.toString()}`;
+    return appBase ? `${appBase}${target}` : target;
+  };
 
   app.get('/api/shopee-analytics/tiktok/marketing/oauth/callback', async (req, res) => {
     try {
       const result = await marketingService.completeAuthorization({
         state: typeof req.query.state === 'string' ? req.query.state : '',
-        authCode: typeof req.query.auth_code === 'string' ? req.query.auth_code : '',
+        // ★ 两个参数名都收：老版 Business 授权页回 auth_code，
+        //   新版 Login Kit（www.tiktok.com/v2/auth/authorize）回 code。
+        //   只收 auth_code 时，回 code 的那一半请求会被当成「平台没给码」。
+        authCode: authorizationCodeFromQuery(req.query),
         providerError: req.query.error ? String(req.query.error) : null,
       });
-      res.redirect(302, successRedirect('/connections?tiktok_marketing=connected&advertisers=' + encodeURIComponent(result.advertiserCount)));
+      res.redirect(302, successRedirect('/?panel=connections&tiktok_marketing=connected&advertisers=' + encodeURIComponent(result.advertiserCount)));
     } catch (error) {
-      res.status(error.status || 400).json({ error: error.code || 'TIKTOK_MARKETING_CALLBACK_FAILED' });
+      const code = String((error && error.code) || 'TIKTOK_MARKETING_CALLBACK_FAILED').slice(0, 80);
+      res.redirect(302, failureRedirect('tiktok-marketing', code, error));
     }
   });
 
@@ -80,12 +116,13 @@ function createOAuthApp({ pool, env = process.env, logger = console, fetchImpl =
     try {
       await accountService.completeAuthorization({
         state: typeof req.query.state === 'string' ? req.query.state : '',
-        authCode: typeof req.query.auth_code === 'string' ? req.query.auth_code : '',
+        authCode: authorizationCodeFromQuery(req.query),
         providerError: req.query.error ? String(req.query.error) : null,
       });
-      res.redirect(302, successRedirect('/connections?tiktok_account=connected&accounts=1'));
+      res.redirect(302, successRedirect('/?panel=connections&tiktok_account=connected&accounts=1'));
     } catch (error) {
-      res.status(error.status || 400).json({ error: error.code || 'TIKTOK_ACCOUNT_CALLBACK_FAILED' });
+      const code = String((error && error.code) || 'TIKTOK_ACCOUNT_CALLBACK_FAILED').slice(0, 80);
+      res.redirect(302, failureRedirect('tiktok-account', code, error));
     }
   });
   return app;
@@ -106,4 +143,9 @@ if (require.main === module) {
   main().catch(error => { console.error(error.message); process.exitCode = 1; });
 }
 
-module.exports = { createOAuthApp, resolveOAuthBindAddress, resolveOAuthPort };
+module.exports = {
+  authorizationCodeFromQuery,
+  createOAuthApp,
+  resolveOAuthBindAddress,
+  resolveOAuthPort,
+};

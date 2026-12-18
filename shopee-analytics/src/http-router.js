@@ -1261,6 +1261,15 @@ function createShopeeAnalyticsRouter({
       SHOP_OAUTH_CREDENTIALS_NOT_CONFIGURED: '这个应用还没有配置 partner id / partner key',
       SHOP_OAUTH_UNKNOWN_APPLICATION: '不知道这个应用',
       SUPER_ADMIN_REQUIRED: '你的登录状态已过期，请重新登录后再授权',
+      // ---- TikTok（营销广告 / 自有账号）----
+      TIKTOK_MARKETING_AUTH_CODE_MISSING: 'TikTok 没有把授权码送回来',
+      TIKTOK_MARKETING_STATE_INVALID: '授权请求已过期或已被使用，请重新发起',
+      TIKTOK_MARKETING_PROVIDER_ERROR: 'TikTok 拒绝了这次授权',
+      TIKTOK_MARKETING_TOKEN_ENDPOINT_FAILED: '用授权码换取令牌时失败',
+      TIKTOK_ACCOUNT_AUTH_CODE_MISSING: 'TikTok 没有把授权码送回来',
+      TIKTOK_ACCOUNT_STATE_INVALID: '授权请求已过期或已被使用，请重新发起',
+      TIKTOK_ACCOUNT_PROVIDER_ERROR: 'TikTok 拒绝了这次授权',
+      TIKTOK_ACCOUNT_TOKEN_FAILED: '用授权码换取令牌时失败',
     };
     const title = known[code] || `${label} 授权未完成`;
     const steps = {
@@ -1271,7 +1280,10 @@ function createShopeeAnalyticsRouter({
       //   平台要求的是卖家本人，所以选错账号会直接被拒。
       SHOP_OAUTH_PROVIDER_ERROR: '请回到「平台接入」重新发起，并在授权页选择卖家本人的账号。',
     };
-    const action = steps[code] || '请回到「店铺接口」页面重新发起连接。';
+    // ★ TikTok 两套授权的入口都在「平台接入」窗口里 ——
+    //   给的回退说明也跟着它走，不要把人指去「店铺接口」。
+    const action = steps[code]
+      || (/^TIKTOK_/.test(code) ? '请回到「平台接入」窗口，在对应的 TikTok 卡片上重新点一次授权。' : '请回到「店铺接口」页面重新发起连接。');
     res.status(error && error.status ? error.status : 400).send(
       `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -2087,12 +2099,13 @@ function createShopeeAnalyticsRouter({
       }
       const result = await tiktokMarketingOAuthService.completeAuthorization({
         state: typeof req.query.state === 'string' ? req.query.state : '',
-        authCode: typeof req.query.auth_code === 'string' ? req.query.auth_code : '',
+        // 与 oauth-server 回调同一规则：code 与 auth_code 两个参数名都收。
+        authCode: authorizationCodeFrom(req),
         providerError: req.query.error ? String(req.query.error) : null,
       });
-      res.redirect(302, '/connections?tiktok_marketing=connected&advertisers=' + encodeURIComponent(result.advertiserCount));
+      res.redirect(302, '/?panel=connections&tiktok_marketing=connected&advertisers=' + encodeURIComponent(result.advertiserCount));
     } catch (error) {
-      next(error);
+      respondWithOAuthOutcome(res, error, 'TikTok 广告');
     }
   });
 
@@ -2148,13 +2161,17 @@ function createShopeeAnalyticsRouter({
   router.get('/tiktok/account/oauth/callback', async (req, res, next) => {
     try {
       if (!tiktokAccountOAuthService) throw scopeError('TIKTOK_ACCOUNT_UNAVAILABLE', 'TikTok Accounts service is unavailable', 503);
-      const result = await tiktokAccountOAuthService.completeAuthorization({
+      await tiktokAccountOAuthService.completeAuthorization({
         state: typeof req.query.state === 'string' ? req.query.state : '',
-        authCode: typeof req.query.auth_code === 'string' ? req.query.auth_code : '',
+        // 账号线授权页是 www.tiktok.com/v2/auth/authorize，回调参数叫 code；
+        // 这里与 oauth-server 一样两个名字都收。
+        authCode: authorizationCodeFrom(req),
         providerError: req.query.error ? String(req.query.error) : null,
       });
-      res.redirect(302, '/connections?tiktok_account=connected&accounts=1');
-    } catch (error) { next(error); }
+      res.redirect(302, '/?panel=connections&tiktok_account=connected&accounts=1');
+    } catch (error) {
+      respondWithOAuthOutcome(res, error, 'TikTok 账号');
+    }
   });
 
   /**

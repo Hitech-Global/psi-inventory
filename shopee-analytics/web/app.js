@@ -4861,6 +4861,15 @@ function oauthErrorSpoken(code) {
     SHOP_OAUTH_UNKNOWN_APPLICATION: '不知道这个应用',
     APP_REDIRECT_DOMAIN_MISMATCH: '这个应用在后台登记的回调域名不是我们的',
     OAUTH_DISABLED: '这个应用的授权被停用了',
+    // ---- TikTok（营销广告 / 自有账号）----
+    TIKTOK_MARKETING_AUTH_CODE_MISSING: 'TikTok 没有把授权码送回来，请重新点一次授权',
+    TIKTOK_ACCOUNT_AUTH_CODE_MISSING: 'TikTok 没有把授权码送回来，请重新点一次授权',
+    TIKTOK_MARKETING_STATE_INVALID: '授权链接已过期或已使用，请重新点一次授权',
+    TIKTOK_ACCOUNT_STATE_INVALID: '授权链接已过期或已使用，请重新点一次授权',
+    TIKTOK_MARKETING_PROVIDER_ERROR: 'TikTok 拒绝了这次授权',
+    TIKTOK_ACCOUNT_PROVIDER_ERROR: 'TikTok 拒绝了这次授权',
+    TIKTOK_MARKETING_TOKEN_ENDPOINT_FAILED: '用授权码换取令牌时失败，请重新点一次授权',
+    TIKTOK_ACCOUNT_TOKEN_FAILED: '用授权码换取令牌时失败，请重新点一次授权',
   };
   if (exact[code]) return exact[code];
   // ★ 再按原因找 ——
@@ -4909,6 +4918,17 @@ function showOauthCallbackNotice() {
     const shops = params.get('shops');
     if (shops) notices.push({ tone: 'good', text: `已授权店铺数 ${shops}` });
   }
+  // ★ TikTok 营销广告 / 自有账号：OAuth 回调成功后跳回来带这两个标记。
+  //   以前回调跳的是 /connections?...，而 /connections 会把人送到 /?panel=connections，
+  //   参数在半路丢了 —— 授权成功也看不到一句话。
+  if (params.get('tiktok_marketing') === 'connected') {
+    notices.push({ tone: 'good', text: 'TikTok 广告账户已连接' });
+    const advertisers = params.get('advertisers');
+    if (advertisers) notices.push({ tone: 'good', text: `已授权广告账户数 ${advertisers}` });
+  }
+  if (params.get('tiktok_account') === 'connected') {
+    notices.push({ tone: 'good', text: 'TikTok 账号已连接' });
+  }
   const reason = params.get('reason');
   if (reason) {
     notices.push({ tone: 'bad', text: '授权未完成' });
@@ -4945,7 +4965,7 @@ function showOauthCallbackNotice() {
   //   面板是靠它在 URL 里开的，去了它，读者就被送回首页，
   //   刚授权完却看不见自己刚连上了哪一个。
   const cleanUrl = new URL(window.location.href);
-  for (const key of ['erp', 'brand_portal', 'tiktok', 'app', 'app_connected', 'shop', 'shop_id', 'shops', 'reason', 'expected', 'oauth_error']) {
+  for (const key of ['erp', 'brand_portal', 'tiktok', 'app', 'app_connected', 'shop', 'shop_id', 'shops', 'reason', 'expected', 'oauth_error', 'tiktok_marketing', 'tiktok_account', 'accounts', 'advertisers']) {
     cleanUrl.searchParams.delete(key);
   }
   window.history.replaceState({}, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
