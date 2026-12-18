@@ -533,6 +533,111 @@
   let detailSeq = 0;
   let detailImages = [];   // 当前弹窗的图片 URL 列表
   let detailIndex = 0;     // 当前主图下标
+  let detailCurrent = null;          // 当前弹窗的商品对象（评论翻页时复用 models 等）
+  let detailComments = { page: 1, pageSize: 10, total: 0, comments: [] };
+  let detailCommentsSeq = 0;         // 评论翻页请求序号，防止乱序覆盖
+
+  /** 买家名脱敏：保留前两位，其余星号。 */
+  function maskBuyerName(name) {
+    if (!name) return '匿名买家';
+    const s = String(name);
+    return s.length <= 2 ? `${s[0] || ''}***` : `${s.slice(0, 2)}***`;
+  }
+
+  /**
+   * 评论列表 + 翻页条 HTML（服务端分页，每页 10 条）。
+   * ★ 评论明细来自官方 get_comment，已同步的条数即 total；评价总数另由 ratings 提供。
+   */
+  function buildCommentsHtml(item, comments, total, page, pageSize) {
+    const list = Array.isArray(comments) ? comments : [];
+    const count = Number(total) || 0;
+    const size = Math.max(1, Number(pageSize) || 10);
+    const pages = Math.max(1, Math.ceil(count / size));
+    const current = Math.min(pages, Math.max(1, Number(page) || 1));
+    const officialTotal = item && item.ratings && item.ratings.ratingCount !== null && item.ratings.ratingCount !== undefined
+      ? Number(item.ratings.ratingCount) : null;
+    if (!list.length) {
+      return officialTotal && officialTotal > 0
+        ? '<p class="content-meta comment-list-head">该商品的评论明细尚未同步（可运行评论同步脚本补拉）。</p>'
+        : '';
+    }
+    const modelNameById = new Map((Array.isArray(item && item.models) ? item.models : [])
+      .filter(m => m && m.modelId !== null && m.modelId !== undefined)
+      .map(m => [String(m.modelId), m.modelName || '']));
+    const itemsHtml = list.map(c => {
+      const starNum = c.ratingStar !== null && c.ratingStar !== undefined ? Number(c.ratingStar) : null;
+      const filled = starNum !== null ? Math.max(0, Math.min(5, Math.round(starNum))) : 0;
+      const stars = starNum !== null
+        ? `<span class="comment-stars" aria-label="${escapeHtml(String(starNum))} 星">${'★'.repeat(filled)}${'☆'.repeat(5 - filled)}</span>`
+        : '';
+      const modelName = c.modelId ? (modelNameById.get(String(c.modelId)) || '') : '';
+      const metaParts = [];
+      if (starNum !== null) metaParts.push(`${starNum.toFixed(0)} 星`);
+      if (modelName) metaParts.push(modelName);
+      if (c.createdAt) metaParts.push(String(c.createdAt).slice(0, 10));
+      const media = Array.isArray(c.images) && c.images.length
+        ? `<div class="comment-media">${c.images.slice(0, 6).map(url => `<a href="${escapeHtml(url)}" target="_blank" rel="noopener"><img src="${escapeHtml(url)}" loading="lazy" alt="评论图片"></a>`).join('')}${Array.isArray(c.videos) && c.videos.length ? `<span class="comment-video">含 ${c.videos.length} 个视频</span>` : ''}</div>`
+        : (Array.isArray(c.videos) && c.videos.length ? `<div class="comment-media"><span class="comment-video">含 ${c.videos.length} 个视频</span></div>` : '');
+      return `<div class="comment-item">
+        <div class="comment-head">
+          <span class="comment-buyer">${escapeHtml(maskBuyerName(c.buyerUsername))}</span>
+          ${stars}
+          <span class="comment-meta">${escapeHtml(metaParts.join(' · '))}</span>
+        </div>
+        ${c.comment && String(c.comment).trim() ? `<div class="comment-text">${escapeHtml(c.comment)}</div>` : '<div class="comment-text comment-empty">买家未填写文字评价</div>'}
+        ${media}
+      </div>`;
+    }).join('');
+    const pager = pages > 1 ? `
+      <div class="comment-pager">
+        <button type="button" class="comment-page-btn" data-comment-page="${current - 1}"${current <= 1 ? ' disabled' : ''}>‹ 上一页</button>
+        <span class="comment-page-info">第 ${current} / ${pages} 页 · 共 ${escapeHtml(formatNumber(count))} 条已同步评论</span>
+        <button type="button" class="comment-page-btn" data-comment-page="${current + 1}"${current >= pages ? ' disabled' : ''}>下一页 ›</button>
+      </div>` : '';
+    return `<div class="comment-list">
+      <p class="content-meta comment-list-head">已同步 ${escapeHtml(formatNumber(count))} 条评论${officialTotal && officialTotal > count ? `（评价总数 ${escapeHtml(formatNumber(officialTotal))} 条，展示最近同步的部分）` : ''} · 第 ${current} / ${pages} 页</p>
+      ${itemsHtml}
+      ${pager}
+    </div>`;
+  }
+
+  /** 评论翻页：按页请求 /product-management/item-comments，只刷新评论区块。 */
+  async function loadCommentPage(targetPage) {
+    const modal = document.getElementById('productDetailModal');
+    if (!modal || !detailCurrent) return;
+    const total = Number(detailComments.total) || 0;
+    const pages = Math.max(1, Math.ceil(total / (Number(detailComments.pageSize) || 10)));
+    const page = Math.min(pages, Math.max(1, Number(targetPage) || 1));
+    if (page === detailComments.page) return;
+    const shopId = Number(modal.dataset.shopId || detailCurrent.shopId);
+    const itemId = Number(detailCurrent.itemId);
+    const seq = ++detailCommentsSeq;
+    const block = document.getElementById('productCommentsBlock');
+    if (block) block.classList.add('comment-loading');
+    try {
+      const data = await json(`/api/shopee-analytics/product-management/item-comments?shop_id=${encodeURIComponent(shopId)}&item_id=${encodeURIComponent(itemId)}&page=${page}&page_size=${encodeURIComponent(detailComments.pageSize)}`);
+      if (seq !== detailCommentsSeq) return;
+      detailComments = {
+        page: Number(data.page) || page,
+        pageSize: Number(data.pageSize) || detailComments.pageSize,
+        total: Number(data.total) || 0,
+        comments: Array.isArray(data.comments) ? data.comments : [],
+      };
+      const target = document.getElementById('productCommentsBlock');
+      if (target) {
+        target.innerHTML = buildCommentsHtml(detailCurrent, detailComments.comments, detailComments.total, detailComments.page, detailComments.pageSize);
+        target.classList.remove('comment-loading');
+        target.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      }
+    } catch (error) {
+      if (seq !== detailCommentsSeq) return;
+      if (block) {
+        block.classList.remove('comment-loading');
+        const pager = block.querySelector('.comment-pager');
+        if (pager) pager.insertAdjacentHTML('beforeend', '<span class="comment-page-error">翻页失败，请重试</span>');
+      }
+    }
+  }
 
   /** 切换详情弹窗主图（idx 为图片下标，循环到头尾不越界）。 */
   function setDetailImage(idx) {
@@ -583,6 +688,14 @@
   function renderProductDetail(data) {
     const item = (data && data.item) || {};
     const shop = (data && data.shop) || {};
+    detailCurrent = item;
+    detailComments = {
+      page: 1,
+      pageSize: Number(item.commentsPageSize) || 10,
+      total: Number(item.commentsTotal) || (Array.isArray(item.comments) ? item.comments.length : 0),
+      comments: Array.isArray(item.comments) ? item.comments : [],
+    };
+    detailCommentsSeq += 1;
     const currency = shop.currency || '';
     const title = document.getElementById('productDetailTitle');
     const sub = document.getElementById('productDetailSub');
@@ -936,43 +1049,8 @@
               + `<span class="rating-bar-count">${cnt ? escapeHtml(formatNumber(cnt)) : '—'}</span></div>`;
           }).join('');
           const hasBreakdown = b.some(v => v !== null && v !== undefined);
-          // ★ 评论详情（官方 get_comment 同步）：最近 20 条，含星级/买家/时间/文字/图片视频。
-          const comments = Array.isArray(item.comments) ? item.comments : [];
-          const modelNameById = new Map((Array.isArray(item.models) ? item.models : [])
-            .filter(m => m && m.modelId !== null && m.modelId !== undefined)
-            .map(m => [String(m.modelId), m.modelName || '']));
-          const maskBuyer = name => {
-            if (!name) return '匿名买家';
-            const s = String(name);
-            return s.length <= 2 ? `${s[0] || ''}***` : `${s.slice(0, 2)}***`;
-          };
-          const commentList = comments.length ? `
-            <div class="comment-list">
-              <p class="content-meta comment-list-head">已同步最近 ${escapeHtml(formatNumber(comments.length))} 条评论${total > comments.length ? `（评价总数 ${escapeHtml(formatNumber(total))} 条，展示最近部分）` : ''}</p>
-              ${comments.map(c => {
-                const starNum = c.ratingStar !== null && c.ratingStar !== undefined ? Number(c.ratingStar) : null;
-                const stars = starNum !== null
-                  ? `<span class="comment-stars" aria-label="${escapeHtml(String(starNum))} 星">${'★'.repeat(Math.max(0, Math.min(5, Math.round(starNum))))}${'☆'.repeat(5 - Math.max(0, Math.min(5, Math.round(starNum))))}</span>`
-                  : '';
-                const modelName = c.modelId ? (modelNameById.get(String(c.modelId)) || '') : '';
-                const metaParts = [];
-                if (starNum !== null) metaParts.push(`${starNum.toFixed(0)} 星`);
-                if (modelName) metaParts.push(modelName);
-                if (c.createdAt) metaParts.push(String(c.createdAt).slice(0, 10));
-                const media = Array.isArray(c.images) && c.images.length
-                  ? `<div class="comment-media">${c.images.slice(0, 6).map(url => `<a href="${escapeHtml(url)}" target="_blank" rel="noopener"><img src="${escapeHtml(url)}" loading="lazy" alt="评论图片"></a>`).join('')}${Array.isArray(c.videos) && c.videos.length ? `<span class="comment-video">含 ${c.videos.length} 个视频</span>` : ''}</div>`
-                  : (Array.isArray(c.videos) && c.videos.length ? `<div class="comment-media"><span class="comment-video">含 ${c.videos.length} 个视频</span></div>` : '');
-                return `<div class="comment-item">
-                  <div class="comment-head">
-                    <span class="comment-buyer">${escapeHtml(maskBuyer(c.buyerUsername))}</span>
-                    ${stars}
-                    <span class="comment-meta">${escapeHtml(metaParts.join(' · '))}</span>
-                  </div>
-                  ${c.comment && String(c.comment).trim() ? `<div class="comment-text">${escapeHtml(c.comment)}</div>` : '<div class="comment-text comment-empty">买家未填写文字评价</div>'}
-                  ${media}
-                </div>`;
-              }).join('')}
-            </div>` : '';
+          // ★ 评论详情（官方 get_comment 同步）：服务端分页，每页 10 条，按页刷新。
+          const commentBlock = `<div id="productCommentsBlock">${buildCommentsHtml(item, detailComments.comments, detailComments.total, detailComments.page, detailComments.pageSize)}</div>`;
           return `<section class="product-detail-section">
             <h3>商品评价 <span class="content-meta">${rating.source ? escapeHtml(rating.source === 'shopee_official' ? '官方 get_item_extra_info' : rating.source) : '第三方聚合'}${rating.syncedAt ? ` · ${escapeHtml(String(rating.syncedAt).slice(0, 10))}` : ''}</span></h3>
             <div class="product-detail-facts">
@@ -982,7 +1060,7 @@
                 ? `${escapeHtml(formatNumber(rating.ratingCount))} 条` : '—')}
             </div>
             ${hasBreakdown ? `<div class="rating-breakdown">${bars}</div>` : ''}
-            ${commentList}
+            ${commentBlock}
             <p class="content-meta product-detail-perf-note">${rating.source === 'shopee_official'
               ? '平均评分与评价总数来自官方商品扩展信息接口（get_item_extra_info）；评论内容来自官方 get_comment 接口（最近同步的部分）。官方不提供星级分布，故不显示分布条。'
               : '商品级评价数据来自第三方聚合服务（Shopee 官方 Seller API 不提供商品评价）。未配置服务或未拉到数据显示「—」。'}</p>
@@ -1316,6 +1394,13 @@
           event.preventDefault();
           const [shopId, itemId] = String(trigger.dataset.productDetail || '').split(':');
           if (shopId && itemId) openProductDetail(shopId, itemId);
+          return;
+        }
+        const commentPageBtn = event.target.closest('[data-comment-page]');
+        if (commentPageBtn) {
+          if (commentPageBtn.disabled) return;
+          const targetPage = Number(commentPageBtn.dataset.commentPage);
+          if (Number.isInteger(targetPage)) loadCommentPage(targetPage).catch(() => {});
           return;
         }
         const thumb = event.target.closest('[data-detail-index]');

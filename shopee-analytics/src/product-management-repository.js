@@ -465,21 +465,31 @@ class ProductManagementRepository {
    * 返回最近 limit 条，按评论时间倒序；附图片/视频、规格 ID、买家名。
    * 表为空或尚未同步时返回空数组，不编造。
    */
-  async itemComments(shopId, itemId, limit = 20) {
+  async itemCommentsPage(shopId, itemId, { page = 1, pageSize = 10 } = {}) {
     const sid = Number(shopId);
     const iid = Number(itemId);
-    if (!Number.isSafeInteger(sid) || !Number.isSafeInteger(iid)) return [];
-    const max = Math.min(100, Math.max(1, Number(limit) || 20));
+    if (!Number.isSafeInteger(sid) || !Number.isSafeInteger(iid)) {
+      return { rows: [], total: 0, page: 1, pageSize: 10 };
+    }
+    const size = Math.min(50, Math.max(1, Math.floor(Number(pageSize) || 10)));
+    const countResult = await this.pool.query(
+      'SELECT count(*)::int AS total FROM shopee_product_comments WHERE shop_id = $1 AND item_id = $2',
+      [sid, iid],
+    );
+    const total = Number((countResult.rows[0] || {}).total || 0);
+    const pages = Math.max(1, Math.ceil(total / size));
+    const current = Math.min(pages, Math.max(1, Math.floor(Number(page) || 1)));
+    const offset = (current - 1) * size;
     const result = await this.pool.query(
       `SELECT comment_id, rating_star, comment, buyer_username, order_sn,
               model_id, media, comment_time, hidden
          FROM shopee_product_comments
         WHERE shop_id = $1 AND item_id = $2
         ORDER BY comment_time DESC NULLS LAST, comment_id DESC
-        LIMIT $3`,
-      [sid, iid, max],
+        LIMIT $3 OFFSET $4`,
+      [sid, iid, size, offset],
     );
-    return result.rows.map(row => ({
+    const rows = result.rows.map(row => ({
       commentId: Number(row.comment_id),
       ratingStar: row.rating_star === null || row.rating_star === undefined ? null : Number(row.rating_star),
       comment: row.comment || '',
@@ -491,6 +501,13 @@ class ProductManagementRepository {
       createdAt: row.comment_time ? new Date(row.comment_time).toISOString() : null,
       hidden: row.hidden === null || row.hidden === undefined ? null : Boolean(row.hidden),
     }));
+    return { rows, total, page: current, pageSize: size };
+  }
+
+  async itemComments(shopId, itemId, limit = 20) {
+    const max = Math.min(100, Math.max(1, Number(limit) || 20));
+    const page = await this.itemCommentsPage(shopId, itemId, { page: 1, pageSize: Math.min(50, max) });
+    return page.rows;
   }
 
   /**
@@ -1108,10 +1125,16 @@ class ProductManagementRepository {
     }
     // ★ 商品评论详情（官方 get_comment，最近 20 条），失败不影响详情主体。
     let comments = [];
+    let commentsTotal = 0;
+    let commentsPageSize = 10;
     try {
-      comments = await this.itemComments(sid, iid, 20);
+      const page = await this.itemCommentsPage(sid, iid, { page: 1, pageSize: 10 });
+      comments = page.rows;
+      commentsTotal = page.total;
+      commentsPageSize = page.pageSize;
     } catch (error) {
       comments = [];
+      commentsTotal = 0;
     }
     // ★ 广告表现 / 折扣 / 优惠券 / 联盟成交（均为官方接口已入库数据），失败不影响详情主体。
     let ads = null;
@@ -1206,6 +1229,8 @@ class ProductManagementRepository {
       performance,
       ratings,
       comments,
+      commentsTotal,
+      commentsPageSize,
       ads,
       discounts,
       vouchers,

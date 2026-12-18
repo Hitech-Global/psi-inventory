@@ -267,6 +267,19 @@ test('商品评论详情（官方 get_comment）：表 / 同步脚本 / 仓储 /
   assert.match(ui, /get_comment/, '评价区块标注官方评论来源');
 });
 
+test('商品评论分页：仓储分页查询 / 接口路由 / 前端翻页控件', () => {
+  assert.match(repoSource, /async itemCommentsPage/, '仓储有评论分页方法');
+  assert.match(repoSource, /LIMIT \$3 OFFSET \$4/, '按页 OFFSET 查询');
+  assert.match(repoSource, /commentsTotal/, '详情返回评论总数');
+  const routerSource = read('src/http-router.js');
+  assert.match(routerSource, /'\/product-management\/item-comments'/, '评论分页接口存在');
+  assert.match(routerSource, /itemCommentsPage\(shopId, itemId/, '路由调用分页方法');
+  assert.match(ui, /data-comment-page/, '前端翻页按钮');
+  assert.match(ui, /function loadCommentPage/, '前端翻页加载函数');
+  assert.match(ui, /comment-pager/, '翻页条容器');
+  assert.match(styles, /\.comment-page-btn/, '翻页按钮样式');
+});
+
 test('商品评价（第三方聚合服务）：表 / 解析器 / 同步脚本 / 前后端展示', () => {
   // 表结构：商品级评分，官方 Seller API 不提供，来自第三方聚合服务。
   assert.match(schemaReviews, /CREATE TABLE IF NOT EXISTS shopee_product_reviews/, '评价表存在');

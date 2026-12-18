@@ -3238,6 +3238,37 @@ function createShopeeAnalyticsRouter({
     } catch (error) { next(error); }
   });
 
+  /** 商品详情 · 评论分页：只读已入库评论，权限口径与 /product-management/item-detail 一致。 */
+  router.get('/product-management/item-comments', async (req, res, next) => {
+    try {
+      const shopId = Number(req.query.shop_id);
+      const itemId = Number(req.query.item_id);
+      if (!Number.isSafeInteger(shopId) || shopId <= 0 || !Number.isSafeInteger(itemId) || itemId <= 0) {
+        throw scopeError('INVALID_ITEM_REF', 'shop_id 与 item_id 必须是正整数', 400);
+      }
+      const page = Math.max(1, Math.floor(Number(req.query.page) || 1));
+      const pageSize = Math.max(1, Math.min(50, Math.floor(Number(req.query.page_size) || 10)));
+      const shops = await queryRepository.listShops({ activeOnly: false });
+      const visible = !req.auth || !req.auth.enabled || req.auth.role === ROLE_SUPER_ADMIN
+        ? new Set(shops.map(row => row.shopId))
+        : new Set(req.auth.shopIds);
+      const allowed = shops.filter(row => visible.has(row.shopId)).map(row => row.shopId);
+      if (!allowed.includes(shopId)) {
+        throw scopeError('ITEM_NOT_FOUND', '商品不存在或当前账号无权查看', 404);
+      }
+      const repo = productManagementRepository
+        || (db ? new ProductManagementRepository({ pool: db }) : null);
+      if (!repo) throw scopeError('PRODUCT_MANAGEMENT_UNAVAILABLE', 'Product management registry is unavailable', 503);
+      const result = await repo.itemCommentsPage(shopId, itemId, { page, pageSize });
+      res.json({
+        comments: result.rows,
+        total: result.total,
+        page: result.page,
+        pageSize: result.pageSize,
+      });
+    } catch (error) { next(error); }
+  });
+
   /** 订单页「退货退款」：只读明细，日期按申请时间与各店本地时区过滤。 */
   router.get('/order-returns', async (req, res, next) => {
     try {
