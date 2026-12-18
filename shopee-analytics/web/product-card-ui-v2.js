@@ -36,6 +36,60 @@
     const days = rangeDays(start, end);
     return { startDate: addIsoDays(start, -days), endDate: addIsoDays(start, -1), days };
   };
+
+  // ★ 广告诊断页商品缩略图与商品页链接。
+  //   图片来自 shopee_products.image_urls（接口已给 imageUrl）；
+  //   链接优先用接口按店铺站点拼好的 productUrl，缺失时用顶部所选店铺国家兜底。
+  const SHOPEE_PRODUCT_DOMAINS = {
+    ID: 'shopee.co.id', MY: 'shopee.com.my', TH: 'shopee.co.th', SG: 'shopee.sg',
+    PH: 'shopee.ph', VN: 'shopee.vn', TW: 'shopee.tw', BR: 'shopee.com.br',
+    MX: 'shopee.com.mx', CO: 'shopee.com.co', CL: 'shopee.cl', PL: 'shopee.pl',
+  };
+  const safeExternalUrl = value => {
+    const text = String(value ?? '').trim();
+    return /^https?:\/\//i.test(text) ? text : '';
+  };
+  function productUrlOf(item = {}) {
+    const provided = safeExternalUrl(item.productUrl || item.itemUrl || item.product_url);
+    if (provided) return provided;
+    const ctx = selectedContext();
+    const shopId = Number(ctx.shopId);
+    const itemId = Number(item.itemId ?? item.item_id);
+    if (!Number.isSafeInteger(shopId) || shopId <= 0 || !Number.isSafeInteger(itemId) || itemId <= 0) return '';
+    const region = String(ctx.shop?.countryCode || ctx.shop?.region || 'ID').trim().toUpperCase();
+    const domain = SHOPEE_PRODUCT_DOMAINS[region] || SHOPEE_PRODUCT_DOMAINS.ID;
+    return `https://${domain}/product/${shopId}/${itemId}`;
+  }
+  function productImageOf(item = {}) {
+    const fromList = Array.isArray(item.imageUrls)
+      ? item.imageUrls.map(safeExternalUrl).find(Boolean)
+      : '';
+    return safeExternalUrl(item.imageUrl || item.image_url || fromList || '');
+  }
+  function productThumbHtml(item = {}) {
+    const image = productImageOf(item);
+    const url = productUrlOf(item);
+    const name = item.itemName || item.productName || ('#' + (item.itemId ?? ''));
+    if (!image) return '<span class="ad-product-thumb ad-product-thumb-empty" aria-hidden="true"></span>';
+    const img = `<img class="ad-product-thumb" src="${esc(image)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.classList.add('ad-product-thumb-empty');this.removeAttribute('src')">`;
+    if (!url) return img;
+    return `<a class="ad-product-thumb-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="在 Shopee 查看商品：${esc(name)}" aria-label="在 Shopee 查看商品：${esc(name)}">${img}</a>`;
+  }
+  function productNameHtml(item = {}, fallback = '—') {
+    const name = item.itemName || item.productName || fallback;
+    const url = productUrlOf(item);
+    if (!url || name === '—') return esc(name);
+    return `<a class="ad-product-name-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="在 Shopee 查看商品">${esc(name)}</a>`;
+  }
+  function adRowThumbs(items, limit = 3) {
+    const withImage = (Array.isArray(items) ? items : []).filter(item => item && productImageOf(item));
+    if (!withImage.length) return '';
+    const shown = withImage.slice(0, limit).map(item => productThumbHtml(item)).join('');
+    const rest = withImage.length > limit
+      ? `<span class="ad-row-thumb-more" title="另有 ${withImage.length - limit} 个带图商品">+${withImage.length - limit}</span>`
+      : '';
+    return `<div class="ad-row-thumbs" aria-label="关联商品缩略图">${shown}${rest}</div>`;
+  }
   const delta = (current, previous) => {
     if (!present(current) || !present(previous)) return null;
     const c = Number(current), p = Number(previous);
@@ -248,7 +302,7 @@
     const items = Array.isArray(row.searchItems) ? row.searchItems : [];
     return [
       row.campaignId, row.adName, row.campaignPlacement, row.biddingMethod,
-      ...items.flatMap(item => [item?.itemId, item?.itemName, item?.itemSku]),
+      ...items.flatMap(item => [item?.itemId, item?.itemName, item?.itemSku, item?.productUrl]),
     ].filter(value => value !== null && value !== undefined && value !== '').join(' ');
   }
 
@@ -256,7 +310,7 @@
     const items = Array.isArray(row.items) ? row.items : [];
     return [
       row.campaign_name, row.promotion_key, row.promotionKey, row.source_ad_type, row.biddingMethod,
-      ...items.flatMap(item => [item?.itemId, item?.item_id, item?.productName, item?.itemName, item?.itemSku]),
+      ...items.flatMap(item => [item?.itemId, item?.item_id, item?.productName, item?.itemName, item?.itemSku, item?.productUrl]),
     ].filter(value => value !== null && value !== undefined && value !== '').join(' ');
   }
 
@@ -328,6 +382,16 @@
       .ad-list-pager-size{display:inline-flex;align-items:center;gap:4px}
       .ad-list-pager-size select{padding:3px 6px;border:1px solid #d2d2d7;border-radius:6px;background:#fff;font-size:11px;color:#1d1d1f}
       .ad-page-hidden{display:none!important}
+      .ad-thumb-cell{width:46px;padding-right:6px}
+      .ad-product-thumb{display:block;width:34px;height:34px;border-radius:7px;object-fit:cover;background:#f2f2f4;border:1px solid #ececef}
+      .ad-product-thumb-empty{display:inline-block;background:#f2f2f4;border:1px solid #ececef}
+      .ad-product-thumb-link{display:inline-block;line-height:0;border-radius:7px;flex:0 0 auto}
+      .ad-product-thumb-link:hover .ad-product-thumb{border-color:#175cd3;box-shadow:0 0 0 2px rgba(23,92,211,.14)}
+      .ad-product-name-link{color:#175cd3;text-decoration:none;word-break:break-word}
+      .ad-product-name-link:hover{text-decoration:underline}
+      .ad-row-thumbs{display:flex;align-items:center;gap:4px;margin-top:5px}
+      .ad-row-thumbs .ad-product-thumb{width:26px;height:26px;border-radius:5px}
+      .ad-row-thumb-more{font-size:10px;color:#86868b;line-height:26px}
       .ad-diag-pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;line-height:18px;font-weight:600;white-space:nowrap}
       .ad-diag-pill.good{background:#e7f6ec;color:#166534}.ad-diag-pill.warn{background:#fff7e6;color:#b45309}.ad-diag-pill.danger{background:#fdecea;color:#b42318}.ad-diag-pill.neutral{background:#f2f2f4;color:#6e6e73}
       .product-card-chart-host{padding:14px 16px 4px}
@@ -1359,6 +1423,7 @@
       if (tr.classList.contains('ad-status-filter-hidden') || tr.classList.contains('ad-page-hidden') || tr.classList.contains('hidden')) return;
       if (tr.querySelector('td.empty')) return;
       const cells = Array.from(tr.children).map(td => {
+        if (td.dataset.exportValue !== undefined) return String(td.dataset.exportValue);
         const metric = td.querySelector('.metric-cell > span');
         return String(metric ? metric.textContent : td.textContent).replace(/\s+/g, ' ').trim();
       });
@@ -1495,7 +1560,7 @@
       if (type === 'manual') {
         const diag = adDiagnosisCell({ expense: p.expense, orders: p.broadOrders, roas: p.broadRoas, targetRoas: row.targetRoas });
         return `<tr data-product-card-campaign="${row.campaignId}" data-product-card-type="manual" data-ad-status="${normalizeAdStatus(row.status)}">
-        <td><div class="campaign-name"><strong>${esc(row.adName || ('#' + row.campaignId))}</strong><small>#${row.campaignId} · ${esc(row.campaignPlacement || '—')} · ${esc(row.biddingMethod || '—')}</small><small><span class="pill neutral">${esc(row.status || '—')}</span></small></div></td>
+        <td><div class="campaign-name"><strong>${esc(row.adName || ('#' + row.campaignId))}</strong><small>#${row.campaignId} · ${esc(row.campaignPlacement || '—')} · ${esc(row.biddingMethod || '—')}</small><small><span class="pill neutral">${esc(row.status || '—')}</span></small></div>${adRowThumbs(row.searchItems)}</td>
         <td data-sort-value="${present(row.campaignBudget) ? Number(row.campaignBudget) : ''}">${money2(row.campaignBudget)}</td><td>${fixed2(row.targetRoas)}</td>
         <td data-sort-value="${diag.sort}">${diag.html}</td>
         ${metricTd(p.expense, money2, q.expense)}${metricTd(p.broadGmv, money2, q.broadGmv)}${metricTd(p.broadRoas, fixed2, q.broadRoas)}
@@ -1509,7 +1574,7 @@
       </tr>`;
       }
       return `<tr data-product-card-campaign="${row.campaignId}" data-product-card-type="auto">
-        <td><div class="campaign-name"><strong>#${row.campaignId}</strong><small>GMV Max · GMS</small></div></td>
+        <td><div class="campaign-name"><strong>#${row.campaignId}</strong><small>GMV Max · GMS</small></div>${adRowThumbs(row.searchItems)}</td>
         ${metricTd(p.impressions, int, q.impressions)}${metricTd(p.clicks, int, q.clicks)}${metricTd(p.ctr, pct2, q.ctr)}
         ${metricTd(p.broadOrders, int, q.broadOrders)}${metricTd(p.directOrders, int, q.directOrders)}
         ${metricTd(p.broadCvr, pct2, q.broadCvr)}${metricTd(p.directCvr, pct2, q.directCvr)}
@@ -1553,7 +1618,8 @@
     $$('[data-product-card-campaign]').forEach(row => {
       if (row.dataset.productCardType !== type) return;
       if (type === 'manual') row.title = '点击查看单品广告明细';
-      row.addEventListener('click', () => {
+      row.addEventListener('click', event => {
+        if (event.target.closest?.('a[href]')) return;
         loadProductAdDetailV2(type, Number(row.dataset.productCardCampaign), row).catch(error => {
           const target = type === 'manual' ? $('#productCardDetailModalBody') : $('#autoAdDetail');
           if (target) target.innerHTML = `<div class="empty-inline">${esc(error.message)}</div>`;
@@ -1782,10 +1848,11 @@
       kpi(sl('targetRoas'), type === 'auto' ? (p.targetRoas == null ? '—' : fixed2(p.targetRoas)) : (setting.targetRoas == null ? '—' : fixed2(setting.targetRoas))),
     ].join('');
     const manualItemsTable = detailItems.length ? `<div class="table-wrap"><table><thead><tr>
-        <th>${sl('productId')}</th><th>${sl('productName')}</th><th>SKU</th><th>${sl('membershipState')}</th>
+        <th>${sl('productImage')}</th><th>${sl('productId')}</th><th>${sl('productName')}</th><th>SKU</th><th>${sl('membershipState')}</th>
         <th>${sl('recommendedRoi')}</th><th>${sl('breakEvenRoas')}</th><th>${sl('status')}</th>
       </tr></thead><tbody>${detailItems.map(item => `<tr>
-        <td>${esc(item.itemId)}</td><td>${esc(item.itemName || '—')}</td><td>${esc(item.itemSku || '—')}</td>
+        <td class="ad-thumb-cell" data-export-value="${esc(productUrlOf(item))}">${productThumbHtml(item)}</td>
+        <td>${esc(item.itemId)}</td><td>${productNameHtml(item)}</td><td>${esc(item.itemSku || '—')}</td>
         <td>${esc(item.membershipState || '—')}${item.eventDate ? `<small class="muted"> ${esc(String(item.eventDate).slice(0, 10))}</small>` : ''}</td>
         <td>${recommendedRoiCell(item.recommendedRoi)}</td>
         <td>${present(item.breakEvenRoas) && Number(item.breakEvenRoas) > 0 ? fixed2(item.breakEvenRoas) : '—'}</td>
@@ -1794,9 +1861,10 @@
       : '<div class="empty-inline">当前周期没有关联商品记录。</div>';
     const deletedHtml = type === 'auto' && deletedItems.length
       ? detailSection(sl('deletedItems'), 'GMS API · list_gms_user_deleted_item', `<div class="table-wrap"><table><thead><tr>
-          <th>${sl('productId')}</th><th>${sl('productName')}</th><th>SKU</th><th>${sl('status')}</th>
+          <th>${sl('productImage')}</th><th>${sl('productId')}</th><th>${sl('productName')}</th><th>SKU</th><th>${sl('status')}</th>
         </tr></thead><tbody>${deletedItems.map(item => `<tr>
-          <td>${esc(item.itemId)}</td><td>${esc(item.itemName || '—')}</td><td>${esc(item.itemSku || '—')}</td>
+          <td class="ad-thumb-cell" data-export-value="${esc(productUrlOf(item))}">${productThumbHtml(item)}</td>
+          <td>${esc(item.itemId)}</td><td>${productNameHtml(item, '#' + item.itemId)}</td><td>${esc(item.itemSku || '—')}</td>
           <td>已从全店推移除</td></tr>`).join('')}</tbody></table></div>`, { exportable: true })
       : '';
     const detailHtml = `
@@ -1833,7 +1901,7 @@
       $('#autoAdItems').innerHTML = items.length ? `
         <div class="panel-head"><div><h3>商品明细</h3><p>全店推 · GMS Item Performance · 环比上一周期 · ${int(items.length)} 商品</p></div></div>
         <div class="table-wrap"><table><thead><tr>
-          <th>${esc(window.ShopeeMetricLabels?.localeFromDocument?.() === 'en' ? 'Sequence (System)' : '排序（系统）')}</th><th>${sl('productName')}</th><th>${sl('productId')}</th><th>${sl('impressions')}</th><th>${sl('clicks')}</th><th>${sl('ctr')}</th>
+          <th>${esc(window.ShopeeMetricLabels?.localeFromDocument?.() === 'en' ? 'Sequence (System)' : '排序（系统）')}</th><th>${sl('productImage')}</th><th>${sl('productName')}</th><th>${sl('productId')}</th><th>${sl('impressions')}</th><th>${sl('clicks')}</th><th>${sl('ctr')}</th>
           <th>${sl('conversions')}</th><th>${sl('directConversions')}</th><th>${sl('conversionRate')}</th><th>${sl('directConversionRate')}</th>
           <th>${sl('costPerConversion')}</th><th>${sl('costPerDirectConversion')}</th><th>${sl('itemsSold')}</th><th>${sl('directItemsSold')}</th>
           <th>${sl('gmv')}</th><th>${sl('directGmv')}</th><th>${sl('expense')}</th><th>${sl('roas')}</th><th>${sl('directRoas')}</th><th>${sl('acos')}</th><th>${sl('directAcos')}</th>
@@ -1841,7 +1909,7 @@
           <th>${sl('recommendedRoi')}</th><th>${sl('breakEvenRoas')}</th>
         </tr></thead><tbody>${items.map((item, itemIndex) => {
           const q = previousMap.get(Number(item.itemId)) || {};
-          return `<tr><td>${int(itemIndex + 1)}</td><td><div class="ad-group-item-name"><strong>${esc(item.itemName || ('#' + item.itemId))}</strong><small>${esc(item.itemSku || '')}</small></div></td><td>${esc(item.itemId)}</td>
+          return `<tr><td>${int(itemIndex + 1)}</td><td class="ad-thumb-cell" data-export-value="${esc(productUrlOf(item))}">${productThumbHtml(item)}</td><td><div class="ad-group-item-name"><strong>${productNameHtml(item, '#' + item.itemId)}</strong><small>${esc(item.itemSku || '')}</small></div></td><td>${esc(item.itemId)}</td>
             ${metricTd(item.impressions, int, q.impressions)}${metricTd(item.clicks, int, q.clicks)}${metricTd(item.ctr, pct2, q.ctr)}
             ${metricTd(item.broadOrders, int, q.broadOrders)}${metricTd(item.directOrders, int, q.directOrders)}${metricTd(item.broadCvr, pct2, q.broadCvr)}${metricTd(item.directCvr, pct2, q.directCvr)}
             ${metricTd(item.costPerConversion, money2, q.costPerConversion)}${metricTd(item.costPerDirectConversion, money2, q.costPerDirectConversion)}
@@ -1879,13 +1947,13 @@
     if (!items.length) return `<div class="ad-group-modal-content">${analysisToolbar}${metaHtml}<div class="empty-inline">这个广告组没有保存商品层明细。</div></div>`;
     const previousMap = new Map((previousRow?.items || []).map(item => [Number(item.itemId), item]));
     return `<div class="ad-group-modal-content">${analysisToolbar}${metaHtml}<div class="table-wrap"><table><thead><tr>
-        <th>${sl('sequence')}</th><th>${sl('adProductName')}</th><th>${sl('productId')}</th><th>${sl('impressions')}</th><th>${sl('clicks')}</th><th>${sl('ctr')}</th>
+        <th>${sl('sequence')}</th><th>${sl('productImage')}</th><th>${sl('adProductName')}</th><th>${sl('productId')}</th><th>${sl('impressions')}</th><th>${sl('clicks')}</th><th>${sl('ctr')}</th>
         <th>${sl('conversions')}</th><th>${sl('directConversions')}</th><th>${sl('conversionRate')}</th><th>${sl('directConversionRate')}</th>
         <th>${sl('costPerConversion')}</th><th>${sl('costPerDirectConversion')}</th><th>${sl('itemsSold')}</th><th>${sl('directItemsSold')}</th>
         <th>${sl('gmv')}</th><th>${sl('directGmv')}</th><th>${sl('expense')}</th><th>${sl('roas')}</th><th>${sl('directRoas')}</th><th>${sl('acos')}</th><th>${sl('directAcos')}</th><th>${sl('voucherAmount')}</th><th>${sl('voucheredSales')}</th>
       </tr></thead><tbody>${items.map(item => {
         const q = previousMap.get(Number(item.itemId)) || {};
-        return `<tr><td>${int(item.sequence)}</td><td><div class="ad-group-item-name"><strong>${esc(item.productName || ('#' + item.itemId))}</strong><small>${esc(item.itemSku || '')}</small></div></td><td>${esc(item.itemId)}</td>
+        return `<tr><td>${int(item.sequence)}</td><td class="ad-thumb-cell" data-export-value="${esc(productUrlOf(item))}">${productThumbHtml(item)}</td><td><div class="ad-group-item-name"><strong>${productNameHtml(item, '#' + item.itemId)}</strong><small>${esc(item.itemSku || '')}</small></div></td><td>${esc(item.itemId)}</td>
           ${metricTd(item.impressions, int, q.impressions)}${metricTd(item.clicks, int, q.clicks)}${metricTd(item.ctr, pct2, q.ctr)}
           ${metricTd(item.orders, int, q.orders)}${metricTd(item.directConversions, int, q.directConversions)}${metricTd(item.cvr, pct2, q.cvr)}${metricTd(item.directCvr, pct2, q.directCvr)}
           ${metricTd(item.costPerConversion, money2, q.costPerConversion)}${metricTd(item.costPerDirectConversion, money2, q.costPerDirectConversion)}
@@ -1947,7 +2015,7 @@
       const addToCartRate = present(row.add_to_cart) && Number(row.clicks) > 0 ? Number(row.add_to_cart) / Number(row.clicks) : null;
       const previousAddToCartRate = present(previous.add_to_cart) && Number(previous.clicks) > 0 ? Number(previous.add_to_cart) / Number(previous.clicks) : null;
       return `<tr data-ad-group-index="${index}" data-sort-group="${groupKey}" data-ad-status="${normalizeAdStatus(row.campaign_status)}" title="点击查看商品明细">
-        <td><div class="campaign-name"><strong>${esc(row.campaign_name || '—')}</strong><small>${esc(row.source_ad_type || '广告组')} · ${esc(row.biddingMethod || '—')}</small><small>${esc(row.groupStartDate || date || '—')} → ${esc(row.groupEndDate || '—')} · ${int(row.item_count)} 商品 · ${esc(row.campaign_status || '—')}</small></div></td>
+        <td><div class="campaign-name"><strong>${esc(row.campaign_name || '—')}</strong><small>${esc(row.source_ad_type || '广告组')} · ${esc(row.biddingMethod || '—')}</small><small>${esc(row.groupStartDate || date || '—')} → ${esc(row.groupEndDate || '—')} · ${int(row.item_count)} 商品 · ${esc(row.campaign_status || '—')}</small></div>${adRowThumbs(row.items)}</td>
         <td data-sort-value="${present(row.campaign_budget) ? Number(row.campaign_budget) : ''}">${money2(row.campaign_budget)}</td><td>${fixed2(row.target_roas)}</td>
         <td>${adDiagnosisCell({ expense: row.expense, orders: row.orders, roas: row.source_roas, targetRoas: row.target_roas }).html}</td>
         ${metricTd(row.expense, money2, previous.expense)}${metricTd(row.gmv, money2, previous.gmv)}${metricTd(row.source_roas, fixed2, previous.source_roas)}
@@ -1964,7 +2032,10 @@
     $$('#adGroupRows tr[data-ad-group-index]').forEach(rowEl => {
       const index = Number(rowEl.dataset.adGroupIndex);
       rowEl.__adSearchText = groupAdSearchText(lastGroupRows[index] || {});
-      rowEl.addEventListener('click', () => openGroupItems(index, rowEl));
+      rowEl.addEventListener('click', event => {
+        if (event.target.closest?.('a[href]')) return;
+        openGroupItems(index, rowEl);
+      });
     });
     applyAdListFilters('groups');
   }

@@ -11,6 +11,7 @@ const {
   effectiveShopTimezone,
 } = require('./shop-timezone');
 const { describeShopCurrency, resolveShopCurrency } = require('./shop-currency');
+const { productMediaFields } = require('./shopee-product-media');
 
 function nullableNumber(value) {
   return value === null || value === undefined ? null : Number(value);
@@ -2111,7 +2112,58 @@ class ShopeeQueryRepository {
     });
   }
 
+  /**
+   * 全店推（GMS）商品明细不在 membership 表里，而在统一导入的 SHOP_GMV_MAX 商品表里。
+   * 列表只需要每个 Campaign 的少量商品做缩略图与搜索，这里按最新一天取前几条（优先带主图的）。
+   */
+  async listGmsCampaignSearchItems({ shopId, endDate, perCampaign = 3 }) {
+    const result = await this.pool.query(
+      `WITH latest AS (
+         SELECT DISTINCT ON (d.campaign_id) d.campaign_id,d.promotion_key,d.period_start,d.period_end
+         FROM shopee_ad_promotion_daily d
+         WHERE d.shop_id=$1 AND d.promotion_type='SHOP_GMV_MAX' AND d.campaign_id IS NOT NULL
+           AND d.period_end <= $2::date
+         ORDER BY d.campaign_id,d.period_end DESC,d.period_start DESC
+       ), ranked AS (
+         SELECT l.campaign_id,i.item_id,
+                COALESCE(p.item_name,i.product_name) AS item_name,
+                COALESCE(p.item_sku,i.item_sku) AS item_sku,
+                p.image_urls,s.region AS shop_region,
+                ROW_NUMBER() OVER (
+                  PARTITION BY l.campaign_id
+                  ORDER BY (p.image_urls->>0 IS NULL),i.item_id
+                ) AS rn
+         FROM latest l
+         JOIN shopee_ad_promotion_item_daily i
+           ON i.shop_id=$1 AND i.promotion_key=l.promotion_key
+          AND i.period_start=l.period_start AND i.period_end=l.period_end
+         LEFT JOIN shopee_products p ON p.shop_id=$1 AND p.item_id=i.item_id
+         LEFT JOIN shopee_shops s ON s.shop_id=$1
+       )
+       SELECT campaign_id,item_id,item_name,item_sku,image_urls,shop_region
+       FROM ranked WHERE rn <= $3
+       ORDER BY campaign_id,rn`,
+      [shopId, endDate, perCampaign],
+    );
+    const grouped = new Map();
+    for (const row of result.rows) {
+      const key = Number(row.campaign_id);
+      if (!grouped.has(key)) grouped.set(key, []);
+      const itemId = Number(row.item_id);
+      grouped.get(key).push({
+        itemId,
+        itemName: row.item_name || null,
+        itemSku: row.item_sku || null,
+        ...productMediaFields({ region: row.shop_region, shopId, itemId, imageUrls: row.image_urls }),
+      });
+    }
+    return grouped;
+  }
+
   async listCampaignSearchItems({ shopId, endDate, campaignTypeNormalized = null }) {
+    if (campaignTypeNormalized === 'GMS') {
+      return this.listGmsCampaignSearchItems({ shopId, endDate });
+    }
     const result = await this.pool.query(
       `WITH latest AS (
          SELECT m.campaign_id, MAX(m.event_date) AS event_date
@@ -2121,10 +2173,11 @@ class ShopeeQueryRepository {
            AND ($3::text IS NULL OR c.campaign_type_normalized=$3)
          GROUP BY m.campaign_id
        )
-       SELECT m.campaign_id,m.item_id,p.item_name,p.item_sku
+       SELECT m.campaign_id,m.item_id,p.item_name,p.item_sku,p.image_urls,s.region AS shop_region
        FROM shopee_ad_campaign_membership_daily m
        JOIN latest l ON l.campaign_id=m.campaign_id AND l.event_date=m.event_date
        LEFT JOIN shopee_products p ON p.shop_id=m.shop_id AND p.item_id=m.item_id
+       LEFT JOIN shopee_shops s ON s.shop_id=m.shop_id
        WHERE m.shop_id=$1
        ORDER BY m.campaign_id,m.item_id`,
       [shopId, endDate, campaignTypeNormalized],
@@ -2133,10 +2186,12 @@ class ShopeeQueryRepository {
     for (const row of result.rows) {
       const key = Number(row.campaign_id);
       if (!grouped.has(key)) grouped.set(key, []);
+      const itemId = Number(row.item_id);
       grouped.get(key).push({
-        itemId: Number(row.item_id),
+        itemId,
         itemName: row.item_name || null,
         itemSku: row.item_sku || null,
+        ...productMediaFields({ region: row.shop_region, shopId, itemId, imageUrls: row.image_urls }),
       });
     }
     return grouped;
@@ -2149,21 +2204,26 @@ class ShopeeQueryRepository {
          FROM shopee_ad_campaign_membership_daily
          WHERE shop_id=$1 AND campaign_id=$2 AND event_date <= $3
        )
-       SELECT m.item_id,p.item_name,p.item_sku,m.membership_state,m.event_date
+       SELECT m.item_id,p.item_name,p.item_sku,p.image_urls,s.region AS shop_region,m.membership_state,m.event_date
        FROM shopee_ad_campaign_membership_daily m
        JOIN latest l ON l.event_date=m.event_date
        LEFT JOIN shopee_products p ON p.shop_id=m.shop_id AND p.item_id=m.item_id
+       LEFT JOIN shopee_shops s ON s.shop_id=m.shop_id
        WHERE m.shop_id=$1 AND m.campaign_id=$2
        ORDER BY m.item_id`,
       [shopId, campaignId, endDate],
     );
-    return result.rows.map(row => ({
-      itemId: Number(row.item_id),
-      itemName: row.item_name,
-      itemSku: row.item_sku,
-      membershipState: row.membership_state,
-      eventDate: row.event_date,
-    }));
+    return result.rows.map(row => {
+      const itemId = Number(row.item_id);
+      return {
+        itemId,
+        itemName: row.item_name,
+        itemSku: row.item_sku,
+        membershipState: row.membership_state,
+        eventDate: row.event_date,
+        ...productMediaFields({ region: row.shop_region, shopId, itemId, imageUrls: row.image_urls }),
+      };
+    });
   }
 
   async getLatestCampaignSetting({ shopId, campaignId }) {
@@ -2625,15 +2685,23 @@ class ShopeeQueryRepository {
     const ids = (itemIds || []).map(Number).filter(Number.isSafeInteger);
     if (!ids.length) return new Map();
     const result = await this.pool.query(
-      `SELECT item_id,item_name,item_sku
-       FROM shopee_products
-       WHERE shop_id=$1 AND item_id = ANY($2::bigint[])`,
+      `SELECT p.item_id,p.item_name,p.item_sku,p.image_urls,s.region AS shop_region
+       FROM shopee_products p
+       LEFT JOIN shopee_shops s ON s.shop_id=p.shop_id
+       WHERE p.shop_id=$1 AND p.item_id = ANY($2::bigint[])`,
       [shopId, ids],
     );
-    return new Map(result.rows.map(row => [
-      String(row.item_id),
-      { itemName: row.item_name, itemSku: row.item_sku },
-    ]));
+    return new Map(result.rows.map(row => {
+      const itemId = Number(row.item_id);
+      return [
+        String(row.item_id),
+        {
+          itemName: row.item_name,
+          itemSku: row.item_sku,
+          ...productMediaFields({ region: row.shop_region, shopId, itemId, imageUrls: row.image_urls }),
+        },
+      ];
+    }));
   }
 }
 

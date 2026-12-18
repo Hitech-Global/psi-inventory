@@ -2,6 +2,7 @@
 
 const { persistPilotGmsDay } = require('./unified-promotion-writers');
 const { normalizeCampaignMetric } = require('./sync-product-ads');
+const { productMediaFields } = require('./shopee-product-media');
 
 function hydrateCampaignDailySourceMetrics(row) {
   if (!row) return row;
@@ -389,20 +390,25 @@ class ShopeeAnalyticsRepository {
 
   async loadGmsDeletedItems({ shopId }) {
     const result = await this.pool.query(
-      `SELECT d.item_id, d.campaign_id, d.synced_at, p.item_name, p.item_sku
+      `SELECT d.item_id, d.campaign_id, d.synced_at, p.item_name, p.item_sku, p.image_urls, s.region AS shop_region
        FROM shopee_ad_gms_deleted_items d
        LEFT JOIN shopee_products p ON p.shop_id=d.shop_id AND p.item_id=d.item_id
+       LEFT JOIN shopee_shops s ON s.shop_id=d.shop_id
        WHERE d.shop_id=$1
        ORDER BY d.item_id`,
       [shopId],
     );
-    return result.rows.map(row => ({
-      itemId: Number(row.item_id),
-      campaignId: row.campaign_id == null ? null : Number(row.campaign_id),
-      itemName: row.item_name || null,
-      itemSku: row.item_sku || null,
-      syncedAt: row.synced_at,
-    }));
+    return result.rows.map(row => {
+      const itemId = Number(row.item_id);
+      return {
+        itemId,
+        campaignId: row.campaign_id == null ? null : Number(row.campaign_id),
+        itemName: row.item_name || null,
+        itemSku: row.item_sku || null,
+        syncedAt: row.synced_at,
+        ...productMediaFields({ region: row.shop_region, shopId, itemId, imageUrls: row.image_urls }),
+      };
+    });
   }
 
   async loadMembershipItemIds({ shopId, campaignId, eventDate }) {

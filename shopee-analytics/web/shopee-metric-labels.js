@@ -7,6 +7,7 @@
     status: { zh: '状态', en: 'Status' },
     adsType: { zh: '广告类型', en: 'Ads Type' },
     productId: { zh: '商品编号', en: 'Product ID' },
+    productImage: { zh: '图片', en: 'Image' },
     biddingMethod: { zh: '竞价方式', en: 'Bidding Method' },
     startDate: { zh: '开始日期', en: 'Start Date' },
     endDate: { zh: '结束日期', en: 'End Date' },

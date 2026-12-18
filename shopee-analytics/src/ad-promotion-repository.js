@@ -1,5 +1,7 @@
 'use strict';
 
+const { firstImageUrl, productPageUrl } = require('./shopee-product-media');
+
 function sourceMetric(raw, key, { percentage = false } = {}) {
   const value = raw && raw[key];
   if (value === null || value === undefined || String(value).trim() === '' || String(value).trim() === '-') return null;
@@ -159,11 +161,13 @@ class ShopeeAdPromotionRepository {
 
   async list({ shopId, startDate, endDate, promotionType = null, dataSource = null, campaignStatus = null, productId = null }) {
     const result = await this.pool.query(
-      `SELECT d.*, CASE WHEN COUNT(i.item_id) FILTER (WHERE i.item_id IS NOT NULL) > 0 THEN jsonb_agg(
+      `SELECT d.*, (SELECT region FROM shopee_shops WHERE shop_id=d.shop_id) AS shop_region,
+              CASE WHEN COUNT(i.item_id) FILTER (WHERE i.item_id IS NOT NULL) > 0 THEN jsonb_agg(
          jsonb_build_object(
            'itemId', i.item_id,
            'itemSku', i.item_sku,
            'productName', i.product_name,
+           'imageUrl', p.image_urls->>0,
            'impressions', i.impressions,
            'clicks', i.clicks,
            'expense', i.expense,
@@ -184,6 +188,7 @@ class ShopeeAdPromotionRepository {
        ) FILTER (WHERE i.item_id IS NOT NULL) ELSE '[]'::jsonb END AS items
        FROM shopee_ad_promotion_daily d
        LEFT JOIN shopee_ad_promotion_item_daily i ON i.shop_id=d.shop_id AND i.promotion_key=d.promotion_key AND i.period_start=d.period_start AND i.period_end=d.period_end
+       LEFT JOIN shopee_products p ON p.shop_id=i.shop_id AND p.item_id=i.item_id
        WHERE d.shop_id=$1 AND d.period_start >= $2 AND d.period_end <= $3 AND ($4::text IS NULL OR d.promotion_type=$4) AND ($5::text IS NULL OR d.data_source=$5) AND ($6::text IS NULL OR d.campaign_status=$6) AND ($7::bigint IS NULL OR i.item_id=$7)
        GROUP BY d.shop_id,d.promotion_key,d.period_start,d.period_end
        ORDER BY d.period_start DESC,d.period_end DESC,d.promotion_key`,
@@ -201,7 +206,14 @@ class ShopeeAdPromotionRepository {
         items: (row.items || []).map(item => {
           const child = item.rawJson && item.rawJson.child || {};
           const sourceMetrics = item.rawJson && item.rawJson.sourceMetrics || {};
-          const enriched = { ...item, sequence: sourceMetric(child, 'Sequence'), ...sourceFields(child) };
+          const itemId = Number(item.itemId);
+          const enriched = {
+            ...item,
+            sequence: sourceMetric(child, 'Sequence'),
+            ...sourceFields(child),
+            imageUrl: firstImageUrl([item.imageUrl]),
+            productUrl: productPageUrl({ region: row.shop_region, shopId, itemId }),
+          };
           if (enriched.voucherAmount == null && sourceMetrics.voucherAmount != null) enriched.voucherAmount = Number(sourceMetrics.voucherAmount);
           if (enriched.voucheredSales == null && sourceMetrics.voucheredSales != null) enriched.voucheredSales = Number(sourceMetrics.voucheredSales);
           delete enriched.rawJson;

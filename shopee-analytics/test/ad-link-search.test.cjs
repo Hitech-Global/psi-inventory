@@ -28,8 +28,8 @@ assert(router.includes('listCampaignSearchItems'), 'campaign and product-ad list
   }}});
   const map=await repo.listCampaignSearchItems({shopId:1,endDate:'2026-09-29',campaignTypeNormalized:'MANUAL_PRODUCT_AD'});
   assert.deepStrictEqual(map.get(101),[
-    {itemId:9001,itemName:'Redragon M724 Wireless Mouse',itemSku:'M724-BK'},
-    {itemId:9002,itemName:'Redragon M724 White',itemSku:'M724-WH'},
+    {itemId:9001,itemName:'Redragon M724 Wireless Mouse',itemSku:'M724-BK',imageUrl:null,productUrl:'https://shopee.co.id/product/1/9001'},
+    {itemId:9002,itemName:'Redragon M724 White',itemSku:'M724-WH',imageUrl:null,productUrl:'https://shopee.co.id/product/1/9002'},
   ]);
   assert.strictEqual(map.get(202)[0].itemId,8123);
   assert(captured.sql.includes('GROUP BY m.campaign_id'), 'search index must resolve campaign membership set-wise');

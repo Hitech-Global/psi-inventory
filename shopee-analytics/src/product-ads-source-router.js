@@ -3,6 +3,7 @@
 const express = require('express');
 const { hydrateCampaignDailySourceMetrics } = require('./repository');
 const { sumPerformance } = require('./metrics');
+const { ShopeeQueryRepository } = require('./query-repository');
 
 function requirePositiveInt(value, name) {
   const number = Number(value);
@@ -272,6 +273,7 @@ async function listProductAdsSourceAccurate(pool, { shopId, startDate, endDate, 
 
 function createProductAdsSourceRouter({ pool }) {
   const router = express.Router();
+  const queryRepository = new ShopeeQueryRepository({ pool });
   router.get('/product-ads', async (req, res, next) => {
     try {
       const shopId = requirePositiveInt(req.query.shop_id, 'shop_id');
@@ -280,14 +282,21 @@ function createProductAdsSourceRouter({ pool }) {
       if (startDate > endDate) throw new Error('start_date must be <= end_date');
       const adType = String(req.query.ad_type || '').toLowerCase();
       if (!['manual', 'auto'].includes(adType)) throw new Error('ad_type must be manual or auto');
-      const campaigns = await listProductAdsSourceAccurate(pool, { shopId, startDate, endDate, adType });
+      const campaignTypeNormalized = adType === 'manual' ? 'MANUAL_PRODUCT_AD' : 'AUTO_PRODUCT_AD';
+      const [campaigns, searchItemsByCampaign] = await Promise.all([
+        listProductAdsSourceAccurate(pool, { shopId, startDate, endDate, adType }),
+        queryRepository.listCampaignSearchItems({ shopId, endDate, campaignTypeNormalized }),
+      ]);
       res.json({
         shopId,
         startDate,
         endDate,
         adType,
         metricContract: 'SHOPEE_SOURCE_DAILY_WITH_EXACT_DAY_SELLER_CENTRE_ATC_FALLBACK_WHEN_API_ATC_UNAVAILABLE',
-        campaigns,
+        campaigns: campaigns.map(campaign => ({
+          ...campaign,
+          searchItems: searchItemsByCampaign.get(Number(campaign.campaignId)) || [],
+        })),
       });
     } catch (error) {
       next(error);

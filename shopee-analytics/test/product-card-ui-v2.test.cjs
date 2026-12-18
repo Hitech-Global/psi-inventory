@@ -50,7 +50,7 @@ assert(ui.includes("#manualAdDetail{display:none!important}"), 'legacy inline si
 assert(ui.includes('data-sort-group'), 'Ad Group parent row sort metadata must remain');
 assert(!ui.includes('adGroupItemRowsV2'), 'separate Ad Group item panel must be removed');
 assert(ui.includes("const GROUP_COLUMNS = [metricCol('adInfo'),metricCol('dailyBudget'),metricCol('targetRoas'),metricCol('diagnosis')"), 'Ad Group parent columns must follow Seller Centre reading order beginning with ad info / budget / target ROAS / diagnosis');
-assert(ui.includes("<th>${sl('sequence')}</th><th>${sl('adProductName')}</th><th>${sl('productId')}</th>"), 'Ad Group item detail must begin with Shopee Sequence / Ad Product Name / Product ID');
+assert(ui.includes("<th>${sl('sequence')}</th><th>${sl('productImage')}</th><th>${sl('adProductName')}</th><th>${sl('productId')}</th>"), 'Ad Group item detail must begin with Shopee Sequence / Product Image / Ad Product Name / Product ID');
 assert(index.includes('按 Shopee Seller Centre 广告列表字段顺序'), 'Ad Group panel must explain Seller Centre-aligned columns');
 for (const token of ['sequence: sourceMetric(parent, \'Sequence\')','sequence: sourceMetric(child, \'Sequence\')','directConversions','costPerDirectConversion','voucherAmount','voucheredSales']) assert(repo.includes(token), `read model missing ${token}`);
 assert(server.includes('/table-sort-v1.js'), 'global Shopee table sorter must be loaded');

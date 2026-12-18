@@ -16,7 +16,7 @@ function ordered(section, tokens, label) {
 }
 
 const manual = ui.slice(ui.indexOf('const MANUAL_COLUMNS'), ui.indexOf('const GMS_COLUMNS'));
-ordered(manual, ['adInfo','dailyBudget','targetRoas','diagnosis','expense','gmv','roas','impressions','clicks','ctr','addToCart','addToCartRate','conversions','conversionRate','itemsSold','costPerConversion','acos','directConversions','directConversionRate','directItemsSold','directGmv','directRoas','costPerDirectConversion','directAcos','voucherAmount','voucheredSales','averageRank'], 'single-product Shopee columns');
+ordered(manual, ['adInfo','dailyBudget','targetRoas','diagnosis','expense','gmv','roas','impressions','clicks','ctr','addToCart','addToCartRate','conversions','conversionRate','itemsSold','costPerConversion','acos','directConversions','directConversionRate','directItemsSold','directGmv','directRoas','costPerDirectConversion','directAcos','voucherAmount','voucheredSales'], 'single-product Shopee columns');
 
 const gms = ui.slice(ui.indexOf('const GMS_COLUMNS'), ui.indexOf('const GROUP_COLUMNS'));
 ordered(gms, ['campaignApi','impressions','clicks','ctr','conversions','directConversions','conversionRate','directConversionRate','costPerConversion','costPerDirectConversion','itemsSold','directItemsSold','gmv','directGmv','expense','roas','directRoas','acos','directAcos','voucherAmount','voucheredSales'], 'Shop GMV Max columns');
