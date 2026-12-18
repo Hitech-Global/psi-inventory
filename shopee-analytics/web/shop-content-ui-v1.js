@@ -788,12 +788,15 @@
       const bottom = Number(denominator);
       return Number.isFinite(top) && Number.isFinite(bottom) && bottom > 0 ? top / bottom : null;
     };
-    const kpis = [
+    // 主指标（一眼要看的 4 个）与次级指标分开，避免 17 张卡平铺没重点。
+    const heroKpis = [
       ['合作销售额', formatMoney(summary.sales, currency)],
-      ['订单', formatNumber(summary.orders)],
-      ['销量', formatNumber(summary.itemsSold)],
       ['预估佣金', formatMoney(summary.commission, currency)],
       ['ROI', formatRoi(summary.roi)],
+      ['订单', formatNumber(summary.orders)],
+    ];
+    const detailKpis = [
+      ['销量', formatNumber(summary.itemsSold)],
       ['合作内容', formatNumber(summary.contentCount)],
       ['成交订单（转化报告）', formatNumber(summary.conversionOrderCount)],
       ['活跃天数', formatNumber(summary.activeDays)],
@@ -849,12 +852,23 @@
       <td class="num">${escapeHtml(formatNumber(row.buyers))}</td>
       <td class="num">${escapeHtml(formatNumber(row.newBuyers))}</td>
     </tr>`).join('');
+    const dailyTotal = key => {
+      const total = sumDaily(key);
+      return total === null ? '—' : formatNumber(total);
+    };
+    const dailyTotalMoney = key => {
+      const total = sumDaily(key);
+      return total === null ? '—' : formatMoney(total, currency);
+    };
     body.innerHTML = `
-      <div class="affiliate-history-kpis">${kpis.map(([label, value]) => `<div class="affiliate-history-kpi"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`).join('')}</div>
-      <p class="affiliate-history-note">买家与新买家按每日记录相加，同一买家跨天可能重复；客单价、件单价、点击转化率、日均销售额和佣金率均由上方汇总数据计算。</p>
+      <div class="affiliate-history-hero-kpis">${heroKpis.map(([label, value]) => `<div class="affiliate-history-hero-kpi"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`).join('')}</div>
+      <div class="affiliate-history-kpis">${detailKpis.map(([label, value]) => `<div class="affiliate-history-kpi"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`).join('')}</div>
+      <details class="affiliate-history-method">
+        <summary>数据口径说明</summary>
+        <p>买家与新买家按每日记录相加，同一买家跨天可能重复；客单价、件单价、点击转化率、日均销售额和佣金率均由上方汇总数据计算。成交来源来自 AMS 订单级转化报告；Facebook 等站外渠道没有 Shopee 内容编号，不能关联到视频或直播。</p>
+      </details>
       <section class="affiliate-history-section">
         <h3>成交来源</h3>
-        <p class="affiliate-history-note">来自 AMS 订单级转化报告；Facebook 等站外渠道没有 Shopee 内容编号，不能关联到视频或直播。</p>
         <div class="table-wrap"><table class="content-table">
           <thead><tr><th scope="col" data-no-sort>来源</th><th scope="col" class="num" data-no-sort>订单</th><th scope="col" class="num" data-no-sort>佣金</th><th scope="col" data-no-sort>日期范围</th></tr></thead>
           <tbody>${conversionRows || '<tr><td class="empty" colspan="4">暂无转化明细，请先执行历史回填。</td></tr>'}</tbody>
@@ -862,14 +876,14 @@
       </section>
       <section class="affiliate-history-section">
         <h3>合作内容（${escapeHtml(formatNumber(contents.length))} 条）</h3>
-        <p class="affiliate-history-note">播放 / 点赞 / 评论是平台快照（取最新一天），订单与销售额按天合计。</p>
-        <div class="affiliate-history-cards">${contentCards}</div>
+        <div class="table-wrap table-wrap--cards"><div class="affiliate-history-cards">${contentCards}</div></div>
       </section>
       <section class="affiliate-history-section">
         <h3>每日明细（${escapeHtml(formatNumber(daily.length))} 天）</h3>
         <div class="table-wrap"><table class="content-table">
           <thead><tr><th scope="col" data-no-sort>日期</th><th scope="col" class="num" data-no-sort>销售额</th><th scope="col" class="num" data-no-sort>订单</th><th scope="col" class="num" data-no-sort>销量</th><th scope="col" class="num" data-no-sort>点击</th><th scope="col" class="num" data-no-sort>预估佣金</th><th scope="col" class="num" data-no-sort>ROI</th><th scope="col" class="num" data-no-sort>买家</th><th scope="col" class="num" data-no-sort>新买家</th></tr></thead>
           <tbody>${dailyRows || '<tr><td class="empty" colspan="9">暂无逐天记录。</td></tr>'}</tbody>
+          ${daily.length ? `<tfoot><tr class="affiliate-history-total"><td>合计</td><td class="num">${dailyTotalMoney('sales')}</td><td class="num">${dailyTotal('orders')}</td><td class="num">${dailyTotal('itemsSold')}</td><td class="num">${dailyTotal('clicks')}</td><td class="num">${dailyTotalMoney('commission')}</td><td class="num">—</td><td class="num">${dailyTotal('buyers')}</td><td class="num">${dailyTotal('newBuyers')}</td></tr></tfoot>` : ''}
         </table></div>
       </section>`;
   }
