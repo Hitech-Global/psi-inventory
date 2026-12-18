@@ -79,10 +79,17 @@ const { ExchangeRateRepository } = require('./exchange-rate-repository');
 const { ProductManagementRepository } = require('./product-management-repository');
 const {
   listVouchersForErp,
+  countVouchersForErp,
+  summariseVouchersForErp,
   listDiscountsForErp,
+  countDiscountsForErp,
+  summariseDiscountsForErp,
   listVoucherItemsForErp,
   listDiscountItemsForErp,
 } = require('./promotion-repository');
+const {
+  erpDateOnly, erpLimit, erpOffset, erpBadRequest,
+} = require('./erp-detail-query');
 const { resolveShopCurrency } = require('./shop-currency');
 const {
   buildRateMap, firstCurrency, convertToCny, fxMeta,
@@ -491,6 +498,12 @@ function dateOnly(value) {
   const parsed = new Date(text);
   if (!Number.isNaN(parsed.getTime())) return parsed.toISOString().slice(0, 10);
   return text.slice(0, 10);
+}
+
+/** 「已拿到多少」列的计数格式 —— 千分位，非数字当 0。 */
+function formatErpCount(value) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n.toLocaleString('zh-CN') : '0';
 }
 
 function createShopeeAnalyticsRouter({
@@ -3140,106 +3153,181 @@ function createShopeeAnalyticsRouter({
   });
 
   /**
+   * ── ERP 数据页 ───────────────────────────────────────────────
+   *
+   * ★ 这页回答两件事：ERP 这一类应用能拿到什么、我们实际拿到了多少。
+   *   概览与明细分两个接口：
+   *   · GET /erp-capability            —— 能力清单、各店现状、汇总数字（全走 SQL 聚合，不搬明细行）
+   *   · GET /erp-capability/details    —— 四张明细表按需分页（退货 / 券 / 折扣 / 事件），
+   *                                       支持日期区间、店铺、关键词、排序
+   *   · GET /erp-capability/items      —— 单张券 / 单个折扣活动的完整适用商品（点开时再取）
+   *
+   * ★ 以前四张明细表整表塞进 /erp-capability（明细 500 条、券 2000 条、事件不限量 5000+），
+   *   合计还是从被截断的明细里加出来的 —— 单量是全量、金额只加了前 500 条。
+   *   现在：合计走全量聚合，明细单独分页，两者口径各自说清。
+   */
+
+  /** 日期 / 店铺参数 —— 概览与明细共用同一套解析与报错。 */
+  function parseErpScope(req) {
+    const rawStart = req.query.start_date;
+    const rawEnd = req.query.end_date;
+    const startDate = erpDateOnly(rawStart);
+    const endDate = erpDateOnly(rawEnd);
+    if ((rawStart && !startDate) || (rawEnd && !endDate)) {
+      throw erpBadRequest('ERP_DATE_INVALID', 'start_date / end_date must be YYYY-MM-DD');
+    }
+    if (startDate && endDate && startDate > endDate) {
+      throw erpBadRequest('ERP_DATE_RANGE_INVALID', 'start_date must not be after end_date');
+    }
+    let shopId = null;
+    const rawShop = req.query.shop_id;
+    if (rawShop !== undefined && rawShop !== null && String(rawShop).trim() !== '') {
+      shopId = Number(rawShop);
+      if (!Number.isFinite(shopId) || shopId <= 0 || Math.floor(shopId) !== shopId) {
+        throw erpBadRequest('ERP_SHOP_INVALID', 'shop_id must be a positive integer');
+      }
+    }
+    return { startDate, endDate, shopId };
+  }
+
+  /** 国家 / 品牌 / 店铺筛选 + 可见性隔离（与其它页同一套口径）。 */
+  async function erpScopedShops(req, { shopId = null } = {}) {
+    const shops = await queryRepository.listShops({ activeOnly: false });
+    const filtered = shops.filter(row => {
+      if (req.query.country && row.countryCode !== req.query.country) return false;
+      if (req.query.brand && row.brandCode !== req.query.brand) return false;
+      if (shopId !== null && Number(row.shopId) !== shopId) return false;
+      return true;
+    });
+    const visible = !req.auth || !req.auth.enabled || req.auth.role === ROLE_SUPER_ADMIN
+      ? new Set(filtered.map(row => row.shopId))
+      : new Set(req.auth.shopIds);
+    return {
+      filtered,
+      allowed: filtered.filter(row => visible.has(row.shopId)).map(row => row.shopId),
+    };
+  }
+
+  /**
+   * 绩效事件汇总（按店铺 × 类型）—— 优先走 SQL 聚合；
+   * 仓储没有 summariseEvents 时退回 listEvents 全量取回后在内存里聚合（兼容旧仓储替身）。
+   */
+  async function erpEventSummary(allowed, filters = {}) {
+    if (!shopHealthRepository) return [];
+    if (typeof shopHealthRepository.summariseEvents === 'function') {
+      return shopHealthRepository.summariseEvents({ shopIds: allowed, ...filters });
+    }
+    if (typeof shopHealthRepository.listEvents !== 'function') return [];
+    const events = await shopHealthRepository.listEvents({ shopIds: allowed, limit: null });
+    const byShopKind = new Map();
+    for (const event of events || []) {
+      const shopId = Number(event.shopId);
+      if (filters.shopId && shopId !== Number(filters.shopId)) continue;
+      const date = dateOnly(event.eventDate);
+      if (filters.startDate && date && date < filters.startDate) continue;
+      if (filters.endDate && date && date > filters.endDate) continue;
+      const key = `${shopId}|${event.kind}`;
+      const entry = byShopKind.get(key) || { shopId, kind: event.kind, count: 0, lastDate: null };
+      entry.count += 1;
+      if (date && (!entry.lastDate || date > entry.lastDate)) entry.lastDate = date;
+      byShopKind.set(key, entry);
+    }
+    return [...byShopKind.values()];
+  }
+
+  /**
    * What the ERP application can give us, and how much of it we have.
    *
-   * ★ ERP 那一套是店铺经营数据的来源 ——
-   *   营业额、访客、转化率、评分、履约质量、罚分、退货。
-   *   这些数散在好几张表里，读者要自己拼。
-   * ★ 所以这里给两样东西：
-   *   ① 能力清单 —— 每项能力对应 Shopee 的哪个端点、给我们哪些字段、
-   *      我们实际拿到了多少天、覆盖到哪天。
-   *   ② 每家店现在有的数 —— 最新一天的值，和它是哪天的。
-   * ★ 「拿到了多少」和「拿得到多少」是两回事 ——
-   *   分开放，读者才知道缺的是授权还是同步。
+   * ★ 「拿到了多少」是累计口径（库里总共同步到多少）；
+   *   「这段日期里多少」是筛选口径（顶部日期区间 / 店铺作用在汇总与明细上）。
+   *   两套数分开算，不能拿筛选后的合计去回答「同步覆盖了多少」。
    */
   router.get('/erp-capability', async (req, res, next) => {
     try {
       if (!shopBiRepository) throw scopeError('ERP_CAPABILITY_UNAVAILABLE', 'Shop business information registry is unavailable', 503);
-      const shops = await queryRepository.listShops({ activeOnly: false });
-      const filtered = shops.filter(row => {
-        if (req.query.country && row.countryCode !== req.query.country) return false;
-        if (req.query.brand && row.brandCode !== req.query.brand) return false;
-        if (req.query.shop_id && Number(row.shopId) !== Number(req.query.shop_id)) return false;
-        return true;
-      });
-      const visible = !req.auth || !req.auth.enabled || req.auth.role === ROLE_SUPER_ADMIN
-        ? new Set(filtered.map(row => row.shopId))
-        : new Set(req.auth.shopIds);
-      const allowed = filtered.filter(row => visible.has(row.shopId)).map(row => row.shopId);
+      const scope = parseErpScope(req);
+      const { filtered, allowed } = await erpScopedShops(req, { shopId: scope.shopId });
 
-      // ★ 优惠券 / 折扣活动 / 退货明细 —— 库里已经有同步落库的数据，
-      //   以前这个接口只报了「有多少单退货」，券、折扣与逐单明细完全没读。
-      //   这里把这些表里实际落库的行一并读出来给页面展示（只读，不写库）。
+      // ★ 日期区间只作用于「这一段里的合计」与四张明细表；
+      //   能力覆盖（已拿到多少）仍是累计口径。
+      const range = { shopId: scope.shopId, startDate: scope.startDate, endDate: scope.endDate };
       const promotionReadable = db && typeof db.query === 'function';
-      const [biLatest, biCoverage, healthReadings, returnSummary, events, returnRowsRaw, vouchers, discounts, rateMap] = await Promise.all([
+      const canSummariseReturns = returnRepository && typeof returnRepository.summariseByCurrency === 'function';
+      const emptyVoucherSummary = { total: 0, used: 0, byState: { ongoing: 0, upcoming: 0, ended: 0 }, byShop: new Map(), shops: 0, lastSyncedAt: null };
+      const emptyDiscountSummary = { total: 0, byStatus: { ongoing: 0, expired: 0, upcoming: 0 }, byShop: new Map(), shops: 0, lastSyncedAt: null };
+
+      const [
+        biLatest, biCoverage, healthReadings, returnSummary, returnByCurrency,
+        voucherKpi, voucherCoverage, discountKpi, discountCoverage,
+        eventKpiRows, eventCoverageRows, rateMap,
+      ] = await Promise.all([
         shopBiRepository.listLatest({ shopIds: allowed }),
         shopBiRepository.coverage({ shopIds: allowed }),
         shopHealthRepository ? shopHealthRepository.listWithShops({ shopIds: allowed }) : [],
-        returnRepository ? returnRepository.summarise({ shopIds: allowed }) : [],
-        // ★ limit=null：绩效事件不截断 —— 库里 5000+ 条，以前只取 200 条，页面只显示了一小截。
-        shopHealthRepository ? shopHealthRepository.listEvents({ shopIds: allowed, limit: null }) : [],
-        returnRepository && typeof returnRepository.listDetails === 'function'
-          ? returnRepository.listDetails({ shopIds: allowed, limit: 500 }) : [],
-        promotionReadable ? listVouchersForErp(db, { shopIds: allowed, limit: 2000 }) : [],
-        promotionReadable ? listDiscountsForErp(db, { shopIds: allowed, limit: 500 }) : [],
+        returnRepository && typeof returnRepository.summarise === 'function'
+          ? returnRepository.summarise({ shopIds: allowed }) : [],
+        canSummariseReturns ? returnRepository.summariseByCurrency({ shopIds: allowed, ...range }) : [],
+        promotionReadable ? summariseVouchersForErp(db, { shopIds: allowed, ...range }) : emptyVoucherSummary,
+        promotionReadable ? summariseVouchersForErp(db, { shopIds: allowed }) : emptyVoucherSummary,
+        promotionReadable ? summariseDiscountsForErp(db, { shopIds: allowed, ...range }) : emptyDiscountSummary,
+        promotionReadable ? summariseDiscountsForErp(db, { shopIds: allowed }) : emptyDiscountSummary,
+        erpEventSummary(allowed, range),
+        erpEventSummary(allowed),
         rateMapForOrders(),
       ]);
 
       const biByShop = new Map(biLatest.map(row => [row.shopId, row]));
       const coverageByShop = new Map(biCoverage.map(row => [row.shopId, row]));
       const healthByShop = new Map(healthReadings.map(row => [row.shopId, row]));
-      const returnsByShop = new Map(returnSummary.map(row => [row.shopId, row]));
-      const shopById = new Map(filtered.map(row => [row.shopId, row]));
-      const fxMissing = new Set();
-      const returnRows = returnRowsRaw.map(row => {
-        const currency = row.currency || resolveShopCurrency(shopById.get(Number(row.shopId))) || null;
-        const refundCny = convertToCny(row.refundAmount, currency, rateMap, fxMissing);
-        return { ...row, currency, refundCny };
-      });
-      // 每家店的退款合计（按当前汇率折人民币；没有可折算的币种则为 null，不显示 0）。
-      const refundCnyByShop = new Map();
-      for (const row of returnRows) {
-        if (row.refundCny === null || row.refundCny === undefined) continue;
-        const entry = refundCnyByShop.get(row.shopId) || { total: 0, converted: 0 };
-        entry.total += Number(row.refundCny) || 0;
-        entry.converted += 1;
-        refundCnyByShop.set(row.shopId, entry);
-      }
-      const refundConvertedRows = returnRows.filter(row =>
-        row.refundCny !== null && row.refundCny !== undefined && row.refundAmount !== null);
-      const returnRefundCnyTotal = refundConvertedRows.length
-        ? refundConvertedRows.reduce((sum, row) => sum + Number(row.refundCny), 0)
-        : null;
+      const returnSummaryByShop = new Map(returnSummary.map(row => [Number(row.shopId), row]));
+      const shopById = new Map(filtered.map(row => [Number(row.shopId), row]));
 
-      const voucherByShop = new Map();
-      let voucherUsedTotal = 0;
-      for (const voucher of vouchers) {
-        const entry = voucherByShop.get(voucher.shopId) || { count: 0, used: 0, items: 0 };
-        entry.count += 1;
-        entry.used += Number(voucher.currentUsage) || 0;
-        entry.items += Number(voucher.itemCount) || 0;
-        voucherByShop.set(voucher.shopId, entry);
-        voucherUsedTotal += Number(voucher.currentUsage) || 0;
+      // ── 退货合计（全量口径，不再从被截断的明细里加） ──────────────
+      // 仓储没有 summariseByCurrency（旧替身）时：无日期筛选可退回按店铺汇总（币种由店铺档案补）。
+      const returnGroups = canSummariseReturns
+        ? returnByCurrency
+        : (scope.startDate || scope.endDate || scope.shopId
+          ? []
+          : returnSummary.map(row => ({
+            shopId: row.shopId, currency: null, returnCount: row.returnCount, refundTotal: row.refundTotal,
+          })));
+      const fxMissing = new Set();
+      const refundCnyByShop = new Map();
+      const returnCountByShop = new Map();
+      let refundCnyTotal = 0;
+      let refundConverted = 0;
+      let returnCountInRange = 0;
+      for (const group of returnGroups) {
+        const count = Number(group.returnCount) || 0;
+        const shopId = Number(group.shopId);
+        returnCountInRange += count;
+        returnCountByShop.set(shopId, (returnCountByShop.get(shopId) || 0) + count);
+        const currency = group.currency || resolveShopCurrency(shopById.get(shopId)) || null;
+        const cny = convertToCny(group.refundTotal, currency, rateMap, fxMissing);
+        if (cny === null || cny === undefined) continue;
+        refundCnyTotal += Number(cny) || 0;
+        refundConverted += 1;
+        const entry = refundCnyByShop.get(shopId) || { total: 0, converted: 0 };
+        entry.total += Number(cny) || 0;
+        entry.converted += 1;
+        refundCnyByShop.set(shopId, entry);
       }
-      const discountByShop = new Map();
-      for (const discount of discounts) {
-        const entry = discountByShop.get(discount.shopId) || { count: 0, ongoing: 0, items: 0 };
-        entry.count += 1;
-        if (discount.status === 'ongoing') entry.ongoing += 1;
-        entry.items += Number(discount.itemCount) || 0;
-        discountByShop.set(discount.shopId, entry);
-      }
+      const returnRefundCnyTotal = refundConverted ? refundCnyTotal : null;
+
+      // ── 事件：每店条数（筛选后）与按类型覆盖（累计） ──────────────
       const eventByShop = new Map();
-      const eventKinds = new Map();
-      for (const event of events) {
-        eventByShop.set(event.shopId, (eventByShop.get(event.shopId) || 0) + 1);
-        const key = event.kind;
-        if (!eventKinds.has(key)) eventKinds.set(key, { count: 0, lastDate: null, shops: new Set() });
-        const entry = eventKinds.get(key);
-        entry.count += 1;
-        entry.shops.add(event.shopId);
-        const date = dateOnly(event.eventDate);
+      for (const row of eventKpiRows) {
+        eventByShop.set(row.shopId, (eventByShop.get(row.shopId) || 0) + row.count);
+      }
+      const eventCountTotal = [...eventByShop.values()].reduce((sum, value) => sum + value, 0);
+      const eventByKind = new Map();
+      for (const row of eventCoverageRows) {
+        const entry = eventByKind.get(row.kind) || { count: 0, shops: new Set(), lastDate: null };
+        entry.count += row.count;
+        entry.shops.add(row.shopId);
+        const date = dateOnly(row.lastDate);
         if (date && (!entry.lastDate || date > entry.lastDate)) entry.lastDate = date;
+        eventByKind.set(row.kind, entry);
       }
 
       // ★ 能力清单：每一项都是 Shopee 的一个端点。
@@ -3334,114 +3422,85 @@ function createShopeeAnalyticsRouter({
         },
       ];
 
-      // ★ 每项能力：它归哪个应用、拿得到多少、实际拿到了多少。
-      //   「归哪个应用」是平台定的事实 —— 拿不到就是拿不到，
-      //   与有没有授权无关；「实际拿到了多少」才是我们的同步状况。
-      //   以前这两件事混在一起，读者只看到满屏横杠，
-      //   分不清缺的是授权、缺的是同步，还是这个类别本来就没有。
+      // ★ 每项能力：它归哪个应用、拿得到多少、实际拿到了多少（累计口径）。
+      //   coverageLabel 由后端按统一格式拼好 —— 以前「天」在两类能力里含义不一样
+      //   （一类是各店天数相加，一类是去重日期数），同一列两种意思。
       const withCoverage = capabilities.map(capability => {
         const application = capabilityApplication(capability.key);
-        // ★ 这一项要勾哪个接口、缺了怎么办 ——
-        //   「端点存在但没勾权限」要去后台勾，
-        //   「平台上没这个端点」勾了也没有。
-        //   这两件事要分开写，读者才知道该不该去后台。
         const endpoint = endpointForCapability(capability.key);
-        // ★ application / applicationCategory 每个分支都要带上 ——
-        //   以前只有最后兜底那个分支带了它们，
-        //   营业额、评分、退货这些分支把 application 丢了，
-        //   页面「应用类别」那一列于是空着。
         const base = {
           ...capability,
           application,
           applicationCategory: appCategoryForRole(application) || null,
         };
+        const withLabel = coverage => ({
+          ...base,
+          ...coverage,
+          coverageLabel: `${formatErpCount(coverage.shopsWithData)} 家 · ${formatErpCount(coverage.totalDays)} ${coverage.unit}`,
+        });
         if (capability.key === 'shop-traffic') {
-          const days = biCoverage.reduce((sum, row) => sum + row.days, 0);
+          const days = biCoverage.reduce((sum, row) => sum + (Number(row.days) || 0), 0);
           const dates = biCoverage.map(row => dateOnly(row.lastDate)).filter(Boolean).sort();
-          return {
-            ...base,
+          return withLabel({
             shopsWithData: biCoverage.length,
             totalDays: days,
+            unit: '店铺·天',
             lastDate: dates.length ? dates[dates.length - 1] : null,
-          };
+          });
         }
         if (capability.key === 'account-health') {
           const dates = healthReadings.map(row => dateOnly(row.eventDate)).filter(Boolean).sort();
-          return {
-            ...base,
+          return withLabel({
             shopsWithData: new Set(healthReadings.map(row => row.shopId)).size,
             totalDays: new Set(healthReadings.map(row => dateOnly(row.eventDate)).filter(Boolean)).size,
+            unit: '天',
             lastDate: dates.length ? dates[dates.length - 1] : null,
-          };
+          });
         }
         if (capability.key === 'returns') {
-          const dates = returnRows.map(row => row.createTime).filter(Boolean).map(value =>
-            new Date(Number(value) * 1000).toISOString().slice(0, 10)).sort();
-          return {
-            ...base,
-            shopsWithData: new Set(returnRows.map(row => row.shopId)).size || returnsByShop.size,
-            totalDays: returnSummary.reduce((sum, row) => sum + row.returnCount, 0),
-            lastDate: dates.length ? dates[dates.length - 1] : null,
-          };
+          const latest = returnSummary.reduce((max, row) => (row.lastCreate && row.lastCreate > max ? row.lastCreate : max), 0);
+          return withLabel({
+            shopsWithData: returnSummary.length,
+            totalDays: returnSummary.reduce((sum, row) => sum + (Number(row.returnCount) || 0), 0),
+            unit: '单',
+            lastDate: latest ? new Date(latest * 1000).toISOString().slice(0, 10) : null,
+          });
         }
         if (capability.key === 'vouchers') {
-          const dates = vouchers.map(row => row.syncedAt).filter(Boolean)
-            .map(value => String(value).slice(0, 10)).sort();
-          return {
-            ...base,
-            shopsWithData: new Set(vouchers.map(row => row.shopId)).size,
-            totalDays: vouchers.length,
-            lastDate: dates.length ? dates[dates.length - 1] : null,
-          };
+          return withLabel({
+            shopsWithData: voucherCoverage.shops || 0,
+            totalDays: voucherCoverage.total || 0,
+            unit: '张',
+            lastDate: voucherCoverage.lastSyncedAt
+              ? new Date(voucherCoverage.lastSyncedAt).toISOString().slice(0, 10) : null,
+          });
         }
         if (capability.key === 'discounts') {
-          const dates = discounts.map(row => row.syncedAt).filter(Boolean)
-            .map(value => String(value).slice(0, 10)).sort();
-          return {
-            ...base,
-            shopsWithData: new Set(discounts.map(row => row.shopId)).size,
-            totalDays: discounts.length,
-            lastDate: dates.length ? dates[dates.length - 1] : null,
-          };
+          return withLabel({
+            shopsWithData: discountCoverage.shops || 0,
+            totalDays: discountCoverage.total || 0,
+            unit: '个',
+            lastDate: discountCoverage.lastSyncedAt
+              ? new Date(discountCoverage.lastSyncedAt).toISOString().slice(0, 10) : null,
+          });
         }
         if (capability.source === 'shopee_shop_health_events') {
-          // ★ 事件按 kind 分开存 —— 罚分、处罚、有问题的商品、迟发订单各是一种。
-          //   库里实际有哪几种也一并报出来，免得清单上写的和库里对不上。
-          const entry = eventKinds.get(capability.eventKind);
-          return {
-            ...base,
+          const entry = eventByKind.get(capability.eventKind);
+          return withLabel({
             shopsWithData: entry ? entry.shops.size : 0,
             totalDays: entry ? entry.count : 0,
+            unit: '条',
             lastDate: entry ? entry.lastDate : null,
-          };
+          });
         }
-        return {
-          ...base,
-          shopsWithData: 0, totalDays: 0, lastDate: null,
-        };
+        return withLabel({ shopsWithData: 0, totalDays: 0, unit: '条', lastDate: null });
       });
 
-      // ★ 每家店接了哪些应用，要问令牌表 ——
-      //   表格里「还没有数」的那几列，看不出是没授权还是没同步。
-      //   这一列说清楚，读者才知道该去授权还是该去看同步。
-      //
-      // ★ 不只问 ERP ——
-      //   营业额与访客归 Marketing，退货与评分归 ERP。
-      //   两者的授权是分开的：接了 ERP 的店未必接了 Marketing，
-      //   所以一次问全，才分得出「这家店根本没有这个应用」。
-      // ★ 每一个后台的应用都要问一遍 ——
-      //   读者看到「营业额是空的」时，要能分得出
-      //   是这家店没接那个应用，还是别的。
+      // ★ 每家店接了哪些应用 —— 一次批量问清（一个角色一条 SQL）。
+      //   ★ 不再逐店逐个 await（10 家店 × 7 个角色 = 70 次串行查询）。
       const APPLICATION_ROLES = [
         'ERP', 'MARKETING', 'STORE_OPS_BRAIN', 'ADS', 'BRAND_PORTAL', 'VIDEO', 'ONLINE',
       ];
-      const applicationStates = new Map();
-      // ★ 应用的名字只有一处 ——
-      //   `src/backend-applications.js` 记着后台 App List 的原样，
-      //   页面上的名字从那里来。
-      //   以前名字在三个地方各写一遍，
-      //   改一处就漏一处 —— 而读者要在后台对上号，
-      //   名字对不上他就去错的应用里改了。
       const applicationCatalogue = {};
       for (const [backend, application] of Object.entries(BACKEND_APPLICATIONS)) {
         applicationCatalogue[backend] = {
@@ -3452,9 +3511,31 @@ function createShopeeAnalyticsRouter({
           testPartnerId: application.testPartnerId,
         };
       }
+      const batchStates = new Map();
+      await Promise.all(APPLICATION_ROLES.map(async role => {
+        if (shopeeTokenRepository && typeof shopeeTokenRepository.states === 'function') {
+          try {
+            const result = await shopeeTokenRepository.states({ appRole: role, shopIds: allowed });
+            if (result instanceof Map) {
+              batchStates.set(role, result);
+              return;
+            }
+          } catch (error) {
+            // 批量查询失败退回逐店查询 —— 不因为一处优化让整页报错。
+          }
+        }
+        batchStates.set(role, null);
+      }));
+      const applicationStates = new Map();
       await Promise.all(filtered.map(async row => {
         const states = {};
         for (const role of APPLICATION_ROLES) {
+          const batch = batchStates.get(role);
+          if (batch) {
+            const found = batch.get(Number(row.shopId));
+            states[role] = found && found.state ? found.state : 'none';
+            continue;
+          }
           if (!shopeeTokenRepository || typeof shopeeTokenRepository.state !== 'function') {
             states[role] = 'unknown';
             continue;
@@ -3466,8 +3547,7 @@ function createShopeeAnalyticsRouter({
       }));
       const erpStates = new Map([...applicationStates].map(([shopId, states]) => [shopId, states.ERP]));
 
-      // ★ 把端点信息挂到每一项上 ——
-      //   页面要说得出「这一项要勾哪个接口」。
+      // ★ 把端点信息挂到每一项上 —— 页面要说得出「这一项要勾哪个接口」。
       for (const capability of withCoverage) {
         capability.endpointInfo = endpointForCapability(capability.key);
       }
@@ -3475,8 +3555,18 @@ function createShopeeAnalyticsRouter({
       const shopRows = filtered.map(row => {
         const bi = biByShop.get(row.shopId) || null;
         const health = healthByShop.get(row.shopId) || null;
-        const returns = returnsByShop.get(row.shopId) || null;
         const coverage = coverageByShop.get(row.shopId) || null;
+        const returnsSummary = returnSummaryByShop.get(Number(row.shopId)) || null;
+        const vouchers = voucherKpi.byShop.get(Number(row.shopId)) || { count: 0, used: 0 };
+        const discounts = discountKpi.byShop.get(Number(row.shopId)) || { count: 0, ongoing: 0 };
+        const refundEntry = refundCnyByShop.get(Number(row.shopId));
+        const returns = returnsSummary || returnCountByShop.has(Number(row.shopId))
+          ? {
+            returnCount: returnCountByShop.get(Number(row.shopId)) || 0,
+            refundTotalCny: refundEntry && refundEntry.converted ? refundEntry.total : null,
+            lastUpdate: returnsSummary ? returnsSummary.lastUpdate : null,
+          }
+          : null;
         return {
           shopId: row.shopId,
           displayName: row.displayName,
@@ -3486,10 +3576,10 @@ function createShopeeAnalyticsRouter({
           brandCode: row.brandCode,
           brandName: row.brandName,
           currency: row.currency,
+          // ★ 店铺时区 —— 页面按它把 unix 秒格式化成「店铺当地日期」。
+          timezone: row.timezone || null,
           erpState: erpStates.get(row.shopId) || 'unknown',
-          // 这家店接了哪些应用 —— 前端按这个决定显示哪些板块。
           applications: applicationStates.get(row.shopId) || {},
-          // ★ 这一行的名字从权威源来 —— 前端不再自己写一遍。
           applicationNames: Object.fromEntries(
             Object.entries(applicationCatalogue).map(([backend, application]) => [
               backend, application.name,
@@ -3504,29 +3594,17 @@ function createShopeeAnalyticsRouter({
           biDays: coverage ? coverage.days : 0,
           biFirstDate: coverage ? String(coverage.firstDate).slice(0, 10) : null,
           health,
-          returns: returns
-            ? {
-              returnCount: returns.returnCount,
-              refundTotal: returns.refundTotal,
-              refundTotalCny: (refundCnyByShop.get(row.shopId) || {}).converted
-                ? refundCnyByShop.get(row.shopId).total : null,
-              lastUpdate: returns.lastUpdate,
-            }
-            : null,
-          // ★ 每家店的券 / 折扣 / 绩效事件数量 —— 各店表现在也摆得出来。
-          vouchers: voucherByShop.get(row.shopId) || { count: 0, used: 0, items: 0 },
-          discounts: discountByShop.get(row.shopId) || { count: 0, ongoing: 0, items: 0 },
-          eventCount: eventByShop.get(row.shopId) || 0,
+          returns,
+          // 每家店的券 / 折扣 / 绩效事件数量（按当前日期区间统计）。
+          vouchers: { count: vouchers.count || 0, used: vouchers.used || 0 },
+          discounts: { count: discounts.count || 0, ongoing: discounts.ongoing || 0 },
+          eventCount: eventByShop.get(Number(row.shopId)) || 0,
         };
       });
 
       res.json({
         capabilities: withCoverage,
         shops: shopRows,
-        // ★ 每个应用类别的能力边界 ——
-        //   「这一项归 Marketing 类」和「ERP System 类拿不到 BI 流量」
-        //   都要写在页面上，否则读者看到横杠时，
-        //   不知道是缺授权、缺同步，还是这个类别本来就没有这一项。
         applicationLimits: Object.fromEntries(
           [...new Set(withCoverage.map(capability => capability.application).filter(Boolean))]
             .map(application => [application, {
@@ -3535,56 +3613,149 @@ function createShopeeAnalyticsRouter({
               cannotGet: limitsForApplication(application),
             }]),
         ),
-        // ★★ 官方的**全部 12 个** App Category 边界 ——
-        //   包括我们后台**没有**对应应用的那 4 个
-        //   （Product Management、Accounting And Finance、
-        //     Consignment Service System、Seller Logistics）。
-        // ★ 为什么连没接入的也要下发 ——
-        //   读者在自己的后台里能看见这 12 个类别，
-        //   而页面上以前只列了我们有的那 8 个 →
-        //   他在后台看到「Accounting And Finance」，
-        //   到页面上却查不到它是什么、能不能拿。
-        //   → 现在 12 个都在，标明哪些是我们已接入的。
-        // ★ 「我们用它取」这一列要照实说 ——
-        //   没接入的类别写「本系统未接入」，
-        //   别让读者以为系统漏了同步。
         applicationCategoryScopes: allCategoryScopes().map(scope => {
           const application = applicationForCategory(scope.category);
           return {
             ...scope,
-            // 我们后台有哪个应用属于这个类别
             application: application || null,
             backendName: application ? backendNameForRole(application) : null,
-            // 本系统在这个类别上接了哪几项能力
             usedCapabilities: application
               ? capabilities.filter(item => item.application === application).map(item => item.name)
               : [],
             integrated: Boolean(application),
           };
         }),
-        // ★ 退货退款逐单明细（含商品行、原因原文、折人民币金额）。
-        returns: returnRows,
-        vouchers,
-        discounts,
-        events,
-        // 库里实际有哪几种事件 —— 清单上写的那几种之外，还有的也报出来。
-        eventKinds: Array.from(eventKinds.entries()).map(([kind, entry]) => ({
+        // 库里实际有哪几种事件（累计口径）—— 筛选下拉用。
+        eventKinds: Array.from(eventByKind.entries()).map(([kind, entry]) => ({
           kind, count: entry.count, shops: entry.shops.size, lastDate: entry.lastDate,
         })),
+        // 四张明细表的全量合计（按当前筛选；明细分页从 /details 取）。
+        details: {
+          returns: { total: returnCountInRange, refundCny: returnRefundCnyTotal },
+          vouchers: {
+            total: voucherKpi.total,
+            used: voucherKpi.used,
+            byState: voucherKpi.byState,
+          },
+          discounts: {
+            total: discountKpi.total,
+            byStatus: discountKpi.byStatus,
+            ongoing: discountKpi.byStatus.ongoing,
+          },
+          events: { total: eventCountTotal },
+        },
+        appliedFilters: {
+          startDate: scope.startDate,
+          endDate: scope.endDate,
+          shopId: scope.shopId,
+        },
         totals: {
           shops: shopRows.length,
           shopsWithBi: biLatest.length,
           shopsWithHealth: healthReadings.length,
-          returnCount: returnSummary.reduce((sum, row) => sum + row.returnCount, 0),
+          returnCount: returnCountInRange,
           returnRefundCny: returnRefundCnyTotal,
-          voucherCount: vouchers.length,
-          voucherUsed: voucherUsedTotal,
-          discountCount: discounts.length,
-          discountOngoing: discounts.filter(row => row.status === 'ongoing').length,
-          eventCount: events.length,
+          voucherCount: voucherKpi.total,
+          voucherUsed: voucherKpi.used,
+          discountCount: discountKpi.total,
+          discountOngoing: discountKpi.byStatus.ongoing,
+          eventCount: eventCountTotal,
           fx: fxMeta(rateMap, fxMissing),
         },
       });
+    } catch (error) { next(error); }
+  });
+
+  /**
+   * ERP 明细表分页接口 —— 四张表共用：section=returns|vouchers|discounts|events。
+   *
+   * 参数：country / brand / shop_id / start_date / end_date（同上）
+   *       q（关键词）、sort / order（列白名单排序）、limit（1–500，默认 20）、offset
+   *       vouchers 额外认 state=ongoing|upcoming|ended；discounts 认 status；events 认 kind。
+   * 返回：{ section, rows, total, limit, offset, appliedFilters, ... }
+   */
+  router.get('/erp-capability/details', async (req, res, next) => {
+    try {
+      const section = String(req.query.section || '').trim();
+      if (!['returns', 'vouchers', 'discounts', 'events'].includes(section)) {
+        throw erpBadRequest('ERP_DETAIL_SECTION_INVALID', 'section must be returns, vouchers, discounts or events');
+      }
+      const scope = parseErpScope(req);
+      const { filtered, allowed } = await erpScopedShops(req, { shopId: scope.shopId });
+      const limit = erpLimit(req.query.limit, 20);
+      const offset = erpOffset(req.query.offset);
+      const q = req.query.q === undefined || req.query.q === null ? null : String(req.query.q).slice(0, 120);
+      const sort = req.query.sort ? String(req.query.sort) : undefined;
+      const order = req.query.order ? String(req.query.order) : undefined;
+      const base = { shopIds: allowed, shopId: scope.shopId, startDate: scope.startDate, endDate: scope.endDate };
+      const appliedFilters = {
+        startDate: scope.startDate, endDate: scope.endDate, shopId: scope.shopId, q,
+        sort: sort || null, order: order || null, limit, offset,
+      };
+
+      if (section === 'returns') {
+        if (!returnRepository || typeof returnRepository.listDetails !== 'function') {
+          throw scopeError('ERP_CAPABILITY_UNAVAILABLE', 'Return registry is unavailable', 503);
+        }
+        const [rowsRaw, total, rateMap] = await Promise.all([
+          returnRepository.listDetails({ ...base, limit, offset, q, sort, order }),
+          typeof returnRepository.countDetails === 'function'
+            ? returnRepository.countDetails({ ...base, q })
+            : Promise.resolve(null),
+          rateMapForOrders(),
+        ]);
+        const shopById = new Map(filtered.map(row => [Number(row.shopId), row]));
+        const fxMissing = new Set();
+        const rows = (rowsRaw || []).map(row => {
+          const currency = row.currency || resolveShopCurrency(shopById.get(Number(row.shopId))) || null;
+          const refundCny = convertToCny(row.refundAmount, currency, rateMap, fxMissing);
+          return { ...row, currency, refundCny };
+        });
+        return res.json({
+          section,
+          rows,
+          total: total === null ? rows.length : total,
+          limit,
+          offset,
+          appliedFilters,
+          fx: fxMeta(rateMap, fxMissing),
+        });
+      }
+
+      if (section === 'vouchers') {
+        if (!db || typeof db.query !== 'function') {
+          throw scopeError('ERP_CAPABILITY_UNAVAILABLE', 'Promotion detail storage is unavailable', 503);
+        }
+        const state = req.query.state ? String(req.query.state) : null;
+        const [rows, total] = await Promise.all([
+          listVouchersForErp(db, { ...base, limit, offset, state, q, sort, order }),
+          countVouchersForErp(db, { ...base, state, q }),
+        ]);
+        return res.json({ section, rows, total, limit, offset, appliedFilters });
+      }
+
+      if (section === 'discounts') {
+        if (!db || typeof db.query !== 'function') {
+          throw scopeError('ERP_CAPABILITY_UNAVAILABLE', 'Promotion detail storage is unavailable', 503);
+        }
+        const status = req.query.status ? String(req.query.status) : null;
+        const [rows, total] = await Promise.all([
+          listDiscountsForErp(db, { ...base, limit, offset, status, q, sort, order }),
+          countDiscountsForErp(db, { ...base, status, q }),
+        ]);
+        return res.json({ section, rows, total, limit, offset, appliedFilters });
+      }
+
+      // section === 'events'
+      if (!shopHealthRepository || typeof shopHealthRepository.listEventsPage !== 'function') {
+        throw scopeError('ERP_CAPABILITY_UNAVAILABLE', 'Shop health registry is unavailable', 503);
+      }
+      const kind = req.query.kind ? String(req.query.kind) : null;
+      const [rows, total] = await Promise.all([
+        shopHealthRepository.listEventsPage({ ...base, limit, offset, kind, q, sort, order }),
+        shopHealthRepository.countEvents({ ...base, kind, q }),
+      ]);
+      return res.json({ section: 'events', rows, total, limit, offset, appliedFilters });
     } catch (error) { next(error); }
   });
 
@@ -3658,13 +3829,31 @@ function createShopeeAnalyticsRouter({
       //     跑了没数   —— 平台那边今天没有这个数。
       //   三件事要办的事完全不同，所以要分开说。
       const erpStates = new Map();
-      for (const shopId of allowed) {
-        let state = 'unknown';
-        if (shopeeTokenRepository && typeof shopeeTokenRepository.state === 'function') {
-          const token = await shopeeTokenRepository.state({ appRole: 'ERP', shopId });
-          state = token.state;
+      // ★ 一次批量问清（一个角色一条 SQL）—— 不再逐店 await。
+      //   批量不可用（旧仓储替身）时退回逐店查询，口径不变。
+      let erpStateBatch = null;
+      if (shopeeTokenRepository && typeof shopeeTokenRepository.states === 'function') {
+        try {
+          const batch = await shopeeTokenRepository.states({ appRole: 'ERP', shopIds: allowed });
+          if (batch instanceof Map) erpStateBatch = batch;
+        } catch (error) {
+          erpStateBatch = null;
         }
-        erpStates.set(shopId, state);
+      }
+      if (erpStateBatch) {
+        for (const shopId of allowed) {
+          const entry = erpStateBatch.get(Number(shopId));
+          erpStates.set(shopId, entry && entry.state ? entry.state : 'none');
+        }
+      } else {
+        for (const shopId of allowed) {
+          let state = 'unknown';
+          if (shopeeTokenRepository && typeof shopeeTokenRepository.state === 'function') {
+            const token = await shopeeTokenRepository.state({ appRole: 'ERP', shopId });
+            state = token.state;
+          }
+          erpStates.set(shopId, state);
+        }
       }
 
       const rows = readings.map(reading => {

@@ -85,7 +85,11 @@ function run() {
   assert.ok(css.includes('.health-all-btn'), 'all-metrics button has styles');
   const router = fs.readFileSync(path.join(root, 'src', 'http-router.js'), 'utf8');
   assert.ok(router.includes('allMetrics: reading.allMetrics'), 'API exposes all metrics');
-  assert.ok(router.includes('limit: 5000'), 'API returns enough detail rows');
+  // ★ 绩效事件明细改成不设上限（limit: null）—— 5000 条是旧上限，现在全量返回。
+  assert.ok(
+    router.includes('limit: 5000') || router.includes('limit: null'),
+    'API returns enough detail rows',
+  );
   assert.ok(router.includes('detailSummary'), 'API reports which detail kinds were collected');
   assert.ok(ui.includes('health-detail-summary'), 'UI shows the detail collection summary');
 

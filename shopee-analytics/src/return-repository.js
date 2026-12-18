@@ -1,5 +1,65 @@
 'use strict';
 
+const {
+  erpLikePattern,
+  erpSortClause,
+} = require('./erp-detail-query');
+
+// 退货明细可排序的列 —— 只认这几个，别的落回默认（创建时间）。
+const ERP_RETURN_SORTS = Object.freeze({
+  createTime: 'r.create_time',
+  updateTime: 'r.update_time',
+  refundAmount: 'r.refund_amount',
+  shopId: 'r.shop_id',
+});
+
+// 退货表的筛选条件 —— 明细、条数、合计三处共用同一段，口径才不会漂。
+// 日期按「店铺所在时区的自然日」比较：$3 / $4 是 YYYY-MM-DD 或 NULL。
+const RETURN_ERP_FILTER = `
+  WHERE ($1::bigint[] IS NULL OR r.shop_id = ANY($1::bigint[]))
+    AND ($2::bigint IS NULL OR r.shop_id = $2::bigint)
+    AND ($3::date IS NULL OR (to_timestamp(r.create_time) AT TIME ZONE COALESCE(NULLIF(p.timezone, ''), 'UTC'))::date >= $3::date)
+    AND ($4::date IS NULL OR (to_timestamp(r.create_time) AT TIME ZONE COALESCE(NULLIF(p.timezone, ''), 'UTC'))::date <= $4::date)`;
+
+const RETURN_ERP_SEARCH = `
+    AND ($5::text IS NULL OR r.return_sn ILIKE $5 OR r.order_sn ILIKE $5
+         OR COALESCE(r.reason, '') ILIKE $5 OR COALESCE(r.raw_json->>'text_reason', '') ILIKE $5)`;
+
+// 店铺档案只用来拿时区 —— 缺失时退回 UTC，不丢行。
+const RETURN_ERP_FROM = `
+  FROM shopee_returns r
+  LEFT JOIN shopee_shop_profiles p ON p.shop_id = r.shop_id`;
+
+function mapReturnDetailRow(row) {
+  return {
+    shopId: Number(row.shop_id),
+    returnSn: row.return_sn,
+    orderSn: row.order_sn,
+    status: row.status,
+    reason: row.reason,
+    currency: row.currency,
+    refundAmount: row.refund_amount === null ? null : Number(row.refund_amount),
+    createTime: row.create_time === null ? null : Number(row.create_time),
+    updateTime: row.update_time === null ? null : Number(row.update_time),
+    textReason: row.text_reason || null,
+    returnSolution: row.return_solution || null,
+    returnRefundType: row.return_refund_type || null,
+    trackingNumber: row.tracking_number || null,
+    logisticsStatus: row.logistics_status || null,
+    needsLogistics: row.needs_logistics === null ? null : String(row.needs_logistics) === 'true',
+    items: Array.isArray(row.items) ? row.items.map(item => ({
+      itemId: item.itemId === null || item.itemId === undefined ? null : Number(item.itemId),
+      modelId: item.modelId === null || item.modelId === undefined ? null : Number(item.modelId),
+      quantity: item.quantity === null || item.quantity === undefined ? null : Number(item.quantity),
+      itemPrice: item.itemPrice === null || item.itemPrice === undefined ? null : Number(item.itemPrice),
+      refundAmount: item.refundAmount === null || item.refundAmount === undefined ? null : Number(item.refundAmount),
+      name: item.name || null,
+      itemSku: item.itemSku || null,
+      variationSku: item.variationSku || null,
+    })) : [],
+  };
+}
+
 class ShopeeReturnRepository {
   constructor({ pool }) {
     if (!pool || typeof pool.query !== 'function' || typeof pool.connect !== 'function') {
@@ -93,8 +153,21 @@ class ShopeeReturnRepository {
    * ★ 以前只给数量与金额合计，看不到「哪一单、退了什么、为什么退」。
    *   这里把退货单连同 shopee_return_items 一起带出来，
    *   金额仍是平台原币，折人民币在路由里按当前汇率算。
+   * ★ 现在支持筛选 / 搜索 / 排序 / 分页（limit + offset）——
+   *   日期按店铺所在时区的自然日比较，与页面显示的日期口径一致。
    */
-  async listDetails({ shopIds = null, limit = 500 } = {}) {
+  async listDetails({
+    shopIds = null,
+    limit = 500,
+    offset = 0,
+    shopId = null,
+    startDate = null,
+    endDate = null,
+    q = null,
+    sort = 'createTime',
+    order = 'desc',
+  } = {}) {
+    const orderBy = erpSortClause(sort, order, ERP_RETURN_SORTS, 'createTime');
     const result = await this.pool.query(
       `SELECT r.shop_id, r.return_sn, r.order_sn, r.status, r.reason, r.currency, r.refund_amount,
               r.create_time, r.update_time,
@@ -106,6 +179,7 @@ class ShopeeReturnRepository {
               r.raw_json->>'needs_logistics' AS needs_logistics,
               COALESCE(it.items, '[]'::json) AS items
        FROM shopee_returns r
+       LEFT JOIN shopee_shop_profiles p ON p.shop_id = r.shop_id
        LEFT JOIN (
          SELECT shop_id, return_sn,
                 json_agg(json_build_object(
@@ -119,37 +193,49 @@ class ShopeeReturnRepository {
          WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))
          GROUP BY shop_id, return_sn
        ) it ON it.shop_id = r.shop_id AND it.return_sn = r.return_sn
-       WHERE ($1::bigint[] IS NULL OR r.shop_id = ANY($1::bigint[]))
-       ORDER BY r.create_time DESC NULLS LAST
-       LIMIT $2`,
-      [shopIds, limit],
+       ${RETURN_ERP_FILTER}
+       ${RETURN_ERP_SEARCH}
+       ORDER BY ${orderBy} NULLS LAST, r.shop_id ASC, r.return_sn ASC
+       LIMIT $6 OFFSET $7`,
+      [shopIds, shopId, startDate, endDate, erpLikePattern(q), limit, offset],
+    );
+    return result.rows.map(mapReturnDetailRow);
+  }
+
+  /** 与 listDetails 同一套筛选条件下的总条数 —— 分页要知道「共几单」。 */
+  async countDetails({ shopIds = null, shopId = null, startDate = null, endDate = null, q = null } = {}) {
+    const result = await this.pool.query(
+      `SELECT count(*)::int AS total
+       ${RETURN_ERP_FROM}
+       ${RETURN_ERP_FILTER}
+       ${RETURN_ERP_SEARCH}`,
+      [shopIds, shopId, startDate, endDate, erpLikePattern(q)],
+    );
+    return Number((result.rows[0] || {}).total) || 0;
+  }
+
+  /**
+   * 按「店铺 × 币种」的全量合计 —— 退款折人民币与每店退款额的总账。
+   *
+   * ★ 以前合计是把明细列表（最多 500 条）加起来算的 ——
+   *   超过 500 单的店，单量是全量、金额却只加了前 500 条，两个数对不上。
+   *   这里直接在库里按币种聚合，金额与单量都来自全表。
+   */
+  async summariseByCurrency({ shopIds = null, shopId = null, startDate = null, endDate = null } = {}) {
+    const result = await this.pool.query(
+      `SELECT r.shop_id, COALESCE(NULLIF(r.currency, ''), '') AS currency,
+              count(*)::int AS return_count,
+              COALESCE(sum(r.refund_amount), 0) AS refund_total
+       ${RETURN_ERP_FROM}
+       ${RETURN_ERP_FILTER}
+       GROUP BY r.shop_id, COALESCE(NULLIF(r.currency, ''), '')`,
+      [shopIds, shopId, startDate, endDate],
     );
     return result.rows.map(row => ({
       shopId: Number(row.shop_id),
-      returnSn: row.return_sn,
-      orderSn: row.order_sn,
-      status: row.status,
-      reason: row.reason,
-      currency: row.currency,
-      refundAmount: row.refund_amount === null ? null : Number(row.refund_amount),
-      createTime: row.create_time === null ? null : Number(row.create_time),
-      updateTime: row.update_time === null ? null : Number(row.update_time),
-      textReason: row.text_reason || null,
-      returnSolution: row.return_solution || null,
-      returnRefundType: row.return_refund_type || null,
-      trackingNumber: row.tracking_number || null,
-      logisticsStatus: row.logistics_status || null,
-      needsLogistics: row.needs_logistics === null ? null : String(row.needs_logistics) === 'true',
-      items: Array.isArray(row.items) ? row.items.map(item => ({
-        itemId: item.itemId === null || item.itemId === undefined ? null : Number(item.itemId),
-        modelId: item.modelId === null || item.modelId === undefined ? null : Number(item.modelId),
-        quantity: item.quantity === null || item.quantity === undefined ? null : Number(item.quantity),
-        itemPrice: item.itemPrice === null || item.itemPrice === undefined ? null : Number(item.itemPrice),
-        refundAmount: item.refundAmount === null || item.refundAmount === undefined ? null : Number(item.refundAmount),
-        name: item.name || null,
-        itemSku: item.itemSku || null,
-        variationSku: item.variationSku || null,
-      })) : [],
+      currency: row.currency || null,
+      returnCount: Number(row.return_count) || 0,
+      refundTotal: Number(row.refund_total) || 0,
     }));
   }
 

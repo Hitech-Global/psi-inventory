@@ -297,30 +297,100 @@ class ShopeePromotionRepository {
  * ★ 以前这个文件只有 upsert，没有任何读取方法 ——
  *   数据明明已经落库（shopee_vouchers / shopee_discounts），
  *   页面上却完全没有入口。这里把已落库的行读出来给页面展示。
+ * ★ 现在筛选 / 搜索 / 排序 / 分页都落到 SQL（明细、条数、汇总共用同一套条件）：
+ *   核对表时按时间区间、按状态、按券名找都行，页面每次只取一页。
  */
+const { erpLikePattern, erpSortClause } = require('./erp-detail-query');
+
 function toNumberOrNull(value) {
   if (value === null || value === undefined || value === '') return null;
   const n = Number(value);
   return Number.isFinite(n) ? n : null;
 }
 
-async function listVouchersForErp(pool, { shopIds = null, limit = 2000 } = {}) {
+// 券 / 折扣可排序的列 —— 白名单，别的落回默认（结束时间）。
+const ERP_VOUCHER_SORTS = Object.freeze({
+  endTime: 'v.end_time',
+  startTime: 'v.start_time',
+  currentUsage: 'v.current_usage',
+  usageQuantity: 'v.usage_quantity',
+  discountAmount: 'v.discount_amount',
+  shopId: 'v.shop_id',
+});
+const ERP_DISCOUNT_SORTS = Object.freeze({
+  endTime: 'd.end_time',
+  startTime: 'd.start_time',
+  itemCount: 's.item_count',
+  skuCount: 's.sku_count',
+  shopId: 'd.shop_id',
+});
+
+// 券的「当前阶段」—— 与前端 erpVoucherState 同一套判定（按库里的当前时间算）。
+const VOUCHER_STATE_SQL = `
+  CASE
+    WHEN v.end_time IS NOT NULL AND v.end_time > 0 AND EXTRACT(EPOCH FROM now()) > v.end_time THEN 'ended'
+    WHEN v.start_time IS NOT NULL AND v.start_time > 0 AND EXTRACT(EPOCH FROM now()) < v.start_time THEN 'upcoming'
+    ELSE 'ongoing'
+  END`;
+
+function erpVoucherState(value) {
+  const text = value === null || value === undefined ? '' : String(value).trim();
+  return ['ongoing', 'upcoming', 'ended'].includes(text) ? text : null;
+}
+
+function erpDiscountStatus(value) {
+  const text = value === null || value === undefined ? '' : String(value).trim();
+  return ['ongoing', 'expired', 'upcoming'].includes(text) ? text : null;
+}
+
+// 有效期与所选日期区间有交集就算命中（按店铺所在时区的自然日比较）。
+// $1 店铺数组、$2 单店、$3 起始日、$4 结束日、$5 搜索词。
+const VOUCHER_ERP_BASE_FILTER = `
+  WHERE ($1::bigint[] IS NULL OR v.shop_id = ANY($1::bigint[]))
+    AND ($2::bigint IS NULL OR v.shop_id = $2::bigint)
+    AND ($3::date IS NULL OR (to_timestamp(v.end_time) AT TIME ZONE COALESCE(NULLIF(p.timezone, ''), 'UTC'))::date >= $3::date)
+    AND ($4::date IS NULL OR (to_timestamp(v.start_time) AT TIME ZONE COALESCE(NULLIF(p.timezone, ''), 'UTC'))::date <= $4::date)
+    AND ($5::text IS NULL OR v.voucher_name ILIKE $5 OR v.voucher_code ILIKE $5)`;
+
+const DISCOUNT_ERP_BASE_FILTER = `
+  WHERE ($1::bigint[] IS NULL OR d.shop_id = ANY($1::bigint[]))
+    AND ($2::bigint IS NULL OR d.shop_id = $2::bigint)
+    AND ($3::date IS NULL OR (to_timestamp(d.end_time) AT TIME ZONE COALESCE(NULLIF(p.timezone, ''), 'UTC'))::date >= $3::date)
+    AND ($4::date IS NULL OR (to_timestamp(d.start_time) AT TIME ZONE COALESCE(NULLIF(p.timezone, ''), 'UTC'))::date <= $4::date)
+    AND ($5::text IS NULL OR d.discount_name ILIKE $5)`;
+
+async function listVouchersForErp(pool, {
+  shopIds = null,
+  limit = 2000,
+  offset = 0,
+  shopId = null,
+  startDate = null,
+  endDate = null,
+  state = null,
+  q = null,
+  sort = 'endTime',
+  order = 'desc',
+} = {}) {
+  const orderBy = erpSortClause(sort, order, ERP_VOUCHER_SORTS, 'endTime');
   const result = await pool.query(
     `SELECT v.shop_id, v.voucher_id, v.voucher_code, v.voucher_name, v.voucher_type, v.reward_type,
             v.start_time, v.end_time, v.percentage, v.discount_amount, v.max_price, v.min_basket_price,
             v.usage_quantity, v.current_usage, v.is_admin, v.synced_at,
+            ${VOUCHER_STATE_SQL} AS voucher_state,
             COALESCE(i.item_count, 0)::int AS item_count
      FROM shopee_vouchers v
+     LEFT JOIN shopee_shop_profiles p ON p.shop_id = v.shop_id
      LEFT JOIN (
        SELECT shop_id, voucher_id, count(*)::int AS item_count
        FROM shopee_voucher_items
        WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))
        GROUP BY shop_id, voucher_id
      ) i ON i.shop_id = v.shop_id AND i.voucher_id = v.voucher_id
-     WHERE ($1::bigint[] IS NULL OR v.shop_id = ANY($1::bigint[]))
-     ORDER BY v.end_time DESC NULLS LAST, v.shop_id, v.voucher_id
-     LIMIT $2`,
-    [shopIds, limit],
+     ${VOUCHER_ERP_BASE_FILTER}
+       AND ($6::text IS NULL OR ${VOUCHER_STATE_SQL} = $6)
+     ORDER BY ${orderBy} NULLS LAST, v.shop_id ASC, v.voucher_id ASC
+     LIMIT $7 OFFSET $8`,
+    [shopIds, shopId, startDate, endDate, erpLikePattern(q), erpVoucherState(state), limit, offset],
   );
   return (result.rows || []).map(row => ({
     shopId: Number(row.shop_id),
@@ -339,11 +409,83 @@ async function listVouchersForErp(pool, { shopIds = null, limit = 2000 } = {}) {
     currentUsage: toNumberOrNull(row.current_usage),
     isAdmin: row.is_admin === null || row.is_admin === undefined ? null : Boolean(row.is_admin),
     itemCount: Number(row.item_count) || 0,
+    state: row.voucher_state || null,
     syncedAt: row.synced_at ? new Date(row.synced_at).toISOString() : null,
   }));
 }
 
-async function listDiscountsForErp(pool, { shopIds = null, limit = 500 } = {}) {
+/** 与 listVouchersForErp 同一套筛选条件下的总条数（不含 state 之外的差别）。 */
+async function countVouchersForErp(pool, {
+  shopIds = null, shopId = null, startDate = null, endDate = null, state = null, q = null,
+} = {}) {
+  const result = await pool.query(
+    `SELECT count(*)::int AS total
+     FROM shopee_vouchers v
+     LEFT JOIN shopee_shop_profiles p ON p.shop_id = v.shop_id
+     ${VOUCHER_ERP_BASE_FILTER}
+       AND ($6::text IS NULL OR ${VOUCHER_STATE_SQL} = $6)`,
+    [shopIds, shopId, startDate, endDate, erpLikePattern(q), erpVoucherState(state)],
+  );
+  return Number((result.rows[0] || {}).total) || 0;
+}
+
+/**
+ * 券的全量汇总：张数、已用次数、按阶段的张数、每家店的张数与已用 ——
+ * 概览卡片、表头计数、各店表现三处共用。
+ * 不受 state 筛选影响（表头要同时说进行中 / 未开始 / 已结束各几张）。
+ */
+async function summariseVouchersForErp(pool, {
+  shopIds = null, shopId = null, startDate = null, endDate = null, q = null,
+} = {}) {
+  const result = await pool.query(
+    `SELECT v.shop_id AS shop_id, ${VOUCHER_STATE_SQL} AS voucher_state,
+            count(*)::int AS count,
+            COALESCE(sum(v.current_usage), 0) AS used,
+            max(v.synced_at) AS last_synced_at
+     FROM shopee_vouchers v
+     LEFT JOIN shopee_shop_profiles p ON p.shop_id = v.shop_id
+     ${VOUCHER_ERP_BASE_FILTER}
+     GROUP BY GROUPING SETS ((v.shop_id, ${VOUCHER_STATE_SQL}), ())`,
+    [shopIds, shopId, startDate, endDate, erpLikePattern(q)],
+  );
+  const byState = { ongoing: 0, upcoming: 0, ended: 0 };
+  const byShop = new Map();
+  let total = 0;
+  let used = 0;
+  let lastSyncedAt = null;
+  for (const row of result.rows || []) {
+    if (row.shop_id === null || row.shop_id === undefined) {
+      // 总计行 —— 不受分组维度影响，直接拿全量口径。
+      total = Number(row.count) || 0;
+      used = Number(row.used) || 0;
+      lastSyncedAt = row.last_synced_at || null;
+      continue;
+    }
+    const count = Number(row.count) || 0;
+    const usedInShop = Number(row.used) || 0;
+    if (row.voucher_state in byState) byState[row.voucher_state] += count;
+    const id = Number(row.shop_id);
+    const entry = byShop.get(id) || { count: 0, used: 0 };
+    entry.count += count;
+    entry.used += usedInShop;
+    byShop.set(id, entry);
+  }
+  return { total, used, byState, byShop, shops: byShop.size, lastSyncedAt };
+}
+
+async function listDiscountsForErp(pool, {
+  shopIds = null,
+  limit = 500,
+  offset = 0,
+  shopId = null,
+  startDate = null,
+  endDate = null,
+  status = null,
+  q = null,
+  sort = 'endTime',
+  order = 'desc',
+} = {}) {
+  const orderBy = erpSortClause(sort, order, ERP_DISCOUNT_SORTS, 'endTime');
   const result = await pool.query(
     `SELECT d.shop_id, d.discount_id, d.discount_name, d.status, d.start_time, d.end_time, d.source,
             d.synced_at,
@@ -351,6 +493,7 @@ async function listDiscountsForErp(pool, { shopIds = null, limit = 500 } = {}) {
             COALESCE(s.sku_count, 0)::int AS sku_count,
             COALESCE(s.sample, '[]'::json) AS sample
      FROM shopee_discounts d
+     LEFT JOIN shopee_shop_profiles p ON p.shop_id = d.shop_id
      LEFT JOIN (
        SELECT x.shop_id, x.discount_id,
               count(*)::int AS item_count,
@@ -372,10 +515,11 @@ async function listDiscountsForErp(pool, { shopIds = null, limit = 500 } = {}) {
        ) x
        GROUP BY x.shop_id, x.discount_id
      ) s ON s.shop_id = d.shop_id AND s.discount_id = d.discount_id
-     WHERE ($1::bigint[] IS NULL OR d.shop_id = ANY($1::bigint[]))
-     ORDER BY d.end_time DESC NULLS LAST, d.shop_id, d.discount_id
-     LIMIT $2`,
-    [shopIds, limit],
+     ${DISCOUNT_ERP_BASE_FILTER}
+       AND ($6::text IS NULL OR d.status = $6)
+     ORDER BY ${orderBy} NULLS LAST, d.shop_id ASC, d.discount_id ASC
+     LIMIT $7 OFFSET $8`,
+    [shopIds, shopId, startDate, endDate, erpLikePattern(q), erpDiscountStatus(status), limit, offset],
   );
   return (result.rows || []).map(row => ({
     shopId: Number(row.shop_id),
@@ -398,6 +542,56 @@ async function listDiscountsForErp(pool, { shopIds = null, limit = 500 } = {}) {
     })) : [],
     syncedAt: row.synced_at ? new Date(row.synced_at).toISOString() : null,
   }));
+}
+
+/** 与 listDiscountsForErp 同一套筛选条件下的总条数。 */
+async function countDiscountsForErp(pool, {
+  shopIds = null, shopId = null, startDate = null, endDate = null, status = null, q = null,
+} = {}) {
+  const result = await pool.query(
+    `SELECT count(*)::int AS total
+     FROM shopee_discounts d
+     LEFT JOIN shopee_shop_profiles p ON p.shop_id = d.shop_id
+     ${DISCOUNT_ERP_BASE_FILTER}
+       AND ($6::text IS NULL OR d.status = $6)`,
+    [shopIds, shopId, startDate, endDate, erpLikePattern(q), erpDiscountStatus(status)],
+  );
+  return Number((result.rows[0] || {}).total) || 0;
+}
+
+/** 折扣活动的全量汇总：总数、各状态数量、每家店的数量与进行中数。 */
+async function summariseDiscountsForErp(pool, {
+  shopIds = null, shopId = null, startDate = null, endDate = null, q = null,
+} = {}) {
+  const result = await pool.query(
+    `SELECT d.shop_id AS shop_id, d.status AS status,
+            count(*)::int AS count,
+            max(d.synced_at) AS last_synced_at
+     FROM shopee_discounts d
+     LEFT JOIN shopee_shop_profiles p ON p.shop_id = d.shop_id
+     ${DISCOUNT_ERP_BASE_FILTER}
+     GROUP BY GROUPING SETS ((d.shop_id, d.status), ())`,
+    [shopIds, shopId, startDate, endDate, erpLikePattern(q)],
+  );
+  const byStatus = { ongoing: 0, expired: 0, upcoming: 0 };
+  const byShop = new Map();
+  let total = 0;
+  let lastSyncedAt = null;
+  for (const row of result.rows || []) {
+    if (row.shop_id === null || row.shop_id === undefined) {
+      total = Number(row.count) || 0;
+      lastSyncedAt = row.last_synced_at || null;
+      continue;
+    }
+    const count = Number(row.count) || 0;
+    if (row.status in byStatus) byStatus[row.status] += count;
+    const id = Number(row.shop_id);
+    const entry = byShop.get(id) || { count: 0, ongoing: 0 };
+    entry.count += count;
+    if (row.status === 'ongoing') entry.ongoing += count;
+    byShop.set(id, entry);
+  }
+  return { total, byStatus, byShop, shops: byShop.size, lastSyncedAt };
 }
 
 async function listVoucherItemsForErp(pool, { shopIds = null, shopId = null, voucherId } = {}) {
@@ -462,7 +656,11 @@ module.exports = {
   discountHeaderChanged,
   ShopeePromotionRepository,
   listVouchersForErp,
+  countVouchersForErp,
+  summariseVouchersForErp,
   listDiscountsForErp,
+  countDiscountsForErp,
+  summariseDiscountsForErp,
   listVoucherItemsForErp,
   listDiscountItemsForErp,
 };

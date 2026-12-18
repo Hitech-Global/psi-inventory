@@ -3863,3 +3863,13 @@ body[data-density="comfortable"] .view-section .panel{margin-bottom:14px}
 @media(max-width:900px){
   .orders-region-rank-panel .apps-table-wrap{overflow-x:auto}
 }
+
+/* ★ 店铺健康页页签（健康总览 / 绩效与违规事件）与「事件 N 条 →」钻取按钮 */
+.health-tabs{display:flex;gap:6px;margin:0 0 12px;border-bottom:1px solid #eaecf0}
+.health-tab{padding:8px 14px;margin-bottom:-1px;border:0;border-bottom:2px solid transparent;background:transparent;color:#667085;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.health-tab:hover{color:#101828}
+.health-tab.active{color:#101828;border-bottom-color:#3538cd}
+.health-tab:focus-visible{outline:2px solid rgba(53,56,205,.35);outline-offset:2px;border-radius:6px}
+.health-events-btn{display:block;width:100%;margin-top:4px;padding:0;border:0;background:transparent;color:#0567c5;font:inherit;font-size:11px;font-weight:600;cursor:pointer;text-align:center;white-space:nowrap}
+.health-events-btn:hover{text-decoration:underline}
+.health-events-btn:focus-visible{outline:2px solid rgba(53,56,205,.35);outline-offset:2px;border-radius:4px}

@@ -1095,16 +1095,19 @@
           <p>Shopee 的 ERP 应用能拿到什么，我们实际拿到了多少 —— 分开放，才能看出缺的是授权还是同步。</p>
         </div>
         <div class="panel-head-actions">
+          <span id="erpRangeNote" class="apps-note"></span>
           <button class="ghost" id="erpRefreshBtn" type="button">刷新</button>
         </div>
       </div>
+
+      <div id="erpNotice" class="erp-notice hidden" role="status" aria-live="polite"></div>
 
       <section id="erpSummary" class="kpi-grid health-summary hidden"></section>
 
       <section class="panel">
         <div class="apps-head">
           <h3>能获取的信息</h3>
-          <p>每一项对应 Shopee 的一个接口。「已拿到」是实际落库的量，「最近」是最后一条数据的日期 —— 两栏之间差得多，说明该补的是同步。</p>
+          <p>每一项对应 Shopee 的一个接口。「已拿到」是实际落库的量（累计），「最近」是最后一条数据的日期 —— 两栏之间差得多，说明该补的是同步。点能力名可跳到对应明细。</p>
         </div>
         <div class="apps-table-wrap">
           <table class="apps-table">
@@ -1127,7 +1130,7 @@
       <section class="panel">
         <div class="apps-head">
           <h3>各店现在有的数</h3>
-          <p>每家店最新一天的值，以及它是哪一天的 —— 停更的店一眼看得出。</p>
+          <p>每家店最新一天的值，以及它是哪一天的 —— 停更的店一眼看得出。退货 / 券 / 折扣 / 事件按顶部日期区间统计；未接入 ERP 的店这些列显示「—」。</p>
         </div>
         <div class="apps-table-wrap">
           <table class="apps-table">
@@ -1159,86 +1162,122 @@
         </div>
       </section>
 
-      <section class="panel">
+      <section class="panel" id="erpReturnsPanel">
         <div class="apps-head">
           <h3>退货退款明细 <span id="erpReturnCount" class="apps-note"></span></h3>
-          <p>ERP 同步下来的每一单退货：退货单号、订单号、原因、退款金额（按当前汇率折人民币，口径跟随右上角设置）、退了哪些商品。</p>
+          <p>ERP 同步下来的每一单退货：退货单号、订单号、原因、退款金额（按当前汇率折人民币，口径跟随右上角设置）、退了哪些商品。按顶部日期区间筛选申请时间，日期按店铺当地时区显示。</p>
+          <div class="erp-toolbar">
+            <input type="search" id="erpReturnSearch" class="erp-search" placeholder="搜退货单号 / 订单号 / 原因" aria-label="搜索退货明细" autocomplete="off" />
+            <button class="ghost" id="erpReturnExportBtn" type="button">导出 CSV</button>
+          </div>
         </div>
         <div class="apps-table-wrap">
           <table class="apps-table">
             <thead>
               <tr>
                 <th scope="col">国家</th>
-                <th scope="col">店铺</th>
+                <th scope="col"><button type="button" class="erp-sort-btn" data-erp-section="returns" data-erp-sort="shopId">店铺 <span class="erp-sort-arrow" aria-hidden="true">↕</span></button></th>
                 <th scope="col">退货单 / 订单</th>
                 <th scope="col">状态</th>
                 <th scope="col">原因</th>
-                <th scope="col">退款金额</th>
+                <th scope="col"><button type="button" class="erp-sort-btn" data-erp-section="returns" data-erp-sort="refundAmount">退款金额 <span class="erp-sort-arrow" aria-hidden="true">↕</span></button></th>
                 <th scope="col">退货商品</th>
-                <th scope="col">申请 / 更新</th>
+                <th scope="col"><button type="button" class="erp-sort-btn" data-erp-section="returns" data-erp-sort="createTime">申请 / 更新 <span class="erp-sort-arrow" aria-hidden="true">↕</span></button></th>
               </tr>
             </thead>
             <tbody id="erpReturnRows"></tbody>
           </table>
         </div>
+        <div class="erp-pager">
+          <span id="erpReturnPagerInfo" class="erp-pager-info">—</span>
+          <div class="panel-actions">
+            <span id="erpReturnPageSize" class="page-size-host"></span>
+            <button class="ghost" id="erpReturnPrev" type="button">上一页</button>
+            <button class="ghost" id="erpReturnNext" type="button">下一页</button>
+          </div>
+        </div>
       </section>
 
-      <section class="panel">
+      <section class="panel" id="erpVouchersPanel">
         <div class="apps-head">
           <h3>优惠券 <span id="erpVoucherCount" class="apps-note"></span></h3>
-          <p>ERP 同步下来的优惠券：店铺券 / 商品券、面额或折扣、门槛与上限、有效期、发放量与已用量。</p>
-          <select id="erpVoucherFilter" class="apps-brand-filter" aria-label="优惠券时间筛选">
-            <option value="all">全部</option>
-            <option value="ongoing">进行中</option>
-            <option value="upcoming">未开始</option>
-            <option value="ended">已结束</option>
-          </select>
+          <p>ERP 同步下来的优惠券：店铺券 / 商品券、面额或折扣、门槛与上限、有效期、发放量与已用量。日期区间按「有效期与区间有交集」筛选。</p>
+          <div class="erp-toolbar">
+            <input type="search" id="erpVoucherSearch" class="erp-search" placeholder="搜券名 / 券码" aria-label="搜索优惠券" autocomplete="off" />
+            <select id="erpVoucherFilter" class="apps-brand-filter" aria-label="优惠券时间筛选">
+              <option value="all">全部</option>
+              <option value="ongoing">进行中</option>
+              <option value="upcoming">未开始</option>
+              <option value="ended">已结束</option>
+            </select>
+            <button class="ghost" id="erpVoucherExportBtn" type="button">导出 CSV</button>
+          </div>
         </div>
         <div class="apps-table-wrap">
           <table class="apps-table">
             <thead>
               <tr>
                 <th scope="col">国家</th>
-                <th scope="col">店铺</th>
+                <th scope="col"><button type="button" class="erp-sort-btn" data-erp-section="vouchers" data-erp-sort="shopId">店铺 <span class="erp-sort-arrow" aria-hidden="true">↕</span></button></th>
                 <th scope="col">类型</th>
                 <th scope="col">券名 / 券码</th>
-                <th scope="col">面额 / 折扣</th>
+                <th scope="col"><button type="button" class="erp-sort-btn" data-erp-section="vouchers" data-erp-sort="discountAmount">面额 / 折扣 <span class="erp-sort-arrow" aria-hidden="true">↕</span></button></th>
                 <th scope="col">最低消费 / 上限</th>
-                <th scope="col">有效期</th>
-                <th scope="col">发放 / 已用</th>
+                <th scope="col"><button type="button" class="erp-sort-btn" data-erp-section="vouchers" data-erp-sort="endTime">有效期 <span class="erp-sort-arrow" aria-hidden="true">↕</span></button></th>
+                <th scope="col"><button type="button" class="erp-sort-btn" data-erp-section="vouchers" data-erp-sort="currentUsage">发放 / 已用 <span class="erp-sort-arrow" aria-hidden="true">↕</span></button></th>
                 <th scope="col">适用商品</th>
               </tr>
             </thead>
             <tbody id="erpVoucherRows"></tbody>
           </table>
         </div>
+        <div class="erp-pager">
+          <span id="erpVoucherPagerInfo" class="erp-pager-info">—</span>
+          <div class="panel-actions">
+            <span id="erpVoucherPageSize" class="page-size-host"></span>
+            <button class="ghost" id="erpVoucherPrev" type="button">上一页</button>
+            <button class="ghost" id="erpVoucherNext" type="button">下一页</button>
+          </div>
+        </div>
       </section>
 
-      <section class="panel">
+      <section class="panel" id="erpDiscountsPanel">
         <div class="apps-head">
           <h3>折扣活动 <span id="erpDiscountCount" class="apps-note"></span></h3>
-          <p>ERP 同步下来的折扣活动：状态、起止时间、覆盖的商品与规格数，以及原价 → 促销价示例。</p>
-          <select id="erpDiscountFilter" class="apps-brand-filter" aria-label="折扣活动状态筛选">
-            <option value="all">全部</option>
-            <option value="ongoing">进行中</option>
-            <option value="expired">已结束</option>
-          </select>
+          <p>ERP 同步下来的折扣活动：状态、起止时间、覆盖的商品与规格数，以及原价 → 促销价示例。日期区间按「活动期与区间有交集」筛选。</p>
+          <div class="erp-toolbar">
+            <input type="search" id="erpDiscountSearch" class="erp-search" placeholder="搜活动名" aria-label="搜索折扣活动" autocomplete="off" />
+            <select id="erpDiscountFilter" class="apps-brand-filter" aria-label="折扣活动状态筛选">
+              <option value="all">全部</option>
+              <option value="ongoing">进行中</option>
+              <option value="expired">已结束</option>
+            </select>
+            <button class="ghost" id="erpDiscountExportBtn" type="button">导出 CSV</button>
+          </div>
         </div>
         <div class="apps-table-wrap">
           <table class="apps-table">
             <thead>
               <tr>
                 <th scope="col">国家</th>
-                <th scope="col">店铺</th>
+                <th scope="col"><button type="button" class="erp-sort-btn" data-erp-section="discounts" data-erp-sort="shopId">店铺 <span class="erp-sort-arrow" aria-hidden="true">↕</span></button></th>
                 <th scope="col">活动名</th>
                 <th scope="col">状态</th>
-                <th scope="col">起止时间</th>
-                <th scope="col">商品 / 规格</th>
+                <th scope="col"><button type="button" class="erp-sort-btn" data-erp-section="discounts" data-erp-sort="endTime">起止时间 <span class="erp-sort-arrow" aria-hidden="true">↕</span></button></th>
+                <th scope="col"><button type="button" class="erp-sort-btn" data-erp-section="discounts" data-erp-sort="itemCount">商品 / 规格 <span class="erp-sort-arrow" aria-hidden="true">↕</span></button></th>
                 <th scope="col">示例（原价 → 促销价）</th>
               </tr>
             </thead>
             <tbody id="erpDiscountRows"></tbody>
           </table>
+        </div>
+        <div class="erp-pager">
+          <span id="erpDiscountPagerInfo" class="erp-pager-info">—</span>
+          <div class="panel-actions">
+            <span id="erpDiscountPageSize" class="page-size-host"></span>
+            <button class="ghost" id="erpDiscountPrev" type="button">上一页</button>
+            <button class="ghost" id="erpDiscountNext" type="button">下一页</button>
+          </div>
         </div>
       </section>
 
@@ -1290,34 +1329,23 @@
         </p>
       </section>
 
-      <section class="panel">
+      <section class="panel" id="erpEventsMovedPanel">
         <div class="apps-head">
-          <h3>绩效与违规事件 <span id="erpEventCount" class="apps-note"></span></h3>
-          <p>罚分、处罚、有问题的商品、迟发订单、指标来源明细 —— 平台记下来的每一件事，全部列出（不分页、不截断），可按类型筛选。</p>
-          <select id="erpEventFilter" class="apps-brand-filter" aria-label="事件类型筛选">
-            <option value="all">全部类型</option>
-          </select>
-        </div>
-        <div class="apps-table-wrap">
-          <table class="apps-table">
-            <thead>
-              <tr>
-                <th scope="col">店铺</th>
-                <th scope="col">日期</th>
-                <th scope="col">类型</th>
-                <th scope="col">指标</th>
-                <th scope="col">原因</th>
-                <th scope="col">订单 / 商品</th>
-                <th scope="col">严重程度</th>
-              </tr>
-            </thead>
-            <tbody id="erpEventRows"></tbody>
-          </table>
+          <h3>绩效与违规事件</h3>
+          <p>平台记下来的罚分、处罚、有问题的商品、迟发订单、指标来源明细 —— 已并入 <strong>店铺健康</strong> 页的「绩效与违规事件」页签，日期区间 / 店铺 / 类型筛选与分页都在那边；健康表里每家店也可以直接钻过去。</p>
+          <div class="erp-toolbar">
+            <button type="button" class="ghost" id="erpOpenHealthEventsBtn" data-erp-goto="view" data-erp-target="health" data-erp-health-tab="events">去店铺健康页看事件 →</button>
+          </div>
         </div>
       </section>
     </section>
 
     <section id="view-health" class="view-section hidden">
+      <nav class="health-tabs" role="tablist" aria-label="店铺健康视图">
+        <button type="button" class="health-tab active" id="healthTabOverview" role="tab" aria-selected="true" aria-controls="healthOverviewPane" data-health-tab="overview">健康总览</button>
+        <button type="button" class="health-tab" id="healthTabEvents" role="tab" aria-selected="false" aria-controls="healthEventsPane" data-health-tab="events">绩效与违规事件</button>
+      </nav>
+      <div id="healthOverviewPane" role="tabpanel" aria-labelledby="healthTabOverview">
       <section id="healthPanel" class="panel health-panel">
         <div class="panel-head">
           <div>
@@ -1341,6 +1369,49 @@
           </table>
         </div>
       </section>
+      </div>
+
+      <div id="healthEventsPane" class="hidden" role="tabpanel" aria-labelledby="healthTabEvents">
+      <section class="panel" id="erpEventsPanel">
+        <div class="apps-head">
+          <h3>绩效与违规事件 <span id="erpEventCount" class="apps-note"></span></h3>
+          <p>罚分、处罚、有问题的商品、迟发订单、指标来源明细 —— 平台记下来的每一件事，按去重后分页展示，可按类型、日期区间筛选与搜索。</p>
+          <div class="erp-toolbar">
+            <input type="search" id="erpEventSearch" class="erp-search" placeholder="搜标题 / 订单号 / 原因码" aria-label="搜索绩效事件" autocomplete="off" />
+            <select id="erpEventFilter" class="apps-brand-filter" aria-label="事件类型筛选">
+              <option value="all">全部类型</option>
+            </select>
+            <button class="ghost" id="erpEventExportBtn" type="button">导出 CSV</button>
+            <button class="ghost" id="erpEventRefreshBtn" type="button">刷新</button>
+          </div>
+        </div>
+        <div id="healthEventsNotice" class="erp-notice hidden" role="status" aria-live="polite"></div>
+        <div class="apps-table-wrap">
+          <table class="apps-table">
+            <thead>
+              <tr>
+                <th scope="col"><button type="button" class="erp-sort-btn" data-erp-section="events" data-erp-sort="shopId">店铺 <span class="erp-sort-arrow" aria-hidden="true">↕</span></button></th>
+                <th scope="col"><button type="button" class="erp-sort-btn" data-erp-section="events" data-erp-sort="eventDate">日期 <span class="erp-sort-arrow" aria-hidden="true">↕</span></button></th>
+                <th scope="col"><button type="button" class="erp-sort-btn" data-erp-section="events" data-erp-sort="kind">类型 <span class="erp-sort-arrow" aria-hidden="true">↕</span></button></th>
+                <th scope="col">指标</th>
+                <th scope="col">原因</th>
+                <th scope="col">订单 / 商品</th>
+                <th scope="col">严重程度</th>
+              </tr>
+            </thead>
+            <tbody id="erpEventRows"></tbody>
+          </table>
+        </div>
+        <div class="erp-pager">
+          <span id="erpEventPagerInfo" class="erp-pager-info">—</span>
+          <div class="panel-actions">
+            <span id="erpEventPageSize" class="page-size-host"></span>
+            <button class="ghost" id="erpEventPrev" type="button">上一页</button>
+            <button class="ghost" id="erpEventNext" type="button">下一页</button>
+          </div>
+        </div>
+      </section>
+      </div>
     </section>
 
     <section id="view-tiktok" class="view-section hidden">

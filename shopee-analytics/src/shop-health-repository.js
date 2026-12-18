@@ -7,6 +7,57 @@ const {
 } = require('./shop-timezone');
 const { localIsoDate } = require('./sync-cycle-utils');
 const { normalizeAllMetrics } = require('./sync-account-health');
+const { erpLikePattern, erpSortClause } = require('./erp-detail-query');
+
+// 绩效事件可排序的列（白名单；别的落回默认事件日期）。
+const ERP_EVENT_SORTS = Object.freeze({
+  eventDate: 'event_date',
+  shopId: 'shop_id',
+  kind: 'event_kind',
+});
+
+// 只认这几种事件类型 —— 下拉框里给什么就传什么，别的当没传。
+const ERP_EVENT_KINDS = new Set(['metric_source', 'penalty_point', 'punishment', 'listing_issue', 'late_order']);
+function erpEventKind(value) {
+  const text = value === null || value === undefined ? '' : String(value).trim();
+  return ERP_EVENT_KINDS.has(text) ? text : null;
+}
+
+function mapHealthEventRow(row) {
+  return {
+    shopId: Number(row.shop_id),
+    eventDate: row.event_date,
+    kind: row.event_kind,
+    eventId: row.event_id,
+    metricKey: row.metric_key,
+    reasonCode: row.reason_code,
+    orderSn: row.order_sn,
+    itemId: row.item_id === null ? null : Number(row.item_id),
+    title: row.title,
+    detail: row.detail,
+    severity: row.severity,
+  };
+}
+
+// 事件筛选 + 去重的公共 CTE：$1 店铺数组、$2 单店、$3/$4 日期、$5 类型、$6 搜索词。
+// ★ 同一笔事件会被反复同步，按 (shop, kind, event_id) 只留 event_date 最新的那条 ——
+//   与原来在内存里「按 event_date DESC 取第一条」的口径一致。
+const ERP_EVENT_DEDUP_PARAMS = 6;
+const ERP_EVENT_DEDUP_CTE = `
+  WITH dedup AS (
+    SELECT DISTINCT ON (e.shop_id, e.event_kind, e.event_id)
+           e.shop_id, e.event_date, e.event_kind, e.event_id, e.metric_key,
+           e.reason_code, e.order_sn, e.item_id, e.title, e.detail, e.severity
+    FROM shopee_shop_health_events e
+    WHERE ($1::bigint[] IS NULL OR e.shop_id = ANY($1::bigint[]))
+      AND ($2::bigint IS NULL OR e.shop_id = $2::bigint)
+      AND ($3::date IS NULL OR e.event_date >= $3::date)
+      AND ($4::date IS NULL OR e.event_date <= $4::date)
+      AND ($5::text IS NULL OR e.event_kind = $5)
+      AND ($6::text IS NULL OR e.title ILIKE $6 OR e.metric_key ILIKE $6 OR e.order_sn ILIKE $6
+           OR e.reason_code ILIKE $6 OR e.detail ILIKE $6)
+    ORDER BY e.shop_id, e.event_kind, e.event_id, e.event_date DESC
+  )`;
 
 /**
  * A shop's score and fulfilment, as it stood on a given day.
@@ -347,18 +398,68 @@ class ShopeeShopHealthRepository {
       seen.add(key);
       rows.push(row);
     }
-    return rows.map(row => ({
+    return rows.map(mapHealthEventRow);
+  }
+
+  /**
+   * ERP 页的绩效事件：按类型 / 日期 / 店铺 / 关键词筛选后分页 + 排序。
+   *
+   * ★ 以前 ERP 页一次 listEvents({limit:null}) 把 5000+ 条全拉回去、全渲染 ——
+   *   打开页面就卡，也没法搜「某一单」。
+   *   这里把去重（(shop, kind, event_id) 只留最新一天那条）、筛选、排序、分页
+   *   都放进 SQL，页面每次只取一页。
+   * ★ 筛选参数与 countEvents / summariseEvents 共用同一段 CTE，口径一致。
+   */
+  async listEventsPage({
+    shopIds = null,
+    limit = 20,
+    offset = 0,
+    shopId = null,
+    startDate = null,
+    endDate = null,
+    kind = null,
+    q = null,
+    sort = 'eventDate',
+    order = 'desc',
+  } = {}) {
+    const orderBy = erpSortClause(sort, order, ERP_EVENT_SORTS, 'eventDate');
+    const result = await this.pool.query(
+      `${ERP_EVENT_DEDUP_CTE}
+       SELECT * FROM dedup
+       ORDER BY ${orderBy} NULLS LAST, shop_id ASC, event_kind ASC, event_id ASC
+       LIMIT $7 OFFSET $8`,
+      [shopIds, shopId, startDate, endDate, erpEventKind(kind), erpLikePattern(q), limit, offset],
+    );
+    return result.rows.map(mapHealthEventRow);
+  }
+
+  /** 与 listEventsPage 同一套筛选条件下的总条数（去重后）。 */
+  async countEvents({ shopIds = null, shopId = null, startDate = null, endDate = null, kind = null, q = null } = {}) {
+    const result = await this.pool.query(
+      `${ERP_EVENT_DEDUP_CTE}
+       SELECT count(*)::int AS total FROM dedup`,
+      [shopIds, shopId, startDate, endDate, erpEventKind(kind), erpLikePattern(q)],
+    );
+    return Number((result.rows[0] || {}).total) || 0;
+  }
+
+  /**
+   * 绩效事件按「店铺 × 类型」汇总（去重后）—— ERP 页的概览数字与类型筛选下拉都靠它。
+   * 不再把全部事件行搬进内存再数。
+   */
+  async summariseEvents({ shopIds = null, shopId = null, startDate = null, endDate = null, kind = null, q = null } = {}) {
+    const result = await this.pool.query(
+      `${ERP_EVENT_DEDUP_CTE}
+       SELECT shop_id, event_kind, count(*)::int AS count, max(event_date) AS last_date
+       FROM dedup
+       GROUP BY shop_id, event_kind`,
+      [shopIds, shopId, startDate, endDate, erpEventKind(kind), erpLikePattern(q)],
+    );
+    return result.rows.map(row => ({
       shopId: Number(row.shop_id),
-      eventDate: row.event_date,
       kind: row.event_kind,
-      eventId: row.event_id,
-      metricKey: row.metric_key,
-      reasonCode: row.reason_code,
-      orderSn: row.order_sn,
-      itemId: row.item_id === null ? null : Number(row.item_id),
-      title: row.title,
-      detail: row.detail,
-      severity: row.severity,
+      count: Number(row.count) || 0,
+      lastDate: row.last_date || null,
     }));
   }
 

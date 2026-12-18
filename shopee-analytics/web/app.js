@@ -1043,24 +1043,8 @@ async function loadShopHealth() {
   if (filters.brand) params.set('brand', filters.brand);
   const query = params.toString();
   const data = await json(`/api/shopee-analytics/shop-health${query ? `?${query}` : ''}`);
+  lastHealthData = data;
   window.ShopeeShopHealth?.render(data);
-}
-
-/**
- * 读 ERP 那一套能拿到的数据。
- *
- * ★ 读的是「能力清单 + 各店现在有的数」两样 ——
- *   前者说 Shopee 给得出什么，后者说我们实际拿到了多少。
- *   两者分开摆着，缺的是授权还是同步才看得出来。
- */
-async function loadErpCapability() {
-  const filters = currentFilters();
-  const params = new URLSearchParams();
-  if (filters.country) params.set('country', filters.country);
-  if (filters.brand) params.set('brand', filters.brand);
-  const query = params.toString();
-  const data = await json(`/api/shopee-analytics/erp-capability${query ? `?${query}` : ''}`);
-  renderErpCapability(data);
 }
 
 // Shopee 官方的应用类别名 —— 页面上照平台的说法写，
@@ -1126,43 +1110,60 @@ function applyApplicationNames(names, categories) {
     APPLICATION_CATEGORY_LABELS = { ...APPLICATION_CATEGORY_LABELS, ...categories };
   }
 }
+/**
+ * 读 ERP 那一套能拿到的数据。
+ *
+ * ★ 概览与四张明细表分两个接口读：
+ *   · /erp-capability          —— 能力清单、各店现状、合计（后端全量 SQL 聚合，不搬明细行）
+ *   · /erp-capability/details  —— 退货 / 优惠券 / 折扣活动 / 绩效事件按需分页
+ *   · /erp-capability/items    —— 单张券 / 单个活动的完整适用商品（点开时再取）
+ * ★ 合计来自全表聚合，不再从被截断的明细里加 ——
+ *   以前超过 500 单的店，单量是全量、退款金额只加了前 500 条。
+ * ★ 日期区间 / 店铺筛选同时作用于合计与明细；能力覆盖（已拿到多少）仍是累计口径。
+ */
 
-const ERP_EVENT_LABELS = {
-  metric_source: '指标来源',
-  penalty_point: '罚分',
-  punishment: '处罚',
-  listing_issue: '商品问题',
-  late_order: '迟发订单',
+// 日期按「店铺当地时区」显示：接口给了时区就用，没有按国家兜底。
+const ERP_COUNTRY_TIMEZONES = {
+  ID: 'Asia/Jakarta', MY: 'Asia/Kuala_Lumpur', TH: 'Asia/Bangkok', PH: 'Asia/Manila',
+  SG: 'Asia/Singapore', VN: 'Asia/Ho_Chi_Minh', TW: 'Asia/Taipei', BR: 'America/Sao_Paulo',
+  MX: 'America/Mexico_City',
 };
+const erpDateFormatters = new Map();
 
-// ── ERP 数据页：券 / 折扣 / 退货明细的文案与格式化 ────────────────
-// ★ 这些表里的字段全是平台返回的原值 —— 页面只做翻译与排版，
-//   不补、不猜：认不出的值照原样显示。
-const ERP_VOUCHER_TYPE_LABELS = { 1: '店铺券', 2: '商品券' };
-const ERP_REWARD_TYPE_LABELS = { 1: '固定金额', 2: '百分比折扣', 3: '百分比折扣（带上限）' };
-const ERP_DISCOUNT_STATUS_LABELS = { ongoing: '进行中', expired: '已结束', upcoming: '未开始' };
-const ERP_RETURN_STATUS_LABELS = {
-  ACCEPTED: '已接受', CANCELLED: '已取消', PROCESSING: '处理中',
-  CLOSED: '已关闭', JUDGING: '判定中', REQUESTED: '已申请',
-  RETURN_SHIPPING: '退货寄送中', DISPUTE: '争议中', COMPLETED: '已完成',
-};
-const ERP_RETURN_LOGISTICS_LABELS = {
-  LOGISTICS_DELIVERY_DONE: '已送达',
-  LOGISTICS_REQUEST_CANCELED: '物流已取消',
-  LOGISTICS_PENDING_ARRANGE: '待安排物流',
-  LOGISTICS_PICKUP_DONE: '已揽收',
-  LOGISTICS_REQUEST_CREATED: '已创建物流单',
-  LOGISTICS_READY: '待取件',
-};
-const ERP_RETURN_REASON_LABELS = {
-  FUNCTIONAL_DMG: '功能损坏', CHANGE_MIND: '改变主意', CHANGE_OF_MIND: '改变主意',
-  NOT_RECEIPT: '未收到货', SLIGHT_SCRATCH_DENTS: '轻微划痕/凹陷', WRONG_ITEM: '发错商品',
-  ITEM_MISSING: '少件', DIFFERENT_DESCRIPTION: '与描述不符', BROKEN_PRODUCTS: '商品破损',
-  DAMAGED_OTHERS: '其它损坏', LATE_DELIVERY: '延迟发货', SEALED_PACKAGE: '包装完好',
-};
+function erpTimeZone(value) {
+  const text = String(value || '').trim();
+  const candidate = text || 'UTC';
+  if (erpDateFormatters.has(`tz:${candidate}`)) return candidate;
+  try {
+    new Intl.DateTimeFormat('en-CA', { timeZone: candidate }).format(new Date());
+  } catch (error) {
+    return 'UTC';
+  }
+  return candidate;
+}
 
-let lastErpData = null;
-const erpFilterState = { voucher: 'all', discount: 'all', event: 'all' };
+/**
+ * unix 秒 → YYYY-MM-DD（按店铺当地时区）。
+ * ★ 以前按 UTC 截断：印尼 / 马来当地 00:00–07:00 的记录会显示成前一天。
+ */
+function erpDate(seconds, timeZone) {
+  if (seconds === null || seconds === undefined || seconds === '') return '—';
+  const date = new Date(Number(seconds) * 1000);
+  if (Number.isNaN(date.getTime())) return '—';
+  const tz = erpTimeZone(timeZone);
+  let formatter = erpDateFormatters.get(tz);
+  if (formatter === undefined) {
+    try {
+      formatter = new Intl.DateTimeFormat('en-CA', {
+        timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit',
+      });
+    } catch (error) {
+      formatter = null;
+    }
+    erpDateFormatters.set(tz, formatter);
+  }
+  return formatter ? formatter.format(date) : date.toISOString().slice(0, 10);
+}
 
 /** 数字：千分位，最多两位小数（去掉无意义的 .00）。 */
 function erpNumber(value, digits = 2) {
@@ -1186,14 +1187,6 @@ function erpOriginalMoney(value, currency) {
   return `${escapeHtml(erpNumber(value))}${currency ? ` ${escapeHtml(currency)}` : ''}`;
 }
 
-/** unix 秒 → YYYY-MM-DD（UTC）。 */
-function erpDate(seconds) {
-  if (seconds === null || seconds === undefined || seconds === '') return '—';
-  const date = new Date(Number(seconds) * 1000);
-  if (Number.isNaN(date.getTime())) return '—';
-  return date.toISOString().slice(0, 10);
-}
-
 /** 优惠券按当前时间落在哪个阶段（start_time / end_time 是 unix 秒）。 */
 function erpVoucherState(voucher, nowSeconds) {
   const start = Number(voucher.startTime);
@@ -1203,17 +1196,441 @@ function erpVoucherState(voucher, nowSeconds) {
   return 'ongoing';
 }
 
+// ── 文案表：平台返回的原值只做翻译，认不出的照原样显示 ─────────────
+const ERP_EVENT_LABELS = {
+  metric_source: '指标来源',
+  penalty_point: '罚分',
+  punishment: '处罚',
+  listing_issue: '商品问题',
+  late_order: '迟发订单',
+};
+const ERP_VOUCHER_TYPE_LABELS = { 1: '店铺券', 2: '商品券' };
+const ERP_REWARD_TYPE_LABELS = { 1: '固定金额', 2: '百分比折扣', 3: '百分比折扣（带上限）' };
+const ERP_DISCOUNT_STATUS_LABELS = { ongoing: '进行中', expired: '已结束', upcoming: '未开始' };
+const ERP_RETURN_STATUS_LABELS = {
+  ACCEPTED: '已接受', CANCELLED: '已取消', PROCESSING: '处理中',
+  CLOSED: '已关闭', JUDGING: '判定中', REQUESTED: '已申请',
+  RETURN_SHIPPING: '退货寄送中', DISPUTE: '争议中', COMPLETED: '已完成',
+};
+const ERP_RETURN_LOGISTICS_LABELS = {
+  LOGISTICS_DELIVERY_DONE: '已送达',
+  LOGISTICS_REQUEST_CANCELED: '物流已取消',
+  LOGISTICS_PENDING_ARRANGE: '待安排物流',
+  LOGISTICS_PICKUP_DONE: '已揽收',
+  LOGISTICS_REQUEST_CREATED: '已创建物流单',
+  LOGISTICS_READY: '待取件',
+};
+const ERP_RETURN_REASON_LABELS = {
+  FUNCTIONAL_DMG: '功能损坏', CHANGE_MIND: '改变主意', CHANGE_OF_MIND: '改变主意',
+  NOT_RECEIPT: '未收到货', SLIGHT_SCRATCH_DENTS: '轻微划痕/凹陷', WRONG_ITEM: '发错商品',
+  ITEM_MISSING: '少件', DIFFERENT_DESCRIPTION: '与描述不符', BROKEN_PRODUCTS: '商品破损',
+  DAMAGED_OTHERS: '其它损坏', LATE_DELIVERY: '延迟发货', SEALED_PACKAGE: '包装完好',
+};
+const ERP_CAPABILITY_GOTO = {
+  returns: { section: 'returns' },
+  vouchers: { section: 'vouchers' },
+  discounts: { section: 'discounts' },
+  // ★ 绩效与违规事件已并入「店铺健康」页的事件页签 —— 能力项直接跳过去并带上类型。
+  penalty: { view: 'health', healthTab: 'events', eventKind: 'penalty_point' },
+  punishment: { view: 'health', healthTab: 'events', eventKind: 'punishment' },
+  'listings-with-issues': { view: 'health', healthTab: 'events', eventKind: 'listing_issue' },
+  'late-orders': { view: 'health', healthTab: 'events', eventKind: 'late_order' },
+  'metric-source': { view: 'health', healthTab: 'events', eventKind: 'metric_source' },
+  'account-health': { view: 'health' },
+  'shop-traffic': { view: 'overview' },
+  'product-traffic': { view: 'funnel' },
+};
+
+// ── 状态 ───────────────────────────────────────────────────────
+let lastErpData = null;
+// 店铺健康页最近一次 /shop-health 的返回 —— 事件页签要用它取店名 / 时区 / 类型计数。
+let lastHealthData = null;
+// 健康页当前页签：'overview'（健康总览）/ 'events'（绩效与违规事件）。
+let healthTab = 'overview';
+const erpFilterState = { voucher: 'all', discount: 'all', event: 'all' };
+// ★ ERP 页只读这三张明细；事件表已并入店铺健康页（仍复用 ERP_SECTION_IDS.events）。
+const ERP_DETAIL_SECTIONS = ['returns', 'vouchers', 'discounts'];
+const ERP_SECTION_IDS = {
+  returns: {
+    rows: 'erpReturnRows', count: 'erpReturnCount', search: 'erpReturnSearch',
+    exportBtn: 'erpReturnExportBtn', pageSize: 'erpReturnPageSize',
+    prev: 'erpReturnPrev', next: 'erpReturnNext', pager: 'erpReturnPagerInfo',
+    panel: 'erpReturnsPanel', colspan: 8, empty: '当前筛选没有退货记录。',
+  },
+  vouchers: {
+    rows: 'erpVoucherRows', count: 'erpVoucherCount', search: 'erpVoucherSearch',
+    exportBtn: 'erpVoucherExportBtn', pageSize: 'erpVoucherPageSize',
+    prev: 'erpVoucherPrev', next: 'erpVoucherNext', pager: 'erpVoucherPagerInfo',
+    panel: 'erpVouchersPanel', colspan: 9, empty: '当前筛选没有优惠券。',
+  },
+  discounts: {
+    rows: 'erpDiscountRows', count: 'erpDiscountCount', search: 'erpDiscountSearch',
+    exportBtn: 'erpDiscountExportBtn', pageSize: 'erpDiscountPageSize',
+    prev: 'erpDiscountPrev', next: 'erpDiscountNext', pager: 'erpDiscountPagerInfo',
+    panel: 'erpDiscountsPanel', colspan: 7, empty: '当前筛选没有折扣活动。',
+  },
+  events: {
+    rows: 'erpEventRows', count: 'erpEventCount', search: 'erpEventSearch',
+    exportBtn: 'erpEventExportBtn', pageSize: 'erpEventPageSize',
+    prev: 'erpEventPrev', next: 'erpEventNext', pager: 'erpEventPagerInfo',
+    panel: 'erpEventsPanel', colspan: 7, empty: '当前筛选没有绩效或违规事件。',
+  },
+};
+const erpDetailState = {
+  returns: { page: 0, size: 20, q: '', sort: 'createTime', order: 'desc', rows: [], total: 0, loading: false, error: null },
+  vouchers: { page: 0, size: 20, q: '', sort: 'endTime', order: 'desc', rows: [], total: 0, loading: false, error: null },
+  discounts: { page: 0, size: 20, q: '', sort: 'endTime', order: 'desc', rows: [], total: 0, loading: false, error: null },
+  events: { page: 0, size: 20, q: '', sort: 'eventDate', order: 'desc', rows: [], total: 0, loading: false, error: null },
+};
+const erpSearchTimers = {};
+
+// ── 店铺健康页的两个页签：健康总览 / 绩效与违规事件 ──────────
+// ★ 绩效与违规事件以前挂在 ERP 页 —— 它与店铺健康读的是同一张表
+//   （shopee_shop_health_events，同一套去重口径），摆在健康页同一个
+//   主题下更好找。事件表仍走 /erp-capability/details?section=events
+//   （日期区间 / 店铺 / 类型 / 搜索 / 排序 / 分页都在 SQL 里），
+//   概览仍走 /shop-health。
+function setHealthTabState(tab) {
+  healthTab = tab === 'events' ? 'events' : 'overview';
+  $$('#view-health [data-health-tab]').forEach(btn => {
+    const active = btn.getAttribute('data-health-tab') === healthTab;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    btn.tabIndex = active ? 0 : -1;
+  });
+  const overview = document.querySelector('#healthOverviewPane');
+  const events = document.querySelector('#healthEventsPane');
+  if (overview) overview.classList.toggle('hidden', healthTab !== 'overview');
+  if (events) events.classList.toggle('hidden', healthTab !== 'events');
+}
+
+/** 切页签（健康页已打开）：事件页签按当前顶部筛选从第一页读。 */
+function setHealthTab(tab) {
+  const next = tab === 'events' ? 'events' : 'overview';
+  if (healthTab === next) return;
+  setHealthTabState(next);
+  if (next === 'events') {
+    if (!lastHealthData) { loadCurrentView(); return; }
+    erpDetailState.events.page = 0;
+    loadErpDetail('events');
+  }
+}
+
+/**
+ * 从别处跳到健康页的事件页签：
+ *   · ERP 能力清单点「罚分 / 处罚 / 问题商品 / 迟发 / 指标明细」→ 带类型；
+ *   · 健康表点某家店的「事件 N 条」→ 带这家店（顶部店铺筛选一起切过去）。
+ */
+function openHealthEvents({ kind = undefined, shopId = null } = {}) {
+  if (kind !== undefined) erpFilterState.event = kind || 'all';
+  if (shopId !== null && shopId !== undefined) {
+    const select = document.querySelector('#shopSelect');
+    if (select) select.value = String(shopId);
+  }
+  setHealthTabState('events');
+  erpDetailState.events.page = 0;
+  if (state.view === 'health') loadCurrentView();
+  else switchView('health');
+}
+
+/** 健康页「刷新」：概览与当前页签一起重读；事件页签保留当前页码。 */
+async function refreshHealthView() {
+  const btn = document.querySelector('#healthRefreshBtn');
+  if (btn) btn.disabled = true;
+  try {
+    erpClearNotice('#healthEventsNotice');
+    await loadShopHealth();
+    if (healthTab === 'events') await loadErpDetail('events');
+  } catch (error) {
+    const message = error && error.message ? error.message : String(error);
+    if (healthTab === 'events') erpShowNotice(`读取失败：${message}`, 'bad', '#healthEventsNotice');
+    else {
+      const notice = document.querySelector('#healthNotice');
+      if (notice) {
+        notice.classList.remove('hidden');
+        notice.innerHTML = `<div class="health-source-note">读取失败：${escapeHtml(message)}</div>`;
+      }
+    }
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+/** 事件表的店铺上下文（店名 / 国家 / 时区）—— 健康页取自 /shop-health 的 rows。 */
+function healthEventShops() {
+  if (lastHealthData && Array.isArray(lastHealthData.rows) && lastHealthData.rows.length) return lastHealthData.rows;
+  return (lastErpData && lastErpData.shops) || [];
+}
+
+/** 事件类型下拉：累计各类型条数 —— 健康页取自 /shop-health 的 detailSummary。 */
+function healthEventKinds() {
+  if (lastHealthData && Array.isArray(lastHealthData.detailSummary) && lastHealthData.detailSummary.length) {
+    return lastHealthData.detailSummary;
+  }
+  return (lastErpData && lastErpData.eventKinds) || [];
+}
+
+/** 当前顶部筛选 → 事件表的区间说明（表格标题用）。 */
+function healthEventRange() {
+  const filters = currentFilters();
+  return { startDate: filters.startDate || null, endDate: filters.endDate || null, shopId: filters.shopId || null };
+}
+
+/** 店铺上下文：名称、国家标签、币种、时区 —— 四张明细表共用。 */
+function erpShopContext(shops) {
+  const byId = new Map((shops || []).map(shop => [Number(shop.shopId), shop]));
+  return {
+    name(shopId) {
+      const shop = byId.get(Number(shopId));
+      return shop ? (shop.operatorLabel || shop.displayName || String(shopId)) : String(shopId);
+    },
+    country(shopId) {
+      const shop = byId.get(Number(shopId));
+      const code = shop && shop.countryCode ? String(shop.countryCode) : '';
+      if (!code) return '—';
+      return `<span class="orders-country-tag"><b>${escapeHtml(code)}</b> ${escapeHtml(shop.countryName || '')}</span>`;
+    },
+    currency(shopId) {
+      const shop = byId.get(Number(shopId));
+      return (shop && shop.currency) || '';
+    },
+    timezone(shopId) {
+      const shop = byId.get(Number(shopId));
+      if (shop && shop.timezone) return shop.timezone;
+      const code = shop && shop.countryCode ? String(shop.countryCode).toUpperCase() : '';
+      return ERP_COUNTRY_TIMEZONES[code] || 'UTC';
+    },
+    /** 纯文本版本（导出 CSV 用，不带 HTML 标签）。 */
+    text(shopId) {
+      const shop = byId.get(Number(shopId));
+      return {
+        name: shop ? (shop.operatorLabel || shop.displayName || String(shopId)) : String(shopId),
+        country: shop && shop.countryCode ? String(shop.countryCode) : '',
+      };
+    },
+  };
+}
+
+/** 顶部筛选 → 查询参数（概览与明细共用同一套：国家、品牌、店铺、日期区间）。 */
+function erpFilterParams() {
+  const filters = currentFilters();
+  const params = new URLSearchParams();
+  if (filters.country) params.set('country', filters.country);
+  if (filters.brand) params.set('brand', filters.brand);
+  if (filters.shopId) params.set('shop_id', String(filters.shopId));
+  if (filters.startDate) params.set('start_date', filters.startDate);
+  if (filters.endDate) params.set('end_date', filters.endDate);
+  return params;
+}
+
+/** 明细查询参数：在顶部筛选上叠加该表的搜索 / 排序 / 状态 / 分页。 */
+function erpDetailParams(section) {
+  const detail = erpDetailState[section];
+  const params = erpFilterParams();
+  params.set('section', section);
+  params.set('limit', String(detail.size));
+  params.set('offset', String(detail.page * detail.size));
+  if (detail.q) params.set('q', detail.q);
+  if (detail.sort) params.set('sort', detail.sort);
+  if (detail.order) params.set('order', detail.order);
+  if (section === 'vouchers' && erpFilterState.voucher !== 'all') params.set('state', erpFilterState.voucher);
+  if (section === 'discounts' && erpFilterState.discount !== 'all') params.set('status', erpFilterState.discount);
+  if (section === 'events' && erpFilterState.event !== 'all') params.set('kind', erpFilterState.event);
+  return params;
+}
+
+function erpShowNotice(message, tone = 'info', selector = '#erpNotice') {
+  const host = document.querySelector(selector);
+  if (!host) return;
+  host.textContent = message;
+  host.className = `erp-notice ${tone}`;
+}
+
+function erpClearNotice(selector = '#erpNotice') {
+  const host = document.querySelector(selector);
+  if (!host) return;
+  host.textContent = '';
+  host.className = 'erp-notice hidden';
+}
+
+/** 当前区间文字 —— 概览卡片、表头、页头共用。 */
+function erpRangeLabel(applied) {
+  const start = applied && applied.startDate;
+  const end = applied && applied.endDate;
+  const shopId = applied && applied.shopId;
+  const bits = [];
+  if (start || end) bits.push(`${start || '最早'} ~ ${end || '最新'}`);
+  if (shopId) bits.push(`店铺 #${shopId}`);
+  return bits.length ? bits.join(' · ') : '全部时间';
+}
+
+/** 明细空态 / 加载中 / 失败：三种分开说，别都写「没有数据」。 */
+function erpSectionPlaceholder(state, colspan, emptyText) {
+  if (state.error) return `<tr><td class="empty" colspan="${colspan}">加载失败：${escapeHtml(state.error)}</td></tr>`;
+  if (state.loading && !(state.rows || []).length) return `<tr><td class="empty" colspan="${colspan}">读取中…</td></tr>`;
+  return `<tr><td class="empty" colspan="${colspan}">${escapeHtml(emptyText)}</td></tr>`;
+}
+
+/** 分页条 + 每页条数 + 上一页 / 下一页的显隐与事件。 */
+function erpApplyPager(section, state) {
+  const ids = ERP_SECTION_IDS[section];
+  const total = Number(state.total) || 0;
+  const size = Number(state.size) || 20;
+  const start = total ? Math.min(state.page * size + 1, total) : 0;
+  const end = Math.min(total, (state.page + 1) * size);
+  const info = document.querySelector(`#${ids.pager}`);
+  if (info) {
+    info.textContent = state.loading
+      ? '读取中…'
+      : (total
+        ? `第 ${erpNumber(start, 0)}–${erpNumber(end, 0)} 条 · 共 ${erpNumber(total, 0)} 条`
+        : '共 0 条');
+  }
+  const prev = document.querySelector(`#${ids.prev}`);
+  const next = document.querySelector(`#${ids.next}`);
+  if (prev) prev.disabled = state.loading || state.page <= 0;
+  if (next) next.disabled = state.loading || (state.page + 1) * size >= total;
+  window.PageSize?.mount(`#${ids.pageSize}`, size, value => {
+    state.size = value;
+    state.page = 0;
+    loadErpDetail(section);
+  });
+}
+
+/** 表头排序箭头 —— 当前排序列显示 ↑ / ↓，其余 ↕。 */
+function erpSyncSortHeaders(section) {
+  const state = erpDetailState[section];
+  // ★ 事件表在「店铺健康」页、其余三张在「ERP 数据」页 —— 按各自面板范围找表头。
+  const ids = ERP_SECTION_IDS[section];
+  const scope = document.querySelector(`#${ids.panel}`) || document;
+  scope.querySelectorAll(`.erp-sort-btn[data-erp-section="${section}"]`).forEach(btn => {
+    const active = btn.getAttribute('data-erp-sort') === state.sort;
+    const arrow = btn.querySelector('.erp-sort-arrow');
+    if (arrow) arrow.textContent = active ? (state.order === 'asc' ? '↑' : '↓') : '↕';
+    const th = btn.closest('th');
+    if (th) th.setAttribute('aria-sort', active ? (state.order === 'asc' ? 'ascending' : 'descending') : 'none');
+  });
+}
+
+/** 搜索框 / 导出按钮 / 状态筛选的事件绑定 —— 每次渲染后重绑，幂等。 */
+function erpBindSectionControls(section) {
+  const ids = ERP_SECTION_IDS[section];
+  const state = erpDetailState[section];
+  const search = document.querySelector(`#${ids.search}`);
+  if (search) {
+    if (document.activeElement !== search) search.value = state.q;
+    search.oninput = () => {
+      clearTimeout(erpSearchTimers[section]);
+      erpSearchTimers[section] = setTimeout(() => {
+        const next = search.value.trim();
+        if (next === state.q) return;
+        state.q = next;
+        state.page = 0;
+        loadErpDetail(section);
+      }, 300);
+    };
+  }
+  const prev = document.querySelector(`#${ids.prev}`);
+  if (prev) prev.onclick = () => {
+    if (state.page > 0 && !state.loading) { state.page -= 1; loadErpDetail(section); }
+  };
+  const next = document.querySelector(`#${ids.next}`);
+  if (next) next.onclick = () => {
+    if (!state.loading && (state.page + 1) * state.size < state.total) { state.page += 1; loadErpDetail(section); }
+  };
+  const exportBtn = document.querySelector(`#${ids.exportBtn}`);
+  if (exportBtn) exportBtn.onclick = () => erpExportSection(section);
+}
+
+/** 取一页明细并重画该表。 */
+async function loadErpDetail(section) {
+  const state = erpDetailState[section];
+  // 每张表各记各的请求序号 —— 四张表并行加载，不能被彼此的最新序号顶掉。
+  const requestId = (state.requestId || 0) + 1;
+  state.requestId = requestId;
+  state.loading = true;
+  state.error = null;
+  renderErpSection(section);
+  try {
+    const data = await json(`/api/shopee-analytics/erp-capability/details?${erpDetailParams(section).toString()}`);
+    if (state.requestId !== requestId) return;
+    state.rows = Array.isArray(data.rows) ? data.rows : [];
+    state.total = Number(data.total) || 0;
+    // 页码越界（删了筛选后页码还在后面）→ 退回最后一页重取。
+    const maxPage = Math.max(0, Math.ceil(state.total / state.size) - 1);
+    if (state.page > maxPage) {
+      state.page = maxPage;
+      state.loading = false;
+      return loadErpDetail(section);
+    }
+  } catch (error) {
+    if (state.requestId !== requestId) return;
+    state.error = error && error.message ? error.message : String(error);
+    state.rows = [];
+    state.total = 0;
+  } finally {
+    if (state.requestId === requestId) {
+      state.loading = false;
+      renderErpSection(section);
+    }
+  }
+}
+
+function renderErpSection(section) {
+  const state = erpDetailState[section];
+  if (section === 'returns') renderErpReturns(state);
+  else if (section === 'vouchers') renderErpVouchers(state);
+  else if (section === 'discounts') renderErpDiscounts(state);
+  else if (section === 'events') renderErpEvents(state);
+}
+
+/**
+ * 读 ERP 概览 + 四张明细的第一页。
+ * 刷新按钮与切到本页都走这里；国家 / 品牌 / 店铺 / 日期变化时也会重读。
+ */
+async function loadErpCapability() {
+  const button = document.querySelector('#erpRefreshBtn');
+  if (button) {
+    button.disabled = true;
+    button.textContent = '刷新中…';
+  }
+  erpClearNotice();
+  // 刷新后旧的展开明细不能再用（数据可能已经变了）。
+  erpItemsCache.clear();
+  try {
+    const query = erpFilterParams().toString();
+    const data = await json(`/api/shopee-analytics/erp-capability${query ? `?${query}` : ''}`);
+    renderErpCapability(data);
+    // 概览到了再按同一套筛选读四张明细（各自一页，互不阻塞渲染顺序）。
+    await Promise.all(ERP_DETAIL_SECTIONS.map(section => loadErpDetail(section)));
+  } catch (error) {
+    erpShowNotice(`ERP 数据读取失败：${error && error.message ? error.message : error}`, 'bad');
+  } finally {
+    if (button) {
+      button.disabled = false;
+      button.textContent = '刷新';
+    }
+  }
+}
+
 function renderErpCapability(data) {
   const capabilities = data.capabilities || [];
   const shops = data.shops || [];
   const totals = data.totals || {};
-  // 切换汇率口径时按缓存重绘（不重新请求接口）。
   lastErpData = data;
-  // ★ 后台的应用名到了 —— 用它换掉兜底的那份。
-  //   名字只有一处，后台改了名这里就跟着变。
   const firstShop = shops[0] || null;
   if (firstShop) {
     applyApplicationNames(firstShop.applicationNames, firstShop.applicationCategories);
+  }
+  const rangeText = erpRangeLabel(data.appliedFilters || {});
+
+  // ── 页头区间说明 ─────────────────────────────────────────────
+  const rangeNote = document.querySelector('#erpRangeNote');
+  if (rangeNote) {
+    const hasRange = data.appliedFilters && (data.appliedFilters.startDate || data.appliedFilters.endDate || data.appliedFilters.shopId);
+    rangeNote.textContent = hasRange
+      ? `当前筛选：${rangeText}（合计与明细按筛选；能力覆盖为累计）`
+      : '当前为全部时间（可用顶部日期区间筛选合计与明细；能力覆盖为累计）';
   }
 
   // ── 概览 ──────────────────────────────────────────────────
@@ -1227,56 +1644,48 @@ function renderErpCapability(data) {
     summary.innerHTML = [
       portfolioKpi('店铺', num(totals.shops)),
       portfolioKpi('有经营数据', num(totals.shopsWithBi)),
-      portfolioKpi('能力项', `${got} / ${capabilities.length}`, '已拿到 / 能拿到'),
-      portfolioKpi('退货单', num(totals.returnCount)),
+      portfolioKpi('能力项', `${got} / ${capabilities.length}`, '已拿到 / 能拿到（累计）'),
+      portfolioKpi('退货单', num(totals.returnCount || 0), rangeText),
       portfolioKpi('退货退款（折人民币）', refundCny,
-        fxMissing.length ? `未配置汇率：${fxMissing.join('、')}` : '按当前汇率折算'),
-      portfolioKpi('优惠券', num(totals.voucherCount || 0),
-        `已用 ${num(totals.voucherUsed || 0)} 次`),
-      portfolioKpi('折扣活动', num(totals.discountCount || 0),
-        `进行中 ${num(totals.discountOngoing || 0)} 个`),
-      portfolioKpi('绩效事件', num(totals.eventCount)),
+        fxMissing.length ? `未配置汇率：${fxMissing.join('、')}` : `${rangeText} · 按当前汇率折算`),
+      portfolioKpi('优惠券', num(totals.voucherCount || 0), `${rangeText} · 已用 ${num(totals.voucherUsed || 0)} 次`),
+      portfolioKpi('折扣活动', num(totals.discountCount || 0), `${rangeText} · 进行中 ${num(totals.discountOngoing || 0)} 个`),
+      portfolioKpi('绩效事件', num(totals.eventCount || 0), rangeText),
     ].join('');
     summary.classList.remove('hidden');
   }
 
   // ── 能力清单 ──────────────────────────────────────────────
-  // ★ 每一项都要说清「归哪个应用」——
-  //   Shopee 的授权是按应用类别给的。
-  //   「这一项归 Marketing 类，ERP System 类拿不到」是平台的事实，
-  //   与有没有授权无关；「实际拿到了多少」才是我们的同步状况。
-  //   以前这两件事混在一起，读者只看到满屏横杠，
-  //   分不清缺的是授权、缺的是同步，还是这个类别本来就没有。
   const capabilityRows = document.querySelector('#erpCapabilityRows');
   if (capabilityRows) {
     capabilityRows.innerHTML = capabilities.map(item => {
       const has = Number(item.totalDays) > 0;
-      const amount = item.key === 'shop-traffic' ? `${item.shopsWithData} 家 · ${item.totalDays} 天`
-        : item.key === 'account-health' ? `${item.shopsWithData} 家 · ${item.totalDays} 天`
-        : item.key === 'returns' ? `${item.shopsWithData} 家 · ${item.totalDays} 单`
-        : item.key === 'vouchers' ? `${item.shopsWithData} 家 · ${item.totalDays} 张`
-        : item.key === 'discounts' ? `${item.shopsWithData} 家 · ${item.totalDays} 个`
-        : `${item.shopsWithData} 家 · ${item.totalDays} 条`;
+      const amount = item.coverageLabel || `${item.shopsWithData || 0} 家 · ${erpNumber(item.totalDays || 0, 0)} 条`;
       const application = item.application || null;
       const label = application
         ? (APPLICATION_CATEGORY_LABELS[application] || item.applicationCategory || application)
         : '';
-      // ★ 「还没有数」的时候，读者要能分得出三种 ——
-      //   缺接口权限（去后台勾上就有）、
-      //   平台上压根没这个端点（勾了也没有）、
-      //   或者只是还没同步（等一天就好）。
-      //   不分清楚，读者只能一次次去后台试。
+      // ★ 「缺了怎么办」要分清三件事：
+      //   平台没这个端点（勾了也没有）/ 要勾接口权限 / 已同步。
+      //   以前有数据的项也写着「要勾接口权限」—— 读者会照着去改一个根本没问题的配置。
       const info = item.endpointInfo || null;
-      let remedy = '—';
+      let remedy = '<span class="apps-note-detail">—</span>';
       if (info && info.unavailable) {
         remedy = `<span class="bound-tag manual">平台上没有这个端点</span>`
-          + `<br /><span class="apps-note-detail">${escapeHtml(info.note || '')}</span>`;
-      } else if (info && info.permissionPool) {
+          + (info.note ? `<br /><span class="apps-note-detail">${escapeHtml(info.note)}</span>` : '');
+        if (has) remedy = `<span class="bound-tag api">已同步</span><br />` + remedy;
+      } else if (has) {
+        remedy = '<span class="bound-tag api">已同步</span>';
+      } else if (info && info.permissionPool && info.permissionPool.toLowerCase()) {
         remedy = `<span class="bound-tag manual">要勾接口权限</span>`
           + `<br /><span class="apps-note-detail">后台勾上 <code>${escapeHtml(info.permissionPool.toLowerCase())}</code></span>`;
       }
+      const target = ERP_CAPABILITY_GOTO[item.key] || null;
+      const nameHtml = target
+        ? `<button type="button" class="erp-link-btn" data-erp-goto="${target.section ? 'section' : 'view'}" data-erp-target="${target.section || target.view}"${target.eventKind ? ` data-erp-event-kind="${target.eventKind}"` : ''}${target.healthTab ? ` data-erp-health-tab="${target.healthTab}"` : ''} title="查看对应数据">${escapeHtml(item.name)}</button>`
+        : escapeHtml(item.name);
       return `<tr>
-        <td class="apps-app">${escapeHtml(item.name)}
+        <td class="apps-app">${nameHtml}
           <small>${escapeHtml(item.source)}</small></td>
         <td class="apps-note">${label
           ? `<span class="bound-tag api">${escapeHtml(label)} 类</span>`
@@ -1291,24 +1700,9 @@ function renderErpCapability(data) {
   }
 
   // ── 应用类别的能力边界 ────────────────────────────────────
-  // ★ 写出来，是为了让人知道「这一栏拿不到」是平台定的事 ——
-  //   ERP System 类就是拿不到 Business Insights 流量，
-  //   Marketing 类就是拿不到 AMS 联盟佣金。
-  //   不写出来，读者只看到横杠，会以为是自己哪里没配好。
-  //
-  // ★★ 现在列的是官方对照表上的**全部 12 个**类别 ——
-  //   以前只列我们后台有的那 8 个，
-  //   读者在后台看到「Accounting And Finance」，
-  //   到页面上却查不到它是什么、能不能拿。
-  // ★★ 而「能拿什么」这一列是**新增**的 ——
-  //   以前只写「不能拿什么」，读者就只知道边界在哪，
-  //   不知道授权这个类别能得到什么。
   const limitsHost = document.querySelector('#erpApplicationLimits');
   if (limitsHost) {
     const scopes = data.applicationCategoryScopes || [];
-    // 官方对照表没下发时，退回旧的 applicationLimits ——
-    // 那一份只有 8 个角色、只有「不能拿什么」，
-    // 但形状对得上，页面不至于空着。
     const rows = scopes.length
       ? scopes.map(scope => ({
         category: scope.category,
@@ -1339,12 +1733,6 @@ function renderErpCapability(data) {
             <th scope="col">本系统用它取</th>
           </tr></thead>
           <tbody>${rows.map(row => {
-            // ★ 官方类别的名字就是英文的（ERP System、Marketing）——
-            //   而 APPLICATION_CATEGORY_LABELS 是按**系统角色**建的键
-            //   （ERP、STORE_OPS_BRAIN），两套键对不上，
-            //   拿它去查官方类别名会全部落空。
-            //   → 这里直接用官方类别名，一个字都不改 ——
-            //     读者在自己的后台里看到的就是它。
             const label = row.category;
             return `<tr${row.integrated ? '' : ' class="is-not-integrated"'}>
               <td class="apps-app">${escapeHtml(label)}
@@ -1362,28 +1750,6 @@ function renderErpCapability(data) {
   // ── 各店现在有的数 ────────────────────────────────────────
   const shopRows = document.querySelector('#erpShopRows');
   if (shopRows) {
-    // ★ 授权状态单独一列 ——
-    //   不然「全是横杠」这一眼看去像是没接上，
-    //   而其实多数是接好了、只是数还没取回来。
-    const ERP_STATE_TEXT = {
-      valid: { label: '已授权', tag: 'api' },
-      expired: { label: '授权过期', tag: 'manual' },
-      none: { label: '未授权', tag: 'manual' },
-      unknown: { label: '未知', tag: 'manual' },
-    };
-    // ★ 列按这家店接了哪些应用来决定 ——
-    //   营业额与访客归后台的 Marketing 类应用，店铺评分与退货归 ERP System 类。
-    //   两类授权是分开的：接了 ERP 的店未必接了 Marketing。
-    //   所以一栏一栏地看这家店有没有那个应用 ——
-    //   没有就不显示那一栏，而不是显示一个永远的空格子。
-    //   （横杠的意思本来该是「没数」，不该是「这个类别拿不到」。）
-    //
-    // ★ 看的是 STORE_OPS_BRAIN，不是 MARKETING ——
-    //   后台 App List 上：
-    //     Marketing            Live 2041936  ← 能拿店铺流量
-    //     Affiliate Marketing  Live 2045585  ← 联盟类，拿不到
-    //   系统里的 MARKETING 用的是 2045585，
-    //   STORE_OPS_BRAIN 用的才是 2041936。
     const hasMarketing = shops.some(shop => {
       const apps = shop.applications || {};
       return apps.STORE_OPS_BRAIN && apps.STORE_OPS_BRAIN !== 'none';
@@ -1420,32 +1786,49 @@ function renderErpCapability(data) {
       const name = shop.operatorLabel || shop.displayName || shop.shopId;
       const date = (bi && bi.eventDate) || (health && health.eventDate) || null;
       const apps = shop.applications || {};
-      // 显示后台的应用名 —— 读者要能在自己的后台里对上号。
       const connected = Object.entries(apps)
-        .filter(([, state]) => state === 'valid' || state === 'expired')
+        .filter(([, appState]) => appState === 'valid' || appState === 'expired')
         .map(([role]) => APPLICATION_DISPLAY_NAMES[role] || role);
+      // ★ 空值语义要分得清：未接入 ERP 的店，ERP 那几列显示「—」而不是 0 ——
+      //   「0 张券」与「没授权、根本没读到」是两件事。
+      const erpReady = apps.ERP === 'valid' || apps.ERP === 'expired';
+      const erpDash = '<span class="apps-note-detail" title="这家店未接入 ERP 应用">—</span>';
+      const returns = shop.returns || null;
+      const vouchers = shop.vouchers || { count: 0, used: 0 };
+      const discounts = shop.discounts || { count: 0, ongoing: 0 };
       const cells = {
         country: escapeHtml(shop.countryCode || ''),
         brand: escapeHtml(shop.brandName || shop.brandCode || '—'),
-        shop: `<span class="apps-app">${escapeHtml(name)}<small>#${escapeHtml(shop.shopId)}</small></span>`,
+        shop: `<span class="apps-app"><button type="button" class="erp-link-btn erp-shop-link" data-erp-shop-id="${escapeHtml(shop.shopId)}" title="只看这家店">${escapeHtml(name)}</button><small>#${escapeHtml(shop.shopId)}</small></span>`,
         apps: connected.length
           ? connected.map(role => `<span class="bound-tag api">${escapeHtml(role)}</span>`).join(' ')
           : '<span class="bound-tag manual">未接</span>',
-        sales: bi && bi.sales !== null ? escapeHtml(String(bi.sales)) : '—',
+        sales: bi && bi.sales !== null && bi.sales !== undefined
+          ? `<span class="erp-cell-stack"><strong>${escapeHtml(erpNumber(bi.sales))}</strong><small>${escapeHtml(shop.currency || '')}</small></span>`
+          : '—',
         visitors: bi ? numOrDash(bi.uniqueVisitors) : '—',
         conversion: bi ? pctOrDash(bi.orderConversionRate) : '—',
-        rating: health ? numOrDash(health.shopRating) : '—',
-        late: health ? pctOrDash(health.lateShipmentRate) : '—',
-        returns: shop.returns ? num(shop.returns.returnCount) : '—',
-        refund: shop.returns && shop.returns.refundTotalCny !== null && shop.returns.refundTotalCny !== undefined
-          ? `¥${erpNumber(shop.returns.refundTotalCny)}` : '—',
-        vouchers: shop.vouchers && shop.vouchers.count
-          ? `<span class="erp-cell-stack">${num(shop.vouchers.count)} 张${shop.vouchers.used ? `<small>已用 ${num(shop.vouchers.used)} 次</small>` : ''}</span>`
-          : '0',
-        discounts: shop.discounts && shop.discounts.count
-          ? `<span class="erp-cell-stack">${num(shop.discounts.count)} 个${shop.discounts.ongoing ? `<small>进行中 ${num(shop.discounts.ongoing)} 个</small>` : ''}</span>`
-          : '0',
-        events: num(shop.eventCount || 0),
+        rating: erpReady ? (health ? numOrDash(health.shopRating) : '—') : erpDash,
+        late: erpReady ? (health ? pctOrDash(health.lateShipmentRate) : '—') : erpDash,
+        returns: erpReady
+          ? (returns ? num(returns.returnCount || 0) : '0')
+          : erpDash,
+        refund: erpReady && returns && returns.refundTotalCny !== null && returns.refundTotalCny !== undefined
+          ? `¥${erpNumber(returns.refundTotalCny)}`
+          : (erpReady ? '—' : erpDash),
+        vouchers: erpReady
+          ? (vouchers.count
+            ? `<span class="erp-cell-stack">${num(vouchers.count)} 张${vouchers.used ? `<small>已用 ${num(vouchers.used)} 次</small>` : ''}</span>`
+            : '0')
+          : erpDash,
+        discounts: erpReady
+          ? (discounts.count
+            ? `<span class="erp-cell-stack">${num(discounts.count)} 个${discounts.ongoing ? `<small>进行中 ${num(discounts.ongoing)} 个</small>` : ''}</span>`
+            : '0')
+          : erpDash,
+        events: erpReady
+          ? (shop.eventCount ? num(shop.eventCount) : '0')
+          : erpDash,
         date: date ? escapeHtml(String(date).slice(0, 10)) : '—',
       };
       return `<tr data-erp-shop="${escapeHtml(shop.shopId)}">${
@@ -1453,56 +1836,30 @@ function renderErpCapability(data) {
       }</tr>`;
     }).join('') || `<tr><td class="empty" colspan="${columns.length}">当前筛选没有店铺。</td></tr>`;
 
-    // 表头跟着列走 —— 少了哪一栏，标题也少一栏。
     const head = document.querySelector('#erpShopHead');
     if (head) {
       head.innerHTML = `<tr>${columns.map(column =>
         `<th scope="col">${escapeHtml(column.label)}</th>`).join('')}</tr>`;
     }
   }
-
-  // ── 退货退款明细 / 优惠券 / 折扣活动 / 绩效事件 ─────────────
-  // ★ 这四块是「ERP 能拿到、库里已有、以前页面没展示」的那部分数据。
-  renderErpReturns(data);
-  renderErpVouchers(data);
-  renderErpDiscounts(data);
-  renderErpEvents(data);
 }
 
-/** 店铺上下文：名称、国家标签、币种 —— 四张明细表共用。 */
-function erpShopContext(shops) {
-  const byId = new Map((shops || []).map(shop => [Number(shop.shopId), shop]));
-  return {
-    name(shopId) {
-      const shop = byId.get(Number(shopId));
-      return shop ? (shop.operatorLabel || shop.displayName || String(shopId)) : String(shopId);
-    },
-    country(shopId) {
-      const shop = byId.get(Number(shopId));
-      const code = shop && shop.countryCode ? String(shop.countryCode) : '';
-      if (!code) return '—';
-      return `<span class="orders-country-tag"><b>${escapeHtml(code)}</b> ${escapeHtml(shop.countryName || '')}</span>`;
-    },
-    currency(shopId) {
-      const shop = byId.get(Number(shopId));
-      return (shop && shop.currency) || '';
-    },
-  };
-}
-
-/** 退货退款明细：逐单 + 商品行 + 原因原文 + 折人民币金额。 */
+// ── 退货退款明细 ────────────────────────────────────────────
 function renderErpReturns(data) {
   const host = document.querySelector('#erpReturnRows');
   if (!host) return;
-  const ctx = erpShopContext(data.shops || []);
-  const rows = data.returns || [];
+  const ids = ERP_SECTION_IDS.returns;
+  const ctx = erpShopContext((lastErpData && lastErpData.shops) || []);
+  const rows = data.rows || [];
   const count = document.querySelector('#erpReturnCount');
   if (count) {
-    const missing = ((data.totals || {}).fx || {}).missingCurrencies || [];
-    count.textContent = `共 ${rows.length} 单`
+    const applied = (lastErpData && lastErpData.appliedFilters) || {};
+    const missing = ((lastErpData && lastErpData.totals && lastErpData.totals.fx) || {}).missingCurrencies || [];
+    count.textContent = `${erpRangeLabel(applied)} · 当前筛选 ${erpNumber(data.total || rows.length, 0)} 单`
       + (missing.length ? ` · 未配置汇率：${missing.join('、')}（这些币种只显示原币）` : '');
   }
   host.innerHTML = rows.map(row => {
+    const timezone = ctx.timezone(row.shopId);
     const currency = row.currency || ctx.currency(row.shopId);
     const statusLabel = ERP_RETURN_STATUS_LABELS[row.status] || row.status || '—';
     const statusTone = /ACCEPT|COMPLETED/.test(row.status || '') ? 'good'
@@ -1511,9 +1868,7 @@ function renderErpReturns(data) {
     const rawReason = row.reason && ERP_RETURN_REASON_LABELS[row.reason]
       ? `<small>${escapeHtml(row.reason)}</small>` : '';
     const textReason = String(row.textReason || '').trim();
-    const note = textReason
-      ? `<span class="erp-note-clamp" title="${escapeHtml(textReason)}">${escapeHtml(textReason.length > 90 ? `${textReason.slice(0, 90)}…` : textReason)}</span>`
-      : '';
+    const note = textReason ? erpReasonCell(textReason) : '';
     const items = Array.isArray(row.items) ? row.items : [];
     const itemsHtml = items.length
       ? `<div class="erp-return-items">${items.map(item => {
@@ -1525,8 +1880,6 @@ function renderErpReturns(data) {
         return `<div class="erp-return-item"><strong>${escapeHtml(name)}</strong>${sku ? `<small>${escapeHtml(sku)}</small>` : ''}<span>× ${escapeHtml(qty)}</span>${amount}</div>`;
       }).join('')}</div>`
       : '<span class="apps-note-detail">没有商品行</span>';
-    // 退货方案 / 退款类型 / 物流状态 —— 接口已经返回，这里一并摆出来；
-    // 认不出的值照原样显示代码，不编造含义。
     const logisticsBits = [
       row.trackingNumber ? `退货物流 ${escapeHtml(row.trackingNumber)}` : '',
       row.logisticsStatus
@@ -1546,9 +1899,18 @@ function renderErpReturns(data) {
       <td><span class="erp-cell-stack">${escapeHtml(reasonLabel)}${rawReason}${note}</span></td>
       <td>${erpMoney(row.refundAmount, currency, row.refundCny)}</td>
       <td>${itemsHtml}</td>
-      <td><span class="erp-cell-stack"><span>${escapeHtml(erpDate(row.createTime))}</span><small>更新 ${escapeHtml(erpDate(row.updateTime))}</small></span></td>
+      <td><span class="erp-cell-stack"><span>${escapeHtml(erpDate(row.createTime, timezone))}</span><small>更新 ${escapeHtml(erpDate(row.updateTime, timezone))}</small></span></td>
     </tr>`;
-  }).join('') || '<tr><td class="empty" colspan="8">当前筛选没有退货记录。</td></tr>';
+  }).join('') || erpSectionPlaceholder(data, ids.colspan, ids.empty);
+  erpApplyPager('returns', data);
+  erpSyncSortHeaders('returns');
+  erpBindSectionControls('returns');
+}
+
+/** 原因说明：超过 90 字截断，点一下展开全文（不必靠悬停 —— 触屏也能看）。 */
+function erpReasonCell(text) {
+  if (text.length <= 90) return `<span class="erp-note-clamp">${escapeHtml(text)}</span>`;
+  return `<button type="button" class="erp-note-toggle" data-erp-reason-toggle="1" aria-expanded="false" data-erp-reason-full="${escapeHtml(text)}" title="${escapeHtml(text)}">${escapeHtml(text.slice(0, 90))}… <span class="erp-note-more">展开</span></button>`;
 }
 
 // ── 券 / 折扣的完整适用商品清单（点开时按需取，一次全拉太重） ──────────
@@ -1591,55 +1953,59 @@ async function erpItemsToggle(event) {
   const kind = btn.getAttribute('data-erp-kind');
   const shopId = btn.getAttribute('data-erp-shop');
   const targetId = btn.getAttribute('data-erp-id');
+  const label = btn.getAttribute('data-erp-label') || (kind === 'voucher' ? '展开商品' : '展开全部明细');
   if (!panel.hidden) {
     panel.hidden = true;
-    btn.textContent = btn.getAttribute('data-erp-label') || (kind === 'voucher' ? '展开商品' : '展开全部明细');
+    btn.textContent = label;
+    btn.setAttribute('aria-expanded', 'false');
     return;
   }
-  const original = btn.getAttribute('data-erp-label') || btn.textContent;
   btn.disabled = true;
+  btn.setAttribute('aria-expanded', 'true');
   btn.textContent = '加载中…';
   try {
     const items = await erpFetchItems(kind, shopId, targetId);
     const ctx = erpShopContext((lastErpData && lastErpData.shops) || []);
     panel.innerHTML = erpItemsPanelHtml(kind, items, ctx.currency(shopId));
     panel.hidden = false;
-    btn.textContent = `收起（${items.length} 条）`;
+    btn.textContent = `收起（${erpNumber(items.length, 0)} 条）`;
   } catch (error) {
     panel.innerHTML = '<span class="apps-note-detail">明细加载失败，请重试。</span>';
     panel.hidden = false;
-    btn.textContent = original;
+    btn.textContent = label;
+    btn.setAttribute('aria-expanded', 'false');
   } finally {
     btn.disabled = false;
   }
 }
 
-/** 优惠券：店铺券 / 商品券，面额或折扣、门槛与上限、有效期、发放与已用。 */
+// ── 优惠券 ──────────────────────────────────────────────────
 function renderErpVouchers(data) {
   const host = document.querySelector('#erpVoucherRows');
   if (!host) return;
-  const ctx = erpShopContext(data.shops || []);
-  const all = data.vouchers || [];
+  const ids = ERP_SECTION_IDS.vouchers;
+  const ctx = erpShopContext((lastErpData && lastErpData.shops) || []);
+  const rows = data.rows || [];
   const select = document.querySelector('#erpVoucherFilter');
   if (select) {
     select.value = erpFilterState.voucher;
     select.onchange = () => {
       erpFilterState.voucher = select.value;
-      if (lastErpData) renderErpVouchers(lastErpData);
+      erpDetailState.vouchers.page = 0;
+      loadErpDetail('vouchers');
     };
   }
-  const now = Math.floor(Date.now() / 1000);
-  const decorated = all.map(voucher => ({ ...voucher, state: erpVoucherState(voucher, now) }));
-  const tally = { ongoing: 0, upcoming: 0, ended: 0 };
-  for (const row of decorated) tally[row.state] = (tally[row.state] || 0) + 1;
-  const filter = erpFilterState.voucher;
-  const rows = filter === 'all' ? decorated : decorated.filter(row => row.state === filter);
   const count = document.querySelector('#erpVoucherCount');
   if (count) {
-    count.textContent = `共 ${all.length} 张（进行中 ${tally.ongoing} · 未开始 ${tally.upcoming} · 已结束 ${tally.ended}）`
-      + (filter !== 'all' ? ` · 当前显示 ${rows.length} 张` : '');
+    const scope = ((lastErpData && lastErpData.details) || {}).vouchers || null;
+    const breakdown = scope && scope.byState
+      ? ` · 区间整体：进行中 ${num(scope.byState.ongoing || 0)} · 未开始 ${num(scope.byState.upcoming || 0)} · 已结束 ${num(scope.byState.ended || 0)}`
+      : '';
+    count.textContent = `${erpRangeLabel((lastErpData && lastErpData.appliedFilters) || {})} · 当前筛选 ${erpNumber(data.total || 0, 0)} 张${breakdown}`;
   }
+  const now = Math.floor(Date.now() / 1000);
   host.innerHTML = rows.map(voucher => {
+    const timezone = ctx.timezone(voucher.shopId);
     const currency = ctx.currency(voucher.shopId);
     const typeLabel = ERP_VOUCHER_TYPE_LABELS[voucher.voucherType]
       || (voucher.voucherType ? `类型 ${voucher.voucherType}` : '—');
@@ -1651,11 +2017,13 @@ function renderErpVouchers(data) {
     else face = '—';
     const minBasket = voucher.minBasketPrice ? `满 ${erpOriginalMoney(voucher.minBasketPrice, currency)}` : '无门槛';
     const cap = voucher.maxPrice ? `上限 ${erpOriginalMoney(voucher.maxPrice, currency)}` : '';
-    const stateLabel = { ongoing: '进行中', upcoming: '未开始', ended: '已结束' }[voucher.state];
-    const tone = voucher.state === 'ongoing' ? 'good' : voucher.state === 'ended' ? 'muted' : '';
-    const validity = `${erpDate(voucher.startTime)} ~ ${erpDate(voucher.endTime)}`;
+    // ★ 阶段以服务端判定为准（与筛选同一把尺）；旧数据没带时再按本地时间算。
+    const rowState = voucher.state || erpVoucherState(voucher, now);
+    const stateLabel = { ongoing: '进行中', upcoming: '未开始', ended: '已结束' }[rowState] || rowState;
+    const tone = rowState === 'ongoing' ? 'good' : rowState === 'ended' ? 'muted' : '';
+    const validity = `${erpDate(voucher.startTime, timezone)} ~ ${erpDate(voucher.endTime, timezone)}`;
     const quota = voucher.usageQuantity === null || voucher.usageQuantity === undefined
-      ? '不限量' : erpNumber(voucher.usageQuantity);
+      ? '不限量' : erpNumber(voucher.usageQuantity, 0);
     return `<tr>
       <td>${ctx.country(voucher.shopId)}</td>
       <td><span class="apps-app">${escapeHtml(ctx.name(voucher.shopId))}<small>#${escapeHtml(voucher.shopId)}</small></span></td>
@@ -1663,40 +2031,45 @@ function renderErpVouchers(data) {
       <td><span class="erp-cell-stack"><strong>${escapeHtml(voucher.voucherName || '（未命名）')}</strong><small>${escapeHtml(voucher.voucherCode || `#${voucher.voucherId}`)}</small></span></td>
       <td><span class="erp-cell-stack"><strong>${face}</strong></span></td>
       <td><span class="erp-cell-stack"><span>${escapeHtml(minBasket)}</span>${cap ? `<small>${escapeHtml(cap)}</small>` : ''}</span></td>
-      <td><span class="erp-cell-stack"><span>${escapeHtml(validity)}</span><span class="erp-pill ${tone}">${stateLabel}</span></span></td>
-      <td><span class="erp-cell-stack"><span>发放 ${escapeHtml(quota)}</span><small>已用 ${escapeHtml(erpNumber(voucher.currentUsage || 0))}</small></span></td>
+      <td><span class="erp-cell-stack"><span>${escapeHtml(validity)}</span><span class="erp-pill ${tone}">${escapeHtml(stateLabel)}</span></span></td>
+      <td><span class="erp-cell-stack"><span>发放 ${escapeHtml(quota)}</span><small>已用 ${escapeHtml(erpNumber(voucher.currentUsage || 0, 0))}</small></span></td>
       <td>${voucher.itemCount
-        ? `<button type="button" class="erp-expand-btn" data-erp-kind="voucher" data-erp-shop="${escapeHtml(voucher.shopId)}" data-erp-id="${escapeHtml(voucher.voucherId)}" data-erp-label="展开 ${escapeHtml(erpNumber(voucher.itemCount))} 个商品">展开 ${escapeHtml(erpNumber(voucher.itemCount))} 个商品</button><div class="erp-items-panel" hidden></div>`
+        ? `<button type="button" class="erp-expand-btn" aria-expanded="false" data-erp-kind="voucher" data-erp-shop="${escapeHtml(voucher.shopId)}" data-erp-id="${escapeHtml(voucher.voucherId)}" data-erp-label="展开 ${escapeHtml(erpNumber(voucher.itemCount, 0))} 个商品">展开 ${escapeHtml(erpNumber(voucher.itemCount, 0))} 个商品</button><div class="erp-items-panel" hidden></div>`
         : '<span class="apps-note-detail">全店通用</span>'}</td>
     </tr>`;
-  }).join('') || '<tr><td class="empty" colspan="9">当前筛选没有优惠券。</td></tr>';
+  }).join('') || erpSectionPlaceholder(data, ids.colspan, ids.empty);
   host.onclick = erpItemsToggle;
+  erpApplyPager('vouchers', data);
+  erpSyncSortHeaders('vouchers');
+  erpBindSectionControls('vouchers');
 }
 
-/** 折扣活动：状态、起止、覆盖商品与规格、原价 → 促销价示例。 */
+// ── 折扣活动 ────────────────────────────────────────────────
 function renderErpDiscounts(data) {
   const host = document.querySelector('#erpDiscountRows');
   if (!host) return;
-  const ctx = erpShopContext(data.shops || []);
-  const all = data.discounts || [];
+  const ids = ERP_SECTION_IDS.discounts;
+  const ctx = erpShopContext((lastErpData && lastErpData.shops) || []);
+  const rows = data.rows || [];
   const select = document.querySelector('#erpDiscountFilter');
   if (select) {
     select.value = erpFilterState.discount;
     select.onchange = () => {
       erpFilterState.discount = select.value;
-      if (lastErpData) renderErpDiscounts(lastErpData);
+      erpDetailState.discounts.page = 0;
+      loadErpDetail('discounts');
     };
   }
-  const ongoing = all.filter(row => row.status === 'ongoing').length;
-  const expired = all.filter(row => row.status === 'expired').length;
-  const filter = erpFilterState.discount;
-  const rows = filter === 'all' ? all : all.filter(row => row.status === filter);
   const count = document.querySelector('#erpDiscountCount');
   if (count) {
-    count.textContent = `共 ${all.length} 个（进行中 ${ongoing} · 已结束 ${expired}）`
-      + (filter !== 'all' ? ` · 当前显示 ${rows.length} 个` : '');
+    const scope = ((lastErpData && lastErpData.details) || {}).discounts || null;
+    const breakdown = scope && scope.byStatus
+      ? ` · 区间整体：进行中 ${num(scope.byStatus.ongoing || 0)} · 已结束 ${num(scope.byStatus.expired || 0)}`
+      : '';
+    count.textContent = `${erpRangeLabel((lastErpData && lastErpData.appliedFilters) || {})} · 当前筛选 ${erpNumber(data.total || 0, 0)} 个${breakdown}`;
   }
   host.innerHTML = rows.map(discount => {
+    const timezone = ctx.timezone(discount.shopId);
     const currency = ctx.currency(discount.shopId);
     const statusLabel = ERP_DISCOUNT_STATUS_LABELS[discount.status] || discount.status || '—';
     const tone = discount.status === 'ongoing' ? 'good' : discount.status === 'expired' ? 'muted' : '';
@@ -1709,56 +2082,53 @@ function renderErpDiscounts(data) {
       <td><span class="apps-app">${escapeHtml(ctx.name(discount.shopId))}<small>#${escapeHtml(discount.shopId)}</small></span></td>
       <td><span class="erp-cell-stack"><strong>${escapeHtml(discount.name || '（未命名）')}</strong><small>#${escapeHtml(discount.discountId)}</small></span></td>
       <td><span class="erp-pill ${tone}">${escapeHtml(statusLabel)}</span></td>
-      <td><span class="erp-cell-stack"><span>${escapeHtml(erpDate(discount.startTime))} ~</span><span>${escapeHtml(erpDate(discount.endTime))}</span></span></td>
-      <td><span class="erp-cell-stack"><span>${escapeHtml(erpNumber(discount.itemCount || 0))} 行</span><small>${escapeHtml(erpNumber(discount.skuCount || 0))} 个商品</small>${discount.itemCount
-        ? `<button type="button" class="erp-expand-btn" data-erp-kind="discount" data-erp-shop="${escapeHtml(discount.shopId)}" data-erp-id="${escapeHtml(discount.discountId)}" data-erp-label="展开全部明细">展开全部明细</button><div class="erp-items-panel" hidden></div>`
+      <td><span class="erp-cell-stack"><span>${escapeHtml(erpDate(discount.startTime, timezone))} ~</span><span>${escapeHtml(erpDate(discount.endTime, timezone))}</span></span></td>
+      <td><span class="erp-cell-stack"><span>${escapeHtml(erpNumber(discount.itemCount || 0, 0))} 行</span><small>${escapeHtml(erpNumber(discount.skuCount || 0, 0))} 个商品</small>${discount.itemCount
+        ? `<button type="button" class="erp-expand-btn" aria-expanded="false" data-erp-kind="discount" data-erp-shop="${escapeHtml(discount.shopId)}" data-erp-id="${escapeHtml(discount.discountId)}" data-erp-label="展开全部明细">展开全部明细</button><div class="erp-items-panel" hidden></div>`
         : ''}</span></td>
       <td>${sampleHtml}</td>
     </tr>`;
-  }).join('') || '<tr><td class="empty" colspan="7">当前筛选没有折扣活动。</td></tr>';
+  }).join('') || erpSectionPlaceholder(data, ids.colspan, ids.empty);
   host.onclick = erpItemsToggle;
+  erpApplyPager('discounts', data);
+  erpSyncSortHeaders('discounts');
+  erpBindSectionControls('discounts');
 }
 
-/** 绩效与违规事件：全部列出，可按类型筛选。 */
+// ── 绩效与违规事件 ──────────────────────────────────────────
 function renderErpEvents(data) {
   const host = document.querySelector('#erpEventRows');
   if (!host) return;
-  const ctx = erpShopContext(data.shops || []);
-  const events = (data.events || []).slice().sort((a, b) => {
-    const da = String(a.eventDate || '').slice(0, 10);
-    const db = String(b.eventDate || '').slice(0, 10);
-    if (da !== db) return da < db ? 1 : -1;
-    return Number(a.shopId) - Number(b.shopId);
-  });
+  const ids = ERP_SECTION_IDS.events;
+  // ★ 事件表在店铺健康页 —— 店名 / 时区 / 类型计数取自健康页刚读到的数据。
+  const ctx = erpShopContext(healthEventShops());
+  const rows = data.rows || [];
   const select = document.querySelector('#erpEventFilter');
   if (select) {
-    const kinds = data.eventKinds && data.eventKinds.length
-      ? data.eventKinds.slice()
-      : Array.from(new Set(events.map(event => event.kind)))
-        .map(kind => ({ kind, count: events.filter(event => event.kind === kind).length }));
+    // 类型下拉来自累计汇总（有哪几类、各多少条）。
+    const kinds = healthEventKinds().slice();
     kinds.sort((a, b) => Number(b.count) - Number(a.count));
     if (erpFilterState.event !== 'all' && !kinds.some(entry => entry.kind === erpFilterState.event)) {
       erpFilterState.event = 'all';
     }
-    select.innerHTML = [`<option value="all">全部类型（${events.length}）</option>`]
-      .concat(kinds.map(entry => `<option value="${escapeHtml(entry.kind)}">${escapeHtml(ERP_EVENT_LABELS[entry.kind] || entry.kind)}（${entry.count}）</option>`))
+    const totalAll = kinds.reduce((sum, entry) => sum + (Number(entry.count) || 0), 0);
+    select.innerHTML = [`<option value="all">全部类型（${erpNumber(totalAll, 0)}）</option>`]
+      .concat(kinds.map(entry => `<option value="${escapeHtml(entry.kind)}">${escapeHtml(ERP_EVENT_LABELS[entry.kind] || entry.kind)}（${escapeHtml(erpNumber(entry.count, 0))}）</option>`))
       .join('');
     select.value = erpFilterState.event;
     select.onchange = () => {
       erpFilterState.event = select.value;
-      if (lastErpData) renderErpEvents(lastErpData);
+      erpDetailState.events.page = 0;
+      loadErpDetail('events');
     };
   }
-  const filtered = erpFilterState.event === 'all'
-    ? events : events.filter(event => event.kind === erpFilterState.event);
   const count = document.querySelector('#erpEventCount');
   if (count) {
-    count.textContent = `共 ${events.length} 条`
-      + (erpFilterState.event === 'all' ? '' : ` · 当前显示 ${filtered.length} 条`);
+    count.textContent = `${erpRangeLabel(healthEventRange())} · 当前筛选 ${erpNumber(data.total || 0, 0)} 条`;
   }
-  host.innerHTML = filtered.map(event => `<tr>
+  host.innerHTML = rows.map(event => `<tr>
       <td>${escapeHtml(ctx.name(event.shopId))}</td>
-      <td>${escapeHtml(String(event.eventDate).slice(0, 10))}</td>
+      <td>${escapeHtml(String(event.eventDate || '').slice(0, 10))}</td>
       <td>${escapeHtml(ERP_EVENT_LABELS[event.kind] || event.kind)}</td>
       <td>${event.title
         ? `<span class="erp-cell-stack"><span>${escapeHtml(event.metricKey || '—')}</span><small>${escapeHtml(event.title)}</small></span>`
@@ -1766,7 +2136,241 @@ function renderErpEvents(data) {
       <td>${escapeHtml(event.reasonCode || event.detail || '—')}</td>
       <td>${escapeHtml(event.orderSn || (event.itemId ? `#${event.itemId}` : event.title || '—'))}</td>
       <td>${escapeHtml(event.severity || '—')}</td>
-    </tr>`).join('') || '<tr><td class="empty" colspan="7">还没有记下绩效或违规事件。</td></tr>';
+    </tr>`).join('') || erpSectionPlaceholder(data, ids.colspan, ids.empty);
+  erpApplyPager('events', data);
+  erpSyncSortHeaders('events');
+  erpBindSectionControls('events');
+}
+
+// ── 导出 CSV（跟随当前筛选：搜索 / 状态 / 排序 / 日期区间） ──────────
+function erpCsvCell(value) {
+  return `"${String(value === null || value === undefined ? '' : value).replaceAll('"', '""')}"`;
+}
+
+function erpDownloadCsv(filename, head, rows) {
+  const lines = [head.map(erpCsvCell).join(',')]
+    .concat(rows.map(cells => cells.map(erpCsvCell).join(',')));
+  const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
+
+/** 分页取完当前筛选下的全部明细（每页 500，上限 5000 条并提示截断）。 */
+async function erpFetchAllForExport(section) {
+  const pageSize = 500;
+  const maxRows = 5000;
+  const rows = [];
+  let offset = 0;
+  let total = 0;
+  while (rows.length < maxRows) {
+    const params = erpDetailParams(section);
+    params.set('limit', String(pageSize));
+    params.set('offset', String(offset));
+    const data = await json(`/api/shopee-analytics/erp-capability/details?${params.toString()}`);
+    const batch = Array.isArray(data.rows) ? data.rows : [];
+    total = Number(data.total) || 0;
+    rows.push(...batch);
+    offset += batch.length;
+    if (!batch.length || offset >= total) break;
+  }
+  return { rows: rows.slice(0, maxRows), total, capped: total > maxRows };
+}
+
+function erpExportTable(section, rows) {
+  const ctx = erpShopContext(section === 'events' ? healthEventShops() : ((lastErpData && lastErpData.shops) || []));
+  if (section === 'returns') {
+    return {
+      head: ['国家', '店铺', '店铺ID', '退货单号', '订单号', '状态', '原因', '退款金额', '币种', '退款折人民币', '原因说明', '商品', '申请时间', '更新时间', '物流单号'],
+      body: rows.map(row => {
+        const tz = ctx.timezone(row.shopId);
+        return [
+          ctx.text(row.shopId).country, ctx.text(row.shopId).name, row.shopId,
+          row.returnSn, row.orderSn,
+          ERP_RETURN_STATUS_LABELS[row.status] || row.status,
+          ERP_RETURN_REASON_LABELS[row.reason] || row.reason,
+          row.refundAmount, row.currency,
+          row.refundCny === null || row.refundCny === undefined ? '' : Number(row.refundCny).toFixed(2),
+          row.textReason || '',
+          (row.items || []).map(item => `${item.name || `#${item.itemId}`} × ${item.quantity === null ? '-' : item.quantity}`).join('；'),
+          erpDate(row.createTime, tz), erpDate(row.updateTime, tz), row.trackingNumber || '',
+        ];
+      }),
+    };
+  }
+  if (section === 'vouchers') {
+    const now = Math.floor(Date.now() / 1000);
+    return {
+      head: ['国家', '店铺', '店铺ID', '券名', '券码', '类型', '奖励类型', '面额/折扣', '最低消费', '上限', '生效日期', '失效日期', '状态', '发放量', '已用', '适用商品数'],
+      body: rows.map(v => {
+        const tz = ctx.timezone(v.shopId);
+        const rowState = v.state || erpVoucherState(v, now);
+        return [
+          ctx.text(v.shopId).country, ctx.text(v.shopId).name, v.shopId,
+          v.voucherName || '', v.voucherCode || '',
+          ERP_VOUCHER_TYPE_LABELS[v.voucherType] || v.voucherType || '',
+          ERP_REWARD_TYPE_LABELS[v.rewardType] || v.rewardType || '',
+          v.rewardType === 1 ? v.discountAmount : (v.percentage === null || v.percentage === undefined ? '' : `${v.percentage}%`),
+          v.minBasketPrice, v.maxPrice,
+          erpDate(v.startTime, tz), erpDate(v.endTime, tz),
+          { ongoing: '进行中', upcoming: '未开始', ended: '已结束' }[rowState] || rowState,
+          v.usageQuantity === null || v.usageQuantity === undefined ? '不限量' : v.usageQuantity,
+          v.currentUsage || 0, v.itemCount || 0,
+        ];
+      }),
+    };
+  }
+  if (section === 'discounts') {
+    return {
+      head: ['国家', '店铺', '店铺ID', '活动名', '活动ID', '状态', '开始日期', '结束日期', '商品行数', '商品数', '示例'],
+      body: rows.map(d => {
+        const tz = ctx.timezone(d.shopId);
+        return [
+          ctx.text(d.shopId).country, ctx.text(d.shopId).name, d.shopId,
+          d.name || '', d.discountId,
+          ERP_DISCOUNT_STATUS_LABELS[d.status] || d.status || '',
+          erpDate(d.startTime, tz), erpDate(d.endTime, tz),
+          d.itemCount || 0, d.skuCount || 0,
+          (d.sample || []).map(item => `${item.name || item.modelName || ''} ${item.originalPrice ?? ''}→${item.promotionPrice ?? ''}`).join('；'),
+        ];
+      }),
+    };
+  }
+  return {
+    head: ['店铺', '店铺ID', '日期', '类型', '指标', '标题', '原因码/详情', '订单号/商品', '严重程度'],
+    body: rows.map(event => [
+      ctx.text(event.shopId).name, event.shopId,
+      String(event.eventDate || '').slice(0, 10),
+      ERP_EVENT_LABELS[event.kind] || event.kind,
+      event.metricKey || '', event.title || '',
+      event.reasonCode || event.detail || '',
+      event.orderSn || (event.itemId ? `#${event.itemId}` : ''),
+      event.severity || '',
+    ]),
+  };
+}
+
+async function erpExportSection(section) {
+  const ids = ERP_SECTION_IDS[section];
+  const btn = document.querySelector(`#${ids.exportBtn}`);
+  // ★ 事件表在健康页，导出提示写到健康页的那条，不能写进看不见的 ERP 页。
+  const noticeHost = section === 'events' ? '#healthEventsNotice' : '#erpNotice';
+  if (btn) { btn.disabled = true; btn.textContent = '导出中…'; }
+  erpClearNotice(noticeHost);
+  try {
+    const { rows, total, capped } = await erpFetchAllForExport(section);
+    const table = erpExportTable(section, rows);
+    const stamp = new Date().toISOString().slice(0, 10);
+    const names = { returns: 'ERP-退货退款明细', vouchers: 'ERP-优惠券', discounts: 'ERP-折扣活动', events: 'ERP-绩效事件' };
+    erpDownloadCsv(`${names[section]}-${stamp}.csv`, table.head, table.body);
+    if (capped) {
+      erpShowNotice(`导出已截断：本次导出前 ${erpNumber(rows.length, 0)} 条，筛选内共 ${erpNumber(total, 0)} 条。请缩小日期区间或加搜索词后再导出。`, 'warn', noticeHost);
+    } else {
+      erpShowNotice(`已导出 ${erpNumber(rows.length, 0)} 条（${names[section]}）。`, 'ok', noticeHost);
+    }
+  } catch (error) {
+    erpShowNotice(`导出失败：${error && error.message ? error.message : error}`, 'bad', noticeHost);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '导出 CSV'; }
+  }
+}
+
+// ── ERP 页内的点击联动（排序 / 跳转 / 按店铺筛选 / 展开原因） ─────────
+function erpScrollToPanel(panelId) {
+  const panel = document.querySelector(`#${panelId}`);
+  if (!panel) return;
+  panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  panel.classList.remove('erp-panel-flash');
+  void panel.offsetWidth;
+  panel.classList.add('erp-panel-flash');
+}
+
+function erpViewClick(event) {
+  const target = event.target;
+  if (!target || typeof target.closest !== 'function') return;
+
+  // 健康页页签切换（健康总览 / 绩效与违规事件）。
+  const healthTabBtn = target.closest('[data-health-tab]');
+  if (healthTabBtn) {
+    setHealthTab(healthTabBtn.getAttribute('data-health-tab'));
+    return;
+  }
+
+  // 健康表某店的「事件 N 条」→ 切到事件页签并只看这家店。
+  const shopEventsBtn = target.closest('[data-health-events-shop]');
+  if (shopEventsBtn) {
+    openHealthEvents({ kind: null, shopId: shopEventsBtn.getAttribute('data-health-events-shop') });
+    return;
+  }
+
+  // 排序表头：同列再点切换升降序，换列从降序开始。
+  const sortBtn = target.closest('[data-erp-sort]');
+  if (sortBtn) {
+    const section = sortBtn.getAttribute('data-erp-section');
+    const key = sortBtn.getAttribute('data-erp-sort');
+    const state = erpDetailState[section];
+    if (state) {
+      if (state.sort === key) state.order = state.order === 'asc' ? 'desc' : 'asc';
+      else { state.sort = key; state.order = 'desc'; }
+      state.page = 0;
+      loadErpDetail(section);
+    }
+    return;
+  }
+
+  // 原因说明：点一下展开全文 / 收起。
+  const reasonBtn = target.closest('[data-erp-reason-toggle]');
+  if (reasonBtn) {
+    const full = reasonBtn.getAttribute('data-erp-reason-full') || '';
+    const expanded = reasonBtn.getAttribute('aria-expanded') === 'true';
+    reasonBtn.setAttribute('aria-expanded', String(!expanded));
+    if (expanded) {
+      reasonBtn.innerHTML = `${escapeHtml(full.slice(0, 90))}… <span class="erp-note-more">展开</span>`;
+    } else {
+      reasonBtn.textContent = full;
+    }
+    return;
+  }
+
+  // 能力项 → 跳到对应明细表或对应页签。
+  const gotoBtn = target.closest('[data-erp-goto]');
+  if (gotoBtn) {
+    const kind = gotoBtn.getAttribute('data-erp-goto');
+    const panelOrView = gotoBtn.getAttribute('data-erp-target');
+    if (kind === 'section') {
+      const eventKind = gotoBtn.getAttribute('data-erp-event-kind');
+      if (panelOrView === 'events') {
+        // ★ 事件表已并入店铺健康页 —— 直接切到那里的事件页签并带上类型。
+        openHealthEvents({ kind: eventKind || null });
+        return;
+      }
+      erpScrollToPanel(ERP_SECTION_IDS[panelOrView].panel);
+    } else if (panelOrView) {
+      if (panelOrView === 'health') {
+        const wantTab = gotoBtn.getAttribute('data-erp-health-tab');
+        if (wantTab === 'events') {
+          openHealthEvents({ kind: gotoBtn.getAttribute('data-erp-event-kind') || null });
+          return;
+        }
+        setHealthTabState('overview');
+      }
+      switchView(panelOrView);
+    }
+    return;
+  }
+
+  // 店铺名 → 顶部「店铺」筛选切到这家店（整页按它重读）。
+  const shopBtn = target.closest('[data-erp-shop-id]');
+  if (shopBtn) {
+    const shopId = shopBtn.getAttribute('data-erp-shop-id');
+    const select = document.querySelector('#shopSelect');
+    if (select && shopId) {
+      select.value = shopId;
+      if (select.value === shopId) onShopChanged();
+    }
+  }
 }
 
 /**
@@ -3477,7 +4081,10 @@ async function loadCurrentView({ manageButton = true } = {}) {
       await loadOrders();
     }
     else if (state.view === 'health') {
+      // ★ 顶部筛选变了 / 重新进页：事件表从第一页读；当前在事件页签时一起重读。
+      erpDetailState.events.page = 0;
       await loadShopHealth();
+      if (healthTab === 'events') await loadErpDetail('events');
     }
     else if (state.view === 'erp') {
       await loadErpCapability();
@@ -3550,6 +4157,13 @@ async function loadCurrentView({ manageButton = true } = {}) {
       // panel and no idea why.
       const body = $('#healthBody');
       if (body) body.innerHTML = `<tr><td class="empty">读取失败：${escapeHtml(error.message)}</td></tr>`;
+      if (healthTab === 'events') {
+        erpDetailState.events.rows = [];
+        erpDetailState.events.total = 0;
+        erpDetailState.events.loading = false;
+        erpDetailState.events.error = error.message;
+        renderErpSection('events');
+      }
     } else if (state.view === 'content') {
       // 失败要说出来 —— 这个页签有 7 张表，每一张都要写明读取失败，
       // 只改两张的话其余表会一直停在「等待加载数据」。
@@ -4101,6 +4715,8 @@ async function init() {
   initDates();
   showOauthCallbackNotice();
   initSecondaryMetrics();
+  // 健康页默认停在「健康总览」页签；DOM 状态以脚本为准（防止缓存里的旧 HTML）。
+  setHealthTabState('overview');
   // checkHealth 顺带核对页面是不是最新的一份 ——
   // 浏览器可能给的是缓存里的旧脚本，那时要说的是「请刷新」，
   // 而不是让人对着几句早已改掉的提示猜是不是没改好。
@@ -4206,8 +4822,16 @@ $('#funnelProductsGroupToggle')?.addEventListener('click', () => {
   loadFunnel();
 });
   $('#healthExportBtn')?.addEventListener('click', () => window.ShopeeShopHealth?.exportCsv());
-  $('#healthRefreshBtn')?.addEventListener('click', () => loadShopHealth());
+  $('#healthRefreshBtn')?.addEventListener('click', () => refreshHealthView());
+  // ★ 事件页签自己的刷新按钮（在健康页的事件面板里）。
+  $('#erpEventRefreshBtn')?.addEventListener('click', () => {
+    erpClearNotice('#healthEventsNotice');
+    loadErpDetail('events').catch(() => {});
+  });
   $('#erpRefreshBtn')?.addEventListener('click', () => loadErpCapability());
+  // ERP 页 / 健康页内的点击联动（排序 / 页签 / 跳转 / 按店铺筛选 / 展开原因）—— 一处委托。
+  document.querySelector('#view-erp')?.addEventListener('click', erpViewClick);
+  document.querySelector('#view-health')?.addEventListener('click', erpViewClick);
   $('#contentRefreshBtn')?.addEventListener('click', () => loadShopContent());
   $('#contentExportBtn')?.addEventListener('click', () => window.ShopeeShopContent?.exportCsv());
   $('#tiktokExportBtn')?.addEventListener('click', () => window.TikTokUI?.exportCsv());

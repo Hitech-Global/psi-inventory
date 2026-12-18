@@ -19,6 +19,8 @@
   // The detail held against each figure, and how many there are.
   let detailGroups = new Map();
   let detailCounts = new Map();
+  // 每家店的事件总条数（= 该店各指标明细之和）—— 用来在末列给出「事件 N 条 →」的钻取入口。
+  let shopEventCounts = new Map();
 
   /**
    * The name a measure is known by on the page.
@@ -293,6 +295,12 @@
     //   横向拖动时店铺这一格自己就是一张小名片。
     const displayName = row.displayName || `Shop ${row.shopId}`;
     const initial = escapeHtml(String(displayName).trim().charAt(0).toUpperCase() || '#');
+    // ★ 绩效与违规事件已并入本页的「绩效与违规事件」页签 ——
+    //   这家店有事件时，末列给一个入口：切过去并只看这家店（顶部店铺筛选一起带过去）。
+    const eventCount = shopEventCounts.get(String(row.shopId)) || 0;
+    const eventsBtn = eventCount
+      ? `<button type="button" class="health-events-btn" data-health-events-shop="${escapeHtml(String(row.shopId))}" title="到「绩效与违规事件」页签查看这家店的全部事件">事件 ${eventCount} 条 →</button>`
+      : '';
     return `<tr class="health-row ${escapeHtml(row.status)}">
       <td class="health-country">${escapeHtml(country)}</td>
       <th scope="row">
@@ -310,7 +318,7 @@
       <td class="health-date">${row.eventDate ? escapeHtml(String(row.eventDate).slice(0, 10)) : '<span class="health-empty">—</span>'}</td>
       <td class="health-source-cell">${sourceTag(sources && sources.measures ? sources.measures.fetch : null)}</td>
       <td class="health-all-cell"><button type="button" class="health-all-btn"
-        data-all-shop="${escapeHtml(String(row.shopId))}">查看 ${escapeHtml(String((row.allMetrics || []).length))} 项指标</button></td>
+        data-all-shop="${escapeHtml(String(row.shopId))}">查看 ${escapeHtml(String((row.allMetrics || []).length))} 项指标</button>${eventsBtn}</td>
     </tr>`;
   }
 
@@ -461,6 +469,11 @@
     // when that figure is clicked.
     detailGroups = groupEvents(data.events || [], measures);
     detailCounts = new Map([...detailGroups].map(([key, list]) => [key, list.length]));
+    shopEventCounts = new Map();
+    for (const [key, count] of detailCounts) {
+      const shopId = key.split('|')[0];
+      shopEventCounts.set(shopId, (shopEventCounts.get(shopId) || 0) + count);
+    }
 
     if (!rows.length) {
       body.innerHTML = `<tr><td colspan="${measures.length + 7}" class="empty">

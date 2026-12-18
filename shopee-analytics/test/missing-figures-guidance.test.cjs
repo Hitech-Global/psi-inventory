@@ -68,6 +68,10 @@ const ENDPOINT_KEYS = {
   'product-traffic': 'marketingHotListing',
   'account-health': 'accountHealth',
   returns: 'returns',
+  // ★ 优惠券 / 折扣活动（ERP 类）—— 清单上早已登记，这里漏了映射，
+  //   于是一直报「vouchers must be connected to the endpoint」。
+  vouchers: 'vouchers',
+  discounts: 'discounts',
   penalty: 'penaltyPointHistory',
   punishment: 'punishmentHistory',
   'listings-with-issues': 'listingsWithIssues',

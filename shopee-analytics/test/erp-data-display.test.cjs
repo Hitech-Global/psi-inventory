@@ -52,8 +52,10 @@ test('三副本页面都有退货退款明细 / 优惠券 / 折扣活动 / 事�
       assert.ok(app.includes(`function ${fn}`), `${copy.name}: 缺少渲染函数 ${fn}`);
     }
     assert.match(app, /row\.refundCny/, `${copy.name}: 退货金额没有折人民币口径`);
-    assert.match(app, /data\.vouchers/, `${copy.name}: 没渲染优惠券`);
-    assert.match(app, /data\.discounts/, `${copy.name}: 没渲染折扣活动`);
+    // ★ 四张明细表不再整表塞进概览接口，改走分页接口（section=returns|vouchers|discounts|events）。
+    assert.match(app, /erp-capability\/details\?/, `${copy.name}: 明细没有走分页接口`);
+    assert.match(app, /section === 'vouchers'/, `${copy.name}: 没渲染优惠券`);
+    assert.match(app, /section === 'discounts'/, `${copy.name}: 没渲染折扣活动`);
     assert.match(app, /ERP_RETURN_REASON_LABELS/, `${copy.name}: 退货原因没有翻译`);
     assert.ok(css.includes('.erp-cell-stack'), `${copy.name}: 缺少明细单元格样式`);
   }

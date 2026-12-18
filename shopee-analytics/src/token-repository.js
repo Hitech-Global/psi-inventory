@@ -101,6 +101,33 @@ class ShopeeTokenRepository {
     return { state: 'valid', expiresAt };
   }
 
+  /**
+   * 一次问清多个角色的令牌状态 —— ERP 页要按「店铺 × 应用角色」画一张状态表。
+   *
+   * ★ 以前页面按角色、按店铺逐个 await state()：10 家店 × 7 个角色 = 70 次串行查询，
+   *   每次打开 ERP 页都要跑一遍。
+   *   这里改成「一个角色一条 SQL、查这批店铺」，7 条并行就够 ——
+   *   返回 Map<shopId, { state, expiresAt }>，没有记录的店铺不在 Map 里（等于是 none）。
+   */
+  async states({ appRole, shopIds = [], now = new Date() }) {
+    const ids = (Array.isArray(shopIds) ? shopIds : [])
+      .map(Number)
+      .filter(id => Number.isFinite(id) && id > 0);
+    const map = new Map();
+    if (!ids.length) return map;
+    const result = await this.pool.query(
+      `SELECT shop_id, expires_at FROM shopee_app_tokens
+       WHERE app_role=$1 AND shop_id = ANY($2::bigint[])`,
+      [appRole, ids],
+    );
+    for (const row of result.rows || []) {
+      const expiresAt = row.expires_at ? new Date(row.expires_at) : null;
+      const expired = !expiresAt || expiresAt.getTime() <= now.getTime();
+      map.set(Number(row.shop_id), { state: expired ? 'expired' : 'valid', expiresAt });
+    }
+    return map;
+  }
+
   async markRefreshError({ appRole, shopId, error }) {
     await this.pool.query(
       `UPDATE shopee_app_tokens
