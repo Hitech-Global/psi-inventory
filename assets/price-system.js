@@ -1541,11 +1541,28 @@ window.psOpenWorkspaceBands=function(){
  const categories=Array.from(new Set(state.rows.map(r=>String(r.category||'').trim()||'未分类'))).sort(psSortCollator.compare);
  const categoryRows=categories.map(category=>{
   const values=Object.prototype.hasOwnProperty.call(settings,category)&&Array.isArray(settings[category])?settings[category].join(' '):'';
-  return '<label class="ps-band-config-row"><span>'+esc(psCategoryDisplayName(category))+'</span><input type="text" data-ps-band-category="'+esc(category)+'" value="'+esc(values)+'" placeholder="100000 200000 350000" aria-label="'+esc(psCategoryDisplayName(category))+'"></label>';
+  const count=state.rows.filter(r=>(String(r.category||'').trim()||'未分类')===category).length;
+  const lang=typeof getLang==='function'?getLang():'zh';
+  const suggestLabel=lang==='id'?'Sarankan':lang==='en'?'Suggest':'智能推荐';
+  return '<label class="ps-band-config-row"><span>'+esc(psCategoryDisplayName(category))+' <small style="color:#86868b;font-weight:400">'+count+' SKU</small></span><span style="display:flex;gap:6px;align-items:center"><input type="text" data-ps-band-category="'+esc(category)+'" value="'+esc(values)+'" placeholder="100000 200000 350000" aria-label="'+esc(psCategoryDisplayName(category))+'" style="flex:1;min-width:0"><button type="button" class="ps-btn" data-ps-band-suggest="'+esc(category)+'" title="'+esc(suggestLabel)+'" style="white-space:nowrap">'+esc(suggestLabel)+'</button></span></label>';
  }).join('');
  const body='<div class="ps-band-config"><p>'+esc(labels[5])+' ('+esc(state.scheme.currency)+')</p>'+categoryRows+'<p>'+esc(labels[11])+'</p><div role="alert" id="ps-band-config-error" style="color:#b42318"></div></div>';
  const key=psWorkspaceBandKey(state.scheme);
  openModal(labels[4],body,'<button class="btn btn-secondary" onclick="closeModal()">'+tr('cancel')+'</button><button id="ps-band-config-save" class="btn btn-primary">'+tr('save')+'</button>');
+ document.querySelectorAll('.ps-band-config [data-ps-band-suggest]').forEach(control=>{
+  control.addEventListener('click',event=>{
+   event.preventDefault();
+   if(key!==psWorkspaceBandKey(state.scheme)||psWorkspaceBandBusy())return;
+   const category=control.dataset.psBandSuggest;
+   const input=Array.from(document.querySelectorAll('.ps-band-config [data-ps-band-category]')).find(el=>el.dataset.psBandCategory===category);
+   const engine=window.PSPriceBands;
+   if(!input||!engine)return;
+   const recommendation=engine.recommendCategoryPriceBands(state.rows.map(r=>({...r,category:String(r.category||'').trim()||'未分类'})),category);
+   if(!recommendation.boundaries.length)return;
+   input.value=recommendation.boundaries.join(' ');
+   input.focus();
+  });
+ });
  const button=document.getElementById('ps-band-config-save');
  if(button)button.onclick=()=>{
   if(key!==psWorkspaceBandKey(state.scheme)||psDirtyCount()){err(labels[9]);return;}
