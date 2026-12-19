@@ -38,6 +38,30 @@
     { key: 'fees', label: '费用与付款' },
     { key: 'raw', label: '原始数据' },
   ];
+  // ★ 「费用与付款」页签的字段归属：每个平台原始 key 只在一个板块出现。
+  //   以前费用拆分 / 买家付款明细 互相重叠 7 个 key，订单调整的 3 个 key 又出现在
+  //   其余平台费用字段里 —— 同一笔金额读者要读两遍。这里划成互斥集合：
+  //   · 费用拆分：卖家结算 / 平台佣金 / 税费等（买家侧金额不放这里）
+  //   · 买家付款明细：商品折后价、运费、券、折扣、支付优惠、买家手续费
+  //   · 订单调整：调整总额、卖家退款、可调整退款
+  //   · 其余平台费用字段：以上都不属于的剩余平台字段
+  const SELLER_FEE_KEYS = Object.freeze([
+    'order_original_price', 'order_selling_price', 'shopee_discount',
+    'estimated_shipping_fee', 'actual_shipping_fee',
+    'commission_fee', 'service_fee', 'seller_transaction_fee',
+    'seller_order_processing_fee', 'order_ams_commission_fee',
+    'final_product_protection', 'escrow_tax', 'cross_border_tax',
+  ]);
+  const BUYER_PAYMENT_KEYS = Object.freeze([
+    'order_discounted_price', 'buyer_paid_shipping_fee',
+    'voucher_from_shopee', 'voucher_from_seller', 'voucher_from_external_party',
+    'seller_discount', 'order_seller_discount',
+    'payment_promotion', 'credit_card_promotion', 'pix_discount', 'coins',
+    'buyer_service_fee', 'buyer_transaction_fee', 'credit_card_transaction_fee',
+  ]);
+  const ADJUSTMENT_FEE_KEYS = Object.freeze([
+    'total_adjustment_amount', 'seller_return_refund', 'drc_adjustable_refund',
+  ]);
 
   function isMissing(value) {
     return value === null || value === undefined || value === '';
@@ -1049,14 +1073,7 @@
   /** 付款信息：商品表 + 费用明细（后台那一大块）。 */
   function renderPaymentInfo(data, currency) {
     const rows = flattenFeeRows(data.feeGroups || []);
-    const goodsKeys = [
-      'order_original_price', 'order_selling_price', 'order_discounted_price',
-      'seller_discount', 'shopee_discount', 'voucher_from_seller', 'voucher_from_shopee',
-      'estimated_shipping_fee', 'actual_shipping_fee', 'buyer_paid_shipping_fee',
-      'commission_fee', 'service_fee', 'seller_transaction_fee', 'buyer_transaction_fee',
-      'credit_card_transaction_fee', 'seller_order_processing_fee', 'order_ams_commission_fee',
-      'final_product_protection', 'escrow_tax', 'cross_border_tax',
-    ];
+    const goodsKeys = SELLER_FEE_KEYS;
     const income = pickFeeRows(rows, ['escrow_amount', 'escrow_amount_after_adjustment']);
     const incomeRow = income[0] || null;
     const incomeValue = incomeRow && incomeRow.kind !== 'missing' ? incomeRow.value : null;
@@ -1068,17 +1085,12 @@
     //   这里把不在精选清单、也不在「买家付款」清单里的字段全部列出来，
     //   按平台分组折叠展示，金额行同样带 valueCny（双口径折人民币）。
     const shownKeys = new Set(goodsKeys.concat(['escrow_amount', 'escrow_amount_after_adjustment']));
-    const buyerShownKeys = new Set([
-      'order_discounted_price', 'buyer_paid_shipping_fee',
-      'voucher_from_shopee', 'voucher_from_seller', 'voucher_from_external_party',
-      'seller_discount', 'order_seller_discount',
-      'payment_promotion', 'credit_card_promotion', 'pix_discount', 'coins',
-      'buyer_service_fee', 'buyer_transaction_fee', 'credit_card_transaction_fee',
-      'buyer_total_amount',
-    ]);
+    // 买家付款 / 订单调整已单独成块的字段不再进「其余平台费用字段」；
+    // buyer_payment_method 由下方「买家付款」的支付方式展示（值不同时也只在那一块列出）。
+    const reservedKeys = new Set(BUYER_PAYMENT_KEYS.concat(ADJUSTMENT_FEE_KEYS, ['buyer_payment_method', 'buyer_total_amount']));
     const extraFeeGroups = [];
     for (const group of data.feeGroups || []) {
-      const rest = (group.rows || []).filter(row => !shownKeys.has(row.key) && !buyerShownKeys.has(row.key));
+      const rest = (group.rows || []).filter(row => !shownKeys.has(row.key) && !reservedKeys.has(row.key));
       if (rest.length) extraFeeGroups.push({ label: group.label, rows: rest });
     }
     const extraFeeCount = extraFeeGroups.reduce((sum, group) => sum + group.rows.length, 0);
@@ -1135,7 +1147,7 @@
   /** 订单调整：平台给了调整金额或调整明细才显示。 */
   function renderOrderAdjustment(data, currency) {
     const rows = flattenFeeRows(data.feeGroups || []);
-    const picked = pickFeeRows(rows, ['total_adjustment_amount', 'seller_return_refund', 'drc_adjustable_refund']);
+    const picked = pickFeeRows(rows, ADJUSTMENT_FEE_KEYS);
     let body = picked.length ? renderFeeLineList(picked, currency) : '';
     body += renderAdjustmentEntries(data.orderAdjustment);
     if (!body) {
@@ -1164,20 +1176,23 @@
   function renderBuyerPayment(data, currency) {
     const rows = flattenFeeRows(data.feeGroups || []);
     // ★ 买家付款这一块只列**买家侧**的数：商品小计、运费、券、支付优惠、买家服务费。
-    //   商品原价/售价那几行留给上面的「付款信息」——
-    //   两块都列一遍，读者要读两遍同样的东西，还以为是不是抄错了。
-    const buyerKeys = [
-      'order_discounted_price',
-      'buyer_paid_shipping_fee',
-      'voucher_from_shopee', 'voucher_from_seller', 'voucher_from_external_party',
-      'seller_discount', 'order_seller_discount',
-      'payment_promotion', 'credit_card_promotion', 'pix_discount', 'coins',
-      'buyer_service_fee', 'buyer_transaction_fee', 'credit_card_transaction_fee',
-    ];
+    //   这些 key 不再出现在上方「费用拆分」里（见 SELLER_FEE_KEYS / BUYER_PAYMENT_KEYS）。
+    const buyerKeys = BUYER_PAYMENT_KEYS;
     const total = pickFeeRows(rows, ['buyer_total_amount'])[0] || null;
     const totalValue = total && total.kind !== 'missing' ? total.value : null;
-    const method = data.paymentMethod
-      ? `<div class="order-detail-line"><span class="order-detail-line-label">支付方式</span><span class="order-detail-line-value">${esc(data.paymentMethod)}</span></div>`
+    // 支付方式：订单详情的 payment_method 优先；结算里的 buyer_payment_method
+    // 值相同就只显示一次，值不同时补一行保留平台原始字段（不丢也不重复）。
+    const feeMethod = pickFeeRows(rows, ['buyer_payment_method'])[0] || null;
+    const feeMethodText = feeMethod && feeMethod.kind !== 'missing' ? String(feeMethod.value) : '';
+    const shownMethod = data.paymentMethod ? String(data.paymentMethod) : '';
+    const primaryMethod = shownMethod || feeMethodText;
+    const methodKeyTag = feeMethodText && feeMethodText === primaryMethod
+      ? '<span class="order-fee-key">buyer_payment_method</span>' : '';
+    const method = primaryMethod
+      ? `<div class="order-detail-line"><span class="order-detail-line-label">支付方式${methodKeyTag}</span><span class="order-detail-line-value">${esc(primaryMethod)}</span></div>`
+      : '';
+    const extraMethod = shownMethod && feeMethodText && feeMethodText !== shownMethod
+      ? `<div class="order-detail-line"><span class="order-detail-line-label">结算支付方式<span class="order-fee-key">buyer_payment_method</span></span><span class="order-detail-line-value">${esc(feeMethodText)}</span></div>`
       : '';
     const methods = Array.isArray(data.buyerPaymentMethods) && data.buyerPaymentMethods.length
       ? `<div class="order-detail-line"><span class="order-detail-line-label">支付方式列表<span class="order-fee-key">buyer_payment_methods_list</span></span><span class="order-detail-line-value">${esc(data.buyerPaymentMethods.join('、'))}</span></div>`
@@ -1196,6 +1211,7 @@
     return `<section class="order-detail-card">
         <div class="order-detail-card-title">买家付款</div>
         ${method}
+        ${extraMethod}
         ${methods}
         ${block}
       </section>`;

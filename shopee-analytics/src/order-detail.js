@@ -295,7 +295,22 @@ function buildFeeGroups(income, buyerPaymentInfo) {
     if (buyerRows.length) groups.push({ key: 'buyer', label: '买家支付明细', rows: buyerRows });
   }
 
-  return groups;
+  // ★ 同一个平台字段可能出现在多个分组定义里（如 fbs_fee、buyer_paid_shipping_fee），
+  //   或被 order_income 与 buyer_payment_info 同时返回 ——
+  //   以前分组各自列一遍，前端摊平后同一 key 出现多次，读者要读两遍相同金额。
+  //   这里按 key 去重、保留更靠后的来源（买家支付明细优先于结算总表），
+  //   既消除重复又不丢字段。
+  const seenKeys = new Set();
+  const deduped = [];
+  for (let i = groups.length - 1; i >= 0; i--) {
+    const rows = groups[i].rows.filter(row => {
+      if (seenKeys.has(row.key)) return false;
+      seenKeys.add(row.key);
+      return true;
+    });
+    if (rows.length) deduped.unshift({ ...groups[i], rows });
+  }
+  return deduped;
 }
 
 /**
