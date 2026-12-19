@@ -578,7 +578,7 @@
   const metricCol = key => ({ key });
   const textCol = label => ({ label });
   const MANUAL_COLUMNS = [metricCol('adInfo'),metricCol('dailyBudget'),metricCol('targetRoas'),metricCol('diagnosis'),
-    metricCol('expense'),metricCol('gmv'),metricCol('roas'),metricCol('impressions'),metricCol('clicks'),metricCol('ctr'),
+    metricCol('expense'),metricCol('cpc'),metricCol('gmv'),metricCol('roas'),metricCol('impressions'),metricCol('clicks'),metricCol('ctr'),
     metricCol('addToCart'),metricCol('addToCartRate'),metricCol('conversions'),metricCol('conversionRate'),metricCol('itemsSold'),
     metricCol('costPerConversion'),metricCol('acos'),metricCol('directConversions'),metricCol('directConversionRate'),metricCol('directItemsSold'),
     metricCol('directGmv'),metricCol('directRoas'),metricCol('costPerDirectConversion'),metricCol('directAcos'),
@@ -586,10 +586,10 @@
   const GMS_COLUMNS = [metricCol('campaignApi'),metricCol('impressions'),metricCol('clicks'),metricCol('ctr'),
     metricCol('conversions'),metricCol('directConversions'),metricCol('conversionRate'),metricCol('directConversionRate'),
     metricCol('costPerConversion'),metricCol('costPerDirectConversion'),metricCol('itemsSold'),metricCol('directItemsSold'),
-    metricCol('gmv'),metricCol('directGmv'),metricCol('expense'),metricCol('roas'),metricCol('directRoas'),metricCol('acos'),metricCol('directAcos'),
+    metricCol('gmv'),metricCol('directGmv'),metricCol('expense'),metricCol('cpc'),metricCol('roas'),metricCol('directRoas'),metricCol('acos'),metricCol('directAcos'),
     metricCol('voucherAmount'),metricCol('voucheredSales')];
   const GROUP_COLUMNS = [metricCol('adInfo'),metricCol('dailyBudget'),metricCol('targetRoas'),metricCol('diagnosis'),
-    metricCol('expense'),metricCol('gmv'),metricCol('roas'),metricCol('impressions'),metricCol('clicks'),metricCol('ctr'),
+    metricCol('expense'),metricCol('cpc'),metricCol('gmv'),metricCol('roas'),metricCol('impressions'),metricCol('clicks'),metricCol('ctr'),
     metricCol('addToCart'),metricCol('addToCartRate'),metricCol('conversions'),metricCol('conversionRate'),metricCol('itemsSold'),
     metricCol('costPerConversion'),metricCol('acos'),metricCol('directConversions'),metricCol('directConversionRate'),metricCol('directItemsSold'),
     metricCol('directGmv'),metricCol('directRoas'),metricCol('costPerDirectConversion'),metricCol('directAcos'),
@@ -1573,7 +1573,7 @@
         <td><div class="campaign-name"><strong>${esc(row.adName || ('#' + row.campaignId))}</strong><small>#${row.campaignId} · ${esc(row.campaignPlacement || '—')} · ${esc(row.biddingMethod || '—')}</small><small><span class="pill neutral">${esc(row.status || '—')}</span></small></div>${adRowThumbs(row.searchItems)}</td>
         <td data-sort-value="${present(row.campaignBudget) ? Number(row.campaignBudget) : ''}">${money2(row.campaignBudget)}</td><td>${fixed2(row.targetRoas)}</td>
         <td data-sort-value="${diag.sort}">${diag.html}</td>
-        ${metricTd(p.expense, money2, q.expense)}${metricTd(p.broadGmv, money2, q.broadGmv)}${metricTd(p.broadRoas, fixed2, q.broadRoas)}
+        ${metricTd(p.expense, money2, q.expense)}${metricTd(p.cpc, money2, q.cpc)}${metricTd(p.broadGmv, money2, q.broadGmv)}${metricTd(p.broadRoas, fixed2, q.broadRoas)}
         ${metricTd(p.impressions, int, q.impressions)}${metricTd(p.clicks, int, q.clicks)}${metricTd(p.ctr, pct2, q.ctr)}
         ${metricTd(p.addToCart, int, q.addToCart)}${metricTd(p.addToCartRate, pct2, q.addToCartRate)}
         ${metricTd(p.broadOrders, int, q.broadOrders)}${metricTd(p.broadCvr, pct2, q.broadCvr)}${metricTd(p.broadUnits, int, q.broadUnits)}
@@ -1590,7 +1590,7 @@
         ${metricTd(p.broadCvr, pct2, q.broadCvr)}${metricTd(p.directCvr, pct2, q.directCvr)}
         ${metricTd(p.costPerConversion, money2, q.costPerConversion)}${metricTd(p.costPerDirectConversion, money2, q.costPerDirectConversion)}
         ${metricTd(p.broadUnits, int, q.broadUnits)}${metricTd(p.directUnits, int, q.directUnits)}
-        ${metricTd(p.broadGmv, money2, q.broadGmv)}${metricTd(p.directGmv, money2, q.directGmv)}${metricTd(p.expense, money2, q.expense)}
+        ${metricTd(p.broadGmv, money2, q.broadGmv)}${metricTd(p.directGmv, money2, q.directGmv)}${metricTd(p.expense, money2, q.expense)}${metricTd(p.cpc, money2, q.cpc)}
         ${metricTd(p.broadRoas, fixed2, q.broadRoas)}${metricTd(p.directRoas, fixed2, q.directRoas)}
         ${metricTd(p.broadAcos, pct2, q.broadAcos)}${metricTd(p.directAcos, pct2, q.directAcos)}
         ${metricTd(p.voucherAmount, money2, q.voucherAmount)}${metricTd(p.voucheredSales, money2, q.voucheredSales)}
@@ -1969,7 +1969,7 @@
           <th>${esc(window.ShopeeMetricLabels?.localeFromDocument?.() === 'en' ? 'Sequence (System)' : '排序（系统）')}</th><th>${sl('productImage')}</th><th>${sl('productName')}</th><th>${sl('productId')}</th><th>${sl('impressions')}</th><th>${sl('clicks')}</th><th>${sl('ctr')}</th>
           <th>${sl('conversions')}</th><th>${sl('directConversions')}</th><th>${sl('conversionRate')}</th><th>${sl('directConversionRate')}</th>
           <th>${sl('costPerConversion')}</th><th>${sl('costPerDirectConversion')}</th><th>${sl('itemsSold')}</th><th>${sl('directItemsSold')}</th>
-          <th>${sl('gmv')}</th><th>${sl('directGmv')}</th><th>${sl('expense')}</th><th>${sl('roas')}</th><th>${sl('directRoas')}</th><th>${sl('acos')}</th><th>${sl('directAcos')}</th>
+          <th>${sl('gmv')}</th><th>${sl('directGmv')}</th><th>${sl('expense')}</th><th>CPC</th><th>${sl('roas')}</th><th>${sl('directRoas')}</th><th>${sl('acos')}</th><th>${sl('directAcos')}</th>
           <th>${sl('voucherAmount')}</th><th>${sl('voucheredSales')}</th>
           <th>${sl('recommendedRoi')}</th><th>${sl('breakEvenRoas')}</th>
         </tr></thead><tbody>${items.map((item, itemIndex) => {
@@ -1979,7 +1979,7 @@
             ${metricTd(item.broadOrders, int, q.broadOrders)}${metricTd(item.directOrders, int, q.directOrders)}${metricTd(item.broadCvr, pct2, q.broadCvr)}${metricTd(item.directCvr, pct2, q.directCvr)}
             ${metricTd(item.costPerConversion, money2, q.costPerConversion)}${metricTd(item.costPerDirectConversion, money2, q.costPerDirectConversion)}
             ${metricTd(item.broadUnits, int, q.broadUnits)}${metricTd(item.directUnits, int, q.directUnits)}${metricTd(item.broadGmv, money2, q.broadGmv)}${metricTd(item.directGmv, money2, q.directGmv)}
-            ${metricTd(item.expense, money2, q.expense)}${metricTd(item.broadRoas, fixed2, q.broadRoas)}${metricTd(item.directRoas, fixed2, q.directRoas)}${metricTd(item.broadAcos, pct2, q.broadAcos)}${metricTd(item.directAcos, pct2, q.directAcos)}
+            ${metricTd(item.expense, money2, q.expense)}${metricTd(item.clicks ? Number(item.expense || 0) / Number(item.clicks) : null, money2, q.clicks ? Number(q.expense || 0) / Number(q.clicks) : null)}${metricTd(item.broadRoas, fixed2, q.broadRoas)}${metricTd(item.directRoas, fixed2, q.directRoas)}${metricTd(item.broadAcos, pct2, q.broadAcos)}${metricTd(item.directAcos, pct2, q.directAcos)}
             ${metricTd(item.voucherAmount, money2, q.voucherAmount)}${metricTd(item.voucheredSales, money2, q.voucheredSales)}
             <td>${recommendedRoiCell(item.recommendedRoi)}</td>
             <td>${present(item.breakEvenRoas) && Number(item.breakEvenRoas) > 0 ? fixed2(item.breakEvenRoas) : '—'}</td></tr>`;
@@ -2083,7 +2083,7 @@
         <td><div class="campaign-name"><strong>${esc(row.campaign_name || '—')}</strong><small>${esc(row.source_ad_type || '广告组')} · ${esc(row.biddingMethod || '—')}</small><small>${esc(row.groupStartDate || date || '—')} → ${esc(row.groupEndDate || '—')} · ${int(row.item_count)} 商品 · ${esc(row.campaign_status || '—')}</small></div>${adRowThumbs(row.items)}</td>
         <td data-sort-value="${present(row.campaign_budget) ? Number(row.campaign_budget) : ''}">${money2(row.campaign_budget)}</td><td>${fixed2(row.target_roas)}</td>
         <td>${adDiagnosisCell({ expense: row.expense, orders: row.orders, roas: row.source_roas, targetRoas: row.target_roas }).html}</td>
-        ${metricTd(row.expense, money2, previous.expense)}${metricTd(row.gmv, money2, previous.gmv)}${metricTd(row.source_roas, fixed2, previous.source_roas)}
+        ${metricTd(row.expense, money2, previous.expense)}${metricTd(row.clicks ? Number(row.expense || 0) / Number(row.clicks) : null, money2, previous.clicks ? Number(previous.expense || 0) / Number(previous.clicks) : null)}${metricTd(row.gmv, money2, previous.gmv)}${metricTd(row.source_roas, fixed2, previous.source_roas)}
         ${metricTd(row.impressions, int, previous.impressions)}${metricTd(row.clicks, int, previous.clicks)}${metricTd(row.ctr, pct2, previous.ctr)}
         ${metricTd(row.add_to_cart, int, previous.add_to_cart)}${metricTd(addToCartRate, pct2, previousAddToCartRate)}
         ${metricTd(row.orders, int, previous.orders)}${metricTd(row.cvr, pct2, previous.cvr)}${metricTd(row.itemsSold, int, previous.itemsSold)}
