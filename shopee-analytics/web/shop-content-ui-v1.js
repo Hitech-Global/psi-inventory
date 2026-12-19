@@ -18,6 +18,7 @@
   let current = null;
   let fxBound = false;
   let tabsBound = false;
+  let affiliateSubtabsBound = false;
   let filtersBound = false;
   let sortDelegationBound = false;
   let coverageActionBound = false;
@@ -25,6 +26,15 @@
   let historyRequestSeq = 0;
   const TABS = ['video', 'live', 'affiliate'];
   const TAB_LABELS = { video: '短视频', live: '直播', affiliate: '联盟营销' };
+  // ★ 联盟营销的下级板块页签：18 张表按信息类型分 8 块，避免一页纵向堆到底。
+  const AFFILIATE_SUBTABS = ['overview', 'partners', 'contents', 'conversions', 'open', 'targeted', 'optimization', 'bills'];
+  // ★ 受顶部联盟搜索 / 渠道 / 来源筛选影响的表（转化订单有自己的服务端搜索，不在此列）。
+  const AFFILIATE_TABLES = [
+    'affiliate', 'partners', 'contents',
+    'campaignMetrics', 'openPerf', 'targetedPerf', 'campaignProducts', 'validationBills',
+    'targetedCampaigns', 'targetedCampaignItems', 'targetedCampaignAffiliates', 'shopSettings',
+    'notAddedProducts', 'targetedAddable', 'profiles', 'optimizationSuggestions', 'suggestedRates',
+  ];
   const PAGER_DEFAULT_SIZE = 20;
   const pager = {
     videos: { page: 1, size: PAGER_DEFAULT_SIZE },
@@ -81,7 +91,24 @@
     } catch (error) { /* 隐私模式 / 存储被禁用时忽略 */ }
   }
 
+  function readSavedAffiliateSubtab() {
+    try {
+      if (typeof window === 'undefined' || !window.localStorage) return 'overview';
+      const saved = window.localStorage.getItem('shopee-affiliate-subtab');
+      return AFFILIATE_SUBTABS.includes(saved) ? saved : 'overview';
+    } catch (error) { return 'overview'; }
+  }
+
+  function rememberAffiliateSubtab(subtab) {
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.setItem('shopee-affiliate-subtab', subtab);
+      }
+    } catch (error) { /* 隐私模式 / 存储被禁用时忽略 */ }
+  }
+
   let activeTab = readSavedTab();
+  let activeAffiliateSubtab = readSavedAffiliateSubtab();
 
   function escapeHtml(value) {
     return String(value == null ? '' : value)
@@ -1415,7 +1442,7 @@
   function activeGroupTables() {
     if (activeTab === 'video') return ['videos', 'daily'];
     if (activeTab === 'live') return ['sessions', 'live'];
-    return ['affiliate', 'partners', 'contents'];
+    return AFFILIATE_TABLES;
   }
 
   function resetPages(names) {
@@ -1425,7 +1452,7 @@
   function repaintGroup(tab) {
     if (!current) return;
     const names = tab === 'video' ? ['videos', 'daily']
-      : tab === 'live' ? ['sessions', 'live'] : ['affiliate', 'partners', 'contents'];
+      : tab === 'live' ? ['sessions', 'live'] : AFFILIATE_TABLES;
     for (const name of names) paintTable(name);
     renderSummary(current);
     renderNotice(current);
@@ -3070,6 +3097,66 @@
     });
   }
 
+  function affiliateSubtabButtons() {
+    if (typeof document.querySelectorAll !== 'function') return [];
+    return Array.from(document.querySelectorAll('#view-content .affiliate-subtab[data-affiliate-tab]'));
+  }
+
+  function affiliateSubtabPanels() {
+    if (typeof document.querySelectorAll !== 'function') return [];
+    return Array.from(document.querySelectorAll('#view-content .affiliate-subpanel[data-affiliate-panel]'));
+  }
+
+  function applyAffiliateSubtab() {
+    for (const panel of affiliateSubtabPanels()) {
+      const key = panel.dataset ? panel.dataset.affiliatePanel : null;
+      panel.classList.toggle('hidden', key !== activeAffiliateSubtab);
+    }
+    for (const button of affiliateSubtabButtons()) {
+      const active = Boolean(button.dataset) && button.dataset.affiliateTab === activeAffiliateSubtab;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-selected', active ? 'true' : 'false');
+      button.setAttribute('tabindex', active ? '0' : '-1');
+    }
+  }
+
+  function switchAffiliateSubtab(subtab) {
+    if (!AFFILIATE_SUBTABS.includes(subtab)) return activeAffiliateSubtab;
+    activeAffiliateSubtab = subtab;
+    rememberAffiliateSubtab(subtab);
+    applyAffiliateSubtab();
+    return activeAffiliateSubtab;
+  }
+
+  function bindAffiliateSubtabs() {
+    if (affiliateSubtabsBound) return;
+    const buttons = affiliateSubtabButtons();
+    if (!buttons.length) return;
+    affiliateSubtabsBound = true;
+    for (const button of buttons) {
+      button.addEventListener('click', () => {
+        const subtab = button.dataset ? button.dataset.affiliateTab : null;
+        if (subtab) switchAffiliateSubtab(subtab);
+      });
+      button.addEventListener('keydown', event => {
+        const key = event && event.key;
+        if (!key) return;
+        const currentIndex = AFFILIATE_SUBTABS.indexOf(activeAffiliateSubtab);
+        let nextIndex = null;
+        if (key === 'ArrowRight') nextIndex = (currentIndex + 1) % AFFILIATE_SUBTABS.length;
+        else if (key === 'ArrowLeft') nextIndex = (currentIndex - 1 + AFFILIATE_SUBTABS.length) % AFFILIATE_SUBTABS.length;
+        else if (key === 'Home') nextIndex = 0;
+        else if (key === 'End') nextIndex = AFFILIATE_SUBTABS.length - 1;
+        if (nextIndex === null) return;
+        if (typeof event.preventDefault === 'function') event.preventDefault();
+        const nextSubtab = AFFILIATE_SUBTABS[nextIndex];
+        switchAffiliateSubtab(nextSubtab);
+        const nextButton = buttons.find(node => node.dataset && node.dataset.affiliateTab === nextSubtab);
+        if (nextButton && typeof nextButton.focus === 'function') nextButton.focus();
+      });
+    }
+  }
+
   function tabButtons() {
     if (typeof document.querySelectorAll !== 'function') return [];
     // ★ 只在「视频与直播」页内找页签 ——
@@ -3122,6 +3209,7 @@
       const tab = panel.dataset ? panel.dataset.contentPanel : null;
       panel.classList.toggle('hidden', tab !== activeTab);
     }
+    applyAffiliateSubtab();
     for (const button of tabButtons()) {
       const active = Boolean(button.dataset) && button.dataset.contentTab === activeTab;
       button.classList.toggle('active', active);
@@ -3248,6 +3336,7 @@
     current = data || {};
     bindFx();
     bindTabs();
+    bindAffiliateSubtabs();
     bindFilters();
     bindSortDelegation();
     bindPagers();
@@ -3432,6 +3521,8 @@
   bindHistory();
   bindConversionControls();
   bindValidationControls();
+  bindAffiliateSubtabs();
+  applyAffiliateSubtab();
   bindPagers();
   // ★ 页签点击在脚本加载时就绑好，不能等 render() ——
   //   render() 要等 /shop-content 返回，接口慢或失败时页签一直点不动，

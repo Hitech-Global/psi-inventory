@@ -621,403 +621,431 @@
             <option value="SELLER_EXPORT">导出导入</option>
           </select>
         </div>
-        <section class="panel content-panel">
-          <div class="panel-head">
-            <div>
-              <h2>联盟营销日报</h2>
-              <p>联盟营销（Admin 的 Affiliate Marketing 应用 · AMS 模块）按店铺 × 日期汇总：销售、订单、销量、点击、预估佣金与 ROI，外加内容（视频 / 直播）和达人的拆分。平台给的是预估佣金，不是结算佣金；「来源」列区分接口同步与卖家中心导出导入。</p>
+        <div class="affiliate-subtabs-wrap">
+          <div class="affiliate-subtabs" role="tablist" aria-label="联盟营销板块">
+            <button class="affiliate-subtab active" type="button" role="tab" id="affiliateSubtabOverview" aria-controls="affiliateSubpanelOverview" aria-selected="true" data-affiliate-tab="overview">总览</button>
+            <button class="affiliate-subtab" type="button" role="tab" id="affiliateSubtabPartners" aria-controls="affiliateSubpanelPartners" aria-selected="false" tabindex="-1" data-affiliate-tab="partners">达人</button>
+            <button class="affiliate-subtab" type="button" role="tab" id="affiliateSubtabContents" aria-controls="affiliateSubpanelContents" aria-selected="false" tabindex="-1" data-affiliate-tab="contents">内容</button>
+            <button class="affiliate-subtab" type="button" role="tab" id="affiliateSubtabConversions" aria-controls="affiliateSubpanelConversions" aria-selected="false" tabindex="-1" data-affiliate-tab="conversions">转化订单</button>
+            <button class="affiliate-subtab" type="button" role="tab" id="affiliateSubtabOpen" aria-controls="affiliateSubpanelOpen" aria-selected="false" tabindex="-1" data-affiliate-tab="open">开放推广</button>
+            <button class="affiliate-subtab" type="button" role="tab" id="affiliateSubtabTargeted" aria-controls="affiliateSubpanelTargeted" aria-selected="false" tabindex="-1" data-affiliate-tab="targeted">定向活动</button>
+            <button class="affiliate-subtab" type="button" role="tab" id="affiliateSubtabOptimization" aria-controls="affiliateSubpanelOptimization" aria-selected="false" tabindex="-1" data-affiliate-tab="optimization">优化建议</button>
+            <button class="affiliate-subtab" type="button" role="tab" id="affiliateSubtabBills" aria-controls="affiliateSubpanelBills" aria-selected="false" tabindex="-1" data-affiliate-tab="bills">结算账单</button>
+          </div>
+        </div>
+        <div class="content-tab-panel affiliate-subpanel" data-affiliate-panel="overview" id="affiliateSubpanelOverview" role="tabpanel" aria-labelledby="affiliateSubtabOverview">
+          <section class="panel content-panel">
+            <div class="panel-head">
+              <div>
+                <h2>联盟营销日报</h2>
+                <p>联盟营销（Admin 的 Affiliate Marketing 应用 · AMS 模块）按店铺 × 日期汇总：销售、订单、销量、点击、预估佣金与 ROI，外加内容（视频 / 直播）和达人的拆分。平台给的是预估佣金，不是结算佣金；「来源」列区分接口同步与卖家中心导出导入。</p>
+              </div>
+              <div class="panel-actions">
+                <span class="content-meta" id="contentAffiliateMeta"></span>
+              </div>
             </div>
-            <div class="panel-actions">
-              <span class="content-meta" id="contentAffiliateMeta"></span>
+            <div class="table-wrap content-table-wrap">
+              <table class="content-table content-table--wide">
+                <thead id="contentAffiliateHead"></thead>
+                <tbody id="contentAffiliateBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+              </table>
             </div>
-          </div>
-          <div class="table-wrap content-table-wrap">
-            <table class="content-table content-table--wide">
-              <thead id="contentAffiliateHead"></thead>
-              <tbody id="contentAffiliateBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
-            </table>
-          </div>
-                  <div class="panel-actions content-pager">
-            <span id="contentAffiliatePageSize" class="page-size-host"></span>
-            <button id="contentAffiliatePrev" class="ghost" type="button">上一页</button>
-            <button id="contentAffiliateNext" class="ghost" type="button">下一页</button>
-          </div>
-        </section>
-        <section class="panel content-panel">
-          <div class="panel-head">
-            <div>
-              <h2>达人明细</h2>
-              <p>每个达人每天带来了多少销售、订单、点击与预估佣金（AMS 的 get_affiliate_performance，一个达人一天一行）。用来回答：佣金花在了谁身上、谁在带量。</p>
+                    <div class="panel-actions content-pager">
+              <span id="contentAffiliatePageSize" class="page-size-host"></span>
+              <button id="contentAffiliatePrev" class="ghost" type="button">上一页</button>
+              <button id="contentAffiliateNext" class="ghost" type="button">下一页</button>
             </div>
-            <div class="panel-actions">
-              <span class="content-meta" id="contentAffiliatePartnerMeta"></span>
+          </section>
+          <section class="panel content-panel">
+            <div class="panel-head">
+              <div>
+                <h2>活动关键指标</h2>
+                <p>AMS 活动维度的关键指标（get_campaign_key_metrics_performance）：开放推广（open）与定向活动（targeted）每天各一行，含参与达人数、销量、销售额与预估佣金。金额按店铺原币展示并折人民币；预估佣金是平台估算，不是最终结算金额。</p>
+              </div>
+              <div class="panel-actions">
+                <span class="content-meta" id="contentAffiliateCampaignMeta"></span>
+              </div>
             </div>
-          </div>
-          <div class="table-wrap content-table-wrap">
-            <table class="content-table">
-              <thead id="contentAffiliatePartnerHead"></thead>
-              <tbody id="contentAffiliatePartnerBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
-            </table>
-          </div>
-                  <div class="panel-actions content-pager">
-            <span id="contentAffiliatePartnerPageSize" class="page-size-host"></span>
-            <button id="contentAffiliatePartnerPrev" class="ghost" type="button">上一页</button>
-            <button id="contentAffiliatePartnerNext" class="ghost" type="button">下一页</button>
-          </div>
-        </section>
-        <section class="panel content-panel">
-          <div class="panel-head">
-            <div>
-              <h2>内容明细</h2>
-              <p>每条联盟内容（短视频 / 直播）的表现：播放、点赞、评论是截至统计日的累计快照（AMS 的 views，不是曝光数，也不是当天新增），订单、销量与销售额是当天成交（AMS 的 get_content_performance，一条内容一天一行）。同一条内容会在多天重复出现，跨天不要直接相加；看单条内容看最新一天，看某个达人的整体表现点达人名字。</p>
+            <div class="table-wrap content-table-wrap">
+              <table class="content-table">
+                <thead id="contentAffiliateCampaignHead"></thead>
+                <tbody id="contentAffiliateCampaignBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+              </table>
             </div>
-            <div class="panel-actions">
-              <span class="content-meta" id="contentAffiliateContentMeta"></span>
+            <div class="panel-actions content-pager">
+              <span id="contentAffiliateCampaignPageSize" class="page-size-host"></span>
+              <button id="contentAffiliateCampaignPrev" class="ghost" type="button">上一页</button>
+              <button id="contentAffiliateCampaignNext" class="ghost" type="button">下一页</button>
             </div>
-          </div>
-          <div class="table-wrap content-table-wrap">
-            <table class="content-table content-affiliate-content-table">
-              <thead id="contentAffiliateContentHead"></thead>
-              <tbody id="contentAffiliateContentBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
-            </table>
-          </div>
-                  <div class="panel-actions content-pager">
-            <span id="contentAffiliateContentPageSize" class="page-size-host"></span>
-            <button id="contentAffiliateContentPrev" class="ghost" type="button">上一页</button>
-            <button id="contentAffiliateContentNext" class="ghost" type="button">下一页</button>
-          </div>
-        </section>
-        <section class="panel content-panel" id="affiliateConversionsPanel">
-          <div class="panel-head">
-            <div>
-              <h2>转化订单明细</h2>
-              <p>AMS 订单级转化报告（get_conversion_report）：每笔成交订单的订单号、达人、渠道、状态与时间、品牌佣金、MCN / 活动归属，以及逐商品的单价、数量、成交额、退款、达人佣金、MCN 佣金与服务费。按订单下单时间倒序，服务端分页。</p>
+          </section>
+        </div>
+        <div class="content-tab-panel affiliate-subpanel hidden" data-affiliate-panel="partners" id="affiliateSubpanelPartners" role="tabpanel" aria-labelledby="affiliateSubtabPartners">
+          <section class="panel content-panel">
+            <div class="panel-head">
+              <div>
+                <h2>达人明细</h2>
+                <p>每个达人每天带来了多少销售、订单、点击与预估佣金（AMS 的 get_affiliate_performance，一个达人一天一行）。用来回答：佣金花在了谁身上、谁在带量。</p>
+              </div>
+              <div class="panel-actions">
+                <span class="content-meta" id="contentAffiliatePartnerMeta"></span>
+              </div>
             </div>
-            <div class="panel-actions">
-              <input type="search" id="contentConversionSearch" class="apps-search content-search" placeholder="搜订单号 / 达人 / 商品 / MCN / 活动" aria-label="搜索转化订单" />
-              <span class="content-meta" id="contentAffiliateConversionMeta"></span>
+            <div class="table-wrap content-table-wrap">
+              <table class="content-table">
+                <thead id="contentAffiliatePartnerHead"></thead>
+                <tbody id="contentAffiliatePartnerBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+              </table>
             </div>
-          </div>
-          <div class="table-wrap content-table-wrap">
-            <table class="content-table content-conversion-table">
-              <thead id="contentAffiliateConversionHead"></thead>
-              <tbody id="contentAffiliateConversionBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
-            </table>
-          </div>
-          <div class="panel-actions content-pager">
-            <span id="contentAffiliateConversionPageSize" class="page-size-host"></span>
-            <button id="contentAffiliateConversionPrev" class="ghost" type="button">上一页</button>
-            <button id="contentAffiliateConversionNext" class="ghost" type="button">下一页</button>
-          </div>
-        </section>
-        <section class="panel content-panel">
-          <div class="panel-head">
-            <div>
-              <h2>活动关键指标</h2>
-              <p>AMS 活动维度的关键指标（get_campaign_key_metrics_performance）：开放推广（open）与定向活动（targeted）每天各一行，含参与达人数、销量、销售额与预估佣金。金额按店铺原币展示并折人民币；预估佣金是平台估算，不是最终结算金额。</p>
+                    <div class="panel-actions content-pager">
+              <span id="contentAffiliatePartnerPageSize" class="page-size-host"></span>
+              <button id="contentAffiliatePartnerPrev" class="ghost" type="button">上一页</button>
+              <button id="contentAffiliatePartnerNext" class="ghost" type="button">下一页</button>
             </div>
-            <div class="panel-actions">
-              <span class="content-meta" id="contentAffiliateCampaignMeta"></span>
+          </section>
+          <section class="panel content-panel">
+            <div class="panel-head">
+              <div>
+                <h2>达人档案（推荐 / 已管理 / 定向活动关联）</h2>
+                <p>达人档案来自 get_recommended_affiliate_list（平台推荐）、get_managed_affiliate_list（已管理）与 query_affiliate_list（定向活动关联达人补齐）：头像、热门社媒、各平台账号与粉丝数、近 30 天点击、订单与 GMV 区间、橙标达人、履约良好、擅长类目、热门内容（播放 / 点赞 / 评论与链接）以及热销商品 ID。嵌套字段鼠标悬停可看完整 JSON。</p>
+              </div>
+              <div class="panel-actions">
+                <span class="content-meta" id="contentAffiliateProfileMeta"></span>
+              </div>
             </div>
-          </div>
-          <div class="table-wrap content-table-wrap">
-            <table class="content-table">
-              <thead id="contentAffiliateCampaignHead"></thead>
-              <tbody id="contentAffiliateCampaignBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
-            </table>
-          </div>
-          <div class="panel-actions content-pager">
-            <span id="contentAffiliateCampaignPageSize" class="page-size-host"></span>
-            <button id="contentAffiliateCampaignPrev" class="ghost" type="button">上一页</button>
-            <button id="contentAffiliateCampaignNext" class="ghost" type="button">下一页</button>
-          </div>
-        </section>
-        <section class="panel content-panel">
-          <div class="panel-head">
-            <div>
-              <h2>开放推广商品表现</h2>
-              <p>已加入开放推广活动的商品逐日表现（get_open_campaign_performance）：商品、达人数、销量、销售额与预估佣金。一个商品一天一行，跨天不要直接相加当累计。</p>
+            <div class="table-wrap content-table-wrap">
+              <table class="content-table content-table--wide">
+                <thead id="contentAffiliateProfileHead"></thead>
+                <tbody id="contentAffiliateProfileBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+              </table>
             </div>
-            <div class="panel-actions">
-              <span class="content-meta" id="contentAffiliateOpenPerfMeta"></span>
+            <div class="panel-actions content-pager">
+              <span id="contentAffiliateProfilePageSize" class="page-size-host"></span>
+              <button id="contentAffiliateProfilePrev" class="ghost" type="button">上一页</button>
+              <button id="contentAffiliateProfileNext" class="ghost" type="button">下一页</button>
             </div>
-          </div>
-          <div class="table-wrap content-table-wrap">
-            <table class="content-table">
-              <thead id="contentAffiliateOpenPerfHead"></thead>
-              <tbody id="contentAffiliateOpenPerfBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
-            </table>
-          </div>
-          <div class="panel-actions content-pager">
-            <span id="contentAffiliateOpenPerfPageSize" class="page-size-host"></span>
-            <button id="contentAffiliateOpenPerfPrev" class="ghost" type="button">上一页</button>
-            <button id="contentAffiliateOpenPerfNext" class="ghost" type="button">下一页</button>
-          </div>
-        </section>
-        <section class="panel content-panel">
-          <div class="panel-head">
-            <div>
-              <h2>定向活动表现</h2>
-              <p>定向推广活动逐日表现（get_targeted_campaign_performance）：活动 ID 与名称、达人数、销量、销售额与预估佣金。一个活动一天一行。</p>
+          </section>
+        </div>
+        <div class="content-tab-panel affiliate-subpanel hidden" data-affiliate-panel="contents" id="affiliateSubpanelContents" role="tabpanel" aria-labelledby="affiliateSubtabContents">
+          <section class="panel content-panel">
+            <div class="panel-head">
+              <div>
+                <h2>内容明细</h2>
+                <p>每条联盟内容（短视频 / 直播）的表现：播放、点赞、评论是截至统计日的累计快照（AMS 的 views，不是曝光数，也不是当天新增），订单、销量与销售额是当天成交（AMS 的 get_content_performance，一条内容一天一行）。同一条内容会在多天重复出现，跨天不要直接相加；看单条内容看最新一天，看某个达人的整体表现点达人名字。</p>
+              </div>
+              <div class="panel-actions">
+                <span class="content-meta" id="contentAffiliateContentMeta"></span>
+              </div>
             </div>
-            <div class="panel-actions">
-              <span class="content-meta" id="contentAffiliateTargetedPerfMeta"></span>
+            <div class="table-wrap content-table-wrap">
+              <table class="content-table content-affiliate-content-table">
+                <thead id="contentAffiliateContentHead"></thead>
+                <tbody id="contentAffiliateContentBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+              </table>
             </div>
-          </div>
-          <div class="table-wrap content-table-wrap">
-            <table class="content-table">
-              <thead id="contentAffiliateTargetedPerfHead"></thead>
-              <tbody id="contentAffiliateTargetedPerfBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
-            </table>
-          </div>
-          <div class="panel-actions content-pager">
-            <span id="contentAffiliateTargetedPerfPageSize" class="page-size-host"></span>
-            <button id="contentAffiliateTargetedPerfPrev" class="ghost" type="button">上一页</button>
-            <button id="contentAffiliateTargetedPerfNext" class="ghost" type="button">下一页</button>
-          </div>
-        </section>
-        <section class="panel content-panel">
-          <div class="panel-head">
-            <div>
-              <h2>已加入开放推广商品</h2>
-              <p>当前已加入开放推广活动的商品快照（get_open_campaign_added_product）：所属活动、活动状态、当前佣金率与当日最高佣金率、活动周期与待终止时间、佣金保护名单（鼠标悬停看名单 JSON）。平台活动结束时间常为 2999 年（时间戳 32503651199），页面写成「长期有效」。</p>
+                    <div class="panel-actions content-pager">
+              <span id="contentAffiliateContentPageSize" class="page-size-host"></span>
+              <button id="contentAffiliateContentPrev" class="ghost" type="button">上一页</button>
+              <button id="contentAffiliateContentNext" class="ghost" type="button">下一页</button>
             </div>
-            <div class="panel-actions">
-              <span class="content-meta" id="contentAffiliateCampaignProductMeta"></span>
+          </section>
+        </div>
+        <div class="content-tab-panel affiliate-subpanel hidden" data-affiliate-panel="conversions" id="affiliateSubpanelConversions" role="tabpanel" aria-labelledby="affiliateSubtabConversions">
+          <section class="panel content-panel" id="affiliateConversionsPanel">
+            <div class="panel-head">
+              <div>
+                <h2>转化订单明细</h2>
+                <p>AMS 订单级转化报告（get_conversion_report）：每笔成交订单的订单号、达人、渠道、状态与时间、品牌佣金、MCN / 活动归属，以及逐商品的单价、数量、成交额、退款、达人佣金、MCN 佣金与服务费。按订单下单时间倒序，服务端分页。</p>
+              </div>
+              <div class="panel-actions">
+                <input type="search" id="contentConversionSearch" class="apps-search content-search" placeholder="搜订单号 / 达人 / 商品 / MCN / 活动" aria-label="搜索转化订单" />
+                <span class="content-meta" id="contentAffiliateConversionMeta"></span>
+              </div>
             </div>
-          </div>
-          <div class="table-wrap content-table-wrap">
-            <table class="content-table">
-              <thead id="contentAffiliateCampaignProductHead"></thead>
-              <tbody id="contentAffiliateCampaignProductBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
-            </table>
-          </div>
-          <div class="panel-actions content-pager">
-            <span id="contentAffiliateCampaignProductPageSize" class="page-size-host"></span>
-            <button id="contentAffiliateCampaignProductPrev" class="ghost" type="button">上一页</button>
-            <button id="contentAffiliateCampaignProductNext" class="ghost" type="button">下一页</button>
-          </div>
-        </section>
-        <section class="panel content-panel" id="affiliateValidationBillsPanel">
-          <div class="panel-head">
-            <div>
-              <h2>月度结算账单</h2>
-              <p>AMS 月度结算账单（get_validation_list）：账单月、账单 ID、来源、在线账单总额 / 已扣 / 待扣 / AMS 信用抵扣金额、账单状态与线下账单。金额为原币与折人民币；支付方式与账单状态是平台原始枚举值。「对账明细」列显示逐单明细的同步状态，点「查看明细」弹窗查看该账单的逐单对账明细（支持搜索与翻页）。</p>
+            <div class="table-wrap content-table-wrap">
+              <table class="content-table content-conversion-table">
+                <thead id="contentAffiliateConversionHead"></thead>
+                <tbody id="contentAffiliateConversionBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+              </table>
             </div>
-            <div class="panel-actions">
-              <span class="content-meta" id="contentAffiliateBillMeta"></span>
+            <div class="panel-actions content-pager">
+              <span id="contentAffiliateConversionPageSize" class="page-size-host"></span>
+              <button id="contentAffiliateConversionPrev" class="ghost" type="button">上一页</button>
+              <button id="contentAffiliateConversionNext" class="ghost" type="button">下一页</button>
             </div>
-          </div>
-          <div class="table-wrap content-table-wrap">
-            <table class="content-table">
-              <thead id="contentAffiliateBillHead"></thead>
-              <tbody id="contentAffiliateBillBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
-            </table>
-          </div>
-          <div class="panel-actions content-pager">
-            <span id="contentAffiliateBillPageSize" class="page-size-host"></span>
-            <button id="contentAffiliateBillPrev" class="ghost" type="button">上一页</button>
-            <button id="contentAffiliateBillNext" class="ghost" type="button">下一页</button>
-          </div>
-        </section>
-        <section class="panel content-panel">
-          <div class="panel-head">
-            <div>
-              <h2>定向推广活动</h2>
-              <p>定向推广活动列表与设置（get_targeted_campaign_list / get_targeted_campaign_settings）：活动 ID 与名称、状态与来源、起止时间、达人数与商品数、最低 / 最高佣金率、最后编辑人与时间，以及逐活动抓取的预算设置、预算、已花费、卖家留言、待终止时间与设置同步状态。金额为原币与折人民币；结束时间为 2999 年时显示「长期有效」。</p>
+          </section>
+        </div>
+        <div class="content-tab-panel affiliate-subpanel hidden" data-affiliate-panel="open" id="affiliateSubpanelOpen" role="tabpanel" aria-labelledby="affiliateSubtabOpen">
+          <section class="panel content-panel">
+            <div class="panel-head">
+              <div>
+                <h2>开放推广商品表现</h2>
+                <p>已加入开放推广活动的商品逐日表现（get_open_campaign_performance）：商品、达人数、销量、销售额与预估佣金。一个商品一天一行，跨天不要直接相加当累计。</p>
+              </div>
+              <div class="panel-actions">
+                <span class="content-meta" id="contentAffiliateOpenPerfMeta"></span>
+              </div>
             </div>
-            <div class="panel-actions">
-              <span class="content-meta" id="contentAffiliateTargetedCampaignMeta"></span>
+            <div class="table-wrap content-table-wrap">
+              <table class="content-table">
+                <thead id="contentAffiliateOpenPerfHead"></thead>
+                <tbody id="contentAffiliateOpenPerfBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+              </table>
             </div>
-          </div>
-          <div class="table-wrap content-table-wrap">
-            <table class="content-table content-table--wide">
-              <thead id="contentAffiliateTargetedCampaignHead"></thead>
-              <tbody id="contentAffiliateTargetedCampaignBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
-            </table>
-          </div>
-          <div class="panel-actions content-pager">
-            <span id="contentAffiliateTargetedCampaignPageSize" class="page-size-host"></span>
-            <button id="contentAffiliateTargetedCampaignPrev" class="ghost" type="button">上一页</button>
-            <button id="contentAffiliateTargetedCampaignNext" class="ghost" type="button">下一页</button>
-          </div>
-        </section>
-        <section class="panel content-panel">
-          <div class="panel-head">
-            <div>
-              <h2>定向活动商品与佣金设置</h2>
-              <p>定向活动关联的商品（get_targeted_campaign_settings 的 item_list）：每个活动的商品 ID 与名称、当前佣金率、当日最高佣金率与佣金保护名单（鼠标悬停查看名单 JSON）。</p>
+            <div class="panel-actions content-pager">
+              <span id="contentAffiliateOpenPerfPageSize" class="page-size-host"></span>
+              <button id="contentAffiliateOpenPerfPrev" class="ghost" type="button">上一页</button>
+              <button id="contentAffiliateOpenPerfNext" class="ghost" type="button">下一页</button>
             </div>
-            <div class="panel-actions">
-              <span class="content-meta" id="contentAffiliateTargetedCampaignItemMeta"></span>
+          </section>
+          <section class="panel content-panel">
+            <div class="panel-head">
+              <div>
+                <h2>开放推广店铺设置</h2>
+                <p>店铺级开放推广设置（get_auto_add_new_product_toggle_status / get_shop_suggested_rate / get_managed_affiliate_list）：是否开启自动新增商品、默认佣金率、店铺统一建议最低 / 最高佣金率与已管理达人总数。</p>
+              </div>
+              <div class="panel-actions">
+                <span class="content-meta" id="contentAffiliateShopSettingMeta"></span>
+              </div>
             </div>
-          </div>
-          <div class="table-wrap content-table-wrap">
-            <table class="content-table">
-              <thead id="contentAffiliateTargetedCampaignItemHead"></thead>
-              <tbody id="contentAffiliateTargetedCampaignItemBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
-            </table>
-          </div>
-          <div class="panel-actions content-pager">
-            <span id="contentAffiliateTargetedCampaignItemPageSize" class="page-size-host"></span>
-            <button id="contentAffiliateTargetedCampaignItemPrev" class="ghost" type="button">上一页</button>
-            <button id="contentAffiliateTargetedCampaignItemNext" class="ghost" type="button">下一页</button>
-          </div>
-        </section>
-        <section class="panel content-panel">
-          <div class="panel-head">
-            <div>
-              <h2>定向活动合作达人</h2>
-              <p>定向活动关联的达人（get_targeted_campaign_settings 的 affiliate_list）；名称、头像与社媒由 query_affiliate_list 补齐（query_type=1 按达人 ID 批量查询）。</p>
+            <div class="table-wrap content-table-wrap">
+              <table class="content-table">
+                <thead id="contentAffiliateShopSettingHead"></thead>
+                <tbody id="contentAffiliateShopSettingBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+              </table>
             </div>
-            <div class="panel-actions">
-              <span class="content-meta" id="contentAffiliateTargetedAffiliateMeta"></span>
+            <div class="panel-actions content-pager">
+              <span id="contentAffiliateShopSettingPageSize" class="page-size-host"></span>
+              <button id="contentAffiliateShopSettingPrev" class="ghost" type="button">上一页</button>
+              <button id="contentAffiliateShopSettingNext" class="ghost" type="button">下一页</button>
             </div>
-          </div>
-          <div class="table-wrap content-table-wrap">
-            <table class="content-table">
-              <thead id="contentAffiliateTargetedAffiliateHead"></thead>
-              <tbody id="contentAffiliateTargetedAffiliateBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
-            </table>
-          </div>
-          <div class="panel-actions content-pager">
-            <span id="contentAffiliateTargetedAffiliatePageSize" class="page-size-host"></span>
-            <button id="contentAffiliateTargetedAffiliatePrev" class="ghost" type="button">上一页</button>
-            <button id="contentAffiliateTargetedAffiliateNext" class="ghost" type="button">下一页</button>
-          </div>
-        </section>
-        <section class="panel content-panel">
-          <div class="panel-head">
-            <div>
-              <h2>开放推广店铺设置</h2>
-              <p>店铺级开放推广设置（get_auto_add_new_product_toggle_status / get_shop_suggested_rate / get_managed_affiliate_list）：是否开启自动新增商品、默认佣金率、店铺统一建议最低 / 最高佣金率与已管理达人总数。</p>
+          </section>
+          <section class="panel content-panel">
+            <div class="panel-head">
+              <div>
+                <h2>已加入开放推广商品</h2>
+                <p>当前已加入开放推广活动的商品快照（get_open_campaign_added_product）：所属活动、活动状态、当前佣金率与当日最高佣金率、活动周期与待终止时间、佣金保护名单（鼠标悬停看名单 JSON）。平台活动结束时间常为 2999 年（时间戳 32503651199），页面写成「长期有效」。</p>
+              </div>
+              <div class="panel-actions">
+                <span class="content-meta" id="contentAffiliateCampaignProductMeta"></span>
+              </div>
             </div>
-            <div class="panel-actions">
-              <span class="content-meta" id="contentAffiliateShopSettingMeta"></span>
+            <div class="table-wrap content-table-wrap">
+              <table class="content-table">
+                <thead id="contentAffiliateCampaignProductHead"></thead>
+                <tbody id="contentAffiliateCampaignProductBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+              </table>
             </div>
-          </div>
-          <div class="table-wrap content-table-wrap">
-            <table class="content-table">
-              <thead id="contentAffiliateShopSettingHead"></thead>
-              <tbody id="contentAffiliateShopSettingBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
-            </table>
-          </div>
-          <div class="panel-actions content-pager">
-            <span id="contentAffiliateShopSettingPageSize" class="page-size-host"></span>
-            <button id="contentAffiliateShopSettingPrev" class="ghost" type="button">上一页</button>
-            <button id="contentAffiliateShopSettingNext" class="ghost" type="button">下一页</button>
-          </div>
-        </section>
-        <section class="panel content-panel">
-          <div class="panel-head">
-            <div>
-              <h2>未加入开放推广商品</h2>
-              <p>尚未加入开放推广活动的商品（get_open_campaign_not_added_product）：商品 ID 与名称、销量、展示价、库存、是否黑名单、是否已有开放推广活动。当前快照按销量倒序，金额为原币与折人民币。</p>
+            <div class="panel-actions content-pager">
+              <span id="contentAffiliateCampaignProductPageSize" class="page-size-host"></span>
+              <button id="contentAffiliateCampaignProductPrev" class="ghost" type="button">上一页</button>
+              <button id="contentAffiliateCampaignProductNext" class="ghost" type="button">下一页</button>
             </div>
-            <div class="panel-actions">
-              <span class="content-meta" id="contentAffiliateNotAddedMeta"></span>
+          </section>
+          <section class="panel content-panel">
+            <div class="panel-head">
+              <div>
+                <h2>未加入开放推广商品</h2>
+                <p>尚未加入开放推广活动的商品（get_open_campaign_not_added_product）：商品 ID 与名称、销量、展示价、库存、是否黑名单、是否已有开放推广活动。当前快照按销量倒序，金额为原币与折人民币。</p>
+              </div>
+              <div class="panel-actions">
+                <span class="content-meta" id="contentAffiliateNotAddedMeta"></span>
+              </div>
             </div>
-          </div>
-          <div class="table-wrap content-table-wrap">
-            <table class="content-table">
-              <thead id="contentAffiliateNotAddedHead"></thead>
-              <tbody id="contentAffiliateNotAddedBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
-            </table>
-          </div>
-          <div class="panel-actions content-pager">
-            <span id="contentAffiliateNotAddedPageSize" class="page-size-host"></span>
-            <button id="contentAffiliateNotAddedPrev" class="ghost" type="button">上一页</button>
-            <button id="contentAffiliateNotAddedNext" class="ghost" type="button">下一页</button>
-          </div>
-        </section>
-        <section class="panel content-panel">
-          <div class="panel-head">
-            <div>
-              <h2>可加入定向活动商品</h2>
-              <p>可以加入定向推广活动的商品（get_targeted_campaign_addable_product_list）：商品 ID 与名称、销量、展示价、库存与是否黑名单。当前快照按销量倒序，金额为原币与折人民币。</p>
+            <div class="table-wrap content-table-wrap">
+              <table class="content-table">
+                <thead id="contentAffiliateNotAddedHead"></thead>
+                <tbody id="contentAffiliateNotAddedBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+              </table>
             </div>
-            <div class="panel-actions">
-              <span class="content-meta" id="contentAffiliateTargetedAddableMeta"></span>
+            <div class="panel-actions content-pager">
+              <span id="contentAffiliateNotAddedPageSize" class="page-size-host"></span>
+              <button id="contentAffiliateNotAddedPrev" class="ghost" type="button">上一页</button>
+              <button id="contentAffiliateNotAddedNext" class="ghost" type="button">下一页</button>
             </div>
-          </div>
-          <div class="table-wrap content-table-wrap">
-            <table class="content-table">
-              <thead id="contentAffiliateTargetedAddableHead"></thead>
-              <tbody id="contentAffiliateTargetedAddableBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
-            </table>
-          </div>
-          <div class="panel-actions content-pager">
-            <span id="contentAffiliateTargetedAddablePageSize" class="page-size-host"></span>
-            <button id="contentAffiliateTargetedAddablePrev" class="ghost" type="button">上一页</button>
-            <button id="contentAffiliateTargetedAddableNext" class="ghost" type="button">下一页</button>
-          </div>
-        </section>
-        <section class="panel content-panel">
-          <div class="panel-head">
-            <div>
-              <h2>达人档案（推荐 / 已管理 / 定向活动关联）</h2>
-              <p>达人档案来自 get_recommended_affiliate_list（平台推荐）、get_managed_affiliate_list（已管理）与 query_affiliate_list（定向活动关联达人补齐）：头像、热门社媒、各平台账号与粉丝数、近 30 天点击、订单与 GMV 区间、橙标达人、履约良好、擅长类目、热门内容（播放 / 点赞 / 评论与链接）以及热销商品 ID。嵌套字段鼠标悬停可看完整 JSON。</p>
+          </section>
+        </div>
+        <div class="content-tab-panel affiliate-subpanel hidden" data-affiliate-panel="targeted" id="affiliateSubpanelTargeted" role="tabpanel" aria-labelledby="affiliateSubtabTargeted">
+          <section class="panel content-panel">
+            <div class="panel-head">
+              <div>
+                <h2>定向活动表现</h2>
+                <p>定向推广活动逐日表现（get_targeted_campaign_performance）：活动 ID 与名称、达人数、销量、销售额与预估佣金。一个活动一天一行。</p>
+              </div>
+              <div class="panel-actions">
+                <span class="content-meta" id="contentAffiliateTargetedPerfMeta"></span>
+              </div>
             </div>
-            <div class="panel-actions">
-              <span class="content-meta" id="contentAffiliateProfileMeta"></span>
+            <div class="table-wrap content-table-wrap">
+              <table class="content-table">
+                <thead id="contentAffiliateTargetedPerfHead"></thead>
+                <tbody id="contentAffiliateTargetedPerfBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+              </table>
             </div>
-          </div>
-          <div class="table-wrap content-table-wrap">
-            <table class="content-table content-table--wide">
-              <thead id="contentAffiliateProfileHead"></thead>
-              <tbody id="contentAffiliateProfileBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
-            </table>
-          </div>
-          <div class="panel-actions content-pager">
-            <span id="contentAffiliateProfilePageSize" class="page-size-host"></span>
-            <button id="contentAffiliateProfilePrev" class="ghost" type="button">上一页</button>
-            <button id="contentAffiliateProfileNext" class="ghost" type="button">下一页</button>
-          </div>
-        </section>
-        <section class="panel content-panel">
-          <div class="panel-head">
-            <div>
-              <h2>商品优化建议</h2>
-              <p>平台商品优化建议（get_optimization_suggestion_product）：新增高潜力商品（product_opportunities）、优化提高佣金率（optimize_increase_commission_rate）、延长推广期（optimize_extend_promotion_period）三类。展示建议原因、活动与当前佣金率、周期、达人数、销量、类目 30 天订单、建议最低 / 最高佣金率、预填与补贴佣金率、展示价及补贴数据标记。</p>
+            <div class="panel-actions content-pager">
+              <span id="contentAffiliateTargetedPerfPageSize" class="page-size-host"></span>
+              <button id="contentAffiliateTargetedPerfPrev" class="ghost" type="button">上一页</button>
+              <button id="contentAffiliateTargetedPerfNext" class="ghost" type="button">下一页</button>
             </div>
-            <div class="panel-actions">
-              <span class="content-meta" id="contentAffiliateOptimizationMeta"></span>
+          </section>
+          <section class="panel content-panel">
+            <div class="panel-head">
+              <div>
+                <h2>定向推广活动</h2>
+                <p>定向推广活动列表与设置（get_targeted_campaign_list / get_targeted_campaign_settings）：活动 ID 与名称、状态与来源、起止时间、达人数与商品数、最低 / 最高佣金率、最后编辑人与时间，以及逐活动抓取的预算设置、预算、已花费、卖家留言、待终止时间与设置同步状态。金额为原币与折人民币；结束时间为 2999 年时显示「长期有效」。</p>
+              </div>
+              <div class="panel-actions">
+                <span class="content-meta" id="contentAffiliateTargetedCampaignMeta"></span>
+              </div>
             </div>
-          </div>
-          <div class="table-wrap content-table-wrap">
-            <table class="content-table content-table--wide">
-              <thead id="contentAffiliateOptimizationHead"></thead>
-              <tbody id="contentAffiliateOptimizationBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
-            </table>
-          </div>
-          <div class="panel-actions content-pager">
-            <span id="contentAffiliateOptimizationPageSize" class="page-size-host"></span>
-            <button id="contentAffiliateOptimizationPrev" class="ghost" type="button">上一页</button>
-            <button id="contentAffiliateOptimizationNext" class="ghost" type="button">下一页</button>
-          </div>
-        </section>
-        <section class="panel content-panel">
-          <div class="panel-head">
-            <div>
-              <h2>商品建议佣金率</h2>
-              <p>商品级建议佣金率（batch_get_products_suggested_rate）：对已加入开放推广、未加入开放推广、可加入定向活动与定向活动商品批量查询得到的最低 / 最高建议佣金率。</p>
+            <div class="table-wrap content-table-wrap">
+              <table class="content-table content-table--wide">
+                <thead id="contentAffiliateTargetedCampaignHead"></thead>
+                <tbody id="contentAffiliateTargetedCampaignBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+              </table>
             </div>
-            <div class="panel-actions">
-              <span class="content-meta" id="contentAffiliateSuggestedRateMeta"></span>
+            <div class="panel-actions content-pager">
+              <span id="contentAffiliateTargetedCampaignPageSize" class="page-size-host"></span>
+              <button id="contentAffiliateTargetedCampaignPrev" class="ghost" type="button">上一页</button>
+              <button id="contentAffiliateTargetedCampaignNext" class="ghost" type="button">下一页</button>
             </div>
-          </div>
-          <div class="table-wrap content-table-wrap">
-            <table class="content-table">
-              <thead id="contentAffiliateSuggestedRateHead"></thead>
-              <tbody id="contentAffiliateSuggestedRateBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
-            </table>
-          </div>
-          <div class="panel-actions content-pager">
-            <span id="contentAffiliateSuggestedRatePageSize" class="page-size-host"></span>
-            <button id="contentAffiliateSuggestedRatePrev" class="ghost" type="button">上一页</button>
-            <button id="contentAffiliateSuggestedRateNext" class="ghost" type="button">下一页</button>
-          </div>
-        </section>
+          </section>
+          <section class="panel content-panel">
+            <div class="panel-head">
+              <div>
+                <h2>定向活动商品与佣金设置</h2>
+                <p>定向活动关联的商品（get_targeted_campaign_settings 的 item_list）：每个活动的商品 ID 与名称、当前佣金率、当日最高佣金率与佣金保护名单（鼠标悬停查看名单 JSON）。</p>
+              </div>
+              <div class="panel-actions">
+                <span class="content-meta" id="contentAffiliateTargetedCampaignItemMeta"></span>
+              </div>
+            </div>
+            <div class="table-wrap content-table-wrap">
+              <table class="content-table">
+                <thead id="contentAffiliateTargetedCampaignItemHead"></thead>
+                <tbody id="contentAffiliateTargetedCampaignItemBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+              </table>
+            </div>
+            <div class="panel-actions content-pager">
+              <span id="contentAffiliateTargetedCampaignItemPageSize" class="page-size-host"></span>
+              <button id="contentAffiliateTargetedCampaignItemPrev" class="ghost" type="button">上一页</button>
+              <button id="contentAffiliateTargetedCampaignItemNext" class="ghost" type="button">下一页</button>
+            </div>
+          </section>
+          <section class="panel content-panel">
+            <div class="panel-head">
+              <div>
+                <h2>定向活动合作达人</h2>
+                <p>定向活动关联的达人（get_targeted_campaign_settings 的 affiliate_list）；名称、头像与社媒由 query_affiliate_list 补齐（query_type=1 按达人 ID 批量查询）。</p>
+              </div>
+              <div class="panel-actions">
+                <span class="content-meta" id="contentAffiliateTargetedAffiliateMeta"></span>
+              </div>
+            </div>
+            <div class="table-wrap content-table-wrap">
+              <table class="content-table">
+                <thead id="contentAffiliateTargetedAffiliateHead"></thead>
+                <tbody id="contentAffiliateTargetedAffiliateBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+              </table>
+            </div>
+            <div class="panel-actions content-pager">
+              <span id="contentAffiliateTargetedAffiliatePageSize" class="page-size-host"></span>
+              <button id="contentAffiliateTargetedAffiliatePrev" class="ghost" type="button">上一页</button>
+              <button id="contentAffiliateTargetedAffiliateNext" class="ghost" type="button">下一页</button>
+            </div>
+          </section>
+          <section class="panel content-panel">
+            <div class="panel-head">
+              <div>
+                <h2>可加入定向活动商品</h2>
+                <p>可以加入定向推广活动的商品（get_targeted_campaign_addable_product_list）：商品 ID 与名称、销量、展示价、库存与是否黑名单。当前快照按销量倒序，金额为原币与折人民币。</p>
+              </div>
+              <div class="panel-actions">
+                <span class="content-meta" id="contentAffiliateTargetedAddableMeta"></span>
+              </div>
+            </div>
+            <div class="table-wrap content-table-wrap">
+              <table class="content-table">
+                <thead id="contentAffiliateTargetedAddableHead"></thead>
+                <tbody id="contentAffiliateTargetedAddableBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+              </table>
+            </div>
+            <div class="panel-actions content-pager">
+              <span id="contentAffiliateTargetedAddablePageSize" class="page-size-host"></span>
+              <button id="contentAffiliateTargetedAddablePrev" class="ghost" type="button">上一页</button>
+              <button id="contentAffiliateTargetedAddableNext" class="ghost" type="button">下一页</button>
+            </div>
+          </section>
+        </div>
+        <div class="content-tab-panel affiliate-subpanel hidden" data-affiliate-panel="optimization" id="affiliateSubpanelOptimization" role="tabpanel" aria-labelledby="affiliateSubtabOptimization">
+          <section class="panel content-panel">
+            <div class="panel-head">
+              <div>
+                <h2>商品优化建议</h2>
+                <p>平台商品优化建议（get_optimization_suggestion_product）：新增高潜力商品（product_opportunities）、优化提高佣金率（optimize_increase_commission_rate）、延长推广期（optimize_extend_promotion_period）三类。展示建议原因、活动与当前佣金率、周期、达人数、销量、类目 30 天订单、建议最低 / 最高佣金率、预填与补贴佣金率、展示价及补贴数据标记。</p>
+              </div>
+              <div class="panel-actions">
+                <span class="content-meta" id="contentAffiliateOptimizationMeta"></span>
+              </div>
+            </div>
+            <div class="table-wrap content-table-wrap">
+              <table class="content-table content-table--wide">
+                <thead id="contentAffiliateOptimizationHead"></thead>
+                <tbody id="contentAffiliateOptimizationBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+              </table>
+            </div>
+            <div class="panel-actions content-pager">
+              <span id="contentAffiliateOptimizationPageSize" class="page-size-host"></span>
+              <button id="contentAffiliateOptimizationPrev" class="ghost" type="button">上一页</button>
+              <button id="contentAffiliateOptimizationNext" class="ghost" type="button">下一页</button>
+            </div>
+          </section>
+          <section class="panel content-panel">
+            <div class="panel-head">
+              <div>
+                <h2>商品建议佣金率</h2>
+                <p>商品级建议佣金率（batch_get_products_suggested_rate）：对已加入开放推广、未加入开放推广、可加入定向活动与定向活动商品批量查询得到的最低 / 最高建议佣金率。</p>
+              </div>
+              <div class="panel-actions">
+                <span class="content-meta" id="contentAffiliateSuggestedRateMeta"></span>
+              </div>
+            </div>
+            <div class="table-wrap content-table-wrap">
+              <table class="content-table">
+                <thead id="contentAffiliateSuggestedRateHead"></thead>
+                <tbody id="contentAffiliateSuggestedRateBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+              </table>
+            </div>
+            <div class="panel-actions content-pager">
+              <span id="contentAffiliateSuggestedRatePageSize" class="page-size-host"></span>
+              <button id="contentAffiliateSuggestedRatePrev" class="ghost" type="button">上一页</button>
+              <button id="contentAffiliateSuggestedRateNext" class="ghost" type="button">下一页</button>
+            </div>
+          </section>
+        </div>
+        <div class="content-tab-panel affiliate-subpanel hidden" data-affiliate-panel="bills" id="affiliateSubpanelBills" role="tabpanel" aria-labelledby="affiliateSubtabBills">
+          <section class="panel content-panel" id="affiliateValidationBillsPanel">
+            <div class="panel-head">
+              <div>
+                <h2>月度结算账单</h2>
+                <p>AMS 月度结算账单（get_validation_list）：账单月、账单 ID、来源、在线账单总额 / 已扣 / 待扣 / AMS 信用抵扣金额、账单状态与线下账单。金额为原币与折人民币；支付方式与账单状态是平台原始枚举值。「对账明细」列显示逐单明细的同步状态，点「查看明细」弹窗查看该账单的逐单对账明细（支持搜索与翻页）。</p>
+              </div>
+              <div class="panel-actions">
+                <span class="content-meta" id="contentAffiliateBillMeta"></span>
+              </div>
+            </div>
+            <div class="table-wrap content-table-wrap">
+              <table class="content-table">
+                <thead id="contentAffiliateBillHead"></thead>
+                <tbody id="contentAffiliateBillBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+              </table>
+            </div>
+            <div class="panel-actions content-pager">
+              <span id="contentAffiliateBillPageSize" class="page-size-host"></span>
+              <button id="contentAffiliateBillPrev" class="ghost" type="button">上一页</button>
+              <button id="contentAffiliateBillNext" class="ghost" type="button">下一页</button>
+            </div>
+          </section>
+        </div>
       </div>
     </section>
 

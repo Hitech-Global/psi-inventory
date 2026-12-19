@@ -3025,6 +3025,27 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
   background:#fff;color:var(--ink);font-weight:600;
   box-shadow:0 1px 3px rgba(0,0,0,.12),0 0 0 .5px rgba(0,0,0,.04);
 }
+/* ── 联盟营销 · 下级板块页签 ──────────────────────────────────────────
+   18 张表按信息类型分 8 块（总览 / 达人 / 内容 / 转化订单 / 开放推广 / 定向活动 / 优化建议 / 结算账单），
+   每次只显示当前板块；窄屏横向滚动，不换行挤压。 */
+.affiliate-subtabs-wrap{display:flex;align-items:center;gap:8px;margin:0 0 10px;min-width:0}
+.affiliate-subtabs{
+  display:inline-flex;align-items:center;gap:2px;padding:3px;max-width:100%;
+  overflow-x:auto;border-radius:10px;background:rgba(0,0,0,.055);
+  -webkit-overflow-scrolling:touch;scrollbar-width:thin;
+}
+.affiliate-subtab{
+  flex:none;height:30px;padding:0 14px;border:0;border-radius:8px;background:transparent;
+  color:var(--ink-2);font:inherit;font-size:12px;font-weight:550;cursor:pointer;white-space:nowrap;
+  transition:background-color .16s var(--ap-ease),color .16s var(--ap-ease),box-shadow .16s var(--ap-ease);
+}
+.affiliate-subtab:hover{color:var(--ink)}
+.affiliate-subtab.active{
+  background:#fff;color:var(--ink);font-weight:600;
+  box-shadow:0 1px 3px rgba(0,0,0,.12),0 0 0 .5px rgba(0,0,0,.04);
+}
+.affiliate-subtab:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.affiliate-subpanel{display:flex;flex-direction:column;min-width:0}
 .content-toolbar-actions{gap:6px;margin-left:auto}
 #view-content .content-table--wide{min-width:1760px}
 #view-content .content-src{
