@@ -31,7 +31,7 @@ for (const id of [
 ]) {
   assert.ok(html.includes(`id="${id}"`), `index.html 缺少 #${id}`);
 }
-assert.match(html, /<script src="\/orders-manage-ui-v1\.js\?v=20261219-return-item-thumb" defer><\/script>/, '缺少订单管理 UI 脚本或缓存版本');
+assert.match(html, /<script src="\/orders-manage-ui-v1\.js\?v=20261219-card-compact" defer><\/script>/, '缺少订单管理 UI 脚本或缓存版本');
 assert.match(insights, /window\.OrdersManage\?\.load\(\)/, '筛选刷新未触发订单管理模块');
 assert.match(router, /router\.get\('\/orders\/cards'/, '缺少订单卡片接口');
 assert.match(router, /buildOrderCard\(row\)/, '订单卡片接口未使用归一化函数');
@@ -43,6 +43,7 @@ assert.match(repo, /returnCounts:/, '订单查询缺少售后筛选计数');
 assert.match(router, /return_filter/, '订单卡片接口未接收售后筛选');
 assert.match(router, /listForOrderCards\(/, '订单卡片接口未加载退货摘要');
 const returnRepo = fs.readFileSync(path.join(root, 'src/return-repository.js'), 'utf8');
+const css = fs.readFileSync(path.join(root, 'web/styles.css'), 'utf8');
 assert.match(returnRepo, /async listForOrderCards\(/, '退货仓库缺少订单卡片摘要查询');
 assert.match(manageUi, /window\.OrdersManage\s*=\s*\{/, '订单管理模块未导出全局');
 
@@ -257,4 +258,18 @@ test('订单卡片展示关联退货单数、状态、分币种退款金额与�
   assert.match(out, /MYR/);
   assert.match(out, /order-card-returns/);
   assert.match(out, /data-return-order-sn="2612150T5FCT58"/);
+
+  // 布局：退货摘要移出侧栏、放在卡片主体下方的横向条，侧栏只留金额与标签；
+  // 查看详情挪到卡片头部，避免侧栏把整张卡片撑高留下大片空白。
+  const aside = out.match(/<aside class="order-card-side">[\s\S]*?<\/aside>/)[0];
+  assert.doesNotMatch(aside, /order-card-return-summary/, '退货摘要不应再占用侧栏高度');
+  assert.doesNotMatch(aside, /order-card-returns/, '退货明细按钮不应留在侧栏');
+  assert.doesNotMatch(aside, /order-card-detail/, '查看详情按钮不应留在侧栏');
+  assert.ok(out.indexOf('order-card-return-summary') > out.indexOf('</aside>'), '退货摘要应位于卡片主体之后');
+  const head = out.match(/<header class="order-card-head">[\s\S]*?<\/header>/)[0];
+  assert.match(head, /order-card-detail/, '查看详情按钮应在卡片头部');
+  assert.match(css, /\.order-card-head-side\{display:flex/);
+  assert.match(css, /\.order-card-return-summary\{display:flex;align-items:center;flex-wrap:wrap/);
+  assert.match(css, /\.order-card-side\{[^}]*padding:10px 12px/);
+  assert.match(css, /\.order-card-total\{display:flex;align-items:baseline;justify-content:space-between/);
 });

@@ -368,6 +368,7 @@
            <div class="order-card-head-side">
              <span class="order-card-time">下单 ${esc(fmtLocal(row.createdAt))}</span>
              ${row.updatedAt ? `<span class="order-card-time">更新 ${esc(fmtLocal(row.updatedAt))}</span>` : ''}
+             <button type="button" class="ghost order-card-detail" data-order-sn="${esc(row.orderSn)}" data-shop-id="${esc(row.shopId)}" data-shop-name="${esc(row.shopName || '')}">查看详情</button>
            </div>
          </header>
          <div class="order-card-body">
@@ -379,10 +380,9 @@
              </div>
              <div class="order-card-count">共 ${esc(fmtNumber(row.itemCount))} 种 · ${esc(fmtNumber(row.totalQuantity))} 件</div>
              ${flags.length ? `<div class="order-card-flags">${flags.join('')}</div>` : ''}
-             ${returnSummaryHtml(row.returnSummary, row.orderSn)}
-             <button type="button" class="ghost order-card-detail" data-order-sn="${esc(row.orderSn)}" data-shop-id="${esc(row.shopId)}" data-shop-name="${esc(row.shopName || '')}">查看详情</button>
            </aside>
          </div>
+         ${returnSummaryHtml(row.returnSummary, row.orderSn)}
          ${foot.length ? `<footer class="order-card-foot">${foot.join('')}</footer>` : ''}
        </article>`
     );

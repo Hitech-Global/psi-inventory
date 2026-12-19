@@ -33,7 +33,7 @@ test('订单统计刷新会同步刷新退货退款，并挂载资源版本', ()
   assert.match(insights, /window\.OrderReturns\?\.load/);
   const html = read('web/index.html');
   assert.match(html, /order-returns-ui-v1\.js\?v=20261218-order-returns/);
-  assert.match(html, /styles\.css\?v=20261219-return-item-thumb/);
+  assert.match(html, /styles\.css\?v=20261219-card-compact/);
 });
 
 test('订单退货接口包含权限、日期、状态、搜索与分页', () => {
