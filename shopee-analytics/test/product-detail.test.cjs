@@ -404,3 +404,13 @@ test('经营表现：无 AMS 联盟快照时显示「近期无联盟数据」提
   assert.match(ui, /联盟销量 \/ 订单 \/ 点击 \/ ROI \/ 预估佣金 \/ 买家数等暂无来源记录，显示为「—」/, '提示说明缺失口径');
   assert.match(styles, /\.product-detail-ams-hint\{[^}]*background:#fff7e6/, '提示条样式');
 });
+
+test('规格与价格：展示活动到期时间，单规格商品从整商品促销回填「促销」列', () => {
+  assert.match(ui, /<th>活动到期<\/th>/, '规格表新增活动到期列');
+  assert.match(ui, /const promoForModel = modelId =>/, '按规格匹配促销活动');
+  assert.match(ui, /String\(p\.staging \|\| ''\)\.toLowerCase\(\) === 'ongoing'/, '优先进行中活动');
+  assert.match(ui, /Number\(p\.modelId \|\| 0\) === 0 \|\| Number\(p\.modelId\) === Number\(modelId\)/, '全规格活动对每个规格生效');
+  assert.match(ui, /model\.hasPromotion === true \|\| activePromo/, '合成规格用整商品促销回填促销列');
+  assert.match(ui, /const promoEnd = activePromo && activePromo\.endTime/, '取促销结束时间');
+  assert.match(ui, /escapeHtml\(promoEnd\)/, '渲染活动到期');
+});

@@ -903,6 +903,15 @@
       if (key === 'MODEL_UNAVAILABLE') return '不可售';
       return status;
     };
+    // 促销活动（get_item_promotion 入库）：模型级或全规格（model_id=0）活动，优先进行中，其次未到期。
+    const promotions = Array.isArray(item.promotions) ? item.promotions : [];
+    const promoForModel = modelId => {
+      const candidates = promotions.filter(p => Number(p.modelId || 0) === 0 || Number(p.modelId) === Number(modelId));
+      const nowSec = Date.now() / 1000;
+      return candidates.find(p => String(p.staging || '').toLowerCase() === 'ongoing')
+        || candidates.find(p => p.endTime !== null && p.endTime !== undefined && Number(p.endTime) > nowSec)
+        || null;
+    };
     const skuSection = models.length ? `
       <section class="product-detail-section">
         <h3>规格与价格 <span class="content-meta">${models.length} 个规格</span></h3>
@@ -910,16 +919,22 @@
           <table class="product-detail-sku-table">
             <thead><tr>
               <th>规格</th><th>SKU</th><th>状态</th><th>促销</th><th>预购</th>
-              <th class="num">现价</th><th class="num">划线价</th><th class="num">原价划线</th><th class="num">原价</th>
+              <th class="num">现价</th><th class="num">划线价</th><th class="num">原价划线</th><th class="num">原价</th><th>活动到期</th>
               <th class="num">库存</th><th>条码</th><th>尺寸</th><th class="num">重量</th>
               <th>Shopee履约</th><th>履约计划</th>
             </tr></thead>
             <tbody>${models.map(model => {
               const label = model.modelName || (Number(model.modelId) === 0 ? '默认规格（无多规格）' : `规格 ${model.modelId}`);
               const tier = model.tierIndex ? ` <small class="content-sub">层级 ${escapeHtml(String(model.tierIndex))}</small>` : '';
-              const promo = model.hasPromotion === true
-                ? `有${model.promotionId ? ` <small class="content-sub">ID ${escapeHtml(String(model.promotionId))}</small>` : ''}`
+              const activePromo = promoForModel(model.modelId);
+              const promoId = Number(model.promotionId) > 0
+                ? model.promotionId
+                : (activePromo && Number(activePromo.promotionId) > 0 ? activePromo.promotionId : null);
+              const promo = model.hasPromotion === true || activePromo
+                ? `有${promoId ? ` <small class="content-sub">ID ${escapeHtml(String(promoId))}</small>` : ''}`
                 : (model.hasPromotion === false ? '无' : '—');
+              const promoEnd = activePromo && activePromo.endTime !== null && activePromo.endTime !== undefined
+                ? formatTime(activePromo.endTime) : '—';
               const pre = model.preOrder ? `是${model.daysToShip ? `（${escapeHtml(String(model.daysToShip))} 天）` : ''}` : '否';
               const inflated = model.inflatedPrice !== null && model.inflatedPrice !== undefined
                 && Number(model.inflatedPrice) !== Number(model.currentPrice)
@@ -939,6 +954,7 @@
               <td class="num">${inflated}</td>
               <td class="num">${model.inflatedOriginalPrice !== null && model.inflatedOriginalPrice !== undefined ? formatPrice(model.inflatedOriginalPrice, currency) : '—'}</td>
               <td class="num">${formatPrice(model.originalPrice, currency)}</td>
+              <td>${escapeHtml(promoEnd)}</td>
               <td class="num">${stockHtml}</td>
               <td>${model.gtinCode ? escapeHtml(model.gtinCode) : '—'}</td>
               <td>${escapeHtml(detailDimensionText(model.dimension))}</td>
@@ -987,7 +1003,7 @@
       </section>` : '';
 
     // 促销活动明细（get_item_promotion 同步到库：类型/ID/状态/起止时间/活动价/预留库存）
-    const promotions = Array.isArray(item.promotions) ? item.promotions : [];
+    // 促销数组在上方「规格与价格」核对活动到期时已取出，这里复用。
     const stagingLabel = staging => {
       const key = String(staging || '').toLowerCase();
       if (key === 'ongoing') return '进行中';
