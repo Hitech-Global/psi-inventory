@@ -383,7 +383,7 @@ test('前端：详情按信息类型分页签呈现（概览/经营表现/广告
   assert.match(ui, /data-detail-panel="\$\{tab\.id\}"/, '面板带 data-detail-panel');
   assert.match(ui, /detailActiveTab = 'overview'/, '默认页签为概览');
   assert.match(ui, /\{ id: 'overview', label: '概览', html: overviewSection \}/);
-  assert.match(ui, /\{ id: 'performance', label: '经营表现', html: perfSection \+ trafficVarSection \+ perfDailySection \}/);
+  assert.match(ui, /\{ id: 'performance', label: '经营表现', html: perfSection \+ perfExtraSection \+ trafficVarSection \+ perfDailySection \}/);
   assert.match(ui, /\{ id: 'ads', label: '广告投放', html: adsSection \+ adsCampaignSection \+ hourlySection \+ gmvSection \+ gmsDeletedSection \}/);
   assert.match(ui, /\{ id: 'marketing', label: '营销活动', count: marketingCount, html: promoSection \+ promotionsSection \+ discountSection \+ voucherSection \}/);
   assert.match(ui, /\{ id: 'affiliate', label: '联盟推广', html: affCampaignSection \+ openPerfSection \+ affiliateOrdersSection \+ reconcileSection \}/);
@@ -413,4 +413,126 @@ test('规格与价格：展示活动到期时间，单规格商品从整商品�
   assert.match(ui, /model\.hasPromotion === true \|\| activePromo/, '合成规格用整商品促销回填促销列');
   assert.match(ui, /const promoEnd = activePromo && activePromo\.endTime/, '取促销结束时间');
   assert.match(ui, /escapeHtml\(promoEnd\)/, '渲染活动到期');
+});
+
+// ── 经营表现补充口径：官方订单近7/30天 + 联盟近30天成交补充 + 广告汇总 ──
+
+test('仓储：itemAffiliateSummary 扩展成交额/退款/客单价/佣金率/达人数/订单状态', async () => {
+  const pool = {
+    async query() {
+      return { rows: [{
+        orders: '12', units: '20', commission: '150000', gmv: '2500000',
+        refund: '120000', affiliates: '5', completed: '8', pending: '3', cancelled: '1',
+      }] };
+    },
+  };
+  const repo = new ProductManagementRepository({ pool });
+  const s = await repo.itemAffiliateSummary(1326456001, 26012082373);
+  assert.equal(s.orders, 12);
+  assert.equal(s.units, 20);
+  assert.equal(s.commission, 150000);
+  assert.equal(s.gmv, 2500000);
+  assert.equal(s.refund, 120000);
+  assert.equal(s.refundRate, 120000 / 2500000);
+  assert.equal(s.aov, 2500000 / 12);
+  assert.equal(s.avgUnitPrice, 2500000 / 20);
+  assert.equal(s.commissionRate, 150000 / 2500000);
+  assert.equal(s.affiliates, 5);
+  assert.deepEqual([s.completed, s.pending, s.cancelled], [8, 3, 1]);
+});
+
+test('仓储：itemAffiliateSummary 无数据时衍生指标为 null（不拿 0 冒充）', async () => {
+  const pool = { async query() { return { rows: [{ orders: '0', units: '0' }] }; } };
+  const repo = new ProductManagementRepository({ pool });
+  const s = await repo.itemAffiliateSummary(1, 2);
+  assert.equal(s.gmv, null);
+  assert.equal(s.refund, null);
+  assert.equal(s.aov, null);
+  assert.equal(s.commissionRate, null);
+  assert.equal(s.refundRate, null);
+});
+
+test('仓储：itemOrderPerformance 从订单行现算 7/30 天销售额、客单价、退款、折扣、同店排名', async () => {
+  const pool = {
+    async query(sql, params) {
+      // 用真实结构的一行模拟 SQL 聚合结果（SQL 本身已用真实 PG 验证）
+      assert.match(sql, /shopee_order_items/);
+      assert.match(sql, /i\.item_id|oi\.item_id/);
+      assert.deepEqual(params, [1326456001, 26012082373]);
+      return { rows: [{
+        units7: 10, orders7: 5, sales7: 500000,
+        units30: 40, orders30: 20, sales30: 2000000,
+        original30: 2500000, cancelled30: 2, returned30: 1, promo_orders30: 12,
+        refund30: 50000, shop_sales30: 2000000, rank30: 2, shop_total30: 10000000,
+        daily: [{ date: '2026-12-18', units: 4, sales: 200000, orders: 2 }],
+      }] };
+    },
+  };
+  const repo = new ProductManagementRepository({ pool });
+  const o = await repo.itemOrderPerformance(1326456001, 26012082373);
+  assert.equal(o.sales7, 500000);
+  assert.equal(o.units30, 40);
+  assert.equal(o.orders30, 20);
+  assert.equal(o.sales30, 2000000);
+  assert.equal(o.aov30, 2000000 / 20);
+  assert.equal(o.avgUnitPrice30, 2000000 / 40);
+  assert.equal(o.cancelRate30, 2 / 40);
+  assert.equal(o.returnRate30, 1 / 40);
+  assert.equal(o.refundRate30, 50000 / 2000000);
+  assert.equal(o.discountRate30, 1 - 2000000 / 2500000);
+  assert.equal(o.promoRatio30, 12 / 20);
+  assert.equal(o.rank30, 2);
+  assert.equal(o.share30, 2000000 / 10000000);
+  assert.equal(o.daily.length, 1);
+  assert.equal(o.daily[0].date, '2026-12-18');
+  assert.ok(o.window30Start && o.window30End);
+});
+
+test('仓储：itemOrderPerformance 无订单行时各指标为 null，daily 为空数组', async () => {
+  const pool = { async query() { return { rows: [{}] }; } };
+  const repo = new ProductManagementRepository({ pool });
+  const o = await repo.itemOrderPerformance(1, 2);
+  assert.equal(o.sales30, null);
+  assert.equal(o.aov30, null);
+  assert.equal(o.rank30, null);
+  assert.equal(o.share30, null);
+  assert.deepEqual(o.daily, []);
+});
+
+test('前端：经营表现补充口径卡片与分组（订单/联盟/广告）齐全', () => {
+  assert.match(ui, /const perfExtraSection = \(orderPerf/, '补充口径小节按数据条件渲染');
+  assert.match(ui, /orderPerf \|\| \(affiliate && affiliate\.gmv !== null\) \|\| adsForPerf/, '三类来源任一有数即显示');
+  assert.match(ui, /class="product-detail-subhead">官方订单口径/, '订单口径分组标题');
+  assert.match(ui, /class="product-detail-subhead">联盟成交补充/, '联盟成交补充分组标题');
+  assert.match(ui, /class="product-detail-subhead">广告汇总/, '广告汇总分组标题');
+  assert.match(ui, /detailFact\('近30天销售额', factMoney\(orderPerf\.sales30\)\)/, '近30天销售额');
+  assert.match(ui, /detailFact\('近30天客单价', factMoney\(orderPerf\.aov30\)\)/, '近30天客单价');
+  assert.match(ui, /detailFact\('退款金额', factMoney\(orderPerf\.refund30\)\)/, '退款金额');
+  assert.match(ui, /detailFact\('同店销售额排名'/, '同店销售额排名');
+  assert.match(ui, /detailFact\('联盟成交额（近30天）', factMoney\(affiliate\.gmv\)\)/, '联盟成交额');
+  assert.match(ui, /detailFact\('带货达人数（近30天）'/, '带货达人数');
+  assert.match(ui, /detailFact\('广告 ROAS'/, '广告 ROAS');
+  assert.match(styles, /\.product-detail-subhead\{/, '分组标题样式');
+});
+
+test('详情装配：itemDetail 返回 orderPerformance 且失败不影响主体', async () => {
+  const base = { item_name: 'X', has_model: false, item_status: 'NORMAL' };
+  const pool = {
+    async query(sql, params) {
+      if (sql.includes('FROM shopee_product_models')) return { rows: [] };
+      if (sql.includes('FROM shopee_product_promotions')) return { rows: [] };
+      if (sql.includes('GREATEST(quantity - cancelled_qty')) {
+        return { rows: [{ sales30: 999, units30: 3, orders30: 2, daily: [] }] };
+      }
+      if (sql.includes('FROM shopee_affiliate_conversion')) {
+        return { rows: [{ orders: '1', units: '1', commission: '10', gmv: '100' }] };
+      }
+      return { rows: [{ shop_id: '1', item_id: '2', item_name: 'X', raw_json: { base_info: base }, update_time: '1' }] };
+    },
+  };
+  const repo = new ProductManagementRepository({ pool });
+  const item = await repo.getItemDetail({ shopIds: [1], shopId: 1, itemId: 2 });
+  assert.equal(item.itemName, 'X');
+  assert.ok(item.orderPerformance, 'orderPerformance 已装配');
+  assert.equal(item.orderPerformance.sales30, 999);
 });

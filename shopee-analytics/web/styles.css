@@ -3321,6 +3321,9 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
 .perf-cell .perf-main{font-size:11px;font-weight:600;color:#101828}
 .perf-cell .content-sub{font-size:10px;white-space:normal;word-break:break-word;line-height:1.4}
 .product-detail-perf-note{margin:8px 0 0;line-height:1.5;font-size:10.5px}
+/* 经营表现补充口径：订单 / 联盟 / 广告分组小标题 */
+.product-detail-subhead{margin:14px 0 6px;padding-left:8px;border-left:3px solid #2e90fa;font-size:12px;font-weight:600;color:#101828}
+.product-detail-subhead:first-child{margin-top:2px}
 /* 商品评价（第三方聚合服务）：星级分布条。 */
 .rating-breakdown{margin-top:12px;display:flex;flex-direction:column;gap:4px}
 .rating-bar-row{display:flex;align-items:center;gap:8px;font-size:11px;color:#475467}

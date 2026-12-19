@@ -724,7 +724,13 @@ class ProductManagementRepository {
     const sql = `
       SELECT COUNT(DISTINCT ac.order_sn)::int AS orders,
              COALESCE(SUM((it->>'qty')::numeric), 0)::int AS units,
-             COALESCE(SUM((it->>'item_brand_commission')::numeric), 0)::numeric AS commission
+             COALESCE(SUM((it->>'item_brand_commission')::numeric), 0)::numeric AS commission,
+             COALESCE(SUM(NULLIF(it->>'purchase_value', '')::numeric), 0)::numeric AS gmv,
+             COALESCE(SUM(NULLIF(it->>'refund_amount', '')::numeric), 0)::numeric AS refund,
+             COUNT(DISTINCT NULLIF(ac.affiliate_id, '')::text)::int AS affiliates,
+             COUNT(DISTINCT ac.order_sn) FILTER (WHERE ac.order_status = 'Completed')::int AS completed,
+             COUNT(DISTINCT ac.order_sn) FILTER (WHERE ac.order_status = 'Pending')::int AS pending,
+             COUNT(DISTINCT ac.order_sn) FILTER (WHERE ac.order_status IN ('Cancelled', 'Refunded'))::int AS cancelled
         FROM shopee_affiliate_conversion ac
         CROSS JOIN LATERAL jsonb_array_elements(COALESCE(ac.items, '[]'::jsonb)) it
        WHERE ac.shop_id = $1
@@ -733,10 +739,175 @@ class ProductManagementRepository {
     `;
     const result = await this.pool.query(sql, [shopId, itemId]);
     const row = (result.rows && result.rows[0]) || {};
+    const orders = Number(row.orders || 0);
+    const units = Number(row.units || 0);
+    const commission = row.commission === null || row.commission === undefined ? null : Number(row.commission);
+    const gmv = row.gmv === null || row.gmv === undefined ? null : Number(row.gmv);
+    const refund = row.refund === null || row.refund === undefined ? null : Number(row.refund);
     return {
-      orders: Number(row.orders || 0),
-      units: Number(row.units || 0),
-      commission: row.commission === null || row.commission === undefined ? null : Number(row.commission),
+      orders,
+      units,
+      commission,
+      // ★ 近 30 天联盟成交的补充口径：成交额 / 退款 / 客单价 / 件单价 /
+      //   佣金率 / 带货达人数 / 订单状态分布，全部来自同一批官方联盟成交明细。
+      //   平台没给就是 null（界面显示「—」），不拿 0 冒充。
+      gmv,
+      refund,
+      refundRate: (gmv !== null && gmv > 0 && refund !== null) ? refund / gmv : null,
+      aov: (gmv !== null && orders > 0) ? gmv / orders : null,
+      avgUnitPrice: (gmv !== null && units > 0) ? gmv / units : null,
+      commissionRate: (gmv !== null && gmv > 0 && commission !== null) ? commission / gmv : null,
+      affiliates: row.affiliates === null || row.affiliates === undefined ? null : Number(row.affiliates),
+      completed: row.completed === null || row.completed === undefined ? null : Number(row.completed),
+      pending: row.pending === null || row.pending === undefined ? null : Number(row.pending),
+      cancelled: row.cancelled === null || row.cancelled === undefined ? null : Number(row.cancelled),
+    };
+  }
+
+  /**
+   * 商品官方订单口径经营汇总（近 7 / 30 天）。
+   * ★ 全部来自已入库的 shopee_orders + shopee_order_items + shopee_returns，不额外调平台。
+   *   · 销售额 = Σ(成交单价 × 净成交件数)，净件数已扣掉取消件数与退货件数；
+   *   · 退款金额来自退货单（排除已取消的退款申请）；
+   *   · 折扣率 = 1 - 实收销售额 / 原价销售额（原价来自订单行 model_original_price）；
+   *   · 同店排名 / 占比按该店近 30 天全部商品的实收销售额计算；
+   *   · 逐日趋势按近 7 天返回。
+   * ★ 没有任何订单行时各指标留 null（界面显示「—」），不拿 0 冒充「有数据」。
+   */
+  async itemOrderPerformance(shopId, itemId) {
+    const sid = Number(shopId);
+    const iid = Number(itemId);
+    if (!Number.isSafeInteger(sid) || !Number.isSafeInteger(iid)) return null;
+    const sql = `
+      WITH scoped AS (
+        SELECT oi.item_id,
+               oi.order_sn,
+               oi.quantity,
+               COALESCE(oi.unit_price, 0) AS unit_price,
+               COALESCE(oi.original_price, 0) AS original_price,
+               COALESCE((oi.raw_json->>'cancelled_qty')::numeric, 0) AS cancelled_qty,
+               COALESCE((oi.raw_json->>'returned_qty')::numeric, 0) AS returned_qty,
+               (jsonb_array_length(COALESCE(oi.raw_json->'promotion_list', '[]'::jsonb)) > 0) AS has_promo,
+               o.create_time,
+               (o.create_time >= EXTRACT(EPOCH FROM (date_trunc('day', now()) - interval '7 days'))
+                AND o.create_time <  EXTRACT(EPOCH FROM date_trunc('day', now()))) AS in7,
+               (o.create_time >= EXTRACT(EPOCH FROM (date_trunc('day', now()) - interval '30 days'))
+                AND o.create_time <  EXTRACT(EPOCH FROM date_trunc('day', now()))) AS in30
+          FROM shopee_order_items oi
+          JOIN shopee_orders o ON o.shop_id = oi.shop_id AND o.order_sn = oi.order_sn
+         WHERE oi.shop_id = $1 AND oi.item_id = $2
+           AND o.order_status NOT IN ('CANCELLED','UNPAID','IN_CANCEL')
+           AND o.create_time >= EXTRACT(EPOCH FROM (date_trunc('day', now()) - interval '30 days'))
+           AND o.create_time <  EXTRACT(EPOCH FROM date_trunc('day', now()))
+      ),
+      agg AS (
+        SELECT SUM(quantity) FILTER (WHERE in7) AS units7,
+               COUNT(DISTINCT order_sn) FILTER (WHERE in7) AS orders7,
+               SUM(unit_price * GREATEST(quantity - cancelled_qty - returned_qty, 0)) FILTER (WHERE in7) AS sales7,
+               SUM(quantity) FILTER (WHERE in30) AS units30,
+               COUNT(DISTINCT order_sn) FILTER (WHERE in30) AS orders30,
+               SUM(unit_price * GREATEST(quantity - cancelled_qty - returned_qty, 0)) FILTER (WHERE in30) AS sales30,
+               SUM(original_price * quantity) FILTER (WHERE in30) AS original30,
+               SUM(cancelled_qty) FILTER (WHERE in30) AS cancelled30,
+               SUM(returned_qty) FILTER (WHERE in30) AS returned30,
+               COUNT(DISTINCT order_sn) FILTER (WHERE in30 AND has_promo) AS promo_orders30
+          FROM scoped
+      ),
+      refund AS (
+        SELECT COALESCE(SUM(ri.refund_amount), 0) AS amount30
+          FROM shopee_return_items ri
+          JOIN shopee_returns r ON r.shop_id = ri.shop_id AND r.return_sn = ri.return_sn
+         WHERE ri.shop_id = $1 AND ri.item_id = $2
+           AND r.status <> 'CANCELLED'
+           AND r.create_time >= EXTRACT(EPOCH FROM (date_trunc('day', now()) - interval '30 days'))
+           AND r.create_time <  EXTRACT(EPOCH FROM date_trunc('day', now()))
+      ),
+      shop AS (
+        -- ★ 同店排名/占比必须基于全店近30天商品，不能用 scoped（那只是本商品）。
+        SELECT item_id,
+               SUM(unit_price * GREATEST(quantity - cancelled_qty - returned_qty, 0)) AS sales30,
+               RANK() OVER (ORDER BY SUM(unit_price * GREATEST(quantity - cancelled_qty - returned_qty, 0)) DESC) AS rank30
+          FROM (
+            SELECT oi.item_id,
+                   COALESCE(oi.unit_price, 0) AS unit_price,
+                   oi.quantity,
+                   COALESCE((oi.raw_json->>'cancelled_qty')::numeric, 0) AS cancelled_qty,
+                   COALESCE((oi.raw_json->>'returned_qty')::numeric, 0) AS returned_qty
+              FROM shopee_order_items oi
+              JOIN shopee_orders o ON o.shop_id = oi.shop_id AND o.order_sn = oi.order_sn
+             WHERE oi.shop_id = $1
+               AND o.order_status NOT IN ('CANCELLED','UNPAID','IN_CANCEL')
+               AND o.create_time >= EXTRACT(EPOCH FROM (date_trunc('day', now()) - interval '30 days'))
+               AND o.create_time <  EXTRACT(EPOCH FROM date_trunc('day', now()))
+          ) s
+         GROUP BY item_id
+      ),
+      daily AS (
+        SELECT COALESCE(jsonb_agg(d ORDER BY d.date DESC), '[]'::jsonb) AS rows FROM (
+          SELECT to_char(to_timestamp(create_time), 'YYYY-MM-DD') AS date,
+                 SUM(quantity)::int AS units,
+                 SUM(unit_price * GREATEST(quantity - cancelled_qty - returned_qty, 0)) AS sales,
+                 COUNT(DISTINCT order_sn)::int AS orders
+            FROM scoped WHERE in7 GROUP BY 1
+        ) d
+      )
+      SELECT a.*, r.amount30 AS refund30,
+             (SELECT sales30 FROM shop WHERE item_id = $2) AS shop_sales30,
+             (SELECT rank30 FROM shop WHERE item_id = $2) AS rank30,
+             (SELECT SUM(sales30) FROM shop) AS shop_total30,
+             d.rows AS daily
+        FROM agg a CROSS JOIN refund r CROSS JOIN daily d
+    `;
+    const result = await this.pool.query(sql, [sid, iid]);
+    const row = (result.rows && result.rows[0]) || {};
+    const num = v => (v === null || v === undefined ? null : Number(v));
+    const int = v => (v === null || v === undefined ? null : Math.round(Number(v)));
+    const sales7 = num(row.sales7);
+    const units7 = int(row.units7);
+    const orders7 = int(row.orders7);
+    const sales30 = num(row.sales30);
+    const units30 = int(row.units30);
+    const orders30 = int(row.orders30);
+    const cancelled30 = num(row.cancelled30);
+    const returned30 = num(row.returned30);
+    const refund30 = num(row.refund30);
+    const original30 = num(row.original30);
+    const promoOrders30 = int(row.promo_orders30);
+    const shopTotal30 = num(row.shop_total30);
+    const win = orderWindow();
+    let daily = [];
+    try {
+      const raw = typeof row.daily === 'string' ? JSON.parse(row.daily) : row.daily;
+      daily = Array.isArray(raw) ? raw.map(d => ({
+        date: d.date || null,
+        units: d.units === null || d.units === undefined ? null : Number(d.units),
+        sales: d.sales === null || d.sales === undefined ? null : Number(d.sales),
+        orders: d.orders === null || d.orders === undefined ? null : Number(d.orders),
+      })) : [];
+    } catch (error) {
+      daily = [];
+    }
+    return {
+      window7Start: win.start,
+      window7End: win.end,
+      window30Start: new Date(Date.parse(`${win.end}T00:00:00Z`) - 30 * 86400000).toISOString().slice(0, 10),
+      window30End: win.end,
+      units7, orders7, sales7,
+      units30, orders30, sales30,
+      aov7: (sales7 !== null && orders7 > 0) ? sales7 / orders7 : null,
+      aov30: (sales30 !== null && orders30 > 0) ? sales30 / orders30 : null,
+      avgUnitPrice30: (sales30 !== null && units30 > 0) ? sales30 / units30 : null,
+      cancelled30, returned30, refund30, original30, promoOrders30,
+      cancelRate30: (cancelled30 !== null && units30 > 0) ? cancelled30 / units30 : null,
+      returnRate30: (returned30 !== null && units30 > 0) ? returned30 / units30 : null,
+      refundRate30: (refund30 !== null && sales30 > 0) ? refund30 / sales30 : null,
+      discountRate30: (original30 !== null && original30 > 0 && sales30 !== null) ? 1 - sales30 / original30 : null,
+      promoRatio30: (promoOrders30 !== null && orders30 > 0) ? promoOrders30 / orders30 : null,
+      rank30: int(row.rank30),
+      shopSales30: num(row.shop_sales30),
+      shopTotal30,
+      share30: (shopTotal30 !== null && shopTotal30 > 0 && sales30 !== null) ? sales30 / shopTotal30 : null,
+      daily,
     };
   }
 
@@ -1950,6 +2121,13 @@ class ProductManagementRepository {
     } catch (error) {
       affiliate = null;
     }
+    // ★ 订单口径经营补充（近7/30天销售额/客单价/退款取消/趋势/同店排名），失败不影响详情主体。
+    let orderPerformance = null;
+    try {
+      orderPerformance = await this.itemOrderPerformance(sid, iid);
+    } catch (error) {
+      orderPerformance = null;
+    }
     // ★ 以下三块只是把已入库的明细摊开（失败不影响详情主体）：
     let affiliateOrders = [];
     try {
@@ -2107,6 +2285,7 @@ class ProductManagementRepository {
       discounts,
       vouchers,
       affiliate,
+      orderPerformance,
       affiliateOrders,
       performanceDaily,
       adsCampaigns,

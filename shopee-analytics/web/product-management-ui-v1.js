@@ -1166,6 +1166,72 @@
         <p class="content-meta product-detail-perf-note">近7天销量 / 订单数来自官方订单接口（全渠道，不含已取消/未付款订单）；累计销量 / 浏览量 / 点赞数来自官方商品扩展信息（get_item_extra_info，平台累计口径）；联盟销量 / 订单 / 点击 / ROI / 预估佣金 / 买家数 / 新买家来自联盟营销（AMS）官方接口 get_product_performance（预估佣金为估算口径，不是结算金额；金额为店铺币种）；曝光 / 加购 / 转化率 / 访客 / 独立曝光 / 独立点击 / 搜索点击 / 跳失 / 卖家中心销量与销售额来自卖家中心导出（导入后才有数）。各口径独立，缺失显示「—」。</p>
       </section>` : '';
 
+    // ★ 经营表现补充口径：官方订单近7/30天汇总 + 联盟近30天成交补充 + 广告近7天汇总。
+    //   都是已入库数据现算，缺数据就是「—」；与上方各口径独立，不混算。
+    const orderPerf = item.orderPerformance;
+    const adsForPerf = item.ads;
+    const perfExtraSection = (orderPerf || (affiliate && affiliate.gmv !== null) || adsForPerf) ? `
+      <section class="product-detail-section">
+        <h3>经营表现 · 补充口径 <span class="content-meta">官方订单 / 联盟成交 / 广告 · 近7~30天</span></h3>
+        ${orderPerf ? `
+          <div class="product-detail-subhead">官方订单口径 <span class="content-meta">近30天 ${escapeHtml(orderPerf.window30Start ? orderPerf.window30Start.slice(5) : '')}~${escapeHtml(orderPerf.window30End ? orderPerf.window30End.slice(5) : '')} · 全渠道不含取消/未付款</span></div>
+          <div class="product-detail-facts">
+            ${detailFact('近7天销售额', factMoney(orderPerf.sales7))}
+            ${detailFact('近30天销量（件）', factNum(orderPerf.units30))}
+            ${detailFact('近30天订单数', factNum(orderPerf.orders30))}
+            ${detailFact('近30天销售额', factMoney(orderPerf.sales30))}
+            ${detailFact('近30天客单价', factMoney(orderPerf.aov30))}
+            ${detailFact('近30天件单价', factMoney(orderPerf.avgUnitPrice30))}
+            ${detailFact('取消件数', factNum(orderPerf.cancelled30))}
+            ${detailFact('取消率', pct(orderPerf.cancelRate30))}
+            ${detailFact('退货件数', factNum(orderPerf.returned30))}
+            ${detailFact('退款金额', factMoney(orderPerf.refund30))}
+            ${detailFact('退款率', pct(orderPerf.refundRate30))}
+            ${detailFact('促销订单占比', pct(orderPerf.promoRatio30))}
+            ${detailFact('折扣率', pct(orderPerf.discountRate30))}
+            ${detailFact('同店销售额排名', orderPerf.rank30 !== null && orderPerf.rank30 !== undefined ? `#${escapeHtml(String(orderPerf.rank30))}` : '—')}
+            ${detailFact('占店铺销售额', pct(orderPerf.share30))}
+          </div>
+          ${Array.isArray(orderPerf.daily) && orderPerf.daily.length ? `
+            <div class="product-detail-table-wrap"><table class="product-detail-sku-table">
+              <thead><tr><th>日期</th><th class="num">销量（件）</th><th class="num">销售额</th><th class="num">订单数</th></tr></thead>
+              <tbody>${orderPerf.daily.map(d => `<tr>
+                <td>${escapeHtml(d.date || '—')}</td>
+                <td class="num">${factNum(d.units)}</td>
+                <td class="num">${factMoney(d.sales)}</td>
+                <td class="num">${factNum(d.orders)}</td>
+              </tr>`).join('')}</tbody>
+            </table></div>` : ''}
+        ` : ''}
+        ${affiliate && affiliate.gmv !== null ? `
+          <div class="product-detail-subhead">联盟成交补充 <span class="content-meta">近30天 · 官方联盟转化明细</span></div>
+          <div class="product-detail-facts">
+            ${detailFact('联盟成交额（近30天）', factMoney(affiliate.gmv))}
+            ${detailFact('联盟退款金额（近30天）', factMoney(affiliate.refund))}
+            ${detailFact('联盟退款率（近30天）', pct(affiliate.refundRate))}
+            ${detailFact('联盟客单价（近30天）', factMoney(affiliate.aov))}
+            ${detailFact('联盟件单价（近30天）', factMoney(affiliate.avgUnitPrice))}
+            ${detailFact('联盟预估佣金率（近30天）', pct(affiliate.commissionRate))}
+            ${detailFact('带货达人数（近30天）', factNum(affiliate.affiliates))}
+            ${detailFact('已完成订单', factNum(affiliate.completed))}
+            ${detailFact('待结算订单', factNum(affiliate.pending))}
+            ${detailFact('取消/退款订单', factNum(affiliate.cancelled))}
+          </div>
+        ` : ''}
+        ${adsForPerf ? `
+          <div class="product-detail-subhead">广告汇总 <span class="content-meta">近7天 · 官方广告接口商品级</span></div>
+          <div class="product-detail-facts">
+            ${detailFact('广告花费', factMoney(adsForPerf.expense))}
+            ${detailFact('广告 GMV', factMoney(adsForPerf.broadGmv))}
+            ${detailFact('广告 ROAS', adsForPerf.roas !== null && adsForPerf.roas !== undefined ? escapeHtml(Number(adsForPerf.roas).toFixed(2)) : '—')}
+            ${detailFact('广告订单', factNum(adsForPerf.broadOrders))}
+            ${detailFact('广告成交件数', factNum(adsForPerf.broadUnits))}
+            ${detailFact('广告点击', factNum(adsForPerf.clicks))}
+          </div>
+        ` : ''}
+        <p class="content-meta product-detail-perf-note">订单口径来自官方订单接口（已排除取消/未付款订单），销售额按成交单价×净成交件数（扣取消与退货）计算，退款来自退货单，折扣率=1−实收销售额/原价销售额，同店排名与占比按该店近30天全部商品实收销售额计算；联盟口径来自官方联盟成交明细（近30天，预估佣金为估算值，不是结算金额）；广告口径来自官方广告接口商品级近7天汇总。各口径独立，缺失显示「—」。</p>
+      </section>` : '';
+
     // 商品绩效日趋势（AMS get_product_performance 逐日入库，最新在上）
     const perfDaily = Array.isArray(item.performanceDaily) ? item.performanceDaily : [];
     const perfDailySection = perfDaily.length ? `
@@ -1655,7 +1721,7 @@
     const reviewsCount = Number(detailComments.total) || 0;
     const detailTabs = [
       { id: 'overview', label: '概览', html: overviewSection },
-      { id: 'performance', label: '经营表现', html: perfSection + trafficVarSection + perfDailySection },
+      { id: 'performance', label: '经营表现', html: perfSection + perfExtraSection + trafficVarSection + perfDailySection },
       { id: 'ads', label: '广告投放', html: adsSection + adsCampaignSection + hourlySection + gmvSection + gmsDeletedSection },
       { id: 'marketing', label: '营销活动', count: marketingCount, html: promoSection + promotionsSection + discountSection + voucherSection },
       { id: 'affiliate', label: '联盟推广', html: affCampaignSection + openPerfSection + affiliateOrdersSection + reconcileSection },
