@@ -652,30 +652,26 @@
   /** 订单号 / 收货地址 / 物流信息 —— 后台第二块。 */
   function renderOrderInfoCard(data, shopName) {
     const logistics = data.logistics || { carrier: '', packages: [] };
+    const facts = [];
     const rows = [];
-    rows.push(`<div class="order-detail-row">
-        <span class="order-detail-row-label">订单号</span>
-        <span class="order-detail-row-value mono">${esc(data.orderSn || '—')}</span>
-      </div>`);
+    const fact = (label, valueHtml) => {
+      facts.push(`<div class="order-detail-fact">
+          <span class="order-detail-fact-label">${esc(label)}</span>
+          <span class="order-detail-fact-value">${valueHtml}</span>
+        </div>`);
+    };
+    // ★ 弹窗太长：首屏只留最常看的字段（两行网格），其余订单字段与物流轨迹默认折叠。
+    fact('订单号', `<span class="mono">${esc(data.orderSn || '—')}</span>`);
+    fact('店铺', esc(shopName || data.shopId || '—'));
+    // ★ 平台给的订单创建 / 更新时间（unix 秒）—— 后端早已返回 createTime / updateTime，
+    //   按平台原值转 UTC 显示，没给就写「—」。
+    fact('下单时间', esc(formatUnixDateTime(data.createTime)));
+    fact('更新时间', esc(formatUnixDateTime(data.updateTime)));
     // ★ 收货地址：平台接口有这个字段，但**我们故意不取**（个人资料）。
     //   写清楚是「未采集」，而不是「平台没返回」—— 两者不是一回事。
     rows.push(`<div class="order-detail-row">
         <span class="order-detail-row-label">收货地址</span>
         <span class="order-detail-row-value is-muted">未采集 —— 系统不采集买家个人地址</span>
-      </div>`);
-    rows.push(`<div class="order-detail-row">
-        <span class="order-detail-row-label">店铺</span>
-        <span class="order-detail-row-value">${esc(shopName || data.shopId || '—')}</span>
-      </div>`);
-    // ★ 平台给的订单创建 / 更新时间（unix 秒）—— 后端早已返回 createTime / updateTime，
-    //   弹窗以前没摆出来；按平台原值转 UTC 显示，没给就写「—」。
-    rows.push(`<div class="order-detail-row">
-        <span class="order-detail-row-label">下单时间</span>
-        <span class="order-detail-row-value">${esc(formatUnixDateTime(data.createTime))}</span>
-      </div>`);
-    rows.push(`<div class="order-detail-row">
-        <span class="order-detail-row-label">更新时间</span>
-        <span class="order-detail-row-value">${esc(formatUnixDateTime(data.updateTime))}</span>
       </div>`);
     // ★ 订单列表存档里已有、以前弹窗没摆出来的字段 —— 有值就照实显示。
     if (!isMissing(data.bookingSn)) {
@@ -778,14 +774,8 @@
     const fulfillmentFlag = data.fulfillmentFlag ? String(data.fulfillmentFlag) : '';
     const codText = data.cod === null || data.cod === undefined || data.cod === ''
       ? '' : (data.cod === true || String(data.cod) === 'true' ? '是（货到付款）' : '否');
-    rows.push(`<div class="order-detail-row">
-        <span class="order-detail-row-label">地区</span>
-        <span class="order-detail-row-value">${esc(regionText || '—')}</span>
-      </div>`);
-    rows.push(`<div class="order-detail-row">
-        <span class="order-detail-row-label">付款时间</span>
-        <span class="order-detail-row-value">${esc(payTimeText || '—')}</span>
-      </div>`);
+    fact('地区', esc(regionText || '—'));
+    fact('付款时间', esc(payTimeText || '—'));
     rows.push(`<div class="order-detail-row">
         <span class="order-detail-row-label">履约方式</span>
         <span class="order-detail-row-value">${esc(fulfillmentFlag || '—')}</span>
@@ -820,9 +810,13 @@
 
     const carrier = logistics.carrier || '';
     const packages = logistics.packages || [];
+    const hasLogistics = Boolean(carrier || packages.length);
     let logisticsHtml = '';
-    if (!carrier && !packages.length) {
-      logisticsHtml = '<span class="order-detail-row-value is-muted">未同步 —— 平台这次没有返回物流信息</span>';
+    if (!hasLogistics) {
+      rows.push(`<div class="order-detail-row">
+          <span class="order-detail-row-label">物流信息</span>
+          <span class="order-detail-row-value is-muted">未同步 —— 平台这次没有返回物流信息</span>
+        </div>`);
     } else {
       const packageLines = packages.map(pkg => {
         const parts = [
@@ -878,13 +872,28 @@
         </div>`;
     }
 
+    const extraFold = rows.length
+      ? `<details class="order-detail-more order-detail-info-more">
+          <summary>更多订单字段<span class="order-detail-more-meta">${rows.length} 项 · 收货地址、时效、运费、平台标记等</span></summary>
+          <div class="order-detail-more-body">${rows.join('')}</div>
+        </details>`
+      : '';
+    const logisticsBits = [];
+    if (carrier) logisticsBits.push(carrier);
+    if (packages.length) logisticsBits.push(`${packages.length} 个包裹`);
+    const packageStatus = packages.map(pkg => pkg.packageStatus).find(Boolean);
+    if (packageStatus) logisticsBits.push(packageStatus);
+    const logisticsFold = hasLogistics
+      ? `<details class="order-detail-more order-detail-logistics-fold">
+          <summary>物流信息<span class="order-detail-more-meta">${esc(logisticsBits.join(' · '))}</span></summary>
+          <div class="order-detail-more-body">${logisticsHtml}</div>
+        </details>`
+      : '';
     return `<section class="order-detail-card">
         <div class="order-detail-card-title">订单信息</div>
-        ${rows.join('')}
-        <div class="order-detail-row is-block">
-          <span class="order-detail-row-label">物流信息</span>
-          ${logisticsHtml}
-        </div>
+        <div class="order-detail-facts-grid">${facts.join('')}</div>
+        ${extraFold}
+        ${logisticsFold}
       </section>`;
   }
 
@@ -901,10 +910,14 @@
   function renderBuyerNote(data) {
     const note = String(data.buyerNote || '').trim();
     const fromList = String(data.messageToSeller || '').trim();
-    let body;
-    if (note) body = esc(note);
-    else if (fromList) body = esc(fromList);
-    else body = '<span class="order-detail-line-empty">买家没有留言，或平台未同步。</span>';
+    // ★ 没留言时不再占一张大卡片，压成一行 —— 弹窗少一块空白。
+    if (!note && !fromList) {
+      return `<section class="order-detail-card order-detail-inline-card">
+          <span class="order-detail-inline-label">买家留言</span>
+          <span class="order-detail-inline-value is-muted">买家没有留言，或平台未同步。</span>
+        </section>`;
+    }
+    const body = esc(note || fromList);
     const extra = note && fromList && note !== fromList
       ? `<p class="order-detail-note-extra">订单列表留言（message_to_seller）：${esc(fromList)}</p>`
       : '';
@@ -1064,18 +1077,22 @@
     }
     const extraFeeCount = extraFeeGroups.reduce((sum, group) => sum + group.rows.length, 0);
     const extraFeeBlock = extraFeeCount
-      ? `<details class="order-detail-more order-detail-fee-extra" open>
+      ? `<details class="order-detail-more order-detail-fee-extra">
           <summary>其余平台费用字段（${esc(String(extraFeeCount))} 项：商品成本、运费补贴、各类券、税费、保障、分期等）</summary>
-          ${extraFeeGroups.map(group => renderFeeLineList(group.rows, currency, { title: group.label })).join('')}
+          <div class="order-detail-more-body">${extraFeeGroups.map(group => renderFeeLineList(group.rows, currency, { title: group.label })).join('')}</div>
         </details>`
       : '';
 
+    const feeRows = pickFeeRows(rows, goodsKeys);
+    const incomeText = incomeValue === null ? '' : `${formatFeeMoney(incomeValue)}${currency ? ` ${esc(currency)}` : ''}`;
     const feeBlock = data.feeStatus && data.feeStatus.ok
-      ? renderFeeLineList(pickFeeRows(rows, goodsKeys), currency, {
-        highlight: incomeValue === null ? null : formatFeeMoney(incomeValue, currency),
-        highlightLabel: '预计订单收入',
-        title: '费用拆分（平台原始字段）',
-      })
+      ? `<details class="order-detail-more order-detail-fee-fold">
+          <summary>费用拆分（平台原始字段）<span class="order-detail-more-meta">${feeRows.length} 项${incomeText ? ` · 预计订单收入 ${esc(incomeText)}` : ''}</span></summary>
+          <div class="order-detail-more-body">${renderFeeLineList(feeRows, currency, {
+            highlight: incomeValue === null ? null : formatFeeMoney(incomeValue, currency),
+            highlightLabel: '预计订单收入',
+          })}</div>
+        </details>`
       : `<div class="order-detail-notice warn">
            <strong>费用明细未同步</strong>
            <p>${esc((data.feeStatus && data.feeStatus.reason) || '平台未返回费用数据')}</p>
@@ -1101,7 +1118,12 @@
     const picked = pickFeeRows(rows, ['total_adjustment_amount', 'seller_return_refund', 'drc_adjustable_refund']);
     let body = picked.length ? renderFeeLineList(picked, currency) : '';
     body += renderAdjustmentEntries(data.orderAdjustment);
-    if (!body) body = '<p class="order-detail-line-empty">平台没有返回调整记录。</p>';
+    if (!body) {
+      return `<section class="order-detail-card order-detail-empty-card">
+          <div class="order-detail-card-title">订单调整</div>
+          <p class="order-detail-line-empty">平台没有返回调整记录。</p>
+        </section>`;
+    }
     return `<section class="order-detail-card">
         <div class="order-detail-card-title">订单调整</div>
         ${body}
@@ -1140,11 +1162,16 @@
     const methods = Array.isArray(data.buyerPaymentMethods) && data.buyerPaymentMethods.length
       ? `<div class="order-detail-line"><span class="order-detail-line-label">支付方式列表<span class="order-fee-key">buyer_payment_methods_list</span></span><span class="order-detail-line-value">${esc(data.buyerPaymentMethods.join('、'))}</span></div>`
       : '';
+    const buyerRows = pickFeeRows(rows, buyerKeys);
+    const totalText = totalValue === null ? '' : `${formatFeeMoney(totalValue)}${currency ? ` ${esc(currency)}` : ''}`;
     const block = data.feeStatus && data.feeStatus.ok
-      ? renderFeeLineList(pickFeeRows(rows, buyerKeys), currency, {
-        highlight: totalValue === null ? null : formatFeeMoney(totalValue, currency),
-        highlightLabel: '买家付款合计',
-      })
+      ? `<details class="order-detail-more order-detail-buyer-fold">
+          <summary>买家付款明细<span class="order-detail-more-meta">${buyerRows.length} 项${totalText ? ` · 买家付款合计 ${esc(totalText)}` : ''}</span></summary>
+          <div class="order-detail-more-body">${renderFeeLineList(buyerRows, currency, {
+            highlight: totalValue === null ? null : formatFeeMoney(totalValue, currency),
+            highlightLabel: '买家付款合计',
+          })}</div>
+        </details>`
       : '<p class="order-detail-line-empty">费用明细未同步，暂不能列出买家付款明细。</p>';
     return `<section class="order-detail-card">
         <div class="order-detail-card-title">买家付款</div>
@@ -1194,10 +1221,10 @@
       });
     }
     const pushJsonBlock = (title, value) => {
-      blocks.push(`<div class="order-detail-structured">
-          <div class="order-detail-structured-title">${esc(title)}</div>
-          <pre class="order-detail-json">${esc(JSON.stringify(value, null, 2))}</pre>
-        </div>`);
+      blocks.push(`<details class="order-detail-more order-detail-json-fold">
+          <summary>${esc(title)}</summary>
+          <div class="order-detail-more-body"><pre class="order-detail-json">${esc(JSON.stringify(value, null, 2))}</pre></div>
+        </details>`);
     };
     if (data.invoiceData !== null && data.invoiceData !== undefined) {
       pushJsonBlock('发票信息（invoice_data）', data.invoiceData);

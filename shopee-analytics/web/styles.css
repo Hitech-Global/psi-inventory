@@ -4252,3 +4252,28 @@ span.product-thumb.is-empty::after{content:'';position:absolute;inset:0;backgrou
 .tiktok-table td.tiktok-product-title .product-thumb-link{float:left;margin:1px 8px 0 0}
 .tiktok-table td.tiktok-product-title .product-thumb{float:left;margin:1px 8px 0 0}
 .tiktok-table td.tiktok-product-title .tiktok-product-title-text{display:inline}
+
+/* ── 订单明细弹窗：首屏摘要 + 默认折叠（缩短纵向滚动；信息与原字段名不丢） ── */
+.order-detail-status{padding:9px 13px}
+.order-detail-facts-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:2px 14px;padding:1px 0 2px}
+.order-detail-fact{display:flex;flex-direction:column;gap:1px;min-width:0;padding:4px 0}
+.order-detail-fact-label{font-size:10px;color:#86868b;line-height:1.4}
+.order-detail-fact-value{font-size:11.5px;color:#101828;line-height:1.45;word-break:break-word}
+.order-detail-more>summary{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.order-detail-more-meta{font-size:10.5px;color:#a1a1a6;font-weight:400}
+.order-detail-more-body{padding-top:4px}
+.order-detail-info-more .order-detail-more-body>.order-detail-row:first-child{padding-top:0}
+.order-detail-info-more .order-detail-more-body>.order-detail-row:last-child{padding-bottom:0}
+.order-detail-inline-card{display:flex;align-items:baseline;gap:8px;padding:8px 13px;font-size:11px}
+.order-detail-inline-label{color:#86868b;flex:0 0 auto}
+.order-detail-inline-value{color:#101828;min-width:0;word-break:break-word}
+.order-detail-inline-value.is-muted{color:#a1a1a6}
+.order-detail-empty-card{padding:9px 13px}
+.order-detail-empty-card .order-detail-card-title{margin-bottom:3px}
+.order-detail-empty-card .order-detail-line-empty{margin:0}
+.order-detail-json-fold .order-detail-json{max-height:220px}
+.order-detail-fee-extra summary{line-height:1.5}
+.order-detail-fee-extra .order-detail-section-title:first-child{margin-top:7px}
+.order-detail-final{padding:9px 13px}
+.order-detail-final-amount{font-size:17px}
+.order-detail-logistics-fold .order-detail-logistics{margin-top:0}
