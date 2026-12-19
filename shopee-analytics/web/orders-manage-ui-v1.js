@@ -141,6 +141,8 @@
 
   // 弹窗明细表复用 ERP 退货表（renderErpReturnsInto）的列与排版：
   // 国家 / 店铺 / 退货单 / 订单 / 状态 / 原因 / 退款金额 / 退货商品 / 申请更新。
+  // 列宽按内容分配：订单号/物流、原因、商品名有稳定空间，短列不抢宽度。
+  const RETURNS_MODAL_COL_WIDTHS = [112, 150, 220, 84, 190, 140, 260, 110];
   const RETURNS_MODAL_TABLE_HEAD = [
     '国家', '店铺', '退货单 / 订单', '状态', '原因', '退款金额', '退货商品', '申请 / 更新',
   ].map(label => `<th scope="col">${label}</th>`).join('');
@@ -166,7 +168,9 @@
       body.innerHTML = '<div class="order-detail-empty">退货明细组件未加载，请刷新页面后重试。</div>';
       return;
     }
+    const colgroup = `<colgroup>${RETURNS_MODAL_COL_WIDTHS.map(width => `<col style="width:${width}px">`).join('')}</colgroup>`;
     body.innerHTML = `<div class="order-returns-table-wrap apps-table-wrap"><table class="apps-table">`
+      + colgroup
       + `<thead><tr>${RETURNS_MODAL_TABLE_HEAD}</tr></thead>`
       + `<tbody id="orderReturnsRows"></tbody></table></div>`;
     window.renderErpReturnsInto({

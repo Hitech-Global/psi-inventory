@@ -4060,10 +4060,29 @@ body[data-density="comfortable"] .view-section .panel{margin-bottom:14px}
 
 /* ── 订单退货明细弹窗（点卡片「查看退货明细」/ 订单明细表「退货 N 笔」）── */
 .order-returns-modal{width:min(1180px,96vw)}
-/* 弹窗内退货明细表：复用 ERP 退货表样式，宽度不够时横向滚动 */
-.order-returns-table-wrap{max-height:none}
-.order-returns-modal .apps-table{min-width:1000px}
-.order-returns-modal .apps-table tbody td{vertical-align:top}
+/* 退货明细弹窗：按内容分配列宽，长文本正常换行不溢出不叠字；窄屏横向滚动 */
+.order-returns-modal{width:min(1360px,96vw)}
+.order-returns-modal .panel-head{padding:16px 20px 13px;border-bottom:1px solid #ececef}
+.order-returns-modal .order-detail-body{padding:14px 20px 18px;max-height:calc(100vh - 180px)}
+.order-returns-modal .order-returns-table-wrap{max-height:none}
+.order-returns-modal .apps-table{min-width:1266px}
+.order-returns-modal .apps-table thead th{padding:10px 12px;white-space:nowrap}
+.order-returns-modal .apps-table thead th::before,
+.order-returns-modal .apps-table thead th::after{content:none!important}
+.order-returns-modal .apps-table tbody td{padding:12px;vertical-align:top;white-space:normal;overflow-wrap:break-word;line-height:1.45}
+.order-returns-modal .erp-cell-stack{gap:3px;min-width:0}
+.order-returns-modal .erp-cell-stack small{line-height:1.45;white-space:normal}
+.order-returns-modal .erp-note-clamp,
+.order-returns-modal .erp-note-toggle{max-width:none}
+.order-returns-modal .erp-pill{white-space:nowrap}
+.order-returns-modal .fx-original{display:block;margin-left:0;white-space:nowrap}
+.order-returns-modal .erp-return-items{gap:8px}
+.order-returns-modal .erp-return-item{gap:3px 8px;line-height:1.45}
+.order-returns-modal .erp-return-item + .erp-return-item{padding-top:8px;border-top:1px dashed #ececef}
+.order-returns-modal .erp-return-item strong{flex:0 0 100%;line-height:1.4;font-weight:600}
+.order-returns-modal .erp-return-item small,
+.order-returns-modal .erp-return-item span,
+.order-returns-modal .erp-return-item em{white-space:nowrap}
 
 /* 订单统计 · 订单明细表「状态」列里的退货状态标签（点击看该订单退货明细） */
 .orders-status-cell .orders-return-pill{margin-left:5px}

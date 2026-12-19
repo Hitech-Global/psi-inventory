@@ -73,6 +73,10 @@ test('退货明细弹窗读取 /order-returns 的 returns 字段（而非空 row
     assert.ok(html.includes(`<th scope="col">${label}</th>`), `弹窗表头缺少 ${label}`);
   }
   assert.match(html, /<tbody id="orderReturnsRows"><\/tbody>/);
+  // 列宽按内容分配（8 列总和 = 表格最小宽度 1266）。
+  const widths = [...html.matchAll(/<col style="width:(\d+)px">/g)].map(m => Number(m[1]));
+  assert.deepEqual(widths, [112, 150, 220, 84, 190, 140, 260, 110]);
+  assert.equal(widths.reduce((a, b) => a + b, 0), 1266);
   // 精确过滤后交给 ERP 表格渲染器：只含本订单 R-1，相似订单号 R-2 被剔除。
   assert.equal(rendered.length, 1, '应调用一次 ERP 退货表渲染器');
   assert.equal(rendered[0].options.standalone, true);
@@ -84,8 +88,17 @@ test('退货明细弹窗读取 /order-returns 的 returns 字段（而非空 row
   assert.match(nodes.get('#orderReturnsSource').textContent, /共关联 1 笔退货退款/);
 });
 
+test('弹窗样式：单元格换行、列宽与弹窗宽度约束齐全', () => {
+  const css = read('web/styles.css');
+  assert.match(css, /\.order-returns-modal\{width:min\(1360px,96vw\)\}/);
+  assert.match(css, /\.order-returns-modal \.apps-table\{min-width:1266px\}/);
+  assert.match(css, /\.order-returns-modal \.apps-table tbody td\{[^}]*white-space:normal/);
+  assert.match(css, /\.order-returns-modal \.apps-table tbody td\{[^}]*vertical-align:top/);
+  assert.match(css, /\.order-returns-modal \.erp-return-item strong\{flex:0 0 100%/);
+});
+
 test('首页引用的订单管理脚本版本已更新', () => {
   const html = read('web/index.html');
-  assert.match(html, /orders-manage-ui-v1\.js\?v=20261219-return-modal-table/);
+  assert.match(html, /orders-manage-ui-v1\.js\?v=20261219-return-modal-layout/);
   assert.match(read('web/orders-manage-ui-v1.js'), /data\.returns \|\| data\.rows/);
 });
