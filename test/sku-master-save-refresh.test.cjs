@@ -56,7 +56,7 @@ function cacheHarness(){
     const begin=app.indexOf('let _skuLoadSeq=0;');
     const end=app.indexOf('\nfunction toggleAllSku(',begin);
     assert(begin>=0&&end>begin);
-    const source=app.slice(begin,end);
+    const source=app.slice(app.indexOf('function skuConnText('),app.indexOf('async function renderSKUs(){'))+'\n'+app.slice(begin,end);
     const table={innerHTML:''};
     const stubs={};
     const document={getElementById:id=>id==='sku-table'?table:stubs[id]||null};
@@ -65,7 +65,7 @@ function cacheHarness(){
     const oldData=[{id:'id-1',sku_code:'SKU-1',product_name:'Old',status:'normal',lifecycle_status:'stable'}];
     const newData=[{id:'id-1',sku_code:'SKU-1',product_name:'Updated',status:'normal',lifecycle_status:'stable'}];
     const context={
-      document,window,URLSearchParams,
+      SkuConnectivity:require('../assets/sku-connectivity'),document,window,URLSearchParams,
       api:async url=>{calls.push('api '+url);return oldData;},
       apiRaw:async url=>{calls.push('apiRaw '+url);return newData;},
       t:(_key,fallback)=>fallback,
