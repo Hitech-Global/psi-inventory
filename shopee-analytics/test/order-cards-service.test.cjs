@@ -31,7 +31,7 @@ for (const id of [
 ]) {
   assert.ok(html.includes(`id="${id}"`), `index.html 缺少 #${id}`);
 }
-assert.match(html, /<script src="\/orders-manage-ui-v1\.js\?v=20261218-return-modal" defer><\/script>/, '缺少订单管理 UI 脚本或缓存版本');
+assert.match(html, /<script src="\/orders-manage-ui-v1\.js\?v=20261219-return-modal-data" defer><\/script>/, '缺少订单管理 UI 脚本或缓存版本');
 assert.match(insights, /window\.OrdersManage\?\.load\(\)/, '筛选刷新未触发订单管理模块');
 assert.match(router, /router\.get\('\/orders\/cards'/, '缺少订单卡片接口');
 assert.match(router, /buildOrderCard\(row\)/, '订单卡片接口未使用归一化函数');

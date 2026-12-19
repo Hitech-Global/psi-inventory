@@ -208,9 +208,11 @@
       }
       const data = await response.json();
       if (seq !== RETURNS_SEQ.value) return; // 期间又点了别的订单，丢弃过期响应
+      // 接口返回体是 { returns, pagination, ... }（不是 rows）；兼容两种字段名。
       // 接口按关键词模糊匹配，可能混入订单号相似的其它单；精确过滤到本订单。
+      const allRows = (data && (data.returns || data.rows)) || [];
       const exact = Object.assign({}, data, {
-        rows: ((data && data.rows) || []).filter(row => String(row.orderSn || '') === String(orderSn)),
+        rows: allRows.filter(row => String((row && row.orderSn) || '') === String(orderSn)),
       });
       renderReturnsModal(exact, orderSn);
     } catch (error) {
