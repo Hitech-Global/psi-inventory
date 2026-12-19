@@ -757,9 +757,9 @@
 
     const currency = details.currency || '';
     const paidTotals = details.totals && details.totals.paid;
-    const gmvTotals = details.totals && details.totals.gmvMax;
+    const gmvMaxMetrics = details.totals && details.totals.gmvMax;
     const paidTotalsHasData = adsHasAnyMetric(paidTotals, ADS_PAID_METRICS.map(m => m.key));
-    const gmvTotalsHasData = adsHasAnyMetric(gmvTotals, ['spend', 'grossRevenue', 'orders']);
+    const gmvMaxMetricsHasData = adsHasAnyMetric(gmvMaxMetrics, ['spend', 'grossRevenue', 'orders']);
 
     // 顶部汇总卡片：两套口径分开标。
     const cards = [
@@ -777,12 +777,12 @@
       },
       {
         label: '平台归因 GMV',
-        valueHtml: details.currencyMixed ? MISSING : fxMoneyHtml(gmvTotals && gmvTotals.grossRevenue, currency, gmvTotals && gmvTotals.grossRevenueCny),
+        valueHtml: details.currencyMixed ? MISSING : fxMoneyHtml(gmvMaxMetrics && gmvMaxMetrics.grossRevenue, currency, gmvMaxMetrics && gmvMaxMetrics.grossRevenueCny),
         hint: 'GMV Max · 含自然流量',
       },
       {
         label: '平台归因 ROAS',
-        value: details.currencyMixed ? MISSING : formatNumber(gmvTotals && gmvTotals.roas),
+        value: details.currencyMixed ? MISSING : formatNumber(gmvMaxMetrics && gmvMaxMetrics.roas),
         hint: '归因 GMV ÷ GMV Max 花费',
       },
     ];
@@ -803,7 +803,7 @@
       summaryHtml += '<div class="tiktok-ads-sub">区间汇总 · 平台归因口径（GMV Max，全部广告账户）</div>';
       summaryHtml += adsGmvTotalsTableHtml(
         `平台归因 · ${formatDate(details.startDate)} ~ ${formatDate(details.endDate)}`,
-        gmvTotalsHasData ? gmvTotals : null,
+        gmvMaxMetricsHasData ? gmvMaxMetrics : null,
         currency,
         '这个区间没有 GMV Max（平台归因）数据。',
       );
