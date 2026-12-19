@@ -30,6 +30,14 @@
   // 只看有退货退款记录的订单（订单明细表头的「只看退货退款」开关）。
   let returnsOnly = false;
   let loading = false;
+  // 订单明细弹窗当前页签（弹窗内不同信息板块分页签展示，避免一屏铺太长、表格互相挤压）。
+  let activeDetailTab = 'overview';
+  const DETAIL_TABS = [
+    { key: 'overview', label: '概览' },
+    { key: 'goods', label: '商品明细' },
+    { key: 'fees', label: '费用与付款' },
+    { key: 'raw', label: '原始数据' },
+  ];
 
   function isMissing(value) {
     return value === null || value === undefined || value === '';
@@ -969,51 +977,49 @@
       </div>`;
   }
 
-  /** 商品级附加字段：售后/取消件数、重量、逐项附加费用、促销活动。 */
+  /**
+   * 商品级附加字段：售后/取消件数、重量、逐项附加费用、促销活动。
+   *
+   * ★ 以前是一张 **15 列宽表** —— 列被压到 60~90px 宽，
+   *   表头「金币抵扣 / BCRS 押金 / 促销活动 / 行项目 ID」被挤成竖排，
+   *   金额和促销文本互相重叠（用户截图）。现在改成「每个商品一张卡片 +
+   *   字段网格」：一屏只读一个商品时不用横向滚动，字段名和值各占一行，不再叠字。
+   *   原字段名与值全部保留（含「其他平台字段」的 key=value 原文）。
+   */
   function renderItemExtras(items, currency) {
     if (!items.length) return '';
-    const rows = items.map(item => (
-      `<tr>
-         <td><div class="order-detail-item-text"><strong title="${esc(item.name)}">${esc(item.name)}</strong>${item.modelSku || item.itemSku ? `<small>${esc(item.modelSku || item.itemSku)}</small>` : ''}</div></td>
-         <td class="num">${esc(plainCell(item.returnedQty))}</td>
-         <td class="num">${esc(plainCell(item.returnRequestedQty))}</td>
-         <td class="num">${esc(plainCell(item.cancelledQty))}</td>
-         <td class="num">${esc(plainCell(item.weight))}</td>
-         <td class="num">${moneyCell(item.sellerOrderProcessingFee, currency, item.sellerOrderProcessingFeeCny)}</td>
-         <td class="num">${moneyCell(item.discountFromCoin, currency, item.discountFromCoinCny)}</td>
-         <td class="num">${moneyCell(item.bcrsDeposit, currency, item.bcrsDepositCny)}</td>
-         <td class="num">${moneyCell(item.buyerPaidExtendedWarranty, currency, item.buyerPaidExtendedWarrantyCny)}</td>
-         <td class="num">${moneyCell(item.installationFeePaidByBuyer, currency, item.installationFeePaidByBuyerCny)}</td>
-         <td>${esc(promotionText(item.promotionList) || '—')}</td>
-         <td class="mono">${esc(isMissing(item.lineItemId) ? '—' : String(item.lineItemId))}</td>
-         <td class="mono">${esc(isMissing(item.orderItemId) ? '—' : String(item.orderItemId))}</td>
-         <td>${isMissing(item.isMainItem) ? '—' : (flagOn(item.isMainItem) ? '是' : '否')}</td>
-         <td>${esc(extraFieldsText(item.otherFields))}</td>
-       </tr>`
-    )).join('');
+    const cards = items.map(item => {
+      const thumb = item.imageUrl
+        ? `<img class="order-detail-item-thumb" src="${esc(item.imageUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`
+        : '';
+      const sku = item.modelSku || item.itemSku || '';
+      const facts = [
+        ['已退', plainCell(item.returnedQty)],
+        ['退货申请', plainCell(item.returnRequestedQty)],
+        ['取消', plainCell(item.cancelledQty)],
+        ['重量', plainCell(item.weight)],
+        ['订单处理费', moneyCell(item.sellerOrderProcessingFee, currency, item.sellerOrderProcessingFeeCny)],
+        ['金币抵扣', moneyCell(item.discountFromCoin, currency, item.discountFromCoinCny)],
+        ['BCRS 押金', moneyCell(item.bcrsDeposit, currency, item.bcrsDepositCny)],
+        ['延保费用', moneyCell(item.buyerPaidExtendedWarranty, currency, item.buyerPaidExtendedWarrantyCny)],
+        ['安装费', moneyCell(item.installationFeePaidByBuyer, currency, item.installationFeePaidByBuyerCny)],
+        ['促销活动', esc(promotionText(item.promotionList) || '—')],
+        ['行项目 ID', `<span class="mono">${esc(isMissing(item.lineItemId) ? '—' : String(item.lineItemId))}</span>`],
+        ['订单行 ID', `<span class="mono">${esc(isMissing(item.orderItemId) ? '—' : String(item.orderItemId))}</span>`],
+        ['主商品', esc(isMissing(item.isMainItem) ? '—' : (flagOn(item.isMainItem) ? '是' : '否'))],
+      ].map(([label, value]) => `<div class="order-detail-extra-fact"><span class="order-detail-extra-label">${esc(label)}</span><span class="order-detail-extra-value">${value}</span></div>`).join('');
+      const other = esc(extraFieldsText(item.otherFields));
+      return `<div class="order-detail-extra-card">
+          <div class="order-detail-extra-head">
+            ${thumb}
+            <div class="order-detail-item-text"><strong title="${esc(item.name)}">${esc(item.name)}</strong>${sku ? `<small>${esc(sku)}</small>` : ''}</div>
+          </div>
+          <div class="order-detail-extra-grid">${facts}</div>
+          <div class="order-detail-extra-other"><span class="order-detail-extra-label">其他平台字段</span><span class="order-detail-extra-value mono">${other}</span></div>
+        </div>`;
+    }).join('');
     return `<div class="order-detail-section-title">商品级售后与附加费用（平台原始字段）</div>
-      <div class="order-detail-table-wrap">
-        <table class="order-detail-subtable" data-no-sort>
-          <thead><tr>
-            <th scope="col" data-no-sort>商品 / SKU</th>
-            <th scope="col" data-no-sort class="num">已退</th>
-            <th scope="col" data-no-sort class="num">退货申请</th>
-            <th scope="col" data-no-sort class="num">取消</th>
-            <th scope="col" data-no-sort class="num">重量</th>
-            <th scope="col" data-no-sort class="num">订单处理费</th>
-            <th scope="col" data-no-sort class="num">金币抵扣</th>
-            <th scope="col" data-no-sort class="num">BCRS 押金</th>
-            <th scope="col" data-no-sort class="num">延保费用</th>
-            <th scope="col" data-no-sort class="num">安装费</th>
-            <th scope="col" data-no-sort>促销活动</th>
-            <th scope="col" data-no-sort>行项目 ID</th>
-            <th scope="col" data-no-sort>订单行 ID</th>
-            <th scope="col" data-no-sort>主商品</th>
-            <th scope="col" data-no-sort>其他平台字段</th>
-          </tr></thead>
-          <tbody>${rows}</tbody>
-        </table>
-      </div>`;
+      <div class="order-detail-extra-list">${cards}</div>`;
   }
 
   /** 订单调整明细（escrow 的 order_adjustment 数组）。 */
@@ -1100,14 +1106,28 @@
          </div>`;
 
     return `<section class="order-detail-card">
-        <div class="order-detail-card-title">付款信息</div>
-        ${renderItemsCompact(data.items || [], currency)}
+        <div class="order-detail-card-title">费用明细</div>
         ${feeBlock}
         ${extraFeeBlock}
-        <details class="order-detail-more">
-          <summary>完整商品明细（逐项价格、折扣、佣金、售后与附加费用）</summary>
-          ${renderItems(data.items || [], currency)}
-          ${renderItemExtras(data.items || [], currency)}
+      </section>`;
+  }
+
+  /**
+   * 商品明细板块：窄表（商品 / 单价 / 数量）+ 默认收起的完整逐项宽表与售后附加费用卡片。
+   * ★ 商品窄表与费用拆分分属两个页签 —— 以前都塞在「付款信息」一张卡里，
+   *   点开就是商品 + 费用 + 宽表 + 附加字段四段叠着，弹窗越拉越长。
+   */
+  function renderGoodsPanel(data, currency) {
+    const items = data.items || [];
+    return `<section class="order-detail-card">
+        <div class="order-detail-card-title">商品明细</div>
+        ${renderItemsCompact(items, currency)}
+        <details class="order-detail-more order-detail-items-fold">
+          <summary>完整商品明细（逐项价格、折扣、佣金、售后与附加费用）<span class="order-detail-more-meta">${items.length} 件商品</span></summary>
+          <div class="order-detail-more-body">
+            ${renderItems(items, currency)}
+            ${renderItemExtras(items, currency)}
+          </div>
         </details>
       </section>`;
   }
@@ -1250,6 +1270,29 @@
       </section>`;
   }
 
+  /** 切换订单明细弹窗页签：只切显示，不重新取数（所有板块内容已渲染在 DOM 里）。 */
+  function setDetailTab(key) {
+    if (!DETAIL_TABS.some(tab => tab.key === key)) return;
+    activeDetailTab = key;
+    const body = document.querySelector('#orderDetailBody');
+    if (!body || typeof body.querySelectorAll !== 'function') return;
+    const tabs = body.querySelectorAll('[data-od-tab]');
+    const panes = body.querySelectorAll('[data-od-pane]');
+    for (const tab of tabs) {
+      const on = tab && tab.dataset && tab.dataset.odTab === key;
+      if (tab && tab.classList && typeof tab.classList.toggle === 'function') tab.classList.toggle('is-active', on);
+      if (tab && typeof tab.setAttribute === 'function') {
+        tab.setAttribute('aria-selected', on ? 'true' : 'false');
+        tab.setAttribute('tabindex', on ? '0' : '-1');
+      }
+    }
+    for (const pane of panes) {
+      const on = pane && pane.dataset && pane.dataset.odPane === key;
+      if (pane && pane.classList && typeof pane.classList.toggle === 'function') pane.classList.toggle('is-active', on);
+      if (pane) pane.hidden = !on;
+    }
+  }
+
   function renderOrderDetail(data, shopName) {
     const body = document.querySelector('#orderDetailBody');
     const title = document.querySelector('#orderDetailTitle');
@@ -1259,6 +1302,7 @@
     currentDetailShopName = shopName || '';
     const currency = data.currency || '';
     const fee = data.feeStatus || {};
+    const items = data.items || [];
     if (title) title.textContent = `订单明细 · ${data.orderSn || ''}`;
     if (source) {
       // ★ 这份费用是**每日抓取存下来的**，还是此刻现抓的 ——
@@ -1271,25 +1315,43 @@
         : `费用来源：Shopee ERP ${fee.source || ''} · 本次未取到数据`;
     }
 
-    // ★ 按 Shopee 后台订单详情页的排法：状态 → 订单信息 → 买家 → 留言
-    //   → 付款信息 → 订单调整 → 最终金额 → 买家付款。
-    let html = renderOrderStatusPanel(data);
-    html += renderOrderInfoCard(data, shopName);
-    html += renderBuyerCard(data);
-    html += renderBuyerNote(data);
-    html += renderPaymentInfo(data, currency);
-    html += renderOrderAdjustment(data, currency);
-    html += renderFinalAmount(data, currency);
-    html += renderBuyerPayment(data, currency);
-    html += renderStructuredExtras(data);
+    // ★ 各板块调用顺序保持 Shopee 后台那一套：
+    //   状态 → 订单信息 → 买家 → 买家留言 → 付款信息（费用）→ 订单调整
+    //   → 最终金额 → 买家付款；只是按页签分组展示，不再一屏从上铺到下。
+    //   ★ 拿不到的一律写「未同步」并说明原因 —— 不留空，也不编。
+    const statusHtml = renderOrderStatusPanel(data);
+    const infoHtml = renderOrderInfoCard(data, shopName);
+    const buyerHtml = renderBuyerCard(data);
+    const noteHtml = renderBuyerNote(data);
+    const goodsHtml = renderGoodsPanel(data, currency);
+    const paymentHtml = renderPaymentInfo(data, currency);
+    const adjustmentHtml = renderOrderAdjustment(data, currency);
+    const finalHtml = renderFinalAmount(data, currency);
+    const buyerPaymentHtml = renderBuyerPayment(data, currency);
+    const rawHtml = renderStructuredExtras(data);
 
     // ★ 后台那一页上有「取消订单」「写备注」「订单历史」这类东西 ——
     //   本系统是只读的，不提供改单的操作，也没有订单历史的存档，
     //   所以这里说清楚「为什么没有」，而不是让读者以为漏了。
-    html += `<p class="order-detail-readonly-note">本系统只读：这里只呈现平台返回的数据，
+    const readonlyNote = `<p class="order-detail-readonly-note">本系统只读：这里只呈现平台返回的数据，
       不提供取消订单、写备注这类改单操作，也没有订单历史存档。</p>`;
-    html += `<div class="order-detail-footnote">以上数字均为 Shopee 接口本次实时返回的原始字段值：系统未做估算、未用费率反推、未用其它日期或其它订单的数据填充。平台未提供的字段显示为「—」，值为 0 是平台给的真值。金额单位：${esc(currency || '平台未给出币种')}。</div>`;
-    body.innerHTML = html;
+    const footnote = `<div class="order-detail-footnote">以上数字均为 Shopee 接口本次实时返回的原始字段值：系统未做估算、未用费率反推、未用其它日期或其它订单的数据填充。平台未提供的字段显示为「—」，值为 0 是平台给的真值。金额单位：${esc(currency || '平台未给出币种')}。</div>`;
+
+    const tabKey = DETAIL_TABS.some(tab => tab.key === activeDetailTab) ? activeDetailTab : 'overview';
+    const panes = [
+      { key: 'overview', html: statusHtml + infoHtml + buyerHtml + noteHtml + finalHtml },
+      { key: 'goods', html: goodsHtml },
+      { key: 'fees', html: paymentHtml + adjustmentHtml + buyerPaymentHtml },
+      { key: 'raw', html: rawHtml + readonlyNote + footnote },
+    ];
+    const badgeFor = key => (key === 'goods' && items.length
+      ? `<span class="order-detail-tab-badge">${esc(String(items.length))}</span>` : '');
+    const tabBar = `<div class="order-detail-tabs" role="tablist" aria-label="订单明细板块">${DETAIL_TABS.map(tab => {
+      const on = tab.key === tabKey;
+      return `<button type="button" class="order-detail-tab${on ? ' is-active' : ''}" role="tab" id="odTab-${tab.key}" aria-controls="odPane-${tab.key}" aria-selected="${on ? 'true' : 'false'}" tabindex="${on ? '0' : '-1'}" data-od-tab="${tab.key}">${esc(tab.label)}${badgeFor(tab.key)}</button>`;
+    }).join('')}</div>`;
+    const panesHtml = panes.map(pane => `<div class="order-detail-pane" role="tabpanel" id="odPane-${pane.key}" aria-labelledby="odTab-${pane.key}" data-od-pane="${pane.key}"${pane.key === tabKey ? '' : ' hidden'}>${pane.html}</div>`).join('');
+    body.innerHTML = tabBar + panesHtml;
   }
 
   function closeOrderDetail() {
@@ -1367,7 +1429,7 @@
 
   window.ShopeeOrders = {
     render, rerender, loadList, setPage, setPageSize, resetStatusFilter,
-    openOrderDetail, closeOrderDetail, renderOrderDetail,
+    openOrderDetail, closeOrderDetail, renderOrderDetail, setDetailTab,
     toggleReturnsOnly, markReturnsOnly,
   };
   window.addEventListener('load', () => {
@@ -1396,6 +1458,28 @@
       openOrderDetail(button.dataset.shopId, button.dataset.orderSn, button.dataset.shopName);
     });
     document.querySelector('#closeOrderDetailBtn')?.addEventListener('click', closeOrderDetail);
+    // ★ 页签切换走事件委托：弹窗 body 每次渲染都会重写 innerHTML，绑在容器上才不会被冲掉。
+    document.querySelector('#orderDetailBody')?.addEventListener('click', event => {
+      const tab = event.target && typeof event.target.closest === 'function'
+        ? event.target.closest('[data-od-tab]')
+        : null;
+      if (tab && tab.dataset) setDetailTab(tab.dataset.odTab);
+    });
+    document.querySelector('#orderDetailBody')?.addEventListener('keydown', event => {
+      const tab = event.target && typeof event.target.closest === 'function'
+        ? event.target.closest('[data-od-tab]')
+        : null;
+      if (!tab || !tab.dataset) return;
+      if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+      const keys = DETAIL_TABS.map(item => item.key);
+      const at = keys.indexOf(tab.dataset.odTab);
+      if (at < 0) return;
+      event.preventDefault();
+      const nextKey = keys[(at + (event.key === 'ArrowRight' ? 1 : -1) + keys.length) % keys.length];
+      setDetailTab(nextKey);
+      const nextTab = document.querySelector(`#orderDetailBody [data-od-tab="${nextKey}"]`);
+      if (nextTab && typeof nextTab.focus === 'function') nextTab.focus();
+    });
     document.querySelector('#orderDetailModal')?.addEventListener('click', event => {
       if (event.target === event.currentTarget) closeOrderDetail();
     });
