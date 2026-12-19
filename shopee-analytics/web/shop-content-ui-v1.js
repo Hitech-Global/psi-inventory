@@ -2093,8 +2093,6 @@
     if (next) next.disabled = validationState.page >= pages;
     const sizeHost = document.querySelector('#contentAffiliateValidationPageSize');
     if (sizeHost) sizeHost.textContent = `每页 ${validationState.size} 行`;
-    const reset = document.querySelector('#contentValidationReset');
-    if (reset) reset.classList.toggle('hidden', !validationState.validationId);
     const filters = [];
     if (validationState.validationId) filters.push(`账单 ${validationState.validationId}`);
     if (validationState.q) filters.push(`搜索「${validationState.q}」`);
@@ -2104,9 +2102,9 @@
         : '';
     }
     if (!validationState.rows.length) {
-      const message = (validationState.q || validationState.validationId)
-        ? '没有符合筛选条件的对账明细。'
-        : '还没有结算对账明细。授权 Affiliate Marketing 应用并同步月度结算账单后，这里会显示每张账单的逐单明细。';
+      const message = validationState.q
+        ? '没有符合搜索条件的对账明细。'
+        : '这张账单还没有逐单对账明细。同步结算账单报告后，这里会显示每一笔订单与商品行。';
       body.innerHTML = `<tr><td class="empty" colspan="${cols.length}">${escapeHtml(message)}</td></tr>`;
       return;
     }
@@ -2178,20 +2176,66 @@
       });
   }
 
+  function openValidationReport(trigger) {
+    const modal = document.querySelector('#validationReportModal');
+    if (!modal) return;
+    const validationId = historyAttribute(trigger, 'data-validation-id');
+    const shopId = historyAttribute(trigger, 'data-validation-shop');
+    if (!validationId) return;
+    const bills = current && Array.isArray(current.affiliateValidationBills) ? current.affiliateValidationBills : [];
+    const bill = bills.find(candidate => String(candidate.validationId == null ? '' : candidate.validationId) === validationId
+      && (!shopId || String(candidate.shopId == null ? '' : candidate.shopId) === shopId));
+    const title = document.querySelector('#validationReportModalTitle');
+    const sub = document.querySelector('#validationReportModalSub');
+    if (title) {
+      title.textContent = bill && bill.validationMonth
+        ? `结算对账明细 · ${validationMonthLabel(bill.validationMonth)}`
+        : '结算对账明细';
+    }
+    if (sub) {
+      const parts = [];
+      if (bill) {
+        if (bill.shopId != null) parts.push(shopTitle(bill.shopId));
+        parts.push(`账单 ${bill.validationId}`);
+        parts.push(`对账明细 ${billReportLabel(bill)}`);
+      } else {
+        parts.push(`账单 ${validationId}`);
+      }
+      parts.push('逐订单 × 商品行；金额为原币与折人民币');
+      sub.textContent = parts.join(' · ');
+    }
+    validationState.page = 1;
+    validationState.size = 50;
+    validationState.q = '';
+    validationState.validationId = validationId;
+    validationState.shopId = shopId || null;
+    validationState.rows = [];
+    validationState.total = 0;
+    validationState.seq += 1;
+    const search = document.querySelector('#contentValidationSearch');
+    if (search && 'value' in search) search.value = '';
+    const body = document.querySelector('#contentAffiliateValidationBody');
+    if (body) body.innerHTML = '<tr><td class="empty">加载中…</td></tr>';
+    const meta = document.querySelector('#contentAffiliateValidationMeta');
+    if (meta) meta.textContent = '加载中…';
+    modal.classList.remove('hidden');
+    loadValidationReport({ page: 1 });
+  }
+
+  function closeValidationReport() {
+    const modal = document.querySelector('#validationReportModal');
+    if (modal) modal.classList.add('hidden');
+  }
+
   function bindValidationControls() {
     if (validationControlsBound) return;
     validationControlsBound = true;
     document.querySelector('#contentAffiliateValidationPrev')?.addEventListener('click', () => {
-      if (validationState.page > 1) loadValidationReport({ page: validationState.page - 1 });
+      if (validationState.page > 1 && validationState.validationId) loadValidationReport({ page: validationState.page - 1 });
     });
     document.querySelector('#contentAffiliateValidationNext')?.addEventListener('click', () => {
       const pages = Math.max(1, Math.ceil((validationState.total || 0) / validationState.size));
-      if (validationState.page < pages) loadValidationReport({ page: validationState.page + 1 });
-    });
-    document.querySelector('#contentValidationReset')?.addEventListener('click', () => {
-      const search = document.querySelector('#contentValidationSearch');
-      if (search && 'value' in search) search.value = '';
-      loadValidationReport({ page: 1, q: '', validationId: null, shopId: null });
+      if (validationState.page < pages && validationState.validationId) loadValidationReport({ page: validationState.page + 1 });
     });
     const search = document.querySelector('#contentValidationSearch');
     if (search) {
@@ -2199,7 +2243,7 @@
         if (validationSearchTimer) clearTimeout(validationSearchTimer);
         validationSearchTimer = setTimeout(() => {
           validationSearchTimer = null;
-          loadValidationReport({ page: 1, q: search.value || '' });
+          if (validationState.validationId) loadValidationReport({ page: 1, q: search.value || '' });
         }, 350);
       };
       search.addEventListener('input', run);
@@ -2207,19 +2251,23 @@
     }
     if (typeof document.addEventListener !== 'function') return;
     document.addEventListener('click', event => {
-      const target = event && event.target && typeof event.target.closest === 'function'
-        ? event.target.closest('[data-validation-report]')
-        : null;
+      const target = event && event.target && typeof event.target.closest === 'function' ? event.target : null;
       if (!target) return;
-      if (typeof event.preventDefault === 'function') event.preventDefault();
-      const id = historyAttribute(target, 'data-validation-id');
-      const shop = historyAttribute(target, 'data-validation-shop');
-      if (!id) return;
-      loadValidationReport({ page: 1, validationId: id, shopId: shop });
-      const panel = document.querySelector('#affiliateValidationPanel');
-      if (panel && typeof panel.scrollIntoView === 'function') {
-        panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const trigger = target.closest('[data-validation-report]');
+      if (trigger) {
+        if (typeof event.preventDefault === 'function') event.preventDefault();
+        openValidationReport(trigger);
+        return;
       }
+      if (target.closest('[data-validation-report-close]')) {
+        closeValidationReport();
+        return;
+      }
+      const modal = document.querySelector('#validationReportModal');
+      if (modal && target === modal) closeValidationReport();
+    });
+    document.addEventListener('keydown', event => {
+      if (event && event.key === 'Escape') closeValidationReport();
     });
   }
 
@@ -2480,11 +2528,6 @@
     rememberTab(tab);
     bindTabs();
     applyTab();
-    // ★ 对账明细是独立接口：切到联盟页签时才拉取，避免在视频页签时白发请求。
-    if (tab === 'affiliate' && current && validationLoadedFor !== current) {
-      validationLoadedFor = current;
-      loadValidationReport({ page: 1 });
-    }
     return activeTab;
   }
 
@@ -2599,28 +2642,18 @@
       conversionState.seq += 1;
       const search = document.querySelector('#contentConversionSearch');
       if (search && 'value' in search) search.value = '';
-      // ★ 对账明细独立服务端分页：数据对象变化时重置筛选；切到联盟页签再取第一页。
-      validationState.page = 1;
-      validationState.q = '';
-      validationState.validationId = null;
-      validationState.shopId = null;
-      validationState.total = 0;
-      validationState.rows = [];
-      validationState.seq += 1;
-      validationLoadedFor = null;
-      const validationSearch = document.querySelector('#contentValidationSearch');
-      if (validationSearch && 'value' in validationSearch) validationSearch.value = '';
     }
     renderConversionTable();
-    renderValidationReportTable();
-    if (activeTab === 'affiliate' && validationLoadedFor !== current) {
-      validationLoadedFor = current;
-      loadValidationReport({ page: 1 });
+    // ★ 对账明细在弹窗内按账单加载：数据刷新时若弹窗正开着，按当前筛选重拉当前页。
+    if (validationState.validationId) {
+      const modal = document.querySelector('#validationReportModal');
+      const open = Boolean(modal && modal.classList && typeof modal.classList.contains === 'function'
+        && !modal.classList.contains('hidden'));
+      if (open) loadValidationReport({ page: validationState.page });
     }
     applyTab();
   }
   let lastRenderData = null;
-  let validationLoadedFor = null;
 
   // ── CSV 导出（当前页签，复用表格列定义） ─────────────────────
 
@@ -2693,7 +2726,7 @@
       lines.push('结算账单');
       pushCsvTable(lines, 'validationBills', data);
       lines.push('');
-      lines.push(`结算对账明细（共 ${validationState.total} 行，导出当前页 ${validationState.rows.length} 行${validationState.validationId ? `，账单 ${validationState.validationId}` : ''}）`);
+      lines.push(`结算对账明细（弹窗当前页，共 ${validationState.total} 行，导出 ${validationState.rows.length} 行${validationState.validationId ? `，账单 ${validationState.validationId}` : ''}）`);
       lines.push(csvRow(validationReportColumns.map(column => column.csvLabel || column.label)));
       for (const row of validationState.rows) {
         lines.push(csvRow(validationReportColumns.map(column => (
@@ -2716,6 +2749,8 @@
   window.ShopeeShopContent = { render, exportCsv, switchTab, openPartnerHistory, closePartnerHistory };
   window.ShopeeShopContent.loadConversions = loadConversions;
   window.ShopeeShopContent.loadValidationReport = loadValidationReport;
+  window.ShopeeShopContent.openValidationReport = openValidationReport;
+  window.ShopeeShopContent.closeValidationReport = closeValidationReport;
   window.ShopeeShopContent.openConversionItems = openConversionItems;
   window.ShopeeShopContent.closeConversionItems = closeConversionItems;
   bindCoverageAction();

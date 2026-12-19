@@ -800,7 +800,7 @@
           <div class="panel-head">
             <div>
               <h2>月度结算账单</h2>
-              <p>AMS 月度结算账单（get_validation_list）：账单月、账单 ID、来源、在线账单总额 / 已扣 / 待扣 / AMS 信用抵扣金额、账单状态与线下账单。金额为原币与折人民币；支付方式与账单状态是平台原始枚举值。「对账明细」列显示逐单明细的同步状态，点「查看明细」可按该账单过滤下方对账表。</p>
+              <p>AMS 月度结算账单（get_validation_list）：账单月、账单 ID、来源、在线账单总额 / 已扣 / 待扣 / AMS 信用抵扣金额、账单状态与线下账单。金额为原币与折人民币；支付方式与账单状态是平台原始枚举值。「对账明细」列显示逐单明细的同步状态，点「查看明细」弹窗查看该账单的逐单对账明细（支持搜索与翻页）。</p>
             </div>
             <div class="panel-actions">
               <span class="content-meta" id="contentAffiliateBillMeta"></span>
@@ -816,30 +816,6 @@
             <span id="contentAffiliateBillPageSize" class="page-size-host"></span>
             <button id="contentAffiliateBillPrev" class="ghost" type="button">上一页</button>
             <button id="contentAffiliateBillNext" class="ghost" type="button">下一页</button>
-          </div>
-        </section>
-        <section class="panel content-panel" id="affiliateValidationPanel">
-          <div class="panel-head">
-            <div>
-              <h2>结算对账明细</h2>
-              <p>AMS 结算对账报告（get_validation_report）：逐订单 × 商品行列出核验状态、订单状态、买家状态、下单 / 完成 / 转化时间、达人、渠道、关联 MCN、活动类型与活动 ID、商品 / 规格 / 类目 / 促销、单价、数量、成交额、退款、订单与商品品牌佣金、达人 / MCN 佣金及费率、服务费及费率。服务端分页，支持按订单号 / 达人 / 商品 / 渠道 / 活动搜索。</p>
-            </div>
-            <div class="panel-actions">
-              <button type="button" id="contentValidationReset" class="ghost hidden" title="清除账单过滤，查看全部账单的对账明细">查看全部账单</button>
-              <input type="search" id="contentValidationSearch" class="apps-search content-search" placeholder="搜订单号 / 达人 / 商品 / 渠道 / 活动" aria-label="搜索结算对账明细" />
-              <span class="content-meta" id="contentAffiliateValidationMeta"></span>
-            </div>
-          </div>
-          <div class="table-wrap content-table-wrap">
-            <table class="content-table content-conversion-table content-validation-table">
-              <thead id="contentAffiliateValidationHead"></thead>
-              <tbody id="contentAffiliateValidationBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
-            </table>
-          </div>
-          <div class="panel-actions content-pager">
-            <span id="contentAffiliateValidationPageSize" class="page-size-host"></span>
-            <button id="contentAffiliateValidationPrev" class="ghost" type="button">上一页</button>
-            <button id="contentAffiliateValidationNext" class="ghost" type="button">下一页</button>
           </div>
         </section>
       </div>
@@ -2442,6 +2418,36 @@
         <button type="button" class="ghost" id="conversionItemsModalClose" data-conversion-items-close aria-label="关闭">关闭</button>
       </div>
       <div id="conversionItemsModalBody" class="conversion-items-modal-body"></div>
+    </section>
+  </div>
+
+  <!-- 联盟营销 · 结算对账明细弹窗：点月度结算账单行「查看明细」打开。 -->
+  <div id="validationReportModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="validationReportModalTitle">
+    <section class="ad-group-modal validation-report-modal">
+      <div class="panel-head">
+        <div>
+          <h2 id="validationReportModalTitle">结算对账明细</h2>
+          <p id="validationReportModalSub"></p>
+        </div>
+        <button type="button" class="ghost" id="validationReportModalClose" data-validation-report-close aria-label="关闭">关闭</button>
+      </div>
+      <div class="validation-report-toolbar">
+        <input type="search" id="contentValidationSearch" class="apps-search content-search" placeholder="搜订单号 / 达人 / 商品 / 渠道 / 活动" aria-label="搜索结算对账明细" />
+        <span class="content-meta" id="contentAffiliateValidationMeta"></span>
+        <span class="validation-report-pager">
+          <span id="contentAffiliateValidationPageSize" class="page-size-host"></span>
+          <button id="contentAffiliateValidationPrev" class="ghost" type="button">上一页</button>
+          <button id="contentAffiliateValidationNext" class="ghost" type="button">下一页</button>
+        </span>
+      </div>
+      <div class="validation-report-modal-body">
+        <div class="table-wrap">
+          <table class="content-table content-validation-table">
+            <thead id="contentAffiliateValidationHead"></thead>
+            <tbody id="contentAffiliateValidationBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+          </table>
+        </div>
+      </div>
     </section>
   </div>
 

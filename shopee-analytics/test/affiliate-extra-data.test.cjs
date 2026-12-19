@@ -442,15 +442,24 @@ test('前端：联盟扩展表 / 结算对账面板与商品预估佣金字段�
     'contentAffiliateTargetedPerfHead', 'contentAffiliateTargetedPerfBody',
     'contentAffiliateCampaignProductHead', 'contentAffiliateCampaignProductBody',
     'contentAffiliateBillHead', 'contentAffiliateBillBody',
-    'affiliateValidationPanel', 'contentAffiliateValidationHead', 'contentAffiliateValidationBody',
-    'contentValidationSearch', 'contentValidationReset',
+    'validationReportModal', 'validationReportModalTitle', 'validationReportModalClose',
+    'contentAffiliateValidationHead', 'contentAffiliateValidationBody',
+    'contentValidationSearch',
   ]) {
     assert.ok(html.includes(`id="${id}"`), `index.html 缺 #${id}`);
   }
+  // 结算对账明细改为点账单行「查看明细」弹窗查看：独立的结算对账面板已删除。
+  assert.ok(!html.includes('id="affiliateValidationPanel"'), 'index.html 不应再有独立结算对账面板');
+  assert.ok(!html.includes('id="contentValidationReset"'), 'index.html 不应再有查看全部账单按钮');
   const page = read('web/shop-content-ui-v1.js');
-  for (const heading of ['活动关键指标', '开放推广商品表现', '定向活动表现', '已加入开放推广商品', '月度结算账单', '结算对账明细']) {
+  for (const heading of ['活动关键指标', '开放推广商品表现', '定向活动表现', '已加入开放推广商品', '月度结算账单']) {
     assert.ok(html.includes(`<h2>${heading}</h2>`), `index.html 缺面板 ${heading}`);
   }
+  assert.ok(html.includes('<h2 id="validationReportModalTitle">结算对账明细</h2>'), 'index.html 缺对账明细弹窗标题');
+  assert.match(page, /function openValidationReport\(/);
+  assert.match(page, /function closeValidationReport\(/);
+  assert.match(page, /validationReportModal/);
+  assert.match(page, /data-validation-report-close/);
   for (const label of [
     "label: '活动类型'", "label: '商品 ID'", "label: '活动 ID'", "label: '活动名称'",
     "label: '佣金率'", "label: '当日最高佣金率'", "label: '佣金保护名单'",
@@ -477,11 +486,22 @@ test('前端：联盟扩展表 / 结算对账面板与商品预估佣金字段�
 test('前端 vm：联盟扩展表、结算账单与对账明细能渲染真实数据形状', async () => {
   const page = read('web/shop-content-ui-v1.js');
   const nodes = new Map();
-  const makeNode = () => ({
-    innerHTML: '', textContent: '', value: '', disabled: false,
-    classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
-    addEventListener() {}, setAttribute() {}, click() {},
-  });
+  const makeNode = () => {
+    const classes = new Set();
+    return {
+      innerHTML: '', textContent: '', value: '', disabled: false,
+      classList: {
+        add(name) { classes.add(name); },
+        remove(name) { classes.delete(name); },
+        toggle(name, force) {
+          if (force === undefined) { if (classes.has(name)) classes.delete(name); else classes.add(name); }
+          else if (force) classes.add(name); else classes.delete(name);
+        },
+        contains(name) { return classes.has(name); },
+      },
+      addEventListener() {}, setAttribute() {}, click() {},
+    };
+  };
   const document = {
     querySelector(selector) {
       if (!nodes.has(selector)) nodes.set(selector, makeNode());
@@ -557,6 +577,7 @@ test('前端 vm：联盟扩展表、结算账单与对账明细能渲染真实�
     Blob: class { constructor(parts) { this.parts = parts; } },
     URL: { createObjectURL() { return 'blob:x'; }, revokeObjectURL() {} },
   };
+  document.querySelector('#validationReportModal').classList.add('hidden');
   vm.createContext(sandbox);
   vm.runInContext(page, sandbox, { filename: 'shop-content-ui-v1.js' });
   window.ShopeeShopContent.render(payload);
@@ -564,7 +585,10 @@ test('前端 vm：联盟扩展表、结算账单与对账明细能渲染真实�
   await new Promise(resolve => setImmediate(resolve));
   await new Promise(resolve => setImmediate(resolve));
 
-  assert.ok(requests.some(url => url.includes('/shop-content/affiliate-validation-report?')), '切到联盟页签要拉取对账明细');
+  // 对账明细不再随页签自动加载，只在点「查看明细」弹窗时按账单拉取。
+  assert.equal(requests.some(url => url.includes('/shop-content/affiliate-validation-report?')), false, '切页签不应自动拉取对账明细');
+  const modal = document.querySelector('#validationReportModal');
+  assert.equal(modal.classList.contains('hidden'), true, '弹窗默认隐藏');
   assert.match(document.querySelector('#contentAffiliateCampaignBody').innerHTML, /开放推广/);
   assert.match(document.querySelector('#contentAffiliateOpenPerfBody').innerHTML, /Mug/);
   assert.match(document.querySelector('#contentAffiliateTargetedPerfBody').innerHTML, /Push/);
@@ -575,10 +599,36 @@ test('前端 vm：联盟扩展表、结算账单与对账明细能渲染真实�
   assert.match(bills, /2026-11/);
   assert.match(bills, /已同步 2 行/);
   assert.match(bills, /查看明细/);
+  assert.match(bills, /data-validation-report/);
+  assert.match(bills, /data-validation-id="bill-1"/);
+  assert.match(bills, /data-validation-shop="1"/);
+
+  // 点「查看明细」：打开弹窗并按该账单拉取逐单明细。
+  const trigger = {
+    getAttribute(name) {
+      if (name === 'data-validation-id') return 'bill-1';
+      if (name === 'data-validation-shop') return '1';
+      return null;
+    },
+  };
+  window.ShopeeShopContent.openValidationReport(trigger);
+  await new Promise(resolve => setImmediate(resolve));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(modal.classList.contains('hidden'), false, '点查看明细应打开弹窗');
+  const reportUrl = requests.find(url => url.includes('/shop-content/affiliate-validation-report?'));
+  assert.ok(reportUrl, '打开弹窗要拉取对账明细');
+  assert.match(reportUrl, /validation_id=bill-1/);
+  assert.match(reportUrl, /shop_id=1/);
+  assert.match(document.querySelector('#validationReportModalTitle').textContent, /2026-11/);
+  assert.match(document.querySelector('#validationReportModalSub').textContent, /账单 bill-1/);
   const reportBody = document.querySelector('#contentAffiliateValidationBody').innerHTML;
   for (const text of ['ORDER-1', 'Budi', 'Redragon Mouse', '6.00%', 'Facebook', 'Seller Open Campaign']) {
-    assert.ok(reportBody.includes(text), `对账明细表缺 ${text}`);
+    assert.ok(reportBody.includes(text), `对账明细弹窗缺 ${text}`);
   }
-  assert.match(document.querySelector('#contentNotice').innerHTML, /2026-12-17/);
   assert.match(document.querySelector('#contentAffiliateValidationMeta').textContent, /共 1 行/);
+  assert.match(document.querySelector('#contentNotice').innerHTML, /2026-12-17/);
+
+  // 关闭弹窗。
+  window.ShopeeShopContent.closeValidationReport();
+  assert.equal(modal.classList.contains('hidden'), true, '关闭后弹窗应隐藏');
 });
