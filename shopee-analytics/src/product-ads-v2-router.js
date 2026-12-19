@@ -207,12 +207,14 @@ function createProductAdsV2Router({ pool }) {
       const startDate = requireIsoDate(req.query.start_date, 'start_date');
       const endDate = requireIsoDate(req.query.end_date, 'end_date');
       if (startDate > endDate) throw new Error('start_date must be <= end_date');
-      const [dbRows, evidenceRows, exactEvidence, attribution, hourly] = await Promise.all([
+      const includeStatus = req.query.include_status !== '0' && req.query.include_status !== 'false';
+      const [dbRows, evidenceRows, exactEvidence, attribution, hourly, dataStatus] = await Promise.all([
         repository.list({ shopId, startDate, endDate }),
         evidenceRepository.list({ shopId, startDate, endDate }),
         evidenceRepository.findExact({ shopId, startDate, endDate }),
         repository.attribution({ shopId, startDate, endDate }),
         repository.hourlySummary({ shopId, startDate, endDate }),
+        includeStatus ? repository.dataStatus({ shopId, startDate, endDate }) : Promise.resolve(null),
       ]);
       const priority = { SHOPEE_PRODUCT_ADS_OVERVIEW_EXPORT: 1, USER_VERIFIED_SCREENSHOT: 2 };
       const dailyEvidence = new Map();
@@ -251,6 +253,7 @@ function createProductAdsV2Router({ pool }) {
         supplementalSource: 'SELLER_CENTRE_EVIDENCE_WHEN_AVAILABLE',
         dataAvailable: rows.length > 0,
         coverage,
+        dataStatus,
         supplementalCoverage,
         exactEvidence: exactEvidence ? { sourceFormat: exactEvidence.source_format, sourceRef: exactEvidence.source_ref, importedAt: exactEvidence.imported_at } : null,
         attribution: { ...attributed, unattributed },

@@ -67,6 +67,9 @@ function settingRawDetails(rawJson) {
     discoveryAdLocations,
     selectedKeywordCount: selectedKeywords.length,
     targetRoasFromAuto: num(auto.roas_target),
+    itemIds: (Array.isArray(common.item_id_list) ? common.item_id_list : [])
+      .map(value => Number(value)).filter(Number.isSafeInteger),
+    adType: common.ad_type == null ? null : String(common.ad_type),
   };
 }
 
@@ -2038,6 +2041,9 @@ class ShopeeQueryRepository {
         enhancedCpc: details.enhancedCpc,
         selectedKeywordCount: details.selectedKeywordCount,
         discoveryAdLocationCount: details.discoveryAdLocations.length,
+        itemIds: details.itemIds,
+        adType: details.adType,
+        raw: row.raw_json || {},
       };
     });
     // 时间正序比较，给每条变化标出「改了什么」。
@@ -2280,6 +2286,148 @@ class ShopeeQueryRepository {
     });
   }
 
+  async listCampaignItemPerformance({ shopId, campaignId, startDate, endDate }) {
+    const result = await this.pool.query(
+      `SELECT d.item_id,d.event_date::text AS event_date,d.impressions,d.clicks,d.expense,
+              d.broad_gmv,d.broad_orders,d.broad_units,d.direct_gmv,d.direct_orders,d.direct_units,
+              d.direct_roas,d.raw_json,d.synced_at,
+              p.item_name,p.item_sku,p.image_urls,s.region AS shop_region
+       FROM shopee_ad_item_daily d
+       LEFT JOIN shopee_products p ON p.shop_id=d.shop_id AND p.item_id=d.item_id
+       LEFT JOIN shopee_shops s ON s.shop_id=d.shop_id
+       WHERE d.shop_id=$1 AND d.campaign_id=$2 AND d.event_date BETWEEN $3 AND $4
+       ORDER BY d.item_id,d.event_date ASC`,
+      [shopId, campaignId, startDate, endDate],
+    );
+    const grouped = new Map();
+    for (const row of result.rows) {
+      const itemId = Number(row.item_id);
+      if (!grouped.has(itemId)) {
+        grouped.set(itemId, {
+          itemId,
+          itemName: row.item_name || null,
+          itemSku: row.item_sku || null,
+          ...productMediaFields({ region: row.shop_region, shopId, itemId, imageUrls: row.image_urls }),
+          daily: [],
+        });
+      }
+      const report = row.raw_json && typeof row.raw_json === 'object' && row.raw_json.report && typeof row.raw_json.report === 'object'
+        ? row.raw_json.report
+        : {};
+      const sourceNumber = (...keys) => {
+        for (const key of keys) {
+          if (report[key] !== null && report[key] !== undefined && report[key] !== '') {
+            const value = Number(report[key]);
+            if (Number.isFinite(value)) return value;
+          }
+        }
+        return null;
+      };
+      const directRoas = row.direct_roas == null ? sourceNumber('direct_roi', 'direct_roas') : Number(row.direct_roas);
+      const directAcos = sourceNumber('direct_cir', 'direct_acos');
+      const broadAcos = sourceNumber('broad_cir', 'broad_acos');
+      const sourceCpc = sourceNumber('cpc');
+      const sourceCpdc = sourceNumber('cpdc');
+      const impressions = Number(row.impressions || 0);
+      const clicks = Number(row.clicks || 0);
+      const expense = row.expense == null ? null : Number(row.expense);
+      grouped.get(itemId).daily.push({
+        eventDate: row.event_date,
+        impressions,
+        clicks,
+        expense,
+        broadGmv: row.broad_gmv == null ? null : Number(row.broad_gmv),
+        broadOrders: Number(row.broad_orders || 0),
+        broadUnits: Number(row.broad_units || 0),
+        directGmv: row.direct_gmv == null ? null : Number(row.direct_gmv),
+        directOrders: Number(row.direct_orders || 0),
+        directUnits: Number(row.direct_units || 0),
+        ctr: sourceNumber('ctr') ?? (impressions ? clicks / impressions : 0),
+        broadCvr: sourceNumber('cr', 'broad_cvr') ?? (clicks ? Number(row.broad_orders || 0) / clicks : 0),
+        directCvr: sourceNumber('direct_cr', 'direct_cvr') ?? (clicks ? Number(row.direct_orders || 0) / clicks : 0),
+        cpc: expense != null && clicks ? expense / clicks : null,
+        sourceCostPerConversion: sourceCpc == null ? null : sourceCpc / 100000,
+        sourceCostPerDirectConversion: sourceCpdc == null ? null : sourceCpdc / 100000,
+        costPerConversion: sourceCpc == null ? (expense != null && Number(row.broad_orders || 0) ? expense / Number(row.broad_orders) : null) : sourceCpc / 100000,
+        costPerDirectConversion: sourceCpdc == null ? (expense != null && Number(row.direct_orders || 0) ? expense / Number(row.direct_orders) : null) : sourceCpdc / 100000,
+        broadRoas: sourceNumber('broad_roi', 'broad_roas'),
+        directRoas,
+        broadAcos,
+        directAcos,
+        source: report,
+        syncedAt: row.synced_at,
+      });
+    }
+    return Array.from(grouped.values()).map(item => {
+      const totals = item.daily.reduce((acc, row) => {
+        for (const key of ['impressions','clicks','expense','broadGmv','broadOrders','broadUnits','directOrders','directUnits']) {
+          acc[key] += Number(row[key] || 0);
+        }
+        if (row.directGmv !== null) acc.directGmv += Number(row.directGmv);
+        else acc.directGmvAvailable = false;
+        return acc;
+      }, { impressions:0, clicks:0, expense:0, broadGmv:0, broadOrders:0, broadUnits:0, directGmv:0, directOrders:0, directUnits:0, directGmvAvailable:true });
+      // Item API does not return Direct GMV. Aggregate source Direct ROAS exactly as an
+      // expense-weighted harmonic ratio; Direct GMV itself remains unavailable.
+      const directRoasCoverage = item.daily.reduce((acc, row) => {
+        if (Number(row.expense || 0) <= 0) return acc;
+        acc.expense += Number(row.expense);
+        if (row.directRoas === null || row.directRoas === undefined || Number(row.directRoas) < 0) acc.complete = false;
+        else acc.attributedGmv += Number(row.expense) * Number(row.directRoas);
+        return acc;
+      }, { expense: 0, attributedGmv: 0, complete: true });
+      const directRoas = directRoasCoverage.complete && directRoasCoverage.expense > 0
+        ? directRoasCoverage.attributedGmv / directRoasCoverage.expense
+        : null;
+      const directAcos = directRoas && directRoas > 0 ? 1 / directRoas : null;
+      const sourceCosts = item.daily.reduce((acc, row) => {
+        if (row.costPerConversion !== null && row.costPerConversion !== undefined) {
+          acc.broadCost += Number(row.costPerConversion) * Number(row.broadOrders || 0);
+          acc.broadComplete = acc.broadComplete && Number(row.broadOrders || 0) > 0;
+        } else if (Number(row.broadOrders || 0) > 0) acc.broadComplete = false;
+        if (row.costPerDirectConversion !== null && row.costPerDirectConversion !== undefined) {
+          acc.directCost += Number(row.costPerDirectConversion) * Number(row.directOrders || 0);
+          acc.directComplete = acc.directComplete && Number(row.directOrders || 0) > 0;
+        } else if (Number(row.directOrders || 0) > 0) acc.directComplete = false;
+        return acc;
+      }, { broadCost: 0, directCost: 0, broadComplete: true, directComplete: true });
+      const costPerConversion = sourceCosts.broadComplete && totals.broadOrders
+        ? sourceCosts.broadCost / totals.broadOrders
+        : (totals.broadOrders ? totals.expense / totals.broadOrders : null);
+      const costPerDirectConversion = sourceCosts.directComplete && totals.directOrders
+        ? sourceCosts.directCost / totals.directOrders
+        : (totals.directOrders ? totals.expense / totals.directOrders : null);
+      const preciseBroadExpense = sourceCosts.broadComplete && totals.broadOrders ? sourceCosts.broadCost : totals.expense;
+      return {
+        itemId: item.itemId,
+        itemName: item.itemName,
+        itemSku: item.itemSku,
+        imageUrl: item.imageUrl,
+        imageUrls: item.imageUrls,
+        productUrl: item.productUrl,
+        days: item.daily.length,
+        firstEventDate: item.daily[0]?.eventDate || null,
+        lastEventDate: item.daily[item.daily.length - 1]?.eventDate || null,
+        lastSyncedAt: item.daily[item.daily.length - 1]?.syncedAt || null,
+        ...totals,
+        directGmv: totals.directGmvAvailable ? totals.directGmv : null,
+        ctr: totals.impressions ? totals.clicks / totals.impressions : 0,
+        broadCvr: totals.clicks ? totals.broadOrders / totals.clicks : 0,
+        directCvr: totals.clicks ? totals.directOrders / totals.clicks : 0,
+        cpc: totals.clicks ? totals.expense / totals.clicks : null,
+        costPerConversion,
+        costPerDirectConversion,
+        broadRoas: totals.expense ? totals.broadGmv / totals.expense : null,
+        broadAcos: totals.broadGmv ? preciseBroadExpense / totals.broadGmv : null,
+        directRoas,
+        directAcos,
+        directRoasAggregation: directRoas === null ? null : 'EXPENSE_WEIGHTED_SOURCE_ROAS',
+        directGmvAvailable: totals.directGmvAvailable,
+        daily: item.daily,
+      };
+    }).sort((a, b) => b.expense - a.expense || a.itemId - b.itemId);
+  }
+
   async getLatestCampaignSetting({ shopId, campaignId }) {
     const result = await this.pool.query(
       `SELECT status,bidding_method,campaign_budget,target_roas,observed_at,raw_json
@@ -2306,6 +2454,8 @@ class ShopeeQueryRepository {
       selectedKeywords: details.selectedKeywords,
       discoveryAdLocations: details.discoveryAdLocations,
       selectedKeywordCount: details.selectedKeywordCount,
+      itemIds: details.itemIds,
+      adType: details.adType,
     };
   }
 

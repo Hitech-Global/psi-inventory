@@ -5244,7 +5244,7 @@ function createShopeeAnalyticsRouter({
         return;
       }
 
-      const [latestSetting, items, daily, hourly, settingHistory, shopStrategy] = await Promise.all([
+      const [latestSetting, items, daily, hourly, settingHistory, shopStrategy, itemPerformance] = await Promise.all([
         queryRepository.getLatestCampaignSetting({ shopId, campaignId }),
         queryRepository.listProductAdItems({ shopId, campaignId, endDate }),
         repository.loadCampaignDaily({ shopId, campaignId, startDate, endDate }),
@@ -5257,6 +5257,9 @@ function createShopeeAnalyticsRouter({
         strategyRepository && typeof strategyRepository.getShopStrategy === 'function'
           ? strategyRepository.getShopStrategy(shopId)
           : Promise.resolve({ weeklyOrderReference: 25 }),
+        typeof queryRepository.listCampaignItemPerformance === 'function'
+          ? queryRepository.listCampaignItemPerformance({ shopId, campaignId, startDate, endDate })
+          : Promise.resolve([]),
       ]);
       const recommendedRoiMap = items.length && typeof queryRepository.getLatestRecommendedRoiMap === 'function'
         ? await queryRepository.getLatestRecommendedRoiMap({ shopId, itemIds: items.map(item => item.itemId) })
@@ -5318,19 +5321,23 @@ function createShopeeAnalyticsRouter({
           selectedKeywordCount: latestSetting.selectedKeywordCount || 0,
           selectedKeywords: latestSetting.selectedKeywords || [],
           discoveryAdLocations: latestSetting.discoveryAdLocations || [],
+          itemIds: latestSetting.itemIds || [],
+          adType: latestSetting.adType || campaign.adType || null,
+          raw: latestSetting.raw || {},
         } : null,
         diagnosis,
         items: detailedItems,
+        itemPerformance: Array.isArray(itemPerformance) ? itemPerformance : [],
+        itemPerformanceAvailable: Array.isArray(itemPerformance) && itemPerformance.length > 0,
+        itemPerformanceNote: Array.isArray(itemPerformance) && itemPerformance.length
+          ? '商品级数据来自 Product Ads 日表现接口；Direct GMV 接口未返回，Direct ROAS/ACOS 按来源 ROAS 以花费加权汇总。'
+          : '当前区间没有商品级广告表现数据。',
         settingHistory: Array.isArray(settingHistory) ? settingHistory : [],
         daily: daily.map(row => ({
           eventDate: String(row.event_date).slice(0, 10),
           performance: sumPerformance([row]),
         })),
         hourly: (Array.isArray(hourly) ? hourly : []).map(serializeHourlyRow),
-        itemPerformanceAvailable: false,
-        itemPerformanceNote: adType === 'auto'
-          ? '当前接入的 Product Ads 日表现接口提供 Campaign 级数据；自动选品只展示真实 Membership/状态，不伪造 SKU 贡献。'
-          : null,
       });
     } catch (error) {
       next(error);

@@ -369,6 +369,7 @@
       .product-ad-settings-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px 16px}
       .product-ad-setting{font-size:11px;color:#6e6e73}
       .product-ad-setting strong{display:block;color:#1d1d1f;font-size:12px;font-weight:600;margin-top:2px;word-break:break-word}
+      .ad-json-details{margin-top:6px;font-size:10px;color:#6e6e73}.ad-json-details summary{cursor:pointer;white-space:nowrap}.ad-json-details pre{max-height:280px;max-width:720px;overflow:auto;margin:6px 0 0;padding:9px;border-radius:8px;background:#f5f5f7;color:#3a3a3c;font-size:10px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
       .product-ad-detail-modal-body .product-ad-detail-section .table-wrap{max-height:320px}
       .ad-group-detail-meta{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0 0 10px;font-size:11px;color:#6e6e73}
       .ad-group-detail-meta strong{color:#1d1d1f}
@@ -1168,12 +1169,14 @@
       return;
     }
     const previousRange = comparisonRange(ctx.startDate, ctx.endDate);
-    const makeParams = (startDate, endDate) => new URLSearchParams({
-      shop_id: String(ctx.shopId), start_date: startDate, end_date: endDate,
-    });
+    const makeParams = (startDate, endDate, includeStatus = true) => {
+      const params = new URLSearchParams({ shop_id: String(ctx.shopId), start_date: startDate, end_date: endDate });
+      if (!includeStatus) params.set('include_status', '0');
+      return params;
+    };
     const [data, previousData] = await Promise.all([
       api(`/api/shopee-analytics/product-ads/overview?${makeParams(ctx.startDate, ctx.endDate)}`),
-      api(`/api/shopee-analytics/product-ads/overview?${makeParams(previousRange.startDate, previousRange.endDate)}`),
+      api(`/api/shopee-analytics/product-ads/overview?${makeParams(previousRange.startDate, previousRange.endDate, false)}`),
     ]);
     const current = summaryModel(data.summary || {});
     const previous = summaryModel(previousData.summary || {});
@@ -1494,6 +1497,13 @@
       notes.push('未归因占比超过 30%，店铺总览与活动级花费差距较大；核对时以活动明细为准，并留意未走本页接口的广告类型。');
     }
     const meta = [`数据口径：${data.sourceEndpoint || data.source || '—'}`];
+    if (data.coverage) meta.push(`覆盖 ${int(data.coverage.availableDays)}/${int(data.coverage.expectedDays)} 天`);
+    const latestSnapshot = data.dataStatus?.latestSnapshot;
+    if (latestSnapshot) {
+      meta.push(`最近同步 ${String(latestSnapshot.syncedAt || '').slice(0, 19).replace('T', ' ')}`);
+      if (latestSnapshot.requestId) meta.push(`request_id ${latestSnapshot.requestId}`);
+      if (latestSnapshot.warning) meta.push(`warning ${latestSnapshot.warning}`);
+    }
     const ev = data.exactEvidence;
     if (ev) meta.push(`补充证据：${ev.sourceFormat || '—'}${ev.sourceRef ? `（${ev.sourceRef}）` : ''}`);
     return `${bar}${legend}${notes.length ? `<div class="attribution-notes">${notes.map(note => `<div>${note}</div>`).join('')}</div>` : ''}<div class="attribution-meta">${esc(meta.join(' · '))}</div>`;
@@ -1702,6 +1712,52 @@
     </tr>`).join('')}</tbody></table></div>`;
   }
 
+  function jsonDetails(value, label = '查看接口原始字段') {
+    if (value === null || value === undefined || (typeof value === 'object' && !Object.keys(value).length)) return '';
+    let text;
+    try { text = JSON.stringify(value, null, 2); } catch { text = String(value); }
+    return `<details class="ad-json-details"><summary>${esc(label)}</summary><pre>${esc(text)}</pre></details>`;
+  }
+
+  function itemDailyTable(rows = []) {
+    if (!rows.length) return '<div class="empty-inline">当前区间暂无商品每日表现。</div>';
+    return `<div class="table-wrap"><table><thead><tr>
+      <th>日期</th><th>${sl('impressions')}</th><th>${sl('clicks')}</th><th>${sl('ctr')}</th>
+      <th>${sl('conversions')}</th><th>${sl('directConversions')}</th><th>${sl('conversionRate')}</th><th>${sl('directConversionRate')}</th>
+      <th>${sl('itemsSold')}</th><th>${sl('directItemsSold')}</th><th>${sl('gmv')}</th><th>${sl('directGmv')}</th>
+      <th>${sl('expense')}</th><th>CPC</th><th>${sl('costPerConversion')}</th><th>${sl('costPerDirectConversion')}</th>
+      <th>${sl('roas')}</th><th>${sl('directRoas')}</th><th>${sl('acos')}</th><th>${sl('directAcos')}</th><th>接口原始字段</th>
+    </tr></thead><tbody>${rows.map(row => `<tr>
+      <td>${esc(row.eventDate || '—')}</td>
+      ${plainTd(row.impressions, int)}${plainTd(row.clicks, int)}${plainTd(row.ctr, pct2)}
+      ${plainTd(row.broadOrders, int)}${plainTd(row.directOrders, int)}${plainTd(row.broadCvr, pct2)}${plainTd(row.directCvr, pct2)}
+      ${plainTd(row.broadUnits, int)}${plainTd(row.directUnits, int)}${plainTd(row.broadGmv, money2)}${plainTd(row.directGmv, money2)}
+      ${plainTd(row.expense, money2)}${plainTd(row.cpc, money2)}${plainTd(row.costPerConversion, money2)}${plainTd(row.costPerDirectConversion, money2)}
+      ${plainTd(row.broadRoas, fixed2)}${plainTd(row.directRoas, fixed2)}${plainTd(row.broadAcos, pct2)}${plainTd(row.directAcos, pct2)}
+      <td>${jsonDetails(row.source, 'report JSON')}</td>
+    </tr>`).join('')}</tbody></table></div>`;
+  }
+
+  function itemPerformanceTable(rows = []) {
+    if (!rows.length) return '<div class="empty-inline">当前区间没有商品级广告表现数据。</div>';
+    return `<div class="table-wrap"><table><thead><tr>
+      <th>${sl('productImage')}</th><th>${sl('productName')}</th><th>${sl('productId')}</th><th>天数</th>
+      <th>${sl('impressions')}</th><th>${sl('clicks')}</th><th>${sl('ctr')}</th>
+      <th>${sl('conversions')}</th><th>${sl('directConversions')}</th><th>${sl('conversionRate')}</th><th>${sl('directConversionRate')}</th>
+      <th>${sl('itemsSold')}</th><th>${sl('directItemsSold')}</th><th>${sl('gmv')}</th><th>${sl('directGmv')}</th>
+      <th>${sl('expense')}</th><th>CPC</th><th>${sl('costPerConversion')}</th><th>${sl('costPerDirectConversion')}</th>
+      <th>${sl('roas')}</th><th>${sl('directRoas')}</th><th>${sl('acos')}</th><th>${sl('directAcos')}</th><th>每日明细</th>
+    </tr></thead><tbody>${rows.map(item => `<tr>
+      <td class="ad-thumb-cell">${productThumbHtml(item)}</td><td>${productNameHtml(item)}</td><td>${esc(item.itemId)}</td><td>${int(item.days)}</td>
+      ${plainTd(item.impressions, int)}${plainTd(item.clicks, int)}${plainTd(item.ctr, pct2)}
+      ${plainTd(item.broadOrders, int)}${plainTd(item.directOrders, int)}${plainTd(item.broadCvr, pct2)}${plainTd(item.directCvr, pct2)}
+      ${plainTd(item.broadUnits, int)}${plainTd(item.directUnits, int)}${plainTd(item.broadGmv, money2)}${plainTd(item.directGmv, money2)}
+      ${plainTd(item.expense, money2)}${plainTd(item.cpc, money2)}${plainTd(item.costPerConversion, money2)}${plainTd(item.costPerDirectConversion, money2)}
+      ${plainTd(item.broadRoas, fixed2)}${plainTd(item.directRoas, fixed2)}${plainTd(item.broadAcos, pct2)}${plainTd(item.directAcos, pct2)}
+      <td><details class="ad-json-details"><summary>${int(item.daily?.length || 0)} 天</summary>${itemDailyTable(item.daily || [])}</details></td>
+    </tr>`).join('')}</tbody></table></div>`;
+  }
+
   function plainTd(value, formatter) {
     return `<td data-sort-value="${present(value) ? Number(value) : ''}">${formatter(value)}</td>`;
   }
@@ -1711,7 +1767,7 @@
     const fieldLabels = { status: '状态', biddingMethod: '竞价方式', campaignBudget: '日预算', targetRoas: '目标 ROAS', selectedKeywordCount: '关键词数' };
     return `<div class="table-wrap"><table><thead><tr>
       <th>时间</th><th>状态</th><th>${sl('biddingMethod')}</th><th>${sl('dailyBudget')}</th><th>${sl('targetRoas')}</th>
-      <th>增强 CPC</th><th>已选关键词数</th><th>变更</th>
+      <th>增强 CPC</th><th>已选关键词数</th><th>变更</th><th>接口原始字段</th>
     </tr></thead><tbody>${rows.map(row => `<tr>
       <td>${esc(String(row.observedAt || '').slice(0, 19).replace('T', ' '))}</td>
       <td>${esc(row.status || '—')}</td>
@@ -1721,6 +1777,7 @@
       <td>${row.enhancedCpc === true ? '是' : row.enhancedCpc === false ? '否' : '—'}</td>
       <td>${int(row.selectedKeywordCount)}</td>
       <td>${row.changedFields && row.changedFields.length ? esc(row.changedFields.map(key => fieldLabels[key] || key).join('、')) : '—'}</td>
+      <td>${jsonDetails(row.raw, '设置 JSON')}</td>
     </tr>`).join('')}</tbody></table></div>`;
   }
 
@@ -1798,6 +1855,7 @@
     const daily = data.daily || [];
     const hourly = data.hourly || [];
     const settingHistory = data.settingHistory || [];
+    const itemPerformance = data.itemPerformance || [];
     const deletedItems = data.deletedItems || [];
     const settingFields = [
       ['状态', setting.status || '—'],
@@ -1810,6 +1868,12 @@
         : null,
       setting.selectedKeywordCount !== undefined && setting.selectedKeywordCount !== null
         ? ['已选关键词数', int(setting.selectedKeywordCount)]
+        : null,
+      setting.itemIds?.length
+        ? ['设置关联商品数', int(setting.itemIds.length)]
+        : null,
+      setting.adType
+        ? ['广告类型', setting.adType]
         : null,
       setting.campaignDuration
         ? ['投放周期', campaignDurationText(setting.campaignDuration)]
@@ -1831,7 +1895,7 @@
         ? detailSection('发现广告位出价', `Shopee API · 手动出价设置 · ${int(discoveryAdLocations.length)} 个广告位`, discoveryLocationTable(discoveryAdLocations), { exportable: true })
         : '',
     ].join('');
-    const settingHtml = `<div class="product-ad-settings-grid">${settingFields.map(([label, value]) => `<div class="product-ad-setting">${esc(label)}<strong>${esc(value)}</strong></div>`).join('')}</div>`;
+    const settingHtml = `<div class="product-ad-settings-grid">${settingFields.map(([label, value]) => `<div class="product-ad-setting">${esc(label)}<strong>${esc(value)}</strong></div>`).join('')}</div>${jsonDetails(setting.raw, '设置接口完整 JSON')}`;
     const metricCards = [
       kpi(sl('conversions'), int(p.broadOrders), `${sl('directConversions')} ${int(p.directOrders)}`),
       kpi(sl('roas'), fixed2(p.broadRoas), `${sl('directRoas')} ${fixed2(p.directRoas)}`),
@@ -1879,6 +1943,7 @@
       ${detailSection('设置详情', 'Shopee API · get_product_level_campaign_setting_info', settingHtml)}
       ${keywordsHtml}
       ${type === 'manual' ? detailSection(sl('itemList'), `Shopee API · 关联商品与建议 ROAS · ${int(detailItems.length)} 个`, manualItemsTable, { exportable: true }) : ''}
+      ${type === 'manual' ? detailSection('商品级广告表现', `Product Ads 日表现接口 · ${int(itemPerformance.length)} 个商品 · ${esc(data.itemPerformanceNote || '')}`, itemPerformanceTable(itemPerformance), { exportable: true }) : ''}
       ${detailSection(sl('dailyPerformance'), `${ctx.startDate} → ${ctx.endDate}`, dailyTrendChart(daily) + dailyTable(daily), { exportable: true })}
       ${detailSection(sl('hourlyPerformance'), `Shopee API · get_product_campaign_hourly_performance · ${int(hourly.length)} 条`, hourlyExpenseChart(hourly) + hourlyTable(hourly), { exportable: true })}
       ${detailSection(sl('settingHistory'), `Shopee API · get_product_level_campaign_setting_info 快照 · ${int(settingHistory.length)} 条`, settingHistoryTable(settingHistory), { exportable: true })}

@@ -3,6 +3,10 @@
 (() => {
   const $ = selector => document.querySelector(selector);
   const $$ = selector => Array.from(document.querySelectorAll(selector));
+  const esc = value => String(value ?? '')
+    .replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;').replaceAll('"', '&quot;')
+    .replaceAll("'", '&#039;');
 
   const CHANNELS = [
     { key: 'product-card', label: 'Product Card', note: '商品广告总览与下钻' },
@@ -50,6 +54,14 @@
       .ad-channel-split-sub{font-size:11px;color:#86868b}
       .ad-channel-split-row.is-unattributed{border-color:#e0c48c;background:#fffaf0}
       .ad-channel-split-row.is-unattributed .ad-channel-split-value{color:#8a5a00}
+      .ad-channel-data-status{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px}
+      .ad-channel-status-card{border:1px solid var(--line-soft);border-radius:10px;padding:10px 12px;background:var(--surface-sunk);font-size:11px;color:#6e6e73;line-height:1.65}
+      .ad-channel-status-card strong{display:block;color:#1d1d1f;font-size:12px;margin-bottom:2px;word-break:break-word}
+      .ad-channel-status-card code{font-size:10px;word-break:break-all}
+      .ad-channel-full-details{margin-top:12px;border:1px solid var(--line-soft);border-radius:10px;background:#fff;overflow:hidden}
+      .ad-channel-full-details>summary{cursor:pointer;padding:11px 13px;font-size:12px;font-weight:650;color:#1d1d1f;background:#fafafa}
+      .ad-channel-full-details[open]>summary{border-bottom:1px solid var(--line-soft)}
+      .ad-channel-full-details .apps-table-wrap{max-height:520px}
       @media(max-width:900px){.ad-channel-placeholder-grid{grid-template-columns:repeat(2,1fr)}}
       @media(max-width:620px){.ad-channel-tabs{width:100%}.ad-channel-placeholder-grid{grid-template-columns:1fr}.ad-channel-placeholder-head{flex-direction:column}}
     `;
@@ -240,6 +252,18 @@
       : Number(value).toLocaleString('zh-CN');
     const pct = value => (value === null || value === undefined) ? '—' : `${(Number(value) * 100).toFixed(2)}%`;
     const ratio = value => (value === null || value === undefined) ? '—' : Number(value).toFixed(2);
+    const metrics = [
+      ['曝光', 'impressions', int], ['点击', 'clicks', int], ['点击率 CTR', 'ctr', pct],
+      ['直接订单', 'directOrders', int], ['宽口径订单', 'broadOrders', int],
+      ['直接售出件数', 'directUnits', int], ['宽口径售出件数', 'broadUnits', int],
+      ['直接 CVR', 'directCvr', pct], ['宽口径 CVR', 'broadCvr', pct],
+      ['直接 GMV', 'directGmv', money], ['宽口径 GMV', 'broadGmv', money], ['花费', 'expense', money],
+      ['CPC', 'cpc', money], ['单次转化成本', 'costPerConversion', money], ['单次直接转化成本', 'costPerDirectConversion', money],
+      ['直接 ROAS', 'directRoas', ratio], ['宽口径 ROAS', 'broadRoas', ratio],
+      ['直接 ACOS', 'directAcos', pct], ['宽口径 ACOS', 'broadAcos', pct],
+    ];
+    const metricHeader = metrics.map(([label]) => `<th scope="col">${label}</th>`).join('');
+    const metricCells = row => metrics.map(([, key, formatter]) => `<td class="num">${formatter(row[key])}</td>`).join('');
     const cards = [
       ['花费', money(summary.expense), `点击 ${int(summary.clicks)} 次 · 每次 ${money(summary.cpc)}`],
       ['转化 / 销售金额', money(summary.directGmv), `直接订单 ${int(summary.directOrders)} 笔 · 宽口径 ${int(summary.broadOrders)} 笔`],
@@ -274,14 +298,20 @@
     const rows = [...daily].reverse().map(row => `
       <tr>
         <td class="mono">${row.eventDate || ''}</td>
-        <td class="num">${int(row.impressions)}</td>
-        <td class="num">${int(row.clicks)}</td>
-        <td class="num">${pct(row.ctr)}</td>
-        <td class="num">${money(row.expense)}</td>
-        <td class="num">${int(row.directOrders)}</td>
-        <td class="num">${money(row.directGmv)}</td>
-        <td class="num">${ratio(row.directRoas)}</td>
+        ${metricCells(row)}
       </tr>`).join('');
+    const hourly = Array.isArray(payload.hourly) ? payload.hourly : [];
+    const hourlyRows = hourly.map(row => `<tr><td class="mono">${String(row.hour).padStart(2, '0')}:00</td>${metricCells(row)}</tr>`).join('');
+    const coverage = payload.coverage || {};
+    const dataStatus = payload.dataStatus || {};
+    const latestSnapshot = dataStatus.latestSnapshot || null;
+    const snapshotCards = (dataStatus.snapshots || []).map(row => `
+      <div class="ad-channel-status-card"><strong>${esc(row.endpointKey)}</strong>
+        最近同步：${esc(row.lastSyncedAt ? String(row.lastSyncedAt).slice(0, 19).replace('T', ' ') : '—')}<br>
+        最新数据日：${esc(row.latestDataDate || '—')} · 快照 ${int(row.snapshotCount)} 份
+      </div>`).join('');
+    const tableCount = dataStatus.tables || {};
+    const summaryRows = metrics.map(([label, key, formatter]) => `<tr><td>${label}</td><td class="num">${formatter(summary[key])}</td></tr>`).join('');
     box.innerHTML = `
       <div class="ad-channel-placeholder-head">
         <div>
@@ -306,15 +336,50 @@
           ${payload.dataAvailable ? '' : '<br>这个区间还没有数据 —— 可能是这一段还没同步。'}
         </div>
         ${split}
-        <div class="apps-table-wrap">
-          <table class="apps-table">
-            <thead><tr>
-              <th scope="col">日期</th><th scope="col">曝光</th><th scope="col">点击</th><th scope="col">点击率</th>
-              <th scope="col">花费</th><th scope="col">直接订单</th><th scope="col">直接 GMV</th><th scope="col">直接 ROAS</th>
-            </tr></thead>
-            <tbody>${rows || '<tr><td class="empty" colspan="8">这个区间没有数据。</td></tr>'}</tbody>
-          </table>
-        </div>
+        <details class="ad-channel-full-details">
+          <summary>完整周期汇总（API 可得指标）</summary>
+          <div class="apps-table-wrap"><table class="apps-table"><thead><tr><th>指标</th><th>周期汇总</th></tr></thead><tbody>${summaryRows}</tbody></table></div>
+        </details>
+        <details class="ad-channel-full-details" open>
+          <summary>每日明细（${int(daily.length)} 天）</summary>
+          <div class="apps-table-wrap">
+            <table class="apps-table">
+              <thead><tr><th scope="col">日期</th>${metricHeader}</tr></thead>
+              <tbody>${rows || `<tr><td class="empty" colspan="${metrics.length + 1}">这个区间没有数据。</td></tr>`}</tbody>
+            </table>
+          </div>
+        </details>
+        <details class="ad-channel-full-details">
+          <summary>分时表现（${int(hourly.length)} 个时段）</summary>
+          <div class="apps-table-wrap">
+            <table class="apps-table">
+              <thead><tr><th scope="col">小时</th>${metricHeader}</tr></thead>
+              <tbody>${hourlyRows || `<tr><td class="empty" colspan="${metrics.length + 1}">当前区间暂无小时级数据。</td></tr>`}</tbody>
+            </table>
+          </div>
+        </details>
+        <details class="ad-channel-full-details">
+          <summary>数据覆盖与同步状态</summary>
+          <div class="ad-channel-placeholder-body">
+            <div class="ad-channel-interface-note">
+              日期覆盖：${int(coverage.availableDays)} / ${int(coverage.expectedDays)} 天；
+              缺失 ${int(coverage.missingDays)} 天${coverage.missingDates?.length ? `（${esc(coverage.missingDates.join('、'))}）` : ''}。
+            </div>
+            <div class="ad-channel-data-status">
+              <div class="ad-channel-status-card"><strong>店铺日数据</strong>${int(tableCount.shop_daily_rows)} 行</div>
+              <div class="ad-channel-status-card"><strong>活动日数据</strong>${int(tableCount.campaign_daily_rows)} 行</div>
+              <div class="ad-channel-status-card"><strong>活动小时数据</strong>${int(tableCount.campaign_hourly_rows)} 行</div>
+              <div class="ad-channel-status-card"><strong>商品日数据</strong>${int(tableCount.item_daily_rows)} 行</div>
+              <div class="ad-channel-status-card"><strong>设置快照</strong>${int(tableCount.setting_snapshots)} 份</div>
+              ${latestSnapshot ? `<div class="ad-channel-status-card"><strong>最近店铺级请求</strong>
+                同步：${esc(String(latestSnapshot.syncedAt || '').slice(0, 19).replace('T', ' '))}<br>
+                request_id：<code>${esc(latestSnapshot.requestId || '—')}</code><br>
+                warning：<code>${esc(latestSnapshot.warning || '无')}</code>
+              </div>` : ''}
+              ${snapshotCards}
+            </div>
+          </div>
+        </details>
       </div>`;
   }
 
