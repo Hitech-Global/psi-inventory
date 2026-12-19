@@ -139,51 +139,42 @@
     return moneyHtml(item.refundAmount, item.currency, item.refundCny, digits);
   }
 
+  // 弹窗明细表复用 ERP 退货表（renderErpReturnsInto）的列与排版：
+  // 国家 / 店铺 / 退货单 / 订单 / 状态 / 原因 / 退款金额 / 退货商品 / 申请更新。
+  const RETURNS_MODAL_TABLE_HEAD = [
+    '国家', '店铺', '退货单 / 订单', '状态', '原因', '退款金额', '退货商品', '申请 / 更新',
+  ].map(label => `<th scope="col">${label}</th>`).join('');
+
   function renderReturnsModal(data, orderSn) {
     const title = $('#orderReturnsTitle');
     const source = $('#orderReturnsSource');
     const body = $('#orderReturnsBody');
     if (!body) return;
     const rows = (data && data.rows) || [];
-    const total = rows.length;
     if (title) title.textContent = `退货明细 · ${orderSn}`;
     if (source) {
       source.textContent = rows.length
-        ? `该订单共关联 ${fmtNumber(total)} 笔退货退款，逐笔明细如下。金额按原币展示并附人民币折算。`
+        ? `该订单共关联 ${fmtNumber(rows.length)} 笔退货退款，金额按原币展示并附人民币折算。`
         : '该订单暂无退货退款记录。';
     }
     if (!rows.length) {
       body.innerHTML = '<div class="order-detail-empty">没有查到该订单的退货退款记录。</div>';
       return;
     }
-    body.innerHTML = rows.map((row, idx) => {
-      const items = Array.isArray(row.items) ? row.items : [];
-      const itemHtml = items.length ? items.map(item => (
-        `<div class="order-return-item">`
-        + `<span class="order-return-item-name">${esc(item.name || item.itemSku || item.variationSku || '（商品未命名）')}</span>`
-        + `<span class="order-item-meta">SKU ${esc(item.variationSku || item.itemSku || '—')} · 数量 ${esc(fmtNumber(item.quantity))}`
-        + (item.refundAmount !== null && item.refundAmount !== undefined
-          ? ` · 退款 ${returnsMoney({ ...item, currency: row.currency })}` : '')
-        + '</span></div>'
-      )).join('') : '<div class="order-item-empty">无退货商品明细</div>';
-      const reason = row.textReason || row.reason || '—';
-      const solution = (row.returnSolution !== null && row.returnSolution !== undefined && row.returnSolution !== '')
-        ? ` · 方案 ${esc(String(row.returnSolution))}` : '';
-      return `<article class="order-return-entry">
-        <header class="order-return-entry-head">
-          <span class="pill bad">${esc(returnStatusText(row.status))}</span>
-          <span class="mono">退货单 ${esc(row.returnSn || '—')}</span>
-          <span>申请 ${esc(returnsDate(row.createTime))} · 更新 ${esc(returnsDate(row.updateTime))}</span>
-        </header>
-        <div class="order-return-entry-meta">
-          <span>退款金额：<b>${returnsMoney(row)}</b></span>
-          <span>原因：${esc(reason)}</span>
-          ${row.trackingNumber ? `<span>退货物流：${esc(row.trackingNumber)}</span>` : ''}
-          ${solution}
-        </div>
-        <div class="order-return-items">${itemHtml}</div>
-      </article>`;
-    }).join('');
+    // 与 ERP 页 / 订单页退货退款页签同一套表格渲染，列格式保持一致。
+    if (typeof window.renderErpReturnsInto !== 'function') {
+      body.innerHTML = '<div class="order-detail-empty">退货明细组件未加载，请刷新页面后重试。</div>';
+      return;
+    }
+    body.innerHTML = `<div class="order-returns-table-wrap apps-table-wrap"><table class="apps-table">`
+      + `<thead><tr>${RETURNS_MODAL_TABLE_HEAD}</tr></thead>`
+      + `<tbody id="orderReturnsRows"></tbody></table></div>`;
+    window.renderErpReturnsInto({
+      shops: data.shops || [],
+      returns: rows,
+      total: rows.length,
+      totals: { fx: data.fx || {} },
+    }, { standalone: true, rowsSelector: '#orderReturnsRows' });
   }
 
   async function openReturnsModal(orderSn) {

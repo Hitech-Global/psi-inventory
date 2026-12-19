@@ -36,7 +36,9 @@ test('退货明细弹窗读取 /order-returns 的 returns 字段（而非空 row
   nodes.get('#orderReturnsModal').classList.add('hidden');
   const $ = sel => nodes.get(sel) || null;
   const requests = [];
+  const rendered = [];
   const payload = {
+    shops: [{ shopId: 1, shopName: 'Netac Indonesia Official', countryCode: 'ID', currency: 'IDR', timezone: 'Asia/Jakarta' }],
     returns: [
       { shopId: 1, returnSn: 'R-1', orderSn: '2612162AC6B41E', status: 'PROCESSED', currency: 'IDR', refundAmount: 5000, createTime: 1788000000, updateTime: 1788003600, textReason: '不想要了', items: [{ name: 'Lampu', quantity: 1 }] },
       { shopId: 1, returnSn: 'R-2', orderSn: '2612162AC6B41EX', status: 'PROCESSED', currency: 'IDR', refundAmount: 1000, createTime: 1788000000, updateTime: null, items: [] },
@@ -52,6 +54,12 @@ test('退货明细弹窗读取 /order-returns 的 returns 字段（而非空 row
       return { ok: true, status: 200, json: async () => payload };
     },
   };
+  sandbox.window.renderErpReturnsInto = (data, options) => {
+    rendered.push({ data, options });
+    const tbody = makeNode('orderReturnsRows');
+    tbody.innerHTML = (data.returns || []).map(r => `<tr><td>${r.returnSn}</td></tr>`).join('');
+    nodes.set('#orderReturnsRows', tbody);
+  };
   sandbox.window.document = sandbox.document;
   vm.createContext(sandbox);
   vm.runInContext(src, sandbox, { filename: 'orders-manage-ui-v1.js' });
@@ -60,13 +68,24 @@ test('退货明细弹窗读取 /order-returns 的 returns 字段（而非空 row
   assert.match(requests[0], /search=2612162AC6B41E/);
   const html = nodes.get('#orderReturnsBody').innerHTML;
   assert.doesNotMatch(html, /没有查到该订单的退货退款记录/);
-  assert.match(html, /R-1/, '应展示本订单的退货单');
-  assert.doesNotMatch(html, /R-2/, '相似订单号的其它单不应混入');
+  // 弹窗使用与 ERP 退货表一致的表头。
+  for (const label of ['国家', '店铺', '退货单 / 订单', '状态', '原因', '退款金额', '退货商品', '申请 / 更新']) {
+    assert.ok(html.includes(`<th scope="col">${label}</th>`), `弹窗表头缺少 ${label}`);
+  }
+  assert.match(html, /<tbody id="orderReturnsRows"><\/tbody>/);
+  // 精确过滤后交给 ERP 表格渲染器：只含本订单 R-1，相似订单号 R-2 被剔除。
+  assert.equal(rendered.length, 1, '应调用一次 ERP 退货表渲染器');
+  assert.equal(rendered[0].options.standalone, true);
+  assert.equal(rendered[0].options.rowsSelector, '#orderReturnsRows');
+  assert.deepEqual([...rendered[0].data.returns].map(r => r.returnSn), ['R-1']);
+  assert.equal(rendered[0].data.shops.length, 1);
+  assert.equal(rendered[0].data.shops[0].shopId, 1);
+  assert.match(nodes.get('#orderReturnsRows').innerHTML, /R-1/);
   assert.match(nodes.get('#orderReturnsSource').textContent, /共关联 1 笔退货退款/);
 });
 
 test('首页引用的订单管理脚本版本已更新', () => {
   const html = read('web/index.html');
-  assert.match(html, /orders-manage-ui-v1\.js\?v=20261219-return-modal-data/);
+  assert.match(html, /orders-manage-ui-v1\.js\?v=20261219-return-modal-table/);
   assert.match(read('web/orders-manage-ui-v1.js'), /data\.returns \|\| data\.rows/);
 });

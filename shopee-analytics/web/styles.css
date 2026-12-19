@@ -4059,16 +4059,11 @@ body[data-density="comfortable"] .view-section .panel{margin-bottom:14px}
 .erp-item-price{color:#667085;font-size:11px;margin-left:6px}
 
 /* ── 订单退货明细弹窗（点卡片「查看退货明细」/ 订单明细表「退货 N 笔」）── */
-.order-returns-modal{width:min(760px,100%)}
-.order-return-entry{display:flex;flex-direction:column;gap:8px;padding:12px 14px;border:1px solid #ffd8cf;border-radius:12px;background:#fffaf8}
-.order-return-entry-head{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:11.5px;color:var(--ink-2)}
-.order-return-entry-head .mono{font-weight:650;color:var(--ink)}
-.order-return-entry-meta{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:11.5px;color:var(--ink-2)}
-.order-return-entry-meta b{color:#a8331c;font-variant-numeric:tabular-nums}
-.order-return-items{display:flex;flex-direction:column;gap:6px}
-.order-return-item{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding-top:6px;border-top:1px dashed #f0d9d2}
-.order-return-item-name{font-size:12px;font-weight:600;color:var(--ink)}
-.order-return-item .order-item-meta{display:inline-flex;gap:8px;font-size:11px;color:var(--ink-2)}
+.order-returns-modal{width:min(1180px,96vw)}
+/* 弹窗内退货明细表：复用 ERP 退货表样式，宽度不够时横向滚动 */
+.order-returns-table-wrap{max-height:none}
+.order-returns-modal .apps-table{min-width:1000px}
+.order-returns-modal .apps-table tbody td{vertical-align:top}
 
 /* 订单统计 · 订单明细表「状态」列里的退货状态标签（点击看该订单退货明细） */
 .orders-status-cell .orders-return-pill{margin-left:5px}
