@@ -185,7 +185,12 @@ test('★ 点开订单：库里有钱就直接读，不再调 API', async () => 
   const detail = await service.loadOrder({ shopId: 1520133690, orderSn: '26120679JYVFWE' });
   assert.equal(detail.feeStatus.ok, true);
   assert.equal(detail.feeStatus.fromCache, true, '★ 要标明这是库里存的那份');
-  assert.equal(client.calls.length, 0, '★ 命中库就不该再调 API');
+  assert.ok(
+    !client.calls.some(call => String(call.path).includes('get_escrow_detail')),
+    '★ 命中库就不该再抓费用接口',
+  );
+  assert.equal(client.calls.length, 1, '只允许取一次订单详情扩展字段');
+  assert.match(String(client.calls[0].path), /get_order_detail/);
 });
 
 test('库里没有：现抓一次，并顺手存进库', async () => {

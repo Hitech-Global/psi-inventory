@@ -100,6 +100,15 @@ class ShopeeOrderDetailService {
     let feeReason = null;
     let detail = null;
     let fromCache = false;
+    // ★ accessToken 必须留在函数作用域：费用命中库缓存时也要用它去取
+    //   订单详情扩展字段（付款时间 / 履约方式 / 运费 / 物流 / 留言）。
+    //   之前它只声明在「现抓费用」的分支里，缓存命中时这里引用不到，
+    //   抛出的 ReferenceError 又被下面的 catch 静默吞掉 → 页面上这些字段全是「— / 未同步」。
+    let accessToken = null;
+    const ensureAccessToken = async () => {
+      if (!accessToken) accessToken = await this.erpClient().getAccessToken(Number(shopId));
+      return accessToken;
+    };
 
     // ★ 先读库：每日抓存的那份（2026-12-07 起）。
     //   命中就直接用，不再花一次 API 调用。
@@ -114,9 +123,8 @@ class ShopeeOrderDetailService {
 
     // 库里没有 → 现抓一次（并顺手存进库，下次就是直接读）。
     if (!escrow) {
-      let accessToken;
       try {
-        accessToken = await this.erpClient().getAccessToken(Number(shopId));
+        await ensureAccessToken();
       } catch (error) {
         return buildOrderDetail({
           order,
@@ -164,8 +172,8 @@ class ShopeeOrderDetailService {
       const payload = await this.erpClient().client.shopRequest({
         path: ORDER_DETAIL_PATH,
         shopId: Number(shopId),
-        accessToken,
         method: 'GET',
+        accessToken: await ensureAccessToken(),
         query: {
           order_sn_list: orderSn,
           response_optional_fields: DETAIL_FIELDS,
