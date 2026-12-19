@@ -12,6 +12,8 @@
  *   5. 订单管理（状态页签 / 搜索）
  *   6. TikTok 订单（店铺 / 日期 / 状态 / 搜索）
  *   7. TikTok 商品（店铺 / 状态 / 搜索）
+ *
+ * 「退货退款」页签已删除，不再作为独立筛选区计数。
  */
 
 const assert = require('node:assert/strict');
@@ -38,11 +40,9 @@ const RESET_IDS = [
   'ordersManageResetBtn',
   'tiktokOrdersResetBtn',
   'tiktokProductsResetBtn',
-  // 订单页「退货退款」页签自带日期 / 搜索 / 状态筛选，是第八处筛选区。
-  'ordersReturnResetBtn',
 ];
 
-test('index.html：八处筛选区各有一个「重置」按钮（ghost 次级样式）', () => {
+test('index.html：七处筛选区各有一个「重置」按钮（ghost 次级样式）', () => {
   for (const id of RESET_IDS) {
     const tag = html.match(new RegExp(`<button id="${id}"[^>]*>`));
     assert.ok(tag, `index.html 缺少 #${id}`);
@@ -50,7 +50,7 @@ test('index.html：八处筛选区各有一个「重置」按钮（ghost 次级�
     assert.match(tag[0], /type="button"/, `#${id} 必须是普通按钮`);
   }
   const labels = html.match(/>重置<\/button>/g) || [];
-  assert.equal(labels.length, RESET_IDS.length, '「重置」按钮的数量应与八处筛选区一一对应');
+  assert.equal(labels.length, RESET_IDS.length, '「重置」按钮的数量应与七处筛选区一一对应');
 });
 
 test('index.html：「读取数据」与「重置」包进 .filter-actions（日期控件改造后仍占同一格）', () => {
