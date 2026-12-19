@@ -187,7 +187,7 @@ test('★ buildOrderDetail 返回全部新字段（含留言兜底与结构化�
   assert.deepEqual(custom.value, { foo: 'bar' });
   // 物流额外字段
   const pkg = detail.logistics.packages[0];
-  assert.ok(pkg.extras.some(entry => entry.key === 'package_number' && entry.value === 'PKG-9'));
+  assert.equal(pkg.packageNumber, 'PKG-9');
   assert.ok(pkg.tracks[0].extras.some(entry => entry.key === 'operator_name' && entry.value === 'SPX-ID'));
 });
 
@@ -269,7 +269,7 @@ test('★ 弹窗把新增字段全部渲染出来', async () => {
   assert.match(html, /订单处理费/);
   assert.match(html, /seller_discount #88/);
   assert.match(html, /product_location_id=LOC-9/);
-  assert.match(html, /package_number=PKG-9/);
+  assert.match(html, /包裹号 PKG-9/);
   assert.match(html, /operator_name=SPX-ID/);
 });
 

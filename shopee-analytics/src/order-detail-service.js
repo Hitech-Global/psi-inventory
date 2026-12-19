@@ -39,6 +39,12 @@ const DETAIL_FIELDS = [
   // 业务补充字段：实际运费是否确认、申报商品信息、拆单、代发货、买家用户 ID
   'actual_shipping_fee_confirmed', 'goods_to_declare', 'split_up',
   'dropshipper', 'buyer_user_id',
+  // ★ 2026-12-19 实测可用的其余可选字段：
+  //   计费重量（克）、预计送达（edt → edt_from/edt_to）、支付信息、
+  //   发票信息、联盟可退样订单标识（affiliate_sample_type）。
+  //   international_label 仅 BR 支持，ID/MY 请求会整单报错 —— 故意不加。
+  'order_chargeable_weight_gram', 'edt', 'payment_info', 'invoice_data',
+  'affiliate_sample_type',
   // ★ recipient_address（收货地址）**仍然不取** ——
   //   那是个人资料，不是订单的业务信息。页面上会写明为什么没有这一栏。
 ].join(',');
@@ -188,6 +194,23 @@ class ShopeeOrderDetailService {
       detail = null;
     }
 
+    // ★ 物流轨迹 / 真实运单号 / 取件码：get_order_detail 的 package_list 只有包裹号，
+    //   平台另有 logistics.get_tracking_number（运单号、取件码、首/尾程单号）与
+    //   logistics.get_tracking_info（物流状态 + 完整轨迹），用同一把 ERP token 可取。
+    //   只对带 package_number 的包裹调用；失败不影响订单详情与费用展示。
+    if (detail && Array.isArray(detail.package_list) && detail.package_list.length) {
+      try {
+        await this.attachLogisticsTracking({
+          shopId: Number(shopId),
+          orderSn,
+          packages: detail.package_list,
+          accessToken: await ensureAccessToken(),
+        });
+      } catch {
+        // 取不到就保持 package_list 原样，页面按现有字段展示。
+      }
+    }
+
     return buildOrderDetail({
       order,
       dbItems: itemsResult.rows,
@@ -197,6 +220,48 @@ class ShopeeOrderDetailService {
       feeReason,
       fromCache,
     });
+  }
+
+  /**
+   * 给 package_list 的每个包裹补上平台物流数据：
+   *   get_tracking_number → tracking_number / pickup_code / 首程 / 尾程单号 / hint
+   *   get_tracking_info   → logistics_status / tracking_info[]（轨迹）
+   */
+  async attachLogisticsTracking({ shopId, orderSn, packages, accessToken }) {
+    const targets = packages.filter(pkg => pkg && pkg.package_number);
+    if (!targets.length) return;
+    const client = this.erpClient().client;
+    const TRACKING_NUMBER_FIELDS = 'first_mile_tracking_number,last_mile_tracking_number,pickup_code';
+    await Promise.all(targets.map(async pkg => {
+      const baseQuery = { order_sn: orderSn, package_number: pkg.package_number };
+      const [numberPayload, infoPayload] = await Promise.all([
+        client.shopRequest({
+          path: '/api/v2/logistics/get_tracking_number',
+          shopId,
+          method: 'GET',
+          accessToken,
+          query: { ...baseQuery, response_optional_fields: TRACKING_NUMBER_FIELDS },
+        }).catch(() => null),
+        client.shopRequest({
+          path: '/api/v2/logistics/get_tracking_info',
+          shopId,
+          method: 'GET',
+          accessToken,
+          query: baseQuery,
+        }).catch(() => null),
+      ]);
+      const number = unwrap(numberPayload) || {};
+      const info = unwrap(infoPayload) || {};
+      if (number.tracking_number) pkg.tracking_number = number.tracking_number;
+      if (number.pickup_code) pkg.pickup_code = number.pickup_code;
+      if (number.first_mile_tracking_number) pkg.first_mile_tracking_number = number.first_mile_tracking_number;
+      if (number.last_mile_tracking_number) pkg.last_mile_tracking_number = number.last_mile_tracking_number;
+      if (number.hint) pkg.tracking_hint = number.hint;
+      if (info.logistics_status) pkg.logistics_status = info.logistics_status;
+      if (Array.isArray(info.tracking_info) && info.tracking_info.length) {
+        pkg.tracking_info = info.tracking_info;
+      }
+    }));
   }
 }
 

@@ -154,6 +154,13 @@ const FEE_LABELS = Object.freeze({
   trade_in_bonus: '以旧换新补贴',
   trade_in_discount: '以旧换新折扣',
   vat: 'VAT',
+  // 订单详情可选字段（2026-12-19 补取）
+  order_chargeable_weight_gram: '计费重量（克）',
+  edt_from: '预计送达（起）',
+  edt_to: '预计送达（止）',
+  payment_info: '支付信息',
+  invoice_data: '发票信息',
+  affiliate_sample_type: '联盟可退样订单类型',
 });
 
 /** 分组顺序。每组只列核心字段；其余非空的平台字段进「其他平台字段」。 */
@@ -339,7 +346,10 @@ function collectItemExtras(raw, income) {
   for (const [scope, source] of [['order_income', income || {}], ['order_item', raw || {}]]) {
     for (const [key, value] of Object.entries(source)) {
       if (ITEM_KNOWN_KEYS.has(key) || seen.has(key)) continue;
-      if (value === null || value === undefined || value === '' || typeof value === 'object') continue;
+      if (value === null || value === undefined || value === '') continue;
+      if (Array.isArray(value) && value.length === 0) continue;
+      if (typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === 0) continue;
+      // ★ product_location_id 等平台字段可能是数组（如 ["IDZ"]），以前被当「对象」跳过 → 整项丢失。
       seen.add(key);
       out.push({ key, label: labelFor(key), scope, value });
     }
@@ -404,6 +414,7 @@ function buildItemRows(dbItems, incomeItems) {
       buyerPaidExtendedWarranty: income?.buyer_paid_extended_warranty ?? null,
       installationFeePaidByBuyer: income?.installation_fee_paid_by_buyer ?? null,
       lineItemId: income?.line_item_id ?? raw.line_item_id ?? null,
+      orderItemId: raw.order_item_id ?? income?.order_item_id ?? null,
       isMainItem: income?.is_main_item ?? null,
       otherFields: collectItemExtras(raw, income),
       hasIncome: Boolean(income),
@@ -440,6 +451,7 @@ function buildItemRows(dbItems, incomeItems) {
       buyerPaidExtendedWarranty: income.buyer_paid_extended_warranty ?? null,
       installationFeePaidByBuyer: income.installation_fee_paid_by_buyer ?? null,
       lineItemId: income.line_item_id ?? null,
+      orderItemId: income.order_item_id ?? null,
       isMainItem: income.is_main_item ?? null,
       otherFields: collectItemExtras({}, income),
       hasIncome: true,
@@ -470,9 +482,14 @@ function collectOtherScalars(source, knownKeys) {
 }
 const PACKAGE_KNOWN_KEYS = new Set([
   'shipping_carrier', 'service_code', 'tracking_number', 'ship_out_date',
-  'arrive_by_date', 'package_status', 'logistics_info',
+  'arrive_by_date', 'package_status', 'logistics_info', 'tracking_info',
+  'package_number', 'logistics_status', 'pickup_code', 'first_mile_tracking_number',
+  'last_mile_tracking_number', 'tracking_hint', 'item_list',
+  'parcel_chargeable_weight_gram', 'allow_self_design_awb', 'logistics_channel_id',
+  'sorting_group', 'group_shipment_id',
 ]);
 const TRACK_KNOWN_KEYS = new Set(['shipping_status', 'logistics_description', 'update_time']);
+const LIVE_TRACK_KNOWN_KEYS = new Set(['logistics_status', 'description', 'update_time', 'return_code']);
 
 function buildLogistics(detail) {
   const row = detail || {};
@@ -481,21 +498,53 @@ function buildLogistics(detail) {
     carrier: row.shipping_carrier || '',
     packages: packages.map(pkg => {
       const info = pkg || {};
-      const tracks = Array.isArray(info.logistics_info) ? info.logistics_info : [];
-      return {
-        shippingCarrier: info.shipping_carrier || '',
-        serviceCode: info.service_code || '',
-        trackingNumber: info.tracking_number || '',
-        shipOutDate: info.ship_out_date || '',
-        arriveByDate: info.arrive_by_date || '',
-        packageStatus: info.package_status || '',
-        extras: collectOtherScalars(info, PACKAGE_KNOWN_KEYS),
-        tracks: tracks.map(track => ({
+      // ★ 真实 package_list 用 logistics_status；老结构 / 部分市场用 package_status —— 都认。
+      const packageStatus = info.logistics_status || info.package_status || '';
+      // ★ 真实轨迹来自 logistics.get_tracking_info 合并进来的 tracking_info；
+      //   旧结构（get_order_detail 内的 logistics_info）继续兼容。
+      const liveTracks = Array.isArray(info.tracking_info) ? info.tracking_info : [];
+      const legacyTracks = Array.isArray(info.logistics_info) ? info.logistics_info : [];
+      const tracks = liveTracks.length
+        ? liveTracks.map(track => ({
+          status: (track && track.logistics_status) || '',
+          description: (track && track.description) || '',
+          updateTime: (track && track.update_time) || null,
+          returnCode: (track && track.return_code) || '',
+          extras: collectOtherScalars(track, LIVE_TRACK_KNOWN_KEYS),
+        }))
+        : legacyTracks.map(track => ({
           status: (track && track.shipping_status) || '',
           description: (track && track.logistics_description) || '',
           updateTime: (track && track.update_time) || null,
           extras: collectOtherScalars(track, TRACK_KNOWN_KEYS),
+        }));
+      return {
+        packageNumber: info.package_number || '',
+        shippingCarrier: info.shipping_carrier || '',
+        serviceCode: info.service_code || '',
+        trackingNumber: info.tracking_number || '',
+        pickupCode: info.pickup_code || '',
+        firstMileTrackingNumber: info.first_mile_tracking_number || '',
+        lastMileTrackingNumber: info.last_mile_tracking_number || '',
+        trackingHint: info.tracking_hint || '',
+        groupShipmentId: info.group_shipment_id ?? null,
+        shipOutDate: info.ship_out_date || '',
+        arriveByDate: info.arrive_by_date || '',
+        packageStatus,
+        logisticsChannelId: info.logistics_channel_id ?? null,
+        chargeableWeightGram: numericOrNull(info.parcel_chargeable_weight_gram),
+        allowSelfDesignAwb: info.allow_self_design_awb ?? null,
+        sortingGroup: info.sorting_group || '',
+        items: (Array.isArray(info.item_list) ? info.item_list : []).map(entry => ({
+          itemId: entry && entry.item_id !== undefined ? entry.item_id : null,
+          modelId: entry && entry.model_id !== undefined ? entry.model_id : null,
+          quantity: entry && entry.model_quantity !== undefined ? entry.model_quantity : null,
+          orderItemId: entry && entry.order_item_id !== undefined ? entry.order_item_id : null,
+          promotionGroupId: entry && entry.promotion_group_id !== undefined ? entry.promotion_group_id : null,
+          productLocationId: entry ? (entry.product_location_id ?? null) : null,
         })),
+        extras: collectOtherScalars(info, PACKAGE_KNOWN_KEYS),
+        tracks,
       };
     }),
   };
@@ -552,6 +601,32 @@ function buildOrderDetail({ order, dbItems, escrow, detail, fetchedAt, feeReason
     ? income.seller_voucher_code.filter(Boolean).map(String)
     : [];
 
+  // ★ 已单独映射 / 展示的 get_order_detail 字段；其余返回字段全部收进 detailExtras，
+  //   平台以后新增字段也不会在弹窗里凭空消失。
+  const DETAIL_KNOWN_KEYS = new Set([
+    'order_sn', 'order_status', 'create_time', 'update_time', 'currency', 'region', 'cod',
+    'total_amount', 'payment_method', 'estimated_shipping_fee', 'actual_shipping_fee',
+    'reverse_shipping_fee', 'note', 'note_update_time', 'message_to_seller',
+    'buyer_username', 'buyer_user_id', 'pickup_done_time', 'fulfillment_flag',
+    'pay_time', 'cancel_reason', 'cancel_by', 'buyer_cancel_reason',
+    'ship_by_date', 'days_to_ship', 'return_request_due_date', 'booking_sn',
+    'is_modifying', 'can_full_cancel_order', 'can_partial_cancel_order',
+    'item_replacement_enabled', 'is_buyer_shop_collection', 'hot_listing_order',
+    'buyer_preference_for_partial_cancellation', 'advance_package',
+    'actual_shipping_fee_confirmed', 'goods_to_declare', 'split_up', 'dropshipper',
+    'package_list', 'item_list', 'shipping_carrier',
+    'order_chargeable_weight_gram', 'edt_from', 'edt_to', 'payment_info',
+    'invoice_data', 'affiliate_sample_type',
+  ]);
+  const detailExtras = [];
+  for (const [key, value] of Object.entries(detailRow)) {
+    if (DETAIL_KNOWN_KEYS.has(key)) continue;
+    if (value === null || value === undefined || value === '') continue;
+    if (Array.isArray(value) && value.length === 0) continue;
+    if (typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === 0) continue;
+    detailExtras.push({ key, label: labelFor(key), value });
+  }
+
   return {
     orderSn: order ? order.order_sn : null,
     shopId: order ? Number(order.shop_id) : null,
@@ -594,13 +669,22 @@ function buildOrderDetail({ order, dbItems, escrow, detail, fetchedAt, feeReason
     itemReplacementEnabled: raw.item_replacement_enabled ?? null,
     isBuyerShopCollection: raw.is_buyer_shop_collection ?? null,
     hotListingOrder: raw.hot_listing_order ?? null,
-    buyerPreferenceForPartialCancellation: raw.buyer_preference_for_partial_cancellation ?? null,
+    buyerPreferenceForPartialCancellation: detailRow.buyer_preference_for_partial_cancellation
+      ?? raw.buyer_preference_for_partial_cancellation ?? null,
     advancePackage: raw.advance_package ?? null,
+    affiliateSampleType: detailRow.affiliate_sample_type ?? null,
     // ★ 订单详情可选字段（只取业务字段；个人 / 支付敏感字段不取）。
     actualShippingFeeConfirmed: detailRow.actual_shipping_fee_confirmed ?? null,
     goodsToDeclare: detailRow.goods_to_declare ?? null,
     splitUp: detailRow.split_up ?? null,
     dropshipper: detailRow.dropshipper ?? null,
+    // ★ 订单详情可选字段（2026-12-19 补取）：计费重量、预计送达、支付信息、发票信息。
+    orderChargeableWeightGram: detailRow.order_chargeable_weight_gram ?? null,
+    edtFrom: detailRow.edt_from ?? null,
+    edtTo: detailRow.edt_to ?? null,
+    paymentInfo: detailRow.payment_info ?? null,
+    invoiceData: detailRow.invoice_data ?? null,
+    detailExtras,
     // ★ 结算明细里的结构化数据，以前被 buildFeeGroups 当「非标量」跳过。
     returnOrderSnList,
     buyerPaymentMethods,

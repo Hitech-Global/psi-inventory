@@ -477,12 +477,22 @@
     }).filter(Boolean).join('、');
   }
 
+  function extraFieldValue(value) {
+    if (value === null || value === undefined) return '';
+    if (Array.isArray(value)) {
+      if (value.every(entry => entry === null || typeof entry !== 'object')) return value.join('、');
+      return JSON.stringify(value);
+    }
+    if (typeof value === 'object') return JSON.stringify(value);
+    return String(value);
+  }
+
   function extraFieldsText(list) {
     if (!Array.isArray(list) || !list.length) return '—';
     return list.map(entry => {
       if (!entry || !entry.key) return '';
       const name = entry.label && entry.label !== entry.key ? `${entry.label}(${entry.key})` : entry.key;
-      const value = entry.value && typeof entry.value === 'object' ? JSON.stringify(entry.value) : String(entry.value ?? '');
+      const value = extraFieldValue(entry.value);
       return `${name}=${value}`;
     }).filter(Boolean).join('；') || '—';
   }
@@ -689,6 +699,21 @@
           <span class="order-detail-row-value">${esc(formatUnixDateTime(data.returnRequestDueDate))}</span>
         </div>`);
     }
+    if (!isMissing(data.orderChargeableWeightGram)) {
+      rows.push(`<div class="order-detail-row">
+          <span class="order-detail-row-label">计费重量</span>
+          <span class="order-detail-row-value">${esc(plainCell(data.orderChargeableWeightGram))} g</span>
+        </div>`);
+    }
+    const edtBits = [];
+    if (Number(data.edtFrom) > 0) edtBits.push(formatUnixDateTime(data.edtFrom));
+    if (Number(data.edtTo) > 0) edtBits.push(formatUnixDateTime(data.edtTo));
+    if (edtBits.length) {
+      rows.push(`<div class="order-detail-row">
+          <span class="order-detail-row-label">预计送达</span>
+          <span class="order-detail-row-value">${esc(edtBits.join(' ~ '))}</span>
+        </div>`);
+    }
     if (!isMissing(data.actualShippingFeeConfirmed)) {
       rows.push(`<div class="order-detail-row">
           <span class="order-detail-row-label">实际运费确认</span>
@@ -733,6 +758,8 @@
     if (flagOn(data.isBuyerShopCollection)) flagBits.push('买家收藏店铺单');
     if (flagOn(data.hotListingOrder)) flagBits.push('Hot Listing');
     if (flagOn(data.advancePackage)) flagBits.push('预包装');
+    if (flagOn(data.buyerPreferenceForPartialCancellation)) flagBits.push('买家偏好部分取消');
+    if (Number(data.affiliateSampleType) === 1) flagBits.push('联盟可退样订单');
     if (flagBits.length) {
       rows.push(`<div class="order-detail-row">
           <span class="order-detail-row-label">平台标记</span>
@@ -798,27 +825,51 @@
       logisticsHtml = '<span class="order-detail-row-value is-muted">未同步 —— 平台这次没有返回物流信息</span>';
     } else {
       const packageLines = packages.map(pkg => {
-        const parts = [pkg.shippingCarrier || pkg.serviceCode, pkg.trackingNumber].filter(Boolean);
+        const parts = [
+          pkg.packageNumber ? `包裹号 ${pkg.packageNumber}` : '',
+          pkg.shippingCarrier || pkg.serviceCode,
+          pkg.trackingNumber ? `运单号 ${pkg.trackingNumber}` : '',
+        ].filter(Boolean);
+        const codeBits = [
+          pkg.pickupCode ? `取件码 ${pkg.pickupCode}` : '',
+          pkg.firstMileTrackingNumber ? `首程 ${pkg.firstMileTrackingNumber}` : '',
+          pkg.lastMileTrackingNumber ? `尾程 ${pkg.lastMileTrackingNumber}` : '',
+        ].filter(Boolean);
         const dates = [
           pkg.shipOutDate ? `发货 ${pkg.shipOutDate}` : '',
           pkg.arriveByDate ? `预计送达 ${pkg.arriveByDate}` : '',
+          !isMissing(pkg.chargeableWeightGram) ? `计费重量 ${plainCell(pkg.chargeableWeightGram)} g` : '',
         ].filter(Boolean).join(' · ');
-        const tracks = (pkg.tracks || []).map(track => (
+        const packageItems = (pkg.items || []).map(entry => {
+          const bits = [
+            entry.itemId !== null && entry.itemId !== undefined ? `商品 ${entry.itemId}` : '',
+            entry.modelId !== null && entry.modelId !== undefined ? `规格 ${entry.modelId}` : '',
+            !isMissing(entry.quantity) ? `×${plainCell(entry.quantity)}` : '',
+          ].filter(Boolean);
+          return bits.join(' ');
+        }).filter(Boolean);
+        const trackItems = (pkg.tracks || []).map(track => (
           `<li class="order-detail-track">
              <strong>${esc(track.status || '轨迹更新')}</strong>
              ${track.description ? `<span>${esc(track.description)}</span>` : ''}
              ${track.updateTime ? `<small>${esc(formatUnixDateTime(track.updateTime))}</small>` : ''}
+             ${track.returnCode ? `<small>退货码 ${esc(String(track.returnCode))}</small>` : ''}
              ${Array.isArray(track.extras) && track.extras.length ? `<small>${esc(extraFieldsText(track.extras))}</small>` : ''}
            </li>`
         )).join('');
+        const details = [
+          codeBits.length ? `<div class="order-detail-package-dates">${esc(codeBits.join(' · '))}</div>` : '',
+          dates ? `<div class="order-detail-package-dates">${esc(dates)}</div>` : '',
+          packageItems.length ? `<div class="order-detail-package-dates">包裹商品：${esc(packageItems.join('；'))}</div>` : '',
+          Array.isArray(pkg.extras) && pkg.extras.length ? `<div class="order-detail-package-dates">其他：${esc(extraFieldsText(pkg.extras))}</div>` : '',
+        ].filter(Boolean).join('');
         return `<li class="order-detail-package">
             <div class="order-detail-package-head">
               <strong>包裹 ${esc(pkg.packageStatus || '')}</strong>
               ${parts.length ? `<span>${esc(parts.join(' · '))}</span>` : ''}
             </div>
-            ${dates ? `<div class="order-detail-package-dates">${esc(dates)}</div>` : ''}
-            ${Array.isArray(pkg.extras) && pkg.extras.length ? `<div class="order-detail-package-dates">其他：${esc(extraFieldsText(pkg.extras))}</div>` : ''}
-            ${tracks ? `<ul class="order-detail-tracks">${tracks}</ul>` : ''}
+            ${details}
+            ${trackItems ? `<ul class="order-detail-tracks">${trackItems}</ul>` : ''}
           </li>`;
       }).join('');
       logisticsHtml = `<div class="order-detail-logistics">
@@ -922,6 +973,7 @@
          <td class="num">${moneyCell(item.installationFeePaidByBuyer, currency, item.installationFeePaidByBuyerCny)}</td>
          <td>${esc(promotionText(item.promotionList) || '—')}</td>
          <td class="mono">${esc(isMissing(item.lineItemId) ? '—' : String(item.lineItemId))}</td>
+         <td class="mono">${esc(isMissing(item.orderItemId) ? '—' : String(item.orderItemId))}</td>
          <td>${isMissing(item.isMainItem) ? '—' : (flagOn(item.isMainItem) ? '是' : '否')}</td>
          <td>${esc(extraFieldsText(item.otherFields))}</td>
        </tr>`
@@ -942,6 +994,7 @@
             <th scope="col" data-no-sort class="num">安装费</th>
             <th scope="col" data-no-sort>促销活动</th>
             <th scope="col" data-no-sort>行项目 ID</th>
+            <th scope="col" data-no-sort>订单行 ID</th>
             <th scope="col" data-no-sort>主商品</th>
             <th scope="col" data-no-sort>其他平台字段</th>
           </tr></thead>
@@ -1140,14 +1193,28 @@
           </div>`);
       });
     }
+    const pushJsonBlock = (title, value) => {
+      blocks.push(`<div class="order-detail-structured">
+          <div class="order-detail-structured-title">${esc(title)}</div>
+          <pre class="order-detail-json">${esc(JSON.stringify(value, null, 2))}</pre>
+        </div>`);
+    };
+    if (data.invoiceData !== null && data.invoiceData !== undefined) {
+      pushJsonBlock('发票信息（invoice_data）', data.invoiceData);
+    }
+    if (data.paymentInfo !== null && data.paymentInfo !== undefined) {
+      pushJsonBlock('支付信息（payment_info）', data.paymentInfo);
+    }
     for (const extra of data.structuredExtras || []) {
       if (!extra || !extra.key) continue;
       const title = extra.label && extra.label !== extra.key ? `${extra.label}（${extra.key}）` : extra.key;
       const scope = extra.scope ? ` · ${extra.scope}` : '';
-      blocks.push(`<div class="order-detail-structured">
-          <div class="order-detail-structured-title">${esc(title + scope)}</div>
-          <pre class="order-detail-json">${esc(JSON.stringify(extra.value, null, 2))}</pre>
-        </div>`);
+      pushJsonBlock(title + scope, extra.value);
+    }
+    for (const extra of data.detailExtras || []) {
+      if (!extra || !extra.key) continue;
+      const title = extra.label && extra.label !== extra.key ? `${extra.label}（${extra.key}）` : extra.key;
+      pushJsonBlock(title, extra.value);
     }
     if (!blocks.length) return '';
     return `<section class="order-detail-card">
