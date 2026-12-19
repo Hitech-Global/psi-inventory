@@ -103,6 +103,38 @@ async function loadProductMediaMap(pool, refs = []) {
         itemName: row.item_name || null,
       });
     }
+
+    // ★ 下架商品不在 shopee_products（每日只同步 NORMAL），其主图存在
+    //   shopee_affiliate_item_media。这里回退补上，避免联盟各表的商品列只剩占位块。
+    const missingIds = Array.from(itemSet).filter(itemId => {
+      const media = map.get(`${shopId}:${itemId}`);
+      return !media || !media.imageUrl;
+    });
+    if (missingIds.length) {
+      let extra = [];
+      try {
+        const extraResult = await pool.query(
+          `SELECT item_id, image_url, product_url, item_name
+             FROM shopee_affiliate_item_media
+            WHERE shop_id = $1 AND item_id = ANY($2::bigint[])`,
+          [shopId, missingIds],
+        );
+        extra = (extraResult && extraResult.rows) || [];
+      } catch {
+        extra = []; // 表尚未建立 / 查询失败：图片是渐进增强，不拖垮主数据。
+      }
+      for (const row of extra) {
+        const itemId = Number(row.item_id);
+        if (!Number.isSafeInteger(itemId) || itemId <= 0 || !row.image_url) continue;
+        const existing = map.get(`${shopId}:${itemId}`) || {};
+        map.set(`${shopId}:${itemId}`, {
+          imageUrl: /^https?:\/\//i.test(row.image_url) ? row.image_url : null,
+          productUrl: existing.productUrl
+            || (/^https?:\/\//i.test(row.product_url || '') ? row.product_url : null),
+          itemName: existing.itemName || row.item_name || null,
+        });
+      }
+    }
   }
   return map;
 }

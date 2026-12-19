@@ -229,6 +229,25 @@
   }
 
   /**
+   * Shopee 图片地址归一化。
+   *
+   * ★ 平台接口返回的头像 / 封面经常只是裸 CDN 文件 ID（如
+   *   `id-11134233-822wt-mnjx8vlfzd36d8`），不是完整 URL；直接塞进 <img src>
+   *   会被浏览器当成相对路径，于是头像永远是首字母兜底、封面永远是占位块。
+   *   这里把裸 ID 拼成可直连的 Shopee CDN 地址（cf.shopee.co.id 全球可用，
+   *   实测 ID/MY/TH/SG 站点图片都能取到）；已是 http(s) 的原样放行，其余返回空。
+   */
+  function shopeeImageUrl(value) {
+    const direct = safeHttpUrl(value);
+    if (direct) return direct;
+    if (isMissing(value)) return '';
+    const text = String(value).trim();
+    // 只认形如 id-xxxx / https 之外的裸文件 ID，避免把任意文本拼进 src。
+    if (/^id-[A-Za-z0-9_-]{6,}$/.test(text)) return `https://cf.shopee.co.id/file/${text}`;
+    return '';
+  }
+
+  /**
    * 视频封面缩略图。点击打开原图（有视频链接时打开视频）；
    * 没有封面 / 加载失败时用同尺寸占位块显示「暂无封面」小字，避免留白让人误以为同步漏了。
    *
@@ -265,11 +284,11 @@
   }
 
   /**
-   * 达人头像：有 avatarUrl 就显示图片，加载失败或无 URL 时用首字母色块兜底。
-   * 平台接口目前不返回头像 URL，所以多数行会是首字母头像；字段一到位就会自动换图。
+   * 达人头像：有头像地址就显示图片，加载失败或无地址时用首字母色块兜底。
+   * ★ 平台给的 portrait_url 是裸 CDN 文件 ID，用 shopeeImageUrl 拼成完整地址后才能显示。
    */
   function avatarHtml(row, extraClass) {
-    const url = safeHttpUrl(row.avatarUrl || row.avatar_url || row.portraitUrl);
+    const url = shopeeImageUrl(row.avatarUrl || row.avatar_url || row.portraitUrl || row.portrait_url);
     const hue = hashHue(row.affiliateUsername || row.affiliateId || row.affiliateName);
     const initials = escapeHtml(initialsFor(row || {}));
     const cls = `affiliate-avatar${extraClass ? ` ${extraClass}` : ''}`;
@@ -2086,7 +2105,7 @@
     {
       key: 'portraitUrl', label: '头像', csvLabel: '头像链接', sortValue: row => row.portraitUrl || '',
       cell: row => {
-        const url = safeHttpUrl(row.portraitUrl);
+        const url = shopeeImageUrl(row.portraitUrl || row.avatarUrl);
         return url ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(url)}">查看头像</a>` : escapeHtml('—');
       },
       exportValue: row => row.portraitUrl,

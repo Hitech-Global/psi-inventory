@@ -302,6 +302,30 @@ test('vm：头像有 URL 显示图片，没 URL 用首字母色块；封面同�
   assert.match(contentBody, /class="affiliate-inline-link"[^>]*data-affiliate-username="budi"/, '内容明细的达人可点开历史');
 });
 
+test('vm：平台返回的裸 CDN 头像 ID 拼成完整图片地址后显示', () => {
+  const { window, nodes } = vmSandbox();
+  const data = fixture();
+  data.affiliatePartners[0].avatarUrl = null;
+  data.affiliatePartners[0].portraitUrl = 'id-11134233-822wt-mnjx8vlfzd36d8';
+  window.ShopeeShopContent.render(data);
+  const partnerBody = nodes.get('#contentAffiliatePartnerBody').innerHTML;
+  assert.match(partnerBody, /<img src="https:\/\/cf\.shopee\.co\.id\/file\/id-11134233-822wt-mnjx8vlfzd36d8"/,
+    '裸 CDN ID 应转成完整 URL 才能显示头像');
+});
+
+test('vm：达人档案的头像列把裸 ID 转成可打开的链接', () => {
+  const { window, nodes } = vmSandbox();
+  const data = fixture();
+  data.affiliateAffiliateProfiles = [{
+    shopId: 1, affiliateId: '9', affiliateName: 'Budi', userName: 'budi',
+    portraitUrl: 'id-11134233-822wt-mnjx8vlfzd36d8', source: '推荐达人',
+  }];
+  window.ShopeeShopContent.render(data);
+  const profileBody = nodes.get('#contentAffiliateProfileBody').innerHTML;
+  assert.match(profileBody, /https:\/\/cf\.shopee\.co\.id\/file\/id-11134233-822wt-mnjx8vlfzd36d8/);
+  assert.match(profileBody, /查看头像/);
+});
+
 test('vm：头像 / 封面只放行 http(s)，javascript: 不会进 src', () => {
   const { window, nodes } = vmSandbox();
   const data = fixture();

@@ -508,6 +508,9 @@ async function runShopSyncCycle({
           await run('affiliate-profiles', () => service.syncAmsAffiliateProfiles(), { required: false });
           await run('affiliate-optimization', () => service.syncAmsOptimizationSuggestions(), { required: false });
           await run('affiliate-suggested-rates', () => service.syncAmsProductSuggestedRates(), { required: false });
+          // ★ 下架商品主图：活动商品多已下架，不在 NORMAL 商品同步里；单独用
+          //   get_item_base_info 按 item_id 补主图，联盟各表的商品列才不是占位块。
+          await run('affiliate-item-media', () => service.syncAffiliateItemMedia({ limit: 2000 }), { required: false });
         }
       }
     } else {

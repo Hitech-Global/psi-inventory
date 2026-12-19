@@ -32,6 +32,7 @@ const {
 } = require('./sync-ams');
 const { localDateRangeEpoch } = require('./backfill-utils');
 const { backfillAffiliateContentCovers } = require('./affiliate-content-cover');
+const { backfillAffiliateItemMedia } = require('./affiliate-item-media');
 const { fetchHealthEvents, recordViolationSnapshots, DETAIL_METRIC_IDS } = require('./sync-account-health-events');
 const { fetchShopLivestreamDay } = require('./sync-shop-livestream');
 const { fetchShopInfo } = require('./sync-shop');
@@ -1510,6 +1511,22 @@ class ShopeeSyncService {
       shopId: this.shopId, rows: rowsWithNames,
     });
     return { rows, requested: itemIds.length };
+  }
+
+  /**
+   * 下架商品主图补全：AMS 各表里的 item_id 若在 shopee_products 查不到图
+   * （每日只同步在售商品），走 get_item_base_info 取主图存独立小表。
+   */
+  async syncAffiliateItemMedia({ limit = 2000 } = {}) {
+    const pool = (this.affiliateCampaignRepository && this.affiliateCampaignRepository.pool)
+      || (this.productRepository && this.productRepository.pool);
+    return backfillAffiliateItemMedia({
+      pool,
+      roleClients: this.roleClients,
+      shopIds: [this.shopId],
+      limit,
+      resolveRole: resolveRole,
+    });
   }
 
   /**
