@@ -4300,19 +4300,24 @@ span.product-thumb.is-empty::after{content:'';position:absolute;inset:0;backgrou
 .order-detail-final-amount{font-size:17px}
 .order-detail-logistics-fold .order-detail-logistics{margin-top:0}
 
-/* ── 订单明细弹窗页签：概览 / 商品明细 / 费用与付款 / 原始数据 ──
-   各板块不再一屏从上铺到下；切换只切显示，DOM 内容始终完整（信息不丢）。 */
-.order-detail-tabs{display:flex;align-items:center;gap:4px;flex-wrap:wrap;padding:0 0 2px;border-bottom:1px solid #ececef;position:sticky;top:0;z-index:7;background:#fff}
-.order-detail-tab{appearance:none;-webkit-appearance:none;border:0;background:transparent;padding:7px 12px;border-radius:8px 8px 0 0;font-size:12px;font-weight:600;line-height:1.4;color:#6e6e73;cursor:pointer;position:relative;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-family:inherit}
-.order-detail-tab:hover{background:#f6f6f8;color:#101828}
-.order-detail-tab:focus-visible{outline:2px solid #ee4d2d;outline-offset:-2px}
-.order-detail-tab.is-active{color:#ee4d2d;background:#fff4f0}
-.order-detail-tab.is-active::after{content:"";position:absolute;left:8px;right:8px;bottom:-1px;height:2px;border-radius:2px;background:#ee4d2d}
-.order-detail-tab-badge{display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:#f0f0f3;color:#6e6e73;font-size:9.5px;font-weight:700;font-variant-numeric:tabular-nums}
-.order-detail-tab.is-active .order-detail-tab-badge{background:#ffe3d8;color:#c2410c}
-.order-detail-pane{display:flex;flex-direction:column;gap:9px;min-width:0}
-.order-detail-pane[hidden]{display:none}
-@media(max-width:800px){.order-detail-tabs{gap:2px;overflow-x:auto}.order-detail-tab{padding:6px 9px;font-size:11.5px}}
+/* ── 订单明细弹窗单页板块：概览 / 商品明细 / 费用与付款 / 原始数据 ──
+   用户要求四个板块合并到同一页：全部内容常驻 DOM，不再切换页签、不再隐藏面板；
+   顶部只放跳转链接（锚点），板块之间用标题与分隔线区分。 */
+.order-detail-body{scroll-behavior:smooth}
+.order-detail-section-nav{display:flex;align-items:center;gap:6px;flex-wrap:wrap;position:sticky;top:0;z-index:7;padding:2px 0 8px;margin:-2px 0 0;background:#fff;border-bottom:1px solid #ececef}
+.order-detail-section-link{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border:1px solid #ececef;border-radius:999px;background:#fafafa;color:#6e6e73;font-size:11.5px;font-weight:600;line-height:1.4;text-decoration:none;white-space:nowrap}
+.order-detail-section-link:hover{background:#fff4f0;border-color:#ffd9cc;color:#c2410c}
+.order-detail-section-link:focus-visible{outline:2px solid #ee4d2d;outline-offset:2px}
+.order-detail-section-badge{display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:#f0f0f3;color:#6e6e73;font-size:9.5px;font-weight:700;font-variant-numeric:tabular-nums}
+.order-detail-section{display:flex;flex-direction:column;gap:9px;min-width:0;scroll-margin-top:52px;padding-top:2px}
+.order-detail-section + .order-detail-section{border-top:1px dashed #e5e5e9;padding-top:12px;margin-top:4px}
+.order-detail-section-head{display:flex;align-items:baseline;gap:9px;flex-wrap:wrap;padding:2px 0}
+.order-detail-section-name{margin:0;font-size:13px;font-weight:700;color:#101828;display:inline-flex;align-items:center;gap:6px}
+.order-detail-section-name::before{content:"";width:3px;height:12px;border-radius:2px;background:#ee4d2d}
+.order-detail-section-hint{font-size:10.5px;color:#86868b}
+.order-detail-section-body{display:flex;flex-direction:column;gap:9px;min-width:0}
+@media(max-width:800px){.order-detail-section-nav{gap:4px}.order-detail-section-link{padding:4px 8px;font-size:11px}}
+@media(prefers-reduced-motion:reduce){.order-detail-body{scroll-behavior:auto}}
 
 /* ── 商品级售后与附加费用：一商品一卡片 + 字段网格（替代 15 列挤压宽表，
    表头不再竖排、金额不再和促销文本重叠） ── */

@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * 回归测试：订单明细「费用与付款」页签不再重复列同一平台字段（2026-12-19）。
+ * 回归测试：订单明细「费用与付款」板块不再重复列同一平台字段（2026-12-19）。
  *
  * 问题：
  *   · 费用拆分与买家付款明细原来各自列一遍，7 个 key 重复
@@ -13,7 +13,7 @@
  *   · 支付方式与 buyer_payment_method 重复；
  *   · 后端分组里 fbs_fee、buyer_paid_shipping_fee 跨组重复。
  *
- * 约束：每个平台原始 key 在费用页签只出现一次；字段不丢；支付方式值不同时保留两处来源。
+ * 约束：每个平台原始 key 在费用板块只出现一次；字段不丢；支付方式值不同时保留两处来源。
  */
 
 const assert = require('node:assert/strict');
@@ -130,9 +130,9 @@ function renderFeesPane({ paymentMethod }) {
   vm.runInContext(uiSource, sandbox, { filename: 'shop-orders-ui-v1.js' });
   return window.ShopeeOrders.openOrderDetail(1520133690, ORDER.order_sn, 'Dedupe Shop').then(() => {
     const html = nodes['#orderDetailBody'].innerHTML;
-    const start = html.indexOf('data-od-pane="fees"');
-    assert.ok(start !== -1, '找不到费用与付款页签面板');
-    const end = html.indexOf('data-od-pane="raw"', start);
+    const start = html.indexOf('data-od-section="fees"');
+    assert.ok(start !== -1, '找不到费用与付款板块');
+    const end = html.indexOf('data-od-section="raw"', start);
     const pane = end === -1 ? html.slice(start) : html.slice(start, end);
     return { html, pane, detail };
   });
@@ -156,7 +156,7 @@ test('后端 buildFeeGroups：同一平台 key 跨分组只保留一行（保留
   assert.ok(buyerGroup.rows.some(row => row.key === 'buyer_instant_fee'), '买家独有字段不丢');
 });
 
-test('费用与付款页签：每个平台原始 key 只出现一次，不重复也不丢字段', async () => {
+test('费用与付款板块：每个平台原始 key 只出现一次，不重复也不丢字段', async () => {
   const { pane, detail } = await renderFeesPane({ paymentMethod: 'Online Banking' });
   const feeKeys = [...pane.matchAll(/<span class="order-fee-key">([^<]+)<\/span>/g)].map(m => m[1]);
   const counts = {};
@@ -169,14 +169,14 @@ test('费用与付款页签：每个平台原始 key 只出现一次，不重复
     'credit_card_transaction_fee', 'total_adjustment_amount', 'seller_return_refund',
     'drc_adjustable_refund', 'fbs_fee', 'buyer_payment_method',
   ]) {
-    assert.equal(counts[key], 1, `${key} 在费用页签应只出现 1 次（实际 ${counts[key] || 0}）`);
+    assert.equal(counts[key], 1, `${key} 在费用板块应只出现 1 次（实际 ${counts[key] || 0}）`);
   }
   // 任何带 key 的行都不重复（order_adjustment 只有一条调整记录）。
   for (const [key, count] of Object.entries(counts)) {
-    assert.equal(count, 1, `费用页签字段 ${key} 重复出现 ${count} 次`);
+    assert.equal(count, 1, `费用板块字段 ${key} 重复出现 ${count} 次`);
   }
 
-  // feeGroups 里的每个非摘要字段都能在页签里找到且唯一。
+  // feeGroups 里的每个非摘要字段都能在板块里找到且唯一。
   const flatKeys = new Set((detail.feeGroups || []).flatMap(group => group.rows.map(row => row.key)));
   for (const key of flatKeys) {
     if (key === 'escrow_amount' || key === 'escrow_amount_after_adjustment' || key === 'buyer_total_amount') continue;

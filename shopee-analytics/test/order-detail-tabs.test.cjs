@@ -1,18 +1,14 @@
 'use strict';
 
 /**
- * 订单明细弹窗「页签化」回归测试（2026-12-19）：
+ * 订单明细弹窗「单页板块化」回归测试（2026-12-19）：
  *
- * 用户反馈弹窗仍太长，且 15 列宽表「商品级售后与附加费用」列被压到竖排、
- * 金额和促销文本互相重叠（截图）。这里锁五件事：
- *   1. 弹窗顶部有 4 个页签（概览 / 商品明细 / 费用与付款 / 原始数据），
- *      默认只显示「概览」，其余 pane 带 hidden —— 不再一屏从上铺到下；
- *   2. 各板块各自归位：概览含状态/订单信息/买家/留言/最终金额；商品明细含
- *      商品窄表 + 完整商品明细 + 售后附加字段；费用含费用拆分/其余平台费用/
- *      订单调整/买家付款；原始数据含 JSON、只读说明与脚注；
+ * 用户先要求页签化，随后要求把页签合并回一页、只分成不同板块。这里锁五件事：
+ *   1. 弹窗顶部只有板块跳转导航（锚点链接），不再有 role=tab 的页签，也没有隐藏面板；
+ *   2. 概览 / 商品明细 / 费用与付款 / 原始数据四个板块按顺序同页展示，内容一字不丢；
  *   3. 15 列宽表改成「一商品一卡片 + 字段网格」，字段与值一字不丢；
- *   4. setDetailTab 能切换 active/hidden/aria-selected；
- *   5. 页签样式存在（fixed 在弹窗滚动容器顶部）。
+ *   4. 板块标题与提示文案存在，导航锚点和板块 id 一一对应；
+ *   5. 板块样式存在，旧页签样式已移除。
  */
 
 const assert = require('node:assert/strict');
@@ -114,47 +110,48 @@ async function renderDetail() {
   return { html: nodes['#orderDetailBody'].innerHTML, nodes, api: window.ShopeeOrders };
 }
 
-test('弹窗顶部渲染 4 个页签，默认只显示「概览」', async () => {
+const SECTION_KEYS = ['overview', 'goods', 'fees', 'raw'];
+
+test('弹窗顶部是板块跳转导航，不再是页签；四个板块同页展示', async () => {
   const { html } = await renderDetail();
-  assert.match(html, /<div class="order-detail-tabs" role="tablist"/, '要有页签栏');
-  const tabs = [...html.matchAll(/<button[^>]*role="tab"[^>]*data-od-tab="([a-z]+)"/g)].map(m => m[1]);
-  assert.deepEqual(tabs, ['overview', 'goods', 'fees', 'raw'], '页签顺序：概览 / 商品明细 / 费用与付款 / 原始数据');
-  for (const key of ['overview', 'goods', 'fees', 'raw']) {
-    assert.match(html, new RegExp(`data-od-pane="${key}"`), `缺少 ${key} pane`);
-    assert.match(html, new RegExp(`aria-controls="odPane-${key}"`), `页签要声明 aria-controls=${key}`);
+  assert.doesNotMatch(html, /role="tablist"|role="tab"|data-od-tab=|aria-selected=/, '不应再输出页签');
+  assert.doesNotMatch(html, /data-od-pane=|role="tabpanel"/, '不应再有隐藏面板');
+  assert.match(html, /<nav class="order-detail-section-nav" aria-label="订单明细板块导航">/, '要有板块跳转导航');
+  const links = [...html.matchAll(/<a class="order-detail-section-link" href="#odSection-([a-z]+)"/g)].map(m => m[1]);
+  assert.deepEqual(links, SECTION_KEYS, '导航顺序：概览 / 商品明细 / 费用与付款 / 原始数据');
+  for (const key of SECTION_KEYS) {
+    assert.match(html, new RegExp(`data-od-section="${key}"`), `缺少 ${key} 板块`);
+    assert.match(html, new RegExp(`id="odSection-${key}"`), `缺少 ${key} 锚点`);
   }
-  // 默认 overview 激活，其余 pane 带 hidden
-  assert.match(html, /data-od-tab="overview"[^>]*aria-selected="true"|aria-selected="true"[^>]*data-od-tab="overview"/);
-  for (const key of ['goods', 'fees', 'raw']) {
-    assert.match(html, new RegExp(`data-od-pane="${key}"[^>]*hidden`), `${key} pane 默认应收起`);
-  }
-  assert.doesNotMatch(html, /data-od-pane="overview"[^>]*hidden/, 'overview pane 默认应展示');
 });
 
-test('各板块按页签归位，原有字段与折叠区不丢', async () => {
+test('四个板块按原顺序同页排布，原有字段与折叠区不丢', async () => {
   const { html } = await renderDetail();
-  const pane = key => {
-    const start = html.indexOf(`data-od-pane="${key}"`);
-    const next = html.indexOf('data-od-pane="', start + 1);
+  const section = key => {
+    const start = html.indexOf(`data-od-section="${key}"`);
+    const next = html.indexOf('data-od-section="', start + 1);
     return next === -1 ? html.slice(start) : html.slice(start, next);
   };
-  const overview = pane('overview');
-  const goods = pane('goods');
-  const fees = pane('fees');
-  const raw = pane('raw');
+  const overview = section('overview');
+  const goods = section('goods');
+  const fees = section('fees');
+  const raw = section('raw');
 
   for (const marker of ['order-detail-status', 'order-detail-facts-grid', 'order-detail-info-more', 'order-detail-logistics-fold', 'order-detail-final', '请加固包装']) {
-    assert.ok(overview.includes(marker), `概览页签缺 ${marker}`);
+    assert.ok(overview.includes(marker), `概览板块缺 ${marker}`);
   }
   for (const marker of ['order-detail-compact-table', 'order-detail-items-fold', 'order-detail-items-table', 'order-detail-extra-list', '商品级售后与附加费用']) {
-    assert.ok(goods.includes(marker), `商品明细页签缺 ${marker}`);
+    assert.ok(goods.includes(marker), `商品明细板块缺 ${marker}`);
   }
   for (const marker of ['order-detail-fee-fold', 'order-detail-fee-extra', 'order-detail-buyer-fold', '订单调整', '费用拆分（平台原始字段）', '买家付款明细']) {
-    assert.ok(fees.includes(marker), `费用与付款页签缺 ${marker}`);
+    assert.ok(fees.includes(marker), `费用与付款板块缺 ${marker}`);
   }
   for (const marker of ['order-detail-json-fold', 'invoice_data', 'order-detail-readonly-note', 'order-detail-footnote']) {
-    assert.ok(raw.includes(marker), `原始数据页签缺 ${marker}`);
+    assert.ok(raw.includes(marker), `原始数据板块缺 ${marker}`);
   }
+  assert.ok(html.indexOf('data-od-section="overview"') < html.indexOf('data-od-section="goods"'));
+  assert.ok(html.indexOf('data-od-section="goods"') < html.indexOf('data-od-section="fees"'));
+  assert.ok(html.indexOf('data-od-section="fees"') < html.indexOf('data-od-section="raw"'));
   assert.ok(!overview.includes('order-detail-fee-fold'), '费用折叠不该再堆在概览里');
   assert.ok(!fees.includes('order-detail-compact-table'), '商品窄表不该再堆在费用里');
 });
@@ -170,45 +167,25 @@ test('商品级售后与附加费用改为卡片 + 字段网格（不再 15 列�
   assert.ok(html.includes('seller_discount #88'), '促销活动原文保留');
 });
 
-test('setDetailTab 切换激活态与 hidden 属性', async () => {
-  const { nodes, api } = await renderDetail();
-  assert.equal(typeof api.setDetailTab, 'function');
-  const makeTab = key => {
-    const attrs = {};
-    const classes = new Set();
-    return {
-      dataset: { odTab: key }, attributes: attrs,
-      classList: { toggle: (name, on) => (on ? classes.add(name) : classes.delete(name)), contains: name => classes.has(name) },
-      setAttribute: (name, value) => { attrs[name] = value; },
-    };
-  };
-  const makePane = key => {
-    const classes = new Set();
-    return {
-      dataset: { odPane: key }, hidden: key !== 'overview',
-      classList: { toggle: (name, on) => (on ? classes.add(name) : classes.delete(name)), contains: name => classes.has(name) },
-    };
-  };
-  const tabs = ['overview', 'goods', 'fees', 'raw'].map(makeTab);
-  const panes = ['overview', 'goods', 'fees', 'raw'].map(makePane);
-  nodes['#orderDetailBody'].querySelectorAll = selector => (selector === '[data-od-tab]' ? tabs : panes);
-
-  api.setDetailTab('fees');
-  assert.equal(tabs[2].classList.contains('is-active'), true);
-  assert.equal(tabs[0].classList.contains('is-active'), false);
-  assert.equal(tabs[2].attributes['aria-selected'], 'true');
-  assert.equal(tabs[0].attributes['aria-selected'], 'false');
-  assert.equal(panes[2].hidden, false);
-  assert.equal(panes[0].hidden, true);
-
-  api.setDetailTab('not-exist');
-  assert.equal(panes[2].hidden, false, '未知页签不应改变当前状态');
+test('板块标题与提示文案完整，商品数角标保留', async () => {
+  const { html } = await renderDetail();
+  const labels = ['概览', '商品明细', '费用与付款', '原始数据'];
+  const hints = ['状态 · 订单信息 · 买家 · 最终金额', '商品清单 · 售后与附加费用', '费用拆分 · 订单调整 · 买家付款', '平台 JSON · 只读说明'];
+  for (let i = 0; i < SECTION_KEYS.length; i += 1) {
+    const key = SECTION_KEYS[i];
+    assert.match(html, new RegExp(`id="odSectionTitle-${key}"[^>]*>${labels[i]}<`), `${key} 板块标题缺失`);
+    assert.ok(html.includes(`data-od-section="${key}"`) && html.includes(hints[i]), `${key} 板块提示缺失`);
+  }
+  assert.match(html, /<span class="order-detail-section-badge">1<\/span>/, '商品数角标保留');
 });
 
-test('页签样式与卡片网格样式存在', () => {
-  assert.match(css, /\.order-detail-tabs\{display:flex/);
-  assert.match(css, /\.order-detail-tab\.is-active\{/);
-  assert.match(css, /\.order-detail-pane\[hidden\]\{display:none\}/);
+test('单页板块样式存在，旧页签样式已移除', () => {
+  assert.match(css, /\.order-detail-section-nav\{display:flex/);
+  assert.match(css, /\.order-detail-section\{display:flex/);
+  assert.match(css, /\.order-detail-section \+ \.order-detail-section\{/);
+  assert.match(css, /\.order-detail-section-body\{display:flex/);
+  assert.doesNotMatch(css, /\.order-detail-tabs\{/);
+  assert.doesNotMatch(css, /\.order-detail-pane\[hidden\]/);
   assert.match(css, /\.order-detail-extra-card\{/);
   assert.match(css, /\.order-detail-extra-grid\{display:grid/);
 });

@@ -30,15 +30,15 @@
   // 只看有退货退款记录的订单（订单明细表头的「只看退货退款」开关）。
   let returnsOnly = false;
   let loading = false;
-  // 订单明细弹窗当前页签（弹窗内不同信息板块分页签展示，避免一屏铺太长、表格互相挤压）。
-  let activeDetailTab = 'overview';
-  const DETAIL_TABS = [
-    { key: 'overview', label: '概览' },
-    { key: 'goods', label: '商品明细' },
-    { key: 'fees', label: '费用与付款' },
-    { key: 'raw', label: '原始数据' },
+  // 订单明细弹窗改为单页分区：四个板块都在同一页里，靠标题与分隔线区分，
+  // 顶部只放跳转链接（不是页签），不再隐藏任何内容、不再切换 DOM。
+  const DETAIL_SECTIONS = [
+    { key: 'overview', label: '概览', hint: '状态 · 订单信息 · 买家 · 最终金额' },
+    { key: 'goods', label: '商品明细', hint: '商品清单 · 售后与附加费用' },
+    { key: 'fees', label: '费用与付款', hint: '费用拆分 · 订单调整 · 买家付款' },
+    { key: 'raw', label: '原始数据', hint: '平台 JSON · 只读说明' },
   ];
-  // ★ 「费用与付款」页签的字段归属：每个平台原始 key 只在一个板块出现。
+  // ★ 「费用与付款」板块的字段归属：每个平台原始 key 只在一个板块出现。
   //   以前费用拆分 / 买家付款明细 互相重叠 7 个 key，订单调整的 3 个 key 又出现在
   //   其余平台费用字段里 —— 同一笔金额读者要读两遍。这里划成互斥集合：
   //   · 费用拆分：卖家结算 / 平台佣金 / 税费等（买家侧金额不放这里）
@@ -1286,29 +1286,6 @@
       </section>`;
   }
 
-  /** 切换订单明细弹窗页签：只切显示，不重新取数（所有板块内容已渲染在 DOM 里）。 */
-  function setDetailTab(key) {
-    if (!DETAIL_TABS.some(tab => tab.key === key)) return;
-    activeDetailTab = key;
-    const body = document.querySelector('#orderDetailBody');
-    if (!body || typeof body.querySelectorAll !== 'function') return;
-    const tabs = body.querySelectorAll('[data-od-tab]');
-    const panes = body.querySelectorAll('[data-od-pane]');
-    for (const tab of tabs) {
-      const on = tab && tab.dataset && tab.dataset.odTab === key;
-      if (tab && tab.classList && typeof tab.classList.toggle === 'function') tab.classList.toggle('is-active', on);
-      if (tab && typeof tab.setAttribute === 'function') {
-        tab.setAttribute('aria-selected', on ? 'true' : 'false');
-        tab.setAttribute('tabindex', on ? '0' : '-1');
-      }
-    }
-    for (const pane of panes) {
-      const on = pane && pane.dataset && pane.dataset.odPane === key;
-      if (pane && pane.classList && typeof pane.classList.toggle === 'function') pane.classList.toggle('is-active', on);
-      if (pane) pane.hidden = !on;
-    }
-  }
-
   function renderOrderDetail(data, shopName) {
     const body = document.querySelector('#orderDetailBody');
     const title = document.querySelector('#orderDetailTitle');
@@ -1333,7 +1310,7 @@
 
     // ★ 各板块调用顺序保持 Shopee 后台那一套：
     //   状态 → 订单信息 → 买家 → 买家留言 → 付款信息（费用）→ 订单调整
-    //   → 最终金额 → 买家付款；只是按页签分组展示，不再一屏从上铺到下。
+    //   → 最终金额 → 买家付款；现在四个板块同页展示，用标题和分隔线分组。
     //   ★ 拿不到的一律写「未同步」并说明原因 —— 不留空，也不编。
     const statusHtml = renderOrderStatusPanel(data);
     const infoHtml = renderOrderInfoCard(data, shopName);
@@ -1353,21 +1330,31 @@
       不提供取消订单、写备注这类改单操作，也没有订单历史存档。</p>`;
     const footnote = `<div class="order-detail-footnote">以上数字均为 Shopee 接口本次实时返回的原始字段值：系统未做估算、未用费率反推、未用其它日期或其它订单的数据填充。平台未提供的字段显示为「—」，值为 0 是平台给的真值。金额单位：${esc(currency || '平台未给出币种')}。</div>`;
 
-    const tabKey = DETAIL_TABS.some(tab => tab.key === activeDetailTab) ? activeDetailTab : 'overview';
-    const panes = [
+    const sections = [
       { key: 'overview', html: statusHtml + infoHtml + buyerHtml + noteHtml + finalHtml },
       { key: 'goods', html: goodsHtml },
       { key: 'fees', html: paymentHtml + adjustmentHtml + buyerPaymentHtml },
       { key: 'raw', html: rawHtml + readonlyNote + footnote },
     ];
+    const metaByKey = new Map(DETAIL_SECTIONS.map(section => [section.key, section]));
     const badgeFor = key => (key === 'goods' && items.length
-      ? `<span class="order-detail-tab-badge">${esc(String(items.length))}</span>` : '');
-    const tabBar = `<div class="order-detail-tabs" role="tablist" aria-label="订单明细板块">${DETAIL_TABS.map(tab => {
-      const on = tab.key === tabKey;
-      return `<button type="button" class="order-detail-tab${on ? ' is-active' : ''}" role="tab" id="odTab-${tab.key}" aria-controls="odPane-${tab.key}" aria-selected="${on ? 'true' : 'false'}" tabindex="${on ? '0' : '-1'}" data-od-tab="${tab.key}">${esc(tab.label)}${badgeFor(tab.key)}</button>`;
-    }).join('')}</div>`;
-    const panesHtml = panes.map(pane => `<div class="order-detail-pane" role="tabpanel" id="odPane-${pane.key}" aria-labelledby="odTab-${pane.key}" data-od-pane="${pane.key}"${pane.key === tabKey ? '' : ' hidden'}>${pane.html}</div>`).join('');
-    body.innerHTML = tabBar + panesHtml;
+      ? `<span class="order-detail-section-badge">${esc(String(items.length))}</span>` : '');
+    const sectionNav = `<nav class="order-detail-section-nav" aria-label="订单明细板块导航">${sections.map(section => {
+      const meta = metaByKey.get(section.key) || { label: section.key, hint: '' };
+      return `<a class="order-detail-section-link" href="#odSection-${section.key}" title="${esc(meta.hint)}">${esc(meta.label)}${badgeFor(section.key)}</a>`;
+    }).join('')}</nav>`;
+    const sectionsHtml = sections.map(section => {
+      const meta = metaByKey.get(section.key) || { label: section.key, hint: '' };
+      return `<section class="order-detail-section" id="odSection-${section.key}" data-od-section="${section.key}" aria-labelledby="odSectionTitle-${section.key}">
+        <header class="order-detail-section-head">
+          <h3 class="order-detail-section-name" id="odSectionTitle-${section.key}">${esc(meta.label)}</h3>
+          <span class="order-detail-section-hint">${esc(meta.hint)}</span>
+          ${badgeFor(section.key)}
+        </header>
+        <div class="order-detail-section-body">${section.html}</div>
+      </section>`;
+    }).join('');
+    body.innerHTML = sectionNav + sectionsHtml;
   }
 
   function closeOrderDetail() {
@@ -1445,7 +1432,7 @@
 
   window.ShopeeOrders = {
     render, rerender, loadList, setPage, setPageSize, resetStatusFilter,
-    openOrderDetail, closeOrderDetail, renderOrderDetail, setDetailTab,
+    openOrderDetail, closeOrderDetail, renderOrderDetail,
     toggleReturnsOnly, markReturnsOnly,
   };
   window.addEventListener('load', () => {
@@ -1474,28 +1461,6 @@
       openOrderDetail(button.dataset.shopId, button.dataset.orderSn, button.dataset.shopName);
     });
     document.querySelector('#closeOrderDetailBtn')?.addEventListener('click', closeOrderDetail);
-    // ★ 页签切换走事件委托：弹窗 body 每次渲染都会重写 innerHTML，绑在容器上才不会被冲掉。
-    document.querySelector('#orderDetailBody')?.addEventListener('click', event => {
-      const tab = event.target && typeof event.target.closest === 'function'
-        ? event.target.closest('[data-od-tab]')
-        : null;
-      if (tab && tab.dataset) setDetailTab(tab.dataset.odTab);
-    });
-    document.querySelector('#orderDetailBody')?.addEventListener('keydown', event => {
-      const tab = event.target && typeof event.target.closest === 'function'
-        ? event.target.closest('[data-od-tab]')
-        : null;
-      if (!tab || !tab.dataset) return;
-      if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
-      const keys = DETAIL_TABS.map(item => item.key);
-      const at = keys.indexOf(tab.dataset.odTab);
-      if (at < 0) return;
-      event.preventDefault();
-      const nextKey = keys[(at + (event.key === 'ArrowRight' ? 1 : -1) + keys.length) % keys.length];
-      setDetailTab(nextKey);
-      const nextTab = document.querySelector(`#orderDetailBody [data-od-tab="${nextKey}"]`);
-      if (nextTab && typeof nextTab.focus === 'function') nextTab.focus();
-    });
     document.querySelector('#orderDetailModal')?.addEventListener('click', event => {
       if (event.target === event.currentTarget) closeOrderDetail();
     });
