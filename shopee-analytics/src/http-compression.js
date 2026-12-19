@@ -134,7 +134,15 @@ function createResponseCompression(options = {}) {
       }
       compressor = createCompressor(encoding);
       compressor.on('data', chunk => {
-        if (!originalWrite.call(res, chunk)) compressor.pause();
+        if (res.destroyed || res.writableEnded) {
+          compressor.destroy();
+          return;
+        }
+        try {
+          if (!originalWrite.call(res, chunk)) compressor.pause();
+        } catch (_) {
+          compressor.destroy();
+        }
       });
       // 上游（res.write 的调用方 / stream.pipe(res)）等的是 res 的 'drain'，
       // 但压缩后数据先进入 compressor 的可写缓冲；把 compressor 的 drain 转发到 res，
@@ -143,20 +151,26 @@ function createResponseCompression(options = {}) {
       res.on('drain', () => {
         if (compressor) compressor.resume();
       });
+      // 客户端中途断开（关闭页面 / 取消下载）时销毁压缩流，避免继续往已关闭的
+      // response 写数据产生未捕获错误。
+      res.once('close', () => {
+        if (compressor && !finished) compressor.destroy();
+      });
       compressor.on('end', () => {
         if (!finished) {
           finished = true;
-          originalEnd.call(res);
+          if (!res.destroyed) originalEnd.call(res);
         }
       });
       compressor.on('error', () => {
-        if (!res.writableEnded) res.destroy();
+        if (!res.writableEnded && !res.destroyed) res.destroy();
       });
     };
 
     res.write = function write(chunk, writeEncoding, callback) {
       if (!decided) decide();
       if (!compressor) return originalWrite.call(res, chunk, writeEncoding, callback);
+      if (res.destroyed || finished) return false;
       if (typeof writeEncoding === 'function') {
         callback = writeEncoding;
         writeEncoding = undefined;
@@ -180,6 +194,7 @@ function createResponseCompression(options = {}) {
         originalEnd.call(res, chunk, endEncoding, callback);
         return res;
       }
+      if (res.destroyed) return res;
       if (callback) res.once('finish', callback);
       if (chunk !== undefined && chunk !== null) compressor.write(chunk, endEncoding);
       compressor.end();

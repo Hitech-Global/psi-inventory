@@ -213,6 +213,35 @@ async function testRealResponses() {
       '流式写入的压缩响应必须完整且可解压（drain 背压不能把响应挂住）',
     );
 
+    // ⑥c 客户端在下载中途断开（关页面/取消）不能把服务端打挂
+    await new Promise(resolve => {
+      const req = http.request({
+        host: '127.0.0.1',
+        port,
+        path: '/stream.js',
+        headers: { 'Accept-Encoding': 'gzip, br' },
+      }, res => {
+        res.once('data', () => {
+          req.destroy();
+          resolve();
+        });
+        res.on('error', () => resolve());
+      });
+      req.on('error', () => resolve());
+      req.setTimeout(3000, () => {
+        req.destroy();
+        resolve();
+      });
+      req.end();
+    });
+    await new Promise(resolve => setTimeout(resolve, 120));
+    const afterAbort = await request(port, '/script.js', { headers: { 'Accept-Encoding': 'gzip' } });
+    assert.strictEqual(afterAbort.status, 200, '客户端中途断开后服务端必须继续正常响应');
+    assert.ok(
+      zlib.gunzipSync(afterAbort.body).equals(scriptBody),
+      '断开后的新请求仍应返回完整的压缩响应',
+    );
+
     // ⑦ 已经压缩过的上游响应不二次压缩
     const preRes = await request(port, '/preencoded', { headers: { 'Accept-Encoding': 'gzip, br' } });
     assert.strictEqual(preRes.headers['content-encoding'], 'gzip', '已有 Content-Encoding 时应原样透传');
