@@ -99,6 +99,6 @@ test('弹窗样式：单元格换行、列宽与弹窗宽度约束齐全', () =>
 
 test('首页引用的订单管理脚本版本已更新', () => {
   const html = read('web/index.html');
-  assert.match(html, /orders-manage-ui-v1\.js\?v=20261219-return-modal-layout/);
+  assert.match(html, /orders-manage-ui-v1\.js\?v=20261219-return-modal-layout2/);
   assert.match(read('web/orders-manage-ui-v1.js'), /data\.returns \|\| data\.rows/);
 });
