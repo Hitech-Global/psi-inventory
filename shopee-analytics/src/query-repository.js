@@ -1540,15 +1540,23 @@ class ShopeeQueryRepository {
     if (!shops.length) throw new Error('至少要有一个店铺');
     const result = await this.pool.query(
       `SELECT
-         to_char((to_timestamp(create_time) AT TIME ZONE $4)::date, 'YYYY-MM-DD') AS event_date,
-         order_status,
-         currency,
+         to_char((to_timestamp(o.create_time) AT TIME ZONE $4)::date, 'YYYY-MM-DD') AS event_date,
+         o.order_status,
+         o.currency,
          COUNT(*)::int AS orders,
-         COUNT(*) FILTER (WHERE total_amount IS NOT NULL)::int AS with_amount,
-         COALESCE(SUM(total_amount), 0) AS amount
-       FROM shopee_orders
-       WHERE shop_id = ANY($1::bigint[])
-         AND (to_timestamp(create_time) AT TIME ZONE $4)::date BETWEEN $2 AND $3
+         COUNT(*) FILTER (WHERE o.total_amount IS NOT NULL)::int AS with_amount,
+         COALESCE(SUM(o.total_amount), 0) AS amount,
+         -- ★ 关联退货退款的订单（一笔订单可能有多条退货记录，先去重再 LEFT JOIN，
+         --   避免一笔订单因为多条退货被重复计数）。
+         COUNT(*) FILTER (WHERE r.order_sn IS NOT NULL)::int AS return_orders,
+         COUNT(*) FILTER (WHERE r.order_sn IS NOT NULL AND o.total_amount IS NOT NULL)::int AS return_with_amount,
+         COALESCE(SUM(o.total_amount) FILTER (WHERE r.order_sn IS NOT NULL), 0) AS return_amount
+       FROM shopee_orders o
+       LEFT JOIN (
+         SELECT DISTINCT shop_id, order_sn FROM shopee_returns
+       ) r ON r.shop_id = o.shop_id AND r.order_sn = o.order_sn
+       WHERE o.shop_id = ANY($1::bigint[])
+         AND (to_timestamp(o.create_time) AT TIME ZONE $4)::date BETWEEN $2 AND $3
        GROUP BY 1, 2, 3
        ORDER BY 1`,
       [shops, startDate, endDate, timezone || 'UTC'],

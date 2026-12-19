@@ -6,7 +6,7 @@
  * 锁四件事：
  *   1. 月度表首列 = 该月涉及的国家标签集合（按真实币种推断，多国去重现行）；
  *   2. 地区榜地区列 = 国家标签（国家榜取 countryCode，省份榜取所属 countryCode）；
- *   3. 按天表 / 订单明细表首列 = 国家标签（复用 shop-orders 的 countryHtml）；
+ *   3. 按天表首列 = 日期、第二列 = 国家标签，订单明细表首列 = 国家标签；
  *   4. 月度表金额单元格 CSS 由 inline-flex 改为 block 分行，杜绝溢出到相邻列造成文字叠加。
  *
  * 国家一律来自真实币种/国家代码映射，认不出显示「—」，绝不编造。
@@ -51,7 +51,8 @@ test('订单统计与地区榜表头接线正确，空态列数同步', () => {
   assert.match(html, /id="ordersMonthlyTableBody"><tr><td class="empty" colspan="9"/, '月度表空态 colspan 应为 9');
   assert.match(html, /id="ordersRegionRankBody"><tr><td class="empty" colspan="8"/, '地区榜空态 colspan 应为 8');
   assert.match(html, /<th scope="col">国家<\/th>\s*<th scope="col">月份<\/th>/, '月度表缺国家首列');
-  assert.match(html, /<th scope="col">国家<\/th>\s*<th scope="col">日期<\/th>/, '按天表缺国家首列');
+  assert.match(html, /<th scope="col">日期<\/th>\s*<th scope="col">国家<\/th>/, '按天表应为日期首列、国家第二列');
+  assert.match(html, /<th scope="col">已取消<\/th>\s*<th scope="col">退货退款<\/th>\s*<th scope="col">营业额<\/th>/, '按天表缺退货退款列');
   assert.match(html, /<th scope="col">国家<\/th>\s*<th scope="col">订单号<\/th>/, '订单明细表缺国家首列');
   assert.match(html, /<th scope="col">排名<\/th>\s*<th scope="col">地区<\/th>/, '地区榜应为排名 + 地区');
   assert.match(html, /id="ordersRegionRankMetric"/, '地区榜缺少当前排序指标提示');

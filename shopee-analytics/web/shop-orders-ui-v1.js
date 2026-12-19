@@ -136,6 +136,8 @@
     IN_CANCEL: '取消中',
     IN_RETURN: '退货中',
     PENDING: '待处理',
+    // 有退货退款记录的订单在按状态统计里单独归为这一个状态。
+    RETURN_REFUND: '退货退款',
   };
 
   function statusText(status) {
@@ -145,7 +147,7 @@
 
   /** 状态的色调 —— 坏的消息用暖色。 */
   function statusTone(status) {
-    if (status === 'CANCELLED' || status === 'TO_RETURN' || status === 'IN_CANCEL') return 'bad';
+    if (status === 'CANCELLED' || status === 'TO_RETURN' || status === 'IN_CANCEL' || status === 'RETURN_REFUND') return 'bad';
     if (status === 'COMPLETED' || status === 'SHIPPED') return 'good';
     if (status === 'UNPAID' || status === 'PENDING') return 'warn';
     return '';
@@ -274,13 +276,24 @@
     }).join('');
     host.querySelectorAll('.orders-status-filter').forEach(button => {
       button.addEventListener('click', () => {
-        statusFilter = statusFilter === button.dataset.status ? '' : button.dataset.status;
+        const status = button.dataset.status;
+        // 「退货退款」是合成状态：筛选走退货订单过滤（returns=only），
+        // 不把它当 shopee_orders.order_status 去查（库里没有这个状态码）。
+        if (status === 'RETURN_REFUND') {
+          returnsOnly = !returnsOnly;
+          statusFilter = '';
+        } else {
+          returnsOnly = false;
+          statusFilter = statusFilter === status ? '' : status;
+        }
         currentPage = 1;
         markStatusFilter();
+        markReturnsOnly();
         loadList();
       });
     });
     markStatusFilter();
+    markReturnsOnly();
   }
 
   /**
@@ -290,7 +303,10 @@
    */
   function markStatusFilter() {
     document.querySelectorAll('#ordersStatusTable .orders-status-filter').forEach(button => {
-      const active = Boolean(statusFilter) && button.dataset.status === statusFilter;
+      const isReturnRow = button.dataset.status === 'RETURN_REFUND';
+      const active = isReturnRow
+        ? returnsOnly
+        : Boolean(statusFilter) && button.dataset.status === statusFilter;
       button.classList.toggle('active', active);
       button.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
@@ -299,13 +315,17 @@
   /** 「只看退货退款」开关的选中态，逻辑和状态筛选保持一致。 */
   function markReturnsOnly() {
     const button = document.querySelector('#ordersReturnsOnlyBtn');
-    if (!button) return;
-    button.classList.toggle('active', returnsOnly);
-    button.setAttribute('aria-pressed', returnsOnly ? 'true' : 'false');
+    if (button) {
+      button.classList.toggle('active', returnsOnly);
+      button.setAttribute('aria-pressed', returnsOnly ? 'true' : 'false');
+    }
+    // 按状态表里的「退货退款」行与明细表头开关联动，选中态保持一致。
+    markStatusFilter();
   }
 
   function toggleReturnsOnly() {
     returnsOnly = !returnsOnly;
+    if (returnsOnly) statusFilter = '';
     currentPage = 1;
     markReturnsOnly();
     loadList();
@@ -326,7 +346,7 @@
     if (!host) return;
     const rows = (data && data.byDay) || [];
     if (!rows.length) {
-      host.innerHTML = '<tr><td class="empty" colspan="8">这个区间没有订单。</td></tr>';
+      host.innerHTML = '<tr><td class="empty" colspan="9">这个区间没有订单。</td></tr>';
       return;
     }
     const peak = rows.reduce((max, row) => Math.max(max, Number(row.orders) || 0), 0);
@@ -335,12 +355,13 @@
       const width = peak ? Math.round((orders / peak) * 100) : 0;
       return (
         `<tr>
-           <td>${countryHtml(row.currency, data)}</td>
            <td>${esc(row.date)}</td>
+           <td>${countryHtml(row.currency, data)}</td>
            <td>${esc(row.currency || '')}</td>
            <td class="num">${esc(formatNumber(orders))}</td>
            <td class="num">${esc(formatNumber(row.paidOrders))}</td>
            <td class="num">${esc(formatNumber(row.cancelledOrders))}</td>
+           <td class="num">${esc(formatNumber(row.returnOrders))}</td>
            <td class="num">${moneyHtml(row.gmv, row.currency, row.gmvCny)}</td>
            <td class="orders-day-bar"><span style="width:${width}%"></span></td>
          </tr>`

@@ -626,7 +626,7 @@ assert.match(
 //   得到的那个数什么都不是。
 assert.match(
   router,
-  /const statusKey = `\$\{row\.order_status\}\|\$\{row\.currency\}`/,
+  /const statusKey = `\$\{statusCode\}\|\$\{row\.currency\}`/,
   'a status row must be a status and a currency',
 );
 assert.match(
@@ -662,17 +662,17 @@ assert.ok(
 );
 assert.match(
   router,
-  /if \(isRevenue\) \{\s*currency\.amount \+= amount;/,
+  /if \(isBaseRevenue\) \{\s*currency\.amount \+= baseAmount;/,
   'the turnover per currency must leave the cancelled ones out',
 );
 assert.match(
   router,
-  /if \(isRevenue\) \{\s*day\.paidOrders \+= count;\s*day\.gmv \+= amount;/,
+  /if \(isBaseRevenue\) \{\s*day\.paidOrders \+= baseCount;\s*day\.gmv \+= baseAmount;/,
   'and so must the amount of every single day',
 );
 assert.match(
   router,
-  /if \(isCancelled\) cancelled \+= count;/,
+  /if \(isBaseCancelled\) cancelled \+= baseCount;/,
   'while the cancelled ones must still be counted as cancelled',
 );
 assert.match(

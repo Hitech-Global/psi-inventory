@@ -397,7 +397,7 @@ test('按日 / 按天日期统一为 YYYY-MM-DD，不把 pg Date 序列化成带
   assert.match(calls[0], /to_char\(\(to_timestamp\(create_time\) AT TIME ZONE \$2\)::date, 'YYYY-MM-DD'\) AS date/, 'stats 按日日期应 to_char 成 YYYY-MM-DD');
   for (const copy of COPIES) {
     const repo = fs.readFileSync(path.join(copy.root, 'src/query-repository.js'), 'utf8');
-    assert.match(repo, /to_char\(\(to_timestamp\(create_time\) AT TIME ZONE \$4\)::date, 'YYYY-MM-DD'\) AS event_date/, `${copy.name}: summary 按天日期应 to_char`);
+    assert.match(repo, /to_char\(\(to_timestamp\((?:o\.)?create_time\) AT TIME ZONE \$4\)::date, 'YYYY-MM-DD'\) AS event_date/, `${copy.name}: summary 按天日期应 to_char`);
   }
 });
 

@@ -953,18 +953,19 @@
       <section class="panel">
         <div class="apps-head">
           <h3>按天</h3>
-          <p>取消掉的、还没付的、要退的都不算营业额，所以金额那一列只算真的收到了钱的那些。</p>
+          <p>取消掉的、还没付的、要退的都不算营业额，所以金额那一列只算真的收到了钱的那些；退货退款按关联退货记录单独计数。</p>
         </div>
         <div class="apps-table-wrap">
           <table class="apps-table">
             <thead>
               <tr>
-                <th scope="col">国家</th>
                 <th scope="col">日期</th>
+                <th scope="col">国家</th>
                 <th scope="col">币种</th>
                 <th scope="col">订单数</th>
                 <th scope="col">已付款</th>
                 <th scope="col">已取消</th>
+                <th scope="col">退货退款</th>
                 <th scope="col">营业额</th>
                 <th scope="col">量</th>
               </tr>
@@ -2202,7 +2203,7 @@
   <script src="/shop-content-ui-v1.js?v=20261218-all-fields" defer></script>
   <script src="/product-management-ui-v1.js" defer></script>
   <script src="/fx-ui-v1.js" defer></script>
-  <script src="/shop-orders-ui-v1.js?v=20261218-return-status" defer></script>
+  <script src="/shop-orders-ui-v1.js?v=20261219-return-status-col" defer></script>
   <!-- 高德 Key 运行时注入脚本（可选，未配置时文件不存在；见 docs/amap-key-setup.md） -->
   <script src="/amap-key-runtime.js" defer></script>
   <script src="/orders-insights-ui-v1.js?v=20261218-region-rank" defer></script>

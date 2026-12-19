@@ -144,6 +144,9 @@ const REVENUE_ORDER_STATUSES = new Set([
 /** 取消掉的（含正在取消的）。 */
 const CANCELLED_ORDER_STATUSES = new Set(['CANCELLED', 'IN_CANCEL']);
 
+/** 有退货退款记录的订单 —— 按状态统计时单独归为「退货退款」状态。 */
+const RETURN_REFUND_STATUS = 'RETURN_REFUND';
+
 function sourceEvidenceMetric(row, key) {
   const value = row?.raw_json?.sourceMetrics?.[key];
   if (value === null || value === undefined || value === '') return null;
@@ -4522,32 +4525,44 @@ function createShopeeAnalyticsRouter({
       for (const row of rows) {
         const count = Number(row.orders) || 0;
         const amount = Number(row.amount) || 0;
-        const isRevenue = REVENUE_ORDER_STATUSES.has(row.order_status);
-        const isCancelled = CANCELLED_ORDER_STATUSES.has(row.order_status);
+        // ★ 有退货退款记录的订单单独归为「退货退款」状态：
+        //   从原状态桶里拆出来（按同一 日期/状态/币种 组内拆分），
+        //   这样「按状态」既能看见退货退款，组内合计也不会重复计数。
+        const returnCount = Math.min(count, Math.max(0, Number(row.return_orders) || 0));
+        const returnAmount = Number(row.return_amount) || 0;
+        const baseCount = count - returnCount;
+        const baseAmount = amount - returnAmount;
+        const isBaseRevenue = baseCount > 0 && REVENUE_ORDER_STATUSES.has(row.order_status);
+        const isBaseCancelled = baseCount > 0 && CANCELLED_ORDER_STATUSES.has(row.order_status);
         orders += count;
-        if (isCancelled) cancelled += count;
-        if (isRevenue) revenue += count;
+        if (isBaseCancelled) cancelled += baseCount;
+        if (isBaseRevenue) revenue += baseCount;
         withAmount += Number(row.with_amount) || 0;
 
         // ★ 按「状态 + 币种」分 ——
         //   金额**不能跨币种相加**：
         //   一家店的 IDR 加上另一家店的 MYR，
         //   得到的那个数什么都不是。
-        const statusKey = `${row.order_status}|${row.currency}`;
-        const status = byStatus.get(statusKey) || {
-          status: row.order_status, currency: row.currency, orders: 0, amount: 0,
+        const addStatus = (statusCode, partOrders, partAmount) => {
+          if (partOrders <= 0) return;
+          const statusKey = `${statusCode}|${row.currency}`;
+          const status = byStatus.get(statusKey) || {
+            status: statusCode, currency: row.currency, orders: 0, amount: 0,
+          };
+          status.orders += partOrders;
+          status.amount += partAmount;
+          byStatus.set(statusKey, status);
         };
-        status.orders += count;
-        status.amount += amount;
-        byStatus.set(statusKey, status);
+        addStatus(row.order_status, baseCount, baseAmount);
+        addStatus(RETURN_REFUND_STATUS, returnCount, returnAmount);
 
         // ★ 营业额只算真的收到了钱的那些 ——
-        //   取消掉的、没付的、要退的都不算。
+        //   取消掉的、没付的、要退的（含退货退款）都不算。
         const currency = byCurrency.get(row.currency) || { currency: row.currency, amount: 0, orders: 0, paidOrders: 0 };
         currency.orders += count;
-        if (isRevenue) {
-          currency.amount += amount;
-          currency.paidOrders += count;
+        if (isBaseRevenue) {
+          currency.amount += baseAmount;
+          currency.paidOrders += baseCount;
         }
         byCurrency.set(row.currency, currency);
 
@@ -4555,14 +4570,15 @@ function createShopeeAnalyticsRouter({
         const dayKey = `${row.event_date}|${row.currency}`;
         const day = byDay.get(dayKey) || {
           date: row.event_date, currency: row.currency,
-          orders: 0, paidOrders: 0, cancelledOrders: 0, gmv: 0,
+          orders: 0, paidOrders: 0, cancelledOrders: 0, returnOrders: 0, gmv: 0,
         };
         day.orders += count;
-        if (isCancelled) day.cancelledOrders += count;
+        if (isBaseCancelled) day.cancelledOrders += baseCount;
+        if (returnCount > 0) day.returnOrders += returnCount;
         // ★ 金额这一列是营业额 —— 只算真的收到了钱的那些。
-        if (isRevenue) {
-          day.paidOrders += count;
-          day.gmv += amount;
+        if (isBaseRevenue) {
+          day.paidOrders += baseCount;
+          day.gmv += baseAmount;
         }
         byDay.set(dayKey, day);
       }
