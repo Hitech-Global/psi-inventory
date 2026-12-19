@@ -214,3 +214,20 @@ node shopee-analytics/scripts/reconcile-seller-centre.cjs
 ```
 
 The expected-values file is local acceptance evidence. Do not commit real shop exports, credentials, or token files.
+
+## Production deploy policy on the Mac host (2026-12-18)
+
+All production deployments on the Mac mini must go through the single controlled gateway:
+
+```bash
+/Users/martin/shopee/psi-inventory/shopee-analytics/deploy/desktop/runtime/deploy-gate.sh
+```
+
+Rules enforced by the gateway:
+
+- Only commits already pushed to the mainline branch `fix/shopee-brand-portal-modern-oauth-20261027` can be deployed. Branch-only or local-only commits are rejected (`--commit=<sha>` is checked with `git merge-base --is-ancestor`).
+- Deploys are serialized by an exclusive lock (`deploy-gate.lock`); concurrent deploys wait or fail instead of fighting over containers.
+- The gateway builds from its own clean temporary worktree pinned to the candidate commit, so a dirty or switched shared checkout cannot block or contaminate a deploy.
+- It runs `schema` + `preflight`, recreates `app / oauth / worker / ad-group-import-worker` with `SHOPEE_SOURCE_COMMIT`, checks health on 3090/3091/3095, and rolls back to the previous images on failure.
+
+Do **not** run `docker compose up -d --build`, `docker build -t shopee-analytics-app:latest`, or manual deploys from temporary worktrees against production. Merge to mainline first, then either run the gateway above or wait up to ~5 minutes: the health guard (`healthguard.sh`, every 120s) syncs mainline through the gateway and also detects version drift (an app running a non-mainline or stale commit) and corrects it back to mainline.
