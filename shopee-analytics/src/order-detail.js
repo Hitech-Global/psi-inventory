@@ -595,6 +595,29 @@ function buildStructuredExtras(escrow, income, buyerInfo) {
 }
 
 /**
+ * 判断买家留言的「有无」到底来自哪个事实：
+ *   · provided —— 任一来源明确给了非空留言
+ *   · empty    —— 至少一个来源明确给了空值（字段在，值是空）
+ *   · missing  —— 两个来源都没有这个字段，无法确认买家是否留言
+ * source 只用于页面解释依据，不参与金额或业务口径。
+ */
+function buildBuyerNoteStatus(detailRow, raw, detailAvailable) {
+  const hasDetailNote = Object.prototype.hasOwnProperty.call(detailRow, 'note');
+  const hasListNote = Object.prototype.hasOwnProperty.call(raw, 'message_to_seller');
+  const detailNote = hasDetailNote && detailRow.note !== null && detailRow.note !== undefined
+    ? String(detailRow.note).trim()
+    : '';
+  const listNote = hasListNote && raw.message_to_seller !== null && raw.message_to_seller !== undefined
+    ? String(raw.message_to_seller).trim()
+    : '';
+  if (detailNote) return { status: 'provided', source: 'detail' };
+  if (listNote) return { status: 'provided', source: 'list' };
+  if (hasDetailNote) return { status: 'empty', source: 'detail' };
+  if (hasListNote) return { status: 'empty', source: 'list' };
+  return { status: 'missing', source: detailAvailable ? 'detail-fields-missing' : 'detail-unavailable' };
+}
+
+/**
  * 组装一份弹窗数据。
  * escrow 为 null 表示这次没抓到费用 —— 费用区必须为空并带原因，
  * 绝不退化成"用订单总额估一个"。
@@ -604,6 +627,8 @@ function buildOrderDetail({ order, dbItems, escrow, detail, fetchedAt, feeReason
   const income = escrow && escrow.order_income ? escrow.order_income : null;
   const buyerInfo = escrow && escrow.buyer_payment_info ? escrow.buyer_payment_info : null;
   const detailRow = detail || {};
+  const detailAvailable = Boolean(detail);
+  const buyerNoteState = buildBuyerNoteStatus(detailRow, raw, detailAvailable);
   const feeOk = Boolean(income);
 
   const returnOrderSnList = Array.isArray(escrow && escrow.return_order_sn_list)
@@ -661,9 +686,14 @@ function buildOrderDetail({ order, dbItems, escrow, detail, fetchedAt, feeReason
     //   这几项后台也有。取不到就是取不到（页面会写「未同步」）。
     logistics: buildLogistics(detailRow),
     // 留言：订单详情接口的 note 为空时，用订单列表存档里的 message_to_seller 兜底。
+    // ★ 还要把「平台明确返回空值」和「平台根本没给这个字段」分开 ——
+    //   页面上不能再说「没有留言，或平台未同步」这种读者无法判断的含糊话。
     buyerNote: detailRow.note || raw.message_to_seller || null,
     messageToSeller: raw.message_to_seller || null,
     buyerNoteUpdatedAt: detailRow.note_update_time || null,
+    buyerNoteDetailAvailable: detailAvailable,
+    buyerNoteStatus: buyerNoteState.status,
+    buyerNoteSource: buyerNoteState.source,
     // 买家名：订单详情接口给的 buyer_username 更准（escrow 里那个是结算侧的名字）。
     buyerUserName: detailRow.buyer_username || (escrow && escrow.buyer_user_name ? escrow.buyer_user_name : null),
     buyerUserId: detailRow.buyer_user_id ?? null,

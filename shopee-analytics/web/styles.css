@@ -4286,10 +4286,11 @@ span.product-thumb.is-empty::after{content:'';position:absolute;inset:0;backgrou
 .order-detail-more-body{padding-top:4px}
 .order-detail-info-more .order-detail-more-body>.order-detail-row:first-child{padding-top:0}
 .order-detail-info-more .order-detail-more-body>.order-detail-row:last-child{padding-bottom:0}
-.order-detail-inline-card{display:flex;align-items:baseline;gap:8px;padding:8px 13px;font-size:11px}
+.order-detail-inline-card{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;padding:8px 13px;font-size:11px}
 .order-detail-inline-label{color:#86868b;flex:0 0 auto}
 .order-detail-inline-value{color:#101828;min-width:0;word-break:break-word}
 .order-detail-inline-value.is-muted{color:#a1a1a6}
+.order-detail-inline-meta{color:#a1a1a6;font-size:10px;min-width:0;word-break:break-word}
 .order-detail-empty-card{padding:9px 13px}
 .order-detail-empty-card .order-detail-card-title{margin-bottom:3px}
 .order-detail-empty-card .order-detail-line-empty{margin:0}

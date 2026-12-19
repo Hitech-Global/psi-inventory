@@ -177,9 +177,45 @@ test('无留言 / 无调整记录时压缩成单行，不占整张大卡片', as
   });
   const html = await renderDetail(detail);
   assert.match(html, /order-detail-inline-card/, '空留言要压成单行');
-  assert.match(html, /买家没有留言，或平台未同步。/);
+  assert.match(html, /买家没有留言/);
+  assert.match(html, /平台订单详情接口返回空值/);
   assert.match(html, /order-detail-empty-card/, '空调整记录要压成紧凑卡片');
   assert.match(html, /平台没有返回调整记录。/);
+});
+
+test('买家留言明确区分「平台返回空值」与「平台未同步字段」', async () => {
+  const detail = buildDetail();
+  assert.equal(detail.buyerNoteStatus, 'provided');
+  assert.equal(detail.buyerNoteSource, 'detail');
+
+  const emptyDetail = buildDetail({
+    detail: { ...DETAIL, note: '' },
+    order: { ...ORDER, raw_json: { ...ORDER.raw_json, message_to_seller: '' } },
+  });
+  assert.equal(emptyDetail.buyerNoteStatus, 'empty');
+  assert.equal(emptyDetail.buyerNoteSource, 'detail');
+  const emptyHtml = await renderDetail(emptyDetail);
+  assert.match(emptyHtml, /买家没有留言/);
+  assert.match(emptyHtml, /平台订单详情接口返回空值/);
+  assert.doesNotMatch(emptyHtml, /无法确认是否留言/);
+
+  const noNoteDetail = { ...DETAIL };
+  delete noNoteDetail.note;
+  const noListNoteRaw = { ...ORDER.raw_json };
+  delete noListNoteRaw.message_to_seller;
+  const missingDetail = buildDetail({ detail: noNoteDetail, order: { ...ORDER, raw_json: noListNoteRaw } });
+  assert.equal(missingDetail.buyerNoteStatus, 'missing');
+  assert.equal(missingDetail.buyerNoteSource, 'detail-fields-missing');
+  const missingHtml = await renderDetail(missingDetail);
+  assert.match(missingHtml, /平台已返回订单详情，但未返回留言字段/);
+  assert.match(missingHtml, /无法确认是否留言/);
+
+  const noApiDetail = buildDetail({ detail: null, order: { ...ORDER, raw_json: noListNoteRaw } });
+  assert.equal(noApiDetail.buyerNoteStatus, 'missing');
+  assert.equal(noApiDetail.buyerNoteSource, 'detail-unavailable');
+  const noApiHtml = await renderDetail(noApiDetail);
+  assert.match(noApiHtml, /平台未返回订单详情，也没有订单列表留言存档/);
+  assert.match(noApiHtml, /无法确认是否留言/);
 });
 
 test('精简布局样式存在', () => {
@@ -188,4 +224,5 @@ test('精简布局样式存在', () => {
   assert.match(css, /\.order-detail-more>summary\{display:flex/);
   assert.match(css, /\.order-detail-more-meta\{/);
   assert.match(css, /\.order-detail-inline-card\{display:flex/);
+  assert.match(css, /\.order-detail-inline-meta\{/);
 });

@@ -75,7 +75,8 @@ function testMissingThingsAreLabelled() {
   assert.match(ui, /系统不采集买家个人地址/, '要说明为什么不采集');
   // 物流 / 留言没有时要写「未同步」。
   assert.match(ui, /未同步 —— 平台这次没有返回物流信息/, '物流没拿到要写明未同步');
-  assert.match(ui, /买家没有留言，或平台未同步/, '留言没有时要写明');
+  assert.match(ui, /买家没有留言/, '平台返回空值时要明确说没有留言');
+  assert.match(ui, /无法确认是否留言/, '字段未同步时不能说成没有留言');
   // 订单调整没有时要写明。
   assert.match(ui, /平台没有返回调整记录/, '订单调整没有时要写明');
 }

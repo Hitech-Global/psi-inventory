@@ -943,10 +943,27 @@
     const note = String(data.buyerNote || '').trim();
     const fromList = String(data.messageToSeller || '').trim();
     // ★ 没留言时不再占一张大卡片，压成一行 —— 弹窗少一块空白。
+    //   ★ 状态必须明确：平台给了空值就是「买家没有留言」；
+    //     两个来源都没有字段才是「平台未同步，无法确认」，不再含糊并列。
     if (!note && !fromList) {
+      const status = data.buyerNoteStatus;
+      const source = data.buyerNoteSource;
+      let message = '平台未同步留言字段，无法确认是否留言';
+      let reason = '订单详情接口与订单列表均未返回留言字段';
+      if (status === 'empty') {
+        message = '买家没有留言';
+        reason = source === 'detail'
+          ? '平台订单详情接口返回空值'
+          : '订单列表存档返回空值';
+      } else if (source === 'detail-unavailable') {
+        reason = '平台未返回订单详情，也没有订单列表留言存档';
+      } else if (source === 'detail-fields-missing') {
+        reason = '平台已返回订单详情，但未返回留言字段';
+      }
       return `<section class="order-detail-card order-detail-inline-card">
           <span class="order-detail-inline-label">买家留言</span>
-          <span class="order-detail-inline-value is-muted">买家没有留言，或平台未同步。</span>
+          <span class="order-detail-inline-value">${esc(message)}</span>
+          <span class="order-detail-inline-meta">${esc(reason)}</span>
         </section>`;
     }
     const body = esc(note || fromList);
