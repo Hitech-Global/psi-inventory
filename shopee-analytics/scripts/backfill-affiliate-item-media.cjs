@@ -45,22 +45,16 @@ async function main() {
 
     const runtime = createSyncRuntime({ pool });
     const { backfillAffiliateItemMedia } = require('../src/affiliate-item-media');
+    const { resolveRole } = require('../src/sync-service');
     const summary = await backfillAffiliateItemMedia({
       pool,
       roleClients: runtime.roleClients,
       shopIds,
       limit: args.limit,
-      resolveRole: (clients, role, shopId) => {
-        const entry = clients && clients[role];
-        if (!entry || !entry.client) throw new Error(`Missing ${role} client`);
-        return Promise.resolve({
-          client: entry.client,
-          accessToken: typeof entry.getAccessToken === 'function'
-            ? entry.getAccessToken(shopId) : entry.accessToken,
-        });
-      },
+      resolveRole,
       onResult: item => {
         if (item.status === 'resolved') console.log(`  ${item.shopId} ${item.itemId} resolved ${item.imageUrl}`);
+        if (item.status === 'failed') console.log(`  ${item.shopId} FAILED ${item.error}`);
       },
     });
     console.log(`[affiliate-item-media] 完成：引用 ${summary.refs}，检查 ${summary.checked}，取到图 ${summary.resolved}，落库 ${summary.saved}，失败 ${summary.failed}`);
