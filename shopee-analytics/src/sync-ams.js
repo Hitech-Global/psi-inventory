@@ -1118,8 +1118,8 @@ async function fetchAmsOptimizationSuggestions({
   };
 }
 
-/** 商品级建议佣金率（batch_get_products_suggested_rate，item_id_list 逗号分隔）。 */
-async function fetchAmsProductsSuggestedRate({ client, shopId, accessToken, itemIds = [], chunkSize = 50 }) {
+/** 商品级建议佣金率（batch_get_products_suggested_rate，item_id_list 逗号分隔，平台上限 20 个/次）。 */
+async function fetchAmsProductsSuggestedRate({ client, shopId, accessToken, itemIds = [], chunkSize = 20 }) {
   const ids = [...new Set((itemIds || []).map(Number).filter(value => Number.isSafeInteger(value) && value > 0))];
   const rows = [];
   for (let index = 0; index < ids.length; index += chunkSize) {

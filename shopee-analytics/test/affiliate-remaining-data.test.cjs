@@ -298,6 +298,13 @@ test('商品建议佣金率：item_id_list 分批查询', async () => {
   });
   assert.equal(calls.length, 3);
   assert.equal(result.rows.length, 5);
+  const defaultChunk = [];
+  await fetchAmsProductsSuggestedRate({
+    client: { async shopRequest(args) { defaultChunk.push(args); return { response: { rates: [] } }; } },
+    shopId: 1, accessToken: 't', itemIds: Array.from({ length: 25 }, (_, i) => 100 + i),
+  });
+  assert.equal(defaultChunk.length, 2, '默认每批 20 个（平台上限）');
+  assert.equal(defaultChunk[0].query.item_id_list.split(',').length, 20);
   assert.equal(result.rows[0].minRate, 3);
   assert.equal(result.rows[0].maxRate, 7);
 });
