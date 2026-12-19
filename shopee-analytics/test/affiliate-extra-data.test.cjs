@@ -317,6 +317,9 @@ test('联盟扩展仓储：活动表现整天替换、开放商品整店替换�
   assert.equal(written, 1);
   assert.match(calls[0].sql, /^DELETE FROM shopee_affiliate_validation_report_item/);
   assert.match(calls[1].sql, /ON CONFLICT \(shop_id, validation_id, order_sn, line_no\)/);
+  assert.equal(calls[1].params.length, 40);
+  const placeholders = [...calls[1].sql.matchAll(/\$(\d+)/g)].map(m => Number(m[1]));
+  assert.equal(Math.max(...placeholders), 40);
   assert.equal(calls[1].params[4], 1);
   assert.equal(calls[1].params[33], '6.00%');
 });
