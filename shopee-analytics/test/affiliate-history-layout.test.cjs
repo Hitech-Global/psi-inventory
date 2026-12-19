@@ -82,13 +82,45 @@ test('渲染：KPI 分主次两层，主 4 次级 13，合计行与折叠说明�
   assert.match(body, /class="affiliate-history-method"/, '口径说明须可折叠');
   assert.match(body, /<summary>数据口径说明<\/summary>/);
   assert.match(body, /<tfoot><tr class="affiliate-history-total">/, '每日明细须有合计行');
-  assert.match(body, /table-wrap--cards/, '内容卡片区须去掉固定高度滚动');
+  assert.match(body, /affiliate-history-content-wrap/, '内容列表区须去掉固定高度滚动');
   // 4 主 + 13 次级，共 17 项指标一个不少
   assert.equal((body.match(/class="affiliate-history-hero-kpi"/g) || []).length, 4);
   assert.equal((body.match(/class="affiliate-history-kpi"/g) || []).length, 13);
   for (const label of ['合作销售额', '预估佣金', 'ROI', '订单', '合作区间', '佣金率']) {
     assert.ok(body.includes(label), `缺少指标：${label}`);
   }
+});
+
+test('列表：合作内容改为表格列表呈现（封面+标题首列，指标逐列对齐），不再用卡片网格', async () => {
+  const { window, nodes } = vmSandbox({
+    ...payload,
+    contents: [
+      payload.contents[0],
+      {
+        contentId: 'c2', channel: 'ShopeeVideo', title: '第二条内容',
+        coverImageUrl: 'https://img.example/c2.jpg', postTime: '2026-12-11T03:00:00.000Z',
+        days: 2, firstDate: '2026-12-11', lastDate: '2026-12-12',
+        views: 1200, likes: 30, comments: 5, orders: 7, itemsSold: 9, sales: 450,
+      },
+    ],
+  });
+  window.ShopeeShopContent.openPartnerHistory({
+    getAttribute(name) { return ({ 'data-shop-id': '1', 'data-affiliate-username': 'budi' })[name] || null; },
+  });
+  await new Promise(r => setImmediate(r));
+  const body = nodes.get('#affiliatePartnerHistoryBody').innerHTML;
+  assert.ok(body.includes('合作内容（2 条）'));
+  assert.match(body, /<table class="content-table affiliate-history-content-table">/, '合作内容须为表格列表');
+  for (const head of ['内容', '渠道', '日期范围', '天数', '播放', '点赞', '评论', '销量', '订单', '销售额']) {
+    assert.ok(body.includes(`data-no-sort>${head}</th>`), `列表缺少表头：${head}`);
+  }
+  assert.equal((body.match(/class="affiliate-history-content-row"/g) || []).length, 2, '每条内容一行');
+  assert.match(body, /affiliate-history-content-main[\s\S]*affiliate-cover[\s\S]*<strong title="Clip">Clip<\/strong>/);
+  assert.ok(body.includes('https://img.example/c2.jpg'), '封面缩略图仍保留');
+  assert.ok(body.includes('第二条内容'));
+  assert.ok(body.includes('1,200') && body.includes('450 IDR'), '指标按列展示');
+  assert.ok(!body.includes('affiliate-history-card'), '不再输出旧卡片');
+  assert.ok(!body.includes('affiliate-history-cards'), '不再使用卡片网格');
 });
 
 test('合计行：销售额与佣金按日累加，与顶部汇总一致', async () => {
@@ -110,7 +142,10 @@ test('CSS：主指标突出、口径折叠、合计行吸底、响应式两列',
   assert.match(css, /\.affiliate-history-hero-kpi strong\{[^}]*color:var\(--accent,#1570ef\)/, '主指标用强调色突出');
   assert.match(css, /\.affiliate-history-method\[open\] summary::before/, '口径说明展开箭头');
   assert.match(css, /\.affiliate-history-total td\{[^}]*position:sticky;bottom:0/, '合计行吸底');
-  assert.match(css, /\.affiliate-history-body \.table-wrap--cards\{max-height:none/, '内容卡片区无固定高度');
+  assert.match(css, /\.affiliate-history-body \.affiliate-history-content-wrap\{max-height:none\}/, '内容列表区无固定高度');
+  assert.match(css, /\.affiliate-history-content-main\{[^}]*display:flex/, '内容首列封面+标题横向排列');
+  assert.match(css, /\.affiliate-history-content-main \.affiliate-cover\{width:48px;height:64px/, '列表封面缩略尺寸');
+  assert.match(css, /\.affiliate-history-body \.affiliate-history-content-table td\.affiliate-history-content-cell\{white-space:normal/, '内容标题允许换行');
   assert.match(css, /@media\(max-width:680px\)\{[\s\S]*?\.affiliate-history-hero-kpis\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)\}/, '小屏主指标两列');
   assert.match(css, /\.affiliate-history-empty-content\{[^}]*border:1px dashed/, '空内容说明用虚线框突出');
 });

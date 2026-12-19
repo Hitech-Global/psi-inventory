@@ -1171,28 +1171,26 @@
       <p>该达人本周期有 ${escapeHtml(formatNumber(summary.orders))} 笔合作成交，但 Shopee 未下发对应的视频或直播内容明细。</p>
       <p class="affiliate-history-empty-note">原因：Shopee 的「内容表现」数据只记录经由平台收录的视频/直播内容产生归因的成交。若成交来自站外渠道（如 Facebook）、达人推广直链或未挂载内容的推广，就不会生成内容行。这属于平台数据口径，并非同步遗漏；成交金额与订单仍可在上方指标及「成交来源」中查看。</p>
     </div>`;
-    const contentCards = contents.length ? contents.map(item => {
+    // 合作内容按列表（表格行）呈现：封面 + 标题固定在首列，渠道 / 区间 / 天数与表现指标逐列对齐，条数多时也便于纵向扫读。
+    const contentRows = contents.map(item => {
       const title = item.title || `内容 ${item.contentId || ''}`.trim();
-      const range = item.firstDate && item.lastDate ? `${item.firstDate} ~ ${item.lastDate}` : '';
-      const metaParts = [coverChannelLabel(item.channel)];
-      if (item.contentId) metaParts.push(`ID ${item.contentId}`);
-      if (range) metaParts.push(range);
-      if (item.days) metaParts.push(`${formatNumber(item.days)} 天`);
-      return `<article class="affiliate-history-card">
-        ${coverHtml(item)}
-        <div class="affiliate-history-card-body">
-          <strong>${escapeHtml(title)}</strong>
-          <small class="content-sub">${escapeHtml(metaParts.filter(Boolean).join(' · '))}</small>
-          <div class="affiliate-history-card-metrics">
-            <span>播放 <b>${escapeHtml(formatNumber(item.views))}</b></span>
-            <span>点赞 <b>${escapeHtml(formatNumber(item.likes))}</b></span>
-            <span>评论 <b>${escapeHtml(formatNumber(item.comments))}</b></span>
-            <span>订单 <b>${escapeHtml(formatNumber(item.orders))}</b></span>
-            <span>销售额 <b>${escapeHtml(formatMoney(item.sales, currency))}</b></span>
-          </div>
-        </div>
-      </article>`;
-    }).join('') : emptyContentHtml;
+      const range = item.firstDate && item.lastDate ? `${item.firstDate} ~ ${item.lastDate}` : '—';
+      const metaParts = [];
+      if (item.contentId) metaParts.push(`ID ${escapeHtml(String(item.contentId))}`);
+      if (item.postTime) metaParts.push(`发布 ${escapeHtml(formatDateTime(item.postTime))}`);
+      return `<tr class="affiliate-history-content-row">
+        <td class="affiliate-history-content-cell"><div class="affiliate-history-content-main">${coverHtml(item)}<div class="affiliate-history-content-text"><strong title="${escapeHtml(title)}">${escapeHtml(title)}</strong>${metaParts.length ? `<small class="content-sub">${metaParts.join(' · ')}</small>` : ''}</div></div></td>
+        <td>${escapeHtml(coverChannelLabel(item.channel))}</td>
+        <td>${escapeHtml(range)}</td>
+        <td class="num">${escapeHtml(formatNumber(item.days))}</td>
+        <td class="num">${escapeHtml(formatNumber(item.views))}</td>
+        <td class="num">${escapeHtml(formatNumber(item.likes))}</td>
+        <td class="num">${escapeHtml(formatNumber(item.comments))}</td>
+        <td class="num">${escapeHtml(formatNumber(item.itemsSold))}</td>
+        <td class="num">${escapeHtml(formatNumber(item.orders))}</td>
+        <td class="num">${escapeHtml(formatMoney(item.sales, currency))}</td>
+      </tr>`;
+    }).join('');
     const conversionRows = conversions.map(row => {
       const range = row.firstDate && row.lastDate ? `${row.firstDate} ~ ${row.lastDate}` : '—';
       return `<tr><td>${escapeHtml(channelLabel(row.channel))}</td><td class="num">${escapeHtml(formatNumber(row.orders))}</td><td class="num">${escapeHtml(formatMoney(row.commission, currency))}</td><td>${escapeHtml(range)}</td></tr>`;
@@ -1260,7 +1258,10 @@
       </section>
       <section class="affiliate-history-section">
         <h3>合作内容（${escapeHtml(formatNumber(contents.length))} 条）</h3>
-        <div class="table-wrap table-wrap--cards"><div class="affiliate-history-cards">${contentCards}</div></div>
+        ${contents.length ? `<div class="table-wrap affiliate-history-content-wrap"><table class="content-table affiliate-history-content-table">
+          <thead><tr><th scope="col" data-no-sort>内容</th><th scope="col" data-no-sort>渠道</th><th scope="col" data-no-sort>日期范围</th><th scope="col" class="num" data-no-sort>天数</th><th scope="col" class="num" data-no-sort>播放</th><th scope="col" class="num" data-no-sort>点赞</th><th scope="col" class="num" data-no-sort>评论</th><th scope="col" class="num" data-no-sort>销量</th><th scope="col" class="num" data-no-sort>订单</th><th scope="col" class="num" data-no-sort>销售额</th></tr></thead>
+          <tbody>${contentRows}</tbody>
+        </table></div>` : emptyContentHtml}
       </section>
       <section class="affiliate-history-section">
         <h3>每日明细（${escapeHtml(formatNumber(daily.length))} 天）</h3>
