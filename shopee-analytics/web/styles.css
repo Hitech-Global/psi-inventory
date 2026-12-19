@@ -4225,6 +4225,10 @@ body[data-density="comfortable"] .view-section .panel{margin-bottom:14px}
 .product-cell{display:inline-flex;align-items:center;gap:8px;min-width:0;max-width:100%;vertical-align:middle;text-align:left}
 .product-cell-text{display:block;min-width:0}
 .product-cell-top{align-items:flex-start}
+.conversion-order-items{display:flex;flex-direction:column;gap:6px;min-width:0}
+.conversion-order-item{display:flex;align-items:center;gap:8px;max-width:460px}
+.conversion-order-item .product-thumb{width:30px;height:30px;flex-basis:30px;border-radius:7px}
+.conversion-order-item small{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .product-thumb-link{display:inline-block;line-height:0;flex:0 0 auto;border-radius:8px}
 .product-thumb{width:36px;height:36px;flex:0 0 36px;display:block;border-radius:8px;object-fit:cover;background:#f0f0f2;border:1px solid var(--line-soft,#ececef)}
 .product-thumb-sm{width:30px;height:30px;flex-basis:30px;border-radius:7px}

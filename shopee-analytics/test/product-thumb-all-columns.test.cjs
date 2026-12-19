@@ -125,6 +125,8 @@ test('联盟营销页所有商品列与转化商品明细弹窗接入缩略图',
   assert.ok((ui.match(/cell: row => itemNameCell\(row\)/g) || []).length >= 7, '7 个标准商品列走 itemNameCell');
   assert.match(ui, /function conversionItemRowHtml[\s\S]*product-cell product-cell-top[\s\S]*productThumb\(item\)/);
   assert.match(ui, /key: 'item', label: '商品'[\s\S]*productThumb\(row\)/);
+  // 达人历史弹窗「成交订单明细」商品列同样带缩略图
+  assert.match(ui, /function renderPartnerHistory[\s\S]*conversion-order-item[\s\S]*productThumb\(item\)/);
 });
 
 test('TikTok 商品表 / 商品档案 / 订单商品明细接入统一缩略图（无图时占位）', () => {
@@ -148,6 +150,7 @@ test('后端路由给所有只存 itemId 的商品列表补图', () => {
     'attachProductMedia(db, row.sample || [], { shopId: row.shopId, fillName: true })',
     'attachProductMedia(db, items, { shopId, fillName: true })',
     'attachProductMedia(db, rowsRaw, { fillName: true })',
+    'history.orders || []',
   ]) {
     assert.ok(routerSource.includes(call), `http-router 缺少补图调用：${call}`);
   }

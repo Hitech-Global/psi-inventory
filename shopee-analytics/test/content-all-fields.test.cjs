@@ -416,9 +416,19 @@ test('vm：达人历史弹窗渲染成交订单明细', async () => {
     partner: { shopId: 1, affiliateId: '9', affiliateName: 'Budi', affiliateUsername: 'budi' },
     summary: { firstDate: '2026-12-14', lastDate: '2026-12-14', activeDays: 1, sales: 100, orders: 1, itemsSold: 2, clicks: 1, commission: 10, roi: 10, contentCount: 0, conversionOrderCount: 1 },
     contents: [], conversions: [{ channel: 'Facebook', orders: 1, commission: 10, firstDate: '2026-12-14', lastDate: '2026-12-14' }],
-    daily: [], orders: [CONVERSION_ROW],
+    daily: [],
+    orders: [{
+      ...CONVERSION_ROW,
+      items: [{
+        ...CONVERSION_ROW.items[0],
+        imageUrl: 'https://img.example/mouse.jpg',
+        productUrl: 'https://shopee.co.id/product/1/41321430003',
+      }],
+    }],
   };
   const { window, document } = renderFixture(FIXTURE, async () => ({ ok: true, status: 200, json: async () => historyPayload }));
+  // 复刻 app.js 的全局缩略图助手（真实页面由 app.js 注入）。
+  window.productThumbHtml = item => `<a class="product-thumb-link" href="${item.productUrl || ''}"><img class="product-thumb" src="${item.imageUrl || ''}"></a>`;
   const trigger = {
     getAttribute(name) {
       return { 'data-shop-id': '1', 'data-affiliate-id': '9', 'data-affiliate-username': 'budi', 'data-affiliate-name': 'Budi' }[name] || null;
@@ -430,4 +440,8 @@ test('vm：达人历史弹窗渲染成交订单明细', async () => {
   assert.ok(body.includes('成交订单明细（最近 1 笔）'));
   assert.ok(body.includes('261214ABCD'));
   assert.ok(body.includes('Redragon Mouse ×2'));
+  // 商品列带主图缩略图 + 商品页链接；无图时由 productThumb 输出占位块。
+  assert.ok(body.includes('conversion-order-item'));
+  assert.ok(body.includes('<a class="product-thumb-link" href="https://shopee.co.id/product/1/41321430003"'));
+  assert.ok(body.includes('<img class="product-thumb" src="https://img.example/mouse.jpg"'));
 });

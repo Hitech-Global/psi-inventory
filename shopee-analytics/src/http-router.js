@@ -3202,6 +3202,9 @@ function createShopeeAnalyticsRouter({
       const history = await queryRepository.getAffiliatePartnerHistory({
         shopId, affiliateUsername, affiliateId, affiliateName,
       });
+      // ★ 成交订单明细里的每个商品也带主图（商品列缩略图用），口径同转化订单列表。
+      await Promise.all((history.orders || [])
+        .map(row => attachProductMedia(db, row.items || [], { shopId: row.shopId || shopId, fillName: true })));
       res.json({
         ...history,
         shop: {

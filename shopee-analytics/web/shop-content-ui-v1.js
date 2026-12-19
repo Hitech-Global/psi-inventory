@@ -1199,7 +1199,14 @@
     }).join('');
     const orderRows = orders.map(row => {
       const items = Array.isArray(row.items) ? row.items : [];
-      const itemText = items.map(item => `${item.itemName || item.itemId || '商品'}${item.qty == null ? '' : ` ×${item.qty}`}`).join('；');
+      // 商品列：每件商品带主图缩略图 + 名称 ×数量（多商品竖向排列，长名省略悬停看全称）。
+      const itemHtml = items.length
+        ? items.map(item => {
+          const itemName = item.itemName || item.itemId || '商品';
+          const itemLabel = `${itemName}${item.qty == null ? '' : ` ×${item.qty}`}`;
+          return `<span class="product-cell conversion-order-item"><span class="product-thumb-wrap" title="${escapeHtml(itemName)}">${productThumb(item)}</span><small title="${escapeHtml(itemName)}">${escapeHtml(itemLabel)}</small></span>`;
+        }).join('')
+        : '<small>—</small>';
       return `<tr>
         <td>${escapeHtml(row.eventDate || '—')}</td>
         <td><span class="conversion-order-sn" title="${escapeHtml(row.orderSn || '')}">${escapeHtml(row.orderSn || '—')}</span></td>
@@ -1208,7 +1215,7 @@
         <td class="num">${escapeHtml(formatMoney(row.purchaseValue, currency))}</td>
         <td class="num">${escapeHtml(formatMoney(row.brandCommission, currency))}</td>
         <td class="num">${escapeHtml(formatNumber(row.units))}</td>
-        <td><small title="${escapeHtml(itemText)}">${escapeHtml(itemText || '—')}</small></td>
+        <td><div class="conversion-order-items">${itemHtml}</div></td>
       </tr>`;
     }).join('');
     const dailyRows = daily.map(row => `<tr>
