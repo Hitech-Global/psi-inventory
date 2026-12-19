@@ -2915,7 +2915,7 @@ function createShopeeAnalyticsRouter({
         optionalList('listAffiliateUpdateTimes', { shopIds: allowed }),
         optionalList('listAffiliateCampaignKeyMetrics', { shopIds: allowed, startDate, endDate, limit: limitFor(2000, 5000) }),
         optionalList('listAffiliateOpenCampaignPerformance', { shopIds: allowed, startDate, endDate, limit: limitFor(2000, 5000) }),
-        optionalList('listAffiliateTargetedCampaignPerformance', { shopIds: allowed, startDate, endDate, limit: limitFor(1000, 3000) }),
+        optionalList('listAffiliateTargetedCampaignPerformance', { shopIds: allowed, startDate, endDate, limit: limitFor(2000, 5000) }),
         optionalList('listAffiliateOpenCampaignProducts', { shopIds: allowed }),
         optionalList('listAffiliateValidationBills', { shopIds: allowed }),
       ]);
