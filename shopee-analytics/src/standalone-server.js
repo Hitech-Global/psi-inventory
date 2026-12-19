@@ -44,6 +44,7 @@ const { TikTokHealthService } = require('./platforms/tiktok-health-service');
 const { loadMasterKey } = require('./token-crypto');
 const { loadTikTokRateLimitRetryOptions } = require('./tiktok-token-manager');
 const { createReviewerAuth, ROLE_REVIEWER } = require('./reviewer-auth');
+const { createResponseCompression } = require('./http-compression');
 
 function resolveBindAddress(env = process.env) {
   const requested = env.SHOPEE_ANALYTICS_HOST || '127.0.0.1';
@@ -134,6 +135,10 @@ function versionLocalAssets(html, assetVersion) {
 function createApp({ pool, skillProvider = null, importJobPool = null }) {
   const app = express();
   app.disable('x-powered-by');
+  // ★ 响应压缩（2026-12-19）：Cloudflare 回源那一段（隧道）之前拿的是未压缩的
+  //   1.36MB JS/CSS，跨境上传要好几秒。这里按 Accept-Encoding 返回 br / gzip，
+  //   隧道字节数降到约 1/4。只压缩文本类、跳过 SSE / Range / 小响应。
+  app.use(createResponseCompression());
 
   const {
     repository,
