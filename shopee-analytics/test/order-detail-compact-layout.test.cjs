@@ -221,7 +221,12 @@ test('买家留言明确区分「平台返回空值」与「平台未同步字�
 test('精简布局样式存在', () => {
   assert.match(css, /\.order-detail-facts-grid\{display:grid/);
   assert.match(css, /\.order-detail-fact-label\{/);
-  assert.match(css, /\.order-detail-more>summary\{display:flex/);
+  assert.match(css, /\.order-detail-more>summary\{display:flex;align-items:center/);
+  assert.match(css, /\.order-detail-more>summary:hover\{/);
+  assert.match(css, /\.order-detail-more>summary::before\{content:"▸"/);
+  assert.match(css, /\.order-detail-more\[open\]>summary::before\{content:"▾"/);
+  assert.match(css, /\.order-detail-more>summary::after\{content:"展开"/);
+  assert.match(css, /\.order-detail-more\[open\]>summary::after\{content:"收起"/);
   assert.match(css, /\.order-detail-more-meta\{/);
   assert.match(css, /\.order-detail-inline-card\{display:flex/);
   assert.match(css, /\.order-detail-inline-meta\{/);
