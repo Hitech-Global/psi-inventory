@@ -278,10 +278,11 @@
   }
 
   function adSearchCopy() {
-    const english = window.ShopeeMetricLabels?.localeFromDocument?.() === 'en';
-    return english
-      ? { placeholder:'Search link keyword / Item ID / SKU', ariaLabel:'Search ads by product link', clearLabel:'Clear search' }
-      : { placeholder:'搜索链接关键词 / Item ID / SKU', ariaLabel:'搜索广告商品链接', clearLabel:'清空搜索' };
+    const locale = window.ShopeeMetricLabels?.localeFromDocument?.() || 'zh';
+    if (locale === 'pt') return { placeholder:'Pesquisar palavra-chave do link / Item ID / SKU', ariaLabel:'Pesquisar anúncios por link do produto', clearLabel:'Limpar pesquisa' };
+    if (locale === 'es') return { placeholder:'Buscar palabra clave del enlace / Item ID / SKU', ariaLabel:'Buscar anuncios por enlace del producto', clearLabel:'Limpiar búsqueda' };
+    if (locale === 'en') return { placeholder:'Search link keyword / Item ID / SKU', ariaLabel:'Search ads by product link', clearLabel:'Clear search' };
+    return { placeholder:'搜索链接关键词 / Item ID / SKU', ariaLabel:'搜索广告商品链接', clearLabel:'清空搜索' };
   }
 
   function normalizeAdSearchText(value) {
@@ -623,7 +624,8 @@
   const skillDelay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
   function skillUiLanguage() {
-    return window.ShopeeMetricLabels?.localeFromDocument?.() === 'en' ? 'en-US' : 'zh-CN';
+    // 报告生成只支持中文/英文两种语言：非中文界面统一走英文报告。
+    return window.ShopeeMetricLabels?.localeFromDocument?.() === 'zh' ? 'zh-CN' : 'en-US';
   }
 
   function skillCopy(language) {

@@ -33,14 +33,14 @@ const test = () => {
     assert.strictEqual(occurrences, 1, `DOM id ${id} must appear exactly once (found ${occurrences})`);
   }
 
-  // ── 中英文案齐全（每个键恰好定义两次：zh + en）────────────────
+  // ── 四语言文案齐全（每个键在 zh / en / pt / es 各定义一次）────
   for (const key of [
     'marketingName', 'marketingScope', 'marketingConnect',
     'accountName', 'accountScope', 'accountConnect',
     'advertisers', 'advertiserStores', 'accounts', 'configuredYes',
   ]) {
     const occurrences = source.split(new RegExp(`^\\s*${key}:`, 'm')).length - 1;
-    assert.strictEqual(occurrences, 2, `text key ${key} must be defined in zh and en (found ${occurrences})`);
+    assert.strictEqual(occurrences, 4, `text key ${key} must be defined in zh, en, pt and es (found ${occurrences})`);
   }
 
   // ── 加载逻辑：两个 status 并行读取 ────────────────────────────

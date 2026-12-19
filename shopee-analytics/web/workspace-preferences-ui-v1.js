@@ -11,6 +11,21 @@
     try { localStorage.setItem(key, value); } catch (_) { /* storage is optional */ }
   };
   const isEnglish = () => Boolean(window.ShopeeI18n && window.ShopeeI18n.isEnglish());
+  const uiLocale = () => {
+    const fromApi = window.ShopeeI18n && typeof window.ShopeeI18n.locale === 'function' ? window.ShopeeI18n.locale() : null;
+    if (fromApi === 'zh' || fromApi === 'en' || fromApi === 'pt' || fromApi === 'es') return fromApi;
+    const htmlLang = String((document.documentElement && document.documentElement.lang) || '').toLowerCase();
+    if (htmlLang.startsWith('pt')) return 'pt';
+    if (htmlLang.startsWith('es')) return 'es';
+    if (htmlLang.startsWith('en') || isEnglish()) return 'en';
+    return 'zh';
+  };
+  const SIDEBAR_COPY = {
+    zh: { expand: '展开', collapse: '收起', nav: label => label + '导航' },
+    en: { expand: 'Expand', collapse: 'Collapse', nav: label => label + ' navigation' },
+    pt: { expand: 'Expandir', collapse: 'Recolher', nav: label => label + ' de navegação' },
+    es: { expand: 'Expandir', collapse: 'Contraer', nav: label => label + ' de navegación' },
+  };
 
   const prepareSideItems = () => {
     document.querySelectorAll('.side-item').forEach((button) => {
@@ -46,9 +61,10 @@
     document.body.classList.toggle('sidebar-collapsed', collapsed);
     const button = document.getElementById('sidebarCollapseBtn');
     if (!button) return;
-    const label = collapsed ? (isEnglish() ? 'Expand' : '展开') : (isEnglish() ? 'Collapse' : '收起');
+    const copy = SIDEBAR_COPY[uiLocale()] || SIDEBAR_COPY.zh;
+    const label = collapsed ? copy.expand : copy.collapse;
     button.setAttribute('aria-expanded', String(!collapsed));
-    button.setAttribute('aria-label', isEnglish() ? `${label} navigation` : `${label}导航`);
+    button.setAttribute('aria-label', copy.nav(label));
     button.title = button.getAttribute('aria-label');
     const labelNode = button.querySelector('.sidebar-collapse-label');
     const icon = button.querySelector('.sidebar-collapse-icon');

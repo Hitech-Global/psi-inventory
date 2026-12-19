@@ -81,6 +81,8 @@
     <div class="lang">
       <button type="button" data-lang="zh" class="active">中文</button>
       <button type="button" data-lang="en">EN</button>
+      <button type="button" data-lang="pt">PT</button>
+      <button type="button" data-lang="es">ES</button>
     </div>
 
     <a class="back-link" href="/" id="backLink">← 返回电商运营系统</a>
@@ -188,7 +190,8 @@
     'use strict';
     (() => {
       const STORAGE_KEY = 'shopee-analytics-locale';
-      const SUPPORTED = new Set(['zh', 'en']);
+      const SUPPORTED = new Set(['zh', 'en', 'pt', 'es']);
+      const HTML_LANG = { zh: 'zh-CN', en: 'en', pt: 'pt', es: 'es' };
       const requested = localStorage.getItem(STORAGE_KEY);
       let locale = SUPPORTED.has(requested) ? requested : 'zh';
 
@@ -227,13 +230,75 @@
           tiktokScope:'Southeast Asia · Seller authorization · GMV Max ads',
           connected:'Connected',
         },
+        pt: {
+          title:'Conexões da plataforma',
+          sub:'Gerencie separadamente as autorizações de Shopee, TikTok Shop, TikTok Marketing e TikTok Accounts, com o status dos tokens em um só lugar para facilitar a solução de problemas.',
+          note:'O link de autorização abre a página oficial da plataforma. O auth_code do TikTok vale por trinta minutos e só pode ser usado uma vez; ao trocá-lo, é criado o registro de shop id + cipher, e o cipher é obrigatório em toda chamada por loja.',
+          back:'← Voltar ao sistema de operações',
+          checking:'Verificando…',
+          ready:'Conectado',
+          pending:'Não autorizado',
+          off:'Não configurado',
+          error:'Erro',
+          connect:'Conectar lojas',
+          refresh:'Atualizar',
+          connectAds:'Conectar contas de anúncios',
+          connectAccount:'Conectar conta própria',
+          advertisers:'Anunciantes autorizados',
+          accounts:'Contas próprias autorizadas',
+          appId:'ID do aplicativo',
+          credential:'Credencial do aplicativo',
+          shops:'Lojas autorizadas',
+          token:'Token',
+          expires:'Expiração do token',
+          region:'Grupo de região',
+          sellerType:'Tipo de vendedor',
+          cipher:'Vínculo de cipher',
+          none:'(nenhum)',
+          notConfigured:'A credencial deste aplicativo não está configurada no servidor.',
+          shopeeNote:'No lado da Shopee, o ERP e o Brand Portal são autorizados loja a loja na tela de diagnóstico da loja.',
+          tiktokNote:'Uma única autorização do TikTok cobre todas as lojas do vendedor.',
+          tiktokScope:'Sudeste Asiático · Autorização de vendedor · Anúncios GMV Max',
+          connected:'Conectado',
+        },
+        es: {
+          title:'Conexiones de la plataforma',
+          sub:'Gestiona por separado las autorizaciones de Shopee, TikTok Shop, TikTok Marketing y TikTok Accounts, con el estado de los tokens en un solo lugar para facilitar la resolución de problemas.',
+          note:'El enlace de autorización abre la página oficial de la plataforma. El auth_code de TikTok vale treinta minutos y solo puede usarse una vez; al canjearlo se crea el registro de shop id + cipher, y el cipher es obligatorio en toda llamada por tienda.',
+          back:'← Volver al sistema de operaciones',
+          checking:'Comprobando…',
+          ready:'Conectado',
+          pending:'No autorizado',
+          off:'No configurado',
+          error:'Error',
+          connect:'Conectar tiendas',
+          refresh:'Actualizar',
+          connectAds:'Conectar cuentas de anuncios',
+          connectAccount:'Conectar cuenta propia',
+          advertisers:'Anunciantes autorizados',
+          accounts:'Cuentas propias autorizadas',
+          appId:'ID de la aplicación',
+          credential:'Credencial de la aplicación',
+          shops:'Tiendas autorizadas',
+          token:'Token',
+          expires:'Caducidad del token',
+          region:'Grupo de región',
+          sellerType:'Tipo de vendedor',
+          cipher:'Vinculación de cipher',
+          none:'(ninguno)',
+          notConfigured:'La credencial de esta aplicación no está configurada en el servidor.',
+          shopeeNote:'En el lado de Shopee, el ERP y Brand Portal se autorizan tienda a tienda desde la pantalla de diagnóstico de la tienda.',
+          tiktokNote:'Una sola autorización de TikTok cubre todas las tiendas del vendedor.',
+          tiktokScope:'Sudeste Asiático · Autorización de vendedor · Anuncios GMV Max',
+          connected:'Conectado',
+        },
       };
 
       const t = key => (dict[locale] || dict.zh)[key] || key;
       const esc = value => String(value ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#039;');
 
       function applyLocale() {
-        document.documentElement.lang = locale === 'en' ? 'en' : 'zh-CN';
+        document.documentElement.lang = HTML_LANG[locale] || 'zh-CN';
         document.getElementById('pageTitle').textContent = t('title');
         document.getElementById('pageSub').textContent = t('sub');
         document.getElementById('pageNote').textContent = t('note');
@@ -471,7 +536,7 @@
       document.getElementById('shopeeRefresh').addEventListener('click', loadShopee);
       document.querySelectorAll('[data-lang]').forEach(btn => {
         btn.addEventListener('click', () => {
-          locale = btn.dataset.lang === 'en' ? 'en' : 'zh';
+          locale = SUPPORTED.has(btn.dataset.lang) ? btn.dataset.lang : 'zh';
           localStorage.setItem(STORAGE_KEY, locale);
           applyLocale();
           loadShopee();
