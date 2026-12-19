@@ -4329,3 +4329,5 @@ span.product-thumb.is-empty::after{content:'';position:absolute;inset:0;backgrou
 .order-detail-extra-value.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10px}
 .order-detail-extra-other{display:flex;flex-direction:column;gap:2px;margin-top:8px;padding-top:7px;border-top:1px dashed #ececef;min-width:0}
 .order-detail-extra-other .order-detail-extra-value{font-size:10px;color:#6e6e73}
+
+.product-detail-ams-hint{margin:8px 0 0;padding:6px 10px;border-radius:8px;background:#fff7e6;color:#b54708;font-size:11.5px;line-height:1.5}

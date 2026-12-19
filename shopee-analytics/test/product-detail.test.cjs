@@ -398,3 +398,9 @@ test('前端：详情按信息类型分页签呈现（概览/经营表现/广告
   assert.match(styles, /\.product-detail-tabs\{/, '页签栏样式');
   assert.match(styles, /\.product-detail-tab-count\{/, '页签计数样式');
 });
+
+test('经营表现：无 AMS 联盟快照时显示「近期无联盟数据」提示', () => {
+  assert.match(ui, /\$\{!perf\.amsDate \? '<p class="content-meta product-detail-ams-hint">近期无联盟数据/, '仅在 amsDate 为空时显示提示');
+  assert.match(ui, /联盟销量 \/ 订单 \/ 点击 \/ ROI \/ 预估佣金 \/ 买家数等暂无来源记录，显示为「—」/, '提示说明缺失口径');
+  assert.match(styles, /\.product-detail-ams-hint\{[^}]*background:#fff7e6/, '提示条样式');
+});

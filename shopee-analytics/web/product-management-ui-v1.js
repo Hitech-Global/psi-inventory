@@ -1146,6 +1146,7 @@
           ${detailFact('跳失访客', factNum(perf.bounceVisitors))}
           ${detailFact('跳失率', pct(perf.bounceRate))}
         </div>
+        ${!perf.amsDate ? '<p class="content-meta product-detail-ams-hint">近期无联盟数据（联盟销量 / 订单 / 点击 / ROI / 预估佣金 / 买家数等暂无来源记录，显示为「—」）。</p>' : ''}
         <p class="content-meta product-detail-perf-note">近7天销量 / 订单数来自官方订单接口（全渠道，不含已取消/未付款订单）；累计销量 / 浏览量 / 点赞数来自官方商品扩展信息（get_item_extra_info，平台累计口径）；联盟销量 / 订单 / 点击 / ROI / 预估佣金 / 买家数 / 新买家来自联盟营销（AMS）官方接口 get_product_performance（预估佣金为估算口径，不是结算金额；金额为店铺币种）；曝光 / 加购 / 转化率 / 访客 / 独立曝光 / 独立点击 / 搜索点击 / 跳失 / 卖家中心销量与销售额来自卖家中心导出（导入后才有数）。各口径独立，缺失显示「—」。</p>
       </section>` : '';
 
