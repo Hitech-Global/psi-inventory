@@ -745,6 +745,406 @@ async function fetchAmsProductPerformanceDay({ client, shopId, accessToken, date
   return { notReadyYet: false, rows, truncated: hasMore && pageNo > 50 };
 }
 
+// ── 剩余只读接口：定向活动配置 / 店铺设置 / 商品池 / 达人 / 优化建议 ──
+
+function boolOrNull(value) {
+  if (value === true || value === false) return value;
+  if (value === 'true' || value === 1 || value === '1') return true;
+  if (value === 'false' || value === 0 || value === '0') return false;
+  return null;
+}
+
+function normalizeAffiliateProfile(row) {
+  const orderRange = Array.isArray(row.order_range) ? row.order_range : [];
+  const gmvRange = Array.isArray(row.gmv_range) ? row.gmv_range : [];
+  return {
+    affiliateId: numberOrNull(row.affiliate_id),
+    affiliateName: row.affiliate_name == null ? null : String(row.affiliate_name),
+    userName: row.user_name == null ? null : String(row.user_name),
+    portraitUrl: row.portrait_url == null ? null : String(row.portrait_url),
+    popularSocialMedia: row.popular_social_media && typeof row.popular_social_media === 'object' && !Array.isArray(row.popular_social_media)
+      ? row.popular_social_media : {},
+    socialMedias: Array.isArray(row.social_medias) ? row.social_medias : [],
+    totalClick: numberOrNull(row.total_click),
+    orderRangeMin: numberOrNull(orderRange[0]),
+    orderRangeMax: numberOrNull(orderRange[1]),
+    gmvRangeMin: numberOrNull(gmvRange[0]),
+    gmvRangeMax: numberOrNull(gmvRange[1]),
+    isOrangeTickKol: boolOrNull(row.is_orange_tick_kol),
+    isGoodFulfillment: boolOrNull(row.is_good_fulfillment),
+    promoteCategoryIds: Array.isArray(row.promote_category_ids) ? row.promote_category_ids : [],
+    topPopularContents: Array.isArray(row.top_popular_contents) ? row.top_popular_contents : [],
+    topSellingProducts: Array.isArray(row.top_selling_products) ? row.top_selling_products : [],
+    raw: row,
+  };
+}
+
+/** 定向推广活动列表（get_targeted_campaign_list）：按店铺全量分页。 */
+async function fetchAmsTargetedCampaignList({ client, shopId, accessToken, pageSize = 20, maxPages = 100 }) {
+  const rows = [];
+  let totalCount = null;
+  let pageNo = 1;
+  let hasMore = false;
+  for (; pageNo <= maxPages; pageNo += 1) {
+    const payload = await client.shopRequest({
+      path: ENDPOINTS.amsTargetedCampaignList.path,
+      shopId,
+      accessToken,
+      method: ENDPOINTS.amsTargetedCampaignList.method,
+      query: { page_no: pageNo, page_size: pageSize },
+    });
+    const response = unwrap(payload);
+    const list = Array.isArray(response.campaign_list) ? response.campaign_list : [];
+    totalCount = response.total_count === undefined || response.total_count === null
+      ? totalCount : Number(response.total_count);
+    for (const row of list) {
+      rows.push({
+        campaignId: numberOrNull(row.campaign_id),
+        campaignName: row.campaign_name == null ? null : String(row.campaign_name),
+        campaignStatus: row.campaign_status == null ? null : String(row.campaign_status),
+        campaignSource: row.campaign_source == null ? null : String(row.campaign_source),
+        periodStartTime: toUnixSeconds(row.period_start_time),
+        periodEndTime: toUnixSeconds(row.period_end_time),
+        lastEditor: row.last_editor == null ? null : String(row.last_editor),
+        lastEditTime: toUnixSeconds(row.last_edit_time),
+        affiliateCount: numberOrNull(row.affiliate_count),
+        itemCount: numberOrNull(row.item_count),
+        minRate: numberOrNull(row.min_rate),
+        maxRate: numberOrNull(row.max_rate),
+        raw: row,
+      });
+    }
+    hasMore = list.length >= pageSize && (totalCount == null || rows.length < totalCount);
+    if (!hasMore || !list.length) break;
+  }
+  return {
+    rows,
+    totalCount: totalCount != null ? totalCount : rows.length,
+    truncated: hasMore && pageNo > maxPages,
+  };
+}
+
+/** 单个定向推广活动的设置（get_targeted_campaign_settings）：预算、留言、商品费率与达人。 */
+async function fetchAmsTargetedCampaignSettings({ client, shopId, accessToken, campaignId }) {
+  const payload = await client.shopRequest({
+    path: ENDPOINTS.amsTargetedCampaignSettings.path,
+    shopId,
+    accessToken,
+    method: ENDPOINTS.amsTargetedCampaignSettings.method,
+    query: { campaign_id: campaignId },
+  });
+  const response = unwrap(payload);
+  const items = (Array.isArray(response.item_list) ? response.item_list : []).map(item => ({
+    itemId: numberOrNull(item.item_id),
+    itemName: item.item_name == null ? null : String(item.item_name),
+    rate: numberOrNull(item.rate),
+    maxCommissionRateCurrentDay: numberOrNull(item.max_commission_rate_current_day),
+    commissionProtectionList: Array.isArray(item.commission_protection_list) ? item.commission_protection_list : [],
+    raw: item,
+  }));
+  const affiliates = (Array.isArray(response.affiliate_list) ? response.affiliate_list : []).map(affiliate => ({
+    affiliateId: numberOrNull(affiliate.affiliate_id),
+    raw: affiliate,
+  }));
+  return {
+    campaignId: numberOrNull(campaignId),
+    campaignName: response.campaign_name == null ? null : String(response.campaign_name),
+    campaignStatus: response.commission_status == null && response.campaign_status == null
+      ? null : String(response.commission_status || response.campaign_status),
+    periodStartTime: toUnixSeconds(response.period_start_time),
+    periodEndTime: toUnixSeconds(response.period_end_time),
+    isSetBudget: boolOrNull(response.is_set_budget),
+    budget: numberOrNull(response.budget),
+    budgetCost: numberOrNull(response.budget_cost),
+    sellerMessage: response.seller_message == null ? null : String(response.seller_message),
+    pendingTerminatedTime: toUnixSeconds(response.pending_terminated_time),
+    items,
+    affiliates,
+    raw: payload,
+  };
+}
+
+/** 未加入开放推广的商品（get_open_campaign_not_added_product）：游标分页。 */
+async function fetchAmsOpenCampaignNotAddedProducts({ client, shopId, accessToken, pageSize = 100, maxPages = 200 }) {
+  const rows = [];
+  const seenCursors = new Set();
+  let cursor = null;
+  let totalCount = null;
+  let hasMore = false;
+  let pages = 0;
+  for (; pages < maxPages; pages += 1) {
+    const query = { page_size: pageSize, sort_by: '-sales' };
+    if (cursor) query.cursor = cursor;
+    const payload = await client.shopRequest({
+      path: ENDPOINTS.amsOpenCampaignNotAddedProduct.path,
+      shopId,
+      accessToken,
+      method: ENDPOINTS.amsOpenCampaignNotAddedProduct.method,
+      query,
+    });
+    const response = unwrap(payload);
+    const list = Array.isArray(response.item_list) ? response.item_list : [];
+    for (const row of list) {
+      rows.push({
+        itemId: numberOrNull(row.item_id),
+        itemName: row.item_name == null ? null : String(row.item_name),
+        sales: numberOrNull(row.sales),
+        displayPrice: row.display_price == null ? null : String(row.display_price),
+        displayPriceNum: numberOrNull(row.display_price),
+        stock: numberOrNull(row.stock),
+        isInBlacklist: boolOrNull(row.is_in_blacklist),
+        withOpenCampaign: boolOrNull(row.with_open_campaign),
+        raw: row,
+      });
+    }
+    if (response.total_count !== undefined && response.total_count !== null && Number.isFinite(Number(response.total_count))) {
+      totalCount = Number(response.total_count);
+    }
+    const nextCursor = response.cursor ? String(response.cursor) : '';
+    hasMore = response.has_more === true && Boolean(nextCursor) && !seenCursors.has(nextCursor);
+    if (nextCursor) seenCursors.add(nextCursor);
+    cursor = nextCursor || null;
+    if (!hasMore || !list.length || !cursor) break;
+  }
+  return {
+    rows,
+    totalCount: totalCount != null ? totalCount : rows.length,
+    truncated: hasMore && pages >= maxPages,
+  };
+}
+
+/** 可加入定向活动的商品（get_targeted_campaign_addable_product_list）：游标分页。 */
+async function fetchAmsTargetedCampaignAddableProducts({ client, shopId, accessToken, pageSize = 100, maxPages = 200 }) {
+  const rows = [];
+  const seenCursors = new Set();
+  let cursor = null;
+  let totalCount = null;
+  let hasMore = false;
+  let pages = 0;
+  for (; pages < maxPages; pages += 1) {
+    const query = { page_size: pageSize, sort_by: '-sales' };
+    if (cursor) query.cursor = cursor;
+    const payload = await client.shopRequest({
+      path: ENDPOINTS.amsTargetedCampaignAddableProduct.path,
+      shopId,
+      accessToken,
+      method: ENDPOINTS.amsTargetedCampaignAddableProduct.method,
+      query,
+    });
+    const response = unwrap(payload);
+    const list = Array.isArray(response.item_list) ? response.item_list : [];
+    for (const row of list) {
+      rows.push({
+        itemId: numberOrNull(row.item_id),
+        itemName: row.item_name == null ? null : String(row.item_name),
+        sales: numberOrNull(row.sales),
+        displayPrice: row.display_price == null ? null : String(row.display_price),
+        displayPriceNum: numberOrNull(row.display_price),
+        stock: numberOrNull(row.stock),
+        isInBlacklist: boolOrNull(row.is_in_blacklist),
+        raw: row,
+      });
+    }
+    if (response.total_count !== undefined && response.total_count !== null && Number.isFinite(Number(response.total_count))) {
+      totalCount = Number(response.total_count);
+    }
+    const nextCursor = response.cursor ? String(response.cursor) : '';
+    const more = response.has_more === true || (response.has_more === undefined && Boolean(nextCursor));
+    hasMore = more && Boolean(nextCursor) && !seenCursors.has(nextCursor);
+    if (nextCursor) seenCursors.add(nextCursor);
+    cursor = nextCursor || null;
+    if (!hasMore || !list.length || !cursor) break;
+  }
+  return {
+    rows,
+    totalCount: totalCount != null ? totalCount : rows.length,
+    truncated: hasMore && pages >= maxPages,
+  };
+}
+
+/** 店铺自动新增商品开关与默认佣金率（get_auto_add_new_product_toggle_status）。 */
+async function fetchAmsAutoAddNewProductToggleStatus({ client, shopId, accessToken }) {
+  const payload = await client.shopRequest({
+    path: ENDPOINTS.amsAutoAddNewProductToggleStatus.path,
+    shopId,
+    accessToken,
+    method: ENDPOINTS.amsAutoAddNewProductToggleStatus.method,
+    query: {},
+  });
+  const response = unwrap(payload);
+  return {
+    isOpen: boolOrNull(response.is_open),
+    commissionRate: numberOrNull(response.commission_rate),
+    raw: payload,
+  };
+}
+
+/** 店铺统一建议佣金率（get_shop_suggested_rate）。 */
+async function fetchAmsShopSuggestedRate({ client, shopId, accessToken }) {
+  const payload = await client.shopRequest({
+    path: ENDPOINTS.amsShopSuggestedRate.path,
+    shopId,
+    accessToken,
+    method: ENDPOINTS.amsShopSuggestedRate.method,
+    query: {},
+  });
+  const response = unwrap(payload);
+  return {
+    minRate: numberOrNull(response.min_rate),
+    maxRate: numberOrNull(response.max_rate),
+    raw: payload,
+  };
+}
+
+/** 平台推荐达人（get_recommended_affiliate_list）。 */
+async function fetchAmsRecommendedAffiliates({ client, shopId, accessToken, pageSize = 100 }) {
+  const payload = await client.shopRequest({
+    path: ENDPOINTS.amsRecommendedAffiliateList.path,
+    shopId,
+    accessToken,
+    method: ENDPOINTS.amsRecommendedAffiliateList.method,
+    query: { page_no: 1, page_size: pageSize },
+  });
+  const response = unwrap(payload);
+  const list = Array.isArray(response.affiliate_list) ? response.affiliate_list : [];
+  return {
+    rows: list.map(normalizeAffiliateProfile),
+    totalCount: response.total_count === undefined || response.total_count === null
+      ? list.length : Number(response.total_count),
+    raw: payload,
+  };
+}
+
+/** 已管理达人（get_managed_affiliate_list）：平台当前仅稳定返回 total_count，若带列表则一并保存。 */
+async function fetchAmsManagedAffiliateList({ client, shopId, accessToken, pageSize = 100 }) {
+  const payload = await client.shopRequest({
+    path: ENDPOINTS.amsManagedAffiliateList.path,
+    shopId,
+    accessToken,
+    method: ENDPOINTS.amsManagedAffiliateList.method,
+    query: { page_no: 1, page_size: pageSize },
+  });
+  const response = unwrap(payload);
+  const list = Array.isArray(response.affiliate_list) ? response.affiliate_list : [];
+  return {
+    rows: list.map(normalizeAffiliateProfile),
+    totalCount: response.total_count === undefined || response.total_count === null
+      ? list.length : Number(response.total_count),
+    raw: payload,
+  };
+}
+
+/** 按达人 ID 批量查询档案（query_affiliate_list，query_type=1，每批最多 200 个）。 */
+async function fetchAmsQueryAffiliates({ client, shopId, accessToken, affiliateIds = [] }) {
+  const ids = [...new Set((affiliateIds || []).map(Number).filter(value => Number.isSafeInteger(value) && value > 0))];
+  const rows = [];
+  for (let index = 0; index < ids.length; index += 200) {
+    const chunk = ids.slice(index, index + 200);
+    const payload = await client.shopRequest({
+      path: ENDPOINTS.amsQueryAffiliateList.path,
+      shopId,
+      accessToken,
+      method: ENDPOINTS.amsQueryAffiliateList.method,
+      query: { query_type: 1, affiliate_id_list: chunk.join(',') },
+    });
+    const response = unwrap(payload);
+    const list = Array.isArray(response.affiliate_list) ? response.affiliate_list : [];
+    rows.push(...list.map(normalizeAffiliateProfile));
+  }
+  return { rows };
+}
+
+const AMS_OPTIMIZATION_FILTERS = [
+  'product_opportunities',
+  'optimize_increase_commission_rate',
+  'optimize_extend_promotion_period',
+];
+
+/** 商品优化建议（get_optimization_suggestion_product，rcmd_reason_filter 为三种建议类型）。 */
+async function fetchAmsOptimizationSuggestions({
+  client, shopId, accessToken, filterKey,
+  pageSize = 20, maxPages = 100,
+}) {
+  const rows = [];
+  let totalCount = null;
+  let pageNo = 1;
+  let hasMore = false;
+  for (; pageNo <= maxPages; pageNo += 1) {
+    const payload = await client.shopRequest({
+      path: ENDPOINTS.amsOptimizationSuggestionProduct.path,
+      shopId,
+      accessToken,
+      method: ENDPOINTS.amsOptimizationSuggestionProduct.method,
+      query: { rcmd_reason_filter: filterKey, page_no: pageNo, page_size: pageSize },
+    });
+    const response = unwrap(payload);
+    const list = Array.isArray(response.item_list) ? response.item_list : [];
+    for (const row of list) {
+      rows.push({
+        filterKey,
+        itemId: numberOrNull(row.item_id),
+        itemName: row.item_name == null ? null : String(row.item_name),
+        rcmdReason: Array.isArray(row.rcmd_reason) ? row.rcmd_reason : [],
+        campaignId: numberOrNull(row.campaign_id),
+        commissionRate: numberOrNull(row.commission_rate),
+        periodStartTime: toUnixSeconds(row.period_start_time),
+        periodEndTime: toUnixSeconds(row.period_end_time),
+        affiliateCount: numberOrNull(row.affiliate_count),
+        itemSold: numberOrNull(row.item_sold),
+        campaignStatus: row.campaign_status == null ? null : String(row.campaign_status),
+        l2CategoryOrderCount: numberOrNull(row.l2_category_order_count),
+        suggestMinRate: numberOrNull(row.suggest_min_rate),
+        suggestMaxRate: numberOrNull(row.suggest_max_rate),
+        prefillRate: numberOrNull(row.prefill_rate),
+        prefillSubsidyRate: numberOrNull(row.prefill_subsidy_rate),
+        displayPrice: row.display_price == null ? null : String(row.display_price),
+        displayPriceNum: numberOrNull(row.display_price),
+        hasSubsidyData: boolOrNull(row.has_subsidy_data),
+        raw: row,
+      });
+    }
+    if (response.total !== undefined && response.total !== null && Number.isFinite(Number(response.total))) {
+      totalCount = Number(response.total);
+    } else if (response.total_count !== undefined && response.total_count !== null && Number.isFinite(Number(response.total_count))) {
+      totalCount = Number(response.total_count);
+    }
+    hasMore = response.has_more === true && list.length > 0;
+    if (!hasMore || !list.length) break;
+  }
+  return {
+    rows,
+    totalCount: totalCount != null ? totalCount : rows.length,
+    truncated: hasMore && pageNo > maxPages,
+  };
+}
+
+/** 商品级建议佣金率（batch_get_products_suggested_rate，item_id_list 逗号分隔）。 */
+async function fetchAmsProductsSuggestedRate({ client, shopId, accessToken, itemIds = [], chunkSize = 50 }) {
+  const ids = [...new Set((itemIds || []).map(Number).filter(value => Number.isSafeInteger(value) && value > 0))];
+  const rows = [];
+  for (let index = 0; index < ids.length; index += chunkSize) {
+    const chunk = ids.slice(index, index + chunkSize);
+    const payload = await client.shopRequest({
+      path: ENDPOINTS.amsBatchProductsSuggestedRate.path,
+      shopId,
+      accessToken,
+      method: ENDPOINTS.amsBatchProductsSuggestedRate.method,
+      query: { item_id_list: chunk.join(',') },
+    });
+    const response = unwrap(payload);
+    const list = Array.isArray(response.rates) ? response.rates : [];
+    for (const row of list) {
+      rows.push({
+        itemId: numberOrNull(row.item_id),
+        minRate: numberOrNull(row.min_rate),
+        maxRate: numberOrNull(row.max_rate),
+        raw: row,
+      });
+    }
+  }
+  return { rows };
+}
+
 module.exports = {
   unwrap,
   numberOrNull,
@@ -771,4 +1171,17 @@ module.exports = {
   fetchAmsValidationReportRange,
   flattenAmsValidationOrders,
   fetchAmsProductPerformanceDay,
+  normalizeAffiliateProfile,
+  fetchAmsTargetedCampaignList,
+  fetchAmsTargetedCampaignSettings,
+  fetchAmsOpenCampaignNotAddedProducts,
+  fetchAmsTargetedCampaignAddableProducts,
+  fetchAmsAutoAddNewProductToggleStatus,
+  fetchAmsShopSuggestedRate,
+  fetchAmsRecommendedAffiliates,
+  fetchAmsManagedAffiliateList,
+  fetchAmsQueryAffiliates,
+  AMS_OPTIMIZATION_FILTERS,
+  fetchAmsOptimizationSuggestions,
+  fetchAmsProductsSuggestedRate,
 };

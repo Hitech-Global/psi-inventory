@@ -26,6 +26,8 @@ function parseArgs(argv) {
   const args = {
     shopId: null, lookback: 14, months: 12,
     updateTime: true, campaigns: true, products: true, validation: true,
+    targeted: true, shopSettings: true, notAdded: true, addable: true,
+    recommended: true, profiles: true, optimization: true, suggestedRates: true,
     reportLimit: 12,
   };
   for (let i = 0; i < argv.length; i += 1) {
@@ -44,6 +46,14 @@ function parseArgs(argv) {
       args.campaigns = only.has('campaigns');
       args.products = only.has('products');
       args.validation = only.has('validation');
+      args.targeted = only.has('targeted');
+      args.shopSettings = only.has('shop-settings');
+      args.notAdded = only.has('not-added');
+      args.addable = only.has('addable');
+      args.recommended = only.has('recommended');
+      args.profiles = only.has('profiles');
+      args.optimization = only.has('optimization');
+      args.suggestedRates = only.has('suggested-rates');
     }
   }
   return args;
@@ -137,6 +147,40 @@ async function main() {
             console.log(`  report ${bill.validationId} ${bill.validationMonth}: ERROR ${String((error && error.message) || error).slice(0, 200)}`);
           }
         }
+      }
+      if (args.targeted) {
+        const result = await service.syncAmsTargetedCampaigns({ force: true, settingsLimit: 500 });
+        console.log(`targeted-campaigns: campaigns=${result.campaigns}/${result.totalCount} settingsSynced=${result.settingsSynced} settingsFailed=${result.settingsFailed}${result.truncated ? ' TRUNCATED' : ''}`);
+        if (result.errors && result.errors.length) console.log('  targeted errors:', JSON.stringify(result.errors.slice(0, 3)));
+      }
+      if (args.shopSettings) {
+        const result = await service.syncAmsShopSettings();
+        console.log(`shop-settings: autoAdd=${result.autoAddIsOpen} rate=${result.autoAddCommissionRate} suggested=${result.suggestedMinRate}~${result.suggestedMaxRate} managed=${result.managedAffiliateCount} managedProfiles=${result.managedProfiles}`);
+      }
+      if (args.notAdded) {
+        const result = await service.syncAmsOpenCampaignNotAddedProducts();
+        console.log(`open-not-added: items=${result.items}/${result.totalCount}${result.truncated ? ' TRUNCATED' : ''}`);
+      }
+      if (args.addable) {
+        const result = await service.syncAmsTargetedCampaignAddableProducts();
+        console.log(`targeted-addable: items=${result.items}/${result.totalCount}${result.truncated ? ' TRUNCATED' : ''}`);
+      }
+      if (args.recommended) {
+        const result = await service.syncAmsRecommendedAffiliates();
+        console.log(`recommended-affiliates: rows=${result.rows}/${result.totalCount}`);
+      }
+      if (args.profiles) {
+        const result = await service.syncAmsAffiliateProfiles();
+        console.log(`affiliate-profiles: queried=${result.queried} rows=${result.rows}`);
+      }
+      if (args.optimization) {
+        const result = await service.syncAmsOptimizationSuggestions();
+        console.log(`optimization-suggestions: rows=${result.rows} filters=${result.filters.map(f => `${f.filterKey}:${f.rows}`).join(',')}${result.errors.length ? ` errors=${result.errors.length}` : ''}`);
+        if (result.errors.length) console.log('  optimization errors:', JSON.stringify(result.errors.slice(0, 3)));
+      }
+      if (args.suggestedRates) {
+        const result = await service.syncAmsProductSuggestedRates();
+        console.log(`suggested-rates: rows=${result.rows} requested=${result.requested}`);
       }
     } catch (error) {
       failures += 1;

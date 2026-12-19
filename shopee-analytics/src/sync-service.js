@@ -24,6 +24,11 @@ const {
   fetchAmsTargetedCampaignPerformance, fetchAmsOpenCampaignAddedProducts,
   fetchAmsValidationList, validationReportMonthWindow, fetchAmsValidationReportRange,
   flattenAmsValidationOrders, fetchAmsProductPerformanceDay,
+  fetchAmsTargetedCampaignList, fetchAmsTargetedCampaignSettings,
+  fetchAmsOpenCampaignNotAddedProducts, fetchAmsTargetedCampaignAddableProducts,
+  fetchAmsAutoAddNewProductToggleStatus, fetchAmsShopSuggestedRate,
+  fetchAmsRecommendedAffiliates, fetchAmsManagedAffiliateList, fetchAmsQueryAffiliates,
+  AMS_OPTIMIZATION_FILTERS, fetchAmsOptimizationSuggestions, fetchAmsProductsSuggestedRate,
 } = require('./sync-ams');
 const { localDateRangeEpoch } = require('./backfill-utils');
 const { backfillAffiliateContentCovers } = require('./affiliate-content-cover');
@@ -1302,6 +1307,209 @@ class ShopeeSyncService {
       }
     }
     return { bills, reports, errors };
+  }
+
+  /**
+   * 定向推广活动列表与设置（get_targeted_campaign_list / get_targeted_campaign_settings）。
+   * ★ 列表按活动整体快照；设置逐个活动抓（预算 / 留言 / 商品费率 / 达人名单），
+   *   已抓过的活动默认不重抓，force=true 回填时全部重抓。
+   */
+  async syncAmsTargetedCampaigns({ force = false, settingsLimit = 100 } = {}) {
+    if (!this.affiliateCampaignRepository) {
+      return { skipped: 'NO_AFFILIATE_CAMPAIGN_REPOSITORY', campaigns: 0, settingsSynced: 0, settingsFailed: 0, errors: [] };
+    }
+    const { client, accessToken } = await resolveRole(this.roleClients, 'MARKETING', this.shopId);
+    const list = await fetchAmsTargetedCampaignList({ client, shopId: this.shopId, accessToken });
+    const campaigns = await this.affiliateCampaignRepository.replaceTargetedCampaigns({
+      shopId: this.shopId,
+      campaigns: list.rows,
+    });
+    const pending = await this.affiliateCampaignRepository.listTargetedCampaignsForSettings({
+      shopId: this.shopId,
+      limit: settingsLimit,
+      force,
+    });
+    let settingsSynced = 0;
+    let settingsFailed = 0;
+    const errors = [];
+    for (const camp of pending) {
+      try {
+        const settings = await fetchAmsTargetedCampaignSettings({
+          client, shopId: this.shopId, accessToken, campaignId: camp.campaignId,
+        });
+        await this.affiliateCampaignRepository.saveTargetedCampaignSettings({
+          shopId: this.shopId,
+          campaignId: camp.campaignId,
+          settings,
+          items: settings.items,
+          affiliates: settings.affiliates,
+        });
+        settingsSynced += 1;
+      } catch (error) {
+        settingsFailed += 1;
+        const message = String((error && error.message) || error);
+        const status = /invalid campaign_id|ShopeeManaged|cannot be queried/i.test(message) ? 'unsupported' : 'failed';
+        await this.affiliateCampaignRepository.markTargetedCampaignSettings({
+          shopId: this.shopId, campaignId: camp.campaignId, status, error: message,
+        });
+        errors.push({ campaignId: camp.campaignId, message: message.slice(0, 240) });
+      }
+    }
+    return {
+      campaigns,
+      totalCount: list.totalCount,
+      truncated: list.truncated,
+      settingsSynced,
+      settingsFailed,
+      errors,
+    };
+  }
+
+  /** 店铺开放推广设置：自动新增开关 / 默认佣金率 / 建议佣金率 / 已管理达人数（及列表若返回）。 */
+  async syncAmsShopSettings() {
+    if (!this.affiliateCampaignRepository) {
+      return { skipped: 'NO_AFFILIATE_CAMPAIGN_REPOSITORY' };
+    }
+    const { client, accessToken } = await resolveRole(this.roleClients, 'MARKETING', this.shopId);
+    const [autoAdd, suggested, managed] = await Promise.all([
+      fetchAmsAutoAddNewProductToggleStatus({ client, shopId: this.shopId, accessToken }),
+      fetchAmsShopSuggestedRate({ client, shopId: this.shopId, accessToken }),
+      fetchAmsManagedAffiliateList({ client, shopId: this.shopId, accessToken }),
+    ]);
+    if (managed.rows.length || managed.totalCount === 0) {
+      await this.affiliateCampaignRepository.resetAffiliateProfileFlag({ shopId: this.shopId, flag: 'is_managed' });
+    }
+    let managedProfiles = 0;
+    if (managed.rows.length) {
+      managedProfiles = await this.affiliateCampaignRepository.upsertAffiliateProfiles({
+        shopId: this.shopId, rows: managed.rows, flag: 'is_managed',
+      });
+    }
+    await this.affiliateCampaignRepository.upsertShopSetting({
+      shopId: this.shopId,
+      isOpen: autoAdd.isOpen,
+      commissionRate: autoAdd.commissionRate,
+      minRate: suggested.minRate,
+      maxRate: suggested.maxRate,
+      managedCount: managed.totalCount,
+      raw: { autoAdd: autoAdd.raw, suggested: suggested.raw, managed: managed.raw },
+    });
+    return {
+      autoAddIsOpen: autoAdd.isOpen,
+      autoAddCommissionRate: autoAdd.commissionRate,
+      suggestedMinRate: suggested.minRate,
+      suggestedMaxRate: suggested.maxRate,
+      managedAffiliateCount: managed.totalCount,
+      managedProfiles,
+    };
+  }
+
+  /** 未加入开放推广的商品（当前快照，整店替换）。 */
+  async syncAmsOpenCampaignNotAddedProducts() {
+    if (!this.affiliateCampaignRepository) {
+      return { skipped: 'NO_AFFILIATE_CAMPAIGN_REPOSITORY', items: 0 };
+    }
+    const { client, accessToken } = await resolveRole(this.roleClients, 'MARKETING', this.shopId);
+    const result = await fetchAmsOpenCampaignNotAddedProducts({ client, shopId: this.shopId, accessToken });
+    const items = await this.affiliateCampaignRepository.replaceOpenCampaignNotAddedProducts({
+      shopId: this.shopId, rows: result.rows,
+    });
+    return { items, totalCount: result.totalCount, truncated: result.truncated };
+  }
+
+  /** 可加入定向活动的商品（当前快照，整店替换）。 */
+  async syncAmsTargetedCampaignAddableProducts() {
+    if (!this.affiliateCampaignRepository) {
+      return { skipped: 'NO_AFFILIATE_CAMPAIGN_REPOSITORY', items: 0 };
+    }
+    const { client, accessToken } = await resolveRole(this.roleClients, 'MARKETING', this.shopId);
+    const result = await fetchAmsTargetedCampaignAddableProducts({ client, shopId: this.shopId, accessToken });
+    const items = await this.affiliateCampaignRepository.replaceTargetedCampaignAddableProducts({
+      shopId: this.shopId, rows: result.rows,
+    });
+    return { items, totalCount: result.totalCount, truncated: result.truncated };
+  }
+
+  /** 平台推荐达人（get_recommended_affiliate_list）：整店推荐标记 + 档案 upsert。 */
+  async syncAmsRecommendedAffiliates() {
+    if (!this.affiliateCampaignRepository) {
+      return { skipped: 'NO_AFFILIATE_CAMPAIGN_REPOSITORY', rows: 0 };
+    }
+    const { client, accessToken } = await resolveRole(this.roleClients, 'MARKETING', this.shopId);
+    const result = await fetchAmsRecommendedAffiliates({ client, shopId: this.shopId, accessToken });
+    await this.affiliateCampaignRepository.resetAffiliateProfileFlag({ shopId: this.shopId, flag: 'is_recommended' });
+    const rows = await this.affiliateCampaignRepository.upsertAffiliateProfiles({
+      shopId: this.shopId, rows: result.rows, flag: 'is_recommended',
+    });
+    return { rows, totalCount: result.totalCount };
+  }
+
+  /** 用 query_affiliate_list 补齐定向活动里还没档案的达人（名称 / 头像 / 社媒 / 区间）。 */
+  async syncAmsAffiliateProfiles() {
+    if (!this.affiliateCampaignRepository) {
+      return { skipped: 'NO_AFFILIATE_CAMPAIGN_REPOSITORY', rows: 0 };
+    }
+    const ids = await this.affiliateCampaignRepository.listMissingTargetedAffiliateIds({ shopId: this.shopId, limit: 400 });
+    if (!ids.length) return { rows: 0, queried: 0 };
+    const { client, accessToken } = await resolveRole(this.roleClients, 'MARKETING', this.shopId);
+    const result = await fetchAmsQueryAffiliates({ client, shopId: this.shopId, accessToken, affiliateIds: ids });
+    const rows = await this.affiliateCampaignRepository.upsertAffiliateProfiles({
+      shopId: this.shopId, rows: result.rows, flag: 'is_queried',
+    });
+    return { rows, queried: ids.length };
+  }
+
+  /** 商品优化建议（三种 rcmd_reason_filter）。 */
+  async syncAmsOptimizationSuggestions() {
+    if (!this.affiliateCampaignRepository) {
+      return { skipped: 'NO_AFFILIATE_CAMPAIGN_REPOSITORY', filters: [], rows: 0, errors: [] };
+    }
+    const { client, accessToken } = await resolveRole(this.roleClients, 'MARKETING', this.shopId);
+    const filters = [];
+    const errors = [];
+    let rows = 0;
+    for (const filterKey of AMS_OPTIMIZATION_FILTERS) {
+      try {
+        const result = await fetchAmsOptimizationSuggestions({
+          client, shopId: this.shopId, accessToken, filterKey,
+        });
+        const written = await this.affiliateCampaignRepository.replaceOptimizationSuggestions({
+          shopId: this.shopId, filterKey, rows: result.rows,
+        });
+        rows += written;
+        filters.push({ filterKey, rows: written, totalCount: result.totalCount, truncated: result.truncated });
+      } catch (error) {
+        errors.push({ filterKey, message: String((error && error.message) || error).slice(0, 240) });
+      }
+    }
+    if (!filters.length && errors.length) {
+      throw new Error(`AMS 优化建议取数失败：${errors[0].message}`);
+    }
+    return { rows, filters, errors };
+  }
+
+  /** 商品建议佣金率（batch_get_products_suggested_rate）：对店铺当前候选商品批量查。 */
+  async syncAmsProductSuggestedRates() {
+    if (!this.affiliateCampaignRepository) {
+      return { skipped: 'NO_AFFILIATE_CAMPAIGN_REPOSITORY', rows: 0 };
+    }
+    const itemIds = await this.affiliateCampaignRepository.listItemIdsForSuggestedRate({
+      shopId: this.shopId, limit: 5000,
+    });
+    if (!itemIds.length) return { rows: 0, requested: 0 };
+    const { client, accessToken } = await resolveRole(this.roleClients, 'MARKETING', this.shopId);
+    const result = await fetchAmsProductsSuggestedRate({
+      client, shopId: this.shopId, accessToken, itemIds,
+    });
+    const names = await this.affiliateCampaignRepository.listItemNames({ shopId: this.shopId, itemIds });
+    const rowsWithNames = result.rows.map(row => ({
+      ...row,
+      itemName: row.itemId != null && names.has(Number(row.itemId)) ? names.get(Number(row.itemId)) : null,
+    }));
+    const rows = await this.affiliateCampaignRepository.replaceProductSuggestedRates({
+      shopId: this.shopId, rows: rowsWithNames,
+    });
+    return { rows, requested: itemIds.length };
   }
 
   /**

@@ -2890,7 +2890,10 @@ function createShopeeAnalyticsRouter({
       const [videos, videoDaily, sessions, shopLivestreamDaily, affiliateDaily,
         affiliateContent, affiliatePartners, affiliateConversions, coverage, affiliateContentSnapshot,
         affiliateUpdateTimes, affiliateCampaignMetrics, affiliateOpenCampaignPerformance,
-        affiliateTargetedCampaignPerformance, affiliateOpenCampaignProducts, affiliateValidationBills] = await Promise.all([
+        affiliateTargetedCampaignPerformance, affiliateOpenCampaignProducts, affiliateValidationBills,
+        affiliateTargetedCampaigns, affiliateTargetedCampaignItems, affiliateTargetedCampaignAffiliates,
+        affiliateShopSettings, affiliateOpenCampaignNotAddedProducts, affiliateTargetedCampaignAddableProducts,
+        affiliateAffiliateProfiles, affiliateOptimizationSuggestions, affiliateProductSuggestedRates] = await Promise.all([
         queryRepository.listVideoPerformance({ shopIds: allowed, limit: limitFor(1000, 3000), startDate, endDate }),
         queryRepository.listVideoDaily({ shopIds: allowed, limit: limitFor(1000, 3000), startDate, endDate }),
         queryRepository.listLivestreamSessions({ shopIds: allowed, limit: limitFor(1000, 3000), startDate, endDate }),
@@ -2918,6 +2921,16 @@ function createShopeeAnalyticsRouter({
         optionalList('listAffiliateTargetedCampaignPerformance', { shopIds: allowed, startDate, endDate, limit: limitFor(2000, 5000) }),
         optionalList('listAffiliateOpenCampaignProducts', { shopIds: allowed }),
         optionalList('listAffiliateValidationBills', { shopIds: allowed }),
+        // ★ AMS 剩余只读接口：定向活动配置 / 店铺设置 / 商品池 / 达人档案 / 优化建议。
+        optionalList('listAffiliateTargetedCampaigns', { shopIds: allowed }),
+        optionalList('listAffiliateTargetedCampaignItems', { shopIds: allowed, limit: limitFor(5000, 10000) }),
+        optionalList('listAffiliateTargetedCampaignAffiliates', { shopIds: allowed, limit: limitFor(2000, 5000) }),
+        optionalList('listAffiliateShopSettings', { shopIds: allowed }),
+        optionalList('listAffiliateOpenCampaignNotAddedProducts', { shopIds: allowed, limit: limitFor(1000, 3000) }),
+        optionalList('listAffiliateTargetedCampaignAddableProducts', { shopIds: allowed, limit: limitFor(5000, 10000) }),
+        optionalList('listAffiliateProfiles', { shopIds: allowed, limit: limitFor(2000, 5000) }),
+        optionalList('listAffiliateOptimizationSuggestions', { shopIds: allowed, limit: limitFor(2000, 5000) }),
+        optionalList('listAffiliateProductSuggestedRates', { shopIds: allowed, limit: limitFor(5000, 10000) }),
       ]);
       const byId = new Map(shops.map(row => [Number(row.shopId), row]));
       const totalOf = rows => (rows && Number.isFinite(rows.total) ? rows.total : (rows ? rows.length : 0));
@@ -2961,6 +2974,16 @@ function createShopeeAnalyticsRouter({
         affiliateTargetedCampaignPerformance: withShop(affiliateTargetedCampaignPerformance),
         affiliateOpenCampaignProducts: withShop(affiliateOpenCampaignProducts),
         affiliateValidationBills: withShop(affiliateValidationBills),
+        // ★ AMS 剩余只读接口（定向活动配置 / 店铺设置 / 商品池 / 达人档案 / 优化建议）。
+        affiliateTargetedCampaigns: withShop(affiliateTargetedCampaigns),
+        affiliateTargetedCampaignItems: withShop(affiliateTargetedCampaignItems),
+        affiliateTargetedCampaignAffiliates: withShop(affiliateTargetedCampaignAffiliates),
+        affiliateShopSettings: withShop(affiliateShopSettings),
+        affiliateOpenCampaignNotAddedProducts: withShop(affiliateOpenCampaignNotAddedProducts),
+        affiliateTargetedCampaignAddableProducts: withShop(affiliateTargetedCampaignAddableProducts),
+        affiliateAffiliateProfiles: withShop(affiliateAffiliateProfiles),
+        affiliateOptimizationSuggestions: withShop(affiliateOptimizationSuggestions),
+        affiliateProductSuggestedRates: withShop(affiliateProductSuggestedRates),
         // ★ 内容播放的快照合计（按内容去重），页面顶部「内容播放」用它，不再拿按天的 content_views 相加。
         affiliateContentSnapshot: affiliateContentSnapshot || null,
         affiliatePartners: withShop(affiliatePartners),
@@ -2980,6 +3003,15 @@ function createShopeeAnalyticsRouter({
           affiliateTargetedCampaignPerformance: totalOf(affiliateTargetedCampaignPerformance),
           affiliateOpenCampaignProducts: totalOf(affiliateOpenCampaignProducts),
           affiliateValidationBills: totalOf(affiliateValidationBills),
+          affiliateTargetedCampaigns: totalOf(affiliateTargetedCampaigns),
+          affiliateTargetedCampaignItems: totalOf(affiliateTargetedCampaignItems),
+          affiliateTargetedCampaignAffiliates: totalOf(affiliateTargetedCampaignAffiliates),
+          affiliateShopSettings: totalOf(affiliateShopSettings),
+          affiliateOpenCampaignNotAddedProducts: totalOf(affiliateOpenCampaignNotAddedProducts),
+          affiliateTargetedCampaignAddableProducts: totalOf(affiliateTargetedCampaignAddableProducts),
+          affiliateAffiliateProfiles: totalOf(affiliateAffiliateProfiles),
+          affiliateOptimizationSuggestions: totalOf(affiliateOptimizationSuggestions),
+          affiliateProductSuggestedRates: totalOf(affiliateProductSuggestedRates),
         },
         dateRange: { startDate, endDate },
         coverage,

@@ -577,6 +577,688 @@ class ShopeeAffiliateCampaignRepository {
     const total = result.rows.length ? (Number(result.rows[0].total_count) || rows.length) : 0;
     return { rows, total };
   }
+
+  // ── 剩余只读接口：定向活动配置 / 店铺设置 / 商品池 / 达人 / 优化建议 ──
+
+  /** 定向活动列表快照：按活动 upsert 列表字段，删掉平台已不存在的活动；设置字段保留。 */
+  async replaceTargetedCampaigns({ shopId, campaigns }) {
+    const valid = (campaigns || []).filter(row => row && row.campaignId != null);
+    const ids = valid.map(row => row.campaignId);
+    if (ids.length) {
+      await this.pool.query(
+        'DELETE FROM shopee_affiliate_targeted_campaign WHERE shop_id=$1 AND NOT (campaign_id = ANY($2::bigint[]))',
+        [shopId, ids],
+      );
+    } else {
+      await this.pool.query('DELETE FROM shopee_affiliate_targeted_campaign WHERE shop_id=$1', [shopId]);
+      await this.pool.query('DELETE FROM shopee_affiliate_targeted_campaign_item WHERE shop_id=$1', [shopId]);
+      await this.pool.query('DELETE FROM shopee_affiliate_targeted_campaign_affiliate WHERE shop_id=$1', [shopId]);
+    }
+    let written = 0;
+    for (const row of valid) {
+      await this.pool.query(
+        `INSERT INTO shopee_affiliate_targeted_campaign
+           (shop_id, campaign_id, campaign_name, campaign_status, campaign_source,
+            period_start_time, period_end_time, last_editor, last_edit_time,
+            affiliate_count, item_count, min_rate, max_rate, raw_json, synced_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,now())
+         ON CONFLICT (shop_id, campaign_id) DO UPDATE SET
+           campaign_name = EXCLUDED.campaign_name,
+           campaign_status = EXCLUDED.campaign_status,
+           campaign_source = EXCLUDED.campaign_source,
+           period_start_time = EXCLUDED.period_start_time,
+           period_end_time = EXCLUDED.period_end_time,
+           last_editor = EXCLUDED.last_editor,
+           last_edit_time = EXCLUDED.last_edit_time,
+           affiliate_count = EXCLUDED.affiliate_count,
+           item_count = EXCLUDED.item_count,
+           min_rate = EXCLUDED.min_rate,
+           max_rate = EXCLUDED.max_rate,
+           raw_json = EXCLUDED.raw_json,
+           synced_at = now()`,
+        [
+          shopId, row.campaignId, row.campaignName || null, row.campaignStatus || null,
+          row.campaignSource || null, epochOrIso(row.periodStartTime), epochOrIso(row.periodEndTime),
+          row.lastEditor || null, epochOrIso(row.lastEditTime),
+          num(row.affiliateCount), num(row.itemCount), num(row.minRate), num(row.maxRate),
+          JSON.stringify(row.raw || row),
+        ],
+      );
+      written += 1;
+    }
+    return written;
+  }
+
+  /** 单个定向活动的设置：预算 / 留言 / 商品费率 / 达人名单。 */
+  async saveTargetedCampaignSettings({ shopId, campaignId, settings, items, affiliates }) {
+    const row = settings || {};
+    await this.pool.query(
+      `INSERT INTO shopee_affiliate_targeted_campaign
+         (shop_id, campaign_id, campaign_name, campaign_status, period_start_time, period_end_time,
+          is_set_budget, budget, budget_cost, seller_message, pending_terminated_time,
+          settings_status, settings_error, settings_synced_at, settings_raw_json, synced_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'synced',NULL,now(),$12::jsonb,now())
+       ON CONFLICT (shop_id, campaign_id) DO UPDATE SET
+         campaign_name = COALESCE(EXCLUDED.campaign_name, shopee_affiliate_targeted_campaign.campaign_name),
+         campaign_status = COALESCE(EXCLUDED.campaign_status, shopee_affiliate_targeted_campaign.campaign_status),
+         period_start_time = COALESCE(EXCLUDED.period_start_time, shopee_affiliate_targeted_campaign.period_start_time),
+         period_end_time = COALESCE(EXCLUDED.period_end_time, shopee_affiliate_targeted_campaign.period_end_time),
+         is_set_budget = EXCLUDED.is_set_budget,
+         budget = EXCLUDED.budget,
+         budget_cost = EXCLUDED.budget_cost,
+         seller_message = EXCLUDED.seller_message,
+         pending_terminated_time = EXCLUDED.pending_terminated_time,
+         settings_status = 'synced',
+         settings_error = NULL,
+         settings_synced_at = now(),
+         settings_raw_json = EXCLUDED.settings_raw_json,
+         synced_at = now()`,
+      [
+        shopId, Number(campaignId), row.campaignName || null, row.campaignStatus || null,
+        epochOrIso(row.periodStartTime), epochOrIso(row.periodEndTime),
+        row.isSetBudget === true ? true : row.isSetBudget === false ? false : null,
+        num(row.budget), num(row.budgetCost), row.sellerMessage || null,
+        epochOrIso(row.pendingTerminatedTime),
+        JSON.stringify(row.raw || {}),
+      ],
+    );
+    await this.pool.query(
+      'DELETE FROM shopee_affiliate_targeted_campaign_item WHERE shop_id=$1 AND campaign_id=$2',
+      [shopId, Number(campaignId)],
+    );
+    let itemCount = 0;
+    for (const item of items || []) {
+      if (!item || item.itemId == null) continue;
+      await this.pool.query(
+        `INSERT INTO shopee_affiliate_targeted_campaign_item
+           (shop_id, campaign_id, item_id, item_name, rate, max_commission_rate_current_day,
+            commission_protection_list, raw_json, synced_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,now())
+         ON CONFLICT (shop_id, campaign_id, item_id) DO UPDATE SET
+           item_name = EXCLUDED.item_name,
+           rate = EXCLUDED.rate,
+           max_commission_rate_current_day = EXCLUDED.max_commission_rate_current_day,
+           commission_protection_list = EXCLUDED.commission_protection_list,
+           raw_json = EXCLUDED.raw_json,
+           synced_at = now()`,
+        [
+          shopId, Number(campaignId), item.itemId, item.itemName || null,
+          num(item.rate), num(item.maxCommissionRateCurrentDay),
+          JSON.stringify(Array.isArray(item.commissionProtectionList) ? item.commissionProtectionList : []),
+          JSON.stringify(item.raw || item),
+        ],
+      );
+      itemCount += 1;
+    }
+    await this.pool.query(
+      'DELETE FROM shopee_affiliate_targeted_campaign_affiliate WHERE shop_id=$1 AND campaign_id=$2',
+      [shopId, Number(campaignId)],
+    );
+    let affiliateCount = 0;
+    for (const affiliate of affiliates || []) {
+      if (!affiliate || affiliate.affiliateId == null) continue;
+      await this.pool.query(
+        `INSERT INTO shopee_affiliate_targeted_campaign_affiliate
+           (shop_id, campaign_id, affiliate_id, raw_json, synced_at)
+         VALUES ($1,$2,$3,$4::jsonb,now())
+         ON CONFLICT (shop_id, campaign_id, affiliate_id) DO UPDATE SET
+           raw_json = EXCLUDED.raw_json,
+           synced_at = now()`,
+        [shopId, Number(campaignId), affiliate.affiliateId, JSON.stringify(affiliate.raw || affiliate)],
+      );
+      affiliateCount += 1;
+    }
+    return { itemCount, affiliateCount };
+  }
+
+  async markTargetedCampaignSettings({ shopId, campaignId, status, error = null }) {
+    await this.pool.query(
+      `UPDATE shopee_affiliate_targeted_campaign
+          SET settings_status = $3,
+              settings_error = $4
+        WHERE shop_id = $1 AND campaign_id = $2`,
+      [shopId, Number(campaignId), status, error == null ? null : String(error).slice(0, 500)],
+    );
+  }
+
+  async listTargetedCampaignsForSettings({ shopId, limit = 100, force = false } = {}) {
+    const result = await this.pool.query(
+      `SELECT campaign_id
+         FROM shopee_affiliate_targeted_campaign
+        WHERE shop_id = $1
+          AND coalesce(campaign_source, '') <> 'ShopeeManaged'
+          AND ($3::boolean OR settings_status <> 'synced')
+        ORDER BY settings_status = 'synced', period_start_time DESC NULLS LAST, campaign_id
+        LIMIT $2`,
+      [shopId, Math.max(1, Number(limit) || 100), force === true],
+    );
+    return result.rows.map(row => ({ campaignId: Number(row.campaign_id) }));
+  }
+
+  /** 店铺开放推广设置（自动新增开关 / 默认佣金率 / 建议佣金率 / 已管理达人数）。 */
+  async upsertShopSetting({ shopId, isOpen, commissionRate, minRate, maxRate, managedCount, raw }) {
+    await this.pool.query(
+      `INSERT INTO shopee_affiliate_shop_setting
+         (shop_id, auto_add_is_open, auto_add_commission_rate, suggested_min_rate, suggested_max_rate,
+          managed_affiliate_count, raw_json, synced_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,now())
+       ON CONFLICT (shop_id) DO UPDATE SET
+         auto_add_is_open = COALESCE(EXCLUDED.auto_add_is_open, shopee_affiliate_shop_setting.auto_add_is_open),
+         auto_add_commission_rate = COALESCE(EXCLUDED.auto_add_commission_rate, shopee_affiliate_shop_setting.auto_add_commission_rate),
+         suggested_min_rate = COALESCE(EXCLUDED.suggested_min_rate, shopee_affiliate_shop_setting.suggested_min_rate),
+         suggested_max_rate = COALESCE(EXCLUDED.suggested_max_rate, shopee_affiliate_shop_setting.suggested_max_rate),
+         managed_affiliate_count = COALESCE(EXCLUDED.managed_affiliate_count, shopee_affiliate_shop_setting.managed_affiliate_count),
+         raw_json = shopee_affiliate_shop_setting.raw_json || EXCLUDED.raw_json,
+         synced_at = now()`,
+      [
+        shopId,
+        isOpen === true ? true : isOpen === false ? false : null,
+        num(commissionRate), num(minRate), num(maxRate), num(managedCount),
+        JSON.stringify(raw || {}),
+      ],
+    );
+  }
+
+  async replaceOpenCampaignNotAddedProducts({ shopId, rows }) {
+    await this.pool.query('DELETE FROM shopee_affiliate_open_campaign_not_added_product WHERE shop_id=$1', [shopId]);
+    let written = 0;
+    for (const row of rows || []) {
+      if (!row || row.itemId == null) continue;
+      await this.pool.query(
+        `INSERT INTO shopee_affiliate_open_campaign_not_added_product
+           (shop_id, item_id, item_name, sales, display_price, display_price_num, stock,
+            is_in_blacklist, with_open_campaign, raw_json, synced_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,now())
+         ON CONFLICT (shop_id, item_id) DO UPDATE SET
+           item_name = EXCLUDED.item_name,
+           sales = EXCLUDED.sales,
+           display_price = EXCLUDED.display_price,
+           display_price_num = EXCLUDED.display_price_num,
+           stock = EXCLUDED.stock,
+           is_in_blacklist = EXCLUDED.is_in_blacklist,
+           with_open_campaign = EXCLUDED.with_open_campaign,
+           raw_json = EXCLUDED.raw_json,
+           synced_at = now()`,
+        [
+          shopId, row.itemId, row.itemName || null, num(row.sales),
+          row.displayPrice == null ? null : String(row.displayPrice), num(row.displayPriceNum),
+          num(row.stock),
+          row.isInBlacklist === true ? true : row.isInBlacklist === false ? false : null,
+          row.withOpenCampaign === true ? true : row.withOpenCampaign === false ? false : null,
+          JSON.stringify(row.raw || row),
+        ],
+      );
+      written += 1;
+    }
+    return written;
+  }
+
+  async replaceTargetedCampaignAddableProducts({ shopId, rows }) {
+    await this.pool.query('DELETE FROM shopee_affiliate_targeted_campaign_addable_product WHERE shop_id=$1', [shopId]);
+    let written = 0;
+    for (const row of rows || []) {
+      if (!row || row.itemId == null) continue;
+      await this.pool.query(
+        `INSERT INTO shopee_affiliate_targeted_campaign_addable_product
+           (shop_id, item_id, item_name, sales, display_price, display_price_num, stock,
+            is_in_blacklist, raw_json, synced_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,now())
+         ON CONFLICT (shop_id, item_id) DO UPDATE SET
+           item_name = EXCLUDED.item_name,
+           sales = EXCLUDED.sales,
+           display_price = EXCLUDED.display_price,
+           display_price_num = EXCLUDED.display_price_num,
+           stock = EXCLUDED.stock,
+           is_in_blacklist = EXCLUDED.is_in_blacklist,
+           raw_json = EXCLUDED.raw_json,
+           synced_at = now()`,
+        [
+          shopId, row.itemId, row.itemName || null, num(row.sales),
+          row.displayPrice == null ? null : String(row.displayPrice), num(row.displayPriceNum),
+          num(row.stock),
+          row.isInBlacklist === true ? true : row.isInBlacklist === false ? false : null,
+          JSON.stringify(row.raw || row),
+        ],
+      );
+      written += 1;
+    }
+    return written;
+  }
+
+  async resetAffiliateProfileFlag({ shopId, flag }) {
+    if (!['is_recommended', 'is_managed'].includes(flag)) throw new Error('invalid affiliate profile flag');
+    await this.pool.query(`UPDATE shopee_affiliate_profile SET ${flag} = false WHERE shop_id=$1`, [shopId]);
+  }
+
+  async upsertAffiliateProfiles({ shopId, rows, flag = null }) {
+    let written = 0;
+    for (const row of rows || []) {
+      if (!row || row.affiliateId == null) continue;
+      await this.pool.query(
+        `INSERT INTO shopee_affiliate_profile
+           (shop_id, affiliate_id, affiliate_name, user_name, portrait_url, popular_social_media,
+            social_medias, total_click, order_range_min, order_range_max, gmv_range_min, gmv_range_max,
+            is_orange_tick_kol, is_good_fulfillment, promote_category_ids, top_popular_contents,
+            top_selling_products, is_recommended, is_managed, is_queried, profile_synced_at, raw_json)
+         VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,$16::jsonb,
+                 $17::jsonb,$18,$19,$20,now(),$21::jsonb)
+         ON CONFLICT (shop_id, affiliate_id) DO UPDATE SET
+           affiliate_name = COALESCE(EXCLUDED.affiliate_name, shopee_affiliate_profile.affiliate_name),
+           user_name = COALESCE(EXCLUDED.user_name, shopee_affiliate_profile.user_name),
+           portrait_url = COALESCE(EXCLUDED.portrait_url, shopee_affiliate_profile.portrait_url),
+           popular_social_media = CASE WHEN EXCLUDED.popular_social_media = '{}'::jsonb
+             THEN shopee_affiliate_profile.popular_social_media ELSE EXCLUDED.popular_social_media END,
+           social_medias = CASE WHEN jsonb_array_length(EXCLUDED.social_medias) = 0
+             THEN shopee_affiliate_profile.social_medias ELSE EXCLUDED.social_medias END,
+           total_click = COALESCE(EXCLUDED.total_click, shopee_affiliate_profile.total_click),
+           order_range_min = COALESCE(EXCLUDED.order_range_min, shopee_affiliate_profile.order_range_min),
+           order_range_max = COALESCE(EXCLUDED.order_range_max, shopee_affiliate_profile.order_range_max),
+           gmv_range_min = COALESCE(EXCLUDED.gmv_range_min, shopee_affiliate_profile.gmv_range_min),
+           gmv_range_max = COALESCE(EXCLUDED.gmv_range_max, shopee_affiliate_profile.gmv_range_max),
+           is_orange_tick_kol = COALESCE(EXCLUDED.is_orange_tick_kol, shopee_affiliate_profile.is_orange_tick_kol),
+           is_good_fulfillment = COALESCE(EXCLUDED.is_good_fulfillment, shopee_affiliate_profile.is_good_fulfillment),
+           promote_category_ids = CASE WHEN jsonb_array_length(EXCLUDED.promote_category_ids) = 0
+             THEN shopee_affiliate_profile.promote_category_ids ELSE EXCLUDED.promote_category_ids END,
+           top_popular_contents = CASE WHEN jsonb_array_length(EXCLUDED.top_popular_contents) = 0
+             THEN shopee_affiliate_profile.top_popular_contents ELSE EXCLUDED.top_popular_contents END,
+           top_selling_products = CASE WHEN jsonb_array_length(EXCLUDED.top_selling_products) = 0
+             THEN shopee_affiliate_profile.top_selling_products ELSE EXCLUDED.top_selling_products END,
+           is_recommended = shopee_affiliate_profile.is_recommended OR EXCLUDED.is_recommended,
+           is_managed = shopee_affiliate_profile.is_managed OR EXCLUDED.is_managed,
+           is_queried = shopee_affiliate_profile.is_queried OR EXCLUDED.is_queried,
+           profile_synced_at = now(),
+           raw_json = EXCLUDED.raw_json`,
+        [
+          shopId, row.affiliateId, row.affiliateName || null, row.userName || null,
+          row.portraitUrl || null,
+          JSON.stringify(row.popularSocialMedia || {}),
+          JSON.stringify(Array.isArray(row.socialMedias) ? row.socialMedias : []),
+          num(row.totalClick), num(row.orderRangeMin), num(row.orderRangeMax),
+          num(row.gmvRangeMin), num(row.gmvRangeMax),
+          row.isOrangeTickKol === true ? true : row.isOrangeTickKol === false ? false : null,
+          row.isGoodFulfillment === true ? true : row.isGoodFulfillment === false ? false : null,
+          JSON.stringify(Array.isArray(row.promoteCategoryIds) ? row.promoteCategoryIds : []),
+          JSON.stringify(Array.isArray(row.topPopularContents) ? row.topPopularContents : []),
+          JSON.stringify(Array.isArray(row.topSellingProducts) ? row.topSellingProducts : []),
+          flag === 'is_recommended', flag === 'is_managed', flag === 'is_queried',
+          JSON.stringify(row.raw || row),
+        ],
+      );
+      written += 1;
+    }
+    return written;
+  }
+
+  async replaceOptimizationSuggestions({ shopId, filterKey, rows }) {
+    await this.pool.query(
+      'DELETE FROM shopee_affiliate_optimization_suggestion WHERE shop_id=$1 AND filter_key=$2',
+      [shopId, String(filterKey)],
+    );
+    let written = 0;
+    for (const row of rows || []) {
+      if (!row || row.itemId == null) continue;
+      await this.pool.query(
+        `INSERT INTO shopee_affiliate_optimization_suggestion
+           (shop_id, filter_key, item_id, item_name, rcmd_reason, campaign_id, commission_rate,
+            period_start_time, period_end_time, affiliate_count, item_sold, campaign_status,
+            l2_category_order_count, suggest_min_rate, suggest_max_rate, prefill_rate,
+            prefill_subsidy_rate, display_price, display_price_num, has_subsidy_data, raw_json, synced_at)
+         VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21::jsonb,now())
+         ON CONFLICT (shop_id, filter_key, item_id) DO UPDATE SET
+           item_name = EXCLUDED.item_name,
+           rcmd_reason = EXCLUDED.rcmd_reason,
+           campaign_id = EXCLUDED.campaign_id,
+           commission_rate = EXCLUDED.commission_rate,
+           period_start_time = EXCLUDED.period_start_time,
+           period_end_time = EXCLUDED.period_end_time,
+           affiliate_count = EXCLUDED.affiliate_count,
+           item_sold = EXCLUDED.item_sold,
+           campaign_status = EXCLUDED.campaign_status,
+           l2_category_order_count = EXCLUDED.l2_category_order_count,
+           suggest_min_rate = EXCLUDED.suggest_min_rate,
+           suggest_max_rate = EXCLUDED.suggest_max_rate,
+           prefill_rate = EXCLUDED.prefill_rate,
+           prefill_subsidy_rate = EXCLUDED.prefill_subsidy_rate,
+           display_price = EXCLUDED.display_price,
+           display_price_num = EXCLUDED.display_price_num,
+           has_subsidy_data = EXCLUDED.has_subsidy_data,
+           raw_json = EXCLUDED.raw_json,
+           synced_at = now()`,
+        [
+          shopId, String(filterKey), row.itemId, row.itemName || null,
+          JSON.stringify(Array.isArray(row.rcmdReason) ? row.rcmdReason : []),
+          num(row.campaignId), num(row.commissionRate),
+          epochOrIso(row.periodStartTime), epochOrIso(row.periodEndTime),
+          num(row.affiliateCount), num(row.itemSold), row.campaignStatus || null,
+          num(row.l2CategoryOrderCount), num(row.suggestMinRate), num(row.suggestMaxRate),
+          num(row.prefillRate), num(row.prefillSubsidyRate),
+          row.displayPrice == null ? null : String(row.displayPrice), num(row.displayPriceNum),
+          row.hasSubsidyData === true ? true : row.hasSubsidyData === false ? false : null,
+          JSON.stringify(row.raw || row),
+        ],
+      );
+      written += 1;
+    }
+    return written;
+  }
+
+  async replaceProductSuggestedRates({ shopId, rows }) {
+    await this.pool.query('DELETE FROM shopee_affiliate_product_suggested_rate WHERE shop_id=$1', [shopId]);
+    let written = 0;
+    for (const row of rows || []) {
+      if (!row || row.itemId == null) continue;
+      await this.pool.query(
+        `INSERT INTO shopee_affiliate_product_suggested_rate
+           (shop_id, item_id, item_name, min_rate, max_rate, raw_json, synced_at)
+         VALUES ($1,$2,$3,$4,$5,$6::jsonb,now())
+         ON CONFLICT (shop_id, item_id) DO UPDATE SET
+           item_name = EXCLUDED.item_name,
+           min_rate = EXCLUDED.min_rate,
+           max_rate = EXCLUDED.max_rate,
+           raw_json = EXCLUDED.raw_json,
+           synced_at = now()`,
+        [
+          shopId, row.itemId, row.itemName || null, num(row.minRate), num(row.maxRate),
+          JSON.stringify(row.raw || row),
+        ],
+      );
+      written += 1;
+    }
+    return written;
+  }
+
+  /** 定向活动达人里还没补档案的达人 ID（用于 query_affiliate_list 补齐名称 / 头像 / 社媒）。 */
+  async listMissingTargetedAffiliateIds({ shopId, limit = 400 } = {}) {
+    const result = await this.pool.query(
+      `SELECT DISTINCT a.affiliate_id
+         FROM shopee_affiliate_targeted_campaign_affiliate a
+         LEFT JOIN shopee_affiliate_profile p
+           ON p.shop_id = a.shop_id AND p.affiliate_id = a.affiliate_id
+        WHERE a.shop_id = $1 AND p.affiliate_id IS NULL
+        ORDER BY a.affiliate_id
+        LIMIT $2`,
+      [shopId, Math.max(1, Number(limit) || 400)],
+    );
+    return result.rows.map(row => Number(row.affiliate_id));
+  }
+
+  /** 需要批量查建议佣金率的商品 ID：已加入开放推广 + 未加入 + 可加入定向 + 定向活动商品。 */
+  async listItemIdsForSuggestedRate({ shopId, limit = 5000 } = {}) {
+    const result = await this.pool.query(
+      `SELECT item_id FROM shopee_affiliate_open_campaign_product WHERE shop_id = $1
+       UNION SELECT item_id FROM shopee_affiliate_open_campaign_not_added_product WHERE shop_id = $1
+       UNION SELECT item_id FROM shopee_affiliate_targeted_campaign_addable_product WHERE shop_id = $1
+       UNION SELECT item_id FROM shopee_affiliate_targeted_campaign_item WHERE shop_id = $1
+       LIMIT $2`,
+      [shopId, Math.max(1, Number(limit) || 5000)],
+    );
+    return result.rows.map(row => Number(row.item_id));
+  }
+
+  async listItemNames({ shopId, itemIds = [] }) {
+    const ids = [...new Set((itemIds || []).map(Number).filter(value => Number.isSafeInteger(value) && value > 0))];
+    if (!ids.length) return new Map();
+    const result = await this.pool.query(
+      `SELECT item_id, max(item_name) AS item_name FROM (
+         SELECT item_id, item_name FROM shopee_affiliate_open_campaign_product WHERE shop_id=$1
+         UNION ALL SELECT item_id, item_name FROM shopee_affiliate_open_campaign_not_added_product WHERE shop_id=$1
+         UNION ALL SELECT item_id, item_name FROM shopee_affiliate_targeted_campaign_addable_product WHERE shop_id=$1
+         UNION ALL SELECT item_id, item_name FROM shopee_affiliate_targeted_campaign_item WHERE shop_id=$1
+       ) t WHERE item_id = ANY($2::bigint[]) AND item_name IS NOT NULL
+       GROUP BY item_id`,
+      [shopId, ids],
+    );
+    return new Map(result.rows.map(row => [Number(row.item_id), row.item_name]));
+  }
+
+  async listTargetedCampaigns({ shopIds = null } = {}) {
+    const result = await this.pool.query(
+      `SELECT COUNT(*) OVER() AS total_count, *
+         FROM shopee_affiliate_targeted_campaign
+        WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))
+        ORDER BY shop_id, period_start_time DESC NULLS LAST, campaign_id`,
+      [shopIds],
+    );
+    return withTotal(result.rows.map(row => ({
+      shopId: Number(row.shop_id),
+      campaignId: row.campaign_id == null ? null : Number(row.campaign_id),
+      campaignName: row.campaign_name || null,
+      campaignStatus: row.campaign_status || null,
+      campaignSource: row.campaign_source || null,
+      periodStartTime: isoOrNull(row.period_start_time),
+      periodEndTime: isoOrNull(row.period_end_time),
+      lastEditor: row.last_editor || null,
+      lastEditTime: isoOrNull(row.last_edit_time),
+      affiliateCount: num(row.affiliate_count),
+      itemCount: num(row.item_count),
+      minRate: num(row.min_rate),
+      maxRate: num(row.max_rate),
+      isSetBudget: row.is_set_budget === true ? true : row.is_set_budget === false ? false : null,
+      budget: num(row.budget),
+      budgetCost: num(row.budget_cost),
+      sellerMessage: row.seller_message || null,
+      pendingTerminatedTime: isoOrNull(row.pending_terminated_time),
+      settingsStatus: row.settings_status || null,
+      settingsError: row.settings_error || null,
+      settingsSyncedAt: isoOrNull(row.settings_synced_at),
+      syncedAt: isoOrNull(row.synced_at),
+    })), result.rows);
+  }
+
+  async listTargetedCampaignItems({ shopIds = null, limit = 5000 } = {}) {
+    const result = await this.pool.query(
+      `SELECT COUNT(*) OVER() AS total_count,
+              i.shop_id, i.campaign_id, c.campaign_name, c.campaign_status,
+              i.item_id, i.item_name, i.rate, i.max_commission_rate_current_day,
+              i.commission_protection_list, i.synced_at
+         FROM shopee_affiliate_targeted_campaign_item i
+         LEFT JOIN shopee_affiliate_targeted_campaign c
+           ON c.shop_id = i.shop_id AND c.campaign_id = i.campaign_id
+        WHERE ($1::bigint[] IS NULL OR i.shop_id = ANY($1::bigint[]))
+        ORDER BY i.shop_id, i.campaign_id, i.item_name NULLS LAST, i.item_id
+        LIMIT $2`,
+      [shopIds, Math.max(1, Number(limit) || 5000)],
+    );
+    return withTotal(result.rows.map(row => ({
+      shopId: Number(row.shop_id),
+      campaignId: row.campaign_id == null ? null : Number(row.campaign_id),
+      campaignName: row.campaign_name || null,
+      campaignStatus: row.campaign_status || null,
+      itemId: row.item_id == null ? null : Number(row.item_id),
+      itemName: row.item_name || null,
+      rate: num(row.rate),
+      maxCommissionRateCurrentDay: num(row.max_commission_rate_current_day),
+      commissionProtectionList: Array.isArray(row.commission_protection_list) ? row.commission_protection_list : [],
+      syncedAt: isoOrNull(row.synced_at),
+    })), result.rows);
+  }
+
+  async listTargetedCampaignAffiliates({ shopIds = null, limit = 2000 } = {}) {
+    const result = await this.pool.query(
+      `SELECT COUNT(*) OVER() AS total_count,
+              a.shop_id, a.campaign_id, c.campaign_name, c.campaign_status,
+              a.affiliate_id, a.synced_at,
+              p.affiliate_name, p.user_name, p.portrait_url, p.social_medias,
+              p.is_recommended, p.is_managed, p.is_queried
+         FROM shopee_affiliate_targeted_campaign_affiliate a
+         LEFT JOIN shopee_affiliate_targeted_campaign c
+           ON c.shop_id = a.shop_id AND c.campaign_id = a.campaign_id
+         LEFT JOIN shopee_affiliate_profile p
+           ON p.shop_id = a.shop_id AND p.affiliate_id = a.affiliate_id
+        WHERE ($1::bigint[] IS NULL OR a.shop_id = ANY($1::bigint[]))
+        ORDER BY a.shop_id, a.campaign_id, a.affiliate_id
+        LIMIT $2`,
+      [shopIds, Math.max(1, Number(limit) || 2000)],
+    );
+    return withTotal(result.rows.map(row => ({
+      shopId: Number(row.shop_id),
+      campaignId: row.campaign_id == null ? null : Number(row.campaign_id),
+      campaignName: row.campaign_name || null,
+      campaignStatus: row.campaign_status || null,
+      affiliateId: row.affiliate_id == null ? null : Number(row.affiliate_id),
+      affiliateName: row.affiliate_name || null,
+      userName: row.user_name || null,
+      portraitUrl: row.portrait_url || null,
+      socialMedias: Array.isArray(row.social_medias) ? row.social_medias : [],
+      isRecommended: row.is_recommended === true,
+      isManaged: row.is_managed === true,
+      isQueried: row.is_queried === true,
+      syncedAt: isoOrNull(row.synced_at),
+    })), result.rows);
+  }
+
+  async listShopSettings({ shopIds = null } = {}) {
+    const result = await this.pool.query(
+      `SELECT COUNT(*) OVER() AS total_count, *
+         FROM shopee_affiliate_shop_setting
+        WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))
+        ORDER BY shop_id`,
+      [shopIds],
+    );
+    return withTotal(result.rows.map(row => ({
+      shopId: Number(row.shop_id),
+      autoAddIsOpen: row.auto_add_is_open === true ? true : row.auto_add_is_open === false ? false : null,
+      autoAddCommissionRate: num(row.auto_add_commission_rate),
+      suggestedMinRate: num(row.suggested_min_rate),
+      suggestedMaxRate: num(row.suggested_max_rate),
+      managedAffiliateCount: num(row.managed_affiliate_count),
+      syncedAt: isoOrNull(row.synced_at),
+    })), result.rows);
+  }
+
+  async listOpenCampaignNotAddedProducts({ shopIds = null, limit = 1000 } = {}) {
+    const result = await this.pool.query(
+      `SELECT COUNT(*) OVER() AS total_count, *
+         FROM shopee_affiliate_open_campaign_not_added_product
+        WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))
+        ORDER BY shop_id, sales DESC NULLS LAST, item_id
+        LIMIT $2`,
+      [shopIds, Math.max(1, Number(limit) || 1000)],
+    );
+    return withTotal(result.rows.map(row => ({
+      shopId: Number(row.shop_id),
+      itemId: row.item_id == null ? null : Number(row.item_id),
+      itemName: row.item_name || null,
+      sales: num(row.sales),
+      displayPrice: row.display_price == null ? null : String(row.display_price),
+      displayPriceNum: num(row.display_price_num),
+      stock: num(row.stock),
+      isInBlacklist: row.is_in_blacklist === true ? true : row.is_in_blacklist === false ? false : null,
+      withOpenCampaign: row.with_open_campaign === true ? true : row.with_open_campaign === false ? false : null,
+      syncedAt: isoOrNull(row.synced_at),
+    })), result.rows);
+  }
+
+  async listTargetedCampaignAddableProducts({ shopIds = null, limit = 5000 } = {}) {
+    const result = await this.pool.query(
+      `SELECT COUNT(*) OVER() AS total_count, *
+         FROM shopee_affiliate_targeted_campaign_addable_product
+        WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))
+        ORDER BY shop_id, sales DESC NULLS LAST, item_id
+        LIMIT $2`,
+      [shopIds, Math.max(1, Number(limit) || 5000)],
+    );
+    return withTotal(result.rows.map(row => ({
+      shopId: Number(row.shop_id),
+      itemId: row.item_id == null ? null : Number(row.item_id),
+      itemName: row.item_name || null,
+      sales: num(row.sales),
+      displayPrice: row.display_price == null ? null : String(row.display_price),
+      displayPriceNum: num(row.display_price_num),
+      stock: num(row.stock),
+      isInBlacklist: row.is_in_blacklist === true ? true : row.is_in_blacklist === false ? false : null,
+      syncedAt: isoOrNull(row.synced_at),
+    })), result.rows);
+  }
+
+  async listAffiliateProfiles({ shopIds = null, limit = 2000 } = {}) {
+    const result = await this.pool.query(
+      `SELECT COUNT(*) OVER() AS total_count, *
+         FROM shopee_affiliate_profile
+        WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))
+        ORDER BY is_recommended DESC, is_managed DESC, gmv_range_max DESC NULLS LAST,
+                 total_click DESC NULLS LAST, shop_id, affiliate_id
+        LIMIT $2`,
+      [shopIds, Math.max(1, Number(limit) || 2000)],
+    );
+    return withTotal(result.rows.map(row => ({
+      shopId: Number(row.shop_id),
+      affiliateId: row.affiliate_id == null ? null : Number(row.affiliate_id),
+      affiliateName: row.affiliate_name || null,
+      userName: row.user_name || null,
+      portraitUrl: row.portrait_url || null,
+      popularSocialMedia: row.popular_social_media && typeof row.popular_social_media === 'object'
+        ? row.popular_social_media : {},
+      socialMedias: Array.isArray(row.social_medias) ? row.social_medias : [],
+      totalClick: num(row.total_click),
+      orderRangeMin: num(row.order_range_min),
+      orderRangeMax: num(row.order_range_max),
+      gmvRangeMin: num(row.gmv_range_min),
+      gmvRangeMax: num(row.gmv_range_max),
+      isOrangeTickKol: row.is_orange_tick_kol === true ? true : row.is_orange_tick_kol === false ? false : null,
+      isGoodFulfillment: row.is_good_fulfillment === true ? true : row.is_good_fulfillment === false ? false : null,
+      promoteCategoryIds: Array.isArray(row.promote_category_ids) ? row.promote_category_ids : [],
+      topPopularContents: Array.isArray(row.top_popular_contents) ? row.top_popular_contents : [],
+      topSellingProducts: Array.isArray(row.top_selling_products) ? row.top_selling_products : [],
+      isRecommended: row.is_recommended === true,
+      isManaged: row.is_managed === true,
+      isQueried: row.is_queried === true,
+      profileSyncedAt: isoOrNull(row.profile_synced_at),
+    })), result.rows);
+  }
+
+  async listOptimizationSuggestions({ shopIds = null, limit = 2000 } = {}) {
+    const result = await this.pool.query(
+      `SELECT COUNT(*) OVER() AS total_count, *
+         FROM shopee_affiliate_optimization_suggestion
+        WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))
+        ORDER BY shop_id, filter_key, item_sold DESC NULLS LAST, item_id
+        LIMIT $2`,
+      [shopIds, Math.max(1, Number(limit) || 2000)],
+    );
+    return withTotal(result.rows.map(row => ({
+      shopId: Number(row.shop_id),
+      filterKey: row.filter_key || null,
+      itemId: row.item_id == null ? null : Number(row.item_id),
+      itemName: row.item_name || null,
+      rcmdReason: Array.isArray(row.rcmd_reason) ? row.rcmd_reason : [],
+      campaignId: row.campaign_id == null ? null : Number(row.campaign_id),
+      commissionRate: num(row.commission_rate),
+      periodStartTime: isoOrNull(row.period_start_time),
+      periodEndTime: isoOrNull(row.period_end_time),
+      affiliateCount: num(row.affiliate_count),
+      itemSold: num(row.item_sold),
+      campaignStatus: row.campaign_status || null,
+      l2CategoryOrderCount: num(row.l2_category_order_count),
+      suggestMinRate: num(row.suggest_min_rate),
+      suggestMaxRate: num(row.suggest_max_rate),
+      prefillRate: num(row.prefill_rate),
+      prefillSubsidyRate: num(row.prefill_subsidy_rate),
+      displayPrice: row.display_price == null ? null : String(row.display_price),
+      displayPriceNum: num(row.display_price_num),
+      hasSubsidyData: row.has_subsidy_data === true ? true : row.has_subsidy_data === false ? false : null,
+      syncedAt: isoOrNull(row.synced_at),
+    })), result.rows);
+  }
+
+  async listProductSuggestedRates({ shopIds = null, limit = 5000 } = {}) {
+    const result = await this.pool.query(
+      `SELECT COUNT(*) OVER() AS total_count, *
+         FROM shopee_affiliate_product_suggested_rate
+        WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))
+        ORDER BY shop_id, item_id
+        LIMIT $2`,
+      [shopIds, Math.max(1, Number(limit) || 5000)],
+    );
+    return withTotal(result.rows.map(row => ({
+      shopId: Number(row.shop_id),
+      itemId: row.item_id == null ? null : Number(row.item_id),
+      itemName: row.item_name || null,
+      minRate: num(row.min_rate),
+      maxRate: num(row.max_rate),
+      syncedAt: isoOrNull(row.synced_at),
+    })), result.rows);
+  }
 }
 
 module.exports = { ShopeeAffiliateCampaignRepository };

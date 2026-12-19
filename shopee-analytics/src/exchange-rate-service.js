@@ -518,6 +518,19 @@ function attachShopContentCny(result, rateMap) {
       'itemBrandCommission', 'commissionToAffiliate', 'commissionToMcn', 'sellerServiceFee',
     ], row.currency, rateMap, missing);
   }
+  // AMS 剩余只读接口里的金额：定向活动预算 / 已花费、商品池展示价、优化建议商品展示价。
+  for (const row of result.affiliateTargetedCampaigns || []) {
+    attachFieldsCny(row, ['budget', 'budgetCost'], row.currency, rateMap, missing);
+  }
+  for (const row of result.affiliateOpenCampaignNotAddedProducts || []) {
+    attachFieldsCny(row, ['displayPriceNum'], row.currency, rateMap, missing);
+  }
+  for (const row of result.affiliateTargetedCampaignAddableProducts || []) {
+    attachFieldsCny(row, ['displayPriceNum'], row.currency, rateMap, missing);
+  }
+  for (const row of result.affiliateOptimizationSuggestions || []) {
+    attachFieldsCny(row, ['displayPriceNum'], row.currency, rateMap, missing);
+  }
   result.fx = fxMeta(rateMap, missing);
   return result;
 }

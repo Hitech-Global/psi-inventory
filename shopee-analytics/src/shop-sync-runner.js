@@ -497,6 +497,17 @@ async function runShopSyncCycle({
             timezone: profile.timezone,
             reportLimit: 2,
           }), { required: false });
+          // ★ AMS 剩余只读接口：定向活动配置 / 店铺设置 / 商品池 / 达人 / 优化建议。
+          await run('affiliate-targeted-campaigns', () => service.syncAmsTargetedCampaigns({
+            settingsLimit: 100,
+          }), { required: false });
+          await run('affiliate-shop-settings', () => service.syncAmsShopSettings(), { required: false });
+          await run('affiliate-open-not-added', () => service.syncAmsOpenCampaignNotAddedProducts(), { required: false });
+          await run('affiliate-targeted-addable', () => service.syncAmsTargetedCampaignAddableProducts(), { required: false });
+          await run('affiliate-recommended', () => service.syncAmsRecommendedAffiliates(), { required: false });
+          await run('affiliate-profiles', () => service.syncAmsAffiliateProfiles(), { required: false });
+          await run('affiliate-optimization', () => service.syncAmsOptimizationSuggestions(), { required: false });
+          await run('affiliate-suggested-rates', () => service.syncAmsProductSuggestedRates(), { required: false });
         }
       }
     } else {

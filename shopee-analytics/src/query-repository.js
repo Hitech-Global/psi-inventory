@@ -241,6 +241,42 @@ class ShopeeQueryRepository {
     return this.affiliateCampaignRepository().listValidationReport(options);
   }
 
+  async listAffiliateTargetedCampaigns(options = {}) {
+    return this.affiliateCampaignRepository().listTargetedCampaigns(options);
+  }
+
+  async listAffiliateTargetedCampaignItems(options = {}) {
+    return this.affiliateCampaignRepository().listTargetedCampaignItems(options);
+  }
+
+  async listAffiliateTargetedCampaignAffiliates(options = {}) {
+    return this.affiliateCampaignRepository().listTargetedCampaignAffiliates(options);
+  }
+
+  async listAffiliateShopSettings(options = {}) {
+    return this.affiliateCampaignRepository().listShopSettings(options);
+  }
+
+  async listAffiliateOpenCampaignNotAddedProducts(options = {}) {
+    return this.affiliateCampaignRepository().listOpenCampaignNotAddedProducts(options);
+  }
+
+  async listAffiliateTargetedCampaignAddableProducts(options = {}) {
+    return this.affiliateCampaignRepository().listTargetedCampaignAddableProducts(options);
+  }
+
+  async listAffiliateProfiles(options = {}) {
+    return this.affiliateCampaignRepository().listAffiliateProfiles(options);
+  }
+
+  async listAffiliateOptimizationSuggestions(options = {}) {
+    return this.affiliateCampaignRepository().listOptimizationSuggestions(options);
+  }
+
+  async listAffiliateProductSuggestedRates(options = {}) {
+    return this.affiliateCampaignRepository().listProductSuggestedRates(options);
+  }
+
   async listShops({ activeOnly = true } = {}) {
     const result = await this.pool.query(
       `SELECT
