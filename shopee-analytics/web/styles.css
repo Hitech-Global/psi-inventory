@@ -3863,7 +3863,12 @@ body[data-density="comfortable"] .view-section .panel{margin-bottom:14px}
 .erp-cell-stack{display:flex;flex-direction:column;gap:2px}
 .erp-cell-stack small{font-size:11px;color:#6e6e73}
 .erp-return-items{display:flex;flex-direction:column;gap:4px;white-space:normal}
-.erp-return-item{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;font-size:12px;color:#1d2939}
+.erp-return-item{display:flex;align-items:flex-start;gap:10px;min-width:0;font-size:12px;color:#1d2939}
+.erp-return-thumb{width:44px;height:44px;flex:0 0 44px;display:block;border-radius:8px;object-fit:cover;background:#f0f0f2;border:1px solid var(--line-soft,#ececef)}
+.erp-return-thumb.is-empty{background:#f0f0f2}
+.erp-return-thumb.is-broken{visibility:hidden}
+.erp-return-item-main{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;flex:1;min-width:0}
+.erp-return-item-main strong{flex:0 0 100%;line-height:1.4;font-weight:600}
 .erp-return-item small{font-size:11px;color:#6e6e73}
 .erp-return-item em{font-style:normal;color:#475467}
 .erp-note-clamp{display:block;max-width:260px;white-space:normal;font-size:11px;color:#6e6e73;line-height:1.45}
@@ -4075,13 +4080,15 @@ body[data-density="comfortable"] .view-section .panel{margin-bottom:14px}
 .order-returns-modal .erp-note-toggle{max-width:none}
 .order-returns-modal .erp-pill{white-space:nowrap}
 .order-returns-modal .fx-original{display:block;margin-left:0;white-space:nowrap}
-.order-returns-modal .erp-return-items{gap:8px}
-.order-returns-modal .erp-return-item{gap:3px 8px;line-height:1.45}
-.order-returns-modal .erp-return-item + .erp-return-item{padding-top:8px;border-top:1px dashed #ececef}
-.order-returns-modal .erp-return-item strong{flex:0 0 100%;line-height:1.4;font-weight:600}
-.order-returns-modal .erp-return-item small,
-.order-returns-modal .erp-return-item span,
-.order-returns-modal .erp-return-item em{white-space:nowrap}
+.order-returns-modal .erp-return-items{gap:10px}
+.order-returns-modal .erp-return-item{gap:10px;line-height:1.45}
+.order-returns-modal .erp-return-item + .erp-return-item{padding-top:10px;border-top:1px dashed #ececef}
+.order-returns-modal .erp-return-thumb{width:48px;height:48px;flex-basis:48px}
+.order-returns-modal .erp-return-item-main{gap:3px 8px}
+.order-returns-modal .erp-return-item-main strong{line-height:1.4;font-weight:600}
+.order-returns-modal .erp-return-item-main small,
+.order-returns-modal .erp-return-item-main span,
+.order-returns-modal .erp-return-item-main em{white-space:nowrap}
 
 /* 订单统计 · 订单明细表「状态」列里的退货状态标签（点击看该订单退货明细） */
 .orders-status-cell .orders-return-pill{margin-left:5px}

@@ -1943,7 +1943,12 @@ function renderErpReturnsInto(data, options = {}) {
           ? `<span class="erp-item-price">单价 ${escapeHtml(erpOriginalMoney(item.itemPrice, currency))}</span>` : '';
         const amount = item.refundAmount !== null && item.refundAmount !== undefined
           ? `<em>${erpOriginalMoney(item.refundAmount, currency)}</em>` : '';
-        return `<div class="erp-return-item"><strong>${escapeHtml(name)}</strong>${sku ? `<small>${escapeHtml(sku)}</small>` : ''}<span>× ${escapeHtml(qty)}</span>${price}${amount}</div>`;
+        const imageUrl = typeof item.imageUrl === 'string' && /^https?:\/\//i.test(item.imageUrl.trim())
+          ? item.imageUrl.trim() : '';
+        const thumb = imageUrl
+          ? `<img class="erp-return-thumb" src="${escapeHtml(imageUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.classList.add('is-broken')">`
+          : '<span class="erp-return-thumb is-empty" aria-hidden="true"></span>';
+        return `<div class="erp-return-item">${thumb}<div class="erp-return-item-main"><strong>${escapeHtml(name)}</strong>${sku ? `<small>${escapeHtml(sku)}</small>` : ''}<span>× ${escapeHtml(qty)}</span>${price}${amount}</div></div>`;
       }).join('')}</div>`
       : '<span class="apps-note-detail">没有商品行</span>';
     const logisticsBits = [

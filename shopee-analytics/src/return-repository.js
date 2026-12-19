@@ -4,6 +4,12 @@ const {
   erpLikePattern,
   erpSortClause,
 } = require('./erp-detail-query');
+const { firstImageUrl } = require('./shopee-product-media');
+
+/** 退货商品缩略图：优先取退货行 raw_json.images 第一张，缺省回退商品主图。 */
+function returnItemImage(value) {
+  return firstImageUrl(value ? [value] : []);
+}
 
 // 退货明细可排序的列 —— 只认这几个，别的落回默认（创建时间）。
 const ERP_RETURN_SORTS = Object.freeze({
@@ -56,6 +62,7 @@ function mapReturnDetailRow(row) {
       name: item.name || null,
       itemSku: item.itemSku || null,
       variationSku: item.variationSku || null,
+      imageUrl: returnItemImage(item.imageUrl),
     })) : [],
   };
 }
@@ -181,17 +188,23 @@ class ShopeeReturnRepository {
        FROM shopee_returns r
        LEFT JOIN shopee_shop_profiles p ON p.shop_id = r.shop_id
        LEFT JOIN (
-         SELECT shop_id, return_sn,
+         SELECT ri.shop_id, ri.return_sn,
                 json_agg(json_build_object(
-                  'itemId', item_id, 'modelId', model_id, 'quantity', quantity,
-                  'itemPrice', item_price, 'refundAmount', refund_amount,
-                  'name', raw_json->>'name',
-                  'itemSku', raw_json->>'item_sku',
-                  'variationSku', raw_json->>'variation_sku'
-                ) ORDER BY item_id, model_id) AS items
-         FROM shopee_return_items
-         WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))
-         GROUP BY shop_id, return_sn
+                  'itemId', ri.item_id, 'modelId', ri.model_id, 'quantity', ri.quantity,
+                  'itemPrice', ri.item_price, 'refundAmount', ri.refund_amount,
+                  'name', ri.raw_json->>'name',
+                  'itemSku', ri.raw_json->>'item_sku',
+                  'variationSku', ri.raw_json->>'variation_sku',
+                  'imageUrl', COALESCE(
+                    NULLIF(ri.raw_json->'images'->>0, ''),
+                    NULLIF(pr.image_urls->>0, '')
+                  )
+                ) ORDER BY ri.item_id, ri.model_id) AS items
+         FROM shopee_return_items ri
+         LEFT JOIN shopee_products pr
+           ON pr.shop_id = ri.shop_id AND pr.item_id = ri.item_id
+         WHERE ($1::bigint[] IS NULL OR ri.shop_id = ANY($1::bigint[]))
+         GROUP BY ri.shop_id, ri.return_sn
        ) it ON it.shop_id = r.shop_id AND it.return_sn = r.return_sn
        ${RETURN_ERP_FILTER}
        ${RETURN_ERP_SEARCH}
@@ -282,15 +295,22 @@ class ShopeeReturnRepository {
               COALESCE(it.items, '[]'::json) AS items
        FROM shopee_returns r
        LEFT JOIN (
-         SELECT shop_id, return_sn,
+         SELECT ri.shop_id, ri.return_sn,
                 json_agg(json_build_object(
-                  'itemId', item_id, 'modelId', model_id, 'quantity', quantity,
-                  'itemPrice', item_price, 'refundAmount', refund_amount,
-                  'name', raw_json->>'name',
-                  'itemSku', raw_json->>'item_sku',
-                  'variationSku', raw_json->>'variation_sku'
-                ) ORDER BY item_id, model_id) AS items
-         FROM shopee_return_items GROUP BY shop_id, return_sn
+                  'itemId', ri.item_id, 'modelId', ri.model_id, 'quantity', ri.quantity,
+                  'itemPrice', ri.item_price, 'refundAmount', ri.refund_amount,
+                  'name', ri.raw_json->>'name',
+                  'itemSku', ri.raw_json->>'item_sku',
+                  'variationSku', ri.raw_json->>'variation_sku',
+                  'imageUrl', COALESCE(
+                    NULLIF(ri.raw_json->'images'->>0, ''),
+                    NULLIF(pr.image_urls->>0, '')
+                  )
+                ) ORDER BY ri.item_id, ri.model_id) AS items
+         FROM shopee_return_items ri
+         LEFT JOIN shopee_products pr
+           ON pr.shop_id = ri.shop_id AND pr.item_id = ri.item_id
+         GROUP BY ri.shop_id, ri.return_sn
        ) it ON it.shop_id = r.shop_id AND it.return_sn = r.return_sn
        ${where}
        ORDER BY r.create_time DESC NULLS LAST, r.return_sn DESC
@@ -316,6 +336,7 @@ class ShopeeReturnRepository {
           itemPrice: item.itemPrice === null || item.itemPrice === undefined ? null : Number(item.itemPrice),
           refundAmount: item.refundAmount === null || item.refundAmount === undefined ? null : Number(item.refundAmount),
           name: item.name || null, itemSku: item.itemSku || null, variationSku: item.variationSku || null,
+          imageUrl: returnItemImage(item.imageUrl),
         })) : [],
       })),
     };
