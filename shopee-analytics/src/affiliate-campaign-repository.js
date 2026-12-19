@@ -999,7 +999,7 @@ class ShopeeAffiliateCampaignRepository {
           AND d.affiliate_id ~ '^[0-9]+$'
           AND d.event_date >= (CURRENT_DATE - $2::int)
           AND NULLIF(p.portrait_url, '') IS NULL
-        ORDER BY d.affiliate_id
+        ORDER BY affiliate_id
         LIMIT $3`,
       [shopId, Math.max(1, Number(days) || 30), Math.max(1, Number(limit) || 1000)],
     );
