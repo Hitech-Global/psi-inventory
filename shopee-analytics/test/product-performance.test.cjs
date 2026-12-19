@@ -309,3 +309,53 @@ test('商品评价（第三方聚合服务）：表 / 解析器 / 同步脚本 /
   assert.match(ui, /rating-breakdown/, '详情星级分布区块');
   assert.match(styles, /rating-bar-fill/, '星级分布条样式');
 });
+
+test('商品详情补全：接口可得的已入库字段全部上页面（联盟买家/加购率/广告件数/折扣库存/券类型/评论明细/日趋势）', () => {
+  // 仓储：卖家中心流量细分列、广告成交件数、折扣预留库存、券平台标记、明细与趋势方法
+  assert.match(repoSource, /t\.orders AS traffic_orders/, '流量表 orders 入库查询');
+  assert.match(repoSource, /t\.units_sold AS traffic_units/, '流量表 units 入库查询');
+  assert.match(repoSource, /t\.unique_product_impressions/, '独立曝光');
+  assert.match(repoSource, /t\.search_clicks/, '搜索点击');
+  assert.match(repoSource, /t\.bounce_rate/, '跳失率');
+  assert.match(repoSource, /t\.add_to_cart_visitors/, '加购访客');
+  assert.match(repoSource, /trafficSales: num\(row\.traffic_sales\)/, '返回卖家中心销售额');
+  assert.match(repoSource, /addToCartRate: num\(row\.add_to_cart_rate\)/, '返回加购率');
+  assert.match(repoSource, /SUM\(broad_units\)/, '广告成交件数聚合');
+  assert.match(repoSource, /SUM\(direct_units\)/, '广告直接成交件数聚合');
+  assert.match(repoSource, /broadUnits: num\(row\.ad_broad_units\)/, '返回广告成交件数');
+  assert.match(repoSource, /di\.promotion_stock/, '折扣预留库存查询');
+  assert.match(repoSource, /promotionStock: num\(row\.promotion_stock\)/, '返回折扣预留库存');
+  assert.match(repoSource, /v\.is_admin/, '优惠券平台标记查询');
+  assert.match(repoSource, /async itemAffiliateOrders/, '联盟成交明细方法');
+  assert.match(repoSource, /async itemPerformanceDaily/, '商品绩效日趋势方法');
+  assert.match(repoSource, /async itemAdsDaily/, '广告日趋势方法');
+  assert.match(repoSource, /performanceDaily,/, '详情返回绩效日趋势');
+  assert.match(repoSource, /adsDaily,/, '详情返回广告日趋势');
+  assert.match(repoSource, /affiliateOrders,/, '详情返回联盟成交明细');
+  // 前端：新增字段与区块
+  assert.match(ui, /'加购率'/, '经营表现展示加购率');
+  assert.match(ui, /'加购访客数'/, '经营表现展示加购访客');
+  assert.match(ui, /'访客数'/, '经营表现展示访客数');
+  assert.match(ui, /'卖家中心销量（件）'/, '卖家中心销量');
+  assert.match(ui, /'卖家中心销售额'/, '卖家中心销售额');
+  assert.match(ui, /'独立曝光量'/, '独立曝光');
+  assert.match(ui, /'搜索点击'/, '搜索点击');
+  assert.match(ui, /'跳失率'/, '跳失率');
+  assert.match(ui, /'广告成交件数'/, '广告成交件数');
+  assert.match(ui, /'直接成交件数'/, '直接成交件数');
+  assert.match(ui, /'直接 GMV'/, '直接 GMV');
+  assert.match(ui, /折扣\sID/, '折扣表格展示折扣 ID');
+  assert.match(ui, /预留库存/, '折扣表格展示预留库存');
+  assert.match(ui, /VOUCHER_TYPE_LABELS/, '优惠券类型中文映射');
+  assert.match(ui, /REWARD_TYPE_LABELS/, '奖励类型中文映射');
+  assert.match(ui, /最高抵扣/, '优惠券最高抵扣');
+  assert.match(ui, /开始时间/, '优惠券开始时间');
+  assert.match(ui, /item\.adsDaily/, '渲染广告日趋势');
+  assert.match(ui, /item\.performanceDaily/, '渲染商品绩效日趋势');
+  assert.match(ui, /item\.affiliateOrders/, '渲染联盟成交明细');
+  assert.match(ui, /商品绩效日趋势/, '绩效日趋势区块标题');
+  assert.match(ui, /联盟成交明细/, '联盟成交明细区块标题');
+  assert.match(ui, /c\.orderSn/, '评论展示订单号');
+  assert.match(ui, /c\.hidden === true/, '评论展示隐藏标记');
+  assert.match(ui, /comment-video-link/, '评论视频可点击链接');
+});
