@@ -1263,21 +1263,25 @@ class ShopeeQueryRepository {
    */
   async listAffiliatePartners({ shopIds = null, limit = 400, startDate = null, endDate = null } = {}) {
     const params = [shopIds, limit];
-    const dateSql = contentDateSql('event_date', startDate, endDate, params);
+    const dateSql = contentDateSql('d.event_date', startDate, endDate, params);
     const result = await this.pool.query(
       `SELECT COUNT(*) OVER() AS total_count,
-              shop_id, event_date, affiliate_id, affiliate_name, affiliate_username,
-              sales, orders, items_sold, clicks, est_commission, roi, total_buyers, new_buyers,
+              d.shop_id, d.event_date, d.affiliate_id, d.affiliate_name, d.affiliate_username,
+              d.sales, d.orders, d.items_sold, d.clicks, d.est_commission, d.roi,
+              d.total_buyers, d.new_buyers,
               COALESCE(
-                NULLIF(avatar_url, ''),
-                NULLIF(raw_json->>'avatar_url', ''),
-                NULLIF(raw_json->>'affiliate_avatar', ''),
-                NULLIF(raw_json->>'affiliate_avatar_url', ''),
-                NULLIF(raw_json->>'avatar', '')
+                NULLIF(d.avatar_url, ''),
+                NULLIF(d.raw_json->>'avatar_url', ''),
+                NULLIF(d.raw_json->>'affiliate_avatar', ''),
+                NULLIF(d.raw_json->>'affiliate_avatar_url', ''),
+                NULLIF(d.raw_json->>'avatar', ''),
+                NULLIF(p.portrait_url, '')
               ) AS avatar_url
-       FROM shopee_affiliate_partner_daily
-       WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))${dateSql}
-       ORDER BY event_date DESC, shop_id, sales DESC NULLS LAST, affiliate_id
+       FROM shopee_affiliate_partner_daily d
+       LEFT JOIN shopee_affiliate_profile p
+         ON p.shop_id = d.shop_id AND p.affiliate_id::text = d.affiliate_id
+       WHERE ($1::bigint[] IS NULL OR d.shop_id = ANY($1::bigint[]))${dateSql}
+       ORDER BY d.event_date DESC, d.shop_id, d.sales DESC NULLS LAST, d.affiliate_id
        LIMIT $2`,
       params,
     );
@@ -1332,23 +1336,27 @@ class ShopeeQueryRepository {
 
     const partnerResult = await this.pool.query(
       `SELECT COUNT(*) OVER() AS total_count,
-              shop_id, event_date, affiliate_id, affiliate_name, affiliate_username,
-              sales, orders, items_sold, clicks, est_commission, roi, total_buyers, new_buyers,
+              d.shop_id, d.event_date, d.affiliate_id, d.affiliate_name, d.affiliate_username,
+              d.sales, d.orders, d.items_sold, d.clicks, d.est_commission, d.roi,
+              d.total_buyers, d.new_buyers,
               COALESCE(
-                NULLIF(avatar_url, ''),
-                NULLIF(raw_json->>'avatar_url', ''),
-                NULLIF(raw_json->>'affiliate_avatar', ''),
-                NULLIF(raw_json->>'affiliate_avatar_url', ''),
-                NULLIF(raw_json->>'avatar', '')
+                NULLIF(d.avatar_url, ''),
+                NULLIF(d.raw_json->>'avatar_url', ''),
+                NULLIF(d.raw_json->>'affiliate_avatar', ''),
+                NULLIF(d.raw_json->>'affiliate_avatar_url', ''),
+                NULLIF(d.raw_json->>'avatar', ''),
+                NULLIF(p.portrait_url, '')
               ) AS avatar_url
-       FROM shopee_affiliate_partner_daily
-       WHERE shop_id = $1
+       FROM shopee_affiliate_partner_daily d
+       LEFT JOIN shopee_affiliate_profile p
+         ON p.shop_id = d.shop_id AND p.affiliate_id::text = d.affiliate_id
+       WHERE d.shop_id = $1
          AND (
-           ($2::text IS NOT NULL AND lower(affiliate_username) = lower($2))
-           OR ($2::text IS NULL AND $3::text IS NOT NULL AND affiliate_id = $3::text)
-           OR ($2::text IS NULL AND $3::text IS NULL AND lower(affiliate_name) = lower($4))
+           ($2::text IS NOT NULL AND lower(d.affiliate_username) = lower($2))
+           OR ($2::text IS NULL AND $3::text IS NOT NULL AND d.affiliate_id = $3::text)
+           OR ($2::text IS NULL AND $3::text IS NULL AND lower(d.affiliate_name) = lower($4))
          )
-       ORDER BY event_date DESC
+       ORDER BY d.event_date DESC
        LIMIT $5`,
       [numericShopId, username, partnerId, name, limit],
     );

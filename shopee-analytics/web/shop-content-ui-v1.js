@@ -2102,14 +2102,6 @@
       exportValue: row => row.affiliateName || row.userName,
     },
     { key: 'userName', label: '用户名', visible: false, csvLabel: '用户名', exportValue: row => row.userName },
-    {
-      key: 'portraitUrl', label: '头像', csvLabel: '头像链接', sortValue: row => row.portraitUrl || '',
-      cell: row => {
-        const url = shopeeImageUrl(row.portraitUrl || row.avatarUrl);
-        return url ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(url)}">查看头像</a>` : escapeHtml('—');
-      },
-      exportValue: row => row.portraitUrl,
-    },
     { key: 'source', label: '来源', csvLabel: '来源', sortValue: row => profileSourceLabel(row), cell: row => `<span class="content-src">${escapeHtml(profileSourceLabel(row))}</span>`, exportValue: row => profileSourceLabel(row) },
     {
       key: 'popularSocialMedia', label: '热门社媒', csvLabel: '热门社媒',

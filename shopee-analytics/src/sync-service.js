@@ -1460,6 +1460,30 @@ class ShopeeSyncService {
     return { rows, queried: ids.length };
   }
 
+  /**
+   * 达人明细头像补齐：get_affiliate_performance 不返回头像，
+   * 用明细里出现的达人 ID 批量查 query_affiliate_list，把头像写进档案表；
+   * listAffiliatePartners 查询时 JOIN 档案表补出 avatar_url，前端才能显示真头像。
+   */
+  async syncAffiliatePartnerAvatars({ days = 30, limit = 1000 } = {}) {
+    if (!this.affiliateCampaignRepository) {
+      return { skipped: 'NO_AFFILIATE_CAMPAIGN_REPOSITORY', rows: 0 };
+    }
+    if (typeof this.affiliateCampaignRepository.listPartnerAffiliateIdsMissingAvatar !== 'function') {
+      return { skipped: 'NO_PARTNER_AVATAR_SOURCE', rows: 0 };
+    }
+    const ids = await this.affiliateCampaignRepository.listPartnerAffiliateIdsMissingAvatar({
+      shopId: this.shopId, days, limit,
+    });
+    if (!ids.length) return { rows: 0, queried: 0 };
+    const { client, accessToken } = await resolveRole(this.roleClients, 'MARKETING', this.shopId);
+    const result = await fetchAmsQueryAffiliates({ client, shopId: this.shopId, accessToken, affiliateIds: ids });
+    const written = await this.affiliateCampaignRepository.upsertAffiliateProfiles({
+      shopId: this.shopId, rows: result.rows, flag: 'is_queried',
+    });
+    return { rows: written, queried: ids.length };
+  }
+
   /** 商品优化建议（三种 rcmd_reason_filter）。 */
   async syncAmsOptimizationSuggestions() {
     if (!this.affiliateCampaignRepository) {

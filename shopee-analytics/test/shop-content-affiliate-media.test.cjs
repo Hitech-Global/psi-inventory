@@ -89,7 +89,7 @@ test('查询：历史合作记录按店铺 + 达人查全部日期，内容按�
   assert.equal(calls.length, 4);
   assert.match(calls[0].sql, /FROM shopee_affiliate_partner_daily/);
   assert.doesNotMatch(calls[0].sql, /event_date >=/, '历史合作不带日期过滤');
-  assert.match(calls[0].sql, /ORDER BY event_date DESC/);
+  assert.match(calls[0].sql, /ORDER BY d\.event_date DESC/);
   assert.deepEqual(calls[0].params, [1, 'budi', '9', null, 400]);
   assert.match(calls[1].sql, /FROM shopee_affiliate_content_daily/);
   assert.match(calls[1].sql, /lower\(c\.affiliate_username\) = lower\(\$2\)/, '内容按达人账号关联');
@@ -313,7 +313,7 @@ test('vm：平台返回的裸 CDN 头像 ID 拼成完整图片地址后显示', 
     '裸 CDN ID 应转成完整 URL 才能显示头像');
 });
 
-test('vm：达人档案的头像列把裸 ID 转成可打开的链接', () => {
+test('vm：达人档案删掉独立头像列，头像仍在达人列内显示（裸 ID 转完整 URL）', () => {
   const { window, nodes } = vmSandbox();
   const data = fixture();
   data.affiliateAffiliateProfiles = [{
@@ -322,8 +322,13 @@ test('vm：达人档案的头像列把裸 ID 转成可打开的链接', () => {
   }];
   window.ShopeeShopContent.render(data);
   const profileBody = nodes.get('#contentAffiliateProfileBody').innerHTML;
+  // 头像仍在「达人」列里以图片显示
   assert.match(profileBody, /https:\/\/cf\.shopee\.co\.id\/file\/id-11134233-822wt-mnjx8vlfzd36d8/);
-  assert.match(profileBody, /查看头像/);
+  // 独立的「查看头像」链接列已删除
+  assert.doesNotMatch(profileBody, /查看头像/);
+  // 档案表头不再有「头像」列
+  const profileHead = nodes.get('#contentAffiliateProfileHead').innerHTML;
+  assert.doesNotMatch(profileHead, /头像/);
 });
 
 test('vm：头像 / 封面只放行 http(s)，javascript: 不会进 src', () => {

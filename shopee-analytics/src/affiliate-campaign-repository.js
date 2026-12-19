@@ -982,6 +982,32 @@ class ShopeeAffiliateCampaignRepository {
     return result.rows.map(row => Number(row.affiliate_id));
   }
 
+  /**
+   * 达人明细里出现、但档案表还没有头像的达人 ID。
+   *
+   * ★ get_affiliate_performance 不返回头像，达人明细表的 avatar_url 恒为空；
+   *   真实头像只在 query_affiliate_list（写进 shopee_affiliate_profile.portrait_url）。
+   *   这里取近 N 天明细里出现的达人 ID，交给 fetchAmsQueryAffiliates 批量补头像。
+   */
+  async listPartnerAffiliateIdsMissingAvatar({ shopId, days = 30, limit = 1000 } = {}) {
+    const result = await this.pool.query(
+      `SELECT DISTINCT d.affiliate_id::bigint AS affiliate_id
+         FROM shopee_affiliate_partner_daily d
+         LEFT JOIN shopee_affiliate_profile p
+           ON p.shop_id = d.shop_id AND p.affiliate_id::text = d.affiliate_id
+        WHERE d.shop_id = $1
+          AND d.affiliate_id ~ '^[0-9]+$'
+          AND d.event_date >= (CURRENT_DATE - $2::int)
+          AND NULLIF(p.portrait_url, '') IS NULL
+        ORDER BY d.affiliate_id
+        LIMIT $3`,
+      [shopId, Math.max(1, Number(days) || 30), Math.max(1, Number(limit) || 1000)],
+    );
+    return result.rows
+      .map(row => Number(row.affiliate_id))
+      .filter(value => Number.isSafeInteger(value) && value > 0);
+  }
+
   /** 需要批量查建议佣金率的商品 ID：已加入开放推广 + 未加入 + 可加入定向 + 定向活动商品。 */
   async listItemIdsForSuggestedRate({ shopId, limit = 5000 } = {}) {
     const result = await this.pool.query(

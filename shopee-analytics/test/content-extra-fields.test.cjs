@@ -270,7 +270,7 @@ test('查询与接口：联盟内容 / 达人明细各一个查询并在 /shop-c
   const partnerFn = query.match(/async listAffiliatePartners\([\s\S]*?\n  \}\n/);
   assert.ok(partnerFn, '缺少 listAffiliatePartners');
   assert.ok(partnerFn[0].includes('FROM shopee_affiliate_partner_daily'));
-  assert.match(partnerFn[0], /ORDER BY event_date DESC, shop_id, sales DESC/, '先按日期倒序，各店一起比');
+  assert.match(partnerFn[0], /ORDER BY d\.event_date DESC, d\.shop_id, d\.sales DESC/, '先按日期倒序，各店一起比');
   for (const key of ['affiliateId', 'affiliateName', 'affiliateUsername', 'sales', 'orders', 'itemsSold', 'clicks', 'commission', 'roi', 'buyers', 'newBuyers']) {
     assert.ok(partnerFn[0].includes(`${key}:`), `listAffiliatePartners 应返回 ${key}`);
   }

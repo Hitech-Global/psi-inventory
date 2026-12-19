@@ -506,6 +506,8 @@ async function runShopSyncCycle({
           await run('affiliate-targeted-addable', () => service.syncAmsTargetedCampaignAddableProducts(), { required: false });
           await run('affiliate-recommended', () => service.syncAmsRecommendedAffiliates(), { required: false });
           await run('affiliate-profiles', () => service.syncAmsAffiliateProfiles(), { required: false });
+          // ★ 达人明细头像：performance 接口不带头像，用明细达人 ID 批量查档案补头像。
+          await run('affiliate-partner-avatars', () => service.syncAffiliatePartnerAvatars({ days: 30, limit: 1000 }), { required: false });
           await run('affiliate-optimization', () => service.syncAmsOptimizationSuggestions(), { required: false });
           await run('affiliate-suggested-rates', () => service.syncAmsProductSuggestedRates(), { required: false });
           // ★ 下架商品主图：活动商品多已下架，不在 NORMAL 商品同步里；单独用
