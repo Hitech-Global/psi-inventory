@@ -89,6 +89,35 @@ function escapeHtml(value) {
     .replaceAll("'", '&#039;');
 }
 
+/**
+ * 商品缩略图（全系统所有商品列共用）。
+ * 图片来自 shopee_products.image_urls 第一张；没有图时显示灰底占位，不出现破图。
+ * 有 productUrl 时点图在新标签打开商品页。
+ */
+function productThumbHtml(item, options) {
+  const opts = options || {};
+  const cls = opts.cls || 'product-thumb';
+  const rawUrl = item
+    ? String(item.imageUrl || item.coverImageUrl || item.coverUrl || item.thumbnail || '').trim()
+    : '';
+  const url = /^https?:\/\//i.test(rawUrl) ? rawUrl : '';
+  const rawLink = item && typeof item.productUrl === 'string' ? item.productUrl.trim() : '';
+  const productUrl = /^https?:\/\//i.test(rawLink) ? rawLink : '';
+  const body = url
+    ? `<img class="${cls}" src="${escapeHtml(url)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.classList.add('is-broken')">`
+    : `<span class="${cls} is-empty" aria-hidden="true"></span>`;
+  if (!productUrl) return body;
+  return `<a class="product-thumb-link" href="${escapeHtml(productUrl)}" target="_blank" rel="noopener noreferrer" tabindex="-1" title="打开商品页">${body}</a>`;
+}
+
+/** 商品列单元格内容：缩略图 + 原文字（nameHtml 已转义）。 */
+function productCellHtml(item, nameHtml, options) {
+  return `<span class="product-cell">${productThumbHtml(item, options)}<span class="product-cell-text">${nameHtml}</span></span>`;
+}
+
+window.productThumbHtml = productThumbHtml;
+window.productCellHtml = productCellHtml;
+
 function stateLabel(value) {
   return STATE_LABELS[value] || value || '—';
 }
@@ -682,7 +711,7 @@ function driverCard(label, value, change, explanation) {
 
 function contributionList(title, rows, currency, tone) {
   if (!rows.length) return `<article class="store-contribution-card ${tone}"><h3>${title}</h3><div class="empty-inline">当前没有对应 SKU。</div></article>`;
-  return `<article class="store-contribution-card ${tone}"><h3>${title}</h3><div class="store-contribution-list">${rows.slice(0,3).map(item => `<div><span><strong>${escapeHtml(item.itemSku || ('#' + item.itemId))}</strong><small>${escapeHtml(item.itemName || '')}</small></span><b class="${Number(item.salesDelta) >= 0 ? 'positive' : 'negative'}">${Number(item.salesDelta) >= 0 ? '+' : ''}${formatMoney(item.salesDelta, currency)}</b></div>`).join('')}</div></article>`;
+  return `<article class="store-contribution-card ${tone}"><h3>${title}</h3><div class="store-contribution-list">${rows.slice(0,3).map(item => `<div><span class="store-contribution-item">${productThumbHtml(item)}<span><strong>${escapeHtml(item.itemSku || ('#' + item.itemId))}</strong><small>${escapeHtml(item.itemName || '')}</small></span></span><b class="${Number(item.salesDelta) >= 0 ? 'positive' : 'negative'}">${Number(item.salesDelta) >= 0 ? '+' : ''}${formatMoney(item.salesDelta, currency)}</b></div>`).join('')}</div></article>`;
 }
 
 function renderStoreDetail(data) {
@@ -813,7 +842,7 @@ function renderStoreDetail(data) {
     ? `本期 Product Card 已匹配；店铺 CVR 中位数 ${skuDiagnosis.cvrMedian == null ? '—' : pct(skuDiagnosis.cvrMedian)}，${num(skuDiagnosis.attentionCount)} 个商品需要优先关注。`
     : `当前周期没有精确 Product Card；先使用广告信号定位异常，不做 SKU 销售贡献结论。`;
   $('#storeSkuRows').innerHTML = skus.length
-    ? skus.map(item => `<tr data-store-item="${item.itemId}"><td><div class="item-name"><strong>${escapeHtml(item.itemSku || ('#' + item.itemId))}</strong><small>${escapeHtml(item.itemName || '')}</small></div></td><td>${moneyOrDash(item.totalSales, shop.currency)}</td><td class="${hasMetric(item.salesDelta) ? (Number(item.salesDelta) >= 0 ? 'positive' : 'negative') : ''}">${hasMetric(item.salesDelta) ? ((Number(item.salesDelta) >= 0 ? '+' : '') + formatMoney(item.salesDelta, shop.currency)) : '—'}</td><td>${pctOrDash(item.totalConversionRate)}</td><td>${moneyOrDash(item.adExpense, shop.currency)}</td><td>${moneyOrDash(item.broadGmv, shop.currency)}</td><td>${hasMetric(item.broadRoas) ? roas(item.broadRoas) : '—'}</td><td title="${escapeHtml([item.primarySignal && item.primarySignal.detail,item.primarySignal && item.primarySignal.action].filter(Boolean).join(' '))}"><span class="pill ${signalClass(item.primarySignal)}">${escapeHtml(item.primarySignal && item.primarySignal.title || '—')}</span></td></tr>`).join('')
+    ? skus.map(item => `<tr data-store-item="${item.itemId}"><td>${productCellHtml(item, `<div class="item-name"><strong>${escapeHtml(item.itemSku || ('#' + item.itemId))}</strong><small>${escapeHtml(item.itemName || '')}</small></div>`)}</td><td>${moneyOrDash(item.totalSales, shop.currency)}</td><td class="${hasMetric(item.salesDelta) ? (Number(item.salesDelta) >= 0 ? 'positive' : 'negative') : ''}">${hasMetric(item.salesDelta) ? ((Number(item.salesDelta) >= 0 ? '+' : '') + formatMoney(item.salesDelta, shop.currency)) : '—'}</td><td>${pctOrDash(item.totalConversionRate)}</td><td>${moneyOrDash(item.adExpense, shop.currency)}</td><td>${moneyOrDash(item.broadGmv, shop.currency)}</td><td>${hasMetric(item.broadRoas) ? roas(item.broadRoas) : '—'}</td><td title="${escapeHtml([item.primarySignal && item.primarySignal.detail,item.primarySignal && item.primarySignal.action].filter(Boolean).join(' '))}"><span class="pill ${signalClass(item.primarySignal)}">${escapeHtml(item.primarySignal && item.primarySignal.title || '—')}</span></td></tr>`).join('')
     : '<tr><td colspan="8" class="empty">当前周期没有商品层数据。</td></tr>';
 
   const signals = diagnosis.signals || [];
@@ -2001,13 +2030,13 @@ async function erpFetchItems(kind, shopId, targetId) {
 function erpItemsPanelHtml(kind, items, currency) {
   if (!items.length) return '<span class="apps-note-detail">没有明细</span>';
   if (kind === 'voucher') {
-    return `<div class="erp-item-list">${items.map(item => `<div class="erp-item-row">
+    return `<div class="erp-item-list">${items.map(item => `<div class="erp-item-row">${productThumbHtml(item)}
       <strong>${escapeHtml(item.itemName || `#${item.itemId}`)}</strong>
       ${item.itemSku ? `<small>SKU ${escapeHtml(item.itemSku)}</small>` : ''}
       ${item.itemStatus ? `<small>${escapeHtml(item.itemStatus)}</small>` : ''}
     </div>`).join('')}</div>`;
   }
-  return `<div class="erp-item-list">${items.map(item => `<div class="erp-item-row">
+  return `<div class="erp-item-list">${items.map(item => `<div class="erp-item-row">${productThumbHtml(item)}
       <strong>${escapeHtml(item.itemName || `#${item.itemId}`)}</strong>
       ${item.modelName || (item.modelId && Number(item.modelId) !== 0) ? `<small>${escapeHtml(item.modelName || `规格 #${item.modelId}`)}</small>` : ''}
       ${item.itemSku ? `<small>SKU ${escapeHtml(item.itemSku)}</small>` : ''}
@@ -2150,7 +2179,7 @@ function renderErpDiscounts(data) {
     const tone = discount.status === 'ongoing' ? 'good' : discount.status === 'expired' ? 'muted' : '';
     const sample = Array.isArray(discount.sample) ? discount.sample : [];
     const sampleHtml = sample.length
-      ? `<div class="erp-return-items">${sample.map(item => `<div class="erp-return-item"><strong>${escapeHtml(item.name || item.modelName || `#${item.itemId}`)}</strong>${item.name && item.modelName ? `<small>${escapeHtml(item.modelName)}</small>` : ''}<span>${erpOriginalMoney(item.originalPrice, currency)} → ${erpOriginalMoney(item.promotionPrice, currency)}</span></div>`).join('')}</div>`
+      ? `<div class="erp-return-items">${sample.map(item => `<div class="erp-return-item">${productThumbHtml(item)}<div class="erp-return-item-main"><strong>${escapeHtml(item.name || item.modelName || `#${item.itemId}`)}</strong>${item.name && item.modelName ? `<small>${escapeHtml(item.modelName)}</small>` : ''}<span>${erpOriginalMoney(item.originalPrice, currency)} → ${erpOriginalMoney(item.promotionPrice, currency)}</span></div></div>`).join('')}</div>`
       : '<span class="apps-note-detail">没有商品行</span>';
     return `<tr>
       <td>${ctx.country(discount.shopId)}</td>
@@ -2221,7 +2250,9 @@ function erpEventRowHtml(event, ctx, showShop = true) {
     `<td>${event.reasonCode || event.detail
       ? `<span class="erp-cell-stack">${event.reasonCode ? `<span>原因码 ${escapeHtml(event.reasonCode)}</span>` : ''}${event.detail ? `<small>${escapeHtml(event.detail)}</small>` : ''}</span>`
       : '—'}</td>`,
-    `<td>${escapeHtml(event.orderSn || (event.itemId ? `#${event.itemId}` : '—'))}</td>`,
+    `<td>${event.itemId
+      ? productCellHtml(event, escapeHtml(event.orderSn || `#${event.itemId}`))
+      : escapeHtml(event.orderSn || '—')}</td>`,
     `<td>${escapeHtml(event.severity || '—')}</td>`,
   );
   return `<tr>${cells.join('')}</tr>`;
@@ -3627,7 +3658,7 @@ function renderProductAdDetail(data) {
     $('#autoAdItems').innerHTML = items.length
       ? `<strong>当前自动选品范围 · ${num(items.length)} 个商品</strong>
          <div class="product-ad-item-list">${items.map(item =>
-           `<span><b>${escapeHtml(item.itemName || ('Item #' + item.itemId))}</b><small>${escapeHtml(item.itemSku || String(item.itemId))} · ${escapeHtml(item.autoProductStatus || item.membershipState || 'ACTIVE')}</small></span>`
+           `<span class="product-ad-item">${productThumbHtml(item)}<span class="product-ad-item-main"><b>${escapeHtml(item.itemName || ('Item #' + item.itemId))}</b><small>${escapeHtml(item.itemSku || String(item.itemId))} · ${escapeHtml(item.autoProductStatus || item.membershipState || 'ACTIVE')}</small></span></span>`
          ).join('')}</div>
          <div class="product-ad-note">${escapeHtml(data.itemPerformanceNote || '')}</div>`
       : '<div class="empty-inline">当前没有可用的真实 Membership 快照；系统不会用广告表现反推自动选品。</div>';
@@ -3783,7 +3814,7 @@ function renderAnalysis(data) {
       ? roas(item.recommendedRoi.exact.value)
       : '—';
     return `<tr data-item="${item.itemId}">
-      <td><div class="item-name"><strong>${escapeHtml(item.itemSku || ('#' + item.itemId))}</strong><small>${escapeHtml(item.itemName || '')}</small></div></td>
+      <td>${productCellHtml(item, `<div class="item-name"><strong>${escapeHtml(item.itemSku || ('#' + item.itemId))}</strong><small>${escapeHtml(item.itemName || '')}</small></div>`)}</td>
       <td title="${escapeHtml(item.action && item.action.action || '')}"><span class="state ${itemStateClass(item.state)}">${escapeHtml(stateLabel(item.state))}</span></td>
       <td title="Signal 与 Confidence 分开；高ROAS小样本不会自动成为主力">${escapeHtml(item.signalConfidence && item.signalConfidence.confidence || '—')}</td>
       <td title="内部分析模型，不是 Shopee 官方字段"><span class="state">${escapeHtml(item.trafficStage || '—')}</span></td>

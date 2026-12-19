@@ -202,11 +202,16 @@
     const wasteList = board.waste || [];
     const scaleList = board.scale || [];
     const settingList = settings.campaigns || [];
+    const productCell = r => {
+      const thumb = typeof window.productThumbHtml === 'function' ? window.productThumbHtml(r) : '';
+      const name = r.itemName ? esc(r.itemName) : `#${esc(r.itemId)}`;
+      return `<td><span class="product-cell">${thumb}<span class="product-cell-text"><strong class="opt-product-name">${name}</strong><small class="opt-product-id">#${esc(r.itemId)}</small></span></span></td>`;
+    };
     const wasteRows = wasteList.map(r =>
-      `<tr><td>${esc(r.shopId)}</td><td>${esc(r.itemId)}</td>${moneyCell(r)}<td>${fmtNum(r.clicks)}</td><td>${fmtNum(r.orders)}</td></tr>`
+      `<tr><td>${esc(r.shopId)}</td>${productCell(r)}${moneyCell(r)}<td>${fmtNum(r.clicks)}</td><td>${fmtNum(r.orders)}</td></tr>`
     ).join('') || `<tr><td colspan="5" class="empty">${esc(rangeLabel)}没有「花了钱零订单」的商品。</td></tr>`;
     const scaleRows = scaleList.map(r =>
-      `<tr><td>${esc(r.shopId)}</td><td>${esc(r.itemId)}</td><td>${r.roas.toFixed(2)}</td>${moneyCell(r)}<td>${fmtNum(r.orders)}</td></tr>`
+      `<tr><td>${esc(r.shopId)}</td>${productCell(r)}<td>${r.roas.toFixed(2)}</td>${moneyCell(r)}<td>${fmtNum(r.orders)}</td></tr>`
     ).join('') || `<tr><td colspan="5" class="empty">${esc(rangeLabel)}没有 ROAS ≥ 3 的商品。</td></tr>`;
     const missingCurrencies = (board.fx && board.fx.missingCurrencies) || [];
     const missingNote = missingCurrencies.length

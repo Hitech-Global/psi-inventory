@@ -2258,11 +2258,14 @@ class ShopeeQueryRepository {
          COALESCE(a.direct_metric_complete,false) AS direct_metric_complete,
          a.source_direct_roas,
          COALESCE(a.direct_orders,0) AS direct_orders,
-         strategy.break_even_roas
+         strategy.break_even_roas,
+         p.image_urls,
+         s.region AS shop_region
        FROM ids
        LEFT JOIN pc ON pc.item_id=ids.item_id
        LEFT JOIN ads a ON a.item_id=ids.item_id
        LEFT JOIN shopee_products p ON p.shop_id=$1 AND p.item_id=ids.item_id
+       LEFT JOIN shopee_shops s ON s.shop_id=$1
        LEFT JOIN shopee_item_strategy_config strategy
          ON strategy.shop_id=$1 AND strategy.item_id=ids.item_id
        ORDER BY COALESCE(pc.sales,a.broad_gmv,0) DESC, ids.item_id
@@ -2277,10 +2280,12 @@ class ShopeeQueryRepository {
       const directGmv = nullableNumber(row.direct_gmv);
       const isDirectMetricComplete = directMetricComplete(row.direct_metric_complete);
       const sourceDirectRoas = nullableNumber(row.source_direct_roas);
+      const itemId = Number(row.item_id);
       return {
-        itemId: Number(row.item_id),
+        itemId,
         itemName: row.item_name,
         itemSku: row.item_sku,
+        ...productMediaFields({ region: row.shop_region, shopId, itemId, imageUrls: row.image_urls }),
         parentSku: row.parent_sku,
         totalImpressions: row.total_impressions === null ? null : Number(row.total_impressions),
         totalClicks: row.total_clicks === null ? null : Number(row.total_clicks),

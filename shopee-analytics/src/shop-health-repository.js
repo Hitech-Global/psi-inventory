@@ -8,6 +8,7 @@ const {
 const { localIsoDate } = require('./sync-cycle-utils');
 const { normalizeAllMetrics } = require('./sync-account-health');
 const { erpLikePattern, erpSortClause } = require('./erp-detail-query');
+const { productMediaFields } = require('./shopee-product-media');
 
 // 绩效事件可排序的列（白名单；别的落回默认事件日期）。
 const ERP_EVENT_SORTS = Object.freeze({
@@ -214,30 +215,36 @@ class ShopeeShopHealthRepository {
    */
   async listProductTraffic({ shopIds = null, rowKind = 'PRODUCT', limit = 500 } = {}) {
     const result = await this.pool.query(
-      `SELECT shop_id, event_date, item_id, parent_sku, sku, variation_id, row_kind,
-              item_name, item_status, sales, orders, units_sold, buyers,
-              product_impression, product_clicks, ctr, unique_product_impressions,
-              unique_product_clicks, product_visitors, product_page_views,
-              bounce_visitors, bounce_rate, search_clicks, likes,
-              add_to_cart_visitors, add_to_cart_units, add_to_cart_rate
-       FROM shopee_product_traffic_daily
-       WHERE ($1::bigint[] IS NULL OR shop_id = ANY($1::bigint[]))
-         AND ($2::text IS NULL OR row_kind = $2::text)
-       ORDER BY product_visitors DESC NULLS LAST, item_id
+      `SELECT t.shop_id, t.event_date, t.item_id, t.parent_sku, t.sku, t.variation_id, t.row_kind,
+              t.item_name, t.item_status, t.sales, t.orders, t.units_sold, t.buyers,
+              t.product_impression, t.product_clicks, t.ctr, t.unique_product_impressions,
+              t.unique_product_clicks, t.product_visitors, t.product_page_views,
+              t.bounce_visitors, t.bounce_rate, t.search_clicks, t.likes,
+              t.add_to_cart_visitors, t.add_to_cart_units, t.add_to_cart_rate,
+              p.image_urls, s.region AS shop_region
+       FROM shopee_product_traffic_daily t
+       LEFT JOIN shopee_products p ON p.shop_id = t.shop_id AND p.item_id = t.item_id
+       LEFT JOIN shopee_shops s ON s.shop_id = t.shop_id
+       WHERE ($1::bigint[] IS NULL OR t.shop_id = ANY($1::bigint[]))
+         AND ($2::text IS NULL OR t.row_kind = $2::text)
+       ORDER BY t.product_visitors DESC NULLS LAST, t.item_id
        LIMIT $3`,
       [shopIds, rowKind, limit],
     );
-    return result.rows.map(row => ({
-      shopId: Number(row.shop_id),
-      eventDate: row.event_date,
-      itemId: Number(row.item_id),
-      parentSku: row.parent_sku,
-      sku: row.sku,
-      variationId: row.variation_id,
-      rowKind: row.row_kind,
-      itemName: row.item_name,
-      itemStatus: row.item_status,
-      sales: row.sales === null ? null : Number(row.sales),
+    return result.rows.map(row => {
+      const itemId = Number(row.item_id);
+      return {
+        shopId: Number(row.shop_id),
+        eventDate: row.event_date,
+        itemId,
+        parentSku: row.parent_sku,
+        sku: row.sku,
+        variationId: row.variation_id,
+        rowKind: row.row_kind,
+        itemName: row.item_name,
+        itemStatus: row.item_status,
+        ...productMediaFields({ region: row.shop_region, shopId: Number(row.shop_id), itemId, imageUrls: row.image_urls }),
+        sales: row.sales === null ? null : Number(row.sales),
       orders: row.orders === null ? null : Number(row.orders),
       unitsSold: row.units_sold === null ? null : Number(row.units_sold),
       buyers: row.buyers === null ? null : Number(row.buyers),
@@ -255,7 +262,8 @@ class ShopeeShopHealthRepository {
       addToCartVisitors: row.add_to_cart_visitors === null ? null : Number(row.add_to_cart_visitors),
       addToCartUnits: row.add_to_cart_units === null ? null : Number(row.add_to_cart_units),
       addToCartRate: row.add_to_cart_rate === null ? null : Number(row.add_to_cart_rate),
-    }));
+      };
+    });
   }
 
   /**
@@ -280,6 +288,9 @@ class ShopeeShopHealthRepository {
         groups.set(key, {
           groupKey: key,
           parentSku: parent,
+          itemId: row.itemId,
+          imageUrl: row.imageUrl || null,
+          productUrl: row.productUrl || null,
           itemIds: [],
           itemNames: [],
           productVisitors: 0,
@@ -299,6 +310,10 @@ class ShopeeShopHealthRepository {
         });
       }
       const group = groups.get(key);
+      if (!group.imageUrl && row.imageUrl) {
+        group.imageUrl = row.imageUrl;
+        group.productUrl = row.productUrl || null;
+      }
       group.itemIds.push(row.itemId);
       group.itemNames.push(row.itemName);
       group.productCount += 1;

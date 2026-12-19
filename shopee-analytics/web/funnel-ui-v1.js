@@ -317,10 +317,13 @@
       })
       .join('');
     const name = row.itemName ? escapeHtml(String(row.itemName).slice(0, 70)) : '—';
+    const thumb = typeof window.productThumbHtml === 'function' ? window.productThumbHtml(row) : '';
     return `<tr class="funnel-product-row">
       <th scope="row">
-        <span class="funnel-product-name" title="${escapeHtml(String(row.itemName || ''))}">${name}</span>
-        <span class="funnel-product-id">${escapeHtml(String(row.itemId))}</span>
+        <span class="product-cell">${thumb}<span class="product-cell-text">
+          <span class="funnel-product-name" title="${escapeHtml(String(row.itemName || ''))}">${name}</span>
+          <span class="funnel-product-id">${escapeHtml(String(row.itemId))}</span>
+        </span></span>
       </th>
       <td>${row.parentSku && row.parentSku !== '-' ? escapeHtml(String(row.parentSku)) : '<span class="funnel-empty">—</span>'}</td>
       ${cells}
@@ -413,6 +416,7 @@
     const maxRate = rules && rules.maxBuyerRate ? rules.maxBuyerRate : 0.4;
     const items = dropoffs.map(row => `
       <li>
+        ${typeof window.productThumbHtml === 'function' ? window.productThumbHtml(row) : ''}
         <span class="funnel-dropoff-name">${escapeHtml(String(row.itemName || `商品 ${row.itemId}`).slice(0, 60))}</span>
         <span class="funnel-dropoff-id">${escapeHtml(String(row.itemId))}</span>
         <span class="funnel-dropoff-facts">

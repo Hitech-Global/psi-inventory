@@ -62,10 +62,99 @@ function productMediaFields({ region, shopId, itemId, imageUrls } = {}) {
   };
 }
 
+/**
+ * 批量查商品图：把 [{ shopId, itemId }] 收敛成 `shopId:itemId` → 媒体字段的 Map。
+ *
+ * 图片只有 shopee_products.image_urls 这一处有（商品档案同步下来的主图列表），
+ * 各业务表（联盟、优惠券、折扣、流量、事件）都只存 item_id；
+ * 所以这里按店铺分组一次查完，给所有「商品列」共用。
+ * 查询失败不抛出 —— 图片是渐进增强，不能拖垮主数据接口。
+ */
+async function loadProductMediaMap(pool, refs = []) {
+  const byShop = new Map();
+  for (const ref of Array.isArray(refs) ? refs : []) {
+    const shopId = Number(ref && ref.shopId);
+    const itemId = Number(ref && ref.itemId);
+    if (!Number.isSafeInteger(shopId) || shopId <= 0 || !Number.isSafeInteger(itemId) || itemId <= 0) continue;
+    if (!byShop.has(shopId)) byShop.set(shopId, new Set());
+    byShop.get(shopId).add(itemId);
+  }
+  const map = new Map();
+  if (!byShop.size || !pool || typeof pool.query !== 'function') return map;
+  for (const [shopId, itemSet] of byShop) {
+    let rows = [];
+    try {
+      const result = await pool.query(
+        `SELECT p.item_id, p.item_name, p.image_urls, s.region AS shop_region
+           FROM shopee_products p
+           LEFT JOIN shopee_shops s ON s.shop_id = p.shop_id
+          WHERE p.shop_id = $1 AND p.item_id = ANY($2::bigint[])`,
+        [shopId, Array.from(itemSet)],
+      );
+      rows = (result && result.rows) || [];
+    } catch {
+      rows = [];
+    }
+    for (const row of rows) {
+      const itemId = Number(row.item_id);
+      if (!Number.isSafeInteger(itemId) || itemId <= 0) continue;
+      map.set(`${shopId}:${itemId}`, {
+        ...productMediaFields({ region: row.shop_region, shopId, itemId, imageUrls: row.image_urls }),
+        itemName: row.item_name || null,
+      });
+    }
+  }
+  return map;
+}
+
+/**
+ * 给一批带 shopId + itemId 的行补 imageUrl / productUrl（缺才补，不覆盖已有值）。
+ * options.shopId 用于行里没有 shopId 的场景（如按券查商品，店铺在 URL 上）。
+ * options.fillName=true 时 itemName 为空也会用商品档案名补上。
+ */
+async function attachProductMedia(pool, rows, options = {}) {
+  const list = Array.isArray(rows) ? rows : [];
+  if (!list.length) return list;
+  const fixedShopId = options.shopId !== undefined && options.shopId !== null ? Number(options.shopId) : null;
+  const itemKey = options.itemKey || 'itemId';
+  const shopOf = row => {
+    if (!row || typeof row !== 'object') return null;
+    if (row.shopId !== undefined && row.shopId !== null && Number.isFinite(Number(row.shopId))) return Number(row.shopId);
+    return fixedShopId;
+  };
+  const itemOf = row => (row && typeof row === 'object' && row[itemKey] !== undefined && row[itemKey] !== null
+    ? Number(row[itemKey]) : null);
+  const refs = [];
+  for (const row of list) {
+    const shopId = shopOf(row);
+    const itemId = itemOf(row);
+    if (Number.isSafeInteger(shopId) && shopId > 0 && Number.isSafeInteger(itemId) && itemId > 0) {
+      refs.push({ shopId, itemId });
+    }
+  }
+  if (!refs.length) return list;
+  const map = await loadProductMediaMap(pool, refs);
+  if (!map.size) return list;
+  for (const row of list) {
+    if (!row || typeof row !== 'object') continue;
+    const shopId = shopOf(row);
+    const itemId = itemOf(row);
+    if (!Number.isSafeInteger(shopId) || shopId <= 0 || !Number.isSafeInteger(itemId) || itemId <= 0) continue;
+    const media = map.get(`${shopId}:${itemId}`);
+    if (!media) continue;
+    if (!row.imageUrl && media.imageUrl) row.imageUrl = media.imageUrl;
+    if (!row.productUrl && media.productUrl) row.productUrl = media.productUrl;
+    if (options.fillName && !row.itemName && media.itemName) row.itemName = media.itemName;
+  }
+  return list;
+}
+
 module.exports = {
   REGION_DOMAINS,
   normalizeRegion,
   productPageUrl,
   firstImageUrl,
   productMediaFields,
+  loadProductMediaMap,
+  attachProductMedia,
 };

@@ -242,7 +242,7 @@
     }
 
     body.innerHTML = rows.map(row => `<tr>
-      <td>${escapeHtml(row.productName || '')}</td>
+      <td><span class="product-cell">${typeof window.productThumbHtml === 'function' ? window.productThumbHtml(row) : ''}<span class="product-cell-text">${escapeHtml(row.productName || '')}</span></span></td>
       <td>${escapeHtml(row.productId || '')}</td>
       <td>${escapeHtml(formatNumber(row.orderCount))}</td>
       <td>${escapeHtml(formatNumber(row.units))}</td>
@@ -2027,7 +2027,9 @@
         const name = item.productName || item.skuName || MISSING;
         const sku = item.skuName || (item.skuId ? String(item.skuId) : MISSING);
         return '<tr>'
-          + '<td>' + escapeHtml(name) + '</td>'
+          + '<td><span class="product-cell">'
+          + (typeof window.productThumbHtml === 'function' ? window.productThumbHtml(item) : '')
+          + '<span class="product-cell-text">' + escapeHtml(name) + '</span></span></td>'
           + '<td class="mono">' + escapeHtml(sku) + '</td>'
           + '<td class="num">' + escapeHtml(formatNumber(item.quantity)) + '</td>'
           + '<td class="num">' + escapeHtml(formatNumber(item.unitPrice)) + '</td>'
@@ -2307,7 +2309,7 @@
         const created = isMissing(row.createdAt) ? MISSING : formatDate(row.createdAt);
         const updated = isMissing(row.updatedAt) ? MISSING : formatDate(row.updatedAt);
         return `<tr>
-          <td class="tiktok-product-title">${escapeHtml(row.title || '')}${tagHtml}</td>
+          <td class="tiktok-product-title">${typeof window.productThumbHtml === 'function' ? window.productThumbHtml(row, { cls: 'product-thumb product-thumb-sm' }) : ''}<span class="tiktok-product-title-text">${escapeHtml(row.title || '')}${tagHtml}</span></td>
           <td>${escapeHtml(row.productId || '')}</td>
           <td><span class="tiktok-basis">${escapeHtml(productStatusLabel(row.status))}</span></td>
           <td>${productPriceLabel(row)}</td>

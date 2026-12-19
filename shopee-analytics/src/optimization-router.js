@@ -21,6 +21,7 @@ const express = require('express');
 const { buildRateMap, convertToCny, convertMoneyMap, fxMeta } = require('./exchange-rate-service');
 const { ExchangeRateRepository } = require('./exchange-rate-repository');
 const { resolveShopCurrency } = require('./shop-currency');
+const { attachProductMedia } = require('./shopee-product-media');
 
 // 数据域定义：一个店铺 × 一个数据域 = 健康度矩阵里的一格。
 // dateCol / syncCol 按各表真实列名配置（schema.sql 核对过）：
@@ -217,6 +218,11 @@ async function buildAdDecisionBoard({ pool, days, shopIds, startDate, endDate })
     .filter(r => r.orders > 0 && r.roas !== null && r.roas >= 3)
     .sort((a, b) => b.roas - a.roas)
     .slice(0, 20);
+  // 补上商品名与商品图：这一页原来只有 itemId，看不出是哪个商品。
+  await Promise.all([
+    attachProductMedia(pool, waste, { fillName: true }),
+    attachProductMedia(pool, scale, { fillName: true }),
+  ]);
   return {
     windowDays,
     windowStart: useRange ? start : null,

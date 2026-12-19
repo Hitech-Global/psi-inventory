@@ -90,6 +90,17 @@
       .replaceAll("'", '&#039;');
   }
 
+  /** 商品列缩略图（由 app.js 统一提供，拿不到位图时退回占位块）。 */
+  function productThumb(row) {
+    return typeof window.productThumbHtml === 'function' ? window.productThumbHtml(row) : '';
+  }
+
+  /** 联盟各表的「商品」列：缩略图 + 商品名。 */
+  function itemNameCell(row) {
+    const rawName = row.itemName || '';
+    return `<span class="product-cell">${productThumb(row)}<span class="conversion-item-name" title="${escapeHtml(rawName)}">${escapeHtml(rawName || '—')}</span></span>`;
+  }
+
   function shopOf(shopId) {
     const shops = (current && current.shops) || [];
     return shops.find(shop => Number(shop.shopId) === Number(shopId)) || null;
@@ -1765,7 +1776,7 @@
     { key: 'itemId', label: '商品 ID', csvLabel: '商品 ID', sortValue: row => row.itemId, cell: row => escapeHtml(row.itemId == null ? '—' : String(row.itemId)), exportValue: row => row.itemId },
     {
       key: 'itemName', label: '商品', csvLabel: '商品', sortValue: row => row.itemName || '',
-      cell: row => `<span class="conversion-item-name" title="${escapeHtml(row.itemName || '')}">${escapeHtml(row.itemName || '—')}</span>`,
+      cell: row => itemNameCell(row),
       exportValue: row => row.itemName,
     },
     { key: 'affiliates', label: '达人数', num: true, sortValue: row => row.affiliates, cell: row => escapeHtml(formatNumber(row.affiliates)), exportValue: row => row.affiliates },
@@ -1802,7 +1813,7 @@
     { key: 'itemId', label: '商品 ID', csvLabel: '商品 ID', sortValue: row => row.itemId, cell: row => escapeHtml(row.itemId == null ? '—' : String(row.itemId)), exportValue: row => row.itemId },
     {
       key: 'itemName', label: '商品', csvLabel: '商品', sortValue: row => row.itemName || '',
-      cell: row => `<span class="conversion-item-name" title="${escapeHtml(row.itemName || '')}">${escapeHtml(row.itemName || '—')}</span>`,
+      cell: row => itemNameCell(row),
       exportValue: row => row.itemName,
     },
     { key: 'campaignId', label: '活动 ID', csvLabel: '活动 ID', sortValue: row => row.campaignId, cell: row => escapeHtml(row.campaignId == null ? '—' : String(row.campaignId)), exportValue: row => row.campaignId },
@@ -1935,7 +1946,7 @@
     { key: 'itemId', label: '商品 ID', csvLabel: '商品 ID', sortValue: row => row.itemId, cell: row => escapeHtml(row.itemId == null ? '—' : String(row.itemId)), exportValue: row => row.itemId },
     {
       key: 'itemName', label: '商品', csvLabel: '商品', sortValue: row => row.itemName || '',
-      cell: row => `<span class="conversion-item-name" title="${escapeHtml(row.itemName || '')}">${escapeHtml(row.itemName || '—')}</span>`,
+      cell: row => itemNameCell(row),
       exportValue: row => row.itemName,
     },
     { key: 'rate', label: '佣金率', num: true, csvLabel: '佣金率', sortValue: row => row.rate, cell: row => escapeHtml(formatRatePercent(row.rate)), exportValue: row => row.rate },
@@ -1996,7 +2007,7 @@
     { key: 'itemId', label: '商品 ID', csvLabel: '商品 ID', sortValue: row => row.itemId, cell: row => escapeHtml(row.itemId == null ? '—' : String(row.itemId)), exportValue: row => row.itemId },
     {
       key: 'itemName', label: '商品', csvLabel: '商品', sortValue: row => row.itemName || '',
-      cell: row => `<span class="conversion-item-name" title="${escapeHtml(row.itemName || '')}">${escapeHtml(row.itemName || '—')}</span>`,
+      cell: row => itemNameCell(row),
       exportValue: row => row.itemName,
     },
     { key: 'sales', label: '销量', num: true, csvLabel: '销量', sortValue: row => row.sales, cell: row => escapeHtml(formatNumber(row.sales)), exportValue: row => row.sales },
@@ -2015,7 +2026,7 @@
     { key: 'itemId', label: '商品 ID', csvLabel: '商品 ID', sortValue: row => row.itemId, cell: row => escapeHtml(row.itemId == null ? '—' : String(row.itemId)), exportValue: row => row.itemId },
     {
       key: 'itemName', label: '商品', csvLabel: '商品', sortValue: row => row.itemName || '',
-      cell: row => `<span class="conversion-item-name" title="${escapeHtml(row.itemName || '')}">${escapeHtml(row.itemName || '—')}</span>`,
+      cell: row => itemNameCell(row),
       exportValue: row => row.itemName,
     },
     { key: 'sales', label: '销量', num: true, csvLabel: '销量', sortValue: row => row.sales, cell: row => escapeHtml(formatNumber(row.sales)), exportValue: row => row.sales },
@@ -2113,7 +2124,7 @@
     { key: 'itemId', label: '商品 ID', csvLabel: '商品 ID', sortValue: row => row.itemId, cell: row => escapeHtml(row.itemId == null ? '—' : String(row.itemId)), exportValue: row => row.itemId },
     {
       key: 'itemName', label: '商品', csvLabel: '商品', sortValue: row => row.itemName || '',
-      cell: row => `<span class="conversion-item-name" title="${escapeHtml(row.itemName || '')}">${escapeHtml(row.itemName || '—')}</span>`,
+      cell: row => itemNameCell(row),
       exportValue: row => row.itemName,
     },
     {
@@ -2150,7 +2161,7 @@
     { key: 'itemId', label: '商品 ID', csvLabel: '商品 ID', sortValue: row => row.itemId, cell: row => escapeHtml(row.itemId == null ? '—' : String(row.itemId)), exportValue: row => row.itemId },
     {
       key: 'itemName', label: '商品', csvLabel: '商品', sortValue: row => row.itemName || '',
-      cell: row => `<span class="conversion-item-name" title="${escapeHtml(row.itemName || '')}">${escapeHtml(row.itemName || '—')}</span>`,
+      cell: row => itemNameCell(row),
       exportValue: row => row.itemName,
     },
     { key: 'minRate', label: '建议最低佣金率', num: true, csvLabel: '建议最低佣金率', sortValue: row => row.minRate, cell: row => escapeHtml(formatRatePercent(row.minRate)), exportValue: row => row.minRate },
@@ -2197,7 +2208,7 @@
     const name = item.itemName || `商品 ${item.itemId || ''}`.trim();
     const meta = conversionItemMetaText(item);
     return `<tr>
-      <td class="conversion-items-name"><strong title="${escapeHtml(name)}">${escapeHtml(name)}</strong>${meta ? `<small>${escapeHtml(meta)}</small>` : ''}</td>
+      <td class="conversion-items-name"><div class="product-cell product-cell-top">${productThumb(item)}<div class="conversion-items-name-main"><strong title="${escapeHtml(name)}">${escapeHtml(name)}</strong>${meta ? `<small>${escapeHtml(meta)}</small>` : ''}</div></div></td>
       <td class="num">${escapeHtml(formatNumber(item.qty))}</td>
       <td class="num">${moneyCell(item.price, currency, item.priceCny)}</td>
       <td class="num">${moneyCell(item.purchaseValue, currency, item.purchaseValueCny)}</td>
@@ -2417,7 +2428,7 @@
         const category = [row.l1CategoryId, row.l2CategoryId, row.l3CategoryId].filter(v => v !== null && v !== undefined).join('/');
         if (category) meta.push(`类目 ${escapeHtml(category)}`);
         if (row.promotionId) meta.push(`促销 ${escapeHtml(String(row.promotionId))}`);
-        return `<span class="conversion-item-name" title="${escapeHtml(name)}"><strong>${escapeHtml(name)}</strong>${meta.length ? `<small class="content-sub">${meta.join(' · ')}</small>` : ''}</span>`;
+        return `<span class="product-cell">${productThumb(row)}<span class="conversion-item-name" title="${escapeHtml(name)}"><strong>${escapeHtml(name)}</strong>${meta.length ? `<small class="content-sub">${meta.join(' · ')}</small>` : ''}</span></span>`;
       },
     },
     { key: 'itemId', label: '商品 ID', visible: false, csvLabel: '商品 ID', exportValue: row => row.itemId },

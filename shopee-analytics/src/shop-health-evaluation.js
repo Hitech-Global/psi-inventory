@@ -204,6 +204,9 @@ function findAddToCartDropoffs(products = [], options = {}) {
       itemId: product.itemId,
       itemName: product.itemName,
       parentSku: product.parentSku,
+      // ★ 商品列缩略图 / 商品页链接（由 listProductTraffic 带出，原样透传）。
+      imageUrl: product.imageUrl || null,
+      productUrl: product.productUrl || null,
       addToCartVisitors,
       buyers,
       lostVisitors: Math.max(0, addToCartVisitors - buyers),
@@ -262,6 +265,8 @@ function findHighBounceLowConversion(products = [], options = {}) {
       itemId: product.itemId,
       itemName: product.itemName,
       parentSku: product.parentSku,
+      imageUrl: product.imageUrl || null,
+      productUrl: product.productUrl || null,
       productVisitors: visitors,
       bounceVisitors: numberOrNull(product.bounceVisitors),
       bounceRate,

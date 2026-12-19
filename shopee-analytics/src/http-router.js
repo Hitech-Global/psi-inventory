@@ -1,6 +1,7 @@
 'use strict';
 
 const { countryName } = require('./country-names');
+const { attachProductMedia, loadProductMediaMap } = require('./shopee-product-media');
 const {
   capabilityApplication,
   capabilityCategory,
@@ -2946,6 +2947,18 @@ function createShopeeAnalyticsRouter({
           currency: shop.currency || null,
         };
       });
+      // ★ 联盟营销各商品列统一补商品主图 / 商品页链接（来自 shopee_products.image_urls）。
+      await Promise.all([
+        attachProductMedia(db, affiliateOpenCampaignPerformance),
+        attachProductMedia(db, affiliateOpenCampaignProducts),
+        attachProductMedia(db, affiliateTargetedCampaignItems),
+        attachProductMedia(db, affiliateOpenCampaignNotAddedProducts),
+        attachProductMedia(db, affiliateTargetedCampaignAddableProducts),
+        attachProductMedia(db, affiliateOptimizationSuggestions),
+        attachProductMedia(db, affiliateProductSuggestedRates),
+        ...((affiliateConversions && Array.isArray(affiliateConversions.rows) ? affiliateConversions.rows : [])
+          .map(row => attachProductMedia(db, row.items || [], { shopId: row.shopId, fillName: true }))),
+      ]);
       const payload = {
         shops: filtered.map(row => ({
           shopId: row.shopId,
@@ -3074,6 +3087,8 @@ function createShopeeAnalyticsRouter({
           currency: shop.currency || null,
         };
       });
+      // ★ 转化订单里每个商品也带主图（商品列缩略图用）。
+      await Promise.all(rows.map(row => attachProductMedia(db, row.items || [], { shopId: row.shopId, fillName: true })));
       // ★ 转化订单的金额（品牌佣金 / 成交 / 退款 / 佣金 / 服务费及商品明细）
       //   也要折人民币 —— 口径与 /shop-content 里同名字段一致。
       const withFx = attachShopContentCny({ affiliateConversions: rows }, await rateMapForOrders());
@@ -3139,6 +3154,7 @@ function createShopeeAnalyticsRouter({
           currency: shop.currency || null,
         };
       });
+      await attachProductMedia(db, rows);
       const withFx = attachShopContentCny({ affiliateValidationReport: rows }, await rateMapForOrders());
       res.json({
         rows: withFx.affiliateValidationReport,
@@ -4113,6 +4129,8 @@ function createShopeeAnalyticsRouter({
           listDiscountsForErp(db, { ...base, limit, offset, status, q, sort, order }),
           countDiscountsForErp(db, { ...base, status, q }),
         ]);
+        // ★ 折扣表「示例」列的商品也显示缩略图；适用商品全量清单走 /erp-capability/items。
+        await Promise.all(rows.map(row => attachProductMedia(db, row.sample || [], { shopId: row.shopId, fillName: true })));
         return res.json({ section, rows, total, limit, offset, appliedFilters });
       }
 
@@ -4121,10 +4139,11 @@ function createShopeeAnalyticsRouter({
         throw scopeError('ERP_CAPABILITY_UNAVAILABLE', 'Shop health registry is unavailable', 503);
       }
       const kind = req.query.kind ? String(req.query.kind) : null;
-      const [rows, total] = await Promise.all([
+      const [rowsRaw, total] = await Promise.all([
         shopHealthRepository.listEventsPage({ ...base, limit, offset, kind, q, sort, order }),
         shopHealthRepository.countEvents({ ...base, kind, q }),
       ]);
+      const rows = await attachProductMedia(db, rowsRaw, { fillName: true });
       return res.json({ section: 'events', rows, total, limit, offset, appliedFilters });
     } catch (error) { next(error); }
   });
@@ -4158,6 +4177,7 @@ function createShopeeAnalyticsRouter({
       const items = kind === 'voucher'
         ? await listVoucherItemsForErp(db, { shopIds: allowed, shopId, voucherId: targetId })
         : await listDiscountItemsForErp(db, { shopIds: allowed, shopId, discountId: targetId });
+      await attachProductMedia(db, items, { shopId, fillName: true });
       res.json({ kind, shopId, id: targetId, items });
     } catch (error) { next(error); }
   });
