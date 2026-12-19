@@ -36,6 +36,9 @@ for (const key of ['product-card', 'shop-plus', 'brand', 'live']) {
   assert.ok(keys.includes(key), `缺少页签 ${key}`);
 }
 assert.equal(AD_CHANNELS.length, 4, '页签的个数不该是四个以外的数');
+for (const token of ['ad-channel-tab-icon','ad-channel-tab-note',"setAttribute('role', 'tablist')",'aria-selected','ArrowLeft','ArrowRight']) {
+  assert.ok(channelUi.includes(token), `广告一级页签缺少可访问性/层级契约 ${token}`);
+}
 
 // ---- 商品广告：接口可用 ----
 const productCard = AD_CHANNELS.find(row => row.key === 'product-card');

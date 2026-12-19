@@ -315,12 +315,32 @@
   }
 
   function setPanelVisibility(type) {
+    const panels = {
+      manual: {
+        title: '单品广告 Campaign',
+        description: '按花费与转化排序 · 点击 Campaign 查看设置、商品和每日表现',
+      },
+      groups: {
+        title: '广告组明细',
+        description: 'Seller Centre 报表 · 点击广告组查看商品与操作记录',
+      },
+      auto: {
+        title: '全店推 Campaign',
+        description: '自动选品 · 点击 Campaign 查看选品范围与商品级贡献',
+      },
+    };
     $('#adsGmsPanel')?.classList.remove('hidden');
     $('#adsGmvMaxPanel')?.classList.add('hidden');
     $('#adsManualPanel')?.classList.toggle('hidden', type !== 'manual');
     $('#adsAutoPanel')?.classList.toggle('hidden', type !== 'auto');
     $('#adsGroupImportPanel')?.classList.toggle('hidden', type !== 'groups');
     $('#adStatusFilter')?.classList.toggle('hidden', type === 'auto');
+    const meta = panels[type];
+    const panel = type === 'manual' ? $('#adsManualPanel') : type === 'auto' ? $('#adsAutoPanel') : $('#adsGroupImportPanel');
+    const title = panel?.querySelector('.panel-head h2');
+    const description = panel?.querySelector('.panel-head p');
+    if (meta && title) title.textContent = meta.title;
+    if (meta && description) description.textContent = meta.description;
   }
 
   function injectStyles() {
@@ -494,10 +514,15 @@
   function buildHierarchy() {
     const tabs = $('.ads-type-tabs');
     if (!tabs) return;
+    tabs.classList.add('ads-diagnosis-tabs');
+    tabs.setAttribute('role', 'tablist');
     tabs.setAttribute('aria-label', 'Product Card 广告类型');
     const labels = { manual: '单品广告', groups: '广告组', auto: '全店推' };
-    $$('.ads-type-tab').forEach(button => {
-      if (labels[button.dataset.adsType]) button.textContent = labels[button.dataset.adsType];
+    $$('.ads-type-tab[data-ads-type]').forEach(button => {
+      if (!button.querySelector('.ads-tab-label') && labels[button.dataset.adsType]) button.textContent = labels[button.dataset.adsType];
+      button.setAttribute('role', 'tab');
+      button.setAttribute('aria-selected', button.classList.contains('active') ? 'true' : 'false');
+      button.tabIndex = button.classList.contains('active') ? 0 : -1;
     });
 
     const adsToolbar = tabs.closest('.ads-filter-toolbar');

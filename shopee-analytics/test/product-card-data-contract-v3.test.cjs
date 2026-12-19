@@ -13,7 +13,9 @@ assert(ui.includes('SHOPEE API'));
 assert(ui.includes('MANUAL IMPORT'));
 assert(ui.includes('productCardContextV2'));
 assert(ui.includes('productCardSourceV2'));
-assert(ui.includes('source-dot'));
+for (const token of ['ads-diagnosis-tabs','ads-tab-icon','ads-tab-note','ads-tab-source','aria-selected','ArrowLeft','ArrowRight']) {
+  assert(ui.includes(token), `missing compact tab contract ${token}`);
+}
 assert(!ui.includes('product-card-source-matrix'));
 assert(server.includes('/product-card-data-contract-v3.js'));
 

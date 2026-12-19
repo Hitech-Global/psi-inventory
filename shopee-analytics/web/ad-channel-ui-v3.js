@@ -9,10 +9,10 @@
     .replaceAll("'", '&#039;');
 
   const CHANNELS = [
-    { key: 'product-card', label: 'Product Card', note: '商品广告总览与下钻' },
-    { key: 'shop-plus', label: 'Shop+ Ads', note: '店铺级广告' },
-    { key: 'brand', label: 'Brand Ads', note: '品牌广告' },
-    { key: 'live', label: 'Live Ads', note: '直播广告' },
+    { key: 'product-card', label: 'Product Card', note: '商品广告总览与下钻', icon: '<rect x="3.5" y="4" width="17" height="16" rx="2.5"/><path d="M8 8h8M8 12h8M8 16h5"/>' },
+    { key: 'shop-plus', label: 'Shop+ Ads', note: '店铺级广告合计', icon: '<path d="M4 9.5 12 4l8 5.5V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19z"/><path d="M9 20.5v-7h6v7"/>' },
+    { key: 'brand', label: 'Brand Ads', note: '品牌广告接口状态', icon: '<path d="m12 3 2.6 5.7 6.2.7-4.6 4.2 1.3 6.1L12 16.8 6.5 19.7l1.3-6.1-4.6-4.2 6.2-.7z"/>' },
+    { key: 'live', label: 'Live Ads', note: '直播广告接口状态', icon: '<rect x="3.5" y="6" width="12" height="12" rx="2.5"/><path d="m15.5 10 5-3v10l-5-3"/>' },
   ];
 
   // ★ 四个页签各自的接口状态 ——
@@ -33,9 +33,19 @@
     const style = document.createElement('style');
     style.id = 'adChannelUiV3Styles';
     style.textContent = `
-      .ad-channel-tabs{display:flex;gap:6px;padding:4px;margin:0 0 12px;background:#eaeaed;border-radius:12px;width:max-content;max-width:100%;overflow:auto}
-      .ad-channel-tab{height:36px;padding:0 15px;border:0;border-radius:9px;background:transparent;color:#6e6e73;font-weight:750;cursor:pointer;white-space:nowrap}
-      .ad-channel-tab.active{background:#fff;color:#1d1d1f;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+      .ad-channel-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:5px;margin:0 0 16px;border:1px solid rgba(0,0,0,.035);border-radius:14px;background:rgba(0,0,0,.05)}
+      .ad-channel-tab{display:flex;align-items:center;gap:10px;min-width:0;height:auto;min-height:54px;padding:9px 11px;border:0;border-radius:10px;background:transparent;color:#6e6e73;text-align:left;cursor:pointer;transition:background-color .16s ease,color .16s ease,box-shadow .16s ease}
+      .ad-channel-tab:hover{background:rgba(255,255,255,.58);color:#1d1d1f}
+      .ad-channel-tab.active{background:#fff;color:#1d1d1f;box-shadow:0 1px 3px rgba(0,0,0,.11),0 0 0 .5px rgba(0,0,0,.04)}
+      .ad-channel-tab:focus-visible{outline:2px solid #0071e3;outline-offset:2px}
+      .ad-channel-tab-icon{display:grid;place-items:center;flex:0 0 32px;width:32px;height:32px;border-radius:10px;background:rgba(0,0,0,.045);color:#6e6e73;transition:background-color .16s ease,color .16s ease}
+      .ad-channel-tab-icon svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+      .ad-channel-tab.active .ad-channel-tab-icon{background:#eaf3ff;color:#0878e8}
+      .ad-channel-tab[data-ad-channel="brand"].active .ad-channel-tab-icon,.ad-channel-tab[data-ad-channel="live"].active .ad-channel-tab-icon{background:#fff4df;color:#a96500}
+      .ad-channel-tab-copy{display:flex;flex-direction:column;gap:2px;min-width:0}
+      .ad-channel-tab-label{display:block;color:inherit;font-size:13px;font-weight:650;line-height:1.3;letter-spacing:-.012em}
+      .ad-channel-tab-note{display:block;overflow:hidden;color:#86868b;font-size:10.5px;font-weight:500;line-height:1.3;text-overflow:ellipsis;white-space:nowrap}
+      .ad-channel-tab.active .ad-channel-tab-note{color:#6e6e73}
       .ad-channel-placeholder{background:#fff;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
       .ad-channel-placeholder-head{padding:20px;border-bottom:1px solid #ececef;display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
       .ad-channel-placeholder-head h2{margin:3px 0 6px;font-size:20px}.ad-channel-placeholder-head p{margin:0;color:#6e6e73;font-size:12px;line-height:1.6}
@@ -62,8 +72,8 @@
       .ad-channel-full-details>summary{cursor:pointer;padding:11px 13px;font-size:12px;font-weight:650;color:#1d1d1f;background:#fafafa}
       .ad-channel-full-details[open]>summary{border-bottom:1px solid var(--line-soft)}
       .ad-channel-full-details .apps-table-wrap{max-height:520px}
-      @media(max-width:900px){.ad-channel-placeholder-grid{grid-template-columns:repeat(2,1fr)}}
-      @media(max-width:620px){.ad-channel-tabs{width:100%}.ad-channel-placeholder-grid{grid-template-columns:1fr}.ad-channel-placeholder-head{flex-direction:column}}
+      @media(max-width:900px){.ad-channel-tabs{display:flex;overflow-x:auto;scroll-snap-type:x mandatory}.ad-channel-tab{flex:0 0 205px;scroll-snap-align:start}.ad-channel-placeholder-grid{grid-template-columns:repeat(2,1fr)}}
+      @media(max-width:620px){.ad-channel-tab{flex-basis:188px}.ad-channel-placeholder-grid{grid-template-columns:1fr}.ad-channel-placeholder-head{flex-direction:column}}
     `;
     document.head.appendChild(style);
   }
@@ -135,9 +145,13 @@
       const tabs = document.createElement('div');
       tabs.id = 'adChannelTabsV3';
       tabs.className = 'ad-channel-tabs';
+      tabs.setAttribute('role', 'tablist');
       tabs.setAttribute('aria-label', '广告一级类型');
       tabs.innerHTML = CHANNELS.map(channel => `
-        <button type="button" class="ad-channel-tab${channel.key === activeChannel ? ' active' : ''}" data-ad-channel="${channel.key}">${channel.label}</button>
+        <button type="button" class="ad-channel-tab${channel.key === activeChannel ? ' active' : ''}" data-ad-channel="${channel.key}" role="tab" aria-selected="${channel.key === activeChannel ? 'true' : 'false'}" tabindex="${channel.key === activeChannel ? '0' : '-1'}">
+          <span class="ad-channel-tab-icon" aria-hidden="true"><svg viewBox="0 0 24 24">${channel.icon}</svg></span>
+          <span class="ad-channel-tab-copy"><span class="ad-channel-tab-label">${channel.label}</span><span class="ad-channel-tab-note">${channel.note}</span></span>
+        </button>
       `).join('');
       const anchor = $('#adsGmsPanel') || $('.ads-filter-toolbar') || productCardParent;
       adsView.insertBefore(tabs, anchor);
@@ -171,10 +185,20 @@
       adsView.insertBefore(panel, anchor);
     }
 
-    $$('[data-ad-channel]').forEach(button => {
+    const channelButtons = $$('[data-ad-channel]');
+    channelButtons.forEach((button, index) => {
       if (button.dataset.bound === '1') return;
       button.dataset.bound = '1';
       button.addEventListener('click', () => selectChannel(button.dataset.adChannel));
+      button.addEventListener('keydown', event => {
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+        event.preventDefault();
+        const nextIndex = event.key === 'Home' ? 0
+          : event.key === 'End' ? channelButtons.length - 1
+            : (index + (event.key === 'ArrowRight' ? 1 : -1) + channelButtons.length) % channelButtons.length;
+        channelButtons[nextIndex]?.click();
+        channelButtons[nextIndex]?.focus();
+      });
     });
   }
 
@@ -465,7 +489,12 @@
   function selectChannel(channel) {
     if (!CHANNELS.some(row => row.key === channel)) return;
     activeChannel = channel;
-    $$('[data-ad-channel]').forEach(button => button.classList.toggle('active', button.dataset.adChannel === channel));
+    $$('[data-ad-channel]').forEach(button => {
+      const selected = button.dataset.adChannel === channel;
+      button.classList.toggle('active', selected);
+      button.setAttribute('aria-selected', selected ? 'true' : 'false');
+      button.tabIndex = selected ? 0 : -1;
+    });
 
     const showProductCard = channel === 'product-card';
     productCardElements().forEach(el => {
