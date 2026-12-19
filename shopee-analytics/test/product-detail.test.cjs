@@ -85,7 +85,7 @@ test('仓储：解析 base_info —— 图片、视频、描述、属性、品�
   assert.equal(item.video.url, 'https://cvf.shopee.co.th/x.mp4');
   assert.equal(item.video.duration, 47);
   assert.equal(item.description, '第一段\n\n第二段');
-  assert.deepEqual(item.attributes, [{ name: 'Warranty', value: '24 Months, Official' }]);
+  assert.deepEqual(item.attributes, [{ name: 'Warranty', value: '24 Months, Official', attributeId: null, mandatory: false }]);
   assert.deepEqual(item.logistics, ['SPX Express', 'Flash Express']);
   assert.equal(item.models.length, 2);
   assert.equal(item.models[0].currentPrice, 789);
@@ -204,7 +204,7 @@ test('仓储：解析此前未展示的已入库字段（描述图/物流详情/
   assert.equal(item.logisticsDetail.length, 1);
   assert.deepEqual(item.logisticsDetail[0], {
     logisticId: 8007, name: 'Instant', enabled: true,
-    isFree: true, includePickup: true, estimatedShippingFee: 10000,
+    isFree: true, includePickup: true, estimatedShippingFee: 10000, sizeId: null,
   });
   assert.deepEqual(item.wholesales, [
     { minCount: 2, maxCount: 3, unitPrice: 35150 },
@@ -219,7 +219,7 @@ test('仓储：解析此前未展示的已入库字段（描述图/物流详情/
   assert.deepEqual(item.purchaseLimit, { minPurchaseLimit: 2, maxPurchaseLimit: 10 });
   assert.equal(item.promotionId, '531783313789345');
   assert.equal(item.promotionImage, 'https://cf.shopee.co.id/file/promo');
-  assert.deepEqual(item.inflatedPrice, { currentPrice: 1000, inflatedPrice: 1100, currency: 'IDR' });
+  assert.deepEqual(item.inflatedPrice, { currentPrice: 1000, inflatedPrice: 1100, inflatedOriginalPrice: null, originalPrice: 1200, currency: 'IDR' });
   assert.equal(item.deboost, false);
   assert.equal(item.isFulfillmentByShopee, false);
   assert.deepEqual(item.tag, { kit: false });
@@ -376,4 +376,25 @@ test('前端：促销活动明细表渲染 + 同步链路接入 get_item_promoti
   const repoSource = read('src/product-repository.js');
   assert.match(repoSource, /replacePromotions/, '仓储提供促销替换方法');
   assert.match(read('schema.sql'), /shopee_product_promotions/, 'schema 含促销活动表');
+});
+
+test('前端：详情按信息类型分页签呈现（概览/经营表现/广告投放/营销活动/联盟推广/规格与内容/商品评价）', () => {
+  assert.match(ui, /data-detail-tab="\$\{tab\.id\}"/, '页签按钮带 data-detail-tab');
+  assert.match(ui, /data-detail-panel="\$\{tab\.id\}"/, '面板带 data-detail-panel');
+  assert.match(ui, /detailActiveTab = 'overview'/, '默认页签为概览');
+  assert.match(ui, /\{ id: 'overview', label: '概览', html: overviewSection \}/);
+  assert.match(ui, /\{ id: 'performance', label: '经营表现', html: perfSection \+ trafficVarSection \+ perfDailySection \}/);
+  assert.match(ui, /\{ id: 'ads', label: '广告投放', html: adsSection \+ adsCampaignSection \+ hourlySection \+ gmvSection \+ gmsDeletedSection \}/);
+  assert.match(ui, /\{ id: 'marketing', label: '营销活动', count: marketingCount, html: promoSection \+ promotionsSection \+ discountSection \+ voucherSection \}/);
+  assert.match(ui, /\{ id: 'affiliate', label: '联盟推广', html: affCampaignSection \+ openPerfSection \+ affiliateOrdersSection \+ reconcileSection \}/);
+  assert.match(ui, /\{ id: 'specs', label: '规格与内容', count: specsCount, html: skuSection \+ wholesaleSection \+ attrSection \+ descSection \+ logisticSection \}/);
+  assert.match(ui, /\{ id: 'reviews', label: '商品评价', count: reviewsCount, html: ratingSection \}/);
+  assert.match(ui, /\.filter\(tab => tab\.html && tab\.html\.trim\(\)\)/, '无数据页签自动隐藏');
+  assert.match(ui, /tab\.id === activeTabId \? '' : ' hidden'/, '非当前页签默认隐藏');
+  assert.match(ui, /const detailTab = event\.target\.closest\('\[data-detail-tab\]'\)/, '点击页签切换');
+  assert.match(ui, /panel\.hidden = panel\.dataset\.detailPanel !== tabId/, '切换时显隐面板');
+  assert.match(styles, /\.product-detail-tab-panel\[hidden\]\{display:none\}/, '面板隐藏样式');
+  assert.match(ui, /product-detail-tabs/, '页签栏');
+  assert.match(styles, /\.product-detail-tabs\{/, '页签栏样式');
+  assert.match(styles, /\.product-detail-tab-count\{/, '页签计数样式');
 });

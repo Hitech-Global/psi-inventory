@@ -602,6 +602,7 @@
   let detailCurrent = null;          // 当前弹窗的商品对象（评论翻页时复用 models 等）
   let detailComments = { page: 1, pageSize: 10, total: 0, comments: [] };
   let detailCommentsSeq = 0;         // 评论翻页请求序号，防止乱序覆盖
+  let detailActiveTab = 'overview';  // 详情弹窗当前页签（重开详情时尽量保留上次所选）
 
   /** 买家名脱敏：保留前两位，其余星号。 */
   function maskBuyerName(name) {
@@ -1625,34 +1626,38 @@
         <p class="content-meta product-detail-perf-note">来自官方优惠券接口（get_voucher_list / get_voucher），仅列出未过期且关联该商品的券；类型 1=店铺券 2=商品券，奖励类型 1=固定金额 2=百分比折扣 3=百分比折扣（带上限）；展示渠道与用途/目的为平台返回的数字码（平台未提供文案映射）。</p>
       </section>` : '';
 
-    body.innerHTML = `
-      ${gallery}
+    // ★ 详情信息按类型分页签呈现：概览 / 经营表现 / 广告投放 / 营销活动 / 联盟推广 / 规格与内容 / 商品评价。
+    //   某个页签下没有任何数据（例如该商品没投广告）时整页签隐藏；默认停在「概览」。
+    const overviewSection = `
       <section class="product-detail-section">
         <h3>基本信息</h3>
         <div class="product-detail-facts">${facts}</div>
-      </section>
-      ${promoSection}
-      ${promotionsSection}
-      ${discountSection}
-      ${voucherSection}
-      ${adsSection}
-      ${skuSection}
-      ${wholesaleSection}
-      ${attrSection}
-      ${descSection}
-      ${logisticSection}
-      ${perfSection}
-      ${trafficVarSection}
-      ${openPerfSection}
-      ${reconcileSection}
-      ${perfDailySection}
-      ${affiliateOrdersSection}
-      ${affCampaignSection}
-      ${adsCampaignSection}
-      ${hourlySection}
-      ${gmvSection}
-      ${gmsDeletedSection}
-      ${ratingSection}
+      </section>`;
+    const marketingCount = promotions.length + discounts.length + vouchers.length;
+    const specsCount = models.length;
+    const reviewsCount = Number(detailComments.total) || 0;
+    const detailTabs = [
+      { id: 'overview', label: '概览', html: overviewSection },
+      { id: 'performance', label: '经营表现', html: perfSection + trafficVarSection + perfDailySection },
+      { id: 'ads', label: '广告投放', html: adsSection + adsCampaignSection + hourlySection + gmvSection + gmsDeletedSection },
+      { id: 'marketing', label: '营销活动', count: marketingCount, html: promoSection + promotionsSection + discountSection + voucherSection },
+      { id: 'affiliate', label: '联盟推广', html: affCampaignSection + openPerfSection + affiliateOrdersSection + reconcileSection },
+      { id: 'specs', label: '规格与内容', count: specsCount, html: skuSection + wholesaleSection + attrSection + descSection + logisticSection },
+      { id: 'reviews', label: '商品评价', count: reviewsCount, html: ratingSection },
+    ].filter(tab => tab.html && tab.html.trim());
+    const activeTabId = detailTabs.some(tab => tab.id === detailActiveTab) ? detailActiveTab : detailTabs[0].id;
+    detailActiveTab = activeTabId;
+    const detailTabsNav = detailTabs.length > 1 ? `
+      <div class="content-tabs product-detail-tabs" role="tablist">
+        ${detailTabs.map(tab => `<button type="button" role="tab" class="content-tab${tab.id === activeTabId ? ' active' : ''}" aria-selected="${tab.id === activeTabId}" data-detail-tab="${tab.id}">${escapeHtml(tab.label)}${tab.count ? `<span class="product-detail-tab-count">${escapeHtml(formatNumber(tab.count))}</span>` : ''}</button>`).join('')}
+      </div>` : '';
+    const detailPanels = detailTabs.map(tab => `
+      <div class="product-detail-tab-panel" role="tabpanel" data-detail-panel="${tab.id}"${tab.id === activeTabId ? '' : ' hidden'}>${tab.html}</div>`).join('');
+
+    body.innerHTML = `
+      ${gallery}
+      ${detailTabsNav}
+      <div class="product-detail-tab-panels">${detailPanels}</div>
       <p class="content-meta product-detail-foot">数据来自已入库的商品档案${item.syncedAt ? ` · 同步于 ${escapeHtml(String(item.syncedAt).slice(0, 16).replace('T', ' '))}` : ''} · 不实时调平台接口</p>
     `;
   }
@@ -1929,6 +1934,23 @@
           event.preventDefault();
           const [shopId, itemId] = String(trigger.dataset.productDetail || '').split(':');
           if (shopId && itemId) openProductDetail(shopId, itemId);
+          return;
+        }
+        const detailTab = event.target.closest('[data-detail-tab]');
+        if (detailTab) {
+          const tabId = detailTab.dataset.detailTab;
+          if (!tabId) return;
+          detailActiveTab = tabId;
+          document.querySelectorAll('[data-detail-tab]').forEach(btn => {
+            const on = btn === detailTab;
+            btn.classList.toggle('active', on);
+            btn.setAttribute('aria-selected', on ? 'true' : 'false');
+          });
+          document.querySelectorAll('[data-detail-panel]').forEach(panel => {
+            panel.hidden = panel.dataset.detailPanel !== tabId;
+          });
+          const detailBody = document.getElementById('productDetailBody');
+          if (detailBody) detailBody.scrollTop = 0;
           return;
         }
         const commentPageBtn = event.target.closest('[data-comment-page]');
