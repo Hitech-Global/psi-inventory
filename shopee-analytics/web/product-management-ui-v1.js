@@ -103,7 +103,7 @@
    * ★ 数据来自最近一天，缺数据一律显示「—」，不拿 0 冒充。
    *   浏览/访客只有卖家中心导出才有，AMS 只有销量/订单/点击，两者互补。
    */
-  function performanceCell(row) {
+  function performanceCell(row, currency) {
     const perf = row.performance;
     if (!perf) return '<td class="num"><span class="content-sub">—</span></td>';
     // ★ 销量优先取官方订单口径（全渠道近 7 天，所有商品都有，没卖就是真实 0）；
@@ -119,12 +119,19 @@
         : (perf.officialViews !== null && perf.officialViews !== undefined ? formatNumber(perf.officialViews) : '—'));
     const cvr = perf.conversionRate !== null && perf.conversionRate !== undefined
       ? `${(Number(perf.conversionRate) * 100).toFixed(1)}%` : '—';
+    const commission = perf.estCommission !== null && perf.estCommission !== undefined
+      ? formatPrice(perf.estCommission, currency) : '—';
+    const buyers = perf.totalBuyers !== null && perf.totalBuyers !== undefined
+      ? formatNumber(perf.totalBuyers) : '—';
+    const newBuyers = perf.newBuyers !== null && perf.newBuyers !== undefined
+      ? formatNumber(perf.newBuyers) : '—';
     const date = hasOrders
       ? '<small class="content-sub">近7日</small>'
       : (perf.date ? `<small class="content-sub">${escapeHtml(perf.date.slice(5))}</small>` : '');
     return `<td class="num"><span class="perf-cell">
       <span class="perf-main">销 ${escapeHtml(sold)} · 览 ${escapeHtml(views)}</span>
-      <small class="content-sub">转化 ${escapeHtml(cvr)}</small>${date}
+      <small class="content-sub">转化 ${escapeHtml(cvr)}</small>
+      <small class="content-sub" title="AMS 联盟预估佣金 / 买家数（含新买家）">佣 ${escapeHtml(commission)} · 买 ${escapeHtml(buyers)}（新 ${escapeHtml(newBuyers)}）</small>${date}
     </span></td>`;
   }
 
@@ -389,7 +396,7 @@
         ${categoryCell(row)}
         ${priceCell(row, currency)}
         ${stockCell(row)}
-        ${performanceCell(row)}
+        ${performanceCell(row, currency)}
         ${ratingCell(row)}
         ${updatedCell(row)}
       </tr>`;
@@ -1023,6 +1030,9 @@
           ${detailFact('点击率（CTR）', pct(perf.ctr))}
           ${detailFact('转化率', pct(perf.conversionRate))}
           ${detailFact('ROI', perf.roi !== null && perf.roi !== undefined ? escapeHtml(String(perf.roi)) : '—')}
+          ${detailFact('联盟预估佣金', perf.estCommission !== null && perf.estCommission !== undefined ? escapeHtml(formatPrice(perf.estCommission, currency)) : '—')}
+          ${detailFact('联盟买家数', perf.totalBuyers !== null && perf.totalBuyers !== undefined ? escapeHtml(formatNumber(perf.totalBuyers)) : '—')}
+          ${detailFact('联盟新买家', perf.newBuyers !== null && perf.newBuyers !== undefined ? escapeHtml(formatNumber(perf.newBuyers)) : '—')}
           ${detailFact('销售额', perf.amsSales !== null && perf.amsSales !== undefined
             ? escapeHtml(formatPrice(perf.amsSales, currency))
             : (perf.trafficSales !== null && perf.trafficSales !== undefined ? escapeHtml(formatPrice(perf.trafficSales, currency)) : '—'))}
@@ -1030,7 +1040,7 @@
           ${detailFact('联盟成交件数（近30天）', affiliate ? escapeHtml(formatNumber(affiliate.units)) : '—')}
           ${detailFact('联盟品牌佣金（近30天）', affiliate && affiliate.commission !== null ? escapeHtml(formatPrice(affiliate.commission, currency)) : '—')}
         </div>
-        <p class="content-meta product-detail-perf-note">近7天销量 / 订单数来自官方订单接口（全渠道，不含已取消/未付款订单）；累计销量 / 浏览量 / 点赞数来自官方商品扩展信息（get_item_extra_info，平台累计口径）；联盟销量 / 订单 / 点击 / ROI 来自联盟营销（AMS）官方接口；曝光 / 加购 / 转化率来自卖家中心导出。各口径独立，缺失显示「—」。</p>
+        <p class="content-meta product-detail-perf-note">近7天销量 / 订单数来自官方订单接口（全渠道，不含已取消/未付款订单）；累计销量 / 浏览量 / 点赞数来自官方商品扩展信息（get_item_extra_info，平台累计口径）；联盟销量 / 订单 / 点击 / ROI / 预估佣金 / 买家数 / 新买家来自联盟营销（AMS）官方接口 get_product_performance（预估佣金为估算口径，不是结算金额；金额为店铺币种）；曝光 / 加购 / 转化率来自卖家中心导出。各口径独立，缺失显示「—」。</p>
       </section>` : '';
 
     // 商品评价（第三方聚合服务）：官方 Seller API 不提供商品级评价数据。

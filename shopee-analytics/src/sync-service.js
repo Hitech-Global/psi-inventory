@@ -18,7 +18,13 @@ const { fetchShopHealth } = require('./sync-account-health');
 const { fetchShopTraffic, fetchProductTraffic } = require('./sync-business-insights');
 const { fetchVideoOverview, fetchVideoList } = require('./sync-video');
 const { fetchLiveSessions } = require('./sync-livestream');
-const { fetchAmsDay, fetchAmsConversionRange } = require('./sync-ams');
+const {
+  fetchAmsDay, fetchAmsConversionRange,
+  fetchAmsUpdateTime, fetchAmsCampaignKeyMetrics, fetchAmsOpenCampaignPerformance,
+  fetchAmsTargetedCampaignPerformance, fetchAmsOpenCampaignAddedProducts,
+  fetchAmsValidationList, validationReportMonthWindow, fetchAmsValidationReportRange,
+  flattenAmsValidationOrders, fetchAmsProductPerformanceDay,
+} = require('./sync-ams');
 const { localDateRangeEpoch } = require('./backfill-utils');
 const { backfillAffiliateContentCovers } = require('./affiliate-content-cover');
 const { fetchHealthEvents, recordViolationSnapshots, DETAIL_METRIC_IDS } = require('./sync-account-health-events');
@@ -71,6 +77,7 @@ class ShopeeSyncService {
     livestreamRepository,
     affiliateRepository,
     affiliateConversionRepository,
+    affiliateCampaignRepository,
     shopRepository,
   }) {
     this.shopId = shopId;
@@ -88,6 +95,7 @@ class ShopeeSyncService {
     this.livestreamRepository = livestreamRepository;
     this.affiliateRepository = affiliateRepository;
     this.affiliateConversionRepository = affiliateConversionRepository;
+    this.affiliateCampaignRepository = affiliateCampaignRepository;
     this.shopRepository = shopRepository;
   }
 
@@ -1109,6 +1117,228 @@ class ShopeeSyncService {
       shopId: this.shopId, rows,
     });
     return { written, fetched: result.rows.length, totalCount: result.totalCount };
+  }
+
+  /**
+   * AMS 效果数据的最新更新日期（get_performance_data_update_time）。
+   * 返回值写明平台的数据更新到哪一天，页面据此解释「为什么今天还没有数」。
+   */
+  async syncAmsUpdateTime() {
+    const { client, accessToken } = await resolveRole(this.roleClients, 'MARKETING', this.shopId);
+    const result = await fetchAmsUpdateTime({ client, shopId: this.shopId, accessToken });
+    if (this.affiliateCampaignRepository) {
+      await this.affiliateCampaignRepository.upsertUpdateTime({
+        shopId: this.shopId,
+        lastReportDate: result.lastReportDate,
+        raw: result.raw,
+      });
+    }
+    return result;
+  }
+
+  /**
+   * 活动表现：活动关键指标 + 开放推广商品表现 + 定向推广活动表现（逐天）。
+   * ★ 平台的 AMS 数据有 T+N 延迟：还没出数的日子直接跳过，不写 0。
+   */
+  async syncAmsCampaignPerformance({ eventDate, lookbackDays = 1 } = {}) {
+    if (!this.affiliateCampaignRepository) {
+      return { skipped: 'NO_AFFILIATE_CAMPAIGN_REPOSITORY', days: [], notReady: [], errors: [] };
+    }
+    const { client, accessToken } = await resolveRole(this.roleClients, 'MARKETING', this.shopId);
+    const days = [];
+    const notReady = [];
+    const errors = [];
+    let openRows = 0;
+    let targetedRows = 0;
+    for (let offset = 0; offset < Math.max(1, lookbackDays); offset += 1) {
+      const day = offset === 0 ? eventDate : addDaysIso(eventDate, -offset);
+      try {
+        const key = await fetchAmsCampaignKeyMetrics({ client, shopId: this.shopId, accessToken, date: day });
+        if (key.notReadyYet) {
+          notReady.push(day);
+          continue;
+        }
+        await this.affiliateCampaignRepository.upsertCampaignKeyMetrics({
+          shopId: this.shopId,
+          eventDate: day,
+          open: key.value.open,
+          targeted: key.value.targeted,
+          raw: { fetchedDateRange: key.value.fetchedDateRange },
+        });
+      } catch (error) {
+        errors.push({ date: day, step: 'campaign-key-metrics', message: String((error && error.message) || error) });
+        continue;
+      }
+      try {
+        const open = await fetchAmsOpenCampaignPerformance({ client, shopId: this.shopId, accessToken, date: day });
+        if (!open.notReadyYet) {
+          openRows += await this.affiliateCampaignRepository.replaceOpenPerformance({
+            shopId: this.shopId,
+            eventDate: day,
+            rows: open.rows,
+          });
+        }
+      } catch (error) {
+        errors.push({ date: day, step: 'open-campaign-performance', message: String((error && error.message) || error) });
+      }
+      try {
+        const targeted = await fetchAmsTargetedCampaignPerformance({ client, shopId: this.shopId, accessToken, date: day });
+        if (!targeted.notReadyYet) {
+          targetedRows += await this.affiliateCampaignRepository.replaceTargetedPerformance({
+            shopId: this.shopId,
+            eventDate: day,
+            rows: targeted.rows,
+          });
+        }
+      } catch (error) {
+        errors.push({ date: day, step: 'targeted-campaign-performance', message: String((error && error.message) || error) });
+      }
+      days.push(day);
+    }
+    if (!days.length && errors.length) {
+      throw new Error(`AMS 活动表现取数失败：${errors[0].message}`);
+    }
+    return { days, notReady, openRows, targetedRows, errors };
+  }
+
+  /** 已加入开放推广的商品与佣金设置（当前快照，整店替换）。 */
+  async syncAmsOpenCampaignProducts() {
+    if (!this.affiliateCampaignRepository) {
+      return { skipped: 'NO_AFFILIATE_CAMPAIGN_REPOSITORY', items: 0 };
+    }
+    const { client, accessToken } = await resolveRole(this.roleClients, 'MARKETING', this.shopId);
+    const result = await fetchAmsOpenCampaignAddedProducts({ client, shopId: this.shopId, accessToken });
+    const items = await this.affiliateCampaignRepository.replaceOpenCampaignProducts({
+      shopId: this.shopId,
+      rows: result.rows,
+    });
+    return { items, totalCount: result.totalCount, truncated: result.truncated };
+  }
+
+  /**
+   * 一张月度结算账单的订单级对账明细（get_validation_report）。
+   * ★ 查询时间窗是账单月往前两个自然月（见 validationReportMonthWindow）。
+   */
+  async syncAmsValidationReport({ validationId, validationMonth, campaignSource = 'Seller', timezone }) {
+    if (!this.affiliateCampaignRepository) {
+      return { skipped: 'NO_AFFILIATE_CAMPAIGN_REPOSITORY', written: 0 };
+    }
+    if (!timezone) throw new Error('timezone is required for validation report');
+    const window = validationReportMonthWindow(validationMonth);
+    const range = localDateRangeEpoch(window.startDate, window.endDate, timezone);
+    const { client, accessToken } = await resolveRole(this.roleClients, 'MARKETING', this.shopId);
+    try {
+      const report = await fetchAmsValidationReportRange({
+        client,
+        shopId: this.shopId,
+        accessToken,
+        validationId,
+        validationMonth,
+        campaignSource,
+        startTime: range.timeFrom,
+        endTime: range.timeTo,
+      });
+      const lines = flattenAmsValidationOrders(report.orders);
+      const written = await this.affiliateCampaignRepository.replaceValidationReport({
+        shopId: this.shopId,
+        validationId,
+        validationMonth,
+        lines,
+      });
+      await this.affiliateCampaignRepository.markValidationReport({
+        shopId: this.shopId,
+        validationId,
+        status: 'synced',
+        rowCount: written,
+        error: null,
+      });
+      return { written, orders: report.orders.length, totalCount: report.totalCount, truncated: report.truncated };
+    } catch (error) {
+      await this.affiliateCampaignRepository.markValidationReport({
+        shopId: this.shopId,
+        validationId,
+        status: 'failed',
+        error: String((error && error.message) || error),
+      });
+      throw error;
+    }
+  }
+
+  /**
+   * 月度结算账单列表 + 顺带抓几张待抓的对账明细（reportLimit 控制每次抓几张）。
+   */
+  async syncAmsValidation({ timezone, reportLimit = 2, forceReport = false } = {}) {
+    if (!this.affiliateCampaignRepository) {
+      return { skipped: 'NO_AFFILIATE_CAMPAIGN_REPOSITORY', bills: 0, reports: [], errors: [] };
+    }
+    const { client, accessToken } = await resolveRole(this.roleClients, 'MARKETING', this.shopId);
+    const list = await fetchAmsValidationList({ client, shopId: this.shopId, accessToken });
+    const bills = await this.affiliateCampaignRepository.upsertValidationBills({
+      shopId: this.shopId,
+      bills: list.rows,
+    });
+    const pending = await this.affiliateCampaignRepository.listValidationBillsForReport({
+      shopId: this.shopId,
+      limit: reportLimit,
+      force: forceReport,
+    });
+    const reports = [];
+    const errors = [];
+    for (const bill of pending) {
+      try {
+        const result = await this.syncAmsValidationReport({
+          validationId: bill.validationId,
+          validationMonth: bill.validationMonth,
+          campaignSource: bill.campaignSource || 'Seller',
+          timezone,
+        });
+        reports.push({ validationId: bill.validationId, validationMonth: bill.validationMonth, written: result.written });
+      } catch (error) {
+        errors.push({
+          validationId: bill.validationId,
+          validationMonth: bill.validationMonth,
+          message: String((error && error.message) || error),
+        });
+      }
+    }
+    return { bills, reports, errors };
+  }
+
+  /**
+   * 商品经营指标（AMS get_product_performance），逐天写入 shopee_product_performance_daily。
+   * ★ 与 scripts/sync-product-performance.cjs 同一口径，日常同步走这里，避免数据停在某一天。
+   */
+  async syncProductPerformance({ eventDate, lookbackDays = 7 } = {}) {
+    if (!this.productRepository || typeof this.productRepository.upsertPerformanceDaily !== 'function') {
+      return { skipped: 'NO_PRODUCT_PERFORMANCE_WRITER', days: [], notReady: [], errors: [], rows: 0 };
+    }
+    const { client, accessToken } = await resolveRole(this.roleClients, 'MARKETING', this.shopId);
+    const days = [];
+    const notReady = [];
+    const errors = [];
+    let rows = 0;
+    for (let offset = 0; offset < Math.max(1, lookbackDays); offset += 1) {
+      const day = offset === 0 ? eventDate : addDaysIso(eventDate, -offset);
+      try {
+        const result = await fetchAmsProductPerformanceDay({ client, shopId: this.shopId, accessToken, date: day });
+        if (result.notReadyYet) {
+          notReady.push(day);
+          continue;
+        }
+        rows += await this.productRepository.upsertPerformanceDaily({
+          shopId: this.shopId,
+          eventDate: day,
+          rows: result.rows,
+        });
+        days.push(day);
+      } catch (error) {
+        errors.push({ date: day, message: String((error && error.message) || error) });
+      }
+    }
+    if (!days.length && errors.length) {
+      throw new Error(`AMS 商品绩效取数失败：${errors[0].message}`);
+    }
+    return { days, notReady, errors, rows };
   }
 
   /**

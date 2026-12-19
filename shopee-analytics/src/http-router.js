@@ -2884,8 +2884,13 @@ function createShopeeAnalyticsRouter({
       const requested = Number(req.query.limit) > 0 ? Number(req.query.limit) : 0;
       const limitFor = (fallback, cap) => Math.min(requested || fallback, cap);
       // ★ 每张表的条数上限给足，页面在前端翻页；真不够时接口会带回 total 让页面明说被截断。
+      const optionalList = (method, args) => (typeof queryRepository[method] === 'function'
+        ? queryRepository[method](args)
+        : Promise.resolve([]));
       const [videos, videoDaily, sessions, shopLivestreamDaily, affiliateDaily,
-        affiliateContent, affiliatePartners, affiliateConversions, coverage, affiliateContentSnapshot] = await Promise.all([
+        affiliateContent, affiliatePartners, affiliateConversions, coverage, affiliateContentSnapshot,
+        affiliateUpdateTimes, affiliateCampaignMetrics, affiliateOpenCampaignPerformance,
+        affiliateTargetedCampaignPerformance, affiliateOpenCampaignProducts, affiliateValidationBills] = await Promise.all([
         queryRepository.listVideoPerformance({ shopIds: allowed, limit: limitFor(1000, 3000), startDate, endDate }),
         queryRepository.listVideoDaily({ shopIds: allowed, limit: limitFor(1000, 3000), startDate, endDate }),
         queryRepository.listLivestreamSessions({ shopIds: allowed, limit: limitFor(1000, 3000), startDate, endDate }),
@@ -2906,6 +2911,13 @@ function createShopeeAnalyticsRouter({
         typeof queryRepository.getAffiliateContentSnapshot === 'function'
           ? queryRepository.getAffiliateContentSnapshot({ shopIds: allowed, startDate, endDate })
           : Promise.resolve(null),
+        // ★ AMS 其余官方接口的数据：活动表现、开放推广商品、结算账单、平台更新时间。
+        optionalList('listAffiliateUpdateTimes', { shopIds: allowed }),
+        optionalList('listAffiliateCampaignKeyMetrics', { shopIds: allowed, startDate, endDate, limit: limitFor(2000, 5000) }),
+        optionalList('listAffiliateOpenCampaignPerformance', { shopIds: allowed, startDate, endDate, limit: limitFor(2000, 5000) }),
+        optionalList('listAffiliateTargetedCampaignPerformance', { shopIds: allowed, startDate, endDate, limit: limitFor(1000, 3000) }),
+        optionalList('listAffiliateOpenCampaignProducts', { shopIds: allowed }),
+        optionalList('listAffiliateValidationBills', { shopIds: allowed }),
       ]);
       const byId = new Map(shops.map(row => [Number(row.shopId), row]));
       const totalOf = rows => (rows && Number.isFinite(rows.total) ? rows.total : (rows ? rows.length : 0));
@@ -2942,6 +2954,13 @@ function createShopeeAnalyticsRouter({
         affiliateContent: withShop(affiliateContent),
         // ★ 联盟营销订单级转化明细（第一页，含每笔订单的商品明细）。
         affiliateConversions: withShop((affiliateConversions && affiliateConversions.rows) || []),
+        // ★ AMS 其余官方接口数据（活动表现 / 开放推广商品 / 结算账单 / 平台更新时间）。
+        affiliateUpdateTimes: withShop(affiliateUpdateTimes),
+        affiliateCampaignMetrics: withShop(affiliateCampaignMetrics),
+        affiliateOpenCampaignPerformance: withShop(affiliateOpenCampaignPerformance),
+        affiliateTargetedCampaignPerformance: withShop(affiliateTargetedCampaignPerformance),
+        affiliateOpenCampaignProducts: withShop(affiliateOpenCampaignProducts),
+        affiliateValidationBills: withShop(affiliateValidationBills),
         // ★ 内容播放的快照合计（按内容去重），页面顶部「内容播放」用它，不再拿按天的 content_views 相加。
         affiliateContentSnapshot: affiliateContentSnapshot || null,
         affiliatePartners: withShop(affiliatePartners),
@@ -2956,6 +2975,11 @@ function createShopeeAnalyticsRouter({
           affiliateContent: totalOf(affiliateContent),
           affiliatePartners: totalOf(affiliatePartners),
           affiliateConversions: Number(affiliateConversions && affiliateConversions.total) || 0,
+          affiliateCampaignMetrics: totalOf(affiliateCampaignMetrics),
+          affiliateOpenCampaignPerformance: totalOf(affiliateOpenCampaignPerformance),
+          affiliateTargetedCampaignPerformance: totalOf(affiliateTargetedCampaignPerformance),
+          affiliateOpenCampaignProducts: totalOf(affiliateOpenCampaignProducts),
+          affiliateValidationBills: totalOf(affiliateValidationBills),
         },
         dateRange: { startDate, endDate },
         coverage,
@@ -3028,6 +3052,69 @@ function createShopeeAnalyticsRouter({
         pageSize,
         search,
         dateRange: { startDate, endDate },
+        fx: withFx.fx,
+      });
+    } catch (error) { next(error); }
+  });
+
+  /**
+   * 联盟营销 · 月度结算对账明细（AMS get_validation_report）。
+   *
+   * ★ 服务端分页 + 搜索：一张账单几百到上千个订单商品行，不能整表塞进页面。
+   * ★ 权限与 /shop-content 一致：只能看启用且自己有权看的店铺。
+   */
+  router.get('/shop-content/affiliate-validation-report', async (req, res, next) => {
+    try {
+      const shops = await queryRepository.listShops({ activeOnly: true });
+      const shopIdsQuery = req.query.shop_ids
+        ? String(req.query.shop_ids).split(',').map(Number).filter(value => Number.isFinite(value) && value > 0)
+        : null;
+      const requestedShopIds = shopIdsQuery ? new Set(shopIdsQuery) : null;
+      const filtered = shops.filter(row => {
+        if (req.query.country && row.countryCode !== req.query.country) return false;
+        if (req.query.brand && row.brandCode !== req.query.brand) return false;
+        if (req.query.shop_id && Number(row.shopId) !== Number(req.query.shop_id)) return false;
+        if (requestedShopIds && !requestedShopIds.has(Number(row.shopId))) return false;
+        return true;
+      });
+      const visible = !req.auth || !req.auth.enabled || req.auth.role === ROLE_SUPER_ADMIN
+        ? new Set(filtered.map(row => row.shopId))
+        : new Set(req.auth.shopIds);
+      const allowed = filtered.filter(row => visible.has(row.shopId)).map(row => row.shopId);
+      const page = Math.max(1, Math.floor(Number(req.query.page) || 1));
+      const pageSize = Math.min(Math.max(1, Math.floor(Number(req.query.page_size) || 50)), 200);
+      const search = req.query.q ? String(req.query.q).trim().slice(0, 120) : null;
+      const validationId = req.query.validation_id ? String(req.query.validation_id).trim().slice(0, 64) : null;
+      if (typeof queryRepository.listAffiliateValidationReport !== 'function') {
+        throw scopeError('AFFILIATE_VALIDATION_REPORT_UNAVAILABLE', 'Affiliate validation report is unavailable', 503);
+      }
+      const result = await queryRepository.listAffiliateValidationReport({
+        shopIds: allowed,
+        shopId: null,
+        validationId,
+        search,
+        limit: pageSize,
+        offset: (page - 1) * pageSize,
+      });
+      const byId = new Map(shops.map(row => [Number(row.shopId), row]));
+      const rows = (result.rows || []).map(row => {
+        const shop = byId.get(Number(row.shopId)) || {};
+        return {
+          ...row,
+          displayName: shop.displayName || null,
+          countryCode: shop.countryCode || null,
+          brandCode: shop.brandCode || null,
+          currency: shop.currency || null,
+        };
+      });
+      const withFx = attachShopContentCny({ affiliateValidationReport: rows }, await rateMapForOrders());
+      res.json({
+        rows: withFx.affiliateValidationReport,
+        total: Number(result.total) || 0,
+        page,
+        pageSize,
+        search,
+        validationId,
         fx: withFx.fx,
       });
     } catch (error) { next(error); }

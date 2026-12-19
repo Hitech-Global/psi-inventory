@@ -78,6 +78,7 @@ async function runShopSyncCycle({
     videoRepository: runtime.videoRepository,
     livestreamRepository: runtime.livestreamRepository,
     affiliateRepository: runtime.affiliateRepository,
+    affiliateCampaignRepository: runtime.affiliateCampaignRepository,
     shopRepository: runtime.shopRepository,
   });
 
@@ -479,6 +480,24 @@ async function runShopSyncCycle({
         // ★ 顺带补几条内容封面：AMS 不给封面，得从分享页拿（见 affiliate-content-cover.js）。
         //   限条数、失败不影响主同步，历史存量由回填脚本处理。
         await run('affiliate-covers', () => service.syncAffiliateCovers({ limit: 12 }), { required: false });
+        // ★ 以下补齐 AMS 其余官方接口的数据（活动表现 / 开放推广商品 / 结算对账 / 平台更新时间 /
+        //   商品级联盟表现）；一天跑一次就够，避免 hourly 重复消耗配额。
+        if (mode === 'daily') {
+          await run('product-performance', () => service.syncProductPerformance({
+            eventDate: yesterday,
+            lookbackDays: 7,
+          }), { required: false });
+          await run('ams-update-time', () => service.syncAmsUpdateTime(), { required: false });
+          await run('affiliate-campaigns', () => service.syncAmsCampaignPerformance({
+            eventDate: yesterday,
+            lookbackDays: 3,
+          }), { required: false });
+          await run('affiliate-campaign-products', () => service.syncAmsOpenCampaignProducts(), { required: false });
+          await run('affiliate-validation', () => service.syncAmsValidation({
+            timezone: profile.timezone,
+            reportLimit: 2,
+          }), { required: false });
+        }
       }
     } else {
       summary.steps.push({ name: 'affiliate', ok: true, required: false, skipped: 'NO_MARKETING_CLIENT' });

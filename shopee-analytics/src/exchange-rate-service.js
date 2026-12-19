@@ -493,6 +493,29 @@ function attachShopContentCny(result, rateMap) {
       ], row.currency, rateMap, missing);
     }
   }
+  // 联盟营销 · AMS 扩展数据：活动关键指标、开放推广商品表现、定向活动表现。
+  for (const row of result.affiliateCampaignMetrics || []) {
+    attachFieldsCny(row, ['sales', 'commission'], row.currency, rateMap, missing);
+  }
+  for (const row of result.affiliateOpenCampaignPerformance || []) {
+    attachFieldsCny(row, ['sales', 'commission'], row.currency, rateMap, missing);
+  }
+  for (const row of result.affiliateTargetedCampaignPerformance || []) {
+    attachFieldsCny(row, ['sales', 'commission'], row.currency, rateMap, missing);
+  }
+  // AMS 结算账单：在线账单的总额 / 已扣 / 待扣 / AMS 信用抵扣。
+  for (const row of result.affiliateValidationBills || []) {
+    attachFieldsCny(row, [
+      'totalAmount', 'deductedAmount', 'pendingAmount', 'amsCreditDeductedAmount',
+    ], row.currency, rateMap, missing);
+  }
+  // AMS 结算对账明细：订单级与商品级金额。
+  for (const row of result.affiliateValidationReport || []) {
+    attachFieldsCny(row, [
+      'orderBrandCommission', 'price', 'purchaseValue', 'refundAmount',
+      'itemBrandCommission', 'commissionToAffiliate', 'commissionToMcn', 'sellerServiceFee',
+    ], row.currency, rateMap, missing);
+  }
   result.fx = fxMeta(rateMap, missing);
   return result;
 }

@@ -3661,6 +3661,14 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
 #view-content .conversion-items li strong{display:block;font-weight:600;font-size:10.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:480px}
 #view-content #affiliateConversionsPanel .panel-head{flex-wrap:wrap;gap:10px}
 #view-content #affiliateConversionsPanel .panel-actions{flex-wrap:wrap;gap:8px;align-items:center}
+/* 联盟扩展数据：结算账单「查看明细」按钮与对账明细宽表 */
+#view-content .content-validation-table{min-width:2600px}
+#view-content .conversion-item-name{display:inline-flex;flex-direction:column;gap:2px;min-width:150px;max-width:280px;white-space:normal;line-height:1.35}
+#view-content .conversion-item-name strong{font-weight:600;overflow-wrap:anywhere}
+#view-content .affiliate-report-link{padding:2px 8px;font-size:11px;white-space:nowrap}
+#view-content #affiliateValidationPanel .panel-head{flex-wrap:wrap;gap:10px}
+#view-content #affiliateValidationPanel .panel-actions{flex-wrap:wrap;gap:8px;align-items:center}
+#view-content #affiliateValidationBillsPanel .content-table td{vertical-align:top}
 
 /* 内容看板紧凑表格：限制长标题列宽，次要信息单行省略，悬停可查看完整标题。 */
 #view-content .content-table{font-size:11.5px}

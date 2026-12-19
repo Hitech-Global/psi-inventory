@@ -708,6 +708,140 @@
             <button id="contentAffiliateConversionNext" class="ghost" type="button">下一页</button>
           </div>
         </section>
+        <section class="panel content-panel">
+          <div class="panel-head">
+            <div>
+              <h2>活动关键指标</h2>
+              <p>AMS 活动维度的关键指标（get_campaign_key_metrics_performance）：开放推广（open）与定向活动（targeted）每天各一行，含参与达人数、销量、销售额与预估佣金。金额按店铺原币展示并折人民币；预估佣金是平台估算，不是最终结算金额。</p>
+            </div>
+            <div class="panel-actions">
+              <span class="content-meta" id="contentAffiliateCampaignMeta"></span>
+            </div>
+          </div>
+          <div class="table-wrap content-table-wrap">
+            <table class="content-table">
+              <thead id="contentAffiliateCampaignHead"></thead>
+              <tbody id="contentAffiliateCampaignBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+            </table>
+          </div>
+          <div class="panel-actions content-pager">
+            <span id="contentAffiliateCampaignPageSize" class="page-size-host"></span>
+            <button id="contentAffiliateCampaignPrev" class="ghost" type="button">上一页</button>
+            <button id="contentAffiliateCampaignNext" class="ghost" type="button">下一页</button>
+          </div>
+        </section>
+        <section class="panel content-panel">
+          <div class="panel-head">
+            <div>
+              <h2>开放推广商品表现</h2>
+              <p>已加入开放推广活动的商品逐日表现（get_open_campaign_performance）：商品、达人数、销量、销售额与预估佣金。一个商品一天一行，跨天不要直接相加当累计。</p>
+            </div>
+            <div class="panel-actions">
+              <span class="content-meta" id="contentAffiliateOpenPerfMeta"></span>
+            </div>
+          </div>
+          <div class="table-wrap content-table-wrap">
+            <table class="content-table">
+              <thead id="contentAffiliateOpenPerfHead"></thead>
+              <tbody id="contentAffiliateOpenPerfBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+            </table>
+          </div>
+          <div class="panel-actions content-pager">
+            <span id="contentAffiliateOpenPerfPageSize" class="page-size-host"></span>
+            <button id="contentAffiliateOpenPerfPrev" class="ghost" type="button">上一页</button>
+            <button id="contentAffiliateOpenPerfNext" class="ghost" type="button">下一页</button>
+          </div>
+        </section>
+        <section class="panel content-panel">
+          <div class="panel-head">
+            <div>
+              <h2>定向活动表现</h2>
+              <p>定向推广活动逐日表现（get_targeted_campaign_performance）：活动 ID 与名称、达人数、销量、销售额与预估佣金。一个活动一天一行。</p>
+            </div>
+            <div class="panel-actions">
+              <span class="content-meta" id="contentAffiliateTargetedPerfMeta"></span>
+            </div>
+          </div>
+          <div class="table-wrap content-table-wrap">
+            <table class="content-table">
+              <thead id="contentAffiliateTargetedPerfHead"></thead>
+              <tbody id="contentAffiliateTargetedPerfBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+            </table>
+          </div>
+          <div class="panel-actions content-pager">
+            <span id="contentAffiliateTargetedPerfPageSize" class="page-size-host"></span>
+            <button id="contentAffiliateTargetedPerfPrev" class="ghost" type="button">上一页</button>
+            <button id="contentAffiliateTargetedPerfNext" class="ghost" type="button">下一页</button>
+          </div>
+        </section>
+        <section class="panel content-panel">
+          <div class="panel-head">
+            <div>
+              <h2>已加入开放推广商品</h2>
+              <p>当前已加入开放推广活动的商品快照（get_open_campaign_added_product）：所属活动、活动状态、当前佣金率与当日最高佣金率、活动周期与待终止时间、佣金保护名单（鼠标悬停看名单 JSON）。平台活动结束时间常为 2999 年（时间戳 32503651199），页面写成「长期有效」。</p>
+            </div>
+            <div class="panel-actions">
+              <span class="content-meta" id="contentAffiliateCampaignProductMeta"></span>
+            </div>
+          </div>
+          <div class="table-wrap content-table-wrap">
+            <table class="content-table">
+              <thead id="contentAffiliateCampaignProductHead"></thead>
+              <tbody id="contentAffiliateCampaignProductBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+            </table>
+          </div>
+          <div class="panel-actions content-pager">
+            <span id="contentAffiliateCampaignProductPageSize" class="page-size-host"></span>
+            <button id="contentAffiliateCampaignProductPrev" class="ghost" type="button">上一页</button>
+            <button id="contentAffiliateCampaignProductNext" class="ghost" type="button">下一页</button>
+          </div>
+        </section>
+        <section class="panel content-panel" id="affiliateValidationBillsPanel">
+          <div class="panel-head">
+            <div>
+              <h2>月度结算账单</h2>
+              <p>AMS 月度结算账单（get_validation_list）：账单月、账单 ID、来源、在线账单总额 / 已扣 / 待扣 / AMS 信用抵扣金额、账单状态与线下账单。金额为原币与折人民币；支付方式与账单状态是平台原始枚举值。「对账明细」列显示逐单明细的同步状态，点「查看明细」可按该账单过滤下方对账表。</p>
+            </div>
+            <div class="panel-actions">
+              <span class="content-meta" id="contentAffiliateBillMeta"></span>
+            </div>
+          </div>
+          <div class="table-wrap content-table-wrap">
+            <table class="content-table">
+              <thead id="contentAffiliateBillHead"></thead>
+              <tbody id="contentAffiliateBillBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+            </table>
+          </div>
+          <div class="panel-actions content-pager">
+            <span id="contentAffiliateBillPageSize" class="page-size-host"></span>
+            <button id="contentAffiliateBillPrev" class="ghost" type="button">上一页</button>
+            <button id="contentAffiliateBillNext" class="ghost" type="button">下一页</button>
+          </div>
+        </section>
+        <section class="panel content-panel" id="affiliateValidationPanel">
+          <div class="panel-head">
+            <div>
+              <h2>结算对账明细</h2>
+              <p>AMS 结算对账报告（get_validation_report）：逐订单 × 商品行列出核验状态、订单状态、买家状态、下单 / 完成 / 转化时间、达人、渠道、关联 MCN、活动类型与活动 ID、商品 / 规格 / 类目 / 促销、单价、数量、成交额、退款、订单与商品品牌佣金、达人 / MCN 佣金及费率、服务费及费率。服务端分页，支持按订单号 / 达人 / 商品 / 渠道 / 活动搜索。</p>
+            </div>
+            <div class="panel-actions">
+              <button type="button" id="contentValidationReset" class="ghost hidden" title="清除账单过滤，查看全部账单的对账明细">查看全部账单</button>
+              <input type="search" id="contentValidationSearch" class="apps-search content-search" placeholder="搜订单号 / 达人 / 商品 / 渠道 / 活动" aria-label="搜索结算对账明细" />
+              <span class="content-meta" id="contentAffiliateValidationMeta"></span>
+            </div>
+          </div>
+          <div class="table-wrap content-table-wrap">
+            <table class="content-table content-conversion-table content-validation-table">
+              <thead id="contentAffiliateValidationHead"></thead>
+              <tbody id="contentAffiliateValidationBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+            </table>
+          </div>
+          <div class="panel-actions content-pager">
+            <span id="contentAffiliateValidationPageSize" class="page-size-host"></span>
+            <button id="contentAffiliateValidationPrev" class="ghost" type="button">上一页</button>
+            <button id="contentAffiliateValidationNext" class="ghost" type="button">下一页</button>
+          </div>
+        </section>
       </div>
     </section>
 

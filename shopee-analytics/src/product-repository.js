@@ -220,6 +220,42 @@ class ShopeeProductRepository {
       ],
     );
   }
+
+  /**
+   * 商品经营指标（AMS get_product_performance）：按天按商品写入。
+   * ★ 主键 (shop_id, item_id, event_date)，同一天重抓覆盖更新。
+   */
+  async upsertPerformanceDaily({ shopId, eventDate, rows }) {
+    let written = 0;
+    for (const row of rows || []) {
+      if (!row || row.itemId == null) continue;
+      await this.pool.query(
+        `INSERT INTO shopee_product_performance_daily
+           (shop_id, item_id, event_date, sales, items_sold, orders, clicks,
+            est_commission, roi, total_buyers, new_buyers, raw_json, synced_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,now())
+         ON CONFLICT (shop_id, item_id, event_date) DO UPDATE SET
+           sales = EXCLUDED.sales,
+           items_sold = EXCLUDED.items_sold,
+           orders = EXCLUDED.orders,
+           clicks = EXCLUDED.clicks,
+           est_commission = EXCLUDED.est_commission,
+           roi = EXCLUDED.roi,
+           total_buyers = EXCLUDED.total_buyers,
+           new_buyers = EXCLUDED.new_buyers,
+           raw_json = EXCLUDED.raw_json,
+           synced_at = now()`,
+        [
+          shopId, row.itemId, eventDate,
+          row.sales, row.itemsSold, row.orders, row.clicks,
+          row.commission, row.roi, row.totalBuyers, row.newBuyers,
+          JSON.stringify(row.raw || row),
+        ],
+      );
+      written += 1;
+    }
+    return written;
+  }
 }
 
 module.exports = {

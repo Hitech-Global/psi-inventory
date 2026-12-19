@@ -12,6 +12,7 @@ const {
 } = require('./shop-timezone');
 const { describeShopCurrency, resolveShopCurrency } = require('./shop-currency');
 const { productMediaFields } = require('./shopee-product-media');
+const { ShopeeAffiliateCampaignRepository } = require('./affiliate-campaign-repository');
 
 function nullableNumber(value) {
   return value === null || value === undefined ? null : Number(value);
@@ -202,6 +203,42 @@ class ShopeeQueryRepository {
   constructor({ pool }) {
     if (!pool || typeof pool.query !== 'function') throw new Error('pg pool/query adapter is required');
     this.pool = pool;
+  }
+
+  /** AMS 扩展数据（活动表现 / 开放推广商品 / 结算账单与对账明细 / 平台更新时间）。 */
+  affiliateCampaignRepository() {
+    if (!this._affiliateCampaignRepository) {
+      this._affiliateCampaignRepository = new ShopeeAffiliateCampaignRepository({ pool: this.pool });
+    }
+    return this._affiliateCampaignRepository;
+  }
+
+  async listAffiliateUpdateTimes(options = {}) {
+    return this.affiliateCampaignRepository().listUpdateTimes(options);
+  }
+
+  async listAffiliateCampaignKeyMetrics(options = {}) {
+    return this.affiliateCampaignRepository().listCampaignKeyMetrics(options);
+  }
+
+  async listAffiliateOpenCampaignPerformance(options = {}) {
+    return this.affiliateCampaignRepository().listOpenCampaignPerformance(options);
+  }
+
+  async listAffiliateTargetedCampaignPerformance(options = {}) {
+    return this.affiliateCampaignRepository().listTargetedCampaignPerformance(options);
+  }
+
+  async listAffiliateOpenCampaignProducts(options = {}) {
+    return this.affiliateCampaignRepository().listOpenCampaignProducts(options);
+  }
+
+  async listAffiliateValidationBills(options = {}) {
+    return this.affiliateCampaignRepository().listValidationBills(options);
+  }
+
+  async listAffiliateValidationReport(options = {}) {
+    return this.affiliateCampaignRepository().listValidationReport(options);
   }
 
   async listShops({ activeOnly = true } = {}) {

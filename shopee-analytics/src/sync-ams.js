@@ -351,6 +351,400 @@ async function fetchAmsConversionRange({ client, shopId, accessToken, startDate,
   return { rows, totalCount, hasMore, truncated: hasMore && pageNo > maxPages };
 }
 
+/**
+ * 平台效果数据的最新日期（get_performance_data_update_time）。
+ *
+ * ★ 这个接口只认 marker_type=AmsMarker；不传会答 "invalid marker type"。
+ *   返回的 last_report_date 是 AMS 面板数据最新更新到哪一天 ——
+ *   所有 AMS 绩效查询的 end_date 都不能晚于这一天。
+ */
+async function fetchAmsUpdateTime({ client, shopId, accessToken }) {
+  const payload = await client.shopRequest({
+    path: ENDPOINTS.amsPerformanceUpdateTime.path,
+    shopId,
+    accessToken,
+    method: ENDPOINTS.amsPerformanceUpdateTime.method,
+    query: { marker_type: 'AmsMarker' },
+  });
+  const response = unwrap(payload);
+  return {
+    lastReportDate: response.last_report_date ? String(response.last_report_date).slice(0, 10) : null,
+    raw: payload,
+  };
+}
+
+/**
+ * 活动关键指标（get_campaign_key_metrics_performance）：
+ * 开放推广与定向推广两组汇总，按天取。
+ */
+async function fetchAmsCampaignKeyMetrics({ client, shopId, accessToken, date }) {
+  const query = performanceQuery({ periodType: 'Day', startDate: date, endDate: date });
+  try {
+    const payload = await client.shopRequest({
+      path: ENDPOINTS.amsCampaignKeyMetrics.path,
+      shopId,
+      accessToken,
+      method: ENDPOINTS.amsCampaignKeyMetrics.method,
+      query,
+    });
+    return { notReadyYet: false, payload, value: normalizeCampaignKeyMetrics(payload, date) };
+  } catch (error) {
+    if (isDataNotReadyYet(error)) return { notReadyYet: true, payload: null, value: null };
+    throw error;
+  }
+}
+
+function normalizeCampaignKeyMetrics(payload, date) {
+  const response = unwrap(payload);
+  const pick = row => ({
+    affiliates: numberOrNull(row && row.affiliates),
+    itemsSold: numberOrNull(row && row.items_sold),
+    sales: numberOrNull(row && row.sales),
+    commission: numberOrNull(row && row.est_commission),
+  });
+  return {
+    date,
+    open: pick(response.open_campaign_key_metrics),
+    targeted: pick(response.targeted_campaign_key_metrics),
+    fetchedDateRange: response.fetched_date_range || null,
+    raw: response,
+  };
+}
+
+/** 开放推广（get_open_campaign_performance）：每个商品一行，按天翻完所有页。 */
+async function fetchAmsOpenCampaignPerformance({ client, shopId, accessToken, date }) {
+  const baseQuery = performanceQuery({ periodType: 'Day', startDate: date, endDate: date });
+  try {
+    const pages = await fetchAmsPages({
+      client, shopId, accessToken,
+      path: ENDPOINTS.amsOpenCampaignPerformance.path,
+      method: ENDPOINTS.amsOpenCampaignPerformance.method,
+      baseQuery,
+    });
+    return {
+      notReadyYet: false,
+      rows: pages.rows.map(row => ({
+        itemId: numberOrNull(row.item_id),
+        itemName: row.item_name == null ? null : String(row.item_name),
+        affiliates: numberOrNull(row.affiliates),
+        itemSold: numberOrNull(row.item_sold),
+        sales: numberOrNull(row.sales),
+        commission: numberOrNull(row.est_commission),
+        raw: row,
+      })),
+      totalCount: pages.totalCount,
+      truncated: pages.truncated,
+    };
+  } catch (error) {
+    if (isDataNotReadyYet(error)) return { notReadyYet: true, rows: [], totalCount: null, truncated: false };
+    throw error;
+  }
+}
+
+/** 定向推广（get_targeted_campaign_performance）：每个活动一行，按天翻完所有页。 */
+async function fetchAmsTargetedCampaignPerformance({ client, shopId, accessToken, date }) {
+  const baseQuery = performanceQuery({ periodType: 'Day', startDate: date, endDate: date });
+  try {
+    const pages = await fetchAmsPages({
+      client, shopId, accessToken,
+      path: ENDPOINTS.amsTargetedCampaignPerformance.path,
+      method: ENDPOINTS.amsTargetedCampaignPerformance.method,
+      baseQuery,
+    });
+    return {
+      notReadyYet: false,
+      rows: pages.rows.map(row => ({
+        campaignId: numberOrNull(row.campaign_id),
+        campaignName: row.campaign_name == null ? null : String(row.campaign_name),
+        affiliates: numberOrNull(row.affiliates),
+        itemSold: numberOrNull(row.item_sold),
+        sales: numberOrNull(row.sales),
+        commission: numberOrNull(row.est_commission),
+        raw: row,
+      })),
+      totalCount: pages.totalCount,
+      truncated: pages.truncated,
+    };
+  } catch (error) {
+    if (isDataNotReadyYet(error)) return { notReadyYet: true, rows: [], totalCount: null, truncated: false };
+    throw error;
+  }
+}
+
+/**
+ * 已加入开放推广的商品（get_open_campaign_added_product）。
+ *
+ * ★ 分页用游标（cursor），不是 page_no：实测传 page_no=2 拿回的还是第一页；
+ *   首次请求返回 cursor，后续请求带 cursor 翻下一页，直到 has_more=false。
+ */
+async function fetchAmsOpenCampaignAddedProducts({ client, shopId, accessToken, pageSize = 20, maxPages = 200 }) {
+  const rows = [];
+  let cursor = null;
+  let totalCount = null;
+  let hasMore = false;
+  let pages = 0;
+  for (; pages < maxPages; pages += 1) {
+    const query = cursor
+      ? { cursor, page_size: pageSize }
+      : { page_no: 1, page_size: pageSize };
+    const payload = await client.shopRequest({
+      path: ENDPOINTS.amsOpenCampaignAddedProduct.path,
+      shopId,
+      accessToken,
+      method: ENDPOINTS.amsOpenCampaignAddedProduct.method,
+      query,
+    });
+    const response = unwrap(payload);
+    const list = Array.isArray(response.item_list) ? response.item_list : [];
+    rows.push(...list);
+    if (response.total_count !== undefined && response.total_count !== null && Number.isFinite(Number(response.total_count))) {
+      totalCount = Number(response.total_count);
+    }
+    hasMore = response.has_more === true && Boolean(response.cursor);
+    cursor = response.cursor || null;
+    if (!hasMore || !list.length || !cursor) break;
+  }
+  return {
+    rows: rows.map(row => ({
+      itemId: numberOrNull(row.item_id),
+      itemName: row.item_name == null ? null : String(row.item_name),
+      campaignId: numberOrNull(row.campaign_id),
+      campaignStatus: row.campaign_status == null ? null : String(row.campaign_status),
+      commissionRate: numberOrNull(row.commission_rate),
+      maxCommissionRateCurrentDay: numberOrNull(row.max_commission_rate_current_day),
+      periodStartTime: toUnixSeconds(row.period_start_time),
+      periodEndTime: toUnixSeconds(row.period_end_time),
+      pendingTerminatedTime: toUnixSeconds(row.pending_terminated_time),
+      commissionProtectionList: Array.isArray(row.commission_protection_list) ? row.commission_protection_list : [],
+      raw: row,
+    })),
+    totalCount: totalCount != null ? totalCount : rows.length,
+    truncated: hasMore && pages >= maxPages,
+  };
+}
+
+/** 月度结算账单列表（get_validation_list）：返回全部账单，没有分页。 */
+async function fetchAmsValidationList({ client, shopId, accessToken }) {
+  const payload = await client.shopRequest({
+    path: ENDPOINTS.amsValidationList.path,
+    shopId,
+    accessToken,
+    method: ENDPOINTS.amsValidationList.method,
+    query: {},
+  });
+  const response = unwrap(payload);
+  const list = Array.isArray(response.validation_list) ? response.validation_list : [];
+  return {
+    rows: list.map(bill => {
+      const online = bill && typeof bill.online_bill === 'object' && bill.online_bill ? bill.online_bill : {};
+      return {
+        validationId: String(bill.validation_id),
+        validationMonth: Number(bill.validation_month) || null,
+        paymentMethod: numberOrNull(bill.payment_method),
+        campaignSource: bill.campaign_source == null ? null : String(bill.campaign_source),
+        totalAmount: numberOrNull(online.total_amount),
+        deductedAmount: numberOrNull(online.deducted_amount),
+        pendingAmount: numberOrNull(online.pending_amount),
+        billStatus: numberOrNull(online.bill_status),
+        amsCreditDeductedAmount: numberOrNull(online.ams_credit_deducted_amount),
+        offlineBills: Array.isArray(bill.offline_bills) ? bill.offline_bills : [],
+        onlineBillRaw: online,
+        raw: bill,
+      };
+    }),
+    raw: payload,
+  };
+}
+
+/**
+ * 对账账单的可查询订单时间窗口。
+ *
+ * ★ 实测（2026-12）：validation_month=202611 的账单，订单时间
+ *   2026-09-01 ~ 2026-10-31 可以通过；8 月答 too early、11 月答 too late。
+ *   也就是账单月往前数两个自然月（M-2 月 1 日 ~ M-1 月最后一天）。
+ */
+function validationReportMonthWindow(validationMonth) {
+  const month = Number(validationMonth);
+  if (!Number.isInteger(month) || month < 197001) throw new Error('validationMonth is invalid');
+  const year = Math.floor(month / 100);
+  const mon = month % 100;
+  if (mon < 1 || mon > 12) throw new Error('validationMonth is invalid');
+  const startIdx = year * 12 + (mon - 1) - 2;
+  const startYear = Math.floor(startIdx / 12);
+  const startMon = (startIdx % 12) + 1;
+  const startDate = `${startYear}-${String(startMon).padStart(2, '0')}-01`;
+  // end = month-1 的最后一天 = month 的第 0 天。
+  const endDateObj = new Date(Date.UTC(year, mon - 1, 0));
+  const endDate = `${endDateObj.getUTCFullYear()}-${String(endDateObj.getUTCMonth() + 1).padStart(2, '0')}-${String(endDateObj.getUTCDate()).padStart(2, '0')}`;
+  return { startDate, endDate };
+}
+
+/** 对账明细单页（get_validation_report）。 */
+async function fetchAmsValidationReport({
+  client, shopId, accessToken,
+  validationId, validationMonth, campaignSource = 'Seller',
+  startTime, endTime, pageNo = 1, pageSize = 100,
+}) {
+  const payload = await client.shopRequest({
+    path: ENDPOINTS.amsValidationReport.path,
+    shopId,
+    accessToken,
+    method: ENDPOINTS.amsValidationReport.method,
+    query: {
+      validation_id: validationId,
+      validation_month: validationMonth,
+      campaign_source: campaignSource,
+      place_order_time_start: startTime,
+      place_order_time_end: endTime,
+      page_no: pageNo,
+      page_size: pageSize,
+    },
+  });
+  const response = unwrap(payload);
+  return {
+    rows: Array.isArray(response.list) ? response.list : [],
+    totalCount: Number(response.total_count) || 0,
+    hasMore: response.has_more === true,
+    raw: payload,
+  };
+}
+
+/** 对账明细翻完所有页（每页 100 条，上限防失控）。 */
+async function fetchAmsValidationReportRange({
+  client, shopId, accessToken,
+  validationId, validationMonth, campaignSource = 'Seller',
+  startTime, endTime, pageSize = 100, maxPages = 200,
+}) {
+  const orders = [];
+  let totalCount = null;
+  let pageNo = 1;
+  let hasMore = false;
+  for (; pageNo <= maxPages; pageNo += 1) {
+    const page = await fetchAmsValidationReport({
+      client, shopId, accessToken,
+      validationId, validationMonth, campaignSource,
+      startTime, endTime, pageNo, pageSize,
+    });
+    orders.push(...page.rows);
+    if (page.totalCount) totalCount = page.totalCount;
+    hasMore = page.hasMore;
+    if (!hasMore || !page.rows.length) break;
+  }
+  return {
+    orders,
+    totalCount: totalCount != null ? totalCount : orders.length,
+    truncated: hasMore && pageNo > maxPages,
+  };
+}
+
+/**
+ * 对账明细的订单 → 商品行摊平。
+ * 一条明细行的主键是（订单号, 行号）；一笔订单里多个商品各占一行，行号按平台数组顺序从 1 开始。
+ */
+function flattenAmsValidationOrders(orders) {
+  const lines = [];
+  for (const order of orders || []) {
+    const items = Array.isArray(order && order.items) ? order.items : [];
+    const orderFields = {
+      orderSn: order.order_sn == null ? null : String(order.order_sn),
+      orderStatus: order.order_status == null ? null : String(order.order_status),
+      verifiedStatus: order.verified_status == null ? null : String(order.verified_status),
+      placeOrderTime: order.place_order_time == null ? null : String(order.place_order_time),
+      orderCompletedTime: order.order_completed_time == null ? null : String(order.order_completed_time),
+      conversionCompletedTime: order.conversion_completed_time == null ? null : String(order.conversion_completed_time),
+      affiliateId: numberOrNull(order.affiliate_id),
+      affiliateName: order.affiliate_name == null ? null : String(order.affiliate_name),
+      affiliateUsername: order.affiliate_username == null ? null : String(order.affiliate_username),
+      linkedMcn: order.linked_mcn == null ? null : String(order.linked_mcn),
+      orderBrandCommission: numberOrNull(order.order_brand_commission),
+      channel: order.channel == null ? null : String(order.channel),
+      orderType: order.order_type == null ? null : String(order.order_type),
+      buyerStatus: order.buyer_status == null ? null : String(order.buyer_status),
+      campaignPartner: order.campaign_partner == null ? null : String(order.campaign_partner),
+    };
+    if (!items.length) {
+      lines.push({ ...orderFields, lineNo: 1, item: null, raw: order });
+      continue;
+    }
+    items.forEach((item, index) => {
+      lines.push({
+        ...orderFields,
+        lineNo: index + 1,
+        item: {
+          itemId: numberOrNull(item && item.item_id),
+          itemName: item && item.item_name != null ? String(item.item_name) : null,
+          modelId: numberOrNull(item && item.model_id),
+          l1CategoryId: numberOrNull(item && item.l1_category_id),
+          l2CategoryId: numberOrNull(item && item.l2_category_id),
+          l3CategoryId: numberOrNull(item && item.l3_category_id),
+          promotionId: item && item.promotion_id != null ? String(item.promotion_id) : null,
+          price: numberOrNull(item && item.price),
+          qty: numberOrNull(item && item.qty),
+          sellerCampaignType: item && item.seller_campaign_type != null ? String(item.seller_campaign_type) : null,
+          attrCampaignId: numberOrNull(item && item.attr_campaign_id),
+          purchaseValue: numberOrNull(item && item.purchase_value),
+          refundAmount: numberOrNull(item && item.refund_amount),
+          itemBrandCommission: numberOrNull(item && item.item_brand_commission),
+          commissionRateToAffiliate: item && item.item_brand_commission_rate_to_affiliate != null ? String(item.item_brand_commission_rate_to_affiliate) : null,
+          commissionToAffiliate: numberOrNull(item && item.item_brand_commission_to_affiliate),
+          commissionRateToMcn: item && item.item_brand_commission_rate_to_mcn != null ? String(item.item_brand_commission_rate_to_mcn) : null,
+          commissionToMcn: numberOrNull(item && item.item_brand_commission_to_mcn),
+          sellerServiceFeeRate: item && item.seller_service_fee_rate != null ? String(item.seller_service_fee_rate) : null,
+          sellerServiceFee: numberOrNull(item && item.seller_service_fee),
+          raw: item || {},
+        },
+      });
+    });
+  }
+  return lines;
+}
+
+/**
+ * 商品经营指标（get_product_performance）：一天的全部商品。
+ * ★ 字段与 scripts/sync-product-performance.cjs 相同，供日常同步复用。
+ */
+async function fetchAmsProductPerformanceDay({ client, shopId, accessToken, date }) {
+  const base = performanceQuery({ periodType: 'Day', startDate: date, endDate: date });
+  const rows = [];
+  let pageNo = 1;
+  let hasMore = false;
+  for (; pageNo <= 50; pageNo += 1) {
+    let payload;
+    try {
+      payload = await client.shopRequest({
+        path: ENDPOINTS.amsProductPerformance.path,
+        shopId,
+        accessToken,
+        method: ENDPOINTS.amsProductPerformance.method,
+        query: { ...base, page_no: pageNo, page_size: 20 },
+      });
+    } catch (error) {
+      if (isDataNotReadyYet(error)) return { notReadyYet: true, rows: [] };
+      throw error;
+    }
+    const response = unwrap(payload);
+    const list = Array.isArray(response.list) ? response.list : [];
+    for (const row of list) {
+      rows.push({
+        itemId: numberOrNull(row.item_id),
+        itemName: row.item_name == null ? null : String(row.item_name),
+        sales: numberOrNull(row.sales),
+        itemsSold: numberOrNull(row.items_sold),
+        orders: numberOrNull(row.orders),
+        clicks: numberOrNull(row.clicks),
+        commission: numberOrNull(row.est_commission),
+        roi: numberOrNull(row.roi),
+        totalBuyers: numberOrNull(row.total_buyers),
+        newBuyers: numberOrNull(row.new_buyers),
+        raw: row,
+      });
+    }
+    hasMore = response.has_more === true;
+    if (!hasMore || !list.length) break;
+  }
+  return { notReadyYet: false, rows, truncated: hasMore && pageNo > 50 };
+}
+
 module.exports = {
   unwrap,
   numberOrNull,
@@ -365,4 +759,16 @@ module.exports = {
   fetchAmsDay,
   fetchAmsConversion,
   fetchAmsConversionRange,
+  fetchAmsUpdateTime,
+  fetchAmsCampaignKeyMetrics,
+  normalizeCampaignKeyMetrics,
+  fetchAmsOpenCampaignPerformance,
+  fetchAmsTargetedCampaignPerformance,
+  fetchAmsOpenCampaignAddedProducts,
+  fetchAmsValidationList,
+  validationReportMonthWindow,
+  fetchAmsValidationReport,
+  fetchAmsValidationReportRange,
+  flattenAmsValidationOrders,
+  fetchAmsProductPerformanceDay,
 };
