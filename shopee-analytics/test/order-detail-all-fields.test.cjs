@@ -260,6 +260,8 @@ test('★ 弹窗把新增字段全部渲染出来', async () => {
   assert.match(html, /-72\.91 MYR/);
   assert.match(html, /Refund Amount - Return Refund After Order Completed/);
   assert.match(html, /租期 \/ 分期信息/);
+  assert.match(html, /分期方案：3 期/, '真分期按可读文本展示');
+  assert.ok(!/instalment_plan&quot;: &quot;3x/.test(html), '分期不再渲染成 JSON 大框');
   assert.match(html, /custom_struct/);
   assert.match(html, /&quot;foo&quot;: &quot;bar&quot;/);
   assert.match(html, /商品级售后与附加费用/);
@@ -269,4 +271,36 @@ test('★ 弹窗把新增字段全部渲染出来', async () => {
   assert.match(html, /product_location_id=LOC-9/);
   assert.match(html, /package_number=PKG-9/);
   assert.match(html, /operator_name=SPX-ID/);
+});
+
+test('★ 无意义的分期占位（N/A、1x）不展示分期块', async () => {
+  for (const plan of ['1x', 'N/A']) {
+    const escrow = {
+      ...ESCROW,
+      order_income: { ...ESCROW.order_income, tenure_info_list: [{ instalment_plan: plan }] },
+    };
+    const detail = attachDetailCny(buildOrderDetail({
+      order: ORDER, dbItems: DB_ITEMS, escrow, detail: DETAIL,
+      fetchedAt: '2026-12-19T01:30:00.000Z',
+    }), { IDR: 2500 });
+    const nodes = {};
+    const document = {
+      querySelector(selector) {
+        if (!nodes[selector]) nodes[selector] = makeNode();
+        return nodes[selector];
+      },
+      addEventListener() {}, createElement() { return makeNode(); }, body: makeNode(),
+    };
+    const win = { addEventListener() {} };
+    win.window = win;
+    const sandbox = {
+      window: win, document, console, URLSearchParams,
+      fetch: async () => ({ ok: true, status: 200, json: async () => detail }),
+    };
+    vm.createContext(sandbox);
+    vm.runInContext(source, sandbox, { filename: 'shop-orders-ui-v1.js' });
+    await win.ShopeeOrders.openOrderDetail(1520133690, '261212NY113753', 'Netac Indonesia Official');
+    const html = nodes['#orderDetailBody'].innerHTML;
+    assert.ok(!html.includes('租期 / 分期信息'), `${plan} 是占位值，不应展示分期块`);
+  }
 });

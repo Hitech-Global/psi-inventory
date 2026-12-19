@@ -1112,15 +1112,33 @@
     }
     const tenure = data.tenureInfoList;
     if (Array.isArray(tenure) && tenure.length) {
-      const meaningful = tenure.some(row => row && Object.values(row).some(value => (
-        !isMissing(value) && String(value).trim().toUpperCase() !== 'N/A'
-      )));
-      if (meaningful) {
-        blocks.push(`<div class="order-detail-structured">
-            <div class="order-detail-structured-title">租期 / 分期信息（tenure_info_list）</div>
-            <pre class="order-detail-json">${esc(JSON.stringify(tenure, null, 2))}</pre>
+      // 租期 / 分期信息：N/A 和 1x（不分期）是无业务含义的占位值，不展示；
+      // 真分期按可读文本列出，不再渲染成整块 JSON 大框。
+      const meaningfulRows = tenure.filter(row => row && typeof row === 'object' && Object.entries(row).some(([key, value]) => {
+        if (isMissing(value)) return false;
+        const text = String(value).trim().toUpperCase();
+        if (text === 'N/A') return false;
+        if (key === 'instalment_plan' && /^1\s*X$/.test(text)) return false;
+        return true;
+      }));
+      meaningfulRows.forEach((row, index) => {
+        const text = Object.entries(row)
+          .filter(([, value]) => !isMissing(value))
+          .map(([key, value]) => {
+            const raw = String(value).trim();
+            if (key === 'instalment_plan') {
+              const match = /^(\d+)\s*X$/i.exec(raw);
+              return `分期方案：${match ? `${match[1]} 期` : raw}`;
+            }
+            return `${key}：${raw}`;
+          })
+          .join(' · ');
+        const keyTag = index === 0 ? '<span class="order-fee-key">tenure_info_list</span>' : '';
+        blocks.push(`<div class="order-detail-row">
+            <span class="order-detail-row-label">租期 / 分期信息${keyTag}</span>
+            <span class="order-detail-row-value">${esc(text)}</span>
           </div>`);
-      }
+      });
     }
     for (const extra of data.structuredExtras || []) {
       if (!extra || !extra.key) continue;
