@@ -130,6 +130,30 @@ const FEE_LABELS = Object.freeze({
   discount_from_voucher_seller: '卖家券抵扣',
   discount_from_voucher_shopee: '平台券抵扣',
   ams_commission_fee: 'AMS 联盟佣金',
+  // 订单详情可选字段（业务字段；个人 / 支付敏感字段仍然不取）
+  actual_shipping_fee_confirmed: '实际运费已确认',
+  goods_to_declare: '申报商品信息',
+  split_up: '拆单信息',
+  dropshipper: '代发货信息',
+  buyer_user_id: '买家用户 ID',
+  // 买家支付明细（buyer_payment_info）里补充翻译
+  ads_voucher_discount: '广告券折扣',
+  buyer_instant_fee: '即时支付手续费',
+  discount_pix: '买家 Pix 折扣',
+  is_paid_by_credit_card: '信用卡支付',
+  lvg_sales_tax_adjustment: 'LVG 销售税调整',
+  merchant_subtotal: '商家商品小计',
+  seller_borne_discount_pix: '卖家承担 Pix 折扣',
+  shipping_fee: '运费',
+  shipping_fee_sst_amount: '运费 SST 税额',
+  shopee_borne_discount_pix: '平台承担 Pix 折扣',
+  shopee_coins_redeemed: '平台金币抵扣',
+  shopee_voucher: '平台券',
+  shopeevip_subtotal: 'ShopeeVIP 商品小计',
+  total_tax_and_fees_amount: '税费合计',
+  trade_in_bonus: '以旧换新补贴',
+  trade_in_discount: '以旧换新折扣',
+  vat: 'VAT',
 });
 
 /** 分组顺序。每组只列核心字段；其余非空的平台字段进「其他平台字段」。 */
@@ -296,6 +320,39 @@ function itemKey(item) {
   return `${item.item_id ?? item.itemId ?? 0}:${item.model_id ?? item.modelId ?? 0}`;
 }
 
+/** 商品级已单独展示的字段 —— 其余标量字段统一收进 otherFields，保证不丢。 */
+const ITEM_KNOWN_KEYS = new Set([
+  'item_id', 'model_id', 'item_sku', 'model_sku', 'item_name', 'model_name',
+  'quantity_purchased', 'original_price', 'selling_price', 'discounted_price',
+  'updated_discounted_price', 'seller_discount', 'shopee_discount',
+  'discount_from_voucher_seller', 'discount_from_voucher_shopee', 'ams_commission_fee',
+  'activity_type', 'promotion_list', 'seller_order_processing_fee', 'discount_from_coin',
+  'bcrs_deposit', 'buyer_paid_extended_warranty', 'installation_fee_paid_by_buyer',
+  'line_item_id', 'is_main_item', 'returned_qty', 'return_requested_qty', 'cancelled_qty',
+  'weight', 'promotion_type', 'image_info', 'model_original_price', 'model_discounted_price',
+  'model_quantity_purchased', 'order_item_id', 'main_item',
+]);
+
+function collectItemExtras(raw, income) {
+  const out = [];
+  const seen = new Set();
+  for (const [scope, source] of [['order_income', income || {}], ['order_item', raw || {}]]) {
+    for (const [key, value] of Object.entries(source)) {
+      if (ITEM_KNOWN_KEYS.has(key) || seen.has(key)) continue;
+      if (value === null || value === undefined || value === '' || typeof value === 'object') continue;
+      seen.add(key);
+      out.push({ key, label: labelFor(key), scope, value });
+    }
+  }
+  return out;
+}
+
+function numericOrNull(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
 /**
  * 商品明细：把库里已同步的 order item 与结算明细的商品级费用按
  * (item_id, model_id) 对齐。库里那部分来自 get_order_detail，
@@ -332,6 +389,23 @@ function buildItemRows(dbItems, incomeItems) {
       voucherShopee: income?.discount_from_voucher_shopee ?? null,
       amsCommission: income?.ams_commission_fee ?? null,
       activityType: income?.activity_type || db.promotion_type || '',
+      // ★ 平台已返回但以前没展示的商品级字段：
+      //   售后/取消件数、重量、促销活动、逐项附加费用。
+      returnedQty: numericOrNull(raw.returned_qty),
+      returnRequestedQty: numericOrNull(raw.return_requested_qty),
+      cancelledQty: numericOrNull(raw.cancelled_qty),
+      weight: numericOrNull(raw.weight),
+      promotionList: Array.isArray(income?.promotion_list)
+        ? income.promotion_list
+        : (Array.isArray(raw.promotion_list) ? raw.promotion_list : []),
+      sellerOrderProcessingFee: income?.seller_order_processing_fee ?? null,
+      discountFromCoin: income?.discount_from_coin ?? null,
+      bcrsDeposit: income?.bcrs_deposit ?? null,
+      buyerPaidExtendedWarranty: income?.buyer_paid_extended_warranty ?? null,
+      installationFeePaidByBuyer: income?.installation_fee_paid_by_buyer ?? null,
+      lineItemId: income?.line_item_id ?? raw.line_item_id ?? null,
+      isMainItem: income?.is_main_item ?? null,
+      otherFields: collectItemExtras(raw, income),
       hasIncome: Boolean(income),
     });
   }
@@ -355,6 +429,19 @@ function buildItemRows(dbItems, incomeItems) {
       voucherShopee: income.discount_from_voucher_shopee ?? null,
       amsCommission: income.ams_commission_fee ?? null,
       activityType: income.activity_type || '',
+      returnedQty: numericOrNull(income.returned_qty),
+      returnRequestedQty: numericOrNull(income.return_requested_qty),
+      cancelledQty: numericOrNull(income.cancelled_qty),
+      weight: numericOrNull(income.weight),
+      promotionList: Array.isArray(income.promotion_list) ? income.promotion_list : [],
+      sellerOrderProcessingFee: income.seller_order_processing_fee ?? null,
+      discountFromCoin: income.discount_from_coin ?? null,
+      bcrsDeposit: income.bcrs_deposit ?? null,
+      buyerPaidExtendedWarranty: income.buyer_paid_extended_warranty ?? null,
+      installationFeePaidByBuyer: income.installation_fee_paid_by_buyer ?? null,
+      lineItemId: income.line_item_id ?? null,
+      isMainItem: income.is_main_item ?? null,
+      otherFields: collectItemExtras({}, income),
       hasIncome: true,
     });
   }
@@ -372,6 +459,21 @@ function buildItemRows(dbItems, incomeItems) {
  * @param {object} detail get_order_detail 返回的那一行
  * @returns {{carrier: string, packages: object[]}}
  */
+function collectOtherScalars(source, knownKeys) {
+  const out = [];
+  for (const [key, value] of Object.entries(source || {})) {
+    if (knownKeys.has(key)) continue;
+    if (value === null || value === undefined || value === '' || typeof value === 'object') continue;
+    out.push({ key, label: labelFor(key), value: String(value) });
+  }
+  return out;
+}
+const PACKAGE_KNOWN_KEYS = new Set([
+  'shipping_carrier', 'service_code', 'tracking_number', 'ship_out_date',
+  'arrive_by_date', 'package_status', 'logistics_info',
+]);
+const TRACK_KNOWN_KEYS = new Set(['shipping_status', 'logistics_description', 'update_time']);
+
 function buildLogistics(detail) {
   const row = detail || {};
   const packages = Array.isArray(row.package_list) ? row.package_list : [];
@@ -387,14 +489,45 @@ function buildLogistics(detail) {
         shipOutDate: info.ship_out_date || '',
         arriveByDate: info.arrive_by_date || '',
         packageStatus: info.package_status || '',
+        extras: collectOtherScalars(info, PACKAGE_KNOWN_KEYS),
         tracks: tracks.map(track => ({
           status: (track && track.shipping_status) || '',
           description: (track && track.logistics_description) || '',
           updateTime: (track && track.update_time) || null,
+          extras: collectOtherScalars(track, TRACK_KNOWN_KEYS),
         })),
       };
     }),
   };
+}
+
+/**
+ * 平台返回的结构化字段（对象 / 数组）里，凡是没被专门区块接住的，
+ * 都原样收进来，前端用只读 JSON 块展示 —— 不丢平台给的任何一项。
+ */
+const HANDLED_INCOME_STRUCTURED = new Set([
+  'items', 'order_adjustment', 'tenure_info_list', 'seller_voucher_code',
+]);
+const HANDLED_BUYER_STRUCTURED = new Set(['buyer_payment_methods_list']);
+const HANDLED_ESCROW_TOP = new Set([
+  'order_sn', 'order_income', 'buyer_payment_info', 'buyer_user_name', 'return_order_sn_list',
+]);
+
+function buildStructuredExtras(escrow, income, buyerInfo) {
+  const out = [];
+  for (const [key, value] of Object.entries(income || {})) {
+    if (!isStructured(value) || HANDLED_INCOME_STRUCTURED.has(key)) continue;
+    out.push({ key, label: labelFor(key), scope: 'order_income', value });
+  }
+  for (const [key, value] of Object.entries(buyerInfo || {})) {
+    if (!isStructured(value) || HANDLED_BUYER_STRUCTURED.has(key)) continue;
+    out.push({ key, label: labelFor(key), scope: 'buyer_payment_info', value });
+  }
+  for (const [key, value] of Object.entries(escrow || {})) {
+    if (!isStructured(value) || HANDLED_ESCROW_TOP.has(key)) continue;
+    out.push({ key, label: labelFor(key), scope: 'escrow', value });
+  }
+  return out;
 }
 
 /**
@@ -408,6 +541,16 @@ function buildOrderDetail({ order, dbItems, escrow, detail, fetchedAt, feeReason
   const buyerInfo = escrow && escrow.buyer_payment_info ? escrow.buyer_payment_info : null;
   const detailRow = detail || {};
   const feeOk = Boolean(income);
+
+  const returnOrderSnList = Array.isArray(escrow && escrow.return_order_sn_list)
+    ? escrow.return_order_sn_list.filter(Boolean).map(String)
+    : [];
+  const buyerPaymentMethods = Array.isArray(buyerInfo && buyerInfo.buyer_payment_methods_list)
+    ? buyerInfo.buyer_payment_methods_list.filter(Boolean).map(String)
+    : [];
+  const sellerVoucherCodes = Array.isArray(income && income.seller_voucher_code)
+    ? income.seller_voucher_code.filter(Boolean).map(String)
+    : [];
 
   return {
     orderSn: order ? order.order_sn : null,
@@ -427,16 +570,44 @@ function buildOrderDetail({ order, dbItems, escrow, detail, fetchedAt, feeReason
     // ★ 物流、买家留言、取消信息 —— 订单详情页要照着后台的样子显示，
     //   这几项后台也有。取不到就是取不到（页面会写「未同步」）。
     logistics: buildLogistics(detailRow),
-    buyerNote: detailRow.note || null,
+    // 留言：订单详情接口的 note 为空时，用订单列表存档里的 message_to_seller 兜底。
+    buyerNote: detailRow.note || raw.message_to_seller || null,
+    messageToSeller: raw.message_to_seller || null,
     buyerNoteUpdatedAt: detailRow.note_update_time || null,
     // 买家名：订单详情接口给的 buyer_username 更准（escrow 里那个是结算侧的名字）。
     buyerUserName: detailRow.buyer_username || (escrow && escrow.buyer_user_name ? escrow.buyer_user_name : null),
+    buyerUserId: detailRow.buyer_user_id ?? null,
     pickupDoneTime: detailRow.pickup_done_time || null,
     fulfillmentFlag: detailRow.fulfillment_flag || null,
     payTime: detailRow.pay_time || null,
     cancelReason: detailRow.cancel_reason || null,
     cancelBy: detailRow.cancel_by || null,
     buyerCancelReason: detailRow.buyer_cancel_reason || null,
+    // ★ 订单列表存档里已有、以前弹窗没摆出来的业务字段。
+    shipByDate: raw.ship_by_date ?? null,
+    daysToShip: raw.days_to_ship ?? null,
+    returnRequestDueDate: raw.return_request_due_date ?? null,
+    bookingSn: raw.booking_sn || null,
+    isModifying: raw.is_modifying ?? null,
+    canFullCancelOrder: raw.can_full_cancel_order ?? null,
+    canPartialCancelOrder: raw.can_partial_cancel_order ?? null,
+    itemReplacementEnabled: raw.item_replacement_enabled ?? null,
+    isBuyerShopCollection: raw.is_buyer_shop_collection ?? null,
+    hotListingOrder: raw.hot_listing_order ?? null,
+    buyerPreferenceForPartialCancellation: raw.buyer_preference_for_partial_cancellation ?? null,
+    advancePackage: raw.advance_package ?? null,
+    // ★ 订单详情可选字段（只取业务字段；个人 / 支付敏感字段不取）。
+    actualShippingFeeConfirmed: detailRow.actual_shipping_fee_confirmed ?? null,
+    goodsToDeclare: detailRow.goods_to_declare ?? null,
+    splitUp: detailRow.split_up ?? null,
+    dropshipper: detailRow.dropshipper ?? null,
+    // ★ 结算明细里的结构化数据，以前被 buildFeeGroups 当「非标量」跳过。
+    returnOrderSnList,
+    buyerPaymentMethods,
+    sellerVoucherCodes,
+    orderAdjustment: income?.order_adjustment ?? null,
+    tenureInfoList: income?.tenure_info_list ?? null,
+    structuredExtras: buildStructuredExtras(escrow, income, buyerInfo),
     // ★ 收货地址**故意不给** —— 那是个人资料，不是订单的业务信息。
     //   页面上要写明「未采集」，不能让读者以为平台没返回。
     recipientAddressOmitted: true,

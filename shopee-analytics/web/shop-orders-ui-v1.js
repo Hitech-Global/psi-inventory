@@ -444,6 +444,59 @@
     return `${date.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
   }
 
+  /** 平台原值可能是布尔 / 字符串 / 对象 —— 一律只读展示，不丢字段。 */
+  function boolText(value) {
+    if (value === null || value === undefined || value === '') return '';
+    return value === true || value === 'true' || value === 1 || value === '1' ? '是' : '否';
+  }
+
+  function flagOn(value) {
+    return value === true || value === 'true' || value === 1 || value === '1';
+  }
+
+  function renderAnyValue(value) {
+    if (isMissing(value)) return '—';
+    if (typeof value === 'boolean') return value ? '是' : '否';
+    if (typeof value === 'string' || typeof value === 'number') return esc(String(value));
+    if (Array.isArray(value)) {
+      const text = value.map(entry => (entry && typeof entry === 'object' ? JSON.stringify(entry) : String(entry))).join('、');
+      return text ? esc(text) : '—';
+    }
+    return `<pre class="order-detail-json">${esc(JSON.stringify(value, null, 2))}</pre>`;
+  }
+
+  function promotionText(list) {
+    if (!Array.isArray(list) || !list.length) return '';
+    return list.map(entry => {
+      if (entry && typeof entry === 'object') {
+        const type = entry.promotion_type ?? entry.promotionType ?? entry.activity_type ?? '';
+        const id = entry.promotion_id ?? entry.promotionId ?? entry.activity_id ?? '';
+        return [type, id ? `#${id}` : ''].filter(Boolean).join(' ');
+      }
+      return String(entry || '');
+    }).filter(Boolean).join('、');
+  }
+
+  function extraFieldsText(list) {
+    if (!Array.isArray(list) || !list.length) return '—';
+    return list.map(entry => {
+      if (!entry || !entry.key) return '';
+      const name = entry.label && entry.label !== entry.key ? `${entry.label}(${entry.key})` : entry.key;
+      const value = entry.value && typeof entry.value === 'object' ? JSON.stringify(entry.value) : String(entry.value ?? '');
+      return `${name}=${value}`;
+    }).filter(Boolean).join('；') || '—';
+  }
+
+  function itemMetaHtml(item) {
+    const tags = [];
+    if (Number(item.returnedQty) > 0) tags.push(`已退 ${esc(formatNumber(item.returnedQty))}`);
+    if (Number(item.returnRequestedQty) > 0) tags.push(`退货申请 ${esc(formatNumber(item.returnRequestedQty))}`);
+    if (Number(item.cancelledQty) > 0) tags.push(`取消 ${esc(formatNumber(item.cancelledQty))}`);
+    if (!isMissing(item.weight) && Number(item.weight) > 0) tags.push(`重量 ${esc(formatFeeMoney(item.weight))}`);
+    if (!tags.length) return '';
+    return `<span class="order-detail-item-meta">${tags.map(tag => `<span class="order-detail-meta-tag">${tag}</span>`).join('')}</span>`;
+  }
+
   /**
    * 费用明细专用格式化。
    * ★ 订单列表的 formatMoney 会四舍五入到整数（IDR 大额没问题），
@@ -614,6 +667,78 @@
         <span class="order-detail-row-label">更新时间</span>
         <span class="order-detail-row-value">${esc(formatUnixDateTime(data.updateTime))}</span>
       </div>`);
+    // ★ 订单列表存档里已有、以前弹窗没摆出来的字段 —— 有值就照实显示。
+    if (!isMissing(data.bookingSn)) {
+      rows.push(`<div class="order-detail-row">
+          <span class="order-detail-row-label">预约单号</span>
+          <span class="order-detail-row-value">${esc(data.bookingSn)}</span>
+        </div>`);
+    }
+    const shipBits = [];
+    if (!isMissing(data.shipByDate)) shipBits.push(formatUnixDateTime(data.shipByDate));
+    if (!isMissing(data.daysToShip)) shipBits.push(`备货 ${esc(plainCell(data.daysToShip))} 天`);
+    if (shipBits.length) {
+      rows.push(`<div class="order-detail-row">
+          <span class="order-detail-row-label">出货时限</span>
+          <span class="order-detail-row-value">${esc(shipBits.join(' · '))}</span>
+        </div>`);
+    }
+    if (!isMissing(data.returnRequestDueDate)) {
+      rows.push(`<div class="order-detail-row">
+          <span class="order-detail-row-label">退货申请截止</span>
+          <span class="order-detail-row-value">${esc(formatUnixDateTime(data.returnRequestDueDate))}</span>
+        </div>`);
+    }
+    if (!isMissing(data.actualShippingFeeConfirmed)) {
+      rows.push(`<div class="order-detail-row">
+          <span class="order-detail-row-label">实际运费确认</span>
+          <span class="order-detail-row-value">${esc(boolText(data.actualShippingFeeConfirmed))}</span>
+        </div>`);
+    }
+    if (!isMissing(data.goodsToDeclare)) {
+      rows.push(`<div class="order-detail-row">
+          <span class="order-detail-row-label">申报商品信息</span>
+          <span class="order-detail-row-value">${renderAnyValue(data.goodsToDeclare)}</span>
+        </div>`);
+    }
+    if (!isMissing(data.splitUp)) {
+      rows.push(`<div class="order-detail-row">
+          <span class="order-detail-row-label">拆单信息</span>
+          <span class="order-detail-row-value">${renderAnyValue(data.splitUp)}</span>
+        </div>`);
+    }
+    if (!isMissing(data.dropshipper)) {
+      rows.push(`<div class="order-detail-row">
+          <span class="order-detail-row-label">代发货信息</span>
+          <span class="order-detail-row-value">${renderAnyValue(data.dropshipper)}</span>
+        </div>`);
+    }
+    if (!isMissing(data.buyerUserId)) {
+      rows.push(`<div class="order-detail-row">
+          <span class="order-detail-row-label">买家用户 ID</span>
+          <span class="order-detail-row-value">${esc(String(data.buyerUserId))}</span>
+        </div>`);
+    }
+    if (Array.isArray(data.returnOrderSnList) && data.returnOrderSnList.length) {
+      rows.push(`<div class="order-detail-row">
+          <span class="order-detail-row-label">关联退货单</span>
+          <span class="order-detail-row-value">${esc(data.returnOrderSnList.join('、'))}</span>
+        </div>`);
+    }
+    const flagBits = [];
+    if (flagOn(data.isModifying)) flagBits.push('修改中');
+    if (flagOn(data.canFullCancelOrder)) flagBits.push('可整单取消');
+    if (flagOn(data.canPartialCancelOrder)) flagBits.push('可部分取消');
+    if (flagOn(data.itemReplacementEnabled)) flagBits.push('支持换货');
+    if (flagOn(data.isBuyerShopCollection)) flagBits.push('买家收藏店铺单');
+    if (flagOn(data.hotListingOrder)) flagBits.push('Hot Listing');
+    if (flagOn(data.advancePackage)) flagBits.push('预包装');
+    if (flagBits.length) {
+      rows.push(`<div class="order-detail-row">
+          <span class="order-detail-row-label">平台标记</span>
+          <span class="order-detail-row-value">${esc(flagBits.join(' · '))}</span>
+        </div>`);
+    }
 
     // ★ 下面这些字段后端早就返回了，但弹窗一直没渲染 ——
     //   它们都在订单详情接口里，这里按平台原值摆出来；平台没给就写「—」，不猜。
@@ -683,6 +808,7 @@
              <strong>${esc(track.status || '轨迹更新')}</strong>
              ${track.description ? `<span>${esc(track.description)}</span>` : ''}
              ${track.updateTime ? `<small>${esc(formatUnixDateTime(track.updateTime))}</small>` : ''}
+             ${Array.isArray(track.extras) && track.extras.length ? `<small>${esc(extraFieldsText(track.extras))}</small>` : ''}
            </li>`
         )).join('');
         return `<li class="order-detail-package">
@@ -691,6 +817,7 @@
               ${parts.length ? `<span>${esc(parts.join(' · '))}</span>` : ''}
             </div>
             ${dates ? `<div class="order-detail-package-dates">${esc(dates)}</div>` : ''}
+            ${Array.isArray(pkg.extras) && pkg.extras.length ? `<div class="order-detail-package-dates">其他：${esc(extraFieldsText(pkg.extras))}</div>` : ''}
             ${tracks ? `<ul class="order-detail-tracks">${tracks}</ul>` : ''}
           </li>`;
       }).join('');
@@ -719,18 +846,24 @@
       </section>`;
   }
 
-  /** 买家留言。 */
+  /** 买家留言：订单详情 note 为空时用订单列表存档 message_to_seller 兜底。 */
   function renderBuyerNote(data) {
-    const note = (data.buyerNote || '').trim();
-    const body = note
-      ? esc(note)
-      : '<span class="order-detail-line-empty">买家没有留言，或平台未同步。</span>';
+    const note = String(data.buyerNote || '').trim();
+    const fromList = String(data.messageToSeller || '').trim();
+    let body;
+    if (note) body = esc(note);
+    else if (fromList) body = esc(fromList);
+    else body = '<span class="order-detail-line-empty">买家没有留言，或平台未同步。</span>';
+    const extra = note && fromList && note !== fromList
+      ? `<p class="order-detail-note-extra">订单列表留言（message_to_seller）：${esc(fromList)}</p>`
+      : '';
     const updated = data.buyerNoteUpdatedAt
       ? `<small class="order-detail-note-time">${esc(formatUnixDateTime(data.buyerNoteUpdatedAt))}</small>`
       : '';
     return `<section class="order-detail-card">
         <div class="order-detail-card-title">买家留言</div>
         <p class="order-detail-note-body">${body}</p>
+        ${extra}
         ${updated}
       </section>`;
   }
@@ -755,7 +888,7 @@
       : '');
     const rows = items.map(item => (
       `<tr>
-         <td><div class="order-detail-item">${thumb(item)}<div class="order-detail-item-text"><strong title="${esc(item.name)}">${esc(item.name)}</strong>${item.modelName ? `<small>${esc(item.modelName)}</small>` : ''}</div></div></td>
+         <td><div class="order-detail-item">${thumb(item)}<div class="order-detail-item-text"><strong title="${esc(item.name)}">${esc(item.name)}</strong>${item.modelName ? `<small>${esc(item.modelName)}</small>` : ''}${itemMetaHtml(item)}</div></div></td>
          <td class="num">${moneyCell(item.discountedPrice, currency, item.discountedPriceCny)}</td>
          <td class="num">${esc(plainCell(item.quantity))}</td>
        </tr>`
@@ -770,6 +903,75 @@
           <tbody>${rows}</tbody>
         </table>
       </div>`;
+  }
+
+  /** 商品级附加字段：售后/取消件数、重量、逐项附加费用、促销活动。 */
+  function renderItemExtras(items, currency) {
+    if (!items.length) return '';
+    const rows = items.map(item => (
+      `<tr>
+         <td><div class="order-detail-item-text"><strong title="${esc(item.name)}">${esc(item.name)}</strong>${item.modelSku || item.itemSku ? `<small>${esc(item.modelSku || item.itemSku)}</small>` : ''}</div></td>
+         <td class="num">${esc(plainCell(item.returnedQty))}</td>
+         <td class="num">${esc(plainCell(item.returnRequestedQty))}</td>
+         <td class="num">${esc(plainCell(item.cancelledQty))}</td>
+         <td class="num">${esc(plainCell(item.weight))}</td>
+         <td class="num">${moneyCell(item.sellerOrderProcessingFee, currency, item.sellerOrderProcessingFeeCny)}</td>
+         <td class="num">${moneyCell(item.discountFromCoin, currency, item.discountFromCoinCny)}</td>
+         <td class="num">${moneyCell(item.bcrsDeposit, currency, item.bcrsDepositCny)}</td>
+         <td class="num">${moneyCell(item.buyerPaidExtendedWarranty, currency, item.buyerPaidExtendedWarrantyCny)}</td>
+         <td class="num">${moneyCell(item.installationFeePaidByBuyer, currency, item.installationFeePaidByBuyerCny)}</td>
+         <td>${esc(promotionText(item.promotionList) || '—')}</td>
+         <td class="mono">${esc(isMissing(item.lineItemId) ? '—' : String(item.lineItemId))}</td>
+         <td>${isMissing(item.isMainItem) ? '—' : (flagOn(item.isMainItem) ? '是' : '否')}</td>
+         <td>${esc(extraFieldsText(item.otherFields))}</td>
+       </tr>`
+    )).join('');
+    return `<div class="order-detail-section-title">商品级售后与附加费用（平台原始字段）</div>
+      <div class="order-detail-table-wrap">
+        <table class="order-detail-subtable" data-no-sort>
+          <thead><tr>
+            <th scope="col" data-no-sort>商品 / SKU</th>
+            <th scope="col" data-no-sort class="num">已退</th>
+            <th scope="col" data-no-sort class="num">退货申请</th>
+            <th scope="col" data-no-sort class="num">取消</th>
+            <th scope="col" data-no-sort class="num">重量</th>
+            <th scope="col" data-no-sort class="num">订单处理费</th>
+            <th scope="col" data-no-sort class="num">金币抵扣</th>
+            <th scope="col" data-no-sort class="num">BCRS 押金</th>
+            <th scope="col" data-no-sort class="num">延保费用</th>
+            <th scope="col" data-no-sort class="num">安装费</th>
+            <th scope="col" data-no-sort>促销活动</th>
+            <th scope="col" data-no-sort>行项目 ID</th>
+            <th scope="col" data-no-sort>主商品</th>
+            <th scope="col" data-no-sort>其他平台字段</th>
+          </tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>`;
+  }
+
+  /** 订单调整明细（escrow 的 order_adjustment 数组）。 */
+  function renderAdjustmentEntries(entries) {
+    const list = Array.isArray(entries) ? entries : (entries && typeof entries === 'object' ? [entries] : []);
+    if (!list.length) return '';
+    const known = new Set(['date', 'amount', 'currency', 'adjustment_reason']);
+    const lines = list.map(entry => {
+      if (!entry || typeof entry !== 'object') return '';
+      const bits = [];
+      if (!isMissing(entry.date)) bits.push(formatUnixDateTime(entry.date));
+      if (!isMissing(entry.amount)) bits.push(`${formatFeeMoney(entry.amount)}${entry.currency ? ` ${entry.currency}` : ''}`);
+      for (const [key, value] of Object.entries(entry)) {
+        if (known.has(key) || isMissing(value)) continue;
+        bits.push(`${key}: ${typeof value === 'object' ? JSON.stringify(value) : value}`);
+      }
+      if (entry.adjustment_reason) bits.push(String(entry.adjustment_reason));
+      if (!bits.length) return '';
+      return `<div class="order-detail-line">
+          <span class="order-detail-line-label">调整记录<span class="order-fee-key">order_adjustment</span></span>
+          <span class="order-detail-line-value">${esc(bits.join(' · '))}</span>
+        </div>`;
+    }).filter(Boolean);
+    return lines.length ? `<h4 class="order-detail-section-title">调整记录明细</h4><div class="order-detail-lines">${lines.join('')}</div>` : '';
   }
 
   /** 付款信息：商品表 + 费用明细（后台那一大块）。 */
@@ -809,7 +1011,7 @@
     }
     const extraFeeCount = extraFeeGroups.reduce((sum, group) => sum + group.rows.length, 0);
     const extraFeeBlock = extraFeeCount
-      ? `<details class="order-detail-more order-detail-fee-extra">
+      ? `<details class="order-detail-more order-detail-fee-extra" open>
           <summary>其余平台费用字段（${esc(String(extraFeeCount))} 项：商品成本、运费补贴、各类券、税费、保障、分期等）</summary>
           ${extraFeeGroups.map(group => renderFeeLineList(group.rows, currency, { title: group.label })).join('')}
         </details>`
@@ -833,19 +1035,20 @@
         ${feeBlock}
         ${extraFeeBlock}
         <details class="order-detail-more">
-          <summary>完整商品明细（逐项价格、折扣与佣金）</summary>
+          <summary>完整商品明细（逐项价格、折扣、佣金、售后与附加费用）</summary>
           ${renderItems(data.items || [], currency)}
+          ${renderItemExtras(data.items || [], currency)}
         </details>
       </section>`;
   }
 
-  /** 订单调整：平台给了调整金额才显示。 */
+  /** 订单调整：平台给了调整金额或调整明细才显示。 */
   function renderOrderAdjustment(data, currency) {
     const rows = flattenFeeRows(data.feeGroups || []);
     const picked = pickFeeRows(rows, ['total_adjustment_amount', 'seller_return_refund', 'drc_adjustable_refund']);
-    const body = picked.length
-      ? renderFeeLineList(picked, currency)
-      : '<p class="order-detail-line-empty">平台没有返回调整记录。</p>';
+    let body = picked.length ? renderFeeLineList(picked, currency) : '';
+    body += renderAdjustmentEntries(data.orderAdjustment);
+    if (!body) body = '<p class="order-detail-line-empty">平台没有返回调整记录。</p>';
     return `<section class="order-detail-card">
         <div class="order-detail-card-title">订单调整</div>
         ${body}
@@ -881,6 +1084,9 @@
     const method = data.paymentMethod
       ? `<div class="order-detail-line"><span class="order-detail-line-label">支付方式</span><span class="order-detail-line-value">${esc(data.paymentMethod)}</span></div>`
       : '';
+    const methods = Array.isArray(data.buyerPaymentMethods) && data.buyerPaymentMethods.length
+      ? `<div class="order-detail-line"><span class="order-detail-line-label">支付方式列表<span class="order-fee-key">buyer_payment_methods_list</span></span><span class="order-detail-line-value">${esc(data.buyerPaymentMethods.join('、'))}</span></div>`
+      : '';
     const block = data.feeStatus && data.feeStatus.ok
       ? renderFeeLineList(pickFeeRows(rows, buyerKeys), currency, {
         highlight: totalValue === null ? null : formatFeeMoney(totalValue, currency),
@@ -890,7 +1096,45 @@
     return `<section class="order-detail-card">
         <div class="order-detail-card-title">买家付款</div>
         ${method}
+        ${methods}
         ${block}
+      </section>`;
+  }
+
+  /** 平台返回但没被专门区块接住的结构化字段（对象 / 数组）——原样展示。 */
+  function renderStructuredExtras(data) {
+    const blocks = [];
+    if (Array.isArray(data.sellerVoucherCodes) && data.sellerVoucherCodes.length) {
+      blocks.push(`<div class="order-detail-row">
+          <span class="order-detail-row-label">卖家券码</span>
+          <span class="order-detail-row-value">${esc(data.sellerVoucherCodes.join('、'))}</span>
+        </div>`);
+    }
+    const tenure = data.tenureInfoList;
+    if (Array.isArray(tenure) && tenure.length) {
+      const meaningful = tenure.some(row => row && Object.values(row).some(value => (
+        !isMissing(value) && String(value).trim().toUpperCase() !== 'N/A'
+      )));
+      if (meaningful) {
+        blocks.push(`<div class="order-detail-structured">
+            <div class="order-detail-structured-title">租期 / 分期信息（tenure_info_list）</div>
+            <pre class="order-detail-json">${esc(JSON.stringify(tenure, null, 2))}</pre>
+          </div>`);
+      }
+    }
+    for (const extra of data.structuredExtras || []) {
+      if (!extra || !extra.key) continue;
+      const title = extra.label && extra.label !== extra.key ? `${extra.label}（${extra.key}）` : extra.key;
+      const scope = extra.scope ? ` · ${extra.scope}` : '';
+      blocks.push(`<div class="order-detail-structured">
+          <div class="order-detail-structured-title">${esc(title + scope)}</div>
+          <pre class="order-detail-json">${esc(JSON.stringify(extra.value, null, 2))}</pre>
+        </div>`);
+    }
+    if (!blocks.length) return '';
+    return `<section class="order-detail-card">
+        <div class="order-detail-card-title">平台其他结构化字段</div>
+        ${blocks.join('')}
       </section>`;
   }
 
@@ -925,6 +1169,7 @@
     html += renderOrderAdjustment(data, currency);
     html += renderFinalAmount(data, currency);
     html += renderBuyerPayment(data, currency);
+    html += renderStructuredExtras(data);
 
     // ★ 后台那一页上有「取消订单」「写备注」「订单历史」这类东西 ——
     //   本系统是只读的，不提供改单的操作，也没有订单历史的存档，

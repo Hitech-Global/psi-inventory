@@ -36,6 +36,9 @@ const DETAIL_FIELDS = [
   // 支付与取消：付款时间、取消原因与取消方
   'pay_time', 'cancel_reason', 'cancel_by', 'buyer_cancel_reason',
   'buyer_username',
+  // 业务补充字段：实际运费是否确认、申报商品信息、拆单、代发货、买家用户 ID
+  'actual_shipping_fee_confirmed', 'goods_to_declare', 'split_up',
+  'dropshipper', 'buyer_user_id',
   // ★ recipient_address（收货地址）**仍然不取** ——
   //   那是个人资料，不是订单的业务信息。页面上会写明为什么没有这一栏。
 ].join(',');

@@ -179,6 +179,8 @@ function attachDetailCny(detail, rateMap) {
     const keys = [
       'originalPrice', 'sellingPrice', 'discountedPrice', 'sellerDiscount',
       'shopeeDiscount', 'voucherSeller', 'voucherShopee', 'amsCommission', 'quantity',
+      'sellerOrderProcessingFee', 'discountFromCoin', 'bcrsDeposit',
+      'buyerPaidExtendedWarranty', 'installationFeePaidByBuyer',
     ];
     for (const key of keys) {
       if (item[key] === undefined || item[key] === null) continue;
