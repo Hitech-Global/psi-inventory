@@ -581,14 +581,27 @@
       const metaParts = [];
       if (starNum !== null) metaParts.push(`${starNum.toFixed(0)} 星`);
       if (modelName) metaParts.push(modelName);
+      const extraModelNames = (Array.isArray(c.modelIds) ? c.modelIds : [])
+        .filter(id => String(id) !== String(c.modelId))
+        .map(id => modelNameById.get(String(id)) || `规格 ${id}`);
+      if (extraModelNames.length) metaParts.push(`适用 ${extraModelNames.join(' / ')}`);
       if (c.createdAt) metaParts.push(String(c.createdAt).slice(0, 10));
       if (c.orderSn) metaParts.push(`订单 ${c.orderSn}`);
       if (c.hidden === true) metaParts.push('已隐藏');
+      if (c.editable) metaParts.push(c.editable === 'EDITABLE' ? '可编辑' : String(c.editable));
       const imageList = Array.isArray(c.images) ? c.images.filter(url => typeof url === 'string' && url) : [];
       const videoList = Array.isArray(c.videos) ? c.videos.filter(url => typeof url === 'string' && url) : [];
       const imagesHtml = imageList.map(url => `<a href="${escapeHtml(url)}" target="_blank" rel="noopener"><img src="${escapeHtml(url)}" loading="lazy" alt="评论图片"></a>`).join('');
       const videosHtml = videoList.map((url, idx) => `<a class="comment-video comment-video-link" href="${escapeHtml(url)}" target="_blank" rel="noopener">▶ 视频 ${idx + 1}</a>`).join('');
       const media = (imagesHtml || videosHtml) ? `<div class="comment-media">${imagesHtml}${videosHtml}</div>` : '';
+      const reply = c.reply && c.reply.text
+        ? `<div class="comment-reply">
+            <span class="comment-reply-tag">商家回复</span>
+            <span class="comment-reply-text">${escapeHtml(c.reply.text)}</span>
+            ${c.reply.createdAt ? `<small class="comment-meta">${escapeHtml(formatTime(Date.parse(c.reply.createdAt) / 1000))}</small>` : ''}
+            ${c.reply.hidden === true ? '<small class="comment-meta">已隐藏</small>' : ''}
+          </div>`
+        : '';
       return `<div class="comment-item">
         <div class="comment-head">
           <span class="comment-buyer">${escapeHtml(maskBuyerName(c.buyerUsername))}</span>
@@ -597,6 +610,7 @@
         </div>
         ${c.comment && String(c.comment).trim() ? `<div class="comment-text">${escapeHtml(c.comment)}</div>` : '<div class="comment-text comment-empty">买家未填写文字评价</div>'}
         ${media}
+        ${reply}
       </div>`;
     }).join('');
     const pager = pages > 1 ? `
@@ -772,6 +786,10 @@
       ? `${escapeHtml(formatPrice(inflated.inflatedPrice, inflated.currency || currency))}`
         + (inflated.currentPrice !== null && inflated.currentPrice !== undefined
           ? ` <small class="content-sub">现价 ${escapeHtml(formatPrice(inflated.currentPrice, inflated.currency || currency))}</small>` : '')
+        + (inflated.inflatedOriginalPrice !== null && inflated.inflatedOriginalPrice !== undefined
+          ? ` <small class="content-sub">原价划线 ${escapeHtml(formatPrice(inflated.inflatedOriginalPrice, inflated.currency || currency))}</small>` : '')
+        + (inflated.originalPrice !== null && inflated.originalPrice !== undefined
+          ? ` <small class="content-sub">原价 ${escapeHtml(formatPrice(inflated.originalPrice, inflated.currency || currency))}</small>` : '')
       : '—';
     const breakdown = item.stockBreakdown;
     const breakdownHtml = breakdown ? [
@@ -950,7 +968,7 @@
       <section class="product-detail-section">
         <h3>商品属性 <span class="content-meta">${attrs.length} 项</span></h3>
         <dl class="product-detail-attrs">${attrs.map(attr =>
-          `<div class="product-detail-attr"><dt>${escapeHtml(attr.name)}</dt><dd>${escapeHtml(attr.value)}</dd></div>`).join('')}</dl>
+          `<div class="product-detail-attr"><dt>${escapeHtml(attr.name)}${attr.attributeId !== null && attr.attributeId !== undefined ? ` <small class="content-sub">ID ${escapeHtml(String(attr.attributeId))}</small>` : ''}${attr.mandatory === true ? ' <small class="content-sub">必填</small>' : ''}</dt><dd>${escapeHtml(attr.value)}</dd></div>`).join('')}</dl>
       </section>` : '';
 
     // 描述：按原文顺序渲染段落 + 图片（连续图片并排成一组，点击看原图）
@@ -1002,7 +1020,7 @@
               ${entry.includePickup === true ? '<span class="product-detail-logistic-tag is-info">上门取件</span>' : ''}
             </div>
             <div class="content-meta product-detail-logistic-meta">
-              ${entry.logisticId !== null && entry.logisticId !== undefined ? `物流 ID ${escapeHtml(String(entry.logisticId))} · ` : ''}预估运费 ${entry.estimatedShippingFee !== null && entry.estimatedShippingFee !== undefined ? escapeHtml(formatPrice(entry.estimatedShippingFee, currency)) : '—'}
+              ${entry.logisticId !== null && entry.logisticId !== undefined ? `物流 ID ${escapeHtml(String(entry.logisticId))} · ` : ''}${entry.sizeId !== null && entry.sizeId !== undefined ? `尺寸模板 ID ${escapeHtml(String(entry.sizeId))} · ` : ''}预估运费 ${entry.estimatedShippingFee !== null && entry.estimatedShippingFee !== undefined ? escapeHtml(formatPrice(entry.estimatedShippingFee, currency)) : '—'}
             </div>
           </div>`).join('')}</div>
       </section>` : '';
@@ -1052,6 +1070,9 @@
           ${detailFact('卖家中心销售额', factMoney(perf.trafficSales))}
           ${detailFact('卖家中心订单数', factNum(perf.trafficOrders))}
           ${detailFact('卖家中心买家数', factNum(perf.trafficBuyers))}
+          ${detailFact('卖家中心销量·下单（件）', factNum(perf.trafficUnitsPlaced))}
+          ${detailFact('卖家中心销售额·下单', factMoney(perf.trafficSalesPlaced))}
+          ${detailFact('卖家中心买家数·下单', factNum(perf.trafficBuyersPlaced))}
           ${detailFact('独立曝光量', factNum(perf.uniqueImpressions))}
           ${detailFact('独立点击量', factNum(perf.uniqueClicks))}
           ${detailFact('搜索点击', factNum(perf.searchClicks))}
@@ -1095,17 +1116,31 @@
         <h3>联盟成交明细 <span class="content-meta">近 30 天 · 最近 ${affiliateOrders.length} 条</span></h3>
         <div class="product-detail-table-wrap">
           <table class="product-detail-sku-table">
-            <thead><tr><th>订单号</th><th>日期</th><th>联盟客</th><th>渠道</th><th>状态</th><th class="num">件数</th><th class="num">成交额</th><th class="num">原价</th><th class="num">品牌佣金</th></tr></thead>
+            <thead><tr>
+              <th>订单号 / 时间</th><th>日期</th><th>联盟客</th><th>渠道 / 活动</th>
+              <th>订单类型 / 买家</th><th>有效性</th><th>状态</th><th>规格</th>
+              <th class="num">件数</th><th class="num">成交额</th><th class="num">原价</th><th class="num">退款</th>
+              <th class="num">品牌佣金</th><th class="num">达人佣金</th><th class="num">服务费</th>
+              <th class="num">订单总佣金</th><th>关联 MCN</th>
+            </tr></thead>
             <tbody>${affiliateOrders.map(o => `<tr>
-              <td>${escapeHtml(o.orderSn || '—')}</td>
+              <td>${escapeHtml(o.orderSn || '—')}<small class="content-sub">下单 ${escapeHtml(o.placeOrderTime || '—')} · 完成 ${escapeHtml(o.orderCompletedTime || '—')} · 转化 ${escapeHtml(o.conversionCompletedTime || '—')}</small></td>
               <td>${escapeHtml(o.eventDate || '—')}</td>
-              <td>${escapeHtml(o.affiliateUsername || '—')}</td>
-              <td>${escapeHtml(o.channel || '—')}</td>
+              <td>${escapeHtml(o.affiliateName || o.affiliateUsername || '—')}<small class="content-sub">${escapeHtml(o.affiliateUsername || '')}${o.affiliateId ? ` · ID ${escapeHtml(String(o.affiliateId))}` : ''}</small></td>
+              <td>${escapeHtml(o.channel || '—')}<small class="content-sub">${escapeHtml(o.sellerCampaignType || '')}${o.attrCampaignId ? ` · 活动 ${escapeHtml(String(o.attrCampaignId))}` : ''}</small></td>
+              <td>${escapeHtml(o.orderType || '—')}<small class="content-sub">${escapeHtml(o.buyerStatus || '—')}</small></td>
+              <td>${escapeHtml(o.verifiedStatus || '—')}</td>
               <td>${escapeHtml(AFFILIATE_STATUS_LABELS[o.orderStatus] || o.orderStatus || '—')}</td>
+              <td>${o.modelId ? `规格 ${escapeHtml(String(o.modelId))}` : '—'}</td>
               <td class="num">${factNum(o.qty)}</td>
               <td class="num">${factMoney(o.purchaseValue)}</td>
               <td class="num">${factMoney(o.price)}</td>
+              <td class="num">${factNum(o.refundAmount)}</td>
               <td class="num">${factMoney(o.brandCommission)}</td>
+              <td class="num">${factMoney(o.affiliateCommission)}${o.affiliateCommissionRate ? `<small class="content-sub">${escapeHtml(o.affiliateCommissionRate)}</small>` : ''}${o.mcnCommission ? `<small class="content-sub">MCN ${formatPrice(o.mcnCommission, currency)}${o.mcnCommissionRate ? ` ${escapeHtml(o.mcnCommissionRate)}` : ''}</small>` : ''}</td>
+              <td class="num">${factMoney(o.sellerServiceFee)}${o.sellerServiceFeeRate ? `<small class="content-sub">${escapeHtml(o.sellerServiceFeeRate)}</small>` : ''}</td>
+              <td class="num">${factMoney(o.orderBrandCommission)}</td>
+              <td>${escapeHtml(o.linkedMcn || '—')}</td>
             </tr>`).join('')}</tbody>
           </table>
         </div>
@@ -1156,16 +1191,21 @@
             ${detailFact('广告曝光', escapeHtml(formatNumber(ads.impressions)))}
             ${detailFact('广告点击', escapeHtml(formatNumber(ads.clicks)))}
             ${detailFact('广告点击率', pct(ads.ctr))}
+            ${detailFact('CPC（单次点击成本）', ads.cpc !== null && ads.cpc !== undefined ? formatPrice(ads.cpc, currency) : '—')}
             ${detailFact('广告花费', escapeHtml(formatPrice(ads.expense, currency)))}
             ${detailFact('广告 GMV', escapeHtml(formatPrice(ads.broadGmv, currency)))}
             ${detailFact('广告订单', escapeHtml(formatNumber(ads.broadOrders)))}
             ${detailFact('广告成交件数', factNum(ads.broadUnits))}
+            ${detailFact('广告转化率（CR）', pct(ads.cr))}
             ${detailFact('直接订单', escapeHtml(formatNumber(ads.directOrders)))}
             ${detailFact('直接成交件数', factNum(ads.directUnits))}
+            ${detailFact('直接转化率', pct(ads.directCr))}
+            ${detailFact('直接单均成本', ads.costPerDirectOrder !== null && ads.costPerDirectOrder !== undefined ? formatPrice(ads.costPerDirectOrder, currency) : '—')}
             ${detailFact('直接 GMV', factMoney(ads.directGmv))}
             ${detailFact('ROAS', ads.roas !== null && ads.roas !== undefined ? escapeHtml(Number(ads.roas).toFixed(2)) : '—')}
+            ${detailFact('直接 ROI', ads.directRoi !== null && ads.directRoi !== undefined ? escapeHtml(Number(ads.directRoi).toFixed(2)) : '—')}
           </div>
-          <p class="content-meta product-detail-perf-note">来自官方广告接口的商品级近 7 天汇总（广告推广口径，不含自然流量）；曝光/点击/花费/GMV/订单/成交件数均为广告带来的结果。</p>
+          <p class="content-meta product-detail-perf-note">来自官方广告接口的商品级近 7 天汇总（广告推广口径，不含自然流量）；曝光/点击/点击率/CPC/花费/转化率（广告订单÷点击）/单均成本/GMV/订单/成交件数/ROAS/直接 ROI 均按近 7 天合计现算；直接数据只统计直接归因。</p>
           ${(() => {
             const daily = Array.isArray(item.adsDaily) ? item.adsDaily : [];
             if (!daily.length) return '';
@@ -1188,6 +1228,148 @@
           })()}
         </section>` : '';
 
+    // 广告系列拆分 + 所属广告系列 + 推荐 ROI（官方广告接口已入库数据）
+    const adCampaigns = Array.isArray(item.adsCampaigns) ? item.adsCampaigns : [];
+    const adMembership = Array.isArray(item.adCampaignMembership) ? item.adCampaignMembership : [];
+    const recRoi = item.recommendedRoi;
+    const roiRange = recRoi && (recRoi.lower !== null || recRoi.upper !== null)
+      ? `${recRoi.lower !== null && recRoi.lower !== undefined ? Number(recRoi.lower).toFixed(2) : '—'} ~ ${recRoi.upper !== null && recRoi.upper !== undefined ? Number(recRoi.upper).toFixed(2) : '—'}`
+      : '—';
+    const roiPercentiles = recRoi && (recRoi.lowerPercentile !== null || recRoi.exactPercentile !== null || recRoi.upperPercentile !== null)
+      ? `${recRoi.lowerPercentile !== null && recRoi.lowerPercentile !== undefined ? escapeHtml(String(recRoi.lowerPercentile)) : '—'} / ${recRoi.exactPercentile !== null && recRoi.exactPercentile !== undefined ? escapeHtml(String(recRoi.exactPercentile)) : '—'} / ${recRoi.upperPercentile !== null && recRoi.upperPercentile !== undefined ? escapeHtml(String(recRoi.upperPercentile)) : '—'}`
+      : '—';
+    const adsCampaignSection = (adCampaigns.length || adMembership.length || recRoi) ? `
+      <section class="product-detail-section">
+        <h3>广告系列与推荐 ROI <span class="content-meta">官方广告接口</span></h3>
+        ${recRoi ? `<div class="product-detail-facts">
+          ${detailFact('推荐 ROI 目标（exact）', recRoi.exact !== null && recRoi.exact !== undefined ? escapeHtml(Number(recRoi.exact).toFixed(2)) : '—')}
+          ${detailFact('推荐 ROI 区间（lower ~ upper）', escapeHtml(roiRange))}
+          ${detailFact('分位（lower / exact / upper）', roiPercentiles)}
+          ${detailFact('ROI 观测时间', recRoi.observedAt ? escapeHtml(recRoi.observedAt.replace('T', ' ').slice(0, 19)) : '—')}
+        </div>` : ''}
+        ${adCampaigns.length ? `
+        <h4 class="content-meta product-detail-subtitle">按广告系列拆分（近 7 天）</h4>
+        <div class="product-detail-table-wrap"><table class="product-detail-sku-table">
+          <thead><tr><th>系列 ID</th><th>系列名</th><th>类型 / 版位</th><th class="num">曝光</th><th class="num">点击</th><th class="num">点击率</th><th class="num">CPC</th><th class="num">花费</th><th class="num">广告 GMV</th><th class="num">广告订单</th><th class="num">转化率</th><th class="num">ROAS</th><th class="num">直接 GMV</th><th class="num">直接 ROI</th></tr></thead>
+          <tbody>${adCampaigns.map(c => `<tr>
+            <td>${escapeHtml(c.campaignId !== null && c.campaignId !== undefined ? String(c.campaignId) : '—')}</td>
+            <td>${escapeHtml(c.adName || '—')}</td>
+            <td>${escapeHtml(c.adType || '—')}${c.campaignPlacement ? ` <small class="content-sub">${escapeHtml(c.campaignPlacement)}</small>` : ''}</td>
+            <td class="num">${factNum(c.impressions)}</td>
+            <td class="num">${factNum(c.clicks)}</td>
+            <td class="num">${pct(c.ctr)}</td>
+            <td class="num">${c.cpc !== null && c.cpc !== undefined ? formatPrice(c.cpc, currency) : '—'}</td>
+            <td class="num">${factMoney(c.expense)}</td>
+            <td class="num">${factMoney(c.broadGmv)}</td>
+            <td class="num">${factNum(c.broadOrders)}</td>
+            <td class="num">${pct(c.cr)}</td>
+            <td class="num">${c.roas !== null && c.roas !== undefined ? escapeHtml(Number(c.roas).toFixed(2)) : '—'}</td>
+            <td class="num">${factMoney(c.directGmv)}</td>
+            <td class="num">${c.directRoi !== null && c.directRoi !== undefined ? escapeHtml(Number(c.directRoi).toFixed(2)) : '—'}</td>
+          </tr>`).join('')}</tbody>
+        </table></div>` : ''}
+        ${adMembership.length ? `
+        <h4 class="content-meta product-detail-subtitle">所属广告系列（成员关系最新状态）</h4>
+        <div class="product-detail-table-wrap"><table class="product-detail-sku-table">
+          <thead><tr><th>系列 ID</th><th>系列名</th><th>类型 / 版位</th><th>成员状态</th><th>最近日期</th></tr></thead>
+          <tbody>${adMembership.map(m => `<tr>
+            <td>${escapeHtml(m.campaignId !== null && m.campaignId !== undefined ? String(m.campaignId) : '—')}</td>
+            <td>${escapeHtml(m.adName || '—')}</td>
+            <td>${escapeHtml(m.adType || '—')}${m.campaignPlacement ? ` <small class="content-sub">${escapeHtml(m.campaignPlacement)}</small>` : ''}</td>
+            <td>${escapeHtml(m.membershipState || '—')}</td>
+            <td>${escapeHtml(m.eventDate || '—')}</td>
+          </tr>`).join('')}</tbody>
+        </table></div>` : ''}
+        <p class="content-meta product-detail-perf-note">广告系列拆分来自 shopee_ad_item_daily（按 campaign_id 近 7 天汇总，系列名/类型/版位取广告系列日报最新一条）；所属广告系列来自广告系列成员表（每个系列取最新日期状态）；推荐 ROI 来自官方 adsRecommendedRoi 历史最新观测（lower/exact/upper 及分位）。</p>
+      </section>` : '';
+
+    // 全站推广（GMV Max，官方 API 数据）
+    const gmv = item.gmvMax;
+    const gmvPack = (tag, label, pack) => pack ? `
+      ${detailFact(`全站推广${label}曝光`, factNum(pack.impressions))}
+      ${detailFact(`全站推广${label}点击`, factNum(pack.clicks))}
+      ${detailFact(`全站推广${label}点击率`, pct(pack.ctr))}
+      ${detailFact(`全站推广${label}花费`, factMoney(pack.expense))}
+      ${detailFact(`全站推广${label}订单`, factNum(pack.orders))}
+      ${detailFact(`全站推广${label}转化率`, pct(pack.cvr))}
+      ${detailFact(`全站推广${label}GMV`, factMoney(pack.gmv))}
+      ${detailFact(`全站推广${label}ROAS`, pack.roas !== null && pack.roas !== undefined ? escapeHtml(Number(pack.roas).toFixed(2)) : '—')}
+      ${detailFact(`全站推广${label}加购件数`, factNum(pack.addToCart))}
+      ${detailFact(`全站推广${label}直接 GMV`, factMoney(pack.directGmv))}
+      ${detailFact(`全站推广${label}直接 ROI`, pack.directRoi !== null && pack.directRoi !== undefined ? escapeHtml(Number(pack.directRoi).toFixed(2)) : '—')}` : '';
+    // 全站推广商品表与 CPC 广告商品表逐行同源（29,814 行完全一致），有广告数据时不再重复渲染，只在广告表缺失该商品时兜底展示。
+    const adsHasData = ads && ((ads.impressions || 0) > 0 || (ads.clicks || 0) > 0 || (ads.expense || 0) > 0);
+    const gmvSection = gmv && gmv.hasData && !adsHasData ? `
+      <section class="product-detail-section">
+        <h3>全站推广（GMV Max） <span class="content-meta">官方 API · 最近 ${escapeHtml(gmv.latestDate || '—')}</span></h3>
+        <div class="product-detail-facts">
+          ${gmvPack('7d', '近7天', gmv.days7)}
+          ${gmvPack('30d', '近30天', gmv.days30)}
+        </div>
+        ${(gmv.daily || []).length ? `<div class="product-detail-table-wrap"><table class="product-detail-sku-table">
+          <thead><tr><th>日期</th><th class="num">曝光</th><th class="num">点击</th><th class="num">点击率</th><th class="num">花费</th><th class="num">订单</th><th class="num">转化率</th><th class="num">GMV</th><th class="num">ROAS</th><th class="num">直接 GMV</th><th class="num">直接 ROI</th><th class="num">加购件数</th></tr></thead>
+          <tbody>${gmv.daily.map(d => `<tr>
+            <td>${escapeHtml(d.date || '—')}</td>
+            <td class="num">${factNum(d.impressions)}</td>
+            <td class="num">${factNum(d.clicks)}</td>
+            <td class="num">${pct(d.ctr)}</td>
+            <td class="num">${factMoney(d.expense)}</td>
+            <td class="num">${factNum(d.orders)}</td>
+            <td class="num">${pct(d.cvr)}</td>
+            <td class="num">${factMoney(d.gmv)}</td>
+            <td class="num">${d.roas !== null && d.roas !== undefined ? escapeHtml(Number(d.roas).toFixed(2)) : '—'}</td>
+            <td class="num">${factMoney(d.directGmv)}</td>
+            <td class="num">${d.directRoi !== null && d.directRoi !== undefined ? escapeHtml(Number(d.directRoi).toFixed(2)) : '—'}</td>
+            <td class="num">${factNum(d.addToCart)}</td>
+          </tr>`).join('')}</tbody>
+        </table></div>` : ''}
+        <p class="content-meta product-detail-perf-note">来自官方全站推广商品级日报（shopee_ad_promotion_item_daily，仅 SHOP_GMV_MAX 且 API 来源；逐日汇总最近 ${(gmv.daily || []).length} 天）。该表与 CPC 广告商品表（shopee_ad_item_daily）逐行同源，仅在广告表没有该商品数据时用于兜底展示，不重复统计。</p>
+      </section>` : '';
+
+    // 联盟公开计划（amsOpenCampaignAddedProduct 同步入库）
+    const affCampaigns = Array.isArray(item.affiliateCampaigns) ? item.affiliateCampaigns : [];
+    const affCampaignSection = affCampaigns.length ? `
+      <section class="product-detail-section">
+        <h3>联盟公开计划 <span class="content-meta">${affCampaigns.length} 个活动</span></h3>
+        <div class="product-detail-table-wrap"><table class="product-detail-sku-table">
+          <thead><tr><th>活动 ID</th><th>状态</th><th class="num">佣金率</th><th class="num">当日最高佣金率</th><th>开始时间</th><th>结束时间</th><th>待终止时间</th><th class="num">佣金保护期条目</th></tr></thead>
+          <tbody>${affCampaigns.map(c => `<tr>
+            <td>${escapeHtml(c.campaignId !== null && c.campaignId !== undefined ? String(c.campaignId) : '—')}</td>
+            <td>${escapeHtml(c.campaignStatus || '—')}</td>
+            <td class="num">${c.commissionRate !== null && c.commissionRate !== undefined ? `${escapeHtml(String(c.commissionRate))}%` : '—'}</td>
+            <td class="num">${c.maxCommissionRateToday !== null && c.maxCommissionRateToday !== undefined ? `${escapeHtml(String(c.maxCommissionRateToday))}%` : '—'}</td>
+            <td>${escapeHtml(c.periodStartTime || '—')}</td>
+            <td>${escapeHtml(c.periodEndTime || '—')}</td>
+            <td>${escapeHtml(c.pendingTerminatedTime || '—')}</td>
+            <td class="num">${factNum((c.protectionList || []).length)}</td>
+          </tr>`).join('')}</tbody>
+        </table></div>
+        <p class="content-meta product-detail-perf-note">来自官方联盟公开计划接口（amsOpenCampaignAddedProduct，shopee_affiliate_open_campaign_product）。</p>
+      </section>` : '';
+
+    // 规格级流量（卖家中心导出 VARIATION 行）
+    const trafficVars = Array.isArray(item.trafficVariations) ? item.trafficVariations : [];
+    const trafficVarSection = trafficVars.length ? `
+      <section class="product-detail-section">
+        <h3>规格级流量 <span class="content-meta">卖家中心导出 · ${trafficVars.length} 条规格行</span></h3>
+        <div class="product-detail-table-wrap"><table class="product-detail-sku-table">
+          <thead><tr><th>日期</th><th>SKU</th><th>父 SKU</th><th>规格 ID / 名称</th><th class="num">销量·确认</th><th class="num">件数·确认</th><th class="num">销量·下单</th><th class="num">件数·下单</th><th class="num">加购件数</th><th class="num">加购访客</th></tr></thead>
+          <tbody>${trafficVars.map(v => `<tr>
+            <td>${escapeHtml(v.date || '—')}</td>
+            <td>${escapeHtml(v.sku || '—')}</td>
+            <td>${escapeHtml(v.parentSku || '—')}</td>
+            <td>${v.variationId ? `${escapeHtml(String(v.variationId))}` : '—'}${v.variationName ? ` <small class="content-sub">${escapeHtml(v.variationName)}</small>` : ''}</td>
+            <td class="num">${factNum(v.salesConfirmed)}</td>
+            <td class="num">${factNum(v.unitsConfirmed)}</td>
+            <td class="num">${factNum(v.salesPlaced)}</td>
+            <td class="num">${factNum(v.unitsPlaced)}</td>
+            <td class="num">${factNum(v.addToCartUnits)}</td>
+            <td class="num">${factNum(v.addToCartVisitors)}</td>
+          </tr>`).join('')}</tbody>
+        </table></div>
+        <p class="content-meta product-detail-perf-note">来自卖家中心商品表现导出的规格行（row_kind=VARIATION）：界面显示确认口径与下单口径两套销量/销售额。</p>
+      </section>` : '';
+
     // 折扣活动（官方 Discount 接口，进行中/待开始）
     const discounts = Array.isArray(item.discounts) ? item.discounts : [];
     const discountSection = discounts.length ? `
@@ -1195,15 +1377,20 @@
         <h3>折扣活动 <span class="content-meta">${discounts.length} 条</span></h3>
         <div class="product-detail-table-wrap">
           <table class="product-detail-sku-table">
-            <thead><tr><th>折扣名称</th><th>折扣 ID</th><th>规格</th><th>状态</th><th class="num">原价</th><th class="num">折后价</th><th class="num">预留库存</th><th>开始</th><th>结束</th></tr></thead>
+            <thead><tr><th>折扣名称</th><th>折扣 ID</th><th>规格</th><th>规格名</th><th>状态</th><th class="num">原价</th><th class="num">膨胀原价</th><th class="num">折后价</th><th class="num">膨胀折后价</th><th class="num">预留库存</th><th class="num">正常库存</th><th class="num">限购</th><th>开始</th><th>结束</th></tr></thead>
             <tbody>${discounts.map(d => `<tr>
               <td>${escapeHtml(d.discountName || '—')}</td>
               <td>${escapeHtml(d.discountId || '—')}</td>
               <td>${d.modelId && Number(d.modelId) > 0 ? `规格 ${escapeHtml(String(d.modelId))}` : '默认'}</td>
+              <td>${escapeHtml(d.modelName || '—')}</td>
               <td>${escapeHtml(d.status === 'ongoing' ? '进行中' : (d.status === 'upcoming' ? '未开始' : (d.status || '—')))}</td>
               <td class="num">${formatPrice(d.originalPrice, currency)}</td>
+              <td class="num">${d.inflatedOriginalPrice !== null && d.inflatedOriginalPrice !== undefined ? formatPrice(d.inflatedOriginalPrice, currency) : '—'}</td>
               <td class="num">${formatPrice(d.promotionPrice, currency)}</td>
+              <td class="num">${d.inflatedPromotionPrice !== null && d.inflatedPromotionPrice !== undefined ? formatPrice(d.inflatedPromotionPrice, currency) : '—'}</td>
               <td class="num">${factNum(d.promotionStock)}</td>
+              <td class="num">${factNum(d.normalStock)}</td>
+              <td class="num">${d.purchaseLimit !== null && d.purchaseLimit !== undefined && Number(d.purchaseLimit) > 0 ? factNum(d.purchaseLimit) : '—'}</td>
               <td>${formatTime(d.startTime)}</td>
               <td>${formatTime(d.endTime)}</td>
             </tr>`).join('')}</tbody>
@@ -1221,7 +1408,7 @@
         <h3>可用优惠券 <span class="content-meta">${vouchers.length} 张</span></h3>
         <div class="product-detail-table-wrap">
           <table class="product-detail-sku-table">
-            <thead><tr><th>券名称</th><th>券码</th><th>类型</th><th>优惠</th><th class="num">最高抵扣</th><th class="num">最低消费</th><th>开始时间</th><th>结束时间</th><th class="num">已用 / 总量</th></tr></thead>
+            <thead><tr><th>券 ID</th><th>券名称</th><th>券码</th><th>类型</th><th>优惠</th><th class="num">最高抵扣</th><th class="num">最低消费</th><th>展示渠道</th><th>用途码</th><th>开始时间</th><th>展示开始</th><th>结束时间</th><th>目标券</th><th class="num">适用商品数</th><th class="num">已用 / 总量</th></tr></thead>
             <tbody>${vouchers.map(v => {
               const benefit = v.percentage !== null && v.percentage !== undefined && Number(v.percentage) > 0
                 ? `${escapeHtml(String(v.percentage))}%`
@@ -1230,21 +1417,32 @@
                 VOUCHER_TYPE_LABELS[v.voucherType] || (v.voucherType ? `券类型 ${v.voucherType}` : '—'),
                 REWARD_TYPE_LABELS[v.rewardType] || (v.rewardType ? `奖励 ${v.rewardType}` : '—'),
               ].join(' / ');
+              const channels = Array.isArray(v.displayChannels) && v.displayChannels.length ? v.displayChannels.join(', ') : null;
+              const purpose = [
+                v.usecase !== null && v.usecase !== undefined ? `用途 ${v.usecase}` : null,
+                v.voucherPurpose !== null && v.voucherPurpose !== undefined && Number(v.voucherPurpose) > 0 ? `目的 ${v.voucherPurpose}` : null,
+              ].filter(Boolean).join(' / ') || '—';
               return `<tr>
+              <td>${escapeHtml(v.voucherId || '—')}</td>
               <td>${escapeHtml(v.name || '—')}${v.isAdmin === true ? ' <span class="bound-tag api">平台券</span>' : ''}</td>
               <td>${escapeHtml(v.code || '—')}</td>
               <td>${escapeHtml(typeLabel)}</td>
               <td>${benefit}</td>
               <td class="num">${v.maxPrice !== null && v.maxPrice !== undefined && Number(v.maxPrice) > 0 ? formatPrice(v.maxPrice, currency) : '—'}</td>
               <td class="num">${formatPrice(v.minBasketPrice, currency)}</td>
+              <td>${channels ? escapeHtml(channels) : '—'}</td>
+              <td>${escapeHtml(purpose)}</td>
               <td>${formatTime(v.startTime)}</td>
+              <td>${v.displayStartTime !== null && v.displayStartTime !== undefined && Number(v.displayStartTime) > 0 ? formatTime(v.displayStartTime) : '—'}</td>
               <td>${formatTime(v.endTime)}</td>
+              <td>${v.targetVoucher !== null && v.targetVoucher !== undefined && Number(v.targetVoucher) > 0 ? escapeHtml(String(v.targetVoucher)) : '—'}</td>
+              <td class="num">${v.itemCount !== null && v.itemCount !== undefined ? escapeHtml(formatNumber(v.itemCount)) : '—'}</td>
               <td class="num">${escapeHtml(formatNumber(v.currentUsage))} / ${escapeHtml(formatNumber(v.usageQuantity))}</td>
             </tr>`;
             }).join('')}</tbody>
           </table>
         </div>
-        <p class="content-meta product-detail-perf-note">来自官方优惠券接口（get_voucher_list / get_voucher），仅列出未过期且关联该商品的券；类型 1=店铺券 2=商品券，奖励类型 1=固定金额 2=百分比折扣 3=百分比折扣（带上限）。</p>
+        <p class="content-meta product-detail-perf-note">来自官方优惠券接口（get_voucher_list / get_voucher），仅列出未过期且关联该商品的券；类型 1=店铺券 2=商品券，奖励类型 1=固定金额 2=百分比折扣 3=百分比折扣（带上限）；展示渠道与用途/目的为平台返回的数字码（平台未提供文案映射）。</p>
       </section>` : '';
 
     body.innerHTML = `
@@ -1264,8 +1462,12 @@
       ${descSection}
       ${logisticSection}
       ${perfSection}
+      ${trafficVarSection}
       ${perfDailySection}
       ${affiliateOrdersSection}
+      ${affCampaignSection}
+      ${adsCampaignSection}
+      ${gmvSection}
       ${ratingSection}
       <p class="content-meta product-detail-foot">数据来自已入库的商品档案${item.syncedAt ? ` · 同步于 ${escapeHtml(String(item.syncedAt).slice(0, 16).replace('T', ' '))}` : ''} · 不实时调平台接口</p>
     `;

@@ -52,7 +52,12 @@ function extractAttributes(base) {
         return unit ? `${value} ${unit}` : value;
       })
       .filter(Boolean);
-    return name && values.length ? { name, value: values.join(', ') } : null;
+    return name && values.length ? {
+      attributeId: numberOrNull(attr.attribute_id),
+      mandatory: attr.is_mandatory === true,
+      name,
+      value: values.join(', '),
+    } : null;
   }).filter(Boolean);
 }
 
@@ -115,7 +120,9 @@ function extractPriceInfo(base) {
     currentPrice: numberOrNull(item && item.current_price),
     originalPrice: numberOrNull(item && item.original_price),
     inflatedPrice: numberOrNull(item && item.inflated_price_of_current_price),
-  })).filter(price => price.currentPrice !== null || price.originalPrice !== null || price.inflatedPrice !== null);
+    inflatedOriginalPrice: numberOrNull(item && item.inflated_price_of_original_price),
+  })).filter(price => price.currentPrice !== null || price.originalPrice !== null || price.inflatedPrice !== null
+    || price.inflatedOriginalPrice !== null);
 }
 
 /** 物流详情：名称之外，带上是否启用、是否免运费、是否上门取件、预估运费。 */
@@ -131,6 +138,7 @@ function extractLogisticsDetail(base) {
       enabled: item.enabled === true,
       isFree: item.is_free === true,
       includePickup: item.include_pickup === true,
+      sizeId: numberOrNull(item.size_id),
       estimatedShippingFee: numberOrNull(item.estimated_shipping_fee),
     };
   }).filter(Boolean);
@@ -303,7 +311,13 @@ class ProductManagementRepository {
                product_impression, product_clicks, ctr, product_visitors, product_page_views,
                add_to_cart_units, add_to_cart_rate, order_conversion_rate, likes,
                unique_product_impressions, unique_product_clicks, search_clicks,
-               bounce_visitors, bounce_rate, add_to_cart_visitors
+               bounce_visitors, bounce_rate, add_to_cart_visitors,
+               NULLIF(raw_json->>'salesPlaced', '')::numeric AS traffic_sales_placed,
+               NULLIF(raw_json->>'unitsPlaced', '')::numeric AS traffic_units_placed,
+               NULLIF(raw_json->>'buyersPlaced', '')::numeric AS traffic_buyers_placed,
+               NULLIF(raw_json->>'salesConfirmed', '')::numeric AS traffic_sales_confirmed,
+               NULLIF(raw_json->>'unitsConfirmed', '')::numeric AS traffic_units_confirmed,
+               NULLIF(raw_json->>'buyersConfirmed', '')::numeric AS traffic_buyers_confirmed
           FROM shopee_product_traffic_daily
          WHERE row_kind = 'PRODUCT'
            AND shop_id = ANY($1::bigint[])${itemClause}
@@ -333,6 +347,8 @@ class ProductManagementRepository {
              t.add_to_cart_rate, t.order_conversion_rate, t.likes,
              t.unique_product_impressions, t.unique_product_clicks, t.search_clicks,
              t.bounce_visitors, t.bounce_rate, t.add_to_cart_visitors,
+             t.traffic_sales_placed, t.traffic_units_placed, t.traffic_buyers_placed,
+             t.traffic_sales_confirmed, t.traffic_units_confirmed, t.traffic_buyers_confirmed,
              od.order_units, od.order_count
         FROM ams a
         FULL JOIN traffic t
@@ -392,6 +408,12 @@ class ProductManagementRepository {
         bounceVisitors: num(row.bounce_visitors),
         bounceRate: num(row.bounce_rate),
         addToCartVisitors: num(row.add_to_cart_visitors),
+        trafficSalesPlaced: num(row.traffic_sales_placed),
+        trafficUnitsPlaced: num(row.traffic_units_placed),
+        trafficBuyersPlaced: num(row.traffic_buyers_placed),
+        trafficSalesConfirmed: num(row.traffic_sales_confirmed),
+        trafficUnitsConfirmed: num(row.traffic_units_confirmed),
+        trafficBuyersConfirmed: num(row.traffic_buyers_confirmed),
       });
     }
     return map;
@@ -497,25 +519,45 @@ class ProductManagementRepository {
     const offset = (current - 1) * size;
     const result = await this.pool.query(
       `SELECT comment_id, rating_star, comment, buyer_username, order_sn,
-              model_id, media, comment_time, hidden
+              model_id, media, comment_time, hidden,
+              raw_json->'comment_reply' AS comment_reply,
+              raw_json->>'editable' AS editable,
+              raw_json->'model_id_list' AS model_ids
          FROM shopee_product_comments
         WHERE shop_id = $1 AND item_id = $2
         ORDER BY comment_time DESC NULLS LAST, comment_id DESC
         LIMIT $3 OFFSET $4`,
       [sid, iid, size, offset],
     );
-    const rows = result.rows.map(row => ({
-      commentId: Number(row.comment_id),
-      ratingStar: row.rating_star === null || row.rating_star === undefined ? null : Number(row.rating_star),
-      comment: row.comment || '',
-      buyerUsername: row.buyer_username || null,
-      orderSn: row.order_sn || null,
-      modelId: row.model_id === null || row.model_id === undefined ? null : Number(row.model_id),
-      images: row.media && Array.isArray(row.media.images) ? row.media.images : [],
-      videos: row.media && Array.isArray(row.media.videos) ? row.media.videos : [],
-      createdAt: row.comment_time ? new Date(row.comment_time).toISOString() : null,
-      hidden: row.hidden === null || row.hidden === undefined ? null : Boolean(row.hidden),
-    }));
+    const rows = result.rows.map(row => {
+      const replyRaw = row.comment_reply && typeof row.comment_reply === 'object' ? row.comment_reply : null;
+      const replyText = replyRaw && typeof replyRaw.reply === 'string' ? replyRaw.reply.trim() : '';
+      const replyTime = replyRaw && replyRaw.create_time !== null && replyRaw.create_time !== undefined
+        ? (() => { const t = new Date(Number(replyRaw.create_time) * 1000); return Number.isFinite(t.getTime()) ? t.toISOString() : null; })()
+        : null;
+      const modelIds = Array.isArray(row.model_ids)
+        ? row.model_ids.map(Number).filter(id => Number.isSafeInteger(id) && id > 0)
+        : [];
+      return {
+        commentId: Number(row.comment_id),
+        ratingStar: row.rating_star === null || row.rating_star === undefined ? null : Number(row.rating_star),
+        comment: row.comment || '',
+        buyerUsername: row.buyer_username || null,
+        orderSn: row.order_sn || null,
+        modelId: row.model_id === null || row.model_id === undefined ? null : Number(row.model_id),
+        images: row.media && Array.isArray(row.media.images) ? row.media.images : [],
+        videos: row.media && Array.isArray(row.media.videos) ? row.media.videos : [],
+        createdAt: row.comment_time ? new Date(row.comment_time).toISOString() : null,
+        hidden: row.hidden === null || row.hidden === undefined ? null : Boolean(row.hidden),
+        reply: replyText ? {
+          text: replyText,
+          createdAt: replyTime,
+          hidden: replyRaw.hidden === null || replyRaw.hidden === undefined ? null : Boolean(replyRaw.hidden),
+        } : null,
+        editable: row.editable || null,
+        modelIds,
+      };
+    });
     return { rows, total, page: current, pageSize: size };
   }
 
@@ -577,6 +619,11 @@ class ProductManagementRepository {
         directGmv: num(row.ad_direct_gmv),
         ctr: impressions ? clicks / impressions : null,
         roas: expense ? broadGmv / expense : null,
+        cpc: clicks ? expense / clicks : null,
+        cr: clicks ? (num(row.ad_broad_orders) || 0) / clicks : null,
+        directCr: clicks ? (num(row.ad_direct_orders) || 0) / clicks : null,
+        costPerDirectOrder: (num(row.ad_direct_orders) || 0) ? expense / num(row.ad_direct_orders) : null,
+        directRoi: expense ? (num(row.ad_direct_gmv) || 0) / expense : null,
         latestDate: fmtDate(row.ad_latest_date),
         days: 7,
       });
@@ -588,7 +635,16 @@ class ProductManagementRepository {
   async itemDiscounts(shopId, itemId) {
     const sql = `
       SELECT d.discount_id, d.discount_name, d.status, d.start_time, d.end_time,
-             di.model_id, di.original_price, di.promotion_price, di.promotion_stock
+             di.model_id, di.original_price, di.promotion_price, di.promotion_stock,
+             di.raw_json->>'model_name' AS model_name,
+             di.raw_json->>'item_name' AS item_name,
+             NULLIF(di.raw_json->>'normal_stock', '')::numeric AS normal_stock,
+             NULLIF(di.raw_json->>'model_normal_stock', '')::numeric AS model_normal_stock,
+             NULLIF(di.raw_json->>'purchase_limit', '')::numeric AS purchase_limit,
+             NULLIF(di.raw_json->>'model_inflated_price_of_original_price', '')::numeric AS model_inflated_original,
+             NULLIF(di.raw_json->>'model_inflated_price_of_promotion_price', '')::numeric AS model_inflated_promotion,
+             NULLIF(di.raw_json->>'item_inflated_price_of_original_price', '')::numeric AS item_inflated_original,
+             NULLIF(di.raw_json->>'item_inflated_price_of_promotion_price', '')::numeric AS item_inflated_promotion
         FROM shopee_discount_items di
         JOIN shopee_discounts d
           ON d.shop_id = di.shop_id AND d.discount_id = di.discount_id
@@ -608,6 +664,12 @@ class ProductManagementRepository {
       originalPrice: num(row.original_price),
       promotionPrice: num(row.promotion_price),
       promotionStock: num(row.promotion_stock),
+      modelName: row.model_name || null,
+      itemName: row.item_name || null,
+      normalStock: num(row.model_normal_stock) !== null ? num(row.model_normal_stock) : num(row.normal_stock),
+      purchaseLimit: num(row.purchase_limit),
+      inflatedOriginalPrice: num(row.model_inflated_original) !== null ? num(row.model_inflated_original) : num(row.item_inflated_original),
+      inflatedPromotionPrice: num(row.model_inflated_promotion) !== null ? num(row.model_inflated_promotion) : num(row.item_inflated_promotion),
     }));
   }
 
@@ -616,7 +678,13 @@ class ProductManagementRepository {
     const sql = `
       SELECT v.voucher_id, v.voucher_code, v.voucher_name, v.voucher_type, v.reward_type,
              v.percentage, v.discount_amount, v.min_basket_price, v.max_price,
-             v.start_time, v.end_time, v.usage_quantity, v.current_usage, v.is_admin
+             v.start_time, v.end_time, v.usage_quantity, v.current_usage, v.is_admin,
+             v.raw_json->>'display_start_time' AS display_start_time,
+             v.raw_json->'display_channel_list' AS display_channels,
+             v.raw_json->>'usecase' AS usecase,
+             v.raw_json->>'voucher_purpose' AS voucher_purpose,
+             v.raw_json->>'target_voucher' AS target_voucher,
+             v.raw_json->'item_id_list' AS item_ids
         FROM shopee_voucher_items vi
         JOIN shopee_vouchers v
           ON v.shop_id = vi.shop_id AND v.voucher_id = vi.voucher_id
@@ -641,6 +709,12 @@ class ProductManagementRepository {
       usageQuantity: num(row.usage_quantity),
       currentUsage: num(row.current_usage),
       isAdmin: row.is_admin === null || row.is_admin === undefined ? null : Boolean(row.is_admin),
+      displayStartTime: num(row.display_start_time),
+      displayChannels: Array.isArray(row.display_channels) ? row.display_channels : [],
+      usecase: num(row.usecase),
+      voucherPurpose: num(row.voucher_purpose),
+      targetVoucher: num(row.target_voucher),
+      itemCount: Array.isArray(row.item_ids) ? row.item_ids.length : null,
     }));
   }
 
@@ -672,11 +746,27 @@ class ProductManagementRepository {
   async itemAffiliateOrders(shopId, itemId, limit = 20) {
     const max = Math.min(50, Math.max(1, Number(limit) || 20));
     const result = await this.pool.query(
-      `SELECT ac.order_sn, ac.event_date, ac.affiliate_username, ac.channel, ac.order_status,
+      `SELECT ac.order_sn, ac.event_date, ac.affiliate_username, ac.affiliate_name, ac.affiliate_id,
+              ac.channel, ac.order_status, ac.order_type, ac.verified_status, ac.buyer_status,
+              ac.linked_mcn, ac.place_order_time::text AS place_order_time,
+              ac.order_completed_time::text AS order_completed_time,
+              ac.conversion_completed_time::text AS conversion_completed_time,
+              ac.order_brand_commission,
               (it->>'qty')::numeric AS qty,
               (it->>'purchase_value')::numeric AS purchase_value,
               (it->>'price')::numeric AS price,
-              (it->>'item_brand_commission')::numeric AS brand_commission
+              (it->>'item_brand_commission')::numeric AS brand_commission,
+              (it->>'model_id')::numeric AS model_id,
+              (it->>'refund_amount')::numeric AS refund_amount,
+              it->>'seller_campaign_type' AS seller_campaign_type,
+              (it->>'attr_campaign_id')::bigint AS attr_campaign_id,
+              (it->>'item_brand_commission_to_affiliate')::numeric AS affiliate_commission,
+              it->>'item_brand_commission_rate_to_affiliate' AS affiliate_commission_rate,
+              (it->>'item_brand_commission_to_mcn')::numeric AS mcn_commission,
+              it->>'item_brand_commission_rate_to_mcn' AS mcn_commission_rate,
+              (it->>'seller_service_fee')::numeric AS seller_service_fee,
+              it->>'seller_service_fee_rate' AS seller_service_fee_rate,
+              it->>'item_name' AS item_name
          FROM shopee_affiliate_conversion ac
          CROSS JOIN LATERAL jsonb_array_elements(COALESCE(ac.items, '[]'::jsonb)) it
         WHERE ac.shop_id = $1
@@ -691,13 +781,34 @@ class ProductManagementRepository {
     return result.rows.map(row => ({
       orderSn: row.order_sn || null,
       eventDate: fmtDate(row.event_date),
+      affiliateId: num(row.affiliate_id),
       affiliateUsername: row.affiliate_username || null,
+      affiliateName: row.affiliate_name || null,
       channel: row.channel || null,
       orderStatus: row.order_status || null,
+      orderType: row.order_type || null,
+      verifiedStatus: row.verified_status || null,
+      buyerStatus: row.buyer_status || null,
+      linkedMcn: row.linked_mcn || null,
+      placeOrderTime: row.place_order_time || null,
+      orderCompletedTime: row.order_completed_time || null,
+      conversionCompletedTime: row.conversion_completed_time || null,
+      orderBrandCommission: num(row.order_brand_commission),
       qty: num(row.qty),
       purchaseValue: num(row.purchase_value),
       price: num(row.price),
       brandCommission: num(row.brand_commission),
+      modelId: num(row.model_id),
+      refundAmount: num(row.refund_amount),
+      sellerCampaignType: row.seller_campaign_type || null,
+      attrCampaignId: num(row.attr_campaign_id),
+      affiliateCommission: num(row.affiliate_commission),
+      affiliateCommissionRate: row.affiliate_commission_rate || null,
+      mcnCommission: num(row.mcn_commission),
+      mcnCommissionRate: row.mcn_commission_rate || null,
+      sellerServiceFee: num(row.seller_service_fee),
+      sellerServiceFeeRate: row.seller_service_fee_rate || null,
+      itemName: row.item_name || null,
     }));
   }
 
@@ -762,6 +873,299 @@ class ProductManagementRepository {
       directOrders: num(row.direct_orders),
       directUnits: num(row.direct_units),
       directGmv: num(row.direct_gmv),
+    }));
+  }
+
+  /** 商品近 N 天按广告系列拆分的表现（shopee_ad_item_daily.campaign_id + 系列名/类型/版位）。 */
+  async itemAdsCampaigns(shopId, itemId, days = 7) {
+    const span = Math.min(60, Math.max(1, Number(days) || 7));
+    const result = await this.pool.query(
+      `SELECT d.campaign_id,
+              COALESCE(SUM(d.impressions), 0)::bigint AS impressions,
+              COALESCE(SUM(d.clicks), 0)::bigint AS clicks,
+              COALESCE(SUM(d.expense), 0)::numeric AS expense,
+              COALESCE(SUM(d.broad_gmv), 0)::numeric AS broad_gmv,
+              COALESCE(SUM(d.broad_orders), 0)::bigint AS broad_orders,
+              COALESCE(SUM(d.broad_units), 0)::bigint AS broad_units,
+              COALESCE(SUM(d.direct_orders), 0)::bigint AS direct_orders,
+              COALESCE(SUM(d.direct_units), 0)::bigint AS direct_units,
+              COALESCE(SUM(d.direct_gmv), 0)::numeric AS direct_gmv,
+              MAX(d.event_date) AS latest_date,
+              MAX(cn.ad_name) AS ad_name,
+              MAX(cn.ad_type) AS ad_type,
+              MAX(cn.campaign_placement) AS campaign_placement
+         FROM shopee_ad_item_daily d
+         LEFT JOIN LATERAL (
+           SELECT c.raw_json->'campaign'->>'ad_name' AS ad_name,
+                  c.raw_json->'campaign'->>'ad_type' AS ad_type,
+                  c.raw_json->'campaign'->>'campaign_placement' AS campaign_placement
+             FROM shopee_ad_campaign_daily c
+            WHERE c.shop_id = d.shop_id AND c.campaign_id = d.campaign_id
+            ORDER BY c.event_date DESC
+            LIMIT 1
+         ) cn ON true
+        WHERE d.shop_id = $1 AND d.item_id = $2
+          AND d.event_date >= CURRENT_DATE - ($3::int - 1)
+        GROUP BY d.campaign_id
+        ORDER BY SUM(d.expense) DESC, d.campaign_id
+        LIMIT 20`,
+      [shopId, itemId, span],
+    );
+    const num = v => (v === null || v === undefined ? null : Number(v));
+    const fmtDate = v => (v ? new Date(v).toISOString().slice(0, 10) : null);
+    return result.rows.map(row => {
+      const impressions = num(row.impressions);
+      const clicks = num(row.clicks);
+      const expense = num(row.expense);
+      const broadOrders = num(row.broad_orders);
+      const directOrders = num(row.direct_orders);
+      const broadGmv = num(row.broad_gmv);
+      const directGmv = num(row.direct_gmv);
+      return {
+        campaignId: num(row.campaign_id),
+        adName: row.ad_name || null,
+        adType: row.ad_type || null,
+        campaignPlacement: row.campaign_placement || null,
+        latestDate: fmtDate(row.latest_date),
+        impressions,
+        clicks,
+        expense,
+        broadGmv,
+        broadOrders,
+        broadUnits: num(row.broad_units),
+        directOrders,
+        directUnits: num(row.direct_units),
+        directGmv,
+        ctr: impressions ? clicks / impressions : null,
+        cpc: clicks ? expense / clicks : null,
+        cr: clicks ? broadOrders / clicks : null,
+        roas: expense ? broadGmv / expense : null,
+        directRoi: expense ? directGmv / expense : null,
+      };
+    });
+  }
+
+  /** 商品全站推广（SHOP_GMV_MAX，API 来源）近 7/30 天汇总与逐日趋势。 */
+  async itemGmvMax(shopId, itemId) {
+    const sumCols = days => {
+      const w = `i.event_date >= CURRENT_DATE - (${Number(days)} - 1)`;
+      const sum = col => `COALESCE(SUM(${col}) FILTER (WHERE ${w}), 0)`;
+      return {
+        impressions: `${sum('i.impressions')}::bigint AS impressions_${days}`,
+        clicks: `${sum('i.clicks')}::bigint AS clicks_${days}`,
+        expense: `${sum('i.expense')}::numeric AS expense_${days}`,
+        orders: `${sum('i.orders')}::bigint AS orders_${days}`,
+        gmv: `${sum('i.gmv')}::numeric AS gmv_${days}`,
+        addToCart: `${sum('i.add_to_cart')}::bigint AS add_to_cart_${days}`,
+        directGmv: `${sum('i.direct_gmv')}::numeric AS direct_gmv_${days}`,
+      };
+    };
+    const cols = [...Object.values(sumCols(7)), ...Object.values(sumCols(30)),
+      'MAX(i.event_date) AS latest_date', 'COUNT(*)::int AS rows'];
+    const summaryResult = await this.pool.query(
+      `SELECT ${cols.join(', ')}
+         FROM shopee_ad_promotion_item_daily i
+         JOIN shopee_ad_promotion_daily d
+           ON d.shop_id = i.shop_id AND d.promotion_key = i.promotion_key
+          AND d.period_start = i.period_start AND d.period_end = i.period_end
+        WHERE i.shop_id = $1 AND i.item_id = $2
+          AND d.promotion_type = 'SHOP_GMV_MAX' AND d.data_source = 'SHOPEE_API'`,
+      [shopId, itemId],
+    );
+    const num = v => (v === null || v === undefined ? null : Number(v));
+    const fmtDate = v => (v ? new Date(v).toISOString().slice(0, 10) : null);
+    const row = summaryResult.rows[0] || {};
+    const pack = days => {
+      const impressions = num(row[`impressions_${days}`]);
+      const clicks = num(row[`clicks_${days}`]);
+      const expense = num(row[`expense_${days}`]);
+      const orders = num(row[`orders_${days}`]);
+      const gmv = num(row[`gmv_${days}`]);
+      const directGmv = num(row[`direct_gmv_${days}`]);
+      const addToCart = num(row[`add_to_cart_${days}`]);
+      return {
+        impressions, clicks, expense, orders, gmv, directGmv, addToCart,
+        ctr: impressions ? clicks / impressions : null,
+        cvr: clicks ? orders / clicks : null,
+        roas: expense ? gmv / expense : null,
+        directRoi: expense ? directGmv / expense : null,
+      };
+    };
+    const summary30 = pack(30);
+    const hasData = Number(row.rows || 0) > 0;
+    let daily = [];
+    if (hasData) {
+      const dailyResult = await this.pool.query(
+        `SELECT i.event_date,
+                COALESCE(SUM(i.impressions), 0)::bigint AS impressions,
+                COALESCE(SUM(i.clicks), 0)::bigint AS clicks,
+                COALESCE(SUM(i.expense), 0)::numeric AS expense,
+                COALESCE(SUM(i.orders), 0)::bigint AS orders,
+                COALESCE(SUM(i.gmv), 0)::numeric AS gmv,
+                COALESCE(SUM(i.add_to_cart), 0)::bigint AS add_to_cart,
+                COALESCE(SUM(i.direct_gmv), 0)::numeric AS direct_gmv
+           FROM shopee_ad_promotion_item_daily i
+           JOIN shopee_ad_promotion_daily d
+             ON d.shop_id = i.shop_id AND d.promotion_key = i.promotion_key
+            AND d.period_start = i.period_start AND d.period_end = i.period_end
+          WHERE i.shop_id = $1 AND i.item_id = $2
+            AND d.promotion_type = 'SHOP_GMV_MAX' AND d.data_source = 'SHOPEE_API'
+          GROUP BY i.event_date
+          ORDER BY i.event_date DESC
+          LIMIT 14`,
+        [shopId, itemId],
+      );
+      daily = dailyResult.rows.map(item => {
+        const impressions = num(item.impressions);
+        const clicks = num(item.clicks);
+        const expense = num(item.expense);
+        const orders = num(item.orders);
+        const gmv = num(item.gmv);
+        const directGmv = num(item.direct_gmv);
+        return {
+          date: fmtDate(item.event_date),
+          impressions, clicks, expense, orders, gmv,
+          addToCart: num(item.add_to_cart),
+          directGmv,
+          ctr: impressions ? clicks / impressions : null,
+          cvr: clicks ? orders / clicks : null,
+          roas: expense ? gmv / expense : null,
+          directRoi: expense ? directGmv / expense : null,
+        };
+      });
+    }
+    return {
+      hasData,
+      latestDate: fmtDate(row.latest_date),
+      days7: pack(7),
+      days30: summary30,
+      daily,
+    };
+  }
+
+  /** 商品推荐 ROI 目标（adsRecommendedRoi 历史最新一条）。 */
+  async itemRecommendedRoi(shopId, itemId) {
+    const result = await this.pool.query(
+      `SELECT observed_at, lower_value, lower_percentile, exact_value, exact_percentile,
+              upper_value, upper_percentile
+         FROM shopee_recommended_roi_history
+        WHERE shop_id = $1 AND item_id = $2
+        ORDER BY observed_at DESC
+        LIMIT 1`,
+      [shopId, itemId],
+    );
+    if (!result.rows.length) return null;
+    const num = v => (v === null || v === undefined ? null : Number(v));
+    const row = result.rows[0];
+    return {
+      observedAt: row.observed_at ? new Date(row.observed_at).toISOString() : null,
+      lower: num(row.lower_value),
+      lowerPercentile: num(row.lower_percentile),
+      exact: num(row.exact_value),
+      exactPercentile: num(row.exact_percentile),
+      upper: num(row.upper_value),
+      upperPercentile: num(row.upper_percentile),
+    };
+  }
+
+  /** 商品所属联盟公开计划（amsOpenCampaignAddedProduct 同步入库）。 */
+  async itemAffiliateOpenCampaigns(shopId, itemId) {
+    const result = await this.pool.query(
+      `SELECT campaign_id, campaign_status, commission_rate, max_commission_rate_current_day,
+              period_start_time::text AS period_start_time,
+              period_end_time::text AS period_end_time,
+              pending_terminated_time::text AS pending_terminated_time,
+              commission_protection_list
+         FROM shopee_affiliate_open_campaign_product
+        WHERE shop_id = $1 AND item_id = $2
+        ORDER BY period_end_time DESC NULLS LAST, campaign_id`,
+      [shopId, itemId],
+    );
+    const num = v => (v === null || v === undefined ? null : Number(v));
+    return result.rows.map(row => ({
+      campaignId: num(row.campaign_id),
+      campaignStatus: row.campaign_status || null,
+      commissionRate: num(row.commission_rate),
+      maxCommissionRateToday: num(row.max_commission_rate_current_day),
+      periodStartTime: row.period_start_time || null,
+      periodEndTime: row.period_end_time || null,
+      pendingTerminatedTime: row.pending_terminated_time || null,
+      protectionList: Array.isArray(row.commission_protection_list) ? row.commission_protection_list : [],
+    }));
+  }
+
+  /** 商品所属广告系列（广告系列成员表最新状态 + 系列名/类型/版位）。 */
+  async itemAdCampaignMembership(shopId, itemId, limit = 20) {
+    const max = Math.min(50, Math.max(1, Number(limit) || 20));
+    const result = await this.pool.query(
+      `SELECT t.campaign_id, t.event_date, t.membership_state, t.ad_name, t.ad_type, t.campaign_placement
+         FROM (
+           SELECT DISTINCT ON (m.campaign_id)
+                  m.campaign_id, m.event_date, m.membership_state,
+                  cn.ad_name, cn.ad_type, cn.campaign_placement
+             FROM shopee_ad_campaign_membership_daily m
+             LEFT JOIN LATERAL (
+               SELECT c.raw_json->'campaign'->>'ad_name' AS ad_name,
+                      c.raw_json->'campaign'->>'ad_type' AS ad_type,
+                      c.raw_json->'campaign'->>'campaign_placement' AS campaign_placement
+                 FROM shopee_ad_campaign_daily c
+                WHERE c.shop_id = m.shop_id AND c.campaign_id = m.campaign_id
+                ORDER BY c.event_date DESC
+                LIMIT 1
+             ) cn ON true
+            WHERE m.shop_id = $1 AND m.item_id = $2
+            ORDER BY m.campaign_id, m.event_date DESC
+         ) t
+        ORDER BY t.event_date DESC, t.campaign_id
+        LIMIT $3`,
+      [shopId, itemId, max],
+    );
+    const num = v => (v === null || v === undefined ? null : Number(v));
+    const fmtDate = v => (v ? new Date(v).toISOString().slice(0, 10) : null);
+    return result.rows.map(row => ({
+      campaignId: num(row.campaign_id),
+      adName: row.ad_name || null,
+      adType: row.ad_type || null,
+      campaignPlacement: row.campaign_placement || null,
+      membershipState: row.membership_state || null,
+      eventDate: fmtDate(row.event_date),
+    }));
+  }
+
+  /** 商品规格级流量/销量（卖家中心导出 VARIATION 行；含确认/下单两口径）。 */
+  async itemTrafficVariations(shopId, itemId, limit = 100) {
+    const max = Math.min(200, Math.max(1, Number(limit) || 100));
+    const result = await this.pool.query(
+      `SELECT event_date, sku, parent_sku, variation_id,
+              raw_json->>'variationName' AS variation_name,
+              sales, units_sold, add_to_cart_units,
+              NULLIF(raw_json->>'salesConfirmed', '')::numeric AS sales_confirmed,
+              NULLIF(raw_json->>'unitsConfirmed', '')::numeric AS units_confirmed,
+              NULLIF(raw_json->>'salesPlaced', '')::numeric AS sales_placed,
+              NULLIF(raw_json->>'unitsPlaced', '')::numeric AS units_placed,
+              NULLIF(raw_json->>'addToCartVisitors', '')::numeric AS add_to_cart_visitors
+         FROM shopee_product_traffic_daily
+        WHERE shop_id = $1 AND item_id = $2 AND row_kind = 'VARIATION'
+        ORDER BY event_date DESC, units_sold DESC NULLS LAST, sku
+        LIMIT $3`,
+      [shopId, itemId, max],
+    );
+    const num = v => (v === null || v === undefined ? null : Number(v));
+    const fmtDate = v => (v ? new Date(v).toISOString().slice(0, 10) : null);
+    return result.rows.map(row => ({
+      date: fmtDate(row.event_date),
+      sku: row.sku || null,
+      parentSku: row.parent_sku || null,
+      variationId: num(row.variation_id),
+      variationName: row.variation_name || null,
+      sales: num(row.sales),
+      unitsSold: num(row.units_sold),
+      addToCartUnits: num(row.add_to_cart_units),
+      addToCartVisitors: num(row.add_to_cart_visitors),
+      salesConfirmed: num(row.sales_confirmed),
+      unitsConfirmed: num(row.units_confirmed),
+      salesPlaced: num(row.sales_placed),
+      unitsPlaced: num(row.units_placed),
     }));
   }
 
@@ -1302,6 +1706,43 @@ class ProductManagementRepository {
     } catch (error) {
       adsDaily = [];
     }
+    // ★ 以下为二次排查补齐：全部来自已入库数据，失败不影响详情主体。
+    let adsCampaigns = [];
+    try {
+      adsCampaigns = await this.itemAdsCampaigns(sid, iid, 7);
+    } catch (error) {
+      adsCampaigns = [];
+    }
+    let gmvMax = null;
+    try {
+      gmvMax = await this.itemGmvMax(sid, iid);
+    } catch (error) {
+      gmvMax = null;
+    }
+    let recommendedRoi = null;
+    try {
+      recommendedRoi = await this.itemRecommendedRoi(sid, iid);
+    } catch (error) {
+      recommendedRoi = null;
+    }
+    let affiliateCampaigns = [];
+    try {
+      affiliateCampaigns = await this.itemAffiliateOpenCampaigns(sid, iid);
+    } catch (error) {
+      affiliateCampaigns = [];
+    }
+    let adCampaignMembership = [];
+    try {
+      adCampaignMembership = await this.itemAdCampaignMembership(sid, iid, 20);
+    } catch (error) {
+      adCampaignMembership = [];
+    }
+    let trafficVariations = [];
+    try {
+      trafficVariations = await this.itemTrafficVariations(sid, iid, 100);
+    } catch (error) {
+      trafficVariations = [];
+    }
     return {
       shopId: Number(row.shop_id),
       itemId: Number(row.item_id),
@@ -1347,6 +1788,8 @@ class ProductManagementRepository {
       inflatedPrice: inflatedEntry ? {
         currentPrice: inflatedEntry.currentPrice,
         inflatedPrice: inflatedEntry.inflatedPrice,
+        inflatedOriginalPrice: inflatedEntry.inflatedOriginalPrice,
+        originalPrice: inflatedEntry.originalPrice,
         currency: inflatedEntry.currency,
       } : null,
       // ★ 以下为「已入库但此前前端没展示」的平台字段：
@@ -1378,6 +1821,12 @@ class ProductManagementRepository {
       affiliate,
       affiliateOrders,
       performanceDaily,
+      adsCampaigns,
+      gmvMax,
+      recommendedRoi,
+      affiliateCampaigns,
+      adCampaignMembership,
+      trafficVariations,
     };
   }
 }

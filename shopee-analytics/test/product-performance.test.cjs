@@ -359,3 +359,63 @@ test('商品详情补全：接口可得的已入库字段全部上页面（联�
   assert.match(ui, /c\.hidden === true/, '评论展示隐藏标记');
   assert.match(ui, /comment-video-link/, '评论视频可点击链接');
 });
+
+test('二次排查补齐：评论回复/联盟全字段/广告衍生与系列/全站推广/推荐ROI/联盟计划/规格流量/券与折扣扩展', () => {
+  // 仓储查询
+  assert.match(repoSource, /raw_json->'comment_reply'/, '评论查询带商家回复');
+  assert.match(repoSource, /reply: replyText/, '返回评论回复');
+  assert.match(repoSource, /modelIds/, '返回评论关联规格');
+  assert.match(repoSource, /ac\.affiliate_name/, '联盟明细取联盟客昵称');
+  assert.match(repoSource, /ac\.linked_mcn/, '联盟明细取关联 MCN');
+  assert.match(repoSource, /it->>'refund_amount'/, '联盟明细取退款金额');
+  assert.match(repoSource, /item_brand_commission_to_affiliate/, '联盟明细取达人佣金');
+  assert.match(repoSource, /orderCompletedTime/, '联盟明细返回完成时间');
+  assert.match(repoSource, /cpc: clicks \? expense \/ clicks : null/, '广告 CPC');
+  assert.match(repoSource, /cr: clicks \?/, '广告转化率');
+  assert.match(repoSource, /directRoi: expense \?/, '直接 ROI');
+  assert.match(repoSource, /async itemAdsCampaigns/, '广告系列拆分方法');
+  assert.match(repoSource, /async itemGmvMax/, '全站推广方法');
+  assert.match(repoSource, /SHOP_GMV_MAX/, '全站推广过滤');
+  assert.match(repoSource, /async itemRecommendedRoi/, '推荐 ROI 方法');
+  assert.match(repoSource, /async itemAffiliateOpenCampaigns/, '联盟公开计划方法');
+  assert.match(repoSource, /async itemAdCampaignMembership/, '广告系列成员方法');
+  assert.match(repoSource, /async itemTrafficVariations/, '规格级流量方法');
+  assert.match(repoSource, /modelName: row\.model_name/, '折扣规格名');
+  assert.match(repoSource, /normalStock: num\(row\.model_normal_stock\)/, '折扣正常库存');
+  assert.match(repoSource, /displayChannels: Array\.isArray/, '优惠券展示渠道');
+  assert.match(repoSource, /displayStartTime: num\(row\.display_start_time\)/, '优惠券展示开始时间');
+  assert.match(repoSource, /usecase: num\(row\.usecase\)/, '优惠券用途码');
+  assert.match(repoSource, /trafficSalesPlaced/, '卖家中心下单销售额');
+  assert.match(repoSource, /sizeId: numberOrNull\(item\.size_id\)/, '物流尺寸模板 ID');
+  assert.match(repoSource, /inflatedOriginalPrice/, '膨胀原价');
+  assert.match(repoSource, /adsCampaigns,/, '详情返回广告系列');
+  assert.match(repoSource, /gmvMax,/, '详情返回全站推广');
+  assert.match(repoSource, /recommendedRoi,/, '详情返回推荐 ROI');
+  assert.match(repoSource, /affiliateCampaigns,/, '详情返回联盟公开计划');
+  assert.match(repoSource, /adCampaignMembership,/, '详情返回广告系列成员');
+  assert.match(repoSource, /trafficVariations,/, '详情返回规格流量');
+  // 前端
+  assert.match(ui, /comment-reply-tag/, '评论渲染商家回复');
+  assert.match(ui, /商家回复/, '评论回复标题');
+  assert.match(ui, /o\.affiliateName/, '联盟明细展示联盟客昵称');
+  assert.match(ui, /o\.refundAmount/, '联盟明细展示退款');
+  assert.match(ui, /o\.affiliateCommission/, '联盟明细展示达人佣金');
+  assert.match(ui, /CPC（单次点击成本）/, '广告 CPC 标签');
+  assert.match(ui, /广告转化率（CR）/, '广告转化率标签');
+  assert.match(ui, /直接 ROI/, '直接 ROI 标签');
+  assert.match(ui, /按广告系列拆分/, '广告系列拆分表');
+  assert.match(ui, /全站推广（GMV Max）/, '全站推广区块');
+  assert.match(ui, /推荐 ROI 目标/, '推荐 ROI 标签');
+  assert.match(ui, /联盟公开计划/, '联盟公开计划区块');
+  assert.match(ui, /所属广告系列/, '所属广告系列表');
+  assert.match(ui, /规格级流量/, '规格级流量区块');
+  assert.match(ui, /卖家中心销量·下单/, '卖家中心下单口径');
+  assert.match(ui, /膨胀折后价/, '折扣膨胀价');
+  assert.match(ui, /展示渠道/, '优惠券展示渠道');
+  assert.match(ui, /适用商品数/, '优惠券适用商品数');
+  assert.match(ui, /尺寸模板 ID/, '物流尺寸模板 ID');
+  // 样式与同步脚本
+  assert.match(styles, /\.comment-reply\{/, '评论回复样式');
+  assert.match(syncComments, /--min-count/, '评论脚本支持按评论数筛选');
+  assert.match(syncComments, /args\.pages > 0 \? args\.pages : Math\.max\(1, Math\.ceil\(item\.commentCount \/ args\.pageSize\)\)/, '评论脚本支持自动翻到底');
+});

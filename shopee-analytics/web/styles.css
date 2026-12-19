@@ -4207,3 +4207,8 @@ body[data-density="comfortable"] .view-section .panel{margin-bottom:14px}
 .tiktok-ads-campaign-name{white-space:normal!important;min-width:180px;max-width:320px;line-height:1.4}
 /* 订单明细 · 「只看退货退款」筛选按钮选中态 */
 .orders-return-only-btn.active{background:#fde8e4;border-color:#f7b4a6;color:#b42318}
+.comment-reply{margin-top:8px;padding:8px 10px;border-left:3px solid #7c3aed;background:#f5f3ff;border-radius:0 6px 6px 0;font-size:12px;line-height:1.5;color:#344054}
+.comment-reply-tag{display:inline-block;margin-right:6px;padding:1px 6px;border-radius:4px;background:#ede9fe;color:#5b21b6;font-weight:600;font-size:11px}
+.comment-reply-text{word-break:break-word}
+.comment-reply .comment-meta{margin-left:6px}
+.product-detail-subtitle{margin:12px 0 6px;font-weight:600}

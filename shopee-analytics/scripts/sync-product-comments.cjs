@@ -31,11 +31,16 @@ function num(value) {
 }
 
 function parseArgs(argv) {
-  const args = { shopId: null, limit: null, pages: 2, pageSize: 50, delay: 0, dryRun: false };
+  const args = { shopId: null, limit: null, pages: 2, pageSize: 50, delay: 0, dryRun: false, minCount: null };
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--shop') args.shopId = Number(argv[++i]);
     else if (argv[i] === '--limit') args.limit = Number(argv[++i]);
-    else if (argv[i] === '--pages') args.pages = Math.max(1, Number(argv[++i]) || 2);
+    else if (argv[i] === '--min-count') args.minCount = Math.max(0, Number(argv[++i]) || 0);
+    else if (argv[i] === '--pages') {
+      const value = Number(argv[++i]);
+      // 0 = 自动：按该商品 comment_count 计算需要翻的页数（拉到底）
+      args.pages = value === 0 ? 0 : Math.max(1, value || 2);
+    }
     else if (argv[i] === '--page-size') args.pageSize = Math.min(100, Math.max(1, Number(argv[++i]) || 50));
     else if (argv[i] === '--delay') args.delay = Math.max(0, Number(argv[++i]) || 0);
     else if (argv[i] === '--dry-run') args.dryRun = true;
@@ -97,20 +102,24 @@ async function main() {
       continue;
     }
     const limitClause = args.limit ? ` LIMIT ${Number(args.limit) || 50}` : '';
+    const minClause = args.minCount !== null ? ` AND comment_count > ${Number(args.minCount)}` : '';
     const items = await pool.query(
       `SELECT item_id, comment_count FROM shopee_product_extra
-        WHERE shop_id = $1 AND comment_count > 0
+        WHERE shop_id = $1 AND comment_count > 0${minClause}
         ORDER BY comment_count DESC, item_id${limitClause}`,
       [shopId],
     );
-    const rows = items.rows.map(row => Number(row.item_id)).filter(Number.isSafeInteger);
+    const rows = items.rows.map(row => ({ itemId: Number(row.item_id), commentCount: Number(row.comment_count) || 0 }))
+      .filter(row => Number.isSafeInteger(row.itemId));
     let shopComments = 0;
     let shopItems = 0;
-    for (const itemId of rows) {
+    for (const item of rows) {
+      const itemId = item.itemId;
       scannedItems += 1;
       let cursor = null;
       let itemComments = 0;
-      for (let page = 1; page <= args.pages; page += 1) {
+      const maxPages = args.pages > 0 ? args.pages : Math.max(1, Math.ceil(item.commentCount / args.pageSize));
+      for (let page = 1; page <= maxPages; page += 1) {
         const query = { item_id: itemId, page_size: args.pageSize };
         if (cursor) query.cursor = cursor;
         let payload;
