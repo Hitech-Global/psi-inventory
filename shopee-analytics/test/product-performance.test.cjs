@@ -419,3 +419,104 @@ test('二次排查补齐：评论回复/联盟全字段/广告衍生与系列/�
   assert.match(syncComments, /--min-count/, '评论脚本支持按评论数筛选');
   assert.match(syncComments, /args\.pages > 0 \? args\.pages : Math\.max\(1, Math\.ceil\(item\.commentCount \/ args\.pageSize\)\)/, '评论脚本支持自动翻到底');
 });
+
+test('三次排查补齐：规格原价划线 / 联盟开放推广表现 / 联盟对账 / 广告系列设置 / 分时 / 全站删除 / 店铺广告 / 列表列与导出', async () => {
+  // 仓储：新增查询与方法
+  assert.match(repoSource, /inflatedOriginalPrice: numberOrNull\(modelPrice\.inflated_price_of_original_price\)/, '规格划线原价解析');
+  assert.match(repoSource, /async itemAffiliateOpenPerformance/, '联盟公开推广商品表现方法');
+  assert.match(repoSource, /shopee_affiliate_open_campaign_performance_daily/, '读取开放推广表现表');
+  assert.match(repoSource, /async itemAffiliateReconciliation/, '联盟结算对账方法');
+  assert.match(repoSource, /shopee_affiliate_validation_report_item/, '读取联盟对账表');
+  assert.match(repoSource, /async itemCampaignHourly/, '广告分时方法');
+  assert.match(repoSource, /shopee_ad_campaign_hourly/, '读取广告分时表');
+  assert.match(repoSource, /async itemGmsDeleted/, '全站推广删除记录方法');
+  assert.match(repoSource, /shopee_ad_gms_deleted_items/, '读取全站推广删除表');
+  assert.match(repoSource, /shopee_ad_campaign_setting_history/, '读取广告系列设置历史');
+  assert.match(repoSource, /campaignBudget: num\(row\.campaign_budget\)/, '返回系列预算');
+  assert.match(repoSource, /targetRoas: num\(row\.target_roas\)/, '返回目标 ROAS');
+  assert.match(repoSource, /biddingMethod: row\.bidding_method/, '返回出价方式');
+  assert.match(repoSource, /durationStart: num\(row\.duration_start\)/, '返回投放周期');
+  assert.match(repoSource, /settingItemCount: num\(row\.setting_item_count\)/, '返回系列商品数');
+  assert.match(repoSource, /sourceRoas: num\(row\.source_roas\)/, '全站推广来源 ROAS');
+  assert.match(repoSource, /shopee_product_ads_shop_daily/, '店铺级商品广告日报');
+  assert.match(repoSource, /ac\.campaign_partner/, '联盟订单取合作方');
+  assert.match(repoSource, /it->>'l1_category_id'/, '联盟订单取类目');
+  assert.match(repoSource, /promotionId: num\(row\.promotion_id\)/, '联盟订单取推广活动 ID');
+  assert.match(repoSource, /affiliateOpenPerformance,/, '详情返回开放推广表现');
+  assert.match(repoSource, /affiliateReconciliation,/, '详情返回联盟对账');
+  assert.match(repoSource, /campaignHourly,/, '详情返回广告分时');
+  assert.match(repoSource, /gmsDeleted,/, '详情返回全站删除记录');
+  assert.match(repoSource, /ads: adsMap\.get\(key\) \|\| null/, '列表行带广告汇总');
+  assert.match(repoSource, /ads: adsByShop\.get\(Number\(row\.shop_id\)\) \|\| null/, '店铺汇总带广告汇总');
+
+  // 仓储行为：新方法映射
+  const pool = {
+    async query(sql) {
+      if (sql.includes('shopee_affiliate_open_campaign_performance_daily')) {
+        return { rows: [{ event_date: new Date('2026-12-17'), item_name: 'A', affiliates: 4, item_sold: 4, sales: '271290', est_commission: '15256' }] };
+      }
+      if (sql.includes('shopee_affiliate_validation_report_item')) {
+        return { rows: [{ validation_month: '202607', validation_id: '1001', order_sn: 'X1', line_no: 1, order_status: 'Completed', verified_status: 'Valid', affiliate_name: 'A', l1_category_id: '100644', qty: 1, purchase_value: '100', item_brand_commission: '5', item_brand_commission_to_affiliate: '3', seller_service_fee: '1' }] };
+      }
+      if (sql.includes('shopee_ad_campaign_hourly')) {
+        return { rows: [{ event_date: new Date('2026-12-16'), hour: 23, impressions: 100, clicks: 10, expense: '5', broad_gmv: '20', broad_orders: 2, broad_units: 2, direct_gmv: '10', direct_orders: 1, direct_units: 1, campaign_count: 3 }] };
+      }
+      if (sql.includes('shopee_ad_gms_deleted_items')) {
+        return { rows: [{ campaign_id: 428002923, raw_json: {}, synced_at: new Date('2026-12-19T02:47:14Z') }] };
+      }
+      return { rows: [] };
+    },
+  };
+  const repo = new ProductManagementRepository({ pool });
+  const openPerf = await repo.itemAffiliateOpenPerformance(1, 2);
+  assert.equal(openPerf[0].affiliates, 4);
+  assert.equal(openPerf[0].sales, 271290);
+  assert.equal(openPerf[0].date, '2026-12-17');
+  const reconciliation = await repo.itemAffiliateReconciliation(1, 2);
+  assert.equal(reconciliation[0].validationMonth, '202607');
+  assert.equal(reconciliation[0].l1CategoryId, 100644);
+  assert.equal(reconciliation[0].affiliateCommission, 3);
+  const hourly = await repo.itemCampaignHourly(1, 2);
+  assert.equal(hourly[0].hour, 23);
+  assert.equal(hourly[0].ctr, 0.1);
+  assert.equal(hourly[0].roas, 4);
+  assert.equal(hourly[0].directRoi, 2);
+  assert.equal(hourly[0].campaignCount, 3);
+  const deleted = await repo.itemGmsDeleted(1, 2);
+  assert.equal(deleted[0].campaignId, 428002923);
+
+  // 前端：新列 / 新区块 / 导出
+  assert.match(ui, /\{ label: '流量\/访问' \}/, '列表新增流量列');
+  assert.match(ui, /\{ label: '广告（近7天）' \}/, '列表新增广告列');
+  assert.match(ui, /function trafficCell/, '流量单元格');
+  assert.match(ui, /function adsCell/, '广告单元格');
+  assert.match(ui, /原价划线/, '规格表原价划线列');
+  assert.match(ui, /model\.inflatedOriginalPrice/, '规格原价划线取值');
+  assert.match(ui, /联盟公开推广 · 商品表现/, '开放推广表现区块');
+  assert.match(ui, /联盟结算对账明细/, '联盟对账区块');
+  assert.match(ui, /广告分时表现/, '广告分时区块');
+  assert.match(ui, /全站推广删除记录/, '全站删除记录区块');
+  assert.match(ui, /item\.affiliateOpenPerformance/, '读取开放推广表现');
+  assert.match(ui, /item\.affiliateReconciliation/, '读取联盟对账');
+  assert.match(ui, /item\.campaignHourly/, '读取广告分时');
+  assert.match(ui, /item\.gmsDeleted/, '读取全站删除记录');
+  assert.match(ui, /c\.broadUnits/, '广告系列拆分表展示广告件数');
+  assert.match(ui, /c\.directOrders/, '广告系列拆分表展示直接订单');
+  assert.match(ui, /c\.directUnits/, '广告系列拆分表展示直接件数');
+  assert.match(ui, /m\.campaignBudget/, '所属系列表展示预算');
+  assert.match(ui, /m\.targetRoas/, '所属系列表展示目标 ROAS');
+  assert.match(ui, /m\.biddingMethod/, '所属系列表展示出价方式');
+  assert.match(ui, /m\.durationStart/, '所属系列表展示投放周期');
+  assert.match(ui, /官方累计浏览量/, '经营表现补官方浏览量');
+  assert.match(ui, /卖家中心点击数/, '经营表现补卖家中心点击数');
+  assert.match(ui, /卖家中心点赞数/, '经营表现补卖家中心点赞');
+  assert.match(ui, /卖家中心销量·确认/, '经营表现补确认口径');
+  assert.match(ui, /gmv\.sourceRoas/, '全站推广展示来源 ROAS');
+  assert.match(ui, /全站推广删除记录/, '删除记录');
+  assert.match(ui, /商品广告（近7天）/, '店铺表广告列');
+  assert.match(ui, /'规格明细'/, 'CSV 导出含规格明细');
+  assert.match(ui, /'广告曝光'/, 'CSV 导出含广告列');
+  assert.match(ui, /'官方累计浏览量'/, 'CSV 导出含官方累计');
+  assert.match(ui, /r\.site/, '评价来源站点展示');
+  assert.match(ui, /d\.itemName/, '折扣展示活动商品名');
+});
