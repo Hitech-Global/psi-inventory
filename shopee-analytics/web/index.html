@@ -84,7 +84,7 @@
           </div>
           <label class="language-switch" for="languageSwitch" data-i18n-skip>
             <span class="language-switch-icon" aria-hidden="true">🌐</span>
-            <select id="languageSwitch" class="language-select" aria-label="Language" data-i18n-skip>
+            <select id="languageSwitch" class="language-select" aria-label="Language" data-i18n-skip onchange="window.ShopeeI18n&&window.ShopeeI18n.setLocale(this.value)">
               <option value="zh" data-locale="zh" data-i18n-skip>中文</option>
               <option value="en" data-locale="en" data-i18n-skip>English</option>
               <option value="id" data-locale="id" data-i18n-skip>Bahasa Indonesia</option>
@@ -2485,8 +2485,8 @@
 
   <script src="/fetch-retry-v1.js" defer></script>
   <script src="/workspace-preferences-ui-v1.js" defer></script>
-  <script src="/i18n-langs-v1.js" defer></script>
-  <script src="/i18n-v1.js" defer></script>
+  <script src="/i18n-langs-v1.js?v=20261221-dropdown" defer></script>
+  <script src="/i18n-v1.js?v=20261221-dropdown" defer></script>
   <script src="/shopee-metric-labels.js" defer></script>
   <script src="/currency-format-v1.js" defer></script>
   <script src="/country-names-v1.js" defer></script>
