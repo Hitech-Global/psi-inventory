@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title data-zh="电商运营系统 · 飞书登录" data-en="E-Commerce Operations System · Feishu login" data-pt="Sistema de Operações de E-Commerce · Login Feishu" data-es="Sistema de Operaciones de E-Commerce · Inicio de sesión de Feishu">电商运营系统 · 飞书登录</title>
+  <title data-zh="电商运营系统 · 飞书登录" data-en="E-Commerce Operations System · Feishu login" data-pt="Sistema de Operações de E-Commerce · Login Feishu" data-es="Sistema de Operaciones de E-Commerce · Inicio de sesión de Feishu" data-id="Sistem Operasi E-Commerce · Masuk Feishu" data-th="ระบบการดำเนินงานอีคอมเมิร์ซ · เข้าสู่ระบบ Feishu" data-vi="Hệ thống Vận hành TMĐT · Đăng nhập Feishu">电商运营系统 · 飞书登录</title>
   <style>
     /* ★ 跟系统里其他地方同一套令牌 ——
        这一页以前是自成一套的（24px 圆角、一层很重的阴影、
@@ -42,30 +42,30 @@
 </head>
 <body>
   <main class="card">
-    <div class="lang"><button type="button" data-lang="zh" class="active">中文</button><button type="button" data-lang="en">EN</button><button type="button" data-lang="pt">PT</button><button type="button" data-lang="es">ES</button></div>
+    <div class="lang"><button type="button" data-lang="zh" class="active">中文</button><button type="button" data-lang="en">EN</button><button type="button" data-lang="pt">PT</button><button type="button" data-lang="es">ES</button><button type="button" data-lang="id">ID</button><button type="button" data-lang="th">TH</button><button type="button" data-lang="vi">VI</button></div>
     <div class="brand">E-COMMERCE · MULTI-STORE OPERATIONS</div>
-    <h1 class="title" data-zh="电商运营系统" data-en="E-Commerce Operations System" data-pt="Sistema de Operações de E-Commerce" data-es="Sistema de Operaciones de E-Commerce">电商运营系统</h1>
-    <p class="sub" data-zh="使用公司飞书账号登录。首次授权后，本浏览器会保持登录状态。" data-en="Sign in with your company Feishu account. After the first authorization, this browser stays signed in." data-pt="Entre com sua conta Feishu da empresa. Após a primeira autorização, este navegador permanece conectado." data-es="Inicia sesión con tu cuenta de Feishu de la empresa. Tras la primera autorización, este navegador mantiene la sesión iniciada.">使用公司飞书账号登录。首次授权后，本浏览器会保持登录状态。</p>
+    <h1 class="title" data-zh="电商运营系统" data-en="E-Commerce Operations System" data-pt="Sistema de Operações de E-Commerce" data-es="Sistema de Operaciones de E-Commerce" data-id="Sistem Operasi E-Commerce" data-th="ระบบการดำเนินงานอีคอมเมิร์ซ" data-vi="Hệ thống Vận hành Thương mại Điện tử">电商运营系统</h1>
+    <p class="sub" data-zh="使用公司飞书账号登录。首次授权后，本浏览器会保持登录状态。" data-en="Sign in with your company Feishu account. After the first authorization, this browser stays signed in." data-pt="Entre com sua conta Feishu da empresa. Após a primeira autorização, este navegador permanece conectado." data-es="Inicia sesión con tu cuenta de Feishu de la empresa. Tras la primera autorización, este navegador mantiene la sesión iniciada." data-id="Masuk dengan akun Feishu perusahaan Anda. Setelah otorisasi pertama, browser ini tetap login." data-th="เข้าสู่ระบบด้วยบัญชี Feishu ของบริษัท หลังอนุญาตครั้งแรก เบราว์เซอร์นี้จะยังคงล็อกอินอยู่" data-vi="Đăng nhập bằng tài khoản Feishu của công ty. Sau lần ủy quyền đầu tiên, trình duyệt này sẽ giữ trạng thái đăng nhập.">使用公司飞书账号登录。首次授权后，本浏览器会保持登录状态。</p>
     <div id="error" class="error"></div>
-    <button id="login" class="login" data-zh="使用飞书登录" data-en="Sign in with Feishu" data-pt="Entrar com Feishu" data-es="Iniciar sesión con Feishu">使用飞书登录</button>
-    <div class="divider" data-zh="或使用账号密码登录" data-en="or sign in with username and password" data-pt="ou entre com usuário e senha" data-es="o inicia sesión con usuario y contraseña">或使用账号密码登录</div>
+    <button id="login" class="login" data-zh="使用飞书登录" data-en="Sign in with Feishu" data-pt="Entrar com Feishu" data-es="Iniciar sesión con Feishu" data-id="Masuk dengan Feishu" data-th="เข้าสู่ระบบด้วย Feishu" data-vi="Đăng nhập bằng Feishu">使用飞书登录</button>
+    <div class="divider" data-zh="或使用账号密码登录" data-en="or sign in with username and password" data-pt="ou entre com usuário e senha" data-es="o inicia sesión con usuario y contraseña" data-id="atau masuk dengan username dan senha" data-th="หรือเข้าสู่ระบบด้วยชื่อผู้ใช้และรหัสผ่าน" data-vi="hoặc đăng nhập bằng tên người dùng và mật khẩu">或使用账号密码登录</div>
     <form id="localLoginForm" class="local-form" autocomplete="off">
       <label>
-        <span data-zh="用户名" data-en="Username" data-pt="Usuário" data-es="Usuario">用户名</span>
+        <span data-zh="用户名" data-en="Username" data-pt="Usuário" data-es="Usuario" data-id="Nama pengguna" data-th="ชื่อผู้ใช้" data-vi="Tên người dùng">用户名</span>
         <input id="localUsername" name="username" type="text" autocapitalize="none" autocomplete="username" required>
       </label>
       <label>
-        <span data-zh="密码" data-en="Password" data-pt="Senha" data-es="Contraseña">密码</span>
+        <span data-zh="密码" data-en="Password" data-pt="Senha" data-es="Contraseña" data-id="Kata sandi" data-th="รหัสผ่าน" data-vi="Mật khẩu">密码</span>
         <input id="localPassword" name="password" type="password" autocomplete="current-password" required>
       </label>
-      <button id="localLoginSubmit" type="submit" data-zh="登录" data-en="Sign in" data-pt="Entrar" data-es="Iniciar sesión">登录</button>
+      <button id="localLoginSubmit" type="submit" data-zh="登录" data-en="Sign in" data-pt="Entrar" data-es="Iniciar sesión" data-id="Masuk" data-th="เข้าสู่ระบบ" data-vi="Đăng nhập">登录</button>
     </form>
-    <p class="note" data-zh="首次登录会登记飞书身份；超级管理员启用并分配店铺后即可进入。运营账号只能访问被分配的店铺。" data-en="Your first sign-in registers your Feishu identity. A super admin must enable the account and assign shops before access is granted." data-pt="No primeiro acesso, sua identidade Feishu é registrada. Um superadministrador precisa ativar a conta e atribuir lojas para liberar o acesso." data-es="En el primer inicio de sesión se registra tu identidad de Feishu. Un superadministrador debe activar la cuenta y asignar tiendas para permitir el acceso.">首次登录会登记飞书身份；超级管理员启用并分配店铺后即可进入。运营账号只能访问被分配的店铺。</p>
+    <p class="note" data-zh="首次登录会登记飞书身份；超级管理员启用并分配店铺后即可进入。运营账号只能访问被分配的店铺。" data-en="Your first sign-in registers your Feishu identity. A super admin must enable the account and assign shops before access is granted." data-pt="No primeiro acesso, sua identidade Feishu é registrada. Um superadministrador precisa ativar a conta e atribuir lojas para liberar o acesso." data-es="En el primer inicio de sesión se registra tu identidad de Feishu. Un superadministrador debe activar la cuenta y asignar tiendas para permitir el acceso." data-id="Login pertama mendaftarkan identitas Feishu Anda. Setelah super admin mengaktifkan dan menetapkan toko, akses diberikan. Akun operasional hanya dapat mengakses toko yang ditetapkan." data-th="การล็อกอินครั้งแรกจะลงทะเบียนตัวตน Feishu ของคุณ หลังผู้ดูแลระบบสูงสุดเปิดใช้งานและกำหนดร้านค้าแล้วจึงเข้าถึงได้ บัญชีปฏิบัติการเข้าถึงได้เฉพาะร้านที่กำหนด" data-vi="Lần đăng nhập đầu tiên sẽ đăng ký danh tính Feishu của bạn. Sau khi quản trị viên cấp cao kích hoạt và gán cửa hàng, quyền truy cập sẽ được mở. Tài khoản vận hành chỉ truy cập được các cửa hàng được gán.">首次登录会登记飞书身份；超级管理员启用并分配店铺后即可进入。运营账号只能访问被分配的店铺。</p>
   </main>
   <script>
     const LOCALE_KEY = 'shopee-analytics-locale';
-    const SUPPORTED = ['zh', 'en', 'pt', 'es'];
-    const HTML_LANG = { zh: 'zh-CN', en: 'en', pt: 'pt', es: 'es' };
+    const SUPPORTED = ['zh', 'en', 'id', 'th', 'vi', 'pt', 'es'];
+    const HTML_LANG = { zh: 'zh-CN', en: 'en', id: 'id', th: 'th', vi: 'vi', pt: 'pt', es: 'es' };
     const STR = {
       zh: {
         title: '电商运营系统 · 飞书登录',
@@ -102,6 +102,33 @@
         enterCreds: 'Introduce tu usuario y contraseña.',
         loginFailed: 'No se pudo iniciar sesión. Comprueba tu usuario y contraseña.',
         networkError: 'Error de red. Inténtalo de nuevo más tarde.',
+      },
+      id: {
+        title: 'Sistem Operasi E-Commerce · Masuk Feishu',
+        reason_unauthorized: 'Akun Feishu Anda sudah terdaftar, tetapi belum diaktifkan atau diberi toko. Hubungi super admin.',
+        reason_invalid_state: 'Sesi login Anda telah kedaluwarsa. Silakan masuk lagi.',
+        reason_invalid_callback: 'Callback login Feishu tidak valid. Silakan masuk lagi.',
+        enterCreds: 'Masukkan nama pengguna dan kata sandi.',
+        loginFailed: 'Gagal masuk. Periksa nama pengguna dan kata sandi.',
+        networkError: 'Kesalahan jaringan. Coba lagi nanti.',
+      },
+      th: {
+        title: 'ระบบการดำเนินงานอีคอมเมิร์ซ · เข้าสู่ระบบ Feishu',
+        reason_unauthorized: 'บัญชี Feishu ของคุณลงทะเบียนแล้ว แต่ยังไม่เปิดใช้งานหรือกำหนดร้าน กรุณาติดต่อผู้ดูแลระบบสูงสุด',
+        reason_invalid_state: 'เซสชันการล็อกอินหมดอายุแล้ว กรุณาเข้าสู่ระบบอีกครั้ง',
+        reason_invalid_callback: 'การตอบกลับล็อกอิน Feishu ไม่ถูกต้อง กรุณาเข้าสู่ระบบอีกครั้ง',
+        enterCreds: 'ป้อนชื่อผู้ใช้และรหัสผ่าน',
+        loginFailed: 'เข้าสู่ระบบไม่สำเร็จ ตรวจสอบชื่อผู้ใช้และรหัสผ่าน',
+        networkError: 'ข้อผิดพลาดเครือข่าย กรุณาลองใหม่ภายหลัง',
+      },
+      vi: {
+        title: 'Hệ thống Vận hành TMĐT · Đăng nhập Feishu',
+        reason_unauthorized: 'Tài khoản Feishu của bạn đã được đăng ký nhưng chưa được kích hoạt hoặc gán cửa hàng. Hãy liên hệ quản trị viên cấp cao.',
+        reason_invalid_state: 'Phiên đăng nhập của bạn đã hết hạn. Vui lòng đăng nhập lại.',
+        reason_invalid_callback: 'Phản hồi đăng nhập Feishu không hợp lệ. Vui lòng đăng nhập lại.',
+        enterCreds: 'Nhập tên người dùng và mật khẩu.',
+        loginFailed: 'Đăng nhập thất bại. Kiểm tra tên người dùng và mật khẩu.',
+        networkError: 'Lỗi mạng. Vui lòng thử lại sau.',
       },
     };
     const normalizeLocale = value => SUPPORTED.includes(value) ? value : 'zh';

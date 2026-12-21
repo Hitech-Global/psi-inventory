@@ -1017,9 +1017,12 @@ const TEXT = {
   function locale() {
     const saved = localStorage.getItem('shopee-analytics-locale');
     if (saved === 'zh' || saved === 'en' || saved === 'pt' || saved === 'es') return saved;
+    // id / th / vi 尚无本模块词典：回退英文，避免出现中文，与主界面语言一致。
+    if (saved === 'id' || saved === 'th' || saved === 'vi') return 'en';
     const lang = String(document.documentElement.lang || '').toLowerCase();
     if (lang.startsWith('pt')) return 'pt';
     if (lang.startsWith('es')) return 'es';
+    if (lang.startsWith('id') || lang.startsWith('th') || lang.startsWith('vi')) return 'en';
     if (lang.startsWith('en')) return 'en';
     return 'zh';
   }

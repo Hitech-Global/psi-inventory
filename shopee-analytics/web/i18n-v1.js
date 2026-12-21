@@ -3,12 +3,21 @@
 (() => {
   const STORAGE_KEY = 'shopee-analytics-locale';
   const UI_STATE_KEY = 'shopee-analytics-locale-ui-state';
-  const LANG_TAGS = Object.freeze({ zh: 'zh-CN', en: 'en', pt: 'pt', es: 'es' });
-  const SUPPORTED = new Set(['zh', 'en', 'pt', 'es']);
+  // 由 i18n-langs-v1.js 提供的新语言（id/th/vi）词典与元信息；可能在旧页面未引入。
+  // 放进具名函数读取：i18n-langs-v1.js 在本脚本之前以 defer 加载，执行时全局已就绪。
+  function readLangs() { return window.ShopeeI18nLangs || null; }
+  const LANGS = readLangs();
+  const extraMeta = LANGS && LANGS.META;
+  const LANG_TAGS = Object.freeze({
+    zh: 'zh-CN', en: 'en', pt: 'pt', es: 'es',
+    ...(extraMeta ? extraMeta.langTag : {}),
+  });
+  const SUPPORTED = new Set(['zh', 'en', 'pt', 'es', ...(extraMeta ? Object.keys(extraMeta.langTag) : [])]);
   const TITLES = Object.freeze({
     en: 'Shopee Operations Analytics',
     pt: 'Análise de Operações Shopee',
     es: 'Analítica de Operaciones Shopee',
+    ...(extraMeta ? extraMeta.title : {}),
   });
   const requested = localStorage.getItem(STORAGE_KEY);
   let locale = SUPPORTED.has(requested) ? requested : 'zh';
@@ -926,18 +935,34 @@
     if (target === 'zh') return text;
     if (target === 'en') {
       if (EXACT.has(text)) return EXACT.get(text);
+      // 英文补全：EXACT 未覆盖的词条由 i18n-langs-v1.js 提供
+      if (LANGS) {
+        const extra = LANGS.DICTS?.en;
+        if (extra?.has(text)) return extra.get(text);
+      }
       for (const [pattern, replacement] of PATTERNS) {
         if (pattern.test(text)) return text.replace(pattern, replacement);
       }
       return text;
     }
-    const table = target === 'pt' ? EXACT_PT : target === 'es' ? EXACT_ES : null;
+    // pt / es 沿用原有词典；id / th / vi 来自 i18n-langs-v1.js
+    let table = null;
+    let replacements = null;
+    if (target === 'pt') { table = EXACT_PT; replacements = PATTERNS_PT; }
+    else if (target === 'es') { table = EXACT_ES; replacements = PATTERNS_ES; }
+    else if (LANGS) {
+      table = LANGS.table ? LANGS.table(target) : LANGS.DICTS?.[target];
+      replacements = LANGS.PATTERNS?.[target];
+    }
     if (!table) return text;
     if (table.has(text)) return table.get(text);
-    const replacements = target === 'pt' ? PATTERNS_PT : PATTERNS_ES;
-    for (let index = 0; index < PATTERNS.length; index += 1) {
-      const pattern = PATTERNS[index][0];
-      if (pattern.test(text)) return text.replace(pattern, replacements[index]);
+    if (replacements) {
+      for (let index = 0; index < PATTERNS.length; index += 1) {
+        const pattern = PATTERNS[index][0];
+        if (index < replacements.length && pattern.test(text)) {
+          return text.replace(pattern, replacements[index]);
+        }
+      }
     }
     return text;
   }
@@ -1090,7 +1115,10 @@
     locale: () => locale,
     isEnglish: () => locale === 'en',
     isChinese: () => locale === 'zh',
-    intlLocale: () => ({ zh: 'zh-CN', en: 'en-US', pt: 'pt-BR', es: 'es-ES' }[locale] || 'zh-CN'),
+    intlLocale: () => ({
+      zh: 'zh-CN', en: 'en-US', pt: 'pt-BR', es: 'es-ES',
+      ...(extraMeta ? extraMeta.intlLocale : {}),
+    }[locale] || 'zh-CN'),
     translate: translateCore,
     apply: translateTree,
     setLocale,

@@ -83,6 +83,9 @@
       <button type="button" data-lang="en">EN</button>
       <button type="button" data-lang="pt">PT</button>
       <button type="button" data-lang="es">ES</button>
+      <button type="button" data-lang="id">ID</button>
+      <button type="button" data-lang="th">TH</button>
+      <button type="button" data-lang="vi">VI</button>
     </div>
 
     <a class="back-link" href="/" id="backLink">← 返回电商运营系统</a>
@@ -190,8 +193,8 @@
     'use strict';
     (() => {
       const STORAGE_KEY = 'shopee-analytics-locale';
-      const SUPPORTED = new Set(['zh', 'en', 'pt', 'es']);
-      const HTML_LANG = { zh: 'zh-CN', en: 'en', pt: 'pt', es: 'es' };
+      const SUPPORTED = new Set(['zh', 'en', 'id', 'th', 'vi', 'pt', 'es']);
+      const HTML_LANG = { zh: 'zh-CN', en: 'en', id: 'id', th: 'th', vi: 'vi', pt: 'pt', es: 'es' };
       const requested = localStorage.getItem(STORAGE_KEY);
       let locale = SUPPORTED.has(requested) ? requested : 'zh';
 
@@ -291,6 +294,99 @@
           tiktokNote:'Una sola autorización de TikTok cubre todas las tiendas del vendedor.',
           tiktokScope:'Sudeste Asiático · Autorización de vendedor · Anuncios GMV Max',
           connected:'Conectado',
+        },
+        id: {
+          title:'Koneksi Platform',
+          sub:'Kelola secara terpisah otorisasi Shopee, TikTok Shop, TikTok Marketing dan TikTok Accounts, dengan status token di satu tempat untuk memudahkan pemecahan masalah.',
+          note:'Tautan otorisasi membuka halaman resmi platform. auth_code TikTok berlaku tiga puluh menit dan hanya bisa dipakai sekali; setelah ditukar, dibuat pembukuan shop id + cipher, dan cipher wajib digunakan pada setiap panggilan tingkat toko.',
+          back:'← Kembali ke sistem operasi',
+          checking:'Memeriksa…',
+          ready:'Terhubung',
+          pending:'Belum diotorisasi',
+          off:'Belum dikonfigurasi',
+          error:'Kesalahan',
+          connect:'Hubungkan toko',
+          refresh:'Muat ulang',
+          connectAds:'Hubungkan akun iklan',
+          connectAccount:'Hubungkan akun sendiri',
+          advertisers:'Advertiser berotorisasi',
+          accounts:'Akun sendiri berotorisasi',
+          appId:'ID aplikasi',
+          credential:'Kredensial aplikasi',
+          shops:'Toko berotorisasi',
+          token:'Token',
+          expires:'Kedaluwarsa token',
+          region:'Grup wilayah',
+          sellerType:'Jenis penjual',
+          cipher:'Ikatan cipher',
+          none:'(tidak ada)',
+          notConfigured:'Kredensial aplikasi untuk platform ini belum dikonfigurasi di server.',
+          shopeeNote:'Di sisi Shopee, ERP dan Brand Portal diotorisasi per toko dari tampilan diagnostik toko.',
+          tiktokNote:'Satu otorisasi TikTok mencakup semua toko di bawah penjual.',
+          tiktokScope:'Asia Tenggara · Otorisasi penjual · Iklan GMV Max',
+          connected:'Berhasil terhubung',
+        },
+        th: {
+          title:'การเชื่อมต่อแพลตฟอร์ม',
+          sub:'จัดการการอนุญาต Shopee, TikTok Shop, TikTok Marketing และ TikTok Accounts แยกกัน โดยแสดงสถานะโทเค็นไว้ที่เดียวเพื่อช่วยแก้ปัญหา',
+          note:'ลิงก์อนุญาตจะเปิดหน้าเว็บทางการของแพลตฟอร์ม auth_code ของ TikTok ใช้ได้ 30 นาทีและใช้ได้ครั้งเดียว เมื่อแลกแล้วจะสร้างบัญชี shop id + cipher ซึ่ง cipher จำเป็นสำหรับทุกการเรียกระดับร้านค้า',
+          back:'← กลับสู่ระบบการดำเนินงาน',
+          checking:'กำลังตรวจสอบ…',
+          ready:'เชื่อมต่อแล้ว',
+          pending:'ยังไม่อนุญาต',
+          off:'ยังไม่ได้กำหนดค่า',
+          error:'ข้อผิดพลาด',
+          connect:'เชื่อมต่อร้านค้า',
+          refresh:'รีเฟรช',
+          connectAds:'เชื่อมต่อบัญชีโฆษณา',
+          connectAccount:'เชื่อมต่อบัญชีของตน',
+          advertisers:'ผู้โฆษณาที่อนุญาตแล้ว',
+          accounts:'บัญชีของตนที่อนุญาตแล้ว',
+          appId:'ID แอป',
+          credential:'ข้อมูลรับรองแอป',
+          shops:'ร้านที่อนุญาตแล้ว',
+          token:'โทเค็น',
+          expires:'หมดอายุโทเค็น',
+          region:'กลุ่มภูมิภาค',
+          sellerType:'ประเภทผู้ขาย',
+          cipher:'การผูก cipher',
+          none:'(ไม่มี)',
+          notConfigured:'ยังไม่ได้กำหนดค่าข้อมูลรับรองแอปสำหรับแพลตฟอร์มนี้บนเซิร์ฟเวอร์',
+          shopeeNote:'ฝั่ง Shopee จะอนุญาต ERP และ Brand Portal ทีละร้านจากหน้าวินิจฉัยร้านค้า',
+          tiktokNote:'การอนุญาต TikTok ครั้งเดียวครอบคลุมทุกร้านของผู้ขาย',
+          tiktokScope:'เอเชียตะวันออกเฉียงใต้ · อนุญาตผู้ขาย · โฆษณา GMV Max',
+          connected:'เชื่อมต่อสำเร็จ',
+        },
+        vi: {
+          title:'Kết nối Nền tảng',
+          sub:'Quản lý riêng các ủy quyền Shopee, TikTok Shop, TikTok Marketing và TikTok Accounts, với trạng thái token tập trung tại một nơi để dễ xử lý sự cố.',
+          note:'Liên kết ủy quyền mở trang chính thức của nền tảng. auth_code của TikTok có giá trị ba mươi phút và chỉ dùng được một lần; sau khi đổi sẽ tạo sổ cái shop id + cipher, và cipher bắt buộc cho mọi lời gọi cấp cửa hàng.',
+          back:'← Quay lại hệ thống vận hành',
+          checking:'Đang kiểm tra…',
+          ready:'Đã kết nối',
+          pending:'Chưa ủy quyền',
+          off:'Chưa cấu hình',
+          error:'Lỗi',
+          connect:'Kết nối cửa hàng',
+          refresh:'Làm mới',
+          connectAds:'Kết nối tài khoản quảng cáo',
+          connectAccount:'Kết nối tài khoản của tôi',
+          advertisers:'Nhà quảng cáo được ủy quyền',
+          accounts:'Tài khoản của tôi được ủy quyền',
+          appId:'ID ứng dụng',
+          credential:'Thông tin xác thực ứng dụng',
+          shops:'Cửa hàng được ủy quyền',
+          token:'Token',
+          expires:'Hết hạn token',
+          region:'Nhóm khu vực',
+          sellerType:'Loại người bán',
+          cipher:'Liên kết cipher',
+          none:'(không)',
+          notConfigured:'Thông tin xác thực ứng dụng cho nền tảng này chưa được cấu hình trên máy chủ.',
+          shopeeNote:'Phía Shopee, ERP và Brand Portal được ủy quyền từng cửa hàng từ màn hình chẩn đoán cửa hàng.',
+          tiktokNote:'Một lần ủy quyền TikTok bao phủ mọi cửa hàng của người bán.',
+          tiktokScope:'Đông Nam Á · Ủy quyền Người bán · Quảng cáo GMV Max',
+          connected:'Kết nối thành công',
         },
       };
 

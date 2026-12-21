@@ -104,7 +104,7 @@ function loadMetricLabels(lang) {
   assert.ok((login.match(/data-es="/g) || []).length >= 9, 'login.html 缺少 es 文案');
   assert.strictEqual((about.match(/data-pt="/g) || []).length, 26, 'about.html 的 26 条文案都要有 pt');
   assert.strictEqual((about.match(/data-es="/g) || []).length, 26, 'about.html 的 26 条文案都要有 es');
-  assert.ok(connections.includes("const SUPPORTED = new Set(['zh', 'en', 'pt', 'es']);"), 'connections.html 要识别四语言');
+  assert.ok(connections.includes("const SUPPORTED = new Set(['zh', 'en', 'id', 'th', 'vi', 'pt', 'es']);"), 'connections.html 要识别七语言');
 }
 
 // ── 2. i18n 引擎 ───────────────────────────────────────────────
