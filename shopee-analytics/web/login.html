@@ -34,15 +34,24 @@
     .local-form button:hover{background:#333}
     .local-form button:disabled{opacity:.6;cursor:wait}
     .error{display:none;margin:0 0 16px;padding:10px 12px;border-radius:var(--radius-sm);background:#fff0ed;color:#b9361d;font-size:12.5px}
-    .lang{display:flex;justify-content:flex-end;gap:4px;margin-bottom:16px}
-    .lang button{border:0;background:transparent;color:var(--ink-3);cursor:pointer;padding:4px 7px;font-size:12.5px;border-radius:6px}
-    .lang button:hover{background:#ececef}
-    .lang button.active{color:var(--ink);font-weight:600;background:#e8e8ed}
+    .lang{display:flex;justify-content:flex-end;margin-bottom:16px}
+    .lang select{border:1px solid var(--line);background:#fff;color:var(--ink);font:inherit;font-size:12.5px;
+      padding:6px 10px;border-radius:8px;cursor:pointer;max-width:100%}
   </style>
 </head>
 <body>
   <main class="card">
-    <div class="lang"><button type="button" data-lang="zh" class="active">中文</button><button type="button" data-lang="en">EN</button><button type="button" data-lang="pt">PT</button><button type="button" data-lang="es">ES</button><button type="button" data-lang="id">ID</button><button type="button" data-lang="th">TH</button><button type="button" data-lang="vi">VI</button></div>
+    <div class="lang">
+      <select id="langSelect" aria-label="Language">
+        <option value="zh" data-lang="zh">中文</option>
+        <option value="en" data-lang="en">English</option>
+        <option value="pt" data-lang="pt">Português</option>
+        <option value="es" data-lang="es">Español</option>
+        <option value="id" data-lang="id">Bahasa Indonesia</option>
+        <option value="th" data-lang="th">ไทย</option>
+        <option value="vi" data-lang="vi">Tiếng Việt</option>
+      </select>
+    </div>
     <div class="brand">E-COMMERCE · MULTI-STORE OPERATIONS</div>
     <h1 class="title" data-zh="电商运营系统" data-en="E-Commerce Operations System" data-pt="Sistema de Operações de E-Commerce" data-es="Sistema de Operaciones de E-Commerce" data-id="Sistem Operasi E-Commerce" data-th="ระบบการดำเนินงานอีคอมเมิร์ซ" data-vi="Hệ thống Vận hành Thương mại Điện tử">电商运营系统</h1>
     <p class="sub" data-zh="使用公司飞书账号登录。首次授权后，本浏览器会保持登录状态。" data-en="Sign in with your company Feishu account. After the first authorization, this browser stays signed in." data-pt="Entre com sua conta Feishu da empresa. Após a primeira autorização, este navegador permanece conectado." data-es="Inicia sesión con tu cuenta de Feishu de la empresa. Tras la primera autorización, este navegador mantiene la sesión iniciada." data-id="Masuk dengan akun Feishu perusahaan Anda. Setelah otorisasi pertama, browser ini tetap login." data-th="เข้าสู่ระบบด้วยบัญชี Feishu ของบริษัท หลังอนุญาตครั้งแรก เบราว์เซอร์นี้จะยังคงล็อกอินอยู่" data-vi="Đăng nhập bằng tài khoản Feishu của công ty. Sau lần ủy quyền đầu tiên, trình duyệt này sẽ giữ trạng thái đăng nhập.">使用公司飞书账号登录。首次授权后，本浏览器会保持登录状态。</p>
@@ -151,7 +160,8 @@
       currentLocale = normalizeLocale(value);
       document.documentElement.lang = HTML_LANG[currentLocale];
       document.title = copy('title');
-      document.querySelectorAll('[data-lang]').forEach(btn => btn.classList.toggle('active', btn.dataset.lang === currentLocale));
+      const langSelect = document.getElementById('langSelect');
+      if (langSelect && langSelect.value !== currentLocale) langSelect.value = currentLocale;
       document.querySelectorAll('[data-zh]').forEach(el => {
         const text = el.dataset[currentLocale] || el.dataset.en || el.dataset.zh;
         if (text) el.textContent = text;
@@ -183,7 +193,7 @@
       } catch (e) { showError(copy('networkError')); } finally { localSubmit.disabled = false; }
     });
 
-    document.querySelectorAll('[data-lang]').forEach(btn => btn.addEventListener('click', () => applyLocale(btn.dataset.lang, true)));
+    document.getElementById('langSelect').addEventListener('change', event => applyLocale(event.target.value, true));
     applyLocale(currentLocale, false);
   </script>
 </body>

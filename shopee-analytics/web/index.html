@@ -82,15 +82,18 @@
               <a class="docs-item" role="menuitem" href="/Privacy">Privacy Policy</a>
             </div>
           </div>
-          <div id="languageSwitch" class="language-switch" role="group" aria-label="Language">
-            <button type="button" data-locale="zh">中文</button>
-            <button type="button" data-locale="en">EN</button>
-            <button type="button" data-locale="id">ID</button>
-            <button type="button" data-locale="th">TH</button>
-            <button type="button" data-locale="vi">VI</button>
-            <button type="button" data-locale="pt">PT</button>
-            <button type="button" data-locale="es">ES</button>
-          </div>
+          <label class="language-switch" for="languageSwitch" data-i18n-skip>
+            <span class="language-switch-icon" aria-hidden="true">🌐</span>
+            <select id="languageSwitch" class="language-select" aria-label="Language" data-i18n-skip>
+              <option value="zh" data-locale="zh" data-i18n-skip>中文</option>
+              <option value="en" data-locale="en" data-i18n-skip>English</option>
+              <option value="id" data-locale="id" data-i18n-skip>Bahasa Indonesia</option>
+              <option value="th" data-locale="th" data-i18n-skip>ไทย</option>
+              <option value="vi" data-locale="vi" data-i18n-skip>Tiếng Việt</option>
+              <option value="pt" data-locale="pt" data-i18n-skip>Português</option>
+              <option value="es" data-locale="es" data-i18n-skip>Español</option>
+            </select>
+          </label>
           <div id="densitySwitch" class="density-switch" role="group" aria-label="表格密度">
             <button type="button" data-density="compact" aria-pressed="true">紧凑</button>
             <button type="button" data-density="comfortable" aria-pressed="false">舒适</button>

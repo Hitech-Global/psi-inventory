@@ -46,3 +46,25 @@ console.log('Shopee English UI and export-field mapping contract: ok');
   assert.ok(authUi.includes("querySelector('#appTopTools')"), 'the chip must go to the top right');
   assert.ok(!authUi.includes("querySelector('.sidebar-foot')"), 'the chip must not go to the sidebar');
 }
+
+// 语言选择统一改成下拉 <select>：四个页面都要有，且靠 change 事件切换，
+// 不能再退回成一组按钮。option 上保留 data-locale / data-lang 供既有契约与样式使用。
+{
+  const login = read('web/login.html');
+  const about = read('web/about.html');
+  const connections = read('web/connections.html');
+  const pages = { index, login, about, connections };
+  for (const [name, html] of Object.entries(pages)) {
+    assert.ok(/<select[^>]*id="(?:languageSwitch|langSelect)"[\s\S]*?<\/select>/.test(html),
+      `${name} language picker must be a <select> dropdown`);
+  }
+  assert.ok(!/<button[^>]*data-locale=/.test(index), 'index must not use locale buttons');
+  for (const [name, html] of Object.entries({ login, about, connections })) {
+    assert.ok(!/<button[^>]*data-lang=/.test(html), `${name} must not use lang buttons`);
+  }
+  assert.ok(i18n.includes("host.tagName === 'SELECT'"), 'i18n must handle select dropdown');
+  assert.ok(i18n.includes("addEventListener('change'"), 'i18n must switch locale on select change');
+  for (const [name, html] of Object.entries({ login, about, connections })) {
+    assert.ok(html.includes("addEventListener('change'"), `${name} must switch locale on select change`);
+  }
+}

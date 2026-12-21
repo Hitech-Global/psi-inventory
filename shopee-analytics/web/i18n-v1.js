@@ -1095,6 +1095,12 @@
   function updateToggle() {
     const host = document.getElementById('languageSwitch');
     if (!host) return;
+    // 下拉形式：让当前语言成为选中项。
+    if (host.tagName === 'SELECT') {
+      if (host.value !== locale) host.value = locale;
+      return;
+    }
+    // 兼容旧版按钮形式。
     host.querySelectorAll('[data-locale]').forEach(button => {
       const value = button.getAttribute('data-locale');
       button.classList.toggle('active', value === locale);
@@ -1105,9 +1111,14 @@
   function mountToggle() {
     const host = document.getElementById('languageSwitch');
     if (!host) return;
-    host.querySelectorAll('[data-locale]').forEach(button => {
-      button.addEventListener('click', () => setLocale(button.getAttribute('data-locale')));
-    });
+    // 下拉形式：监听 change，切换语言。
+    if (host.tagName === 'SELECT') {
+      host.addEventListener('change', () => setLocale(host.value));
+    } else {
+      host.querySelectorAll('[data-locale]').forEach(button => {
+        button.addEventListener('click', () => setLocale(button.getAttribute('data-locale')));
+      });
+    }
     updateToggle();
   }
 

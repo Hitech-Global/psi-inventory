@@ -55,9 +55,9 @@
     .shop-list{margin:0;padding:0;list-style:none;display:grid;gap:4px}
     .shop-list li{font-size:12px;color:var(--ink);background:var(--surface-sunk);border:1px solid var(--line-soft);border-radius:var(--radius-sm);padding:7px 10px;display:flex;justify-content:space-between;gap:10px}
     .shop-list li span{color:var(--ink-3)}
-    .lang{display:flex;justify-content:flex-end;gap:6px;margin-bottom:14px}
-    .lang button{border:0;background:transparent;color:var(--ink-3);cursor:pointer;padding:4px 7px;font-size:12.5px;border-radius:6px}
-    .lang button.active{color:var(--ink);font-weight:600;background:#e8e8ed}
+    .lang{display:flex;justify-content:flex-end;margin-bottom:14px}
+    .lang select{border:1px solid var(--line);background:#fff;color:var(--ink);font:inherit;font-size:12.5px;
+      padding:6px 10px;border-radius:8px;cursor:pointer;max-width:100%}
     .back-link{display:inline-block;margin-bottom:12px;color:var(--ink-2);font-size:12.5px;text-decoration:none}
     .back-link:hover{color:var(--ink)}
   </style>
@@ -79,13 +79,15 @@
 <body>
   <div class="connect-shell">
     <div class="lang">
-      <button type="button" data-lang="zh" class="active">中文</button>
-      <button type="button" data-lang="en">EN</button>
-      <button type="button" data-lang="pt">PT</button>
-      <button type="button" data-lang="es">ES</button>
-      <button type="button" data-lang="id">ID</button>
-      <button type="button" data-lang="th">TH</button>
-      <button type="button" data-lang="vi">VI</button>
+      <select id="langSelect" aria-label="Language">
+        <option value="zh" data-lang="zh">中文</option>
+        <option value="en" data-lang="en">English</option>
+        <option value="id" data-lang="id">Bahasa Indonesia</option>
+        <option value="th" data-lang="th">ไทย</option>
+        <option value="vi" data-lang="vi">Tiếng Việt</option>
+        <option value="pt" data-lang="pt">Português</option>
+        <option value="es" data-lang="es">Español</option>
+      </select>
     </div>
 
     <a class="back-link" href="/" id="backLink">← 返回电商运营系统</a>
@@ -407,9 +409,8 @@
         document.getElementById('tiktokMarketingRefresh').textContent = t('refresh');
         document.getElementById('tiktokAccountConnect').textContent = t('connectAccount');
         document.getElementById('tiktokAccountRefresh').textContent = t('refresh');
-        document.querySelectorAll('[data-lang]').forEach(btn => {
-          btn.classList.toggle('active', btn.dataset.lang === locale);
-        });
+        const langSelect = document.getElementById('langSelect');
+        if (langSelect && langSelect.value !== locale) langSelect.value = locale;
       }
 
       function setState(element, kind, label) {
@@ -630,16 +631,14 @@
       });
       document.getElementById('tiktokAccountRefresh').addEventListener('click', loadTiktokAccount);
       document.getElementById('shopeeRefresh').addEventListener('click', loadShopee);
-      document.querySelectorAll('[data-lang]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          locale = SUPPORTED.has(btn.dataset.lang) ? btn.dataset.lang : 'zh';
-          localStorage.setItem(STORAGE_KEY, locale);
-          applyLocale();
-          loadShopee();
-          loadTiktok();
-          loadTiktokMarketing();
-          loadTiktokAccount();
-        });
+      document.getElementById('langSelect').addEventListener('change', event => {
+        locale = SUPPORTED.has(event.target.value) ? event.target.value : 'zh';
+        localStorage.setItem(STORAGE_KEY, locale);
+        applyLocale();
+        loadShopee();
+        loadTiktok();
+        loadTiktokMarketing();
+        loadTiktokAccount();
       });
 
       // The reader came from inside the system — the window that sent them

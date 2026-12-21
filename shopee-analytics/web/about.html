@@ -22,10 +22,8 @@
     .bar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:36px}
     .brand{font-size:11px;font-weight:700;letter-spacing:.14em;color:var(--ink-3)}
     .lang{display:flex;gap:4px}
-    .lang button{border:0;background:transparent;color:var(--ink-3);cursor:pointer;
-      padding:5px 9px;border-radius:6px;font:inherit;font-size:12px}
-    .lang button:hover{background:#ececef}
-    .lang button.active{color:var(--ink);font-weight:600;background:#e8e8ed}
+    .lang select{border:1px solid var(--line);background:#fff;color:var(--ink);font:inherit;font-size:12px;
+      padding:5px 9px;border-radius:8px;cursor:pointer;max-width:100%}
 
     /* ── 标题 ── */
     h1{font-size:34px;line-height:1.15;letter-spacing:-.02em;margin:0 0 12px;font-weight:600}
@@ -76,10 +74,15 @@
     <div class="bar">
       <div class="brand">E-COMMERCE · MULTI-STORE OPERATIONS</div>
       <div class="lang">
-        <button type="button" data-lang="zh">中文</button>
-        <button type="button" data-lang="en" class="active">EN</button>
-        <button type="button" data-lang="pt">PT</button>
-        <button type="button" data-lang="es">ES</button><button type="button" data-lang="id">ID</button><button type="button" data-lang="th">TH</button><button type="button" data-lang="vi">VI</button>
+        <select id="langSelect" aria-label="Language">
+          <option value="zh" data-lang="zh">中文</option>
+          <option value="en" data-lang="en">English</option>
+          <option value="pt" data-lang="pt">Português</option>
+          <option value="es" data-lang="es">Español</option>
+          <option value="id" data-lang="id">Bahasa Indonesia</option>
+          <option value="th" data-lang="th">ไทย</option>
+          <option value="vi" data-lang="vi">Tiếng Việt</option>
+        </select>
       </div>
     </div>
 
@@ -154,21 +157,22 @@
     //   选哪个语言就记下来，刷新还在。
     const params = new URLSearchParams(location.search);
     const stored = (() => { try { return localStorage.getItem('shopee-analytics-locale'); } catch { return null; } })();
-    const SUPPORTED = ['zh', 'en', 'pt', 'es'];
-    const HTML_LANG = { zh: 'zh-CN', en: 'en', pt: 'pt', es: 'es' };
+    const SUPPORTED = ['zh', 'en', 'id', 'th', 'vi', 'pt', 'es'];
+    const HTML_LANG = { zh: 'zh-CN', en: 'en', id: 'id', th: 'th', vi: 'vi', pt: 'pt', es: 'es' };
     const normalize = value => SUPPORTED.includes(value) ? value : 'en';
     let lang = normalize(params.get('lang') || stored || 'en');
     function apply(value) {
       lang = normalize(value);
       document.documentElement.lang = HTML_LANG[lang];
-      document.querySelectorAll('[data-lang]').forEach(x => x.classList.toggle('active', x.dataset.lang === lang));
+      const langSelect = document.getElementById('langSelect');
+      if (langSelect && langSelect.value !== lang) langSelect.value = lang;
       document.querySelectorAll('[data-zh]').forEach(el => {
         const text = el.dataset[lang] || el.dataset.en || el.dataset.zh;
         if (text) el.textContent = text;
       });
       try { localStorage.setItem('shopee-analytics-locale', lang); } catch {}
     }
-    document.querySelectorAll('[data-lang]').forEach(btn => btn.addEventListener('click', () => apply(btn.dataset.lang)));
+    document.getElementById('langSelect').addEventListener('change', event => apply(event.target.value));
     apply(lang);
   </script>
 </body>
