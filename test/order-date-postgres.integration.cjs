@@ -40,7 +40,11 @@ test('disposable PostgreSQL 17 resolver, RLS and real Express HTTP route', {skip
  await db.query(readFileSync(require('node:path').resolve(__dirname,'../db-draft/order-date-private-resolver.sql'),'utf8'));
  await db.query('RESET ROLE');await db.query('SET ROLE psi_mcp_reader');
  const read=async(sql,params)=>{let n=0;return (await db.query(sql.replace(/\?/g,()=>'$'+(++n)),params)).rows};
- await verifyOrderDateDatabase(read);
+ try{await verifyOrderDateDatabase(async(sql,params)=>{const result=await read(sql,params);console.log('fixture resolver gate',JSON.stringify(result));return result})}
+ catch(e){
+  const memberships=await db.query("SELECT r.rolname AS role,mr.rolname AS member,gr.rolname AS grantor,m.admin_option,m.inherit_option,m.set_option FROM pg_auth_members m JOIN pg_roles r ON r.oid=m.roleid JOIN pg_roles mr ON mr.oid=m.member JOIN pg_roles gr ON gr.oid=m.grantor WHERE r.rolname='psi_order_date_resolver' OR mr.rolname='psi_order_date_resolver'");
+  console.log('fixture resolver memberships',JSON.stringify(memberships.rows));throw e;
+ }
  await assert.rejects(db.query('SELECT order_no FROM public.sales_records'),{code:'42501'});
  const token='psi_v1.'+'a'.repeat(16)+'.'+'b'.repeat(43),old='psi_v1.'+'c'.repeat(16)+'.'+'d'.repeat(43);
  const credentials=[{credential_id:'a'.repeat(16),client_id:'aftersales-order-date',token_hash:hashToken(token),scopes:[scope]},{credential_id:'c'.repeat(16),client_id:'aftersales',token_hash:hashToken(old),scopes:['sales:read']}].map(r=>({...r,active:true,expires_at_ms:200,revoked_at:null,brands:['redragon'],countries:['Indonesia']}));

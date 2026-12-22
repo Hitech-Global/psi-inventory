@@ -48,11 +48,13 @@ AS $function$
 $function$;
 -- Transferring ownership requires an executing migration role with SET ROLE
 -- permission for the new role. Verify in staging before production.
-ALTER FUNCTION psi_private.lookup_original_order_date(text,text,text,text,text,text) OWNER TO psi_order_date_resolver;
-REVOKE CREATE ON SCHEMA psi_private FROM psi_order_date_resolver;
+-- Set function ACL while the migration actor still owns it. After ownership
+-- transfer the actor intentionally does not inherit the resolver role.
 REVOKE ALL ON FUNCTION psi_private.lookup_original_order_date(text,text,text,text,text,text) FROM PUBLIC, anon, authenticated;
 GRANT USAGE ON SCHEMA psi_private TO psi_mcp_reader;
 GRANT EXECUTE ON FUNCTION psi_private.lookup_original_order_date(text,text,text,text,text,text) TO psi_mcp_reader;
+ALTER FUNCTION psi_private.lookup_original_order_date(text,text,text,text,text,text) OWNER TO psi_order_date_resolver;
+REVOKE CREATE ON SCHEMA psi_private FROM psi_order_date_resolver;
 -- Guard: existing gateway must not gain SELECT of raw order number.
 DO $guard$ BEGIN
  IF has_column_privilege('psi_mcp_reader','public.sales_records','order_no','SELECT') THEN
