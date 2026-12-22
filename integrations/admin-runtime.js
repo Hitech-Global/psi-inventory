@@ -47,7 +47,8 @@ function createAdminRuntime({env=process.env,express,sqliteRead,sqliteWrite,pgFa
   })().finally(()=>{healthPending=null});
   return healthPending;
  }
- const router=createIntegrationAdminRouter({checkHealth,express,store,loadReference:createReferenceLoader({read}),allowedOrigins:origins,audit});
+ const router=createIntegrationAdminRouter({checkHealth,express,store,loadReference:createReferenceLoader({read}),allowedOrigins:origins,allowOrderDateGrant:env.PSI_ORDER_DATE_GRANT_ENABLED==='1',audit});
  return Object.freeze({enabled:true,capability:user=>user?.status==='active'&&!!adminActor({currentUserId:user.id,currentUserRole:user.role_id,currentUserPermissions:user.permissions}),mount(app){app.use('/api/integrations/admin/v1',router)},async close(){closed=true;if(pool)await pool.end()}});
 }
 module.exports={createAdminRuntime};
+

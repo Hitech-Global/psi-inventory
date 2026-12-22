@@ -5,9 +5,11 @@ const {createCatalogService}=require('./catalog-service');
 const {createStockCostService}=require('./stock-cost-service');
 const {createApplicableWacService}=require('./applicable-wac-service');
 const {createSalesService}=require('./sales-service');
+const {createOrderDateService}=require('./order-date-service');
+const {createRestrictedOrderDateResolver}=require('./order-date-resolver');
 const {createProcurementService}=require('./procurement-service');
 // Separate machine-to-machine application: no browser session or business mutation routes.
-function createServiceGateway({express,read,allowedHosts,audit=()=>{}}={}){
+function createServiceGateway({express,read,allowedHosts,orderDateEnabled=false,audit=()=>{}}={}){
  if(!express||typeof read!=='function'||!Array.isArray(allowedHosts)||!allowedHosts.length||allowedHosts.some(h=>typeof h!=='string'||!/^([a-z0-9.-]+)(:\d{1,5})?$/i.test(h)))throw new TypeError('explicit gateway host and read adapter required');
  const hosts=new Set(allowedHosts.map(h=>h.toLowerCase()));
  const app=express();app.disable('x-powered-by');app.set('strict routing',true);
@@ -21,7 +23,8 @@ function createServiceGateway({express,read,allowedHosts,audit=()=>{}}={}){
  const services={catalog:createCatalogService({read}),stockCost:createStockCostService({read}),applicableWac:createApplicableWacService({read}),sales:createSalesService({read}),procurement:createProcurementService({read})};
  app.get('/healthz',(_req,res)=>res.json({status:'ok'}));
  app.use('/mcp',require('./mcp-router').createMcpRouter({express,authenticate,services,allowedHosts,audit}));
- app.use('/api/integrations/v1',require('./catalog-router').createCatalogRouter({express,authenticate,...services,audit}));
+ const orderDate=orderDateEnabled===true?createOrderDateService({resolve:createRestrictedOrderDateResolver({read})}):undefined;
+ app.use('/api/integrations/v1',require('./catalog-router').createCatalogRouter({express,authenticate,...services,orderDate,audit}));
  app.use((_req,res)=>res.status(404).json({error:{code:'NOT_FOUND'}}));
  return app;
 }
@@ -75,6 +78,11 @@ function createStandbyGateway(express){
  app.use((_req,res)=>res.status(503).json({error:{code:'GATEWAY_NOT_ENABLED'}}));
  return app;
 }
+async function verifyOrderDateDatabase(read){
+ const rows=await read("SELECT p.prosecdef AS is_definer, ('search_path=pg_catalog'=ANY(p.proconfig)) AS fixed_search_path, r.rolname AS owner_name, r.rolcanlogin AS owner_login, r.rolsuper AS owner_super, r.rolbypassrls AS owner_bypass, r.rolinherit AS owner_inherit, has_function_privilege(current_user,p.oid,'EXECUTE') AS gateway_execute, has_function_privilege('anon',p.oid,'EXECUTE') AS anon_execute, has_function_privilege('authenticated',p.oid,'EXECUTE') AS auth_execute, EXISTS(SELECT 1 FROM pg_auth_members m WHERE m.member=r.oid OR (m.roleid=r.oid AND (m.member<>(SELECT oid FROM pg_roles WHERE rolname='postgres') OR m.inherit_option))) AS owner_has_membership, has_column_privilege(current_user,'public.sales_records','order_no','SELECT') AS raw_order_access FROM pg_proc p JOIN pg_roles r ON r.oid=p.proowner WHERE p.oid=to_regprocedure('psi_private.lookup_original_order_date(text,text,text,text,text,text)')",[]);
+ const r=rows.length===1?rows[0]:null;
+ if(!r||r.is_definer!==true||r.fixed_search_path!==true||r.owner_name!=='psi_order_date_resolver'||r.gateway_execute!==true||['owner_login','owner_super','owner_bypass','owner_inherit','anon_execute','auth_execute','owner_has_membership','raw_order_access'].some(k=>r[k]!==false))throw Error('ORDER_DATE_DATABASE_UNSAFE');
+}
 async function startGateway(env=process.env){
  const enabled=env.PSI_INTEGRATIONS_GATEWAY_ENABLED==='1',standby=env.PSI_INTEGRATIONS_GATEWAY_STANDBY==='1';
  if(!enabled&&!standby)throw Error('Gateway explicitly disabled');
@@ -91,7 +99,9 @@ async function startGateway(env=process.env){
  try{
   // Check the required schema without reading or logging any credential record.
   await verifyGatewayDatabase(db.read);
-  const app=createServiceGateway({express:require('express'),read:db.read,allowedHosts:hosts,audit:e=>console.info('[PSI-GATEWAY]',JSON.stringify(e))});
+  const orderDateEnabled=env.PSI_ORDER_DATE_ENABLED==='1';
+  if(orderDateEnabled)await verifyOrderDateDatabase(db.read);
+  const app=createServiceGateway({express:require('express'),read:db.read,allowedHosts:hosts,orderDateEnabled,audit:e=>console.info('[PSI-GATEWAY]',JSON.stringify(e))});
   const server=app.listen(port,'0.0.0.0');
   server.on('error',()=>{db.close().finally(()=>{process.exitCode=1})});
   const shutdown=()=>server.close(()=>db.close());
@@ -103,6 +113,7 @@ async function startGateway(env=process.env){
 function startupFailureCode(error){
  const code=error?.code;
  if(['28P01','28000','42501','42P01','42703','0A000','08P01','08006','08001','53300','57P03','ECONNREFUSED','ECONNRESET','ENETUNREACH','ENOTFOUND','EAI_AGAIN','ETIMEDOUT','SELF_SIGNED_CERT_IN_CHAIN','DEPTH_ZERO_SELF_SIGNED_CERT','UNABLE_TO_VERIFY_LEAF_SIGNATURE','UNABLE_TO_GET_ISSUER_CERT_LOCALLY','CERT_HAS_EXPIRED','ERR_TLS_CERT_ALTNAME_INVALID','ERR_INVALID_URL'].includes(code))return code;
+ if(error?.message==='ORDER_DATE_DATABASE_UNSAFE')return 'UNSAFE_ORDER_DATE_ROLE';
  if(error?.message==='GATEWAY_DATABASE_ROLE_UNSAFE')return 'UNSAFE_ROLE';
  if(error?.message==='Invalid dedicated database URL')return 'INVALID_DATABASE_URL';
  if(error?.message==='Invalid dedicated database fields')return 'INVALID_DATABASE_FIELDS';
@@ -111,4 +122,5 @@ function startupFailureCode(error){
  return 'UNKNOWN_STARTUP_FAILURE';
 }
 if(require.main===module)startGateway().catch(error=>{console.error('PSI gateway startup failed: '+startupFailureCode(error));process.exitCode=1});
-module.exports={createServiceGateway,createStandbyGateway,createReadPool,verifyGatewayDatabase,startGateway,startupFailureCode};
+module.exports={createServiceGateway,createStandbyGateway,createReadPool,verifyGatewayDatabase,verifyOrderDateDatabase,startGateway,startupFailureCode};
+
