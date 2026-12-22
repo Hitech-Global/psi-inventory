@@ -1,0 +1,31 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {once}=require('node:events');
+const {createRequire}=require('node:module');
+const {createIntegrationAdminRouter}=require('../integrations/admin-router');
+const requireIntegration=createRequire(require('node:path').resolve(__dirname,'../integrations/package.json'));
+const hasExpress=(()=>{try{requireIntegration.resolve('express');return true}catch(_){return false}})();
+test('real admin issuance respects explicit enable flag, separate client and scope', {skip:!hasExpress}, async t=>{
+ const express=requireIntegration('express');let issued=0;
+ const app=express();app.use((req,res,next)=>{
+  req.currentUserId='fixture-admin';req.currentUserRole='role_admin';req.currentUserPermissions=req.get('X-Fixture-Cost')==='yes'?['system_config','cost_view']:['system_config'];next();
+ });
+ const store={list:async()=>[],revoke:async()=>{},issue:async(actor,p)=>{issued++;return {client_id:p.client_id,scopes:p.scopes}}};
+ const reference=async()=>({brands:['Redragon'],countries:['Indonesia'],locations:[]});
+ for(const [route,allowOrderDateGrant] of [['/off',false],['/on',true]])app.use(route,createIntegrationAdminRouter({express,store,loadReference:reference,allowOrderDateGrant,allowedOrigins:['https://fixture.invalid']}));
+ const server=app.listen(0,'127.0.0.1');await once(server,'listening');t.after(()=>new Promise(r=>server.close(r)));
+ const base='http://127.0.0.1:'+server.address().port;
+ const args={client_id:'aftersales-order-date',scopes:['sales:order-date:read'],brands:['Redragon'],countries:['Indonesia'],ttl_ms:86400000,issue_request_id:'a'.repeat(32)};
+ const post=(path,cost='yes',data=args)=>fetch(base+path+'/credentials',{method:'POST',headers:{Origin:'https://fixture.invalid','X-Fixture-Cost':cost,'Content-Type':'application/json'},body:JSON.stringify(data)});
+ assert.equal((await post('/off')).status,403);
+ assert.equal((await post('/on','no')).status,403);
+ assert.equal((await post('/on','yes',{...args,client_id:'other'})).status,403);
+ assert.equal((await post('/on','yes',{...args,scopes:['sales:order-date:read','sales:read']})).status,403);
+ assert.equal(issued,0);
+ const r=await post('/on');assert.equal(r.status,200);assert.equal(issued,1);
+ const ref=await fetch(base+'/on/reference',{headers:{'X-Fixture-Cost':'yes'}});
+ assert.ok((await ref.json()).data.available_scopes.includes('sales:order-date:read'));
+ const no=await fetch(base+'/off/reference',{headers:{'X-Fixture-Cost':'yes'}});
+ assert.ok(!(await no.json()).data.available_scopes.includes('sales:order-date:read'));
+});

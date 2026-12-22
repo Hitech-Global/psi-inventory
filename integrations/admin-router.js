@@ -32,7 +32,7 @@ function createIntegrationAdminRouter({express,store,loadReference,allowedOrigin
   const health=await checkHealth();
   return {status:['ok','standby'].includes(health?.status)?health.status:'unknown'};
  }));
- router.get('/reference',route('reference',async(req,actor)=>({...await loadReference(actor),available_scopes:['sku:read','inventory:read',...(actor.canGrantCost?['wac:read']:[]),'sales:read','procurement:read']})));
+ router.get('/reference',route('reference',async(req,actor)=>({...await loadReference(actor),available_scopes:['sku:read','inventory:read',...(actor.canGrantCost?['wac:read']:[]),'sales:read','procurement:read',...(allowOrderDateGrant&&actor.canGrantCost?['sales:order-date:read']:[])]})));
  router.get('/credentials',route('list',async(req,actor)=>{
   if(Object.keys(req.query).some(k=>!['limit','offset'].includes(k)))throw new IntegrationError('INVALID_INPUT',400);
   const limit=int(req.query.limit,50,100),offset=int(req.query.offset,0,10000);
