@@ -51,8 +51,48 @@
     };
   }
 
+  function batchCbm(batch) {
+    var fromPl = (batch.pls || []).reduce(function (sum, p) { return sum + (Number(p.total_cbm) || 0); }, 0);
+    return fromPl > 0 ? fromPl : (Number(batch.total_cbm) || 0);
+  }
+
+  function addCurrencyAmount(totals, currency, value) {
+    currency = String(currency || '').trim().toUpperCase();
+    if (currency === 'CNY') currency = 'RMB';
+    if (!currency || value == null || !Number.isFinite(Number(value))) return false;
+    totals[currency] = (totals[currency] || 0) + Number(value);
+    return true;
+  }
+
+  function summarizeBatches(batches, showAmounts, summary) {
+    var totals = { cartons: 0, cbm: 0, cargo: Object.create(null), freight: Object.create(null),
+      cargoComplete: true, freightComplete: true, pendingFx: false, ratio: null };
+    (batches || []).forEach(function (b) {
+      totals.cartons += Number(b.total_cartons) || 0;
+      totals.cbm += batchCbm(b);
+      if (!showAmounts) return;
+      if (!addCurrencyAmount(totals.cargo, b.ci_currency || b.freight_currency, b.cargo_value)) totals.cargoComplete = false;
+      if (!summary) return;
+      var display = sharedFreightDisplayForBatch(b, summary);
+      if (display.pendingFx || display.status === 'pending_fx') totals.pendingFx = true;
+      if (display.status !== 'ok' || display.pendingFx) totals.freightComplete = false;
+      if (display.status !== 'ok') return;
+      var currencies = display.currencies || [display.currency];
+      if (!currencies.length) totals.freightComplete = false;
+      currencies.forEach(function (currency) {
+        if (!addCurrencyAmount(totals.freight, currency, display.currencies ? display.amounts[currency] : display.amount)) totals.freightComplete = false;
+      });
+    });
+    if (showAmounts && summary && totals.cargoComplete && totals.freightComplete &&
+        Object.keys(totals.cargo).length === 1 && Object.keys(totals.freight).length === 1 &&
+        totals.cargo.RMB > 0 && Number.isFinite(totals.freight.RMB)) {
+      totals.ratio = totals.freight.RMB / totals.cargo.RMB * 100;
+    }
+    return totals;
+  }
+
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { sharedFreightDisplayForBatch: sharedFreightDisplayForBatch };
+    module.exports = { sharedFreightDisplayForBatch: sharedFreightDisplayForBatch, summarizeBatches: summarizeBatches };
   }
 
   if (!global || typeof document === 'undefined') return;
@@ -307,6 +347,7 @@
       '.content-inner:has(#ci-source-mode) #ci-table .ci-list-logi-table{min-width:1320px;font-size:12px;background:#fff}',
       '.content-inner:has(#ci-source-mode) #ci-table .ci-list-logi-table th{padding:8px 9px!important;background:#f2f2f4!important;color:#6e6e73!important;font-size:11px!important;font-weight:650!important;text-align:left!important;white-space:nowrap!important}',
       '.content-inner:has(#ci-source-mode) #ci-table .ci-list-logi-table td{padding:8px 9px!important;background:#fff!important;color:#3a3a3c!important;text-align:left!important;white-space:nowrap!important;border-bottom:1px solid #ededf0!important}',
+      '.content-inner:has(#ci-source-mode) #ci-table .ci-list-logi-table tfoot td{background:#f2f2f4!important;color:#1d1d1f!important;font-weight:650!important;border-top:1px solid #d1d1d6!important;border-bottom:0!important;font-variant-numeric:tabular-nums}',
       '.content-inner:has(#ci-source-mode) #ci-table .ci-list-logi-table .text-right{text-align:left!important}',
       ".content-inner:has(#ci-source-mode) #ci-table .ci-list-logi-date-inline{appearance:none;-webkit-appearance:none;box-sizing:border-box;width:132px;min-width:132px;height:28px;padding:0 8px;border:1px solid transparent;border-radius:8px;background:#f2f2f7;color:#1d1d1f;font:500 12px -apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;cursor:pointer;color-scheme:light;transition:background .15s,border-color .15s,box-shadow .15s}",
       ".content-inner:has(#ci-source-mode) #ci-table .ci-list-logi-date-inline:hover{background:#e9e9ef;border-color:#d2d2d7}",
@@ -432,6 +473,22 @@
       '</div>';
   }
 
+  function formatCurrencyTotals(totals) {
+    return Object.keys(totals).sort().map(function (currency) {
+      return fmtMoney(totals[currency], currency);
+    }).join(' + ');
+  }
+
+  function renderBatchTotals(list, showAmounts) {
+    var totals = summarizeBatches(list, showAmounts);
+    return '<tfoot><tr class="ci-list-logi-total-row">' +
+      '<td colspan="6">' + esc(freightUiText('total')) + ' (' + list.length + ')</td>' +
+      '<td>' + esc(totals.cartons) + '</td><td>' + totals.cbm.toFixed(2) + '</td>' +
+      (showAmounts ? '<td>' + esc(totals.cargoComplete ? formatCurrencyTotals(totals.cargo) || '—' : '—') + '</td>' +
+        '<td data-ci-logi-total-freight>…</td><td data-ci-logi-total-ratio>…</td>' : '') +
+      '<td colspan="5"></td></tr></tfoot>';
+  }
+
   function renderPanel(batches, ciId) {
     var list = Array.isArray(batches) ? batches : [];
     var showAmounts = canViewAmounts();
@@ -439,8 +496,7 @@
 
     if (list.length) {
       rowsHtml = list.map(function (b) {
-        var cbmFromPl = (b.pls || []).reduce(function (s, p) { return s + (Number(p.total_cbm) || 0); }, 0);
-        var cbm = cbmFromPl > 0 ? cbmFromPl : (Number(b.total_cbm) || 0);
+        var cbm = batchCbm(b);
         var cargoCur = b.ci_currency || b.freight_currency || '';
         return '<tr class="ci-list-logi-clickable-row" data-ci-logi-row="' + esc(b.id || '') + '" data-ci-id="' + esc(ciId) + '" data-batch-no="' + esc(b.batch_no || '') + '" data-wac-status="' + esc(b.wac_status || 'not_ready') + '" data-wac-exclusion-reason="' + esc(b.wac_exclusion_reason || '') + '" title="' + esc(tr('common.view', '查看详情')) + '">' +
           '<td class="cell-id">' + esc(b.batch_no || '') + '</td>' +
@@ -490,7 +546,7 @@
           '<th>' + esc(tr('logistics.col.owners', '负责人')) + '</th>' +
           '<th>' + esc(wacUiText('status')) + '</th>' +
           '<th>' + esc(tr('common.actions', '操作')) + '</th>' +
-        '</tr></thead><tbody>' + rowsHtml + '</tbody></table></div>'
+        '</tr></thead><tbody>' + rowsHtml + '</tbody>' + renderBatchTotals(list, showAmounts) + '</table></div>'
       : '<div class="ci-list-logi-empty">' + esc(tr('logistics.no_batch', '该CI暂无关联物流批次')) + '</div>';
 
     var createBtn = hasPermission('logistics_create')
@@ -507,10 +563,12 @@
     var lang = typeof global.getLang === 'function'
       ? String(global.getLang() || 'zh').toLowerCase().slice(0, 2) : 'zh';
     var labels = {
+      total: { zh: '合计', en: 'Total', id: 'Total' },
       pending: { zh: '待折算', en: 'Pending FX', id: 'Menunggu kurs' },
       unavailable: { zh: '—', en: '—', id: '—' },
       loadFailed: { zh: '综合运费加载失败，请刷新重试', en: 'Failed to load allocated freight. Refresh and retry.', id: 'Gagal memuat alokasi ongkos. Muat ulang dan coba lagi.' },
       ratioCurrency: { zh: 'CI货值不是人民币，暂不计算运费占比', en: 'CI goods value is not denominated in RMB; freight ratio is unavailable.', id: 'Nilai barang CI bukan RMB; rasio ongkos tidak tersedia.' },
+      totalRatioUnavailable: { zh: '货值或运费币种不一致、缺少数据或货值为零，暂不计算合计运费占比', en: 'Total ratio unavailable: currencies differ, values are missing, or cargo value is zero.', id: 'Rasio total tidak tersedia: mata uang berbeda, data kurang, atau nilai barang nol.' },
       allocated: { zh: '按合并费用分摊结果计算', en: 'Calculated from shared freight allocations', id: 'Dihitung dari alokasi biaya gabungan' }
     };
     return (labels[key] && labels[key][lang]) || (labels[key] && labels[key].zh) || '';
@@ -563,9 +621,22 @@
           ratioCell.textContent = Number(display.ratio).toFixed(2) + '%';
         }
       });
+      var totals = summarizeBatches(batches, true, summary || {});
+      var totalFreight = body.querySelector('[data-ci-logi-total-freight]');
+      var totalRatio = body.querySelector('[data-ci-logi-total-ratio]');
+      if (totalFreight) {
+        totalFreight.textContent = totals.freightComplete
+          ? (formatCurrencyTotals(totals.freight) || '—')
+          : (totals.pendingFx ? freightUiText('pending') : '—');
+        totalFreight.title = totals.freightComplete ? freightUiText('allocated') : freightUiText(totals.pendingFx ? 'pending' : 'loadFailed');
+      }
+      if (totalRatio) {
+        totalRatio.textContent = totals.ratio == null ? '—' : totals.ratio.toFixed(2) + '%';
+        totalRatio.title = totals.ratio == null ? freightUiText('totalRatioUnavailable') : freightUiText('allocated');
+      }
     } catch (error) {
       if (state.openId !== ciId || (token != null && token !== state.reqSeq)) return;
-      Array.prototype.forEach.call(body.querySelectorAll('[data-ci-logi-freight],[data-ci-logi-freight-ratio]'), function (cell) {
+      Array.prototype.forEach.call(body.querySelectorAll('[data-ci-logi-freight],[data-ci-logi-freight-ratio],[data-ci-logi-total-freight],[data-ci-logi-total-ratio]'), function (cell) {
         cell.textContent = '—';
         cell.title = freightUiText('loadFailed');
       });
