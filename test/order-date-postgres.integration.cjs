@@ -19,6 +19,13 @@ test('disposable PostgreSQL 17 resolver, RLS and real Express HTTP route', {skip
  const {Client}=requireIntegration('pg');
  const express=requireIntegration('express');
  const db=new Client({connectionString:fixture});await db.connect();t.after(()=>db.end());
+ // Bootstrap is superuser only for test setup. Migration actor has CREATEROLE
+ // but is not a superuser, mirroring the verified production role.
+ await db.query(`CREATE ROLE postgres NOLOGIN INHERIT NOSUPERUSER CREATEROLE;
+ ALTER DATABASE psi_order_date_fixture OWNER TO postgres;
+ SET ROLE postgres;`);
+ const actor=(await db.query("SELECT current_user, rolsuper, rolcreaterole FROM pg_roles WHERE rolname=current_user")).rows[0];
+ assert.deepEqual(actor,{current_user:'postgres',rolsuper:false,rolcreaterole:true});
  await db.query(`CREATE ROLE psi_mcp_reader NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS;
  CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN;
  CREATE TABLE public.sales_records(order_no text,sku_code text,brand text,country text,platform text,platform_store text,order_date text);
@@ -31,7 +38,7 @@ test('disposable PostgreSQL 17 resolver, RLS and real Express HTTP route', {skip
  ('fixture-2','RDM724','Redragon','Indonesia','Shopee','Main','2026-12-01'),
  ('fixture-2','RDM724','Redragon','Indonesia','Shopee','Main','2026-12-02');`);
  await db.query(readFileSync(require('node:path').resolve(__dirname,'../db-draft/order-date-private-resolver.sql'),'utf8'));
- await db.query('SET ROLE psi_mcp_reader');
+ await db.query('RESET ROLE');await db.query('SET ROLE psi_mcp_reader');
  const read=async(sql,params)=>{let n=0;return (await db.query(sql.replace(/\?/g,()=>'$'+(++n)),params)).rows};
  await verifyOrderDateDatabase(read);
  await assert.rejects(db.query('SELECT order_no FROM public.sales_records'),{code:'42501'});

@@ -18,13 +18,13 @@ jobs:
       postgres:
         image: postgres:17
         env:
-          POSTGRES_USER: postgres
+          POSTGRES_USER: fixture_bootstrap
           POSTGRES_PASSWORD: fixture-only-password
           POSTGRES_DB: psi_order_date_fixture
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U postgres -d psi_order_date_fixture"
+          --health-cmd "pg_isready -U fixture_bootstrap -d psi_order_date_fixture"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
@@ -36,5 +36,5 @@ jobs:
       - run: npm ci --prefix integrations --no-audit --no-fund
       - name: Verify only disposable data and real HTTP
         env:
-          PSI_ORDER_DATE_FIXTURE_URL: postgresql://postgres:fixture-only-password@127.0.0.1:5432/psi_order_date_fixture
+          PSI_ORDER_DATE_FIXTURE_URL: postgresql://fixture_bootstrap:fixture-only-password@127.0.0.1:5432/psi_order_date_fixture
         run: node --test test/order-date-*.cjs
