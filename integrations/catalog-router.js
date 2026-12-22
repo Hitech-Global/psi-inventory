@@ -4,13 +4,14 @@ const {IntegrationError} = require('./catalog-service');
 
 // Dedicated router only. It is intentionally NOT mounted on the production app.
 // authenticate must validate a service token independently of browser sessions.
-function createCatalogRouter({express, authenticate, catalog, stockCost, sales, procurement, applicableWac, audit = () => {}, maxConcurrent = 8} = {}) {
+function createCatalogRouter({express, authenticate, catalog, stockCost, sales, procurement, applicableWac, orderDate, audit = () => {}, maxConcurrent = 8} = {}) {
   if (!express || typeof authenticate !== 'function' || typeof catalog?.searchSku !== 'function' ||
       typeof catalog?.getSkuDetail !== 'function' || typeof audit !== 'function' ||
       !Number.isInteger(maxConcurrent) || maxConcurrent < 1 || maxConcurrent > 64) throw new TypeError('invalid integration dependencies');
   if(stockCost!==undefined && (typeof stockCost?.getInventory!=='function'||typeof stockCost?.getConfirmedWacHistory!=='function')) throw new TypeError('invalid stock cost service');
   if(sales!==undefined && typeof sales?.getSalesSummary!=='function') throw new TypeError('invalid sales service');
   if(procurement!==undefined && ['getPurchasePipeline','listPurchaseHistory','listShipmentBatches'].some(k=>typeof procurement?.[k]!=='function')) throw new TypeError('invalid procurement service');
+  if(orderDate!==undefined && typeof orderDate?.getOrderDate!=='function')throw new TypeError('invalid order date service');
   const router = express.Router();
   let inFlight = 0;
   router.use((req,res,next) => {
@@ -23,9 +24,9 @@ function createCatalogRouter({express, authenticate, catalog, stockCost, sales, 
   function reject(res, status, code) {
     return res.status(status).json({error:{code,request_id:res.locals.integrationRequestId}});
   }
-  function endpoint(operation, parse, invoke) {
+  function endpoint(operation, parse, invoke, method = 'GET') {
     return async (req,res) => {
-      if (req.method !== 'GET') {res.set('Allow','GET');return reject(res,405,'METHOD_NOT_ALLOWED');}
+      if (req.method !== method) {res.set('Allow',method);return reject(res,405,'METHOD_NOT_ALLOWED');}
       if (inFlight >= maxConcurrent) {res.set('Retry-After','1');return reject(res,503,'BUSY');}
       inFlight++;
       const start = Date.now();
@@ -81,6 +82,13 @@ function createCatalogRouter({express, authenticate, catalog, stockCost, sales, 
       return {...q,sku_code:req.params.sku_code};
     },(g,a)=>sales.getSalesSummary(g,a)));
   }
+  if(orderDate){
+    // POST is read-only; order references stay out of URL/access logs.
+    router.all('/sales/order-date',express.json({limit:'4kb',strict:true}),endpoint('get_order_date',req=>{
+      if(!req.is('application/json')||!req.body||Object.keys(req.query).length)throw new IntegrationError('INVALID_INPUT',400);
+      return req.body;
+    },(g,a)=>orderDate.getOrderDate(g,a),'POST'));
+  }
   if(procurement){
     const args=(req,paginated,history=false)=>{
       const q=queryFields(req,['brand','country','warehouse',...(paginated?['limit','offset']:[]),...(history?['kind']:[])]);
@@ -98,3 +106,4 @@ function createCatalogRouter({express, authenticate, catalog, stockCost, sales, 
   return router;
 }
 module.exports = {createCatalogRouter};
+
