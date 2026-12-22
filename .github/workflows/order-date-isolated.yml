@@ -38,3 +38,17 @@ jobs:
         env:
           PSI_ORDER_DATE_FIXTURE_URL: postgresql://fixture_bootstrap:fixture-only-password@127.0.0.1:5432/psi_order_date_fixture
         run: node --test test/order-date-*.cjs
+      - name: Existing catalog, WAC, sales and credential regression
+        env:
+          NODE_PATH: ${{ github.workspace }}/integrations/node_modules
+        run: >-
+          node --test
+          test/integration-catalog-router.test.cjs
+          test/integration-catalog-http.test.cjs
+          test/integration-stock-cost-http.test.cjs
+          test/integration-applicable-wac.test.cjs
+          test/integration-sales-service.test.cjs
+          test/integration-service-auth.test.cjs
+          test/integration-credential-store.test.cjs
+          test/integration-admin-http.test.cjs
+          test/integration-service-gateway.test.cjs
