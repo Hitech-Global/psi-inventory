@@ -8,7 +8,7 @@ function adminActor(req){
  if(typeof req.currentUserId!=='string'||!req.currentUserId||req.currentUserRole!=='role_admin'||!Array.isArray(p)||!p.includes('system_config'))return null;
  return Object.freeze({id:req.currentUserId,canGrantCost:p.includes('cost_view')});
 }
-function createIntegrationAdminRouter({express,store,loadReference,allowedOrigins,checkHealth=async()=>({status:'unknown'}),audit=()=>{}}={}){
+function createIntegrationAdminRouter({express,store,loadReference,allowedOrigins,allowOrderDateGrant=false,checkHealth=async()=>({status:'unknown'}),audit=()=>{}}={}){
  if(!express||!store||['list','issue','revoke'].some(k=>typeof store[k]!=='function')||typeof loadReference!=='function'||!Array.isArray(allowedOrigins)||!allowedOrigins.length||typeof audit!=='function')throw new TypeError('admin dependencies required');
  const origins=new Set(allowedOrigins.map(x=>{const u=new URL(x);if(!['https:','http:'].includes(u.protocol)||u.origin!==x)throw new TypeError('exact origin required');return x}));
  const router=express.Router();
@@ -44,6 +44,7 @@ function createIntegrationAdminRouter({express,store,loadReference,allowedOrigin
   if(typeof b.issue_request_id!=='string'||!(/^[a-f0-9]{32}$/i.test(b.issue_request_id)||/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(b.issue_request_id)))throw new IntegrationError('INVALID_INPUT',400);
   const grant=normalizeGrant(b.scopes,b.brands,b.locations??[],b.countries??[]);
   if(!grant)throw new IntegrationError('INVALID_INPUT',400);
+  if(grant.scopes.includes('sales:order-date:read')&&(!allowOrderDateGrant||!actor.canGrantCost||b.client_id!=='aftersales-order-date'||grant.scopes.length!==1))throw new IntegrationError('FORBIDDEN',403);
   if(grant.scopes.includes('wac:read')&&!actor.canGrantCost)throw new IntegrationError('FORBIDDEN',403);
   const ref=await loadReference(actor);
   if(grant.brands.some(b=>!ref.brands.some(v=>v.trim().toLowerCase()===b))||grant.locations.some(l=>!ref.locations.some(v=>v.country===l.country&&v.warehouse===l.warehouse))||grant.countries.some(c=>!ref.countries.includes(c)))throw new IntegrationError('INVALID_REFERENCE',400);
@@ -68,3 +69,4 @@ function createReferenceLoader({read}){
  };
 }
 module.exports={createIntegrationAdminRouter,createReferenceLoader,adminActor};
+
