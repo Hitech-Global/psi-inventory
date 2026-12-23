@@ -487,6 +487,9 @@ async function runShopSyncCycle({
             eventDate: yesterday,
             lookbackDays: 7,
           }), { required: false });
+          await run('product-performance-period', () => service.syncProductPerformancePeriod({
+            endDate: yesterday,
+          }), { required: false });
           await run('ams-update-time', () => service.syncAmsUpdateTime(), { required: false });
           await run('affiliate-campaigns', () => service.syncAmsCampaignPerformance({
             eventDate: yesterday,

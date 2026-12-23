@@ -24,6 +24,7 @@ const {
   fetchAmsTargetedCampaignPerformance, fetchAmsOpenCampaignAddedProducts,
   fetchAmsValidationList, validationReportMonthWindow, fetchAmsValidationReportRange,
   flattenAmsValidationOrders, fetchAmsProductPerformanceDay,
+  fetchAmsProductPerformancePeriod,
   fetchAmsTargetedCampaignList, fetchAmsTargetedCampaignSettings,
   fetchAmsOpenCampaignNotAddedProducts, fetchAmsTargetedCampaignAddableProducts,
   fetchAmsAutoAddNewProductToggleStatus, fetchAmsShopSuggestedRate,
@@ -1588,6 +1589,64 @@ class ShopeeSyncService {
       throw new Error(`AMS 商品绩效取数失败：${errors[0].message}`);
     }
     return { days, notReady, errors, rows };
+  }
+
+  /**
+   * AMS 商品绩效滚动窗口与分渠道快照（get_product_performance）。
+   * ★ 实测 Last7d / Last30d、ConfirmedOrder / PlacedOrder、四个 channel 均可用；
+   *   按 (period, order_type, channel) 覆盖写入 shopee_product_performance_period，
+   *   供详情「经营表现」展示联盟近7/30天与渠道拆分。
+   * ★ 与 syncProductPerformance 独立，失败不影响主同步。
+   */
+  async syncProductPerformancePeriod({
+    endDate,
+    periods = ['Last7d', 'Last30d'],
+    channels = ['AllChannel', 'SocialMedia', 'ShopeeVideo', 'LiveStreaming'],
+    combinations = null,
+  } = {}) {
+    if (!this.productRepository || typeof this.productRepository.upsertPerformancePeriod !== 'function') {
+      return { skipped: 'NO_PRODUCT_PERFORMANCE_PERIOD_WRITER', rows: 0, errors: [] };
+    }
+    const { client, accessToken } = await resolveRole(this.roleClients, 'MARKETING', this.shopId);
+    const end = endDate || addDaysIso(new Date().toISOString().slice(0, 10), -1);
+    const startDate = addDaysIso(end, -30);
+    // 下单 / 确认两套口径只采全渠道，用于算确认率；分渠道只采确认口径，避免请求翻倍。
+    const tasks = combinations || [
+      ...periods.flatMap(periodType => channels.map(channel => ({ periodType, orderType: 'ConfirmedOrder', channel }))),
+      ...periods.map(periodType => ({ periodType, orderType: 'PlacedOrder', channel: 'AllChannel' })),
+    ];
+    const errors = [];
+    const notReady = [];
+    const finished = [];
+    let rows = 0;
+    for (const task of tasks) {
+      const label = `${task.periodType}/${task.orderType}/${task.channel}`;
+      try {
+        const result = await fetchAmsProductPerformancePeriod({
+          client, shopId: this.shopId, accessToken,
+          ...task, startDate, endDate: end,
+        });
+        if (result.notReadyYet) {
+          notReady.push(label);
+          continue;
+        }
+        rows += await this.productRepository.upsertPerformancePeriod({
+          shopId: this.shopId,
+          periodType: task.periodType,
+          orderType: task.orderType,
+          channel: task.channel,
+          fetchedDateRange: result.fetchedDateRange,
+          rows: result.rows,
+        });
+        finished.push(label);
+      } catch (error) {
+        errors.push({ label, message: String((error && error.message) || error) });
+      }
+    }
+    if (!finished.length && errors.length) {
+      throw new Error(`AMS 商品绩效多周期取数失败：${errors[0].label} ${errors[0].message}`);
+    }
+    return { finished, notReady, errors, rows };
   }
 
   /**

@@ -720,6 +720,60 @@ class ProductManagementRepository {
   }
 
   /** 商品近 30 天联盟成交汇总（官方 Affiliate Conversion 明细）。 */
+  /**
+   * AMS 商品绩效多周期与分渠道快照（shopee_product_performance_period）。
+   * ★ 按 period_type / order_type / channel 组装，缺数据保持 null，不拿 0 冒充。
+   *   AllChannel 为平台合计，三分渠道销售额之和可与之对比得出「其余渠道」差额。
+   */
+  async itemAmsPeriod(shopId, itemId) {
+    const sql = `
+      SELECT period_type, order_type, channel, fetched_date_range,
+             sales, items_sold, orders, clicks, est_commission, roi,
+             total_buyers, new_buyers, synced_at
+        FROM shopee_product_performance_period
+       WHERE shop_id = $1 AND item_id = $2
+       ORDER BY period_type, order_type, channel
+    `;
+    const result = await this.pool.query(sql, [shopId, itemId]);
+    const num = v => (v === null || v === undefined ? null : Number(v));
+    const snapshot = row => row ? {
+      sales: num(row.sales),
+      itemsSold: num(row.items_sold),
+      orders: num(row.orders),
+      clicks: num(row.clicks),
+      commission: num(row.est_commission),
+      roi: num(row.roi),
+      totalBuyers: num(row.total_buyers),
+      newBuyers: num(row.new_buyers),
+      dateRange: row.fetched_date_range || null,
+      syncedAt: row.synced_at || null,
+    } : null;
+    const windows = {};
+    let hasData = false;
+    for (const row of result.rows || []) {
+      const period = String(row.period_type || '');
+      const orderType = String(row.order_type || '');
+      const channel = String(row.channel || '');
+      if (!period || !orderType || !channel) continue;
+      hasData = true;
+      const win = windows[period] || (windows[period] = { confirmed: {}, placed: {} });
+      const bucket = orderType === 'PlacedOrder' ? win.placed : win.confirmed;
+      bucket[channel] = snapshot(row);
+      if (bucket[channel].dateRange) win.dateRange = bucket[channel].dateRange;
+    }
+    for (const win of Object.values(windows)) {
+      const c = win.confirmed.AllChannel;
+      const p = win.placed.AllChannel;
+      win.confirmRate = (c && p && p.orders > 0 && c.orders !== null) ? c.orders / p.orders : null;
+      const sumSales = ['SocialMedia', 'ShopeeVideo', 'LiveStreaming']
+        .reduce((acc, ch) => acc + (win.confirmed[ch] && win.confirmed[ch].sales !== null ? win.confirmed[ch].sales : 0), 0);
+      const hasAnyChannel = ['SocialMedia', 'ShopeeVideo', 'LiveStreaming']
+        .some(ch => win.confirmed[ch] && win.confirmed[ch].sales !== null);
+      win.otherSales = (c && c.sales !== null && hasAnyChannel) ? c.sales - sumSales : null;
+    }
+    return { windows, hasData };
+  }
+
   async itemAffiliateSummary(shopId, itemId) {
     const sql = `
       SELECT COUNT(DISTINCT ac.order_sn)::int AS orders,
@@ -2128,6 +2182,13 @@ class ProductManagementRepository {
     } catch (error) {
       orderPerformance = null;
     }
+    // ★ AMS 多周期与分渠道快照（Last7d / Last30d × 渠道 × 下单/确认口径）。
+    let amsPeriod = null;
+    try {
+      amsPeriod = await this.itemAmsPeriod(sid, iid);
+    } catch (error) {
+      amsPeriod = null;
+    }
     // ★ 以下三块只是把已入库的明细摊开（失败不影响详情主体）：
     let affiliateOrders = [];
     try {
@@ -2286,6 +2347,7 @@ class ProductManagementRepository {
       vouchers,
       affiliate,
       orderPerformance,
+      amsPeriod,
       affiliateOrders,
       performanceDaily,
       adsCampaigns,

@@ -1166,13 +1166,72 @@
         <p class="content-meta product-detail-perf-note">近7天销量 / 订单数来自官方订单接口（全渠道，不含已取消/未付款订单）；累计销量 / 浏览量 / 点赞数来自官方商品扩展信息（get_item_extra_info，平台累计口径）；联盟销量 / 订单 / 点击 / ROI / 预估佣金 / 买家数 / 新买家来自联盟营销（AMS）官方接口 get_product_performance（预估佣金为估算口径，不是结算金额；金额为店铺币种）；曝光 / 加购 / 转化率 / 访客 / 独立曝光 / 独立点击 / 搜索点击 / 跳失 / 卖家中心销量与销售额来自卖家中心导出（导入后才有数）。各口径独立，缺失显示「—」。</p>
       </section>` : '';
 
-    // ★ 经营表现补充口径：官方订单近7/30天汇总 + 联盟近30天成交补充 + 广告近7天汇总。
-    //   都是已入库数据现算，缺数据就是「—」；与上方各口径独立，不混算。
+    // ★ 经营表现补充口径：官方订单近7/30天汇总 + 联盟近30天成交补充 +
+    //   AMS 滚动窗口与分渠道 + 广告近7天汇总。缺数据就是「—」；与上方各口径独立，不混算。
     const orderPerf = item.orderPerformance;
     const adsForPerf = item.ads;
-    const perfExtraSection = (orderPerf || (affiliate && affiliate.gmv !== null) || adsForPerf) ? `
+    const amsPeriod = item.amsPeriod && item.amsPeriod.hasData ? item.amsPeriod : null;
+    const amsChannelRows = (win, label) => {
+      if (!win || !win.confirmed || !win.confirmed.AllChannel) return '';
+      const all = win.confirmed.AllChannel;
+      const defs = [
+        ['AllChannel', '全渠道合计'],
+        ['SocialMedia', '站外社媒'],
+        ['ShopeeVideo', 'Shopee 视频'],
+        ['LiveStreaming', '直播'],
+      ];
+      const rows = defs.filter(([key]) => win.confirmed[key]).map(([key, name]) => ({
+        name, ...win.confirmed[key],
+        share: all.sales > 0 && win.confirmed[key].sales !== null ? win.confirmed[key].sales / all.sales : null,
+      }));
+      if (win.otherSales !== null && Math.abs(win.otherSales) > 0.01) {
+        rows.push({
+          name: '其余渠道（差额）', sales: win.otherSales, orders: null, clicks: null, roi: null,
+          share: all.sales > 0 ? win.otherSales / all.sales : null,
+        });
+      }
+      return rows.map(r => `<tr>
+        <td>${escapeHtml(label)} · ${escapeHtml(r.name)}</td>
+        <td class="num">${factMoney(r.sales)}</td>
+        <td class="num">${pct(r.share)}</td>
+        <td class="num">${factNum(r.orders)}</td>
+        <td class="num">${factNum(r.clicks)}</td>
+        <td class="num">${r.roi !== null && r.roi !== undefined ? escapeHtml(Number(r.roi).toFixed(2)) : '—'}</td>
+      </tr>`).join('');
+    };
+    const amsPeriodSection = amsPeriod ? `
+      <div class="product-detail-subhead">AMS 多周期与渠道 <span class="content-meta">get_product_performance · 平台滚动窗口</span></div>
+      ${[
+        ['Last7d', '近7天'],
+        ['Last30d', '近30天'],
+      ].filter(([key]) => amsPeriod.windows[key]).map(([key, title]) => {
+        const win = amsPeriod.windows[key];
+        const c = win.confirmed.AllChannel;
+        const p = win.placed.AllChannel;
+        return c || p ? `
+          <div class="content-meta" style="margin:8px 0 2px">${escapeHtml(title)}（确认口径${win.dateRange ? ` · 平台区间 ${escapeHtml(win.dateRange)}` : ''}）</div>
+          <div class="product-detail-facts">
+            ${detailFact('联盟销售额', factMoney(c && c.sales))}
+            ${detailFact('联盟订单数', factNum(c && c.orders))}
+            ${detailFact('联盟销量（件）', factNum(c && c.itemsSold))}
+            ${detailFact('联盟点击', factNum(c && c.clicks))}
+            ${detailFact('ROI（倍数）', c && c.roi !== null && c.roi !== undefined ? escapeHtml(Number(c.roi).toFixed(2)) : '—')}
+            ${detailFact('预估佣金', factMoney(c && c.commission))}
+            ${detailFact('买家数', factNum(c && c.totalBuyers))}
+            ${detailFact('新买家', factNum(c && c.newBuyers))}
+            ${detailFact('下单订单数', factNum(p && p.orders))}
+            ${detailFact('下单→确认率', pct(win.confirmRate))}
+          </div>` : '';
+      }).join('')}
+      ${amsChannelRows(amsPeriod.windows.Last7d, '近7天') || amsChannelRows(amsPeriod.windows.Last30d, '近30天') ? `
+        <div class="product-detail-table-wrap"><table class="product-detail-sku-table">
+          <thead><tr><th>周期 · 渠道</th><th class="num">销售额</th><th class="num">占全渠道</th><th class="num">订单</th><th class="num">点击</th><th class="num">ROI</th></tr></thead>
+          <tbody>${amsChannelRows(amsPeriod.windows.Last7d, '近7天')}${amsChannelRows(amsPeriod.windows.Last30d, '近30天')}</tbody>
+        </table></div>` : ''}
+    ` : '';
+    const perfExtraSection = (orderPerf || (affiliate && affiliate.gmv !== null) || adsForPerf || amsPeriod) ? `
       <section class="product-detail-section">
-        <h3>经营表现 · 补充口径 <span class="content-meta">官方订单 / 联盟成交 / 广告 · 近7~30天</span></h3>
+        <h3>经营表现 · 补充口径 <span class="content-meta">官方订单 / 联盟成交 / AMS 周期 / 广告 · 近7~30天</span></h3>
         ${orderPerf ? `
           <div class="product-detail-subhead">官方订单口径 <span class="content-meta">近30天 ${escapeHtml(orderPerf.window30Start ? orderPerf.window30Start.slice(5) : '')}~${escapeHtml(orderPerf.window30End ? orderPerf.window30End.slice(5) : '')} · 全渠道不含取消/未付款</span></div>
           <div class="product-detail-facts">
@@ -1218,6 +1277,7 @@
             ${detailFact('取消/退款订单', factNum(affiliate.cancelled))}
           </div>
         ` : ''}
+        ${amsPeriodSection}
         ${adsForPerf ? `
           <div class="product-detail-subhead">广告汇总 <span class="content-meta">近7天 · 官方广告接口商品级</span></div>
           <div class="product-detail-facts">
@@ -1229,7 +1289,7 @@
             ${detailFact('广告点击', factNum(adsForPerf.clicks))}
           </div>
         ` : ''}
-        <p class="content-meta product-detail-perf-note">订单口径来自官方订单接口（已排除取消/未付款订单），销售额按成交单价×净成交件数（扣取消与退货）计算，退款来自退货单，折扣率=1−实收销售额/原价销售额，同店排名与占比按该店近30天全部商品实收销售额计算；联盟口径来自官方联盟成交明细（近30天，预估佣金为估算值，不是结算金额）；广告口径来自官方广告接口商品级近7天汇总。各口径独立，缺失显示「—」。</p>
+        <p class="content-meta product-detail-perf-note">订单口径来自官方订单接口（已排除取消/未付款订单），销售额按成交单价×净成交件数（扣取消与退货）计算，退款来自退货单，折扣率=1−实收销售额/原价销售额，同店排名与占比按该店近30天全部商品实收销售额计算；联盟成交补充来自官方联盟转化明细（近30天，预估佣金为估算值，不是结算金额）；AMS 多周期与渠道来自官方联盟商品绩效接口 get_product_performance（平台滚动窗口，AllChannel 为平台合计，SocialMedia 为站外社媒、ShopeeVideo 为 Shopee 视频、LiveStreaming 为直播，分渠道销售额之和与合计的差额列入「其余渠道」，点击可能因归因口径不同而不完全相等；下单→确认率=确认订单数/下单订单数）；广告口径来自官方广告接口商品级近7天汇总。各口径独立，缺失显示「—」。</p>
       </section>` : '';
 
     // 商品绩效日趋势（AMS get_product_performance 逐日入库，最新在上）

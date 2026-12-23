@@ -745,6 +745,67 @@ async function fetchAmsProductPerformanceDay({ client, shopId, accessToken, date
   return { notReadyYet: false, rows, truncated: hasMore && pageNo > 50 };
 }
 
+/**
+ * 商品经营指标的滚动窗口 / 分渠道快照（get_product_performance）。
+ *
+ * ★ 实测 2026-12-23：Last7d / Last30d、ConfirmedOrder / PlacedOrder、
+ *   AllChannel / SocialMedia / ShopeeVideo / LiveStreaming 均可用，
+ *   返回字段与 Day 一致，并附带 fetched_date_range（平台实际统计区间）。
+ *   PlacedOrder 与 ConfirmedOrder 确有差异（下单口径高于确认口径）。
+ * ★ 翻完所有页（page_size=20 是平台上限），受 client 自带限流退避保护。
+ */
+async function fetchAmsProductPerformancePeriod({
+  client, shopId, accessToken,
+  periodType = 'Last7d',
+  orderType = 'ConfirmedOrder',
+  channel = 'AllChannel',
+  startDate, endDate,
+}) {
+  const base = performanceQuery({ periodType, startDate, endDate, orderType, channel });
+  const rows = [];
+  let fetchedDateRange = null;
+  let hasMore = false;
+  let pageNo = 1;
+  for (; pageNo <= 50; pageNo += 1) {
+    let payload;
+    try {
+      payload = await client.shopRequest({
+        path: ENDPOINTS.amsProductPerformance.path,
+        shopId,
+        accessToken,
+        method: ENDPOINTS.amsProductPerformance.method,
+        query: { ...base, page_no: pageNo, page_size: 20 },
+      });
+    } catch (error) {
+      if (isDataNotReadyYet(error)) return { notReadyYet: true, rows: [], fetchedDateRange: null };
+      throw error;
+    }
+    const response = unwrap(payload);
+    if (pageNo === 1 && response.fetched_date_range) {
+      fetchedDateRange = String(response.fetched_date_range);
+    }
+    const list = Array.isArray(response.list) ? response.list : [];
+    for (const row of list) {
+      rows.push({
+        itemId: numberOrNull(row.item_id),
+        itemName: row.item_name == null ? null : String(row.item_name),
+        sales: numberOrNull(row.sales),
+        itemsSold: numberOrNull(row.items_sold),
+        orders: numberOrNull(row.orders),
+        clicks: numberOrNull(row.clicks),
+        commission: numberOrNull(row.est_commission),
+        roi: numberOrNull(row.roi),
+        totalBuyers: numberOrNull(row.total_buyers),
+        newBuyers: numberOrNull(row.new_buyers),
+        raw: row,
+      });
+    }
+    hasMore = response.has_more === true;
+    if (!hasMore || !list.length) break;
+  }
+  return { notReadyYet: false, rows, fetchedDateRange, truncated: hasMore && pageNo > 50 };
+}
+
 // ── 剩余只读接口：定向活动配置 / 店铺设置 / 商品池 / 达人 / 优化建议 ──
 
 function boolOrNull(value) {
@@ -1171,6 +1232,7 @@ module.exports = {
   fetchAmsValidationReportRange,
   flattenAmsValidationOrders,
   fetchAmsProductPerformanceDay,
+  fetchAmsProductPerformancePeriod,
   normalizeAffiliateProfile,
   fetchAmsTargetedCampaignList,
   fetchAmsTargetedCampaignSettings,

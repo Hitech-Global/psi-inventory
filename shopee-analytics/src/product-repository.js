@@ -256,6 +256,44 @@ class ShopeeProductRepository {
     }
     return written;
   }
+
+  /**
+   * AMS 商品绩效多周期 / 分渠道快照。
+   * ★ 主键含 period_type / order_type / channel，重抓覆盖更新。
+   */
+  async upsertPerformancePeriod({ shopId, periodType, orderType, channel, fetchedDateRange, rows }) {
+    let written = 0;
+    for (const row of rows || []) {
+      if (!row || row.itemId == null) continue;
+      await this.pool.query(
+        `INSERT INTO shopee_product_performance_period
+           (shop_id, item_id, period_type, order_type, channel, fetched_date_range,
+            sales, items_sold, orders, clicks, est_commission, roi, total_buyers,
+            new_buyers, raw_json, synced_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,now())
+         ON CONFLICT (shop_id, item_id, period_type, order_type, channel) DO UPDATE SET
+           fetched_date_range = EXCLUDED.fetched_date_range,
+           sales = EXCLUDED.sales,
+           items_sold = EXCLUDED.items_sold,
+           orders = EXCLUDED.orders,
+           clicks = EXCLUDED.clicks,
+           est_commission = EXCLUDED.est_commission,
+           roi = EXCLUDED.roi,
+           total_buyers = EXCLUDED.total_buyers,
+           new_buyers = EXCLUDED.new_buyers,
+           raw_json = EXCLUDED.raw_json,
+           synced_at = now()`,
+        [
+          shopId, row.itemId, periodType, orderType, channel, fetchedDateRange || null,
+          row.sales, row.itemsSold, row.orders, row.clicks,
+          row.commission, row.roi, row.totalBuyers, row.newBuyers,
+          JSON.stringify(row.raw || row),
+        ],
+      );
+      written += 1;
+    }
+    return written;
+  }
 }
 
 module.exports = {
