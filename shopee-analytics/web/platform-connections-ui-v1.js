@@ -29,7 +29,25 @@
   //   搜索与品牌筛选直接在本地重画，不再每敲一个字就重新请求接口。
   let lastShopeeData = null;
   let lastShopeeSummary = null;
+  const SHOPEE_CACHE_KEY = 'platformShopeeBindingsSnapshot.v1';
   let searchTimer = 0;
+
+  // 只缓存授权状态与店铺展示数据，不缓存 Token；仅当前标签页可读。
+  // 页面刷新后遇到瞬时 502，也能先展示上次成功数据并明确标记读取失败。
+  function rememberShopeeData(data) {
+    lastShopeeData = data;
+    try { sessionStorage.setItem(SHOPEE_CACHE_KEY, JSON.stringify(data)); } catch (error) { /* storage may be unavailable */ }
+  }
+  function restoreShopeeData() {
+    if (lastShopeeData) return lastShopeeData;
+    try {
+      const cached = JSON.parse(sessionStorage.getItem(SHOPEE_CACHE_KEY) || 'null');
+      if (cached && Array.isArray(cached.shops) && Array.isArray(cached.connections) && Array.isArray(cached.statuses)) {
+        lastShopeeData = cached;
+      }
+    } catch (error) { /* invalid or unavailable cache is ignored */ }
+    return lastShopeeData;
+  }
   let applicationCategoriesByBackend = {};
   let applicationPartnerIds = {};
   // ★ 哪些应用授权了也拿不到数 ——
@@ -2163,6 +2181,7 @@ const TEXT = {
   async function loadShopeeApps() {
     const host = document.querySelector('#platformShopeeApps');
     if (!host) return true;
+    restoreShopeeData();
     let shops = [];
     let connections = [];
     let statuses = [];
@@ -2279,7 +2298,7 @@ const TEXT = {
         analyticsStartDate: shop.analyticsStartDate || '',
       });
     }
-    lastShopeeData = { statuses, shops, connections };
+    rememberShopeeData({ statuses, shops, connections });
     renderShopeeApps(statuses, shops, connections);
     if (pendingHighlight) highlightShop(pendingHighlight);
     if (degraded) setRefreshHint(t('refreshPartial'), true);

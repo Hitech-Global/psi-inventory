@@ -85,6 +85,9 @@ const test = () => {
   assert(styles.includes('.connections-refresh-hint.is-error{'), 'failed refreshes are not visually distinct');
   assert(source.includes("t('refreshFailed')"), 'a failed refresh must not be reported as success');
   assert(source.includes('lastShopeeSummary'), 'the Shopee summary must survive a transient failure');
+  assert(source.includes('sessionStorage.setItem(SHOPEE_CACHE_KEY'), 'successful binding data must survive a page reload in this tab');
+  assert(source.includes('restoreShopeeData();'), 'the page must restore its last successful binding snapshot before fetching');
+  assert(source.includes('rememberShopeeData({ statuses, shops, connections })'), 'successful reads must refresh the tab snapshot');
   assert(source.includes('connections = lastShopeeData.connections'), 'a failed status read must not erase known bindings');
   assert(source.includes('statuses = lastShopeeData.statuses'), 'a failed app status read must not turn known authorizations into pending');
   assert(source.includes("if (!host.querySelector('table'))"), 'the per-shop table must survive a transient failure');
