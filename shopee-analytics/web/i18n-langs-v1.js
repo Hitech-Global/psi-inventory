@@ -444,7 +444,7 @@
     ['指标', 'Metrics'],
     ['搜索城市 / 地区', 'Search city / region'],
     ['查询', 'Query'],
-    ['地图用高德底图，圆形标记按订单量分级 —— 只在国家 / 省份中心点标注，不自行绘制国界。', 'The map uses Amap basemap (bring your own Key); circle markers are graded by order count — only country / province center points are labeled, no self-drawn borders.'],
+    ['地图用高德底图，按订单量给国家区域着色分级（颜色越深订单越多）；行政边界与地名由高德提供，不自行绘制国界。', 'The map uses Amap basemap; countries are shaded by order volume (darker = more orders). Administrative boundaries and place names come from Amap; no borders are self-drawn.'],
     ['地区排名', 'Region ranking'],
     ['按订单量排序', 'Sort by order count'],
     ['排名', 'Rank'],

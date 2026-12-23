@@ -61,6 +61,13 @@ assert.match(ui, /languageCode:\s*amapLanguageCode\(\)/, '创建地图时应传 
 assert.match(ui, /logoLanguage:/, '左下角 logo 语言应跟随界面语言');
 assert.match(ui, /shopee:localechange[\s\S]{0,400}mapInstance\.destroy\(\)/, '切换语言后应销毁并按新语言重建地图实例');
 assert.match(ui, /function mapText\(zh, en\)/, '地图占位/提示文案应随界面语言切换');
+assert.match(ui, /AMap\.DistrictLayer\.World/, '国家着色应使用高德官方世界行政区划图层，不自行绘制国界');
+assert.match(ui, /function heatColor\(ratio\)/, '订单量应按色阶映射到国家填充色');
+assert.match(ui, /COUNTRY_LABEL_EN\s*=\s*Object\.freeze/, '地图国家标签应有英文名');
+assert.match(ui, /orders-map-legend/, '地图应渲染高/低色阶图例');
+assert.match(ui, /new window\.AMap\.Text\(/, '有数据的国家应绘制名称标签');
+const css = fs.readFileSync(path.join(root, 'web/styles.css'), 'utf8');
+assert.match(css, /\.orders-map-legend-bar\{[^}]*linear-gradient\(to top/, '图例色条应与国家着色色阶一致');
 
 // ── 3. 趋势聚合（vm 加载真实模块）─────────────────────────
 function loadModule() {

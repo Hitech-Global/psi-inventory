@@ -6,9 +6,10 @@
  * ★ 所有数字都来自 /orders/stats 与 /orders/regions，
  *   它们只读订单表并如实聚合。广告花费 / 广告销售额 / ROAS 不在这里，
  *   本模块不画、不估、不编 —— 页面顶部已写明。
- * ★ 地图用高德底图 + 中心点圆形标记：
+ * ★ 地图用高德底图 + 国家区域着色（World 行政区划面图层）：
  *   · Key 是**占位符**，需要你到高德开放平台申请后替换（见 README / 交付说明）；
- *   · 只在国家 / 省份中心点画标记，不自行绘制国界，避免口径与合规问题；
+ *   · 国家区域按订单量色阶着色（浅蓝 → 黄 → 橙红），行政边界与地名都来自高德官方图层，
+ *     不自行绘制国界；省不够分时退回中心点圆形标记；
  *   · 没有 Key 时地图区显示「待配置」，排名表照常可用。
  */
 
@@ -60,6 +61,38 @@
     ID: '印度尼西亚', MY: '马来西亚', TH: '泰国', SG: '新加坡', PH: '菲律宾',
     VN: '越南', CN: '中国', BR: '巴西', MX: '墨西哥', RU: '俄罗斯', TW: '中国台湾',
   });
+  // ISO2 → ISO3：高德 DistrictLayer.World 的 SOC 字段用 ISO3 国家代码。
+  const AMAP_SOC = Object.freeze({
+    ID: 'IDN', MY: 'MYS', TH: 'THA', SG: 'SGP', PH: 'PHL', VN: 'VNM',
+    CN: 'CHN', BR: 'BRA', MX: 'MEX', RU: 'RUS', TW: 'TWN',
+  });
+  // 地图上的国家英文名（英文界面用；中文界面用 COUNTRY_LABEL）。
+  const COUNTRY_LABEL_EN = Object.freeze({
+    ID: 'Indonesia', MY: 'Malaysia', TH: 'Thailand', SG: 'Singapore', PH: 'Philippines',
+    VN: 'Vietnam', CN: 'China', BR: 'Brazil', MX: 'Mexico', RU: 'Russia', TW: 'Taiwan, China',
+  });
+  // 订单量色阶：低 → 浅蓝，中 → 黄，高 → 橙红（与左侧图例同一组色）。
+  const HEAT_STOPS = [
+    [0, [126, 200, 227]],
+    [0.35, [246, 214, 82]],
+    [0.7, [245, 138, 46]],
+    [1, [232, 62, 28]],
+  ];
+  /** 0~1 比例 → 色阶颜色。 */
+  function heatColor(ratio) {
+    const r = Math.max(0, Math.min(1, Number(ratio) || 0));
+    for (let i = 1; i < HEAT_STOPS.length; i += 1) {
+      const [r1, c1] = HEAT_STOPS[i];
+      if (r <= r1) {
+        const [r0, c0] = HEAT_STOPS[i - 1];
+        const t = (r - r0) / ((r1 - r0) || 1);
+        const mix = c0.map((v, idx) => Math.round(v + (c1[idx] - v) * t));
+        return `rgb(${mix[0]},${mix[1]},${mix[2]})`;
+      }
+    }
+    const last = HEAT_STOPS[HEAT_STOPS.length - 1][1];
+    return `rgb(${last[0]},${last[1]},${last[2]})`;
+  }
 
   /** 单个国家代码 → 标签 HTML（code 徽标 + 中文名）。 */
   function countryTag(code) {
@@ -98,6 +131,11 @@
   let fullHistoryKey = '';
   let mapInstance = null;
   let mapMarkers = [];
+  let mapLabels = [];
+  let mapLayer = null;
+  let mapHeat = new Map();
+  let choroplethLoading = false;
+  let choroplethUnavailable = false;
   let sdkRequested = false;
 
   /** 有 Key 时才动态加载高德 SDK —— 占位符阶段不发任何外部请求。 */
@@ -595,10 +633,15 @@
       );
       return;
     }
-    host.textContent = mapText(
-      `${level === 'province' ? '省份' : '国家'}中心点按订单量分级标注；共 ${rows.length} 个标记。`,
-      `${level === 'province' ? 'Province' : 'Country'} centre markers are scaled by order count; ${rows.length} markers in total.`,
-    );
+    host.textContent = level === 'province'
+      ? mapText(
+        `省份中心点按订单量分级标注；共 ${rows.length} 个标记。`,
+        `Province centre markers are scaled by order count; ${rows.length} markers in total.`,
+      )
+      : mapText(
+        `国家区域按订单量着色分级（颜色越深订单越多）；共 ${rows.length} 个国家 / 地区着色。`,
+        `Countries are shaded by order volume (darker = more orders); ${rows.length} countries / regions shaded.`,
+      );
   }
 
   function renderMap(data, rows) {
@@ -626,47 +669,159 @@
         host.innerHTML = '';
         mapInstance = new window.AMap.Map(host, {
           zoom: 4,
-          center: [105, 5],
+          center: [108, 3],
           viewMode: '2D',
+          mapStyle: 'amap://styles/whitesmoke',
           languageCode: amapLanguageCode(),
           logoLanguage: currentLocale() === 'zh' ? 'zh' : 'en',
         });
+        mapLayer = null;
+        mapLabels = [];
+        mapMarkers = [];
       }
-      for (const marker of mapMarkers) mapInstance.remove(marker);
-      mapMarkers = [];
+      ensureMapLegend(host);
+      clearMapOverlays();
       const level = $('#ordersRegionLevel')?.value || 'country';
-      const max = Math.max(1, ...rows.map(row => Number(row.orders) || 0));
-      for (const row of rows) {
-        let center = null;
-        if (level === 'country') center = COUNTRY_CENTERS[row.countryCode];
-        if (!center && level === 'province') {
-          // 省份榜没有内置坐标 —— 按国家中心点落点，并在标题里写明是省级聚合。
-          center = COUNTRY_CENTERS[row.countryCode];
-        }
-        if (!center) continue;
-        const ratio = (Number(row.orders) || 0) / max;
-        const marker = new window.AMap.CircleMarker({
-          map: mapInstance,
-          center,
-          radius: 8 + ratio * 18,
-          strokeColor: '#fff', strokeWeight: 1,
-          fillColor: ratio > 0.66 ? '#c9342b' : (ratio > 0.33 ? '#e8833a' : '#f2b366'),
-          fillOpacity: 0.75,
-        });
-        marker.on('click', () => {
-          // eslint-disable-next-line no-alert
-          window.alert(mapText(
-            `${row.label}\n订单 ${fmtNumber(row.orders)} · 销量 ${fmtNumber(row.units)} · 取消 ${fmtNumber(row.cancelledOrders)} 单\n销售额 ${moneySummaryTextPlain(row)}`,
-            `${row.label}\nOrders ${fmtNumber(row.orders)} · Units ${fmtNumber(row.units)} · Cancelled ${fmtNumber(row.cancelledOrders)}\nSales ${moneySummaryTextPlain(row)}`,
-          ));
-        });
-        mapMarkers.push(marker);
+      if (level === 'country' && applyChoropleth(rows)) {
+        renderMapNote(level, rows);
+        return;
       }
+      removeChoropleth();
+      renderCircleMarkers(level, rows);
       renderMapNote(level, rows);
     } catch (error) {
       setMapUnavailable(true);
       host.innerHTML = `<div class="orders-map-placeholder"><strong>${mapText('地图加载失败', 'Map failed to load')}</strong><span>${esc(String((error && error.message) || error))}</span></div>`;
     }
+  }
+
+  /** 左侧色阶图例：高（橙红）/ 低（浅蓝）。 */
+  function ensureMapLegend(host) {
+    let legend = host.querySelector('.orders-map-legend');
+    if (!legend) {
+      legend = document.createElement('div');
+      legend.className = 'orders-map-legend';
+      legend.setAttribute('aria-hidden', 'true');
+      legend.innerHTML = '<span class="orders-map-legend-cap"></span>'
+        + '<span class="orders-map-legend-bar"></span>'
+        + '<span class="orders-map-legend-cap"></span>';
+      host.appendChild(legend);
+    }
+    const caps = legend.querySelectorAll('.orders-map-legend-cap');
+    if (caps[0]) caps[0].textContent = mapText('高', 'High');
+    if (caps[1]) caps[1].textContent = mapText('低', 'Low');
+  }
+
+  function showRowAlert(row) {
+    // eslint-disable-next-line no-alert
+    window.alert(mapText(
+      `${row.label}\n订单 ${fmtNumber(row.orders)} · 销量 ${fmtNumber(row.units)} · 取消 ${fmtNumber(row.cancelledOrders)} 单\n销售额 ${moneySummaryTextPlain(row)}`,
+      `${row.label}\nOrders ${fmtNumber(row.orders)} · Units ${fmtNumber(row.units)} · Cancelled ${fmtNumber(row.cancelledOrders)}\nSales ${moneySummaryTextPlain(row)}`,
+    ));
+  }
+
+  function clearMapOverlays() {
+    for (const marker of mapMarkers) mapInstance?.remove(marker);
+    mapMarkers = [];
+    for (const label of mapLabels) mapInstance?.remove(label);
+    mapLabels = [];
+  }
+
+  function removeChoropleth() {
+    if (mapLayer) {
+      mapInstance?.remove(mapLayer);
+      mapLayer = null;
+    }
+    for (const label of mapLabels) mapInstance?.remove(label);
+    mapLabels = [];
+  }
+
+  /** 省份榜没有省级坐标：退回中心点圆形标记。 */
+  function renderCircleMarkers(level, rows) {
+    const max = Math.max(1, ...rows.map(row => Number(row.orders) || 0));
+    for (const row of rows) {
+      // 省份榜没有内置坐标 —— 按国家中心点落点，并在标题里写明是省级聚合。
+      const center = COUNTRY_CENTERS[row.countryCode];
+      if (!center) continue;
+      const ratio = (Number(row.orders) || 0) / max;
+      const marker = new window.AMap.CircleMarker({
+        map: mapInstance,
+        center,
+        radius: 8 + ratio * 18,
+        strokeColor: '#fff', strokeWeight: 1,
+        fillColor: heatColor(ratio),
+        fillOpacity: 0.85,
+      });
+      marker.on('click', () => showRowAlert(row));
+      mapMarkers.push(marker);
+    }
+  }
+
+  /**
+   * 国家着色：用高德官方「世界简易行政区图层」按 SOC 填充订单量色阶，
+   * 底图与边界都由高德提供，不自行绘制国界。
+   * 返回 false 表示图层插件还在加载或不可用 —— 调用方先退回圆形标记。
+   */
+  function applyChoropleth(rows) {
+    const World = window.AMap && window.AMap.DistrictLayer && window.AMap.DistrictLayer.World;
+    if (!World) {
+      if (!choroplethLoading && !choroplethUnavailable && typeof window.AMap.plugin === 'function') {
+        choroplethLoading = true;
+        window.AMap.plugin(['AMap.DistrictLayer.World'], () => {
+          choroplethLoading = false;
+          if (!(window.AMap && window.AMap.DistrictLayer && window.AMap.DistrictLayer.World)) choroplethUnavailable = true;
+          if (currentRegions && ($('#ordersRegionLevel')?.value || 'country') === 'country') renderRegions(currentRegions);
+        });
+      }
+      return false;
+    }
+    const max = Math.max(1, ...rows.map(row => Number(row.orders) || 0));
+    const heat = new Map();
+    for (const row of rows) {
+      const soc = AMAP_SOC[String(row.countryCode || '').toUpperCase()];
+      if (soc) heat.set(soc, { row, ratio: (Number(row.orders) || 0) / max });
+    }
+    mapHeat = heat;
+    const styles = {
+      fill: props => {
+        const hit = mapHeat.get(String((props && props.SOC) || '').toUpperCase());
+        return hit ? heatColor(hit.ratio) : '#eef1f5';
+      },
+      'nation-stroke': '#d4dce7',
+      'coastline-stroke': '#d4dce7',
+    };
+    if (!mapLayer) {
+      mapLayer = new World({ zIndex: 10, zooms: [2, 15] });
+      mapInstance.add(mapLayer);
+    }
+    mapLayer.setStyles(styles);
+    // 国家名标签：只标有数据的国家，英文 / 中文跟随界面语言。
+    for (const label of mapLabels) mapInstance?.remove(label);
+    mapLabels = [];
+    for (const row of rows) {
+      const center = COUNTRY_CENTERS[row.countryCode];
+      if (!center) continue;
+      const code = String(row.countryCode || '').toUpperCase();
+      const label = new window.AMap.Text({
+        map: mapInstance,
+        text: mapText(COUNTRY_LABEL[code] || row.label || code, COUNTRY_LABEL_EN[code] || code),
+        position: center,
+        anchor: 'center',
+        zIndex: 120,
+        style: {
+          'background-color': 'transparent',
+          border: 'none',
+          padding: '0',
+          'font-size': '12px',
+          'font-weight': '600',
+          color: '#1f2937',
+          'text-shadow': '0 1px 2px rgba(255,255,255,.85)',
+        },
+      });
+      label.on('click', () => showRowAlert(row));
+      mapLabels.push(label);
+    }
+    return true;
   }
 
   function renderRegions(data) {
@@ -842,6 +997,8 @@
         try { mapInstance.destroy(); } catch (error) { /* ignore */ }
         mapInstance = null;
         mapMarkers = [];
+        mapLabels = [];
+        mapLayer = null;
       }
       if (currentRegions) renderRegions(currentRegions);
       else if ($('#ordersRegionMap')) renderMap(null, []);
