@@ -1139,12 +1139,54 @@
   function boot() {
     mountToggle();
     translateTree(document);
-    const observer = new MutationObserver(records => {
-      records.forEach(record => {
-        if (record.type === 'characterData') translateTextNode(record.target);
-        if (record.type === 'attributes') translateElementAttributes(record.target);
-        record.addedNodes?.forEach?.(translateTree);
-      });
+    // ★ 性能：详情弹窗等一次会插入成百上千节点，原来每条 mutation 都对新增子树做全量遍历，
+    //   单次打开要多花几十毫秒，还会和翻译自身写回形成空转。
+    //   · zh：新增节点本来就是中文原文，无需翻译（切语言时 setLocale 已整体还原），
+    //         只处理此前保存过译文的字符/属性节点；
+    //   · 其他语言：把同一轮记录合并成一批处理，祖先已覆盖的节点不重复扫描，
+    //         处理完用 takeRecords() 丢弃翻译自身产生的写回记录。
+    const pendingAdded = new Set();
+    const pendingText = new Set();
+    const pendingAttrs = new Set();
+    let scheduled = false;
+    let observer = null;
+    const flush = () => {
+      scheduled = false;
+      const added = Array.from(pendingAdded);
+      const texts = Array.from(pendingText);
+      const attrs = Array.from(pendingAttrs);
+      pendingAdded.clear(); pendingText.clear(); pendingAttrs.clear();
+      try {
+        const connected = added.filter(node => node && node.isConnected);
+        const roots = connected.filter(node => !connected.some(other =>
+          other !== node && typeof other.contains === 'function' && other.contains(node)));
+        for (const root of roots) translateTree(root);
+        for (const node of texts) { if (node.isConnected) translateTextNode(node); }
+        for (const element of attrs) { if (element.isConnected) translateElementAttributes(element); }
+      } finally {
+        if (observer) observer.takeRecords();
+      }
+    };
+    observer = new MutationObserver(records => {
+      for (const record of records) {
+        if (record.type === 'characterData') pendingText.add(record.target);
+        else if (record.type === 'attributes') pendingAttrs.add(record.target);
+        else if (record.addedNodes && record.addedNodes.length) record.addedNodes.forEach(node => pendingAdded.add(node));
+      }
+      if (locale === 'zh') {
+        pendingAdded.clear();
+        if (pendingText.size || pendingAttrs.size) {
+          const texts = Array.from(pendingText); pendingText.clear();
+          const attrs = Array.from(pendingAttrs); pendingAttrs.clear();
+          for (const node of texts) { if (originalText.has(node)) translateTextNode(node); }
+          for (const element of attrs) { if (originalAttrs.has(element)) translateElementAttributes(element); }
+        }
+        return;
+      }
+      if (!scheduled) {
+        scheduled = true;
+        queueMicrotask(flush);
+      }
     });
     observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['placeholder', 'title', 'aria-label'] });
   }

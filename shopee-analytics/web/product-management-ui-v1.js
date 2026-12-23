@@ -20,6 +20,14 @@
   let total = 0;
   let detailBound = false;
   let risksLoaded = false;   // 风险诊断按需加载一次；阈值变更后由重诊断刷新
+  // ★ 商品详情请求缓存 / 预取与页签懒渲染：
+  //   悬停商品标题时预取，重复打开同商品 60 秒内直接复用；首次只把当前页签放进 DOM，
+  //   其余页签切到时再注入，减少一次 innerHTML 的解析量，让「加载中…」更快消失。
+  const detailCache = new Map();       // key -> { at, data }
+  const detailInflight = new Map();    // key -> Promise
+  const detailTabHtml = new Map();     // tabId -> 该页签完整 HTML（懒注入用）
+  const DETAIL_CACHE_TTL = 60000;
+  const DETAIL_CACHE_MAX = 20;
   // 排序：column 是给后端的语义名（白名单映射在后端），dir 为 ''/asc/desc
   let sortBy = '';
   let sortDir = '';
@@ -1794,8 +1802,10 @@
       <div class="content-tabs product-detail-tabs" role="tablist">
         ${detailTabs.map(tab => `<button type="button" role="tab" class="content-tab${tab.id === activeTabId ? ' active' : ''}" aria-selected="${tab.id === activeTabId}" data-detail-tab="${tab.id}">${escapeHtml(tab.label)}${tab.count ? `<span class="product-detail-tab-count">${escapeHtml(formatNumber(tab.count))}</span>` : ''}</button>`).join('')}
       </div>` : '';
+    detailTabHtml.clear();
+    detailTabs.forEach(tab => detailTabHtml.set(tab.id, tab.html));
     const detailPanels = detailTabs.map(tab => `
-      <div class="product-detail-tab-panel" role="tabpanel" data-detail-panel="${tab.id}"${tab.id === activeTabId ? '' : ' hidden'}>${tab.html}</div>`).join('');
+      <div class="product-detail-tab-panel" role="tabpanel" data-detail-panel="${tab.id}"${tab.id === activeTabId ? '' : ' hidden'}>${tab.id === activeTabId ? tab.html : ''}</div>`).join('');
 
     body.innerHTML = `
       ${gallery}
@@ -1803,6 +1813,28 @@
       <div class="product-detail-tab-panels">${detailPanels}</div>
       <p class="content-meta product-detail-foot">数据来自已入库的商品档案${item.syncedAt ? ` · 同步于 ${escapeHtml(String(item.syncedAt).slice(0, 16).replace('T', ' '))}` : ''} · 不实时调平台接口</p>
     `;
+  }
+
+  /** 取商品详情：内存缓存 + 同请求合并（并发点击只发一次），失败不写入缓存。 */
+  function fetchItemDetail(shopId, itemId) {
+    const key = `${shopId}:${itemId}`;
+    const hit = detailCache.get(key);
+    if (hit && Date.now() - hit.at < DETAIL_CACHE_TTL) return Promise.resolve(hit.data);
+    if (detailInflight.has(key)) return detailInflight.get(key);
+    const request = json(`/api/shopee-analytics/product-management/item-detail?shop_id=${encodeURIComponent(shopId)}&item_id=${encodeURIComponent(itemId)}`)
+      .then(data => {
+        detailCache.set(key, { at: Date.now(), data });
+        if (detailCache.size > DETAIL_CACHE_MAX) detailCache.delete(detailCache.keys().next().value);
+        return data;
+      })
+      .finally(() => { detailInflight.delete(key); });
+    detailInflight.set(key, request);
+    return request;
+  }
+
+  function prefetchItemDetail(shopId, itemId) {
+    if (!shopId || !itemId) return;
+    fetchItemDetail(shopId, itemId).catch(() => {});
   }
 
   async function openProductDetail(shopId, itemId) {
@@ -1819,7 +1851,7 @@
     modal.dataset.itemId = String(itemId);
     const seq = ++detailSeq;
     try {
-      const data = await json(`/api/shopee-analytics/product-management/item-detail?shop_id=${encodeURIComponent(shopId)}&item_id=${encodeURIComponent(itemId)}`);
+      const data = await fetchItemDetail(shopId, itemId);
       if (seq !== detailSeq || modal.classList.contains('hidden')) return;
       renderProductDetail(data);
     } catch (error) {
@@ -2071,6 +2103,15 @@
     // 商品详情弹窗：点商品标题打开；关闭按钮 / 点遮罩 / Esc 收起；点缩略图换主图。
     if (!detailBound) {
       detailBound = true;
+      // ★ 悬停 / 聚焦商品标题即预取详情，点击时直接命中内存缓存；预取失败静默忽略，点击仍会重试。
+      const prefetchFromEvent = event => {
+        const trigger = event.target && event.target.closest ? event.target.closest('[data-product-detail]') : null;
+        if (!trigger) return;
+        const [shopId, itemId] = String(trigger.dataset.productDetail || '').split(':');
+        if (shopId && itemId) prefetchItemDetail(shopId, itemId);
+      };
+      document.addEventListener('pointerover', prefetchFromEvent);
+      document.addEventListener('focusin', prefetchFromEvent);
       document.addEventListener('click', event => {
         const trigger = event.target.closest('[data-product-detail]');
         if (trigger) {
@@ -2090,7 +2131,12 @@
             btn.setAttribute('aria-selected', on ? 'true' : 'false');
           });
           document.querySelectorAll('[data-detail-panel]').forEach(panel => {
-            panel.hidden = panel.dataset.detailPanel !== tabId;
+            const on = panel.dataset.detailPanel === tabId;
+            // ★ 懒渲染：首次切到该页签时才把 HTML 注入 DOM。
+            if (on && !panel.childNodes.length && detailTabHtml.has(tabId)) {
+              panel.innerHTML = detailTabHtml.get(tabId);
+            }
+            panel.hidden = !on;
           });
           const detailBody = document.getElementById('productDetailBody');
           if (detailBody) detailBody.scrollTop = 0;
