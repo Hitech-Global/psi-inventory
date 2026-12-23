@@ -1,0 +1,11 @@
+name: PSI aftersales-rate sales aggregation
+on: [pull_request]
+jobs:
+  rate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check integrations/catalog-router.js && node --test test/sales-rate-service.test.cjs
