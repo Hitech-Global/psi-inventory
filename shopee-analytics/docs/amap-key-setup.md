@@ -24,18 +24,15 @@
 
 应用在 Docker 里跑，前端是静态文件。两种做法任选其一：
 
-**做法 A（推荐，环境变量注入）**
-在 `.env`（已在 `.gitignore` 中）增加：
+**做法 A（已实现，环境变量注入）**
+在 `deploy/desktop/runtime/.env` 增加：
 
 ```
 AMAP_WEB_KEY=你的Key
+AMAP_WEB_SECURITY_CODE=你的安全密钥
 ```
 
-在容器启动脚本里，服务启动前用环境变量生成 `web/amap-key-runtime.js`：
-
-```bash
-node -e "const fs=require('fs');const k=process.env.AMAP_WEB_KEY||'';fs.writeFileSync('web/amap-key-runtime.js','window.__AMAP_KEY__='+JSON.stringify(k)+';')"
-```
+容器的启动入口 `deploy/desktop/docker-entrypoint.sh` 会在服务启动前，按这两个变量重新生成 `web/amap-key-runtime.js`（`window.__AMAP_KEY__` / `window.__AMAP_SECURITY_CODE__`）。前端在加载高德 SDK 前会把安全密钥写入 `window._AMapSecurityConfig`——2021-12 之后申请的 Web端(JS API) Key 必须成对配置，否则底图会被拒绝。
 
 并在 `index.html` 的 `orders-insights-ui-v1.js` **之前**引入：
 

@@ -38,6 +38,12 @@ assert.match(html, /<script src="\/orders-insights-ui-v1\.js(?:\?[^"]*)?" defer>
 assert.match(html, /<script src="\/amap-key-runtime\.js" defer><\/script>/, '缺少高德 Key 运行时注入脚本引用');
 const keyRuntime = fs.readFileSync(path.join(root, 'web/amap-key-runtime.js'), 'utf8');
 assert.match(keyRuntime, /window\.__AMAP_KEY__\s*=\s*''/, '默认 Key 必须是空串，不能入库真实 Key');
+assert.match(keyRuntime, /window\.__AMAP_SECURITY_CODE__\s*=\s*''/, '默认安全密钥必须是空串，不能入库真实密钥');
+const entrypoint = fs.readFileSync(path.join(root, 'deploy/desktop/docker-entrypoint.sh'), 'utf8');
+assert.match(entrypoint, /AMAP_WEB_KEY/, '启动入口应按 AMAP_WEB_KEY 生成运行时文件');
+assert.match(entrypoint, /AMAP_WEB_SECURITY_CODE/, '启动入口应按 AMAP_WEB_SECURITY_CODE 生成运行时文件');
+const dockerfile = fs.readFileSync(path.join(root, 'deploy/desktop/Dockerfile'), 'utf8');
+assert.match(dockerfile, /ENTRYPOINT \["\/usr\/local\/bin\/shopee-entrypoint\.sh"\]/, 'Dockerfile 应通过入口脚本生成运行时 Key');
 assert.match(app, /window\.OrdersInsights\?\.load\(\)/, 'loadOrders 未触发新模块');
 assert.match(router, /router\.get\('\/orders\/stats'/, '缺少订单统计接口');
 assert.match(router, /router\.get\('\/orders\/regions'/, '缺少订单地区分布接口');
@@ -47,6 +53,8 @@ assert.match(ui, /const AMAP_KEY_PLACEHOLDER = 'AMAP_KEY_PLACEHOLDER'/, '高德 
 assert.match(ui, /function amapKey\(\)/, 'Key 必须延迟到函数调用时读取（全局探测约束）');
 assert.match(ui, /amapKey\(\) === AMAP_KEY_PLACEHOLDER/, '占位符未替换时不得加载地图');
 assert.match(ui, /dashboard|console\.amap\.com/, '应给出高德 Key 的申请入口说明');
+assert.match(ui, /function amapSecurityCode\(\)/, '应读取安全密钥（JS API 2.0 必备）');
+assert.match(ui, /window\._AMapSecurityConfig\s*=/, '加载 SDK 前应写入 _AMapSecurityConfig');
 
 // ── 3. 趋势聚合（vm 加载真实模块）─────────────────────────
 function loadModule() {

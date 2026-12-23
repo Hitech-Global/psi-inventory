@@ -21,6 +21,11 @@
   function amapKey() {
     return (typeof window !== 'undefined' && window.__AMAP_KEY__) || AMAP_KEY_PLACEHOLDER;
   }
+  // ★ 2021-12 之后申请的 Web端(JS API) Key 是「Key + 安全密钥」成对使用：
+  //   安全密钥必须在 SDK 加载前写入 window._AMapSecurityConfig，否则底图会被拒。
+  function amapSecurityCode() {
+    return (typeof window !== 'undefined' && window.__AMAP_SECURITY_CODE__) || '';
+  }
 
   // 国家中心点（GCJ-02，高德坐标），只用于地图标记，不是国界数据。
   const COUNTRY_CENTERS = {
@@ -85,6 +90,10 @@
     if (window.AMap) { onReady(); return; }
     if (sdkRequested) return;
     sdkRequested = true;
+    const securityCode = amapSecurityCode();
+    if (securityCode) {
+      window._AMapSecurityConfig = Object.assign({}, window._AMapSecurityConfig, { securityJsCode: securityCode });
+    }
     const script = document.createElement('script');
     script.src = `https://webapi.amap.com/maps?v=2.0&key=${encodeURIComponent(key)}`;
     script.async = true;
