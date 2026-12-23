@@ -1,5 +1,6 @@
 'use strict';
 const {IntegrationError}=require('./catalog-service');
+const {createRateSalesReader}=require('./sales-rate-service');
 const fail=(code,status)=>{throw new IntegrationError(code,status)};
 function text(v,max=150){if(typeof v!=='string'||!v.length||v.length>max||v!==v.trim()||v==='*')fail('INVALID_INPUT',400);return v}
 function date(v){if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v))fail('INVALID_INPUT',400);const n=Date.parse(v+'T00:00:00Z');if(!Number.isFinite(n)||new Date(n).toISOString().slice(0,10)!==v)fail('INVALID_INPUT',400);return n}
@@ -9,6 +10,7 @@ function qty(v){const n=Number(v??0);if(!Number.isSafeInteger(n))fail('INVALID_S
 function createSalesService({read}={}){
  if(typeof read!=='function')throw new TypeError('read adapter required');
  return Object.freeze({
+  getRateSales:createRateSalesReader({read}),
   async getSalesSummary(grant,args={}){
    if(!grant||!Array.isArray(grant.scopes)||!grant.scopes.includes('sales:read')||!Array.isArray(grant.brands)||!Array.isArray(grant.countries))fail('FORBIDDEN',403);
    const sku=text(args.sku_code),brand=text(args.brand),country=text(args.country);
@@ -39,3 +41,4 @@ function createSalesService({read}={}){
  });
 }
 module.exports={createSalesService};
+
