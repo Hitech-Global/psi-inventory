@@ -77,6 +77,7 @@ function createCatalogRouter({express, authenticate, catalog, stockCost, sales, 
   }
   if(applicableWac)router.all('/wac/applicable/:sku_code',endpoint('get_applicable_wac',req=>({...queryFields(req,['brand','country','warehouse','as_of_date']),sku_code:req.params.sku_code}),(g,a)=>applicableWac.getApplicableWac(g,a)));
   if(sales){
+    if(typeof sales.getRateSales==='function')router.all('/sales/rate-quantities',endpoint('get_rate_sales',req=>queryFields(req,['brand','country','start','end']),(g,a)=>sales.getRateSales(g,a)));
     router.all('/sales/summary/:sku_code',endpoint('get_sales_summary',req=>{
       const q=queryFields(req,['brand','country','start','end','tab','platform','platform_store']);
       return {...q,sku_code:req.params.sku_code};
