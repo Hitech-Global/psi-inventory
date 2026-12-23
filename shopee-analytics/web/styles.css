@@ -2885,6 +2885,7 @@ tbody tr[data-campaign]:hover,.item-table-wrap tbody tr[data-item]:hover,
 .platform-modal .connections-head h2{font-size:19px;letter-spacing:-.015em;margin:0 0 3px}
 .platform-modal .connections-head p{font-size:12px;line-height:1.5;color:var(--ink-3);max-width:680px}
 .connections-refresh-hint{font-size:11px;color:var(--ink-3);white-space:nowrap;margin-right:2px}
+.connections-refresh-hint.is-error{color:#b42318}
 .connections-refresh:disabled{opacity:.55;cursor:wait}
 .platform-modal .connections-body{padding:16px 24px 22px}
 .platform-modal .platform-tabs{margin:0 0 14px;padding:3px;border-radius:10px}
