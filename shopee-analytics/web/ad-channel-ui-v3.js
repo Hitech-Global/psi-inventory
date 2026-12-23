@@ -215,13 +215,19 @@
     const box = $('#adChannelShopPlusV3');
     if (!box) return;
     const shopId = Number($('#shopSelect')?.value || 0);
+    const country = $('#countryFilter')?.value || '';
+    const brand = $('#brandFilter')?.value || '';
+    const shopIds = shopId ? [shopId] : shopDirectory
+      .filter(row => row.active !== false && (!country || row.countryCode === country) && (!brand || row.brandCode === brand))
+      .map(row => Number(row.shopId))
+      .filter(Number.isSafeInteger);
     const startDate = $('#startDate')?.value || '';
     const endDate = $('#endDate')?.value || '';
     const status = channelStatus.get('shop-plus');
     const badge = status
       ? `<span class="pill ${status.tone === 'good' ? 'good' : 'warn'}">${status.badge}</span>`
       : '<span class="pill warn">读取状态中</span>';
-    if (!shopId || !startDate || !endDate) {
+    if (!shopIds.length || !startDate || !endDate) {
       box.innerHTML = `
         <div class="ad-channel-placeholder-head">
           <div><div class="section-label">AD CHANNEL</div><h2>Shop+ Ads</h2>
@@ -230,16 +236,18 @@
         </div>
         <div class="ad-channel-placeholder-body">
           <div class="ad-channel-placeholder-grid">
-            <div class="ad-channel-placeholder-card"><span>花费</span><strong>—</strong><p>请选择单个店铺与日期范围</p></div>
-            <div class="ad-channel-placeholder-card"><span>转化 / 销售金额</span><strong>—</strong><p>请选择单个店铺与日期范围</p></div>
-            <div class="ad-channel-placeholder-card"><span>广告支出回报率</span><strong>—</strong><p>请选择单个店铺与日期范围</p></div>
-            <div class="ad-channel-placeholder-card"><span>曝光 / 点击</span><strong>—</strong><p>请选择单个店铺与日期范围</p></div>
+            <div class="ad-channel-placeholder-card"><span>花费</span><strong>—</strong><p>请选择店铺与日期范围</p></div>
+            <div class="ad-channel-placeholder-card"><span>转化 / 销售金额</span><strong>—</strong><p>请选择店铺与日期范围</p></div>
+            <div class="ad-channel-placeholder-card"><span>广告支出回报率</span><strong>—</strong><p>请选择店铺与日期范围</p></div>
+            <div class="ad-channel-placeholder-card"><span>曝光 / 点击</span><strong>—</strong><p>请选择店铺与日期范围</p></div>
           </div>
         </div>`;
       return;
     }
     const params = new URLSearchParams({
-      shop_id: String(shopId), start_date: startDate, end_date: endDate,
+      ...(shopId ? { shop_id: String(shopId) } : { shop_ids: shopIds.join(',') }),
+      start_date: startDate,
+      end_date: endDate,
     });
     let payload = null;
     let failed = false;
@@ -267,7 +275,7 @@
     const summary = payload.summary || {};
     const daily = payload.daily || [];
     const attribution = payload.attribution || null;
-    const shop = shopDirectory.find(row => Number(row.shopId) === shopId) || { shopId };
+    const shop = shopDirectory.find(row => Number(row.shopId) === shopId) || { currency: payload.displayCurrency };
     const money = value => (value === null || value === undefined)
       ? '—'
       : (window.ShopeeCurrency?.format(value, shop) || Number(value).toLocaleString('zh-CN'));
@@ -335,13 +343,16 @@
         最新数据日：${esc(row.latestDataDate || '—')} · 快照 ${int(row.snapshotCount)} 份
       </div>`).join('');
     const tableCount = dataStatus.tables || {};
+    const aggregate = payload.scope === 'ALL_SELECTED_SHOPS';
+    const scopeLabel = aggregate ? `全部 ${int(payload.shopCount)} 店汇总` : '当前店铺';
+    const currencyNote = aggregate ? '金额已按系统汇率折算为人民币（CNY）后汇总。' : '';
     const summaryRows = metrics.map(([label, key, formatter]) => `<tr><td>${label}</td><td class="num">${formatter(summary[key])}</td></tr>`).join('');
     box.innerHTML = `
       <div class="ad-channel-placeholder-head">
         <div>
           <div class="section-label">AD CHANNEL</div>
           <h2>Shop+ Ads</h2>
-          <p>店铺级广告分析入口 —— 平台给的是这家店的广告合计：花费、曝光、点击、订单、GMV、ROAS 按天一行。</p>
+          <p>${scopeLabel} · 平台店铺级广告合计：花费、曝光、点击、订单、GMV、ROAS 按天汇总。</p>
         </div>
         ${badge}
       </div>
@@ -354,9 +365,9 @@
         </div>
         <div class="ad-channel-interface-note">
           口径：<code>${payload.sourceEndpoint || ''}</code>（${payload.sourceScope || 'SHOP_LEVEL_CPC_ADS'}）——
-          这是这家店的广告<strong>总账</strong>：商品广告、GMV Max，还有店里其它格式的广告（店铺广告、直播广告、品牌广告…）
+          这是${scopeLabel}的广告<strong>总账</strong>：商品广告、GMV Max，还有店里其它格式的广告（店铺广告、直播广告、品牌广告…）
           平台把它们<strong>算在一起</strong>，却<strong>不给格式维度</strong> ——
-          所以下面第三块是「看得见总额、看不见明细」的那部分。
+          所以下面第三块是「看得见总额、看不见明细」的那部分。${currencyNote}
           ${payload.dataAvailable ? '' : '<br>这个区间还没有数据 —— 可能是这一段还没同步。'}
         </div>
         ${split}
@@ -388,6 +399,7 @@
             <div class="ad-channel-interface-note">
               日期覆盖：${int(coverage.availableDays)} / ${int(coverage.expectedDays)} 天；
               缺失 ${int(coverage.missingDays)} 天${coverage.missingDates?.length ? `（${esc(coverage.missingDates.join('、'))}）` : ''}。
+              ${aggregate ? `<br>店铺覆盖：${int(payload.shopCoverage?.shopsWithDataCount)} / ${int(payload.shopCount)} 店有数据${payload.shopCoverage?.shopsWithoutData?.length ? `；无数据店铺 ID：${esc(payload.shopCoverage.shopsWithoutData.join('、'))}` : ''}。` : ''}
             </div>
             <div class="ad-channel-data-status">
               <div class="ad-channel-status-card"><strong>店铺日数据</strong>${int(tableCount.shop_daily_rows)} 行</div>
@@ -397,6 +409,7 @@
               <div class="ad-channel-status-card"><strong>设置快照</strong>${int(tableCount.setting_snapshots)} 份</div>
               ${latestSnapshot ? `<div class="ad-channel-status-card"><strong>最近店铺级请求</strong>
                 同步：${esc(String(latestSnapshot.syncedAt || '').slice(0, 19).replace('T', ' '))}<br>
+                ${aggregate ? `店铺 ID：<code>${esc(latestSnapshot.shopId || '—')}</code><br>` : ''}
                 request_id：<code>${esc(latestSnapshot.requestId || '—')}</code><br>
                 warning：<code>${esc(latestSnapshot.warning || '无')}</code>
               </div>` : ''}
@@ -529,6 +542,14 @@
     selectChannel('product-card');
     loadChannelStatus();
     loadShopDirectory();
+    ['shopSelect', 'countryFilter', 'brandFilter'].forEach(id => {
+      document.getElementById(id)?.addEventListener('change', () => {
+        if (activeChannel === 'shop-plus') loadShopPlus();
+      });
+    });
+    window.addEventListener('shopee-date-range-changed', () => {
+      if (activeChannel === 'shop-plus') loadShopPlus();
+    });
 
     // V2 builds Product Card after DOMContentLoaded. If scripts execute in the
     // same tick and its container is not ready yet, retry briefly without

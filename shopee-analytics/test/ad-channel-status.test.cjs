@@ -175,7 +175,7 @@ const adsRepoSrc = fs.readFileSync(path.join(ROOT, 'src', 'product-ads-shop-repo
 const adsRouterSrc = fs.readFileSync(path.join(ROOT, 'src', 'product-ads-v2-router.js'), 'utf8');
 assert.match(
   adsRepoSrc,
-  /async attribution\(\{ shopId, startDate, endDate \}\)/,
+  /async attribution\(\{ shopId, shopIds, startDate, endDate, byShop = false \}\)/,
   'the shop-level ad spend must be splittable',
 );
 assert.match(

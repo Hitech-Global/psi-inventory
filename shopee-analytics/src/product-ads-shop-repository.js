@@ -10,6 +10,13 @@ function numberOrZero(value) {
   return numberOrNull(value) ?? 0;
 }
 
+function shopScope({ shopId, shopIds }, column = 'shop_id') {
+  if (Array.isArray(shopIds) && shopIds.length) {
+    return { clause: `${column}=ANY($1::bigint[])`, params: [shopIds], startIndex: 2 };
+  }
+  return { clause: `${column}=$${1}`, params: [shopId], startIndex: 2 };
+}
+
 class ShopeeProductAdsShopRepository {
   constructor({ pool }) {
     if (!pool || typeof pool.query !== 'function') throw new Error('pg pool/query adapter is required');
@@ -96,9 +103,12 @@ class ShopeeProductAdsShopRepository {
     return { rowCount: rows.length };
   }
 
-  async hourlySummary({ shopId, startDate, endDate }) {
+  async hourlySummary({ shopId, shopIds, startDate, endDate, byShop = false }) {
+    const scope = shopScope({ shopId, shopIds });
+    const dateStart = scope.startIndex;
+    const dateEnd = scope.startIndex + 1;
     const result = await this.pool.query(
-      `SELECT hour,
+      `SELECT ${byShop ? 'shop_id,' : ''} hour,
               SUM(impressions)::bigint AS impressions,
               SUM(clicks)::bigint AS clicks,
               SUM(expense) AS expense,
@@ -111,10 +121,10 @@ class ShopeeProductAdsShopRepository {
               MAX(event_date)::text AS latest_event_date,
               MAX(synced_at) AS last_synced_at
        FROM shopee_ad_campaign_hourly
-       WHERE shop_id=$1 AND event_date BETWEEN $2 AND $3
-       GROUP BY hour
-       ORDER BY hour`,
-      [shopId, startDate, endDate],
+       WHERE ${scope.clause} AND event_date BETWEEN $${dateStart} AND $${dateEnd}
+       GROUP BY ${byShop ? 'shop_id,' : ''} hour
+       ORDER BY ${byShop ? 'shop_id,' : ''} hour`,
+      [...scope.params, startDate, endDate],
     );
     return result.rows.map(row => {
       const impressions = Number(row.impressions || 0);
@@ -125,6 +135,7 @@ class ShopeeProductAdsShopRepository {
       const broadOrders = Number(row.broad_orders || 0);
       const directOrders = Number(row.direct_orders || 0);
       return {
+        ...(byShop ? { shopId: Number(row.shop_id) } : {}),
         hour: Number(row.hour),
         impressions,
         clicks,
@@ -151,50 +162,70 @@ class ShopeeProductAdsShopRepository {
     });
   }
 
-  async list({ shopId, startDate, endDate }) {
+  async list({ shopId, shopIds, startDate, endDate }) {
+    const scope = shopScope({ shopId, shopIds });
+    const dateStart = scope.startIndex;
+    const dateEnd = scope.startIndex + 1;
     const result = await this.pool.query(
       `SELECT shop_id,event_date::text AS event_date,impressions,clicks,ctr,direct_orders,broad_orders,direct_units,broad_units,direct_cvr,broad_cvr,direct_gmv,broad_gmv,expense,cpc,cost_per_conversion,cost_per_direct_conversion,direct_roas,broad_roas,direct_acos,broad_acos,raw_json,synced_at
        FROM shopee_product_ads_shop_daily
-       WHERE shop_id=$1 AND event_date BETWEEN $2 AND $3
-       ORDER BY event_date ASC`,
-      [shopId, startDate, endDate],
+       WHERE ${scope.clause} AND event_date BETWEEN $${dateStart} AND $${dateEnd}
+       ORDER BY event_date ASC,shop_id ASC`,
+      [...scope.params, startDate, endDate],
     );
     return result.rows;
   }
 
-  async dataStatus({ shopId, startDate, endDate }) {
+  async listShopCurrencies({ shopIds }) {
+    if (!Array.isArray(shopIds) || !shopIds.length) return [];
+    const result = await this.pool.query(
+      `SELECT shop_id,country_code,currency FROM shopee_shop_profiles WHERE shop_id=ANY($1::bigint[])`,
+      [shopIds],
+    );
+    return result.rows.map(row => ({
+      shopId: Number(row.shop_id),
+      countryCode: row.country_code || null,
+      currency: row.currency || null,
+    }));
+  }
+
+  async dataStatus({ shopId, shopIds, startDate, endDate }) {
+    const scope = shopScope({ shopId, shopIds });
+    const dateStart = scope.startIndex;
+    const dateEnd = scope.startIndex + 1;
+    const endpoints = [
+      'adsAllCpcDailyPerformance', 'adsDailyPerformance:manual',
+      'adsHourlyPerformance:manual', 'adsCampaignSettings',
+      'adsCampaignSettings:manual', 'adsGmsCampaignPerformance',
+      'adsGmsItemPerformance', 'adsRecommendedRoi', 'adsDeletedGmsItems',
+    ];
     const [snapshots, latestSnapshot, tables] = await Promise.all([
       this.pool.query(
         `SELECT endpoint_key,COUNT(*)::int AS snapshot_count,MAX(synced_at) AS last_synced_at,
                 MAX(event_date_to)::text AS latest_data_date
          FROM shopee_raw_api_snapshots
-         WHERE shop_id=$1 AND app_role='ADS'
-           AND event_date_from <= $3::date AND event_date_to >= $2::date
-           AND endpoint_key = ANY($4::text[])
+         WHERE ${scope.clause} AND app_role='ADS'
+           AND event_date_from <= $${dateEnd}::date AND event_date_to >= $${dateStart}::date
+           AND endpoint_key = ANY($${dateEnd + 1}::text[])
          GROUP BY endpoint_key`,
-        [shopId, startDate, endDate, [
-          'adsAllCpcDailyPerformance', 'adsDailyPerformance:manual',
-          'adsHourlyPerformance:manual', 'adsCampaignSettings',
-          'adsCampaignSettings:manual', 'adsGmsCampaignPerformance',
-          'adsGmsItemPerformance', 'adsRecommendedRoi', 'adsDeletedGmsItems',
-        ]],
+        [...scope.params, startDate, endDate, endpoints],
       ),
       this.pool.query(
-        `SELECT endpoint_key,request_json,response_json,synced_at,event_date_from::text AS event_date_from,event_date_to::text AS event_date_to
+        `SELECT shop_id,endpoint_key,request_json,response_json,synced_at,event_date_from::text AS event_date_from,event_date_to::text AS event_date_to
          FROM shopee_raw_api_snapshots
-         WHERE shop_id=$1 AND app_role='ADS' AND endpoint_key='adsAllCpcDailyPerformance'
-           AND event_date_from <= $3::date AND event_date_to >= $2::date
+         WHERE ${scope.clause} AND app_role='ADS' AND endpoint_key='adsAllCpcDailyPerformance'
+           AND event_date_from <= $${dateEnd}::date AND event_date_to >= $${dateStart}::date
          ORDER BY synced_at DESC LIMIT 1`,
-        [shopId, startDate, endDate],
+        [...scope.params, startDate, endDate],
       ),
       this.pool.query(
         `SELECT
-           (SELECT COUNT(*)::int FROM shopee_product_ads_shop_daily WHERE shop_id=$1 AND event_date BETWEEN $2 AND $3) AS shop_daily_rows,
-           (SELECT COUNT(*)::int FROM shopee_ad_campaign_daily WHERE shop_id=$1 AND event_date BETWEEN $2 AND $3) AS campaign_daily_rows,
-           (SELECT COUNT(*)::int FROM shopee_ad_campaign_hourly WHERE shop_id=$1 AND event_date BETWEEN $2 AND $3) AS campaign_hourly_rows,
-           (SELECT COUNT(*)::int FROM shopee_ad_item_daily WHERE shop_id=$1 AND event_date BETWEEN $2 AND $3) AS item_daily_rows,
-           (SELECT COUNT(*)::int FROM shopee_ad_campaign_setting_history WHERE shop_id=$1) AS setting_snapshots`,
-        [shopId, startDate, endDate],
+           (SELECT COUNT(*)::int FROM shopee_product_ads_shop_daily WHERE ${scope.clause} AND event_date BETWEEN $${dateStart} AND $${dateEnd}) AS shop_daily_rows,
+           (SELECT COUNT(*)::int FROM shopee_ad_campaign_daily WHERE ${scope.clause} AND event_date BETWEEN $${dateStart} AND $${dateEnd}) AS campaign_daily_rows,
+           (SELECT COUNT(*)::int FROM shopee_ad_campaign_hourly WHERE ${scope.clause} AND event_date BETWEEN $${dateStart} AND $${dateEnd}) AS campaign_hourly_rows,
+           (SELECT COUNT(*)::int FROM shopee_ad_item_daily WHERE ${scope.clause} AND event_date BETWEEN $${dateStart} AND $${dateEnd}) AS item_daily_rows,
+           (SELECT COUNT(*)::int FROM shopee_ad_campaign_setting_history WHERE ${scope.clause}) AS setting_snapshots`,
+        [...scope.params, startDate, endDate],
       ),
     ]);
     const latest = latestSnapshot.rows[0] || null;
@@ -207,6 +238,7 @@ class ShopeeProductAdsShopRepository {
         latestDataDate: row.latest_data_date,
       })),
       latestSnapshot: latest ? {
+        shopId: Number(latest.shop_id),
         endpointKey: latest.endpoint_key,
         request: latest.request_json || {},
         requestId: response.request_id || null,
@@ -232,26 +264,37 @@ class ShopeeProductAdsShopRepository {
    *
    * @returns {Promise<{productAds: object, gms: object, unattributed: object}>}
    */
-  async attribution({ shopId, startDate, endDate }) {
+  async attribution({ shopId, shopIds, startDate, endDate, byShop = false }) {
+    const scope = shopScope({ shopId, shopIds }, 'd.shop_id');
+    const dateStart = scope.startIndex;
+    const dateEnd = scope.startIndex + 1;
     const result = await this.pool.query(
-      `SELECT c.campaign_type_normalized AS campaign_type,
+      `SELECT ${byShop ? 'd.shop_id,' : ''} c.campaign_type_normalized AS campaign_type,
               COALESCE(SUM(d.expense), 0) AS expense,
               COALESCE(SUM(d.impressions), 0) AS impressions,
               COALESCE(SUM(d.clicks), 0) AS clicks
          FROM shopee_ad_campaign_daily d
          JOIN shopee_ad_campaigns c
            ON c.shop_id = d.shop_id AND c.campaign_id = d.campaign_id
-        WHERE d.shop_id=$1 AND d.event_date BETWEEN $2 AND $3
-        GROUP BY 1`,
-      [shopId, startDate, endDate],
+        WHERE ${scope.clause} AND d.event_date BETWEEN $${dateStart} AND $${dateEnd}
+        GROUP BY ${byShop ? 'd.shop_id,' : ''} c.campaign_type_normalized`,
+      [...scope.params, startDate, endDate],
     );
+    const rows = result.rows.map(row => ({
+      ...(byShop ? { shopId: Number(row.shop_id) } : {}),
+      campaignType: String(row.campaign_type || '').toUpperCase() === 'GMS' ? 'gms' : 'productAds',
+      expense: Number(row.expense || 0),
+      impressions: Number(row.impressions || 0),
+      clicks: Number(row.clicks || 0),
+    }));
+    if (byShop) return rows;
     const productAds = { expense: 0, impressions: 0, clicks: 0 };
     const gms = { expense: 0, impressions: 0, clicks: 0 };
-    for (const row of result.rows) {
-      const bucket = String(row.campaign_type || '').toUpperCase() === 'GMS' ? gms : productAds;
-      bucket.expense += Number(row.expense || 0);
-      bucket.impressions += Number(row.impressions || 0);
-      bucket.clicks += Number(row.clicks || 0);
+    for (const row of rows) {
+      const bucket = row.campaignType === 'gms' ? gms : productAds;
+      bucket.expense += row.expense;
+      bucket.impressions += row.impressions;
+      bucket.clicks += row.clicks;
     }
     return { productAds, gms };
   }
