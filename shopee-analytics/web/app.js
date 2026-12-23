@@ -471,8 +471,9 @@ function updateSingleShopPrompts() {
   $('#storeShopPrompt').classList.toggle('hidden', Boolean(shop));
   $('#storeDetail').classList.toggle('hidden', !shop);
 
-  $('#adsShopPrompt').classList.toggle('hidden', Boolean(shop));
-  $('#adsGrid').classList.toggle('hidden', !shop);
+  // 广告诊断在“全部店铺”时展示跨店汇总；单店明细仍由用户明确选择店铺后显示。
+  $('#adsShopPrompt').classList.add('hidden');
+  $('#adsGrid').classList.remove('hidden');
 
   $('#funnelShopPrompt').classList.toggle('hidden', Boolean(shop));
   $('#funnelPanel').classList.toggle('hidden', !shop);
@@ -4502,9 +4503,9 @@ async function loadCurrentView({ manageButton = true } = {}) {
     if (state.view === 'overview') await loadPortfolio();
     else if (state.view === 'store' && selectedShop()) await loadStoreDetail();
     else if (state.view === 'ads' && state.adsType === 'groups' && selectedShop()) await loadAdGroups();
-    else if (state.view === 'ads' && selectedShop()) {
+    else if (state.view === 'ads') {
       await window.loadCampaigns?.();
-      await (window.loadProductAds || loadProductAds)(state.adsType);
+      if (selectedShop() && state.adsType !== 'groups') await (window.loadProductAds || loadProductAds)(state.adsType);
     }
     else if (state.view === 'funnel' && selectedShop()) {
       await loadFunnel();

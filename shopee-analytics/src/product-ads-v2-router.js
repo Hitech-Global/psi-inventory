@@ -4,11 +4,117 @@ const express = require('express');
 const { ShopeeProductAdsShopRepository, summarizeProductAdsRows } = require('./product-ads-shop-repository');
 const { ShopeeProductAdsOverviewEvidenceRepository } = require('./product-ads-overview-evidence');
 const { normalizeShopProductAdsPayload } = require('./sync-product-ads-overview');
+const { ExchangeRateRepository } = require('./exchange-rate-repository');
+const { buildRateMap, convertToCny, fxMeta } = require('./exchange-rate-service');
+const { resolveShopCurrency } = require('./shop-currency');
 
 function requirePositiveInt(value, name) {
   const n = Number(value);
   if (!Number.isSafeInteger(n) || n <= 0) throw new Error(`${name} must be a positive integer`);
   return n;
+}
+
+function requireShopIds(query) {
+  if (query.shop_id && query.shop_ids) throw new Error('Use either shop_id or shop_ids, not both');
+  if (query.shop_ids !== undefined) {
+    const ids = String(query.shop_ids).split(',').map(value => requirePositiveInt(value.trim(), 'shop_ids'));
+    const unique = [...new Set(ids)];
+    if (!unique.length || unique.length > 100) throw new Error('shop_ids must contain between 1 and 100 shop IDs');
+    return { shopIds: unique, shopId: unique.length === 1 ? unique[0] : null, multi: unique.length > 1 };
+  }
+  const shopId = requirePositiveInt(query.shop_id, 'shop_id');
+  return { shopIds: [shopId], shopId, multi: false };
+}
+
+const MONEY_FIELDS = ['directGmv', 'broadGmv', 'expense', 'voucherAmount', 'voucheredSales'];
+const DERIVED_MONEY_FIELDS = [
+  'cpc', 'costPerConversion', 'costPerDirectConversion', 'directRoas', 'broadRoas', 'directAcos', 'broadAcos',
+];
+
+function convertMoneyFields(row, currency, rateMap, missing) {
+  if (!row) return row;
+  const converted = { ...row };
+  for (const field of MONEY_FIELDS) {
+    if (converted[field] !== null && converted[field] !== undefined) {
+      converted[field] = convertToCny(converted[field], currency, rateMap, missing);
+    }
+  }
+  return converted;
+}
+
+function maskIncompleteFxRows(rows, missing) {
+  if (!missing.size) return rows;
+  return rows.map(row => {
+    const masked = { ...row };
+    for (const field of [...MONEY_FIELDS, ...DERIVED_MONEY_FIELDS]) masked[field] = null;
+    return masked;
+  });
+}
+
+function aggregateDailyRows(rows) {
+  const byDate = new Map();
+  for (const row of rows) {
+    if (!byDate.has(row.eventDate)) byDate.set(row.eventDate, []);
+    byDate.get(row.eventDate).push(row);
+  }
+  return [...byDate.entries()].sort(([left], [right]) => left.localeCompare(right)).map(([eventDate, group]) => ({
+    ...summarizeProductAdsRows(group),
+    eventDate,
+    shopCount: new Set(group.map(row => Number(row.shopId)).filter(Boolean)).size,
+  }));
+}
+
+function aggregateHourlyRows(rows) {
+  const byHour = new Map();
+  for (const row of rows) {
+    if (!byHour.has(row.hour)) byHour.set(row.hour, []);
+    byHour.get(row.hour).push(row);
+  }
+  return [...byHour.entries()].sort(([left], [right]) => left - right).map(([hour, group]) => ({
+    ...summarizeProductAdsRows(group),
+    hour,
+    latestEventDate: group.map(row => row.latestEventDate).filter(Boolean).sort().at(-1) || null,
+    lastSyncedAt: group.map(row => row.lastSyncedAt).filter(Boolean).sort().at(-1) || null,
+  }));
+}
+
+function aggregateAttribution(rows, currencyByShop, rateMap, missing) {
+  const result = {
+    productAds: { expense: 0, impressions: 0, clicks: 0 },
+    gms: { expense: 0, impressions: 0, clicks: 0 },
+  };
+  for (const row of rows) {
+    const bucket = result[row.campaignType] || result.productAds;
+    bucket.expense += convertToCny(row.expense, currencyByShop.get(row.shopId), rateMap, missing) || 0;
+    bucket.impressions += row.impressions;
+    bucket.clicks += row.clicks;
+  }
+  if (missing.size) {
+    result.productAds.expense = null;
+    result.gms.expense = null;
+  }
+  return result;
+}
+
+function aggregateExactEvidence(exactEvidence, shopIds, currencyByShop, rateMap, missing) {
+  if (!Array.isArray(exactEvidence)) return exactEvidence || null;
+  const byShop = new Map(exactEvidence.map(row => [Number(row.shop_id), row]));
+  if (shopIds.some(shopId => !byShop.has(shopId))) return null;
+  const result = { source_format: 'MULTI_SHOP_SELLER_CENTRE_EVIDENCE', source_ref: null };
+  for (const field of ['add_to_cart', 'voucher_amount', 'vouchered_sales']) {
+    const values = shopIds.map(shopId => evidenceNumber(byShop.get(shopId), field));
+    if (!values.every(value => value !== null)) {
+      result[field] = null;
+    } else if (field === 'add_to_cart') {
+      result[field] = values.reduce((sum, value) => sum + value, 0);
+    } else {
+      const converted = values.map((value, index) => convertToCny(value, currencyByShop.get(shopIds[index]), rateMap, missing));
+      result[field] = missing.size ? null : converted.reduce((sum, value) => sum + value, 0);
+    }
+  }
+  const clicks = shopIds.reduce((sum, shopId) => sum + Number(byShop.get(shopId).clicks || 0), 0);
+  result.add_to_cart_rate = result.add_to_cart !== null && clicks > 0 ? result.add_to_cart / clicks : null;
+  return result;
 }
 
 function requireIsoDate(value, name) {
@@ -203,61 +309,84 @@ function createProductAdsV2Router({ pool }) {
 
   router.get('/product-ads/overview', async (req, res, next) => {
     try {
-      const shopId = requirePositiveInt(req.query.shop_id, 'shop_id');
+      const { shopId, shopIds, multi } = requireShopIds(req.query);
       const startDate = requireIsoDate(req.query.start_date, 'start_date');
       const endDate = requireIsoDate(req.query.end_date, 'end_date');
       if (startDate > endDate) throw new Error('start_date must be <= end_date');
       const includeStatus = req.query.include_status !== '0' && req.query.include_status !== 'false';
-      const [dbRows, evidenceRows, exactEvidence, attribution, hourly, dataStatus] = await Promise.all([
-        repository.list({ shopId, startDate, endDate }),
-        evidenceRepository.list({ shopId, startDate, endDate }),
-        evidenceRepository.findExact({ shopId, startDate, endDate }),
-        repository.attribution({ shopId, startDate, endDate }),
-        repository.hourlySummary({ shopId, startDate, endDate }),
-        includeStatus ? repository.dataStatus({ shopId, startDate, endDate }) : Promise.resolve(null),
+      const [dbRows, evidenceRows, exactEvidenceRows, attributionResult, hourlyResult, dataStatus, shopCurrencies, rateRows] = await Promise.all([
+        repository.list({ shopId, shopIds, startDate, endDate }),
+        evidenceRepository.list({ shopId, shopIds, startDate, endDate }),
+        evidenceRepository.findExact({ shopId, shopIds, startDate, endDate }),
+        repository.attribution({ shopId, shopIds, startDate, endDate, byShop: multi }),
+        repository.hourlySummary({ shopId, shopIds, startDate, endDate, byShop: multi }),
+        includeStatus ? repository.dataStatus({ shopId, shopIds, startDate, endDate }) : Promise.resolve(null),
+        repository.listShopCurrencies({ shopIds }),
+        multi ? new ExchangeRateRepository({ pool }).listRates() : Promise.resolve([]),
       ]);
+      const currencyByShop = new Map(shopCurrencies.map(row => [row.shopId, resolveShopCurrency(row)]));
+      const rateMap = buildRateMap(rateRows);
+      const missing = new Set();
       const priority = { SHOPEE_PRODUCT_ADS_OVERVIEW_EXPORT: 1, USER_VERIFIED_SCREENSHOT: 2 };
       const dailyEvidence = new Map();
       evidenceRows
         .filter(row => row.granularity === 'DAY' && row.period_start === row.period_end)
         .sort((a, b) => (priority[a.source_format] || 9) - (priority[b.source_format] || 9) || new Date(b.imported_at) - new Date(a.imported_at))
-        .forEach(row => { if (!dailyEvidence.has(row.period_start)) dailyEvidence.set(row.period_start, row); });
-      const rows = dbRows.map(serializeRow).map(row => applyOverviewEvidence(row, dailyEvidence.get(row.eventDate)));
+        .forEach(row => {
+          const key = `${Number(row.shop_id)}|${row.period_start}`;
+          if (!dailyEvidence.has(key)) dailyEvidence.set(key, row);
+        });
+      let rows = dbRows.map(serializeRow).map(row => applyOverviewEvidence(row, dailyEvidence.get(`${Number(row.shopId)}|${row.eventDate}`)));
+      if (multi) rows = rows.map(row => convertMoneyFields(row, currencyByShop.get(Number(row.shopId)), rateMap, missing));
       const coverage = dateCoverage(startDate, endDate, rows);
-      const baseSummary = summarizeProductAdsRows(rows);
-      const supplementalCoverage = evidenceCoverage(rows, coverage.expectedDays, exactEvidence);
+      const daily = multi ? aggregateDailyRows(rows) : rows;
+      const baseSummary = summarizeProductAdsRows(daily);
+      const exactEvidence = multi ? aggregateExactEvidence(exactEvidenceRows, shopIds, currencyByShop, rateMap, missing) : exactEvidenceRows;
+      const supplementalCoverage = evidenceCoverage(daily, coverage.expectedDays, exactEvidence);
       const evidenceSummary = exactEvidence ? applyOverviewEvidence(baseSummary, exactEvidence) : baseSummary;
-      const summary = maskIncompleteSupplementalSummary(evidenceSummary, supplementalCoverage);
-      // ★ 店铺的广告花费拆成三块 ——
-      //   能一份份列出来的：商品级活动、GMV Max；
-      //   归不了因的：店里其它格式的广告（店铺广告、直播广告、品牌广告…），
-      //   平台把它们算进店铺总账，却不给格式维度。
-      // ★ 这不是我们漏了 —— 差额的多少就是平台不告诉我们的那部分有多少。
+      let summary = maskIncompleteSupplementalSummary(evidenceSummary, supplementalCoverage);
+      let hourly = multi ? aggregateHourlyRows(hourlyResult.map(row => convertMoneyFields(row, currencyByShop.get(row.shopId), rateMap, missing))) : hourlyResult;
+      const attribution = multi ? aggregateAttribution(attributionResult, currencyByShop, rateMap, missing) : attributionResult;
+      if (multi && missing.size) {
+        daily.splice(0, daily.length, ...maskIncompleteFxRows(daily, missing));
+        hourly = maskIncompleteFxRows(hourly, missing);
+        summary = maskIncompleteFxRows([summary], missing)[0];
+      }
       const shopExpense = Number(summary.expense || 0);
       const shopImpressions = Number(summary.impressions || 0);
-      const attributed = {
-        productAds: attribution.productAds,
-        gms: attribution.gms,
-      };
+      const attributed = { productAds: attribution.productAds, gms: attribution.gms };
       const unattributed = {
-        expense: Math.max(0, shopExpense - attributed.productAds.expense - attributed.gms.expense),
+        expense: missing.size ? null : Math.max(0, shopExpense - Number(attributed.productAds.expense || 0) - Number(attributed.gms.expense || 0)),
         impressions: Math.max(0, shopImpressions - attributed.productAds.impressions - attributed.gms.impressions),
       };
+      const shopsWithData = [...new Set(rows.map(row => Number(row.shopId)).filter(Boolean))].sort((a, b) => a - b);
+      const displayCurrency = multi ? 'CNY' : (currencyByShop.get(shopId) || resolveShopCurrency(shopCurrencies[0]) || null);
       res.json({
-        shopId,
+        shopId: multi ? null : shopId,
+        shopIds,
+        shopCount: shopIds.length,
+        scope: multi ? 'ALL_SELECTED_SHOPS' : 'SINGLE_SHOP',
+        displayCurrency,
+        fx: multi ? fxMeta(rateMap, missing) : null,
         startDate,
         endDate,
         source: 'SHOPEE_API_ALL_CPC_DAILY',
         sourceEndpoint: '/api/v2/ads/get_all_cpc_ads_daily_performance',
-        sourceScope: 'SHOP_LEVEL_CPC_ADS',
+        sourceScope: multi ? 'MULTI_SHOP_LEVEL_CPC_ADS' : 'SHOP_LEVEL_CPC_ADS',
         supplementalSource: 'SELLER_CENTRE_EVIDENCE_WHEN_AVAILABLE',
         dataAvailable: rows.length > 0,
         coverage,
-        dataStatus,
+        shopCoverage: {
+          selectedShopCount: shopIds.length,
+          shopsWithDataCount: shopsWithData.length,
+          shopsWithData,
+          shopsWithoutData: shopIds.filter(id => !shopsWithData.includes(id)),
+        },
+        dataStatus: dataStatus ? { ...dataStatus, shopCount: shopIds.length } : null,
         supplementalCoverage,
         exactEvidence: exactEvidence ? { sourceFormat: exactEvidence.source_format, sourceRef: exactEvidence.source_ref, importedAt: exactEvidence.imported_at } : null,
         attribution: { ...attributed, unattributed },
-        daily: rows,
+        daily,
         hourly,
         summary,
       });
@@ -334,4 +463,10 @@ module.exports = {
   dateCoverage,
   reconcileRows,
   equivalentNumber,
+  requireShopIds,
+  convertMoneyFields,
+  aggregateDailyRows,
+  aggregateHourlyRows,
+  aggregateAttribution,
+  aggregateExactEvidence,
 };

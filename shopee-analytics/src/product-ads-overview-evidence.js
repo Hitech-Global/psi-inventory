@@ -210,34 +210,42 @@ class ShopeeProductAdsOverviewEvidenceRepository {
     return { rowCount: rows.length };
   }
 
-  async list({ shopId, startDate, endDate }) {
+  async list({ shopId, shopIds, startDate, endDate }) {
+    const multi = Array.isArray(shopIds) && shopIds.length > 0;
     const result = await this.pool.query(
       `SELECT shop_id,period_start::text,period_end::text,granularity,source_format,source_ref,
               impressions,clicks,broad_orders,broad_units,broad_gmv,expense,broad_roas,
               add_to_cart,add_to_cart_rate,voucher_amount,vouchered_sales,raw_json,imported_at
        FROM shopee_product_ads_overview_evidence
-       WHERE shop_id=$1 AND period_start >= $2::date AND period_end <= $3::date
+       WHERE ${multi ? 'shop_id=ANY($1::bigint[])' : 'shop_id=$1'}
+         AND period_start >= $2::date AND period_end <= $3::date
        ORDER BY period_start,period_end,imported_at DESC`,
-      [shopId, startDate, endDate],
+      [multi ? shopIds : shopId, startDate, endDate],
     );
     return result.rows;
   }
 
-  async findExact({ shopId, startDate, endDate }) {
+  async findExact({ shopId, shopIds, startDate, endDate }) {
+    const multi = Array.isArray(shopIds) && shopIds.length > 0;
     const result = await this.pool.query(
       `SELECT shop_id,period_start::text,period_end::text,granularity,source_format,source_ref,
               impressions,clicks,broad_orders,broad_units,broad_gmv,expense,broad_roas,
               add_to_cart,add_to_cart_rate,voucher_amount,vouchered_sales,raw_json,imported_at
        FROM shopee_product_ads_overview_evidence
-       WHERE shop_id=$1 AND period_start=$2::date AND period_end=$3::date
+       WHERE ${multi ? 'shop_id=ANY($1::bigint[])' : 'shop_id=$1'}
+         AND period_start=$2::date AND period_end=$3::date
        ORDER BY CASE source_format
          WHEN 'SHOPEE_PRODUCT_ADS_OVERVIEW_EXPORT' THEN 1
          WHEN 'USER_VERIFIED_SCREENSHOT' THEN 2
-         ELSE 9 END, imported_at DESC
-       LIMIT 1`,
-      [shopId, startDate, endDate],
+         ELSE 9 END, imported_at DESC`,
+      [multi ? shopIds : shopId, startDate, endDate],
     );
-    return result.rows[0] || null;
+    if (!multi) return result.rows[0] || null;
+    const byShop = new Map();
+    for (const row of result.rows) {
+      if (!byShop.has(Number(row.shop_id))) byShop.set(Number(row.shop_id), row);
+    }
+    return byShop.size ? [...byShop.values()] : null;
   }
 }
 

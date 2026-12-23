@@ -17,7 +17,9 @@
     ? new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value))
     : '—';
   const pct2 = value => present(value) ? `${(Number(value) * 100).toFixed(2)}%` : '—';
-  const money2 = value => present(value) ? (window.ShopeeCurrency?.format(value, selectedContext().shop || {}) || fixed2(value)) : '—';
+  const money2 = value => present(value)
+    ? (window.ShopeeCurrency?.format(value, selectedContext().shop || { currency: lastOverviewPayload?.displayCurrency }) || fixed2(value))
+    : '—';
   const addIsoDays = (value, days) => {
     const d = new Date(`${value}T00:00:00Z`);
     d.setUTCDate(d.getUTCDate() + days);
@@ -214,6 +216,7 @@
   }
 
   let shopDirectory = [];
+  let lastOverviewPayload = null;
   let lastGroupRows = [];
   let lastGroupPreviousRows = [];
   let detailModalLastFocus = null;
@@ -250,8 +253,17 @@
 
   function selectedContext() {
     const shopId = Number($('#shopSelect')?.value || 0);
+    const country = $('#countryFilter')?.value || '';
+    const brand = $('#brandFilter')?.value || '';
+    const shopIds = shopId
+      ? [shopId]
+      : shopDirectory
+        .filter(row => row.active !== false && (!country || row.countryCode === country) && (!brand || row.brandCode === brand))
+        .map(row => Number(row.shopId))
+        .filter(Number.isSafeInteger);
     return {
       shopId,
+      shopIds,
       startDate: $('#startDate')?.value || '',
       endDate: $('#endDate')?.value || '',
       shop: shopDirectory.find(row => Number(row.shopId) === shopId) || null,
@@ -1182,22 +1194,27 @@
     const hourlyRowsEl = $('#productCardHourlyRowsV2');
     const hourlyCoverage = $('#productCardHourlyCoverageV2');
     if (!summary || !rowsEl || !coverage) return;
-    if (!ctx.shopId || !ctx.startDate || !ctx.endDate) {
+    if (!ctx.shopIds.length || !ctx.startDate || !ctx.endDate) {
+      lastOverviewPayload = null;
       summary.innerHTML = '';
       if (evidenceEl) evidenceEl.textContent = '';
       const dailyChartEl = $('#productCardDailyChartV2');
       const hourlyChartEl = $('#productCardHourlyChartV2');
       if (dailyChartEl) dailyChartEl.innerHTML = '';
       if (hourlyChartEl) hourlyChartEl.innerHTML = '';
-      rowsEl.innerHTML = `<tr><td colspan="${OVERVIEW_COLS}" class="empty">请选择单个店铺与日期范围。</td></tr>`;
-      if (hourlyRowsEl) hourlyRowsEl.innerHTML = `<tr><td colspan="${HOURLY_OVERVIEW_METRICS.length + 1}" class="empty">请选择单个店铺与日期范围。</td></tr>`;
+      rowsEl.innerHTML = `<tr><td colspan="${OVERVIEW_COLS}" class="empty">请选择店铺与日期范围。</td></tr>`;
+      if (hourlyRowsEl) hourlyRowsEl.innerHTML = `<tr><td colspan="${HOURLY_OVERVIEW_METRICS.length + 1}" class="empty">请选择店铺与日期范围。</td></tr>`;
       if (hourlyCoverage) hourlyCoverage.textContent = '等待店铺';
       coverage.textContent = '等待店铺';
       return;
     }
     const previousRange = comparisonRange(ctx.startDate, ctx.endDate);
     const makeParams = (startDate, endDate, includeStatus = true) => {
-      const params = new URLSearchParams({ shop_id: String(ctx.shopId), start_date: startDate, end_date: endDate });
+      const params = new URLSearchParams({
+        ...(ctx.shopId ? { shop_id: String(ctx.shopId) } : { shop_ids: ctx.shopIds.join(',') }),
+        start_date: startDate,
+        end_date: endDate,
+      });
       if (!includeStatus) params.set('include_status', '0');
       return params;
     };
@@ -1205,6 +1222,9 @@
       api(`/api/shopee-analytics/product-ads/overview?${makeParams(ctx.startDate, ctx.endDate)}`),
       api(`/api/shopee-analytics/product-ads/overview?${makeParams(previousRange.startDate, previousRange.endDate, false)}`),
     ]);
+    lastOverviewPayload = data;
+    const contextEl = $('#productCardContextV2');
+    if (contextEl) contextEl.textContent = ctx.shopId ? (ctx.shop?.displayName || `店铺 #${ctx.shopId}`) : `全部 ${ctx.shopIds.length} 店汇总`;
     const current = summaryModel(data.summary || {});
     const previous = summaryModel(previousData.summary || {});
     const daily = data.daily || [];
@@ -1231,7 +1251,10 @@
       <div class="product-card-summary-divider" aria-hidden="true"></div>
       <div class="kpi-grid product-card-efficiency-metrics">${directCards}${extraCards}</div>`;
     if (evidenceEl) {
-      evidenceEl.innerHTML = renderAttributionEvidence(data);
+      const scopeNote = data.scope === 'ALL_SELECTED_SHOPS'
+        ? `<div class="product-card-source">全部 ${int(data.shopCount)} 店 · 金额按系统汇率折算为人民币（CNY）后汇总${data.shopCoverage?.shopsWithoutData?.length ? ` · ${int(data.shopCoverage.shopsWithoutData.length)} 店当前周期无数据` : ''}</div>`
+        : '';
+      evidenceEl.innerHTML = scopeNote + renderAttributionEvidence(data);
     }
     const dailyChartEl = $('#productCardDailyChartV2');
     if (dailyChartEl) dailyChartEl.innerHTML = data.dataAvailable ? dailyTrendChart(daily) : '';
@@ -1249,7 +1272,7 @@
         : `<tr><td colspan="${HOURLY_OVERVIEW_METRICS.length + 1}" class="empty">当前周期暂无小时级广告表现（同步任务运行后展示）。</td></tr>`;
     }
     if (!data.dataAvailable) {
-      rowsEl.innerHTML = `<tr><td colspan="${OVERVIEW_COLS}" class="empty">当前周期暂无 Product Card 店铺级汇总。</td></tr>`;
+      rowsEl.innerHTML = `<tr><td colspan="${OVERVIEW_COLS}" class="empty">当前周期暂无 Product Card ${ctx.shopId ? '店铺级' : '全部店铺'}汇总。</td></tr>`;
       return;
     }
     const dayMap = new Map([...priorDaily, ...daily].map(row => [row.eventDate, row]));
@@ -2132,13 +2155,27 @@
     applyAdListFilters('groups');
   }
 
+  function showAggregateDetailHint(type) {
+    const target = type === 'manual' ? $('#manualAdRows') : type === 'auto' ? $('#autoAdRows') : $('#adGroupRows');
+    const columns = type === 'manual' ? MANUAL_COLUMNS.length : type === 'auto' ? GMS_COLUMNS.length : GROUP_COLUMNS.length;
+    if (target) target.innerHTML = `<tr><td colspan="${columns}" class="empty">当前为全部店铺汇总。请从顶部“店铺”选择一家，查看 Campaign / 广告组明细。</td></tr>`;
+    const count = type === 'manual' ? $('#manualAdCount') : type === 'auto' ? $('#autoAdCount') : $('#adGroupCount');
+    if (count) count.textContent = '0 个';
+    if (type === 'auto') {
+      if ($('#autoAdDetail')) $('#autoAdDetail').innerHTML = '<div class="empty-inline">请选择单个店铺查看全店推明细。</div>';
+      if ($('#autoAdItems')) $('#autoAdItems').innerHTML = '<div class="empty-inline">请选择单个店铺查看商品级贡献。</div>';
+    }
+    if (type === 'groups') $('#adGroupEmptyState')?.classList.add('hidden');
+  }
+
   async function refreshActivePanel() {
     const seq = ++refreshSeq;
     const type = activeType();
     setPanelVisibility(type);
     try {
       await loadProductCardOverviewV2();
-      if (type === 'manual' || type === 'auto') await loadProductAdsV2(type);
+      if (!selectedContext().shopId) showAggregateDetailHint(type);
+      else if (type === 'manual' || type === 'auto') await loadProductAdsV2(type);
       else if (type === 'groups') await loadAdGroupsV2();
     } catch (error) {
       if (seq !== refreshSeq) return;
