@@ -1819,17 +1819,21 @@ class ShopeeQueryRepository {
     };
   }
 
-  async getShopFunnelDaily({ shopIds, startDate, endDate, timezone, orderStatus = 'PAID' }) {
+  async getShopFunnelDaily({ shopIds, startDate, endDate, timezone, orderStatus = 'PAID', rates = null }) {
     const shops = (Array.isArray(shopIds) ? shopIds : [shopIds]).filter(Boolean).map(Number);
     if (!shops.length) throw new Error('至少要有一个店铺');
     const oneShop = shops.length === 1;
+    const rateValues = shops.map(shopId => oneShop ? 1 : (rates?.[shopId] ?? null));
     const result = await this.pool.query(
       `WITH dates AS (
          SELECT generate_series($2::date,$3::date,interval '1 day')::date AS event_date
        ),
+       shop_rates AS (
+         SELECT * FROM unnest($1::bigint[], $7::numeric[]) AS fx(shop_id, rate_per_cny)
+       ),
        bi AS (
          SELECT event_date,
-                SUM(sales) AS sales, SUM(orders) AS orders,
+                SUM(sales / NULLIF(fx.rate_per_cny,0)) AS sales, SUM(orders) AS orders,
                 SUM(product_clicks) AS product_clicks,
                 SUM(product_views) AS product_views,
                 SUM(unique_visitors) AS unique_visitors,
@@ -1853,29 +1857,31 @@ class ShopeeQueryRepository {
                   FILTER (WHERE data_source <> 'UNKNOWN')::int AS bi_source_count,
                 -- 这一天到底有没有记录 —— 用来把「没数」和「没接入」分开。
                 COUNT(*)::int AS bi_row_count
-         FROM shopee_shop_bi_daily
-         WHERE shop_id = ANY($1::bigint[]) AND event_date BETWEEN $2 AND $3
-           AND order_status=$5
-         GROUP BY event_date
+         FROM shopee_shop_bi_daily b
+         JOIN shop_rates fx ON fx.shop_id=b.shop_id
+         WHERE b.shop_id = ANY($1::bigint[]) AND b.event_date BETWEEN $2 AND $3
+           AND b.order_status=$5
+         GROUP BY b.event_date
        ),
        ads AS (
          SELECT event_date,
-                COALESCE(SUM(expense),0) AS expense,
+                COALESCE(SUM(expense / NULLIF(fx.rate_per_cny,0)),0) AS expense,
                 COALESCE(SUM(impressions),0) AS ad_impressions,
                 COALESCE(SUM(clicks),0) AS ad_clicks,
-                COALESCE(SUM(broad_gmv),0) AS ad_gmv,
+                COALESCE(SUM(broad_gmv / NULLIF(fx.rate_per_cny,0)),0) AS ad_gmv,
                 COALESCE(SUM(broad_orders),0) AS ad_orders,
-                COALESCE(SUM(direct_gmv),0) AS ad_direct_gmv,
+                COALESCE(SUM(direct_gmv / NULLIF(fx.rate_per_cny,0)),0) AS ad_direct_gmv,
                 COALESCE(SUM(direct_orders),0) AS ad_direct_orders
-         FROM shopee_ad_campaign_daily
-         WHERE shop_id = ANY($1::bigint[]) AND event_date BETWEEN $2 AND $3
-         GROUP BY event_date
+         FROM shopee_ad_campaign_daily ads_src
+         JOIN shop_rates fx ON fx.shop_id=ads_src.shop_id
+         WHERE ads_src.shop_id = ANY($1::bigint[]) AND ads_src.event_date BETWEEN $2 AND $3
+         GROUP BY ads_src.event_date
        ),
        affiliate AS (
          SELECT event_date,
                 -- ★ 那天**有没有**联盟营销的行（有没有 ≠ 是不是 0）
                 COUNT(*)::int AS affiliate_rows_on_day,
-                COALESCE(SUM(afd.gmv),0) AS affiliate_gmv,
+                COALESCE(SUM(afd.gmv / NULLIF(fx.rate_per_cny,0)),0) AS affiliate_gmv,
                 COALESCE(SUM(afd.orders),0) AS affiliate_orders,
                 COALESCE(SUM(afd.units),0) AS affiliate_units,
                 COALESCE(SUM(afd.content_views),0) AS affiliate_content_views,
@@ -1887,9 +1893,10 @@ class ShopeeQueryRepository {
                 --   真相是「这一项根本没有」。
                 SUM(afd.content_viewers) AS affiliate_content_viewers,
                 COALESCE(SUM(afd.product_clicks),0) AS affiliate_product_clicks,
-                SUM(afd.commission) AS affiliate_commission,
+                SUM(afd.commission / NULLIF(fx.rate_per_cny,0)) AS affiliate_commission,
                 SUM(afd.free_samples) AS affiliate_free_samples
          FROM shopee_affiliate_daily afd
+         JOIN shop_rates fx ON fx.shop_id=afd.shop_id
          WHERE afd.shop_id = ANY($1::bigint[]) AND afd.event_date BETWEEN $2 AND $3
          GROUP BY afd.event_date
        ),
@@ -1897,11 +1904,12 @@ class ShopeeQueryRepository {
          SELECT (to_timestamp(create_time) AT TIME ZONE $4)::date AS event_date,
                 COUNT(*) FILTER (WHERE order_status <> 'CANCELLED')::int AS paid_orders,
                 COUNT(*) FILTER (WHERE order_status = 'CANCELLED')::int AS cancelled_orders,
-                COALESCE(SUM(total_amount) FILTER (WHERE order_status <> 'CANCELLED'),0) AS order_gmv,
-                COALESCE(SUM(total_amount) FILTER (WHERE order_status = 'CANCELLED'),0) AS cancelled_sales
-         FROM shopee_orders
-         WHERE shop_id = ANY($1::bigint[])
-           AND (to_timestamp(create_time) AT TIME ZONE $4)::date BETWEEN $2 AND $3
+                COALESCE(SUM(total_amount / NULLIF(fx.rate_per_cny,0)) FILTER (WHERE order_status <> 'CANCELLED'),0) AS order_gmv,
+                COALESCE(SUM(total_amount / NULLIF(fx.rate_per_cny,0)) FILTER (WHERE order_status = 'CANCELLED'),0) AS cancelled_sales
+         FROM shopee_orders orders_src
+         JOIN shop_rates fx ON fx.shop_id=orders_src.shop_id
+         WHERE orders_src.shop_id = ANY($1::bigint[])
+           AND (to_timestamp(orders_src.create_time) AT TIME ZONE $4)::date BETWEEN $2 AND $3
          GROUP BY 1
        ),
        live AS (
@@ -1911,19 +1919,21 @@ class ShopeeQueryRepository {
                 COALESCE(SUM(live_views),0) AS live_views,
                 COALESCE(SUM(live_viewers),0) AS live_viewers,
                 COALESCE(SUM(confirmed_orders),0) AS live_confirmed_orders,
-                COALESCE(SUM(confirmed_sales),0) AS live_confirmed_sales,
+                COALESCE(SUM(confirmed_sales / NULLIF(fx.rate_per_cny,0)),0) AS live_confirmed_sales,
                 COUNT(*)::int AS live_row_count
-         FROM shopee_shop_livestream_daily
-         WHERE shop_id = ANY($1::bigint[]) AND event_date BETWEEN $2 AND $3
-         GROUP BY event_date
+         FROM shopee_shop_livestream_daily live_src
+         JOIN shop_rates fx ON fx.shop_id=live_src.shop_id
+         WHERE live_src.shop_id = ANY($1::bigint[]) AND live_src.event_date BETWEEN $2 AND $3
+         GROUP BY live_src.event_date
        ),
        returns_agg AS (
          SELECT (to_timestamp(create_time) AT TIME ZONE $4)::date AS event_date,
                 COUNT(*)::int AS refund_orders,
-                COALESCE(SUM(refund_amount),0) AS refund_amount
-         FROM shopee_returns
-         WHERE shop_id = ANY($1::bigint[])
-           AND (to_timestamp(create_time) AT TIME ZONE $4)::date BETWEEN $2 AND $3
+                COALESCE(SUM(refund_amount / NULLIF(fx.rate_per_cny,0)),0) AS refund_amount
+         FROM shopee_returns returns_src
+         JOIN shop_rates fx ON fx.shop_id=returns_src.shop_id
+         WHERE returns_src.shop_id = ANY($1::bigint[])
+           AND (to_timestamp(returns_src.create_time) AT TIME ZONE $4)::date BETWEEN $2 AND $3
          GROUP BY 1
        ),
        health AS (
@@ -2037,7 +2047,7 @@ class ShopeeQueryRepository {
        LEFT JOIN health h ON h.event_date=d.event_date
        LEFT JOIN live l ON l.event_date=d.event_date
        ORDER BY d.event_date`,
-      [shops, startDate, endDate, timezone || 'UTC', orderStatus, oneShop ? 1 : 0],
+      [shops, startDate, endDate, timezone || 'UTC', orderStatus, oneShop ? 1 : 0, rateValues],
     );
 
     // Whether a source has anything in it at all, as opposed to having

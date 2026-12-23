@@ -134,9 +134,12 @@
       .join('');
     const rowClass = row.kind === 'change' ? 'funnel-change-row' : 'funnel-metric-row';
     const tag = fetchTag(row.fetch);
+    const note = row.currencyNote
+      ? `<span class="funnel-source-tag" title="${escapeHtml(row.currencyNote)}">${escapeHtml(row.currencyNote)}</span>`
+      : '';
     const label = tag
-      ? `${escapeHtml(row.label)}<span class="funnel-source-tag">${tag}</span>`
-      : escapeHtml(row.label);
+      ? `${escapeHtml(row.label)}<span class="funnel-source-tag">${tag}</span>${note}`
+      : `${escapeHtml(row.label)}${note}`;
     return `<tr class="${rowClass}" data-metric="${escapeHtml(row.key)}"><th scope="row">${label}</th>${cells}</tr>`;
   }
 
@@ -154,7 +157,7 @@
 
     const dates = data.dates || [];
     const rows = data.rows || [];
-    const currency = data.shop?.currency || null;
+    const currency = data.currency || data.shop?.currency || null;
 
     head.innerHTML = renderHead(dates);
 
@@ -163,7 +166,8 @@
     //   放在提前 return 之前，空区间也要看得到。
     const subtitle = document.querySelector('#funnelSubtitle');
     if (subtitle) {
-      const name = data.shop?.displayName || `店铺 ${data.shop?.shopId ?? ''}`;
+      const name = data.shop?.displayName
+        || (data.shopCount > 1 ? `全部店铺汇总（${data.shopCount} 家）` : `店铺 ${data.shop?.shopId ?? ''}`);
       let tzNote = '';
       if (data.timezone) {
         const sourceText = data.timezoneSource === 'country_code'
@@ -497,7 +501,7 @@
   /** Export the table the way it is shown, so it can be dropped into a sheet. */
   function exportCsv() {
     if (!current) return;
-    const currency = current.shop?.currency || '';
+    const currency = current.currency || current.shop?.currency || '';
     const header = ['Metric', ...(current.dates || []).map(formatDateLabel)].join(',');
     const lines = [header];
     for (const row of current.rows || []) {

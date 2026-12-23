@@ -5160,6 +5160,20 @@ function createShopeeAnalyticsRouter({
       }
       for (const target of targets) assertShopAccess(req, target.shopId);
 
+      // 多店金额先按每家店币种换成人民币再相加；单店仍保留原币。
+      const currencies = [...new Set(targets.map(row => row.currency).filter(Boolean))];
+      const mixedCurrency = currencies.length > 1;
+      const missingCurrencies = new Set();
+      let rates = null;
+      if (mixedCurrency) {
+        const rateMap = await rateMapForOrders();
+        rates = Object.fromEntries(targets.map(row => [row.shopId,
+          row.currency === 'CNY' ? 1 : rateMap[row.currency] || null]));
+        for (const row of targets) {
+          if (!(rates[row.shopId] > 0)) missingCurrencies.add(row.currency || 'UNKNOWN');
+        }
+      }
+
       // The shops may sit in different time zones; the days are drawn
       // with the first shop's, and the reader is told which.
       const timezone = effectiveShopTimezone(targets[0]);
@@ -5168,6 +5182,7 @@ function createShopeeAnalyticsRouter({
         startDate,
         endDate,
         timezone,
+        rates,
       });
       const { dates, rows } = buildFunnelRows(days, sources);
 
@@ -5252,17 +5267,16 @@ function createShopeeAnalyticsRouter({
         }
       }
 
-      // Money cannot be added across currencies: rupiah and ringgit are
-      // not the same number twice over. When the shops do not share one
-      // currency the money is left out rather than totalled wrongly, and
-      // the reader is told why.
-      const currencies = [...new Set(targets.map(row => row.currency).filter(Boolean))];
-      const mixedCurrency = currencies.length > 1;
+      // 缺少任一店铺汇率时不返回部分金额，避免把不完整合计误当全店合计。
       if (mixedCurrency) {
         for (const row of rows) {
           if (row.format !== 'money') continue;
-          row.values = row.values.map(() => null);
-          row.currencyNote = '多币种未合计';
+          if (missingCurrencies.size) {
+            row.values = row.values.map(() => null);
+            row.currencyNote = `未配置汇率：${[...missingCurrencies].join('、')}`;
+          } else {
+            row.currencyNote = '已按系统汇率折算为人民币';
+          }
         }
       }
 
@@ -5284,9 +5298,11 @@ function createShopeeAnalyticsRouter({
           currency: row.currency,
         })),
         shopCount: targets.length,
-        currency: one ? targets[0].currency : null,
+        currency: one ? targets[0].currency : (mixedCurrency ? 'CNY' : currencies[0] || null),
         currencies,
         mixedCurrency,
+        missingCurrencies: [...missingCurrencies],
+        fxNote: mixedCurrency ? '各店原币金额按系统汇率折算为人民币后汇总' : null,
         startDate,
         endDate,
         // ★ 漏斗的「今天」按这个时区算；来源写明，避免把按 country_code

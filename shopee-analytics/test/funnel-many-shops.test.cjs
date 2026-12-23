@@ -35,9 +35,20 @@ test('what can be added is added and what is a rate is worked out', () => {
     'the fulfilment rates must not be added up');
 });
 
-test('money is not added across currencies', () => {
+test('money is converted before it is added across currencies', () => {
   const router = read('src/http-router.js');
+  const repository = read('src/query-repository.js');
   assert.ok(router.includes('mixedCurrency'), 'the currencies must be looked at');
-  assert.ok(router.includes("row.format !== 'money'"), 'only the money is held back');
-  assert.ok(router.includes('多币种未合计'), 'the reader must be told why');
+  assert.ok(router.includes('已按系统汇率折算为人民币'), 'the display currency must be explained');
+  assert.ok(router.includes('未配置汇率：'), 'missing rates must not produce partial totals');
+  assert.ok(repository.includes('SUM(sales / NULLIF(fx.rate_per_cny,0))'), 'sales must be converted per shop');
+  assert.ok(repository.includes('SUM(expense / NULLIF(fx.rate_per_cny,0))'), 'ad spend must be converted per shop');
+});
+
+test('all-shop funnel is visible and loaded without a single-shop selection', () => {
+  const app = read('web/app.js');
+  const ui = read('web/funnel-ui-v1.js');
+  assert.ok(app.includes('funnelHasTargets'), 'visibility must consider all filtered shops');
+  assert.ok(app.includes("else if (state.view === 'funnel')"), 'the all-shop funnel must be loaded');
+  assert.ok(ui.includes('全部店铺汇总（${data.shopCount} 家）'), 'the subtitle must identify the portfolio scope');
 });

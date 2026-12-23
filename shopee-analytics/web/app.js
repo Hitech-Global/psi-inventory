@@ -504,8 +504,10 @@ function updateSingleShopPrompts() {
   $('#adsShopPrompt').classList.add('hidden');
   $('#adsGrid').classList.remove('hidden');
 
-  $('#funnelShopPrompt').classList.toggle('hidden', Boolean(shop));
-  $('#funnelPanel').classList.toggle('hidden', !shop);
+  // 流量漏斗与广告诊断一样，未选单店时展示筛选范围内所有店铺的汇总。
+  const funnelHasTargets = Boolean(shop) || filteredShops().length > 0;
+  $('#funnelShopPrompt').classList.toggle('hidden', funnelHasTargets);
+  $('#funnelPanel').classList.toggle('hidden', !funnelHasTargets);
 
   if (shop) {
     $('#statusPortfolioPanel').classList.add('hidden');
@@ -4554,7 +4556,7 @@ async function loadCurrentView({ manageButton = true } = {}) {
       await window.loadCampaigns?.();
       if (selectedShop() && state.adsType !== 'groups') await (window.loadProductAds || loadProductAds)(state.adsType);
     }
-    else if (state.view === 'funnel' && selectedShop()) {
+    else if (state.view === 'funnel') {
       await loadFunnel();
     }
     else if (state.view === 'orders') {
