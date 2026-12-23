@@ -594,6 +594,9 @@
     try {
       setMapUnavailable(false);
       if (!mapInstance) {
+        // ★ 先清掉「地图加载中…」占位节点：AMap.Map 只往容器里追加自己的 DOM，
+        //   不清理原有子节点，占位层会一直压在底图上面。
+        host.innerHTML = '';
         mapInstance = new window.AMap.Map(host, { zoom: 4, center: [105, 5], viewMode: '2D' });
       }
       for (const marker of mapMarkers) mapInstance.remove(marker);

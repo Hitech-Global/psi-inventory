@@ -55,6 +55,7 @@ assert.match(ui, /amapKey\(\) === AMAP_KEY_PLACEHOLDER/, '占位符未替换时�
 assert.match(ui, /dashboard|console\.amap\.com/, '应给出高德 Key 的申请入口说明');
 assert.match(ui, /function amapSecurityCode\(\)/, '应读取安全密钥（JS API 2.0 必备）');
 assert.match(ui, /window\._AMapSecurityConfig\s*=/, '加载 SDK 前应写入 _AMapSecurityConfig');
+assert.match(ui, /host\.innerHTML = '';[\s\S]{0,120}new window\.AMap\.Map\(/, '创建地图前必须先清掉加载中占位，否则占位层会盖住底图');
 
 // ── 3. 趋势聚合（vm 加载真实模块）─────────────────────────
 function loadModule() {
