@@ -3,6 +3,16 @@
 // 以及英文补全（EXACT 表未覆盖的词条）。以中文原文为键。请勿手工编辑，重新运行 build 脚本。
 (() => {
   const EN_EXTRA = new Map([
+    ['按 TikTok 官方口径分别展示：订单实付、货款小计、结算收入三者互不推导，各占一行，不做合计。', 'Shown by TikTok official calibers: order payment, item subtotal and settled revenue are not derived from one another, so each takes its own row and is never summed.'],
+    ['直播与视频', 'Livestream & Video'],
+    ['商品与订单', 'Products & Orders'],
+    ['诊断结论', 'Diagnosis Findings'],
+    ['按「数据事实」与「AI 推测建议」分开标注；拿不到的结论会先说明原因。', 'Data facts and AI suggestions are labelled separately; findings that cannot be produced are explained first.'],
+    ['SPS 指标明细', 'SPS Metric Details'],
+    ['逐项查看当前值、状态、得分与平台给出的优秀线 / 较差线；平台未提供的指标标为未知。', 'Review each metric\'s current value, status, score and the platform\'s excellent / poor thresholds; metrics the platform does not provide are marked unknown.'],
+    ['达人列表', 'Creator List'],
+    ['逐个达人的粉丝数、GMV、GPM 与视频 / 直播拆分。', 'Followers, GMV, GPM and video / livestream breakdown for each creator.'],
+    ['已取消 ÷ 订单总数', 'Cancelled ÷ total orders'],
     ['每一次浏览器都停在别处，没有回到我们的回调地址。如果它停在开放平台的页面上，说明那个应用在后台登记的「Redirect URL」不是我们的地址，它没地方可回。请把这个应用的「Redirect URL」登记成：', 'Every time the browser stops somewhere else and never returns to our callback URL. If it stops on the open platform page, that app\'s registered "Redirect URL" is not our address, so it has nowhere to return. Please register this app\'s "Redirect URL" as:'],
     ['下一步动作', 'Next action'],
     ['按利润约束、订单量和 SKU 结构生成；作为验证动作，不替代人工决策。', 'Generated from profit constraints, order volume and SKU structure; a validation action, not a substitute for human decisions.'],

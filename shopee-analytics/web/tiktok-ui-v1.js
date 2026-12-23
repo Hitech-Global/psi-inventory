@@ -1836,12 +1836,21 @@
       : '';
   }
 
-  /** KPI 卡：与 Shopee 订单页同一套 .kpi 样式（订单总数 / 已付款 / 已取消 / 取消率 + 按币种营业额）。 */
+  /**
+   * KPI 卡：与 Shopee 订单页同一套结构 —— 订单量一行、营业额按币种一行，各自铺满。
+   *
+   * ★ 之前这个容器挂着 kpi-grid + health-summary 两个类，
+   *   命中 .kpi-grid.health-summary 的纵向 flex，卡片被压成左侧一条竖排窄列。
+   *   现在改为 orders-summary-grid（与 Shopee 订单页同款），并给每张卡一行副说明，
+   *   四张卡与币种卡的高度、基线对齐。数据口径不变。
+   */
   function renderOrderSummary(payload) {
     const host = document.querySelector('#tiktokOrdersSummary');
     if (!host) return;
     const summary = (payload && payload.summary) || {};
     const currencies = (payload && payload.byCurrency) || [];
+    const totalOrders = Number(summary.orders) || 0;
+    const share = count => (totalOrders > 0 ? `${(((Number(count) || 0) / totalOrders) * 100).toFixed(1)}%` : MISSING);
 
     const cards = [
       {
@@ -1849,41 +1858,39 @@
         value: formatNumber(summary.orders),
         sub: '销量 ' + formatNumber(summary.units) + ' 件',
       },
-      { label: '已付款', value: formatNumber(summary.paidOrders), sub: '' },
-      { label: '已取消', value: formatNumber(summary.cancelledOrders), sub: '' },
+      { label: '已付款', value: formatNumber(summary.paidOrders), sub: `占订单 ${share(summary.paidOrders)}` },
+      { label: '已取消', value: formatNumber(summary.cancelledOrders), sub: `占订单 ${share(summary.cancelledOrders)}` },
       {
         label: '取消率',
         value: isMissing(summary.cancelRate) ? MISSING : summary.cancelRate + '%',
-        sub: '',
+        sub: '已取消 ÷ 订单总数',
       },
     ];
 
-    let html = cards.map(function (card) {
-      let out = '<div class="kpi"><span class="label">' + escapeHtml(card.label) + '</span>'
-        + '<div class="value">' + escapeHtml(card.value) + '</div>';
-      if (card.sub) out += '<div class="kpi-sub">' + escapeHtml(card.sub) + '</div>';
-      return out + '</div>';
+    const countsHtml = cards.map(function (card) {
+      return '<div class="kpi"><span class="label">' + escapeHtml(card.label) + '</span>'
+        + '<div class="value">' + escapeHtml(card.value) + '</div>'
+        + (card.sub ? '<div class="kpi-sub">' + escapeHtml(card.sub) + '</div>' : '')
+        + '</div>';
     }).join('');
 
     // ★ 金额按币种分开 —— 跨币种相加没有意义，和 Shopee 订单页同一口径。
-    if (currencies.length) {
-      html += currencies.map(function (row) {
+    const revenueHtml = currencies.length
+      ? currencies.map(function (row) {
         const code = row.currency && row.currency !== 'UNKNOWN' ? row.currency : '';
         const label = '营业额' + (code ? ' · ' + code : '');
-        const aov = isMissing(row.averageOrderValue)
-          ? MISSING
-          : formatNumber(row.averageOrderValue) + (code ? ' ' + code : '');
         return '<div class="kpi"><span class="label">' + escapeHtml(label) + '</span>'
           + '<div class="value">' + fxMoneyHtml(row.amount, code, row.amountCny) + '</div>'
-          + '<div class="kpi-sub">客单价 ' + (window.FxUi && window.FxUi.mode() !== 'original' && code ? fxMoneyHtml(row.averageOrderValue, code, row.averageOrderValueCny) : escapeHtml(aov)) + '</div></div>';
-      }).join('');
-    } else {
-      html += '<div class="kpi"><span class="label">营业额</span>'
+          + '<div class="kpi-sub">订单 ' + escapeHtml(formatNumber(row.orders)) + ' · 已付款 ' + escapeHtml(formatNumber(row.paidOrders)) + '</div>'
+          + '<div class="kpi-sub">客单价 ' + fxMoneyHtml(row.averageOrderValue, code, row.averageOrderValueCny) + '</div>'
+          + '</div>';
+      }).join('')
+      : '<div class="kpi"><span class="label">营业额</span>'
         + '<div class="value">' + escapeHtml(MISSING) + '</div>'
         + '<div class="kpi-sub">没有拿到金额</div></div>';
-    }
 
-    host.innerHTML = html;
+    host.innerHTML = '<div class="kpi-count-row">' + countsHtml + '</div>'
+      + '<div class="kpi-revenue-row">' + revenueHtml + '</div>';
     host.classList.remove('hidden');
   }
 
@@ -2279,12 +2286,7 @@
             hint: 'SKU 库存快照，非库存接口实时值',
           },
         ];
-        summaryHost.innerHTML = cards.map(card => `
-          <div class="kpi-card">
-            <span class="kpi-label">${escapeHtml(card.label)}</span>
-            <strong class="kpi-value">${escapeHtml(card.value)}</strong>
-            <span class="kpi-hint">${escapeHtml(card.hint)}</span>
-          </div>`).join('');
+        summaryHost.innerHTML = kpiCardsHtml(cards);
         summaryHost.classList.remove('hidden');
       } else {
         summaryHost.innerHTML = '';

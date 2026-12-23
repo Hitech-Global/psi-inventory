@@ -2871,6 +2871,12 @@ async function loadTikTokData() {
   const shopsHost = document.querySelector('#tiktokSummary');
   const shops = await loadTikTokShopList();
 
+  // ★ 选中的店铺：按 state.tiktokShopId 找回那一项；找不到就退回第一家。
+  //   之前这里直接用了 selected.shopId，但 selected 是 loadTikTokShopList 里的局部变量 ——
+  //   这个函数里根本没有它，打开「经营数据」页会报 selected is not defined，
+  //   概览、经营数据、商品、最近订单几块一起变成「读取失败」。
+  const selected = shops.find(shop => String(shop.shopId) === String(state.tiktokShopId)) || shops[0];
+
   if (!shops.length) {
     // 一家店都没接入 —— 页面要说清原因和下一步，而不是给一张空表。
     const notice = document.querySelector('#tiktokNotice');
@@ -5362,6 +5368,25 @@ $('#funnelProductsGroupToggle')?.addEventListener('click', () => {
   $('#tiktokProductsExportBtn')?.addEventListener('click', () => window.TikTokUI?.exportProductCatalogCsv());
   $('#tiktokProductsSearch')?.addEventListener('input', () => window.TikTokUI?.applyProductCatalogFilter());
   $('#tiktokProductsStatus')?.addEventListener('change', () => window.TikTokUI?.applyProductCatalogFilter());
+  // TikTok「经营数据」的二级页签（经营总览 / 直播与视频 / 商品与订单）：
+  // 与 Shopee 订单页同一套 .view-tabs 交互，只切面板显隐，各块数据由自己的刷新按钮重读。
+  $('#tiktokTabs')?.addEventListener('click', (event) => {
+    const button = event.target && typeof event.target.closest === 'function'
+      ? event.target.closest('.view-tab[data-tiktok-tab]')
+      : null;
+    if (!button) return;
+    const tab = button.dataset.tiktokTab;
+    const host = document.querySelector('#view-tiktok');
+    if (!host) return;
+    host.querySelectorAll('#tiktokTabs .view-tab').forEach((btn) => {
+      const active = btn.dataset.tiktokTab === tab;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    host.querySelectorAll('[data-tiktok-panel]').forEach((panel) => {
+      panel.classList.toggle('hidden', panel.dataset.tiktokPanel !== tab);
+    });
+  });
   $('#tiktokOrdersQueryBtn')?.addEventListener('click', () => {
     tiktokOrdersState.page = 1;
     loadTikTokOrders().catch(() => {});

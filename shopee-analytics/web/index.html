@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>电商运营系统</title>
-  <link rel="stylesheet" href="/styles.css?v=20261223-region-map-popup">
+  <link rel="stylesheet" href="/styles.css?v=20261223-tiktok-nav">
 </head>
 <body>
   <!-- ★ 页面自己带一个版本号，脚本拿来比对自己 ——
@@ -43,14 +43,16 @@
 
         <div class="side-group">
           <div class="side-group-title">TikTok</div>
+          <!-- 顺序对照 Shopee 分组的动线（经营 → 诊断 → 漏斗 → 订单 → 商品 → 健康/达人）：
+               同一类问题在两边落在同一个位置，切平台不用重新找菜单。 -->
           <button class="side-item" data-view="tiktok" type="button">经营数据</button>
-          <button class="side-item" data-view="tiktok-orders" type="button">订单</button>
-          <button class="side-item" data-view="tiktok-products" type="button">商品信息</button>
           <button class="side-item" data-view="tiktok-store" type="button">店铺诊断</button>
           <button class="side-item" data-view="tiktok-ads" type="button">广告诊断</button>
+          <button class="side-item" data-view="tiktok-funnel" type="button">流量漏斗</button>
+          <button class="side-item" data-view="tiktok-orders" type="button">订单</button>
+          <button class="side-item" data-view="tiktok-products" type="button">商品信息</button>
           <button class="side-item" data-view="tiktok-health" type="button">店铺健康</button>
           <button class="side-item" data-view="tiktok-creators" type="button">达人概览</button>
-          <button class="side-item" data-view="tiktok-funnel" type="button">流量漏斗</button>
         </div>
 
         <div class="side-group">
@@ -1788,6 +1790,28 @@
     </section>
 
     <section id="view-tiktok" class="view-section hidden">
+      <div class="tk-page-head">
+        <div>
+          <h2>TikTok 经营数据</h2>
+          <p>按 TikTok 官方口径分别展示：订单实付、货款小计、结算收入三者互不推导，各占一行，不做合计。</p>
+        </div>
+        <div class="tk-page-head-actions">
+          <label class="tiktok-shop-picker">TikTok 店铺
+            <select id="tiktokShopSelect">
+              <option value="">尚未接入店铺</option>
+            </select>
+          </label>
+          <button id="tiktokRefreshBtn" class="ghost" type="button">刷新</button>
+          <button id="tiktokExportBtn" class="ghost" type="button">导出 CSV</button>
+        </div>
+      </div>
+
+      <div class="view-tabs" id="tiktokTabs" role="tablist" aria-label="TikTok 经营数据页签">
+        <button class="view-tab active" type="button" role="tab" aria-selected="true" data-tiktok-tab="overview">经营总览</button>
+        <button class="view-tab" type="button" role="tab" aria-selected="false" data-tiktok-tab="live">直播与视频</button>
+        <button class="view-tab" type="button" role="tab" aria-selected="false" data-tiktok-tab="catalog">商品与订单</button>
+      </div>
+
       <div class="fx-mode-bar">
         <span class="fx-mode-label">金额显示</span>
         <div class="fx-mode-switch" id="fxModeSwitchTkOverview" role="group" aria-label="金额显示口径"></div>
@@ -1795,126 +1819,108 @@
       </div>
       <section id="tiktokSummary" class="kpi-grid hidden"></section>
 
-      <section class="panel">
-        <div class="panel-head">
-          <div>
-            <h2>TikTok 广告数据</h2>
-            <p>GMV Max（平台归因）与整合报表（纯付费）口径不同，各占一行。两者相加没有业务含义 —— 平台归因的 GMV 含自然流量。</p>
+      <div class="tk-tab-panel" data-tiktok-panel="overview">
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>TikTok 广告数据</h2>
+              <p>GMV Max（平台归因）与整合报表（纯付费）口径不同，各占一行。两者相加没有业务含义 —— 平台归因的 GMV 含自然流量。</p>
+            </div>
+            <div class="panel-actions">
+              <button id="tiktokAdsSyncBtn" class="ghost" type="button">同步广告数据</button>
+              <button id="tiktokAdsRefreshBtn" class="ghost" type="button">刷新</button>
+            </div>
           </div>
-          <div class="panel-actions">
-            <button id="tiktokAdsSyncBtn" class="ghost" type="button">同步广告数据</button>
-            <button id="tiktokAdsRefreshBtn" class="ghost" type="button">刷新</button>
+          <div id="tiktokAdsNotice" class="tiktok-notice-wrap hidden"></div>
+          <div id="tiktokAdsSummary" class="kpi-grid hidden"></div>
+          <div class="table-wrap">
+            <table class="tiktok-table">
+              <thead id="tiktokAdsHead"></thead>
+              <tbody id="tiktokAdsBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+            </table>
           </div>
-        </div>
-        <div id="tiktokAdsNotice" class="tiktok-notice-wrap hidden"></div>
-        <div id="tiktokAdsSummary" class="kpi-grid hidden"></div>
-        <div class="table-wrap">
-          <table class="tiktok-table">
-            <thead id="tiktokAdsHead"></thead>
-            <tbody id="tiktokAdsBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
-          </table>
-        </div>
-      </section>
+        </section>
 
-      <section class="panel">
-        <div class="panel-head">
-          <div>
-            <h2>TikTok 经营数据</h2>
-            <p>按 TikTok 官方口径分别展示：订单实付、货款小计、结算收入三者互不推导，因此各占一行，不做合计。</p>
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>TikTok 经营数据</h2>
+              <p>按 TikTok 官方口径分别展示：订单实付、货款小计、结算收入三者互不推导，因此各占一行，不做合计。</p>
+            </div>
           </div>
-          <div class="panel-actions">
-            <label class="tiktok-shop-picker">TikTok 店铺
-              <select id="tiktokShopSelect">
-                <option value="">尚未接入店铺</option>
-              </select>
-            </label>
-            <button id="tiktokExportBtn" class="ghost" type="button">导出 CSV</button>
-            <button id="tiktokRefreshBtn" class="ghost" type="button">刷新</button>
+          <div id="tiktokNotice" class="tiktok-notice-wrap hidden"></div>
+          <div class="table-wrap">
+            <table class="tiktok-table">
+              <thead id="tiktokDailyHead"></thead>
+              <tbody id="tiktokDailyBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+            </table>
           </div>
-        </div>
-        <div id="tiktokNotice" class="tiktok-notice-wrap hidden"></div>
-        <div class="table-wrap">
-          <table class="tiktok-table">
-            <thead id="tiktokDailyHead"></thead>
-            <tbody id="tiktokDailyBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
-          </table>
-        </div>
-      </section>
+        </section>
+      </div>
 
-      <section class="panel">
-        <div class="panel-head">
-          <div>
-            <h2>直播与视频成交</h2>
-            <p>来自 TikTok 店铺表现接口（按天落库）：直播 / 视频带来的成交，以及按「达人 / 店铺」拆开的金额。平台没有列出直播场次的接口，所以这里没有场次与时长。</p>
+      <div class="tk-tab-panel hidden" data-tiktok-panel="live">
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>直播与视频成交</h2>
+              <p>来自 TikTok 店铺表现接口（按天落库）：直播 / 视频带来的成交，以及按「达人 / 店铺」拆开的金额。平台没有列出直播场次的接口，所以这里没有场次与时长。</p>
+            </div>
+            <div class="panel-actions">
+              <button id="tiktokLiveSyncBtn" class="ghost" type="button">同步直播数据</button>
+              <button id="tiktokLiveRefreshBtn" class="ghost" type="button">刷新</button>
+            </div>
           </div>
-          <div class="panel-actions">
-            <button id="tiktokLiveSyncBtn" class="ghost" type="button">同步直播数据</button>
-            <button id="tiktokLiveRefreshBtn" class="ghost" type="button">刷新</button>
+          <div id="tiktokLiveNotice" class="tiktok-notice-wrap hidden"></div>
+          <div id="tiktokLiveSummary" class="kpi-grid hidden"></div>
+          <div class="table-wrap">
+            <table class="tiktok-table">
+              <thead id="tiktokLiveHead"></thead>
+              <tbody id="tiktokLiveBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+            </table>
           </div>
-        </div>
-        <div id="tiktokLiveNotice" class="tiktok-notice-wrap hidden"></div>
-        <div id="tiktokLiveSummary" class="kpi-grid hidden"></div>
-        <div class="table-wrap">
-          <table class="tiktok-table">
-            <thead id="tiktokLiveHead"></thead>
-            <tbody id="tiktokLiveBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
-          </table>
-        </div>
-      </section>
+        </section>
+      </div>
 
-      <section class="panel">
-        <div class="panel-head">
-          <div>
-            <h2>TikTok 商品</h2>
-            <p>商品级金额来自订单侧，因此没有结算口径一列 —— 结算只到订单与账单层。</p>
+      <div class="tk-tab-panel hidden" data-tiktok-panel="catalog">
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>TikTok 商品</h2>
+              <p>商品级金额来自订单侧，因此没有结算口径一列 —— 结算只到订单与账单层。</p>
+            </div>
           </div>
-        </div>
-        <div class="table-wrap">
-          <table class="tiktok-table">
-            <thead id="tiktokProductHead"></thead>
-            <tbody id="tiktokProductBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
-          </table>
-        </div>
-      </section>
+          <div class="table-wrap">
+            <table class="tiktok-table">
+              <thead id="tiktokProductHead"></thead>
+              <tbody id="tiktokProductBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+            </table>
+          </div>
+        </section>
 
-      <section class="panel">
-        <div class="panel-head">
-          <div>
-            <h2>TikTok 最近订单</h2>
-            <p>最近 50 笔订单。订单级没有流量来源字段，渠道一栏在 TikTok 侧不存在。</p>
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>TikTok 最近订单</h2>
+              <p>最近 50 笔订单。订单级没有流量来源字段，渠道一栏在 TikTok 侧不存在。</p>
+            </div>
           </div>
-        </div>
-        <div class="table-wrap">
-          <table class="tiktok-table">
-            <thead id="tiktokOrderHead"></thead>
-            <tbody id="tiktokOrderBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
-          </table>
-        </div>
-      </section>
+          <div class="table-wrap">
+            <table class="tiktok-table">
+              <thead id="tiktokOrderHead"></thead>
+              <tbody id="tiktokOrderBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
     </section>
 
     <section id="view-tiktok-orders" class="view-section hidden">
-      <div class="panel-head">
+      <div class="tk-page-head">
         <div>
           <h2>TikTok 订单</h2>
           <p>平台上给到的 TikTok 订单 —— 多少单、多少钱、取消了多少，按天和按状态分开看。</p>
         </div>
-        <div class="panel-actions">
-          <label class="tiktok-shop-picker">TikTok 店铺
-            <select id="tiktokOrdersSelect">
-              <option value="">尚未接入店铺</option>
-            </select>
-          </label>
-          <label>开始日期<input id="tiktokOrdersStartDate" type="date"></label>
-          <label>结束日期<input id="tiktokOrdersEndDate" type="date"></label>
-          <label>订单状态
-            <select id="tiktokOrdersStatus">
-              <option value="">全部</option>
-            </select>
-          </label>
-          <input id="tiktokOrdersSearch" type="search" placeholder="订单号 / 商品名 / 商品ID" autocomplete="off">
-          <button id="tiktokOrdersQueryBtn" class="ghost" type="button">查询</button>
-          <button id="tiktokOrdersResetBtn" class="ghost filter-reset-btn" type="button" title="店铺恢复默认、日期恢复近 30 天、清空订单状态与搜索">重置</button>
+        <div class="tk-page-head-actions">
           <button id="tiktokOrdersSyncBtn" class="ghost" type="button">同步订单</button>
           <button id="tiktokOrdersExportBtn" class="ghost" type="button">导出 CSV</button>
         </div>
@@ -1926,8 +1932,26 @@
         <span class="fx-mode-hint" id="fxModeHintTikTok"></span>
       </div>
 
+      <div class="tk-toolbar">
+        <label>TikTok 店铺
+          <select id="tiktokOrdersSelect">
+            <option value="">尚未接入店铺</option>
+          </select>
+        </label>
+        <label>开始日期<input id="tiktokOrdersStartDate" type="date"></label>
+        <label>结束日期<input id="tiktokOrdersEndDate" type="date"></label>
+        <label>订单状态
+          <select id="tiktokOrdersStatus">
+            <option value="">全部</option>
+          </select>
+        </label>
+        <input id="tiktokOrdersSearch" type="search" placeholder="订单号 / 商品名 / 商品ID" autocomplete="off">
+        <button id="tiktokOrdersQueryBtn" class="primary" type="button">查询</button>
+        <button id="tiktokOrdersResetBtn" class="ghost filter-reset-btn" type="button" title="店铺恢复默认、日期恢复近 30 天、清空订单状态与搜索">重置</button>
+      </div>
+
       <div id="tiktokOrdersNotice" class="tiktok-notice-wrap hidden"></div>
-      <section id="tiktokOrdersSummary" class="kpi-grid health-summary hidden"></section>
+      <section id="tiktokOrdersSummary" class="orders-summary-grid hidden"></section>
 
       <section class="panel">
         <div class="apps-head">
@@ -1994,42 +2018,43 @@
     </section>
 
     <section id="view-tiktok-products" class="view-section hidden">
+      <div class="tk-page-head">
+        <div>
+          <h2>TikTok 商品基础信息</h2>
+          <p>商品接口落库的当前商品档案：名称、状态、售价区间、SKU 与库存快照。它不依赖日期区间 —— 看的是商品库现在长什么样。</p>
+        </div>
+        <div class="tk-page-head-actions">
+          <label class="tiktok-shop-picker">TikTok 店铺
+            <select id="tiktokProductsSelect">
+              <option value="">尚未接入店铺</option>
+            </select>
+          </label>
+          <button id="tiktokProductsRefreshBtn" class="ghost" type="button">刷新</button>
+          <button id="tiktokProductsExportBtn" class="ghost" type="button">导出 CSV</button>
+        </div>
+      </div>
       <div class="fx-mode-bar">
         <span class="fx-mode-label">金额显示</span>
         <div class="fx-mode-switch" id="fxModeSwitchTkProducts" role="group" aria-label="金额显示口径"></div>
         <span class="fx-mode-hint" id="fxModeHintTkProducts"></span>
       </div>
+      <div class="tiktok-products-toolbar tk-toolbar">
+        <input id="tiktokProductsSearch" type="search" placeholder="搜索商品名称 / 商品 ID / SKU" autocomplete="off">
+        <label>状态
+          <select id="tiktokProductsStatus">
+            <option value="">全部状态</option>
+            <option value="ACTIVATE">在售（ACTIVATE）</option>
+            <option value="DRAFT">草稿（DRAFT）</option>
+            <option value="DELETED">已删除（DELETED）</option>
+          </select>
+        </label>
+        <button id="tiktokProductsResetBtn" class="ghost filter-reset-btn" type="button" title="状态恢复全部、清空搜索、店铺恢复默认">重置</button>
+        <span class="tk-toolbar-spacer"></span>
+        <span id="tiktokProductsCount" class="tiktok-products-count tk-toolbar-count"></span>
+      </div>
       <section id="tiktokProductsPanel" class="panel">
-        <div class="panel-head">
-          <div>
-            <h2>TikTok 商品基础信息</h2>
-            <p>商品接口落库的当前商品档案：名称、状态、售价区间、SKU 与库存快照。它不依赖日期区间 —— 看的是商品库现在长什么样。</p>
-          </div>
-          <div class="panel-actions">
-            <label class="tiktok-shop-picker">TikTok 店铺
-              <select id="tiktokProductsSelect">
-                <option value="">尚未接入店铺</option>
-              </select>
-            </label>
-            <button id="tiktokProductsRefreshBtn" class="ghost" type="button">刷新</button>
-            <button id="tiktokProductsExportBtn" class="ghost" type="button">导出 CSV</button>
-          </div>
-        </div>
         <div id="tiktokProductsNotice" class="tiktok-notice-wrap hidden"></div>
         <section id="tiktokProductsSummary" class="kpi-grid hidden"></section>
-        <div class="tiktok-products-toolbar">
-          <input id="tiktokProductsSearch" type="search" placeholder="搜索商品名称 / 商品 ID / SKU" autocomplete="off">
-          <label>状态
-            <select id="tiktokProductsStatus">
-              <option value="">全部状态</option>
-              <option value="ACTIVATE">在售（ACTIVATE）</option>
-              <option value="DRAFT">草稿（DRAFT）</option>
-              <option value="DELETED">已删除（DELETED）</option>
-            </select>
-          </label>
-          <button id="tiktokProductsResetBtn" class="ghost filter-reset-btn" type="button" title="状态恢复全部、清空搜索、店铺恢复默认">重置</button>
-          <span id="tiktokProductsCount" class="tiktok-products-count"></span>
-        </div>
         <div class="table-wrap">
           <table class="tiktok-table">
             <thead id="tiktokProductsHead"></thead>
@@ -2040,6 +2065,20 @@
     </section>
 
     <section id="view-tiktok-store" class="view-section hidden">
+      <div class="tk-page-head">
+        <div>
+          <h2>TikTok 店铺诊断</h2>
+          <p>按 TikTok 能算得出的口径给结论：结算净收益与净 ROAS、增量 ROAS、花费占比、订单事实。拿不到的结论会说明原因。</p>
+        </div>
+        <div class="tk-page-head-actions">
+          <label class="tiktok-shop-picker">TikTok 店铺
+            <select id="tiktokStoreSelect">
+              <option value="">尚未接入店铺</option>
+            </select>
+          </label>
+          <button id="tiktokStoreDiagnosisBtn" class="primary" type="button">运行诊断</button>
+        </div>
+      </div>
       <div class="fx-mode-bar">
         <span class="fx-mode-label">金额显示</span>
         <div class="fx-mode-switch" id="fxModeSwitchTkStore" role="group" aria-label="金额显示口径"></div>
@@ -2048,51 +2087,51 @@
       <section class="panel">
         <div class="panel-head">
           <div>
-            <h2>TikTok 店铺诊断</h2>
-            <p>按 TikTok 能算得出的口径给结论：结算净收益与净 ROAS、增量 ROAS、花费占比、订单事实。拿不到的结论会说明原因。</p>
-          </div>
-          <div class="panel-actions">
-            <label class="tiktok-shop-picker">TikTok 店铺
-              <select id="tiktokStoreSelect">
-                <option value="">尚未接入店铺</option>
-              </select>
-            </label>
-
-            <button id="tiktokStoreDiagnosisBtn" class="ghost" type="button">运行诊断</button>
+            <h2>诊断结论</h2>
+            <p>按「数据事实」与「AI 推测建议」分开标注；拿不到的结论会先说明原因。</p>
           </div>
         </div>
-        <div id="tiktokStoreNotice" class="tiktok-notice-wrap hidden"></div>
-        <div id="tiktokStoreUnavailable" class="tiktok-unavailable hidden"></div>
-        <div id="tiktokStoreSignals" class="tiktok-signals hidden"></div>
+        <div class="tk-panel-body">
+          <div id="tiktokStoreNotice" class="tiktok-notice-wrap hidden"></div>
+          <div id="tiktokStoreUnavailable" class="tiktok-unavailable hidden"></div>
+          <div id="tiktokStoreSignals" class="tiktok-signals hidden"></div>
+        </div>
       </section>
     </section>
 
     <section id="view-tiktok-ads" class="view-section hidden">
+      <div class="tk-page-head">
+        <div>
+          <h2>TikTok 广告诊断</h2>
+          <p>平台归因 ROI、花费占 GMV 比例、结算净 ROAS —— 三个数分属不同口径，页面会标明每个数怎么算出来的。</p>
+        </div>
+        <div class="tk-page-head-actions">
+          <label class="tiktok-shop-picker">TikTok 店铺
+            <select id="tiktokAdsDiagnosisSelect">
+              <option value="">尚未接入店铺</option>
+            </select>
+          </label>
+          <button id="tiktokAdsDiagnosisBtn" class="primary" type="button">运行诊断</button>
+        </div>
+      </div>
       <div class="fx-mode-bar">
         <span class="fx-mode-label">金额显示</span>
         <div class="fx-mode-switch" id="fxModeSwitchTkAds" role="group" aria-label="金额显示口径"></div>
         <span class="fx-mode-hint" id="fxModeHintTkAds"></span>
       </div>
       <section id="tiktokAdsDiagnosisSummary" class="kpi-grid hidden"></section>
+      <div id="tiktokAdsDiagnosisNotice" class="tiktok-notice-wrap hidden"></div>
+      <div id="tiktokAdsCalibers" class="tiktok-calibers hidden"></div>
       <section class="panel">
         <div class="panel-head">
           <div>
-            <h2>TikTok 广告诊断</h2>
-            <p>平台归因 ROI、花费占 GMV 比例、结算净 ROAS —— 三个数分属不同口径，页面会标明每个数怎么算出来的。</p>
-          </div>
-          <div class="panel-actions">
-            <label class="tiktok-shop-picker">TikTok 店铺
-              <select id="tiktokAdsDiagnosisSelect">
-                <option value="">尚未接入店铺</option>
-              </select>
-            </label>
-
-            <button id="tiktokAdsDiagnosisBtn" class="ghost" type="button">运行诊断</button>
+            <h2>诊断结论</h2>
+            <p>按「数据事实」与「AI 推测建议」分开标注；拿不到的结论会先说明原因。</p>
           </div>
         </div>
-        <div id="tiktokAdsDiagnosisNotice" class="tiktok-notice-wrap hidden"></div>
-        <div id="tiktokAdsCalibers" class="tiktok-calibers hidden"></div>
-        <div id="tiktokAdsDiagnosisSignals" class="tiktok-signals hidden"></div>
+        <div class="tk-panel-body">
+          <div id="tiktokAdsDiagnosisSignals" class="tiktok-signals hidden"></div>
+        </div>
       </section>
       <section class="panel" id="tiktokAdsDetailsPanel">
         <div class="panel-head">
@@ -2111,6 +2150,20 @@
     </section>
 
     <section id="view-tiktok-health" class="view-section hidden">
+      <div class="tk-page-head">
+        <div>
+          <h2>TikTok 店铺健康</h2>
+          <p>用 TikTok 官方的 SPS 体系：总分、层级、同层级百分位，以及平台直接给出的达标线。平台没给数据的指标会标为未知。</p>
+        </div>
+        <div class="tk-page-head-actions">
+          <label class="tiktok-shop-picker">TikTok 店铺
+            <select id="tiktokHealthSelect">
+              <option value="">尚未接入店铺</option>
+            </select>
+          </label>
+          <button id="tiktokHealthRefreshBtn" class="primary" type="button">读取健康</button>
+        </div>
+      </div>
       <div class="fx-mode-bar">
         <span class="fx-mode-label">金额显示</span>
         <div class="fx-mode-switch" id="fxModeSwitchTkHealth" role="group" aria-label="金额显示口径"></div>
@@ -2120,22 +2173,15 @@
       <section class="panel">
         <div class="panel-head">
           <div>
-            <h2>TikTok 店铺健康</h2>
-            <p>用 TikTok 官方的 SPS 体系：总分、层级、同层级百分位，以及平台直接给出的达标线。平台没给数据的指标会标为未知。</p>
-          </div>
-          <div class="panel-actions">
-            <label class="tiktok-shop-picker">TikTok 店铺
-              <select id="tiktokHealthSelect">
-                <option value="">尚未接入店铺</option>
-              </select>
-            </label>
-
-            <button id="tiktokHealthRefreshBtn" class="ghost" type="button">读取健康</button>
+            <h2>SPS 指标明细</h2>
+            <p>逐项查看当前值、状态、得分与平台给出的优秀线 / 较差线；平台未提供的指标标为未知。</p>
           </div>
         </div>
-        <div id="tiktokHealthNotice" class="tiktok-notice-wrap hidden"></div>
-        <div id="tiktokHealthSignals" class="tiktok-signals hidden"></div>
-        <div id="tiktokHealthPerformance" class="hidden"></div>
+        <div class="tk-panel-body">
+          <div id="tiktokHealthNotice" class="tiktok-notice-wrap hidden"></div>
+          <div id="tiktokHealthSignals" class="tiktok-signals hidden"></div>
+          <div id="tiktokHealthPerformance" class="hidden"></div>
+        </div>
         <div class="table-wrap">
           <table class="tiktok-table">
             <thead id="tiktokHealthHead"></thead>
@@ -2146,6 +2192,21 @@
     </section>
 
     <section id="view-tiktok-creators" class="view-section hidden">
+      <div class="tk-page-head">
+        <div>
+          <h2>TikTok 达人概览</h2>
+          <p>达人的粉丝数、带来的 GMV 与 GPM。GPM 是效率指标 —— 达人体量差很多，只看绝对值会误判。</p>
+        </div>
+        <div class="tk-page-head-actions">
+          <label class="tiktok-shop-picker">TikTok 店铺
+            <select id="tiktokCreatorsSelect">
+              <option value="">尚未接入店铺</option>
+            </select>
+          </label>
+          <button id="tiktokCreatorsSyncBtn" class="ghost" type="button">同步达人</button>
+          <button id="tiktokCreatorsRefreshBtn" class="ghost" type="button">刷新</button>
+        </div>
+      </div>
       <div class="fx-mode-bar">
         <span class="fx-mode-label">金额显示</span>
         <div class="fx-mode-switch" id="fxModeSwitchTkCreators" role="group" aria-label="金额显示口径"></div>
@@ -2155,21 +2216,13 @@
       <section class="panel">
         <div class="panel-head">
           <div>
-            <h2>TikTok 达人概览</h2>
-            <p>达人的粉丝数、带来的 GMV 与 GPM。GPM 是效率指标 —— 达人体量差很多，只看绝对值会误判。</p>
-          </div>
-          <div class="panel-actions">
-            <label class="tiktok-shop-picker">TikTok 店铺
-              <select id="tiktokCreatorsSelect">
-                <option value="">尚未接入店铺</option>
-              </select>
-            </label>
-
-            <button id="tiktokCreatorsSyncBtn" class="ghost" type="button">同步达人</button>
-            <button id="tiktokCreatorsRefreshBtn" class="ghost" type="button">刷新</button>
+            <h2>达人列表</h2>
+            <p>逐个达人的粉丝数、GMV、GPM 与视频 / 直播拆分。</p>
           </div>
         </div>
-        <div id="tiktokCreatorsNotice" class="tiktok-notice-wrap hidden"></div>
+        <div class="tk-panel-body">
+          <div id="tiktokCreatorsNotice" class="tiktok-notice-wrap hidden"></div>
+        </div>
         <div class="table-wrap">
           <table class="tiktok-table">
             <thead id="tiktokCreatorsHead"></thead>
@@ -2180,30 +2233,32 @@
     </section>
 
     <section id="view-tiktok-funnel" class="view-section hidden">
+      <div class="tk-page-head">
+        <div>
+          <h2>每日流量漏斗</h2>
+          <p id="tiktokFunnelSubtitle">按天记录店铺流量与成交的变化。</p>
+        </div>
+        <div class="tk-page-head-actions">
+          <label class="tiktok-shop-picker">TikTok 店铺
+            <select id="tiktokFunnelSelect">
+              <option value="">尚未接入店铺</option>
+            </select>
+          </label>
+          <button id="tiktokFunnelSyncBtn" class="ghost" type="button">同步流量数据</button>
+          <button id="tiktokFunnelRefreshBtn" class="ghost" type="button">刷新</button>
+          <button id="tiktokFunnelExportBtn" class="ghost" type="button">导出 CSV</button>
+        </div>
+      </div>
       <div class="fx-mode-bar">
         <span class="fx-mode-label">金额显示</span>
         <div class="fx-mode-switch" id="fxModeSwitchTkFunnel" role="group" aria-label="金额显示口径"></div>
         <span class="fx-mode-hint" id="fxModeHintTkFunnel"></span>
       </div>
       <section id="tiktokFunnelPanel" class="panel funnel-panel">
-        <div class="panel-head">
-          <div>
-            <h2>每日流量漏斗</h2>
-            <p id="tiktokFunnelSubtitle">按天记录店铺流量与成交的变化。</p>
-          </div>
-          <div class="panel-actions">
-            <label class="tiktok-shop-picker">TikTok 店铺
-              <select id="tiktokFunnelSelect">
-                <option value="">尚未接入店铺</option>
-              </select>
-            </label>
-            <button id="tiktokFunnelSyncBtn" class="ghost" type="button">同步流量数据</button>
-            <button id="tiktokFunnelRefreshBtn" class="ghost" type="button">刷新</button>
-            <button id="tiktokFunnelExportBtn" class="ghost" type="button">导出 CSV</button>
-          </div>
+        <div class="tk-panel-body">
+          <div id="tiktokFunnelNotice" class="tiktok-notice-wrap hidden"></div>
+          <div id="tiktokFunnelSourceNote" class="store-data-note hidden"></div>
         </div>
-        <div id="tiktokFunnelNotice" class="tiktok-notice-wrap hidden"></div>
-        <div id="tiktokFunnelSourceNote" class="store-data-note hidden"></div>
         <div class="table-wrap funnel-table-wrap">
           <table class="funnel-table">
             <thead id="tiktokFunnelHead"></thead>
@@ -2485,8 +2540,8 @@
 
   <script src="/fetch-retry-v1.js" defer></script>
   <script src="/workspace-preferences-ui-v1.js" defer></script>
-  <script src="/i18n-langs-v1.js?v=20261223-region-map-popup" defer></script>
-  <script src="/i18n-v1.js?v=20261223-sync-resilience" defer></script>
+  <script src="/i18n-langs-v1.js?v=20261223-tiktok-nav" defer></script>
+  <script src="/i18n-v1.js?v=20261223-tiktok-nav" defer></script>
   <script src="/shopee-metric-labels.js" defer></script>
   <script src="/currency-format-v1.js" defer></script>
   <script src="/country-names-v1.js" defer></script>
