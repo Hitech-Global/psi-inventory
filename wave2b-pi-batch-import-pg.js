@@ -259,9 +259,11 @@ async function importProformaInvoicesPg(rows, req) {
 
       // S2 MUTABILITY（deposit）：既有 PI + 需定金 + deposit payable 锁定态 + 金额变化 → 行拒（零 mutation）
       // cancelled 不在此（Round 5）；金额完全一致 → 放行（NO_CHANGE 语义，与物流一致）
-      if (vr.existing_pi_id && vr.need_deposit) {
+      const effectiveNeedDeposit = vr.existing_pi_id ? Number(vr.pi_need_deposit) : Number(vr.need_deposit);
+      const effectiveDepositRatio = effectiveNeedDeposit ? Number(vr.existing_pi_id ? vr.pi_deposit_ratio : vr.deposit_ratio) || 0 : 0;
+      if (vr.existing_pi_id && effectiveNeedDeposit) {
         var existItemsTotal = Number(vr.pi_exist_items_total) || 0;
-        var prospectiveDeposit = (existItemsTotal + vr.amount) * vr.deposit_ratio / 100;
+        var prospectiveDeposit = (existItemsTotal + vr.amount) * effectiveDepositRatio / 100;
         if (vr.dep_lifecycle && PAY_LOCKED_STATES[vr.dep_lifecycle] &&
             Math.round(prospectiveDeposit * 100) !== Number(vr.dep_amount_minor || 0)) {
           errs.push('定金应付已进入付款流程（' + vr.dep_lifecycle + '），本次导入将改变定金金额（' +
@@ -292,8 +294,8 @@ async function importProformaInvoicesPg(rows, req) {
           quantity: vr.quantity,
           unit_price: vr.unit_price,
           amount: vr.amount,
-          need_deposit: isNewPi ? vr.need_deposit : (vr.pi_need_deposit || vr.need_deposit),
-          deposit_ratio: isNewPi ? vr.deposit_ratio : (vr.pi_deposit_ratio || vr.deposit_ratio),
+          need_deposit: effectiveNeedDeposit,
+          deposit_ratio: effectiveDepositRatio,
           pi_date: vr.pi_date,
           currency: vr.currency || vr.po_currency || 'USD',
           payment_terms: vr.payment_terms,

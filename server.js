@@ -11270,7 +11270,7 @@ app.put('/api/proforma-invoices/:id', requireApiPermission('pi_edit'), asyncHand
     fields.push('trade_mode = ?', 'vat_amount = ?');
     values.push(nextTradeMode, nextVatAmount);
     if (d.need_deposit !== undefined) { fields.push('need_deposit = ?'); values.push(needDeposit); }
-    if (d.deposit_ratio !== undefined) { fields.push('deposit_ratio = ?'); values.push(depositRatio); }
+    if (d.deposit_ratio !== undefined || d.need_deposit !== undefined) { fields.push('deposit_ratio = ?'); values.push(depositRatio); }
     fields.push('balance_ratio = ?'); values.push(balanceRatio);
     if (d.attachment !== undefined) { fields.push('attachment = ?'); values.push(parseAttachment(d.attachment)); }
 
@@ -11336,11 +11336,7 @@ app.put('/api/proforma-invoices/:id', requireApiPermission('pi_edit'), asyncHand
       fields.push('total_amount = ?', 'payable_deposit = ?', 'available_deduct_deposit = ?');
       values.push(totalAmount, payableDeposit, payableDeposit);
 
-      // PAY-CORE Phase 1.5 Task 1：PI 更新时同步 payable_items 金额
-      // V5 规则：仅 lifecycle_status='active' 的 payable_item 才同步；reserved/paid/cancelled 跳过
-      if (needDeposit && payableDeposit > 0) {
-        syncPayableItemAmount('pi', id, 'deposit', payableDeposit);
-      }
+      // Deposit payable is reconciled after the PI header is updated, in the same transaction.
 
       // Multi-PO allocation handled by exact per-PO source ledger instead.
       if(isMultiPOEdit&&Array.isArray(d.items)) {
@@ -11393,6 +11389,11 @@ app.put('/api/proforma-invoices/:id', requireApiPermission('pi_edit'), asyncHand
       fields.push(`updated_at = datetime('now')`);
       values.push(id);
       run(`UPDATE proforma_invoices SET ${fields.join(', ')} WHERE id = ?`, values);
+      reconcilePiDepositPayable({
+        ...pi, id, pi_no: newPiNo, pi_date: nextPiDate,
+        currency: d.currency !== undefined ? d.currency : pi.currency,
+        need_deposit: needDeposit, payable_deposit: payableDeposit
+      }, pi, req.currentUserId || '');
       // PI 日期是定金应付日期的来源；日期修改后同步未结定金及待处理付款申请。
       if (d.pi_date !== undefined) syncPiDepositPayableDate(id, nextPiDate);
       // 库存派生刷新（updateInventoryTransitData）已移出本事务，待 COMMIT 成功后执行（见下方 P0-B）
@@ -13353,8 +13354,8 @@ app.post('/api/proforma-invoices/batch-import', requireApiPermission('pi_create'
           const price = n(pick(row, ['单价', 'unit_price']), 0);
           const amount = qty * price;
           const needDepositVal = s(pick(row, ['是否需要定金', 'need_deposit']));
-          const needDeposit = needDepositVal === '否' || needDepositVal === '0' || needDepositVal.toLowerCase() === 'false' ? 0 : 1;
-          const depositRatio = needDeposit ? n(pick(row, ['定金比例', 'deposit_ratio']), 0) : 0;
+          let needDeposit = needDepositVal === '否' || needDepositVal === '0' || needDepositVal.toLowerCase() === 'false' ? 0 : 1;
+          let depositRatio = needDeposit ? n(pick(row, ['定金比例', 'deposit_ratio']), 0) : 0;
           // P2-6 守卫：批量导入 PI 累计数量不得超过 PO 数量（按 SKU 聚合已存在 PI items + 本次导入数量）
           const poItem = queryOne('SELECT id, po_qty FROM purchase_order_items WHERE po_id = ? AND sku_code = ?', [po.id, sku]);
           if (poItem) {
@@ -13366,6 +13367,11 @@ app.post('/api/proforma-invoices/batch-import', requireApiPermission('pi_create'
           }
           const exist = queryOne('SELECT * FROM proforma_invoices WHERE pi_no = ?', [piNo]);
           let piId = exist ? exist.id : genId('pi');
+          // Appending rows to an existing PI must keep its authoritative deposit terms.
+          if (exist) {
+            needDeposit = Number(exist.need_deposit) ? 1 : 0;
+            depositRatio = needDeposit ? n(exist.deposit_ratio, 0) : 0;
+          }
           // PAY-MUTABILITY（S2，P1 shared-helper 债务收口）：deposit 应付已进入付款流程
           //   （reserved/partially_paid/paid）且本行导入会改变定金金额 → 行级拒绝（failed），零 mutation。
           // 红线：本检查必须早于本行任何 mutation（PI header INSERT、PI item INSERT、PI header UPDATE、
@@ -15853,6 +15859,49 @@ function cancelPayableItem(payableItemId, cancelledBy, cancelReason) {
     [cancelledBy || '', cancelReason || '', payableItemId]
   );
   return result.changes > 0;
+}
+
+// Source-of-truth reconciliation for PI deposit only; never touch CI balance or freight.
+// Called inside the PI edit transaction. A previously cancelled payment is not restored
+// unless it was cancelled solely because this PI no longer required a deposit.
+const PI_NO_DEPOSIT_CANCEL_REASON = 'PI无需定金，自动取消原定金应付';
+function reconcilePiDepositPayable(pi, previousPi, operatorId) {
+  const amountMinor = Math.round((Number(pi.payable_deposit) || 0) * 100);
+  const existing = queryOne(
+    "SELECT * FROM payable_items WHERE source_type='pi' AND source_id=? AND fee_type='deposit' AND COALESCE(source_ci_id,'')='' ORDER BY created_at DESC LIMIT 1",
+    [pi.id]
+  );
+  if (!Number(pi.need_deposit) || amountMinor <= 0) {
+    if (!existing || existing.lifecycle_status === 'cancelled') return;
+    if (existing.lifecycle_status !== 'active') throw Error('定金已进入付款流程，不能取消');
+    const linked = queryOne('SELECT id FROM payment_request_items WHERE payable_item_id = ? LIMIT 1', [existing.id]);
+    const direct = queryOne("SELECT id FROM payment_requests WHERE source_type='pi' AND source_id=? AND payment_subcategory='deposit' AND COALESCE(approval_status,'') NOT IN ('cancelled','rejected') AND COALESCE(payment_status,'') NOT IN ('cancelled','rejected') LIMIT 1", [pi.id]);
+    if (linked || direct) throw Error('定金存在付款申请关联，请先核对付款记录');
+    if (!cancelPayableItem(existing.id, operatorId, PI_NO_DEPOSIT_CANCEL_REASON)) throw Error('PI定金应付取消失败');
+    return;
+  }
+  if (existing && existing.lifecycle_status === 'active') {
+    syncPayableItemAmount('pi', pi.id, 'deposit', pi.payable_deposit);
+    return;
+  }
+  const changedToRequired = !Number(previousPi.need_deposit) || Math.round((Number(previousPi.payable_deposit) || 0) * 100) <= 0;
+  if (!changedToRequired) return;
+  if (!existing) {
+    createPayableItemFromSource({
+      sourceType:'pi', sourceId:pi.id, sourceNo:pi.pi_no, feeType:'deposit',
+      categoryCode:'goods', subcategoryCode:'deposit', payeeType:'factory',
+      payeeKey:'supplier:'+(pi.supplier_id || pi.supplier_name), payeeName:pi.supplier_name,
+      currency:pi.currency || 'USD', payableAmount:pi.payable_deposit, createdBy:operatorId
+    });
+  } else if (existing.lifecycle_status === 'cancelled' &&
+      (existing.cancel_reason === PI_NO_DEPOSIT_CANCEL_REASON ||
+       existing.cancel_reason === 'PI无需定金，清理历史残留应付（2026-12-23）')) {
+    const linked = queryOne('SELECT id FROM payment_request_items WHERE payable_item_id = ? LIMIT 1', [existing.id]);
+    const direct = queryOne("SELECT id FROM payment_requests WHERE source_type='pi' AND source_id=? AND payment_subcategory='deposit' LIMIT 1", [pi.id]);
+    if (linked || direct) throw Error('原定金存在付款记录，不能自动恢复');
+    const result = run("UPDATE payable_items SET lifecycle_status='active', payable_amount_minor=?, currency=?, source_no=?, payable_date=?, cancelled_by='', cancelled_at='', cancel_reason='' WHERE id=? AND lifecycle_status='cancelled'", [amountMinor, pi.currency || 'USD', pi.pi_no, pi.pi_date, existing.id]);
+    if (!(result.changes > 0)) throw Error('PI定金应付恢复失败');
+  }
 }
 
 /**
