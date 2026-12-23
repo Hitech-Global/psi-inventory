@@ -140,6 +140,9 @@ function createManualDataSyncRouter({
   const router = express.Router();
   const profileRepository = new ShopeeShopProfileRepository({ pool });
   const jobs = new Map();
+  // request_id -> jobId：前端遇到瞬时 502 会用同一个 request_id 重试创建任务，
+  // 这里保证重试拿到的是同一个任务，而不是把一次读取执行两遍。
+  const jobIdsByRequestId = new Map();
 
   const resolveRequest = async body => {
     assertOnlineOperationAllowed('Manual Shopee data sync');
@@ -308,6 +311,22 @@ function createManualDataSyncRouter({
     try {
       const input = await resolveRequest(req.body);
       assertShopAccess(req, input.shopId);
+      // ★ 幂等键：前端创建任务的 POST 遇到瞬时 502 会自动重试，
+      //   同一次读取带着同一个 request_id —— 命中已有任务就直接返回它。
+      const requestId = String((req.body && req.body.request_id) || '').trim();
+      if (requestId && requestId.length > 128) {
+        res.status(400).json({ error: 'INVALID_REQUEST_ID', message: 'request_id is too long' });
+        return;
+      }
+      const idempotencyKey = requestId ? `${input.shopId}:${requestId}` : null;
+      if (idempotencyKey) {
+        const existingId = jobIdsByRequestId.get(idempotencyKey);
+        const existing = existingId ? jobs.get(existingId) : null;
+        if (existing) {
+          res.status(202).json({ jobId: existing.id, status: existing.status, progress: existing.progress });
+          return;
+        }
+      }
       const jobId = randomUUID();
       const job = {
         id: jobId, status: 'RUNNING', input: { shopId: input.shopId, startDate: input.startDate, endDate: input.endDate },
@@ -315,18 +334,25 @@ function createManualDataSyncRouter({
         result: null, error: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
       };
       jobs.set(jobId, job);
+      if (idempotencyKey) jobIdsByRequestId.set(idempotencyKey, jobId);
+      const forgetJob = () => {
+        jobs.delete(jobId);
+        if (idempotencyKey && jobIdsByRequestId.get(idempotencyKey) === jobId) {
+          jobIdsByRequestId.delete(idempotencyKey);
+        }
+      };
       runSync(input, event => updateProgress(job, event)).then(result => {
         job.result = result;
         job.status = 'COMPLETED';
         job.progress = { percent: 100, label: '读取完成', detail: result.ok ? '全部数据步骤完成' : '部分数据步骤失败' };
         job.updatedAt = new Date().toISOString();
-        setTimeout(() => jobs.delete(jobId), JOB_TTL_MS).unref?.();
+        setTimeout(forgetJob, JOB_TTL_MS).unref?.();
       }).catch(error => {
         job.status = 'FAILED';
         job.error = error && error.message ? error.message : String(error);
         job.progress = { percent: job.progress.percent, label: '读取失败', detail: job.error };
         job.updatedAt = new Date().toISOString();
-        setTimeout(() => jobs.delete(jobId), JOB_TTL_MS).unref?.();
+        setTimeout(forgetJob, JOB_TTL_MS).unref?.();
       });
       res.status(202).json({ jobId, status: job.status, progress: job.progress });
     } catch (error) { next(error); }

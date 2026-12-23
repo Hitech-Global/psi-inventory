@@ -227,23 +227,58 @@ async function json(url) {
     location.href = `/login?return=${encodeURIComponent(location.pathname + location.search + location.hash)}`;
     throw new Error('AUTH_REQUIRED');
   }
-  if (!response.ok) throw new Error(payload.message || `HTTP ${response.status}`);
+  if (!response.ok) {
+    const error = new Error(payload.message || `HTTP ${response.status}`);
+    error.status = response.status;
+    throw error;
+  }
   return window.ShopeeCurrency?.hydrate(payload) || payload;
 }
 
-async function postJson(url, body) {
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: { accept: 'application/json', 'content-type': 'application/json' },
-    body: JSON.stringify(body || {}),
-  });
-  const payload = await response.json().catch(() => ({}));
-  if (response.status === 401 && payload.error === 'AUTH_REQUIRED') {
-    location.href = `/login?return=${encodeURIComponent(location.pathname + location.search + location.hash)}`;
-    throw new Error('AUTH_REQUIRED');
+/**
+ * 网关瞬时错误判定 —— 公网隧道抖动（Cloudflare 几秒断连）时的 502/503/504、
+ * 以及浏览器报告的网络错误。这类错误过一会儿就能恢复，不是业务失败。
+ */
+function isTransientGatewayError(error) {
+  const status = Number(error && error.status);
+  if (status === 502 || status === 503 || status === 504) return true;
+  const message = String((error && error.message) || '');
+  if (/^(HTTP )?50[234]$/i.test(message)) return true;
+  if (/UPSTREAM_UNAVAILABLE|Bad Gateway|Service Unavailable|Gateway Time-?out/i.test(message)) return true;
+  // fetch 本身的网络错误：Chrome "Failed to fetch"、Safari "Load failed"、Firefox "NetworkError"
+  if (/Failed to fetch|Load failed|NetworkError|network error|network connection was lost/i.test(message)) return true;
+  return false;
+}
+
+async function postJson(url, body, options = {}) {
+  const attempts = Math.max(1, Math.floor(Number(options.attempts) || 1));
+  let lastError = null;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { accept: 'application/json', 'content-type': 'application/json' },
+        body: JSON.stringify(body || {}),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (response.status === 401 && payload.error === 'AUTH_REQUIRED') {
+        location.href = `/login?return=${encodeURIComponent(location.pathname + location.search + location.hash)}`;
+        throw new Error('AUTH_REQUIRED');
+      }
+      if (!response.ok) {
+        const error = new Error(payload.message || payload.error || `HTTP ${response.status}`);
+        error.status = response.status;
+        throw error;
+      }
+      return window.ShopeeCurrency?.hydrate(payload) || payload;
+    } catch (error) {
+      lastError = error;
+      if (attempt >= attempts || !isTransientGatewayError(error)) throw error;
+      // 只对网关瞬时错误重试（同一请求体，调用方需保证幂等，例如带 request_id）
+      await new Promise(resolve => setTimeout(resolve, Math.min(2000, 500 * (2 ** (attempt - 1)))));
+    }
   }
-  if (!response.ok) throw new Error(payload.message || payload.error || `HTTP ${response.status}`);
-  return window.ShopeeCurrency?.hydrate(payload) || payload;
+  throw lastError;
 }
 
 async function checkHealth() {
@@ -4327,6 +4362,11 @@ function warnIfPageIsStale(serverRevision) {
 function humanizeSyncError(raw) {
   const text = String(raw || '').trim();
   if (!text) return 'Shopee API 没有返回具体失败原因。';
+  // ★ 网关瞬时不可用（公网隧道几秒断连时的 502/503/504）——
+  //   说明这是网络抖动，不是店铺/授权/数据本身的问题。
+  if (/^(HTTP )?50[234]$/i.test(text) || /UPSTREAM_UNAVAILABLE|Bad Gateway|Service Unavailable|Gateway Time-?out/i.test(text)) {
+    return '服务网关瞬时不可用（多为网络切换时的短暂断连），请稍后重试。';
+  }
   if (/429|too many|rate.?limit|frequency/i.test(text)) return 'Shopee API 请求频率受限，请稍后再试。';
   if (/timeout|timed out|ETIMEDOUT|AbortError/i.test(text)) return 'Shopee API 请求超时，请稍后重试。';
   // ★ 令牌本身废了 ——
@@ -4394,9 +4434,34 @@ function showDataSyncFailures(job, filters) {
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
+// 轮询任务进度遇到网关瞬时错误（隧道断连的 502）时，最多重新坚持这么久再报错。
+// 任务本身在服务端后台跑，几秒的断连只是读不到进度，不代表任务失败。
+const SYNC_JOB_POLL_RETRY_WINDOW_MS = 60000;
+
 async function waitForDataSyncJob(jobId, button) {
+  let transientFailures = 0;
+  let transientSince = 0;
   for (;;) {
-    const job = await json(`/api/shopee-analytics/data/sync-jobs/${encodeURIComponent(jobId)}`);
+    let job;
+    try {
+      job = await json(`/api/shopee-analytics/data/sync-jobs/${encodeURIComponent(jobId)}`);
+      transientFailures = 0;
+      transientSince = 0;
+    } catch (error) {
+      // ★ 隧道/网关瞬时 502：继续轮询，等它恢复 —— 任务还在服务端跑着。
+      if (isTransientGatewayError(error)) {
+        transientFailures += 1;
+        if (!transientSince) transientSince = Date.now();
+        if (Date.now() - transientSince < SYNC_JOB_POLL_RETRY_WINDOW_MS) {
+          button.textContent = `读取中（网络波动，重试 ${transientFailures}）`;
+          await sleep(Math.min(3000, 700 * transientFailures));
+          continue;
+        }
+      }
+      // 任务记录在服务端内存里，服务重启/过期就查不到了 —— 不当作抓取失败。
+      if (Number(error && error.status) === 404) return { status: 'LOST', progress: {} };
+      throw error;
+    }
     showDataSyncProgress(job.progress || {});
     button.textContent = `读取中 ${Math.max(0, Math.min(100, Number(job.progress?.percent || 0)))}%`;
     if (job.status === 'COMPLETED' || job.status === 'FAILED') return job;
@@ -4676,16 +4741,24 @@ async function readSelectedData() {
   button.textContent = '读取中 0%';
   showDataSyncProgress({ percent: 0, label: '准备读取数据', detail: `${filters.startDate} 至 ${filters.endDate}` });
   try {
+    // ★ 幂等键：创建任务的 POST 遇到瞬时 502 会自动重试，
+    //   服务端按同一个 request_id 返回同一个任务，一次读取不会变成两次。
+    const requestId = (window.crypto && typeof window.crypto.randomUUID === 'function')
+      ? window.crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const started = await postJson('/api/shopee-analytics/data/sync-jobs', {
       shop_id: shop.shopId,
       start_date: filters.startDate,
       end_date: filters.endDate,
       sources,
-    });
+      request_id: requestId,
+    }, { attempts: 5 });
     const job = await waitForDataSyncJob(started.jobId, button);
     await loadCurrentView({ manageButton: false });
     window.dispatchEvent(new CustomEvent('shopee-data-refreshed'));
-    if (job.status === 'FAILED') {
+    if (job.status === 'LOST') {
+      showDataSyncNotice('服务刚刚重启，读取进度已丢失；已刷新现有数据，请核对后重试。', 'warn');
+    } else if (job.status === 'FAILED') {
       showDataSyncNotice(`API 抓取失败：${humanizeSyncError(job.error || job.progress?.detail)}`, 'bad');
     } else {
       showDataSyncFailures(job, filters);

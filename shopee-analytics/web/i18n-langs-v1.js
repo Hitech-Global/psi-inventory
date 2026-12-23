@@ -1452,6 +1452,9 @@
     ['SKU数', 'SKU count'],
     ['SKU明细', 'SKU details'],
     ['导航', 'Navigation'],
+    // === 同步读取：网关瞬时 502 的友好提示 ===
+    ['服务网关瞬时不可用（多为网络切换时的短暂断连），请稍后重试。', 'The service gateway is briefly unavailable (usually a short drop while switching networks). Please try again shortly.'],
+    ['服务刚刚重启，读取进度已丢失；已刷新现有数据，请核对后重试。', 'The service just restarted and read progress was lost. Existing data has been refreshed — please verify and retry.'],
     // === 英文覆盖补全 2026-12-21（四）：分页控件 ===
     ['每页条数', 'Rows per page'],
     ['10 条/页', '10 / page'],
