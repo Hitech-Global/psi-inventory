@@ -86,7 +86,7 @@
     }
     if (Number(out) > 0) {
       return `<td class="num"><span class="stock-tag stock-tag--out">${escapeHtml(formatNumber(total))}</span>`
-        + `<small class="content-sub stock-sub">${escapeHtml(formatNumber(out))} 个规格缺货</small></td>`;
+        + `<small class="content-sub stock-sub">${escapeHtml(formatNumber(out))} 规格缺货</small></td>`;
     }
     if (Number(total) <= 10) {
       return `<td class="num"><span class="stock-tag stock-tag--low">${escapeHtml(formatNumber(total))}</span></td>`;
@@ -94,16 +94,24 @@
     return `<td class="num">${escapeHtml(formatNumber(total))}</td>`;
   }
 
-  /** 更新时间单元格：超过 7 天没同步的打「数据陈旧」标记，避免拿旧数当现状。 */
+  /**
+   * 更新时间单元格：列宽有限，只显示日期（YYYY-MM-DD），完整时间放 title；
+   * 超过 7 天没同步的打「数据陈旧」标记，避免拿旧数当现状。
+   */
   function updatedCell(row) {
-    const base = row.updateTime
-      ? new Date(Number(row.updateTime) * 1000).toLocaleString('zh-CN', { hour12: false })
-      : (row.syncedAt ? String(row.syncedAt).slice(0, 16).replace('T', ' ') : '—');
-    if (!row.syncedAt) return `<td class="num">${escapeHtml(base)}</td>`;
-    const ageDays = Math.floor((Date.now() - new Date(row.syncedAt).getTime()) / 86400000);
-    const stale = ageDays >= 7
+    const update = row.updateTime ? new Date(Number(row.updateTime) * 1000) : null;
+    const synced = row.syncedAt ? new Date(row.syncedAt) : null;
+    const stamp = update && Number.isFinite(update.getTime())
+      ? update
+      : (synced && Number.isFinite(synced.getTime()) ? synced : null);
+    if (!stamp) return '<td class="num">—</td>';
+    const pad = value => String(value).padStart(2, '0');
+    const day = `${stamp.getFullYear()}-${pad(stamp.getMonth() + 1)}-${pad(stamp.getDate())}`;
+    const full = `${day} ${pad(stamp.getHours())}:${pad(stamp.getMinutes())}`;
+    const stale = synced && Number.isFinite(synced.getTime())
+      && Math.floor((Date.now() - synced.getTime()) / 86400000) >= 7
       ? '<small class="content-sub content-stale">数据陈旧</small>' : '';
-    return `<td class="num">${escapeHtml(base)}${stale}</td>`;
+    return `<td class="num updated-cell" title="更新 ${escapeHtml(full)}">${escapeHtml(day)}${stale}</td>`;
   }
 
   /** 指标缺失判断：null / undefined / 空串一律视作没有数，显示「—」不补 0。 */
@@ -207,13 +215,17 @@
         tag,
         perfStat('销售', perfMoney(ams.sales, currency), '联盟销售额（店铺币种）'),
         perfStat('订单', perfNum(ams.orders), '联盟订单数'),
-        perfStat('点击', perfNum(ams.clicks), '联盟点击'),
-      ]));
+      ], 'is-ams'));
       rows.push(perfRow([
+        perfStat('点击', perfNum(ams.clicks), '联盟点击'),
         perfStat('ROI', perfFixed(ams.roi, 2), '联盟 ROI'),
         perfStat('佣金', perfMoney(ams.commission, currency), '联盟预估佣金（估算口径，不是结算金额）'),
-        perfStat('买家', buyers, '联盟买家数（含新买家数）'),
       ]));
+      if (buyers !== null) {
+        rows.push(perfRow([
+          perfStat('买家', buyers, '联盟买家数（含新买家数）'),
+        ], 'is-sub'));
+      }
     } else {
       rows.push('<span class="perf-note" title="联盟营销（AMS）官方接口近7天/近30天都没有该商品的绩效记录（未参加联盟或窗口内无成交）">联盟近7天无数据</span>');
     }
@@ -300,18 +312,21 @@
       perfRow([
         perfStat('花费', perfMoney(ads.expense, currency), '广告花费'),
         perfStat('GMV', perfMoney(ads.broadGmv, currency), '广告 GMV（含直接与间接）'),
-        perfStat('单', perfNum(ads.broadOrders), '广告订单数'),
-        perfStat('件', perfNum(ads.broadUnits), '广告成交件数'),
+        perfStat('ROAS', perfFixed(ads.roas, 2), '广告 ROAS = 广告 GMV / 花费'),
       ]),
       perfRow([
+        perfStat('单', perfNum(ads.broadOrders), '广告订单数'),
+        perfStat('件', perfNum(ads.broadUnits), '广告成交件数'),
         perfStat('CR', perfPct(ads.cr), '广告转化率 = 广告订单 / 广告点击'),
-        perfStat('ROAS', perfFixed(ads.roas, 2), '广告 ROAS = 广告 GMV / 花费'),
-        perfStat('直接 GMV', perfMoney(ads.directGmv, currency), '直接成交 GMV'),
         perfStat('直接 ROI', perfFixed(ads.directRoi, 2), '直接 ROI = 直接 GMV / 花费'),
       ]),
     ];
-    if (!perfMissing(ads.latestDate)) {
-      rows.push(`<span class="perf-foot" title="广告数据最近日期（滚动近7天汇总）">截至 ${escapeHtml(String(ads.latestDate).slice(5))}</span>`);
+    if (!perfMissing(ads.directGmv) || !perfMissing(ads.latestDate)) {
+      const parts = [];
+      if (!perfMissing(ads.directGmv)) parts.push(perfStat('直接 GMV', perfMoney(ads.directGmv, currency), '直接成交 GMV'));
+      const dateText = !perfMissing(ads.latestDate)
+        ? `<span class="perf-foot-inline" title="广告数据最近日期（滚动近7天汇总）">${escapeHtml(String(ads.latestDate).slice(5))}</span>` : '';
+      if (parts.length || dateText) rows.push(`<span class="perf-row is-sub">${parts.join('')}${dateText}</span>`);
     }
     return `<td class="num"><span class="perf-cell">${rows.join('')}</span></td>`;
   }
@@ -341,9 +356,9 @@
     const parts = [];
     if (star !== null) parts.push(`<span class="perf-v" title="平均评分">★ ${star.toFixed(1)}</span>`);
     if (count !== null) parts.push(`<span class="perf-v" title="评价数">${escapeHtml(formatNumber(count))} 条</span>`);
-    const rows = [`<span class="perf-row is-main">${parts.join('<span class="perf-sep"> · </span>')}</span>`];
+    const rows = [`<span class="perf-row is-main">${parts.join('<span class="perf-sep">·</span>')}</span>`];
     if (source) rows.push(`<span class="perf-foot">${escapeHtml(source)}</span>`);
-    return `<td class="num"><span class="perf-cell">${rows.join('')}</span></td>`;
+    return `<td class="num"><span class="perf-cell rating-cell">${rows.join('')}</span></td>`;
   }
 
   /** 可排序表头：点击列头切换 asc/desc，服务端全量排序（不是只排当前页）。 */
@@ -370,12 +385,13 @@
       + `onerror="this.classList.add('content-thumb--empty');this.removeAttribute('src');"></td>`;
   }
 
-  /** 类目单元格：有名称显示名称（ID 作小字），没有就只显示 ID。 */
+  /** 类目单元格：有名称只显示名称（ID 与完整名称放 title），没有就只显示 ID。 */
   function categoryCell(row) {
     const id = row.categoryId ? String(row.categoryId) : '';
     if (!id) return '<td class="num">—</td>';
     if (row.categoryName) {
-      return `<td>${escapeHtml(row.categoryName)}<small class="content-sub">${escapeHtml(id)}</small></td>`;
+      const tip = `类目 ${row.categoryName}（ID ${id}）`;
+      return `<td class="category-cell" title="${escapeHtml(tip)}"><span class="category-name">${escapeHtml(row.categoryName)}</span></td>`;
     }
     return `<td class="num">${escapeHtml(id)}</td>`;
   }
@@ -408,7 +424,8 @@
     const max = row.priceMax;
     if (isMissing(min) && isMissing(max)) return '—';
     if (!isMissing(min) && !isMissing(max) && Number(min) !== Number(max)) {
-      return `${formatPrice(min, row.currency)} ~ ${formatPrice(max, row.currency)}`;
+      const cur = row.currency ? ` ${escapeHtml(row.currency)}` : '';
+      return `${formatPrice(min, '')}~${formatPrice(max, '')}${cur}`;
     }
     return formatPrice(isMissing(min) ? max : min, row.currency);
   }

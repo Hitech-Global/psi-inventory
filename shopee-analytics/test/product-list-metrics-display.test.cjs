@@ -98,7 +98,7 @@ test('广告与评价：无数据一句提示；评价 0 条显示暂无评价�
     directGmv: 1980, directRoi: 11.75, latestDate: '2026-12-23' } }, 'THB');
   assert.match(ads, /花费<\/span><span class="perf-v">168\.5 THB</);
   assert.match(ads, /ROAS<\/span><span class="perf-v">19\.23</);
-  assert.match(ads, /perf-foot[^>]*>截至 12-23</);
+  assert.match(ads, /perf-foot-inline[^>]*>12-23</, '日期以紧凑行内标签挂在最后一行');
 
   assert.match(R.ratingCell({ ratings: null }), /暂无评价数据/);
   const zero = R.ratingCell({ ratings: { ratingStar: null, ratingCount: 0, source: 'shopee_official' } });
