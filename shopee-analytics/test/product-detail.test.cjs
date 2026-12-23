@@ -392,7 +392,8 @@ test('前端：详情按信息类型分页签呈现（概览/经营表现/广告
   assert.match(ui, /\.filter\(tab => tab\.html && tab\.html\.trim\(\)\)/, '无数据页签自动隐藏');
   assert.match(ui, /tab\.id === activeTabId \? '' : ' hidden'/, '非当前页签默认隐藏');
   assert.match(ui, /const detailTab = event\.target\.closest\('\[data-detail-tab\]'\)/, '点击页签切换');
-  assert.match(ui, /panel\.hidden = panel\.dataset\.detailPanel !== tabId/, '切换时显隐面板');
+  assert.match(ui, /const on = panel\.dataset\.detailPanel === tabId/, '切换时匹配当前面板');
+  assert.match(ui, /panel\.hidden = !on/, '切换时显隐面板');
   assert.match(styles, /\.product-detail-tab-panel\[hidden\]\{display:none\}/, '面板隐藏样式');
   assert.match(ui, /product-detail-tabs/, '页签栏');
   assert.match(styles, /\.product-detail-tabs\{/, '页签栏样式');

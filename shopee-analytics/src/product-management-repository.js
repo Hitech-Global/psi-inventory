@@ -274,9 +274,14 @@ function pickRatings(official, thirdParty) {
 }
 
 class ProductManagementRepository {
-  constructor({ pool }) {
+  constructor({ pool, detailCacheTtlMs = 30000, detailCacheMax = 60 }) {
     if (!pool || typeof pool.query !== 'function') throw new Error('pg pool/query adapter is required');
     this.pool = pool;
+    // ★ 详情短缓存：同一商品短时间内重复打开直接命中，省掉一次重复查询。
+    //   只缓存已入库档案快照；权限校验仍在命中前（ids.includes(sid)）执行。
+    this.detailCacheTtlMs = Math.max(0, Number(detailCacheTtlMs) || 0);
+    this.detailCacheMax = Math.max(1, Number(detailCacheMax) || 60);
+    this.detailCache = new Map();
   }
 
   /**
@@ -1983,6 +1988,11 @@ class ProductManagementRepository {
     const iid = Number(itemId);
     if (!ids.length || !Number.isSafeInteger(sid) || !Number.isSafeInteger(iid)) return null;
     if (!ids.includes(sid)) return null;
+    const detailCacheKey = `${sid}:${iid}`;
+    if (this.detailCacheTtlMs > 0 && this.detailCache) {
+      const hit = this.detailCache.get(detailCacheKey);
+      if (hit && Date.now() - hit.at < this.detailCacheTtlMs) return hit.item;
+    }
     const [productResult, modelsResult, promotionsResult] = await Promise.all([
       this.pool.query(
         `SELECT p.shop_id,
@@ -2112,165 +2122,94 @@ class ProductManagementRepository {
     const inflatedEntry = priceInfo.find(price => price.inflatedPrice !== null && price.currentPrice !== null && price.inflatedPrice !== price.currentPrice)
       || priceInfo.find(price => price.inflatedPrice !== null) || null;
     const purchaseLimitInfo = base.purchase_limit_info && typeof base.purchase_limit_info === 'object' ? base.purchase_limit_info : null;
-    // ★ 官方扩展信息（累计销量/浏览/点赞/评分/评价数），失败不影响详情主体。
-    let extra = null;
-    try {
-      const extraMap = await this.latestExtra([sid], [iid]);
-      extra = extraMap.get(`${sid}:${iid}`) || null;
-    } catch (error) {
-      extra = null;
+    // ★ 以下 23 个独立查询并行取（原来逐段串行，每次打开都要排 200~250ms）。
+    //   每个任务自带兜底：失败返回空值，不影响详情主体；并发上限 8，避免占满 PG 连接池。
+    const detailTasks = [
+      () => this.latestExtra([sid], [iid]),                                    // 0 官方扩展信息
+      () => this.latestPerformance([sid], [iid]),                              // 1 最近一天经营指标
+      () => this.latestRatings([sid], [iid]),                                  // 2 官方评价汇总
+      () => this.itemCommentsPage(sid, iid, { page: 1, pageSize: 10 }),        // 3 商品评论首页
+      () => this.latestAds([sid], [iid]),                                      // 4 广告汇总
+      () => this.itemDiscounts(sid, iid),                                      // 5 折扣活动
+      () => this.itemVouchers(sid, iid),                                       // 6 优惠券
+      () => this.itemAffiliateSummary(sid, iid),                               // 7 联盟近30天汇总
+      () => this.itemOrderPerformance(sid, iid),                               // 8 订单口径经营补充
+      () => this.itemAmsPeriod(sid, iid),                                      // 9 AMS 多周期与渠道
+      () => this.itemAffiliateOrders(sid, iid, 20),                            // 10 联盟订单明细
+      () => this.itemPerformanceDaily(sid, iid, 14),                           // 11 绩效日趋势
+      () => this.itemAdsDaily(sid, iid, 14),                                   // 12 广告日趋势
+      () => this.itemAdsCampaigns(sid, iid, 7),                                // 13 广告系列
+      () => this.itemGmvMax(sid, iid),                                         // 14 全站推广
+      () => this.itemRecommendedRoi(sid, iid),                                 // 15 建议 ROI
+      () => this.itemAffiliateOpenCampaigns(sid, iid),                         // 16 联盟开放推广
+      () => this.itemAdCampaignMembership(sid, iid, 20),                       // 17 广告系列成员
+      () => this.itemTrafficVariations(sid, iid, 100),                         // 18 流量规格
+      () => this.itemAffiliateOpenPerformance(sid, iid, 30),                   // 19 联盟开放推广表现
+      () => this.itemAffiliateReconciliation(sid, iid, 50),                    // 20 联盟结算对账
+      () => this.itemCampaignHourly(sid, iid, 72),                             // 21 广告分时
+      () => this.itemGmsDeleted(sid, iid, 20),                                 // 22 全站推广删除记录
+    ];
+    const detailFallbacks = [
+      null, null, null, null, null,
+      [], [], null, null, null,
+      [], [], [], [], null,
+      null, [], [], [],
+      [], [], [], [],
+    ];
+    const detailResults = new Array(detailTasks.length).fill(undefined);
+    {
+      let nextIndex = 0;
+      const worker = async () => {
+        for (;;) {
+          const index = nextIndex;
+          nextIndex += 1;
+          if (index >= detailTasks.length) return;
+          try {
+            const value = await detailTasks[index]();
+            detailResults[index] = value === undefined ? detailFallbacks[index] : value;
+          } catch (error) {
+            detailResults[index] = detailFallbacks[index];
+          }
+        }
+      };
+      const workerCount = Math.min(8, detailTasks.length);
+      await Promise.all(Array.from({ length: workerCount }, () => worker()));
     }
+    const [
+      extraMap, perfMap, ratingMap, commentsPage, adsMap,
+      discounts, vouchers, affiliate, orderPerformance, amsPeriod,
+      affiliateOrders, performanceDaily, adsDaily, adsCampaigns, gmvMax,
+      recommendedRoi, affiliateCampaigns, adCampaignMembership, trafficVariations,
+      affiliateOpenPerformance, affiliateReconciliation, campaignHourly, gmsDeleted,
+    ] = detailResults;
+    const extra = extraMap ? (extraMap.get(`${sid}:${iid}`) || null) : null;
     // ★ 最近一天的经营指标（AMS + 卖家中心），失败不影响详情主体。
     let performance = null;
     try {
-      const perfMap = await this.latestPerformance([sid], [iid]);
-      performance = attachExtra(perfMap.get(`${sid}:${iid}`) || emptyPerformanceSnapshot(), extra);
+      const perfRow = perfMap ? perfMap.get(`${sid}:${iid}`) : null;
+      if (perfRow || extra) performance = attachExtra(perfRow || emptyPerformanceSnapshot(), extra);
     } catch (error) {
       performance = extra ? attachExtra(emptyPerformanceSnapshot(), extra) : null;
     }
     // ★ 商品评价：官方 get_item_extra_info 优先，第三方服务兜底。
     let ratings = null;
     try {
-      const ratingMap = await this.latestRatings([sid], [iid]);
-      ratings = pickRatings(officialRating(extra), ratingMap.get(`${sid}:${iid}`) || null);
+      const ratingRow = ratingMap ? ratingMap.get(`${sid}:${iid}`) : null;
+      ratings = pickRatings(officialRating(extra), ratingRow || null);
     } catch (error) {
       ratings = officialRating(extra);
     }
-    // ★ 商品评论详情（官方 get_comment，最近 20 条），失败不影响详情主体。
+    // ★ 商品评论详情（官方 get_comment，最近 10 条）
     let comments = [];
     let commentsTotal = 0;
     let commentsPageSize = 10;
-    try {
-      const page = await this.itemCommentsPage(sid, iid, { page: 1, pageSize: 10 });
-      comments = page.rows;
-      commentsTotal = page.total;
-      commentsPageSize = page.pageSize;
-    } catch (error) {
-      comments = [];
-      commentsTotal = 0;
+    if (commentsPage) {
+      comments = Array.isArray(commentsPage.rows) ? commentsPage.rows : [];
+      commentsTotal = Number(commentsPage.total) || 0;
+      commentsPageSize = Number(commentsPage.pageSize) || 10;
     }
-    // ★ 广告表现 / 折扣 / 优惠券 / 联盟成交（均为官方接口已入库数据），失败不影响详情主体。
-    let ads = null;
-    try {
-      const adsMap = await this.latestAds([sid], [iid]);
-      ads = adsMap.get(`${sid}:${iid}`) || null;
-    } catch (error) {
-      ads = null;
-    }
-    let discounts = [];
-    try {
-      discounts = await this.itemDiscounts(sid, iid);
-    } catch (error) {
-      discounts = [];
-    }
-    let vouchers = [];
-    try {
-      vouchers = await this.itemVouchers(sid, iid);
-    } catch (error) {
-      vouchers = [];
-    }
-    let affiliate = null;
-    try {
-      affiliate = await this.itemAffiliateSummary(sid, iid);
-    } catch (error) {
-      affiliate = null;
-    }
-    // ★ 订单口径经营补充（近7/30天销售额/客单价/退款取消/趋势/同店排名），失败不影响详情主体。
-    let orderPerformance = null;
-    try {
-      orderPerformance = await this.itemOrderPerformance(sid, iid);
-    } catch (error) {
-      orderPerformance = null;
-    }
-    // ★ AMS 多周期与分渠道快照（Last7d / Last30d × 渠道 × 下单/确认口径）。
-    let amsPeriod = null;
-    try {
-      amsPeriod = await this.itemAmsPeriod(sid, iid);
-    } catch (error) {
-      amsPeriod = null;
-    }
-    // ★ 以下三块只是把已入库的明细摊开（失败不影响详情主体）：
-    let affiliateOrders = [];
-    try {
-      affiliateOrders = await this.itemAffiliateOrders(sid, iid, 20);
-    } catch (error) {
-      affiliateOrders = [];
-    }
-    let performanceDaily = [];
-    try {
-      performanceDaily = await this.itemPerformanceDaily(sid, iid, 14);
-    } catch (error) {
-      performanceDaily = [];
-    }
-    let adsDaily = [];
-    try {
-      adsDaily = await this.itemAdsDaily(sid, iid, 14);
-    } catch (error) {
-      adsDaily = [];
-    }
-    // ★ 以下为二次排查补齐：全部来自已入库数据，失败不影响详情主体。
-    let adsCampaigns = [];
-    try {
-      adsCampaigns = await this.itemAdsCampaigns(sid, iid, 7);
-    } catch (error) {
-      adsCampaigns = [];
-    }
-    let gmvMax = null;
-    try {
-      gmvMax = await this.itemGmvMax(sid, iid);
-    } catch (error) {
-      gmvMax = null;
-    }
-    let recommendedRoi = null;
-    try {
-      recommendedRoi = await this.itemRecommendedRoi(sid, iid);
-    } catch (error) {
-      recommendedRoi = null;
-    }
-    let affiliateCampaigns = [];
-    try {
-      affiliateCampaigns = await this.itemAffiliateOpenCampaigns(sid, iid);
-    } catch (error) {
-      affiliateCampaigns = [];
-    }
-    let adCampaignMembership = [];
-    try {
-      adCampaignMembership = await this.itemAdCampaignMembership(sid, iid, 20);
-    } catch (error) {
-      adCampaignMembership = [];
-    }
-    let trafficVariations = [];
-    try {
-      trafficVariations = await this.itemTrafficVariations(sid, iid, 100);
-    } catch (error) {
-      trafficVariations = [];
-    }
-    // ★ 三次排查补齐：联盟开放推广表现 / 结算对账 / 广告分时 / 全站推广删除记录。
-    let affiliateOpenPerformance = [];
-    try {
-      affiliateOpenPerformance = await this.itemAffiliateOpenPerformance(sid, iid, 30);
-    } catch (error) {
-      affiliateOpenPerformance = [];
-    }
-    let affiliateReconciliation = [];
-    try {
-      affiliateReconciliation = await this.itemAffiliateReconciliation(sid, iid, 50);
-    } catch (error) {
-      affiliateReconciliation = [];
-    }
-    let campaignHourly = [];
-    try {
-      campaignHourly = await this.itemCampaignHourly(sid, iid, 72);
-    } catch (error) {
-      campaignHourly = [];
-    }
-    let gmsDeleted = [];
-    try {
-      gmsDeleted = await this.itemGmsDeleted(sid, iid, 20);
-    } catch (error) {
-      gmsDeleted = [];
-    }
-    return {
+    const ads = adsMap ? (adsMap.get(`${sid}:${iid}`) || null) : null;
+    const detail = {
       shopId: Number(row.shop_id),
       itemId: Number(row.item_id),
       itemName: row.item_name || null,
@@ -2361,6 +2300,13 @@ class ProductManagementRepository {
       campaignHourly,
       gmsDeleted,
     };
+    if (this.detailCacheTtlMs > 0 && this.detailCache) {
+      this.detailCache.set(detailCacheKey, { at: Date.now(), item: detail });
+      if (this.detailCache.size > this.detailCacheMax) {
+        this.detailCache.delete(this.detailCache.keys().next().value);
+      }
+    }
+    return detail;
   }
 }
 
