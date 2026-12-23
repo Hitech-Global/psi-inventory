@@ -56,6 +56,11 @@ assert.match(ui, /dashboard|console\.amap\.com/, '应给出高德 Key 的申请�
 assert.match(ui, /function amapSecurityCode\(\)/, '应读取安全密钥（JS API 2.0 必备）');
 assert.match(ui, /window\._AMapSecurityConfig\s*=/, '加载 SDK 前应写入 _AMapSecurityConfig');
 assert.match(ui, /host\.innerHTML = '';[\s\S]{0,120}new window\.AMap\.Map\(/, '创建地图前必须先清掉加载中占位，否则占位层会盖住底图');
+assert.match(ui, /AMAP_LANGUAGE_BY_LOCALE\s*=\s*\{[^}]*en:\s*'en'/, '底图语言应按界面语言映射到 languageCode');
+assert.match(ui, /languageCode:\s*amapLanguageCode\(\)/, '创建地图时应传 languageCode，英文界面才能显示英文底图标注');
+assert.match(ui, /logoLanguage:/, '左下角 logo 语言应跟随界面语言');
+assert.match(ui, /shopee:localechange[\s\S]{0,400}mapInstance\.destroy\(\)/, '切换语言后应销毁并按新语言重建地图实例');
+assert.match(ui, /function mapText\(zh, en\)/, '地图占位/提示文案应随界面语言切换');
 
 // ── 3. 趋势聚合（vm 加载真实模块）─────────────────────────
 function loadModule() {

@@ -26,6 +26,23 @@
   function amapSecurityCode() {
     return (typeof window !== 'undefined' && window.__AMAP_SECURITY_CODE__) || '';
   }
+  // ★ 底图语言跟随界面语言：高德 JS API 2.0 用 languageCode 控制图面标注语言（默认 zh 简体中文）。
+  //   多语言地图属「高级地图能力」，Key 须在高德控制台提工单开通后才会生效；
+  //   未开通时该参数被忽略、图面仍为中文，不影响底图与标记。
+  const AMAP_LANGUAGE_BY_LOCALE = { zh: 'zh', en: 'en', id: 'id', th: 'th', vi: 'vi', pt: 'pt', es: 'es' };
+  function currentLocale() {
+    try {
+      const i18n = window.ShopeeI18n;
+      return (i18n && typeof i18n.locale === 'function' && i18n.locale()) || 'zh';
+    } catch (error) { return 'zh'; }
+  }
+  function amapLanguageCode() {
+    return AMAP_LANGUAGE_BY_LOCALE[currentLocale()] || 'en';
+  }
+  /** 地图里动态拼的文案：中文环境用中文，其余语言回落英文（底图标注也不再用中文）。 */
+  function mapText(zh, en) {
+    return currentLocale() === 'zh' ? zh : en;
+  }
 
   // 国家中心点（GCJ-02，高德坐标），只用于地图标记，不是国界数据。
   const COUNTRY_CENTERS = {
@@ -101,8 +118,9 @@
     script.onerror = () => {
       setMapUnavailable(true);
       const host = $('#ordersRegionMap');
-      if (host) host.innerHTML = '<div class="orders-map-placeholder"><strong>高德 SDK 加载失败</strong>'
-        + '<span>请检查 Key 是否有效、域名白名单是否包含本站。</span></div>';
+      if (host) host.innerHTML = `<div class="orders-map-placeholder"><strong>${mapText('高德 SDK 加载失败', 'Failed to load Amap SDK')}</strong>`
+        + `<span>${mapText('请检查 Key 是否有效、域名白名单是否包含本站。',
+          'Check that the Key is valid and the domain whitelist includes this site.')}</span></div>`;
     };
     document.head.appendChild(script);
   }
@@ -567,12 +585,20 @@
     const host = $('#ordersRegionMapNote');
     if (!host) return;
     if (amapKey() === AMAP_KEY_PLACEHOLDER) {
-      host.innerHTML = '地图待配置：请到高德开放平台（console.amap.com）申请 Web 端 JS API Key，'
-        + '按 <code>docs/amap-key-setup.md</code> 注入 <code>window.__AMAP_KEY__</code> 并绑定本站域名白名单。'
-        + '配置前排名表照常可用。';
+      host.innerHTML = mapText(
+        '地图待配置：请到高德开放平台（console.amap.com）申请 Web 端 JS API Key，'
+          + '按 <code>docs/amap-key-setup.md</code> 注入 <code>window.__AMAP_KEY__</code> 并绑定本站域名白名单。'
+          + '配置前排名表照常可用。',
+        'Map not configured: apply for a Web (JS API) Key at Amap Open Platform (console.amap.com), '
+          + 'inject <code>window.__AMAP_KEY__</code> as described in <code>docs/amap-key-setup.md</code>, '
+          + 'and add this site to the domain whitelist. The ranking table works without it.',
+      );
       return;
     }
-    host.textContent = `${level === 'province' ? '省份' : '国家'}中心点按订单量分级标注；共 ${rows.length} 个标记。`;
+    host.textContent = mapText(
+      `${level === 'province' ? '省份' : '国家'}中心点按订单量分级标注；共 ${rows.length} 个标记。`,
+      `${level === 'province' ? 'Province' : 'Country'} centre markers are scaled by order count; ${rows.length} markers in total.`,
+    );
   }
 
   function renderMap(data, rows) {
@@ -580,14 +606,15 @@
     if (!host) return;
     if (amapKey() === AMAP_KEY_PLACEHOLDER) {
       setMapUnavailable(true);
-      host.innerHTML = '<div class="orders-map-placeholder"><strong>地图未启用</strong>'
-        + '<span>配置高德 JS API Key 后显示；地区排名已自动展开，数据不受影响。</span></div>';
+      host.innerHTML = `<div class="orders-map-placeholder"><strong>${mapText('地图未启用', 'Map not enabled')}</strong>`
+        + `<span>${mapText('配置高德 JS API Key 后显示；地区排名已自动展开，数据不受影响。',
+          'Shown once an Amap JS API Key is configured; region ranking is expanded and data is unaffected.')}</span></div>`;
       renderMapNote($('#ordersRegionLevel')?.value || 'country', rows);
       return;
     }
     if (!window.AMap) {
-      host.innerHTML = '<div class="orders-map-placeholder"><strong>地图加载中…</strong>'
-        + '<span>正在加载高德 SDK。</span></div>';
+      host.innerHTML = `<div class="orders-map-placeholder"><strong>${mapText('地图加载中…', 'Loading map…')}</strong>`
+        + `<span>${mapText('正在加载高德 SDK。', 'Loading Amap SDK.')}</span></div>`;
       ensureAmapSdk(() => renderMap(data, rows));
       return;
     }
@@ -597,7 +624,13 @@
         // ★ 先清掉「地图加载中…」占位节点：AMap.Map 只往容器里追加自己的 DOM，
         //   不清理原有子节点，占位层会一直压在底图上面。
         host.innerHTML = '';
-        mapInstance = new window.AMap.Map(host, { zoom: 4, center: [105, 5], viewMode: '2D' });
+        mapInstance = new window.AMap.Map(host, {
+          zoom: 4,
+          center: [105, 5],
+          viewMode: '2D',
+          languageCode: amapLanguageCode(),
+          logoLanguage: currentLocale() === 'zh' ? 'zh' : 'en',
+        });
       }
       for (const marker of mapMarkers) mapInstance.remove(marker);
       mapMarkers = [];
@@ -622,14 +655,17 @@
         });
         marker.on('click', () => {
           // eslint-disable-next-line no-alert
-          window.alert(`${row.label}\n订单 ${fmtNumber(row.orders)} · 销量 ${fmtNumber(row.units)} · 取消 ${fmtNumber(row.cancelledOrders)} 单\n销售额 ${moneySummaryTextPlain(row)}`);
+          window.alert(mapText(
+            `${row.label}\n订单 ${fmtNumber(row.orders)} · 销量 ${fmtNumber(row.units)} · 取消 ${fmtNumber(row.cancelledOrders)} 单\n销售额 ${moneySummaryTextPlain(row)}`,
+            `${row.label}\nOrders ${fmtNumber(row.orders)} · Units ${fmtNumber(row.units)} · Cancelled ${fmtNumber(row.cancelledOrders)}\nSales ${moneySummaryTextPlain(row)}`,
+          ));
         });
         mapMarkers.push(marker);
       }
       renderMapNote(level, rows);
     } catch (error) {
       setMapUnavailable(true);
-      host.innerHTML = `<div class="orders-map-placeholder"><strong>地图加载失败</strong><span>${esc(String((error && error.message) || error))}</span></div>`;
+      host.innerHTML = `<div class="orders-map-placeholder"><strong>${mapText('地图加载失败', 'Map failed to load')}</strong><span>${esc(String((error && error.message) || error))}</span></div>`;
     }
   }
 
@@ -798,6 +834,17 @@
     $('#ordersRegionLevel')?.addEventListener('change', () => {
       if (currentRegions) renderRegions(currentRegions);
       else loadRegions();
+    });
+    // ★ 切换界面语言后重建高德实例：languageCode 只在创建地图时生效；
+    //   地区数据还在内存里，直接按新语言重绘底图与标记，不用重新请求。
+    window.addEventListener('shopee:localechange', () => {
+      if (mapInstance) {
+        try { mapInstance.destroy(); } catch (error) { /* ignore */ }
+        mapInstance = null;
+        mapMarkers = [];
+      }
+      if (currentRegions) renderRegions(currentRegions);
+      else if ($('#ordersRegionMap')) renderMap(null, []);
     });
   }
 
