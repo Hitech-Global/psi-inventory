@@ -205,11 +205,19 @@ class TikTokAccountOAuthService {
     const clientId = String(this.env.TIKTOK_ACCOUNTS_CLIENT_ID || '').trim();
     if (!clientId) return { configured: false, clientId: null, accounts: [] };
     const accounts = await this.tokenRepository.list({ clientId });
-    const enriched = await Promise.all(accounts.map(async (account) => {
+    // ★ 读展示名时可能顺手把临近过期的 access token 刷新了 ——
+    //   刷新后再读一次列表，页面才能看到最新的到期/刷新时间，
+    //   而不是把刷新前那一行旧时间显示出来。
+    const metas = await Promise.all(accounts.map(account => this._accountMeta(account.openId)));
+    let latest = accounts;
+    if (accounts.length) {
+      try { latest = await this.tokenRepository.list({ clientId }); } catch { latest = accounts; }
+    }
+    const enriched = latest.map((account, index) => {
       const scopes = Array.isArray(account.scopes)
         ? account.scopes.map(String)
         : String(account.scopes || '').split(',').map(item => item.trim()).filter(Boolean);
-      const meta = await this._accountMeta(account.openId);
+      const meta = metas[index] || { displayName: null };
       return {
         ...account,
         scopes,
@@ -217,7 +225,7 @@ class TikTokAccountOAuthService {
         // 缺哪些洞察权限由后端算好 —— 前端只负责显示，两处各算一遍迟早对不上。
         missingScopes: ACCOUNT_INSIGHT_SCOPES.filter(scope => !scopes.includes(scope)),
       };
-    }));
+    });
     return { configured: true, clientId, accountCount: enriched.length, accounts: enriched };
   }
 
