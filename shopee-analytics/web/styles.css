@@ -3531,10 +3531,24 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
 /* 状态 / 库存 / 风险标签 */
 #view-products .stock-tag,#view-products .risk-sev,#view-products .risk-tag{font-size:12.5px;padding:2px 9px}
 #view-products .risk-fact,#view-products .risk-advice{font-size:13px;line-height:1.5}
-/* KPI 汇总卡：标题 / 数字 / 说明 */
-#view-products .content-summary .kpi .label{font-size:12.5px}
-#view-products .content-summary .kpi .value{font-size:28px}
-#view-products .content-summary .kpi .kpi-sub{font-size:12px}
+/* KPI 汇总卡：标题 / 数字 / 说明
+   ★ 全局 .kpi-grid{align-items:start} 会让每张卡按自身内容高，
+     说明文字换行时单张卡被撑高（例如「库存合计」），一排方框底部不齐。
+     这里让同一行卡片等高、内部三段对齐：标题与数字同一基线，说明统一预留两行并贴底。 */
+#view-products .content-summary{align-items:stretch}
+#view-products .content-summary .kpi{
+  display:flex;flex-direction:column;min-height:112px;padding:13px 14px 12px;
+}
+#view-products .content-summary .kpi .label{
+  font-size:12.5px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+#view-products .content-summary .kpi .value{
+  font-size:28px;line-height:1.15;white-space:nowrap;
+}
+#view-products .content-summary .kpi .kpi-sub{
+  margin-top:auto;padding-top:8px;min-height:34px;font-size:11.5px;line-height:1.4;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+}
 
 /* ── 视频与直播 · 第二轮优化：筛选条 / 可排序表头 / 粘性表头与首列 / 刷新态 ── */
 #view-content .content-filters{

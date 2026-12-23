@@ -369,7 +369,7 @@
       <div class="kpi">
         <div class="label">${escapeHtml(card.label)}</div>
         <div class="value">${escapeHtml(card.value)}</div>
-        <div class="kpi-sub">${escapeHtml(card.hint)}</div>
+        <div class="kpi-sub" title="${escapeHtml(card.hint)}">${escapeHtml(card.hint)}</div>
       </div>`).join('');
     host.classList.remove('hidden');
   }
@@ -525,7 +525,7 @@
     host.innerHTML = cards.map(card => `
       <div class="kpi"><div class="label">${escapeHtml(card.label)}</div>
         <div class="value">${escapeHtml(String(card.value))}</div>
-        <div class="kpi-sub">${escapeHtml(card.hint)}</div></div>`).join('');
+        <div class="kpi-sub" title="${escapeHtml(card.hint)}">${escapeHtml(card.hint)}</div></div>`).join('');
     host.classList.remove('hidden');
   }
 
