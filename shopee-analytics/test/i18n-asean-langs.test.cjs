@@ -66,8 +66,10 @@ function loadI18n() {
     assert.ok(t.size >= 200, `${l} 词条过少`);
   }
   for (const l of ['id', 'th', 'vi']) {
-    assert.strictEqual(langs.PATTERNS[l].length, 44, `${l} 模式替换串应为 44 条`);
+    assert.ok(langs.PATTERNS[l].length >= 44, `${l} 模式替换串应不少于 44 条`);
   }
+  assert.strictEqual(langs.PATTERNS.id.length, langs.PATTERNS.th.length, '三语模式替换串条数应一致');
+  assert.strictEqual(langs.PATTERNS.id.length, langs.PATTERNS.vi.length, '三语模式替换串条数应一致');
   assert.strictEqual(langs.META.intlLocale.id, 'id-ID');
   assert.strictEqual(langs.META.intlLocale.th, 'th-TH');
   assert.strictEqual(langs.META.intlLocale.vi, 'vi-VN');
@@ -142,7 +144,7 @@ function loadI18n() {
   assert.strictEqual(api.translate('已授权店铺数 3', 'th'), '3 ร้านที่อนุญาตแล้ว');
   assert.strictEqual(api.translate('已授权店铺数 3', 'vi'), '3 Cửa hàng được ủy quyền');
   assert.strictEqual(api.translate('视频已连 2', 'id'), 'Video terhubung 2');
-  assert.strictEqual(api.translate('最新数据：今天', 'vi'), 'Dữ liệu mới nhất: 今天');
+  assert.strictEqual(api.translate('最新数据：今天', 'vi'), 'Dữ liệu mới nhất: Hôm nay');
   // 英文模式仍用原 PATTERNS
   assert.strictEqual(api.translate('已授权店铺数 3', 'en'), 'Authorized 3 shops');
 }

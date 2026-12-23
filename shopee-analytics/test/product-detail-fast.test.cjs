@@ -127,11 +127,13 @@ test('前端：详情页签懒渲染——只注入当前页签，切换时补�
   assert.match(ui, /panel\.innerHTML = detailTabHtml\.get\(tabId\)/);
 });
 
-test('i18n：zh 跳过新增子树遍历；非 zh 批量合并并丢弃自身写回记录', () => {
+test('i18n：zh 跳过新增子树遍历；非 zh 批量合并且不丢弃排队期间的合法变更', () => {
   assert.match(i18n, /const pendingAdded = new Set\(\);/);
   assert.match(i18n, /if \(locale === 'zh'\) \{\s*pendingAdded\.clear\(\);/, '中文不扫描新增节点');
   assert.match(i18n, /queueMicrotask\(flush\)/, '非中文合并到微任务批量处理');
   assert.match(i18n, /other\.contains\(node\)/, '祖先已覆盖的节点不重复扫描');
-  assert.match(i18n, /if \(observer\) observer\.takeRecords\(\);/, '丢弃翻译自身写回产生的记录');
+  // 以前 flush 末尾用 takeRecords() 吞掉「排队期间别的微任务刚改但尚未送达」的变更，
+  // 导致按钮文案恢复、异步表格刷新漏译；现在不再调用，翻译自身写回会在下一轮命中缓存成为空操作。
+  assert.doesNotMatch(i18n, /if \(observer\) observer\.takeRecords\(\);/, '不再丢弃排队期间的合法变更');
   assert.doesNotMatch(i18n, /record\.addedNodes\?\.forEach\?\.\(translateTree\)/, '旧的逐条全树遍历已移除');
 });
