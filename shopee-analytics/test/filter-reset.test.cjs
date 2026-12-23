@@ -12,6 +12,8 @@
  *   5. 订单管理（状态页签 / 搜索）
  *   6. TikTok 订单（店铺 / 日期 / 状态 / 搜索）
  *   7. TikTok 商品（店铺 / 状态 / 搜索）
+ *
+ * 「退货退款」页签已删除，不再作为独立筛选区计数。
  */
 
 const assert = require('node:assert/strict');

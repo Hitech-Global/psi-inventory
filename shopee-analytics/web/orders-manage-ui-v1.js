@@ -452,11 +452,9 @@
       const returnButton = event.target && typeof event.target.closest === 'function'
         ? event.target.closest('.order-card-returns') : null;
       if (returnButton) {
-        const filters = window.currentFilters ? window.currentFilters() : {};
-        $('#ordersReturnSearch') && ($('#ordersReturnSearch').value = returnButton.dataset.returnOrderSn || '');
-        $('#ordersReturnStatus') && ($('#ordersReturnStatus').value = '');
-        document.querySelector('[data-orders-tab="returns"]')?.click();
-        window.OrderReturns?.load(filters, { page: 1, search: returnButton.dataset.returnOrderSn || '', status: '' });
+        // 「退货退款」页签已删除，退货明细统一放在 ERP 数据页展示。
+        window.switchView?.('erp');
+        document.querySelector('#erpReturnsPanel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         return;
       }
       const button = event.target && typeof event.target.closest === 'function'
