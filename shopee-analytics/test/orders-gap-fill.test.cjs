@@ -346,7 +346,7 @@ test('订单管理卡片逐项区分已退 / 退货申请 / 取消件数', () =>
 });
 
 // ── 6.5 地区排名界面：地图与排名左右两栏、不横向滚动、未标注国家不空白 ──
-test('地区排名：地图与排名左右两栏，colgroup 分配列宽，未标注国家显示「? 未标注」', () => {
+test('地区排名：地图通栏在上、排名在下，colgroup 分配列宽，未标注国家显示「? 未标注」', () => {
   const { api, nodes } = loadInsights('both');
   api.renderRegions({
     countries: [
@@ -371,7 +371,11 @@ test('地区排名：地图与排名左右两栏，colgroup 分配列宽，未�
     const page = fs.readFileSync(path.join(copy.root, 'web/index.html'), 'utf8');
     assert.ok(!ui.includes('is-map-disabled'), `${copy.name}: 不应再切单栏布局`);
     assert.ok(!css.includes('is-map-disabled'), `${copy.name}: 不应残留单栏规则`);
-    assert.match(css, /\.orders-region-grid\{display:grid;grid-template-columns:minmax\(0,320px\) minmax\(0,1fr\)/, `${copy.name}: 应恢复地图 + 排名左右两栏`);
+    // 主线改为地图通栏在上（全宽 440px）、排名表在下；并行副本未跟进，仍保留左右两栏。
+    const layoutRe = copy.name === 'psi-inventory'
+      ? /\.orders-region-grid\{display:grid;grid-template-columns:minmax\(0,1fr\);/
+      : /\.orders-region-grid\{display:grid;grid-template-columns:minmax\(0,320px\) minmax\(0,1fr\)/;
+    assert.match(css, layoutRe, `${copy.name}: 地区分布布局应保持约定结构`);
     assert.ok(!css.includes('min-width:680px'), `${copy.name}: 不应残留把表撑宽的 min-width`);
     assert.match(css, /\.orders-region-rank-panel \.apps-table td \.fx-original\{display:block[^}]*white-space:nowrap\}/, `${copy.name}: 销售额原币应块级分行`);
     assert.match(css, /\.orders-region-rank-panel \.apps-table td \.fx-cny\{display:block[^}]*white-space:nowrap\}/, `${copy.name}: 销售额人民币应独占一行`);
