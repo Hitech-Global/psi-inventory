@@ -61,6 +61,10 @@ function createCatalogRouter({express, authenticate, catalog, stockCost, sales, 
     const q=queryFields(req,['keyword','brand','limit','offset']);
     return {keyword:q.keyword,brand:q.brand,limit:integer(q.limit),offset:integer(q.offset)};
   },(g,a)=>catalog.searchSku(g,a)));
+  if(typeof catalog.listSkuSnapshot==='function')router.all('/catalog/snapshot',endpoint('list_sku_snapshot',req=>{
+    const q=queryFields(req,['brand','after','limit']);
+    return {brand:q.brand,after:q.after,limit:integer(q.limit)};
+  },(g,a)=>catalog.listSkuSnapshot(g,a)));
   router.all('/skus/:sku_code',endpoint('get_sku_detail',req=>{
     const q=queryFields(req,['brand']);
     return {sku_code:req.params.sku_code,brand:q.brand};
