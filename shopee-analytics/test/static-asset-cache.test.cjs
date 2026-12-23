@@ -10,9 +10,9 @@
  *
  * ★ 为什么可以放心开长缓存
  *   index.html 里的静态资源引用已经带版本号 `?v=<assetVersion>`，
- *   而 assetVersion = Date.now().toString(36) —— 每次服务器启动都变。
- *   文件内容变了 ⇒ 进程重启了 ⇒ 版本号变了 ⇒ URL 变了 ⇒ 浏览器必然重新下载。
- *   URL 没变就说明文件没变，缓存命中是对的。
+ *   而 assetVersion = web/ 目录内容哈希 —— 内容变，版本号才变。
+ *   文件内容变了 ⇒ 哈希变了 ⇒ URL 变了 ⇒ 浏览器必然重新下载。
+ *   URL 没变就说明文件没变，缓存命中是对的；纯后端重启也不会浪费缓存。
  *
  * ★ 但 HTML 页面**不能**长缓存
  *   about/privacy/login/connections 这些页面不带版本号，
@@ -43,8 +43,8 @@ function testSourceContract() {
     "express.static 的 setHeaders 不能覆盖中间件已设的头 —— 否则长缓存会被 no-cache 覆盖掉",
   );
   assert.ok(
-    /assetVersion = Date\.now\(\)\.toString\(36\)/.test(src),
-    'assetVersion 必须每次启动都变 —— 这是长缓存安全的前提（内容变了 URL 就会变）',
+    /assetVersion = computeAssetVersion\(webDir\)/.test(src),
+    'assetVersion 必须由 web/ 内容哈希决定 —— 内容变了 URL 就会变，纯后端重启则保留缓存',
   );
 }
 

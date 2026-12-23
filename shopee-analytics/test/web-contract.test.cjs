@@ -109,7 +109,7 @@ assert(app.includes('可受控验证'), 'SKU race must render controlled-scale e
 assert(app.includes('STRUCTURAL ACTION GATES'), 'campaign analysis must render structural action gates');
 assert(app.includes('当前阻断'), 'structural action gate must explain blocked actions');
 assert(app.includes("$('#maturityBox').innerHTML"), 'campaign analysis must render maturity evidence');
-assert(server.includes('const assetVersion = Date.now().toString(36);'), 'frontend assets must receive a per-runtime cache-busting version');
+assert(server.includes('const assetVersion = computeAssetVersion(webDir);'), 'frontend assets must receive a content-hash cache-busting version');
 assert(server.includes("maxAge: 0"), 'static web assets must not retain a blind max-age cache');
 assert(server.includes("res.set('Cache-Control', 'no-cache')"), 'static web assets must revalidate with ETag after deploy');
 assert(server.includes('?v=${assetVersion}'), 'runtime HTML must reference versioned frontend assets');
