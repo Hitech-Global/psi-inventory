@@ -220,19 +220,46 @@ function initDates() {
   $('#startDate').value = dateDaysAgo(7);
 }
 
-async function json(url) {
-  const response = await fetch(url, { headers: { accept: 'application/json' } });
-  const payload = await response.json().catch(() => ({}));
-  if (response.status === 401 && payload.error === 'AUTH_REQUIRED') {
-    location.href = `/login?return=${encodeURIComponent(location.pathname + location.search + location.hash)}`;
-    throw new Error('AUTH_REQUIRED');
+async function json(url, options = {}) {
+  const attempts = Math.max(1, Math.floor(Number(options.attempts) || 1));
+  const retryDelays = Array.isArray(options.retryDelaysMs) ? options.retryDelaysMs : [400, 1000, 2000];
+  let lastError = null;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      const response = await fetch(url, { headers: { accept: 'application/json' } });
+      // ★ 隧道抖动时响应可能在半路断掉：response.json() 失败以前被吞成 {}，
+      //   页面于是把「没收到数据」渲染成 0 / 空态，看起来像数据丢了。
+      //   这里读到完整文本后再解析，截断的响应明确当作瞬时错误重试。
+      const text = await response.text();
+      let payload = {};
+      if (text) {
+        try {
+          payload = JSON.parse(text);
+        } catch (parseError) {
+          const error = new Error(`响应不完整（已收到 ${text.length} 字符）`);
+          error.code = 'TRANSIENT_RESPONSE';
+          throw error;
+        }
+      }
+      if (!payload || typeof payload !== 'object') payload = {};
+      if (response.status === 401 && payload.error === 'AUTH_REQUIRED') {
+        location.href = `/login?return=${encodeURIComponent(location.pathname + location.search + location.hash)}`;
+        throw new Error('AUTH_REQUIRED');
+      }
+      if (!response.ok) {
+        const error = new Error(payload.message || `HTTP ${response.status}`);
+        error.status = response.status;
+        throw error;
+      }
+      return window.ShopeeCurrency?.hydrate(payload) || payload;
+    } catch (error) {
+      lastError = error;
+      if (attempt >= attempts || !isTransientGatewayError(error)) throw error;
+      const delay = retryDelays[Math.min(attempt - 1, retryDelays.length - 1)] || 500;
+      await new Promise(resolve => setTimeout(resolve, delay));
+    }
   }
-  if (!response.ok) {
-    const error = new Error(payload.message || `HTTP ${response.status}`);
-    error.status = response.status;
-    throw error;
-  }
-  return window.ShopeeCurrency?.hydrate(payload) || payload;
+  throw lastError;
 }
 
 /**
@@ -240,13 +267,15 @@ async function json(url) {
  * 以及浏览器报告的网络错误。这类错误过一会儿就能恢复，不是业务失败。
  */
 function isTransientGatewayError(error) {
+  if (error && error.code === 'TRANSIENT_RESPONSE') return true;
   const status = Number(error && error.status);
   if (status === 502 || status === 503 || status === 504) return true;
   const message = String((error && error.message) || '');
   if (/^(HTTP )?50[234]$/i.test(message)) return true;
   if (/UPSTREAM_UNAVAILABLE|Bad Gateway|Service Unavailable|Gateway Time-?out/i.test(message)) return true;
-  // fetch 本身的网络错误：Chrome "Failed to fetch"、Safari "Load failed"、Firefox "NetworkError"
-  if (/Failed to fetch|Load failed|NetworkError|network error|network connection was lost/i.test(message)) return true;
+  // fetch 本身的网络错误与读流的截断错误：
+  // Chrome "Failed to fetch"、Safari "Load failed"、Firefox "NetworkError"、undici "terminated"
+  if (/Failed to fetch|Load failed|NetworkError|network error|network connection was lost|terminated|ERR_CONTENT_LENGTH_MISMATCH|body stream/i.test(message)) return true;
   return false;
 }
 
@@ -1087,11 +1116,29 @@ async function loadShopContent() {
     refreshBtn.classList.add('is-loading');
     refreshBtn.setAttribute('aria-busy', 'true');
   }
+  const requestOptions = { attempts: 5, retryDelaysMs: [300, 800, 2000, 4000] };
+  const tab = window.ShopeeShopContent?.currentTab?.() || 'video';
+  const urlFor = section => {
+    const scoped = new URLSearchParams(params);
+    if (section) scoped.set('section', section);
+    const scopedQuery = scoped.toString();
+    return `/api/shopee-analytics/shop-content${scopedQuery ? `?${scopedQuery}` : ''}`;
+  };
   try {
-    const data = await json(`/api/shopee-analytics/shop-content${query ? `?${query}` : ''}`);
-    // 连点刷新时只让最后一次请求的结果落地，旧响应不能盖掉新数据。
+    // ★ 先只取当前页签的小数据集：整包（含联盟营销上万行）近 10MB，
+    //   隧道一抖就被截断，短小请求先落地，当前页签就不会因整包失败而空白。
+    const scoped = await json(urlFor(tab), requestOptions);
     if (seq !== shopContentRequestSeq) return;
-    window.ShopeeShopContent?.render(data);
+    window.ShopeeShopContent?.render(scoped);
+    // 再补全其余页签；失败只保留当前页签数据，不清空已显示内容。
+    try {
+      const data = await json(urlFor(null), requestOptions);
+      // 连点刷新时只让最后一次请求的结果落地，旧响应不能盖掉新数据。
+      if (seq !== shopContentRequestSeq) return;
+      window.ShopeeShopContent?.render(data);
+    } catch (error) {
+      console.warn('shop-content 全量数据读取失败，保留当前页签数据：', error && error.message ? error.message : error);
+    }
   } finally {
     if (seq === shopContentRequestSeq && refreshBtn) {
       refreshBtn.disabled = false;

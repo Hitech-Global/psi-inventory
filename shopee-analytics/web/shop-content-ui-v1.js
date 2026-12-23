@@ -3522,6 +3522,7 @@
   }
 
   window.ShopeeShopContent = { render, exportCsv, switchTab, openPartnerHistory, closePartnerHistory };
+  window.ShopeeShopContent.currentTab = () => activeTab;
   window.ShopeeShopContent.loadConversions = loadConversions;
   window.ShopeeShopContent.loadValidationReport = loadValidationReport;
   window.ShopeeShopContent.openValidationReport = openValidationReport;

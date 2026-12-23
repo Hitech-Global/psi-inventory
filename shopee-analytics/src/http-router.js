@@ -2884,10 +2884,18 @@ function createShopeeAnalyticsRouter({
       }
       const requested = Number(req.query.limit) > 0 ? Number(req.query.limit) : 0;
       const limitFor = (fallback, cap) => Math.min(requested || fallback, cap);
+      // ★ 整包（联盟营销上万行）近 10MB：隧道一抖，响应在半路被截断，整页就空白。
+      //   允许按当前页签只取需要的数据集（section=video|live|affiliate）；
+      //   不传或未知值仍返回全量，保持对旧调用方的兼容。
+      const sectionRaw = String(req.query.section || '').trim().toLowerCase();
+      const section = ['video', 'live', 'affiliate'].includes(sectionRaw) ? sectionRaw : '';
+      const videoWanted = !section || section === 'video';
+      const liveWanted = !section || section === 'live';
+      const affiliateWanted = !section || section === 'affiliate';
       // ★ 每张表的条数上限给足，页面在前端翻页；真不够时接口会带回 total 让页面明说被截断。
-      const optionalList = (method, args) => (typeof queryRepository[method] === 'function'
-        ? queryRepository[method](args)
-        : Promise.resolve([]));
+      const optionalList = (method, args) => (!affiliateWanted || typeof queryRepository[method] !== 'function'
+        ? Promise.resolve([])
+        : queryRepository[method](args));
       const [videos, videoDaily, sessions, shopLivestreamDaily, affiliateDaily,
         affiliateContent, affiliatePartners, affiliateConversions, coverage, affiliateContentSnapshot,
         affiliateUpdateTimes, affiliateCampaignMetrics, affiliateOpenCampaignPerformance,
@@ -2895,24 +2903,25 @@ function createShopeeAnalyticsRouter({
         affiliateTargetedCampaigns, affiliateTargetedCampaignItems, affiliateTargetedCampaignAffiliates,
         affiliateShopSettings, affiliateOpenCampaignNotAddedProducts, affiliateTargetedCampaignAddableProducts,
         affiliateAffiliateProfiles, affiliateOptimizationSuggestions, affiliateProductSuggestedRates] = await Promise.all([
-        queryRepository.listVideoPerformance({ shopIds: allowed, limit: limitFor(1000, 3000), startDate, endDate }),
-        queryRepository.listVideoDaily({ shopIds: allowed, limit: limitFor(1000, 3000), startDate, endDate }),
-        queryRepository.listLivestreamSessions({ shopIds: allowed, limit: limitFor(1000, 3000), startDate, endDate }),
-        queryRepository.listShopLivestreamDaily({ shopIds: allowed, limit: limitFor(1000, 3000), startDate, endDate }),
-        queryRepository.listAffiliateDaily({ shopIds: allowed, limit: limitFor(2000, 5000), startDate, endDate }),
+        videoWanted ? queryRepository.listVideoPerformance({ shopIds: allowed, limit: limitFor(1000, 3000), startDate, endDate }) : Promise.resolve([]),
+        videoWanted ? queryRepository.listVideoDaily({ shopIds: allowed, limit: limitFor(1000, 3000), startDate, endDate }) : Promise.resolve([]),
+        liveWanted ? queryRepository.listLivestreamSessions({ shopIds: allowed, limit: limitFor(1000, 3000), startDate, endDate }) : Promise.resolve([]),
+        liveWanted ? queryRepository.listShopLivestreamDaily({ shopIds: allowed, limit: limitFor(1000, 3000), startDate, endDate }) : Promise.resolve([]),
+        affiliateWanted ? queryRepository.listAffiliateDaily({ shopIds: allowed, limit: limitFor(2000, 5000), startDate, endDate }) : Promise.resolve([]),
         // ★ 联盟营销的逐条明细：每条内容、每个达人各一张。
-        queryRepository.listAffiliateContent({ shopIds: allowed, limit: limitFor(2000, 5000), startDate, endDate }),
-        queryRepository.listAffiliatePartners({ shopIds: allowed, limit: limitFor(5000, 10000), startDate, endDate }),
+        affiliateWanted ? queryRepository.listAffiliateContent({ shopIds: allowed, limit: limitFor(2000, 5000), startDate, endDate }) : Promise.resolve([]),
+        affiliateWanted ? queryRepository.listAffiliatePartners({ shopIds: allowed, limit: limitFor(5000, 10000), startDate, endDate }) : Promise.resolve([]),
         // ★ 联盟营销订单级转化明细：先带第一页（20 笔），更多页 / 搜索走
         //   /shop-content/affiliate-conversions 服务端分页接口。
-        typeof queryRepository.listAffiliateConversions === 'function'
-          ? queryRepository.listAffiliateConversions({ shopIds: allowed, startDate, endDate, limit: 20, offset: 0 })
-          : Promise.resolve({ rows: [], total: 0 }),
+        !affiliateWanted ? Promise.resolve({ rows: [], total: 0 })
+          : typeof queryRepository.listAffiliateConversions === 'function'
+            ? queryRepository.listAffiliateConversions({ shopIds: allowed, startDate, endDate, limit: 20, offset: 0 })
+            : Promise.resolve({ rows: [], total: 0 }),
         // ★ 不受日期筛选影响的库内日期覆盖 —— 当前区间为空时用来解释「数据没丢，只是不在这几天」。
         queryRepository.getShopContentCoverage({ shopIds: allowed }),
         // ★ 内容播放的去重口径：同一条内容的 views 跨天是同一个快照，
         //   按天相加会重复计，所以由库里按内容取最新一天再合计。
-        typeof queryRepository.getAffiliateContentSnapshot === 'function'
+        affiliateWanted && typeof queryRepository.getAffiliateContentSnapshot === 'function'
           ? queryRepository.getAffiliateContentSnapshot({ shopIds: allowed, startDate, endDate })
           : Promise.resolve(null),
         // ★ AMS 其余官方接口的数据：活动表现、开放推广商品、结算账单、平台更新时间。
