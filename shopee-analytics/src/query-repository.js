@@ -68,6 +68,9 @@ function settingRawDetails(rawJson) {
     discoveryAdLocations,
     selectedKeywordCount: selectedKeywords.length,
     targetRoasFromAuto: num(auto.roas_target),
+    itemIds: (Array.isArray(common.item_id_list) ? common.item_id_list : [])
+      .map(value => Number(value)).filter(Number.isSafeInteger),
+    adType: common.ad_type == null ? null : String(common.ad_type),
   };
 }
 
@@ -1764,50 +1767,54 @@ class ShopeeQueryRepository {
           AND (to_timestamp(o.create_time) AT TIME ZONE $4)::date BETWEEN $2 AND $3
           ${filterClause}`;
 
-    const rows = await this.pool.query(
-      `${columns} ${where} ORDER BY o.create_time DESC
-        LIMIT $${filterParams.length + 1} OFFSET $${filterParams.length + 2}`,
-      pageParams,
-    );
-    const total = await this.pool.query(
-      `SELECT COUNT(*)::int AS n ${where}`,
-      filterParams,
-    );
-    // 状态计数：不受 status 筛选影响，但受搜索词与当前售后筛选影响。
+    // 一次分组统计同时得到各状态数量与售后数量，避免重复扫描订单表。
+    // 状态计数不受当前状态筛选影响；售后计数不受当前售后筛选影响。
     const countParams = [...base];
-    const countClause = buildExtra(countParams, { withStatus: false, withQuery: true, withReturnFilter: true });
-    const counts = await this.pool.query(
-      `SELECT o.order_status AS status, COUNT(*)::int AS n
-         FROM shopee_orders o
+    const countClause = buildExtra(countParams, { withStatus: false, withQuery: true, withReturnFilter: false });
+    const countWhere = `FROM shopee_orders o
         WHERE o.shop_id = ANY($1::bigint[])
           AND (to_timestamp(o.create_time) AT TIME ZONE $4)::date BETWEEN $2 AND $3
-          ${countClause}
-        GROUP BY o.order_status
-        ORDER BY n DESC`,
-      countParams,
-    );
-    // 售后筛选计数：不受订单状态与当前售后筛选影响，只受顶部范围和搜索词影响。
-    const returnCountParams = [...base];
-    const returnCountClause = buildExtra(returnCountParams, { withStatus: false, withQuery: true, withReturnFilter: false });
-    const returnCounts = await this.pool.query(
-      `SELECT COUNT(*)::int AS all_count,
-              COUNT(*) FILTER (WHERE ${returnExists})::int AS with_returns,
-              COUNT(*) FILTER (WHERE NOT ${returnExists})::int AS without_returns
-         FROM shopee_orders o
-        WHERE o.shop_id = ANY($1::bigint[])
-          AND (to_timestamp(o.create_time) AT TIME ZONE $4)::date BETWEEN $2 AND $3
-          ${returnCountClause}`,
-      returnCountParams,
-    );
-    const rc = returnCounts.rows[0] || {};
+          ${countClause}`;
+    countParams.push(status || null, returnFilter || 'all');
+    const statusParam = countParams.length - 1;
+    const returnParam = countParams.length;
+    const [rows, counts] = await Promise.all([
+      this.pool.query(
+        `${columns} ${where} ORDER BY o.create_time DESC
+          LIMIT $${filterParams.length + 1} OFFSET $${filterParams.length + 2}`,
+        pageParams,
+      ),
+      this.pool.query(
+        `WITH scoped AS MATERIALIZED (
+           SELECT o.order_status, ${returnExists} AS has_return ${countWhere}
+         ), filtered AS (
+           SELECT * FROM scoped
+            WHERE ($${statusParam}::text IS NULL OR order_status = $${statusParam})
+              AND ($${returnParam}::text <> 'with_returns' OR has_return)
+              AND ($${returnParam}::text <> 'without_returns' OR NOT has_return)
+         ), status_counts AS (
+           SELECT order_status AS status, COUNT(*)::int AS n FROM filtered GROUP BY order_status
+         )
+         SELECT COALESCE(json_agg(row_to_json(s) ORDER BY s.n DESC), '[]'::json) AS statuses,
+                (SELECT COUNT(*)::int FROM filtered) AS total,
+                (SELECT COUNT(*)::int FROM scoped) AS all_count,
+                (SELECT COUNT(*)::int FROM scoped WHERE has_return) AS with_returns,
+                (SELECT COUNT(*)::int FROM scoped WHERE NOT has_return) AS without_returns
+           FROM status_counts s`,
+        countParams,
+      ),
+    ]);
+    const summary = counts.rows[0] || {};
+    const statusCounts = (Array.isArray(summary.statuses) ? summary.statuses : [])
+      .map(row => ({ status: row.status, count: Number(row.n) || 0 }));
     return {
       rows: rows.rows,
-      total: Number((total.rows[0] || {}).n) || 0,
-      statusCounts: counts.rows.map(row => ({ status: row.status, count: Number(row.n) || 0 })),
+      total: Number(summary.total) || 0,
+      statusCounts,
       returnCounts: {
-        all: Number(rc.all_count) || 0,
-        withReturns: Number(rc.with_returns) || 0,
-        withoutReturns: Number(rc.without_returns) || 0,
+        all: Number(summary.all_count) || 0,
+        withReturns: Number(summary.with_returns) || 0,
+        withoutReturns: Number(summary.without_returns) || 0,
       },
     };
   }
@@ -2357,6 +2364,9 @@ class ShopeeQueryRepository {
         enhancedCpc: details.enhancedCpc,
         selectedKeywordCount: details.selectedKeywordCount,
         discoveryAdLocationCount: details.discoveryAdLocations.length,
+        itemIds: details.itemIds,
+        adType: details.adType,
+        raw: row.raw_json || {},
       };
     });
     // 时间正序比较，给每条变化标出「改了什么」。
@@ -2599,6 +2609,148 @@ class ShopeeQueryRepository {
     });
   }
 
+  async listCampaignItemPerformance({ shopId, campaignId, startDate, endDate }) {
+    const result = await this.pool.query(
+      `SELECT d.item_id,d.event_date::text AS event_date,d.impressions,d.clicks,d.expense,
+              d.broad_gmv,d.broad_orders,d.broad_units,d.direct_gmv,d.direct_orders,d.direct_units,
+              d.direct_roas,d.raw_json,d.synced_at,
+              p.item_name,p.item_sku,p.image_urls,s.region AS shop_region
+       FROM shopee_ad_item_daily d
+       LEFT JOIN shopee_products p ON p.shop_id=d.shop_id AND p.item_id=d.item_id
+       LEFT JOIN shopee_shops s ON s.shop_id=d.shop_id
+       WHERE d.shop_id=$1 AND d.campaign_id=$2 AND d.event_date BETWEEN $3 AND $4
+       ORDER BY d.item_id,d.event_date ASC`,
+      [shopId, campaignId, startDate, endDate],
+    );
+    const grouped = new Map();
+    for (const row of result.rows) {
+      const itemId = Number(row.item_id);
+      if (!grouped.has(itemId)) {
+        grouped.set(itemId, {
+          itemId,
+          itemName: row.item_name || null,
+          itemSku: row.item_sku || null,
+          ...productMediaFields({ region: row.shop_region, shopId, itemId, imageUrls: row.image_urls }),
+          daily: [],
+        });
+      }
+      const report = row.raw_json && typeof row.raw_json === 'object' && row.raw_json.report && typeof row.raw_json.report === 'object'
+        ? row.raw_json.report
+        : {};
+      const sourceNumber = (...keys) => {
+        for (const key of keys) {
+          if (report[key] !== null && report[key] !== undefined && report[key] !== '') {
+            const value = Number(report[key]);
+            if (Number.isFinite(value)) return value;
+          }
+        }
+        return null;
+      };
+      const directRoas = row.direct_roas == null ? sourceNumber('direct_roi', 'direct_roas') : Number(row.direct_roas);
+      const directAcos = sourceNumber('direct_cir', 'direct_acos');
+      const broadAcos = sourceNumber('broad_cir', 'broad_acos');
+      const sourceCpc = sourceNumber('cpc');
+      const sourceCpdc = sourceNumber('cpdc');
+      const impressions = Number(row.impressions || 0);
+      const clicks = Number(row.clicks || 0);
+      const expense = row.expense == null ? null : Number(row.expense);
+      grouped.get(itemId).daily.push({
+        eventDate: row.event_date,
+        impressions,
+        clicks,
+        expense,
+        broadGmv: row.broad_gmv == null ? null : Number(row.broad_gmv),
+        broadOrders: Number(row.broad_orders || 0),
+        broadUnits: Number(row.broad_units || 0),
+        directGmv: row.direct_gmv == null ? null : Number(row.direct_gmv),
+        directOrders: Number(row.direct_orders || 0),
+        directUnits: Number(row.direct_units || 0),
+        ctr: sourceNumber('ctr') ?? (impressions ? clicks / impressions : 0),
+        broadCvr: sourceNumber('cr', 'broad_cvr') ?? (clicks ? Number(row.broad_orders || 0) / clicks : 0),
+        directCvr: sourceNumber('direct_cr', 'direct_cvr') ?? (clicks ? Number(row.direct_orders || 0) / clicks : 0),
+        cpc: expense != null && clicks ? expense / clicks : null,
+        sourceCostPerConversion: sourceCpc == null ? null : sourceCpc / 100000,
+        sourceCostPerDirectConversion: sourceCpdc == null ? null : sourceCpdc / 100000,
+        costPerConversion: sourceCpc == null ? (expense != null && Number(row.broad_orders || 0) ? expense / Number(row.broad_orders) : null) : sourceCpc / 100000,
+        costPerDirectConversion: sourceCpdc == null ? (expense != null && Number(row.direct_orders || 0) ? expense / Number(row.direct_orders) : null) : sourceCpdc / 100000,
+        broadRoas: sourceNumber('broad_roi', 'broad_roas'),
+        directRoas,
+        broadAcos,
+        directAcos,
+        source: report,
+        syncedAt: row.synced_at,
+      });
+    }
+    return Array.from(grouped.values()).map(item => {
+      const totals = item.daily.reduce((acc, row) => {
+        for (const key of ['impressions','clicks','expense','broadGmv','broadOrders','broadUnits','directOrders','directUnits']) {
+          acc[key] += Number(row[key] || 0);
+        }
+        if (row.directGmv !== null) acc.directGmv += Number(row.directGmv);
+        else acc.directGmvAvailable = false;
+        return acc;
+      }, { impressions:0, clicks:0, expense:0, broadGmv:0, broadOrders:0, broadUnits:0, directGmv:0, directOrders:0, directUnits:0, directGmvAvailable:true });
+      // Item API does not return Direct GMV. Aggregate source Direct ROAS exactly as an
+      // expense-weighted harmonic ratio; Direct GMV itself remains unavailable.
+      const directRoasCoverage = item.daily.reduce((acc, row) => {
+        if (Number(row.expense || 0) <= 0) return acc;
+        acc.expense += Number(row.expense);
+        if (row.directRoas === null || row.directRoas === undefined || Number(row.directRoas) < 0) acc.complete = false;
+        else acc.attributedGmv += Number(row.expense) * Number(row.directRoas);
+        return acc;
+      }, { expense: 0, attributedGmv: 0, complete: true });
+      const directRoas = directRoasCoverage.complete && directRoasCoverage.expense > 0
+        ? directRoasCoverage.attributedGmv / directRoasCoverage.expense
+        : null;
+      const directAcos = directRoas && directRoas > 0 ? 1 / directRoas : null;
+      const sourceCosts = item.daily.reduce((acc, row) => {
+        if (row.costPerConversion !== null && row.costPerConversion !== undefined) {
+          acc.broadCost += Number(row.costPerConversion) * Number(row.broadOrders || 0);
+          acc.broadComplete = acc.broadComplete && Number(row.broadOrders || 0) > 0;
+        } else if (Number(row.broadOrders || 0) > 0) acc.broadComplete = false;
+        if (row.costPerDirectConversion !== null && row.costPerDirectConversion !== undefined) {
+          acc.directCost += Number(row.costPerDirectConversion) * Number(row.directOrders || 0);
+          acc.directComplete = acc.directComplete && Number(row.directOrders || 0) > 0;
+        } else if (Number(row.directOrders || 0) > 0) acc.directComplete = false;
+        return acc;
+      }, { broadCost: 0, directCost: 0, broadComplete: true, directComplete: true });
+      const costPerConversion = sourceCosts.broadComplete && totals.broadOrders
+        ? sourceCosts.broadCost / totals.broadOrders
+        : (totals.broadOrders ? totals.expense / totals.broadOrders : null);
+      const costPerDirectConversion = sourceCosts.directComplete && totals.directOrders
+        ? sourceCosts.directCost / totals.directOrders
+        : (totals.directOrders ? totals.expense / totals.directOrders : null);
+      const preciseBroadExpense = sourceCosts.broadComplete && totals.broadOrders ? sourceCosts.broadCost : totals.expense;
+      return {
+        itemId: item.itemId,
+        itemName: item.itemName,
+        itemSku: item.itemSku,
+        imageUrl: item.imageUrl,
+        imageUrls: item.imageUrls,
+        productUrl: item.productUrl,
+        days: item.daily.length,
+        firstEventDate: item.daily[0]?.eventDate || null,
+        lastEventDate: item.daily[item.daily.length - 1]?.eventDate || null,
+        lastSyncedAt: item.daily[item.daily.length - 1]?.syncedAt || null,
+        ...totals,
+        directGmv: totals.directGmvAvailable ? totals.directGmv : null,
+        ctr: totals.impressions ? totals.clicks / totals.impressions : 0,
+        broadCvr: totals.clicks ? totals.broadOrders / totals.clicks : 0,
+        directCvr: totals.clicks ? totals.directOrders / totals.clicks : 0,
+        cpc: totals.clicks ? totals.expense / totals.clicks : null,
+        costPerConversion,
+        costPerDirectConversion,
+        broadRoas: totals.expense ? totals.broadGmv / totals.expense : null,
+        broadAcos: totals.broadGmv ? preciseBroadExpense / totals.broadGmv : null,
+        directRoas,
+        directAcos,
+        directRoasAggregation: directRoas === null ? null : 'EXPENSE_WEIGHTED_SOURCE_ROAS',
+        directGmvAvailable: totals.directGmvAvailable,
+        daily: item.daily,
+      };
+    }).sort((a, b) => b.expense - a.expense || a.itemId - b.itemId);
+  }
+
   async getLatestCampaignSetting({ shopId, campaignId }) {
     const result = await this.pool.query(
       `SELECT status,bidding_method,campaign_budget,target_roas,observed_at,raw_json
@@ -2625,6 +2777,8 @@ class ShopeeQueryRepository {
       selectedKeywords: details.selectedKeywords,
       discoveryAdLocations: details.discoveryAdLocations,
       selectedKeywordCount: details.selectedKeywordCount,
+      itemIds: details.itemIds,
+      adType: details.adType,
     };
   }
 

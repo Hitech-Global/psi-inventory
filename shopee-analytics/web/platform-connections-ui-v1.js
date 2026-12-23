@@ -28,7 +28,26 @@
   // ★ 上一次读到的店铺 / 连接 / 状态 ——
   //   搜索与品牌筛选直接在本地重画，不再每敲一个字就重新请求接口。
   let lastShopeeData = null;
+  let lastShopeeSummary = null;
+  const SHOPEE_CACHE_KEY = 'platformShopeeBindingsSnapshot.v1';
   let searchTimer = 0;
+
+  // 只缓存授权状态与店铺展示数据，不缓存 Token；仅当前标签页可读。
+  // 页面刷新后遇到瞬时 502，也能先展示上次成功数据并明确标记读取失败。
+  function rememberShopeeData(data) {
+    lastShopeeData = data;
+    try { sessionStorage.setItem(SHOPEE_CACHE_KEY, JSON.stringify(data)); } catch (error) { /* storage may be unavailable */ }
+  }
+  function restoreShopeeData() {
+    if (lastShopeeData) return lastShopeeData;
+    try {
+      const cached = JSON.parse(sessionStorage.getItem(SHOPEE_CACHE_KEY) || 'null');
+      if (cached && Array.isArray(cached.shops) && Array.isArray(cached.connections) && Array.isArray(cached.statuses)) {
+        lastShopeeData = cached;
+      }
+    } catch (error) { /* invalid or unavailable cache is ignored */ }
+    return lastShopeeData;
+  }
   let applicationCategoriesByBackend = {};
   let applicationPartnerIds = {};
   // ★ 哪些应用授权了也拿不到数 ——
@@ -356,6 +375,9 @@ const TEXT = {
       advancedNote: '应用目录 · 回调域名 · 说明（一般不用看）',
       refreshing: '刷新中…',
       refreshedAt: ({ time }) => `刷新于 ${time}`,
+      refreshFailed: '刷新失败，已保留上次成功数据',
+      refreshPartial: '部分状态刷新失败，已保留上次成功数据',
+      refreshFailedNoData: '刷新失败，请稍后重试',
       shopGap: ({ count }) => `缺 ${count} 项`,
       groupsTitle: '这些应用的数据从哪来',
       // ★ 应用目录 ——
@@ -553,6 +575,9 @@ const TEXT = {
       advancedNote: 'Application catalogue · redirect domain · notes',
       refreshing: 'Refreshing…',
       refreshedAt: ({ time }) => `Refreshed at ${time}`,
+      refreshFailed: 'Refresh failed; showing the last successful data',
+      refreshPartial: 'Some statuses failed to refresh; showing the last successful data',
+      refreshFailedNoData: 'Refresh failed; please try again shortly',
       shopGap: ({ count }) => `${count} missing`,
       groupsTitle: 'Where the data comes from',
       catalogueTitle: 'Application catalogue',
@@ -1065,6 +1090,13 @@ const TEXT = {
     return payload;
   }
 
+  function setRefreshHint(message, failed) {
+    const hint = document.getElementById('platformRefreshHint');
+    if (!hint) return;
+    hint.textContent = message || '';
+    hint.classList.toggle('is-error', Boolean(failed));
+  }
+
   /**
    * The window itself.
    */
@@ -1357,9 +1389,10 @@ const TEXT = {
     const state = document.getElementById('platformShopeeState');
     setState(state, 'off', t('checking'));
     try {
-      const payload = await request(`${API}/shops`).catch(() => null);
+      const payload = await request(`${API}/shops`);
       const shops = payload && Array.isArray(payload.shops) ? payload.shops : [];
       const configured = shops.length > 0;
+      lastShopeeSummary = { shops, configured };
       setState(state, configured ? 'ready' : 'pending', configured ? t('ready') : t('pending'));
       // ★ 这一块原来写的是「ADS / STORE_OPS / ERP / BRAND_PORTAL」——
       //   那是**系统内部的角色代号**，读者在后台 App List 上找不到它们，
@@ -1374,9 +1407,22 @@ const TEXT = {
       ]);
       const note = document.getElementById('platformShopeeNote');
       if (note) note.textContent = t('shopeeNote');
+      return true;
     } catch (error) {
+      // ★ 502 / 网络抖动只说明「这次没读到」，不等于店铺或授权没了。
+      //   已经读到过数据就保留原样，绝不能把一次失败画成「未授权」。
+      if (lastShopeeSummary) {
+        const { shops, configured } = lastShopeeSummary;
+        setState(state, configured ? 'ready' : 'pending', configured ? t('ready') : t('pending'));
+        renderRows(document.getElementById('platformShopeeDetail'), [
+          [t('shops'), configured ? String(shops.length) : t('none')],
+          [t('credential'), configured ? t('credentialReady') : t('notConfigured')],
+        ]);
+        return false;
+      }
       setState(state, 'error', t('error'));
       renderRows(document.getElementById('platformShopeeDetail'), [[t('token'), error.message]]);
+      return false;
     }
   }
 
@@ -1469,9 +1515,15 @@ const TEXT = {
       renderBusinessStatus(marketingStatus, config, 'platformMarketingState', 'platformMarketingDetail');
       renderBusinessStatus(accountStatus, config, 'platformAccountState', 'platformAccountDetail');
       if (config) renderTiktokConfig(config);
+      return true;
     } catch (error) {
       setState(state, 'error', t('error'));
-      renderRows(document.getElementById('platformTiktokDetail'), [[t('token'), error.message]]);
+      // ★ 店铺表可能已经是上次读到的真实绑定；状态失败时保留它。
+      const shopHost = document.getElementById('platformTiktokApps');
+      if (!shopHost || !shopHost.querySelector('table')) {
+        renderRows(document.getElementById('platformTiktokDetail'), [[t('token'), error.message]]);
+      }
+      return false;
     }
   }
 
@@ -2618,15 +2670,24 @@ const TEXT = {
 
   async function loadShopeeApps() {
     const host = document.querySelector('#platformShopeeApps');
-    if (!host) return;
+    if (!host) return true;
+    restoreShopeeData();
     let shops = [];
     let connections = [];
+    let statuses = [];
+    let degraded = false;
     try {
       const payload = await request('/api/shopee-analytics/shops?include_inactive=1');
       shops = Array.isArray(payload && payload.shops) ? payload.shops : [];
     } catch (error) {
-      host.innerHTML = `<p class="apps-empty">${esc(String(error.message || error))}</p>`;
-      return;
+      // ★ 页面已经显示过真实绑定时就重画缓存，不再把整块替换成 HTTP 502。
+      if (lastShopeeData) {
+        renderShopeeApps(lastShopeeData.statuses, lastShopeeData.shops, lastShopeeData.connections);
+        setRefreshHint(t('refreshFailed'), true);
+        return false;
+      }
+      host.innerHTML = `<p class="apps-empty">${esc(t('refreshFailedNoData'))}</p>`;
+      return false;
     }
     // ★ ERP、Brand Portal、视频、直播这四种连接的状态在另一个接口里 ——
     //   现在和五种应用角色合成一张表，那个接口也得读。
@@ -2651,11 +2712,17 @@ const TEXT = {
         callbackDomains = { ...callbackDomains, ...(named.callbackDomains || {}) };
       }
     } catch (error) {
-      connections = [];
+      // ★ 没有缓存时不能把「读取失败」误画成每一项都「未授权」。
+      if (!lastShopeeData) {
+        host.innerHTML = `<p class="apps-empty">${esc(t('refreshFailedNoData'))}</p>`;
+        return false;
+      }
+      connections = lastShopeeData.connections;
+      degraded = true;
     }
     if (!shops.length) {
       host.innerHTML = `<p class="apps-empty">${esc(t('empty'))}</p>`;
-      return;
+      return true;
     }
     // ★ 这一段以前是把整个区块**覆盖**掉 ——
     //   于是模板里的筛选按钮、能力分组、回调域名与两条提示
@@ -2680,13 +2747,17 @@ const TEXT = {
         filterBox.dataset.autoDefault = '1';
       }
     }
-    let statuses = [];
     try {
       // 一次读全部店铺 —— 表格要的就是这个，而不是一个店一个店地读。
       const payload = await request('/api/shopee-analytics/app/status-all');
       statuses = (payload && payload.apps) || [];
     } catch (error) {
-      statuses = [];
+      if (!lastShopeeData) {
+        host.innerHTML = `<p class="apps-empty">${esc(t('refreshFailedNoData'))}</p>`;
+        return false;
+      }
+      statuses = lastShopeeData.statuses;
+      degraded = true;
     }
     // ★ 记下每家店的档案 —— 编辑弹窗要用它填表单。
     shopArchive = new Map();
@@ -2717,9 +2788,11 @@ const TEXT = {
         analyticsStartDate: shop.analyticsStartDate || '',
       });
     }
-    lastShopeeData = { statuses, shops, connections };
+    rememberShopeeData({ statuses, shops, connections });
     renderShopeeApps(statuses, shops, connections);
     if (pendingHighlight) highlightShop(pendingHighlight);
+    if (degraded) setRefreshHint(t('refreshPartial'), true);
+    return !degraded;
   }
 
   // ★ 编辑店铺档案 ——
@@ -3030,19 +3103,28 @@ const TEXT = {
   function loadCurrentTab() {
     // ★ 刷新给个回音 —— 以前点了按钮没有任何变化，
     //   读者不知道是没点上还是在读。
-    const hint = document.getElementById('platformRefreshHint');
     const refreshBtn = document.getElementById('platformConnectionsRefresh');
-    if (hint) hint.textContent = t('refreshing');
+    setRefreshHint(t('refreshing'), false);
     if (refreshBtn) refreshBtn.disabled = true;
     const done = currentTab() === 'tiktok'
       ? Promise.resolve(loadTiktok())
       : Promise.all([loadShopee(), loadShopeeApps(), loadShopByShop()]);
-    return Promise.resolve(done).catch(() => {}).then(() => {
+    return Promise.resolve(done).catch(() => false).then(results => {
       if (refreshBtn) refreshBtn.disabled = false;
+      const list = Array.isArray(results) ? results : [results];
+      const failed = list.some(value => value === false);
+      if (failed) {
+        // 具体是哪一块失败，由那一块自己说明；这里不再盖成「刷新成功」。
+        if (!document.getElementById('platformRefreshHint')?.textContent
+          || document.getElementById('platformRefreshHint')?.textContent === t('refreshing')) {
+          setRefreshHint(t('refreshFailed'), true);
+        }
+        return;
+      }
       const now = new Date();
       const time = [now.getHours(), now.getMinutes()]
         .map(value => String(value).padStart(2, '0')).join(':');
-      if (hint) hint.textContent = t('refreshedAt', { time });
+      setRefreshHint(t('refreshedAt', { time }), false);
     });
   }
 
@@ -3076,8 +3158,13 @@ const TEXT = {
       host.innerHTML = render
         ? render(payload)
         : '<p class="apps-note-line">读取中…</p>';
+      return true;
     } catch (error) {
-      host.innerHTML = `<p class="apps-note-line">读取失败：${esc(error.message)}</p>`;
+      // ★ 已经有真实表格时保留它；第一次读取失败才显示错误。
+      if (!host.querySelector('table')) {
+        host.innerHTML = `<p class="apps-note-line">读取失败：${esc(error.message)}</p>`;
+      }
+      return false;
     }
   }
 

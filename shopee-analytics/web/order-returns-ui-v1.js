@@ -2,8 +2,6 @@
   'use strict';
   const $ = selector => document.querySelector(selector);
   const state = { page: 1, pageSize: 20, total: 0, totalPages: 1, loading: false, data: null, seq: 0 };
-  // 订单页退货退款页签自己的表体 / 计数节点，避免与 ERP 页的退货表撞 id。
-  const ORDER_RETURN_TARGET = { standalone: true, rowsSelector: '#ordersReturnRows', countSelector: '#ordersReturnCount' };
   const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
   const iso = date => date.toISOString().slice(0, 10);
 
@@ -63,8 +61,8 @@
       state.total = Number(data.pagination?.total) || 0;
       state.totalPages = Math.max(1, Number(data.pagination?.totalPages) || 1);
       if (state.page > state.totalPages) { state.page = state.totalPages; return load({}, {}); }
-      window.renderErpReturnsInto({ shops: data.shops || [], returns: data.returns || [], total: state.total, totals: { fx: data.fx || {} } }, ORDER_RETURN_TARGET);
-      const count = $('#ordersReturnCount');
+      window.renderErpReturns({ shops: data.shops || [], returns: data.returns || [], totals: { fx: data.fx || {} } });
+      const count = $('#erpReturnCount');
       if (count) count.textContent = `共 ${state.total} 单`;
       const info = $('#ordersReturnInfo');
       if (info) info.textContent = `第 ${state.page} / ${state.totalPages} 页 · 共 ${state.total} 条`;
@@ -73,9 +71,9 @@
       notice('', 'hidden');
     } catch (error) {
       if (seq !== state.seq) return;
-      const rows = $('#ordersReturnRows');
+      const rows = $('#erpReturnRows');
       if (rows) rows.innerHTML = `<tr><td class="empty" colspan="8">${esc(String(error.message || error))}</td></tr>`;
-      const count = $('#ordersReturnCount');
+      const count = $('#erpReturnCount');
       if (count) count.textContent = '';
       notice(`退货退款未取到：${String(error.message || error)}`);
     } finally {
@@ -167,7 +165,7 @@
     });
   }
   function rerender() {
-    if (state.data) window.renderErpReturnsInto({ shops: state.data.shops || [], returns: state.data.returns || [], total: state.total, totals: { fx: state.data.fx || {} } }, ORDER_RETURN_TARGET);
+    if (state.data) window.renderErpReturns({ shops: state.data.shops || [], returns: state.data.returns || [], totals: { fx: state.data.fx || {} } });
   }
   window.OrderReturns = { load, reset, exportCsv, query, csvCell, rerender };
   window.addEventListener('load', init, { once: true });

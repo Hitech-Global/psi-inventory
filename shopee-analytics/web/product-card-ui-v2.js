@@ -316,12 +316,32 @@
   }
 
   function setPanelVisibility(type) {
+    const panels = {
+      manual: {
+        title: '单品广告 Campaign',
+        description: '按花费与转化排序 · 点击 Campaign 查看设置、商品和每日表现',
+      },
+      groups: {
+        title: '广告组明细',
+        description: 'Seller Centre 报表 · 点击广告组查看商品与操作记录',
+      },
+      auto: {
+        title: '全店推 Campaign',
+        description: '自动选品 · 点击 Campaign 查看选品范围与商品级贡献',
+      },
+    };
     $('#adsGmsPanel')?.classList.remove('hidden');
     $('#adsGmvMaxPanel')?.classList.add('hidden');
     $('#adsManualPanel')?.classList.toggle('hidden', type !== 'manual');
     $('#adsAutoPanel')?.classList.toggle('hidden', type !== 'auto');
     $('#adsGroupImportPanel')?.classList.toggle('hidden', type !== 'groups');
     $('#adStatusFilter')?.classList.toggle('hidden', type === 'auto');
+    const meta = panels[type];
+    const panel = type === 'manual' ? $('#adsManualPanel') : type === 'auto' ? $('#adsAutoPanel') : $('#adsGroupImportPanel');
+    const title = panel?.querySelector('.panel-head h2');
+    const description = panel?.querySelector('.panel-head p');
+    if (meta && title) title.textContent = meta.title;
+    if (meta && description) description.textContent = meta.description;
   }
 
   function injectStyles() {
@@ -370,6 +390,7 @@
       .product-ad-settings-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px 16px}
       .product-ad-setting{font-size:11px;color:#6e6e73}
       .product-ad-setting strong{display:block;color:#1d1d1f;font-size:12px;font-weight:600;margin-top:2px;word-break:break-word}
+      .ad-json-details{margin-top:6px;font-size:10px;color:#6e6e73}.ad-json-details summary{cursor:pointer;white-space:nowrap}.ad-json-details pre{max-height:280px;max-width:720px;overflow:auto;margin:6px 0 0;padding:9px;border-radius:8px;background:#f5f5f7;color:#3a3a3c;font-size:10px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
       .product-ad-detail-modal-body .product-ad-detail-section .table-wrap{max-height:320px}
       .ad-group-detail-meta{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0 0 10px;font-size:11px;color:#6e6e73}
       .ad-group-detail-meta strong{color:#1d1d1f}
@@ -494,10 +515,15 @@
   function buildHierarchy() {
     const tabs = $('.ads-type-tabs');
     if (!tabs) return;
+    tabs.classList.add('ads-diagnosis-tabs');
+    tabs.setAttribute('role', 'tablist');
     tabs.setAttribute('aria-label', 'Product Card 广告类型');
     const labels = { manual: '单品广告', groups: '广告组', auto: '全店推' };
-    $$('.ads-type-tab').forEach(button => {
-      if (labels[button.dataset.adsType]) button.textContent = labels[button.dataset.adsType];
+    $$('.ads-type-tab[data-ads-type]').forEach(button => {
+      if (!button.querySelector('.ads-tab-label') && labels[button.dataset.adsType]) button.textContent = labels[button.dataset.adsType];
+      button.setAttribute('role', 'tab');
+      button.setAttribute('aria-selected', button.classList.contains('active') ? 'true' : 'false');
+      button.tabIndex = button.classList.contains('active') ? 0 : -1;
     });
 
     const adsToolbar = tabs.closest('.ads-filter-toolbar');
@@ -578,7 +604,7 @@
   const metricCol = key => ({ key });
   const textCol = label => ({ label });
   const MANUAL_COLUMNS = [metricCol('adInfo'),metricCol('dailyBudget'),metricCol('targetRoas'),metricCol('diagnosis'),
-    metricCol('expense'),metricCol('gmv'),metricCol('roas'),metricCol('impressions'),metricCol('clicks'),metricCol('ctr'),
+    metricCol('expense'),metricCol('cpc'),metricCol('gmv'),metricCol('roas'),metricCol('impressions'),metricCol('clicks'),metricCol('ctr'),
     metricCol('addToCart'),metricCol('addToCartRate'),metricCol('conversions'),metricCol('conversionRate'),metricCol('itemsSold'),
     metricCol('costPerConversion'),metricCol('acos'),metricCol('directConversions'),metricCol('directConversionRate'),metricCol('directItemsSold'),
     metricCol('directGmv'),metricCol('directRoas'),metricCol('costPerDirectConversion'),metricCol('directAcos'),
@@ -586,10 +612,10 @@
   const GMS_COLUMNS = [metricCol('campaignApi'),metricCol('impressions'),metricCol('clicks'),metricCol('ctr'),
     metricCol('conversions'),metricCol('directConversions'),metricCol('conversionRate'),metricCol('directConversionRate'),
     metricCol('costPerConversion'),metricCol('costPerDirectConversion'),metricCol('itemsSold'),metricCol('directItemsSold'),
-    metricCol('gmv'),metricCol('directGmv'),metricCol('expense'),metricCol('roas'),metricCol('directRoas'),metricCol('acos'),metricCol('directAcos'),
+    metricCol('gmv'),metricCol('directGmv'),metricCol('expense'),metricCol('cpc'),metricCol('roas'),metricCol('directRoas'),metricCol('acos'),metricCol('directAcos'),
     metricCol('voucherAmount'),metricCol('voucheredSales')];
   const GROUP_COLUMNS = [metricCol('adInfo'),metricCol('dailyBudget'),metricCol('targetRoas'),metricCol('diagnosis'),
-    metricCol('expense'),metricCol('gmv'),metricCol('roas'),metricCol('impressions'),metricCol('clicks'),metricCol('ctr'),
+    metricCol('expense'),metricCol('cpc'),metricCol('gmv'),metricCol('roas'),metricCol('impressions'),metricCol('clicks'),metricCol('ctr'),
     metricCol('addToCart'),metricCol('addToCartRate'),metricCol('conversions'),metricCol('conversionRate'),metricCol('itemsSold'),
     metricCol('costPerConversion'),metricCol('acos'),metricCol('directConversions'),metricCol('directConversionRate'),metricCol('directItemsSold'),
     metricCol('directGmv'),metricCol('directRoas'),metricCol('costPerDirectConversion'),metricCol('directAcos'),
@@ -1170,12 +1196,14 @@
       return;
     }
     const previousRange = comparisonRange(ctx.startDate, ctx.endDate);
-    const makeParams = (startDate, endDate) => new URLSearchParams({
-      shop_id: String(ctx.shopId), start_date: startDate, end_date: endDate,
-    });
+    const makeParams = (startDate, endDate, includeStatus = true) => {
+      const params = new URLSearchParams({ shop_id: String(ctx.shopId), start_date: startDate, end_date: endDate });
+      if (!includeStatus) params.set('include_status', '0');
+      return params;
+    };
     const [data, previousData] = await Promise.all([
       api(`/api/shopee-analytics/product-ads/overview?${makeParams(ctx.startDate, ctx.endDate)}`),
-      api(`/api/shopee-analytics/product-ads/overview?${makeParams(previousRange.startDate, previousRange.endDate)}`),
+      api(`/api/shopee-analytics/product-ads/overview?${makeParams(previousRange.startDate, previousRange.endDate, false)}`),
     ]);
     const current = summaryModel(data.summary || {});
     const previous = summaryModel(previousData.summary || {});
@@ -1496,6 +1524,13 @@
       notes.push('未归因占比超过 30%，店铺总览与活动级花费差距较大；核对时以活动明细为准，并留意未走本页接口的广告类型。');
     }
     const meta = [`数据口径：${data.sourceEndpoint || data.source || '—'}`];
+    if (data.coverage) meta.push(`覆盖 ${int(data.coverage.availableDays)}/${int(data.coverage.expectedDays)} 天`);
+    const latestSnapshot = data.dataStatus?.latestSnapshot;
+    if (latestSnapshot) {
+      meta.push(`最近同步 ${String(latestSnapshot.syncedAt || '').slice(0, 19).replace('T', ' ')}`);
+      if (latestSnapshot.requestId) meta.push(`request_id ${latestSnapshot.requestId}`);
+      if (latestSnapshot.warning) meta.push(`warning ${latestSnapshot.warning}`);
+    }
     const ev = data.exactEvidence;
     if (ev) meta.push(`补充证据：${ev.sourceFormat || '—'}${ev.sourceRef ? `（${ev.sourceRef}）` : ''}`);
     return `${bar}${legend}${notes.length ? `<div class="attribution-notes">${notes.map(note => `<div>${note}</div>`).join('')}</div>` : ''}<div class="attribution-meta">${esc(meta.join(' · '))}</div>`;
@@ -1565,7 +1600,7 @@
         <td><div class="campaign-name"><strong>${esc(row.adName || ('#' + row.campaignId))}</strong><small>#${row.campaignId} · ${esc(row.campaignPlacement || '—')} · ${esc(row.biddingMethod || '—')}</small><small><span class="pill neutral">${esc(row.status || '—')}</span></small></div>${adRowThumbs(row.searchItems)}</td>
         <td data-sort-value="${present(row.campaignBudget) ? Number(row.campaignBudget) : ''}">${money2(row.campaignBudget)}</td><td>${fixed2(row.targetRoas)}</td>
         <td data-sort-value="${diag.sort}">${diag.html}</td>
-        ${metricTd(p.expense, money2, q.expense)}${metricTd(p.broadGmv, money2, q.broadGmv)}${metricTd(p.broadRoas, fixed2, q.broadRoas)}
+        ${metricTd(p.expense, money2, q.expense)}${metricTd(p.cpc, money2, q.cpc)}${metricTd(p.broadGmv, money2, q.broadGmv)}${metricTd(p.broadRoas, fixed2, q.broadRoas)}
         ${metricTd(p.impressions, int, q.impressions)}${metricTd(p.clicks, int, q.clicks)}${metricTd(p.ctr, pct2, q.ctr)}
         ${metricTd(p.addToCart, int, q.addToCart)}${metricTd(p.addToCartRate, pct2, q.addToCartRate)}
         ${metricTd(p.broadOrders, int, q.broadOrders)}${metricTd(p.broadCvr, pct2, q.broadCvr)}${metricTd(p.broadUnits, int, q.broadUnits)}
@@ -1582,7 +1617,7 @@
         ${metricTd(p.broadCvr, pct2, q.broadCvr)}${metricTd(p.directCvr, pct2, q.directCvr)}
         ${metricTd(p.costPerConversion, money2, q.costPerConversion)}${metricTd(p.costPerDirectConversion, money2, q.costPerDirectConversion)}
         ${metricTd(p.broadUnits, int, q.broadUnits)}${metricTd(p.directUnits, int, q.directUnits)}
-        ${metricTd(p.broadGmv, money2, q.broadGmv)}${metricTd(p.directGmv, money2, q.directGmv)}${metricTd(p.expense, money2, q.expense)}
+        ${metricTd(p.broadGmv, money2, q.broadGmv)}${metricTd(p.directGmv, money2, q.directGmv)}${metricTd(p.expense, money2, q.expense)}${metricTd(p.cpc, money2, q.cpc)}
         ${metricTd(p.broadRoas, fixed2, q.broadRoas)}${metricTd(p.directRoas, fixed2, q.directRoas)}
         ${metricTd(p.broadAcos, pct2, q.broadAcos)}${metricTd(p.directAcos, pct2, q.directAcos)}
         ${metricTd(p.voucherAmount, money2, q.voucherAmount)}${metricTd(p.voucheredSales, money2, q.voucheredSales)}
@@ -1704,6 +1739,52 @@
     </tr>`).join('')}</tbody></table></div>`;
   }
 
+  function jsonDetails(value, label = '查看接口原始字段') {
+    if (value === null || value === undefined || (typeof value === 'object' && !Object.keys(value).length)) return '';
+    let text;
+    try { text = JSON.stringify(value, null, 2); } catch { text = String(value); }
+    return `<details class="ad-json-details"><summary>${esc(label)}</summary><pre>${esc(text)}</pre></details>`;
+  }
+
+  function itemDailyTable(rows = []) {
+    if (!rows.length) return '<div class="empty-inline">当前区间暂无商品每日表现。</div>';
+    return `<div class="table-wrap"><table><thead><tr>
+      <th>日期</th><th>${sl('impressions')}</th><th>${sl('clicks')}</th><th>${sl('ctr')}</th>
+      <th>${sl('conversions')}</th><th>${sl('directConversions')}</th><th>${sl('conversionRate')}</th><th>${sl('directConversionRate')}</th>
+      <th>${sl('itemsSold')}</th><th>${sl('directItemsSold')}</th><th>${sl('gmv')}</th><th>${sl('directGmv')}</th>
+      <th>${sl('expense')}</th><th>CPC</th><th>${sl('costPerConversion')}</th><th>${sl('costPerDirectConversion')}</th>
+      <th>${sl('roas')}</th><th>${sl('directRoas')}</th><th>${sl('acos')}</th><th>${sl('directAcos')}</th><th>接口原始字段</th>
+    </tr></thead><tbody>${rows.map(row => `<tr>
+      <td>${esc(row.eventDate || '—')}</td>
+      ${plainTd(row.impressions, int)}${plainTd(row.clicks, int)}${plainTd(row.ctr, pct2)}
+      ${plainTd(row.broadOrders, int)}${plainTd(row.directOrders, int)}${plainTd(row.broadCvr, pct2)}${plainTd(row.directCvr, pct2)}
+      ${plainTd(row.broadUnits, int)}${plainTd(row.directUnits, int)}${plainTd(row.broadGmv, money2)}${plainTd(row.directGmv, money2)}
+      ${plainTd(row.expense, money2)}${plainTd(row.cpc, money2)}${plainTd(row.costPerConversion, money2)}${plainTd(row.costPerDirectConversion, money2)}
+      ${plainTd(row.broadRoas, fixed2)}${plainTd(row.directRoas, fixed2)}${plainTd(row.broadAcos, pct2)}${plainTd(row.directAcos, pct2)}
+      <td>${jsonDetails(row.source, 'report JSON')}</td>
+    </tr>`).join('')}</tbody></table></div>`;
+  }
+
+  function itemPerformanceTable(rows = []) {
+    if (!rows.length) return '<div class="empty-inline">当前区间没有商品级广告表现数据。</div>';
+    return `<div class="table-wrap"><table><thead><tr>
+      <th>${sl('productImage')}</th><th>${sl('productName')}</th><th>${sl('productId')}</th><th>天数</th>
+      <th>${sl('impressions')}</th><th>${sl('clicks')}</th><th>${sl('ctr')}</th>
+      <th>${sl('conversions')}</th><th>${sl('directConversions')}</th><th>${sl('conversionRate')}</th><th>${sl('directConversionRate')}</th>
+      <th>${sl('itemsSold')}</th><th>${sl('directItemsSold')}</th><th>${sl('gmv')}</th><th>${sl('directGmv')}</th>
+      <th>${sl('expense')}</th><th>CPC</th><th>${sl('costPerConversion')}</th><th>${sl('costPerDirectConversion')}</th>
+      <th>${sl('roas')}</th><th>${sl('directRoas')}</th><th>${sl('acos')}</th><th>${sl('directAcos')}</th><th>每日明细</th>
+    </tr></thead><tbody>${rows.map(item => `<tr>
+      <td class="ad-thumb-cell">${productThumbHtml(item)}</td><td>${productNameHtml(item)}</td><td>${esc(item.itemId)}</td><td>${int(item.days)}</td>
+      ${plainTd(item.impressions, int)}${plainTd(item.clicks, int)}${plainTd(item.ctr, pct2)}
+      ${plainTd(item.broadOrders, int)}${plainTd(item.directOrders, int)}${plainTd(item.broadCvr, pct2)}${plainTd(item.directCvr, pct2)}
+      ${plainTd(item.broadUnits, int)}${plainTd(item.directUnits, int)}${plainTd(item.broadGmv, money2)}${plainTd(item.directGmv, money2)}
+      ${plainTd(item.expense, money2)}${plainTd(item.cpc, money2)}${plainTd(item.costPerConversion, money2)}${plainTd(item.costPerDirectConversion, money2)}
+      ${plainTd(item.broadRoas, fixed2)}${plainTd(item.directRoas, fixed2)}${plainTd(item.broadAcos, pct2)}${plainTd(item.directAcos, pct2)}
+      <td><details class="ad-json-details"><summary>${int(item.daily?.length || 0)} 天</summary>${itemDailyTable(item.daily || [])}</details></td>
+    </tr>`).join('')}</tbody></table></div>`;
+  }
+
   function plainTd(value, formatter) {
     return `<td data-sort-value="${present(value) ? Number(value) : ''}">${formatter(value)}</td>`;
   }
@@ -1713,7 +1794,7 @@
     const fieldLabels = { status: '状态', biddingMethod: '竞价方式', campaignBudget: '日预算', targetRoas: '目标 ROAS', selectedKeywordCount: '关键词数' };
     return `<div class="table-wrap"><table><thead><tr>
       <th>时间</th><th>状态</th><th>${sl('biddingMethod')}</th><th>${sl('dailyBudget')}</th><th>${sl('targetRoas')}</th>
-      <th>增强 CPC</th><th>已选关键词数</th><th>变更</th>
+      <th>增强 CPC</th><th>已选关键词数</th><th>变更</th><th>接口原始字段</th>
     </tr></thead><tbody>${rows.map(row => `<tr>
       <td>${esc(String(row.observedAt || '').slice(0, 19).replace('T', ' '))}</td>
       <td>${esc(row.status || '—')}</td>
@@ -1723,18 +1804,20 @@
       <td>${row.enhancedCpc === true ? '是' : row.enhancedCpc === false ? '否' : '—'}</td>
       <td>${int(row.selectedKeywordCount)}</td>
       <td>${row.changedFields && row.changedFields.length ? esc(row.changedFields.map(key => fieldLabels[key] || key).join('、')) : '—'}</td>
+      <td>${jsonDetails(row.raw, '设置 JSON')}</td>
     </tr>`).join('')}</tbody></table></div>`;
   }
 
   function dailyTable(rows) {
     if (!rows.length) return '<div class="empty-inline">当前周期暂无每日表现数据。</div>';
+    // 加购与优惠券四项不在 Shopee Ads API 的每日表现里，只有卖家中心导出可补；
+    // 这里只展示接口真实返回的指标，避免整列「—」误导为同步漏数。
     return `<div class="table-wrap"><table><thead><tr>
       <th>日期</th><th>${sl('impressions')}</th><th>${sl('clicks')}</th><th>${sl('ctr')}</th>
       <th>${sl('conversions')}</th><th>${sl('directConversions')}</th><th>${sl('conversionRate')}</th><th>${sl('directConversionRate')}</th>
       <th>${sl('itemsSold')}</th><th>${sl('directItemsSold')}</th><th>${sl('gmv')}</th><th>${sl('directGmv')}</th>
       <th>${sl('expense')}</th><th>CPC</th><th>${sl('costPerConversion')}</th><th>${sl('costPerDirectConversion')}</th>
       <th>${sl('roas')}</th><th>${sl('directRoas')}</th><th>${sl('acos')}</th><th>${sl('directAcos')}</th>
-      <th>${sl('addToCart')}</th><th>${sl('addToCartRate')}</th><th>${sl('voucherAmount')}</th><th>${sl('voucheredSales')}</th>
     </tr></thead><tbody>${rows.map(row => {
       const r = row.performance || row;
       return `<tr><td>${esc(row.eventDate || row.event_date || '—')}</td>
@@ -1742,8 +1825,7 @@
         ${plainTd(r.broadOrders, int)}${plainTd(r.directOrders, int)}${plainTd(r.broadCvr, pct2)}${plainTd(r.directCvr, pct2)}
         ${plainTd(r.broadUnits, int)}${plainTd(r.directUnits, int)}${plainTd(r.broadGmv, money2)}${plainTd(r.directGmv, money2)}
         ${plainTd(r.expense, money2)}${plainTd(r.cpc, money2)}${plainTd(r.costPerConversion, money2)}${plainTd(r.costPerDirectConversion, money2)}
-        ${plainTd(r.broadRoas, fixed2)}${plainTd(r.directRoas, fixed2)}${plainTd(r.broadAcos, pct2)}${plainTd(r.directAcos, pct2)}
-        ${plainTd(r.addToCart, int)}${plainTd(r.addToCartRate, pct2)}${plainTd(r.voucherAmount, money2)}${plainTd(r.voucheredSales, money2)}</tr>`;
+        ${plainTd(r.broadRoas, fixed2)}${plainTd(r.directRoas, fixed2)}${plainTd(r.broadAcos, pct2)}${plainTd(r.directAcos, pct2)}</tr>`;
     }).join('')}</tbody></table></div>`;
   }
 
@@ -1800,6 +1882,7 @@
     const daily = data.daily || [];
     const hourly = data.hourly || [];
     const settingHistory = data.settingHistory || [];
+    const itemPerformance = data.itemPerformance || [];
     const deletedItems = data.deletedItems || [];
     const settingFields = [
       ['状态', setting.status || '—'],
@@ -1812,6 +1895,12 @@
         : null,
       setting.selectedKeywordCount !== undefined && setting.selectedKeywordCount !== null
         ? ['已选关键词数', int(setting.selectedKeywordCount)]
+        : null,
+      setting.itemIds?.length
+        ? ['设置关联商品数', int(setting.itemIds.length)]
+        : null,
+      setting.adType
+        ? ['广告类型', setting.adType]
         : null,
       setting.campaignDuration
         ? ['投放周期', campaignDurationText(setting.campaignDuration)]
@@ -1833,7 +1922,7 @@
         ? detailSection('发现广告位出价', `Shopee API · 手动出价设置 · ${int(discoveryAdLocations.length)} 个广告位`, discoveryLocationTable(discoveryAdLocations), { exportable: true })
         : '',
     ].join('');
-    const settingHtml = `<div class="product-ad-settings-grid">${settingFields.map(([label, value]) => `<div class="product-ad-setting">${esc(label)}<strong>${esc(value)}</strong></div>`).join('')}</div>`;
+    const settingHtml = `<div class="product-ad-settings-grid">${settingFields.map(([label, value]) => `<div class="product-ad-setting">${esc(label)}<strong>${esc(value)}</strong></div>`).join('')}</div>${jsonDetails(setting.raw, '设置接口完整 JSON')}`;
     const metricCards = [
       kpi(sl('conversions'), int(p.broadOrders), `${sl('directConversions')} ${int(p.directOrders)}`),
       kpi(sl('roas'), fixed2(p.broadRoas), `${sl('directRoas')} ${fixed2(p.directRoas)}`),
@@ -1881,6 +1970,7 @@
       ${detailSection('设置详情', 'Shopee API · get_product_level_campaign_setting_info', settingHtml)}
       ${keywordsHtml}
       ${type === 'manual' ? detailSection(sl('itemList'), `Shopee API · 关联商品与建议 ROAS · ${int(detailItems.length)} 个`, manualItemsTable, { exportable: true }) : ''}
+      ${type === 'manual' ? detailSection('商品级广告表现', `Product Ads 日表现接口 · ${int(itemPerformance.length)} 个商品 · ${esc(data.itemPerformanceNote || '')}`, itemPerformanceTable(itemPerformance), { exportable: true }) : ''}
       ${detailSection(sl('dailyPerformance'), `${ctx.startDate} → ${ctx.endDate}`, dailyTrendChart(daily) + dailyTable(daily), { exportable: true })}
       ${detailSection(sl('hourlyPerformance'), `Shopee API · get_product_campaign_hourly_performance · ${int(hourly.length)} 条`, hourlyExpenseChart(hourly) + hourlyTable(hourly), { exportable: true })}
       ${detailSection(sl('settingHistory'), `Shopee API · get_product_level_campaign_setting_info 快照 · ${int(settingHistory.length)} 条`, settingHistoryTable(settingHistory), { exportable: true })}
@@ -1906,7 +1996,7 @@
           <th>${esc(window.ShopeeMetricLabels?.localeFromDocument?.() === 'en' ? 'Sequence (System)' : '排序（系统）')}</th><th>${sl('productImage')}</th><th>${sl('productName')}</th><th>${sl('productId')}</th><th>${sl('impressions')}</th><th>${sl('clicks')}</th><th>${sl('ctr')}</th>
           <th>${sl('conversions')}</th><th>${sl('directConversions')}</th><th>${sl('conversionRate')}</th><th>${sl('directConversionRate')}</th>
           <th>${sl('costPerConversion')}</th><th>${sl('costPerDirectConversion')}</th><th>${sl('itemsSold')}</th><th>${sl('directItemsSold')}</th>
-          <th>${sl('gmv')}</th><th>${sl('directGmv')}</th><th>${sl('expense')}</th><th>${sl('roas')}</th><th>${sl('directRoas')}</th><th>${sl('acos')}</th><th>${sl('directAcos')}</th>
+          <th>${sl('gmv')}</th><th>${sl('directGmv')}</th><th>${sl('expense')}</th><th>CPC</th><th>${sl('roas')}</th><th>${sl('directRoas')}</th><th>${sl('acos')}</th><th>${sl('directAcos')}</th>
           <th>${sl('voucherAmount')}</th><th>${sl('voucheredSales')}</th>
           <th>${sl('recommendedRoi')}</th><th>${sl('breakEvenRoas')}</th>
         </tr></thead><tbody>${items.map((item, itemIndex) => {
@@ -1916,7 +2006,7 @@
             ${metricTd(item.broadOrders, int, q.broadOrders)}${metricTd(item.directOrders, int, q.directOrders)}${metricTd(item.broadCvr, pct2, q.broadCvr)}${metricTd(item.directCvr, pct2, q.directCvr)}
             ${metricTd(item.costPerConversion, money2, q.costPerConversion)}${metricTd(item.costPerDirectConversion, money2, q.costPerDirectConversion)}
             ${metricTd(item.broadUnits, int, q.broadUnits)}${metricTd(item.directUnits, int, q.directUnits)}${metricTd(item.broadGmv, money2, q.broadGmv)}${metricTd(item.directGmv, money2, q.directGmv)}
-            ${metricTd(item.expense, money2, q.expense)}${metricTd(item.broadRoas, fixed2, q.broadRoas)}${metricTd(item.directRoas, fixed2, q.directRoas)}${metricTd(item.broadAcos, pct2, q.broadAcos)}${metricTd(item.directAcos, pct2, q.directAcos)}
+            ${metricTd(item.expense, money2, q.expense)}${metricTd(item.clicks ? Number(item.expense || 0) / Number(item.clicks) : null, money2, q.clicks ? Number(q.expense || 0) / Number(q.clicks) : null)}${metricTd(item.broadRoas, fixed2, q.broadRoas)}${metricTd(item.directRoas, fixed2, q.directRoas)}${metricTd(item.broadAcos, pct2, q.broadAcos)}${metricTd(item.directAcos, pct2, q.directAcos)}
             ${metricTd(item.voucherAmount, money2, q.voucherAmount)}${metricTd(item.voucheredSales, money2, q.voucheredSales)}
             <td>${recommendedRoiCell(item.recommendedRoi)}</td>
             <td>${present(item.breakEvenRoas) && Number(item.breakEvenRoas) > 0 ? fixed2(item.breakEvenRoas) : '—'}</td></tr>`;
@@ -2020,7 +2110,7 @@
         <td><div class="campaign-name"><strong>${esc(row.campaign_name || '—')}</strong><small>${esc(row.source_ad_type || '广告组')} · ${esc(row.biddingMethod || '—')}</small><small>${esc(row.groupStartDate || date || '—')} → ${esc(row.groupEndDate || '—')} · ${int(row.item_count)} 商品 · ${esc(row.campaign_status || '—')}</small></div>${adRowThumbs(row.items)}</td>
         <td data-sort-value="${present(row.campaign_budget) ? Number(row.campaign_budget) : ''}">${money2(row.campaign_budget)}</td><td>${fixed2(row.target_roas)}</td>
         <td>${adDiagnosisCell({ expense: row.expense, orders: row.orders, roas: row.source_roas, targetRoas: row.target_roas }).html}</td>
-        ${metricTd(row.expense, money2, previous.expense)}${metricTd(row.gmv, money2, previous.gmv)}${metricTd(row.source_roas, fixed2, previous.source_roas)}
+        ${metricTd(row.expense, money2, previous.expense)}${metricTd(row.clicks ? Number(row.expense || 0) / Number(row.clicks) : null, money2, previous.clicks ? Number(previous.expense || 0) / Number(previous.clicks) : null)}${metricTd(row.gmv, money2, previous.gmv)}${metricTd(row.source_roas, fixed2, previous.source_roas)}
         ${metricTd(row.impressions, int, previous.impressions)}${metricTd(row.clicks, int, previous.clicks)}${metricTd(row.ctr, pct2, previous.ctr)}
         ${metricTd(row.add_to_cart, int, previous.add_to_cart)}${metricTd(addToCartRate, pct2, previousAddToCartRate)}
         ${metricTd(row.orders, int, previous.orders)}${metricTd(row.cvr, pct2, previous.cvr)}${metricTd(row.itemsSold, int, previous.itemsSold)}

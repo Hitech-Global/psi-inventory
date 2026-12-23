@@ -19,16 +19,21 @@ test('订单页已删除「退货退款」页签与面板，ERP 页退货明细�
   assert.match(erp, /id="erpReturnsPanel"/);
   assert.match(erp, /id="erpReturnRows"/);
   assert.match(erp, /id="erpReturnSearch"/);
-  assert.equal((html.match(/id="erpReturnRows"/g) || []).length, 1);
   assert.match(erp, /id="erpVouchersPanel"/);
+  assert.match(erp, /id="erpVoucherRows"/);
+  assert.equal((html.match(/id="erpReturnRows"/g) || []).length, 1);
+  assert.match(erp, /id="erpVoucherCount"/);
+  const manage = read('web/orders-manage-ui-v1.js');
+  assert.match(manage, /openReturnsModal\(returnButton\.dataset\.returnOrderSn/, '订单卡片退货入口应弹窗展示退货明细');
+  assert.doesNotMatch(manage, /data-orders-tab="returns"/, '不应再点已删除的退货页签');
 });
 
 test('订单统计刷新不再触发已删除的退货退款页签取数', () => {
   const insights = read('web/orders-insights-ui-v1.js');
   assert.doesNotMatch(insights, /window\.OrderReturns\?\.load/, '不应再为已删除页签发请求');
   const html = read('web/index.html');
-  assert.doesNotMatch(html, /order-returns-ui-v1\.js\?v=20261218-order-returns/, '已删除页签脚本不再加载');
-  assert.match(html, /styles\.css\?v=20261219-order-all-fields/);
+  assert.doesNotMatch(html, /order-returns-ui-v1\.js/, '已删除页签脚本不再加载');
+  assert.match(html, /styles\.css\?v=20261223-remove-returns-tab/);
 });
 
 test('订单退货接口包含权限、日期、状态、搜索与分页', () => {

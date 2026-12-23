@@ -162,6 +162,63 @@ class ShopeeProductAdsShopRepository {
     return result.rows;
   }
 
+  async dataStatus({ shopId, startDate, endDate }) {
+    const [snapshots, latestSnapshot, tables] = await Promise.all([
+      this.pool.query(
+        `SELECT endpoint_key,COUNT(*)::int AS snapshot_count,MAX(synced_at) AS last_synced_at,
+                MAX(event_date_to)::text AS latest_data_date
+         FROM shopee_raw_api_snapshots
+         WHERE shop_id=$1 AND app_role='ADS'
+           AND event_date_from <= $3::date AND event_date_to >= $2::date
+           AND endpoint_key = ANY($4::text[])
+         GROUP BY endpoint_key`,
+        [shopId, startDate, endDate, [
+          'adsAllCpcDailyPerformance', 'adsDailyPerformance:manual',
+          'adsHourlyPerformance:manual', 'adsCampaignSettings',
+          'adsCampaignSettings:manual', 'adsGmsCampaignPerformance',
+          'adsGmsItemPerformance', 'adsRecommendedRoi', 'adsDeletedGmsItems',
+        ]],
+      ),
+      this.pool.query(
+        `SELECT endpoint_key,request_json,response_json,synced_at,event_date_from::text AS event_date_from,event_date_to::text AS event_date_to
+         FROM shopee_raw_api_snapshots
+         WHERE shop_id=$1 AND app_role='ADS' AND endpoint_key='adsAllCpcDailyPerformance'
+           AND event_date_from <= $3::date AND event_date_to >= $2::date
+         ORDER BY synced_at DESC LIMIT 1`,
+        [shopId, startDate, endDate],
+      ),
+      this.pool.query(
+        `SELECT
+           (SELECT COUNT(*)::int FROM shopee_product_ads_shop_daily WHERE shop_id=$1 AND event_date BETWEEN $2 AND $3) AS shop_daily_rows,
+           (SELECT COUNT(*)::int FROM shopee_ad_campaign_daily WHERE shop_id=$1 AND event_date BETWEEN $2 AND $3) AS campaign_daily_rows,
+           (SELECT COUNT(*)::int FROM shopee_ad_campaign_hourly WHERE shop_id=$1 AND event_date BETWEEN $2 AND $3) AS campaign_hourly_rows,
+           (SELECT COUNT(*)::int FROM shopee_ad_item_daily WHERE shop_id=$1 AND event_date BETWEEN $2 AND $3) AS item_daily_rows,
+           (SELECT COUNT(*)::int FROM shopee_ad_campaign_setting_history WHERE shop_id=$1) AS setting_snapshots`,
+        [shopId, startDate, endDate],
+      ),
+    ]);
+    const latest = latestSnapshot.rows[0] || null;
+    const response = latest && latest.response_json && typeof latest.response_json === 'object' ? latest.response_json : {};
+    return {
+      snapshots: snapshots.rows.map(row => ({
+        endpointKey: row.endpoint_key,
+        snapshotCount: Number(row.snapshot_count || 0),
+        lastSyncedAt: row.last_synced_at,
+        latestDataDate: row.latest_data_date,
+      })),
+      latestSnapshot: latest ? {
+        endpointKey: latest.endpoint_key,
+        request: latest.request_json || {},
+        requestId: response.request_id || null,
+        warning: response.warning || null,
+        syncedAt: latest.synced_at,
+        eventDateFrom: latest.event_date_from,
+        eventDateTo: latest.event_date_to,
+      } : null,
+      tables: Object.fromEntries(Object.entries(tables.rows[0] || {}).map(([key, value]) => [key, Number(value || 0)])),
+    };
+  }
+
   /**
    * 店铺的广告花费，拆成「能归因的」与「归不了因的」。
    *

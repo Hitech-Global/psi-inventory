@@ -141,6 +141,11 @@ assert.strictEqual(hourlyRows[0].performance.directGmv, 178900);
   for (const key of ['summaryDirectOrders', 'summaryDirectGmv', 'summaryDirectRoas', 'summaryCpc', 'summaryVoucherAmount']) {
     assert(ui.includes(`'${key}'`), `direct metric summary card missing ${key}`);
   }
+  const dailyBlock = ui.slice(ui.indexOf('function dailyTable'), ui.indexOf('function hourlyTable'));
+  for (const key of ['addToCart', 'addToCartRate', 'voucherAmount', 'voucheredSales']) {
+    assert(!dailyBlock.includes(`sl('${key}')`), `daily API table must not show unavailable metric ${key}`);
+    assert(!dailyBlock.includes(`plainTd(r.${key}`), `daily API table must not render empty cell ${key}`);
+  }
 
   // 6) 后端返回契约：详情接口返回 settingHistory/hourly/recommendedRoi；分析接口返回
   //    daily/hourly/settingHistory/deletedItems；总览返回 hourly。

@@ -283,8 +283,14 @@ class ShopeeReturnRepository {
     const safeLimit = Math.max(1, Math.min(100, Number(limit) || 20));
     const safeOffset = Math.max(0, Number(offset) || 0);
     const countResult = await this.pool.query(`SELECT count(*)::int AS total FROM shopee_returns r ${where}`, params);
+    const pageWhere = where.replace(/\br\./g, 'p.');
     const result = await this.pool.query(
-      `SELECT r.shop_id, r.return_sn, r.order_sn, r.status, r.reason, r.currency, r.refund_amount,
+      `WITH page AS MATERIALIZED (
+         SELECT p.* FROM shopee_returns p ${pageWhere}
+          ORDER BY p.create_time DESC NULLS LAST, p.return_sn DESC
+          LIMIT $${params.length + 1} OFFSET $${params.length + 2}
+       )
+       SELECT r.shop_id, r.return_sn, r.order_sn, r.status, r.reason, r.currency, r.refund_amount,
               r.create_time, r.update_time,
               r.raw_json->>'text_reason' AS text_reason,
               r.raw_json->>'return_solution' AS return_solution,
@@ -293,28 +299,25 @@ class ShopeeReturnRepository {
               r.raw_json->>'logistics_status' AS logistics_status,
               r.raw_json->>'needs_logistics' AS needs_logistics,
               COALESCE(it.items, '[]'::json) AS items
-       FROM shopee_returns r
-       LEFT JOIN (
-         SELECT ri.shop_id, ri.return_sn,
-                json_agg(json_build_object(
-                  'itemId', ri.item_id, 'modelId', ri.model_id, 'quantity', ri.quantity,
-                  'itemPrice', ri.item_price, 'refundAmount', ri.refund_amount,
-                  'name', ri.raw_json->>'name',
-                  'itemSku', ri.raw_json->>'item_sku',
-                  'variationSku', ri.raw_json->>'variation_sku',
-                  'imageUrl', COALESCE(
-                    NULLIF(ri.raw_json->'images'->>0, ''),
-                    NULLIF(pr.image_urls->>0, '')
-                  )
-                ) ORDER BY ri.item_id, ri.model_id) AS items
-         FROM shopee_return_items ri
-         LEFT JOIN shopee_products pr
-           ON pr.shop_id = ri.shop_id AND pr.item_id = ri.item_id
-         GROUP BY ri.shop_id, ri.return_sn
-       ) it ON it.shop_id = r.shop_id AND it.return_sn = r.return_sn
-       ${where}
-       ORDER BY r.create_time DESC NULLS LAST, r.return_sn DESC
-       LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+         FROM page r
+         LEFT JOIN LATERAL (
+           SELECT json_agg(json_build_object(
+             'itemId', ri.item_id, 'modelId', ri.model_id, 'quantity', ri.quantity,
+             'itemPrice', ri.item_price, 'refundAmount', ri.refund_amount,
+             'name', ri.raw_json->>'name',
+             'itemSku', ri.raw_json->>'item_sku',
+             'variationSku', ri.raw_json->>'variation_sku',
+             'imageUrl', COALESCE(
+               NULLIF(ri.raw_json->'images'->>0, ''),
+               NULLIF(pr.image_urls->>0, '')
+             )
+           ) ORDER BY ri.item_id, ri.model_id) AS items
+           FROM shopee_return_items ri
+           LEFT JOIN shopee_products pr
+             ON pr.shop_id = ri.shop_id AND pr.item_id = ri.item_id
+           WHERE ri.shop_id = r.shop_id AND ri.return_sn = r.return_sn
+         ) it ON true
+        ORDER BY r.create_time DESC NULLS LAST, r.return_sn DESC`,
       [...params, safeLimit, safeOffset],
     );
     return {
