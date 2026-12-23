@@ -53,6 +53,20 @@ function createCatalogService({read}) {
       const rows = await read(sql, [...filter.params, match, match, match, match, q, limit + 1, offset]);
       return {items: rows.slice(0, limit).map(project), has_more: rows.length > limit, next_offset: rows.length > limit && offset + limit <= 5000 ? offset + limit : null};
     },
+    // Dedicated catalog enumeration. Keyset cursor is a primary key, never a search wildcard.
+    async listSkuSnapshot(grant, args = {}) {
+      const brand = textInput(args.brand, 100, true);
+      const filter = scopeFilter(grant, brand);
+      const after = textInput(args.after, 128);
+      const limit = args.limit === undefined ? 100 : args.limit;
+      if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new IntegrationError('INVALID_INPUT', 400);
+      const key = 'CAST(id AS TEXT) COLLATE "C"';
+      const rows = await read('SELECT ' + FIELDS + ' FROM skus WHERE ' + filter.sql +
+        (after ? ' AND ' + key + ' > ?' : '') + ' ORDER BY ' + key + ' LIMIT ?',
+        [...filter.params, ...(after ? [after] : []), limit + 1]);
+      const items = rows.slice(0, limit).map(project);
+      return {items, has_more: rows.length > limit, next_cursor: rows.length > limit ? String(items.at(-1).id) : null};
+    },
     async getSkuDetail(grant, args = {}) {
       const filter = scopeFilter(grant, args.brand);
       const sku = textInput(args.sku_code, 100, true);
@@ -64,3 +78,4 @@ function createCatalogService({read}) {
   });
 }
 module.exports = {createCatalogService, IntegrationError};
+
