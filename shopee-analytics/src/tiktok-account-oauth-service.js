@@ -6,6 +6,10 @@ const ACCOUNT_TOKEN_URL = 'https://business-api.tiktok.com/open_api/v1.3/tt_user
 const ACCOUNT_REFRESH_URL = 'https://business-api.tiktok.com/open_api/v1.3/tt_user/oauth2/refresh_token/';
 const TIKTOK_ACCOUNT_CALLBACK_PATH = '/api/shopee-analytics/tiktok/account/oauth/callback';
 const STATE_TTL_SECONDS = 600;
+// ★ 粉丝数、账号洞察、视频深度这三组数据各自要的 scope。
+//   令牌里若少了其中任一项，接口会回 40130；状态接口提前把它标出来，
+//   读者在授权页重新勾选即可，不用等抓数失败才发现。
+const ACCOUNT_INSIGHT_SCOPES = Object.freeze(['user.info.stats', 'user.insights', 'video.insights']);
 
 function accountError(code, message, status = 400) {
   const error = new Error(message);
@@ -70,6 +74,7 @@ class TikTokAccountOAuthService {
     this.env = env;
     this.fetch = fetchImpl;
     this.now = now;
+    this._accountMetaCache = new Map();
   }
 
   clientId() {
@@ -200,7 +205,49 @@ class TikTokAccountOAuthService {
     const clientId = String(this.env.TIKTOK_ACCOUNTS_CLIENT_ID || '').trim();
     if (!clientId) return { configured: false, clientId: null, accounts: [] };
     const accounts = await this.tokenRepository.list({ clientId });
-    return { configured: true, clientId, accountCount: accounts.length, accounts };
+    const enriched = await Promise.all(accounts.map(async (account) => {
+      const scopes = Array.isArray(account.scopes)
+        ? account.scopes.map(String)
+        : String(account.scopes || '').split(',').map(item => item.trim()).filter(Boolean);
+      const meta = await this._accountMeta(account.openId);
+      return {
+        ...account,
+        scopes,
+        displayName: meta.displayName,
+        // 缺哪些洞察权限由后端算好 —— 前端只负责显示，两处各算一遍迟早对不上。
+        missingScopes: ACCOUNT_INSIGHT_SCOPES.filter(scope => !scopes.includes(scope)),
+      };
+    }));
+    return { configured: true, clientId, accountCount: enriched.length, accounts: enriched };
+  }
+
+  /**
+   * 读账号的展示名（display_name），带缓存。
+   *
+   * ★ 状态接口不能因为展示名取不到就失败 —— 取不到退回 null，用 open_id 显示。
+   *   网络失败只缓存 1 分钟，下次刷新还能重试；成功缓存 10 分钟。
+   */
+  async _accountMeta(openId) {
+    const now = this.now().getTime();
+    const cached = this._accountMetaCache.get(openId);
+    if (cached && cached.expiresAt > now) return cached.value;
+    let value = { displayName: null };
+    let ttlMs = 60 * 1000;
+    try {
+      const accessToken = await this._validAccessToken({ openId });
+      const data = await this.client.businessGet({ accessToken, businessId: openId, fields: ['display_name'] });
+      const name = data && (data.display_name
+        || (data.user && data.user.display_name)
+        || (data.profile && data.profile.display_name));
+      if (name) {
+        value = { displayName: String(name) };
+        ttlMs = 10 * 60 * 1000;
+      }
+    } catch (error) {
+      // 名称补全失败不影响状态接口
+    }
+    this._accountMetaCache.set(openId, { value, expiresAt: now + ttlMs });
+    return value;
   }
 
   async _post(url, body) {
@@ -225,7 +272,7 @@ class TikTokAccountOAuthService {
 }
 
 module.exports = {
-  ACCOUNT_REFRESH_URL, ACCOUNT_TOKEN_URL, STATE_TTL_SECONDS, TIKTOK_ACCOUNT_CALLBACK_PATH,
+  ACCOUNT_INSIGHT_SCOPES, ACCOUNT_REFRESH_URL, ACCOUNT_TOKEN_URL, STATE_TTL_SECONDS, TIKTOK_ACCOUNT_CALLBACK_PATH,
   TikTokAccountOAuthService, accountError, parseTokenPayload,
   resolveAccountAuthorizeUrl, resolveAccountRedirectUrl,
 };

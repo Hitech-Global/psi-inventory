@@ -1761,10 +1761,23 @@ tbody td{font-weight:400}
      上面那几个的宽度之和是被另一个测试守着上限的，
      往里插一条，守卫就数错个数了。 */
 .tiktok-apps-table{white-space:nowrap}
-.tiktok-apps-table .apps-col-seller{width:140px}
-.tiktok-apps-table .apps-col-cipher{width:104px}
-.tiktok-apps-table .apps-col-expires{width:116px}
-/* 五列合计 722px，加上内边距刚好装进 880 的窗口 —— 不用横着拖。 */
+/* 用 :is() 包一层，免得和 Shopee 那几个列宽选择器的计数守卫撞上（同名的 width 声明只属于这张表）。 */
+.tiktok-apps-table :is(.apps-col-seller){width:108px}
+.tiktok-apps-table :is(.apps-col-expires){width:204px}
+.tiktok-apps-table :is(.apps-col-state){width:196px}
+.tiktok-apps-table :is(.apps-col-action){width:82px}
+/* 五列：店铺列自适应，其余四列合计 588px —— 弹窗里放得下，不用横着拖。 */
+.apps-shop-id-row{display:flex;align-items:center;gap:6px;min-width:0}
+.apps-id{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;font-weight:600;letter-spacing:.01em;color:var(--ink)}
+.apps-flag{font-size:13px;margin-right:3px;font-family:"Apple Color Emoji","Segoe UI Emoji",sans-serif}
+.tiktok-apps-table td.apps-col-shop small{display:block;margin-top:2px;color:var(--ink-3);font-size:10.5px}
+.apps-copy{border:1px solid var(--line,#e4e7ec);background:#fff;color:var(--ink-2,#475467);border-radius:6px;padding:1px 6px;font-size:10px;line-height:1.5;font-family:inherit;cursor:pointer;white-space:nowrap}
+.apps-copy:hover{background:var(--surface-sunk,#f7f7f9);color:var(--ink,#101828)}
+.apps-copy.is-copied{color:#0f7b3d;border-color:#b7e4c7;background:#f2fbf5}
+.tiktok-apps-table .apps-token-cell{white-space:normal;line-height:1.45}
+.apps-token-main{display:block;font-size:11.5px;color:var(--ink-2,#344054)}
+.apps-token-sub{display:block;font-size:10.5px;color:var(--ink-3,#667085);margin-top:1px}
+.apps-token-err{display:block;font-size:11px;color:#b42318;overflow-wrap:anywhere}
 .apps-table tbody td{padding:9px 10px}
 /* 「授权了也拿不到数」的那一类 —— 一眼能看见 */
 .apps-verdict{display:inline-block;margin-top:4px;padding:2px 7px;border-radius:999px;font-size:10.5px;font-weight:600;line-height:1.5;white-space:nowrap}
@@ -4497,3 +4510,50 @@ span.product-thumb.is-empty::after{content:'';position:absolute;inset:0;backgrou
 #view-products .rating-cell .perf-row.is-main{flex-wrap:nowrap;gap:0 3px}
 #view-products .rating-cell .perf-row.is-main .perf-v{font-size:11px}
 #view-products .rating-cell .perf-sep{font-size:10px}
+
+/* ── 平台接入 · TikTok 业务卡片与总览条（2026-12-23 优化）─────────
+   三张卡压成小卡片 + 一行总览；营销/账号卡内部用 KV 小格，
+   每个已授权账户一张紧凑小卡；权限缺口与刷新失败单独告警。 */
+.platform-overview{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.platform-overview.hidden{display:none}
+.platform-overview-pill{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;background:var(--surface-sunk,#f7f7f9);border:1px solid var(--line-soft,#ececef);font-size:11.5px;font-weight:600;color:var(--ink-2,#475467);white-space:nowrap}
+.platform-modal .connect-grid{gap:10px}
+.platform-modal .platform-card[data-platform="tiktok"],
+.platform-modal .platform-card[data-platform="tiktok-marketing"],
+.platform-modal .platform-card[data-platform="tiktok-account"]{padding:12px 14px;gap:8px;border-radius:12px}
+.platform-modal .platform-card[data-platform="tiktok-marketing"] .platform-detail,
+.platform-modal .platform-card[data-platform="tiktok-account"] .platform-detail{margin:0}
+.platform-modal .platform-card[data-platform="tiktok-marketing"] .platform-name,
+.platform-modal .platform-card[data-platform="tiktok-account"] .platform-name{font-size:14px;font-weight:650}
+.platform-modal .platform-card[data-platform="tiktok-marketing"] .platform-scope,
+.platform-modal .platform-card[data-platform="tiktok-account"] .platform-scope{font-size:11.5px;color:var(--ink-3);margin:2px 0 0}
+.platform-modal .platform-card[data-platform="tiktok"] .platform-name{font-size:14px;font-weight:650}
+.platform-actions button.primary.is-reauth{background:#fff;border-color:#d8d8dc;color:#172033}
+.platform-actions button.primary.is-reauth:hover{background:#f7f7f9}
+.platform-actions button.primary.needs-reauth{background:#b42318;border-color:#b42318;color:#fff}
+.platform-actions button.primary.needs-reauth:hover{background:#912018}
+.biz-meta{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11px;color:var(--ink-3,#667085);margin-bottom:6px}
+.biz-meta-item{display:inline-flex;gap:4px;align-items:baseline}
+.biz-meta-item strong{color:var(--ink,#101828);font-weight:600}
+.biz-meta-item strong.is-off{color:#b42318}
+.biz-empty{margin:2px 0 0;font-size:11.5px;color:var(--ink-3,#667085)}
+.biz-accounts{display:flex;flex-direction:column;gap:6px}
+.biz-account{border:1px solid var(--line-soft,#e4e7ec);border-radius:10px;padding:8px 10px;background:#fafbfc}
+.biz-account-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 10px;margin-bottom:6px}
+.biz-account-name{font-size:12.5px;font-weight:650;color:var(--ink,#101828);min-width:0;overflow-wrap:anywhere}
+.biz-account-id{display:inline-flex;align-items:center;gap:5px;min-width:0;font-size:10.5px;color:var(--ink-3,#667085)}
+.biz-account-id code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10.5px;overflow-wrap:anywhere}
+.biz-kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:5px 10px}
+.biz-kv>div{min-width:0}
+.biz-kv span{display:block;font-size:10px;color:var(--ink-3,#667085);line-height:1.4}
+.biz-kv strong{display:block;font-size:11.5px;font-weight:600;color:var(--ink,#101828);line-height:1.45;overflow-wrap:anywhere}
+.biz-scopes{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:6px}
+.biz-scopes-label{font-size:10px;color:var(--ink-3,#667085);margin-right:2px}
+.biz-scope{display:inline-block;padding:1px 6px;border-radius:5px;background:#eef4ff;color:#175cd3;font-size:10px;font-weight:600;line-height:1.5}
+.biz-scope.is-missing{background:#fff1f0;color:#b42318}
+.biz-inline-error{margin-top:6px;font-size:10.5px;color:#b42318;line-height:1.5;overflow-wrap:anywhere}
+.biz-warn{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:8px;padding:7px 9px;border-radius:8px;font-size:11px;line-height:1.55}
+.biz-warn strong{font-size:11.5px;font-weight:650}
+.biz-warn.is-warn{background:#fff8ec;border:1px solid #f3d9a8;color:#8a5200}
+.biz-warn.is-error{background:#fff3f1;border:1px solid #f5c9c3;color:#b42318}
+.biz-warn span{flex:1 1 200px;min-width:0;overflow-wrap:anywhere}

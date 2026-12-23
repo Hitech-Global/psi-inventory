@@ -55,12 +55,12 @@ function testShopDirectoryUsesSameStylesAsShopee() {
 function testColumnsHaveTheirOwnWidths() {
   // ★ 表是 table-layout:fixed —— 列宽只由**表头**决定，
   //   内容再长也只是换行。所以列宽必须在表头上声明，
-  //   而且得有能撑住那几个字的宽度：
-  //   「cipher 绑定」被截成「cipher 绑」，读者只能猜。
+  //   而且得有能撑住那几个字的宽度。
+  //   ★ 2026-12-23：cipher 绑定并进状态列，空操作列收窄 —— 店铺列拿到更多宽度。
   const render = ui.match(/function renderTiktokShops\([\s\S]*?\n  \}/);
   assert.ok(render, '找不到 renderTiktokShops');
-  assert.match(render[0], /apps-col-cipher/, 'cipher 绑定这一列要有自己的 class');
-  assert.match(render[0], /apps-col-expires/, '令牌到期这一列要有自己的 class');
+  assert.match(render[0], /apps-col-expires/, '访问令牌这一列要有自己的 class');
+  assert.match(render[0], /apps-col-state/, '状态列要带 cipher 绑定');
 
   const css = fs.readFileSync(path.join(webDir, 'styles.css'), 'utf8');
   assert.match(css, /\.tiktok-apps-table\s*\{[^}]*white-space:\s*nowrap/, '格子不许换行');
@@ -72,15 +72,14 @@ function testColumnsHaveTheirOwnWidths() {
     shopeeWidths.length, 4,
     'Shopee 那组 class 的 width 声明必须恰好 4 条 —— TikTok 的列不许混进去',
   );
-  assert.match(css, /\.apps-col-cipher\{width:\d+px\}/, 'cipher 绑定列要有宽度');
-  assert.match(css, /\.apps-col-expires\{width:\d+px\}/, '令牌到期列要有宽度');
-  // ★ 六列加起来别太宽 —— 窄窗口里要放得下（容器有横向滚动，
-  //   但能放下就不用拖）。
-  const widths = [...css.matchAll(/\.tiktok-apps-table \.apps-col-\w+\{width:(\d+)px\}/g)]
+  assert.match(css, /\.tiktok-apps-table :is\(\.apps-col-expires\)\{width:\d+px\}/, '访问令牌列要有宽度');
+  assert.match(css, /\.tiktok-apps-table :is\(\.apps-col-state\)\{width:\d+px\}/, '状态列要有宽度');
+  // ★ 固定列加起来别太宽 —— 窄窗口里要放得下（弹窗宽约 992，店铺列还要留 250+）。
+  const widths = [...css.matchAll(/\.tiktok-apps-table :is\(\.apps-col-\w+\)\{width:(\d+)px\}/g)]
     .map(m => Number(m[1]));
   assert.ok(widths.length >= 2, '至少要给两列定宽');
   assert.ok(
-    widths.reduce((a, b) => a + b, 0) <= 460,
+    widths.reduce((a, b) => a + b, 0) <= 640,
     `TikTok 那几列加起来 ${widths.reduce((a, b) => a + b, 0)}px，太宽了`,
   );
 }
@@ -161,6 +160,22 @@ function testReconnectReusesTheSamePath() {
   assert.match(handler[0], /getElementById\('platformTiktokConnect'\)/, '要复用「连接店铺」按钮');
 }
 
+function testShopTableMergesColumnsAndShowsRenewal() {
+  const render = ui.match(/function renderTiktokShops\([\s\S]*?\n  \}/);
+  assert.ok(render, '找不到 renderTiktokShops');
+  // 状态列把「已授权」与「cipher 绑定」合在一颗徽标里，不再单占一列。
+  assert.match(render[0], /t\('tiktokCipherBound'\)/, '状态列要显示 cipher 已绑定');
+  assert.match(render[0], /t\('tiktokCipherMissing'\)/, '未绑定时要说明');
+  assert.match(render[0], /t\('tokenAutoRenew'/, '令牌到期要说明是访问令牌自动续期，而不是授权失效');
+  assert.match(render[0], /t\('updatedAtLabel'/, '要显示最近更新时间');
+  // 长 ID 配复制按钮；国旗按国家码生成。
+  assert.match(render[0], /data-copy-value=/, '店铺 ID 要有复制按钮');
+  assert.match(ui, /function countryFlag\(/, '国家码要画成国旗');
+  assert.match(ui, /0x1f1e6/, '国旗由区域指示符生成，不靠外部图片');
+  // 表头不得再单独出现 cipher 列。
+  assert.doesNotMatch(render[0], /tiktokColCipher/, 'cipher 不再单独占一列');
+}
+
 // ---------------------------------------------------------------------------
 // 装配
 // ---------------------------------------------------------------------------
@@ -174,6 +189,7 @@ const tests = [
   ['后端每家店带区域组', testBackendSendsRegionGroupPerShop],
   ['令牌状态说实话', testTokenStateIsHonest],
   ['重新授权走同一条路', testReconnectReusesTheSamePath],
+  ['合并列并说明续期', testShopTableMergesColumnsAndShowsRenewal],
 ];
 
 async function main() {

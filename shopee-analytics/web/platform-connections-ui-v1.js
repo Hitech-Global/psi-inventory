@@ -288,6 +288,32 @@ const TEXT = {
       accountName: 'TikTok Accounts API',
       accountScope: '自有账号授权 · 用你自己的 TikTok 账号登录，拿作品 / 自然流量洞察',
       accountConnect: '连接自有账号',
+      marketingConnected: ({ count }) => `已连接 · ${count} 个广告账户`,
+      accountConnected: ({ count }) => `已连接 · ${count} 个自有账号`,
+      needsReauth: '需重新授权',
+      accessIncomplete: '已连接 · 权限不完整',
+      reauth: '重新授权',
+      tiktokConnectShop: '连接 TikTok 店铺',
+      accountLabel: '账号',
+      openIdLabel: 'open_id',
+      scopesLabel: '授权范围',
+      authorizedAt: '授权时间',
+      lastRefreshLabel: '最近刷新',
+      refreshTokenExpiresLabel: '刷新令牌至',
+      tokenLongLived: '长期有效',
+      accessTokenLabel: '访问令牌',
+      tokenAutoRenew: ({ date }) => `访问令牌 ${date} 自动续期`,
+      updatedAtLabel: ({ date }) => `更新于 ${date}`,
+      scopeGapTitle: '洞察权限不足',
+      scopeGapBody: ({ scopes, missing }) => `当前令牌只授权了 ${scopes}，缺少 ${missing}，粉丝数、账号洞察与视频深度数据取不到。请重新授权并全选权限。`,
+      scopeGapNone: '未记录授权范围',
+      copyId: '复制',
+      copiedId: '已复制',
+      noAdvertisers: '还没有授权广告账户 —— 点「连接广告账户」走一次授权。',
+      noAccounts: '还没有授权自有账号 —— 点「连接自有账号」走一次授权。',
+      overviewShops: ({ count }) => `店铺 ${count}`,
+      overviewAdvertisers: ({ count }) => `广告账户 ${count}`,
+      overviewAccounts: ({ count }) => `自有账号 ${count}`,
       advertisers: '已授权广告账户',
       advertiserStores: '店铺名称',
       accounts: '已授权自有账号',
@@ -517,6 +543,32 @@ const TEXT = {
       accountName: 'TikTok Accounts API',
       accountScope: 'Own-account auth · sign in with your own TikTok account for videos / organic insights',
       accountConnect: 'Connect own account',
+      marketingConnected: ({ count }) => `Connected · ${count} ad account${count === 1 ? '' : 's'}`,
+      accountConnected: ({ count }) => `Connected · ${count} own account${count === 1 ? '' : 's'}`,
+      needsReauth: 'Re-authorize',
+      accessIncomplete: 'Connected · limited access',
+      reauth: 'Authorize again',
+      tiktokConnectShop: 'Connect TikTok shop',
+      accountLabel: 'Account',
+      openIdLabel: 'open_id',
+      scopesLabel: 'Scopes',
+      authorizedAt: 'Authorized at',
+      lastRefreshLabel: 'Last refresh',
+      refreshTokenExpiresLabel: 'Refresh token until',
+      tokenLongLived: 'Long-lived',
+      accessTokenLabel: 'Access token',
+      tokenAutoRenew: ({ date }) => `Access token auto-renews ${date}`,
+      updatedAtLabel: ({ date }) => `Updated ${date}`,
+      scopeGapTitle: 'Insight permissions missing',
+      scopeGapBody: ({ scopes, missing }) => `This token only grants ${scopes} and lacks ${missing}, so followers, account insights and video-depth data cannot be read. Authorize again and tick every permission.`,
+      scopeGapNone: 'No scopes recorded',
+      copyId: 'Copy',
+      copiedId: 'Copied',
+      noAdvertisers: 'No ad account authorized yet — click “Connect ad account” to authorize once.',
+      noAccounts: 'No own account authorized yet — click “Connect own account” to authorize once.',
+      overviewShops: ({ count }) => `Shops ${count}`,
+      overviewAdvertisers: ({ count }) => `Ad accounts ${count}`,
+      overviewAccounts: ({ count }) => `Own accounts ${count}`,
       advertisers: 'Authorized ad accounts',
       advertiserStores: 'Store names',
       accounts: 'Authorized own accounts',
@@ -535,6 +587,18 @@ const TEXT = {
       tiktokNote: "TikTok's auth_code is good for thirty minutes and can be used once; redeeming it establishes the shop and cipher ledger — the cipher is what the shop-level calls need.",
       empty: 'No shops',
       noMatch: 'Nothing matches this filter — clear the search or pick another filter.',
+      tiktokShopsTitle: 'Connected TikTok shops',
+      tiktokShopsSub: 'One authorization creates the “shop ID + cipher” ledger for a shop. Below is each shop\'s own status.',
+      tiktokColShop: 'Shop',
+      tiktokColSellerType: 'Seller type',
+      tiktokColCipher: 'Cipher binding',
+      tiktokColExpires: 'Access token',
+      tiktokColState: 'Status',
+      tiktokCipherBound: 'Cipher bound',
+      tiktokCipherMissing: 'Cipher missing',
+      tiktokAuthorized: 'Authorized',
+      tiktokAuthorizationExpired: 'Token expired',
+      tiktokNoShops: 'No TikTok shop connected yet — click “Connect TikTok shop” above to authorize once; the system creates the shop ledger automatically.',
       close: 'Close',
       platformName: 'Shopee',
       registerRedirect: 'Put the domain (above) into this app\'s redirect url domain box in the Shopee console — the path is not part of it',
@@ -697,6 +761,32 @@ const TEXT = {
       accountName: "TikTok Accounts API",
       accountScope: "Autorização da própria conta · entre com sua conta TikTok para obter vídeos / insights de tráfego orgânico",
       accountConnect: "Conectar conta própria",
+      marketingConnected: ({ count }) => `Conectado · ${count} conta(s) de anúncios`,
+      accountConnected: ({ count }) => `Conectado · ${count} conta(s) própria(s)`,
+      needsReauth: "Reautorizar",
+      accessIncomplete: "Conectado · permissões incompletas",
+      reauth: "Autorizar novamente",
+      tiktokConnectShop: "Conectar loja TikTok",
+      accountLabel: "Conta",
+      openIdLabel: "open_id",
+      scopesLabel: "Escopos",
+      authorizedAt: "Autorizado em",
+      lastRefreshLabel: "Última renovação",
+      refreshTokenExpiresLabel: "Token de atualização até",
+      tokenLongLived: "Longa duração",
+      accessTokenLabel: "Token de acesso",
+      tokenAutoRenew: ({ date }) => `Token de acesso renova automaticamente em ${date}`,
+      updatedAtLabel: ({ date }) => `Atualizado em ${date}`,
+      scopeGapTitle: "Faltam permissões de insights",
+      scopeGapBody: ({ scopes, missing }) => `Este token concede apenas ${scopes} e falta ${missing}; seguidores, insights da conta e dados de vídeo não podem ser lidos. Autorize novamente e marque todas as permissões.`,
+      scopeGapNone: "Nenhum escopo registrado",
+      copyId: "Copiar",
+      copiedId: "Copiado",
+      noAdvertisers: "Nenhuma conta de anúncios autorizada ainda — clique em «Conectar conta de anúncios» para autorizar uma vez.",
+      noAccounts: "Nenhuma conta própria autorizada ainda — clique em «Conectar conta própria» para autorizar uma vez.",
+      overviewShops: ({ count }) => `Lojas ${count}`,
+      overviewAdvertisers: ({ count }) => `Contas de anúncios ${count}`,
+      overviewAccounts: ({ count }) => `Contas próprias ${count}`,
       advertisers: "Contas de anúncios autorizadas",
       advertiserStores: "Nomes das lojas",
       accounts: "Contas próprias autorizadas",
@@ -875,6 +965,32 @@ const TEXT = {
       accountName: "TikTok Accounts API",
       accountScope: "Autorización de cuenta propia · inicia sesión con tu cuenta TikTok para obtener vídeos / datos de tráfico orgánico",
       accountConnect: "Conectar cuenta propia",
+      marketingConnected: ({ count }) => `Conectado · ${count} cuenta(s) publicitaria(s)`,
+      accountConnected: ({ count }) => `Conectado · ${count} cuenta(s) propia(s)`,
+      needsReauth: "Reautorizar",
+      accessIncomplete: "Conectado · permisos incompletos",
+      reauth: "Autorizar de nuevo",
+      tiktokConnectShop: "Conectar tienda TikTok",
+      accountLabel: "Cuenta",
+      openIdLabel: "open_id",
+      scopesLabel: "Alcances",
+      authorizedAt: "Autorizado el",
+      lastRefreshLabel: "Última renovación",
+      refreshTokenExpiresLabel: "Token de refresco hasta",
+      tokenLongLived: "Larga duración",
+      accessTokenLabel: "Token de acceso",
+      tokenAutoRenew: ({ date }) => `El token de acceso se renueva automáticamente el ${date}`,
+      updatedAtLabel: ({ date }) => `Actualizado el ${date}`,
+      scopeGapTitle: "Faltan permisos de insights",
+      scopeGapBody: ({ scopes, missing }) => `Este token solo concede ${scopes} y falta ${missing}; no se pueden leer seguidores, insights de cuenta ni datos de vídeo. Vuelve a autorizar y marca todos los permisos.`,
+      scopeGapNone: "Sin alcances registrados",
+      copyId: "Copiar",
+      copiedId: "Copiado",
+      noAdvertisers: "Aún no hay ninguna cuenta publicitaria autorizada: pulsa «Conectar cuenta publicitaria» para autorizar una vez.",
+      noAccounts: "Aún no hay ninguna cuenta propia autorizada: pulsa «Conectar cuenta propia» para autorizar una vez.",
+      overviewShops: ({ count }) => `Tiendas ${count}`,
+      overviewAdvertisers: ({ count }) => `Cuentas publicitarias ${count}`,
+      overviewAccounts: ({ count }) => `Cuentas propias ${count}`,
       advertisers: "Cuentas de anuncios autorizadas",
       advertiserStores: "Nombres de tiendas",
       accounts: "Cuentas propias autorizadas",
@@ -1217,6 +1333,7 @@ const TEXT = {
           </div><!-- /#platformPanelShopee -->
 
           <div class="platform-panel hidden" role="tabpanel" id="platformPanelTiktok" data-platform-panel="tiktok">
+            <div class="platform-overview" id="platformTiktokOverview"></div>
             <div class="connect-grid">
             <section class="platform-card" data-platform="tiktok">
               <div class="platform-card-head">
@@ -1256,7 +1373,7 @@ const TEXT = {
                 </span>
               </div>
               <div class="platform-detail">
-                <dl id="platformMarketingDetail"></dl>
+                <div id="platformMarketingDetail" class="platform-detail-body"></div>
                 <div id="platformMarketingConfig" class="platform-config hidden"></div>
               </div>
               <div class="platform-actions">
@@ -1275,7 +1392,7 @@ const TEXT = {
                 </span>
               </div>
               <div class="platform-detail">
-                <dl id="platformAccountDetail"></dl>
+                <div id="platformAccountDetail" class="platform-detail-body"></div>
                 <div id="platformAccountConfig" class="platform-config hidden"></div>
               </div>
               <div class="platform-actions">
@@ -1445,21 +1562,39 @@ const TEXT = {
     }
     const rows = list.map(shop => {
       const broken = Boolean(shop.refreshError);
+      const binding = shop.cipherBound ? t('tiktokCipherBound') : t('tiktokCipherMissing');
+      // 已授权与 cipher 绑定合并到一列；令牌失效单独说，不把失效显示成已授权。
       const state = broken
         ? stateBadge(t('tiktokAuthorizationExpired'), 'error')
-        : stateBadge(t('tiktokAuthorized'), 'ready');
-      const detail = shop.tokenExpiresAt && !broken
-        ? esc(formatDay(shop.tokenExpiresAt))
-        : (broken ? esc(String(shop.refreshError).slice(0, 60)) : '—');
+        : stateBadge(`${t('tiktokAuthorized')} · ${binding}`, 'ready');
+      const tokenLines = [];
+      if (shop.tokenExpiresAt && !broken) {
+        tokenLines.push(`<span class="apps-token-main">${esc(t('tokenAutoRenew', { date: formatDay(shop.tokenExpiresAt) }))}</span>`);
+      }
+      if (shop.updatedAt) {
+        tokenLines.push(`<span class="apps-token-sub">${esc(t('updatedAtLabel', { date: formatDay(shop.updatedAt) }))}</span>`);
+      }
+      if (broken) tokenLines.push(`<span class="apps-token-err">${esc(String(shop.refreshError).slice(0, 60))}</span>`);
+      const tokenCell = tokenLines.length ? tokenLines.join('') : '—';
+      const flag = countryFlag(shop.region);
+      const country = shop.region
+        ? (window.CountryNames ? window.CountryNames.countryLabel(shop.region) : shop.region)
+        : '';
+      const meta = [country, shop.regionGroup && shop.regionGroup !== 'ROW' ? shop.regionGroup : '']
+        .filter(Boolean).join(' · ');
       const action = broken
         ? `<button type="button" class="apps-connect" data-tiktok-authorize="1">${esc(t('reconnect'))}</button>`
         : '';
       return `<tr>
-        <td class="apps-col-shop">${esc(shop.shopId || '')}
-          ${shop.region ? `<small>${esc(window.CountryNames ? window.CountryNames.countryLabel(shop.region) : shop.region)}</small>` : ''}</td>
+        <td class="apps-col-shop">
+          <div class="apps-shop-id-row">
+            <code class="apps-id">${flag ? `<span class="apps-flag" aria-hidden="true">${flag}</span>` : ''}${esc(shop.shopId || '')}</code>
+            ${shop.shopId ? `<button type="button" class="apps-copy" data-copy-value="${esc(shop.shopId)}">${esc(t('copyId'))}</button>` : ''}
+          </div>
+          ${meta ? `<small>${esc(meta)}</small>` : ''}
+        </td>
         <td class="apps-col-seller">${esc(shop.sellerType || '—')}</td>
-        <td class="apps-col-cipher">${esc(shop.cipherBound ? t('tiktokCipherBound') : t('tiktokCipherMissing'))}</td>
-        <td class="apps-col-expires">${detail}</td>
+        <td class="apps-col-expires apps-token-cell">${tokenCell}</td>
         <td class="apps-col-state">${state}</td>
         <td class="apps-col-action">${action}</td>
       </tr>`;
@@ -1473,7 +1608,6 @@ const TEXT = {
           <thead><tr>
             <th scope="col" class="apps-col-shop">${esc(t('tiktokColShop'))}</th>
             <th scope="col" class="apps-col-seller">${esc(t('tiktokColSellerType'))}</th>
-            <th scope="col" class="apps-col-cipher">${esc(t('tiktokColCipher'))}</th>
             <th scope="col" class="apps-col-expires">${esc(t('tiktokColExpires'))}</th>
             <th scope="col" class="apps-col-state">${esc(t('tiktokColState'))}</th>
             <th scope="col" class="apps-col-action">${esc(t('colAction'))}</th>
@@ -1514,6 +1648,22 @@ const TEXT = {
       // ★ 广告线 / 账号线各自的状态与详情 —— 与店铺状态互不干扰。
       renderBusinessStatus(marketingStatus, config, 'platformMarketingState', 'platformMarketingDetail');
       renderBusinessStatus(accountStatus, config, 'platformAccountState', 'platformAccountDetail');
+      // 总览条：三套凭据各授权了多少，一眼扫完，不用去三张卡里分别找。
+      const overview = document.getElementById('platformTiktokOverview');
+      if (overview) {
+        const marketingCount = Number((marketingStatus && marketingStatus.advertiserCount)
+          || (marketingStatus && Array.isArray(marketingStatus.advertisers) ? marketingStatus.advertisers.length : 0) || 0);
+        const accountCountValue = Number((accountStatus && accountStatus.accountCount)
+          || (accountStatus && Array.isArray(accountStatus.accounts) ? accountStatus.accounts.length : 0) || 0);
+        const pills = [
+          t('overviewShops', { count: shops.length }),
+          t('overviewAdvertisers', { count: marketingCount }),
+          t('overviewAccounts', { count: accountCountValue }),
+        ];
+        overview.innerHTML = pills
+          .map(text => `<span class="platform-overview-pill">${esc(text)}</span>`).join('');
+        overview.classList.remove('hidden');
+      }
       if (config) renderTiktokConfig(config);
       return true;
     } catch (error) {
@@ -1527,6 +1677,98 @@ const TEXT = {
     }
   }
 
+  /** 复制按钮：4 个字符的 ID 列也能一键带走，不用自己拖选。 */
+  function copyButtonHtml(value) {
+    if (!value) return '';
+    return `<button type="button" class="apps-copy" data-copy-value="${esc(value)}">${esc(t('copyId'))}</button>`;
+  }
+
+  /** 一条业务线里、单个营销广告账户的紧凑卡片：名称、国家、令牌时间、刷新错误。 */
+  function marketingAccountHtml(advertiser) {
+    const label = advertiser.name || advertiser.advertiserName || advertiser.advertiserId || '';
+    const nameText = advertiser.country ? `${label} · ${advertiser.country}` : String(label);
+    const tokenText = advertiser.expiresAt
+      ? t('tokenAutoRenew', { date: formatDay(advertiser.expiresAt) })
+      : t('tokenLongLived');
+    const kv = [
+      [t('advertiserStores'), nameText],
+      [t('authorizedAt'), advertiser.updatedAt ? formatDay(advertiser.updatedAt) : ''],
+      [t('accessTokenLabel'), tokenText],
+      [t('lastRefreshLabel'), advertiser.lastRefreshAt ? formatDay(advertiser.lastRefreshAt) : '—'],
+    ].filter(([, value]) => value);
+    return `<article class="biz-account">
+      <div class="biz-account-head">
+        <strong class="biz-account-name">${esc(label)}</strong>
+        <span class="biz-account-id"><code>${esc(advertiser.advertiserId || '')}</code>${copyButtonHtml(advertiser.advertiserId)}</span>
+      </div>
+      <div class="biz-kv">${kv.map(([name, value]) => `<div><span>${esc(name)}</span><strong>${esc(value)}</strong></div>`).join('')}</div>
+      ${advertiser.refreshError ? `<div class="biz-inline-error">${esc(String(advertiser.refreshError).slice(0, 120))}</div>` : ''}
+    </article>`;
+  }
+
+  /** 一条业务线里、单个自有账号的紧凑卡片：昵称、open_id、授权/刷新时间、scope 与缺口。 */
+  function accountAccountHtml(account) {
+    const label = account.displayName || account.openId || '';
+    const scopes = Array.isArray(account.scopes) ? account.scopes : [];
+    const missing = Array.isArray(account.missingScopes) ? account.missingScopes : [];
+    const scopeChips = scopes.length
+      ? scopes.map(scope => `<span class="biz-scope">${esc(scope)}</span>`).join('')
+      : `<span class="biz-scope is-missing">${esc(t('scopeGapNone'))}</span>`;
+    const kv = [
+      [t('openIdLabel'), account.openId || ''],
+      [t('authorizedAt'), account.updatedAt ? formatDay(account.updatedAt) : ''],
+      [t('lastRefreshLabel'), account.lastRefreshAt ? formatDay(account.lastRefreshAt) : '—'],
+      [t('refreshTokenExpiresLabel'), account.refreshExpiresAt ? formatDay(account.refreshExpiresAt) : '—'],
+      [t('accessTokenLabel'), account.expiresAt ? t('tokenAutoRenew', { date: formatDay(account.expiresAt) }) : '—'],
+    ].filter(([, value]) => value);
+    return `<article class="biz-account">
+      <div class="biz-account-head">
+        <strong class="biz-account-name">${esc(label)}</strong>
+        <span class="biz-account-id">${copyButtonHtml(account.openId)}</span>
+      </div>
+      <div class="biz-kv">${kv.map(([name, value]) => `<div><span>${esc(name)}</span><strong>${esc(value)}</strong></div>`).join('')}</div>
+      <div class="biz-scopes"><span class="biz-scopes-label">${esc(t('scopesLabel'))}</span>${scopeChips}
+        ${missing.length ? `<span class="biz-scope is-missing">− ${esc(missing.join(', '))}</span>` : ''}</div>
+      ${account.refreshError ? `<div class="biz-inline-error">${esc(String(account.refreshError).slice(0, 120))}</div>` : ''}
+    </article>`;
+  }
+
+  /** 业务线卡片内部的 HTML：凭据摘要 + 每个已授权账户 + 权限/刷新告警。 */
+  function businessDetailHtml({ isMarketing, configured, items, count, connected, refreshBroken, hasGap }) {
+    const meta = `<div class="biz-meta">
+      <span class="biz-meta-item"><span>${esc(t('credential'))}</span><strong class="${configured ? '' : 'is-off'}">${esc(configured ? t('configuredYes') : t('notConfigured'))}</strong></span>
+      <span class="biz-meta-item"><span>${esc(isMarketing ? t('advertisers') : t('accounts'))}</span><strong>${esc(String(count))}</strong></span>
+    </div>`;
+    if (!connected || !items.length) {
+      const empty = isMarketing ? t('noAdvertisers') : t('noAccounts');
+      return meta + `<p class="biz-empty">${esc(empty)}</p>`;
+    }
+    const cards = items.map(item => (isMarketing ? marketingAccountHtml(item) : accountAccountHtml(item))).join('');
+    let warning = '';
+    if (isMarketing && refreshBroken) {
+      const failures = items
+        .filter(item => item && item.refreshError)
+        .map(item => `${item.name || item.advertiserId || ''}: ${String(item.refreshError).slice(0, 80)}`)
+        .join('；');
+      warning = `<div class="biz-warn is-error">
+        <strong>${esc(t('needsReauth'))}</strong>
+        <span>${esc(failures)}</span>
+      </div>`;
+    }
+    if (!isMarketing && hasGap) {
+      const firstGap = items.find(item => item && Array.isArray(item.missingScopes) && item.missingScopes.length > 0) || {};
+      const granted = Array.isArray(firstGap.scopes) && firstGap.scopes.length
+        ? firstGap.scopes.join(', ') : t('scopeGapNone');
+      const missing = Array.isArray(firstGap.missingScopes) ? firstGap.missingScopes.join(', ') : '';
+      warning = `<div class="biz-warn is-warn">
+        <strong>${esc(t('scopeGapTitle'))}</strong>
+        <span>${esc(t('scopeGapBody', { scopes: granted, missing }))}</span>
+        <button type="button" class="apps-connect" data-business-reauth="account">${esc(t('reauth'))}</button>
+      </div>`;
+    }
+    return meta + `<div class="biz-accounts">${cards}</div>` + warning;
+  }
+
   /**
    * 渲染一条「业务线」（Marketing 或 Accounts）的连接状态与详情。
    *
@@ -1537,32 +1779,48 @@ const TEXT = {
    * @param {object|null} status  /tiktok/marketing/status 或 /tiktok/account/status 的返回
    * @param {object|null} config  /tiktok/config 的返回（取对应块的 ready）
    * @param {string} stateId  状态徽标 DOM id
-   * @param {string} detailId 详情 dl DOM id
+   * @param {string} detailId 详情容器 DOM id
    */
   function renderBusinessStatus(status, config, stateId, detailId) {
     const state = document.getElementById(stateId);
     const isMarketing = detailId === 'platformMarketingDetail';
-    const ready = Boolean(config && config[isMarketing ? 'marketing' : 'account']
-      && config[isMarketing ? 'marketing' : 'account'].ready);
+    const key = isMarketing ? 'marketing' : 'account';
+    const ready = Boolean(config && config[key] && config[key].ready);
     const configured = Boolean(status && status.configured) || ready;
-    const count = Number((status && (isMarketing ? status.advertiserCount : status.accountCount)) || 0);
+    const items = status
+      ? (isMarketing
+        ? (Array.isArray(status.advertisers) ? status.advertisers : [])
+        : (Array.isArray(status.accounts) ? status.accounts : []))
+      : [];
+    const count = Number((status && (isMarketing ? status.advertiserCount : status.accountCount)) || items.length || 0);
     const connected = configured && count > 0;
-    setState(state, connected ? 'ready' : (configured ? 'pending' : 'off'),
-      connected ? t('ready') : (configured ? t('pending') : t('off')));
-    const rows = [
-      [t('credential'), configured ? t('configuredYes') : t('notConfigured')],
-      [isMarketing ? t('advertisers') : t('accounts'), String(count)],
-    ];
-    // ★ 营销卡：把已授权广告账户的店铺名称列出来（status.advertisers[].name/country）。
-    //   名称是后端 /advertiser/info/ 补的；取不到时退回显示 advertiserId，不让这一行消失。
-    const advertisers = isMarketing && status && Array.isArray(status.advertisers) ? status.advertisers : [];
-    if (advertisers.length) {
-      rows.push([t('advertiserStores'), advertisers.map((adv) => {
-        const label = adv.name || adv.advertiserName || adv.advertiserId;
-        return adv.country ? `${label}（${adv.country}）` : String(label);
-      }).join('、')]);
+    const refreshBroken = items.some(item => item && item.refreshError);
+    const scopeGaps = isMarketing
+      ? []
+      : items.filter(item => item && Array.isArray(item.missingScopes) && item.missingScopes.length > 0);
+    const hasGap = scopeGaps.length > 0;
+    let tone = configured ? 'pending' : 'off';
+    let label = configured ? t('pending') : t('off');
+    if (refreshBroken) { tone = 'error'; label = t('needsReauth'); }
+    else if (connected && hasGap) { tone = 'pending'; label = t('accessIncomplete'); }
+    else if (connected) {
+      tone = 'ready';
+      label = isMarketing ? t('marketingConnected', { count }) : t('accountConnected', { count });
     }
-    renderRows(document.getElementById(detailId), rows);
+    setState(state, tone, label);
+    const host = document.getElementById(detailId);
+    if (host) {
+      host.innerHTML = businessDetailHtml({
+        isMarketing, configured, items, count, connected, refreshBroken, hasGap,
+      });
+    }
+    // 连上以后主按钮改成次要样式「重新授权」；权限缺口/刷新失败时高亮提醒。
+    const button = document.getElementById(isMarketing ? 'platformMarketingConnect' : 'platformAccountConnect');
+    if (button) {
+      button.textContent = connected ? t('reauth') : (isMarketing ? t('marketingConnect') : t('accountConnect'));
+      button.classList.toggle('is-reauth', connected && !refreshBroken && !hasGap);
+      button.classList.toggle('needs-reauth', connected && (refreshBroken || hasGap));
+    }
   }
 
   /**
@@ -2594,6 +2852,13 @@ const TEXT = {
     return date.toISOString().slice(0, 10);
   }
 
+  /** 把两字母国家代码画成国旗；非法代码返回空串，不猜。 */
+  function countryFlag(code) {
+    const text = String(code || '').trim().toUpperCase();
+    if (!/^[A-Z]{2}$/.test(text)) return '';
+    return String.fromCodePoint(...[...text].map(ch => 0x1f1e6 + ch.charCodeAt(0) - 65));
+  }
+
   /**
    * The shops the reader may connect an application for, and the state of
    * each application for the shop chosen.
@@ -3053,7 +3318,7 @@ const TEXT = {
     if (refresh) refresh.textContent = t('refresh');
     if (shopeeRefresh) shopeeRefresh.textContent = t('refresh');
     if (tiktokRefresh) tiktokRefresh.textContent = t('refresh');
-    if (tiktokConnect) tiktokConnect.textContent = t('connect');
+    if (tiktokConnect) tiktokConnect.textContent = t('tiktokConnectShop');
     if (marketingConnect) marketingConnect.textContent = t('marketingConnect');
     if (accountConnect) accountConnect.textContent = t('accountConnect');
     if (marketingName) marketingName.textContent = t('marketingName');
@@ -3363,6 +3628,34 @@ const TEXT = {
     }
     if (event.target.closest('#platformConnectionsClose')) {
       close();
+      return;
+    }
+    // 复制 ID（店铺 ID / open_id / 广告账户 ID）—— 长数字串不必自己拖选。
+    const copyTrigger = event.target.closest('[data-copy-value]');
+    if (copyTrigger) {
+      event.preventDefault();
+      const value = copyTrigger.dataset.copyValue || '';
+      if (!value) return;
+      const done = () => {
+        copyTrigger.textContent = t('copiedId');
+        copyTrigger.classList.add('is-copied');
+        setTimeout(() => {
+          copyTrigger.textContent = t('copyId');
+          copyTrigger.classList.remove('is-copied');
+        }, 1500);
+      };
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        navigator.clipboard.writeText(value).then(done).catch(() => {});
+      }
+      return;
+    }
+    // 卡片里的「重新授权」按钮 —— 复用卡片底部的授权按钮（先自检配置）。
+    const bizReauth = event.target.closest('[data-business-reauth]');
+    if (bizReauth) {
+      event.preventDefault();
+      const target = document.getElementById(bizReauth.dataset.businessReauth === 'account'
+        ? 'platformAccountConnect' : 'platformMarketingConnect');
+      if (target) target.click();
       return;
     }
     if (event.target.closest('[data-platform-tab]')) {
