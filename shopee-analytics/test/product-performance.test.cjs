@@ -154,7 +154,7 @@ test('前端：列表经营指标列 + 详情经营表现区块 + 边角字段',
 test('样式：经营指标列与详情说明有样式', () => {
   assert.match(styles, /\.perf-cell\{/, '列表指标单元格样式');
   assert.match(styles, /\.product-detail-perf-note\{/, '详情口径说明样式');
-  assert.ok(/min-width:2120px/.test(styles), '表格总宽含经营指标/流量/广告/评价列（14 列）');
+  assert.ok(/min-width:2200px/.test(styles), '表格总宽含经营指标/流量/广告/评价列（14 列）');
 });
 
 test('商品扩展信息（官方 get_item_extra_info）：累计销量/浏览/点赞/评分/评价数', async () => {
@@ -523,7 +523,7 @@ test('三次排查补齐：规格原价划线 / 联盟开放推广表现 / 联�
 
 test('列表列宽：14 列逐列定宽且富文本指标单元格在列内换行（不重叠）', () => {
   // 列顺序：国家/店铺/图片/商品/SKU/状态/类目/价格/库存/经营指标/流量访问/广告/评价/更新时间
-  const widths = [120, 132, 66, 264, 64, 82, 150, 180, 120, 230, 230, 210, 110, 144];
+  const widths = [120, 132, 66, 264, 64, 82, 150, 180, 120, 260, 250, 240, 120, 144];
   for (let i = 0; i < widths.length; i += 1) {
     const n = i + 1;
     const re = new RegExp(`th:nth-child\\(${n}\\)[\\s\\S]{0,140}?width:${widths[i]}px`);

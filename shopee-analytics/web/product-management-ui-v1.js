@@ -106,108 +106,244 @@
     return `<td class="num">${escapeHtml(base)}${stale}</td>`;
   }
 
-  /**
-   * 经营指标单元格（销量 / 浏览 / 转化率）。
-   * ★ 数据来自最近一天，缺数据一律显示「—」，不拿 0 冒充。
-   *   浏览/访客只有卖家中心导出才有，AMS 只有销量/订单/点击，两者互补。
-   */
-  function performanceCell(row, currency) {
-    const perf = row.performance;
-    if (!perf) return '<td class="num"><span class="content-sub">—</span></td>';
-    // ★ 销量优先取官方订单口径（全渠道近 7 天，所有商品都有，没卖就是真实 0）；
-    //   没有订单口径字段时再退回 AMS 联盟营销的 itemsSold。
-    const hasOrders = perf.orderUnits !== null && perf.orderUnits !== undefined;
-    const sold = hasOrders
-      ? formatNumber(perf.orderUnits)
-      : (perf.itemsSold !== null && perf.itemsSold !== undefined ? formatNumber(perf.itemsSold) : '—');
-    const views = perf.pageViews !== null && perf.pageViews !== undefined
-      ? formatNumber(perf.pageViews)
-      : (perf.visitors !== null && perf.visitors !== undefined
-        ? formatNumber(perf.visitors)
-        : (perf.officialViews !== null && perf.officialViews !== undefined ? formatNumber(perf.officialViews) : '—'));
-    const cvr = perf.conversionRate !== null && perf.conversionRate !== undefined
-      ? `${(Number(perf.conversionRate) * 100).toFixed(1)}%` : '—';
-    const commission = perf.estCommission !== null && perf.estCommission !== undefined
-      ? formatPrice(perf.estCommission, currency) : '—';
-    const buyers = perf.totalBuyers !== null && perf.totalBuyers !== undefined
-      ? formatNumber(perf.totalBuyers) : '—';
-    const newBuyers = perf.newBuyers !== null && perf.newBuyers !== undefined
-      ? formatNumber(perf.newBuyers) : '—';
-    const date = hasOrders
-      ? '<small class="content-sub">近7日</small>'
-      : (perf.date ? `<small class="content-sub">${escapeHtml(perf.date.slice(5))}</small>` : '');
-    const amsSales = perf.amsSales !== null && perf.amsSales !== undefined
-      ? formatPrice(perf.amsSales, currency) : '—';
-    const amsOrders = perf.orders !== null && perf.orders !== undefined ? formatNumber(perf.orders) : '—';
-    const amsClicks = perf.amsClicks !== null && perf.amsClicks !== undefined ? formatNumber(perf.amsClicks) : '—';
-    const roi = perf.roi !== null && perf.roi !== undefined ? Number(perf.roi).toFixed(2) : '—';
-    return `<td class="num"><span class="perf-cell">
-      <span class="perf-main">销 ${escapeHtml(sold)} · 览 ${escapeHtml(views)}</span>
-      <small class="content-sub">转化 ${escapeHtml(cvr)} · 加购 ${escapeHtml(perf.addToCart !== null && perf.addToCart !== undefined ? formatNumber(perf.addToCart) : '—')}</small>
-      <small class="content-sub" title="AMS 联盟销售额 / 订单 / 点击 / ROI">盟 ${escapeHtml(amsSales)} · 单 ${escapeHtml(amsOrders)} · 击 ${escapeHtml(amsClicks)} · ROI ${escapeHtml(roi)}</small>
-      <small class="content-sub" title="AMS 联盟预估佣金 / 买家数（含新买家）">佣 ${escapeHtml(commission)} · 买 ${escapeHtml(buyers)}（新 ${escapeHtml(newBuyers)}）</small>${date}
-    </span></td>`;
+  /** 指标缺失判断：null / undefined / 空串一律视作没有数，显示「—」不补 0。 */
+  function perfMissing(value) {
+    return value === null || value === undefined || value === '';
   }
 
-  /** 列表「流量/访问」列：卖家中心口径（曝光/点击/CTR/访客/加购/独立指标/搜索/跳失）。 */
-  function trafficCell(perf) {
+  /** 列表指标小项：标签 + 值（缺值显示「—」并弱化），悬停 title 给口径说明。 */
+  function perfStat(label, value, title) {
+    const empty = perfMissing(value);
+    const tip = title ? ` title="${escapeHtml(title)}"` : '';
+    return `<span class="perf-stat${empty ? ' is-empty' : ''}"${tip}>`
+      + `<span class="perf-k">${escapeHtml(label)}</span>`
+      + `<span class="perf-v">${escapeHtml(empty ? '—' : String(value))}</span></span>`;
+  }
+
+  /** 一行指标：flex-wrap 自动换行（按小项整体折行，不把长串「— · —」挤成一团）。 */
+  function perfRow(stats, cls) {
+    const body = (stats || []).filter(Boolean).join('');
+    return body ? `<span class="perf-row${cls ? ` ${cls}` : ''}">${body}</span>` : '';
+  }
+
+  const perfNum = value => (perfMissing(value) || !Number.isFinite(Number(value)) ? null : formatNumber(value));
+  const perfMoney = (value, currency) => (perfMissing(value) || !Number.isFinite(Number(value)) ? null : formatPrice(value, currency || ''));
+  const perfPct = value => (perfMissing(value) || !Number.isFinite(Number(value)) ? null : `${(Number(value) * 100).toFixed(1)}%`);
+  const perfFixed = (value, digits = 2) => (perfMissing(value) || !Number.isFinite(Number(value)) ? null : Number(value).toFixed(digits));
+
+  /** 距今天数（按 UTC 日界）：用来标记过期很久的卖家中心导出（如 10-01 的数据）。 */
+  function perfDaysSince(dateText) {
+    const time = Date.parse(`${String(dateText || '').slice(0, 10)}T00:00:00Z`);
+    if (!Number.isFinite(time)) return null;
+    const now = new Date();
+    const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+    return Math.floor((today - time) / 86400000);
+  }
+
+  /**
+   * 联盟（AMS）指标摘要：优先多周期快照（row.amsPeriod：近 7 天优先、近 30 天兜底），
+   * 没有周期记录时退回单日快照（perf.ams*，带日期）。两者都没有返回 null。
+   */
+  function amsSummary(row) {
+    const perf = row.performance || {};
+    const p = row.amsPeriod;
+    if (p && (!perfMissing(p.sales) || !perfMissing(p.orders) || !perfMissing(p.clicks))) {
+      const days = Number(p.windowDays) || (p.periodType === 'Last7d' ? 7 : 30);
+      return {
+        label: days === 7 ? '联盟近7天' : `联盟近${days}天`,
+        range: p.dateRange || '',
+        sales: p.sales, orders: p.orders, clicks: p.clicks, roi: p.roi,
+        commission: p.commission, buyers: p.totalBuyers, newBuyers: p.newBuyers,
+      };
+    }
+    const hasDaily = !perfMissing(perf.amsSales) || !perfMissing(perf.orders) || !perfMissing(perf.amsClicks)
+      || !perfMissing(perf.roi) || !perfMissing(perf.estCommission);
+    if (hasDaily) {
+      return {
+        label: perf.amsDate ? `联盟 ${String(perf.amsDate).slice(5)}` : '联盟单日',
+        range: perf.amsDate || '',
+        sales: perf.amsSales, orders: perf.orders, clicks: perf.amsClicks, roi: perf.roi,
+        commission: perf.estCommission, buyers: perf.totalBuyers, newBuyers: perf.newBuyers,
+      };
+    }
+    return null;
+  }
+
+  /**
+   * 经营指标单元格：订单口径销量 / 官方累计浏览 + 卖家中心转化加购（有数才显示）
+   * + 联盟（AMS）多周期或单日快照；没有联盟记录时只留一行弱提示，不铺一整行「—」。
+   * ★ 缺数据一律显示「—」或「无数据」，不拿 0 冒充。
+   */
+  function performanceCell(row, currency) {
+    const perf = row.performance || {};
+    const hasOfficialViews = !perfMissing(perf.officialViews);
+    const viewsRaw = hasOfficialViews ? perf.officialViews
+      : (!perfMissing(perf.pageViews) ? perf.pageViews : perf.visitors);
+    const rows = [
+      perfRow([
+        perfStat('销量', perfNum(perf.orderUnits), '近7天销量（官方订单接口，全渠道，不含已取消/未付款订单）'),
+        perfStat('浏览', perfNum(viewsRaw), hasOfficialViews
+          ? '官方累计浏览量（get_item_extra_info，平台累计口径）'
+          : '浏览量（卖家中心口径，导入后才有）'),
+      ], 'is-main'),
+    ];
+    // 转化 / 加购只有卖家中心导出才有：有导入记录或数值时才占一行（否则流量列已提示未导入）。
+    const hasTrafficMetric = !perfMissing(perf.trafficDate)
+      || !perfMissing(perf.conversionRate) || !perfMissing(perf.addToCart);
+    if (hasTrafficMetric) {
+      rows.push(perfRow([
+        perfStat('转化', perfPct(perf.conversionRate), '卖家中心订单转化率（导出导入后才有）'),
+        perfStat('加购', perfNum(perf.addToCart), '卖家中心加购件数（导出导入后才有）'),
+      ]));
+    }
+    const ams = amsSummary(row);
+    if (ams) {
+      const rangeTip = ams.range ? ` · 区间 ${ams.range}` : '';
+      const tag = `<span class="perf-tag" title="联盟营销（AMS）官方商品绩效 · ${escapeHtml(ams.label)}${escapeHtml(rangeTip)}">${escapeHtml(ams.label)}</span>`;
+      const buyers = perfMissing(ams.buyers)
+        ? null
+        : `${perfNum(ams.buyers)}${perfMissing(ams.newBuyers) ? '' : `（新 ${perfNum(ams.newBuyers)}）`}`;
+      rows.push(perfRow([
+        tag,
+        perfStat('销售', perfMoney(ams.sales, currency), '联盟销售额（店铺币种）'),
+        perfStat('订单', perfNum(ams.orders), '联盟订单数'),
+        perfStat('点击', perfNum(ams.clicks), '联盟点击'),
+      ]));
+      rows.push(perfRow([
+        perfStat('ROI', perfFixed(ams.roi, 2), '联盟 ROI'),
+        perfStat('佣金', perfMoney(ams.commission, currency), '联盟预估佣金（估算口径，不是结算金额）'),
+        perfStat('买家', buyers, '联盟买家数（含新买家数）'),
+      ]));
+    } else {
+      rows.push('<span class="perf-note" title="联盟营销（AMS）官方接口近7天/近30天都没有该商品的绩效记录（未参加联盟或窗口内无成交）">联盟近7天无数据</span>');
+    }
+    return `<td class="num"><span class="perf-cell">${rows.join('')}</span></td>`;
+  }
+
+  /**
+   * 列表「流量/访问」列：卖家中心口径（曝光/点击/CTR/访客/加购/跳失/确认）。
+   * ★ 未导入时只显示一行「卖家中心流量未导入」，不再铺 5 行「—」；
+   *   有数据时按小项折行，并标注数据日期（导出较旧时给出提示）。
+   */
+  function trafficCell(perf, currency) {
     const p = perf || {};
-    const raw = v => (v !== null && v !== undefined ? formatNumber(v) : '—');
-    const pct = v => (v !== null && v !== undefined ? `${(Number(v) * 100).toFixed(1)}%` : '—');
-    const main = `曝 ${raw(p.impressions)} · 击 ${raw(p.trafficClicks)} · CTR ${pct(p.ctr)}`;
-    const second = `访 ${raw(p.visitors)} · 加购 ${raw(p.addToCart)}（${pct(p.addToCartRate)}）`;
-    const third = `独曝 ${raw(p.uniqueImpressions)} · 独击 ${raw(p.uniqueClicks)} · 搜 ${raw(p.searchClicks)}`;
-    const fourth = `跳失 ${raw(p.bounceVisitors)}（${pct(p.bounceRate)}） · 加购访客 ${raw(p.addToCartVisitors)}`;
-    const confirmed = `确认 ${raw(p.trafficUnitsConfirmed)} 件 / ${p.trafficSalesConfirmed !== null && p.trafficSalesConfirmed !== undefined ? formatPrice(p.trafficSalesConfirmed, '') : '—'}`;
-    return `<td class="num"><span class="perf-cell">
-      <span class="perf-main">${escapeHtml(main)}</span>
-      <small class="content-sub">${escapeHtml(second)}</small>
-      <small class="content-sub">${escapeHtml(third)}</small>
-      <small class="content-sub">${escapeHtml(fourth)}</small>
-      <small class="content-sub">${escapeHtml(confirmed)}</small>
-    </span></td>`;
+    const has = key => !perfMissing(p[key]);
+    const any = [
+      'impressions', 'trafficClicks', 'ctr', 'visitors', 'addToCart', 'addToCartRate',
+      'uniqueImpressions', 'uniqueClicks', 'searchClicks', 'bounceVisitors', 'bounceRate',
+      'addToCartVisitors', 'trafficUnitsConfirmed', 'trafficSalesConfirmed', 'trafficBuyersConfirmed',
+      'trafficUnits', 'trafficSales', 'trafficOrders', 'trafficBuyers',
+    ].some(has);
+    if (!any) {
+      return '<td class="num"><span class="perf-cell"><span class="perf-note" '
+        + 'title="在卖家中心导出「商品表现」并通过导入脚本入库后显示：曝光 / 点击 / CTR / 访客 / 加购 / 跳失 / 确认销量">'
+        + '卖家中心流量未导入</span></span></td>';
+    }
+    const rows = [];
+    if (has('impressions') || has('trafficClicks') || has('ctr')) {
+      rows.push(perfRow([
+        perfStat('曝光', perfNum(p.impressions), '卖家中心曝光量'),
+        perfStat('点击', perfNum(p.trafficClicks), '卖家中心点击数'),
+        perfStat('CTR', perfPct(p.ctr), '点击率 = 点击 / 曝光'),
+      ], 'is-main'));
+    }
+    if (has('visitors') || has('addToCart') || has('addToCartRate')) {
+      rows.push(perfRow([
+        perfStat('访客', perfNum(p.visitors), '商品访客数'),
+        perfStat('加购', perfNum(p.addToCart), '加购件数'),
+        perfStat('加购率', perfPct(p.addToCartRate), '加购率'),
+      ]));
+    }
+    if (has('uniqueImpressions') || has('uniqueClicks') || has('searchClicks')) {
+      rows.push(perfRow([
+        perfStat('独曝', perfNum(p.uniqueImpressions), '独立曝光量'),
+        perfStat('独击', perfNum(p.uniqueClicks), '独立点击量'),
+        perfStat('搜索点击', perfNum(p.searchClicks), '搜索点击'),
+      ]));
+    }
+    if (has('bounceVisitors') || has('bounceRate') || has('addToCartVisitors')) {
+      rows.push(perfRow([
+        perfStat('跳失', perfNum(p.bounceVisitors), '跳失访客数'),
+        perfStat('跳失率', perfPct(p.bounceRate), '跳失率'),
+        perfStat('加购访客', perfNum(p.addToCartVisitors), '加购访客数'),
+      ]));
+    }
+    if (has('trafficUnitsConfirmed') || has('trafficSalesConfirmed') || has('trafficBuyersConfirmed')) {
+      rows.push(perfRow([
+        perfStat('确认件', perfNum(p.trafficUnitsConfirmed), '卖家中心确认口径销量（件）'),
+        perfStat('确认额', perfMoney(p.trafficSalesConfirmed, currency), '卖家中心确认口径销售额'),
+        perfStat('确认买家', perfNum(p.trafficBuyersConfirmed), '卖家中心确认口径买家数'),
+      ]));
+    }
+    if (has('trafficDate')) {
+      const age = perfDaysSince(p.trafficDate);
+      const stale = age !== null && age >= 30;
+      rows.push(`<span class="perf-foot${stale ? ' is-stale' : ''}" title="卖家中心导出的数据日期${stale ? '（距今超过 30 天，仅供参考）' : ''}">`
+        + `卖家中心 ${escapeHtml(String(p.trafficDate).slice(5))}${stale ? ' · 较旧' : ''}</span>`);
+    }
+    return `<td class="num"><span class="perf-cell">${rows.join('')}</span></td>`;
   }
 
   /** 列表「广告（近7天）」列：商品级广告汇总（官方 Ads 接口）。 */
   function adsCell(row, currency) {
     const ads = row.ads;
-    if (!ads) return '<td class="num"><span class="content-sub">—</span></td>';
-    const raw = v => (v !== null && v !== undefined ? formatNumber(v) : '—');
-    const money = v => (v !== null && v !== undefined ? formatPrice(v, currency) : '—');
-    const pct = v => (v !== null && v !== undefined ? `${(Number(v) * 100).toFixed(1)}%` : '—');
-    const roas = ads.roas !== null && ads.roas !== undefined ? Number(ads.roas).toFixed(2) : '—';
-    const second = `花费 ${money(ads.expense)} · GMV ${money(ads.broadGmv)}`;
-    const third = `单 ${raw(ads.broadOrders)} · 件 ${raw(ads.broadUnits)} · CR ${pct(ads.cr)} · ROAS ${roas}`;
-    const fourth = `直接 GMV ${money(ads.directGmv)} · 直接 ROI ${ads.directRoi !== null && ads.directRoi !== undefined ? Number(ads.directRoi).toFixed(2) : '—'}${ads.latestDate ? ` · ${escapeHtml(String(ads.latestDate).slice(5))}` : ''}`;
-    return `<td class="num"><span class="perf-cell">
-      <span class="perf-main">曝 ${raw(ads.impressions)} · 击 ${raw(ads.clicks)} · CTR ${pct(ads.ctr)}</span>
-      <small class="content-sub">${escapeHtml(second)}</small>
-      <small class="content-sub">${escapeHtml(third)}</small>
-      <small class="content-sub">${escapeHtml(fourth)}</small>
-    </span></td>`;
+    if (!ads) {
+      return '<td class="num"><span class="perf-cell"><span class="perf-note" '
+        + 'title="官方广告接口近7天没有该商品的曝光记录">近7天无广告数据</span></span></td>';
+    }
+    const rows = [
+      perfRow([
+        perfStat('曝', perfNum(ads.impressions), '广告曝光'),
+        perfStat('击', perfNum(ads.clicks), '广告点击'),
+        perfStat('CTR', perfPct(ads.ctr), '广告点击率'),
+      ], 'is-main'),
+      perfRow([
+        perfStat('花费', perfMoney(ads.expense, currency), '广告花费'),
+        perfStat('GMV', perfMoney(ads.broadGmv, currency), '广告 GMV（含直接与间接）'),
+        perfStat('单', perfNum(ads.broadOrders), '广告订单数'),
+        perfStat('件', perfNum(ads.broadUnits), '广告成交件数'),
+      ]),
+      perfRow([
+        perfStat('CR', perfPct(ads.cr), '广告转化率 = 广告订单 / 广告点击'),
+        perfStat('ROAS', perfFixed(ads.roas, 2), '广告 ROAS = 广告 GMV / 花费'),
+        perfStat('直接 GMV', perfMoney(ads.directGmv, currency), '直接成交 GMV'),
+        perfStat('直接 ROI', perfFixed(ads.directRoi, 2), '直接 ROI = 直接 GMV / 花费'),
+      ]),
+    ];
+    if (!perfMissing(ads.latestDate)) {
+      rows.push(`<span class="perf-foot" title="广告数据最近日期（滚动近7天汇总）">截至 ${escapeHtml(String(ads.latestDate).slice(5))}</span>`);
+    }
+    return `<td class="num"><span class="perf-cell">${rows.join('')}</span></td>`;
   }
 
   /**
    * 商品评价单元格（平均评分 / 评价数）。
-   * ★ 来自第三方聚合服务，官方 Seller API 不提供商品级评价。
-   *   没有数据一律显示「—」，不编造。
+   * ★ 来自官方 get_item_extra_info；第三方聚合数据兜底。
+   *   0 条就是「暂无评价」，其余缺失显示「—」，不编造。
    */
   function ratingCell(row) {
     const r = row.ratings;
-    if (!r || (r.ratingStar === null && r.ratingCount === null)) {
-      return '<td class="num"><span class="content-sub">—</span></td>';
+    if (!r || (perfMissing(r.ratingStar) && perfMissing(r.ratingCount))) {
+      return '<td class="num"><span class="perf-cell"><span class="perf-note" '
+        + 'title="官方接口未返回该商品的评价数据">暂无评价数据</span></span></td>';
     }
-    const star = r.ratingStar !== null && r.ratingStar !== undefined
-      ? `★ ${escapeHtml(Number(r.ratingStar).toFixed(1))}` : '暂无评价';
-    const count = r.ratingCount !== null && r.ratingCount !== undefined
-      ? `${escapeHtml(formatNumber(r.ratingCount))} 条` : '—';
-    const srcLabel = r.source === 'shopee_official' ? '官方' : r.source;
-    const siteLabel = r.site ? ` · ${r.site}` : '';
-    const src = srcLabel ? `<small class="content-sub">${escapeHtml(String(srcLabel) + siteLabel)}</small>` : '';
-    return `<td class="num"><span class="perf-cell">
-      <span class="perf-main">${star}</span>
-      <small class="content-sub">${escapeHtml(count)}</small>${src}
-    </span></td>`;
+    const count = perfMissing(r.ratingCount) ? null : Number(r.ratingCount);
+    const star = perfMissing(r.ratingStar) ? null : Number(r.ratingStar);
+    const srcLabel = r.source === 'shopee_official' ? '官方' : (r.source || '');
+    const source = [srcLabel, r.site || ''].filter(Boolean).join(' · ');
+    if (count === 0) {
+      return '<td class="num"><span class="perf-cell">'
+        + '<span class="perf-note" title="官方接口 comment_count=0：该商品还没有买家评价">暂无评价</span>'
+        + (source ? `<span class="perf-foot">0 条 · ${escapeHtml(source)}</span>` : '')
+        + '</span></td>';
+    }
+    // ★ 列头已写明「评价」，这里直接用「★ 4.9 · 128 条」，比带标签更紧凑、不折行。
+    const parts = [];
+    if (star !== null) parts.push(`<span class="perf-v" title="平均评分">★ ${star.toFixed(1)}</span>`);
+    if (count !== null) parts.push(`<span class="perf-v" title="评价数">${escapeHtml(formatNumber(count))} 条</span>`);
+    const rows = [`<span class="perf-row is-main">${parts.join('<span class="perf-sep"> · </span>')}</span>`];
+    if (source) rows.push(`<span class="perf-foot">${escapeHtml(source)}</span>`);
+    return `<td class="num"><span class="perf-cell">${rows.join('')}</span></td>`;
   }
 
   /** 可排序表头：点击列头切换 asc/desc，服务端全量排序（不是只排当前页）。 */
@@ -452,7 +588,7 @@
         ${priceCell(row, currency)}
         ${stockCell(row)}
         ${performanceCell(row, currency)}
-        ${trafficCell(row.performance)}
+        ${trafficCell(row.performance, currency)}
         ${adsCell(row, currency)}
         ${ratingCell(row)}
         ${updatedCell(row)}
@@ -1975,6 +2111,7 @@
         '国家', '店铺ID', '商品ID', '商品名', 'SKU', '状态', '类目', '规格数', '价格最低', '价格最高', '币种', '库存合计', '缺货SKU数', '同步时间',
         '评分', '评价数', '评价来源',
         '近7天销量（件）', '近7天订单数', '销售额·AMS', '联盟销量（件）', '联盟订单数', '联盟点击', '联盟 ROI', '联盟预估佣金', '联盟买家数', '联盟新买家',
+        '联盟多周期', '联盟周期区间', '联盟周期销售额', '联盟周期订单', '联盟周期点击', '联盟周期佣金', '联盟周期 ROI', '联盟周期买家', '联盟周期新买家',
         '官方累计销量', '官方累计浏览量', '官方累计点赞',
         '卖家中心销量（件）', '卖家中心销售额', '卖家中心订单数', '卖家中心买家数',
         '卖家中心销量·下单（件）', '卖家中心销售额·下单', '卖家中心买家数·下单',
@@ -1993,6 +2130,7 @@
         const perf = row.performance || {};
         const rating = row.ratings || {};
         const ads = row.ads || {};
+        const amsPeriod = row.amsPeriod || {};
         const modelText = (Array.isArray(row.models) ? row.models : [])
           .map(model => `${model.modelName || model.modelId || ''} | 价 ${plain(model.currentPrice)} | 库存 ${plain(model.stock)}`)
           .join('; ');
@@ -2004,6 +2142,8 @@
           plain(rating.ratingStar), plain(rating.ratingCount), plain(rating.source),
           plain(perf.orderUnits), plain(perf.orderCount), plain(perf.amsSales), plain(perf.itemsSold), plain(perf.orders),
           plain(perf.amsClicks), plain(perf.roi), plain(perf.estCommission), plain(perf.totalBuyers), plain(perf.newBuyers),
+          plain(amsPeriod.periodType === 'Last7d' ? '近7天' : (amsPeriod.periodType === 'Last30d' ? '近30天' : '')), plain(amsPeriod.dateRange), plain(amsPeriod.sales), plain(amsPeriod.orders),
+          plain(amsPeriod.clicks), plain(amsPeriod.commission), plain(amsPeriod.roi), plain(amsPeriod.totalBuyers), plain(amsPeriod.newBuyers),
           plain(perf.officialSale), plain(perf.officialViews), plain(perf.officialLikes),
           plain(perf.trafficUnits), plain(perf.trafficSales), plain(perf.trafficOrders), plain(perf.trafficBuyers),
           plain(perf.trafficUnitsPlaced), plain(perf.trafficSalesPlaced), plain(perf.trafficBuyersPlaced),

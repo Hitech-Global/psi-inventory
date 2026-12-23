@@ -380,8 +380,10 @@ class ProductManagementRepository {
         amsDate,
         trafficDate,
         // 订单口径（全渠道近 7 天，官方订单数据；与 AMS 联盟口径相互独立）
-        orderUnits: num(row.order_units),
-        orderCount: num(row.order_count),
+        // ★ 订单数据覆盖全店：该商品出现在 AMS/流量表但近 7 天没订单时就是真实 0，不留 null，
+        //   避免列表回退成「单日联盟销量」冒充 7 天销量。
+        orderUnits: num(row.order_units) === null ? 0 : num(row.order_units),
+        orderCount: num(row.order_count) === null ? 0 : num(row.order_count),
         orderWindowStart: orderWin.start,
         orderWindowEnd: orderWin.end,
         // AMS 口径（联盟营销）
@@ -454,6 +456,73 @@ class ProductManagementRepository {
         likes: num(row.likes),
         ratingStar: num(row.rating_star),
         commentCount: num(row.comment_count),
+        syncedAt: row.synced_at ? new Date(row.synced_at).toISOString() : null,
+      });
+    }
+    return map;
+  }
+
+  /**
+   * 批量取 AMS 多周期快照（shopee_product_performance_period）：
+   * 每个商品优先取近 7 天（Last7d），没有则退回近 30 天（Last30d）；
+   * 只取确认订单 + 全渠道（ConfirmedOrder / AllChannel），与详情页口径一致。
+   * ★ 列表页「经营指标」的联盟行以前只读单日快照（可能停在旧日期），
+   *   这里补上平台滚动窗口汇总，已入库数据即可点亮更多商品的联盟指标。
+   *   表未建 / 查询失败返回空 Map，不影响列表主体。
+   */
+  async latestAmsPeriods(shopIds = [], itemIds = []) {
+    const shops = (shopIds || []).map(Number).filter(Number.isSafeInteger);
+    if (!shops.length) return new Map();
+    const items = (itemIds || []).map(Number).filter(Number.isSafeInteger);
+    const params = [shops];
+    let itemClause = '';
+    if (items.length) {
+      params.push(items);
+      itemClause = ' AND item_id = ANY($2::bigint[])';
+    }
+    let result;
+    try {
+      result = await this.pool.query(
+        `SELECT DISTINCT ON (shop_id, item_id)
+                shop_id, item_id, period_type, fetched_date_range,
+                sales, items_sold, orders, clicks, est_commission, roi,
+                total_buyers, new_buyers, synced_at
+           FROM shopee_product_performance_period
+          WHERE shop_id = ANY($1::bigint[])${itemClause}
+            AND order_type = 'ConfirmedOrder'
+            AND channel = 'AllChannel'
+            AND period_type IN ('Last7d', 'Last30d')
+          ORDER BY shop_id, item_id,
+                   CASE period_type WHEN 'Last7d' THEN 0 ELSE 1 END`,
+        params,
+      );
+    } catch (error) {
+      return new Map();
+    }
+    const map = new Map();
+    const num = v => {
+      if (v === null || v === undefined || v === '') return null;
+      const n = Number(v);
+      return Number.isFinite(n) ? n : null;
+    };
+    for (const row of result.rows || []) {
+      if (!row || !row.period_type) continue;
+      const range = String(row.fetched_date_range || '');
+      const match = /^(\d{4})(\d{2})(\d{2})-(\d{4})(\d{2})(\d{2})$/.exec(range);
+      map.set(`${Number(row.shop_id)}:${Number(row.item_id)}`, {
+        periodType: row.period_type === 'Last7d' ? 'Last7d' : 'Last30d',
+        windowDays: row.period_type === 'Last7d' ? 7 : 30,
+        dateRange: range || null,
+        rangeStart: match ? `${match[1]}-${match[2]}-${match[3]}` : null,
+        rangeEnd: match ? `${match[4]}-${match[5]}-${match[6]}` : null,
+        sales: num(row.sales),
+        itemsSold: num(row.items_sold),
+        orders: num(row.orders),
+        clicks: num(row.clicks),
+        commission: num(row.est_commission),
+        roi: num(row.roi),
+        totalBuyers: num(row.total_buyers),
+        newBuyers: num(row.new_buyers),
         syncedAt: row.synced_at ? new Date(row.synced_at).toISOString() : null,
       });
     }
@@ -1829,6 +1898,17 @@ class ProductManagementRepository {
     } catch (error) {
       adsMap = new Map();
     }
+    // ★ AMS 多周期快照（近 7 / 30 天，确认订单 + 全渠道）：列表「经营指标」联盟行的
+    //   首选来源；没有周期记录时前端再退回单日快照。失败不影响列表主体。
+    let periodMap = new Map();
+    try {
+      periodMap = await this.latestAmsPeriods(
+        ids,
+        rowsResult.rows.map(row => Number(row.item_id)),
+      );
+    } catch (error) {
+      periodMap = new Map();
+    }
 
     return {
       rows: rowsResult.rows.map(row => {
@@ -1852,6 +1932,8 @@ class ProductManagementRepository {
         priceMin: row.price_min === null || row.price_min === undefined ? null : Number(row.price_min),
         priceMax: row.price_max === null || row.price_max === undefined ? null : Number(row.price_max),
         performance: attachExtra(perfMap.get(key) || emptyPerformanceSnapshot(), extra),
+        // ★ 列表页用：AMS 多周期（Last7d 优先 / Last30d 兜底）；详情页另有 item.amsPeriod。
+        amsPeriod: periodMap.get(key) || null,
         ratings: pickRatings(officialRating(extra), ratingMap.get(key) || null),
         ads: adsMap.get(key) || null,
         models: (Array.isArray(row.models) ? row.models : []).map(model => ({

@@ -178,3 +178,40 @@ test('同步服务：syncProductPerformancePeriod 覆盖两个窗口、四渠道
   assert.equal(result.rows, 8, 'LiveStreaming 无行，其余 8 组各 1 行');
   assert.ok(written.some(w => w.periodType === 'Last30d' && w.orderType === 'PlacedOrder' && w.channel === 'AllChannel'));
 });
+
+test('列表批量取 AMS 多周期：Last7d 优先、Last30d 兜底，缺表/失败返回空 Map', async () => {
+  const calls = [];
+  const pool = {
+    async query(sql, params) {
+      calls.push({ sql, params });
+      return { rows: [
+        { shop_id: 1, item_id: 101, period_type: 'Last7d', fetched_date_range: '20261217-20261223',
+          sales: '2479', items_sold: '11', orders: '9', clicks: '120', est_commission: '118.4', roi: '3.6',
+          total_buyers: '8', new_buyers: '3', synced_at: new Date('2026-12-23T04:00:00Z') },
+        { shop_id: 1, item_id: 102, period_type: 'Last30d', fetched_date_range: '20261124-20261223',
+          sales: '1890', items_sold: '3', orders: '3', clicks: '56', est_commission: '--', roi: '2.1',
+          total_buyers: '3', new_buyers: '2', synced_at: new Date('2026-12-23T04:00:00Z') },
+      ] };
+    },
+  };
+  const repo = new ProductManagementRepository({ pool });
+  const map = await repo.latestAmsPeriods([1], [101, 102]);
+  assert.match(calls[0].sql, /DISTINCT ON \(shop_id, item_id\)/, '每商品只取一条');
+  assert.match(calls[0].sql, /CASE period_type WHEN 'Last7d' THEN 0 ELSE 1 END/, 'Last7d 优先');
+  assert.match(calls[0].sql, /order_type = 'ConfirmedOrder'/, '确认订单口径');
+  assert.match(calls[0].sql, /channel = 'AllChannel'/, '全渠道');
+  const a = map.get('1:101');
+  assert.equal(a.periodType, 'Last7d');
+  assert.equal(a.windowDays, 7);
+  assert.equal(a.rangeStart, '2026-12-17');
+  assert.equal(a.rangeEnd, '2026-12-23');
+  assert.equal(a.sales, 2479);
+  assert.equal(a.commission, 118.4);
+  const b = map.get('1:102');
+  assert.equal(b.periodType, 'Last30d');
+  assert.equal(b.windowDays, 30);
+  assert.equal(b.commission, null, '"--" / 非数字保持 null 不补 0');
+
+  const broken = new ProductManagementRepository({ pool: { async query() { throw new Error('relation does not exist'); } } });
+  assert.equal((await broken.latestAmsPeriods([1])).size, 0, '表未建时静默返回空 Map');
+});

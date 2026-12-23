@@ -3203,7 +3203,7 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
    表格沿用「视频与直播」那套列宽与数字右对齐的读法，
    免得同一份数字在两个页面长得不一样。
    ══════════════════════════════════════════════════════════════════ */
-#view-products .content-table-wrap{max-height:520px;overflow:auto}
+#view-products .content-table-wrap{max-height:720px;overflow:auto}
 #view-products .content-table{width:100%;min-width:940px}
 #view-products .content-table thead th{white-space:nowrap}
 /* ★ 表格信息统一居中：所有表头/单元格水平居中 + 垂直居中。
@@ -3388,7 +3388,7 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
      4) 斑马纹 + hover 高亮 + 呼吸感 padding。
    ★ 列顺序：国家 / 店铺 / 图片 / 商品 / SKU / 状态 / 类目 / 价格 / 库存 / 更新时间
    ★ 用 :has(#productsHead) 精确限定商品明细表，不动「按店铺看 / 风险诊断」。 */
-#view-products .content-table:has(#productsHead){table-layout:fixed;min-width:2120px}
+#view-products .content-table:has(#productsHead){table-layout:fixed;min-width:2200px}
 /* 逐列宽度：国家 / 店铺 / 图片 / 商品 / SKU / 状态 / 类目 / 价格 / 库存 / 经营指标 / 流量访问 / 广告 / 评价 / 更新时间 */
 #view-products .content-table:has(#productsHead) th:nth-child(1),
 #view-products .content-table:has(#productsHead) td:nth-child(1){width:120px}
@@ -3413,13 +3413,13 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
 #view-products .content-table:has(#productsHead) th:nth-child(9),
 #view-products .content-table:has(#productsHead) td:nth-child(9){width:120px}
 #view-products .content-table:has(#productsHead) th:nth-child(10),
-#view-products .content-table:has(#productsHead) td:nth-child(10){width:230px}
+#view-products .content-table:has(#productsHead) td:nth-child(10){width:260px}
 #view-products .content-table:has(#productsHead) th:nth-child(11),
-#view-products .content-table:has(#productsHead) td:nth-child(11){width:230px}
+#view-products .content-table:has(#productsHead) td:nth-child(11){width:250px}
 #view-products .content-table:has(#productsHead) th:nth-child(12),
-#view-products .content-table:has(#productsHead) td:nth-child(12){width:210px}
+#view-products .content-table:has(#productsHead) td:nth-child(12){width:240px}
 #view-products .content-table:has(#productsHead) th:nth-child(13),
-#view-products .content-table:has(#productsHead) td:nth-child(13){width:110px}
+#view-products .content-table:has(#productsHead) td:nth-child(13){width:120px}
 #view-products .content-table:has(#productsHead) th:nth-child(14),
 #view-products .content-table:has(#productsHead) td:nth-child(14){width:144px}
 /* 冻结左侧国家列、店铺列；表头交叉处层级最高 */
@@ -4382,3 +4382,43 @@ span.product-thumb.is-empty::after{content:'';position:absolute;inset:0;backgrou
 .order-detail-extra-other .order-detail-extra-value{font-size:10px;color:#6e6e73}
 
 .product-detail-ams-hint{margin:8px 0 0;padding:6px 10px;border-radius:8px;background:#fff7e6;color:#b54708;font-size:11.5px;line-height:1.5}
+
+/* ── 商品列表 · 指标列重排（经营指标 / 流量访问 / 广告 / 评价）────────────
+   用户反馈指标列全是一串「— · — · —」挤在一起看不清：改成
+   小标签 + 数值的分组行（组内自动换行、组间虚线分隔），缺数据整列只留一句
+   弱提示（如「卖家中心流量未导入」），日期单独一行弱化显示。 */
+#view-products .content-table:has(#productsHead) td:nth-child(n+10):nth-child(-n+13){padding:10px}
+#view-products .content-table td .perf-cell{
+  display:flex;flex-direction:column;align-items:stretch;gap:3px;
+  width:100%;min-width:0;max-width:100%;text-align:center;line-height:1.35;
+  white-space:normal;word-break:normal;
+}
+#view-products .perf-cell .perf-row{
+  display:flex;flex-wrap:wrap;align-items:baseline;justify-content:center;
+  gap:2px 8px;min-width:0;max-width:100%;
+}
+#view-products .perf-row + .perf-row{padding-top:3px;border-top:1px dashed #eceef2}
+#view-products .perf-row:has(.perf-tag){align-items:center;gap:2px 7px}
+#view-products .perf-sep{color:#c4c8d0;font-size:11px;line-height:1.4}
+#view-products .perf-stat{
+  display:inline-flex;align-items:baseline;gap:3px;max-width:100%;
+  white-space:nowrap;font-variant-numeric:tabular-nums;line-height:1.4;
+}
+#view-products .perf-k{font-size:10.5px;color:#8a8f98;font-weight:500}
+#view-products .perf-v{font-size:12px;font-weight:600;color:#101828}
+#view-products .perf-row.is-main .perf-v{font-size:12.5px}
+#view-products .perf-stat.is-empty .perf-v{color:#b9bdc6;font-weight:500}
+#view-products .perf-tag{
+  display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;
+  padding:0 7px;height:18px;border-radius:999px;background:#eef4ff;color:#3538cd;
+  font-size:10px;font-weight:600;letter-spacing:.2px;white-space:nowrap;line-height:1;
+}
+#view-products .perf-note{
+  display:block;font-size:11px;color:#98a2b3;line-height:1.45;
+  white-space:normal;text-align:center;overflow-wrap:anywhere;
+}
+#view-products .perf-foot{
+  display:block;font-size:10px;color:#98a2b3;line-height:1.35;
+  white-space:normal;text-align:center;
+}
+#view-products .perf-foot.is-stale{color:#b54708}
