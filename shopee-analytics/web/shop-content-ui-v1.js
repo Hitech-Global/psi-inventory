@@ -263,9 +263,237 @@
     // 有 URL 时占位垫在图片底下，图片加载失败（onerror）后露出来的还是这句说明。
     const placeholder = '<span class="content-thumb content-thumb--empty" title="平台暂未提供封面，系统后续会重试">暂无封面</span>';
     if (!url) return placeholder;
-    const href = safeHttpUrl(row.videoUrl) || url;
+    const videoUrl = safeHttpUrl(row.videoUrl);
+    const href = videoUrl || url;
     const label = escapeHtml(row.title || '视频封面');
-    return `<a class="content-thumb-link" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer" title="${label}">${placeholder}<img class="content-thumb" src="${escapeHtml(url)}" alt="${label}" loading="lazy" referrerpolicy="no-referrer" onerror="this.classList.add('content-thumb--failed')"></a>`;
+    // 平台封面取的是视频首帧。视频若从白场淡入，首帧就是一张纯白图 ——
+    // 图片本身能加载，所以 onerror 不会触发，看起来像「封面丢了」。
+    // 带上 videoUrl，页面渲染后若检测到封面近乎全白，就抽视频中段画面补上。
+    const fallbackAttrs = videoUrl
+      ? ` crossorigin="anonymous" data-video-url="${escapeHtml(videoUrl)}"`
+      : '';
+    return `<a class="content-thumb-link" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer" title="${label}">${placeholder}<img class="content-thumb" src="${escapeHtml(url)}"${fallbackAttrs} alt="${label}" loading="lazy" referrerpolicy="no-referrer" onerror="this.classList.add('content-thumb--failed')"></a>`;
+  }
+
+  // ── 视频封面兜底：白场首帧 / 坏链封面 → 抽视频画面替换 ────────────────
+  // 平台按第一帧生成封面图；不少短视频开头有 0.5–2 秒白场淡入，
+  // 封面必然是一张纯白 450×800 JPEG。这里在浏览器里判断封面是否几乎全白，
+  // 再用 <video> 跳到中段抽一帧画成 JPEG 换上去，并缓存在 localStorage，
+  // 同一浏览器后续渲染直接命中缓存，不再重复拉视频。
+  const VIDEO_COVER_CACHE_PREFIX = 'shopee:video-cover-frame:v1:';
+  const videoCoverFrames = new Map();
+  const videoCoverPending = new Map();
+
+  function videoCoverCacheKey(coverUrl, videoUrl) {
+    const text = `${coverUrl || ''}|${videoUrl || ''}`;
+    let hash = 5381;
+    for (let i = 0; i < text.length; i += 1) hash = ((hash << 5) + hash + text.charCodeAt(i)) | 0;
+    return `${VIDEO_COVER_CACHE_PREFIX}${(hash >>> 0).toString(36)}`;
+  }
+
+  function readVideoCoverFrame(key) {
+    if (videoCoverFrames.has(key)) return videoCoverFrames.get(key);
+    try {
+      const value = window.localStorage.getItem(key);
+      if (value && /^data:image\/jpeg;base64,/.test(value)) {
+        videoCoverFrames.set(key, value);
+        return value;
+      }
+    } catch (error) { /* 无痕模式 / 配额不足：不缓存，不影响显示 */ }
+    return null;
+  }
+
+  function rememberVideoCoverFrame(key, dataUrl) {
+    videoCoverFrames.set(key, dataUrl);
+    try { window.localStorage.setItem(key, dataUrl); } catch (error) { /* 忽略缓存失败 */ }
+  }
+
+  /** 把任意可绘制源缩到 12×12 采样，返回近白像素占比（拿不到像素时返回 null）。 */
+  function nearWhiteShare(source) {
+    if (!source || typeof document === 'undefined' || typeof document.createElement !== 'function') return null;
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = 12;
+      canvas.height = 12;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true }) || canvas.getContext('2d');
+      if (!ctx) return null;
+      ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+      const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      const total = data.length / 4;
+      if (!total) return null;
+      let white = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i] >= 238 && data[i + 1] >= 238 && data[i + 2] >= 238) white += 1;
+      }
+      return white / total;
+    } catch (error) {
+      return null; // 跨域图片污染画布：无法判断，保持原样
+    }
+  }
+
+  /**
+   * 从视频里抽一帧做封面：优先 18% 处，仍是白场再试 35%、55%；
+   * 失败/超时返回 null，页面保留原封面，不做破坏性替换。
+   */
+  function captureVideoFrame(videoUrl) {
+    return new Promise(resolve => {
+      if (!videoUrl || typeof document === 'undefined' || typeof document.createElement !== 'function') {
+        resolve(null);
+        return;
+      }
+      const ratios = [0.18, 0.35, 0.55];
+      const tried = [];
+      const requestedAt = Date.now();
+      let video = null;
+      let index = 0;
+      let settled = false;
+      let timer = null;
+      const finish = value => {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
+        try {
+          if (video) {
+            video.removeAttribute('src');
+            if (typeof video.load === 'function') video.load();
+            if (typeof video.remove === 'function') video.remove();
+          }
+        } catch (error) { /* 释放解码器 */ }
+        resolve(value);
+      };
+      const seekTimes = duration => {
+        const limit = Number.isFinite(duration) && duration > 0 ? duration : 3;
+        const list = [];
+        for (const ratio of ratios) {
+          const seconds = Math.min(Math.max(limit * ratio, 1.2), Math.max(limit - 0.2, 1.2));
+          const rounded = Math.round(seconds * 10) / 10;
+          if (!list.some(value => Math.abs(value - rounded) < 0.2) && rounded < limit) list.push(rounded);
+        }
+        return list.length ? list : [1.2];
+      };
+      const grab = () => {
+        if (settled || !video) return;
+        try {
+          const width = video.videoWidth;
+          const height = video.videoHeight;
+          if (!width || !height) { finish(null); return; }
+          const canvas = document.createElement('canvas');
+          const targetHeight = 400;
+          canvas.height = targetHeight;
+          canvas.width = Math.max(1, Math.round(width * (targetHeight / height)));
+          const ctx = canvas.getContext('2d');
+          if (!ctx) { finish(null); return; }
+          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+          const share = nearWhiteShare(canvas);
+          if (share !== null && share >= 0.9) {
+            // 这一帧仍是白场：换下一个时间点；都不行就放弃，不拿白图覆盖。
+            if (index + 1 >= tried.length) { finish(null); return; }
+            index += 1;
+            try { video.currentTime = tried[index]; } catch (error) { finish(null); }
+            return;
+          }
+          finish(canvas.toDataURL('image/jpeg', 0.82));
+        } catch (error) {
+          finish(null);
+        }
+      };
+      const begin = () => {
+        if (settled) return;
+        try { video = document.createElement('video'); } catch (error) { finish(null); return; }
+        video.crossOrigin = 'anonymous';
+        video.muted = true;
+        video.playsInline = true;
+        video.preload = 'auto';
+        try {
+          video.style.position = 'fixed';
+          video.style.width = '1px';
+          video.style.height = '1px';
+          video.style.left = '-9999px';
+          video.style.opacity = '0';
+          video.setAttribute('aria-hidden', 'true');
+          if (document.body && typeof document.body.appendChild === 'function') document.body.appendChild(video);
+        } catch (error) { /* 挂不进文档时按原样尝试 */ }
+        video.addEventListener('loadedmetadata', () => {
+          if (settled || !video) return;
+          tried.length = 0;
+          tried.push(...seekTimes(video.duration));
+          try { video.currentTime = tried[0]; } catch (error) { finish(null); }
+        }, { once: true });
+        video.addEventListener('seeked', grab);
+        video.addEventListener('error', () => finish(null), { once: true });
+        timer = setTimeout(() => finish(null), 12000);
+        video.src = videoUrl;
+      };
+      // ★ 文档仍在加载（或正处在 load 事件回调里）时，新建的 <video> 会被浏览器挂起：
+      //   currentTime 赋值不生效、seeked 立刻以 0 触发，抽到的永远是首帧。
+      //   等页面加载完成、让出当前任务后再开始抽帧。
+      const scheduleBegin = () => {
+        if (settled) return;
+        const ready = !document.readyState || document.readyState === 'complete';
+        if (!ready && Date.now() - requestedAt < 3000) {
+          timer = setTimeout(scheduleBegin, 120);
+          return;
+        }
+        timer = setTimeout(begin, 0);
+      };
+      scheduleBegin();
+    });
+  }
+
+  /** 单张视频封面：坏链直接补；纯白封面检测后抽帧替换（带缓存与去重）。 */
+  function upgradeVideoCover(img) {
+    if (!img || img.dataset.coverQueued === '1') return;
+    img.dataset.coverQueued = '1';
+    const coverUrl = img.getAttribute('src') || '';
+    const videoUrl = safeHttpUrl(img.getAttribute('data-video-url') || '');
+    if (!videoUrl) return;
+    const key = videoCoverCacheKey(coverUrl, videoUrl);
+    const cached = readVideoCoverFrame(key);
+    if (cached) {
+      img.src = cached;
+      img.classList.add('content-thumb--frame');
+      img.classList.remove('content-thumb--failed');
+      return;
+    }
+    const swapInFrame = () => {
+      let pending = videoCoverPending.get(key);
+      if (!pending) {
+        pending = captureVideoFrame(videoUrl).then(dataUrl => {
+          videoCoverPending.delete(key);
+          if (dataUrl) rememberVideoCoverFrame(key, dataUrl);
+          return dataUrl;
+        });
+        videoCoverPending.set(key, pending);
+      }
+      pending.then(dataUrl => {
+        if (!dataUrl) {
+          // 抽帧也失败：露出底下的「暂无封面」占位，不留一块看不出原因的纯白。
+          img.classList.add('content-thumb--failed');
+          return;
+        }
+        img.src = dataUrl;
+        img.classList.add('content-thumb--frame');
+        img.classList.remove('content-thumb--failed');
+      });
+    };
+    const inspect = () => {
+      if (img.classList.contains('content-thumb--failed')) { swapInFrame(); return; }
+      if (!img.naturalWidth) return;
+      const share = nearWhiteShare(img);
+      if (share !== null && share >= 0.9) swapInFrame();
+    };
+    if (img.complete) {
+      inspect();
+    } else {
+      img.addEventListener('load', inspect, { once: true });
+      img.addEventListener('error', () => swapInFrame(), { once: true });
+    }
+  }
+
+  function upgradeVideoCovers(body) {
+    if (!body || typeof body.querySelectorAll !== 'function') return;
+    const images = body.querySelectorAll('img.content-thumb[data-video-url]');
+    for (let i = 0; i < images.length; i += 1) upgradeVideoCover(images[i]);
   }
 
   /** 稳定地把一段文本映射成 0–359 的色相：同一个达人每次打开都是同一个颜色。 */
@@ -3009,6 +3237,7 @@
       const classes = [column.num ? 'num' : '', column.cellClass || ''].filter(Boolean).join(' ');
       return `<td${classes ? ` class="${classes}"` : ''}>${column.cell(row, data)}</td>`;
     }).join('')}</tr>`).join('');
+    if (name === 'videos') upgradeVideoCovers(body);
   }
 
   function renderVideoTable(data) {
