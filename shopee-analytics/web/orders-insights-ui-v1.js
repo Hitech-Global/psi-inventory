@@ -134,9 +134,32 @@
   let mapLabels = [];
   let mapLayer = null;
   let mapHeat = new Map();
+  let mapLabelRefs = [];
+  let currentMapRows = [];
+  let selectedCountry = null;
   let choroplethLoading = false;
   let choroplethUnavailable = false;
   let sdkRequested = false;
+  // 国家标签样式：常态半透明底透明、选中态深色药丸，便于看出当前看的是哪个国家。
+  const MAP_LABEL_STYLE = {
+    'background-color': 'transparent',
+    border: 'none',
+    padding: '0',
+    'font-size': '12px',
+    'font-weight': '600',
+    color: '#1f2937',
+    'text-shadow': '0 1px 2px rgba(255,255,255,.85)',
+  };
+  const MAP_LABEL_STYLE_ACTIVE = {
+    'background-color': '#101828',
+    border: 'none',
+    padding: '3px 8px',
+    'border-radius': '999px',
+    'font-size': '12px',
+    'font-weight': '700',
+    color: '#ffffff',
+    'text-shadow': 'none',
+  };
 
   /** 有 Key 时才动态加载高德 SDK —— 占位符阶段不发任何外部请求。 */
   function ensureAmapSdk(onReady) {
@@ -583,7 +606,8 @@
     host.innerHTML = rows.map((row, index) => {
       const rate = Number(row.cancelRate);
       const cancelClass = !Number.isFinite(rate) ? 'is-na' : (rate >= 20 ? 'is-high' : (rate >= 10 ? 'is-medium' : 'is-low'));
-      return `<tr class="${index < 3 ? 'is-top-rank' : ''}">
+      const rowCode = level === 'province' ? '' : String(row.countryCode || '').toUpperCase();
+      return `<tr class="${index < 3 ? 'is-top-rank' : ''}${rowCode ? ' is-clickable' : ''}"${rowCode ? ` data-country-code="${esc(rowCode)}"` : ''}>
         <td class="num"><span class="orders-rank-badge">${index + 1}</span></td>
         <td>${regionCell(row)}</td>
         <td class="num">${metricCell(row, 'orders')}</td>
@@ -611,6 +635,7 @@
         + (filled ? ` · TikTok 收货地址被平台清空、已按店铺国家回填 ${fmtNumber(filled)} 单` : '')
         + (level === 'province' ? ' · 省份榜仅 TikTok' : '');
     }
+    updateRankSelection();
     return rows;
   }
 
@@ -639,8 +664,8 @@
         `Province centre markers are scaled by order count; ${rows.length} markers in total.`,
       )
       : mapText(
-        `国家区域按订单量着色分级（颜色越深订单越多）；共 ${rows.length} 个国家 / 地区着色。`,
-        `Countries are shaded by order volume (darker = more orders); ${rows.length} countries / regions shaded.`,
+        `国家区域按订单量着色分级（颜色越深订单越多）；共 ${rows.length} 个国家 / 地区着色。点击国家名或排名行查看该国订单信息。`,
+        `Countries are shaded by order volume (darker = more orders); ${rows.length} countries / regions shaded. Click a country label or ranking row to see its order details.`,
       );
   }
 
@@ -680,15 +705,23 @@
         mapMarkers = [];
       }
       ensureMapLegend(host);
+      ensureMapPopup(host);
       clearMapOverlays();
+      currentMapRows = rows || [];
+      if (selectedCountry && !currentMapRows.some(row => String(row.countryCode || '').toUpperCase() === selectedCountry)) {
+        selectedCountry = null;
+      }
       const level = $('#ordersRegionLevel')?.value || 'country';
       if (level === 'country' && applyChoropleth(rows)) {
         renderMapNote(level, rows);
+        applyLabelSelection();
+        renderMapPopup();
         return;
       }
       removeChoropleth();
       renderCircleMarkers(level, rows);
       renderMapNote(level, rows);
+      renderMapPopup();
     } catch (error) {
       setMapUnavailable(true);
       host.innerHTML = `<div class="orders-map-placeholder"><strong>${mapText('地图加载失败', 'Map failed to load')}</strong><span>${esc(String((error && error.message) || error))}</span></div>`;
@@ -720,11 +753,97 @@
     ));
   }
 
+  /** 地图右上角的详情卡（点国家名 / 排名行弹出）。 */
+  function ensureMapPopup(host) {
+    let popup = host.querySelector('.orders-map-popup');
+    if (!popup) {
+      popup = document.createElement('div');
+      popup.className = 'orders-map-popup';
+      popup.hidden = true;
+      popup.innerHTML = '<button type="button" class="orders-map-popup-close" aria-label="Close">×</button>'
+        + '<div class="orders-map-popup-body"></div>';
+      popup.querySelector('.orders-map-popup-close')?.addEventListener('click', () => selectCountry(null));
+      host.appendChild(popup);
+    }
+    return popup;
+  }
+
+  /** 选中某个国家（传 null 关闭）；再次点同一个国家则取消选中。 */
+  function selectCountry(code) {
+    const next = code ? String(code).toUpperCase() : null;
+    selectedCountry = next && selectedCountry === next ? null : next;
+    applyLabelSelection();
+    renderMapPopup();
+    updateRankSelection();
+  }
+
+  function applyLabelSelection() {
+    for (const item of mapLabelRefs) {
+      if (!item.label || typeof item.label.setStyle !== 'function') continue;
+      const on = item.code === selectedCountry;
+      try { item.label.setStyle(on ? MAP_LABEL_STYLE_ACTIVE : MAP_LABEL_STYLE); } catch (error) { /* ignore */ }
+      if (typeof item.label.setzIndex === 'function') item.label.setzIndex(on ? 200 : 120);
+    }
+  }
+
+  function updateRankSelection() {
+    document.querySelectorAll('#ordersRegionRankBody tr[data-country-code]').forEach(tr => {
+      tr.classList.toggle('is-selected', Boolean(selectedCountry) && tr.dataset.countryCode === selectedCountry);
+    });
+  }
+
+  function renderMapPopup() {
+    const host = $('#ordersRegionMap');
+    const popup = host && host.querySelector('.orders-map-popup');
+    if (!popup) return;
+    if (!selectedCountry) { popup.hidden = true; return; }
+    const rows = currentMapRows || [];
+    const index = rows.findIndex(row => String(row.countryCode || '').toUpperCase() === selectedCountry);
+    if (index < 0) {
+      selectedCountry = null;
+      popup.hidden = true;
+      return;
+    }
+    const row = rows[index];
+    const code = selectedCountry;
+    const name = mapText(COUNTRY_LABEL[code] || row.label || code, COUNTRY_LABEL_EN[code] || code);
+    const totalOrders = rows.reduce((sum, item) => sum + (Number(item.orders) || 0), 0);
+    const totalSalesCny = rows.reduce((sum, item) => sum + (Number(item.moneyCny) || 0), 0);
+    const orderShare = totalOrders ? ((Number(row.orders) || 0) / totalOrders) * 100 : null;
+    const salesShare = (totalSalesCny && Number(row.moneyCny)) ? (Number(row.moneyCny) / totalSalesCny) * 100 : null;
+    const rate = Number(row.cancelRate);
+    const rateClass = !Number.isFinite(rate) ? 'is-na' : (rate >= 20 ? 'is-high' : (rate >= 10 ? 'is-medium' : 'is-low'));
+    const aov = Number(row.revenueOrders) && Number(row.moneyCny)
+      ? Number(row.moneyCny) / Number(row.revenueOrders)
+      : null;
+    const cell = (label, value, sub = '') => `<div class="orders-map-popup-cell">`
+      + `<span class="orders-map-popup-k">${esc(label)}</span>`
+      + `<span class="orders-map-popup-v">${value}${sub ? `<span class="orders-map-popup-sub">${sub}</span>` : ''}</span></div>`;
+    popup.querySelector('.orders-map-popup-body').innerHTML = `
+      <div class="orders-map-popup-head">
+        <span class="orders-map-popup-code">${esc(code)}</span>
+        <strong class="orders-map-popup-name">${esc(name)}</strong>
+        <span class="orders-map-popup-rank">#${index + 1}</span>
+      </div>
+      <div class="orders-map-popup-grid">
+        ${cell(mapText('订单量', 'Orders'), fmtNumber(row.orders), orderShare !== null ? mapText(` · 占 ${orderShare.toFixed(1)}%`, ` · ${orderShare.toFixed(1)}% of total`) : '')}
+        ${cell(mapText('销量', 'Units'), fmtNumber(row.units))}
+        ${cell(mapText('有效订单', 'Revenue orders'), fmtNumber(row.revenueOrders))}
+        ${cell(mapText('取消订单', 'Cancelled'), fmtNumber(row.cancelledOrders),
+          Number.isFinite(rate) ? ` · ${rate.toFixed(2)}%` : '')}
+        ${cell(mapText('取消率', 'Cancel rate'), `<span class="orders-cancel-rate ${rateClass}">${isMissing(row.cancelRate) ? '—' : esc(rate.toFixed(2) + '%')}</span>`)}
+        ${cell(mapText('销售额', 'Sales'), moneySummaryText(row), salesShare !== null ? mapText(` · 占 ${salesShare.toFixed(1)}%`, ` · ${salesShare.toFixed(1)}%`) : '')}
+        ${aov !== null ? cell(mapText('客单价（折人民币）', 'AOV (CNY)'), `¥${aov.toFixed(2)}`) : ''}
+      </div>`;
+    popup.hidden = false;
+  }
+
   function clearMapOverlays() {
     for (const marker of mapMarkers) mapInstance?.remove(marker);
     mapMarkers = [];
     for (const label of mapLabels) mapInstance?.remove(label);
     mapLabels = [];
+    mapLabelRefs = [];
   }
 
   function removeChoropleth() {
@@ -734,6 +853,7 @@
     }
     for (const label of mapLabels) mapInstance?.remove(label);
     mapLabels = [];
+    mapLabelRefs = [];
   }
 
   /** 省份榜没有省级坐标：退回中心点圆形标记。 */
@@ -795,9 +915,10 @@
       mapInstance.add(mapLayer);
     }
     mapLayer.setStyles(styles);
-    // 国家名标签：只标有数据的国家，英文 / 中文跟随界面语言。
+    // 国家名标签：只标有数据的国家，英文 / 中文跟随界面语言；点击弹出该国订单信息。
     for (const label of mapLabels) mapInstance?.remove(label);
     mapLabels = [];
+    mapLabelRefs = [];
     for (const row of rows) {
       const center = COUNTRY_CENTERS[row.countryCode];
       if (!center) continue;
@@ -808,18 +929,11 @@
         position: center,
         anchor: 'center',
         zIndex: 120,
-        style: {
-          'background-color': 'transparent',
-          border: 'none',
-          padding: '0',
-          'font-size': '12px',
-          'font-weight': '600',
-          color: '#1f2937',
-          'text-shadow': '0 1px 2px rgba(255,255,255,.85)',
-        },
+        style: MAP_LABEL_STYLE,
       });
-      label.on('click', () => showRowAlert(row));
+      label.on('click', () => selectCountry(code));
       mapLabels.push(label);
+      mapLabelRefs.push({ code, label });
     }
     return true;
   }
@@ -990,6 +1104,13 @@
       if (currentRegions) renderRegions(currentRegions);
       else loadRegions();
     });
+    // ★ 点击排名行也能选中国家（与点地图上的国家名是同一套选中态 + 详情卡）。
+    $('#ordersRegionRankBody')?.addEventListener('click', event => {
+      const tr = event.target && typeof event.target.closest === 'function'
+        ? event.target.closest('tr[data-country-code]')
+        : null;
+      if (tr && tr.dataset) selectCountry(tr.dataset.countryCode);
+    });
     // ★ 切换界面语言后重建高德实例：languageCode 只在创建地图时生效；
     //   地区数据还在内存里，直接按新语言重绘底图与标记，不用重新请求。
     window.addEventListener('shopee:localechange', () => {
@@ -998,7 +1119,9 @@
         mapInstance = null;
         mapMarkers = [];
         mapLabels = [];
+        mapLabelRefs = [];
         mapLayer = null;
+        selectedCountry = null;
       }
       if (currentRegions) renderRegions(currentRegions);
       else if ($('#ordersRegionMap')) renderMap(null, []);

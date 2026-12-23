@@ -2582,6 +2582,24 @@ tbody tr[data-campaign]:hover,.item-table-wrap tbody tr[data-item]:hover,
 .orders-map-legend{position:absolute;left:12px;bottom:46px;z-index:20;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;user-select:none}
 .orders-map-legend-bar{width:14px;height:132px;border-radius:8px;background:linear-gradient(to top,#7ec8e3 0%,#f6d652 38%,#f58a2e 72%,#e83e1c 100%);box-shadow:0 1px 4px rgba(15,23,42,.18)}
 .orders-map-legend-cap{font-size:11px;font-weight:600;color:#3f4652;line-height:1;text-shadow:0 1px 2px rgba(255,255,255,.9)}
+/* 点国家名 / 排名行后的订单详情卡（右上角浮层） */
+.orders-map-popup{position:absolute;top:12px;right:12px;z-index:30;width:286px;max-width:calc(100% - 24px);padding:12px 14px 13px;border-radius:12px;background:rgba(255,255,255,.97);border:1px solid #e5e7eb;box-shadow:0 10px 26px rgba(15,23,42,.16);backdrop-filter:blur(6px)}
+.orders-map-popup[hidden]{display:none}
+.orders-map-popup-close{position:absolute;top:7px;right:8px;width:22px;height:22px;padding:0;border:0;border-radius:999px;background:transparent;color:#9ca3af;font-size:16px;line-height:1;cursor:pointer;font-family:inherit}
+.orders-map-popup-close:hover{background:#f3f4f6;color:#374151}
+.orders-map-popup-head{display:flex;align-items:center;gap:7px;margin:0 0 10px;padding-right:20px}
+.orders-map-popup-code{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:18px;padding:0 5px;border-radius:5px;background:#fff4f0;color:#c2410c;font-size:10px;font-weight:700;letter-spacing:.02em}
+.orders-map-popup-name{font-size:13px;font-weight:700;color:#101828;line-height:1.3;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.orders-map-popup-rank{margin-left:auto;flex:0 0 auto;padding:1px 7px;border-radius:999px;background:#f0f0f3;color:#6e6e73;font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums}
+.orders-map-popup-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 14px}
+.orders-map-popup-cell{display:flex;flex-direction:column;gap:2px;min-width:0}
+.orders-map-popup-k{font-size:10.5px;color:#86868b;line-height:1.3}
+.orders-map-popup-v{font-size:13px;font-weight:700;color:#101828;line-height:1.35;font-variant-numeric:tabular-nums;word-break:break-word}
+.orders-map-popup-sub{display:block;font-size:10.5px;font-weight:500;color:#86868b;margin-top:1px}
+#ordersRegionRankBody tr.is-clickable{cursor:pointer}
+#ordersRegionRankBody tr.is-clickable:hover{background:#fafafa}
+#ordersRegionRankBody tr.is-selected{background:#fff4f0;box-shadow:inset 3px 0 0 #ee4d2d}
+@media(max-width:560px){.orders-map-popup{width:230px;padding:10px 12px 11px}.orders-map-popup-grid{gap:7px 10px}.orders-map-popup-v{font-size:12px}}
 @media(max-width:900px){.orders-region-map{height:340px}}
 @media(max-width:560px){.orders-region-map{height:280px}}
 .orders-map-placeholder{display:flex;flex-direction:column;gap:8px;align-items:center;justify-content:center;height:100%;padding:24px;text-align:center;color:#6b7280}

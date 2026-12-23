@@ -68,6 +68,11 @@ assert.match(ui, /orders-map-legend/, '地图应渲染高/低色阶图例');
 assert.match(ui, /new window\.AMap\.Text\(/, '有数据的国家应绘制名称标签');
 const css = fs.readFileSync(path.join(root, 'web/styles.css'), 'utf8');
 assert.match(css, /\.orders-map-legend-bar\{[^}]*linear-gradient\(to top/, '图例色条应与国家着色色阶一致');
+assert.match(ui, /function selectCountry\(code\)/, '点击国家应有选中态与详情切换逻辑');
+assert.match(ui, /orders-map-popup/, '点击国家应弹出订单详情卡');
+assert.match(ui, /label\.on\('click', \(\) => selectCountry\(code\)\)/, '点击地图上的国家名应打开该国订单信息');
+assert.match(ui, /data-country-code=/, '排名行应可点击查看对应国家订单信息');
+assert.match(css, /\.orders-map-popup\{position:absolute/, '详情卡样式应存在');
 
 // ── 3. 趋势聚合（vm 加载真实模块）─────────────────────────
 function loadModule() {
