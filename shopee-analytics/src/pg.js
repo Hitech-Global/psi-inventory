@@ -76,12 +76,48 @@ function createAnalyticsPool({
     : analyticsPgConfig(env);
   const options = analyticsPoolOptions(env);
 
-  return new Pool({
+  const pool = new Pool({
     ...options,
     ...(max === undefined ? {} : { max: positiveInt(max, options.max, { min: 1, max: 50 }) }),
     ...base,
     application_name: 'shopee-analytics-v1',
     types: analyticsPgTypes,
+  });
+
+  attachSlowQueryLogging(pool, env);
+  return pool;
+}
+
+// 慢查询监控（性能可观测性）：
+//   记录耗时超过阈值的 SQL 查询，便于定位导致页面变慢的长查询。
+//   阈值默认 1000ms，可用 SHOPEE_ANALYTICS_SLOW_QUERY_MS 调整；
+//   设为 0 关闭。通过监听 pool 的 connect 事件给每个 client 包装 query，
+//   覆盖 pool.query 与 pool.connect → client.query 两条路径。
+function attachSlowQueryLogging(pool, env) {
+  const thresholdMs = positiveInt(env.SHOPEE_ANALYTICS_SLOW_QUERY_MS, 1000, { min: 50, max: 600000 });
+  if (!thresholdMs) return;
+
+  // 把 SQL 压成单行、截断，去掉参数值，避免刷屏与泄漏敏感值。
+  const summarize = (text) => {
+    let s = text && text.text ? text.text : String(text || '?');
+    s = s.replace(/\s+/g, ' ').trim();
+    if (s.length > 300) s = s.slice(0, 300) + '…';
+    return s;
+  };
+
+  pool.on('connect', (client) => {
+    const original = client.query.bind(client);
+    client.query = async function wrappedQuery(text, ...args) {
+      const start = process.hrtime.bigint();
+      try {
+        return await original(text, ...args);
+      } finally {
+        const ms = Number(process.hrtime.bigint() - start) / 1e6;
+        if (ms >= thresholdMs) {
+          console.warn(`[SLOW QUERY] ${ms.toFixed(0)}ms ${summarize(text)}`);
+        }
+      }
+    };
   });
 }
 
@@ -91,4 +127,5 @@ module.exports = {
   analyticsPgConfig,
   analyticsPoolOptions,
   createAnalyticsPool,
+  attachSlowQueryLogging,
 };

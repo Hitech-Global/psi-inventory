@@ -23,7 +23,9 @@ test('the platform connections open over the page, not away from it', () => {
     'there must be one platform tab, not one per platform');
   assert.ok(!index.includes('data-side-platform'),
     'the entry is no longer one per platform');
-  assert.ok(index.includes('/platform-connections-ui-v1.js'), 'the panel must be loaded');
+  // 平台接入模块已改为按需加载：由 app.js 懒加载，不再静态引入。
+  const app = read('web/app.js');
+  assert.ok(app.includes('/platform-connections-ui-v1.js'), 'the panel must be lazy-loaded by app.js');
 });
 
 test('the window says what the platforms are connected to', () => {

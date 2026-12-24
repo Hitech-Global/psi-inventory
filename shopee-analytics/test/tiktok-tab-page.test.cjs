@@ -212,9 +212,10 @@ function testFrontendWiringIsComplete() {
   assert.match(html, /data-view="tiktok"/, 'index.html 缺少 TikTok 侧栏按钮');
   // 视图容器
   assert.match(html, /id="view-tiktok"/, 'index.html 缺少 #view-tiktok 容器');
-  // 脚本引入
-  assert.match(html, /src="\/tiktok-ui-v1\.js"/, 'index.html 缺少 tiktok-ui-v1.js 的引入');
-  // ★ 静态资源白名单 —— 漏了线上就是 404，页面整个不工作
+  // 脚本引入 —— 已改为按需加载：由 app.js 在进入 TikTok 视图时动态注入
+  assert.match(app, /\/tiktok-ui-v1\.js/, 'app.js 缺少 tiktok-ui-v1.js 的按需加载引用');
+  assert.match(app, /'tiktok'[\s\S]*?\/tiktok-ui-v1\.js/, 'TikTok 视图必须映射到 tiktok-ui-v1.js 懒加载');
+  // ★ 静态资源白名单 —— 漏了线上就是 404，页面整个不工作（懒加载后文件仍要能 serve）
   assert.match(
     server, /'\/tiktok-ui-v1\.js'/,
     'standalone-server 的静态资源白名单缺少 /tiktok-ui-v1.js —— 线上会 404',

@@ -2569,7 +2569,8 @@
 
   <script src="/fetch-retry-v1.js" defer></script>
   <script src="/workspace-preferences-ui-v1.js" defer></script>
-  <script src="/i18n-langs-v1.js?v=20261224-erp-remove-returns-tab" defer></script>
+  <!-- i18n-langs-v1.js（en 补全 + id/th/vi 词典）与 i18n-pt-es-v1.js（pt/es 词典）
+       已改为按需加载：默认中文不下载，切到对应语言时由 i18n-v1.js 动态注入。 -->
   <script src="/i18n-v1.js?v=20261224-erp-remove-returns-tab" defer></script>
   <script src="/shopee-metric-labels.js" defer></script>
   <script src="/currency-format-v1.js" defer></script>
@@ -2591,8 +2592,8 @@
   <script src="/fx-settings-ui-v1.js" defer></script>
   <script src="/shop-connections-ui-v1.js" defer></script>
   <script src="/seller-centre-ad-import-ui.js" defer></script>
-  <script src="/platform-connections-ui-v1.js" defer></script>
-  <script src="/tiktok-ui-v1.js" defer></script>
+  <!-- platform-connections-ui-v1.js / tiktok-ui-v1.js 已改为按需加载：
+       在进入对应视图（平台接入 / TikTok 页签）时由 app.js 动态注入。 -->
   <script src="/ad-group-import-async.js" defer></script>
   <script src="/shop-traffic-import-ui.js" defer></script>
   <script src="/shop-livestream-import-ui.js" defer></script>

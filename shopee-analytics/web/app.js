@@ -69,6 +69,41 @@ function isTikTokView(view) {
   return TIKTOK_VIEWS.includes(view);
 }
 
+// ★ 大模块按需加载（性能优化）：
+//   非首屏的 UI 模块（平台接入、TikTok 页签等）不再随页面静态加载，
+//   而是在切到对应视图时才动态注入，降低首屏 JS 下载与解析体积。
+//   所有对 window.* 模块的调用都已用可选链保护，模块未就绪时静默跳过，
+//   加载完成后由 loadCurrentView 重新渲染。
+const lazyModulePromises = new Map();
+function lazyLoadScript(src) {
+  if (lazyModulePromises.has(src)) return lazyModulePromises.get(src);
+  const p = new Promise((resolve) => {
+    const s = document.createElement('script');
+    s.src = src;
+    s.onload = () => resolve(true);
+    s.onerror = () => resolve(false); // 失败也继续，避免卡住整页
+    document.head.appendChild(s);
+  });
+  lazyModulePromises.set(src, p);
+  return p;
+}
+// 视图 → 需要按需加载的模块（仅在进入对应视图时加载）。
+const VIEW_MODULES = Object.freeze({
+  tiktok: ['/tiktok-ui-v1.js'],
+  'tiktok-orders': ['/tiktok-ui-v1.js'],
+  'tiktok-products': ['/tiktok-ui-v1.js'],
+  'tiktok-store': ['/tiktok-ui-v1.js'],
+  'tiktok-ads': ['/tiktok-ui-v1.js'],
+  'tiktok-health': ['/tiktok-ui-v1.js'],
+  'tiktok-creators': ['/tiktok-ui-v1.js'],
+  'tiktok-funnel': ['/tiktok-ui-v1.js'],
+});
+async function ensureViewModules(view) {
+  const mods = VIEW_MODULES[view];
+  if (!mods) return;
+  await Promise.all(mods.map(lazyLoadScript));
+}
+
 function moneyCompact(value) {
   const n = Number(value || 0);
   if (Math.abs(n) >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(2)}B`;
@@ -4709,6 +4744,9 @@ async function waitForDataSyncJob(jobId, button) {
 
 async function loadCurrentView({ manageButton = true } = {}) {
   updateSingleShopPrompts();
+  // ★ 按需加载当前视图所需的 UI 模块（TikTok 页签等非首屏模块）。
+  //   模块加载完成后，下面的渲染调用（window.TikTokUI?.render 等）才能生效。
+  await ensureViewModules(state.view);
   // ★ TikTok 页签的**店铺列表**跟日期无关 —— 不能再被下面的日期门禁挡住。
   //   否则日期没填时列表永远读不出来，下拉框就一直停在「尚未接入店铺」，
   //   看着像没接入店铺，其实是压根没去读。
@@ -5331,26 +5369,20 @@ function goToPlatformConnections() {
     opener();
     return;
   }
-  // ★ 全局还没就绪 —— 不要再跳走。
-  //   index.html 里 app.js 的 defer 标签排在 platform-connections-ui-v1.js 之前，
-  //   页面刚解析完的那一瞬它确实还不存在。以前这里直接跳 /connections.html?legacy=1，
-  //   而那个页面只加载 shop-connections-ui-v1.js，平台接入的窗口根本不在里面 ——
-  //   于是「点击平台接入」表现为没反应。
-  //   现在等全局就绪再开；DOMContentLoaded 之后 defer 脚本必然都跑完了。
-  const waitForOpener = () => {
+  // ★ 平台接入模块按需加载：先动态加载，就绪后直接开窗口；
+  //   只有脚本真的加载失败（老版本构建等）才退到独立页。
+  const openAfterLoad = () => {
     const ready = window.ShopeePlatformConnections?.open;
     if (ready) {
       ready();
       return;
     }
-    // 真的不在（老版本构建、脚本没加载）—— 那才退到独立页。
     try {
       sessionStorage.setItem('platformConnectionsReturn', window.location.pathname + window.location.search);
     } catch (error) { /* a browser that will not remember still gets there */ }
     location.href = '/connections.html?legacy=1';
   };
-  document.addEventListener('DOMContentLoaded', waitForOpener, { once: true });
-  window.addEventListener('load', waitForOpener, { once: true });
+  lazyLoadScript('/platform-connections-ui-v1.js').then(openAfterLoad);
 }
 
 function reopenConnectionsAfterAuthorization() {
@@ -5459,7 +5491,11 @@ function showSettingsTab(name) {
     panel.classList.toggle('hidden', panel.dataset.settingsPanel !== tab);
   });
   // 切到哪个页签就读哪个 —— 别一进设置页就把三个面板全读一遍。
-  if (tab === 'platform') window.ShopeePlatformConnections?.open();
+  if (tab === 'platform') {
+    // 平台接入模块按需加载：未就绪时先加载再打开窗口。
+    if (window.ShopeePlatformConnections?.open) window.ShopeePlatformConnections.open();
+    else lazyLoadScript('/platform-connections-ui-v1.js').then(() => window.ShopeePlatformConnections?.open?.());
+  }
   else if (tab === 'users') window.ShopeeAuth?.openUsers();
   else if (tab === 'roles') window.ShopeeAuth?.openRoles();
 }
@@ -5493,10 +5529,8 @@ $$('.settings-tab[data-settings-tab]').forEach(button => {
   };
 
   if (tryOpen()) return;
-  // 全局还没就绪 —— 等它。DOMContentLoaded 之后 defer 脚本必然都已执行完，
-  // 所以那时再试一次一定成功；这里只是提前一搏，不成功就交给那一刻。
-  document.addEventListener('DOMContentLoaded', () => { tryOpen(); }, { once: true });
-  window.addEventListener('load', () => { tryOpen(); }, { once: true });
+  // 平台接入模块按需加载：就绪后打开；脚本加载失败则放弃（不跳旧页）。
+  lazyLoadScript('/platform-connections-ui-v1.js').then(tryOpen);
 })();
 // 「导入数据」在数据状态页里 —— 那是读者查完同步状态后，
 // 最可能想到要补一份数据的地方。对话框盖在状态表之上，

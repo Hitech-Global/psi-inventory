@@ -34,17 +34,18 @@ const app = fs.readFileSync(path.join(webDir, 'app.js'), 'utf8');
 const indexHtml = fs.readFileSync(path.join(webDir, 'index.html'), 'utf8');
 const shopConnections = fs.readFileSync(path.join(webDir, 'shop-connections-ui-v1.js'), 'utf8');
 
-// ---- 1. defer 顺序：app.js 必须排在 platform-connections-ui-v1.js 之前 ----
-//     这正是故障的成因 —— 顺序本身没错（app.js 依赖更少），
-//     错的是 app.js 在那个时刻假设全局已经存在。
+// ---- 1. 平台接入模块已改为按需加载：app.js 必须能懒加载它 ----
+//     原本是 defer 顺序问题（app.js 排在 platform-connections-ui-v1.js 之前，
+//     执行时全局还不存在）；现已改为按需加载，app.js 通过 lazyLoadScript 动态注入。
 
 const appTag = indexHtml.indexOf('src="/app.js');
-const platformTag = indexHtml.indexOf('src="/platform-connections-ui-v1.js"');
 assert.ok(appTag > 0, 'index.html 应加载 app.js');
-assert.ok(platformTag > 0, 'index.html 应加载 platform-connections-ui-v1.js');
-assert.ok(appTag < platformTag, '本测试针对的正是 app.js 先执行这个顺序');
+assert.ok(!indexHtml.includes('src="/platform-connections-ui-v1.js"'), '平台接入模块不应再静态加载');
+assert.ok(app.includes('/platform-connections-ui-v1.js'), 'app.js 必须按需引用平台接入模块');
+assert.ok(app.includes('function lazyLoadScript'), 'app.js 必须有懒加载器');
+assert.ok(app.includes("lazyLoadScript('/platform-connections-ui-v1.js')"), 'app.js 必须懒加载平台接入模块');
 
-// ---- 2. app.js 必须等全局就绪，而不是只看一次 ---------------------------
+// ---- 2. 懒加载后仍要重试打开，而不是只看一次 ---------------------------
 
 const panelBlock = app.slice(
   app.indexOf('(function openConnectionsPanelFromUrl()'),
@@ -61,16 +62,11 @@ assert.match(
   /if \(!opener\) return false;/,
   '全局未就绪时必须返回 false 以便稍后重试',
 );
-// 至少要有一种延后重试的机制。
+// 懒加载完成后必须再试一次打开（用 lazyLoadScript().then(tryOpen)）。
 assert.match(
   panelBlock,
-  /DOMContentLoaded[\s\S]{0,200}tryOpen\(\)/,
-  '必须监听 DOMContentLoaded 后重试 —— defer 脚本在那时必然都已执行完',
-);
-assert.match(
-  panelBlock,
-  /load[\s\S]{0,200}tryOpen\(\)/,
-  '必须再兜一次 load 事件',
+  /lazyLoadScript\('\/platform-connections-ui-v1\.js'\)\.then\(tryOpen\)/,
+  '懒加载完成后必须重试打开',
 );
 // 打开成功后要把 panel 参数清掉，否则刷新会一直重复弹。
 assert.match(panelBlock, /url\.searchParams\.delete\('panel'\)/, '成功后要清掉 panel 参数');
@@ -96,8 +92,8 @@ assert.doesNotMatch(
 );
 assert.match(
   goBlock,
-  /DOMContentLoaded[\s\S]{0,300}waitForOpener/,
-  'goToPlatformConnections 必须等全局就绪',
+  /lazyLoadScript\('\/platform-connections-ui-v1\.js'\)\.then\(openAfterLoad\)/,
+  'goToPlatformConnections 必须懒加载后就绪后打开',
 );
 // 真的没有全局时，仍要有兜底（不能变成完全没反应）。
 assert.match(goBlock, /location\.href = '\/connections\.html\?legacy=1'/, '全局始终不在时仍要有个兜底跳转');

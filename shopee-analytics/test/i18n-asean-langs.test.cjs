@@ -26,9 +26,10 @@ function makeEl() {
 function loadI18n() {
   const source = read('web/i18n-v1.js');
   const langsSource = read('web/i18n-langs-v1.js');
+  const ptesSource = read('web/i18n-pt-es-v1.js');
   const document = {
     nodeType: 9, title: '电商运营系统', readyState: 'loading',
-    documentElement: makeEl(), body: makeEl(),
+    documentElement: makeEl(), body: makeEl(), head: { appendChild() {} },
     addEventListener() {}, getElementById() { return null; },
     querySelector() { return null; }, querySelectorAll() { return []; },
     createElement: makeEl, createTreeWalker() { return { nextNode() { return false; } }; },
@@ -50,9 +51,12 @@ function loadI18n() {
   };
   sandbox.window = sandbox;
   sandbox.dispatchEvent = e => events.push(e);
-  // 先执行语言词典，再执行引擎（模拟页面 defer 顺序）
+  // 先执行语言词典，再执行引擎（模拟页面 defer 顺序）。
+  // pt/es 词典也已拆分为独立文件，一并加载。
   vm.runInNewContext(langsSource, sandbox, { filename: 'web/i18n-langs-v1.js' });
   assert.ok(sandbox.window.ShopeeI18nLangs, '语言词典必须挂到 window');
+  vm.runInNewContext(ptesSource, sandbox, { filename: 'web/i18n-pt-es-v1.js' });
+  assert.ok(sandbox.window.ShopeeI18nPtEs, 'pt/es 词典必须挂到 window');
   vm.runInNewContext(source, sandbox, { filename: 'web/i18n-v1.js' });
   return { api: sandbox.window.ShopeeI18n, langs: sandbox.window.ShopeeI18nLangs, document, storage, events };
 }
@@ -155,8 +159,12 @@ function loadI18n() {
   for (const l of ['zh', 'en', 'id', 'th', 'vi', 'pt', 'es']) {
     assert.ok(index.includes(`data-locale="${l}"`), `首页缺少 ${l} 语言按钮`);
   }
-  assert.ok(index.includes('/i18n-langs-v1.js'), '首页必须引入语言词典');
-  assert.ok(index.indexOf('/i18n-langs-v1.js') < index.indexOf('/i18n-v1.js'), '词典必须先于引擎加载');
+  // i18n-langs-v1.js / i18n-pt-es-v1.js 已改为按需加载：index.html 不再静态引入，
+  // 而是由 i18n-v1.js 在切换到对应语言时动态注入。
+  const engine = read('web/i18n-v1.js');
+  assert.ok(index.includes('/i18n-v1.js?v='), '首页必须引入 i18n 引擎（带版本号）');
+  assert.ok(engine.includes('/i18n-langs-v1.js'), '引擎必须按需引用语言词典');
+  assert.ok(engine.includes('/i18n-pt-es-v1.js'), '引擎必须按需引用 pt/es 词典');
 
   for (const page of ['login.html', 'about.html', 'connections.html']) {
     const html = read('web/' + page);
@@ -191,6 +199,7 @@ function loadI18n() {
 {
   const source = read('web/i18n-v1.js');
   const langsSource = read('web/i18n-langs-v1.js');
+  const ptesSource = read('web/i18n-pt-es-v1.js');
   const node = { nodeType: 3, nodeValue: '\n   订单  \n', parentElement: { closest() { return null; } } };
   const document = {
     nodeType: 9, title: '电商运营系统', readyState: 'loading',
@@ -220,6 +229,7 @@ function loadI18n() {
   sandbox.window = sandbox;
   sandbox.dispatchEvent = () => {};
   vm.runInNewContext(langsSource, sandbox, { filename: 'web/i18n-langs-v1.js' });
+  vm.runInNewContext(ptesSource, sandbox, { filename: 'web/i18n-pt-es-v1.js' });
   vm.runInNewContext(source, sandbox, { filename: 'web/i18n-v1.js' });
   const api = sandbox.window.ShopeeI18n;
 

@@ -29,12 +29,9 @@ const test = () => {
   // 状态读进来了，并进同一张表。
   assert(source.includes('renderShopeeApps(statuses, shops, connections)'), 'the connections are not in the table');
 
-  // ── 共享的渲染脚本要在窗口脚本之前加载 ────────────────────────
+  // ── 共享的渲染脚本仍静态加载；窗口脚本改为按需加载 ────────────
   assert(index.includes('/shop-connections-ui-v1.js'), 'the shared rendering is not loaded');
-  assert(
-    index.indexOf('/shop-connections-ui-v1.js') < index.indexOf('/platform-connections-ui-v1.js'),
-    'the shared rendering must be loaded before the window that uses it',
-  );
+  assert(app.includes('/platform-connections-ui-v1.js'), 'the window must be lazy-loaded by app.js');
 
   // ── 入口打开窗口，而不是跳走 ──────────────────────────────────
   assert(app.includes('window.ShopeePlatformConnections?.open'), 'the entry does not open the window');

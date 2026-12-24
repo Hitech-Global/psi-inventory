@@ -35,12 +35,14 @@ function makeElement() {
 
 function loadI18n() {
   const source = read('web/i18n-v1.js');
+  const ptesSource = read('web/i18n-pt-es-v1.js');
   const document = {
     nodeType: 9,
     title: '电商运营系统',
     readyState: 'loading',
     documentElement: makeElement(),
     body: makeElement(),
+    head: { appendChild() {} },
     addEventListener() {},
     getElementById() { return null; },
     querySelector() { return null; },
@@ -67,6 +69,9 @@ function loadI18n() {
   };
   sandbox.window = sandbox;
   sandbox.dispatchEvent = event => events.push(event);
+  // pt/es 词典已拆分为独立按需加载文件，模拟页面 defer 顺序：先词典后引擎。
+  vm.runInNewContext(ptesSource, sandbox, { filename: 'web/i18n-pt-es-v1.js' });
+  assert.ok(sandbox.window.ShopeeI18nPtEs, 'pt/es 词典必须挂到 window');
   vm.runInNewContext(source, sandbox, { filename: 'web/i18n-v1.js' });
   return { api: sandbox.window.ShopeeI18n, document, storage, events };
 }

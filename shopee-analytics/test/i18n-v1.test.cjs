@@ -70,7 +70,10 @@ console.log('Shopee English UI and export-field mapping contract: ok');
   // 缓存兜底：i18n 脚本必须带版本号（CDN/浏览器可能缓存旧版 JS），
   // 且主应用下拉带 inline onchange，即使 JS 是旧版也能切语言。
   assert.ok(index.includes('/i18n-v1.js?v='), 'i18n-v1.js must be cache-busted with a version');
-  assert.ok(index.includes('/i18n-langs-v1.js?v='), 'i18n-langs-v1.js must be cache-busted with a version');
+  // 语言词典已改为按需加载：i18n-langs-v1.js / i18n-pt-es-v1.js 不再静态引入，
+  // 而是由 i18n-v1.js 在切换到对应语言时动态注入，避免默认中文用户下载 3MB 词典。
+  assert.ok(i18n.includes('/i18n-langs-v1.js'), 'i18n-v1.js must lazy-load i18n-langs-v1.js on demand');
+  assert.ok(i18n.includes('/i18n-pt-es-v1.js'), 'i18n-v1.js must lazy-load i18n-pt-es-v1.js on demand');
   assert.ok(/<select[^>]*id="languageSwitch"[^>]*onchange="[^"]*setLocale\(this\.value\)"/.test(index),
     'index language select must carry inline onchange fallback for stale cached JS');
 }
