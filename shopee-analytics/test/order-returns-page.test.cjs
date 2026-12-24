@@ -33,7 +33,7 @@ test('订单统计刷新不再触发已删除的退货退款页签取数', () =>
   assert.doesNotMatch(insights, /window\.OrderReturns\?\.load/, '不应再为已删除页签发请求');
   const html = read('web/index.html');
   assert.doesNotMatch(html, /order-returns-ui-v1\.js/, '已删除页签脚本不再加载');
-  assert.match(html, /styles\.css\?v=20261224-map-rank-wrap/);
+  assert.match(html, /styles\.css\?v=20261224-map-rank-v2/);
 });
 
 test('订单退货接口包含权限、日期、状态、搜索与分页', () => {

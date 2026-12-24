@@ -623,15 +623,17 @@
       const share = Math.max(0, Math.min(100, (metricValue(row) / maxMetric) * 100));
       return value + `<span class="orders-region-bar" aria-hidden="true"><i style="width:${share.toFixed(1)}%"></i></span>`;
     };
-    // 国家名 + 代码标签拆成两行：国名主行、代码 + 次级 meta 走副行，避免代码标签与国名挤在一起。
+    // 国家名独占主行，代码标签放进次级 meta 行开头，避免代码标签挤压国名导致截断。
     const regionCell = row => {
       const code = String(row.countryCode || '').trim().toUpperCase();
       const label = row.label || (COUNTRY_LABEL[code] || '未标注地区');
-      const codeBadge = code && COUNTRY_LABEL[code]
-        ? `<span class="orders-country-code">${esc(code)}</span>`
-        : `<span class="orders-country-code is-unknown">?</span>`;
       const primary = level === 'province' ? `<span class="orders-region-primary">${esc(label)}</span>` : '';
-      return `<span class="orders-region-name">${primary}${esc(code && COUNTRY_LABEL[code] ? COUNTRY_LABEL[code] : label)}</span>${codeBadge}`;
+      return `<span class="orders-region-name">${primary}${esc(code && COUNTRY_LABEL[code] ? COUNTRY_LABEL[code] : label)}</span>`;
+    };
+    const countryCodeBadge = row => {
+      const code = String(row.countryCode || '').trim().toUpperCase();
+      const cls = code && COUNTRY_LABEL[code] ? '' : ' is-unknown';
+      return `<span class="orders-country-code${cls}">${esc(code && COUNTRY_LABEL[code] ? code : '?')}</span>`;
     };
 
     host.innerHTML = rows.map((row, index) => {
@@ -639,7 +641,7 @@
       const cancelClass = !Number.isFinite(rate) ? 'is-na' : (rate >= 20 ? 'is-high' : (rate >= 10 ? 'is-medium' : 'is-low'));
       const rowCode = level === 'province' ? '' : String(row.countryCode || '').toUpperCase();
       // 左右紧凑布局下隐藏「销量 / 有效订单 / 取消订单」三列，把这三项收进地区行的次级meta，数据不丢。
-      const compactMeta = `<span class="orders-region-compact-meta">销量 ${esc(fmtNumber(row.units))} · 有效 ${esc(fmtNumber(row.revenueOrders))} · 取消 ${esc(fmtNumber(row.cancelledOrders))}</span>`;
+      const compactMeta = `<span class="orders-region-compact-meta">${countryCodeBadge(row)}<span class="orders-region-meta-text">销量 ${esc(fmtNumber(row.units))} · 有效 ${esc(fmtNumber(row.revenueOrders))} · 取消 ${esc(fmtNumber(row.cancelledOrders))}</span></span>`;
       return `<tr class="${index < 3 ? 'is-top-rank' : ''}${rowCode ? ' is-clickable' : ''}"${rowCode ? ` data-country-code="${esc(rowCode)}"` : ''}>
         <td class="num"><span class="orders-rank-badge">${index + 1}</span></td>
         <td>${regionCell(row)}${compactMeta}</td>

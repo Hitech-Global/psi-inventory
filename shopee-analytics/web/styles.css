@@ -4696,7 +4696,7 @@ section[id^="view-tiktok"] .panel > .tiktok-notice-wrap{margin:12px 14px}
 .orders-region-rank-panel .apps-table tbody tr.is-selected{background:#eef6ff;box-shadow:inset 2px 0 0 var(--accent)}
 .orders-region-rank-panel .apps-table tbody td{border:0;padding:0;display:block;text-align:left;min-width:0}
 .orders-region-rank-panel .apps-table tbody td:nth-child(1){grid-area:rank;align-self:start;padding-top:3px}
-.orders-region-rank-panel .apps-table tbody td:nth-child(2){grid-area:name;overflow:hidden;display:flex;align-items:flex-start;gap:6px;min-width:0}
+.orders-region-rank-panel .apps-table tbody td:nth-child(2){grid-area:name;overflow:hidden;display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0}
 .orders-region-rank-panel .apps-table tbody td:nth-child(3){grid-area:orders;justify-self:end;text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:3px}
 .orders-region-rank-panel .apps-table tbody td:nth-child(4),
 .orders-region-rank-panel .apps-table tbody td:nth-child(5),
@@ -4704,9 +4704,10 @@ section[id^="view-tiktok"] .panel > .tiktok-notice-wrap{margin:12px 14px}
 .orders-region-rank-panel .apps-table tbody td:nth-child(7){grid-area:money;color:var(--ink);font-size:12px;line-height:1.4;text-align:right}
 .orders-region-rank-panel .apps-table tbody td:nth-child(7)::before{content:none}
 .orders-region-rank-panel .apps-table tbody td:nth-child(8){grid-area:cancel;justify-self:end;text-align:right}
-.orders-region-compact-meta{display:block;margin-top:2px;font-size:10px;color:var(--ink-3);line-height:1.35;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.orders-region-rank-panel .apps-table tbody td .orders-region-name{font-size:12.5px;font-weight:650;letter-spacing:-.01em;color:var(--ink);white-space:normal;line-height:1.35;min-width:0;overflow:hidden}
-.orders-region-rank-panel .apps-table tbody td .orders-country-code{flex:0 0 auto;margin-top:1px;padding:0 5px;border-radius:4px;font-size:9px;font-weight:600;line-height:1.6;background:#f0f0f2;color:var(--ink-3);letter-spacing:.02em}
+.orders-region-compact-meta{display:flex;align-items:center;gap:5px;margin-top:1px;font-size:10px;color:var(--ink-3);line-height:1.35;font-weight:400;min-width:0}
+.orders-region-compact-meta .orders-region-meta-text{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.orders-region-rank-panel .apps-table tbody td .orders-region-name{font-size:12.5px;font-weight:650;letter-spacing:-.01em;color:var(--ink);white-space:nowrap;line-height:1.35;min-width:0;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.orders-region-rank-panel .apps-table tbody td .orders-country-code{flex:0 0 auto;padding:0 4px;border-radius:4px;font-size:9px;font-weight:600;line-height:1.6;background:#f0f0f2;color:var(--ink-3);letter-spacing:.02em}
 .orders-region-rank-panel .apps-table tbody td .orders-country-code.is-unknown{background:#fff3dc;color:#9a6200}
 .orders-rank-badge{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:7px;font-size:10.5px;font-weight:650;background:var(--surface-subtle);color:var(--ink-2)}
 .is-top-rank .orders-rank-badge{background:#f2f2f5;color:var(--ink)}
@@ -4739,7 +4740,6 @@ section[id^="view-tiktok"] .panel > .tiktok-notice-wrap{margin:12px 14px}
   .orders-region-rank-panel .apps-table tbody td:nth-child(3){order:0;flex:none;min-width:0;text-align:right;display:table-cell}
   .orders-region-rank-panel .apps-table tbody td:nth-child(2){display:table-cell;text-align:left}
   .orders-region-rank-panel .apps-table tbody td:nth-child(2) .orders-region-name{display:inline}
-  .orders-region-rank-panel .apps-table tbody td:nth-child(2) .orders-country-code{display:inline-block;margin-left:6px;vertical-align:1px}
   .orders-region-rank-panel .apps-table tbody td:nth-child(4),
   .orders-region-rank-panel .apps-table tbody td:nth-child(5),
   .orders-region-rank-panel .apps-table tbody td:nth-child(6){display:table-cell;text-align:right}
@@ -4755,7 +4755,6 @@ section[id^="view-tiktok"] .panel > .tiktok-notice-wrap{margin:12px 14px}
 .orders-region-grid.is-map-unavailable .orders-region-rank-panel .apps-table tbody td{display:table-cell;border-bottom:1px solid var(--line-soft);padding:7px 12px}
 .orders-region-grid.is-map-unavailable .orders-region-rank-panel .apps-table tbody td:nth-child(2){display:table-cell;text-align:left}
 .orders-region-grid.is-map-unavailable .orders-region-rank-panel .apps-table tbody td:nth-child(2) .orders-region-name{display:inline}
-.orders-region-grid.is-map-unavailable .orders-region-rank-panel .apps-table tbody td:nth-child(2) .orders-country-code{display:inline-block;margin-left:6px;vertical-align:1px}
 .orders-region-grid.is-map-unavailable .orders-region-rank-panel .apps-table tbody td:nth-child(4),
 .orders-region-grid.is-map-unavailable .orders-region-rank-panel .apps-table tbody td:nth-child(5),
 .orders-region-grid.is-map-unavailable .orders-region-rank-panel .apps-table tbody td:nth-child(6){display:table-cell;text-align:right}
