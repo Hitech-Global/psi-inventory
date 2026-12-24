@@ -678,8 +678,8 @@ tbody td{font-weight:400}
   padding:9px 12px;border-bottom:1px solid #f0f1f3;text-align:left;white-space:nowrap;
 }
 .health-table thead th{
-  position:sticky;top:0;background:#fafbfc;z-index:1;font-weight:600;color:#475467;
-  font-size:11px;border-bottom:1px solid #eaecf0;
+  position:sticky;top:0;background:#fafbfc;z-index:3;font-weight:600;color:#475467;
+  font-size:11px;border-bottom:1px solid #eaecf0;box-shadow:0 1px 0 #eaecf0;
 }
 .health-table tbody tr:hover{background:#fafbfc}
 .health-row.poor{background:#fff9f7}
@@ -689,7 +689,7 @@ tbody td{font-weight:400}
      哪家店在哪个市场了，而那正是看这一页要先知道的事。
    ★ 行有底色（未达标偏粉、观察中偏黄），粘住的那一格得跟着换底色，
      否则会露出一道白缝。 */
-.health-table thead th.health-country{position:sticky;left:0;z-index:2;background:#fafbfc}
+.health-table thead th.health-country{position:sticky;left:0;z-index:4;background:#fafbfc}
 .health-table tbody td.health-country{position:sticky;left:0;z-index:1;background:#fff;color:#475467}
 .health-table tbody tr.health-row.poor .health-country{background:#fff9f7}
 .health-table tbody tr.health-row.watch .health-country{background:#fffdf7}

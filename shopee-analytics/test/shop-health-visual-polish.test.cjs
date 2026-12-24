@@ -32,6 +32,7 @@ function run() {
   assert.ok(ui.includes('formatValue(measure.target, measure.kind)'), 'the standard is still written like the figure');
   assert.ok(ui.includes('label: \'店铺总数\''), 'the summary still counts the shops');
   assert.ok(ui.includes('<td class="health-country">'), 'the country column is still first');
+  assert.ok(ui.includes('<th scope="col" class="health-country">国家</th>'), 'the sticky country header carries the corner-cell class');
   assert.ok(ui.includes('<th scope="row">'), 'the shop name is still a row header');
 
   // Styles: every visual token introduced must be defined, or the markup
@@ -46,6 +47,11 @@ function run() {
   // The old five-column grid must be overridden, otherwise the seventh card
   // still dangles on a half-empty second row.
   assert.ok(css.includes('.kpi-grid.health-summary{display:flex'), 'the five-column KPI grid is overridden');
+
+  // Sticky header cells must sit above the sticky first-column body cells.
+  // Otherwise the first row paints over the header while the table is scrolled.
+  assert.match(css, /\.health-table thead th\{[^}]*z-index:3/, 'health header cells stay above body cells');
+  assert.match(css, /\.health-table thead th\.health-country\{[^}]*z-index:4/, 'the fixed country header stays above the fixed country body cells');
 
   // ★ 提示 / 备注类信息（区块口径说明、连接状态胶囊、数据来源提醒、明细
   //   汇总）退到次要层次：字更小、色更浅、不再铺底色或描边。

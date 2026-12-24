@@ -230,7 +230,7 @@
       ? `<span class="health-source-tag">${sourceTag(sources.measures.fetch)}</span>`
       : '';
     return `<tr>
-      <th scope="col">国家</th>
+      <th scope="col" class="health-country">国家</th>
       <th scope="col">店铺</th>
       <th scope="col">状态</th>
       ${heads}

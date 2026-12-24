@@ -176,7 +176,7 @@ test('the country is the first column', () => {
 
   // ★ 这一页有十四列，横向拖很长 —— 一开始就知道这家店在哪个市场，
   //   比先拖到最左边看店名省事，所以国家排在第一列。
-  const head = healthUi.match(/<th scope="col">国家<\/th>[\s\S]*?<th scope="col">店铺<\/th>/);
+  const head = healthUi.match(/<th scope="col"(?: class="health-country")?>国家<\/th>[\s\S]*?<th scope="col">店铺<\/th>/);
   assert.ok(head, 'the country column must come before the shop column');
   const row = healthUi.match(/<td class="health-country">[\s\S]*?<th scope="row">/);
   assert.ok(row, 'the row must start with the country cell');
