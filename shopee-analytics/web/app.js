@@ -1912,6 +1912,69 @@ async function loadErpCapability() {
   }
 }
 
+// ── 应用类别的能力边界（系统设置 → Shopee 页签） ────────────────
+// 这块说明材料只依赖 /erp-capability 的返回，不依赖 ERP 视图是否打开，
+// 所以独立成函数：进设置页 Shopee 页签时也能单独渲染。
+function renderShopeeApplicationLimits(data, capabilities) {
+  const limitsHost = document.querySelector('#erpApplicationLimits');
+  if (!limitsHost) return;
+  const scopes = data.applicationCategoryScopes || [];
+  const rows = scopes.length
+    ? scopes.map(scope => ({
+      category: scope.category,
+      purpose: scope.purpose,
+      canGet: scope.canGet || [],
+      cannotGet: scope.cannotGet || [],
+      integrated: scope.integrated !== false,
+      used: scope.usedCapabilities || [],
+      backendName: scope.backendName,
+    }))
+    : Object.entries(data.applicationLimits || {}).map(([application, info]) => ({
+      category: info.category || application,
+      purpose: '',
+      canGet: [],
+      cannotGet: info.cannotGet || [],
+      integrated: true,
+      used: capabilities.filter(item => item.application === application).map(item => item.name),
+      backendName: info.backendName,
+    }));
+
+  limitsHost.innerHTML = rows.length
+    ? `<table class="apps-table apps-cat-table">
+        <thead><tr>
+          <th scope="col">应用类别</th>
+          <th scope="col">核心用途</th>
+          <th scope="col">这个类别能拿到</th>
+          <th scope="col">这个类别拿不到</th>
+          <th scope="col">本系统用它取</th>
+        </tr></thead>
+        <tbody>${rows.map(row => {
+          const label = row.category;
+          return `<tr${row.integrated ? '' : ' class="is-not-integrated"'}>
+            <td class="apps-app">${escapeHtml(label)}
+              ${row.backendName ? `<small>后台应用：${escapeHtml(row.backendName)}</small>` : '<small class="apps-app-warn">本系统未接入这个类别</small>'}</td>
+            <td class="apps-note">${escapeHtml(row.purpose || '—')}</td>
+            <td class="apps-note">${escapeHtml(row.canGet.join('、') || '—')}</td>
+            <td class="apps-note">${escapeHtml(row.cannotGet.join('、') || '—')}</td>
+            <td class="apps-note">${escapeHtml(row.used.join('、') || '—')}</td>
+          </tr>`;
+        }).join('')}</tbody>
+      </table>`
+    : '<div class="apps-note">没有可显示的应用类别。</div>';
+}
+
+// 只读能力边界表，不触发 ERP 明细的分页请求。
+async function loadShopeeCapabilityLimits() {
+  const host = document.querySelector('#erpApplicationLimits');
+  if (!host || host.querySelector('table')) return;
+  try {
+    const data = await json('/api/shopee-analytics/erp-capability');
+    renderShopeeApplicationLimits(data, data.capabilities || []);
+  } catch (error) {
+    host.innerHTML = `<div class="apps-note">应用类别读取失败：${escapeHtml(error && error.message ? error.message : error)}</div>`;
+  }
+}
+
 function renderErpCapability(data) {
   const capabilities = data.capabilities || [];
   const shops = data.shops || [];
@@ -1998,53 +2061,8 @@ function renderErpCapability(data) {
     }).join('') || '<tr><td class="empty" colspan="7">没有可显示的能力项。</td></tr>';
   }
 
-  // ── 应用类别的能力边界 ────────────────────────────────────
-  const limitsHost = document.querySelector('#erpApplicationLimits');
-  if (limitsHost) {
-    const scopes = data.applicationCategoryScopes || [];
-    const rows = scopes.length
-      ? scopes.map(scope => ({
-        category: scope.category,
-        purpose: scope.purpose,
-        canGet: scope.canGet || [],
-        cannotGet: scope.cannotGet || [],
-        integrated: scope.integrated !== false,
-        used: scope.usedCapabilities || [],
-        backendName: scope.backendName,
-      }))
-      : Object.entries(data.applicationLimits || {}).map(([application, info]) => ({
-        category: info.category || application,
-        purpose: '',
-        canGet: [],
-        cannotGet: info.cannotGet || [],
-        integrated: true,
-        used: capabilities.filter(item => item.application === application).map(item => item.name),
-        backendName: info.backendName,
-      }));
-
-    limitsHost.innerHTML = rows.length
-      ? `<table class="apps-table apps-cat-table">
-          <thead><tr>
-            <th scope="col">应用类别</th>
-            <th scope="col">核心用途</th>
-            <th scope="col">这个类别能拿到</th>
-            <th scope="col">这个类别拿不到</th>
-            <th scope="col">本系统用它取</th>
-          </tr></thead>
-          <tbody>${rows.map(row => {
-            const label = row.category;
-            return `<tr${row.integrated ? '' : ' class="is-not-integrated"'}>
-              <td class="apps-app">${escapeHtml(label)}
-                ${row.backendName ? `<small>后台应用：${escapeHtml(row.backendName)}</small>` : '<small class="apps-app-warn">本系统未接入这个类别</small>'}</td>
-              <td class="apps-note">${escapeHtml(row.purpose || '—')}</td>
-              <td class="apps-note">${escapeHtml(row.canGet.join('、') || '—')}</td>
-              <td class="apps-note">${escapeHtml(row.cannotGet.join('、') || '—')}</td>
-              <td class="apps-note">${escapeHtml(row.used.join('、') || '—')}</td>
-            </tr>`;
-          }).join('')}</tbody>
-        </table>`
-      : '<div class="apps-note">没有可显示的应用类别。</div>';
-  }
+  // ── 应用类别的能力边界（系统设置 → Shopee 页签） ──────────
+  renderShopeeApplicationLimits(data, capabilities);
 
   // ── 各店现在有的数 ────────────────────────────────────────
   const shopRows = document.querySelector('#erpShopRows');
@@ -3071,12 +3089,10 @@ const ERP_TABS = {
   overview: 'erpPaneOverview',
   vouchers: 'erpPaneVouchers',
   discounts: 'erpPaneDiscounts',
-  guide: 'erpPaneGuide',
 };
 const ERP_PANEL_TAB = {
   erpVouchersPanel: 'vouchers',
   erpDiscountsPanel: 'discounts',
-  erpEventsMovedPanel: 'guide',
 };
 let currentErpTab = 'overview';
 
@@ -3111,7 +3127,7 @@ function erpViewClick(event) {
   const target = event.target;
   if (!target || typeof target.closest !== 'function') return;
 
-  // ERP 页签切换（数据总览 / 优惠券 / 商品折扣 / 授权说明）。
+  // ERP 页签切换（数据总览 / 优惠券 / 商品折扣）。
   const erpTabBtn = target.closest('[data-erp-tab]');
   if (erpTabBtn) {
     setErpTab(erpTabBtn.getAttribute('data-erp-tab'));
@@ -5631,11 +5647,11 @@ $$('.side-item[data-side-action="shop-connections"]').forEach(button => {
   button.addEventListener('click', () => goToPlatformConnections());
 });
 
-// ★ 设置页的四个页签 ——
-//   系统设置 / 平台接入 / 用户管理 / 角色管理 合成一个设置页，
+// ★ 设置页的五个页签 ——
+//   汇率设置 / 平台接入 / Shopee / 用户管理 / 角色管理 合成一个设置页，
 //   点页签切换；用户管理、角色管理只有超级管理员看得到（auth-ui 控制显示）。
 function showSettingsTab(name) {
-  const tab = ['platform', 'users', 'roles'].includes(name) ? name : 'system';
+  const tab = ['platform', 'shopee', 'users', 'roles'].includes(name) ? name : 'system';
   $$('.settings-tab[data-settings-tab]').forEach(button => {
     const on = button.dataset.settingsTab === tab;
     button.classList.toggle('is-active', on);
@@ -5650,6 +5666,7 @@ function showSettingsTab(name) {
     if (window.ShopeePlatformConnections?.open) window.ShopeePlatformConnections.open();
     else lazyLoadScript('/platform-connections-ui-v1.js').then(() => window.ShopeePlatformConnections?.open?.());
   }
+  else if (tab === 'shopee') loadShopeeCapabilityLimits();
   else if (tab === 'users') window.ShopeeAuth?.openUsers();
   else if (tab === 'roles') window.ShopeeAuth?.openRoles();
 }

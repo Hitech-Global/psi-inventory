@@ -69,7 +69,7 @@ test('事件弹窗：控件齐全、支持店铺列与排序，且独立于视�
   assert.match(css, /\.health-events-modal-table \.erp-cell-stack>small\{white-space:normal/, '原因列长文本需换行，避免溢出盖住订单号');
 });
 
-test('ERP 页不再有事件表，只留打开弹窗的入口', () => {
+test('ERP 页不再有事件表或事件迁移说明板块', () => {
   const erpStart = html.indexOf('id="view-erp"');
   const healthStart = html.indexOf('id="view-health"');
   assert.ok(erpStart > 0 && healthStart > erpStart);
@@ -77,8 +77,8 @@ test('ERP 页不再有事件表，只留打开弹窗的入口', () => {
 
   assert.ok(!erpView.includes('id="erpEventRows"'), 'ERP 页还留着事件表');
   assert.ok(!erpView.includes('id="erpEventFilter"'), 'ERP 页还留着事件筛选');
-  assert.ok(erpView.includes('id="erpEventsMovedPanel"'), 'ERP 页缺少事件迁移说明');
-  assert.ok(erpView.includes('data-erp-open-events="1"'), 'ERP 页缺少打开事件弹窗的按钮');
+  assert.ok(!erpView.includes('id="erpEventsMovedPanel"'), 'ERP 页不应留着事件迁移说明板块');
+  assert.ok(!erpView.includes('data-erp-open-events="1"'), 'ERP 页不应留着打开事件弹窗的按钮');
   for (const id of ['erpVoucherRows', 'erpDiscountRows']) {
     assert.ok(erpView.includes(`id="${id}"`), `ERP 页缺少 #${id}`);
   }

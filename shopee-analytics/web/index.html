@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="google" content="notranslate">
   <title>电商运营系统</title>
-  <link rel="stylesheet" href="/styles.css?v=20261224-erp-discount-detail-modal-v2">
+  <link rel="stylesheet" href="/styles.css?v=20261224-settings-shopee-docs-v2">
 </head>
 <body>
   <!-- ★ 页面自己带一个版本号，脚本拿来比对自己 ——
@@ -1512,7 +1512,6 @@
         <button type="button" class="erp-tab active" id="erpTabOverview" role="tab" aria-selected="true" aria-controls="erpPaneOverview" data-erp-tab="overview">数据总览</button>
         <button type="button" class="erp-tab" id="erpTabVouchers" role="tab" aria-selected="false" aria-controls="erpPaneVouchers" data-erp-tab="vouchers">优惠券</button>
         <button type="button" class="erp-tab" id="erpTabDiscounts" role="tab" aria-selected="false" aria-controls="erpPaneDiscounts" data-erp-tab="discounts">商品折扣</button>
-        <button type="button" class="erp-tab" id="erpTabGuide" role="tab" aria-selected="false" aria-controls="erpPaneGuide" data-erp-tab="guide">授权说明</button>
       </nav>
 
       <div id="erpPaneOverview" role="tabpanel" aria-labelledby="erpTabOverview">
@@ -1664,65 +1663,6 @@
       </section>
       </div>
 
-      <div id="erpPaneGuide" class="hidden" role="tabpanel" aria-labelledby="erpTabGuide">
-      <section class="panel">
-        <div class="apps-head">
-          <h3>应用类别的能力边界</h3>
-          <p>Shopee 的授权是按应用类别给的，不是按接口给的。表格里的横杠分三种：没授权、没同步、以及这个类别本来就拿不到 —— 下面写着哪些是第三种。下面是官方的完整对照表（12 个类别，含本系统未接入的）。</p>
-        </div>
-        <div id="erpApplicationLimits" class="apps-table-wrap"></div>
-      </section>
-
-      <section class="panel">
-        <div class="apps-head">
-          <h3>缺了数怎么办</h3>
-          <p>授权分两层：应用类别决定这个应用能碰哪一类数据，接口权限决定具体能调哪几个端点。类别对了而接口没勾，平台会答「端点在，你没勾它」—— 这时要自己去后台勾。下面是具体怎么走。</p>
-        </div>
-        <ol class="how-to-list">
-          <li>
-            <strong>登录开放平台</strong>
-            —— <a href="https://open.shopee.com/app-management" target="_blank" rel="noopener">open.shopee.com</a>
-            → 左侧 <strong>App Management → App List</strong>
-          </li>
-          <li>
-            <strong>点开要改的那个应用的名字</strong>
-            —— 按下面表里的 Partner ID 认，别按名字认：
-            系统里叫「运营大脑」的那个，后台叫 <strong>Marketing</strong>，Live Partner ID <strong>2041936</strong>
-          </li>
-          <li>
-            <strong>应用详情页往下找到 <em>API Permissions</em></strong>
-            每一类接口前面都有勾选框。勾上表格里写着的那一项（下面第三张表里的权限包名），保存
-          </li>
-          <li>
-            <strong>可能要重新提交审核</strong> —— 改接口权限后要再走一次 Go Live 审核，24 小时左右通过。通过后回到本页点「刷新状态」
-          </li>
-          <li>
-            <strong>店铺还要重新授权</strong> —— 接口权限变了之后，之前拿到的令牌可能已经不带新权限，要回到「平台接入」重新连一次
-          </li>
-        </ol>
-        <p class="apps-note">
-          ★ 官方公告（2026-09-24）里，Business Insights 只新增了 Buybox / Hot Listing 那一项接口。
-          <strong>「店铺营业额·访客·转化率」这一项，平台上没有对应的端点</strong> —— 勾权限也没有，它只能从卖家中心导出后导入。
-        </p>
-        <p class="apps-note">
-          ★ ★ 已用真令牌实测过两个应用类别（2026-12-03）：
-          后台的 <strong>Marketing</strong> 类应用答「这个应用类别没有这个接口的权限」，
-          <strong>ERP System</strong> 类答 404（这个接口的适用范围是巴西，我们的店在印尼与马来西亚）。
-          <strong>所以访客数据目前没有任何能取它的接口</strong> —— 这不是勾权限能解决的，
-          也换别的应用类别没用。只能从卖家中心导出后导入。
-        </p>
-      </section>
-
-      <section class="panel" id="erpEventsMovedPanel">
-        <div class="apps-head">
-          <h3>绩效与违规事件</h3>
-          <p>平台记下来的罚分、处罚、有问题的商品、迟发订单、指标来源明细 —— 已并入 <strong>店铺健康</strong> 页的「绩效与违规事件」弹窗，日期区间 / 店铺 / 类型筛选、排序与分页都在那边；健康表里每家店也可以直接钻过去。</p>
-          <div class="erp-toolbar">
-            <button type="button" class="ghost" id="erpOpenHealthEventsBtn" data-erp-open-events="1">打开绩效与违规事件 →</button>
-          </div>
-        </div>
-      </section>
-      </div>
     </section>
 
     <section id="view-health" class="view-section hidden">
@@ -2379,6 +2319,8 @@
                 aria-selected="true" aria-controls="settingsPanelSystem">汇率设置</button>
         <button type="button" class="settings-tab" role="tab" data-settings-tab="platform"
                 aria-selected="false" aria-controls="settingsPanelPlatform">平台接入</button>
+        <button type="button" class="settings-tab" role="tab" data-settings-tab="shopee"
+                aria-selected="false" aria-controls="settingsPanelShopee">Shopee</button>
         <button type="button" class="settings-tab" role="tab" data-settings-tab="users"
                 aria-selected="false" aria-controls="settingsPanelUsers" hidden>用户管理</button>
         <button type="button" class="settings-tab" role="tab" data-settings-tab="roles"
@@ -2430,6 +2372,57 @@
 
       <!-- 平台接入 —— 平台接入窗口的内嵌内容挂在这里（platform-connections-ui 渲染）。 -->
       <div class="settings-panel hidden" role="tabpanel" id="settingsPanelPlatform" data-settings-panel="platform"></div>
+
+      <!-- Shopee —— 应用类别的能力边界与缺数处理说明（原 ERP「授权说明」页签移入）。 -->
+      <div class="settings-panel hidden" role="tabpanel" id="settingsPanelShopee" data-settings-panel="shopee">
+        <section class="panel">
+          <div class="apps-head">
+            <h3>应用类别的能力边界</h3>
+            <p>Shopee 的授权是按应用类别给的，不是按接口给的。表格里的横杠分三种：没授权、没同步、以及这个类别本来就拿不到 —— 下面写着哪些是第三种。下面是官方的完整对照表（12 个类别，含本系统未接入的）。</p>
+          </div>
+          <div id="erpApplicationLimits" class="apps-table-wrap"></div>
+        </section>
+
+        <section class="panel">
+          <div class="apps-head">
+            <h3>缺了数怎么办</h3>
+            <p>授权分两层：应用类别决定这个应用能碰哪一类数据，接口权限决定具体能调哪几个端点。类别对了而接口没勾，平台会答「端点在，你没勾它」—— 这时要自己去后台勾。下面是具体怎么走。</p>
+          </div>
+          <ol class="how-to-list">
+            <li>
+              <strong>登录开放平台</strong>
+              —— <a href="https://open.shopee.com/app-management" target="_blank" rel="noopener">open.shopee.com</a>
+              → 左侧 <strong>App Management → App List</strong>
+            </li>
+            <li>
+              <strong>点开要改的那个应用的名字</strong>
+              —— 按下面表里的 Partner ID 认，别按名字认：
+              系统里叫「运营大脑」的那个，后台叫 <strong>Marketing</strong>，Live Partner ID <strong>2041936</strong>
+            </li>
+            <li>
+              <strong>应用详情页往下找到 <em>API Permissions</em></strong>
+              每一类接口前面都有勾选框。勾上表格里写着的那一项（下面第三张表里的权限包名），保存
+            </li>
+            <li>
+              <strong>可能要重新提交审核</strong> —— 改接口权限后要再走一次 Go Live 审核，24 小时左右通过。通过后回到本页点「刷新状态」
+            </li>
+            <li>
+              <strong>店铺还要重新授权</strong> —— 接口权限变了之后，之前拿到的令牌可能已经不带新权限，要回到「平台接入」重新连一次
+            </li>
+          </ol>
+          <p class="apps-note">
+            ★ 官方公告（2026-09-24）里，Business Insights 只新增了 Buybox / Hot Listing 那一项接口。
+            <strong>「店铺营业额·访客·转化率」这一项，平台上没有对应的端点</strong> —— 勾权限也没有，它只能从卖家中心导出后导入。
+          </p>
+          <p class="apps-note">
+            ★ ★ 已用真令牌实测过两个应用类别（2026-12-03）：
+            后台的 <strong>Marketing</strong> 类应用答「这个应用类别没有这个接口的权限」，
+            <strong>ERP System</strong> 类答 404（这个接口的适用范围是巴西，我们的店在印尼与马来西亚）。
+            <strong>所以访客数据目前没有任何能取它的接口</strong> —— 这不是勾权限能解决的，
+            也换别的应用类别没用。只能从卖家中心导出后导入。
+          </p>
+        </section>
+      </div>
 
       <!-- 用户管理 —— 由 auth-ui 渲染，只有超级管理员看得到。 -->
       <div class="settings-panel hidden" role="tabpanel" id="settingsPanelUsers" data-settings-panel="users"></div>
@@ -2524,13 +2517,13 @@
   <script src="/workspace-preferences-ui-v1.js" defer></script>
   <!-- i18n-langs-v1.js（en 补全 + id/th/vi 词典）与 i18n-pt-es-v1.js（pt/es 词典）
        已改为按需加载：默认中文不下载，切到对应语言时由 i18n-v1.js 动态注入。 -->
-  <script src="/i18n-v1.js?v=20261224-erp-discount-detail-modal-v2" defer></script>
+  <script src="/i18n-v1.js?v=20261224-settings-shopee-docs-v2" defer></script>
   <script src="/shopee-metric-labels.js" defer></script>
   <script src="/currency-format-v1.js" defer></script>
   <script src="/country-names-v1.js" defer></script>
   <script src="/shop-tag-v1.js" defer></script>
   <script src="/page-size-ui-v1.js" defer></script>
-  <script src="/app.js?v=20261224-shop-health-shop-filter-v1" defer></script>
+  <script src="/app.js?v=20261224-settings-shopee-docs-v2" defer></script>
   <script src="/shop-select-ui-v2.js" defer></script>
   <script src="/funnel-ui-v1.js" defer></script>
   <script src="/shop-health-ui-v1.js" defer></script>
