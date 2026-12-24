@@ -1716,9 +1716,9 @@
       <section class="panel" id="erpEventsMovedPanel">
         <div class="apps-head">
           <h3>绩效与违规事件</h3>
-          <p>平台记下来的罚分、处罚、有问题的商品、迟发订单、指标来源明细 —— 已并入 <strong>店铺健康</strong> 页的「绩效与违规事件」页签，日期区间 / 店铺 / 类型筛选与分页都在那边；健康表里每家店也可以直接钻过去。</p>
+          <p>平台记下来的罚分、处罚、有问题的商品、迟发订单、指标来源明细 —— 已并入 <strong>店铺健康</strong> 页的「绩效与违规事件」弹窗，日期区间 / 店铺 / 类型筛选、排序与分页都在那边；健康表里每家店也可以直接钻过去。</p>
           <div class="erp-toolbar">
-            <button type="button" class="ghost" id="erpOpenHealthEventsBtn" data-erp-goto="view" data-erp-target="health" data-erp-health-tab="events">去店铺健康页看事件 →</button>
+            <button type="button" class="ghost" id="erpOpenHealthEventsBtn" data-erp-open-events="1">打开绩效与违规事件 →</button>
           </div>
         </div>
       </section>
@@ -1726,18 +1726,14 @@
     </section>
 
     <section id="view-health" class="view-section hidden">
-      <nav class="health-tabs" role="tablist" aria-label="店铺健康视图">
-        <button type="button" class="health-tab active" id="healthTabOverview" role="tab" aria-selected="true" aria-controls="healthOverviewPane" data-health-tab="overview">健康总览</button>
-        <button type="button" class="health-tab" id="healthTabEvents" role="tab" aria-selected="false" aria-controls="healthEventsPane" data-health-tab="events">绩效与违规事件</button>
-      </nav>
-      <div id="healthOverviewPane" role="tabpanel" aria-labelledby="healthTabOverview">
       <section id="healthPanel" class="panel health-panel">
         <div class="panel-head">
           <div>
             <h2>店铺健康状态</h2>
-            <p>按 Shopee 平台自定的达标线判定：店铺评分、退货退款率、取消率、迟发率、客服满意率等。</p>
+            <p>按 Shopee 平台自定的达标线判定：店铺评分、退货退款率、取消率、迟发率、客服满意率等；绩效与违规事件统一在弹窗里查看。</p>
           </div>
           <div class="panel-actions">
+            <button id="healthAllEventsBtn" class="ghost" type="button" data-health-events-all="1">查看全部事件 →</button>
             <button id="healthExportBtn" class="ghost" type="button">导出 CSV</button>
             <button id="healthRefreshBtn" class="ghost" type="button">刷新</button>
           </div>
@@ -1754,49 +1750,6 @@
           </table>
         </div>
       </section>
-      </div>
-
-      <div id="healthEventsPane" class="hidden" role="tabpanel" aria-labelledby="healthTabEvents">
-      <section class="panel" id="erpEventsPanel">
-        <div class="apps-head">
-          <h3>绩效与违规事件 <span id="erpEventCount" class="apps-note"></span></h3>
-          <p>罚分、处罚、有问题的商品、迟发订单、指标来源明细 —— 平台记下来的每一件事，按去重后分页展示，可按类型、日期区间筛选与搜索。</p>
-          <div class="erp-toolbar">
-            <input type="search" id="erpEventSearch" class="erp-search" placeholder="搜标题 / 订单号 / 原因码" aria-label="搜索绩效事件" autocomplete="off" />
-            <select id="erpEventFilter" class="apps-brand-filter" aria-label="事件类型筛选">
-              <option value="all">全部类型</option>
-            </select>
-            <button class="ghost" id="erpEventExportBtn" type="button">导出 CSV</button>
-            <button class="ghost" id="erpEventRefreshBtn" type="button">刷新</button>
-          </div>
-        </div>
-        <div id="healthEventsNotice" class="erp-notice hidden" role="status" aria-live="polite"></div>
-        <div class="apps-table-wrap">
-          <table class="apps-table">
-            <thead>
-              <tr>
-                <th scope="col"><button type="button" class="erp-sort-btn" data-erp-section="events" data-erp-sort="shopId">店铺 <span class="erp-sort-arrow" aria-hidden="true">↕</span></button></th>
-                <th scope="col"><button type="button" class="erp-sort-btn" data-erp-section="events" data-erp-sort="eventDate">日期 <span class="erp-sort-arrow" aria-hidden="true">↕</span></button></th>
-                <th scope="col"><button type="button" class="erp-sort-btn" data-erp-section="events" data-erp-sort="kind">类型 <span class="erp-sort-arrow" aria-hidden="true">↕</span></button></th>
-                <th scope="col">指标</th>
-                <th scope="col">原因</th>
-                <th scope="col">订单 / 商品</th>
-                <th scope="col">严重程度</th>
-              </tr>
-            </thead>
-            <tbody id="erpEventRows"></tbody>
-          </table>
-        </div>
-        <div class="erp-pager">
-          <span id="erpEventPagerInfo" class="erp-pager-info">—</span>
-          <div class="panel-actions">
-            <span id="erpEventPageSize" class="page-size-host"></span>
-            <button class="ghost" id="erpEventPrev" type="button">上一页</button>
-            <button class="ghost" id="erpEventNext" type="button">下一页</button>
-          </div>
-        </div>
-      </section>
-      </div>
     </section>
 
     <section id="view-tiktok" class="view-section hidden">
@@ -2620,8 +2573,9 @@
         <table class="apps-table">
           <thead>
             <tr>
-              <th scope="col">日期</th>
-              <th scope="col">类型</th>
+              <th scope="col" id="healthEventsModalShopHead" class="hidden"><button type="button" class="erp-sort-btn" data-health-modal-sort="shopId">店铺 <span class="erp-sort-arrow" aria-hidden="true">↕</span></button></th>
+              <th scope="col"><button type="button" class="erp-sort-btn" data-health-modal-sort="eventDate">日期 <span class="erp-sort-arrow" aria-hidden="true">↕</span></button></th>
+              <th scope="col"><button type="button" class="erp-sort-btn" data-health-modal-sort="kind">类型 <span class="erp-sort-arrow" aria-hidden="true">↕</span></button></th>
               <th scope="col">指标</th>
               <th scope="col">原因</th>
               <th scope="col">订单 / 商品</th>

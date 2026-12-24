@@ -42,7 +42,7 @@ test('页面有优惠券 / 折扣活动 / 事件筛选，退货明细已并入�
     const html = readCopy(copy, 'web/index.html');
     const app = readCopy(copy, 'web/app.js');
     const css = readCopy(copy, 'web/styles.css');
-    for (const id of ['erpVoucherRows', 'erpDiscountRows', 'erpEventFilter', 'erpVoucherFilter', 'erpDiscountFilter']) {
+    for (const id of ['erpVoucherRows', 'erpDiscountRows', 'healthEventsModalFilter', 'erpVoucherFilter', 'erpDiscountFilter']) {
       assert.ok(html.includes(`id="${id}"`), `${copy.name}: 页面缺少 #${id}`);
     }
     assert.doesNotMatch(html, /id="erpPaneReturns"|id="erpReturnRows"/, `${copy.name}: ERP 页不应再有退货退款页签与明细表`);

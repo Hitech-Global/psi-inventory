@@ -1,15 +1,14 @@
 'use strict';
 
 /**
- * 回归测试：ERP 页的「绩效与违规事件」并入「店铺健康」页 —— 方案 A（页签 + 按店钻取）。
+ * 回归测试：绩效与违规事件统一收敛到「店铺健康」页的弹窗（单入口）。
  *
  * 覆盖：
- *   1. 页面结构：健康页有「健康总览 / 绩效与违规事件」两个页签；事件面板挪进健康页；
- *      ERP 页只留跳转入口，不再有事件表。
- *   2. 行为：setHealthTabState / setHealthTab / openHealthEvents 在沙箱里真实执行；
- *      点击委托能识别页签与按店钻取按钮。
- *   3. 数据口径：事件表仍走 /erp-capability/details?section=events，上下文取自 /shop-health。
- *   4. 健康表每店给出「事件 N 条 →」入口。
+ *   1. 页面结构：健康页不再有「绩效与违规事件」页签与独立事件面板，
+ *      由健康总览「查看全部事件」与各店「事件 N 条 →」共用弹窗；
+ *   2. 行为：点击委托与 openHealthEvents 在沙箱里真实执行；
+ *   3. 弹窗能力：全部店铺 / 单店、类型预筛、排序、搜索、分页、CSV 导出；
+ *   4. 数据口径：事件仍走 /erp-capability/details?section=events，上下文取自 /shop-health；
  *   5. 三份仓库副本同步。
  */
 
@@ -32,29 +31,44 @@ const app = readCopy(copies[0], 'web/app.js');
 const healthUi = readCopy(copies[0], 'web/shop-health-ui-v1.js');
 const css = readCopy(copies[0], 'web/styles.css');
 
-test('健康页变成两个页签，事件面板挪进健康页', () => {
-  const healthStart = html.indexOf('id="view-health"');
-  const tiktokStart = html.indexOf('id="view-tiktok"', healthStart);
-  assert.ok(healthStart > 0 && tiktokStart > healthStart);
-  const healthView = html.slice(healthStart, tiktokStart);
+function healthViewHtml(source = html) {
+  const start = source.indexOf('id="view-health"');
+  const end = source.indexOf('id="view-tiktok"', start);
+  assert.ok(start > 0 && end > start, '健康页缺失');
+  return source.slice(start, end);
+}
 
-  // 页签条与两个面板
-  assert.match(healthView, /role="tablist"/);
-  assert.ok(healthView.includes('data-health-tab="overview"'), '缺少「健康总览」页签');
-  assert.ok(healthView.includes('data-health-tab="events"'), '缺少「绩效与违规事件」页签');
-  assert.ok(healthView.includes('id="healthOverviewPane"'), '缺少总览面板');
-  assert.ok(healthView.includes('id="healthEventsPane"'), '缺少事件面板');
-  // 事件面板在健康页里，且控件齐全（含刷新与提示条）
-  for (const id of ['erpEventsPanel', 'erpEventRows', 'erpEventFilter', 'erpEventSearch',
-    'erpEventExportBtn', 'erpEventRefreshBtn', 'healthEventsNotice']) {
-    assert.ok(healthView.includes(`id="${id}"`), `健康页缺少 #${id}`);
-  }
-  // 概览面板里仍是原来那块健康表
+test('健康页只有健康总览，事件页签与独立面板已删除', () => {
+  const healthView = healthViewHtml();
   assert.ok(healthView.includes('id="healthPanel"'), '健康总览面板缺失');
   assert.ok(healthView.includes('id="healthBody"'), '健康表缺失');
+  assert.ok(healthView.includes('data-health-events-all="1"'), '缺少「查看全部事件」入口');
+  assert.ok(!healthView.includes('data-health-tab'), '还留着健康页页签');
+  assert.ok(!healthView.includes('id="healthEventsPane"'), '还留着事件页签面板');
+  assert.ok(!healthView.includes('id="erpEventsPanel"'), '还留着独立事件表');
+  assert.ok(!healthView.includes('id="erpEventRows"'), '还留着独立事件行');
 });
 
-test('ERP 页不再有事件表，只留去健康页的跳转入口', () => {
+test('事件弹窗：控件齐全、支持店铺列与排序，且独立于视图层', () => {
+  const modalStart = html.indexOf('id="healthEventsModal"');
+  assert.ok(modalStart > 0, '缺少事件弹窗');
+  for (const id of ['healthEventsModalTitle', 'healthEventsModalSource', 'healthEventsModalSearch',
+    'healthEventsModalFilter', 'healthEventsModalExportBtn', 'healthEventsModalNotice',
+    'healthEventsModalRows', 'healthEventsModalPagerInfo', 'healthEventsModalPageSize',
+    'healthEventsModalPrev', 'healthEventsModalNext', 'closeHealthEventsModalBtn',
+    'healthEventsModalShopHead']) {
+    assert.ok(html.includes(`id="${id}"`), `弹窗缺少 #${id}`);
+  }
+  const healthStart = html.indexOf('id="view-health"');
+  const healthEnd = html.indexOf('id="view-tiktok"', healthStart);
+  assert.equal(html.slice(healthStart, healthEnd).includes('id="healthEventsModal"'), false, '弹窗应在视图之外独立成层');
+  for (const key of ['shopId', 'eventDate', 'kind']) {
+    assert.ok(html.includes(`data-health-modal-sort="${key}"`), `弹窗缺少 ${key} 排序表头`);
+  }
+  assert.ok(css.includes('.health-events-modal'), '缺少弹窗样式');
+});
+
+test('ERP 页不再有事件表，只留打开弹窗的入口', () => {
   const erpStart = html.indexOf('id="view-erp"');
   const healthStart = html.indexOf('id="view-health"');
   assert.ok(erpStart > 0 && healthStart > erpStart);
@@ -63,40 +77,36 @@ test('ERP 页不再有事件表，只留去健康页的跳转入口', () => {
   assert.ok(!erpView.includes('id="erpEventRows"'), 'ERP 页还留着事件表');
   assert.ok(!erpView.includes('id="erpEventFilter"'), 'ERP 页还留着事件筛选');
   assert.ok(erpView.includes('id="erpEventsMovedPanel"'), 'ERP 页缺少事件迁移说明');
-  assert.match(erpView, /data-erp-target="health"[^>]*data-erp-health-tab="events"|data-erp-health-tab="events"[^>]*data-erp-target="health"/);
-  // 退货退款已迁移到订单页；ERP 仅保留券 / 折扣两张表
+  assert.ok(erpView.includes('data-erp-open-events="1"'), 'ERP 页缺少打开事件弹窗的按钮');
   for (const id of ['erpVoucherRows', 'erpDiscountRows']) {
     assert.ok(erpView.includes(`id="${id}"`), `ERP 页缺少 #${id}`);
   }
 });
 
-test('能力项跳转：事件类指向健康页事件页签并带类型', () => {
-  assert.match(app, /penalty: \{ view: 'health', healthTab: 'events', eventKind: 'penalty_point' \}/);
-  assert.match(app, /punishment: \{ view: 'health', healthTab: 'events', eventKind: 'punishment' \}/);
-  assert.match(app, /'listings-with-issues': \{ view: 'health', healthTab: 'events', eventKind: 'listing_issue' \}/);
-  assert.match(app, /'late-orders': \{ view: 'health', healthTab: 'events', eventKind: 'late_order' \}/);
-  assert.match(app, /'metric-source': \{ view: 'health', healthTab: 'events', eventKind: 'metric_source' \}/);
-  assert.match(app, /data-erp-health-tab="\$\{target\.healthTab\}"/);
-  // ERP 页刷新时只读券 / 折扣明细，不再拉退货或事件
+test('能力项跳转：事件类统一打开弹窗并带类型预筛', () => {
+  for (const [key, kind] of [
+    ['penalty', 'penalty_point'], ['punishment', 'punishment'],
+    ["'listings-with-issues'", 'listing_issue'], ["'late-orders'", 'late_order'],
+    ["'metric-source'", 'metric_source'],
+  ]) {
+    assert.ok(app.includes(`${key}: { view: 'health', openEvents: true, eventKind: '${kind}' }`), `能力项 ${key} 未指向弹窗`);
+  }
+  assert.match(app, /data-erp-open-events="1"/);
+  assert.ok(!app.includes('data-erp-health-tab'), '还留着页签跳转属性');
+  assert.ok(!app.includes('setHealthTabState'), '还留着页签状态机');
+  assert.ok(!app.includes('let healthTab'), '还留着页签状态变量');
   assert.match(app, /const ERP_DETAIL_SECTIONS = \['vouchers', 'discounts'\];/);
 });
 
-test('事件表在健康页的上下文来自 /shop-health，导出提示写到健康页', () => {
+test('事件上下文仍来自 /shop-health，导出与排序走弹窗', () => {
   assert.match(app, /lastHealthData = data;/);
   assert.match(app, /function healthEventShops\(\)/);
   assert.match(app, /function healthEventKinds\(\)/);
   assert.match(app, /function healthEventRange\(\)/);
   assert.match(app, /const ctx = erpShopContext\(healthEventShops\(\)\);/);
-  assert.match(app, /const kinds = healthEventKinds\(\)\.slice\(\);/);
-  assert.match(app, /erpRangeLabel\(healthEventRange\(\)\)/);
-  assert.match(app, /section === 'events' \? healthEventShops\(\)/);
-  assert.match(app, /const noticeHost = section === 'events' \? '#healthEventsNotice' : '#erpNotice';/);
-  // 顶部筛选变化 / 进入健康页时，事件页签跟着重读
-  assert.match(app, /if \(healthTab === 'events'\) await loadErpDetail\('events'\);/);
-  // 点击委托同时挂在健康页上
+  assert.match(app, /function erpSyncHealthModalSortHeaders\(\)/);
+  assert.match(app, /data-health-modal-sort\]/);
   assert.match(app, /document\.querySelector\('#view-health'\)\?\.addEventListener\('click', erpViewClick\);/);
-  // 排序表头按各自面板范围查找（事件表已不在 #view-erp 里）
-  assert.match(app, /const scope = document\.querySelector\(`#\$\{ids\.panel\}`\) \|\| document;/);
 });
 
 test('健康表每店给出「事件 N 条 →」钻取入口', () => {
@@ -104,172 +114,214 @@ test('健康表每店给出「事件 N 条 →」钻取入口', () => {
   assert.match(healthUi, /shopEventCounts = new Map\(\);/);
   assert.match(healthUi, /data-health-events-shop="\$\{escapeHtml\(String\(row\.shopId\)\)\}"/);
   assert.match(healthUi, /事件 \$\{eventCount\} 条 →/);
-  // 原有的「查看 N 项指标」按钮保留
   assert.ok(healthUi.includes('health-all-btn'));
-  // 样式
-  for (const cls of ['.health-tabs', '.health-tab.active', '.health-events-btn']) {
+  for (const cls of ['.health-events-btn', '.health-events-modal']) {
     assert.ok(css.includes(cls), `缺少样式 ${cls}`);
   }
 });
 
-test('页签与钻取行为（沙箱执行 app.js 里的真实函数）', async () => {
-  const start = '// ── 店铺健康页的两个页签';
-  const end = '/** 店铺上下文：名称、国家标签、币种、时区 —— 四张明细表共用。 */';
-  const helperSource = app.slice(app.indexOf(start), app.indexOf(end));
+function fakeClassList() {
+  const set = new Set();
+  return {
+    add: c => set.add(c),
+    remove: c => set.delete(c),
+    toggle: (c, force) => {
+      if (force === undefined) (set.has(c) ? set.delete(c) : set.add(c));
+      else if (force) set.add(c);
+      else set.delete(c);
+    },
+    contains: c => set.has(c),
+  };
+}
+
+test('点击委托：全部事件 / 单店钻取 / ERP 能力项全部走弹窗', () => {
+  const helperStart = app.indexOf('function openHealthEvents(');
+  const helperEnd = app.indexOf('/** 事件表的店铺上下文', helperStart);
   const clickStart = app.indexOf('function erpViewClick(event) {');
   const clickEnd = app.indexOf('\n/**\n * 载入 TikTok **已接入**的店铺列表', clickStart);
-  const clickSource = app.slice(clickStart, clickEnd);
-  assert.ok(helperSource.includes('function openHealthEvents') && clickSource.includes('data-health-tab'));
+  assert.ok(helperStart > 0 && helperEnd > helperStart && clickStart > 0 && clickEnd > clickStart);
 
-  const fakeClassList = () => {
-    const set = new Set();
-    return {
-      add: c => set.add(c),
-      remove: c => set.delete(c),
-      toggle: (c, force) => {
-        if (force === undefined) (set.has(c) ? set.delete(c) : set.add(c));
-        else if (force) set.add(c);
-        else set.delete(c);
-      },
-      contains: c => set.has(c),
-    };
-  };
-  const fakeTab = tab => ({
-    tab,
-    classList: fakeClassList(),
-    attrs: { 'data-health-tab': tab, 'aria-selected': tab === 'overview' ? 'true' : 'false' },
-    getAttribute(name) { return name in this.attrs ? this.attrs[name] : null; },
-    setAttribute(name, value) { this.attrs[name] = String(value); },
-    tabIndex: 0,
-  });
-  const tabs = [fakeTab('overview'), fakeTab('events')];
-  const overviewPane = { classList: fakeClassList() };
-  const eventsPane = { classList: fakeClassList() };
-  eventsPane.classList.add('hidden');
-  const shopSelect = { value: '' };
   const calls = [];
-
   const sandbox = {
-    healthTab: 'overview',
+    state: { view: 'erp' },
     lastHealthData: null,
-    lastErpData: null,
     erpFilterState: { event: 'all' },
-    erpDetailState: {
-      events: { page: 3, size: 20, q: '', sort: 'eventDate', order: 'desc', rows: [], total: 0, loading: false, error: null },
-    },
-    state: { view: 'health' },
-    $$: selector => (selector.includes('data-health-tab') ? tabs : []),
-    document: {
-      querySelector(selector) {
-        if (selector === '#healthOverviewPane') return overviewPane;
-        if (selector === '#healthEventsPane') return eventsPane;
-        if (selector === '#shopSelect') return shopSelect;
-        return null;
-      },
-    },
-    currentFilters: () => ({ country: '', brand: '', shopId: 9, startDate: '2026-12-11', endDate: '2026-12-17' }),
-    loadCurrentView: () => calls.push(['loadCurrentView']),
+    erpDetailState: { events: { page: 0, size: 20, q: '', sort: 'eventDate', order: 'desc', rows: [], total: 0, loading: false, error: null } },
+    $$: () => [],
+    document: { querySelector: () => null },
     switchView: view => { sandbox.state.view = view; calls.push(['switchView', view]); },
-    loadErpDetail: async section => { calls.push(['loadErpDetail', section]); },
-    // 健康表「事件 N 条」现在走弹窗，不切页签 —— 这里只记下调用。
-    openHealthEventsModal: shopId => calls.push(['openEventModal', shopId]),
+    openHealthEventsModal: (shopId, opts) => calls.push(['openModal', shopId, opts]),
     erpScrollToPanel: panel => calls.push(['scroll', panel]),
-    erpClearNotice: host => calls.push(['clearNotice', host]),
-    erpShowNotice: (msg, tone, host) => calls.push(['notice', tone, host]),
+    erpShowNotice: () => {},
     escapeHtml: value => String(value),
     console,
   };
-
   vm.runInNewContext(
-    `${helperSource}\n${clickSource}\nthis.__api = { setHealthTabState, setHealthTab, openHealthEvents, healthEventShops, healthEventKinds, healthEventRange, erpViewClick };`,
+    `${app.slice(helperStart, helperEnd)}\n${app.slice(clickStart, clickEnd)}\nthis.__api = { openHealthEvents, erpViewClick };`,
+    sandbox,
+  );
+  const { openHealthEvents, erpViewClick } = sandbox.__api;
+  const plain = value => JSON.parse(JSON.stringify(value)); // vm 跨 realm 对象按值比
+  const click = (selector, value = null) => erpViewClick({
+    target: {
+      closest: sel => (sel === selector
+        ? { getAttribute: () => value, hasAttribute: () => selector === '[data-erp-open-events]' }
+        : null),
+    },
+  });
+
+  // 1) 健康总览「查看全部事件」→ 全部店铺弹窗
+  click('[data-health-events-all]');
+  assert.deepEqual(calls.shift(), ['openModal', null, undefined]);
+
+  // 2) 健康表某店「事件 N 条」→ 单店弹窗，不切视图、不改顶部筛选
+  click('[data-health-events-shop]', '77');
+  assert.deepEqual(calls.shift(), ['openModal', '77', undefined]);
+  assert.equal(sandbox.state.view, 'erp', '按店钻取不切视图');
+
+  // 3) ERP 迁移说明按钮 → 切到健康页并打开全部店铺弹窗
+  click('[data-erp-open-events]');
+  assert.deepEqual(calls.shift(), ['switchView', 'health']);
+  assert.deepEqual(plain(calls.shift()), ['openModal', null, { kind: 'all' }]);
+
+  // 4) ERP 能力项「罚分」→ 切到健康页并带类型预筛
+  sandbox.state.view = 'erp';
+  openHealthEvents({ kind: 'penalty_point' });
+  assert.deepEqual(calls.shift(), ['switchView', 'health']);
+  assert.deepEqual(plain(calls.shift()), ['openModal', null, { kind: 'penalty_point' }]);
+});
+
+test('弹窗统一入口：全部店铺清顶部 shop_id、类型预筛、排序与店铺列', async () => {
+  const start = app.indexOf('// ── 绩效与违规事件弹窗');
+  const end = app.indexOf('// ── 导出 CSV（跟随当前筛选', start);
+  assert.ok(start > 0 && end > start, '找不到弹窗源码段');
+  const source = app.slice(start, end);
+
+  const elements = new Map();
+  const makeEl = id => {
+    if (elements.has(id)) return elements.get(id);
+    const el = {
+      id, textContent: '', innerHTML: '', value: '', disabled: false, style: {},
+      classList: fakeClassList(), attrs: {}, onclick: null, onchange: null, _listeners: {},
+      getAttribute(name) { return name in this.attrs ? this.attrs[name] : null; },
+      setAttribute(name, value) { this.attrs[name] = String(value); },
+      addEventListener(type, fn) { (this._listeners[type] || (this._listeners[type] = [])).push(fn); },
+      querySelector(sel) { return makeEl(`${id}:${sel}`); },
+      querySelectorAll() { return []; },
+      closest() { return makeEl(`${id}:th`); },
+    };
+    elements.set(id, el);
+    return el;
+  };
+  const sortBtns = ['shopId', 'eventDate', 'kind'].map(key => {
+    const btn = makeEl(`sort:${key}`);
+    btn.setAttribute('data-health-modal-sort', key);
+    return btn;
+  });
+  const urls = [];
+  const modalEl = makeEl('#healthEventsModal');
+  modalEl.querySelectorAll = () => sortBtns;
+
+  const sandbox = {
+    URLSearchParams,
+    ERP_EVENT_LABELS: {
+      penalty_point: '罚分', punishment: '处罚', listing_issue: '问题商品',
+      late_order: '迟发订单', metric_source: '指标来源',
+    },
+    lastHealthData: {
+      events: [
+        { shopId: 1, kind: 'penalty_point' },
+        { shopId: 2, kind: 'late_order' },
+      ],
+    },
+    erpFilterParams: () => {
+      const params = new URLSearchParams();
+      params.set('country', 'ID');
+      params.set('shop_id', '999'); // 顶部选了单店，全部店铺弹窗必须忽略它
+      return params;
+    },
+    currentFilters: () => ({ startDate: '2026-12-01', endDate: '2026-12-24', shopId: 999 }),
+    erpShopContext: () => ({ name: () => 'Shop 1', country: () => '', currency: () => '', timezone: () => 'UTC', text: () => ({}) }),
+    healthEventShops: () => [{ shopId: 1, displayName: 'Shop 1' }, { shopId: 2, displayName: 'Shop 2' }],
+    erpRangeLabel: applied => (applied.shopId ? `店铺 #${applied.shopId}` : '全部店铺'),
+    erpNumber: (value, digits = 0) => String(Number(value).toFixed(digits)),
+    escapeHtml: value => String(value),
+    erpEventRowHtml: (event, ctx, showShop) => `<tr>${showShop ? '<td>Shop</td>' : ''}<td>${event.reasonCode || ''}</td></tr>`,
+    erpSectionPlaceholder: (state, colspan) => `<tr><td colspan="${colspan}">空</td></tr>`,
+    erpClearNotice: () => {},
+    erpShowNotice: () => {},
+    erpDownloadCsv: () => {},
+    window: {},
+    document: {
+      querySelector: selector => (selector === '#healthEventsModal' ? modalEl : makeEl(selector)),
+      addEventListener: () => {},
+    },
+    json: async url => {
+      urls.push(url);
+      return { rows: [{ shopId: 1, reasonCode: 'LATE_RATE' }], total: 1 };
+    },
+    console,
+  };
+  vm.runInNewContext(
+    `${source}\nthis.__api = { erpEventModal, erpEventModalParams, erpEventModalKinds, erpSyncHealthModalSortHeaders, openHealthEventsModal, closeHealthEventsModal, loadErpEventModal, renderErpEventModal, bindHealthEventsModal };`,
     sandbox,
   );
   const api = sandbox.__api;
 
-  // 1) DOM 状态：切到事件页签 → 面板显隐 + aria
-  api.setHealthTabState('events');
-  assert.equal(sandbox.healthTab, 'events');
-  assert.equal(overviewPane.classList.contains('hidden'), true);
-  assert.equal(eventsPane.classList.contains('hidden'), false);
-  assert.deepEqual(tabs.map(tab => tab.getAttribute('aria-selected')), ['false', 'true']);
-  assert.deepEqual(tabs.map(tab => tab.tabIndex), [-1, 0]);
+  // 全部店铺 + 类型预筛：清掉顶部 shop_id，保留 kind
+  api.openHealthEventsModal(null, { kind: 'penalty_point' });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(urls.length, 1);
+  assert.match(urls[0], /section=events/);
+  assert.match(urls[0], /kind=penalty_point/);
+  assert.doesNotMatch(urls[0], /shop_id=/, '全部店铺模式不能带顶部店铺筛选');
+  assert.equal(makeEl('#healthEventsModalTitle').textContent, '绩效与违规事件 · 全部店铺');
+  assert.equal(makeEl('#healthEventsModalShopHead').classList.contains('hidden'), false, '全部店铺要显示店铺列');
+  assert.match(makeEl('#healthEventsModalRows').innerHTML, /<td>Shop<\/td>/);
+  assert.equal(makeEl('#healthEventsModalFilter').value, 'penalty_point', '类型预筛不被空 kinds 冲掉');
 
-  // 2) 点页签：没有健康数据时先重读当前页
-  api.setHealthTabState('overview');
-  sandbox.lastHealthData = null;
-  api.setHealthTab('events');
-  assert.deepEqual(calls.shift(), ['loadCurrentView']);
+  // 类型计数在全部店铺模式下汇总所有店
+  const kinds = api.erpEventModalKinds(null);
+  assert.deepEqual(JSON.parse(JSON.stringify(kinds)), [
+    { kind: 'penalty_point', count: 1 },
+    { kind: 'late_order', count: 1 },
+  ]);
 
-  // 3) 已有健康数据：切到事件页签 → 从第一页读事件
-  sandbox.lastHealthData = { rows: [{ shopId: 9, displayName: 'Shop 9', countryCode: 'ID' }], detailSummary: [] };
-  api.setHealthTabState('overview');
-  sandbox.erpDetailState.events.page = 4;
-  api.setHealthTab('events');
-  assert.equal(sandbox.erpDetailState.events.page, 0);
-  assert.deepEqual(calls.shift(), ['loadErpDetail', 'events']);
+  // 排序：点「类型」表头切换 sort / order 并重新取数
+  api.bindHealthEventsModal();
+  urls.length = 0;
+  sortBtns[2].onclick();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(api.erpEventModal.sort, 'kind');
+  assert.equal(api.erpEventModal.order, 'desc');
+  assert.equal(urls.length, 1);
+  assert.match(urls[0], /sort=kind/);
+  assert.equal(makeEl('sort:kind:.erp-sort-arrow').textContent, '↓');
 
-  // 4) 从 ERP 能力项跳：带类型，并切到健康页
-  sandbox.state.view = 'erp';
-  calls.length = 0;
-  api.openHealthEvents({ kind: 'penalty_point' });
-  assert.equal(sandbox.erpFilterState.event, 'penalty_point');
-  assert.equal(sandbox.healthTab, 'events');
-  assert.deepEqual(calls.shift(), ['switchView', 'health']);
-
-  // 5) 从健康表某店钻取：顶部店铺筛选切到该店，类型重置为全部
-  sandbox.state.view = 'health';
-  calls.length = 0;
-  sandbox.lastHealthData = { rows: [], detailSummary: [] };
-  api.openHealthEvents({ kind: null, shopId: '123' });
-  assert.equal(shopSelect.value, '123');
-  assert.equal(sandbox.erpFilterState.event, 'all');
-  assert.deepEqual(calls.shift(), ['loadCurrentView']);
-
-  // 6) 上下文取值：优先 /shop-health，其次 ERP 概览
-  const plain = value => JSON.parse(JSON.stringify(value)); // vm 里的对象原型不同，按值比
-  sandbox.lastHealthData = { rows: [{ shopId: 1 }], detailSummary: [{ kind: 'late_order', count: 2 }] };
-  assert.deepEqual(plain(api.healthEventShops()), [{ shopId: 1 }]);
-  assert.deepEqual(plain(api.healthEventKinds()), [{ kind: 'late_order', count: 2 }]);
-  assert.deepEqual(plain(api.healthEventRange()), { startDate: '2026-12-11', endDate: '2026-12-17', shopId: 9 });
-  sandbox.lastHealthData = null;
-  sandbox.lastErpData = { shops: [{ shopId: 2 }], eventKinds: [{ kind: 'penalty_point', count: 5 }] };
-  assert.deepEqual(plain(api.healthEventShops()), [{ shopId: 2 }]);
-  assert.deepEqual(plain(api.healthEventKinds()), [{ kind: 'penalty_point', count: 5 }]);
-
-  // 7) 点击委托：页签按钮 → setHealthTab；钻取按钮 → 打开事件弹窗（不切页签、不改顶部筛选）
-  sandbox.state.view = 'health';
-  sandbox.lastHealthData = { rows: [], detailSummary: [] };
-  shopSelect.value = '';
-  calls.length = 0;
-  const tabClickTarget = { closest: selector => (selector === '[data-health-tab]' ? { getAttribute: () => 'overview' } : null) };
-  api.erpViewClick({ target: tabClickTarget });
-  assert.equal(sandbox.healthTab, 'overview');
-
-  const drillTarget = { closest: selector => (selector === '[data-health-events-shop]' ? { getAttribute: () => '77' } : null) };
-  api.erpViewClick({ target: drillTarget });
-  assert.equal(shopSelect.value, '', '弹窗不应改动顶部店铺筛选');
-  assert.equal(sandbox.healthTab, 'overview', '点「事件 N 条」不应切到事件页签');
-  assert.deepEqual(calls.shift(), ['openEventModal', '77'], '应打开这家店的事件弹窗');
+  // 单店模式：锁定店铺并隐藏店铺列
+  urls.length = 0;
+  api.openHealthEventsModal('77');
+  assert.equal(makeEl('#healthEventsModalShopHead').classList.contains('hidden'), true);
+  assert.match(makeEl('#healthEventsModalTitle').textContent, /店铺 #77/);
+  api.closeHealthEventsModal();
+  assert.equal(modalEl.classList.contains('hidden'), true);
 });
 
-test('三份仓库副本同步：页签结构与事件面板位置一致', () => {
+test('三份仓库副本同步：事件统一入口结构一致', () => {
   for (const copy of copies) {
     const copyHtml = readCopy(copy, 'web/index.html');
-    const healthStart = copyHtml.indexOf('id="view-health"');
-    const tiktokStart = copyHtml.indexOf('id="view-tiktok"', healthStart);
-    assert.ok(healthStart > 0 && tiktokStart > healthStart, `${copy.name}: 健康页缺失`);
-    const healthView = copyHtml.slice(healthStart, tiktokStart);
-    const erpView = copyHtml.slice(copyHtml.indexOf('id="view-erp"'), healthStart);
-    assert.ok(healthView.includes('data-health-tab="events"'), `${copy.name}: 健康页缺少事件页签`);
-    assert.ok(healthView.includes('id="erpEventsPanel"'), `${copy.name}: 事件面板不在健康页`);
+    const healthView = healthViewHtml(copyHtml);
+    const erpView = copyHtml.slice(copyHtml.indexOf('id="view-erp"'), copyHtml.indexOf('id="view-health"'));
+    assert.ok(healthView.includes('data-health-events-all="1"'), `${copy.name}: 健康页缺少查看全部事件入口`);
+    assert.ok(!healthView.includes('data-health-tab'), `${copy.name}: 还留着健康页页签`);
     assert.ok(!erpView.includes('id="erpEventRows"'), `${copy.name}: ERP 页还留着事件表`);
-    assert.ok(erpView.includes('id="erpEventsMovedPanel"'), `${copy.name}: ERP 页缺少迁移入口`);
+    assert.ok(copyHtml.includes('id="healthEventsModal"'), `${copy.name}: 缺少事件弹窗`);
     const copyApp = readCopy(copy, 'web/app.js');
     assert.ok(copyApp.includes('function openHealthEvents'), `${copy.name}: 缺少 openHealthEvents`);
     assert.ok(copyApp.includes("document.querySelector('#view-health')?.addEventListener('click', erpViewClick)"), `${copy.name}: 健康页未挂点击委托`);
     assert.ok(copyApp.includes('lastHealthData = data;'), `${copy.name}: 未记录健康页数据`);
     const copyUi = readCopy(copy, 'web/shop-health-ui-v1.js');
     assert.ok(copyUi.includes('data-health-events-shop'), `${copy.name}: 健康表缺少按店钻取按钮`);
-    assert.ok(readCopy(copy, 'web/styles.css').includes('.health-tabs'), `${copy.name}: 缺少页签样式`);
+    assert.ok(readCopy(copy, 'web/styles.css').includes('.health-events-modal'), `${copy.name}: 缺少弹窗样式`);
   }
 });

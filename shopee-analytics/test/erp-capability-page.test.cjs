@@ -36,7 +36,7 @@ const test = () => {
   assert(html.includes('id="view-erp"'), 'the page itself is missing');
   assert(html.includes('id="erpCapabilityRows"'), 'the list of abilities is missing');
   assert(html.includes('id="erpShopRows"'), 'the table of shops is missing');
-  assert(html.includes('id="erpEventRows"'), 'the table of events is missing');
+  assert(html.includes('id="healthEventsModalRows"'), 'the table of events is missing');
 
   // ── 读的是那个接口 ──────────────────────────────────────────
   assert(app.includes('/api/shopee-analytics/erp-capability'), 'the page does not read its own data');
