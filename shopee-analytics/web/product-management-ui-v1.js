@@ -20,6 +20,11 @@
   let total = 0;
   let detailBound = false;
   let risksLoaded = false;   // 风险诊断按需加载一次；阈值变更后由重诊断刷新
+  // ★ 折扣活动页签：按商品反查 ERP 折扣，按需加载；顶部筛选变化时同步刷新。
+  let discountLoaded = false;
+  let discountPage = 1;
+  let discountTotal = 0;
+  const DISCOUNT_PAGE_SIZE = 20;
   // ★ 商品详情请求缓存 / 预取与页签懒渲染：
   //   悬停商品标题时预取，重复打开同商品 60 秒内直接复用；首次只把当前页签放进 DOM，
   //   其余页签切到时再注入，减少一次 innerHTML 的解析量，让「加载中…」更快消失。
@@ -725,6 +730,121 @@
         <td class="risk-advice">${escapeHtml(rule.advice)}</td>
       </tr>`;
     }).join('');
+  }
+
+  /* ───────────────────────── 折扣活动（按商品反查） ─────────────────────────
+   * ★ 与 ERP 页「商品折扣活动」同源（shopee_discounts + shopee_discount_items），
+   *   这里按商品聚合，解决「这只商品参加了哪些折扣」的反查诉求。
+   */
+  const DISCOUNT_STATUS_TEXT = { ongoing: '进行中', upcoming: '待开始', expired: '已结束' };
+
+  function discountPill(status) {
+    const text = DISCOUNT_STATUS_TEXT[status] || status || '—';
+    const cls = status === 'ongoing' ? 'good' : (status === 'expired' ? 'muted' : 'watch');
+    return `<span class="health-pill ${cls}"><span class="health-pill-dot"></span>${escapeHtml(text)}</span>`;
+  }
+
+  function discountRateText(value) {
+    const num = Number(value);
+    if (!Number.isFinite(num) || num <= 0) return '—';
+    return `−${Math.round(num * 100)}%`;
+  }
+
+  function discountDateText(start, end) {
+    const fmt = v => (v ? formatTime(v) : '—');
+    return `${fmt(start)} ~ ${fmt(end)}`;
+  }
+
+  function renderDiscounts(data) {
+    const head = document.querySelector('#productsDiscountHead');
+    const body = document.querySelector('#productsDiscountBody');
+    if (!head || !body) return;
+    const columns = ['图片', '国家', '店铺', '商品', '类目', '折扣活动', '活动与价格明细'];
+    head.innerHTML = `<tr>${columns.map(label => `<th>${escapeHtml(label)}</th>`).join('')}</tr>`;
+    const rows = Array.isArray(data.rows) ? data.rows : [];
+    const shopMap = new Map((Array.isArray(data.shops) ? data.shops : [])
+      .map(shop => [Number(shop.shopId), shop]));
+    if (!rows.length) {
+      body.innerHTML = `<tr><td class="empty" colspan="${columns.length}">当前筛选下没有折扣活动。可在状态下拉切换「全部 / 已结束」，或调整顶部国家、品牌、店铺与商品筛选。</td></tr>`;
+    } else {
+      body.innerHTML = rows.map(row => {
+        const shop = shopMap.get(Number(row.shopId)) || {};
+        const currency = shop.currency || null;
+        const key = `${row.shopId}:${row.itemId}`;
+        const discounts = Array.isArray(row.discounts) ? row.discounts : [];
+        const details = discounts.map(d => {
+          const spec = d.modelName ? escapeHtml(d.modelName)
+            : (d.modelId !== null && d.modelId !== undefined ? `规格 #${escapeHtml(d.modelId)}` : '全规格');
+          const price = `${formatPrice(d.originalPrice, currency)} → ${formatPrice(d.promotionPrice, currency)}`;
+          const stock = isMissing(d.promotionStock)
+            ? ''
+            : `<small class="content-sub">促销库存 <b>${escapeHtml(formatNumber(d.promotionStock))}</b></small>`;
+          return `<div class="pm-discount-detail">
+            <div class="pm-discount-detail-head">${discountPill(d.status)}
+              <strong>${escapeHtml(d.discountName || '（未命名活动）')}</strong>
+              <small class="content-sub">#${escapeHtml(d.discountId || '—')}</small>
+              <span class="pm-discount-rate">${escapeHtml(discountRateText(d.discountRate))}</span>
+            </div>
+            <div class="pm-discount-detail-body"><span>${spec}</span> · <span>${price}</span>
+              · <span>${escapeHtml(discountDateText(d.startTime, d.endTime))}</span>${stock}</div>
+          </div>`;
+        }).join('');
+        const badge = [];
+        if (row.ongoingCount) badge.push(`${discountPill('ongoing')} <b>${escapeHtml(formatNumber(row.ongoingCount))}</b>`);
+        if (row.upcomingCount) badge.push(`${discountPill('upcoming')} <b>${escapeHtml(formatNumber(row.upcomingCount))}</b>`);
+        if (row.expiredCount) badge.push(`${discountPill('expired')} <b>${escapeHtml(formatNumber(row.expiredCount))}</b>`);
+        return `<tr>
+          ${thumbCell(row)}
+          <td>${escapeHtml(shop.countryName || shop.countryCode || '—')}</td>
+          <td>${escapeHtml(shop.displayName || row.shopId)}<small class="content-sub">#${escapeHtml(row.shopId)}</small></td>
+          <td class="content-title-cell"><button type="button" class="product-detail-link" data-product-detail="${escapeHtml(key)}"><strong>${escapeHtml(row.itemName || `#${row.itemId}`)}</strong></button>${row.itemSku ? `<small class="content-sub">${escapeHtml(row.itemSku)}</small>` : ''}</td>
+          <td>${escapeHtml(row.categoryName || '—')}</td>
+          <td><span class="risk-tag"><b>${escapeHtml(formatNumber(row.campaignCount))}</b> 个活动</span>
+            <small class="content-sub"><b>${escapeHtml(formatNumber(row.rowCount))}</b> 个规格行</small>
+            ${badge.length ? `<small class="content-sub">${badge.join(' · ')}</small>` : ''}
+            <small class="content-sub">最大力度 <b>${escapeHtml(discountRateText(row.bestDiscount))}</b></small></td>
+          <td class="pm-discount-details">${details || '<span class="health-empty">—</span>'}</td>
+        </tr>`;
+      }).join('');
+    }
+    discountTotal = Number(data.total || 0);
+    const pages = Math.max(1, Math.ceil(discountTotal / DISCOUNT_PAGE_SIZE));
+    const info = document.querySelector('#productsDiscountPageInfo');
+    if (info) info.textContent = `第 ${discountPage} / ${pages} 页 · 共 ${formatNumber(discountTotal)} 个有折扣商品`;
+    const prev = document.querySelector('#productsDiscountPrev');
+    const next = document.querySelector('#productsDiscountNext');
+    if (prev) prev.disabled = discountPage <= 1;
+    if (next) next.disabled = discountPage >= pages;
+    const notice = document.querySelector('#productsDiscountNotice');
+    if (notice) {
+      notice.innerHTML = `<p>来源：ERP 商品折扣活动（get_discount_list / get_discount），按商品反查；只列出有折扣记录的商品，不折人民币。活动总览见「ERP 数据 → 商品折扣活动」，单品完整活动与限购见商品详情「营销活动」。</p>`;
+      notice.classList.remove('hidden');
+    }
+    discountLoaded = true;
+  }
+
+  async function loadDiscounts() {
+    const body = document.querySelector('#productsDiscountBody');
+    if (body) body.innerHTML = '<tr><td class="empty">加载中…</td></tr>';
+    try {
+      const params = readFilters();
+      // ★ 折扣页签独立分页，不继承商品明细的页码与每页条数。
+      params.delete('limit');
+      params.delete('offset');
+      params.delete('sort_by');
+      params.delete('sort_dir');
+      const stateFilter = document.querySelector('#productsDiscountStateFilter');
+      const state = stateFilter && stateFilter.value !== 'all' ? stateFilter.value : '';
+      if (state) params.set('discount_state', state);
+      params.set('limit', String(DISCOUNT_PAGE_SIZE));
+      params.set('offset', String((discountPage - 1) * DISCOUNT_PAGE_SIZE));
+      const data = await json(`/api/shopee-analytics/product-management/discounts?${params.toString()}`);
+      renderDiscounts(data);
+    } catch (error) {
+      console.error('[product-management] loadDiscounts failed', error);
+      if (body) body.innerHTML = '<tr><td class="empty">加载失败</td></tr>';
+      toast('折扣活动加载失败', 'error');
+    }
   }
 
   async function loadRisks() {
@@ -2197,6 +2317,11 @@
       const data = await json(`/api/shopee-analytics/product-management?${params.toString()}`);
       render(data);
       showLoading(false);
+      // ★ 顶部筛选（国家/品牌/店铺/状态/类目/搜索）变化时，已访问的折扣页签同步刷新。
+      if (discountLoaded) {
+        discountPage = 1;
+        loadDiscounts().catch(() => {});
+      }
     } catch (error) {
       showLoading(false);
       toast(`商品加载失败：${(error && error.message) || '未知错误'}`, 'error');
@@ -2349,8 +2474,44 @@
         });
         // ★ 切到「风险诊断」时按需拉取（只在首次或显式重诊断时请求，避免每次切页都打接口）。
         if (tab === 'risks' && !risksLoaded) loadRisks();
+        // ★ 切到「折扣活动」时按需加载一次；之后随顶部筛选或状态下拉刷新。
+        if (tab === 'discounts' && !discountLoaded) loadDiscounts();
       });
     });
+
+    // 折扣活动：状态筛选、刷新、翻页。
+    const discountState = document.querySelector('#productsDiscountStateFilter');
+    if (discountState && !discountState.dataset.bound) {
+      discountState.dataset.bound = '1';
+      discountState.addEventListener('change', () => {
+        discountPage = 1;
+        loadDiscounts().catch(() => {});
+      });
+    }
+    const discountRefresh = document.querySelector('#productsDiscountRefreshBtn');
+    if (discountRefresh && !discountRefresh.dataset.bound) {
+      discountRefresh.dataset.bound = '1';
+      discountRefresh.addEventListener('click', () => loadDiscounts().catch(() => {}));
+    }
+    const discountPrev = document.querySelector('#productsDiscountPrev');
+    if (discountPrev && !discountPrev.dataset.bound) {
+      discountPrev.dataset.bound = '1';
+      discountPrev.addEventListener('click', () => {
+        if (discountPage <= 1) return;
+        discountPage -= 1;
+        loadDiscounts().catch(() => {});
+      });
+    }
+    const discountNext = document.querySelector('#productsDiscountNext');
+    if (discountNext && !discountNext.dataset.bound) {
+      discountNext.dataset.bound = '1';
+      discountNext.addEventListener('click', () => {
+        const pages = Math.max(1, Math.ceil((discountTotal || 0) / DISCOUNT_PAGE_SIZE));
+        if (discountPage >= pages) return;
+        discountPage += 1;
+        loadDiscounts().catch(() => {});
+      });
+    }
 
     // 类目筛选：切换后回第一页重取。
     const category = document.querySelector('#productsCategoryFilter');

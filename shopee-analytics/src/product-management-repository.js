@@ -748,6 +748,148 @@ class ProductManagementRepository {
     }));
   }
 
+  /**
+   * 产品管理「折扣活动」页签：按商品反查 ERP 同步的折扣活动。
+   * ★ 与 ERP 页的「商品折扣活动」同源（shopee_discounts + shopee_discount_items），
+   *   只是视角不同：ERP 页按活动聚合，这里按商品聚合，并沿用商品列表的筛选口径。
+   * ★ 只返回有折扣记录的商品；活动状态按平台 d.status（ongoing/upcoming/expired）过滤。
+   */
+  async listDiscountedItems({
+    shopIds, status = '', query = '', categoryId = null,
+    discountState = '', limit = 20, offset = 0,
+  }) {
+    const ids = (shopIds || []).map(Number).filter(Number.isSafeInteger);
+    if (!ids.length) return { rows: [], total: 0 };
+    const state = ['ongoing', 'upcoming', 'expired'].includes(String(discountState || ''))
+      ? String(discountState) : null;
+    const itemStatus = String(status || '').trim().toUpperCase() || null;
+    const keyword = String(query || '').trim();
+    const category = Number(categoryId);
+    const params = [
+      ids,
+      state,
+      itemStatus,
+      keyword ? `%${keyword}%` : null,
+      Number.isSafeInteger(category) && category > 0 ? category : null,
+    ];
+    const baseSql = `
+      WITH discount_rows AS (
+        SELECT di.shop_id, di.item_id,
+               d.discount_id, d.discount_name, d.status AS discount_status,
+               d.start_time, d.end_time, di.model_id,
+               di.original_price, di.promotion_price, di.promotion_stock,
+               di.raw_json->>'model_name' AS model_name,
+               di.raw_json->>'item_name' AS item_name,
+               NULLIF(di.raw_json->>'normal_stock', '')::numeric AS normal_stock,
+               NULLIF(di.raw_json->>'purchase_limit', '')::numeric AS purchase_limit
+          FROM shopee_discount_items di
+          JOIN shopee_discounts d
+            ON d.shop_id = di.shop_id AND d.discount_id = di.discount_id
+         WHERE di.shop_id = ANY($1::bigint[])
+           AND ($2::text IS NULL OR d.status = $2)
+      ),
+      agg AS (
+        SELECT shop_id, item_id,
+               count(*)::int AS row_count,
+               count(DISTINCT discount_id)::int AS campaign_count,
+               count(*) FILTER (WHERE discount_status = 'ongoing')::int AS ongoing_count,
+               count(*) FILTER (WHERE discount_status = 'upcoming')::int AS upcoming_count,
+               count(*) FILTER (WHERE discount_status = 'expired')::int AS expired_count,
+               max(CASE WHEN original_price > 0 AND promotion_price >= 0 AND promotion_price < original_price
+                        THEN 1 - promotion_price / original_price END) AS best_discount,
+               jsonb_agg(jsonb_build_object(
+                 'discountId', discount_id,
+                 'discountName', discount_name,
+                 'status', discount_status,
+                 'startTime', start_time,
+                 'endTime', end_time,
+                 'modelId', model_id,
+                 'modelName', model_name,
+                 'itemName', item_name,
+                 'originalPrice', original_price,
+                 'promotionPrice', promotion_price,
+                 'promotionStock', promotion_stock,
+                 'normalStock', normal_stock,
+                 'purchaseLimit', purchase_limit,
+                 'discountRate', CASE WHEN original_price > 0 AND promotion_price >= 0
+                                        AND promotion_price < original_price
+                                     THEN 1 - promotion_price / original_price ELSE NULL END
+               ) ORDER BY CASE discount_status WHEN 'ongoing' THEN 0 WHEN 'upcoming' THEN 1 ELSE 2 END,
+                          end_time DESC NULLS LAST, discount_id, model_id) AS discounts
+          FROM discount_rows
+         GROUP BY shop_id, item_id
+      )`;
+    const whereSql = `
+       WHERE ($3::text IS NULL OR upper(p.item_status) = $3)
+         AND ($4::text IS NULL OR p.item_name ILIKE $4 OR p.item_sku ILIKE $4)
+         AND ($5::bigint IS NULL OR p.category_id = $5)`;
+    const size = Math.max(1, Math.min(Number(limit) || 20, 100));
+    const skip = Math.max(0, Number(offset) || 0);
+    const [rowsResult, totalResult] = await Promise.all([
+      this.pool.query(
+        `${baseSql}
+         SELECT p.shop_id, p.item_id, p.item_name, p.item_sku, p.item_status,
+                p.category_id, COALESCE(p.category_name, c.category_name) AS category_name,
+                p.image_urls, p.synced_at,
+                a.row_count, a.campaign_count, a.ongoing_count, a.upcoming_count, a.expired_count,
+                a.best_discount, a.discounts
+           FROM agg a
+           LEFT JOIN shopee_products p ON p.shop_id = a.shop_id AND p.item_id = a.item_id
+           LEFT JOIN shopee_categories c ON c.category_id = p.category_id
+         ${whereSql}
+         ORDER BY a.ongoing_count DESC, a.upcoming_count DESC, a.campaign_count DESC,
+                  p.synced_at DESC NULLS LAST, a.shop_id, a.item_id
+         LIMIT $6 OFFSET $7`,
+        [...params, size, skip],
+      ),
+      this.pool.query(
+        `${baseSql}
+         SELECT count(*)::int AS total
+           FROM agg a
+           LEFT JOIN shopee_products p ON p.shop_id = a.shop_id AND p.item_id = a.item_id
+         ${whereSql}`,
+        params,
+      ),
+    ]);
+    const num = v => (v === null || v === undefined || v === '' ? null : Number(v));
+    return {
+      rows: rowsResult.rows.map(row => ({
+        shopId: Number(row.shop_id),
+        itemId: Number(row.item_id),
+        itemName: row.item_name || null,
+        itemSku: row.item_sku || null,
+        itemStatus: row.item_status || null,
+        categoryId: num(row.category_id),
+        categoryName: row.category_name || null,
+        imageUrls: Array.isArray(row.image_urls) ? row.image_urls : [],
+        syncedAt: row.synced_at ? new Date(row.synced_at).toISOString() : null,
+        rowCount: Number(row.row_count || 0),
+        campaignCount: Number(row.campaign_count || 0),
+        ongoingCount: Number(row.ongoing_count || 0),
+        upcomingCount: Number(row.upcoming_count || 0),
+        expiredCount: Number(row.expired_count || 0),
+        bestDiscount: num(row.best_discount),
+        discounts: Array.isArray(row.discounts) ? row.discounts.map(d => ({
+          discountId: d.discountId ? String(d.discountId) : null,
+          discountName: d.discountName || null,
+          status: d.status || null,
+          startTime: num(d.startTime),
+          endTime: num(d.endTime),
+          modelId: num(d.modelId),
+          modelName: d.modelName || null,
+          itemName: d.itemName || null,
+          originalPrice: num(d.originalPrice),
+          promotionPrice: num(d.promotionPrice),
+          promotionStock: num(d.promotionStock),
+          normalStock: num(d.normalStock),
+          purchaseLimit: num(d.purchaseLimit),
+          discountRate: num(d.discountRate),
+        })) : [],
+      })),
+      total: Number((totalResult.rows[0] || {}).total || 0),
+    };
+  }
+
   /** 商品当前可用的优惠券（官方 Voucher 接口，通过 voucher_items 关联）。 */
   async itemVouchers(shopId, itemId) {
     const sql = `

@@ -394,3 +394,17 @@ test('分页：下一页/上一页用 pageSize 计算总页数，不能引用已
   assert.ok(!/\bPAGE_SIZE\b/.test(ui), '源码里不得残留未定义的 PAGE_SIZE 常量引用');
   assert.match(ui, /const pages = Math\.max\(1, Math\.ceil\(\(total \|\| 0\) \/ pageSize\)\);[\s\S]{0,120}if \(page >= pages\) return;/, '下一页必须按 pageSize 算总页数并到末页停住');
 });
+
+test('产品管理「折扣活动」页签按商品反查 ERP 折扣，且 ERP 活动总览正名', () => {
+  const html = read('web/index.html');
+  const ui = read('web/product-management-ui-v1.js');
+  const router = read('src/http-router.js');
+  const repo = read('src/product-management-repository.js');
+  assert.match(html, /data-products-tab="discounts"/, '产品管理要有折扣活动页签');
+  assert.match(html, /id="productsDiscountStateFilter"/, '折扣活动页签要有状态筛选');
+  assert.match(html, /<h3>商品折扣活动（ERP）/, 'ERP 活动总览要正名，避免与优惠券混淆');
+  assert.match(router, /router\.get\('\/product-management\/discounts'/, '后端要提供按商品反查折扣的接口');
+  assert.match(repo, /async listDiscountedItems\(/, '仓储要按商品聚合折扣活动');
+  assert.match(repo, /FROM shopee_discount_items di[\s\S]*JOIN shopee_discounts d/, '必须复用 ERP 折扣同源代码表');
+  assert.match(ui, /product-management\/discounts\?/, '前端要调用折扣反查接口');
+});

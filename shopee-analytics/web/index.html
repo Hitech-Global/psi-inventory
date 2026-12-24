@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="google" content="notranslate">
   <title>电商运营系统</title>
-  <link rel="stylesheet" href="/styles.css?v=20261224-map-rank-v2">
+  <link rel="stylesheet" href="/styles.css?v=20261224-product-discounts">
 </head>
 <body>
   <!-- ★ 页面自己带一个版本号，脚本拿来比对自己 ——
@@ -1063,6 +1063,7 @@
         <div class="content-tabs" role="tablist" aria-label="产品管理">
           <button class="content-tab active" type="button" role="tab" aria-selected="true" data-products-tab="items">商品明细</button>
           <button class="content-tab" type="button" role="tab" aria-selected="false" data-products-tab="shops">按店铺看</button>
+          <button class="content-tab" type="button" role="tab" aria-selected="false" data-products-tab="discounts">折扣活动</button>
           <button class="content-tab" type="button" role="tab" aria-selected="false" data-products-tab="risks">风险诊断</button>
         </div>
         <div class="panel-actions content-toolbar-actions">
@@ -1125,6 +1126,37 @@
               <thead id="productsShopHead"></thead>
               <tbody id="productsShopBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
             </table>
+          </div>
+        </section>
+      </div>
+      <div class="content-tab-panel hidden" data-products-panel="discounts">
+        <section class="panel content-panel">
+          <div class="panel-head">
+            <div>
+              <h2>折扣活动</h2>
+              <p>按商品反查 ERP 同步的折扣活动：关联活动、规格、原价 → 促销价与折扣力度。与「优惠券」不同，折扣活动直接改规格促销价，无需领券；这里只列出有折扣记录的商品，点商品名可看完整详情。</p>
+            </div>
+            <div class="panel-actions">
+              <select id="productsDiscountStateFilter" class="apps-brand-filter" aria-label="折扣活动状态">
+                <option value="ongoing">进行中</option>
+                <option value="all">全部</option>
+                <option value="upcoming">待开始</option>
+                <option value="expired">已结束</option>
+              </select>
+              <button id="productsDiscountRefreshBtn" class="ghost" type="button">刷新</button>
+            </div>
+          </div>
+          <div id="productsDiscountNotice" class="content-notice hidden"></div>
+          <div class="table-wrap content-table-wrap">
+            <table class="content-table">
+              <thead id="productsDiscountHead"></thead>
+              <tbody id="productsDiscountBody"><tr><td class="empty">切到本页后自动加载。</td></tr></tbody>
+            </table>
+          </div>
+          <div class="products-pager">
+            <button id="productsDiscountPrev" class="ghost" type="button">上一页</button>
+            <span id="productsDiscountPageInfo" class="content-meta">—</span>
+            <button id="productsDiscountNext" class="ghost" type="button">下一页</button>
           </div>
         </section>
       </div>
@@ -1619,8 +1651,8 @@
 
       <section class="panel" id="erpDiscountsPanel">
         <div class="apps-head">
-          <h3>折扣活动 <span id="erpDiscountCount" class="apps-note"></span></h3>
-          <p>ERP 同步下来的折扣活动：状态、起止时间、覆盖的商品与规格数，以及原价 → 促销价示例。日期区间按「活动期与区间有交集」筛选。</p>
+          <h3>商品折扣活动（ERP） <span id="erpDiscountCount" class="apps-note"></span></h3>
+          <p>ERP 同步下来的商品折扣活动：状态、起止时间、覆盖的商品与规格数，以及原价 → 促销价示例。与「优惠券」不同，折扣活动直接改规格促销价，无需领券；想按商品反查请到「产品管理 → 折扣活动」。日期区间按「活动期与区间有交集」筛选。</p>
           <div class="erp-toolbar">
             <input type="search" id="erpDiscountSearch" class="erp-search" placeholder="搜活动名" aria-label="搜索折扣活动" autocomplete="off" />
             <select id="erpDiscountFilter" class="apps-brand-filter" aria-label="折扣活动状态筛选">
@@ -2541,8 +2573,8 @@
 
   <script src="/fetch-retry-v1.js" defer></script>
   <script src="/workspace-preferences-ui-v1.js" defer></script>
-  <script src="/i18n-langs-v1.js?v=20261224-live-locale-switch2" defer></script>
-  <script src="/i18n-v1.js?v=20261224-live-locale-switch2" defer></script>
+  <script src="/i18n-langs-v1.js?v=20261224-product-discounts" defer></script>
+  <script src="/i18n-v1.js?v=20261224-product-discounts" defer></script>
   <script src="/shopee-metric-labels.js" defer></script>
   <script src="/currency-format-v1.js" defer></script>
   <script src="/country-names-v1.js" defer></script>
@@ -2553,7 +2585,7 @@
   <script src="/funnel-ui-v1.js" defer></script>
   <script src="/shop-health-ui-v1.js" defer></script>
   <script src="/shop-content-ui-v1.js?v=20261218-all-fields" defer></script>
-  <script src="/product-management-ui-v1.js" defer></script>
+  <script src="/product-management-ui-v1.js?v=20261224-product-discounts" defer></script>
   <script src="/fx-ui-v1.js" defer></script>
   <script src="/shop-orders-ui-v1.js?v=20261219-all-api-fields" defer></script>
   <!-- 高德 Key 运行时注入脚本（可选，未配置时文件不存在；见 docs/amap-key-setup.md） -->

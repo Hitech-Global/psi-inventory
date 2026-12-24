@@ -3439,6 +3439,55 @@ function createShopeeAnalyticsRouter({
   });
 
   /**
+   * 产品管理「折扣活动」页签：按商品反查 ERP 同步的折扣活动。
+   * ★ 与商品列表同一套店铺可见性与筛选口径；只查已入库数据，不调平台接口。
+   */
+  router.get('/product-management/discounts', async (req, res, next) => {
+    try {
+      const shops = await queryRepository.listShops({ activeOnly: false });
+      const filtered = shops.filter(row => {
+        if (req.query.country && row.countryCode !== req.query.country) return false;
+        if (req.query.brand && row.brandCode !== req.query.brand) return false;
+        if (req.query.shop_id && Number(row.shopId) !== Number(req.query.shop_id)) return false;
+        return true;
+      });
+      const visible = !req.auth || !req.auth.enabled || req.auth.role === ROLE_SUPER_ADMIN
+        ? new Set(filtered.map(row => row.shopId))
+        : new Set(req.auth.shopIds);
+      const allowed = filtered.filter(row => visible.has(row.shopId)).map(row => row.shopId);
+      const repo = productManagementRepository
+        || (db ? new ProductManagementRepository({ pool: db }) : null);
+      if (!repo) throw scopeError('PRODUCT_MANAGEMENT_UNAVAILABLE', 'Product management registry is unavailable', 503);
+      const limit = Math.min(Number(req.query.limit) || 20, 100);
+      const offset = Math.max(0, Number(req.query.offset) || 0);
+      const data = await repo.listDiscountedItems({
+        shopIds: allowed,
+        status: req.query.status,
+        query: req.query.q || req.query.query,
+        categoryId: req.query.category_id,
+        discountState: req.query.discount_state,
+        limit,
+        offset,
+      });
+      res.json({
+        ...data,
+        limit,
+        offset,
+        generatedAt: new Date().toISOString(),
+        shops: filtered.map(row => ({
+          shopId: row.shopId,
+          displayName: row.displayName,
+          countryCode: row.countryCode,
+          countryName: countryName(row.countryCode, row.countryName),
+          currency: row.currency || null,
+        })),
+        discountState: ['ongoing', 'upcoming', 'expired'].includes(String(req.query.discount_state || ''))
+          ? String(req.query.discount_state) : 'all',
+      });
+    } catch (error) { next(error); }
+  });
+
+  /**
    * 商品风险清单（诊断数据源）：只返回基于已入库数据的事实，不给结论、不调平台。
    * ★ 权限口径同列表；阈值可用查询参数覆盖，且后端做上下限钳制，防滥用。
    */

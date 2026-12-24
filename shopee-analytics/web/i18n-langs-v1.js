@@ -3979,6 +3979,23 @@
     ["Marketing 类", "Marketing"],
     ["商品描述", "Product description"],
     ["可用物流", "Available logistics"],
+  // ★ 产品管理「折扣活动」页签与 ERP 商品折扣活动正名
+    ["商品折扣活动（ERP）", "Product Discount Campaigns (ERP)"],
+    ["ERP 同步下来的商品折扣活动：状态、起止时间、覆盖的商品与规格数，以及原价 → 促销价示例。与「优惠券」不同，折扣活动直接改规格促销价，无需领券；想按商品反查请到「产品管理 → 折扣活动」。日期区间按「活动期与区间有交集」筛选。", "Product discount campaigns synced from ERP: status, start/end time, covered products and spec count, plus an original → promo price example. Unlike vouchers, discount campaigns change the spec promo price directly with no claim needed; to look up by product, go to \"Products → Discounts\". Date range filters by \"overlap with campaign period\"."],
+    ["按商品反查 ERP 同步的折扣活动：关联活动、规格、原价 → 促销价与折扣力度。与「优惠券」不同，折扣活动直接改规格促销价，无需领券；这里只列出有折扣记录的商品，点商品名可看完整详情。", "Look up ERP-synced discount campaigns by product: linked campaigns, specs, original → promo price and discount rate. Unlike vouchers, discount campaigns change the spec promo price directly with no claim needed; only products with discount records are listed. Click a product name for full details."],
+    ["活动与价格明细", "Campaign & Price Details"],
+    ["待开始", "Upcoming"],
+    ["折扣活动状态", "Discount campaign status"],
+    ["最大力度", "Max discount"],
+    ["个活动", "campaigns"],
+    ["个规格行", "spec rows"],
+    ["（未命名活动）", "(Unnamed campaign)"],
+    ["当前筛选下没有折扣活动。可在状态下拉切换「全部 / 已结束」，或调整顶部国家、品牌、店铺与商品筛选。", "No discount campaigns match the current filters. Try \"All / Ended\" in the status dropdown, or adjust the country, brand, shop and product filters at the top."],
+    ["来源：ERP 商品折扣活动（get_discount_list / get_discount），按商品反查；只列出有折扣记录的商品，不折人民币。活动总览见「ERP 数据 → 商品折扣活动」，单品完整活动与限购见商品详情「营销活动」。", "Source: ERP product discount campaigns (get_discount_list / get_discount), looked up by product; only products with discount records are listed, in shop currency. For the campaign overview, see \"ERP Data → Product Discount Campaigns\"; for full per-item campaigns and purchase limits, see \"Marketing\" in item details."],
+    ["切到本页后自动加载。", "Loads automatically when you open this tab."],
+    ["加载失败", "Failed to load"],
+    ["折扣活动加载失败", "Failed to load discount campaigns"],
+    ["促销库存", "Promotional stock"],
   ]);
   const LANG_ID = new Map([
     ['电商运营系统', 'Sistem Operasi E-Commerce'],
@@ -8161,6 +8178,23 @@
     ["Marketing 类", "Kategori Marketing"],
     ["商品描述", "Deskripsi produk"],
     ["可用物流", "Logistik tersedia"],
+  // ★ 产品管理「折扣活动」页签与 ERP 商品折扣活动正名
+    ["商品折扣活动（ERP）", "Kampanye Diskon Produk (ERP)"],
+    ["ERP 同步下来的商品折扣活动：状态、起止时间、覆盖的商品与规格数，以及原价 → 促销价示例。与「优惠券」不同，折扣活动直接改规格促销价，无需领券；想按商品反查请到「产品管理 → 折扣活动」。日期区间按「活动期与区间有交集」筛选。", "Kampanye diskon produk yang disinkronkan dari ERP: status, waktu mulai/selesai, jumlah produk dan spesifikasi yang dicakup, serta contoh harga asli → harga promo. Berbeda dengan kupon, diskon langsung mengubah harga promo spesifikasi tanpa perlu klaim; untuk mencari berdasarkan produk, buka \"Produk → Diskon\". Rentang tanggal difilter berdasarkan \"tumpang tindih dengan periode kampanye\"."],
+    ["按商品反查 ERP 同步的折扣活动：关联活动、规格、原价 → 促销价与折扣力度。与「优惠券」不同，折扣活动直接改规格促销价，无需领券；这里只列出有折扣记录的商品，点商品名可看完整详情。", "Cari kampanye diskon ERP berdasarkan produk: kampanye terkait, spesifikasi, harga asli → harga promo, dan besar diskon. Berbeda dengan kupon, diskon langsung mengubah harga promo tanpa klaim; hanya produk yang memiliki catatan diskon yang ditampilkan. Klik nama produk untuk melihat detail lengkap."],
+    ["活动与价格明细", "Detail kampanye & harga"],
+    ["待开始", "Akan datang"],
+    ["折扣活动状态", "Status kampanye diskon"],
+    ["最大力度", "Diskon terbesar"],
+    ["个活动", "kampanye"],
+    ["个规格行", "baris spesifikasi"],
+    ["（未命名活动）", "(Kampanye tanpa nama)"],
+    ["当前筛选下没有折扣活动。可在状态下拉切换「全部 / 已结束」，或调整顶部国家、品牌、店铺与商品筛选。", "Tidak ada kampanye diskon yang cocok dengan filter saat ini. Coba \"Semua / Berakhir\" pada status, atau sesuaikan filter negara, merek, toko, dan produk di atas."],
+    ["来源：ERP 商品折扣活动（get_discount_list / get_discount），按商品反查；只列出有折扣记录的商品，不折人民币。活动总览见「ERP 数据 → 商品折扣活动」，单品完整活动与限购见商品详情「营销活动」。", "Sumber: kampanye diskon produk ERP (get_discount_list / get_discount), dicari per produk; hanya produk yang memiliki catatan diskon, dalam mata uang toko. Untuk ringkasan kampanye, lihat \"Data ERP → Kampanye Diskon Produk\"; untuk kampanye lengkap dan batas pembelian, lihat \"Pemasaran\" di detail produk."],
+    ["切到本页后自动加载。", "Muat otomatis saat membuka tab ini."],
+    ["加载失败", "Gagal memuat"],
+    ["折扣活动加载失败", "Gagal memuat kampanye diskon"],
+    ["促销库存", "Stok promosi"],
   ]);
   const LANG_TH = new Map([
     ['电商运营系统', 'ระบบการดำเนินงานอีคอมเมิร์ซ'],
@@ -12342,6 +12376,23 @@
     ["Marketing 类", "หมวดหมู่ Marketing"],
     ["商品描述", "รายละเอียดสินค้า"],
     ["可用物流", "โลจิสติกส์ที่ใช้ได้"],
+  // ★ 产品管理「折扣活动」页签与 ERP 商品折扣活动正名
+    ["商品折扣活动（ERP）", "แคมเปญส่วนลดสินค้า (ERP)"],
+    ["ERP 同步下来的商品折扣活动：状态、起止时间、覆盖的商品与规格数，以及原价 → 促销价示例。与「优惠券」不同，折扣活动直接改规格促销价，无需领券；想按商品反查请到「产品管理 → 折扣活动」。日期区间按「活动期与区间有交集」筛选。", "แคมเปญส่วนลดสินค้าที่ซิงโครไนซ์จาก ERP: สถานะ เวลาเริ่ม/สิ้นสุด จำนวนสินค้าและสเปกที่ครอบคลุม และตัวอย่างราคาเดิม → ราคาโปรโมชั่น ต่างจากคูปองตรงที่ปรับราคาโปรโมชั่นของสเปกโดยตรงโดยไม่ต้องรับคูปอง หากต้องการค้นหาตามสินค้า ไปที่ \"ผลิตภัณฑ์ → ส่วนลด\" ช่วงวันที่กรองตาม \"ช่วงเวลาที่ทับกับระยะแคมเปญ\""],
+    ["按商品反查 ERP 同步的折扣活动：关联活动、规格、原价 → 促销价与折扣力度。与「优惠券」不同，折扣活动直接改规格促销价，无需领券；这里只列出有折扣记录的商品，点商品名可看完整详情。", "ค้นหาแคมเปญส่วนลด ERP ตามสินค้า: แคมเปญที่เกี่ยวข้อง สเปก ราคาเดิม → ราคาโปรโมชั่น และอัตราส่วนลด ต่างจากคูปองตรงที่ปรับราคาโดยตรงโดยไม่ต้องรับคูปอง แสดงเฉพาะสินค้าที่มีบันทึกส่วนลด คลิกชื่อสินค้าเพื่อดูรายละเอียดทั้งหมด"],
+    ["活动与价格明细", "รายละเอียดแคมเปญและราคา"],
+    ["待开始", "เร็วๆ นี้"],
+    ["折扣活动状态", "สถานะแคมเปญส่วนลด"],
+    ["最大力度", "ส่วนลดสูงสุด"],
+    ["个活动", "แคมเปญ"],
+    ["个规格行", "แถวสเปก"],
+    ["（未命名活动）", "(แคมเปญไม่มีชื่อ)"],
+    ["当前筛选下没有折扣活动。可在状态下拉切换「全部 / 已结束」，或调整顶部国家、品牌、店铺与商品筛选。", "ไม่มีแคมเปญส่วนลดที่ตรงกับตัวกรองปัจจุบัน ลองเลือก \"ทั้งหมด / สิ้นสุดแล้ว\" ในสถานะ หรือปรับตัวกรองประเทศ แบรนด์ ร้านค้า และสินค้าด้านบน"],
+    ["来源：ERP 商品折扣活动（get_discount_list / get_discount），按商品反查；只列出有折扣记录的商品，不折人民币。活动总览见「ERP 数据 → 商品折扣活动」，单品完整活动与限购见商品详情「营销活动」。", "แหล่งที่มา: แคมเปญส่วนลดสินค้า ERP (get_discount_list / get_discount) ค้นหาตามสินค้า แสดงเฉพาะสินค้าที่มีบันทึกส่วนลดเป็นสกุลเงินของร้านค้า ดูภาพรวมแคมเปญที่ \"ข้อมูล ERP → แคมเปญส่วนลดสินค้า\" และดูแคมเปญพร้อมจำกัดการซื้อที่ \"การตลาด\" ในรายละเอียดสินค้า"],
+    ["切到本页后自动加载。", "โหลดอัตโนมัติเมื่อเปิดแท็บนี้"],
+    ["加载失败", "โหลดไม่สำเร็จ"],
+    ["折扣活动加载失败", "โหลดแคมเปญส่วนลดไม่สำเร็จ"],
+    ["促销库存", "สต็อกโปรโมชั่น"],
   ]);
   const LANG_VI = new Map([
     ['电商运营系统', 'Hệ thống Vận hành Thương mại Điện tử'],
@@ -16524,6 +16575,23 @@
     ["Marketing 类", "Danh mục Marketing"],
     ["商品描述", "Mô tả sản phẩm"],
     ["可用物流", "Logistics tersedia"],
+  // ★ 产品管理「折扣活动」页签与 ERP 商品折扣活动正名
+    ["商品折扣活动（ERP）", "Chiến dịch giảm giá sản phẩm (ERP)"],
+    ["ERP 同步下来的商品折扣活动：状态、起止时间、覆盖的商品与规格数，以及原价 → 促销价示例。与「优惠券」不同，折扣活动直接改规格促销价，无需领券；想按商品反查请到「产品管理 → 折扣活动」。日期区间按「活动期与区间有交集」筛选。", "Chiến dịch giảm giá sản phẩm được đồng bộ từ ERP: trạng thái, thời gian bắt đầu/kết thúc, số sản phẩm và quy cách áp dụng, cùng ví dụ giá gốc → giá khuyến mãi. Khác với mã giảm giá, chiến dịch đổi trực tiếp giá khuyến mãi của quy cách mà không cần nhập mã; để tra cứu theo sản phẩm, vào \"Sản phẩm → Giảm giá\". Phạm vi ngày lọc theo \"giao với thời gian chiến dịch\"."],
+    ["按商品反查 ERP 同步的折扣活动：关联活动、规格、原价 → 促销价与折扣力度。与「优惠券」不同，折扣活动直接改规格促销价，无需领券；这里只列出有折扣记录的商品，点商品名可看完整详情。", "Tra cứu chiến dịch giảm giá ERP theo sản phẩm: chiến dịch liên quan, quy cách, giá gốc → giá khuyến mãi và mức giảm. Khác với mã giảm giá, chiến dịch đổi trực tiếp giá khuyến mãi mà không cần nhập mã; chỉ hiển thị sản phẩm có bản ghi giảm giá. Nhấn tên sản phẩm để xem chi tiết đầy đủ."],
+    ["活动与价格明细", "Chi tiết chiến dịch & giá"],
+    ["待开始", "Sắp bắt đầu"],
+    ["折扣活动状态", "Trạng thái chiến dịch giảm giá"],
+    ["最大力度", "Giảm tối đa"],
+    ["个活动", "chiến dịch"],
+    ["个规格行", "dòng quy cách"],
+    ["（未命名活动）", "(Chiến dịch chưa đặt tên)"],
+    ["当前筛选下没有折扣活动。可在状态下拉切换「全部 / 已结束」，或调整顶部国家、品牌、店铺与商品筛选。", "Không có chiến dịch giảm giá nào khớp với bộ lọc hiện tại. Thử \"Tất cả / Đã kết thúc\" trong trạng thái, hoặc điều chỉnh bộ lọc quốc gia, thương hiệu, cửa hàng và sản phẩm ở trên."],
+    ["来源：ERP 商品折扣活动（get_discount_list / get_discount），按商品反查；只列出有折扣记录的商品，不折人民币。活动总览见「ERP 数据 → 商品折扣活动」，单品完整活动与限购见商品详情「营销活动」。", "Nguồn: chiến dịch giảm giá sản phẩm ERP (get_discount_list / get_discount), tra cứu theo sản phẩm; chỉ liệt kê sản phẩm có bản ghi giảm giá, theo tiền tệ của cửa hàng. Xem tổng quan tại \"Dữ liệu ERP → Chiến dịch giảm giá sản phẩm\"; xem đầy đủ chiến dịch và giới hạn mua tại \"Tiếp thị\" trong chi tiết sản phẩm."],
+    ["切到本页后自动加载。", "Tự động tải khi mở tab này."],
+    ["加载失败", "Tải thất bại"],
+    ["折扣活动加载失败", "Tải chiến dịch giảm giá thất bại"],
+    ["促销库存", "Tồn kho khuyến mãi"],
   ]);
   const PAT_ID = [
     '$1 toko berotorisasi',
@@ -17254,6 +17322,7 @@
     "ID templat ukuran $1",
     "ID logistik $1",
     "Rata-rata harian $1",
+    [/^第 (\d+) \/ (\d+) 页 · 共 (\d+) 个有折扣商品$/, "Halaman $1/$2 · $3 produk berdiskon"],
   ];
   const PAT_TH = [
     '$1 ร้านที่อนุญาตแล้ว',
@@ -17984,6 +18053,7 @@
     "ID แม่แบบขนาด $1",
     "ID โลจิสติกส์ $1",
     "ค่าเฉลี่ยรายวัน $1",
+    [/^第 (\d+) \/ (\d+) 页 · 共 (\d+) 个有折扣商品$/, "หน้า $1/$2 · $3 สินค้าที่มีส่วนลด"],
   ];
   const PAT_VI = [
     '$1 Cửa hàng được ủy quyền',
@@ -18714,6 +18784,7 @@
     "ID mẫu kích thước $1",
     "ID logistics $1",
     "Trung bình hàng ngày $1",
+    [/^第 (\d+) \/ (\d+) 页 · 共 (\d+) 个有折扣商品$/, "Trang $1/$2 · $3 sản phẩm có giảm giá"],
   ];
   const DICTS = Object.freeze({ en: EN_EXTRA, id: LANG_ID, th: LANG_TH, vi: LANG_VI });
   const PATTERNS = Object.freeze({ id: PAT_ID, th: PAT_TH, vi: PAT_VI });

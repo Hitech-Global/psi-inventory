@@ -4603,6 +4603,60 @@
       map.set(strippedKey, typeof value === 'string' ? value.replace(TRAIL_PUNCT, '') : value);
     }
   }
+  // ★ 产品管理「折扣活动」页签与 ERP 商品折扣活动正名（六语言对齐）
+  EXACT.set("商品折扣活动（ERP）", "Product Discount Campaigns (ERP)");
+  EXACT.set("ERP 同步下来的商品折扣活动：状态、起止时间、覆盖的商品与规格数，以及原价 → 促销价示例。与「优惠券」不同，折扣活动直接改规格促销价，无需领券；想按商品反查请到「产品管理 → 折扣活动」。日期区间按「活动期与区间有交集」筛选。", "Product discount campaigns synced from ERP: status, start/end time, covered products and spec count, plus an original → promo price example. Unlike vouchers, discount campaigns change the spec promo price directly with no claim needed; to look up by product, go to \"Products → Discounts\". Date range filters by \"overlap with campaign period\".");
+  EXACT.set("按商品反查 ERP 同步的折扣活动：关联活动、规格、原价 → 促销价与折扣力度。与「优惠券」不同，折扣活动直接改规格促销价，无需领券；这里只列出有折扣记录的商品，点商品名可看完整详情。", "Look up ERP-synced discount campaigns by product: linked campaigns, specs, original → promo price and discount rate. Unlike vouchers, discount campaigns change the spec promo price directly with no claim needed; only products with discount records are listed. Click a product name for full details.");
+  EXACT.set("活动与价格明细", "Campaign & Price Details");
+  EXACT.set("待开始", "Upcoming");
+  EXACT.set("折扣活动状态", "Discount campaign status");
+  EXACT.set("最大力度", "Max discount");
+  EXACT.set("个活动", "campaigns");
+  EXACT.set("个规格行", "spec rows");
+  EXACT.set("（未命名活动）", "(Unnamed campaign)");
+  EXACT.set("当前筛选下没有折扣活动。可在状态下拉切换「全部 / 已结束」，或调整顶部国家、品牌、店铺与商品筛选。", "No discount campaigns match the current filters. Try \"All / Ended\" in the status dropdown, or adjust the country, brand, shop and product filters at the top.");
+  EXACT.set("来源：ERP 商品折扣活动（get_discount_list / get_discount），按商品反查；只列出有折扣记录的商品，不折人民币。活动总览见「ERP 数据 → 商品折扣活动」，单品完整活动与限购见商品详情「营销活动」。", "Source: ERP product discount campaigns (get_discount_list / get_discount), looked up by product; only products with discount records are listed, in shop currency. For the campaign overview, see \"ERP Data → Product Discount Campaigns\"; for full per-item campaigns and purchase limits, see \"Marketing\" in item details.");
+  EXACT.set("切到本页后自动加载。", "Loads automatically when you open this tab.");
+  EXACT.set("加载失败", "Failed to load");
+  EXACT.set("折扣活动加载失败", "Failed to load discount campaigns");
+  EXACT.set("促销库存", "Promotional stock");
+
+  // ★ 产品管理「折扣活动」页签与 ERP 商品折扣活动正名（六语言对齐）
+  EXACT_PT.set("商品折扣活动（ERP）", "Campanhas de Desconto de Produtos (ERP)");
+  EXACT_PT.set("ERP 同步下来的商品折扣活动：状态、起止时间、覆盖的商品与规格数，以及原价 → 促销价示例。与「优惠券」不同，折扣活动直接改规格促销价，无需领券；想按商品反查请到「产品管理 → 折扣活动」。日期区间按「活动期与区间有交集」筛选。", "Campanhas de desconto de produtos sincronizadas do ERP: status, início/término, quantidade de produtos e especificações cobertas e exemplo de preço original → promocional. Diferente de cupons, alteram diretamente o preço promocional da especificação sem precisar resgatar; para consultar por produto, vá a \"Produtos → Descontos\". O intervalo de datas filtra por \"sobreposição com o período da campanha\".");
+  EXACT_PT.set("按商品反查 ERP 同步的折扣活动：关联活动、规格、原价 → 促销价与折扣力度。与「优惠券」不同，折扣活动直接改规格促销价，无需领券；这里只列出有折扣记录的商品，点商品名可看完整详情。", "Consulte por produto as campanhas de desconto sincronizadas do ERP: campanhas vinculadas, especificações, preço original → promocional e taxa de desconto. Diferente de cupons, alteram diretamente o preço promocional sem resgate; apenas produtos com registros de desconto aparecem. Clique no nome do produto para ver todos os detalhes.");
+  EXACT_PT.set("活动与价格明细", "Detalhes da campanha e do preço");
+  EXACT_PT.set("待开始", "A iniciar");
+  EXACT_PT.set("折扣活动状态", "Status da campanha de desconto");
+  EXACT_PT.set("最大力度", "Desconto máximo");
+  EXACT_PT.set("个活动", "campanhas");
+  EXACT_PT.set("个规格行", "linhas de especificação");
+  EXACT_PT.set("（未命名活动）", "(Campanha sem nome)");
+  EXACT_PT.set("当前筛选下没有折扣活动。可在状态下拉切换「全部 / 已结束」，或调整顶部国家、品牌、店铺与商品筛选。", "Nenhuma campanha de desconto corresponde aos filtros atuais. Experimente \"Todos / Encerrado\" no status ou ajuste os filtros de país, marca, loja e produto no topo.");
+  EXACT_PT.set("来源：ERP 商品折扣活动（get_discount_list / get_discount），按商品反查；只列出有折扣记录的商品，不折人民币。活动总览见「ERP 数据 → 商品折扣活动」，单品完整活动与限购见商品详情「营销活动」。", "Fonte: campanhas de desconto de produtos do ERP (get_discount_list / get_discount), consultadas por produto; apenas produtos com registros de desconto, na moeda da loja. Para a visão geral, veja \"Dados do ERP → Campanhas de Desconto de Produtos\"; para campanhas completas e limites de compra, veja \"Marketing\" nos detalhes do produto.");
+  EXACT_PT.set("切到本页后自动加载。", "Carregado automaticamente ao abrir esta aba.");
+  EXACT_PT.set("加载失败", "Falha ao carregar");
+  EXACT_PT.set("折扣活动加载失败", "Falha ao carregar campanhas de desconto");
+  EXACT_PT.set("促销库存", "Estoque promocional");
+
+  // ★ 产品管理「折扣活动」页签与 ERP 商品折扣活动正名（六语言对齐）
+  EXACT_ES.set("商品折扣活动（ERP）", "Campañas de Descuento de Productos (ERP)");
+  EXACT_ES.set("ERP 同步下来的商品折扣活动：状态、起止时间、覆盖的商品与规格数，以及原价 → 促销价示例。与「优惠券」不同，折扣活动直接改规格促销价，无需领券；想按商品反查请到「产品管理 → 折扣活动」。日期区间按「活动期与区间有交集」筛选。", "Campañas de descuento de productos sincronizadas desde ERP: estado, inicio/fin, cantidad de productos y especificaciones cubiertas y ejemplo de precio original → promocional. A diferencia de los cupones, cambian directamente el precio promocional de la especificación sin necesidad de canje; para buscar por producto, vaya a \"Productos → Descuentos\". El rango de fechas filtra por \"solapamiento con el período de la campaña\".");
+  EXACT_ES.set("按商品反查 ERP 同步的折扣活动：关联活动、规格、原价 → 促销价与折扣力度。与「优惠券」不同，折扣活动直接改规格促销价，无需领券；这里只列出有折扣记录的商品，点商品名可看完整详情。", "Consulte por producto las campañas de descuento sincronizadas desde ERP: campañas vinculadas, especificaciones, precio original → promocional y tasa de descuento. A diferencia de los cupones, cambian directamente el precio promocional sin canje; solo se muestran productos con registros de descuento. Haga clic en el nombre del producto para ver todos los detalles.");
+  EXACT_ES.set("活动与价格明细", "Detalles de campaña y precio");
+  EXACT_ES.set("待开始", "Por iniciar");
+  EXACT_ES.set("折扣活动状态", "Estado de la campaña de descuento");
+  EXACT_ES.set("最大力度", "Descuento máximo");
+  EXACT_ES.set("个活动", "campañas");
+  EXACT_ES.set("个规格行", "filas de especificación");
+  EXACT_ES.set("（未命名活动）", "(Campaña sin nombre)");
+  EXACT_ES.set("当前筛选下没有折扣活动。可在状态下拉切换「全部 / 已结束」，或调整顶部国家、品牌、店铺与商品筛选。", "Ninguna campaña de descuento coincide con los filtros actuales. Pruebe \"Todos / Finalizado\" en el estado o ajuste los filtros de país, marca, tienda y producto arriba.");
+  EXACT_ES.set("来源：ERP 商品折扣活动（get_discount_list / get_discount），按商品反查；只列出有折扣记录的商品，不折人民币。活动总览见「ERP 数据 → 商品折扣活动」，单品完整活动与限购见商品详情「营销活动」。", "Fuente: campañas de descuento de productos del ERP (get_discount_list / get_discount), consultadas por producto; solo productos con registros de descuento, en la moneda de la tienda. Para el resumen, vea \"Datos del ERP → Campañas de Descuento de Productos\"; para campañas completas y límites de compra, vea \"Marketing\" en los detalles del producto.");
+  EXACT_ES.set("切到本页后自动加载。", "Se carga automáticamente al abrir esta pestaña.");
+  EXACT_ES.set("加载失败", "Error al cargar");
+  EXACT_ES.set("折扣活动加载失败", "Error al cargar campañas de descuento");
+  EXACT_ES.set("促销库存", "Stock promocional");
+
   addPunctuationAliases(EXACT);
   addPunctuationAliases(EXACT_PT);
   addPunctuationAliases(EXACT_ES);
@@ -5324,6 +5378,7 @@
     [/^尺寸模板 ID (\d+)$/, "Size template ID $1"],
     [/^物流 ID (\d+)$/, "Logistics ID $1"],
     [/^日均\s+(.+)$/, "Daily avg $1"],
+    [/^第 (\d+) \/ (\d+) 页 · 共 (\d+) 个有折扣商品$/, "Page $1/$2 · $3 discounted products"],
   ];
   // 与 PATTERNS 按顺序一一对应（同一条正则的 pt / es 替换串）。
   const PATTERNS_PT = [
@@ -6055,6 +6110,7 @@
     "ID do modelo de tamanho $1",
     "ID de logística $1",
     "Média diária $1",
+    [/^第 (\d+) \/ (\d+) 页 · 共 (\d+) 个有折扣商品$/, "Página $1/$2 · $3 produtos com desconto"],
   ];
   const PATTERNS_ES = [
     '$1 tiendas autorizadas',
@@ -6785,6 +6841,7 @@
     "ID de plantilla de tamaño $1",
     "ID de logística $1",
     "Media diaria $1",
+    [/^第 (\d+) \/ (\d+) 页 · 共 (\d+) 个有折扣商品$/, "Página $1/$2 · $3 productos con descuento"],
   ];
 
 
