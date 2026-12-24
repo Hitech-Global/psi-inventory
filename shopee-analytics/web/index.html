@@ -58,13 +58,12 @@
 
         <div class="side-group">
           <div class="side-group-title">设置</div>
-          <button class="side-item" data-view="settings" type="button">系统设置</button>
-          <!-- 「店铺接口」与「平台接入」开的是同一个窗口 ——
-               两个名字指同一件事，读者得猜哪个才是那个。
-               现在只留一个名字，窗口里 Shopee 与 TikTok Shop 各占一页签。 -->
-          <button class="side-item" type="button" data-open-platform-connections>平台接入</button>
-          <button class="side-item" data-admin-action="users" type="button" hidden>用户管理</button>
-          <button class="side-item" data-admin-action="roles" type="button" hidden>角色管理</button>
+          <!-- ★ 系统设置 / 平台接入 / 用户管理 / 角色管理 ——
+               原来是四个分散的入口（一个视图 + 一个弹窗 + 两个隐藏的管理按钮），
+               读者得在侧边栏和弹窗之间来回找。
+               现在合成一个「设置」页，页内用页签切换这四块，
+               不再弹窗、不再把管理项藏起来。 -->
+          <button class="side-item" data-view="settings" type="button">设置</button>
         </div>
       </nav>
 
@@ -2421,51 +2420,76 @@
     <section id="view-settings" class="view-section hidden">
       <div class="panel-head">
         <div>
-          <h2>系统设置</h2>
-          <p>汇率换算 —— 录入 1 人民币兑多少外币的汇率，让外币金额可以按人民币查看。</p>
+          <h2>设置</h2>
         </div>
       </div>
 
-      <section class="panel fx-settings-panel">
-        <div class="apps-head">
-          <div>
-            <h3>汇率换算（1 人民币 = ? 外币）</h3>
-            <p id="fxSettingsBasis">1 人民币（RMB） = X 外币；换算时用外币金额 ÷ 汇率。历史订单按当前汇率换算。</p>
+      <!-- ★ 设置页签 ——
+           系统设置 / 平台接入 / 用户管理 / 角色管理 原来是四个分散的入口，
+           现在合成一个设置页，页内切换，不再弹窗。
+           用户管理、角色管理只有超级管理员才看得到（由 auth-ui 控制显示）。 -->
+      <div class="settings-tabs" role="tablist" aria-label="设置">
+        <button type="button" class="settings-tab is-active" role="tab" data-settings-tab="system"
+                aria-selected="true" aria-controls="settingsPanelSystem">系统设置</button>
+        <button type="button" class="settings-tab" role="tab" data-settings-tab="platform"
+                aria-selected="false" aria-controls="settingsPanelPlatform">平台接入</button>
+        <button type="button" class="settings-tab" role="tab" data-settings-tab="users"
+                aria-selected="false" aria-controls="settingsPanelUsers" hidden>用户管理</button>
+        <button type="button" class="settings-tab" role="tab" data-settings-tab="roles"
+                aria-selected="false" aria-controls="settingsPanelRoles" hidden>角色管理</button>
+      </div>
+
+      <div class="settings-panel" role="tabpanel" id="settingsPanelSystem" data-settings-panel="system">
+        <section class="panel fx-settings-panel">
+          <div class="apps-head">
+            <div>
+              <h3>汇率换算（1 人民币 = ? 外币）</h3>
+              <p id="fxSettingsBasis">1 人民币（RMB） = X 外币；换算时用外币金额 ÷ 汇率。历史订单按当前汇率换算。</p>
+            </div>
           </div>
-        </div>
 
-        <div class="fx-settings-note">
-          系统不抓实时汇率，也不替你猜价：请按财务结算口径录入「1 人民币兑多少外币」（例如 1 RMB = 2200 IDR），
-          换算人民币时用外币金额 ÷ 汇率。未配置汇率的币种显示「—（未配置汇率）」，
-          不会用 0 或相近币种顶替。换算结果仅供查看，不作财务结算依据；修改汇率需要超级管理员权限。
-        </div>
+          <div class="fx-settings-note">
+            系统不抓实时汇率，也不替你猜价：请按财务结算口径录入「1 人民币兑多少外币」（例如 1 RMB = 2200 IDR），
+            换算人民币时用外币金额 ÷ 汇率。未配置汇率的币种显示「—（未配置汇率）」，
+            不会用 0 或相近币种顶替。换算结果仅供查看，不作财务结算依据；修改汇率需要超级管理员权限。
+          </div>
 
-        <div class="fx-mode-line">
-          <span class="fx-mode-label">订单页金额显示口径</span>
-          <div class="fx-mode-switch" id="fxSettingsMode" role="group" aria-label="金额显示口径"></div>
-          <span class="fx-mode-hint">原币 / 人民币 / 双显示；选择会记住，两个地方都能改。</span>
-        </div>
+          <div class="fx-mode-line">
+            <span class="fx-mode-label">订单页金额显示口径</span>
+            <div class="fx-mode-switch" id="fxSettingsMode" role="group" aria-label="金额显示口径"></div>
+            <span class="fx-mode-hint">原币 / 人民币 / 双显示；选择会记住，两个地方都能改。</span>
+          </div>
 
-        <div id="fxSettingsNotice" class="data-sync-notice hidden" role="status"></div>
+          <div id="fxSettingsNotice" class="data-sync-notice hidden" role="status"></div>
 
-        <div class="apps-table-wrap">
-          <table class="apps-table">
-            <thead><tr>
-              <th scope="col">币种</th>
-              <th scope="col">汇率（1 RMB = ? 外币）</th>
-              <th scope="col">更新时间</th>
-              <th scope="col">操作</th>
-            </tr></thead>
-            <tbody id="fxSettingsRatesBody"><tr><td class="empty" colspan="4">等待加载数据。</td></tr></tbody>
-          </table>
-        </div>
+          <div class="apps-table-wrap">
+            <table class="apps-table">
+              <thead><tr>
+                <th scope="col">币种</th>
+                <th scope="col">汇率（1 RMB = ? 外币）</th>
+                <th scope="col">更新时间</th>
+                <th scope="col">操作</th>
+              </tr></thead>
+              <tbody id="fxSettingsRatesBody"><tr><td class="empty" colspan="4">等待加载数据。</td></tr></tbody>
+            </table>
+          </div>
 
-        <div class="fx-settings-actions">
-          <button id="fxSettingsSaveBtn" class="primary" type="button">保存汇率</button>
-          <button id="fxSettingsReloadBtn" class="ghost" type="button">重新读取</button>
-          <span id="fxSettingsCount" class="fx-count">—</span>
-        </div>
-      </section>
+          <div class="fx-settings-actions">
+            <button id="fxSettingsSaveBtn" class="primary" type="button">保存汇率</button>
+            <button id="fxSettingsReloadBtn" class="ghost" type="button">重新读取</button>
+            <span id="fxSettingsCount" class="fx-count">—</span>
+          </div>
+        </section>
+      </div>
+
+      <!-- 平台接入 —— 平台接入窗口的内嵌内容挂在这里（platform-connections-ui 渲染）。 -->
+      <div class="settings-panel hidden" role="tabpanel" id="settingsPanelPlatform" data-settings-panel="platform"></div>
+
+      <!-- 用户管理 —— 由 auth-ui 渲染，只有超级管理员看得到。 -->
+      <div class="settings-panel hidden" role="tabpanel" id="settingsPanelUsers" data-settings-panel="users"></div>
+
+      <!-- 角色管理 —— 由 auth-ui 渲染，只有超级管理员看得到。 -->
+      <div class="settings-panel hidden" role="tabpanel" id="settingsPanelRoles" data-settings-panel="roles"></div>
     </section>
     </main>
   </div>

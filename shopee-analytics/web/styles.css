@@ -5001,3 +5001,51 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
 .platform-modal .platform-tab{height:30px;padding:0 14px;font-size:12.5px}
 /* 订单状态胶囊已是黑底白字，仅加深未选中描边；退货筛选保留语义橙 */
 .orders-status-tab{border-color:#d0d5dd;color:#344054}
+
+/* ============================================================
+   ★ 设置页页签（系统设置 / 平台接入 / 用户管理 / 角色管理）
+   原来四个分散的入口合成一个设置页，页内用页签切换，不再弹窗。
+   ============================================================ */
+.settings-tabs{
+  display:flex;align-items:center;gap:4px;padding:4px;background:#f2f2f4;
+  border-radius:12px;margin:0 0 14px;width:max-content;max-width:100%;
+  flex-wrap:wrap;
+}
+.settings-tab{
+  border:0;background:transparent;padding:8px 20px;border-radius:9px;
+  font:inherit;font-size:13px;font-weight:600;color:#6e6e73;cursor:pointer;
+  white-space:nowrap;
+}
+.settings-tab:hover{color:#172033}
+.settings-tab.is-active{background:#fff;color:#172033;box-shadow:0 1px 3px rgba(0,0,0,.10)}
+.settings-tab:focus-visible{outline:2px solid rgba(0,113,227,.35);outline-offset:1px}
+
+.settings-panel{min-width:0}
+.settings-panel.hidden{display:none}
+
+/* 用户管理 / 角色管理内嵌在设置页里，套一层卡片让它们有背景与留白，
+   不再挂在全屏遮罩弹窗上。 */
+.settings-panel .admin-modal-head{margin-bottom:14px}
+#settingsPanelUsers,#settingsPanelRoles{
+  background:#fff;border:1px solid var(--line-soft,#e5e7eb);border-radius:14px;
+  padding:18px;
+}
+
+/* ============================================================
+   ★ 平台接入内嵌到设置页 —— 不再是全屏遮罩弹窗
+   .connections-backdrop 默认是 fixed 遮罩，内嵌时退回普通块级元素。
+   ============================================================ */
+.connections-backdrop.is-embedded{
+  position:static;inset:auto;z-index:auto;background:none;
+  display:block;padding:0;
+}
+.connections-backdrop.is-embedded .connections-modal{
+  width:100%;max-width:none;max-height:none;height:auto;
+  border-radius:14px;box-shadow:0 1px 3px rgba(15,23,42,.06);
+  border:1px solid var(--line-soft,#e5e7eb);
+}
+.connections-backdrop.is-embedded .connections-close{display:none}
+.connections-backdrop.is-embedded.is-expanded{position:fixed;inset:0;z-index:60;
+  background:rgba(15,23,42,.34);padding:0}
+.connections-backdrop.is-embedded.is-expanded .connections-modal{
+  width:100%;max-width:none;max-height:none;height:100%;border-radius:0;border:none}

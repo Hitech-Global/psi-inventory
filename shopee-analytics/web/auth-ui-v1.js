@@ -22,28 +22,13 @@
     return payload;
   }
 
-  function ensureModal() {
-    let root = document.getElementById('adminModalRoot');
-    if (root) return root;
-    root = document.createElement('div');
-    root.id = 'adminModalRoot';
-    root.className = 'admin-modal-backdrop hidden';
-    root.innerHTML = '<div class="admin-modal" role="dialog" aria-modal="true"><div id="adminModalBody"></div></div>';
-    root.addEventListener('click', event => { if (event.target === root) closeModal(); });
-    document.body.appendChild(root);
-    return root;
-  }
-
-  function closeModal() {
-    const root = ensureModal();
-    root.classList.add('hidden');
-    state.editing = null;
-  }
-
-  function openModal(html) {
-    const root = ensureModal();
-    root.querySelector('#adminModalBody').innerHTML = html;
-    root.classList.remove('hidden');
+  /**
+   * ★ 用户管理 / 角色管理不再弹窗 —— 内容内嵌到设置页的对应页签里。
+   *   openModal 把 html 塞进设置页的某个面板（settingsPanelUsers / settingsPanelRoles）。
+   */
+  function openModal(html, panelId = 'settingsPanelUsers') {
+    const panel = document.getElementById(panelId) || document.body;
+    panel.innerHTML = html;
   }
 
   /**
@@ -64,14 +49,15 @@
     if (!foot || document.getElementById('authUserChip')) return;
     const user = state.me.user;
     if (user.role === ROLE_ADMIN) {
-      document.querySelectorAll('.side-item[data-admin-action]').forEach(button => {
+      // ★ 用户管理 / 角色管理内嵌在设置页的两个页签里 ——
+      //   只有超级管理员看得到这两个页签。
+      document.querySelectorAll('.settings-tab[data-settings-tab="users"], .settings-tab[data-settings-tab="roles"]').forEach(button => {
         button.hidden = false;
       });
     }
-    document.querySelector('.side-item[data-admin-action="users"]')
-      ?.addEventListener('click', openUsers);
-    document.querySelector('.side-item[data-admin-action="roles"]')
-      ?.addEventListener('click', openRoles);
+    // ★ 把用户管理 / 角色管理的渲染接口挂到全局，
+    //   设置页切到对应页签时由 app.js 调用。
+    window.ShopeeAuth = { openUsers, openRoles, renderUsersModal };
 
     const chip = document.createElement('div');
     chip.className = 'auth-user-menu'; chip.id = 'authUserChip';
@@ -95,9 +81,9 @@
   }
 
   function renderUsersModal() {
-    openModal(`<div class="admin-modal-head"><div><h2>${t('userTitle')}</h2><p>${t('userSub')}</p></div><button class="admin-close" type="button" data-close-admin>×</button></div><div class="admin-toolbar"><button class="primary admin-add-user" type="button" data-add-user>＋ ${t('add')}</button></div><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>${t('name')}</th><th>${t('role')}</th><th>${t('shops')}</th><th>${t('status')}</th><th></th></tr></thead><tbody>${userRows()}</tbody></table></div>`);
-    document.querySelector('[data-close-admin]').addEventListener('click', closeModal);
-    document.querySelector('[data-add-user]').addEventListener('click', () => editUser(null));
+    openModal(`<div class="admin-modal-head"><div><h2>${t('userTitle')}</h2><p>${t('userSub')}</p></div><button class="admin-close" type="button" data-close-admin>×</button></div><div class="admin-toolbar"><button class="primary admin-add-user" type="button" data-add-user>＋ ${t('add')}</button></div><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>${t('name')}</th><th>${t('role')}</th><th>${t('shops')}</th><th>${t('status')}</th><th></th></tr></thead><tbody>${userRows()}</tbody></table></div>`, 'settingsPanelUsers');
+    document.querySelector('[data-close-admin]')?.addEventListener('click', () => window.showSettingsTab?.('system'));
+    document.querySelector('[data-add-user]')?.addEventListener('click', () => editUser(null));
     document.querySelectorAll('[data-edit-user]').forEach(button => button.addEventListener('click', () => editUser(Number(button.dataset.editUser))));
   }
 
@@ -107,9 +93,7 @@
       state.users = users.users || []; state.shops = shops.shops || [];
       renderUsersModal();
     } catch (error) { alert(error.message); }
-  }
-
-  function shopCheckboxes(selected = []) {
+  }  function shopCheckboxes(selected = []) {
     const selectedSet = new Set((selected || []).map(Number));
     const groups = new Map();
     for (const shop of state.shops) {
@@ -127,11 +111,11 @@
     const user = state.editing;
     const emailLabel = t('feishuEmail');
     const openIdLabel = t('openIdOptional');
-    openModal(`<div class="admin-modal-head"><div><h2>${existing ? t('edit') : t('add')}</h2><p>${t('userSub')}</p></div><button class="admin-close" type="button" data-close-admin>×</button></div><form id="adminUserForm" class="admin-user-form"><label>${t('name')}<input name="name" maxlength="120" value="${esc(user.name || '')}" required></label><label>${emailLabel}<input name="email" type="email" value="${esc(user.email || '')}" placeholder="name@company.com"></label><label>${openIdLabel}<input name="openId" value="${esc(user.openId || '')}" placeholder="ou_xxx"></label><div class="admin-section-title">${t('localLogin')} <span>${t('passwordRule')}</span></div><div class="admin-form-grid"><label>${t('username')}<input name="username" maxlength="32" value="${esc(user.username || '')}" placeholder="${t('usernameHint')}" autocomplete="off"></label><label>${t('password')}<input name="password" type="password" autocomplete="new-password" placeholder="${existing && existing.hasPassword ? t('passwordKeep') : t('passwordRule')}"></label></div><div class="admin-form-grid"><label>${t('role')}<select name="role"><option value="OPERATOR" ${user.role !== ROLE_ADMIN ? 'selected' : ''}>${t('operator')}</option><option value="SUPER_ADMIN" ${user.role === ROLE_ADMIN ? 'selected' : ''}>${t('admin')}</option></select></label><label>${t('status')}<select name="status"><option value="ACTIVE" ${user.status !== 'DISABLED' ? 'selected' : ''}>${t('active')}</option><option value="DISABLED" ${user.status === 'DISABLED' ? 'selected' : ''}>${t('disabled')}</option></select></label></div><section id="operatorShopSection"><div class="admin-section-title">${t('shops')} <span>${t('selectShop')}</span></div><div class="admin-shop-picker">${shopCheckboxes(user.shopIds)}</div></section><div id="adminUserError" class="admin-form-error hidden"></div><div class="admin-modal-actions"><button type="button" class="ghost" data-cancel-user>${t('cancel')}</button><button type="submit" class="primary">${t('save')}</button></div></form>`);
+    openModal(`<div class="admin-modal-head"><div><h2>${existing ? t('edit') : t('add')}</h2><p>${t('userSub')}</p></div><button class="admin-close" type="button" data-close-admin>×</button></div><form id="adminUserForm" class="admin-user-form"><label>${t('name')}<input name="name" maxlength="120" value="${esc(user.name || '')}" required></label><label>${emailLabel}<input name="email" type="email" value="${esc(user.email || '')}" placeholder="name@company.com"></label><label>${openIdLabel}<input name="openId" value="${esc(user.openId || '')}" placeholder="ou_xxx"></label><div class="admin-section-title">${t('localLogin')} <span>${t('passwordRule')}</span></div><div class="admin-form-grid"><label>${t('username')}<input name="username" maxlength="32" value="${esc(user.username || '')}" placeholder="${t('usernameHint')}" autocomplete="off"></label><label>${t('password')}<input name="password" type="password" autocomplete="new-password" placeholder="${existing && existing.hasPassword ? t('passwordKeep') : t('passwordRule')}"></label></div><div class="admin-form-grid"><label>${t('role')}<select name="role"><option value="OPERATOR" ${user.role !== ROLE_ADMIN ? 'selected' : ''}>${t('operator')}</option><option value="SUPER_ADMIN" ${user.role === ROLE_ADMIN ? 'selected' : ''}>${t('admin')}</option></select></label><label>${t('status')}<select name="status"><option value="ACTIVE" ${user.status !== 'DISABLED' ? 'selected' : ''}>${t('active')}</option><option value="DISABLED" ${user.status === 'DISABLED' ? 'selected' : ''}>${t('disabled')}</option></select></label></div><section id="operatorShopSection"><div class="admin-section-title">${t('shops')} <span>${t('selectShop')}</span></div><div class="admin-shop-picker">${shopCheckboxes(user.shopIds)}</div></section><div id="adminUserError" class="admin-form-error hidden"></div><div class="admin-modal-actions"><button type="button" class="ghost" data-cancel-user>${t('cancel')}</button><button type="submit" class="primary">${t('save')}</button></div></form>`, 'settingsPanelUsers');
     const form = document.getElementById('adminUserForm');
     const syncRole = () => document.getElementById('operatorShopSection').classList.toggle('hidden', form.role.value === ROLE_ADMIN);
     form.role.addEventListener('change', syncRole); syncRole();
-    document.querySelector('[data-close-admin]').addEventListener('click', closeModal);
+    document.querySelector('[data-close-admin]').addEventListener('click', renderUsersModal);
     document.querySelector('[data-cancel-user]').addEventListener('click', renderUsersModal);
     form.addEventListener('submit', saveUser);
   }
@@ -160,9 +144,9 @@
     try {
       const data = await request('/api/shopee-auth/admin/roles');
       const roles = data.roles || [];
-      openModal(`<div class="admin-modal-head"><div><h2>${t('roleTitle')}</h2><p>${t('roleSub')}</p></div><button class="admin-close" type="button" data-close-admin>×</button></div><div class="role-card-grid">${roles.map(role => `<article class="role-card"><div class="role-card-head"><strong>${role.key === ROLE_ADMIN ? t('admin') : t('operator')}</strong><span>${role.key}</span></div><ul>${role.allShops ? `<li>✓ ${t('allShops')}</li>` : `<li>✓ ${t('assignedShopsOnly')}</li>`}<li>${role.manageUsers ? '✓' : '×'} ${t('users')}</li><li>${role.manageRoles ? '✓' : '×'} ${t('roles')}</li></ul></article>`).join('')}</div><div class="admin-modal-actions"><button type="button" class="primary" data-close-admin-bottom>${t('close')}</button></div>`);
-      document.querySelector('[data-close-admin]').addEventListener('click', closeModal);
-      document.querySelector('[data-close-admin-bottom]').addEventListener('click', closeModal);
+      openModal(`<div class="admin-modal-head"><div><h2>${t('roleTitle')}</h2><p>${t('roleSub')}</p></div><button class="admin-close" type="button" data-close-admin>×</button></div><div class="role-card-grid">${roles.map(role => `<article class="role-card"><div class="role-card-head"><strong>${role.key === ROLE_ADMIN ? t('admin') : t('operator')}</strong><span>${role.key}</span></div><ul>${role.allShops ? `<li>✓ ${t('allShops')}</li>` : `<li>✓ ${t('assignedShopsOnly')}</li>`}<li>${role.manageUsers ? '✓' : '×'} ${t('users')}</li><li>${role.manageRoles ? '✓' : '×'} ${t('roles')}</li></ul></article>`).join('')}</div><div class="admin-modal-actions"><button type="button" class="primary" data-close-admin-bottom>${t('close')}</button></div>`, 'settingsPanelRoles');
+      document.querySelector('[data-close-admin]').addEventListener('click', () => window.showSettingsTab?.('system'));
+      document.querySelector('[data-close-admin-bottom]').addEventListener('click', () => window.showSettingsTab?.('system'));
     } catch (error) { alert(error.message); }
   }
 

@@ -47,16 +47,18 @@ test('the settings menu carries both entries', () => {
   // ★ 一个入口就够了。
   //   以前有两个：「店铺接口」与「平台接入」—— 开的是同一个窗口，
   //   两个名字指同一件事，读者得猜哪个才是那个。
-  assert.ok(index.includes('data-open-platform-connections'), 'the platform connections entry must exist');
+  //   现在平台接入内嵌在设置页的「平台接入」页签里。
+  assert.ok(index.includes('data-settings-tab="platform"'), 'the platform connections entry must exist');
   assert.ok(!index.includes('data-side-action="shop-connections"'), 'the duplicate entry is still there');
-  // 那个窗口里 Shopee 与 TikTok Shop 各占一页签。
+  // 那个面板里 Shopee 与 TikTok Shop 各占一页签。
   const platform = fs.readFileSync(path.join(webDir, 'platform-connections-ui-v1.js'), 'utf8');
   assert.ok(platform.includes('data-platform-tab="shopee"'), 'the Shopee tab must exist');
   assert.ok(platform.includes('data-platform-tab="tiktok"'), 'the TikTok tab must exist');
-  // 独立页面已经并进那个窗口了 —— 那个地址把人送回首页并打开它。
+  // 独立页面已经并进那个面板了 —— 那个地址把人送回首页并打开它。
   const server = fs.readFileSync(path.join(webDir, '..', 'src', 'standalone-server.js'), 'utf8');
-  assert.ok(server.includes('/?panel=connections'), 'the old address does not open the window');
-  assert.ok(auth.includes('side-item[data-admin-action]'), 'the administrative entries must be reachable');
+  assert.ok(server.includes('/?panel=connections'), 'the old address does not open the panel');
+  // 用户管理 / 角色管理内嵌在设置页的两个页签里，由 auth-ui 控制显隐。
+  assert.ok(auth.includes('settings-tab'), 'the administrative tabs must be reachable');
   // The reader's own menu went to the top right, beside the language and
   // the state of the data sources.
   assert.ok(auth.includes("querySelector('#appTopTools')"), 'the reader menu must sit at the top right');

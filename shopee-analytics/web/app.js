@@ -5442,6 +5442,31 @@ $$('.side-item[data-side-action="shop-connections"]').forEach(button => {
   button.addEventListener('click', () => goToPlatformConnections());
 });
 
+// ★ 设置页的四个页签 ——
+//   系统设置 / 平台接入 / 用户管理 / 角色管理 合成一个设置页，
+//   点页签切换；用户管理、角色管理只有超级管理员看得到（auth-ui 控制显示）。
+function showSettingsTab(name) {
+  const tab = ['platform', 'users', 'roles'].includes(name) ? name : 'system';
+  $$('.settings-tab[data-settings-tab]').forEach(button => {
+    const on = button.dataset.settingsTab === tab;
+    button.classList.toggle('is-active', on);
+    button.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  $$('.settings-panel[data-settings-panel]').forEach(panel => {
+    panel.classList.toggle('hidden', panel.dataset.settingsPanel !== tab);
+  });
+  // 切到哪个页签就读哪个 —— 别一进设置页就把三个面板全读一遍。
+  if (tab === 'platform') window.ShopeePlatformConnections?.open();
+  else if (tab === 'users') window.ShopeeAuth?.openUsers();
+  else if (tab === 'roles') window.ShopeeAuth?.openRoles();
+}
+window.showSettingsTab = showSettingsTab;
+
+// 设置页签的点击切换。
+$$('.settings-tab[data-settings-tab]').forEach(button => {
+  button.addEventListener('click', () => showSettingsTab(button.dataset.settingsTab));
+});
+
 // 从 /connections 过来的人 —— 那个地址现在把人送回首页并打开这个窗口。
 // 打开之后就把地址改回干净的那个，免得再刷新一次又弹一遍。
 //
