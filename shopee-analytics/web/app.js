@@ -310,18 +310,40 @@ async function postJson(url, body, options = {}) {
   throw lastError;
 }
 
+let healthRetryTimer = null;
+
 async function checkHealth() {
   const badge = $('#healthBadge');
   try {
-    const health = await json('/api/shopee-analytics/health');
-    badge.textContent = '只读分析服务正常';
-    badge.className = 'health ok';
+    // ★ 公网隧道偶发 502 / 响应截断时，不能因为一次失败就把徽章永久标红：
+    //   先做瞬时错误重试，成功后自动清掉后台自愈轮询。
+    const health = await json('/api/shopee-analytics/health', {
+      attempts: 4,
+      retryDelaysMs: [300, 800, 1500],
+    });
+    if (badge) {
+      badge.textContent = '只读分析服务正常';
+      badge.className = 'health ok';
+    }
+    if (healthRetryTimer) {
+      clearInterval(healthRetryTimer);
+      healthRetryTimer = null;
+    }
     // 服务器说了它这一版是哪一版，页面拿它跟自己比 ——
     // 对不上就说明浏览器给的是缓存里的旧脚本。
     warnIfPageIsStale(health && health.scriptRevision);
+    return true;
   } catch {
-    badge.textContent = '分析服务不可用';
-    badge.className = 'health bad';
+    if (badge) {
+      badge.textContent = '分析服务不可用';
+      badge.className = 'health bad';
+    }
+    // ★ 保底自愈：服务恢复后无需手动刷新页面，徽章会自动变回正常。
+    if (!healthRetryTimer) {
+      healthRetryTimer = setInterval(() => { checkHealth(); }, 8000);
+      if (typeof healthRetryTimer.unref === 'function') healthRetryTimer.unref();
+    }
+    return false;
   }
 }
 
@@ -1222,6 +1244,9 @@ async function loadShopContent(options = {}) {
         if (seq === shopContentRequestSeq) {
           shopContentErrors[first] = error && error.message ? error.message : String(error);
           updateShopContentErrorBanner();
+          // ★ 首屏分片失败时放回后台队列再试一次；隧道恢复后当前页签能自动补出数据，
+          //   不必让用户点「重试读取」或整页刷新。
+          targets.push(first);
         }
       }
     }

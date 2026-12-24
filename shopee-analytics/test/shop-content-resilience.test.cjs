@@ -62,4 +62,12 @@ assert(uiSource.includes("new CustomEvent('shopcontent:subtabchange'"), 'subtab 
 assert(appSource.includes("window.addEventListener('shopcontent:subtabchange'"), 'the loader must listen for subtab changes');
 assert(appSource.includes('shopContentLoadedSections.has(section)'), 'already loaded sections must not be fetched again');
 
+// 5) 健康徽章与首屏分片瞬时失败必须能自愈，不能一次失败永久标红 / 留空
+const healthCheck = appSource.slice(appSource.indexOf('async function checkHealth('), appSource.indexOf('function currentFilters('));
+assert(healthCheck.includes("json('/api/shopee-analytics/health', {"), 'health check must use retry options');
+assert(healthCheck.includes('attempts: 4'), 'health check must retry transient gateway errors');
+assert(healthCheck.includes('setInterval(() => { checkHealth(); }, 8000)'), 'failed health badge must self-heal via polling');
+assert(healthCheck.includes('clearInterval(healthRetryTimer)'), 'recovered health check must stop polling');
+assert(appSource.includes('targets.push(first)'), 'failed primary section must be re-queued for background retry');
+
 console.log('Shop content resilience tests: ok');
