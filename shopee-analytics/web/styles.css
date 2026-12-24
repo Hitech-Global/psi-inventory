@@ -2577,7 +2577,7 @@ tbody tr[data-campaign]:hover,.item-table-wrap tbody tr[data-item]:hover,
 .orders-region-toolbar select,.orders-region-toolbar input[type="search"]{min-width:180px;padding:7px 9px;border:1px solid #d9dce2;border-radius:8px;font-size:12px;background:#fff}
 .orders-region-toolbar input[type="search"]{min-width:240px}
 .orders-region-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
-.orders-region-map{width:100%;height:440px;border-radius:10px;background:#f4f8fd;overflow:hidden;position:relative}
+.orders-region-map{width:100%;height:500px;border-radius:10px;background:#f4f8fd;overflow:hidden;position:relative}
 /* 国家着色图例：左侧竖条，与底图着色同一色阶（低=浅蓝，高=橙红） */
 .orders-map-legend{position:absolute;left:12px;bottom:46px;z-index:20;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;user-select:none}
 .orders-map-legend-bar{width:14px;height:132px;border-radius:8px;background:linear-gradient(to top,#7ec8e3 0%,#f6d652 38%,#f58a2e 72%,#e83e1c 100%);box-shadow:0 1px 4px rgba(15,23,42,.18)}
@@ -2596,12 +2596,22 @@ tbody tr[data-campaign]:hover,.item-table-wrap tbody tr[data-item]:hover,
 .orders-map-popup-k{font-size:10.5px;color:#86868b;line-height:1.3}
 .orders-map-popup-v{font-size:13px;font-weight:700;color:#101828;line-height:1.35;font-variant-numeric:tabular-nums;word-break:break-word}
 .orders-map-popup-sub{display:block;font-size:10.5px;font-weight:500;color:#86868b;margin-top:1px}
+/* 鼠标悬停国家面 / 国家名时的轻量订单摘要卡 */
+.orders-map-tooltip{position:absolute;z-index:40;min-width:186px;max-width:250px;padding:9px 11px;border-radius:10px;background:rgba(255,255,255,.98);border:1px solid #e5e7eb;box-shadow:0 8px 22px rgba(15,23,42,.18);pointer-events:none;user-select:none}
+.orders-map-tooltip[hidden]{display:none}
+.orders-map-tooltip-head{display:flex;align-items:center;gap:6px;margin-bottom:6px}
+.orders-map-tooltip-head strong{font-size:12.5px;font-weight:700;color:#101828;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.orders-map-tooltip-head span{font-size:10px;font-weight:700;color:#c2410c;background:#fff4f0;padding:1px 5px;border-radius:4px}
+.orders-map-tooltip-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px;font-size:11px;color:#6b7280;line-height:1.4}
+.orders-map-tooltip-metrics b{color:#101828;font-weight:700;font-variant-numeric:tabular-nums;margin-left:3px}
+.orders-map-tooltip-empty{font-size:11.5px;color:#6b7280}
+.orders-map-tooltip-hint{margin-top:6px;padding-top:5px;border-top:1px solid #f1f2f5;font-size:10px;color:#9ca3af}
 #ordersRegionRankBody tr.is-clickable{cursor:pointer}
 #ordersRegionRankBody tr.is-clickable:hover{background:#fafafa}
 #ordersRegionRankBody tr.is-selected{background:#fff4f0;box-shadow:inset 3px 0 0 #ee4d2d}
 @media(max-width:560px){.orders-map-popup{width:230px;padding:10px 12px 11px}.orders-map-popup-grid{gap:7px 10px}.orders-map-popup-v{font-size:12px}}
-@media(max-width:900px){.orders-region-map{height:340px}}
-@media(max-width:560px){.orders-region-map{height:280px}}
+@media(max-width:900px){.orders-region-map{height:380px}}
+@media(max-width:560px){.orders-region-map{height:300px}}
 .orders-map-placeholder{display:flex;flex-direction:column;gap:8px;align-items:center;justify-content:center;height:100%;padding:24px;text-align:center;color:#6b7280}
 .orders-map-placeholder strong{font-size:14px;color:#3a3a3c}
 .orders-map-placeholder span{font-size:12px;line-height:1.6;max-width:420px}

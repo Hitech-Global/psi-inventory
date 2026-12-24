@@ -68,9 +68,16 @@ assert.match(ui, /orders-map-legend/, '地图应渲染高/低色阶图例');
 assert.match(ui, /new window\.AMap\.Text\(/, '有数据的国家应绘制名称标签');
 const css = fs.readFileSync(path.join(root, 'web/styles.css'), 'utf8');
 assert.match(css, /\.orders-map-legend-bar\{[^}]*linear-gradient\(to top/, '图例色条应与国家着色色阶一致');
-assert.match(ui, /function selectCountry\(code\)/, '点击国家应有选中态与详情切换逻辑');
+assert.match(ui, /function selectCountry\(code[,)]/, '点击国家应有选中态与详情切换逻辑');
 assert.match(ui, /orders-map-popup/, '点击国家应弹出订单详情卡');
 assert.match(ui, /label\.on\('click', \(\) => selectCountry\(code\)\)/, '点击地图上的国家名应打开该国订单信息');
+assert.match(ui, /showLabel:\s*false/, '应关闭底图小字标注，避免字体发虚重叠，改用高对比国家药丸标签');
+assert.match(ui, /AMAP_SOC_TO_ISO2/, '应支持从高德 SOC 反查 ISO2 国家代码');
+assert.match(ui, /getDistrictByContainerPos/, '鼠标悬停国家面时应通过高德官方拾取接口识别国家');
+assert.match(ui, /mapInstance\.on\('mousemove'/, '地图应绑定 mousemove 显示对应国家订单摘要');
+assert.match(ui, /orders-map-tooltip/, '悬停国家应显示订单摘要浮层');
+assert.match(ui, /label\.dom\.addEventListener\('mouseenter'/, '悬停国家名标签也应显示订单摘要');
+assert.match(css, /\.orders-map-tooltip\{position:absolute/, '悬停摘要浮层样式应存在');
 assert.match(ui, /data-country-code=/, '排名行应可点击查看对应国家订单信息');
 assert.match(css, /\.orders-map-popup\{position:absolute/, '详情卡样式应存在');
 
