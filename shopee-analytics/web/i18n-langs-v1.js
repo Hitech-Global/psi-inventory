@@ -3996,6 +3996,11 @@
     ["加载失败", "Failed to load"],
     ["折扣活动加载失败", "Failed to load discount campaigns"],
     ["促销库存", "Promotional stock"],
+  // ★ ERP 页签分组导航
+    ["数据总览", "Overview"],
+    ["商品折扣", "Product Discounts"],
+    ["授权说明", "Authorization Guide"],
+    ["ERP 数据分组", "ERP Data Sections"],
   ]);
   const LANG_ID = new Map([
     ['电商运营系统', 'Sistem Operasi E-Commerce'],
@@ -8195,6 +8200,11 @@
     ["加载失败", "Gagal memuat"],
     ["折扣活动加载失败", "Gagal memuat kampanye diskon"],
     ["促销库存", "Stok promosi"],
+  // ★ ERP 页签分组导航
+    ["数据总览", "Ringkasan"],
+    ["商品折扣", "Diskon Produk"],
+    ["授权说明", "Panduan Otorisasi"],
+    ["ERP 数据分组", "Bagian Data ERP"],
   ]);
   const LANG_TH = new Map([
     ['电商运营系统', 'ระบบการดำเนินงานอีคอมเมิร์ซ'],
@@ -12393,6 +12403,11 @@
     ["加载失败", "โหลดไม่สำเร็จ"],
     ["折扣活动加载失败", "โหลดแคมเปญส่วนลดไม่สำเร็จ"],
     ["促销库存", "สต็อกโปรโมชั่น"],
+  // ★ ERP 页签分组导航
+    ["数据总览", "ภาพรวม"],
+    ["商品折扣", "ส่วนลดสินค้า"],
+    ["授权说明", "คู่มือการอนุญาต"],
+    ["ERP 数据分组", "หมวดหมู่ข้อมูล ERP"],
   ]);
   const LANG_VI = new Map([
     ['电商运营系统', 'Hệ thống Vận hành Thương mại Điện tử'],
@@ -16592,6 +16607,11 @@
     ["加载失败", "Tải thất bại"],
     ["折扣活动加载失败", "Tải chiến dịch giảm giá thất bại"],
     ["促销库存", "Tồn kho khuyến mãi"],
+  // ★ ERP 页签分组导航
+    ["数据总览", "Tổng quan"],
+    ["商品折扣", "Giảm giá sản phẩm"],
+    ["授权说明", "Hướng dẫn ủy quyền"],
+    ["ERP 数据分组", "Các mục Dữ liệu ERP"],
   ]);
   const PAT_ID = [
     '$1 toko berotorisasi',

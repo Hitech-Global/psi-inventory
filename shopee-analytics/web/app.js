@@ -505,6 +505,8 @@ function switchView(view) {
   );
   $$('.view-section').forEach(section => section.classList.add('hidden'));
   $(`#view-${view}`).classList.remove('hidden');
+  // ★ 从别的长页面切进 ERP 时回到顶部，避免停在原页面的滚动位置。
+  if (view === 'erp' && window.scrollY > 0) window.scrollTo({ top: 0 });
   // ★ 顶部「店铺」框的内容跟着页签换 ——
   //   Shopee 页签是 Shopee 店铺，TikTok 页签是已接入的 TikTok 店铺。
   renderShopOptions();
@@ -2860,10 +2862,42 @@ async function erpExportSection(section) {
   }
 }
 
-// ── ERP 页内的点击联动（排序 / 跳转 / 按店铺筛选 / 展开原因） ─────────
+// ── ERP 页内的点击联动（页签 / 排序 / 跳转 / 按店铺筛选 / 展开原因） ───
+const ERP_TABS = {
+  overview: 'erpPaneOverview',
+  returns: 'erpPaneReturns',
+  vouchers: 'erpPaneVouchers',
+  discounts: 'erpPaneDiscounts',
+  guide: 'erpPaneGuide',
+};
+const ERP_PANEL_TAB = {
+  erpReturnsPanel: 'returns',
+  erpVouchersPanel: 'vouchers',
+  erpDiscountsPanel: 'discounts',
+  erpEventsMovedPanel: 'guide',
+};
+let currentErpTab = 'overview';
+
+function setErpTab(tab) {
+  if (!Object.prototype.hasOwnProperty.call(ERP_TABS, tab)) return;
+  currentErpTab = tab;
+  for (const [key, paneId] of Object.entries(ERP_TABS)) {
+    const pane = document.getElementById(paneId);
+    if (pane) pane.classList.toggle('hidden', key !== tab);
+    const btn = document.querySelector(`#view-erp [data-erp-tab="${key}"]`);
+    if (btn) {
+      btn.classList.toggle('active', key === tab);
+      btn.setAttribute('aria-selected', String(key === tab));
+    }
+  }
+}
+
 function erpScrollToPanel(panelId) {
   const panel = document.querySelector(`#${panelId}`);
   if (!panel) return;
+  // ★ 能力清单里的链接可能指向别的页签，先切过去再滚动高亮。
+  const tab = ERP_PANEL_TAB[panelId];
+  if (tab && tab !== currentErpTab) setErpTab(tab);
   panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
   panel.classList.remove('erp-panel-flash');
   void panel.offsetWidth;
@@ -2873,6 +2907,13 @@ function erpScrollToPanel(panelId) {
 function erpViewClick(event) {
   const target = event.target;
   if (!target || typeof target.closest !== 'function') return;
+
+  // ERP 页签切换（数据总览 / 退货退款 / 优惠券 / 商品折扣 / 授权说明）。
+  const erpTabBtn = target.closest('[data-erp-tab]');
+  if (erpTabBtn) {
+    setErpTab(erpTabBtn.getAttribute('data-erp-tab'));
+    return;
+  }
 
   // 健康页页签切换（健康总览 / 绩效与违规事件）。
   const healthTabBtn = target.closest('[data-health-tab]');

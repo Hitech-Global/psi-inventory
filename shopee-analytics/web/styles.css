@@ -4076,6 +4076,30 @@ body[data-density="comfortable"] .view-section .panel{margin-bottom:14px}
   #ordersInsightsSummary .orders-money-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 
+/* ★ ERP 数据页布局：页签分组 / 概览卡横排 / 说明区收敛 / 表格视口自适应
+   ★ 原先 8 张 KPI 卡误用 .health-summary（flex-direction:column），
+     在 ERP 页被压成 54px 宽、724px 高的竖排窄条；改为独立 4 列网格后
+     两行铺满，首屏就能看到全部概览数字。
+   ★ 八个面板原本一整页平铺近 4800px，按数据总览 / 退货退款 / 优惠券 /
+     商品折扣 / 授权说明分成五个页签，明细表直接进入视野。 */
+#view-erp .erp-tabs{display:flex;gap:6px;margin:0 0 14px;border-bottom:1px solid var(--line);overflow-x:auto}
+#view-erp .erp-tab{padding:9px 15px;margin-bottom:-1px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--ink-3);font:inherit;font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer}
+#view-erp .erp-tab:hover{color:var(--ink)}
+#view-erp .erp-tab.active{color:var(--ink);border-bottom-color:#3538cd}
+#view-erp .erp-tab:focus-visible{outline:2px solid rgba(53,56,205,.35);outline-offset:2px;border-radius:6px}
+#view-erp .erp-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
+#view-erp .erp-summary .kpi{min-width:0;display:flex;flex-direction:column}
+#view-erp .erp-summary .kpi .value{font-size:22px;line-height:1.2}
+#view-erp .erp-summary .kpi .kpi-sub{font-size:10.5px;line-height:1.45;color:var(--ink-3);margin-top:5px}
+#view-erp .apps-head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 14px;margin-bottom:12px}
+#view-erp .apps-head h3{grid-area:1/1;margin:0;font-size:14px;color:var(--ink)}
+#view-erp .apps-head p{grid-area:2/1/3/3;margin:0;font-size:11.5px;line-height:1.5;color:var(--ink-3);max-width:860px}
+#view-erp .apps-head .erp-toolbar{grid-area:1/2;margin:0;justify-content:flex-end}
+#view-erp .panel{margin-bottom:14px}
+#view-erp [role="tabpanel"]>.panel:last-child{margin-bottom:0}
+#view-erp .apps-table-wrap{max-height:min(58vh,560px)}
+@media(max-width:1100px){#view-erp .erp-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
 /* ★ ERP 数据页：筛选条 / 分页 / 排序表头 / 提示条 / 联动按钮 / 原因展开 */
 .erp-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}
 .erp-search{flex:0 1 260px;min-width:220px;padding:5px 10px;border:1px solid #d0d5dd;border-radius:8px;font-size:12px;background:transparent;color:inherit}

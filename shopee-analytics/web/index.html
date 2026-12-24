@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="google" content="notranslate">
   <title>电商运营系统</title>
-  <link rel="stylesheet" href="/styles.css?v=20261224-compact-apple-v2">
+  <link rel="stylesheet" href="/styles.css?v=20261224-erp-layout-v2">
 </head>
 <body>
   <!-- ★ 页面自己带一个版本号，脚本拿来比对自己 ——
@@ -1510,7 +1510,16 @@
 
       <div id="erpNotice" class="erp-notice hidden" role="status" aria-live="polite"></div>
 
-      <section id="erpSummary" class="kpi-grid health-summary hidden"></section>
+      <nav class="erp-tabs" role="tablist" aria-label="ERP 数据分组">
+        <button type="button" class="erp-tab active" id="erpTabOverview" role="tab" aria-selected="true" aria-controls="erpPaneOverview" data-erp-tab="overview">数据总览</button>
+        <button type="button" class="erp-tab" id="erpTabReturns" role="tab" aria-selected="false" aria-controls="erpPaneReturns" data-erp-tab="returns">退货退款</button>
+        <button type="button" class="erp-tab" id="erpTabVouchers" role="tab" aria-selected="false" aria-controls="erpPaneVouchers" data-erp-tab="vouchers">优惠券</button>
+        <button type="button" class="erp-tab" id="erpTabDiscounts" role="tab" aria-selected="false" aria-controls="erpPaneDiscounts" data-erp-tab="discounts">商品折扣</button>
+        <button type="button" class="erp-tab" id="erpTabGuide" role="tab" aria-selected="false" aria-controls="erpPaneGuide" data-erp-tab="guide">授权说明</button>
+      </nav>
+
+      <div id="erpPaneOverview" role="tabpanel" aria-labelledby="erpTabOverview">
+      <section id="erpSummary" class="kpi-grid erp-summary hidden"></section>
 
       <section class="panel">
         <div class="apps-head">
@@ -1569,7 +1578,9 @@
           </table>
         </div>
       </section>
+      </div>
 
+      <div id="erpPaneReturns" class="hidden" role="tabpanel" aria-labelledby="erpTabReturns">
       <section class="panel" id="erpReturnsPanel">
         <div class="apps-head">
           <h3>退货退款明细 <span id="erpReturnCount" class="apps-note"></span></h3>
@@ -1605,7 +1616,9 @@
           </div>
         </div>
       </section>
+      </div>
 
+      <div id="erpPaneVouchers" class="hidden" role="tabpanel" aria-labelledby="erpTabVouchers">
       <section class="panel" id="erpVouchersPanel">
         <div class="apps-head">
           <h3>优惠券 <span id="erpVoucherCount" class="apps-note"></span></h3>
@@ -1648,7 +1661,9 @@
           </div>
         </div>
       </section>
+      </div>
 
+      <div id="erpPaneDiscounts" class="hidden" role="tabpanel" aria-labelledby="erpTabDiscounts">
       <section class="panel" id="erpDiscountsPanel">
         <div class="apps-head">
           <h3>商品折扣活动（ERP） <span id="erpDiscountCount" class="apps-note"></span></h3>
@@ -1688,7 +1703,9 @@
           </div>
         </div>
       </section>
+      </div>
 
+      <div id="erpPaneGuide" class="hidden" role="tabpanel" aria-labelledby="erpTabGuide">
       <section class="panel">
         <div class="apps-head">
           <h3>应用类别的能力边界</h3>
@@ -1746,6 +1763,7 @@
           </div>
         </div>
       </section>
+      </div>
     </section>
 
     <section id="view-health" class="view-section hidden">
@@ -2573,14 +2591,14 @@
 
   <script src="/fetch-retry-v1.js" defer></script>
   <script src="/workspace-preferences-ui-v1.js" defer></script>
-  <script src="/i18n-langs-v1.js?v=20261224-product-discounts" defer></script>
-  <script src="/i18n-v1.js?v=20261224-product-discounts" defer></script>
+  <script src="/i18n-langs-v1.js?v=20261224-erp-layout-v2" defer></script>
+  <script src="/i18n-v1.js?v=20261224-erp-layout-v2" defer></script>
   <script src="/shopee-metric-labels.js" defer></script>
   <script src="/currency-format-v1.js" defer></script>
   <script src="/country-names-v1.js" defer></script>
   <script src="/shop-tag-v1.js" defer></script>
   <script src="/page-size-ui-v1.js" defer></script>
-  <script src="/app.js?v=20261224-health-recover" defer></script>
+  <script src="/app.js?v=20261224-erp-layout-v2" defer></script>
   <script src="/shop-select-ui-v2.js" defer></script>
   <script src="/funnel-ui-v1.js" defer></script>
   <script src="/shop-health-ui-v1.js" defer></script>

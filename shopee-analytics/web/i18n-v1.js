@@ -4657,6 +4657,24 @@
   EXACT_ES.set("折扣活动加载失败", "Error al cargar campañas de descuento");
   EXACT_ES.set("促销库存", "Stock promocional");
 
+  // ★ ERP 页签分组导航（六语言对齐）
+  EXACT.set("数据总览", "Overview");
+  EXACT.set("商品折扣", "Product Discounts");
+  EXACT.set("授权说明", "Authorization Guide");
+  EXACT.set("ERP 数据分组", "ERP Data Sections");
+
+  // ★ ERP 页签分组导航（六语言对齐）
+  EXACT_PT.set("数据总览", "Visão geral");
+  EXACT_PT.set("商品折扣", "Descontos de Produtos");
+  EXACT_PT.set("授权说明", "Guia de Autorização");
+  EXACT_PT.set("ERP 数据分组", "Seções de Dados do ERP");
+
+  // ★ ERP 页签分组导航（六语言对齐）
+  EXACT_ES.set("数据总览", "Resumen");
+  EXACT_ES.set("商品折扣", "Descuentos de Productos");
+  EXACT_ES.set("授权说明", "Guía de Autorización");
+  EXACT_ES.set("ERP 数据分组", "Secciones de Datos del ERP");
+
   addPunctuationAliases(EXACT);
   addPunctuationAliases(EXACT_PT);
   addPunctuationAliases(EXACT_ES);

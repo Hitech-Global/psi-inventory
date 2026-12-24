@@ -57,4 +57,20 @@ const test = () => {
   console.log('ERP capability page tests: ok');
 };
 
+test('ERP 页按页签分组且概览卡横排，能力项跳转自动切页签', () => {
+  const html = read('web/index.html');
+  const css = read('web/styles.css');
+  const app = read('web/app.js');
+  for (const tab of ['overview', 'returns', 'vouchers', 'discounts', 'guide']) {
+    assert(html.includes(`data-erp-tab="${tab}"`), `ERP 页缺少页签 ${tab}`);
+    assert(html.includes(`id="erpPane${tab[0].toUpperCase()}${tab.slice(1)}"`), `ERP 页缺少面板 ${tab}`);
+  }
+  assert(!html.includes('id="erpSummary" class="kpi-grid health-summary"'), '概览卡不可再误用 health-summary 竖排样式');
+  assert.match(html, /id="erpSummary" class="kpi-grid erp-summary"/, '概览卡应使用独立横排网格');
+  assert.match(css, /#view-erp \.erp-summary\{display:grid;grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/, '概览卡应四列横排');
+  assert.match(app, /function setErpTab\(tab\)/, '需要页签切换函数');
+  assert.match(app, /const ERP_PANEL_TAB = \{/, '需要面板到页签的映射');
+  assert.match(app, /if \(tab && tab !== currentErpTab\) setErpTab\(tab\);/, '能力项跳转要先切页签再滚动');
+});
+
 test();
