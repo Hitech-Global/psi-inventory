@@ -11,12 +11,18 @@ const read = rel => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
 const langs = read('web/i18n-langs-v1.js');
 const index = read('web/index.html');
 
-// 把 EN_EXTRA 里所有 ['中文', '英文'] 的键抽出来
+// 把 EN_EXTRA 里所有 ['中文', '英文'] / ["中文", "英文"] 的键抽出来。
+// 生成器会按引号风格混用两种格式；只识别单引号会制造假缺口。
 const keys = new Set();
-const re = /^\s+\['((?:[^'\\]|\\.)*)',\s*'/gm;
+const re = /^\s+\[(['"])((?:\\.|(?!\1).)*)\1,\s*['"]/gm;
 let m;
 while ((m = re.exec(langs))) {
-  try { keys.add(JSON.parse('"' + m[1] + '"')); } catch { /* skip */ }
+  try {
+    const literal = m[1] === '"'
+      ? `"${m[2]}"`
+      : `"${m[2].replace(/\\'/g, "'").replace(/"/g, '\\"')}"`;
+    keys.add(JSON.parse(literal));
+  } catch { /* skip malformed source literals */ }
 }
 
 // 用户截图直接标红 / 高频可见的词
