@@ -495,12 +495,9 @@ assert.match(
   "and the platform's own words must come back",
 );
 
-// ---- 令牌刷不动，就不能说「已授权」 ----
-// ★ 「已授权」那颗绿点会让人以为一切正常，
-//   直到抓数据失败才看见一句含糊的「权限不足」。
-// ★ 而令牌废了和权限没有，处理方式完全相反：
-//   前者要重新授权（在接入页点一下），
-//   后者要去开放平台申请那个接口。
+// ---- 令牌刷新失败不等于授权失效 ----
+// ★ 4 小时 access_token 到期是正常轮换；网络超时、限流、5xx 也只应重试。
+//   只有平台明确拒绝令牌时才显示「授权已失效」并提供重新授权入口。
 assert.match(
   connectionsUi,
   /const refreshBroken = Boolean\(status\.tokenRefreshError\)/,
@@ -508,13 +505,13 @@ assert.match(
 );
 assert.match(
   connectionsUi,
-  /refreshBroken\) state = stateBadge\(t\('authorizationExpired'\), 'error'\)/,
-  'and it must not say "authorized" in that case',
+  /reauthRequired\) state = stateBadge\(t\('authorizationExpired'\), 'error'\)/,
+  'only an explicitly rejected authorization must be marked as lapsed',
 );
 assert.match(
   connectionsUi,
-  /const pending = configured && \(!authorized \|\| refreshBroken\)/,
-  'the reader must be able to authorize again from there',
+  /const pending = configured && \(!authorized \|\| reauthRequired\)/,
+  'temporary refresh failures must not ask the reader to authorize again',
 );
 // ★ 2026-12-07：3PF 场景下「重新授权」要先确认再跳转
 //   （同一卖家账号下勾漏一家，那家就仍然是未授权），

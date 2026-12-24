@@ -171,8 +171,9 @@ const test = () => {
     assert(html.includes(role), `the ${role} connection is missing`);
   }
 
-  // ★ 令牌到期日放在说明下面 ★
-  assert(html.includes('2026-12-02'), 'the expiry date is missing');
+  // ★ 4 小时访问令牌到期不是授权失效，应说明会自动轮换。
+  assert(html.includes('访问令牌每 4 小时自动轮换'), 'automatic access-token renewal is not explained');
+  assert(!html.includes('授权已失效'), 'an expired access token is incorrectly shown as lapsed authorization');
 
   console.log('Platform connections render tests: ok');
 };

@@ -2,7 +2,7 @@
 
 const { ShopeeAuthClient } = require('./auth-client');
 const { ShopeeOAuthStateRepository } = require('./oauth-state-repository');
-const { ShopeeTokenRepository } = require('./token-repository');
+const { ShopeeTokenRepository, tokenNeedsReauthorization } = require('./token-repository');
 const { loadMasterKey } = require('./token-crypto');
 const { loadAppCredential } = require('./config');
 const {
@@ -144,6 +144,7 @@ class BrandPortalOAuthService {
       timezoneConfigured: Boolean(row.brand_portal_timezone),
       tokenPresent: Boolean(row.token_present),
       tokenRefreshError: row.token_refresh_error || null,
+      tokenNeedsReauthorization: tokenNeedsReauthorization(row.token_refresh_error),
       redirectUrl: (() => { try { return resolveBrandPortalRedirectUrl(this.env); } catch { return null; } })(),
       lastAttempt,
     };

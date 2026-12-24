@@ -28,8 +28,9 @@ const test = () => {
   // ── 令牌有三种状态 ────────────────────────────────────────────
   assert(repository.includes('async state({ appRole, shopId'), 'the token state is not read');
   assert(repository.includes("state: 'none'"), 'a shop with no token is not told apart');
-  assert(repository.includes("state: 'expired'"), 'an expired token is not told apart');
-  assert(repository.includes("state: 'valid'"), 'a valid token is not told apart');
+  assert(repository.includes("state: accessTokenState === 'refresh_due' ? 'expired' : 'valid'"),
+    'an access token due for refresh is not told apart from authorization state');
+  assert(/accessTokenState,\s*authorizationState:/.test(repository), 'authorization state is not reported separately');
 
   // ── 同步问的是状态，不是「有没有这一行」 ───────────────────────
   assert(runner.includes("runtime.tokenRepository.state({ appRole: 'ERP', shopId })"),

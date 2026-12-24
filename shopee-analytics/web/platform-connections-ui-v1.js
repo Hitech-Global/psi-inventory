@@ -524,6 +524,8 @@ const TEXT = {
       authorized: '已授权',
       // ★ 令牌在，但平台不认它了 —— 要重新授权，不是「已授权」。
       authorizationExpired: '授权已失效',
+      refreshFailed: '自动续期失败，待重试',
+      autoRenewNote: '访问令牌每 4 小时自动轮换，无需手动授权',
       reconnect: '重新授权',
       needToken: '需先在开放平台上线该应用',
     },
@@ -742,6 +744,8 @@ const TEXT = {
       // ★ The token is there, but the platform no longer honours it —
       //   that needs another authorization, not a green dot.
       authorizationExpired: 'Authorization expired',
+      refreshFailed: 'Automatic renewal failed; retry pending',
+      autoRenewNote: 'Access tokens rotate every 4 hours automatically; no manual authorization needed',
       reconnect: 'Authorize again',
       needToken: 'The application must be live on the platform first',
     },
@@ -1925,14 +1929,16 @@ const TEXT = {
         //   这两件事的处理完全不同：
         //   权限不够要去找平台开，令牌废了要重新授权。
         const refreshBroken = Boolean(status.tokenRefreshError);
+        const reauthRequired = status.tokenNeedsReauthorization === true;
         let state = stateBadge(t('notAuthorized'), 'off');
         if (!configured) state = stateBadge(t('notConfigured'), 'error');
-        else if (refreshBroken) state = stateBadge(t('authorizationExpired'), 'error');
+        else if (reauthRequired) state = stateBadge(t('authorizationExpired'), 'error');
+        else if (refreshBroken) state = stateBadge(t('refreshFailed'), 'warn');
         else if (authorized) state = stateBadge(t('authorized'), 'ready');
         // ★ 令牌废了的话，「连接」按钮要留着 ——
         //   读者要能就地重新授权，
         //   而不是先在别处找到那个应用、点授权、再回来。
-        const pending = configured && (!authorized || refreshBroken);
+        const pending = configured && (!authorized || reauthRequired);
         // ★ 重新授权的链接改成按钮 ——
         //   3PF 场景下同一个卖家账号挂着好几家店，
         //   而平台一次授权只覆盖被勾选的店。
@@ -1940,15 +1946,17 @@ const TEXT = {
         //   回去一看同账号的其它家还是「未授权」，
         //   而页面上没有任何地方说明这是为什么。
         //   → 所以先说清该勾哪几个，再放他去。
-        const isReconnect = Boolean(refreshBroken);
+        const isReconnect = reauthRequired;
         const action = pending
           ? (isReconnect
             ? `<button type="button" class="apps-connect" data-reconnect-shop="${esc(shop.shopId)}" data-reconnect-url="${esc(connectUrl(connection, shop.shopId))}" data-reconnect-app="${esc(connection.role || connection.kind || '')}">${esc(t('reconnect'))}</button>`
             : `<a class="apps-connect" href="${esc(connectUrl(connection, shop.shopId))}">${esc(t('connect'))}</a>`)
           : '';
-        const detail = status.tokenExpiresAt && !refreshBroken
-          ? `${esc(t('expires'))} ${esc(formatDay(status.tokenExpiresAt))}`
-          : (status.tokenRefreshError ? esc(String(status.tokenRefreshError).slice(0, 60)) : '');
+        const detail = reauthRequired
+          ? esc(String(status.tokenRefreshError || '').slice(0, 60))
+          : (refreshBroken
+            ? `${esc(t('refreshFailed'))}：${esc(String(status.tokenRefreshError).slice(0, 60))}`
+            : (authorized ? esc(t('autoRenewNote')) : ''));
         // ★ 「授权发起了，平台却没把人送回来」——
         //   这跟「还没授权」不是一回事，
         //   而只看「未授权」这三个字是看不出区别的：
@@ -1979,7 +1987,7 @@ const TEXT = {
              </div>`
           : '';
         rows.push({
-          connection, state, action, detail, pending, authorized, configured, refreshBroken,
+          connection, state, action, detail, pending, authorized, configured, refreshBroken, reauthRequired,
           unreturnedFlag: Boolean(unreturned && unreturned.attempts > 0),
           failedFlag: Boolean(failed && failed.code),
           portalTimezoneMissing: connection.kind === 'portal' && status.timezoneConfigured === false,
@@ -2687,7 +2695,7 @@ const TEXT = {
     const done = allRows.filter(row => row.authorized).length;
     const pending = allRows.filter(row => row.pending).length;
     const missingTz = groups.filter(group => !group.shop.timezone || group.portalTimezoneMissing).length;
-    const expired = allRows.filter(row => row.refreshBroken).length;
+    const expired = allRows.filter(row => row.reauthRequired).length;
     const unreturned = allRows.filter(row => row.unreturnedFlag).length;
     const failed = allRows.filter(row => row.failedFlag).length;
     const attention = pending + missingTz + expired;
@@ -2706,7 +2714,7 @@ const TEXT = {
         alerts.push(`<span class="apps-alert-chip is-warn">${esc(shopName)} · ${esc(t('alertTzShort'))}</span>`);
       }
       for (const row of group.rows) {
-        if (row.refreshBroken) {
+        if (row.reauthRequired) {
           alerts.push(`<span class="apps-alert-chip is-error">${esc(shopName)} · ${esc(applicationName(row.connection))} ${esc(t('alertExpiredShort'))}</span>`);
         } else if (row.unreturnedFlag) {
           alerts.push(`<span class="apps-alert-chip is-warn">${esc(shopName)} · ${esc(applicationName(row.connection))} ${esc(t('alertUnreturnedShort'))}</span>`);

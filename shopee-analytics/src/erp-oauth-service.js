@@ -2,7 +2,7 @@
 
 const { ShopeeOAuthStateRepository } = require('./oauth-state-repository');
 const { ShopeeShopProfileRepository } = require('./shop-profile-repository');
-const { ShopeeTokenRepository } = require('./token-repository');
+const { ShopeeTokenRepository, tokenNeedsReauthorization } = require('./token-repository');
 const { ShopeeAuthClient } = require('./auth-client');
 const { loadAppCredential } = require('./config');
 const { loadMasterKey } = require('./token-crypto');
@@ -125,6 +125,7 @@ class ErpOAuthService {
       tokenPresent: Boolean(row.token_expires_at),
       tokenExpiresAt: row.token_expires_at || null,
       tokenRefreshError: row.token_refresh_error || null,
+      tokenNeedsReauthorization: tokenNeedsReauthorization(row.token_refresh_error),
       redirectUrl: (() => { try { return resolveErpRedirectUrl(this.env); } catch { return null; } })(),
     };
   }

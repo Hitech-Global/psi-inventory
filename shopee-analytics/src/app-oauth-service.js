@@ -17,7 +17,7 @@
 
 const { ShopeeAuthClient } = require('./auth-client');
 const { ShopeeOAuthStateRepository } = require('./oauth-state-repository');
-const { ShopeeTokenRepository } = require('./token-repository');
+const { ShopeeTokenRepository, tokenNeedsReauthorization } = require('./token-repository');
 // ★ 哪些应用的令牌记在「人」身上 ——
 //   视频与直播替的是店主本人，不是店。
 const { SHOP_ROLES } = require('./shop-oauth-service');
@@ -172,6 +172,7 @@ class AppOAuthService {
         credentialConfigured: this.credentialsConfigured(role),
         tokenPresent: Boolean(personRow.token_present),
         tokenRefreshError: personRow.token_refresh_error || null,
+        tokenNeedsReauthorization: tokenNeedsReauthorization(personRow.token_refresh_error),
         redirectUrl: (() => { try { return resolveAppRedirectUrl(role, this.env); } catch { return null; } })(),
       };
     }
@@ -189,6 +190,7 @@ class AppOAuthService {
       credentialConfigured: this.credentialsConfigured(role),
       tokenPresent: Boolean(row.token_present),
       tokenRefreshError: row.token_refresh_error || null,
+      tokenNeedsReauthorization: tokenNeedsReauthorization(row.token_refresh_error),
       redirectUrl: (() => { try { return resolveAppRedirectUrl(role, this.env); } catch { return null; } })(),
     };
   }

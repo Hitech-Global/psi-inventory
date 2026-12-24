@@ -191,10 +191,17 @@
     }
     if (portal.tokenPresent) {
       if (portal.tokenRefreshError) {
+        if (portal.tokenNeedsReauthorization) {
+          return {
+            state: pill('需重新授权', 'warn'),
+            note: '平台已拒绝当前授权，请重新授权',
+            action: '<button type="button" class="connections-action" data-connect="brand-portal" data-shop-id="' + esc(shop.shopId) + '">重新授权</button>',
+          };
+        }
         return {
-          state: pill('需重新授权', 'warn'),
-          note: '最近一次自动续期失败，授权可能已过期',
-          action: '<button type="button" class="connections-action" data-connect="brand-portal" data-shop-id="' + esc(shop.shopId) + '">重新授权</button>',
+          state: pill('续期重试中', 'warn'),
+          note: '最近一次自动续期失败，系统将继续重试；无需立即重新授权',
+          action: '',
         };
       }
       return {
@@ -236,10 +243,17 @@
       // The access token's own expiry is not worth showing: it is replaced
       // every few hours and the reader has nothing to do about it.
       if (erp.tokenRefreshError) {
+        if (erp.tokenNeedsReauthorization) {
+          return {
+            state: pill('需重新授权', 'warn'),
+            note: '平台已拒绝当前授权，请重新授权',
+            action: '<button type="button" class="connections-action" data-connect="erp" data-shop-id="' + esc(shop.shopId) + '">重新授权</button>',
+          };
+        }
         return {
-          state: pill('需重新授权', 'warn'),
-          note: '最近一次自动续期失败，授权可能已过期',
-          action: '<button type="button" class="connections-action" data-connect="erp" data-shop-id="' + esc(shop.shopId) + '">重新授权</button>',
+          state: pill('续期重试中', 'warn'),
+          note: '最近一次自动续期失败，系统将继续重试；无需立即重新授权',
+          action: '',
         };
       }
       return {

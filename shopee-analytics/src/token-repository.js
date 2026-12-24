@@ -3,6 +3,26 @@
 const { encryptTokenBundle, decryptTokenBundle } = require('./token-crypto');
 const { sanitizeForPersistence } = require('./oauth-security');
 
+// access_token 每 4 小时到期是正常轮换，不代表授权失效。
+// 只有平台明确拒绝令牌、店铺解绑等错误才要求重新授权；
+// 网络、限流、临时 5xx 只标记为续期失败，等待自动重试。
+function tokenNeedsReauthorization(refreshError) {
+  const text = String(refreshError || '');
+  if (!text) return false;
+  return /invalid[_ ]?(?:access|refresh)?[_ ]?token|refresh[_ ]token.{0,40}(?:invalid|expired|revoked)|access[_ ]token.{0,40}(?:invalid|expired|revoked)|error_token|not_authorized|authorization.{0,30}(?:expired|revoked)|invalid_grant/i.test(text);
+}
+
+function tokenAuthorizationState({ tokenPresent, refreshError, expiresAt }) {
+  if (!tokenPresent) return 'none';
+  if (tokenNeedsReauthorization(refreshError)) return 'reauth_required';
+  return 'authorized';
+}
+
+function tokenAccessState({ expiresAt, now = new Date() }) {
+  if (!expiresAt || new Date(expiresAt).getTime() <= now.getTime()) return 'refresh_due';
+  return 'valid';
+}
+
 class ShopeeTokenRepository {
   constructor({ pool, masterKey }) {
     if (!pool || typeof pool.query !== 'function') throw new Error('pg pool/query adapter is required');
@@ -89,16 +109,25 @@ class ShopeeTokenRepository {
    */
   async state({ appRole, shopId, now = new Date() }) {
     const result = await this.pool.query(
-      `SELECT expires_at FROM shopee_app_tokens
+      `SELECT expires_at, refresh_error FROM shopee_app_tokens
        WHERE app_role=$1 AND shop_id=$2 LIMIT 1`,
       [appRole, shopId],
     );
-    if (!result.rows.length) return { state: 'none', expiresAt: null };
-    const expiresAt = result.rows[0].expires_at ? new Date(result.rows[0].expires_at) : null;
-    if (!expiresAt || expiresAt.getTime() <= now.getTime()) {
-      return { state: 'expired', expiresAt };
+    if (!result.rows.length) {
+      return { state: 'none', expiresAt: null, refreshError: null, accessTokenState: 'none', authorizationState: 'none', tokenNeedsReauthorization: false };
     }
-    return { state: 'valid', expiresAt };
+    const expiresAt = result.rows[0].expires_at ? new Date(result.rows[0].expires_at) : null;
+    const refreshError = result.rows[0].refresh_error || null;
+    const accessTokenState = tokenAccessState({ expiresAt, now });
+    return {
+      // 保留旧字段给同步器：它需要知道是否该主动刷新。
+      state: accessTokenState === 'refresh_due' ? 'expired' : 'valid',
+      expiresAt,
+      refreshError,
+      accessTokenState,
+      authorizationState: tokenAuthorizationState({ tokenPresent: true, refreshError, expiresAt }),
+      tokenNeedsReauthorization: tokenNeedsReauthorization(refreshError),
+    };
   }
 
   /**
@@ -116,14 +145,22 @@ class ShopeeTokenRepository {
     const map = new Map();
     if (!ids.length) return map;
     const result = await this.pool.query(
-      `SELECT shop_id, expires_at FROM shopee_app_tokens
+      `SELECT shop_id, expires_at, refresh_error FROM shopee_app_tokens
        WHERE app_role=$1 AND shop_id = ANY($2::bigint[])`,
       [appRole, ids],
     );
     for (const row of result.rows || []) {
       const expiresAt = row.expires_at ? new Date(row.expires_at) : null;
-      const expired = !expiresAt || expiresAt.getTime() <= now.getTime();
-      map.set(Number(row.shop_id), { state: expired ? 'expired' : 'valid', expiresAt });
+      const refreshError = row.refresh_error || null;
+      const accessTokenState = tokenAccessState({ expiresAt, now });
+      map.set(Number(row.shop_id), {
+        state: accessTokenState === 'refresh_due' ? 'expired' : 'valid',
+        expiresAt,
+        refreshError,
+        accessTokenState,
+        authorizationState: tokenAuthorizationState({ tokenPresent: true, refreshError, expiresAt }),
+        tokenNeedsReauthorization: tokenNeedsReauthorization(refreshError),
+      });
     }
     return map;
   }
@@ -138,4 +175,4 @@ class ShopeeTokenRepository {
   }
 }
 
-module.exports = { ShopeeTokenRepository };
+module.exports = { ShopeeTokenRepository, tokenNeedsReauthorization, tokenAuthorizationState, tokenAccessState };

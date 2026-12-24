@@ -171,7 +171,7 @@ test('a connected shop is told it needs no attention, not when its token expires
   assert.ok(rendered.includes('自动续期'), 'the reader must be told nothing is needed');
 });
 
-test('a connection whose renewal failed is marked as needing the authorization again', () => {
+test('a rejected authorization is marked as needing the authorization again', () => {
   const renderShop = loadPanelRenderer();
   const rendered = renderShop({
     shopId: 1,
@@ -179,11 +179,26 @@ test('a connection whose renewal failed is marked as needing the authorization a
     shopBi: { days: 0 },
     livestream: { days: 0 },
     returns: { rows: 0 },
-    erp: { credentialConfigured: true, tokenPresent: true, tokenRefreshError: 'refresh rejected' },
-    brandPortal: { credentialConfigured: true, tokenPresent: true, tokenRefreshError: 'refresh rejected' },
+    erp: { credentialConfigured: true, tokenPresent: true, tokenRefreshError: 'invalid refresh token', tokenNeedsReauthorization: true },
+    brandPortal: { credentialConfigured: true, tokenPresent: true, tokenRefreshError: 'invalid refresh token', tokenNeedsReauthorization: true },
   });
-  assert.ok(rendered.includes('需重新授权'), 'the stale connection must be marked');
+  assert.ok(rendered.includes('需重新授权'), 'the rejected authorization must be marked');
   assert.ok(rendered.includes('重新授权'), 'a way to fix it must be offered');
+});
+
+test('a temporary renewal failure only asks for a retry, not reauthorization', () => {
+  const renderShop = loadPanelRenderer();
+  const rendered = renderShop({
+    shopId: 1,
+    displayName: 'Shop F',
+    shopBi: { days: 0 },
+    livestream: { days: 0 },
+    returns: { rows: 0 },
+    erp: { credentialConfigured: true, tokenPresent: true, tokenRefreshError: 'upstream timeout', tokenNeedsReauthorization: false },
+    brandPortal: { credentialConfigured: true, tokenPresent: true, tokenRefreshError: 'upstream timeout', tokenNeedsReauthorization: false },
+  });
+  assert.ok(rendered.includes('续期重试中'), 'a temporary failure must be marked for retry');
+  assert.ok(!rendered.includes('需重新授权'), 'a temporary failure must not demand reauthorization');
 });
 
 test('the panel says why the Brand Portal connection may be refused', () => {

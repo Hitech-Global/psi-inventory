@@ -902,6 +902,7 @@ function createShopeeAnalyticsRouter({
               tokenPresent: Boolean(erp.tokenPresent),
               tokenExpiresAt: erp.tokenExpiresAt || null,
               tokenRefreshError: erp.tokenRefreshError || null,
+              tokenNeedsReauthorization: erp.tokenNeedsReauthorization === true,
               redirectUrl: erp.redirectUrl || null,
               // ★ 授权发起了却没回来 ——
               //   读者停在平台自己的页面上，
@@ -917,6 +918,7 @@ function createShopeeAnalyticsRouter({
               tokenPresent: Boolean(video.tokenPresent),
               tokenExpiresAt: video.tokenExpiresAt || null,
               tokenRefreshError: video.tokenRefreshError || null,
+              tokenNeedsReauthorization: video.tokenNeedsReauthorization === true,
               redirectUrl: video.redirectUrl || null,
               authorizationUnreturned:
                 unreturned.get(`${shop.shopId}:VIDEO`) || null,
@@ -929,6 +931,7 @@ function createShopeeAnalyticsRouter({
               tokenPresent: Boolean(online.tokenPresent),
               tokenExpiresAt: online.tokenExpiresAt || null,
               tokenRefreshError: online.tokenRefreshError || null,
+              tokenNeedsReauthorization: online.tokenNeedsReauthorization === true,
               redirectUrl: online.redirectUrl || null,
               authorizationUnreturned:
                 unreturned.get(`${shop.shopId}:ONLINE`) || null,
@@ -941,6 +944,7 @@ function createShopeeAnalyticsRouter({
               principalId: brandPortal.principalId || null,
               timezoneConfigured: Boolean(brandPortal.timezoneConfigured),
               tokenRefreshError: brandPortal.tokenRefreshError || null,
+              tokenNeedsReauthorization: brandPortal.tokenNeedsReauthorization === true,
               redirectUrl: brandPortal.redirectUrl || null,
             }
             : null,
@@ -4019,7 +4023,7 @@ function createShopeeAnalyticsRouter({
           const batch = batchStates.get(role);
           if (batch) {
             const found = batch.get(Number(row.shopId));
-            states[role] = found && found.state ? found.state : 'none';
+            states[role] = found && found.authorizationState ? found.authorizationState : (found ? 'authorized' : 'none');
             continue;
           }
           if (!shopeeTokenRepository || typeof shopeeTokenRepository.state !== 'function') {
@@ -4027,7 +4031,7 @@ function createShopeeAnalyticsRouter({
             continue;
           }
           const token = await shopeeTokenRepository.state({ appRole: role, shopId: row.shopId });
-          states[role] = token.state;
+          states[role] = token.authorizationState || (token.state === 'none' ? 'none' : 'authorized');
         }
         applicationStates.set(row.shopId, states);
       }));
@@ -4333,14 +4337,14 @@ function createShopeeAnalyticsRouter({
       if (erpStateBatch) {
         for (const shopId of allowed) {
           const entry = erpStateBatch.get(Number(shopId));
-          erpStates.set(shopId, entry && entry.state ? entry.state : 'none');
+          erpStates.set(shopId, entry && entry.authorizationState ? entry.authorizationState : (entry ? 'authorized' : 'none'));
         }
       } else {
         for (const shopId of allowed) {
           let state = 'unknown';
           if (shopeeTokenRepository && typeof shopeeTokenRepository.state === 'function') {
             const token = await shopeeTokenRepository.state({ appRole: 'ERP', shopId });
-            state = token.state;
+            state = token.authorizationState || (token.state === 'none' ? 'none' : 'authorized');
           }
           erpStates.set(shopId, state);
         }
@@ -4414,9 +4418,9 @@ function createShopeeAnalyticsRouter({
             // Why there is no reading, said the way a reader can act on it.
             reason: erpState === 'none'
               ? 'NOT_AUTHORIZED'
-              : erpState === 'expired'
+              : erpState === 'reauth_required'
                 ? 'AUTHORIZATION_LAPSED'
-                : erpState === 'valid'
+                : erpState === 'authorized'
                   ? 'NOT_SYNCED_YET'
                   : 'UNKNOWN',
           };
@@ -4499,8 +4503,8 @@ function createShopeeAnalyticsRouter({
         // a reading yet. The two numbers together say whether the problem
         // is the authorization or the synchronization.
         erpSummary: {
-          authorized: [...erpStates.values()].filter(state => state === 'valid' || state === 'expired').length,
-          lapsed: [...erpStates.values()].filter(state => state === 'expired').length,
+          authorized: [...erpStates.values()].filter(state => state === 'authorized' || state === 'reauth_required').length,
+          lapsed: [...erpStates.values()].filter(state => state === 'reauth_required').length,
           notAuthorized: [...erpStates.values()].filter(state => state === 'none').length,
           withReading: rows.length,
         },

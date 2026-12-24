@@ -2083,11 +2083,11 @@ function renderErpCapability(data) {
       const date = (bi && bi.eventDate) || (health && health.eventDate) || null;
       const apps = shop.applications || {};
       const connected = Object.entries(apps)
-        .filter(([, appState]) => appState === 'valid' || appState === 'expired')
+        .filter(([, appState]) => appState === 'authorized' || appState === 'reauth_required')
         .map(([role]) => APPLICATION_DISPLAY_NAMES[role] || role);
       // ★ 空值语义要分得清：未接入 ERP 的店，ERP 那几列显示「—」而不是 0 ——
       //   「0 张券」与「没授权、根本没读到」是两件事。
-      const erpReady = apps.ERP === 'valid' || apps.ERP === 'expired';
+      const erpReady = apps.ERP === 'authorized' || apps.ERP === 'reauth_required';
       const erpDash = '<span class="apps-note-detail" title="这家店未接入 ERP 应用">—</span>';
       const returns = shop.returns || null;
       const vouchers = shop.vouchers || { count: 0, used: 0 };
@@ -4467,7 +4467,7 @@ function renderSystemStatus(data) {
         <strong>${role} Token</strong>
         <span class="source-state ${cls}">${label}</span>
       </div>
-      <div class="source-date">过期：${escapeHtml(token ? formatDateTime(token.expiresAt) : '—')}</div>
+      <div class="source-date">访问令牌到期：${escapeHtml(token ? formatDateTime(token.expiresAt) : '—')}</div>
       <div class="source-sync">上次刷新：${escapeHtml(token ? formatDateTime(token.lastRefreshAt) : '—')}</div>
     </div>`;
   }).join(''));
