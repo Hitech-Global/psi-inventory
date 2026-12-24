@@ -210,6 +210,8 @@ test('ERP 折扣活动「展开全部明细」用弹窗展示全部规格，不�
     assert.ok(app.includes('>' + col + '<'), `折扣明细表缺少列头：${col}`);
   }
   assert.match(app, /没有匹配的明细/, '搜索无结果时需要提示');
+  // ★ 弹窗明细表不加全局排序箭头：价格列是「3,999 THB」文本，按字符串排序会排错。
+  assert.match(app, /<th scope="col" data-no-sort>商品 \/ 规格<\/th>/, '弹窗表头应跳过全局排序箭头注入');
   assert.match(app, /data-erp-discount-retry/, '加载失败时需要重试按钮');
   // ★ 弹窗样式：固定高度、内部滚动、表格固定列宽
   assert.match(css, /\.erp-discount-detail-modal\{width:min\(1120px,96vw\);max-height:calc\(100vh - 48px\);display:flex;flex-direction:column;overflow:hidden\}/, '弹窗需要固定高度并内部滚动');

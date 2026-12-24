@@ -2370,13 +2370,13 @@ function erpRenderDiscountDetail() {
   body.innerHTML = `<div class="erp-discount-detail-wrap"><table class="erp-discount-detail-table">
     <colgroup><col class="col-item"><col class="col-price"><col class="col-price"><col class="col-off"><col class="col-stock"><col class="col-stock"><col class="col-limit"></colgroup>
     <thead><tr>
-      <th scope="col">商品 / 规格</th>
-      <th scope="col" class="num">原价</th>
-      <th scope="col" class="num">促销价</th>
-      <th scope="col" class="num">折扣</th>
-      <th scope="col" class="num">促销库存</th>
-      <th scope="col" class="num">常规库存</th>
-      <th scope="col" class="num">限购</th>
+      <th scope="col" data-no-sort>商品 / 规格</th>
+      <th scope="col" class="num" data-no-sort>原价</th>
+      <th scope="col" class="num" data-no-sort>促销价</th>
+      <th scope="col" class="num" data-no-sort>折扣</th>
+      <th scope="col" class="num" data-no-sort>促销库存</th>
+      <th scope="col" class="num" data-no-sort>常规库存</th>
+      <th scope="col" class="num" data-no-sort>限购</th>
     </tr></thead>
     <tbody>${rows}</tbody>
   </table></div>`;
