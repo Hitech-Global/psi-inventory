@@ -1221,7 +1221,7 @@ const TEXT = {
     if (modal) return modal;
     modal = document.createElement('div');
     modal.id = 'platformConnectionsModal';
-    modal.className = 'connections-backdrop hidden';
+    modal.className = 'connections-backdrop';
     modal.innerHTML = `
       <div class="connections-modal platform-modal" role="dialog" aria-modal="true"
            aria-labelledby="platformConnectionsTitle">
@@ -1414,7 +1414,11 @@ const TEXT = {
           <p class="connect-note" id="platformConnectionsNote"></p>
         </div>
       </div>`;
-    document.body.appendChild(modal);
+    // ★ 平台接入不再弹窗 —— 内容内嵌到设置页的「平台接入」页签里。
+    //   设置页还没渲染时（页面刚加载），先挂到 body 兜底；
+    //   open() 会把它挪进设置页的面板容器里。
+    const host = document.getElementById('settingsPanelPlatform') || document.body;
+    host.appendChild(modal);
     wireAddShopForm();
     return modal;
   }
@@ -3442,8 +3446,26 @@ const TEXT = {
    */
   function open(shopId) {
     const modal = ensureModal();
+    // ★ 平台接入内嵌在设置页的「平台接入」页签里 ——
+    //   先把窗口挂进那个面板，再切到设置视图并点开那个页签。
+    const host = document.getElementById('settingsPanelPlatform');
+    if (host && modal.parentElement !== host) host.appendChild(modal);
+    modal.classList.add('is-embedded');
     label();
-    modal.classList.remove('hidden');
+    // ★ 切到设置视图 + 平台接入页签。
+    //   switchView 在 app.js 里；没有它（老构建）就退化为直接显示面板。
+    if (typeof window.switchView === 'function') window.switchView('settings');
+    // ★ 内联切到「平台接入」页签的 UI 状态 —— 不经过 showSettingsTab，
+    //   因为 showSettingsTab('platform') 会反过来调 open()，形成循环。
+    //   这里只切页签的高亮与面板显隐，数据由本函数稍后 loadCurrentTab 读取。
+    document.querySelectorAll('.settings-tab[data-settings-tab]').forEach(button => {
+      const on = button.dataset.settingsTab === 'platform';
+      button.classList.toggle('is-active', on);
+      button.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    document.querySelectorAll('.settings-panel[data-settings-panel]').forEach(panel => {
+      panel.classList.toggle('hidden', panel.dataset.settingsPanel !== 'platform');
+    });
     // ★ 从某家店跳进来时记住它 —— 表格默认看「全部」，
     //   高亮才找得到那一家；平常打开时回到「只看未完成」。
     if (shopId) modal.dataset.focusShop = String(shopId);
@@ -3557,8 +3579,8 @@ const TEXT = {
   }
 
   function close() {
-    const modal = document.getElementById('platformConnectionsModal');
-    if (modal) modal.classList.add('hidden');
+    // ★ 平台接入是设置页里的一个页签，没有「关闭」——切回系统设置页签即可。
+    if (typeof window.showSettingsTab === 'function') window.showSettingsTab('system');
   }
 
   document.addEventListener('click', event => {
@@ -3862,7 +3884,7 @@ const TEXT = {
         return;
       }
       const modal = document.getElementById('platformConnectionsModal');
-      if (modal && !modal.classList.contains('hidden')) close();
+      if (modal && modal.classList.contains('is-embedded')) close();
     }
   });
 

@@ -730,16 +730,16 @@ assert.match(
   '接入页消费参数后必须清理地址栏',
 );
 
-// ---- 首页入口指向接入页 ----
+// ---- 首页入口指向设置页里的平台接入页签 ----
 
-// 接入页入口搬到了设置菜单里
+// 平台接入入口搬到了设置页里：侧边栏一个「设置」入口，页内用页签切换。
 const authUi = fs.readFileSync(path.join(webDir, 'auth-ui-v1.js'), 'utf8');
-assert.match(indexHtml, /data-open-platform-connections/, '侧边栏必须有接入页入口');
+assert.match(indexHtml, /data-settings-tab="platform"/, '设置页必须有平台接入页签');
 // 入口是一扇窗，不是一次离开：看一眼哪个平台接上了，不该为此离开这个系统。
 assert.doesNotMatch(indexHtml, /href="\/connections"/, '侧边栏的入口不应把读者带离这个系统');
-// 入口要留在侧边栏里，不能散落到别处
+// 入口要留在设置页里，侧边栏只留一个「设置」入口，不能散落到别处
 const sideNav = indexHtml.slice(indexHtml.indexOf('<nav class="side-nav"'), indexHtml.indexOf('</nav>'));
-assert.match(sideNav, /data-open-platform-connections/, '接入页入口必须在侧边栏内');
+assert.match(sideNav, /data-view="settings"/, '设置入口必须在侧边栏内');
 assert.doesNotMatch(indexHtml.slice(0, indexHtml.indexOf('<aside')), /href="\/connections"/, '侧边栏之外不应再有接入页链接');
 
 // ---- 视频与直播的令牌记在「人」身上，状态要按人去找 ----
