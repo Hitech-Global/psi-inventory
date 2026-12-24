@@ -237,4 +237,21 @@ function loadI18n() {
   assert.strictEqual(node.nodeValue, '\n   订单  \n', '切回中文要还原带空白的原文');
 }
 
+// ── 9. 深度覆盖：长说明 / 能力表 / 弹窗动态模式 / 地区名 ────────
+{
+  const { api } = loadI18n();
+  const long = '这一组每日数据由 Shopee Brand Portal（品牌主体）提供，需在「平台接入」完成 Brand Portal 授权；未授权时只能靠卖家中心导出，且不会自动更新。「直播应用」授权了也不够：平台上没有「列出这家店播过哪几场」的端点，店铺直播总览（几场·几小时·多少人看·多少单）只能走 Brand Portal。';
+  for (const l of ['en', 'id', 'th', 'vi', 'pt', 'es']) {
+    assert.doesNotMatch(api.translate(long, l), /[\u4E00-\u9FFF]/, `${l} 长说明必须整段译出`);
+    assert.doesNotMatch(api.translate('点击查看 271 条明细', l), /[\u4E00-\u9FFF]/, `${l} 明细条数模式`);
+    assert.doesNotMatch(api.translate('可用物流 6 种 · 启用 6 种', l), /[\u4E00-\u9FFF]/, `${l} 可用物流模式`);
+    assert.doesNotMatch(api.translate('商品描述 7 张图', l), /[\u4E00-\u9FFF]/, `${l} 商品描述模式`);
+    assert.strictEqual(api.translate('中国台湾（TW）', 'en'), 'Taiwan, China (TW)');
+  }
+  assert.strictEqual(api.translate('ERP System 类', 'en'), 'ERP System');
+  assert.strictEqual(api.translate('落地动作', 'en'), 'Action to take');
+  assert.strictEqual(api.translate('营业额、订单数、销量、商品点击、商品浏览、访客数、商品转化率、下单转化率、优惠券销售额、用券买家数、用券率、券折扣率、券成本', 'en'),
+    'Sales, orders, units sold, product clicks, product views, visitors, product conversion rate, order conversion rate, coupon sales, coupon buyers, coupon usage rate, coupon discount rate, coupon cost');
+}
+
 console.log('ASEAN languages (id/th/vi) + English completion contract: ok');
