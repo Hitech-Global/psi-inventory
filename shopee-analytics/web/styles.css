@@ -4695,29 +4695,34 @@ section[id^="view-tiktok"] .panel > .tiktok-notice-wrap{margin:12px 14px}
 .orders-region-rank-panel .apps-table tbody tr.is-top-rank{background:#fcfcfd}
 .orders-region-rank-panel .apps-table tbody tr.is-selected{background:#eef6ff;box-shadow:inset 2px 0 0 var(--accent)}
 .orders-region-rank-panel .apps-table tbody td{border:0;padding:0;display:block;text-align:left;min-width:0}
-.orders-region-rank-panel .apps-table tbody td:nth-child(1){grid-area:rank;align-self:start;padding-top:1px}
-.orders-region-rank-panel .apps-table tbody td:nth-child(2){grid-area:name;overflow:hidden}
-.orders-region-rank-panel .apps-table tbody td:nth-child(3){grid-area:orders;text-align:right}
+.orders-region-rank-panel .apps-table tbody td:nth-child(1){grid-area:rank;align-self:start;padding-top:3px}
+.orders-region-rank-panel .apps-table tbody td:nth-child(2){grid-area:name;overflow:hidden;display:flex;align-items:center;gap:6px;min-width:0}
+.orders-region-rank-panel .apps-table tbody td:nth-child(3){grid-area:orders;justify-self:end;text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:3px}
 .orders-region-rank-panel .apps-table tbody td:nth-child(4),
 .orders-region-rank-panel .apps-table tbody td:nth-child(5),
 .orders-region-rank-panel .apps-table tbody td:nth-child(6){display:none}
-.orders-region-rank-panel .apps-table tbody td:nth-child(7){grid-area:money;color:var(--ink-2);font-size:10.5px;line-height:1.4}
-.orders-region-rank-panel .apps-table tbody td:nth-child(7)::before{content:'销售额 ';color:var(--ink-3)}
+.orders-region-rank-panel .apps-table tbody td:nth-child(7){grid-area:money;color:var(--ink);font-size:12px;line-height:1.4;text-align:right}
+.orders-region-rank-panel .apps-table tbody td:nth-child(7)::before{content:none}
 .orders-region-rank-panel .apps-table tbody td:nth-child(8){grid-area:cancel;justify-self:end;text-align:right}
 .orders-region-compact-meta{display:block;margin-top:2px;font-size:10px;color:var(--ink-3);line-height:1.35;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.orders-rank-badge{width:22px;height:22px;border-radius:7px;font-size:10.5px;background:var(--surface-subtle);color:var(--ink-2)}
+.orders-region-rank-panel .apps-table tbody td .orders-region-name{font-size:12.5px;font-weight:650;letter-spacing:-.01em;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.orders-region-rank-panel .apps-table tbody td .orders-country-code{flex:0 0 auto;padding:1px 5px;border-radius:5px;font-size:9.5px;font-weight:600;line-height:1.4;background:#f0f0f2;color:var(--ink-3);letter-spacing:.02em}
+.orders-region-rank-panel .apps-table tbody td .orders-country-code.is-unknown{background:#fff3dc;color:#9a6200}
+.orders-rank-badge{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:7px;font-size:10.5px;font-weight:650;background:var(--surface-subtle);color:var(--ink-2)}
 .is-top-rank .orders-rank-badge{background:#f2f2f5;color:var(--ink)}
-.is-top-rank:nth-child(1) .orders-rank-badge{background:#fff3dc;color:#9a6200}
-.is-top-rank:nth-child(2) .orders-rank-badge{background:#eceef2;color:#596579}
-.is-top-rank:nth-child(3) .orders-rank-badge{background:#f8eee7;color:#99613d}
-.orders-region-rank-panel .apps-table tbody td .orders-country-tag{font-size:11.5px;font-weight:600;color:var(--ink);gap:4px}
-.orders-region-rank-panel .apps-table tbody td .orders-country-tag b{min-width:22px;padding:1px 5px;border-radius:5px;font-size:9.5px;background:#f0f0f2;color:var(--ink-2)}
-.orders-region-rank-panel .apps-table tbody td .orders-region-value{font-size:13.5px;font-weight:650;letter-spacing:-.01em;color:var(--ink)}
-.orders-region-bar{width:48px;max-width:48px;height:2px;margin-top:3px;background:#ececef}
-.orders-region-bar i{background:var(--accent);opacity:1}
-.orders-region-rank-panel .apps-table td .fx-cny{font-size:11px;font-weight:600;color:var(--ink);white-space:normal}
-.orders-region-rank-panel .apps-table td .fx-original{font-size:9.5px;color:var(--ink-3);white-space:normal}
-.orders-cancel-rate{min-width:46px;padding:2px 6px;font-size:10px;background:var(--surface-subtle)}
+.is-top-rank:nth-child(1) .orders-rank-badge{background:#ffd60a;color:#7a5800}
+.is-top-rank:nth-child(2) .orders-rank-badge{background:#c7cbd1;color:#4a5058}
+.is-top-rank:nth-child(3) .orders-rank-badge{background:#e6b08a;color:#7a4a24}
+.orders-region-rank-panel .apps-table tbody td .orders-region-value{font-size:14px;font-weight:700;letter-spacing:-.01em;color:var(--ink);font-variant-numeric:tabular-nums}
+.orders-region-bar{display:block;width:52px;max-width:52px;height:3px;border-radius:2px;background:#ececef;overflow:hidden}
+.orders-region-bar i{display:block;height:100%;background:var(--accent);border-radius:2px}
+.orders-region-rank-panel .apps-table td .fx-cny{display:block;font-size:12px;font-weight:650;color:var(--ink);white-space:nowrap;text-align:right}
+.orders-region-rank-panel .apps-table td .fx-original{display:block;margin-top:1px;font-size:9.5px;color:var(--ink-3);white-space:nowrap;text-align:right}
+.orders-cancel-rate{display:inline-block;min-width:50px;text-align:center;padding:2px 7px;border-radius:6px;font-size:10.5px;font-weight:600;font-variant-numeric:tabular-nums;background:var(--surface-subtle);color:var(--ink-2)}
+.orders-cancel-rate.is-high{background:#ffe8e6;color:#d64533}
+.orders-cancel-rate.is-medium{background:#fff3e0;color:#b26a00}
+.orders-cancel-rate.is-low{background:#e7f6ec;color:#1d9e5c}
+.orders-cancel-rate.is-na{background:var(--surface-subtle);color:var(--ink-3)}
 
 /* 窄屏或地图不可用时还原为单列 + 完整 8 列表格 */
 @media(max-width:1024px){
@@ -4731,7 +4736,10 @@ section[id^="view-tiktok"] .panel > .tiktok-notice-wrap{margin:12px 14px}
   .orders-region-rank-panel .apps-table tbody td{display:table-cell;border-bottom:1px solid var(--line-soft);padding:7px 12px}
   .orders-region-rank-panel .apps-table tbody td:nth-child(1){order:0;flex:none;padding-top:7px}
   .orders-region-rank-panel .apps-table tbody td:nth-child(2){order:0;flex:none}
-  .orders-region-rank-panel .apps-table tbody td:nth-child(3){order:0;flex:none;min-width:0;text-align:right}
+  .orders-region-rank-panel .apps-table tbody td:nth-child(3){order:0;flex:none;min-width:0;text-align:right;display:table-cell}
+  .orders-region-rank-panel .apps-table tbody td:nth-child(2){display:table-cell;text-align:left}
+  .orders-region-rank-panel .apps-table tbody td:nth-child(2) .orders-region-name{display:inline}
+  .orders-region-rank-panel .apps-table tbody td:nth-child(2) .orders-country-code{display:inline-block;margin-left:6px;vertical-align:1px}
   .orders-region-rank-panel .apps-table tbody td:nth-child(4),
   .orders-region-rank-panel .apps-table tbody td:nth-child(5),
   .orders-region-rank-panel .apps-table tbody td:nth-child(6){display:table-cell;text-align:right}
@@ -4745,6 +4753,9 @@ section[id^="view-tiktok"] .panel > .tiktok-notice-wrap{margin:12px 14px}
 .orders-region-grid.is-map-unavailable .orders-region-rank-panel .apps-table tbody{display:table-row-group}
 .orders-region-grid.is-map-unavailable .orders-region-rank-panel .apps-table tbody tr{display:table-row;padding:0;border:0;border-bottom:1px solid var(--line-soft)}
 .orders-region-grid.is-map-unavailable .orders-region-rank-panel .apps-table tbody td{display:table-cell;border-bottom:1px solid var(--line-soft);padding:7px 12px}
+.orders-region-grid.is-map-unavailable .orders-region-rank-panel .apps-table tbody td:nth-child(2){display:table-cell;text-align:left}
+.orders-region-grid.is-map-unavailable .orders-region-rank-panel .apps-table tbody td:nth-child(2) .orders-region-name{display:inline}
+.orders-region-grid.is-map-unavailable .orders-region-rank-panel .apps-table tbody td:nth-child(2) .orders-country-code{display:inline-block;margin-left:6px;vertical-align:1px}
 .orders-region-grid.is-map-unavailable .orders-region-rank-panel .apps-table tbody td:nth-child(4),
 .orders-region-grid.is-map-unavailable .orders-region-rank-panel .apps-table tbody td:nth-child(5),
 .orders-region-grid.is-map-unavailable .orders-region-rank-panel .apps-table tbody td:nth-child(6){display:table-cell;text-align:right}

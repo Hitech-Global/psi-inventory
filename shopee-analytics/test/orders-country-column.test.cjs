@@ -90,9 +90,9 @@ test('地区榜按 countryCode 渲染国家标签，并把排名放在首列', a
     coverage: { shopeeOrders: 8, tiktokOrders: 0 },
   });
   const htmlOut = nodes.get('#ordersRegionRankBody').innerHTML;
-  assert.match(htmlOut, /<b>ID<\/b> 印度尼西亚/, '地区列应有 ID 标签');
-  assert.match(htmlOut, /<b>MY<\/b> 马来西亚/, '地区列应有 MY 标签');
-  assert.ok(htmlOut.indexOf('orders-rank-badge') < htmlOut.indexOf('orders-country-tag'), '排名徽标应在地区标签之前');
+  assert.match(htmlOut, /印度尼西亚<\/span><span class="orders-country-code">ID<\/span>/, '地区列应有国名与 ID 代码标签');
+  assert.match(htmlOut, /马来西亚<\/span><span class="orders-country-code">MY<\/span>/, '地区列应有国名与 MY 代码标签');
+  assert.ok(htmlOut.indexOf('orders-rank-badge') < htmlOut.indexOf('orders-country-code'), '排名徽标应在地区标签之前');
   assert.match(nodes.get('#ordersRegionRankMetric').textContent, /按订单量排序/, '应显示当前排序指标');
 });
 
@@ -109,7 +109,7 @@ test('地区榜按所选指标重新排名，并只在该指标列显示占比�
   });
   const htmlOut = nodes.get('#ordersRegionRankBody').innerHTML;
   assert.match(nodes.get('#ordersRegionRankMetric').textContent, /按销量排序/, '应显示按销量排序');
-  assert.ok(htmlOut.indexOf('<b>MY</b>') < htmlOut.indexOf('<b>ID</b>'), '销量更高的 MY 应排在前');
+  assert.ok(htmlOut.indexOf('<span class="orders-country-code">MY</span>') < htmlOut.indexOf('<span class="orders-country-code">ID</span>'), '销量更高的 MY 应排在前');
   assert.equal((htmlOut.match(/orders-region-bar/g) || []).length, 2, '每行只在当前排序指标列显示一条占比条');
 });
 

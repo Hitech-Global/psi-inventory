@@ -623,10 +623,16 @@
       const share = Math.max(0, Math.min(100, (metricValue(row) / maxMetric) * 100));
       return value + `<span class="orders-region-bar" aria-hidden="true"><i style="width:${share.toFixed(1)}%"></i></span>`;
     };
-    const regionCell = row => level === 'province'
-      ? `<span class="orders-region-primary">${esc(row.label || '未标注地区')}</span>`
-        + `<span class="orders-region-secondary">${countryTag(row.countryCode)}</span>`
-      : countryTag(row.countryCode);
+    // 国家名 + 代码标签拆成两行：国名主行、代码 + 次级 meta 走副行，避免代码标签与国名挤在一起。
+    const regionCell = row => {
+      const code = String(row.countryCode || '').trim().toUpperCase();
+      const label = row.label || (COUNTRY_LABEL[code] || '未标注地区');
+      const codeBadge = code && COUNTRY_LABEL[code]
+        ? `<span class="orders-country-code">${esc(code)}</span>`
+        : `<span class="orders-country-code is-unknown">?</span>`;
+      const primary = level === 'province' ? `<span class="orders-region-primary">${esc(label)}</span>` : '';
+      return `<span class="orders-region-name">${primary}${esc(code && COUNTRY_LABEL[code] ? COUNTRY_LABEL[code] : label)}</span>${codeBadge}`;
+    };
 
     host.innerHTML = rows.map((row, index) => {
       const rate = Number(row.cancelRate);
