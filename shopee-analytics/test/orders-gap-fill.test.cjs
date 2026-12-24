@@ -371,11 +371,15 @@ test('地区排名：地图通栏在上、排名在下，colgroup 分配列宽�
     const page = fs.readFileSync(path.join(copy.root, 'web/index.html'), 'utf8');
     assert.ok(!ui.includes('is-map-disabled'), `${copy.name}: 不应再切单栏布局`);
     assert.ok(!css.includes('is-map-disabled'), `${copy.name}: 不应残留单栏规则`);
-    // 主线改为地图通栏在上（全宽 440px）、排名表在下；并行副本未跟进，仍保留左右两栏。
+    // 主线改为左地图 + 右紧凑榜单（简洁/紧凑/苹果风）；并行副本未跟进，仍保留旧布局。
     const layoutRe = copy.name === 'psi-inventory'
-      ? /\.orders-region-grid\{display:grid;grid-template-columns:minmax\(0,1fr\);/
+      ? /\.orders-region-grid\{grid-template-columns:minmax\(0,1\.5fr\) minmax\(340px,\.95fr\)/
       : /\.orders-region-grid\{display:grid;grid-template-columns:minmax\(0,320px\) minmax\(0,1fr\)/;
     assert.match(css, layoutRe, `${copy.name}: 地区分布布局应保持约定结构`);
+    if (copy.name === 'psi-inventory') {
+      assert.match(css, /\.orders-region-compact-meta\{/, '左右紧凑布局应有次级指标 meta 样式');
+      assert.match(ui, /orders-region-compact-meta/, '左右紧凑布局应把销量/有效/取消收进次级 meta，不丢数据');
+    }
     assert.ok(!css.includes('min-width:680px'), `${copy.name}: 不应残留把表撑宽的 min-width`);
     assert.match(css, /\.orders-region-rank-panel \.apps-table td \.fx-original\{display:block[^}]*white-space:nowrap\}/, `${copy.name}: 销售额原币应块级分行`);
     assert.match(css, /\.orders-region-rank-panel \.apps-table td \.fx-cny\{display:block[^}]*white-space:nowrap\}/, `${copy.name}: 销售额人民币应独占一行`);

@@ -632,9 +632,11 @@
       const rate = Number(row.cancelRate);
       const cancelClass = !Number.isFinite(rate) ? 'is-na' : (rate >= 20 ? 'is-high' : (rate >= 10 ? 'is-medium' : 'is-low'));
       const rowCode = level === 'province' ? '' : String(row.countryCode || '').toUpperCase();
+      // 左右紧凑布局下隐藏「销量 / 有效订单 / 取消订单」三列，把这三项收进地区行的次级meta，数据不丢。
+      const compactMeta = `<span class="orders-region-compact-meta">销量 ${esc(fmtNumber(row.units))} · 有效 ${esc(fmtNumber(row.revenueOrders))} · 取消 ${esc(fmtNumber(row.cancelledOrders))}</span>`;
       return `<tr class="${index < 3 ? 'is-top-rank' : ''}${rowCode ? ' is-clickable' : ''}"${rowCode ? ` data-country-code="${esc(rowCode)}"` : ''}>
         <td class="num"><span class="orders-rank-badge">${index + 1}</span></td>
-        <td>${regionCell(row)}</td>
+        <td>${regionCell(row)}${compactMeta}</td>
         <td class="num">${metricCell(row, 'orders')}</td>
         <td class="num">${metricCell(row, 'units')}</td>
         <td class="num">${metricCell(row, 'revenueOrders')}</td>
@@ -689,8 +691,8 @@
         `Province centre markers are scaled by order count; ${rows.length} markers in total.`,
       )
       : mapText(
-        `国家区域按订单量着色分级（颜色越深订单越多）；共 ${rows.length} 个国家 / 地区着色。鼠标悬停国家查看订单摘要，点击国家 / 国家名或排名行固定完整订单信息。`,
-        `Countries are shaded by order volume (darker = more orders); ${rows.length} countries / regions shaded. Hover a country for a quick summary; click the country, its label or a ranking row to pin full order details.`,
+        `共 ${rows.length} 个国家 / 地区着色 · 颜色越深订单越多 · 悬停看摘要，点击固定详情`,
+        `${rows.length} countries / regions shaded · darker = more orders · hover for summary, click to pin details`,
       );
   }
 

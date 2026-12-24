@@ -4662,3 +4662,91 @@ section[id^="view-tiktok"] .kpi-grid{grid-template-columns:repeat(auto-fit,minma
 /* TikTok 面板内的提示与汇总卡统一留白（与 Shopee 健康 / 漏斗面板同节奏） */
 section[id^="view-tiktok"] .panel > .kpi-grid{margin:12px 14px 10px}
 section[id^="view-tiktok"] .panel > .tiktok-notice-wrap{margin:12px 14px}
+
+/* ── 订单地区分布：左右排列 · 简洁紧凑苹果风 ─────────────────
+   左地图 + 右榜单并列；右侧榜单以紧凑列表呈现（保留原 8 列 DOM，
+   销量/有效/取消收进次级 meta，销售额与取消率排在同一行），窄屏自动还原整表。 */
+.orders-region-grid{grid-template-columns:minmax(0,1.5fr) minmax(340px,.95fr);gap:12px;align-items:stretch}
+.orders-map-panel,.orders-region-rank-panel{padding:13px 15px 11px;border-radius:14px}
+.orders-map-panel .apps-head,.orders-region-rank-panel .apps-head{margin:0 0 9px;padding:0}
+.orders-map-panel .apps-head h3,.orders-rank-head .orders-rank-title h3{font-size:14px;font-weight:650;letter-spacing:-.012em;line-height:1.3}
+.orders-map-panel .apps-head p,.orders-rank-head>p{margin:2px 0 0;font-size:10.5px;color:var(--ink-3);line-height:1.45}
+.orders-rank-head{gap:6px}
+.orders-rank-head .orders-rank-metric{font-size:10px;min-height:20px;padding:1px 7px;background:var(--surface-subtle);color:var(--ink-2)}
+.orders-region-map{height:444px;border-radius:10px}
+.orders-map-note{margin-top:7px;font-size:10.5px;color:var(--ink-3)}
+.orders-region-rank-panel .apps-table-wrap{max-height:444px;overflow-x:hidden;overflow-y:auto;border:0;border-radius:0;scrollbar-width:thin}
+.orders-region-rank-panel .apps-table{min-width:0;width:100%;border-collapse:separate}
+.orders-region-rank-panel .apps-table thead{display:none}
+.orders-region-rank-panel .apps-table tbody{display:block}
+.orders-region-rank-panel .apps-table tbody tr{
+  display:flex;flex-wrap:wrap;align-items:baseline;column-gap:7px;row-gap:4px;
+  padding:9px 6px;border:0;border-bottom:1px solid var(--line-soft);border-radius:8px;background:transparent;
+  transition:background .14s ease;
+}
+.orders-region-rank-panel .apps-table tbody tr:last-child{border-bottom:0}
+.orders-region-rank-panel .apps-table tbody tr:hover td,
+.orders-region-rank-panel .apps-table tbody tr.is-top-rank td,
+.orders-region-rank-panel .apps-table tbody tr.is-top-rank:hover td{background:transparent}
+.orders-region-rank-panel .apps-table tbody tr:hover{background:#f7f7f9}
+.orders-region-rank-panel .apps-table tbody tr.is-top-rank{background:#fcfcfd}
+.orders-region-rank-panel .apps-table tbody tr.is-selected{background:#eef6ff;box-shadow:inset 2px 0 0 var(--accent)}
+.orders-region-rank-panel .apps-table tbody td{border:0;padding:0;display:block;text-align:left}
+.orders-region-rank-panel .apps-table tbody td:nth-child(1){order:1;flex:0 0 24px;padding-top:1px}
+.orders-region-rank-panel .apps-table tbody td:nth-child(2){order:2;flex:1 1 calc(100% - 116px);min-width:0}
+.orders-region-rank-panel .apps-table tbody td:nth-child(3){order:3;flex:0 0 auto;min-width:74px;text-align:right}
+.orders-region-rank-panel .apps-table tbody td:nth-child(4),
+.orders-region-rank-panel .apps-table tbody td:nth-child(5),
+.orders-region-rank-panel .apps-table tbody td:nth-child(6){display:none}
+.orders-region-rank-panel .apps-table tbody td:nth-child(7){order:4;flex:1 1 auto;padding-left:31px;color:var(--ink-2);font-size:10.5px;line-height:1.4}
+.orders-region-rank-panel .apps-table tbody td:nth-child(7)::before{content:'销售额 ';color:var(--ink-3)}
+.orders-region-rank-panel .apps-table tbody td:nth-child(8){order:5;flex:0 0 auto;text-align:right;align-self:center}
+.orders-region-compact-meta{display:block;margin-top:2px;font-size:10px;color:var(--ink-3);line-height:1.35;font-weight:400}
+.orders-rank-badge{width:22px;height:22px;border-radius:7px;font-size:10.5px;background:var(--surface-subtle);color:var(--ink-2)}
+.is-top-rank .orders-rank-badge{background:#f2f2f5;color:var(--ink)}
+.is-top-rank:nth-child(1) .orders-rank-badge{background:#fff3dc;color:#9a6200}
+.is-top-rank:nth-child(2) .orders-rank-badge{background:#eceef2;color:#596579}
+.is-top-rank:nth-child(3) .orders-rank-badge{background:#f8eee7;color:#99613d}
+.orders-region-rank-panel .apps-table tbody td .orders-country-tag{font-size:11.5px;font-weight:600;color:var(--ink);gap:4px}
+.orders-region-rank-panel .apps-table tbody td .orders-country-tag b{min-width:22px;padding:1px 5px;border-radius:5px;font-size:9.5px;background:#f0f0f2;color:var(--ink-2)}
+.orders-region-rank-panel .apps-table tbody td .orders-region-value{font-size:13.5px;font-weight:650;letter-spacing:-.01em;color:var(--ink)}
+.orders-region-bar{width:48px;max-width:48px;height:2px;margin-top:3px;background:#ececef}
+.orders-region-bar i{background:var(--accent);opacity:1}
+.orders-region-rank-panel .apps-table td .fx-cny{font-size:11px;font-weight:600;color:var(--ink);white-space:normal}
+.orders-region-rank-panel .apps-table td .fx-original{font-size:9.5px;color:var(--ink-3);white-space:normal}
+.orders-cancel-rate{min-width:46px;padding:2px 6px;font-size:10px;background:var(--surface-subtle)}
+
+/* 窄屏或地图不可用时还原为单列 + 完整 8 列表格 */
+@media(max-width:1024px){
+  .orders-region-grid{grid-template-columns:minmax(0,1fr)}
+  .orders-region-map{height:380px}
+  .orders-region-rank-panel .apps-table-wrap{max-height:none;border:1px solid var(--line-soft);border-radius:10px}
+  .orders-region-rank-panel .apps-table{min-width:640px}
+  .orders-region-rank-panel .apps-table thead{display:table-header-group}
+  .orders-region-rank-panel .apps-table tbody{display:table-row-group}
+  .orders-region-rank-panel .apps-table tbody tr{display:table-row;padding:0;border:0;border-bottom:1px solid var(--line-soft);border-radius:0}
+  .orders-region-rank-panel .apps-table tbody td{display:table-cell;border-bottom:1px solid var(--line-soft);padding:7px 12px}
+  .orders-region-rank-panel .apps-table tbody td:nth-child(1){order:0;flex:none;padding-top:7px}
+  .orders-region-rank-panel .apps-table tbody td:nth-child(2){order:0;flex:none}
+  .orders-region-rank-panel .apps-table tbody td:nth-child(3){order:0;flex:none;min-width:0;text-align:right}
+  .orders-region-rank-panel .apps-table tbody td:nth-child(4),
+  .orders-region-rank-panel .apps-table tbody td:nth-child(5),
+  .orders-region-rank-panel .apps-table tbody td:nth-child(6){display:table-cell;text-align:right}
+  .orders-region-rank-panel .apps-table tbody td:nth-child(7){order:0;flex:none;padding-left:12px;color:inherit;font-size:inherit}
+  .orders-region-rank-panel .apps-table tbody td:nth-child(7)::before{content:none}
+  .orders-region-rank-panel .apps-table tbody td:nth-child(8){order:0;flex:none;text-align:center}
+  .orders-region-compact-meta{display:none}
+}
+.orders-region-grid.is-map-unavailable{grid-template-columns:minmax(0,1fr)}
+.orders-region-grid.is-map-unavailable .orders-region-rank-panel .apps-table thead{display:table-header-group}
+.orders-region-grid.is-map-unavailable .orders-region-rank-panel .apps-table tbody{display:table-row-group}
+.orders-region-grid.is-map-unavailable .orders-region-rank-panel .apps-table tbody tr{display:table-row;padding:0;border:0;border-bottom:1px solid var(--line-soft)}
+.orders-region-grid.is-map-unavailable .orders-region-rank-panel .apps-table tbody td{display:table-cell;border-bottom:1px solid var(--line-soft);padding:7px 12px}
+.orders-region-grid.is-map-unavailable .orders-region-rank-panel .apps-table tbody td:nth-child(4),
+.orders-region-grid.is-map-unavailable .orders-region-rank-panel .apps-table tbody td:nth-child(5),
+.orders-region-grid.is-map-unavailable .orders-region-rank-panel .apps-table tbody td:nth-child(6){display:table-cell;text-align:right}
+.orders-region-grid.is-map-unavailable .orders-region-rank-panel .apps-table tbody td:nth-child(7){padding-left:12px;color:inherit;font-size:inherit}
+.orders-region-grid.is-map-unavailable .orders-region-rank-panel .apps-table tbody td:nth-child(7)::before{content:none}
+.orders-region-grid.is-map-unavailable .orders-region-compact-meta{display:none}
+.orders-region-grid.is-map-unavailable .orders-region-rank-panel .apps-table-wrap{max-height:none;border:1px solid var(--line-soft);border-radius:10px}
+.orders-region-grid.is-map-unavailable .orders-region-rank-panel .apps-table{min-width:640px}

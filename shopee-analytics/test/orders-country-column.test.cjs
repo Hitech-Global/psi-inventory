@@ -38,6 +38,7 @@ function loadInsights() {
       if (sel === '#ordersRegionMetric' && !nodes.get(sel).value) nodes.get(sel).value = 'orders';
       return nodes.get(sel);
     },
+    querySelectorAll() { return []; },
   };
   const window = { addEventListener() {} };
   const sandbox = { window, document, URLSearchParams, console };
