@@ -1172,11 +1172,17 @@ let shopContentErrors = {};
 
 function mergeShopContent(base, patch) {
   if (!patch || typeof patch !== 'object') return base;
-  const merged = Object.assign({}, base || {}, patch);
-  merged.totals = Object.assign({}, (base && base.totals) || {}, patch.totals || {});
-  // 按服务端声明的 includedFields 合并；旧后端无此字段时退回全量 key 覆盖。
+  // ★ 只把本次分片**声明**要返回的字段合并进来。
+  //   旧实现先把 patch 的所有键整体盖到 base（全量浅拷贝）——
+  //   分片响应里未请求的字段也是空数组（如 affiliate:bills 分片的 affiliateDaily=[]），
+  //   于是后台补齐轻量分片时，把已加载的 affiliateDaily（联盟 GMV 等）抹成空。
+  //   「联盟 GMV / 订单 / 销量全空、结算账单却有数」正是这个时序竞态。
   const fields = Array.isArray(patch.includedFields) && patch.includedFields.length
     ? patch.includedFields : Object.keys(patch);
+  const merged = Object.assign({}, base || {});
+  // totals 由后端按 includedFields 过滤过（每个分片只带自己那张表的条数），
+  // 合并是安全的；键名不在声明里的 totals 不会出现。
+  merged.totals = Object.assign({}, (base && base.totals) || {}, patch.totals || {});
   for (const key of fields) {
     if (Object.prototype.hasOwnProperty.call(patch, key)) merged[key] = patch[key];
   }
