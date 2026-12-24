@@ -1329,6 +1329,7 @@ async function loadShopHealth() {
   const params = new URLSearchParams();
   if (filters.country) params.set('country', filters.country);
   if (filters.brand) params.set('brand', filters.brand);
+  if (filters.shopId) params.set('shop_id', filters.shopId);
   const query = params.toString();
   const data = await json(`/api/shopee-analytics/shop-health${query ? `?${query}` : ''}`);
   lastHealthData = data;

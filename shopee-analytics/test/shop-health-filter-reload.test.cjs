@@ -38,10 +38,12 @@ function run() {
   const loader = app.slice(loaderStart, app.indexOf('\n}', loaderStart));
   assert.ok(loader.includes("params.set('country', filters.country)"), 'the country filter is sent');
   assert.ok(loader.includes("params.set('brand', filters.brand)"), 'the brand filter is sent');
+  assert.ok(loader.includes("params.set('shop_id', filters.shopId)"), 'the selected shop filter is sent');
 
-  // And the endpoint filters shops by the same two fields.
+  // And the endpoint filters shops by the same fields.
   assert.ok(router.includes('req.query.country && row.countryCode !== req.query.country'), 'the health endpoint filters by country');
   assert.ok(router.includes('req.query.brand && row.brandCode !== req.query.brand'), 'the health endpoint filters by brand');
+  assert.ok(router.includes('req.query.shop_id && Number(row.shopId) !== Number(req.query.shop_id)'), 'the health endpoint filters by the selected shop');
 
   console.log('shop-health-filter-reload: ok');
 }
