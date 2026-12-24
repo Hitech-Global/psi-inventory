@@ -5323,6 +5323,7 @@
     [/^可用物流 (\d+) 种$/, "Available logistics: $1 types"],
     [/^尺寸模板 ID (\d+)$/, "Size template ID $1"],
     [/^物流 ID (\d+)$/, "Logistics ID $1"],
+    [/^日均\s+(.+)$/, "Daily avg $1"],
   ];
   // 与 PATTERNS 按顺序一一对应（同一条正则的 pt / es 替换串）。
   const PATTERNS_PT = [
@@ -6053,6 +6054,7 @@
     "Logística disponível: $1 tipos",
     "ID do modelo de tamanho $1",
     "ID de logística $1",
+    "Média diária $1",
   ];
   const PATTERNS_ES = [
     '$1 tiendas autorizadas',
@@ -6782,6 +6784,7 @@
     "Logística disponible: $1 tipos",
     "ID de plantilla de tamaño $1",
     "ID de logística $1",
+    "Media diaria $1",
   ];
 
 
@@ -7103,7 +7106,7 @@
 
   function captureUiState() {
     const value = id => document.getElementById(id)?.value ?? '';
-    const activeView = document.querySelector('.view-tab.active')?.dataset.view || 'overview';
+    const activeView = document.querySelector('.view-tab.active, .side-item.active')?.dataset.view || 'overview';
     const activeAdsType = document.querySelector('.ads-type-tab.active')?.dataset.adsType || 'manual';
     const adStatus = document.querySelector('.ad-status-option.active')?.dataset.adStatus || 'all';
     return {
@@ -7116,17 +7119,92 @@
       startDate: value('startDate'),
       endDate: value('endDate'),
       adGroupImportOpen: !document.getElementById('adGroupImportModal')?.classList.contains('hidden'),
+      openModals: Array.from(document.querySelectorAll('.modal-backdrop:not(.hidden)[id]')).map(el => el.id),
+      scrollX: window.scrollX || 0,
+      scrollY: window.scrollY || 0,
     };
   }
 
+  /** 软重载后恢复用户当时的视图、筛选、弹窗与滚动位置，避免切语言像「被重置」。 */
+  function restoreUiState(state) {
+    if (!state || typeof state !== 'object') return;
+    const makeEvent = type => (typeof Event === 'function' ? new Event(type, { bubbles: true }) : null);
+    const setSelect = (id, val) => {
+      if (val === '' || val == null) return;
+      const el = document.getElementById(id);
+      if (!el || el.value === val) return;
+      el.value = val;
+      const ev = makeEvent('change');
+      if (ev) el.dispatchEvent(ev);
+    };
+    if (state.view && state.view !== 'overview') {
+      const tab = document.querySelector(`.view-tab[data-view="${state.view}"], .side-item[data-view="${state.view}"]`);
+      if (tab && typeof tab.click === 'function') tab.click();
+    }
+    setSelect('countryFilter', state.country);
+    setSelect('brandFilter', state.brand);
+    setSelect('shopSelect', state.shopId);
+    setSelect('startDate', state.startDate);
+    setSelect('endDate', state.endDate);
+    if (Array.isArray(state.openModals)) {
+      for (const id of state.openModals) document.getElementById(id)?.classList.remove('hidden');
+    }
+    const restoreScroll = () => {
+      try { window.scrollTo(state.scrollX || 0, state.scrollY || 0); } catch (_) { /* ignore */ }
+    };
+    if (state.scrollY) {
+      restoreScroll();
+      window.addEventListener('load', () => setTimeout(restoreScroll, 400), { once: true });
+      setTimeout(restoreScroll, 1200);
+    }
+  }
+
+  let softReloadScheduled = false;
+  const EDITABLE_FILTER_IDS = new Set([
+    'countryFilter', 'brandFilter', 'shopSelect', 'startDate', 'endDate',
+    'languageSwitch', 'searchInput', 'keywordFilter',
+  ]);
+  /**
+   * 即时 DOM 翻译只能覆盖已渲染的文本；日期控件、图表、指标标签、动态模板等
+   * 由 JS 在初始化时按当时语言生成的组件，必须重建后才能与「刷新页面」完全一致。
+   * 因此保存当前界面状态后做一次静默软重载：用户无需手动刷新，视图/筛选/弹窗/滚动位置都会还原。
+   */
+  function scheduleSoftReload() {
+    if (softReloadScheduled) return;
+    if (typeof location !== 'object' || typeof location.reload !== 'function') return;
+    if (typeof sessionStorage === 'undefined' || !sessionStorage) return;
+    if (!/^https?:/i.test(String(location.href || ''))) return;
+    // 正在编辑表单且不是筛选控件时，不强制重载，避免丢失未保存草稿
+    const active = document.activeElement;
+    if (active && (active.tagName === 'TEXTAREA' || active.tagName === 'INPUT')) {
+      if (!EDITABLE_FILTER_IDS.has(active.id) && String(active.value || '').trim()) return;
+    }
+    softReloadScheduled = true;
+    try {
+      sessionStorage.setItem(UI_STATE_KEY, JSON.stringify(captureUiState()));
+      if (typeof history === 'object' && history && 'scrollRestoration' in history) history.scrollRestoration = 'manual';
+    } catch (_) { /* ignore */ }
+    setTimeout(() => {
+      try { location.reload(); } catch (_) { /* ignore */ }
+    }, 120);
+  }
+
   function setLocale(next) {
-    if (!SUPPORTED.has(next) || next === locale) return;
+    if (!SUPPORTED.has(next)) return;
+    const changed = next !== locale;
     locale = next;
-    localStorage.setItem(STORAGE_KEY, next);
+    if (changed) localStorage.setItem(STORAGE_KEY, next);
     document.documentElement.lang = LANG_TAGS[locale] || 'zh-CN';
     updateToggle();
     translateTree(document);
     window.dispatchEvent(new CustomEvent('shopee:localechange', { detail: { locale } }));
+    // 同语言再次选择也强制重译整树（若浏览器自动翻译或外部脚本改动过 DOM，可立即恢复）
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => { if (locale === next) translateTree(document); });
+    }
+    setTimeout(() => { if (locale === next) translateTree(document); }, 180);
+    setTimeout(() => { if (locale === next) translateTree(document); }, 650);
+    if (changed) scheduleSoftReload();
   }
 
   function updateToggle() {
@@ -7175,6 +7253,16 @@
 
   function boot() {
     mountToggle();
+    // 语言切换软重载后，还原切换前的视图、筛选、弹窗与滚动位置
+    try {
+      if (typeof sessionStorage !== 'undefined' && sessionStorage) {
+        const raw = sessionStorage.getItem(UI_STATE_KEY);
+        if (raw) {
+          sessionStorage.removeItem(UI_STATE_KEY);
+          restoreUiState(JSON.parse(raw));
+        }
+      }
+    } catch (_) { /* ignore */ }
     translateTree(document);
     // ★ 性能：详情弹窗等一次会插入成百上千节点，原来每条 mutation 都对新增子树做全量遍历，
     //   单次打开要多花几十毫秒，还会和翻译自身写回形成空转。

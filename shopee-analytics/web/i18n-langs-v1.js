@@ -17253,6 +17253,7 @@
     "Logistik tersedia: $1 jenis",
     "ID templat ukuran $1",
     "ID logistik $1",
+    "Rata-rata harian $1",
   ];
   const PAT_TH = [
     '$1 ร้านที่อนุญาตแล้ว',
@@ -17982,6 +17983,7 @@
     "โลจิสติกส์ที่ใช้ได้: $1 ประเภท",
     "ID แม่แบบขนาด $1",
     "ID โลจิสติกส์ $1",
+    "ค่าเฉลี่ยรายวัน $1",
   ];
   const PAT_VI = [
     '$1 Cửa hàng được ủy quyền',
@@ -18711,6 +18713,7 @@
     "Logistics khả dụng: $1 loại",
     "ID mẫu kích thước $1",
     "ID logistics $1",
+    "Trung bình hàng ngày $1",
   ];
   const DICTS = Object.freeze({ en: EN_EXTRA, id: LANG_ID, th: LANG_TH, vi: LANG_VI });
   const PATTERNS = Object.freeze({ id: PAT_ID, th: PAT_TH, vi: PAT_VI });
