@@ -2954,22 +2954,23 @@ function createShopeeAnalyticsRouter({
           ? queryRepository.getAffiliateContentSnapshot({ shopIds: allowed, startDate, endDate })
           : Promise.resolve(null),
         // ★ AMS 其余官方接口的数据：活动表现、开放推广商品、结算账单、平台更新时间。
-        optionalList('listAffiliateUpdateTimes', { shopIds: allowed }),
-        optionalList('listAffiliateCampaignKeyMetrics', { shopIds: allowed, startDate, endDate, limit: limitFor(2000, 5000) }),
-        optionalList('listAffiliateOpenCampaignPerformance', { shopIds: allowed, startDate, endDate, limit: limitFor(2000, 5000) }),
-        optionalList('listAffiliateTargetedCampaignPerformance', { shopIds: allowed, startDate, endDate, limit: limitFor(2000, 5000) }),
-        optionalList('listAffiliateOpenCampaignProducts', { shopIds: allowed }),
-        optionalList('listAffiliateValidationBills', { shopIds: allowed }),
+        typeof queryRepository.listAffiliateUpdateTimes === 'function'
+          ? queryRepository.listAffiliateUpdateTimes({ shopIds: allowed }) : Promise.resolve([]),
+        optionalList('listAffiliateCampaignKeyMetrics', 'affiliateCampaignMetrics', { shopIds: allowed, startDate, endDate, limit: limitFor(2000, 5000) }),
+        optionalList('listAffiliateOpenCampaignPerformance', 'affiliateOpenCampaignPerformance', { shopIds: allowed, startDate, endDate, limit: limitFor(2000, 5000) }),
+        optionalList('listAffiliateTargetedCampaignPerformance', 'affiliateTargetedCampaignPerformance', { shopIds: allowed, startDate, endDate, limit: limitFor(2000, 5000) }),
+        optionalList('listAffiliateOpenCampaignProducts', 'affiliateOpenCampaignProducts', { shopIds: allowed }),
+        optionalList('listAffiliateValidationBills', 'affiliateValidationBills', { shopIds: allowed }),
         // ★ AMS 剩余只读接口：定向活动配置 / 店铺设置 / 商品池 / 达人档案 / 优化建议。
-        optionalList('listAffiliateTargetedCampaigns', { shopIds: allowed }),
-        optionalList('listAffiliateTargetedCampaignItems', { shopIds: allowed, limit: limitFor(5000, 10000) }),
-        optionalList('listAffiliateTargetedCampaignAffiliates', { shopIds: allowed, limit: limitFor(2000, 5000) }),
-        optionalList('listAffiliateShopSettings', { shopIds: allowed }),
-        optionalList('listAffiliateOpenCampaignNotAddedProducts', { shopIds: allowed, limit: limitFor(1000, 3000) }),
-        optionalList('listAffiliateTargetedCampaignAddableProducts', { shopIds: allowed, limit: limitFor(5000, 10000) }),
-        optionalList('listAffiliateProfiles', { shopIds: allowed, limit: limitFor(2000, 5000) }),
-        optionalList('listAffiliateOptimizationSuggestions', { shopIds: allowed, limit: limitFor(2000, 5000) }),
-        optionalList('listAffiliateProductSuggestedRates', { shopIds: allowed, limit: limitFor(5000, 10000) }),
+        optionalList('listAffiliateTargetedCampaigns', 'affiliateTargetedCampaigns', { shopIds: allowed }),
+        optionalList('listAffiliateTargetedCampaignItems', 'affiliateTargetedCampaignItems', { shopIds: allowed, limit: limitFor(5000, 10000) }),
+        optionalList('listAffiliateTargetedCampaignAffiliates', 'affiliateTargetedCampaignAffiliates', { shopIds: allowed, limit: limitFor(2000, 5000) }),
+        optionalList('listAffiliateShopSettings', 'affiliateShopSettings', { shopIds: allowed }),
+        optionalList('listAffiliateOpenCampaignNotAddedProducts', 'affiliateOpenCampaignNotAddedProducts', { shopIds: allowed, limit: limitFor(1000, 3000) }),
+        optionalList('listAffiliateTargetedCampaignAddableProducts', 'affiliateTargetedCampaignAddableProducts', { shopIds: allowed, limit: limitFor(5000, 10000) }),
+        optionalList('listAffiliateProfiles', 'affiliateAffiliateProfiles', { shopIds: allowed, limit: limitFor(2000, 5000) }),
+        optionalList('listAffiliateOptimizationSuggestions', 'affiliateOptimizationSuggestions', { shopIds: allowed, limit: limitFor(2000, 5000) }),
+        optionalList('listAffiliateProductSuggestedRates', 'affiliateProductSuggestedRates', { shopIds: allowed, limit: limitFor(5000, 10000) }),
       ]);
       const byId = new Map(shops.map(row => [Number(row.shopId), row]));
       const totalOf = rows => (rows && Number.isFinite(rows.total) ? rows.total : (rows ? rows.length : 0));

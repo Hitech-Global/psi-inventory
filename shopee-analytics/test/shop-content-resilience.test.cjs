@@ -39,6 +39,9 @@ assert(routerSource.includes("['video', 'live', 'affiliate'].includes(sectionPar
 assert(routerSource.includes('videoWanted ?'), 'video datasets must be skippable');
 assert(routerSource.includes('liveWanted ?'), 'live datasets must be skippable');
 assert(routerSource.includes('wants('), 'affiliate datasets must be requested only when needed');
+const optionalCalls = [...routerSource.matchAll(/optionalList\('([^']+)', '([^']+)', \{/g)];
+assert.equal(optionalCalls.length, 14, 'every optionalList call must pass its response field name');
+assert(!/optionalList\('listAffiliate\w+', \{/.test(routerSource), 'optionalList must never omit the field name');
 assert(routerSource.includes('includedFields'), 'the response must declare which fields were loaded');
 assert(routerSource.includes('payload.totals = Object.fromEntries'), 'totals must be scoped to loaded fields');
 
