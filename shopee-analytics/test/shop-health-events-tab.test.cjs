@@ -64,8 +64,8 @@ test('ERP 页不再有事件表，只留去健康页的跳转入口', () => {
   assert.ok(!erpView.includes('id="erpEventFilter"'), 'ERP 页还留着事件筛选');
   assert.ok(erpView.includes('id="erpEventsMovedPanel"'), 'ERP 页缺少事件迁移说明');
   assert.match(erpView, /data-erp-target="health"[^>]*data-erp-health-tab="events"|data-erp-health-tab="events"[^>]*data-erp-target="health"/);
-  // 退货 / 券 / 折扣三张表仍在 ERP 页
-  for (const id of ['erpReturnRows', 'erpVoucherRows', 'erpDiscountRows']) {
+  // 退货退款已迁移到订单页；ERP 仅保留券 / 折扣两张表
+  for (const id of ['erpVoucherRows', 'erpDiscountRows']) {
     assert.ok(erpView.includes(`id="${id}"`), `ERP 页缺少 #${id}`);
   }
 });
@@ -77,8 +77,8 @@ test('能力项跳转：事件类指向健康页事件页签并带类型', () =>
   assert.match(app, /'late-orders': \{ view: 'health', healthTab: 'events', eventKind: 'late_order' \}/);
   assert.match(app, /'metric-source': \{ view: 'health', healthTab: 'events', eventKind: 'metric_source' \}/);
   assert.match(app, /data-erp-health-tab="\$\{target\.healthTab\}"/);
-  // ERP 页刷新时只读三张明细，不再拉事件
-  assert.match(app, /const ERP_DETAIL_SECTIONS = \['returns', 'vouchers', 'discounts'\];/);
+  // ERP 页刷新时只读券 / 折扣明细，不再拉退货或事件
+  assert.match(app, /const ERP_DETAIL_SECTIONS = \['vouchers', 'discounts'\];/);
 });
 
 test('事件表在健康页的上下文来自 /shop-health，导出提示写到健康页', () => {

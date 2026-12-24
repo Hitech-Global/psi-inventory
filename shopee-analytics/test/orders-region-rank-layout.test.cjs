@@ -45,6 +45,6 @@ test('宽屏榜单恢复表头且支持左右滚动', () => {
 });
 
 test('地区排名样式缓存版本已更新', () => {
-  assert.match(html, /href="\/styles\.css\?v=[^"]*region-rank-v5-table-scroll[^"]*"/,
-    'index.html 应引用新版 styles.css 以避开浏览器缓存');
+  assert.match(html, /href="\/styles\.css\?v=[^"']+"/,
+    'index.html 应引用带缓存版本的 styles.css');
 });

@@ -361,8 +361,8 @@ test('ERP 页：分页接口、时区日期、导出、可访问性', () => {
   const css = fs.readFileSync(path.join(root, 'web/styles.css'), 'utf8');
 
   assert.match(app, /erp-capability\/details\?/);
-  for (const section of ['returns', 'vouchers', 'discounts', 'events']) {
-    assert.ok(html.includes(`data-erp-section="${section}"`), `缺少四张明细表的分页控件 ${section}`);
+  for (const section of ['vouchers', 'discounts']) {
+    assert.ok(html.includes(`data-erp-section="${section}"`), `缺少 ERP 明细表的分页控件 ${section}`);
   }
   assert.match(app, /function erpDate\(seconds, timeZone\)/);
   assert.match(app, /new Intl\.DateTimeFormat\('en-CA', \{\s*timeZone/);
@@ -388,6 +388,6 @@ test('三份副本都带 erp-detail-query 与明细分页接口', () => {
     const app = fs.readFileSync(path.join(copy.root, 'web/app.js'), 'utf8');
     assert.match(app, /erp-capability\/details\?/, `${copy.name}: 页面未走明细接口`);
     const html = fs.readFileSync(path.join(copy.root, 'web/index.html'), 'utf8');
-    assert.ok(html.includes('id="erpReturnSearch"'), `${copy.name}: 缺少退货搜索框`);
+    assert.ok(html.includes('id="erpVoucherRows"'), `${copy.name}: 缺少优惠券明细表`);
   }
 });

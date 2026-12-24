@@ -3,6 +3,14 @@
 // 以及英文补全（EXACT 表未覆盖的词条）。以中文原文为键。请勿手工编辑，重新运行 build 脚本。
 (() => {
   const EN_EXTRA = new Map([
+    ['0 需关注', '0 need attention'],
+    ['0 组', '0 groups'],
+    ['0 店', '0 shops'],
+    ['3 天', '3 days'],
+    ['7 天', '7 days'],
+    ['14 天', '14 days'],
+    ['30 天', '30 days'],
+    ['颜色越深订单越多 · 悬停查看摘要，点击固定详情', 'Darker colors indicate more orders · Hover for a summary, click to pin details'],
     ['按 TikTok 官方口径分别展示：订单实付、货款小计、结算收入三者互不推导，各占一行，不做合计。', 'Shown by TikTok official calibers: order payment, item subtotal and settled revenue are not derived from one another, so each takes its own row and is never summed.'],
     ['直播与视频', 'Livestream & Video'],
     ['商品与订单', 'Products & Orders'],
