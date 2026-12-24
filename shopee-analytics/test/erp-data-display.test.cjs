@@ -159,3 +159,28 @@ test('优惠券与折扣查询映射平台原值', async () => {
   assert.equal(discounts[0].skuCount, 61);
   assert.equal(discounts[0].sample[0].promotionPrice, 2139);
 });
+
+test('ERP 优惠券 / 折扣明细表有明确列宽并允许折行，避免文字溢出重叠', () => {
+  const html = readCopy(copies[0], 'web/index.html');
+  const app = readCopy(copies[0], 'web/app.js');
+  const css = readCopy(copies[0], 'web/styles.css');
+  // ★ 两张 ERP 明细表带专用类：不再跟着 .apps-table 把列宽平均切开
+  assert.match(html, /<table class="apps-table erp-detail-table erp-vouchers-table">/, '优惠券表缺少明细表类');
+  assert.match(html, /<table class="apps-table erp-detail-table erp-discounts-table">/, '折扣活动表缺少明细表类');
+  assert.match(css, /\.erp-detail-table\{table-layout:fixed;min-width:1160px\}/, '明细表需要固定布局与最小宽度');
+  assert.match(css, /\.erp-detail-table tbody td\{[^}]*white-space:normal/, '明细表单元格要允许换行');
+  for (let i = 1; i <= 9; i += 1) {
+    assert.match(
+      css,
+      new RegExp(`\\.erp-vouchers-table thead th:nth-child\\(${i}\\)\\{width:[0-9.]+%\\}`),
+      `优惠券表缺少第 ${i} 列列宽`,
+    );
+  }
+  // ★ 有效期拆成「开始 / 结束 / 状态」三行，不再一条长日期溢出到「发放 / 已用」列
+  assert.match(app, /erp-period/, '优惠券有效期应拆行显示');
+  assert.match(app, /validityStart/, '有效期开始日期应单独变量渲染');
+  assert.match(app, /validityEnd/, '有效期结束日期应单独变量渲染');
+  // ★ 展开的商品清单改为浮层，不受「适用商品」窄列宽度限制
+  assert.match(css, /\.erp-detail-table \.erp-items-panel\{[^}]*position:absolute/, '商品明细面板应脱离窄列宽度');
+  assert.match(app, /erp-expand-wrap/, '展开按钮应包在定位容器内');
+});

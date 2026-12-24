@@ -2346,20 +2346,23 @@ function renderErpVouchers(data) {
     const rowState = voucher.state || erpVoucherState(voucher, now);
     const stateLabel = { ongoing: '进行中', upcoming: '未开始', ended: '已结束' }[rowState] || rowState;
     const tone = rowState === 'ongoing' ? 'good' : rowState === 'ended' ? 'muted' : '';
-    const validity = `${erpDate(voucher.startTime, timezone)} ~ ${erpDate(voucher.endTime, timezone)}`;
+    const validityStart = erpDate(voucher.startTime, timezone);
+    const validityEnd = erpDate(voucher.endTime, timezone);
     const quota = voucher.usageQuantity === null || voucher.usageQuantity === undefined
       ? '不限量' : erpNumber(voucher.usageQuantity, 0);
+    // ★ 有效期拆成「开始 ~ / 结束」两行 + 状态独立一行：
+    //   单行日期在固定列宽下会溢出到「发放 / 已用」列，和发放数字叠在一起。
     return `<tr>
       <td>${ctx.country(voucher.shopId)}</td>
       <td><span class="apps-app">${escapeHtml(ctx.name(voucher.shopId))}<small>#${escapeHtml(voucher.shopId)}</small></span></td>
-      <td><span class="erp-cell-stack">${escapeHtml(typeLabel)}<small>${escapeHtml(rewardLabel)}</small>${adminTag}</span></td>
-      <td><span class="erp-cell-stack"><strong>${escapeHtml(voucher.voucherName || '（未命名）')}</strong><small>${escapeHtml(voucher.voucherCode || `#${voucher.voucherId}`)}</small></span></td>
+      <td><span class="erp-cell-stack erp-voucher-type"><span>${escapeHtml(typeLabel)}</span><small>${escapeHtml(rewardLabel)}</small>${adminTag}</span></td>
+      <td><span class="erp-cell-stack"><strong>${escapeHtml(voucher.voucherName || '（未命名）')}</strong><small class="erp-voucher-code">${escapeHtml(voucher.voucherCode || `#${voucher.voucherId}`)}</small></span></td>
       <td><span class="erp-cell-stack"><strong>${face}</strong></span></td>
       <td><span class="erp-cell-stack"><span>${escapeHtml(minBasket)}</span>${cap ? `<small>${escapeHtml(cap)}</small>` : ''}</span></td>
-      <td><span class="erp-cell-stack"><span>${escapeHtml(validity)}</span><span class="erp-pill ${tone}">${escapeHtml(stateLabel)}</span></span></td>
+      <td><span class="erp-cell-stack erp-period"><span>${escapeHtml(validityStart)} ~</span><span>${escapeHtml(validityEnd)}</span><span class="erp-pill ${tone}">${escapeHtml(stateLabel)}</span></span></td>
       <td><span class="erp-cell-stack"><span>发放 ${escapeHtml(quota)}</span><small>已用 ${escapeHtml(erpNumber(voucher.currentUsage || 0, 0))}</small></span></td>
       <td>${voucher.itemCount
-        ? `<button type="button" class="erp-expand-btn" aria-expanded="false" data-erp-kind="voucher" data-erp-shop="${escapeHtml(voucher.shopId)}" data-erp-id="${escapeHtml(voucher.voucherId)}" data-erp-label="展开 ${escapeHtml(erpNumber(voucher.itemCount, 0))} 个商品">展开 ${escapeHtml(erpNumber(voucher.itemCount, 0))} 个商品</button><div class="erp-items-panel" hidden></div>`
+        ? `<span class="erp-expand-wrap"><button type="button" class="erp-expand-btn" aria-expanded="false" data-erp-kind="voucher" data-erp-shop="${escapeHtml(voucher.shopId)}" data-erp-id="${escapeHtml(voucher.voucherId)}" data-erp-label="展开 ${escapeHtml(erpNumber(voucher.itemCount, 0))} 个商品">展开 ${escapeHtml(erpNumber(voucher.itemCount, 0))} 个商品</button><div class="erp-items-panel" hidden></div></span>`
         : '<span class="apps-note-detail">全店通用</span>'}</td>
     </tr>`;
   }).join('') || erpSectionPlaceholder(data, ids.colspan, ids.empty);
@@ -2409,7 +2412,7 @@ function renderErpDiscounts(data) {
       <td><span class="erp-pill ${tone}">${escapeHtml(statusLabel)}</span></td>
       <td><span class="erp-cell-stack"><span>${escapeHtml(erpDate(discount.startTime, timezone))} ~</span><span>${escapeHtml(erpDate(discount.endTime, timezone))}</span></span></td>
       <td><span class="erp-cell-stack"><span>${escapeHtml(erpNumber(discount.itemCount || 0, 0))} 行</span><small>${escapeHtml(erpNumber(discount.skuCount || 0, 0))} 个商品</small>${discount.itemCount
-        ? `<button type="button" class="erp-expand-btn" aria-expanded="false" data-erp-kind="discount" data-erp-shop="${escapeHtml(discount.shopId)}" data-erp-id="${escapeHtml(discount.discountId)}" data-erp-label="展开全部明细">展开全部明细</button><div class="erp-items-panel" hidden></div>`
+        ? `<span class="erp-expand-wrap"><button type="button" class="erp-expand-btn" aria-expanded="false" data-erp-kind="discount" data-erp-shop="${escapeHtml(discount.shopId)}" data-erp-id="${escapeHtml(discount.discountId)}" data-erp-label="展开全部明细">展开全部明细</button><div class="erp-items-panel" hidden></div></span>`
         : ''}</span></td>
       <td>${sampleHtml}</td>
     </tr>`;

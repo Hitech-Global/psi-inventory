@@ -4099,6 +4099,64 @@ body[data-density="comfortable"] .view-section .panel{margin-bottom:14px}
 #view-erp [role="tabpanel"]>.panel:last-child{margin-bottom:0}
 #view-erp .apps-table-wrap{max-height:min(58vh,560px)}
 @media(max-width:1100px){#view-erp .erp-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* ── ERP 明细表（优惠券 / 折扣活动）────────────────────────────
+   ★ 之前直接套用 .apps-table 的 table-layout:fixed 却没声明任何列宽，
+     固定布局把 9 列平均切开；tbody td 又继承全局 nowrap，
+     券名 / 有效期直接溢出到邻列，和「面额」「发放 / 已用」叠在一起。
+   ★ 现在按内容分配列宽（合计 100%），允许单元格内折行；
+     容器窄于 min-width 时交给 .apps-table-wrap 横向滚动，不再互相压字。 */
+.erp-detail-table{table-layout:fixed;min-width:1160px}
+.erp-detail-table thead th{vertical-align:middle;white-space:normal;line-height:1.4}
+.erp-detail-table thead th .erp-sort-btn{white-space:normal;text-align:left}
+.erp-detail-table tbody td{
+  white-space:normal;vertical-align:top;
+  overflow-wrap:anywhere;word-break:break-word;
+  padding:10px 12px;line-height:1.5;
+}
+.erp-detail-table .erp-cell-stack{min-width:0;gap:3px;align-items:flex-start}
+.erp-detail-table .erp-cell-stack>*{max-width:100%}
+.erp-detail-table .erp-cell-stack>span,
+.erp-detail-table .erp-cell-stack>small,
+.erp-detail-table .erp-cell-stack>strong{max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere}
+.erp-detail-table .erp-cell-stack>.bound-tag{align-self:flex-start;max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left}
+.erp-detail-table .erp-pill{align-self:flex-start;white-space:nowrap}
+.erp-detail-table .apps-app{display:block;width:auto;min-width:0;white-space:normal}
+.erp-detail-table .apps-app small{white-space:nowrap;margin-top:2px}
+.erp-detail-table .orders-country-tag{white-space:normal;flex-wrap:wrap;row-gap:1px;max-width:100%}
+.erp-detail-table .erp-voucher-code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:0;overflow-wrap:anywhere;word-break:break-all}
+.erp-detail-table .erp-period>span:first-child,
+.erp-detail-table .erp-period>span:nth-child(2){font-variant-numeric:tabular-nums;white-space:nowrap}
+.erp-detail-table .erp-expand-wrap{position:relative;display:inline-block;max-width:100%}
+.erp-detail-table .erp-expand-btn{max-width:100%;white-space:normal;line-height:1.4;text-align:left}
+/* 展开后的商品清单浮在表格之上，不再被压进 100px 的窄列里逐字折行 */
+.erp-detail-table .erp-items-panel{
+  position:absolute;top:calc(100% + 4px);right:0;z-index:6;
+  width:340px;max-width:min(340px,80vw);margin:0;padding:8px;
+  background:#fff;border:1px solid #e4e7ec;border-radius:10px;
+  box-shadow:0 12px 28px rgba(16,24,40,.16);
+  text-align:left;
+}
+.erp-detail-table .erp-items-panel .erp-item-list{max-height:240px}
+/* 优惠券 9 列：国家 9.5 + 店铺 12 + 类型 8 + 券名/券码 21 + 面额 8.5
+   + 门槛 9 + 有效期 13 + 发放/已用 8 + 适用商品 11 = 100% */
+.erp-vouchers-table thead th:nth-child(1){width:9.5%}
+.erp-vouchers-table thead th:nth-child(2){width:12%}
+.erp-vouchers-table thead th:nth-child(3){width:8%}
+.erp-vouchers-table thead th:nth-child(4){width:21%}
+.erp-vouchers-table thead th:nth-child(5){width:8.5%}
+.erp-vouchers-table thead th:nth-child(6){width:9%}
+.erp-vouchers-table thead th:nth-child(7){width:13%}
+.erp-vouchers-table thead th:nth-child(8){width:8%}
+.erp-vouchers-table thead th:nth-child(9){width:11%}
+/* 折扣活动 7 列：示例明细给足宽度，并限制过高行 */
+.erp-discounts-table thead th:nth-child(1){width:8%}
+.erp-discounts-table thead th:nth-child(2){width:14%}
+.erp-discounts-table thead th:nth-child(3){width:15%}
+.erp-discounts-table thead th:nth-child(4){width:8%}
+.erp-discounts-table thead th:nth-child(5){width:10.5%}
+.erp-discounts-table thead th:nth-child(6){width:10.5%}
+.erp-discounts-table thead th:nth-child(7){width:34%}
+.erp-discounts-table .erp-return-items{max-height:176px;overflow:auto;padding-right:4px}
 
 /* ★ ERP 数据页：筛选条 / 分页 / 排序表头 / 提示条 / 联动按钮 / 原因展开 */
 .erp-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}
