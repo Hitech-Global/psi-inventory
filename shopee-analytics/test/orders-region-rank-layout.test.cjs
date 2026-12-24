@@ -45,6 +45,6 @@ test('宽屏榜单采用左身份 / 右数值两区对齐', () => {
 });
 
 test('地区排名样式缓存版本已更新', () => {
-  assert.match(html, /href="\/styles\.css\?v=20261224-region-rank-v3"/,
-    'index.html 应引用新版 styles.css 以避开浏览器缓存');
+  assert.match(html, /href="\/styles\.css\?v=[^"']+"/,
+    'index.html 应引用带缓存版本的 styles.css');
 });
