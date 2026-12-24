@@ -2885,15 +2885,44 @@ function createShopeeAnalyticsRouter({
       const requested = Number(req.query.limit) > 0 ? Number(req.query.limit) : 0;
       const limitFor = (fallback, cap) => Math.min(requested || fallback, cap);
       // ★ 整包（联盟营销上万行）近 10MB：隧道一抖，响应在半路被截断，整页就空白。
-      //   允许按当前页签只取需要的数据集（section=video|live|affiliate）；
+      //   支持按当前页签 / 联盟子页签精确取数：
+      //     section=video | live | affiliate | affiliate:<subtab>
       //   不传或未知值仍返回全量，保持对旧调用方的兼容。
-      const sectionRaw = String(req.query.section || '').trim().toLowerCase();
-      const section = ['video', 'live', 'affiliate'].includes(sectionRaw) ? sectionRaw : '';
+      const AFFILIATE_SUBTAB_FIELDS = {
+        overview: ['affiliateDaily', 'affiliateCampaignMetrics', 'affiliateContentSnapshot'],
+        partners: ['affiliatePartners', 'affiliateAffiliateProfiles'],
+        contents: ['affiliateContent'],
+        conversions: ['affiliateConversions'],
+        open: ['affiliateOpenCampaignPerformance', 'affiliateOpenCampaignProducts',
+          'affiliateOpenCampaignNotAddedProducts', 'affiliateShopSettings'],
+        targeted: ['affiliateTargetedCampaigns', 'affiliateTargetedCampaignItems',
+          'affiliateTargetedCampaignAffiliates', 'affiliateTargetedCampaignPerformance',
+          'affiliateTargetedCampaignAddableProducts'],
+        optimization: ['affiliateOptimizationSuggestions', 'affiliateProductSuggestedRates'],
+        bills: ['affiliateValidationBills'],
+      };
+      const ALL_AFFILIATE_FIELDS = Array.from(new Set(
+        Object.values(AFFILIATE_SUBTAB_FIELDS).reduce((acc, list) => acc.concat(list), [])
+      ));
+      const sectionParts = String(req.query.section || '').trim().toLowerCase().split(':');
+      const section = ['video', 'live', 'affiliate'].includes(sectionParts[0]) ? sectionParts[0] : '';
+      const affiliateSubtab = section === 'affiliate' && AFFILIATE_SUBTAB_FIELDS[sectionParts[1]]
+        ? sectionParts[1] : '';
       const videoWanted = !section || section === 'video';
       const liveWanted = !section || section === 'live';
-      const affiliateWanted = !section || section === 'affiliate';
+      const affiliateFields = section === 'affiliate'
+        ? (affiliateSubtab ? AFFILIATE_SUBTAB_FIELDS[affiliateSubtab] : ALL_AFFILIATE_FIELDS)
+        : (!section ? ALL_AFFILIATE_FIELDS : []);
+      const wants = field => affiliateFields.includes(field);
+      // 本次响应实际载入的字段；前端按它做增量合并，避免空数组抹掉别处已加载的数据。
+      const includedFields = [
+        'shops', 'coverage', 'affiliateUpdateTimes',
+        ...(videoWanted ? ['videos', 'videoDaily'] : []),
+        ...(liveWanted ? ['sessions', 'shopLivestreamDaily'] : []),
+        ...affiliateFields,
+      ];
       // ★ 每张表的条数上限给足，页面在前端翻页；真不够时接口会带回 total 让页面明说被截断。
-      const optionalList = (method, args) => (!affiliateWanted || typeof queryRepository[method] !== 'function'
+      const optionalList = (method, field, args) => (!wants(field) || typeof queryRepository[method] !== 'function'
         ? Promise.resolve([])
         : queryRepository[method](args));
       const [videos, videoDaily, sessions, shopLivestreamDaily, affiliateDaily,
@@ -2907,13 +2936,13 @@ function createShopeeAnalyticsRouter({
         videoWanted ? queryRepository.listVideoDaily({ shopIds: allowed, limit: limitFor(1000, 3000), startDate, endDate }) : Promise.resolve([]),
         liveWanted ? queryRepository.listLivestreamSessions({ shopIds: allowed, limit: limitFor(1000, 3000), startDate, endDate }) : Promise.resolve([]),
         liveWanted ? queryRepository.listShopLivestreamDaily({ shopIds: allowed, limit: limitFor(1000, 3000), startDate, endDate }) : Promise.resolve([]),
-        affiliateWanted ? queryRepository.listAffiliateDaily({ shopIds: allowed, limit: limitFor(2000, 5000), startDate, endDate }) : Promise.resolve([]),
+        wants('affiliateDaily') ? queryRepository.listAffiliateDaily({ shopIds: allowed, limit: limitFor(2000, 5000), startDate, endDate }) : Promise.resolve([]),
         // ★ 联盟营销的逐条明细：每条内容、每个达人各一张。
-        affiliateWanted ? queryRepository.listAffiliateContent({ shopIds: allowed, limit: limitFor(2000, 5000), startDate, endDate }) : Promise.resolve([]),
-        affiliateWanted ? queryRepository.listAffiliatePartners({ shopIds: allowed, limit: limitFor(5000, 10000), startDate, endDate }) : Promise.resolve([]),
+        wants('affiliateContent') ? queryRepository.listAffiliateContent({ shopIds: allowed, limit: limitFor(2000, 5000), startDate, endDate }) : Promise.resolve([]),
+        wants('affiliatePartners') ? queryRepository.listAffiliatePartners({ shopIds: allowed, limit: limitFor(5000, 10000), startDate, endDate }) : Promise.resolve([]),
         // ★ 联盟营销订单级转化明细：先带第一页（20 笔），更多页 / 搜索走
         //   /shop-content/affiliate-conversions 服务端分页接口。
-        !affiliateWanted ? Promise.resolve({ rows: [], total: 0 })
+        !wants('affiliateConversions') ? Promise.resolve({ rows: [], total: 0 })
           : typeof queryRepository.listAffiliateConversions === 'function'
             ? queryRepository.listAffiliateConversions({ shopIds: allowed, startDate, endDate, limit: 20, offset: 0 })
             : Promise.resolve({ rows: [], total: 0 }),
@@ -2921,7 +2950,7 @@ function createShopeeAnalyticsRouter({
         queryRepository.getShopContentCoverage({ shopIds: allowed }),
         // ★ 内容播放的去重口径：同一条内容的 views 跨天是同一个快照，
         //   按天相加会重复计，所以由库里按内容取最新一天再合计。
-        affiliateWanted && typeof queryRepository.getAffiliateContentSnapshot === 'function'
+        wants('affiliateContentSnapshot') && typeof queryRepository.getAffiliateContentSnapshot === 'function'
           ? queryRepository.getAffiliateContentSnapshot({ shopIds: allowed, startDate, endDate })
           : Promise.resolve(null),
         // ★ AMS 其余官方接口的数据：活动表现、开放推广商品、结算账单、平台更新时间。
@@ -3011,6 +3040,9 @@ function createShopeeAnalyticsRouter({
         affiliatePartners: withShop(affiliatePartners),
         // ★ 库里的真实总条数；列表条数 < total 就说明这次只载入了最近的一部分，
         //   页面要把它说出来，不能让读者把截断后的条数当成全部。
+        section: section || 'all',
+        affiliateSubtab: affiliateSubtab || null,
+        includedFields,
         totals: {
           videos: totalOf(videos),
           videoDaily: totalOf(videoDaily),
@@ -3038,6 +3070,12 @@ function createShopeeAnalyticsRouter({
         dateRange: { startDate, endDate },
         coverage,
       };
+      // 分片响应只带本次实际载入表的 totals，方便前端安全合并。
+      if (section) {
+        payload.totals = Object.fromEntries(
+          Object.entries(payload.totals).filter(([key]) => includedFields.includes(key))
+        );
+      }
       res.json(attachShopContentCny(payload, await rateMapForOrders()));
     } catch (error) { next(error); }
   });

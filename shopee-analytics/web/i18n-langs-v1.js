@@ -1518,6 +1518,8 @@
     ['请选择店铺与日期范围', 'Please select a store and date range'],
     ['店铺级广告分析入口。', 'Store-level advertising analysis portal.'],
     ['这一段数据读取失败 —— 稍后重试。', 'Failed to read this section of data - try again later.'],
+    ['数据读取失败（网络波动），已显示的内容不受影响。', 'Failed to load (network fluctuation). Data already displayed is unaffected.'],
+    ['重试读取', 'Retry loading'],
     ['商品级活动', 'Item level activities'],
     ['归不了因的店内广告', 'Unreasonable in-store advertising'],
     ['口径：', 'caliber:'],

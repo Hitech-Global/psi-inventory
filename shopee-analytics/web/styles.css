@@ -3656,6 +3656,15 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
   animation:content-spin .7s linear infinite;
 }
 @keyframes content-spin{to{transform:rotate(360deg)}}
+/* 内容页分片读取失败提示：只提示失败的子集，已显示的数据不清除 */
+.shop-content-error-banner{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  margin:0 0 12px;padding:10px 14px;border-radius:10px;
+  border:1px solid rgba(217,119,6,.35);background:rgba(217,119,6,.10);color:var(--text-primary,#222);
+  font-size:13px;line-height:1.5;
+}
+.shop-content-error-banner .ghost{flex:none}
+
 #view-content .content-pager .page-size-host{display:inline-flex;align-items:center}
 
 /* ── 订单页汇总卡（ordersSummary）─────────────────────────────────

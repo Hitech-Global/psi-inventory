@@ -89,18 +89,15 @@ test('接口：/shop-content 只读启用店铺、接受日期范围、回传 to
   assert.ok(route.includes('dateRange: { startDate, endDate }'));
 });
 
-test('应用：loadShopContent 带上日期、连点只认最后一次、失败覆盖 7 张表', () => {
-  const fn = app.match(/async function loadShopContent\(\) \{[\s\S]*?\n\}/)[0];
+test('应用：loadShopContent 带上日期、连点只认最后一次、分片失败有明确提示', () => {
+  const fn = app.match(/async function loadShopContent\([^)]*\) \{[\s\S]*?\n\}/)[0];
   assert.match(fn, /if \(filters\.startDate\) params\.set\('start_date', filters\.startDate\)/);
   assert.match(fn, /if \(filters\.endDate\) params\.set\('end_date', filters\.endDate\)/);
   assert.ok(fn.includes('shopContentRequestSeq'), '要有请求序号防止旧响应覆盖新数据');
-  assert.ok(fn.includes("classList.add('is-loading')"), '刷新时要有加载态');
-  const catchMatches = [...app.matchAll(/else if \(state\.view === 'content'\) \{[\s\S]*?\n    \}/g)].map(m => m[0]);
-  const catchBlock = catchMatches.find(block => block.includes('读取失败')) || '';
-  assert.ok(catchBlock, '找不到内容页的错误分支');
-  for (const id of ['contentVideoBody', 'contentDailyBody', 'contentSessionBody', 'contentLiveBody', 'contentAffiliateBody', 'contentAffiliatePartnerBody', 'contentAffiliateContentBody']) {
-    assert.ok(catchBlock.includes(id), `出错时 ${id} 也要报错`);
-  }
+  assert.ok(fn.includes('setShopContentLoading(true)'), '刷新时要有加载态');
+  assert.ok(app.includes('function updateShopContentErrorBanner('), '分片失败要有明确提示');
+  assert.ok(app.includes('shopContentErrors'), '要记录失败分片');
+  assert.ok(app.includes('重试读取'), '失败提示要带重试入口');
 });
 
 test('页面：控件齐全（筛选/每张表分页/页签可访问性）', () => {

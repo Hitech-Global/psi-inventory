@@ -121,7 +121,7 @@ test('页面：金额口径切换器挂进 FxUi，并随口径变化重绘', () 
 });
 
 test('应用：这一页跟随顶部「店铺」框（shop_id）', () => {
-  const fn = app.match(/async function loadShopContent\(\) \{[\s\S]*?\n\}/);
+  const fn = app.match(/async function loadShopContent\([^)]*\) \{[\s\S]*?\n\}/);
   assert.ok(fn, '缺少 loadShopContent');
   assert.match(fn[0], /if \(filters\.shopId\) params\.set\('shop_id', filters\.shopId\)/);
 });

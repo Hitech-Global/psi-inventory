@@ -3365,6 +3365,11 @@
     activeAffiliateSubtab = subtab;
     rememberAffiliateSubtab(subtab);
     applyAffiliateSubtab();
+    // 让页面按需补拉该子页签的数据（已加载过则跳过），避免一次拉整包近 10MB。
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function'
+      && typeof CustomEvent === 'function') {
+      window.dispatchEvent(new CustomEvent('shopcontent:subtabchange', { detail: { subtab } }));
+    }
     return activeAffiliateSubtab;
   }
 
@@ -3752,6 +3757,7 @@
 
   window.ShopeeShopContent = { render, exportCsv, switchTab, openPartnerHistory, closePartnerHistory };
   window.ShopeeShopContent.currentTab = () => activeTab;
+  window.ShopeeShopContent.currentAffiliateSubtab = () => activeAffiliateSubtab;
   window.ShopeeShopContent.loadConversions = loadConversions;
   window.ShopeeShopContent.loadValidationReport = loadValidationReport;
   window.ShopeeShopContent.openValidationReport = openValidationReport;

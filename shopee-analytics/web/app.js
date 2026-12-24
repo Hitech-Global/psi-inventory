@@ -1099,7 +1099,75 @@ async function loadOrders() {
 }
 
 let shopContentRequestSeq = 0;
-async function loadShopContent() {
+// ★ 内容页按页签 / 联盟子页签分片取数：整包近 10MB，隧道一抖就被截断，
+//   页面于是把「没收到数据」渲染成 0 / 空态。这里按可见区域拆开请求，
+//   每片成功就增量合并渲染；某片失败不清空别的片，并给出明确重试入口。
+const SHOP_CONTENT_SECTIONS = [
+  'video', 'live',
+  'affiliate:overview', 'affiliate:partners', 'affiliate:contents', 'affiliate:conversions',
+  'affiliate:open', 'affiliate:targeted', 'affiliate:optimization', 'affiliate:bills',
+];
+let shopContentCache = null;
+let shopContentLoadedSections = new Set();
+let shopContentErrors = {};
+
+function mergeShopContent(base, patch) {
+  if (!patch || typeof patch !== 'object') return base;
+  const merged = Object.assign({}, base || {}, patch);
+  merged.totals = Object.assign({}, (base && base.totals) || {}, patch.totals || {});
+  // 按服务端声明的 includedFields 合并；旧后端无此字段时退回全量 key 覆盖。
+  const fields = Array.isArray(patch.includedFields) && patch.includedFields.length
+    ? patch.includedFields : Object.keys(patch);
+  for (const key of fields) {
+    if (Object.prototype.hasOwnProperty.call(patch, key)) merged[key] = patch[key];
+  }
+  return merged;
+}
+
+function setShopContentLoading(loading) {
+  const btn = $('#contentRefreshBtn');
+  if (!btn) return;
+  btn.disabled = Boolean(loading);
+  btn.classList.toggle('is-loading', Boolean(loading));
+  if (loading) btn.setAttribute('aria-busy', 'true');
+  else btn.removeAttribute('aria-busy');
+}
+
+function updateShopContentErrorBanner() {
+  const view = $('#view-content');
+  if (!view || typeof document.createElement !== 'function') return;
+  let banner = view.querySelector('#shopContentErrorBanner');
+  const failed = Object.keys(shopContentErrors);
+  if (!failed.length) {
+    if (banner) banner.remove();
+    return;
+  }
+  if (!banner) {
+    banner = document.createElement('div');
+    banner.id = 'shopContentErrorBanner';
+    banner.className = 'shop-content-error-banner';
+    banner.setAttribute('role', 'alert');
+    banner.setAttribute('data-i18n-skip', '');
+    view.insertBefore(banner, view.firstChild);
+  }
+  banner.textContent = '';
+  const label = document.createElement('span');
+  const labelMap = { video: '短视频', live: '直播', affiliate: '联盟营销' };
+  const names = failed.map(key => labelMap[key.split(':')[0]] || key.split(':')[0]);
+  label.textContent = `${names.join('、')}：`;
+  const message = document.createElement('span');
+  message.textContent = '数据读取失败（网络波动），已显示的内容不受影响。';
+  const retry = document.createElement('button');
+  retry.type = 'button';
+  retry.className = 'ghost';
+  retry.textContent = '重试读取';
+  retry.addEventListener('click', () => loadShopContent({ sections: [...failed] }));
+  banner.appendChild(label);
+  banner.appendChild(message);
+  banner.appendChild(retry);
+}
+
+async function loadShopContent(options = {}) {
   const filters = currentFilters();
   const params = new URLSearchParams();
   if (filters.country) params.set('country', filters.country);
@@ -1110,45 +1178,83 @@ async function loadShopContent() {
   // ★ 顶部日期范围也要带上 —— 以前这一页完全无视日期选择，总是读全部历史。
   if (filters.startDate) params.set('start_date', filters.startDate);
   if (filters.endDate) params.set('end_date', filters.endDate);
-  const query = params.toString();
   const seq = ++shopContentRequestSeq;
-  const refreshBtn = $('#contentRefreshBtn');
-  if (refreshBtn) {
-    refreshBtn.disabled = true;
-    refreshBtn.classList.add('is-loading');
-    refreshBtn.setAttribute('aria-busy', 'true');
+  if (options.reset !== false) {
+    shopContentCache = null;
+    shopContentLoadedSections = new Set();
+    shopContentErrors = {};
   }
-  const requestOptions = { attempts: 5, retryDelaysMs: [300, 800, 2000, 4000] };
   const tab = window.ShopeeShopContent?.currentTab?.() || 'video';
+  const activeSection = Array.isArray(options.sections) && options.sections.length ? null
+    : (tab === 'affiliate'
+      ? `affiliate:${window.ShopeeShopContent?.currentAffiliateSubtab?.() || 'overview'}`
+      : tab);
+  const targets = Array.isArray(options.sections) && options.sections.length
+    ? [...options.sections]
+    : [activeSection, ...SHOP_CONTENT_SECTIONS.filter(s => s !== activeSection)];
   const urlFor = section => {
     const scoped = new URLSearchParams(params);
     if (section) scoped.set('section', section);
     const scopedQuery = scoped.toString();
     return `/api/shopee-analytics/shop-content${scopedQuery ? `?${scopedQuery}` : ''}`;
   };
+  const primaryOptions = { attempts: 5, retryDelaysMs: [300, 800, 2000, 4000] };
+  const backgroundOptions = { attempts: 3, retryDelaysMs: [300, 1000] };
+  const fetchSection = async (section, requestOptions) => {
+    const data = await json(urlFor(section), requestOptions);
+    if (seq !== shopContentRequestSeq) return false;
+    shopContentCache = mergeShopContent(shopContentCache, data);
+    shopContentLoadedSections.add(section);
+    delete shopContentErrors[section];
+    window.ShopeeShopContent?.render(shopContentCache);
+    updateShopContentErrorBanner();
+    return true;
+  };
+
+  setShopContentLoading(true);
   try {
-    // ★ 先只取当前页签的小数据集：整包（含联盟营销上万行）近 10MB，
-    //   隧道一抖就被截断，短小请求先落地，当前页签就不会因整包失败而空白。
-    const scoped = await json(urlFor(tab), requestOptions);
-    if (seq !== shopContentRequestSeq) return;
-    window.ShopeeShopContent?.render(scoped);
-    // 再补全其余页签；失败只保留当前页签数据，不清空已显示内容。
-    try {
-      const data = await json(urlFor(null), requestOptions);
-      // 连点刷新时只让最后一次请求的结果落地，旧响应不能盖掉新数据。
-      if (seq !== shopContentRequestSeq) return;
-      window.ShopeeShopContent?.render(data);
-    } catch (error) {
-      console.warn('shop-content 全量数据读取失败，保留当前页签数据：', error && error.message ? error.message : error);
+    // ★ 当前可见页签先落地：只请求这一小片，渲染成功后立刻解除「读取中」。
+    const first = targets.shift();
+    if (first) {
+      try {
+        await fetchSection(first, primaryOptions);
+      } catch (error) {
+        if (seq === shopContentRequestSeq) {
+          shopContentErrors[first] = error && error.message ? error.message : String(error);
+          updateShopContentErrorBanner();
+        }
+      }
     }
   } finally {
-    if (seq === shopContentRequestSeq && refreshBtn) {
-      refreshBtn.disabled = false;
-      refreshBtn.classList.remove('is-loading');
-      refreshBtn.removeAttribute('aria-busy');
-    }
+    if (seq === shopContentRequestSeq) setShopContentLoading(false);
   }
+  // ★ 其余页签在后台逐片补齐；失败只记错误，不影响已显示的页签。
+  (async () => {
+    for (const section of targets) {
+      if (seq !== shopContentRequestSeq) return;
+      if (shopContentLoadedSections.has(section)) continue;
+      try {
+        await fetchSection(section, backgroundOptions);
+      } catch (error) {
+        if (seq === shopContentRequestSeq) {
+          shopContentErrors[section] = error && error.message ? error.message : String(error);
+          updateShopContentErrorBanner();
+        }
+      }
+    }
+  })();
 }
+
+// 切换联盟子页签时按需补拉该子页签；已经加载过的不再重复请求。
+window.addEventListener('shopcontent:subtabchange', event => {
+  if (state.view !== 'content') return;
+  const subtab = event && event.detail && event.detail.subtab;
+  if (!subtab) return;
+  const section = `affiliate:${subtab}`;
+  if (!shopContentLoadedSections.has(section)) {
+    loadShopContent({ sections: [section], reset: false });
+  }
+});
 
 async function loadShopHealth() {
   const filters = currentFilters();
