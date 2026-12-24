@@ -78,6 +78,9 @@ assert(ui.includes("shop_ids: ctx.shopIds.join(',')"), 'Product Card must reques
 assert(channels.includes("shop_ids: shopIds.join(',')"), 'Shop+ Ads must request all selected shop IDs');
 assert(ui.includes('金额按系统汇率折算为人民币'), 'Product Card must disclose cross-currency conversion');
 assert(channels.includes('金额已按系统汇率折算为人民币'), 'Shop+ Ads must disclose cross-currency conversion');
-assert(ui.includes('当前为全部店铺汇总。请从顶部“店铺”选择一家'), 'campaign detail must explain the single-shop requirement');
+assert(ui.includes("ctx.shopIds.join(',')"), 'all-shop ad detail must request every selected shop ID');
+assert(ui.includes('shopScopeParams'), 'ad detail loaders must share the shop scope parameter helper');
+assert(ui.includes("data-shop-id="), 'ad detail rows must carry their shop ID for detail drill-down');
+assert(!ui.includes('当前为全部店铺汇总。请从顶部'), 'all-shop detail must not fall back to a single-shop-only hint');
 
 console.log('multi-shop Product Ads aggregation contract: ok');

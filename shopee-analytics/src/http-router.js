@@ -126,6 +126,44 @@ function isoDate(value, name) {
   return String(value);
 }
 
+/** 明细接口支持 shop_id（单店）或 shop_ids（多店 / 全部店铺）；allowAll 时空参代表全部已登记店铺。 */
+function resolveShopIdsParam(query, { allowAll = true } = {}) {
+  if (query.shop_ids !== undefined && String(query.shop_ids).trim() !== '') {
+    const ids = String(query.shop_ids).split(',').map(value => positiveInt(value.trim(), 'shop_ids'));
+    const unique = [...new Set(ids)];
+    if (unique.length > 100) throw new Error('shop_ids must contain between 1 and 100 shop IDs');
+    return { shopIds: unique, shopId: unique.length === 1 ? unique[0] : null };
+  }
+  if (query.shop_id === undefined || query.shop_id === '') {
+    if (allowAll) return { shopIds: null, shopId: null };
+    throw new Error('shop_id or shop_ids is required');
+  }
+  const shopId = positiveInt(query.shop_id, 'shop_id');
+  return { shopIds: [shopId], shopId };
+}
+
+async function shopIdsForDetail(db, shopIds) {
+  if (shopIds) return shopIds;
+  const result = await db.query('SELECT shop_id FROM shopee_shops ORDER BY shop_id');
+  return result.rows.map(row => Number(row.shop_id)).filter(Number.isSafeInteger);
+}
+
+async function collectForShops(shopIds, loader) {
+  const settled = await Promise.all(shopIds.map(async shopId => ({ shopId, rows: await loader(shopId) })));
+  return settled.flatMap(({ shopId, rows }) => (rows || []).map(row => ({ ...row, shopId })));
+}
+
+async function collectSearchItemsForShops(shopIds, loader) {
+  const settled = await Promise.all(shopIds.map(async shopId => ({ shopId, map: await loader(shopId) })));
+  const merged = new Map();
+  for (const { shopId, map } of settled) {
+    for (const [campaignId, items] of (map instanceof Map ? map : new Map()).entries()) {
+      merged.set(`${shopId}:${Number(campaignId)}`, items || []);
+    }
+  }
+  return merged;
+}
+
 /**
  * 哪些订单状态算「收到了钱」。
  *
@@ -160,7 +198,9 @@ function aggregateGmsSellerEvidence(rows = [], startDate, endDate) {
   const grouped = new Map();
   for (const row of rows) {
     if (row?.raw_json?.sourceFormat !== 'SHOPEE_GMS_SELLER_CENTRE_EXPORT' || !row.campaign_id) continue;
-    const key = Number(row.campaign_id);
+    const key = row.shop_id === undefined || row.shop_id === null
+      ? Number(row.campaign_id)
+      : `${row.shop_id}:${Number(row.campaign_id)}`;
     if (!grouped.has(key)) grouped.set(key, { exact: null, days: new Map() });
     const entry = grouped.get(key);
     const periodStart = String(row.period_start).slice(0, 10);
@@ -5427,25 +5467,28 @@ function createShopeeAnalyticsRouter({
 
   router.get('/campaigns', async (req, res, next) => {
     try {
-      const shopId = positiveInt(req.query.shop_id, 'shop_id');
+      const { shopIds, shopId } = resolveShopIdsParam(req.query);
       const startDate = isoDate(req.query.start_date, 'start_date');
       const endDate = isoDate(req.query.end_date, 'end_date');
       if (startDate > endDate) throw new Error('start_date must be <= end_date');
+      const ids = await shopIdsForDetail(db, shopIds);
       const [campaigns, searchItemsByCampaign, sellerEvidenceRows] = await Promise.all([
-        queryRepository.listCampaignOverview({ shopId, startDate, endDate, campaignTypeNormalized: 'GMS' }),
-        queryRepository.listCampaignSearchItems({ shopId, endDate, campaignTypeNormalized: 'GMS' }),
+        collectForShops(ids, shop => queryRepository.listCampaignOverview({ shopId: shop, startDate, endDate, campaignTypeNormalized: 'GMS' })),
+        collectSearchItemsForShops(ids, shop => queryRepository.listCampaignSearchItems({ shopId: shop, endDate, campaignTypeNormalized: 'GMS' })),
         adPromotionRepository
-          ? adPromotionRepository.list({ shopId, startDate, endDate, promotionType: 'SHOP_GMV_MAX', dataSource: 'MANUAL_IMPORT' })
+          ? collectForShops(ids, shop => adPromotionRepository.list({ shopId: shop, startDate, endDate, promotionType: 'SHOP_GMV_MAX', dataSource: 'MANUAL_IMPORT' }))
           : [],
       ]);
       const sellerEvidence = aggregateGmsSellerEvidence(sellerEvidenceRows, startDate, endDate);
+      const searchItems = searchItemsByCampaign;
       const enrichedCampaigns = campaigns.map(campaign => {
-        const evidence = sellerEvidence.get(Number(campaign.campaignId));
-        const searchItems = searchItemsByCampaign.get(Number(campaign.campaignId)) || [];
-        if (!evidence) return { ...campaign, searchItems };
+        const key = `${campaign.shopId}:${Number(campaign.campaignId)}`;
+        const evidence = sellerEvidence.get(key) ?? sellerEvidence.get(Number(campaign.campaignId));
+        const items = searchItems.get(key) || [];
+        if (!evidence) return { ...campaign, searchItems: items };
         return {
           ...campaign,
-          searchItems,
+          searchItems: items,
           performance: {
             ...campaign.performance,
             voucherAmount: evidence.voucherAmount,
@@ -5453,8 +5496,8 @@ function createShopeeAnalyticsRouter({
           },
           sellerCentreEvidence: evidence,
         };
-      });
-      res.json({ shopId, startDate, endDate, campaigns: enrichedCampaigns });
+      }).sort((left, right) => Number(right.performance?.expense || 0) - Number(left.performance?.expense || 0));
+      res.json({ shopId, shopIds: ids, startDate, endDate, campaigns: enrichedCampaigns });
     } catch (error) {
       next(error);
     }
@@ -5463,14 +5506,25 @@ function createShopeeAnalyticsRouter({
   router.get('/ad-promotions', async (req, res, next) => {
     try {
       if (!adPromotionRepository) throw new Error('Unified ad promotions are unavailable');
-      const shopId = positiveInt(req.query.shop_id, 'shop_id');
+      const { shopIds, shopId } = resolveShopIdsParam(req.query);
       const startDate = isoDate(req.query.start_date, 'start_date');
       const endDate = isoDate(req.query.end_date, 'end_date');
       const promotionType = req.query.promotion_type || null;
       const dataSource = req.query.data_source || null;
       const campaignStatus = req.query.campaign_status || null;
       const productId = req.query.product_id === undefined ? null : positiveInt(req.query.product_id, 'product_id');
-      res.json({ shopId, startDate, endDate, promotions: await adPromotionRepository.list({ shopId, startDate, endDate, promotionType, dataSource, campaignStatus, productId }) });
+      const ids = await shopIdsForDetail(db, shopIds);
+      const promotions = await collectForShops(ids, shop => adPromotionRepository.list({ shopId: shop, startDate, endDate, promotionType, dataSource, campaignStatus, productId }));
+      let latestEventDate = null;
+      if (!promotions.length && adPromotionRepository && db) {
+        const latest = await db.query(
+          `SELECT to_char(MAX(event_date), 'YYYY-MM-DD') AS latest_date FROM shopee_ad_promotion_daily
+            WHERE shop_id = ANY($1::bigint[]) AND ($2::text IS NULL OR promotion_type=$2) AND ($3::text IS NULL OR data_source=$3)`,
+          [ids, promotionType, dataSource],
+        );
+        latestEventDate = latest.rows[0]?.latest_date || null;
+      }
+      res.json({ shopId, shopIds: ids, startDate, endDate, latestEventDate, promotions });
     } catch (error) { next(error); }
   });
 
@@ -5860,23 +5914,25 @@ function createShopeeAnalyticsRouter({
 
   router.get('/product-ads', async (req, res, next) => {
     try {
-      const shopId = positiveInt(req.query.shop_id, 'shop_id');
+      const { shopIds, shopId } = resolveShopIdsParam(req.query);
       const startDate = isoDate(req.query.start_date, 'start_date');
       const endDate = isoDate(req.query.end_date, 'end_date');
       if (startDate > endDate) throw new Error('start_date must be <= end_date');
       const adType = String(req.query.ad_type || '').toLowerCase();
       if (!['manual', 'auto'].includes(adType)) throw new Error('ad_type must be manual or auto');
       const campaignTypeNormalized = adType === 'manual' ? 'MANUAL_PRODUCT_AD' : 'AUTO_PRODUCT_AD';
+      const ids = await shopIdsForDetail(db, shopIds);
       const [campaigns, searchItemsByCampaign] = await Promise.all([
-        queryRepository.listProductAdsOverview({ shopId, startDate, endDate, adType }),
-        queryRepository.listCampaignSearchItems({ shopId, endDate, campaignTypeNormalized }),
+        collectForShops(ids, shop => queryRepository.listProductAdsOverview({ shopId: shop, startDate, endDate, adType })),
+        collectSearchItemsForShops(ids, shop => queryRepository.listCampaignSearchItems({ shopId: shop, endDate, campaignTypeNormalized })),
       ]);
+      const searchItems = searchItemsByCampaign;
       res.json({
-        shopId, startDate, endDate, adType,
+        shopId, shopIds: ids, startDate, endDate, adType,
         campaigns: campaigns.map(campaign => ({
           ...campaign,
-          searchItems: searchItemsByCampaign.get(Number(campaign.campaignId)) || [],
-        })),
+          searchItems: searchItems.get(`${campaign.shopId}:${Number(campaign.campaignId)}`) || [],
+        })).sort((left, right) => Number(right.performance?.expense || 0) - Number(left.performance?.expense || 0)),
       });
     } catch (error) {
       next(error);

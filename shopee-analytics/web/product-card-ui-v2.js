@@ -311,10 +311,22 @@
     return query.split(/\s+/).filter(Boolean).every(token => haystack.includes(token));
   }
 
+  function shopDisplayName(shopId) {
+    const id = Number(shopId);
+    const shop = shopDirectory.find(row => Number(row.shopId) === id);
+    return shop?.displayName || shop?.operatorLabel || shop?.importSourceShopName || `#${id}`;
+  }
+
+  function shopCell(row = {}) {
+    const id = Number(row.shopId ?? row.shop_id ?? 0);
+    const shop = shopDirectory.find(item => Number(item.shopId) === id);
+    return `<td data-sort-value="${id}"><div class="campaign-name"><strong>${esc(shopDisplayName(id))}</strong><small>#${esc(id)}${shop?.countryCode ? ` · ${esc(shop.countryCode)}` : ''}</small></div></td>`;
+  }
+
   function productAdSearchText(row = {}) {
     const items = Array.isArray(row.searchItems) ? row.searchItems : [];
     return [
-      row.campaignId, row.adName, row.campaignPlacement, row.biddingMethod,
+      row.shopId, shopDisplayName(row.shopId), row.campaignId, row.adName, row.campaignPlacement, row.biddingMethod,
       ...items.flatMap(item => [item?.itemId, item?.itemName, item?.itemSku, item?.productUrl]),
     ].filter(value => value !== null && value !== undefined && value !== '').join(' ');
   }
@@ -322,7 +334,7 @@
   function groupAdSearchText(row = {}) {
     const items = Array.isArray(row.items) ? row.items : [];
     return [
-      row.campaign_name, row.promotion_key, row.promotionKey, row.source_ad_type, row.biddingMethod,
+      row.shop_id, shopDisplayName(row.shop_id), row.campaign_name, row.promotion_key, row.promotionKey, row.source_ad_type, row.biddingMethod,
       ...items.flatMap(item => [item?.itemId, item?.item_id, item?.productName, item?.itemName, item?.itemSku, item?.productUrl]),
     ].filter(value => value !== null && value !== undefined && value !== '').join(' ');
   }
@@ -615,18 +627,18 @@
 
   const metricCol = key => ({ key });
   const textCol = label => ({ label });
-  const MANUAL_COLUMNS = [metricCol('adInfo'),metricCol('dailyBudget'),metricCol('targetRoas'),metricCol('diagnosis'),
+  const MANUAL_COLUMNS = [textCol('店铺'),metricCol('adInfo'),metricCol('dailyBudget'),metricCol('targetRoas'),metricCol('diagnosis'),
     metricCol('expense'),metricCol('cpc'),metricCol('gmv'),metricCol('roas'),metricCol('impressions'),metricCol('clicks'),metricCol('ctr'),
     metricCol('addToCart'),metricCol('addToCartRate'),metricCol('conversions'),metricCol('conversionRate'),metricCol('itemsSold'),
     metricCol('costPerConversion'),metricCol('acos'),metricCol('directConversions'),metricCol('directConversionRate'),metricCol('directItemsSold'),
     metricCol('directGmv'),metricCol('directRoas'),metricCol('costPerDirectConversion'),metricCol('directAcos'),
     metricCol('voucherAmount'),metricCol('voucheredSales')];
-  const GMS_COLUMNS = [metricCol('campaignApi'),metricCol('impressions'),metricCol('clicks'),metricCol('ctr'),
+  const GMS_COLUMNS = [textCol('店铺'),metricCol('campaignApi'),metricCol('impressions'),metricCol('clicks'),metricCol('ctr'),
     metricCol('conversions'),metricCol('directConversions'),metricCol('conversionRate'),metricCol('directConversionRate'),
     metricCol('costPerConversion'),metricCol('costPerDirectConversion'),metricCol('itemsSold'),metricCol('directItemsSold'),
     metricCol('gmv'),metricCol('directGmv'),metricCol('expense'),metricCol('cpc'),metricCol('roas'),metricCol('directRoas'),metricCol('acos'),metricCol('directAcos'),
     metricCol('voucherAmount'),metricCol('voucheredSales')];
-  const GROUP_COLUMNS = [metricCol('adInfo'),metricCol('dailyBudget'),metricCol('targetRoas'),metricCol('diagnosis'),
+  const GROUP_COLUMNS = [textCol('店铺'),metricCol('adInfo'),metricCol('dailyBudget'),metricCol('targetRoas'),metricCol('diagnosis'),
     metricCol('expense'),metricCol('cpc'),metricCol('gmv'),metricCol('roas'),metricCol('impressions'),metricCol('clicks'),metricCol('ctr'),
     metricCol('addToCart'),metricCol('addToCartRate'),metricCol('conversions'),metricCol('conversionRate'),metricCol('itemsSold'),
     metricCol('costPerConversion'),metricCol('acos'),metricCol('directConversions'),metricCol('directConversionRate'),metricCol('directItemsSold'),
@@ -636,7 +648,7 @@
   function headerHtml(columns) {
     return columns.map(column => column.key
       ? `<th data-shopee-metric="${column.key}">${esc(sl(column.key))}</th>`
-      : `<th>${esc(column.label)}</th>`).join('');
+      : `<th>${esc(sl(column.label))}</th>`).join('');
   }
 
   function configureAdMetricTables() {
@@ -1615,12 +1627,12 @@
   function productAdRowsHtml(rows, type, previousMap = new Map()) {
     return rows.map(row => {
       const p = row.performance || {};
-      const previous = previousMap.get(Number(row.campaignId));
+      const previous = previousMap.get(`${row.shopId}:${row.campaignId}`);
       const q = previous?.performance || {};
       if (type === 'manual') {
         const diag = adDiagnosisCell({ expense: p.expense, orders: p.broadOrders, roas: p.broadRoas, targetRoas: row.targetRoas });
-        return `<tr data-product-card-campaign="${row.campaignId}" data-product-card-type="manual" data-ad-status="${normalizeAdStatus(row.status)}">
-        <td><div class="campaign-name"><strong>${esc(row.adName || ('#' + row.campaignId))}</strong><small>#${row.campaignId} · ${esc(row.campaignPlacement || '—')} · ${esc(row.biddingMethod || '—')}</small><small><span class="pill neutral">${esc(row.status || '—')}</span></small></div>${adRowThumbs(row.searchItems)}</td>
+        return `<tr data-product-card-campaign="${row.campaignId}" data-shop-id="${row.shopId}" data-product-card-type="manual" data-ad-status="${normalizeAdStatus(row.status)}">
+        ${shopCell(row)}<td><div class="campaign-name"><strong>${esc(row.adName || ('#' + row.campaignId))}</strong><small>#${row.campaignId} · ${esc(row.campaignPlacement || '—')} · ${esc(row.biddingMethod || '—')}</small><small><span class="pill neutral">${esc(row.status || '—')}</span></small></div>${adRowThumbs(row.searchItems)}</td>
         <td data-sort-value="${present(row.campaignBudget) ? Number(row.campaignBudget) : ''}">${money2(row.campaignBudget)}</td><td>${fixed2(row.targetRoas)}</td>
         <td data-sort-value="${diag.sort}">${diag.html}</td>
         ${metricTd(p.expense, money2, q.expense)}${metricTd(p.cpc, money2, q.cpc)}${metricTd(p.broadGmv, money2, q.broadGmv)}${metricTd(p.broadRoas, fixed2, q.broadRoas)}
@@ -1633,8 +1645,8 @@
         ${metricTd(p.voucherAmount, money2, q.voucherAmount)}${metricTd(p.voucheredSales, money2, q.voucheredSales)}
       </tr>`;
       }
-      return `<tr data-product-card-campaign="${row.campaignId}" data-product-card-type="auto">
-        <td><div class="campaign-name"><strong>#${row.campaignId}</strong><small>GMV Max · GMS</small></div>${adRowThumbs(row.searchItems)}</td>
+      return `<tr data-product-card-campaign="${row.campaignId}" data-shop-id="${row.shopId}" data-product-card-type="auto">
+        ${shopCell(row)}<td><div class="campaign-name"><strong>#${row.campaignId}</strong><small>${esc(shopDisplayName(row.shopId))} · GMV Max · GMS</small></div>${adRowThumbs(row.searchItems)}</td>
         ${metricTd(p.impressions, int, q.impressions)}${metricTd(p.clicks, int, q.clicks)}${metricTd(p.ctr, pct2, q.ctr)}
         ${metricTd(p.broadOrders, int, q.broadOrders)}${metricTd(p.directOrders, int, q.directOrders)}
         ${metricTd(p.broadCvr, pct2, q.broadCvr)}${metricTd(p.directCvr, pct2, q.directCvr)}
@@ -1648,16 +1660,27 @@
     }).join('');
   }
 
+  function shopScopeParams(ctx, params) {
+    if (ctx.shopId) params.set('shop_id', String(ctx.shopId));
+    else if (ctx.shopIds?.length) params.set('shop_ids', ctx.shopIds.join(','));
+    return params;
+  }
+
   async function loadProductAdsV2(type) {
     const ctx = selectedContext();
-    if (!ctx.shopId || !['manual', 'auto'].includes(type)) return;
+    if (!['manual', 'auto'].includes(type)) return;
     const target = type === 'manual' ? $('#manualAdRows') : $('#autoAdRows');
     const count = type === 'manual' ? $('#manualAdCount') : $('#autoAdCount');
     if (!target) return;
+    if (!ctx.shopId && !ctx.shopIds?.length) {
+      if (count) count.textContent = '0 个';
+      target.innerHTML = `<tr><td colspan="${type === 'manual' ? MANUAL_COLUMNS.length : GMS_COLUMNS.length}" class="empty">当前筛选没有可用店铺，请调整国家 / 品牌 / 店铺筛选。</td></tr>`;
+      return;
+    }
     listPageState[type].page = 1;
     const previousRange = comparisonRange(ctx.startDate, ctx.endDate);
     const urlFor = (startDate, endDate) => {
-      const params = new URLSearchParams({ shop_id: String(ctx.shopId), start_date: startDate, end_date: endDate });
+      const params = shopScopeParams(ctx, new URLSearchParams({ start_date: startDate, end_date: endDate }));
       if (type === 'manual') params.set('ad_type', 'manual');
       return type === 'manual' ? `/api/shopee-analytics/product-ads?${params}` : `/api/shopee-analytics/campaigns?${params}`;
     };
@@ -1666,7 +1689,7 @@
       api(urlFor(previousRange.startDate, previousRange.endDate)),
     ]);
     const rows = data.campaigns || [];
-    const previousMap = new Map((previousData.campaigns || []).map(row => [Number(row.campaignId), row]));
+    const previousMap = new Map((previousData.campaigns || []).map(row => [`${row.shopId}:${row.campaignId}`, row]));
     if (count) count.textContent = `${int(rows.length)} 个`;
     target.innerHTML = rows.length
       ? productAdRowsHtml(rows, type, previousMap)
@@ -1680,7 +1703,7 @@
       if (type === 'manual') row.title = '点击查看单品广告明细';
       row.addEventListener('click', event => {
         if (event.target.closest?.('a[href]')) return;
-        loadProductAdDetailV2(type, Number(row.dataset.productCardCampaign), row).catch(error => {
+        loadProductAdDetailV2(type, Number(row.dataset.productCardCampaign), row, Number(row.dataset.shopId)).catch(error => {
           const target = type === 'manual' ? $('#productCardDetailModalBody') : $('#autoAdDetail');
           if (target) target.innerHTML = `<div class="empty-inline">${esc(error.message)}</div>`;
         });
@@ -1696,10 +1719,11 @@
         return;
       }
       const firstCampaignId = Number(rows[0].campaignId);
+      const firstShopId = Number(rows[0].shopId || ctx.shopId || 0);
       const firstRow = target.querySelector('[data-product-card-type="auto"]');
       if (firstRow) firstRow.classList.add('selected');
       try {
-        await loadProductAdDetailV2('auto', firstCampaignId, firstRow);
+        await loadProductAdDetailV2('auto', firstCampaignId, firstRow, firstShopId);
       } catch (error) {
         if (detail) detail.innerHTML = `<div class="empty-inline">${esc(error.message)}</div>`;
         if (items) items.innerHTML = '<div class="empty-inline">全店推商品明细暂时读取失败。</div>';
@@ -1873,13 +1897,14 @@
     }).join('')}</tbody></table></div>`;
   }
 
-  async function loadProductAdDetailV2(type, campaignId, opener = null) {
+  async function loadProductAdDetailV2(type, campaignId, opener = null, shopId = null) {
     const ctx = selectedContext();
-    if (!ctx.shopId) return;
+    const detailShopId = Number(shopId || ctx.shopId || 0);
+    if (!Number.isSafeInteger(detailShopId) || detailShopId <= 0) return;
     if (type === 'manual') {
       openDetailModal({
         title: '单品广告明细',
-        subtitle: `Campaign #${campaignId} · 正在读取`,
+        subtitle: `Campaign #${campaignId} · ${shopDisplayName(detailShopId)} · 正在读取`,
         html: '<div class="empty-inline">正在读取 Campaign 明细...</div>',
         variant: 'manual',
         opener,
@@ -1887,7 +1912,7 @@
     }
     const previousRange = comparisonRange(ctx.startDate, ctx.endDate);
     const urlFor = (startDate, endDate) => {
-      const params = new URLSearchParams({ shop_id: String(ctx.shopId), start_date: startDate, end_date: endDate });
+      const params = new URLSearchParams({ shop_id: String(detailShopId), start_date: startDate, end_date: endDate });
       if (type === 'manual') params.set('ad_type', 'manual');
       return type === 'manual'
         ? `/api/shopee-analytics/product-ads/${campaignId}/detail?${params}`
@@ -2107,20 +2132,24 @@
   async function loadAdGroupsV2() {
     const ctx = selectedContext();
     const body = $('#adGroupRows');
-    if (!body || !ctx.shopId) return;
+    if (!body) return;
+    if (!ctx.shopId && !ctx.shopIds?.length) {
+      body.innerHTML = `<tr><td colspan="${GROUP_COLUMNS.length}" class="empty">当前筛选没有可用店铺，请调整国家 / 品牌 / 店铺筛选。</td></tr>`;
+      return;
+    }
     listPageState.groups.page = 1;
     const previousRange = comparisonRange(ctx.startDate, ctx.endDate);
-    const urlFor = (startDate, endDate) => `/api/shopee-analytics/ad-promotions?${new URLSearchParams({
-      shop_id: String(ctx.shopId), start_date: startDate, end_date: endDate,
+    const urlFor = (startDate, endDate) => `/api/shopee-analytics/ad-promotions?${shopScopeParams(ctx, new URLSearchParams({
+      start_date: startDate, end_date: endDate,
       promotion_type: 'AD_GROUP', data_source: 'MANUAL_IMPORT',
-    })}`;
+    }))}`;
     const [data, previousData] = await Promise.all([
       api(urlFor(ctx.startDate, ctx.endDate)),
       api(urlFor(previousRange.startDate, previousRange.endDate)),
     ]);
     lastGroupRows = data.promotions || [];
     lastGroupPreviousRows = [];
-    const compareKey = (row, date) => [date, String(row.campaign_name || '').trim(), String(row.groupStartDate || '')].join('|');
+    const compareKey = (row, date) => [row.shop_id ?? '', date, String(row.campaign_name || '').trim(), String(row.groupStartDate || '')].join('|');
     const previousMap = new Map((previousData.promotions || []).map(row => [compareKey(row, String(row.event_date).slice(0, 10)), row]));
     body.innerHTML = lastGroupRows.length ? lastGroupRows.map((row, index) => {
       const groupKey = `ad-group-${index}`;
@@ -2129,8 +2158,8 @@
       lastGroupPreviousRows[index] = previous;
       const addToCartRate = present(row.add_to_cart) && Number(row.clicks) > 0 ? Number(row.add_to_cart) / Number(row.clicks) : null;
       const previousAddToCartRate = present(previous.add_to_cart) && Number(previous.clicks) > 0 ? Number(previous.add_to_cart) / Number(previous.clicks) : null;
-      return `<tr data-ad-group-index="${index}" data-sort-group="${groupKey}" data-ad-status="${normalizeAdStatus(row.campaign_status)}" title="点击查看商品明细">
-        <td><div class="campaign-name"><strong>${esc(row.campaign_name || '—')}</strong><small>${esc(row.source_ad_type || '广告组')} · ${esc(row.biddingMethod || '—')}</small><small>${esc(row.groupStartDate || date || '—')} → ${esc(row.groupEndDate || '—')} · ${int(row.item_count)} 商品 · ${esc(row.campaign_status || '—')}</small></div>${adRowThumbs(row.items)}</td>
+      return `<tr data-ad-group-index="${index}" data-shop-id="${row.shop_id ?? ''}" data-sort-group="${groupKey}" data-ad-status="${normalizeAdStatus(row.campaign_status)}" title="点击查看商品明细">
+        ${shopCell({ shopId: row.shop_id })}<td><div class="campaign-name"><strong>${esc(row.campaign_name || '—')}</strong><small>${esc(row.source_ad_type || '广告组')} · ${esc(row.biddingMethod || '—')}</small><small>${esc(row.groupStartDate || date || '—')} → ${esc(row.groupEndDate || '—')} · ${int(row.item_count)} 商品 · ${esc(row.campaign_status || '—')}</small></div>${adRowThumbs(row.items)}</td>
         <td data-sort-value="${present(row.campaign_budget) ? Number(row.campaign_budget) : ''}">${money2(row.campaign_budget)}</td><td>${fixed2(row.target_roas)}</td>
         <td>${adDiagnosisCell({ expense: row.expense, orders: row.orders, roas: row.source_roas, targetRoas: row.target_roas }).html}</td>
         ${metricTd(row.expense, money2, previous.expense)}${metricTd(row.clicks ? Number(row.expense || 0) / Number(row.clicks) : null, money2, previous.clicks ? Number(previous.expense || 0) / Number(previous.clicks) : null)}${metricTd(row.gmv, money2, previous.gmv)}${metricTd(row.source_roas, fixed2, previous.source_roas)}
@@ -2142,8 +2171,12 @@
         ${metricTd(row.direct_gmv, money2, previous.direct_gmv)}${metricTd(row.direct_roas, fixed2, previous.direct_roas)}${metricTd(row.costPerDirectConversion, money2, previous.costPerDirectConversion)}${metricTd(row.directAcos, pct2, previous.directAcos)}
         ${metricTd(row.voucherAmount, money2, previous.voucherAmount)}${metricTd(row.voucheredSales, money2, previous.voucheredSales)}
         <td><span class="pill neutral">${esc(row.data_quality_status || 'COMPLETE')}</span></td></tr>`;
-    }).join('') : `<tr><td colspan="${GROUP_COLUMNS.length}" class="empty">当前周期暂无广告组数据。</td></tr>`;
-    $('#adGroupEmptyState')?.classList.toggle('hidden', Boolean(lastGroupRows.length));
+    }).join('') : `<tr><td colspan="${GROUP_COLUMNS.length}" class="empty">当前周期暂无广告组数据。${data.latestEventDate ? `最近有导入记录的日期：${esc(data.latestEventDate)}。` : ''}可以通过右上角【批量导入】上传 Shopee Seller Centre 报表。</td></tr>`;
+    const emptyState = $('#adGroupEmptyState');
+    if (emptyState) {
+      emptyState.textContent = lastGroupRows.length ? '' : `当前周期暂无广告组数据。${data.latestEventDate ? `最近有导入记录的日期：${data.latestEventDate}。` : ''}可以通过右上角【批量导入】上传 Shopee Seller Centre 报表。`;
+      emptyState.classList.toggle('hidden', Boolean(lastGroupRows.length));
+    }
     $$('#adGroupRows tr[data-ad-group-index]').forEach(rowEl => {
       const index = Number(rowEl.dataset.adGroupIndex);
       rowEl.__adSearchText = groupAdSearchText(lastGroupRows[index] || {});
@@ -2155,27 +2188,13 @@
     applyAdListFilters('groups');
   }
 
-  function showAggregateDetailHint(type) {
-    const target = type === 'manual' ? $('#manualAdRows') : type === 'auto' ? $('#autoAdRows') : $('#adGroupRows');
-    const columns = type === 'manual' ? MANUAL_COLUMNS.length : type === 'auto' ? GMS_COLUMNS.length : GROUP_COLUMNS.length;
-    if (target) target.innerHTML = `<tr><td colspan="${columns}" class="empty">当前为全部店铺汇总。请从顶部“店铺”选择一家，查看 Campaign / 广告组明细。</td></tr>`;
-    const count = type === 'manual' ? $('#manualAdCount') : type === 'auto' ? $('#autoAdCount') : $('#adGroupCount');
-    if (count) count.textContent = '0 个';
-    if (type === 'auto') {
-      if ($('#autoAdDetail')) $('#autoAdDetail').innerHTML = '<div class="empty-inline">请选择单个店铺查看全店推明细。</div>';
-      if ($('#autoAdItems')) $('#autoAdItems').innerHTML = '<div class="empty-inline">请选择单个店铺查看商品级贡献。</div>';
-    }
-    if (type === 'groups') $('#adGroupEmptyState')?.classList.add('hidden');
-  }
-
   async function refreshActivePanel() {
     const seq = ++refreshSeq;
     const type = activeType();
     setPanelVisibility(type);
     try {
       await loadProductCardOverviewV2();
-      if (!selectedContext().shopId) showAggregateDetailHint(type);
-      else if (type === 'manual' || type === 'auto') await loadProductAdsV2(type);
+      if (type === 'manual' || type === 'auto') await loadProductAdsV2(type);
       else if (type === 'groups') await loadAdGroupsV2();
     } catch (error) {
       if (seq !== refreshSeq) return;
