@@ -15,6 +15,7 @@ const test = require('node:test');
 const express = require('express');
 const http = require('http');
 const { createShopeeAnalyticsRouter } = require('../src/http-router');
+const { createProductAdsSourceRouter } = require('../src/product-ads-source-router');
 
 const DATES = 'start_date=2026-12-17&end_date=2026-12-23';
 
@@ -172,6 +173,52 @@ test('非法 shop_ids 被拒绝', async () => {
   try {
     const { status } = await getJson(port, `/product-ads?shop_ids=101,abc&ad_type=manual&${DATES}`);
     assert.equal(status, 400);
+  } finally {
+    server.close();
+  }
+});
+
+test('线上实际命中的 source-accurate 产品广告路由支持 shop_ids 与默认全部店铺', async () => {
+  const queriedShopIds = [];
+  let listedAllShops = false;
+  const pool = {
+    async query(sql, params = []) {
+      if (sql.includes('FROM shopee_shops ORDER BY shop_id')) {
+        listedAllShops = true;
+        return { rows: [{ shop_id: 101 }, { shop_id: 202 }] };
+      }
+      if (sql.includes('FROM shopee_ad_campaigns c')) {
+        queriedShopIds.push(Number(params[0]));
+        return { rows: [] };
+      }
+      return { rows: [] };
+    },
+  };
+  const app = express();
+  app.use('/api/shopee-analytics', createProductAdsSourceRouter({ pool }));
+  app.use((error, req, res, next) => {
+    res.status(400).json({ error: 'BAD_REQUEST', message: error.message });
+  });
+  const { server, port } = await start(app);
+  try {
+    const multi = await getJson(port, `/product-ads?shop_ids=101,202&ad_type=manual&${DATES}`);
+    assert.equal(multi.status, 200);
+    assert.deepEqual(multi.json.shopIds, [101, 202]);
+    assert.equal(multi.json.shopId, null);
+    assert.deepEqual(queriedShopIds.sort((a, b) => a - b), [101, 202]);
+
+    queriedShopIds.length = 0;
+    const all = await getJson(port, `/product-ads?ad_type=manual&${DATES}`);
+    assert.equal(all.status, 200);
+    assert.equal(listedAllShops, true);
+    assert.deepEqual(all.json.shopIds, [101, 202]);
+    assert.deepEqual(queriedShopIds.sort((a, b) => a - b), [101, 202]);
+
+    queriedShopIds.length = 0;
+    const single = await getJson(port, `/product-ads?shop_id=101&ad_type=manual&${DATES}`);
+    assert.equal(single.status, 200);
+    assert.equal(single.json.shopId, 101);
+    assert.deepEqual(queriedShopIds, [101]);
   } finally {
     server.close();
   }

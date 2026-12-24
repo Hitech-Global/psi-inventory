@@ -96,7 +96,7 @@ const adPromoTpl = read('src/ad-promotion-repository.js');
   }
   const sourceRouter = read('src/product-ads-source-router.js');
   assert(sourceRouter.includes('listCampaignSearchItems'), 'source-accurate /product-ads must expose item search metadata');
-  assert(sourceRouter.includes('searchItems: searchItemsByCampaign.get(Number(campaign.campaignId)) || []'), 'source-accurate campaign list must carry product thumbnail metadata');
+  assert(sourceRouter.includes('searchItems: searchItems.get(`${campaign.shopId}:${Number(campaign.campaignId)}`) || []'), 'source-accurate campaign list must carry product thumbnail metadata per shop');
 
   // ── 3. 单项关联商品表 ────────────────────────────────────────
   {
