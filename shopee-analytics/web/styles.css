@@ -4961,15 +4961,25 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
   .orders-cancel-rate{min-width:46px;padding:2px 6px;font-size:10px;line-height:1.4}
 }
 
-/* 地区排名 4.1 —— 全断点统一居中：覆盖窄屏 / 地图不可用分支及金额双行、占比条 */
+/* 地区排名 4.2 —— 全断点统一居中
+   ★ 文件前部有全局 `table thead th, table tbody td { text-align:left!important }`，
+     必须用同等 important 且更高特异度的规则才能让表头与内容真正居中；
+   ★ 排序箭头（▲▼）脱离文档流贴列右侧，使表头文字本身与数据严格同轴居中。 */
 .orders-region-grid .orders-region-rank-panel .apps-table thead th,
 .orders-region-grid .orders-region-rank-panel .apps-table thead th.num,
 .orders-region-grid .orders-region-rank-panel .apps-table tbody td,
 .orders-region-grid .orders-region-rank-panel .apps-table tbody td.num,
-.orders-region-grid .orders-region-rank-panel .apps-table tbody td:nth-child(n){text-align:center}
+.orders-region-grid .orders-region-rank-panel .apps-table tbody td:nth-child(n){text-align:center!important}
 .orders-region-grid.is-map-unavailable .orders-region-rank-panel .apps-table thead th,
 .orders-region-grid.is-map-unavailable .orders-region-rank-panel .apps-table tbody td,
-.orders-region-grid.is-map-unavailable .orders-region-rank-panel .apps-table tbody td:nth-child(n){text-align:center}
+.orders-region-grid.is-map-unavailable .orders-region-rank-panel .apps-table tbody td:nth-child(n){text-align:center!important}
+.orders-region-grid .orders-region-rank-panel .apps-table thead th .shopee-sort-controls{
+  position:absolute;right:3px;top:50%;transform:translateY(-50%);margin-left:0;
+}
+.orders-region-grid .orders-region-rank-panel .apps-table thead th .shopee-sort-controls .shopee-sort-arrow{padding:0 1px}
+@media(max-width:1024px){
+  .orders-region-grid .orders-region-rank-panel .apps-table thead th:first-child .shopee-sort-controls{display:none}
+}
 .orders-region-grid .orders-region-rank-panel .apps-table td .fx-cny,
 .orders-region-grid .orders-region-rank-panel .apps-table td .fx-original{text-align:center}
 .orders-region-grid .orders-region-rank-panel .apps-table td .orders-region-bar{margin:3px auto 0}

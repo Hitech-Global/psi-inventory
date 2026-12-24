@@ -54,6 +54,12 @@ test('地区排名表头与内容统一居中', () => {
     '全断点收口层应统一表头居中');
   assert.match(layer, /\.orders-region-grid\.is-map-unavailable \.orders-region-rank-panel \.apps-table thead th[\s\S]*?text-align:center/,
     '地图不可用分支也应保持居中');
+  assert.match(layer, /tbody td:nth-child\(n\)\{text-align:center!important\}/,
+    '必须用 !important 压过全局 table 左对齐规则');
+  assert.match(layer, /is-map-unavailable \.orders-region-rank-panel \.apps-table tbody td:nth-child\(n\)\{text-align:center!important\}/,
+    '地图不可用分支同样用 !important 居中');
+  assert.match(layer, /thead th \.shopee-sort-controls\{\s*position:absolute;right:3px;top:50%;transform:translateY\(-50%\)/,
+    '排序箭头应绝对定位贴右，避免把表头文字挤离列中心');
   assert.match(layer, /\.orders-region-bar\{width:44px;max-width:44px;height:2px;margin:3px auto 0/,
     '占比条应随内容居中');
 });
