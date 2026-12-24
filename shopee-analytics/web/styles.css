@@ -4769,3 +4769,110 @@ section[id^="view-tiktok"] .panel > .tiktok-notice-wrap{margin:12px 14px}
 .orders-region-grid.is-map-unavailable .orders-region-compact-meta{display:none}
 .orders-region-grid.is-map-unavailable .orders-region-rank-panel .apps-table-wrap{max-height:none;border:1px solid var(--line-soft);border-radius:10px}
 .orders-region-grid.is-map-unavailable .orders-region-rank-panel .apps-table{min-width:640px;display:table}
+
+/* ══════════════════════════════════════════════════════════════════
+   紧凑苹果风 2.0 —— 全局密度与材质收口层
+   ★ 只覆盖尺度与材质，不改任何业务状态色、交互逻辑或列结构：
+     1. 圆角三档：控件 8 / 卡片 12 / 药丸 999；弹窗 14；
+     2. 投影只留给浮层（popover / modal），普通卡片一律发丝线；
+     3. 控件 32 高、表格行 ~28 高、面板头 34 高，一屏多看 25% 内容；
+     4. 数字等宽（tabular-nums），标题字重克制，留白均匀。
+   ★ 写在文件末尾且不动上面的规则，既有契约测试与页面特例均不受影响。
+   ══════════════════════════════════════════════════════════════════ */
+:root{
+  --ap-radius-card:12px;
+  --ap-radius-ctl:8px;
+  --ap-hairline:rgba(0,0,0,.075);
+  --ap-hairline-soft:rgba(0,0,0,.045);
+  --ap-shadow-card:none;
+  --ap-ease:cubic-bezier(.32,.72,0,1);
+}
+
+/* 骨架：更宽的内容区、更紧的栏距 */
+.shell{max-width:1680px;padding:10px 14px 22px}
+.app-layout{grid-template-columns:188px minmax(0,1fr);gap:12px}
+.sidebar{top:10px;max-height:calc(100vh - 20px);padding:10px 8px 8px;gap:6px;border-radius:var(--ap-radius-card);box-shadow:none}
+.sidebar-brand{padding:0 6px 8px}
+.sidebar-brand .eyebrow{font-size:8px;letter-spacing:.04em}
+.sidebar-brand h1{font-size:16px;margin:2px 0 0}
+.side-group+.side-group{margin-top:3px;padding-top:6px}
+.side-group-title{padding:0 8px 3px;font-size:10px}
+.side-item{padding:4px 8px;font-size:12px;line-height:1.35;border-radius:7px}
+.app-topbar{padding:5px 2px;margin-bottom:8px;gap:10px}
+.app-topbar .app-intro{font-size:11.5px;color:var(--ink-3)}
+.app-topbar-tools{gap:6px}
+.app-topbar-tools .health,.health{padding:3px 9px;font-size:10.5px}
+
+/* 控件：统一 32 高与 8 圆角，聚焦环保持苹果蓝 */
+.filter-card{padding:8px 10px;gap:7px;margin-bottom:9px;border-radius:var(--ap-radius-card);box-shadow:none}
+.filter-card label{font-size:10.5px;gap:3px}
+.filter-card input,.filter-card select,.ad-link-search input{height:32px;border-radius:var(--ap-radius-ctl);font-size:12px;padding:0 9px}
+.filter-card input:hover,.filter-card select:hover{border-color:rgba(0,0,0,.18)}
+.primary,.ghost{height:32px;border-radius:var(--ap-radius-ctl);font-size:12px;font-weight:600;padding:0 12px}
+.primary{padding:0 14px}
+.view-tabs,.content-tabs,.language-switch,.fx-mode-switch,.ad-status-filter{padding:2px;border-radius:8px}
+.view-tab,.content-tab{height:28px;padding:0 12px;font-size:11.5px;border-radius:6px}
+.view-tab.active,.content-tab.active,.language-switch button.active,.ad-status-option.active,.fx-mode-switch button.active,.platform-tab.is-active{box-shadow:0 1px 2px rgba(0,0,0,.10),0 0 0 .5px rgba(0,0,0,.04)}
+.language-switch button{height:24px;min-width:36px;font-size:10.5px}
+.fx-mode-switch button{height:24px;font-size:10.5px}
+.docs-trigger,.settings-trigger,.auth-user-chip{min-height:30px;border-radius:var(--ap-radius-ctl);font-size:11.5px;padding:0 10px;box-shadow:none}
+.docs-popover,.settings-popover,.auth-user-popover{border-radius:12px}
+
+/* 卡片与指标：去浮起、缩内边距、数字等宽对齐 */
+.panel,.kpi,.status-panel,.currency-card,.metric,.compare-card,.action-card,
+.source-card,.quality-box,.skill-report-card,.skill-progress-card,.store-driver-card,
+.store-contribution-card,.connections-shop,.operation-history-empty,.selection-prompt,
+.apps-callback-domain,.ad-group-target,.role-card{
+  border-radius:var(--ap-radius-card);
+  border-color:var(--ap-hairline);
+  box-shadow:none;
+}
+.panel-head{padding:9px 12px;border-bottom-color:var(--ap-hairline-soft)}
+.panel h2,.panel h3{font-size:15px;margin-bottom:2px}
+.subtitle,.panel-head p,.section-head p{font-size:11.5px}
+.kpi-grid{gap:8px;margin-bottom:9px}
+.kpi{padding:9px 11px}
+.kpi .label{font-size:10.5px}
+.kpi .value,.metric .value,.currency-money{font-size:22px;margin-top:3px;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
+.kpi-sub,.kpi-source{margin-top:4px}
+.grid{gap:12px}
+.data-sync-notice,.content-notice,.shop-content-error-banner,.schedule-info{padding:7px 10px;margin-bottom:9px;border-radius:var(--ap-radius-ctl);font-size:11px;line-height:1.45}
+.fx-mode-bar{padding:6px 10px;margin-bottom:9px;border-radius:var(--ap-radius-ctl);gap:8px}
+.fx-mode-label,.fx-mode-hint{font-size:10.5px}
+.section-head{margin:12px 2px 7px}
+.store-stage-section,.store-driver-panel,.store-mix-panel,.store-sku-panel,.store-signal-panel,.store-validation-panel{margin-bottom:10px}
+.store-driver-grid,.store-mix-grid,.store-contribution-grid{padding:10px 12px;gap:8px}
+.store-driver-card,.store-contribution-card{padding:10px}
+.store-driver-card>strong{font-size:19px;margin-top:6px}
+.store-data-note{margin:0 12px 10px;padding:8px 10px;border-radius:var(--ap-radius-ctl)}
+.currency-grid{gap:9px;margin-bottom:10px}
+.currency-card{padding:10px 12px}
+.currency-money{margin-top:6px}
+.currency-label{margin:1px 0 7px}
+
+/* 表格：发丝分隔、紧凑行高、等宽数字 */
+.table-wrap,.content-table-wrap,.apps-table-wrap,.health-table-wrap,
+.funnel-table-wrap,.funnel-products-table-wrap,.status-table-wrap,
+.business-group-table-wrap,.item-table-wrap,.portfolio-table-wrap,.admin-table-wrap{
+  border-radius:var(--ap-radius-card);
+  border-color:var(--ap-hairline-soft);
+}
+table{font-size:11.5px;font-variant-numeric:tabular-nums}
+thead th{padding:6px 9px;font-weight:600;font-size:10.5px;border-bottom-color:var(--ap-hairline)}
+tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
+#view-content .content-table{font-size:11px}
+#view-content .content-table th,#view-content .content-table td{padding:5px 8px;line-height:1.3}
+/* 产品管理页有意放大字阶与行高，保持其专属尺度 */
+#view-products .content-tab{height:34px;font-size:13.5px;padding:0 16px}
+#view-products .content-table,#view-products .content-table thead th{font-size:13.5px}
+#view-products .content-table th,#view-products .content-table td{padding:8px 10px}
+.admin-table th,.admin-table td{padding:8px 11px;font-size:12px}
+.affiliate-history-body .content-table th,.affiliate-history-body .content-table td{padding:5px 8px}
+.empty{padding:22px!important}
+.empty-state{min-height:280px}
+
+/* 浮层保留景深，但收敛圆角与留白 */
+.modal-backdrop .ad-group-modal,.admin-modal,.connections-modal-card{border-radius:14px;box-shadow:var(--ap-shadow-pop)}
+.ad-group-modal .panel-head,.admin-modal{padding:14px}
+.admin-modal-backdrop{padding:16px;backdrop-filter:blur(8px)}
+.sidebar-collapse{border-radius:7px}
