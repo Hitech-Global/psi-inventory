@@ -4981,13 +4981,13 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
 :root{--tab-accent:#2563eb;--tab-accent-shadow:0 2px 6px rgba(37,99,235,.28)}
 
 .view-tabs,.ads-type-tabs,.content-tabs,.affiliate-subtabs,
-.platform-tabs,#view-erp .erp-tabs,#view-health .health-tabs{
+.platform-tabs,#view-erp .erp-tabs,#view-health .health-tabs,.settings-tabs{
   display:flex;align-items:center;gap:3px;padding:3px;width:max-content;max-width:100%;
   border:1px solid rgba(0,0,0,.07);border-radius:10px;background:rgba(0,0,0,.055);
   margin:0 0 12px;overflow-x:auto;scrollbar-width:thin;-webkit-overflow-scrolling:touch;
 }
 .view-tab,.ads-type-tab,.content-tab,.affiliate-subtab,.platform-tab,
-#view-erp .erp-tab,#view-health .health-tab{
+#view-erp .erp-tab,#view-health .health-tab,.settings-tab{
   flex:none;height:32px;padding:0 14px;border:0;border-radius:8px;
   background:transparent;color:#475467;font:inherit;font-size:12.5px;font-weight:650;
   line-height:1;cursor:pointer;white-space:nowrap;
@@ -5019,19 +5019,12 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
    ★ 设置页页签（系统设置 / 平台接入 / 用户管理 / 角色管理）
    原来四个分散的入口合成一个设置页，页内用页签切换，不再弹窗。
    ============================================================ */
-.settings-tabs{
-  display:flex;align-items:center;gap:4px;padding:4px;background:#f2f2f4;
-  border-radius:12px;margin:0 0 14px;width:max-content;max-width:100%;
-  flex-wrap:wrap;
-}
-.settings-tab{
-  border:0;background:transparent;padding:8px 20px;border-radius:9px;
-  font:inherit;font-size:13px;font-weight:600;color:#6e6e73;cursor:pointer;
-  white-space:nowrap;
-}
-.settings-tab:hover{color:#172033}
-.settings-tab.is-active{background:#fff;color:#172033;box-shadow:0 1px 3px rgba(0,0,0,.10)}
-.settings-tab:focus-visible{outline:2px solid rgba(0,113,227,.35);outline-offset:1px}
+/* 页签容器与基础按钮视觉已并入上方的全站「页签按钮强化」规则；
+   这里补设置页页签的状态色与窄屏换行，保持与全站一致（蓝底白字选中态）。 */
+.settings-tabs{flex-wrap:wrap}
+.settings-tab:hover{background:rgba(0,0,0,.05);color:#101828}
+.settings-tab.is-active{background:var(--tab-accent);color:#fff;font-weight:700;box-shadow:var(--tab-accent-shadow)}
+.settings-tab:focus-visible{outline:2px solid rgba(37,99,235,.45);outline-offset:2px}
 
 .settings-panel{min-width:0}
 .settings-panel.hidden{display:none}
