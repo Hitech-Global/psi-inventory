@@ -478,6 +478,14 @@
 
   // ★ 产品管理「折扣活动」页签与 ERP 商品折扣活动正名（六语言对齐）
 
+  // ★ ERP 折扣活动「展开全部明细」弹窗（六语言对齐）
+  EXACT.set("折扣活动明细", "Discount campaign details");
+  EXACT.set("正在读取明细…", "Loading details…");
+  EXACT.set("搜索商品 / 规格 / SKU", "Search product / spec / SKU");
+  EXACT.set("常规库存", "Regular stock");
+  EXACT.set("没有匹配的明细", "No matching items");
+  EXACT.set("重试", "Retry");
+
   // ★ ERP 页签分组导航（六语言对齐）
   EXACT.set("数据总览", "Overview");
   EXACT.set("商品折扣", "Product Discounts");
@@ -1207,6 +1215,7 @@
     [/^物流 ID (\d+)$/, "Logistics ID $1"],
     [/^日均\s+(.+)$/, "Daily avg $1"],
     [/^第 (\d+) \/ (\d+) 页 · 共 (\d+) 个有折扣商品$/, "Page $1/$2 · $3 discounted products"],
+    [/^显示 (\d+) \/ (\d+) 条明细$/, "Showing $1 / $2 items"],
   ];
   const CJK_RE = /[\u3400-\u9fff]/;
   const PATTERNS_EN = PATTERNS.map(([, replacement]) => replacement);
@@ -1539,7 +1548,9 @@
       startDate: value('startDate'),
       endDate: value('endDate'),
       adGroupImportOpen: !document.getElementById('adGroupImportModal')?.classList.contains('hidden'),
-      openModals: Array.from(document.querySelectorAll('.modal-backdrop:not(.hidden)[id]')).map(el => el.id),
+      // 折扣明细弹窗的内容由 JS 按需取数渲染，软重载后空壳还原不回数据 —— 不记录，切语言时自然关闭。
+      openModals: Array.from(document.querySelectorAll('.modal-backdrop:not(.hidden)[id]')).map(el => el.id)
+        .filter(id => id !== 'erpDiscountDetailModal'),
       scrollX: window.scrollX || 0,
       scrollY: window.scrollY || 0,
     };

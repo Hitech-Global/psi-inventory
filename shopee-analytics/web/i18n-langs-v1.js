@@ -8209,6 +8209,13 @@
     ["加载失败", "Gagal memuat"],
     ["折扣活动加载失败", "Gagal memuat kampanye diskon"],
     ["促销库存", "Stok promosi"],
+  // ★ ERP 折扣活动「展开全部明细」弹窗
+    ["折扣活动明细", "Detail kampanye diskon"],
+    ["正在读取明细…", "Memuat detail…"],
+    ["搜索商品 / 规格 / SKU", "Cari produk / spesifikasi / SKU"],
+    ["常规库存", "Stok reguler"],
+    ["没有匹配的明细", "Tidak ada item yang cocok"],
+    ["重试", "Coba lagi"],
   // ★ ERP 页签分组导航
     ["数据总览", "Ringkasan"],
     ["商品折扣", "Diskon Produk"],
@@ -12412,6 +12419,13 @@
     ["加载失败", "โหลดไม่สำเร็จ"],
     ["折扣活动加载失败", "โหลดแคมเปญส่วนลดไม่สำเร็จ"],
     ["促销库存", "สต็อกโปรโมชั่น"],
+  // ★ ERP 折扣活动「展开全部明细」弹窗
+    ["折扣活动明细", "รายละเอียดแคมเปญส่วนลด"],
+    ["正在读取明细…", "กำลังโหลดรายละเอียด…"],
+    ["搜索商品 / 规格 / SKU", "ค้นหาสินค้า / สเปก / SKU"],
+    ["常规库存", "สต็อกปกติ"],
+    ["没有匹配的明细", "ไม่มีรายการที่ตรงกัน"],
+    ["重试", "ลองอีกครั้ง"],
   // ★ ERP 页签分组导航
     ["数据总览", "ภาพรวม"],
     ["商品折扣", "ส่วนลดสินค้า"],
@@ -16616,6 +16630,13 @@
     ["加载失败", "Tải thất bại"],
     ["折扣活动加载失败", "Tải chiến dịch giảm giá thất bại"],
     ["促销库存", "Tồn kho khuyến mãi"],
+  // ★ ERP 折扣活动「展开全部明细」弹窗
+    ["折扣活动明细", "Chi tiết chiến dịch giảm giá"],
+    ["正在读取明细…", "Đang tải chi tiết…"],
+    ["搜索商品 / 规格 / SKU", "Tìm sản phẩm / quy cách / SKU"],
+    ["常规库存", "Tồn kho thường"],
+    ["没有匹配的明细", "Không có mục phù hợp"],
+    ["重试", "Thử lại"],
   // ★ ERP 页签分组导航
     ["数据总览", "Tổng quan"],
     ["商品折扣", "Giảm giá sản phẩm"],
@@ -17352,6 +17373,7 @@
     "ID logistik $1",
     "Rata-rata harian $1",
     [/^第 (\d+) \/ (\d+) 页 · 共 (\d+) 个有折扣商品$/, "Halaman $1/$2 · $3 produk berdiskon"],
+    "Menampilkan $1 / $2 item",
   ];
   const PAT_TH = [
     '$1 ร้านที่อนุญาตแล้ว',
@@ -18083,6 +18105,7 @@
     "ID โลจิสติกส์ $1",
     "ค่าเฉลี่ยรายวัน $1",
     [/^第 (\d+) \/ (\d+) 页 · 共 (\d+) 个有折扣商品$/, "หน้า $1/$2 · $3 สินค้าที่มีส่วนลด"],
+    "แสดง $1 / $2 รายการ",
   ];
   const PAT_VI = [
     '$1 Cửa hàng được ủy quyền',
@@ -18814,6 +18837,7 @@
     "ID logistics $1",
     "Trung bình hàng ngày $1",
     [/^第 (\d+) \/ (\d+) 页 · 共 (\d+) 个有折扣商品$/, "Trang $1/$2 · $3 sản phẩm có giảm giá"],
+    "Hiển thị $1 / $2 mục",
   ];
   const DICTS = Object.freeze({ en: EN_EXTRA, id: LANG_ID, th: LANG_TH, vi: LANG_VI });
   const PATTERNS = Object.freeze({ id: PAT_ID, th: PAT_TH, vi: PAT_VI });

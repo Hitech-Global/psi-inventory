@@ -4960,6 +4960,7 @@
     "ID de logística $1",
     "Média diária $1",
     [/^第 (\d+) \/ (\d+) 页 · 共 (\d+) 个有折扣商品$/, "Página $1/$2 · $3 produtos com desconto"],
+    'Exibindo $1 / $2 itens',
   ];
   const PATTERNS_ES = [
     '$1 tiendas autorizadas',
@@ -5691,9 +5692,24 @@
     "ID de logística $1",
     "Media diaria $1",
     [/^第 (\d+) \/ (\d+) 页 · 共 (\d+) 个有折扣商品$/, "Página $1/$2 · $3 productos con descuento"],
+    'Mostrando $1 / $2 elementos',
   ];
 
 
+
+  // ★ ERP 折扣活动「展开全部明细」弹窗（六语言对齐）
+  EXACT_PT.set("折扣活动明细", "Detalhes da campanha de desconto");
+  EXACT_PT.set("正在读取明细…", "Carregando detalhes…");
+  EXACT_PT.set("搜索商品 / 规格 / SKU", "Pesquisar produto / especificação / SKU");
+  EXACT_PT.set("常规库存", "Estoque regular");
+  EXACT_PT.set("没有匹配的明细", "Nenhum item correspondente");
+  EXACT_PT.set("重试", "Tentar novamente");
+  EXACT_ES.set("折扣活动明细", "Detalles de la campaña de descuento");
+  EXACT_ES.set("正在读取明细…", "Cargando detalles…");
+  EXACT_ES.set("搜索商品 / 规格 / SKU", "Buscar producto / especificación / SKU");
+  EXACT_ES.set("常规库存", "Stock regular");
+  EXACT_ES.set("没有匹配的明细", "Ningún elemento coincide");
+  EXACT_ES.set("重试", "Reintentar");
 
   // 组合拆分会把「；。：」等分隔符从片段尾部剥离；为词典里带尾标点的键建立去尾标点别名。
   const TRAIL_PUNCT = /[；。：，;.,:]\s*$/;

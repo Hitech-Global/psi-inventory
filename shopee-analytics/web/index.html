@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="google" content="notranslate">
   <title>电商运营系统</title>
-  <link rel="stylesheet" href="/styles.css?v=20261224-erp-detail-table-layout-v2">
+  <link rel="stylesheet" href="/styles.css?v=20261224-erp-discount-detail-modal-v2">
 </head>
 <body>
   <!-- ★ 页面自己带一个版本号，脚本拿来比对自己 ——
@@ -2524,13 +2524,13 @@
   <script src="/workspace-preferences-ui-v1.js" defer></script>
   <!-- i18n-langs-v1.js（en 补全 + id/th/vi 词典）与 i18n-pt-es-v1.js（pt/es 词典）
        已改为按需加载：默认中文不下载，切到对应语言时由 i18n-v1.js 动态注入。 -->
-  <script src="/i18n-v1.js?v=20261224-erp-remove-returns-tab" defer></script>
+  <script src="/i18n-v1.js?v=20261224-erp-discount-detail-modal-v2" defer></script>
   <script src="/shopee-metric-labels.js" defer></script>
   <script src="/currency-format-v1.js" defer></script>
   <script src="/country-names-v1.js" defer></script>
   <script src="/shop-tag-v1.js" defer></script>
   <script src="/page-size-ui-v1.js" defer></script>
-  <script src="/app.js?v=20261224-erp-detail-table-layout-v2" defer></script>
+  <script src="/app.js?v=20261224-erp-discount-detail-modal-v1" defer></script>
   <script src="/shop-select-ui-v2.js" defer></script>
   <script src="/funnel-ui-v1.js" defer></script>
   <script src="/shop-health-ui-v1.js" defer></script>
@@ -2614,6 +2614,24 @@
         <button id="closeOrderReturnsBtn" class="ghost" type="button">关闭</button>
       </div>
       <div id="orderReturnsBody" class="order-detail-body"></div>
+    </section>
+  </div>
+
+  <!-- ERP · 商品折扣活动：点「展开全部明细」用弹窗展示全部适用规格（原价 → 促销价、库存、限购）。 -->
+  <div id="erpDiscountDetailModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="erpDiscountDetailTitle">
+    <section class="ad-group-modal erp-discount-detail-modal">
+      <div class="panel-head">
+        <div>
+          <h2 id="erpDiscountDetailTitle">折扣活动明细</h2>
+          <p id="erpDiscountDetailSub">正在读取明细…</p>
+        </div>
+        <button type="button" class="ghost" id="closeErpDiscountDetailBtn" aria-label="关闭">关闭</button>
+      </div>
+      <div id="erpDiscountDetailMeta" class="erp-discount-detail-meta"></div>
+      <div class="erp-discount-detail-toolbar">
+        <input type="search" id="erpDiscountDetailSearch" class="erp-search" placeholder="搜索商品 / 规格 / SKU" aria-label="搜索商品 / 规格 / SKU" autocomplete="off" />
+      </div>
+      <div id="erpDiscountDetailBody" class="erp-discount-detail-body"></div>
     </section>
   </div>
 

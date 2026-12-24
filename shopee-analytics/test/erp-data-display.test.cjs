@@ -184,3 +184,50 @@ test('ERP 优惠券 / 折扣明细表有明确列宽并允许折行，避免文�
   assert.match(css, /\.erp-detail-table \.erp-items-panel\{[^}]*position:absolute/, '商品明细面板应脱离窄列宽度');
   assert.match(app, /erp-expand-wrap/, '展开按钮应包在定位容器内');
 });
+
+test('ERP 折扣活动「展开全部明细」用弹窗展示全部规格，不再在行内展开', () => {
+  const html = readCopy(copies[0], 'web/index.html');
+  const app = readCopy(copies[0], 'web/app.js');
+  const css = readCopy(copies[0], 'web/styles.css');
+  const i18n = readCopy(copies[0], 'web/i18n-v1.js');
+  const langs = readCopy(copies[0], 'web/i18n-langs-v1.js');
+  const ptEs = readCopy(copies[0], 'web/i18n-pt-es-v1.js');
+  // ★ 弹窗结构：标题 / 副标题 / 活动信息 / 搜索 / 表格容器
+  assert.match(html, /<div id="erpDiscountDetailModal" class="modal-backdrop hidden"/, '缺少折扣明细弹窗');
+  assert.match(html, /<h2 id="erpDiscountDetailTitle">折扣活动明细<\/h2>/, '弹窗标题缺失');
+  assert.match(html, /<p id="erpDiscountDetailSub">正在读取明细…<\/p>/, '弹窗副标题缺失');
+  assert.match(html, /<input type="search" id="erpDiscountDetailSearch"[^>]*placeholder="搜索商品 \/ 规格 \/ SKU"/, '弹窗缺少搜索框');
+  assert.match(html, /<div id="erpDiscountDetailBody" class="erp-discount-detail-body"><\/div>/, '弹窗缺少表格容器');
+  // ★ 折扣按钮改走弹窗；点开不再生成行内明细面板（优惠券仍保留行内清单）
+  assert.match(app, /aria-haspopup="dialog" data-erp-kind="discount"/, '折扣「展开全部明细」按钮应声明弹窗');
+  assert.ok(!/data-erp-kind="discount"[^\n]{0,160}erp-items-panel/.test(app), '折扣按钮不应再带行内明细面板');
+  assert.match(app, /if \(btn\.getAttribute\('data-erp-kind'\) === 'discount'\) \{\s*erpOpenDiscountDetail\(btn\);/, '点击折扣展开应打开弹窗');
+  assert.match(app, /function erpOpenDiscountDetail\(/, '缺少折扣明细弹窗打开逻辑');
+  assert.match(app, /function erpCloseDiscountDetail\(/, '缺少折扣明细弹窗关闭逻辑');
+  assert.match(app, /function erpRenderDiscountDetail\(/, '缺少折扣明细表格渲染逻辑');
+  // 明细表列：商品 / 规格、原价、促销价、折扣、促销库存、常规库存、限购
+  for (const col of ['商品 / 规格', '原价', '促销价', '折扣', '促销库存', '常规库存', '限购']) {
+    assert.ok(app.includes('>' + col + '<'), `折扣明细表缺少列头：${col}`);
+  }
+  assert.match(app, /没有匹配的明细/, '搜索无结果时需要提示');
+  assert.match(app, /data-erp-discount-retry/, '加载失败时需要重试按钮');
+  // ★ 弹窗样式：固定高度、内部滚动、表格固定列宽
+  assert.match(css, /\.erp-discount-detail-modal\{width:min\(1120px,96vw\);max-height:calc\(100vh - 48px\);display:flex;flex-direction:column;overflow:hidden\}/, '弹窗需要固定高度并内部滚动');
+  assert.match(css, /\.erp-discount-detail-table\{width:100%;min-width:860px;table-layout:fixed/, '折扣明细表需要固定列宽');
+  assert.match(css, /\.erp-discount-detail-table thead th\{position:sticky;top:0/, '明细表头需吸顶');
+  // ★ 新增文案六语言齐备
+  for (const key of ['折扣活动明细', '正在读取明细…', '搜索商品 / 规格 / SKU', '常规库存', '没有匹配的明细', '重试']) {
+    assert.ok(i18n.includes(`"${key}"`) || i18n.includes(`'${key}'`), `i18n-v1 缺少词条：${key}`);
+    assert.ok(langs.includes(`["${key}"`) || langs.includes(`['${key}'`), `i18n-langs 缺少词条：${key}`);
+  }
+  assert.ok(i18n.includes('显示 (\\d+) \\/ (\\d+) 条明细'), '缺少「显示 N / M 条明细」计数模式');
+  for (const repl of ['Menampilkan $1 / $2 item', 'แสดง $1 / $2 รายการ', 'Hiển thị $1 / $2 mục']) {
+    assert.ok(langs.includes(repl), `langs 缺少计数替换串：${repl}`);
+  }
+  for (const key of ['折扣活动明细', '正在读取明细…', '搜索商品 / 规格 / SKU', '常规库存', '没有匹配的明细', '重试']) {
+    assert.ok(ptEs.includes(`"${key}"`), `i18n-pt-es 缺少词条：${key}`);
+  }
+  for (const repl of ['Exibindo $1 / $2 itens', 'Mostrando $1 / $2 elementos']) {
+    assert.ok(ptEs.includes(repl), `pt/es 缺少计数替换串：${repl}`);
+  }
+});

@@ -2267,6 +2267,12 @@ async function erpItemsToggle(event) {
   const btn = event.target && typeof event.target.closest === 'function'
     ? event.target.closest('[data-erp-kind]') : null;
   if (!btn) return;
+  // ★ 折扣活动「展开全部明细」改为弹窗显示全部明细：
+  //   行内展开会把 7 列里的「示例」列顶得很高，103 行时整行被撑成半屏。
+  if (btn.getAttribute('data-erp-kind') === 'discount') {
+    erpOpenDiscountDetail(btn);
+    return;
+  }
   const panel = btn.nextElementSibling;
   if (!panel || !panel.classList || !panel.classList.contains('erp-items-panel')) return;
   const kind = btn.getAttribute('data-erp-kind');
@@ -2296,6 +2302,163 @@ async function erpItemsToggle(event) {
   } finally {
     btn.disabled = false;
   }
+}
+
+// ── 折扣活动「展开全部明细」弹窗 ──────────────────────────────
+// 所有适用规格（原价 → 促销价、折扣、库存、限购）在弹窗里用固定列宽表格展示，
+// 支持弹窗内搜索，不再把活动表的行内「示例」列撑高。
+const erpDiscountDetailState = {
+  items: [], currency: '', token: 0, trigger: null, shopId: '', discountId: '',
+};
+
+function erpDiscountDetailOffText(item) {
+  const original = Number(item.originalPrice);
+  const promo = Number(item.promotionPrice);
+  if (!Number.isFinite(original) || original <= 0) return '—';
+  if (item.promotionPrice === null || item.promotionPrice === undefined || !Number.isFinite(promo)) return '—';
+  const off = (1 - promo / original) * 100;
+  if (!Number.isFinite(off) || off <= 0.05) return '—';
+  return `-${erpNumber(off, 1)}%`;
+}
+
+function erpDiscountDetailMetaHtml(row) {
+  if (!row) return '';
+  const ctx = erpShopContext((lastErpData && lastErpData.shops) || []);
+  const timezone = ctx.timezone(row.shopId);
+  const statusLabel = ERP_DISCOUNT_STATUS_LABELS[row.status] || row.status || '—';
+  const tone = row.status === 'ongoing' ? 'good' : row.status === 'expired' ? 'muted' : '';
+  return `<span class="erp-discount-detail-name">${escapeHtml(row.name || '（未命名）')}</span>
+    <span class="erp-discount-detail-chip">${escapeHtml(ctx.name(row.shopId))} <small>#${escapeHtml(row.shopId)}</small></span>
+    <span class="erp-discount-detail-chip">${escapeHtml(erpDate(row.startTime, timezone))} ~ ${escapeHtml(erpDate(row.endTime, timezone))}</span>
+    <span class="erp-pill ${tone}">${escapeHtml(statusLabel)}</span>`;
+}
+
+function erpDiscountDetailRowHtml(item, currency) {
+  const name = item.itemName || `#${item.itemId}`;
+  const model = item.modelName || (item.modelId && Number(item.modelId) !== 0 ? `#${item.modelId}` : '');
+  const sku = item.itemSku ? `SKU ${item.itemSku}` : '';
+  const stockText = value => (value === null || value === undefined ? '—' : erpNumber(value, 0));
+  return `<tr>
+    <td class="erp-discount-detail-item"><div class="erp-discount-item-cell">${productThumbHtml(item)}<div class="erp-discount-item-text"><strong>${escapeHtml(name)}</strong>${model ? `<small>${escapeHtml(model)}</small>` : ''}${sku ? `<small class="erp-discount-item-sku">${escapeHtml(sku)}</small>` : ''}</div></div></td>
+    <td class="num">${erpOriginalMoney(item.originalPrice, currency)}</td>
+    <td class="num"><strong>${erpOriginalMoney(item.promotionPrice, currency)}</strong></td>
+    <td class="num">${erpDiscountDetailOffText(item)}</td>
+    <td class="num">${stockText(item.promotionStock)}</td>
+    <td class="num">${stockText(item.normalStock)}</td>
+    <td class="num">${item.purchaseLimit === null || item.purchaseLimit === undefined ? '—' : escapeHtml(erpNumber(item.purchaseLimit, 0))}</td>
+  </tr>`;
+}
+
+function erpDiscountDetailMatches(item, query) {
+  if (!query) return true;
+  return [item.itemName, item.modelName, item.itemSku, item.itemId, item.modelId]
+    .some(value => value !== null && value !== undefined && String(value).toLowerCase().includes(query));
+}
+
+function erpRenderDiscountDetail() {
+  const body = document.querySelector('#erpDiscountDetailBody');
+  if (!body) return;
+  const sub = document.querySelector('#erpDiscountDetailSub');
+  const search = document.querySelector('#erpDiscountDetailSearch');
+  const items = erpDiscountDetailState.items;
+  const query = String((search && search.value) || '').trim().toLowerCase();
+  const visible = query ? items.filter(item => erpDiscountDetailMatches(item, query)) : items;
+  if (sub) sub.textContent = `显示 ${erpNumber(visible.length, 0)} / ${erpNumber(items.length, 0)} 条明细`;
+  const rows = visible.length
+    ? visible.map(item => erpDiscountDetailRowHtml(item, erpDiscountDetailState.currency)).join('')
+    : `<tr><td colspan="7" class="erp-discount-detail-empty">${query ? '没有匹配的明细' : '没有明细'}</td></tr>`;
+  body.innerHTML = `<div class="erp-discount-detail-wrap"><table class="erp-discount-detail-table">
+    <colgroup><col class="col-item"><col class="col-price"><col class="col-price"><col class="col-off"><col class="col-stock"><col class="col-stock"><col class="col-limit"></colgroup>
+    <thead><tr>
+      <th scope="col">商品 / 规格</th>
+      <th scope="col" class="num">原价</th>
+      <th scope="col" class="num">促销价</th>
+      <th scope="col" class="num">折扣</th>
+      <th scope="col" class="num">促销库存</th>
+      <th scope="col" class="num">常规库存</th>
+      <th scope="col" class="num">限购</th>
+    </tr></thead>
+    <tbody>${rows}</tbody>
+  </table></div>`;
+}
+
+async function erpLoadDiscountDetail() {
+  const modal = document.querySelector('#erpDiscountDetailModal');
+  const body = document.querySelector('#erpDiscountDetailBody');
+  const sub = document.querySelector('#erpDiscountDetailSub');
+  const search = document.querySelector('#erpDiscountDetailSearch');
+  if (!modal || !body) return;
+  const token = ++erpDiscountDetailState.token;
+  const { shopId, discountId } = erpDiscountDetailState;
+  if (sub) sub.textContent = '正在读取明细…';
+  if (search) search.disabled = true;
+  body.innerHTML = '<div class="erp-discount-detail-state">加载中…</div>';
+  try {
+    const items = await erpFetchItems('discount', shopId, discountId);
+    if (token !== erpDiscountDetailState.token) return;
+    erpDiscountDetailState.items = items;
+    if (search) search.disabled = false;
+    erpRenderDiscountDetail();
+  } catch (error) {
+    if (token !== erpDiscountDetailState.token) return;
+    if (sub) sub.textContent = '明细加载失败，请重试。';
+    body.innerHTML = '<div class="erp-discount-detail-state"><p>明细加载失败，请重试。</p><button type="button" class="ghost" data-erp-discount-retry="1">重试</button></div>';
+  }
+}
+
+function erpOpenDiscountDetail(btn) {
+  const modal = document.querySelector('#erpDiscountDetailModal');
+  if (!modal) return;
+  const shopId = btn.getAttribute('data-erp-shop') || '';
+  const discountId = btn.getAttribute('data-erp-id') || '';
+  const row = (erpDetailState.discounts.rows || []).find(item =>
+    String(item.shopId) === String(shopId) && String(item.discountId) === String(discountId)) || null;
+  const ctx = erpShopContext((lastErpData && lastErpData.shops) || []);
+  erpDiscountDetailState.trigger = btn;
+  erpDiscountDetailState.shopId = shopId;
+  erpDiscountDetailState.discountId = discountId;
+  erpDiscountDetailState.currency = ctx.currency(Number(shopId));
+  erpDiscountDetailState.items = [];
+  const meta = document.querySelector('#erpDiscountDetailMeta');
+  if (meta) meta.innerHTML = erpDiscountDetailMetaHtml(row);
+  const search = document.querySelector('#erpDiscountDetailSearch');
+  if (search) search.value = '';
+  modal.classList.remove('hidden');
+  const closeBtn = document.querySelector('#closeErpDiscountDetailBtn');
+  if (closeBtn && typeof closeBtn.focus === 'function') closeBtn.focus({ preventScroll: true });
+  erpLoadDiscountDetail();
+}
+
+function erpCloseDiscountDetail() {
+  const modal = document.querySelector('#erpDiscountDetailModal');
+  if (!modal || modal.classList.contains('hidden')) return;
+  erpDiscountDetailState.token += 1;
+  modal.classList.add('hidden');
+  const trigger = erpDiscountDetailState.trigger;
+  erpDiscountDetailState.trigger = null;
+  if (trigger && document.contains(trigger) && typeof trigger.focus === 'function') trigger.focus({ preventScroll: true });
+}
+
+function initErpDiscountDetailModal() {
+  const modal = document.querySelector('#erpDiscountDetailModal');
+  if (!modal) return;
+  const closeBtn = document.querySelector('#closeErpDiscountDetailBtn');
+  if (closeBtn) closeBtn.addEventListener('click', erpCloseDiscountDetail);
+  modal.addEventListener('click', event => {
+    if (event.target === modal) { erpCloseDiscountDetail(); return; }
+    const retry = event.target.closest && event.target.closest('[data-erp-discount-retry]');
+    if (retry) erpLoadDiscountDetail();
+  });
+  const search = document.querySelector('#erpDiscountDetailSearch');
+  if (search) {
+    search.addEventListener('input', () => {
+      if (!erpDiscountDetailState.items.length && search.value.trim()) return;
+      erpRenderDiscountDetail();
+    });
+  }
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !modal.classList.contains('hidden')) erpCloseDiscountDetail();
+  });
 }
 
 // ── 优惠券 ──────────────────────────────────────────────────
@@ -2409,7 +2572,7 @@ function renderErpDiscounts(data) {
       <td><span class="erp-pill ${tone}">${escapeHtml(statusLabel)}</span></td>
       <td><span class="erp-cell-stack"><span>${escapeHtml(erpDate(discount.startTime, timezone))} ~</span><span>${escapeHtml(erpDate(discount.endTime, timezone))}</span></span></td>
       <td><span class="erp-cell-stack"><span>${escapeHtml(erpNumber(discount.itemCount || 0, 0))} 行</span><small>${escapeHtml(erpNumber(discount.skuCount || 0, 0))} 个商品</small>${discount.itemCount
-        ? `<span class="erp-expand-wrap"><button type="button" class="erp-expand-btn" aria-expanded="false" data-erp-kind="discount" data-erp-shop="${escapeHtml(discount.shopId)}" data-erp-id="${escapeHtml(discount.discountId)}" data-erp-label="展开全部明细">展开全部明细</button><div class="erp-items-panel" hidden></div></span>`
+        ? `<span class="erp-expand-wrap"><button type="button" class="erp-expand-btn" aria-haspopup="dialog" data-erp-kind="discount" data-erp-shop="${escapeHtml(discount.shopId)}" data-erp-id="${escapeHtml(discount.discountId)}">展开全部明细</button></span>`
         : ''}</span></td>
       <td>${sampleHtml}</td>
     </tr>`;
@@ -5570,6 +5733,8 @@ $('#funnelProductsGroupToggle')?.addEventListener('click', () => {
   document.querySelector('#view-health')?.addEventListener('click', erpViewClick);
   // 健康表「事件 N 条」弹窗：关闭 / 遮罩 / ESC / 搜索 / 分页 / 导出。
   bindHealthEventsModal();
+  // ERP 折扣活动「展开全部明细」弹窗：关闭 / 遮罩 / ESC / 搜索 / 重试。
+  initErpDiscountDetailModal();
   $('#contentRefreshBtn')?.addEventListener('click', () => loadShopContent());
   $('#contentExportBtn')?.addEventListener('click', () => window.ShopeeShopContent?.exportCsv());
   $('#tiktokExportBtn')?.addEventListener('click', () => window.TikTokUI?.exportCsv());
