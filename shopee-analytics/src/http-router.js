@@ -4675,13 +4675,14 @@ function createShopeeAnalyticsRouter({
       const clean = [];
       for (const row of rows) {
         const currency = String((row && row.currency) || '').trim().toUpperCase();
-        const ratePerCny = Number(row && (row.ratePerCny !== undefined ? row.ratePerCny : row.rate_per_cny));
+        const rawRate = Number(row && (row.ratePerCny !== undefined ? row.ratePerCny : row.rate_per_cny));
+        const ratePerCny = Number.isFinite(rawRate) ? Math.round(rawRate * 100) / 100 : NaN;
         if (!/^[A-Z]{3}$/.test(currency) || currency === 'CNY') {
           res.status(400).json({ error: 'INVALID_CURRENCY', message: '币种必须是 3 位代码；CNY 固定为 1，无需配置' });
           return;
         }
         if (!Number.isFinite(ratePerCny) || !(ratePerCny > 0) || ratePerCny > 1e9) {
-          res.status(400).json({ error: 'INVALID_RATE', message: `${currency} 汇率必须是大于 0 的数字（1 人民币 = X ${currency}）` });
+          res.status(400).json({ error: 'INVALID_RATE', message: `${currency} 汇率必须是大于 0 的数字，保留 2 位小数（1 人民币 = X ${currency}）` });
           return;
         }
         clean.push({ currency, ratePerCny });

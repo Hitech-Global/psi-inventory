@@ -18,7 +18,7 @@ class ExchangeRateRepository {
 
   async listRates() {
     const result = await this.pool.query(
-      `SELECT currency, rate_per_cny::text AS rate_per_cny, source,
+      `SELECT currency, to_char(round(rate_per_cny, 2), 'FM999999999990.00') AS rate_per_cny, source,
               to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS') AS updated_at
          FROM exchange_rates
         ORDER BY currency`,
@@ -49,7 +49,7 @@ class ExchangeRateRepository {
       for (const row of rows) {
         await client.query(
           `INSERT INTO exchange_rates (currency, rate_per_cny, source, updated_at)
-           VALUES (upper($1), $2, 'MANUAL', now())
+           VALUES (upper($1), round($2::numeric, 2), 'MANUAL', now())
            ON CONFLICT (currency) DO UPDATE
              SET rate_per_cny = EXCLUDED.rate_per_cny,
                  source = 'MANUAL',

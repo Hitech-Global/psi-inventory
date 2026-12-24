@@ -30,6 +30,17 @@
     host.textContent = text;
   }
 
+  /** 汇率统一显示 / 保存为 2 位小数；空值保持空，不让 NUMERIC(24,12) 的尾零进输入框。 */
+  function formatRate(value) {
+    if (value === null || value === undefined || String(value).trim() === '') return '';
+    const num = Number(value);
+    return Number.isFinite(num) ? num.toFixed(2) : String(value);
+  }
+
+  function roundRate(value) {
+    return Math.round(value * 100) / 100;
+  }
+
   /** 已保存的 + 订单里出现但没保存的，合成一张表。 */
   function mergeRates(saved, currencies) {
     const index = new Map((saved || []).map(row => [String(row.currency).toUpperCase(), row]));
@@ -43,7 +54,7 @@
       const stored = index.get(code) || {};
       return {
         currency: code,
-        ratePerCny: stored.rate_per_cny || stored.ratePerCny || '',
+        ratePerCny: formatRate(stored.rate_per_cny ?? stored.ratePerCny),
         updatedAt: stored.updated_at || '',
         orders: (currencies || []).find(row => String(row.currency || '').toUpperCase() === code)?.orders || 0,
       };
@@ -61,7 +72,7 @@
         `<tr data-fx-currency="${esc(row.currency)}">
            <td><strong>${esc(row.currency)}</strong><div class="fx-sub">订单 ${esc(Number(row.orders).toLocaleString('zh-CN'))} 笔</div></td>
            <td><span class="fx-prefix">1 人民币（RMB） = ? ${esc(row.currency)}</span>
-             <input type="number" class="fx-rate-input" min="0" step="any" inputmode="decimal"
+             <input type="number" class="fx-rate-input" min="0.01" step="0.01" inputmode="decimal"
                     value="${esc(row.ratePerCny)}" placeholder="未配置"
                     aria-label="1 人民币兑多少 ${esc(row.currency)}"></td>
            <td class="fx-updated">${esc(row.updatedAt ? row.updatedAt.replace('T', ' ') + ' UTC' : '未配置')}</td>
@@ -111,9 +122,10 @@
         if (stored && stored.updatedAt) deletes.push(currency);
         continue;
       }
-      const ratePerCny = Number(raw);
+      const parsed = Number(raw);
+      const ratePerCny = Number.isFinite(parsed) ? roundRate(parsed) : NaN;
       if (!Number.isFinite(ratePerCny) || !(ratePerCny > 0)) {
-        return { upserts: [], deletes: [], error: `${currency} 的汇率必须是大于 0 的数字（1 人民币兑多少 ${currency}）。` };
+        return { upserts: [], deletes: [], error: `${currency} 的汇率必须是大于 0 的数字，保留 2 位小数（1 人民币兑多少 ${currency}）。` };
       }
       upserts.push({ currency, ratePerCny });
     }
@@ -160,5 +172,5 @@
   }
 
   window.addEventListener('load', init);
-  window.FxSettings = { load, render, save, mergeRates };
+  window.FxSettings = { load, render, save, collect, mergeRates, formatRate, roundRate };
 })();

@@ -173,7 +173,7 @@ test('设置页合并：已配置 + 订单里出现但没配置的币种都会�
     [{ currency: 'IDR', orders: 100 }, { currency: 'THB', orders: 5 }, { currency: 'CNY', orders: 2 }],
   );
   assert.deepEqual(Array.from(rows, row => row.currency), ['IDR', 'THB']);
-  assert.equal(rows[0].ratePerCny, '2200');
+  assert.equal(rows[0].ratePerCny, '2200.00');
   assert.equal(rows[1].ratePerCny, '');
   assert.equal(rows[1].orders, 5);
 });
