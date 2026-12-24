@@ -38,7 +38,7 @@ const shopConnections = fs.readFileSync(path.join(webDir, 'shop-connections-ui-v
 //     这正是故障的成因 —— 顺序本身没错（app.js 依赖更少），
 //     错的是 app.js 在那个时刻假设全局已经存在。
 
-const appTag = indexHtml.indexOf('src="/app.js"');
+const appTag = indexHtml.indexOf('src="/app.js');
 const platformTag = indexHtml.indexOf('src="/platform-connections-ui-v1.js"');
 assert.ok(appTag > 0, 'index.html 应加载 app.js');
 assert.ok(platformTag > 0, 'index.html 应加载 platform-connections-ui-v1.js');

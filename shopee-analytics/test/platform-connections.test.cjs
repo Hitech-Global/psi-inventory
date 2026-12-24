@@ -15,12 +15,12 @@ test('the platform connections open over the page, not away from it', () => {
   // coming back afterwards, is a long way round for a glance.
   assert.ok(!index.includes('href="/connections" data-side-platform'),
     'the sidebar must not leave for another page');
-  // One entry, in the settings: the window shows both platforms, so two
-  // entries would have opened the same window twice.
-  assert.ok(index.includes('type="button" data-open-platform-connections'),
-    'the entry must open a window');
-  assert.equal((index.match(/data-open-platform-connections/g) || []).length, 1,
-    'there must be one entry, not one per platform');
+  // 一个入口：平台接入内嵌在设置页的「平台接入」页签里，两个平台各占一页，
+  // 两个入口会开同一个面板两次。
+  assert.ok(index.includes('data-settings-tab="platform"'),
+    'the entry must be a tab inside the settings page');
+  assert.equal((index.match(/data-settings-tab="platform"/g) || []).length, 1,
+    'there must be one platform tab, not one per platform');
   assert.ok(!index.includes('data-side-platform'),
     'the entry is no longer one per platform');
   assert.ok(index.includes('/platform-connections-ui-v1.js'), 'the panel must be loaded');
