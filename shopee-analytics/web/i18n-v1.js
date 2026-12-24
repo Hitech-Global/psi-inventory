@@ -1503,6 +1503,7 @@
     ['TikTok 广告数据', 'Dados de publicidade do TikTok', 'Datos de publicidad de TikTok'],
     ['GMV Max（平台归因）与整合报表（纯付费）口径不同，各占一行。两者相加没有业务含义 —— 平台归因的 GMV 含自然流量。', 'GMV Max (Platform Attribution) e Integrated Report (Pure Paid) possuem calibres diferentes, cada um ocupando uma linha. Adicionar os dois não tem significado comercial – o GMV atribuído à plataforma inclui tráfego orgânico.', 'GMV Max (Platform Attribution) y Integrated Report (Pure Paid) tienen diferentes calibres, ocupando cada uno una fila. Sumar los dos no tiene significado comercial: el GMV atribuido a la plataforma incluye el tráfico orgánico.'],
     ['TikTok 经营数据', 'Dados operacionais do TikTok', 'Datos operativos de TikTok'],
+    ['TikTok 经营数据页签', 'Abas de dados operacionais do TikTok', 'Pestañas de datos operativos de TikTok'],
     ['按 TikTok 官方口径分别展示：订单实付、货款小计、结算收入三者互不推导，因此各占一行，不做合计。', 'Exibidos separadamente de acordo com o calibre oficial do TikTok: o pagamento real do pedido, o subtotal do pagamento e a receita de liquidação não são derivados um do outro, portanto, cada um tem sua própria linha e não é totalizado.', 'Se muestran por separado según el calibre oficial de TikTok: el pago real del pedido, el subtotal del pago y los ingresos de la liquidación no se derivan entre sí, por lo que cada uno tiene su propia fila y no se totalizan.'],
     ['TikTok 店铺', 'Loja TikTok', 'tienda tiktok'],
     ['直播与视频成交', 'Transmissão ao vivo e transações de vídeo', 'Transmisión en vivo y transacciones de video.'],
@@ -6739,8 +6740,10 @@
   function renderedByAnyLocale(original, value) {
     if (value === original) return true;
     for (const target of SUPPORTED) {
-      if (target === 'zh' || target === locale) continue;
-      if (translateCore(original, target) === value) return true;
+      if (target === 'zh') continue;
+      // 必须与写入时一致地保留首尾空白（模板文本节点普遍带换行/缩进）；
+      // 且当前语言也要比较：否则同语言补扫/二次翻译会把原文映射误删，导致切语言失效。
+      if (translatedRaw(original, target) === value) return true;
     }
     return false;
   }
@@ -6804,14 +6807,14 @@
       if (saved?.has(attr)) {
         const previous = saved.get(attr);
         if (renderedByAnyLocale(previous, value)) {
-          const translated = translateCore(previous.trim());
+          const translated = translatedRaw(previous);
           if (translated !== value) element.setAttribute(attr, translated);
           continue;
         }
         saved.delete(attr);
       }
-      const translated = translateCore(value.trim());
-      if (translated === value.trim()) continue;
+      const translated = translatedRaw(value);
+      if (translated === value) continue;
       if (!saved) { saved = new Map(); originalAttrs.set(element, saved); }
       saved.set(attr, value);
       element.setAttribute(attr, translated);

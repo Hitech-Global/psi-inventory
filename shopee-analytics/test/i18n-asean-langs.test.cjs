@@ -185,4 +185,56 @@ function loadI18n() {
   assert.ok(pref.includes("vi: { expand: 'Mở rộng'"), '侧栏缺少 vi');
 }
 
+// ── 8. 运行时切换语言：带空白的文本节点必须保留原文映射 ──────────
+// 回归：模板文本节点普遍带换行/缩进，之前 renderedByAnyLocale 用未保留空白的
+// translateCore 比较且跳过当前语言，导致二次补扫把原文映射删掉，切语言后界面不变。
+{
+  const source = read('web/i18n-v1.js');
+  const langsSource = read('web/i18n-langs-v1.js');
+  const node = { nodeType: 3, nodeValue: '\n   订单  \n', parentElement: { closest() { return null; } } };
+  const document = {
+    nodeType: 9, title: '电商运营系统', readyState: 'loading',
+    documentElement: makeEl(), body: makeEl(),
+    addEventListener() {}, getElementById() { return null; },
+    querySelector() { return null; }, querySelectorAll() { return []; },
+    createElement: makeEl,
+    createTreeWalker() {
+      let done = false;
+      return { nextNode() { if (done) return false; done = true; return node; }, get currentNode() { return node; } };
+    },
+  };
+  const storage = new Map();
+  const sandbox = {
+    Node: { TEXT_NODE: 3, ELEMENT_NODE: 1, DOCUMENT_NODE: 9 },
+    NodeFilter: { SHOW_TEXT: 4 },
+    document,
+    localStorage: {
+      getItem(k) { return storage.has(k) ? storage.get(k) : null; },
+      setItem(k, v) { storage.set(k, String(v)); },
+    },
+    navigator: { language: 'zh-CN' },
+    MutationObserver: function () { this.observe = () => {}; },
+    CustomEvent: function (type, init) { this.type = type; this.detail = init && init.detail; },
+    setTimeout, console, location: { search: '', href: '' },
+  };
+  sandbox.window = sandbox;
+  sandbox.dispatchEvent = () => {};
+  vm.runInNewContext(langsSource, sandbox, { filename: 'web/i18n-langs-v1.js' });
+  vm.runInNewContext(source, sandbox, { filename: 'web/i18n-v1.js' });
+  const api = sandbox.window.ShopeeI18n;
+
+  api.setLocale('th');
+  assert.strictEqual(node.nodeValue, '\n   คำสั่งซื้อ  \n', '切泰语要保留首尾空白并译出正文');
+  // 模拟 lateSweep / MutationObserver 的第二次整树翻译：原文映射不能被删
+  api.apply(document);
+  assert.strictEqual(node.nodeValue, '\n   คำสั่งซื้อ  \n');
+  // 用户从泰语下拉选英语：界面应真正切到英语，而不是停在泰语
+  api.setLocale('en');
+  assert.strictEqual(node.nodeValue, '\n   Orders  \n', '从泰语切英语必须重新译成英语');
+  api.setLocale('pt');
+  assert.strictEqual(node.nodeValue, '\n   Pedidos  \n', '英语再切葡语');
+  api.setLocale('zh');
+  assert.strictEqual(node.nodeValue, '\n   订单  \n', '切回中文要还原带空白的原文');
+}
+
 console.log('ASEAN languages (id/th/vi) + English completion contract: ok');
