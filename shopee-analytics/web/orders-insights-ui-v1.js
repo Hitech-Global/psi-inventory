@@ -1067,7 +1067,9 @@
         };
         label.dom.addEventListener('mouseenter', () => showMapTooltip(code, point()));
         label.dom.addEventListener('mousemove', () => showMapTooltip(code, point()));
-        label.dom.addEventListener('mouseleave', () => hideMapTooltip());
+        // ★ 不在 label 上监听 mouseleave 直接隐藏：标签切到地图面时，
+        //   mouseleave 可能晚于地图 mousemove 触发，会把刚显示的新国家摘要关掉；
+        //   移到空白处由地图 mousemove 拾取 null 隐藏，移出地图由 host.mouseleave 隐藏。
       }
       mapLabels.push(label);
       mapLabelRefs.push({ code, label });
