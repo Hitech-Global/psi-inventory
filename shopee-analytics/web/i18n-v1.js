@@ -7253,13 +7253,24 @@
 
   function boot() {
     mountToggle();
-    // 语言切换软重载后，还原切换前的视图、筛选、弹窗与滚动位置
+    // 语言切换软重载后，还原切换前的视图、筛选、弹窗与滚动位置。
+    // ★ boot() 可能在 defer 阶段早于 app.js 等模块执行，那时事件还未绑定，
+    //   必须等 DOMContentLoaded / load 之后再恢复，否则点击视图与筛选会被重置。
     try {
       if (typeof sessionStorage !== 'undefined' && sessionStorage) {
         const raw = sessionStorage.getItem(UI_STATE_KEY);
         if (raw) {
           sessionStorage.removeItem(UI_STATE_KEY);
-          restoreUiState(JSON.parse(raw));
+          let state = null;
+          try { state = JSON.parse(raw); } catch (_) { /* ignore */ }
+          if (state) {
+            const apply = () => restoreUiState(state);
+            if (document.readyState === 'complete') setTimeout(apply, 0);
+            else {
+              document.addEventListener('DOMContentLoaded', () => setTimeout(apply, 0), { once: true });
+              window.addEventListener('load', () => setTimeout(apply, 300), { once: true });
+            }
+          }
         }
       }
     } catch (_) { /* ignore */ }
