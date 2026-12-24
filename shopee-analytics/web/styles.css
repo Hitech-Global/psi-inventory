@@ -4950,3 +4950,44 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
   .orders-region-rank-panel .apps-table tbody td .orders-region-name{font-size:12.5px;line-height:1.25}
   .orders-cancel-rate{min-width:46px;padding:2px 6px;font-size:10px;line-height:1.4}
 }
+
+/* ── 全站页签按钮强化：主 tab 与各级子 tab 统一醒目 ────────────────────
+   原先「浅灰底 + 白滑块」的选中态与容器对比太弱，ERP / 店铺健康的下划线
+   页签也不像按钮。统一为浅灰分段容器 + 深灰未选中字 + 蓝底白字选中态，
+   主页面与子页面（联盟板块、商品详情、广告类型、平台接入等）一眼可辨。 */
+:root{--tab-accent:#2563eb;--tab-accent-shadow:0 2px 6px rgba(37,99,235,.28)}
+
+.view-tabs,.ads-type-tabs,.content-tabs,.affiliate-subtabs,
+.platform-tabs,#view-erp .erp-tabs,#view-health .health-tabs{
+  display:flex;align-items:center;gap:3px;padding:3px;width:max-content;max-width:100%;
+  border:1px solid rgba(0,0,0,.07);border-radius:10px;background:rgba(0,0,0,.055);
+  margin:0 0 12px;overflow-x:auto;scrollbar-width:thin;-webkit-overflow-scrolling:touch;
+}
+.view-tab,.ads-type-tab,.content-tab,.affiliate-subtab,.platform-tab,
+#view-erp .erp-tab,#view-health .health-tab{
+  flex:none;height:32px;padding:0 14px;border:0;border-radius:8px;
+  background:transparent;color:#475467;font:inherit;font-size:12.5px;font-weight:650;
+  line-height:1;cursor:pointer;white-space:nowrap;
+  transition:background-color .16s ease,color .16s ease,box-shadow .16s ease;
+}
+.view-tab:hover,.ads-type-tab:hover,.content-tab:hover,.affiliate-subtab:hover,
+.platform-tab:hover,#view-erp .erp-tab:hover,#view-health .health-tab:hover{
+  background:rgba(0,0,0,.05);color:#101828;
+}
+.view-tab.active,.ads-type-tab.active,.content-tab.active,.affiliate-subtab.active,
+.platform-tab.is-active,#view-erp .erp-tab.active,#view-health .health-tab.active{
+  background:var(--tab-accent);color:#fff;font-weight:700;
+  box-shadow:var(--tab-accent-shadow);
+}
+.view-tab:focus-visible,.ads-type-tab:focus-visible,.content-tab:focus-visible,
+.affiliate-subtab:focus-visible,.platform-tab:focus-visible,
+#view-erp .erp-tab:focus-visible,#view-health .health-tab:focus-visible{
+  outline:2px solid rgba(37,99,235,.45);outline-offset:2px;
+}
+/* 产品管理页保持放大字阶；详情弹窗计数徽标跟随蓝底白字 */
+#view-products .content-tab{height:34px;font-size:13.5px;padding:0 16px}
+.product-detail-tabs .content-tab.active .product-detail-tab-count{background:rgba(255,255,255,.24);color:#fff}
+.platform-modal .platform-tabs{margin:0 0 10px}
+.platform-modal .platform-tab{height:30px;padding:0 14px;font-size:12.5px}
+/* 订单状态胶囊已是黑底白字，仅加深未选中描边；退货筛选保留语义橙 */
+.orders-status-tab{border-color:#d0d5dd;color:#344054}

@@ -41,4 +41,9 @@ assert(layer.includes('.modal-backdrop .ad-group-modal,.admin-modal,.connections
 // 4) 缓存版本号已更新，避免浏览器沿用旧样式
 assert(/\/styles\.css\?v=20261224-[a-z0-9-]+/.test(indexHtml), 'index.html must bust the stylesheet cache');
 
+// 5) 主 tab 与子 tab 按钮统一醒目（蓝底白字选中态）
+assert(layer.includes('.view-tab.active,.ads-type-tab.active,.content-tab.active,.affiliate-subtab.active,'), 'tab active rule must cover main and sub tabs');
+assert(layer.includes('#view-erp .erp-tab.active,#view-health .health-tab.active{'), 'ERP and health tabs must share the highlighted style');
+assert(layer.includes('background:var(--tab-accent);color:#fff;font-weight:700;'), 'active tab must be clearly highlighted');
+
 console.log('Compact Apple layout tests: ok');
