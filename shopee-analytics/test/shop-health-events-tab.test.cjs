@@ -66,6 +66,7 @@ test('事件弹窗：控件齐全、支持店铺列与排序，且独立于视�
     assert.ok(html.includes(`data-health-modal-sort="${key}"`), `弹窗缺少 ${key} 排序表头`);
   }
   assert.ok(css.includes('.health-events-modal'), '缺少弹窗样式');
+  assert.match(css, /\.health-events-modal-table \.erp-cell-stack>small\{white-space:normal/, '原因列长文本需换行，避免溢出盖住订单号');
 });
 
 test('ERP 页不再有事件表，只留打开弹窗的入口', () => {
