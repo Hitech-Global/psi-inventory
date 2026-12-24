@@ -4907,7 +4907,7 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
      1. 表头常驻（排名/地区/订单量/销量/有效订单/取消订单/销售额/取消率）并纵向吸顶；
      2. 表格 min-width:820px，容器内 overflow-x:auto，可左右滑动查看全部列；
      3. 地区列并排显示国名 + 国家代码徽章（销量/有效/取消改由独立列展示，不重复）；
-     4. 数值列右对齐、等宽数字，行高压到 ~38px，沿用发丝线与取消率药丸。
+     4. 表头与内容统一居中、等宽数字，行高压到 ~38px，沿用发丝线与取消率药丸。
    ══════════════════════════════════════════════════════════════════ */
 @media(min-width:1025px){
   .orders-region-grid{grid-template-columns:minmax(0,1.35fr) minmax(380px,1fr);gap:12px}
@@ -4927,10 +4927,10 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
   .orders-region-rank-panel .apps-table thead th{
     position:sticky;top:0;z-index:1;
     padding:7px 9px;font-size:10.5px;font-weight:600;color:var(--ink-3);
-    background:var(--surface-sunk);white-space:nowrap;text-align:left;
+    background:var(--surface-sunk);white-space:nowrap;text-align:center;
     border-bottom:1px solid var(--line-soft);
   }
-  .orders-region-rank-panel .apps-table thead th.num{text-align:right}
+  .orders-region-rank-panel .apps-table thead th.num{text-align:center}
   .orders-region-rank-panel .apps-table tbody{display:table-row-group}
   .orders-region-rank-panel .apps-table tbody tr{
     display:table-row;padding:0;border:0;border-bottom:1px solid var(--line-soft);background:transparent;
@@ -4941,10 +4941,10 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
   .orders-region-rank-panel .apps-table tbody tr.is-selected{background:#eef6ff}
   .orders-region-rank-panel .apps-table tbody td:nth-child(n){
     display:table-cell;border:0;padding:6px 9px;min-width:0;
-    text-align:left;vertical-align:middle;
+    text-align:center;vertical-align:middle;
   }
   .orders-region-rank-panel .apps-table tbody td.num{
-    text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;
+    text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap;
   }
   .orders-region-rank-panel .apps-table tbody td:nth-child(1){text-align:center}
   .orders-region-rank-panel .apps-table tbody td:nth-child(2){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -4954,12 +4954,25 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
   .orders-region-compact-meta{display:inline-flex;margin:0 0 0 6px;vertical-align:middle}
   .orders-region-compact-meta .orders-region-meta-text{display:none}
   .orders-region-rank-panel .apps-table tbody td .orders-region-value{font-size:12.5px;line-height:1.3}
-  .orders-region-bar{width:44px;max-width:44px;height:2px;margin:3px 0 0 auto;background:#eceef3}
+  .orders-region-bar{width:44px;max-width:44px;height:2px;margin:3px auto 0;background:#eceef3}
   .orders-region-bar i{background:rgba(47,111,237,.55)}
-  .orders-region-rank-panel .apps-table td .fx-cny{font-size:12px;line-height:1.3}
-  .orders-region-rank-panel .apps-table td .fx-original{font-size:9px;margin-top:1px;line-height:1.2}
+  .orders-region-rank-panel .apps-table td .fx-cny{font-size:12px;line-height:1.3;text-align:center}
+  .orders-region-rank-panel .apps-table td .fx-original{font-size:9px;margin-top:1px;line-height:1.2;text-align:center}
   .orders-cancel-rate{min-width:46px;padding:2px 6px;font-size:10px;line-height:1.4}
 }
+
+/* 地区排名 4.1 —— 全断点统一居中：覆盖窄屏 / 地图不可用分支及金额双行、占比条 */
+.orders-region-grid .orders-region-rank-panel .apps-table thead th,
+.orders-region-grid .orders-region-rank-panel .apps-table thead th.num,
+.orders-region-grid .orders-region-rank-panel .apps-table tbody td,
+.orders-region-grid .orders-region-rank-panel .apps-table tbody td.num,
+.orders-region-grid .orders-region-rank-panel .apps-table tbody td:nth-child(n){text-align:center}
+.orders-region-grid.is-map-unavailable .orders-region-rank-panel .apps-table thead th,
+.orders-region-grid.is-map-unavailable .orders-region-rank-panel .apps-table tbody td,
+.orders-region-grid.is-map-unavailable .orders-region-rank-panel .apps-table tbody td:nth-child(n){text-align:center}
+.orders-region-grid .orders-region-rank-panel .apps-table td .fx-cny,
+.orders-region-grid .orders-region-rank-panel .apps-table td .fx-original{text-align:center}
+.orders-region-grid .orders-region-rank-panel .apps-table td .orders-region-bar{margin:3px auto 0}
 
 /* ── 全站页签按钮强化：主 tab 与各级子 tab 统一醒目 ────────────────────
    原先「浅灰底 + 白滑块」的选中态与容器对比太弱，ERP / 店铺健康的下划线

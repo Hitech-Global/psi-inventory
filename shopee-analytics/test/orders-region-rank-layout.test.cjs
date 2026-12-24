@@ -44,6 +44,20 @@ test('宽屏榜单恢复表头且支持左右滚动', () => {
   assert.match(layer, /@media\(min-width:1025px\)/, '新榜单布局覆盖宽屏左右并列场景');
 });
 
+test('地区排名表头与内容统一居中', () => {
+  const layer = css.slice(css.indexOf('地区排名 4.0'));
+  assert.match(layer, /\.apps-table thead th\{[\s\S]*?text-align:center/, '表头应居中对齐');
+  assert.match(layer, /\.apps-table thead th\.num\{text-align:center\}/, '数值列表头也应居中');
+  assert.match(layer, /tbody td:nth-child\(n\)\{[\s\S]*?text-align:center/, '内容列应默认居中');
+  assert.match(layer, /tbody td\.num\{[\s\S]*?text-align:center/, '数值内容列应居中');
+  assert.match(layer, /\.orders-region-grid \.orders-region-rank-panel \.apps-table thead th[\s\S]*?text-align:center/,
+    '全断点收口层应统一表头居中');
+  assert.match(layer, /\.orders-region-grid\.is-map-unavailable \.orders-region-rank-panel \.apps-table thead th[\s\S]*?text-align:center/,
+    '地图不可用分支也应保持居中');
+  assert.match(layer, /\.orders-region-bar\{width:44px;max-width:44px;height:2px;margin:3px auto 0/,
+    '占比条应随内容居中');
+});
+
 test('地区排名样式缓存版本已更新', () => {
   assert.match(html, /href="\/styles\.css\?v=[^"']+"/,
     'index.html 应引用带缓存版本的 styles.css');
