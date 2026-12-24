@@ -5,8 +5,8 @@
  *
  * 锁定四件事：
  *   1. 保留原 8 列 DOM 与空态 colspan=8，窄屏仍能还原完整表格；
- *   2. 宽屏榜单把全部数值（订单量 / 销售额 / 取消率）收进右侧数值区，
- *      不再把销售额放进左侧地区列造成金额与订单量错位；
+ *   2. 宽屏榜单把订单量 / 销售额 / 取消率放进三个独立 max-content 列，
+ *      既消除行内大片空白，也杜绝金额与取消率共用网格区导致重叠；
  *   3. 排名徽章垂直居中，地区名与销量/有效/取消 meta 组成左侧身份区；
  *   4. styles.css 缓存版本号已更新，避免浏览器继续命中旧布局。
  */
@@ -28,23 +28,25 @@ test('地区排名保留 8 列 DOM 与窄屏完整表回退', () => {
     '窄屏必须还原完整 8 列表格');
 });
 
-test('宽屏榜单采用左身份 / 右数值两区对齐', () => {
-  const layer = css.slice(css.indexOf('地区排名 3.0'));
-  assert.ok(layer.length > 0, '应存在地区排名 3.0 收口层');
-  assert.match(layer, /grid-template-areas:\s*"rank identity orders"\s*"rank identity money"/,
-    '第二行应为金额区而非把金额放回左侧地区列');
-  assert.equal((layer.match(/grid-area:money/g) || []).length, 2,
-    '销售额与取消率应共用右侧金额区，左右两端分布');
+test('宽屏榜单采用左身份 / 右三列独立数值区', () => {
+  const layer = css.slice(css.indexOf('地区排名 3.1'));
+  assert.ok(layer.length > 0, '应存在地区排名 3.1 收口层');
+  assert.match(layer, /grid-template-columns:22px minmax\(0,1fr\) max-content max-content max-content/,
+    '三个数值列应使用 max-content 独立宽度，避免重叠');
+  assert.match(layer, /grid-template-areas:"rank identity orders money cancel"/,
+    '订单量 / 销售额 / 取消率应各占独立列，不再共用网格区');
+  assert.match(layer, /td:nth-child\(7\)\{\s*grid-area:money;justify-self:end;min-width:max-content/,
+    '销售额应独占一列且不被压缩');
+  assert.match(layer, /td:nth-child\(8\)\{\s*grid-area:cancel;justify-self:end;min-width:max-content/,
+    '取消率应独占一列且不被压缩');
   assert.match(layer, /td:nth-child\(1\)\{grid-area:rank;align-self:center/,
     '排名徽章应垂直居中');
   assert.match(layer, /td:nth-child\(2\)\{\s*grid-area:identity/,
     '地区名与次级 meta 应归属左侧身份区');
-  assert.match(layer, /td:nth-child\(3\)\{\s*grid-area:orders;justify-self:end/,
-    '订单量应右对齐于右侧数值区');
   assert.match(layer, /@media\(min-width:1025px\)/, '新榜单布局仅覆盖宽屏左右并列场景');
 });
 
 test('地区排名样式缓存版本已更新', () => {
-  assert.match(html, /href="\/styles\.css\?v=20261224-region-rank-v3"/,
+  assert.match(html, /href="\/styles\.css\?v=[^"]*region-rank-v4[^"]*"/,
     'index.html 应引用新版 styles.css 以避开浏览器缓存');
 });
