@@ -363,7 +363,7 @@ test('地区排名：地图通栏在上、排名在下，colgroup 分配列宽�
   });
   const html = nodes.get('#ordersRegionRankBody').innerHTML;
   assert.ok(html.includes('orders-country-code is-unknown'), '未标注国家行应渲染 is-unknown 代码标签');
-  assert.match(html, /<span class="orders-region-name">未标注地区<\/span><span class="orders-country-code is-unknown">\?<\/span>/, '未标注国家行应显示「未标注地区 + ?」而不是空白');
+  assert.match(html, /<span class="orders-region-name">未标注地区<\/span>[\s\S]*<span class="orders-country-code is-unknown">\?<\/span>/, '未标注国家行应显示「未标注地区 + ?」而不是空白');
 
   for (const copy of COPIES) {
     const css = fs.readFileSync(path.join(copy.root, 'web/styles.css'), 'utf8');

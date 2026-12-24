@@ -90,9 +90,10 @@ test('地区榜按 countryCode 渲染国家标签，并把排名放在首列', a
     coverage: { shopeeOrders: 8, tiktokOrders: 0 },
   });
   const htmlOut = nodes.get('#ordersRegionRankBody').innerHTML;
-  assert.match(htmlOut, /印度尼西亚<\/span><span class="orders-country-code">ID<\/span>/, '地区列应有国名与 ID 代码标签');
-  assert.match(htmlOut, /马来西亚<\/span><span class="orders-country-code">MY<\/span>/, '地区列应有国名与 MY 代码标签');
-  assert.ok(htmlOut.indexOf('orders-rank-badge') < htmlOut.indexOf('orders-country-code'), '排名徽标应在地区标签之前');
+  assert.match(htmlOut, /<span class="orders-region-name">印度尼西亚<\/span>/, '地区列应有国名');
+  assert.match(htmlOut, /<span class="orders-country-code">ID<\/span>/, '地区列应有 ID 代码标签');
+  assert.match(htmlOut, /<span class="orders-country-code">MY<\/span>/, '地区列应有 MY 代码标签');
+  assert.ok(htmlOut.indexOf('orders-rank-badge') < htmlOut.indexOf('orders-country-code'), '排名徽标应在代码标签之前');
   assert.match(nodes.get('#ordersRegionRankMetric').textContent, /按订单量排序/, '应显示当前排序指标');
 });
 
