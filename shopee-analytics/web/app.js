@@ -1519,7 +1519,9 @@ const ERP_RETURN_REASON_LABELS = {
   DAMAGED_OTHERS: '其它损坏', LATE_DELIVERY: '延迟发货', SEALED_PACKAGE: '包装完好',
 };
 const ERP_CAPABILITY_GOTO = {
-  returns: { section: 'returns' },
+  // ★ 退货明细已并入订单页（订单统计「只看退货退款」+ 订单卡片退货弹窗），
+  //   ERP 能力项点「退货说明明细」直接跳到订单页并开启该筛选。
+  returns: { view: 'orders', returnsOnly: true },
   vouchers: { section: 'vouchers' },
   discounts: { section: 'discounts' },
   // ★ 绩效与违规事件已并入「店铺健康」页的事件页签 —— 能力项直接跳过去并带上类型。
@@ -1540,14 +1542,15 @@ let lastHealthData = null;
 // 健康页当前页签：'overview'（健康总览）/ 'events'（绩效与违规事件）。
 let healthTab = 'overview';
 const erpFilterState = { voucher: 'all', discount: 'all', event: 'all' };
-// ★ ERP 页只读这三张明细；事件表已并入店铺健康页（仍复用 ERP_SECTION_IDS.events）。
-const ERP_DETAIL_SECTIONS = ['returns', 'vouchers', 'discounts'];
+// ★ ERP 页只读优惠券与折扣两张明细；退货明细已并入订单页、事件表已并入店铺健康页
+//   （ERP_SECTION_IDS.returns / events 仍保留给订单页与店铺健康页复用渲染函数）。
+const ERP_DETAIL_SECTIONS = ['vouchers', 'discounts'];
 const ERP_SECTION_IDS = {
   returns: {
     rows: 'erpReturnRows', count: 'erpReturnCount', search: 'erpReturnSearch',
     exportBtn: 'erpReturnExportBtn', pageSize: 'erpReturnPageSize',
     prev: 'erpReturnPrev', next: 'erpReturnNext', pager: 'erpReturnPagerInfo',
-    panel: 'erpReturnsPanel', colspan: 8, empty: '当前筛选没有退货记录。',
+    panel: null, colspan: 8, empty: '当前筛选没有退货记录。',
   },
   vouchers: {
     rows: 'erpVoucherRows', count: 'erpVoucherCount', search: 'erpVoucherSearch',
@@ -1893,7 +1896,7 @@ async function loadErpCapability() {
     const query = erpFilterParams().toString();
     const data = await json(`/api/shopee-analytics/erp-capability${query ? `?${query}` : ''}`);
     renderErpCapability(data);
-    // 概览到了再按同一套筛选读四张明细（各自一页，互不阻塞渲染顺序）。
+    // 概览到了再按同一套筛选读两张明细（各自一页，互不阻塞渲染顺序）。
     await Promise.all(ERP_DETAIL_SECTIONS.map(section => loadErpDetail(section)));
   } catch (error) {
     erpShowNotice(`ERP 数据读取失败：${error && error.message ? error.message : error}`, 'bad');
@@ -1974,7 +1977,7 @@ function renderErpCapability(data) {
       }
       const target = ERP_CAPABILITY_GOTO[item.key] || null;
       const nameHtml = target
-        ? `<button type="button" class="erp-link-btn" data-erp-goto="${target.section ? 'section' : 'view'}" data-erp-target="${target.section || target.view}"${target.eventKind ? ` data-erp-event-kind="${target.eventKind}"` : ''}${target.healthTab ? ` data-erp-health-tab="${target.healthTab}"` : ''} title="查看对应数据">${escapeHtml(item.name)}</button>`
+        ? `<button type="button" class="erp-link-btn" data-erp-goto="${target.section ? 'section' : 'view'}" data-erp-target="${target.section || target.view}"${target.eventKind ? ` data-erp-event-kind="${target.eventKind}"` : ''}${target.healthTab ? ` data-erp-health-tab="${target.healthTab}"` : ''}${target.returnsOnly ? ' data-erp-returns-only="1"' : ''} title="查看对应数据">${escapeHtml(item.name)}</button>`
         : escapeHtml(item.name);
       return `<tr>
         <td class="apps-app">${nameHtml}
@@ -2865,13 +2868,11 @@ async function erpExportSection(section) {
 // ── ERP 页内的点击联动（页签 / 排序 / 跳转 / 按店铺筛选 / 展开原因） ───
 const ERP_TABS = {
   overview: 'erpPaneOverview',
-  returns: 'erpPaneReturns',
   vouchers: 'erpPaneVouchers',
   discounts: 'erpPaneDiscounts',
   guide: 'erpPaneGuide',
 };
 const ERP_PANEL_TAB = {
-  erpReturnsPanel: 'returns',
   erpVouchersPanel: 'vouchers',
   erpDiscountsPanel: 'discounts',
   erpEventsMovedPanel: 'guide',
@@ -2893,6 +2894,7 @@ function setErpTab(tab) {
 }
 
 function erpScrollToPanel(panelId) {
+  if (!panelId) return;
   const panel = document.querySelector(`#${panelId}`);
   if (!panel) return;
   // ★ 能力清单里的链接可能指向别的页签，先切过去再滚动高亮。
@@ -2908,7 +2910,7 @@ function erpViewClick(event) {
   const target = event.target;
   if (!target || typeof target.closest !== 'function') return;
 
-  // ERP 页签切换（数据总览 / 退货退款 / 优惠券 / 商品折扣 / 授权说明）。
+  // ERP 页签切换（数据总览 / 优惠券 / 商品折扣 / 授权说明）。
   const erpTabBtn = target.closest('[data-erp-tab]');
   if (erpTabBtn) {
     setErpTab(erpTabBtn.getAttribute('data-erp-tab'));
@@ -2981,6 +2983,11 @@ function erpViewClick(event) {
         setHealthTabState('overview');
       }
       switchView(panelOrView);
+      // ★ 从 ERP 能力清单「退货说明明细」跳到订单页时，顺手打开「只看退货退款」筛选。
+      if (panelOrView === 'orders' && gotoBtn.getAttribute('data-erp-returns-only') === '1') {
+        const returnsBtn = document.querySelector('#ordersReturnsOnlyBtn');
+        if (returnsBtn && returnsBtn.getAttribute('aria-pressed') !== 'true') returnsBtn.click();
+      }
     }
     return;
   }

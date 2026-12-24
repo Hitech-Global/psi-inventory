@@ -4080,8 +4080,8 @@ body[data-density="comfortable"] .view-section .panel{margin-bottom:14px}
    ★ 原先 8 张 KPI 卡误用 .health-summary（flex-direction:column），
      在 ERP 页被压成 54px 宽、724px 高的竖排窄条；改为独立 4 列网格后
      两行铺满，首屏就能看到全部概览数字。
-   ★ 八个面板原本一整页平铺近 4800px，按数据总览 / 退货退款 / 优惠券 /
-     商品折扣 / 授权说明分成五个页签，明细表直接进入视野。 */
+   ★ 多个面板原本一整页平铺近 4800px，按数据总览 / 优惠券 / 商品折扣 /
+     授权说明分成四个页签；退货退款明细已并入订单页，明细表直接进入视野。 */
 #view-erp .erp-tabs{display:flex;gap:6px;margin:0 0 14px;border-bottom:1px solid var(--line);overflow-x:auto}
 #view-erp .erp-tab{padding:9px 15px;margin-bottom:-1px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--ink-3);font:inherit;font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer}
 #view-erp .erp-tab:hover{color:var(--ink)}

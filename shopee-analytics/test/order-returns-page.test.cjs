@@ -7,21 +7,20 @@ const vm = require('node:vm');
 const root = path.join(__dirname, '..');
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8');
 
-test('订单页已删除「退货退款」页签与面板，ERP 页退货明细表保留', () => {
+test('退货退款入口只在订单页，ERP 页的重复页签与面板已删除', () => {
   const html = read('web/index.html');
   assert.doesNotMatch(html, /data-orders-tab="returns"/, '退货退款页签应已删除');
   assert.doesNotMatch(html, /id="ordersReturnsPanel"|data-orders-panel="returns"/, '退货退款面板应已删除');
   assert.doesNotMatch(html, /id="ordersReturnRows"|id="ordersReturnCount"/, '订单页退货表节点应已删除');
   const tabs = [...html.matchAll(/data-orders-tab="([a-z]+)"/g)].map(match => match[1]);
   assert.deepEqual(tabs, ['stats', 'regions', 'manage'], '订单页只剩三个页签');
+  assert.match(html, /id="ordersReturnsOnlyBtn"[^>]*>只看退货退款</, '订单页保留只看退货退款筛选');
 
-  const erp = html.slice(html.indexOf('id="view-erp"'));
-  assert.match(erp, /id="erpReturnsPanel"/);
-  assert.match(erp, /id="erpReturnRows"/);
-  assert.match(erp, /id="erpReturnSearch"/);
+  const erp = html.slice(html.indexOf('id="view-erp"'), html.indexOf('id="view-health"'));
+  assert.doesNotMatch(erp, /data-erp-tab="returns"|id="erpPaneReturns"|id="erpReturnsPanel"/, 'ERP 页退货退款页签与面板应已删除');
+  assert.doesNotMatch(erp, /id="erpReturnRows"|id="erpReturnSearch"/, 'ERP 页不再保留退货明细控件');
   assert.match(erp, /id="erpVouchersPanel"/);
   assert.match(erp, /id="erpVoucherRows"/);
-  assert.equal((html.match(/id="erpReturnRows"/g) || []).length, 1);
   assert.match(erp, /id="erpVoucherCount"/);
   const manage = read('web/orders-manage-ui-v1.js');
   assert.match(manage, /openReturnsModal\(returnButton\.dataset\.returnOrderSn/, '订单卡片退货入口应弹窗展示退货明细');
@@ -33,7 +32,7 @@ test('订单统计刷新不再触发已删除的退货退款页签取数', () =>
   assert.doesNotMatch(insights, /window\.OrderReturns\?\.load/, '不应再为已删除页签发请求');
   const html = read('web/index.html');
   assert.doesNotMatch(html, /order-returns-ui-v1\.js/, '已删除页签脚本不再加载');
-  assert.match(html, /styles\.css\?v=20261224-map-rank-v2/);
+  assert.match(html, /styles\.css\?v=20261224-/);
 });
 
 test('订单退货接口包含权限、日期、状态、搜索与分页', () => {

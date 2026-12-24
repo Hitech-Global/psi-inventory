@@ -16,11 +16,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.join(__dirname, '..');
-const copies = [
-  { name: 'psi-inventory', root },
-  { name: 'psi-inventory-system-audit', root: path.join(__dirname, '..', '..', '..', 'psi-inventory-system-audit', 'shopee-analytics') },
-  { name: 'psi-inventory-tiktok-marketing', root: path.join(__dirname, '..', '..', '..', 'psi-inventory-tiktok-marketing', 'shopee-analytics') },
-];
+// ★ 另外两个历史工作副本（system-audit / tiktok-marketing）已不存在，只校验当前主仓库。
+const copies = [{ name: 'psi-inventory', root }];
 
 const readCopy = (copy, rel) => fs.readFileSync(path.join(copy.root, rel), 'utf8');
 
@@ -40,18 +37,20 @@ test('三副本接口都读取券 / 折扣 / 退货明细，且事件不再截�
   }
 });
 
-test('三副本页面都有退货退款明细 / 优惠券 / 折扣活动 / 事件筛选', () => {
+test('页面有优惠券 / 折扣活动 / 事件筛选，退货明细已并入订单页并由弹窗复用渲染', () => {
   for (const copy of copies) {
     const html = readCopy(copy, 'web/index.html');
     const app = readCopy(copy, 'web/app.js');
     const css = readCopy(copy, 'web/styles.css');
-    for (const id of ['erpReturnRows', 'erpVoucherRows', 'erpDiscountRows', 'erpEventFilter', 'erpVoucherFilter', 'erpDiscountFilter']) {
+    for (const id of ['erpVoucherRows', 'erpDiscountRows', 'erpEventFilter', 'erpVoucherFilter', 'erpDiscountFilter']) {
       assert.ok(html.includes(`id="${id}"`), `${copy.name}: 页面缺少 #${id}`);
     }
+    assert.doesNotMatch(html, /id="erpPaneReturns"|id="erpReturnRows"/, `${copy.name}: ERP 页不应再有退货退款页签与明细表`);
     for (const fn of ['renderErpReturns(data)', 'renderErpVouchers(data)', 'renderErpDiscounts(data)', 'renderErpEvents(data)']) {
       assert.ok(app.includes(`function ${fn}`), `${copy.name}: 缺少渲染函数 ${fn}`);
     }
     assert.match(app, /row\.refundCny/, `${copy.name}: 退货金额没有折人民币口径`);
+    assert.match(app, /renderErpReturnsInto\(/, `${copy.name}: 订单页弹窗需复用退货明细渲染`);
     // ★ 四张明细表不再整表塞进概览接口，改走分页接口（section=returns|vouchers|discounts|events）。
     assert.match(app, /erp-capability\/details\?/, `${copy.name}: 明细没有走分页接口`);
     assert.match(app, /section === 'vouchers'/, `${copy.name}: 没渲染优惠券`);

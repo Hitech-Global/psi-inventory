@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="google" content="notranslate">
   <title>电商运营系统</title>
-  <link rel="stylesheet" href="/styles.css?v=20261224-compact-apple-v2-region-rank-v4-tab-buttons">
+  <link rel="stylesheet" href="/styles.css?v=20261224-erp-remove-returns-tab">
 </head>
 <body>
   <!-- ★ 页面自己带一个版本号，脚本拿来比对自己 ——
@@ -1512,7 +1512,6 @@
 
       <nav class="erp-tabs" role="tablist" aria-label="ERP 数据分组">
         <button type="button" class="erp-tab active" id="erpTabOverview" role="tab" aria-selected="true" aria-controls="erpPaneOverview" data-erp-tab="overview">数据总览</button>
-        <button type="button" class="erp-tab" id="erpTabReturns" role="tab" aria-selected="false" aria-controls="erpPaneReturns" data-erp-tab="returns">退货退款</button>
         <button type="button" class="erp-tab" id="erpTabVouchers" role="tab" aria-selected="false" aria-controls="erpPaneVouchers" data-erp-tab="vouchers">优惠券</button>
         <button type="button" class="erp-tab" id="erpTabDiscounts" role="tab" aria-selected="false" aria-controls="erpPaneDiscounts" data-erp-tab="discounts">商品折扣</button>
         <button type="button" class="erp-tab" id="erpTabGuide" role="tab" aria-selected="false" aria-controls="erpPaneGuide" data-erp-tab="guide">授权说明</button>
@@ -1576,44 +1575,6 @@
             </thead>
             <tbody id="erpShopRows"></tbody>
           </table>
-        </div>
-      </section>
-      </div>
-
-      <div id="erpPaneReturns" class="hidden" role="tabpanel" aria-labelledby="erpTabReturns">
-      <section class="panel" id="erpReturnsPanel">
-        <div class="apps-head">
-          <h3>退货退款明细 <span id="erpReturnCount" class="apps-note"></span></h3>
-          <p>ERP 同步下来的每一单退货：退货单号、订单号、原因、退款金额（按当前汇率折人民币，口径跟随右上角设置）、退了哪些商品。按顶部日期区间筛选申请时间，日期按店铺当地时区显示。</p>
-          <div class="erp-toolbar">
-            <input type="search" id="erpReturnSearch" class="erp-search" placeholder="搜退货单号 / 订单号 / 原因" aria-label="搜索退货明细" autocomplete="off" />
-            <button class="ghost" id="erpReturnExportBtn" type="button">导出 CSV</button>
-          </div>
-        </div>
-        <div class="apps-table-wrap">
-          <table class="apps-table">
-            <thead>
-              <tr>
-                <th scope="col">国家</th>
-                <th scope="col"><button type="button" class="erp-sort-btn" data-erp-section="returns" data-erp-sort="shopId">店铺 <span class="erp-sort-arrow" aria-hidden="true">↕</span></button></th>
-                <th scope="col">退货单 / 订单</th>
-                <th scope="col">状态</th>
-                <th scope="col">原因</th>
-                <th scope="col"><button type="button" class="erp-sort-btn" data-erp-section="returns" data-erp-sort="refundAmount">退款金额 <span class="erp-sort-arrow" aria-hidden="true">↕</span></button></th>
-                <th scope="col">退货商品</th>
-                <th scope="col"><button type="button" class="erp-sort-btn" data-erp-section="returns" data-erp-sort="createTime">申请 / 更新 <span class="erp-sort-arrow" aria-hidden="true">↕</span></button></th>
-              </tr>
-            </thead>
-            <tbody id="erpReturnRows"></tbody>
-          </table>
-        </div>
-        <div class="erp-pager">
-          <span id="erpReturnPagerInfo" class="erp-pager-info">—</span>
-          <div class="panel-actions">
-            <span id="erpReturnPageSize" class="page-size-host"></span>
-            <button class="ghost" id="erpReturnPrev" type="button">上一页</button>
-            <button class="ghost" id="erpReturnNext" type="button">下一页</button>
-          </div>
         </div>
       </section>
       </div>
@@ -2591,14 +2552,14 @@
 
   <script src="/fetch-retry-v1.js" defer></script>
   <script src="/workspace-preferences-ui-v1.js" defer></script>
-  <script src="/i18n-langs-v1.js?v=20261224-erp-layout-v3" defer></script>
-  <script src="/i18n-v1.js?v=20261224-erp-layout-v3" defer></script>
+  <script src="/i18n-langs-v1.js?v=20261224-erp-remove-returns-tab" defer></script>
+  <script src="/i18n-v1.js?v=20261224-erp-remove-returns-tab" defer></script>
   <script src="/shopee-metric-labels.js" defer></script>
   <script src="/currency-format-v1.js" defer></script>
   <script src="/country-names-v1.js" defer></script>
   <script src="/shop-tag-v1.js" defer></script>
   <script src="/page-size-ui-v1.js" defer></script>
-  <script src="/app.js?v=20261224-erp-layout-v3" defer></script>
+  <script src="/app.js?v=20261224-erp-remove-returns-tab" defer></script>
   <script src="/shop-select-ui-v2.js" defer></script>
   <script src="/funnel-ui-v1.js" defer></script>
   <script src="/shop-health-ui-v1.js" defer></script>
