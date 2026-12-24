@@ -63,7 +63,7 @@
                读者得在侧边栏和弹窗之间来回找。
                现在合成一个「设置」页，页内用页签切换这四块，
                不再弹窗、不再把管理项藏起来。 -->
-          <button class="side-item" data-view="settings" type="button">设置</button>
+          <button class="side-item" data-view="settings" type="button">系统设置</button>
         </div>
       </nav>
 
@@ -2418,19 +2418,13 @@
     </section>
 
     <section id="view-settings" class="view-section hidden">
-      <div class="panel-head">
-        <div>
-          <h2>设置</h2>
-        </div>
-      </div>
-
       <!-- ★ 设置页签 ——
            系统设置 / 平台接入 / 用户管理 / 角色管理 原来是四个分散的入口，
            现在合成一个设置页，页内切换，不再弹窗。
            用户管理、角色管理只有超级管理员才看得到（由 auth-ui 控制显示）。 -->
       <div class="settings-tabs" role="tablist" aria-label="设置">
         <button type="button" class="settings-tab is-active" role="tab" data-settings-tab="system"
-                aria-selected="true" aria-controls="settingsPanelSystem">系统设置</button>
+                aria-selected="true" aria-controls="settingsPanelSystem">汇率设置</button>
         <button type="button" class="settings-tab" role="tab" data-settings-tab="platform"
                 aria-selected="false" aria-controls="settingsPanelPlatform">平台接入</button>
         <button type="button" class="settings-tab" role="tab" data-settings-tab="users"

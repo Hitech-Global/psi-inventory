@@ -310,6 +310,7 @@
     ['产品管理', 'Product Management'],
     ['商品信息', 'Product Info'],
     ['系统设置', 'System Settings'],
+    ['汇率设置', 'Exchange Rates'],
     ['显示说明', 'Show notes'],
     ['中文', 'Chinese'],
     ['花费', 'Spend'],

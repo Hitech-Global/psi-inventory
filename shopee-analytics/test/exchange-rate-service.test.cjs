@@ -145,7 +145,7 @@ const settingsUi = fs.readFileSync(path.join(root, 'web/fx-settings-ui-v1.js'), 
 const fxUi = fs.readFileSync(path.join(root, 'web/fx-ui-v1.js'), 'utf8');
 
 test('系统设置页与接口接线完整', () => {
-  assert.match(html, /data-view="settings"[^>]*>设置<\/button>/);
+  assert.match(html, /data-view="settings"[^>]*>系统设置<\/button>/);
   assert.match(html, /id="view-settings"/);
   for (const id of [
     'fxSettingsRatesBody', 'fxSettingsSaveBtn', 'fxSettingsReloadBtn',
