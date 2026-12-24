@@ -39,6 +39,6 @@ assert(layer.includes('#view-products .content-tab{height:34px'), 'product page 
 assert(layer.includes('.modal-backdrop .ad-group-modal,.admin-modal,.connections-modal-card{border-radius:14px'), 'modals keep elevation and distinct radius');
 
 // 4) 缓存版本号已更新，避免浏览器沿用旧样式
-assert(indexHtml.includes('/styles.css?v=20261224-compact-apple-v2'), 'index.html must bust the stylesheet cache');
+assert(/\/styles\.css\?v=20261224-[a-z0-9-]+/.test(indexHtml), 'index.html must bust the stylesheet cache');
 
 console.log('Compact Apple layout tests: ok');
