@@ -536,6 +536,7 @@
   }
   // ★ 产品管理「折扣活动」页签与 ERP 商品折扣活动正名（六语言对齐）
   EXACT.set("商品折扣活动", "Product Discount Campaigns");
+  EXACT.set("活动与商品规格逐行对应，表格支持左右滚动查看价格、折扣、库存和限购；折扣无需领券。想按商品反查请到「产品管理 → 折扣活动」。", "Each row maps a campaign to a product variation. Scroll horizontally to view prices, discounts, stock and purchase limits; no voucher claim is needed. To look up by product, go to Products → Discounts.");
   EXACT.set("商品折扣活动（ERP）", "Product Discount Campaigns (ERP)");
   EXACT.set("Shopee 同步下来的商品折扣活动：状态、起止时间、覆盖的商品与规格数，以及原价 → 促销价示例。点击「展开全部明细」可在当前列表查看完整商品与规格；与「优惠券」不同，折扣活动直接改规格促销价，无需领券。想按商品反查请到「产品管理 → 折扣活动」。日期区间按「活动期与区间有交集」筛选。", "Product discount campaigns synced from Shopee: status, start/end time, covered products and spec count, plus an original → promo price example. Click \"Show all details\" to view every product and variant in the current list. Unlike vouchers, discount campaigns change the variant promo price directly with no claim needed; to look up by product, go to \"Products → Discounts\". Date range filters by \"overlap with campaign period\".");
   EXACT.set("按商品反查 ERP 同步的折扣活动：关联活动、规格、原价 → 促销价与折扣力度。与「优惠券」不同，折扣活动直接改规格促销价，无需领券；这里只列出有折扣记录的商品，点商品名可看完整详情。", "Look up ERP-synced discount campaigns by product: linked campaigns, specs, original → promo price and discount rate. Unlike vouchers, discount campaigns change the spec promo price directly with no claim needed; only products with discount records are listed. Click a product name for full details.");
