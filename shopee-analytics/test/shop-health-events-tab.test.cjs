@@ -152,6 +152,7 @@ test('点击委托：全部事件 / 单店钻取 / ERP 能力项全部走弹窗'
     document: { querySelector: () => null },
     switchView: view => { sandbox.state.view = view; calls.push(['switchView', view]); },
     openHealthEventsModal: (shopId, opts) => calls.push(['openModal', shopId, opts]),
+    syncErpEventReasonToggles: () => {},
     erpScrollToPanel: panel => calls.push(['scroll', panel]),
     erpShowNotice: () => {},
     escapeHtml: value => String(value),
@@ -252,6 +253,7 @@ test('弹窗统一入口：全部店铺清顶部 shop_id、类型预筛、排序
     erpClearNotice: () => {},
     erpShowNotice: () => {},
     erpDownloadCsv: () => {},
+    syncErpEventReasonToggles: () => {},
     window: {},
     document: {
       querySelector: selector => (selector === '#healthEventsModal' ? modalEl : makeEl(selector)),
@@ -306,6 +308,43 @@ test('弹窗统一入口：全部店铺清顶部 shop_id、类型预筛、排序
   assert.match(makeEl('#healthEventsModalTitle').textContent, /店铺 #77/);
   api.closeHealthEventsModal();
   assert.equal(modalEl.classList.contains('hidden'), true);
+});
+
+test('原因列展开按钮仅在文本确实超出 3 行时出现', () => {
+  const start = app.indexOf('/** 原因列超过 3 行才显示');
+  const end = app.indexOf('/** 事件表的店铺上下文', start);
+  assert.ok(start > 0 && end > start, '找不到原因列折叠逻辑');
+  const sandbox = {};
+  vm.runInNewContext(`${app.slice(start, end)}\nthis.__api = { syncErpEventReasonToggles, toggleErpEventReason };`, sandbox);
+  const makeRow = (scrollHeight, clientHeight) => {
+    const detailCls = new Set(['is-clamped']);
+    const detail = {
+      scrollHeight, clientHeight,
+      classList: { toggle: (c, on) => on ? detailCls.add(c) : detailCls.delete(c), contains: c => detailCls.has(c) },
+    };
+    const btnCls = new Set(['hidden']);
+    const attrs = { 'aria-expanded': 'false' };
+    const btn = {
+      classList: { toggle: (c, on) => on ? btnCls.add(c) : btnCls.delete(c), remove: c => btnCls.delete(c), contains: c => btnCls.has(c) },
+      getAttribute: k => attrs[k] || null,
+      setAttribute: (k, v) => { attrs[k] = String(v); },
+      textContent: '展开',
+    };
+    detail.parentElement = { querySelector: () => btn };
+    btn.closest = sel => sel === '[data-erp-event-reason-toggle]' ? btn : { querySelector: () => detail };
+    return { detail, btn };
+  };
+  const short = makeRow(60, 60);
+  const long = makeRow(120, 60);
+  sandbox.__api.syncErpEventReasonToggles({ querySelectorAll: () => [short.detail, long.detail] });
+  assert.equal(short.btn.classList.contains('hidden'), true, '未溢出不显示展开按钮');
+  assert.equal(short.detail.classList.contains('is-clamped'), false, '未溢出不裁剪文本');
+  assert.equal(long.btn.classList.contains('hidden'), false, '溢出才显示展开按钮');
+  assert.equal(long.detail.classList.contains('is-clamped'), true, '溢出保持 3 行裁剪');
+  sandbox.__api.toggleErpEventReason({ closest: () => long.btn });
+  assert.equal(long.btn.getAttribute('aria-expanded'), 'true');
+  assert.equal(long.btn.textContent, '收起');
+  assert.equal(long.detail.classList.contains('is-clamped'), false, '点击后展开全文');
 });
 
 test('三份仓库副本同步：事件统一入口结构一致', () => {

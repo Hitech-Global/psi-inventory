@@ -1685,6 +1685,23 @@ async function refreshHealthView() {
   }
 }
 
+/** 原因列超过 3 行才显示「展开」按钮；按实际渲染高度判断，不按字符数猜。 */
+function syncErpEventReasonToggles(root) {
+  const scope = root || document;
+  const details = scope.querySelectorAll?.('[data-erp-event-reason="1"]') || [];
+  for (const detail of details) {
+    const btn = detail.parentElement?.querySelector?.('[data-erp-event-reason-toggle]');
+    if (!btn) continue;
+    if (btn.getAttribute('aria-expanded') === 'true') {
+      btn.classList.remove('hidden');
+      continue;
+    }
+    const overflows = detail.scrollHeight > detail.clientHeight + 1;
+    detail.classList.toggle('is-clamped', overflows);
+    btn.classList.toggle('hidden', !overflows);
+  }
+}
+
 /** 事件原因列的长文本默认折叠 3 行，可展开/收起，全文也可悬浮查看。 */
 function toggleErpEventReason(target) {
   const btn = target && typeof target.closest === 'function'
@@ -1695,6 +1712,7 @@ function toggleErpEventReason(target) {
   btn.setAttribute('aria-expanded', String(!expanded));
   btn.textContent = expanded ? '展开' : '收起';
   detail?.classList.toggle('is-clamped', expanded);
+  syncErpEventReasonToggles(btn.closest('td'));
   return true;
 }
 
@@ -2709,9 +2727,8 @@ function erpEventRowHtml(event, ctx, showShop = true) {
   if (event.reasonCode) reason.push(`<span>原因码 ${escapeHtml(event.reasonCode)}</span>`);
   if (event.detail) {
     const detail = String(event.detail);
-    const long = detail.length > 90;
-    reason.push(`<small class="erp-event-reason${long ? ' is-clamped' : ''}" title="${escapeHtml(detail)}"${long ? ' data-erp-event-reason="1"' : ''}>${escapeHtml(detail)}</small>`);
-    if (long) reason.push('<button type="button" class="erp-event-reason-toggle" data-erp-event-reason-toggle="1" aria-expanded="false">展开</button>');
+    reason.push(`<small class="erp-event-reason is-clamped" title="${escapeHtml(detail)}" data-erp-event-reason="1">${escapeHtml(detail)}</small>`);
+    reason.push('<button type="button" class="erp-event-reason-toggle hidden" data-erp-event-reason-toggle="1" aria-expanded="false">展开</button>');
   }
   cells.push(
     `<td class="hev-col-date">${escapeHtml(String(event.eventDate || '').slice(0, 10))}</td>`,
@@ -2827,6 +2844,7 @@ function renderErpEventModal() {
     || erpSectionPlaceholder(state, showShop ? 7 : 6, showShop ? '当前筛选没有绩效或违规事件。' : '这家店当前筛选没有绩效或违规事件。');
   erpSyncHealthModalSortHeaders();
   syncHealthEventsScrollHint();
+  syncErpEventReasonToggles(host);
   const size = Number(state.size) || 20;
   const total = Number(state.total) || 0;
   const start = total ? Math.min(state.page * size + 1, total) : 0;
@@ -3019,7 +3037,10 @@ function bindHealthEventsModal() {
     if (event.key === 'Escape' && !modal.classList.contains('hidden')) closeHealthEventsModal();
   });
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-    window.addEventListener('resize', syncHealthEventsScrollHint);
+    window.addEventListener('resize', () => {
+      syncHealthEventsScrollHint();
+      syncErpEventReasonToggles();
+    });
   }
 }
 
