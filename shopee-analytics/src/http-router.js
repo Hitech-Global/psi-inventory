@@ -2103,7 +2103,7 @@ function createShopeeAnalyticsRouter({
     } catch (error) { next(error); }
   });
 
-  router.post('/tiktok/ledger/check', async (req, res, next) => {
+  router.post('/tiktok/ledger/check', express.json({ limit: '16kb' }), async (req, res, next) => {
     try {
       const service = requireTikTokLedger();
       const body = req.body || {};
@@ -2112,7 +2112,7 @@ function createShopeeAnalyticsRouter({
     } catch (error) { next(error); }
   });
 
-  router.post('/tiktok/ledger/refresh', async (req, res, next) => {
+  router.post('/tiktok/ledger/refresh', express.json({ limit: '16kb' }), async (req, res, next) => {
     try {
       const service = requireTikTokLedger();
       const body = req.body || {};
@@ -2121,7 +2121,7 @@ function createShopeeAnalyticsRouter({
     } catch (error) { next(error); }
   });
 
-  router.post('/tiktok/ledger/remark', async (req, res, next) => {
+  router.post('/tiktok/ledger/remark', express.json({ limit: '16kb' }), async (req, res, next) => {
     try {
       requireSuperAdminForLedger(req, 'Only super admins can edit ledger remarks.');
       const service = requireTikTokLedger();
@@ -2145,7 +2145,7 @@ function createShopeeAnalyticsRouter({
     } catch (error) { next(error); }
   });
 
-  router.post('/tiktok/ledger/unbind', async (req, res, next) => {
+  router.post('/tiktok/ledger/unbind', express.json({ limit: '16kb' }), async (req, res, next) => {
     try {
       requireSuperAdminForLedger(req, 'Only super admins can unbind a TikTok credential.');
       const service = requireTikTokLedger();
@@ -2156,7 +2156,7 @@ function createShopeeAnalyticsRouter({
   });
 
   // 管理员手动新增授权店铺：先向平台校验令牌/店铺/cipher 匹配，再加密落库并自动连通检测。
-  router.post('/tiktok/ledger/shop', async (req, res, next) => {
+  router.post('/tiktok/ledger/shop', express.json({ limit: '16kb' }), async (req, res, next) => {
     try {
       requireSuperAdminForLedger(req, 'Only super admins can add an authorized shop.');
       const service = requireTikTokLedger();

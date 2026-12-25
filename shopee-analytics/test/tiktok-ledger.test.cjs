@@ -280,6 +280,14 @@ test('路由：检测 / 刷新 / 日志开放给运营；解绑 / Cipher / 备�
     const slice = router.slice(index, index + 700);
     assert.match(slice, /requireSuperAdminForLedger\(req/, `${route} 必须是超管操作`);
   }
+  // 这些 POST 路由必须各自挂 express.json：router 没有全局 JSON 解析，漏挂会让 req.body 恒为空，
+  // 线上表现就是「自动补检全部报 kind must be shop, advertiser or account，台账永远停在未检测」。
+  for (const route of ['/tiktok/ledger/check', '/tiktok/ledger/refresh', '/tiktok/ledger/remark', '/tiktok/ledger/unbind', '/tiktok/ledger/shop']) {
+    assert.ok(
+      router.includes(`router.post('${route}', express.json(`),
+      `${route} 必须挂 express.json 解析 JSON body`,
+    );
+  }
   const check = router.slice(router.indexOf("'/tiktok/ledger/check'"), router.indexOf("'/tiktok/ledger/check'") + 500);
   assert.equal(/requireSuperAdminForLedger/.test(check), false, '连通检测不能让普通运营吃 403');
   assert.match(server, /new TikTokLedgerService\(/, '台账服务必须装配进 standalone-server');
