@@ -52,6 +52,32 @@ test('工作台：SKU 粒度展开、快捷筛选与分页', async () => {
   assert.equal(advertised.total, 1);
 });
 
+test('工作台：按商品链接分页，单页展开时保留该链接全部 SKU', async () => {
+  const repo = new ProductManagementRepository({ pool: { async query() { return { rows: [] }; } } });
+  repo.listItems = async () => ({ rows: [
+    fixtureItem({ models: [
+      { modelId: 11, modelName: '1TB', modelSku: 'SSD-1TB', currentPrice: 100, stock: 0 },
+      { modelId: 12, modelName: '2TB', modelSku: 'SSD-2TB', currentPrice: 200, stock: 8 },
+    ] }),
+    fixtureItem({ itemId: 101, itemName: 'Netac SSD Pro', models: [
+      { modelId: 21, modelName: '4TB', modelSku: 'SSD-4TB', currentPrice: 300, stock: 3 },
+    ] }),
+  ], total: 2 });
+  repo.latestCosts = async () => new Map();
+  repo.latestDiscountsBySku = async () => new Map();
+  const first = await repo.listWorkspace({ shopIds: [1], page: 1, pageSize: 1 });
+  assert.equal(first.total, 2);
+  assert.equal(first.skuTotal, 3);
+  assert.equal(first.pageItemCount, 1);
+  assert.equal(first.pageSkuCount, 2);
+  assert.deepEqual(first.rows.map(row => row.itemId), [100, 100]);
+  assert.deepEqual(first.rows.map(row => row.modelId), [11, 12]);
+  const second = await repo.listWorkspace({ shopIds: [1], page: 2, pageSize: 1 });
+  assert.equal(second.total, 2);
+  assert.equal(second.pageSkuCount, 1);
+  assert.deepEqual(second.rows.map(row => row.itemId), [101]);
+});
+
 test('SKU 折扣：按规格保留多活动，并按进行中、未开始、已结束排序', async () => {
   const calls = [];
   const repo = new ProductManagementRepository({ pool: { async query(sql, params) {
@@ -167,6 +193,26 @@ test('商品明细：促销价与活动起止时间按 SKU 展示，并支持多
     const dictionaries = read('web/i18n-v1.js') + read('web/i18n-langs-v1.js') + read('web/i18n-pt-es-v1.js');
     assert.ok(dictionaries.includes(text), `缺少促销列翻译：${text}`);
   }
+});
+
+test('商品明细：同一链接聚合为可折叠行，展开后展示全部 SKU', () => {
+  const ui = read('web/product-management-workspace-v1.js');
+  const css = read('web/styles.css');
+  const repo = read('src/product-management-repository.js');
+  assert.match(ui, /function groupItemRows/);
+  assert.match(ui, /function renderGroupedItems/);
+  assert.match(ui, /data-item-row=/);
+  assert.match(ui, /data-toggle-item=/);
+  assert.match(ui, /data-select-item=/);
+  assert.match(ui, /pm-sku-child/);
+  assert.match(ui, /expandedItems/);
+  assert.match(ui, /pageSkuCount/);
+  assert.match(ui, /维护该商品链接下全部 SKU 的成本/);
+  assert.match(repo, /const itemGroups = new Map\(\)/);
+  assert.match(repo, /rows: pageRows/);
+  assert.match(repo, /skuTotal: filtered\.length/);
+  assert.match(css, /\.pm-item-toggle\{[^}]*display:inline-flex/);
+  assert.match(css, /\.pm-sku-child td\{background:#fafafa/);
 });
 
 test('商品详情：新版工作台复用完整详情渲染器，不再读取错误图片字段', () => {
