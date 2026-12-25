@@ -2,9 +2,11 @@
 
 (function () {
   const STORAGE_KEY = 'shopeeProductWorkspace:v1';
-  const DEFAULT_COLUMNS = ['image', 'product', 'sku', 'category', 'price', 'stock', 'sales', 'ads', 'rating', 'updated', 'actions'];
+  const COLUMN_SCHEMA_VERSION = 2;
+  const DEFAULT_COLUMNS = ['image', 'product', 'sku', 'category', 'price', 'promotionPrice', 'discountPeriod', 'stock', 'sales', 'ads', 'rating', 'updated', 'actions'];
   const COLUMN_LABELS = {
     image: '图片', product: '商品 / 店铺', sku: 'SKU / 规格', category: '类目', price: '价格',
+    promotionPrice: '促销价', discountPeriod: '活动起止时间',
     stock: '库存', sales: '经营指标', ads: '广告指标', rating: '评价', updated: '更新时间', actions: '操作',
   };
   const state = {
@@ -32,6 +34,26 @@
     return Number.isFinite(date.getTime()) ? date.toLocaleString('zh-CN', { hour12: false }) : '—';
   };
   const day = value => value ? String(value).slice(0, 10) : '—';
+  const campaignDateFormatters = new Map();
+  const campaignStatus = { ongoing: '进行中', upcoming: '未开始', expired: '已结束' };
+  function campaignDateTime(value, timezone) {
+    if (value === null || value === undefined || value === '') return '—';
+    const date = new Date(Number(value) * 1000);
+    if (!Number.isFinite(date.getTime())) return '—';
+    const zone = timezone || 'UTC';
+    if (!campaignDateFormatters.has(zone)) {
+      try {
+        campaignDateFormatters.set(zone, new Intl.DateTimeFormat('en-CA', {
+          timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit',
+          hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+        }));
+      } catch (_) { campaignDateFormatters.set(zone, null); }
+    }
+    const formatter = campaignDateFormatters.get(zone);
+    if (!formatter) return date.toISOString().slice(0, 16).replace('T', ' ');
+    const parts = Object.fromEntries(formatter.formatToParts(date).map(part => [part.type, part.value]));
+    return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}`;
+  }
   const itemKey = row => `${row.shopId}:${row.itemId}`;
   const skuKey = row => `${row.shopId}:${row.itemId}:${Number(row.modelId || 0)}`;
   const riskKey = row => `${row.code}:${skuKey(row)}`;
@@ -54,7 +76,7 @@
   function persist() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        columns: state.columns, views: state.views, viewName: state.viewName,
+        columns: state.columns, views: state.views, viewName: state.viewName, columnSchemaVersion: COLUMN_SCHEMA_VERSION,
         thresholds: state.thresholds, pageSize: state.pageSize,
         followed: Array.from(state.followed),
       }));
@@ -64,7 +86,15 @@
   function restore() {
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-      if (Array.isArray(saved.columns) && saved.columns.length) state.columns = saved.columns.filter(key => DEFAULT_COLUMNS.includes(key));
+      if (Array.isArray(saved.columns) && saved.columns.length) {
+        state.columns = saved.columns.filter(key => DEFAULT_COLUMNS.includes(key));
+        if (Number(saved.columnSchemaVersion || 1) < COLUMN_SCHEMA_VERSION) {
+          const migrated = state.columns.filter(key => key !== 'promotionPrice' && key !== 'discountPeriod');
+          const priceIndex = migrated.indexOf('price');
+          migrated.splice(priceIndex + 1, 0, 'promotionPrice', 'discountPeriod');
+          state.columns = migrated;
+        }
+      }
       if (saved.views && typeof saved.views === 'object') state.views = saved.views;
       if (saved.viewName) state.viewName = saved.viewName;
       if (saved.thresholds) state.thresholds = { ...state.thresholds, ...saved.thresholds };
@@ -214,11 +244,30 @@
     return 'pm-row-notice';
   }
 
+  function discountCell(row, shop, kind) {
+    const discounts = Array.isArray(row.discounts) ? row.discounts : [];
+    const currency = row.currency || shop.currency || '';
+    if (!discounts.length) return '<span class="pm-muted">—</span>';
+    const entries = discounts.map(discount => {
+      const status = campaignStatus[discount.status] || discount.status || '—';
+      const tone = discount.status === 'ongoing' ? 'success' : discount.status === 'expired' ? 'neutral' : 'warning';
+      const name = discount.discountName || `#${discount.discountId || '—'}`;
+      const start = campaignDateTime(discount.startTime, shop.timezone);
+      const end = campaignDateTime(discount.endTime, shop.timezone);
+      const tip = `${name} · #${discount.discountId || '—'} · ${status} · ${start} ~ ${end}`;
+      if (kind === 'price') {
+        return `<div class="pm-discount-entry" data-tip="${esc(tip)}"><b>${esc(money(discount.promotionPrice, currency))}</b><small>${esc(name)}</small></div>`;
+      }
+      return `<div class="pm-discount-entry" data-tip="${esc(tip)}"><span>${esc(start)} ~ ${esc(end)}</span><small>${badge(status, tone)}</small></div>`;
+    }).join('');
+    return `<div class="pm-discount-list">${entries}</div>${discounts.length > 1 ? `<small class="pm-muted">${discounts.length} 个活动</small>` : ''}`;
+  }
+
   function renderItems(data) {
     const head = $('#productsHead');
     const body = $('#productsBody');
     const cols = state.columns;
-    const labels = { image: '', product: '国家 / 店铺 / 商品', sku: 'SKU / 规格', category: '类目', price: '价格', stock: '库存', sales: '经营指标', ads: '广告指标', rating: '评价', updated: '更新时间', actions: '' };
+    const labels = { image: '', product: '国家 / 店铺 / 商品', sku: 'SKU / 规格', category: '类目', price: '价格', promotionPrice: '促销价', discountPeriod: '活动起止时间', stock: '库存', sales: '经营指标', ads: '广告指标', rating: '评价', updated: '更新时间', actions: '' };
     const sortable = { price: 'price', stock: 'stock', sales: 'sales', rating: 'rating', updated: 'synced' };
     head.innerHTML = `<tr><th class="pm-check-cell"><input type="checkbox" id="productsHeadCheck" aria-label="选择本页全部 SKU" /></th>${cols.map(key => {
       const sort = sortable[key];
@@ -243,6 +292,8 @@
         sku: `<td><span class="pm-sku-code">${esc(row.modelSku || row.itemSku || '—')}</span><small>${esc(row.modelName || '默认规格')}</small></td>`,
         category: `<td><span>${esc(row.categoryName || '—')}</span><small>${badge(row.itemStatus === 'NORMAL' ? '在售' : (row.itemStatus || '未知'), row.itemStatus === 'NORMAL' ? 'success' : 'neutral')}</small></td>`,
         price: `<td class="pm-num"><b>${esc(money(row.currentPrice, currency))}</b>${row.costPrice !== null && row.costPrice !== undefined ? `<small data-tip="SKU 成本，更新于 ${esc(dateTime(row.costUpdatedAt))}">成本 ${esc(money(row.costPrice, currency))}</small>` : '<small class="pm-muted">成本未配置</small>'}</td>`,
+        promotionPrice: `<td class="pm-num pm-promotion-price">${discountCell(row, shop, 'price')}</td>`,
+        discountPeriod: `<td class="pm-discount-period">${discountCell(row, shop, 'period')}</td>`,
         stock: `<td class="pm-num">${metric('库存', num(row.stock), row.stock === 0 ? 'P0：库存 = 0，需补货或下架' : '平台上报的 SKU 库存', row.stock === 0 ? 'danger' : '')}${row.grossMargin !== null ? `<small class="${row.grossMargin < 0 ? 'pm-text-danger' : 'pm-muted'}" data-tip="毛利率 =（售价 - 成本）/ 售价">毛利 ${esc(pct(row.grossMargin))}</small>` : ''}</td>`,
         sales: `<td>${metric('销量', num(perf.orderUnits), `所选周期 ${day(perf.orderWindowStart)} ~ ${day(perf.orderWindowEnd)}，官方订单全渠道口径，不含取消/未付款`)}${metric('销售额', money(perf.orderSales, currency), '所选周期官方订单明细销售额')}${metric('浏览', num(perf.officialViews ?? perf.pageViews), '优先官方累计浏览量；卖家中心导入数据为周期口径')}</td>`,
         ads: `<td>${metric('花费', money(ads.expense, currency), '所选周期商品级广告花费')}${metric('GMV', money(ads.broadGmv, currency), '广告宽口径 GMV（直接 + 间接）')}${metric('ROAS', fixed(ads.roas), `ROAS = 广告 GMV / 花费；P1 阈值 < ${state.thresholds.lowRoas}`, lowRoas ? 'danger' : '')}</td>`,
@@ -424,7 +475,14 @@
   function exportSelected() {
     const rows = Array.from(state.selectedRows.values());
     if (!rows.length) return toast('请先选择至少一个 SKU', 'error');
-    downloadCsv(`商品SKU-${new Date().toISOString().slice(0, 10)}.csv`, ['国家', '店铺', '商品', 'SKU', '规格', '价格', '币种', '库存', '成本', '销量', '广告花费', 'ROAS', '评分'], rows.map(row => [row.shopId, row.shopId, row.itemName, row.modelSku || row.itemSku, row.modelName, row.currentPrice, row.currency, row.stock, row.costPrice, row.performance?.orderUnits, row.ads?.expense, row.ads?.roas, row.ratings?.ratingStar]));
+    downloadCsv(`商品SKU-${new Date().toISOString().slice(0, 10)}.csv`, ['国家', '店铺', '商品', 'SKU', '规格', '价格', '促销价', '活动起止时间', '币种', '库存', '成本', '销量', '广告花费', 'ROAS', '评分'], rows.map(row => {
+      const discounts = Array.isArray(row.discounts) ? row.discounts : [];
+      const timezone = (state.data?.shops || []).find(shop => Number(shop.shopId) === Number(row.shopId))?.timezone;
+      return [row.shopId, row.shopId, row.itemName, row.modelSku || row.itemSku, row.modelName, row.currentPrice,
+        discounts.map(item => money(item.promotionPrice, row.currency)).join('；'),
+        discounts.map(item => `${campaignDateTime(item.startTime, timezone)} ~ ${campaignDateTime(item.endTime, timezone)}`).join('；'),
+        row.currency, row.stock, row.costPrice, row.performance?.orderUnits, row.ads?.expense, row.ads?.roas, row.ratings?.ratingStar];
+    }));
     toast(`已导出 ${rows.length} 个 SKU`);
   }
 

@@ -2352,6 +2352,59 @@ class ProductManagementRepository {
     }
   }
 
+  /**
+   * 商品明细列表的 SKU 折扣快照：按 shop + item + model 归并全部已同步活动。
+   * 同一 SKU 可以同时命中多个活动，不能只取一条覆盖；排序优先级为进行中、未开始、已结束。
+   * 表缺失或查询失败时返回空 Map，不阻断商品列表。
+   */
+  async latestDiscountsBySku(shopIds = [], itemIds = []) {
+    const ids = (shopIds || []).map(Number).filter(Number.isSafeInteger);
+    const items = (itemIds || []).map(Number).filter(Number.isSafeInteger);
+    const map = new Map();
+    if (!ids.length || !items.length) return map;
+    try {
+      const result = await this.pool.query(
+        `SELECT di.shop_id, di.item_id, di.model_id,
+                d.discount_id, d.discount_name, d.status, d.start_time, d.end_time,
+                di.original_price, di.promotion_price, di.promotion_stock,
+                NULLIF(di.raw_json->>'purchase_limit', '')::integer AS purchase_limit
+           FROM shopee_discount_items di
+           JOIN shopee_discounts d
+             ON d.shop_id = di.shop_id AND d.discount_id = di.discount_id
+          WHERE di.shop_id = ANY($1::bigint[])
+            AND di.item_id = ANY($2::bigint[])
+          ORDER BY CASE d.status WHEN 'ongoing' THEN 0 WHEN 'upcoming' THEN 1 WHEN 'expired' THEN 2 ELSE 3 END,
+                   d.end_time DESC NULLS LAST, d.start_time DESC NULLS LAST, d.discount_id`,
+        [ids, items],
+      );
+      const rank = { ongoing: 0, upcoming: 1, expired: 2 };
+      for (const row of result.rows || []) {
+        const key = `${Number(row.shop_id)}:${Number(row.item_id)}:${Number(row.model_id || 0)}`;
+        if (!map.has(key)) map.set(key, []);
+        map.get(key).push({
+          discountId: row.discount_id === null || row.discount_id === undefined ? null : String(row.discount_id),
+          discountName: row.discount_name || null,
+          status: row.status || null,
+          startTime: row.start_time === null || row.start_time === undefined ? null : Number(row.start_time),
+          endTime: row.end_time === null || row.end_time === undefined ? null : Number(row.end_time),
+          originalPrice: row.original_price === null || row.original_price === undefined ? null : Number(row.original_price),
+          promotionPrice: row.promotion_price === null || row.promotion_price === undefined ? null : Number(row.promotion_price),
+          promotionStock: row.promotion_stock === null || row.promotion_stock === undefined ? null : Number(row.promotion_stock),
+          purchaseLimit: row.purchase_limit === null || row.purchase_limit === undefined ? null : Number(row.purchase_limit),
+        });
+      }
+      for (const rows of map.values()) {
+        rows.sort((a, b) => (rank[a.status] ?? 3) - (rank[b.status] ?? 3)
+          || (b.endTime || 0) - (a.endTime || 0)
+          || (b.startTime || 0) - (a.startTime || 0)
+          || String(a.discountId).localeCompare(String(b.discountId)));
+      }
+    } catch (error) {
+      return new Map();
+    }
+    return map;
+  }
+
   /** 当前进行中 / 即将开始的折扣中，折后价低于已配置成本的 SKU。 */
   async listNegativeMarginDiscounts(shopIds = []) {
     const ids = (shopIds || []).map(Number).filter(Number.isSafeInteger);
@@ -2405,8 +2458,12 @@ class ProductManagementRepository {
       startDate, endDate,
     };
     const data = await this.listItems(baseArgs);
-    const costs = await this.latestCosts(ids, data.rows.map(row => Number(row.item_id)));
-    const riskMetrics = await this.latestRiskMetrics(ids, data.rows.map(row => Number(row.item_id)), {
+    const itemIds = data.rows.map(row => Number(row.item_id));
+    const [costs, discountsBySku] = await Promise.all([
+      this.latestCosts(ids, itemIds),
+      this.latestDiscountsBySku(ids, itemIds),
+    ]);
+    const riskMetrics = await this.latestRiskMetrics(ids, itemIds, {
       stagnantDays: rules.stagnantDays, noAdsDays: rules.noAdsDays, endDate,
     });
     const skuRows = [];
@@ -2416,9 +2473,15 @@ class ProductManagementRepository {
       for (const model of models) {
         const key = `${item.shopId}:${item.itemId}:${Number(model.modelId || 0)}`;
         const cost = costs.get(key) || null;
+        const discounts = discountsBySku.get(key) || [];
+        const primaryDiscount = discounts[0] || null;
         const price = model.currentPrice === null || model.currentPrice === undefined ? item.priceMin : model.currentPrice;
         skuRows.push({
           ...item,
+          discounts,
+          promotionPrice: primaryDiscount ? primaryDiscount.promotionPrice : null,
+          discountStartTime: primaryDiscount ? primaryDiscount.startTime : null,
+          discountEndTime: primaryDiscount ? primaryDiscount.endTime : null,
           modelId: Number(model.modelId || 0),
           modelName: model.modelName || '默认规格',
           modelSku: model.modelSku || item.itemSku || null,

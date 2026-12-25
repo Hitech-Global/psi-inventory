@@ -3394,6 +3394,7 @@
     ['适用规格数', 'Especificações aplicáveis', 'Especificaciones aplicables'],
     ['原价', 'preço original', 'precio original'],
     ['促销价', 'Preço promocional', 'Precio promocional'],
+    ['活动起止时间', 'Início/fim da campanha', 'Inicio/fin de la campaña'],
     ['促销库存', 'inventário promocional', 'inventario promocional'],
     ['罚分记录', 'recorde de penalidade', 'récord de penalizaciones'],
     ['扣分项', 'Itens de dedução de pontos', 'Artículos de deducción de puntos'],

@@ -3497,6 +3497,7 @@ function createShopeeAnalyticsRouter({
           shopId: shop.shopId, displayName: shop.displayName,
           countryCode: shop.countryCode, countryName: countryName(shop.countryCode, shop.countryName),
           brandCode: shop.brandCode, brandName: shop.brandName, currency: shop.currency || null,
+          timezone: shop.timezone || null,
           summary, productApp: app, syncStatus,
           risks: riskByShop.get(Number(shop.shopId)) || { outOfStock: 0, stagnant: 0, high: 0, total: 0 },
         };

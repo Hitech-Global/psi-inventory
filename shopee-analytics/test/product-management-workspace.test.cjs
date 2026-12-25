@@ -25,10 +25,15 @@ test('工作台：SKU 粒度展开、快捷筛选与分页', async () => {
   const repo = new ProductManagementRepository({ pool: { async query() { return { rows: [] }; } } });
   repo.listItems = async () => ({ rows: [fixtureItem()], total: 1 });
   repo.latestCosts = async () => new Map([['1:100:11', { costPrice: 120, currency: 'IDR', updatedAt: new Date().toISOString() }]]);
+  repo.latestDiscountsBySku = async () => new Map([['1:100:11', [{ discountId: '9', discountName: 'Flash sale', status: 'ongoing', startTime: 100, endTime: 200, promotionPrice: 80 }]]]);
   const data = await repo.listWorkspace({ shopIds: [1], page: 1, pageSize: 20, startDate: '2026-12-18', endDate: '2026-12-24' });
   assert.equal(data.total, 1);
   assert.equal(data.rows[0].modelSku, 'SSD-1TB');
   assert.equal(data.rows[0].grossMargin, -0.2);
+  assert.equal(data.rows[0].promotionPrice, 80);
+  assert.equal(data.rows[0].discountStartTime, 100);
+  assert.equal(data.rows[0].discountEndTime, 200);
+  assert.equal(data.rows[0].discounts[0].discountName, 'Flash sale');
   assert.equal(data.summary.itemCount, 1);
   assert.equal(data.summary.skuCount, 1);
   assert.equal(data.summary.outOfStockSkuCount, 1);
@@ -41,6 +46,30 @@ test('工作台：SKU 粒度展开、快捷筛选与分页', async () => {
   assert.equal(out.total, 1);
   const advertised = await repo.listWorkspace({ shopIds: [1], quick: 'advertised' });
   assert.equal(advertised.total, 1);
+});
+
+test('SKU 折扣：按规格保留多活动，并按进行中、未开始、已结束排序', async () => {
+  const calls = [];
+  const repo = new ProductManagementRepository({ pool: { async query(sql, params) {
+    calls.push({ sql, params });
+    return { rows: [
+      { shop_id: 1, item_id: 100, model_id: 11, discount_id: 3, discount_name: 'Ended', status: 'expired', start_time: 10, end_time: 20, original_price: 100, promotion_price: 90, promotion_stock: 5, purchase_limit: 2 },
+      { shop_id: 1, item_id: 100, model_id: 11, discount_id: 2, discount_name: 'Next', status: 'upcoming', start_time: 30, end_time: 40, original_price: 100, promotion_price: 85, promotion_stock: 6, purchase_limit: 1 },
+      { shop_id: 1, item_id: 100, model_id: 11, discount_id: 1, discount_name: 'Live', status: 'ongoing', start_time: 15, end_time: 50, original_price: 100, promotion_price: 80, promotion_stock: 7, purchase_limit: 3 },
+    ] };
+  } } });
+  const map = await repo.latestDiscountsBySku([1], [100]);
+  assert.deepEqual(map.get('1:100:11').map(row => row.discountId), ['1', '2', '3']);
+  assert.equal(map.get('1:100:11')[0].promotionPrice, 80);
+  assert.equal(map.get('1:100:11')[0].purchaseLimit, 3);
+  assert.deepEqual(calls[0].params, [[1], [100]]);
+  assert.match(calls[0].sql, /shopee_discount_items/);
+  assert.match(calls[0].sql, /d\.start_time, d\.end_time/);
+});
+
+test('SKU 折扣：查询失败不阻断商品列表', async () => {
+  const repo = new ProductManagementRepository({ pool: { async query() { throw new Error('missing table'); } } });
+  assert.equal((await repo.latestDiscountsBySku([1], [100])).size, 0);
 });
 
 test('工作台：规格价差按商品去重，阈值可配置', async () => {
@@ -112,6 +141,28 @@ test('路由与页面：工作台、成本、四 Tab、批量操作和阈值配�
   assert.match(ui, /localStorage/);
   assert.match(ui, /productsSummary'\)\.classList\.remove\('hidden'\)/);
   assert.match(ui, /productsRiskSummary'\)\.classList\.remove\('hidden'\)/);
+});
+
+test('商品明细：促销价与活动起止时间按 SKU 展示，并支持多活动和旧视图迁移', () => {
+  const ui = read('web/product-management-workspace-v1.js');
+  const css = read('web/styles.css');
+  const router = read('src/http-router.js');
+  assert.match(ui, /promotionPrice: '促销价', discountPeriod: '活动起止时间'/);
+  assert.match(ui, /COLUMN_SCHEMA_VERSION = 2/);
+  assert.match(ui, /migration|migrated/);
+  assert.match(ui, /discountCell\(row, shop, 'price'\)/);
+  assert.match(ui, /discountCell\(row, shop, 'period'\)/);
+  assert.match(ui, /campaignDateTime\(discount\.startTime, shop\.timezone\)/);
+  assert.match(ui, /discounts\.length > 1/);
+  assert.match(read('src/product-management-repository.js'), /promotionPrice: primaryDiscount \? primaryDiscount\.promotionPrice : null/);
+  assert.match(router, /timezone: shop\.timezone \|\| null/);
+  assert.match(css, /\.pm-discount-list\{[^}]*max-height:92px;overflow:auto/);
+  assert.match(css, /\.pm-discount-period\{min-width:250px\}/);
+  assert.match(css, /#view-products \.pm-table\{min-width:1900px/);
+  for (const text of ['活动起止时间', 'Campaign start/end', 'Waktu mulai/akhir aktivitas', 'เวลาเริ่ม/สิ้นสุดแคมเปญ', 'Thời gian bắt đầu/kết thúc', 'キャンペーン開始・終了', 'Início/fim da campanha', 'Inicio/fin de la campaña']) {
+    const dictionaries = read('web/i18n-v1.js') + read('web/i18n-langs-v1.js') + read('web/i18n-pt-es-v1.js');
+    assert.ok(dictionaries.includes(text), `缺少促销列翻译：${text}`);
+  }
 });
 
 test('商品详情：新版工作台复用完整详情渲染器，不再读取错误图片字段', () => {
