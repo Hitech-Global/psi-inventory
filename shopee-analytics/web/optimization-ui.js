@@ -8,7 +8,7 @@
  * 只在对应视图动态插入面板，失败时只在本面板内报错，不影响主页面。
  *
  * 面板：
- *   P0-① 数据健康度矩阵（status 视图顶部）
+ *   P0-① 数据健康度矩阵（系统设置 → 平台接入 → Shopee 子页签）
  *   P0-② Brand Portal 授权引导（矩阵内 + connections 视图）
  *   P0-③ 指标口径标签（overview KPI 区）
  */
@@ -62,7 +62,7 @@
            <div class="opt-notice-title">◇ ${bpShops.length} 家店的访客 / 店铺 BI / 直播总览需要 Brand Portal 授权</div>
            <div class="opt-notice-body">这些域平台只通过 Brand Portal（品牌主体）提供，未授权时无法自动同步，只能靠卖家中心导出导入。
            「直播应用」授权了也不够——平台上没有「列出这家店播过哪几场」的端点。
-           <a href="/connections.html" target="_blank" rel="noopener">去平台接入页授权 →</a></div>
+           <a href="#platformShopeeApps">去上方应用授权 →</a></div>
          </div>`
       : '';
 
@@ -88,7 +88,7 @@
         <span><b class="tone-good">●</b> 有数据</span>
         <span><b class="tone-warn">○</b> 无数据/未同步</span>
         <span><b class="tone-info">◇</b> 需 Brand Portal</span>
-        <span class="opt-limitation">行数只表示有落库，不代表覆盖完整日期；具体缺口见下方「全部店铺数据状态」。</span>
+        <span class="opt-limitation">行数只表示有落库，不代表覆盖完整日期；具体缺口见左侧「数据状态」页。</span>
       </div>
     </section>`;
   }
@@ -116,14 +116,18 @@
     }
   }
 
-  // 在 status 视图顶部放一个宿主容器（幂等）。
+  // 矩阵合并到「系统设置 → 平台接入 → Shopee」子页签下（幂等）。
+  // 平台接入模块是按需加载的，面板还没建好时返回 false，等它建好后再次调用。
   function ensureMatrixHost() {
-    const view = document.getElementById('view-status');
-    if (!view) return;
-    if (document.getElementById('optHealthMatrixHost')) return;
+    const panel = document.getElementById('platformPanelShopee');
+    if (!panel) return false;
+    if (document.getElementById('optHealthMatrixHost')) return true;
     const host = document.createElement('div');
     host.id = 'optHealthMatrixHost';
-    view.insertBefore(host, view.firstChild);
+    const guide = document.getElementById('shopeeCapabilityGuide');
+    if (guide) panel.insertBefore(host, guide);
+    else panel.appendChild(host);
+    return true;
   }
 
   // ── P0-③ 指标口径标签（overview）──────────────────────────
@@ -489,11 +493,12 @@
   function onViewChanged(event) {
     const view = event && event.detail && event.detail.view;
     if (view === 'status') {
-      ensureMatrixHost();
       ensureFreshnessHost();
       ensureImportCenter();
-      loadHealthMatrix(false);
       loadFreshness(false);
+    } else if (view === 'settings') {
+      ensureMatrixHost();
+      loadHealthMatrix(false);
     } else if (view === 'overview') {
       ensureMetricSourcesNote();
     } else if (view === 'ads') {
@@ -529,8 +534,11 @@
       return el && !el.classList.contains('hidden');
     };
     if (visible('view-status')) {
-      ensureMatrixHost(); ensureFreshnessHost(); ensureImportCenter();
-      loadHealthMatrix(false); loadFreshness(false);
+      ensureFreshnessHost(); ensureImportCenter();
+      loadFreshness(false);
+    }
+    if (visible('view-settings')) {
+      ensureMatrixHost(); loadHealthMatrix(false);
     }
     if (visible('view-overview')) ensureMetricSourcesNote();
     if (visible('view-ads')) { ensureDecisionHost(); loadDecisionBoard(false); }
@@ -543,5 +551,5 @@
     setTimeout(probeInitialView, 100);
   }
 
-  window.ShopeeOptimization = { loadHealthMatrix, matrixHtml };
+  window.ShopeeOptimization = { ensureMatrixHost, loadHealthMatrix, matrixHtml };
 })();

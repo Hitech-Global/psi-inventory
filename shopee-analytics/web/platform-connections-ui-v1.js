@@ -3443,8 +3443,12 @@ const TEXT = {
       panel.classList.toggle('hidden', panel.dataset.platformPanel !== tab);
     });
     try { sessionStorage.setItem('platformConnectionsTab', tab); } catch (error) { /* a browser that will not remember still gets a page */ }
-    // 合并进来的 Shopee 能力边界表按需加载（已加载过则幂等跳过）。
-    if (tab === 'shopee') window.loadShopeeCapabilityLimits?.();
+    // 合并进来的 Shopee 能力边界表与数据健康矩阵按需加载（已加载过则幂等跳过）。
+    if (tab === 'shopee') {
+      window.loadShopeeCapabilityLimits?.();
+      window.ShopeeOptimization?.ensureMatrixHost?.();
+      window.ShopeeOptimization?.loadHealthMatrix?.(false);
+    }
   }
 
   /**

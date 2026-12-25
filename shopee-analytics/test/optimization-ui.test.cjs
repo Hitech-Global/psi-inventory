@@ -33,7 +33,11 @@ const test = () => {
   assert(ui.includes('openStatusImportBtn'), 'general import wired to existing modal');
   assert(ui.includes('Brand Ads') && ui.includes('Live Ads'), 'no-endpoint ad channels explained');
   assert(ui.includes('无接口'), 'explains why export/import is the only way');
-  assert(ui.includes('/connections.html'), 'Brand Portal guide links to connections page');
+  assert(ui.includes('href="#platformShopeeApps"'), 'Brand Portal guide links to the authorization table above');
+  // 数据健康矩阵已合并到「系统设置 → 平台接入 → Shopee」子页签，不再挂在数据状态页顶部。
+  assert(ui.includes("document.getElementById('platformPanelShopee')"), 'health matrix mounts inside the platform Shopee tab');
+  assert(ui.includes("document.getElementById('shopeeCapabilityGuide')"), 'health matrix sits ahead of the capability guide');
+  assert(!ui.includes('view.insertBefore(host, view.firstChild)'), 'health matrix is no longer inserted at the top of the status view');
 
   // 口径与纪律文案
   assert(ui.includes('来源等级'), 'source grade shown');
