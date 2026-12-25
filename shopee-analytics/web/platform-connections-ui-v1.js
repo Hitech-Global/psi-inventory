@@ -1944,7 +1944,7 @@ const TEXT = {
     if (!host) return;
     const list = Array.isArray(shops) ? shops : [];
     const addBtnHtml = isTikTokAdmin()
-      ? '<button type="button" class="tk-mini-btn is-primary" data-tk-add-shop="1" title="管理员手动录入已授权的 TikTok 店铺">＋ 新增授权店铺</button>'
+      ? '<button type="button" class="tk-mini-btn is-primary tk-list-add" data-tk-add-shop="1" title="管理员手动录入已授权的 TikTok 店铺">＋ 新增授权店铺</button>'
       : '';
     if (!list.length) {
       host.innerHTML = `<div class="tk-list-head"><strong>已授权店铺台账</strong>${addBtnHtml}</div>`

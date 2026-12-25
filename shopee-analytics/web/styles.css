@@ -5883,7 +5883,8 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
 .tk-mini-btn.is-danger{color:#c9372c;border-color:#f2c7c3}
 .tk-mini-btn.is-danger:hover{background:#fdeceb}
 .tk-shop-list{margin:2px 0 4px;display:flex;flex-direction:column;gap:6px}
-.tk-list-head{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;font-size:11.5px;color:var(--ink-2,#475467)}
+.tk-list-head{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;font-size:11.5px;color:var(--ink-2,#475467)}
+.tk-list-head .tk-list-add{margin-left:auto}
 .tk-list-head span{font-size:10.5px;color:var(--ink-3,#667085)}
 .tk-ledger-wrap{border:1px solid var(--line-soft,#e4e7ec);border-radius:10px;background:#fff;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:thin;scrollbar-color:#d0d5dd #f9fafb}
 .tk-ledger-wrap::-webkit-scrollbar{height:9px}
@@ -5920,6 +5921,9 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
 .platform-modal .tk-shop-list{width:100%;min-width:0;max-width:100%}
 .platform-modal .biz-table-wrap,
 .platform-modal .tk-ledger-wrap{max-width:100%;overflow-x:auto}
+/* 表头内容统一居中（列标题的视觉重心对齐表格中线；正文保持原对齐） */
+.platform-modal .tk-ledger-table thead th,
+.platform-modal .biz-table thead th{text-align:center !important}
 .tk-form{display:flex;flex-direction:column;gap:10px;font-size:12px;color:var(--ink-2,#344054)}
 .tk-field{display:flex;flex-direction:column;gap:4px;font-size:11.5px;color:var(--ink-3,#667085)}
 .tk-field textarea,.tk-field select{font:inherit;font-size:12px;color:var(--ink,#101828);border:1px solid var(--line,#e4e7ec);border-radius:8px;padding:7px 9px;background:#fff;resize:vertical}

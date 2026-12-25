@@ -413,7 +413,8 @@ test('广告与账号业务线：有表头列名，并有「新增授权」入�
   assert.equal(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-v19'), false, 'app.js 不得继续引用已被缓存的 v19 平台接入脚本');
   assert.equal(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-v20'), false, 'app.js 不得继续引用已被缓存的 v20 平台接入脚本');
   assert.equal(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-v21'), false, 'app.js 不得继续引用已被缓存的 v21 平台接入脚本');
-  assert.ok(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-v22'), 'app.js 需要引用新版平台接入脚本');
+  assert.equal(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-v22'), false, 'app.js 不得继续引用已被缓存的 v22 平台接入脚本');
+  assert.ok(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-v23'), 'app.js 需要引用新版平台接入脚本');
   // 表格优化：列多时横向滚动 + 首列吸附 + 提示文案，避免被压成一条缝
   const cssText = fs.readFileSync(path.join(root, 'web', 'styles.css'), 'utf8');
   assert.match(cssText, /\.biz-table-wrap\{[^}]*overflow-x:auto/, '业务线表格容器要能横向滚动');
@@ -727,4 +728,16 @@ test('页面宽度固定：卡片网格轨道可收缩，表格过宽只在表�
   assert.match(css, /\.platform-modal \.connect-grid\{grid-template-columns:minmax\(0,1fr\);min-width:0;max-width:100%\}/, '内嵌平台接入页网格轨道锁定在容器内');
   assert.match(css, /\.platform-modal \.platform-card > \*\{min-width:0;max-width:100%\}/, '卡片内直接子项不得撑宽卡片');
   assert.match(css, /\.platform-modal \.biz-table-wrap,\n\.platform-modal \.tk-ledger-wrap\{max-width:100%;overflow-x:auto\}/, '业务线/店铺台账在各自容器内横向滚动');
+});
+
+test('台账表头：新增授权店铺按钮靠右，表头内容居中', () => {
+  const appJs = fs.readFileSync(path.join(root, 'web', 'app.js'), 'utf8');
+  // 新增授权按钮带独立类名，通过 margin-left:auto 推到列表头最右侧
+  assert.match(ui, /class="tk-mini-btn is-primary tk-list-add" data-tk-add-shop="1"/, '新增授权店铺按钮需带 tk-list-add 类');
+  assert.match(css, /\.tk-list-head \.tk-list-add\{margin-left:auto\}/, '新增授权店铺按钮靠右对齐');
+  assert.match(css, /\.tk-list-head\{display:flex;align-items:center;flex-wrap:wrap/, '列表头垂直居中排布');
+  // 表头居中（覆盖全局 table thead th 的 text-align:left!important）
+  assert.match(css, /\.platform-modal \.tk-ledger-table thead th,\n\.platform-modal \.biz-table thead th\{text-align:center !important\}/, '店铺台账与业务线表头内容居中');
+  assert.equal(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-v22'), false, '已改前端脚本，不能再引用 v22');
+  assert.ok(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-v23'), '改前端脚本后必须 bump 到 v23');
 });
