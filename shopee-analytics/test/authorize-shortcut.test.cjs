@@ -45,7 +45,8 @@ const test = () => {
   assert(window_.includes("showTab(shopId ? 'shopee'"), 'the wrong page is shown');
 
   // ── 表格的行要能被指认 ───────────────────────────────────────
-  assert(window_.includes('<tr data-shop-id='), 'the rows cannot be told apart');
+  assert(window_.includes('class="auth-shop-row'), 'the rows are not a single row per shop');
+  assert(window_.includes('data-shop-id="${esc(id)}"'), 'the rows cannot be told apart');
 
   // ── 指出来的那几行要看得见 ───────────────────────────────────
   assert(styles.includes('.apps-table tbody tr.is-highlighted'), 'the highlighted rows look like the rest');

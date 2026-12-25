@@ -25,18 +25,18 @@ const styles = read('web/styles.css');
 const router = read('src/http-router.js');
 
 const test = () => {
-  // ── 六列 ──────────────────────────────────────────────────────
-  for (const key of ['colCountry', 'colShop', 'colApp', 'colScope', 'colState', 'colAction']) {
-    assert(source.includes(key), `the table is missing the column ${key}`);
+  // ── 单层运营台：看板 + 操作栏 + 一店一行徽章矩阵 ────────────────
+  for (const key of ['id="authKpis"', 'id="authToolbar"', 'id="authQuickbar"',
+    'id="platformAppsHead"', 'id="platformAppsTable"', 'class="auth-badge-row"']) {
+    assert(source.includes(key), `the auth console is missing ${key}`);
   }
-  assert(source.includes('id="platformAppsHead"'), 'the table has no head');
-  assert(source.includes('id="platformAppsTable"'), 'the table has no body');
 
-  // ── 一行一个「店铺 × 应用」 ────────────────────────────────────
-  assert(source.includes('for (const shop of shopList)'), 'the table does not go shop by shop');
-  // ★ 现在按「连接」逐个走 —— ERP、Brand Portal 与五种应用角色在一张表里。
-  assert(source.includes('for (const connection of SHOPEE_CONNECTIONS)'), 'the table does not go connection by connection');
+  // ── 一行一家店铺，九个应用横向徽章 ─────────────────────────────
+  assert(source.includes('return shopList.map(shop => {'), 'the table does not go shop by shop');
+  assert(source.includes('SHOPEE_CONNECTIONS.map(conn => {'), 'the table does not build one badge per application');
   assert(source.includes('`${entry.shopId}:${entry.role}`'), 'the state of a shop and an application is not matched up');
+  assert(!source.includes('class="apps-conn-row'), 'the old nested application sub-rows must not come back');
+  assert(!source.includes('class="apps-shop-head-row"'), 'the old shop heading rows must not come back');
   // The shop is named on the row, so there is no picker any more.
   assert(!source.includes('platformAppsShop'), 'the shop picker is still there');
   assert(!source.includes('id="platformAppsList"'), 'the old list is still there');

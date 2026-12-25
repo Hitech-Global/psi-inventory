@@ -2040,404 +2040,815 @@ const TEXT = {
    * ★ 状态本身还在读（loadShopeeApps 会读那个接口），只是不再画一遍。
    */
 
-  function renderShopeeApps(statuses, shops, connections) {
-    const host = document.querySelector('#platformAppsTable');
-    if (!host) return;
+  /* ══════════════════════════════════════════════════════════════════
+   * 授权与店铺管理台（单层运营视图）
+   *
+   * 信息架构：看板指标（可点击筛选）→ 操作栏（搜索/筛选/视图/批量）
+   *          → 快捷筛选 → 一店一行 + 应用状态徽章矩阵 → 底部日志/台账。
+   * 所有状态均来自 /shops、/shop-connections、/app/status-all 的真实数据，
+   * 不在前端臆造授权结果；平台受限应用一律置灰、不可点击授权。
+   * ══════════════════════════════════════════════════════════════════ */
+
+  const AUTH_CONSOLE_COLUMNS = [
+    { key: 'check', label: '选择', required: true },
+    { key: 'country', label: '国家' },
+    { key: 'brand', label: '品牌' },
+    { key: 'shop', label: '店铺 / ID', required: true },
+    { key: 'config', label: '时区｜币种' },
+    { key: 'apps', label: '应用授权矩阵', required: true },
+    { key: 'summary', label: '汇总状态' },
+    { key: 'actions', label: '操作', required: true },
+  ];
+  const AUTH_STORAGE_VIEWS = 'authConsoleSavedViews.v1';
+  const AUTH_STORAGE_COLS = 'authConsoleColumns.v1';
+
+  const AUTH = {
+    viewMode: 'shop',
+    quick: 'all',
+    country: '',
+    brand: '',
+    app: '',
+    status: '',
+    issue: '',
+    keyword: '',
+    selected: new Set(),
+    collapsed: new Set(),
+    columns: null,
+    savedViews: [],
+    last: null,
+    logs: [],
+    countdown: null,
+    timer: 0,
+  };
+
+  function loadAuthPrefs() {
+    try {
+      const cols = JSON.parse(localStorage.getItem(AUTH_STORAGE_COLS) || 'null');
+      if (Array.isArray(cols) && cols.length) AUTH.columns = new Set(cols);
+      const views = JSON.parse(localStorage.getItem(AUTH_STORAGE_VIEWS) || '[]');
+      if (Array.isArray(views)) AUTH.savedViews = views;
+      const link = JSON.parse(sessionStorage.getItem('authConsolePendingLink') || 'null');
+      if (link && link.at && Date.now() - link.at < 30 * 60 * 1000) AUTH.countdown = link;
+    } catch (error) { /* 浏览器禁用存储时按默认配置工作 */ }
+    if (!AUTH.columns) AUTH.columns = new Set(AUTH_CONSOLE_COLUMNS.map(col => col.key));
+  }
+  loadAuthPrefs();
+
+  function persistAuthPrefs() {
+    try {
+      localStorage.setItem(AUTH_STORAGE_COLS, JSON.stringify([...AUTH.columns]));
+      localStorage.setItem(AUTH_STORAGE_VIEWS, JSON.stringify(AUTH.savedViews));
+    } catch (error) { /* 忽略存储失败 */ }
+  }
+
+  function logAuthAction(action, detail) {
+    const time = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+    AUTH.logs.unshift({ time, action, detail: String(detail || '') });
+    AUTH.logs = AUTH.logs.slice(0, 100);
+  }
+
+  function showAuthToast(message, tone) {
+    const node = document.getElementById('authToast');
+    if (!node) return;
+    node.textContent = String(message || '');
+    node.className = `auth-toast is-${tone || 'info'}`;
+    clearTimeout(node._timer);
+    node._timer = setTimeout(() => node.classList.add('hidden'), 4200);
+  }
+
+  /** 授权链接倒计时：auth_code 一次性使用，30 分钟内必须完成回调。 */
+  function startAuthCountdown(label) {
+    const at = Date.now();
+    AUTH.countdown = { at, label: label || '授权链接' };
+    try { sessionStorage.setItem('authConsolePendingLink', JSON.stringify(AUTH.countdown)); }
+    catch (error) { /* 忽略存储失败 */ }
+    if (!AUTH.timer) {
+      AUTH.timer = setInterval(renderAuthCountdown, 1000);
+    }
+    renderAuthCountdown();
+  }
+
+  function renderAuthCountdown() {
+    const node = document.getElementById('authCountdown');
+    if (!node) return;
+    if (!AUTH.countdown) { node.classList.add('hidden'); return; }
+    const elapsed = Date.now() - AUTH.countdown.at;
+    const left = Math.max(0, 30 * 60 * 1000 - elapsed);
+    if (left <= 0) {
+      node.textContent = `${AUTH.countdown.label}已超过 30 分钟时效，请重新发起授权。`;
+      node.classList.remove('hidden');
+      node.classList.add('is-expired');
+      return;
+    }
+    const mm = String(Math.floor(left / 60000)).padStart(2, '0');
+    const ss = String(Math.floor((left % 60000) / 1000)).padStart(2, '0');
+    node.textContent = `${AUTH.countdown.label}剩余 ${mm}:${ss}（30 分钟内有效 · auth_code 一次性使用）`;
+    node.classList.remove('hidden', 'is-expired');
+  }
+
+  function countryFlag(code) {
+    const map = { ID: '🇮🇩', MY: '🇲🇾', TH: '🇹🇭', VN: '🇻🇳', PH: '🇵🇭', SG: '🇸🇬', TW: '🇨🇳', BR: '🇧🇷', MX: '🇲🇽' };
+    return map[String(code || '').toUpperCase()] || '🌐';
+  }
+
+  function countryLabelOf(shop) {
+    return window.CountryNames
+      ? window.CountryNames.countryLabel(shop.countryCode, shop.countryName)
+      : (shop.countryName || shop.countryCode || '—');
+  }
+
+  /** 把三份接口的原始结果合成「每店一行 × 每应用一状态」。 */
+  function buildAuthModel(statuses, shops, connections) {
     const shopList = shops || [];
     const byShopRole = new Map((statuses || []).map(entry => [`${entry.shopId}:${entry.role}`, entry]));
-    // 卡片区那套连接的状态 —— ERP、Brand Portal、视频、直播。
     const byShopConnection = new Map();
     for (const row of connections || []) {
       for (const key of ['erp', 'brandPortal', 'video', 'online']) {
         if (row[key]) byShopConnection.set(`${row.shopId}:${key}`, row[key]);
       }
     }
-    const countryOf = shop => (window.CountryNames
-      ? window.CountryNames.countryLabel(shop.countryCode, shop.countryName)
-      : (shop.countryName || shop.countryCode || ''));
-
-    // ★ 早先这里收集「有没有哪一种连接成功授权过」，
-    //   用来推断「partner id 还只是测试号」。
-    //   ★ 推断的依据不成立 ——
-    //   配的号本来就是正式号（204xxxx），
-    //   没授权只是因为**还没点「连接」**。
-    //   → 现在号直接显示在每个应用名下面，
-    //   读者拿着它去后台 App List 上核对，
-    //   那是能核对的事，不是猜。
-
-    // ★ 一家店一块。
-    //   以前这家店的七行平铺在表里，读者要自己看哪几行是一家的 ——
-    //   店铺那几列于是每行都重复一遍，又宽又难读。
-    //   现在店铺的信息写在分组标题上，只出现一次。
-    const groups = [];
-    for (const shop of shopList) {
-      const rows = [];
-      for (const connection of SHOPEE_CONNECTIONS) {
+    return shopList.map(shop => {
+      const apps = SHOPEE_CONNECTIONS.map(conn => {
         let status = {};
-        if (connection.kind === 'erp') status = byShopConnection.get(`${shop.shopId}:erp`) || {};
-        else if (connection.kind === 'portal') status = byShopConnection.get(`${shop.shopId}:brandPortal`) || {};
-        else status = byShopRole.get(`${shop.shopId}:${connection.role}`) || {};
-        const configured = status.credentialConfigured !== false;
-        const authorized = Boolean(status.tokenPresent);
-        // ★ 令牌刷不动，就不能说「已授权」——
-        //   那颗绿点会让人以为一切正常，
-        //   直到抓数据失败才看见一句含糊的「权限不足」。
-        // ★ 而且它不是「权限不够」：
-        //   那是令牌本身废了 —— 平台不认它了。
-        //   这两件事的处理完全不同：
-        //   权限不够要去找平台开，令牌废了要重新授权。
+        if (conn.kind === 'erp') status = byShopConnection.get(`${shop.shopId}:erp`) || {};
+        else if (conn.kind === 'portal') status = byShopConnection.get(`${shop.shopId}:brandPortal`) || {};
+        else status = byShopRole.get(`${shop.shopId}:${conn.role}`) || {};
+        const availability = applicationAvailability[conn.backend] || 'usable';
+        const unavailable = availability === 'platform_unavailable';
+        const missingCredential = status.credentialConfigured === false;
         const refreshBroken = Boolean(status.tokenRefreshError);
         const reauthRequired = status.tokenNeedsReauthorization === true;
-        let state = stateBadge(t('notAuthorized'), 'off');
-        if (!configured) state = stateBadge(t('notConfigured'), 'error');
-        else if (reauthRequired) state = stateBadge(t('authorizationExpired'), 'error');
-        else if (refreshBroken) state = stateBadge(t('refreshFailed'), 'warn');
-        else if (authorized) state = stateBadge(t('authorized'), 'ready');
-        // ★ 令牌废了的话，「连接」按钮要留着 ——
-        //   读者要能就地重新授权，
-        //   而不是先在别处找到那个应用、点授权、再回来。
-        const pending = configured && (!authorized || reauthRequired);
-        // ★ 重新授权的链接改成按钮 ——
-        //   3PF 场景下同一个卖家账号挂着好几家店，
-        //   而平台一次授权只覆盖被勾选的店。
-        //   直接跳转的话，读者在授权页只勾了当前这家，
-        //   回去一看同账号的其它家还是「未授权」，
-        //   而页面上没有任何地方说明这是为什么。
-        //   → 所以先说清该勾哪几个，再放他去。
-        const isReconnect = reauthRequired;
-        const action = pending
-          ? (isReconnect
-            ? `<button type="button" class="apps-connect" data-reconnect-shop="${esc(shop.shopId)}" data-reconnect-url="${esc(connectUrl(connection, shop.shopId))}" data-reconnect-app="${esc(connection.role || connection.kind || '')}">${esc(t('reconnect'))}</button>`
-            : `<a class="apps-connect" href="${esc(connectUrl(connection, shop.shopId))}">${esc(t('connect'))}</a>`)
-          : '';
-        const detail = reauthRequired
-          ? esc(String(status.tokenRefreshError || '').slice(0, 60))
-          : (refreshBroken
-            ? `${esc(t('refreshFailed'))}：${esc(String(status.tokenRefreshError).slice(0, 60))}`
-            : (authorized ? esc(t('autoRenewNote')) : ''));
-        // ★ 「授权发起了，平台却没把人送回来」——
-        //   这跟「还没授权」不是一回事，
-        //   而只看「未授权」这三个字是看不出区别的：
-        //   读者会以为是自己没点到，或者以为自己弄错了，
-        //   于是再点一次，再停在平台的页面上。
-        // ★ 所以这一行要把发生过的事说出来，
-        //   并且把他该去后台填的那一串地址给出来。
-        const unreturned = status.authorizationUnreturned;
-        const unreturnedNotice = (!authorized && unreturned && unreturned.attempts > 0)
-          ? `<div class="apps-unreturned">
-               <strong>${esc(t('unreturnedTitle'))}</strong>
-               <span class="apps-unreturned-count">${esc(t('unreturnedCount').replace('{count}', String(unreturned.attempts)))}</span>
-               <span>${esc(t('unreturnedBody'))}</span>
-               ${status.redirectUrl ? `<code class="apps-unreturned-url">${esc(status.redirectUrl)}</code>` : ''}
-               <span class="apps-unreturned-note">${esc(t('unreturnedNote'))}</span>
-             </div>`
-          : '';
-        // ★ 「回调回来了，我们没接住」——
-        //   跟上面那一类不是一回事：
-        //   上面是浏览器根本没回到我们这儿，
-        //   这一类是回到了，是我们自己没接住 ——
-        //   哪一个步骤败了，后台记下来了。
         const failed = status.authorizationFailed;
-        const failedNotice = (!authorized && failed && failed.code)
-          ? `<div class="apps-unreturned">
-               <strong>${esc(t('failedTitle'))}</strong>
-               <span>${esc(t('failedBody').replace('{code}', String(failed.code)))}</span>
-             </div>`
-          : '';
-        rows.push({
-          connection, state, action, detail, pending, authorized, configured, refreshBroken, reauthRequired,
-          unreturnedFlag: Boolean(unreturned && unreturned.attempts > 0),
-          failedFlag: Boolean(failed && failed.code),
-          portalTimezoneMissing: connection.kind === 'portal' && status.timezoneConfigured === false,
-          unreturnedNotice: unreturnedNotice || failedNotice,
-        });
-      }
-      groups.push({
+        const unreturned = status.authorizationUnreturned;
+        const callback = !status.tokenPresent && (
+          Boolean(failed && failed.code)
+          || Boolean(unreturned && unreturned.attempts > 0)
+          || Boolean(status.tokenRefreshError)
+        );
+        const authorized = Boolean(status.tokenPresent) && !reauthRequired;
+        const name = applicationName(conn);
+        // ★ 四种徽章状态：绿=连通 / 红=待授权 / 黄=回调异常 / 灰=平台受限
+        let tone = 'pending';
+        if (unavailable) tone = 'disabled';
+        else if (authorized) tone = 'ready';
+        else if (callback) tone = 'callback';
+        let tooltip;
+        const capability = conn.category || '';
+        if (unavailable) {
+          const entry = applicationUnavailable[conn.backend] || {};
+          const reasons = (entry.capabilities || []).map(cap => cap.note || cap.reason).filter(Boolean);
+          tooltip = `${name} · ${capability} · 平台实测无法获取数据，不可授权${reasons.length ? '：' + reasons.join('、') : ''}`;
+        } else if (missingCredential) {
+          tooltip = `${name}：应用凭据未配置`;
+        } else if (reauthRequired) {
+          tooltip = `${name}：授权已失效，需重新授权${status.tokenRefreshError ? ' · ' + String(status.tokenRefreshError).slice(0, 120) : ''}`;
+        } else if (callback) {
+          const parts = [];
+          if (failed && failed.code) parts.push(`回调失败(${failed.code})：${t('failedBody').replace('{code}', String(failed.code))}`);
+          if (unreturned && unreturned.attempts > 0) {
+            parts.push(`${t('unreturnedTitle')}(${unreturned.attempts} 次)：${t('unreturnedBody')}`
+              + (status.redirectUrl ? ` · ${status.redirectUrl}` : ''));
+          }
+          if (status.tokenRefreshError) parts.push(`令牌刷新失败：${String(status.tokenRefreshError).slice(0, 120)}`);
+          tooltip = parts.join(' | ') || `${name}：授权回调异常`;
+        } else if (authorized) {
+          tooltip = `${name} · 授权正常连通 · ${t('autoRenewNote')}`
+            + (refreshBroken ? ` · 令牌刷新失败：${String(status.tokenRefreshError).slice(0, 120)}` : '');
+        } else {
+          tooltip = `${name} · ${capability} · 待授权，点击徽章直接发起授权`;
+        }
+        return {
+          conn, status, name, tone, tooltip, capability, unavailable, authorized,
+          disabled: unavailable,
+          needsAction: !unavailable && (!authorized || reauthRequired),
+          connectHref: unavailable ? '' : connectUrl(conn, shop.shopId),
+          requiresReauth: reauthRequired,
+          callback: tone === 'callback',
+          lastAuthAt: status.lastAuthorizedAt || status.authorizedAt || '',
+        };
+      });
+      const authorizable = apps.filter(item => !item.disabled);
+      const readyCount = authorizable.filter(item => item.authorized).length;
+      const missing = authorizable.filter(item => item.needsAction);
+      const callbackCount = apps.filter(item => item.callback).length;
+      const missingTz = !shop.timezoneConfigured || !shop.timezone;
+      const missingCurrency = !shop.currency;
+      return {
         shop,
-        rows,
-        portalTimezoneMissing: rows.some(row => row.portalTimezoneMissing),
-      });
-    }
+        apps,
+        authorizable,
+        readyCount,
+        missing,
+        callbackCount,
+        missingTz,
+        missingCurrency,
+        hasConfigIssue: missingTz || missingCurrency,
+        fullyAuthorized: authorizable.length > 0 && missing.length === 0
+          && callbackCount === 0 && !missingTz && !missingCurrency,
+      };
+    });
+  }
 
-    // ★ 第一次打开时默认只看还没连上的 —— 读者十有八九是为这个来的。
-    //   只在真实页面里这么做（loadShopeeApps 会给 dataset.autoDefault 打标），
-    //   而且读者自己点过筛选之后就不再替他做主。
-    const filterBox = document.querySelector('#platformAppsFilter');
-    if (filterBox && filterBox.dataset.autoDefault === '1' && filterBox.dataset.userPicked !== '1') {
-      const pendingTotal = groups.flatMap(group => group.rows).filter(row => row.pending).length;
-      const preferred = pendingTotal > 0 ? 'pending' : 'all';
-      filterBox.dataset.mode = preferred;
-      delete filterBox.dataset.autoDefault;
-      filterBox.querySelectorAll('[data-apps-filter]').forEach(item => {
-        item.classList.toggle('is-on', item.dataset.appsFilter === preferred);
-      });
-    }
-    const filterMode = filterBox?.dataset.mode || 'all';
-    const pendingOnly = filterMode === 'pending';
-    // ★ 按「数据从哪来」筛 ——
-    //   读者要决定的是**值不值得去授权**，
-    //   不是「授权了没有」。
-    const availabilityOf = connection =>
-      applicationAvailability[connection && connection.backend] || 'no_data';
-    const wantedAvailability = ['usable', 'platform_unavailable', 'not_integrated']
-      .includes(filterMode) ? filterMode : null;
-    // ★ 品牌筛选 + 搜索 ——
-    //   店多的时候（Redragon 一家就八家店）按品牌、店名、应用名找，
-    //   不用在几十行里翻。
-    const brandSelect = document.querySelector('#platformAppsBrand');
-    const currentBrand = brandSelect && brandSelect.value ? String(brandSelect.value) : '';
-    if (brandSelect) {
-      const brands = new Map();
-      for (const group of groups) {
-        const code = String(group.shop.brandCode || '').trim();
-        if (!code) continue;
-        if (!brands.has(code)) brands.set(code, group.shop.brandName || code);
-      }
-      brandSelect.innerHTML = [`<option value="">${esc(t('brandAll'))}</option>`]
-        .concat([...brands.entries()].map(([code, name]) => `<option value="${esc(code)}">${esc(name)}</option>`))
-        .join('');
-      brandSelect.value = brands.has(currentBrand) ? currentBrand : '';
-    }
-    const brandWanted = brandSelect && brandSelect.value ? String(brandSelect.value) : '';
-    const searchInput = document.querySelector('#platformAppsSearch');
-    const keyword = String((searchInput && searchInput.value) || '').trim().toLowerCase();
-    const matchesKeyword = (shop, row) => {
-      if (!keyword) return true;
-      const haystack = [
-        shop.operatorLabel, shop.displayName, shop.shopId,
-        shop.brandName, shop.brandCode,
-        applicationName(row.connection), row.connection.role, row.connection.backend,
-      ].filter(Boolean).join(' ').toLowerCase();
-      return haystack.includes(keyword);
+  function authStats(rows) {
+    const pendingItems = rows.reduce((sum, row) => sum + row.apps.filter(a => a.needsAction).length, 0);
+    const callbackItems = rows.reduce((sum, row) => sum + row.callbackCount, 0);
+    const configShops = rows.filter(row => row.hasConfigIssue).length;
+    return {
+      total: rows.length,
+      full: rows.filter(row => row.fullyAuthorized).length,
+      pendingItems,
+      callbackItems,
+      configShops,
+      todos: pendingItems + configShops,
     };
-    const visible = groups
-      .map(group => ({
-        ...group,
-        allRows: group.rows,
-        rows: group.rows.filter(row => (
-          (!pendingOnly || row.pending)
-          && (!wantedAvailability || availabilityOf(row.connection) === wantedAvailability)
-          && (!brandWanted || String(group.shop.brandCode || '') === brandWanted)
-          && matchesKeyword(group.shop, row)
-        )),
-      }))
-      .filter(group => group.rows.length);
+  }
 
-    // ★ 十二列挤在一个 880px 的窗口里 —— 读者要横着拖才看得全，
-    //   所以窗口里放了一个「放大」按钮。
-    //   ★ 真正要改的是**列**：
-    //   平台、币种、时区、API 店铺这几列，在一张只有 Shopee 的表里
-    //   每行都重复一遍，却占掉了大半的宽度。
-    //   → 店铺那一套（国家·品牌·店号·币种·时区·API 店铺）收进
-    //     店铺单元格里的小字，表格缩到五列，不用横着拖了。
-    // ★ 一句话的结论放在表格上面 ——
-    //   读者最想知道的是两件事：还剩几件没做，
-    //   以及哪几件做了也没用。
+  function authMatchesQuick(row, mode) {
+    switch (mode) {
+      case 'full': return row.fullyAuthorized;
+      case 'pending': case 'all_pending':
+        return row.apps.some(a => a.needsAction) || row.hasConfigIssue;
+      case 'missing': return row.hasConfigIssue;
+      case 'callback': return row.callbackCount > 0;
+      case 'brand_portal':
+        return row.apps.some(a => a.conn.role === 'BRAND_PORTAL' && a.needsAction);
+      case 'limited': return row.apps.some(a => a.disabled);
+      default: return true;
+    }
+  }
+
+  function filterAuthRows(rows) {
+    const kw = String(AUTH.keyword || '').trim().toLowerCase();
+    return rows.filter(row => {
+      const shop = row.shop;
+      if (AUTH.country && String(shop.countryCode || '') !== AUTH.country) return false;
+      if (AUTH.brand && String(shop.brandCode || '') !== AUTH.brand) return false;
+      if (!authMatchesQuick(row, AUTH.quick)) return false;
+      if (AUTH.app) {
+        const hit = row.apps.find(a => a.conn.role === AUTH.app || a.conn.backend === AUTH.app);
+        if (!hit) return false;
+        if (AUTH.status === 'pending' && !hit.needsAction) return false;
+        if (AUTH.status === 'ready' && !hit.authorized) return false;
+        if (AUTH.status === 'callback' && !hit.callback) return false;
+      } else if (AUTH.status) {
+        if (AUTH.status === 'ready' && !row.fullyAuthorized) return false;
+        if (AUTH.status === 'pending' && !row.apps.some(a => a.needsAction)) return false;
+        if (AUTH.status === 'callback' && !row.callbackCount) return false;
+        if (AUTH.status === 'limited' && !row.apps.some(a => a.disabled)) return false;
+      }
+      if (AUTH.issue === 'tz' && !row.missingTz) return false;
+      if (AUTH.issue === 'currency' && !row.missingCurrency) return false;
+      if (AUTH.issue === 'callback' && !row.callbackCount) return false;
+      if (AUTH.issue === 'credential' && !row.apps.some(a => a.status.credentialConfigured === false)) return false;
+      if (kw) {
+        const haystack = [
+          shop.displayName, shop.operatorLabel, shop.shopId, shop.brandCode, shop.brandName,
+          shop.countryCode, shop.countryName, shop.apiShopName,
+          ...row.apps.map(a => a.name),
+        ].filter(Boolean).join(' ').toLowerCase();
+        if (!haystack.includes(kw)) return false;
+      }
+      return true;
+    });
+  }
+
+  function renderAuthKpis(stats) {
+    const host = document.getElementById('authKpis');
+    if (!host) return;
+    const cards = [
+      { key: 'all', label: '总店铺数', value: stats.total, tone: 'neutral', priority: '', hint: '全部在册店铺' },
+      { key: 'full', label: '已全部授权店铺', value: stats.full, tone: 'good', priority: '', hint: '全部可授权应用连通且时区/币种齐全' },
+      { key: 'pending', label: '待处理事项总数', value: stats.todos, tone: 'warn', priority: 'P1 待办', hint: `${stats.pendingItems} 项应用未授权 + ${stats.configShops} 家店配置缺失` },
+      { key: 'callback', label: '授权回调异常', value: stats.callbackItems, tone: 'warn', priority: 'P2 异常', hint: '回调失败、未返回或令牌刷新失败' },
+      { key: 'missing', label: '店铺时区/币种缺失', value: stats.configShops, tone: 'danger', priority: 'P0 阻断', hint: '缺失时区或币种会导致同步与结算异常，需优先补齐' },
+    ];
+    host.innerHTML = cards.map(card => `
+      <button type="button" class="auth-kpi is-${card.tone}${AUTH.kpi === card.key ? ' is-active' : ''}"
+              data-auth-kpi="${esc(card.key)}" title="${esc(card.hint)}">
+        <span class="auth-kpi-label">${esc(card.label)}${card.priority ? `<em class="auth-priority is-${card.tone}">${esc(card.priority)}</em>` : ''}</span>
+        <span class="auth-kpi-value">${esc(String(card.value))}</span>
+      </button>`).join('');
+  }
+
+  function renderAuthToolbarOptions(rows) {
+    const country = document.getElementById('authCountryFilter');
+    const brand = document.getElementById('platformAppsBrand');
+    const app = document.getElementById('authAppFilter');
+    if (country) {
+      const map = new Map();
+      for (const row of rows) {
+        const code = String(row.shop.countryCode || '').trim();
+        if (code) map.set(code, countryLabelOf(row.shop));
+      }
+      country.innerHTML = `<option value="">全部国家</option>`
+        + [...map.entries()].map(([code, label]) =>
+          `<option value="${esc(code)}">${esc(countryFlag(code))} ${esc(label)} (${esc(code)})</option>`).join('');
+      country.value = map.has(AUTH.country) ? AUTH.country : '';
+      AUTH.country = country.value;
+    }
+    if (brand) {
+      const map = new Map();
+      for (const row of rows) {
+        const code = String(row.shop.brandCode || '').trim();
+        if (code) map.set(code, row.shop.brandName || code);
+      }
+      brand.innerHTML = `<option value="">${esc(t('brandAll'))}</option>`
+        + [...map.entries()].map(([code, name]) =>
+          `<option value="${esc(code)}">${esc(name)}</option>`).join('');
+      brand.value = map.has(AUTH.brand) ? AUTH.brand : '';
+      AUTH.brand = brand.value;
+    }
+    if (app) {
+      const names = [...new Set(SHOPEE_CONNECTIONS.map(conn => `${conn.role}|${applicationName(conn)}`))];
+      app.innerHTML = `<option value="">全部应用</option>`
+        + names.map(pair => {
+          const [role, name] = pair.split('|');
+          return `<option value="${esc(role)}">${esc(name)}</option>`;
+        }).join('');
+      app.value = [...names.map(pair => pair.split('|')[0])].includes(AUTH.app) ? AUTH.app : '';
+      AUTH.app = app.value;
+    }
+  }
+
+  function renderAuthQuickBar(stats) {
+    const host = document.getElementById('authQuickbar');
+    if (!host) return;
+    const chips = [
+      { key: 'pending', label: '全部待处理', count: stats.todos },
+      { key: 'missing', label: '时区缺失', count: stats.configShops },
+      { key: 'callback', label: '回调失败', count: stats.callbackItems },
+      { key: 'brand_portal', label: 'BrandPortal 未授权', count: 0 },
+      { key: 'limited', label: '平台受限接口', count: SHOPEE_CONNECTIONS.filter(c => applicationAvailability[c.backend] === 'platform_unavailable').length },
+    ];
+    host.innerHTML = chips.map(chip => `
+      <button type="button" class="auth-chip${AUTH.quick === chip.key ? ' is-on' : ''}" data-auth-quick="${esc(chip.key)}">
+        ${esc(chip.label)}${chip.count ? `<span>${esc(String(chip.count))}</span>` : ''}
+      </button>`).join('')
+      + (AUTH.quick !== 'all' || AUTH.kpi || AUTH.issue
+        ? `<button type="button" class="auth-chip-reset" data-auth-quick="all">清除筛选</button>` : '');
+  }
+
+  function renderAuthSavedViews() {
+    const host = document.getElementById('authSavedViews');
+    if (!host) return;
+    if (!AUTH.savedViews.length) { host.innerHTML = ''; return; }
+    host.innerHTML = `<span class="auth-saved-label">已存视图</span>`
+      + AUTH.savedViews.map((view, index) => `
+        <span class="auth-saved-item">
+          <button type="button" data-auth-saved-apply="${esc(String(index))}" title="${esc(view.label)}">${esc(view.label)}</button>
+          <button type="button" class="auth-saved-del" data-auth-saved-delete="${esc(String(index))}" aria-label="删除视图">✕</button>
+        </span>`).join('');
+  }
+
+  function renderAuthBatchBar() {
+    const bar = document.getElementById('authBatchBar');
+    if (!bar) return;
+    const count = AUTH.selected.size;
+    bar.classList.toggle('hidden', count === 0);
+    if (!count) return;
+    const label = document.getElementById('authBatchCount');
+    if (label) label.textContent = `已选 ${count} 家店铺`;
+  }
+
+  function renderAuthColumnPopover() {
+    const host = document.getElementById('authColumnPopover');
+    if (!host) return;
+    host.innerHTML = `<div class="auth-popover-head">自定义列 <button type="button" id="authColumnClose">✕</button></div>`
+      + AUTH_CONSOLE_COLUMNS.map(col => `
+        <label class="auth-col-option${col.required ? ' is-locked' : ''}">
+          <input type="checkbox" class="auth-col-check" data-auth-col="${esc(col.key)}"
+                 ${AUTH.columns.has(col.key) ? 'checked' : ''} ${col.required ? 'disabled' : ''} />
+          <span>${esc(col.label)}</span>
+        </label>`).join('');
+  }
+
+  function renderAuthFooter(stats, visibleCount) {
+    const node = document.getElementById('authFooterCount');
+    if (node) node.textContent = `显示 ${visibleCount} / ${stats.total} 家店铺 · 告警分级：P0 阻断 / P1 待办 / P2 异常`;
+  }
+
+  function authBadge(row, item) {
+    const symbol = { ready: '●', pending: '●', callback: '●', disabled: '●' }[item.tone];
+    const tag = {
+      ready: '已连通', pending: '待授权', callback: '回调异常', disabled: '平台受限',
+    }[item.tone];
+    const disabled = item.disabled;
+    const attrs = disabled
+      ? `aria-disabled="true" tabindex="-1"`
+      : `role="button" tabindex="0" data-auth-badge="${esc(item.conn.role)}" data-shop-id="${esc(row.shop.shopId)}"`;
+    return `<span class="auth-badge is-${item.tone}" ${attrs} title="${esc(item.tooltip)}">
+      <i class="auth-badge-dot">${symbol}</i><span class="apps-app-name" title="${esc(roleTitleOf(item.conn))}">${esc(item.name)}</span><em>${esc(tag)}</em>
+    </span>`;
+  }
+
+  function renderAuthTable(rows, stats, optionalShopId) {
+    const head = document.querySelector('#platformAppsHead');
+    const body = document.querySelector('#platformAppsTable');
+    if (!head || !body) return;
+    const cols = AUTH_CONSOLE_COLUMNS.filter(col => AUTH.columns.has(col.key));
+    const has = key => cols.some(col => col.key === key);
+    head.innerHTML = `<tr>
+      ${has('check') ? `<th class="auth-col-check" scope="col"><input type="checkbox" id="authCheckAll" aria-label="全选当前列表" ${AUTH.selected.size && rows.every(r => AUTH.selected.has(String(r.shop.shopId))) ? 'checked' : ''} /></th>` : ''}
+      ${has('country') ? '<th scope="col">国家</th>' : ''}
+      ${has('brand') ? '<th scope="col">品牌</th>' : ''}
+      ${has('shop') ? '<th scope="col">店铺 / ID</th>' : ''}
+      ${has('config') ? '<th scope="col">时区｜币种</th>' : ''}
+      ${has('apps') ? '<th scope="col">应用授权矩阵</th>' : ''}
+      ${has('summary') ? '<th scope="col">汇总状态</th>' : ''}
+      ${has('actions') ? '<th scope="col" class="auth-col-actions">操作</th>' : ''}
+    </tr>`;
+
+    const renderRow = row => {
+      const shop = row.shop;
+      const id = String(shop.shopId);
+      const selected = AUTH.selected.has(id) ? ' checked' : '';
+      const tzCell = `${row.missingTz ? '<span class="auth-missing" title="店铺时区缺失（P0 阻断），请补配置">时区缺失</span>' : `<span title="${esc(shop.timezone + (shop.timezoneSource === 'country_code' ? ' · 按国家推断' : ''))}">${esc(shop.timezone)}</span>`}`
+        + `<span class="auth-sep">｜</span>`
+        + (row.missingCurrency ? '<span class="auth-missing" title="店铺币种缺失（P0 阻断），请补配置">币种缺失</span>' : esc(shop.currency));
+      const summary = `<span class="auth-summary ${row.fullyAuthorized ? 'is-good' : ''}">${esc(row.readyCount)}/${esc(row.authorizable.length)} 项已连通${row.missing.length ? `，缺失：${esc(row.missing.map(a => a.name).join('、'))}` : ''}</span>`;
+      return `<tr class="auth-shop-row${row.hasConfigIssue ? ' has-p0' : ''}${row.callbackCount ? ' has-p2' : ''}" data-shop-id="${esc(id)}">
+        ${has('check') ? `<td class="auth-col-check"><input type="checkbox" class="auth-row-check" data-auth-check="${esc(id)}"${selected} aria-label="选择 ${esc(shop.operatorLabel || shop.displayName || id)}" /></td>` : ''}
+        ${has('country') ? `<td class="auth-country" title="${esc(countryLabelOf(shop))}"><span class="auth-flag">${esc(countryFlag(shop.countryCode))}</span> ${esc(shop.countryCode || '—')}</td>` : ''}
+        ${has('brand') ? `<td class="auth-brand">${esc(shop.brandName || shop.brandCode || '—')}</td>` : ''}
+        ${has('shop') ? `<td class="auth-shop"><div class="auth-shop-name" title="${esc(shop.displayName || '')}">${esc(shop.operatorLabel || shop.displayName || id)}</div><div class="auth-shop-id" title="店铺 ID">${esc(id)}${shop.apiShopName ? ` · ${esc(shop.apiShopName)}` : ''}</div>${shop.accountGroup ? `<span class="apps-shop-account" title="${esc(t('accountGroupTitle', { group: shop.accountGroup, size: shop.accountGroupSize || 1, names: (shop.accountGroupShops || []).map(item => item.displayName || item.shopId).join('、') }))}">${esc(shop.accountGroup)} · ${esc(t('accountGroupCount', { size: shop.accountGroupSize || 1 }))}</span>` : ''}</td>` : ''}
+        ${has('config') ? `<td class="auth-config">${tzCell}</td>` : ''}
+        ${has('apps') ? `<td class="auth-badges"><div class="auth-badge-row">${row.apps.map(item => authBadge(row, item)).join('')}</div></td>` : ''}
+        ${has('summary') ? `<td class="auth-summary-cell">${summary}${row.callbackCount ? `<span class="auth-p2-tag" title="P2 异常：授权回调失败">P2 回调异常 ${esc(String(row.callbackCount))}</span>` : ''}</td>` : ''}
+        ${has('actions') ? `<td class="auth-actions">
+          <button type="button" class="auth-action primary" data-auth-manage="${esc(id)}">授权管理</button>
+          <button type="button" class="auth-action" data-shop-edit="${esc(id)}">编辑</button>
+          <button type="button" class="auth-action danger" data-shop-delete="${esc(id)}">删除</button>
+        </td>` : ''}
+      </tr>`;
+    };
+
+    const html = [];
+    if (AUTH.viewMode === 'shop') {
+      rows.forEach(row => html.push(renderRow(row)));
+    } else {
+      const groups = new Map();
+      for (const row of rows) {
+        const key = AUTH.viewMode === 'brand'
+          ? String(row.shop.brandCode || row.shop.brandName || '未分组')
+          : String(row.shop.countryCode || '未分组');
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(row);
+      }
+      groups.forEach((members, key) => {
+        const collapsed = AUTH.collapsed.has(`${AUTH.viewMode}:${key}`);
+        const label = AUTH.viewMode === 'brand'
+          ? (members[0].shop.brandName || members[0].shop.brandCode || key)
+          : `${countryFlag(key)} ${countryLabelOf(members[0].shop)} (${key})`;
+        const bad = members.filter(r => r.hasConfigIssue || r.callbackCount).length;
+        html.push(`<tr class="auth-group-row" data-auth-group="${esc(key)}">
+          <td colspan="${cols.length}">
+            <button type="button" class="auth-group-toggle" data-auth-group-toggle="${esc(`${AUTH.viewMode}:${key}`)}" aria-expanded="${collapsed ? 'false' : 'true'}">${collapsed ? '▸' : '▾'}</button>
+            <strong>${esc(label)}</strong>
+            <span class="auth-group-count">${members.length} 家店铺</span>
+            ${bad ? `<span class="auth-group-alert">${bad} 家需处理</span>` : ''}
+          </td>
+        </tr>`);
+        if (!collapsed) members.forEach(row => html.push(renderRow(row)));
+      });
+    }
+    if (optionalShopId != null) {
+      const id = String(optionalShopId);
+      const target = [...body.querySelectorAll('tr.auth-shop-row[data-shop-id]')]
+        .find(node => node.dataset.shopId === id);
+      const row = rows.find(r => String(r.shop.shopId) === id);
+      if (target && row) {
+        target.outerHTML = renderRow(row);
+        return;
+      }
+    }
+    body.innerHTML = html.join('')
+      || `<tr><td class="empty" colspan="${cols.length}">没有符合条件的店铺，请调整筛选条件。</td></tr>`;
+  }
+
+  /** 每次渲染只重画当前作用域，不动页面其它区块。 */
+  function renderShopeeApps(statuses, shops, connections, options) {
+    const opts = options || {};
+    const host = document.querySelector('#platformShopeeApps');
+    if (!host) return;
+    ensureAppsShell(host);
+    const rows = buildAuthModel(statuses, shops, connections);
+    AUTH.last = { statuses, shops, connections };
+    const stats = authStats(rows);
+    const visible = filterAuthRows(rows);
+    renderAuthKpis(stats);
+    renderAuthToolbarOptions(rows);
+    renderAuthQuickBar(stats);
+    renderAuthSavedViews();
+    renderAuthBatchBar();
+    renderAuthColumnPopover();
+    renderAuthFooter(stats, visible.length);
+    renderAuthTable(visible, stats, opts.onlyShopId);
+    renderAuthCountdown();
+    if (AUTH.countdown && !AUTH.timer) AUTH.timer = setInterval(renderAuthCountdown, 1000);
+
+    // 旧版能力分组 / 应用目录 / 回调域名收进底部折叠参考区，保持数据仍然可查。
+    renderFilterCounts(buildLegacyGroups(rows), visibleLegacyRows(rows));
+    renderVerdictBar(buildLegacyGroups(rows));
+    renderAvailabilityGroups(buildLegacyGroups(rows));
     const summaryHost = document.querySelector('#platformAppsSummary');
-    // ★ 摘要按**应用**说，不按**连接项**说 ——
-    //   8 个应用 × 7 家店 = 56 行，
-    //   以前写「56 个应用」，读者以为后台有 56 个应用 ——
-    //   而后台 App List 上只有 8 个。
-    //   → 一句话里两种口径分开写：「8 个应用 · 56 项连接」。
-    //   ★ 下面那个 unusableEntries 数的是**应用**（同一个应用在几家店里只算一次），
-    //   而以前这里数的是**行** ——
-    //   一个应用出现在 7 家店里就是 7 行。
-    //   两者含义不同，混用会让警告色判断失准。
-    //   → 摘要一律按**应用**说，读者看的也是应用。
     if (summaryHost) {
-      const allRows = groups.flatMap(group => group.rows);
-      const authorizedCount = allRows.filter(row => row.authorized).length;
-      const appCount = new Set(groups.flatMap(group => group.rows.map(row => row.connection.backend))).size;
-      const parts = [
-        `${appCount} 个应用`,
-        `${allRows.length} 项连接`,
-        `已连 ${authorizedCount}`,
-        `待处理 ${allRows.filter(row => row.pending).length}`,
-      ];
-      // ★ 「哪些应用取不到」下面那两行分组已经说了 ——
-      //   摘要只留一行计数；更细的（有几个换条路能拿到）挂在悬停上，不占高度。
       const unusableEntries = Object.entries(applicationUnavailable || {})
         .filter(([, entry]) => entry && entry.count);
       const hopelessCount = unusableEntries.filter(([, entry]) =>
         !(entry.capabilities || []).some(capability => capability.alternative)).length;
       const reroutableCount = unusableEntries.length - hopelessCount;
-      summaryHost.textContent = parts.join(' · ');
-      summaryHost.title = reroutableCount
+      summaryHost.textContent = `${stats.total} 家店 · ${SHOPEE_CONNECTIONS.length} 个应用 · 已连 ${rows.reduce((n, r) => n + r.readyCount, 0)} 项 · 待处理 ${stats.pendingItems} 项`;
+      summaryHost.title = unusableEntries.length
         ? `${hopelessCount} 个平台上取不到（接了也没数） · ${reroutableCount} 个换个应用可以拿到`
-        : (hopelessCount ? `${hopelessCount} 个平台上取不到（接了也没数）` : '');
-      summaryHost.classList.toggle('is-warn', hopelessCount > 0);
+        : '';
     }
-
-    // ★ 筛选按钮上带**计数** ——
-    //   以前读者点下去才知道会看到几行，
-    //   而点错了还得再点回来。
-    //   → 每个按钮右边写清楚「点它会看到几行」。
-    //   ★ 计数按**连接项**算（跟表里看到的行一一对应），
-    //     而「平台上取不到」那几个按**应用**算 ——
-    //     那是应用的属性，一个应用在几家店里都是同一件事。
-    renderFilterCounts(groups, visible);
-    // ★ 顶部结论条：一句话说清「还差多少、哪几家有问题」，并给一个去处理的入口。
-    renderVerdictBar(groups);
-
-    const head = document.querySelector('#platformAppsHead');
-    if (head) {
-      // ★ ★ 每一列的宽度写在这里 ——
-      //   ★ 因为表格是 table-layout:fixed，
-      //     宽度只由**表头**决定（数据行的 width 不算数）。
-      //   ★ 五列加起来 832px —— 正好是 880 的窗口减去内边距，
-      //     不用横着拖。
-      //   ★ 第一列是**店铺分组** ——
-      //     店名与进度写在每组的标题行里（见下），
-      //     这一列表头只是标出「下面这些行属于哪家店」。
-      head.innerHTML = `<tr>
-        <th scope="col" class="apps-col-shop">${esc(t('colShop'))}</th>
-        <th scope="col" class="apps-col-app">${esc(t('colApp'))}</th>
-        <th scope="col" class="apps-col-note">${esc(t('colScope'))}</th>
-        <th scope="col" class="apps-col-state">${esc(t('colState'))}</th>
-        <th scope="col" class="apps-col-action">${esc(t('colAction'))}</th>
-      </tr>`;
-    }
-
-    const body = [];
-    for (const group of visible) {
-      const shop = group.shop;
-      // ★ 进度按这家店的全部连接算，不是按筛选后剩下的行算 ——
-      //   否则一筛「未授权」，标题就变成「0 / 3 已连」，把已经连上的也算丢了。
-      const fullRows = group.allRows || group.rows;
-      const span = fullRows.length;
-      // ★ 店铺信息做成**一行分组标题**（横跨五列），
-      //   而不是竖着占住第一列的合并单元格。
-      //   ★ ★ 原因是一个实测出来的浏览器行为 ——
-      //     表格是 table-layout:auto，列宽由内容决定；
-      //     而一个**跨行**的合并单元格，
-      //     浏览器会让**表头那一行**去吸收它跨行期间的宽度需求：
-      //       表头「店铺」那格被撑到 714px，
-      //       整张表 1133px，比 832px 的窗口宽一倍多，
-      //       「说明 / 授权状态 / 连接」三列全被推出屏幕。
-      //     → 换成一行分组标题，宽度问题从根上没有了，
-      //       而且店铺分组比竖着占一列更好认。
-      const connected = fullRows.filter(row => row.authorized).length;
-      // ★ 认店要用的三样：国家、品牌、店号 ——
-      //   读者一眼要认的是「这家店」。
-      // ★ 而币种、时区、API 店铺名是**低频参考** ——
-      //   它们各自都不短（`Asia/Kuala_Lumpur` 有 18 个字符），
-      //   而它们**不换行**，于是把这一列撑到 718px ——
-      //   整张表比窗口宽一倍多，
-      //   「说明 / 授权状态 / 连接」三列全被推出了屏幕，
-      //   读者要横着拖才看得见「连接」按钮。
-      //   → 三样低频的收进 title（鼠标停一下就有）。
-      // ★ 时区若是从 country_code 推出来的，要说出来源 ——
-      //   不然读者会以为档案里已经配好了 timezone（其实那列还是空的）。
-      const timezoneMeta = shop.timezone
-        ? `${shop.timezone}${shop.timezoneSource === 'country_code'
-            ? ` · 按 country_code 推断（${shop.countryCode || '—'}）`
-            : ''}`
-        : '—';
-      const shopMetaLow = [
-        shop.currency || '—',
-        timezoneMeta,
-        shop.apiShopName || '—',
-      ].join(' · ');
-      // ★ 标题行用**五个格子**，不是 colspan ——
-      //   ★ 一个 colspan 的行不是跨行合并单元格，
-      //     浏览器不会拿它去重算表头宽度；
-      //     而跨行（rowspan）的合并单元格会 ——
-      //     表头「店铺」那格被撑到 714px，
-      //     整张表 1133px，比 832px 的窗口宽一倍多，
-      //     「说明 / 授权状态 / 连接」三列全被推出屏幕。
-      //   → 标题行第一格放店铺信息（与表头「店铺」列对齐），
-      //     其余四格留空。
-      //   ★ 数据行于是只有四个格子（应用/说明/状态/连接），
-      //     落在第 2~5 列上 —— 第一列让给标题行用。
-      const shopHeading = `<tr class="apps-shop-head-row" data-shop-id="${esc(shop.shopId)}">
-          <td class="apps-shop-cell" colspan="5" title="${esc(t('connectionsCount', { count: span }))}">
-            <div class="apps-shop-inner">
-              <span class="apps-shop-name">${esc(shop.operatorLabel || shop.displayName || shop.shopId)}</span>
-              <span class="apps-shop-progress${connected === span ? ' is-full' : ''}">${esc(t('shopProgress', { done: connected, total: span }))}</span>
-              ${connected < span ? `<span class="apps-shop-gap">${esc(t('shopGap', { count: span - connected }))}</span>` : ''}
-              <span class="apps-shop-meta">
-                <span class="apps-country">${esc(countryOf(shop))}</span>
-                <span class="apps-brand">${esc(shop.brandName || shop.brandCode || '—')}</span>
-                <span class="apps-shop-id">${esc(shop.shopId)}</span>
-                <span class="apps-shop-extra" title="${esc(shopMetaLow)}">${esc(t('shopMetaMore'))}</span>
-              </span>
-              ${shop.accountGroup ? `
-                <span class="apps-shop-account" title="${esc(t('accountGroupTitle', {
-                  group: shop.accountGroup,
-                  size: shop.accountGroupSize || 1,
-                  names: (shop.accountGroupShops || []).map(item => item.displayName || item.shopId).join('、'),
-                }))}">
-                  <b>${esc(shop.accountGroup)}</b>
-                  <span class="apps-shop-account-count">${esc(t('accountGroupCount', { size: shop.accountGroupSize || 1 }))}</span>
-                </span>` : ''}
-              <button type="button" class="apps-shop-edit" data-shop-edit="${esc(shop.shopId)}">${esc(t('editShop'))}</button>
-              <button type="button" class="apps-shop-delete" data-shop-delete="${esc(shop.shopId)}">${esc(t('deleteShop'))}</button>
-            </div>
-          </td>
-        </tr>`;
-      group.rows.forEach(row => {
-        // ★ 应用列里**不再**写 App Category 与 partner id ——
-        //   那是应用的属性，同一个应用在 7 家店里是同一行字写 7 遍，
-        //   而那两行把这一列撑得很宽，
-        //   「说明 / 授权状态 / 连接」三列被推出了屏幕。
-        //   → 都收进上面的「应用目录」，每个应用写一次。
-        //   ★ 这里留下的是**每家店不同**的东西：
-        //     名字（读者认的是它）、角色（排查时用）、判定（值不值得连）。
-        // ★ 说明列里只留**每家店不同**的东西 ——
-        //   ★ 「这个应用覆盖什么」是**应用**的属性，
-        //     而表是「店铺 × 应用」——
-        //     同一句话在 7 家店里写 7 遍，
-        //     而它是这一列最长的内容，行高被它撑到 84px。
-        //   → 收到「应用目录」里，每个应用写一次。
-        //   ★ 「要去后台登记回调域名」也是一样 ——
-        //     八个应用共用同一个域名框，
-        //     说三十八遍只是噪音。
-        //   → 目录里说一次，这里只留「未授权」三个字与「连接」按钮。
-        body.push(`<tr data-shop-id="${esc(shop.shopId)}" data-role="${esc(row.connection.role)}" class="apps-conn-row${row.pending ? ' is-pending' : ''}">
-          <td class="apps-shop-cell apps-row-anchor"></td>
-          <td class="apps-app"><span class="apps-app-name" title="${esc(roleTitleOf(row.connection))}">${esc(applicationName(row.connection))}</span>${
-              availabilityMarkup(row.connection)
-            }</td>
-          <td class="apps-note" title="${esc(row.connection.category)}">${row.detail ? `<span class="apps-note-detail">${row.detail}</span>` : ''}${
-            row.unreturnedNotice || unavailableShortOf(row.connection)
-          }</td>
-          <td class="apps-state">${row.state}</td>
-          <td class="apps-action">${row.action}</td>
-        </tr>`);
-      });
-      // ★ 标题行放在这一组的前面。
-      body.splice(body.length - group.rows.length, 0, shopHeading);
-    }
-    const filtered = keyword || brandWanted || filterMode !== 'all';
-    host.innerHTML = body.join('')
-      || `<tr><td class="empty" colspan="5">${esc(filtered ? t('noMatch') : t('empty'))}</td></tr>`;
-
-    renderAvailabilityGroups(groups);
-    renderApplicationCatalogue(groups);
-    renderCallbackDomain();
-
-    // ★ 「partner id 待确认」这个标记是什么意思、该怎么做 ——
-    //   在表格上说一次，而不是每行都写一遍。
-    const note = document.querySelector('#platformAppsNote');
-    if (note) {
-      // ★ 那个标记早先说的是「partner id 待确认」，
-      //   靠「有没有授权过」去推断「partner id 填错了」。
-      //   ★ 推断的依据不成立 ——
-      //   配的号本来就是正式号，没授权只是因为还没点「连接」。
-      //   → 现在号直接显示在应用名下面，
-      //   说明也改成实话：**去后台 App List 上核对这一个号**。
-      const needsCheck = visible.some(group => group.rows.some(row =>
-        !row.authorized && applicationPartnerId(row.connection)));
-      note.classList.toggle('hidden', !needsCheck);
-      note.textContent = needsCheck ? t('neverAuthorizedNote') : '';
-    }
-
-    // ★ 回调域名对不上的应用，要在他点「连接」之前就摆出来 ——
-    //   不然他点了，只看到平台一屏英文的 JSON，
-    //   不知道该去后台改哪个应用。
-    // ★ 查不出来不算失败 —— 这一段是提示，不是主表，
-    //   它挂了就让它安静待着，别把整张表拖垮。
     if (typeof checkRedirectDomains === 'function') checkRedirectDomains();
+  }
+
+  /** 兼容旧版按「连接项」统计的参考渲染函数。 */
+  function buildLegacyGroups(rows) {
+    return rows.map(row => ({
+      shop: row.shop,
+      rows: row.apps.map(item => ({
+        connection: item.conn,
+        state: stateBadge(item.tone === 'ready' ? t('authorized') : (item.callback ? t('refreshFailed') : t('notAuthorized')),
+          item.tone === 'ready' ? 'ready' : (item.callback ? 'warn' : 'off')),
+        action: item.disabled ? '' : (item.needsAction
+          ? (item.requiresReauth
+            ? `<button type="button" class="apps-connect" data-reconnect-shop="${esc(row.shop.shopId)}" data-reconnect-url="${esc(item.connectHref)}">${esc(t('reconnect'))}</button>`
+            : `<a class="apps-connect" href="${esc(item.connectHref)}">${esc(t('connect'))}</a>`)
+          : ''),
+        detail: item.callback ? item.tooltip : '',
+        pending: item.needsAction,
+        authorized: item.authorized,
+        configured: item.status.credentialConfigured !== false,
+        refreshBroken: Boolean(item.status.tokenRefreshError),
+        reauthRequired: item.requiresReauth,
+        unreturnedFlag: Boolean(item.status.authorizationUnreturned && item.status.authorizationUnreturned.attempts > 0),
+        failedFlag: Boolean(item.status.authorizationFailed && item.status.authorizationFailed.code),
+        portalTimezoneMissing: item.conn.kind === 'portal' && item.status.timezoneConfigured === false,
+        unreturnedNotice: '',
+      })),
+      portalTimezoneMissing: row.missingTz,
+    }));
+  }
+
+  function visibleLegacyRows(rows) {
+    return buildLegacyGroups(filterAuthRows(rows));
+  }
+
+  /** 发起单个应用授权；重新授权沿用账号分组提示。 */
+  function beginShopeeOAuth(shopId, href, isReconnect) {
+    if (!href) return;
+    const shop = shopArchive.get(Number(shopId));
+    const siblings = shop && shop.accountGroup && (shop.accountGroupShops || []).length
+      ? shop.accountGroupShops : null;
+    const url = href;
+    const go = () => {
+      startAuthCountdown('授权链接');
+      logAuthAction('发起授权', `${shopId} ${url}`);
+      window.location.href = url;
+    };
+    if (isReconnect && siblings) {
+      const names = [shop.displayName || shopId]
+        .concat(siblings.map(item => item.displayName || item.shopId)).join('、');
+      const message = t('reauthorizeGroupWarn', {
+        group: shop.accountGroup,
+        size: shop.accountGroupSize || siblings.length + 1,
+        names,
+      });
+      if (window.confirm(message)) go();
+      return;
+    }
+    go();
+  }
+
+  /** 只刷新一家店的状态行，不整页重载、不重置筛选与滚动位置。 */
+  async function refreshSingleShop(shopId) {
+    if (!AUTH.last) return loadShopeeApps();
+    try {
+      const [statusPayload, connPayload, shopPayload] = await Promise.all([
+        request('/api/shopee-analytics/app/status-all'),
+        request('/api/shopee-analytics/shop-connections'),
+        request('/api/shopee-analytics/shops?include_inactive=1'),
+      ]);
+      const statuses = (statusPayload && statusPayload.apps) || AUTH.last.statuses;
+      const connections = (connPayload && connPayload.shops) || AUTH.last.connections;
+      const shops = (shopPayload && shopPayload.shops) || AUTH.last.shops;
+      const named = connections.find(row => row && row.applicationNames);
+      if (named) {
+        applicationNamesByBackend = { ...applicationNamesByBackend, ...named.applicationNames };
+        applicationAvailability = { ...applicationAvailability, ...(named.applicationAvailability || {}) };
+        applicationUnavailable = { ...applicationUnavailable, ...(named.applicationUnavailable || {}) };
+      }
+      rememberShopeeData({ statuses, shops, connections });
+      const rows = buildAuthModel(statuses, shops, connections);
+      const visible = filterAuthRows(rows);
+      renderAuthTable(visible, authStats(rows), shopId);
+      renderAuthKpis(authStats(rows));
+      showAuthToast(`已刷新店铺 ${shopId} 的授权状态`, 'ok');
+      return true;
+    } catch (error) {
+      showAuthToast(`刷新失败：${error.message || error}`, 'error');
+      return false;
+    }
+  }
+
+  function renderAuthManageModal(shopId) {
+    const modal = document.getElementById('authManageModal');
+    if (!modal || !AUTH.last) return;
+    const rows = buildAuthModel(AUTH.last.statuses, AUTH.last.shops, AUTH.last.connections);
+    const row = rows.find(item => String(item.shop.shopId) === String(shopId));
+    if (!row) return;
+    const shop = row.shop;
+    const title = document.getElementById('authManageTitle');
+    if (title) {
+      title.textContent = `${shop.operatorLabel || shop.displayName || shop.shopId} · 授权管理`;
+    }
+    const meta = document.getElementById('authManageMeta');
+    if (meta) {
+      meta.textContent = `店铺 ID ${shop.shopId} · ${countryLabelOf(shop)} · ${row.missingTz ? '时区缺失' : shop.timezone} ｜ ${row.missingCurrency ? '币种缺失' : shop.currency} · ${row.readyCount}/${row.authorizable.length} 项已连通`;
+    }
+    const list = document.getElementById('authManageList');
+    if (list) {
+      list.innerHTML = row.apps.map(item => `
+        <div class="auth-manage-item${item.disabled ? ' is-disabled' : ''}">
+          <div class="auth-manage-info">
+            <strong title="${esc(roleTitleOf(item.conn))}">${esc(item.name)}</strong><span class="auth-capability" title="${esc(item.conn.category)}">能力说明</span>
+            <span class="auth-badge is-${item.tone}" title="${esc(item.tooltip)}">
+              <i class="auth-badge-dot">●</i><em>${esc({ ready: '已连通', pending: '待授权', callback: '回调异常', disabled: '平台受限' }[item.tone])}</em>
+            </span>
+            <p title="${esc(item.tooltip)}">${esc(item.tooltip)}${item.status.redirectUrl ? ` <code class="apps-unreturned-url">${esc(item.status.redirectUrl)}</code>` : ''}</p>
+          </div>
+          <div class="auth-manage-action">
+            ${item.lastAuthAt ? `<small>最后授权：${esc(formatDay(item.lastAuthAt))}</small>` : ''}
+            ${item.disabled
+              ? '<button type="button" class="auth-action" disabled title="平台实测无法获取数据，不可授权">不可授权</button>'
+              : (item.needsAction
+                ? `<button type="button" class="auth-action primary" data-auth-manage-connect="${esc(item.conn.role)}" data-shop-id="${esc(shop.shopId)}"${item.requiresReauth ? ` data-auth-reconnect="1" data-auth-url="${esc(item.connectHref)}"` : ` data-auth-url="${esc(item.connectHref)}"`}>${item.requiresReauth ? '重新授权' : '连接'}</button>`
+                : '<span class="auth-manage-ok">已连通</span>')}
+          </div>
+        </div>`).join('');
+    }
+    const tip = document.getElementById('authManageTip');
+    if (tip) {
+      const needsCheck = row.apps.some(a => !a.authorized && applicationPartnerId(a.conn));
+      tip.textContent = needsCheck ? t('neverAuthorizedNote') : '';
+      tip.hidden = !needsCheck;
+    }
+    modal.classList.remove('hidden');
+    renderAuthCountdown();
+  }
+
+  function closeAuthModal(id) {
+    const node = document.getElementById(id);
+    if (node) node.classList.add('hidden');
+  }
+
+  function csvCell(value) {
+    const text = String(value == null ? '' : value);
+    return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  }
+
+  /** 导出授权台账：字段严格来自已拉取数据，操作人无来源时留空。 */
+  function exportAuthLedger(rows) {
+    const header = ['国家', '品牌', '店铺ID', '店铺名', '时区', '币种',
+      ...SHOPEE_CONNECTIONS.map(conn => `${applicationName(conn)}授权状态`),
+      '最后授权时间', '操作人'];
+    const lines = [header.map(csvCell).join(',')];
+    for (const row of rows) {
+      const shop = row.shop;
+      const lastAuth = row.apps.map(a => a.lastAuthAt).filter(Boolean).sort().pop() || '';
+      const cells = [
+        countryLabelOf(shop), shop.brandName || shop.brandCode || '', shop.shopId,
+        shop.displayName || shop.operatorLabel || '', shop.timezone || '', shop.currency || '',
+        ...row.apps.map(a => ({ ready: '已连通', pending: '待授权', callback: '回调异常', disabled: '平台受限' }[a.tone])),
+        lastAuth, '',
+      ];
+      lines.push(cells.map(csvCell).join(','));
+    }
+    const blob = new Blob(['\uFEFF', lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `Shopee授权台账-${formatDay(new Date().toISOString())}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    logAuthAction('导出台账', `${rows.length} 家店铺`);
+    showAuthToast(`已导出 ${rows.length} 家店铺的授权台账`, 'ok');
+  }
+
+  function renderAuthLogsModal() {
+    const modal = document.getElementById('authLogsModal');
+    if (!modal) return;
+    const body = document.getElementById('authLogsList');
+    if (body) {
+      body.innerHTML = AUTH.logs.length
+        ? AUTH.logs.map(item => `<li><time>${esc(item.time)}</time><strong>${esc(item.action)}</strong><span>${esc(item.detail)}</span></li>`).join('')
+        : '<li class="auth-logs-empty">本次会话暂无授权操作记录。</li>';
+    }
+    modal.classList.remove('hidden');
+  }
+
+  function renderAuthBatchModal(action, selectedRows) {
+    const modal = document.getElementById('authBatchModal');
+    if (!modal || !AUTH.last) return;
+    const title = document.getElementById('authBatchTitle');
+    const body = document.getElementById('authBatchBody');
+    const confirmWrap = document.getElementById('authBatchDeleteConfirm');
+    if (confirmWrap) confirmWrap.classList.toggle('hidden', action !== 'batch_delete');
+    const input = document.getElementById('authBatchDeleteInput');
+    if (input) input.value = '';
+    const confirmBtn = document.getElementById('authBatchConfirmDelete');
+    if (confirmBtn) { confirmBtn.disabled = true; confirmBtn.dataset.batchShops = selectedRows.map(r => String(r.shop.shopId)).join(','); }
+    if (title) title.textContent = {
+      batch_authorize: '批量唤起授权',
+      batch_delete: '批量删除店铺',
+    }[action] || '批量操作';
+    if (!body) return;
+    if (action === 'batch_authorize') {
+      const items = [];
+      for (const row of selectedRows) {
+        for (const item of row.missing) {
+          items.push(`<li>
+            <strong>${esc(row.shop.operatorLabel || row.shop.displayName || row.shop.shopId)}</strong>
+            <span>${esc(item.name)}</span>
+            ${item.requiresReauth ? `<button type="button" class="auth-action primary" data-reconnect-shop="${esc(row.shop.shopId)}" data-reconnect-url="${esc(item.connectHref)}" data-reconnect-app="${esc(item.conn.role)}">重新授权</button>`
+              : `<a class="auth-action primary" href="${esc(item.connectHref)}" data-auth-batch-link="${esc(item.connectHref)}">去授权</a>`}
+          </li>`);
+        }
+      }
+      body.innerHTML = items.length
+        ? `<p class="auth-batch-hint">以下为所选店铺的待授权应用；点击链接逐项完成授权（auth_code 一次性使用，30 分钟内有效）。</p>
+           <ul class="auth-batch-list">${items.join('')}</ul>
+           <button type="button" class="auth-action" id="authBatchCopyLinks">复制全部授权链接</button>`
+        : '<p class="auth-batch-hint">所选店铺没有待授权应用。</p>';
+    } else {
+      body.innerHTML = `<p class="auth-batch-hint">将逐家删除以下 ${selectedRows.length} 家店铺及其授权记录（每家按店名校验后删除，服务端自动备份）：</p>
+        <ul class="auth-batch-list">${selectedRows.map(row =>
+          `<li><strong>${esc(row.shop.operatorLabel || row.shop.displayName || row.shop.shopId)}</strong><span>${esc(row.shop.shopId)}</span></li>`).join('')}</ul>`;
+    }
+    modal.classList.remove('hidden');
+  }
+
+  async function runAuthBatchDelete(shopIds) {
+    const ids = String(shopIds || '').split(',').filter(Boolean);
+    let ok = 0;
+    const failures = [];
+    for (const id of ids) {
+      const record = shopArchive.get(Number(id));
+      const expected = record && record.displayName;
+      if (!expected) { failures.push(`${id}: 档案名缺失`); continue; }
+      try {
+        await request(`${API}/shop-connections/${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+          body: JSON.stringify({ confirm: expected }),
+        });
+        ok += 1;
+        AUTH.selected.delete(id);
+      } catch (error) {
+        failures.push(`${id}: ${error.message || error}`);
+      }
+    }
+    closeAuthModal('authBatchModal');
+    await loadShopeeApps();
+    logAuthAction('批量删除', `成功 ${ok}，失败 ${failures.length}`);
+    showAuthToast(failures.length
+      ? `已删除 ${ok} 家，失败 ${failures.length} 家：${failures[0]}`
+      : `已删除 ${ok} 家店铺`, failures.length ? 'error' : 'ok');
+  }
+
+  function runAuthBatchAction() {
+    const select = document.getElementById('authBatchSelect');
+    const action = select && select.value ? select.value : '';
+    if (!action) { showAuthToast('请先选择批量操作', 'error'); return; }
+    const rows = AUTH.last ? buildAuthModel(AUTH.last.statuses, AUTH.last.shops, AUTH.last.connections) : [];
+    const selected = AUTH.selected.size
+      ? rows.filter(row => AUTH.selected.has(String(row.shop.shopId)))
+      : filterAuthRows(rows);
+    if (!selected.length) { showAuthToast('没有可操作的店铺', 'error'); return; }
+    logAuthAction('批量操作', `${action} · ${selected.length} 家店铺`);
+    if (action === 'batch_authorize' || action === 'batch_delete') {
+      renderAuthBatchModal(action, selected);
+      return;
+    }
+    if (action === 'batch_refresh') {
+      loadShopeeApps().then(() => showAuthToast(`已刷新 ${selected.length} 家店铺的授权回调状态`, 'ok'));
+      return;
+    }
+    if (action === 'batch_fix_config') {
+      const target = selected.find(row => row.hasConfigIssue);
+      if (!target) { showAuthToast('所选店铺的时区与币种均已齐全', 'ok'); return; }
+      openShopProfileEditor(target.shop.shopId);
+      const rest = selected.filter(row => row.hasConfigIssue).length - 1;
+      showAuthToast(`已打开 ${target.shop.operatorLabel || target.shop.shopId}${rest > 0 ? `，另有 ${rest} 家待补` : ''}`, 'info');
+      return;
+    }
+    if (action === 'batch_export') {
+      exportAuthLedger(selected);
+    }
   }
 
   /**
@@ -3057,33 +3468,129 @@ const TEXT = {
    */
   function ensureAppsShell(host) {
     if (host.querySelector('#platformAppsTable')) return;
+    // ★ 新增店铺表单原本在模板里（源码顺序在 #platformShopeeApps 之前），
+    //   这里把它搬进操作栏，保持「新增店铺」是主按钮、不另占一行。
+    const addShop = document.getElementById('platformShopAdd');
     host.innerHTML = `
-      <div class="apps-verdictbar" id="platformAppsVerdict"></div>
-      <div class="apps-head">
-        <div class="apps-head-title">
-          <h3>${esc(t('appsTitle'))}</h3>
-          <p>${esc(t('appsSub'))}</p>
-          <p class="apps-summary" id="platformAppsSummary"></p>
-        </div>
-        <div class="apps-tools">
-          <input type="search" class="apps-search" id="platformAppsSearch" placeholder="${esc(t('searchPlaceholder'))}" autocomplete="off" aria-label="${esc(t('searchPlaceholder'))}" />
+      <div class="auth-console" id="authConsole">
+        <div class="auth-kpis" id="authKpis"></div>
+        <div class="auth-toolbar" id="authToolbar">
+          <div class="auth-toolbar-add" id="authAddShopSlot"></div>
+          <input type="search" class="apps-search" id="platformAppsSearch" placeholder="搜索店铺名 / 品牌 / 店铺 ID" autocomplete="off" aria-label="搜索店铺名 / 品牌 / 店铺 ID" />
+          <select class="auth-select" id="authCountryFilter" aria-label="国家筛选"></select>
           <select class="apps-brand-filter" id="platformAppsBrand" aria-label="${esc(t('brandAll'))}"></select>
+          <select class="auth-select" id="authAppFilter" aria-label="应用名称筛选"></select>
+          <select class="auth-select" id="authStatusFilter" aria-label="授权状态筛选">
+            <option value="">全部状态</option>
+            <option value="ready">全部已连通</option>
+            <option value="pending">存在待授权</option>
+            <option value="callback">回调异常</option>
+            <option value="limited">含平台受限接口</option>
+          </select>
+          <select class="auth-select" id="authIssueFilter" aria-label="异常类型筛选">
+            <option value="">全部异常</option>
+            <option value="tz">时区缺失</option>
+            <option value="currency">币种缺失</option>
+            <option value="callback">回调失败</option>
+            <option value="credential">凭据未配置</option>
+          </select>
+          <select class="auth-select" id="authViewMode" aria-label="视图切换">
+            <option value="shop">按店铺视图</option>
+            <option value="brand">按品牌分组视图</option>
+            <option value="country">按国家站点分组视图</option>
+          </select>
+          <select class="auth-select" id="authBatchSelect" aria-label="批量操作">
+            <option value="">批量操作</option>
+            <option value="batch_authorize">批量唤起授权</option>
+            <option value="batch_refresh">批量刷新授权回调</option>
+            <option value="batch_fix_config">批量补时区配置</option>
+            <option value="batch_export">批量导出台账</option>
+            <option value="batch_delete">批量删除</option>
+          </select>
+          <button type="button" class="auth-action" id="authBatchRun">执行</button>
+          <button type="button" class="auth-action" id="authColumnBtn" title="自定义列显示隐藏">列显示</button>
+          <button type="button" class="auth-action" id="authSaveViewBtn" title="保存当前筛选条件为快捷视图">保存视图</button>
+          <button type="button" class="auth-help" id="authHelpBtn" aria-label="平台能力边界文档" title="平台能力边界文档">ⓘ</button>
+        </div>
+        <div class="auth-column-popover hidden" id="authColumnPopover"></div>
+        <div class="auth-countdown hidden" id="authCountdown" role="status"></div>
+        <div class="auth-quickbar" id="authQuickbar"></div>
+        <div class="auth-saved-views" id="authSavedViews"></div>
+        <div class="auth-batch-bar hidden" id="authBatchBar">
+          <strong id="authBatchCount"></strong>
+          <button type="button" class="auth-action" data-auth-batch="batch_authorize">批量唤起授权</button>
+          <button type="button" class="auth-action" data-auth-batch="batch_refresh">刷新回调</button>
+          <button type="button" class="auth-action" data-auth-batch="batch_fix_config">补时区配置</button>
+          <button type="button" class="auth-action" data-auth-batch="batch_export">导出台账</button>
+          <button type="button" class="auth-action danger" data-auth-batch="batch_delete">批量删除</button>
+          <button type="button" class="auth-action" data-auth-batch="clear">取消选择</button>
+        </div>
+        <div class="auth-toast hidden" id="authToast" role="status" aria-live="polite"></div>
+        <div class="apps-table-wrap auth-table-wrap">
+          <table class="apps-table auth-table">
+            <thead id="platformAppsHead"></thead>
+            <tbody id="platformAppsTable"></tbody>
+          </table>
+        </div>
+        <div class="auth-footer">
+          <button type="button" class="auth-action" id="authLogsBtn">操作日志</button>
+          <button type="button" class="auth-action primary" id="authExportBtn">导出台账</button>
+          <span id="authFooterCount"></span>
+        </div>
+        <details class="auth-legacy-ref">
+          <summary>参考信息：能力分组 / 应用目录 / 回调域名</summary>
+          <div class="apps-verdictbar" id="platformAppsVerdict"></div>
+          <p class="apps-summary" id="platformAppsSummary"></p>
           <div class="apps-filter" id="platformAppsFilter" data-mode="all">
-            <button type="button" class="ghost is-on" data-apps-filter="all">${esc(t('filterAll'))}<span class="apps-filter-count"></span></button>
-            <button type="button" class="ghost" data-apps-filter="pending">${esc(t('filterPending'))}<span class="apps-filter-count"></span></button>
-            <button type="button" class="ghost" data-apps-filter="usable">${esc(t('filterUsable'))}<span class="apps-filter-count"></span></button>
-            <button type="button" class="ghost" data-apps-filter="platform_unavailable">${esc(t('filterPlatformUnavailable'))}<span class="apps-filter-count"></span></button>
-            <button type="button" class="ghost" data-apps-filter="not_integrated">${esc(t('filterNotIntegrated'))}<span class="apps-filter-count"></span></button>
+            <button type="button" class="ghost is-on" data-apps-filter="all">全部<span class="apps-filter-count"></span></button>
+            <button type="button" class="ghost" data-apps-filter="pending">未授权<span class="apps-filter-count"></span></button>
+            <button type="button" class="ghost" data-apps-filter="usable">可用<span class="apps-filter-count"></span></button>
+            <button type="button" class="ghost" data-apps-filter="platform_unavailable">平台受限<span class="apps-filter-count"></span></button>
+            <button type="button" class="ghost" data-apps-filter="not_integrated">未接入<span class="apps-filter-count"></span></button>
+          </div>
+          <div class="apps-groups" id="platformAppsGroups"></div>
+        </details>
+      </div>
+      <!-- 授权管理 / 批量操作 / 操作日志弹窗 -->
+      <div class="connections-backdrop auth-backdrop hidden" id="authManageModal">
+        <div class="connections-modal auth-manage-modal" role="dialog" aria-modal="true" aria-labelledby="authManageTitle">
+          <div class="connections-head">
+            <div><h2 id="authManageTitle">授权管理</h2><p id="authManageMeta"></p></div>
+            <button type="button" class="connections-close" id="authManageClose" aria-label="关闭">✕</button>
+          </div>
+          <div class="auth-manage-body">
+            <div class="auth-manage-list" id="authManageList"></div>
+            <p class="apps-note" id="authManageTip" hidden></p>
           </div>
         </div>
       </div>
-      <div class="apps-groups" id="platformAppsGroups"></div>
-      <div class="apps-table-wrap">
-        <table class="apps-table">
-          <thead id="platformAppsHead"></thead>
-          <tbody id="platformAppsTable"></tbody>
-        </table>
+      <div class="connections-backdrop auth-backdrop hidden" id="authBatchModal">
+        <div class="connections-modal auth-batch-modal" role="dialog" aria-modal="true" aria-labelledby="authBatchTitle">
+          <div class="connections-head">
+            <div><h2 id="authBatchTitle">批量操作</h2></div>
+            <button type="button" class="connections-close" id="authBatchClose" aria-label="关闭">✕</button>
+          </div>
+          <div class="auth-manage-body">
+            <div id="authBatchBody"></div>
+            <div class="auth-batch-delete-confirm hidden" id="authBatchDeleteConfirm">
+              <label>输入 <code>DELETE</code> 确认批量删除：<input type="text" id="authBatchDeleteInput" autocomplete="off" /></label>
+              <button type="button" class="auth-action danger" id="authBatchConfirmDelete" disabled>确认删除</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="connections-backdrop auth-backdrop hidden" id="authLogsModal">
+        <div class="connections-modal auth-logs-modal" role="dialog" aria-modal="true" aria-labelledby="authLogsTitle">
+          <div class="connections-head">
+            <div><h2 id="authLogsTitle">操作日志（本次会话）</h2><p>仅记录当前页面实际执行过的授权与运维操作，不虚构历史。</p></div>
+            <button type="button" class="connections-close" id="authLogsClose" aria-label="关闭">✕</button>
+          </div>
+          <div class="auth-manage-body"><ul class="auth-logs-list" id="authLogsList"></ul></div>
+        </div>
       </div>`;
+    const slot = document.getElementById('authAddShopSlot');
+    if (slot && addShop) slot.appendChild(addShop);
+    renderAuthColumnPopover();
   }
 
   async function loadShopeeApps() {
@@ -3761,6 +4268,185 @@ const TEXT = {
   }
 
   document.addEventListener('click', event => {
+    // ══ 授权与店铺管理台：新架构交互 ══════════════════════════════
+    const authKpi = event.target.closest('[data-auth-kpi]');
+    if (authKpi) {
+      event.preventDefault();
+      AUTH.quick = authKpi.dataset.authKpi;
+      AUTH.kpi = AUTH.quick;
+      AUTH.country = ''; AUTH.brand = ''; AUTH.app = ''; AUTH.status = ''; AUTH.issue = '';
+      ['authCountryFilter', 'platformAppsBrand', 'authAppFilter', 'authStatusFilter', 'authIssueFilter']
+        .forEach(id => { const n = document.getElementById(id); if (n) n.value = ''; });
+      if (AUTH.last) renderShopeeApps(AUTH.last.statuses, AUTH.last.shops, AUTH.last.connections);
+      return;
+    }
+    const authQuick = event.target.closest('[data-auth-quick]');
+    if (authQuick) {
+      event.preventDefault();
+      AUTH.quick = authQuick.dataset.authQuick;
+      AUTH.kpi = '';
+      if (AUTH.last) renderShopeeApps(AUTH.last.statuses, AUTH.last.shops, AUTH.last.connections);
+      return;
+    }
+    const authBadge = event.target.closest('[data-auth-badge]');
+    if (authBadge) {
+      event.preventDefault();
+      if (authBadge.getAttribute('aria-disabled') === 'true') return;
+      const id = String(authBadge.dataset.shopId || '');
+      const role = authBadge.dataset.authBadge;
+      const rows = AUTH.last
+        ? buildAuthModel(AUTH.last.statuses, AUTH.last.shops, AUTH.last.connections)
+        : [];
+      const row = rows.find(r => String(r.shop.shopId) === id);
+      const item = row && row.apps.find(a => a.conn.role === role);
+      if (item && item.connectHref) beginShopeeOAuth(id, item.connectHref, item.requiresReauth);
+      return;
+    }
+    const authManage = event.target.closest('[data-auth-manage]');
+    if (authManage) {
+      event.preventDefault();
+      renderAuthManageModal(authManage.dataset.authManage);
+      return;
+    }
+    const authManageConnect = event.target.closest('[data-auth-manage-connect]');
+    if (authManageConnect) {
+      event.preventDefault();
+      const id = String(authManageConnect.dataset.shopId || '');
+      const role = authManageConnect.dataset.authManageConnect;
+      const rows = AUTH.last
+        ? buildAuthModel(AUTH.last.statuses, AUTH.last.shops, AUTH.last.connections)
+        : [];
+      const row = rows.find(r => String(r.shop.shopId) === id);
+      const item = row && row.apps.find(a => a.conn.role === role);
+      if (item && item.connectHref) beginShopeeOAuth(id, item.connectHref, item.requiresReauth);
+      return;
+    }
+    const groupToggle = event.target.closest('[data-auth-group-toggle]');
+    if (groupToggle) {
+      event.preventDefault();
+      const key = groupToggle.dataset.authGroupToggle;
+      if (AUTH.collapsed.has(key)) AUTH.collapsed.delete(key);
+      else AUTH.collapsed.add(key);
+      if (AUTH.last) renderShopeeApps(AUTH.last.statuses, AUTH.last.shops, AUTH.last.connections);
+      return;
+    }
+    const savedApply = event.target.closest('[data-auth-saved-apply]');
+    if (savedApply) {
+      event.preventDefault();
+      const view = AUTH.savedViews[Number(savedApply.dataset.authSavedApply)];
+      if (!view) return;
+      Object.assign(AUTH, view.filters);
+      ['platformAppsSearch', 'authCountryFilter', 'platformAppsBrand', 'authAppFilter',
+        'authStatusFilter', 'authIssueFilter', 'authViewMode'].forEach(id => {
+        const node = document.getElementById(id);
+        if (!node) return;
+        if (id === 'platformAppsSearch') node.value = AUTH.keyword;
+        else if (id === 'authViewMode') node.value = AUTH.viewMode;
+        else node.value = ({ country: AUTH.country, brand: AUTH.brand, app: AUTH.app,
+          status: AUTH.status, issue: AUTH.issue })[id === 'platformAppsBrand' ? 'brand' : id.slice(5)] || '';
+      });
+      if (AUTH.last) renderShopeeApps(AUTH.last.statuses, AUTH.last.shops, AUTH.last.connections);
+      showAuthToast(`已应用视图「${view.label}」`, 'ok');
+      return;
+    }
+    const savedDelete = event.target.closest('[data-auth-saved-delete]');
+    if (savedDelete) {
+      event.preventDefault();
+      AUTH.savedViews.splice(Number(savedDelete.dataset.authSavedDelete), 1);
+      persistAuthPrefs();
+      renderAuthSavedViews();
+      return;
+    }
+    if (event.target.closest('#authColumnBtn')) {
+      event.preventDefault();
+      document.getElementById('authColumnPopover')?.classList.toggle('hidden');
+      return;
+    }
+    if (event.target.closest('#authColumnClose')) {
+      event.preventDefault();
+      document.getElementById('authColumnPopover')?.classList.add('hidden');
+      return;
+    }
+    if (event.target.closest('#authSaveViewBtn')) {
+      event.preventDefault();
+      const label = window.prompt('给当前筛选视图起个名字（例：印尼Redragon未授权BrandPortal）', '');
+      if (label == null || !String(label).trim()) return;
+      const filters = {
+        viewMode: AUTH.viewMode, quick: AUTH.quick, country: AUTH.country, brand: AUTH.brand,
+        app: AUTH.app, status: AUTH.status, issue: AUTH.issue, keyword: AUTH.keyword,
+      };
+      AUTH.savedViews.push({ label: String(label).trim().slice(0, 40), filters });
+      persistAuthPrefs();
+      renderAuthSavedViews();
+      logAuthAction('保存筛选视图', String(label).trim());
+      showAuthToast(`已保存视图「${String(label).trim()}」`, 'ok');
+      return;
+    }
+    if (event.target.closest('#authHelpBtn')) {
+      event.preventDefault();
+      showShopeeSub('guide');
+      return;
+    }
+    if (event.target.closest('#authBatchRun')) {
+      event.preventDefault();
+      runAuthBatchAction();
+      return;
+    }
+    const batchBarBtn = event.target.closest('[data-auth-batch]');
+    if (batchBarBtn) {
+      event.preventDefault();
+      const action = batchBarBtn.dataset.authBatch;
+      if (action === 'clear') {
+        AUTH.selected.clear();
+        if (AUTH.last) renderShopeeApps(AUTH.last.statuses, AUTH.last.shops, AUTH.last.connections);
+        return;
+      }
+      const select = document.getElementById('authBatchSelect');
+      if (select) select.value = action;
+      runAuthBatchAction();
+      return;
+    }
+    if (event.target.closest('#authLogsBtn')) {
+      event.preventDefault();
+      renderAuthLogsModal();
+      return;
+    }
+    if (event.target.closest('#authExportBtn')) {
+      event.preventDefault();
+      const rows = AUTH.last
+        ? filterAuthRows(buildAuthModel(AUTH.last.statuses, AUTH.last.shops, AUTH.last.connections))
+        : [];
+      exportAuthLedger(rows);
+      return;
+    }
+    if (event.target.closest('#authBatchCopyLinks')) {
+      event.preventDefault();
+      const links = [...document.querySelectorAll('[data-auth-batch-link]')].map(a => a.dataset.authBatchLink);
+      if (links.length && navigator.clipboard) {
+        navigator.clipboard.writeText(links.join('\n')).then(() => showAuthToast(`已复制 ${links.length} 条授权链接`, 'ok')).catch(() => {});
+      }
+      return;
+    }
+    if (event.target.closest('#authBatchConfirmDelete')) {
+      event.preventDefault();
+      const input = document.getElementById('authBatchDeleteInput');
+      if (!input || input.value.trim() !== 'DELETE') return;
+      runAuthBatchDelete(event.target.closest('#authBatchConfirmDelete').dataset.batchShops);
+      return;
+    }
+    if (event.target.closest('#authManageClose')) { closeAuthModal('authManageModal'); return; }
+    if (event.target.closest('#authBatchClose')) { closeAuthModal('authBatchModal'); return; }
+    if (event.target.closest('#authLogsClose')) { closeAuthModal('authLogsModal'); return; }
+    if (event.target.closest('#authSelectAll')) {
+      event.preventDefault();
+      const visible = AUTH.last
+        ? filterAuthRows(buildAuthModel(AUTH.last.statuses, AUTH.last.shops, AUTH.last.connections))
+        : [];
+      if ([...AUTH.selected].length >= visible.length && visible.length) AUTH.selected.clear();
+      else visible.forEach(row => AUTH.selected.add(String(row.shop.shopId)));
+      if (AUTH.last) renderShopeeApps(AUTH.last.statuses, AUTH.last.shops, AUTH.last.connections);
+      return;
+    }
     // One entry opens both platforms: the window shows each of them, so
     // two entries would have opened the same window twice.
     const trigger = event.target.closest('[data-open-platform-connections]');
@@ -3786,28 +4472,7 @@ const TEXT = {
     const reconnectTrigger = event.target.closest('[data-reconnect-shop]');
     if (reconnectTrigger) {
       event.preventDefault();
-      const shopId = Number(reconnectTrigger.dataset.reconnectShop);
-      const url = reconnectTrigger.dataset.reconnectUrl;
-      const record = shopArchive.get(shopId);
-      const siblings = record && record.accountGroup && (record.accountGroupShops || []).length
-        ? record.accountGroupShops
-        : null;
-      if (siblings) {
-        const names = [record.displayName || shopId]
-          .concat(siblings.map(item => item.displayName || item.shopId)).join('、');
-        const message = t('reauthorizeGroupWarn', {
-          group: record.accountGroup,
-          size: (record.accountGroupSize || siblings.length + 1),
-          names,
-        });
-        // ★ 用系统自带的确认框 —— 页面上没有自己的弹窗控件，
-        //   自己写一个反而多一套要维护的东西。
-        if (window.confirm(message)) {
-          window.location.href = url;
-        }
-        return;
-      }
-      window.location.href = url;
+      beginShopeeOAuth(reconnectTrigger.dataset.reconnectShop, reconnectTrigger.dataset.reconnectUrl, true);
       return;
     }
     // ★ 编辑店铺档案 ——
@@ -4080,18 +4745,56 @@ const TEXT = {
 
   // ★ 搜索与品牌筛选 —— 只用已经读到的那份数据重画，不再请求接口。
   document.addEventListener('input', event => {
-    if (!event.target || !event.target.closest || !event.target.closest('#platformAppsSearch')) return;
-    if (searchTimer) clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => {
-      if (lastShopeeData) {
-        renderShopeeApps(lastShopeeData.statuses, lastShopeeData.shops, lastShopeeData.connections);
-      }
-    }, 140);
+    const target = event.target;
+    if (!target || !target.closest) return;
+    if (target.closest('#platformAppsSearch')) {
+      AUTH.keyword = String(target.value || '');
+      if (searchTimer) clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => {
+        if (AUTH.last) renderShopeeApps(AUTH.last.statuses, AUTH.last.shops, AUTH.last.connections);
+      }, 120);
+      return;
+    }
+    if (target.closest('#authBatchDeleteInput')) {
+      const btn = document.getElementById('authBatchConfirmDelete');
+      if (btn) btn.disabled = target.value.trim() !== 'DELETE';
+    }
   });
   document.addEventListener('change', event => {
-    if (!event.target || !event.target.closest || !event.target.closest('#platformAppsBrand')) return;
-    if (lastShopeeData) {
-      renderShopeeApps(lastShopeeData.statuses, lastShopeeData.shops, lastShopeeData.connections);
+    const target = event.target;
+    if (!target || !target.closest) return;
+    if (target.closest('#authCheckAll')) {
+      const visible = AUTH.last
+        ? filterAuthRows(buildAuthModel(AUTH.last.statuses, AUTH.last.shops, AUTH.last.connections))
+        : [];
+      if (target.checked) visible.forEach(row => AUTH.selected.add(String(row.shop.shopId)));
+      else visible.forEach(row => AUTH.selected.delete(String(row.shop.shopId)));
+      if (AUTH.last) renderShopeeApps(AUTH.last.statuses, AUTH.last.shops, AUTH.last.connections);
+      return;
+    }
+    if (target.closest('.auth-row-check')) {
+      const id = String(target.dataset.authCheck || '');
+      if (target.checked) AUTH.selected.add(id);
+      else AUTH.selected.delete(id);
+      renderAuthBatchBar();
+      return;
+    }
+    if (target.closest('.auth-col-check')) {
+      const key = target.dataset.authCol;
+      if (target.checked) AUTH.columns.add(key);
+      else AUTH.columns.delete(key);
+      persistAuthPrefs();
+      if (AUTH.last) renderShopeeApps(AUTH.last.statuses, AUTH.last.shops, AUTH.last.connections);
+      return;
+    }
+    const map = {
+      authCountryFilter: 'country', platformAppsBrand: 'brand', authAppFilter: 'app',
+      authStatusFilter: 'status', authIssueFilter: 'issue', authViewMode: 'viewMode',
+    };
+    const key = map[target.id];
+    if (key) {
+      AUTH[key] = String(target.value || '');
+      if (AUTH.last) renderShopeeApps(AUTH.last.statuses, AUTH.last.shops, AUTH.last.connections);
     }
   });
 
@@ -4112,5 +4815,5 @@ const TEXT = {
   //   写一个没有定义的名字，整个文件在读到这一行时就抛错，
   //   window.ShopeePlatformConnections 从来没有被赋值 ——
   //   点「平台接入」毫无反应，而且看不出哪里不对。
-  window.ShopeePlatformConnections = { open, close, showTab, currentTab, loadShopee, highlightShop, loadTiktok };
+  window.ShopeePlatformConnections = { open, close, showTab, currentTab, loadShopee, highlightShop, loadTiktok, refreshSingleShop };
 })();

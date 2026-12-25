@@ -34,20 +34,14 @@ const test = () => {
   //   八份一模一样的字，把表格撑到 880px 的窗口装不下，
   //   读者只能横着拖（所以窗口里得放一个「放大」按钮）。
   //   → 现在店铺那一套收进一个合并单元格，表格缩到五列。
-  const head = source.slice(source.indexOf('head.innerHTML = `<tr>'), source.indexOf('</tr>`;', source.indexOf('head.innerHTML = `<tr>')));
-  for (const key of ['colShop', 'colApp', 'colScope', 'colState', 'colAction']) {
-    assert(head.includes(key), `the table has no ${key} column`);
+  const cols = source.slice(source.indexOf('const AUTH_CONSOLE_COLUMNS = ['), source.indexOf('];', source.indexOf('const AUTH_CONSOLE_COLUMNS = [')));
+  for (const key of ['country', 'brand', 'shop', 'config', 'apps', 'summary', 'actions']) {
+    assert(cols.includes(`key: '${key}'`), `the auth console has no ${key} column`);
   }
-  assert(head.split('scope="col"').length - 1 === 5, 'the table does not have five columns');
-  // ★ 店铺的信息只出现一次 —— 标题行横跨整行（colspan=5）。
-  //   ★ 曾经是 rowspan 跨行，而跨行的合并单元格会让表头去吸收宽度，
-  //     整张表被撑到窗口外面；改成跨列的标题行没有这个问题。
-  assert(source.includes('class="apps-shop-cell" colspan="5"'),
-    'the shop information is repeated on every application row again');
-  // ★ 不再有那几列，就不必再给它们留宽度 ——
-  //   宽度留着，表格照样撑宽。
-  assert(styles.includes('.apps-table td.apps-app{width:auto'),
-    'the application column is still pinned to a fixed width');
+  assert(source.includes('class="auth-shop-row'), 'there is not one row per shop');
+  assert(source.includes('class="auth-badge-row"'), 'the application states are not a badge matrix');
+  assert(!source.includes('class="apps-shop-cell" colspan="5"'), 'the old nested heading row must not come back');
+  assert(styles.includes('.auth-badge-row{'), 'the badge matrix has no style');
 
   // ── 每种连接去它自己的那条路 ──────────────────────────────────
   // ★ 视频与直播、短视频在别处是由另一套服务管的（状态是那边读的），
@@ -61,12 +55,12 @@ const test = () => {
 
   // ── 「partner id 待确认」这个标记要说得清怎么办 ─────────────────
   assert(source.includes('neverAuthorizedNote'), 'there is no explanation of what to do about it');
-  assert(source.includes('platformAppsNote'), 'the explanation is never shown');
+  assert(source.includes('authManageTip'), 'the explanation is never shown');
 
   // ── 每一行都带店铺的那些信息 ──────────────────────────────────
   // ★ 整段渲染都要看 —— 「连接」那个按钮是在上面拼出来的，
   //   不在 rows.push 里面。
-  const row = source.slice(source.indexOf('function renderShopeeApps'));
+  const row = source.slice(source.indexOf('function buildAuthModel'));
   for (const piece of [
     'shop.brandName || shop.brandCode',
     'shop.operatorLabel || shop.displayName',
@@ -84,8 +78,8 @@ const test = () => {
     'the table is not inside a platform tab — which platform it is would be ambiguous');
 
   // ── 应用的三样也在同一行 ──────────────────────────────────────
-  assert(row.includes('row.connection.nameEn') || row.includes('connection.name'), 'the connection is missing');
-  assert(row.includes('row.connection.category'), 'what the connection is for is missing');
+  assert(row.includes('applicationName(conn)'), 'the connection is missing');
+  assert(row.includes('item.conn.category'), 'what the connection is for is missing');
   // ★ 七种连接都在这张表里 —— 以前 ERP 与 Brand Portal 画在另一张卡片上。
   assert(source.includes('SHOPEE_CONNECTIONS = ['), 'the list of connections is gone');
   for (const role of ['ERP', 'BRAND_PORTAL', 'MARKETING', 'VIDEO', 'ONLINE', 'STORE_OPS_BRAIN', 'ORDER_ANALYSIS', 'ADS']) {
@@ -97,7 +91,7 @@ const test = () => {
   assert(source.includes("role: 'ADS'"), 'the ads application has no way in');
   // ★ 连接是真正的链接 —— 可以右键另开一个窗口，不必离开这一页。
   assert(row.includes('apps-connect'), 'the way to connect is missing');
-  assert(row.includes('connectUrl(connection, shop.shopId)'), 'the way to connect does not say where');
+  assert(row.includes('connectUrl(conn, shop.shopId)'), 'the way to connect does not say where');
   assert(source.includes('function connectUrl('), 'there is no way to work out where to send the reader');
 
   // ── 数据源 ────────────────────────────────────────────────────

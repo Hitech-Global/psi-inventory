@@ -63,7 +63,7 @@ assert(ui.includes('${label} · ${role}'), 'both the name and the role must be s
 //   「STORE_OPS_BRAIN 是啥」那个问题，
 //   答案挂在悬停上，不占地方。
 assert(ui.includes('function roleTitleOf(connection)'), 'the role must explain itself on hover');
-assert(ui.includes('title="${esc(roleTitleOf(row.connection))}"'), 'and the title must be there');
+assert(ui.includes('title="${esc(roleTitleOf(item.conn))}"'), 'and the title must be there');
 assert(ui.includes('Shopee 后台里没有它'), 'and it must say the console has no such name');
 
 // ── 回调域名 ──

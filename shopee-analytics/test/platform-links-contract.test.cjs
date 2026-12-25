@@ -505,12 +505,12 @@ assert.match(
 );
 assert.match(
   connectionsUi,
-  /reauthRequired\) state = stateBadge\(t\('authorizationExpired'\), 'error'\)/,
-  'only an explicitly rejected authorization must be marked as lapsed',
+/else if \(reauthRequired\) \{/,
+  'only an explicitly rejected authorization must be marked as needing re-authorization',
 );
 assert.match(
   connectionsUi,
-  /const pending = configured && \(!authorized \|\| reauthRequired\)/,
+  /needsAction: !unavailable && \(!authorized \|\| reauthRequired\)/,
   'temporary refresh failures must not ask the reader to authorize again',
 );
 // ★ 2026-12-07：3PF 场景下「重新授权」要先确认再跳转
@@ -519,12 +519,12 @@ assert.match(
 //   文字仍然要分清楚是「重新授权」还是「连接」。
 assert.match(
   connectionsUi,
-  /isReconnect[\s\S]{0,400}t\('reconnect'\)/,
+  /item\.requiresReauth[\s\S]{0,400}t\('reconnect'\)/,
   'and the button must say what it will do',
 );
 assert.match(
   connectionsUi,
-  /<a class="apps-connect" href="\$\{esc\(connectUrl\(connection, shop\.shopId\)\)\}">\$\{esc\(t\('connect'\)\)\}<\/a>/,
+  /<a class="apps-connect" href="\$\{esc\(item\.connectHref\)\}">\$\{esc\(t\('connect'\)\)\}<\/a>/,
   'and a shop that is simply not authorized yet still gets a plain connect link',
 );
 

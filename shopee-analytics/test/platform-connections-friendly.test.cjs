@@ -41,9 +41,9 @@ const test = () => {
   // ── 默认只看未完成 ────────────────────────────────────────────
   // ★ 只在真实页面里由 loadShopeeApps 打标触发（渲染函数本身仍按 dataset.mode 走，
   //   这样单测沙盒里的渲染保持不变）。
-  assert(source.includes('filterBox.dataset.autoDefault'), 'the default-to-pending hint is missing');
-  assert(source.includes("filterBox.dataset.mode = preferred"), 'the default filter is never applied');
-  assert(source.includes('delete filterBox.dataset.userPicked'), 'the reader\'s own pick is not respected');
+  assert(source.includes("viewMode: 'shop'"), 'the default shop view is missing');
+  assert(source.includes("quick: 'all'"), 'the default quick filter is missing');
+  assert(source.includes('data-auth-kpi='), 'the clickable KPI cards are missing');
   assert(source.includes('modal.dataset.focusShop'), 'opening for one shop does not remember it');
   // 读者点过筛选之后要记住（userPicked），否则一刷新又跳回「只看未完成」。
   assert(source.includes('box.dataset.userPicked = \'1\''), 'the filter click is not remembered');
@@ -51,14 +51,14 @@ const test = () => {
   // ── 搜索 + 品牌筛选 ───────────────────────────────────────────
   assert(source.includes('id="platformAppsSearch"'), 'the search box is missing');
   assert(source.includes('id="platformAppsBrand"'), 'the brand filter is missing');
-  assert(source.includes('matchesKeyword'), 'the search is not wired into the table');
+  assert(source.includes('function filterAuthRows('), 'the search is not wired into the table');
   assert(source.includes('lastShopeeData'), 'search does not reuse the loaded data');
   assert(styles.includes('.apps-search{'), 'the search box is not styled');
   assert(styles.includes('.apps-brand-filter{'), 'the brand filter is not styled');
 
   // ── 店铺标题行：进度 + 缺口 ───────────────────────────────────
-  assert(source.includes('apps-shop-gap'), 'the per-shop gap badge is missing');
-  assert(styles.includes('.apps-shop-gap{'), 'the gap badge is not styled');
+  assert(source.includes('auth-summary'), 'the per-shop summary badge is missing');
+  assert(styles.includes('.auth-summary{'), 'the summary badge is not styled');
 
   // ── 行内按钮降级 ──────────────────────────────────────────────
   assert(styles.includes('.platform-modal .apps-connect{'), 'the row connect action is not restyled');

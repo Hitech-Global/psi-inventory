@@ -5284,3 +5284,220 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
 .platform-modal .shopee-erp-overview .apps-table-wrap{max-height:320px}
 .platform-modal #optHealthMatrixHost .opt-panel{margin-bottom:0}
 @media(max-width:680px){.platform-modal .shopee-subtabs{overflow-x:auto}.platform-modal .shopee-subtab{padding:7px 10px 8px;font-size:11.5px}}
+
+/* ══════════════════════════════════════════════════════════════════
+   授权与店铺管理台（单层运营视图）
+   Shopee 橙主色 + 绿/红/黄状态，浅底、宽松行高、徽章统一尺寸。
+   ══════════════════════════════════════════════════════════════════ */
+.auth-console{
+  --auth-orange:#ee4d2d;--auth-orange-dark:#d63c1e;--auth-orange-soft:#fff3ef;
+  --auth-green:#0f7b3d;--auth-green-soft:#e8f7ee;
+  --auth-red:#c9372c;--auth-red-soft:#fdeceb;
+  --auth-yellow:#a36200;--auth-yellow-soft:#fff4e0;
+  --auth-grey:#6e737e;--auth-grey-soft:#f1f2f4;
+  display:flex;flex-direction:column;gap:10px;min-width:0;
+}
+/* 看板：五个数字卡，点击即筛选 */
+.auth-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.auth-kpi{
+  display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;
+  padding:9px 12px;border:1px solid var(--line-soft);border-radius:10px;background:#fff;cursor:pointer;
+  transition:border-color .15s ease,box-shadow .15s ease,background .15s ease;
+}
+.auth-kpi:hover{border-color:var(--auth-orange);box-shadow:0 2px 8px rgba(238,77,45,.08)}
+.auth-kpi.is-active{border-color:var(--auth-orange);background:var(--auth-orange-soft)}
+.auth-kpi-label{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11.5px;color:var(--ink-3)}
+.auth-kpi-value{font-size:21px;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums;color:var(--ink)}
+.auth-kpi.is-good .auth-kpi-value{color:var(--auth-green)}
+.auth-kpi.is-warn .auth-kpi-value{color:var(--auth-yellow)}
+.auth-kpi.is-danger .auth-kpi-value{color:var(--auth-red)}
+.auth-priority{font-style:normal;font-size:10px;font-weight:600;padding:1px 5px;border-radius:4px}
+.auth-priority.is-danger{background:var(--auth-red-soft);color:var(--auth-red)}
+.auth-priority.is-warn{background:var(--auth-yellow-soft);color:var(--auth-yellow)}
+
+/* 操作栏 */
+.auth-toolbar{
+  display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 10px;
+  border:1px solid var(--line-soft);border-radius:10px;background:#fff;
+}
+.auth-toolbar .apps-search{width:190px;min-width:140px;flex:0 1 190px;height:28px;padding:4px 9px;font-size:11.5px}
+.auth-select{height:28px;padding:3px 7px;font-size:11.5px;border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--ink);max-width:150px}
+.auth-toolbar .apps-brand-filter{height:28px;padding:3px 7px;font-size:11.5px;max-width:140px}
+.auth-help{
+  margin-left:auto;width:28px;height:28px;border:1px solid var(--line);border-radius:7px;background:#fff;
+  color:var(--ink-2);font-size:14px;cursor:pointer;flex:none;
+}
+.auth-help:hover{background:var(--surface-sunk);color:var(--ink)}
+.auth-action{
+  height:28px;padding:0 10px;border:1px solid var(--line);border-radius:7px;background:#fff;
+  color:var(--ink-2);font-size:11.5px;font-weight:550;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:4px;
+}
+.auth-action:hover:not(:disabled){background:var(--surface-sunk);color:var(--ink)}
+.auth-action:disabled{opacity:.5;cursor:not-allowed}
+.auth-action.primary{background:var(--auth-orange);border-color:var(--auth-orange);color:#fff}
+.auth-action.primary:hover:not(:disabled){background:var(--auth-orange-dark);border-color:var(--auth-orange-dark);color:#fff}
+.auth-action.danger{color:var(--auth-red);border-color:#f2c7c3}
+.auth-action.danger:hover:not(:disabled){background:var(--auth-red-soft)}
+/* 新增店铺主按钮：复用原 details.shop-add，收进操作栏 */
+.platform-modal .auth-toolbar-add details.shop-add{
+  margin:0;width:auto;border:0;border-radius:0;background:none;
+}
+.platform-modal .auth-toolbar-add details.shop-add>summary.apps-head{
+  height:28px;padding:0 10px;border-radius:7px;background:var(--auth-orange);color:#fff;
+  gap:5px;white-space:nowrap;
+}
+.platform-modal .auth-toolbar-add details.shop-add>summary.apps-head h3{font-size:11.5px;font-weight:600;color:#fff}
+.platform-modal .auth-toolbar-add details.shop-add>summary.apps-head p{display:none}
+.platform-modal .auth-toolbar-add details.shop-add>summary.apps-head::after{color:#fff;right:6px}
+.platform-modal .auth-toolbar-add details.shop-add>summary.apps-head:hover{background:var(--auth-orange-dark)}
+.platform-modal .auth-toolbar-add details.shop-add[open]{
+  position:absolute;z-index:30;margin-top:34px;padding:10px;width:min(520px,90vw);
+  border:1px solid var(--line);border-radius:10px;background:#fff;box-shadow:0 10px 30px rgba(0,0,0,.1);
+}
+.platform-modal .auth-toolbar-add details.shop-add[open]>summary.apps-head{
+  position:absolute;top:-34px;left:0;margin:0;
+}
+.platform-modal .auth-toolbar-add details.shop-add>.connections-add-fields{
+  margin:0;grid-template-columns:130px 110px minmax(150px,1fr) auto;gap:6px;
+}
+.auth-toolbar-add{position:relative}
+
+/* 自定义列浮层 / 倒计时 / 快捷筛选 */
+.auth-column-popover{
+  position:absolute;z-index:32;margin-top:-4px;padding:8px 10px;min-width:170px;
+  border:1px solid var(--line);border-radius:10px;background:#fff;box-shadow:0 8px 24px rgba(0,0,0,.1);
+}
+.auth-popover-head{display:flex;justify-content:space-between;align-items:center;font-size:11.5px;font-weight:650;margin-bottom:6px}
+.auth-popover-head button{border:0;background:none;cursor:pointer;color:var(--ink-3)}
+.auth-col-option{display:flex;align-items:center;gap:6px;padding:3px 0;font-size:11.5px;cursor:pointer}
+.auth-col-option.is-locked{opacity:.65;cursor:default}
+.auth-countdown{padding:5px 10px;border-radius:8px;background:var(--auth-yellow-soft);color:var(--auth-yellow);font-size:11.5px;font-weight:600}
+.auth-countdown.is-expired{background:var(--auth-red-soft);color:var(--auth-red)}
+.auth-quickbar,.auth-saved-views{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.auth-chip{
+  display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border:1px solid var(--line-soft);border-radius:999px;
+  background:#fff;color:var(--ink-2);font-size:11.5px;cursor:pointer;
+}
+.auth-chip span{font-size:10.5px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.auth-chip:hover{border-color:var(--auth-orange);color:var(--auth-orange)}
+.auth-chip.is-on{background:var(--auth-orange-soft);border-color:var(--auth-orange);color:var(--auth-orange);font-weight:600}
+.auth-chip-reset{border:0;background:none;color:var(--ink-3);font-size:11px;cursor:pointer;text-decoration:underline}
+.auth-saved-label{font-size:11px;color:var(--ink-3)}
+.auth-saved-item{display:inline-flex;align-items:center;border:1px solid var(--line-soft);border-radius:7px;background:var(--surface-sunk);font-size:11px}
+.auth-saved-item button{border:0;background:none;padding:3px 7px;cursor:pointer;color:var(--ink-2)}
+.auth-saved-item button:hover{color:var(--auth-orange)}
+.auth-saved-item .auth-saved-del{color:var(--ink-3);padding:3px 5px}
+.auth-batch-bar{
+  display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:6px 10px;border-radius:9px;
+  background:var(--auth-orange-soft);border:1px solid #f6d4ca;font-size:11.5px;
+}
+.auth-batch-bar strong{color:var(--auth-orange-dark);margin-right:4px}
+.auth-toast{padding:7px 12px;border-radius:8px;font-size:11.5px;font-weight:550}
+.auth-toast.is-ok{background:var(--auth-green-soft);color:var(--auth-green)}
+.auth-toast.is-error{background:var(--auth-red-soft);color:var(--auth-red)}
+.auth-toast.is-info{background:var(--surface-sunk);color:var(--ink-2)}
+
+/* 主表：一店一行 + 应用徽章矩阵 */
+.platform-modal .auth-table-wrap{border:1px solid var(--line-soft);border-radius:10px;background:#fff;overflow-x:auto}
+.platform-modal .auth-table{width:100%;min-width:1180px;table-layout:auto}
+.platform-modal .auth-table th{
+  padding:8px 10px;text-align:left;white-space:nowrap;font-size:11.5px;font-weight:650;
+  color:var(--ink-3);background:var(--surface-sunk);border-bottom:1px solid var(--line-soft);
+}
+.platform-modal .auth-table td{
+  padding:8px 10px;vertical-align:middle;font-size:11.5px;color:var(--ink);
+  border-bottom:1px solid var(--line-soft);line-height:1.45;
+}
+.platform-modal .auth-table tbody tr.auth-shop-row:hover{background:#fafbfc}
+.platform-modal .auth-table tbody tr.auth-shop-row.has-p0{box-shadow:inset 3px 0 0 var(--auth-red)}
+.platform-modal .auth-table tbody tr.auth-shop-row.is-highlighted{background:var(--auth-orange-soft)}
+.platform-modal .auth-table .auth-col-check{width:30px;text-align:center}
+.platform-modal .auth-table .auth-country{white-space:nowrap;width:76px}
+.auth-flag{font-size:14px}
+.platform-modal .auth-table .auth-brand{white-space:nowrap;max-width:120px;overflow:hidden;text-overflow:ellipsis}
+.platform-modal .auth-table .auth-shop{min-width:170px;max-width:240px}
+.auth-shop-name{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.auth-shop-id{font-size:10.5px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.platform-modal .auth-table .auth-config{white-space:nowrap;font-size:11px;color:var(--ink-2)}
+.auth-sep{color:var(--ink-3);margin:0 3px}
+.auth-missing{color:var(--auth-red);font-weight:650;background:var(--auth-red-soft);padding:1px 5px;border-radius:4px}
+.platform-modal .auth-table .auth-badges{min-width:560px}
+.auth-badge-row{display:flex;align-items:center;gap:5px;flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px}
+.auth-badge{
+  --badge-color:var(--auth-red);--badge-bg:var(--auth-red-soft);
+  display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 7px;flex:none;
+  border:1px solid transparent;border-radius:6px;background:var(--badge-bg);color:var(--badge-color);
+  font-size:10.5px;font-weight:600;white-space:nowrap;cursor:pointer;transition:filter .15s ease,transform .15s ease;
+}
+.auth-badge:hover:not([aria-disabled="true"]){filter:brightness(.96);transform:translateY(-1px)}
+.auth-badge em{font-style:normal;font-weight:500;opacity:.8;font-size:10px}
+.auth-badge-dot{font-style:normal;font-size:9px;line-height:1}
+.auth-badge.is-ready{--badge-color:var(--auth-green);--badge-bg:var(--auth-green-soft)}
+.auth-badge.is-pending{--badge-color:var(--auth-red);--badge-bg:var(--auth-red-soft)}
+.auth-badge.is-callback{--badge-color:var(--auth-yellow);--badge-bg:var(--auth-yellow-soft)}
+.auth-badge.is-disabled{--badge-color:var(--auth-grey);--badge-bg:var(--auth-grey-soft);opacity:.65;cursor:not-allowed;pointer-events:none}
+.platform-modal .auth-table .auth-summary-cell{min-width:190px;max-width:260px}
+.auth-summary{display:block;font-size:11px;color:var(--ink-2)}
+.auth-summary.is-good{color:var(--auth-green)}
+.auth-p2-tag{display:inline-block;margin-top:3px;font-size:10px;color:var(--auth-yellow);background:var(--auth-yellow-soft);padding:1px 5px;border-radius:4px}
+.platform-modal .auth-table .auth-actions{white-space:nowrap;text-align:right}
+.auth-actions .auth-action{height:24px;padding:0 7px;font-size:11px;margin-left:4px}
+.auth-group-row td{background:var(--surface-sunk);font-size:11.5px;font-weight:600}
+.auth-group-toggle{border:0;background:none;cursor:pointer;font-size:13px;color:var(--ink-2);margin-right:6px}
+.auth-group-count{font-weight:400;color:var(--ink-3);margin-left:8px}
+.auth-group-alert{font-size:10.5px;font-weight:600;color:var(--auth-red);background:var(--auth-red-soft);padding:1px 6px;border-radius:4px;margin-left:8px}
+.auth-footer{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--ink-3)}
+.auth-footer span{margin-left:auto}
+.auth-legacy-ref{border:1px solid var(--line-soft);border-radius:9px;padding:6px 10px;background:var(--surface-sunk);font-size:11px;color:var(--ink-3)}
+.auth-legacy-ref>summary{cursor:pointer}
+.auth-legacy-ref[open]>summary{margin-bottom:8px}
+.auth-legacy-ref .apps-verdictbar,.auth-legacy-ref .apps-groups,.auth-legacy-ref .apps-filter{display:none}
+
+/* 授权管理 / 批量 / 日志弹窗 */
+.auth-backdrop{position:fixed;inset:0;z-index:120;background:rgba(15,23,42,.35);display:flex;align-items:center;justify-content:center;padding:20px}
+.auth-backdrop.hidden{display:none}
+.auth-manage-modal,.auth-batch-modal,.auth-logs-modal{width:min(720px,96vw);max-height:82vh;overflow:auto}
+.auth-manage-body{padding:12px 20px 18px}
+.auth-manage-list{display:flex;flex-direction:column;gap:8px}
+.auth-manage-item{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 12px;
+  border:1px solid var(--line-soft);border-radius:9px;background:#fff;
+}
+.auth-manage-item.is-disabled{background:var(--surface-sunk)}
+.auth-manage-info{min-width:0;flex:1}
+.auth-manage-info strong{font-size:12.5px;margin-right:8px}
+.auth-manage-info p{margin:3px 0 0;font-size:11px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.auth-manage-action{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none}
+.auth-manage-action small{font-size:10.5px;color:var(--ink-3)}
+.auth-manage-ok{font-size:11.5px;color:var(--auth-green);font-weight:600}
+.auth-batch-hint{font-size:11.5px;color:var(--ink-2);margin:0 0 10px}
+.auth-batch-list{list-style:none;margin:0 0 10px;padding:0;max-height:340px;overflow:auto}
+.auth-batch-list li{display:flex;align-items:center;gap:10px;padding:6px 8px;border-bottom:1px solid var(--line-soft);font-size:11.5px}
+.auth-batch-list li strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.auth-batch-list li span{color:var(--ink-3);font-size:10.5px}
+.auth-batch-delete-confirm{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-top:12px;padding-top:10px;border-top:1px solid var(--line-soft);font-size:11.5px}
+.auth-batch-delete-confirm input{height:28px;padding:3px 8px;border:1px solid var(--line);border-radius:6px;width:110px}
+.auth-logs-list{list-style:none;margin:0;padding:0;font-size:11.5px}
+.auth-logs-list li{display:flex;gap:10px;padding:6px 4px;border-bottom:1px solid var(--line-soft)}
+.auth-logs-list time{color:var(--ink-3);font-variant-numeric:tabular-nums;flex:none}
+.auth-logs-list strong{min-width:90px}
+.auth-logs-list span{color:var(--ink-3);word-break:break-all}
+.auth-logs-empty{color:var(--ink-3)}
+
+@media(max-width:980px){
+  .auth-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:720px){
+  .auth-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .auth-toolbar .apps-search{flex:1 1 100%;width:100%}
+  .auth-select{max-width:none;flex:1 1 45%}
+  .platform-modal details.shop-add{width:max-content}
+}
+.auth-shop .apps-shop-account{display:inline-block;margin-left:5px;padding:0 5px;border-radius:4px;background:var(--surface-sunk);color:var(--ink-3);font-size:10px;line-height:16px;vertical-align:middle}
+.auth-manage-info .auth-capability{display:inline-block;margin-left:5px;padding:0 5px;border-radius:4px;background:var(--surface-sunk);color:var(--ink-3);font-size:10px;line-height:16px;cursor:help}
+/* 徽章过多时横滚：给出细滚动条，明确可拖动 */
+.auth-badge-row{scrollbar-width:thin;scrollbar-color:#c9cdd6 transparent}
+.auth-badge-row::-webkit-scrollbar{height:5px}
+.auth-badge-row::-webkit-scrollbar-thumb{background:#c9cdd6;border-radius:4px}
+.auth-badge-row::-webkit-scrollbar-track{background:transparent}
+.platform-modal .auth-table .auth-badges{min-width:700px}
