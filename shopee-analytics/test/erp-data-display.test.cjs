@@ -60,6 +60,21 @@ test('页面有优惠券 / 折扣活动 / 事件筛选，退货明细已并入�
   }
 });
 
+test('店铺活动导航与页头改名，多语言词条齐备', () => {
+  const html = readCopy(copies[0], 'web/index.html');
+  const i18n = readCopy(copies[0], 'web/i18n-v1.js');
+  const langs = readCopy(copies[0], 'web/i18n-langs-v1.js');
+  const ptEs = readCopy(copies[0], 'web/i18n-pt-es-v1.js');
+  assert.match(html, /data-view="erp"[^>]*>店铺活动<\/button>/, '侧栏应显示店铺活动');
+  assert.match(html, /<h2>店铺活动<\/h2>/, '页头应显示店铺活动');
+  assert.match(html, /aria-label="店铺活动分组"/, '页签分组名称应同步');
+  assert.match(i18n, /\['店铺活动', 'Store Activities'\]/, '英语词条缺失');
+  assert.match(ptEs, /\['店铺活动', 'Atividades da Loja', 'Actividades de la Tienda'\]/, '葡语/西语词条缺失');
+  for (const text of ['Aktivitas Toko', 'กิจกรรมร้านค้า', 'Hoạt động cửa hàng', '店舗活動']) {
+    assert.ok(langs.includes(`['店铺活动', '${text}']`) || langs.includes(`["店铺活动", "${text}"]`), `缺少店铺活动翻译：${text}`);
+  }
+});
+
 test('事件去重键带 shop_id，limit=null 表示不截断', async () => {
   const { ShopeeShopHealthRepository } = require('../src/shop-health-repository');
   let captured = null;
@@ -185,7 +200,7 @@ test('ERP 优惠券 / 折扣明细表有明确列宽并允许折行，避免文�
   assert.match(app, /erp-expand-wrap/, '展开按钮应包在定位容器内');
 });
 
-test('ERP 折扣活动「展开全部明细」用弹窗展示全部规格，不再在行内展开', () => {
+test('ERP 折扣活动「展开全部明细」在当前列表展示全部规格', () => {
   const html = readCopy(copies[0], 'web/index.html');
   const app = readCopy(copies[0], 'web/app.js');
   const css = readCopy(copies[0], 'web/styles.css');
@@ -198,13 +213,15 @@ test('ERP 折扣活动「展开全部明细」用弹窗展示全部规格，不�
   assert.match(html, /<p id="erpDiscountDetailSub">正在读取明细…<\/p>/, '弹窗副标题缺失');
   assert.match(html, /<input type="search" id="erpDiscountDetailSearch"[^>]*placeholder="搜索商品 \/ 规格 \/ SKU"/, '弹窗缺少搜索框');
   assert.match(html, /<div id="erpDiscountDetailBody" class="erp-discount-detail-body"><\/div>/, '弹窗缺少表格容器');
-  // ★ 折扣按钮改走弹窗；点开不再生成行内明细面板（优惠券仍保留行内清单）
-  assert.match(app, /aria-haspopup="dialog" data-erp-kind="discount"/, '折扣「展开全部明细」按钮应声明弹窗');
-  assert.ok(!/data-erp-kind="discount"[^\n]{0,160}erp-items-panel/.test(app), '折扣按钮不应再带行内明细面板');
-  assert.match(app, /if \(btn\.getAttribute\('data-erp-kind'\) === 'discount'\) \{\s*erpOpenDiscountDetail\(btn\);/, '点击折扣展开应打开弹窗');
-  assert.match(app, /function erpOpenDiscountDetail\(/, '缺少折扣明细弹窗打开逻辑');
-  assert.match(app, /function erpCloseDiscountDetail\(/, '缺少折扣明细弹窗关闭逻辑');
-  assert.match(app, /function erpRenderDiscountDetail\(/, '缺少折扣明细表格渲染逻辑');
+  // ★ 折扣按钮在当前活动行下方展开完整规格列表，不再打断活动对比。
+  assert.match(app, /aria-expanded="false" aria-controls="\$\{detailId\}" data-erp-kind="discount"/, '折扣「展开全部明细」按钮应关联行内明细');
+  assert.match(app, /class="erp-discount-inline-row" hidden/, '缺少行内明细容器');
+  assert.match(app, /if \(btn\.getAttribute\('data-erp-kind'\) === 'discount'\) \{\s*erpToggleDiscountInline\(btn\);/, '点击折扣展开应切换行内明细');
+  assert.match(app, /function erpToggleDiscountInline\(/, '缺少行内折扣明细逻辑');
+  assert.match(app, /function erpDiscountItemsTableHtml\(/, '缺少可复用的完整明细表格渲染');
+  assert.match(app, /erpDiscountItemsTableHtml\(items, ctx\.currency\(shopId\)\)/, '行内明细应展示完整商品与规格');
+  assert.match(css, /\.erp-discount-inline-row td\{[^}]*background:#f8fafc/, '行内明细需要有清晰边界');
+  assert.match(css, /\.erp-discount-inline-panel\{[^}]*max-height:420px;overflow:auto/, '行内明细需要独立滚动');
   // 明细表列：商品 / 规格、原价、促销价、折扣、促销库存、常规库存、限购
   for (const col of ['商品 / 规格', '原价', '促销价', '折扣', '促销库存', '常规库存', '限购']) {
     assert.ok(app.includes('>' + col + '<'), `折扣明细表缺少列头：${col}`);

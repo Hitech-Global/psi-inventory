@@ -52,7 +52,7 @@
     ['店铺诊断', 'Diagnóstico da loja', 'Diagnóstico de tienda'],
     ['广告诊断', 'Diagnóstico de anúncios', 'Diagnóstico de anuncios'],
     ['流量漏斗', 'Funil de tráfego', 'Embudo de tráfico'],
-    ['ERP 数据', 'Dados do ERP', 'Datos del ERP'],
+    ['店铺活动', 'Atividades da Loja', 'Actividades de la Tienda'],
     ['店铺健康', 'Saúde da loja', 'Salud de la tienda'],
     ['视频与直播', 'Vídeos e lives', 'Vídeos y directos'],
     ['经营数据', 'Dados de desempenho', 'Datos de rendimiento'],
@@ -4225,8 +4225,9 @@
   EXACT_ES.set('佣金合计', 'Total de comisiones');
   EXACT_PT.set('较旧', 'Mais antigo');
   EXACT_ES.set('较旧', 'Más antiguo');
+  EXACT_PT.set("商品折扣活动", "Campanhas de Desconto de Produtos");
   EXACT_PT.set("商品折扣活动（ERP）", "Campanhas de Desconto de Produtos (ERP)");
-  EXACT_PT.set("ERP 同步下来的商品折扣活动：状态、起止时间、覆盖的商品与规格数，以及原价 → 促销价示例。与「优惠券」不同，折扣活动直接改规格促销价，无需领券；想按商品反查请到「产品管理 → 折扣活动」。日期区间按「活动期与区间有交集」筛选。", "Campanhas de desconto de produtos sincronizadas do ERP: status, início/término, quantidade de produtos e especificações cobertas e exemplo de preço original → promocional. Diferente de cupons, alteram diretamente o preço promocional da especificação sem precisar resgatar; para consultar por produto, vá a \"Produtos → Descontos\". O intervalo de datas filtra por \"sobreposição com o período da campanha\".");
+  EXACT_PT.set("Shopee 同步下来的商品折扣活动：状态、起止时间、覆盖的商品与规格数，以及原价 → 促销价示例。点击「展开全部明细」可在当前列表查看完整商品与规格；与「优惠券」不同，折扣活动直接改规格促销价，无需领券。想按商品反查请到「产品管理 → 折扣活动」。日期区间按「活动期与区间有交集」筛选。", "Campanhas de desconto de produtos sincronizadas do ERP: status, início/término, quantidade de produtos e especificações cobertas e exemplo de preço original → promocional. Diferente de cupons, alteram diretamente o preço promocional da especificação sem precisar resgatar; para consultar por produto, vá a \"Produtos → Descontos\". O intervalo de datas filtra por \"sobreposição com o período da campanha\".");
   EXACT_PT.set("按商品反查 ERP 同步的折扣活动：关联活动、规格、原价 → 促销价与折扣力度。与「优惠券」不同，折扣活动直接改规格促销价，无需领券；这里只列出有折扣记录的商品，点商品名可看完整详情。", "Consulte por produto as campanhas de desconto sincronizadas do ERP: campanhas vinculadas, especificações, preço original → promocional e taxa de desconto. Diferente de cupons, alteram diretamente o preço promocional sem resgate; apenas produtos com registros de desconto aparecem. Clique no nome do produto para ver todos os detalhes.");
   EXACT_PT.set("活动与价格明细", "Detalhes da campanha e do preço");
   EXACT_PT.set("待开始", "A iniciar");
@@ -4241,8 +4242,9 @@
   EXACT_PT.set("加载失败", "Falha ao carregar");
   EXACT_PT.set("折扣活动加载失败", "Falha ao carregar campanhas de desconto");
   EXACT_PT.set("促销库存", "Estoque promocional");
+  EXACT_ES.set("商品折扣活动", "Campañas de Descuento de Productos");
   EXACT_ES.set("商品折扣活动（ERP）", "Campañas de Descuento de Productos (ERP)");
-  EXACT_ES.set("ERP 同步下来的商品折扣活动：状态、起止时间、覆盖的商品与规格数，以及原价 → 促销价示例。与「优惠券」不同，折扣活动直接改规格促销价，无需领券；想按商品反查请到「产品管理 → 折扣活动」。日期区间按「活动期与区间有交集」筛选。", "Campañas de descuento de productos sincronizadas desde ERP: estado, inicio/fin, cantidad de productos y especificaciones cubiertas y ejemplo de precio original → promocional. A diferencia de los cupones, cambian directamente el precio promocional de la especificación sin necesidad de canje; para buscar por producto, vaya a \"Productos → Descuentos\". El rango de fechas filtra por \"solapamiento con el período de la campaña\".");
+  EXACT_ES.set("Shopee 同步下来的商品折扣活动：状态、起止时间、覆盖的商品与规格数，以及原价 → 促销价示例。点击「展开全部明细」可在当前列表查看完整商品与规格；与「优惠券」不同，折扣活动直接改规格促销价，无需领券。想按商品反查请到「产品管理 → 折扣活动」。日期区间按「活动期与区间有交集」筛选。", "Campañas de descuento de productos sincronizadas desde ERP: estado, inicio/fin, cantidad de productos y especificaciones cubiertas y ejemplo de precio original → promocional. A diferencia de los cupones, cambian directamente el precio promocional de la especificación sin necesidad de canje; para buscar por producto, vaya a \"Productos → Descuentos\". El rango de fechas filtra por \"solapamiento con el período de la campaña\".");
   EXACT_ES.set("按商品反查 ERP 同步的折扣活动：关联活动、规格、原价 → 促销价与折扣力度。与「优惠券」不同，折扣活动直接改规格促销价，无需领券；这里只列出有折扣记录的商品，点商品名可看完整详情。", "Consulte por producto las campañas de descuento sincronizadas desde ERP: campañas vinculadas, especificaciones, precio original → promocional y tasa de descuento. A diferencia de los cupones, cambian directamente el precio promocional sin canje; solo se muestran productos con registros de descuento. Haga clic en el nombre del producto para ver todos los detalles.");
   EXACT_ES.set("活动与价格明细", "Detalles de campaña y precio");
   EXACT_ES.set("待开始", "Por iniciar");
@@ -4260,11 +4262,11 @@
   EXACT_PT.set("数据总览", "Visão geral");
   EXACT_PT.set("商品折扣", "Descontos de Produtos");
   EXACT_PT.set("授权说明", "Guia de Autorização");
-  EXACT_PT.set("ERP 数据分组", "Seções de Dados do ERP");
+  EXACT_PT.set("店铺活动分组", "Seções de Atividades da Loja");
   EXACT_ES.set("数据总览", "Resumen");
   EXACT_ES.set("商品折扣", "Descuentos de Productos");
   EXACT_ES.set("授权说明", "Guía de Autorización");
-  EXACT_ES.set("ERP 数据分组", "Secciones de Datos del ERP");
+  EXACT_ES.set("店铺活动分组", "Secciones de Actividades de la Tienda");
   // 与 PATTERNS 按顺序一一对应（同一条正则的 pt / es 替换串）。
   const PATTERNS_PT = [
     '$1 lojas autorizadas',
