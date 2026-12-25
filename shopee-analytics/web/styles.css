@@ -4159,6 +4159,26 @@ body[data-density="comfortable"] .view-section .panel{margin-bottom:14px}
 .erp-discounts-table .erp-discount-group-alt>td{background:#fafbfc}
 .erp-discounts-table .erp-discount-merged-row:hover>td{background:#fff7f3}
 .erp-discounts-table .erp-discount-item-text small{max-width:100%}
+
+/* ── 折扣活动表：信息居中排列 ────────────────────────────────
+   表头、所有单元格（含数字列、状态标签、国家、店铺/活动名等文本列）
+   统一水平居中，替代原先的左对齐，让整表信息更整齐、不再整体偏左。
+   ★ 文件前部有全局 `table thead th,table tbody td{text-align:left!important}`，
+     须用同等 important 且更高特异度的类选择器覆盖；
+   ★ 排序箭头脱离文档流贴列右侧，使表头文字与数据严格同轴居中。 */
+.erp-discounts-table thead th{position:relative;text-align:center!important}
+.erp-discounts-table thead th .erp-sort-btn{display:inline-flex;text-align:center!important;white-space:normal}
+.erp-discounts-table thead th .erp-sort-btn .erp-sort-arrow{position:absolute;right:4px;top:50%;transform:translateY(-50%)}
+.erp-discounts-table tbody td{text-align:center!important}
+.erp-discounts-table tbody td.num{text-align:center!important}
+/* 垂直堆叠单元格（店铺 / 活动名 / 起止时间）内部也改为居中 */
+.erp-discounts-table tbody td .erp-cell-stack{align-items:center!important;text-align:center}
+.erp-discounts-table tbody td .erp-cell-stack>*{text-align:center}
+.erp-discounts-table tbody td .erp-pill{margin-left:auto;margin-right:auto}
+.erp-discounts-table tbody td .apps-app{align-items:center}
+/* 商品名称复合单元格（缩略图 + 标题 + SKU）：整体居中，文字左对齐保持可读 */
+.erp-discounts-table tbody td .erp-discount-item-cell{justify-content:center}
+.erp-discounts-table tbody td .erp-discount-item-text{text-align:left;align-items:flex-start}
 #erpDiscountsPanel .apps-table-wrap{overflow-x:auto;overflow-y:visible;scrollbar-width:thin;scrollbar-color:#d0d5dd #f9fafb;-webkit-overflow-scrolling:touch}
 #erpDiscountsPanel .apps-table-wrap:focus-visible{outline:2px solid rgba(238,77,45,.45);outline-offset:-2px}
 
