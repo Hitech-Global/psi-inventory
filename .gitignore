@@ -45,3 +45,10 @@ shopee-analytics/.harness/
 
 # ★ 彻底删除店铺前的全量备份（含令牌密文字段）—— 绝不进仓库
 delete-backups/
+
+# Shopee Analytics 运维脚本：中转机反向隧道 / cloudflared connector 安装脚本
+# 内嵌中转机公网 IP 与 tunnel UUID 等基础设施敏感信息，一次性安装脚本，不入库。
+shopee-analytics/deploy/desktop/install-*.sh
+
+# docker-compose 手工备份（时间戳后缀 .bak.*），仅本地留存
+shopee-analytics/deploy/desktop/*.bak.*
