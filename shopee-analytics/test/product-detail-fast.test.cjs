@@ -127,6 +127,16 @@ test('前端：详情页签懒渲染——只注入当前页签，切换时补�
   assert.match(ui, /panel\.innerHTML = detailTabHtml\.get\(tabId\)/);
 });
 
+test('前端：详情顶部经营快照与固定页签保留完整字段并突出异常', () => {
+  const css = read('web/styles.css');
+  assert.match(ui, /product-detail-overview-shell/);
+  assert.match(ui, /product-detail-facts--snapshot/);
+  assert.match(ui, /models\.some\(model => Number\(model\.stock\) === 0\)/, '任一 SKU 缺货都进入 P0 快照');
+  assert.match(ui, /product-detail-facts--basic/, '完整基本信息仍保留在概览页签');
+  assert.match(css, /\.product-detail-tabs\{position:sticky;top:-12px/);
+  assert.match(css, /\.product-detail-facts--basic\{grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
+});
+
 test('i18n：zh 跳过新增子树遍历；非 zh 批量合并且不丢弃排队期间的合法变更', () => {
   assert.match(i18n, /const pendingAdded = new Set\(\);/);
   assert.match(i18n, /if \(locale === 'zh'\) \{\s*pendingAdded\.clear\(\);/, '中文不扫描新增节点');
