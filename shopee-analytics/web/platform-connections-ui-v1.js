@@ -4707,7 +4707,7 @@ const TEXT = {
     if (tab === 'overview') window.loadShopeeErpOverview?.();
     else if (tab === 'guide') {
       if (window.ShopeeCapabilityAuth) window.ShopeeCapabilityAuth.render();
-      else lazyLoadScript('/capability-auth-ui-v1.js?v=20261225-open-api-manager-v12')
+      else lazyLoadScript('/capability-auth-ui-v1.js?v=20261225-open-api-manager-v13')
         .then(() => window.ShopeeCapabilityAuth?.load?.());
     }
     else if (tab === 'matrix') {

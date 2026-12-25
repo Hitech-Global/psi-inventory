@@ -204,3 +204,13 @@ test('任务中心：创建 → 进度 → 导出下载 → 平台隔离 → 取
     await new Promise(resolve => server.close(resolve));
   }
 });
+
+test('主站侧边栏不再暴露开放平台管理入口，但独立路由仍保留', () => {
+  const index = read('web/index.html');
+  assert(!index.includes('开放平台管理'), '主站侧边栏不应再有开放平台管理入口');
+  assert(!index.includes('href="/open-api-manager"'), '主站侧边栏不应再链接到独立后台');
+  assert(index.includes('data-view="settings"'), '系统设置入口必须保留');
+  const server = read('src/standalone-server.js');
+  assert(server.includes("app.get('/open-api-manager'"), '独立后台页面路由仍需保留，可直接输网址访问');
+  assert(server.includes("'/api/shopee-analytics/open-api-manager'"), '任务中心路由仍需保留');
+});
