@@ -719,3 +719,12 @@ test('页面空白收敛：台账按内容自适应列宽、按钮紧凑两行�
   assert.ok(render, '找不到 renderBusinessStatus');
   assert.match(render[0], /actions\.classList\.toggle\('hidden', connected\)/, '已连接时收起底部重复按钮');
 });
+
+test('页面宽度固定：卡片网格轨道可收缩，表格过宽只在表格容器内左右滑动', () => {
+  // 关键：grid-template-columns:1fr 的自动最小轨道会被表格 min-width 撑宽，必须用 minmax(0,1fr)
+  assert.match(css, /\.connect-grid\{display:grid;gap:18px;grid-template-columns:minmax\(0,1fr\)\}/, 'connect-grid 轨道允许收缩到 0，不再被表格内容撑宽');
+  assert.match(css, /\.platform-card\{[^}]*min-width:0;max-width:100%\}/, '平台卡片不超出容器宽度');
+  assert.match(css, /\.platform-modal \.connect-grid\{grid-template-columns:minmax\(0,1fr\);min-width:0;max-width:100%\}/, '内嵌平台接入页网格轨道锁定在容器内');
+  assert.match(css, /\.platform-modal \.platform-card > \*\{min-width:0;max-width:100%\}/, '卡片内直接子项不得撑宽卡片');
+  assert.match(css, /\.platform-modal \.biz-table-wrap,\n\.platform-modal \.tk-ledger-wrap\{max-width:100%;overflow-x:auto\}/, '业务线/店铺台账在各自容器内横向滚动');
+});

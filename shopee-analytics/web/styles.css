@@ -974,8 +974,8 @@ tbody td{font-weight:400}
     .connect-head{margin-bottom:26px}
     .connect-head h1{font-size:24px;margin:8px 0 6px}
     .connect-head p{color:#6e6e73;font-size:13px;line-height:1.7;margin:0;max-width:760px}
-    .connect-grid{display:grid;gap:18px;grid-template-columns:1fr}
-    .platform-card{background:#fff;border:1px solid #e6e6e8;border-radius:18px;padding:22px;box-shadow:0 8px 28px rgba(0,0,0,.035);display:flex;flex-direction:column;gap:14px}
+    .connect-grid{display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
+    .platform-card{background:#fff;border:1px solid #e6e6e8;border-radius:18px;padding:22px;box-shadow:0 8px 28px rgba(0,0,0,.035);display:flex;flex-direction:column;gap:14px;min-width:0;max-width:100%}
     .platform-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
     .platform-name{font-size:17px;font-weight:700;margin:0}
     .platform-scope{font-size:12px;color:#86868b;margin:4px 0 0;line-height:1.5}
@@ -5908,6 +5908,18 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
 .tk-shop-ledger th:first-child,.tk-shop-ledger td:first-child{position:sticky;left:0;z-index:2;background:#fff;border-right:1px solid #eef1f5;box-shadow:4px 0 8px -6px rgba(16,24,40,.16)}
 .tk-shop-ledger th:first-child{background:var(--surface-sunk,#f7f7f9);z-index:3}
 .tk-remark-cell{white-space:normal;line-height:1.45;font-size:11px;max-width:220px}
+/* 页面宽度固定：卡片网格轨道允许收缩到容器宽度（minmax(0,1fr)），
+   卡片内部表格过宽时只在 .biz-table-wrap / .tk-ledger-wrap 里左右滑动，
+   不再把卡片/页面撑宽后被外层 overflow 裁掉右侧操作列。 */
+.platform-modal .connect-grid{grid-template-columns:minmax(0,1fr);min-width:0;max-width:100%}
+.platform-modal .platform-card{min-width:0;max-width:100%}
+.platform-modal .platform-card > *{min-width:0;max-width:100%}
+.platform-modal .platform-detail-body,
+.platform-modal .platform-detail-body > *{min-width:0;max-width:100%}
+.platform-modal .biz-table-shell,
+.platform-modal .tk-shop-list{width:100%;min-width:0;max-width:100%}
+.platform-modal .biz-table-wrap,
+.platform-modal .tk-ledger-wrap{max-width:100%;overflow-x:auto}
 .tk-form{display:flex;flex-direction:column;gap:10px;font-size:12px;color:var(--ink-2,#344054)}
 .tk-field{display:flex;flex-direction:column;gap:4px;font-size:11.5px;color:var(--ink-3,#667085)}
 .tk-field textarea,.tk-field select{font:inherit;font-size:12px;color:var(--ink,#101828);border:1px solid var(--line,#e4e7ec);border-radius:8px;padding:7px 9px;background:#fff;resize:vertical}
