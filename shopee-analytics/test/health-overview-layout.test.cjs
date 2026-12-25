@@ -49,7 +49,7 @@ function run() {
   );
 
   // Everything that was in the highlighted block is still on the page.
-  assert.ok(html.includes('店铺健康状态'), 'the section title is still shown');
+  assert.ok(html.includes('数据概览｜店铺健康监控大盘'), 'the section title is still shown');
   assert.ok(html.includes('按 Shopee 平台自定的达标线判定'), 'the section note is still shown');
   assert.ok(css.includes('#view-health .panel-head p{'), 'the quieted section note rule is kept');
   assert.ok(css.includes('#healthNotice .health-source-note{'), 'the quieted source note rule is kept');

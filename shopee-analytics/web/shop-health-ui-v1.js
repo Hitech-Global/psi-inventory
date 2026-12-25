@@ -452,17 +452,19 @@
     return `<table class="health-detail-table"><thead>${head}</thead><tbody>${rows}</tbody></table>`;
   }
 
-  function render(data) {
+  function render(data, opts) {
     current = data;
     const head = document.querySelector('#healthHead');
     const body = document.querySelector('#healthBody');
     if (!head || !body) return;
+    // 大盘看板已接管状态卡与口径浮标；明细视图只渲染表格本体。
+    const tableOnly = Boolean(opts && opts.tableOnly);
 
     const measures = data.measures || [];
     const rows = data.rows || [];
     const missing = data.missing || [];
 
-    renderSummary(data);
+    if (!tableOnly) renderSummary(data);
     head.innerHTML = renderHead(measures, data.sources || null);
 
     // The detail is held against the figure it belongs to, and shown only
@@ -484,7 +486,7 @@
     }
 
     const notice = document.querySelector('#healthNotice');
-    if (notice) {
+    if (notice && !tableOnly) {
       const parts = [];
       if (missing.length) parts.push(renderMissing(missing));
       // ★ 这一页有两种来源的数 ——

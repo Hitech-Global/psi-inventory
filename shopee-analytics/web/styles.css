@@ -5501,3 +5501,150 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
 .auth-badge-row::-webkit-scrollbar-thumb{background:#c9cdd6;border-radius:4px}
 .auth-badge-row::-webkit-scrollbar-track{background:transparent}
 .platform-modal .auth-table .auth-badges{min-width:700px}
+
+/* ── 店铺健康监控大盘（与授权与店铺统一 B 端规范）───────────────────────── */
+#healthPanel.auth-console{display:flex;flex-direction:column;gap:8px}
+#healthPanel.auth-console .panel-head{padding:12px 14px 0}
+#healthPanel.auth-console .health-toolbar{padding:0 14px}
+#healthPanel.auth-console .health-saved-views,
+#healthPanel.auth-console .health-batch-bar,
+#healthPanel.auth-console .health-toast{margin:0 14px}
+/* 4 张可点击状态统计卡（含右下角环比微型折线） */
+#healthPanel #healthSummary.health-summary{
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0;padding:0 14px;
+}
+.health-kpi-card{
+  display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;
+  padding:10px 12px;border:1px solid var(--line-soft);border-radius:10px;background:#fff;cursor:pointer;
+  transition:border-color .15s ease,box-shadow .15s ease,background .15s ease;
+}
+.health-kpi-card:hover{border-color:var(--auth-orange);box-shadow:0 2px 8px rgba(238,77,45,.08)}
+.health-kpi-card.is-active{border-color:var(--auth-orange);background:var(--auth-orange-soft)}
+.health-kpi-top{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%}
+.health-kpi-label{font-size:11.5px;color:var(--ink-3);font-weight:600}
+.health-kpi-delta{font-size:10px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.health-kpi-bottom{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;width:100%}
+.health-kpi-value{font-size:23px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums;color:var(--ink)}
+.health-kpi-card.good .health-kpi-value{color:var(--auth-green)}
+.health-kpi-card.watch .health-kpi-value{color:var(--auth-yellow)}
+.health-kpi-card.poor .health-kpi-value{color:var(--auth-red)}
+.health-kpi-hint{font-size:10.5px;color:var(--ink-3)}
+.health-spark{width:44px;height:22px;flex:0 0 44px;color:var(--ink-3)}
+.health-kpi-card.good .health-spark{color:var(--auth-green)}
+.health-kpi-card.watch .health-spark{color:var(--auth-yellow)}
+.health-kpi-card.poor .health-spark{color:var(--auth-red)}
+/* 店铺多选下拉 */
+.health-shop-multi{position:relative}
+.health-shop-multi-pop{
+  position:absolute;top:calc(100% + 4px);left:0;z-index:30;min-width:230px;max-height:260px;overflow:auto;
+  padding:6px;border:1px solid var(--line);border-radius:9px;background:#fff;box-shadow:0 8px 24px rgba(0,0,0,.12);
+}
+.health-shop-multi-head{display:flex;justify-content:flex-end;padding:0 4px 4px;border-bottom:1px solid var(--line-soft);margin-bottom:4px}
+.health-shop-multi-item{display:flex;align-items:center;gap:6px;padding:4px 6px;font-size:11.5px;cursor:pointer;border-radius:5px}
+.health-shop-multi-item:hover{background:var(--surface-sunk)}
+.health-quick-ranges{display:flex;align-items:center;gap:4px}
+/* 可关闭的数据口径提示浮标 */
+.health-caliber-bar{
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 14px;padding:7px 10px;
+  border:1px solid #f4d9b0;border-radius:8px;background:#fffaf0;font-size:11.5px;color:#8a5a00;
+}
+.health-caliber-icon{font-size:13px;flex:0 0 auto}
+.health-caliber-text{flex:1 1 auto;min-width:220px;line-height:1.5}
+.health-caliber-tip{position:relative;display:inline-flex;align-items:center}
+.health-caliber-help,.health-caliber-close{
+  width:18px;height:18px;border:1px solid #e6c58a;border-radius:50%;background:#fff;
+  color:#9a6500;font-size:11px;line-height:1;cursor:pointer;display:grid;place-items:center;
+}
+.health-caliber-tipbox{
+  display:none;position:absolute;right:0;top:calc(100% + 8px);z-index:40;width:320px;padding:10px 12px;
+  border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--ink-2);font-size:11.5px;line-height:1.6;
+  box-shadow:0 8px 24px rgba(0,0,0,.14);
+}
+.health-caliber-tip:hover .health-caliber-tipbox,
+.health-caliber-tip:focus-within .health-caliber-tipbox{display:block}
+/* 快捷告警标签栏 */
+.health-alert-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:0 14px}
+.health-alert-chip span{font-size:10px;color:var(--ink-3);margin-left:2px}
+.health-alert-chip.is-on span{color:var(--auth-orange)}
+.health-loading{
+  display:flex;align-items:center;gap:8px;margin:0 14px;padding:8px 12px;border-radius:8px;
+  background:var(--surface-sunk);color:var(--ink-2);font-size:11.5px;
+}
+.health-loading-spin{width:12px;height:12px;border:2px solid var(--line);border-top-color:var(--auth-orange);border-radius:50%;animation:health-spin .8s linear infinite}
+@keyframes health-spin{to{transform:rotate(360deg)}}
+#healthPanel.auth-console #healthNotice{margin:0 14px}
+.health-missing-inline{font-size:11px;color:var(--ink-3)}
+#healthPanel.auth-console .health-table-wrap{margin:0 14px 14px}
+/* 店铺概览表：异常优先、达标降噪 */
+.health-dashboard-table{min-width:1040px}
+.health-dashboard-table th{font-size:11px;white-space:nowrap}
+.health-dashboard-table td{vertical-align:middle}
+.health-dashboard-table .health-check-col{width:30px;text-align:center}
+.health-check-col input{accent-color:var(--auth-orange);cursor:pointer}
+.health-country-cell{white-space:nowrap;color:var(--ink-2);font-size:11.5px}
+.health-country-cell .auth-flag{margin-right:3px}
+.health-brand-sub{display:block;margin-left:20px;font-size:10px;color:var(--ink-3)}
+.health-risk-mark{font-style:normal;font-size:9px;font-weight:700;padding:0 3px;border-radius:3px;margin-left:2px}
+.health-risk-mark.p0{background:var(--auth-red-soft);color:var(--auth-red)}
+.health-status-pill{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:650;white-space:nowrap}
+.health-status-pill i{width:6px;height:6px;border-radius:50%;background:currentColor}
+.health-status-pill.good{background:var(--auth-green-soft);color:var(--auth-green)}
+.health-status-pill.watch{background:var(--auth-yellow-soft);color:var(--auth-yellow)}
+.health-status-pill.poor{background:var(--auth-red-soft);color:var(--auth-red)}
+.health-status-pill.unknown,.health-status-pill.unconnected{background:var(--auth-grey-soft);color:var(--auth-grey)}
+.health-anomaly-cell{min-width:210px;max-width:340px}
+.health-anomaly-tags{display:flex;flex-wrap:wrap;gap:4px}
+.health-anomaly{display:inline-block;padding:2px 6px;border-radius:5px;font-size:10.5px;font-weight:650;white-space:nowrap;line-height:1.5}
+.health-anomaly.violation{background:var(--auth-red);color:#fff}
+.health-anomaly.breached.risk-P0{background:var(--auth-red-soft);color:var(--auth-red)}
+.health-anomaly.breached.risk-P1{background:#fff0e6;color:#c25308}
+.health-anomaly.breached.risk-P2{background:var(--auth-yellow-soft);color:var(--auth-yellow)}
+.health-anomaly.warning{background:var(--auth-yellow-soft);color:var(--auth-yellow);font-weight:550}
+.health-anomaly[data-health-jump]{cursor:pointer}
+.health-anomaly-none{font-size:11px;color:var(--ink-3)}
+/* 达标灰字弱化；预警黄；超标红加粗 */
+.health-metric-hit{display:inline-block;cursor:help;white-space:nowrap;font-size:11.5px}
+.health-metric-hit .health-metric-value{font-variant-numeric:tabular-nums}
+.health-metric-hit.level-met{color:var(--ink-3);font-weight:400}
+.health-metric-hit.level-warning{color:var(--auth-yellow);font-weight:650}
+.health-metric-hit.level-warning .health-metric-value{background:var(--auth-yellow-soft);padding:1px 5px;border-radius:4px}
+.health-metric-hit.level-breached{color:var(--auth-red);font-weight:750}
+.health-metric-hit.level-breached .health-metric-value{background:var(--auth-red-soft);padding:1px 5px;border-radius:4px}
+.health-metric-hit .health-target{font-size:10px;color:var(--ink-3);margin-left:3px}
+.health-violation-badge{display:inline-block;padding:2px 7px;border-radius:5px;background:var(--auth-red);color:#fff;font-size:10.5px;font-weight:700;white-space:nowrap;cursor:help}
+.health-ops-cell{white-space:nowrap}
+.health-ops-cell .health-events-btn{display:block;margin-top:4px;border:0;background:none;padding:0;color:var(--ink-3);font-size:10.5px;cursor:pointer;text-decoration:underline}
+.health-dist{font-variant-numeric:tabular-nums;white-space:nowrap}
+.health-dist .dist-good{color:var(--auth-green)}
+.health-dist .dist-watch{color:var(--auth-yellow)}
+.health-dist .dist-poor{color:var(--auth-red)}
+.health-risk-pill{display:inline-block;padding:2px 7px;border-radius:5px;font-size:10px;font-weight:700;white-space:nowrap}
+.health-risk-pill.p0{background:var(--auth-red-soft);color:var(--auth-red)}
+.health-risk-pill.p1{background:#fff0e6;color:#c25308}
+.health-risk-pill.p2{background:var(--auth-yellow-soft);color:var(--auth-yellow)}
+.health-metric-tooltip{
+  position:fixed;z-index:200;max-width:320px;padding:8px 10px;border-radius:8px;
+  background:#1d1d1f;color:#fff;font-size:11px;line-height:1.6;pointer-events:none;
+  box-shadow:0 6px 20px rgba(0,0,0,.22);
+}
+/* 店铺指标详情弹窗 */
+.health-shop-detail-modal{width:min(1020px,94vw);max-height:88vh;display:flex;flex-direction:column;overflow:hidden}
+.health-shop-detail-body{padding:0 16px 16px;overflow:auto;display:flex;flex-direction:column;gap:14px}
+.health-detail-section h3{margin:0 0 8px;font-size:13px;color:var(--ink)}
+.health-detail-section h3 small{margin-left:6px;font-size:11px;font-weight:400;color:var(--ink-3)}
+.health-detail-scroll{overflow-x:auto;border:1px solid var(--line-soft);border-radius:8px}
+.health-detail-scroll .health-detail-table{min-width:680px}
+.health-detail-scroll tbody tr.level-breached{background:#fff8f7}
+.health-detail-scroll tbody tr.level-warning{background:#fffdf6}
+.health-metric-status{display:inline-block;margin-left:4px;padding:1px 6px;border-radius:4px;font-size:10px;font-weight:650}
+.health-metric-status.breached{background:var(--auth-red-soft);color:var(--auth-red)}
+.health-metric-status.warning{background:var(--auth-yellow-soft);color:var(--auth-yellow)}
+.health-metric-status.met{color:var(--ink-3);background:var(--surface-sunk)}
+.health-metric-status.missing{color:var(--ink-3)}
+.health-shop-detail-table td{font-size:11.5px}
+@media(max-width:720px){
+  #healthPanel #healthSummary.health-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .health-toolbar{gap:6px}
+  .health-toolbar .auth-select{max-width:none;flex:1 1 45%}
+  .health-shop-detail-modal{width:96vw;max-height:92vh}
+}

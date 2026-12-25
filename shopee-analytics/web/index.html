@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="google" content="notranslate">
   <title>电商运营系统</title>
-  <link rel="stylesheet" href="/styles.css?v=20261225-auth-modal-close-v6">
+  <link rel="stylesheet" href="/styles.css?v=20261225-health-dashboard-v2">
 </head>
 <body>
   <!-- ★ 页面自己带一个版本号，脚本拿来比对自己 ——
@@ -1604,29 +1604,79 @@
     </section>
 
     <section id="view-health" class="view-section hidden">
-      <section id="healthPanel" class="panel health-panel">
+      <section id="healthPanel" class="panel health-panel auth-console">
         <div class="panel-head">
           <div>
-            <h2>店铺健康状态</h2>
-            <p>按 Shopee 平台自定的达标线判定：店铺评分、退货退款率、取消率、迟发率、客服满意率等；绩效与违规事件统一在弹窗里查看。</p>
+            <h2>数据概览｜店铺健康监控大盘</h2>
+            <p>按 Shopee 平台自定的达标线判定：店铺评分、退货退款率、取消率、迟发率、客服满意率等；绩效与违规事件统一在事件中心查看。</p>
           </div>
           <div class="panel-actions">
-            <button id="healthAllEventsBtn" class="ghost" type="button" data-health-events-all="1">查看全部事件 →</button>
+            <button id="healthAllEventsBtn" class="ghost" type="button" data-health-events-all="1">全部事件中心 →</button>
             <button id="healthExportBtn" class="ghost" type="button">导出 CSV</button>
             <button id="healthRefreshBtn" class="ghost" type="button">刷新</button>
           </div>
         </div>
-        <!-- ★ 概览放进面板里、和表同属一块 ——
-             原来它孤零零挂在面板外，占掉一整段高度；现在四张卡铺满左侧、
-             连接状态胶囊排在右侧同一行，说明文字紧接表头，表格能多露几行。 -->
+        <!-- 与「授权与店铺」同款操作栏：店铺多选、快捷时间、视图切换、批量操作、保存视图 -->
+        <div class="auth-toolbar health-toolbar" id="healthToolbar">
+          <div class="health-shop-multi" id="healthShopMulti">
+            <button type="button" class="auth-action" id="healthShopMultiBtn" aria-expanded="false" aria-controls="healthShopMultiPop">全部店铺 ▾</button>
+            <div class="health-shop-multi-pop hidden" id="healthShopMultiPop"></div>
+          </div>
+          <div class="health-quick-ranges" id="healthQuickRanges" role="group" aria-label="快捷时间">
+            <button type="button" class="auth-chip" data-health-quick-days="7">近7天</button>
+            <button type="button" class="auth-chip" data-health-quick-days="14">近14天</button>
+            <button type="button" class="auth-chip" data-health-quick-days="30">近30天</button>
+          </div>
+          <select class="auth-select" id="healthViewMode" aria-label="视图切换">
+            <option value="shop">店铺概览视图</option>
+            <option value="detail">指标明细视图</option>
+            <option value="brand">品牌汇总视图</option>
+            <option value="country">国家站点汇总视图</option>
+          </select>
+          <select class="auth-select" id="healthBatchAction" aria-label="批量操作">
+            <option value="">批量操作</option>
+            <option value="export_abnormal">导出异常店铺清单</option>
+            <option value="export_all">导出全量 CSV</option>
+            <option value="open_shopee">批量打开 Shopee 店铺后台</option>
+            <option value="subscribe_alerts">批量订阅告警</option>
+          </select>
+          <button type="button" class="auth-action" id="healthBatchRun">执行</button>
+          <button type="button" class="auth-action" id="healthSaveViewBtn" title="保存当前筛选条件为快捷视图">保存视图</button>
+          <button type="button" class="auth-help" id="healthCaliberHelpBtn" aria-label="数据口径说明" title="数据口径说明">?</button>
+        </div>
+        <div class="auth-saved-views health-saved-views" id="healthSavedViews"></div>
+        <div class="auth-batch-bar health-batch-bar hidden" id="healthBatchBar">
+          <strong id="healthBatchCount"></strong>
+          <button type="button" class="auth-action" data-health-batch="export_abnormal">导出异常店铺清单</button>
+          <button type="button" class="auth-action" data-health-batch="export_all">导出全量 CSV</button>
+          <button type="button" class="auth-action" data-health-batch="open_shopee">批量打开 Shopee 后台</button>
+          <button type="button" class="auth-action" data-health-batch="subscribe_alerts">批量订阅告警</button>
+          <button type="button" class="auth-action" data-health-batch="clear">取消选择</button>
+        </div>
+        <div class="auth-toast health-toast hidden" id="healthToast" role="status" aria-live="polite"></div>
+        <!-- 4 张可点击状态统计卡（含环比迷你折线） -->
         <section id="healthSummary" class="kpi-grid health-summary hidden"></section>
+        <!-- 数据口径提示浮标：可关闭 + 问号 tooltip，不常驻大段文字 -->
+        <div id="healthCaliberBar" class="health-caliber-bar hidden" role="status"></div>
+        <!-- 快捷告警标签栏 -->
+        <div class="health-alert-bar" id="healthAlertBar"></div>
+        <div id="healthLoading" class="health-loading hidden" role="status" aria-live="polite"></div>
         <div id="healthNotice" class="health-notice hidden"></div>
-        <div class="table-wrap health-table-wrap">
+        <!-- 默认店铺概览视图（及品牌 / 国家汇总视图） -->
+        <div class="table-wrap health-table-wrap" id="healthOverviewWrap">
+          <table class="health-table health-dashboard-table">
+            <thead id="healthOverviewHead"></thead>
+            <tbody id="healthOverviewBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+          </table>
+        </div>
+        <!-- 指标明细视图（沿用原有明细表） -->
+        <div class="table-wrap health-table-wrap hidden" id="healthDetailWrap">
           <table class="health-table">
             <thead id="healthHead"></thead>
             <tbody id="healthBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
           </table>
         </div>
+        <div id="healthMetricTooltip" class="health-metric-tooltip hidden" role="tooltip"></div>
       </section>
     </section>
 
@@ -2421,10 +2471,11 @@
   <script src="/country-names-v1.js" defer></script>
   <script src="/shop-tag-v1.js" defer></script>
   <script src="/page-size-ui-v1.js" defer></script>
-  <script src="/app.js?v=20261225-erp-overview-v2" defer></script>
+  <script src="/app.js?v=20261225-health-dashboard-v2" defer></script>
   <script src="/shop-select-ui-v2.js" defer></script>
   <script src="/funnel-ui-v1.js" defer></script>
-  <script src="/shop-health-ui-v1.js?v=20261224-health-header-zindex-v1" defer></script>
+  <script src="/shop-health-ui-v1.js?v=20261225-health-dashboard-v2" defer></script>
+  <script src="/shop-health-dashboard-ui-v1.js?v=20261225-health-dashboard-v2" defer></script>
   <script src="/shop-content-ui-v1.js?v=20261218-all-fields" defer></script>
   <script src="/product-management-ui-v1.js?v=20261224-product-discounts" defer></script>
   <script src="/fx-ui-v1.js" defer></script>
@@ -2484,6 +2535,20 @@
           <button class="ghost" id="healthEventsModalNext" type="button">下一页</button>
         </div>
       </div>
+    </section>
+  </div>
+
+  <!-- 店铺指标详情弹窗：全部指标 + 趋势迷你图 + 违规处罚清单 + 指标事件列表 -->
+  <div id="healthShopDetailModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="healthShopDetailTitle">
+    <section class="ad-group-modal health-shop-detail-modal">
+      <div class="panel-head">
+        <div>
+          <h2 id="healthShopDetailTitle">店铺指标详情</h2>
+          <p id="healthShopDetailSub">正在读取指标…</p>
+        </div>
+        <button id="healthShopDetailClose" class="ghost" type="button">关闭</button>
+      </div>
+      <div id="healthShopDetailBody" class="health-shop-detail-body"></div>
     </section>
   </div>
 

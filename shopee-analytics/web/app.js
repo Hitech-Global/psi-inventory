@@ -545,6 +545,16 @@ function switchView(view) {
   $(`#view-${view}`).classList.remove('hidden');
   // ★ 从别的长页面切进 ERP 时回到顶部，避免停在原页面的滚动位置。
   if (view === 'erp' && window.scrollY > 0) window.scrollTo({ top: 0 });
+  // ★ 健康大盘的快捷周期在切视图时写回顶部日期，保证筛选条件不丢。
+  if (view === 'health') {
+    const healthState = window.ShopeeHealthDashboard?.getState?.();
+    if (healthState && healthState.quickDays) {
+      const end = new Date();
+      const start = new Date(end.getTime() - (Number(healthState.quickDays) - 1) * 86400000);
+      $('#startDate').value = start.toISOString().slice(0, 10);
+      $('#endDate').value = end.toISOString().slice(0, 10);
+    }
+  }
   // ★ 顶部「店铺」框的内容跟着页签换 ——
   //   Shopee 页签是 Shopee 店铺，TikTok 页签是已接入的 TikTok 店铺。
   renderShopOptions();
@@ -1335,12 +1345,17 @@ async function loadShopHealth() {
   if (filters.brand) params.set('brand', filters.brand);
   if (filters.shopId) params.set('shop_id', filters.shopId);
   const query = params.toString();
-  const data = await json(`/api/shopee-analytics/shop-health${query ? `?${query}` : ''}`);
-  lastHealthData = data;
-  window.ShopeeShopHealth?.render(data);
-  // 从 ERP 跳过来时弹窗可能先于健康数据打开，到了就补一次类型计数 / 店名。
-  const modal = document.querySelector('#healthEventsModal');
-  if (modal && !modal.classList.contains('hidden')) renderErpEventModal();
+  try {
+    window.ShopeeHealthDashboard?.setLoading?.(true);
+    const data = await json(`/api/shopee-analytics/shop-health${query ? `?${query}` : ''}`);
+    lastHealthData = data;
+    window.ShopeeHealthDashboard?.render(data);
+    // 从 ERP 跳过来时弹窗可能先于健康数据打开，到了就补一次类型计数 / 店名。
+    const modal = document.querySelector('#healthEventsModal');
+    if (modal && !modal.classList.contains('hidden')) renderErpEventModal();
+  } finally {
+    window.ShopeeHealthDashboard?.setLoading?.(false);
+  }
 }
 
 // Shopee 官方的应用类别名 —— 页面上照平台的说法写，
@@ -5891,7 +5906,10 @@ $('#funnelProductsGroupToggle')?.addEventListener('click', () => {
   productGroupMode = productGroupMode === 'parent' ? 'item' : 'parent';
   loadFunnel();
 });
-  $('#healthExportBtn')?.addEventListener('click', () => window.ShopeeShopHealth?.exportCsv());
+  $('#healthExportBtn')?.addEventListener('click', () =>
+    (window.ShopeeHealthDashboard?.getState?.().viewMode === 'detail'
+      ? window.ShopeeShopHealth?.exportCsv()
+      : window.ShopeeHealthDashboard?.exportCsv?.() || window.ShopeeShopHealth?.exportCsv()));
   $('#healthRefreshBtn')?.addEventListener('click', () => refreshHealthView());
   $('#erpRefreshBtn')?.addEventListener('click', () => loadErpCapability());
   // 平台接入弹窗是按需创建的，刷新按钮用 document 委托。
