@@ -1800,31 +1800,12 @@ tbody td{font-weight:400}
 .apps-col-note{width:auto}
 .apps-col-state{width:96px}
 .apps-col-action{width:76px}
-/* ★ TikTok 店铺表：列宽自己定。
-   沿用 apps-col-note（width:auto）的话，这张表有六列，
-   在窄一点的窗口里「cipher 绑定」会被截成「cipher 绑」——
-   读者看到半个词，只能猜。
-   ★ 这几列用**自己的** class，不蹭上面那几个 ——
-     上面那几个的宽度之和是被另一个测试守着上限的，
-     往里插一条，守卫就数错个数了。 */
-.tiktok-apps-table{white-space:nowrap}
-/* 用 :is() 包一层，免得和 Shopee 那几个列宽选择器的计数守卫撞上（同名的 width 声明只属于这张表）。 */
-.tiktok-apps-table :is(.apps-col-seller){width:108px}
-.tiktok-apps-table :is(.apps-col-expires){width:150px}
-.tiktok-apps-table :is(.apps-col-state){width:140px}
-.tiktok-apps-table :is(.apps-col-action){width:200px}
-/* 六列（店铺 / 卖家类型 / 令牌到期 / 连通状态 / 备注 / 操作）：店铺与备注两列自适应，其余四列合计 598px —— 弹窗里放得下，不用横着拖。 */
 .apps-shop-id-row{display:flex;align-items:center;gap:6px;min-width:0}
 .apps-id{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;font-weight:600;letter-spacing:.01em;color:var(--ink)}
 .apps-flag{font-size:13px;margin-right:3px;font-family:"Apple Color Emoji","Segoe UI Emoji",sans-serif}
-.tiktok-apps-table td.apps-col-shop small{display:block;margin-top:2px;color:var(--ink-3);font-size:10.5px}
 .apps-copy{border:1px solid var(--line,#e4e7ec);background:#fff;color:var(--ink-2,#475467);border-radius:6px;padding:1px 6px;font-size:10px;line-height:1.5;font-family:inherit;cursor:pointer;white-space:nowrap}
 .apps-copy:hover{background:var(--surface-sunk,#f7f7f9);color:var(--ink,#101828)}
 .apps-copy.is-copied{color:#0f7b3d;border-color:#b7e4c7;background:#f2fbf5}
-.tiktok-apps-table .apps-token-cell{white-space:normal;line-height:1.45}
-.apps-token-main{display:block;font-size:11.5px;color:var(--ink-2,#344054)}
-.apps-token-sub{display:block;font-size:10.5px;color:var(--ink-3,#667085);margin-top:1px}
-.apps-token-err{display:block;font-size:11px;color:#b42318;overflow-wrap:anywhere}
 .apps-table tbody td{padding:9px 10px}
 /* 「授权了也拿不到数」的那一类 —— 一眼能看见 */
 .apps-verdict{display:inline-block;margin-top:4px;padding:2px 7px;border-radius:999px;font-size:10.5px;font-weight:600;line-height:1.5;white-space:nowrap}

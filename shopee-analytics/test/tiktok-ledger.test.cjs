@@ -351,7 +351,7 @@ test('角色权限：解绑 / 复制 Cipher / 备注仅管理员可见，普通�
 test('脱敏：访问令牌页面只显示掩码，不渲染明文', () => {
   assert.match(ui, /\*{8}/, '令牌掩码展示缺失');
   assert.ok(ui.includes('tk-masked'), '令牌掩码样式类缺失');
-  assert.equal(/accessToken\b/.test(ui.slice(ui.indexOf('function renderTiktokShopList'), ui.indexOf('function renderTikTokBusinessTable'))), false, '店铺台账不能把明文 accessToken 画到页面上');
+  assert.equal(/accessToken\b/.test(ui.slice(ui.indexOf('function renderTiktokShopList'), ui.indexOf('function renderTiktokLedger'))), false, '店铺台账不能把明文 accessToken 画到页面上');
 });
 
 test('达人 scope 业务化标签与告警文案', () => {
@@ -409,7 +409,8 @@ test('广告与账号业务线：有表头列名，并有「新增授权」入�
   assert.equal(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-console-v15'), false, 'app.js 不得继续引用已被缓存的旧版平台接入脚本');
   assert.equal(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-v16'), false, 'app.js 不得继续引用已被缓存的 v16 平台接入脚本');
   assert.equal(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-v17'), false, 'app.js 不得继续引用已被缓存的 v17 平台接入脚本');
-  assert.ok(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-v18'), 'app.js 需要引用新版平台接入脚本');
+  assert.equal(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-v18'), false, 'app.js 不得继续引用已被缓存的 v18 平台接入脚本');
+  assert.ok(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-v19'), 'app.js 需要引用新版平台接入脚本');
   // 表格优化：列多时横向滚动 + 首列吸附 + 提示文案，避免被压成一条缝
   const cssText = fs.readFileSync(path.join(root, 'web', 'styles.css'), 'utf8');
   assert.match(cssText, /\.biz-table-wrap\{[^}]*overflow-x:auto/, '业务线表格容器要能横向滚动');
@@ -441,14 +442,25 @@ test('广告与账号业务线：有表头列名，并有「新增授权」入�
   assert.match(fn[0], /<tr class="biz-account-row"/, '广告账户要按表格行渲染');
 });
 
-test('底部店铺汇总表升级：新增备注列 / 连通检测 / 查看日志 / 异常置顶', () => {
-  const fn = ui.match(/function renderTiktokShops\(shops\)[\s\S]*?\n  \}/);
-  assert.ok(fn, '找不到 renderTiktokShops');
-  assert.match(fn[0], /apps-col-note/, '新增备注列');
-  assert.match(fn[0], /tkCheckText\(meta\)/, '显示连通检测结果');
-  assert.match(fn[0], /tkCompactButtons\('shop'/, '每行带连通检测 / 查看日志');
-  assert.match(fn[0], /tkStatusFor\('shop', b\)\.rank - tkStatusFor\('shop', a\)\.rank/, '异常行置顶');
+test('底部重复的「已接入的 TikTok 店铺」已删除，只保留 TikTok Shop 卡片内的一份台账', () => {
+  // 底部区块和 TikTok Shop Open API 卡片台账同源（/tiktok/status + tiktok_ledger_meta）、同一批店，已整体删除
+  assert.equal(ui.includes('platformTiktokApps'), false, '底部重复容器必须删除');
+  assert.equal(/function renderTiktokShops\b/.test(ui), false, '底部旧渲染函数必须删除');
+  assert.equal(/function renderTikTokBusinessTable\b/.test(ui), false, '底部广告 / 达人简表必须删除');
+  assert.equal(/function tkCompactButtons\b/.test(ui), false, '只服务于底部表的紧凑按钮组必须删除');
+  // 卡片里的单店台账是唯一一份
+  assert.match(ui, /<div class="tk-shop-list" id="platformTiktokShopList"><\/div>/, '卡片台账容器缺失');
+  const ledger = ui.match(/function renderTiktokLedger\(\)[\s\S]*?\n  \}/);
+  assert.ok(ledger, '找不到 renderTiktokLedger');
+  assert.match(ledger[0], /renderTiktokKpis\(\)/, '统计卡仍保留');
+  assert.match(ledger[0], /renderTiktokShopList\(tkFilter\('shop', TK\.shopRows\)\)/, '台账只画一份');
+  assert.doesNotMatch(ledger[0], /advertisers|accounts|renderTiktokShops|renderTikTokBusinessTable/, '不再画任何底部简表');
+  // 原底部表独有的「更新于」信息迁到卡片台账的令牌到期列，删表不丢字段
+  const fn = ui.match(/function renderTiktokShopList\(shops\)[\s\S]*?\n  \}/);
+  assert.ok(fn, '找不到 renderTiktokShopList');
+  assert.match(fn[0], /updatedAtLabel/, '「更新于」要迁进卡片台账');
   assert.match(fn[0], /data-tk-cipher/, 'Cipher 支持单独复制');
+  assert.match(fn[0], /tkCheckText\(meta\)/, '显示连通检测结果');
 });
 
 test('导出与弹窗：文件名 TikTok授权台账-YYYY-MM-DD.csv，日志弹窗读后端台账日志表', () => {
@@ -461,10 +473,11 @@ test('导出与弹窗：文件名 TikTok授权台账-YYYY-MM-DD.csv，日志弹�
   assert.match(ui, /\/tiktok\/ledger\/cipher\?shop_id=/, 'Cipher 复制要走后端（日志不记明文）');
 });
 
-test('表格列宽守卫：TikTok 表格定宽合计仍 ≤ 640px', () => {
-  const widths = [...css.matchAll(/\.tiktok-apps-table :is\(\.apps-col-\w+\)\{width:(\d+)px\}/g)].map(m => Number(m[1]));
-  assert.ok(widths.length >= 4);
-  assert.ok(widths.reduce((a, b) => a + b, 0) <= 640, `定宽合计 ${widths.reduce((a, b) => a + b, 0)}px 超出`);
+test('旧底部表的 TikTok 专用样式随表一起清理（Shopee 列宽规则不受影响）', () => {
+  assert.equal(css.includes('tiktok-apps-table'), false, '旧底部表样式必须清理');
+  assert.equal(css.includes('apps-token-cell'), false, '旧令牌单元格样式必须清理');
+  const shopeeWidths = [...css.matchAll(/\.apps-col-(?:shop|app|note|state|action)\{width:(\d+)px\}/g)];
+  assert.strictEqual(shopeeWidths.length, 4, 'Shopee 五列的定宽声明仍应恰好 4 条');
 });
 
 // ---------------------------------------------------------------------------

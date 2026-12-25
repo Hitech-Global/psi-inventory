@@ -1,16 +1,17 @@
 'use strict';
 
 /**
- * 「平台接入」弹窗里的 TikTok Shop 页签，要和 Shopee 页签是同一种格式。
+ * 「平台接入」TikTok Shop 页签格式契约（2026-12-25 收敛为单份店铺台账）。
  *
- * 覆盖三组约束：
- *   1. **结构对齐** —— Shopee 那边是「应用级卡片 + 下面的目录」，
- *      TikTok 这边不能只有一个孤零零的卡片；
- *   2. **店铺级属性放进行里** —— 区域组 / 卖家类型 / cipher 绑定
- *      是**每家店**各有一份，挂在应用级卡片上显示成「（无）」，
- *      读者会以为没配好；
- *   3. **不编造、不放宽** —— 没有接入就明说没有，
- *      令牌失效要说失效，不能显示成已授权。
+ * 背景：底部「已接入的 TikTok 店铺」与 TikTok Shop Open API 卡片内的「已授权店铺台账」
+ * 读的是同一份数据（/tiktok/status 的 shops + tiktok_ledger_meta），列的是同一批店，
+ * 已整体删除底部重复区块。这里守住收敛后的约束：
+ *   1. 只有一份店铺台账 —— TikTok Shop 卡片内的 #platformTiktokShopList；
+ *      底部容器、旧渲染函数、旧紧凑按钮组、旧专用样式都已删除；
+ *   2. 店铺级属性（卖家类型、cipher 绑定、令牌到期/更新于、站点、ShopID）都在每一行里，
+ *      应用级卡片只说整体；
+ *   3. 不编造、不放宽 —— 令牌失效 / 刷新失败 / 连通异常由统一状态判定给红或橙；
+ *   4. 重新授权、连通检测、刷新、备注、解绑、日志都走统一入口，不另起一套。
  */
 
 const assert = require('assert');
@@ -19,74 +20,72 @@ const path = require('path');
 
 const webDir = path.join(__dirname, '..', 'web');
 const ui = fs.readFileSync(path.join(webDir, 'platform-connections-ui-v1.js'), 'utf8');
+const css = fs.readFileSync(path.join(webDir, 'styles.css'), 'utf8');
 const oauth = fs.readFileSync(path.join(__dirname, '..', 'src', 'tiktok-oauth-service.js'), 'utf8');
 
 // ---------------------------------------------------------------------------
-// 1. 结构对齐
+// 1. 只保留一份店铺台账
 // ---------------------------------------------------------------------------
 
-function testTiktokTabHasShopDirectory() {
+function testDuplicateBottomBlockRemoved() {
+  assert.doesNotMatch(ui, /id="platformTiktokApps"/, '底部重复容器 platformTiktokApps 必须已删除');
+  assert.doesNotMatch(ui, /function renderTiktokShops\b/, '旧底部渲染函数 renderTiktokShops 必须已删除');
+  assert.doesNotMatch(ui, /function renderTikTokBusinessTable\b/, '底部广告 / 达人简表必须已删除');
+  assert.doesNotMatch(ui, /function tkCompactButtons\b/, '只服务底部表的紧凑按钮组必须已删除');
   assert.match(
     ui,
-    /<div class="apps" id="platformTiktokApps"><\/div>/,
-    'TikTok 页签要有店铺目录区 —— 和 Shopee 那边是同一个 class',
-  );
-  // ★ 以前这里只有一个空的 ul，写着「暂无店铺」——
-  //   它既不是目录，也看不出每家店的状态。
-  assert.doesNotMatch(
-    ui,
-    /id="platformTiktokShops"/,
-    '旧的空店铺列表已经换成目录区了',
+    /<div class="tk-shop-list" id="platformTiktokShopList"><\/div>/,
+    'TikTok Shop 卡片内的唯一店铺台账容器缺失',
   );
 }
 
-function testShopDirectoryUsesSameStylesAsShopee() {
-  const render = ui.match(/function renderTiktokShops\([\s\S]*?\n  \}/);
-  assert.ok(render, '找不到 renderTiktokShops');
-  // ★ 复用 Shopee 那一套 class —— 两边读起来才是一套东西。
-  assert.match(render[0], /class="apps-head"/, '要复用 apps-head 的标题块');
-  assert.match(render[0], /class="apps-table-wrap"/, '要复用 apps-table-wrap');
-  assert.match(render[0], /class="apps-table tiktok-apps-table"/, '要复用 apps-table');
-  for (const col of ['apps-col-shop', 'apps-col-seller', 'apps-col-state', 'apps-col-action']) {
-    assert.match(render[0], new RegExp(col), `列样式缺少 ${col}`);
+function testSingleLedgerRenderedOnce() {
+  const ledger = ui.match(/function renderTiktokLedger\(\)[\s\S]*?\n  \}/);
+  assert.ok(ledger, '找不到 renderTiktokLedger');
+  assert.match(ledger[0], /renderTiktokKpis\(\)/, '统计卡仍要渲染');
+  assert.match(ledger[0], /renderTiktokShopList\(tkFilter\('shop', TK\.shopRows\)\)/, '台账只画一份');
+  assert.doesNotMatch(ledger[0], /advertisers|accounts|renderTiktokShops|renderTikTokBusinessTable/, '不再画任何重复简表');
+  // 旧专用样式随表清理；Shopee 那组列宽声明仍恰好 4 条
+  assert.doesNotMatch(css, /tiktok-apps-table/, '旧底部表样式必须清理');
+  assert.doesNotMatch(css, /apps-token-cell/, '旧令牌单元格样式必须清理');
+  const shopeeWidths = [...css.matchAll(/\.apps-col-(?:shop|app|note|state|action)\{width:(\d+)px\}/g)];
+  assert.strictEqual(shopeeWidths.length, 4, 'Shopee 那组 class 的 width 声明必须恰好 4 条');
+}
+
+// ---------------------------------------------------------------------------
+// 2. 店铺级属性在行里
+// ---------------------------------------------------------------------------
+
+function testLedgerRowCarriesShopLevelAttributes() {
+  const fn = ui.match(/function renderTiktokShopList\(shops\)[\s\S]*?\n  \}/);
+  assert.ok(fn, '找不到 renderTiktokShopList');
+  assert.match(fn[0], /shop\.sellerType/, '行里要显示卖家类型');
+  assert.match(fn[0], /shop\.cipherBound/, '行里要显示 cipher 绑定状态');
+  assert.match(fn[0], /shop\.tokenExpiresAt/, '行里要显示令牌到期');
+  assert.match(fn[0], /shop\.updatedAt/, '行里要显示最近更新（原底部表独有信息，删表后已迁入）');
+  assert.match(fn[0], /t\('updatedAtLabel'/, '最近更新要走统一文案');
+  assert.match(fn[0], /shop\.region/, '行里要显示店铺所在国家');
+  assert.match(fn[0], /shop\.shopId/, '行里要显示店铺 ID');
+  assert.match(fn[0], /data-copy-value=/, '店铺 ID 要有复制按钮');
+  assert.match(fn[0], /data-tk-cipher/, 'Cipher 支持管理员单独复制');
+  assert.match(ui, /function countryFlag\(/, '国家码要画成国旗');
+  assert.match(ui, /0x1f1e6/, '国旗由区域指示符生成，不靠外部图片');
+}
+
+function testLedgerHasUnifiedStatesAndActions() {
+  const fn = ui.match(/function renderTiktokShopList\(shops\)[\s\S]*?\n  \}/);
+  assert.ok(fn, '找不到 renderTiktokShopList');
+  assert.match(fn[0], /tkStatusFor\('shop', shop\)/, '状态必须走统一判定');
+  assert.match(fn[0], /tkCheckText\(meta\)/, '显示连通检测结果');
+  assert.match(fn[0], /tkStatusChip\(status\)/, '状态徽标带自动续期标记');
+  assert.match(fn[0], /tkActionButtons\('shop', shop\.shopId\)/, '操作走统一按钮组');
+  assert.match(fn[0], /if \(!list\.length\)/, '空列表要走单独的一支');
+  assert.match(fn[0], /暂无已授权店铺/, '没有店铺时要说明为什么');
+  // 表头七列齐全，Cipher 不再单独占一列
+  for (const head of ['店铺 / ShopID · Cipher', '站点', '访问令牌', '令牌到期时间', '连通检测结果 / 状态', '备注', '操作']) {
+    assert.ok(fn[0].includes(head), `台账表头缺少「${head}」`);
   }
 }
-
-function testColumnsHaveTheirOwnWidths() {
-  // ★ 表是 table-layout:fixed —— 列宽只由**表头**决定，
-  //   内容再长也只是换行。所以列宽必须在表头上声明，
-  //   而且得有能撑住那几个字的宽度。
-  //   ★ 2026-12-23：cipher 绑定并进状态列，空操作列收窄 —— 店铺列拿到更多宽度。
-  const render = ui.match(/function renderTiktokShops\([\s\S]*?\n  \}/);
-  assert.ok(render, '找不到 renderTiktokShops');
-  assert.match(render[0], /apps-col-expires/, '访问令牌这一列要有自己的 class');
-  assert.match(render[0], /apps-col-state/, '状态列要带 cipher 绑定');
-
-  const css = fs.readFileSync(path.join(webDir, 'styles.css'), 'utf8');
-  assert.match(css, /\.tiktok-apps-table\s*\{[^}]*white-space:\s*nowrap/, '格子不许换行');
-  // ★ 不能蹭 Shopee 那几个 class ——
-  //   它们的 width 声明条数被另一个测试守着（店铺表五列，四个定宽、一个自适应）。
-  //   往里插一条 `.apps-col-app{width:...}`，那个守卫就数错个数了。
-  const shopeeWidths = [...css.matchAll(/\.apps-col-(?:shop|app|note|state|action)\{width:(\d+)px\}/g)];
-  assert.strictEqual(
-    shopeeWidths.length, 4,
-    'Shopee 那组 class 的 width 声明必须恰好 4 条 —— TikTok 的列不许混进去',
-  );
-  assert.match(css, /\.tiktok-apps-table :is\(\.apps-col-expires\)\{width:\d+px\}/, '访问令牌列要有宽度');
-  assert.match(css, /\.tiktok-apps-table :is\(\.apps-col-state\)\{width:\d+px\}/, '状态列要有宽度');
-  // ★ 固定列加起来别太宽 —— 窄窗口里要放得下（弹窗宽约 992，店铺列还要留 250+）。
-  const widths = [...css.matchAll(/\.tiktok-apps-table :is\(\.apps-col-\w+\)\{width:(\d+)px\}/g)]
-    .map(m => Number(m[1]));
-  assert.ok(widths.length >= 2, '至少要给两列定宽');
-  assert.ok(
-    widths.reduce((a, b) => a + b, 0) <= 640,
-    `TikTok 那几列加起来 ${widths.reduce((a, b) => a + b, 0)}px，太宽了`,
-  );
-}
-
-// ---------------------------------------------------------------------------
-// 2. 店铺级属性放进行里
-// ---------------------------------------------------------------------------
 
 function testAppCardOnlyShowsOverallState() {
   const load = ui.match(/async function loadTiktok\(\)[\s\S]*?\n  \}/);
@@ -94,22 +93,10 @@ function testAppCardOnlyShowsOverallState() {
   // 应用级卡片只说整体：授权了几家、凭据配了没有。
   assert.match(load[0], /\[t\('shops'\)/, '卡片要显示已授权店铺数');
   assert.match(load[0], /\[t\('credential'\)/, '卡片要显示凭据状态');
-  // ★ 店铺级属性不能留在应用级卡片上 ——
-  //   它们显示成「（无）」时，读者会以为没配好，
-  //   其实是每家店各有一份、该在行里看。
+  // ★ 店铺级属性不能留在应用级卡片上。
   assert.doesNotMatch(load[0], /\[t\('region'\)/, '区域组是店铺级属性，不该在卡片上');
   assert.doesNotMatch(load[0], /\[t\('sellerType'\)/, '卖家类型是店铺级属性，不该在卡片上');
   assert.doesNotMatch(load[0], /\[t\('cipher'\)/, 'cipher 绑定是店铺级属性，不该在卡片上');
-}
-
-function testShopRowCarriesShopLevelAttributes() {
-  const render = ui.match(/function renderTiktokShops\([\s\S]*?\n  \}/);
-  assert.ok(render, '找不到 renderTiktokShops');
-  assert.match(render[0], /shop\.sellerType/, '行里要显示卖家类型');
-  assert.match(render[0], /shop\.cipherBound/, '行里要显示 cipher 绑定状态');
-  assert.match(render[0], /shop\.tokenExpiresAt/, '行里要显示令牌到期');
-  assert.match(render[0], /shop\.region/, '行里要显示店铺所在国家（不留 regionGroup 的 ROW）');
-  assert.match(render[0], /shop\.shopId/, '行里要显示店铺 ID');
 }
 
 function testBackendSendsRegionGroupPerShop() {
@@ -126,54 +113,55 @@ function testBackendSendsRegionGroupPerShop() {
 // ---------------------------------------------------------------------------
 
 function testTokenStateIsHonest() {
-  const render = ui.match(/function renderTiktokShops\([\s\S]*?\n  \}/);
-  assert.ok(render, '找不到 renderTiktokShops');
-  // 令牌刷不动 → 说失效，不能显示成已授权。
-  // ★ 只查「代码里出现过 refreshError」不够 ——
-  //   把判定写成 `const broken = false` 的话，那个词照样在代码里，
-  //   但失效的店会被显示成已授权。所以要查**判定表达式本身**。
+  const status = ui.match(/function tkStatusOf\(kind, item, meta\)[\s\S]*?\n  \}/);
+  assert.ok(status, '找不到 tkStatusOf');
+  // 刷新错误指向撤销 / 401 / 不在授权列表 → 判红「已过期/平台撤销」，不能显示成已授权
   assert.match(
-    render[0],
-    /const broken = Boolean\(shop\.refreshError\)/,
-    '「令牌失效」这个判定必须真的看 refreshError —— 否则失效的店会被显示成已授权',
+    status[0],
+    /const revoked = \/revoke\|unauthor\|invalid\|expired\|401\|not\\s\*found\|无权限\/i\.test\(refreshError\)/,
+    '令牌失效判定必须真的看 refreshError',
   );
-  assert.match(render[0], /shop\.refreshError/, '要看刷新错误');
-  assert.match(render[0], /tiktokAuthorizationExpired/, '令牌失效要有自己的说法');
-  assert.match(render[0], /tiktokAuthorized/, '正常时显示已授权');
-  // 没接入就说没接入 —— 不能给一张编出来的空表。
-  assert.match(render[0], /tiktokNoShops/, '没有店铺时要说明为什么');
-  assert.match(render[0], /if \(!list\.length\)/, '空列表要走单独的一支');
+  assert.match(status[0], /if \(revoked\) return \{ tone: 'error', label: '已过期\/平台撤销'/, '撤销类错误必须判红');
+  assert.match(status[0], /if \(refreshError\) return \{ tone: 'orange', label: '刷新失败'/, '非撤销类刷新失败判橙');
+  assert.match(status[0], /checkResult === '调用报错403' \|\| checkResult === '其他异常'/, '连通异常判橙');
+  assert.match(status[0], /label: '正常已授权'/, '正常时显示正常已授权');
+  // 未检测不能编造成功
+  const checkText = ui.match(/function tkCheckText\(meta\)[\s\S]*?\n  \}/);
+  assert.ok(checkText, '找不到 tkCheckText');
+  assert.match(checkText[0], /checkResult === '未检测'/, '未检测如实显示');
+  assert.match(checkText[0], /未检测<\/span>/, '未检测要有灰色标记');
 }
 
-function testReconnectReusesTheSamePath() {
-  const render = ui.match(/function renderTiktokShops\([\s\S]*?\n  \}/);
-  assert.ok(render, '找不到 renderTiktokShops');
-  assert.match(
-    render[0],
-    /data-tiktok-authorize="1"/,
-    '令牌失效时要有「重新授权」按钮',
-  );
-  // ★ 它必须走「连接店铺」那条路 —— 不复用的话会跳过配置自检，
-  //   读者点了只拿到一个读不懂的错误码。
-  const handler = ui.match(/if \(event\.target\.closest\('\[data-tiktok-authorize\]'\)\)[\s\S]*?\n    \}/);
-  assert.ok(handler, '找不到「重新授权」的处理');
-  assert.match(handler[0], /getElementById\('platformTiktokConnect'\)/, '要复用「连接店铺」按钮');
+function testAutoRenewChipExplainsWhyNotYellow() {
+  const chip = ui.match(/function tkStatusChip\(status\)[\s\S]*?\n  \}/);
+  assert.ok(chip, '找不到 tkStatusChip');
+  assert.match(chip[0], /status\.autoRenew/, '可自动续期的令牌要挂「自动续期」标记');
+  assert.match(chip[0], /自动续期/, '标记文案要写清自动续期');
 }
 
-function testShopTableMergesColumnsAndShowsRenewal() {
-  const render = ui.match(/function renderTiktokShops\([\s\S]*?\n  \}/);
-  assert.ok(render, '找不到 renderTiktokShops');
-  // 状态列把「已授权」与「cipher 绑定」合在一颗徽标里，不再单占一列。
-  assert.match(render[0], /t\('tiktokCipherBound'\)/, '状态列要显示 cipher 已绑定');
-  assert.match(render[0], /t\('tiktokCipherMissing'\)/, '未绑定时要说明');
-  assert.match(render[0], /t\('tokenAutoRenew'/, '令牌到期要说明是访问令牌自动续期，而不是授权失效');
-  assert.match(render[0], /t\('updatedAtLabel'/, '要显示最近更新时间');
-  // 长 ID 配复制按钮；国旗按国家码生成。
-  assert.match(render[0], /data-copy-value=/, '店铺 ID 要有复制按钮');
-  assert.match(ui, /function countryFlag\(/, '国家码要画成国旗');
-  assert.match(ui, /0x1f1e6/, '国旗由区域指示符生成，不靠外部图片');
-  // 表头不得再单独出现 cipher 列。
-  assert.doesNotMatch(render[0], /tiktokColCipher/, 'cipher 不再单独占一列');
+// ---------------------------------------------------------------------------
+// 4. 统一入口
+// ---------------------------------------------------------------------------
+
+function testReauthAndActionsReuseUnifiedEntries() {
+  const actions = ui.match(/function tkActionButtons\(kind, id\)[\s\S]*?\n  \}/);
+  assert.ok(actions, '找不到 tkActionButtons');
+  assert.match(actions[0], /const reauthKind = kind === 'shop' \? 'shop'/, '店铺重新授权映射到 shop');
+  assert.match(actions[0], /data-business-reauth="\$\{reauthKind\}"/, '重新授权走统一 data-business-reauth');
+  assert.match(actions[0], /data-tk-check/, '连通检测入口');
+  assert.match(actions[0], /data-tk-refresh/, '刷新入口');
+  assert.match(actions[0], /data-tk-logs/, '查看日志入口');
+  assert.match(actions[0], /isTikTokAdmin\(\) \? .*data-tk-remark/, '备注按钮仅管理员显示');
+  assert.match(actions[0], /isTikTokAdmin\(\) \? .*data-tk-unbind/, '解绑按钮仅管理员显示');
+  // 统一处理：data-business-reauth=shop → 点 platformTiktokConnect（复用配置自检）
+  const handler = ui.match(/const bizReauth = event\.target\.closest\('\[data-business-reauth\]'\)[\s\S]*?\n    \}/);
+  assert.ok(handler, '找不到 data-business-reauth 处理');
+  assert.match(handler[0], /reauthKey === 'shop' \? 'platformTiktokConnect'/, 'shop 重新授权复用「连接店铺」');
+  assert.match(handler[0], /if \(target\) target\.click\(\)/, '最终触发连接按钮');
+  // 页面级「连接 TikTok 店铺」按钮仍复用同一条路
+  const authorizeHandler = ui.match(/if \(event\.target\.closest\('\[data-tiktok-authorize\]'\)\)[\s\S]*?\n    \}/);
+  assert.ok(authorizeHandler, '找不到 data-tiktok-authorize 处理');
+  assert.match(authorizeHandler[0], /getElementById\('platformTiktokConnect'\)/, '要复用「连接店铺」按钮');
 }
 
 // ---------------------------------------------------------------------------
@@ -181,15 +169,15 @@ function testShopTableMergesColumnsAndShowsRenewal() {
 // ---------------------------------------------------------------------------
 
 const tests = [
-  ['TikTok 页签有店铺目录区', testTiktokTabHasShopDirectory],
-  ['目录复用 Shopee 的样式', testShopDirectoryUsesSameStylesAsShopee],
-  ['列宽有自己的一份', testColumnsHaveTheirOwnWidths],
+  ['底部重复区块已删除', testDuplicateBottomBlockRemoved],
+  ['店铺台账只渲染一份', testSingleLedgerRenderedOnce],
+  ['店铺级属性在行里', testLedgerRowCarriesShopLevelAttributes],
+  ['台账状态与操作走统一入口', testLedgerHasUnifiedStatesAndActions],
   ['应用级卡片只说整体', testAppCardOnlyShowsOverallState],
-  ['店铺级属性在行里', testShopRowCarriesShopLevelAttributes],
   ['后端每家店带区域组', testBackendSendsRegionGroupPerShop],
   ['令牌状态说实话', testTokenStateIsHonest],
-  ['重新授权走同一条路', testReconnectReusesTheSamePath],
-  ['合并列并说明续期', testShopTableMergesColumnsAndShowsRenewal],
+  ['自动续期标记说明不误报黄', testAutoRenewChipExplainsWhyNotYellow],
+  ['重新授权与操作统一入口', testReauthAndActionsReuseUnifiedEntries],
 ];
 
 async function main() {

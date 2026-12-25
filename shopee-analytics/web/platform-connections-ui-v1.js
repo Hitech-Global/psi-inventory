@@ -1541,15 +1541,6 @@ const TEXT = {
             </section>
             </div>
 
-            <!-- ★★★ 已接入的 TikTok 店铺 —— 和 Shopee 那一栏是同一种格式：
-                 一家店一行，看得到它是谁、绑没绑上 cipher、令牌到哪天、
-                 现在是什么状态、点哪里能重新授权。
-                 ★ 以前这里只有一个空的 ul（写着「暂无店铺」），
-                   而「区域组 / 卖家类型 / cipher 绑定」这三项是**每家店**的属性，
-                   却挂在**应用级**卡片上显示 —— 显示成「（无）」会让人以为没配好，
-                   其实是那张空列表里根本没东西可显示。
-                   → 属性挪到每家店那一行去，应用级卡片只留整体状态。 -->
-            <div class="apps" id="platformTiktokApps"></div>
           </div>
           <p class="connect-note" id="platformConnectionsNote"></p>
         </div>
@@ -1849,16 +1840,6 @@ const TEXT = {
     </div>`;
   }
 
-  /** 底部汇总表的紧凑按钮组：连通检测 + 查看日志（管理员另加备注）。 */
-  function tkCompactButtons(kind, id) {
-    const key = esc(String(id == null ? '' : id));
-    return `<div class="tk-ledger-actions">
-      <button type="button" class="tk-mini-btn" data-tk-check="${esc(kind)}" data-tk-id="${key}">连通检测</button>
-      <button type="button" class="tk-mini-btn" data-tk-logs="${esc(kind)}" data-tk-id="${key}">查看日志</button>
-      ${isTikTokAdmin() ? `<button type="button" class="tk-mini-btn" data-tk-remark="${esc(kind)}" data-tk-id="${key}">备注</button>` : ''}
-    </div>`;
-  }
-
   function showTikTokToast(message, tone) {
     const node = document.getElementById('tiktokToast');
     if (!node) return;
@@ -1989,7 +1970,7 @@ const TEXT = {
         </td>
         <td class="tk-col-site">${siteText}</td>
         <td class="tk-col-token"><code class="tk-masked" title="访问令牌已脱敏：页面不展示明文，仅展示 ****">********</code></td>
-        <td class="tk-col-expires">${shop.tokenExpiresAt ? esc(formatDay(shop.tokenExpiresAt)) : '—'}</td>
+        <td class="tk-col-expires">${shop.tokenExpiresAt ? esc(formatDay(shop.tokenExpiresAt)) : '—'}${shop.updatedAt ? `<div class="tk-sub">${esc(t('updatedAtLabel', { date: formatDay(shop.updatedAt) }))}</div>` : ''}</td>
         <td class="tk-col-check">${tkCheckText(meta)}<div class="tk-state-line">${tkStatusChip(status)}</div></td>
         <td class="tk-col-remark">${esc(meta.remark || '—')}</td>
         <td class="tk-col-action">${tkActionButtons('shop', shop.shopId)}</td>
@@ -2012,145 +1993,10 @@ const TEXT = {
       </div>`;
   }
 
-  /** 底部汇总表按凭证类型切到广告 / 达人时的简表（店铺类型仍走 renderTiktokShops）。 */
-  function renderTikTokBusinessTable(kind, items) {
-    const host = document.getElementById('platformTiktokApps');
-    if (!host) return;
-    const list = Array.isArray(items) ? items : [];
-    const title = kind === 'advertiser' ? '已接入的广告 BC 账户' : '已接入的自有达人账号'
-    const sub = kind === 'advertiser' ? '异常置顶（红 > 橙 > 黄 > 绿）；令牌显示长期有效的账户不编造过期日。' : '异常置顶（红 > 橙 > 黄 > 绿）；权限不全（橙色）的账号在下游看板无法采集数据。';
-    if (!list.length) {
-      host.innerHTML = `<div class="apps-head"><h3>${esc(title)}</h3></div><p class="apps-empty">当前筛选条件下没有记录。</p>`;
-      return;
-    }
-    const rows = list.map(item => {
-      const id = tkIdOf(kind, item);
-      const meta = tkMetaOf(kind, id) || {};
-      const status = tkStatusFor(kind, item);
-      const expires = kind === 'advertiser'
-        ? (item.expiresAt ? esc(formatDay(item.expiresAt)) : '长期有效')
-        : (item.expiresAt ? esc(formatDay(item.expiresAt)) : '—');
-      const name = kind === 'advertiser'
-        ? [item.name || item.advertiserId || '', item.country || ''].filter(Boolean).join(' · ')
-        : [item.displayName || item.openId || '', Array.isArray(item.missingScopes) && item.missingScopes.length ? '权限不全' : ''].filter(Boolean).join(' · ');
-      const site = kind === 'advertiser' ? `${countryFlag(item.country)} ${esc(item.country || '—')}` : `—`;
-      return `<tr>
-        <td><code class="apps-id">${esc(id)}</code> ${copyButtonHtml(id)}<div class="tk-sub">${esc(name)}</div></td>
-        <td>${site}</td>
-        <td>${expires}</td>
-        <td>${tkStatusChip(status)}<div class="tk-sub">${tkCheckText(meta)}</div></td>
-        <td>${esc(meta.remark || '—')}</td>
-        <td>${tkCompactButtons(kind, id)}</td>
-      </tr>`;
-    }).join('');
-    host.innerHTML = `<div class="apps-head"><h3>${esc(title)}</h3><p>${esc(sub)}</p></div>
-      <div class="apps-table-wrap">
-        <table class="tk-ledger-table tk-business-ledger">
-          <thead><tr>
-            <th scope="col">账户 ID / 名称</th><th scope="col">站点</th><th scope="col">令牌到期时间</th>
-            <th scope="col">状态 / 连通检测结果</th><th scope="col">备注</th><th scope="col">操作</th>
-          </tr></thead>
-          <tbody>${rows}</tbody>
-        </table>
-      </div>`;
-  }
-
-  /** 一次重画整个 TikTok 台账：统计卡 / 区块1 单店列表 / 底部汇总表（按筛选与凭证类型）。 */
+  /** 一次重画整个 TikTok 台账：顶部统计卡 + TikTok Shop 卡片内的单店台账列表。 */
   function renderTiktokLedger() {
     renderTiktokKpis();
-    const shops = tkFilter('shop', TK.shopRows);
-    const advertisers = tkFilter('advertiser', TK.adRows);
-    const accounts = tkFilter('account', TK.accountRows);
-    renderTiktokShopList(shops);
-    if (TK.kind === 'advertiser') renderTikTokBusinessTable('advertiser', advertisers);
-    else if (TK.kind === 'account') renderTikTokBusinessTable('account', accounts);
-    else renderTiktokShops(shops);
-  }
-
-  /**
-   * 已接入的 TikTok 店铺 —— 一家店一行。
-   *
-   * ★ 格式跟 Shopee 那一栏的应用表一致（同一套 class、同一套列的排法），
-   *   所以两个页签读起来是一套东西，不用重新学。
-   * ★ 卖家类型、cipher 绑定、令牌到期、连通状态、备注都在行里；
-   *   异常行置顶（红 > 橙 > 黄 > 绿）；每行带连通检测 / 查看日志。
-   */
-  function renderTiktokShops(shops) {
-    const host = document.getElementById('platformTiktokApps');
-    if (!host) return;
-    const list = Array.isArray(shops) ? shops : [];
-    if (!list.length) {
-      host.innerHTML = `<div class="apps-head"><h3>${esc(t('tiktokShopsTitle'))}</h3></div>`
-        + `<p class="apps-empty">${esc(TK.site || TK.status || TK.kw ? '当前筛选条件下没有 TikTok 店铺' : t('tiktokNoShops'))}</p>`;
-      return;
-    }
-    const ordered = list.slice().sort((a, b) => tkStatusFor('shop', b).rank - tkStatusFor('shop', a).rank);
-    const rows = ordered.map(shop => {
-      const broken = Boolean(shop.refreshError);
-      const meta = tkMetaOf('shop', shop.shopId) || {};
-      const computed = tkStatusFor('shop', shop);
-      const binding = shop.cipherBound ? t('tiktokCipherBound') : t('tiktokCipherMissing');
-      // 已授权与 cipher 绑定合并到一列；令牌失效 / 连通异常用统一状态色标，不把失效显示成已授权。
-        // 已授权与 cipher 绑定合并到一列；可自动续期的 ≤30 天令牌走绿色 +「自动续期」标记，不误报黄警。
-      const state = computed.tone === 'ready'
-        ? `${stateBadge(`${t('tiktokAuthorized')} · ${binding}`, 'ready')}${computed.autoRenew
-          ? '<span class="tk-renew" title="令牌由 refresh_token 自动续期：到期前系统会自动刷新，不需要人工重新授权">自动续期</span>' : ''}`
-        : stateBadge(broken ? t('tiktokAuthorizationExpired') : computed.label, computed.tone);
-      const tokenLines = [];
-      if (shop.tokenExpiresAt && !broken) {
-        tokenLines.push(`<span class="apps-token-main">${esc(t('tokenAutoRenew', { date: formatDay(shop.tokenExpiresAt) }))}</span>`);
-      }
-      if (broken) tokenLines.push(`<span class="apps-token-err">${esc(t('tiktokAuthorizationExpired'))}</span>`);
-      if (shop.updatedAt) {
-        tokenLines.push(`<span class="apps-token-sub">${esc(t('updatedAtLabel', { date: formatDay(shop.updatedAt) }))}</span>`);
-      }
-      if (broken) tokenLines.push(`<span class="apps-token-err">${esc(String(shop.refreshError).slice(0, 60))}</span>`);
-      const tokenCell = tokenLines.length ? tokenLines.join('') : '—';
-      const flag = countryFlag(shop.region);
-      const country = shop.region
-        ? (window.CountryNames ? window.CountryNames.countryLabel(shop.region) : shop.region)
-        : '';
-      const metaLine = [country, shop.sellerType || '', shop.regionGroup && shop.regionGroup !== 'ROW' ? shop.regionGroup : '']
-        .filter(Boolean).join(' · ');
-      const action = broken
-        ? `<button type="button" class="apps-connect" data-tiktok-authorize="1">${esc(t('reconnect'))}</button>`
-        : '';
-      const cipherCopy = shop.shopId && shop.cipherBound && isTikTokAdmin()
-        ? `<button type="button" class="apps-copy" data-tk-cipher="${esc(shop.shopId)}" title="复制完整 Cipher（仅管理员，操作写入日志）">复制Cipher</button>`
-        : '';
-      return `<tr>
-        <td class="apps-col-shop">
-          <div class="apps-shop-id-row">
-            <code class="apps-id">${flag ? `<span class="apps-flag" aria-hidden="true">${flag}</span>` : ''}${esc(shop.shopId || '')}</code>
-            ${shop.shopId ? `<button type="button" class="apps-copy" data-copy-value="${esc(shop.shopId)}">${esc(t('copyId'))}</button>` : ''}
-            ${cipherCopy}
-          </div>
-          ${metaLine ? `<small>${esc(metaLine)}</small>` : ''}
-        </td>
-        <td class="apps-col-seller">${esc(shop.sellerType || '—')}</td>
-        <td class="apps-col-expires apps-token-cell">${tokenCell}</td>
-        <td class="apps-col-state">${state}<div class="tk-sub">${tkCheckText(meta)}</div></td>
-        <td class="apps-col-note tk-remark-cell">${esc(meta.remark || '—')}</td>
-        <td class="apps-col-action">${action}${tkCompactButtons('shop', shop.shopId)}</td>
-      </tr>`;
-    }).join('');
-    host.innerHTML = `<div class="apps-head">
-        <h3>${esc(t('tiktokShopsTitle'))}</h3>
-        <p>${esc(t('tiktokShopsSub'))}</p>
-      </div>
-      <div class="apps-table-wrap">
-        <table class="apps-table tiktok-apps-table">
-          <thead><tr>
-            <th scope="col" class="apps-col-shop">${esc(t('tiktokColShop'))}</th>
-            <th scope="col" class="apps-col-seller">${esc(t('tiktokColSellerType'))}</th>
-            <th scope="col" class="apps-col-expires">${esc(t('tiktokColExpires'))}</th>
-            <th scope="col" class="apps-col-state">${esc(t('tiktokColState'))}</th>
-            <th scope="col" class="apps-col-note">备注</th>
-            <th scope="col" class="apps-col-action">${esc(t('colAction'))}</th>
-          </tr></thead>
-          <tbody>${rows}</tbody>
-        </table>
-      </div>`;
+    renderTiktokShopList(tkFilter('shop', TK.shopRows));
   }
 
   // 后台异步补名称：首次缺名称时最多补拉一次，避免循环刷新。
@@ -2183,7 +2029,7 @@ const TEXT = {
     })().catch(error => {
       setState(state, 'error', t('error'));
       // ★ 店铺表可能已经是上次读到的真实绑定；状态失败时保留它。
-      const shopHost = document.getElementById('platformTiktokApps');
+      const shopHost = document.getElementById('platformTiktokShopList');
       if (!shopHost || !shopHost.querySelector('table')) {
         renderRows(document.getElementById('platformTiktokDetail'), [[t('token'), error.message]]);
       }
