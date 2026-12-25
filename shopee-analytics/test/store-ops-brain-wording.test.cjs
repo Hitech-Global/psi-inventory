@@ -96,7 +96,7 @@ assert(ui.includes('Invalid redirect url domain'), 'and what happens if the path
 // ★ 八个框都是同一个域名 ——
 //   每行都写一遍是八份噪音。
 assert(ui.includes('function renderCallbackDomain()'), 'it is written once');
-assert(ui.includes('id="platformAppsCallbackDomain"'), 'and shown once');
+assert(!ui.includes('id="platformAppsCallbackDomain"'), 'the callback domain block is removed from the page');
 
 // ── 说明不能跟旁边打架 ──
 const code = ui.split('\n').filter(line => !/^\s*(\/\/|\*)/.test(line)).join('\n');

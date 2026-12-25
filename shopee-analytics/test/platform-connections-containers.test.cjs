@@ -40,12 +40,13 @@ const test = () => {
   for (const id of [
     'platformAppsFilter',
     'platformAppsGroups',
-    'platformAppsCallbackDomain',
-    'platformAppsNote',
-    'platformRedirectNote',
   ]) {
     assert(shell.includes(id),
       `the ${id} container is wiped away — whatever the feature behind it does, it does nothing`);
+  }
+  // 应用目录 / 回调域名 / 说明已按用户要求从页面移除。
+  for (const id of ['platformAppsCallbackDomain', 'platformAppsNote', 'platformRedirectNote']) {
+    assert(!shell.includes(id), `the ${id} block should no longer be rendered`);
   }
 
   // ★ 装载数据的那个函数不能自己重建整个区块 ——

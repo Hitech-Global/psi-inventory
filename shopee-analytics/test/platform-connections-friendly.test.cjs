@@ -66,16 +66,10 @@ const test = () => {
   assert(connectRule.slice(0, 200).includes('background:#fff'),
     'the row connect action must be a secondary button, not another filled primary');
 
-  // ── 高级信息折叠组 ────────────────────────────────────────────
-  assert(source.includes('<details class="apps-advanced" id="platformAdvanced">'),
-    'the advanced section is missing');
-  assert(source.includes('advancedTitle'), 'the advanced section has no title');
-  assert(styles.includes('.apps-advanced-head{'), 'the advanced section is not styled');
-  // 目录 / 回调域名 / 两条提示仍在高级信息里面。
-  const advancedAt = source.indexOf('id="platformAdvanced"');
-  const advancedBlock = source.slice(advancedAt, source.indexOf('</details>`;', advancedAt));
+  // ── 高级信息折叠组已按用户要求移除 ────────────────────────────
+  assert(!source.includes('id="platformAdvanced"'), 'the advanced section must be removed');
   for (const id of ['platformAppsCatalogue', 'platformAppsCallbackDomain', 'platformAppsNote', 'platformRedirectNote']) {
-    assert(advancedBlock.includes(id), `${id} must live inside the advanced section`);
+    assert(!source.includes(`id="${id}"`), `${id} must no longer be mounted on the page`);
   }
 
   // ── 刷新有回音 ────────────────────────────────────────────────

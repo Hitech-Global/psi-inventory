@@ -336,7 +336,7 @@ const TEXT = {
       //   以前这里写的是 ADS / STORE_OPS / ERP / BRAND_PORTAL，
       //   那是系统内部的角色代号，读者在后台 App List 上找不到。
       credentialReady: '已配置 · 8 种应用',
-      shopeeNote: '上面显示的是整体可用性；ERP 与 Brand Portal 要按店铺逐个授权，在下面「按店铺授权」那一栏里做（默认收起，展开即可）。',
+      shopeeNote: '上面显示的是整体可用性；ERP 与 Brand Portal 要按店铺逐个授权，在主表对应店铺的「连接」按钮里做。',
       tiktokNote: 'TikTok 的 auth_code 30 分钟内有效且只能用一次，兑换后会自动建立「店铺 ID + cipher」台账 —— cipher 是调用店铺级接口的必要凭据。',
       empty: '暂无店铺',
       noMatch: '没有符合条件的连接 —— 换个筛选，或清空搜索。',
@@ -595,7 +595,7 @@ const TEXT = {
       none: '(none)',
       notConfigured: 'The credentials for this platform have not been configured on the server.',
       credentialReady: 'Configured · 8 applications',
-      shopeeNote: 'The ERP and Brand Portal on the Shopee side are authorized shop by shop, from the shop connections panel; what is shown here is whether the side is available at all.',
+      shopeeNote: 'The ERP and Brand Portal on the Shopee side are authorized shop by shop, from the Connect button on each shop row in the table above; what is shown here is whether the side is available at all.',
       tiktokNote: "TikTok's auth_code is good for thirty minutes and can be used once; redeeming it establishes the shop and cipher ledger — the cipher is what the shop-level calls need.",
       empty: 'No shops',
       noMatch: 'Nothing matches this filter — clear the search or pick another filter.',
@@ -820,7 +820,7 @@ const TEXT = {
       none: "(nenhum)",
       notConfigured: "Credenciais não configuradas",
       credentialReady: "Configurado · 8 aplicativos",
-      shopeeNote: "Acima aparece a disponibilidade geral; o ERP e o Brand Portal precisam ser autorizados loja a loja na seção «Autorizar por loja» abaixo (recolhida por padrão, basta expandir).",
+      shopeeNote: "Acima aparece a disponibilidade geral; o ERP e o Brand Portal precisam ser autorizados loja a loja pelo botão «Conectar» de cada loja na tabela acima.",
       tiktokNote: "O auth_code do TikTok vale por 30 minutos e só pode ser usado uma vez; ao trocá-lo, cria-se automaticamente o registro «ID da loja + cipher» — o cipher é obrigatório para chamar as APIs da loja.",
       empty: "Nenhuma loja",
       noMatch: "Nenhuma conexão corresponde ao filtro — tente outro filtro ou limpe a busca.",
@@ -1029,7 +1029,7 @@ const TEXT = {
       none: "(ninguno)",
       notConfigured: "Credenciales no configuradas",
       credentialReady: "Configurado · 8 aplicaciones",
-      shopeeNote: "Arriba se muestra la disponibilidad general; el ERP y Brand Portal deben autorizarse tienda a tienda en la sección «Autorizar por tienda» de abajo (plegada por defecto, basta con expandirla).",
+      shopeeNote: "Arriba se muestra la disponibilidad general; el ERP y Brand Portal deben autorizarse tienda a tienda desde el botón «Conectar» de cada tienda en la tabla superior.",
       tiktokNote: "El auth_code de TikTok vale 30 minutos y solo puede usarse una vez; al canjearlo se crea automáticamente el registro «ID de tienda + cipher» — el cipher es obligatorio para llamar a las API de la tienda.",
       empty: "Sin tiendas",
       noMatch: "Ninguna conexión coincide con el filtro: prueba otro filtro o borra la búsqueda.",
@@ -1341,51 +1341,15 @@ const TEXT = {
                → 这里只留一个空容器。 -->
           <div class="apps" id="platformShopeeApps"></div>
 
-          <!-- ★★★ 按店铺授权的那一块 ——
-               上面的「其它应用」是**应用级**的（一次授权，所有店）；
-               而 ERP、Brand Portal、视频、直播是**按店铺**授权的
-               （令牌只覆盖授权页里勾选的那些店），
-               两者必须分开 —— 混在一起，读者就找不到该点哪个按钮。
-               ★ 以前这一块在另一个窗口里（店铺接口页），
-                 而那个窗口的入口按钮在 HTML 里不见了，
-                 那个页面的地址又被重定向回首页 ——
-                 于是「新增店铺」和逐店授权的按钮**全部失联**，
-                 而页面上还有五处文案把人指过去。
-               ★ ★ 现在**默认收起** ——
-                 这一块与上面那张表说的是同一批店、同一批连接，
-                 只是多给了「同步到哪天了」这类进度。
-                 两处都摊开，读者要读两遍同样的东西；
-                 而上面那张表才是他要看的那一份。
-                 → 折起来放在下面，要看时点开。 -->
-          <div class="apps-more" id="platformShopMore">
-          <details class="apps shop-by-shop" id="platformShopByShop">
-            <summary class="apps-head">
-              <h3>按店铺授权（ERP · Brand Portal · 视频 · 直播）</h3>
-              <p>这四个要逐个店铺授权：令牌只覆盖授权页里勾选的店铺。上面那张表里也有它们 —— 这里多给的是每家店已同步到哪天、以及授权没走完的原因。</p>
-            </summary>
-            <div id="platformShopByShopBody"><div class="empty">读取中…</div></div>
-          </details>
-          </div>
           </div>
           </section><!-- /#shopeeSubAuth -->
 
           <section class="shopee-subpanel hidden" role="tabpanel" id="shopeeSubOverview" data-shopee-subpanel="overview">
           <!-- ★ 原「ERP 数据 → 数据总览」迁到这里 ——
-               KPI 概览 + 能获取的信息 + 各店现在有的数，
+               能获取的信息 + 各店现在有的数，
                与能力边界、缺数指南同属 Shopee 授权与数据覆盖说明。 -->
           <div class="apps shopee-erp-overview" id="shopeeErpOverview">
-            <div class="panel-head">
-              <div>
-                <h3>ERP 数据概览</h3>
-                <p>Shopee 的 ERP 应用能拿到什么，我们实际拿到了多少 —— 分开放，才能看出缺的是授权还是同步。</p>
-              </div>
-              <div class="panel-head-actions">
-                <span id="shopeeErpRangeNote" class="apps-note"></span>
-                <button class="ghost" id="shopeeErpRefreshBtn" type="button">刷新</button>
-              </div>
-            </div>
             <div id="shopeeErpNotice" class="erp-notice hidden" role="status" aria-live="polite"></div>
-            <section id="erpSummary" class="kpi-grid erp-summary hidden"></section>
 
             <section class="panel">
               <div class="apps-head">
@@ -3117,24 +3081,7 @@ const TEXT = {
           <thead id="platformAppsHead"></thead>
           <tbody id="platformAppsTable"></tbody>
         </table>
-      </div>
-      <details class="apps-advanced" id="platformAdvanced">
-        <summary class="apps-advanced-head">
-          <strong>${esc(t('advancedTitle'))}</strong>
-          <span>${esc(t('advancedNote'))}</span>
-        </summary>
-        <details class="apps-catalogue" id="platformAppsCatalogue" hidden>
-          <summary class="apps-catalogue-head">
-            <strong>${esc(t('catalogueTitle'))}</strong>
-            <span id="platformAppsCatalogueCount"></span>
-            <span class="apps-catalogue-note">${esc(t('catalogueNote'))}</span>
-          </summary>
-          <div class="apps-catalogue-table" id="platformAppsCatalogueTable"></div>
-        </details>
-        <div class="apps-callback-domain hidden" id="platformAppsCallbackDomain"></div>
-        <p class="apps-note-line hidden" id="platformAppsNote"></p>
-        <p class="apps-note-line hidden" id="platformRedirectNote"></p>
-      </details>`;
+      </div>`;
   }
 
   async function loadShopeeApps() {

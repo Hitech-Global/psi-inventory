@@ -33,27 +33,15 @@ const index = read('web/index.html');
 const content = read('web/shop-content-ui-v1.js');
 const health = read('web/shop-health-ui-v1.js');
 
-// ── 逐店授权的那一块要真的在模板里 ──
-assert.ok(panel.includes('id="platformShopByShop"'),
-  'the panel must have a place for the shop-by-shop authorisations');
-assert.ok(panel.includes('id="platformShopByShopBody"'),
-  'and a body to put them in');
-assert.ok(panel.includes('loadShopByShop'),
-  'and it must actually be loaded');
+// ── 逐店授权折叠块已按用户要求移除（主表仍保留逐店连接按钮） ──
+assert.ok(!panel.includes('id="platformShopByShop"'),
+  'the shop-by-shop authorisations block must be removed');
+assert.ok(!panel.includes('id="platformShopByShopBody"'),
+  'and its body must be removed too');
+assert.ok(!panel.includes('id="platformShopMore"'),
+  'and its wrapper must be removed too');
 
-// ── 它读的是店铺接口页那一套渲染器，不重写一遍 ──
-assert.ok(panel.includes('window.ShopeeShopConnections && window.ShopeeShopConnections.renderBody'),
-  'it must reuse the shop-connections renderer — two renderers will drift apart');
-assert.ok(panel.includes("/api/shopee-analytics/shop-connections"),
-  'and it must read them from the same place the other page does');
-
-// ── 那些按钮点了要有反应 ──
-//
-// ★ 这一块的 DOM 是**别人的渲染器**产的，
-//   所以点击得由这个窗口自己接住 ——
-//   不然点了没反应，而读者只会以为自己点错了地方。
-assert.ok(panel.includes('#platformShopByShop [data-connect]'),
-  'the shop-by-shop buttons must be handled — they are produced by another renderer');
+// ── 主表的连接按钮仍要能点到各平台授权端点 ──
 assert.ok(panel.includes('/erp/oauth/start'),
   'and the returns connection must have a door');
 assert.ok(panel.includes('/brand-portal/oauth/start'),
@@ -87,8 +75,8 @@ for (const [name, source] of [['shop-content-ui-v1.js', content], ['shop-health-
 }
 assert.ok(!panel.includes('入口在「店铺接口」页'),
   'the platform card must not point at a page that no longer exists');
-assert.ok(panel.includes('按店铺授权'),
-  'and it must point at the section that does exist');
+assert.ok(!panel.includes('在下面「按店铺授权」那一栏里做'),
+  'the Shopee note must not point at the removed section');
 
 // ── 用户看得见的文案不许带 markdown ──
 //

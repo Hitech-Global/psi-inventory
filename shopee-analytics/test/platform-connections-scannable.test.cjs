@@ -54,8 +54,8 @@ const test = () => {
   //   「说明 / 授权状态 / 连接」三列被推出了屏幕。
   assert(source.includes('function renderApplicationCatalogue('),
     'there must be a place where each application is written once');
-  assert(source.includes('id="platformAppsCatalogue"'),
-    'and it must have a container on the page');
+  assert(!source.includes('id="platformAppsCatalogue"'),
+    'the application catalogue container has been removed from the page');
   // 它们确实在目录里。
   const catalogue = source.slice(source.indexOf('function renderApplicationCatalogue('));
   assert(catalogue.includes('applicationCategoriesByBackend[connection.backend]'),
@@ -157,15 +157,11 @@ const test = () => {
   assert(styles.includes('.apps-shop-head-row>td{'),
     'the heading row must be styled apart from the application rows');
 
-  // ── 「按店铺授权」与「新增店铺」折起来 ───────────────────────
-  //
-  // ★ 它们与上面那张表说的是同一批店、同一批连接 ——
-  //   两处都摊开，读者要读两遍同样的东西；
-  //   而加店是低频的事，不该占着首屏。
-  assert(source.includes('<details class="apps shop-by-shop"'),
-    'the shop-by-shop authorisations must be folded away');
+  // ── 「按店铺授权」已删除，「新增店铺」保持折叠 ─────────────────
+  assert(!source.includes('<details class="apps shop-by-shop"'),
+    'the shop-by-shop authorisations block must be removed');
   assert(source.includes('<details class="apps shop-add"'),
-    'and so must adding a shop');
+    'adding a shop must stay folded away');
 
   // ── 窗口里不该有两个「刷新状态」 ─────────────────────────────
   //
