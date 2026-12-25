@@ -2588,6 +2588,16 @@ class ProductManagementRepository {
     const size = Math.max(1, Math.min(Number(pageSize) || 20, 100));
     const currentPage = Math.max(1, Number(page) || 1);
     const offset = (currentPage - 1) * size;
+    // 按商品链接分页，确保展开某一链接时能看到它的全部 SKU，不会被 SKU 分页截断。
+    const itemGroups = new Map();
+    for (const row of filtered) {
+      const key = `${row.shopId}:${row.itemId}`;
+      if (!itemGroups.has(key)) itemGroups.set(key, []);
+      itemGroups.get(key).push(row);
+    }
+    const groups = Array.from(itemGroups.values());
+    const pageGroups = groups.slice(offset, offset + size);
+    const pageRows = pageGroups.flat();
     const uniqueItems = new Set(skuRows.map(row => `${row.shopId}:${row.itemId}`));
     const summary = {
       itemCount: uniqueItems.size,
@@ -2600,11 +2610,14 @@ class ProductManagementRepository {
     };
     const categories = [...new Map(data.rows.filter(row => row.categoryId).map(row => [String(row.categoryId), { id: row.categoryId, name: row.categoryName || String(row.categoryId) }])).values()];
     return {
-      rows: filtered.slice(offset, offset + size),
-      total: filtered.length,
+      rows: pageRows,
+      total: groups.length,
+      skuTotal: filtered.length,
       page: currentPage,
       pageSize: size,
-      itemCount: data.rows.length,
+      itemCount: groups.length,
+      pageItemCount: pageGroups.length,
+      pageSkuCount: pageRows.length,
       summary,
       categories,
       risks: riskResult.rows,
