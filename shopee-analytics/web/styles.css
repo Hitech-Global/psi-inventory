@@ -4809,6 +4809,34 @@ section[id^="view-tiktok"] .kpi-grid{grid-template-columns:repeat(auto-fit,minma
 /* TikTok 面板内的提示与汇总卡统一留白（与 Shopee 健康 / 漏斗面板同节奏） */
 section[id^="view-tiktok"] .panel > .kpi-grid{margin:12px 14px 10px}
 section[id^="view-tiktok"] .panel > .tiktok-notice-wrap{margin:12px 14px}
+/* 7) 同步新鲜度条：全局显示当前 TikTok 店铺的数据覆盖与截止日期 */
+.tk-freshness-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;margin:0 2px 12px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font-size:11.5px;color:var(--ink-2)}
+.tk-freshness-bar .tk-fresh-title{font-weight:600;color:var(--ink)}
+.tk-freshness-bar .tk-fresh-item{display:inline-flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums}
+.tk-freshness-bar .tk-fresh-badge{display:inline-flex;align-items:center;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:600;background:#ecfdf3;color:#027a48}
+.tk-freshness-bar .tk-fresh-badge.warn{background:#fffaeb;color:#b54708}
+.tk-freshness-bar .tk-fresh-badge.stale{background:#fef3f2;color:#b42318}
+.tk-freshness-bar .tk-fresh-help{margin-left:auto;font-size:10.5px;color:var(--ink-3)}
+/* 8) 口径说明折叠：长说明默认收起，点击展开 */
+.tk-caliber-note{margin:2px 0 0;font-size:11.5px;color:var(--ink-2)}
+.tk-caliber-note summary{cursor:pointer;list-style:none;display:inline-flex;align-items:center;gap:4px;color:#475467;font-weight:550}
+.tk-caliber-note summary::-webkit-details-marker{display:none}
+.tk-caliber-note summary::before{content:'▸';font-size:10px;transition:transform .15s ease}
+.tk-caliber-note[open] summary::before{transform:rotate(90deg)}
+.tk-caliber-note p{margin:5px 0 0;line-height:1.55;color:var(--ink-2)}
+/* 9) 表格加载骨架 / 失败重试 */
+.tk-table-state{padding:18px 14px;text-align:center;color:var(--ink-2);font-size:12px}
+.tk-table-state .tk-skeleton-line{height:10px;margin:0 auto 8px;border-radius:6px;background:linear-gradient(90deg,var(--surface-subtle) 25%,var(--line-soft) 50%,var(--surface-subtle) 75%);background-size:200% 100%;animation:tk-skeleton 1.2s linear infinite;max-width:420px}
+.tk-table-state .tk-skeleton-line:nth-child(2){max-width:300px}
+.tk-table-state .tk-skeleton-line:nth-child(3){max-width:360px}
+@keyframes tk-skeleton{0%{background-position:200% 0}100%{background-position:-200% 0}}
+.tk-table-state.error{color:#b42318}
+.tk-table-state .tk-retry-btn{margin-top:8px}
+/* 10) 授权异常内联重新授权入口 */
+.tiktok-notice .tk-reauth-inline{margin-top:6px;display:inline-flex;align-items:center;gap:6px}
+.tiktok-notice .tk-reauth-btn{height:26px;padding:0 10px;border-radius:7px;font-size:11.5px}
+/* 11) 金额显示条紧凑化：保留每页挂载（FxUi 契约），降低垂直占用 */
+section[id^="view-tiktok"] .fx-mode-bar{margin-bottom:10px;padding:6px 10px}
 
 /* ── 订单地区分布：左右排列 · 简洁紧凑苹果风 ─────────────────
    左地图 + 右榜单并列；右侧榜单以紧凑列表呈现（保留原 8 列 DOM，

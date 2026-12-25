@@ -2397,5 +2397,103 @@
     URL.revokeObjectURL(url);
   }
 
-  window.TikTokUI = { render, renderDiagnosis, renderAds, renderAdsDiagnosis, renderAdsDetails, renderHealth, renderCreators, renderLive, renderFunnel, exportCsv, exportFunnelCsv, renderOrders, exportOrdersCsv, openTikTokOrderDetail, renderProductCatalog, applyProductCatalogFilter, exportProductCatalogCsv };
+  // ── 通用 CSV 导出与表格状态（按屏幕可见内容导出，不重算任何口径）────────
+  function cellText(el) {
+    return String((el && el.textContent) || '').replace(/\s+/g, ' ').trim();
+  }
+  function csvLine(cells) {
+    return cells.map(cell => `"${String(cell ?? '').replaceAll('"', '""')}"`).join(',');
+  }
+  function downloadCsv(filename, lines) {
+    const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  }
+  function dateStamp() {
+    return formatDate(new Date().toISOString());
+  }
+  function exportDomTable(headId, bodyId, filename) {
+    const headRows = Array.from(document.querySelectorAll(`#${headId} tr`))
+      .map(tr => Array.from(tr.querySelectorAll('th,td')).map(cellText));
+    const bodyRows = Array.from(document.querySelectorAll(`#${bodyId} tr`))
+      .filter(tr => !tr.querySelector('td.empty') && !tr.querySelector('.tk-table-state'))
+      .map(tr => Array.from(tr.querySelectorAll('th,td')).map(cellText));
+    if (!bodyRows.length) return false;
+    const lines = headRows.length ? headRows.map(csvLine) : [];
+    for (const row of bodyRows) lines.push(csvLine(row));
+    downloadCsv(filename, lines);
+    return true;
+  }
+  function exportDomSignals(hostIds, filename) {
+    const rows = [['类型', '归类', '标题', '说明', '落地动作']];
+    for (const id of hostIds) {
+      const host = document.querySelector('#' + id);
+      if (!host) continue;
+      for (const article of host.querySelectorAll('.tiktok-signal')) {
+        rows.push([
+          cellText(article.querySelector('.tiktok-signal-kind')),
+          /ai-suggestion/.test(article.className) ? 'AI 推测建议' : '数据事实',
+          cellText(article.querySelector('.tiktok-signal-title, header h3, header h4, header strong')),
+          cellText(article.querySelector('.tiktok-signal-detail')),
+          cellText(article.querySelector('.tiktok-signal-action')),
+        ]);
+      }
+    }
+    if (rows.length <= 1) return false;
+    downloadCsv(filename, rows.map(csvLine));
+    return true;
+  }
+  function exportDomTables(containerId, filename) {
+    const host = document.querySelector('#' + containerId);
+    if (!host) return false;
+    const tables = Array.from(host.querySelectorAll('table'));
+    if (!tables.length) return false;
+    const lines = [];
+    for (const table of tables) {
+      const caption = cellText(table.closest('.panel')?.querySelector('h3,h4,.tiktok-ads-sub'));
+      if (caption) lines.push(csvLine([caption]));
+      for (const tr of table.querySelectorAll('tr')) {
+        const cells = Array.from(tr.querySelectorAll('th,td')).map(cellText);
+        if (cells.length) lines.push(csvLine(cells));
+      }
+      lines.push('');
+    }
+    downloadCsv(filename, lines);
+    return true;
+  }
+  function setTableState(tbodyId, kind, message, retry) {
+    const host = document.querySelector('#' + tbodyId);
+    if (!host) return;
+    if (kind === 'loading') {
+      host.innerHTML = '<tr><td class="tk-table-state" colspan="20">'
+        + '<div class="tk-skeleton-line"></div><div class="tk-skeleton-line"></div><div class="tk-skeleton-line"></div>'
+        + `<div>${escapeHtml(message || '读取中…')}</div></td></tr>`;
+    } else if (kind === 'error') {
+      host.innerHTML = `<tr><td class="tk-table-state error" colspan="20"><div>${escapeHtml(message || '读取失败。')}</div>`
+        + (typeof retry === 'function' ? '<button class="ghost tk-retry-btn" type="button">重试</button>' : '')
+        + '</td></tr>';
+      if (typeof retry === 'function') {
+        const btn = host.querySelector('.tk-retry-btn');
+        if (btn) btn.addEventListener('click', retry);
+      }
+    } else {
+      host.innerHTML = `<tr><td class="empty" colspan="20">${escapeHtml(message || '暂无数据。')}</td></tr>`;
+    }
+    host.classList.remove('hidden');
+  }
+  const exportAdsCsv = () => exportDomTable('tiktokAdsHead', 'tiktokAdsBody', `tiktok-ads-${dateStamp()}.csv`);
+  const exportLiveCsv = () => exportDomTable('tiktokLiveHead', 'tiktokLiveBody', `tiktok-live-${dateStamp()}.csv`);
+  const exportStoreDiagnosisCsv = () => exportDomSignals(['tiktokStoreSignals'], `tiktok-store-diagnosis-${dateStamp()}.csv`);
+  const exportAdsDiagnosisCsv = () => exportDomSignals(['tiktokAdsDiagnosisSignals'], `tiktok-ads-diagnosis-${dateStamp()}.csv`);
+  const exportAdsDetailsCsv = () => exportDomTables('tiktokAdsDetailsBody', `tiktok-ads-details-${dateStamp()}.csv`);
+  const exportHealthCsv = () => exportDomTable('tiktokHealthHead', 'tiktokHealthBody', `tiktok-health-${dateStamp()}.csv`);
+  const exportCreatorsCsv = () => exportDomTable('tiktokCreatorsHead', 'tiktokCreatorsBody', `tiktok-creators-${dateStamp()}.csv`);
+
+  window.TikTokUI = { render, renderDiagnosis, renderAds, renderAdsDiagnosis, renderAdsDetails, renderHealth, renderCreators, renderLive, renderFunnel, exportCsv, exportFunnelCsv, renderOrders, exportOrdersCsv, openTikTokOrderDetail, renderProductCatalog, applyProductCatalogFilter, exportProductCatalogCsv, setTableState, exportAdsCsv, exportLiveCsv, exportStoreDiagnosisCsv, exportAdsDiagnosisCsv, exportAdsDetailsCsv, exportHealthCsv, exportCreatorsCsv };
 })();

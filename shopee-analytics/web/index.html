@@ -125,6 +125,7 @@
       </div>
     </section>
     <div id="dataSyncNotice" class="data-sync-notice hidden" role="status"></div>
+    <div id="tiktokFreshnessBar" class="tk-freshness-bar hidden" role="status" aria-live="polite"></div>
 
     <section id="view-overview" class="view-section">
       <section id="portfolioSummary" class="kpi-grid hidden"></section>
@@ -1664,10 +1665,13 @@
           <div class="panel-head">
             <div>
               <h2>TikTok 广告数据</h2>
-              <p>GMV Max（平台归因）与整合报表（纯付费）口径不同，各占一行。两者相加没有业务含义 —— 平台归因的 GMV 含自然流量。</p>
+              <details class="tk-caliber-note"><summary>口径说明</summary>
+                <p>GMV Max（平台归因）与整合报表（纯付费）口径不同，各占一行。两者相加没有业务含义 —— 平台归因的 GMV 含自然流量。</p>
+              </details>
             </div>
             <div class="panel-actions">
               <button id="tiktokAdsSyncBtn" class="ghost" type="button">同步广告数据</button>
+              <button id="tiktokAdsExportBtn" class="ghost" type="button">导出 CSV</button>
               <button id="tiktokAdsRefreshBtn" class="ghost" type="button">刷新</button>
             </div>
           </div>
@@ -1703,10 +1707,13 @@
           <div class="panel-head">
             <div>
               <h2>直播与视频成交</h2>
-              <p>来自 TikTok 店铺表现接口（按天落库）：直播 / 视频带来的成交，以及按「达人 / 店铺」拆开的金额。平台没有列出直播场次的接口，所以这里没有场次与时长。</p>
+              <details class="tk-caliber-note"><summary>口径说明</summary>
+                <p>来自 TikTok 店铺表现接口（按天落库）：直播 / 视频带来的成交，以及按「达人 / 店铺」拆开的金额。平台没有列出直播场次的接口，所以这里没有场次与时长。</p>
+              </details>
             </div>
             <div class="panel-actions">
               <button id="tiktokLiveSyncBtn" class="ghost" type="button">同步直播数据</button>
+              <button id="tiktokLiveExportBtn" class="ghost" type="button">导出 CSV</button>
               <button id="tiktokLiveRefreshBtn" class="ghost" type="button">刷新</button>
             </div>
           </div>
@@ -1917,6 +1924,7 @@
             </select>
           </label>
           <button id="tiktokStoreDiagnosisBtn" class="primary" type="button">运行诊断</button>
+          <button id="tiktokStoreDiagnosisExportBtn" class="ghost" type="button">导出 CSV</button>
         </div>
       </div>
       <div class="fx-mode-bar">
@@ -1952,6 +1960,7 @@
             </select>
           </label>
           <button id="tiktokAdsDiagnosisBtn" class="primary" type="button">运行诊断</button>
+          <button id="tiktokAdsDiagnosisExportBtn" class="ghost" type="button">导出 CSV</button>
         </div>
       </div>
       <div class="fx-mode-bar">
@@ -1977,9 +1986,12 @@
         <div class="panel-head">
           <div>
             <h2>广告全量数据</h2>
-            <p>Marketing API 能拿到的全部广告字段：广告账户信息、账户级与计划级全量指标、计划名称/状态/预算。纯付费（整合报表）与平台归因（GMV Max）两套口径分开显示，绝不相加。</p>
+            <details class="tk-caliber-note"><summary>口径说明</summary>
+              <p>Marketing API 能拿到的全部广告字段：广告账户信息、账户级与计划级全量指标、计划名称/状态/预算。纯付费（整合报表）与平台归因（GMV Max）两套口径分开显示，绝不相加。</p>
+            </details>
           </div>
           <div class="panel-actions">
+            <button id="tiktokAdsDetailsExportBtn" class="ghost" type="button">导出 CSV</button>
             <span id="tiktokAdsDetailsMeta" class="muted"></span>
           </div>
         </div>
@@ -2002,6 +2014,7 @@
             </select>
           </label>
           <button id="tiktokHealthRefreshBtn" class="primary" type="button">读取健康</button>
+          <button id="tiktokHealthExportBtn" class="ghost" type="button">导出 CSV</button>
         </div>
       </div>
       <div class="fx-mode-bar">
@@ -2045,6 +2058,7 @@
           </label>
           <button id="tiktokCreatorsSyncBtn" class="ghost" type="button">同步达人</button>
           <button id="tiktokCreatorsRefreshBtn" class="ghost" type="button">刷新</button>
+          <button id="tiktokCreatorsExportBtn" class="ghost" type="button">导出 CSV</button>
         </div>
       </div>
       <div class="fx-mode-bar">

@@ -49,6 +49,9 @@ const state = {
   tiktokShopId: null,
   // ★ TikTok **已接入**的店铺列表（后端返回的，ID 是字符串）。
   tiktokShops: [],
+  // ★ TikTok 数据覆盖 / 新鲜度缓存（按店铺与筛选区间刷新，非阻塞展示）。
+  tiktokFreshness: null,
+  tiktokFreshnessAt: 0,
 };
 
 // ★ TikTok 的五个页签。
@@ -547,6 +550,7 @@ function switchView(view) {
   renderShopOptions();
   updateSingleShopPrompts();
   loadCurrentView();
+  if (!isTikTokView(view)) document.querySelector('#tiktokFreshnessBar')?.classList.add('hidden');
   // ★ 告诉别的模块「切页了」——
   //   有些表是按页读的（访客数据的导入历史就在数据状态页里），
   //   它们自己决定要不要跟着读一次。
@@ -3272,6 +3276,91 @@ async function loadTikTokShopList({ force = false } = {}) {
   return shops;
 }
 
+/** 授权 / 令牌类错误：给「去平台接入重新授权」的内联入口，而不是只报一句读取失败。 */
+function isTikTokAuthError(error) {
+  const text = String((error && (error.code || error.message)) || '').toUpperCase();
+  return /AUTH|TOKEN|SCOPE|40130|UNAUTHORIZED|FORBIDDEN|EXPIRED|REAUTHORIZE/.test(text);
+}
+
+function tiktokNoticeHtml(title, detail, { reauth = false, retry = false } = {}) {
+  return '<div class="tiktok-notice warn">'
+    + `<strong>${escapeHtml(title)}</strong><span>${escapeHtml(detail || '')}</span>`
+    + (reauth ? '<div class="tk-reauth-inline"><button class="ghost tk-reauth-btn" type="button" data-tiktok-reauth>去平台接入重新授权</button></div>' : '')
+    + (retry ? '<div class="tk-reauth-inline"><button class="ghost tk-reauth-btn" type="button" data-tiktok-retry>重试</button></div>' : '')
+    + '</div>';
+}
+
+function bindTiktokNoticeActions(notice, retryFn) {
+  if (!notice) return;
+  notice.querySelectorAll('[data-tiktok-reauth]').forEach(btn =>
+    btn.addEventListener('click', goToPlatformConnections));
+  if (typeof retryFn === 'function') {
+    notice.querySelectorAll('[data-tiktok-retry]').forEach(btn =>
+      btn.addEventListener('click', retryFn));
+  }
+}
+
+/** 顶部统一新鲜度条：用已落库报表的覆盖天数与最新订单日说明数据新旧。 */
+function renderTikTokFreshness(coverage, filters) {
+  const bar = document.querySelector('#tiktokFreshnessBar');
+  if (!bar) return;
+  if (!isTikTokView(state.view) || !coverage || !state.tiktokShopId) {
+    bar.classList.add('hidden');
+    return;
+  }
+  const start = filters && filters.startDate;
+  const end = filters && filters.endDate;
+  const span = (start && end)
+    ? Math.max(1, Math.round((new Date(`${end}T00:00:00Z`) - new Date(`${start}T00:00:00Z`)) / 86400000) + 1)
+    : null;
+  const covered = Number(coverage.coveredDayCount || 0);
+  const complete = !span || covered >= span;
+  const lastDate = coverage.lastOrderDate || coverage.firstOrderDate || '';
+  bar.innerHTML = [
+    `<span class="tk-fresh-title">TikTok · Shop ${escapeHtml(state.tiktokShopId)}</span>`,
+    span ? `<span class="tk-fresh-item">区间 ${escapeHtml(start)} ~ ${escapeHtml(end)}（${span} 天）</span>` : '',
+    `<span class="tk-fresh-item">已覆盖 ${covered}${span ? ` / ${span}` : ''} 天</span>`,
+    lastDate ? `<span class="tk-fresh-item">最新订单日 ${escapeHtml(lastDate)}</span>` : '',
+    `<span class="tk-fresh-badge${complete ? '' : ' warn'}">${complete ? '数据完整' : '存在缺口'}</span>`,
+    '<span class="tk-fresh-help">数据来自已落库报表；缺口可点页面内的「同步」补录</span>',
+  ].filter(Boolean).join('');
+  bar.classList.remove('hidden');
+}
+
+/** 非经营数据页进入时，复用缓存或异步补一次覆盖度；不阻塞页面加载。 */
+async function refreshTikTokFreshness() {
+  if (!isTikTokView(state.view) || !state.tiktokShopId) {
+    document.querySelector('#tiktokFreshnessBar')?.classList.add('hidden');
+    return;
+  }
+  const filters = currentFilters();
+  const cached = state.tiktokFreshness;
+  if (cached && cached.shopId === String(state.tiktokShopId)
+      && cached.startDate === filters.startDate && cached.endDate === filters.endDate
+      && Date.now() - state.tiktokFreshnessAt < 60000) {
+    renderTikTokFreshness(cached.coverage, filters);
+    return;
+  }
+  // 经营数据页随 overview 一起拿 coverage，避免重复请求。
+  if (state.view === 'tiktok') return;
+  const params = new URLSearchParams();
+  if (filters.startDate) params.set('start_date', filters.startDate);
+  if (filters.endDate) params.set('end_date', filters.endDate);
+  try {
+    const data = await json(`/api/shopee-analytics/tiktok/shops/${encodeURIComponent(state.tiktokShopId)}/overview?${params}`);
+    state.tiktokFreshness = {
+      shopId: String(state.tiktokShopId),
+      startDate: filters.startDate,
+      endDate: filters.endDate,
+      coverage: data.coverage || {},
+    };
+    state.tiktokFreshnessAt = Date.now();
+    renderTikTokFreshness(data.coverage, filters);
+  } catch {
+    document.querySelector('#tiktokFreshnessBar')?.classList.add('hidden');
+  }
+}
+
 /**
  * 加载 TikTok 经营数据。
  *
@@ -3316,19 +3405,40 @@ async function loadTikTokData() {
   if (filters.startDate) params.set('start_date', filters.startDate);
   if (filters.endDate) params.set('end_date', filters.endDate);
 
-  const [overview, products, orders, live] = await Promise.all([
-    json(`/api/shopee-analytics/tiktok/shops/${encodeURIComponent(selected.shopId)}/overview?${params}`),
-    json(`/api/shopee-analytics/tiktok/shops/${encodeURIComponent(selected.shopId)}/products?${params}`),
-    json(`/api/shopee-analytics/tiktok/shops/${encodeURIComponent(selected.shopId)}/orders?${params}`),
-    json(`/api/shopee-analytics/tiktok/shops/${encodeURIComponent(selected.shopId)}/live?${params}`),
-  ]);
+  const tableIds = ['tiktokDailyBody', 'tiktokProductBody', 'tiktokOrderBody', 'tiktokLiveBody'];
+  tableIds.forEach(id => window.TikTokUI?.setTableState(id, 'loading', '读取中…'));
+  try {
+    const [overview, products, orders, live] = await Promise.all([
+      json(`/api/shopee-analytics/tiktok/shops/${encodeURIComponent(selected.shopId)}/overview?${params}`),
+      json(`/api/shopee-analytics/tiktok/shops/${encodeURIComponent(selected.shopId)}/products?${params}`),
+      json(`/api/shopee-analytics/tiktok/shops/${encodeURIComponent(selected.shopId)}/orders?${params}`),
+      json(`/api/shopee-analytics/tiktok/shops/${encodeURIComponent(selected.shopId)}/live?${params}`),
+    ]);
 
-  window.TikTokUI?.render({
-    ...overview,
-    products: products.products || [],
-    orders: orders.orders || [],
-  });
-  window.TikTokUI?.renderLive(live);
+    state.tiktokFreshness = {
+      shopId: String(selected.shopId),
+      startDate: filters.startDate,
+      endDate: filters.endDate,
+      coverage: overview.coverage || {},
+    };
+    state.tiktokFreshnessAt = Date.now();
+    renderTikTokFreshness(overview.coverage, filters);
+
+    window.TikTokUI?.render({
+      ...overview,
+      products: products.products || [],
+      orders: orders.orders || [],
+    });
+    window.TikTokUI?.renderLive(live);
+  } catch (error) {
+    tableIds.forEach(id => window.TikTokUI?.setTableState(id, 'error', '读取失败，可重试或检查授权。', () => loadTikTokData()));
+    const notice = document.querySelector('#tiktokNotice');
+    if (notice) {
+      notice.innerHTML = tiktokNoticeHtml('读取 TikTok 经营数据失败。', error.message, { reauth: isTikTokAuthError(error), retry: true });
+      notice.classList.remove('hidden');
+      bindTiktokNoticeActions(notice, () => loadTikTokData());
+    }
+  }
 }
 
 /**
@@ -3348,16 +3458,18 @@ async function loadTikTokProductCatalog() {
     }
     return;
   }
+  window.TikTokUI?.setTableState('tiktokProductsBody', 'loading', '读取中…');
   try {
     const data = await json(
       `/api/shopee-analytics/tiktok/shops/${encodeURIComponent(state.tiktokShopId)}/products/catalog?limit=500`,
     );
     window.TikTokUI?.renderProductCatalog(data);
   } catch (error) {
+    window.TikTokUI?.setTableState('tiktokProductsBody', 'error', '读取失败，可重试或检查授权。', () => loadTikTokProductCatalog());
     if (notice) {
-      notice.innerHTML = '<div class="tiktok-notice warn">'
-        + `<strong>读取商品基础信息失败。</strong><span>${escapeHtml(error.message)}</span></div>`;
+      notice.innerHTML = tiktokNoticeHtml('读取商品基础信息失败。', error.message, { reauth: isTikTokAuthError(error), retry: true });
       notice.classList.remove('hidden');
+      bindTiktokNoticeActions(notice, () => loadTikTokProductCatalog());
     }
   }
 }
@@ -3378,6 +3490,7 @@ async function loadTikTokAds() {
     }
     return;
   }
+  window.TikTokUI?.setTableState('tiktokAdsBody', 'loading', '读取中…');
   try {
     const filters = currentFilters();
     const params = new URLSearchParams();
@@ -3387,10 +3500,11 @@ async function loadTikTokAds() {
     const data = await json(`/api/shopee-analytics/tiktok/marketing/daily?${params}`);
     window.TikTokUI?.renderAds(data);
   } catch (error) {
+    window.TikTokUI?.setTableState('tiktokAdsBody', 'error', '读取失败，可重试或检查授权。', () => loadTikTokAds());
     if (notice) {
-      notice.innerHTML = '<div class="tiktok-notice warn">'
-        + `<strong>读取广告数据失败。</strong><span>${escapeHtml(error.message)}</span></div>`;
+      notice.innerHTML = tiktokNoticeHtml('读取广告数据失败。', error.message, { reauth: isTikTokAuthError(error), retry: true });
       notice.classList.remove('hidden');
+      bindTiktokNoticeActions(notice, () => loadTikTokAds());
     }
   }
 }
@@ -3484,9 +3598,9 @@ async function loadTikTokStoreDiagnosis() {
     });
   } catch (error) {
     if (notice) {
-      notice.innerHTML = '<div class="tiktok-notice warn">'
-        + `<strong>诊断失败。</strong><span>${escapeHtml(error.message)}</span></div>`;
+      notice.innerHTML = tiktokNoticeHtml('诊断失败。', error.message, { reauth: isTikTokAuthError(error), retry: true });
       notice.classList.remove('hidden');
+      bindTiktokNoticeActions(notice, () => loadTikTokStoreDiagnosis());
     }
   } finally {
     if (button) {
@@ -3525,9 +3639,9 @@ async function loadTikTokAdsDiagnosis() {
     window.TikTokUI?.renderAdsDiagnosis(diagnosis);
   } catch (error) {
     if (notice) {
-      notice.innerHTML = '<div class="tiktok-notice warn">'
-        + `<strong>广告诊断失败。</strong><span>${escapeHtml(error.message)}</span></div>`;
+      notice.innerHTML = tiktokNoticeHtml('广告诊断失败。', error.message, { reauth: isTikTokAuthError(error), retry: true });
       notice.classList.remove('hidden');
+      bindTiktokNoticeActions(notice, () => loadTikTokAdsDiagnosis());
     }
   } finally {
     if (button) {
@@ -3552,16 +3666,18 @@ async function loadTikTokHealth() {
     }
     return;
   }
+  window.TikTokUI?.setTableState('tiktokHealthBody', 'loading', '读取中…');
   try {
     const health = await json(
       `/api/shopee-analytics/tiktok/shops/${encodeURIComponent(state.tiktokShopId)}/health`,
     );
     window.TikTokUI?.renderHealth(health);
   } catch (error) {
+    window.TikTokUI?.setTableState('tiktokHealthBody', 'error', '读取失败，可重试或检查授权。', () => loadTikTokHealth());
     if (notice) {
-      notice.innerHTML = '<div class="tiktok-notice warn">'
-        + `<strong>读取店铺健康失败。</strong><span>${escapeHtml(error.message)}</span></div>`;
+      notice.innerHTML = tiktokNoticeHtml('读取店铺健康失败。', error.message, { reauth: isTikTokAuthError(error), retry: true });
       notice.classList.remove('hidden');
+      bindTiktokNoticeActions(notice, () => loadTikTokHealth());
     }
   }
 }
@@ -3579,6 +3695,7 @@ async function loadTikTokCreators() {
     }
     return;
   }
+  window.TikTokUI?.setTableState('tiktokCreatorsBody', 'loading', '读取中…');
   try {
     const filters = currentFilters();
     const params = new URLSearchParams();
@@ -3589,10 +3706,11 @@ async function loadTikTokCreators() {
     );
     window.TikTokUI?.renderCreators(data);
   } catch (error) {
+    window.TikTokUI?.setTableState('tiktokCreatorsBody', 'error', '读取失败，可重试或检查授权。', () => loadTikTokCreators());
     if (notice) {
-      notice.innerHTML = '<div class="tiktok-notice warn">'
-        + `<strong>读取达人数据失败。</strong><span>${escapeHtml(error.message)}</span></div>`;
+      notice.innerHTML = tiktokNoticeHtml('读取达人数据失败。', error.message, { reauth: isTikTokAuthError(error), retry: true });
       notice.classList.remove('hidden');
+      bindTiktokNoticeActions(notice, () => loadTikTokCreators());
     }
   }
 }
@@ -3651,6 +3769,7 @@ async function loadTikTokOrders() {
     //   不然第一次进来按钮还写着「选择日期」。
     window.dispatchEvent(new CustomEvent('shopee-date-range-sync'));
   }
+  window.TikTokUI?.setTableState('tiktokOrdersBody', 'loading', '读取中…');
   try {
     const params = new URLSearchParams();
     if (startInput?.value) params.set('start_date', startInput.value);
@@ -3688,10 +3807,11 @@ async function loadTikTokOrders() {
       notice.classList.add('hidden');
     }
   } catch (error) {
+    window.TikTokUI?.setTableState('tiktokOrdersBody', 'error', '读取失败，可重试或检查授权。', () => loadTikTokOrders());
     if (notice) {
-      notice.innerHTML = '<div class="tiktok-notice warn">'
-        + `<strong>读取订单失败。</strong><span>${escapeHtml(error.message)}</span></div>`;
+      notice.innerHTML = tiktokNoticeHtml('读取订单失败。', error.message, { reauth: isTikTokAuthError(error), retry: true });
       notice.classList.remove('hidden');
+      bindTiktokNoticeActions(notice, () => loadTikTokOrders());
     }
   }
 }
@@ -3826,6 +3946,7 @@ async function loadTikTokLive() {
     }
     return;
   }
+  window.TikTokUI?.setTableState('tiktokLiveBody', 'loading', '读取中…');
   try {
     const filters = currentFilters();
     const params = new URLSearchParams();
@@ -3836,10 +3957,11 @@ async function loadTikTokLive() {
     );
     window.TikTokUI?.renderLive(data);
   } catch (error) {
+    window.TikTokUI?.setTableState('tiktokLiveBody', 'error', '读取失败，可重试或检查授权。', () => loadTikTokLive());
     if (notice) {
-      notice.innerHTML = '<div class="tiktok-notice warn">'
-        + `<strong>读取直播数据失败。</strong><span>${escapeHtml(error.message)}</span></div>`;
+      notice.innerHTML = tiktokNoticeHtml('读取直播数据失败。', error.message, { reauth: isTikTokAuthError(error), retry: true });
       notice.classList.remove('hidden');
+      bindTiktokNoticeActions(notice, () => loadTikTokLive());
     }
   }
 }
@@ -3917,6 +4039,7 @@ async function loadTikTokFunnel() {
     }
     return;
   }
+  window.TikTokUI?.setTableState('tiktokFunnelBody', 'loading', '读取中…');
   try {
     const filters = currentFilters();
     const params = new URLSearchParams();
@@ -3927,10 +4050,11 @@ async function loadTikTokFunnel() {
     );
     window.TikTokUI?.renderFunnel(data);
   } catch (error) {
+    window.TikTokUI?.setTableState('tiktokFunnelBody', 'error', '读取失败，可重试或检查授权。', () => loadTikTokFunnel());
     if (notice) {
-      notice.innerHTML = '<div class="tiktok-notice warn">'
-        + `<strong>读取流量漏斗失败。</strong><span>${escapeHtml(error.message)}</span></div>`;
+      notice.innerHTML = tiktokNoticeHtml('读取流量漏斗失败。', error.message, { reauth: isTikTokAuthError(error), retry: true });
       notice.classList.remove('hidden');
+      bindTiktokNoticeActions(notice, () => loadTikTokFunnel());
     }
   }
 }
@@ -4952,6 +5076,7 @@ async function loadCurrentView({ manageButton = true } = {}) {
       // 列表读不到不该挡住整个页面 —— 后面的诊断自己会说明读不到的原因。
       console.warn('TikTok 店铺列表读取失败', error);
     }
+    refreshTikTokFreshness().catch(() => {});
   }
   // ★ 系统设置不读订单数据，也不需要日期 —— 别被下面的日期门禁挡住。
   if (state.view === 'settings') {
@@ -5785,6 +5910,13 @@ $('#funnelProductsGroupToggle')?.addEventListener('click', () => {
   $('#contentExportBtn')?.addEventListener('click', () => window.ShopeeShopContent?.exportCsv());
   $('#tiktokExportBtn')?.addEventListener('click', () => window.TikTokUI?.exportCsv());
   $('#tiktokRefreshBtn')?.addEventListener('click', () => loadTikTokData());
+  $('#tiktokAdsExportBtn')?.addEventListener('click', () => window.TikTokUI?.exportAdsCsv());
+  $('#tiktokLiveExportBtn')?.addEventListener('click', () => window.TikTokUI?.exportLiveCsv());
+  $('#tiktokStoreDiagnosisExportBtn')?.addEventListener('click', () => window.TikTokUI?.exportStoreDiagnosisCsv());
+  $('#tiktokAdsDiagnosisExportBtn')?.addEventListener('click', () => window.TikTokUI?.exportAdsDiagnosisCsv());
+  $('#tiktokAdsDetailsExportBtn')?.addEventListener('click', () => window.TikTokUI?.exportAdsDetailsCsv());
+  $('#tiktokHealthExportBtn')?.addEventListener('click', () => window.TikTokUI?.exportHealthCsv());
+  $('#tiktokCreatorsExportBtn')?.addEventListener('click', () => window.TikTokUI?.exportCreatorsCsv());
   $('#tiktokStoreDiagnosisBtn')?.addEventListener('click', () => loadTikTokStoreDiagnosis());
   $('#tiktokAdsDiagnosisBtn')?.addEventListener('click', () => loadTikTokAdsDiagnosis());
   $('#tiktokHealthRefreshBtn')?.addEventListener('click', () => loadTikTokHealth());
