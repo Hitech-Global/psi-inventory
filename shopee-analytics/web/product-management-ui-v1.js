@@ -2115,6 +2115,7 @@
       <div class="product-detail-tab-panels">${detailPanels}</div>
       <p class="content-meta product-detail-foot">数据来自已入库的商品档案${item.syncedAt ? ` · 同步于 ${escapeHtml(String(item.syncedAt).slice(0, 16).replace('T', ' '))}` : ''} · 不实时调平台接口</p>
     `;
+    if (window.ShopeeI18n && typeof window.ShopeeI18n.apply === 'function') window.ShopeeI18n.apply(body);
   }
 
   /** 取商品详情：内存缓存 + 同请求合并（并发点击只发一次），失败不写入缓存。 */
@@ -2168,7 +2169,10 @@
         });
         document.querySelectorAll('[data-detail-panel]').forEach(panel => {
           const on = panel.dataset.detailPanel === tabId;
-          if (on && !panel.childNodes.length && detailTabHtml.has(tabId)) panel.innerHTML = detailTabHtml.get(tabId);
+          if (on && !panel.childNodes.length && detailTabHtml.has(tabId)) {
+            panel.innerHTML = detailTabHtml.get(tabId);
+            if (window.ShopeeI18n && typeof window.ShopeeI18n.apply === 'function') window.ShopeeI18n.apply(panel);
+          }
           panel.hidden = !on;
         });
         const detailBody = document.getElementById('productDetailBody');
