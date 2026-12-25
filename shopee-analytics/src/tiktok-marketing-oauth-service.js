@@ -87,12 +87,16 @@ function tokenFingerprint(accessToken, refreshToken) {
 }
 
 class TikTokMarketingOAuthService {
-  constructor({ tokenRepository, stateRepository, client = null, env = process.env, fetchImpl = global.fetch, now = () => new Date() }) {
+  constructor({ tokenRepository, stateRepository, client = null, env = process.env, fetchImpl = global.fetch, now = () => new Date(), advertiserMetaRepository = null }) {
     if (!tokenRepository) throw new Error('tokenRepository is required');
     if (!stateRepository) throw new Error('stateRepository is required');
     if (!fetchImpl) throw new Error('fetch implementation is required');
     this.tokenRepository = tokenRepository;
     this.stateRepository = stateRepository;
+    // 广告账户名称的本地数据源（tiktok_ads_advertisers，由同步器从官方落库）。
+    // 容器出口访问 business-api.tiktok.com 可能被重置，此时直接从库里拿已同步的名称，
+    // 既准确又不打外部接口；没有本地名称时才走后台异步补全。
+    this.advertiserMetaRepository = advertiserMetaRepository;
     const TikTokMarketingClient = require('./tiktok-marketing-client').TikTokMarketingClient;
     this.client = client || new TikTokMarketingClient({ fetchImpl });
     // 状态卡展示名补全专用客户端：不做退避重试，避免网络异常时拖长后台任务。
@@ -324,9 +328,11 @@ class TikTokMarketingOAuthService {
    * 已授权广告账户列表。
    *
    * 除了 advertiserId 还补上广告账户的店铺名称（name）与国家（country），供后台
-   * 「已授权广告账户」直接展示名称而不是只给一个数字。名称来自官方 /advertiser/info/：
-   * - 成功结果按 advertiserId 缓存 10 分钟，避免每次打开弹窗都打平台接口；
-   * - 取不到名称时只回退为 null（前端回退显示 advertiserId），绝不让状态接口失败。
+   * 「已授权广告账户」直接展示名称而不是只给一个数字。名称来源按优先级：
+   *   1. 内存缓存（刚刚从官方接口补全过的最新结果）；
+   *   2. 本地 tiktok_ads_advertisers 表（同步器从官方 /advertiser/info/ 落库的名称）；
+   *   3. 两者都没有时，后台异步请求官方接口补全（1.5s 硬超时，不阻塞页面）。
+   * 名称不可用时退回 null（前端回退显示 advertiserId），绝不让状态接口失败。
    *
    * @returns {Promise<{configured: boolean, appId: string|null, advertiserCount?: number, advertisers: Array<object>}>}
    */
@@ -334,20 +340,57 @@ class TikTokMarketingOAuthService {
     const appId = String(this.env.TIKTOK_MARKETING_APP_ID || '').trim();
     if (!appId) return { configured: false, appId: null, advertisers: [] };
     const advertisers = await this.tokenRepository.listAdvertisers({ appId });
+    const dbMeta = await this._dbAdvertiserMeta(advertisers.map(item => item.advertiserId));
     // ★ 名称补全不 await：外部网络抖动不能把平台接入页卡在「检查中…」。
-    for (const advertiser of advertisers) this._advertiserMetaCache.schedule(advertiser.advertiserId);
-    const enriched = advertisers.map((advertiser) => ({
-      ...advertiser,
-      ...this._advertiserMetaCache.peek(advertiser.advertiserId),
-    }));
+    //   本地已有名称的账户不再打外部接口，避免出口被重置时每 5 分钟空跑。
+    for (const advertiser of advertisers) {
+      const id = advertiser.advertiserId;
+      if (!this._advertiserMetaCache.peek(id).name && !dbMeta[id]?.name) {
+        this._advertiserMetaCache.schedule(id);
+      }
+    }
+    const enriched = advertisers.map((advertiser) => {
+      const cached = this._advertiserMetaCache.peek(advertiser.advertiserId) || {};
+      const local = dbMeta[advertiser.advertiserId] || {};
+      return {
+        ...advertiser,
+        name: cached.name || local.name || null,
+        country: cached.country || local.country || null,
+      };
+    });
     return { configured: true, appId, advertiserCount: advertisers.length, advertisers: enriched };
+  }
+
+  /** 从本地落库的广告账户元数据读取名称/国家；任一异常都静默降级为空对象。 */
+  async _dbAdvertiserMeta(advertiserIds) {
+    const ids = Array.from(new Set((advertiserIds || []).map(String).filter(Boolean)));
+    if (!ids.length || !this.advertiserMetaRepository
+      || typeof this.advertiserMetaRepository.listAdvertisers !== 'function') return {};
+    try {
+      const rows = await this.advertiserMetaRepository.listAdvertisers({ advertiserIds: ids });
+      const byId = {};
+      for (const row of rows || []) {
+        const id = String(row.advertiserId || row.advertiser_id || '');
+        if (!id) continue;
+        byId[id] = {
+          name: row.name || null,
+          country: row.country || null,
+        };
+      }
+      return byId;
+    } catch {
+      return {};
+    }
   }
 
   /**
    * 读取并缓存单个广告账户的名称/国家，带硬超时；供后台任务与单测使用。
    */
   async _advertiserMeta(advertiserId) {
-    return this._advertiserMetaCache.load(advertiserId);
+    const fresh = await this._advertiserMetaCache.load(advertiserId);
+    if (fresh && fresh.name) return fresh;
+    const local = await this._dbAdvertiserMeta([advertiserId]);
+    return local[advertiserId] || { name: null, country: null };
   }
 
   async _post(url, body, accessToken = null) {

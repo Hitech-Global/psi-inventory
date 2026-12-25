@@ -31,6 +31,7 @@ const { ErpOAuthService } = require('./erp-oauth-service');
 const { ShopOAuthService } = require('./shop-oauth-service');
 const { TikTokOAuthService } = require('./tiktok-oauth-service');
 const { TikTokMarketingTokenRepository } = require('./tiktok-marketing-token-repository');
+const { TikTokAdsRepository } = require('./tiktok-ads-repository');
 const { TikTokMarketingOAuthService } = require('./tiktok-marketing-oauth-service');
 const { TikTokMarketingSyncRunner } = require('./tiktok-marketing-sync-runner');
 const { TikTokBusinessOAuthStateRepository } = require('./tiktok-business-oauth-state-repository');
@@ -195,6 +196,8 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
   const tiktokMarketingOAuthService = new TikTokMarketingOAuthService({
     tokenRepository: tiktokMarketingTokenRepository,
     stateRepository: tiktokBusinessOAuthStateRepository,
+    // 广告户名称优先读已落库的 tiktok_ads_advertisers，外部出口异常时照样能显示名称
+    advertiserMetaRepository: new TikTokAdsRepository({ pool }),
   });
   const tiktokAccountTokenRepository = new TikTokAccountTokenRepository({ pool });
   const tiktokAccountOAuthService = new TikTokAccountOAuthService({

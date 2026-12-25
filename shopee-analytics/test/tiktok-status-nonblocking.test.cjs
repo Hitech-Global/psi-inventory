@@ -161,3 +161,74 @@ test('前端三张卡独立渲染，名称为空时延时补拉一次', () => {
   assert.match(body, /tiktokMetaFollowupDone/, '补拉只做一次，避免循环刷新');
   assert.match(body, /setTimeout\(\(\) => \{ loadTiktok\(\)\.catch/, '缺名称时延时补拉');
 });
+
+test('广告户名称优先取本地落库元数据，首屏即可显示且不打外部接口', async () => {
+  let fetches = 0;
+  const service = new TikTokMarketingOAuthService({
+    env: { TIKTOK_MARKETING_APP_ID: 'app-1' },
+    stateRepository: {},
+    tokenRepository: {
+      async listAdvertisers() {
+        return [{ advertiserId: '7622924285014917140' }, { advertiserId: '7712770461486022662' }];
+      },
+      async load() { return { accessToken: 'AT', expiresAt: new Date('2099-01-01T00:00:00Z') }; },
+    },
+    advertiserMetaRepository: {
+      async listAdvertisers({ advertiserIds }) {
+        assert.deepEqual(advertiserIds, ['7622924285014917140', '7712770461486022662']);
+        return [
+          { advertiserId: '7622924285014917140', name: 'Redragon THShop', country: 'TH' },
+          { advertiserId: '7712770461486022662', name: 'th 本土', country: 'TH' },
+        ];
+      },
+    },
+    fetchImpl: async () => { fetches += 1; throw new Error('ECONNRESET'); },
+  });
+  const t0 = Date.now();
+  const status = await service.status();
+  assert.ok(Date.now() - t0 < 200, '状态接口不等待任何外部请求');
+  const byId = Object.fromEntries(status.advertisers.map(a => [a.advertiserId, a]));
+  assert.equal(byId['7622924285014917140'].name, 'Redragon THShop');
+  assert.equal(byId['7622924285014917140'].country, 'TH');
+  assert.equal(byId['7712770461486022662'].name, 'th 本土');
+  await sleep(80);
+  assert.equal(fetches, 0, '本地已有名称时不再请求 business-api.tiktok.com');
+});
+
+test('官方接口刚补到的最新名称覆盖本地库，库异常时也能降级不阻塞', async () => {
+  const service = new TikTokMarketingOAuthService({
+    env: { TIKTOK_MARKETING_APP_ID: 'app-1' },
+    stateRepository: {},
+    tokenRepository: {
+      async listAdvertisers() { return [{ advertiserId: '1003' }]; },
+      async load() { return { accessToken: 'AT', expiresAt: new Date('2099-01-01T00:00:00Z') }; },
+    },
+    client: {
+      async advertiserInfo() { return { list: [{ advertiser_id: '1003', name: '新名称', country: 'TH' }] }; },
+    },
+    advertiserMetaRepository: {
+      async listAdvertisers() { return [{ advertiserId: '1003', name: '旧名称', country: 'TH' }]; },
+    },
+    fetchImpl: async () => { throw new Error('unexpected fetch'); },
+  });
+  assert.equal((await service.status()).advertisers[0].name, '旧名称');
+  const fresh = await service._advertiserMeta('1003');
+  assert.equal(fresh.name, '新名称');
+  assert.equal((await service.status()).advertisers[0].name, '新名称');
+
+  const broken = new TikTokMarketingOAuthService({
+    env: { TIKTOK_MARKETING_APP_ID: 'app-1' },
+    stateRepository: {},
+    tokenRepository: {
+      async listAdvertisers() { return [{ advertiserId: '1004' }]; },
+      async load() { throw new Error('no credential'); },
+    },
+    advertiserMetaRepository: {
+      async listAdvertisers() { throw new Error('relation does not exist'); },
+    },
+    fetchImpl: async () => { throw new Error('ECONNRESET'); },
+  });
+  const degraded = await broken.status();
+  assert.equal(degraded.advertisers[0].name, null);
+  assert.equal(degraded.advertiserCount, 1);
+});
