@@ -22,6 +22,7 @@ const root = path.join(__dirname, '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 
 const html = read('web/index.html');
+const connections = read('web/platform-connections-ui-v1.js');
 const app = read('web/app.js');
 const router = read('src/http-router.js');
 const bi = read('src/shop-bi-repository.js');
@@ -34,8 +35,8 @@ const test = () => {
 
   // ── 页面在 ──────────────────────────────────────────────────
   assert(html.includes('id="view-erp"'), 'the page itself is missing');
-  assert(html.includes('id="erpCapabilityRows"'), 'the list of abilities is missing');
-  assert(html.includes('id="erpShopRows"'), 'the table of shops is missing');
+  assert((html + connections).includes('id="erpCapabilityRows"'), 'the list of abilities is missing');
+  assert((html + connections).includes('id="erpShopRows"'), 'the table of shops is missing');
   assert(html.includes('id="healthEventsModalRows"'), 'the table of events is missing');
 
   // ── 读的是那个接口 ──────────────────────────────────────────
@@ -61,18 +62,19 @@ test('ERP 页按页签分组且概览卡横排，能力项跳转自动切页签'
   const html = read('web/index.html');
   const css = read('web/styles.css');
   const app = read('web/app.js');
-  for (const tab of ['overview', 'vouchers', 'discounts']) {
+  const connections = read('web/platform-connections-ui-v1.js');
+  for (const tab of ['vouchers', 'discounts']) {
     assert(html.includes(`data-erp-tab="${tab}"`), `ERP 页缺少页签 ${tab}`);
     assert(html.includes(`id="erpPane${tab[0].toUpperCase()}${tab.slice(1)}"`), `ERP 页缺少面板 ${tab}`);
   }
   const erpHtml = html.slice(html.indexOf('id="view-erp"'), html.indexOf('id="view-health"'));
   assert.doesNotMatch(erpHtml, /data-erp-tab="returns"|id="erpPaneReturns"|id="erpReturnsPanel"/, 'ERP 页退货退款页签与面板应已删除（订单页已有该入口）');
-  assert.doesNotMatch(erpHtml, /data-erp-tab="guide"|id="erpPaneGuide"|id="erpEventsMovedPanel"|id="erpApplicationLimits"/, 'ERP 页授权说明、绩效与违规事件说明板块应已迁出/删除');
+  assert.doesNotMatch(erpHtml, /data-erp-tab="overview"|id="erpPaneOverview"|data-erp-tab="guide"|id="erpPaneGuide"|id="erpEventsMovedPanel"|id="erpApplicationLimits"/, 'ERP 页数据概览、授权说明、绩效与违规事件说明板块应已迁出/删除');
   assert.match(app, /returns: \{ view: 'orders', returnsOnly: true \}/, '能力清单退货项应跳到订单页并开启退货筛选');
   assert.match(app, /const ERP_DETAIL_SECTIONS = \['vouchers', 'discounts'\]/, 'ERP 页不应再额外请求退货明细');
   assert(!html.includes('id="erpSummary" class="kpi-grid health-summary"'), '概览卡不可再误用 health-summary 竖排样式');
-  assert.match(html, /id="erpSummary" class="kpi-grid erp-summary"/, '概览卡应使用独立横排网格');
-  assert.match(css, /#view-erp \.erp-summary\{display:grid;grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/, '概览卡应四列横排');
+  assert.match(connections, /id="erpSummary" class="kpi-grid erp-summary"/, '概览卡已迁入平台接入 Shopee 子页签');
+  assert.match(css, /\.shopee-erp-overview \.erp-summary\{display:grid;grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/, '迁入后的概览卡仍应四列横排');
   assert.match(app, /function setErpTab\(tab\)/, '需要页签切换函数');
   assert.match(app, /const ERP_PANEL_TAB = \{/, '需要面板到页签的映射');
   assert.match(app, /if \(tab && tab !== currentErpTab\) setErpTab\(tab\);/, '能力项跳转要先切页签再滚动');
@@ -94,9 +96,27 @@ test('平台接入的 Shopee 子页签承载应用类别能力边界与缺数说
   assert.ok(shopeeHtml.includes('class="how-to-list"'), '平台接入 Shopee 子页签必须包含缺了数怎么办步骤');
   assert.ok(shopeeHtml.includes('应用类别的能力边界') && shopeeHtml.includes('缺了数怎么办'));
   assert.doesNotMatch(shopeeHtml, /绩效与违规事件/, '合并内容不应再出现绩效与违规事件说明');
-  assert.match(connections, /if \(tab === 'shopee'\) window\.loadShopeeCapabilityLimits\?\.\(\);/, '切到 Shopee 子页签时应加载能力边界表');
+  assert.match(connections, /if \(tab === 'shopee'\) \{[\s\S]*?window\.loadShopeeErpOverview\?\.\(\);[\s\S]*?window\.loadShopeeCapabilityLimits\?\.\(\);/, '切到 Shopee 子页签时应加载 ERP 概览与能力边界表');
   assert.match(app, /window\.loadShopeeCapabilityLimits = loadShopeeCapabilityLimits;/, '能力边界表加载器应提供给平台接入模块');
   assert.match(app, /function renderShopeeApplicationLimits\(data, capabilities\)/, '能力边界表应独立渲染');
+});
+
+test('ERP 数据总览已迁入平台接入 Shopee 子页签', () => {
+  const html = read('web/index.html');
+  const connections = read('web/platform-connections-ui-v1.js');
+  const app = read('web/app.js');
+  const shopeeStart = connections.indexOf('id="platformPanelShopee"');
+  const tiktokStart = connections.indexOf('id="platformPanelTiktok"');
+  const shopeeHtml = connections.slice(shopeeStart, tiktokStart);
+  for (const id of ['shopeeErpOverview', 'shopeeErpRangeNote', 'shopeeErpRefreshBtn',
+    'erpSummary', 'erpCapabilityRows', 'erpShopHead', 'erpShopRows']) {
+    assert.ok(shopeeHtml.includes(`id="${id}"`), `平台接入 Shopee 子页签缺少 #${id}`);
+  }
+  assert.ok(shopeeHtml.includes('ERP 数据概览'), '迁入后应有清晰标题');
+  assert.ok(!html.includes('id="erpPaneOverview"'), 'ERP 页不应再保留数据总览面板');
+  assert.match(app, /window\.loadShopeeErpOverview = loadShopeeErpOverview;/, '应提供平台接入按需加载钩子');
+  assert.match(app, /document\.querySelector\('#view-settings'\)\?\.addEventListener\('click', erpViewClick\)/, '迁入后的能力链接点击委托需生效');
+  assert.match(app, /if \(state\.view !== 'erp'\) switchView\('erp'\);/, '从平台接入点能力明细需先切回 ERP 页');
 });
 
 test();

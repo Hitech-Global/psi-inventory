@@ -168,7 +168,7 @@ assert(
   'the columns for what only ERP can provide must appear only when it is connected',
 );
 assert(
-  index.includes('id="erpShopHead"'),
+  connections.includes('id="erpShopHead"'),
   'the heading must be rebuilt to match the columns',
 );
 assert(

@@ -162,7 +162,7 @@ assert(
 
 // ── 表头要跟着列走 ──
 assert(
-  index.includes('<th scope="col">缺了怎么办</th>'),
+  shopeeGuide.includes('<th scope="col">缺了怎么办</th>'),
   'the heading must name the new column',
 );
 

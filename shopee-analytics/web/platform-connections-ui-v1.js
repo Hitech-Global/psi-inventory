@@ -1355,6 +1355,82 @@ const TEXT = {
           </div>
           </div>
 
+          <!-- ★ 原「ERP 数据 → 数据总览」迁到这里 ——
+               KPI 概览 + 能获取的信息 + 各店现在有的数，
+               与能力边界、缺数指南同属 Shopee 授权与数据覆盖说明。 -->
+          <div class="apps shopee-erp-overview" id="shopeeErpOverview">
+            <div class="panel-head">
+              <div>
+                <h3>ERP 数据概览</h3>
+                <p>Shopee 的 ERP 应用能拿到什么，我们实际拿到了多少 —— 分开放，才能看出缺的是授权还是同步。</p>
+              </div>
+              <div class="panel-head-actions">
+                <span id="shopeeErpRangeNote" class="apps-note"></span>
+                <button class="ghost" id="shopeeErpRefreshBtn" type="button">刷新</button>
+              </div>
+            </div>
+            <div id="shopeeErpNotice" class="erp-notice hidden" role="status" aria-live="polite"></div>
+            <section id="erpSummary" class="kpi-grid erp-summary hidden"></section>
+
+            <section class="panel">
+              <div class="apps-head">
+                <h3>能获取的信息</h3>
+                <p>每一项对应 Shopee 的一个接口。「已拿到」是实际落库的量（累计），「最近」是最后一条数据的日期 —— 两栏之间差得多，说明该补的是同步。点能力名可跳到对应明细。</p>
+              </div>
+              <div class="apps-table-wrap">
+                <table class="apps-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">能力</th>
+                      <th scope="col">应用类别</th>
+                      <th scope="col">Shopee 接口</th>
+                      <th scope="col">给出的字段</th>
+                      <th scope="col">已拿到</th>
+                      <th scope="col">最近</th>
+                      <th scope="col">缺了怎么办</th>
+                    </tr>
+                  </thead>
+                  <tbody id="erpCapabilityRows"></tbody>
+                </table>
+              </div>
+            </section>
+
+            <section class="panel">
+              <div class="apps-head">
+                <h3>各店现在有的数</h3>
+                <p>每家店最新一天的值，以及它是哪一天的 —— 停更的店一眼看得出。退货 / 券 / 折扣 / 事件按顶部日期区间统计；未接入 ERP 的店这些列显示「—」。</p>
+              </div>
+              <div class="apps-table-wrap">
+                <table class="apps-table">
+                  <!-- ★ 表头由脚本按「这些店接了哪些应用」生成 ——
+                       营业额与访客归 Marketing 类，评分与退货归 ERP System 类，
+                       两类授权分开接。没有那个应用的栏不出现，
+                       而不是出现一个永远空着的格子。 -->
+                  <thead id="erpShopHead">
+                    <tr>
+                      <th scope="col">国家</th>
+                      <th scope="col">品牌</th>
+                      <th scope="col">店铺</th>
+                      <th scope="col">已接应用</th>
+                      <th scope="col">营业额</th>
+                      <th scope="col">访客</th>
+                      <th scope="col">下单转化率</th>
+                      <th scope="col">店铺评分</th>
+                      <th scope="col">迟发率</th>
+                      <th scope="col">退货单</th>
+                      <th scope="col">退款金额</th>
+                      <th scope="col">优惠券</th>
+                      <th scope="col">折扣活动</th>
+                      <th scope="col">绩效事件</th>
+                      <th scope="col">数据日期</th>
+                    </tr>
+                  </thead>
+                  <tbody id="erpShopRows"></tbody>
+                </table>
+              </div>
+            </section>
+          </div>
+
           <!-- ★ 原设置页一级「Shopee」页签的内容合并到这里 ——
                应用类别的能力边界 + 缺了数怎么办，仍是 Shopee 的授权说明，
                放在 Shopee 子页签下，不再单独占一个一级页签。 -->
@@ -3463,8 +3539,9 @@ const TEXT = {
       panel.classList.toggle('hidden', panel.dataset.platformPanel !== tab);
     });
     try { sessionStorage.setItem('platformConnectionsTab', tab); } catch (error) { /* a browser that will not remember still gets a page */ }
-    // 合并进来的 Shopee 能力边界表与数据健康矩阵按需加载（已加载过则幂等跳过）。
+    // 合并进来的 ERP 数据概览、能力边界表与数据健康矩阵按需加载（已加载过则幂等跳过）。
     if (tab === 'shopee') {
+      window.loadShopeeErpOverview?.();
       window.loadShopeeCapabilityLimits?.();
       window.ShopeeOptimization?.ensureMatrixHost?.();
       window.ShopeeOptimization?.loadHealthMatrix?.(false);

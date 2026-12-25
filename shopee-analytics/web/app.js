@@ -1888,12 +1888,13 @@ function renderErpSection(section) {
  * 刷新按钮与切到本页都走这里；国家 / 品牌 / 店铺 / 日期变化时也会重读。
  */
 async function loadErpCapability() {
-  const button = document.querySelector('#erpRefreshBtn');
-  if (button) {
+  const buttons = document.querySelectorAll('#erpRefreshBtn, #shopeeErpRefreshBtn');
+  buttons.forEach(button => {
     button.disabled = true;
     button.textContent = '刷新中…';
-  }
+  });
   erpClearNotice();
+  erpClearNotice('#shopeeErpNotice');
   // 刷新后旧的展开明细不能再用（数据可能已经变了）。
   erpItemsCache.clear();
   try {
@@ -1903,14 +1904,23 @@ async function loadErpCapability() {
     // 概览到了再按同一套筛选读两张明细（各自一页，互不阻塞渲染顺序）。
     await Promise.all(ERP_DETAIL_SECTIONS.map(section => loadErpDetail(section)));
   } catch (error) {
-    erpShowNotice(`ERP 数据读取失败：${error && error.message ? error.message : error}`, 'bad');
+    const message = `ERP 数据读取失败：${error && error.message ? error.message : error}`;
+    erpShowNotice(message, 'bad');
+    erpShowNotice(message, 'bad', '#shopeeErpNotice');
   } finally {
-    if (button) {
+    buttons.forEach(button => {
       button.disabled = false;
       button.textContent = '刷新';
-    }
+    });
   }
 }
+
+// 平台接入 → Shopee 子页签切入时按需加载 ERP 数据概览（已加载过则直接复用）。
+async function loadShopeeErpOverview() {
+  if (!lastErpData) await loadErpCapability();
+  else renderErpCapability(lastErpData);
+}
+window.loadShopeeErpOverview = loadShopeeErpOverview;
 
 // ── 应用类别的能力边界（平台接入 → Shopee 页签） ────────────────
 // 这块说明材料只依赖 /erp-capability 的返回，不依赖 ERP 视图是否打开，
@@ -1988,14 +1998,14 @@ function renderErpCapability(data) {
   }
   const rangeText = erpRangeLabel(data.appliedFilters || {});
 
-  // ── 页头区间说明 ─────────────────────────────────────────────
-  const rangeNote = document.querySelector('#erpRangeNote');
-  if (rangeNote) {
-    const hasRange = data.appliedFilters && (data.appliedFilters.startDate || data.appliedFilters.endDate || data.appliedFilters.shopId);
-    rangeNote.textContent = hasRange
-      ? `当前筛选：${rangeText}（合计与明细按筛选；能力覆盖为累计）`
-      : '当前为全部时间（可用顶部日期区间筛选合计与明细；能力覆盖为累计）';
-  }
+  // ── 页头区间说明（ERP 明细页与平台接入 Shopee 概览各有一处） ───
+  const hasRange = data.appliedFilters && (data.appliedFilters.startDate || data.appliedFilters.endDate || data.appliedFilters.shopId);
+  const rangeCopy = hasRange
+    ? `当前筛选：${rangeText}（合计与明细按筛选；能力覆盖为累计）`
+    : '当前为全部时间（可用顶部日期区间筛选合计与明细；能力覆盖为累计）';
+  document.querySelectorAll('#erpRangeNote, #shopeeErpRangeNote').forEach(note => {
+    note.textContent = rangeCopy;
+  });
 
   // ── 概览 ──────────────────────────────────────────────────
   const summary = document.querySelector('#erpSummary');
@@ -3088,7 +3098,6 @@ async function erpExportSection(section) {
 
 // ── ERP 页内的点击联动（页签 / 排序 / 跳转 / 按店铺筛选 / 展开原因） ───
 const ERP_TABS = {
-  overview: 'erpPaneOverview',
   vouchers: 'erpPaneVouchers',
   discounts: 'erpPaneDiscounts',
 };
@@ -3096,7 +3105,7 @@ const ERP_PANEL_TAB = {
   erpVouchersPanel: 'vouchers',
   erpDiscountsPanel: 'discounts',
 };
-let currentErpTab = 'overview';
+let currentErpTab = 'vouchers';
 
 function setErpTab(tab) {
   if (!Object.prototype.hasOwnProperty.call(ERP_TABS, tab)) return;
@@ -3129,7 +3138,7 @@ function erpViewClick(event) {
   const target = event.target;
   if (!target || typeof target.closest !== 'function') return;
 
-  // ERP 页签切换（数据总览 / 优惠券 / 商品折扣）。
+  // ERP 页签切换（优惠券 / 商品折扣）。
   const erpTabBtn = target.closest('[data-erp-tab]');
   if (erpTabBtn) {
     setErpTab(erpTabBtn.getAttribute('data-erp-tab'));
@@ -3198,6 +3207,8 @@ function erpViewClick(event) {
         openHealthEvents({ kind: eventKind || null });
         return;
       }
+      // 能力清单现在挂在「平台接入 → Shopee」，点明细链接要先回到 ERP 页再滚动。
+      if (state.view !== 'erp') switchView('erp');
       erpScrollToPanel(ERP_SECTION_IDS[panelOrView].panel);
     } else if (panelOrView) {
       if (gotoBtn.hasAttribute('data-erp-open-events')) {
@@ -4978,6 +4989,10 @@ async function loadCurrentView({ manageButton = true } = {}) {
     else if (state.view === 'erp') {
       await loadErpCapability();
     }
+    else if (state.view === 'settings' && document.querySelector('#shopeeErpOverview')) {
+      // 日期 / 店铺筛选变化时，同步刷新合并进平台接入 Shopee 的 ERP 概览。
+      await loadErpCapability();
+    }
     else if (state.view === 'content') {
       await loadShopContent();
     }
@@ -5556,7 +5571,7 @@ function goToPlatformConnections() {
     } catch (error) { /* a browser that will not remember still gets there */ }
     location.href = '/connections.html?legacy=1';
   };
-  lazyLoadScript('/platform-connections-ui-v1.js').then(openAfterLoad);
+  lazyLoadScript('/platform-connections-ui-v1.js?v=20261225-erp-overview-v1').then(openAfterLoad);
 }
 
 function reopenConnectionsAfterAuthorization() {
@@ -5667,7 +5682,7 @@ function showSettingsTab(name) {
   if (tab === 'platform') {
     // 平台接入模块按需加载：未就绪时先加载再打开窗口。
     if (window.ShopeePlatformConnections?.open) window.ShopeePlatformConnections.open();
-    else lazyLoadScript('/platform-connections-ui-v1.js').then(() => window.ShopeePlatformConnections?.open?.());
+    else lazyLoadScript('/platform-connections-ui-v1.js?v=20261225-erp-overview-v1').then(() => window.ShopeePlatformConnections?.open?.());
   }
   else if (tab === 'users') window.ShopeeAuth?.openUsers();
   else if (tab === 'roles') window.ShopeeAuth?.openRoles();
@@ -5703,7 +5718,7 @@ $$('.settings-tab[data-settings-tab]').forEach(button => {
 
   if (tryOpen()) return;
   // 平台接入模块按需加载：就绪后打开；脚本加载失败则放弃（不跳旧页）。
-  lazyLoadScript('/platform-connections-ui-v1.js').then(tryOpen);
+  lazyLoadScript('/platform-connections-ui-v1.js?v=20261225-erp-overview-v1').then(tryOpen);
 })();
 // 「导入数据」在数据状态页里 —— 那是读者查完同步状态后，
 // 最可能想到要补一份数据的地方。对话框盖在状态表之上，
@@ -5754,9 +5769,14 @@ $('#funnelProductsGroupToggle')?.addEventListener('click', () => {
   $('#healthExportBtn')?.addEventListener('click', () => window.ShopeeShopHealth?.exportCsv());
   $('#healthRefreshBtn')?.addEventListener('click', () => refreshHealthView());
   $('#erpRefreshBtn')?.addEventListener('click', () => loadErpCapability());
-  // ERP 页 / 健康页内的点击联动（排序 / 页签 / 跳转 / 按店铺筛选 / 展开原因）—— 一处委托。
+  // 平台接入弹窗是按需创建的，刷新按钮用 document 委托。
+  document.addEventListener('click', event => {
+    if (event.target?.closest?.('#shopeeErpRefreshBtn')) loadErpCapability();
+  });
+  // ERP 页 / 健康页 / 平台接入 Shopee 内的点击联动（排序 / 页签 / 跳转 / 按店铺筛选 / 展开原因）—— 一处委托。
   document.querySelector('#view-erp')?.addEventListener('click', erpViewClick);
   document.querySelector('#view-health')?.addEventListener('click', erpViewClick);
+  document.querySelector('#view-settings')?.addEventListener('click', erpViewClick);
   // 健康表「事件 N 条」弹窗：关闭 / 遮罩 / ESC / 搜索 / 分页 / 导出。
   bindHealthEventsModal();
   // ERP 折扣活动「展开全部明细」弹窗：关闭 / 遮罩 / ESC / 搜索 / 重试。
