@@ -205,11 +205,18 @@ function extractPlanId(value) {
  * 订单口径「近 7 天」窗口：UTC 今天零点往前推 7 天。
  * ★ 与 latestPerformance SQL 里的 date_trunc('day', now()) 窗口对齐。
  */
-function orderWindow() {
+function orderWindow(startDate, endDate) {
   const now = new Date();
   const endTs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
   const fmt = ts => new Date(ts).toISOString().slice(0, 10);
-  return { start: fmt(endTs - 7 * 86400000), end: fmt(endTs) };
+  const valid = value => /^\d{4}-\d{2}-\d{2}$/.test(String(value || ''));
+  const start = valid(startDate) ? String(startDate) : fmt(endTs - 7 * 86400000);
+  const end = valid(endDate) ? String(endDate) : fmt(endTs);
+  return { start: start < end ? start : end, end: start < end ? end : start };
+}
+
+function performanceSnapshotWindow(startDate, endDate) {
+  return orderWindow(startDate, endDate);
 }
 
 /**
@@ -217,8 +224,8 @@ function orderWindow() {
  * ★ 订单口径（全渠道近 7 天）是真实的 0 —— 订单数据覆盖全部店铺，没订单就是没卖；
  *   其余来源缺失一律 null（界面显示「—」），不拿 0 冒充。
  */
-function emptyPerformanceSnapshot() {
-  const win = orderWindow();
+function emptyPerformanceSnapshot(startDate, endDate) {
+  const win = performanceSnapshotWindow(startDate, endDate);
   return {
     date: null, amsDate: null, trafficDate: null,
     itemsSold: null, orders: null, amsClicks: null, amsSales: null,
@@ -273,6 +280,74 @@ function pickRatings(official, thirdParty) {
   return official || null;
 }
 
+const PRODUCT_RISK_RULES = Object.freeze({
+  OUT_OF_STOCK: { label: '库存断货缺货', severity: 'P0', tab: 'items', action: '核对实物库存，补货或下架该 SKU，避免超卖' },
+  NEGATIVE_MARGIN: { label: '售价低于成本', severity: 'P0', tab: 'discounts', action: '复核成本与售价，停止亏损销售并重新定价' },
+  DISCOUNT_NEGATIVE_MARGIN: { label: '折扣负毛利', severity: 'P0', tab: 'discounts', action: '停止该折扣，重新定价，核算毛利' },
+  PRICE_OUTLIER: { label: '规格价差过大', severity: 'P0', tab: 'items', action: '核查定价，避免规格价格倒挂、窜货风险' },
+  STAGNANT: { label: '商品滞销', severity: 'P1', tab: 'items', action: '评估清仓、降价、投放广告或下架' },
+  LOW_RATING: { label: '评价低分', severity: 'P1', tab: 'items', action: '查看差评，排查品控 / 物流问题，跟进售后' },
+  LOW_ROAS: { label: '广告低效亏损', severity: 'P1', tab: 'items', action: '关停 / 优化广告计划，调整出价关键词' },
+  NO_ADS: { label: '长期无广告', severity: 'P2', tab: 'items', action: '评估是否需要上新广告、维持曝光' },
+  STALE: { label: '数据同步陈旧', severity: 'P2', tab: 'risks', action: '触发手动同步 Product Management 接口' },
+  BAD_STATUS: { label: '商品状态异常', severity: 'P1', tab: 'items', action: '检查平台通知，处理封禁、审核或下架状态' },
+});
+
+function summarizeWorkspaceRisks(rows) {
+  const summary = {
+    total: new Set(rows.map(row => `${row.shopId}:${row.itemId}`)).size,
+    outOfStock: 0, stagnant: 0, priceOutlier: 0, margin: 0,
+    p0: 0, p1: 0, p2: 0,
+  };
+  for (const row of rows) {
+    if (row.code === 'OUT_OF_STOCK') summary.outOfStock += 1;
+    if (row.code === 'STAGNANT') summary.stagnant += 1;
+    if (row.code === 'PRICE_OUTLIER') summary.priceOutlier += 1;
+    if (row.code === 'NEGATIVE_MARGIN' || row.code === 'DISCOUNT_NEGATIVE_MARGIN') summary.margin += 1;
+    summary[row.severity.toLowerCase()] += 1;
+  }
+  return summary;
+}
+
+function buildWorkspaceRisks(skuRows, rules, previousRows = []) {
+  const rows = [];
+  const seenItemRisks = new Set();
+  const add = (row, code, fact, extra = {}) => {
+    const rule = PRODUCT_RISK_RULES[code];
+    if (!rule) return;
+    rows.push({
+      shopId: row.shopId, itemId: row.itemId, modelId: Number(row.modelId || 0),
+      itemName: row.itemName, itemSku: row.itemSku || null,
+      modelSku: row.modelSku || null, modelName: row.modelName || null,
+      itemStatus: row.itemStatus || null, categoryName: row.categoryName || null,
+      imageUrls: Array.isArray(row.imageUrls) ? row.imageUrls : [], syncedAt: row.syncedAt || null,
+      code, riskLabel: rule.label, severity: rule.severity,
+      fact, action: rule.action, tab: rule.tab, ...extra,
+    });
+  };
+  for (const row of skuRows) {
+    if (row.stock === 0) add(row, 'OUT_OF_STOCK', `SKU 库存 = 0${row.stock === 0 ? '（平台上报）' : ''}`);
+    if (row.grossMargin !== null && row.grossMargin < 0) add(row, 'NEGATIVE_MARGIN', `售价 ${row.currentPrice} < 成本 ${row.costPrice}`);
+    const itemRiskKey = `${row.shopId}:${row.itemId}:PRICE_OUTLIER`;
+    if (row.itemPriceRatio !== null && row.itemPriceRatio !== undefined && row.itemPriceRatio >= rules.priceRatio && !seenItemRisks.has(itemRiskKey)) {
+      seenItemRisks.add(itemRiskKey);
+      add(row, 'PRICE_OUTLIER', `同商品规格最高 / 最低价 = ${row.itemPriceRatio.toFixed(1)} 倍`, { threshold: rules.priceRatio, value: row.itemPriceRatio });
+    }
+    if (row.stock > 0 && Number(row.stagnantOrderUnits ?? row.performance?.orderUnits) === 0) add(row, 'STAGNANT', `近 ${rules.stagnantDays} 天销量 = 0，当前库存 ${row.stock}`, { threshold: rules.stagnantDays, value: 0 });
+    if (Number(row.ratings?.ratingStar) > 0 && Number(row.ratings.ratingStar) < rules.lowRating) add(row, 'LOW_RATING', `评分 ${Number(row.ratings.ratingStar).toFixed(2)} < ${rules.lowRating}`, { threshold: rules.lowRating, value: Number(row.ratings.ratingStar) });
+    if (Number(row.ads?.expense) > 0 && Number(row.ads?.roas) < rules.lowRoas) add(row, 'LOW_ROAS', `ROAS ${Number(row.ads.roas).toFixed(2)} < ${rules.lowRoas}`, { threshold: rules.lowRoas, value: Number(row.ads.roas) });
+    if (row.ads && Number(row.noAdsExpense ?? row.ads.expense) === 0) add(row, 'NO_ADS', `近 ${rules.noAdsDays} 天广告花费 = 0`, { threshold: rules.noAdsDays, value: 0 });
+    if (row.syncedAt) {
+      const ageDays = Math.floor((Date.now() - Date.parse(row.syncedAt)) / 86400000);
+      if (ageDays >= rules.staleDays) add(row, 'STALE', `距上次同步 ${ageDays} 天 ≥ ${rules.staleDays} 天`, { threshold: rules.staleDays, value: ageDays });
+    }
+    if (['BANNED', 'IN_REVIEW', 'PENDING', 'DISPLAY_HIDDEN'].includes(String(row.itemStatus || '').toUpperCase())) add(row, 'BAD_STATUS', `商品状态为 ${row.itemStatus}`);
+  }
+  const severityRank = { P0: 0, P1: 1, P2: 2 };
+  rows.sort((a, b) => severityRank[a.severity] - severityRank[b.severity] || String(a.itemName).localeCompare(String(b.itemName), 'zh-CN'));
+  return { rows, summary: summarizeWorkspaceRisks(rows), previousSummary: summarizeWorkspaceRisks(previousRows) };
+}
+
 class ProductManagementRepository {
   constructor({ pool, detailCacheTtlMs = 30000, detailCacheMax = 60 }) {
     if (!pool || typeof pool.query !== 'function') throw new Error('pg pool/query adapter is required');
@@ -291,16 +366,14 @@ class ProductManagementRepository {
    *   · 卖家中心商品流量（导出导入，全口径）：浏览/访客/曝光/加购/CTR/转化率
    * ★ 用 DISTINCT ON 取每个商品最近一天，一次查询搞定，避免逐商品 N+1。
    */
-  async latestPerformance(shopIds = [], itemIds = []) {
+  async latestPerformance(shopIds = [], itemIds = [], { startDate, endDate } = {}) {
     const shops = (shopIds || []).map(Number).filter(Number.isSafeInteger);
     if (!shops.length) return new Map();
     const items = (itemIds || []).map(Number).filter(Number.isSafeInteger);
-    const params = [shops];
-    let itemClause = '';
-    if (items.length) {
-      params.push(items);
-      itemClause = ' AND item_id = ANY($2::bigint[])';
-    }
+    if (!items.length) return new Map();
+    const win = performanceSnapshotWindow(startDate, endDate);
+    const params = [shops, items, win.start, win.end];
+    const itemClause = ' AND item_id = ANY($2::bigint[])';
     const sql = `
       WITH ams AS (
         SELECT DISTINCT ON (shop_id, item_id)
@@ -331,14 +404,15 @@ class ProductManagementRepository {
       orders AS (
         SELECT oi.shop_id, oi.item_id,
                SUM(oi.quantity)::int AS order_units,
-               COUNT(DISTINCT oi.order_sn)::int AS order_count
+               COUNT(DISTINCT oi.order_sn)::int AS order_count,
+               SUM(oi.quantity * COALESCE(oi.unit_price, oi.original_price, 0))::numeric AS order_sales
           FROM shopee_order_items oi
           JOIN shopee_orders o
             ON o.shop_id = oi.shop_id AND o.order_sn = oi.order_sn
          WHERE o.shop_id = ANY($1::bigint[])${itemClause}
            AND o.order_status NOT IN ('CANCELLED','UNPAID','IN_CANCEL')
-           AND o.create_time >= EXTRACT(EPOCH FROM (date_trunc('day', now()) - interval '7 days'))
-           AND o.create_time <  EXTRACT(EPOCH FROM date_trunc('day', now()))
+           AND o.create_time >= EXTRACT(EPOCH FROM $3::date)
+           AND o.create_time <  EXTRACT(EPOCH FROM ($4::date + interval '1 day'))
          GROUP BY oi.shop_id, oi.item_id
       )
       SELECT COALESCE(a.shop_id, t.shop_id, od.shop_id) AS shop_id,
@@ -354,7 +428,7 @@ class ProductManagementRepository {
              t.bounce_visitors, t.bounce_rate, t.add_to_cart_visitors,
              t.traffic_sales_placed, t.traffic_units_placed, t.traffic_buyers_placed,
              t.traffic_sales_confirmed, t.traffic_units_confirmed, t.traffic_buyers_confirmed,
-             od.order_units, od.order_count
+             od.order_units, od.order_count, od.order_sales
         FROM ams a
         FULL JOIN traffic t
           ON t.shop_id = a.shop_id AND t.item_id = a.item_id
@@ -365,7 +439,7 @@ class ProductManagementRepository {
     const result = await this.pool.query(sql, params);
     const map = new Map();
     const num = v => (v === null || v === undefined ? null : Number(v));
-    const orderWin = orderWindow();
+    const orderWin = win;
     for (const row of result.rows) {
       const sid = Number(row.shop_id);
       const iid = Number(row.item_id);
@@ -384,6 +458,7 @@ class ProductManagementRepository {
         //   避免列表回退成「单日联盟销量」冒充 7 天销量。
         orderUnits: num(row.order_units) === null ? 0 : num(row.order_units),
         orderCount: num(row.order_count) === null ? 0 : num(row.order_count),
+        orderSales: num(row.order_sales) === null ? 0 : num(row.order_sales),
         orderWindowStart: orderWin.start,
         orderWindowEnd: orderWin.end,
         // AMS 口径（联盟营销）
@@ -645,16 +720,14 @@ class ProductManagementRepository {
    * 商品级广告表现（官方 Ads 接口，shopee_ad_item_daily）：近 7 天汇总。
    * 返回曝光/点击/花费/广告 GMV/订单，CTR 与 ROAS 由 SQL 原值算出。
    */
-  async latestAds(shopIds = [], itemIds = []) {
+  async latestAds(shopIds = [], itemIds = [], { startDate, endDate } = {}) {
     const shops = (shopIds || []).map(Number).filter(Number.isSafeInteger);
     if (!shops.length) return new Map();
     const items = (itemIds || []).map(Number).filter(Number.isSafeInteger);
-    const params = [shops];
-    let itemClause = '';
-    if (items.length) {
-      params.push(items);
-      itemClause = ' AND item_id = ANY($2::bigint[])';
-    }
+    if (!items.length) return new Map();
+    const win = performanceSnapshotWindow(startDate, endDate);
+    const params = [shops, items, win.start, win.end];
+    const itemClause = ' AND item_id = ANY($2::bigint[])';
     const sql = `
       SELECT shop_id, item_id,
              COALESCE(SUM(impressions), 0)::bigint AS ad_impressions,
@@ -669,7 +742,7 @@ class ProductManagementRepository {
              MAX(event_date) AS ad_latest_date
         FROM shopee_ad_item_daily
        WHERE shop_id = ANY($1::bigint[])${itemClause}
-         AND event_date >= CURRENT_DATE - 6
+         AND event_date >= $3::date AND event_date <= $4::date
        GROUP BY shop_id, item_id
     `;
     const result = await this.pool.query(sql, params);
@@ -700,8 +773,64 @@ class ProductManagementRepository {
         costPerDirectOrder: (num(row.ad_direct_orders) || 0) ? expense / num(row.ad_direct_orders) : null,
         directRoi: expense ? (num(row.ad_direct_gmv) || 0) / expense : null,
         latestDate: fmtDate(row.ad_latest_date),
-        days: 7,
+        days: Math.max(1, Math.round((Date.parse(win.end) - Date.parse(win.start)) / 86400000) + 1),
+        startDate: win.start,
+        endDate: win.end,
       });
+    }
+    return map;
+  }
+
+  /** 风险诊断专用窗口指标：滞销周期订单量 + 无广告周期花费，一次查询完成。 */
+  async latestRiskMetrics(shopIds = [], itemIds = [], { stagnantDays = 14, noAdsDays = 7, endDate } = {}) {
+    const shops = (shopIds || []).map(Number).filter(Number.isSafeInteger);
+    const items = (itemIds || []).map(Number).filter(Number.isSafeInteger);
+    const map = new Map();
+    if (!shops.length || !items.length) return map;
+    const pairs = [...new Map(shops.flatMap(shopId => items.map(itemId => [`${shopId}:${itemId}`, { shopId, itemId }])).values())];
+    const end = /^\d{4}-\d{2}-\d{2}$/.test(String(endDate || '')) ? endDate : new Date().toISOString().slice(0, 10);
+    const endTs = Date.parse(`${end}T00:00:00Z`);
+    const startFor = days => new Date(endTs - (Math.max(1, Number(days) || 1) - 1) * 86400000).toISOString().slice(0, 10);
+    const params = [shops, items, JSON.stringify(pairs), startFor(stagnantDays), end, startFor(noAdsDays), end];
+    try {
+      const result = await this.pool.query(
+        `WITH pairs AS (
+           SELECT (x->>'shopId')::bigint AS shop_id, (x->>'itemId')::bigint AS item_id
+             FROM jsonb_array_elements($3::jsonb) AS x
+         ), stagnant AS (
+           SELECT oi.shop_id, oi.item_id, SUM(oi.quantity)::numeric AS units
+             FROM shopee_order_items oi
+             JOIN shopee_orders o ON o.shop_id = oi.shop_id AND o.order_sn = oi.order_sn
+            WHERE o.shop_id = ANY($1::bigint[]) AND oi.item_id = ANY($2::bigint[])
+              AND o.order_status NOT IN ('CANCELLED','UNPAID','IN_CANCEL')
+              AND o.create_time >= EXTRACT(EPOCH FROM $4::date)
+              AND o.create_time < EXTRACT(EPOCH FROM ($5::date + interval '1 day'))
+            GROUP BY oi.shop_id, oi.item_id
+         ), no_ads AS (
+           SELECT shop_id, item_id, SUM(expense)::numeric AS expense
+             FROM shopee_ad_item_daily
+            WHERE shop_id = ANY($1::bigint[]) AND item_id = ANY($2::bigint[])
+              AND event_date BETWEEN $6::date AND $7::date
+            GROUP BY shop_id, item_id
+         )
+         SELECT p.shop_id, p.item_id,
+                COALESCE(s.units, 0) AS stagnant_units,
+                COALESCE(a.expense, 0) AS no_ads_expense,
+                (a.shop_id IS NOT NULL) AS has_ads_data
+           FROM pairs p
+           LEFT JOIN stagnant s ON s.shop_id = p.shop_id AND s.item_id = p.item_id
+           LEFT JOIN no_ads a ON a.shop_id = p.shop_id AND a.item_id = p.item_id`,
+        params,
+      );
+      for (const row of result.rows || []) {
+        map.set(`${Number(row.shop_id)}:${Number(row.item_id)}`, {
+          stagnantOrderUnits: Number(row.stagnant_units || 0),
+          noAdsExpense: Number(row.no_ads_expense || 0),
+          hasNoAdsData: Boolean(row.has_ads_data),
+        });
+      }
+    } catch (_) {
+      // 风险窗口查询失败时退回全局周期指标，不阻塞工作台。
     }
     return map;
   }
@@ -748,6 +877,78 @@ class ProductManagementRepository {
     }));
   }
 
+  /** 折扣活动期销量 / 销售额：订单时间与活动起止时间求交，可选再受全局日期约束。 */
+  async discountOrderMetrics(shopIds = [], { startDate, endDate } = {}) {
+    const ids = (shopIds || []).map(Number).filter(Number.isSafeInteger);
+    const map = new Map();
+    if (!ids.length) return map;
+    const params = [ids];
+    let dateClause = '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(startDate || ''))) {
+      params.push(startDate); dateClause += ` AND o.create_time >= GREATEST(d.start_time, EXTRACT(EPOCH FROM $${params.length}::date))`;
+    }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(endDate || ''))) {
+      params.push(endDate); dateClause += ` AND o.create_time <= LEAST(COALESCE(NULLIF(d.end_time, 0), EXTRACT(EPOCH FROM now())), EXTRACT(EPOCH FROM ($${params.length}::date + interval '1 day') - interval '1 second'))`;
+    }
+    try {
+      const result = await this.pool.query(
+        `SELECT di.shop_id, di.item_id, di.discount_id,
+                SUM(oi.quantity)::bigint AS units,
+                SUM(oi.quantity * COALESCE(oi.unit_price, oi.original_price, 0))::numeric AS sales
+           FROM (SELECT DISTINCT shop_id,item_id,discount_id FROM shopee_discount_items) di
+           JOIN shopee_discounts d ON d.shop_id = di.shop_id AND d.discount_id = di.discount_id
+           JOIN shopee_order_items oi ON oi.shop_id = di.shop_id AND oi.item_id = di.item_id
+           JOIN shopee_orders o ON o.shop_id = oi.shop_id AND o.order_sn = oi.order_sn
+          WHERE di.shop_id = ANY($1::bigint[])
+            AND o.order_status NOT IN ('CANCELLED','UNPAID','IN_CANCEL')
+            AND o.create_time >= d.start_time
+            AND o.create_time <= COALESCE(NULLIF(d.end_time, 0), EXTRACT(EPOCH FROM now()))
+            ${dateClause}
+          GROUP BY di.shop_id, di.item_id, di.discount_id`,
+        params,
+      );
+      for (const row of result.rows || []) map.set(`${Number(row.shop_id)}:${Number(row.item_id)}:${String(row.discount_id)}`, { units: Number(row.units || 0), sales: Number(row.sales || 0) });
+    } catch (error) {
+      // 缺订单数据时不阻止折扣页展示。
+    }
+    return map;
+  }
+
+  /** 折扣活动期广告花费 / GMV：广告日与活动起止日期求交。 */
+  async discountAdMetrics(shopIds = [], { startDate, endDate } = {}) {
+    const ids = (shopIds || []).map(Number).filter(Number.isSafeInteger);
+    const map = new Map();
+    if (!ids.length) return map;
+    const params = [ids];
+    let dateClause = '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(startDate || ''))) {
+      params.push(startDate); dateClause += ` AND a.event_date >= GREATEST((to_timestamp(d.start_time) AT TIME ZONE 'UTC')::date, $${params.length}::date)`;
+    }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(endDate || ''))) {
+      params.push(endDate); dateClause += ` AND a.event_date <= LEAST((to_timestamp(COALESCE(NULLIF(d.end_time, 0), EXTRACT(EPOCH FROM now()))) AT TIME ZONE 'UTC')::date, $${params.length}::date)`;
+    }
+    try {
+      const result = await this.pool.query(
+        `SELECT di.shop_id, di.item_id, di.discount_id,
+                COALESCE(SUM(a.expense), 0)::numeric AS expense,
+                COALESCE(SUM(a.broad_gmv), 0)::numeric AS gmv
+           FROM (SELECT DISTINCT shop_id,item_id,discount_id FROM shopee_discount_items) di
+           JOIN shopee_discounts d ON d.shop_id = di.shop_id AND d.discount_id = di.discount_id
+           JOIN shopee_ad_item_daily a ON a.shop_id = di.shop_id AND a.item_id = di.item_id
+          WHERE di.shop_id = ANY($1::bigint[])
+            AND a.event_date BETWEEN (to_timestamp(d.start_time) AT TIME ZONE 'UTC')::date
+                                AND (to_timestamp(COALESCE(NULLIF(d.end_time, 0), EXTRACT(EPOCH FROM now()))) AT TIME ZONE 'UTC')::date
+            ${dateClause}
+          GROUP BY di.shop_id, di.item_id, di.discount_id`,
+        params,
+      );
+      for (const row of result.rows || []) map.set(`${Number(row.shop_id)}:${Number(row.item_id)}:${String(row.discount_id)}`, { expense: Number(row.expense || 0), gmv: Number(row.gmv || 0) });
+    } catch (error) {
+      // 缺广告数据时 ROAS 保持 null。
+    }
+    return map;
+  }
+
   /**
    * 产品管理「折扣活动」页签：按商品反查 ERP 同步的折扣活动。
    * ★ 与 ERP 页的「商品折扣活动」同源（shopee_discounts + shopee_discount_items），
@@ -756,7 +957,8 @@ class ProductManagementRepository {
    */
   async listDiscountedItems({
     shopIds, status = '', query = '', categoryId = null,
-    discountState = '', limit = 20, offset = 0,
+    discountState = '', limit = 20, offset = 0, maxLimit = 100,
+    startDate, endDate,
   }) {
     const ids = (shopIds || []).map(Number).filter(Number.isSafeInteger);
     if (!ids.length) return { rows: [], total: 0 };
@@ -823,7 +1025,8 @@ class ProductManagementRepository {
        WHERE ($3::text IS NULL OR upper(p.item_status) = $3)
          AND ($4::text IS NULL OR p.item_name ILIKE $4 OR p.item_sku ILIKE $4)
          AND ($5::bigint IS NULL OR p.category_id = $5)`;
-    const size = Math.max(1, Math.min(Number(limit) || 20, 100));
+    const cap = Math.max(1, Math.min(Number(maxLimit) || 100, 5000));
+    const size = Math.max(1, Math.min(Number(limit) || 20, cap));
     const skip = Math.max(0, Number(offset) || 0);
     const [rowsResult, totalResult] = await Promise.all([
       this.pool.query(
@@ -852,6 +1055,12 @@ class ProductManagementRepository {
       ),
     ]);
     const num = v => (v === null || v === undefined || v === '' ? null : Number(v));
+    const itemIds = rowsResult.rows.map(row => Number(row.item_id));
+    const [costMap, orderMetrics, adMetrics] = await Promise.all([
+      this.latestCosts(ids, itemIds),
+      this.discountOrderMetrics(ids, { startDate, endDate }),
+      this.discountAdMetrics(ids, { startDate, endDate }),
+    ]);
     return {
       rows: rowsResult.rows.map(row => ({
         shopId: Number(row.shop_id),
@@ -869,22 +1078,38 @@ class ProductManagementRepository {
         upcomingCount: Number(row.upcoming_count || 0),
         expiredCount: Number(row.expired_count || 0),
         bestDiscount: num(row.best_discount),
-        discounts: Array.isArray(row.discounts) ? row.discounts.map(d => ({
-          discountId: d.discountId ? String(d.discountId) : null,
-          discountName: d.discountName || null,
-          status: d.status || null,
-          startTime: num(d.startTime),
-          endTime: num(d.endTime),
-          modelId: num(d.modelId),
-          modelName: d.modelName || null,
-          itemName: d.itemName || null,
-          originalPrice: num(d.originalPrice),
-          promotionPrice: num(d.promotionPrice),
-          promotionStock: num(d.promotionStock),
-          normalStock: num(d.normalStock),
-          purchaseLimit: num(d.purchaseLimit),
-          discountRate: num(d.discountRate),
-        })) : [],
+        discounts: Array.isArray(row.discounts) ? row.discounts.map(d => {
+          const key = `${Number(row.shop_id)}:${Number(row.item_id)}:${String(d.discountId)}`;
+          const cost = costMap.get(`${Number(row.shop_id)}:${Number(row.item_id)}:${Number(d.modelId || 0)}`) || null;
+          const orders = orderMetrics.get(key) || { units: 0, sales: 0 };
+          const ads = adMetrics.get(key) || { expense: 0, gmv: 0 };
+          const promotionPrice = num(d.promotionPrice);
+          return {
+            discountId: d.discountId ? String(d.discountId) : null,
+            discountName: d.discountName || null,
+            status: d.status || null,
+            startTime: num(d.startTime),
+            endTime: num(d.endTime),
+            modelId: num(d.modelId),
+            modelName: d.modelName || null,
+            itemName: d.itemName || null,
+            originalPrice: num(d.originalPrice),
+            promotionPrice,
+            promotionStock: num(d.promotionStock),
+            normalStock: num(d.normalStock),
+            purchaseLimit: num(d.purchaseLimit),
+            discountRate: num(d.discountRate),
+            sourceType: 'ERP',
+            costPrice: cost ? cost.costPrice : null,
+            grossMargin: cost && promotionPrice > 0 ? (promotionPrice - cost.costPrice) / promotionPrice : null,
+            negativeMargin: Boolean(cost && promotionPrice > 0 && promotionPrice < cost.costPrice),
+            periodUnits: orders.units,
+            periodSales: orders.sales,
+            adExpense: ads.expense,
+            adGmv: ads.gmv,
+            roas: ads.expense > 0 ? ads.gmv / ads.expense : null,
+          };
+        }) : [],
       })),
       total: Number((totalResult.rows[0] || {}).total || 0),
     };
@@ -1923,6 +2148,7 @@ class ProductManagementRepository {
   async listItems({
     shopIds, status = '', query = '', categoryId = null,
     sortBy = '', sortDir = '', limit = 50, offset = 0, maxLimit = 200,
+    startDate, endDate,
   }) {
     const ids = (shopIds || []).map(Number).filter(Number.isSafeInteger);
     if (!ids.length) return { rows: [], total: 0 };
@@ -2009,6 +2235,7 @@ class ProductManagementRepository {
     const perfMap = await this.latestPerformance(
       ids,
       rowsResult.rows.map(row => Number(row.item_id)),
+      { startDate, endDate },
     );
     // ★ 商品扩展信息（官方 get_item_extra_info）：累计销量/浏览/点赞/评分/评价数。
     let extraMap = new Map();
@@ -2036,6 +2263,7 @@ class ProductManagementRepository {
       adsMap = await this.latestAds(
         ids,
         rowsResult.rows.map(row => Number(row.item_id)),
+        { startDate, endDate },
       );
     } catch (error) {
       adsMap = new Map();
@@ -2073,7 +2301,7 @@ class ProductManagementRepository {
           ? null : Number(row.out_of_stock_sku_count),
         priceMin: row.price_min === null || row.price_min === undefined ? null : Number(row.price_min),
         priceMax: row.price_max === null || row.price_max === undefined ? null : Number(row.price_max),
-        performance: attachExtra(perfMap.get(key) || emptyPerformanceSnapshot(), extra),
+        performance: attachExtra(perfMap.get(key) || emptyPerformanceSnapshot(startDate, endDate), extra),
         // ★ 列表页用：AMS 多周期（Last7d 优先 / Last30d 兜底）；详情页另有 item.amsPeriod。
         amsPeriod: periodMap.get(key) || null,
         ratings: pickRatings(officialRating(extra), ratingMap.get(key) || null),
@@ -2088,6 +2316,241 @@ class ProductManagementRepository {
         };
       }),
       total: Number((totalResult.rows[0] || {}).total || 0),
+    };
+  }
+
+  /** SKU 成本 map；未配置成本的 SKU 不进 Map，界面显示「未配置」。 */
+  async latestCosts(shopIds = [], itemIds = []) {
+    const ids = (shopIds || []).map(Number).filter(Number.isSafeInteger);
+    if (!ids.length) return new Map();
+    const items = (itemIds || []).map(Number).filter(Number.isSafeInteger);
+    const params = [ids];
+    let itemClause = '';
+    if (items.length) {
+      params.push(items);
+      itemClause = ' AND item_id = ANY($2::bigint[])';
+    }
+    try {
+      const result = await this.pool.query(
+        `SELECT shop_id, item_id, model_id, cost_price, currency, updated_at
+           FROM shopee_product_costs
+          WHERE shop_id = ANY($1::bigint[])${itemClause}`,
+        params,
+      );
+      const map = new Map();
+      for (const row of result.rows || []) {
+        if (row.cost_price === null || row.cost_price === undefined) continue;
+        map.set(`${Number(row.shop_id)}:${Number(row.item_id)}:${Number(row.model_id || 0)}`, {
+          costPrice: Number(row.cost_price),
+          currency: row.currency || null,
+          updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : null,
+        });
+      }
+      return map;
+    } catch (error) {
+      return new Map();
+    }
+  }
+
+  /** 当前进行中 / 即将开始的折扣中，折后价低于已配置成本的 SKU。 */
+  async listNegativeMarginDiscounts(shopIds = []) {
+    const ids = (shopIds || []).map(Number).filter(Number.isSafeInteger);
+    if (!ids.length) return [];
+    try {
+      const result = await this.pool.query(
+        `SELECT di.shop_id,di.item_id,di.model_id,di.promotion_price,c.cost_price,
+                p.item_name,p.item_sku,m.model_sku,m.model_name
+           FROM shopee_discount_items di
+           JOIN shopee_discounts d ON d.shop_id=di.shop_id AND d.discount_id=di.discount_id
+           JOIN shopee_product_costs c ON c.shop_id=di.shop_id AND c.item_id=di.item_id AND c.model_id=di.model_id
+           LEFT JOIN shopee_products p ON p.shop_id=di.shop_id AND p.item_id=di.item_id
+           LEFT JOIN shopee_product_models m ON m.shop_id=di.shop_id AND m.item_id=di.item_id AND m.model_id=di.model_id
+          WHERE di.shop_id=ANY($1::bigint[]) AND d.status IN ('ongoing','upcoming')
+            AND di.promotion_price < c.cost_price`,
+        [ids],
+      );
+      return result.rows || [];
+    } catch (error) {
+      return [];
+    }
+  }
+
+  /**
+   * 产品管理工作台：一次返回 SKU 粒度列表、汇总、店铺、风险与类目。
+   * 只读取已入库数据；成本缺失时不计算毛利，也不把缺失当 0。
+   */
+  async listWorkspace({
+    shopIds, status = '', query = '', categoryId = null, quick = '',
+    sortBy = '', sortDir = '', page = 1, pageSize = 20, startDate, endDate,
+    thresholds = {},
+  } = {}) {
+    const ids = (shopIds || []).map(Number).filter(Number.isSafeInteger);
+    const empty = {
+      rows: [], total: 0, page: 1, pageSize: 20, itemCount: 0, skuCount: 0,
+      summary: {}, categories: [], risks: [], riskSummary: {}, previousRiskSummary: {},
+      thresholds: {}, generatedAt: new Date().toISOString(),
+    };
+    if (!ids.length) return empty;
+    const rules = {
+      staleDays: Math.max(1, Math.min(Number(thresholds.staleDays) || 7, 365)),
+      stagnantDays: Math.max(1, Math.min(Number(thresholds.stagnantDays) || 14, 90)),
+      priceRatio: Math.max(1, Math.min(Number(thresholds.priceRatio) || 5, 1000)),
+      lowRating: Math.max(1, Math.min(Number(thresholds.lowRating) || 4.2, 5)),
+      lowRoas: Math.max(0.1, Number(thresholds.lowRoas) || 1.2),
+      noAdsDays: Math.max(1, Math.min(Number(thresholds.noAdsDays) || 7, 90)),
+    };
+    const baseArgs = {
+      shopIds: ids, status, query, categoryId,
+      sortBy, sortDir, limit: 5000, offset: 0, maxLimit: 5000,
+      startDate, endDate,
+    };
+    const data = await this.listItems(baseArgs);
+    const costs = await this.latestCosts(ids, data.rows.map(row => Number(row.item_id)));
+    const riskMetrics = await this.latestRiskMetrics(ids, data.rows.map(row => Number(row.item_id)), {
+      stagnantDays: rules.stagnantDays, noAdsDays: rules.noAdsDays, endDate,
+    });
+    const skuRows = [];
+    for (const item of data.rows) {
+      const models = Array.isArray(item.models) && item.models.length
+        ? item.models : [{ modelId: 0, modelName: '默认规格', modelSku: item.itemSku, currentPrice: item.priceMin, stock: item.stockTotal }];
+      for (const model of models) {
+        const key = `${item.shopId}:${item.itemId}:${Number(model.modelId || 0)}`;
+        const cost = costs.get(key) || null;
+        const price = model.currentPrice === null || model.currentPrice === undefined ? item.priceMin : model.currentPrice;
+        skuRows.push({
+          ...item,
+          modelId: Number(model.modelId || 0),
+          modelName: model.modelName || '默认规格',
+          modelSku: model.modelSku || item.itemSku || null,
+          currentPrice: price,
+          stock: model.stock === null || model.stock === undefined ? null : Number(model.stock),
+          costPrice: cost ? cost.costPrice : null,
+          costCurrency: cost ? cost.currency : null,
+          costUpdatedAt: cost ? cost.updatedAt : null,
+          grossMargin: cost && price !== null && price > 0 ? (price - cost.costPrice) / price : null,
+          stagnantOrderUnits: riskMetrics.get(`${item.shopId}:${item.itemId}`)?.stagnantOrderUnits ?? null,
+          noAdsExpense: riskMetrics.get(`${item.shopId}:${item.itemId}`)?.noAdsExpense ?? null,
+          hasNoAdsData: riskMetrics.get(`${item.shopId}:${item.itemId}`)?.hasNoAdsData ?? false,
+          skuKey: key,
+        });
+      }
+    }
+    const byItem = new Map();
+    for (const row of skuRows) {
+      const key = `${row.shopId}:${row.itemId}`;
+      if (!byItem.has(key)) byItem.set(key, []);
+      byItem.get(key).push(row);
+    }
+    for (const rows of byItem.values()) {
+      const prices = rows.map(row => row.currentPrice).filter(value => value !== null && value > 0);
+      if (prices.length > 1) {
+        const min = Math.min(...prices);
+        const max = Math.max(...prices);
+        for (const row of rows) {
+          row.itemPriceRatio = min > 0 ? max / min : null;
+          row.itemPriceMin = min;
+          row.itemPriceMax = max;
+        }
+      }
+    }
+    const riskResult = buildWorkspaceRisks(skuRows, rules);
+    const negativeDiscounts = await this.listNegativeMarginDiscounts(ids);
+    const negativeDiscountKeys = new Set(negativeDiscounts.map(row => `${Number(row.shop_id)}:${Number(row.item_id)}`));
+    for (const row of negativeDiscounts) {
+      riskResult.rows.push({
+        shopId: Number(row.shop_id), itemId: Number(row.item_id), modelId: Number(row.model_id || 0),
+        itemName: row.item_name || `商品 ${row.item_id}`, modelSku: row.model_sku || row.item_sku || null,
+        code: 'DISCOUNT_NEGATIVE_MARGIN', riskLabel: PRODUCT_RISK_RULES.DISCOUNT_NEGATIVE_MARGIN.label,
+        severity: 'P0', fact: `折后价 ${Number(row.promotion_price)} < 成本 ${Number(row.cost_price)}`,
+        action: PRODUCT_RISK_RULES.DISCOUNT_NEGATIVE_MARGIN.action, tab: 'discounts',
+      });
+    }
+    riskResult.summary = summarizeWorkspaceRisks(riskResult.rows);
+    const windowStart = data.rows[0]?.performance?.orderWindowStart;
+    const windowEnd = data.rows[0]?.performance?.orderWindowEnd;
+    if (windowStart && windowEnd) {
+      const startTs = Date.parse(`${windowStart}T00:00:00Z`);
+      const endTs = Date.parse(`${windowEnd}T00:00:00Z`);
+      const days = Math.max(1, Math.round((endTs - startTs) / 86400000) + 1);
+      const prevEnd = new Date(startTs - 86400000).toISOString().slice(0, 10);
+      const prevStart = new Date(startTs - days * 86400000).toISOString().slice(0, 10);
+      try {
+        const previousData = await this.listItems({ ...baseArgs, startDate: prevStart, endDate: prevEnd });
+        const previousRiskMetrics = await this.latestRiskMetrics(ids, previousData.rows.map(row => Number(row.item_id)), {
+          stagnantDays: rules.stagnantDays, noAdsDays: rules.noAdsDays, endDate: prevEnd,
+        });
+        const previousSkus = [];
+        for (const item of previousData.rows) {
+          const models = Array.isArray(item.models) && item.models.length ? item.models : [{ modelId: 0, currentPrice: item.priceMin, stock: item.stockTotal }];
+          for (const model of models) {
+            const cost = costs.get(`${item.shopId}:${item.itemId}:${Number(model.modelId || 0)}`) || null;
+            const price = model.currentPrice === null || model.currentPrice === undefined ? item.priceMin : model.currentPrice;
+            previousSkus.push({
+              ...item, modelId: Number(model.modelId || 0), currentPrice: price,
+              stock: model.stock === null || model.stock === undefined ? null : Number(model.stock),
+              costPrice: cost ? cost.costPrice : null,
+              grossMargin: cost && price !== null && price > 0 ? (price - cost.costPrice) / price : null,
+              stagnantOrderUnits: previousRiskMetrics.get(`${item.shopId}:${item.itemId}`)?.stagnantOrderUnits ?? null,
+              noAdsExpense: previousRiskMetrics.get(`${item.shopId}:${item.itemId}`)?.noAdsExpense ?? null,
+              hasNoAdsData: previousRiskMetrics.get(`${item.shopId}:${item.itemId}`)?.hasNoAdsData ?? false,
+              itemPriceRatio: null,
+            });
+          }
+        }
+        riskResult.previousSummary = buildWorkspaceRisks(previousSkus, rules).summary;
+      } catch (error) {
+        // 上期对比失败不影响当前风险结果。
+      }
+    }
+    let filtered = skuRows;
+    if (quick === 'out_of_stock') filtered = filtered.filter(row => row.stock === 0);
+    else if (quick === 'stagnant') filtered = filtered.filter(row => row.stock > 0 && Number(row.stagnantOrderUnits ?? row.performance?.orderUnits) === 0);
+    else if (quick === 'advertised') filtered = filtered.filter(row => Number(row.ads?.expense) > 0);
+    else if (quick === 'low_rating') filtered = filtered.filter(row => row.ratings?.ratingStar !== null && row.ratings?.ratingStar !== undefined && Number(row.ratings.ratingStar) < rules.lowRating);
+    else if (quick === 'negative_margin') filtered = filtered.filter(row => (row.grossMargin !== null && row.grossMargin < 0) || negativeDiscountKeys.has(`${row.shopId}:${row.itemId}`));
+    const sortKey = String(sortBy || '');
+    if (sortKey) {
+      const getter = {
+        name: row => String(row.itemName || ''), price: row => row.currentPrice,
+        stock: row => row.stock, synced: row => Date.parse(row.syncedAt || '') || 0,
+        sales: row => Number(row.performance?.orderUnits) || 0, roas: row => Number(row.ads?.roas) || 0,
+        rating: row => Number(row.ratings?.ratingStar) || 0,
+      }[sortKey];
+      if (getter) filtered = [...filtered].sort((a, b) => {
+        const av = getter(a); const bv = getter(b);
+        const cmp = typeof av === 'string' ? av.localeCompare(bv, 'zh-CN') : (av < bv ? -1 : av > bv ? 1 : 0);
+        return sortDir === 'asc' ? cmp : -cmp;
+      });
+    }
+    const size = Math.max(1, Math.min(Number(pageSize) || 20, 100));
+    const currentPage = Math.max(1, Number(page) || 1);
+    const offset = (currentPage - 1) * size;
+    const uniqueItems = new Set(skuRows.map(row => `${row.shopId}:${row.itemId}`));
+    const summary = {
+      itemCount: uniqueItems.size,
+      skuCount: skuRows.length,
+      normalItemCount: new Set(skuRows.filter(row => row.itemStatus === 'NORMAL').map(row => `${row.shopId}:${row.itemId}`)).size,
+      stockTotal: skuRows.some(row => row.stock === null) ? null : skuRows.reduce((sum, row) => sum + Number(row.stock || 0), 0),
+      outOfStockSkuCount: skuRows.filter(row => row.stock === 0).length,
+      advertisedSkuCount: skuRows.filter(row => Number(row.ads?.expense) > 0).length,
+      lowRatingSkuCount: skuRows.filter(row => Number(row.ratings?.ratingStar) > 0 && Number(row.ratings?.ratingStar) < rules.lowRating).length,
+    };
+    const categories = [...new Map(data.rows.filter(row => row.categoryId).map(row => [String(row.categoryId), { id: row.categoryId, name: row.categoryName || String(row.categoryId) }])).values()];
+    return {
+      rows: filtered.slice(offset, offset + size),
+      total: filtered.length,
+      page: currentPage,
+      pageSize: size,
+      itemCount: data.rows.length,
+      summary,
+      categories,
+      risks: riskResult.rows,
+      riskSummary: riskResult.summary,
+      previousRiskSummary: riskResult.previousSummary,
+      thresholds: rules,
+      startDate: data.rows[0]?.performance?.orderWindowStart || null,
+      endDate: data.rows[0]?.performance?.orderWindowEnd || null,
+      generatedAt: new Date().toISOString(),
     };
   }
 
