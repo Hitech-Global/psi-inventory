@@ -3550,8 +3550,23 @@ const TEXT = {
           </div>
           <div class="apps-groups" id="platformAppsGroups"></div>
         </details>
-      </div>
-      <!-- 授权管理 / 批量操作 / 操作日志弹窗 -->
+      </div>`;
+    const slot = document.getElementById('authAddShopSlot');
+    if (slot && addShop) slot.appendChild(addShop);
+    renderAuthColumnPopover();
+    ensureAuthModals();
+  }
+
+  /**
+   * 授权管理 / 批量操作 / 操作日志弹窗必须挂在 body 下，不能留在内嵌的
+   * 「平台接入」面板里：内嵌容器有 .connections-backdrop.is-embedded 的
+   * 专属样式（隐藏 .connections-close、宽度拉满），会连带把这些子弹窗的
+   * 关闭按钮隐藏、弹窗撑成整片面板。
+   */
+  function ensureAuthModals() {
+    if (document.getElementById('authManageModal')) return;
+    const wrap = document.createElement('div');
+    wrap.innerHTML = `      <!-- 授权管理 / 批量操作 / 操作日志弹窗 -->
       <div class="connections-backdrop auth-backdrop hidden" id="authManageModal">
         <div class="connections-modal auth-manage-modal" role="dialog" aria-modal="true" aria-labelledby="authManageTitle">
           <div class="connections-head">
@@ -3588,9 +3603,7 @@ const TEXT = {
           <div class="auth-manage-body"><ul class="auth-logs-list" id="authLogsList"></ul></div>
         </div>
       </div>`;
-    const slot = document.getElementById('authAddShopSlot');
-    if (slot && addShop) slot.appendChild(addShop);
-    renderAuthColumnPopover();
+    while (wrap.firstElementChild) document.body.appendChild(wrap.firstElementChild);
   }
 
   async function loadShopeeApps() {
@@ -4432,6 +4445,10 @@ const TEXT = {
       const input = document.getElementById('authBatchDeleteInput');
       if (!input || input.value.trim() !== 'DELETE') return;
       runAuthBatchDelete(event.target.closest('#authBatchConfirmDelete').dataset.batchShops);
+      return;
+    }
+    if (event.target && event.target.classList && event.target.classList.contains('auth-backdrop')) {
+      closeAuthModal(event.target.id);
       return;
     }
     if (event.target.closest('#authManageClose')) { closeAuthModal('authManageModal'); return; }
