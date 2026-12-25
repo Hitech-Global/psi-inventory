@@ -1062,6 +1062,10 @@ tbody td{font-weight:400}
    每个应用是独立的合作伙伴，各占一行：叫什么、覆盖什么、状态如何、
    要不要现在连。 */
 .apps{margin-top:16px;padding-top:14px;border-top:1px solid #ececef}
+/* 合并进平台接入 Shopee 子页签的能力边界与缺数说明。 */
+.shopee-capability-guide{display:grid;gap:12px}
+.shopee-capability-guide .panel{padding:14px 16px}
+.shopee-capability-guide .panel>p{margin:10px 0 0;font-size:11.5px}
 .apps-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 14px;margin-bottom:10px}
 .apps-head h3{margin:0;font-size:13px;color:#101828}
 .apps-head p{margin:0;font-size:11px;color:#6e6e73}

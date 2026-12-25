@@ -1912,9 +1912,9 @@ async function loadErpCapability() {
   }
 }
 
-// ── 应用类别的能力边界（系统设置 → Shopee 页签） ────────────────
+// ── 应用类别的能力边界（平台接入 → Shopee 页签） ────────────────
 // 这块说明材料只依赖 /erp-capability 的返回，不依赖 ERP 视图是否打开，
-// 所以独立成函数：进设置页 Shopee 页签时也能单独渲染。
+// 所以独立成函数：进平台接入的 Shopee 页签时也能单独渲染。
 function renderShopeeApplicationLimits(data, capabilities) {
   const limitsHost = document.querySelector('#erpApplicationLimits');
   if (!limitsHost) return;
@@ -1974,6 +1974,8 @@ async function loadShopeeCapabilityLimits() {
     host.innerHTML = `<div class="apps-note">应用类别读取失败：${escapeHtml(error && error.message ? error.message : error)}</div>`;
   }
 }
+// 平台接入模块的 Shopee 子页签在切到该页时调用（已加载过则幂等跳过）。
+window.loadShopeeCapabilityLimits = loadShopeeCapabilityLimits;
 
 function renderErpCapability(data) {
   const capabilities = data.capabilities || [];
@@ -5647,11 +5649,12 @@ $$('.side-item[data-side-action="shop-connections"]').forEach(button => {
   button.addEventListener('click', () => goToPlatformConnections());
 });
 
-// ★ 设置页的五个页签 ——
-//   汇率设置 / 平台接入 / Shopee / 用户管理 / 角色管理 合成一个设置页，
-//   点页签切换；用户管理、角色管理只有超级管理员看得到（auth-ui 控制显示）。
+// ★ 设置页的四个页签 ——
+//   汇率设置 / 平台接入 / 用户管理 / 角色管理 合成一个设置页，
+//   点页签切换；原一级 Shopee 页签的内容已合并进「平台接入 → Shopee」。
+//   用户管理、角色管理只有超级管理员看得到（auth-ui 控制显示）。
 function showSettingsTab(name) {
-  const tab = ['platform', 'shopee', 'users', 'roles'].includes(name) ? name : 'system';
+  const tab = ['platform', 'users', 'roles'].includes(name) ? name : 'system';
   $$('.settings-tab[data-settings-tab]').forEach(button => {
     const on = button.dataset.settingsTab === tab;
     button.classList.toggle('is-active', on);
@@ -5666,7 +5669,6 @@ function showSettingsTab(name) {
     if (window.ShopeePlatformConnections?.open) window.ShopeePlatformConnections.open();
     else lazyLoadScript('/platform-connections-ui-v1.js').then(() => window.ShopeePlatformConnections?.open?.());
   }
-  else if (tab === 'shopee') loadShopeeCapabilityLimits();
   else if (tab === 'users') window.ShopeeAuth?.openUsers();
   else if (tab === 'roles') window.ShopeeAuth?.openRoles();
 }

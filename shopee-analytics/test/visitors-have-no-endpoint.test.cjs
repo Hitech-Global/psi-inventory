@@ -30,6 +30,7 @@ const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 const backend = require('../src/backend-applications');
 const catalog = require('../src/catalog');
 const index = read('web/index.html');
+const shopeeGuide = read('web/platform-connections-ui-v1.js');
 const catalogSource = read('src/catalog.js');
 
 // ── 访客那一项要说清楚：不是勾权限能解决的 ──
@@ -74,11 +75,11 @@ assert(
 
 // ── 页面上不能还叫人去勾权限 ──
 assert(
-  index.includes('访客数据目前没有任何能取它的接口'),
+  (index + shopeeGuide).includes('访客数据目前没有任何能取它的接口'),
   'the page must say that no endpoint can give the visitors',
 );
 assert(
-  index.includes('这不是勾权限能解决的'),
+  (index + shopeeGuide).includes('这不是勾权限能解决的'),
   'the page must say that ticking a permission will not do it',
 );
 

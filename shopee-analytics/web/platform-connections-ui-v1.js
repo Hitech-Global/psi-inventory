@@ -1334,6 +1334,59 @@ const TEXT = {
           </details>
           </div>
           </div>
+
+          <!-- ★ 原设置页一级「Shopee」页签的内容合并到这里 ——
+               应用类别的能力边界 + 缺了数怎么办，仍是 Shopee 的授权说明，
+               放在 Shopee 子页签下，不再单独占一个一级页签。 -->
+          <div class="apps shopee-capability-guide" id="shopeeCapabilityGuide">
+            <section class="panel">
+              <div class="apps-head">
+                <h3>应用类别的能力边界</h3>
+                <p>Shopee 的授权是按应用类别给的，不是按接口给的。表格里的横杠分三种：没授权、没同步、以及这个类别本来就拿不到 —— 下面写着哪些是第三种。下面是官方的完整对照表（12 个类别，含本系统未接入的）。</p>
+              </div>
+              <div id="erpApplicationLimits" class="apps-table-wrap"></div>
+            </section>
+
+            <section class="panel">
+              <div class="apps-head">
+                <h3>缺了数怎么办</h3>
+                <p>授权分两层：应用类别决定这个应用能碰哪一类数据，接口权限决定具体能调哪几个端点。类别对了而接口没勾，平台会答「端点在，你没勾它」—— 这时要自己去后台勾。下面是具体怎么走。</p>
+              </div>
+              <ol class="how-to-list">
+                <li>
+                  <strong>登录开放平台</strong>
+                  —— <a href="https://open.shopee.com/app-management" target="_blank" rel="noopener">open.shopee.com</a>
+                  → 左侧 <strong>App Management → App List</strong>
+                </li>
+                <li>
+                  <strong>点开要改的那个应用的名字</strong>
+                  —— 按下面表里的 Partner ID 认，别按名字认：
+                  系统里的 STORE_OPS_BRAIN 对应后台的 <strong>Marketing</strong>，Live Partner ID <strong>2041936</strong>
+                </li>
+                <li>
+                  <strong>应用详情页往下找到 <em>API Permissions</em></strong>
+                  每一类接口前面都有勾选框。勾上表格里写着的那一项（下面第三张表里的权限包名），保存
+                </li>
+                <li>
+                  <strong>可能要重新提交审核</strong> —— 改接口权限后要再走一次 Go Live 审核，24 小时左右通过。通过后回到本页点「刷新状态」
+                </li>
+                <li>
+                  <strong>店铺还要重新授权</strong> —— 接口权限变了之后，之前拿到的令牌可能已经不带新权限，要回到「平台接入」重新连一次
+                </li>
+              </ol>
+              <p class="apps-note">
+                ★ 官方公告（2026-09-24）里，Business Insights 只新增了 Buybox / Hot Listing 那一项接口。
+                <strong>「店铺营业额·访客·转化率」这一项，平台上没有对应的端点</strong> —— 勾权限也没有，它只能从卖家中心导出后导入。
+              </p>
+              <p class="apps-note">
+                ★ ★ 已用真令牌实测过两个应用类别（2026-12-03）：
+                后台的 <strong>Marketing</strong> 类应用答「这个应用类别没有这个接口的权限」，
+                <strong>ERP System</strong> 类答 404（这个接口的适用范围是巴西，我们的店在印尼与马来西亚）。
+                <strong>所以访客数据目前没有任何能取它的接口</strong> —— 这不是勾权限能解决的，
+                也换别的应用类别没用。只能从卖家中心导出后导入。
+              </p>
+            </section>
+          </div>
           </div><!-- /#platformPanelShopee -->
 
           <div class="platform-panel hidden" role="tabpanel" id="platformPanelTiktok" data-platform-panel="tiktok">
@@ -3390,6 +3443,8 @@ const TEXT = {
       panel.classList.toggle('hidden', panel.dataset.platformPanel !== tab);
     });
     try { sessionStorage.setItem('platformConnectionsTab', tab); } catch (error) { /* a browser that will not remember still gets a page */ }
+    // 合并进来的 Shopee 能力边界表按需加载（已加载过则幂等跳过）。
+    if (tab === 'shopee') window.loadShopeeCapabilityLimits?.();
   }
 
   /**

@@ -172,8 +172,8 @@ assert(
   'the heading must be rebuilt to match the columns',
 );
 assert(
-  index.includes('id="erpApplicationLimits"'),
-  'the page must say what each application cannot get',
+  connections.includes('id="erpApplicationLimits"'),
+  'the platform connections Shopee tab must say what each application cannot get',
 );
 assert(
   app.includes('renderErpApplicationLimits') || app.includes('applicationLimits'),

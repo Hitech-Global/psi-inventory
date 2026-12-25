@@ -78,21 +78,24 @@ test('ERP 页按页签分组且概览卡横排，能力项跳转自动切页签'
   assert.match(app, /if \(tab && tab !== currentErpTab\) setErpTab\(tab\);/, '能力项跳转要先切页签再滚动');
 });
 
-test('系统设置 Shopee 页签承载应用类别能力边界与缺数说明', () => {
+test('平台接入的 Shopee 子页签承载应用类别能力边界与缺数说明', () => {
   const html = read('web/index.html');
   const app = read('web/app.js');
-  assert.match(html, /data-settings-tab="shopee"/, '系统设置必须有 Shopee 页签');
-  assert.match(html, /aria-controls="settingsPanelShopee"/, 'Shopee 页签必须指向对应面板');
-  const shopeeStart = html.indexOf('id="settingsPanelShopee"');
-  const usersStart = html.indexOf('id="settingsPanelUsers"');
-  assert.ok(shopeeStart > 0 && usersStart > shopeeStart);
-  const shopeeHtml = html.slice(shopeeStart, usersStart);
-  assert.ok(shopeeHtml.includes('id="erpApplicationLimits"'), 'Shopee 页签必须包含应用类别能力边界表');
-  assert.ok(shopeeHtml.includes('class="how-to-list"'), 'Shopee 页签必须包含缺了数怎么办步骤');
+  const connections = read('web/platform-connections-ui-v1.js');
+  assert.doesNotMatch(html, /data-settings-tab="shopee"|id="settingsPanelShopee"/, '系统设置不应再保留一级 Shopee 页签');
+  assert.match(html, /data-settings-tab="platform"/, '系统设置必须保留平台接入页签');
+  assert.match(app, /\['platform', 'users', 'roles'\]/, '设置页签白名单不应再包含 Shopee');
+  assert.match(connections, /data-platform-tab="shopee"/, '平台接入必须有 Shopee 子页签');
+  const shopeeStart = connections.indexOf('id="platformPanelShopee"');
+  const tiktokStart = connections.indexOf('id="platformPanelTiktok"');
+  assert.ok(shopeeStart > 0 && tiktokStart > shopeeStart);
+  const shopeeHtml = connections.slice(shopeeStart, tiktokStart);
+  assert.ok(shopeeHtml.includes('id="erpApplicationLimits"'), '平台接入 Shopee 子页签必须包含应用类别能力边界表');
+  assert.ok(shopeeHtml.includes('class="how-to-list"'), '平台接入 Shopee 子页签必须包含缺了数怎么办步骤');
   assert.ok(shopeeHtml.includes('应用类别的能力边界') && shopeeHtml.includes('缺了数怎么办'));
-  assert.doesNotMatch(shopeeHtml, /绩效与违规事件/, 'Shopee 页签不应再出现绩效与违规事件说明');
-  assert.match(app, /\['platform', 'shopee', 'users', 'roles'\]/, '设置页签切换需允许 Shopee');
-  assert.match(app, /else if \(tab === 'shopee'\) loadShopeeCapabilityLimits\(\);/, '切到 Shopee 页签时应加载能力边界表');
+  assert.doesNotMatch(shopeeHtml, /绩效与违规事件/, '合并内容不应再出现绩效与违规事件说明');
+  assert.match(connections, /if \(tab === 'shopee'\) window\.loadShopeeCapabilityLimits\?\.\(\);/, '切到 Shopee 子页签时应加载能力边界表');
+  assert.match(app, /window\.loadShopeeCapabilityLimits = loadShopeeCapabilityLimits;/, '能力边界表加载器应提供给平台接入模块');
   assert.match(app, /function renderShopeeApplicationLimits\(data, capabilities\)/, '能力边界表应独立渲染');
 });
 
