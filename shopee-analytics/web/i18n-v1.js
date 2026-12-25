@@ -1229,6 +1229,45 @@
    */
   function replaceByPatterns(candidates, replacements, target, depth) {
     if (!replacements) return null;
+    // 日语译文合法地含汉字，不能用「替换后是否还含 CJK」当作「是否翻译干净」的代理，
+    // 否则宽松规则（只替换开头/结尾）的结果会和精确规则的结果混淆，被 CJK 数量误导。
+    // 日语改为「取正则源码最长（最具体）的匹配规则」：更长更具体的模式优先于宽松外壳规则。
+    if (target === 'ja') {
+      const canRecurse = typeof depth === 'number' && depth < 3;
+      let bestLen = -1;
+      let bestResult = null;
+      for (let index = 0; index < PATTERNS.length; index += 1) {
+        if (index >= replacements.length) continue;
+        const replacement = replacements[index];
+        if (typeof replacement !== 'string') continue;
+        const pattern = PATTERNS[index][0];
+        for (const candidate of candidates) {
+          if (!pattern.test(candidate)) continue;
+          const patLen = pattern.source.length;
+          if (patLen <= bestLen) continue;
+          // 捕获组里若残留中文（动态数据），递归翻译后再返回。
+          if (canRecurse && replacement.includes('$') && /\$\d+/.test(replacement)) {
+            bestResult = candidate.replace(pattern, (...m) => {
+              const caps = m.slice(1, -2);
+              return replacement.replace(/\$(\d+)/g, (token, num) => {
+                const group = caps[Number(num) - 1];
+                if (group == null) return token;
+                const lead = (group.match(/^\s*/) || [''])[0];
+                const trail = (group.match(/\s*$/) || [''])[0];
+                const core = group.trim();
+                if (!core || !CJK_RE.test(core)) return group;
+                return lead + translateCoreInner(core, target, depth + 1) + trail;
+              });
+            });
+          } else {
+            bestResult = candidate.replace(pattern, replacement);
+          }
+          bestLen = patLen;
+          break;
+        }
+      }
+      return bestResult;
+    }
     let fallback = null;
     let fallbackCjk = Infinity;
     const canRecurse = typeof target === 'string' && typeof depth === 'number' && depth < 3;
@@ -1398,6 +1437,9 @@
     const results = [];
     const own = translateOwn(candidates, target, depth);
     if (own !== null) results.push(own);
+    // 日语译文本身合法地含汉字（CJK），不能被下面的「残留中文最少」启发式误判为
+    // 未翻译干净而回退成英文。词典命中即权威译文，直接采用。
+    if (own !== null && target === 'ja') return own;
     if (depth < 3 && CJK_RE.test(raw)) {
       const composite = translateComposite(normalized, target, depth);
       if (composite !== null) results.push(composite);
