@@ -12,6 +12,7 @@ const { createProductAdSellerCentreRouter } = require('./product-ad-seller-centr
 const { createProductAdsOverviewEvidenceRouter } = require('./product-ads-overview-evidence-router');
 const { createProductAdsSourceRouter } = require('./product-ads-source-router');
 const { createManualDataSyncRouter } = require('./manual-data-sync-router');
+const { createPlatformConnectionsConsoleRouter } = require('./platform-connections-console-router');
 const { createOptimizationRouter } = require('./optimization-router');
 const { createBackupStatusProvider } = require('./backup-status');
 const { createConfiguredSkillProvider } = require('./skill-provider');
@@ -336,6 +337,8 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
   }
 
   app.use('/api/shopee-analytics', createManualDataSyncRouter({ pool }));
+  // 平台接入弹窗：异步任务中心、消息通知与埋点（复用既有 data/sync-jobs 真实抓取）。
+  app.use('/api/shopee-analytics/platform-connections', createPlatformConnectionsConsoleRouter({ pool }));
   app.use('/api/shopee-analytics', createOptimizationRouter({ pool, queryRepository }));
   app.use('/api/shopee-analytics', createProductAdsV2Router({ pool }));
   app.use('/api/shopee-analytics', createProductAdSellerCentreRouter({ pool }));

@@ -4891,6 +4891,8 @@ const TEXT = {
       panel.classList.toggle('hidden', panel.dataset.platformPanel !== tab);
     });
     try { sessionStorage.setItem('platformConnectionsTab', tab); } catch (error) { /* a browser that will not remember still gets a page */ }
+    // 增强层的筛选/视图/列宽/任务通知按平台隔离，切换时先存当前平台再载入目标平台。
+    window.PlatformConnectionsConsole?.setPlatform?.(tab);
     // 合并进来的 ERP 数据概览、能力边界与数据健康矩阵按需加载（已加载过则幂等跳过）。
     if (tab === 'shopee') {
       window.loadShopeeErpOverview?.();
@@ -4899,6 +4901,25 @@ const TEXT = {
       // 每次打开都从授权入口开始，避免停留在说明区让人以为授权表不见了。
       showShopeeSub('auth');
     }
+  }
+
+  /**
+   * 平台接入弹窗的全局增强层（任务中心 / 消息铃铛 / 埋点 / 列拖拽 / 视图缓存 /
+   * 只读角色 / 骨架屏 + 数据概览与矩阵增强）按需懒加载，已加载过则幂等跳过。
+   * 增强层失败不影响弹窗本身的授权与数据展示。
+   */
+  function ensureConsole() {
+    if (window.__platformConnectionsConsoleLoading) return;
+    window.__platformConnectionsConsoleLoading = true;
+    const version = '20261225-platform-connections-console-v15';
+    Promise.all([
+      lazyLoadScript(`/platform-connections-console-ui-v1.js?v=${version}`),
+      lazyLoadScript(`/platform-connections-overview-ui-v1.js?v=${version}`),
+      lazyLoadScript(`/platform-connections-matrix-ui-v1.js?v=${version}`),
+    ]).then(() => {
+      try { window.PlatformConnectionsConsoleInit?.(); }
+      catch (error) { /* 增强层初始化失败时主流程照常可用 */ }
+    });
   }
 
   /** Shopee 子页签内的二级分区：一次只展示一块，避免四张长表平铺。 */
@@ -4915,13 +4936,15 @@ const TEXT = {
     if (tab === 'overview') window.loadShopeeErpOverview?.();
     else if (tab === 'guide') {
       if (window.ShopeeCapabilityAuth) window.ShopeeCapabilityAuth.render();
-      else lazyLoadScript('/capability-auth-ui-v1.js?v=20261225-platform-connections-v14')
+      else lazyLoadScript('/capability-auth-ui-v1.js?v=20261225-platform-connections-console-v15')
         .then(() => window.ShopeeCapabilityAuth?.load?.());
     }
     else if (tab === 'matrix') {
       window.ShopeeOptimization?.ensureMatrixHost?.();
       window.ShopeeOptimization?.loadHealthMatrix?.(false);
     }
+    // 增强层按分区切换骨架屏、表格增强与埋点（未加载时静默跳过）。
+    window.PlatformConnectionsConsole?.setTab?.(tab);
   }
 
   /**
@@ -5008,6 +5031,8 @@ const TEXT = {
    */
   function open(shopId) {
     const modal = ensureModal();
+    // 全局增强层只需在弹窗第一次打开时挂载一次（内部幂等）。
+    ensureConsole();
     // ★ 平台接入内嵌在设置页的「平台接入」页签里 ——
     //   先把窗口挂进那个面板，再切到设置视图并点开那个页签。
     const host = document.getElementById('settingsPanelPlatform');

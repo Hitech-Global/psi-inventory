@@ -1,0 +1,179 @@
+/* ============================================================
+   平台接入弹窗 —— 全局增强层（任务中心 / 铃铛 / 表格 / 概览 / 矩阵）
+   简约 B 端后台：白底、绿色已连通、黄色待办、橙色异常、红色阻断、蓝色 Brand Portal。
+   只写这一页自己的骨架与全局层；四个一级 Tab 的内容沿用主站既有样式。
+   ============================================================ */
+:root{
+  --oam-good:#16843c; --oam-good-bg:#e8f7ee;
+  --oam-p1:#966300;  --oam-p1-bg:#fff4d9;
+  --oam-p2:#c25a00;  --oam-p2-bg:#fff0e2;
+  --oam-p0:#b42318;  --oam-p0-bg:#ffeceb;
+  --oam-bp:#0567c5;  --oam-bp-bg:#eaf3ff;
+  --oam-line:#e5e5e7; --oam-line-soft:#f0f0f2;
+  --oam-ink:#1d1d1f; --oam-ink2:#6e6e73; --oam-ink3:#86868b;
+  --oam-shopee:#ee4d2d;
+}
+html.oam-standalone,html.oam-standalone body.oam-body{background:#f5f5f7;color:var(--oam-ink);min-width:1200px}
+.oam-app{min-height:100vh;display:flex;flex-direction:column;max-width:1920px;margin:0 auto}
+
+/* ── 顶部：品牌 + 平台 Tab + 全局操作 ───────────────────────── */
+.oam-topbar{display:flex;align-items:center;gap:28px;background:#fff;border-bottom:1px solid var(--oam-line);padding:12px 24px;position:sticky;top:0;z-index:30}
+.oam-brand{min-width:250px}
+.oam-brand-title{font-size:16px;font-weight:700;letter-spacing:-.01em}
+.oam-brand-sub{font-size:11px;color:var(--oam-ink3);margin-top:3px}
+.oam-platform-tabs{display:flex;gap:4px;padding:3px;background:#f2f2f4;border-radius:10px}
+.oam-platform-tab{border:0;background:transparent;padding:7px 18px;border-radius:8px;font-size:13px;font-weight:650;color:var(--oam-ink2);cursor:pointer}
+.oam-platform-tab.is-active{background:#fff;color:var(--oam-ink);box-shadow:0 1px 3px rgba(15,23,42,.1)}
+.oam-top-actions{margin-left:auto;display:flex;align-items:center;gap:8px}
+.oam-top-btn{border:1px solid #d8d8dc;background:#fff;border-radius:9px;padding:7px 12px;font-size:12px;font-weight:650;color:var(--oam-ink);cursor:pointer;white-space:nowrap}
+.oam-top-btn:hover{border-color:#0071e3;color:#0071e3}
+.oam-top-btn:disabled{opacity:.5;cursor:not-allowed}
+.oam-readonly{font-size:11px;color:var(--oam-p1);background:var(--oam-p1-bg);border-radius:999px;padding:5px 10px}
+.oam-bell{position:relative}
+.oam-bell-badge{display:inline-block;margin-left:5px;min-width:17px;padding:1px 5px;border-radius:999px;background:var(--oam-shopee);color:#fff;font-size:10px;font-weight:700;text-align:center}
+
+/* ── 一级 Tab ─────────────────────────────────────────────── */
+.oam-primary-tabs{display:flex;align-items:center;gap:2px;background:#fff;border-bottom:1px solid var(--oam-line);padding:0 24px;position:sticky;top:57px;z-index:29}
+.oam-primary-tab{border:0;background:transparent;padding:13px 18px;font-size:13px;font-weight:650;color:var(--oam-ink2);cursor:pointer;border-bottom:2px solid transparent}
+.oam-primary-tab:hover{color:var(--oam-ink)}
+.oam-primary-tab.is-active{color:var(--oam-shopee);border-bottom-color:var(--oam-shopee)}
+.oam-primary-tools{margin-left:auto}
+
+/* ── 主体：现有授权台被平铺进来，不再以弹窗形式出现 ───────── */
+.oam-main{flex:1;padding:18px 24px 28px;position:relative}
+.oam-viewport{min-height:520px}
+html.oam-standalone .connections-backdrop.is-embedded > .connections-modal{border:0;border-radius:0;box-shadow:none;background:transparent}
+html.oam-standalone .connections-backdrop.is-embedded > .connections-modal > .connections-head{display:none}
+html.oam-standalone .connections-backdrop.is-embedded > .connections-modal > .connections-body{max-height:none;overflow:visible;padding:0}
+html.oam-standalone .platform-tabs,
+html.oam-standalone .shopee-subtabs{display:none}
+html.oam-standalone .shopee-subpanel.hidden{display:none!important}
+html.oam-standalone .connect-grid{margin-top:0}
+.oam-skeleton{padding:16px;display:grid;gap:10px}
+.oam-skeleton-row{height:42px;border-radius:8px;background:linear-gradient(90deg,#f2f2f4 25%,#fafafa 50%,#f2f2f4 75%);background-size:200% 100%;animation:oam-shimmer 1.3s linear infinite}
+@keyframes oam-shimmer{from{background-position:200% 0}to{background-position:-200% 0}}
+
+/* ── 页脚：全局入口与平台文案 ─────────────────────────────── */
+.oam-footer{background:#fff;border-top:1px solid var(--oam-line);padding:12px 24px 16px}
+.oam-footer-links{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.oam-footer-label{font-size:11px;font-weight:700;color:var(--oam-ink3);letter-spacing:.04em}
+.oam-footer-links button{border:0;background:transparent;padding:0;color:#0071e3;font-size:12px;cursor:pointer}
+.oam-footer-links button:hover{text-decoration:underline}
+.oam-footer-hint{margin:9px 0 0;font-size:11px;line-height:1.6;color:var(--oam-ink3)}
+.oam-footer-hint code{background:var(--oam-line-soft);padding:1px 4px;border-radius:4px}
+
+/* ── 消息铃铛 / 任务中心 ─────────────────────────────────── */
+.oam-notice-panel{position:fixed;top:62px;right:20px;width:390px;max-height:calc(100vh - 90px);background:#fff;border:1px solid var(--oam-line);border-radius:12px;box-shadow:0 12px 36px rgba(15,23,42,.14);z-index:80;display:flex;flex-direction:column;overflow:hidden}
+.oam-notice-head{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid var(--oam-line-soft);font-size:13px}
+.oam-notice-body{overflow:auto;padding:8px 12px 14px}
+.oam-empty{color:var(--oam-ink3);font-size:12px;text-align:center;padding:26px 0;margin:0}
+.oam-icon-btn{border:0;background:transparent;font-size:14px;color:var(--oam-ink2);cursor:pointer;padding:3px 6px;border-radius:6px}
+.oam-icon-btn:hover{background:var(--oam-line-soft);color:var(--oam-ink)}
+.oam-task{border:1px solid var(--oam-line-soft);border-radius:10px;padding:10px 12px;margin-top:8px}
+.oam-task-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.oam-task-head strong{font-size:12px}
+.oam-task-id{font-size:10px;color:var(--oam-ink3);font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.oam-task-state{font-size:10px;font-weight:700;border-radius:999px;padding:2px 8px;background:var(--oam-line-soft);color:var(--oam-ink2)}
+.oam-task-state.running{background:var(--oam-bp-bg);color:var(--oam-bp)}
+.oam-task-state.succeeded{background:var(--oam-good-bg);color:var(--oam-good)}
+.oam-task-state.failed{background:var(--oam-p0-bg);color:var(--oam-p0)}
+.oam-task-state.cancelled{background:var(--oam-p1-bg);color:var(--oam-p1)}
+.oam-progress{height:5px;border-radius:999px;background:#f0f0f2;overflow:hidden;margin:8px 0 5px}
+.oam-progress > i{display:block;height:100%;background:#0071e3;transition:width .25s}
+.oam-task-meta{font-size:10.5px;color:var(--oam-ink3);display:flex;justify-content:space-between;gap:10px}
+.oam-task-actions{display:flex;gap:8px;margin-top:8px}
+.oam-task-actions button,.oam-task-actions a{border:1px solid #d8d8dc;background:#fff;border-radius:8px;padding:4px 9px;font-size:11px;color:#0071e3;text-decoration:none;cursor:pointer}
+
+/* ── 全局弹窗：遮罩点击不关闭，右上角关闭 ─────────────────── */
+.oam-overlay{position:fixed;inset:0;background:rgba(15,23,42,.36);z-index:90;display:flex;align-items:center;justify-content:center;padding:24px}
+.oam-dialog{background:#fff;border-radius:12px;width:min(760px,92vw);max-height:calc(100vh - 60px);display:flex;flex-direction:column;box-shadow:0 18px 60px rgba(15,23,42,.22);overflow:hidden}
+.oam-dialog-head{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--oam-line-soft)}
+.oam-dialog-head h3{margin:0;font-size:15px;font-weight:700}
+.oam-dialog-body{padding:16px 18px;overflow:auto;font-size:12.5px;line-height:1.7;color:var(--oam-ink)}
+.oam-dialog-body h4{margin:14px 0 6px;font-size:13px}
+.oam-dialog-body p{margin:6px 0}
+.oam-dialog-body code{background:var(--oam-line-soft);padding:1px 5px;border-radius:4px}
+.oam-dialog-foot{display:flex;justify-content:flex-end;gap:9px;padding:12px 18px;border-top:1px solid var(--oam-line-soft)}
+.oam-dialog-foot button{border:1px solid #d8d8dc;background:#fff;border-radius:9px;padding:7px 14px;font-size:12px;font-weight:650;cursor:pointer}
+.oam-dialog-foot button.oam-danger{border-color:var(--oam-p0);background:var(--oam-p0);color:#fff}
+.oam-dialog-foot button.oam-primary{border-color:#0071e3;background:#0071e3;color:#fff}
+.oam-help-list{margin:0;padding-left:18px}
+.oam-help-list li{margin:5px 0}
+
+/* ── Toast / 错误态 / 分辨率 ──────────────────────────────── */
+.oam-toast-stack{position:fixed;right:20px;bottom:20px;display:flex;flex-direction:column;gap:8px;z-index:100}
+.oam-toast{background:#fff;border:1px solid var(--oam-line);border-left:3px solid #0071e3;border-radius:9px;padding:10px 14px;font-size:12px;box-shadow:0 6px 22px rgba(15,23,42,.12);max-width:420px}
+.oam-toast.good{border-left-color:var(--oam-good)}
+.oam-toast.bad{border-left-color:var(--oam-p0)}
+.oam-toast.warn{border-left-color:var(--oam-p1)}
+.oam-toast button{border:0;background:transparent;color:#0071e3;font-size:11.5px;cursor:pointer;margin-left:10px}
+.oam-error{border:1px solid #f2c8bf;background:#fff9f7;color:var(--oam-p0);border-radius:10px;padding:12px 14px;font-size:12px;margin:10px 0}
+.oam-error small{display:block;color:var(--oam-ink3);margin-top:4px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.oam-error button{border:1px solid #e7b4a9;background:#fff;border-radius:8px;padding:4px 10px;color:var(--oam-p0);font-size:11px;cursor:pointer;margin-top:8px}
+.oam-narrow{position:fixed;inset:0;background:#fff;z-index:200;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;padding:30px}
+.oam-narrow strong{font-size:18px}
+.oam-narrow p{font-size:13px;color:var(--oam-ink2);max-width:420px}
+
+/* ── 状态语义统一（供新页全局层使用） ─────────────────────── */
+.oam-tone-ready{background:var(--oam-good-bg);color:var(--oam-good)}
+.oam-tone-p1{background:var(--oam-p1-bg);color:var(--oam-p1)}
+.oam-tone-p2{background:var(--oam-p2-bg);color:var(--oam-p2)}
+.oam-tone-p0{background:var(--oam-p0-bg);color:var(--oam-p0)}
+.oam-tone-bp{background:var(--oam-bp-bg);color:var(--oam-bp)}
+
+/* ── 表格列拖拽与宽度缓存 ────────────────────────────────── */
+th.oam-draggable{cursor:grab}
+th.oam-drag-over{outline:2px dashed #0071e3;outline-offset:-3px}
+th.oam-dragging{opacity:.45}
+.oam-col-resize{position:absolute;right:0;top:0;bottom:0;width:5px;cursor:col-resize}
+
+/* ── 数据概览：筛选器 / 单元格弹窗 / 抽屉 / 空值二义 ─────── */
+.oam-overview-filter{background:#fff;border:1px solid var(--oam-line);border-radius:12px;padding:12px 14px;margin-bottom:14px}
+.oam-filter-row{display:flex;align-items:end;gap:12px;flex-wrap:wrap}
+.oam-filter-row label{font-size:11px;font-weight:650;color:var(--oam-ink2);display:flex;flex-direction:column;gap:5px}
+.oam-filter-row select,.oam-filter-row input{height:32px;border:1px solid #d8d8dc;border-radius:8px;padding:0 9px;font:inherit;font-size:12px;background:#fff;color:var(--oam-ink)}
+.oam-filter-btn{height:32px;border:1px solid #d8d8dc;background:#fff;border-radius:8px;padding:0 13px;font-size:12px;font-weight:650;cursor:pointer}
+.oam-filter-btn.primary-btn{background:#0071e3;border-color:#0071e3;color:#fff}
+.oam-filter-btn:disabled{opacity:.5}
+.oam-filter-hint{font-size:11px;color:var(--oam-ink3);margin-left:auto}
+.oam-cell-btn{border:0;background:transparent;padding:0;color:#0071e3;font-size:12px;font-weight:650;cursor:pointer;text-align:left}
+.oam-cell-btn:hover{text-decoration:underline}
+.oam-cell-btn.is-good{color:var(--oam-good)}
+.oam-link{border:0;background:transparent;padding:0;color:#0071e3;font-size:11.5px;cursor:pointer;text-decoration:underline}
+.oam-dash{color:var(--oam-ink3);cursor:help;font-size:12px}
+.oam-dash-noauth{border-bottom:1px dotted var(--oam-p1);color:var(--oam-p1)}
+.oam-dash-nodata{border-bottom:1px dotted var(--oam-line)}
+.oam-alert{color:var(--oam-p0);font-weight:700;background:var(--oam-p0-bg);border-radius:5px;padding:1px 5px}
+.oam-sync-log{margin-top:14px}
+.oam-sync-log .apps-table-wrap{overflow:auto}
+
+/* 右侧抽屉（经营明细 13 项） */
+.oam-drawer{position:fixed;top:0;right:0;bottom:0;width:min(460px,92vw);background:#fff;border-left:1px solid var(--oam-line);box-shadow:-10px 0 32px rgba(15,23,42,.14);z-index:85;display:flex;flex-direction:column}
+.oam-drawer-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--oam-line-soft);font-size:14px}
+.oam-drawer-body{flex:1;overflow:auto;padding:12px 16px}
+.oam-drawer-hint{font-size:11px;color:var(--oam-ink3);margin:0 0 10px}
+.oam-drawer-body .apps-table th{text-align:left;background:#fff;font-weight:600}
+.oam-drawer-body .apps-table td{text-align:right}
+
+/* ── 数据健康矩阵：视图切换 / mini 进度条 / 单元格弹窗 ───── */
+.oam-matrix-toolbar{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;background:#fff;border:1px solid var(--oam-line);border-radius:12px;padding:10px 14px;margin-bottom:12px}
+.oam-matrix-toolbar-left,.oam-matrix-toolbar-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.oam-matrix-toolbar-left strong{font-size:11.5px;color:var(--oam-ink2)}
+.oam-matrix-check{font-size:11.5px;color:var(--oam-ink2);display:flex;align-items:center;gap:5px}
+.oam-help-dot{display:inline-flex;align-items:center;justify-content:center;width:13px;height:13px;margin-left:5px;border:1px solid #c7c7cc;border-radius:50%;color:var(--oam-ink3);font-size:9px;cursor:help;vertical-align:middle}
+.oam-mini{display:flex;align-items:center;gap:7px;justify-content:flex-end;font-size:11px;color:var(--oam-ink2)}
+.oam-mini i{display:block;width:46px;height:5px;border-radius:999px;background:var(--oam-line-soft);overflow:hidden}
+.oam-mini b{display:block;height:100%;background:var(--oam-good)}
+
+
+/* ── 内嵌到「系统设置 → 平台接入」弹窗时的层级与尺寸适配 ───────── */
+.connections-head-actions .oam-top-btn{height:30px;padding:0 9px;font-size:12px;border-radius:8px}
+.connections-head-actions .oam-bell{position:relative}
+.connections-head-actions .oam-readonly{padding:4px 8px;font-size:10px;white-space:nowrap}
+.oam-notice-panel{z-index:150}
+.oam-overlay{z-index:200}
+.oam-toast-stack{z-index:210}
+.oam-narrow{z-index:300}
+.oam-dialog{z-index:201}
+#settingsPanelPlatform .oam-skeleton{position:absolute;inset:0;z-index:5;background:rgba(255,255,255,.94);align-content:start}
+.oam-overlay.hidden,.oam-notice-panel.hidden,.oam-narrow.hidden{display:none!important}

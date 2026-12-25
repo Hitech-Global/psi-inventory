@@ -57,10 +57,12 @@ test('平台接入弹窗仍承载两平台与四个子分区', () => {
   assert(read('src/http-router.js').includes('/capability-packages'), 'API 权限包接口仍须保留');
 });
 
-test('静态资源版本号三处一致且已避开旧版缓存', () => {
-  const version = '20261225-platform-connections-v14';
-  assert(read('web/index.html').includes(version));
-  assert(read('web/app.js').includes(version));
-  assert(read('web/platform-connections-ui-v1.js').includes(version));
-  assert(!read('web/app.js').includes('open-api-manager-v13'));
+test('静态资源版本号同源且已避开旧版缓存', () => {
+  const index = read('web/index.html');
+  const match = /<script src="\/app\.js\?v=([^"]+)"/.exec(index);
+  assert(match, 'index.html 必须给 app.js 带版本号');
+  const base = match[1].replace(/-event-layout-v2$/, '');
+  assert(!base.includes('open-api-manager'), '版本号不应再指向已删除的独立后台');
+  assert(read('web/app.js').includes(base));
+  assert(read('web/platform-connections-ui-v1.js').includes(base));
 });

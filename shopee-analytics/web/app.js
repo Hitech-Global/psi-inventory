@@ -568,7 +568,7 @@ function switchView(view) {
       window.ShopeePlatformConnections?.open?.();
     };
     if (window.ShopeePlatformConnections?.open) openPlatform();
-    else lazyLoadScript('/platform-connections-ui-v1.js?v=20261225-platform-connections-v14').then(openPlatform);
+    else lazyLoadScript('/platform-connections-ui-v1.js?v=20261225-platform-connections-console-v15').then(openPlatform);
   }
   loadCurrentView();
   if (!isTikTokView(view)) document.querySelector('#tiktokFreshnessBar')?.classList.add('hidden');
@@ -5779,7 +5779,7 @@ function goToPlatformConnections() {
     } catch (error) { /* a browser that will not remember still gets there */ }
     location.href = '/connections.html?legacy=1';
   };
-  lazyLoadScript('/platform-connections-ui-v1.js?v=20261225-platform-connections-v14').then(openAfterLoad);
+  lazyLoadScript('/platform-connections-ui-v1.js?v=20261225-platform-connections-console-v15').then(openAfterLoad);
 }
 
 function reopenConnectionsAfterAuthorization() {
@@ -5890,7 +5890,7 @@ function showSettingsTab(name) {
   if (tab === 'platform') {
     // 平台接入模块按需加载：未就绪时先加载再打开窗口。
     if (window.ShopeePlatformConnections?.open) window.ShopeePlatformConnections.open();
-    else lazyLoadScript('/platform-connections-ui-v1.js?v=20261225-platform-connections-v14').then(() => window.ShopeePlatformConnections?.open?.());
+    else lazyLoadScript('/platform-connections-ui-v1.js?v=20261225-platform-connections-console-v15').then(() => window.ShopeePlatformConnections?.open?.());
   }
   else if (tab === 'users') window.ShopeeAuth?.openUsers();
   else if (tab === 'roles') window.ShopeeAuth?.openRoles();
@@ -5927,7 +5927,7 @@ $$('.settings-tab[data-settings-tab]').forEach(button => {
 
   if (tryOpen()) return;
   // 平台接入模块按需加载：就绪后打开；脚本加载失败则放弃（不跳旧页）。
-  lazyLoadScript('/platform-connections-ui-v1.js?v=20261225-platform-connections-v14').then(tryOpen);
+  lazyLoadScript('/platform-connections-ui-v1.js?v=20261225-platform-connections-console-v15').then(tryOpen);
 })();
 
 // 「导入数据」在数据状态页里 —— 那是读者查完同步状态后，
