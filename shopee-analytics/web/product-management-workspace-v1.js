@@ -167,14 +167,14 @@
     $('#productsSummary').classList.remove('hidden');
     $('#productsRiskSummary').classList.remove('hidden');
     const cards = [
-      { key: '', label: '商品总数', value: num(summary.itemCount), note: '当前筛选下的商品数；点击清除快捷筛选', tone: '', filter: 'all' },
-      { key: 'normal', label: '在售商品', value: num(summary.normalItemCount), note: '商品状态为在售；点击筛选在售商品', tone: '', filter: 'normal' },
-      { key: 'sku', label: 'SKU 数', value: num(summary.skuCount), note: '按规格展开后的 SKU 总数；点击清除快捷筛选', tone: '', filter: 'all' },
-      { key: 'stock', label: '库存合计', value: num(summary.stockTotal), note: '所有 SKU 库存相加；未上报时不补 0', tone: '', filter: '' },
-      { key: 'oos', label: '缺货 SKU', value: num(summary.outOfStockSkuCount), note: '库存 = 0；点击筛选缺货 SKU', tone: 'danger', filter: 'out_of_stock' },
-      { key: 'apps', label: '已接应用', value: `${num(summary.authorizedShopCount)} / ${num(summary.shopCount)}`, note: '已连接 Product Management 的店铺', tone: '', filter: '' },
+      { key: '', label: '商品总数', value: num(summary.itemCount), note: '当前筛选下的商品数', tip: '当前筛选下的商品数；点击卡片清除快捷筛选', tone: '', filter: 'all' },
+      { key: 'normal', label: '在售商品', value: num(summary.normalItemCount), note: '状态为在售的商品', tip: '商品状态为在售；点击卡片筛选在售商品', tone: '', filter: 'normal' },
+      { key: 'sku', label: 'SKU 数', value: num(summary.skuCount), note: '规格展开后的 SKU 总数', tip: '按规格展开后的 SKU 总数；点击卡片清除快捷筛选', tone: '', filter: 'all' },
+      { key: 'stock', label: '库存合计', value: num(summary.stockTotal), note: '所有 SKU 库存相加', tip: '所有 SKU 库存相加；未上报时不补 0', tone: '', filter: '' },
+      { key: 'oos', label: '缺货 SKU', value: num(summary.outOfStockSkuCount), note: '库存 = 0 的 SKU', tip: '库存 = 0 的 SKU；点击卡片筛选缺货 SKU', tone: 'danger', filter: 'out_of_stock' },
+      { key: 'apps', label: '已接应用', value: `${num(summary.authorizedShopCount)} / ${num(summary.shopCount)}`, note: '已授权店铺 / 全部店铺', tip: '已连接 Product Management 的店铺数 / 全部店铺数', tone: '', filter: '' },
     ];
-    $('#productsSummary').innerHTML = cards.map(card => `<button type="button" class="pm-kpi${card.tone ? ` pm-kpi--${card.tone}` : ''}${card.filter ? '' : ' pm-kpi--static'}"${card.filter ? ` data-card-filter="${card.filter}"` : ''} data-tip="${esc(card.note)}"><span>${esc(card.label)}</span><strong>${esc(card.value)}</strong><small>${esc(card.note)}</small></button>`).join('');
+    $('#productsSummary').innerHTML = cards.map(card => `<button type="button" class="pm-kpi${card.tone ? ` pm-kpi--${card.tone}` : ''}${card.filter ? '' : ' pm-kpi--static'}"${card.filter ? ` data-card-filter="${card.filter}"` : ''} data-tip="${esc(card.tip)}"><span>${esc(card.label)}</span><strong>${esc(card.value)}</strong><small>${esc(card.note)}</small></button>`).join('');
     const counts = {
       out_of_stock: summary.outOfStockSkuCount || 0,
       stagnant: (data.risks || []).filter(row => row.code === 'STAGNANT').length,
