@@ -37,7 +37,7 @@ const test = () => {
   // 数据健康矩阵已合并到「系统设置 → 平台接入 → Shopee」子页签，不再挂在数据状态页顶部。
   assert(ui.includes("document.getElementById('platformPanelShopee')"), 'health matrix mounts inside the platform Shopee tab');
   assert(ui.includes("document.getElementById('shopeeCapabilityGuide')"), 'health matrix sits ahead of the capability guide');
-  assert(!ui.includes('view.insertBefore(host, view.firstChild)'), 'health matrix is no longer inserted at the top of the status view');
+  assert(!ui.includes("const matrix = document.getElementById('optHealthMatrixHost');"), 'freshness host must not depend on the moved matrix host');
 
   // 口径与纪律文案
   assert(ui.includes('来源等级'), 'source grade shown');

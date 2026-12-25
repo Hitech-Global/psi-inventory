@@ -427,10 +427,8 @@
     if (!view || document.getElementById('optFreshnessHost')) return;
     const host = document.createElement('div');
     host.id = 'optFreshnessHost';
-    // 放在健康度矩阵之后、原有状态面板之前
-    const matrix = document.getElementById('optHealthMatrixHost');
-    if (matrix && matrix.nextSibling) view.insertBefore(host, matrix.nextSibling);
-    else view.appendChild(host);
+    // 数据健康矩阵已迁到平台接入 Shopee 子页签，这里直接放在数据状态页顶部。
+    view.insertBefore(host, view.firstChild);
   }
 
   // ── P1-③ 数据导入中心 + P0-② Brand Portal 批量引导 ──────────
