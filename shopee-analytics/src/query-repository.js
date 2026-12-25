@@ -18,6 +18,21 @@ function nullableNumber(value) {
   return value === null || value === undefined ? null : Number(value);
 }
 
+/**
+ * A brand's display name must not vary by case from shop to shop.
+ * `brand_code` is the canonical key (e.g. REDRAGON); some rows used to
+ * carry `brand_name` as "Redragon" while their siblings left it blank,
+ * so the same brand rendered as both REDRAGON and Redragon. When the two
+ * fields differ only by case, return the canonical code; keep a genuinely
+ * different display name untouched.
+ */
+function canonicalBrandName(brandCode, brandName) {
+  const code = String(brandCode || '').trim();
+  const name = String(brandName || '').trim();
+  if (name && code && name.toUpperCase() === code.toUpperCase()) return code;
+  return brandName || null;
+}
+
 function directMetricComplete(value) {
   return value === true || value === 't' || value === 1 || value === '1';
 }
@@ -341,7 +356,7 @@ class ShopeeQueryRepository {
       countryCode: row.country_code,
       countryName: countryName(row.country_code, row.country_name),
       brandCode: row.brand_code,
-      brandName: row.brand_name,
+      brandName: canonicalBrandName(row.brand_code, row.brand_name),
       // ★ 库里多数店 currency 是空的（按店铺登记只填了国家）——
       //   空币种让折人民币算不出来，页面却按国家显示 IDR/MYR，
       //   于是汇率明明配好了仍报「未配置汇率」。和 timezone 一样按国家推断，
@@ -3242,4 +3257,4 @@ class ShopeeQueryRepository {
   }
 }
 
-module.exports = { ShopeeQueryRepository };
+module.exports = { ShopeeQueryRepository, canonicalBrandName };

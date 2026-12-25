@@ -2165,6 +2165,15 @@ const TEXT = {
       : (shop.countryName || shop.countryCode || '—');
   }
 
+  // ★ 品牌显示名不能因大小写而分裂：brand_code 是规范键（如 REDRAGON），
+  //   若 brand_name 只是大小写不同（Redragon），统一按 brand_code 显示。
+  function brandLabelOf(shop, fallback = '—') {
+    const code = String(shop?.brandCode || '').trim();
+    const name = String(shop?.brandName || '').trim();
+    if (name && code && name.toUpperCase() === code.toUpperCase()) return code;
+    return name || code || fallback;
+  }
+
   /** 把三份接口的原始结果合成「每店一行 × 每应用一状态」。 */
   function buildAuthModel(statuses, shops, connections) {
     const shopList = shops || [];
@@ -2361,7 +2370,7 @@ const TEXT = {
       const map = new Map();
       for (const row of rows) {
         const code = String(row.shop.brandCode || '').trim();
-        if (code) map.set(code, row.shop.brandName || code);
+        if (code) map.set(code, brandLabelOf(row.shop, code));
       }
       brand.innerHTML = `<option value="">${esc(t('brandAll'))}</option>`
         + [...map.entries()].map(([code, name]) =>
@@ -2483,7 +2492,7 @@ const TEXT = {
       return `<tr class="auth-shop-row${row.hasConfigIssue ? ' has-p0' : ''}${row.callbackCount ? ' has-p2' : ''}" data-shop-id="${esc(id)}">
         ${has('check') ? `<td class="auth-col-check"><input type="checkbox" class="auth-row-check" data-auth-check="${esc(id)}"${selected} aria-label="选择 ${esc(shop.operatorLabel || shop.displayName || id)}" /></td>` : ''}
         ${has('country') ? `<td class="auth-country" title="${esc(countryLabelOf(shop))}"><span class="auth-flag">${esc(countryFlag(shop.countryCode))}</span> ${esc(shop.countryCode || '—')}</td>` : ''}
-        ${has('brand') ? `<td class="auth-brand">${esc(shop.brandName || shop.brandCode || '—')}</td>` : ''}
+        ${has('brand') ? `<td class="auth-brand">${esc(brandLabelOf(shop))}</td>` : ''}
         ${has('shop') ? `<td class="auth-shop"><div class="auth-shop-name" title="${esc(shop.displayName || '')}">${esc(shop.operatorLabel || shop.displayName || id)}</div><div class="auth-shop-id" title="店铺 ID">${esc(id)}${shop.apiShopName ? ` · ${esc(shop.apiShopName)}` : ''}</div>${shop.accountGroup ? `<span class="apps-shop-account" title="${esc(t('accountGroupTitle', { group: shop.accountGroup, size: shop.accountGroupSize || 1, names: (shop.accountGroupShops || []).map(item => item.displayName || item.shopId).join('、') }))}">${esc(shop.accountGroup)} · ${esc(t('accountGroupCount', { size: shop.accountGroupSize || 1 }))}</span>` : ''}</td>` : ''}
         ${has('config') ? `<td class="auth-config">${tzCell}</td>` : ''}
         ${has('apps') ? `<td class="auth-badges"><div class="auth-badge-row">${row.apps.map(item => authBadge(row, item)).join('')}</div></td>` : ''}
@@ -2511,7 +2520,7 @@ const TEXT = {
       groups.forEach((members, key) => {
         const collapsed = AUTH.collapsed.has(`${AUTH.viewMode}:${key}`);
         const label = AUTH.viewMode === 'brand'
-          ? (members[0].shop.brandName || members[0].shop.brandCode || key)
+          ? brandLabelOf(members[0].shop, key)
           : `${countryFlag(key)} ${countryLabelOf(members[0].shop)} (${key})`;
         const bad = members.filter(r => r.hasConfigIssue || r.callbackCount).length;
         html.push(`<tr class="auth-group-row" data-auth-group="${esc(key)}">
@@ -2734,7 +2743,7 @@ const TEXT = {
       const shop = row.shop;
       const lastAuth = row.apps.map(a => a.lastAuthAt).filter(Boolean).sort().pop() || '';
       const cells = [
-        countryLabelOf(shop), shop.brandName || shop.brandCode || '', shop.shopId,
+        countryLabelOf(shop), brandLabelOf(shop, ''), shop.shopId,
         shop.displayName || shop.operatorLabel || '', shop.timezone || '', shop.currency || '',
         ...row.apps.map(a => ({ ready: '已连通', pending: '待授权', callback: '回调异常', disabled: '平台受限' }[a.tone])),
         lastAuth, '',

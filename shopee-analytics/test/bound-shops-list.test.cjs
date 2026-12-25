@@ -62,7 +62,7 @@ const test = () => {
   //   不在 rows.push 里面。
   const row = source.slice(source.indexOf('function buildAuthModel'));
   for (const piece of [
-    'shop.brandName || shop.brandCode',
+    'brandLabelOf(shop)',
     'shop.operatorLabel || shop.displayName',
     'shop.shopId',
     'shop.currency',
