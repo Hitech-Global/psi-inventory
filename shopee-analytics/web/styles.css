@@ -485,6 +485,20 @@ tbody td{font-weight:400}
   background:#fffaf0;color:#7a4a10;font-size:12px;line-height:1.6}
 .funnel-gap-notice strong{color:#9a3412}
 
+/* ── 未就绪来源：默认收成一行摘要，详情折叠 ──────────────────────────────
+   来源解释很长，全展开会把表格挤到首屏下面。默认只留一行摘要 +
+   「展开」，读者想搞清楚哪个格子为什么空时再点开。 */
+.funnel-missing-summary{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.funnel-missing-toggle{border:0;background:none;color:#0567c5;font-size:11px;font-weight:600;
+  cursor:pointer;padding:0;text-decoration:underline;text-underline-offset:2px}
+.funnel-missing-toggle:hover{color:#0248a3}
+.funnel-missing-detail{margin-top:8px;padding-top:8px;border-top:1px dashed #d8e8fb;
+  display:none}
+.funnel-missing-detail.funnel-missing-open{display:block}
+.funnel-missing-detail ul{margin:0;padding-left:16px;display:flex;flex-direction:column;gap:6px}
+.funnel-missing-detail li{font-size:11px;line-height:1.55}
+.funnel-missing-detail .funnel-source-action{margin-top:2px;color:#5b7085}
+
 /* ── 店铺接口设置面板 ─────────────────────────────────────────────────────────
    The panel lists every shop and what each of them is still missing. It
    opens from the settings menu, so it sits over the page rather than

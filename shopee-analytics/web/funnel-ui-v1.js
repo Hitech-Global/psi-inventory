@@ -464,38 +464,55 @@
   function renderMissingSources(missing, healthGaps) {
     const host = document.querySelector('#funnelMissing');
     if (!host) return;
-    const parts = [];
-    if (missing.length) {
-      const items = missing
-        .map(entry => {
-          const head = `<strong>${escapeHtml(entry.source)}</strong>：${escapeHtml(entry.metrics.join('、'))}`;
-          if (!entry.action) return `<li>${head}</li>`;
-          return `<li>${head}<br /><span class="funnel-source-action">${escapeHtml(entry.action)}</span></li>`;
-        })
-        .join('');
-      parts.push(`<strong>以下数据源尚未就绪，相关单元格已标出原因：</strong><ul>${items}</ul>`);
-    }
-    // ★ 不可回溯的空洞要单独说清楚 —— 它不是 0，也不是「等一等就有了」。
-    if (healthGaps && Number(healthGaps.gapCount) > 0) {
-      const dates = healthGaps.unrecoverableDates || [];
-      const shown = dates.slice(0, 8).map(date => escapeHtml(String(date))).join('、');
-      const more = dates.length > 8 ? ` 等 ${dates.length} 天` : '';
-      parts.push(
-        `<div class="funnel-gap-notice">`
-        + `<strong>店铺健康有 ${dates.length} 天没有日读数：${shown}${escapeHtml(more)}。</strong>`
-        + `<span>ERP 店铺表现端点只返回「当期 / 上期」两个滚动读数，不接受日期参数，也不保存历史；`
-        + `漏抓一天就永久丢一天。系统不会把今天的读数倒填到过去，这些格子标为「未同步」，不是 0。</span>`
-        + `<span>数据状态页会在漏抓的次日告警，避免再出现新的空洞。</span>`
-        + `</div>`,
-      );
-    }
-    if (!parts.length) {
+
+    // ★ 有几天店铺健康没有日读数（不可回溯的空洞）。这是「永久丢数据」，
+    //   不是「等一等就有」，所以要单独一句说清楚 —— 但只留一句摘要。
+    const gapDates = (healthGaps && Number(healthGaps.gapCount) > 0
+      ? (healthGaps.unrecoverableDates || []) : []);
+
+    if (!missing.length && !gapDates.length) {
       host.classList.add('hidden');
       host.innerHTML = '';
       return;
     }
-    host.innerHTML = parts.join('');
+
+    // ★ 默认只显示一行摘要，详情折叠在「展开」后面 ——
+    //   长长的来源解释会占掉首屏一大块，把表格挤到下面去。
+    //   读者想知道哪个格子为什么空，点一下再看。
+    const summaryBits = [];
+    if (missing.length) summaryBits.push(`以下数据源尚未就绪：<strong>${missing.length}</strong> 个`);
+    if (gapDates.length) summaryBits.push(`<strong>${gapDates.length}</strong> 天店铺健康无读数`);
+
+    // 折叠区：每个来源一行（来源名 + 指标），action 长文案作为 tooltip/详情。
+    const detailItems = missing
+      .map(entry => {
+        const metrics = escapeHtml(entry.metrics.join('、'));
+        const action = entry.action ? escapeHtml(entry.action) : '';
+        const actionHtml = action
+          ? `<div class="funnel-source-action">${action}</div>` : '';
+        return `<li><strong>${escapeHtml(entry.source)}</strong>：${metrics}${actionHtml}</li>`;
+      })
+      .join('');
+
+    const gapDetail = gapDates.length
+      ? `<div class="funnel-gap-notice">`
+        + `<strong>店铺健康有 ${gapDates.length} 天没有日读数：`
+        + `${escapeHtml(gapDates.slice(0, 8).join('、'))}${gapDates.length > 8 ? ` 等 ${gapDates.length} 天` : ''}。</strong>`
+        + `<span>ERP 店铺表现端点只返回「当期 / 上期」两个滚动读数，不保存历史，`
+        + `漏抓一天就永久丢一天。这些格子标为「未同步」，不是 0。</span>`
+        + `<span>数据状态页会在漏抓的次日告警，避免再出现新的空洞。</span>`
+        + `</div>`
+      : '';
+
+    const detailBody = (detailItems || gapDetail)
+      ? `<div class="funnel-missing-detail">${detailItems ? `<ul>${detailItems}</ul>` : ''}${gapDetail}</div>`
+      : '';
+
+    host.innerHTML = `<span class="funnel-missing-summary">${summaryBits.join('，')}。`
+      + `${detailBody ? '<button type="button" class="funnel-missing-toggle" aria-expanded="false">展开</button>' : ''}`
+      + `</span>${detailBody}`;
     host.classList.remove('hidden');
+    host.dataset.funnelMissing = '1';
   }
 
   /** Export the table the way it is shown, so it can be dropped into a sheet. */
@@ -537,6 +554,16 @@
   document.addEventListener('click', event => {
     const head = event.target.closest('#funnelProductsHead [data-sort-key]');
     if (head) toggleProductSort(head.dataset.sortKey);
+
+    const toggle = event.target.closest('.funnel-missing-toggle');
+    if (toggle) {
+      const host = toggle.closest('#funnelMissing');
+      const detail = host && host.querySelector('.funnel-missing-detail');
+      const expanded = toggle.getAttribute('aria-expanded') === 'true';
+      toggle.setAttribute('aria-expanded', String(!expanded));
+      toggle.textContent = expanded ? '展开' : '收起';
+      if (detail) detail.classList.toggle('funnel-missing-open', !expanded);
+    }
   });
 
   window.ShopeeFunnel = {
