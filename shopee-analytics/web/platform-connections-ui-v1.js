@@ -1293,11 +1293,13 @@ const TEXT = {
                   <h2 class="platform-name">Shopee Open Platform</h2>
                   <p class="platform-scope">8 种开放平台应用 · 按店铺逐个授权</p>
                 </div>
+              </div>
+              <!-- ★ 连接状态与店铺/凭据指标归到同一组右对齐，
+                   避免状态胶囊单独漂在中间、「说明」被挤到第二行。 -->
+              <div class="platform-detail">
                 <span class="platform-state off" id="platformShopeeState">
                   <span class="dot"></span><span class="label"></span>
                 </span>
-              </div>
-              <div class="platform-detail">
                 <dl id="platformShopeeDetail"></dl>
                 <details class="platform-help">
                   <summary>说明</summary>
