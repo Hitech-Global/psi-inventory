@@ -207,7 +207,7 @@ test('ERP 折扣活动合并为可横向滚动的完整规格表格', () => {
   assert.match(html, /id="erpDiscountsPanel"[\s\S]*?aria-label="商品折扣明细表，可左右滚动"/, '折扣表缺少横向滚动说明');
   assert.match(html, /id="erpDiscountDetailTotal"/, '缺少当前页规格明细计数');
   for (const col of ['商品 ID', '商品名称', '规格 ID', '规格名称', '商品 SKU', '原价', '促销价', '折扣', '促销库存', '常规库存', '限购']) {
-    assert.ok(html.includes('>' + col + '</th>'), `折扣合并表缺少列头：${col}`);
+    assert.ok(html.includes(`data-no-sort>${col}</th>`), `折扣合并表缺少列头或误加文本排序：${col}`);
   }
   assert.match(app, /function erpDiscountMergedRowHtml\(/, '缺少合并行渲染');
   assert.match(app, /Promise\.all\(rows\.map\(async discount/, '当前页活动明细应并行加载');
