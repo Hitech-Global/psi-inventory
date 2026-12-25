@@ -512,6 +512,7 @@
     ['缺了数怎么办', 'What to do when data is missing'],
     ['授权分两层：应用类别决定这个应用能碰哪一类数据，接口权限决定具体能调哪几个端点。类别对了而接口没勾，平台会答「端点在，你没勾它」—— 这时要自己去后台勾。下面是具体怎么走。', 'Authorization has two layers: app category decides which kind of data an app can touch, and API permission decides which specific endpoints it can call. If the category is right but the API is not checked, the platform replies "endpoint exists, you didn\'t check it" — you must check it in the backend yourself. Here is how.'],
     ['登录开放平台', 'Log in to the open platform'],
+    ['开放平台管理', 'Open platform management'],
     ['→ 左侧', '→ Left side'],
     ['点开要改的那个应用的名字', 'Open the name of the app you want to change'],
     ['—— 按下面表里的 Partner ID 认，别按名字认：             系统里叫「运营大脑」的那个，后台叫', '— identify it by the Partner ID in the table below, not by name:              the one we call "Operations Brain" is called in the backend'],
