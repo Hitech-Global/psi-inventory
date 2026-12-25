@@ -2,7 +2,6 @@
 
 (() => {
   const STORAGE_KEY = 'shopee-analytics-locale';
-  const UI_STATE_KEY = 'shopee-analytics-locale-ui-state';
   // 由 i18n-langs-v1.js 提供的新语言（id/th/vi）词典与元信息；可能在旧页面未引入。
   // 放进具名函数读取：i18n-langs-v1.js 在本脚本之前以 defer 加载，执行时全局已就绪。
   // i18n 词典按需加载（性能优化）：
@@ -31,10 +30,12 @@
 
   // 懒加载词典：动态插入 <script> 并在 onload 后继续。只在语言切换/首次非中文加载时触发，
   // 不阻塞默认中文首屏。
-  function ensureDict(target) {
+  // 词典加载的共享 Promise：同一词典并发触发时只加载一次；预取命中的加载也走这里。
+  const DICT_LOADED = { langs: false, ptEs: false };
+  const DICT_LOADING = { langs: null, ptEs: null };
+
+  function loadDictScripts(needLangs, needPtEs) {
     return new Promise((resolve) => {
-      const needLangs = (target === 'en' || target === 'id' || target === 'th' || target === 'vi' || target === 'ja') && !window.ShopeeI18nLangs;
-      const needPtEs = (target === 'pt' || target === 'es') && !window.ShopeeI18nPtEs;
       if (!needLangs && !needPtEs) { resolve(); return; }
       let pending = 0;
       let settled = false;
@@ -67,6 +68,49 @@
       // 保证语言切换绝不卡死。
       setTimeout(() => { settled = true; resolve(); }, 10000);
     });
+  }
+
+  function ensureDict(target) {
+    const needLangs = (target === 'en' || target === 'id' || target === 'th' || target === 'vi' || target === 'ja') && !window.ShopeeI18nLangs;
+    const needPtEs = (target === 'pt' || target === 'es') && !window.ShopeeI18nPtEs;
+    if (!needLangs && !needPtEs) return Promise.resolve();
+    // 共享加载 Promise：需要相同词典的并发请求复用同一个加载，避免重复插入 <script>。
+    const key = needLangs && needPtEs ? 'both'
+      : needLangs ? 'langs'
+      : 'ptEs';
+    if (DICT_LOADING[key]) return DICT_LOADING[key];
+    const p = loadDictScripts(needLangs, needPtEs).then(() => {
+      DICT_LOADING[key] = null;
+      if (needLangs) DICT_LOADED.langs = true;
+      if (needPtEs) DICT_LOADED.ptEs = true;
+    });
+    DICT_LOADING[key] = p;
+    return p;
+  }
+
+  /**
+   * 空闲预取词典：默认中文首屏不下载词典；页面 load 后、浏览器空闲时，用
+   * <link rel="prefetch"> 把 pt/es 与 en/id/th/vi 的词典脚本提前拉进 HTTP 缓存。
+   * 用户之后真正切到这些语言时，脚本已在缓存，几乎瞬间命中，不再卡 3~10 秒。
+   */
+  function prefetchDicts() {
+    if (typeof document === 'undefined' || !document.head) return;
+    const prefetch = (href) => {
+      const link = document.createElement('link');
+      link.rel = 'prefetch';
+      link.as = 'script';
+      link.href = href;
+      document.head.appendChild(link);
+    };
+    if (!window.ShopeeI18nLangs) prefetch('/i18n-langs-v1.js');
+    if (!window.ShopeeI18nPtEs) prefetch('/i18n-pt-es-v1.js');
+  }
+  function scheduleDictPrefetch() {
+    if (typeof requestIdleCallback === 'function') {
+      requestIdleCallback(() => prefetchDicts(), { timeout: 4000 });
+    } else if (typeof window === 'object' && window.addEventListener) {
+      window.addEventListener('load', () => setTimeout(prefetchDicts, 1500), { once: true });
+    }
   }
   function refreshDicts() {
     LANGS = readLangs();
@@ -1591,93 +1635,6 @@
     window.ShopeeMetricLabels?.apply?.(scope);
   }
 
-  function captureUiState() {
-    const value = id => document.getElementById(id)?.value ?? '';
-    const activeView = document.querySelector('.view-tab.active, .side-item.active')?.dataset.view || 'overview';
-    const activeAdsType = document.querySelector('.ads-type-tab.active')?.dataset.adsType || 'manual';
-    const adStatus = document.querySelector('.ad-status-option.active')?.dataset.adStatus || 'all';
-    return {
-      view: activeView,
-      adsType: activeAdsType,
-      adStatus,
-      country: value('countryFilter'),
-      brand: value('brandFilter'),
-      shopId: value('shopSelect'),
-      startDate: value('startDate'),
-      endDate: value('endDate'),
-      adGroupImportOpen: !document.getElementById('adGroupImportModal')?.classList.contains('hidden'),
-      // 折扣明细弹窗的内容由 JS 按需取数渲染，软重载后空壳还原不回数据 —— 不记录，切语言时自然关闭。
-      openModals: Array.from(document.querySelectorAll('.modal-backdrop:not(.hidden)[id]')).map(el => el.id)
-        .filter(id => id !== 'erpDiscountDetailModal'),
-      scrollX: window.scrollX || 0,
-      scrollY: window.scrollY || 0,
-    };
-  }
-
-  /** 软重载后恢复用户当时的视图、筛选、弹窗与滚动位置，避免切语言像「被重置」。 */
-  function restoreUiState(state) {
-    if (!state || typeof state !== 'object') return;
-    const makeEvent = type => (typeof Event === 'function' ? new Event(type, { bubbles: true }) : null);
-    const setSelect = (id, val) => {
-      if (val === '' || val == null) return;
-      const el = document.getElementById(id);
-      if (!el || el.value === val) return;
-      el.value = val;
-      const ev = makeEvent('change');
-      if (ev) el.dispatchEvent(ev);
-    };
-    if (state.view && state.view !== 'overview') {
-      const tab = document.querySelector(`.view-tab[data-view="${state.view}"], .side-item[data-view="${state.view}"]`);
-      if (tab && typeof tab.click === 'function') tab.click();
-    }
-    setSelect('countryFilter', state.country);
-    setSelect('brandFilter', state.brand);
-    setSelect('shopSelect', state.shopId);
-    setSelect('startDate', state.startDate);
-    setSelect('endDate', state.endDate);
-    if (Array.isArray(state.openModals)) {
-      for (const id of state.openModals) document.getElementById(id)?.classList.remove('hidden');
-    }
-    const restoreScroll = () => {
-      try { window.scrollTo(state.scrollX || 0, state.scrollY || 0); } catch (_) { /* ignore */ }
-    };
-    if (state.scrollY) {
-      restoreScroll();
-      window.addEventListener('load', () => setTimeout(restoreScroll, 400), { once: true });
-      setTimeout(restoreScroll, 1200);
-    }
-  }
-
-  let softReloadScheduled = false;
-  const EDITABLE_FILTER_IDS = new Set([
-    'countryFilter', 'brandFilter', 'shopSelect', 'startDate', 'endDate',
-    'languageSwitch', 'searchInput', 'keywordFilter',
-  ]);
-  /**
-   * 即时 DOM 翻译只能覆盖已渲染的文本；日期控件、图表、指标标签、动态模板等
-   * 由 JS 在初始化时按当时语言生成的组件，必须重建后才能与「刷新页面」完全一致。
-   * 因此保存当前界面状态后做一次静默软重载：用户无需手动刷新，视图/筛选/弹窗/滚动位置都会还原。
-   */
-  function scheduleSoftReload() {
-    if (softReloadScheduled) return;
-    if (typeof location !== 'object' || typeof location.reload !== 'function') return;
-    if (typeof sessionStorage === 'undefined' || !sessionStorage) return;
-    if (!/^https?:/i.test(String(location.href || ''))) return;
-    // 正在编辑表单且不是筛选控件时，不强制重载，避免丢失未保存草稿
-    const active = document.activeElement;
-    if (active && (active.tagName === 'TEXTAREA' || active.tagName === 'INPUT')) {
-      if (!EDITABLE_FILTER_IDS.has(active.id) && String(active.value || '').trim()) return;
-    }
-    softReloadScheduled = true;
-    try {
-      sessionStorage.setItem(UI_STATE_KEY, JSON.stringify(captureUiState()));
-      if (typeof history === 'object' && history && 'scrollRestoration' in history) history.scrollRestoration = 'manual';
-    } catch (_) { /* ignore */ }
-    setTimeout(() => {
-      try { location.reload(); } catch (_) { /* ignore */ }
-    }, 120);
-  }
-
   function setLocale(next) {
     if (!SUPPORTED.has(next)) return;
     // 词典已就绪时同步切换（保持原有同步语义）；仅在首次切到需要额外词典的语言时异步加载。
@@ -1696,15 +1653,15 @@
     if (changed) localStorage.setItem(STORAGE_KEY, next);
     document.documentElement.lang = LANG_TAGS[locale] || 'zh-CN';
     updateToggle();
+    // 立即整树翻译一次，切换即时生效（不再整页软重载）。
     translateTree(document);
+    // 通知各模块就地重建语言相关组件（地图、侧栏标签、工具栏等），无需刷新页面。
     window.dispatchEvent(new CustomEvent('shopee:localechange', { detail: { locale } }));
-    // 同语言再次选择也强制重译整树（若浏览器自动翻译或外部脚本改动过 DOM，可立即恢复）
+    // 仅在下一帧补一轮：捕捉事件处理器里同步重建出的新节点（如地图底图、工具栏按钮）。
+    // 之前的 180ms / 650ms 双重延时重译已删除 —— MutationObserver 会兜底后续动态节点。
     if (typeof requestAnimationFrame === 'function') {
       requestAnimationFrame(() => { if (locale === next) translateTree(document); });
     }
-    setTimeout(() => { if (locale === next) translateTree(document); }, 180);
-    setTimeout(() => { if (locale === next) translateTree(document); }, 650);
-    if (changed) scheduleSoftReload();
   }
 
   function updateToggle() {
@@ -1750,27 +1707,6 @@
 
   function boot() {
     mountToggle();
-    // 语言切换软重载后，还原切换前的视图、筛选、弹窗与滚动位置。
-    // ★ boot() 可能在 defer 阶段早于 app.js 等模块执行，那时事件还未绑定，
-    //   必须等 DOMContentLoaded / load 之后再恢复，否则点击视图与筛选会被重置。
-    try {
-      if (typeof sessionStorage !== 'undefined' && sessionStorage) {
-        const raw = sessionStorage.getItem(UI_STATE_KEY);
-        if (raw) {
-          sessionStorage.removeItem(UI_STATE_KEY);
-          let state = null;
-          try { state = JSON.parse(raw); } catch (_) { /* ignore */ }
-          if (state) {
-            const apply = () => restoreUiState(state);
-            if (document.readyState === 'complete') setTimeout(apply, 0);
-            else {
-              document.addEventListener('DOMContentLoaded', () => setTimeout(apply, 0), { once: true });
-              window.addEventListener('load', () => setTimeout(apply, 300), { once: true });
-            }
-          }
-        }
-      }
-    } catch (_) { /* ignore */ }
     // 若上次会话选了非中文语言，首次加载时按需补齐词典后再翻译，避免半译。
     if (locale !== 'zh') {
       ensureDict(locale).then(() => {
@@ -1835,6 +1771,8 @@
     if (document.readyState === 'complete') setTimeout(lateSweep, 1200);
     else window.addEventListener('load', () => setTimeout(lateSweep, 1200), { once: true });
     setTimeout(lateSweep, 3200);
+    // 空闲预取词典脚本到 HTTP 缓存，让首次切换到 pt/es、id/th/vi 也几乎瞬间命中。
+    scheduleDictPrefetch();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
