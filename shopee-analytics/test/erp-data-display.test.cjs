@@ -200,53 +200,21 @@ test('ERP 优惠券 / 折扣明细表有明确列宽并允许折行，避免文�
   assert.match(app, /erp-expand-wrap/, '展开按钮应包在定位容器内');
 });
 
-test('ERP 折扣活动「展开全部明细」在当前列表展示全部规格', () => {
+test('ERP 折扣活动合并为可横向滚动的完整规格表格', () => {
   const html = readCopy(copies[0], 'web/index.html');
   const app = readCopy(copies[0], 'web/app.js');
   const css = readCopy(copies[0], 'web/styles.css');
-  const i18n = readCopy(copies[0], 'web/i18n-v1.js');
-  const langs = readCopy(copies[0], 'web/i18n-langs-v1.js');
-  const ptEs = readCopy(copies[0], 'web/i18n-pt-es-v1.js');
-  // ★ 弹窗结构：标题 / 副标题 / 活动信息 / 搜索 / 表格容器
-  assert.match(html, /<div id="erpDiscountDetailModal" class="modal-backdrop hidden"/, '缺少折扣明细弹窗');
-  assert.match(html, /<h2 id="erpDiscountDetailTitle">折扣活动明细<\/h2>/, '弹窗标题缺失');
-  assert.match(html, /<p id="erpDiscountDetailSub">正在读取明细…<\/p>/, '弹窗副标题缺失');
-  assert.match(html, /<input type="search" id="erpDiscountDetailSearch"[^>]*placeholder="搜索商品 \/ 规格 \/ SKU"/, '弹窗缺少搜索框');
-  assert.match(html, /<div id="erpDiscountDetailBody" class="erp-discount-detail-body"><\/div>/, '弹窗缺少表格容器');
-  // ★ 折扣按钮在当前活动行下方展开完整规格列表，不再打断活动对比。
-  assert.match(app, /aria-expanded="false" aria-controls="\$\{detailId\}" data-erp-kind="discount"/, '折扣「展开全部明细」按钮应关联行内明细');
-  assert.match(app, /class="erp-discount-inline-row" hidden/, '缺少行内明细容器');
-  assert.match(app, /if \(btn\.getAttribute\('data-erp-kind'\) === 'discount'\) \{\s*erpToggleDiscountInline\(btn\);/, '点击折扣展开应切换行内明细');
-  assert.match(app, /function erpToggleDiscountInline\(/, '缺少行内折扣明细逻辑');
-  assert.match(app, /function erpDiscountItemsTableHtml\(/, '缺少可复用的完整明细表格渲染');
-  assert.match(app, /erpDiscountItemsTableHtml\(items, ctx\.currency\(shopId\)\)/, '行内明细应展示完整商品与规格');
-  assert.match(css, /\.erp-discount-inline-row td\{[^}]*background:#f8fafc/, '行内明细需要有清晰边界');
-  assert.match(css, /\.erp-discount-inline-panel\{[^}]*max-height:420px;overflow:auto/, '行内明细需要独立滚动');
-  // 明细表列：商品 / 规格、原价、促销价、折扣、促销库存、常规库存、限购
-  for (const col of ['商品 / 规格', '原价', '促销价', '折扣', '促销库存', '常规库存', '限购']) {
-    assert.ok(app.includes('>' + col + '<'), `折扣明细表缺少列头：${col}`);
+  assert.match(html, /id="erpDiscountsPanel"[\s\S]*?aria-label="商品折扣明细表，可左右滚动"/, '折扣表缺少横向滚动说明');
+  assert.match(html, /id="erpDiscountDetailTotal"/, '缺少当前页规格明细计数');
+  for (const col of ['商品 ID', '商品名称', '规格 ID', '规格名称', '商品 SKU', '原价', '促销价', '折扣', '促销库存', '常规库存', '限购']) {
+    assert.ok(html.includes('>' + col + '</th>'), `折扣合并表缺少列头：${col}`);
   }
-  assert.match(app, /没有匹配的明细/, '搜索无结果时需要提示');
-  // ★ 弹窗明细表不加全局排序箭头：价格列是「3,999 THB」文本，按字符串排序会排错。
-  assert.match(app, /<th scope="col" data-no-sort>商品 \/ 规格<\/th>/, '弹窗表头应跳过全局排序箭头注入');
-  assert.match(app, /data-erp-discount-retry/, '加载失败时需要重试按钮');
-  // ★ 弹窗样式：固定高度、内部滚动、表格固定列宽
-  assert.match(css, /\.erp-discount-detail-modal\{width:min\(1120px,96vw\);max-height:calc\(100vh - 48px\);display:flex;flex-direction:column;overflow:hidden\}/, '弹窗需要固定高度并内部滚动');
-  assert.match(css, /\.erp-discount-detail-table\{width:100%;min-width:860px;table-layout:fixed/, '折扣明细表需要固定列宽');
-  assert.match(css, /\.erp-discount-detail-table thead th\{position:sticky;top:0/, '明细表头需吸顶');
-  // ★ 新增文案六语言齐备
-  for (const key of ['折扣活动明细', '正在读取明细…', '搜索商品 / 规格 / SKU', '常规库存', '没有匹配的明细', '重试']) {
-    assert.ok(i18n.includes(`"${key}"`) || i18n.includes(`'${key}'`), `i18n-v1 缺少词条：${key}`);
-    assert.ok(langs.includes(`["${key}"`) || langs.includes(`['${key}'`), `i18n-langs 缺少词条：${key}`);
-  }
-  assert.ok(i18n.includes('显示 (\\d+) \\/ (\\d+) 条明细'), '缺少「显示 N / M 条明细」计数模式');
-  for (const repl of ['Menampilkan $1 / $2 item', 'แสดง $1 / $2 รายการ', 'Hiển thị $1 / $2 mục']) {
-    assert.ok(langs.includes(repl), `langs 缺少计数替换串：${repl}`);
-  }
-  for (const key of ['折扣活动明细', '正在读取明细…', '搜索商品 / 规格 / SKU', '常规库存', '没有匹配的明细', '重试']) {
-    assert.ok(ptEs.includes(`"${key}"`), `i18n-pt-es 缺少词条：${key}`);
-  }
-  for (const repl of ['Exibindo $1 / $2 itens', 'Mostrando $1 / $2 elementos']) {
-    assert.ok(ptEs.includes(repl), `pt/es 缺少计数替换串：${repl}`);
-  }
+  assert.match(app, /function erpDiscountMergedRowHtml\(/, '缺少合并行渲染');
+  assert.match(app, /Promise\.all\(rows\.map\(async discount/, '当前页活动明细应并行加载');
+  assert.match(app, /erpDiscountMergedRowHtml\(group\.discount, item, ctx, groupIndex\)/, '活动与规格应合并为同一行');
+  assert.match(app, /明细加载失败，请刷新重试/, '加载失败需要明确提示');
+  assert.doesNotMatch(app, /function erpToggleDiscountInline\(/, '不应再保留行内展开逻辑');
+  assert.match(css, /\.erp-discounts-table\{min-width:2360px;table-layout:fixed\}/, '合并表需要固定列宽与横向滚动空间');
+  assert.match(css, /#erpDiscountsPanel \.apps-table-wrap\{[^}]*overflow-x:auto/, '折扣表容器应允许左右滚动');
+  assert.match(css, /\.erp-discounts-table tbody td\.num\{[^}]*white-space:nowrap/, '价格与库存数字不应折行');
 });

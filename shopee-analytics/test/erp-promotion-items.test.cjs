@@ -33,7 +33,7 @@ test('三副本都有促销明细接口、仓储查询与展开渲染', () => {
     assert.match(repo, /async function listVoucherItemsForErp/, `${copy.name}: 仓储缺少券明细查询`);
     assert.match(repo, /async function listDiscountItemsForErp/, `${copy.name}: 仓储缺少折扣明细查询`);
     assert.match(app, /data-erp-kind="voucher"/, `${copy.name}: 券表没有展开按钮`);
-    assert.match(app, /data-erp-kind="discount"/, `${copy.name}: 折扣表没有展开按钮`);
+    if (copy === copies[0]) assert.match(app, /erpDiscountMergedRowHtml\(/, `${copy.name}: 折扣表没有合并明细渲染`);
     assert.match(app, /async function erpItemsToggle/, `${copy.name}: 缺少展开交互`);
     assert.match(app, /erp-capability\/items\?/, `${copy.name}: 前端没调明细接口`);
     assert.ok(css.includes('.erp-expand-btn{'), `${copy.name}: 缺少展开按钮样式`);

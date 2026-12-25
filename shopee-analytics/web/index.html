@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="google" content="notranslate">
   <title>电商运营系统</title>
-  <link rel="stylesheet" href="/styles.css?v=20261225-store-activities-v6">
+  <link rel="stylesheet" href="/styles.css?v=20261225-discount-merged-v7">
   <link rel="stylesheet" href="/platform-connections-console.css?v=20261225-topbar-bell-v17">
 </head>
 <body>
@@ -1539,8 +1539,8 @@
       <div id="erpPaneDiscounts" class="hidden" role="tabpanel" aria-labelledby="erpTabDiscounts">
       <section class="panel" id="erpDiscountsPanel">
         <div class="apps-head">
-          <h3>商品折扣活动 <span id="erpDiscountCount" class="apps-note"></span></h3>
-          <p>Shopee 同步下来的商品折扣活动：状态、起止时间、覆盖的商品与规格数，以及原价 → 促销价示例。点击「展开全部明细」可在当前列表查看完整商品与规格；与「优惠券」不同，折扣活动直接改规格促销价，无需领券。想按商品反查请到「产品管理 → 折扣活动」。日期区间按「活动期与区间有交集」筛选。</p>
+          <h3>商品折扣活动 <span id="erpDiscountCount" class="apps-note"></span><span id="erpDiscountDetailTotal" class="apps-note"></span></h3>
+          <p>活动与商品规格逐行对应，表格支持左右滚动查看价格、折扣、库存和限购；折扣无需领券。想按商品反查请到「产品管理 → 折扣活动」。</p>
           <div class="erp-toolbar">
             <input type="search" id="erpDiscountSearch" class="erp-search" placeholder="搜活动名" aria-label="搜索折扣活动" autocomplete="off" />
             <select id="erpDiscountFilter" class="apps-brand-filter" aria-label="折扣活动状态筛选">
@@ -1551,7 +1551,7 @@
             <button class="ghost" id="erpDiscountExportBtn" type="button">导出 CSV</button>
           </div>
         </div>
-        <div class="apps-table-wrap">
+        <div class="apps-table-wrap" tabindex="0" role="region" aria-label="商品折扣明细表，可左右滚动">
           <table class="apps-table erp-detail-table erp-discounts-table">
             <thead>
               <tr>
@@ -1560,8 +1560,18 @@
                 <th scope="col">活动名</th>
                 <th scope="col">状态</th>
                 <th scope="col"><button type="button" class="erp-sort-btn" data-erp-section="discounts" data-erp-sort="endTime">起止时间 <span class="erp-sort-arrow" aria-hidden="true">↕</span></button></th>
-                <th scope="col"><button type="button" class="erp-sort-btn" data-erp-section="discounts" data-erp-sort="itemCount">商品 / 规格 <span class="erp-sort-arrow" aria-hidden="true">↕</span></button></th>
-                <th scope="col">示例（原价 → 促销价）</th>
+                <th scope="col"><button type="button" class="erp-sort-btn" data-erp-section="discounts" data-erp-sort="itemCount">活动商品 / 规格数 <span class="erp-sort-arrow" aria-hidden="true">↕</span></button></th>
+                <th scope="col">商品 ID</th>
+                <th scope="col">商品名称</th>
+                <th scope="col">规格 ID</th>
+                <th scope="col">规格名称</th>
+                <th scope="col">商品 SKU</th>
+                <th scope="col" class="num">原价</th>
+                <th scope="col" class="num">促销价</th>
+                <th scope="col" class="num">折扣</th>
+                <th scope="col" class="num">促销库存</th>
+                <th scope="col" class="num">常规库存</th>
+                <th scope="col" class="num">限购</th>
               </tr>
             </thead>
             <tbody id="erpDiscountRows"></tbody>
@@ -2461,13 +2471,13 @@
   <script src="/workspace-preferences-ui-v1.js" defer></script>
   <!-- i18n-langs-v1.js（en 补全 + id/th/vi 词典）与 i18n-pt-es-v1.js（pt/es 词典）
        已改为按需加载：默认中文不下载，切到对应语言时由 i18n-v1.js 动态注入。 -->
-  <script src="/i18n-v1.js?v=20261225-store-activities-v6" defer></script>
+  <script src="/i18n-v1.js?v=20261225-discount-merged-v7" defer></script>
   <script src="/shopee-metric-labels.js" defer></script>
   <script src="/currency-format-v1.js" defer></script>
   <script src="/country-names-v1.js" defer></script>
   <script src="/shop-tag-v1.js" defer></script>
   <script src="/page-size-ui-v1.js" defer></script>
-  <script src="/app.js?v=20261225-store-activities-v6" defer></script>
+  <script src="/app.js?v=20261225-discount-merged-v7" defer></script>
   <script src="/shop-select-ui-v2.js" defer></script>
   <script src="/funnel-ui-v1.js" defer></script>
   <script src="/shop-health-ui-v1.js?v=20261225-health-dashboard-v4" defer></script>

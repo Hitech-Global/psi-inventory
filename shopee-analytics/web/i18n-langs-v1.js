@@ -4039,6 +4039,7 @@
     ['↔ 左右滚动表格查看完整列', '↔ Scroll horizontally to view all columns'],
   // ★ 产品管理「折扣活动」页签与 ERP 商品折扣活动正名
     ["商品折扣活动", "Product Discount Campaigns"],
+    ["活动与商品规格逐行对应，表格支持左右滚动查看价格、折扣、库存和限购；折扣无需领券。想按商品反查请到「产品管理 → 折扣活动」。", "Each row maps a campaign to a product variation. Scroll horizontally to view prices, discounts, stock and purchase limits; no voucher claim is needed. To look up by product, go to Products → Discounts."],
     ["商品折扣活动（ERP）", "Product Discount Campaigns (ERP)"],
     ["Shopee 同步下来的商品折扣活动：状态、起止时间、覆盖的商品与规格数，以及原价 → 促销价示例。点击「展开全部明细」可在当前列表查看完整商品与规格；与「优惠券」不同，折扣活动直接改规格促销价，无需领券。想按商品反查请到「产品管理 → 折扣活动」。日期区间按「活动期与区间有交集」筛选。", "Product discount campaigns synced from Shopee: status, start/end time, covered products and spec count, plus an original → promo price example. Click \"Show all details\" to view every product and variant in the current list. Unlike vouchers, discount campaigns change the variant promo price directly with no claim needed; to look up by product, go to \"Products → Discounts\". Date range filters by \"overlap with campaign period\"."],
     ["按商品反查 ERP 同步的折扣活动：关联活动、规格、原价 → 促销价与折扣力度。与「优惠券」不同，折扣活动直接改规格促销价，无需领券；这里只列出有折扣记录的商品，点商品名可看完整详情。", "Look up ERP-synced discount campaigns by product: linked campaigns, specs, original → promo price and discount rate. Unlike vouchers, discount campaigns change the spec promo price directly with no claim needed; only products with discount records are listed. Click a product name for full details."],
@@ -8400,6 +8401,7 @@
     ["可用物流", "Logistik tersedia"],
   // ★ 产品管理「折扣活动」页签与 ERP 商品折扣活动正名
     ["商品折扣活动", "Kampanye Diskon Produk"],
+    ["活动与商品规格逐行对应，表格支持左右滚动查看价格、折扣、库存和限购；折扣无需领券。想按商品反查请到「产品管理 → 折扣活动」。", "Setiap baris memetakan kampanye ke variasi produk. Gulir horizontal untuk melihat harga, diskon, stok, dan batas pembelian; tidak perlu klaim voucher. Untuk mencari berdasarkan produk, buka Produk → Diskon."],
     ["商品折扣活动（ERP）", "Kampanye Diskon Produk (ERP)"],
     ["Shopee 同步下来的商品折扣活动：状态、起止时间、覆盖的商品与规格数，以及原价 → 促销价示例。点击「展开全部明细」可在当前列表查看完整商品与规格；与「优惠券」不同，折扣活动直接改规格促销价，无需领券。想按商品反查请到「产品管理 → 折扣活动」。日期区间按「活动期与区间有交集」筛选。", "Kampanye diskon produk yang disinkronkan dari ERP: status, waktu mulai/selesai, jumlah produk dan spesifikasi yang dicakup, serta contoh harga asli → harga promo. Berbeda dengan kupon, diskon langsung mengubah harga promo spesifikasi tanpa perlu klaim; untuk mencari berdasarkan produk, buka \"Produk → Diskon\". Rentang tanggal difilter berdasarkan \"tumpang tindih dengan periode kampanye\"."],
     ["按商品反查 ERP 同步的折扣活动：关联活动、规格、原价 → 促销价与折扣力度。与「优惠券」不同，折扣活动直接改规格促销价，无需领券；这里只列出有折扣记录的商品，点商品名可看完整详情。", "Cari kampanye diskon ERP berdasarkan produk: kampanye terkait, spesifikasi, harga asli → harga promo, dan besar diskon. Berbeda dengan kupon, diskon langsung mengubah harga promo tanpa klaim; hanya produk yang memiliki catatan diskon yang ditampilkan. Klik nama produk untuk melihat detail lengkap."],
@@ -12679,6 +12681,7 @@
     ["可用物流", "โลจิสติกส์ที่ใช้ได้"],
   // ★ 产品管理「折扣活动」页签与 ERP 商品折扣活动正名
     ["商品折扣活动", "แคมเปญส่วนลดสินค้า"],
+    ["活动与商品规格逐行对应，表格支持左右滚动查看价格、折扣、库存和限购；折扣无需领券。想按商品反查请到「产品管理 → 折扣活动」。", "แต่ละแถวจับคู่แคมเปญกับตัวเลือกสินค้า เลื่อนแนวนอนเพื่อดูราคา ส่วนลด สต็อก และขีดจำกัดการซื้อ ไม่ต้องเก็บวoucher หาก Want ค้นหาตามสินค้าให้ไปที่ สินค้า → ส่วนลด"],
     ["商品折扣活动（ERP）", "แคมเปญส่วนลดสินค้า (ERP)"],
     ["Shopee 同步下来的商品折扣活动：状态、起止时间、覆盖的商品与规格数，以及原价 → 促销价示例。点击「展开全部明细」可在当前列表查看完整商品与规格；与「优惠券」不同，折扣活动直接改规格促销价，无需领券。想按商品反查请到「产品管理 → 折扣活动」。日期区间按「活动期与区间有交集」筛选。", "แคมเปญส่วนลดสินค้าที่ซิงโครไนซ์จาก ERP: สถานะ เวลาเริ่ม/สิ้นสุด จำนวนสินค้าและสเปกที่ครอบคลุม และตัวอย่างราคาเดิม → ราคาโปรโมชั่น ต่างจากคูปองตรงที่ปรับราคาโปรโมชั่นของสเปกโดยตรงโดยไม่ต้องรับคูปอง หากต้องการค้นหาตามสินค้า ไปที่ \"ผลิตภัณฑ์ → ส่วนลด\" ช่วงวันที่กรองตาม \"ช่วงเวลาที่ทับกับระยะแคมเปญ\""],
     ["按商品反查 ERP 同步的折扣活动：关联活动、规格、原价 → 促销价与折扣力度。与「优惠券」不同，折扣活动直接改规格促销价，无需领券；这里只列出有折扣记录的商品，点商品名可看完整详情。", "ค้นหาแคมเปญส่วนลด ERP ตามสินค้า: แคมเปญที่เกี่ยวข้อง สเปก ราคาเดิม → ราคาโปรโมชั่น และอัตราส่วนลด ต่างจากคูปองตรงที่ปรับราคาโดยตรงโดยไม่ต้องรับคูปอง แสดงเฉพาะสินค้าที่มีบันทึกส่วนลด คลิกชื่อสินค้าเพื่อดูรายละเอียดทั้งหมด"],
@@ -16959,6 +16962,7 @@
     ["可用物流", "Logistics tersedia"],
   // ★ 产品管理「折扣活动」页签与 ERP 商品折扣活动正名
     ["商品折扣活动", "Chiến dịch giảm giá sản phẩm"],
+    ["活动与商品规格逐行对应，表格支持左右滚动查看价格、折扣、库存和限购；折扣无需领券。想按商品反查请到「产品管理 → 折扣活动」。", "Mỗi dòng ghép chiến dịch với một phân loại sản phẩm. Cuộn ngang để xem giá, giảm giá, tồn kho và giới hạn mua; không cần lưu voucher. Để tra theo sản phẩm, vào Sản phẩm → Giảm giá."],
     ["商品折扣活动（ERP）", "Chiến dịch giảm giá sản phẩm (ERP)"],
     ["Shopee 同步下来的商品折扣活动：状态、起止时间、覆盖的商品与规格数，以及原价 → 促销价示例。点击「展开全部明细」可在当前列表查看完整商品与规格；与「优惠券」不同，折扣活动直接改规格促销价，无需领券。想按商品反查请到「产品管理 → 折扣活动」。日期区间按「活动期与区间有交集」筛选。", "Chiến dịch giảm giá sản phẩm được đồng bộ từ ERP: trạng thái, thời gian bắt đầu/kết thúc, số sản phẩm và quy cách áp dụng, cùng ví dụ giá gốc → giá khuyến mãi. Khác với mã giảm giá, chiến dịch đổi trực tiếp giá khuyến mãi của quy cách mà không cần nhập mã; để tra cứu theo sản phẩm, vào \"Sản phẩm → Giảm giá\". Phạm vi ngày lọc theo \"giao với thời gian chiến dịch\"."],
     ["按商品反查 ERP 同步的折扣活动：关联活动、规格、原价 → 促销价与折扣力度。与「优惠券」不同，折扣活动直接改规格促销价，无需领券；这里只列出有折扣记录的商品，点商品名可看完整详情。", "Tra cứu chiến dịch giảm giá ERP theo sản phẩm: chiến dịch liên quan, quy cách, giá gốc → giá khuyến mãi và mức giảm. Khác với mã giảm giá, chiến dịch đổi trực tiếp giá khuyến mãi mà không cần nhập mã; chỉ hiển thị sản phẩm có bản ghi giảm giá. Nhấn tên sản phẩm để xem chi tiết đầy đủ."],
@@ -21038,6 +21042,7 @@
     ["Marketing 类", "Marketing類"],
     ["商品描述", "商品説明"],
     ["商品折扣活动", "商品割引キャンペーン"],
+    ["活动与商品规格逐行对应，表格支持左右滚动查看价格、折扣、库存和限购；折扣无需领券。想按商品反查请到「产品管理 → 折扣活动」。", "各行はキャンペーンと商品バリエーションを対応付けます。左右にスクロールして価格、割引、在庫、購入制限を確認できます。クーポン取得は不要です。商品から検索するには「商品 → 割引」へ。"],
     ["商品折扣活动（ERP）", "商品割引キャンペーン（ERP）"],
     ["Shopee 同步下来的商品折扣活动：状态、起止时间、覆盖的商品与规格数，以及原价 → 促销价示例。点击「展开全部明细」可在当前列表查看完整商品与规格；与「优惠券」不同，折扣活动直接改规格促销价，无需领券。想按商品反查请到「产品管理 → 折扣活动」。日期区间按「活动期与区间有交集」筛选。", "ERPから同期された商品割引キャンペーン：ステータス、開始終了時間、カバーする商品と仕様数、および元価格→プロモーション価格の例。「クーポン」と異なり、割引キャンペーンは仕様のプロモーション価格を直接変更し、クーポン取得は不要です。商品から逆引きするには「商品管理→割引キャンペーン」をご覧ください。日付区間は「キャンペーン期間と区間が交差する」基準で絞り込みます。"],
     ["按商品反查 ERP 同步的折扣活动：关联活动、规格、原价 → 促销价与折扣力度。与「优惠券」不同，折扣活动直接改规格促销价，无需领券；这里只列出有折扣记录的商品，点商品名可看完整详情。", "商品からERP同期の割引キャンペーンを逆引き：関連キャンペーン、仕様、元価格→プロモーション価格と割引率。「クーポン」と異なり、割引キャンペーンは仕様のプロモーション価格を直接変更し、クーポン取得は不要です。ここでは割引記録のある商品のみを表示し、商品名をクリックすると完全な詳細を確認できます。"],
