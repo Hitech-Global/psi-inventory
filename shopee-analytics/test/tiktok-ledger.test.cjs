@@ -741,3 +741,13 @@ test('台账表头：新增授权店铺按钮靠右，表头内容居中', () =>
   assert.equal(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-v22'), false, '已改前端脚本，不能再引用 v22');
   assert.ok(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-v23'), '改前端脚本后必须 bump 到 v23');
 });
+
+test('台账表体：除首列外单元格内容与表头同轴居中', () => {
+  // 覆盖全局 table tbody td{text-align:left!important}，把数据列拉到表头中线
+  assert.match(css, /\.platform-modal \.tk-shop-ledger td:not\(:first-child\),\n\.platform-modal \.biz-table td:not\(\.biz-col-account\)\{text-align:center !important\}/, '店铺台账与业务线表体数据列水平居中');
+  // 首列（店铺 / 账号两行标识）保持左对齐
+  const firstColCentered = /\.platform-modal \.tk-shop-ledger td:first-child[^{]*\{[^}]*text-align:center/.test(css);
+  assert.equal(firstColCentered, false, '首列店铺/账号标识仍左对齐');
+  assert.match(css, /\.platform-modal \.tk-shop-ledger td\{vertical-align:middle\}/, '店铺台账单元格垂直居中');
+  assert.match(css, /\.platform-modal \.biz-table td\.biz-col-scopes \.biz-scopes\{justify-content:center\}/, '授权范围标签整组水平居中');
+});
