@@ -1701,12 +1701,22 @@
       if (host.value !== locale) host.value = locale;
       return;
     }
-    // 兼容旧版按钮形式。
+    // 自定义下拉形式：同步高亮项与触发按钮上的当前语言文案。
     host.querySelectorAll('[data-locale]').forEach(button => {
       const value = button.getAttribute('data-locale');
-      button.classList.toggle('active', value === locale);
-      button.setAttribute('aria-pressed', value === locale ? 'true' : 'false');
+      const isActive = value === locale;
+      button.classList.toggle('active', isActive);
+      button.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+      if (button.getAttribute('role') === 'option') {
+        button.setAttribute('aria-selected', isActive ? 'true' : 'false');
+      }
     });
+    // 触发按钮上显示当前语言名。
+    const trigger = host.querySelector('.language-switch-current');
+    if (trigger) {
+      const active = host.querySelector('[data-locale].active');
+      if (active) trigger.textContent = active.textContent;
+    }
   }
 
   function mountToggle() {
@@ -1716,11 +1726,41 @@
     if (host.tagName === 'SELECT') {
       host.addEventListener('change', () => setLocale(host.value));
     } else {
+      // 自定义下拉：点击某一语言项即切换并收起菜单。
       host.querySelectorAll('[data-locale]').forEach(button => {
-        button.addEventListener('click', () => setLocale(button.getAttribute('data-locale')));
+        button.addEventListener('click', () => {
+          setLocale(button.getAttribute('data-locale'));
+          closeLanguageMenu();
+        });
       });
+      // 触发按钮控制菜单开合；点击菜单外则关闭。
+      const trigger = host.querySelector('.language-switch-trigger');
+      const menu = host.querySelector('.language-menu');
+      if (trigger && menu) {
+        trigger.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const willOpen = menu.hidden;
+          menu.hidden = !willOpen;
+          trigger.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+        });
+        document.addEventListener('click', (e) => {
+          if (!host.contains(e.target)) closeLanguageMenu();
+        });
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') closeLanguageMenu();
+        });
+      }
     }
     updateToggle();
+  }
+
+  function closeLanguageMenu() {
+    const host = document.getElementById('languageSwitch');
+    if (!host || host.tagName === 'SELECT') return;
+    const trigger = host.querySelector('.language-switch-trigger');
+    const menu = host.querySelector('.language-menu');
+    if (trigger) trigger.setAttribute('aria-expanded', 'false');
+    if (menu) menu.hidden = true;
   }
 
   const api = Object.freeze({

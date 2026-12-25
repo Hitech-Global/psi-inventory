@@ -6152,3 +6152,31 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
   box-shadow:0 0 0 2px rgba(245,245,247,.95);
 }
 .top-bell-badge[hidden]{display:none}
+
+/* ── 语言切换自定义下拉 ─────────────────────────────────────────────
+   原生 <select> 的下拉方向由浏览器决定，语言按钮位于页首时会向上弹出、
+   导致顶部选项被屏幕裁切。这里改为自定义菜单，绝对定位在按钮正下方，
+   始终向下展开。用 #languageSwitch 高权重选择器覆盖文件前部旧规则。 */
+#languageSwitch.language-switch{position:relative}
+#languageSwitch .language-switch-trigger{
+  display:inline-flex;align-items:center;gap:5px;height:26px;border:0;background:transparent;
+  border-radius:6px;padding:0 6px;font:inherit;font-size:11px;font-weight:600;color:var(--ink,#1d1d1f);
+  cursor:pointer;white-space:nowrap;
+}
+#languageSwitch .language-switch-trigger:hover{background:rgba(255,255,255,.55)}
+#languageSwitch .language-switch-chevron{font-size:10px;line-height:1;opacity:.6;transition:transform .15s ease}
+#languageSwitch .language-switch-trigger[aria-expanded="true"] .language-switch-chevron{transform:rotate(180deg)}
+#languageSwitch .language-menu{
+  position:absolute;top:calc(100% + 6px);left:0;min-width:150px;max-height:60vh;overflow:auto;
+  background:#fff;border:1px solid rgba(0,0,0,.08);border-radius:10px;
+  box-shadow:0 8px 24px rgba(0,0,0,.16);padding:4px;z-index:1000;
+}
+#languageSwitch .language-menu[hidden]{display:none}
+#languageSwitch .language-menu button{
+  display:flex;align-items:center;width:100%;height:30px;min-width:0;border:0;background:transparent;
+  border-radius:7px;padding:0 10px;font:inherit;font-size:12px;font-weight:600;color:#1d1d1f;
+  cursor:pointer;text-align:left;box-shadow:none;
+}
+#languageSwitch .language-menu button:hover{background:#f0f0f2}
+#languageSwitch .language-menu button.active{background:#e8f0fe;color:#1d1d1f;box-shadow:none}
+#languageSwitch .language-menu button.active::after{content:"✓";margin-left:auto;font-size:12px;color:#1677ff}

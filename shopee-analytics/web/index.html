@@ -84,19 +84,24 @@
               <a class="docs-item" role="menuitem" href="/Privacy">Privacy Policy</a>
             </div>
           </div>
-          <label class="language-switch" for="languageSwitch" data-i18n-skip>
-            <span class="language-switch-icon" aria-hidden="true">🌐</span>
-            <select id="languageSwitch" class="language-select" aria-label="Language" data-i18n-skip onchange="window.ShopeeI18n&&window.ShopeeI18n.setLocale(this.value)">
-              <option value="zh" data-locale="zh" data-i18n-skip>中文</option>
-              <option value="en" data-locale="en" data-i18n-skip>English</option>
-              <option value="id" data-locale="id" data-i18n-skip>Bahasa Indonesia</option>
-              <option value="th" data-locale="th" data-i18n-skip>ไทย</option>
-              <option value="vi" data-locale="vi" data-i18n-skip>Tiếng Việt</option>
-              <option value="pt" data-locale="pt" data-i18n-skip>Português</option>
-              <option value="es" data-locale="es" data-i18n-skip>Español</option>
-              <option value="ja" data-locale="ja" data-i18n-skip>日本語</option>
-            </select>
-          </label>
+          <div class="language-switch" id="languageSwitch" data-i18n-skip>
+            <button type="button" class="language-switch-trigger" id="languageSwitchTrigger"
+                    aria-haspopup="listbox" aria-expanded="false" data-i18n-skip>
+              <span class="language-switch-icon" aria-hidden="true">🌐</span>
+              <span class="language-switch-current" id="languageSwitchCurrent" data-i18n-skip>中文</span>
+              <span class="language-switch-chevron" aria-hidden="true">⌄</span>
+            </button>
+            <div class="language-menu" role="listbox" aria-label="Language" id="languageMenu" data-i18n-skip hidden>
+              <button type="button" role="option" data-locale="zh" data-i18n-skip>中文</button>
+              <button type="button" role="option" data-locale="en" data-i18n-skip>English</button>
+              <button type="button" role="option" data-locale="id" data-i18n-skip>Bahasa Indonesia</button>
+              <button type="button" role="option" data-locale="th" data-i18n-skip>ไทย</button>
+              <button type="button" role="option" data-locale="vi" data-i18n-skip>Tiếng Việt</button>
+              <button type="button" role="option" data-locale="pt" data-i18n-skip>Português</button>
+              <button type="button" role="option" data-locale="es" data-i18n-skip>Español</button>
+              <button type="button" role="option" data-locale="ja" data-i18n-skip>日本語</button>
+            </div>
+          </div>
           <div id="densitySwitch" class="density-switch" role="group" aria-label="表格密度">
             <button type="button" data-density="compact" aria-pressed="true">紧凑</button>
             <button type="button" data-density="comfortable" aria-pressed="false">舒适</button>
