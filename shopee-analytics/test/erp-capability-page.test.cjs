@@ -89,7 +89,7 @@ nodeTest('平台接入的 Shopee 子页签承载应用类别能力边界与缺�
   const connections = read('web/platform-connections-ui-v1.js');
   assert.doesNotMatch(html, /data-settings-tab="shopee"|id="settingsPanelShopee"/, '系统设置不应再保留一级 Shopee 页签');
   assert.match(html, /data-settings-tab="platform"/, '系统设置必须保留平台接入页签');
-  assert.match(app, /\['platform', 'users', 'roles'\]/, '设置页签白名单不应再包含 Shopee');
+  assert.match(app, /\['platform', 'users', 'roles'(?:, 'system')?\]/, '设置页签白名单不应再包含 Shopee');
   assert.match(connections, /data-platform-tab="shopee"/, '平台接入必须有 Shopee 子页签');
   const shopeeStart = connections.indexOf('id="platformPanelShopee"');
   const tiktokStart = connections.indexOf('id="platformPanelTiktok"');

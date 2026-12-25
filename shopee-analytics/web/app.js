@@ -559,6 +559,17 @@ function switchView(view) {
   //   Shopee 页签是 Shopee 店铺，TikTok 页签是已接入的 TikTok 店铺。
   renderShopOptions();
   updateSingleShopPrompts();
+  // ★ 设置页默认打开「平台接入」页签：首次进入设置页时按需加载并挂载平台接入模块，
+  //   否则默认面板会是空的。open() 内部会回调 switchView('settings')，
+  //   用 modal 是否已挂载作守卫，避免递归。
+  if (view === 'settings' && !document.querySelector('#platformConnectionsModal')) {
+    const openPlatform = () => {
+      if (!document.querySelector('.settings-tab[data-settings-tab="platform"]')?.classList.contains('is-active')) return;
+      window.ShopeePlatformConnections?.open?.();
+    };
+    if (window.ShopeePlatformConnections?.open) openPlatform();
+    else lazyLoadScript('/platform-connections-ui-v1.js?v=20261225-brand-case-v9').then(openPlatform);
+  }
   loadCurrentView();
   if (!isTikTokView(view)) document.querySelector('#tiktokFreshnessBar')?.classList.add('hidden');
   // ★ 告诉别的模块「切页了」——
@@ -5807,11 +5818,11 @@ $$('.side-item[data-side-action="shop-connections"]').forEach(button => {
 });
 
 // ★ 设置页的四个页签 ——
-//   汇率设置 / 平台接入 / 用户管理 / 角色管理 合成一个设置页，
-//   点页签切换；原一级 Shopee 页签的内容已合并进「平台接入 → Shopee」。
+//   平台接入 / 用户管理 / 角色管理 / 汇率设置 合成一个设置页，
+//   默认打开「平台接入」，点页签切换；原一级 Shopee 页签的内容已合并进「平台接入 → Shopee」。
 //   用户管理、角色管理只有超级管理员看得到（auth-ui 控制显示）。
 function showSettingsTab(name) {
-  const tab = ['platform', 'users', 'roles'].includes(name) ? name : 'system';
+  const tab = ['platform', 'users', 'roles', 'system'].includes(name) ? name : 'platform';
   $$('.settings-tab[data-settings-tab]').forEach(button => {
     const on = button.dataset.settingsTab === tab;
     button.classList.toggle('is-active', on);
@@ -5828,6 +5839,7 @@ function showSettingsTab(name) {
   }
   else if (tab === 'users') window.ShopeeAuth?.openUsers();
   else if (tab === 'roles') window.ShopeeAuth?.openRoles();
+  else if (tab === 'system') window.FxSettings?.load?.();
 }
 window.showSettingsTab = showSettingsTab;
 

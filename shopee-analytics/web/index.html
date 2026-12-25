@@ -2331,21 +2331,30 @@
 
     <section id="view-settings" class="view-section hidden">
       <!-- ★ 设置页签 ——
-           系统设置 / 平台接入 / 用户管理 / 角色管理 原来是四个分散的入口，
-           现在合成一个设置页，页内切换，不再弹窗。
+           平台接入 / 用户管理 / 角色管理 / 汇率设置 原来是四个分散的入口，
+           现在合成一个设置页，按此顺序排列、默认打开「平台接入」，页内切换，不再弹窗。
            用户管理、角色管理只有超级管理员才看得到（由 auth-ui 控制显示）。 -->
       <div class="settings-tabs" role="tablist" aria-label="设置">
-        <button type="button" class="settings-tab is-active" role="tab" data-settings-tab="system"
-                aria-selected="true" aria-controls="settingsPanelSystem">汇率设置</button>
-        <button type="button" class="settings-tab" role="tab" data-settings-tab="platform"
-                aria-selected="false" aria-controls="settingsPanelPlatform">平台接入</button>
+        <button type="button" class="settings-tab is-active" role="tab" data-settings-tab="platform"
+                aria-selected="true" aria-controls="settingsPanelPlatform">平台接入</button>
         <button type="button" class="settings-tab" role="tab" data-settings-tab="users"
                 aria-selected="false" aria-controls="settingsPanelUsers" hidden>用户管理</button>
         <button type="button" class="settings-tab" role="tab" data-settings-tab="roles"
                 aria-selected="false" aria-controls="settingsPanelRoles" hidden>角色管理</button>
+        <button type="button" class="settings-tab" role="tab" data-settings-tab="system"
+                aria-selected="false" aria-controls="settingsPanelSystem">汇率设置</button>
       </div>
 
-      <div class="settings-panel" role="tabpanel" id="settingsPanelSystem" data-settings-panel="system">
+      <!-- 平台接入 —— 平台接入窗口的内嵌内容挂在这里（platform-connections-ui 渲染）。 -->
+      <div class="settings-panel" role="tabpanel" id="settingsPanelPlatform" data-settings-panel="platform"></div>
+
+      <!-- 用户管理 —— 由 auth-ui 渲染，只有超级管理员看得到。 -->
+      <div class="settings-panel hidden" role="tabpanel" id="settingsPanelUsers" data-settings-panel="users"></div>
+
+      <!-- 角色管理 —— 由 auth-ui 渲染，只有超级管理员看得到。 -->
+      <div class="settings-panel hidden" role="tabpanel" id="settingsPanelRoles" data-settings-panel="roles"></div>
+
+      <div class="settings-panel hidden" role="tabpanel" id="settingsPanelSystem" data-settings-panel="system">
         <section class="panel fx-settings-panel">
           <div class="apps-head">
             <div>
@@ -2387,15 +2396,6 @@
           </div>
         </section>
       </div>
-
-      <!-- 平台接入 —— 平台接入窗口的内嵌内容挂在这里（platform-connections-ui 渲染）。 -->
-      <div class="settings-panel hidden" role="tabpanel" id="settingsPanelPlatform" data-settings-panel="platform"></div>
-
-      <!-- 用户管理 —— 由 auth-ui 渲染，只有超级管理员看得到。 -->
-      <div class="settings-panel hidden" role="tabpanel" id="settingsPanelUsers" data-settings-panel="users"></div>
-
-      <!-- 角色管理 —— 由 auth-ui 渲染，只有超级管理员看得到。 -->
-      <div class="settings-panel hidden" role="tabpanel" id="settingsPanelRoles" data-settings-panel="roles"></div>
     </section>
     </main>
   </div>

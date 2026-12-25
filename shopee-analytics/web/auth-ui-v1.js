@@ -82,7 +82,7 @@
 
   function renderUsersModal() {
     openModal(`<div class="admin-modal-head"><div><h2>${t('userTitle')}</h2><p>${t('userSub')}</p></div><button class="admin-close" type="button" data-close-admin>×</button></div><div class="admin-toolbar"><button class="primary admin-add-user" type="button" data-add-user>＋ ${t('add')}</button></div><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>${t('name')}</th><th>${t('role')}</th><th>${t('shops')}</th><th>${t('status')}</th><th></th></tr></thead><tbody>${userRows()}</tbody></table></div>`, 'settingsPanelUsers');
-    document.querySelector('[data-close-admin]')?.addEventListener('click', () => window.showSettingsTab?.('system'));
+    document.querySelector('[data-close-admin]')?.addEventListener('click', () => window.showSettingsTab?.('platform'));
     document.querySelector('[data-add-user]')?.addEventListener('click', () => editUser(null));
     document.querySelectorAll('[data-edit-user]').forEach(button => button.addEventListener('click', () => editUser(Number(button.dataset.editUser))));
   }
@@ -145,8 +145,8 @@
       const data = await request('/api/shopee-auth/admin/roles');
       const roles = data.roles || [];
       openModal(`<div class="admin-modal-head"><div><h2>${t('roleTitle')}</h2><p>${t('roleSub')}</p></div><button class="admin-close" type="button" data-close-admin>×</button></div><div class="role-card-grid">${roles.map(role => `<article class="role-card"><div class="role-card-head"><strong>${role.key === ROLE_ADMIN ? t('admin') : t('operator')}</strong><span>${role.key}</span></div><ul>${role.allShops ? `<li>✓ ${t('allShops')}</li>` : `<li>✓ ${t('assignedShopsOnly')}</li>`}<li>${role.manageUsers ? '✓' : '×'} ${t('users')}</li><li>${role.manageRoles ? '✓' : '×'} ${t('roles')}</li></ul></article>`).join('')}</div><div class="admin-modal-actions"><button type="button" class="primary" data-close-admin-bottom>${t('close')}</button></div>`, 'settingsPanelRoles');
-      document.querySelector('[data-close-admin]').addEventListener('click', () => window.showSettingsTab?.('system'));
-      document.querySelector('[data-close-admin-bottom]').addEventListener('click', () => window.showSettingsTab?.('system'));
+      document.querySelector('[data-close-admin]').addEventListener('click', () => window.showSettingsTab?.('platform'));
+      document.querySelector('[data-close-admin-bottom]').addEventListener('click', () => window.showSettingsTab?.('platform'));
     } catch (error) { alert(error.message); }
   }
 
