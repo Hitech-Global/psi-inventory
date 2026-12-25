@@ -128,6 +128,7 @@ test('B/C：平台隔离缓存、列拖拽、埋点、只读与骨架屏/错误�
   assert(ui.includes('window.innerWidth < 1200'), '需有 1200px 分辨率提示');
   assert(ui.includes("node.classList.toggle('hidden', !narrow)"), '分辨率提示需与骨架屏一样同步 .hidden class');
   assert(ui.includes('request_id') && ui.includes('重试'), '接口报错需展示 request_id + 重试');
+  assert(ui.includes('lastErrorToast') && ui.includes('< 5000'), '同类接口报错需节流，避免自动补检刷屏');
   assert(ui.includes('showSkeleton'), '需有骨架屏');
 });
 

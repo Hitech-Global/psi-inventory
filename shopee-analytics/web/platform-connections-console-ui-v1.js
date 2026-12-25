@@ -102,8 +102,15 @@
     setTimeout(() => node.remove(), action ? 12000 : 6000);
   }
 
+  // 同类报错（例如 TikTok 页签打开时对每个店铺逐个自动补检）会在几秒内重复十几次，
+  // 按错误文案 5 秒节流，避免 request_id 提示刷屏；不同错误仍各自提示。
+  const lastErrorToast = new Map();
   function showInterfaceError(error, retry) {
-    toast(`${error.message || '接口读取失败'} · request_id: ${error.requestId || '—'}`, 'bad',
+    const key = `${error.message || '接口读取失败'}`;
+    const now = Date.now();
+    if (now - (lastErrorToast.get(key) || 0) < 5000) return;
+    lastErrorToast.set(key, now);
+    toast(`${key} · request_id: ${error.requestId || '—'}`, 'bad',
       retry ? { label: '重试', run: retry } : null);
   }
 
