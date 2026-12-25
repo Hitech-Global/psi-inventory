@@ -5727,3 +5727,4 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
   .health-search-wrap{max-width:none;flex:1 1 100%}
   .health-dashboard-table .health-sticky-shop{left:134px;width:170px;min-width:170px;max-width:170px}
 }
+.auth-inferred{font-style:normal;font-size:10px;color:var(--ink-3);background:var(--surface-sunk);border-radius:4px;padding:0 4px;margin-left:4px;cursor:help}

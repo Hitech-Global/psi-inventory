@@ -2239,7 +2239,10 @@ const TEXT = {
       const readyCount = authorizable.filter(item => item.authorized).length;
       const missing = authorizable.filter(item => item.needsAction);
       const callbackCount = apps.filter(item => item.callback).length;
-      const missingTz = !shop.timezoneConfigured || !shop.timezone;
+      // ★ 时区按国家推断即为有效值（后端 resolveShopTimezone 已给出），
+      //   timezoneConfigured=false 只表示「档案里没单独钉死」，不等于缺失。
+      //   只有真正推断不出时区（timezone 为空）才算 P0 阻断。
+      const missingTz = !shop.timezone;
       const missingCurrency = !shop.currency;
       return {
         shop,
@@ -2470,7 +2473,10 @@ const TEXT = {
       const shop = row.shop;
       const id = String(shop.shopId);
       const selected = AUTH.selected.has(id) ? ' checked' : '';
-      const tzCell = `${row.missingTz ? '<span class="auth-missing" title="店铺时区缺失（P0 阻断），请补配置">时区缺失</span>' : `<span title="${esc(shop.timezone + (shop.timezoneSource === 'country_code' ? ' · 按国家推断' : ''))}">${esc(shop.timezone)}</span>`}`
+      const inferredTz = shop.timezoneSource === 'country_code';
+      const tzCell = `${row.missingTz
+        ? '<span class="auth-missing" title="店铺时区缺失（P0 阻断），请补配置">时区缺失</span>'
+        : `<span title="${esc(shop.timezone + (inferredTz ? ' · 按国家推断，档案未单独钉死；如需固定在编辑店铺中填写' : ' · 档案已配置'))}">${esc(shop.timezone)}</span>${inferredTz ? '<em class="auth-inferred" title="按国家推断，档案未单独钉死">推断</em>' : ''}`}`
         + `<span class="auth-sep">｜</span>`
         + (row.missingCurrency ? '<span class="auth-missing" title="店铺币种缺失（P0 阻断），请补配置">币种缺失</span>' : esc(shop.currency));
       const summary = `<span class="auth-summary ${row.fullyAuthorized ? 'is-good' : ''}">${esc(row.readyCount)}/${esc(row.authorizable.length)} 项已连通${row.missing.length ? `，缺失：${esc(row.missing.map(a => a.name).join('、'))}` : ''}</span>`;
@@ -2675,7 +2681,7 @@ const TEXT = {
     }
     const meta = document.getElementById('authManageMeta');
     if (meta) {
-      meta.textContent = `店铺 ID ${shop.shopId} · ${countryLabelOf(shop)} · ${row.missingTz ? '时区缺失' : shop.timezone} ｜ ${row.missingCurrency ? '币种缺失' : shop.currency} · ${row.readyCount}/${row.authorizable.length} 项已连通`;
+      meta.textContent = `店铺 ID ${shop.shopId} · ${countryLabelOf(shop)} · ${row.missingTz ? '时区缺失' : shop.timezone + (shop.timezoneSource === 'country_code' ? '（推断）' : '')} ｜ ${row.missingCurrency ? '币种缺失' : shop.currency} · ${row.readyCount}/${row.authorizable.length} 项已连通`;
     }
     const list = document.getElementById('authManageList');
     if (list) {
