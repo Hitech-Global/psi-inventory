@@ -411,7 +411,8 @@ test('广告与账号业务线：有表头列名，并有「新增授权」入�
   assert.equal(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-v17'), false, 'app.js 不得继续引用已被缓存的 v17 平台接入脚本');
   assert.equal(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-v18'), false, 'app.js 不得继续引用已被缓存的 v18 平台接入脚本');
   assert.equal(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-v19'), false, 'app.js 不得继续引用已被缓存的 v19 平台接入脚本');
-  assert.ok(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-v20'), 'app.js 需要引用新版平台接入脚本');
+  assert.equal(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-v20'), false, 'app.js 不得继续引用已被缓存的 v20 平台接入脚本');
+  assert.ok(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-v21'), 'app.js 需要引用新版平台接入脚本');
   // 表格优化：列多时横向滚动 + 首列吸附 + 提示文案，避免被压成一条缝
   const cssText = fs.readFileSync(path.join(root, 'web', 'styles.css'), 'utf8');
   assert.match(cssText, /\.biz-table-wrap\{[^}]*overflow-x:auto/, '业务线表格容器要能横向滚动');
@@ -680,7 +681,7 @@ test('页面空白收敛：台账按内容自适应列宽、按钮紧凑两行�
   assert.equal(css.includes('.tk-shop-ledger th:nth-child(1)'), false, '不再写死每列固定宽度');
   assert.match(css, /\.tk-shop-ledger th,\.tk-shop-ledger td\{[^}]*white-space:nowrap/, '店铺台账默认单行');
   assert.match(css, /\.tk-shop-ledger td\.tk-col-action\{width:\d+px;min-width:\d+px/, '台账操作列定宽');
-  assert.match(css, /\.tk-shop-ledger \.tk-ledger-actions\{flex-wrap:wrap;max-width:\d+px/, '台账操作按钮整齐两行（不再挤成 3 行）');
+  assert.match(css, /\.biz-col-actions \.tk-ledger-actions,\n\.tk-shop-ledger \.tk-ledger-actions\{display:grid;grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/, '台账/业务线操作按钮 3 列网格整齐两行');
   // 横向滚动：可见滚动条 + 可聚焦 + 提示文案 + 首列吸附
   assert.match(css, /\.tk-ledger-wrap\{[^}]*overflow-x:auto/, '店铺台账容器要能横向滚动');
   assert.match(css, /\.tk-ledger-wrap::-webkit-scrollbar\{height:9px\}/, '滚动条要可见');
@@ -694,13 +695,23 @@ test('页面空白收敛：台账按内容自适应列宽、按钮紧凑两行�
     shopList[0].includes("Cipher：${cipherCell}${sellerLine ? ` · ${esc(sellerLine)}` : ''}"),
     'Cipher 与卖家类型同行',
   );
-  // 业务线：操作列放宽到单行、scope 用短名两行内排完
-  assert.match(css, /\.biz-col-actions\{width:\d+px;min-width:\d+px\}/, '业务线操作列限宽，按钮整齐两行');
-  assert.match(css, /\.biz-col-actions \.tk-ledger-actions\{flex-wrap:wrap/, '业务线操作按钮按列宽整齐换行（不再挤成 3~4 行）');
+  // 业务线：操作列定宽，按钮 3 列网格整齐两行（每枚 20px 高），行高只比单行文字高一点
+  assert.match(css, /\.biz-col-actions\{width:\d+px;min-width:\d+px\}/, '业务线操作列限宽');
+  assert.match(css, /\.biz-col-actions \.tk-mini-btn,\n\.tk-shop-ledger \.tk-mini-btn\{width:100%;height:\d+px;padding:0 \d+px;font-size:10px;text-align:center\}/, '表内按钮等宽铺满 3 列网格、20px 高、10px 字号');
   assert.match(css, /\.biz-table td\.biz-col-actions\{white-space:nowrap/, '操作列不换行');
+  // 表内状态徽标收成小胶囊（27px 大胶囊会让每行凭空高 9px）
+  assert.match(css, /\.biz-table \.platform-state,\n\.tk-shop-ledger \.platform-state\{padding:1px 6px;font-size:10\.5px/, '表内状态徽标用小号胶囊');
+  // 账号首列：名称 + 状态徽标同行（名称超长省略，完整名在 title），ID 第二行 → 固定两行高
+  assert.match(css, /\.biz-account-line\{display:flex;align-items:center;gap:\d+px;min-width:0\}/, '账号名称与状态徽标同一行');
+  assert.match(css, /\.biz-account-line \.biz-account-name\{[^}]*text-overflow:ellipsis/, '账号名过长时省略不折行');
+  assert.match(css, /\.biz-table\.is-account th\.biz-col-account,\n\.biz-table\.is-account td\.biz-col-account\{width:\d+px;min-width:\d+px/, '账号表格首列加宽到能放下 35 位 openId + 复制按钮，不再折成 3 行');
+  // 单元格垂直居中 + 紧凑内边距，行高不被单行文字以外的东西撑高
+  assert.match(css, /\.biz-table td\{padding:6px 8px;vertical-align:middle/, '业务线单元格垂直居中、内边距收紧');
   // 账号行内不再重复一遍权限缺口红字（卡片底部橙色告警已说一次，带「重新授权」）
   const accFn = ui.match(/function accountAccountHtml\(account, meta\)[\s\S]*?\n  \}/);
   assert.ok(accFn, '找不到 accountAccountHtml');
+  assert.match(accFn[0], /class="biz-account-line"/, '账号行使用名称+状态同行结构');
+  assert.match(accFn[0], /<span class="biz-account-status">\$\{tkStatusChip\(status\)\}<\/span>/, '账号行状态徽标跟在名称后面');
   assert.equal(accFn[0].includes('tkScopeGapText(missing)'), false, '权限缺口文案不在行内重复');
   // 已连接后底部重复的「重新授权」整行收起（按钮仍在 DOM 里，头部「新增授权」的点击转发照常工作）
   const render = ui.match(/function renderBusinessStatus\([\s\S]*?\n  \}/);

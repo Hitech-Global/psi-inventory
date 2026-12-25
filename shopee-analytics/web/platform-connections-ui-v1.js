@@ -2610,9 +2610,11 @@ const TEXT = {
     ].filter(Boolean).join('');
     return `<tr class="biz-account-row" data-tk-row="account:${esc(String(account.openId || ''))}">
       <td class="biz-col-account">
-        <strong class="biz-account-name">${esc(label)}</strong>
-        <span class="biz-account-id"><code>${esc(account.openId || '')}</code>${copyButtonHtml(account.openId)}</span>
-        <div class="biz-status-cell">${tkStatusChip(status)}</div>
+        <div class="biz-account-line">
+          <strong class="biz-account-name" title="${esc(label)}">${esc(label)}</strong>
+          <span class="biz-account-status">${tkStatusChip(status)}</span>
+        </div>
+        <span class="biz-account-id" title="${esc(account.openId || '')}"><code>${esc(account.openId || '')}</code>${copyButtonHtml(account.openId)}</span>
       </td>
       ${cells}
       <td class="biz-col-actions">${tkActionButtons('account', account.openId)}</td>
