@@ -470,21 +470,12 @@
     $('#productsThresholdModal').classList.remove('hidden');
   }
 
-  async function openDetail(shopId, itemId) {
-    const modal = $('#productDetailModal');
-    modal.classList.remove('hidden');
-    $('#productDetailBody').innerHTML = '<p class="content-meta">加载中…</p>';
-    try {
-      const data = await api(`/api/shopee-analytics/product-management/item-detail?shop_id=${shopId}&item_id=${itemId}`);
-      const item = data.item || {}; const shop = data.shop || {}; const currency = shop.currency || '';
-      const image = Array.isArray(item.imageUrls) && item.imageUrls[0] ? item.imageUrls[0] : '';
-      $('#productDetailTitle').textContent = item.itemName || `商品 ${item.itemId}`;
-      $('#productDetailSub').textContent = `${shop.displayName || shopId} · ${currency}`;
-      const models = Array.isArray(item.models) ? item.models : [];
-      $('#productDetailBody').innerHTML = `${image ? `<img class="pm-detail-image" src="${esc(image)}" alt="">` : ''}<div class="pm-detail-facts">${metric('状态', item.itemStatus || '—', '')}${metric('SKU 数', num(models.length), '')}${metric('库存', num(item.stockTotal), '')}${metric('评分', fixed(item.ratings?.ratingStar), '')}${metric('近周期销量', num(item.performance?.orderUnits), '')}${metric('广告 ROAS', fixed(item.ads?.roas), '')}</div><h3>规格价格与库存</h3><div class="table-wrap"><table class="content-table"><thead><tr><th>规格</th><th>SKU</th><th>价格</th><th>库存</th></tr></thead><tbody>${models.map(model => `<tr><td>${esc(model.modelName || '默认规格')}</td><td>${esc(model.modelSku || '—')}</td><td>${esc(money(model.currentPrice, currency))}</td><td>${esc(num(model.stock))}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">暂无规格数据</td></tr>'}</tbody></table></div>`;
-    } catch (error) {
-      $('#productDetailBody').innerHTML = `<p class="pm-text-danger">加载失败：${esc(error.message)}</p>`;
+  function openDetail(shopId, itemId) {
+    if (!window.ShopeeProductDetail?.open) {
+      toast('商品详情组件未加载，请刷新页面重试', 'error');
+      return;
     }
+    return window.ShopeeProductDetail.open(shopId, itemId);
   }
 
   function switchTab(tab) {

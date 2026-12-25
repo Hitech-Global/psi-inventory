@@ -113,3 +113,21 @@ test('路由与页面：工作台、成本、四 Tab、批量操作和阈值配�
   assert.match(ui, /productsSummary'\)\.classList\.remove\('hidden'\)/);
   assert.match(ui, /productsRiskSummary'\)\.classList\.remove\('hidden'\)/);
 });
+
+test('商品详情：新版工作台复用完整详情渲染器，不再读取错误图片字段', () => {
+  const html = read('web/index.html');
+  const ui = read('web/product-management-workspace-v1.js');
+  const detail = read('web/product-management-ui-v1.js');
+  assert.match(html, /product-management-ui-v1\.js/);
+  assert.match(ui, /window\.ShopeeProductDetail\.open\(shopId, itemId\)/);
+  assert.doesNotMatch(ui, /item\.imageUrls/, '详情接口字段是 images，不是 imageUrls');
+  assert.match(detail, /window\.ShopeeProductDetail = \{ open: openProductDetail/);
+  assert.match(detail, /Array\.isArray\(item\.images\)/);
+  assert.match(detail, /data-detail-tab=/);
+  assert.match(detail, /data-comment-page=/);
+  assert.match(detail, /商品描述/);
+  assert.match(detail, /商品属性/);
+  assert.match(detail, /经营表现/);
+  assert.match(detail, /广告表现/);
+  assert.match(detail, /联盟成交明细/);
+});
