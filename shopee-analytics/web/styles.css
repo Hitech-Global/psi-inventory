@@ -4135,15 +4135,32 @@ body[data-density="comfortable"] .view-section .panel{margin-bottom:14px}
 .erp-vouchers-table thead th:nth-child(7){width:13%}
 .erp-vouchers-table thead th:nth-child(8){width:8%}
 .erp-vouchers-table thead th:nth-child(9){width:11%}
-/* 折扣活动 7 列：示例明细给足宽度，并限制过高行 */
-.erp-discounts-table thead th:nth-child(1){width:8%}
-.erp-discounts-table thead th:nth-child(2){width:14%}
-.erp-discounts-table thead th:nth-child(3){width:15%}
-.erp-discounts-table thead th:nth-child(4){width:8%}
-.erp-discounts-table thead th:nth-child(5){width:10.5%}
-.erp-discounts-table thead th:nth-child(6){width:10.5%}
-.erp-discounts-table thead th:nth-child(7){width:34%}
-.erp-discounts-table .erp-return-items{max-height:176px;overflow:auto;padding-right:4px}
+/* 折扣活动：活动与规格合并为 16 列宽表，容器统一横向滚动 */
+.erp-discounts-table{min-width:2360px;table-layout:fixed}
+.erp-discounts-table thead th:nth-child(1){width:4%}
+.erp-discounts-table thead th:nth-child(2){width:8%}
+.erp-discounts-table thead th:nth-child(3){width:9%}
+.erp-discounts-table thead th:nth-child(4){width:4%}
+.erp-discounts-table thead th:nth-child(5){width:7%}
+.erp-discounts-table thead th:nth-child(6){width:5%}
+.erp-discounts-table thead th:nth-child(7){width:6%}
+.erp-discounts-table thead th:nth-child(8){width:15%}
+.erp-discounts-table thead th:nth-child(9){width:6%}
+.erp-discounts-table thead th:nth-child(10){width:6%}
+.erp-discounts-table thead th:nth-child(11){width:5%}
+.erp-discounts-table thead th:nth-child(12){width:5%}
+.erp-discounts-table thead th:nth-child(13){width:5%}
+.erp-discounts-table thead th:nth-child(14){width:4%}
+.erp-discounts-table thead th:nth-child(15){width:5%}
+.erp-discounts-table thead th:nth-child(16){width:3%}
+.erp-discounts-table thead th:nth-child(17){width:3%}
+.erp-discounts-table tbody td{overflow-wrap:anywhere}
+.erp-discounts-table tbody td.num{white-space:nowrap;overflow-wrap:normal}
+.erp-discounts-table .erp-discount-group-alt>td{background:#fafbfc}
+.erp-discounts-table .erp-discount-merged-row:hover>td{background:#fff7f3}
+.erp-discounts-table .erp-discount-item-text small{max-width:100%}
+#erpDiscountsPanel .apps-table-wrap{overflow-x:auto;overflow-y:visible;scrollbar-width:thin;scrollbar-color:#d0d5dd #f9fafb;-webkit-overflow-scrolling:touch}
+#erpDiscountsPanel .apps-table-wrap:focus-visible{outline:2px solid rgba(238,77,45,.45);outline-offset:-2px}
 
 /* ★ ERP 数据页：筛选条 / 分页 / 排序表头 / 提示条 / 联动按钮 / 原因展开 */
 .erp-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}
