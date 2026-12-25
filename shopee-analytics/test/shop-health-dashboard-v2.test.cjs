@@ -126,4 +126,12 @@ assert.ok(dash.includes('data-health-sort='), '表头需支持排序并显示排
 assert.match(css, /position:sticky;z-index:3;background:#fff/, '冻结列需有背景避免穿透');
 assert.ok(app.includes('hs.shopIds.length === 1'), '事件中心跳转需携带大盘店铺上下文');
 
+// 11. 指标事件列表翻页：10 / 20 / 50 条每页
+assert.ok(dash.includes('function renderMetricEventSection('), '指标事件列表需独立分页渲染');
+assert.ok(dash.includes('[10, 20, 50]'), '每页条数需支持 10 / 20 / 50');
+assert.ok(dash.includes('id="healthEventPageSize"'), '需提供每页条数选择器');
+assert.ok(dash.includes('data-health-event-page='), '需提供翻页按钮');
+assert.ok(dash.includes('healthMetricEventsPager'), '分页条需渲染在指标事件列表下方');
+assert.match(css, /\.health-event-pager\{/, '分页条需有样式');
+
 console.log('shop-health-dashboard-v2: ok');

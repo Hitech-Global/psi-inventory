@@ -111,6 +111,9 @@
       columns: { ...DEFAULT_COLUMNS },
       caliberClosed: false,
       selected: [],
+      detailShopId: null,
+      metricPage: 1,
+      metricPageSize: 10,
     };
     try {
       const saved = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
@@ -121,6 +124,7 @@
         selected: Array.isArray(saved.selected) ? saved.selected : [],
         columns: { ...DEFAULT_COLUMNS, ...(saved.columns || {}) },
         customRange: saved.customRange && saved.customRange.start && saved.customRange.end ? saved.customRange : null,
+        metricPageSize: [10, 20, 50].includes(Number(saved.metricPageSize)) ? Number(saved.metricPageSize) : 10,
       };
     } catch (_) {
       return fallback;
@@ -139,6 +143,13 @@
 
   function q(selector) { return document.querySelector(selector); }
   function qa(selector) { return [...document.querySelectorAll(selector)]; }
+
+  /** 复用全局 i18n 词典翻译动态文案；%s 依次替换为传入值。 */
+  function tr(text, ...values) {
+    const rendered = window.ShopeeI18n && typeof window.ShopeeI18n.translate === 'function'
+      ? window.ShopeeI18n.translate(text) : text;
+    return values.length ? rendered.replace(/%s/g, () => String(values.shift())) : rendered;
+  }
 
   function isMissing(value) {
     return value === null || value === undefined || value === '';
@@ -927,6 +938,8 @@
     const sub = q('#healthShopDetailSub');
     const body = q('#healthShopDetailBody');
     if (!row || !modal || !body) return;
+    state.detailShopId = String(row.shopId);
+    state.metricPage = 1;
     title.textContent = row.displayName || `Shop ${row.shopId}`;
     sub.textContent = `${flagOf(row.countryCode)} ${countryOf(row)} · ${row.brandCode || '—'} · 店铺 ID ${row.shopId} · 数据日期 ${String(row.eventDate || '—').slice(0, 10)}`;
     const metrics = row.allMetrics || [];
@@ -962,16 +975,6 @@
           <td><a href="${esc(sellerUrl)}" target="_blank" rel="noopener">Shopee 后台 ↗</a></td>
         </tr>`).join('')
       : '<tr><td colspan="5" class="health-empty">本期无违规处罚记录</td></tr>';
-    const metricEvents = events.filter(event => event.kind === 'metric_source' || event.kind === 'late_order' || event.kind === 'listing_issue');
-    const metricEventHtml = metricEvents.length
-      ? metricEvents.slice(0, 30).map(event => `<tr>
-          <td>${esc(String(event.eventDate || '').slice(0, 10))}</td>
-          <td>${esc(SHORT_LABEL[event.metricKey] || event.metricKey || '指标事件')}</td>
-          <td>${esc(event.orderSn || '—')}</td>
-          <td>${esc(event.title || '—')}</td>
-          <td>${esc(event.detail || '—')}</td>
-        </tr>`).join('') + (metricEvents.length > 30 ? `<tr><td colspan="5" class="health-empty">仅展示最近 30 条，完整明细请到「全部事件中心」查看（共 ${metricEvents.length} 条）</td></tr>` : '')
-      : '<tr><td colspan="5" class="health-empty">本期无指标事件</td></tr>';
     body.innerHTML = `
       <div class="health-detail-section">
         <h3>全部指标 <small>本期 / 上期 / 环比 / 平台阈值 / 趋势</small></h3>
@@ -987,12 +990,66 @@
         </tr></thead><tbody>${violationHtml}</tbody></table></div>
       </div>
       <div class="health-detail-section">
-        <h3>指标事件列表 <small>展示最近 ${Math.min(metricEvents.length, 30)} / ${metricEvents.length} 条</small></h3>
+        <h3>指标事件列表 <small id="healthMetricEventsCount"></small></h3>
         <div class="health-detail-scroll"><table class="health-detail-table"><thead><tr>
           <th scope="col">事件时间</th><th scope="col">指标</th><th scope="col">订单号</th><th scope="col">标题</th><th scope="col">说明</th>
-        </tr></thead><tbody>${metricEventHtml}</tbody></table></div>
+        </tr></thead><tbody id="healthMetricEventsBody"></tbody></table></div>
+        <div class="health-event-pager" id="healthMetricEventsPager"></div>
       </div>`;
+    renderMetricEventSection();
     modal.classList.remove('hidden');
+  }
+
+  function metricEventsOfShop(shopId) {
+    return eventsForShop(shopId).filter(event =>
+      event.kind === 'metric_source' || event.kind === 'late_order' || event.kind === 'listing_issue');
+  }
+
+  /** 指标事件列表翻页：只重绘列表与分页条，保持弹窗滚动位置与上方三个分区不变。 */
+  function renderMetricEventSection() {
+    const events = state.detailShopId ? metricEventsOfShop(state.detailShopId) : [];
+    const count = q('#healthMetricEventsCount');
+    const tbody = q('#healthMetricEventsBody');
+    const pager = q('#healthMetricEventsPager');
+    if (!tbody || !pager) return;
+    const total = events.length;
+    const pageSize = state.metricPageSize;
+    const pages = Math.max(1, Math.ceil(total / pageSize));
+    const page = Math.min(Math.max(1, Number(state.metricPage) || 1), pages);
+    state.metricPage = page;
+    const summary = `${tr('共 %s 条', total)} · ${tr('第 %s / %s 页', page, pages)}`;
+    if (count) count.textContent = total ? summary : tr('本期无指标事件');
+    if (!total) {
+      tbody.innerHTML = `<tr><td colspan="5" class="health-empty">${tr('本期无指标事件')}</td></tr>`;
+      pager.innerHTML = '';
+      return;
+    }
+    tbody.innerHTML = events.slice((page - 1) * pageSize, page * pageSize).map(event => `<tr>
+      <td>${esc(String(event.eventDate || '').slice(0, 10))}</td>
+      <td>${esc(SHORT_LABEL[event.metricKey] || event.metricKey || '指标事件')}</td>
+      <td>${esc(event.orderSn || '—')}</td>
+      <td>${esc(event.title || '—')}</td>
+      <td>${esc(event.detail || '—')}</td>
+    </tr>`).join('');
+    const nums = [];
+    for (let n = Math.max(1, page - 2); n <= Math.min(pages, page + 2); n++) nums.push(n);
+    const pageButtons = (nums[0] > 1 ? '<span class="health-event-pager-dots">…</span>' : '')
+      + nums.map(n => `<button type="button" class="health-event-page-btn${n === page ? ' is-current' : ''}" data-health-event-page="${n}" aria-current="${n === page ? 'page' : 'false'}">${n}</button>`).join('')
+      + (nums[nums.length - 1] < pages ? '<span class="health-event-pager-dots">…</span>' : '');
+    pager.innerHTML = `
+      <span class="health-event-pager-size">${tr('每页')}
+        <select id="healthEventPageSize" aria-label="指标事件每页条数">
+          ${[10, 20, 50].map(size => `<option value="${size}"${size === pageSize ? ' selected' : ''}>${size}</option>`).join('')}
+        </select>
+      </span>
+      <span class="health-event-pager-info">${summary}</span>
+      <span class="health-event-pager-nav">
+        <button type="button" class="health-event-page-btn" data-health-event-page="first"${page === 1 ? ' disabled' : ''} aria-label="${tr('首页')}">«</button>
+        <button type="button" class="health-event-page-btn" data-health-event-page="prev"${page === 1 ? ' disabled' : ''} aria-label="${tr('上一页')}">‹</button>
+        ${pageButtons}
+        <button type="button" class="health-event-page-btn" data-health-event-page="next"${page === pages ? ' disabled' : ''} aria-label="${tr('下一页')}">›</button>
+        <button type="button" class="health-event-page-btn" data-health-event-page="last"${page === pages ? ' disabled' : ''} aria-label="${tr('末页')}">»</button>
+      </span>`;
   }
 
   function closeShopDetail() {
@@ -1284,7 +1341,32 @@
     });
     q('#healthShopDetailClose')?.addEventListener('click', closeShopDetail);
     q('#healthShopDetailModal')?.addEventListener('click', event => {
+      const pageBtn = event.target.closest('[data-health-event-page]');
+      if (pageBtn && !pageBtn.disabled) {
+        const events = metricEventsOfShop(state.detailShopId);
+        const pages = Math.max(1, Math.ceil(events.length / state.metricPageSize));
+        const action = pageBtn.dataset.healthEventPage;
+        const next = action === 'first' ? 1
+          : action === 'prev' ? Math.max(1, state.metricPage - 1)
+          : action === 'next' ? Math.min(pages, state.metricPage + 1)
+          : action === 'last' ? pages
+          : Number(action);
+        if (Number.isFinite(next) && next >= 1 && next <= pages) {
+          state.metricPage = next;
+          renderMetricEventSection();
+        }
+        return;
+      }
       if (event.target.id === 'healthShopDetailModal') closeShopDetail();
+    });
+    q('#healthShopDetailModal')?.addEventListener('change', event => {
+      if (event.target.id !== 'healthEventPageSize') return;
+      const size = Number(event.target.value);
+      if (![10, 20, 50].includes(size)) return;
+      state.metricPageSize = size;
+      state.metricPage = 1;
+      saveState();
+      renderMetricEventSection();
     });
     document.addEventListener('keydown', event => {
       if (event.key === 'Escape') {

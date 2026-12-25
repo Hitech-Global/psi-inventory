@@ -5768,6 +5768,11 @@
     ['更多 0 告警', 'Mais 0 alertas', 'Más 0 alertas'],
     ['0 条表示平台未返回明细，不是问题不存在', '0 registros significa que a plataforma não retornou detalhes, não que não haja problema', '0 registros significa que la plataforma no devolvió detalles, no que no exista un problema'],
     ['对比基准：平台返回的上期指标值（与当前筛选同口径的上一周期）', 'Base de comparação: valores do período anterior retornados pela plataforma com o mesmo filtro', 'Base de comparación: valores del período anterior devueltos por la plataforma con el mismo filtro'],
+    ['共 %s 条', 'Total de %s registos', 'Total de %s registros'],
+    ['第 %s / %s 页', 'Página %s / %s', 'Página %s / %s'],
+    ['本期无指标事件', 'Sem eventos de métricas neste período', 'Sin eventos de métricas en este período'],
+    ['首页', 'Primeira página', 'Primera página'],
+    ['末页', 'Última página', 'Última página'],
   ].forEach(([zh, pt, es]) => { EXACT_PT.set(zh, pt); EXACT_ES.set(zh, es); });
 
   // 组合拆分会把「；。：」等分隔符从片段尾部剥离；为词典里带尾标点的键建立去尾标点别名。

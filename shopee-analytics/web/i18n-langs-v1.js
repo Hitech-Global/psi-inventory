@@ -4118,6 +4118,11 @@
     ['更多 0 告警', 'More 0 alerts'],
     ['0 条表示平台未返回明细，不是问题不存在', '0 records means the platform returned no details, not that no issue exists'],
     ['对比基准：平台返回的上期指标值（与当前筛选同口径的上一周期）', 'Baseline: previous-period values returned by the platform under the same filter'],
+    ['共 %s 条', 'Total %s records'],
+    ['第 %s / %s 页', 'Page %s / %s'],
+    ['本期无指标事件', 'No metric events this period'],
+    ['首页', 'First page'],
+    ['末页', 'Last page'],
   ]);
   const LANG_ID = new Map([    ['数据概览｜店铺健康监控大盘', 'Ringkasan Data | Dasbor Kesehatan Toko'],
     ['店铺总数', 'Total Toko'],
@@ -8385,6 +8390,11 @@
     ["更多 0 告警", "Lainnya 0 peringatan"],
     ["0 条表示平台未返回明细，不是问题不存在", "0 data berarti platform tidak mengembalikan rincian, bukan berarti tidak ada masalah"],
     ["对比基准：平台返回的上期指标值（与当前筛选同口径的上一周期）", "Dasar perbandingan: nilai periode sebelumnya dari platform dengan filter yang sama"],
+    ["共 %s 条", "Total %s catatan"],
+    ["第 %s / %s 页", "Halaman %s / %s"],
+    ["本期无指标事件", "Tidak ada peristiwa metrik periode ini"],
+    ["首页", "Halaman pertama"],
+    ["末页", "Halaman terakhir"],
   ]);
   const LANG_TH = new Map([    ['数据概览｜店铺健康监控大盘', 'ภาพรวมข้อมูล | แดชบอร์ดสุขภาพร้านค้า'],
     ['店铺总数', 'รวมร้านค้า'],
@@ -12651,6 +12661,11 @@
     ["更多 0 告警", "เพิ่มเติม 0 การแจ้งเตือน"],
     ["0 条表示平台未返回明细，不是问题不存在", "0 รายการหมายถึงแพลตฟอร์มไม่ได้ส่งรายละเอียดกลับมา ไม่ได้แปลว่าไม่มีปัญหา"],
     ["对比基准：平台返回的上期指标值（与当前筛选同口径的上一周期）", "ฐานเปรียบเทียบ: ค่าเมตริกงวดก่อนจากแพลตฟอร์มภายใต้ตัวกรองเดียวกัน"],
+    ["共 %s 条", "รวม %s รายการ"],
+    ["第 %s / %s 页", "หน้า %s / %s"],
+    ["本期无指标事件", "ไม่มีเหตุการณ์เมตริกในงวดนี้"],
+    ["首页", "หน้าแรก"],
+    ["末页", "หน้าสุดท้าย"],
   ]);
   const LANG_VI = new Map([    ['数据概览｜店铺健康监控大盘', 'Tổng quan Dữ liệu | Bảng Điều khiển Sức khỏe Cửa hàng'],
     ['店铺总数', 'Tổng Cửa hàng'],
@@ -16918,6 +16933,11 @@
     ["更多 0 告警", "Thêm 0 cảnh báo"],
     ["0 条表示平台未返回明细，不是问题不存在", "0 bản ghi có nghĩa là nền tảng không trả chi tiết, không phải là không có vấn đề"],
     ["对比基准：平台返回的上期指标值（与当前筛选同口径的上一周期）", "Cơ sở so sánh: giá trị kỳ trước do nền tảng trả về với cùng bộ lọc"],
+    ["共 %s 条", "Tổng %s bản ghi"],
+    ["第 %s / %s 页", "Trang %s / %s"],
+    ["本期无指标事件", "Không có sự kiện chỉ số trong kỳ này"],
+    ["首页", "Trang đầu"],
+    ["末页", "Trang cuối"],
   ]);
   const PAT_ID = [
     '$1 toko berotorisasi',
