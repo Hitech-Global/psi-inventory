@@ -2110,7 +2110,76 @@
     fetchItemDetail(shopId, itemId).catch(() => {});
   }
 
+  let detailControlsBound = false;
+  function bindDetailControls() {
+    if (detailControlsBound) return;
+    detailControlsBound = true;
+    document.addEventListener('pointerover', event => {
+      const trigger = event.target && event.target.closest ? event.target.closest('[data-product-detail]') : null;
+      if (!trigger) return;
+      const [shopId, itemId] = String(trigger.dataset.productDetail || '').split(':');
+      if (shopId && itemId) prefetchItemDetail(shopId, itemId);
+    });
+    document.addEventListener('focusin', event => {
+      const trigger = event.target && event.target.closest ? event.target.closest('[data-product-detail]') : null;
+      if (!trigger) return;
+      const [shopId, itemId] = String(trigger.dataset.productDetail || '').split(':');
+      if (shopId && itemId) prefetchItemDetail(shopId, itemId);
+    });
+    document.addEventListener('click', event => {
+      const detailTab = event.target.closest('[data-detail-tab]');
+      if (detailTab) {
+        const tabId = detailTab.dataset.detailTab;
+        if (!tabId) return;
+        detailActiveTab = tabId;
+        document.querySelectorAll('[data-detail-tab]').forEach(btn => {
+          const on = btn === detailTab;
+          btn.classList.toggle('active', on);
+          btn.setAttribute('aria-selected', on ? 'true' : 'false');
+        });
+        document.querySelectorAll('[data-detail-panel]').forEach(panel => {
+          const on = panel.dataset.detailPanel === tabId;
+          if (on && !panel.childNodes.length && detailTabHtml.has(tabId)) panel.innerHTML = detailTabHtml.get(tabId);
+          panel.hidden = !on;
+        });
+        const detailBody = document.getElementById('productDetailBody');
+        if (detailBody) detailBody.scrollTop = 0;
+        return;
+      }
+      const commentPageBtn = event.target.closest('[data-comment-page]');
+      if (commentPageBtn) {
+        if (commentPageBtn.disabled) return;
+        const targetPage = Number(commentPageBtn.dataset.commentPage);
+        if (Number.isInteger(targetPage)) loadCommentPage(targetPage).catch(() => {});
+        return;
+      }
+      const thumb = event.target.closest('[data-detail-index]');
+      if (thumb) {
+        const idx = Number(thumb.dataset.detailIndex);
+        if (Number.isInteger(idx)) setDetailImage(idx);
+        return;
+      }
+      const step = event.target.closest('[data-detail-step]');
+      if (step) {
+        const delta = Number(step.dataset.detailStep);
+        if (Number.isInteger(delta)) stepDetailImage(delta);
+      }
+    });
+    const detailModal = document.getElementById('productDetailModal');
+    const detailClose = document.getElementById('productDetailCloseBtn');
+    if (detailClose) detailClose.addEventListener('click', closeProductDetail);
+    if (detailModal) detailModal.addEventListener('click', event => { if (event.target === detailModal) closeProductDetail(); });
+    document.addEventListener('keydown', event => {
+      const node = document.getElementById('productDetailModal');
+      if (!node || node.classList.contains('hidden')) return;
+      if (event.key === 'Escape') { closeProductDetail(); return; }
+      if (event.key === 'ArrowLeft') { event.preventDefault(); stepDetailImage(-1); }
+      else if (event.key === 'ArrowRight') { event.preventDefault(); stepDetailImage(1); }
+    });
+  }
+
   async function openProductDetail(shopId, itemId) {
+    bindDetailControls();
     const modal = document.getElementById('productDetailModal');
     if (!modal) return;
     const body = document.getElementById('productDetailBody');
@@ -2139,6 +2208,10 @@
     const modal = document.getElementById('productDetailModal');
     if (modal) modal.classList.add('hidden');
   }
+
+  // 新版四 Tab 工作台复用这里的完整详情渲染器；旧列表代码不再挂载，避免两套产品页逻辑冲突。
+  window.ShopeeProductDetail = { open: openProductDetail, close: closeProductDetail };
+  return;
 
   function renderPageInfo() {
     const info = document.querySelector('#productsPageInfo');
