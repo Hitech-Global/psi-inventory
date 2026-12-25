@@ -112,12 +112,30 @@
       window.addEventListener('load', () => setTimeout(prefetchDicts, 1500), { once: true });
     }
   }
+  // 英文译文 → 中文原文 的反向索引。用于「界面已经是英文、再切到西语/葡语等」时，
+  // 先把英文反查回中文，再走「中文 → 目标语言」的正向词典。
+  // 之前只做「中文 → 目标语言」单向映射，一旦文本节点已经是英文（而非中文原文），
+  // 查目标语言词典找不到英文 key，就会原样保留英文 —— 这就是「切西语侧栏还是英文」的根因。
+  const EN_TO_ZH = new Map();
+  function buildEnToZhIndex() {
+    // 幂等：用 !EN_TO_ZH.has(en) 去重，重复调用只补充缺失项（成本很低，refreshDicts 本身就在遍历词典）。
+    for (const [zh, en] of EXACT) {
+      if (en && !EN_TO_ZH.has(en)) EN_TO_ZH.set(en, zh);
+    }
+    if (LANGS?.DICTS?.en) {
+      for (const [zh, en] of LANGS.DICTS.en) {
+        if (en && !EN_TO_ZH.has(en)) EN_TO_ZH.set(en, zh);
+      }
+    }
+  }
+
   function refreshDicts() {
     LANGS = readLangs();
     PTES = readPtEs();
     if (LANGS && LANGS.DICTS) Object.values(LANGS.DICTS).forEach(addPunctuationAliases);
     if (PTES && PTES.EXACT_PT) addPunctuationAliases(PTES.EXACT_PT);
     if (PTES && PTES.EXACT_ES) addPunctuationAliases(PTES.EXACT_ES);
+    buildEnToZhIndex();
   }
   const requested = localStorage.getItem(STORAGE_KEY);
   let locale = SUPPORTED.has(requested) ? requested : 'zh';
@@ -1410,6 +1428,13 @@
     if (!table) return null;
     for (const candidate of candidates) {
       if (table.has(candidate)) return table.get(candidate);
+      // ★ 反向翻译：界面文本可能已经是英文（如侧栏 "Shop Diagnosis"），
+      //   目标语言词典是「中文 → 目标语言」，查不到英文 key。这里把英文
+      //   反查回中文原文，再用中文查目标语言词典，实现「英文 → 目标语言」。
+      if (EN_TO_ZH.has(candidate)) {
+        const zh = EN_TO_ZH.get(candidate);
+        if (zh && table.has(zh)) return table.get(zh);
+      }
     }
     return replaceByPatterns(candidates, replacements, target, depth);
   }
