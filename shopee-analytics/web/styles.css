@@ -4684,23 +4684,40 @@ span.product-thumb.is-empty::after{content:'';position:absolute;inset:0;backgrou
 .biz-meta-item strong{color:var(--ink,#101828);font-weight:600}
 .biz-meta-item strong.is-off{color:#b42318}
 .biz-empty{margin:2px 0 0;font-size:11.5px;color:var(--ink-3,#667085)}
-.biz-accounts{display:flex;flex-direction:column;gap:6px}
+.biz-accounts{display:flex;flex-direction:column;gap:6px;min-width:0}
 .biz-head-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
-.biz-table-wrap{overflow-x:auto;border:1px solid var(--line-soft,#e4e7ec);border-radius:10px;background:#fff}
-.biz-table{width:100%;border-collapse:collapse;font-size:11.5px;color:var(--ink,#101828)}
+.biz-table-shell{display:flex;flex-direction:column;gap:4px;min-width:0;max-width:100%}
+.biz-table-hint{font-size:10.5px;color:#98a2b3;text-align:right;line-height:1.4;user-select:none}
+.biz-table-wrap{overflow-x:auto;overflow-y:visible;max-width:100%;-webkit-overflow-scrolling:touch;border:1px solid var(--line-soft,#e4e7ec);border-radius:10px;background:#fff;scrollbar-width:thin;scrollbar-color:#d0d5dd #f9fafb}
+.biz-table-wrap::-webkit-scrollbar{height:9px}
+.biz-table-wrap::-webkit-scrollbar-track{background:#f9fafb;border-radius:9px}
+.biz-table-wrap::-webkit-scrollbar-thumb{background:#d0d5dd;border-radius:9px}
+.biz-table-wrap:hover::-webkit-scrollbar-thumb{background:#98a2b3}
+.biz-table-wrap:focus-visible{outline:2px solid rgba(238,77,45,.45);outline-offset:2px}
+.biz-table{width:100%;border-collapse:separate;border-spacing:0;font-size:11.5px;color:var(--ink,#101828)}
+.biz-table.is-marketing{min-width:1180px}
+.biz-table.is-account{min-width:1060px}
 .biz-table th{background:#f5f7fa;color:var(--ink-3,#475467);font-size:11px;font-weight:650;text-align:left;padding:8px 10px;white-space:nowrap;border-bottom:1px solid var(--line-soft,#e4e7ec)}
-.biz-table td{padding:8px 10px;vertical-align:top;border-bottom:1px solid #eef1f5;max-width:240px;overflow-wrap:anywhere;line-height:1.5}
+.biz-table td{padding:9px 10px;vertical-align:top;border-bottom:1px solid #eef1f5;line-height:1.5;white-space:nowrap}
+.biz-table td.biz-col-account,.biz-table td.biz-col-scopes,.biz-table td.biz-col-note{white-space:normal}
 .biz-table tbody tr:last-child td,.biz-table tr.biz-detail-row:last-child td{border-bottom:none}
 .biz-account-row:hover td{background:#fafbfc}
-.biz-col-account{min-width:170px}
-.biz-col-actions{min-width:210px}
-.biz-col-actions .tk-ledger-actions{flex-wrap:wrap;gap:4px}
-.biz-col-scopes{min-width:180px}
+.biz-table th.biz-col-account,.biz-table td.biz-col-account{position:sticky;left:0;z-index:2;background:#fff;border-right:1px solid #eef1f5;box-shadow:4px 0 8px -6px rgba(16,24,40,.16)}
+.biz-table th.biz-col-account{background:#f5f7fa;z-index:3}
+.biz-account-row:hover td.biz-col-account{background:#fafbfc}
+.biz-table td.biz-col-account{width:216px;min-width:216px;max-width:240px;overflow-wrap:anywhere}
+.biz-table td.biz-col-account .biz-account-id{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:2px;font-size:10.5px;color:var(--ink-3,#667085)}
+.biz-table td.biz-col-account .biz-account-id code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10.5px;overflow-wrap:anywhere}
+.biz-table td.biz-col-account > .biz-account-id:first-child{margin-top:0}
+.biz-col-actions{width:204px;min-width:204px}
+.biz-col-actions .tk-ledger-actions{flex-wrap:wrap;gap:4px;margin-top:0}
+.biz-col-scopes{width:190px;min-width:190px}
 .biz-col-scopes .biz-scopes{margin-top:0}
-.biz-status-cell{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:4px}
-.biz-detail-row td{padding-top:0;max-width:none}
+.biz-col-note{width:170px;min-width:150px;max-width:230px;overflow-wrap:anywhere}
+.biz-status-cell{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:6px}
+.biz-detail-row td{padding:2px 10px 10px;white-space:normal;max-width:none}
 .biz-detail-row .biz-warn{margin-top:0}
-.biz-table .tk-check{white-space:nowrap}
+.biz-table .tk-check{margin-top:0}
 .biz-account{border:1px solid var(--line-soft,#e4e7ec);border-radius:10px;padding:8px 10px;background:#fafbfc}
 .biz-account-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 10px;margin-bottom:6px}
 .biz-account-name{font-size:12.5px;font-weight:650;color:var(--ink,#101828);min-width:0;overflow-wrap:anywhere}

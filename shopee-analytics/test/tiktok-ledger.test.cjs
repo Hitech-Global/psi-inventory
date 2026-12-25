@@ -375,9 +375,12 @@ test('达人 scope 业务化标签与告警文案', () => {
 test('广告账户字段：子账户数量 / 权限标签 / 令牌到期 / 连通检测 / 单行按钮；403 说明 BC 回收权限', () => {
   const fn = ui.match(/function marketingAccountHtml\(advertiser, meta\)[\s\S]*?\n  \}/);
   assert.ok(fn, '找不到 marketingAccountHtml');
-  for (const label of ['绑定广告子账户数量', '权限标签', '令牌到期时间', '连通检测结果', '备注']) {
-    assert.ok(fn[0].includes(`['${label}'`), `广告卡片缺少字段 ${label}`);
+  for (const label of ['绑定广告子账户数量', '权限标签', '连通检测结果', '备注']) {
+    assert.ok(fn[0].includes(`'${label}'`), `广告卡片缺少字段 ${label}`);
   }
+  // 访问令牌列已经写明「长期有效 / 自动续期至某日」，不再重复一列「令牌到期时间」
+  assert.equal(fn[0].includes('令牌到期时间'), false, '广告卡片不应重复展示令牌到期时间列');
+  assert.match(fn[0], /tkCheckText\(m\)/, '连通检测结果要用带颜色的徽标渲染');
   assert.match(fn[0], /只读报表权限/, '默认权限标签');
   assert.match(fn[0], /调用报错403/, '403 要单独提示连通异常');
   assert.match(fn[0], /tkActionButtons\('advertiser'/, '广告卡片要带单行按钮');
@@ -386,24 +389,43 @@ test('广告账户字段：子账户数量 / 权限标签 / 令牌到期 / 连�
 test('广告与账号业务线：有表头列名，并有「新增授权」入口按钮', () => {
   const headFn = ui.match(/function bizTableHeadHtml\(isMarketing\)[\s\S]*?\n  \}/);
   assert.ok(headFn, '找不到 bizTableHeadHtml');
-  for (const label of ['广告账户', '令牌到期时间', '绑定广告子账户数量', '权限标签', '连通检测结果', '备注', '操作']) {
+  for (const label of ['广告账户', '绑定广告子账户数量', '权限标签', '连通检测结果', '备注', '操作']) {
     assert.ok(headFn[0].includes(`'${label}'`), `营销表头缺少 ${label}`);
   }
   for (const key of ["t('advertiserStores')", "t('authorizedAt')", "t('accessTokenLabel')", "t('lastRefreshLabel')"]) {
     assert.ok(headFn[0].includes(key), `营销表头缺少 ${key}`);
   }
-  for (const label of ['账号', '令牌到期时间', '连通检测结果', '备注', '操作']) {
+  for (const label of ['账号', '连通检测结果', '备注', '操作']) {
     assert.ok(headFn[0].includes(`'${label}'`), `账号表头缺少 ${label}`);
   }
-  for (const key of ["t('refreshTokenExpiresLabel')", "t('accessTokenLabel')", "t('scopesLabel')"]) {
+  for (const key of ["t('refreshTokenExpiresLabel')", "t('accessTokenLabel')", "t('scopesLabel')", "t('authorizedAt')", "t('lastRefreshLabel')"]) {
     assert.ok(headFn[0].includes(key), `账号表头缺少 ${key}`);
   }
+  assert.equal(headFn[0].includes('令牌到期时间'), false, '访问令牌列已含到期信息，表头不重复令牌到期时间');
   assert.match(ui, /bizTableOpenHtml\(isMarketing\)/, '列表必须用带表头的表格容器');
   // 静态资源自动加载版本号：platform-connections-ui-v1.js 是 app.js 客户端拼 URL 懒加载，
   // 必须随前端改动同步改 ?v=，否则旧 URL 被 immutable 缓存一年，用户永远看不到新表头。
   const appJs = fs.readFileSync(path.join(root, 'web', 'app.js'), 'utf8');
   assert.equal(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-console-v15'), false, 'app.js 不得继续引用已被缓存的旧版平台接入脚本');
-  assert.ok(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-v16'), 'app.js 需要引用新版平台接入脚本');
+  assert.equal(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-v16'), false, 'app.js 不得继续引用已被缓存的 v16 平台接入脚本');
+  assert.ok(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-v17'), 'app.js 需要引用新版平台接入脚本');
+  // 表格优化：列多时横向滚动 + 首列吸附 + 提示文案，避免被压成一条缝
+  const cssText = fs.readFileSync(path.join(root, 'web', 'styles.css'), 'utf8');
+  assert.match(cssText, /\.biz-table-wrap\{[^}]*overflow-x:auto/, '业务线表格容器要能横向滚动');
+  assert.match(cssText, /\.biz-table\.is-marketing\{min-width:\d+px\}/, '营销表格要有最小宽度，列不被压扁');
+  assert.match(cssText, /\.biz-table\.is-account\{min-width:\d+px\}/, '账号表格要有最小宽度，列不被压扁');
+  assert.match(cssText, /\.biz-table th\.biz-col-account,[^{]*\.biz-table td\.biz-col-account\{[^}]*position:sticky/, '首列要吸附，横向滚动时仍能看见账户');
+  assert.match(ui, /class="biz-table-wrap" tabindex="0"/, '滚动容器可聚焦以支持键盘横向滚动');
+  assert.match(ui, /t\('tableScrollHint'\)/, '表格上方要有左右滑动提示');
+  assert.equal((ui.match(/^\s*tableScrollHint:/gm) || []).length, 4, 'tableScrollHint 文案必须在 zh / en / pt / es 各定义一次');
+  // 账号行的列顺序必须和表头一致：授权范围在连通检测结果之后、备注之前
+  const acc = ui.match(/function accountAccountHtml\(account, meta\)[\s\S]*?\n  \}/);
+  assert.ok(acc, '找不到 accountAccountHtml');
+  const idxCheck = acc[0].indexOf("bizCell('连通检测结果'");
+  const idxScopes = acc[0].indexOf("bizCell(t('scopesLabel')");
+  const idxNote = acc[0].indexOf("bizCell('备注'");
+  assert.ok(idxCheck > 0 && idxScopes > idxCheck && idxNote > idxScopes, '账号表格行内列顺序必须与表头一致（授权范围在备注之前）');
+  assert.equal(acc[0].includes('令牌到期时间'), false, '账号行不重复令牌到期时间列');
   // 检测失败原因要直接显示在行内，不能只藏在 title 里
   assert.match(ui, /m\.checkMessage \|\| '接口调用失败，请稍后重试'/, '检测失败原因需要在行内可见');
   assert.match(ui, /<thead><tr>/, '表头必须是真正的 thead');
@@ -613,6 +635,11 @@ test('自动补检：打开页签串行检测未检测或超过 6 小时的凭�
   assert.match(runner[0], /TK\.autoTried\[/, '同一次会话失败过的不要反复重试');
   assert.match(runner[0], /\/tiktok\/ledger\/check/, '自动补检走连通检测接口');
   assert.match(runner[0], /renderTiktokLedger\(\)/, '补检后要重画台账状态');
+  // 旧版检测失败只落了 Node 原始报错 fetch failed：要视为过期重跑，才能把可读原因写回台账
+  const stale = ui.match(/function tkStaleTargets\(\)[\s\S]*?\n  \}/);
+  assert.ok(stale, '找不到 tkStaleTargets');
+  assert.match(stale[0], /legacyRawError/, '旧版原始报错要单独识别为过期');
+  assert.match(stale[0], /fetch failed/, '识别 fetch failed 这类无信息量的原始报错');
 });
 
 test('新增授权店铺：路由仅超管 + 前端仅管理员可见的弹窗录入', () => {
