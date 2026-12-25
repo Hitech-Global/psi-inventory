@@ -110,6 +110,18 @@ function classifyCheckError(error) {
     || /forbidden|permission|scope|not[_\s-]?authori[sz]ed|no[_\s-]?access|access[_\s-]?denied/i.test(message)) {
     return { result: CHECK_RESULT.E403, code: code || (status ? String(status) : ''), message };
   }
+  // 网络不可达：服务器出口到 TikTok 接口被重置 / 超时 / DNS 失败（如 business-api.tiktok.com 的 TLS 被 reset）。
+  // 这不是令牌或权限问题，单独把原因说清楚，避免页面只显示一句「其他异常 · fetch failed」。
+  const causeCode = String((error && error.cause && error.cause.code) || '').toUpperCase();
+  if (/fetch failed|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|socket hang up|TLS|SSL/i.test(message)
+    || ['ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED'].includes(causeCode)) {
+    const suffix = causeCode ? `（${causeCode}）` : '';
+    return {
+      result: CHECK_RESULT.OTHER,
+      code: code || causeCode || 'NETWORK_UNREACHABLE',
+      message: `网络不可达：服务器访问 TikTok 接口失败${suffix}，请检查服务器出口网络后重试`,
+    };
+  }
   return { result: CHECK_RESULT.OTHER, code: code || (status ? String(status) : ''), message };
 }
 

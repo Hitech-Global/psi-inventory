@@ -293,6 +293,7 @@ const TEXT = {
       needsReauth: '需重新授权',
       accessIncomplete: '已连接 · 权限不完整',
       reauth: '重新授权',
+      addAuth: '新增授权',
       tiktokConnectShop: '连接 TikTok 店铺',
       accountLabel: '账号',
       openIdLabel: 'open_id',
@@ -555,6 +556,7 @@ const TEXT = {
       needsReauth: 'Re-authorize',
       accessIncomplete: 'Connected · limited access',
       reauth: 'Authorize again',
+      addAuth: 'Add authorization',
       tiktokConnectShop: 'Connect TikTok shop',
       accountLabel: 'Account',
       openIdLabel: 'open_id',
@@ -780,6 +782,7 @@ const TEXT = {
       needsReauth: "Reautorizar",
       accessIncomplete: "Conectado · permissões incompletas",
       reauth: "Autorizar novamente",
+      addAuth: "Adicionar autorização",
       tiktokConnectShop: "Conectar loja TikTok",
       accountLabel: "Conta",
       openIdLabel: "open_id",
@@ -989,6 +992,7 @@ const TEXT = {
       needsReauth: "Reautorizar",
       accessIncomplete: "Conectado · permisos incompletos",
       reauth: "Autorizar de nuevo",
+      addAuth: "Agregar autorización",
       tiktokConnectShop: "Conectar tienda TikTok",
       accountLabel: "Cuenta",
       openIdLabel: "open_id",
@@ -1494,9 +1498,12 @@ const TEXT = {
                   <h2 class="platform-name" id="platformMarketingName"></h2>
                   <p class="platform-scope" id="platformMarketingScope"></p>
                 </div>
-                <span class="platform-state off" id="platformMarketingState">
-                  <span class="dot"></span><span class="label"></span>
-                </span>
+                <div class="biz-head-tools">
+                  <span class="platform-state off" id="platformMarketingState">
+                    <span class="dot"></span><span class="label"></span>
+                  </span>
+                  <button type="button" class="tk-mini-btn is-primary" id="platformMarketingAddAuth" data-business-reauth="marketing"></button>
+                </div>
               </div>
               <div class="platform-detail">
                 <div id="platformMarketingDetail" class="platform-detail-body"></div>
@@ -1513,9 +1520,12 @@ const TEXT = {
                   <h2 class="platform-name" id="platformAccountName"></h2>
                   <p class="platform-scope" id="platformAccountScope"></p>
                 </div>
-                <span class="platform-state off" id="platformAccountState">
-                  <span class="dot"></span><span class="label"></span>
-                </span>
+                <div class="biz-head-tools">
+                  <span class="platform-state off" id="platformAccountState">
+                    <span class="dot"></span><span class="label"></span>
+                  </span>
+                  <button type="button" class="tk-mini-btn is-primary" id="platformAccountAddAuth" data-business-reauth="account"></button>
+                </div>
               </div>
               <div class="platform-detail">
                 <div id="platformAccountDetail" class="platform-detail-body"></div>
@@ -2642,7 +2652,19 @@ const TEXT = {
     return `<button type="button" class="apps-copy" data-copy-value="${esc(value)}">${esc(t('copyId'))}</button>`;
   }
 
-  /** 一条业务线里、单个营销广告账户的紧凑卡片：名称、国家、令牌时间、刷新错误 + 台账字段与单行操作。 */
+  /** 业务线表格列头：与 Shop 台账一致，用表头标清每一列，值行不再重复贴字段名。 */
+  function bizTableHeadHtml(isMarketing) {
+    const heads = isMarketing
+      ? ['广告账户', t('advertiserStores'), t('authorizedAt'), t('accessTokenLabel'), '令牌到期时间', '绑定广告子账户数量', '权限标签', '连通检测结果', '备注', t('lastRefreshLabel'), '操作']
+      : ['账号', t('authorizedAt'), t('lastRefreshLabel'), t('refreshTokenExpiresLabel'), t('accessTokenLabel'), '令牌到期时间', '连通检测结果', t('scopesLabel'), '备注', '操作'];
+    return `<thead><tr>${heads.map(head => `<th scope="col">${esc(head)}</th>`).join('')}</tr></thead>`;
+  }
+
+  function bizTableOpenHtml(isMarketing) {
+    return `<div class="biz-table-wrap"><table class="biz-table ${isMarketing ? 'is-marketing' : 'is-account'}">${bizTableHeadHtml(isMarketing)}<tbody>`;
+  }
+
+  /** 一条业务线里、单个营销广告账户的一行：账户 / 店铺 / 令牌 / 子账户数 / 权限标签 / 连通结果 / 操作。 */
   function marketingAccountHtml(advertiser, meta) {
     const label = advertiser.name || advertiser.advertiserName || advertiser.advertiserId || '';
     const nameText = advertiser.country ? `${label} · ${advertiser.country}` : String(label);
@@ -2655,7 +2677,7 @@ const TEXT = {
     const permissionTag = m.permissionTag || '只读报表权限';
     const kv = [
       [t('advertiserStores'), nameText],
-      [t('authorizedAt'), advertiser.updatedAt ? formatDay(advertiser.updatedAt) : ''],
+      [t('authorizedAt'), advertiser.updatedAt ? formatDay(advertiser.updatedAt) : '—'],
       [t('accessTokenLabel'), tokenText],
       ['令牌到期时间', advertiser.expiresAt ? formatDay(advertiser.expiresAt) : '长期有效'],
       ['绑定广告子账户数量', subAccounts],
@@ -2665,21 +2687,24 @@ const TEXT = {
         : '未检测'],
       ['备注', m.remark || '—'],
       [t('lastRefreshLabel'), advertiser.lastRefreshAt ? formatDay(advertiser.lastRefreshAt) : '—'],
-    ].filter(([, value]) => value);
-    return `<article class="biz-account" data-tk-row="advertiser:${esc(String(advertiser.advertiserId || ''))}">
-      <div class="biz-account-head">
+    ];
+    const cells = kv.map(([name, value]) => `<td data-label="${esc(name)}" title="${esc(String(value))}">${esc(value)}</td>`).join('');
+    const notes = [
+      advertiser.refreshError ? `<div class="biz-inline-error">${esc(String(advertiser.refreshError).slice(0, 120))}</div>` : '',
+      m.checkResult === '调用报错403' ? `<div class="biz-warn is-warn"><strong>连通异常（403）</strong><span>令牌可能仍在有效期内，但 BC 后台已回收该子账户 / 接口权限${m.checkMessage ? `：${esc(m.checkMessage)}` : ''}。请到 BC 后台核对权限后重新授权。</span></div>` : '',
+    ].filter(Boolean).join('');
+    return `<tr class="biz-account-row" data-tk-row="advertiser:${esc(String(advertiser.advertiserId || ''))}">
+      <td class="biz-col-account">
         <strong class="biz-account-name">${esc(label)}</strong>
         <span class="biz-account-id"><code>${esc(advertiser.advertiserId || '')}</code>${copyButtonHtml(advertiser.advertiserId)}</span>
-        ${tkStatusChip(status)}
-      </div>
-      <div class="biz-kv">${kv.map(([name, value]) => `<div><span>${esc(name)}</span><strong>${esc(value)}</strong></div>`).join('')}</div>
-      ${advertiser.refreshError ? `<div class="biz-inline-error">${esc(String(advertiser.refreshError).slice(0, 120))}</div>` : ''}
-      ${m.checkResult === '调用报错403' ? `<div class="biz-warn is-warn"><strong>连通异常（403）</strong><span>令牌可能仍在有效期内，但 BC 后台已回收该子账户 / 接口权限${m.checkMessage ? `：${esc(m.checkMessage)}` : ''}。请到 BC 后台核对权限后重新授权。</span></div>` : ''}
-      ${tkActionButtons('advertiser', advertiser.advertiserId)}
-    </article>`;
+        <div class="biz-status-cell">${tkStatusChip(status)}</div>
+      </td>
+      ${cells}
+      <td class="biz-col-actions">${tkActionButtons('advertiser', advertiser.advertiserId)}</td>
+    </tr>${notes ? `<tr class="biz-detail-row"><td colspan="11">${notes}</td></tr>` : ''}`;
   }
 
-  /** 一条业务线里、单个自有账号的紧凑卡片：昵称、open_id、授权/刷新时间、scope 业务化标签与缺口 + 台账字段与单行操作。 */
+  /** 一条业务线里、单个自有账号的一行：账号 / 授权时间 / 刷新与令牌 / 连通结果 / scope / 操作。 */
   function accountAccountHtml(account, meta) {
     const label = account.displayName || account.openId || '';
     const m = meta || tkMetaOf('account', account.openId) || {};
@@ -2695,8 +2720,7 @@ const TEXT = {
       }).join('')
       : `<span class="biz-scope is-missing">${esc(t('scopeGapNone'))}</span>`;
     const kv = [
-      [t('openIdLabel'), account.openId || ''],
-      [t('authorizedAt'), account.updatedAt ? formatDay(account.updatedAt) : ''],
+      [t('authorizedAt'), account.updatedAt ? formatDay(account.updatedAt) : '—'],
       [t('lastRefreshLabel'), account.lastRefreshAt ? formatDay(account.lastRefreshAt) : '—'],
       [t('refreshTokenExpiresLabel'), account.refreshExpiresAt ? formatDay(account.refreshExpiresAt) : '—'],
       [t('accessTokenLabel'), account.expiresAt ? t('tokenAutoRenew', { date: formatDay(account.expiresAt) }) : '—'],
@@ -2705,19 +2729,22 @@ const TEXT = {
         ? `${m.checkResult}${m.checkedAt ? ` · ${formatDay(m.checkedAt)}` : ''}`
         : '未检测'],
       ['备注', m.remark || '—'],
-    ].filter(([, value]) => value);
-    return `<article class="biz-account" data-tk-row="account:${esc(String(account.openId || ''))}">
-      <div class="biz-account-head">
+    ];
+    const cells = kv.map(([name, value]) => `<td data-label="${esc(name)}" title="${esc(String(value))}">${esc(value)}</td>`).join('');
+    const notes = [
+      missing.length ? `<div class="biz-inline-error">${esc(tkScopeGapText(missing))}</div>` : '',
+      account.refreshError ? `<div class="biz-inline-error">${esc(String(account.refreshError).slice(0, 120))}</div>` : '',
+    ].filter(Boolean).join('');
+    return `<tr class="biz-account-row" data-tk-row="account:${esc(String(account.openId || ''))}">
+      <td class="biz-col-account">
         <strong class="biz-account-name">${esc(label)}</strong>
-        <span class="biz-account-id">${copyButtonHtml(account.openId)}</span>
-        ${tkStatusChip(status)}
-      </div>
-      <div class="biz-kv">${kv.map(([name, value]) => `<div><span>${esc(name)}</span><strong>${esc(value)}</strong></div>`).join('')}</div>
-      <div class="biz-scopes"><span class="biz-scopes-label">${esc(t('scopesLabel'))}</span>${scopeChips}</div>
-      ${missing.length ? `<div class="biz-inline-error">${esc(tkScopeGapText(missing))}</div>` : ''}
-      ${account.refreshError ? `<div class="biz-inline-error">${esc(String(account.refreshError).slice(0, 120))}</div>` : ''}
-      ${tkActionButtons('account', account.openId)}
-    </article>`;
+        <span class="biz-account-id"><code>${esc(account.openId || '')}</code>${copyButtonHtml(account.openId)}</span>
+        <div class="biz-status-cell">${tkStatusChip(status)}</div>
+      </td>
+      ${cells}
+      <td class="biz-col-scopes"><div class="biz-scopes"><span class="biz-scopes-label">${esc(t('scopesLabel'))}</span>${scopeChips}</div></td>
+      <td class="biz-col-actions">${tkActionButtons('account', account.openId)}</td>
+    </tr>${notes ? `<tr class="biz-detail-row"><td colspan="10">${notes}</td></tr>` : ''}`;
   }
 
   /** 业务线卡片内部的 HTML：凭据摘要 + 每个已授权账户 + 权限/刷新告警。 */
@@ -2756,7 +2783,10 @@ const TEXT = {
         <button type="button" class="apps-connect" data-business-reauth="account">${esc(t('reauth'))}</button>
       </div>`;
     }
-    return meta + `<div class="biz-accounts">${cards}</div>` + warning;
+    const table = cards
+      ? `${bizTableOpenHtml(isMarketing)}${cards}</tbody></table></div>`
+      : '';
+    return meta + `<div class="biz-accounts">${table}</div>` + warning;
   }
 
   /**
@@ -4843,6 +4873,8 @@ const TEXT = {
     const tiktokConnect = modal.querySelector('#platformTiktokConnect');
     const marketingConnect = modal.querySelector('#platformMarketingConnect');
     const accountConnect = modal.querySelector('#platformAccountConnect');
+    const marketingAddAuth = modal.querySelector('#platformMarketingAddAuth');
+    const accountAddAuth = modal.querySelector('#platformAccountAddAuth');
     const marketingName = modal.querySelector('#platformMarketingName');
     const marketingScope = modal.querySelector('#platformMarketingScope');
     const accountName = modal.querySelector('#platformAccountName');
@@ -4856,6 +4888,8 @@ const TEXT = {
     if (tiktokConnect) tiktokConnect.textContent = t('tiktokConnectShop');
     if (marketingConnect) marketingConnect.textContent = t('marketingConnect');
     if (accountConnect) accountConnect.textContent = t('accountConnect');
+    if (marketingAddAuth) marketingAddAuth.textContent = t('addAuth');
+    if (accountAddAuth) accountAddAuth.textContent = t('addAuth');
     if (marketingName) marketingName.textContent = t('marketingName');
     if (marketingScope) marketingScope.textContent = t('marketingScope');
     if (accountName) accountName.textContent = t('accountName');

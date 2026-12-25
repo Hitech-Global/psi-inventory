@@ -148,6 +148,11 @@ test('连通错误分类：401 → 调用报错401，403 / scope → 调用报�
   assert.equal(classifyCheckError({ status: 403, message: 'forbidden' }).result, CHECK_RESULT.E403);
   assert.equal(classifyCheckError({ code: 40130, message: 'scope required' }).result, CHECK_RESULT.E403);
   assert.equal(classifyCheckError({ status: 500, message: 'internal error' }).result, CHECK_RESULT.OTHER);
+  const net = classifyCheckError({ message: 'fetch failed', cause: { code: 'ECONNRESET' } });
+  assert.equal(net.result, CHECK_RESULT.OTHER);
+  assert.match(net.message, /网络不可达/, '网络被重置要明确说明是网络问题');
+  assert.match(net.message, /ECONNRESET/, '要带出底层网络错误码');
+  assert.equal(classifyCheckError({ message: 'fetch failed' }).code, 'NETWORK_UNREACHABLE');
 });
 
 test('店铺连通检测：成功回写台账 + 记日志；不在授权列表时如实报错', async () => {
@@ -376,6 +381,34 @@ test('广告账户字段：子账户数量 / 权限标签 / 令牌到期 / 连�
   assert.match(fn[0], /只读报表权限/, '默认权限标签');
   assert.match(fn[0], /调用报错403/, '403 要单独提示连通异常');
   assert.match(fn[0], /tkActionButtons\('advertiser'/, '广告卡片要带单行按钮');
+});
+
+test('广告与账号业务线：有表头列名，并有「新增授权」入口按钮', () => {
+  const headFn = ui.match(/function bizTableHeadHtml\(isMarketing\)[\s\S]*?\n  \}/);
+  assert.ok(headFn, '找不到 bizTableHeadHtml');
+  for (const label of ['广告账户', '令牌到期时间', '绑定广告子账户数量', '权限标签', '连通检测结果', '备注', '操作']) {
+    assert.ok(headFn[0].includes(`'${label}'`), `营销表头缺少 ${label}`);
+  }
+  for (const key of ["t('advertiserStores')", "t('authorizedAt')", "t('accessTokenLabel')", "t('lastRefreshLabel')"]) {
+    assert.ok(headFn[0].includes(key), `营销表头缺少 ${key}`);
+  }
+  for (const label of ['账号', '令牌到期时间', '连通检测结果', '备注', '操作']) {
+    assert.ok(headFn[0].includes(`'${label}'`), `账号表头缺少 ${label}`);
+  }
+  for (const key of ["t('refreshTokenExpiresLabel')", "t('accessTokenLabel')", "t('scopesLabel')"]) {
+    assert.ok(headFn[0].includes(key), `账号表头缺少 ${key}`);
+  }
+  assert.match(ui, /bizTableOpenHtml\(isMarketing\)/, '列表必须用带表头的表格容器');
+  assert.match(ui, /<thead><tr>/, '表头必须是真正的 thead');
+  // 新增授权入口：Marketing / Accounts 卡片头部各一个，复用 OAuth 自检 + 跳转逻辑
+  assert.match(ui, /id="platformMarketingAddAuth" data-business-reauth="marketing"/, '营销卡片缺少新增授权按钮');
+  assert.match(ui, /id="platformAccountAddAuth" data-business-reauth="account"/, '账号卡片缺少新增授权按钮');
+  assert.match(ui, /marketingAddAuth\) marketingAddAuth\.textContent = t\('addAuth'\)/, '新增授权按钮要接四语言文案');
+  assert.equal((ui.match(/^\s*addAuth:/gm) || []).length, 4, 'addAuth 文案必须在 zh / en / pt / es 各定义一次');
+  // 行内不再重复展示字段名称，值列由表头说明
+  const fn = ui.match(/function marketingAccountHtml\(advertiser, meta\)[\s\S]*?\n  \}/);
+  assert.ok(fn, '找不到 marketingAccountHtml');
+  assert.match(fn[0], /<tr class="biz-account-row"/, '广告账户要按表格行渲染');
 });
 
 test('底部店铺汇总表升级：新增备注列 / 连通检测 / 查看日志 / 异常置顶', () => {
