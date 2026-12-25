@@ -2054,9 +2054,35 @@
     //   某个页签下没有任何数据（例如该商品没投广告）时整页签隐藏；默认停在「概览」。
     const overviewSection = `
       <section class="product-detail-section">
-        <h3>基本信息</h3>
-        <div class="product-detail-facts">${facts}</div>
+        <h3>基本信息 <span class="content-meta">商品档案完整字段</span></h3>
+        <div class="product-detail-facts product-detail-facts--basic">${facts}</div>
       </section>`;
+
+    // 顶部只放经营决策最关心的指标；完整字段仍保留在概览页签，避免再次出现“信息丢失”。
+    const ratingValue = item.ratings && item.ratings.ratingStar;
+    const adsRoas = item.ads && item.ads.roas;
+    const snapshotFacts = [
+      detailFact('价格区间', escapeHtml(priceRange({ priceMin: item.priceMin, priceMax: item.priceMax, currency }))),
+      detailFact('库存合计', escapeHtml(formatNumber(item.stockTotal))),
+      detailFact('商品评分', isMissing(ratingValue) ? '—' : `★ ${escapeHtml(Number(ratingValue).toFixed(1))}`),
+      detailFact('近7天销量', isMissing(item.performance && item.performance.orderUnits) ? '—' : escapeHtml(formatNumber(item.performance.orderUnits))),
+      detailFact('广告 ROAS', isMissing(adsRoas) ? '—' : escapeHtml(Number(adsRoas).toFixed(2))),
+      detailFact('规格数量', escapeHtml(formatNumber(models.length))),
+    ].join('');
+    const detailAlerts = [];
+    if (Number(item.stockTotal) === 0 || models.some(model => Number(model.stock) === 0)) detailAlerts.push('<span class="pm-badge pm-badge--danger">P0 缺货</span>');
+    if (!isMissing(ratingValue) && Number(ratingValue) > 0 && Number(ratingValue) < 4.2) detailAlerts.push('<span class="pm-badge pm-badge--warning">P1 低评分</span>');
+    if (!isMissing(adsRoas) && Number(adsRoas) >= 0 && Number(adsRoas) < 1.2) detailAlerts.push('<span class="pm-badge pm-badge--warning">P1 低 ROAS</span>');
+    if (item.deboost === true) detailAlerts.push('<span class="pm-badge pm-badge--notice">搜索降权</span>');
+    const snapshot = `
+      <div class="product-detail-snapshot">
+        <div class="product-detail-snapshot-head">
+          <div class="product-detail-snapshot-title">关键指标</div>
+          <div class="product-detail-snapshot-meta">${statusPill(item.itemStatus)}${item.syncedAt ? ` · 同步于 ${escapeHtml(String(item.syncedAt).slice(0, 16).replace('T', ' '))}` : ''}</div>
+        </div>
+        <div class="product-detail-facts product-detail-facts--snapshot">${snapshotFacts}</div>
+        <div class="product-detail-alerts">${detailAlerts.length ? detailAlerts.join('') : '<span class="pm-badge pm-badge--success">暂无显著异常</span>'}</div>
+      </div>`;
     const marketingCount = promotions.length + discounts.length + vouchers.length;
     const specsCount = models.length;
     const reviewsCount = Number(detailComments.total) || 0;
@@ -2081,11 +2107,15 @@
       <div class="product-detail-tab-panel" role="tabpanel" data-detail-panel="${tab.id}"${tab.id === activeTabId ? '' : ' hidden'}>${tab.id === activeTabId ? tab.html : ''}</div>`).join('');
 
     body.innerHTML = `
-      ${gallery}
+      <div class="product-detail-overview-shell">
+        ${gallery}
+        ${snapshot}
+      </div>
       ${detailTabsNav}
       <div class="product-detail-tab-panels">${detailPanels}</div>
       <p class="content-meta product-detail-foot">数据来自已入库的商品档案${item.syncedAt ? ` · 同步于 ${escapeHtml(String(item.syncedAt).slice(0, 16).replace('T', ' '))}` : ''} · 不实时调平台接口</p>
     `;
+    if (window.ShopeeI18n && typeof window.ShopeeI18n.apply === 'function') window.ShopeeI18n.apply(body);
   }
 
   /** 取商品详情：内存缓存 + 同请求合并（并发点击只发一次），失败不写入缓存。 */
@@ -2110,7 +2140,79 @@
     fetchItemDetail(shopId, itemId).catch(() => {});
   }
 
+  let detailControlsBound = false;
+  function bindDetailControls() {
+    if (detailControlsBound) return;
+    detailControlsBound = true;
+    document.addEventListener('pointerover', event => {
+      const trigger = event.target && event.target.closest ? event.target.closest('[data-product-detail]') : null;
+      if (!trigger) return;
+      const [shopId, itemId] = String(trigger.dataset.productDetail || '').split(':');
+      if (shopId && itemId) prefetchItemDetail(shopId, itemId);
+    });
+    document.addEventListener('focusin', event => {
+      const trigger = event.target && event.target.closest ? event.target.closest('[data-product-detail]') : null;
+      if (!trigger) return;
+      const [shopId, itemId] = String(trigger.dataset.productDetail || '').split(':');
+      if (shopId && itemId) prefetchItemDetail(shopId, itemId);
+    });
+    document.addEventListener('click', event => {
+      const detailTab = event.target.closest('[data-detail-tab]');
+      if (detailTab) {
+        const tabId = detailTab.dataset.detailTab;
+        if (!tabId) return;
+        detailActiveTab = tabId;
+        document.querySelectorAll('[data-detail-tab]').forEach(btn => {
+          const on = btn === detailTab;
+          btn.classList.toggle('active', on);
+          btn.setAttribute('aria-selected', on ? 'true' : 'false');
+        });
+        document.querySelectorAll('[data-detail-panel]').forEach(panel => {
+          const on = panel.dataset.detailPanel === tabId;
+          if (on && !panel.childNodes.length && detailTabHtml.has(tabId)) {
+            panel.innerHTML = detailTabHtml.get(tabId);
+            if (window.ShopeeI18n && typeof window.ShopeeI18n.apply === 'function') window.ShopeeI18n.apply(panel);
+          }
+          panel.hidden = !on;
+        });
+        const detailPanels = document.querySelector('.product-detail-tab-panels');
+        if (detailPanels) detailPanels.scrollTop = 0;
+        return;
+      }
+      const commentPageBtn = event.target.closest('[data-comment-page]');
+      if (commentPageBtn) {
+        if (commentPageBtn.disabled) return;
+        const targetPage = Number(commentPageBtn.dataset.commentPage);
+        if (Number.isInteger(targetPage)) loadCommentPage(targetPage).catch(() => {});
+        return;
+      }
+      const thumb = event.target.closest('[data-detail-index]');
+      if (thumb) {
+        const idx = Number(thumb.dataset.detailIndex);
+        if (Number.isInteger(idx)) setDetailImage(idx);
+        return;
+      }
+      const step = event.target.closest('[data-detail-step]');
+      if (step) {
+        const delta = Number(step.dataset.detailStep);
+        if (Number.isInteger(delta)) stepDetailImage(delta);
+      }
+    });
+    const detailModal = document.getElementById('productDetailModal');
+    const detailClose = document.getElementById('productDetailCloseBtn');
+    if (detailClose) detailClose.addEventListener('click', closeProductDetail);
+    if (detailModal) detailModal.addEventListener('click', event => { if (event.target === detailModal) closeProductDetail(); });
+    document.addEventListener('keydown', event => {
+      const node = document.getElementById('productDetailModal');
+      if (!node || node.classList.contains('hidden')) return;
+      if (event.key === 'Escape') { closeProductDetail(); return; }
+      if (event.key === 'ArrowLeft') { event.preventDefault(); stepDetailImage(-1); }
+      else if (event.key === 'ArrowRight') { event.preventDefault(); stepDetailImage(1); }
+    });
+  }
+
   async function openProductDetail(shopId, itemId) {
+    bindDetailControls();
     const modal = document.getElementById('productDetailModal');
     if (!modal) return;
     const body = document.getElementById('productDetailBody');
@@ -2139,6 +2241,10 @@
     const modal = document.getElementById('productDetailModal');
     if (modal) modal.classList.add('hidden');
   }
+
+  // 新版四 Tab 工作台复用这里的完整详情渲染器；旧列表代码不再挂载，避免两套产品页逻辑冲突。
+  window.ShopeeProductDetail = { open: openProductDetail, close: closeProductDetail };
+  return;
 
   function renderPageInfo() {
     const info = document.querySelector('#productsPageInfo');
@@ -2420,8 +2526,8 @@
             }
             panel.hidden = !on;
           });
-          const detailBody = document.getElementById('productDetailBody');
-          if (detailBody) detailBody.scrollTop = 0;
+          const detailPanels = document.querySelector('.product-detail-tab-panels');
+          if (detailPanels) detailPanels.scrollTop = 0;
           return;
         }
         const commentPageBtn = event.target.closest('[data-comment-page]');

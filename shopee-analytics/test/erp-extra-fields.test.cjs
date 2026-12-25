@@ -51,7 +51,7 @@ test('事件原因码与详情同时展示，不再二选一', () => {
   // 旧的 reasonCode || detail || '—' 已移除。
   assert.doesNotMatch(app, /event\.reasonCode \|\| event\.detail \|\| '—'/, '事件仍把原因码与详情二选一');
   assert.match(app, /原因码 \$\{escapeHtml\(event\.reasonCode\)\}/, '事件明细没有分别显示原因码');
-  assert.match(app, /event\.detail \? `<small>\$\{escapeHtml\(event\.detail\)\}<\/small>/, '事件明细没有显示详情');
+  assert.match(app, /<small class="erp-event-reason[^>]*>\$\{escapeHtml\(detail\)\}<\/small>/, '事件明细没有显示详情');
 });
 
 test('健康全指标弹窗补豁免到期日列', () => {

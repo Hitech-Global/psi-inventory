@@ -127,6 +127,29 @@ test('前端：详情页签懒渲染——只注入当前页签，切换时补�
   assert.match(ui, /panel\.innerHTML = detailTabHtml\.get\(tabId\)/);
 });
 
+test('前端：详情顶部经营快照与固定页签保留完整字段并突出异常', () => {
+  const css = read('web/styles.css');
+  assert.match(ui, /product-detail-overview-shell/);
+  assert.match(ui, /product-detail-facts--snapshot/);
+  assert.match(ui, /models\.some\(model => Number\(model\.stock\) === 0\)/, '任一 SKU 缺货都进入 P0 快照');
+  assert.match(ui, /product-detail-facts--basic/, '完整基本信息仍保留在概览页签');
+  assert.match(css, /\.product-detail-tabs\{position:static;[^}]*flex:0 0 auto/);
+  assert.match(css, /\.product-detail-facts--basic\{grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
+  assert.match(ui, /window\.ShopeeI18n\.apply\(body\)/, '详情主体注入后立即应用当前语言');
+  assert.match(ui, /window\.ShopeeI18n\.apply\(panel\)/, '懒加载页签也应用当前语言');
+});
+
+test('前端：详情弹窗固定尺寸，仅页签内容滚动，切换不改变弹窗位置', () => {
+  const css = read('web/styles.css');
+  assert.match(css, /\.product-detail-modal\{[^}]*height:min\(860px,calc\(100dvh - 40px\)\)/, '桌面弹窗高度固定并受视口约束');
+  assert.match(css, /\.product-detail-body\{display:flex;flex-direction:column;min-height:0;overflow:hidden/, '外层不随内容撑高');
+  assert.match(css, /\.product-detail-tab-panels\{flex:1 1 auto;min-height:0;overflow:auto/, '仅内容区滚动');
+  assert.match(css, /\.product-detail-overview-shell\{[^}]*flex:0 0 auto/, '图片与快照保持固定');
+  assert.match(css, /\.product-detail-foot\{flex:0 0 auto/, '底部口径说明固定');
+  assert.doesNotMatch(ui, /detailBody\.scrollTop = 0/, '切换页签不再滚动整个详情外层');
+  assert.match(ui, /detailPanels\.scrollTop = 0/, '切换页签仅重置内容区滚动');
+});
+
 test('i18n：zh 跳过新增子树遍历；非 zh 批量合并且不丢弃排队期间的合法变更', () => {
   assert.match(i18n, /const pendingAdded = new Set\(\);/);
   assert.match(i18n, /if \(locale === 'zh'\) \{\s*pendingAdded\.clear\(\);/, '中文不扫描新增节点');
