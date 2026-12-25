@@ -2458,7 +2458,7 @@ class ProductManagementRepository {
       startDate, endDate,
     };
     const data = await this.listItems(baseArgs);
-    const itemIds = data.rows.map(row => Number(row.item_id));
+    const itemIds = data.rows.map(row => Number(row.itemId));
     const [costs, discountsBySku] = await Promise.all([
       this.latestCosts(ids, itemIds),
       this.latestDiscountsBySku(ids, itemIds),
