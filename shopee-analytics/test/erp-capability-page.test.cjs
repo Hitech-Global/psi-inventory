@@ -32,7 +32,7 @@ const returns = read('src/return-repository.js');
 const testLegacy = () => {
   // ── 侧栏有这一项 ────────────────────────────────────────────
   assert(html.includes('data-view="erp"'), 'the page has no entry in the menu');
-  assert(html.includes('>ERP 数据<'), 'the entry has no name');
+  assert(html.includes('>店铺活动<'), 'the entry has no name');
 
   // ── 页面在 ──────────────────────────────────────────────────
   assert(html.includes('id="view-erp"'), 'the page itself is missing');

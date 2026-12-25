@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="google" content="notranslate">
   <title>电商运营系统</title>
-  <link rel="stylesheet" href="/styles.css?v=20261225-pm-promo-layout-v4">
+  <link rel="stylesheet" href="/styles.css?v=20261225-store-activities-v5">
   <link rel="stylesheet" href="/platform-connections-console.css?v=20261225-platform-connections-console-v15">
 </head>
 <body>
@@ -36,7 +36,7 @@
           <button class="side-item" data-view="ads" type="button">广告诊断</button>
           <button class="side-item" data-view="funnel" type="button">流量漏斗</button>
           <button class="side-item" data-view="orders" type="button">订单</button>
-          <button class="side-item" data-view="erp" type="button">ERP 数据</button>
+          <button class="side-item" data-view="erp" type="button">店铺活动</button>
       <button class="side-item" data-view="health" type="button">店铺健康</button>
       <button class="side-item" data-view="content" type="button">视频与直播</button>
       <button class="side-item" data-view="products" type="button">产品管理</button>
@@ -1464,8 +1464,8 @@
     <section id="view-erp" class="view-section hidden">
       <div class="panel-head">
         <div>
-          <h2>ERP 数据</h2>
-          <p>Shopee ERP 同步下来的优惠券与商品折扣明细 —— 数据概览与能力覆盖已并入「系统设置 → 平台接入 → Shopee」。</p>
+          <h2>店铺活动</h2>
+          <p>Shopee 同步下来的优惠券与商品折扣明细 —— 数据概览与能力覆盖已并入「系统设置 → 平台接入 → Shopee」。</p>
         </div>
         <div class="panel-head-actions">
           <span id="erpRangeNote" class="apps-note"></span>
@@ -1475,7 +1475,7 @@
 
       <div id="erpNotice" class="erp-notice hidden" role="status" aria-live="polite"></div>
 
-      <nav class="erp-tabs" role="tablist" aria-label="ERP 数据分组">
+      <nav class="erp-tabs" role="tablist" aria-label="店铺活动分组">
         <button type="button" class="erp-tab active" id="erpTabVouchers" role="tab" aria-selected="true" aria-controls="erpPaneVouchers" data-erp-tab="vouchers">优惠券</button>
         <button type="button" class="erp-tab" id="erpTabDiscounts" role="tab" aria-selected="false" aria-controls="erpPaneDiscounts" data-erp-tab="discounts">商品折扣</button>
       </nav>
@@ -1528,8 +1528,8 @@
       <div id="erpPaneDiscounts" class="hidden" role="tabpanel" aria-labelledby="erpTabDiscounts">
       <section class="panel" id="erpDiscountsPanel">
         <div class="apps-head">
-          <h3>商品折扣活动（ERP） <span id="erpDiscountCount" class="apps-note"></span></h3>
-          <p>ERP 同步下来的商品折扣活动：状态、起止时间、覆盖的商品与规格数，以及原价 → 促销价示例。与「优惠券」不同，折扣活动直接改规格促销价，无需领券；想按商品反查请到「产品管理 → 折扣活动」。日期区间按「活动期与区间有交集」筛选。</p>
+          <h3>商品折扣活动 <span id="erpDiscountCount" class="apps-note"></span></h3>
+          <p>Shopee 同步下来的商品折扣活动：状态、起止时间、覆盖的商品与规格数，以及原价 → 促销价示例。点击「展开全部明细」可在当前列表查看完整商品与规格；与「优惠券」不同，折扣活动直接改规格促销价，无需领券。想按商品反查请到「产品管理 → 折扣活动」。日期区间按「活动期与区间有交集」筛选。</p>
           <div class="erp-toolbar">
             <input type="search" id="erpDiscountSearch" class="erp-search" placeholder="搜活动名" aria-label="搜索折扣活动" autocomplete="off" />
             <select id="erpDiscountFilter" class="apps-brand-filter" aria-label="折扣活动状态筛选">
@@ -2450,19 +2450,19 @@
   <script src="/workspace-preferences-ui-v1.js" defer></script>
   <!-- i18n-langs-v1.js（en 补全 + id/th/vi 词典）与 i18n-pt-es-v1.js（pt/es 词典）
        已改为按需加载：默认中文不下载，切到对应语言时由 i18n-v1.js 动态注入。 -->
-  <script src="/i18n-v1.js?v=20261224-settings-shopee-docs-v2" defer></script>
+  <script src="/i18n-v1.js?v=20261225-store-activities-v5" defer></script>
   <script src="/shopee-metric-labels.js" defer></script>
   <script src="/currency-format-v1.js" defer></script>
   <script src="/country-names-v1.js" defer></script>
   <script src="/shop-tag-v1.js" defer></script>
   <script src="/page-size-ui-v1.js" defer></script>
-  <script src="/app.js?v=20261225-platform-connections-console-v15-event-layout-v2" defer></script>
+  <script src="/app.js?v=20261225-store-activities-v5" defer></script>
   <script src="/shop-select-ui-v2.js" defer></script>
   <script src="/funnel-ui-v1.js" defer></script>
   <script src="/shop-health-ui-v1.js?v=20261225-health-dashboard-v4" defer></script>
   <script src="/shop-health-dashboard-ui-v1.js?v=20261225-health-dashboard-v4" defer></script>
   <script src="/shop-content-ui-v1.js?v=20261218-all-fields" defer></script>
-  <script src="/product-management-ui-v1.js?v=20261225-product-detail-stable-v3" defer></script>
+  <script src="/product-management-ui-v1.js?v=20261225-store-activities-v5" defer></script>
   <script src="/product-management-workspace-v1.js?v=20261225-pm-workspace-v2" defer></script>
   <script src="/fx-ui-v1.js" defer></script>
   <script src="/shop-orders-ui-v1.js?v=20261219-all-api-fields" defer></script>
