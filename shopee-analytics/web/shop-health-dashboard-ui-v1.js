@@ -49,6 +49,21 @@
     responseRate: '响应率',
     preparationTime: '备货时长',
   };
+  /** 可配置指标列：默认展示旧版全部核心指标，其余可在「列配置」里打开。 */
+  const METRIC_COLUMNS = [
+    { key: 'shopRating', label: '店铺评分', risk: 'P0', default: true },
+    { key: 'lateShipmentRate', label: '迟发率', risk: 'P0', default: true },
+    { key: 'nonFulfillmentRate', label: '未履约率', risk: 'P0', default: true },
+    { key: 'cancellationRate', label: '取消率', risk: 'P1', default: true },
+    { key: 'csatRate', label: '客服满意率', risk: 'P2', default: true },
+    { key: 'preparationTime', label: '备货时长', risk: 'P2', default: true },
+    { key: 'returnRefundRate', label: '退货率', risk: 'P1', default: false },
+    { key: 'responseRate', label: '响应率', risk: 'P2', default: false },
+  ];
+  const DEFAULT_COLUMNS = Object.freeze({
+    ...Object.fromEntries(METRIC_COLUMNS.map(col => [col.key, col.default])),
+    violation: true,
+  });
   const ALERT_TABS = [
     { key: '', label: '全部异常' },
     { key: 'violation', label: '扣分处罚店铺' },
@@ -87,12 +102,26 @@
       alertFilter: '',
       shopIds: [],
       quickDays: 0,
+      customRange: null,
+      search: '',
+      sortKey: 'risk',
+      sortDir: 'desc',
+      showZeroAlerts: false,
+      defaultViewId: null,
+      columns: { ...DEFAULT_COLUMNS },
       caliberClosed: false,
       selected: [],
     };
     try {
       const saved = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
-      return { ...fallback, ...saved, shopIds: Array.isArray(saved.shopIds) ? saved.shopIds : [], selected: Array.isArray(saved.selected) ? saved.selected : [] };
+      return {
+        ...fallback,
+        ...saved,
+        shopIds: Array.isArray(saved.shopIds) ? saved.shopIds : [],
+        selected: Array.isArray(saved.selected) ? saved.selected : [],
+        columns: { ...DEFAULT_COLUMNS, ...(saved.columns || {}) },
+        customRange: saved.customRange && saved.customRange.start && saved.customRange.end ? saved.customRange : null,
+      };
     } catch (_) {
       return fallback;
     }
@@ -266,19 +295,32 @@
     return eventsForShop(shopId).length;
   }
 
-  /** 顶部筛选 + 看板筛选 + 快捷告警共同决定当前可见店铺。 */
+  /** 顶部筛选 + 看板筛选 + 快捷告警 + 搜索 + 自定义日期共同决定当前可见店铺。 */
   function visibleRows() {
     const rows = (current && current.rows) || [];
     const startDate = state.quickDays
       ? new Date(Date.now() - (Number(state.quickDays) - 1) * 86400000).toISOString().slice(0, 10)
       : '';
+    const keyword = String(state.search || '').trim().toLowerCase();
+    const range = state.customRange;
     return rows.filter(row => {
       if (state.shopIds.length && !state.shopIds.includes(String(row.shopId))) return false;
       if (state.statusFilter && row.status !== state.statusFilter) return false;
       if (!isAlertMatch(row, state.alertFilter)) return false;
-      if (startDate && row.eventDate && String(row.eventDate).slice(0, 10) < startDate) return false;
+      const date = String(row.eventDate || '').slice(0, 10);
+      if (startDate && date && date < startDate) return false;
+      if (range && date && (date < range.start || date > range.end)) return false;
+      if (keyword) {
+        const haystack = [row.displayName, row.shopId, row.brandCode, row.brandName, row.countryName, countryOf(row)]
+          .map(value => String(value || '').toLowerCase()).join(' ');
+        if (!haystack.includes(keyword)) return false;
+      }
       return true;
     });
+  }
+
+  function activeMetricColumns() {
+    return METRIC_COLUMNS.filter(col => state.columns[col.key] !== false);
   }
 
   function renderSummary(rows) {
@@ -303,15 +345,25 @@
       { key: 'watch', label: '⚠️ 需关注', value: cur.watch, prev: prev.watch, tone: 'watch', hint: '存在超标或预警指标' },
       { key: 'poor', label: '🔴 需改进', value: cur.poor, prev: prev.poor, tone: 'poor', hint: '店铺评分或 P0 指标触发红线' },
     ];
-    host.innerHTML = cards.map(card => `
-      <button type="button" class="health-kpi-card ${card.tone}${state.statusFilter === card.key ? ' is-active' : ''}"
-              data-health-status="${esc(card.key)}" aria-pressed="${state.statusFilter === card.key ? 'true' : 'false'}">
+    const total = cur.total || 1;
+    const composition = `<span class="health-kpi-composition" title="良好 ${cur.good} / 需关注 ${cur.watch} / 需改进 ${cur.poor}"
+      data-health-tip="${esc(`状态构成\n良好 ${cur.good}（${(cur.good / total * 100).toFixed(0)}%）\n需关注 ${cur.watch}（${(cur.watch / total * 100).toFixed(0)}%）\n需改进 ${cur.poor}（${(cur.poor / total * 100).toFixed(0)}%）`)}">
+      <i class="seg-good" style="width:${(cur.good / total * 100).toFixed(1)}%"></i>
+      <i class="seg-watch" style="width:${(cur.watch / total * 100).toFixed(1)}%"></i>
+      <i class="seg-poor" style="width:${(cur.poor / total * 100).toFixed(1)}%"></i>
+    </span>`;
+    host.innerHTML = cards.map(card => {
+      const active = card.key !== '' && state.statusFilter === card.key;
+      return `
+      <button type="button" class="health-kpi-card ${card.tone}${active ? ' is-active' : ''}"
+              data-health-status="${esc(card.key)}" aria-pressed="${active ? 'true' : 'false'}">
         <span class="health-kpi-top"><span class="health-kpi-label">${esc(card.label)}</span>
-          <span class="health-kpi-delta">${esc(deltaText(card.prev, card.value))}</span></span>
+          <span class="health-kpi-delta" data-health-tip="${esc(`${deltaText(card.prev, card.value)}\n对比基准：平台返回的上期指标值（与当前筛选同口径的上一周期）`)}">${esc(deltaText(card.prev, card.value))}</span></span>
         <span class="health-kpi-bottom"><strong class="health-kpi-value">${esc(String(card.value))}</strong>
-          ${sparkline(card.prev, card.value)}</span>
+          ${card.tone === 'total' ? composition : sparkline(card.prev, card.value)}</span>
         <span class="health-kpi-hint">${esc(card.hint)}</span>
-      </button>`).join('');
+      </button>`;
+    }).join('');
     host.classList.remove('hidden');
   }
 
@@ -328,16 +380,22 @@
     const apiCut = measures.lastDataDate || '未知';
     const importCut = product.lastDataDate || '未知';
     bar.classList.remove('hidden');
+    const rangeText = state.customRange
+      ? `${state.customRange.start} ~ ${state.customRange.end}`
+      : state.quickDays ? `近 ${state.quickDays} 天` : '全部可见日期';
     bar.innerHTML = `
       <span class="health-caliber-icon" aria-hidden="true">ⓘ</span>
-      <span class="health-caliber-text">API 同步数据截止 <b>${esc(apiCut)}</b>；商品流量明细为导入数据，截止 <b>${esc(importCut)}</b>、不自动更新，两类口径不可直接对比。</span>
+      <span class="health-caliber-text">API 同步数据截止 <b>${esc(apiCut)}</b>；商品流量明细为导入数据，截止 <b>${esc(importCut)}</b>、不自动更新，两类口径不可直接对比。当前筛选区间：${esc(rangeText)}。</span>
       <span class="health-caliber-tip" tabindex="0" aria-label="数据口径详情">
         <button type="button" class="health-caliber-help" aria-label="问号提示">?</button>
         <span class="health-caliber-tipbox" role="tooltip">
           <b>为什么不能两类数据直接对比？</b><br>
           API 同步指标来自 Shopee ERP 接口，截止 ${esc(apiCut)}，会随同步任务更新；
           商品流量明细来自卖家中心导出后手工导入，截止 ${esc(importCut)}，导入后不会自动更新。
-          两者统计窗口不同，环比与交叉对比请在同一数据源内完成。
+          两者统计窗口不同，环比与交叉对比请在同一数据源内完成。<br><br>
+          <b>如何读「—」和「0」？</b><br>
+          单元格「—」表示平台这次没有返回该指标明细，<b>0 条表示平台未返回明细，不是问题不存在</b>；
+          请结合店铺后台或「查看详情」核对，不要直接当作达标。
         </span>
       </span>
       <button type="button" class="health-caliber-close" data-health-caliber-close aria-label="关闭口径提示">✕</button>`;
@@ -354,16 +412,26 @@
     const host = q('#healthAlertBar');
     if (!host) return;
     const counts = alertCounts(rows);
-    host.innerHTML = ALERT_TABS.map(tab => `
-      <button type="button" class="auth-chip health-alert-chip${state.alertFilter === tab.key ? ' is-on' : ''}"
-              data-health-alert="${esc(tab.key)}" aria-pressed="${state.alertFilter === tab.key ? 'true' : 'false'}">
+    const positive = ALERT_TABS.filter(tab => !tab.key || counts[tab.key] > 0);
+    const zero = ALERT_TABS.filter(tab => tab.key && counts[tab.key] === 0);
+    const visible = state.showZeroAlerts ? ALERT_TABS : positive;
+    const chip = tab => {
+      const on = Boolean(tab.key) && state.alertFilter === tab.key;
+      return `
+      <button type="button" class="auth-chip health-alert-chip${tab.key ? '' : ' is-neutral'}${on ? ' is-on' : ''}${counts[tab.key] === 0 && tab.key ? ' is-zero' : ''}"
+              data-health-alert="${esc(tab.key)}" aria-pressed="${on ? 'true' : 'false'}">
         ${esc(tab.label)} <span>${counts[tab.key]}</span>
-      </button>`).join('');
+      </button>`;
+    };
+    host.innerHTML = visible.map(chip).join('') +
+      (zero.length ? `<button type="button" class="health-alert-more" data-health-alert-more aria-expanded="${state.showZeroAlerts ? 'true' : 'false'}" title="${zero.map(tab => esc(tab.label)).join('、')}">${state.showZeroAlerts ? '收起 0 告警' : '更多 0 告警'}</button>` : '');
   }
+
+  const MISSING_TIP = '— 表示平台未返回该指标读数\n0 条表示平台未返回明细，不是问题不存在；请结合店铺后台核对。';
 
   function renderMetricCell(row, key) {
     const measure = measureOf(row, key);
-    if (!measure) return '<span class="health-empty">—</span>';
+    if (!measure) return `<span class="health-empty" data-health-tip="${esc(`${SHORT_LABEL[key] || key}\n${MISSING_TIP}`)}">—</span>`;
     const c = classifyMeasure(measure);
     const target = isMissing(measure.target) ? '' : ` <span class="health-target">${esc(measure.comparator || '')} ${esc(formatValue(measure.target, measure.kind))}</span>`;
     const previous = (row.allMetrics || []).find(item => item.key === key);
@@ -379,7 +447,8 @@
       `本期：${formatValue(measure.value, measure.kind)}`,
       `上期：${prevValue}（环比 ${deltaStr}）`,
       RULE_TEXT[key] || '',
-    ].join('\n'));
+      isMissing(measure.value) ? '0 条表示平台未返回明细，不是问题不存在。' : '',
+    ].filter(Boolean).join('\n'));
     return `<span class="health-metric-hit level-${c.level} risk-${c.risk}" data-health-tip="${tip}">
       <span class="health-metric-value">${esc(formatValue(measure.value, measure.kind))}</span>${target}
     </span>`;
@@ -403,66 +472,115 @@
   function shopCell(row) {
     const name = row.displayName || `Shop ${row.shopId}`;
     const initial = esc(String(name).trim().charAt(0).toUpperCase() || '#');
-    return `<span class="health-shop-cell">
+    const date = String(row.eventDate || '').slice(0, 10);
+    const source = row.dataSource || 'API 同步';
+    const tip = date
+      ? `店铺 ID：${row.shopId}\n数据日期：${date}\n数据来源：${source}`
+      : `店铺 ID：${row.shopId}\n${MISSING_TIP}`;
+    return `<span class="health-shop-cell" data-health-tip="${esc(tip)}">
       <span class="health-shop-avatar">${initial}</span>
       <span class="health-shop-meta">
         <span class="health-shop-name" title="${esc(name)}">${esc(name)}</span>
-        <span class="health-shop-id">${esc(String(row.shopId))} · ${esc(String(row.eventDate || '').slice(0, 10) || '—')}</span>
+        <span class="health-shop-id">${esc(String(row.shopId))} · ${date ? `数据日期 ${esc(date)}` : '数据日期 —'} · ${esc(source)}</span>
       </span>
     </span>`;
+  }
+
+  /** 风险分：违规处罚 > P0 超标 > P1 超标 > 状态，供默认排序使用。 */
+  function riskScore(row) {
+    const tags = anomalyTags(row);
+    const v = tags.find(t => t.level === 'violation') ? 100 : 0;
+    const p0 = tags.filter(t => t.level === 'breached' && t.risk === 'P0').length * 10;
+    const p1 = tags.filter(t => t.level === 'breached' && t.risk === 'P1').length * 3;
+    return v + p0 + p1 + (row.status === 'poor' ? 8 : row.status === 'watch' ? 2 : 0);
+  }
+
+  function sortIndicator(key) {
+    if (state.sortKey !== key) return '<i class="health-sort-arrow" aria-hidden="true">↕</i>';
+    return `<i class="health-sort-arrow is-on" aria-hidden="true">${state.sortDir === 'desc' ? '▼' : '▲'}</i>`;
+  }
+
+  function sortHeader(label, key, extra = '', cls = '') {
+    return `<th scope="col" class="health-sortable${state.sortKey === key ? ' is-sorted' : ''}${cls ? ' ' + cls : ''}"><button type="button" class="health-sort-btn" data-health-sort="${esc(key)}">${esc(label)}${sortIndicator(key)}</button>${extra}</th>`;
+  }
+
+  function sortedShopRows(rows) {
+    const key = state.sortKey || 'risk';
+    const dir = state.sortDir === 'asc' ? 1 : -1;
+    const metricValue = (row, mKey) => {
+      const measure = measureOf(row, mKey);
+      return measure && !isMissing(measure.value) ? Number(measure.value) : null;
+    };
+    return [...rows].sort((a, b) => {
+      let av, bv;
+      if (key === 'risk') { av = riskScore(a); bv = riskScore(b); }
+      else if (key === 'shopRating' || METRIC_COLUMNS.some(col => col.key === key)) {
+        av = metricValue(a, key); bv = metricValue(b, key);
+      } else if (key === 'violation') {
+        const ca = violationCounts(a), cb = violationCounts(b);
+        av = ca.penalty + ca.punishment; bv = cb.penalty + cb.punishment;
+      } else if (key === 'name') {
+        return dir * String(a.displayName || '').localeCompare(String(b.displayName || ''), 'zh');
+      } else if (key === 'date') {
+        return dir * String(a.eventDate || '').localeCompare(String(b.eventDate || ''));
+      } else { av = riskScore(a); bv = riskScore(b); }
+      if (av === null && bv === null) return 0;
+      if (av === null) return 1;
+      if (bv === null) return -1;
+      return dir * (av - bv);
+    });
+  }
+
+  /** 异常摘要：最多 3 个标签 +「+N」，其余进 tooltip / 详情弹窗；违规列显示时不再重复扣分标签。 */
+  function renderAnomalyCell(row) {
+    const all = anomalyTags(row);
+    const tags = state.columns.violation !== false
+      ? all.filter(tag => tag.level !== 'violation')
+      : all;
+    if (!tags.length) return '<td class="health-anomaly-cell"><span class="health-anomaly-none">达标</span></td>';
+    const visible = tags.slice(0, 3);
+    const rest = tags.slice(3);
+    const fullTip = `${all.map(tag => `· ${tag.text}`).join('\n')}\n点击「查看详情」查看全部指标`;
+    const tagsHtml = visible.map(tag => `<span class="health-anomaly ${tag.level}${tag.risk ? ' risk-' + tag.risk : ''}"${tag.key ? ` data-health-jump="${esc(tag.key)}"` : ''}>${esc(tag.text)}</span>`).join('') +
+      (rest.length ? `<button type="button" class="health-anomaly-more" data-health-detail-shop="${esc(String(row.shopId))}" data-health-tip="${esc(rest.map(tag => `· ${tag.text}`).join('\n'))}">+${rest.length} 项</button>` : '');
+    return `<td class="health-anomaly-cell"><div class="health-anomaly-tags" data-health-tip="${esc(fullTip)}">${tagsHtml}</div></td>`;
   }
 
   function renderShopView(rows) {
     const head = q('#healthOverviewHead');
     const body = q('#healthOverviewBody');
     if (!head || !body) return;
+    const metrics = activeMetricColumns();
+    const showViolation = state.columns.violation !== false;
+    const colCount = 5 + metrics.length + (showViolation ? 1 : 0) + 1;
     const allChecked = rows.length > 0 && rows.every(row => state.selected.includes(String(row.shopId)));
     head.innerHTML = `<tr>
-      <th scope="col" class="health-check-col"><input type="checkbox" id="healthCheckAll" aria-label="全选当前店铺" ${allChecked ? 'checked' : ''}></th>
-      <th scope="col">国家 / 品牌</th>
-      <th scope="col">店铺名称 + ID</th>
-      <th scope="col">健康状态</th>
-      <th scope="col">异常摘要</th>
-      <th scope="col">店铺评分</th>
-      <th scope="col">迟发率 <em class="health-risk-mark p0">P0</em></th>
-      <th scope="col">未履约率 <em class="health-risk-mark p0">P0</em></th>
-      <th scope="col">违规扣分</th>
-      <th scope="col">操作</th>
+      <th scope="col" class="health-check-col health-sticky-check"><input type="checkbox" id="healthCheckAll" aria-label="全选当前店铺" ${allChecked ? 'checked' : ''}></th>
+      ${sortHeader('国家 / 品牌', 'name', '', 'health-sticky-country')}
+      <th scope="col" class="health-sticky-shop">店铺名称 + ID</th>
+      ${sortHeader('健康状态', 'risk')}
+      <th scope="col" class="health-anomaly-head">异常摘要</th>
+      ${metrics.map(col => sortHeader(col.label, col.key, col.risk ? ` <em class="health-risk-mark ${col.risk.toLowerCase()}">${col.risk}</em>` : '')).join('')}
+      ${showViolation ? sortHeader('违规扣分', 'violation') : ''}
+      <th scope="col" class="health-sticky-ops">操作</th>
     </tr>`;
     if (!rows.length) {
-      body.innerHTML = '<tr><td colspan="10" class="empty">当前筛选下没有店铺，试试放宽状态或告警条件。</td></tr>';
+      body.innerHTML = `<tr><td colspan="${colCount}" class="empty">当前筛选下没有店铺，试试放宽状态或告警条件。</td></tr>`;
       return;
     }
-    // 风险高的排前面：违规处罚 > P0 超标 > P1 超标 > 其他
-    const sorted = [...rows].sort((a, b) => {
-      const score = row => {
-        const tags = anomalyTags(row);
-        const v = tags.find(t => t.level === 'violation') ? 100 : 0;
-        const p0 = tags.filter(t => t.level === 'breached' && t.risk === 'P0').length * 10;
-        const p1 = tags.filter(t => t.level === 'breached' && t.risk === 'P1').length * 3;
-        return v + p0 + p1 + (row.status === 'poor' ? 8 : row.status === 'watch' ? 2 : 0);
-      };
-      return score(b) - score(a);
-    });
-    body.innerHTML = sorted.map(row => {
-      const tags = anomalyTags(row);
-      const tagsHtml = tags.length
-        ? tags.map(tag => `<span class="health-anomaly ${tag.level}${tag.risk ? ' risk-' + tag.risk : ''}"${tag.key ? ` data-health-jump="${esc(tag.key)}"` : ''}>${esc(tag.text)}</span>`).join('')
-        : '<span class="health-anomaly-none">达标</span>';
+    body.innerHTML = sortedShopRows(rows).map(row => {
       const eventCount = eventCountOf(row.shopId);
       const checked = state.selected.includes(String(row.shopId)) ? 'checked' : '';
       return `<tr class="health-row ${esc(row.status)}" data-shop-id="${esc(String(row.shopId))}">
-        <td class="health-check-col"><input type="checkbox" class="health-row-check" value="${esc(String(row.shopId))}" ${checked} aria-label="选择 ${esc(row.displayName || row.shopId)}"></td>
-        <td class="health-country-cell"><span class="auth-flag" title="${esc(countryOf(row))}">${flagOf(row.countryCode)}</span> ${esc(countryOf(row))}
+        <td class="health-check-col health-sticky-check"><input type="checkbox" class="health-row-check" value="${esc(String(row.shopId))}" ${checked} aria-label="选择 ${esc(row.displayName || row.shopId)}"></td>
+        <td class="health-country-cell health-sticky-country"><span class="auth-flag" title="${esc(countryOf(row))}">${flagOf(row.countryCode)}</span> ${esc(countryOf(row))}
           <small class="health-brand-sub">${esc(row.brandCode || row.brandName || '—')}</small></td>
-        <th scope="row">${shopCell(row)}</th>
+        <th scope="row" class="health-sticky-shop">${shopCell(row)}</th>
         <td>${statusCell(row)}</td>
-        <td class="health-anomaly-cell"><div class="health-anomaly-tags">${tagsHtml}</div></td>
-        <td>${renderMetricCell(row, 'shopRating')}</td>
-        <td>${renderMetricCell(row, 'lateShipmentRate')}</td>
-        <td>${renderMetricCell(row, 'nonFulfillmentRate')}</td>
-        <td>${violationCell(row)}</td>
-        <td class="health-ops-cell">
+        ${renderAnomalyCell(row)}
+        ${metrics.map(col => `<td>${renderMetricCell(row, col.key)}</td>`).join('')}
+        ${showViolation ? `<td>${violationCell(row)}</td>` : ''}
+        <td class="health-ops-cell health-sticky-ops">
           <button type="button" class="health-all-btn" data-health-detail-shop="${esc(String(row.shopId))}">查看详情</button>
           ${eventCount ? `<button type="button" class="health-events-btn" data-health-events-shop="${esc(String(row.shopId))}" title="查看这家店的绩效与违规事件">事件 ${eventCount} 条</button>` : ''}
         </td>
@@ -567,11 +685,34 @@
     if (select) select.value = state.viewMode;
     const quickButtons = qa('[data-health-quick-days]');
     quickButtons.forEach(button => {
-      button.classList.toggle('is-on', Number(button.dataset.healthQuickDays) === Number(state.quickDays));
+      button.classList.toggle('is-on', !state.customRange && Number(button.dataset.healthQuickDays) === Number(state.quickDays));
     });
+    const customBtn = q('#healthCustomRangeBtn');
+    if (customBtn) customBtn.classList.toggle('is-on', Boolean(state.customRange));
+    const search = q('#healthSearch');
+    if (search && search.value !== (state.search || '')) search.value = state.search || '';
+    q('#healthSearchClear')?.classList.toggle('hidden', !state.search);
     renderShopMultiButton();
     renderSavedViews();
+    renderColumnsPopover();
     renderBatchBar();
+  }
+
+  function renderColumnsPopover() {
+    const host = q('#healthColumnsPop');
+    if (!host) return;
+    host.innerHTML = `<div class="health-columns-head">
+      <span>选择要显示的指标列</span>
+      <button type="button" class="auth-chip-reset" data-health-columns-reset>恢复默认</button>
+    </div>` + METRIC_COLUMNS.map(col => `
+      <label class="health-shop-multi-item">
+        <input type="checkbox" data-health-column="${esc(col.key)}" ${state.columns[col.key] !== false ? 'checked' : ''}>
+        <span>${esc(col.label)}${col.risk ? ` <em class="health-risk-mark ${col.risk.toLowerCase()}">${col.risk}</em>` : ''}</span>
+      </label>`).join('') + `
+      <label class="health-shop-multi-item">
+        <input type="checkbox" data-health-column="violation" ${state.columns.violation !== false ? 'checked' : ''}>
+        <span>违规扣分</span>
+      </label>`;
   }
 
   function renderShopMultiButton() {
@@ -593,18 +734,33 @@
   function getSavedViews() {
     try {
       const list = JSON.parse(localStorage.getItem(SAVED_VIEWS_KEY) || '[]');
-      return Array.isArray(list) ? list : [];
+      if (!Array.isArray(list)) return [];
+      let changed = false;
+      const normalized = list.map((view, index) => {
+        if (view && !view.id) { view.id = `sv-${Date.now()}-${index}`; changed = true; }
+        return view;
+      });
+      if (changed) { try { localStorage.setItem(SAVED_VIEWS_KEY, JSON.stringify(normalized)); } catch (_) {} }
+      return normalized;
     } catch (_) { return []; }
   }
 
   function renderSavedViews() {
     const host = q('#healthSavedViews');
-    if (!host) return;
+    const optgroup = q('#healthSavedViewOptions');
     const views = getSavedViews();
+    if (optgroup) {
+      optgroup.innerHTML = views.map(view =>
+        `<option value="saved:${esc(view.id)}">${esc(view.label)}${state.defaultViewId === view.id ? '（默认）' : ''}</option>`
+      ).join('');
+    }
+    if (!host) return;
     if (!views.length) { host.innerHTML = ''; return; }
     host.innerHTML = `<span class="auth-saved-label">已存视图</span>` + views.map((view, index) => `
-      <span class="auth-saved-item">
-        <button type="button" data-health-saved-apply="${index}" title="应用视图：${esc(view.label)}">${esc(view.label)}</button>
+      <span class="auth-saved-item${state.defaultViewId === view.id ? ' is-default' : ''}">
+        <button type="button" data-health-saved-apply="${index}" title="应用视图：${esc(view.label)}">${esc(view.label)}${state.defaultViewId === view.id ? ' ★' : ''}</button>
+        <button type="button" class="auth-saved-star" data-health-saved-default="${index}" title="设为默认视图" aria-label="设为默认视图">★</button>
+        <button type="button" class="auth-saved-rename" data-health-saved-rename="${index}" title="重命名视图" aria-label="重命名视图">✎</button>
         <button type="button" class="auth-saved-del" data-health-saved-del="${index}" aria-label="删除视图">✕</button>
       </span>`).join('');
   }
@@ -653,6 +809,7 @@
   /** 同步顶部全局日期与快捷周期，使筛选在视图切换时保持携带。 */
   function setQuickDays(days) {
     state.quickDays = Number(days) || 0;
+    state.customRange = null;
     if (state.quickDays) {
       const end = new Date();
       const start = new Date(end.getTime() - (state.quickDays - 1) * 86400000);
@@ -663,6 +820,34 @@
     }
     saveState();
     render();
+  }
+
+  function setCustomRange(start, end) {
+    if (!start || !end || start > end) { showToast('请填写有效的起止日期', 'error'); return; }
+    state.customRange = { start, end };
+    state.quickDays = 0;
+    const startInput = q('#startDate');
+    const endInput = q('#endDate');
+    if (startInput) startInput.value = start;
+    if (endInput) endInput.value = end;
+    saveState();
+    render();
+    showToast(`已按 ${start} ~ ${end} 筛选`, 'ok');
+  }
+
+  function resetFilters() {
+    state.statusFilter = '';
+    state.alertFilter = '';
+    state.shopIds = [];
+    state.quickDays = 0;
+    state.customRange = null;
+    state.search = '';
+    state.selected = [];
+    state.sortKey = 'risk';
+    state.sortDir = 'desc';
+    saveState();
+    render();
+    showToast('已重置健康大盘筛选', 'ok');
   }
 
   function csvCell(value) {
@@ -682,21 +867,26 @@
   function exportRows(rows, onlyAbnormal) {
     const target = onlyAbnormal ? rows.filter(isAbnormal) : rows;
     if (!target.length) { showToast('没有可导出的店铺', 'error'); return; }
-    const head = ['国家', '品牌', '店铺', '店铺ID', '健康状态', '异常摘要', '店铺评分', '迟发率', '未履约率', '取消率', '退货率', '违规处罚', '数据日期'];
+    const metrics = activeMetricColumns();
+    const showViolation = state.columns.violation !== false;
+    const head = [
+      '国家', '品牌', '店铺', '店铺ID', '健康状态', '异常摘要',
+      ...metrics.map(col => col.label),
+      ...(showViolation ? ['违规扣分'] : []),
+      '数据日期', '数据来源',
+    ];
+    const kindOf = key => (key === 'shopRating' ? 'score' : key === 'preparationTime' ? 'days' : 'percent');
     const lines = target.map(row => [
       countryOf(row), row.brandCode || row.brandName || '', row.displayName || '', row.shopId,
       (STATUS_TEXT[row.status] || STATUS_TEXT.unknown).label,
       anomalyTags(row).map(tag => tag.text).join('｜'),
-      formatValue(measureOf(row, 'shopRating')?.value, 'score'),
-      formatValue(measureOf(row, 'lateShipmentRate')?.value, 'percent'),
-      formatValue(measureOf(row, 'nonFulfillmentRate')?.value, 'percent'),
-      formatValue(measureOf(row, 'cancellationRate')?.value, 'percent'),
-      formatValue(measureOf(row, 'returnRefundRate')?.value, 'percent'),
-      `${violationCounts(row).penalty} 扣分 / ${violationCounts(row).punishment} 处罚`,
+      ...metrics.map(col => formatValue(measureOf(row, col.key)?.value, kindOf(col.key))),
+      ...(showViolation ? [`${violationCounts(row).penalty} 扣分 / ${violationCounts(row).punishment} 处罚`] : []),
       String(row.eventDate || '').slice(0, 10),
+      row.dataSource || 'API 同步',
     ]);
     downloadCsv(`店铺健康${onlyAbnormal ? '异常' : '全量'}-${new Date().toISOString().slice(0, 10)}.csv`, head, lines);
-    showToast(`已导出 ${target.length} 家店铺`, 'ok');
+    showToast(`已导出 ${target.length} 家店铺（${head.length} 列）`, 'ok');
   }
 
   function runBatch(action) {
@@ -838,8 +1028,14 @@
       saveState();
       render();
     });
-    // 快捷告警标签
+    // 快捷告警标签（含 0 项折叠）
     q('#healthAlertBar')?.addEventListener('click', event => {
+      if (event.target.closest('[data-health-alert-more]')) {
+        state.showZeroAlerts = !state.showZeroAlerts;
+        saveState();
+        renderAlertBar(visibleRows());
+        return;
+      }
       const chip = event.target.closest('[data-health-alert]');
       if (!chip) return;
       state.alertFilter = state.alertFilter === chip.dataset.healthAlert ? '' : chip.dataset.healthAlert;
@@ -854,16 +1050,87 @@
         renderCaliber();
       }
     });
+    q('#healthCaliberHelpBtn')?.addEventListener('click', () => {
+      if (state.caliberClosed) {
+        state.caliberClosed = false;
+        saveState();
+        renderCaliber();
+      }
+      q('#healthCaliberBar')?.querySelector('.health-caliber-help')?.focus();
+    });
     // 快捷时间
     q('#healthQuickRanges')?.addEventListener('click', event => {
       const btn = event.target.closest('[data-health-quick-days]');
       if (btn) setQuickDays(Number(btn.dataset.healthQuickDays));
     });
-    // 视图切换
+    // 视图切换（含已保存视图下拉入口）
     q('#healthViewMode')?.addEventListener('change', event => {
-      state.viewMode = event.target.value;
+      const value = event.target.value;
+      if (value.startsWith('saved:')) {
+        const view = getSavedViews().find(item => item.id === value.slice(6));
+        if (view) applySavedView(view);
+        else renderToolbar();
+        return;
+      }
+      state.viewMode = value;
       saveState();
       render();
+    });
+    // 搜索店铺 / ID / 品牌
+    q('#healthSearch')?.addEventListener('input', event => {
+      state.search = event.target.value;
+      saveState();
+      render();
+    });
+    q('#healthSearchClear')?.addEventListener('click', () => {
+      state.search = '';
+      saveState();
+      render();
+    });
+    // 自定义日期区间
+    q('#healthCustomRangeBtn')?.addEventListener('click', () => {
+      const pop = q('#healthCustomRangePop');
+      if (!pop) return;
+      const range = state.customRange || { start: q('#startDate')?.value || '', end: q('#endDate')?.value || '' };
+      if (q('#healthCustomStart')) q('#healthCustomStart').value = range.start;
+      if (q('#healthCustomEnd')) q('#healthCustomEnd').value = range.end;
+      pop.classList.toggle('hidden');
+    });
+    q('#healthCustomApply')?.addEventListener('click', () => {
+      setCustomRange(q('#healthCustomStart')?.value, q('#healthCustomEnd')?.value);
+      q('#healthCustomRangePop')?.classList.add('hidden');
+    });
+    q('#healthResetBtn')?.addEventListener('click', resetFilters);
+    // 列配置
+    q('#healthColumnsBtn')?.addEventListener('click', () => {
+      q('#healthColumnsPop')?.classList.toggle('hidden');
+    });
+    q('#healthColumnsPop')?.addEventListener('change', event => {
+      const input = event.target.closest('[data-health-column]');
+      if (!input) return;
+      state.columns[input.dataset.healthColumn] = input.checked;
+      saveState();
+      render();
+    });
+    q('#healthColumnsPop')?.addEventListener('click', event => {
+      if (event.target.closest('[data-health-columns-reset]')) {
+        state.columns = { ...DEFAULT_COLUMNS };
+        saveState();
+        render();
+        showToast('已恢复默认指标列', 'ok');
+      }
+    });
+    document.addEventListener('click', event => {
+      for (const [hostId, btnId] of [
+        ['healthColumns', 'healthColumnsBtn'],
+        ['healthCustomRange', 'healthCustomRangeBtn'],
+      ]) {
+        const host = q(`#${hostId}`);
+        if (host && !host.contains(event.target)) {
+          q(`#${hostId}Pop`)?.classList.add('hidden');
+          q(`#${btnId}`)?.setAttribute('aria-expanded', 'false');
+        }
+      }
     });
     // 店铺多选下拉
     q('#healthShopMultiBtn')?.addEventListener('click', () => {
@@ -894,36 +1161,70 @@
         q('#healthShopMultiBtn')?.setAttribute('aria-expanded', 'false');
       }
     });
-    // 保存 / 应用 / 删除自定义视图
+    // 保存 / 应用 / 重命名 / 设为默认 / 删除自定义视图
+    const applySavedView = view => {
+      state = {
+        ...state,
+        ...view,
+        shopIds: [...(view.shopIds || [])],
+        customRange: view.customRange || null,
+        search: view.search || '',
+        columns: { ...DEFAULT_COLUMNS, ...(view.columns || {}) },
+        selected: [],
+      };
+      saveState();
+      render();
+      showToast(`已应用视图「${view.label}」`, 'ok');
+    };
     q('#healthSaveViewBtn')?.addEventListener('click', () => {
       const label = window.prompt('为当前筛选条件命名（例如「马来西亚Redragon高危店铺」）', '');
       if (!label || !label.trim()) return;
       const views = getSavedViews();
+      const name = label.trim().slice(0, 28);
       views.push({
-        label: label.trim().slice(0, 28),
+        id: `sv-${Date.now()}`,
+        label: name,
         statusFilter: state.statusFilter,
         alertFilter: state.alertFilter,
         shopIds: [...state.shopIds],
         viewMode: state.viewMode,
         quickDays: state.quickDays,
+        customRange: state.customRange,
+        search: state.search,
+        columns: { ...state.columns },
       });
       try { localStorage.setItem(SAVED_VIEWS_KEY, JSON.stringify(views.slice(-12))); } catch (_) {}
       renderSavedViews();
-      showToast(`已保存视图「${label.trim().slice(0, 28)}」`, 'ok');
+      showToast(`已保存视图「${name}」`, 'ok');
     });
     q('#healthSavedViews')?.addEventListener('click', event => {
       const apply = event.target.closest('[data-health-saved-apply]');
       const del = event.target.closest('[data-health-saved-del]');
+      const rename = event.target.closest('[data-health-saved-rename]');
+      const star = event.target.closest('[data-health-saved-default]');
       const views = getSavedViews();
       if (apply) {
         const view = views[Number(apply.dataset.healthSavedApply)];
+        if (view) applySavedView(view);
+      } else if (star) {
+        const view = views[Number(star.dataset.healthSavedDefault)];
         if (!view) return;
-        state = { ...state, ...view, shopIds: [...(view.shopIds || [])], selected: [] };
+        state.defaultViewId = state.defaultViewId === view.id ? null : view.id;
         saveState();
-        render();
-        showToast(`已应用视图「${view.label}」`, 'ok');
+        renderSavedViews();
+        showToast(state.defaultViewId ? `已将「${view.label}」设为默认视图` : '已取消默认视图', 'ok');
+      } else if (rename) {
+        const view = views[Number(rename.dataset.healthSavedRename)];
+        if (!view) return;
+        const next = window.prompt('重命名视图', view.label);
+        if (!next || !next.trim()) return;
+        view.label = next.trim().slice(0, 28);
+        try { localStorage.setItem(SAVED_VIEWS_KEY, JSON.stringify(views)); } catch (_) {}
+        renderSavedViews();
       } else if (del) {
-        views.splice(Number(del.dataset.healthSavedDel), 1);
+        const removed = views.splice(Number(del.dataset.healthSavedDel), 1)[0];
+        if (removed && state.defaultViewId === removed.id) state.defaultViewId = null;
+        saveState();
         try { localStorage.setItem(SAVED_VIEWS_KEY, JSON.stringify(views)); } catch (_) {}
         renderSavedViews();
       }
@@ -938,7 +1239,16 @@
       const btn = event.target.closest('[data-health-batch]');
       if (btn) runBatch(btn.dataset.healthBatch);
     });
-    // 表格委托：全选、单选、查看详情、事件弹窗、异常标签跳转
+    // 表格委托：排序、全选、单选、查看详情、事件弹窗、异常标签跳转
+    q('#healthOverviewWrap')?.addEventListener('click', event => {
+      const sortBtn = event.target.closest('[data-health-sort]');
+      if (!sortBtn) return;
+      const key = sortBtn.dataset.healthSort;
+      if (state.sortKey === key) state.sortDir = state.sortDir === 'desc' ? 'asc' : 'desc';
+      else { state.sortKey = key; state.sortDir = 'desc'; }
+      saveState();
+      renderTable(visibleRows());
+    });
     q('#healthOverviewWrap')?.addEventListener('change', event => {
       if (event.target.id === 'healthCheckAll') {
         state.selected = event.target.checked ? visibleRows().map(row => String(row.shopId)) : [];
@@ -994,12 +1304,22 @@
     q('#healthPanel')?.addEventListener('mouseout', event => {
       if (event.target.closest('[data-health-tip]')) hideTooltip();
     });
+    // 默认视图：进入大盘时自动套用（若用户未手动改过筛选）
+    try {
+      if (state.defaultViewId && !sessionStorage.getItem('health-view-touched')) {
+        const view = getSavedViews().find(item => item.id === state.defaultViewId);
+        if (view) applySavedView(view);
+      }
+      sessionStorage.setItem('health-view-touched', '1');
+    } catch (_) {}
   }
 
   window.ShopeeHealthDashboard = {
     render,
     setLoading,
     setQuickDays,
+    setCustomRange,
+    resetFilters,
     exportCsv: () => exportRows(visibleRows(), false),
     exportAbnormalCsv: () => exportRows(visibleRows(), true),
     getState: () => ({ ...state }),

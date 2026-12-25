@@ -89,4 +89,39 @@ assert.ok(app.includes('window.ShopeeHealthDashboard?.render(data)'), '健康数
 assert.ok(app.includes('window.ShopeeHealthDashboard?.setLoading?.(true)'), '读取时需显示 loading');
 assert.ok(app.includes('window.ShopeeHealthDashboard?.getState?.()'), '切视图时需携带健康大盘筛选状态');
 
+// 8. P0：核心指标列回补、数据日期与来源、口径「0 条」释义
+for (const id of ['healthColumnsBtn', 'healthColumnsPop', 'healthCustomRangeBtn', 'healthCustomStart', 'healthCustomEnd', 'healthCustomApply', 'healthSearch', 'healthSearchClear', 'healthResetBtn', 'healthSavedViewOptions']) {
+  assert.ok(healthView.includes(`id="${id}"`), `健康大盘缺少 #${id}`);
+}
+for (const col of ["shopRating", "lateShipmentRate", "nonFulfillmentRate", "cancellationRate", "csatRate", "preparationTime", "returnRefundRate", "responseRate"]) {
+  assert.ok(dash.includes(`${col}:`), `可配置指标列缺少 ${col}`);
+}
+assert.ok(dash.includes('数据日期 ${esc(date)}'), '店铺副行需显示数据日期');
+assert.ok(dash.includes('API 同步'), '店铺副行需显示数据来源');
+assert.ok(dash.includes('0 条表示平台未返回明细，不是问题不存在'), '口径说明需解释 0 条并非问题不存在');
+assert.ok(dash.includes('MISSING_TIP'), '空读数需有 hover 释义');
+
+// 9. P1：异常标签限 3 个 + N、违规去重、总数卡中性构成条、0 值告警折叠
+assert.ok(dash.includes('tags.slice(0, 3)'), '异常摘要最多显示 3 个标签');
+assert.ok(dash.includes('class="health-anomaly-more"'), '异常摘要需 +N 展开入口');
+assert.ok(dash.includes("tag.level !== 'violation'"), '违规列显示时异常摘要不再重复扣分标签');
+assert.ok(dash.includes('health-kpi-composition'), '总数卡需显示状态构成条');
+assert.ok(/health-kpi-card\.total\{border-color:var\(--line\)/.test(css), '总数卡需中性配色');
+assert.ok(dash.includes('showZeroAlerts'), '0 值告警需可折叠');
+assert.match(css, /\.health-alert-chip\.is-neutral\{/, '全部异常标签需中性配色');
+assert.match(css, /\.health-anomaly\.breached\.risk-P1\{background:var\(--auth-orange-soft\)/, 'P1 语义色需统一');
+
+// 10. P2：自定义日期 / 重置 / 搜索 / 选中即浮出 / 视图管理 / 所见即所得导出 / 冻结列 / 排序
+assert.ok(dash.includes('function setCustomRange('), '需支持自定义日期筛选');
+assert.ok(dash.includes('function resetFilters('), '需支持一键重置');
+assert.ok(dash.includes('state.search'), '需支持店铺搜索');
+assert.ok(dash.includes('function renderColumnsPopover('), '需支持列配置弹层');
+assert.ok(dash.includes('data-health-saved-default=') && dash.includes('data-health-saved-rename='), '已存视图需支持设为默认与重命名');
+assert.ok(dash.includes('healthSavedViewOptions'), '已存视图需并入视图下拉');
+assert.ok(dash.includes('...metrics.map(col => col.label)'), 'CSV 导出需跟随当前可见列');
+assert.ok(dash.includes('health-sticky-check') && dash.includes('health-sticky-ops'), '表格需冻结首尾列');
+assert.ok(dash.includes('data-health-sort='), '表头需支持排序并显示排序箭头');
+assert.match(css, /position:sticky;z-index:3;background:#fff/, '冻结列需有背景避免穿透');
+assert.ok(app.includes('hs.shopIds.length === 1'), '事件中心跳转需携带大盘店铺上下文');
+
 console.log('shop-health-dashboard-v2: ok');

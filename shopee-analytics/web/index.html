@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="google" content="notranslate">
   <title>电商运营系统</title>
-  <link rel="stylesheet" href="/styles.css?v=20261225-auth-all-close-v7-health-v2">
+  <link rel="stylesheet" href="/styles.css?v=20261225-health-dashboard-v3">
 </head>
 <body>
   <!-- ★ 页面自己带一个版本号，脚本拿来比对自己 ——
@@ -1627,22 +1627,41 @@
             <button type="button" class="auth-chip" data-health-quick-days="14">近14天</button>
             <button type="button" class="auth-chip" data-health-quick-days="30">近30天</button>
           </div>
+          <div class="health-custom-range" id="healthCustomRange">
+            <button type="button" class="auth-chip" id="healthCustomRangeBtn" aria-expanded="false" aria-controls="healthCustomRangePop" title="按起止日期筛选">自定义日期 ▾</button>
+            <div class="health-custom-range-pop hidden" id="healthCustomRangePop">
+              <label>起始日期 <input type="date" id="healthCustomStart"></label>
+              <label>结束日期 <input type="date" id="healthCustomEnd"></label>
+              <button type="button" class="auth-action" id="healthCustomApply">应用筛选</button>
+            </div>
+          </div>
           <select class="auth-select" id="healthViewMode" aria-label="视图切换">
             <option value="shop">店铺概览视图</option>
             <option value="detail">指标明细视图</option>
             <option value="brand">品牌汇总视图</option>
             <option value="country">国家站点汇总视图</option>
+            <optgroup id="healthSavedViewOptions" label="已存视图"></optgroup>
           </select>
-          <select class="auth-select" id="healthBatchAction" aria-label="批量操作">
+          <div class="health-columns" id="healthColumns">
+            <button type="button" class="auth-action" id="healthColumnsBtn" aria-expanded="false" aria-controls="healthColumnsPop" title="选择表格显示的指标列">列配置 ▾</button>
+            <div class="health-columns-pop hidden" id="healthColumnsPop"></div>
+          </div>
+          <div class="health-search-wrap">
+            <input type="search" class="health-search" id="healthSearch" placeholder="搜索店铺 / ID / 品牌" aria-label="搜索店铺 / ID / 品牌">
+            <button type="button" class="health-search-clear hidden" id="healthSearchClear" aria-label="清空搜索">✕</button>
+          </div>
+          <button type="button" class="auth-action" id="healthResetBtn" title="重置所有筛选条件">重置筛选</button>
+          <button type="button" class="auth-action" id="healthSaveViewBtn" title="保存当前筛选条件为快捷视图">保存视图</button>
+          <button type="button" class="auth-help" id="healthCaliberHelpBtn" aria-label="数据口径说明" title="数据口径说明">?</button>
+          <!-- 选中行后直接浮出 #healthBatchBar，保留旧的两步入口以兼容契约但不重复展示 -->
+          <select class="auth-select hidden" id="healthBatchAction" aria-label="批量操作">
             <option value="">批量操作</option>
             <option value="export_abnormal">导出异常店铺清单</option>
             <option value="export_all">导出全量 CSV</option>
             <option value="open_shopee">批量打开 Shopee 店铺后台</option>
             <option value="subscribe_alerts">批量订阅告警</option>
           </select>
-          <button type="button" class="auth-action" id="healthBatchRun">执行</button>
-          <button type="button" class="auth-action" id="healthSaveViewBtn" title="保存当前筛选条件为快捷视图">保存视图</button>
-          <button type="button" class="auth-help" id="healthCaliberHelpBtn" aria-label="数据口径说明" title="数据口径说明">?</button>
+          <button type="button" class="auth-action hidden" id="healthBatchRun">执行</button>
         </div>
         <div class="auth-saved-views health-saved-views" id="healthSavedViews"></div>
         <div class="auth-batch-bar health-batch-bar hidden" id="healthBatchBar">
@@ -2471,11 +2490,11 @@
   <script src="/country-names-v1.js" defer></script>
   <script src="/shop-tag-v1.js" defer></script>
   <script src="/page-size-ui-v1.js" defer></script>
-  <script src="/app.js?v=20261225-health-dashboard-v2" defer></script>
+  <script src="/app.js?v=20261225-health-dashboard-v3" defer></script>
   <script src="/shop-select-ui-v2.js" defer></script>
   <script src="/funnel-ui-v1.js" defer></script>
-  <script src="/shop-health-ui-v1.js?v=20261225-health-dashboard-v2" defer></script>
-  <script src="/shop-health-dashboard-ui-v1.js?v=20261225-health-dashboard-v2" defer></script>
+  <script src="/shop-health-ui-v1.js?v=20261225-health-dashboard-v3" defer></script>
+  <script src="/shop-health-dashboard-ui-v1.js?v=20261225-health-dashboard-v3" defer></script>
   <script src="/shop-content-ui-v1.js?v=20261218-all-fields" defer></script>
   <script src="/product-management-ui-v1.js?v=20261224-product-discounts" defer></script>
   <script src="/fx-ui-v1.js" defer></script>

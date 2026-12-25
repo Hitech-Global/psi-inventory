@@ -3171,10 +3171,12 @@ function erpViewClick(event) {
     return;
   }
 
-  // 健康总览「查看全部事件」→ 弹窗看全部店铺的事件（清掉顶部店铺筛选）。
+  // 健康总览「查看全部事件」→ 弹窗带大盘当前店铺与日期上下文（多选店铺时退回全部）。
   const allEventsBtn = target.closest('[data-health-events-all]');
   if (allEventsBtn) {
-    openHealthEventsModal(null);
+    const hs = typeof window !== 'undefined' ? window.ShopeeHealthDashboard?.getState?.() : null;
+    const shopId = hs && hs.shopIds && hs.shopIds.length === 1 ? hs.shopIds[0] : null;
+    openHealthEventsModal(shopId);
     return;
   }
 

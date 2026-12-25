@@ -5523,6 +5523,15 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
 }
 .health-kpi-card:hover{border-color:var(--auth-orange);box-shadow:0 2px 8px rgba(238,77,45,.08)}
 .health-kpi-card.is-active{border-color:var(--auth-orange);background:var(--auth-orange-soft)}
+/* 总数卡保持中性蓝灰，不与「需关注」橙色告警混淆 */
+.health-kpi-card.total{border-color:var(--line);background:var(--surface-sunk)}
+.health-kpi-card.total:hover{border-color:var(--ink-3);box-shadow:none}
+.health-kpi-card.total.is-active{border-color:var(--ink-3);background:var(--surface-sunk)}
+.health-kpi-composition{display:flex;width:100%;height:5px;border-radius:999px;overflow:hidden;background:var(--line-soft);margin-top:6px}
+.health-kpi-composition i{display:block;height:100%}
+.health-kpi-composition .seg-good{background:var(--auth-green)}
+.health-kpi-composition .seg-watch{background:var(--auth-yellow)}
+.health-kpi-composition .seg-poor{background:var(--auth-red)}
 .health-kpi-top{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%}
 .health-kpi-label{font-size:11.5px;color:var(--ink-3);font-weight:600}
 .health-kpi-delta{font-size:10px;color:var(--ink-3);font-variant-numeric:tabular-nums}
@@ -5568,7 +5577,11 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
 /* 快捷告警标签栏 */
 .health-alert-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:0 14px}
 .health-alert-chip span{font-size:10px;color:var(--ink-3);margin-left:2px}
+.health-alert-chip.is-neutral{background:var(--auth-grey-soft);color:var(--ink-2);border-color:var(--line-soft)}
+.health-alert-chip.is-zero{opacity:.6}
 .health-alert-chip.is-on span{color:var(--auth-orange)}
+.health-alert-more{border:0;background:none;padding:2px 4px;color:var(--ink-3);font-size:11px;cursor:pointer;text-decoration:underline}
+.health-alert-more:hover{color:var(--auth-orange)}
 .health-loading{
   display:flex;align-items:center;gap:8px;margin:0 14px;padding:8px 12px;border-radius:8px;
   background:var(--surface-sunk);color:var(--ink-2);font-size:11.5px;
@@ -5600,7 +5613,7 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
 .health-anomaly{display:inline-block;padding:2px 6px;border-radius:5px;font-size:10.5px;font-weight:650;white-space:nowrap;line-height:1.5}
 .health-anomaly.violation{background:var(--auth-red);color:#fff}
 .health-anomaly.breached.risk-P0{background:var(--auth-red-soft);color:var(--auth-red)}
-.health-anomaly.breached.risk-P1{background:#fff0e6;color:#c25308}
+.health-anomaly.breached.risk-P1{background:var(--auth-orange-soft);color:var(--auth-orange-dark)}
 .health-anomaly.breached.risk-P2{background:var(--auth-yellow-soft);color:var(--auth-yellow)}
 .health-anomaly.warning{background:var(--auth-yellow-soft);color:var(--auth-yellow);font-weight:550}
 .health-anomaly[data-health-jump]{cursor:pointer}
@@ -5623,7 +5636,7 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
 .health-dist .dist-poor{color:var(--auth-red)}
 .health-risk-pill{display:inline-block;padding:2px 7px;border-radius:5px;font-size:10px;font-weight:700;white-space:nowrap}
 .health-risk-pill.p0{background:var(--auth-red-soft);color:var(--auth-red)}
-.health-risk-pill.p1{background:#fff0e6;color:#c25308}
+.health-risk-pill.p1{background:var(--auth-orange-soft);color:var(--auth-orange-dark)}
 .health-risk-pill.p2{background:var(--auth-yellow-soft);color:var(--auth-yellow)}
 .health-metric-tooltip{
   position:fixed;z-index:200;max-width:320px;padding:8px 10px;border-radius:8px;
@@ -5650,4 +5663,67 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
   .health-toolbar{gap:6px}
   .health-toolbar .auth-select{max-width:none;flex:1 1 45%}
   .health-shop-detail-modal{width:96vw;max-height:92vh}
+}
+
+/* ── 大盘 v3：列配置 / 自定义日期 / 搜索 / 冻结列 / 排序 / 选中即浮出批量条 ── */
+.health-custom-range,.health-columns{position:relative}
+.health-custom-range-pop,.health-columns-pop{
+  position:absolute;top:calc(100% + 4px);left:0;z-index:35;min-width:220px;
+  padding:8px;border:1px solid var(--line);border-radius:9px;background:#fff;box-shadow:0 8px 24px rgba(0,0,0,.12);
+}
+.health-custom-range-pop{display:flex;flex-direction:column;gap:6px;min-width:230px}
+.health-custom-range-pop label{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--ink-2)}
+.health-custom-range-pop input{flex:1;min-width:0;height:28px;padding:0 6px;border:1px solid var(--line);border-radius:6px;font:inherit;font-size:11px;color:var(--ink)}
+.health-columns-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 4px 5px;border-bottom:1px solid var(--line-soft);margin-bottom:4px;font-size:11px;color:var(--ink-2)}
+.auth-chip.is-on{background:var(--auth-orange-soft);border-color:var(--auth-orange);color:var(--auth-orange-dark)}
+.health-search-wrap{position:relative;display:flex;align-items:center;flex:1 1 170px;min-width:150px;max-width:240px}
+.health-search{width:100%;height:28px;padding:0 24px 0 9px;border:1px solid var(--line);border-radius:7px;background:#fff;font:inherit;font-size:11.5px;color:var(--ink)}
+.health-search::placeholder{color:var(--ink-3)}
+.health-search-clear{position:absolute;right:4px;border:0;background:none;color:var(--ink-3);font-size:11px;cursor:pointer;padding:2px 4px}
+.health-search-clear:hover{color:var(--auth-orange)}
+.auth-saved-item.is-default{box-shadow:inset 0 0 0 1px var(--auth-orange)}
+.auth-saved-star,.auth-saved-rename{border:0;background:none;color:var(--ink-3);font-size:10px;cursor:pointer;padding:0 2px}
+.auth-saved-star:hover,.auth-saved-rename:hover,.auth-saved-star.is-on{color:var(--auth-orange)}
+/* 选中即浮出的批量操作条 */
+#healthPanel.auth-console .health-batch-bar{
+  position:sticky;bottom:8px;z-index:25;margin:0 14px;padding:8px 12px;
+  border:1px solid var(--auth-orange);border-radius:9px;background:#fff;
+  box-shadow:0 8px 24px rgba(0,0,0,.12);
+}
+.health-anomaly-more{border:1px solid var(--line);background:var(--surface-sunk);color:var(--ink-2);border-radius:5px;padding:1px 5px;font-size:10px;font-weight:600;cursor:pointer}
+.health-anomaly-more:hover{border-color:var(--auth-orange);color:var(--auth-orange-dark)}
+/* 排序表头 */
+.health-sortable{padding:0!important}
+.health-sort-btn{display:inline-flex;align-items:center;gap:2px;width:100%;border:0;background:none;padding:8px 10px;font:inherit;font-size:11px;color:inherit;cursor:pointer;white-space:nowrap}
+.health-sort-btn:hover{color:var(--auth-orange)}
+.health-sortable.is-sorted .health-sort-btn{color:var(--ink);font-weight:700}
+.health-sort-arrow{font-style:normal;font-size:9px;color:var(--ink-3)}
+.health-sort-arrow.is-on{color:var(--auth-orange)}
+/* 冻结左侧选择框 / 国家 / 店铺与右侧操作列，横向滚动不丢店铺身份 */
+.health-dashboard-table thead th.health-sticky-check,
+.health-dashboard-table tbody td.health-sticky-check{left:0;width:30px;min-width:30px;max-width:30px}
+.health-dashboard-table thead th.health-sticky-country,
+.health-dashboard-table tbody td.health-sticky-country{left:30px;width:104px;min-width:104px;max-width:104px}
+.health-dashboard-table thead th.health-sticky-shop,
+.health-dashboard-table tbody th.health-sticky-shop{left:134px;width:212px;min-width:212px;max-width:212px;text-align:left}
+.health-dashboard-table thead th.health-sticky-ops,
+.health-dashboard-table tbody td.health-sticky-ops{right:0;width:104px;min-width:104px;max-width:104px;text-align:center;box-shadow:-4px 0 8px -6px rgba(0,0,0,.18)}
+.health-dashboard-table .health-sticky-check,
+.health-dashboard-table .health-sticky-country,
+.health-dashboard-table .health-sticky-shop,
+.health-dashboard-table .health-sticky-ops{position:sticky;z-index:3;background:#fff}
+.health-dashboard-table thead th.health-sticky-check,
+.health-dashboard-table thead th.health-sticky-country,
+.health-dashboard-table thead th.health-sticky-shop,
+.health-dashboard-table thead th.health-sticky-ops{z-index:5;background:var(--surface-sunk)}
+.health-dashboard-table tbody tr:hover .health-sticky-check,
+.health-dashboard-table tbody tr:hover .health-sticky-country,
+.health-dashboard-table tbody tr:hover .health-sticky-shop,
+.health-dashboard-table tbody tr:hover .health-sticky-ops{background:#f8fbff}
+.health-dashboard-table .health-shop-id{font-size:9.5px;color:var(--ink-3);line-height:1.35}
+.health-dashboard-table .health-anomaly-cell{min-width:200px;max-width:270px}
+.health-dashboard-table .health-anomaly-tags{flex-wrap:nowrap;overflow:hidden}
+@media(max-width:720px){
+  .health-search-wrap{max-width:none;flex:1 1 100%}
+  .health-dashboard-table .health-sticky-shop{left:134px;width:170px;min-width:170px;max-width:170px}
 }

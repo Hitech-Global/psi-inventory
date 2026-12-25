@@ -5747,6 +5747,29 @@
   EXACT_ES.set("没有匹配的明细", "Ningún elemento coincide");
   EXACT_ES.set("重试", "Reintentar");
 
+  // ★ 店铺健康监控大盘 v3：列配置 / 自定义日期 / 搜索 / 视图管理
+  [
+    ['自定义日期 ▾', 'Datas Personalizadas ▾', 'Fechas Personalizadas ▾'],
+    ['列配置 ▾', 'Colunas ▾', 'Columnas ▾'],
+    ['起始日期', 'Data Inicial', 'Fecha de Inicio'],
+    ['结束日期', 'Data Final', 'Fecha de Fin'],
+    ['应用筛选', 'Aplicar Filtros', 'Aplicar Filtros'],
+    ['重置筛选', 'Redefinir Filtros', 'Restablecer Filtros'],
+    ['搜索店铺 / ID / 品牌', 'Buscar loja / ID / marca', 'Buscar tienda / ID / marca'],
+    ['选择要显示的指标列', 'Escolher colunas de métricas', 'Elegir columnas de métricas'],
+    ['恢复默认', 'Restaurar Padrão', 'Restaurar Predeterminado'],
+    ['违规扣分', 'Pontos de Infração', 'Puntos de Infracción'],
+    ['状态构成', 'Composição do Status', 'Composición del Estado'],
+    ['设为默认视图', 'Definir como Vista Padrão', 'Establecer como Vista Predeterminada'],
+    ['重命名视图', 'Renomear Vista', 'Renombrar Vista'],
+    ['已重置健康大盘筛选', 'Filtros do painel de saúde redefinidos', 'Filtros del panel de salud restablecidos'],
+    ['已恢复默认指标列', 'Colunas de métricas padrão restauradas', 'Columnas de métricas predeterminadas restauradas'],
+    ['收起 0 告警', 'Ocultar 0 alertas', 'Ocultar 0 alertas'],
+    ['更多 0 告警', 'Mais 0 alertas', 'Más 0 alertas'],
+    ['0 条表示平台未返回明细，不是问题不存在', '0 registros significa que a plataforma não retornou detalhes, não que não haja problema', '0 registros significa que la plataforma no devolvió detalles, no que no exista un problema'],
+    ['对比基准：平台返回的上期指标值（与当前筛选同口径的上一周期）', 'Base de comparação: valores do período anterior retornados pela plataforma com o mesmo filtro', 'Base de comparación: valores del período anterior devueltos por la plataforma con el mismo filtro'],
+  ].forEach(([zh, pt, es]) => { EXACT_PT.set(zh, pt); EXACT_ES.set(zh, es); });
+
   // 组合拆分会把「；。：」等分隔符从片段尾部剥离；为词典里带尾标点的键建立去尾标点别名。
   const TRAIL_PUNCT = /[；。：，;.,:]\s*$/;
   function addPunctuationAliases(map) {
