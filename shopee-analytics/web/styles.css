@@ -1072,6 +1072,15 @@ tbody td{font-weight:400}
 .shopee-erp-overview .apps-head{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;margin-bottom:10px}
 .shopee-erp-overview .apps-head h3{margin:0;font-size:14px;color:var(--ink)}
 .shopee-erp-overview .apps-head p{margin:0;font-size:11.5px;line-height:1.5;color:var(--ink-3)}
+/* 平台接入弹窗只有 ~836px 内容宽，能力表（7 列）与各店表（15 列）不能用
+   固定均分列宽，否则长接口名 / 店名直接压到相邻列；改为内容宽 + 容器内横向滚动。 */
+.shopee-erp-overview .apps-table-wrap{overflow:auto;max-height:520px;border:1px solid var(--line)}
+.shopee-erp-overview .apps-table{table-layout:auto;min-width:1080px}
+.shopee-erp-overview #erpShopTable{min-width:1680px}
+.shopee-erp-overview .apps-table th,
+.shopee-erp-overview .apps-table td{white-space:normal!important;overflow-wrap:anywhere;line-height:1.45}
+.shopee-erp-overview .apps-table code{overflow-wrap:anywhere;word-break:break-word}
+.shopee-erp-overview .apps-table .apps-app small{overflow-wrap:anywhere}
 .shopee-erp-overview .erp-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0;align-items:stretch}
 .shopee-erp-overview .erp-summary .kpi{min-width:0;display:flex;flex-direction:column}
 .shopee-erp-overview .erp-summary .kpi .value{font-size:22px;line-height:1.2}

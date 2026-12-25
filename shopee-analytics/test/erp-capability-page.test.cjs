@@ -75,6 +75,8 @@ test('ERP 页按页签分组且概览卡横排，能力项跳转自动切页签'
   assert(!html.includes('id="erpSummary" class="kpi-grid health-summary"'), '概览卡不可再误用 health-summary 竖排样式');
   assert.match(connections, /id="erpSummary" class="kpi-grid erp-summary"/, '概览卡已迁入平台接入 Shopee 子页签');
   assert.match(css, /\.shopee-erp-overview \.erp-summary\{display:grid;grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/, '迁入后的概览卡仍应四列横排');
+  assert.match(css, /\.shopee-erp-overview \.apps-table\{table-layout:auto;min-width:1080px\}/, '迁入后的能力表需内容宽 + 横向滚动，避免固定列宽挤压');
+  assert.match(css, /\.shopee-erp-overview #erpShopTable\{min-width:1680px\}/, '各店现在有的数有 15 列，需更宽的最小宽度');
   assert.match(app, /function setErpTab\(tab\)/, '需要页签切换函数');
   assert.match(app, /const ERP_PANEL_TAB = \{/, '需要面板到页签的映射');
   assert.match(app, /if \(tab && tab !== currentErpTab\) setErpTab\(tab\);/, '能力项跳转要先切页签再滚动');

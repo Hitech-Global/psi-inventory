@@ -1378,7 +1378,7 @@ const TEXT = {
                 <p>每一项对应 Shopee 的一个接口。「已拿到」是实际落库的量（累计），「最近」是最后一条数据的日期 —— 两栏之间差得多，说明该补的是同步。点能力名可跳到对应明细。</p>
               </div>
               <div class="apps-table-wrap">
-                <table class="apps-table">
+                <table class="apps-table" id="erpCapabilityTable">
                   <thead>
                     <tr>
                       <th scope="col">能力</th>
@@ -1401,7 +1401,7 @@ const TEXT = {
                 <p>每家店最新一天的值，以及它是哪一天的 —— 停更的店一眼看得出。退货 / 券 / 折扣 / 事件按顶部日期区间统计；未接入 ERP 的店这些列显示「—」。</p>
               </div>
               <div class="apps-table-wrap">
-                <table class="apps-table">
+                <table class="apps-table" id="erpShopTable">
                   <!-- ★ 表头由脚本按「这些店接了哪些应用」生成 ——
                        营业额与访客归 Marketing 类，评分与退货归 ERP System 类，
                        两类授权分开接。没有那个应用的栏不出现，
