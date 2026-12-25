@@ -77,25 +77,69 @@ const DETAIL_METRIC_IDS = Object.freeze(new Set([
 const DETAIL_PAGE_SIZE = 100;
 const DETAIL_MAX_PAGES = 10;
 
+/**
+ * ★ 平台给不同指标（甚至同一指标的不同渠道）返回的字段名并不统一：
+ *   SPX 快速交接 fhr_order_list 用 confirm_time / arrange_pick_up_time /
+ *   handover_deadline / first_mile_tracking_no 等，而旧版用 actual_pick_up_time。
+ *   以前只认固定几个字段，一个都没命中就 JSON.stringify(row).slice(0, 500)，
+ *   于是「原因」列出现几百字符的裸 JSON。这里把已知字段都写成中文短语，
+ *   对未知字段也只输出有限摘要，绝不再把原始 JSON 直接展示给读者。
+ */
+const METRIC_TIME_FIELDS = [
+  ['paid_time', '支付'], ['confirm_time', '确认'],
+  ['shipping_deadline', '应发'], ['actual_shipping_time', '实发'],
+  ['arrange_pick_up_time', '计划揽收'], ['actual_pick_up_time', '揽收'],
+  ['handover_deadline', '交接截止'], ['last_handover_due_date', '上次交接截止'],
+  ['estimated_delivery_date', '预计送达'], ['real_delivery_time', '送达'],
+];
+
+const METRIC_TEXT_FIELDS = [
+  ['diagnosis_scenario', '诊断场景'], ['last_fail_pick_up_reason', '揽收失败原因'],
+  ['shipping_channel', '渠道'], ['first_mile_tracking_no', '首程运单'],
+  ['first_mile_type', '首程类型'], ['parcel_display_id', '包裹'],
+  ['non_fulfillment_type', '类型'], ['cancellation_type', '类型'],
+  ['current_status', '状态'], ['current_spx_status', 'SPX 状态'],
+  ['detailed_reason', '原因'], ['detailed_reason_code', '原因码'],
+  ['issue_type', '问题类型'], ['severity', '严重程度'],
+  ['item_id', '商品'],
+];
+
+// 订单号有专用列；包裹内部 ID 与商品名不帮助定位原因，避免重复占用原因列。
+const METRIC_IGNORED_FIELDS = new Set(['order_sn', 'parcel_id', 'item_name', 'name']);
+const METRIC_FALLBACK_LABELS = { item_id: '商品', parcel_display_id: '包裹' };
+const METRIC_DETAIL_MAX = 260;
+
 function describeMetricRow(row) {
+  if (!row || typeof row !== 'object') return null;
   const bits = [];
   if (row.late_by_days !== undefined && row.late_by_days !== null) bits.push(`迟发 ${row.late_by_days} 天`);
-  for (const [field, label] of [
-    ['shipping_deadline', '应发'], ['actual_shipping_time', '实发'],
-    ['paid_time', '支付'], ['estimated_delivery_date', '预计送达'],
-    ['actual_pick_up_time', '揽收'], ['real_delivery_time', '送达'],
-  ]) {
+  if (row.preparation_days !== undefined && row.preparation_days !== null) bits.push(`备货 ${Number(row.preparation_days).toFixed(2)} 天`);
+  for (const [field, label] of METRIC_TIME_FIELDS) {
     const at = formatTimestamp(row[field]);
     if (at) bits.push(`${label} ${at}`);
   }
-  if (row.preparation_days !== undefined && row.preparation_days !== null) bits.push(`备货 ${Number(row.preparation_days).toFixed(2)} 天`);
-  if (row.non_fulfillment_type !== undefined && row.non_fulfillment_type !== null) bits.push(`类型 ${row.non_fulfillment_type}`);
-  if (row.cancellation_type !== undefined && row.cancellation_type !== null) bits.push(`类型 ${row.cancellation_type}`);
-  if (row.current_status !== undefined && row.current_status !== null) bits.push(`状态 ${row.current_status}`);
-  if (row.current_spx_status !== undefined && row.current_spx_status !== null) bits.push(`SPX 状态 ${row.current_spx_status}`);
-  if (row.item_id !== undefined && row.item_id !== null) bits.push(`商品 ${row.item_id}`);
-  if (bits.length) return bits.join(' · ');
-  return JSON.stringify(row).slice(0, 500);
+  for (const [field, label] of METRIC_TEXT_FIELDS) {
+    const value = text(row[field]);
+    if (value) bits.push(`${label} ${value}`);
+  }
+  const known = new Set([
+    ...METRIC_TIME_FIELDS.map(([field]) => field),
+    ...METRIC_TEXT_FIELDS.map(([field]) => field),
+    ...METRIC_IGNORED_FIELDS,
+    'late_by_days', 'preparation_days',
+  ]);
+  let extra = 0;
+  for (const [field, value] of Object.entries(row)) {
+    if (known.has(field) || extra >= 4) continue;
+    if (value === null || value === undefined || typeof value === 'object') continue;
+    const shown = text(value);
+    if (!shown) continue;
+    bits.push(`${METRIC_FALLBACK_LABELS[field] || field.replace(/_/g, ' ')} ${shown}`);
+    extra += 1;
+  }
+  if (!bits.length) return null;
+  const joined = bits.join(' · ');
+  return joined.length > METRIC_DETAIL_MAX ? `${joined.slice(0, METRIC_DETAIL_MAX - 1)}…` : joined;
 }
 
 /**
@@ -400,6 +444,7 @@ module.exports = {
   normalizePunishments,
   normalizeListingsWithIssues,
   normalizeLateOrders,
+  describeMetricRow,
   formatTimestamp,
   SOURCE_LISTS,
   DETAIL_METRIC_IDS,

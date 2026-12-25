@@ -4461,6 +4461,9 @@ body[data-density="comfortable"] .view-section .panel{margin-bottom:14px}
 /* 原因列的小字可能很长（揽收/备货时间），不换行会溢出盖到订单号列 */
 .health-events-modal-table .erp-cell-stack{min-width:0;gap:3px}
 .health-events-modal-table .erp-cell-stack>small{white-space:normal;line-height:1.4;max-width:260px;overflow-wrap:anywhere}
+.erp-event-reason{display:block;max-width:260px;white-space:normal;overflow-wrap:anywhere;line-height:1.45}
+.erp-event-reason.is-clamped{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.erp-event-reason-toggle{margin-top:2px;padding:0;border:0;background:none;color:#3538cd;font-size:11px;cursor:pointer;text-decoration:underline}
 .health-events-modal .erp-pager{margin:0;padding:12px 18px 16px;border-top:0;flex:0 0 auto}
 @media(max-width:680px){.health-events-modal{width:100%;max-height:calc(100vh - 24px)}.health-events-modal-toolbar{padding:0 12px 10px}.health-events-modal-table{margin:0 12px}.health-events-modal .erp-pager{padding:10px 12px 14px}}
 

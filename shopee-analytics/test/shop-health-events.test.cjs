@@ -133,3 +133,39 @@ test('the late orders are kept with the times they were meant for', () => {
   assert.equal(events[0].orderSn, 'L1');
   assert.ok(events[0].detail.includes('计划'), 'the detail must say what was planned');
 });
+
+test('SPX handover rows are described in words instead of raw JSON', () => {
+  const { events } = normalizeMetricSource({
+    fhr_order_list: [{
+      parcel_display_id: 'SPXM Y06328867281B', parcel_id: '61014948486250000',
+      order_sn: '26112451D2Y9', confirm_time: 1795551707,
+      handover_deadline: 1795579199, arrange_pick_up_time: 1795507595,
+      diagnosis_scenario: null, last_handover_due_date: 1795579199,
+      last_fail_pick_up_reason: '', shipping_channel: 'SPX Express',
+      first_mile_tracking_no: 'SPXMY06328867271B', first_mile_type: 'Drop Up',
+    }],
+    total_count: 1,
+  }, 'sameDayHandoverRate');
+  const detail = events[0].detail;
+  assert.ok(detail.includes('计划揽收 2026-11-24 08:06'), 'planned pickup must be readable');
+  assert.ok(detail.includes('交接截止 2026-11-25 03:59'), 'handover deadline must be readable');
+  assert.ok(detail.includes('渠道 SPX Express'), 'shipping channel must be readable');
+  assert.ok(detail.includes('首程运单 SPXMY06328867271B'), 'first mile tracking must be readable');
+  assert.ok(detail.includes('包裹 SPXM Y06328867281B'), 'parcel display id must be readable');
+  assert.ok(!detail.includes('"') && !detail.includes('{'), 'raw JSON must never reach the reason column');
+  assert.ok(detail.length <= 260, 'the detail must stay short enough for a table cell');
+});
+
+test('unknown metric row fields stay a bounded summary, never a JSON dump', () => {
+  const { events } = normalizeMetricSource({
+    apt_order_list: [{
+      order_sn: 'A1', some_new_field: 'value', another_new_field: 42,
+      third_new_field: 'x', fourth_new_field: 'y', fifth_new_field: 'z',
+    }],
+    total_count: 1,
+  }, 'preparationTime');
+  const detail = events[0].detail;
+  assert.ok(detail && !detail.includes('"') && !detail.includes('{'), 'no raw JSON');
+  assert.ok(detail.includes('some new field value'), 'unknown fields must still be summarized');
+  assert.ok(!detail.includes('fifth new field'), 'only a bounded number of unknown fields are shown');
+});

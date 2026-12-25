@@ -1685,6 +1685,19 @@ async function refreshHealthView() {
   }
 }
 
+/** 事件原因列的长文本默认折叠 3 行，可展开/收起，全文也可悬浮查看。 */
+function toggleErpEventReason(target) {
+  const btn = target && typeof target.closest === 'function'
+    ? target.closest('[data-erp-event-reason-toggle]') : null;
+  if (!btn) return false;
+  const detail = btn.closest('td')?.querySelector('[data-erp-event-reason="1"]');
+  const expanded = btn.getAttribute('aria-expanded') === 'true';
+  btn.setAttribute('aria-expanded', String(!expanded));
+  btn.textContent = expanded ? '展开' : '收起';
+  detail?.classList.toggle('is-clamped', expanded);
+  return true;
+}
+
 /** 事件表的店铺上下文（店名 / 国家 / 时区）—— 健康页取自 /shop-health 的 rows。 */
 function healthEventShops() {
   if (lastHealthData && Array.isArray(lastHealthData.rows) && lastHealthData.rows.length) return lastHealthData.rows;
@@ -2692,15 +2705,21 @@ function renderErpEvents(data) {
 function erpEventRowHtml(event, ctx, showShop = true) {
   const cells = [];
   if (showShop) cells.push(`<td>${escapeHtml(ctx.name(event.shopId))}</td>`);
+  const reason = [];
+  if (event.reasonCode) reason.push(`<span>原因码 ${escapeHtml(event.reasonCode)}</span>`);
+  if (event.detail) {
+    const detail = String(event.detail);
+    const long = detail.length > 60;
+    reason.push(`<small class="erp-event-reason${long ? ' is-clamped' : ''}" title="${escapeHtml(detail)}"${long ? ' data-erp-event-reason="1"' : ''}>${escapeHtml(detail)}</small>`);
+    if (long) reason.push('<button type="button" class="erp-event-reason-toggle" data-erp-event-reason-toggle="1" aria-expanded="false">展开</button>');
+  }
   cells.push(
     `<td>${escapeHtml(String(event.eventDate || '').slice(0, 10))}</td>`,
     `<td>${escapeHtml(ERP_EVENT_LABELS[event.kind] || event.kind)}</td>`,
     `<td>${event.title
       ? `<span class="erp-cell-stack"><span>${escapeHtml(event.metricKey || '—')}</span><small>${escapeHtml(event.title)}</small></span>`
       : escapeHtml(event.metricKey || '—')}</td>`,
-    `<td>${event.reasonCode || event.detail
-      ? `<span class="erp-cell-stack">${event.reasonCode ? `<span>原因码 ${escapeHtml(event.reasonCode)}</span>` : ''}${event.detail ? `<small>${escapeHtml(event.detail)}</small>` : ''}</span>`
-      : '—'}</td>`,
+    `<td>${reason.length ? `<span class="erp-cell-stack">${reason.join('')}</span>` : '—'}</td>`,
     `<td>${event.itemId
       ? productCellHtml(event, escapeHtml(event.orderSn || `#${event.itemId}`))
       : escapeHtml(event.orderSn || '—')}</td>`,
@@ -2944,6 +2963,7 @@ function bindHealthEventsModal() {
   const closeBtn = document.querySelector('#closeHealthEventsModalBtn');
   if (closeBtn) closeBtn.onclick = () => closeHealthEventsModal();
   modal.addEventListener('click', event => {
+    if (toggleErpEventReason(event.target)) { event.stopPropagation(); return; }
     if (event.target === modal) closeHealthEventsModal();
   });
   const search = document.querySelector('#healthEventsModalSearch');
@@ -3167,6 +3187,7 @@ function erpScrollToPanel(panelId) {
 function erpViewClick(event) {
   const target = event.target;
   if (!target || typeof target.closest !== 'function') return;
+  if (toggleErpEventReason(target)) return;
 
   // ERP 页签切换（优惠券 / 商品折扣）。
   const erpTabBtn = target.closest('[data-erp-tab]');
