@@ -85,6 +85,8 @@
         <option value="id" data-lang="id">Bahasa Indonesia</option>
         <option value="th" data-lang="th">ไทย</option>
         <option value="vi" data-lang="vi">Tiếng Việt</option>
+
+        <option value="ja" data-lang="ja">日本語</option>
         <option value="pt" data-lang="pt">Português</option>
         <option value="es" data-lang="es">Español</option>
       </select>
@@ -195,8 +197,8 @@
     'use strict';
     (() => {
       const STORAGE_KEY = 'shopee-analytics-locale';
-      const SUPPORTED = new Set(['zh', 'en', 'id', 'th', 'vi', 'pt', 'es']);
-      const HTML_LANG = { zh: 'zh-CN', en: 'en', id: 'id', th: 'th', vi: 'vi', pt: 'pt', es: 'es' };
+      const SUPPORTED = new Set(['zh', 'en', 'id', 'th', 'vi', 'ja', 'pt', 'es']);
+      const HTML_LANG = { zh: 'zh-CN', en: 'en', id: 'id', th: 'th', vi: 'vi', ja: 'ja', pt: 'pt', es: 'es' };
       const requested = localStorage.getItem(STORAGE_KEY);
       let locale = SUPPORTED.has(requested) ? requested : 'zh';
 
