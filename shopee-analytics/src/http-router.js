@@ -3321,6 +3321,108 @@ function createShopeeAnalyticsRouter({
     } catch (error) { next(error); }
   });
 
+  /** 产品管理工作台：SKU 粒度列表 + 店铺汇总 + 风险诊断，共享全局筛选。 */
+  router.get('/product-management/workspace', async (req, res, next) => {
+    try {
+      const shops = await queryRepository.listShops({ activeOnly: false });
+      const filtered = shops.filter(row => {
+        if (req.query.country && row.countryCode !== req.query.country) return false;
+        if (req.query.brand && row.brandCode !== req.query.brand) return false;
+        if (req.query.shop_id && Number(row.shopId) !== Number(req.query.shop_id)) return false;
+        return true;
+      });
+      const visible = !req.auth || !req.auth.enabled || req.auth.role === ROLE_SUPER_ADMIN
+        ? new Set(filtered.map(row => row.shopId)) : new Set(req.auth.shopIds);
+      const allowedShops = filtered.filter(row => visible.has(row.shopId));
+      const allowed = allowedShops.map(row => row.shopId);
+      const repo = productManagementRepository || (db ? new ProductManagementRepository({ pool: db }) : null);
+      if (!repo) throw scopeError('PRODUCT_MANAGEMENT_UNAVAILABLE', 'Product management registry is unavailable', 503);
+      const thresholds = {
+        staleDays: req.query.stale_days, stagnantDays: req.query.stagnant_days, priceRatio: req.query.price_ratio,
+        lowRating: req.query.low_rating, lowRoas: req.query.low_roas, noAdsDays: req.query.no_ads_days,
+      };
+      const [data, summaries] = await Promise.all([
+        repo.listWorkspace({
+          shopIds: allowed, status: req.query.status, query: req.query.q || req.query.query,
+          categoryId: req.query.category_id, quick: req.query.quick,
+          sortBy: req.query.sort_by, sortDir: req.query.sort_dir,
+          page: req.query.page, pageSize: req.query.page_size,
+          startDate: req.query.start_date, endDate: req.query.end_date, thresholds,
+        }),
+        repo.shopSummaries({ shopIds: allowed }),
+      ]);
+      const summaryByShop = new Map(summaries.map(row => [Number(row.shopId), row]));
+      const riskByShop = new Map();
+      for (const risk of data.risks || []) {
+        const key = Number(risk.shopId);
+        if (!riskByShop.has(key)) riskByShop.set(key, { outOfStock: 0, stagnant: 0, high: 0, total: 0 });
+        const bucket = riskByShop.get(key);
+        bucket.total += 1;
+        if (risk.code === 'OUT_OF_STOCK') bucket.outOfStock += 1;
+        if (risk.code === 'STAGNANT') bucket.stagnant += 1;
+        if (risk.severity === 'P0') bucket.high += 1;
+      }
+      const appByShop = new Map();
+      for (const shop of allowedShops) {
+        let status = null;
+        if (appOAuthService) {
+          try { status = await appOAuthService.status({ role: 'PRODUCT', shopId: shop.shopId }); }
+          catch (error) { status = { tokenPresent: false, tokenRefreshError: String(error.message || error) }; }
+        }
+        appByShop.set(Number(shop.shopId), status);
+      }
+      const shopRows = allowedShops.map(shop => {
+        const summary = summaryByShop.get(Number(shop.shopId)) || {};
+        const app = appByShop.get(Number(shop.shopId));
+        const ageDays = summary.lastSyncedAt ? Math.floor((Date.now() - Date.parse(summary.lastSyncedAt)) / 86400000) : null;
+        const syncStatus = app && app.tokenRefreshError ? 'auth_invalid' : (ageDays !== null && ageDays >= Number(data.thresholds.staleDays)) ? 'delayed' : 'normal';
+        return {
+          shopId: shop.shopId, displayName: shop.displayName,
+          countryCode: shop.countryCode, countryName: countryName(shop.countryCode, shop.countryName),
+          brandCode: shop.brandCode, brandName: shop.brandName, currency: shop.currency || null,
+          summary, productApp: app, syncStatus,
+          risks: riskByShop.get(Number(shop.shopId)) || { outOfStock: 0, stagnant: 0, high: 0, total: 0 },
+        };
+      });
+      const currencyByShop = new Map(allowedShops.map(row => [Number(row.shopId), row.currency || '']));
+      res.json({
+        ...data,
+        rows: (data.rows || []).map(row => ({ ...row, currency: currencyByShop.get(Number(row.shopId)) || '' })),
+        shops: shopRows,
+        categories: data.categories,
+        summary: { ...data.summary, shopCount: shopRows.length, authorizedShopCount: shopRows.filter(row => row.productApp && row.productApp.tokenPresent && !row.productApp.tokenRefreshError).length },
+      });
+    } catch (error) { next(error); }
+  });
+
+  /** 保存 SKU 成本；只有超级管理员可写，权限口径与商品列表一致。 */
+  router.post('/product-management/costs', express.json({ limit: '256kb' }), async (req, res, next) => {
+    try {
+      if (req.auth?.enabled && req.auth.role !== ROLE_SUPER_ADMIN) throw scopeError('SUPER_ADMIN_REQUIRED', '只有超级管理员可以维护商品成本。', 403);
+      const rows = Array.isArray(req.body && req.body.rows) ? req.body.rows.slice(0, 500) : [];
+      if (!rows.length) throw scopeError('COST_ROWS_REQUIRED', '至少提供一条 SKU 成本。', 400);
+      const shops = await queryRepository.listShops({ activeOnly: false });
+      const shopMap = new Map(shops.map(row => [Number(row.shopId), row]));
+      for (const row of rows) {
+        const shopId = Number(row.shopId); const itemId = Number(row.itemId); const modelId = Number(row.modelId || 0);
+        if (!Number.isSafeInteger(shopId) || !Number.isSafeInteger(itemId) || !shopMap.has(shopId)) throw scopeError('INVALID_COST_ROW', '商品或店铺无效。', 400);
+        assertShopAccess(req, shopId);
+        if (row.costPrice !== null && row.costPrice !== undefined && row.costPrice !== '' && (!Number.isFinite(Number(row.costPrice)) || Number(row.costPrice) < 0)) throw scopeError('INVALID_COST_PRICE', '成本必须是非负数字。', 400);
+        if (!Number.isSafeInteger(modelId) || modelId < 0) throw scopeError('INVALID_COST_MODEL', '规格 ID 无效。', 400);
+      }
+      await db.query(
+        `INSERT INTO shopee_product_costs (shop_id,item_id,model_id,cost_price,currency,updated_at)
+         SELECT (x->>'shopId')::bigint,(x->>'itemId')::bigint,COALESCE(NULLIF(x->>'modelId','')::bigint,0),
+                NULLIF(x->>'costPrice','')::numeric,x->>'currency',now()
+           FROM jsonb_array_elements($1::jsonb) x
+         ON CONFLICT (shop_id,item_id,model_id) DO UPDATE
+           SET cost_price=EXCLUDED.cost_price,currency=EXCLUDED.currency,updated_at=now()`,
+        [JSON.stringify(rows.map(row => ({ ...row, currency: shopMap.get(Number(row.shopId)).currency || null })))],
+      );
+      res.json({ ok: true, updated: rows.length });
+    } catch (error) { next(error); }
+  });
+
   /**
    * 产品管理：这家店有哪些商品、上没上架、价格与库存是多少。
    *
@@ -3359,6 +3461,8 @@ function createShopeeAnalyticsRouter({
           sortDir: req.query.sort_dir,
           limit,
           offset,
+          startDate: req.query.start_date,
+          endDate: req.query.end_date,
         }),
         repo.shopSummaries({ shopIds: allowed }),
         repo.listCategories({ shopIds: allowed, limit: 50 }),
@@ -3476,6 +3580,8 @@ function createShopeeAnalyticsRouter({
         limit: EXPORT_CAP,
         offset: 0,
         maxLimit: EXPORT_CAP,
+        startDate: req.query.start_date,
+        endDate: req.query.end_date,
       });
       const total = await repo.listItems({
         shopIds: allowed,
@@ -3523,6 +3629,9 @@ function createShopeeAnalyticsRouter({
         discountState: req.query.discount_state,
         limit,
         offset,
+        maxLimit: 5000,
+        startDate: req.query.start_date,
+        endDate: req.query.end_date,
       });
       res.json({
         ...data,

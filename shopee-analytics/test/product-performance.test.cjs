@@ -521,22 +521,14 @@ test('三次排查补齐：规格原价划线 / 联盟开放推广表现 / 联�
   assert.match(ui, /d\.itemName/, '折扣展示活动商品名');
 });
 
-test('列表列宽：14 列逐列定宽且富文本指标单元格在列内换行（不重叠）', () => {
-  // 列顺序：国家/店铺/图片/商品/SKU/状态/类目/价格/库存/经营指标/流量访问/广告/评价/更新时间
-  const widths = [92, 112, 46, 236, 44, 74, 112, 134, 86, 228, 132, 210, 98, 86];
-  for (let i = 0; i < widths.length; i += 1) {
-    const n = i + 1;
-    const re = new RegExp(`th:nth-child\\(${n}\\)[\\s\\S]{0,140}?width:${widths[i]}px`);
-    assert.match(styles, re, `第 ${n} 列宽度应为 ${widths[i]}px`);
-  }
-  // 表格总宽 ≥ 各列之和（固定布局下防止列被压缩导致文字溢出到相邻列）
-  const minWidth = Number((styles.match(/#productsHead\)\{table-layout:fixed;min-width:(\d+)px\}/) || [])[1] || 0);
-  const sum = widths.reduce((a, b) => a + b, 0);
-  assert.ok(minWidth >= sum, `表总宽 ${minWidth}px 应不小于列宽之和 ${sum}px`);
-  // 富文本单元格允许换行，不再 white-space:nowrap 溢出
-  const perfRule = (styles.match(/\.perf-cell\{[^}]*\}/) || [''])[0];
-  assert.ok(perfRule && !/white-space:nowrap/.test(perfRule), '.perf-cell 不能 nowrap');
-  assert.match(perfRule, /white-space:normal/, '.perf-cell 应允许换行');
-  assert.match(perfRule, /word-break:break-word/, '.perf-cell 长 token 需断词');
-  assert.match(styles, /\.perf-cell>\*\{max-width:100%\}/, '单元格内每行限制在列宽内');
+test('工作台列表：自适应列宽、sticky 表头与富文本指标不重叠', () => {
+  const workspaceUi = read('web/product-management-workspace-v1.js');
+  assert.match(styles, /#view-products \.content-table:has\(#productsHead\)\{table-layout:auto;min-width:1700px\}/);
+  assert.match(styles, /\.pm-table-wrap\{[^}]*overflow:auto/);
+  assert.match(styles, /\.pm-table thead th\{[^}]*position:sticky;top:0/);
+  assert.match(workspaceUi, /metric\('销量'/);
+  assert.match(workspaceUi, /metric\('销售额'/);
+  assert.match(workspaceUi, /metric\('ROAS'/);
+  assert.match(workspaceUi, /data-tip=/);
+  assert.match(workspaceUi, /data-preview=/);
 });

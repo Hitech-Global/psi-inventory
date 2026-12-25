@@ -24,6 +24,7 @@ const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 const router = read('src/http-router.js');
 const connectionsUi = read('web/platform-connections-ui-v1.js');
 const page = read('web/product-management-ui-v1.js');
+const workspacePage = read('web/product-management-workspace-v1.js');
 const html = read('web/index.html');
 const app = read('web/app.js');
 const styles = read('web/styles.css');
@@ -90,7 +91,7 @@ test('导航栏：有「产品管理」这一页', () => {
   assert.ok(html.includes('data-view="products"'), '导航里要有这一项');
   assert.ok(html.includes('>产品管理</button>'), '按钮上要写着产品管理');
   assert.ok(html.includes('id="view-products"'), '要有对应的视图');
-  assert.ok(html.includes('/product-management-ui-v1.js'), '页面脚本要加载');
+  assert.ok(html.includes('/product-management-workspace-v1.js'), '页面脚本要加载新版工作台');
   assert.ok(app.includes("state.view === 'products'"), '切到这一页要取数');
 });
 
@@ -337,20 +338,20 @@ test('第二轮：风险清单只返回事实，四类规则齐全且阈值被�
 test('第二轮：前端有类目/排序/导出/分页/诊断控件，事实与建议分开显示', () => {
   for (const id of [
     'productsCategoryFilter', 'productsExportBtn', 'productsPageSize',
-    'productsStaleDays', 'productsPriceRatio', 'productsRiskRefreshBtn',
+    'productsThresholdBtn', 'productsRiskRefreshBtn', 'productsBulkAction',
     'productsRiskSummary', 'productsRiskHead', 'productsRiskBody', 'productsToast',
   ]) {
     assert.ok(html.includes(`id="${id}"`), `页面少了控件：${id}`);
   }
   assert.ok(html.includes('data-products-tab="risks"'), '要有风险诊断 tab');
-  assert.ok(page.includes('data-sort-by='), '表头排序按钮要在');
-  assert.ok(page.includes('/product-management/export'), '前端要调导出接口');
-  assert.ok(page.includes('/product-management/risks'), '前端要调风险接口');
-  assert.ok(page.includes('RISK_RULES'), '前端要有建议规则库');
-  assert.ok(page.includes('建议动作（推测）'), '建议要明确标注是推测');
-  assert.ok(page.includes('window.PageSize.mount'), '每页条数走通用组件');
-  assert.ok(page.includes("'图片', '级别', '店铺', '商品'"), '风险诊断表首列要是商品图片');
-  assert.ok(page.includes('${thumbCell(item)}'), '风险诊断图片列复用商品缩略图渲染');
+  assert.ok(workspacePage.includes('data-sort='), '表头排序按钮要在');
+  assert.ok(workspacePage.includes('/product-management/export'), '前端要调导出接口');
+  assert.ok(workspacePage.includes('/product-management/workspace'), '前端要调工作台聚合接口');
+  assert.ok(workspacePage.includes('data-follow-risk='), '风险行要支持标记跟进');
+  assert.ok(workspacePage.includes('data-cost-key='), 'SKU 行要支持维护成本');
+  assert.ok(html.includes('建议动作需人工复核'), '建议要明确标注需人工复核');
+  assert.ok(workspacePage.includes('data-column='), '自定义列显隐要在');
+  assert.ok(workspacePage.includes('个人视图'), '个人视图要在');
 });
 
 test('第三轮：产品管理三张表居中用 !important 覆盖全局左对齐；风险项带图片', () => {

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="google" content="notranslate">
   <title>电商运营系统</title>
-  <link rel="stylesheet" href="/styles.css?v=20261225-capability-auth-v11-event-layout-v2">
+  <link rel="stylesheet" href="/styles.css?v=20261225-pm-workspace-v1">
 </head>
 <body>
   <!-- ★ 页面自己带一个版本号，脚本拿来比对自己 ——
@@ -1057,8 +1057,8 @@
       </div>
     </section>
 
-    <section id="view-products" class="view-section hidden">
-      <div class="content-toolbar">
+    <section id="view-products" class="view-section hidden pm-workspace">
+      <div class="content-toolbar pm-toolbar">
         <div class="content-tabs" role="tablist" aria-label="产品管理">
           <button class="content-tab active" type="button" role="tab" aria-selected="true" data-products-tab="items">商品明细</button>
           <button class="content-tab" type="button" role="tab" aria-selected="false" data-products-tab="shops">按店铺看</button>
@@ -1066,137 +1066,101 @@
           <button class="content-tab" type="button" role="tab" aria-selected="false" data-products-tab="risks">风险诊断</button>
         </div>
         <div class="panel-actions content-toolbar-actions">
-          <input type="search" id="productsSearch" class="apps-search" placeholder="搜商品名或 SKU" aria-label="搜索商品" />
+          <input type="search" id="productsSearch" class="apps-search" placeholder="搜商品名 / SKU" aria-label="搜索商品" />
           <select id="productsStatusFilter" class="apps-brand-filter" aria-label="商品状态">
-            <option value="">全部状态</option>
-            <option value="NORMAL">在售</option>
-            <option value="BANNED">被封禁</option>
-            <option value="UNLIST">已下架</option>
-            <option value="DISPLAY_HIDDEN">展示中隐藏</option>
-            <option value="IN_REVIEW">审核中</option>
-            <option value="PENDING">待上架</option>
-            <option value="DELETED">已删除</option>
+            <option value="">全部状态</option><option value="NORMAL">在售</option><option value="BANNED">被封禁</option><option value="UNLIST">已下架</option><option value="DISPLAY_HIDDEN">展示中隐藏</option><option value="IN_REVIEW">审核中</option><option value="PENDING">待上架</option><option value="DELETED">已删除</option>
           </select>
-          <select id="productsCategoryFilter" class="apps-brand-filter" aria-label="商品类目">
-            <option value="">全部类目</option>
-          </select>
-          <button id="productsExportBtn" class="ghost" type="button" title="导出当前筛选下的全量商品为 CSV">导出 CSV</button>
+          <select id="productsCategoryFilter" class="apps-brand-filter" aria-label="商品类目"><option value="">全部类目</option></select>
+          <button id="productsExportBtn" class="ghost" type="button">导出 CSV</button>
           <button id="productsRefreshBtn" class="ghost" type="button">刷新</button>
         </div>
       </div>
-      <section id="productsSummary" class="kpi-grid content-summary hidden"></section>
+      <div class="pm-quickbar" role="group" aria-label="快捷风险筛选">
+        <span class="pm-quick-label">快捷筛选</span>
+        <button type="button" class="pm-chip" data-products-quick="out_of_stock">缺货 <b data-count="out_of_stock">0</b></button>
+        <button type="button" class="pm-chip" data-products-quick="stagnant">零销量滞销 <b data-count="stagnant">0</b></button>
+        <button type="button" class="pm-chip" data-products-quick="advertised">有广告投放 <b data-count="advertised">0</b></button>
+        <button type="button" class="pm-chip" data-products-quick="low_rating">低分评价 <b data-count="low_rating">0</b></button>
+        <button type="button" class="pm-chip pm-chip--danger" data-products-quick="negative_margin">负毛利 <b data-count="negative_margin">0</b></button>
+      </div>
+      <section id="productsSummary" class="pm-kpi-grid hidden"></section>
       <div id="productsNotice" class="content-notice hidden"></div>
       <div id="productsToast" class="products-toast hidden" role="status" aria-live="polite"></div>
+
       <div class="content-tab-panel" data-products-panel="items">
-        <section class="panel content-panel">
-          <div class="panel-head">
-            <div>
-              <h2>商品明细</h2>
-              <p>每家店在架与已下架的商品：状态、类目、价格区间与库存。商品状态与库存以 Product Management 应用（后台 Product Management）为准。</p>
-            </div>
+        <section class="panel content-panel pm-panel">
+          <div class="panel-head pm-panel-head">
+            <div><h2>商品明细 <span class="pm-muted" id="productsMeta"></span></h2><p class="pm-subline">SKU 粒度 · 指标口径与阈值说明悬停查看 · 正常数据弱化，异常优先</p></div>
             <div class="panel-actions">
-              <span class="content-meta" id="productsMeta"></span>
+              <select id="productsViewSelect" class="apps-brand-filter" aria-label="个人视图"><option value="">个人视图</option></select>
+              <button id="productsSaveViewBtn" class="ghost" type="button">保存视图</button>
+              <details class="pm-columns"><summary class="ghost">自定义列</summary><div id="productsColumnMenu" class="pm-column-menu"></div></details>
             </div>
           </div>
-          <div class="table-wrap content-table-wrap">
-            <table class="content-table">
-              <thead id="productsHead"></thead>
-              <tbody id="productsBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+          <div class="pm-bulkbar">
+            <label class="pm-check"><input id="productsCheckAll" type="checkbox" aria-label="选择本页全部 SKU" /> 全选本页</label>
+            <select id="productsBulkAction" class="apps-brand-filter" aria-label="批量操作"><option value="">批量操作</option><option value="export">导出选中</option><option value="follow">标记跟进</option><option value="copy">复制 SKU</option><option value="open">打开首个商品</option></select>
+            <button id="productsBulkRun" class="ghost" type="button">执行</button>
+            <span id="productsSelectedCount" class="pm-muted">已选 0 项</span>
+            <span class="pm-spacer"></span><span id="productsSyncNote" class="pm-muted"></span>
+          </div>
+          <div class="table-wrap content-table-wrap pm-table-wrap">
+            <table class="content-table pm-table" id="productsTable">
+              <thead id="productsHead"></thead><tbody id="productsBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
             </table>
           </div>
-          <div class="products-pager">
-            <span id="productsPageSize" class="products-page-size"></span>
-            <button id="productsPrevBtn" class="ghost" type="button">上一页</button>
-            <span class="content-meta" id="productsPageInfo">—</span>
-            <button id="productsNextBtn" class="ghost" type="button">下一页</button>
-          </div>
+          <div class="products-pager"><select id="productsPageSize" class="apps-brand-filter" aria-label="每页条数"><option value="20">20 条 / 页</option><option value="50">50 条 / 页</option><option value="100">100 条 / 页</option></select><button id="productsPrevBtn" class="ghost" type="button">上一页</button><span class="content-meta" id="productsPageInfo">—</span><button id="productsNextBtn" class="ghost" type="button">下一页</button></div>
         </section>
       </div>
+
       <div class="content-tab-panel hidden" data-products-panel="shops">
-        <section class="panel content-panel">
-          <div class="panel-head">
-            <div>
-              <h2>按店铺看</h2>
-              <p>每家店有多少商品、多少在售、库存还剩多少，以及 Product Management 应用在这家店连上没有。</p>
-            </div>
-          </div>
-          <div class="table-wrap content-table-wrap">
-            <table class="content-table">
-              <thead id="productsShopHead"></thead>
-              <tbody id="productsShopBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
-            </table>
-          </div>
+        <section class="panel content-panel pm-panel">
+          <div class="panel-head"><div><h2>按店铺看</h2><p class="pm-subline">一行一个店铺 · 点击行下钻该店商品明细 · 金额保留店铺币种</p></div><span id="productsShopMeta" class="pm-muted"></span></div>
+          <div class="table-wrap content-table-wrap pm-table-wrap"><table class="content-table pm-table pm-shop-table"><thead id="productsShopHead"></thead><tbody id="productsShopBody"><tr><td class="empty">等待加载数据。</td></tr></tbody></table></div>
         </section>
       </div>
+
       <div class="content-tab-panel hidden" data-products-panel="discounts">
-        <section class="panel content-panel">
-          <div class="panel-head">
-            <div>
-              <h2>折扣活动</h2>
-              <p>按商品反查 ERP 同步的折扣活动：关联活动、规格、原价 → 促销价与折扣力度。与「优惠券」不同，折扣活动直接改规格促销价，无需领券；这里只列出有折扣记录的商品，点商品名可看完整详情。</p>
-            </div>
-            <div class="panel-actions">
-              <select id="productsDiscountStateFilter" class="apps-brand-filter" aria-label="折扣活动状态">
-                <option value="ongoing">进行中</option>
-                <option value="all">全部</option>
-                <option value="upcoming">待开始</option>
-                <option value="expired">已结束</option>
-              </select>
-              <button id="productsDiscountRefreshBtn" class="ghost" type="button">刷新</button>
-            </div>
-          </div>
+        <section class="panel content-panel pm-panel">
+          <div class="panel-head"><div><h2>折扣活动</h2><p class="pm-subline">ERP 同步 Daily Price · 活动期销量与 ROAS 按活动时间与全局日期求交 · 未配置成本不计算毛利</p></div><div class="panel-actions"><select id="productsDiscountStateFilter" class="apps-brand-filter" aria-label="折扣活动状态"><option value="ongoing">进行中</option><option value="all">全部</option><option value="upcoming">即将开始</option><option value="expiring">7 天内到期</option><option value="expired">已结束</option><option value="negative_margin">高折扣负毛利风险</option></select><button id="productsDiscountRefreshBtn" class="ghost" type="button">刷新</button></div></div>
           <div id="productsDiscountNotice" class="content-notice hidden"></div>
-          <div class="table-wrap content-table-wrap">
-            <table class="content-table">
-              <thead id="productsDiscountHead"></thead>
-              <tbody id="productsDiscountBody"><tr><td class="empty">切到本页后自动加载。</td></tr></tbody>
-            </table>
-          </div>
-          <div class="products-pager">
-            <button id="productsDiscountPrev" class="ghost" type="button">上一页</button>
-            <span id="productsDiscountPageInfo" class="content-meta">—</span>
-            <button id="productsDiscountNext" class="ghost" type="button">下一页</button>
-          </div>
+          <div class="table-wrap content-table-wrap pm-table-wrap"><table class="content-table pm-table pm-discount-table"><thead id="productsDiscountHead"></thead><tbody id="productsDiscountBody"><tr><td class="empty">切到本页后自动加载。</td></tr></tbody></table></div>
+          <div class="products-pager"><button id="productsDiscountPrev" class="ghost" type="button">上一页</button><span id="productsDiscountPageInfo" class="content-meta">—</span><button id="productsDiscountNext" class="ghost" type="button">下一页</button></div>
         </section>
       </div>
+
       <div class="content-tab-panel hidden" data-products-panel="risks">
-        <section class="panel content-panel">
-          <div class="panel-head">
-            <div>
-              <h2>风险诊断</h2>
-              <p>基于已入库商品数据识别的异常：缺货、长期未同步、状态异常、规格价差过大。<strong>「数据事实」来自平台原始字段；「建议动作」是规则库给出的推测，需人工判断后执行。</strong></p>
-            </div>
-            <div class="panel-actions">
-              <label class="products-risk-threshold">未同步天数
-                <select id="productsStaleDays" aria-label="未同步天数阈值">
-                  <option value="3">3 天</option>
-                  <option value="7" selected>7 天</option>
-                  <option value="14">14 天</option>
-                  <option value="30">30 天</option>
-                </select>
-              </label>
-              <label class="products-risk-threshold">价差倍数
-                <select id="productsPriceRatio" aria-label="价差倍数阈值">
-                  <option value="3">3 倍</option>
-                  <option value="5" selected>5 倍</option>
-                  <option value="10">10 倍</option>
-                </select>
-              </label>
-              <button id="productsRiskRefreshBtn" class="ghost" type="button">重新诊断</button>
-            </div>
-          </div>
-          <section id="productsRiskSummary" class="kpi-grid content-summary hidden"></section>
+        <section class="panel content-panel pm-panel">
+          <div class="panel-head"><div><h2>风险诊断</h2><p class="pm-subline">事实来自已入库数据，建议动作需人工复核 · P0 优先处理</p></div><div class="panel-actions"><button id="productsThresholdBtn" class="ghost" type="button">配置阈值</button><button id="productsRiskRefreshBtn" class="ghost" type="button">重新诊断</button></div></div>
+          <section id="productsRiskSummary" class="pm-kpi-grid pm-risk-kpis hidden"></section>
           <div id="productsRiskNotice" class="content-notice hidden"></div>
-          <div class="table-wrap content-table-wrap">
-            <table class="content-table">
-              <thead id="productsRiskHead"></thead>
-              <tbody id="productsRiskBody"><tr><td class="empty">切到本页后自动诊断，或点「重新诊断」。</td></tr></tbody>
-            </table>
-          </div>
+          <div class="table-wrap content-table-wrap pm-table-wrap"><table class="content-table pm-table pm-risk-table"><thead id="productsRiskHead"></thead><tbody id="productsRiskBody"><tr><td class="empty">切到本页后自动诊断。</td></tr></tbody></table></div>
+          <div class="products-pager"><button id="productsRiskPrev" class="ghost" type="button">上一页</button><span id="productsRiskPageInfo" class="content-meta">—</span><button id="productsRiskNext" class="ghost" type="button">下一页</button></div>
         </section>
       </div>
     </section>
 
+    <div id="productsThresholdModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="诊断阈值配置">
+      <section class="ad-group-modal pm-dialog">
+        <div class="panel-head"><div><h2>诊断阈值</h2><p class="pm-subline">保存在当前浏览器个人视图中，不会修改平台数据。</p></div><button type="button" class="ghost" data-pm-close="productsThresholdModal">关闭</button></div>
+        <div class="pm-form-grid">
+          <label>同步陈旧天数<input id="pmThresholdStaleDays" type="number" min="1" max="365" value="7" /></label>
+          <label>滞销判定天数<input id="pmThresholdStagnantDays" type="number" min="1" max="90" value="14" /></label>
+          <label>规格价差倍数<input id="pmThresholdPriceRatio" type="number" min="1" max="1000" step="0.5" value="5" /></label>
+          <label>低分评分阈值<input id="pmThresholdLowRating" type="number" min="1" max="5" step="0.1" value="4.2" /></label>
+          <label>低 ROAS 阈值<input id="pmThresholdLowRoas" type="number" min="0.1" step="0.1" value="1.2" /></label>
+          <label>无广告天数<input id="pmThresholdNoAdsDays" type="number" min="1" max="90" value="7" /></label>
+        </div>
+        <div class="pm-dialog-actions"><button type="button" class="ghost" data-pm-close="productsThresholdModal">取消</button><button type="button" class="primary" id="pmThresholdSave">保存并重新诊断</button></div>
+      </section>
+    </div>
+    <div id="productsCostModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="维护 SKU 成本">
+      <section class="ad-group-modal pm-dialog">
+        <div class="panel-head"><div><h2>维护 SKU 成本</h2><p class="pm-subline">用于折扣毛利与负毛利风险；成本需与售价使用相同币种。</p></div><button type="button" class="ghost" data-pm-close="productsCostModal">关闭</button></div>
+        <div id="productsCostBody" class="pm-form-grid"></div>
+        <div class="pm-dialog-actions"><button type="button" class="ghost" data-pm-close="productsCostModal">取消</button><button type="button" class="primary" id="pmCostSave">保存成本</button></div>
+      </section>
+    </div>
     <div id="productDetailModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="商品详情">
       <section class="ad-group-modal product-detail-modal">
         <div class="panel-head product-detail-head">
@@ -2496,7 +2460,7 @@
   <script src="/shop-health-ui-v1.js?v=20261225-health-dashboard-v4" defer></script>
   <script src="/shop-health-dashboard-ui-v1.js?v=20261225-health-dashboard-v4" defer></script>
   <script src="/shop-content-ui-v1.js?v=20261218-all-fields" defer></script>
-  <script src="/product-management-ui-v1.js?v=20261224-product-discounts" defer></script>
+  <script src="/product-management-workspace-v1.js?v=20261225-pm-workspace-v1" defer></script>
   <script src="/fx-ui-v1.js" defer></script>
   <script src="/shop-orders-ui-v1.js?v=20261219-all-api-fields" defer></script>
   <!-- 高德 Key 运行时注入脚本（可选，未配置时文件不存在；见 docs/amap-key-setup.md） -->
