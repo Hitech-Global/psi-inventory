@@ -28,18 +28,23 @@ function fixture(statusByShop) {
     { shopId: 1760289140, countryCode: 'MY', countryName: '马来西亚', brandCode: 'REDRAGON', brandName: 'REDRAGON', displayName: 'Redragon Malaysia Local', operatorLabel: 'Redragon Malaysia Local', timezone: 'Asia/Kuala_Lumpur', timezoneSource: 'country_code', currency: 'MYR' },
   ];
   const statuses = [];
+  const connectionShops = [];
   for (const shop of shops) {
+    const present = statusByShop[shop.shopId] || [];
     for (const role of ROLES) {
-      statuses.push({ shopId: shop.shopId, role, tokenPresent: Boolean(statusByShop[shop.shopId] && statusByShop[shop.shopId].includes(role)), credentialConfigured: true });
+      if (role === 'ERP' || role === 'BRAND_PORTAL') continue;
+      statuses.push({ shopId: shop.shopId, role, tokenPresent: present.includes(role), credentialConfigured: true });
     }
-  }
-  const connections = {
-    shops: [{
+    connectionShops.push({
+      shopId: shop.shopId,
+      erp: { tokenPresent: present.includes('ERP'), credentialConfigured: true },
+      brandPortal: { tokenPresent: present.includes('BRAND_PORTAL'), credentialConfigured: true },
       applicationAvailability: { ERP: 'usable', BRAND_PORTAL: 'usable', MARKETING: 'usable', STORE_OPS_BRAIN: 'usable', VIDEO: 'usable', ONLINE: 'usable', ORDER_ANALYSIS: 'usable', PRODUCT: 'usable', ADS: 'usable' },
       applicationUnavailable: {},
       applicationNames: {},
-    }],
-  };
+    });
+  }
+  const connections = { shops: connectionShops };
   return {
     '/api/shopee-analytics/capability-packages': { packages: buildCapabilityPackages(), risks: buildCapabilityRisks(), categoryScopes: [] },
     '/api/shopee-analytics/shops?include_inactive=1': { shops },
@@ -108,6 +113,16 @@ test('summary numbers reflect real authorization state, not hardcoded values', a
   assert.equal(brandPortal.authorizedShops, 1);
   assert.equal(brandPortal.status, 'partial');
   assert.equal(brandPortal.risk, 'high');
+});
+
+test('ERP and Brand Portal read from shop-connections like the auth console does', async () => {
+  const { api } = createModule(fixture({ 1101364305: ROLES, 1760289140: ['ERP'] }));
+  await api.load();
+  const model = api.buildModel();
+  assert.equal(model.shops[0].apps.ERP.tone, 'ready');
+  assert.equal(model.shops[0].apps.BRAND_PORTAL.tone, 'ready');
+  assert.equal(model.shops[1].apps.ERP.tone, 'ready');
+  assert.equal(model.shops[1].apps.BRAND_PORTAL.tone, 'pending');
 });
 
 test('every tab renders without throwing', async () => {

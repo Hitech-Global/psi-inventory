@@ -31,6 +31,7 @@
     catalog: null,
     shops: [],
     statuses: [],
+    connections: [],
     availability: {},
     unavailable: {},
     applicationNames: {},
@@ -83,6 +84,7 @@
       state.catalog = catalog;
       state.shops = shopsPayload.shops || [];
       state.statuses = statusPayload.apps || [];
+      state.connections = connPayload.shops || [];
       state.availability = (named && named.applicationAvailability) || {};
       state.unavailable = (named && named.applicationUnavailable) || {};
       state.applicationNames = (named && named.applicationNames) || {};
@@ -97,7 +99,16 @@
 
   /** 与授权台完全同源的四态判定：绿连通 / 红未授权 / 黄部分异常 / 灰平台不支持。 */
   function appState(shopId, role) {
-    const entry = state.statuses.find(item => String(item.shopId) === String(shopId) && item.role === role) || {};
+    // ★ ERP 与 Brand Portal 的状态在 /shop-connections 的 erp / brandPortal 里，
+    //   不在 /app/status-all 的按角色列表里 —— 跟授权台 buildAuthModel 取同一处。
+    const connectionField = role === 'ERP' ? 'erp' : role === 'BRAND_PORTAL' ? 'brandPortal' : null;
+    let entry = {};
+    if (connectionField) {
+      const connRow = state.connections.find(item => String(item.shopId) === String(shopId)) || {};
+      entry = connRow[connectionField] || {};
+    } else {
+      entry = state.statuses.find(item => String(item.shopId) === String(shopId) && item.role === role) || {};
+    }
     const availability = state.availability[role] || 'usable';
     const unavailable = availability === 'platform_unavailable';
     const reauthRequired = entry.tokenNeedsReauthorization === true;
