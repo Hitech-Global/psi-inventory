@@ -38,7 +38,18 @@
       if (!needLangs && !needPtEs) { resolve(); return; }
       let pending = 0;
       let settled = false;
-      const finish = () => { if (settled) return; settled = true; resolve(); };
+      let softTimedOut = false;
+      const finish = () => {
+        if (settled) return;
+        // ★ 慢网络下 800KB~2.8MB 的词典脚本可能超过 3s 才 onload。软兜底触发时若
+        //   脚本仍在加载（pending>0），不能提前 resolve —— 否则调用方会在词典还没
+        //   就绪时就刷新/翻译，`window.ShopeeI18nPtEs` 仍为 null，切到 pt/es 界面
+        //   会回退成英文或保持原样（「选了西语没切换」）。这里改成等 onload/onerror
+        //   真正收尾（pending 归零）再 resolve，由下方硬兜底负责绝对不卡死。
+        if (softTimedOut && pending > 0) return;
+        settled = true;
+        resolve();
+      };
       const load = (src) => {
         pending += 1;
         const s = document.createElement('script');
@@ -49,8 +60,12 @@
       };
       if (needLangs) load('/i18n-langs-v1.js');
       if (needPtEs) load('/i18n-pt-es-v1.js');
-      // 兜底：脚本 onload 异常时最多等 3s 继续，避免语言切换卡死
-      setTimeout(finish, 3000);
+      // 软兜底：3s 时标记超时；若脚本已 onload/onerror 完成（pending==0）则收尾，
+      // 否则继续等脚本真正完成，避免「词典未加载就翻译」。
+      setTimeout(() => { softTimedOut = true; finish(); }, 3000);
+      // 硬兜底：极端情况下（onload 与 onerror 都不触发）最多再等 7s 强制收尾，
+      // 保证语言切换绝不卡死。
+      setTimeout(() => { settled = true; resolve(); }, 10000);
     });
   }
   function refreshDicts() {
