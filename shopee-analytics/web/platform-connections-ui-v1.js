@@ -1625,20 +1625,17 @@ const TEXT = {
       </div>`;
   }
 
+  // 后台异步补名称：首次缺名称时最多补拉一次，避免循环刷新。
+  let tiktokMetaFollowupDone = false;
+
   async function loadTiktok() {
     const state = document.getElementById('platformTiktokState');
     setState(state, 'off', t('checking'));
-    try {
-      // 配置清单与状态一起取 —— 状态说「有没有授权过」，
-      // 配置清单说「还缺什么才能授权」，两件事都要看得见。
-      // ★ 三套凭据一起读：Shop 店铺、Marketing 广告账户、Accounts 自有账号。
-      //   Marketing / Accounts 的 status 是超管接口，取不到就当「没连」，不拖垮整页。
-      const [payload, config, marketingStatus, accountStatus] = await Promise.all([
-        request(`${API}/tiktok/status`),
-        request(`${API}/tiktok/config`).catch(() => null),
-        request(`${API}/tiktok/marketing/status`).catch(() => null),
-        request(`${API}/tiktok/account/status`).catch(() => null),
-      ]);
+    // 配置清单与三条状态独立取、独立渲染 ——
+    // 任何一条链路变慢都不把另外两张卡一起卡在「检查中…」。
+    const configTask = request(`${API}/tiktok/config`).catch(() => null);
+    const shopTask = (async () => {
+      const payload = await request(`${API}/tiktok/status`);
       const shops = payload.shops || [];
       const configured = Boolean(payload.credentialsConfigured);
       setState(state, configured ? 'ready' : 'off', configured ? t('ready') : t('off'));
@@ -1653,36 +1650,61 @@ const TEXT = {
         [t('credential'), configured ? (payload.credentialLabel || '') : t('notConfigured')],
       ]);
       renderTiktokShops(shops);
-      // ★ 广告线 / 账号线各自的状态与详情 —— 与店铺状态互不干扰。
-      renderBusinessStatus(marketingStatus, config, 'platformMarketingState', 'platformMarketingDetail');
-      renderBusinessStatus(accountStatus, config, 'platformAccountState', 'platformAccountDetail');
-      // 总览条：三套凭据各授权了多少，一眼扫完，不用去三张卡里分别找。
-      const overview = document.getElementById('platformTiktokOverview');
-      if (overview) {
-        const marketingCount = Number((marketingStatus && marketingStatus.advertiserCount)
-          || (marketingStatus && Array.isArray(marketingStatus.advertisers) ? marketingStatus.advertisers.length : 0) || 0);
-        const accountCountValue = Number((accountStatus && accountStatus.accountCount)
-          || (accountStatus && Array.isArray(accountStatus.accounts) ? accountStatus.accounts.length : 0) || 0);
-        const pills = [
-          t('overviewShops', { count: shops.length }),
-          t('overviewAdvertisers', { count: marketingCount }),
-          t('overviewAccounts', { count: accountCountValue }),
-        ];
-        overview.innerHTML = pills
-          .map(text => `<span class="platform-overview-pill">${esc(text)}</span>`).join('');
-        overview.classList.remove('hidden');
-      }
-      if (config) renderTiktokConfig(config);
-      return true;
-    } catch (error) {
+      return { shops, configured };
+    })().catch(error => {
       setState(state, 'error', t('error'));
       // ★ 店铺表可能已经是上次读到的真实绑定；状态失败时保留它。
       const shopHost = document.getElementById('platformTiktokApps');
       if (!shopHost || !shopHost.querySelector('table')) {
         renderRows(document.getElementById('platformTiktokDetail'), [[t('token'), error.message]]);
       }
-      return false;
+      return { shops: [], configured: false };
+    });
+    const marketingTask = Promise.all([
+      request(`${API}/tiktok/marketing/status`).catch(() => null),
+      configTask,
+    ]).then(([status, config]) => {
+      renderBusinessStatus(status, config, 'platformMarketingState', 'platformMarketingDetail');
+      return status;
+    }).catch(() => null);
+    const accountTask = Promise.all([
+      request(`${API}/tiktok/account/status`).catch(() => null),
+      configTask,
+    ]).then(([status, config]) => {
+      renderBusinessStatus(status, config, 'platformAccountState', 'platformAccountDetail');
+      return status;
+    }).catch(() => null);
+
+    const [shopResult, config, marketingStatus, accountStatus] = await Promise.all([
+      shopTask, configTask, marketingTask, accountTask,
+    ]);
+    // 总览条：三套凭据各授权了多少，一眼扫完，不用去三张卡里分别找。
+    const overview = document.getElementById('platformTiktokOverview');
+    if (overview) {
+      const marketingCount = Number((marketingStatus && marketingStatus.advertiserCount)
+        || (marketingStatus && Array.isArray(marketingStatus.advertisers) ? marketingStatus.advertisers.length : 0) || 0);
+      const accountCountValue = Number((accountStatus && accountStatus.accountCount)
+        || (accountStatus && Array.isArray(accountStatus.accounts) ? accountStatus.accounts.length : 0) || 0);
+      const pills = [
+        t('overviewShops', { count: shopResult.shops.length }),
+        t('overviewAdvertisers', { count: marketingCount }),
+        t('overviewAccounts', { count: accountCountValue }),
+      ];
+      overview.innerHTML = pills
+        .map(text => `<span class="platform-overview-pill">${esc(text)}</span>`).join('');
+      overview.classList.remove('hidden');
     }
+    if (config) renderTiktokConfig(config);
+    // 名称 / 昵称是后端异步补全的：首屏可能还是空，2 秒后补拉一次即可显示（最多一次）。
+    const needsMeta = (marketingStatus && Array.isArray(marketingStatus.advertisers)
+      && marketingStatus.advertisers.some(item => !item.name))
+      || (accountStatus && Array.isArray(accountStatus.accounts)
+        && accountStatus.accounts.some(item => !item.displayName));
+    if (needsMeta && !tiktokMetaFollowupDone) {
+      tiktokMetaFollowupDone = true;
+      setTimeout(() => { loadTiktok().catch(() => {}); }, 2000);
+    }
+    return true;
   }
 
   /** 复制按钮：4 个字符的 ID 列也能一键带走，不用自己拖选。 */

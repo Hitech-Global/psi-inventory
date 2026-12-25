@@ -509,15 +509,23 @@ async function testStatusEnrichesAdvertiserNames() {
   });
   const first = await service.status();
   assert.strictEqual(first.advertiserCount, 2);
-  const byId = Object.fromEntries(first.advertisers.map(a => [a.advertiserId, a]));
+  assert.strictEqual(infoCalls, 0, '冷缓存 status 立即返回，不同步打平台接口');
+  // 等后台异步补全完成，再读一次即可拿到名称
+  const deadline = Date.now() + 2000;
+  while (infoCalls < 2 && Date.now() < deadline) {
+    await new Promise(r => setTimeout(r, 10));
+  }
+  await new Promise(r => setTimeout(r, 20));
+  const enriched = await service.status();
+  const byId = Object.fromEntries(enriched.advertisers.map(a => [a.advertiserId, a]));
   assert.strictEqual(byId['111'].name, 'Redragon THShop');
   assert.strictEqual(byId['222'].name, 'th 本土');
   assert.strictEqual(byId['222'].country, 'TH');
   assert.strictEqual(infoCalls, 2, '每个广告账户查一次名称');
-  // 二次读取走缓存，不再打平台接口
+  // 再次读取走缓存，不再打平台接口
   const second = await service.status();
   assert.strictEqual(infoCalls, 2, '缓存命中不应再次请求 /advertiser/info/');
-  assert.strictEqual(second.advertisers[0].name, first.advertisers[0].name);
+  assert.strictEqual(second.advertisers[0].name, enriched.advertisers[0].name);
 }
 
 async function testStatusSurvivesAdvertiserInfoFailure() {
@@ -534,6 +542,7 @@ async function testStatusSurvivesAdvertiserInfoFailure() {
   assert.strictEqual(status.advertiserCount, 1);
   assert.strictEqual(status.advertisers[0].advertiserId, '111');
   assert.strictEqual(status.advertisers[0].name, null, '取不到名称时回退 null，不让状态接口失败');
+  await new Promise(r => setTimeout(r, 30));
 }
 
 // ---------------------------------------------------------------------------

@@ -44,7 +44,7 @@ function makeService({ accounts, businessGet, load } = {}) {
   return { service, calls };
 }
 
-test('账号状态补展示名、归一化 scopes 并算好缺口', async () => {
+test('账号状态立即返回，展示名后台异步补全并缓存', async () => {
   const { service, calls } = makeService({
     accounts: [{
       openId: 'open-1', scopes: ['user.info.basic', 'video.list'],
@@ -56,14 +56,22 @@ test('账号状态补展示名、归一化 scopes 并算好缺口', async () => 
   assert.equal(status.configured, true);
   assert.equal(status.accountCount, 1);
   const account = status.accounts[0];
-  assert.equal(account.displayName, 'Redragon Malaysia OS');
+  assert.equal(account.displayName, null, '冷缓存不能同步等外部接口');
   assert.deepEqual(account.scopes, ['user.info.basic', 'video.list']);
   assert.deepEqual(account.missingScopes, ['user.info.stats', 'user.insights', 'video.insights']);
+  assert.equal(calls.length, 0, 'status 返回前不应打平台接口');
+
+  // 等后台补全完成后再读，展示名从缓存出来
+  const deadline = Date.now() + 2000;
+  while (calls.length === 0 && Date.now() < deadline) await new Promise(r => setTimeout(r, 10));
+  await new Promise(r => setTimeout(r, 20));
   assert.equal(calls.length, 1);
   assert.deepEqual(calls[0].fields, ['display_name']);
   assert.equal(calls[0].businessId, 'open-1');
+  const enriched = await service.status();
+  assert.equal(enriched.accounts[0].displayName, 'Redragon Malaysia OS');
 
-  // 二次读取走缓存，不再打平台接口
+  // 再次读取走缓存，不再打平台接口
   await service.status();
   assert.equal(calls.length, 1, '展示名应命中缓存');
 });
@@ -92,6 +100,7 @@ test('取展示名失败不拖垮状态接口，缺口照样标出', async () =>
   assert.deepEqual(status.accounts[0].scopes, ['user.info.basic', 'video.list']);
   assert.deepEqual(status.accounts[0].missingScopes, ['user.info.stats', 'user.insights', 'video.insights']);
   assert.equal(status.accounts[0].refreshError, 'token invalid');
+  await new Promise(r => setTimeout(r, 30));
 });
 
 test('新文案在四种语言里都定义了', () => {

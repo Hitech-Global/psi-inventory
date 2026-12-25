@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto = require('crypto');
+const { createStatusMetaCache } = require('./tiktok-status-meta-cache');
 
 const ACCOUNT_TOKEN_URL = 'https://business-api.tiktok.com/open_api/v1.3/tt_user/oauth2/token/';
 const ACCOUNT_REFRESH_URL = 'https://business-api.tiktok.com/open_api/v1.3/tt_user/oauth2/refresh_token/';
@@ -70,11 +71,27 @@ class TikTokAccountOAuthService {
     if (!tokenRepository || !stateRepository || !fetchImpl) throw new Error('tokenRepository, stateRepository and fetchImpl are required');
     this.tokenRepository = tokenRepository;
     this.stateRepository = stateRepository;
-    this.client = client || new (require('./tiktok-account-client').TikTokAccountClient)({ fetchImpl });
+    const TikTokAccountClient = require('./tiktok-account-client').TikTokAccountClient;
+    this.client = client || new TikTokAccountClient({ fetchImpl });
+    // 状态卡展示名补全专用客户端：不做退避重试，避免网络异常时拖长后台任务。
+    this.statusMetaClient = client || new TikTokAccountClient({ fetchImpl, retryOptions: { maxAttempts: 1 } });
     this.env = env;
     this.fetch = fetchImpl;
     this.now = now;
-    this._accountMetaCache = new Map();
+    this._accountMetaCache = createStatusMetaCache({
+      emptyValue: { displayName: null },
+      now: () => this.now().getTime(),
+      fetchMeta: async (openId) => {
+        const accessToken = await this._validAccessToken({ openId });
+        const data = await this.statusMetaClient.businessGet({
+          accessToken, businessId: openId, fields: ['display_name'],
+        });
+        const name = data && (data.display_name
+          || (data.user && data.user.display_name)
+          || (data.profile && data.profile.display_name));
+        return name ? { displayName: String(name) } : null;
+      },
+    });
   }
 
   clientId() {
@@ -205,23 +222,18 @@ class TikTokAccountOAuthService {
     const clientId = String(this.env.TIKTOK_ACCOUNTS_CLIENT_ID || '').trim();
     if (!clientId) return { configured: false, clientId: null, accounts: [] };
     const accounts = await this.tokenRepository.list({ clientId });
-    // ★ 读展示名时可能顺手把临近过期的 access token 刷新了 ——
-    //   刷新后再读一次列表，页面才能看到最新的到期/刷新时间，
-    //   而不是把刷新前那一行旧时间显示出来。
-    const metas = await Promise.all(accounts.map(account => this._accountMeta(account.openId)));
-    let latest = accounts;
-    if (accounts.length) {
-      try { latest = await this.tokenRepository.list({ clientId }); } catch { latest = accounts; }
-    }
-    const enriched = latest.map((account, index) => {
+    // ★ 展示名 / access token 刷新只在后台异步补，不 await：
+    //   外部网络抖动不能把平台接入页卡在「检查中…」。
+    //   补全成功后前端延时补拉一次即可看到昵称与最新到期时间。
+    for (const account of accounts) this._accountMetaCache.schedule(account.openId);
+    const enriched = accounts.map((account) => {
       const scopes = Array.isArray(account.scopes)
         ? account.scopes.map(String)
         : String(account.scopes || '').split(',').map(item => item.trim()).filter(Boolean);
-      const meta = metas[index] || { displayName: null };
       return {
         ...account,
         scopes,
-        displayName: meta.displayName,
+        displayName: this._accountMetaCache.peek(account.openId).displayName,
         // 缺哪些洞察权限由后端算好 —— 前端只负责显示，两处各算一遍迟早对不上。
         missingScopes: ACCOUNT_INSIGHT_SCOPES.filter(scope => !scopes.includes(scope)),
       };
@@ -230,32 +242,11 @@ class TikTokAccountOAuthService {
   }
 
   /**
-   * 读账号的展示名（display_name），带缓存。
-   *
-   * ★ 状态接口不能因为展示名取不到就失败 —— 取不到退回 null，用 open_id 显示。
-   *   网络失败只缓存 1 分钟，下次刷新还能重试；成功缓存 10 分钟。
+   * 读账号的展示名（display_name），带缓存与硬超时。
+   * 状态接口只用 schedule 异步触发；此方法供后台任务与单测直接读取。
    */
   async _accountMeta(openId) {
-    const now = this.now().getTime();
-    const cached = this._accountMetaCache.get(openId);
-    if (cached && cached.expiresAt > now) return cached.value;
-    let value = { displayName: null };
-    let ttlMs = 60 * 1000;
-    try {
-      const accessToken = await this._validAccessToken({ openId });
-      const data = await this.client.businessGet({ accessToken, businessId: openId, fields: ['display_name'] });
-      const name = data && (data.display_name
-        || (data.user && data.user.display_name)
-        || (data.profile && data.profile.display_name));
-      if (name) {
-        value = { displayName: String(name) };
-        ttlMs = 10 * 60 * 1000;
-      }
-    } catch (error) {
-      // 名称补全失败不影响状态接口
-    }
-    this._accountMetaCache.set(openId, { value, expiresAt: now + ttlMs });
-    return value;
+    return this._accountMetaCache.load(openId);
   }
 
   async _post(url, body) {

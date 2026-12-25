@@ -15,6 +15,7 @@
  */
 
 const crypto = require('crypto');
+const { createStatusMetaCache } = require('./tiktok-status-meta-cache');
 
 const MARKETING_AUTHORIZE_URL = 'https://ads.tiktok.com/marketing_api/auth';
 const MARKETING_API_VERSION = String(process.env.TIKTOK_MARKETING_API_VERSION || 'v1.3').trim();
@@ -92,12 +93,25 @@ class TikTokMarketingOAuthService {
     if (!fetchImpl) throw new Error('fetch implementation is required');
     this.tokenRepository = tokenRepository;
     this.stateRepository = stateRepository;
-    this.client = client || new (require('./tiktok-marketing-client').TikTokMarketingClient)({ fetchImpl });
+    const TikTokMarketingClient = require('./tiktok-marketing-client').TikTokMarketingClient;
+    this.client = client || new TikTokMarketingClient({ fetchImpl });
+    // 状态卡展示名补全专用客户端：不做退避重试，避免网络异常时拖长后台任务。
+    this.statusMetaClient = client || new TikTokMarketingClient({ fetchImpl, retryOptions: { maxAttempts: 1 } });
     this.env = env;
     this.fetch = fetchImpl;
     this.now = now;
-    // 广告账户名称缓存：advertiserId -> { value: { name, country }, expiresAt }
-    this._advertiserMetaCache = new Map();
+    // 广告账户名称缓存：后台异步补全，/status 只读缓存立即返回。
+    this._advertiserMetaCache = createStatusMetaCache({
+      emptyValue: { name: null, country: null },
+      now: () => this.now().getTime(),
+      fetchMeta: async (advertiserId) => {
+        const accessToken = await this._validAccessToken({ advertiserId });
+        const info = await this.statusMetaClient.advertiserInfo({ accessToken, advertiserId });
+        const item = info && Array.isArray(info.list) ? info.list[0] : null;
+        const name = item && (item.name || item.advertiser_name);
+        return name ? { name: String(name), country: item.country ? String(item.country) : null } : null;
+      },
+    });
   }
 
   appId() {
@@ -320,35 +334,20 @@ class TikTokMarketingOAuthService {
     const appId = String(this.env.TIKTOK_MARKETING_APP_ID || '').trim();
     if (!appId) return { configured: false, appId: null, advertisers: [] };
     const advertisers = await this.tokenRepository.listAdvertisers({ appId });
-    const enriched = await Promise.all(advertisers.map(async (advertiser) => {
-      const meta = await this._advertiserMeta(advertiser.advertiserId);
-      return { ...advertiser, name: meta.name, country: meta.country };
+    // ★ 名称补全不 await：外部网络抖动不能把平台接入页卡在「检查中…」。
+    for (const advertiser of advertisers) this._advertiserMetaCache.schedule(advertiser.advertiserId);
+    const enriched = advertisers.map((advertiser) => ({
+      ...advertiser,
+      ...this._advertiserMetaCache.peek(advertiser.advertiserId),
     }));
     return { configured: true, appId, advertiserCount: advertisers.length, advertisers: enriched };
   }
 
   /**
-   * 读取并缓存单个广告账户的名称/国家。
+   * 读取并缓存单个广告账户的名称/国家，带硬超时；供后台任务与单测使用。
    */
   async _advertiserMeta(advertiserId) {
-    const now = this.now().getTime();
-    const cached = this._advertiserMetaCache.get(advertiserId);
-    if (cached && cached.expiresAt > now) return cached.value;
-    let value = { name: null, country: null };
-    let ttlMs = 60 * 1000; // 失败只缓存 1 分钟：下次刷新状态可重新尝试
-    try {
-      const info = await this.advertiserInfo({ advertiserId });
-      const item = info && Array.isArray(info.list) ? info.list[0] : null;
-      const name = item && (item.name || item.advertiser_name);
-      if (name) {
-        value = { name: String(name), country: item.country ? String(item.country) : null };
-        ttlMs = 10 * 60 * 1000;
-      }
-    } catch (error) {
-      // 名称补全失败不能拖垮状态接口：退回只显示 advertiserId
-    }
-    this._advertiserMetaCache.set(advertiserId, { value, expiresAt: now + ttlMs });
-    return value;
+    return this._advertiserMetaCache.load(advertiserId);
   }
 
   async _post(url, body, accessToken = null) {
