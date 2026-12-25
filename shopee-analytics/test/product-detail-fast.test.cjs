@@ -150,6 +150,15 @@ test('前端：详情弹窗固定尺寸，仅页签内容滚动，切换不改�
   assert.match(ui, /detailPanels\.scrollTop = 0/, '切换页签仅重置内容区滚动');
 });
 
+test('前端：促销摘要固定为有边界的信息卡，图片与文字列不互相撑压', () => {
+  const css = read('web/styles.css');
+  assert.match(css, /\.product-detail-promo\{\s*display:grid;grid-template-columns:96px minmax\(0,1fr\);[^}]*border:1px solid var\(--pm-line\)/, '促销摘要使用固定图片列与明确边界');
+  assert.match(css, /\.product-detail-promo-img\{[^}]*position:relative;z-index:1;[^}]*min-width:0/, '图片列独立定位且不压缩');
+  assert.match(css, /\.product-detail-promo-meta\{[^}]*grid-template-columns:repeat\(2,minmax\(0,1fr\)\);[^}]*min-width:0/, '文字列允许收缩并禁止溢出');
+  assert.match(css, /\.product-detail-promo-meta \.product-detail-fact-value\{[^}]*overflow-wrap:anywhere/, '长促销 ID 不撑破卡片');
+  assert.match(css, /\.product-detail-promo\{grid-template-columns:72px minmax\(0,1fr\)/, '移动端同步压缩固定图片列');
+});
+
 test('i18n：zh 跳过新增子树遍历；非 zh 批量合并且不丢弃排队期间的合法变更', () => {
   assert.match(i18n, /const pendingAdded = new Set\(\);/);
   assert.match(i18n, /if \(locale === 'zh'\) \{\s*pendingAdded\.clear\(\);/, '中文不扫描新增节点');
