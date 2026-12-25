@@ -160,7 +160,7 @@
     //   一个英文的侧栏里夹着几个中文项，
     //   看着像是没做完。
     ['流量漏斗', 'Traffic Funnel'],
-    ['ERP 数据', 'ERP Data'],
+    ['店铺活动', 'Store Activities'],
     ['店铺健康', 'Store Health'],
     ['视频与直播', 'Video & Livestream'],
     ['经营数据', 'Business Data'],
@@ -535,8 +535,9 @@
     }
   }
   // ★ 产品管理「折扣活动」页签与 ERP 商品折扣活动正名（六语言对齐）
+  EXACT.set("商品折扣活动", "Product Discount Campaigns");
   EXACT.set("商品折扣活动（ERP）", "Product Discount Campaigns (ERP)");
-  EXACT.set("ERP 同步下来的商品折扣活动：状态、起止时间、覆盖的商品与规格数，以及原价 → 促销价示例。与「优惠券」不同，折扣活动直接改规格促销价，无需领券；想按商品反查请到「产品管理 → 折扣活动」。日期区间按「活动期与区间有交集」筛选。", "Product discount campaigns synced from ERP: status, start/end time, covered products and spec count, plus an original → promo price example. Unlike vouchers, discount campaigns change the spec promo price directly with no claim needed; to look up by product, go to \"Products → Discounts\". Date range filters by \"overlap with campaign period\".");
+  EXACT.set("Shopee 同步下来的商品折扣活动：状态、起止时间、覆盖的商品与规格数，以及原价 → 促销价示例。点击「展开全部明细」可在当前列表查看完整商品与规格；与「优惠券」不同，折扣活动直接改规格促销价，无需领券。想按商品反查请到「产品管理 → 折扣活动」。日期区间按「活动期与区间有交集」筛选。", "Product discount campaigns synced from Shopee: status, start/end time, covered products and spec count, plus an original → promo price example. Click \"Show all details\" to view every product and variant in the current list. Unlike vouchers, discount campaigns change the variant promo price directly with no claim needed; to look up by product, go to \"Products → Discounts\". Date range filters by \"overlap with campaign period\".");
   EXACT.set("按商品反查 ERP 同步的折扣活动：关联活动、规格、原价 → 促销价与折扣力度。与「优惠券」不同，折扣活动直接改规格促销价，无需领券；这里只列出有折扣记录的商品，点商品名可看完整详情。", "Look up ERP-synced discount campaigns by product: linked campaigns, specs, original → promo price and discount rate. Unlike vouchers, discount campaigns change the spec promo price directly with no claim needed; only products with discount records are listed. Click a product name for full details.");
   EXACT.set("活动与价格明细", "Campaign & Price Details");
   EXACT.set("待开始", "Upcoming");
@@ -568,7 +569,7 @@
   EXACT.set("数据总览", "Overview");
   EXACT.set("商品折扣", "Product Discounts");
   EXACT.set("授权说明", "Authorization Guide");
-  EXACT.set("ERP 数据分组", "ERP Data Sections");
+  EXACT.set("店铺活动分组", "Store Activity Sections");
 
   // ★ ERP 页签分组导航（六语言对齐）
 
@@ -650,7 +651,7 @@
     [/^店铺 #(.+?)$/, 'Store #$1'],
     [/^加载失败：(.+?)$/, 'Loading failed: $1'],
     [/^第 (.+?)–(.+?) 条 · 共 (.+?) 条$/, 'Articles $1–$2 · $3 in total'],
-    [/^ERP 数据读取失败：(.+?)$/, 'ERP data read failed: $1'],
+    [/^店铺活动读取失败：(.+?)$/, 'Store activity read failed: $1'],
     [/^当前筛选：(.+?)（合计与明细按筛选；能力覆盖为累计）$/, 'Current filter: $1 (total and detail are filtered; capability coverage is cumulative)'],
     [/^未配置汇率：(.+?)$/, 'No exchange rate configured: $1'],
     [/^(.+?) · 按当前汇率折算$/, '$1 · Converted according to current exchange rate'],

@@ -817,7 +817,7 @@
     if (next) next.disabled = discountPage >= pages;
     const notice = document.querySelector('#productsDiscountNotice');
     if (notice) {
-      notice.innerHTML = `<p>来源：ERP 商品折扣活动（get_discount_list / get_discount），按商品反查；只列出有折扣记录的商品，不折人民币。活动总览见「ERP 数据 → 商品折扣活动」，单品完整活动与限购见商品详情「营销活动」。</p>`;
+      notice.innerHTML = `<p>来源：ERP 商品折扣活动（get_discount_list / get_discount），按商品反查；只列出有折扣记录的商品，不折人民币。活动总览见「店铺活动 → 商品折扣」，单品完整活动与限购见商品详情「营销活动」。</p>`;
       notice.classList.remove('hidden');
     }
     discountLoaded = true;
