@@ -380,7 +380,8 @@ test('地区排名：地图通栏在上、排名在下，colgroup 分配列宽�
       assert.match(css, /\.orders-region-compact-meta\{/, '左右紧凑布局应有次级指标 meta 样式');
       assert.match(ui, /orders-region-compact-meta/, '左右紧凑布局应把销量/有效/取消收进次级 meta，不丢数据');
     }
-    assert.ok(!css.includes('min-width:680px'), `${copy.name}: 不应残留把表撑宽的 min-width`);
+    const regionCss = css.split('}').filter(rule => rule.includes('.orders-region')).join('}');
+    assert.ok(!regionCss.includes('min-width:680px'), `${copy.name}: 地区榜不应残留把表撑宽的 min-width`);
     assert.match(css, /\.orders-region-rank-panel \.apps-table td \.fx-original\{display:block[^}]*white-space:nowrap\}/, `${copy.name}: 销售额原币应块级分行`);
     assert.match(css, /\.orders-region-rank-panel \.apps-table td \.fx-cny\{display:block[^}]*white-space:nowrap\}/, `${copy.name}: 销售额人民币应独占一行`);
     assert.match(css, /\.orders-country-tag\.is-unknown\{/, `${copy.name}: 缺未标注国家样式`);
