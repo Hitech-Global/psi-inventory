@@ -12,6 +12,7 @@ const { createProductAdSellerCentreRouter } = require('./product-ad-seller-centr
 const { createProductAdsOverviewEvidenceRouter } = require('./product-ads-overview-evidence-router');
 const { createProductAdsSourceRouter } = require('./product-ads-source-router');
 const { createManualDataSyncRouter } = require('./manual-data-sync-router');
+const { createOpenApiManagerRouter } = require('./open-api-manager-router');
 const { createOptimizationRouter } = require('./optimization-router');
 const { createBackupStatusProvider } = require('./backup-status');
 const { createConfiguredSkillProvider } = require('./skill-provider');
@@ -317,6 +318,8 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
   }
 
   app.use('/api/shopee-analytics', createManualDataSyncRouter({ pool }));
+  // 开放平台 API 授权与数据诊断后台：异步任务中心、消息通知与埋点。
+  app.use('/api/shopee-analytics/open-api-manager', createOpenApiManagerRouter({ pool }));
   app.use('/api/shopee-analytics', createOptimizationRouter({ pool, queryRepository }));
   app.use('/api/shopee-analytics', createProductAdsV2Router({ pool }));
   app.use('/api/shopee-analytics', createProductAdSellerCentreRouter({ pool }));
@@ -362,9 +365,16 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
   const indexPath = path.join(webDir, 'index.html');
   const loginPath = path.join(webDir, 'login.html');
   const connectionsPath = path.join(webDir, 'connections.html');
+  const managerPath = path.join(webDir, 'open-api-manager.html');
   let indexHtml = fs.readFileSync(indexPath, 'utf8');
   const loginHtml = fs.readFileSync(loginPath, 'utf8');
   const connectionsHtml = fs.readFileSync(connectionsPath, 'utf8');
+  // 开放平台管理后台是独立页面：与主页面共用同一套静态资源版本注入，
+  // 这样页面里引用的每个脚本 / 样式都会跟着 web/ 内容哈希一起变，
+  // 不会被 immutable 缓存留在旧版。
+  let managerHtml = fs.readFileSync(managerPath, 'utf8');
+  managerHtml = writeScriptRevision(managerHtml, scriptRevision);
+  managerHtml = versionLocalAssets(managerHtml, assetVersion);
   // Put this version into the page, so the script can compare it with the
   // one the server reports and say when the copy in the browser is old.
   indexHtml = writeScriptRevision(indexHtml, scriptRevision);
@@ -413,6 +423,13 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
       return;
     }
     res.redirect(302, '/?panel=connections');
+  });
+
+  // Shopee & TikTok Shop 开放平台 API 授权与数据诊断管理后台。
+  // 独立路由，登录墙内；页面自己的脚本负责平台 Tab 与四个一级 Tab。
+  app.get('/open-api-manager', feishuAuth.requireWebSession, (req, res) => {
+    res.set('Cache-Control', 'no-cache');
+    res.type('html').send(managerHtml);
   });
 
   app.get(['/', '/index.html'], feishuAuth.requireWebSession, (req, res) => {
