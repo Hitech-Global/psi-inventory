@@ -47,3 +47,22 @@ test('授权子弹窗不留在内嵌面板里，关闭按钮可见', () => {
   assert(!styles.includes('.connections-backdrop.is-embedded .connections-modal{'),
     '内嵌宽度规则必须限定为直接子元素，否则会撑大授权子弹窗');
 });
+
+test('Shopee 页签的浮层都有退出路径', () => {
+  // 自定义列浮层：✕ + 点外部关闭
+  assert(source.includes('id="authColumnClose"'), '自定义列浮层缺少关闭按钮');
+  assert(source.includes("!event.target.closest('#authColumnPopover') && !event.target.closest('#authColumnBtn')"),
+    '自定义列浮层缺少点击外部关闭');
+  // 授权倒计时：可关闭
+  assert(source.includes('id="authCountdownClose"'), '授权倒计时提示缺少关闭按钮');
+  assert(source.includes('function dismissAuthCountdown'), '缺少关闭倒计时的处理');
+  // 放大态：✕ 可见 + 点遮罩还原
+  assert(styles.includes('.connections-backdrop.is-embedded.is-expanded > .connections-modal > .connections-head > .connections-close{display:block}'),
+    '放大态缺少可见的关闭按钮');
+  assert(source.includes("mainBackdrop.classList.contains('is-expanded')"), '放大态缺少点击遮罩返回');
+  // Esc 逐层返回
+  for (const id of ['shopDeleteModal', 'shopProfileEditModal', 'authBatchModal', 'authLogsModal', 'authManageModal', 'authColumnPopover']) {
+    assert(source.includes(`'${id}'`), `Esc 返回链缺少 ${id}`);
+  }
+  assert(source.includes("togglePlatformExpand(false)"), 'Esc 未处理放大态还原');
+});

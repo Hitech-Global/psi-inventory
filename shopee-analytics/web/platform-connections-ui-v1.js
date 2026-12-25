@@ -2131,19 +2131,27 @@ const TEXT = {
   function renderAuthCountdown() {
     const node = document.getElementById('authCountdown');
     if (!node) return;
+    const text = document.getElementById('authCountdownText');
     if (!AUTH.countdown) { node.classList.add('hidden'); return; }
     const elapsed = Date.now() - AUTH.countdown.at;
     const left = Math.max(0, 30 * 60 * 1000 - elapsed);
     if (left <= 0) {
-      node.textContent = `${AUTH.countdown.label}已超过 30 分钟时效，请重新发起授权。`;
+      if (text) text.textContent = `${AUTH.countdown.label}已超过 30 分钟时效，请重新发起授权。`;
       node.classList.remove('hidden');
       node.classList.add('is-expired');
       return;
     }
     const mm = String(Math.floor(left / 60000)).padStart(2, '0');
     const ss = String(Math.floor((left % 60000) / 1000)).padStart(2, '0');
-    node.textContent = `${AUTH.countdown.label}剩余 ${mm}:${ss}（30 分钟内有效 · auth_code 一次性使用）`;
+    if (text) text.textContent = `${AUTH.countdown.label}剩余 ${mm}:${ss}（30 分钟内有效 · auth_code 一次性使用）`;
     node.classList.remove('hidden', 'is-expired');
+  }
+
+  function dismissAuthCountdown() {
+    AUTH.countdown = null;
+    if (AUTH.timer) { clearInterval(AUTH.timer); AUTH.timer = null; }
+    document.getElementById('authCountdown')?.classList.add('hidden');
+    try { sessionStorage.removeItem('authConsolePendingLink'); } catch (error) { /* 忽略存储失败 */ }
   }
 
   function countryFlag(code) {
@@ -3513,7 +3521,10 @@ const TEXT = {
           <button type="button" class="auth-help" id="authHelpBtn" aria-label="平台能力边界文档" title="平台能力边界文档">ⓘ</button>
         </div>
         <div class="auth-column-popover hidden" id="authColumnPopover"></div>
-        <div class="auth-countdown hidden" id="authCountdown" role="status"></div>
+        <div class="auth-countdown hidden" id="authCountdown" role="status">
+          <span id="authCountdownText"></span>
+          <button type="button" class="auth-countdown-close" id="authCountdownClose" aria-label="关闭授权倒计时提示" title="关闭">✕</button>
+        </div>
         <div class="auth-quickbar" id="authQuickbar"></div>
         <div class="auth-saved-views" id="authSavedViews"></div>
         <div class="auth-batch-bar hidden" id="authBatchBar">
@@ -4280,7 +4291,26 @@ const TEXT = {
     if (typeof window.showSettingsTab === 'function') window.showSettingsTab('system');
   }
 
+  function togglePlatformExpand(force) {
+    const backdrop = document.getElementById('platformConnectionsModal');
+    if (!backdrop) return;
+    const expanded = force === undefined ? !backdrop.classList.contains('is-expanded') : Boolean(force);
+    backdrop.classList.toggle('is-expanded', expanded);
+    const btn = document.getElementById('platformConnectionsExpand');
+    if (btn) {
+      btn.textContent = expanded ? '⤡' : '⛶';
+      btn.setAttribute('aria-label', expanded ? '还原显示' : '放大显示');
+      btn.title = expanded ? '还原显示' : '放大显示';
+    }
+  }
+
   document.addEventListener('click', event => {
+    // 自定义列浮层：点浮层和「列显示」按钮以外的任何位置即收起
+    const columnPopover = document.getElementById('authColumnPopover');
+    if (columnPopover && !columnPopover.classList.contains('hidden')
+      && !event.target.closest('#authColumnPopover') && !event.target.closest('#authColumnBtn')) {
+      columnPopover.classList.add('hidden');
+    }
     // ══ 授权与店铺管理台：新架构交互 ══════════════════════════════
     const authKpi = event.target.closest('[data-auth-kpi]');
     if (authKpi) {
@@ -4380,6 +4410,11 @@ const TEXT = {
       document.getElementById('authColumnPopover')?.classList.add('hidden');
       return;
     }
+    if (event.target.closest('#authCountdownClose')) {
+      event.preventDefault();
+      dismissAuthCountdown();
+      return;
+    }
     if (event.target.closest('#authSaveViewBtn')) {
       event.preventDefault();
       const label = window.prompt('给当前筛选视图起个名字（例：印尼Redragon未授权BrandPortal）', '');
@@ -4476,12 +4511,14 @@ const TEXT = {
     const expandBtn = event.target.closest('#platformConnectionsExpand');
     if (expandBtn) {
       event.preventDefault();
-      const backdrop = document.getElementById('platformConnectionsModal');
-      if (!backdrop) return;
-      const expanded = backdrop.classList.toggle('is-expanded');
-      expandBtn.textContent = expanded ? '⤡' : '⛶';
-      expandBtn.setAttribute('aria-label', expanded ? '还原显示' : '放大显示');
-      expandBtn.title = expanded ? '还原显示' : '放大显示';
+      togglePlatformExpand();
+      return;
+    }
+    // 放大全屏时点遮罩空白（面板以外）还原为内嵌视图
+    const mainBackdrop = document.getElementById('platformConnectionsModal');
+    if (mainBackdrop && mainBackdrop.classList.contains('is-expanded')
+      && event.target === mainBackdrop) {
+      togglePlatformExpand(false);
       return;
     }
     // ★ 重新授权（令牌已失效）——
@@ -4508,7 +4545,9 @@ const TEXT = {
       return;
     }
     if (event.target.closest('#platformConnectionsClose')) {
-      close();
+      const backdrop = document.getElementById('platformConnectionsModal');
+      if (backdrop && backdrop.classList.contains('is-expanded')) togglePlatformExpand(false);
+      else close();
       return;
     }
     // 复制 ID（店铺 ID / open_id / 广告账户 ID）—— 长数字串不必自己拖选。
@@ -4816,16 +4855,24 @@ const TEXT = {
   });
 
   document.addEventListener('keydown', event => {
-    if (event.key === 'Escape') {
-      // ★ 删除弹窗在最上层：它开着时 Esc 先关它，别把下面的窗口一起关了。
-      const deleteModal = document.getElementById('shopDeleteModal');
-      if (deleteModal && !deleteModal.classList.contains('hidden')) {
-        closeShopDeleteModal();
-        return;
-      }
-      const modal = document.getElementById('platformConnectionsModal');
-      if (modal && modal.classList.contains('is-embedded')) close();
+    if (event.key !== 'Escape') return;
+    // ★ 从最上层往下逐层返回，一次 Esc 只关一层，不把下面的窗口一起关掉。
+    const visible = id => {
+      const node = document.getElementById(id);
+      return node && !node.classList.contains('hidden');
+    };
+    if (visible('shopDeleteModal')) { closeShopDeleteModal(); return; }
+    if (visible('shopProfileEditModal')) { closeShopProfileEditor(); return; }
+    for (const id of ['authBatchModal', 'authLogsModal', 'authManageModal']) {
+      if (visible(id)) { closeAuthModal(id); return; }
     }
+    if (visible('authColumnPopover')) {
+      document.getElementById('authColumnPopover').classList.add('hidden');
+      return;
+    }
+    const modal = document.getElementById('platformConnectionsModal');
+    if (modal && modal.classList.contains('is-expanded')) { togglePlatformExpand(false); return; }
+    if (modal && modal.classList.contains('is-embedded')) close();
   });
 
   // ★ 名单上每一个都得真的存在。

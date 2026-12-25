@@ -28,7 +28,7 @@ const test = () => {
   assert(source.includes('放大'), 'the button has no name a reader recognises');
 
   // ── 按下去会切换 ──────────────────────────────────────────────
-  assert(source.includes("classList.toggle('is-expanded')"), 'the button does not change the window');
+  assert(source.includes("classList.toggle('is-expanded', expanded)"), 'the button does not change the window');
 
   // ── 变大之后是什么样 ──────────────────────────────────────────
   assert(styles.includes('.connections-backdrop.is-expanded'), 'there is no rule for the big window');
@@ -39,6 +39,7 @@ const test = () => {
 
   // ── 按钮的样子 ────────────────────────────────────────────────
   assert(styles.includes('.connections-expand{'), 'the button has no appearance');
+  assert(styles.includes('.connections-backdrop.is-embedded.is-expanded > .connections-modal > .connections-head > .connections-close{display:block}'), 'the close button is hidden in the expanded view');
 
   console.log('Connections expand tests: ok');
 };
