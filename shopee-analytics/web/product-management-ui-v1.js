@@ -2175,8 +2175,8 @@
           }
           panel.hidden = !on;
         });
-        const detailBody = document.getElementById('productDetailBody');
-        if (detailBody) detailBody.scrollTop = 0;
+        const detailPanels = document.querySelector('.product-detail-tab-panels');
+        if (detailPanels) detailPanels.scrollTop = 0;
         return;
       }
       const commentPageBtn = event.target.closest('[data-comment-page]');
@@ -2526,8 +2526,8 @@
             }
             panel.hidden = !on;
           });
-          const detailBody = document.getElementById('productDetailBody');
-          if (detailBody) detailBody.scrollTop = 0;
+          const detailPanels = document.querySelector('.product-detail-tab-panels');
+          if (detailPanels) detailPanels.scrollTop = 0;
           return;
         }
         const commentPageBtn = event.target.closest('[data-comment-page]');
