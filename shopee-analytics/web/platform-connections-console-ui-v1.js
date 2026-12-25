@@ -36,6 +36,8 @@
     knownTaskStatus: new Map(),
     pollTimer: 0,
     store: null,
+    booted: false,
+    observedPanel: false,
   };
 
   const $ = selector => document.querySelector(selector);
@@ -148,8 +150,10 @@
       else renderNotice();
       const badge = $('#oamBellBadge');
       const unread = state.tasks.filter(t => ['RUNNING', 'QUEUED'].includes(t.status)).length;
-      badge.hidden = unread === 0;
-      badge.textContent = String(unread);
+      if (badge) {
+        badge.hidden = unread === 0;
+        badge.textContent = String(unread);
+      }
       window.dispatchEvent(new CustomEvent('pc:tasks-updated'));
     } catch (error) { /* 轮询失败不打断页面 */ }
   }
@@ -532,26 +536,35 @@
     } catch (error) { /* 角色未知时按可写处理，由后端权限兜底 */ }
   }
 
-  /** 把铃铛、任务面板、弹窗、toast、骨架屏等全局层注入主站弹窗与 body。 */
+  /** 把铃铛、任务面板、弹窗、toast、骨架屏等全局层注入主站顶栏与 body。 */
   function injectShell() {
-    const head = $('.connections-head-actions');
-    if (head && !$('#pcBell')) {
+    // 铃铛常驻「系统页面右上角」的顶栏工具区（index.html 已静态提供 #pcBell），
+    // 不再往平台接入弹窗头部塞图标。其它宿主没有顶栏时动态补一个同款铃铛。
+    const tools = $('#appTopTools') || $('.connections-head-actions');
+    if (tools && !$('#pcBell')) {
       const bell = document.createElement('button');
       bell.type = 'button';
       bell.id = 'pcBell';
-      bell.className = 'oam-top-btn oam-bell';
+      bell.className = 'top-bell';
       bell.dataset.oamAction = 'bell';
       bell.setAttribute('aria-label', '消息通知');
       bell.setAttribute('title', '异步任务通知');
       bell.setAttribute('aria-expanded', 'false');
-      bell.innerHTML = '🔔<span class="oam-bell-badge" id="oamBellBadge" hidden>0</span>';
-      head.insertBefore(bell, head.querySelector('.connections-close'));
+      bell.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+        stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+        <path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+        <span class="top-bell-badge" id="oamBellBadge" hidden>0</span>`;
+      tools.appendChild(bell);
+    }
+    // 只读角色提示也放在系统页面右上角，不再占弹窗头部空间。
+    if (tools && !$('#oamReadonly')) {
       const readonly = document.createElement('span');
       readonly.id = 'oamReadonly';
       readonly.className = 'oam-readonly';
       readonly.hidden = true;
       readonly.textContent = '只读角色 · 写操作已隐藏';
-      head.insertBefore(readonly, bell);
+      tools.insertBefore(readonly, $('#pcBell'));
     }
     if ($('#oamOverlay')) return;
     const wrap = document.createElement('div');
@@ -583,18 +596,34 @@
     }
   }
 
-  /** 弹窗打开后由宿主调用；脚本本身不自动启动，避免影响主站其它页面。 */
-  function init() {
+  /**
+   * 全局铃铛 / 任务中心启动层：主站加载后立即调用，不依赖平台接入弹窗是否打开。
+   * 事件绑定与 fetch 包装不是幂等的，因此用 state.booted 保证只装一次；
+   * 弹窗打开时的 init() 复用同一层，不重复绑定。
+   */
+  function boot() {
     injectShell();
-    state.platform = window.ShopeePlatformConnections?.currentTab?.() === 'tiktok' ? 'tiktok' : 'shopee';
+    if (state.booted) return;
+    state.booted = true;
     state.store = readStore(state.platform);
     state.tab = state.store.tab || 'auth';
     bindEvents();
     wrapFetch();
-    checkWidth();
     resolveRole();
+    refreshTasks();
+    if (!state.pollTimer) state.pollTimer = window.setInterval(refreshTasks, POLL_MS);
+  }
+
+  /** 弹窗打开后由宿主调用；脚本本身不自动启动，避免影响主站其它页面。 */
+  function init() {
+    boot();
+    state.platform = window.ShopeePlatformConnections?.currentTab?.() === 'tiktok' ? 'tiktok' : 'shopee';
+    state.store = readStore(state.platform);
+    state.tab = state.store.tab || 'auth';
+    checkWidth();
     const panel = $('#settingsPanelPlatform');
-    if (panel) {
+    if (panel && !state.observedPanel) {
+      state.observedPanel = true;
       let timer = 0;
       new MutationObserver(() => {
         clearTimeout(timer);
@@ -603,10 +632,10 @@
     }
     applyTableFeatures();
     refreshTasks();
-    state.pollTimer = window.setInterval(refreshTasks, POLL_MS);
     track('page.open');
   }
 
+  window.PlatformConnectionsConsoleBellInit = boot;
   window.PlatformConnectionsConsoleInit = init;
   window.PlatformConnectionsConsole = {
     state, setPlatform, setTab, createTask, track, refreshTasks, exportCurrentView, TABS,

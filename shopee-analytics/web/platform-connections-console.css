@@ -170,7 +170,9 @@ th.oam-dragging{opacity:.45}
 .connections-head-actions .oam-top-btn{height:30px;padding:0 9px;font-size:12px;border-radius:8px}
 .connections-head-actions .oam-bell{position:relative}
 .connections-head-actions .oam-readonly{padding:4px 8px;font-size:10px;white-space:nowrap}
-.oam-notice-panel{z-index:150}
+/* 铃铛与只读提示已移到系统页面右上角顶栏，跟随顶栏工具区尺寸。 */
+.app-topbar-tools .oam-readonly{font-size:10px;padding:4px 8px;white-space:nowrap}
+.oam-notice-panel{z-index:210}
 .oam-overlay{z-index:200}
 .oam-toast-stack{z-index:210}
 .oam-narrow{z-index:300}

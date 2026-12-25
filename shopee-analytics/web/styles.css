@@ -6055,3 +6055,21 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
 }
 @media(max-width:360px){.product-detail-facts--snapshot{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.pm-kpi-grid,.pm-risk-kpis{grid-template-columns:repeat(2,1fr)}.pm-form-grid{grid-template-columns:1fr}.pm-table-wrap{max-height:none}.pm-bulkbar{flex-wrap:wrap}.pm-spacer{display:none}}
+/* ── 系统页面右上角：全局消息提醒（异步任务中心铃铛） ─────────────────
+   线性 SVG 铃铛，视觉语言与「显示说明」下拉一致；
+   角标只在有进行中 / 排队任务时出现，不再常驻一个红色 0。 */
+.top-bell{
+  position:relative;display:inline-flex;align-items:center;justify-content:center;
+  width:30px;height:30px;flex:none;padding:0;border-radius:var(--ap-radius-ctl,9px);
+  border:1px solid var(--ap-hairline,rgba(0,0,0,.09));
+  background:rgba(255,255,255,.72);color:#3a3a3c;cursor:pointer;
+  transition:background-color .16s var(--ap-ease,ease),border-color .16s var(--ap-ease,ease),color .16s var(--ap-ease,ease);
+}
+.top-bell:hover{background:#fff;border-color:rgba(0,0,0,.16)}
+.top-bell[aria-expanded="true"]{background:#fff;border-color:rgba(0,113,227,.35);color:#0071e3}
+.top-bell-badge{
+  position:absolute;top:-5px;right:-5px;min-width:16px;height:16px;padding:0 4px;box-sizing:border-box;
+  border-radius:999px;background:#ee4d2d;color:#fff;font-size:10px;font-weight:700;line-height:16px;text-align:center;
+  box-shadow:0 0 0 2px rgba(245,245,247,.95);
+}
+.top-bell-badge[hidden]{display:none}

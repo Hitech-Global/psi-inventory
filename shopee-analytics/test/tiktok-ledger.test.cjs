@@ -408,7 +408,8 @@ test('广告与账号业务线：有表头列名，并有「新增授权」入�
   const appJs = fs.readFileSync(path.join(root, 'web', 'app.js'), 'utf8');
   assert.equal(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-console-v15'), false, 'app.js 不得继续引用已被缓存的旧版平台接入脚本');
   assert.equal(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-v16'), false, 'app.js 不得继续引用已被缓存的 v16 平台接入脚本');
-  assert.ok(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-v17'), 'app.js 需要引用新版平台接入脚本');
+  assert.equal(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-v17'), false, 'app.js 不得继续引用已被缓存的 v17 平台接入脚本');
+  assert.ok(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-v18'), 'app.js 需要引用新版平台接入脚本');
   // 表格优化：列多时横向滚动 + 首列吸附 + 提示文案，避免被压成一条缝
   const cssText = fs.readFileSync(path.join(root, 'web', 'styles.css'), 'utf8');
   assert.match(cssText, /\.biz-table-wrap\{[^}]*overflow-x:auto/, '业务线表格容器要能横向滚动');

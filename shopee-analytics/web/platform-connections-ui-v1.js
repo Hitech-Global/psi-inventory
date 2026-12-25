@@ -4961,7 +4961,7 @@ const TEXT = {
   function ensureConsole() {
     if (window.__platformConnectionsConsoleLoading) return;
     window.__platformConnectionsConsoleLoading = true;
-    const version = '20261225-platform-connections-console-v15';
+    const version = '20261225-topbar-bell-v17';
     Promise.all([
       lazyLoadScript(`/platform-connections-console-ui-v1.js?v=${version}`),
       lazyLoadScript(`/platform-connections-overview-ui-v1.js?v=${version}`),

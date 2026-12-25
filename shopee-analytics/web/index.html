@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="google" content="notranslate">
   <title>电商运营系统</title>
-  <link rel="stylesheet" href="/styles.css?v=20261225-pm-detail-stable-v3">
-  <link rel="stylesheet" href="/platform-connections-console.css?v=20261225-platform-connections-console-v15">
+  <link rel="stylesheet" href="/styles.css?v=20261225-topbar-bell-v17">
+  <link rel="stylesheet" href="/platform-connections-console.css?v=20261225-topbar-bell-v17">
 </head>
 <body>
   <!-- ★ 页面自己带一个版本号，脚本拿来比对自己 ——
@@ -101,6 +101,17 @@
             <button type="button" data-density="compact" aria-pressed="true">紧凑</button>
             <button type="button" data-density="comfortable" aria-pressed="false">舒适</button>
           </div>
+          <!-- ★ 全局消息提醒：异步任务中心的铃铛常驻系统页面右上角，
+               不再挂在「平台接入」弹窗头部；有进行中任务时才显示角标。 -->
+          <button type="button" class="top-bell" id="pcBell" data-oam-action="bell"
+                  aria-label="消息通知" aria-expanded="false" title="异步任务通知">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+                 stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+              <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+            </svg>
+            <span class="top-bell-badge" id="oamBellBadge" hidden>0</span>
+          </button>
         </div>
       </div>
     <section class="filter-card multi-filter">
@@ -2456,7 +2467,7 @@
   <script src="/country-names-v1.js" defer></script>
   <script src="/shop-tag-v1.js" defer></script>
   <script src="/page-size-ui-v1.js" defer></script>
-  <script src="/app.js?v=20261225-platform-connections-console-v15-event-layout-v2" defer></script>
+  <script src="/app.js?v=20261225-topbar-bell-v17" defer></script>
   <script src="/shop-select-ui-v2.js" defer></script>
   <script src="/funnel-ui-v1.js" defer></script>
   <script src="/shop-health-ui-v1.js?v=20261225-health-dashboard-v4" defer></script>
