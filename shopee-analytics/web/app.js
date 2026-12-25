@@ -2701,29 +2701,29 @@ function renderErpEvents(data) {
   erpBindSectionControls('events');
 }
 
-/** 单条事件 → 表格行。事件页签与健康表的「事件 N 条」弹窗共用同一套渲染。 */
+/** 单条事件 → 表格行。列 class 与弹窗表头对齐，保证横向滚动时列宽稳定。 */
 function erpEventRowHtml(event, ctx, showShop = true) {
   const cells = [];
-  if (showShop) cells.push(`<td>${escapeHtml(ctx.name(event.shopId))}</td>`);
+  if (showShop) cells.push(`<td class="hev-col-shop">${escapeHtml(ctx.name(event.shopId))}</td>`);
   const reason = [];
   if (event.reasonCode) reason.push(`<span>原因码 ${escapeHtml(event.reasonCode)}</span>`);
   if (event.detail) {
     const detail = String(event.detail);
-    const long = detail.length > 60;
+    const long = detail.length > 90;
     reason.push(`<small class="erp-event-reason${long ? ' is-clamped' : ''}" title="${escapeHtml(detail)}"${long ? ' data-erp-event-reason="1"' : ''}>${escapeHtml(detail)}</small>`);
     if (long) reason.push('<button type="button" class="erp-event-reason-toggle" data-erp-event-reason-toggle="1" aria-expanded="false">展开</button>');
   }
   cells.push(
-    `<td>${escapeHtml(String(event.eventDate || '').slice(0, 10))}</td>`,
-    `<td>${escapeHtml(ERP_EVENT_LABELS[event.kind] || event.kind)}</td>`,
-    `<td>${event.title
+    `<td class="hev-col-date">${escapeHtml(String(event.eventDate || '').slice(0, 10))}</td>`,
+    `<td class="hev-col-kind">${escapeHtml(ERP_EVENT_LABELS[event.kind] || event.kind)}</td>`,
+    `<td class="hev-col-metric">${event.title
       ? `<span class="erp-cell-stack"><span>${escapeHtml(event.metricKey || '—')}</span><small>${escapeHtml(event.title)}</small></span>`
       : escapeHtml(event.metricKey || '—')}</td>`,
-    `<td>${reason.length ? `<span class="erp-cell-stack">${reason.join('')}</span>` : '—'}</td>`,
-    `<td>${event.itemId
+    `<td class="hev-col-reason">${reason.length ? `<span class="erp-cell-stack">${reason.join('')}</span>` : '—'}</td>`,
+    `<td class="hev-col-order">${event.itemId
       ? productCellHtml(event, escapeHtml(event.orderSn || `#${event.itemId}`))
       : escapeHtml(event.orderSn || '—')}</td>`,
-    `<td>${escapeHtml(event.severity || '—')}</td>`,
+    `<td class="hev-col-severity">${escapeHtml(event.severity || '—')}</td>`,
   );
   return `<tr>${cells.join('')}</tr>`;
 }
@@ -2773,6 +2773,14 @@ function erpEventModalKinds(shopId) {
     .sort((a, b) => b.count - a.count);
 }
 
+/** 弹窗表格横向溢出时显示「左右滚动」提示，列宽超出视口时用户一眼能看到。 */
+function syncHealthEventsScrollHint() {
+  const wrap = document.querySelector('.health-events-modal-table');
+  const hint = document.querySelector('#healthEventsModalScrollHint');
+  if (!wrap || !hint) return;
+  hint.classList.toggle('hidden', !(wrap.scrollWidth > wrap.clientWidth + 2));
+}
+
 /** 画弹窗当前状态（表头说明 / 筛选下拉 / 表格 / 分页条），不负责取数。 */
 function renderErpEventModal() {
   const state = erpEventModal;
@@ -2798,6 +2806,7 @@ function renderErpEventModal() {
   }
   const shopHead = document.querySelector('#healthEventsModalShopHead');
   if (shopHead) shopHead.classList.toggle('hidden', !showShop);
+  document.querySelector('.health-events-table')?.classList.toggle('has-shop', showShop);
   const select = document.querySelector('#healthEventsModalFilter');
   if (select) {
     const kinds = erpEventModalKinds(state.shopId);
@@ -2817,6 +2826,7 @@ function renderErpEventModal() {
   host.innerHTML = (state.rows || []).map(event => erpEventRowHtml(event, ctx, showShop)).join('')
     || erpSectionPlaceholder(state, showShop ? 7 : 6, showShop ? '当前筛选没有绩效或违规事件。' : '这家店当前筛选没有绩效或违规事件。');
   erpSyncHealthModalSortHeaders();
+  syncHealthEventsScrollHint();
   const size = Number(state.size) || 20;
   const total = Number(state.total) || 0;
   const start = total ? Math.min(state.page * size + 1, total) : 0;
@@ -3008,6 +3018,9 @@ function bindHealthEventsModal() {
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && !modal.classList.contains('hidden')) closeHealthEventsModal();
   });
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('resize', syncHealthEventsScrollHint);
+  }
 }
 
 // ── 导出 CSV（跟随当前筛选：搜索 / 状态 / 排序 / 日期区间） ──────────

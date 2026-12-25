@@ -4453,19 +4453,33 @@ body[data-density="comfortable"] .view-section .panel{margin-bottom:14px}
 }
 
 /* ── 健康页「事件 N 条」弹窗 ──────────────────────────────── */
-.health-events-modal{width:min(1040px,96vw);max-height:calc(100vh - 48px);display:flex;flex-direction:column;overflow:hidden}
+.health-events-modal{width:min(1100px,96vw);max-height:calc(100vh - 48px);display:flex;flex-direction:column;overflow:hidden}
 .health-events-modal .panel-head{padding:18px 18px 12px;flex:0 0 auto}
 .health-events-modal-toolbar{margin:0;padding:0 18px 10px;flex:0 0 auto}
 .health-events-modal .erp-notice{margin:0 18px 10px}
-.health-events-modal-table{flex:1 1 auto;min-height:0;max-height:none;overflow:auto;margin:0 18px;border:1px solid #ececef;border-radius:12px}
-/* 原因列的小字可能很长（揽收/备货时间），不换行会溢出盖到订单号列 */
+.health-events-scroll-hint{margin:0 18px 8px;font-size:11px;color:#6e6e73}
+.health-events-modal-table{flex:1 1 auto;min-height:0;max-height:none;overflow:auto;margin:0 18px;border:1px solid #ececef;border-radius:12px;scrollbar-color:#c7c7cc transparent;scrollbar-width:thin}
+.health-events-modal-table::-webkit-scrollbar{height:10px;width:10px}
+.health-events-modal-table::-webkit-scrollbar-thumb{background:#d0d0d5;border-radius:999px;border:2px solid transparent;background-clip:content-box}
+.health-events-modal-table::-webkit-scrollbar-thumb:hover{background:#a8a8b0;background-clip:content-box}
+/* ★ 按内容分配列宽，合计宽于弹窗 → 容器可左右滚动，不再把长原因挤成细长条 */
+.health-events-modal-table .health-events-table{table-layout:fixed;min-width:1260px}
+.health-events-modal-table .health-events-table.has-shop{min-width:1440px}
+.health-events-table .hev-col-shop{width:180px}
+.health-events-table .hev-col-date{width:120px}
+.health-events-table .hev-col-kind{width:110px}
+.health-events-table .hev-col-metric{width:180px}
+.health-events-table .hev-col-reason{width:520px}
+.health-events-table .hev-col-order{width:220px}
+.health-events-table .hev-col-severity{width:110px}
+/* 原因列的小字跟随列宽（不再固定 260px），超长由展开/收起控制 */
 .health-events-modal-table .erp-cell-stack{min-width:0;gap:3px}
-.health-events-modal-table .erp-cell-stack>small{white-space:normal;line-height:1.4;max-width:260px;overflow-wrap:anywhere}
-.erp-event-reason{display:block;max-width:260px;white-space:normal;overflow-wrap:anywhere;line-height:1.45}
+.health-events-modal-table .erp-cell-stack>small{white-space:normal;line-height:1.4;max-width:100%;overflow-wrap:anywhere}
+.erp-event-reason{display:block;max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.45}
 .erp-event-reason.is-clamped{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 .erp-event-reason-toggle{margin-top:2px;padding:0;border:0;background:none;color:#3538cd;font-size:11px;cursor:pointer;text-decoration:underline}
 .health-events-modal .erp-pager{margin:0;padding:12px 18px 16px;border-top:0;flex:0 0 auto}
-@media(max-width:680px){.health-events-modal{width:100%;max-height:calc(100vh - 24px)}.health-events-modal-toolbar{padding:0 12px 10px}.health-events-modal-table{margin:0 12px}.health-events-modal .erp-pager{padding:10px 12px 14px}}
+@media(max-width:680px){.health-events-modal{width:100%;max-height:calc(100vh - 24px)}.health-events-modal-toolbar{padding:0 12px 10px}.health-events-scroll-hint{margin:0 12px 8px}.health-events-modal-table{margin:0 12px}.health-events-modal .erp-pager{padding:10px 12px 14px}}
 
 /* TikTok 广告诊断 · 全量广告数据（接口能拿到的全部字段） */
 #tiktokAdsDetailsPanel{padding-bottom:6px}
