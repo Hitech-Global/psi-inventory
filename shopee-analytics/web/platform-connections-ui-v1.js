@@ -1270,7 +1270,7 @@ const TEXT = {
             <button type="button" class="platform-tab is-active" role="tab" id="platformTabShopee"
                     data-platform-tab="shopee" aria-selected="true" aria-controls="platformPanelShopee">Shopee</button>
             <button type="button" class="platform-tab" role="tab" id="platformTabTiktok"
-                    data-platform-tab="tiktok" aria-selected="false" aria-controls="platformPanelTiktok">TikTok Shop</button>
+                    data-platform-tab="tiktok" aria-selected="false" aria-controls="platformPanelTiktok">TikTok</button>
           </div>
           <div class="platform-panel" role="tabpanel" id="platformPanelShopee" data-platform-panel="shopee">
           <!-- 合并进来的四块内容各有各的用途，全部平铺会拖出四千多像素。
