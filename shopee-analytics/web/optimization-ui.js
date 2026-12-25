@@ -124,8 +124,10 @@
     if (document.getElementById('optHealthMatrixHost')) return true;
     const host = document.createElement('div');
     host.id = 'optHealthMatrixHost';
+    const sub = panel.querySelector('#shopeeSubMatrix');
     const guide = document.getElementById('shopeeCapabilityGuide');
-    if (guide) panel.insertBefore(host, guide);
+    if (sub) sub.appendChild(host);
+    else if (guide) guide.parentNode.insertBefore(host, guide);
     else panel.appendChild(host);
     return true;
   }

@@ -224,7 +224,7 @@ const panelBlock = app.slice(
 assert.ok(panelBlock.length > 100, '找不到 openConnectionsPanelFromUrl');
 assert.match(
   panelBlock,
-  /lazyLoadScript\('\/platform-connections-ui-v1\.js'\)\.then\(tryOpen\)/,
+  /lazyLoadScript\('\/platform-connections-ui-v1\.js(?:\?[^']*)?'\)\.then\(tryOpen\)/,
   'openConnectionsPanelFromUrl 必须懒加载平台接入模块后再开窗口',
 );
 assert.doesNotMatch(

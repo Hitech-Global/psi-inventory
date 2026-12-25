@@ -1273,6 +1273,19 @@ const TEXT = {
                     data-platform-tab="tiktok" aria-selected="false" aria-controls="platformPanelTiktok">TikTok Shop</button>
           </div>
           <div class="platform-panel" role="tabpanel" id="platformPanelShopee" data-platform-panel="shopee">
+          <!-- 合并进来的四块内容各有各的用途，全部平铺会拖出四千多像素。
+               用二级分区一次只展示一块，区块之间不再互相挤压。 -->
+          <nav class="shopee-subtabs" role="tablist" aria-label="Shopee 分区">
+            <button type="button" class="shopee-subtab is-active" role="tab" id="shopeeSubTabAuth"
+                    data-shopee-subtab="auth" aria-selected="true" aria-controls="shopeeSubAuth">授权与店铺</button>
+            <button type="button" class="shopee-subtab" role="tab" id="shopeeSubTabOverview"
+                    data-shopee-subtab="overview" aria-selected="false" aria-controls="shopeeSubOverview">数据概览</button>
+            <button type="button" class="shopee-subtab" role="tab" id="shopeeSubTabMatrix"
+                    data-shopee-subtab="matrix" aria-selected="false" aria-controls="shopeeSubMatrix">数据健康矩阵</button>
+            <button type="button" class="shopee-subtab" role="tab" id="shopeeSubTabGuide"
+                    data-shopee-subtab="guide" aria-selected="false" aria-controls="shopeeSubGuide">能力边界与说明</button>
+          </nav>
+          <section class="shopee-subpanel" role="tabpanel" id="shopeeSubAuth" data-shopee-subpanel="auth">
           <div class="connect-grid">
             <section class="platform-card" data-platform="shopee">
               <div class="platform-card-head">
@@ -1354,7 +1367,9 @@ const TEXT = {
           </details>
           </div>
           </div>
+          </section><!-- /#shopeeSubAuth -->
 
+          <section class="shopee-subpanel hidden" role="tabpanel" id="shopeeSubOverview" data-shopee-subpanel="overview">
           <!-- ★ 原「ERP 数据 → 数据总览」迁到这里 ——
                KPI 概览 + 能获取的信息 + 各店现在有的数，
                与能力边界、缺数指南同属 Shopee 授权与数据覆盖说明。 -->
@@ -1430,7 +1445,12 @@ const TEXT = {
               </div>
             </section>
           </div>
+          </section><!-- /#shopeeSubOverview -->
 
+          <!-- 数据健康度矩阵由 optimization-ui 动态挂载到这个宿主里。 -->
+          <section class="shopee-subpanel hidden" role="tabpanel" id="shopeeSubMatrix" data-shopee-subpanel="matrix"></section>
+
+          <section class="shopee-subpanel hidden" role="tabpanel" id="shopeeSubGuide" data-shopee-subpanel="guide">
           <!-- ★ 原设置页一级「Shopee」页签的内容合并到这里 ——
                应用类别的能力边界 + 缺了数怎么办，仍是 Shopee 的授权说明，
                放在 Shopee 子页签下，不再单独占一个一级页签。 -->
@@ -1483,6 +1503,7 @@ const TEXT = {
               </p>
             </section>
           </div>
+          </section><!-- /#shopeeSubGuide -->
           </div><!-- /#platformPanelShopee -->
 
           <div class="platform-panel hidden" role="tabpanel" id="platformPanelTiktok" data-platform-panel="tiktok">
@@ -3545,6 +3566,29 @@ const TEXT = {
       window.loadShopeeCapabilityLimits?.();
       window.ShopeeOptimization?.ensureMatrixHost?.();
       window.ShopeeOptimization?.loadHealthMatrix?.(false);
+      let rememberedSub = 'auth';
+      try { rememberedSub = sessionStorage.getItem('shopeeConnectionsSubTab') || 'auth'; } catch (error) { /* ignore */ }
+      showShopeeSub(rememberedSub);
+    }
+  }
+
+  /** Shopee 子页签内的二级分区：一次只展示一块，避免四张长表平铺。 */
+  function showShopeeSub(name) {
+    const tab = ['auth', 'overview', 'matrix', 'guide'].includes(name) ? name : 'auth';
+    document.querySelectorAll('.shopee-subtab').forEach(button => {
+      const on = button.dataset.shopeeSubtab === tab;
+      button.classList.toggle('is-active', on);
+      button.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    document.querySelectorAll('.shopee-subpanel').forEach(panel => {
+      panel.classList.toggle('hidden', panel.dataset.shopeeSubpanel !== tab);
+    });
+    try { sessionStorage.setItem('shopeeConnectionsSubTab', tab); } catch (error) { /* ignore */ }
+    if (tab === 'overview') window.loadShopeeErpOverview?.();
+    else if (tab === 'guide') window.loadShopeeCapabilityLimits?.();
+    else if (tab === 'matrix') {
+      window.ShopeeOptimization?.ensureMatrixHost?.();
+      window.ShopeeOptimization?.loadHealthMatrix?.(false);
     }
   }
 
@@ -3864,6 +3908,12 @@ const TEXT = {
       const target = document.getElementById(bizReauth.dataset.businessReauth === 'account'
         ? 'platformAccountConnect' : 'platformMarketingConnect');
       if (target) target.click();
+      return;
+    }
+    const shopeeSubTab = event.target.closest('[data-shopee-subtab]');
+    if (shopeeSubTab) {
+      event.preventDefault();
+      showShopeeSub(shopeeSubTab.dataset.shopeeSubtab);
       return;
     }
     if (event.target.closest('[data-platform-tab]')) {

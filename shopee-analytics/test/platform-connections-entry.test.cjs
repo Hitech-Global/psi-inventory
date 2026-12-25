@@ -43,7 +43,7 @@ assert.ok(appTag > 0, 'index.html 应加载 app.js');
 assert.ok(!indexHtml.includes('src="/platform-connections-ui-v1.js"'), '平台接入模块不应再静态加载');
 assert.ok(app.includes('/platform-connections-ui-v1.js'), 'app.js 必须按需引用平台接入模块');
 assert.ok(app.includes('function lazyLoadScript'), 'app.js 必须有懒加载器');
-assert.ok(app.includes("lazyLoadScript('/platform-connections-ui-v1.js')"), 'app.js 必须懒加载平台接入模块');
+assert.match(app, /lazyLoadScript\('\/platform-connections-ui-v1\.js(?:\?[^']*)?'\)/, 'app.js 必须懒加载平台接入模块');
 
 // ---- 2. 懒加载后仍要重试打开，而不是只看一次 ---------------------------
 
@@ -65,7 +65,7 @@ assert.match(
 // 懒加载完成后必须再试一次打开（用 lazyLoadScript().then(tryOpen)）。
 assert.match(
   panelBlock,
-  /lazyLoadScript\('\/platform-connections-ui-v1\.js'\)\.then\(tryOpen\)/,
+  /lazyLoadScript\('\/platform-connections-ui-v1\.js(?:\?[^']*)?'\)\.then\(tryOpen\)/,
   '懒加载完成后必须重试打开',
 );
 // 打开成功后要把 panel 参数清掉，否则刷新会一直重复弹。
@@ -92,7 +92,7 @@ assert.doesNotMatch(
 );
 assert.match(
   goBlock,
-  /lazyLoadScript\('\/platform-connections-ui-v1\.js'\)\.then\(openAfterLoad\)/,
+  /lazyLoadScript\('\/platform-connections-ui-v1\.js(?:\?[^']*)?'\)\.then\(openAfterLoad\)/,
   'goToPlatformConnections 必须懒加载后就绪后打开',
 );
 // 真的没有全局时，仍要有兜底（不能变成完全没反应）。

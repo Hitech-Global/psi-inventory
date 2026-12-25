@@ -5226,3 +5226,24 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
 .biz-oauth-notice{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:8px 12px 0;padding:8px 10px;border:1px solid #f3d9a8;background:#fff8ec;border-radius:8px;font-size:11.5px;line-height:1.55;color:#8a5200}
 .biz-oauth-notice strong{font-weight:650}
 .biz-oauth-notice span{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}
+
+/* ── 平台接入 → Shopee：二级分区 ────────────────────────────────────
+   授权、数据概览、数据健康矩阵、能力说明四块内容各自成段，
+   用轻量的下划线导航切换，一次只显示一段，避免四张长表堆在一起。 */
+.platform-modal .shopee-subtabs{display:flex;align-items:center;gap:2px;margin:0 0 12px;border-bottom:1px solid var(--line-soft)}
+.platform-modal .shopee-subtab{border:0;border-bottom:2px solid transparent;margin-bottom:-1px;background:transparent;padding:7px 14px 8px;font:inherit;font-size:12.5px;font-weight:600;color:var(--ink-3);cursor:pointer;white-space:nowrap}
+.platform-modal .shopee-subtab:hover{color:var(--ink)}
+.platform-modal .shopee-subtab.is-active{color:var(--ink);border-bottom-color:var(--accent)}
+.platform-modal .shopee-subtab:focus-visible{outline:2px solid rgba(0,113,227,.35);outline-offset:-2px}
+.platform-modal .shopee-subpanel.hidden{display:none}
+.platform-modal .shopee-subpanel>.apps:first-child{margin-top:0;padding-top:0;border-top:0}
+.platform-modal .shopee-erp-overview,.platform-modal .shopee-capability-guide{gap:10px}
+.platform-modal .shopee-erp-overview .panel,.platform-modal .shopee-capability-guide .panel{padding:12px 14px;border-radius:10px}
+.platform-modal .shopee-erp-overview .apps-head,.platform-modal .shopee-capability-guide .apps-head{margin-bottom:8px;gap:3px}
+.platform-modal .shopee-erp-overview .apps-head h3,.platform-modal .shopee-capability-guide .apps-head h3,.platform-modal .shopee-erp-overview .panel-head h3{font-size:13px}
+.platform-modal .shopee-erp-overview .apps-head p,.platform-modal .shopee-capability-guide .apps-head p,.platform-modal .shopee-erp-overview .panel-head p,.platform-modal .shopee-erp-overview .panel-head-actions .apps-note{font-size:11px;line-height:1.45}
+.platform-modal .shopee-capability-guide .panel>p{margin:8px 0 0;font-size:11px;line-height:1.5}
+.platform-modal .shopee-erp-overview .erp-summary .kpi .value{font-size:19px}
+.platform-modal .shopee-erp-overview .apps-table-wrap{max-height:320px}
+.platform-modal #optHealthMatrixHost .opt-panel{margin-bottom:0}
+@media(max-width:680px){.platform-modal .shopee-subtabs{overflow-x:auto}.platform-modal .shopee-subtab{padding:7px 10px 8px;font-size:11.5px}}
