@@ -1432,6 +1432,7 @@ const TEXT = {
               <div class="auth-toolbar" id="platformTiktokToolbar">
                 <button type="button" class="auth-action" id="tkRefreshAll" title="逐条执行连通检测并回写台账状态">刷新全部状态</button>
                 <button type="button" class="auth-action" id="tkExportLedger" title="按当前筛选导出 TikTok 授权台账 CSV">导出台账</button>
+                <button type="button" class="auth-action primary hidden" id="tkAddShop" data-tk-add-shop="1" title="管理员手动录入已授权的 TikTok 店铺（填写凭据前会先向平台校验）">新增授权店铺</button>
                 <select class="auth-select" id="tkSiteFilter" aria-label="站点筛选">
                   <option value="">全部站点</option>
                   <option value="MY">🇲🇾 MY 马来西亚</option>
@@ -1695,6 +1696,8 @@ const TEXT = {
     kw: '',
     kpi: '',
     busy: false,
+    autoChecking: false,
+    autoTried: {},
   };
 
   // scope → 业务含义 + 下游报表影响（hover Tooltip 用）
@@ -1736,9 +1739,15 @@ const TEXT = {
   }
 
   /**
-   * 统一状态判定：返回 { tone, label, key, rank }。
+   * 统一状态判定：返回 { tone, label, key, rank, autoRenew }。
    * tone 对应 stateBadge 的 class：ready(绿) / warn(黄) / orange(橙) / error(红) / off(灰)。
    * 判定只看证据：令牌到期时间、refreshError、后端算好的 missingScopes、台账里回写的连通检测结果。
+   *
+   * ★ 到期预警口径（2026-12-25 修正）：
+   *   店铺 / 广告的访问令牌有效期很短（店铺 7 天、广告 24 小时），由 refresh_token 自动续期；
+   *   若仍按「剩余 ≤30 天即黄」，这些店每次打开都会永远停在黄色「即将到期预警」——全是假警报。
+   *   所以：能自动续期的令牌即使剩余 ≤30 天也算正常（绿色 +「自动续期」标记），
+   *   只有不能自动续期（无续期能力 / refresh 过期 / 刷新失败）或已过期时才黄 / 橙 / 红。
    */
   function tkStatusOf(kind, item, meta) {
     const m = meta || {};
@@ -1748,23 +1757,38 @@ const TEXT = {
     const hasExpires = Boolean(expires) && Number.isFinite(expires);
     const checkResult = m.checkResult || '';
     const checkCode = m.checkCode || '';
-    // 红：令牌过期 / 平台撤销 / 刷新失败 / 连通检测 401 / 店铺已不在授权列表
-    if ((item && item.refreshError) || (hasExpires && expires <= now) || checkResult === '调用报错401'
-      || (checkResult === '其他异常' && checkCode === 'SHOP_NOT_IN_AUTHORIZED_LIST')) {
-      return { tone: 'error', label: '已过期/平台撤销', key: 'expired', rank: 4 };
-    }
-    // 橙：权限不全（达人 scope 缺失）/ 连通检测 403 / 其他异常
+    const refreshError = item && item.refreshError ? String(item.refreshError) : '';
+    // 平台撤销 / 令牌失效的证据：刷新错误指向失效，或连通检测 401、店铺不在授权列表 / cipher 串店
+    const revoked = /revoke|unauthor|invalid|expired|401|not\s*found|无权限/i.test(refreshError)
+      || checkResult === '调用报错401'
+      || (checkResult === '其他异常' && (checkCode === 'SHOP_NOT_IN_AUTHORIZED_LIST' || checkCode === 'SHOP_CIPHER_MISMATCH'));
+    if (revoked) return { tone: 'error', label: '已过期/平台撤销', key: 'expired', rank: 4, autoRenew: false };
+    // 刷新失败（网络 / 平台抖动等非撤销类错误）：橙色「刷新失败」
+    if (refreshError) return { tone: 'orange', label: '刷新失败', key: 'incomplete', rank: 3, autoRenew: false };
+    // 已过期且没有可用的自动续期
+    if (hasExpires && expires <= now) return { tone: 'error', label: '已过期/平台撤销', key: 'expired', rank: 4, autoRenew: false };
+    // 达人账号 refresh 令牌已过期：访问令牌还能用，但很快无法续期 → 黄色预警
+    const accountRefreshExpires = kind === 'account' && item && item.refreshExpiresAt
+      ? new Date(item.refreshExpiresAt).getTime() : 0;
+    // 是否具备自动续期能力：店铺 / 广告有 refresh_token 且未报刷新错误；达人账号看 refresh 令牌未过期
+    const autoRenew = kind === 'account'
+      ? Boolean(accountRefreshExpires) && Number.isFinite(accountRefreshExpires) && accountRefreshExpires > now
+      : true;
+    // 橙：达人 scope 缺失 / 连通检测 403 与其他异常
     if (kind === 'account' && item && Array.isArray(item.missingScopes) && item.missingScopes.length) {
-      return { tone: 'orange', label: '权限不全', key: 'incomplete', rank: 3 };
+      return { tone: 'orange', label: '权限不全', key: 'incomplete', rank: 3, autoRenew: false };
     }
     if (checkResult === '调用报错403' || checkResult === '其他异常') {
-      return { tone: 'orange', label: '连通异常', key: 'incomplete', rank: 3 };
+      return { tone: 'orange', label: '连通异常', key: 'incomplete', rank: 3, autoRenew: false };
     }
-    // 黄：剩余有效期 ≤ 30 天
-    if (hasExpires && expires - now <= 30 * 24 * 3600 * 1000) {
-      return { tone: 'warn', label: '即将到期预警', key: 'expiring', rank: 2 };
+    // 黄：剩余有效期 ≤ 30 天且不能自动续期；或达人 refresh 令牌已过期
+    if (hasExpires && expires - now <= 30 * 24 * 3600 * 1000 && !autoRenew) {
+      return { tone: 'warn', label: '即将到期预警', key: 'expiring', rank: 2, autoRenew: false };
     }
-    return { tone: 'ready', label: '正常已授权', key: 'ok', rank: 1 };
+    if (kind === 'account' && item && item.refreshExpiresAt && !autoRenew) {
+      return { tone: 'warn', label: '即将到期预警', key: 'expiring', rank: 2, autoRenew: false };
+    }
+    return { tone: 'ready', label: '正常已授权', key: 'ok', rank: 1, autoRenew: Boolean(hasExpires && autoRenew) };
   }
 
   /** 连通检测结果的展示：成功绿 / 401 红 / 403 与其他异常橙 / 未检测灰。 */
@@ -1786,6 +1810,14 @@ const TEXT = {
 
   function tkStatusBadge(status) {
     return stateBadge(status.label, status.tone);
+  }
+
+  /** 状态徽标 +（可自动续期时）「自动续期」小标记，解释为什么 ≤30 天也不标黄。 */
+  function tkStatusChip(status) {
+    const renew = status && status.autoRenew
+      ? '<span class="tk-renew" title="令牌由 refresh_token 自动续期：到期前系统会自动刷新，不需要人工重新授权">自动续期</span>'
+      : '';
+    return `${tkStatusBadge(status)}${renew}`;
   }
 
   /** 单行操作按钮组：连通检测 / 刷新 / 重新授权 / 备注(管理员) / 解绑(管理员) / 查看日志。 */
@@ -1903,6 +1935,12 @@ const TEXT = {
     sync('tkSiteFilter', TK.site);
     sync('tkKindFilter', TK.kind);
     sync('tkStatusFilter', TK.status);
+    // 新增授权店铺：仅管理员可见（后端路由会再校验一次超管）
+    const addBtn = document.getElementById('tkAddShop');
+    if (addBtn) {
+      addBtn.classList.toggle('hidden', !isTikTokAdmin());
+      addBtn.classList.toggle('auth-action', true);
+    }
   }
 
   /** 区块1 里的单店台账列表：站点 / ShopID / Cipher 独立复制 / 访问令牌（脱敏）/ 到期 / 连通检测 / 备注 / 操作。 */
@@ -1910,8 +1948,12 @@ const TEXT = {
     const host = document.getElementById('platformTiktokShopList');
     if (!host) return;
     const list = Array.isArray(shops) ? shops : [];
+    const addBtnHtml = isTikTokAdmin()
+      ? '<button type="button" class="tk-mini-btn is-primary" data-tk-add-shop="1" title="管理员手动录入已授权的 TikTok 店铺">＋ 新增授权店铺</button>'
+      : '';
     if (!list.length) {
-      host.innerHTML = `<p class="biz-empty">${esc(TK.site || TK.status || TK.kw ? '当前筛选条件下没有 TikTok 店铺' : '暂无已授权店铺，点击「连接TikTok店铺」完成授权。')}</p>`;
+      host.innerHTML = `<div class="tk-list-head"><strong>已授权店铺台账</strong>${addBtnHtml}</div>`
+        + `<p class="biz-empty">${esc(TK.site || TK.status || TK.kw ? '当前筛选条件下没有 TikTok 店铺' : '暂无已授权店铺，点击「连接 TikTok 店铺」完成 OAuth 授权，或由管理员点「新增授权店铺」手动录入。')}</p>`;
       return;
     }
     const rows = list.map(shop => {
@@ -1934,12 +1976,12 @@ const TEXT = {
         <td class="tk-col-site">${siteText}</td>
         <td class="tk-col-token"><code class="tk-masked" title="访问令牌已脱敏：页面不展示明文，仅展示 ****">********</code></td>
         <td class="tk-col-expires">${shop.tokenExpiresAt ? esc(formatDay(shop.tokenExpiresAt)) : '—'}</td>
-        <td class="tk-col-check">${tkCheckText(meta)}<div class="tk-state-line">${tkStatusBadge(status)}</div></td>
+        <td class="tk-col-check">${tkCheckText(meta)}<div class="tk-state-line">${tkStatusChip(status)}</div></td>
         <td class="tk-col-remark">${esc(meta.remark || '—')}</td>
         <td class="tk-col-action">${tkActionButtons('shop', shop.shopId)}</td>
       </tr>`;
     }).join('');
-    host.innerHTML = `<div class="tk-list-head"><strong>已授权店铺台账</strong><span>共 ${list.length} 家 · 异常置顶（红 &gt; 橙 &gt; 黄 &gt; 绿）</span></div>
+    host.innerHTML = `<div class="tk-list-head"><strong>已授权店铺台账</strong><span>共 ${list.length} 家 · 异常置顶（红 &gt; 橙 &gt; 黄 &gt; 绿）</span>${addBtnHtml}</div>
       <div class="tk-ledger-wrap">
         <table class="tk-ledger-table tk-shop-ledger">
           <thead><tr>
@@ -1982,7 +2024,7 @@ const TEXT = {
         <td><code class="apps-id">${esc(id)}</code> ${copyButtonHtml(id)}<div class="tk-sub">${esc(name)}</div></td>
         <td>${site}</td>
         <td>${expires}</td>
-        <td>${tkStatusBadge(status)}<div class="tk-sub">${tkCheckText(meta)}</div></td>
+        <td>${tkStatusChip(status)}<div class="tk-sub">${tkCheckText(meta)}</div></td>
         <td>${esc(meta.remark || '—')}</td>
         <td>${tkCompactButtons(kind, id)}</td>
       </tr>`;
@@ -2035,8 +2077,10 @@ const TEXT = {
       const computed = tkStatusFor('shop', shop);
       const binding = shop.cipherBound ? t('tiktokCipherBound') : t('tiktokCipherMissing');
       // 已授权与 cipher 绑定合并到一列；令牌失效 / 连通异常用统一状态色标，不把失效显示成已授权。
-      const state = computed.tone === 'ready' && !broken
-        ? stateBadge(`${t('tiktokAuthorized')} · ${binding}`, 'ready')
+        // 已授权与 cipher 绑定合并到一列；可自动续期的 ≤30 天令牌走绿色 +「自动续期」标记，不误报黄警。
+      const state = computed.tone === 'ready'
+        ? `${stateBadge(`${t('tiktokAuthorized')} · ${binding}`, 'ready')}${computed.autoRenew
+          ? '<span class="tk-renew" title="令牌由 refresh_token 自动续期：到期前系统会自动刷新，不需要人工重新授权">自动续期</span>' : ''}`
         : stateBadge(broken ? t('tiktokAuthorizationExpired') : computed.label, computed.tone);
       const tokenLines = [];
       if (shop.tokenExpiresAt && !broken) {
@@ -2173,6 +2217,8 @@ const TEXT = {
     if (config) renderTiktokConfig(config);
     // 统计卡片 / 区块1 单店台账 / 底部汇总表 —— 都从同一份状态与台账补充信息画出来。
     renderTiktokLedger();
+    // 打开页签时把「未检测 / 超过 6 小时未检」的凭证串行补跑连通检测，避免状态列长期停在「未检测」
+    scheduleTikTokAutoCheck();
     // 名称 / 昵称是后端异步补全的：首屏可能还是空，2 秒后补拉一次即可显示（最多一次）。
     const needsMeta = (marketingStatus && Array.isArray(marketingStatus.advertisers)
       && marketingStatus.advertisers.some(item => !item.name))
@@ -2243,6 +2289,9 @@ const TEXT = {
   function closeTikTokDialog() {
     const modal = document.getElementById('tkDialogModal');
     if (modal) modal.classList.add('hidden');
+    // 弹窗里可能出现凭据输入框（新增授权店铺）：关闭即清空 DOM，明文不残留
+    const body = document.getElementById('tkDialogBody');
+    if (body) body.innerHTML = '';
   }
 
   function tkKindLabel(kind) {
@@ -2427,6 +2476,166 @@ const TEXT = {
     showTikTokToast(`已导出 ${rows.length} 条 TikTok 凭证台账`, 'ok');
   }
 
+  // ── 自动补检：打开页签时，把「未检测」或超过 6 小时未检测的凭证串行跑一遍连通检测 ──
+  const TK_CHECK_STALE_MS = 6 * 3600 * 1000;
+
+  function tkStaleTargets() {
+    const now = Date.now();
+    const targets = [];
+    const push = (kind, id) => {
+      if (!id) return;
+      const key = `${kind}:${id}`;
+      const meta = tkMetaOf(kind, id) || {};
+      const checked = meta.checkedAt ? new Date(meta.checkedAt).getTime() : 0;
+      if (Number.isFinite(checked) && checked && now - checked < TK_CHECK_STALE_MS) return;
+      // 本次会话已经试过的（哪怕网络失败没写回台账）不反复重试，避免失败时循环请求
+      if (TK.autoTried[key]) return;
+      targets.push({ kind, id: String(id), key });
+    };
+    TK.shopRows.forEach(shop => push('shop', shop.shopId));
+    TK.adRows.forEach(ad => push('advertiser', ad.advertiserId));
+    TK.accountRows.forEach(account => push('account', account.openId));
+    return targets;
+  }
+
+  async function runTikTokAutoCheck() {
+    if (TK.autoChecking || TK.busy) return;
+    const targets = tkStaleTargets();
+    if (!targets.length) return;
+    TK.autoChecking = true;
+    const stamp = Date.now();
+    targets.forEach(target => { TK.autoTried[target.key] = stamp; });
+    let ok = 0;
+    let failed = 0;
+    try {
+      for (let index = 0; index < targets.length; index += 1) {
+        // 用户离开了平台接入页签就停手，不在后台继续打平台接口
+        if (!document.getElementById('tiktokToast')) break;
+        const target = targets[index];
+        showTikTokToast(`自动连通检测中 ${index + 1}/${targets.length}（${tkKindLabel(target.kind)} ${target.id}）…`, 'info');
+        try {
+          const result = await tkApi(`${API}/tiktok/ledger/check`, { method: 'POST', body: JSON.stringify({ kind: target.kind, id: target.id }) });
+          if (result && result.meta) {
+            TK.meta[target.kind] = TK.meta[target.kind] || {};
+            TK.meta[target.kind][String(target.id)] = result.meta;
+          }
+          if (result && result.ok) ok += 1; else failed += 1;
+        } catch (_error) {
+          failed += 1;
+        }
+      }
+    } finally {
+      TK.autoChecking = false;
+    }
+    showTikTokToast(`自动连通检测完成：成功 ${ok} 条${failed ? `，异常 ${failed} 条` : ''}`, failed ? 'error' : 'ok');
+    renderTiktokLedger();
+  }
+
+  function scheduleTikTokAutoCheck() {
+    // 稍等一拍，避免和首屏渲染抢带宽
+    setTimeout(() => { runTikTokAutoCheck().catch(() => {}); }, 600);
+  }
+
+  // ── 管理员：手动新增授权店铺 ──
+  function tkToLocalInputValue(date) {
+    const d = date instanceof Date ? date : new Date(date);
+    if (!Number.isFinite(d.getTime())) return '';
+    const pad = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function tkOpenAddShop() {
+    if (!isTikTokAdmin()) { showTikTokToast('仅管理员可以新增授权店铺', 'error'); return; }
+    const defaultExpires = tkToLocalInputValue(new Date(Date.now() + 7 * 24 * 3600 * 1000));
+    tkDialog('新增授权店铺', '手动录入已授权的店铺凭据 · 先向平台校验通过，才加密写入令牌表', `
+      <div class="tk-form" autocomplete="off">
+        <p class="tk-form-note">适用于在其它渠道已拿到店铺凭据的场景（如 TikTok Shop Partner Center 或其它系统）。<br>普通授权请直接点【连接 TikTok 店铺】走 OAuth。凭据加密存入令牌表，不回显、不写日志。</p>
+        <div class="tk-form-grid">
+          <label class="tk-field"><span>店铺 ShopID *</span>
+            <input id="tkAddShopId" type="text" inputmode="numeric" maxlength="25" placeholder="例如 7494571248313010153" autocomplete="off" /></label>
+          <label class="tk-field"><span>站点 *</span>
+            <select id="tkAddRegion">
+              <option value="MY">🇲🇾 MY 马来西亚</option>
+              <option value="TH">🇹🇭 TH 泰国</option>
+              <option value="ID">🇮🇩 ID 印度尼西亚</option>
+              <option value="SG">🇸🇬 SG 新加坡</option>
+            </select></label>
+          <label class="tk-field"><span>卖家类型 *</span>
+            <select id="tkAddSellerType">
+              <option value="LOCAL">LOCAL 本土店</option>
+              <option value="CROSS_BORDER">CROSS_BORDER 跨境店</option>
+            </select></label>
+          <label class="tk-field"><span>令牌到期时间 *</span>
+            <input id="tkAddExpires" type="datetime-local" value="${esc(defaultExpires)}" /></label>
+        </div>
+        <label class="tk-field"><span>Shop Cipher *</span>
+          <input id="tkAddCipher" type="text" maxlength="256" placeholder="该店铺的 shop_cipher（与 ShopID 成对）" autocomplete="off" /></label>
+        <label class="tk-field"><span>Access Token *</span>
+          <input id="tkAddAccessToken" type="text" maxlength="2048" placeholder="访问令牌 access_token" autocomplete="off" /></label>
+        <label class="tk-field"><span>Refresh Token *</span>
+          <input id="tkAddRefreshToken" type="text" maxlength="2048" placeholder="刷新令牌 refresh_token" autocomplete="off" /></label>
+        <div class="tk-result is-error hidden" id="tkAddShopError" role="alert"></div>
+        <div class="tk-form-actions">
+          <button type="button" class="auth-action primary" data-tk-add-shop-submit="1">校验并新增</button>
+          <button type="button" class="auth-action" data-tk-dialog-close="1">取消</button>
+        </div>
+      </div>`);
+  }
+
+  function tkAddShopError(message) {
+    const node = document.getElementById('tkAddShopError');
+    if (!node) return;
+    node.textContent = message || '';
+    node.classList.toggle('hidden', !message);
+  }
+
+  async function tkSubmitAddShop(button) {
+    const valueOf = id => String((document.getElementById(id) || {}).value || '').trim();
+    const expiresRaw = valueOf('tkAddExpires');
+    const payload = {
+      shopId: valueOf('tkAddShopId'),
+      region: valueOf('tkAddRegion'),
+      sellerType: valueOf('tkAddSellerType'),
+      shopCipher: valueOf('tkAddCipher'),
+      accessToken: valueOf('tkAddAccessToken'),
+      refreshToken: valueOf('tkAddRefreshToken'),
+      expiresAt: expiresRaw ? new Date(expiresRaw).toISOString() : '',
+    };
+    if (!/^\d{5,25}$/.test(payload.shopId)) { tkAddShopError('店铺 ShopID 应为 5~25 位数字'); return; }
+    if (!payload.shopCipher) { tkAddShopError('请填写 Shop Cipher'); return; }
+    if (!payload.accessToken) { tkAddShopError('请填写 Access Token'); return; }
+    if (!payload.refreshToken) { tkAddShopError('请填写 Refresh Token'); return; }
+    if (!payload.expiresAt) { tkAddShopError('请填写令牌到期时间'); return; }
+    tkAddShopError('');
+    if (button) button.disabled = true;
+    try {
+      const result = await tkApi(`${API}/tiktok/ledger/shop`, { method: 'POST', body: JSON.stringify(payload) });
+      const check = result.check || {};
+      closeTikTokDialog();
+      if (check.ok) {
+        showTikTokToast(`已新增授权店铺 ${result.id}，连通检测通过`, 'ok');
+      } else {
+        showTikTokToast(`已新增授权店铺 ${result.id}，但连通检测未通过：${check.result || ''}`, 'error');
+        tkDialog('连通检测结果', `店铺 ${result.id} 已保存`, `
+          <div class="tk-form">
+            <div class="tk-result is-error">
+              <strong>✕ 连通失败</strong>
+              <span>结果：${esc(check.result || '')}</span>
+              ${check.code ? `<span>错误码：${esc(String(check.code))}</span>` : ''}
+              ${check.message ? `<span>原因：${esc(check.message)}</span>` : ''}
+            </div>
+            <p class="biz-empty">店铺已写入令牌表并回写本次检测结果；可点该行「连通检测」重试，或「重新授权」刷新凭据。</p>
+          </div>`);
+      }
+      await loadTiktok();
+    } catch (error) {
+      if (button) button.disabled = false;
+      const message = `新增授权店铺失败${error.code ? `（${error.code}）` : ''}：${error.message}`;
+      tkAddShopError(message);
+      showTikTokToast(message, 'error');
+    }
+  }
+
   /** 复制按钮：4 个字符的 ID 列也能一键带走，不用自己拖选。 */
   function copyButtonHtml(value) {
     if (!value) return '';
@@ -2461,7 +2670,7 @@ const TEXT = {
       <div class="biz-account-head">
         <strong class="biz-account-name">${esc(label)}</strong>
         <span class="biz-account-id"><code>${esc(advertiser.advertiserId || '')}</code>${copyButtonHtml(advertiser.advertiserId)}</span>
-        ${tkStatusBadge(status)}
+        ${tkStatusChip(status)}
       </div>
       <div class="biz-kv">${kv.map(([name, value]) => `<div><span>${esc(name)}</span><strong>${esc(value)}</strong></div>`).join('')}</div>
       ${advertiser.refreshError ? `<div class="biz-inline-error">${esc(String(advertiser.refreshError).slice(0, 120))}</div>` : ''}
@@ -2501,7 +2710,7 @@ const TEXT = {
       <div class="biz-account-head">
         <strong class="biz-account-name">${esc(label)}</strong>
         <span class="biz-account-id">${copyButtonHtml(account.openId)}</span>
-        ${tkStatusBadge(status)}
+        ${tkStatusChip(status)}
       </div>
       <div class="biz-kv">${kv.map(([name, value]) => `<div><span>${esc(name)}</span><strong>${esc(value)}</strong></div>`).join('')}</div>
       <div class="biz-scopes"><span class="biz-scopes-label">${esc(t('scopesLabel'))}</span>${scopeChips}</div>
@@ -5358,6 +5567,18 @@ const TEXT = {
         TK.kpi = key; TK.kind = map.kind; TK.status = map.status;
       }
       renderTiktokLedger();
+      return;
+    }
+    const tkAddShopBtn = event.target.closest('[data-tk-add-shop]');
+    if (tkAddShopBtn) {
+      event.preventDefault();
+      tkOpenAddShop();
+      return;
+    }
+    const tkAddShopSubmit = event.target.closest('[data-tk-add-shop-submit]');
+    if (tkAddShopSubmit) {
+      event.preventDefault();
+      tkSubmitAddShop(tkAddShopSubmit).catch(() => {});
       return;
     }
     if (event.target.closest('#tkRefreshAll')) {

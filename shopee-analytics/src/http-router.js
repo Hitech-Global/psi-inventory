@@ -2155,6 +2155,27 @@ function createShopeeAnalyticsRouter({
     } catch (error) { next(error); }
   });
 
+  // 管理员手动新增授权店铺：先向平台校验令牌/店铺/cipher 匹配，再加密落库并自动连通检测。
+  router.post('/tiktok/ledger/shop', async (req, res, next) => {
+    try {
+      requireSuperAdminForLedger(req, 'Only super admins can add an authorized shop.');
+      const service = requireTikTokLedger();
+      const body = req.body || {};
+      const { actor, actorRole } = tiktokLedgerActor(req);
+      res.json(await service.addShop({
+        shopId: body.shopId,
+        region: body.region,
+        sellerType: body.sellerType,
+        shopCipher: body.shopCipher,
+        accessToken: body.accessToken,
+        refreshToken: body.refreshToken,
+        expiresAt: body.expiresAt,
+        actor,
+        actorRole,
+      }));
+    } catch (error) { next(error); }
+  });
+
   router.get('/tiktok/ledger/cipher', async (req, res, next) => {
     try {
       requireSuperAdminForLedger(req, 'Only super admins can view the shop cipher.');

@@ -33,6 +33,8 @@ const CHECK_RESULT = Object.freeze({
 
 const KIND = Object.freeze({ SHOP: 'shop', ADVERTISER: 'advertiser', ACCOUNT: 'account' });
 const PERMISSION_TAGS = Object.freeze(['只读报表权限', '报表+投放权限']);
+const LEDGER_SITES = Object.freeze(['MY', 'TH', 'ID', 'SG']);
+const SELLER_TYPES = Object.freeze(['LOCAL', 'CROSS_BORDER']);
 const REMARK_MAX = 200;
 const LOG_DEFAULT_LIMIT = 60;
 
@@ -297,8 +299,21 @@ class TikTokLedgerService {
       throw ledgerError('TIKTOK_LEDGER_SHOP_CHECK_UNAVAILABLE', '缺少店铺授权客户端', 503);
     }
     const list = Array.isArray(shops) ? shops : [];
-    const inList = list.some(item => String((item && (item.shopId || item.shop_id)) || '') === String(id));
-    if (inList) return { ok: true, message: `店铺接口可用（该令牌已授权 ${list.length} 家店铺）` };
+    const matched = list.find(item => String((item && (item.shopId || item.shop_id)) || '') === String(id));
+    if (matched) {
+      // cipher 与 shop_id 必须成对：本地存的 cipher 和平台当前返回的不一致时，继续调用会串店。
+      if (this.tokenRepository && matched.shopCipher) {
+        try {
+          const row = await this.tokenRepository.load({ appKey: this.appKey, regionGroup: this.regionGroup, shopId: id });
+          if (row && row.shopCipher && String(row.shopCipher) !== String(matched.shopCipher)) {
+            return { ok: false, code: 'SHOP_CIPHER_MISMATCH', message: '令牌有效，但本地保存的 shop_cipher 与平台返回不一致（可能串店，请重新授权）' };
+          }
+        } catch (_error) {
+          // 读取本地 cipher 失败不当作连通失败（tokenManager 已成功取到令牌）
+        }
+      }
+      return { ok: true, message: `店铺接口可用（该令牌已授权 ${list.length} 家店铺）` };
+    }
     return { ok: false, code: 'SHOP_NOT_IN_AUTHORIZED_LIST', message: '令牌有效，但已授权店铺列表中不包含该店铺（可能已被平台取消授权）' };
   }
 
@@ -463,6 +478,115 @@ class TikTokLedgerService {
         detail: row.detail || '',
         createdAt: iso(row.created_at),
       })),
+    };
+  }
+
+  /**
+   * 用刚拿到的 access_token 先校验：令牌有效、shop_id 在授权列表里、cipher / 站点 / 卖家类型与平台一致。
+   * 任一项不一致直接拒绝入库，不把错误凭据写进令牌表。
+   */
+  async _validateNewShop({ shopId, region, sellerType, shopCipher, accessToken }) {
+    if (!this.oauthService || typeof this.oauthService.fetchAuthorizedShops !== 'function') {
+      throw ledgerError('TIKTOK_LEDGER_SHOP_CHECK_UNAVAILABLE', '缺少店铺授权服务，无法校验新授权店铺', 503);
+    }
+    let shops;
+    try {
+      shops = await this.oauthService.fetchAuthorizedShops(accessToken);
+    } catch (error) {
+      const classified = classifyCheckError(error);
+      throw ledgerError(
+        classified.result === CHECK_RESULT.E401 ? 'TIKTOK_LEDGER_TOKEN_INVALID' : 'TIKTOK_LEDGER_TOKEN_UNVERIFIED',
+        `access_token 校验失败：${classified.message || '平台未通过该令牌'}`,
+        422,
+      );
+    }
+    const match = (Array.isArray(shops) ? shops : [])
+      .find(item => String((item && (item.shopId || item.shop_id)) || '') === String(shopId));
+    if (!match) {
+      throw ledgerError('TIKTOK_LEDGER_SHOP_NOT_AUTHORIZED', '该 access_token 的已授权店铺列表中不包含此 shop_id（令牌与店铺不匹配，或店铺已被取消授权）', 422);
+    }
+    if (match.shopCipher && String(match.shopCipher) !== String(shopCipher)) {
+      throw ledgerError('TIKTOK_LEDGER_SHOP_CIPHER_MISMATCH', 'shop_cipher 与平台返回的该店铺 cipher 不一致', 422);
+    }
+    if (match.region && String(match.region).toUpperCase() !== region) {
+      throw ledgerError('TIKTOK_LEDGER_SHOP_REGION_MISMATCH', `站点与平台返回不一致（平台：${String(match.region).toUpperCase()}）`, 422);
+    }
+    if (match.sellerType && String(match.sellerType).toUpperCase() !== sellerType) {
+      throw ledgerError('TIKTOK_LEDGER_SHOP_SELLER_MISMATCH', `卖家类型与平台返回不一致（平台：${String(match.sellerType).toUpperCase()}）`, 422);
+    }
+    return match;
+  }
+
+  /**
+   * 管理员手动新增授权店铺：录入外部已拿到的店铺凭据 → 先向平台校验 → 加密写入 tiktok_shop_tokens
+   * → 自动跑一次连通检测并回写台账。明文 token 只在内存里用于校验与加密，不回显、不写日志。
+   */
+  async addShop({
+    shopId, region, sellerType, shopCipher, accessToken, refreshToken, expiresAt,
+    actor = '', actorRole = '',
+  }) {
+    if (!this.tokenRepository) throw ledgerError('TIKTOK_LEDGER_SHOP_TOKEN_UNAVAILABLE', '店铺授权服务不可用', 503);
+    if (!this.appKey) throw ledgerError('TIKTOK_LEDGER_APP_KEY_MISSING', '未配置 TIKTOK_APP_KEY，无法保存店铺授权', 503);
+    const id = String(shopId === undefined || shopId === null ? '' : shopId).trim();
+    if (!/^\d{5,25}$/.test(id)) throw ledgerError('TIKTOK_LEDGER_SHOP_ID_INVALID', '店铺 ShopID 应为 5~25 位数字', 400);
+    const site = String(region || '').trim().toUpperCase();
+    if (!LEDGER_SITES.includes(site)) throw ledgerError('TIKTOK_LEDGER_REGION_INVALID', `站点只支持 ${LEDGER_SITES.join(' / ')}`, 400);
+    const type = String(sellerType || '').trim().toUpperCase();
+    if (!SELLER_TYPES.includes(type)) throw ledgerError('TIKTOK_LEDGER_SELLER_INVALID', `卖家类型只能是 ${SELLER_TYPES.join(' 或 ')}`, 400);
+    const cipher = String(shopCipher || '').trim();
+    if (!cipher || cipher.length > 256 || /\s/.test(cipher)) {
+      throw ledgerError('TIKTOK_LEDGER_CIPHER_INVALID', 'shop_cipher 必填，且不能包含空白字符', 400);
+    }
+    const access = String(accessToken || '').trim();
+    if (!access || access.length > 2048 || /\s/.test(access)) {
+      throw ledgerError('TIKTOK_LEDGER_ACCESS_TOKEN_INVALID', 'access_token 必填，且不能包含空白字符', 400);
+    }
+    const refresh = String(refreshToken || '').trim();
+    if (!refresh || refresh.length > 2048 || /\s/.test(refresh)) {
+      throw ledgerError('TIKTOK_LEDGER_REFRESH_TOKEN_INVALID', 'refresh_token 必填，且不能包含空白字符', 400);
+    }
+    const expires = new Date(expiresAt);
+    if (!expiresAt || !Number.isFinite(expires.getTime())) {
+      throw ledgerError('TIKTOK_LEDGER_EXPIRES_INVALID', '令牌到期时间格式不正确', 400);
+    }
+    if (expires.getTime() <= this.now().getTime()) {
+      throw ledgerError('TIKTOK_LEDGER_EXPIRES_PAST', '令牌到期时间必须晚于当前时间', 400);
+    }
+    let existing = null;
+    try {
+      existing = await this.tokenRepository.load({ appKey: this.appKey, regionGroup: this.regionGroup, shopId: id });
+    } catch (_error) {
+      existing = { shopId: id };
+    }
+    if (existing) {
+      throw ledgerError('TIKTOK_LEDGER_SHOP_EXISTS', '该店铺已在授权台账中（如需更换凭据，请先解绑或走「重新授权」）', 409);
+    }
+    await this._validateNewShop({ shopId: id, region: site, sellerType: type, shopCipher: cipher, accessToken: access });
+    await this.tokenRepository.save({
+      appKey: this.appKey,
+      regionGroup: this.regionGroup,
+      shopId: id,
+      shopCipher: cipher,
+      accessToken: access,
+      refreshToken: refresh,
+      expiresAt: expires,
+      lastRefreshAt: null,
+      refreshError: null,
+      sellerType: type,
+      region: site,
+    });
+    await this.addLog({
+      kind: KIND.SHOP, id, action: '新增授权店铺', actor, actorRole, result: '成功',
+      detail: `管理员手动录入店铺授权（${site} · ${type}），先经平台接口校验后加密写入令牌表，明文不回显`,
+    });
+    const checked = await this.check({ kind: KIND.SHOP, id, actor, actorRole });
+    return {
+      ok: true,
+      kind: KIND.SHOP,
+      id,
+      shop: { shopId: id, region: site, sellerType: type, cipherBound: true, tokenExpiresAt: iso(expires) },
+      check: { ok: checked.ok, result: checked.result, code: checked.code, message: checked.message, checkedAt: checked.checkedAt },
+      meta: checked.meta,
     };
   }
 

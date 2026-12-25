@@ -395,3 +395,191 @@ test('表格列宽守卫：TikTok 表格定宽合计仍 ≤ 640px', () => {
   assert.ok(widths.length >= 4);
   assert.ok(widths.reduce((a, b) => a + b, 0) <= 640, `定宽合计 ${widths.reduce((a, b) => a + b, 0)}px 超出`);
 });
+
+// ---------------------------------------------------------------------------
+// 2026-12-25 增量：状态口径（自动续期不误报黄）+ 自动补检 + 手动新增授权店铺
+// ---------------------------------------------------------------------------
+
+function makeShopWriterService({ fetchShops, existing } = {}) {
+  const saved = [];
+  const rows = new Map();
+  const repository = {
+    saved,
+    rows,
+    async load({ shopId }) {
+      if (rows.has(shopId)) return rows.get(shopId);
+      if (existing && existing[shopId]) return { shopId, shopCipher: existing[shopId] };
+      return null;
+    },
+    async save(record) {
+      saved.push(record);
+      rows.set(record.shopId, { ...record, accessToken: 'AT' });
+    },
+  };
+  let fetchCalls = 0;
+  const service = new TikTokLedgerService({
+    pool: makePool().pool,
+    env: { TIKTOK_APP_KEY: 'app-key', TIKTOK_REGION_GROUP: 'ROW' },
+    tokenRepository: repository,
+    tokenManager: {
+      async getAccessToken() { return { accessToken: 'AT' }; },
+      async refresh() { return { expiresAt: new Date('2027-01-01T00:00:00Z') }; },
+    },
+    oauthService: {
+      async fetchAuthorizedShops() {
+        fetchCalls += 1;
+        if (fetchShops) return fetchShops(fetchCalls);
+        return [{ shopId: '7494571248313010153', shopCipher: 'CIPHER-A', region: 'MY', sellerType: 'LOCAL' }];
+      },
+    },
+    marketingService: { appId: () => 'mkt-app' },
+    accountService: {},
+    appKey: 'app-key',
+  });
+  return { service, saved, rows, getCalls: () => fetchCalls };
+}
+
+const VALID_SHOP_INPUT = {
+  shopId: '7494571248313010153',
+  region: 'MY',
+  sellerType: 'LOCAL',
+  shopCipher: 'CIPHER-A',
+  accessToken: 'AT-SECRET-123',
+  refreshToken: 'RT-SECRET-456',
+  expiresAt: new Date(Date.now() + 7 * 86400 * 1000).toISOString(),
+  actor: '管理员甲',
+  actorRole: 'SUPER_ADMIN',
+};
+
+test('新增授权店铺：先向平台校验，通过后加密落库并自动连通检测，明文不回显/不入日志', async () => {
+  const { service, saved } = makeShopWriterService();
+  const result = await service.addShop(VALID_SHOP_INPUT);
+  assert.equal(result.ok, true);
+  assert.equal(result.id, VALID_SHOP_INPUT.shopId);
+  assert.equal(result.check.ok, true, '新增后自动跑一次连通检测');
+  assert.equal(saved.length, 1, '只写一次令牌表');
+  assert.equal(saved[0].shopCipher, 'CIPHER-A');
+  assert.equal(saved[0].region, 'MY');
+  assert.equal(saved[0].sellerType, 'LOCAL');
+  assert.equal(saved[0].appKey, 'app-key');
+  const serialized = JSON.stringify(result);
+  assert.equal(serialized.includes('AT-SECRET-123'), false, '响应不能回显 access_token');
+  assert.equal(serialized.includes('RT-SECRET-456'), false, '响应不能回显 refresh_token');
+  const logs = await service.logs({ kind: 'shop', id: VALID_SHOP_INPUT.shopId });
+  const actions = logs.logs.map(item => item.action);
+  assert.ok(actions.includes('新增授权店铺'), '要记「新增授权店铺」日志');
+  assert.ok(actions.includes('连通检测'), '自动检测也要留日志');
+  assert.equal(JSON.stringify(logs).includes('AT-SECRET-123'), false, '日志不能写明文令牌');
+  assert.equal(JSON.stringify(logs).includes('RT-SECRET-456'), false, '日志不能写明文令牌');
+});
+
+test('新增授权店铺：参数与平台校验不通过时一律拒绝，不写令牌表', async () => {
+  const cases = [
+    [{ ...VALID_SHOP_INPUT, shopId: 'abc' }, 'TIKTOK_LEDGER_SHOP_ID_INVALID'],
+    [{ ...VALID_SHOP_INPUT, region: 'US' }, 'TIKTOK_LEDGER_REGION_INVALID'],
+    [{ ...VALID_SHOP_INPUT, sellerType: 'POP' }, 'TIKTOK_LEDGER_SELLER_INVALID'],
+    [{ ...VALID_SHOP_INPUT, shopCipher: '' }, 'TIKTOK_LEDGER_CIPHER_INVALID'],
+    [{ ...VALID_SHOP_INPUT, accessToken: '' }, 'TIKTOK_LEDGER_ACCESS_TOKEN_INVALID'],
+    [{ ...VALID_SHOP_INPUT, refreshToken: '' }, 'TIKTOK_LEDGER_REFRESH_TOKEN_INVALID'],
+    [{ ...VALID_SHOP_INPUT, expiresAt: new Date(Date.now() - 60000).toISOString() }, 'TIKTOK_LEDGER_EXPIRES_PAST'],
+  ];
+  for (const [input, code] of cases) {
+    const { service, saved } = makeShopWriterService();
+    await assert.rejects(() => service.addShop(input), error => {
+      assert.equal(error.code, code);
+      return true;
+    });
+    assert.equal(saved.length, 0, `${code} 不能落库`);
+  }
+
+  // 令牌失效：平台 401
+  const rejected = makeShopWriterService({
+    fetchShops: async () => { throw Object.assign(new Error('unauthorized'), { status: 401 }); },
+  });
+  await assert.rejects(() => rejected.service.addShop(VALID_SHOP_INPUT), error => error.code === 'TIKTOK_LEDGER_TOKEN_INVALID' && error.status === 422);
+  assert.equal(rejected.saved.length, 0);
+
+  // 令牌有效但授权列表里没这家店
+  const notMine = makeShopWriterService({ fetchShops: async () => [{ shopId: '9999', shopCipher: 'CIPHER-X' }] });
+  await assert.rejects(() => notMine.service.addShop(VALID_SHOP_INPUT), error => error.code === 'TIKTOK_LEDGER_SHOP_NOT_AUTHORIZED');
+  assert.equal(notMine.saved.length, 0);
+
+  // cipher 与平台返回不一致（串店风险）
+  const wrongCipher = makeShopWriterService({
+    fetchShops: async () => [{ shopId: VALID_SHOP_INPUT.shopId, shopCipher: 'CIPHER-OTHER', region: 'MY', sellerType: 'LOCAL' }],
+  });
+  await assert.rejects(() => wrongCipher.service.addShop(VALID_SHOP_INPUT), error => error.code === 'TIKTOK_LEDGER_SHOP_CIPHER_MISMATCH');
+  assert.equal(wrongCipher.saved.length, 0);
+
+  // 站点 / 卖家类型与平台返回不一致
+  const wrongRegion = makeShopWriterService({
+    fetchShops: async () => [{ shopId: VALID_SHOP_INPUT.shopId, shopCipher: 'CIPHER-A', region: 'TH', sellerType: 'LOCAL' }],
+  });
+  await assert.rejects(() => wrongRegion.service.addShop(VALID_SHOP_INPUT), error => error.code === 'TIKTOK_LEDGER_SHOP_REGION_MISMATCH');
+  const wrongSeller = makeShopWriterService({
+    fetchShops: async () => [{ shopId: VALID_SHOP_INPUT.shopId, shopCipher: 'CIPHER-A', region: 'MY', sellerType: 'CROSS_BORDER' }],
+  });
+  await assert.rejects(() => wrongSeller.service.addShop(VALID_SHOP_INPUT), error => error.code === 'TIKTOK_LEDGER_SHOP_SELLER_MISMATCH');
+});
+
+test('新增授权店铺：已在台账里的店铺返回 409，不覆盖原凭据', async () => {
+  const { service, saved } = makeShopWriterService({ existing: { [VALID_SHOP_INPUT.shopId]: 'CIPHER-OLD' } });
+  await assert.rejects(() => service.addShop(VALID_SHOP_INPUT), error => error.code === 'TIKTOK_LEDGER_SHOP_EXISTS' && error.status === 409);
+  assert.equal(saved.length, 0);
+});
+
+test('店铺连通检测：本地 cipher 与平台返回不一致时标出串店风险', async () => {
+  const pool = makePool().pool;
+  const service = new TikTokLedgerService({
+    pool,
+    env: { TIKTOK_APP_KEY: 'app-key', TIKTOK_REGION_GROUP: 'ROW' },
+    tokenRepository: { async load() { return { shopId: '1001', shopCipher: 'CIPHER-LOCAL' }; } },
+    tokenManager: { async getAccessToken() { return { accessToken: 'AT' }; } },
+    oauthService: { async fetchAuthorizedShops() { return [{ shopId: '1001', shopCipher: 'CIPHER-PLATFORM' }]; } },
+    appKey: 'app-key',
+  });
+  const result = await service.check({ kind: 'shop', id: '1001' });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, 'SHOP_CIPHER_MISMATCH');
+});
+
+test('状态口径：能自动续期的令牌 ≤30 天不误报「即将到期预警」；只有不能续期才黄/红', () => {
+  const fn = ui.match(/function tkStatusOf\(kind, item, meta\)[\s\S]*?\n  \}/);
+  assert.ok(fn, '找不到 tkStatusOf');
+  assert.match(fn[0], /autoRenew/, '状态判定要带 autoRenew');
+  assert.match(fn[0], /expires - now <= 30 \* 24 \* 3600 \* 1000 && !autoRenew/, '到期预警必须排除可自动续期的令牌');
+  assert.match(fn[0], /refreshError/, '刷新错误单独归类');
+  assert.match(fn[0], /label: '刷新失败'/, '非撤销类刷新失败标橙色「刷新失败」');
+  assert.match(ui, /function tkStatusChip\(status\)/, '徽标要能附带自动续期标记');
+  assert.match(ui, /tk-renew/, '自动续期标记样式类');
+  assert.match(css, /\.tk-renew\{/, '缺少 .tk-renew 样式');
+});
+
+test('自动补检：打开页签串行检测未检测或超过 6 小时的凭证，失败不循环重试', () => {
+  assert.match(ui, /TK_CHECK_STALE_MS = 6 \* 3600 \* 1000/, '补检阈值 6 小时');
+  assert.match(ui, /function scheduleTikTokAutoCheck\(\)/, '缺少自动补检调度');
+  const load = ui.match(/async function loadTiktok\(\)[\s\S]*?\n  \}/);
+  assert.ok(load && load[0].includes('scheduleTikTokAutoCheck()'), 'loadTiktok 结束后要触发自动补检');
+  const runner = ui.match(/async function runTikTokAutoCheck\(\)[\s\S]*?\n  \}/);
+  assert.ok(runner, '找不到 runTikTokAutoCheck');
+  assert.match(runner[0], /TK\.autoTried\[/, '同一次会话失败过的不要反复重试');
+  assert.match(runner[0], /\/tiktok\/ledger\/check/, '自动补检走连通检测接口');
+  assert.match(runner[0], /renderTiktokLedger\(\)/, '补检后要重画台账状态');
+});
+
+test('新增授权店铺：路由仅超管 + 前端仅管理员可见的弹窗录入', () => {
+  const route = router.match(/router\.post\('\/tiktok\/ledger\/shop'[\s\S]*?\n  \}\);/);
+  assert.ok(route, '缺少 POST /tiktok/ledger/shop 路由');
+  assert.match(route[0], /requireSuperAdminForLedger/, '新增授权店铺仅超管');
+  assert.match(route[0], /service\.addShop\(/, '路由要调 addShop');
+  assert.match(ui, /\/tiktok\/ledger\/shop/, '前端要提交到新增接口');
+  assert.match(ui, /function tkOpenAddShop\(\)/, '缺少新增弹窗');
+  assert.match(ui, /新增授权店铺/, '缺少新增授权店铺入口文案');
+  const open = ui.match(/function tkOpenAddShop\(\)[\s\S]*?\n  \}/);
+  assert.match(open[0], /isTikTokAdmin\(\)/, '非管理员不能打开新增弹窗');
+  for (const field of ['tkAddShopId', 'tkAddRegion', 'tkAddSellerType', 'tkAddCipher', 'tkAddAccessToken', 'tkAddRefreshToken', 'tkAddExpires']) {
+    assert.ok(ui.includes(field), `新增弹窗缺少字段 ${field}`);
+  }
+  assert.match(ui, /isTikTokAdmin\(\)\s*\?\s*'<button[^']*data-tk-add-shop/, '店铺台账头部的「新增授权店铺」按钮仅管理员可见');
+  assert.match(ui, /addBtn\.classList\.toggle\('hidden', !isTikTokAdmin\(\)\)/, '顶部工具栏按钮按管理员显隐');
+});
