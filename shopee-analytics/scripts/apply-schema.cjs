@@ -28,6 +28,7 @@ const SCHEMA_FILES = [
   'schema-product-extra.sql',
   'schema-product-comments.sql',
   'schema-product-reviews.sql',
+  'schema-product-costs.sql',
   'schema-performance-indexes.sql',
   'schema-tiktok-ledger.sql',
 ];
