@@ -87,6 +87,7 @@ nodeTest('平台接入的 Shopee 子页签承载应用类别能力边界与缺�
   const html = read('web/index.html');
   const app = read('web/app.js');
   const connections = read('web/platform-connections-ui-v1.js');
+  const capabilityAuth = read('web/capability-auth-ui-v1.js');
   assert.doesNotMatch(html, /data-settings-tab="shopee"|id="settingsPanelShopee"/, '系统设置不应再保留一级 Shopee 页签');
   assert.match(html, /data-settings-tab="platform"/, '系统设置必须保留平台接入页签');
   assert.match(app, /\['platform', 'users', 'roles'(?:, 'system')?\]/, '设置页签白名单不应再包含 Shopee');
@@ -95,11 +96,12 @@ nodeTest('平台接入的 Shopee 子页签承载应用类别能力边界与缺�
   const tiktokStart = connections.indexOf('id="platformPanelTiktok"');
   assert.ok(shopeeStart > 0 && tiktokStart > shopeeStart);
   const shopeeHtml = connections.slice(shopeeStart, tiktokStart);
-  assert.ok(shopeeHtml.includes('id="erpApplicationLimits"'), '平台接入 Shopee 子页签必须包含应用类别能力边界表');
-  assert.ok(shopeeHtml.includes('class="how-to-list"'), '平台接入 Shopee 子页签必须包含缺了数怎么办步骤');
-  assert.ok(shopeeHtml.includes('应用类别的能力边界') && shopeeHtml.includes('缺了数怎么办'));
+  assert.ok(capabilityAuth.includes('id="erpApplicationLimits"'), '能力边界与权限模块必须包含应用类别能力边界表');
+  assert.ok(capabilityAuth.includes('class="how-to-list"'), '能力边界与权限模块必须包含缺了数怎么办步骤');
+  assert.ok(capabilityAuth.includes('应用类别的能力边界') && capabilityAuth.includes('缺了数怎么办'));
   assert.doesNotMatch(shopeeHtml, /绩效与违规事件/, '合并内容不应再出现绩效与违规事件说明');
-  assert.match(connections, /if \(tab === 'shopee'\) \{[\s\S]*?window\.loadShopeeErpOverview\?\.\(\);[\s\S]*?window\.loadShopeeCapabilityLimits\?\.\(\);/, '切到 Shopee 子页签时应加载 ERP 概览与能力边界表');
+  assert.match(connections, /if \(tab === 'shopee'\) \{[\s\S]*?window\.loadShopeeErpOverview\?\.\(\);/, '切到 Shopee 子页签时应加载 ERP 概览');
+  assert.match(connections, /window\.ShopeeCapabilityAuth\?\.load\?\.\(\)/, '切到能力边界子页签时应加载权限管理模块');
   assert.match(app, /window\.loadShopeeCapabilityLimits = loadShopeeCapabilityLimits;/, '能力边界表加载器应提供给平台接入模块');
   assert.match(app, /function renderShopeeApplicationLimits\(data, capabilities\)/, '能力边界表应独立渲染');
 });

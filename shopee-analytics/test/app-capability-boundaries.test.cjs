@@ -30,6 +30,7 @@ const app = read('web/app.js');
 const index = read('web/index.html');
 const funnel = read('src/shop-funnel.js');
 const connections = read('web/platform-connections-ui-v1.js');
+const capabilityAuth = read('web/capability-auth-ui-v1.js');
 
 // ── 能力项归哪个应用 ──
 // ★ 店铺流量归**能拿它的那个应用** ——
@@ -172,7 +173,7 @@ assert(
   'the heading must be rebuilt to match the columns',
 );
 assert(
-  connections.includes('id="erpApplicationLimits"'),
+  (connections + capabilityAuth).includes('id="erpApplicationLimits"'),
   'the platform connections Shopee tab must say what each application cannot get',
 );
 assert(

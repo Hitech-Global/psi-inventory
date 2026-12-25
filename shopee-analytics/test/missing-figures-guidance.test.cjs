@@ -30,6 +30,7 @@ const router = read('src/http-router.js');
 const app = read('web/app.js');
 const index = read('web/index.html');
 const shopeeGuide = read('web/platform-connections-ui-v1.js');
+const capabilityAuth = read('web/capability-auth-ui-v1.js');
 const styles = read('web/styles.css');
 
 // ── 每个能力项都要说得出它要哪个端点 ──
@@ -136,23 +137,23 @@ assert(
 // ── 操作步骤要写出来 ──
 // 知道该勾却不知道在哪勾，等于没说。
 assert(
-  (index + shopeeGuide).includes('API Permissions'),
+  (index + shopeeGuide + capabilityAuth).includes('API Permissions'),
   'the page must name the place to tick the permissions',
 );
 assert(
-  (index + shopeeGuide).includes('App Management'),
+  (index + shopeeGuide + capabilityAuth).includes('App Management'),
   'the page must say where the application list is',
 );
 assert(
-  (index + shopeeGuide).includes('2041936'),
+  (index + shopeeGuide + capabilityAuth).includes('2041936'),
   'the page must give the partner id — the names in the console and here do not match',
 );
 assert(
-  (index + shopeeGuide).includes('https://open.shopee.com/app-management'),
+  (index + shopeeGuide + capabilityAuth).includes('https://open.shopee.com/app-management'),
   'the page must link to the console',
 );
 assert(
-  (index + shopeeGuide).includes('how-to-list'),
+  (index + shopeeGuide + capabilityAuth).includes('how-to-list'),
   'the steps must be there to be styled and read',
 );
 assert(
@@ -162,7 +163,7 @@ assert(
 
 // ── 表头要跟着列走 ──
 assert(
-  shopeeGuide.includes('<th scope="col">缺了怎么办</th>'),
+  capabilityAuth.includes('<th scope="col">缺了怎么办</th>'),
   'the heading must name the new column',
 );
 

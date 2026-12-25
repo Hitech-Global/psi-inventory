@@ -36,6 +36,7 @@ const {
   applicationForCategory,
 } = require('./backend-applications');
 const { allCategoryScopes } = require('./application-category-scope');
+const { buildCapabilityPackages, buildCapabilityRisks } = require('./capability-packages');
 const { schedulerConfig, describeSchedule } = require('./scheduler-utils');
 const express = require('express');
 const { analyzeCampaignWindow } = require('./analysis-service');
@@ -3782,6 +3783,21 @@ function createShopeeAnalyticsRouter({
    *   「这段日期里多少」是筛选口径（顶部日期区间 / 店铺作用在汇总与明细上）。
    *   两套数分开算，不能拿筛选后的合计去回答「同步覆盖了多少」。
    */
+  /**
+   * 能力边界与 API 权限管理的权威目录（静态，不读令牌）。
+   * 店铺维度的实时授权状态由前端与 /app/status-all 的合成结果给出，
+   * 这样目录与授权状态不会在缓存里各说各话。
+   */
+  router.get('/capability-packages', async (req, res, next) => {
+    try {
+      res.json({
+        packages: buildCapabilityPackages(),
+        risks: buildCapabilityRisks(),
+        categoryScopes: allCategoryScopes(),
+      });
+    } catch (error) { next(error); }
+  });
+
   router.get('/erp-capability', async (req, res, next) => {
     try {
       if (!shopBiRepository) throw scopeError('ERP_CAPABILITY_UNAVAILABLE', 'Shop business information registry is unavailable', 503);
