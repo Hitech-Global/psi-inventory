@@ -5198,3 +5198,8 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
   .erp-discount-detail-body{padding:0 12px 12px}
   .erp-discount-detail-table{min-width:760px}
 }
+
+/* 业务线重新授权：跳转反馈 + 可复制的授权链接（网络打不开 TikTok 时仍需可用） */
+.biz-oauth-notice{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:8px 12px 0;padding:8px 10px;border:1px solid #f3d9a8;background:#fff8ec;border-radius:8px;font-size:11.5px;line-height:1.55;color:#8a5200}
+.biz-oauth-notice strong{font-weight:650}
+.biz-oauth-notice span{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}

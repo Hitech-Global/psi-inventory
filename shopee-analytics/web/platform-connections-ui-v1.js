@@ -309,6 +309,11 @@ const TEXT = {
       scopeGapNone: '未记录授权范围',
       copyId: '复制',
       copiedId: '已复制',
+      oauthRedirecting: '正在打开 TikTok 授权页…',
+      oauthManualHint: '若授权页打不开或提示「连接已重置」，可复制链接到能访问 TikTok 的浏览器打开：',
+      oauthOpenLink: '打开授权页',
+      oauthCopyLink: '复制授权链接',
+      oauthStartFailed: '授权入口暂时不可用：',
       noAdvertisers: '还没有授权广告账户 —— 点「连接广告账户」走一次授权。',
       noAccounts: '还没有授权自有账号 —— 点「连接自有账号」走一次授权。',
       overviewShops: ({ count }) => `店铺 ${count}`,
@@ -566,6 +571,11 @@ const TEXT = {
       scopeGapNone: 'No scopes recorded',
       copyId: 'Copy',
       copiedId: 'Copied',
+      oauthRedirecting: 'Opening the TikTok authorization page…',
+      oauthManualHint: 'If the authorization page does not open or shows “connection reset”, copy the link and open it in a browser that can reach TikTok:',
+      oauthOpenLink: 'Open authorization page',
+      oauthCopyLink: 'Copy authorization link',
+      oauthStartFailed: 'Authorization entry is temporarily unavailable:',
       noAdvertisers: 'No ad account authorized yet — click “Connect ad account” to authorize once.',
       noAccounts: 'No own account authorized yet — click “Connect own account” to authorize once.',
       overviewShops: ({ count }) => `Shops ${count}`,
@@ -786,6 +796,11 @@ const TEXT = {
       scopeGapNone: "Nenhum escopo registrado",
       copyId: "Copiar",
       copiedId: "Copiado",
+      oauthRedirecting: "Abrindo a página de autorização do TikTok…",
+      oauthManualHint: "Se a página não abrir ou mostrar «conexão redefinida», copie o link e abra-o em um navegador com acesso ao TikTok:",
+      oauthOpenLink: "Abrir página de autorização",
+      oauthCopyLink: "Copiar link de autorização",
+      oauthStartFailed: "A entrada de autorização está temporariamente indisponível:",
       noAdvertisers: "Nenhuma conta de anúncios autorizada ainda — clique em «Conectar conta de anúncios» para autorizar uma vez.",
       noAccounts: "Nenhuma conta própria autorizada ainda — clique em «Conectar conta própria» para autorizar uma vez.",
       overviewShops: ({ count }) => `Lojas ${count}`,
@@ -990,6 +1005,11 @@ const TEXT = {
       scopeGapNone: "Sin alcances registrados",
       copyId: "Copiar",
       copiedId: "Copiado",
+      oauthRedirecting: "Abriendo la página de autorización de TikTok…",
+      oauthManualHint: "Si la página no abre o muestra «conexión restablecida», copia el enlace y ábrelo en un navegador con acceso a TikTok:",
+      oauthOpenLink: "Abrir página de autorización",
+      oauthCopyLink: "Copiar enlace de autorización",
+      oauthStartFailed: "El acceso de autorización no está disponible temporalmente:",
       noAdvertisers: "Aún no hay ninguna cuenta publicitaria autorizada: pulsa «Conectar cuenta publicitaria» para autorizar una vez.",
       noAccounts: "Aún no hay ninguna cuenta propia autorizada: pulsa «Conectar cuenta propia» para autorizar una vez.",
       overviewShops: ({ count }) => `Tiendas ${count}`,
@@ -3876,30 +3896,67 @@ const TEXT = {
     }
   });
 
+  /** 在对应的业务线卡片里显示授权跳转提示 / 可手动打开的授权链接。 */
+  function showBusinessOAuthNotice(key, html) {
+    const card = document.querySelector(`.platform-card[data-platform="tiktok-${key}"]`);
+    if (!card) return;
+    let host = card.querySelector('.biz-oauth-notice');
+    if (!host) {
+      host = document.createElement('div');
+      host.className = 'biz-oauth-notice';
+      const detail = card.querySelector('.platform-detail');
+      if (detail) detail.appendChild(host);
+      else card.appendChild(host);
+    }
+    host.innerHTML = html;
+    host.classList.remove('hidden');
+  }
+
   /**
    * 业务线授权入口的统一自检 + 跳转。
    *
    * ★ 配置齐了才把人送去平台的授权页；缺配置时留在本页、展开清单，
    *   因为跳过去只会拿到一个读者看不懂的平台错误码。
-   *   config 取不到时不拦 —— 让平台自己回错误，比这里猜要准。
+   * ★ 先向后端索要带一次性 state 的授权链接并在卡片里显示「打开 / 复制」入口，
+   *   再跳转：网络访问不了 www.tiktok.com 时页面不再「点了没反应」，
+   *   返回后可直接复制链接到能访问 TikTok 的浏览器完成授权。
    *
    * @param {'marketing'|'account'} key  config 中对应的配置块
    * @param {string} startPath oauth/start 的接口路径
    */
   function beginBusinessOAuth(key, startPath) {
+    const button = document.getElementById(key === 'account' ? 'platformAccountConnect' : 'platformMarketingConnect');
+    const setBusy = busy => {
+      if (!button) return;
+      button.disabled = busy;
+      button.textContent = busy ? t('oauthRedirecting') : t('reauth');
+    };
+    setBusy(true);
     request(`${API}/tiktok/config`)
-      .then(config => {
+      .then(async config => {
         const block = (config && config[key]) || {};
-        if (block.ready) {
-          try {
-            sessionStorage.setItem('platformConnectionsReturn', location.pathname + location.hash);
-          } catch (error) { /* a browser that will not remember is not a reason to stop */ }
-          location.href = `${API}${startPath}`;
+        if (!block.ready) {
+          setBusy(false);
+          renderTiktokConfig(config);
           return;
         }
-        renderTiktokConfig(config);
+        try {
+          sessionStorage.setItem('platformConnectionsReturn', location.pathname + location.hash);
+        } catch (error) { /* a browser that will not remember is not a reason to stop */ }
+        const result = await request(`${API}${startPath}?format=json`);
+        const url = result && result.authorizationUrl;
+        if (!url) throw new Error('authorizationUrl missing');
+        showBusinessOAuthNotice(key, `<strong>${esc(t('oauthRedirecting'))}</strong>`
+          + `<span>${esc(t('oauthManualHint'))}</span>`
+          + `<a class="apps-connect" href="${esc(url)}" target="_blank" rel="noopener">${esc(t('oauthOpenLink'))}</a>`
+          + `<button type="button" class="apps-copy" data-copy-value="${esc(url)}">${esc(t('oauthCopyLink'))}</button>`);
+        location.href = url;
       })
-      .catch(() => { location.href = `${API}${startPath}`; });
+      .catch(error => {
+        setBusy(false);
+        showBusinessOAuthNotice(key, `<strong>${esc(t('oauthStartFailed'))}</strong>`
+          + `<span>${esc((error && error.message) || String(error))}</span>`);
+      });
   }
 
   // ★ 编辑档案弹窗的事件 ——

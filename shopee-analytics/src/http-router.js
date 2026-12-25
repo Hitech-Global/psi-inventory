@@ -2132,6 +2132,12 @@ function createShopeeAnalyticsRouter({
         throw scopeError('TIKTOK_MARKETING_UNAVAILABLE', 'TikTok Marketing service is unavailable', 503);
       }
       const result = await tiktokMarketingOAuthService.beginAuthorization();
+      // ★ ?format=json 供前端先拿到授权链接再跳转：网络打不开 TikTok 授权页时，
+      //   页面还能把带一次性 state 的链接显示出来供复制 / 换浏览器手动打开。
+      if (req.query.format === 'json') {
+        res.json(result);
+        return;
+      }
       res.redirect(302, result.authorizationUrl);
     } catch (error) { next(error); }
   });
@@ -2202,6 +2208,10 @@ function createShopeeAnalyticsRouter({
       }
       if (!tiktokAccountOAuthService) throw scopeError('TIKTOK_ACCOUNT_UNAVAILABLE', 'TikTok Accounts service is unavailable', 503);
       const result = await tiktokAccountOAuthService.beginAuthorization();
+      if (req.query.format === 'json') {
+        res.json(result);
+        return;
+      }
       res.redirect(302, result.authorizationUrl);
     } catch (error) { next(error); }
   });
