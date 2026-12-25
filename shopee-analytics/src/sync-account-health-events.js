@@ -86,10 +86,11 @@ const DETAIL_MAX_PAGES = 10;
  *   对未知字段也只输出有限摘要，绝不再把原始 JSON 直接展示给读者。
  */
 const METRIC_TIME_FIELDS = [
-  ['paid_time', '支付'], ['confirm_time', '确认'],
+  ['paid_time', '支付'], ['order_create_time', '下单'], ['confirm_time', '确认'],
   ['shipping_deadline', '应发'], ['actual_shipping_time', '实发'],
   ['arrange_pick_up_time', '计划揽收'], ['actual_pick_up_time', '揽收'],
-  ['handover_deadline', '交接截止'], ['last_handover_due_date', '上次交接截止'],
+  ['handover_time', '交接'], ['handover_deadline', '交接截止'],
+  ['fast_handover_due_date', '快速交接截止'], ['last_handover_due_date', '上次交接截止'],
   ['estimated_delivery_date', '预计送达'], ['real_delivery_time', '送达'],
 ];
 
@@ -97,6 +98,9 @@ const METRIC_TEXT_FIELDS = [
   ['diagnosis_scenario', '诊断场景'], ['last_fail_pick_up_reason', '揽收失败原因'],
   ['shipping_channel', '渠道'], ['first_mile_tracking_no', '首程运单'],
   ['first_mile_type', '首程类型'], ['parcel_display_id', '包裹'],
+  ['date', '日期'], ['target', '目标'],
+  ['live_listing_count', '在售商品'], ['pre_order_listing_count', '预售商品'],
+  ['pre_order_listing_rate', '预售占比'],
   ['non_fulfillment_type', '类型'], ['cancellation_type', '类型'],
   ['current_status', '状态'], ['current_spx_status', 'SPX 状态'],
   ['detailed_reason', '原因'], ['detailed_reason_code', '原因码'],

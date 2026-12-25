@@ -156,6 +156,24 @@ test('SPX handover rows are described in words instead of raw JSON', () => {
   assert.ok(detail.length <= 260, 'the detail must stay short enough for a table cell');
 });
 
+test('pre-order listing and order creation fields are translated too', () => {
+  const { events: pre } = normalizeMetricSource({
+    pre_order_listing_list: [{
+      date: '14/12/2026', target: '20.00%', live_listing_count: 120,
+      pre_order_listing_count: 0, pre_order_listing_rate: 0,
+    }],
+    total_count: 1,
+  }, 'preOrderListingRate');
+  assert.ok(pre[0].detail.includes('日期 14/12/2026 · 目标 20.00% · 在售商品 120 · 预售商品 0 · 预售占比 0'));
+  assert.ok(!pre[0].detail.includes('"'));
+
+  const { events: apt } = normalizeMetricSource({
+    apt_order_list: [{ order_sn: 'A1', order_create_time: 1795573863 }],
+    total_count: 1,
+  }, 'preparationTime');
+  assert.ok(apt[0].detail.includes('下单 2026-'), 'order creation time must be readable');
+});
+
 test('unknown metric row fields stay a bounded summary, never a JSON dump', () => {
   const { events } = normalizeMetricSource({
     apt_order_list: [{
