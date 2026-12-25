@@ -96,7 +96,9 @@ for (const id of ['healthColumnsBtn', 'healthColumnsPop', 'healthCustomRangeBtn'
 for (const col of ["shopRating", "lateShipmentRate", "nonFulfillmentRate", "cancellationRate", "csatRate", "preparationTime", "returnRefundRate", "responseRate"]) {
   assert.ok(dash.includes(`${col}:`), `可配置指标列缺少 ${col}`);
 }
-assert.ok(dash.includes('数据日期 ${esc(date)}'), '店铺副行需显示数据日期');
+assert.ok(dash.includes('数据日期：${date}'), '店铺副行 title 需显示完整数据日期');
+assert.ok(dash.includes('${date ? esc(date) : \'—\'}'), '店铺副行需显示紧凑日期');
+assert.ok(/\.health-shop-id\{[^}]*text-overflow:ellipsis/.test(css), '店铺副行需省略保护避免重叠');
 assert.ok(dash.includes('API 同步'), '店铺副行需显示数据来源');
 assert.ok(dash.includes('0 条表示平台未返回明细，不是问题不存在'), '口径说明需解释 0 条并非问题不存在');
 assert.ok(dash.includes('MISSING_TIP'), '空读数需有 hover 释义');

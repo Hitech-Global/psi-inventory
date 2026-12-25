@@ -481,7 +481,7 @@
       <span class="health-shop-avatar">${initial}</span>
       <span class="health-shop-meta">
         <span class="health-shop-name" title="${esc(name)}">${esc(name)}</span>
-        <span class="health-shop-id">${esc(String(row.shopId))} · ${date ? `数据日期 ${esc(date)}` : '数据日期 —'} · ${esc(source)}</span>
+        <span class="health-shop-id" title="${esc(date ? `数据日期：${date} · 数据来源：${source}` : `数据日期：— · 店铺 ID：${row.shopId}`)}">${esc(String(row.shopId))} · ${date ? esc(date) : '—'} · ${esc(source)}</span>
       </span>
     </span>`;
   }
