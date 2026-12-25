@@ -101,7 +101,7 @@ test('前端 app.js 提供全局缩略图助手并接入店铺 SKU / 贡献榜 /
   assert.match(app, /productCellHtml\(item, `<div class="item-name">/);
   // ERP 优惠券/折扣适用商品与折扣示例
   assert.match(app, /erp-item-row">\$\{productThumbHtml\(item\)\}/);
-  assert.match(app, /erp-return-item">\$\{productThumbHtml\(item\)\}/);
+  assert.match(app, /erp-return-item">\$\{thumb\}/);
   // 自动选品与广告诊断 SKU 赛马
   assert.match(app, /product-ad-item">\$\{productThumbHtml\(item\)\}/);
   assert.match(app, /data-item="\$\{item\.itemId\}">\s*<td>\$\{productCellHtml\(item,/);

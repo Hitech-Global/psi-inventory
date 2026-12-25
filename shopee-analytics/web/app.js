@@ -568,7 +568,7 @@ function switchView(view) {
       window.ShopeePlatformConnections?.open?.();
     };
     if (window.ShopeePlatformConnections?.open) openPlatform();
-    else lazyLoadScript('/platform-connections-ui-v1.js?v=20261225-platform-connections-v21').then(openPlatform);
+    else lazyLoadScript('/platform-connections-ui-v1.js?v=20261225-platform-connections-v22').then(openPlatform);
   }
   loadCurrentView();
   if (!isTikTokView(view)) document.querySelector('#tiktokFreshnessBar')?.classList.add('hidden');
@@ -5825,7 +5825,7 @@ function goToPlatformConnections() {
     } catch (error) { /* a browser that will not remember still gets there */ }
     location.href = '/connections.html?legacy=1';
   };
-  lazyLoadScript('/platform-connections-ui-v1.js?v=20261225-platform-connections-v21').then(openAfterLoad);
+  lazyLoadScript('/platform-connections-ui-v1.js?v=20261225-platform-connections-v22').then(openAfterLoad);
 }
 
 function reopenConnectionsAfterAuthorization() {
@@ -5890,7 +5890,7 @@ async function init() {
   initSecondaryMetrics();
   // 全局消息提醒常驻系统页面右上角：只启动铃铛 / 任务中心这一层，
   // 与平台接入弹窗的 ensureConsole 共用同一份脚本缓存，弹窗打开时再补齐完整增强层。
-  lazyLoadScript('/platform-connections-console-ui-v1.js?v=20261225-topbar-bell-v17')
+  lazyLoadScript('/platform-connections-console-ui-v1.js?v=20261225-discount-merged-v8')
     .then(() => { try { window.PlatformConnectionsConsoleBellInit?.(); } catch (error) { /* 增强层失败不影响主站 */ } });
   // checkHealth 顺带核对页面是不是最新的一份 ——
   // 浏览器可能给的是缓存里的旧脚本，那时要说的是「请刷新」，
@@ -5940,7 +5940,7 @@ function showSettingsTab(name) {
   if (tab === 'platform') {
     // 平台接入模块按需加载：未就绪时先加载再打开窗口。
     if (window.ShopeePlatformConnections?.open) window.ShopeePlatformConnections.open();
-    lazyLoadScript('/platform-connections-ui-v1.js?v=20261225-platform-connections-v21').then(() => window.ShopeePlatformConnections?.open?.());
+    lazyLoadScript('/platform-connections-ui-v1.js?v=20261225-platform-connections-v22').then(() => window.ShopeePlatformConnections?.open?.());
   }
   else if (tab === 'users') window.ShopeeAuth?.openUsers();
   else if (tab === 'roles') window.ShopeeAuth?.openRoles();
@@ -5977,7 +5977,7 @@ $$('.settings-tab[data-settings-tab]').forEach(button => {
 
   if (tryOpen()) return;
   // 平台接入模块按需加载：就绪后打开；脚本加载失败则放弃（不跳旧页）。
-  lazyLoadScript('/platform-connections-ui-v1.js?v=20261225-platform-connections-v21').then(tryOpen);
+  lazyLoadScript('/platform-connections-ui-v1.js?v=20261225-platform-connections-v22').then(tryOpen);
 })();
 
 // 「导入数据」在数据状态页里 —— 那是读者查完同步状态后，

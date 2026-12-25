@@ -412,7 +412,8 @@ test('广告与账号业务线：有表头列名，并有「新增授权」入�
   assert.equal(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-v18'), false, 'app.js 不得继续引用已被缓存的 v18 平台接入脚本');
   assert.equal(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-v19'), false, 'app.js 不得继续引用已被缓存的 v19 平台接入脚本');
   assert.equal(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-v20'), false, 'app.js 不得继续引用已被缓存的 v20 平台接入脚本');
-  assert.ok(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-v21'), 'app.js 需要引用新版平台接入脚本');
+  assert.equal(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-v21'), false, 'app.js 不得继续引用已被缓存的 v21 平台接入脚本');
+  assert.ok(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-v22'), 'app.js 需要引用新版平台接入脚本');
   // 表格优化：列多时横向滚动 + 首列吸附 + 提示文案，避免被压成一条缝
   const cssText = fs.readFileSync(path.join(root, 'web', 'styles.css'), 'utf8');
   assert.match(cssText, /\.biz-table-wrap\{[^}]*overflow-x:auto/, '业务线表格容器要能横向滚动');
