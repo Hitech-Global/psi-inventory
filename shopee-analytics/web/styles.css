@@ -4676,25 +4676,28 @@ span.product-thumb.is-empty::after{content:'';position:absolute;inset:0;backgrou
 .biz-table-wrap:hover::-webkit-scrollbar-thumb{background:#98a2b3}
 .biz-table-wrap:focus-visible{outline:2px solid rgba(238,77,45,.45);outline-offset:2px}
 .biz-table{width:100%;border-collapse:separate;border-spacing:0;font-size:11.5px;color:var(--ink,#101828)}
-.biz-table.is-marketing{min-width:1180px}
-.biz-table.is-account{min-width:1060px}
+.biz-table.is-marketing{min-width:1150px}
+.biz-table.is-account{min-width:1240px}
 .biz-table th{background:#f5f7fa;color:var(--ink-3,#475467);font-size:11px;font-weight:650;text-align:left;padding:8px 10px;white-space:nowrap;border-bottom:1px solid var(--line-soft,#e4e7ec)}
-.biz-table td{padding:9px 10px;vertical-align:top;border-bottom:1px solid #eef1f5;line-height:1.5;white-space:nowrap}
+.biz-table td{padding:8px 10px;vertical-align:top;border-bottom:1px solid #eef1f5;line-height:1.5;white-space:nowrap}
 .biz-table td.biz-col-account,.biz-table td.biz-col-scopes,.biz-table td.biz-col-note{white-space:normal}
 .biz-table tbody tr:last-child td,.biz-table tr.biz-detail-row:last-child td{border-bottom:none}
 .biz-account-row:hover td{background:#fafbfc}
 .biz-table th.biz-col-account,.biz-table td.biz-col-account{position:sticky;left:0;z-index:2;background:#fff;border-right:1px solid #eef1f5;box-shadow:4px 0 8px -6px rgba(16,24,40,.16)}
 .biz-table th.biz-col-account{background:#f5f7fa;z-index:3}
 .biz-account-row:hover td.biz-col-account{background:#fafbfc}
-.biz-table td.biz-col-account{width:216px;min-width:216px;max-width:240px;overflow-wrap:anywhere}
+.biz-table td.biz-col-account{width:224px;min-width:224px;max-width:248px;overflow-wrap:anywhere}
 .biz-table td.biz-col-account .biz-account-id{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:2px;font-size:10.5px;color:var(--ink-3,#667085)}
-.biz-table td.biz-col-account .biz-account-id code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10.5px;overflow-wrap:anywhere}
+.biz-table td.biz-col-account .biz-account-id code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10px;overflow-wrap:anywhere}
 .biz-table td.biz-col-account > .biz-account-id:first-child{margin-top:0}
-.biz-col-actions{width:204px;min-width:204px}
+/* 操作列定宽，按钮按 206px 整齐排成两行（原先挤成 3~4 行把行高撑成一大块空白）；
+   列多放不下时靠外层 .biz-table-wrap 左右滑动。 */
+.biz-col-actions{width:206px;min-width:206px}
+.biz-table td.biz-col-actions{white-space:nowrap;overflow-wrap:normal}
 .biz-col-actions .tk-ledger-actions{flex-wrap:wrap;gap:4px;margin-top:0}
-.biz-col-scopes{width:190px;min-width:190px}
+.biz-col-scopes{width:212px;min-width:212px}
 .biz-col-scopes .biz-scopes{margin-top:0}
-.biz-col-note{width:170px;min-width:150px;max-width:230px;overflow-wrap:anywhere}
+.biz-col-note{width:150px;min-width:128px;max-width:200px;overflow-wrap:anywhere}
 .biz-status-cell{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:6px}
 .biz-detail-row td{padding:2px 10px 10px;white-space:normal;max-width:none}
 .biz-detail-row .biz-warn{margin-top:0}
@@ -5834,20 +5837,28 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
 .tk-shop-list{margin:2px 0 4px;display:flex;flex-direction:column;gap:6px}
 .tk-list-head{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;font-size:11.5px;color:var(--ink-2,#475467)}
 .tk-list-head span{font-size:10.5px;color:var(--ink-3,#667085)}
-.tk-ledger-wrap{border:1px solid var(--line-soft,#e4e7ec);border-radius:10px;background:#fff;overflow-x:auto}
+.tk-ledger-wrap{border:1px solid var(--line-soft,#e4e7ec);border-radius:10px;background:#fff;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:thin;scrollbar-color:#d0d5dd #f9fafb}
+.tk-ledger-wrap::-webkit-scrollbar{height:9px}
+.tk-ledger-wrap::-webkit-scrollbar-track{background:#f9fafb;border-radius:9px}
+.tk-ledger-wrap::-webkit-scrollbar-thumb{background:#d0d5dd;border-radius:9px}
+.tk-ledger-wrap:hover::-webkit-scrollbar-thumb{background:#98a2b3}
+.tk-ledger-wrap:focus-visible{outline:2px solid rgba(238,77,45,.45);outline-offset:2px}
 .tk-ledger-table{width:100%;border-collapse:collapse;font-size:11.5px}
-.tk-shop-ledger{min-width:900px;table-layout:fixed}
+/* 店铺台账：按内容自适应列宽（不再 table-layout:fixed 把每列撑成大块空白），
+   操作按钮按列宽整齐两行；列多/窄屏时整表横向滚动（首列店铺吸附）。 */
+.tk-shop-ledger{min-width:920px;table-layout:auto}
 .tk-business-ledger{min-width:760px;table-layout:fixed}
 .tk-ledger-table th{padding:7px 8px;text-align:left;font-size:10.5px;font-weight:650;color:var(--ink-3,#667085);background:var(--surface-sunk,#f7f7f9);border-bottom:1px solid var(--line-soft,#e4e7ec);white-space:nowrap}
 .tk-ledger-table td{padding:7px 8px;vertical-align:top;border-bottom:1px solid var(--line-soft,#eef0f2);color:var(--ink-2,#344054);white-space:normal;overflow-wrap:anywhere}
 .tk-ledger-table tr:last-child td{border-bottom:0}
-.tk-shop-ledger th:nth-child(1),.tk-shop-ledger td:nth-child(1){width:200px}
-.tk-shop-ledger th:nth-child(2),.tk-shop-ledger td:nth-child(2){width:84px}
-.tk-shop-ledger th:nth-child(3),.tk-shop-ledger td:nth-child(3){width:92px}
-.tk-shop-ledger th:nth-child(4),.tk-shop-ledger td:nth-child(4){width:92px}
-.tk-shop-ledger th:nth-child(5),.tk-shop-ledger td:nth-child(5){width:124px}
-.tk-shop-ledger th:nth-child(6),.tk-shop-ledger td:nth-child(6){width:112px}
-.tk-shop-ledger th:nth-child(7),.tk-shop-ledger td:nth-child(7){width:188px}
+.tk-shop-ledger th,.tk-shop-ledger td{white-space:nowrap;overflow-wrap:normal}
+.tk-shop-ledger td.tk-col-shop{width:236px;min-width:236px;max-width:236px}
+.tk-shop-ledger td.tk-col-expires .tk-sub{white-space:nowrap}
+.tk-shop-ledger td.tk-col-remark{white-space:normal;min-width:84px;max-width:176px}
+.tk-shop-ledger td.tk-col-action{width:206px;min-width:206px;padding-top:6px;padding-bottom:6px}
+.tk-shop-ledger .tk-ledger-actions{flex-wrap:wrap;max-width:190px;margin-top:0}
+.tk-shop-ledger th:first-child,.tk-shop-ledger td:first-child{position:sticky;left:0;z-index:2;background:#fff;border-right:1px solid #eef1f5;box-shadow:4px 0 8px -6px rgba(16,24,40,.16)}
+.tk-shop-ledger th:first-child{background:var(--surface-sunk,#f7f7f9);z-index:3}
 .tk-remark-cell{white-space:normal;line-height:1.45;font-size:11px;max-width:220px}
 .tk-form{display:flex;flex-direction:column;gap:10px;font-size:12px;color:var(--ink-2,#344054)}
 .tk-field{display:flex;flex-direction:column;gap:4px;font-size:11.5px;color:var(--ink-3,#667085)}

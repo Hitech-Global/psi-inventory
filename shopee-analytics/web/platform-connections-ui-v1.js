@@ -1965,8 +1965,7 @@ const TEXT = {
             <code class="apps-id">${esc(shop.shopId || '')}</code>
             ${shop.shopId ? `<button type="button" class="apps-copy" data-copy-value="${esc(shop.shopId)}">${esc(t('copyId'))}</button>` : ''}
           </div>
-          <div class="tk-sub">Cipher：${cipherCell}</div>
-          ${sellerLine ? `<div class="tk-sub">${esc(sellerLine)}</div>` : ''}
+          <div class="tk-sub">Cipher：${cipherCell}${sellerLine ? ` · ${esc(sellerLine)}` : ''}</div>
         </td>
         <td class="tk-col-site">${siteText}</td>
         <td class="tk-col-token"><code class="tk-masked" title="访问令牌已脱敏：页面不展示明文，仅展示 ****">********</code></td>
@@ -1977,7 +1976,8 @@ const TEXT = {
       </tr>`;
     }).join('');
     host.innerHTML = `<div class="tk-list-head"><strong>已授权店铺台账</strong><span>共 ${list.length} 家 · 异常置顶（红 &gt; 橙 &gt; 黄 &gt; 绿）</span>${addBtnHtml}</div>
-      <div class="tk-ledger-wrap">
+      <div class="biz-table-hint">${esc(t('tableScrollHint'))}</div>
+      <div class="tk-ledger-wrap" tabindex="0" role="region" aria-label="已授权店铺台账">
         <table class="tk-ledger-table tk-shop-ledger">
           <thead><tr>
             <th scope="col">店铺 / ShopID · Cipher</th>
@@ -2575,11 +2575,20 @@ const TEXT = {
     const scopes = Array.isArray(account.scopes) ? account.scopes : [];
     const missing = Array.isArray(account.missingScopes) ? account.missingScopes : [];
     // scope 可视化标签：绿色=已获取，红色=缺失；hover 显示该 scope 对应的下游报表影响。
+    // 格子宽度有限：chip 用短名（完整含义在 hover 的 Tooltip 里），6 个标签两行内排完，
+    // 不再把「授权范围」列撑成四五行、整行高度全是空白。
+    const scopeShort = {
+      'user.info.basic': '基础档案',
+      'video.list': '作品列表',
+      'user.info.stats': '粉丝数据',
+      'user.insights': '流量洞察',
+      'video.insights': '短视频数据',
+    };
     const scopeChips = scopes.length
       ? TK_SCOPES.map(def => {
         const granted = scopes.includes(def.key) && !missing.includes(def.key);
         const tip = `${def.key} · ${granted ? '已获取' : '缺失'}｜下游报表影响：${def.impact}`;
-        return `<span class="biz-scope${granted ? ' is-granted' : ' is-missing'}" title="${esc(tip)}">${granted ? '✓' : '✕'} ${esc(def.label)}</span>`;
+        return `<span class="biz-scope${granted ? ' is-granted' : ' is-missing'}" title="${esc(tip)}">${granted ? '✓' : '✕'} ${esc(scopeShort[def.key] || def.label)}</span>`;
       }).join('')
       : `<span class="biz-scope is-missing">${esc(t('scopeGapNone'))}</span>`;
     const cells = [
@@ -2591,8 +2600,9 @@ const TEXT = {
       bizCell(t('scopesLabel'), `<div class="biz-scopes">${scopeChips}</div>`, { html: true, cls: 'biz-col-scopes' }),
       bizCell('备注', m.remark || '—', { cls: 'biz-col-note' }),
     ].join('');
+    // 权限缺口只在卡片底部那条橙色告警里说一次（带「重新授权」入口）；
+    // 行内不再重复同一句红字，避免表格下方多出一整行空白。
     const notes = [
-      missing.length ? `<div class="biz-inline-error">${esc(tkScopeGapText(missing))}</div>` : '',
       account.refreshError ? `<div class="biz-inline-error">${esc(String(account.refreshError).slice(0, 120))}</div>` : '',
       m.checkResult && m.checkResult !== '连通成功' && m.checkResult !== '未检测'
         ? `<div class="biz-warn ${m.checkResult === '调用报错401' ? 'is-error' : 'is-warn'}"><strong>${esc(m.checkResult)}${m.checkedAt ? ` · ${esc(formatDay(m.checkedAt))}` : ''}</strong><span>${esc(m.checkMessage || '接口调用失败，请稍后重试')}</span></div>`
@@ -2714,6 +2724,13 @@ const TEXT = {
       button.textContent = connected ? t('reauth') : (isMarketing ? t('marketingConnect') : t('accountConnect'));
       button.classList.toggle('is-reauth', connected && !refreshBroken && !hasGap && !meta401 && !meta403);
       button.classList.toggle('needs-reauth', connected && (refreshBroken || hasGap || meta401 || meta403));
+      // 已连接后卡片头部右上角已有「新增授权」（同一个 data-business-reauth 入口，转发到本按钮）；
+      // 底部这一行不再单独挂一枚孤零零的「重新授权」，省掉一整行空白。
+      // 按钮仍留在 DOM 里（只是父容器隐藏），点击转发与文字状态照常工作。
+      const actions = button.parentElement;
+      if (actions && actions.classList.contains('platform-actions')) {
+        actions.classList.toggle('hidden', connected);
+      }
     }
   }
 

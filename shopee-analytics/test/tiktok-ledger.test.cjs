@@ -410,7 +410,8 @@ test('广告与账号业务线：有表头列名，并有「新增授权」入�
   assert.equal(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-v16'), false, 'app.js 不得继续引用已被缓存的 v16 平台接入脚本');
   assert.equal(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-v17'), false, 'app.js 不得继续引用已被缓存的 v17 平台接入脚本');
   assert.equal(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-v18'), false, 'app.js 不得继续引用已被缓存的 v18 平台接入脚本');
-  assert.ok(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-v19'), 'app.js 需要引用新版平台接入脚本');
+  assert.equal(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-v19'), false, 'app.js 不得继续引用已被缓存的 v19 平台接入脚本');
+  assert.ok(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-v20'), 'app.js 需要引用新版平台接入脚本');
   // 表格优化：列多时横向滚动 + 首列吸附 + 提示文案，避免被压成一条缝
   const cssText = fs.readFileSync(path.join(root, 'web', 'styles.css'), 'utf8');
   assert.match(cssText, /\.biz-table-wrap\{[^}]*overflow-x:auto/, '业务线表格容器要能横向滚动');
@@ -671,4 +672,38 @@ test('新增授权店铺：路由仅超管 + 前端仅管理员可见的弹窗�
   }
   assert.match(ui, /isTikTokAdmin\(\)\s*\?\s*'<button[^']*data-tk-add-shop/, '店铺台账头部的「新增授权店铺」按钮仅管理员可见');
   assert.match(ui, /addBtn\.classList\.toggle\('hidden', !isTikTokAdmin\(\)\)/, '顶部工具栏按钮按管理员显隐');
+});
+
+test('页面空白收敛：台账按内容自适应列宽、按钮紧凑两行、可横向滑动', () => {
+  // 店铺台账：不再 table-layout:fixed 把列撑成大片空白；按内容排 + 最小宽度触发横向滚动
+  assert.match(css, /\.tk-shop-ledger\{min-width:\d+px;table-layout:auto\}/, '店铺台账按内容自适应列宽');
+  assert.equal(css.includes('.tk-shop-ledger th:nth-child(1)'), false, '不再写死每列固定宽度');
+  assert.match(css, /\.tk-shop-ledger th,\.tk-shop-ledger td\{[^}]*white-space:nowrap/, '店铺台账默认单行');
+  assert.match(css, /\.tk-shop-ledger td\.tk-col-action\{width:\d+px;min-width:\d+px/, '台账操作列定宽');
+  assert.match(css, /\.tk-shop-ledger \.tk-ledger-actions\{flex-wrap:wrap;max-width:\d+px/, '台账操作按钮整齐两行（不再挤成 3 行）');
+  // 横向滚动：可见滚动条 + 可聚焦 + 提示文案 + 首列吸附
+  assert.match(css, /\.tk-ledger-wrap\{[^}]*overflow-x:auto/, '店铺台账容器要能横向滚动');
+  assert.match(css, /\.tk-ledger-wrap::-webkit-scrollbar\{height:9px\}/, '滚动条要可见');
+  assert.match(css, /\.tk-shop-ledger th:first-child,\.tk-shop-ledger td:first-child\{[^}]*position:sticky/, '首列店铺吸附');
+  const shopList = ui.match(/function renderTiktokShopList\(shops\)[\s\S]*?\n  \}/);
+  assert.ok(shopList, '找不到 renderTiktokShopList');
+  assert.match(shopList[0], /class="tk-ledger-wrap" tabindex="0" role="region"/, '滚动容器可聚焦');
+  assert.match(shopList[0], /t\('tableScrollHint'\)/, '台账上方提示可左右滑动');
+  // 店铺列把 Cipher 与卖家类型合并一行，不再堆三行把行高撑高
+  assert.ok(
+    shopList[0].includes("Cipher：${cipherCell}${sellerLine ? ` · ${esc(sellerLine)}` : ''}"),
+    'Cipher 与卖家类型同行',
+  );
+  // 业务线：操作列放宽到单行、scope 用短名两行内排完
+  assert.match(css, /\.biz-col-actions\{width:\d+px;min-width:\d+px\}/, '业务线操作列限宽，按钮整齐两行');
+  assert.match(css, /\.biz-col-actions \.tk-ledger-actions\{flex-wrap:wrap/, '业务线操作按钮按列宽整齐换行（不再挤成 3~4 行）');
+  assert.match(css, /\.biz-table td\.biz-col-actions\{white-space:nowrap/, '操作列不换行');
+  // 账号行内不再重复一遍权限缺口红字（卡片底部橙色告警已说一次，带「重新授权」）
+  const accFn = ui.match(/function accountAccountHtml\(account, meta\)[\s\S]*?\n  \}/);
+  assert.ok(accFn, '找不到 accountAccountHtml');
+  assert.equal(accFn[0].includes('tkScopeGapText(missing)'), false, '权限缺口文案不在行内重复');
+  // 已连接后底部重复的「重新授权」整行收起（按钮仍在 DOM 里，头部「新增授权」的点击转发照常工作）
+  const render = ui.match(/function renderBusinessStatus\([\s\S]*?\n  \}/);
+  assert.ok(render, '找不到 renderBusinessStatus');
+  assert.match(render[0], /actions\.classList\.toggle\('hidden', connected\)/, '已连接时收起底部重复按钮');
 });
