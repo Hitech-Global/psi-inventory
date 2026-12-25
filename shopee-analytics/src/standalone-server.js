@@ -45,6 +45,8 @@ const { TikTokPerformanceRepository, TikTokPerformanceSyncRunner } = require('./
 const { TikTokHealthService } = require('./platforms/tiktok-health-service');
 const { loadMasterKey } = require('./token-crypto');
 const { loadTikTokRateLimitRetryOptions } = require('./tiktok-token-manager');
+const { TikTokTokenManager } = require('./tiktok-token-manager');
+const { TikTokLedgerService } = require('./tiktok-ledger-service');
 const { createReviewerAuth, ROLE_REVIEWER } = require('./reviewer-auth');
 const { createResponseCompression } = require('./http-compression');
 const { computeAssetVersion } = require('./asset-version');
@@ -241,6 +243,23 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
     appKey: tiktokAppKey,
   });
 
+  // TikTok 平台接入台账：连通检测 / 刷新 / 解绑 / 备注 / 操作日志 / cipher。
+  // 店铺线用与定时刷新同一个 TokenManager；广告与账号线直接复用各自的授权服务。
+  const tiktokTokenManager = new TikTokTokenManager({
+    tokenRepository: tiktokTokenRepository,
+    env: process.env,
+    retryOptions: loadTikTokRateLimitRetryOptions(process.env),
+  });
+  const tiktokLedgerService = new TikTokLedgerService({
+    pool,
+    tokenRepository: tiktokTokenRepository,
+    tokenManager: tiktokTokenManager,
+    oauthService: tiktokOAuthService,
+    marketingService: tiktokMarketingOAuthService,
+    accountService: tiktokAccountOAuthService,
+    appKey: tiktokAppKey,
+  });
+
   // The version this server is running.
   //
   // It has to be settled before the routes are mounted, because the
@@ -359,6 +378,7 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
     tiktokCreatorSyncRunner,
     tiktokPerformanceRepository,
     tiktokPerformanceSyncRunner,
+    tiktokLedgerService,
     orderDetailService,
   }));
 

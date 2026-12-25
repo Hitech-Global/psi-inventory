@@ -595,6 +595,9 @@ function createShopeeAnalyticsRouter({
   tiktokHealthService = null,
   tiktokPerformanceRepository = null,
   tiktokPerformanceSyncRunner = null,
+  // ★ TikTok 平台接入台账服务（连通检测 / 刷新 / 解绑 / 备注 / 操作日志 / cipher）。
+  //   没注入时 /tiktok/ledger/* 如实回 503，而不是假装成功。
+  tiktokLedgerService = null,
   // ★ 订单明细弹窗的取数服务 ——
   //   它只做 SELECT 与「实时问平台」，不写库。
   //   没注入时接口要如实说「未启用」，而不是拿库里的旧值造一份明细。
@@ -2067,6 +2070,99 @@ function createShopeeAnalyticsRouter({
   //   头是 Access-Token 且不签名。详见 src/tiktok-marketing-oauth-service.js 的开头说明。
   //
   // 授权只有 super admin 能做 —— 它给整个应用授予广告账户的访问权。
+
+  // ============================================================================
+  // TikTok 平台接入台账（/tiktok/ledger/*）
+  // ----------------------------------------------------------------------------
+  // 平台接入页 TikTok 页签的增量能力：连通检测、刷新状态、解绑、备注（含广告权限标签）、
+  // 查看操作日志、复制 cipher。权限口径与页面一致：
+  //   管理员（SUPER_ADMIN）：全部操作；
+  //   普通运营（OPERATOR 等）：只读 + 连通检测 + 刷新状态 + 查看日志；
+  //   解绑 / 复制 cipher / 保存备注仅管理员。
+  // 所有结果都基于真实平台调用：失败时如实回错误码与原因，不编造「成功」。
+  // ============================================================================
+  const tiktokLedgerActor = (req) => {
+    const user = (req.auth && req.auth.user) || null;
+    const actor = (user && (user.name || user.email || user.username)) || '未知用户';
+    return { actor: String(actor), actorRole: String((req.auth && req.auth.role) || '') };
+  };
+  const requireTikTokLedger = () => {
+    if (!tiktokLedgerService) throw scopeError('TIKTOK_LEDGER_UNAVAILABLE', 'TikTok ledger service is unavailable', 503);
+    return tiktokLedgerService;
+  };
+  const requireSuperAdminForLedger = (req, message) => {
+    if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) throw scopeError('SUPER_ADMIN_REQUIRED', message || 'Super admin required', 403);
+  };
+
+  router.get('/tiktok/ledger/meta', async (req, res, next) => {
+    try {
+      const payload = await requireTikTokLedger().listMeta();
+      // 前端据此隐藏「解绑 / 编辑备注 / 复制 Cipher」（仅管理员可见）；后端路由仍会各自再校验一次。
+      const isAdmin = Boolean(req.auth && req.auth.role === ROLE_SUPER_ADMIN);
+      res.json({ ...payload, viewer: { isAdmin } });
+    } catch (error) { next(error); }
+  });
+
+  router.post('/tiktok/ledger/check', async (req, res, next) => {
+    try {
+      const service = requireTikTokLedger();
+      const body = req.body || {};
+      const { actor, actorRole } = tiktokLedgerActor(req);
+      res.json(await service.check({ kind: body.kind, id: body.id, actor, actorRole }));
+    } catch (error) { next(error); }
+  });
+
+  router.post('/tiktok/ledger/refresh', async (req, res, next) => {
+    try {
+      const service = requireTikTokLedger();
+      const body = req.body || {};
+      const { actor, actorRole } = tiktokLedgerActor(req);
+      res.json(await service.refresh({ kind: body.kind, id: body.id, actor, actorRole }));
+    } catch (error) { next(error); }
+  });
+
+  router.post('/tiktok/ledger/remark', async (req, res, next) => {
+    try {
+      requireSuperAdminForLedger(req, 'Only super admins can edit ledger remarks.');
+      const service = requireTikTokLedger();
+      const body = req.body || {};
+      const { actor, actorRole } = tiktokLedgerActor(req);
+      res.json(await service.saveRemark({
+        kind: body.kind, id: body.id, remark: body.remark,
+        permissionTag: body.permissionTag, actor, actorRole,
+      }));
+    } catch (error) { next(error); }
+  });
+
+  router.get('/tiktok/ledger/logs', async (req, res, next) => {
+    try {
+      const service = requireTikTokLedger();
+      res.json(await service.logs({
+        kind: req.query.kind,
+        id: req.query.id,
+        limit: req.query.limit ? positiveInt(req.query.limit, 'limit') : undefined,
+      }));
+    } catch (error) { next(error); }
+  });
+
+  router.post('/tiktok/ledger/unbind', async (req, res, next) => {
+    try {
+      requireSuperAdminForLedger(req, 'Only super admins can unbind a TikTok credential.');
+      const service = requireTikTokLedger();
+      const body = req.body || {};
+      const { actor, actorRole } = tiktokLedgerActor(req);
+      res.json(await service.unbind({ kind: body.kind, id: body.id, confirm: body.confirm, actor, actorRole }));
+    } catch (error) { next(error); }
+  });
+
+  router.get('/tiktok/ledger/cipher', async (req, res, next) => {
+    try {
+      requireSuperAdminForLedger(req, 'Only super admins can view the shop cipher.');
+      const service = requireTikTokLedger();
+      const { actor, actorRole } = tiktokLedgerActor(req);
+      res.json(await service.getShopCipher({ shopId: req.query.shop_id, actor, actorRole }));
+    } catch (error) { next(error); }
+  });
 
   router.get('/tiktok/marketing/status', async (req, res, next) => {
     try {

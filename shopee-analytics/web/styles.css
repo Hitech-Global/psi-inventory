@@ -1810,10 +1810,10 @@ tbody td{font-weight:400}
 .tiktok-apps-table{white-space:nowrap}
 /* 用 :is() 包一层，免得和 Shopee 那几个列宽选择器的计数守卫撞上（同名的 width 声明只属于这张表）。 */
 .tiktok-apps-table :is(.apps-col-seller){width:108px}
-.tiktok-apps-table :is(.apps-col-expires){width:204px}
-.tiktok-apps-table :is(.apps-col-state){width:196px}
-.tiktok-apps-table :is(.apps-col-action){width:82px}
-/* 五列：店铺列自适应，其余四列合计 588px —— 弹窗里放得下，不用横着拖。 */
+.tiktok-apps-table :is(.apps-col-expires){width:150px}
+.tiktok-apps-table :is(.apps-col-state){width:140px}
+.tiktok-apps-table :is(.apps-col-action){width:200px}
+/* 六列（店铺 / 卖家类型 / 令牌到期 / 连通状态 / 备注 / 操作）：店铺与备注两列自适应，其余四列合计 598px —— 弹窗里放得下，不用横着拖。 */
 .apps-shop-id-row{display:flex;align-items:center;gap:6px;min-width:0}
 .apps-id{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;font-weight:600;letter-spacing:.01em;color:var(--ink)}
 .apps-flag{font-size:13px;margin-right:3px;font-family:"Apple Color Emoji","Segoe UI Emoji",sans-serif}
@@ -5849,3 +5849,57 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
 .capauth-howto ol{margin:6px 0 0;padding-left:20px;line-height:1.65}
 .capauth-error{color:#d93025}
 @media(max-width:1100px){.capauth-summary{grid-template-columns:repeat(2,1fr)}.capauth-grid-two,.capauth-risk-groups{grid-template-columns:1fr}}
+
+/* ══════════════════════════════════════════════════════════════════
+   TikTok 平台接入台账（2026-12-25 增量）
+   与 Shopee 台账控制台同一套视觉：绿/黄/橙/红/灰状态色、浅底卡片、紧凑按钮。
+   ══════════════════════════════════════════════════════════════════ */
+.platform-state.warn{background:#fff4e0;color:#a36200}
+.platform-state.orange{background:#fff1e6;color:#b54708}
+.tk-ledger-console{margin:0 0 10px}
+.tk-ledger-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+.auth-kpi.is-orange .auth-kpi-value{color:#b54708}
+.tk-ledger-console .auth-toast{margin-top:2px}
+.tk-sub{display:block;margin-top:2px;font-size:10.5px;color:var(--ink-3,#667085);line-height:1.45;white-space:normal}
+.tk-masked{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;color:var(--ink-3,#667085);letter-spacing:.04em}
+.tk-state-line{margin-top:4px}
+.tk-check{display:inline-block;padding:1px 6px;border-radius:5px;font-size:10.5px;font-weight:600;line-height:1.5;white-space:nowrap;cursor:help}
+.tk-check.is-ok{background:#e8f7ee;color:#0f7b3d}
+.tk-check.is-warn{background:#fff1e6;color:#b54708}
+.tk-check.is-error{background:#fdeceb;color:#c9372c}
+.tk-check.is-none{background:#f1f2f4;color:#6e737e}
+.tk-ledger-actions{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.tk-mini-btn{height:22px;padding:0 7px;border:1px solid var(--line,#e4e7ec);border-radius:6px;background:#fff;color:var(--ink-2,#475467);font-size:10.5px;line-height:1;cursor:pointer;white-space:nowrap;font-family:inherit}
+.tk-mini-btn:hover{background:var(--surface-sunk,#f7f7f9);color:var(--ink,#101828)}
+.tk-mini-btn.is-primary{background:#ee4d2d;border-color:#ee4d2d;color:#fff}
+.tk-mini-btn.is-primary:hover{background:#d63c1e;color:#fff}
+.tk-mini-btn.is-danger{color:#c9372c;border-color:#f2c7c3}
+.tk-mini-btn.is-danger:hover{background:#fdeceb}
+.tk-shop-list{margin:2px 0 4px;display:flex;flex-direction:column;gap:6px}
+.tk-list-head{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;font-size:11.5px;color:var(--ink-2,#475467)}
+.tk-list-head span{font-size:10.5px;color:var(--ink-3,#667085)}
+.tk-ledger-wrap{border:1px solid var(--line-soft,#e4e7ec);border-radius:10px;background:#fff;overflow-x:auto}
+.tk-ledger-table{width:100%;border-collapse:collapse;font-size:11.5px}
+.tk-shop-ledger{min-width:900px;table-layout:fixed}
+.tk-business-ledger{min-width:760px;table-layout:fixed}
+.tk-ledger-table th{padding:7px 8px;text-align:left;font-size:10.5px;font-weight:650;color:var(--ink-3,#667085);background:var(--surface-sunk,#f7f7f9);border-bottom:1px solid var(--line-soft,#e4e7ec);white-space:nowrap}
+.tk-ledger-table td{padding:7px 8px;vertical-align:top;border-bottom:1px solid var(--line-soft,#eef0f2);color:var(--ink-2,#344054);white-space:normal;overflow-wrap:anywhere}
+.tk-ledger-table tr:last-child td{border-bottom:0}
+.tk-shop-ledger th:nth-child(1),.tk-shop-ledger td:nth-child(1){width:200px}
+.tk-shop-ledger th:nth-child(2),.tk-shop-ledger td:nth-child(2){width:84px}
+.tk-shop-ledger th:nth-child(3),.tk-shop-ledger td:nth-child(3){width:92px}
+.tk-shop-ledger th:nth-child(4),.tk-shop-ledger td:nth-child(4){width:92px}
+.tk-shop-ledger th:nth-child(5),.tk-shop-ledger td:nth-child(5){width:124px}
+.tk-shop-ledger th:nth-child(6),.tk-shop-ledger td:nth-child(6){width:112px}
+.tk-shop-ledger th:nth-child(7),.tk-shop-ledger td:nth-child(7){width:188px}
+.tk-remark-cell{white-space:normal;line-height:1.45;font-size:11px;max-width:220px}
+.tk-form{display:flex;flex-direction:column;gap:10px;font-size:12px;color:var(--ink-2,#344054)}
+.tk-field{display:flex;flex-direction:column;gap:4px;font-size:11.5px;color:var(--ink-3,#667085)}
+.tk-field textarea,.tk-field select{font:inherit;font-size:12px;color:var(--ink,#101828);border:1px solid var(--line,#e4e7ec);border-radius:8px;padding:7px 9px;background:#fff;resize:vertical}
+.tk-form-actions{display:flex;gap:6px;justify-content:flex-end}
+.tk-form-warn{margin:0;padding:8px 10px;border-radius:8px;background:#fff3f1;border:1px solid #f5c9c3;color:#b42318;font-size:11.5px;line-height:1.55}
+.tk-result{display:flex;flex-direction:column;gap:4px;padding:10px 12px;border-radius:10px;font-size:11.5px;line-height:1.55}
+.tk-result strong{font-size:12.5px}
+.tk-result.is-ok{background:#e8f7ee;color:#0f7b3d}
+.tk-result.is-error{background:#fdeceb;color:#b42318}
+.biz-scope.is-granted{background:#e8f7ee;color:#0f7b3d}

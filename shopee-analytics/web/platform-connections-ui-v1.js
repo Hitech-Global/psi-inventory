@@ -1425,6 +1425,38 @@ const TEXT = {
 
           <div class="platform-panel hidden" role="tabpanel" id="platformPanelTiktok" data-platform-panel="tiktok">
             <div class="platform-overview" id="platformTiktokOverview"></div>
+            <!-- ★ 2026-12-25 增量：统计卡片组（点卡片一键筛选）+ 筛选栏 + 刷新全部 / 导出台账。
+                 和 Shopee 台账控制台同一套 .auth-console / .auth-kpi / .auth-toolbar 样式。 -->
+            <div class="auth-console tk-ledger-console" id="platformTiktokConsole">
+              <div class="auth-kpis tk-ledger-kpis" id="platformTiktokKpis"></div>
+              <div class="auth-toolbar" id="platformTiktokToolbar">
+                <button type="button" class="auth-action" id="tkRefreshAll" title="逐条执行连通检测并回写台账状态">刷新全部状态</button>
+                <button type="button" class="auth-action" id="tkExportLedger" title="按当前筛选导出 TikTok 授权台账 CSV">导出台账</button>
+                <select class="auth-select" id="tkSiteFilter" aria-label="站点筛选">
+                  <option value="">全部站点</option>
+                  <option value="MY">🇲🇾 MY 马来西亚</option>
+                  <option value="TH">🇹🇭 TH 泰国</option>
+                  <option value="ID">🇮🇩 ID 印度尼西亚</option>
+                  <option value="SG">🇸🇬 SG 新加坡</option>
+                </select>
+                <select class="auth-select" id="tkKindFilter" aria-label="凭证类型筛选">
+                  <option value="">全部凭证类型</option>
+                  <option value="shop">TikTok 店铺（Shop Open API）</option>
+                  <option value="advertiser">广告 BC 账户（Marketing API）</option>
+                  <option value="account">自有达人账号（Accounts API）</option>
+                </select>
+                <select class="auth-select" id="tkStatusFilter" aria-label="状态筛选">
+                  <option value="">全部状态</option>
+                  <option value="ok">正常已授权</option>
+                  <option value="expiring">即将到期预警</option>
+                  <option value="incomplete">权限不全 / 连通异常</option>
+                  <option value="expired">已过期 / 平台撤销</option>
+                  <option value="bad">异常（权限不全 + 已过期）</option>
+                </select>
+                <input type="search" class="apps-search" id="tkKeyword" placeholder="搜索店铺名称 / shop_id / open_id" autocomplete="off" aria-label="搜索店铺名称 / shop_id / open_id" />
+              </div>
+              <div class="auth-toast hidden" id="tiktokToast" role="status" aria-live="polite"></div>
+            </div>
             <div class="connect-grid">
             <section class="platform-card" data-platform="tiktok">
               <div class="platform-card-head">
@@ -1440,6 +1472,8 @@ const TEXT = {
                 <dl id="platformTiktokDetail"></dl>
                 <div id="platformTiktokConfig" class="platform-config hidden"></div>
               </div>
+              <!-- 单店台账列表：站点 / ShopID / Cipher 独立复制 / 令牌到期 / 连通检测 / 备注 / 单行操作 -->
+              <div class="tk-shop-list" id="platformTiktokShopList"></div>
               <div class="platform-actions">
                 <button type="button" class="primary" id="platformTiktokConnect"></button>
                 <button type="button" class="ghost" id="platformTiktokRefresh"></button>
@@ -1638,13 +1672,352 @@ const TEXT = {
     }
   }
 
+  // ════════════════════════════════════════════════════════════════════════
+  // TikTok 平台接入台账（2026-12-25 增量）
+  // ------------------------------------------------------------------------
+  // 在原有三区块 + 底部店铺汇总表之上补齐：
+  //   1) 顶部 8 张统计卡片（点卡片一键筛选）、筛选栏、刷新全部状态、导出台账；
+  //   2) 三区块的单行台账字段与操作（连通检测 / 刷新 / 重新授权 / 解绑 / 备注 / 日志）；
+  //   3) 统一状态色标：绿=正常已授权｜黄=即将到期≤30天｜橙=权限不全·连通异常｜红=已过期·撤销｜灰=授权流程中；
+  //   4) 异常行置顶（红 > 橙 > 黄 > 绿）。
+  // ★ 所有状态都从真实数据推出来（令牌到期 / refreshError / 后端算好的 missingScopes /
+  //   台账里回写的连通检测结果），不编造「已连通」。
+  // ════════════════════════════════════════════════════════════════════════
+  const TK = {
+    meta: { shop: {}, advertiser: {}, account: {} },
+    isAdmin: false,
+    shopRows: [],
+    adRows: [],
+    accountRows: [],
+    site: '',
+    kind: '',
+    status: '',
+    kw: '',
+    kpi: '',
+    busy: false,
+  };
+
+  // scope → 业务含义 + 下游报表影响（hover Tooltip 用）
+  const TK_SCOPES = [
+    { key: 'user.info.basic', label: '账号基础档案', impact: '达人账号昵称、头像与主页基础信息；缺失时账号卡片无法显示档案' },
+    { key: 'video.list', label: '作品列表', impact: '达人作品列表、发布时间与视频基础信息；缺失时作品明细为空' },
+    { key: 'user.info.stats', label: '粉丝数量、粉丝增长', impact: '粉丝总数、每日新增与流失趋势；缺失时粉丝增长报表无法采集' },
+    { key: 'user.insights', label: '主页流量、账号自然洞察', impact: '主页访问量与账号自然流量报表；缺失时自然流量报表无法采集' },
+    { key: 'video.insights', label: '视频播放、完播、互动明细', impact: '视频播放量、完播率、点赞评论分享；缺失时达人短视频看板无法采集' },
+  ];
+  const TK_SCOPE_SHORT = {
+    'user.info.stats': '账号流量洞察',
+    'user.insights': '账号流量洞察',
+    'video.insights': '短视频深度数据',
+  };
+
+  function tkMetaOf(kind, id) {
+    const bucket = TK.meta && TK.meta[kind];
+    if (!bucket) return null;
+    return bucket[String(id == null ? '' : id)] || null;
+  }
+
+  function isTikTokAdmin() {
+    return Boolean(TK.isAdmin);
+  }
+
+  /** 后端 /tiktok/ledger/meta 的返回：补齐信息 + 当前访客是否管理员（决定解绑/备注/Cipher 是否显示）。 */
+  function applyLedgerMeta(payload) {
+    if (!payload) return;
+    const meta = payload.meta || {};
+    TK.meta = {
+      shop: meta.shop || {},
+      advertiser: meta.advertiser || {},
+      account: meta.account || {},
+    };
+    if (payload.viewer && typeof payload.viewer.isAdmin === 'boolean') {
+      TK.isAdmin = payload.viewer.isAdmin;
+    }
+  }
+
+  /**
+   * 统一状态判定：返回 { tone, label, key, rank }。
+   * tone 对应 stateBadge 的 class：ready(绿) / warn(黄) / orange(橙) / error(红) / off(灰)。
+   * 判定只看证据：令牌到期时间、refreshError、后端算好的 missingScopes、台账里回写的连通检测结果。
+   */
+  function tkStatusOf(kind, item, meta) {
+    const m = meta || {};
+    const now = Date.now();
+    const rawExpires = item && (item.expiresAt || item.tokenExpiresAt);
+    const expires = rawExpires ? new Date(rawExpires).getTime() : 0;
+    const hasExpires = Boolean(expires) && Number.isFinite(expires);
+    const checkResult = m.checkResult || '';
+    const checkCode = m.checkCode || '';
+    // 红：令牌过期 / 平台撤销 / 刷新失败 / 连通检测 401 / 店铺已不在授权列表
+    if ((item && item.refreshError) || (hasExpires && expires <= now) || checkResult === '调用报错401'
+      || (checkResult === '其他异常' && checkCode === 'SHOP_NOT_IN_AUTHORIZED_LIST')) {
+      return { tone: 'error', label: '已过期/平台撤销', key: 'expired', rank: 4 };
+    }
+    // 橙：权限不全（达人 scope 缺失）/ 连通检测 403 / 其他异常
+    if (kind === 'account' && item && Array.isArray(item.missingScopes) && item.missingScopes.length) {
+      return { tone: 'orange', label: '权限不全', key: 'incomplete', rank: 3 };
+    }
+    if (checkResult === '调用报错403' || checkResult === '其他异常') {
+      return { tone: 'orange', label: '连通异常', key: 'incomplete', rank: 3 };
+    }
+    // 黄：剩余有效期 ≤ 30 天
+    if (hasExpires && expires - now <= 30 * 24 * 3600 * 1000) {
+      return { tone: 'warn', label: '即将到期预警', key: 'expiring', rank: 2 };
+    }
+    return { tone: 'ready', label: '正常已授权', key: 'ok', rank: 1 };
+  }
+
+  /** 连通检测结果的展示：成功绿 / 401 红 / 403 与其他异常橙 / 未检测灰。 */
+  function tkCheckText(meta) {
+    const m = meta || {};
+    if (!m.checkResult || m.checkResult === '未检测') return '<span class="tk-check is-none">未检测</span>';
+    const tone = m.checkResult === '连通成功' ? 'ok' : (m.checkResult === '调用报错401' ? 'error' : 'warn');
+    const when = m.checkedAt ? ` · ${formatDay(m.checkedAt)}` : '';
+    const title = [m.checkCode ? `错误码 ${m.checkCode}` : '', m.checkMessage || ''].filter(Boolean).join(' · ');
+    return `<span class="tk-check is-${tone}" title="${esc(title || m.checkResult)}">${esc(m.checkResult)}${esc(when)}</span>`;
+  }
+
+  /** 达人 scope 缺失的业务化告警文案（不再只贴英文 scope）。 */
+  function tkScopeGapText(missing) {
+    const list = Array.isArray(missing) ? missing : [];
+    const names = list.map(scope => (scope === 'user.info.stats' ? '粉丝数据' : (TK_SCOPE_SHORT[scope] || scope))).join('、');
+    return `当前缺失【${names}权限】，下游达人短视频看板、自然流量报表无法采集数据，请重新授权并勾选全部权限`;
+  }
+
+  function tkStatusBadge(status) {
+    return stateBadge(status.label, status.tone);
+  }
+
+  /** 单行操作按钮组：连通检测 / 刷新 / 重新授权 / 备注(管理员) / 解绑(管理员) / 查看日志。 */
+  function tkActionButtons(kind, id) {
+    const key = esc(String(id == null ? '' : id));
+    const refreshLabel = kind === 'shop' ? '刷新状态' : '刷新令牌';
+    const reauthKind = kind === 'shop' ? 'shop' : (kind === 'advertiser' ? 'marketing' : 'account');
+    return `<div class="tk-ledger-actions">
+      <button type="button" class="tk-mini-btn" data-tk-check="${esc(kind)}" data-tk-id="${key}">连通检测</button>
+      <button type="button" class="tk-mini-btn" data-tk-refresh="${esc(kind)}" data-tk-id="${key}">${refreshLabel}</button>
+      <button type="button" class="tk-mini-btn is-primary" data-business-reauth="${reauthKind}" data-tk-id="${key}">重新授权</button>
+      ${isTikTokAdmin() ? `<button type="button" class="tk-mini-btn" data-tk-remark="${esc(kind)}" data-tk-id="${key}">备注</button>` : ''}
+      ${isTikTokAdmin() ? `<button type="button" class="tk-mini-btn is-danger" data-tk-unbind="${esc(kind)}" data-tk-id="${key}">解绑</button>` : ''}
+      <button type="button" class="tk-mini-btn" data-tk-logs="${esc(kind)}" data-tk-id="${key}">查看日志</button>
+    </div>`;
+  }
+
+  /** 底部汇总表的紧凑按钮组：连通检测 + 查看日志（管理员另加备注）。 */
+  function tkCompactButtons(kind, id) {
+    const key = esc(String(id == null ? '' : id));
+    return `<div class="tk-ledger-actions">
+      <button type="button" class="tk-mini-btn" data-tk-check="${esc(kind)}" data-tk-id="${key}">连通检测</button>
+      <button type="button" class="tk-mini-btn" data-tk-logs="${esc(kind)}" data-tk-id="${key}">查看日志</button>
+      ${isTikTokAdmin() ? `<button type="button" class="tk-mini-btn" data-tk-remark="${esc(kind)}" data-tk-id="${key}">备注</button>` : ''}
+    </div>`;
+  }
+
+  function showTikTokToast(message, tone) {
+    const node = document.getElementById('tiktokToast');
+    if (!node) return;
+    node.textContent = String(message || '');
+    node.className = `auth-toast is-${tone || 'info'}`;
+    clearTimeout(node._timer);
+    node._timer = setTimeout(() => node.classList.add('hidden'), 4200);
+  }
+
+  function tkIdOf(kind, item) {
+    if (!item) return '';
+    if (kind === 'shop') return String(item.shopId || '');
+    if (kind === 'advertiser') return String(item.advertiserId || '');
+    return String(item.openId || '');
+  }
+
+  function tkStatusFor(kind, item) {
+    return tkStatusOf(kind, item, tkMetaOf(kind, tkIdOf(kind, item)));
+  }
+
+  function tkMatchSite(kind, item) {
+    if (!TK.site) return true;
+    if (kind === 'shop') return String(item.region || '').toUpperCase() === TK.site;
+    if (kind === 'advertiser') return String(item.country || '').toUpperCase() === TK.site;
+    // 达人账号没有站点字段，站点筛选只约束店铺与广告账户。
+    return true;
+  }
+
+  function tkMatchStatus(kind, item) {
+    const st = TK.status;
+    if (!st) return true;
+    const status = tkStatusFor(kind, item);
+    if (st === 'bad') return status.key === 'incomplete' || status.key === 'expired';
+    return status.key === st;
+  }
+
+  function tkMatchKeyword(kind, item) {
+    const kw = String(TK.kw || '').trim().toLowerCase();
+    if (!kw) return true;
+    const parts = kind === 'shop'
+      ? [item.shopId, item.shopName, item.region, item.sellerType]
+      : (kind === 'advertiser' ? [item.advertiserId, item.name, item.country] : [item.openId, item.displayName]);
+    return parts.filter(Boolean).join(' ').toLowerCase().includes(kw);
+  }
+
+  function tkFilter(kind, items) {
+    const list = (Array.isArray(items) ? items : []).filter(item => item
+      && tkMatchSite(kind, item) && tkMatchStatus(kind, item) && tkMatchKeyword(kind, item));
+    return list.slice().sort((a, b) => tkStatusFor(kind, b).rank - tkStatusFor(kind, a).rank);
+  }
+
+  /** 顶部 8 张统计卡片：店铺总数/正常/即将到期/失效 · 广告账户总数/异常 · 达人账号总数/权限不全。 */
+  function renderTiktokKpis() {
+    const host = document.getElementById('platformTiktokKpis');
+    if (!host) return;
+    const shopStats = { total: TK.shopRows.length, ok: 0, expiring: 0, expired: 0 };
+    TK.shopRows.forEach(shop => {
+      const status = tkStatusFor('shop', shop);
+      if (status.key === 'ok') shopStats.ok += 1;
+      else if (status.key === 'expiring') shopStats.expiring += 1;
+      else if (status.key === 'expired') shopStats.expired += 1;
+    });
+    let advBad = 0;
+    TK.adRows.forEach(advertiser => {
+      const status = tkStatusFor('advertiser', advertiser);
+      if (status.key === 'incomplete' || status.key === 'expired') advBad += 1;
+    });
+    let accGap = 0;
+    TK.accountRows.forEach(account => {
+      if (tkStatusFor('account', account).key === 'incomplete') accGap += 1;
+    });
+    const cards = [
+      { key: 'all-shop', label: '店铺总数', value: shopStats.total, tone: 'neutral', hint: '全部已授权的 TikTok 店铺' },
+      { key: 'ok-shop', label: '正常店铺', value: shopStats.ok, tone: 'good', hint: '令牌有效、连通正常（绿色）' },
+      { key: 'expiring-shop', label: '即将到期店铺', value: shopStats.expiring, tone: 'warn', hint: '令牌剩余有效期 ≤ 30 天（黄色预警）' },
+      { key: 'expired-shop', label: '失效店铺', value: shopStats.expired, tone: 'danger', hint: '令牌过期 / 平台撤销 / 连通检测报 401（红色）' },
+      { key: 'all-advertiser', label: '广告账户总数', value: TK.adRows.length, tone: 'neutral', hint: '全部已授权的广告 BC 账户' },
+      { key: 'bad-advertiser', label: '异常广告账户', value: advBad, tone: 'danger', hint: '权限不全（连通检测 403）或令牌过期 / 刷新失败' },
+      { key: 'all-account', label: '达人账号总数', value: TK.accountRows.length, tone: 'neutral', hint: '全部已授权的自有达人账号' },
+      { key: 'gap-account', label: '权限不全账号', value: accGap, tone: 'orange', hint: '缺少洞察类 scope，下游达人短视频看板、自然流量报表无法采集' },
+    ];
+    host.innerHTML = cards.map(card => `<button type="button" class="auth-kpi is-${card.tone}${TK.kpi === card.key ? ' is-active' : ''}" data-tk-kpi="${esc(card.key)}" title="${esc(card.hint)}">
+        <span class="auth-kpi-label">${esc(card.label)}</span>
+        <span class="auth-kpi-value">${esc(String(card.value))}</span>
+      </button>`).join('');
+    // 把当前筛选状态同步回筛选栏（点卡片筛选后下拉框跟着变）
+    const sync = (id, value) => { const node = document.getElementById(id); if (node && node.value !== value) node.value = value; };
+    sync('tkSiteFilter', TK.site);
+    sync('tkKindFilter', TK.kind);
+    sync('tkStatusFilter', TK.status);
+  }
+
+  /** 区块1 里的单店台账列表：站点 / ShopID / Cipher 独立复制 / 访问令牌（脱敏）/ 到期 / 连通检测 / 备注 / 操作。 */
+  function renderTiktokShopList(shops) {
+    const host = document.getElementById('platformTiktokShopList');
+    if (!host) return;
+    const list = Array.isArray(shops) ? shops : [];
+    if (!list.length) {
+      host.innerHTML = `<p class="biz-empty">${esc(TK.site || TK.status || TK.kw ? '当前筛选条件下没有 TikTok 店铺' : '暂无已授权店铺，点击「连接TikTok店铺」完成授权。')}</p>`;
+      return;
+    }
+    const rows = list.map(shop => {
+      const meta = tkMetaOf('shop', shop.shopId) || {};
+      const flag = countryFlag(shop.region);
+      const country = shop.region ? (window.CountryNames ? window.CountryNames.countryLabel(shop.region) : shop.region) : '—';
+      const siteText = `${flag ? `<span class="apps-flag" aria-hidden="true">${flag}</span>` : ''}${esc(country)}${shop.region ? ` <small>${esc(shop.region)}</small>` : ''}`;
+      const sellerLine = [shop.sellerType || '', shop.regionGroup && shop.regionGroup !== 'ROW' ? shop.regionGroup : ''].filter(Boolean).join(' · ');
+      const cipherCell = `${shop.cipherBound ? '已绑定' : '未绑定'}${shop.shopId && shop.cipherBound && isTikTokAdmin() ? ` <button type="button" class="apps-copy" data-tk-cipher="${esc(shop.shopId)}" title="复制完整 Cipher（仅管理员，操作写入日志）">复制Cipher</button>` : ''}`;
+      const status = tkStatusFor('shop', shop);
+      return `<tr>
+        <td class="tk-col-shop">
+          <div class="apps-shop-id-row">
+            <code class="apps-id">${esc(shop.shopId || '')}</code>
+            ${shop.shopId ? `<button type="button" class="apps-copy" data-copy-value="${esc(shop.shopId)}">${esc(t('copyId'))}</button>` : ''}
+          </div>
+          <div class="tk-sub">Cipher：${cipherCell}</div>
+          ${sellerLine ? `<div class="tk-sub">${esc(sellerLine)}</div>` : ''}
+        </td>
+        <td class="tk-col-site">${siteText}</td>
+        <td class="tk-col-token"><code class="tk-masked" title="访问令牌已脱敏：页面不展示明文，仅展示 ****">********</code></td>
+        <td class="tk-col-expires">${shop.tokenExpiresAt ? esc(formatDay(shop.tokenExpiresAt)) : '—'}</td>
+        <td class="tk-col-check">${tkCheckText(meta)}<div class="tk-state-line">${tkStatusBadge(status)}</div></td>
+        <td class="tk-col-remark">${esc(meta.remark || '—')}</td>
+        <td class="tk-col-action">${tkActionButtons('shop', shop.shopId)}</td>
+      </tr>`;
+    }).join('');
+    host.innerHTML = `<div class="tk-list-head"><strong>已授权店铺台账</strong><span>共 ${list.length} 家 · 异常置顶（红 &gt; 橙 &gt; 黄 &gt; 绿）</span></div>
+      <div class="tk-ledger-wrap">
+        <table class="tk-ledger-table tk-shop-ledger">
+          <thead><tr>
+            <th scope="col">店铺 / ShopID · Cipher</th>
+            <th scope="col">站点</th>
+            <th scope="col">访问令牌</th>
+            <th scope="col">令牌到期时间</th>
+            <th scope="col">连通检测结果 / 状态</th>
+            <th scope="col">备注</th>
+            <th scope="col">操作</th>
+          </tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>`;
+  }
+
+  /** 底部汇总表按凭证类型切到广告 / 达人时的简表（店铺类型仍走 renderTiktokShops）。 */
+  function renderTikTokBusinessTable(kind, items) {
+    const host = document.getElementById('platformTiktokApps');
+    if (!host) return;
+    const list = Array.isArray(items) ? items : [];
+    const title = kind === 'advertiser' ? '已接入的广告 BC 账户' : '已接入的自有达人账号'
+    const sub = kind === 'advertiser' ? '异常置顶（红 > 橙 > 黄 > 绿）；令牌显示长期有效的账户不编造过期日。' : '异常置顶（红 > 橙 > 黄 > 绿）；权限不全（橙色）的账号在下游看板无法采集数据。';
+    if (!list.length) {
+      host.innerHTML = `<div class="apps-head"><h3>${esc(title)}</h3></div><p class="apps-empty">当前筛选条件下没有记录。</p>`;
+      return;
+    }
+    const rows = list.map(item => {
+      const id = tkIdOf(kind, item);
+      const meta = tkMetaOf(kind, id) || {};
+      const status = tkStatusFor(kind, item);
+      const expires = kind === 'advertiser'
+        ? (item.expiresAt ? esc(formatDay(item.expiresAt)) : '长期有效')
+        : (item.expiresAt ? esc(formatDay(item.expiresAt)) : '—');
+      const name = kind === 'advertiser'
+        ? [item.name || item.advertiserId || '', item.country || ''].filter(Boolean).join(' · ')
+        : [item.displayName || item.openId || '', Array.isArray(item.missingScopes) && item.missingScopes.length ? '权限不全' : ''].filter(Boolean).join(' · ');
+      const site = kind === 'advertiser' ? `${countryFlag(item.country)} ${esc(item.country || '—')}` : `—`;
+      return `<tr>
+        <td><code class="apps-id">${esc(id)}</code> ${copyButtonHtml(id)}<div class="tk-sub">${esc(name)}</div></td>
+        <td>${site}</td>
+        <td>${expires}</td>
+        <td>${tkStatusBadge(status)}<div class="tk-sub">${tkCheckText(meta)}</div></td>
+        <td>${esc(meta.remark || '—')}</td>
+        <td>${tkCompactButtons(kind, id)}</td>
+      </tr>`;
+    }).join('');
+    host.innerHTML = `<div class="apps-head"><h3>${esc(title)}</h3><p>${esc(sub)}</p></div>
+      <div class="apps-table-wrap">
+        <table class="tk-ledger-table tk-business-ledger">
+          <thead><tr>
+            <th scope="col">账户 ID / 名称</th><th scope="col">站点</th><th scope="col">令牌到期时间</th>
+            <th scope="col">状态 / 连通检测结果</th><th scope="col">备注</th><th scope="col">操作</th>
+          </tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>`;
+  }
+
+  /** 一次重画整个 TikTok 台账：统计卡 / 区块1 单店列表 / 底部汇总表（按筛选与凭证类型）。 */
+  function renderTiktokLedger() {
+    renderTiktokKpis();
+    const shops = tkFilter('shop', TK.shopRows);
+    const advertisers = tkFilter('advertiser', TK.adRows);
+    const accounts = tkFilter('account', TK.accountRows);
+    renderTiktokShopList(shops);
+    if (TK.kind === 'advertiser') renderTikTokBusinessTable('advertiser', advertisers);
+    else if (TK.kind === 'account') renderTikTokBusinessTable('account', accounts);
+    else renderTiktokShops(shops);
+  }
+
   /**
    * 已接入的 TikTok 店铺 —— 一家店一行。
    *
    * ★ 格式跟 Shopee 那一栏的应用表一致（同一套 class、同一套列的排法），
    *   所以两个页签读起来是一套东西，不用重新学。
-   * ★ 卖家类型、cipher 绑定、令牌到期这三项**每家店各有一份**，
-   *   所以放在行里，不放在上面的应用级卡片上。
+   * ★ 卖家类型、cipher 绑定、令牌到期、连通状态、备注都在行里；
+   *   异常行置顶（红 > 橙 > 黄 > 绿）；每行带连通检测 / 查看日志。
    */
   function renderTiktokShops(shops) {
     const host = document.getElementById('platformTiktokApps');
@@ -1652,20 +2025,24 @@ const TEXT = {
     const list = Array.isArray(shops) ? shops : [];
     if (!list.length) {
       host.innerHTML = `<div class="apps-head"><h3>${esc(t('tiktokShopsTitle'))}</h3></div>`
-        + `<p class="apps-empty">${esc(t('tiktokNoShops'))}</p>`;
+        + `<p class="apps-empty">${esc(TK.site || TK.status || TK.kw ? '当前筛选条件下没有 TikTok 店铺' : t('tiktokNoShops'))}</p>`;
       return;
     }
-    const rows = list.map(shop => {
+    const ordered = list.slice().sort((a, b) => tkStatusFor('shop', b).rank - tkStatusFor('shop', a).rank);
+    const rows = ordered.map(shop => {
       const broken = Boolean(shop.refreshError);
+      const meta = tkMetaOf('shop', shop.shopId) || {};
+      const computed = tkStatusFor('shop', shop);
       const binding = shop.cipherBound ? t('tiktokCipherBound') : t('tiktokCipherMissing');
-      // 已授权与 cipher 绑定合并到一列；令牌失效单独说，不把失效显示成已授权。
-      const state = broken
-        ? stateBadge(t('tiktokAuthorizationExpired'), 'error')
-        : stateBadge(`${t('tiktokAuthorized')} · ${binding}`, 'ready');
+      // 已授权与 cipher 绑定合并到一列；令牌失效 / 连通异常用统一状态色标，不把失效显示成已授权。
+      const state = computed.tone === 'ready' && !broken
+        ? stateBadge(`${t('tiktokAuthorized')} · ${binding}`, 'ready')
+        : stateBadge(broken ? t('tiktokAuthorizationExpired') : computed.label, computed.tone);
       const tokenLines = [];
       if (shop.tokenExpiresAt && !broken) {
         tokenLines.push(`<span class="apps-token-main">${esc(t('tokenAutoRenew', { date: formatDay(shop.tokenExpiresAt) }))}</span>`);
       }
+      if (broken) tokenLines.push(`<span class="apps-token-err">${esc(t('tiktokAuthorizationExpired'))}</span>`);
       if (shop.updatedAt) {
         tokenLines.push(`<span class="apps-token-sub">${esc(t('updatedAtLabel', { date: formatDay(shop.updatedAt) }))}</span>`);
       }
@@ -1675,23 +2052,28 @@ const TEXT = {
       const country = shop.region
         ? (window.CountryNames ? window.CountryNames.countryLabel(shop.region) : shop.region)
         : '';
-      const meta = [country, shop.regionGroup && shop.regionGroup !== 'ROW' ? shop.regionGroup : '']
+      const metaLine = [country, shop.sellerType || '', shop.regionGroup && shop.regionGroup !== 'ROW' ? shop.regionGroup : '']
         .filter(Boolean).join(' · ');
       const action = broken
         ? `<button type="button" class="apps-connect" data-tiktok-authorize="1">${esc(t('reconnect'))}</button>`
+        : '';
+      const cipherCopy = shop.shopId && shop.cipherBound && isTikTokAdmin()
+        ? `<button type="button" class="apps-copy" data-tk-cipher="${esc(shop.shopId)}" title="复制完整 Cipher（仅管理员，操作写入日志）">复制Cipher</button>`
         : '';
       return `<tr>
         <td class="apps-col-shop">
           <div class="apps-shop-id-row">
             <code class="apps-id">${flag ? `<span class="apps-flag" aria-hidden="true">${flag}</span>` : ''}${esc(shop.shopId || '')}</code>
             ${shop.shopId ? `<button type="button" class="apps-copy" data-copy-value="${esc(shop.shopId)}">${esc(t('copyId'))}</button>` : ''}
+            ${cipherCopy}
           </div>
-          ${meta ? `<small>${esc(meta)}</small>` : ''}
+          ${metaLine ? `<small>${esc(metaLine)}</small>` : ''}
         </td>
         <td class="apps-col-seller">${esc(shop.sellerType || '—')}</td>
         <td class="apps-col-expires apps-token-cell">${tokenCell}</td>
-        <td class="apps-col-state">${state}</td>
-        <td class="apps-col-action">${action}</td>
+        <td class="apps-col-state">${state}<div class="tk-sub">${tkCheckText(meta)}</div></td>
+        <td class="apps-col-note tk-remark-cell">${esc(meta.remark || '—')}</td>
+        <td class="apps-col-action">${action}${tkCompactButtons('shop', shop.shopId)}</td>
       </tr>`;
     }).join('');
     host.innerHTML = `<div class="apps-head">
@@ -1705,6 +2087,7 @@ const TEXT = {
             <th scope="col" class="apps-col-seller">${esc(t('tiktokColSellerType'))}</th>
             <th scope="col" class="apps-col-expires">${esc(t('tiktokColExpires'))}</th>
             <th scope="col" class="apps-col-state">${esc(t('tiktokColState'))}</th>
+            <th scope="col" class="apps-col-note">备注</th>
             <th scope="col" class="apps-col-action">${esc(t('colAction'))}</th>
           </tr></thead>
           <tbody>${rows}</tbody>
@@ -1721,10 +2104,12 @@ const TEXT = {
     // 配置清单与三条状态独立取、独立渲染 ——
     // 任何一条链路变慢都不把另外两张卡一起卡在「检查中…」。
     const configTask = request(`${API}/tiktok/config`).catch(() => null);
+    const metaTask = request(`${API}/tiktok/ledger/meta`).catch(() => null);
     const shopTask = (async () => {
       const payload = await request(`${API}/tiktok/status`);
       const shops = payload.shops || [];
       const configured = Boolean(payload.credentialsConfigured);
+      TK.shopRows = shops;
       setState(state, configured ? 'ready' : 'off', configured ? t('ready') : t('off'));
       const scope = document.getElementById('platformTiktokScope');
       if (scope) scope.textContent = payload.scope || '';
@@ -1736,7 +2121,6 @@ const TEXT = {
         [t('shops'), shops.length ? String(shops.length) : t('none')],
         [t('credential'), configured ? (payload.credentialLabel || '') : t('notConfigured')],
       ]);
-      renderTiktokShops(shops);
       return { shops, configured };
     })().catch(error => {
       setState(state, 'error', t('error'));
@@ -1745,26 +2129,31 @@ const TEXT = {
       if (!shopHost || !shopHost.querySelector('table')) {
         renderRows(document.getElementById('platformTiktokDetail'), [[t('token'), error.message]]);
       }
-      return { shops: [], configured: false };
+      return { shops: TK.shopRows, configured: false };
     });
     const marketingTask = Promise.all([
       request(`${API}/tiktok/marketing/status`).catch(() => null),
       configTask,
-    ]).then(([status, config]) => {
+      metaTask,
+    ]).then(([status, config, meta]) => {
+      if (meta) applyLedgerMeta(meta);
       renderBusinessStatus(status, config, 'platformMarketingState', 'platformMarketingDetail');
       return status;
     }).catch(() => null);
     const accountTask = Promise.all([
       request(`${API}/tiktok/account/status`).catch(() => null),
       configTask,
-    ]).then(([status, config]) => {
+      metaTask,
+    ]).then(([status, config, meta]) => {
+      if (meta) applyLedgerMeta(meta);
       renderBusinessStatus(status, config, 'platformAccountState', 'platformAccountDetail');
       return status;
     }).catch(() => null);
 
-    const [shopResult, config, marketingStatus, accountStatus] = await Promise.all([
-      shopTask, configTask, marketingTask, accountTask,
+    const [shopResult, config, marketingStatus, accountStatus, metaPayload] = await Promise.all([
+      shopTask, configTask, marketingTask, accountTask, metaTask,
     ]);
+    if (metaPayload) applyLedgerMeta(metaPayload);
     // 总览条：三套凭据各授权了多少，一眼扫完，不用去三张卡里分别找。
     const overview = document.getElementById('platformTiktokOverview');
     if (overview) {
@@ -1782,6 +2171,8 @@ const TEXT = {
       overview.classList.remove('hidden');
     }
     if (config) renderTiktokConfig(config);
+    // 统计卡片 / 区块1 单店台账 / 底部汇总表 —— 都从同一份状态与台账补充信息画出来。
+    renderTiktokLedger();
     // 名称 / 昵称是后端异步补全的：首屏可能还是空，2 秒后补拉一次即可显示（最多一次）。
     const needsMeta = (marketingStatus && Array.isArray(marketingStatus.advertisers)
       && marketingStatus.advertisers.some(item => !item.name))
@@ -1794,42 +2185,305 @@ const TEXT = {
     return true;
   }
 
+  // ── TikTok 台账交互：连通检测 / 刷新 / 解绑 / 备注 / 日志 / Cipher 复制 / 导出 / 弹窗 ──
+  function tkFormatTime(value) {
+    if (!value) return '';
+    const date = new Date(value);
+    if (!Number.isFinite(date.getTime())) return String(value);
+    return date.toLocaleString('zh-CN', { hour12: false });
+  }
+
+  /** TikTok 台账接口调用：不吞错误码，失败时把后端返回的 error 码带出来给弹窗展示。 */
+  async function tkApi(path, options) {
+    const response = await fetch(path, {
+      headers: {
+        accept: 'application/json',
+        ...(options && options.body ? { 'content-type': 'application/json' } : {}),
+      },
+      ...options,
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const error = new Error(payload.message || payload.error || `HTTP ${response.status}`);
+      error.code = payload.error || '';
+      error.status = response.status;
+      throw error;
+    }
+    return payload;
+  }
+
+  function ensureTikTokModals() {
+    if (document.getElementById('tkDialogModal')) return;
+    const wrap = document.createElement('div');
+    wrap.innerHTML = `      <div class="connections-backdrop auth-backdrop hidden" id="tkDialogModal">
+        <div class="connections-modal auth-logs-modal" role="dialog" aria-modal="true" aria-labelledby="tkDialogTitle">
+          <div class="connections-head">
+            <div><h2 id="tkDialogTitle">操作</h2><p id="tkDialogSub"></p></div>
+            <button type="button" class="connections-close" data-tk-dialog-close aria-label="关闭">✕</button>
+          </div>
+          <div class="auth-manage-body" id="tkDialogBody"></div>
+        </div>
+      </div>`;
+    while (wrap.firstElementChild) document.body.appendChild(wrap.firstElementChild);
+  }
+
+  function tkDialog(title, sub, html) {
+    ensureTikTokModals();
+    const modal = document.getElementById('tkDialogModal');
+    if (!modal) return;
+    const titleNode = document.getElementById('tkDialogTitle');
+    const subNode = document.getElementById('tkDialogSub');
+    const bodyNode = document.getElementById('tkDialogBody');
+    if (titleNode) titleNode.textContent = title || '操作';
+    if (subNode) subNode.textContent = sub || '';
+    if (bodyNode) bodyNode.innerHTML = html || '';
+    modal.classList.remove('hidden');
+  }
+
+  function closeTikTokDialog() {
+    const modal = document.getElementById('tkDialogModal');
+    if (modal) modal.classList.add('hidden');
+  }
+
+  function tkKindLabel(kind) {
+    return kind === 'shop' ? '店铺' : (kind === 'advertiser' ? '广告账户' : '达人账号');
+  }
+
+  async function tkOpenLogs(kind, id) {
+    tkDialog('操作日志', `${tkKindLabel(kind)} ${id} · 最近 60 条（来自台账操作日志表）`, '<p class="biz-empty">加载中…</p>');
+    try {
+      const payload = await tkApi(`${API}/tiktok/ledger/logs?kind=${encodeURIComponent(kind)}&id=${encodeURIComponent(id)}`);
+      const logs = Array.isArray(payload.logs) ? payload.logs : [];
+      const html = logs.length
+        ? `<ul class="auth-logs-list">${logs.map(item => `<li><time>${esc(tkFormatTime(item.createdAt))}</time><strong>${esc(item.action || '')}</strong><span>${esc([item.actor ? `操作人 ${item.actor}` : '', item.result ? `结果 ${item.result}` : '', item.detail || ''].filter(Boolean).join(' · '))}</span></li>`).join('')}</ul>`
+        : '<p class="biz-empty">该账户暂无操作记录。</p>';
+      tkDialog('操作日志', `${tkKindLabel(kind)} ${id} · 最近 60 条（来自台账操作日志表）`, html);
+    } catch (error) {
+      tkDialog('操作日志', String(id), `<p class="biz-inline-error">读取日志失败${error.code ? `（${esc(error.code)}）` : ''}：${esc(error.message)}</p>`);
+    }
+  }
+
+  function tkOpenRemark(kind, id) {
+    if (!isTikTokAdmin()) { showTikTokToast('仅管理员可以编辑备注', 'error'); return; }
+    const meta = tkMetaOf(kind, id) || {};
+    const tagField = kind === 'advertiser'
+      ? `<label class="tk-field"><span>权限标签（默认「只读报表权限」：连通检测只验证了可读账户信息）</span>
+           <select id="tkRemarkTag" class="auth-select">
+             <option value="只读报表权限"${meta.permissionTag === '报表+投放权限' ? '' : ' selected'}>只读报表权限</option>
+             <option value="报表+投放权限"${meta.permissionTag === '报表+投放权限' ? ' selected' : ''}>报表+投放权限</option>
+           </select></label>`
+      : '';
+    tkDialog('编辑备注', `${tkKindLabel(kind)} ${id}`, `
+      <div class="tk-form">
+        ${tagField}
+        <label class="tk-field"><span>备注（最多 200 字）</span>
+          <textarea id="tkRemarkText" rows="3" maxlength="200" placeholder="例如：马来西亚主店 / 只投短视频 / 待运营确认">${esc(meta.remark || '')}</textarea>
+        </label>
+        <div class="tk-form-actions">
+          <button type="button" class="auth-action primary" data-tk-remark-save="${esc(kind)}" data-tk-id="${esc(id)}">保存备注</button>
+          <button type="button" class="auth-action" data-tk-dialog-close>取消</button>
+        </div>
+      </div>`);
+  }
+
+  function tkOpenUnbind(kind, id) {
+    if (!isTikTokAdmin()) { showTikTokToast('仅管理员可以解绑凭证', 'error'); return; }
+    tkDialog('确认解绑', `${tkKindLabel(kind)} ${id}`, `
+      <div class="tk-form">
+        <p class="tk-form-warn">解绑只删除本系统保存的令牌记录（平台侧授权需到 TikTok 开放平台后台撤销）。解绑后该账户从台账中移除，操作不可撤销。</p>
+        <div class="tk-form-actions">
+          <button type="button" class="auth-action danger" data-tk-unbind-confirm="${esc(kind)}" data-tk-id="${esc(id)}">确认解绑</button>
+          <button type="button" class="auth-action" data-tk-dialog-close>取消</button>
+        </div>
+      </div>`);
+  }
+
+  async function tkDoCheck(kind, id) {
+    showTikTokToast(`正在检测 ${id} …`, 'info');
+    try {
+      const result = await tkApi(`${API}/tiktok/ledger/check`, { method: 'POST', body: JSON.stringify({ kind, id }) });
+      if (result.meta) {
+        TK.meta[kind] = TK.meta[kind] || {};
+        TK.meta[kind][String(id)] = result.meta;
+      }
+      showTikTokToast(result.ok ? `连通检测成功：${result.result}` : `连通检测失败：${result.result}`, result.ok ? 'ok' : 'error');
+      tkDialog('连通检测结果', `${tkKindLabel(kind)} ${id} · 耗时 ${result.elapsedMs || 0}ms`, `
+        <div class="tk-form">
+          <div class="tk-result ${result.ok ? 'is-ok' : 'is-error'}">
+            <strong>${result.ok ? '✓ 连通成功' : '✕ 连通失败'}</strong>
+            <span>结果：${esc(result.result || '')}</span>
+            ${result.code ? `<span>错误码：${esc(String(result.code))}</span>` : ''}
+            ${result.message ? `<span>原因：${esc(result.message)}</span>` : ''}
+            <span>检测时间：${esc(tkFormatTime(result.checkedAt))}</span>
+          </div>
+          <p class="biz-empty">检测结果已回写台账：403 记为「连通异常」（橙），401 记为「已过期/平台撤销」（红）。</p>
+        </div>`);
+      await loadTiktok();
+    } catch (error) {
+      showTikTokToast(`连通检测失败：${error.message}`, 'error');
+      tkDialog('连通检测结果', String(id), `<div class="tk-form"><div class="tk-result is-error"><strong>✕ 请求失败</strong>${error.code ? `<span>错误码：${esc(error.code)}</span>` : ''}<span>原因：${esc(error.message)}</span></div></div>`);
+    }
+  }
+
+  async function tkDoRefresh(kind, id) {
+    showTikTokToast(`正在刷新 ${id} 的令牌 …`, 'info');
+    try {
+      const result = await tkApi(`${API}/tiktok/ledger/refresh`, { method: 'POST', body: JSON.stringify({ kind, id }) });
+      if (result.ok) {
+        showTikTokToast(result.skipped ? (result.message || '该账户无需刷新') : '刷新成功', result.skipped ? 'info' : 'ok');
+      } else {
+        showTikTokToast(`刷新失败：${result.message || ''}`, 'error');
+        tkDialog('刷新令牌失败', `${tkKindLabel(kind)} ${id}`, `
+          <div class="tk-form">
+            <div class="tk-result is-error">
+              <strong>✕ 刷新失败</strong>
+              ${result.code ? `<span>错误码：${esc(String(result.code))}</span>` : ''}
+              <span>原因：${esc(result.message || '')}</span>
+            </div>
+            <p class="biz-empty">如果错误码指向令牌失效 / 撤销，请点「重新授权」；普通网络抖动可稍后重试。</p>
+          </div>`);
+      }
+      await loadTiktok();
+    } catch (error) {
+      showTikTokToast(`刷新失败：${error.message}`, 'error');
+      await loadTiktok();
+    }
+  }
+
+  async function tkRefreshAll() {
+    if (TK.busy) return;
+    const targets = [];
+    TK.shopRows.forEach(shop => targets.push({ kind: 'shop', id: shop.shopId }));
+    TK.adRows.forEach(advertiser => targets.push({ kind: 'advertiser', id: advertiser.advertiserId }));
+    TK.accountRows.forEach(account => targets.push({ kind: 'account', id: account.openId }));
+    if (!targets.length) { showTikTokToast('没有可检测的 TikTok 凭证', 'info'); return; }
+    TK.busy = true;
+    const button = document.getElementById('tkRefreshAll');
+    if (button) button.disabled = true;
+    let ok = 0;
+    let failed = 0;
+    // 逐条串行：尊重平台限流，不并发轰炸。
+    for (let index = 0; index < targets.length; index += 1) {
+      const target = targets[index];
+      showTikTokToast(`刷新全部状态：${index + 1}/${targets.length} 连通检测中…`, 'info');
+      try {
+        const result = await tkApi(`${API}/tiktok/ledger/check`, { method: 'POST', body: JSON.stringify(target) });
+        if (result.ok) ok += 1;
+        else failed += 1;
+      } catch (_error) { failed += 1; }
+    }
+    TK.busy = false;
+    if (button) button.disabled = false;
+    showTikTokToast(`刷新全部状态完成：连通 ${ok} 条，异常 ${failed} 条`, failed ? 'error' : 'ok');
+    await loadTiktok();
+  }
+
+  function exportTiktokLedger() {
+    const header = ['凭证类型', '账户ID', '名称', '站点', '卖家类型/权限标签', '令牌到期时间', '授权状态', '连通检测结果', '备注'];
+    const lines = [header.map(csvCell).join(',')];
+    const kind = TK.kind || 'shop';
+    let rows = [];
+    if (kind === 'shop') {
+      rows = tkFilter('shop', TK.shopRows);
+      for (const shop of rows) {
+        const meta = tkMetaOf('shop', shop.shopId) || {};
+        lines.push([
+          'TikTok 店铺', shop.shopId, shop.shopName || '', shop.region || '', shop.sellerType || '',
+          shop.tokenExpiresAt ? formatDay(shop.tokenExpiresAt) : '',
+          tkStatusFor('shop', shop).label, meta.checkResult || '未检测', meta.remark || '',
+        ].map(csvCell).join(','));
+      }
+    } else if (kind === 'advertiser') {
+      rows = tkFilter('advertiser', TK.adRows);
+      for (const advertiser of rows) {
+        const meta = tkMetaOf('advertiser', advertiser.advertiserId) || {};
+        lines.push([
+          'TikTok 广告BC账户', advertiser.advertiserId, advertiser.name || '', advertiser.country || '', meta.permissionTag || '只读报表权限',
+          advertiser.expiresAt ? formatDay(advertiser.expiresAt) : '长期有效',
+          tkStatusFor('advertiser', advertiser).label, meta.checkResult || '未检测', meta.remark || '',
+        ].map(csvCell).join(','));
+      }
+    } else {
+      rows = tkFilter('account', TK.accountRows);
+      for (const account of rows) {
+        const meta = tkMetaOf('account', account.openId) || {};
+        lines.push([
+          'TikTok 达人账号', account.openId, account.displayName || '', '',
+          (Array.isArray(account.missingScopes) && account.missingScopes.length) ? `缺失 ${account.missingScopes.join(' ')}` : '权限完整',
+          account.expiresAt ? formatDay(account.expiresAt) : '',
+          tkStatusFor('account', account).label, meta.checkResult || '未检测', meta.remark || '',
+        ].map(csvCell).join(','));
+      }
+    }
+    const blob = new Blob(['\uFEFF', lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `TikTok授权台账-${formatDay(new Date().toISOString())}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showTikTokToast(`已导出 ${rows.length} 条 TikTok 凭证台账`, 'ok');
+  }
+
   /** 复制按钮：4 个字符的 ID 列也能一键带走，不用自己拖选。 */
   function copyButtonHtml(value) {
     if (!value) return '';
     return `<button type="button" class="apps-copy" data-copy-value="${esc(value)}">${esc(t('copyId'))}</button>`;
   }
 
-  /** 一条业务线里、单个营销广告账户的紧凑卡片：名称、国家、令牌时间、刷新错误。 */
-  function marketingAccountHtml(advertiser) {
+  /** 一条业务线里、单个营销广告账户的紧凑卡片：名称、国家、令牌时间、刷新错误 + 台账字段与单行操作。 */
+  function marketingAccountHtml(advertiser, meta) {
     const label = advertiser.name || advertiser.advertiserName || advertiser.advertiserId || '';
     const nameText = advertiser.country ? `${label} · ${advertiser.country}` : String(label);
     const tokenText = advertiser.expiresAt
       ? t('tokenAutoRenew', { date: formatDay(advertiser.expiresAt) })
       : t('tokenLongLived');
+    const m = meta || tkMetaOf('advertiser', advertiser.advertiserId) || {};
+    const status = tkStatusOf('advertiser', advertiser, m);
+    const subAccounts = m.subAccounts === null || m.subAccounts === undefined ? '未检测' : `${m.subAccounts} 个`;
+    const permissionTag = m.permissionTag || '只读报表权限';
     const kv = [
       [t('advertiserStores'), nameText],
       [t('authorizedAt'), advertiser.updatedAt ? formatDay(advertiser.updatedAt) : ''],
       [t('accessTokenLabel'), tokenText],
+      ['令牌到期时间', advertiser.expiresAt ? formatDay(advertiser.expiresAt) : '长期有效'],
+      ['绑定广告子账户数量', subAccounts],
+      ['权限标签', permissionTag],
+      ['连通检测结果', m.checkResult && m.checkResult !== '未检测'
+        ? `${m.checkResult}${m.checkedAt ? ` · ${formatDay(m.checkedAt)}` : ''}`
+        : '未检测'],
+      ['备注', m.remark || '—'],
       [t('lastRefreshLabel'), advertiser.lastRefreshAt ? formatDay(advertiser.lastRefreshAt) : '—'],
     ].filter(([, value]) => value);
-    return `<article class="biz-account">
+    return `<article class="biz-account" data-tk-row="advertiser:${esc(String(advertiser.advertiserId || ''))}">
       <div class="biz-account-head">
         <strong class="biz-account-name">${esc(label)}</strong>
         <span class="biz-account-id"><code>${esc(advertiser.advertiserId || '')}</code>${copyButtonHtml(advertiser.advertiserId)}</span>
+        ${tkStatusBadge(status)}
       </div>
       <div class="biz-kv">${kv.map(([name, value]) => `<div><span>${esc(name)}</span><strong>${esc(value)}</strong></div>`).join('')}</div>
       ${advertiser.refreshError ? `<div class="biz-inline-error">${esc(String(advertiser.refreshError).slice(0, 120))}</div>` : ''}
+      ${m.checkResult === '调用报错403' ? `<div class="biz-warn is-warn"><strong>连通异常（403）</strong><span>令牌可能仍在有效期内，但 BC 后台已回收该子账户 / 接口权限${m.checkMessage ? `：${esc(m.checkMessage)}` : ''}。请到 BC 后台核对权限后重新授权。</span></div>` : ''}
+      ${tkActionButtons('advertiser', advertiser.advertiserId)}
     </article>`;
   }
 
-  /** 一条业务线里、单个自有账号的紧凑卡片：昵称、open_id、授权/刷新时间、scope 与缺口。 */
-  function accountAccountHtml(account) {
+  /** 一条业务线里、单个自有账号的紧凑卡片：昵称、open_id、授权/刷新时间、scope 业务化标签与缺口 + 台账字段与单行操作。 */
+  function accountAccountHtml(account, meta) {
     const label = account.displayName || account.openId || '';
+    const m = meta || tkMetaOf('account', account.openId) || {};
+    const status = tkStatusOf('account', account, m);
     const scopes = Array.isArray(account.scopes) ? account.scopes : [];
     const missing = Array.isArray(account.missingScopes) ? account.missingScopes : [];
+    // scope 可视化标签：绿色=已获取，红色=缺失；hover 显示该 scope 对应的下游报表影响。
     const scopeChips = scopes.length
-      ? scopes.map(scope => `<span class="biz-scope">${esc(scope)}</span>`).join('')
+      ? TK_SCOPES.map(def => {
+        const granted = scopes.includes(def.key) && !missing.includes(def.key);
+        const tip = `${def.key} · ${granted ? '已获取' : '缺失'}｜下游报表影响：${def.impact}`;
+        return `<span class="biz-scope${granted ? ' is-granted' : ' is-missing'}" title="${esc(tip)}">${granted ? '✓' : '✕'} ${esc(def.label)}</span>`;
+      }).join('')
       : `<span class="biz-scope is-missing">${esc(t('scopeGapNone'))}</span>`;
     const kv = [
       [t('openIdLabel'), account.openId || ''],
@@ -1837,16 +2491,23 @@ const TEXT = {
       [t('lastRefreshLabel'), account.lastRefreshAt ? formatDay(account.lastRefreshAt) : '—'],
       [t('refreshTokenExpiresLabel'), account.refreshExpiresAt ? formatDay(account.refreshExpiresAt) : '—'],
       [t('accessTokenLabel'), account.expiresAt ? t('tokenAutoRenew', { date: formatDay(account.expiresAt) }) : '—'],
+      ['令牌到期时间', account.expiresAt ? formatDay(account.expiresAt) : '—'],
+      ['连通检测结果', m.checkResult && m.checkResult !== '未检测'
+        ? `${m.checkResult}${m.checkedAt ? ` · ${formatDay(m.checkedAt)}` : ''}`
+        : '未检测'],
+      ['备注', m.remark || '—'],
     ].filter(([, value]) => value);
-    return `<article class="biz-account">
+    return `<article class="biz-account" data-tk-row="account:${esc(String(account.openId || ''))}">
       <div class="biz-account-head">
         <strong class="biz-account-name">${esc(label)}</strong>
         <span class="biz-account-id">${copyButtonHtml(account.openId)}</span>
+        ${tkStatusBadge(status)}
       </div>
       <div class="biz-kv">${kv.map(([name, value]) => `<div><span>${esc(name)}</span><strong>${esc(value)}</strong></div>`).join('')}</div>
-      <div class="biz-scopes"><span class="biz-scopes-label">${esc(t('scopesLabel'))}</span>${scopeChips}
-        ${missing.length ? `<span class="biz-scope is-missing">− ${esc(missing.join(', '))}</span>` : ''}</div>
+      <div class="biz-scopes"><span class="biz-scopes-label">${esc(t('scopesLabel'))}</span>${scopeChips}</div>
+      ${missing.length ? `<div class="biz-inline-error">${esc(tkScopeGapText(missing))}</div>` : ''}
       ${account.refreshError ? `<div class="biz-inline-error">${esc(String(account.refreshError).slice(0, 120))}</div>` : ''}
+      ${tkActionButtons('account', account.openId)}
     </article>`;
   }
 
@@ -1860,7 +2521,9 @@ const TEXT = {
       const empty = isMarketing ? t('noAdvertisers') : t('noAccounts');
       return meta + `<p class="biz-empty">${esc(empty)}</p>`;
     }
-    const cards = items.map(item => (isMarketing ? marketingAccountHtml(item) : accountAccountHtml(item))).join('');
+    const cards = items.map(item => (isMarketing
+      ? marketingAccountHtml(item, tkMetaOf('advertiser', item && item.advertiserId))
+      : accountAccountHtml(item, tkMetaOf('account', item && item.openId)))).join('');
     let warning = '';
     if (isMarketing && refreshBroken) {
       const failures = items
@@ -1877,9 +2540,10 @@ const TEXT = {
       const granted = Array.isArray(firstGap.scopes) && firstGap.scopes.length
         ? firstGap.scopes.join(', ') : t('scopeGapNone');
       const missing = Array.isArray(firstGap.missingScopes) ? firstGap.missingScopes.join(', ') : '';
+      const shortMissing = Array.isArray(firstGap.missingScopes) ? firstGap.missingScopes : [];
       warning = `<div class="biz-warn is-warn">
         <strong>${esc(t('scopeGapTitle'))}</strong>
-        <span>${esc(t('scopeGapBody', { scopes: granted, missing }))}</span>
+        <span title="${esc(t('scopeGapBody', { scopes: granted, missing }))}">${esc(tkScopeGapText(shortMissing))}</span>
         <button type="button" class="apps-connect" data-business-reauth="account">${esc(t('reauth'))}</button>
       </div>`;
     }
@@ -1916,10 +2580,22 @@ const TEXT = {
       ? []
       : items.filter(item => item && Array.isArray(item.missingScopes) && item.missingScopes.length > 0);
     const hasGap = scopeGaps.length > 0;
+    // 台账里回写的连通检测结果：401 → 红（已过期/撤销）；403 / 其他异常 → 橙（连通异常）。
+    const metaOfItem = item => (isMarketing
+      ? tkMetaOf('advertiser', item && item.advertiserId)
+      : tkMetaOf('account', item && item.openId)) || {};
+    const meta401 = items.some(item => metaOfItem(item).checkResult === '调用报错401');
+    const meta403 = !meta401 && items.some(item => {
+      const result = metaOfItem(item).checkResult;
+      return Boolean(result) && result !== '连通成功' && result !== '未检测' && result !== '调用报错401';
+    });
+    if (isMarketing) TK.adRows = items;
+    else TK.accountRows = items;
     let tone = configured ? 'pending' : 'off';
     let label = configured ? t('pending') : t('off');
-    if (refreshBroken) { tone = 'error'; label = t('needsReauth'); }
-    else if (connected && hasGap) { tone = 'pending'; label = t('accessIncomplete'); }
+    if (refreshBroken || meta401) { tone = 'error'; label = t('needsReauth'); }
+    else if (connected && hasGap) { tone = 'orange'; label = t('accessIncomplete'); }
+    else if (connected && meta403) { tone = 'orange'; label = '连通异常'; }
     else if (connected) {
       tone = 'ready';
       label = isMarketing ? t('marketingConnected', { count }) : t('accountConnected', { count });
@@ -1935,8 +2611,8 @@ const TEXT = {
     const button = document.getElementById(isMarketing ? 'platformMarketingConnect' : 'platformAccountConnect');
     if (button) {
       button.textContent = connected ? t('reauth') : (isMarketing ? t('marketingConnect') : t('accountConnect'));
-      button.classList.toggle('is-reauth', connected && !refreshBroken && !hasGap);
-      button.classList.toggle('needs-reauth', connected && (refreshBroken || hasGap));
+      button.classList.toggle('is-reauth', connected && !refreshBroken && !hasGap && !meta401 && !meta403);
+      button.classList.toggle('needs-reauth', connected && (refreshBroken || hasGap || meta401 || meta403));
     }
   }
 
@@ -4555,8 +5231,11 @@ const TEXT = {
     const bizReauth = event.target.closest('[data-business-reauth]');
     if (bizReauth) {
       event.preventDefault();
-      const target = document.getElementById(bizReauth.dataset.businessReauth === 'account'
-        ? 'platformAccountConnect' : 'platformMarketingConnect');
+      const reauthKey = bizReauth.dataset.businessReauth;
+      const targetId = reauthKey === 'account'
+        ? 'platformAccountConnect'
+        : (reauthKey === 'shop' ? 'platformTiktokConnect' : 'platformMarketingConnect');
+      const target = document.getElementById(targetId);
       if (target) target.click();
       return;
     }
@@ -4670,6 +5349,132 @@ const TEXT = {
     if (event.target.closest('#platformAccountConnect')) {
       event.preventDefault();
       beginBusinessOAuth('account', '/tiktok/account/oauth/start');
+    }
+    // ══ TikTok 台账：统计卡点选 / 刷新全部 / 导出台账 / 行内操作 / 弹窗 ══
+    const tkKpi = event.target.closest('[data-tk-kpi]');
+    if (tkKpi) {
+      event.preventDefault();
+      const key = String(tkKpi.dataset.tkKpi || '');
+      const map = {
+        'all-shop': { kind: 'shop', status: '' },
+        'ok-shop': { kind: 'shop', status: 'ok' },
+        'expiring-shop': { kind: 'shop', status: 'expiring' },
+        'expired-shop': { kind: 'shop', status: 'expired' },
+        'all-advertiser': { kind: 'advertiser', status: '' },
+        'bad-advertiser': { kind: 'advertiser', status: 'bad' },
+        'all-account': { kind: 'account', status: '' },
+        'gap-account': { kind: 'account', status: 'incomplete' },
+      }[key];
+      if (TK.kpi === key) {
+        TK.kpi = ''; TK.kind = ''; TK.status = '';
+      } else if (map) {
+        TK.kpi = key; TK.kind = map.kind; TK.status = map.status;
+      }
+      renderTiktokLedger();
+      return;
+    }
+    if (event.target.closest('#tkRefreshAll')) {
+      event.preventDefault();
+      tkRefreshAll().catch(() => {});
+      return;
+    }
+    if (event.target.closest('#tkExportLedger')) {
+      event.preventDefault();
+      exportTiktokLedger();
+      return;
+    }
+    if (event.target.closest('[data-tk-dialog-close]')) {
+      event.preventDefault();
+      closeTikTokDialog();
+      return;
+    }
+    const tkCheck = event.target.closest('[data-tk-check]');
+    if (tkCheck) {
+      event.preventDefault();
+      tkDoCheck(tkCheck.dataset.tkCheck, tkCheck.dataset.tkId).catch(() => {});
+      return;
+    }
+    const tkRefresh = event.target.closest('[data-tk-refresh]');
+    if (tkRefresh) {
+      event.preventDefault();
+      tkDoRefresh(tkRefresh.dataset.tkRefresh, tkRefresh.dataset.tkId).catch(() => {});
+      return;
+    }
+    const tkLogs = event.target.closest('[data-tk-logs]');
+    if (tkLogs) {
+      event.preventDefault();
+      tkOpenLogs(tkLogs.dataset.tkLogs, tkLogs.dataset.tkId).catch(() => {});
+      return;
+    }
+    const tkRemark = event.target.closest('[data-tk-remark]');
+    if (tkRemark) {
+      event.preventDefault();
+      tkOpenRemark(tkRemark.dataset.tkRemark, tkRemark.dataset.tkId);
+      return;
+    }
+    const tkRemarkSave = event.target.closest('[data-tk-remark-save]');
+    if (tkRemarkSave) {
+      event.preventDefault();
+      const kind = tkRemarkSave.dataset.tkRemarkSave;
+      const id = tkRemarkSave.dataset.tkId;
+      const textNode = document.getElementById('tkRemarkText');
+      const tagNode = document.getElementById('tkRemarkTag');
+      const body = { kind, id, remark: textNode ? textNode.value : '' };
+      if (kind === 'advertiser' && tagNode) body.permissionTag = tagNode.value;
+      tkApi(`${API}/tiktok/ledger/remark`, { method: 'POST', body: JSON.stringify(body) })
+        .then(result => {
+          if (result && result.meta) {
+            TK.meta[kind] = TK.meta[kind] || {};
+            TK.meta[kind][String(id)] = result.meta;
+          }
+          closeTikTokDialog();
+          showTikTokToast('备注已保存', 'ok');
+          return loadTiktok();
+        })
+        .catch(error => showTikTokToast(`保存备注失败${error.code ? `（${error.code}）` : ''}：${error.message}`, 'error'));
+      return;
+    }
+    const tkUnbind = event.target.closest('[data-tk-unbind]');
+    if (tkUnbind) {
+      event.preventDefault();
+      tkOpenUnbind(tkUnbind.dataset.tkUnbind, tkUnbind.dataset.tkId);
+      return;
+    }
+    const tkUnbindConfirm = event.target.closest('[data-tk-unbind-confirm]');
+    if (tkUnbindConfirm) {
+      event.preventDefault();
+      const kind = tkUnbindConfirm.dataset.tkUnbindConfirm;
+      const id = tkUnbindConfirm.dataset.tkId;
+      tkUnbindConfirm.disabled = true;
+      tkApi(`${API}/tiktok/ledger/unbind`, { method: 'POST', body: JSON.stringify({ kind, id, confirm: 'UNBIND' }) })
+        .then(() => {
+          closeTikTokDialog();
+          showTikTokToast(`已解绑 ${id}（平台侧授权仍建议到 TikTok 后台撤销）`, 'ok');
+          return loadTiktok();
+        })
+        .catch(error => {
+          tkUnbindConfirm.disabled = false;
+          showTikTokToast(`解绑失败${error.code ? `（${error.code}）` : ''}：${error.message}`, 'error');
+        });
+      return;
+    }
+    const tkCipher = event.target.closest('[data-tk-cipher]');
+    if (tkCipher) {
+      event.preventDefault();
+      const shopId = tkCipher.dataset.tkCipher;
+      tkApi(`${API}/tiktok/ledger/cipher?shop_id=${encodeURIComponent(shopId)}`)
+        .then(result => {
+          const cipher = result && result.cipher ? String(result.cipher) : '';
+          if (!cipher) { showTikTokToast('未取到该店铺的 Cipher', 'error'); return; }
+          if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            return navigator.clipboard.writeText(cipher)
+              .then(() => showTikTokToast('已复制完整 Cipher（操作已写入日志，日志不记明文）', 'ok'))
+              .catch(() => showTikTokToast('浏览器拒绝写入剪贴板，请检查权限', 'error'));
+          }
+          return undefined;
+        })
+        .catch(error => showTikTokToast(`复制 Cipher 失败${error.code ? `（${error.code}）` : ''}：${error.message}`, 'error'));
+      return;
     }
   });
 
@@ -4797,6 +5602,11 @@ const TEXT = {
       const btn = document.getElementById('authBatchConfirmDelete');
       if (btn) btn.disabled = target.value.trim() !== 'DELETE';
     }
+    if (target.closest('#tkKeyword')) {
+      TK.kw = String(target.value || '');
+      if (searchTimer) clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => { renderTiktokLedger(); }, 120);
+    }
   });
   document.addEventListener('change', event => {
     const target = event.target;
@@ -4825,6 +5635,9 @@ const TEXT = {
       if (AUTH.last) renderShopeeApps(AUTH.last.statuses, AUTH.last.shops, AUTH.last.connections);
       return;
     }
+    if (target.closest('#tkSiteFilter')) { TK.site = String(target.value || ''); TK.kpi = ''; renderTiktokLedger(); return; }
+    if (target.closest('#tkKindFilter')) { TK.kind = String(target.value || ''); TK.kpi = ''; renderTiktokLedger(); return; }
+    if (target.closest('#tkStatusFilter')) { TK.status = String(target.value || ''); TK.kpi = ''; renderTiktokLedger(); return; }
     const map = {
       authCountryFilter: 'country', platformAppsBrand: 'brand', authAppFilter: 'app',
       authStatusFilter: 'status', authIssueFilter: 'issue', authViewMode: 'viewMode',
@@ -4843,6 +5656,7 @@ const TEXT = {
       const node = document.getElementById(id);
       return node && !node.classList.contains('hidden');
     };
+    if (visible('tkDialogModal')) { closeTikTokDialog(); return; }
     if (visible('shopDeleteModal')) { closeShopDeleteModal(); return; }
     if (visible('shopProfileEditModal')) { closeShopProfileEditor(); return; }
     for (const id of ['authBatchModal', 'authLogsModal', 'authManageModal']) {
