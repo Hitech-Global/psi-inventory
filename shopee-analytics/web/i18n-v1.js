@@ -145,6 +145,8 @@
   document.documentElement.lang = LANG_TAGS[locale] || 'zh-CN';
 
   const EXACT = new Map([
+    ['促销价', 'Promotional price'],
+    ['活动起止时间', 'Campaign start/end'],
     ['电商运营系统', 'E-Commerce Operations System'],
     ['收起', 'Collapse'],
     ['展开', 'Expand'],
