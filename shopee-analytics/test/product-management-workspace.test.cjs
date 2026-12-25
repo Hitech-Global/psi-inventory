@@ -25,7 +25,11 @@ test('工作台：SKU 粒度展开、快捷筛选与分页', async () => {
   const repo = new ProductManagementRepository({ pool: { async query() { return { rows: [] }; } } });
   repo.listItems = async () => ({ rows: [fixtureItem()], total: 1 });
   repo.latestCosts = async () => new Map([['1:100:11', { costPrice: 120, currency: 'IDR', updatedAt: new Date().toISOString() }]]);
-  repo.latestDiscountsBySku = async () => new Map([['1:100:11', [{ discountId: '9', discountName: 'Flash sale', status: 'ongoing', startTime: 100, endTime: 200, promotionPrice: 80 }]]]);
+  repo.latestDiscountsBySku = async (shopIds, itemIds) => {
+    assert.deepEqual(shopIds, [1]);
+    assert.deepEqual(itemIds, [100]);
+    return new Map([['1:100:11', [{ discountId: '9', discountName: 'Flash sale', status: 'ongoing', startTime: 100, endTime: 200, promotionPrice: 80 }]]]);
+  };
   const data = await repo.listWorkspace({ shopIds: [1], page: 1, pageSize: 20, startDate: '2026-12-18', endDate: '2026-12-24' });
   assert.equal(data.total, 1);
   assert.equal(data.rows[0].modelSku, 'SSD-1TB');
