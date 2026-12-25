@@ -2054,9 +2054,35 @@
     //   某个页签下没有任何数据（例如该商品没投广告）时整页签隐藏；默认停在「概览」。
     const overviewSection = `
       <section class="product-detail-section">
-        <h3>基本信息</h3>
-        <div class="product-detail-facts">${facts}</div>
+        <h3>基本信息 <span class="content-meta">商品档案完整字段</span></h3>
+        <div class="product-detail-facts product-detail-facts--basic">${facts}</div>
       </section>`;
+
+    // 顶部只放经营决策最关心的指标；完整字段仍保留在概览页签，避免再次出现“信息丢失”。
+    const ratingValue = item.ratings && item.ratings.ratingStar;
+    const adsRoas = item.ads && item.ads.roas;
+    const snapshotFacts = [
+      detailFact('价格区间', escapeHtml(priceRange({ priceMin: item.priceMin, priceMax: item.priceMax, currency }))),
+      detailFact('库存合计', escapeHtml(formatNumber(item.stockTotal))),
+      detailFact('商品评分', isMissing(ratingValue) ? '—' : `★ ${escapeHtml(Number(ratingValue).toFixed(1))}`),
+      detailFact('近7天销量', isMissing(item.performance && item.performance.orderUnits) ? '—' : escapeHtml(formatNumber(item.performance.orderUnits))),
+      detailFact('广告 ROAS', isMissing(adsRoas) ? '—' : escapeHtml(Number(adsRoas).toFixed(2))),
+      detailFact('规格数量', escapeHtml(formatNumber(models.length))),
+    ].join('');
+    const detailAlerts = [];
+    if (Number(item.stockTotal) === 0 || models.some(model => Number(model.stock) === 0)) detailAlerts.push('<span class="pm-badge pm-badge--danger">P0 缺货</span>');
+    if (!isMissing(ratingValue) && Number(ratingValue) > 0 && Number(ratingValue) < 4.2) detailAlerts.push('<span class="pm-badge pm-badge--warning">P1 低评分</span>');
+    if (!isMissing(adsRoas) && Number(adsRoas) >= 0 && Number(adsRoas) < 1.2) detailAlerts.push('<span class="pm-badge pm-badge--warning">P1 低 ROAS</span>');
+    if (item.deboost === true) detailAlerts.push('<span class="pm-badge pm-badge--notice">搜索降权</span>');
+    const snapshot = `
+      <div class="product-detail-snapshot">
+        <div class="product-detail-snapshot-head">
+          <div class="product-detail-snapshot-title">关键指标</div>
+          <div class="product-detail-snapshot-meta">${statusPill(item.itemStatus)}${item.syncedAt ? ` · 同步于 ${escapeHtml(String(item.syncedAt).slice(0, 16).replace('T', ' '))}` : ''}</div>
+        </div>
+        <div class="product-detail-facts product-detail-facts--snapshot">${snapshotFacts}</div>
+        <div class="product-detail-alerts">${detailAlerts.length ? detailAlerts.join('') : '<span class="pm-badge pm-badge--success">暂无显著异常</span>'}</div>
+      </div>`;
     const marketingCount = promotions.length + discounts.length + vouchers.length;
     const specsCount = models.length;
     const reviewsCount = Number(detailComments.total) || 0;
@@ -2081,7 +2107,10 @@
       <div class="product-detail-tab-panel" role="tabpanel" data-detail-panel="${tab.id}"${tab.id === activeTabId ? '' : ' hidden'}>${tab.id === activeTabId ? tab.html : ''}</div>`).join('');
 
     body.innerHTML = `
-      ${gallery}
+      <div class="product-detail-overview-shell">
+        ${gallery}
+        ${snapshot}
+      </div>
       ${detailTabsNav}
       <div class="product-detail-tab-panels">${detailPanels}</div>
       <p class="content-meta product-detail-foot">数据来自已入库的商品档案${item.syncedAt ? ` · 同步于 ${escapeHtml(String(item.syncedAt).slice(0, 16).replace('T', ' '))}` : ''} · 不实时调平台接口</p>
