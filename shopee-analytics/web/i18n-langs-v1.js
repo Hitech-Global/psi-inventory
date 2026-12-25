@@ -4027,6 +4027,7 @@
     ['维护 SKU 成本', 'Maintain SKU cost'],
     ['用于折扣毛利与负毛利风险；成本需与售价使用相同币种。', 'Used for campaign margin and negative-margin risk; cost must use the same currency as price.'],
     ['保存成本', 'Save cost'],
+    ['↔ 左右滚动表格查看完整列', '↔ Scroll horizontally to view all columns'],
   // ★ 产品管理「折扣活动」页签与 ERP 商品折扣活动正名
     ["商品折扣活动（ERP）", "Product Discount Campaigns (ERP)"],
     ["ERP 同步下来的商品折扣活动：状态、起止时间、覆盖的商品与规格数，以及原价 → 促销价示例。与「优惠券」不同，折扣活动直接改规格促销价，无需领券；想按商品反查请到「产品管理 → 折扣活动」。日期区间按「活动期与区间有交集」筛选。", "Product discount campaigns synced from ERP: status, start/end time, covered products and spec count, plus an original → promo price example. Unlike vouchers, discount campaigns change the spec promo price directly with no claim needed; to look up by product, go to \"Products → Discounts\". Date range filters by \"overlap with campaign period\"."],

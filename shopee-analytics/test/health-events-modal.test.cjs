@@ -157,6 +157,11 @@ test('行为（沙箱真实执行）：打开弹窗按店铺取数、渲染原�
     erpSectionPlaceholder: () => '',
     erpClearNotice: () => {},
     erpShowNotice: () => {},
+    // 这些辅助函数只负责真实 DOM 的折叠按钮、排序指示与横向滚动提示；
+    // 本用例的 DOM 是轻量沙箱，渲染主流程仍执行真实 erpEventModal 源码。
+    syncErpEventReasonToggles: () => {},
+    erpSyncHealthModalSortHeaders: () => {},
+    syncHealthEventsScrollHint: () => {},
     window: {},
     document: { querySelector: element },
     json: async url => {
