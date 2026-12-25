@@ -3566,9 +3566,8 @@ const TEXT = {
       window.loadShopeeCapabilityLimits?.();
       window.ShopeeOptimization?.ensureMatrixHost?.();
       window.ShopeeOptimization?.loadHealthMatrix?.(false);
-      let rememberedSub = 'auth';
-      try { rememberedSub = sessionStorage.getItem('shopeeConnectionsSubTab') || 'auth'; } catch (error) { /* ignore */ }
-      showShopeeSub(rememberedSub);
+      // 每次打开都从授权入口开始，避免停留在说明区让人以为授权表不见了。
+      showShopeeSub('auth');
     }
   }
 
@@ -3583,7 +3582,6 @@ const TEXT = {
     document.querySelectorAll('.shopee-subpanel').forEach(panel => {
       panel.classList.toggle('hidden', panel.dataset.shopeeSubpanel !== tab);
     });
-    try { sessionStorage.setItem('shopeeConnectionsSubTab', tab); } catch (error) { /* ignore */ }
     if (tab === 'overview') window.loadShopeeErpOverview?.();
     else if (tab === 'guide') window.loadShopeeCapabilityLimits?.();
     else if (tab === 'matrix') {

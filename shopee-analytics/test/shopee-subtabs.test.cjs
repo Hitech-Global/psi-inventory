@@ -72,12 +72,11 @@ assert.match(shopeeHtml, /<section class="shopee-subpanel hidden"[^>]*data-shope
 assert.match(shopeeHtml, /<section class="shopee-subpanel hidden"[^>]*data-shopee-subpanel="matrix"/);
 assert.match(shopeeHtml, /<section class="shopee-subpanel hidden"[^>]*data-shopee-subpanel="guide"/);
 
-// 切换逻辑：hidden / aria-selected / sessionStorage / 按需加载。
+// 切换逻辑：hidden / aria-selected / 默认回到授权入口 / 按需加载。
 assert(connections.includes('function showShopeeSub(name)'), 'secondary tab switcher must exist');
 assert(connections.includes("panel.classList.toggle('hidden', panel.dataset.shopeeSubpanel !== tab)"), 'switcher must hide other subpanels');
-assert(connections.includes("sessionStorage.setItem('shopeeConnectionsSubTab', tab)"), 'switcher must remember the selected subpanel');
 assert(connections.includes("const shopeeSubTab = event.target.closest('[data-shopee-subtab]');"), 'click delegation for subpanels must exist');
-assert(connections.includes('showShopeeSub(rememberedSub)'), 'opening Shopee must restore the remembered subpanel');
+assert(connections.includes("showShopeeSub('auth')"), 'opening Shopee must start on the auth section');
 
 // 数据健康矩阵动态挂载到 matrix 分区，而不是平铺在面板里。
 assert(optimization.includes("panel.querySelector('#shopeeSubMatrix')"), 'matrix host must mount inside the matrix subpanel');
