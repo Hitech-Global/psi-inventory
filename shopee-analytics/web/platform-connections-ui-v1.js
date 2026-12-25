@@ -4687,9 +4687,8 @@ const TEXT = {
       window.loadShopeeErpOverview?.();
       window.ShopeeOptimization?.ensureMatrixHost?.();
       window.ShopeeOptimization?.loadHealthMatrix?.(false);
-      // 主站的弹窗每次打开都回到授权入口；独立后台由外层一级导航决定分区，
-      // 强行回到 auth 会把正在看的 Tab 抢走。
-      if (!window.OPEN_API_MANAGER) showShopeeSub('auth');
+      // 每次打开都从授权入口开始，避免停留在说明区让人以为授权表不见了。
+      showShopeeSub('auth');
     }
   }
 
@@ -4707,7 +4706,7 @@ const TEXT = {
     if (tab === 'overview') window.loadShopeeErpOverview?.();
     else if (tab === 'guide') {
       if (window.ShopeeCapabilityAuth) window.ShopeeCapabilityAuth.render();
-      else lazyLoadScript('/capability-auth-ui-v1.js?v=20261225-open-api-manager-v13')
+      else lazyLoadScript('/capability-auth-ui-v1.js?v=20261225-platform-connections-v14')
         .then(() => window.ShopeeCapabilityAuth?.load?.());
     }
     else if (tab === 'matrix') {
@@ -4800,21 +4799,12 @@ const TEXT = {
    */
   function open(shopId) {
     const modal = ensureModal();
-    // ★ 独立后台模式（/open-api-manager）：这套面板被挂进独立页面的宿主，
-    //   平台 Tab 与四个一级 Tab 由外层导航驱动，不再切回主站的设置视图。
-    const standalone = Boolean(window.OPEN_API_MANAGER);
     // ★ 平台接入内嵌在设置页的「平台接入」页签里 ——
     //   先把窗口挂进那个面板，再切到设置视图并点开那个页签。
     const host = document.getElementById('settingsPanelPlatform');
     if (host && modal.parentElement !== host) host.appendChild(modal);
     modal.classList.add('is-embedded');
     label();
-    if (standalone) {
-      document.documentElement.classList.add('oam-standalone');
-      // 外层导航已经选好了平台与分区，这里只负责读数据，不改导航状态。
-      loadCurrentTab();
-      return;
-    }
     // ★ 切到设置视图 + 平台接入页签。
     //   switchView 在 app.js 里；没有它（老构建）就退化为直接显示面板。
     if (typeof window.switchView === 'function') window.switchView('settings');
@@ -4942,9 +4932,6 @@ const TEXT = {
   }
 
   function close() {
-    // ★ 独立后台里没有「关闭」这一说：Esc / 关闭按钮由外层统一处理，
-    //   这里只需逐层收起放大态与浮层，不跳回主站设置页。
-    if (window.OPEN_API_MANAGER) { togglePlatformExpand(false); return; }
     // ★ 平台接入是设置页里的一个页签，没有「关闭」——切回系统设置页签即可。
     if (typeof window.showSettingsTab === 'function') window.showSettingsTab('system');
   }
@@ -5676,9 +5663,4 @@ const TEXT = {
   //   window.ShopeePlatformConnections 从来没有被赋值 ——
   //   点「平台接入」毫无反应，而且看不出哪里不对。
   window.ShopeePlatformConnections = { open, close, showTab, currentTab, loadShopee, highlightShop, loadTiktok, refreshSingleShop };
-  // /open-api-manager 用外层一级导航驱动这四个分区。
-  window.ShopeePlatformConnections.showShopeeSub = showShopeeSub;
-  window.ShopeePlatformConnections.currentShopeeSub = function currentShopeeSub() {
-    return document.querySelector('.shopee-subtab.is-active')?.dataset.shopeeSubtab || 'auth';
-  };
 })();
