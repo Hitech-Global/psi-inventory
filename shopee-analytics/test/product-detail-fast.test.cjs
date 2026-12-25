@@ -135,6 +135,8 @@ test('前端：详情顶部经营快照与固定页签保留完整字段并突�
   assert.match(ui, /product-detail-facts--basic/, '完整基本信息仍保留在概览页签');
   assert.match(css, /\.product-detail-tabs\{position:sticky;top:-12px/);
   assert.match(css, /\.product-detail-facts--basic\{grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
+  assert.match(ui, /window\.ShopeeI18n\.apply\(body\)/, '详情主体注入后立即应用当前语言');
+  assert.match(ui, /window\.ShopeeI18n\.apply\(panel\)/, '懒加载页签也应用当前语言');
 });
 
 test('i18n：zh 跳过新增子树遍历；非 zh 批量合并且不丢弃排队期间的合法变更', () => {
