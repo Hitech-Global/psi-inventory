@@ -399,6 +399,13 @@ test('广告与账号业务线：有表头列名，并有「新增授权」入�
     assert.ok(headFn[0].includes(key), `账号表头缺少 ${key}`);
   }
   assert.match(ui, /bizTableOpenHtml\(isMarketing\)/, '列表必须用带表头的表格容器');
+  // 静态资源自动加载版本号：platform-connections-ui-v1.js 是 app.js 客户端拼 URL 懒加载，
+  // 必须随前端改动同步改 ?v=，否则旧 URL 被 immutable 缓存一年，用户永远看不到新表头。
+  const appJs = fs.readFileSync(path.join(root, 'web', 'app.js'), 'utf8');
+  assert.equal(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-console-v15'), false, 'app.js 不得继续引用已被缓存的旧版平台接入脚本');
+  assert.ok(appJs.includes('platform-connections-ui-v1.js?v=20261225-platform-connections-v16'), 'app.js 需要引用新版平台接入脚本');
+  // 检测失败原因要直接显示在行内，不能只藏在 title 里
+  assert.match(ui, /m\.checkMessage \|\| '接口调用失败，请稍后重试'/, '检测失败原因需要在行内可见');
   assert.match(ui, /<thead><tr>/, '表头必须是真正的 thead');
   // 新增授权入口：Marketing / Accounts 卡片头部各一个，复用 OAuth 自检 + 跳转逻辑
   assert.match(ui, /id="platformMarketingAddAuth" data-business-reauth="marketing"/, '营销卡片缺少新增授权按钮');

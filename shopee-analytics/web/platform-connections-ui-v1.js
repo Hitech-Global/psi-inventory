@@ -2692,6 +2692,9 @@ const TEXT = {
     const notes = [
       advertiser.refreshError ? `<div class="biz-inline-error">${esc(String(advertiser.refreshError).slice(0, 120))}</div>` : '',
       m.checkResult === '调用报错403' ? `<div class="biz-warn is-warn"><strong>连通异常（403）</strong><span>令牌可能仍在有效期内，但 BC 后台已回收该子账户 / 接口权限${m.checkMessage ? `：${esc(m.checkMessage)}` : ''}。请到 BC 后台核对权限后重新授权。</span></div>` : '',
+      m.checkResult && m.checkResult !== '连通成功' && m.checkResult !== '未检测' && m.checkResult !== '调用报错403'
+        ? `<div class="biz-warn ${m.checkResult === '调用报错401' ? 'is-error' : 'is-warn'}"><strong>${esc(m.checkResult)}${m.checkedAt ? ` · ${esc(formatDay(m.checkedAt))}` : ''}</strong><span>${esc(m.checkMessage || '接口调用失败，请稍后重试')}</span></div>`
+        : '',
     ].filter(Boolean).join('');
     return `<tr class="biz-account-row" data-tk-row="advertiser:${esc(String(advertiser.advertiserId || ''))}">
       <td class="biz-col-account">
@@ -2734,6 +2737,9 @@ const TEXT = {
     const notes = [
       missing.length ? `<div class="biz-inline-error">${esc(tkScopeGapText(missing))}</div>` : '',
       account.refreshError ? `<div class="biz-inline-error">${esc(String(account.refreshError).slice(0, 120))}</div>` : '',
+      m.checkResult && m.checkResult !== '连通成功' && m.checkResult !== '未检测'
+        ? `<div class="biz-warn ${m.checkResult === '调用报错401' ? 'is-error' : 'is-warn'}"><strong>${esc(m.checkResult)}${m.checkedAt ? ` · ${esc(formatDay(m.checkedAt))}` : ''}</strong><span>${esc(m.checkMessage || '接口调用失败，请稍后重试')}</span></div>`
+        : '',
     ].filter(Boolean).join('');
     return `<tr class="biz-account-row" data-tk-row="account:${esc(String(account.openId || ''))}">
       <td class="biz-col-account">
