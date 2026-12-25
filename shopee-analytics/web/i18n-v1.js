@@ -16,8 +16,8 @@
   let PTES = readPtEs();
   // 元信息（langTag/title/intlLocale）很小，直接内联，使 SUPPORTED/LANG_TAGS/TITLES
   // 在词典懒加载前就包含全部 7 种语言，切换语言时不会因 SUPPORTED 缺项而失效。
-  const LANG_TAGS = Object.freeze({ zh: 'zh-CN', en: 'en', pt: 'pt', es: 'es', id: 'id', th: 'th', vi: 'vi' });
-  const SUPPORTED = new Set(['zh', 'en', 'pt', 'es', 'id', 'th', 'vi']);
+  const LANG_TAGS = Object.freeze({ zh: 'zh-CN', en: 'en', pt: 'pt', es: 'es', id: 'id', th: 'th', vi: 'vi', ja: 'ja' });
+  const SUPPORTED = new Set(['zh', 'en', 'pt', 'es', 'id', 'th', 'vi', 'ja']);
   const TITLES = Object.freeze({
     en: 'Shopee Operations Analytics',
     pt: 'Análise de Operações Shopee',
@@ -25,14 +25,15 @@
     id: 'Sistem Analitik Operasi Shopee',
     th: 'ระบบวิเคราะห์การดำเนินงาน Shopee',
     vi: 'Hệ thống Phân tích Vận hành Shopee',
+    ja: 'Shopee運営分析システム',
   });
-  const INTL_LOCALES = Object.freeze({ zh: 'zh-CN', en: 'en-US', pt: 'pt-BR', es: 'es-ES', id: 'id-ID', th: 'th-TH', vi: 'vi-VN' });
+  const INTL_LOCALES = Object.freeze({ zh: 'zh-CN', en: 'en-US', pt: 'pt-BR', es: 'es-ES', id: 'id-ID', th: 'th-TH', vi: 'vi-VN', ja: 'ja-JP' });
 
   // 懒加载词典：动态插入 <script> 并在 onload 后继续。只在语言切换/首次非中文加载时触发，
   // 不阻塞默认中文首屏。
   function ensureDict(target) {
     return new Promise((resolve) => {
-      const needLangs = (target === 'en' || target === 'id' || target === 'th' || target === 'vi') && !window.ShopeeI18nLangs;
+      const needLangs = (target === 'en' || target === 'id' || target === 'th' || target === 'vi' || target === 'ja') && !window.ShopeeI18nLangs;
       const needPtEs = (target === 'pt' || target === 'es') && !window.ShopeeI18nPtEs;
       if (!needLangs && !needPtEs) { resolve(); return; }
       let pending = 0;
@@ -1623,7 +1624,7 @@
   function setLocale(next) {
     if (!SUPPORTED.has(next)) return;
     // 词典已就绪时同步切换（保持原有同步语义）；仅在首次切到需要额外词典的语言时异步加载。
-    const needLangs = (next === 'en' || next === 'id' || next === 'th' || next === 'vi') && !window.ShopeeI18nLangs;
+    const needLangs = (next === 'en' || next === 'id' || next === 'th' || next === 'vi' || next === 'ja') && !window.ShopeeI18nLangs;
     const needPtEs = (next === 'pt' || next === 'es') && !window.ShopeeI18nPtEs;
     if (needLangs || needPtEs) {
       ensureDict(next).then(() => { refreshDicts(); doSetLocale(next); });
