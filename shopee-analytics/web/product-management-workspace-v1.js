@@ -407,7 +407,7 @@
         country: `<td class="pm-col-country">${esc(shop.countryName || shop.countryCode || '—')}</td>`,
         shop: `<td class="pm-col-shop"><b>${esc(shop.displayName || first.shopId)}</b></td>`,
         product: `<td class="pm-product-cell"><button type="button" class="pm-product-link" data-product-detail="${first.shopId}:${first.itemId}">${esc(first.itemName || `商品 ${first.itemId}`)}</button><small>${esc(rows.length)} 个 SKU</small></td>`,
-        sku: `<td><span class="pm-sku-code">${rows.length} 个规格</span><small>${esc(variantNames || '默认规格')}${rows.length > 2 ? ' …' : ''}</small><button type="button" class="pm-item-toggle${expanded ? ' is-expanded' : ''}" data-toggle-item="${esc(key)}" aria-expanded="${expanded}"><span>${expanded ? '收起' : '展开'}</span><b>${rows.length} 个 SKU</b></button></td>`,
+        sku: `<td><div class="pm-sku-cell"><div class="pm-sku-info"><span class="pm-sku-code">${rows.length} 个规格</span><small>${esc(variantNames || '默认规格')}${rows.length > 2 ? ' …' : ''}</small></div><button type="button" class="pm-item-toggle" data-product-detail="${first.shopId}:${first.itemId}" data-tip="点击弹窗查看该商品 SKU 明细"><span>展开</span><b>${rows.length} 个 SKU</b></button></div></td>`,
         category: `<td><span>${esc(first.categoryName || '—')}</span><small>${badge(first.itemStatus === 'NORMAL' ? '在售' : (first.itemStatus || '未知'), first.itemStatus === 'NORMAL' ? 'success' : 'neutral')}</small></td>`,
         price: `<td class="pm-num"><b>${esc(priceRange(rows, currency))}</b><small class="pm-muted">${rows.length} 个规格原价</small></td>`,
         promotionPrice: `<td class="pm-num pm-promotion-price">${discountCell({ ...first, discounts }, shop, 'price')}</td>`,

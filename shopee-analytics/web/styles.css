@@ -6070,6 +6070,9 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
 .pm-sku-child .pm-product-cell{color:#8a8a90}
 .pm-sku-child:hover td{background:#f6f6f8}
 .pm-sku-code{display:block;max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10px;color:#4b4b50}
+.pm-sku-cell{display:flex;align-items:center;gap:8px;min-width:0}
+.pm-sku-info{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 auto}
+.pm-sku-cell .pm-item-toggle{margin-top:0;flex:0 0 auto}
 .pm-metric{display:inline-flex;align-items:baseline;gap:3px;margin-right:9px;white-space:nowrap;cursor:help}
 .pm-metric>span{font-size:9px;color:var(--pm-muted)}
 .pm-metric>b{font-size:11px;font-weight:650;color:#3a3a3c;font-variant-numeric:tabular-nums}
