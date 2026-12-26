@@ -691,12 +691,17 @@
       // 已经归一过的 DOM 文本 / 属性再走词典时用全角键查不到，这里补一条半角别名。
       let halfKey = key;
       let compactKey = key;
+      let mixedKey = key;
       for (const [full, half] of PUNCT_TO_HALF) {
         halfKey = halfKey.split(full).join(half);
         compactKey = compactKey.split(full).join(half.trimEnd());
+        // DOM 里大量说明文本是「分号/冒号后带空格，句尾句号不带空格」的半角格式，
+        // 既不等于 halfKey（句号后多空格）也不等于 compactKey（分号后少空格），需单列别名。
+        mixedKey = mixedKey.split(full).join(full === '。' ? '.' : half);
       }
       if (halfKey !== key && !map.has(halfKey)) map.set(halfKey, value);
       if (compactKey !== key && !map.has(compactKey)) map.set(compactKey, value);
+      if (mixedKey !== key && !map.has(mixedKey)) map.set(mixedKey, value);
     }
   }
   // ★ 产品管理「折扣活动」页签与 ERP 商品折扣活动正名（六语言对齐）

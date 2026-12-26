@@ -171,6 +171,9 @@ const dynamicJa = [
   ['3 个高风险权限包未全店覆盖', '3 件の高リスク権限パッケージが全店をカバーしていません'],
   ['点击率 = 商品点击 ÷ 商品曝光，下单转化率 = 订单数 ÷ 店铺访客，均为同日相邻两级相除；分母缺失时留空，不当作 0。TikTok 没有开放商品级访客与流量来源，这部分拿不到。', 'CTR = 商品クリック ÷ 商品インプレッション、注文コンバージョン率 = 注文数 ÷ 店舗訪問者、いずれも同日の隣接する2段階で除算しています。分母が欠けている場合は空欄とし、0 としては扱いません。TikTok は商品レベルの訪問者とトラフィックソースを公開していないため、この部分は取得できません。'],
   ['点击率 = 商品点击 ÷ 商品曝光，下单转化率 = 订单数 ÷ 店铺访客，均为同日相邻两级相除；分母缺失时留空，不按 0 计算。客单价、会话率由平台直接给出，不自行计算。', 'CTR = 商品クリック ÷ 商品インプレッション、注文コンバージョン率 = 注文数 ÷ 店舗訪問者、いずれも同日の隣接する2段階で除算しています。分母が欠けている場合は空欄とし、0 としては計算しません。客単価とセッション率はプラットフォームから直接提供されるため、独自には計算しません。'],
+  ['386 缺货 SKU / 1,553 SKU', '386 欠品SKU / 1,553 SKU'],
+  ['Shopee ERP:已连通, Product Management:已连通', 'Shopee ERP: 接続済み, Product Management: 接続済み'],
+  ['金额按订单原币显示; 在系统设置里录入汇率后可切换人民币.', '金額は注文の原通貨で表示されます。システム設定で為替レートを入力すると人民元に切り替えられます。'],
 ];
 for (const [zh, ja] of dynamicJa) {
   const got = api.translate(zh, 'ja');
@@ -206,5 +209,6 @@ assert.ok(/refreshDicts\(\)[\s\S]*?CORE_CACHE\.clear\(\)/.test(engine), '词典�
 assert.ok(engine.includes('if (translated === current && CJK_RE.test(current))'), '文本节点要支持「旧中文→新中文」归一化后继续翻到目标语言');
 assert.ok(engine.includes('if (translated === value && CJK_RE.test(value))'), '属性节点要支持「旧中文→新中文」归一化后继续翻到目标语言');
 assert.ok(engine.includes('function guardWrite(') && engine.includes('NODE_WRITE_GUARD'), '翻译写回必须有上限保护，避免 observer 来回写回卡死主线程');
+assert.ok(engine.includes('mixedKey'), '标点别名要覆盖「分隔符带空格、句号不带空格」的半角格式');
 
 console.log('Japanese (ja) translation contract: ok');
