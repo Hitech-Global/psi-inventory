@@ -1375,15 +1375,16 @@ describe('computeWacCostFacts - WAC context gates', () => {
     assert.ok(!codes.includes('WAC_INVENTORY_CONTEXT_MISMATCH'), `Context mismatch must not be a hard blocker: ${codes}`);
   });
 
-  test('WAC_INVENTORY_ROW_MISSING when SKU has no inventory rows at all', () => {
-    const db = require('./db').getDB();
-    db.exec('DELETE FROM inventory');
-    // No inventory at all — should trigger ROW_MISSING, not CONTEXT_MISMATCH
-
+  test('First receipt without inventory requires an explicit zero opening quantity', () => {
+    require('./db').getDB().exec('DELETE FROM inventory');
     const result = computeWacCostFacts('lb_oth');
-    const codes = result.blockers.map(b => b.code);
-    assert.ok(codes.includes('WAC_INVENTORY_ROW_MISSING'), `Expected WAC_INVENTORY_ROW_MISSING, got: ${codes}`);
-    assert.ok(!codes.includes('WAC_INVENTORY_CONTEXT_MISMATCH'), `Should not have mismatch when no inventory rows: ${codes}`);
+    assert.ok(!result.blockers.some(b => b.code === 'WAC_INVENTORY_ROW_MISSING'));
+    const warning = result.warnings.find(w => w.code === 'WAC_INVENTORY_CONTEXT_MISMATCH' && w.detail.sku_code === 'SKU-OTH');
+    assert.ok(warning);
+    const check = map => findUnresolvedWacContextWarnings([warning], map);
+    assert.deepEqual(check(new Map([['SKU-OTH', 0]])), []);
+    assert.deepEqual(check(new Map([['SKU-OTH', 12]])), [warning]);
+    assert.deepEqual(check(new Map()), [warning]);
   });
 
   test('Target row exists → pass (no inventory blockers)', () => {
@@ -2152,7 +2153,7 @@ describe('Preview/Confirm parity', () => {
     seedPL('pl_par2', 'PL-PARITY2', 'ci_par2', 'lb_par2', { status: 'confirmed', totalQty: 50 });
     seedPLItem('pli_par2', 'pl_par2', 'SKU-PAR2', 50, 1, 50);
 
-    // No inventory row → WAC_INVENTORY_ROW_MISSING
+    // No inventory row → conditional opening stock check
     // No freight payment → FREIGHT_PAYMENT_FACT_MISSING
 
     const preview = computeWacCostFacts('lb_par2');
