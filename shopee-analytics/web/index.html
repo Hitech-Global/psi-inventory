@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="google" content="notranslate">
   <title>电商运营系统</title>
-  <link rel="stylesheet" href="/styles.css?v=20261225-pm-sku-collapse-v1">
+  <link rel="stylesheet" href="/styles.css?v=20261225-pm-ongoing-promo-v1">
   <link rel="stylesheet" href="/platform-connections-console.css?v=20261225-topbar-bell-v17">
 </head>
 <body>
@@ -1177,6 +1177,13 @@
         <div class="panel-head"><div><h2>维护 SKU 成本</h2><p class="pm-subline">用于折扣毛利与负毛利风险；成本需与售价使用相同币种。</p></div><button type="button" class="ghost" data-pm-close="productsCostModal">关闭</button></div>
         <div id="productsCostBody" class="pm-form-grid"></div>
         <div class="pm-dialog-actions"><button type="button" class="ghost" data-pm-close="productsCostModal">取消</button><button type="button" class="primary" id="pmCostSave">保存成本</button></div>
+      </section>
+    </div>
+    <div id="productsDiscountHistoryModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="productsDiscountHistoryTitle">
+      <section class="ad-group-modal pm-dialog pm-discount-dialog">
+        <div class="panel-head"><div><h2 id="productsDiscountHistoryTitle">全部活动</h2><p id="productsDiscountHistorySub" class="pm-subline"></p></div><button type="button" class="ghost" data-pm-close="productsDiscountHistoryModal">关闭</button></div>
+        <div class="table-wrap pm-table-wrap"><table class="content-table pm-table pm-discount-history-table"><thead><tr><th>活动</th><th>状态</th><th>促销价</th><th>活动起止时间</th><th>规格</th></tr></thead><tbody id="productsDiscountHistoryBody"></tbody></table></div>
+        <div class="pm-dialog-actions"><button type="button" class="ghost" data-pm-close="productsDiscountHistoryModal">关闭</button></div>
       </section>
     </div>
     <div id="productDetailModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="商品详情">
@@ -2489,7 +2496,7 @@
   <script src="/shop-health-dashboard-ui-v1.js?v=20261225-health-dashboard-v4" defer></script>
   <script src="/shop-content-ui-v1.js?v=20261218-all-fields" defer></script>
   <script src="/product-management-ui-v1.js?v=20261225-store-activities-v6" defer></script>
-  <script src="/product-management-workspace-v1.js?v=20261225-pm-sku-collapse-v1" defer></script>
+  <script src="/product-management-workspace-v1.js?v=20261225-pm-ongoing-promo-v1" defer></script>
   <script src="/fx-ui-v1.js" defer></script>
   <script src="/shop-orders-ui-v1.js?v=20261219-all-api-fields" defer></script>
   <!-- 高德 Key 运行时注入脚本（可选，未配置时文件不存在；见 docs/amap-key-setup.md） -->

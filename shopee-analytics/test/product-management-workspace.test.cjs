@@ -180,10 +180,14 @@ test('商品明细：促销价与活动起止时间按 SKU 展示，并支持多
   assert.match(ui, /promotionPrice: '促销价', discountPeriod: '活动起止时间'/);
   assert.match(ui, /COLUMN_SCHEMA_VERSION = 2/);
   assert.match(ui, /migration|migrated/);
-  assert.match(ui, /discountCell\(row, shop, 'price'\)/);
-  assert.match(ui, /discountCell\(row, shop, 'period'\)/);
+  assert.match(ui, /discountCell\(\{ \.\.\.row, discounts: skuDiscounts \}, shop, 'price'\)/);
+  assert.match(ui, /discountCell\(\{ \.\.\.row, discounts: skuDiscounts \}, shop, 'period'\)/);
   assert.match(ui, /campaignDateTime\(discount\.startTime, shop\.timezone\)/);
-  assert.match(ui, /discounts\.length > 1/);
+  assert.match(ui, /discounts\.filter\(discount => discount\.status === 'ongoing'\)/);
+  assert.match(ui, /discounts\.filter\(discount => discount\.status !== 'ongoing'\)/);
+  assert.match(ui, /const historyButton = history\.length/);
+  assert.match(ui, /data-discount-history=/);
+  assert.match(ui, /productsDiscountHistoryModal/);
   assert.match(read('src/product-management-repository.js'), /promotionPrice: primaryDiscount \? primaryDiscount\.promotionPrice : null/);
   assert.match(router, /timezone: shop\.timezone \|\| null/);
   assert.match(css, /\.pm-discount-list\{[^}]*max-height:92px;overflow:auto/);
