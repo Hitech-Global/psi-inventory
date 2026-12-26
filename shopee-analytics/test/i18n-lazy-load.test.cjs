@@ -39,7 +39,11 @@ function makeEl() {
 function makeSandbox(options) {
   const truncateOnce = !!(options && options.truncateOnce);
   const errorOnce = !!(options && options.errorOnce);
+  const chunked = !!(options && options.chunked);
   const scripts = { '/i18n-langs-v1.js': langs, '/i18n-pt-es-v1.js': ptes };
+  const scriptBufs = { '/i18n-langs-v1.js': Buffer.from(langs, 'utf8'), '/i18n-pt-es-v1.js': Buffer.from(ptes, 'utf8') };
+  const blobScripts = {};
+  let blobSeq = 0;
   const loaded = [];
   const truncated = [];
   const document = {
@@ -48,6 +52,12 @@ function makeSandbox(options) {
     head: {
       appendChild(s) {
         loaded.push(s.src);
+        if (s.src.startsWith('blob:')) {
+          const code = blobScripts[s.src];
+          if (code) vm.runInNewContext(code, sandbox, { filename: s.src });
+          if (s.onload) s.onload();
+          return;
+        }
         const base = s.src.split('?')[0];
         const code = scripts[base];
         if (!code) { if (s.onload) s.onload(); return; }
@@ -91,6 +101,34 @@ function makeSandbox(options) {
   };
   sandbox.window = sandbox;
   sandbox.dispatchEvent = e => events.push(e);
+  if (chunked) {
+    sandbox.fetch = (url) => {
+      const u = new URL(url, 'https://analytics.hitechanalysis.top');
+      const buf = scriptBufs[u.pathname];
+      if (!buf) return Promise.reject(new Error('404'));
+      const size = Number(u.searchParams.get('size')) || 196608;
+      const idx = Number(u.searchParams.get('chunk'));
+      const start = idx * size;
+      const end = Math.min(buf.length, start + size);
+      const part = buf.subarray(start, end);
+      return Promise.resolve({
+        ok: true,
+        headers: {
+          get: k => ({ 'X-Chunk-Total': String(Math.ceil(buf.length / size)), 'X-Chunk-Size': String(buf.length) })[k] || null,
+        },
+        arrayBuffer: () => Promise.resolve(part.buffer.slice(part.byteOffset, part.byteOffset + part.byteLength)),
+      });
+    };
+    sandbox.Blob = function (parts) { this.parts = parts; };
+    sandbox.URL = {
+      createObjectURL(blob) {
+        const id = 'blob:mock-' + (++blobSeq);
+        blobScripts[id] = Buffer.concat(blob.parts.map(p => Buffer.from(p))).toString('utf8');
+        return id;
+      },
+      revokeObjectURL(id) { delete blobScripts[id]; },
+    };
+  }
   return { sandbox, loaded, truncated, session };
 }
 
@@ -104,6 +142,8 @@ const tick = () => new Promise(r => setTimeout(r, 0));
   assert.ok(!/<script[^>]+i18n-pt-es-v1\.js[^>]*>/.test(index), 'i18n-pt-es-v1.js 不应再静态引入');
   assert.ok(i18n.includes('/i18n-langs-v1.js'), '引擎必须保留 i18n-langs-v1.js 按需引用');
   assert.ok(i18n.includes('/i18n-pt-es-v1.js'), '引擎必须保留 i18n-pt-es-v1.js 按需引用');
+  const server = read('src/standalone-server.js');
+  assert.ok(server.includes('X-Chunk-Total') && server.includes('X-Chunk-Size'), '服务端必须提供词典分片响应头');
 }
 
 // ── 2. 默认中文不加载任何额外词典 ──────────────────────────────
@@ -168,9 +208,22 @@ async function testErrorDictRecovery() {
   assert.strictEqual(api.translate('数据概览', 'ja'), 'データ概要', '自动恢复后日文词典应生效');
 }
 
+// ── 7. 大词典按分片拉取并拼装执行 ──────────────────────────────
+async function testChunkedDictLoad() {
+  const { sandbox, loaded } = makeSandbox({ chunked: true });
+  vm.runInNewContext(i18n, sandbox, { filename: 'web/i18n-v1.js' });
+  const api = sandbox.window.ShopeeI18n;
+  api.setLocale('ja');
+  await tick(); await tick(); await tick(); await tick();
+  assert.ok(loaded.length > 0 && loaded.every(u => u.startsWith('blob:mock-')), '分片模式应通过 Blob URL 执行词典');
+  assert.strictEqual(api.translate('授权与店铺', 'ja'), '認可と店舗', '分片拼装后日文词典应完整生效');
+  assert.strictEqual(api.translate('数据概览', 'ja'), 'データ概要', '分片拼装后日文词典应完整生效');
+}
+
 testEnglishLazyLoad()
   .then(testPtEsLazyLoad)
   .then(testTruncatedDictRecovery)
   .then(testErrorDictRecovery)
+  .then(testChunkedDictLoad)
   .then(() => console.log('i18n lazy-load contract: ok'))
   .catch(err => { console.error(err); process.exit(1); });

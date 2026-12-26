@@ -80,6 +80,67 @@
     return true;
   }
 
+  // ★ 分片加载大词典：跨境隧道在 2~3MB 单次响应中途断连时，浏览器会把半截脚本
+  //   当作完整响应交付（onload/onerror 均可能触发），导致整套翻译静默失效。
+  //   服务端提供 ?chunk=N&size=192KB 切片，前端按序拼装后用 Blob URL 执行；
+  //   切片失败只重试该切片（带随机参数绕过坏缓存），不重下整个文件。
+  //   不支持 fetch/Blob 的环境（含单元测试沙箱）返回 null，回退到 <script> 加载。
+  const DICT_CHUNK_SIZE = 196608;
+  function dictChunkUrl(src, idx, nonce) {
+    const base = versionedDictUrl(src);
+    const sep = base.includes('?') ? '&' : '?';
+    return base + sep + 'chunk=' + idx + '&size=' + DICT_CHUNK_SIZE + (nonce ? '&_c=' + nonce : '');
+  }
+  function fetchDictChunk(src, idx, nonce, retries) {
+    return fetch(dictChunkUrl(src, idx, nonce), { credentials: 'same-origin' }).then(resp => {
+      if (!resp.ok) throw new Error('chunk status ' + resp.status);
+      const total = Number(resp.headers.get('X-Chunk-Total'));
+      const fileSize = Number(resp.headers.get('X-Chunk-Size'));
+      if (!total || !fileSize) throw new Error('chunk headers missing');
+      return resp.arrayBuffer().then(buf => {
+        const want = Math.min(fileSize, (idx + 1) * DICT_CHUNK_SIZE) - idx * DICT_CHUNK_SIZE;
+        if (buf.byteLength !== want) throw new Error('chunk truncated ' + buf.byteLength + '/' + want);
+        return { buf, total, fileSize };
+      });
+    }).catch(() => {
+      if (retries <= 0) throw new Error('chunk failed');
+      const nextNonce = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+      return fetchDictChunk(src, idx, nextNonce, retries - 1);
+    });
+  }
+  function loadDictByChunks(src) {
+    if (typeof fetch !== 'function' || typeof Blob !== 'function' || !window.URL || typeof window.URL.createObjectURL !== 'function') {
+      return Promise.resolve(null);
+    }
+    return fetchDictChunk(src, 0, '', 2).then(first => {
+      const parts = new Array(first.total);
+      parts[0] = first.buf;
+      let cursor = 1;
+      const worker = () => {
+        if (cursor >= first.total) return Promise.resolve();
+        const idx = cursor++;
+        return fetchDictChunk(src, idx, '', 2).then(r => { parts[idx] = r.buf; }).then(worker);
+      };
+      const lanes = [];
+      for (let i = 0; i < Math.min(4, Math.max(0, first.total - 1)); i++) lanes.push(worker());
+      return Promise.all(lanes).then(() => {
+        const blob = new Blob(parts, { type: 'application/javascript; charset=UTF-8' });
+        const url = window.URL.createObjectURL(blob);
+        return new Promise(resolve => {
+          const s = document.createElement('script');
+          s.src = url;
+          const finishChunk = () => {
+            if (window.URL.revokeObjectURL) window.URL.revokeObjectURL(url);
+            resolve(dictReady(src) ? 'ok' : 'invalid');
+          };
+          s.onload = finishChunk;
+          s.onerror = finishChunk;
+          document.head.appendChild(s);
+        });
+      });
+    }).catch(() => null);
+  }
+
   // 懒加载词典：动态插入 <script> 并在 onload 后继续。只在语言切换/首次非中文加载时触发，
   // 不阻塞默认中文首屏。
   // 词典加载的共享 Promise：同一词典并发触发时只加载一次；预取命中的加载也走这里。
@@ -103,32 +164,46 @@
         settled = true;
         resolve();
       };
-      const load = (src, attempt) => {
+      const loadScript = (src, attempt, onDone) => {
         attempt = attempt || 0;
-        pending += 1;
         const s = document.createElement('script');
         s.src = src;
         const done = () => {
           const base = src.split('?')[0];
-          const ready = dictReady(base);
-          // 先登记重试脚本（pending +1），再回收当前脚本（pending -1），
-          // 避免重试间隙 pending 归零导致软兜底提前 resolve。
-          if (ready) {
+          if (dictReady(base)) {
             rememberDictUrl(base, src);
-          } else if (attempt < 3) {
-            // 截断响应在浏览器里可能表现为 onload（半截 JS 语法错）或
-            // onerror（gzip 解码失败 / 连接中断），两种都要换 URL 重试。
+            onDone();
+            return;
+          }
+          // 截断响应在浏览器里可能表现为 onload（半截 JS 语法错）或
+          // onerror（gzip 解码失败 / 连接中断），两种都要换 URL 重试。
+          if (attempt < 3) {
             if (s.parentNode && s.parentNode.removeChild) s.parentNode.removeChild(s);
             const sep = src.includes('?') ? '&' : '?';
             const nonce = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
-            load(src + sep + '_dict_retry=' + nonce, attempt + 1);
+            loadScript(src + sep + '_dict_retry=' + nonce, attempt + 1, onDone);
+            return;
           }
-          pending -= 1;
-          if (pending <= 0) finish();
+          onDone();
         };
-        s.onload = () => done();
-        s.onerror = () => done();
+        s.onload = done;
+        s.onerror = done;
         document.head.appendChild(s);
+      };
+      const load = (src) => {
+        pending += 1;
+        const onDone = () => { pending -= 1; if (pending <= 0) finish(); };
+        loadDictByChunks(src).then(status => {
+          if (status === 'ok') {
+            // 分片加载已验证通过，记住干净的版本化 URL 供后续复用。
+            const base = src.split('?')[0];
+            const rev = assetRevision();
+            if (rev) rememberDictUrl(base, base + (base.includes('?') ? '&' : '?') + 'v=' + encodeURIComponent(rev));
+            onDone();
+          } else {
+            loadScript(src, 0, onDone);
+          }
+        });
       };
       if (needLangs) load(versionedDictUrl('/i18n-langs-v1.js'));
       if (needPtEs) load(versionedDictUrl('/i18n-pt-es-v1.js'));

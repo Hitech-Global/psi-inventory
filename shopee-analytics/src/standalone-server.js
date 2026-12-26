@@ -467,6 +467,35 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
     next();
   });
 
+  // ★ 大词典分片传输：跨境隧道对 2~3MB 单次响应会中途断开，浏览器拿到半截脚本
+  //   却正常触发 onload/onerror，导致整套译文静默失效。提供按字节切片读取，
+  //   前端按序拼装后以 Blob URL 执行；词典源文件与全部内容断言保持不变。
+  app.get(['/i18n-langs-v1.js', '/i18n-pt-es-v1.js'], (req, res, next) => {
+    const chunk = req.query && req.query.chunk;
+    if (chunk === undefined || chunk === '') return next();
+    const name = req.path.slice(1);
+    const idx = Number(chunk);
+    const size = Math.min(262144, Math.max(32768, Number(req.query && req.query.size) || 196608));
+    if (!Number.isInteger(idx) || idx < 0) return next();
+    const file = path.join(webDir, name);
+    if (!fs.existsSync(file)) return next();
+    const buf = fs.readFileSync(file);
+    const total = Math.ceil(buf.length / size);
+    if (idx >= total) return res.status(404).end();
+    const start = idx * size;
+    const end = Math.min(buf.length, start + size);
+    res.set({
+      'Content-Type': 'application/javascript; charset=UTF-8',
+      'Cache-Control': 'public, max-age=31536000, immutable',
+      'X-Chunk-Index': String(idx),
+      'X-Chunk-Total': String(total),
+      'X-Chunk-Start': String(start),
+      'X-Chunk-End': String(end),
+      'X-Chunk-Size': String(buf.length),
+    });
+    res.end(buf.subarray(start, end));
+  });
+
   app.use(express.static(webDir, {
     etag: true,
     maxAge: 0,
