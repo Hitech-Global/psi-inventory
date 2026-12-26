@@ -108,14 +108,16 @@
         pending += 1;
         const s = document.createElement('script');
         s.src = src;
-        const done = (ok) => {
+        const done = () => {
           const base = src.split('?')[0];
-          const ready = ok && dictReady(base);
+          const ready = dictReady(base);
           // 先登记重试脚本（pending +1），再回收当前脚本（pending -1），
           // 避免重试间隙 pending 归零导致软兜底提前 resolve。
           if (ready) {
             rememberDictUrl(base, src);
-          } else if (ok && attempt < 3) {
+          } else if (attempt < 3) {
+            // 截断响应在浏览器里可能表现为 onload（半截 JS 语法错）或
+            // onerror（gzip 解码失败 / 连接中断），两种都要换 URL 重试。
             if (s.parentNode && s.parentNode.removeChild) s.parentNode.removeChild(s);
             const sep = src.includes('?') ? '&' : '?';
             const nonce = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
@@ -124,8 +126,8 @@
           pending -= 1;
           if (pending <= 0) finish();
         };
-        s.onload = () => done(true);
-        s.onerror = () => done(false);
+        s.onload = () => done();
+        s.onerror = () => done();
         document.head.appendChild(s);
       };
       if (needLangs) load(versionedDictUrl('/i18n-langs-v1.js'));

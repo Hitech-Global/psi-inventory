@@ -38,6 +38,7 @@ function makeEl() {
 // truncateOnce=true 时模拟 CDN/隧道把首次词典响应截断（onload 仍触发，但全局对象未赋值）。
 function makeSandbox(options) {
   const truncateOnce = !!(options && options.truncateOnce);
+  const errorOnce = !!(options && options.errorOnce);
   const scripts = { '/i18n-langs-v1.js': langs, '/i18n-pt-es-v1.js': ptes };
   const loaded = [];
   const truncated = [];
@@ -50,10 +51,12 @@ function makeSandbox(options) {
         const base = s.src.split('?')[0];
         const code = scripts[base];
         if (!code) { if (s.onload) s.onload(); return; }
-        // 首次（无 _dict_retry）故意只触发 onload，不执行词典代码，模拟截断脚本。
-        if (truncateOnce && base === '/i18n-langs-v1.js' && !s.src.includes('_dict_retry=') && truncated.length === 0) {
+        // 首次（无 _dict_retry）故意不执行词典代码，模拟截断脚本：
+        // truncateOnce 触发 onload（半截 JS），errorOnce 触发 onerror（gzip 解码失败）。
+        if ((truncateOnce || errorOnce) && base === '/i18n-langs-v1.js' && !s.src.includes('_dict_retry=') && truncated.length === 0) {
           truncated.push(s.src);
-          if (s.onload) s.onload();
+          if (errorOnce && s.onerror) s.onerror();
+          else if (s.onload) s.onload();
           return;
         }
         vm.runInNewContext(code, sandbox, { filename: base });
@@ -153,8 +156,21 @@ async function testTruncatedDictRecovery() {
   assert.ok([...session.values()].some(v => v.includes('/i18n-langs-v1.js')), '验证通过的 URL 应记入会话缓存');
 }
 
+// ── 6. 词典响应加载失败（onerror）时同样换 URL 重试恢复 ───────────
+async function testErrorDictRecovery() {
+  const { sandbox, loaded, truncated } = makeSandbox({ errorOnce: true });
+  vm.runInNewContext(i18n, sandbox, { filename: 'web/i18n-v1.js' });
+  const api = sandbox.window.ShopeeI18n;
+  api.setLocale('ja');
+  await tick(); await tick(); await tick();
+  assert.strictEqual(truncated.length, 1, '应模拟到一次 onerror 响应');
+  assert.ok(loaded.some(u => u.includes('_dict_retry=')), 'onerror 后应换带随机参数的 URL 重试');
+  assert.strictEqual(api.translate('数据概览', 'ja'), 'データ概要', '自动恢复后日文词典应生效');
+}
+
 testEnglishLazyLoad()
   .then(testPtEsLazyLoad)
   .then(testTruncatedDictRecovery)
+  .then(testErrorDictRecovery)
   .then(() => console.log('i18n lazy-load contract: ok'))
   .catch(err => { console.error(err); process.exit(1); });
