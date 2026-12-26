@@ -6223,3 +6223,23 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
 #languageSwitch .language-menu button:hover{background:#f0f0f2}
 #languageSwitch .language-menu button.active{background:#e8f0fe;color:#1d1d1f;box-shadow:none}
 #languageSwitch .language-menu button.active::after{content:"✓";margin-left:auto;font-size:12px;color:#1677ff}
+
+/* ── 产品管理 · 折扣活动表：布局优化 ──────────────────────────────
+   原列宽分配下商品/活动列（420px）过宽，而右侧「折扣期销量 / ROAS」各含
+   两个横向并排的 metric，在 150px 列宽里溢出、数值与下一列粘连。
+   这里重分配列宽并让这些数据列内的 metric 纵向堆叠，右侧不再贴边拥挤。 */
+#view-products .pm-discount-table{min-width:1560px}
+#view-products .pm-discount-table th:nth-child(3){width:340px}
+#view-products .pm-discount-table th:nth-child(5){width:140px}
+#view-products .pm-discount-table th:nth-child(6){width:150px}
+#view-products .pm-discount-table th:nth-child(7){width:180px}
+#view-products .pm-discount-table th:nth-child(8){width:180px}
+#view-products .pm-discount-table th:nth-child(9){width:140px}
+/* 数据列（折扣期销量 / ROAS）内的多个 metric 纵向堆叠，避免横向粘连 */
+#view-products .pm-discount-table td.pm-num{white-space:normal}
+#view-products .pm-discount-table td.pm-num .pm-metric{display:flex;flex-direction:row;align-items:baseline;margin-right:0;margin-bottom:3px}
+#view-products .pm-discount-table td.pm-num .pm-metric:last-child{margin-bottom:0}
+#view-products .pm-discount-table td.pm-num .pm-metric>span{flex:0 0 auto}
+#view-products .pm-discount-table td.pm-num .pm-metric>b{white-space:nowrap}
+/* 折扣单元格内「原价 → 促销价」允许换行，避免撑破窄列 */
+#view-products .pm-discount-table td.pm-num small{white-space:normal;line-height:1.4}
