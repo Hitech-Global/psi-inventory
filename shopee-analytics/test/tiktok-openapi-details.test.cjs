@@ -96,6 +96,27 @@ test('syncShop 按实测参数调用端点并把结果落明细表与原始快�
   assert.equal(sku.query.end_date_lt, '2026-12-26');
 });
 
+test('shopSkuPerformance 未提供日期时自动补平台必填时间窗', async () => {
+  const calls = [];
+  const pool = { query: async sql => (sql.includes('count(*)::int') ? { rows: [{ total: 1 }] } : { rows: [] }) };
+  const client = {
+    request: async opts => {
+      calls.push(opts);
+      return { skus: [{ id: 'sku1', gmv: '12' }], total_count: 1 };
+    },
+  };
+  const service = new TikTokOpenApiDetailsService({
+    pool, client,
+    tokenManager: { getAccessToken: async () => ({ accessToken: 'tok', shopCipher: 'c' }) },
+    appKey: 'k', regionGroup: 'ROW',
+  });
+  const res = await service.syncShop({ shopId: '7494467895408886841', datasets: ['shopSkuPerformance'], limit: 10 });
+  assert.equal(res.ok, true, JSON.stringify(res.steps));
+  assert.match(calls[0].query.start_date_ge, /^\d{4}-\d{2}-\d{2}$/);
+  assert.match(calls[0].query.end_date_lt, /^\d{4}-\d{2}-\d{2}$/);
+  assert.ok(calls[0].query.end_date_lt > calls[0].query.start_date_ge);
+});
+
 test('受限端点由 105005 明确归类为 SCOPE_REQUIRED 并写入同步状态', async () => {
   const queries = [];
   const pool = {

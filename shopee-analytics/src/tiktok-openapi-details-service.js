@@ -648,8 +648,10 @@ class TikTokOpenApiDetailsService {
         query.sort_field = 'statement_time';
       }
       if (dataset === 'shopSkuPerformance') {
-        if (startDate) query.start_date_ge = startDate;
-        if (endDate) query.end_date_lt = nextDay(endDate);
+        // 平台强制要求 start_date_ge + end_date_lt；用户未选日期时取默认近 14 天窗口。
+        const window = this.dateWindows(startDate, endDate)[0];
+        query.start_date_ge = window.startDate;
+        query.end_date_lt = window.endDateLt;
       }
       const { data, request } = await this.request({
         endpointKey: spec.endpointKey, credentials, query, body,
