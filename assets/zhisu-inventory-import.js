@@ -116,7 +116,7 @@
     var sourceWarehouseCounts = Object.create(null);
     var sourceWarehouses = [];
     var totalRows = 0;
-    var codeIdx = findColumn(detected.rows[detected.headerRowIndex], ["商品编码", "商品编号", "商品代码", "商品条码", "product code", "item code"]);
+    var codeIdx = findColumn(detected.rows[detected.headerRowIndex], ["至速商品编码", "商品编码", "商品编号", "商品代码", "商品条码", "product code", "item code"]);
     var dataRows = detected.rows.slice(detected.headerRowIndex + 1);
 
     dataRows.forEach(function (row, offset) {
@@ -376,11 +376,20 @@
       };
     }
 
+    // Normalize only for WAC lookup. The preview still binds by original CI key.
+    function wacKey(code) {
+      var key = normalizeText(code).toUpperCase();
+      return key === "BAT M731" ? "RDM731" : key;
+    }
+    var multipleM731 = (batchItems || []).filter(function (it) {
+      return wacKey(it && it.sku_code) === "RDM731";
+    }).length > 1;
     var rowsBySku = Object.create(null);
     (parsed.records || []).forEach(function (record) {
       if (!record || normalizeText(record._sourceWarehouse) !== sourceWarehouse) return;
       var sku = normalizeText(record.sku_code).toUpperCase();
       if (!sku) return;
+      sku = wacKey(sku);
       if (!rowsBySku[sku]) rowsBySku[sku] = [];
       rowsBySku[sku].push(record);
     });
@@ -398,7 +407,13 @@
         if (sku) { invalid.push(sku); unresolved.push(sku); }
         return;
       }
-      var entries = rowsBySku[sku] || [];
+      var key = wacKey(sku);
+      if (multipleM731 && key === "RDM731") {
+        duplicate.push(sku);
+        unresolved.push(sku);
+        return;
+      }
+      var entries = rowsBySku[key] || [];
       if (entries.length > 1) {
         var codes = entries.map(function (r) { return r._wacCode; });
         // Some exports only include the specification. Sum those rows by SKU.
