@@ -16,6 +16,7 @@
     thresholds: { staleDays: 7, stagnantDays: 14, priceRatio: 5, lowRating: 4.2, lowRoas: 1.2, noAdsDays: 7 },
     discounts: null, discountPage: 1, discountTotal: 0, discountState: 'ongoing', discountHistories: new Map(),
     costTargets: [], bound: false, requestSeq: 0, riskPage: 1, riskPageSize: 50, riskTypeFilter: '',
+    shopDetailRows: [], shopDetailPage: 1, shopDetailPageSize: 20,
   };
 
   const $ = selector => document.querySelector(selector);
@@ -179,6 +180,18 @@
     });
   }
 
+  function ensureZoomOverlay() {
+    if ($('#pmImageZoomOverlay')) return;
+    const overlay = document.createElement('div');
+    overlay.id = 'pmImageZoomOverlay'; overlay.className = 'pm-image-zoom-overlay hidden';
+    overlay.setAttribute('role', 'dialog'); overlay.setAttribute('aria-label', '图片放大预览');
+    overlay.innerHTML = '<button type="button" class="pm-image-zoom-close" aria-label="关闭">✕</button><img alt="图片放大预览">';
+    document.body.append(overlay);
+    overlay.addEventListener('click', event => {
+      if (event.target === overlay || event.target.closest('.pm-image-zoom-close')) overlay.classList.add('hidden');
+    });
+  }
+
   function metric(label, value, tip, tone = '') {
     return `<span class="pm-metric${tone ? ` pm-tone-${tone}` : ''}"${tip ? ` data-tip="${esc(tip)}"` : ''}><span>${esc(label)}</span><b>${esc(value)}</b></span>`;
   }
@@ -272,20 +285,36 @@
     const shopLabel = shop ? (shop.displayName || shopId) : shopId;
     const typeLabel = type === 'out_of_stock' ? '缺货' : type === 'stagnant' ? '滞销' : type === 'high' ? 'P0 风险' : '明细';
     const allRisks = state.data?.risks || [];
-    const rows = allRisks.filter(risk => Number(risk.shopId) === Number(shopId) && (
+    state.shopDetailRows = allRisks.filter(risk => Number(risk.shopId) === Number(shopId) && (
       type === 'out_of_stock' ? risk.code === 'OUT_OF_STOCK'
       : type === 'stagnant' ? risk.code === 'STAGNANT'
       : type === 'high' ? risk.severity === 'P0'
       : true
     ));
+    state.shopDetailPage = 1;
     $('#productsShopDetailTitle').textContent = `${shopLabel} · ${typeLabel}`;
+    renderShopDetail();
+    $('#productsShopDetailModal').classList.remove('hidden');
+  }
+
+  function renderShopDetail() {
+    const rows = state.shopDetailRows || [];
+    const pages = Math.max(1, Math.ceil(rows.length / state.shopDetailPageSize));
+    state.shopDetailPage = Math.min(state.shopDetailPage, pages);
+    const start = (state.shopDetailPage - 1) * state.shopDetailPageSize;
+    const pageRows = rows.slice(start, start + state.shopDetailPageSize);
     $('#productsShopDetailSub').textContent = `共 ${rows.length} 条明细；点击商品名可打开商品详情。`;
-    $('#productsShopDetailBody').innerHTML = rows.map(risk => {
+    $('#productsShopDetailBody').innerHTML = pageRows.map(risk => {
       const sku = risk.modelSku || risk.modelId || '默认';
       const img = Array.isArray(risk.imageUrls) && risk.imageUrls[0] ? risk.imageUrls[0] : '';
-      return `<tr><td>${severityBadge(risk.severity)}</td><td class="pm-product-cell"><span class="pm-image-cell">${img ? `<img src="${esc(img)}" alt="" loading="lazy" data-preview="${esc(img)}">` : '<span class="pm-image-empty">无图</span>'}</span><span class="pm-product-cell-text"><button type="button" class="pm-product-link" data-product-detail="${risk.shopId}:${risk.itemId}">${esc(risk.itemName || risk.itemId)}</button><small>SKU ${esc(sku)}</small></span></td><td><b>${esc(risk.riskLabel)}</b><small>${esc(risk.code)}</small></td><td>${esc(risk.fact || '—')}</td><td class="pm-muted">${esc(risk.action || '—')}</td></tr>`;
+      const thumb = img
+        ? `<span class="pm-image-cell">${img ? `<img src="${esc(img)}" alt="" loading="lazy" data-preview="${esc(img)}">` : ''}<button type="button" class="pm-image-zoom" data-zoom="${esc(img)}" data-tip="放大查看" aria-label="放大图片">⤢</button></span>`
+        : '<span class="pm-image-cell"><span class="pm-image-empty">无图</span></span>';
+      return `<tr><td>${severityBadge(risk.severity)}</td><td class="pm-product-cell">${thumb}<span class="pm-product-cell-text"><button type="button" class="pm-product-link" data-product-detail="${risk.shopId}:${risk.itemId}">${esc(risk.itemName || risk.itemId)}</button><small>SKU ${esc(sku)}</small></span></td><td><b>${esc(risk.riskLabel)}</b><small>${esc(risk.code)}</small></td><td>${esc(risk.fact || '—')}</td><td class="pm-muted">${esc(risk.action || '—')}</td></tr>`;
     }).join('') || '<tr><td class="empty" colspan="5">该分类下暂无明细。</td></tr>';
-    $('#productsShopDetailModal').classList.remove('hidden');
+    $('#productsShopDetailPageInfo').textContent = rows.length ? `第 ${state.shopDetailPage} / ${pages} 页 · 共 ${num(rows.length)} 条` : '—';
+    $('#productsShopDetailPrev').disabled = state.shopDetailPage <= 1;
+    $('#productsShopDetailNext').disabled = state.shopDetailPage >= pages;
   }
 
   function openDiscountHistory(scope) {
@@ -697,6 +726,9 @@
       const total = (state.data?.risks || []).filter(row => !state.riskTypeFilter || row.code === state.riskTypeFilter || (state.riskTypeFilter === 'NEGATIVE_MARGIN' && row.code === 'DISCOUNT_NEGATIVE_MARGIN')).length;
       if (state.riskPage < Math.ceil(total / state.riskPageSize)) { state.riskPage += 1; if (state.data) renderRisks(state.data); }
     });
+    $('#productsShopDetailPrev').addEventListener('click', () => { if (state.shopDetailPage > 1) { state.shopDetailPage -= 1; renderShopDetail(); } });
+    $('#productsShopDetailNext').addEventListener('click', () => { if (state.shopDetailPage < Math.ceil((state.shopDetailRows || []).length / state.shopDetailPageSize)) { state.shopDetailPage += 1; renderShopDetail(); } });
+    $('#productsShopDetailModal').addEventListener('click', event => { if (event.target === event.currentTarget) event.currentTarget.classList.add('hidden'); });
     $('#pmThresholdSave').addEventListener('click', () => {
       state.thresholds = {
         staleDays: Math.max(1, Number($('#pmThresholdStaleDays').value) || 7),
@@ -756,6 +788,7 @@
       const detail = event.target.closest('[data-product-detail]'); if (detail) { const [shopId, itemId] = detail.dataset.productDetail.split(':'); return openDetail(shopId, itemId); }
       const discountHistory = event.target.closest('[data-discount-history]'); if (discountHistory) return openDiscountHistory(discountHistory.dataset.discountHistory);
       const shopDetail = event.target.closest('[data-shop-detail]'); if (shopDetail) { const [sid, rtype] = shopDetail.dataset.shopDetail.split(':'); return openShopDetail(sid, rtype); }
+      const zoom = event.target.closest('[data-zoom]'); if (zoom) { ensureZoomOverlay(); const ov = $('#pmImageZoomOverlay'); const img = ov?.querySelector('img'); if (img) { img.src = zoom.dataset.zoom; ov.classList.remove('hidden'); } return; }
       const shop = event.target.closest('[data-shop-drill]'); if (shop) return drillDown(shop.dataset.shopDrill);
       const follow = event.target.closest('[data-follow-risk]'); if (follow) { const key = follow.dataset.followRisk; state.followed.has(key) ? state.followed.delete(key) : state.followed.add(key); persist(); if (state.data) renderRisks(state.data); return; }
       const jump = event.target.closest('[data-jump-product]'); if (jump) { const [shopId, itemId] = jump.dataset.jumpProduct.split(':'); const select = $('#shopSelect'); if (select) select.value = shopId; state.page = 1; switchTab('items'); load().then(() => openDetail(shopId, itemId)).catch(() => {}); return; }
@@ -799,7 +832,7 @@
       }
     });
     document.addEventListener('keydown', event => {
-      if (event.key === 'Escape') $$('.modal-backdrop').forEach(modal => modal.classList.add('hidden'));
+      if (event.key === 'Escape') { $$('.modal-backdrop').forEach(modal => modal.classList.add('hidden')); $('#pmImageZoomOverlay')?.classList.add('hidden'); }
       if ((event.key === 'Enter' || event.key === ' ') && event.target.matches('[data-sort]')) { event.preventDefault(); event.target.click(); }
       if ((event.key === 'Enter' || event.key === ' ') && event.target.matches('[data-shop-drill]')) { event.preventDefault(); drillDown(event.target.dataset.shopDrill); }
       if ((event.key === 'Enter' || event.key === ' ') && event.target.matches('[data-toggle-item]')) { event.preventDefault(); event.target.click(); }

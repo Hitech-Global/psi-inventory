@@ -6299,7 +6299,21 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
 #view-products .pm-shop-detail-table td:nth-child(5){white-space:normal;word-break:break-word}
 /* 弹窗商品列：主图缩略图 + 商品名/SKU 并排 */
 #view-products .pm-shop-detail-table td.pm-product-cell{display:flex;align-items:center;gap:8px}
-#view-products .pm-shop-detail-table td.pm-product-cell .pm-image-cell{flex:0 0 auto;width:auto;padding:0}
-#view-products .pm-shop-detail-table td.pm-product-cell .pm-image-cell img{width:34px;height:34px}
-#view-products .pm-shop-detail-table td.pm-product-cell .pm-image-empty{width:34px;height:34px;font-size:8px}
-#view-products .pm-shop-detail-table .pm-product-cell-text{flex:1 1 auto;min-width:0}
+#view-products .pm-shop-detail-table td.pm-product-cell .pm-image-cell{flex:0 0 auto;width:auto;padding:0;position:relative;display:inline-flex}
+#view-products .pm-shop-detail-table td.pm-product-cell .pm-image-cell img{width:38px;height:38px;border-radius:6px}
+#view-products .pm-shop-detail-table td.pm-product-cell .pm-image-empty{width:38px;height:38px;font-size:8px}
+#view-products .pm-shop-detail-table .pm-product-cell-text{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px}
+#view-products .pm-shop-detail-table .pm-product-cell-text .pm-product-link{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+#view-products .pm-shop-detail-table .pm-product-cell-text small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+/* 放大按钮：悬浮在主图右上角 */
+#view-products .pm-shop-detail-table .pm-image-zoom{position:absolute;top:-5px;right:-5px;width:16px;height:16px;border:1px solid var(--pm-line);border-radius:50%;background:#fff;color:#666;font-size:10px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;box-shadow:0 1px 4px rgba(0,0,0,.15)}
+#view-products .pm-shop-detail-table .pm-image-zoom:hover{color:#1677ff;border-color:#1677ff}
+/* 明细分页控件 */
+#view-products .pm-shop-detail-foot{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#view-products .pm-detail-pager{display:flex;align-items:center;gap:8px}
+/* 图片放大遮罩 */
+.pm-image-zoom-overlay{position:fixed;inset:0;z-index:1200;background:rgba(15,17,20,.72);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;cursor:zoom-out}
+.pm-image-zoom-overlay.hidden{display:none}
+.pm-image-zoom-overlay img{max-width:92vw;max-height:92vh;object-fit:contain;border-radius:8px;box-shadow:0 20px 60px rgba(0,0,0,.5);background:#fff}
+.pm-image-zoom-close{position:absolute;top:20px;right:24px;width:36px;height:36px;border:0;border-radius:50%;background:rgba(255,255,255,.16);color:#fff;font-size:18px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.pm-image-zoom-close:hover{background:rgba(255,255,255,.28)}
