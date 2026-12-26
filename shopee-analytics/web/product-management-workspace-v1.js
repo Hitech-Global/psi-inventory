@@ -2,10 +2,10 @@
 
 (function () {
   const STORAGE_KEY = 'shopeeProductWorkspace:v1';
-  const COLUMN_SCHEMA_VERSION = 2;
-  const DEFAULT_COLUMNS = ['image', 'product', 'sku', 'category', 'price', 'promotionPrice', 'discountPeriod', 'stock', 'sales', 'ads', 'rating', 'updated', 'actions'];
+  const COLUMN_SCHEMA_VERSION = 3;
+  const DEFAULT_COLUMNS = ['image', 'country', 'shop', 'product', 'sku', 'category', 'price', 'promotionPrice', 'discountPeriod', 'stock', 'sales', 'ads', 'rating', 'updated', 'actions'];
   const COLUMN_LABELS = {
-    image: '图片', product: '商品 / 店铺', sku: 'SKU / 规格', category: '类目', price: '原价',
+    image: '图片', country: '国家', shop: '店铺', product: '商品', sku: 'SKU / 规格', category: '类目', price: '原价',
     promotionPrice: '促销价', discountPeriod: '活动起止时间',
     stock: '库存', sales: '经营指标', ads: '广告指标', rating: '评价', updated: '更新时间', actions: '操作',
   };
@@ -93,6 +93,9 @@
           const migrated = state.columns.filter(key => key !== 'promotionPrice' && key !== 'discountPeriod');
           const priceIndex = migrated.indexOf('price');
           migrated.splice(priceIndex + 1, 0, 'promotionPrice', 'discountPeriod');
+          // v3：国家/店铺/商品 拆分 —— 旧 product 列替换为 country, shop, product 三列
+          const productIndex = migrated.indexOf('product');
+          if (productIndex >= 0) migrated.splice(productIndex, 1, 'country', 'shop', 'product');
           state.columns = migrated;
         }
       }
@@ -371,7 +374,7 @@
     const head = $('#productsHead');
     const body = $('#productsBody');
     const cols = state.columns;
-    const labels = { image: '', product: '国家 / 店铺 / 商品', sku: 'SKU / 规格', category: '类目', price: '原价', promotionPrice: '促销价', discountPeriod: '活动起止时间', stock: '库存', sales: '经营指标', ads: '广告指标', rating: '评价', updated: '更新时间', actions: '' };
+    const labels = { image: '', country: '国家', shop: '店铺', product: '商品', sku: 'SKU / 规格', category: '类目', price: '原价', promotionPrice: '促销价', discountPeriod: '活动起止时间', stock: '库存', sales: '经营指标', ads: '广告指标', rating: '评价', updated: '更新时间', actions: '' };
     const sortable = { price: 'price', stock: 'stock', sales: 'sales', rating: 'rating', updated: 'synced' };
     head.innerHTML = `<tr><th class="pm-check-cell"><input type="checkbox" id="productsHeadCheck" aria-label="选择本页全部 SKU" /></th>${cols.map(key => {
       const sort = sortable[key];
@@ -401,8 +404,10 @@
       const variantNames = rows.map(row => row.modelName || row.modelSku).filter(Boolean).slice(0, 2).join(' / ');
       const parentCells = {
         image: `<td class="pm-image-cell">${image ? `<img src="${esc(image)}" alt="" loading="lazy" data-preview="${esc(image)}">` : '<span class="pm-image-empty">无图</span>'}</td>`,
-        product: `<td class="pm-product-cell"><button type="button" class="pm-product-link" data-product-detail="${first.shopId}:${first.itemId}">${esc(first.itemName || `商品 ${first.itemId}`)}</button><small>${esc(shop.countryName || shop.countryCode || '—')} · ${esc(shop.displayName || first.shopId)}</small><button type="button" class="pm-item-toggle${expanded ? ' is-expanded' : ''}" data-toggle-item="${esc(key)}" aria-expanded="${expanded}"><span>${expanded ? '收起' : '展开'}</span><b>${rows.length} 个 SKU</b></button></td>`,
-        sku: `<td><span class="pm-sku-code">${rows.length} 个规格</span><small>${esc(variantNames || '默认规格')}${rows.length > 2 ? ' …' : ''}</small></td>`,
+        country: `<td class="pm-col-country">${esc(shop.countryName || shop.countryCode || '—')}</td>`,
+        shop: `<td class="pm-col-shop"><b>${esc(shop.displayName || first.shopId)}</b></td>`,
+        product: `<td class="pm-product-cell"><button type="button" class="pm-product-link" data-product-detail="${first.shopId}:${first.itemId}">${esc(first.itemName || `商品 ${first.itemId}`)}</button><small>${esc(rows.length)} 个 SKU</small></td>`,
+        sku: `<td><span class="pm-sku-code">${rows.length} 个规格</span><small>${esc(variantNames || '默认规格')}${rows.length > 2 ? ' …' : ''}</small><button type="button" class="pm-item-toggle${expanded ? ' is-expanded' : ''}" data-toggle-item="${esc(key)}" aria-expanded="${expanded}"><span>${expanded ? '收起' : '展开'}</span><b>${rows.length} 个 SKU</b></button></td>`,
         category: `<td><span>${esc(first.categoryName || '—')}</span><small>${badge(first.itemStatus === 'NORMAL' ? '在售' : (first.itemStatus || '未知'), first.itemStatus === 'NORMAL' ? 'success' : 'neutral')}</small></td>`,
         price: `<td class="pm-num"><b>${esc(priceRange(rows, currency))}</b><small class="pm-muted">${rows.length} 个规格原价</small></td>`,
         promotionPrice: `<td class="pm-num pm-promotion-price">${discountCell({ ...first, discounts }, shop, 'price')}</td>`,
@@ -422,6 +427,8 @@
         state.discountHistories.set(scope, { label: `${first.itemName || key} · ${row.modelName || row.modelSku || skuKey(row)}`, rows: skuDiscounts, currency, timezone: shop.timezone });
         const cells = {
           image: '<td class="pm-image-cell"></td>',
+          country: '<td class="pm-col-country"></td>',
+          shop: '<td class="pm-col-shop"></td>',
           product: '<td class="pm-product-cell"><span class="pm-muted">规格明细</span></td>',
           sku: `<td><span class="pm-sku-code">${esc(row.modelSku || row.itemSku || '—')}</span><small>${esc(row.modelName || '默认规格')}</small></td>`,
           category: '<td></td>',
