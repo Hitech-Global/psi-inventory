@@ -5702,7 +5702,7 @@ function createShopeeAnalyticsRouter({
         dayFlags,
         healthGaps,
         gapStatusText: STATUS_TEXT,
-        missingSources: missingSources(rows),
+        missingSources: missingSources(rows, sources),
         // ★ 这一组的数是导进来的吗 ——
         //   页面要说出数据到哪天为止。
         biImport: {

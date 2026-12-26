@@ -2069,9 +2069,29 @@ class ShopeeQueryRepository {
     // nothing on a particular day. A source that has never been filled in
     // must not be reported as a day of zero.
     const first = result.rows[0] || {};
+    // ★ 退货「0 条」和「没同步」要分开说：
+    //   只有目标店铺的 ERP 退货回填游标都覆盖了 endDate，
+    //   才能把全空的 Refund Order / Refund GMV 判定为真实零退货。
+    const returnsBackfill = await this.pool.query(
+      `SELECT MIN((cursor_json->>'completedThrough')::date) AS through,
+              COUNT(DISTINCT shop_id)::int AS covered_shops
+         FROM shopee_sync_state
+        WHERE app_role='ERP' AND endpoint_key='BACKFILL_RETURNS'
+          AND shop_id = ANY($1::bigint[])
+          AND cursor_json->>'completedThrough' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'`,
+      [shops],
+    );
+    const backfillRow = returnsBackfill.rows[0] || {};
+    const returnsBackfillThrough = backfillRow.through
+      ? String(backfillRow.through).slice(0, 10) : null;
     const sources = {
       shopReport: Number(first.shop_report_rows || 0) > 0,
       returns: Number(first.return_rows || 0) > 0,
+      returnsBackfilled: Boolean(
+        returnsBackfillThrough
+        && returnsBackfillThrough >= endDate
+        && Number(backfillRow.covered_shops || 0) >= shops.length,
+      ),
       orderAmounts: Number(first.order_amount_rows || 0) > 0,
       livestream: Number(first.livestream_rows || 0) > 0,
       shopHealth: Number(first.shop_health_rows || 0) > 0,

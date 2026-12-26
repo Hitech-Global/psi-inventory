@@ -6373,3 +6373,9 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
 .pm-pager-jump:focus{outline:none;border-color:#1677ff}
 .pm-pager-right .content-meta{margin-right:2px}
 .pm-pager-right select{padding:4px 6px}
+/* ── 漏斗缺口原因徽章：区分平台不提供 / 该店平台未返回 / 已同步零退货 / 待授权 ── */
+.funnel-source-kind{display:inline-block;margin-right:6px;padding:1px 6px;border:1px solid #e2e5ea;border-radius:5px;background:#f5f5f7;color:#51555e;font-size:10px;font-weight:600;line-height:1.5;vertical-align:1px;white-space:nowrap}
+.funnel-source-kind.kind-platform_unavailable{background:#f2f2f5;border-color:#e4e4e9;color:#63666e}
+.funnel-source-kind.kind-shop_not_reported{background:#fff5e8;border-color:#f6dfbf;color:#9a6216}
+.funnel-source-kind.kind-genuine_zero{background:#eaf6ee;border-color:#cfe8d8;color:#1f7a45}
+.funnel-source-kind.kind-authorization_needed{background:#eaf2ff;border-color:#cfe0fb;color:#2458b8}

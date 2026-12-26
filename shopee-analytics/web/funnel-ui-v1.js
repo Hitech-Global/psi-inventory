@@ -552,17 +552,23 @@
     //   长长的来源解释会占掉首屏一大块，把表格挤到下面去。
     //   读者想知道哪个格子为什么空，点一下再看。
     const summaryBits = [];
-    if (missing.length) summaryBits.push(`以下数据源尚未就绪：<strong>${missing.length}</strong> 个`);
+    if (missing.length) {
+      summaryBits.push(`以下数据源尚未就绪：<strong>${missing.length}</strong> 个（相关接口均已接入，按原因区分）`);
+    }
     if (gapDates.length) summaryBits.push(`<strong>${gapDates.length}</strong> 天店铺健康无读数`);
 
-    // 折叠区：每个来源一行（来源名 + 指标），action 长文案作为 tooltip/详情。
+    // 折叠区：每个来源一行（原因徽章 + 来源名 + 指标），action 长文案作为详情。
     const detailItems = missing
       .map(entry => {
         const metrics = escapeHtml(entry.metrics.join('、'));
         const action = entry.action ? escapeHtml(entry.action) : '';
         const actionHtml = action
           ? `<div class="funnel-source-action">${action}</div>` : '';
-        return `<li><strong>${escapeHtml(entry.source)}</strong>：${metrics}${actionHtml}</li>`;
+        const kind = String(entry.kind || 'not_ready');
+        const kindLabel = entry.kindLabel
+          ? `<span class="funnel-source-kind kind-${escapeHtml(kind)}">${escapeHtml(entry.kindLabel)}</span>`
+          : '';
+        return `<li>${kindLabel}<strong>${escapeHtml(entry.source)}</strong>：${metrics}${actionHtml}</li>`;
       })
       .join('');
 

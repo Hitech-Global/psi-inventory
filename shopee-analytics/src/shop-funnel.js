@@ -316,24 +316,76 @@ const SOURCE_ACTIONS = {
   '销售额（订单接口，按天）':
     '取消金额由订单接口按天给出 —— 订单被取消时的那部分金额。',
   '退货数据（ERP 退货接口）':
-    '在「店铺诊断」页点击「连接 ERP」完成授权后，同步与回填会自动带出退货数据。',
+    'ERP 退货接口已接入；在「店铺诊断」页点击「连接 ERP」完成授权后，'
+    + '同步与回填会自动带出退货数据。若已回填而当期返回 0 条，说明该店这段区间确实没有退货。',
   '直播表现（Brand Portal 店铺直播表现接口）':
     '在「平台接入」页给「Shopee Brand Portal」点一次「连接」完成授权后，'
     + '同步与回填会自动带出直播场次、直播时长、观看人数与直播成交额。'
     + '（后台的 Livestream 应用管的是**自己的直播间**——开播、挂商品、看实时点赞；'
     + '它没有「列出所有直播场次」的接口，所以店铺层面的直播表现取自 Brand Portal。）',
   '店铺健康（ERP 店铺表现接口）':
-    '在「店铺接口」页点击「连接 ERP」完成授权后，同步会带出店铺评分与履约质量（发货时效、取消率、退货退款率、客服满意率）。',
+    'ERP 店铺表现接口已接入；在「店铺接口」页点击「连接 ERP」完成授权后，'
+    + '同步会带出店铺评分与履约质量（发货时效、取消率、退货退款率、客服满意率）。'
+    + '若其中某几项为空而店铺评分有值，说明是这家店在平台侧返回的该项为 null，不是接口没接。',
   '广告数据（Shopee 广告接口，按天）':
     '在「广告诊断」页同步广告数据后，这里会带出曝光、点击、花费、成交与投产比。',
   '联盟营销数据（AMS 应用接口，按天）':
-    '联盟营销（Affiliate）应用授权后，同步会带出达人带来的销售、订单、佣金、投产比，'
+    '联盟营销（Affiliate）应用接口已接入并每天同步，带出达人带来的销售、订单、佣金、投产比，'
     + '以及内容播放与商品点击。'
-    + '（这一组以前只能从卖家中心导出后导入 —— 那是**没授权**，不是平台没有这个接口。）'
     + '★ 但 AMS Free Sample 与 AMS Content Viewers 这两项，'
     + '平台**根本不提供** —— 它给的是播放量，不是观看人数；也没有免费样品这一口径。'
     + '这两项会一直显示「—」，不是同步没跑到。',
 };
+
+/**
+ * 缺口按「能不能补、为什么空」分类 —— 不再把所有空格笼统说成「尚未就绪」。
+ *   platform_unavailable : 平台根本没有这个口径，永远拿不到；
+ *   shop_not_reported    : 接口已接入，但该店这一项平台返回 null；
+ *   genuine_zero         : 接口已回填覆盖当前区间，平台确实返回 0 条记录；
+ *   authorization_needed : 还缺对应应用授权，授权后系统可自动补；
+ *   not_ready            : 其他尚未就绪。
+ */
+const GAP_KIND_LABELS = Object.freeze({
+  platform_unavailable: '平台不提供',
+  shop_not_reported: '该店平台未返回',
+  genuine_zero: '已同步 · 零退货',
+  authorization_needed: '待授权',
+  not_ready: '尚未就绪',
+});
+
+const METRIC_GAP_KINDS = Object.freeze({
+  visitor: 'authorization_needed',
+  productViews: 'authorization_needed',
+  productClicks: 'authorization_needed',
+  ctr: 'authorization_needed',
+  conversionRate: 'authorization_needed',
+  liveSessions: 'authorization_needed',
+  liveHours: 'authorization_needed',
+  liveViewers: 'authorization_needed',
+  liveViews: 'authorization_needed',
+  liveConfirmedOrders: 'authorization_needed',
+  liveConfirmedSales: 'authorization_needed',
+  affiliateFreeSamples: 'platform_unavailable',
+  affiliateContentViewers: 'platform_unavailable',
+  returnRefundRate: 'shop_not_reported',
+  cancellationRate: 'shop_not_reported',
+  lateShipmentRate: 'shop_not_reported',
+  csatRate: 'shop_not_reported',
+  refundOrder: 'returns',
+  refundGmv: 'returns',
+});
+
+const GAP_KIND_ACTIONS = Object.freeze({
+  platform_unavailable: '【平台不提供】AMS Free Sample 与 AMS Content Viewers 这两项平台根本没有对应口径：'
+    + 'AMS 只给内容播放量（Content Views）与商品点击，不给观看人数，也没有免费样品数。'
+    + '联盟营销接口已接入并每天同步，这两行会一直显示「—」，不是同步没跑到。',
+  shop_not_reported: '【该店平台未返回】ERP 店铺表现接口已接入并每天同步（店铺评分等指标已正常展示），'
+    + '但这家店在接口返回的 metric_list 里这几项的 current_period 为 null（其他店铺同一接口有值）；'
+    + '该端点只给「当期 / 上期」滚动读数、不接日期参数、不保存历史，历史无法回溯，系统补不回。',
+  genuine_zero: '【已同步 · 真实零退货】ERP 退货接口已接入，且已回填覆盖当前日期区间，'
+    + '平台返回 0 条退货记录。页面保留「—」而不是写 0，以免与「尚未同步」混淆；'
+    + '这家店在当前区间确实没有退货。',
+});
 
 function toNumber(value) {
   if (value === null || value === undefined || value === '') return null;
@@ -512,18 +564,32 @@ function buildFunnelRows(dailyRows = [], sources = {}) {
  * Which metrics have no source filled in. The page says so out loud rather
  * than leaving blank cells to be puzzling.
  */
-function missingSources(rows = []) {
+function missingSources(rows = [], sources = {}) {
   const missing = new Map();
   for (const row of rows) {
     if (!row.source) continue;
     if (row.values.some(value => value !== null)) continue;
-    missing.set(row.source, (missing.get(row.source) || []).concat(row.label));
+    missing.set(row.source, (missing.get(row.source) || []).concat(row));
   }
-  return [...missing.entries()].map(([source, metrics]) => ({
-    source,
-    metrics,
-    action: SOURCE_ACTIONS[source] || null,
-  }));
+  return [...missing.entries()].map(([source, emptyRows]) => {
+    const kinds = new Set(emptyRows.map(row => {
+      const byMetric = METRIC_GAP_KINDS[row.key];
+      if (byMetric === 'returns') return sources.returnsBackfilled ? 'genuine_zero' : 'not_ready';
+      if (byMetric === 'shop_not_reported' && sources.shopHealth !== false) return 'shop_not_reported';
+      return byMetric || 'not_ready';
+    }));
+    // 同一来源下若只有一种具体原因，就给精确分类；
+    // 未单独分类的指标（not_ready）不淹没已经查明的平台/店铺原因。
+    const specific = [...kinds].filter(item => item !== 'not_ready');
+    const kind = specific.length === 1 ? specific[0] : 'not_ready';
+    return {
+      source,
+      metrics: emptyRows.map(row => row.label),
+      kind,
+      kindLabel: GAP_KIND_LABELS[kind] || GAP_KIND_LABELS.not_ready,
+      action: GAP_KIND_ACTIONS[kind] || SOURCE_ACTIONS[source] || null,
+    };
+  });
 }
 
 module.exports = {
@@ -532,6 +598,8 @@ module.exports = {
   SOURCE_LABELS,
   SOURCE_FETCH,
   SOURCE_ACTIONS,
+  GAP_KIND_LABELS,
+  GAP_KIND_ACTIONS,
   buildDayMetrics,
   buildFunnelRows,
   computeChange,
