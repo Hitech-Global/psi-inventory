@@ -2196,6 +2196,8 @@ class ProductManagementRepository {
                      ELSE count(m.model_id) FILTER (WHERE m.stock = 0) END AS out_of_stock_sku_count,
                 min(m.current_price) AS price_min,
                 max(m.current_price) AS price_max,
+                min(m.original_price) AS original_price_min,
+                max(m.original_price) AS original_price_max,
                 -- ★ 多规格商品光看区间不知道「哪个 SKU 卖多少钱」——
                 --   把每个规格的价格、库存原样带出来，前端点开能逐个看。
                 --   单规格商品（含合成的 model_id=0）也在这，只是前端不折叠。
@@ -2205,6 +2207,7 @@ class ProductManagementRepository {
                            'modelName', mm.model_name,
                            'modelSku', mm.model_sku,
                            'currentPrice', mm.current_price,
+                           'originalPrice', mm.original_price,
                            'stock', mm.stock
                          ) ORDER BY mm.current_price NULLS LAST, mm.model_id)
                     FROM shopee_product_models mm
@@ -2301,6 +2304,8 @@ class ProductManagementRepository {
           ? null : Number(row.out_of_stock_sku_count),
         priceMin: row.price_min === null || row.price_min === undefined ? null : Number(row.price_min),
         priceMax: row.price_max === null || row.price_max === undefined ? null : Number(row.price_max),
+        originalPriceMin: row.original_price_min === null || row.original_price_min === undefined ? null : Number(row.original_price_min),
+        originalPriceMax: row.original_price_max === null || row.original_price_max === undefined ? null : Number(row.original_price_max),
         performance: attachExtra(perfMap.get(key) || emptyPerformanceSnapshot(startDate, endDate), extra),
         // ★ 列表页用：AMS 多周期（Last7d 优先 / Last30d 兜底）；详情页另有 item.amsPeriod。
         amsPeriod: periodMap.get(key) || null,
@@ -2311,6 +2316,7 @@ class ProductManagementRepository {
           modelName: model.modelName || null,
           modelSku: model.modelSku || null,
           currentPrice: model.currentPrice === null || model.currentPrice === undefined ? null : Number(model.currentPrice),
+          originalPrice: model.originalPrice === null || model.originalPrice === undefined ? null : Number(model.originalPrice),
           stock: model.stock === null || model.stock === undefined ? null : Number(model.stock),
         })),
         };
@@ -2469,13 +2475,14 @@ class ProductManagementRepository {
     const skuRows = [];
     for (const item of data.rows) {
       const models = Array.isArray(item.models) && item.models.length
-        ? item.models : [{ modelId: 0, modelName: '默认规格', modelSku: item.itemSku, currentPrice: item.priceMin, stock: item.stockTotal }];
+        ? item.models : [{ modelId: 0, modelName: '默认规格', modelSku: item.itemSku, currentPrice: item.priceMin, originalPrice: item.originalPriceMin, stock: item.stockTotal }];
       for (const model of models) {
         const key = `${item.shopId}:${item.itemId}:${Number(model.modelId || 0)}`;
         const cost = costs.get(key) || null;
         const discounts = discountsBySku.get(key) || [];
         const primaryDiscount = discounts[0] || null;
         const price = model.currentPrice === null || model.currentPrice === undefined ? item.priceMin : model.currentPrice;
+        const originalPrice = model.originalPrice === null || model.originalPrice === undefined ? item.originalPriceMin : model.originalPrice;
         skuRows.push({
           ...item,
           discounts,
@@ -2486,6 +2493,7 @@ class ProductManagementRepository {
           modelName: model.modelName || '默认规格',
           modelSku: model.modelSku || item.itemSku || null,
           currentPrice: price,
+          originalPrice: originalPrice === null || originalPrice === undefined ? null : Number(originalPrice),
           stock: model.stock === null || model.stock === undefined ? null : Number(model.stock),
           costPrice: cost ? cost.costPrice : null,
           costCurrency: cost ? cost.currency : null,
@@ -2574,7 +2582,7 @@ class ProductManagementRepository {
     const sortKey = String(sortBy || '');
     if (sortKey) {
       const getter = {
-        name: row => String(row.itemName || ''), price: row => row.currentPrice,
+        name: row => String(row.itemName || ''), price: row => row.originalPrice ?? row.currentPrice,
         stock: row => row.stock, synced: row => Date.parse(row.syncedAt || '') || 0,
         sales: row => Number(row.performance?.orderUnits) || 0, roas: row => Number(row.ads?.roas) || 0,
         rating: row => Number(row.ratings?.ratingStar) || 0,
