@@ -116,6 +116,7 @@
     var sourceWarehouseCounts = Object.create(null);
     var sourceWarehouses = [];
     var totalRows = 0;
+    var codeIdx = findColumn(detected.rows[detected.headerRowIndex], ["商品编码", "商品编号", "product code"]);
     var dataRows = detected.rows.slice(detected.headerRowIndex + 1);
 
     dataRows.forEach(function (row, offset) {
@@ -171,6 +172,10 @@
         _productName: productName,
         _baseErrors: errors.slice(),
         _errors: errors.slice()
+      });
+      // WAC only. Keep product codes out of inventory payloads.
+      if (codeIdx >= 0) Object.defineProperty(records[records.length - 1], "_wacCode", {
+        value: normalizeText(row[codeIdx]).toUpperCase()
       });
     });
 
@@ -395,13 +400,16 @@
       }
       var entries = rowsBySku[sku] || [];
       if (entries.length > 1) {
-        duplicate.push(sku);
-        unresolved.push(sku);
-        return;
+        var codes = entries.map(function (r) { return r._wacCode; });
+        if (!codes.every(Boolean) || new Set(codes).size !== entries.length) {
+          duplicate.push(sku);
+          unresolved.push(sku);
+          return;
+        }
       }
       var currentQty = 0;
-      if (entries.length === 1) {
-        var record = entries[0];
+      for (var j = 0; j < entries.length; j++) {
+        var record = entries[j];
         var errors = Array.isArray(record._errors) ? record._errors : [];
         var parsedQty = Number(record.available_qty);
         if (errors.length || !Number.isFinite(parsedQty) || !Number.isInteger(parsedQty) || parsedQty < 0) {
@@ -409,7 +417,12 @@
           unresolved.push(sku);
           return;
         }
-        currentQty = parsedQty;
+        currentQty += parsedQty;
+        if (!Number.isSafeInteger(currentQty)) {
+          invalid.push(sku);
+          unresolved.push(sku);
+          return;
+        }
       }
       var oldQty = Math.max(currentQty - batchQty, 0);
       var clamped = currentQty < batchQty;
