@@ -261,7 +261,7 @@
       if (kind === 'price') {
         return `<div class="pm-discount-entry" data-tip="${esc(tip)}"><b>${esc(money(discount.promotionPrice, currency))}</b><small>${esc(name)}</small></div>`;
       }
-      return `<div class="pm-discount-entry pm-discount-entry--period" data-tip="${esc(tip)}"><span>${esc(start)} ~ ${esc(end)}</span>${badge('进行中', 'success')}</div>`;
+      return `<div class="pm-discount-entry pm-discount-entry--period" data-tip="${esc(tip)}"><span>${esc(start)}</span><span class="pm-period-end">→ ${esc(end)}</span>${badge('进行中', 'success')}</div>`;
     }).join('');
     const expiredCount = history.filter(discount => discount.status === 'expired').length;
     const upcomingCount = history.length - expiredCount;
