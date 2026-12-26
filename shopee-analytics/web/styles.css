@@ -6039,6 +6039,9 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
 .pm-promotion-price{min-width:150px}
 .pm-discount-period{min-width:250px}
 .pm-discount-period .pm-badge{padding:0 5px;font-size:9px;line-height:16px}
+.pm-discount-row{display:flex;align-items:flex-start;gap:8px;min-width:0}
+.pm-discount-row .pm-discount-list{flex:1 1 auto;min-width:0}
+.pm-discount-row .pm-discount-history{margin-top:0;flex:0 0 auto}
 .pm-table thead th{position:sticky;top:0;z-index:5;background:#f7f7f9;color:#5f6368;border-bottom:1px solid #e3e3e8;padding:8px 9px;white-space:nowrap;font-size:10.5px}
 .pm-table tbody td{padding:7px 9px;border-bottom:1px solid #f0f0f3;vertical-align:top;color:#3a3a3c;font-size:11px;line-height:1.35}
 .pm-table tbody tr:hover td{background:#fffaf8}

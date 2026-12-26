@@ -266,7 +266,9 @@
     const scope = discounts[0]?._discountScope || '';
     const historyButton = history.length ? `<button type="button" class="pm-discount-history" data-discount-history="${esc(scope)}" data-tip="查看历史活动">${history.length} 个历史${counts ? `<i>${esc(counts)}</i>` : ''}</button>` : '';
     // 「N 个历史」胶囊只挂在活动起止时间列（促销价后一列），促销价列只保留价格主内容，行高更稳定
-    return `<div class="pm-discount-list">${entries || '<span class="pm-muted">—</span>'}</div>${kind === 'period' ? historyButton : ''}`;
+    const list = `<div class="pm-discount-list">${entries || '<span class="pm-muted">—</span>'}</div>`;
+    // 时间列：时间在左、历史胶囊在右横向并排，压缩行高
+    return kind === 'period' ? `<div class="pm-discount-row">${list}${historyButton}</div>` : list;
   }
 
   function openShopDetail(shopId, type) {
