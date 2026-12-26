@@ -6018,8 +6018,7 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
 .pm-discount-entry>small{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#6b7280}
 .pm-discount-history{margin-top:5px;padding:2px 6px;border:1px solid #fed7aa;border-radius:5px;background:#fff7ed;color:#c2410c;font-size:11px;line-height:1.35;cursor:pointer;text-align:left}
 .pm-discount-history:hover{background:#ffedd5;border-color:#fdba74}
-.pm-discount-dialog{width:min(980px,94vw);max-height:calc(100vh - 48px);display:flex;flex-direction:column}
-.pm-discount-dialog .table-wrap{max-height:calc(100vh - 240px);flex:0 1 auto;overflow:auto}
+.pm-dialog.pm-discount-dialog{width:min(980px,94vw);max-height:calc(100vh - 48px)}
 .pm-discount-history-table{min-width:760px}
 .pm-discount-history-table td,.pm-discount-history-table th{white-space:nowrap}
 .pm-discount-history-table td small{display:block;color:#6b7280}
@@ -6301,15 +6300,15 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
 .pm-shop-detail-table td:nth-child(5){white-space:normal;word-break:break-word}
 /* 弹窗表格：压缩行高（紧凑） */
 .pm-shop-detail-table th,
-.pm-shop-detail-table td{padding:4px 8px}
-.pm-shop-detail-table tbody td{font-size:10.5px;line-height:1.25}
-.pm-shop-detail-table td small{display:block;margin-top:1px;font-size:9px;line-height:1.2}
+.pm-shop-detail-table td{padding:3px 8px}
+.pm-shop-detail-table tbody td{font-size:10.5px;line-height:1.2}
+.pm-shop-detail-table td small{display:block;margin-top:1px;font-size:9px;line-height:1.15}
 /* 弹窗商品列：主图缩略图 + 商品名/SKU 左右并排（图在前） */
 .pm-shop-detail-table td.pm-product-cell{vertical-align:middle}
-.pm-shop-detail-table .pm-product-line{display:flex;align-items:center;gap:7px;min-width:0}
+.pm-shop-detail-table .pm-product-line{display:flex;align-items:center;gap:6px;min-width:0}
 .pm-shop-detail-table .pm-image-cell{flex:0 0 auto;width:auto;padding:0;display:inline-flex}
-.pm-shop-detail-table .pm-image-cell img{width:30px;height:30px;border-radius:5px}
-.pm-shop-detail-table .pm-image-empty{width:30px;height:30px;font-size:7px}
+.pm-shop-detail-table .pm-image-cell img{width:28px;height:28px;border-radius:4px}
+.pm-shop-detail-table .pm-image-empty{width:28px;height:28px;font-size:7px}
 .pm-shop-detail-table .pm-product-cell-text{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:0}
 .pm-shop-detail-table .pm-product-cell-text .pm-product-link{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .pm-shop-detail-table .pm-product-cell-text small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
@@ -6317,9 +6316,10 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
 .pm-head-actions{display:flex;align-items:center;gap:6px;flex:0 0 auto}
 .pm-dialog-max{display:inline-flex;align-items:center;justify-content:center;color:var(--pm-muted)}
 .pm-dialog-max:hover{color:#1677ff}
-/* 弹窗最大化：拉满视口 */
-.pm-discount-dialog.pm-dialog-maximized{width:min(100vw - 24px, 1780px);max-height:calc(100vh - 24px)}
-.pm-dialog-maximized .table-wrap{max-height:calc(100vh - 170px)}
+/* 弹窗最大化：拉满视口（class 加在 backdrop 上，作用到内部 section） */
+.modal-backdrop.pm-dialog-maximized{padding:12px}
+.modal-backdrop.pm-dialog-maximized .pm-discount-dialog{width:min(100vw - 24px, 1780px);max-height:calc(100vh - 24px)}
+.modal-backdrop.pm-dialog-maximized .table-wrap{max-height:calc(100vh - 150px)}
 /* 明细分页控件 */
 .pm-shop-detail-foot{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .pm-detail-pager{display:flex;align-items:center;gap:8px}
