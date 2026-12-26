@@ -130,6 +130,10 @@ test('B/C：平台隔离缓存、列拖拽、埋点、只读与骨架屏/错误�
   assert(ui.includes('request_id') && ui.includes('重试'), '接口报错需展示 request_id + 重试');
   assert(ui.includes('lastErrorToast') && ui.includes('< 5000'), '同类接口报错需节流，避免自动补检刷屏');
   assert(ui.includes('showSkeleton'), '需有骨架屏');
+  assert(ui.includes('POLL_ACTIVE_MS = 6000') && ui.includes('POLL_IDLE_MS = 60000'), '任务轮询需按活跃状态分级');
+  assert(ui.includes('if (document.hidden) return;'), '隐藏标签页应暂停任务轮询');
+  assert(ui.includes('if (state.pollInFlight) return state.pollInFlight;'), '重复刷新需复用进行中的请求');
+  assert(!ui.includes('setInterval(refreshTasks'), '不得再使用固定高频 interval');
 });
 
 test('D：数据概览与矩阵增强挂在弹窗现有宿主上', () => {

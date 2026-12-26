@@ -25,7 +25,8 @@
     { key: 'guide', label: '能力边界与说明' },
   ];
   const STORE_PREFIX = 'platformConnectionsConsole.v1.';
-  const POLL_MS = 6000;
+  const POLL_ACTIVE_MS = 6000;
+  const POLL_IDLE_MS = 60000;
 
   const state = {
     platform: 'shopee',
@@ -35,6 +36,8 @@
     tasks: [],
     knownTaskStatus: new Map(),
     pollTimer: 0,
+    pollInFlight: null,
+    visibilityBound: false,
     store: null,
     booted: false,
     observedPanel: false,
@@ -132,30 +135,55 @@
     } catch (error) { showInterfaceError(error); return null; }
   }
 
+  function scheduleTaskPoll() {
+    clearTimeout(state.pollTimer);
+    if (document.hidden) return;
+    const active = state.tasks.some(task => ['RUNNING', 'QUEUED'].includes(task.status));
+    state.pollTimer = setTimeout(() => { refreshTasks().catch(() => {}); }, active ? POLL_ACTIVE_MS : POLL_IDLE_MS);
+  }
+
+  function bindTaskPolling() {
+    if (state.visibilityBound) return;
+    state.visibilityBound = true;
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) clearTimeout(state.pollTimer);
+      else refreshTasks().catch(() => {});
+    });
+  }
+
   async function refreshTasks() {
-    try {
-      const data = await request(`${TASK_API}/tasks?platform=${state.platform}`);
-      const previous = state.tasks;
-      state.tasks = data.tasks || [];
-      for (const task of state.tasks) {
-        const before = state.knownTaskStatus.get(task.id);
-        if (before && before !== task.status && ['SUCCEEDED', 'FAILED', 'CANCELLED'].includes(task.status)) {
-          toast(`${task.label}：${task.status === 'SUCCEEDED' ? '已完成' : task.status === 'FAILED' ? '失败' : '已取消'}`,
-            task.status === 'SUCCEEDED' ? 'good' : task.status === 'FAILED' ? 'bad' : 'warn',
-            task.downloadUrl ? { label: '下载', run: () => { window.location.href = task.downloadUrl; } } : null);
+    if (document.hidden) return;
+    if (state.pollInFlight) return state.pollInFlight;
+    const platform = state.platform;
+    state.pollInFlight = (async () => {
+      try {
+        const data = await request(`${TASK_API}/tasks?platform=${platform}`);
+        if (platform !== state.platform) return;
+        state.tasks = data.tasks || [];
+        for (const task of state.tasks) {
+          const before = state.knownTaskStatus.get(task.id);
+          if (before && before !== task.status && ['SUCCEEDED', 'FAILED', 'CANCELLED'].includes(task.status)) {
+            toast(`${task.label}：${task.status === 'SUCCEEDED' ? '已完成' : task.status === 'FAILED' ? '失败' : '已取消'}`,
+              task.status === 'SUCCEEDED' ? 'good' : task.status === 'FAILED' ? 'bad' : 'warn',
+              task.downloadUrl ? { label: '下载', run: () => { window.location.href = task.downloadUrl; } } : null);
+          }
+          state.knownTaskStatus.set(task.id, task.status);
         }
-        state.knownTaskStatus.set(task.id, task.status);
-      }
-      if (previous.length !== state.tasks.length) renderNotice();
-      else renderNotice();
-      const badge = $('#oamBellBadge');
-      const unread = state.tasks.filter(t => ['RUNNING', 'QUEUED'].includes(t.status)).length;
-      if (badge) {
-        badge.hidden = unread === 0;
-        badge.textContent = String(unread);
-      }
-      window.dispatchEvent(new CustomEvent('pc:tasks-updated'));
-    } catch (error) { /* 轮询失败不打断页面 */ }
+        renderNotice();
+        const badge = $('#oamBellBadge');
+        const unread = state.tasks.filter(t => ['RUNNING', 'QUEUED'].includes(t.status)).length;
+        if (badge) {
+          badge.hidden = unread === 0;
+          badge.textContent = String(unread);
+        }
+        window.dispatchEvent(new CustomEvent('pc:tasks-updated'));
+      } catch (error) { /* 轮询失败不打断页面 */ }
+    })();
+    try { return await state.pollInFlight; }
+    finally {
+      state.pollInFlight = null;
+      scheduleTaskPoll();
+    }
   }
 
   function renderNotice() {
@@ -610,8 +638,8 @@
     bindEvents();
     wrapFetch();
     resolveRole();
-    refreshTasks();
-    if (!state.pollTimer) state.pollTimer = window.setInterval(refreshTasks, POLL_MS);
+    bindTaskPolling();
+    refreshTasks().catch(() => {});
   }
 
   /** 弹窗打开后由宿主调用；脚本本身不自动启动，避免影响主站其它页面。 */

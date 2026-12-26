@@ -80,6 +80,25 @@ test('工作台：按商品链接分页，单页展开时保留该链接全部 S
   assert.deepEqual(second.rows.map(row => row.itemId), [101]);
 });
 
+test('工作台：默认风险只返回当前页，汇总仍覆盖全部商品', async () => {
+  const repo = new ProductManagementRepository({ pool: { async query() { return { rows: [] }; } } });
+  repo.listItems = async () => ({ rows: [
+    fixtureItem({ itemId: 100 }),
+    fixtureItem({ itemId: 101, itemName: 'Netac SSD Pro' }),
+  ], total: 2 });
+  repo.latestCosts = async () => new Map();
+  repo.latestDiscountsBySku = async () => new Map();
+  const page = await repo.listWorkspace({ shopIds: [1], page: 1, pageSize: 1, riskMode: 'page' });
+  assert.equal(page.riskScope, 'page');
+  assert.ok(page.risks.length > 0);
+  assert.ok(page.risks.every(row => row.itemId === 100));
+  assert.ok(page.riskSummary.total >= 2);
+  assert.ok(page.riskSummaryByShop['1'].total >= 2);
+  const all = await repo.listWorkspace({ shopIds: [1], page: 1, pageSize: 1, riskMode: 'all' });
+  assert.equal(all.riskScope, 'all');
+  assert.ok(all.risks.some(row => row.itemId === 101));
+});
+
 test('SKU 折扣：按规格保留多活动，并按进行中、未开始、已结束排序', async () => {
   const calls = [];
   const repo = new ProductManagementRepository({ pool: { async query(sql, params) {
@@ -224,6 +243,18 @@ test('商品明细：同一链接聚合为可折叠行，展开后展示全部 S
   assert.match(repo, /skuTotal: filtered\.length/);
   assert.match(css, /\.pm-item-toggle\{[^}]*display:inline-flex/);
   assert.match(css, /\.pm-sku-child td\{background:#fafafa/);
+});
+
+test('性能：隐藏重型表格按需渲染，折扣规格首屏限量', () => {
+  const app = read('web/app.js');
+  assert.match(app, /function releaseHiddenHeavyViews/);
+  assert.match(app, /ERP_DISCOUNT_PREVIEW_ITEMS = 20/);
+  assert.match(app, /group\.items\.slice\(0, ERP_DISCOUNT_PREVIEW_ITEMS\)/);
+  assert.match(app, /data-erp-discount-open="1"/);
+  assert.match(app, /loadErpCapability\(\{ details: false \}\)/);
+  assert.match(app, /if \(state\.view !== 'ads' \|\| state\.adsType !== type\) return;/);
+  const productCard = read('web/product-card-ui-v2.js');
+  assert.match(productCard, /async function refreshActivePanel\(\) \{\s*if \(\$\('#view-ads'\)\?\.classList\.contains\('hidden'\)\) return;/);
 });
 
 test('商品详情：新版工作台复用完整详情渲染器，不再读取错误图片字段', () => {

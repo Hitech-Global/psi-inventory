@@ -3545,11 +3545,13 @@ function createShopeeAnalyticsRouter({
           sortBy: req.query.sort_by, sortDir: req.query.sort_dir,
           page: req.query.page, pageSize: req.query.page_size,
           startDate: req.query.start_date, endDate: req.query.end_date, thresholds,
+          riskMode: req.query.include_risks === '1' ? 'all' : 'page',
         }),
         repo.shopSummaries({ shopIds: allowed }),
       ]);
       const summaryByShop = new Map(summaries.map(row => [Number(row.shopId), row]));
       const riskByShop = new Map();
+      const riskSummaries = data.riskSummaryByShop || {};
       for (const risk of data.risks || []) {
         const key = Number(risk.shopId);
         if (!riskByShop.has(key)) riskByShop.set(key, { outOfStock: 0, stagnant: 0, high: 0, total: 0 });
@@ -3558,6 +3560,9 @@ function createShopeeAnalyticsRouter({
         if (risk.code === 'OUT_OF_STOCK') bucket.outOfStock += 1;
         if (risk.code === 'STAGNANT') bucket.stagnant += 1;
         if (risk.severity === 'P0') bucket.high += 1;
+      }
+      for (const [shopId, summary] of Object.entries(riskSummaries)) {
+        riskByShop.set(Number(shopId), summary);
       }
       const appByShop = new Map();
       for (const shop of allowedShops) {

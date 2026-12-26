@@ -16,6 +16,7 @@
     thresholds: { staleDays: 7, stagnantDays: 14, priceRatio: 5, lowRating: 4.2, lowRoas: 1.2, noAdsDays: 7 },
     discounts: null, discountPage: 1, discountTotal: 0, discountState: 'ongoing', discountHistories: new Map(), discountPageSize: 20,
     costTargets: [], bound: false, requestSeq: 0, riskPage: 1, riskPageSize: 50, riskTypeFilter: '',
+    risksLoaded: false, riskRequest: null,
     shopDetailRows: [], shopDetailPage: 1, shopDetailPageSize: 20,
   };
 
@@ -127,7 +128,7 @@
     return params;
   }
 
-  function filters() {
+  function filters(includeRisks = false) {
     const params = globalFilters();
     const status = $('#productsStatusFilter');
     const category = $('#productsCategoryFilter');
@@ -145,6 +146,7 @@
     params.set('low_rating', String(state.thresholds.lowRating));
     params.set('low_roas', String(state.thresholds.lowRoas));
     params.set('no_ads_days', String(state.thresholds.noAdsDays));
+    if (includeRisks) params.set('include_risks', '1');
     return params;
   }
 
@@ -211,10 +213,10 @@
     $('#productsSummary').innerHTML = cards.map(card => `<button type="button" class="pm-kpi${card.tone ? ` pm-kpi--${card.tone}` : ''}${card.filter ? '' : ' pm-kpi--static'}"${card.filter ? ` data-card-filter="${card.filter}"` : ''} data-tip="${esc(card.tip)}"><span>${esc(card.label)}</span><strong>${esc(card.value)}</strong><small>${esc(card.note)}</small></button>`).join('');
     const counts = {
       out_of_stock: summary.outOfStockSkuCount || 0,
-      stagnant: (data.risks || []).filter(row => row.code === 'STAGNANT').length,
+      stagnant: data.riskSummary?.stagnant || 0,
       advertised: summary.advertisedSkuCount || 0,
       low_rating: summary.lowRatingSkuCount || 0,
-      negative_margin: (data.risks || []).filter(row => row.code === 'NEGATIVE_MARGIN' || row.code === 'DISCOUNT_NEGATIVE_MARGIN').length,
+      negative_margin: data.riskSummary?.margin || 0,
     };
     $$('[data-count]').forEach(node => { node.textContent = num(counts[node.dataset.count] || 0); });
     const risk = data.riskSummary || {};
@@ -257,11 +259,13 @@
       const name = discount.discountName || `#${discount.discountId || '—'}`;
       const start = campaignDateTime(discount.startTime, shop.timezone);
       const end = campaignDateTime(discount.endTime, shop.timezone);
+      const compactStart = start.slice(5); // 省略年份 → MM-DD HH:mm
+      const compactEnd = end.slice(5);
       const tip = `${name} · #${discount.discountId || '—'} · 进行中 · ${start} ~ ${end}`;
       if (kind === 'price') {
         return `<div class="pm-discount-entry" data-tip="${esc(tip)}"><b>${esc(money(discount.promotionPrice, currency))}</b><small>${esc(name)}</small></div>`;
       }
-      return `<div class="pm-discount-entry pm-discount-entry--period" data-tip="${esc(tip)}"><span>${esc(start)}</span><span class="pm-period-end">→ ${esc(end)}</span>${badge('进行中', 'success')}</div>`;
+      return `<div class="pm-discount-entry pm-discount-entry--period" data-tip="${esc(tip)}"><span>${esc(compactStart)}</span><span class="pm-period-end">~ ${esc(compactEnd)}</span>${badge('进行中', 'success')}</div>`;
     }).join('');
     const expiredCount = history.filter(discount => discount.status === 'expired').length;
     const upcomingCount = history.length - expiredCount;
@@ -274,7 +278,9 @@
     return kind === 'period' ? `<div class="pm-discount-row">${list}${historyButton}</div>` : list;
   }
 
-  function openShopDetail(shopId, type) {
+  async function openShopDetail(shopId, type) {
+    try { await ensureAllRisks(); }
+    catch (error) { toast(`风险明细加载失败：${error.message}`, 'error'); return; }
     const shop = (state.data?.shops || []).find(s => Number(s.shopId) === Number(shopId));
     const shopLabel = shop ? (shop.displayName || shopId) : shopId;
     const typeLabel = type === 'out_of_stock' ? '缺货' : type === 'stagnant' ? '滞销' : type === 'high' ? 'P0 风险' : '明细';
@@ -507,6 +513,7 @@
 
   function render(data) {
     state.data = data;
+    state.risksLoaded = data.riskScope === 'all';
     state.total = Number(data.total || 0);
     renderSummary(data);
     renderGroupedItems(data);
@@ -527,10 +534,11 @@
   async function load() {
     state.riskPage = 1;
     state.riskTypeFilter = '';
+    state.risksLoaded = false;
     const seq = ++state.requestSeq;
     $('#productsBody').setAttribute('aria-busy', 'true');
     try {
-      const data = await api(`/api/shopee-analytics/product-management/workspace?${filters().toString()}`);
+      const data = await api(`/api/shopee-analytics/product-management/workspace?${filters(state.tab === 'risks').toString()}`);
       if (seq !== state.requestSeq) return;
       render(data);
       if (state.tab === 'discounts' && state.discounts) loadDiscounts().catch(() => {});
@@ -540,6 +548,25 @@
     } finally {
       if (seq === state.requestSeq) $('#productsBody').removeAttribute('aria-busy');
     }
+  }
+
+  async function ensureAllRisks() {
+    if (state.risksLoaded) return;
+    if (state.riskRequest) return state.riskRequest;
+    state.riskRequest = (async () => {
+      const data = await api(`/api/shopee-analytics/product-management/workspace?${filters(true).toString()}`);
+      if (!state.data) return;
+      state.data = {
+        ...state.data,
+        risks: data.risks || [],
+        riskScope: data.riskScope,
+        riskSummary: data.riskSummary || state.data.riskSummary,
+        previousRiskSummary: data.previousRiskSummary || state.data.previousRiskSummary,
+      };
+      state.risksLoaded = data.riskScope === 'all';
+    })();
+    try { await state.riskRequest; }
+    finally { state.riskRequest = null; }
   }
 
   async function loadDiscounts() {
@@ -694,6 +721,9 @@
     });
     $$('[data-products-panel]').forEach(panel => panel.classList.toggle('hidden', panel.dataset.productsPanel !== tab));
     if (tab === 'discounts' && !state.discounts) loadDiscounts().catch(error => toast(error.message, 'error'));
+    if (tab === 'risks') ensureAllRisks()
+      .then(() => { if (state.data) renderRisks(state.data); })
+      .catch(error => toast(`风险明细加载失败：${error.message}`, 'error'));
   }
 
   function drillDown(shopId) {
@@ -790,7 +820,7 @@
         else state.quick = filter === 'all' ? '' : filter;
         state.page = 1; syncQuickButtons(); load().catch(() => {}); return;
       }
-      const riskCard = event.target.closest('[data-risk-filter]'); if (riskCard) { state.riskTypeFilter = state.riskTypeFilter === riskCard.dataset.riskFilter ? '' : riskCard.dataset.riskFilter; state.riskPage = 1; switchTab('risks'); if (state.data) renderRisks(state.data); return; }
+      const riskCard = event.target.closest('[data-risk-filter]'); if (riskCard) { state.riskTypeFilter = state.riskTypeFilter === riskCard.dataset.riskFilter ? '' : riskCard.dataset.riskFilter; state.riskPage = 1; switchTab('risks'); return; }
       const sort = event.target.closest('[data-sort]'); if (sort) { const key = sort.dataset.sort; state.sortDir = state.sortBy === key && state.sortDir === 'desc' ? 'asc' : 'desc'; state.sortBy = key; state.page = 1; load().catch(() => {}); return; }
       const toggle = event.target.closest('[data-toggle-item]'); if (toggle) { const key = toggle.dataset.toggleItem; state.expandedItems.has(key) ? state.expandedItems.delete(key) : state.expandedItems.add(key); if (state.data) renderGroupedItems(state.data); return; }
       const detail = event.target.closest('[data-product-detail]'); if (detail) { const [shopId, itemId] = detail.dataset.productDetail.split(':'); return openDetail(shopId, itemId); }

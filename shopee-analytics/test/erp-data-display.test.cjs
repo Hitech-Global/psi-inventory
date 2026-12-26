@@ -211,7 +211,8 @@ test('ERP 折扣活动合并为可横向滚动的完整规格表格', () => {
   }
   assert.match(app, /function erpDiscountMergedRowHtml\(/, '缺少合并行渲染');
   assert.match(app, /Promise\.all\(rows\.map\(async discount/, '当前页活动明细应并行加载');
-  assert.match(app, /erpDiscountMergedRowHtml\(group\.discount, item, ctx, groupIndex\)/, '活动与规格应合并为同一行');
+  assert.match(app, /erpDiscountMergedRowHtml\(\s*group\.discount, item, ctx, groupIndex, itemIndex === 0/, '活动与规格应合并为同一行，首行提供全部明细入口');
+  assert.match(app, /ERP_DISCOUNT_PREVIEW_ITEMS = 20/, '折扣规格首屏应限量，避免隐藏表格累积数万节点');
   assert.match(app, /明细加载失败，请刷新重试/, '加载失败需要明确提示');
   assert.doesNotMatch(app, /function erpToggleDiscountInline\(/, '不应再保留行内展开逻辑');
   assert.match(css, /\.erp-discounts-table\{min-width:2240px;table-layout:fixed/, '合并表需要固定列宽与横向滚动空间');

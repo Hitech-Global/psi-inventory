@@ -2441,7 +2441,7 @@ class ProductManagementRepository {
   async listWorkspace({
     shopIds, status = '', query = '', categoryId = null, quick = '',
     sortBy = '', sortDir = '', page = 1, pageSize = 20, startDate, endDate,
-    thresholds = {},
+    thresholds = {}, riskMode = 'all',
   } = {}) {
     const ids = (shopIds || []).map(Number).filter(Number.isSafeInteger);
     const empty = {
@@ -2606,6 +2606,20 @@ class ProductManagementRepository {
     const groups = Array.from(itemGroups.values());
     const pageGroups = groups.slice(offset, offset + size);
     const pageRows = pageGroups.flat();
+    const pageSkuKeys = new Set(pageRows.map(row => `${row.shopId}:${row.itemId}:${Number(row.modelId || 0)}`));
+    const visibleRisks = riskMode === 'all'
+      ? riskResult.rows
+      : riskResult.rows.filter(row => pageSkuKeys.has(`${row.shopId}:${row.itemId}:${Number(row.modelId || 0)}`));
+    const riskSummaryByShop = {};
+    for (const risk of riskResult.rows) {
+      const key = String(risk.shopId);
+      if (!riskSummaryByShop[key]) riskSummaryByShop[key] = { outOfStock: 0, stagnant: 0, high: 0, total: 0 };
+      const bucket = riskSummaryByShop[key];
+      bucket.total += 1;
+      if (risk.code === 'OUT_OF_STOCK') bucket.outOfStock += 1;
+      if (risk.code === 'STAGNANT') bucket.stagnant += 1;
+      if (risk.severity === 'P0') bucket.high += 1;
+    }
     const uniqueItems = new Set(skuRows.map(row => `${row.shopId}:${row.itemId}`));
     const summary = {
       itemCount: uniqueItems.size,
@@ -2628,7 +2642,9 @@ class ProductManagementRepository {
       pageSkuCount: pageRows.length,
       summary,
       categories,
-      risks: riskResult.rows,
+      risks: visibleRisks,
+      riskScope: riskMode === 'all' ? 'all' : 'page',
+      riskSummaryByShop,
       riskSummary: riskResult.summary,
       previousRiskSummary: riskResult.previousSummary,
       thresholds: rules,

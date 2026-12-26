@@ -175,12 +175,24 @@ const dynamicJa = [
   ['Shopee ERP:已连通, Product Management:已连通', 'Shopee ERP: 接続済み, Product Management: 接続済み'],
   ['金额按订单原币显示; 在系统设置里录入汇率后可切换人民币.', '金額は注文の原通貨で表示されます。システム設定で為替レートを入力すると人民元に切り替えられます。'],
   ['优惠券与商品折扣明细; 数据概览与平台能力已并入「系统设置 → 平台接入 → Shopee」.', 'クーポンと商品割引の明細; データ概要とプラットフォーム機能は「システム設定 → プラットフォーム接続 → Shopee」に統合されました.'],
+  ['TikTok Shop Open API 数据明细', 'TikTok Shop Open API データ明細'],
+  ['覆盖目录 19只读端点: 可接入明细一键同步、查看原始响应与导出 CSV; 受 scope 或站点限制的端点如实标注原因.', 'カタログ収録の読み取り専用エンドポイント 19 件：接続可能な明細は一括同期、生レスポンスの確認と CSV エクスポートに対応。scope または地域制限のあるエンドポイントは理由をそのまま表示します。'],
+  ['1 个历史', '1 件の履歴'],
+  ['3 个已有页面 + 8 个明细补齐', '3 件の既存ページ + 8 件の明細補完'],
+  ['退货', '返品'],
+  ['售卖方式', '販売方法'],
+  ['Daily Price', '通常価格'],
 ];
 for (const [zh, ja] of dynamicJa) {
   const got = api.translate(zh, 'ja');
   if (zh.startsWith('良好')) assert.ok(!SIMP.test(got) && got.startsWith('良好 4'), `动态模式: ${zh} => ${got}`);
   else assert.strictEqual(got, ja, `动态模式: ${zh}`);
 }
+// 7a. 健康大盘数据源说明：带日期、双空格的动态长句也应整段译出
+const healthSrc = 'API 同步指标来自 Shopee ERP 接口, 截止 2026-12-26, 会随同步任务更新;  商品流量明细来自卖家中心导出后手工导入, 截止 2026-10-01, 导入后不会自动更新.  两者统计窗口不同, 环比与交叉对比请在同一数据源内完成.';
+const healthJa = api.translate(healthSrc, 'ja');
+assert.ok(!SIMP.test(healthJa) && healthJa.includes('API同期指標'), '健康大盘数据源说明未译: ' + healthJa.slice(0, 140));
+
 // 7b. 捕获组带前导标点的长说明（应用 tooltip）：剥掉「：」后应整段译出，不再残留中文
 const tipSrc = 'Livestream · 直播表现 · 平台实测无法获取数据，不可授权：这个应用能按 session_id 查单场直播（get_session_detail / get_session_metric / get_session_item_metric 三个端点都在），但平台上没有「列出这家店播过哪几场」的端点，所以拿不到店铺直播总览（几场·几小时·多少人看·多少单）；那要走 Brand Portal 的 get_shop_livestream_performance';
 const tipJa = api.translate(tipSrc, 'ja');

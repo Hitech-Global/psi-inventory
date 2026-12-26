@@ -553,7 +553,19 @@ async function loadShopDirectory() {
   }
 }
 
+function releaseHiddenHeavyViews(nextView) {
+  if (nextView !== 'ads' || $('#view-ads')?.classList.contains('hidden')) {
+    const manual = $('#manualAdRows'); if (manual) manual.innerHTML = '';
+    const auto = $('#autoAdRows'); if (auto) auto.innerHTML = '';
+  }
+  if (nextView !== 'erp' || $('#view-erp')?.classList.contains('hidden')) {
+    const discounts = $('#erpDiscountRows'); if (discounts) discounts.innerHTML = '';
+    const vouchers = $('#erpVoucherRows'); if (vouchers) vouchers.innerHTML = '';
+  }
+}
+
 function switchView(view) {
+  releaseHiddenHeavyViews(view);
   state.view = view;
   $$('.side-item[data-view]').forEach(button =>
     button.classList.toggle('active', button.dataset.view === view)
@@ -1965,7 +1977,7 @@ function renderErpSection(section) {
  * 读 ERP 概览 + 四张明细的第一页。
  * 刷新按钮与切到本页都走这里；国家 / 品牌 / 店铺 / 日期变化时也会重读。
  */
-async function loadErpCapability() {
+async function loadErpCapability({ details = true } = {}) {
   const buttons = document.querySelectorAll('#erpRefreshBtn, #shopeeErpRefreshBtn');
   buttons.forEach(button => {
     button.disabled = true;
@@ -1979,8 +1991,8 @@ async function loadErpCapability() {
     const query = erpFilterParams().toString();
     const data = await json(`/api/shopee-analytics/erp-capability${query ? `?${query}` : ''}`);
     renderErpCapability(data);
-    // 概览到了再按同一套筛选读两张明细（各自一页，互不阻塞渲染顺序）。
-    await Promise.all(ERP_DETAIL_SECTIONS.map(section => loadErpDetail(section)));
+    // 概览到了再按同一套筛选读两张明细；设置页只读概览，不生成隐藏的重型表格。
+    if (details) await Promise.all(ERP_DETAIL_SECTIONS.map(section => loadErpDetail(section)));
   } catch (error) {
     const message = `店铺活动读取失败：${error && error.message ? error.message : error}`;
     erpShowNotice(message, 'bad');
@@ -1995,7 +2007,7 @@ async function loadErpCapability() {
 
 // 平台接入 → Shopee 子页签切入时按需加载 ERP 数据概览（已加载过则直接复用）。
 async function loadShopeeErpOverview() {
-  if (!lastErpData) await loadErpCapability();
+  if (!lastErpData) await loadErpCapability({ details: false });
   else renderErpCapability(lastErpData);
 }
 window.loadShopeeErpOverview = loadShopeeErpOverview;
@@ -2379,8 +2391,9 @@ function erpItemsPanelHtml(kind, items, currency) {
 }
 
 let erpDiscountTableToken = 0;
+const ERP_DISCOUNT_PREVIEW_ITEMS = 20;
 
-function erpDiscountMergedRowHtml(discount, item, ctx, groupIndex) {
+function erpDiscountMergedRowHtml(discount, item, ctx, groupIndex, showDetailButton = false, hiddenItemCount = 0) {
   const timezone = ctx.timezone(discount.shopId);
   const currency = ctx.currency(discount.shopId);
   const statusLabel = ERP_DISCOUNT_STATUS_LABELS[discount.status] || discount.status || '—';
@@ -2395,7 +2408,7 @@ function erpDiscountMergedRowHtml(discount, item, ctx, groupIndex) {
     <td><span class="erp-cell-stack"><strong>${escapeHtml(discount.name || '（未命名）')}</strong><small>#${escapeHtml(discount.discountId)}</small></span></td>
     <td><span class="erp-pill ${tone}">${escapeHtml(statusLabel)}</span></td>
     <td><span class="erp-cell-stack"><span>${escapeHtml(erpDate(discount.startTime, timezone))} ~</span><span>${escapeHtml(erpDate(discount.endTime, timezone))}</span></span></td>
-    <td class="num">${escapeHtml(erpNumber(discount.itemCount || 0, 0))} / ${escapeHtml(erpNumber(discount.skuCount || 0, 0))}</td>
+    <td class="num"><span>${escapeHtml(erpNumber(discount.itemCount || 0, 0))} / ${escapeHtml(erpNumber(discount.skuCount || 0, 0))}</span>${showDetailButton ? `<button type="button" class="erp-expand-btn" data-erp-discount-open="1" data-erp-shop="${escapeHtml(discount.shopId)}" data-erp-id="${escapeHtml(discount.discountId)}">查看全部${hiddenItemCount > 0 ? `（另 ${escapeHtml(erpNumber(hiddenItemCount, 0))} 条）` : ''}</button>` : ''}</td>
     <td>${item ? escapeHtml(item.itemId) : '—'}</td>
     <td>${productCell}</td>
     <td>${item && item.modelId !== null && item.modelId !== undefined ? escapeHtml(item.modelId) : '—'}</td>
@@ -2727,7 +2740,11 @@ function renderErpDiscounts(data) {
     groups.forEach((group, groupIndex) => {
       if (group.items.length) {
         detailCount += group.items.length;
-        group.items.forEach(item => merged.push(erpDiscountMergedRowHtml(group.discount, item, ctx, groupIndex)));
+        const previewItems = group.items.slice(0, ERP_DISCOUNT_PREVIEW_ITEMS);
+        previewItems.forEach((item, itemIndex) => merged.push(erpDiscountMergedRowHtml(
+          group.discount, item, ctx, groupIndex, itemIndex === 0,
+          Math.max(0, group.items.length - ERP_DISCOUNT_PREVIEW_ITEMS),
+        )));
       } else {
         const row = erpDiscountMergedRowHtml(group.discount, null, ctx, groupIndex)
           .replace('<span class="apps-note-detail">没有商品行</span>', `<span class="apps-note-detail">${group.error ? '明细加载失败，请刷新重试' : '没有商品行'}</span>`);
@@ -2735,6 +2752,10 @@ function renderErpDiscounts(data) {
       }
     });
     host.innerHTML = merged.join('') || sectionEmpty;
+    host.onclick = event => {
+      const button = event.target.closest && event.target.closest('[data-erp-discount-open]');
+      if (button) erpOpenDiscountDetail(button);
+    };
     host.setAttribute('aria-busy', 'false');
     const detailInfo = document.querySelector('#erpDiscountDetailTotal');
     if (detailInfo) detailInfo.textContent = ` · 当前页 ${erpNumber(detailCount, 0)} 条规格明细`;
@@ -3256,6 +3277,8 @@ let currentErpTab = 'vouchers';
 
 function setErpTab(tab) {
   if (!Object.prototype.hasOwnProperty.call(ERP_TABS, tab)) return;
+  if (tab !== 'discounts') { const rows = $('#erpDiscountRows'); if (rows) rows.innerHTML = ''; }
+  if (tab !== 'vouchers') { const rows = $('#erpVoucherRows'); if (rows) rows.innerHTML = ''; }
   currentErpTab = tab;
   for (const [key, paneId] of Object.entries(ERP_TABS)) {
     const pane = document.getElementById(paneId);
@@ -3266,6 +3289,8 @@ function setErpTab(tab) {
       btn.setAttribute('aria-selected', String(key === tab));
     }
   }
+  const rows = document.querySelector(tab === 'discounts' ? '#erpDiscountRows' : '#erpVoucherRows');
+  if (rows && !rows.children.length && lastErpData) loadErpDetail(tab).catch(() => {});
 }
 
 function erpScrollToPanel(panelId) {
@@ -4287,6 +4312,8 @@ function switchAdsType(type) {
   $('#adsManualPanel').classList.toggle('hidden', type !== 'manual');
   $('#adsAutoPanel').classList.toggle('hidden', type !== 'auto');
   $('#adsGroupImportPanel').classList.toggle('hidden', type !== 'groups');
+  if (type !== 'manual') { const rows = $('#manualAdRows'); if (rows) rows.innerHTML = ''; }
+  if (type !== 'auto') { const rows = $('#autoAdRows'); if (rows) rows.innerHTML = ''; }
   loadCurrentView();
 }
 
@@ -4404,6 +4431,7 @@ async function loadProductAds(type) {
     ad_type: type,
   });
   const data = await json(`/api/shopee-analytics/product-ads?${params}`);
+  if (state.view !== 'ads' || state.adsType !== type) return;
   renderProductAds(data, shop);
 }
 
@@ -5270,7 +5298,7 @@ async function loadCurrentView({ manageButton = true } = {}) {
     }
     else if (state.view === 'settings' && document.querySelector('#shopeeErpOverview')) {
       // 日期 / 店铺筛选变化时，同步刷新合并进平台接入 Shopee 的 ERP 概览。
-      await loadErpCapability();
+      await loadErpCapability({ details: false });
     }
     else if (state.view === 'content') {
       await loadShopContent();
@@ -5368,6 +5396,7 @@ async function loadCurrentView({ manageButton = true } = {}) {
       $('#statusSubtitle').textContent = error.message;
     }
   } finally {
+    releaseHiddenHeavyViews(state.view);
     if (manageButton) {
       button.disabled = false;
       button.textContent = '读取数据';
@@ -6063,7 +6092,7 @@ $('#funnelProductsGroupToggle')?.addEventListener('click', () => {
   $('#erpRefreshBtn')?.addEventListener('click', () => loadErpCapability());
   // 平台接入弹窗是按需创建的，刷新按钮用 document 委托。
   document.addEventListener('click', event => {
-    if (event.target?.closest?.('#shopeeErpRefreshBtn')) loadErpCapability();
+    if (event.target?.closest?.('#shopeeErpRefreshBtn')) loadErpCapability({ details: false });
   });
   // ERP 页 / 健康页 / 平台接入 Shopee 内的点击联动（排序 / 页签 / 跳转 / 按店铺筛选 / 展开原因）—— 一处委托。
   document.querySelector('#view-erp')?.addEventListener('click', erpViewClick);

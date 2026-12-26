@@ -1689,6 +1689,7 @@
       api(urlFor(ctx.startDate, ctx.endDate)),
       api(urlFor(previousRange.startDate, previousRange.endDate)),
     ]);
+    if ($('#view-ads')?.classList.contains('hidden')) return;
     const rows = data.campaigns || [];
     const previousMap = new Map((previousData.campaigns || []).map(row => [`${row.shopId}:${row.campaignId}`, row]));
     if (count) count.textContent = `${int(rows.length)} 个`;
@@ -2190,6 +2191,7 @@
   }
 
   async function refreshActivePanel() {
+    if ($('#view-ads')?.classList.contains('hidden')) return;
     const seq = ++refreshSeq;
     const type = activeType();
     setPanelVisibility(type);
