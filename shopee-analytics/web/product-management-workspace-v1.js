@@ -308,7 +308,7 @@
       const sku = risk.modelSku || risk.modelId || '默认';
       const img = Array.isArray(risk.imageUrls) && risk.imageUrls[0] ? risk.imageUrls[0] : '';
       const thumb = img
-        ? `<span class="pm-image-cell">${img ? `<img src="${esc(img)}" alt="" loading="lazy" data-preview="${esc(img)}">` : ''}<button type="button" class="pm-image-zoom" data-zoom="${esc(img)}" data-tip="放大查看" aria-label="放大图片">⤢</button></span>`
+        ? `<span class="pm-image-cell">${img ? `<img src="${esc(img)}" alt="" loading="lazy" data-preview="${esc(img)}">` : ''}<button type="button" class="pm-image-zoom" data-zoom="${esc(img)}" data-tip="放大查看" aria-label="放大图片"><svg viewBox="0 0 16 16" width="10" height="10" aria-hidden="true"><path d="M6.5 1a5.5 5.5 0 0 1 4.4 8.7l3.2 3.2a.7.7 0 0 1-1 1l-3.2-3.2A5.5 5.5 0 1 1 6.5 1Zm0 1.4a4.1 4.1 0 1 0 0 8.2 4.1 4.1 0 0 0 0-8.2Z" fill="currentColor"/></svg></button></span>`
         : '<span class="pm-image-cell"><span class="pm-image-empty">无图</span></span>';
       return `<tr><td>${severityBadge(risk.severity)}</td><td class="pm-product-cell"><span class="pm-product-line">${thumb}<span class="pm-product-cell-text"><button type="button" class="pm-product-link" data-product-detail="${risk.shopId}:${risk.itemId}">${esc(risk.itemName || risk.itemId)}</button><small>SKU ${esc(sku)}</small></span></span></td><td><b>${esc(risk.riskLabel)}</b><small>${esc(risk.code)}</small></td><td>${esc(risk.fact || '—')}</td><td class="pm-muted">${esc(risk.action || '—')}</td></tr>`;
     }).join('') || '<tr><td class="empty" colspan="5">该分类下暂无明细。</td></tr>';

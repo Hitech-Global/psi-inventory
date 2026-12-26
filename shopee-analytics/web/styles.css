@@ -3554,11 +3554,11 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
 #view-products .risk-fact{color:#344054;font-size:11.5px;max-width:220px;white-space:normal}
 #view-products .risk-advice{color:#475467;font-size:11.5px;max-width:320px;white-space:normal}
 /* 产品管理 · 折扣活动页签（按商品反查 ERP 折扣） */
-#view-products .pm-discount-details{display:flex;flex-direction:column;gap:8px;min-width:320px;max-width:540px;white-space:normal}
-#view-products .pm-discount-detail{border:1px solid var(--ap-hairline);border-radius:8px;padding:7px 9px;background:#fff}
-#view-products .pm-discount-detail-head{display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:12.5px;color:var(--ink-1)}
-#view-products .pm-discount-detail-body{margin-top:4px;font-size:11.5px;color:var(--ink-3);display:flex;align-items:center;flex-wrap:wrap;gap:4px;line-height:1.5}
-#view-products .pm-discount-rate{font-weight:700;color:#b42318;margin-left:auto;font-variant-numeric:tabular-nums}
+.pm-discount-details{display:flex;flex-direction:column;gap:8px;min-width:320px;max-width:540px;white-space:normal}
+.pm-discount-detail{border:1px solid var(--ap-hairline);border-radius:8px;padding:7px 9px;background:#fff}
+.pm-discount-detail-head{display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:12.5px;color:var(--ink-1)}
+.pm-discount-detail-body{margin-top:4px;font-size:11.5px;color:var(--ink-3);display:flex;align-items:center;flex-wrap:wrap;gap:4px;line-height:1.5}
+.pm-discount-rate{font-weight:700;color:#b42318;margin-left:auto;font-variant-numeric:tabular-nums}
 /* 详情弹窗翻图控件 */
 #view-products .product-detail-nav{display:flex;align-items:center;justify-content:center;gap:12px;margin:6px 0}
 #view-products .product-detail-nav-btn{
@@ -6010,7 +6010,8 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
 .pm-check input,.pm-check-cell input{accent-color:var(--pm-red);width:13px;height:13px}
 .pm-check-cell{width:34px;text-align:center;padding-left:7px!important;padding-right:7px!important}
 .pm-table-wrap{max-height:calc(100vh - 385px);min-height:280px;overflow:auto;border:0;border-radius:0}
-#view-products .pm-table{min-width:1900px;font-size:11px;line-height:1.35}
+.pm-table{font-size:11px;line-height:1.35}
+#productsTable.pm-table{min-width:1900px}
 .pm-discount-list{display:flex;flex-direction:column;gap:4px;max-height:92px;overflow:auto;padding-right:4px}
 .pm-discount-entry{display:flex;flex-direction:column;gap:1px;min-width:0;line-height:1.3}
 .pm-discount-entry>span,.pm-discount-entry>b{white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -6024,8 +6025,8 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
 .pm-promotion-price{min-width:150px}
 .pm-discount-period{min-width:250px}
 .pm-discount-period .pm-badge{padding:0 5px;font-size:9px;line-height:16px}
-#view-products .pm-table thead th{position:sticky;top:0;z-index:5;background:#f7f7f9;color:#5f6368;border-bottom:1px solid #e3e3e8;padding:8px 9px;white-space:nowrap;font-size:10.5px}
-#view-products .pm-table tbody td{padding:7px 9px;border-bottom:1px solid #f0f0f3;vertical-align:top;color:#3a3a3c;font-size:11px;line-height:1.35}
+.pm-table thead th{position:sticky;top:0;z-index:5;background:#f7f7f9;color:#5f6368;border-bottom:1px solid #e3e3e8;padding:8px 9px;white-space:nowrap;font-size:10.5px}
+.pm-table tbody td{padding:7px 9px;border-bottom:1px solid #f0f0f3;vertical-align:top;color:#3a3a3c;font-size:11px;line-height:1.35}
 .pm-table tbody tr:hover td{background:#fffaf8}
 .pm-table small{display:block;margin-top:2px;font-size:9.5px;color:var(--pm-muted);line-height:1.35}
 .pm-table .pm-num{font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -6060,26 +6061,26 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
 .pm-actions{white-space:nowrap}.pm-link{display:inline-block;margin:0 6px 2px 0;padding:0;border:0;background:none;color:var(--pm-red);font:inherit;font-size:10.5px;font-weight:600;cursor:pointer;text-decoration:none}.pm-link:hover{text-decoration:underline}
 .pm-tag-group{display:flex;gap:4px;flex-wrap:wrap;min-width:140px}
 .pm-shop-row{cursor:pointer}.pm-shop-table{min-width:1320px}
-#view-products .pm-discount-table{table-layout:fixed;min-width:1450px}
-#view-products .pm-discount-table th:nth-child(1){width:50px}
-#view-products .pm-discount-table th:nth-child(2){width:140px}
-#view-products .pm-discount-table th:nth-child(3){width:420px}
-#view-products .pm-discount-table th:nth-child(4){width:130px}
-#view-products .pm-discount-table th:nth-child(5){width:150px}
-#view-products .pm-discount-table th:nth-child(6){width:130px}
-#view-products .pm-discount-table th:nth-child(7){width:150px}
-#view-products .pm-discount-table th:nth-child(8){width:150px}
-#view-products .pm-discount-table th:nth-child(9){width:130px}
-#view-products .pm-risk-table{table-layout:fixed;min-width:1200px}
-#view-products .pm-risk-table th:nth-child(1){width:64px}
-#view-products .pm-risk-table th:nth-child(2){width:300px}
-#view-products .pm-risk-table th:nth-child(3){width:150px}
-#view-products .pm-risk-table th:nth-child(4){width:250px}
-#view-products .pm-risk-table th:nth-child(5){width:300px}
-#view-products .pm-risk-table th:nth-child(6){width:176px}
-#view-products .pm-risk-table td:nth-child(2),
-#view-products .pm-risk-table td:nth-child(4),
-#view-products .pm-risk-table td:nth-child(5){white-space:normal;word-break:break-word}
+.pm-discount-table{table-layout:fixed;min-width:1450px}
+.pm-discount-table th:nth-child(1){width:50px}
+.pm-discount-table th:nth-child(2){width:140px}
+.pm-discount-table th:nth-child(3){width:420px}
+.pm-discount-table th:nth-child(4){width:130px}
+.pm-discount-table th:nth-child(5){width:150px}
+.pm-discount-table th:nth-child(6){width:130px}
+.pm-discount-table th:nth-child(7){width:150px}
+.pm-discount-table th:nth-child(8){width:150px}
+.pm-discount-table th:nth-child(9){width:130px}
+.pm-risk-table{table-layout:fixed;min-width:1200px}
+.pm-risk-table th:nth-child(1){width:64px}
+.pm-risk-table th:nth-child(2){width:300px}
+.pm-risk-table th:nth-child(3){width:150px}
+.pm-risk-table th:nth-child(4){width:250px}
+.pm-risk-table th:nth-child(5){width:300px}
+.pm-risk-table th:nth-child(6){width:176px}
+.pm-risk-table td:nth-child(2),
+.pm-risk-table td:nth-child(4),
+.pm-risk-table td:nth-child(5){white-space:normal;word-break:break-word}
 .pm-risk-row--p0 td{background:#fff8f6}.pm-risk-row--p1 td{background:#fffcf5}.pm-risk-row--p2 td{background:#fffdf7}
 .pm-columns{position:relative;display:inline-flex}
 .pm-columns summary{display:inline-flex;align-items:center;gap:6px;list-style:none;height:32px;padding:0 12px;border:1px solid rgba(0,0,0,.10);border-radius:8px;background:#fff;color:var(--pm-ink);font-size:12px;font-weight:550;white-space:nowrap;cursor:pointer;box-shadow:0 1px 1px rgba(0,0,0,.025);transition:background-color .16s,border-color .16s}
@@ -6228,90 +6229,90 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
    原列宽分配下商品/活动列（420px）过宽，而右侧「折扣期销量 / ROAS」各含
    两个横向并排的 metric，在 150px 列宽里溢出、数值与下一列粘连。
    这里重分配列宽并让这些数据列内的 metric 纵向堆叠，右侧不再贴边拥挤。 */
-#view-products .pm-discount-table{min-width:1560px}
-#view-products .pm-discount-table th:nth-child(3){width:340px}
-#view-products .pm-discount-table th:nth-child(5){width:140px}
-#view-products .pm-discount-table th:nth-child(6){width:150px}
-#view-products .pm-discount-table th:nth-child(7){width:180px}
-#view-products .pm-discount-table th:nth-child(8){width:180px}
-#view-products .pm-discount-table th:nth-child(9){width:140px}
+.pm-discount-table{min-width:1560px}
+.pm-discount-table th:nth-child(3){width:340px}
+.pm-discount-table th:nth-child(5){width:140px}
+.pm-discount-table th:nth-child(6){width:150px}
+.pm-discount-table th:nth-child(7){width:180px}
+.pm-discount-table th:nth-child(8){width:180px}
+.pm-discount-table th:nth-child(9){width:140px}
 /* 数据列（折扣期销量 / ROAS）内的多个 metric 纵向堆叠，避免横向粘连 */
-#view-products .pm-discount-table td.pm-num{white-space:normal}
-#view-products .pm-discount-table td.pm-num .pm-metric{display:flex;flex-direction:row;align-items:baseline;margin-right:0;margin-bottom:3px}
-#view-products .pm-discount-table td.pm-num .pm-metric:last-child{margin-bottom:0}
-#view-products .pm-discount-table td.pm-num .pm-metric>span{flex:0 0 auto}
-#view-products .pm-discount-table td.pm-num .pm-metric>b{white-space:nowrap}
+.pm-discount-table td.pm-num{white-space:normal}
+.pm-discount-table td.pm-num .pm-metric{display:flex;flex-direction:row;align-items:baseline;margin-right:0;margin-bottom:3px}
+.pm-discount-table td.pm-num .pm-metric:last-child{margin-bottom:0}
+.pm-discount-table td.pm-num .pm-metric>span{flex:0 0 auto}
+.pm-discount-table td.pm-num .pm-metric>b{white-space:nowrap}
 /* 折扣单元格内「原价 → 促销价」允许换行，避免撑破窄列 */
-#view-products .pm-discount-table td.pm-num small{white-space:normal;line-height:1.4}
+.pm-discount-table td.pm-num small{white-space:normal;line-height:1.4}
 
 /* ── 产品管理 · 按店铺看表：布局优化 ──────────────────────────────
    固定布局+显式列宽，国家/店铺拆成两列，数字列与短内容列居中，
    店铺名列左对齐（长文本），广告汇总三组 metric 横向一行紧凑排列，
    同步状态合并一行，减小行高留白。 */
-#view-products .pm-shop-table{table-layout:fixed;min-width:1480px}
+.pm-shop-table{table-layout:fixed;min-width:1480px}
 /* 10 列：国家、店铺、商品、在售、SKU、库存、缺货、广告汇总、风险摘要、同步状态 */
-#view-products .pm-shop-table th:nth-child(1){width:90px}
-#view-products .pm-shop-table th:nth-child(2){width:170px}
-#view-products .pm-shop-table th:nth-child(3),
-#view-products .pm-shop-table th:nth-child(4),
-#view-products .pm-shop-table th:nth-child(5),
-#view-products .pm-shop-table th:nth-child(6){width:80px}
-#view-products .pm-shop-table th:nth-child(7){width:70px}
-#view-products .pm-shop-table th:nth-child(8){width:320px}
-#view-products .pm-shop-table th:nth-child(9){width:180px}
-#view-products .pm-shop-table th:nth-child(10){width:130px}
+.pm-shop-table th:nth-child(1){width:90px}
+.pm-shop-table th:nth-child(2){width:170px}
+.pm-shop-table th:nth-child(3),
+.pm-shop-table th:nth-child(4),
+.pm-shop-table th:nth-child(5),
+.pm-shop-table th:nth-child(6){width:80px}
+.pm-shop-table th:nth-child(7){width:70px}
+.pm-shop-table th:nth-child(8){width:320px}
+.pm-shop-table th:nth-child(9){width:180px}
+.pm-shop-table th:nth-child(10){width:130px}
 /* 数字列（商品/在售/SKU/库存/缺货）表头与单元格统一居中 */
-#view-products .pm-shop-table thead th.pm-num,
-#view-products .pm-shop-table tbody td.pm-num{text-align:center!important}
+.pm-shop-table thead th.pm-num,
+.pm-shop-table tbody td.pm-num{text-align:center!important}
 /* 国家列、店铺列：左对齐（文本可读） */
-#view-products .pm-shop-table tbody td:nth-child(1),
-#view-products .pm-shop-table tbody td:nth-child(2){text-align:left!important;white-space:normal}
-#view-products .pm-shop-table tbody td:nth-child(2) b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pm-shop-table tbody td:nth-child(1),
+.pm-shop-table tbody td:nth-child(2){text-align:left!important;white-space:normal}
+.pm-shop-table tbody td:nth-child(2) b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* 广告汇总列：花费/GMV/ROAS 横向一行、紧凑排列，去掉多余间距 */
-#view-products .pm-shop-table td:nth-child(8){white-space:nowrap}
-#view-products .pm-shop-table td:nth-child(8) .pm-metric{display:inline-flex;align-items:baseline;margin-right:12px;gap:3px;white-space:nowrap}
-#view-products .pm-shop-table td:nth-child(8) .pm-metric:last-child{margin-right:0}
+.pm-shop-table td:nth-child(8){white-space:nowrap}
+.pm-shop-table td:nth-child(8) .pm-metric{display:inline-flex;align-items:baseline;margin-right:12px;gap:3px;white-space:nowrap}
+.pm-shop-table td:nth-child(8) .pm-metric:last-child{margin-right:0}
 /* 风险摘要、同步状态：居中，徽章与状态紧凑 */
-#view-products .pm-shop-table td:nth-child(9),
-#view-products .pm-shop-table td:nth-child(10){text-align:center!important;white-space:nowrap}
-#view-products .pm-shop-table .pm-tag-group{justify-content:center;gap:3px}
+.pm-shop-table td:nth-child(9),
+.pm-shop-table td:nth-child(10){text-align:center!important;white-space:nowrap}
+.pm-shop-table .pm-tag-group{justify-content:center;gap:3px}
 /* 同步状态：状态标签 + 日期合并为一行，日期内联紧凑 */
-#view-products .pm-shop-table .pm-sync{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
-#view-products .pm-shop-table .pm-sync i{display:inline;margin:0;font-style:normal;font-size:9.5px;color:var(--pm-muted)}
-#view-products .pm-shop-table .pm-sync .pm-badge{margin:0}
+.pm-shop-table .pm-sync{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.pm-shop-table .pm-sync i{display:inline;margin:0;font-style:normal;font-size:9.5px;color:var(--pm-muted)}
+.pm-shop-table .pm-sync .pm-badge{margin:0}
 /* 缺货列可点击链接样式 */
-#view-products .pm-shop-table .pm-shop-oos{display:inline-block;padding:0;border:0;background:none;font:inherit;font-weight:650;cursor:pointer;color:var(--pm-red-dark)}
-#view-products .pm-shop-table .pm-shop-oos:hover{text-decoration:underline}
+.pm-shop-table .pm-shop-oos{display:inline-block;padding:0;border:0;background:none;font:inherit;font-weight:650;cursor:pointer;color:var(--pm-red-dark)}
+.pm-shop-table .pm-shop-oos:hover{text-decoration:underline}
 /* 风险徽章可点击链接样式 */
-#view-products .pm-shop-table .pm-badge--link{cursor:pointer;transition:filter .12s}
-#view-products .pm-shop-table .pm-badge--link:hover{filter:brightness(.94)}
+.pm-shop-table .pm-badge--link{cursor:pointer;transition:filter .12s}
+.pm-shop-table .pm-badge--link:hover{filter:brightness(.94)}
 /* 紧凑：减小表头与单元格竖向留白 */
-#view-products .pm-shop-table thead th{padding:6px 9px}
-#view-products .pm-shop-table tbody td{padding:5px 9px}
+.pm-shop-table thead th{padding:6px 9px}
+.pm-shop-table tbody td{padding:5px 9px}
 /* 店铺明细弹窗表格 */
-#view-products .pm-shop-detail-table{min-width:860px}
-#view-products .pm-shop-detail-table th:nth-child(1){width:56px}
-#view-products .pm-shop-detail-table th:nth-child(2){width:300px}
-#view-products .pm-shop-detail-table th:nth-child(3){width:140px}
-#view-products .pm-shop-detail-table th:nth-child(4){width:auto}
-#view-products .pm-shop-detail-table th:nth-child(5){width:180px}
-#view-products .pm-shop-detail-table td:nth-child(4),
-#view-products .pm-shop-detail-table td:nth-child(5){white-space:normal;word-break:break-word}
+.pm-shop-detail-table{min-width:860px}
+.pm-shop-detail-table th:nth-child(1){width:56px}
+.pm-shop-detail-table th:nth-child(2){width:300px}
+.pm-shop-detail-table th:nth-child(3){width:140px}
+.pm-shop-detail-table th:nth-child(4){width:auto}
+.pm-shop-detail-table th:nth-child(5){width:180px}
+.pm-shop-detail-table td:nth-child(4),
+.pm-shop-detail-table td:nth-child(5){white-space:normal;word-break:break-word}
 /* 弹窗商品列：主图缩略图 + 商品名/SKU 左右并排（图在前） */
-#view-products .pm-shop-detail-table td.pm-product-cell{vertical-align:middle}
-#view-products .pm-shop-detail-table .pm-product-line{display:flex;align-items:center;gap:8px;min-width:0}
-#view-products .pm-shop-detail-table .pm-image-cell{flex:0 0 auto;width:auto;padding:0;position:relative;display:inline-flex}
-#view-products .pm-shop-detail-table .pm-image-cell img{width:38px;height:38px;border-radius:6px}
-#view-products .pm-shop-detail-table .pm-image-empty{width:38px;height:38px;font-size:8px}
-#view-products .pm-shop-detail-table .pm-product-cell-text{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px}
-#view-products .pm-shop-detail-table .pm-product-cell-text .pm-product-link{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-#view-products .pm-shop-detail-table .pm-product-cell-text small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.pm-shop-detail-table td.pm-product-cell{vertical-align:middle}
+.pm-shop-detail-table .pm-product-line{display:flex;align-items:center;gap:8px;min-width:0}
+.pm-shop-detail-table .pm-image-cell{flex:0 0 auto;width:auto;padding:0;position:relative;display:inline-flex}
+.pm-shop-detail-table .pm-image-cell img{width:38px;height:38px;border-radius:6px}
+.pm-shop-detail-table .pm-image-empty{width:38px;height:38px;font-size:8px}
+.pm-shop-detail-table .pm-product-cell-text{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px}
+.pm-shop-detail-table .pm-product-cell-text .pm-product-link{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.pm-shop-detail-table .pm-product-cell-text small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 /* 放大按钮：悬浮在主图右上角 */
-#view-products .pm-shop-detail-table .pm-image-zoom{position:absolute;top:-5px;right:-5px;width:16px;height:16px;border:1px solid var(--pm-line);border-radius:50%;background:#fff;color:#666;font-size:10px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;box-shadow:0 1px 4px rgba(0,0,0,.15)}
-#view-products .pm-shop-detail-table .pm-image-zoom:hover{color:#1677ff;border-color:#1677ff}
+.pm-shop-detail-table .pm-image-zoom{position:absolute;top:-6px;right:-6px;width:18px;height:18px;border:1px solid var(--pm-line);border-radius:50%;background:#fff;color:#666;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;box-shadow:0 1px 4px rgba(0,0,0,.18)}
+.pm-shop-detail-table .pm-image-zoom:hover{color:#1677ff;border-color:#1677ff}
 /* 明细分页控件 */
-#view-products .pm-shop-detail-foot{display:flex;align-items:center;justify-content:space-between;gap:12px}
-#view-products .pm-detail-pager{display:flex;align-items:center;gap:8px}
+.pm-shop-detail-foot{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.pm-detail-pager{display:flex;align-items:center;gap:8px}
 /* 图片放大遮罩 */
 .pm-image-zoom-overlay{position:fixed;inset:0;z-index:1200;background:rgba(15,17,20,.72);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;cursor:zoom-out}
 .pm-image-zoom-overlay.hidden{display:none}
