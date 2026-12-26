@@ -13,10 +13,10 @@ function fixtureItem(overrides = {}) {
   return {
     shopId: 1, itemId: 100, itemName: 'Netac SSD', itemSku: 'SSD-1', itemStatus: 'NORMAL',
     categoryId: 10, categoryName: 'SSD', imageUrls: [], syncedAt: new Date().toISOString(),
-    priceMin: 100, priceMax: 100, stockTotal: 0, outOfStockSkuCount: 1,
+    priceMin: 100, priceMax: 100, originalPriceMin: 150, originalPriceMax: 150, stockTotal: 0, outOfStockSkuCount: 1,
     performance: { orderUnits: 0, orderCount: 0, orderSales: 0, orderWindowStart: '2026-12-18', orderWindowEnd: '2026-12-24' },
     ratings: { ratingStar: 4.0, ratingCount: 12 }, ads: { expense: 10, broadGmv: 5, roas: 0.5, days: 7 },
-    models: [{ modelId: 11, modelName: '1TB', modelSku: 'SSD-1TB', currentPrice: 100, stock: 0 }],
+    models: [{ modelId: 11, modelName: '1TB', modelSku: 'SSD-1TB', currentPrice: 100, originalPrice: 150, stock: 0 }],
     ...overrides,
   };
 }
@@ -33,6 +33,8 @@ test('工作台：SKU 粒度展开、快捷筛选与分页', async () => {
   const data = await repo.listWorkspace({ shopIds: [1], page: 1, pageSize: 20, startDate: '2026-12-18', endDate: '2026-12-24' });
   assert.equal(data.total, 1);
   assert.equal(data.rows[0].modelSku, 'SSD-1TB');
+  assert.equal(data.rows[0].currentPrice, 100);
+  assert.equal(data.rows[0].originalPrice, 150);
   assert.equal(data.rows[0].grossMargin, -0.2);
   assert.equal(data.rows[0].promotionPrice, 80);
   assert.equal(data.rows[0].discountStartTime, 100);
@@ -205,6 +207,11 @@ test('商品明细：同一链接聚合为可折叠行，展开后展示全部 S
   const repo = read('src/product-management-repository.js');
   assert.match(ui, /function groupItemRows/);
   assert.match(ui, /function renderGroupedItems/);
+  assert.match(ui, /function originalPrice\(row\)/);
+  assert.match(ui, /return row\.originalPrice \?\? row\.currentPrice/);
+  assert.match(ui, /rows\.map\(originalPrice\)/);
+  assert.match(ui, /money\(originalPrice\(row\), currency\)/);
+  assert.match(ui, /price: '原价'/);
   assert.match(ui, /data-item-row=/);
   assert.match(ui, /data-toggle-item=/);
   assert.match(ui, /data-select-item=/);

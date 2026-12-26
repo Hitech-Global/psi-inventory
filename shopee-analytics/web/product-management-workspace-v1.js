@@ -5,7 +5,7 @@
   const COLUMN_SCHEMA_VERSION = 2;
   const DEFAULT_COLUMNS = ['image', 'product', 'sku', 'category', 'price', 'promotionPrice', 'discountPeriod', 'stock', 'sales', 'ads', 'rating', 'updated', 'actions'];
   const COLUMN_LABELS = {
-    image: '图片', product: '商品 / 店铺', sku: 'SKU / 规格', category: '类目', price: '价格',
+    image: '图片', product: '商品 / 店铺', sku: 'SKU / 规格', category: '类目', price: '原价',
     promotionPrice: '促销价', discountPeriod: '活动起止时间',
     stock: '库存', sales: '经营指标', ads: '广告指标', rating: '评价', updated: '更新时间', actions: '操作',
   };
@@ -300,8 +300,12 @@
     });
   }
 
+  function originalPrice(row) {
+    return row.originalPrice ?? row.currentPrice;
+  }
+
   function priceRange(rows, currency) {
-    const prices = rows.map(row => row.currentPrice).filter(value => value !== null && value !== undefined && value !== '');
+    const prices = rows.map(originalPrice).filter(value => value !== null && value !== undefined && value !== '');
     if (!prices.length) return '—';
     const min = Math.min(...prices.map(Number));
     const max = Math.max(...prices.map(Number));
@@ -326,7 +330,7 @@
     const head = $('#productsHead');
     const body = $('#productsBody');
     const cols = state.columns;
-    const labels = { image: '', product: '国家 / 店铺 / 商品', sku: 'SKU / 规格', category: '类目', price: '价格', promotionPrice: '促销价', discountPeriod: '活动起止时间', stock: '库存', sales: '经营指标', ads: '广告指标', rating: '评价', updated: '更新时间', actions: '' };
+    const labels = { image: '', product: '国家 / 店铺 / 商品', sku: 'SKU / 规格', category: '类目', price: '原价', promotionPrice: '促销价', discountPeriod: '活动起止时间', stock: '库存', sales: '经营指标', ads: '广告指标', rating: '评价', updated: '更新时间', actions: '' };
     const sortable = { price: 'price', stock: 'stock', sales: 'sales', rating: 'rating', updated: 'synced' };
     head.innerHTML = `<tr><th class="pm-check-cell"><input type="checkbox" id="productsHeadCheck" aria-label="选择本页全部 SKU" /></th>${cols.map(key => {
       const sort = sortable[key];
@@ -359,7 +363,7 @@
         product: `<td class="pm-product-cell"><button type="button" class="pm-product-link" data-product-detail="${first.shopId}:${first.itemId}">${esc(first.itemName || `商品 ${first.itemId}`)}</button><small>${esc(shop.countryName || shop.countryCode || '—')} · ${esc(shop.displayName || first.shopId)}</small><button type="button" class="pm-item-toggle${expanded ? ' is-expanded' : ''}" data-toggle-item="${esc(key)}" aria-expanded="${expanded}"><span>${expanded ? '收起' : '展开'}</span><b>${rows.length} 个 SKU</b></button></td>`,
         sku: `<td><span class="pm-sku-code">${rows.length} 个规格</span><small>${esc(variantNames || '默认规格')}${rows.length > 2 ? ' …' : ''}</small></td>`,
         category: `<td><span>${esc(first.categoryName || '—')}</span><small>${badge(first.itemStatus === 'NORMAL' ? '在售' : (first.itemStatus || '未知'), first.itemStatus === 'NORMAL' ? 'success' : 'neutral')}</small></td>`,
-        price: `<td class="pm-num"><b>${esc(priceRange(rows, currency))}</b><small class="pm-muted">${rows.length} 个规格价格</small></td>`,
+        price: `<td class="pm-num"><b>${esc(priceRange(rows, currency))}</b><small class="pm-muted">${rows.length} 个规格原价</small></td>`,
         promotionPrice: `<td class="pm-num pm-promotion-price">${discountCell({ ...first, discounts }, shop, 'price')}</td>`,
         discountPeriod: `<td class="pm-discount-period">${discountCell({ ...first, discounts }, shop, 'period')}</td>`,
         stock: `<td class="pm-num">${metric('库存合计', num(stock.total), '同一商品链接下全部 SKU 的库存合计', stock.outOfStock ? 'danger' : '')}${stock.outOfStock ? `<small class="pm-text-danger">${stock.outOfStock} 个缺货 SKU</small>` : '<small class="pm-muted">—</small>'}</td>`,
@@ -380,7 +384,7 @@
           product: '<td class="pm-product-cell"><span class="pm-muted">规格明细</span></td>',
           sku: `<td><span class="pm-sku-code">${esc(row.modelSku || row.itemSku || '—')}</span><small>${esc(row.modelName || '默认规格')}</small></td>`,
           category: '<td></td>',
-          price: `<td class="pm-num"><b>${esc(money(row.currentPrice, currency))}</b>${row.costPrice !== null && row.costPrice !== undefined ? `<small data-tip="SKU 成本，更新于 ${esc(dateTime(row.costUpdatedAt))}">成本 ${esc(money(row.costPrice, currency))}</small>` : '<small class="pm-muted">成本未配置</small>'}</td>`,
+          price: `<td class="pm-num"><b>${esc(money(originalPrice(row), currency))}</b>${row.costPrice !== null && row.costPrice !== undefined ? `<small data-tip="SKU 成本，更新于 ${esc(dateTime(row.costUpdatedAt))}">成本 ${esc(money(row.costPrice, currency))}</small>` : '<small class="pm-muted">成本未配置</small>'}</td>`,
           promotionPrice: `<td class="pm-num pm-promotion-price">${discountCell({ ...row, discounts: skuDiscounts }, shop, 'price')}</td>`,
           discountPeriod: `<td class="pm-discount-period">${discountCell({ ...row, discounts: skuDiscounts }, shop, 'period')}</td>`,
           stock: `<td class="pm-num">${metric('库存', num(row.stock), row.stock === 0 ? 'P0：库存 = 0，需补货或下架' : '平台上报的 SKU 库存', row.stock === 0 ? 'danger' : '')}${row.grossMargin !== null ? `<small class="${row.grossMargin < 0 ? 'pm-text-danger' : 'pm-muted'}" data-tip="毛利率 =（售价 - 成本）/ 售价">毛利 ${esc(pct(row.grossMargin))}</small>` : ''}</td>`,
@@ -564,10 +568,10 @@
   function exportSelected() {
     const rows = Array.from(state.selectedRows.values());
     if (!rows.length) return toast('请先选择至少一个 SKU', 'error');
-    downloadCsv(`商品SKU-${new Date().toISOString().slice(0, 10)}.csv`, ['国家', '店铺', '商品', 'SKU', '规格', '价格', '促销价', '活动起止时间', '币种', '库存', '成本', '销量', '广告花费', 'ROAS', '评分'], rows.map(row => {
+    downloadCsv(`商品SKU-${new Date().toISOString().slice(0, 10)}.csv`, ['国家', '店铺', '商品', 'SKU', '规格', '原价', '促销价', '活动起止时间', '币种', '库存', '成本', '销量', '广告花费', 'ROAS', '评分'], rows.map(row => {
       const discounts = Array.isArray(row.discounts) ? row.discounts : [];
       const timezone = (state.data?.shops || []).find(shop => Number(shop.shopId) === Number(row.shopId))?.timezone;
-      return [row.shopId, row.shopId, row.itemName, row.modelSku || row.itemSku, row.modelName, row.currentPrice,
+      return [row.shopId, row.shopId, row.itemName, row.modelSku || row.itemSku, row.modelName, originalPrice(row),
         discounts.map(item => money(item.promotionPrice, row.currency)).join('；'),
         discounts.map(item => `${campaignDateTime(item.startTime, timezone)} ~ ${campaignDateTime(item.endTime, timezone)}`).join('；'),
         row.currency, row.stock, row.costPrice, row.performance?.orderUnits, row.ads?.expense, row.ads?.roas, row.ratings?.ratingStar];

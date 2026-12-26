@@ -129,6 +129,8 @@ test('商品档案：按状态与关键词筛，并按 SKU 汇总价格与库存
           synced_at: new Date('2026-12-15T10:00:00Z'),
           sku_count: 2, stock_total: 7, out_of_stock_sku_count: 1,
           price_min: 10, price_max: 12,
+          original_price_min: 20, original_price_max: 24,
+          models: [{ modelId: 1, currentPrice: 10, originalPrice: 20, stock: 4 }],
         }],
       };
     },
@@ -141,6 +143,10 @@ test('商品档案：按状态与关键词筛，并按 SKU 汇总价格与库存
   assert.equal(result.rows[0].stockTotal, 7);
   assert.equal(result.rows[0].outOfStockSkuCount, 1);
   assert.equal(result.rows[0].priceMin, 10);
+  assert.equal(result.rows[0].originalPriceMin, 20);
+  assert.equal(result.rows[0].originalPriceMax, 24);
+  assert.equal(result.rows[0].models[0].originalPrice, 20);
+  assert.ok(calls.some(call => call.sql.includes("'originalPrice', mm.original_price")), '商品查询要读取 SKU 原价');
   // ★ 状态与关键词都要进 SQL —— 前端筛了，后端得真的筛。
   const itemQuery = calls.find(call => /FROM shopee_products p/.test(call.sql) && /LIMIT/.test(call.sql));
   assert.ok(itemQuery.sql.includes('upper(p.item_status) = $2'), '状态筛选要进 SQL');
