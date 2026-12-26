@@ -198,7 +198,7 @@
     $('#productsSummary').classList.remove('hidden');
     $('#productsRiskSummary').classList.remove('hidden');
     const cards = [
-      { key: '', label: '商品总数', value: num(summary.itemCount), note: '当前筛选下的商品数', tip: '当前筛选下的商品数；点击卡片清除快捷筛选', tone: '', filter: 'all' },
+      { key: '', label: '缺货率', value: pct(summary.skuCount ? summary.outOfStockSkuCount / summary.skuCount : 0), note: `${num(summary.outOfStockSkuCount)} 缺货 SKU / ${num(summary.skuCount)} SKU`, tip: '缺货 SKU 占全部 SKU 比例；点击卡片清除快捷筛选', tone: summary.outOfStockSkuCount > 0 ? 'danger' : '', filter: 'all' },
       { key: 'normal', label: '在售商品', value: num(summary.normalItemCount), note: '状态为在售的商品', tip: '商品状态为在售；点击卡片筛选在售商品', tone: '', filter: 'normal' },
       { key: 'sku', label: 'SKU 数', value: num(summary.skuCount), note: '规格展开后的 SKU 总数', tip: '按规格展开后的 SKU 总数；点击卡片清除快捷筛选', tone: '', filter: 'all' },
       { key: 'stock', label: '库存合计', value: num(summary.stockTotal), note: '所有 SKU 库存相加', tip: '所有 SKU 库存相加；未上报时不补 0', tone: '', filter: '' },
@@ -264,7 +264,7 @@
     const upcomingCount = history.length - expiredCount;
     const counts = [upcomingCount ? `${upcomingCount} 个未开始` : '', expiredCount ? `${expiredCount} 个已结束` : ''].filter(Boolean).join(' · ');
     const scope = discounts[0]?._discountScope || '';
-    const historyButton = history.length ? `<button type="button" class="pm-discount-history" data-discount-history="${esc(scope)}">查看${counts}活动</button>` : '';
+    const historyButton = history.length ? `<button type="button" class="pm-discount-history" data-discount-history="${esc(scope)}" data-tip="查看历史活动">${history.length} 个历史${counts ? `<i>${esc(counts)}</i>` : ''}</button>` : '';
     return `<div class="pm-discount-list">${entries || '<span class="pm-muted">—</span>'}</div>${historyButton}`;
   }
 
@@ -404,7 +404,7 @@
         price: `<td class="pm-num"><b>${esc(priceRange(rows, currency))}</b><small class="pm-muted">${rows.length} 个规格原价</small></td>`,
         promotionPrice: `<td class="pm-num pm-promotion-price">${discountCell({ ...first, discounts }, shop, 'price')}</td>`,
         discountPeriod: `<td class="pm-discount-period">${discountCell({ ...first, discounts }, shop, 'period')}</td>`,
-        stock: `<td class="pm-num">${metric('库存合计', num(stock.total), '同一商品链接下全部 SKU 的库存合计', stock.outOfStock ? 'danger' : '')}${stock.outOfStock ? `<small class="pm-text-danger">${stock.outOfStock} 个缺货 SKU</small>` : '<small class="pm-muted">—</small>'}</td>`,
+        stock: `<td class="pm-num">${metric('库存合计', num(stock.total), '同一商品链接下全部 SKU 的库存合计', stock.outOfStock ? 'danger' : '')}${stock.outOfStock ? `<small class="pm-text-danger">${stock.outOfStock} 个缺货 SKU</small>` : ''}</td>`,
         sales: `<td>${metric('销量', num(perf.orderUnits), `所选周期 ${day(perf.orderWindowStart)} ~ ${day(perf.orderWindowEnd)}，官方订单全渠道口径，不含取消/未付款`)}${metric('销售额', money(perf.orderSales, currency), '所选周期官方订单明细销售额')}${metric('浏览', num(perf.officialViews ?? perf.pageViews), '优先官方累计浏览量；卖家中心导入数据为周期口径')}</td>`,
         ads: `<td>${metric('花费', money(ads.expense, currency), '所选周期商品级广告花费')}${metric('GMV', money(ads.broadGmv, currency), '广告宽口径 GMV（直接 + 间接）')}${metric('ROAS', fixed(ads.roas), `ROAS = 广告 GMV / 花费；P1 阈值 < ${state.thresholds.lowRoas}`, lowRoas ? 'danger' : '')}</td>`,
         rating: `<td>${metric('评分', rating.ratingStar ? fixed(rating.ratingStar) : '—', `官方商品评分；P1 阈值 < ${state.thresholds.lowRating}`, lowRating ? 'warning' : '')}${metric('评价', num(rating.ratingCount), '官方评价总数')}</td>`,
@@ -564,7 +564,7 @@
     $('#productsDiscountPrev').disabled = state.discountPage <= 1;
     $('#productsDiscountNext').disabled = state.discountPage >= totalPages;
     $('#productsDiscountJump').max = totalPages;
-    const jump = $('#productsDiscountJump'); if (jump && !jump.value) jump.placeholder = `1–${totalPages}`;
+    const jump = $('#productsDiscountJump'); if (jump) jump.placeholder = `1–${totalPages} 页`;
   }
 
   function renderColumnMenu() {
