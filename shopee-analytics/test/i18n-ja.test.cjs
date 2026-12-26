@@ -203,5 +203,7 @@ assert.ok(/versionedDictUrl\('\/i18n-pt-es-v1\.js'\)/.test(engine), 'pt/es 词�
 const appSrc = read('web/app.js');
 assert.ok(appSrc.includes('versionedScriptSrc') && appSrc.includes("app-script-revision"), 'app.js 懒加载脚本要带资源版本号');
 assert.ok(/refreshDicts\(\)[\s\S]*?CORE_CACHE\.clear\(\)/.test(engine), '词典加载完成后要清空翻译缓存，避免词典到位前缓存的未翻译结果永久命中');
+assert.ok(engine.includes('if (translated === current && CJK_RE.test(current))'), '文本节点要支持「旧中文→新中文」归一化后继续翻到目标语言');
+assert.ok(engine.includes('if (translated === value && CJK_RE.test(value))'), '属性节点要支持「旧中文→新中文」归一化后继续翻到目标语言');
 
 console.log('Japanese (ja) translation contract: ok');

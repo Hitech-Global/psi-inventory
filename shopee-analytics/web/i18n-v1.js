@@ -1801,7 +1801,13 @@
       const original = originalText.get(node);
       const current = node.nodeValue || '';
       if (renderedByAnyLocale(original, current)) {
-        const translated = translatedRaw(original);
+        let translated = translatedRaw(original);
+        // 业务改过中文文案时，词典里会留「旧中文 → 新中文」的归一化词条；
+        // 一次翻译只走到新中文就停住，须在非中文语言下继续翻到目标语言，
+        // 否则弹窗里会永久停在「半中半日」的状态。
+        if (translated === current && CJK_RE.test(current)) {
+          translated = translatedRaw(current);
+        }
         if (translated !== current) node.nodeValue = translated;
         return;
       }
@@ -1835,7 +1841,8 @@
       if (saved?.has(attr)) {
         const previous = saved.get(attr);
         if (renderedByAnyLocale(previous, value)) {
-          const translated = translatedRaw(previous);
+          let translated = translatedRaw(previous);
+          if (translated === value && CJK_RE.test(value)) translated = translatedRaw(value);
           if (translated !== value) element.setAttribute(attr, translated);
           continue;
         }
