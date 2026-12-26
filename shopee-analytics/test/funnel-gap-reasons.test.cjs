@@ -86,11 +86,26 @@ test('接口已接入但各指标为空时，按原因给出四类缺口', () =>
   assert.equal(byKind.shop_not_reported?.source?.includes('店铺健康'), true);
   assert.match(byKind.shop_not_reported.action, /【该店平台未返回】/);
   assert.match(byKind.shop_not_reported.action, /其他店铺同一接口有值/);
+  assert.match(byKind.shop_not_reported.action, /卖家中心同样显示「-」，不是授权或同步问题/);
   assert.match(byKind.shop_not_reported.action, /历史无法回溯/);
+  assert.match(byKind.shop_not_reported.action, /近 30 天聊天满意度评价/);
+  assert.match(byKind.shop_not_reported.action, /分母为 0/);
 
   assert.equal(byKind.genuine_zero?.source?.includes('退货数据'), true);
   assert.match(byKind.genuine_zero.action, /【已同步 · 真实零退货】/);
   assert.match(byKind.genuine_zero.action, /返回 0 条退货记录/);
+});
+
+test('客服满意率以外的平台未返回指标不套用 CSAT 评价样本说明', () => {
+  const rows = buildFunnelRows(
+    [{ eventDate: '2026-12-19' }],
+    { shopReport: true, returns: true, shopHealth: true, affiliate: true, livestream: true, orderAmounts: true },
+  ).rows;
+  const health = rows.filter(row => row.key === 'returnRefundRate' || row.key === 'cancellationRate');
+  const [entry] = missingSources(health, { returnsBackfilled: true, shopHealth: true });
+  assert.equal(entry.kind, 'shop_not_reported');
+  assert.match(entry.action, /卖家中心同样显示「-」/);
+  assert.ok(!entry.action.includes('近 30 天聊天满意度评价'));
 });
 
 test('退货未回填覆盖区间时仍按尚未就绪提示，不误报为零退货', () => {

@@ -379,13 +379,20 @@ const GAP_KIND_ACTIONS = Object.freeze({
   platform_unavailable: '【平台不提供】AMS Free Sample 与 AMS Content Viewers 这两项平台根本没有对应口径：'
     + 'AMS 只给内容播放量（Content Views）与商品点击，不给观看人数，也没有免费样品数。'
     + '联盟营销接口已接入并每天同步，这两行会一直显示「—」，不是同步没跑到。',
-  shop_not_reported: '【该店平台未返回】ERP 店铺表现接口已接入并每天同步（店铺评分等指标已正常展示），'
-    + '但这家店在接口返回的 metric_list 里这几项的 current_period 为 null（其他店铺同一接口有值）；'
+  shop_not_reported: '【该店平台未返回】ERP 店铺表现接口已接入并每天同步（店铺评分、响应率等指标已正常展示），'
+    + '但这家店在接口返回的 metric_list 里这几项的 current_period 为 null（其他店铺同一接口有值），'
+    + '卖家中心同样显示「-」，不是授权或同步问题；'
     + '该端点只给「当期 / 上期」滚动读数、不接日期参数、不保存历史，历史无法回溯，系统补不回。',
   genuine_zero: '【已同步 · 真实零退货】ERP 退货接口已接入，且已回填覆盖当前日期区间，'
     + '平台返回 0 条退货记录。页面保留「—」而不是写 0，以免与「尚未同步」混淆；'
     + '这家店在当前区间确实没有退货。',
 });
+
+/** 客服满意率为 null 时补充平台计算口径，说明为什么这家店没有数。 */
+const CSAT_MISSING_NOTE = '★ 客服满意率（CSAT）按 Shopee 口径为近 30 天聊天满意度评价中「Good」的占比'
+  + '（Good ÷ Good/Average/Bad 评价总数），每天刷新；'
+  + '这家店近 30 天没有买家给出的有效聊天评价样本、分母为 0，平台无法计算，因此返回 null'
+  + '（只与 FAQ / AI 助手互动也不会产生满意度评分）。';
 
 function toNumber(value) {
   if (value === null || value === undefined || value === '') return null;
@@ -582,12 +589,16 @@ function missingSources(rows = [], sources = {}) {
     // 未单独分类的指标（not_ready）不淹没已经查明的平台/店铺原因。
     const specific = [...kinds].filter(item => item !== 'not_ready');
     const kind = specific.length === 1 ? specific[0] : 'not_ready';
+    const baseAction = GAP_KIND_ACTIONS[kind] || SOURCE_ACTIONS[source] || null;
+    const action = kind === 'shop_not_reported' && emptyRows.some(row => row.key === 'csatRate')
+      ? `${baseAction || ''}${CSAT_MISSING_NOTE}`
+      : baseAction;
     return {
       source,
       metrics: emptyRows.map(row => row.label),
       kind,
       kindLabel: GAP_KIND_LABELS[kind] || GAP_KIND_LABELS.not_ready,
-      action: GAP_KIND_ACTIONS[kind] || SOURCE_ACTIONS[source] || null,
+      action,
     };
   });
 }
