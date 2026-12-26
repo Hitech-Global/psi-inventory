@@ -1210,6 +1210,24 @@ function computeWacCostFacts(logisticsBatchId) {
   }
 
   // Load the immutable WAC snapshot for this batch when opening an already-confirmed batch.
+  // A missing inventory row is expected on first receipt. Preserve the
+  // integrity blocker when this warehouse already has confirmed cost history.
+  const priorCostSkus = new Set();
+  const absentCodes = skuCodes.filter(code => !inventoryRowsBySku.has(code));
+  if (absentCodes.length) {
+    const prior = _q(
+      `SELECT DISTINCT sku_code, country, warehouse FROM wac_history
+       WHERE confirmation_status = 'confirmed' AND sku_code IN (${absentCodes.map(() => '?').join(',')})`,
+      absentCodes
+    ).rows;
+    for (const row of prior) {
+      if (countryAliasKey(row.country) === countryAliasKey(country2) &&
+          String(row.warehouse || '').trim().toLowerCase() === String(warehouse || '').trim().toLowerCase()) {
+        priorCostSkus.add(row.sku_code);
+      }
+    }
+  }
+
   // Historical original_qty/original_avg_cost must come from wac_history, not the now-updated inventory row.
   const wacHistoryRows = _q(
     `SELECT sku_code, original_qty, original_avg_cost, original_inventory_value, new_avg_cost,
@@ -1266,15 +1284,14 @@ function computeWacCostFacts(logisticsBatchId) {
         String(warehouse || '').trim().replace(/\\s+/g, ' ').toLowerCase()
     );
 
-    // C. WAC_INVENTORY_ROW_MISSING: SKU has no inventory rows at all — Confirm cannot create rows
-    if (allInvRows.length === 0) {
+    if (allInvRows.length === 0 && priorCostSkus.has(skuCode)) {
       blockers.push({ code: 'WAC_INVENTORY_ROW_MISSING', message: `SKU ${skuCode} 在库存中无任何记录，Confirm 无法创建库存行`, detail: { sku_code: skuCode, country: country2, warehouse } });
     }
 
     // A SKU can legitimately exist in other countries/warehouses. Keep this as a
     // conditional warning: confirmation is safe only when opening stock at this
     // target context is explicitly zero; foreign-context WAC must never be reused.
-    if (allInvRows.length > 0 && !matchingInv) {
+    if (!matchingInv && !priorCostSkus.has(skuCode)) {
       warnings.push({ code: 'WAC_INVENTORY_CONTEXT_MISMATCH', message: `SKU ${skuCode} 在目标国家/仓库(${country2}/${warehouse})没有库存成本记录；原库存必须明确为0才能确认`, detail: { sku_code: skuCode, expected_country: country2, expected_warehouse: warehouse, actual_contexts: allInvRows.map(r => `${r.country}/${r.warehouse}`) } });
     }
 
