@@ -35,18 +35,28 @@ function makeEl() {
 }
 
 // 模拟 document.head.appendChild 的按需加载：根据 src 同步执行对应词典并触发 onload。
-function makeSandbox() {
+// truncateOnce=true 时模拟 CDN/隧道把首次词典响应截断（onload 仍触发，但全局对象未赋值）。
+function makeSandbox(options) {
+  const truncateOnce = !!(options && options.truncateOnce);
   const scripts = { '/i18n-langs-v1.js': langs, '/i18n-pt-es-v1.js': ptes };
   const loaded = [];
+  const truncated = [];
   const document = {
     nodeType: 9, title: '电商运营系统', readyState: 'loading',
     documentElement: makeEl(), body: makeEl(),
     head: {
       appendChild(s) {
         loaded.push(s.src);
-        const code = scripts[s.src];
-        if (!code) return;
-        vm.runInNewContext(code, sandbox, { filename: s.src });
+        const base = s.src.split('?')[0];
+        const code = scripts[base];
+        if (!code) { if (s.onload) s.onload(); return; }
+        // 首次（无 _dict_retry）故意只触发 onload，不执行词典代码，模拟截断脚本。
+        if (truncateOnce && base === '/i18n-langs-v1.js' && !s.src.includes('_dict_retry=') && truncated.length === 0) {
+          truncated.push(s.src);
+          if (s.onload) s.onload();
+          return;
+        }
+        vm.runInNewContext(code, sandbox, { filename: base });
         if (s.onload) s.onload();
       },
     },
@@ -56,6 +66,7 @@ function makeSandbox() {
     createTreeWalker() { return { nextNode() { return false; } }; },
   };
   const storage = new Map();
+  const session = new Map();
   const events = [];
   const sandbox = {
     Node: { TEXT_NODE: 3, ELEMENT_NODE: 1, DOCUMENT_NODE: 9 },
@@ -65,6 +76,10 @@ function makeSandbox() {
       getItem(k) { return storage.has(k) ? storage.get(k) : null; },
       setItem(k, v) { storage.set(k, String(v)); },
     },
+    sessionStorage: {
+      getItem(k) { return session.has(k) ? session.get(k) : null; },
+      setItem(k, v) { session.set(k, String(v)); },
+    },
     navigator: { language: 'zh-CN' },
     MutationObserver: function () { this.observe = () => {}; },
     CustomEvent: function (t, i) { this.type = t; this.detail = i && i.detail; },
@@ -73,7 +88,7 @@ function makeSandbox() {
   };
   sandbox.window = sandbox;
   sandbox.dispatchEvent = e => events.push(e);
-  return { sandbox, loaded };
+  return { sandbox, loaded, truncated, session };
 }
 
 const tick = () => new Promise(r => setTimeout(r, 0));
@@ -124,7 +139,22 @@ async function testPtEsLazyLoad() {
   assert.strictEqual(api.translate('重置', 'pt'), 'Redefinir', 'pt 词典应生效');
 }
 
+// ── 5. 词典响应被 CDN/隧道截断时自动换 URL 重试恢复 ──────────────
+async function testTruncatedDictRecovery() {
+  const { sandbox, loaded, truncated, session } = makeSandbox({ truncateOnce: true });
+  vm.runInNewContext(i18n, sandbox, { filename: 'web/i18n-v1.js' });
+  const api = sandbox.window.ShopeeI18n;
+  api.setLocale('ja');
+  await tick(); await tick(); await tick();
+  assert.strictEqual(truncated.length, 1, '应模拟到一次截断响应');
+  assert.ok(loaded.some(u => u.includes('_dict_retry=')), '截断后应换带随机参数的 URL 重试');
+  assert.strictEqual(api.translate('授权与店铺', 'ja'), '認可と店舗', '自动恢复后日文词典应生效');
+  assert.strictEqual(api.translate('数据概览', 'ja'), 'データ概要', '自动恢复后日文词典应生效');
+  assert.ok([...session.values()].some(v => v.includes('/i18n-langs-v1.js')), '验证通过的 URL 应记入会话缓存');
+}
+
 testEnglishLazyLoad()
   .then(testPtEsLazyLoad)
+  .then(testTruncatedDictRecovery)
   .then(() => console.log('i18n lazy-load contract: ok'))
   .catch(err => { console.error(err); process.exit(1); });

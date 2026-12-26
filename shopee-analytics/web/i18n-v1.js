@@ -37,10 +37,47 @@
       return meta && meta.getAttribute ? String(meta.getAttribute('content') || '') : '';
     } catch (error) { return ''; }
   }
+  // 词典脚本完整性自愈：CDN / 隧道偶尔会把 2~3MB 的词典响应截断后正常结束，
+  // <script> 的 onload 照常触发，但脚本末尾的 window.ShopeeI18nLangs / PtEs 并未赋值，
+  // 于是整套日文/东盟/葡西词典静默失效（界面残留大量中英文）。
+  // 这里在加载后校验全局对象是否就绪，未就绪就换带随机参数的 URL 绕过坏缓存重试，
+  // 并把验证通过的 URL 记入 sessionStorage，避免同一会话反复踩同一个坏响应。
+  const DICT_URL_CACHE_KEY = 'shopee-i18n-dict-urls-v1';
+  function verifiedDictUrl(src) {
+    const revision = assetRevision();
+    try {
+      const raw = sessionStorage.getItem(DICT_URL_CACHE_KEY + ':' + revision);
+      if (!raw) return null;
+      const map = JSON.parse(raw);
+      const url = map && map[src];
+      if (typeof url !== 'string' || url.indexOf(src) !== 0) return null;
+      if (revision && url.indexOf('v=' + encodeURIComponent(revision)) === -1) return null;
+      return url;
+    } catch (error) { return null; }
+  }
+  function rememberDictUrl(src, url) {
+    const revision = assetRevision();
+    try {
+      const key = DICT_URL_CACHE_KEY + ':' + revision;
+      let map = {};
+      try { map = JSON.parse(sessionStorage.getItem(key) || '{}') || {}; } catch (error) { map = {}; }
+      map[src] = url;
+      sessionStorage.setItem(key, JSON.stringify(map));
+    } catch (error) {}
+  }
   function versionedDictUrl(src) {
+    const verified = verifiedDictUrl(src);
+    if (verified) return verified;
     const revision = assetRevision();
     if (!revision) return src;
     return src + (src.includes('?') ? '&' : '?') + 'v=' + encodeURIComponent(revision);
+  }
+  function dictReady(src) {
+    if (src.indexOf('/i18n-langs-v1.js') !== -1) {
+      return !!(window.ShopeeI18nLangs && window.ShopeeI18nLangs.DICTS && window.ShopeeI18nLangs.DICTS.ja);
+    }
+    if (src.indexOf('/i18n-pt-es-v1.js') !== -1) return !!window.ShopeeI18nPtEs;
+    return true;
   }
 
   // 懒加载词典：动态插入 <script> 并在 onload 后继续。只在语言切换/首次非中文加载时触发，
@@ -66,12 +103,29 @@
         settled = true;
         resolve();
       };
-      const load = (src) => {
+      const load = (src, attempt) => {
+        attempt = attempt || 0;
         pending += 1;
         const s = document.createElement('script');
         s.src = src;
-        s.onload = () => { pending -= 1; if (pending <= 0) finish(); };
-        s.onerror = () => { pending -= 1; if (pending <= 0) finish(); };
+        const done = (ok) => {
+          const base = src.split('?')[0];
+          const ready = ok && dictReady(base);
+          // 先登记重试脚本（pending +1），再回收当前脚本（pending -1），
+          // 避免重试间隙 pending 归零导致软兜底提前 resolve。
+          if (ready) {
+            rememberDictUrl(base, src);
+          } else if (ok && attempt < 3) {
+            if (s.parentNode && s.parentNode.removeChild) s.parentNode.removeChild(s);
+            const sep = src.includes('?') ? '&' : '?';
+            const nonce = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+            load(src + sep + '_dict_retry=' + nonce, attempt + 1);
+          }
+          pending -= 1;
+          if (pending <= 0) finish();
+        };
+        s.onload = () => done(true);
+        s.onerror = () => done(false);
         document.head.appendChild(s);
       };
       if (needLangs) load(versionedDictUrl('/i18n-langs-v1.js'));
@@ -96,8 +150,9 @@
     if (DICT_LOADING[key]) return DICT_LOADING[key];
     const p = loadDictScripts(needLangs, needPtEs).then(() => {
       DICT_LOADING[key] = null;
-      if (needLangs) DICT_LOADED.langs = true;
-      if (needPtEs) DICT_LOADED.ptEs = true;
+      // 词典脚本被截断时不能标记「已加载」，否则后续切语言不会再次尝试恢复。
+      if (needLangs && window.ShopeeI18nLangs) DICT_LOADED.langs = true;
+      if (needPtEs && window.ShopeeI18nPtEs) DICT_LOADED.ptEs = true;
     });
     DICT_LOADING[key] = p;
     return p;
