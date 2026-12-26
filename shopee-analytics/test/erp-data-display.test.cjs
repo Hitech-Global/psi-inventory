@@ -214,7 +214,11 @@ test('ERP 折扣活动合并为可横向滚动的完整规格表格', () => {
   assert.match(app, /erpDiscountMergedRowHtml\(group\.discount, item, ctx, groupIndex\)/, '活动与规格应合并为同一行');
   assert.match(app, /明细加载失败，请刷新重试/, '加载失败需要明确提示');
   assert.doesNotMatch(app, /function erpToggleDiscountInline\(/, '不应再保留行内展开逻辑');
-  assert.match(css, /\.erp-discounts-table\{min-width:2360px;table-layout:fixed\}/, '合并表需要固定列宽与横向滚动空间');
-  assert.match(css, /#erpDiscountsPanel \.apps-table-wrap\{[^}]*overflow-x:auto/, '折扣表容器应允许左右滚动');
+  assert.match(css, /\.erp-discounts-table\{min-width:2240px;table-layout:fixed/, '合并表需要固定列宽与横向滚动空间');
+  assert.match(css, /#erpDiscountsPanel \.apps-table-wrap\{[^}]*overflow:auto/, '折扣表容器应允许左右滚动');
   assert.match(css, /\.erp-discounts-table tbody td\.num\{[^}]*white-space:nowrap/, '价格与库存数字不应折行');
+  assert.match(css, /\.erp-discounts-table tbody td\{[^}]*text-align:left!important/, '文字列应左对齐');
+  assert.match(css, /\.erp-discounts-table tbody td\.num\{[^}]*text-align:right!important/, '数字列应右对齐');
+  assert.match(css, /#view-erp \.apps-head\{[^}]*padding:12px 14px 10px/, '折扣页标题区应紧凑');
+  assert.match(css, /#view-erp \.erp-tab\.active\{[^}]*background:#fff/, '页签应使用轻量分段控件风格');
 });
