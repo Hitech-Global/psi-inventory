@@ -267,6 +267,26 @@
     return `<div class="pm-discount-list">${entries || '<span class="pm-muted">—</span>'}</div>${historyButton}`;
   }
 
+  function openShopDetail(shopId, type) {
+    const shop = (state.data?.shops || []).find(s => Number(s.shopId) === Number(shopId));
+    const shopLabel = shop ? (shop.displayName || shopId) : shopId;
+    const typeLabel = type === 'out_of_stock' ? '缺货' : type === 'stagnant' ? '滞销' : type === 'high' ? 'P0 风险' : '明细';
+    const allRisks = state.data?.risks || [];
+    const rows = allRisks.filter(risk => Number(risk.shopId) === Number(shopId) && (
+      type === 'out_of_stock' ? risk.code === 'OUT_OF_STOCK'
+      : type === 'stagnant' ? risk.code === 'STAGNANT'
+      : type === 'high' ? risk.severity === 'P0'
+      : true
+    ));
+    $('#productsShopDetailTitle').textContent = `${shopLabel} · ${typeLabel}`;
+    $('#productsShopDetailSub').textContent = `共 ${rows.length} 条明细；点击商品名可打开商品详情。`;
+    $('#productsShopDetailBody').innerHTML = rows.map(risk => {
+      const sku = risk.modelSku || risk.modelId || '默认';
+      return `<tr><td>${severityBadge(risk.severity)}</td><td><button type="button" class="pm-product-link" data-product-detail="${risk.shopId}:${risk.itemId}">${esc(risk.itemName || risk.itemId)}</button><small>SKU ${esc(sku)}</small></td><td><b>${esc(risk.riskLabel)}</b><small>${esc(risk.code)}</small></td><td>${esc(risk.fact || '—')}</td><td class="pm-muted">${esc(risk.action || '—')}</td></tr>`;
+    }).join('') || '<tr><td class="empty" colspan="5">该分类下暂无明细。</td></tr>';
+    $('#productsShopDetailModal').classList.remove('hidden');
+  }
+
   function openDiscountHistory(scope) {
     const history = state.discountHistories.get(scope);
     if (!history) return;
@@ -408,19 +428,19 @@
   function renderShops(data) {
     const rows = data.shops || [];
     $('#productsShopMeta').textContent = `${rows.length} 家店铺`;
-    $('#productsShopHead').innerHTML = '<tr><th>国家 / 店铺</th><th class="pm-num">商品</th><th class="pm-num">在售</th><th class="pm-num">SKU</th><th class="pm-num">库存</th><th class="pm-num">缺货</th><th>广告汇总（所选周期）</th><th>风险摘要</th><th>同步状态</th></tr>';
+    $('#productsShopHead').innerHTML = '<tr><th>国家</th><th>店铺</th><th class="pm-num">商品</th><th class="pm-num">在售</th><th class="pm-num">SKU</th><th class="pm-num">库存</th><th class="pm-num">缺货</th><th>广告汇总（所选周期）</th><th>风险摘要</th><th>同步状态</th></tr>';
     $('#productsShopBody').innerHTML = rows.map(shop => {
       const summary = shop.summary || {};
       const ads = summary.ads || {};
       const sync = shop.syncStatus === 'auth_invalid' ? badge('授权失效', 'danger') : shop.syncStatus === 'delayed' ? badge('同步延迟', 'warning') : badge('正常', 'success');
       const oosCount = Number(summary.outOfStockSkuCount) || 0;
       const oosCell = oosCount > 0
-        ? `<button type="button" class="pm-shop-oos pm-text-danger" data-shop-oos="${shop.shopId}" data-tip="点击查看该店铺缺货 SKU 明细">${num(oosCount)}</button>`
+        ? `<button type="button" class="pm-shop-oos pm-text-danger" data-shop-detail="${shop.shopId}:out_of_stock" data-tip="点击弹窗查看该店铺缺货 SKU 明细">${num(oosCount)}</button>`
         : `<span class="pm-muted">0</span>`;
-      const riskCell = `<div class="pm-tag-group">${Number(shop.risks.outOfStock) ? `<button type="button" class="pm-badge pm-badge--danger pm-badge--link" data-shop-risk="${shop.shopId}:out_of_stock" data-tip="点击查看缺货 SKU">缺货 ${shop.risks.outOfStock}</button>` : ''}${Number(shop.risks.stagnant) ? `<button type="button" class="pm-badge pm-badge--warning pm-badge--link" data-shop-risk="${shop.shopId}:stagnant" data-tip="点击查看滞销商品">滞销 ${shop.risks.stagnant}</button>` : ''}${Number(shop.risks.high) ? `<button type="button" class="pm-badge pm-badge--danger pm-badge--link" data-shop-risk="${shop.shopId}:high" data-tip="点击查看 P0 风险">P0 ${shop.risks.high}</button>` : ''}${!Number(shop.risks.total) ? badge('无明显风险', 'success') : ''}</div>`;
+      const riskCell = `<div class="pm-tag-group">${Number(shop.risks.outOfStock) ? `<button type="button" class="pm-badge pm-badge--danger pm-badge--link" data-shop-detail="${shop.shopId}:out_of_stock" data-tip="点击弹窗查看缺货 SKU">缺货 ${shop.risks.outOfStock}</button>` : ''}${Number(shop.risks.stagnant) ? `<button type="button" class="pm-badge pm-badge--warning pm-badge--link" data-shop-detail="${shop.shopId}:stagnant" data-tip="点击弹窗查看滞销商品">滞销 ${shop.risks.stagnant}</button>` : ''}${Number(shop.risks.high) ? `<button type="button" class="pm-badge pm-badge--danger pm-badge--link" data-shop-detail="${shop.shopId}:high" data-tip="点击弹窗查看 P0 风险">P0 ${shop.risks.high}</button>` : ''}${!Number(shop.risks.total) ? badge('无明显风险', 'success') : ''}</div>`;
       const syncCell = `<span class="pm-sync">${sync}<i>${esc(day(summary.lastSyncedAt))}</i></span>`;
-      return `<tr class="pm-shop-row" data-shop-drill="${shop.shopId}" tabindex="0"><td><b>${esc(shop.displayName || shop.shopId)}</b><small>${esc(shop.countryName || shop.countryCode || '—')} · ${esc(shop.brandName || '—')}</small></td><td class="pm-num">${num(summary.itemCount)}</td><td class="pm-num">${num(summary.normalItemCount)}</td><td class="pm-num">${num(summary.skuCount)}</td><td class="pm-num">${num(summary.stockTotal)}</td><td class="pm-num">${oosCell}</td><td>${metric('花费', money(ads.expense, shop.currency), '所选周期店铺商品广告汇总')}${metric('GMV', money(ads.broadGmv, shop.currency), '广告宽口径 GMV')}${metric('ROAS', fixed(ads.broadRoas), '广告 GMV / 花费')}</td><td>${riskCell}</td><td>${syncCell}</td></tr>`;
-    }).join('') || '<tr><td class="empty" colspan="9">当前筛选下没有店铺。</td></tr>';
+      return `<tr class="pm-shop-row" data-shop-drill="${shop.shopId}" tabindex="0"><td>${esc(shop.countryName || shop.countryCode || '—')}</td><td><b>${esc(shop.displayName || shop.shopId)}</b>${shop.brandName ? `<small>${esc(shop.brandName)}</small>` : ''}</td><td class="pm-num">${num(summary.itemCount)}</td><td class="pm-num">${num(summary.normalItemCount)}</td><td class="pm-num">${num(summary.skuCount)}</td><td class="pm-num">${num(summary.stockTotal)}</td><td class="pm-num">${oosCell}</td><td>${metric('花费', money(ads.expense, shop.currency), '所选周期店铺商品广告汇总')}${metric('GMV', money(ads.broadGmv, shop.currency), '广告宽口径 GMV')}${metric('ROAS', fixed(ads.broadRoas), '广告 GMV / 花费')}</td><td>${riskCell}</td><td>${syncCell}</td></tr>`;
+    }).join('') || '<tr><td class="empty" colspan="10">当前筛选下没有店铺。</td></tr>';
   }
 
   function renderRisks(data) {
@@ -734,8 +754,7 @@
       const toggle = event.target.closest('[data-toggle-item]'); if (toggle) { const key = toggle.dataset.toggleItem; state.expandedItems.has(key) ? state.expandedItems.delete(key) : state.expandedItems.add(key); if (state.data) renderGroupedItems(state.data); return; }
       const detail = event.target.closest('[data-product-detail]'); if (detail) { const [shopId, itemId] = detail.dataset.productDetail.split(':'); return openDetail(shopId, itemId); }
       const discountHistory = event.target.closest('[data-discount-history]'); if (discountHistory) return openDiscountHistory(discountHistory.dataset.discountHistory);
-      const shopOos = event.target.closest('[data-shop-oos]'); if (shopOos) { const sel = $('#shopSelect'); if (sel) sel.value = shopOos.dataset.shopOos; state.quick = 'out_of_stock'; state.page = 1; syncQuickButtons(); switchTab('items'); load().catch(() => {}); return; }
-      const shopRisk = event.target.closest('[data-shop-risk]'); if (shopRisk) { const [sid, rtype] = shopRisk.dataset.shopRisk.split(':'); const sel = $('#shopSelect'); if (sel) sel.value = sid; state.quick = ''; state.riskTypeFilter = rtype === 'high' ? '' : (rtype === 'stagnant' ? 'STAGNANT' : (rtype === 'out_of_stock' ? 'OUT_OF_STOCK' : '')); state.riskPage = 1; syncQuickButtons(); switchTab('risks'); if (state.data) renderRisks(state.data); return; }
+      const shopDetail = event.target.closest('[data-shop-detail]'); if (shopDetail) { const [sid, rtype] = shopDetail.dataset.shopDetail.split(':'); return openShopDetail(sid, rtype); }
       const shop = event.target.closest('[data-shop-drill]'); if (shop) return drillDown(shop.dataset.shopDrill);
       const follow = event.target.closest('[data-follow-risk]'); if (follow) { const key = follow.dataset.followRisk; state.followed.has(key) ? state.followed.delete(key) : state.followed.add(key); persist(); if (state.data) renderRisks(state.data); return; }
       const jump = event.target.closest('[data-jump-product]'); if (jump) { const [shopId, itemId] = jump.dataset.jumpProduct.split(':'); const select = $('#shopSelect'); if (select) select.value = shopId; state.page = 1; switchTab('items'); load().then(() => openDetail(shopId, itemId)).catch(() => {}); return; }

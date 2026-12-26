@@ -6245,32 +6245,35 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
 #view-products .pm-discount-table td.pm-num small{white-space:normal;line-height:1.4}
 
 /* ── 产品管理 · 按店铺看表：布局优化 ──────────────────────────────
-   固定布局+显式列宽，数字列与短内容列居中，店铺名列左对齐（长文本），
-   广告汇总三组 metric 横向一行紧凑排列，同步状态合并一行，减小行高留白。 */
-#view-products .pm-shop-table{table-layout:fixed;min-width:1460px}
-/* 9 列：国家/店铺、商品、在售、SKU、库存、缺货、广告汇总、风险摘要、同步状态 */
-#view-products .pm-shop-table th:nth-child(1){width:200px}
-#view-products .pm-shop-table th:nth-child(2),
+   固定布局+显式列宽，国家/店铺拆成两列，数字列与短内容列居中，
+   店铺名列左对齐（长文本），广告汇总三组 metric 横向一行紧凑排列，
+   同步状态合并一行，减小行高留白。 */
+#view-products .pm-shop-table{table-layout:fixed;min-width:1480px}
+/* 10 列：国家、店铺、商品、在售、SKU、库存、缺货、广告汇总、风险摘要、同步状态 */
+#view-products .pm-shop-table th:nth-child(1){width:90px}
+#view-products .pm-shop-table th:nth-child(2){width:170px}
 #view-products .pm-shop-table th:nth-child(3),
 #view-products .pm-shop-table th:nth-child(4),
-#view-products .pm-shop-table th:nth-child(5){width:90px}
+#view-products .pm-shop-table th:nth-child(5),
 #view-products .pm-shop-table th:nth-child(6){width:80px}
-#view-products .pm-shop-table th:nth-child(7){width:320px}
-#view-products .pm-shop-table th:nth-child(8){width:190px}
-#view-products .pm-shop-table th:nth-child(9){width:130px}
+#view-products .pm-shop-table th:nth-child(7){width:70px}
+#view-products .pm-shop-table th:nth-child(8){width:320px}
+#view-products .pm-shop-table th:nth-child(9){width:180px}
+#view-products .pm-shop-table th:nth-child(10){width:130px}
 /* 数字列（商品/在售/SKU/库存/缺货）表头与单元格统一居中 */
 #view-products .pm-shop-table thead th.pm-num,
 #view-products .pm-shop-table tbody td.pm-num{text-align:center!important}
-/* 店铺名列：左对齐（长文本可读），名称不竖排居中 */
-#view-products .pm-shop-table tbody td:first-child{text-align:left!important;white-space:normal}
-#view-products .pm-shop-table tbody td:first-child b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 国家列、店铺列：左对齐（文本可读） */
+#view-products .pm-shop-table tbody td:nth-child(1),
+#view-products .pm-shop-table tbody td:nth-child(2){text-align:left!important;white-space:normal}
+#view-products .pm-shop-table tbody td:nth-child(2) b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* 广告汇总列：花费/GMV/ROAS 横向一行、紧凑排列，去掉多余间距 */
-#view-products .pm-shop-table td:nth-child(7){white-space:nowrap}
-#view-products .pm-shop-table td:nth-child(7) .pm-metric{display:inline-flex;align-items:baseline;margin-right:12px;gap:3px;white-space:nowrap}
-#view-products .pm-shop-table td:nth-child(7) .pm-metric:last-child{margin-right:0}
+#view-products .pm-shop-table td:nth-child(8){white-space:nowrap}
+#view-products .pm-shop-table td:nth-child(8) .pm-metric{display:inline-flex;align-items:baseline;margin-right:12px;gap:3px;white-space:nowrap}
+#view-products .pm-shop-table td:nth-child(8) .pm-metric:last-child{margin-right:0}
 /* 风险摘要、同步状态：居中，徽章与状态紧凑 */
-#view-products .pm-shop-table td:nth-child(8),
-#view-products .pm-shop-table td:nth-child(9){text-align:center!important;white-space:nowrap}
+#view-products .pm-shop-table td:nth-child(9),
+#view-products .pm-shop-table td:nth-child(10){text-align:center!important;white-space:nowrap}
 #view-products .pm-shop-table .pm-tag-group{justify-content:center;gap:3px}
 /* 同步状态：状态标签 + 日期合并为一行，日期内联紧凑 */
 #view-products .pm-shop-table .pm-sync{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
@@ -6285,3 +6288,12 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
 /* 紧凑：减小表头与单元格竖向留白 */
 #view-products .pm-shop-table thead th{padding:6px 9px}
 #view-products .pm-shop-table tbody td{padding:5px 9px}
+/* 店铺明细弹窗表格 */
+#view-products .pm-shop-detail-table{min-width:760px}
+#view-products .pm-shop-detail-table th:nth-child(1){width:60px}
+#view-products .pm-shop-detail-table th:nth-child(2){width:220px}
+#view-products .pm-shop-detail-table th:nth-child(3){width:150px}
+#view-products .pm-shop-detail-table th:nth-child(4){width:auto}
+#view-products .pm-shop-detail-table th:nth-child(5){width:180px}
+#view-products .pm-shop-detail-table td:nth-child(4),
+#view-products .pm-shop-detail-table td:nth-child(5){white-space:normal;word-break:break-word}
