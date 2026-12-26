@@ -180,18 +180,6 @@
     });
   }
 
-  function ensureZoomOverlay() {
-    if ($('#pmImageZoomOverlay')) return;
-    const overlay = document.createElement('div');
-    overlay.id = 'pmImageZoomOverlay'; overlay.className = 'pm-image-zoom-overlay hidden';
-    overlay.setAttribute('role', 'dialog'); overlay.setAttribute('aria-label', '图片放大预览');
-    overlay.innerHTML = '<button type="button" class="pm-image-zoom-close" aria-label="关闭">✕</button><img alt="图片放大预览">';
-    document.body.append(overlay);
-    overlay.addEventListener('click', event => {
-      if (event.target === overlay || event.target.closest('.pm-image-zoom-close')) overlay.classList.add('hidden');
-    });
-  }
-
   function metric(label, value, tip, tone = '') {
     return `<span class="pm-metric${tone ? ` pm-tone-${tone}` : ''}"${tip ? ` data-tip="${esc(tip)}"` : ''}><span>${esc(label)}</span><b>${esc(value)}</b></span>`;
   }
@@ -308,7 +296,7 @@
       const sku = risk.modelSku || risk.modelId || '默认';
       const img = Array.isArray(risk.imageUrls) && risk.imageUrls[0] ? risk.imageUrls[0] : '';
       const thumb = img
-        ? `<span class="pm-image-cell">${img ? `<img src="${esc(img)}" alt="" loading="lazy" data-preview="${esc(img)}">` : ''}<button type="button" class="pm-image-zoom" data-zoom="${esc(img)}" data-tip="放大查看" aria-label="放大图片"><svg viewBox="0 0 16 16" width="10" height="10" aria-hidden="true"><path d="M6.5 1a5.5 5.5 0 0 1 4.4 8.7l3.2 3.2a.7.7 0 0 1-1 1l-3.2-3.2A5.5 5.5 0 1 1 6.5 1Zm0 1.4a4.1 4.1 0 1 0 0 8.2 4.1 4.1 0 0 0 0-8.2Z" fill="currentColor"/></svg></button></span>`
+        ? `<span class="pm-image-cell"><img src="${esc(img)}" alt="" loading="lazy"></span>`
         : '<span class="pm-image-cell"><span class="pm-image-empty">无图</span></span>';
       return `<tr><td>${severityBadge(risk.severity)}</td><td class="pm-product-cell"><span class="pm-product-line">${thumb}<span class="pm-product-cell-text"><button type="button" class="pm-product-link" data-product-detail="${risk.shopId}:${risk.itemId}">${esc(risk.itemName || risk.itemId)}</button><small>SKU ${esc(sku)}</small></span></span></td><td><b>${esc(risk.riskLabel)}</b><small>${esc(risk.code)}</small></td><td>${esc(risk.fact || '—')}</td><td class="pm-muted">${esc(risk.action || '—')}</td></tr>`;
     }).join('') || '<tr><td class="empty" colspan="5">该分类下暂无明细。</td></tr>';
@@ -788,7 +776,7 @@
       const detail = event.target.closest('[data-product-detail]'); if (detail) { const [shopId, itemId] = detail.dataset.productDetail.split(':'); return openDetail(shopId, itemId); }
       const discountHistory = event.target.closest('[data-discount-history]'); if (discountHistory) return openDiscountHistory(discountHistory.dataset.discountHistory);
       const shopDetail = event.target.closest('[data-shop-detail]'); if (shopDetail) { const [sid, rtype] = shopDetail.dataset.shopDetail.split(':'); return openShopDetail(sid, rtype); }
-      const zoom = event.target.closest('[data-zoom]'); if (zoom) { ensureZoomOverlay(); const ov = $('#pmImageZoomOverlay'); const img = ov?.querySelector('img'); if (img) { img.src = zoom.dataset.zoom; ov.classList.remove('hidden'); } return; }
+      const maxDialog = event.target.closest('[data-max-dialog]'); if (maxDialog) { const dialog = document.getElementById(maxDialog.dataset.maxDialog); if (dialog) dialog.classList.toggle('pm-dialog-maximized'); return; }
       const shop = event.target.closest('[data-shop-drill]'); if (shop) return drillDown(shop.dataset.shopDrill);
       const follow = event.target.closest('[data-follow-risk]'); if (follow) { const key = follow.dataset.followRisk; state.followed.has(key) ? state.followed.delete(key) : state.followed.add(key); persist(); if (state.data) renderRisks(state.data); return; }
       const jump = event.target.closest('[data-jump-product]'); if (jump) { const [shopId, itemId] = jump.dataset.jumpProduct.split(':'); const select = $('#shopSelect'); if (select) select.value = shopId; state.page = 1; switchTab('items'); load().then(() => openDetail(shopId, itemId)).catch(() => {}); return; }
@@ -832,7 +820,7 @@
       }
     });
     document.addEventListener('keydown', event => {
-      if (event.key === 'Escape') { $$('.modal-backdrop').forEach(modal => modal.classList.add('hidden')); $('#pmImageZoomOverlay')?.classList.add('hidden'); }
+      if (event.key === 'Escape') { $$('.modal-backdrop').forEach(modal => modal.classList.add('hidden')); }
       if ((event.key === 'Enter' || event.key === ' ') && event.target.matches('[data-sort]')) { event.preventDefault(); event.target.click(); }
       if ((event.key === 'Enter' || event.key === ' ') && event.target.matches('[data-shop-drill]')) { event.preventDefault(); drillDown(event.target.dataset.shopDrill); }
       if ((event.key === 'Enter' || event.key === ' ') && event.target.matches('[data-toggle-item]')) { event.preventDefault(); event.target.click(); }
