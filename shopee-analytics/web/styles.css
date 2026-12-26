@@ -3380,6 +3380,9 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
 .product-detail-sku-table tr:last-child td{border-bottom:0}
 /* 促销 ID 截断 + 悬停显示完整 */
 .product-detail-sku-table .promo-id{display:inline-block;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
+/* 库存拆分明细：卖 / 仓 分组隔开，弱化显示 */
+.product-detail-sku-table .stock-break{display:flex;gap:8px;margin-top:2px;color:#667085}
+.product-detail-sku-table .stock-break i{font-style:normal;padding-left:8px;border-left:1px solid #e4e7ec}
 /* 低频列弱化：条码/尺寸/履约计划等空值多的列，空值「—」颜色调淡 */
 .product-detail-sku-table td:nth-child(12),
 .product-detail-sku-table td:nth-child(13),

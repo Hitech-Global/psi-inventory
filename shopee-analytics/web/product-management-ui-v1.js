@@ -1223,7 +1223,7 @@
               const breakdown = model.stockBreakdown;
               const stockHtml = escapeHtml(formatNumber(model.stock))
                 + (breakdown
-                  ? `<small class="content-sub">卖 ${escapeHtml(formatNumber(breakdown.sellerStock))} / 仓 ${escapeHtml(formatNumber(breakdown.shopeeStock))}</small>`
+                  ? `<small class="content-sub stock-break">卖 ${escapeHtml(formatNumber(breakdown.sellerStock))}<i>仓 ${escapeHtml(formatNumber(breakdown.shopeeStock))}</i></small>`
                   : '');
               return `<tr>
               <td>${escapeHtml(label)}${tier}</td>
